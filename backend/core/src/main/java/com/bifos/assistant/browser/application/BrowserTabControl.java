@@ -29,11 +29,11 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -229,12 +229,6 @@ public class BrowserTabControl {
     }
 
 
-    /** {@link #navigate} 나 {@link #open} 으로 간 탭이 자리를 잡은 뒤의 문서를 알린다. */
-    public void settled(BrowserKey browserKey, String tab, String url, double document) {
-        keptTabs.settled(browserKey, tab, url, document);
-    }
-
-
     /**
      * 지금 화면의 보이는 글과 누를 수 있는 요소를 읽는다. 화면을 바꾸지 않는다. 꺼진 브라우저는 켜지 않는다. 읽는 일은 브라우저 서비스가 하고 호출은 한 번이다
      * (docs/features/browser/browser-service/design.md 의 「2단계 읽는 동작」). 사람이 쥐었는지와 지킬 창은 부르기 전에 보고, 돌아온 탭 번호와 주소를 다시 판정한다.
@@ -324,22 +318,26 @@ public class BrowserTabControl {
         if (PageDialogs.NONE.equals(read.dialogs())) {
             return read;
         }
-        boolean allowed = rules(browserKey, browser, scope, ownedSites).filter(latest -> !latest.excludedTabIds().contains(refused.tabId())).isPresent();
-        return allowed ? read : ScreenRead.failed(PageReadStatus.UNKNOWN_TAB);
+        Optional<Screening> latest = screening(browserKey, browser, scope, ownedSites).filter(each -> !each.rules().excludedTabIds().contains(refused.tabId()));
+        if (latest.isEmpty()) {
+            return ScreenRead.failed(PageReadStatus.UNKNOWN_TAB);
+        }
+        // 실패한 답에는 어느 문서의 창인지 알 값이 없다. 가려 읽는 탭이면 창의 글을 뺀다
+        return latest.get().readableAfter().containsKey(refused.tabId()) ? read.with(PageDialogs.NONE) : read;
     }
 
 
     /** 서비스가 성공으로 답한 화면을 최신 판정으로 다시 보고 도구 결과로 옮긴다. 달라졌으면 내용을 버린다. */
     private ScreenRead accepted(BrowserKey browserKey, RunningBrowser browser, BrowserTabScope scope, List<OwnedSite> ownedSites, BrowserScreenLink.Screen screen) {
         // 읽는 사이 지킬 창이 됐거나 조작이나 로그인이 쥐었으면 버린다
-        Optional<BrowserScreenLink.Rules> latest = rules(browserKey, browser, scope, ownedSites);
-        if (latest.isEmpty() || BrowserScreenReplies.inUse(latest.get(), screen)) {
+        Optional<Screening> latest = screening(browserKey, browser, scope, ownedSites);
+        if (latest.isEmpty() || BrowserScreenReplies.inUse(latest.get().rules(), screen)) {
             return new ScreenRead(screen.tabId(), PageRead.failed(PageReadStatus.UNKNOWN_TAB), null);
         }
         JsonNode page = screen.page();
-        OptionalDouble opened = keptTabs.openedDocument(browserKey, screen.tabId(), browser.browser().screenSince());
-        if (opened.isPresent() && !BrowserScreenReplies.openedAt(page, opened.getAsDouble())) {
-            // 그 일이 새로 연 문서가 아니다. 앞 화면으로 돌아갔으면 사람이 적어 둔 값이 있을 수 있다. 사진에는 문서를 알 값이 없다
+        Double after = latest.get().readableAfter().get(screen.tabId());
+        if (after != null && !BrowserScreenReplies.openedAfter(page, after)) {
+            // 자리를 넘겨받기 전부터 있던 문서거나 그리로 돌아간 문서다. 사람이 적어 둔 값이 있을 수 있다. 사진에는 문서를 알 값이 없다
             return new ScreenRead(screen.tabId(), PageRead.failed(PageReadStatus.UNKNOWN_TAB), null);
         }
         PageRead read = BrowserScreenReplies.page(screen);
@@ -353,17 +351,33 @@ public class BrowserTabControl {
 
 
     /**
+     * 판정 목록과, 지키는 탭이지만 그 시각 뒤에 연 문서만 읽어도 되는 탭이다. 두 값을 한 번에 정해, 그사이 풀림이 사라져도 확인 없이 읽지 않는다.
+     */
+    private record Screening(BrowserScreenLink.Rules rules, Map<String, Double> readableAfter) {
+    }
+
+
+    Optional<BrowserScreenLink.Rules> rules(BrowserKey browserKey, RunningBrowser running, BrowserTabScope scope, List<OwnedSite> ownedSites) {
+        return screening(browserKey, running, scope, ownedSites).map(Screening::rules);
+    }
+
+
+    /**
      * 읽기와 사진, 조작에 붙일 판정 목록이다. 지킬 창은 이번 켜기 이후의 넘기기와 사람 기다림, 로그인이 지키는 탭이다. 지킬 창을 읽지 못하면 빈 값이고 부르는 쪽은 서비스에
      * 보내지 않는다.
      */
-    Optional<BrowserScreenLink.Rules> rules(BrowserKey browserKey, RunningBrowser running, BrowserTabScope scope, List<OwnedSite> ownedSites) {
+    private Optional<Screening> screening(BrowserKey browserKey, RunningBrowser running, BrowserTabScope scope, List<OwnedSite> ownedSites) {
         if (running.browser().screenSince() == null) {
             return Optional.empty();
         }
         Set<String> excluded;
+        Map<String, Double> readableAfter = new HashMap<>();
         try {
             excluded = new HashSet<>(keptTabs.keptTabs(browserKey.userId(), running.browser().screenSince(), scope));
-            excluded.removeIf(tab -> keptTabs.openedDocument(browserKey, tab, running.browser().screenSince()).isPresent());
+            for (String tab : excluded) {
+                keptTabs.readableAfter(browserKey, tab, running.browser().screenSince()).ifPresent(after -> readableAfter.put(tab, after));
+            }
+            excluded.removeAll(readableAfter.keySet());
         } catch (RuntimeException ex) {
             log.warn("browser kept tab list failed kind={}", ex.getClass().getSimpleName());
             return Optional.empty();
@@ -375,7 +389,7 @@ public class BrowserTabControl {
         if (loginHold.held(browserKey.userId())) {
             roots.addAll(guarded);
         }
-        return Optional.of(new BrowserScreenLink.Rules(List.copyOf(ownedSites), Set.copyOf(excluded), Set.copyOf(roots)));
+        return Optional.of(new Screening(new BrowserScreenLink.Rules(List.copyOf(ownedSites), Set.copyOf(excluded), Set.copyOf(roots)), readableAfter));
     }
 
 
@@ -386,6 +400,26 @@ public class BrowserTabControl {
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null)
             .filter(browser -> !startupCookies.pending(browserKey.userId()))
             .flatMap(browser -> runtime.cdpAddress(browser.containerId()).map(cdp -> new RunningBrowser(browser, cdp))));
+    }
+
+
+    /**
+     * 그 탭에서 열린 창과, 그 창에서 다시 열린 창이다. 브라우저가 꺼져 있으면 없다.
+     *
+     * @throws RuntimeException 창 목록을 읽지 못했다
+     */
+    public Set<String> openedFrom(BrowserKey browserKey, String tabId) {
+        List<CdpTarget> pages = running(browserKey).map(browser -> targets.windows(browser.target())).orElse(List.of());
+        Set<String> found = new HashSet<>(Set.of(tabId));
+        boolean grew = true;
+        while (grew) {
+            grew = false;
+            for (CdpTarget page : pages) {
+                grew |= found.contains(page.openerTabId()) && found.add(page.id());
+            }
+        }
+        found.remove(tabId);
+        return found;
     }
 
 
@@ -458,8 +492,8 @@ public class BrowserTabControl {
                 return BrowserTabProtection.KEPT;
             }
             BrowserTabProtection found = keptTabs.protection(browserKey.userId(), tabId, since, scope);
-            // 그 일이 새 로그인 화면을 연 탭이다. 탭 닫기(범위 없음)에는 그대로 지킨다
-            return found == BrowserTabProtection.KEPT && scope != null && keptTabs.openedDocument(browserKey, tabId, since).isPresent()
+            // 로그인 카드의 자리를 넘겨받은 일의 탭이다. 읽기가 문서를 다시 가린다. 탭 닫기(범위 없음)에는 그대로 지킨다
+            return found == BrowserTabProtection.KEPT && scope != null && keptTabs.readableAfter(browserKey, tabId, since).isPresent()
                 ? BrowserTabProtection.FREE : found;
         } catch (RuntimeException ex) {
             log.warn("browser kept tab check failed kind={}", ex.getClass().getSimpleName());

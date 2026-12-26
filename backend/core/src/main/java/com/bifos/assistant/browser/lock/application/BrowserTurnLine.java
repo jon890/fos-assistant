@@ -388,6 +388,30 @@ final class BrowserTurnLine {
     }
 
 
+    /**
+     * 사람이 붙잡은 자리를 새 열쇠가 물려받는다. {@link #replace} 와 달리 앞 열쇠가 줄에 없어도(서버가 다시 떴거나 훑기가 뺐다) 자리를 만든다. 물려받은 자리라
+     * 화면이 새 일에 넘어간 것으로 적지 않는다. 다른 열쇠가 먼저 쥐었으면 거짓이고 줄을 바꾸지 않는다.
+     */
+    boolean takeOver(String from, String to, Long conversationId, Instant now) {
+        String first = holder != null ? holder.key : reserved.isEmpty() ? null : reserved.firstEntry().getKey();
+        if (passing || first != null && !first.equals(from) && !first.equals(to)) {
+            return false;
+        }
+        replace(from, to, now);
+        remember(to, conversationId);
+        gaveUp.remove(to);
+        cleanupPending = false;
+        if (!reserved.containsKey(to)) {
+            waiting.remove(to);
+            if (!holds(to)) {
+                holder = new BrowserTurnHolder(to, now);
+            }
+            holder.inherited = true;
+        }
+        return true;
+    }
+
+
     /** 그 열쇠를 기다리는 줄의 맨 앞(쥔 쪽 뒤)에 세운다. 이미 쥐었으면 그대로다. */
     void toFront(String key) {
         if (holds(key)) {

@@ -4,7 +4,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.domain.BrowserKey;
-import com.bifos.assistant.connector.action.application.dto.OpenedLoginDocument;
+import com.bifos.assistant.connector.action.application.dto.YieldedLoginTab;
 import com.bifos.assistant.connector.action.application.port.PaymentWrappingTabs;
 import com.bifos.assistant.connector.action.domain.ActionWaiting;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -45,7 +45,7 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
         Long conversationId = scope == null ? null : scope.conversationId();
         Long subtaskId = scope == null ? null : scope.subtaskId();
         return switch (actions.tabProtection(userId, tab, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, conversationId, subtaskId, Set.of())) {
-            case 0 -> BrowserTabProtection.FREE;
+            case 0 -> yields.tabs(userId).contains(tab) ? BrowserTabProtection.KEPT : BrowserTabProtection.FREE;
             case 1 -> BrowserTabProtection.PURCHASE;
             default -> wrapping(userId, conversationId, subtaskId).contains(tab) ? BrowserTabProtection.PURCHASE : BrowserTabProtection.KEPT;
         };
@@ -64,22 +64,18 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
         if (!kept.isEmpty()) {
             kept.removeAll(wrapping(userId, conversationId, subtaskId));
         }
+        // 자리를 내준 카드의 탭에서 사람이 연 창에도 적어 둔 값이 있을 수 있다
+        kept.addAll(yields.tabs(userId));
         return kept;
     }
 
 
     @Override
-    public void settled(BrowserKey browserKey, String tab, String url, double document) {
-        yields.settled(browserKey, tab, url, document);
-    }
-
-
-    @Override
-    public OptionalDouble openedDocument(BrowserKey browserKey, String tab, Instant since) {
-        Optional<OpenedLoginDocument> opened = yields.opened(browserKey, tab);
+    public OptionalDouble readableAfter(BrowserKey browserKey, String tab, Instant since) {
+        Optional<YieldedLoginTab> taken = yields.taken(browserKey, tab);
         // 새 카드나 다른 카드도 그 탭을 지키면 풀지 않는다
-        return opened.isPresent() && actions.tabProtection(browserKey.userId(), tab, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, null,
-            null, Set.of(opened.get().cardId())) == 0 ? OptionalDouble.of(opened.get().document()) : OptionalDouble.empty();
+        return taken.isPresent() && actions.tabProtection(browserKey.userId(), tab, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, null,
+            null, Set.of(taken.get().cardId())) == 0 ? OptionalDouble.of(taken.get().document()) : OptionalDouble.empty();
     }
 
 

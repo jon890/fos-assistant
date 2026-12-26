@@ -1,10 +1,11 @@
 package com.bifos.assistant.connector.browserlock.application;
 
+import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
-import com.bifos.assistant.browser.lock.application.dto.HeldLogin;
 import com.bifos.assistant.browser.lock.application.dto.HeldLogin.State;
+import com.bifos.assistant.browser.lock.application.dto.HeldLogin;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.lock.application.port.HeldLoginCards;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
@@ -32,9 +33,13 @@ import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -66,6 +71,7 @@ public class ConnectorHeldLoginCards implements HeldLoginCards {
     private final CardBrowserKeys keys;
     private final CardLoginFinish finish;
     private final LoginPages pages;
+    private final BrowserTabControl tabs;
     private final HandoffLogins logins;
     private final ReloginGate gate;
     private final YieldedLoginCards yields;
@@ -105,7 +111,10 @@ public class ConnectorHeldLoginCards implements HeldLoginCards {
             }
             State state = state(held.get());
             if (state == State.OPEN) {
-                handOver(held.get().card(), caller);
+                if (!handOver(held.get().card(), caller)) {
+                    // 그사이 다른 일이 차례를 쥐었다. 바꾸지 않고 차례를 기다린다
+                    return Optional.empty();
+                }
                 state = State.REPLACED;
             }
             return Optional.of(view(held.get().card(), state));
@@ -115,15 +124,41 @@ public class ConnectorHeldLoginCards implements HeldLoginCards {
     }
 
 
-    /** 그 카드의 자리를 새 turn 에 넘긴다. 로그인 탭과 잠금을 놓아야 새 turn 의 화면 도구가 "로그인 진행 중" 으로 거절되지 않는다. */
-    private void handOver(ConnectorAction card, AgentExecution caller) {
-        // 사람이 앞 화면에 적어 둔 값이 있을 수 있다. 새 답이 연 문서와 가릴 수 있게 지금 문서를 함께 남긴다
-        double before = Optional.ofNullable(card.handoff().tab()).flatMap(tab -> pages.read(keys.of(card), tab)).map(LoginPage::document).orElse(0.0);
-        yields.yieldTo(card, caller.treeRootId(), BrowserTurnKeys.browser(caller), before);
+    /**
+     * 그 카드의 자리를 새 turn 에 넘긴다. 차례를 물려받은 것을 확인한 뒤에만 카드가 자리를 내준 것으로 적는다. 먼저 적으면 사람 차지가 풀려 다른 일이 차례를 받거나 화면이
+     * 새 일에 넘어간 것으로 적혀, 앞 화면을 지키던 막음이 함께 풀린다. 로그인 탭과 잠금을 놓아야 새 turn 의 화면 도구가 "로그인 진행 중" 으로 거절되지 않는다.
+     *
+     * @return 넘겼으면 참. 다른 일이 차례를 쥐었거나 그 탭이 연 창을 알 수 없으면 거짓이고 카드는 그대로다
+     */
+    private boolean handOver(ConnectorAction card, AgentExecution caller) {
+        Map<String, Double> documents = new HashMap<>();
+        try {
+            documents(card, documents);
+        } catch (RuntimeException ex) {
+            log.warn("login card yield stopped handoffId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
+            return false;
+        }
+        if (!turns.takeOver(caller.userId(), keys.of(card).work(), BrowserTurnKeys.of(caller), caller.conversationId())) {
+            return false;
+        }
+        yields.yieldTo(card, caller.treeRootId(), BrowserTurnKeys.browser(caller), documents);
         finish.setAside(card.publicId());
-        turns.handOver(caller.userId(), keys.of(card).work(), BrowserTurnKeys.of(caller));
         events.publishEvent(new BrowserOwnerChanged(caller.userId()));
         log.info("login card yielded handoffId={} executionId={}", card.publicId(), caller.id());
+        return true;
+    }
+
+
+    /** 그 카드의 탭과 그 탭이 연 창마다 지금 문서가 열린 시각을 적는다. 사람이 적어 둔 값이 있을 수 있어, 새 답이 뒤에 연 문서와 가린다. 읽지 못했으면 0 이다. */
+    private void documents(ConnectorAction card, Map<String, Double> documents) {
+        String tab = card.handoff().tab();
+        if (tab == null) {
+            return;
+        }
+        var key = keys.of(card);
+        Set<String> found = new HashSet<>(tabs.openedFrom(key, tab));
+        found.add(tab);
+        found.forEach(each -> documents.put(each, pages.read(key, each).map(LoginPage::document).orElse(0.0)));
     }
 
 

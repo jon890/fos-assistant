@@ -200,7 +200,7 @@ public class McpBrowserLoginNeededTool {
             return browserStopped("브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다.");
         }
         // 막 연 화면이 자리를 잡은 뒤 판단하거나 멈춘 탭으로 적는다
-        settle(caller, tab.get());
+        pages.settle(caller.browserKey(), tab.get());
         toolSites.record(caller.executionId(), caller.context().toolCallId(), site);
         if (briefingRoot != null) {
             return unattended(caller, briefingRoot, tab.get());
@@ -274,7 +274,7 @@ public class McpBrowserLoginNeededTool {
         if (tab.isEmpty()) {
             return Optional.empty();
         }
-        settle(caller, tab.get());
+        pages.settle(caller.browserKey(), tab.get());
         toolSites.record(caller.executionId(), caller.context().toolCallId(), site);
         LoginScreenCheck screen = pages.screenForLoginRequest(caller.browserKey(), caller.originExecution().id(), caller.originExecution().treeRootId(), tab.get(), true);
         log.info("browser login account check site={} verdict={}", site, screen.verdict());
@@ -369,12 +369,6 @@ public class McpBrowserLoginNeededTool {
             "로그인 화면이 아니라서 카드를 띄우지 않았다. browser_page_read 로 화면을 다시 읽는다. 이미 로그인된 화면이면 맡은 일을 이어 간다. "
                 + "아니면 화면을 가린 안내 창을 닫고 로그인 입구(로그인 단추, 링크, 메뉴)를 browser_page_click 으로 눌러 로그인 화면으로 들어간 뒤 url 없이 이 도구를 다시 부른다. "
                 + "로그인 입구를 누르는 일을 사용자에게 맡기지 않는다.")));
-    }
-
-
-    /** 막 연 화면이 자리를 잡기를 기다리고, 그 문서를 이 일이 연 것으로 알린다. */
-    private void settle(McpCaller caller, String tab) {
-        pages.settle(caller.browserKey(), tab).ifPresent(page -> tabs.settled(caller.browserKey(), tab, page.url(), page.document()));
     }
 
 

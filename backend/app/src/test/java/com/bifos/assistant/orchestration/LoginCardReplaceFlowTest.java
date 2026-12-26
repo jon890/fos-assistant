@@ -3,6 +3,8 @@ package com.bifos.assistant.orchestration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
+import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
@@ -151,16 +153,16 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
 
         // 실제 브라우저처럼 앞 카드와 같은 탭에서 새 로그인 화면을 연다. 코드를 읽을 때 앞 카드가 그 탭을 막으면 새 코드를 놓친다
         yieldFrom(card, again, 100);
-        assertThat(opened(again)).as("새 화면을 열기 전에는 사람이 적어 둔 값을 읽지 못한다").isEmpty();
-        Map<String, Object> connected = ServiceConnectFixture.loginScreen(beans, "LOGIN-TAB", "https://example.org/login", SITE, 200)
+        assertThat(readable(again)).as("넘겨받은 답은 앞 화면 뒤에 연 문서만 읽는다").hasValue(100);
+        Map<String, Object> connected = ServiceConnectFixture.loginScreen(beans, "LOGIN-TAB", "https://example.org/login", SITE)
             .connect(dad, again.id(), "https://example.org/login", false, true, (tab, site) -> {
-                assertThat(opened(again)).as("넘겨받은 답이 새 화면을 읽는다").hasValue(200);
-                assertThat(opened(earlier)).as("같은 대화라도 다른 실행은 읽지 못한다").isEmpty();
-                assertThat(keptTabs.openedDocument(BrowserKeys.browser(dad.id()), tab, minutesAgo(30))).as("어느 일인지 모르면 읽지 못한다").isEmpty();
+                assertThat(readable(again)).as("코드를 읽을 때까지 새 화면을 읽을 수 있다").hasValue(100);
+                assertThat(readable(earlier)).as("같은 대화라도 다른 실행은 읽지 못한다").isEmpty();
+                assertThat(keptTabs.readableAfter(BrowserKeys.browser(dad.id()), tab, minutesAgo(30))).as("어느 일인지 모르면 읽지 못한다").isEmpty();
                 assertThat(keptTabs.kept(dad.id(), tab, minutesAgo(30))).as("탭 닫기는 그 탭을 닫지 않는다").isTrue();
                 return Optional.of("7654321");
             });
-        assertThat(opened(again)).as("새 카드가 뜨면 다시 지킨다").isEmpty();
+        assertThat(readable(again)).as("새 카드가 뜨면 다시 지킨다").isEmpty();
 
         assertThat(connected).containsEntry("status", "login_requested").containsEntry("code", "7654321").doesNotContainKey("reused");
         assertThat(outcomeOf(card)).isEqualTo("SUPERSEDED");
@@ -371,8 +373,7 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
         assertThat(state(again)).isEqualTo(State.REPLACED);
         assertThat(charge.read(dad.id()).human()).isFalse();
         yieldFrom(card, again, 100);
-        keptTabs.settled(BrowserTurnKeys.browser(again), "LOGIN-TAB", "https://example.org/login", 200);
-        assertThat(opened(again)).hasValue(200);
+        assertThat(readable(again)).hasValue(100);
 
         release(MARK);
         answer.join();
@@ -381,7 +382,7 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
 
         assertThat(outcomeOf(card)).isNull();
         assertThat(charge.read(dad.id()).human()).isTrue();
-        assertThat(opened(again)).as("앞 카드가 탭을 다시 지킨다").isEmpty();
+        assertThat(readable(again)).as("앞 카드가 탭을 다시 지킨다").isEmpty();
         // 닫힌 표시가 남았으면 새 기록을 만들지 못하고 "닫힌 카드" 로 거절된다
         assertThat(logins.screen(dad, earlier.conversationId(), card).step()).as("다시 붙잡은 카드에서 로그인 화면을 연다").isEqualTo(LoginStep.UNKNOWN);
     }
@@ -443,51 +444,60 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
         AgentExecution again = askAgain(earlier);
         assertThat(text(turnWait.await(caller(again), true))).contains("\"status\":\"granted\"");
         yieldFrom(card, again, 100);
-        keptTabs.settled(BrowserTurnKeys.browser(again), "LOGIN-TAB", "https://example.org/login", 200);
         jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", earlier.id());
 
         AgentExecution scheduled = executions.findById(earlier.id()).orElseThrow();
         assertThat(requests.refusal(scheduled)).isPresent();
-        assertThat(opened(again)).hasValue(200);
-        assertThat(opened(scheduled)).as("차례와 별개로 탭 보호도 막는다").isEmpty();
-    }
-
-
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"https://example.org/login#pc", "https://example.org#login", "https://EXAMPLE.org/login#pc", "https://example.org:443/login#pc",
-        "https://example.org/로그인#pc", "https://example.org/login"})
-    @DisplayName("주소로 갔어도 문서가 그대로면 사람이 적어 둔 값이 남아 있으므로 주소의 모양과 상관없이 읽지 못한다")
-    void guardsUnchangedDocument(String url) {
-        AgentExecution earlier = earlierTurn();
-        UUID card = insertCard(earlier, "LOGIN", minutesAgo(3));
-        AgentExecution again = askAgain(earlier);
-        assertThat(state(again)).isEqualTo(State.REPLACED);
-        yieldFrom(card, again, 100);
-
-        keptTabs.settled(BrowserTurnKeys.browser(again), "LOGIN-TAB", url, 100);
-        assertThat(opened(again)).isEmpty();
-        yieldFrom(card, again, 0);
-        keptTabs.settled(BrowserTurnKeys.browser(again), "LOGIN-TAB", url, 200);
-        assertThat(opened(again)).as("앞 문서를 읽지 못했으면 새 문서인지 알 수 없다").isEmpty();
+        assertThat(readable(again)).hasValue(100);
+        assertThat(readable(scheduled)).as("차례와 별개로 탭 보호도 막는다").isEmpty();
     }
 
 
     @Test
-    @DisplayName("새 문서를 연 뒤 앞 화면으로 돌아가 그 안에서만 옮기면 풀린 문서는 처음 연 문서 그대로다")
-    void keepsFirstOpenedDocument() {
+    @DisplayName("앞 화면의 시각을 읽지 못한 탭은 풀지 않고, 앞 화면에서 사람이 연 창도 함께 지킨다")
+    void guardsUnknownDocumentAndPopups() {
         AgentExecution earlier = earlierTurn();
         UUID card = insertCard(earlier, "LOGIN", minutesAgo(3));
         AgentExecution again = askAgain(earlier);
         assertThat(state(again)).isEqualTo(State.REPLACED);
-        yieldFrom(card, again, 100);
-        keptTabs.settled(BrowserTurnKeys.browser(again), "LOGIN-TAB", "https://example.org/login", 200);
+        assertThat(readable(again)).as("테스트에는 읽을 브라우저가 없다").isEmpty();
 
-        keptTabs.settled(BrowserTurnKeys.browser(again), "LOGIN-TAB", "https://example.org/login#pc", 50);
-        assertThat(opened(again)).hasValue(200);
-        keptTabs.settled(BrowserTurnKeys.browser(again), "OTHER-TAB", "https://example.org/login", 300);
-        assertThat(opened(again)).as("다른 탭의 문서는 세지 않는다").hasValue(200);
-        keptTabs.settled(BrowserTurnKeys.browser(again), "LOGIN-TAB", "https://example.org/login", 300);
-        assertThat(opened(again)).as("로그인 화면을 다시 열면 그 문서로 바뀐다").hasValue(300);
+        yields.yieldTo(actions.findByPublicId(card).orElseThrow(), again.treeRootId(), BrowserTurnKeys.browser(again), Map.of("LOGIN-TAB", 100.0, "POPUP", 0.0));
+        BrowserTabScope scope = new BrowserTabScope(again.conversationId(), null);
+        assertThat(keptTabs.keptTabs(dad.id(), minutesAgo(30), scope)).contains("LOGIN-TAB", "POPUP");
+        assertThat(keptTabs.protection(dad.id(), "POPUP", minutesAgo(30), scope)).isEqualTo(BrowserTabProtection.KEPT);
+        assertThat(keptTabs.readableAfter(BrowserTurnKeys.browser(again), "POPUP", minutesAgo(30))).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("서버가 다시 떠 차례 줄이 비었어도 새 답이 앞 카드의 자리를 물려받고, 앞 화면을 지키던 기준 시각은 그대로다")
+    void takesOverSeatWithEmptyLine() {
+        AgentExecution earlier = earlierTurn();
+        insertCard(earlier, "LOGIN", minutesAgo(3));
+        AgentExecution again = askAgain(earlier);
+        ((Map<?, ?>)ReflectionTestUtils.getField(turns, "lines")).remove(dad.id());
+        Timestamp passed = screenPassedAt();
+
+        assertThat(text(turnWait.await(caller(again), true))).contains("\"status\":\"granted\"");
+        assertThat(requests.refusal(again)).isEmpty();
+        assertThat(turns.holder(dad.id())).contains(BrowserTurnKeys.of(again));
+        assertThat(screenPassedAt()).as("새 일에 넘어간 화면으로 적으면 앞 카드가 탭을 지키지 못한다").isEqualTo(passed);
+    }
+
+
+    @Test
+    @DisplayName("다른 일이 차례를 먼저 쥐었으면 카드를 바꾸지 않고 그대로 둔다")
+    void keepsCardWhenOtherWorkHoldsTurn() {
+        AgentExecution earlier = earlierTurn();
+        UUID card = insertCard(earlier, "LOGIN", minutesAgo(3));
+        AgentExecution again = askAgain(earlier);
+        ((Map<?, ?>)ReflectionTestUtils.getField(turns, "lines")).remove(dad.id());
+        assertThat(turns.takeOver(dad.id(), "none", "turn:other", null)).isTrue();
+
+        assertThat(find(again)).isEmpty();
+        assertThat(yields.yielded(actions.findByPublicId(card).orElseThrow())).isFalse();
+        assertThat(outcomeOf(card)).isNull();
     }
 
 
@@ -504,15 +514,20 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
     }
 
 
-    /** 그 실행이 로그인 카드의 탭에서 읽어도 되는 새 문서다. */
-    private OptionalDouble opened(AgentExecution run) {
-        return keptTabs.openedDocument(BrowserTurnKeys.browser(run), "LOGIN-TAB", minutesAgo(30));
+    /** 그 실행이 로그인 카드의 탭에서 이 시각 뒤에 연 문서만 읽는다. 빈 값이면 읽지 못한다. */
+    private OptionalDouble readable(AgentExecution run) {
+        return keptTabs.readableAfter(BrowserTurnKeys.browser(run), "LOGIN-TAB", minutesAgo(30));
     }
 
 
     /** 넘길 때 앞 카드의 탭에 그 시각에 열린 문서가 있었던 것으로 둔다. 테스트에는 읽을 브라우저가 없다. */
-    private void yieldFrom(UUID card, AgentExecution run, double before) {
-        yields.yieldTo(actions.findByPublicId(card).orElseThrow(), run.treeRootId(), BrowserTurnKeys.browser(run), before);
+    private void yieldFrom(UUID card, AgentExecution run, double document) {
+        yields.yieldTo(actions.findByPublicId(card).orElseThrow(), run.treeRootId(), BrowserTurnKeys.browser(run), Map.of("LOGIN-TAB", document));
+    }
+
+
+    private Timestamp screenPassedAt() {
+        return jdbc.queryForObject("SELECT screen_passed_at FROM user_browser WHERE user_id = ?", Timestamp.class, dad.id());
     }
 
 

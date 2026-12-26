@@ -113,6 +113,30 @@ class BrowserTurnsTest {
 
 
     @Test
+    @DisplayName("줄에 앞 카드의 자리가 없어도 새 답이 물려받은 자리를 만들고, 화면이 새 일에 넘어간 것으로 적지 않는다")
+    void takesOverSeatMissingFromLine() {
+        human.set(Optional.of(new HumanCharge(true, false, clock.instant(), null, null)));
+        assertThat(turns.request(USER, "turn:2", 5L, false).granted()).isFalse();
+
+        assertThat(turns.takeOver(USER, "turn:1", "turn:2", 5L)).isTrue();
+        human.set(Optional.of(HumanCharge.NOBODY));
+        assertThat(turns.holder(USER)).contains("turn:2");
+        assertThat(turns.request(USER, "turn:2", 5L, false).granted()).isTrue();
+        Mockito.verify(screens, Mockito.never()).pass(anyLong(), any());
+    }
+
+
+    @Test
+    @DisplayName("다른 일이 이미 차례를 쥐었으면 카드의 자리를 물려받지 못하고 그 일이 그대로 쥔다")
+    void refusesTakeOverWhileOtherHolds() {
+        assertThat(turns.request(USER, "turn:9", 9L, false).granted()).isTrue();
+
+        assertThat(turns.takeOver(USER, "turn:1", "turn:2", 5L)).isFalse();
+        assertThat(turns.holder(USER)).contains("turn:9");
+    }
+
+
+    @Test
     @DisplayName("새 차례에만 인계 시각을 기록하고 같은 대화가 맡긴 자리를 돌려받으면 보존한다")
     void recordsOnlyNewGrant() {
         turns.request(USER, "turn:1", 10L, false);
