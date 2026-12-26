@@ -5,6 +5,7 @@ import {
   dayHeading,
   foldAgentRows,
   groupByDay,
+  innerTexts,
   itemTitle,
   kindText,
   lineText,
@@ -16,7 +17,7 @@ import {
   type FinishedState,
 } from "../../src/lib/finished-work.ts";
 
-/** 「할 일」 화면 완료한 일의 날짜 묶음, 접기, 줄과 펼친 글을 본다(todo-screen 스펙 REQ3, REQ4, DECISION10, DECISION20). */
+/** 「할 일」 화면 완료한 일의 날짜 묶음, 접기, 줄과 펼친 글을 본다(todo-screen 스펙 REQ3, REQ4, DECISION10, DECISION20, DECISION25). */
 
 function item(
   key: string,
@@ -38,6 +39,7 @@ function item(
       dueAt: null,
       target: null,
       acknowledgeNotice: null,
+      ask: null,
       lines: [],
       members: [],
     },
@@ -196,26 +198,55 @@ test("승인한 일을 펼친 결과는 제목과 대상, 결과이고 확인한
   ]);
 });
 
-test("비서가 한 일을 펼친 결과는 대상과 작업 기록의 결과다", () => {
+test("비서가 한 일을 펼치면 부탁한 말과 쓰기 줄이고, 끝나지 않은 줄이 앞이며 부탁한 말이 없으면 쓰기 줄만이다", () => {
   const base = item("l", "AGENT", "2026-12-04");
-  const site = { ...base, detail: { ...base.detail, target: "네이버 블로그" } };
-  assert.deepEqual(resultLines(site, when), ["네이버 블로그", "했어요"]);
-  assert.deepEqual(resultLines({ ...site, state: "UNKNOWN" }, when), [
-    "네이버 블로그",
-    "결과를 모르겠어요",
+  const line = (title: string, state: FinishedState) => ({
+    kind: "AGENT" as const,
+    title,
+    target: "가계부",
+    state,
+    finishedAt: "",
+  });
+  const lines = [
+    line("지출 기록 수정", "DONE"),
+    line("지출 기록 추가", "UNKNOWN"),
+    line("예산 수정", "DONE"),
+    line("분류 추가", "FAILED"),
+  ];
+  const asked = {
+    ...base,
+    detail: { ...base.detail, ask: "분류 좀 해줘", lines },
+  };
+  assert.deepEqual(resultLines(asked, when), ["부탁한 말: 분류 좀 해줘"]);
+  assert.deepEqual(innerTexts(asked), [
+    "가계부 · 지출 기록 추가 · 결과를 모르겠어요",
+    "가계부 · 분류 추가 · 실패했어요",
+    "가계부 · 지출 기록 수정 · 했어요",
+    "가계부 · 예산 수정 · 했어요",
   ]);
+  assert.deepEqual(resultLines(base, when), []);
 });
 
 test("맡긴 일 안의 줄과 승인 묶음의 건 글이다", () => {
   assert.equal(
     lineText({
       kind: "AGENT",
-      title: "Gmail 에서 메일 보내기를 했다",
+      title: "메일 보내기",
       target: "Gmail",
       state: "DONE",
       finishedAt: "",
     }),
-    "Gmail 에서 메일 보내기를 했다 · 했어요",
+    "Gmail · 메일 보내기 · 했어요",
+  );
+  assert.equal(
+    lineText({
+      kind: "AGENT",
+      title: "화면을 눌렀다",
+      target: null,
+      state: "DONE",
+      finishedAt: "",
+    }),
+    "화면을 눌렀다 · 했어요",
   );
   assert.equal(
     lineText({

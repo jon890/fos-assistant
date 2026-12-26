@@ -4,6 +4,7 @@ import static com.bifos.assistant.quality.overview.application.EvalSamples.ADMIN
 import static com.bifos.assistant.quality.overview.application.EvalSamples.MODEL_A;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.MODEL_B;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.NOW;
+import static com.bifos.assistant.quality.overview.application.EvalSamples.atTurn;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.cost;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.failed;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.interrupted;
@@ -23,6 +24,7 @@ import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.EvalTurnState;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
@@ -67,11 +69,22 @@ class EvalOverviewServiceTest {
             assertThat(stuck.streakCauses()).isEqualTo(new EvalCauseCounts(1, 0, 1, 0));
             assertThat(stuck.lastReasonCode()).isEqualTo("RULES");
             assertThat(stuck.lastRule()).isEqualTo("NO_ASK");
-            assertThat(stuck.lastStoppedTurn()).isNull();
+            assertThat(stuck.lastStoppedTurn()).as("차례를 적기 전의 기록이다").isNull();
             assertThat(stuck.lastPassedAt()).isNotNull();
             assertThat(stuck.costMicros()).isEqualTo(7L);
             assertThat(stuck.lastRunPublicId().getLeastSignificantBits()).isEqualTo(3L);
         });
+    }
+
+
+    @Test
+    @DisplayName("막힌 문항의 멈춘 차례는 마지막 결과의 것이다")
+    void readsStoppedTurnOfLastResult() {
+        EvalOverview overview = overview(
+            run(1, 2, atTurn(failed("q", "TIMED_OUT", null), 1, EvalTurnState.STOPPED)),
+            run(2, 1, atTurn(failed("q", "RULES", null, "NO_ASK:-"), 3, EvalTurnState.STOPPED)));
+
+        assertThat(overview.stuck()).extracting(StuckQuestion::lastStoppedTurn).containsExactly(3);
     }
 
 
@@ -237,10 +250,11 @@ class EvalOverviewServiceTest {
 
 
     @Test
-    @DisplayName("묶음마다 제목과 합계를 주고, 도는 중인 평가는 지금 문항과 끝낸 문항 수를 준다")
+    @DisplayName("묶음마다 제목과 합계를 주고, 도는 중인 평가는 지금 문항과 차례, 끝낸 문항 수를 준다")
     void showsBundlesAndRunning() {
         when(bundles.find("demo")).thenReturn(Optional.of(new EvalBundle("demo", "보기 묶음", null, null, List.of())));
-        QualityRun running = run(9, 0, passed("a", null), skipped("b"), item("c", EvalItemStatus.RUNNING, null, List.of(), null));
+        QualityRun running = run(9, 0, passed("a", null), skipped("b"),
+            atTurn(item("c", EvalItemStatus.RUNNING, null, List.of(), null), 2, EvalTurnState.RUNNING));
         when(rows.findFirstByGroupIdAndKindAndStatusOrderByIdDesc(ADMIN.groupId(), QualityRunKind.EVAL, QualityRunStatus.RUNNING))
             .thenReturn(Optional.of(running));
 
@@ -252,7 +266,7 @@ class EvalOverviewServiceTest {
             assertThat(bundle.passed()).isEqualTo(1);
         });
         assertThat(overview.running())
-            .isEqualTo(new RunningEval(running.publicId(), running.startedAt(), 3, 2, "demo", "보기 묶음", "c", NOW, null));
+            .isEqualTo(new RunningEval(running.publicId(), running.startedAt(), 3, 2, "demo", "보기 묶음", "c", NOW, 2));
     }
 
 
