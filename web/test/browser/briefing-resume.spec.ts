@@ -102,6 +102,10 @@ async function openRoom(
   await composer.fill("오늘 날씨 어때?");
   await composer.press("Enter");
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+  // 흐르던 답은 저장되기 전에도 보인다. 시각은 저장된 답에만 있으므로 그것이 뜬 뒤에 이력을 읽고 다시 연다.
+  await expect(
+    page.getByTestId("assistant-message").locator("time"),
+  ).toHaveCount(1);
   await appendBriefing(page, roomId, before);
   await setup?.(roomId);
   await page.reload();
@@ -414,6 +418,18 @@ test("이어 하기 단추는 멈춘 일에만 있고 누르면 살아 있는 �
         `[data-testid="elsewhere-conversation"][data-conversation-id="${ELSEWHERE}"]`,
       ),
     );
+  });
+
+  await test.step("그만둔 일이면 그 줄 아래 문구가 보이고 단추가 꺼지며 대기 줄에 아무것도 넣지 않는다", async () => {
+    const writes = countPendingWrites(page);
+    resume.answer = () => ({ outcome: "STOPPED" });
+    await expect(resumeButton(page)).toBeEnabled();
+    await resumeButton(page).click();
+    await expect(page.getByTestId("resume-notice")).toHaveText(
+      "그만둔 일이에요",
+    );
+    await expect(resumeButton(page)).toBeDisabled();
+    expect(writes.count).toBe(0);
   });
 });
 

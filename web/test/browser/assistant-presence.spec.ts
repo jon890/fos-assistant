@@ -3,7 +3,7 @@ import { SCRIPT_PAUSE_EVENT } from "../../../test/e2e/fake-hermes.ts";
 import {
   exchange,
   nameAssistant,
-  releaseUntil,
+  finishScript,
   script,
   send,
   signInAsNewPerson,
@@ -397,7 +397,7 @@ test.describe("움직임을 켠 브라우저", () => {
       await expect(title(page, testInfo)).toHaveText("토리");
       expect(await scrollTopOf(page)).toBe(idleTop);
     } finally {
-      await releaseUntil(hermes, page.getByTestId("assistant-message"), 2);
+      await finishScript(hermes, page.getByTestId("assistant-message"), 2);
     }
     // 답이 끝나면 지금 하는 일 줄이 없고 대화 자리는 그대로다.
     await expect(liveLine(page)).toHaveCount(0);
@@ -503,7 +503,7 @@ test("이름을 짓지 않은 비서는 얼굴만 보이고, 목록이 늦거나
       );
       await stopped(face(page, testInfo).locator("svg"));
     } finally {
-      await releaseUntil(hermes, page.getByTestId("assistant-message"), 1);
+      await finishScript(hermes, page.getByTestId("assistant-message"), 1);
     }
     await expect(face(page, testInfo)).toBeVisible();
     if (mobile(testInfo))

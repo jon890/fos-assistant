@@ -7,7 +7,7 @@ import {
 } from "./helpers.ts";
 import type { Locator } from "../../node_modules/@playwright/test/index.js";
 import { asPage } from "./message-pages.ts";
-import { exchange, releaseUntil, script, send } from "./new-person.ts";
+import { exchange, finishScript, script, send } from "./new-person.ts";
 
 /**
  * 작업 과정 블록의 자리와 높이, 펼치기와 다시 읽기를 본다(docs/features/chat/single-chat-ui/README.md).
@@ -54,7 +54,7 @@ test("기다림 점과 진행 중인 작업 과정은 답이 들어와도 답 �
       (await dots.evaluate((element) => element.getBoundingClientRect().top)) -
       pendingBase;
 
-    await releaseUntil(hermes, page.getByTestId("assistant-message"), 1);
+    await finishScript(hermes, page.getByTestId("assistant-message"), 1);
     const answer = page.getByTestId("assistant-message");
     await expect(page.getByTestId("pending-assistant")).toHaveCount(0);
     // 흐르던 답은 임시 turn 으로 먼저 보이고, 끝나면 이력을 다시 읽어 저장된 turn 으로 바뀐다. 둘은 React key 가
@@ -119,7 +119,9 @@ test("기다림 점과 진행 중인 작업 과정은 답이 들어와도 답 �
       await expectBlockAtTop(pending);
 
       // 답이 흘러나오는 중이다. 첫 조각이 오면 도구 줄을 남기고 다시 멈춘다.
-      await releaseUntil(hermes, answers, 2);
+      // 첫 멈춤은 위의 사건과 함께 이미 걸려 있다. 둘째 멈춤까지 풀지 않도록 한 번만 푼다.
+      await hermes.releaseLongActivity();
+      await expect(answers).toHaveCount(2);
       const answer = answers.last();
       await expect(answer.getByTestId("assistant-body")).toContainText(
         "긴 작업 과정",
@@ -135,7 +137,7 @@ test("기다림 점과 진행 중인 작업 과정은 답이 들어와도 답 �
         block!.y + block!.height,
       );
     } finally {
-      await releaseUntil(
+      await finishScript(
         hermes,
         page.locator('[data-testid="activity-block"][data-mode="saved"]'),
         1,
@@ -291,6 +293,8 @@ test("저장된 작업 과정은 읽기 실패 뒤 다시 읽고 펼쳐도 넘�
     if ((await toggle.getAttribute("aria-expanded")) === "false")
       await toggle.click();
     await expect(block.locator('[data-kind="tool"]')).toHaveCount(2);
+    // 접힌 줄은 종류 이름만 적고, 펼쳐 항목을 읽으면 머리 줄이 그 항목을 센다.
+    await expect(toggle).toContainText("다른 작업 2");
     // 저장된 줄은 목표를 보인다. 이름 칸에 온 Hermes 의 id 는 대화에 그리지 않는다.
     const agent = block.locator('[data-kind="subagent"]');
     await expect(agent).toHaveText(/^끝남도우미숙소 후보를 조사한다1초$/);
