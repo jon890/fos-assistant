@@ -2210,6 +2210,11 @@ test("한 묶음에 영화나 상영관이 여럿이면 단추에서 구분되�
     showtime("극장 B, 화요일", "14:30 1관"),
     showtime("극장 B, 화요일", "14:30 2관"),
   ];
+  // 연 뒤에 폭을 바꾸면 자리 잡기 전의 화면을 잴 수 있어 먼저 정한다
+  await page.setViewportSize({
+    width: 360,
+    height: page.viewportSize()!.height,
+  });
   await openWith(page, [offer(choice({ candidates, quantity: 2 }))]);
   const card = page.getByTestId("purchase-choice-card");
   for (const name of [
@@ -2228,8 +2233,6 @@ test("한 묶음에 영화나 상영관이 여럿이면 단추에서 구분되�
       .nth(1)
       .getByTestId("purchase-choice-showtime-name"),
   ).toHaveCount(0);
-  const size = page.viewportSize()!;
-  await page.setViewportSize({ width: 360, height: size.height });
   expect(
     await card.evaluate((element) => {
       const spills = (node: Element) =>
@@ -2284,6 +2287,10 @@ test("금액을 모르는 회차는 묶음마다 시간 단추로 보이고, 골
   await expect(buttons.nth(2)).toBeDisabled();
   await expect(card.getByTestId("purchase-choice-commit")).toHaveCount(0);
   await expect(groups.nth(0)).not.toContainText("원");
+  // 폭을 바꾼 직후에는 화면이 자리 잡기 전이라 눌리는 크기가 0 으로 나올 수 있어 먼저 잰다
+  expect(
+    await touchProblems(page, '[data-testid="purchase-choice-card"]'),
+  ).toEqual([]);
   const size = page.viewportSize()!;
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: size.height });
@@ -2296,9 +2303,6 @@ test("금액을 모르는 회차는 묶음마다 시간 단추로 보이고, 골
     ).toBe(false);
   }
   await page.setViewportSize(size);
-  expect(
-    await touchProblems(page, '[data-testid="purchase-choice-card"]'),
-  ).toEqual([]);
 
   const sent = await answer(page, "preview", () => offer(next));
   await clickAndWaitForResponse(page, buttons.nth(0), "POST", /\/preview$/);
