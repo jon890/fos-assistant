@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.turn.application;
 
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.reply.application.CardAnswerOrigins;
+import com.bifos.assistant.chat.reply.application.dto.CardAnswer;
 import com.bifos.assistant.chat.turn.application.dto.ActivitySummary;
 import com.bifos.assistant.chat.turn.application.dto.DelegationLine;
 import com.bifos.assistant.chat.turn.application.dto.MentionMarks;
@@ -173,14 +174,30 @@ public class ChatService {
         // 닫아야 클라이언트가 이 turn 의 끝을 자동 turn 의 시작보다 먼저 받는다.
         TurnHandle handle = chatTurnRouting.openTurn(user, routed);
         try {
-            // 질문을 저장하면 카드가 답한 것이 되므로 그 전에 본다. 같은 카드를 두 창에서 눌러도 하나만 통과하게 잠금 안에서 본다
-            List<Long> followed = cardAnswers.executionOf(routed.conversation().id(), askMessageId, reply == null ? null : reply.messageId(), text).map(List::of).orElse(List.of());
+            List<Long> followed = followCard(handle, routed.conversation().id(), askMessageId, reply, text);
             TurnIntent intent = (pressed == null ? fresh : fresh.withParts(pressed)).withFollowed(followed);
             ChatTurn turn = chatTurnRunner.runTurn(user, routed, text, intent, onEvent, true, handle);
             onEvent.accept(ChatEvent.ended(turn));
         } finally {
             turns.close(handle);
         }
+    }
+
+
+    /**
+     * 이 글이 열린 질문 카드의 답이면 그 실행을 돌려주고 도는 turn 에 적는다. 대기 줄에 넣는 쪽과 같은 대화 줄 잠금 안에서 보고 적어, 질문을 저장하기 전에 다른 창에서 온 같은 카드의
+     * 답이 함께 통과하지 못하게 한다.
+     */
+    private List<Long> followCard(TurnHandle handle, Long conversationId, Long askMessageId, ReplyPick reply, String text) {
+        if (askMessageId == null) {
+            return List.of();
+        }
+        pendingMessages.change(conversationId, queue -> {
+            handle.cardAnswer = cardAnswers.executionOf(conversationId, askMessageId, reply == null ? null : reply.messageId(), text, queue, null)
+                .map(executionId -> new CardAnswer(executionId, text)).orElse(null);
+            return queue;
+        });
+        return handle.cardAnswer == null ? List.of() : List.of(handle.cardAnswer.executionId());
     }
 
 

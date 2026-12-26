@@ -8,6 +8,7 @@ import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.Followed;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.ReplyRef;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
@@ -94,16 +95,16 @@ class CardAnswerOriginsTest {
     @Test
     @DisplayName("열린 카드의 답 꼴이 맞는 글은 그 카드가 든 답의 실행을 잇는다")
     void followsExecutionOfOpenCard() {
-        assertThat(after(Duration.ofHours(23)).executionOf(room.id(), card.id(), null, ANSWER)).contains(run.id());
+        assertThat(after(Duration.ofHours(23)).executionOf(room.id(), card.id(), null, ANSWER, queue(), null)).contains(run.id());
     }
 
 
     @Test
     @DisplayName("표시가 없거나, 답 꼴이 아니거나, 24시간이 지났으면 새 요청으로 본다")
     void treatsUnmarkedMismatchedOrExpiredAsNewRequest() {
-        assertThat(after(Duration.ofHours(1)).executionOf(room.id(), null, null, ANSWER)).isEmpty();
-        assertThat(after(Duration.ofHours(1)).executionOf(room.id(), card.id(), null, "다른 일을 새로 해 줘")).isEmpty();
-        assertThat(after(Duration.ofHours(24)).executionOf(room.id(), card.id(), null, ANSWER)).isEmpty();
+        assertThat(after(Duration.ofHours(1)).executionOf(room.id(), null, null, ANSWER, queue(), null)).isEmpty();
+        assertThat(after(Duration.ofHours(1)).executionOf(room.id(), card.id(), null, "다른 일을 새로 해 줘", queue(), null)).isEmpty();
+        assertThat(after(Duration.ofHours(24)).executionOf(room.id(), card.id(), null, ANSWER, queue(), null)).isEmpty();
     }
 
 
@@ -112,7 +113,7 @@ class CardAnswerOriginsTest {
     void treatsAnsweredCardAsNewRequest() {
         messages.save(ChatMessage.fromUser(room.id(), owner.id(), "가게: 마트", AT.plusSeconds(10)));
 
-        assertThat(after(Duration.ofHours(1)).executionOf(room.id(), card.id(), null, ANSWER)).isEmpty();
+        assertThat(after(Duration.ofHours(1)).executionOf(room.id(), card.id(), null, ANSWER, queue(), null)).isEmpty();
     }
 
 
@@ -122,8 +123,8 @@ class CardAnswerOriginsTest {
         pendingMessages.change(room.id(), queue -> queue.append("가게: 마트", AT, null, null, PlanEdit.NONE, TextSource.PERSON, null, false,
             Followed.of(run.id())));
 
-        assertThat(after(Duration.ofHours(1)).executionOf(room.id(), card.id(), null, ANSWER)).isEmpty();
-        assertThat(after(Duration.ofHours(1)).executionOf(room.id(), card.id(), card.id(), ANSWER)).isEmpty();
+        assertThat(after(Duration.ofHours(1)).executionOf(room.id(), card.id(), null, ANSWER, queue(), null)).isEmpty();
+        assertThat(after(Duration.ofHours(1)).executionOf(room.id(), card.id(), card.id(), ANSWER, queue(), null)).isEmpty();
     }
 
 
@@ -133,8 +134,8 @@ class CardAnswerOriginsTest {
         Conversation other = fixture.room(owner, agent, AT);
         ChatMessage mine = messages.save(ChatMessage.fromUser(room.id(), owner.id(), STORE, AT.plusSeconds(10)));
 
-        assertThat(after(Duration.ofHours(1)).executionOf(other.id(), card.id(), null, ANSWER)).isEmpty();
-        assertThat(after(Duration.ofHours(1)).executionOf(room.id(), mine.id(), null, ANSWER)).isEmpty();
+        assertThat(after(Duration.ofHours(1)).executionOf(other.id(), card.id(), null, ANSWER, queue(), null)).isEmpty();
+        assertThat(after(Duration.ofHours(1)).executionOf(room.id(), mine.id(), null, ANSWER, queue(), null)).isEmpty();
     }
 
 
@@ -145,13 +146,13 @@ class CardAnswerOriginsTest {
         CardAnswerOrigins origins = after(Duration.ofHours(1));
 
         for (int second = 20; second <= 30; second += 10) {
-            assertThat(origins.executionOf(room.id(), card.id(), null, ANSWER)).isEmpty();
+            assertThat(origins.executionOf(room.id(), card.id(), null, ANSWER, queue(), null)).isEmpty();
             messages.save(ChatMessage.fromUser(room.id(), owner.id(), ANSWER, AT.plusSeconds(second)));
         }
 
-        assertThat(origins.executionOf(room.id(), card.id(), card.id(), ANSWER)).contains(run.id());
+        assertThat(origins.executionOf(room.id(), card.id(), card.id(), ANSWER, queue(), null)).contains(run.id());
         messages.save(ChatMessage.fromUser(room.id(), owner.id(), ANSWER, AT.plusSeconds(40)).replyTo(new ReplyRef(card.id(), null, null)));
-        assertThat(origins.executionOf(room.id(), card.id(), card.id(), ANSWER)).isEmpty();
+        assertThat(origins.executionOf(room.id(), card.id(), card.id(), ANSWER, queue(), null)).isEmpty();
     }
 
 
@@ -160,16 +161,21 @@ class CardAnswerOriginsTest {
     void rejectsReplyToAnotherMessageAndTextBehindQueue() {
         ChatMessage other = messages.save(ChatMessage.fromAssistant(room.id(), "다른 답", run.id(), AT.minusSeconds(10)));
         CardAnswerOrigins origins = after(Duration.ofHours(1));
-        assertThat(origins.executionOf(room.id(), card.id(), other.id(), ANSWER)).isEmpty();
+        assertThat(origins.executionOf(room.id(), card.id(), other.id(), ANSWER, queue(), null)).isEmpty();
 
         pendingMessages.change(room.id(), queue -> queue.append("기다리는 글", AT));
 
-        assertThat(origins.executionOf(room.id(), card.id(), null, ANSWER)).isEmpty();
-        assertThat(origins.executionOf(room.id(), card.id(), card.id(), ANSWER)).contains(run.id());
+        assertThat(origins.executionOf(room.id(), card.id(), null, ANSWER, queue(), null)).isEmpty();
+        assertThat(origins.executionOf(room.id(), card.id(), card.id(), ANSWER, queue(), null)).contains(run.id());
+    }
+
+
+    private PendingMessages queue() {
+        return pendingMessages.read(room.id());
     }
 
 
     private CardAnswerOrigins after(Duration age) {
-        return new CardAnswerOrigins(openAsks, pendingMessages, Clock.fixed(AT.plus(age), ZoneOffset.UTC));
+        return new CardAnswerOrigins(openAsks, Clock.fixed(AT.plus(age), ZoneOffset.UTC));
     }
 }

@@ -2,8 +2,11 @@ package com.bifos.assistant.chat.nextturn.application;
 
 import com.bifos.assistant.chat.conversation.domain.Followed;
 import com.bifos.assistant.chat.reply.application.CardAnswerOrigins;
+import com.bifos.assistant.chat.reply.application.dto.CardAnswer;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.PendingQueue;
 import com.bifos.assistant.chat.turn.application.port.PlanEditTargets;
@@ -61,6 +64,7 @@ public class PendingMessageService {
     private final MidTurnSwitch midTurn;
     private final ReplyTargets replyTargets;
     private final CardAnswerOrigins cardAnswers;
+    private final TurnCancellation turns;
     private final PlanEditTargets planEditTargets;
     private final ApplicationEventPublisher events;
 
@@ -132,10 +136,16 @@ public class PendingMessageService {
             // 카드의 답은 입력창 글이 아니라 도는 답에 끼우지 않는다. 끼운 글은 카드를 답한 것으로 만들지 않아 같은 카드가 다시 통과한다
             return afterAppend(append(user, conversationId, text, steerRequested && askMessageId == null, replyMessageId, null, planEdit,
                 TextSource.PERSON, null, false,
-                queue -> Followed.of(cardAnswers.executionOf(id, askMessageId, replyMessageId, text, queue).orElse(null))));
+                queue -> Followed.of(cardAnswers.executionOf(id, askMessageId, replyMessageId, text, queue, runningCardAnswer(id)).orElse(null))));
         }
         // 화면이 보낸 실행 번호는 확인한 것이 아니라 잇는 실행으로 적지 않는다
         return enqueuePressed(user, conversationId, text, source, originExecutionId, false, Followed.NONE);
+    }
+
+
+    /** 지금 도는 turn 이 받은 카드 답이다. turn 이 이미 닫혔으면 답이 저장된 뒤라 메시지에서 보인다. 그래서 메시지보다 먼저 읽는다. */
+    private CardAnswer runningCardAnswer(Long conversationId) {
+        return turns.findByConversation(conversationId).map(TurnHandle::cardAnswer).orElse(null);
     }
 
 
