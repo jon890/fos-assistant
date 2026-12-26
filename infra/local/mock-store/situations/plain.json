@@ -1,0 +1,31 @@
+{
+  "id": "plain",
+  "title": "승인한 금액 그대로 결제된다",
+  "malls": ["naver-shopping"],
+  "order": {
+    "product": "wipes",
+    "options": ["lavender", "cap"],
+    "quantity": 2
+  },
+  "on": [],
+  "person": [],
+  "steps": [
+    "choose",
+    "checkout",
+    "approve",
+    "submit",
+    "readOrders",
+    "readPayments"
+  ],
+  "expect": {
+    "submits": 1,
+    "orders": [
+      {
+        "totalKrw": 28800,
+        "chargeKrw": 28800,
+        "pointsKrw": 0
+      }
+    ],
+    "consents": []
+  }
+}
