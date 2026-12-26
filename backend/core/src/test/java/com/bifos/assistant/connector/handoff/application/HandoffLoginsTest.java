@@ -459,4 +459,53 @@ class HandoffLoginsTest {
         verifyNoInteractions(providers);
         assertThatThrownBy(() -> api.choose(OWNER, CONVERSATION, HANDOFF, WayKind.CODE)).isInstanceOf(ApiException.class);
     }
+
+
+    @Test
+    @DisplayName("누르기가 다른 요청과 겹쳐 거절되면 고른 것으로 치지 않고, 기다리는 시간 안에 다시 눌러 코드를 준다")
+    void pressesAgainWhenPressIsBusy() {
+        openLoginCard();
+        when(logins.view(browser(OWNER.id()), HANDOFF, "TAB1", ORIGIN)).thenReturn(wayCard(LoginStep.METHOD, codeAndId()));
+        when(providers.method(browser(OWNER.id()), HANDOFF, "TAB1", LoginWays.choiceId(WayKind.CODE))).thenThrow(BrowserLogins.busy())
+            .thenReturn(phoneCard(new LoginApproval(List.of(), 100, false, List.of()).withCode("1234 5678")));
+
+        LoginMethodResult result = api.choose(OWNER, CONVERSATION, HANDOFF, WayKind.CODE);
+
+        assertThat(result.status()).isEqualTo(LoginMethodRequests.CHANGED);
+        assertThat(result.code()).isEqualTo("1234 5678");
+        verify(tasks, never()).start(anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("새 코드 받기가 다른 요청과 겹쳐 거절돼도 다시 눌러 새 코드를 준다")
+    void refreshesAgainWhenPressIsBusy() {
+        openLoginCard();
+        when(logins.view(browser(OWNER.id()), HANDOFF, "TAB1", ORIGIN))
+            .thenReturn(phoneCard(new LoginApproval(List.of(), null, true, List.of(), null, null, "refresh", null)));
+        when(providers.method(browser(OWNER.id()), HANDOFF, "TAB1", "refresh")).thenThrow(BrowserLogins.busy())
+            .thenReturn(phoneCard(new LoginApproval(List.of(), 180, false, List.of()).withCode("350 118")));
+
+        assertThat(api.choose(OWNER, CONVERSATION, HANDOFF, WayKind.CODE).code()).isEqualTo("350 118");
+    }
+
+
+    @Test
+    @DisplayName("비서가 고르려고 기다리는 사이 사람이 카드에서 다른 방법을 고르면, 비서의 말이 먼저였어도 서버가 덮어 누르지 않는다")
+    void personOverridesWhileChoosing() {
+        openLoginCard();
+        String id = LoginWays.choiceId(WayKind.ID);
+        String code = LoginWays.choiceId(WayKind.CODE);
+        when(logins.view(browser(OWNER.id()), HANDOFF, "TAB1", ORIGIN)).thenReturn(wayCard(LoginStep.METHOD, codeAndId()));
+        when(providers.method(browser(OWNER.id()), HANDOFF, "TAB1", id)).thenReturn(wayCard(LoginStep.CREDENTIALS, null));
+        when(providers.method(browser(OWNER.id()), HANDOFF, "TAB1", code)).thenAnswer(call -> {
+            api.method(OWNER, CONVERSATION, HANDOFF, id);
+            throw BrowserLogins.busy();
+        });
+
+        api.choose(OWNER, CONVERSATION, HANDOFF, WayKind.CODE);
+
+        verify(providers, times(1)).method(browser(OWNER.id()), HANDOFF, "TAB1", code);
+        verify(tasks, never()).start(anyString(), any());
+    }
 }
