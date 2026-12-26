@@ -24,7 +24,7 @@ flowchart TD
   existing[만들지 않고 그 이슈를 답한다]:::plugin
   post[쓰기를 한 번 보내고 다시 읽어 확인한다]:::plugin
   answer[답에 이슈나 댓글, 리뷰의 링크를 적는다]:::hermes
-  fail[오류 코드마다 사용자가 할 일을 안내한다. 도구가 일부러 거절한 일과 됐는지 모르는 쓰기는 브라우저로도 하지 않는다]:::hermes
+  fail[오류 코드마다 사용자가 할 일을 안내한다. 브라우저로 다시 하지 않는다]:::hermes
 
   connect -- 단추 --> button --> check
   connect -- 직접 입력 --> paste --> check
