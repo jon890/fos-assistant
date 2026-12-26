@@ -76,6 +76,12 @@ public enum CheckTrigger {
     }
 
 
+    /** 사용자가 시키지 않았는데 결과를 먼저 알리는 살펴보기인가. 하루에 알리는 횟수와 조용한 시간, 대화 중 미루기를 이 계기에만 건다. */
+    public boolean speaksFirst() {
+        return this == SCHEDULED || this == EVENT;
+    }
+
+
     /** 사람이 지켜보지 않는 실행인가. 사용자 대화 한 자리를 남겨 두는 백그라운드 자리를 쓴다. */
     public boolean unattended() {
         return this != MANUAL;

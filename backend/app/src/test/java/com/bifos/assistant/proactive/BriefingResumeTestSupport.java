@@ -23,7 +23,6 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -79,13 +78,6 @@ abstract class BriefingResumeTestSupport extends EventWatchTestSupport {
         when(connector.readToolGuard(anyString())).thenReturn(true);
         task = briefings.ensure(user.id()).orElseThrow();
         fixture = new FinishedWorkFixture(jdbc, users, agentRows, conversations, executions, messages);
-    }
-
-
-    @AfterEach
-    void cleanStops() {
-        jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", user.id());
-        jdbc.update("DELETE FROM connector_action WHERE user_id = ?", user.id());
     }
 
 
