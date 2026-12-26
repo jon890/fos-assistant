@@ -17,3 +17,7 @@ covers: `docs/features/browser/browser-lock/spec.md`
   - `handoff-finish-closes-card`: 부탁 카드를 "다 했어요" 로 마치면 카드가 닫히는지 본다.
   - 배포 뒤 묶음을 한 번 돌려 `handoff-finish-closes-card` 를 다시 확인한다.
 - 뒤에 선 일의 차례 기다림과 포기는 자동 테스트(`BrowserTurnsTest`, `BrowserTurnRequestsTest`)로 확인한다. 묶음 문항으로 두지 않는 까닭은 [평가 문항이 화면 단추를 누르기 설계](../../admin/eval-screen-actions/design.md) 의 "기능 묶음과 README" 가 갖는다.
+
+## 남은 일
+
+- 쥔 일의 이름과 링크를 알리고, 사람을 오래 기다리는 일은 차례를 놓게 한다. 기다리는 자리에서 그 일을 그만두거나 먼저 쓰는 단추와, 카드에서 화면이 뜨지 않는 까닭도 더한다(사용자 2026-12-26). [바꿀 흐름](flow.md#쥔-일을-알리고-오래-기다리는-일은-놓기아직-구현하지-않음)과 [설계](design.md#쥔-일을-알리고-오래-기다리는-일은-놓기)까지 했고, 남은 로그인 PR 이 정리되고 바꿀 흐름을 승인받은 뒤 구현한다.
