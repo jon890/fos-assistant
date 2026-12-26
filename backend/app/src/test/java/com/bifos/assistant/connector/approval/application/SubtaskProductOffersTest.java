@@ -1959,7 +1959,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(chosen.choice().path("by").stringValue()).isEqualTo("DELEGATED");
         resumeChosenWork();
         var next = resumes.resume(user, owners.resolve(profile, session, session), null, false, chosen.offerId());
-        assertThat(next).contains("browser_page_open", "browser_handoff", chosen.choice().path("url").stringValue());
+        assertThat(next).contains("browser_page_open", "browser_page_act 의 handoff_required", chosen.choice().path("url").stringValue());
         assertThat(approvalRows()).isZero();
     }
 

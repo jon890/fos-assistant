@@ -46,13 +46,13 @@ public record PageClick(Status status, String site, PageDialogs dialogs, boolean
         HUMAN_ONLY,
         /** 쓰기일 수 있는 누르기라 카드를 받아야 한다. */
         WRITE_REQUIRED,
-        /** 누르기 전에 사람이 「직접 할게요」 로 브라우저를 가져가 누르지 않았다. */
+        /** 누르기 전에 사람이 카드로 브라우저를 넘겨받아 누르지 않았다. */
         TAKEN_BEFORE,
-        /** 누르는 도중 사람이 「직접 할게요」 로 브라우저를 가져갔다. 눌렸을 수 있다. */
+        /** 누르는 도중 사람이 카드로 브라우저를 넘겨받았다. 눌렸을 수 있다. */
         TAKEN_OVER;
 
 
-        /** 사람이 가져가 끝났는가. */
+        /** 사람이 넘겨받아 끝났는가. */
         public boolean taken() {
             return this == TAKEN_BEFORE || this == TAKEN_OVER;
         }

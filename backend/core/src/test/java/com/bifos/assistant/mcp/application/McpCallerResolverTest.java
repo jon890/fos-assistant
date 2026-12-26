@@ -172,4 +172,17 @@ class McpCallerResolverTest {
             AgentVisibility.PRIVATE,
             USER_ID);
     }
+
+
+    @Test
+    @DisplayName("예약 작업이 시킨 쓰기를 읽는 판단의 session 은 어떤 도구도 부르지 못한다")
+    void directedWriteJudgeCannotCallTools() {
+        String root = RunSession.newDirectedWriteJudgeSession();
+        when(owners.resolve(PROFILE, root, root)).thenReturn(origin);
+        when(origin.hermesSessionId()).thenReturn(root);
+
+        for (String name : List.of(TOOL, "task_create", "browser_page_open")) {
+            assertThatThrownBy(() -> resolver.resolve(principal, name, McpCallSigner.context(TOKEN, name, root))).isInstanceOf(ApiException.class);
+        }
+    }
 }

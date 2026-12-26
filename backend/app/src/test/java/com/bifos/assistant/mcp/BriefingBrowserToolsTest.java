@@ -1,6 +1,13 @@
 package com.bifos.assistant.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
+import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
@@ -18,7 +25,7 @@ import com.bifos.assistant.browser.application.FakeBrowserScreens;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserSweeper;
-import com.bifos.assistant.browser.lock.application.BrowserHandovers;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
@@ -176,7 +183,7 @@ class BriefingBrowserToolsTest {
     JdbcTemplate jdbc;
 
     @Autowired
-    BrowserHandovers handovers;
+    BrowserOwnership owners;
 
     @Autowired
     BriefingBrowserScope scope;
@@ -406,7 +413,7 @@ class BriefingBrowserToolsTest {
     void humanHeldScreenLeavesServiceUnread() throws Exception {
         briefing(CheckTrigger.BRIEFING);
         browsers.start(dad.id());
-        handovers.takeOver(dad.id(), null);
+        openHandoff();
 
         JsonNode opened = call("browser_page_open", url(MAIL));
         JsonNode read = call("browser_page_read", json.createObjectNode());
@@ -670,5 +677,17 @@ class BriefingBrowserToolsTest {
 
     private static String text(JsonNode result) {
         return result.path("result").path("content").get(0).path("text").asString();
+    }
+
+
+    /** 다른 일이 띄운 넘기기 카드 하나를 연다. 사람 차지는 열린 카드로만 생긴다. */
+    private void openHandoff() {
+        Instant now = Instant.now();
+        var decision = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE);
+        var action = ConnectorAction.decided(dad.id(), "test-shop", run.agentId(), run, "mcp__test-shop__open", "open", decision, true,
+            UUID.randomUUID().toString(), "a".repeat(64), now);
+        action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_STEP, "TAB1", now));
+        actions.saveAndFlush(action);
+        owners.refreshed(dad.id());
     }
 }
