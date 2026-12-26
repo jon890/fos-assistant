@@ -52,6 +52,12 @@ public record JudgedWays(List<Option> options, String why, List<Integer> code, I
     }
 
 
+    /** 앱에 옮길 코드나 QR 이 화면에 나와 있는가. */
+    public boolean phone() {
+        return shows(WayKind.CODE) || shows(WayKind.QR);
+    }
+
+
     public Optional<Option> option(WayKind kind) {
         return options.stream().filter(option -> option.kind() == kind).findFirst();
     }

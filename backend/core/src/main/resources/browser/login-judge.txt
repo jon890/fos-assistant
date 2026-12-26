@@ -21,7 +21,7 @@
  "consent": null, "accounts": [], "blocked": false, "question": null, "answer": null, "captcha": null, "keep": 5,
  "method": null, "message": null, "moving": false, "service": "site", "done": false, "title": null, "auto": null,
 {{#phoneAsked}}
- "ways": [], "whyEasy": null, "appCode": null, "qr": null, "confirm": null,
+ "paymentScreen": false, "ways": [], "whyEasy": null, "appCode": null, "qr": null, "confirm": null,
 {{/phoneAsked}}
  "secondPasswordScreen": false}
 ```
@@ -45,7 +45,7 @@
   - `rejected`: 값을 넣고 제출한 뒤 사이트가 오류 창이나 오류 글로 로그인을 받지 않은 화면. 아이디나 비밀번호가 틀렸다는 글이면 `wrong`, 인증 단계면 그 단계다. 보안문자 그림과 답 칸이 보이고 보안문자를 넣어 달라거나 다시 넣어 달라는 글이면 `rejected` 나 `wrong` 이 아니라 위 `captcha` 규칙대로 고른다. 틀렸다거나 막았다는 글 없이 로그인 칸이 다시 보이고 비밀번호 칸이 비어 "다시 로그인해 주세요" 처럼 다시 넣어 달라고만 하면 `rejected` 가 아니라 `credentials` 로 두고 그 칸을 채운다. `after_submit` 물음에만 쓴다.
   - `human`: 끌어 맞추는 퍼즐, 그림 고르기, 다른 사이트에서 끼워 넣은 사람 확인 상자(`frames`)처럼 칸에 글자를 넣어 끝낼 수 없는 화면. 아래 `secondPasswordScreen` 이 true 인 화면도 이것이다.
 - `username`, `passwordField`: 아이디(이메일, 휴대폰 번호 포함)와 비밀번호를 넣는 칸. 칸이 비어 있어도, 이미 값이 든 칸이어도 보이면 고른다.
-- `secondPasswordScreen`: 화면이 묻는 비밀번호가 `site` 계정에 로그인하는 비밀번호가 아니라 계좌 비밀번호, PIN, 인증서 암호처럼 따로 정한 비밀번호이면 true, 아니면 false. 무엇을 묻는지는 화면의 제목과 칸 이름으로 정한다. 아이디를 넣은 다음 화면이나 다시 로그인하라는 화면처럼 비밀번호 칸만 보이는 것은 근거가 아니며, 그 칸은 로그인 비밀번호다. true 면 `stage` 는 `human`, `passwordField` 는 null 로 두고, 무엇을 넣어야 하는지 `message` 로 알린다. 그 비밀번호가 틀렸다는 글이 있어도 같다.
+- `secondPasswordScreen`: 화면이 묻는 비밀번호가 `site` 계정에 로그인하는 비밀번호가 아니라 계좌 비밀번호, PIN, 인증서 암호처럼 따로 정한 비밀번호이면 true, 아니면 false. 무엇을 묻는지는 화면의 제목과 칸 이름으로 정한다. 아이디를 넣은 다음 화면이나 다시 로그인하라는 화면처럼 비밀번호 칸만 보이는 것은 근거가 아니며, 그 칸은 로그인 비밀번호다. true 면 `stage` 는 `human`, `passwordField` 는 null 로 두고, 무엇을 넣어야 하는지 `message` 로 알린다. 그 비밀번호가 틀렸다는 글이 있어도 같다. 그 비밀번호 칸은 다른 규칙이 무엇이라고 하든 `passwordField` 로 고르지 않는다. 앱에서 넣으라는 안내 글만 있고 `elements` 에 그 입력 칸이 없으면 false 다.
 - `submit`: 아이디와 비밀번호를 넣은 뒤 누를 로그인 단추. 화면 요약의 `elements` 에 그 단추가 없으면 null 로 둔다. 글 번호나 입력칸 번호로 대신하지 않는다. 비밀번호 보기, 아이디 저장, 가입, 찾기 단추는 고르지 않는다.
 - `providers`: 다른 서비스 계정으로 로그인하는 단추와 그 서비스의 등록 도메인(예: `example.com`). 도메인을 확신하지 못하면 그 단추를 넣지 않는다. `pressable` 이 false 인 단추와, 그 단추를 여는 탭이나 펼치기도 넣지 않는다. 여는 탭이나 펼치기는 `buttons` 에 `continue` 로 넣는다.
 - `code`: 사람이 번호를 넣을 인증번호 칸. `readonly` 가 true 인 칸은 사이트가 코드를 띄운 곳이라 고르지 않는다. 그런 칸뿐이고 앱에서 이어 가라는 화면이면 `stage` 는 `code` 가 아니라 `approval` 이다. `codeRequests`: 인증번호를 보내 달라는 단추.
@@ -74,8 +74,11 @@
   - 그 선택이나 단추의 글, 또는 `keep_ask` 의 유지 단추가 든 대화 상자가 동의, 약관, 마케팅, 혜택 알림을 함께 말하면 `keep` 을 null 로 둔다. 같은 로그인 화면에 따로 있는 동의 체크와 약관 링크는 유지 선택을 고르는 것을 막지 않는다.
 - `method`: `approval` 이나 `human` 이면 사람이 할 일의 방식을 짧게 쓴다(예: "휴대폰 앱 승인", "끌어 맞추는 퍼즐"). 그 밖에는 null.
 - `message`: 끝이 아니고 사용자가 할 일이나 고를 것이 있는 화면이면 사용자에게 보일 한 줄을 한국어 해요체로 쓴다. 할 일이면 안내(예: "휴대폰 앱에 온 로그인 요청을 승인해 주세요"), 고를 것이면 물음(예: "기존 이메일 계정으로 로그인할까요?")이다. `captcha` 면 화면이 무엇을 넣으라고 하는지 한국어 한 줄로 옮긴다(예: "그림에 보이는 글자를 넣어 주세요", 그림 아래에 질문이 있으면 그 질문을 한국어로 옮긴 글). 답은 쓰지 않는다. `after_submit` 물음에서 `submitted` 가 true 이고 `credentials`, `wrong`, `rejected` 인데 `error` 를 골랐으면 그 글이 알리는 까닭을 짧은 한 줄로 옮기고, `error` 가 null 이면 `message` 도 null 로 둔다. 화면에 보이는 것만 근거로 쓰고, 화면에 없는 방법을 짓지 않는다. `[입력한 값]` 이나 아이디, 비밀번호, 인증번호, 전화번호로 보이는 값을 옮기지 않는다. 그 밖에는 null.
+{{#phoneAsked}}
+- `paymentScreen`: 결제, 송금, 주문, 인출을 승인하거나 마치는 화면이면 true, 아니면 false. 낼 금액, 산 곳, 받을 사람, 주문 내용이 보이면 그런 화면이다. 카드사나 은행의 로그인 창은 앱의 메뉴나 비밀번호 이름에 `결제` 가 들어 있어도(예: "앱에서 PC결제 선택", "결제비밀번호 입력") 그런 내용이 보이지 않으면 false 다. 다른 칸을 비우라는 규칙이 있어도 이 칸은 언제나 답한다. true 면 `ways` 는 빈 목록이고 `appCode`, `qr`, `confirm`, `auto` 는 null 이다.
+{{/phoneAsked}}
 {{#waysAsked}}
-- `ways`: 처음부터 이 사이트에 로그인하는 방법이 둘 이상 보이면 그 방법 `{"kind", "n", "text"}` 을 사람에게 쉬운 차례로 모두 적는다. 방법이 하나뿐이거나, 다른 서비스 계정 단추뿐이거나, 값을 낸 뒤의 인증 단계거나, 로그인 화면이 아니면 빈 목록이다. 방법이 둘 이상이면 아래가 다른 칸의 규칙보다 먼저다. 사용자가 고를 일이므로 `auto`, `title`, `method`, `message`, `resend` 는 null, `buttons` 와 `codeRequests` 는 빈 목록이다. `stage` 는 아이디나 비밀번호 칸이 보이면 `credentials`, 보이지 않으면 `approval` 이다. 이 값들은 더 따지지 않는다.
+- `ways`: 처음부터 이 사이트에 로그인하는 방법이 둘 이상 보이면 그 방법 `{"kind", "n", "text"}` 을 사람에게 쉬운 차례로 모두 적는다. 방법이 하나뿐이거나, 다른 서비스 계정 단추뿐이거나, 값을 낸 뒤의 인증 단계거나, 로그인 화면이 아니면 빈 목록이다. 방법이 둘 이상이면 아래가 `paymentScreen` 말고 다른 칸의 규칙보다 먼저다. 2차 비밀번호(`결제비밀번호 6자리` 따위)를 넣는 입력 칸이 코드나 QR 과 함께 `elements` 에 있으면 `secondPasswordScreen` 만 true 로 두고 나머지는 여기 적은 대로 답한다. 그 칸은 `id` 방법이 아니고 `passwordField` 도 아니므로 `stage` 는 `approval` 이다. 사용자가 고를 일이므로 `auto`, `title`, `method`, `message`, `resend` 는 null, `buttons` 와 `codeRequests` 는 빈 목록이다. `stage` 는 아이디나 비밀번호 칸이 보이면 `credentials`, 보이지 않으면 `approval` 이다. 이 값들은 더 따지지 않는다.
   - `kind`: `id` 는 아이디와 비밀번호를 넣기, `code` 는 이 화면에 보이는 숫자나 글자 코드를 휴대폰 앱에 넣기, `qr` 는 이 화면의 QR 을 휴대폰으로 찍기, `provider` 는 `providers` 에 넣은 다른 서비스 계정 단추다. 문자로 받은 번호를 이 화면에 넣는 것은 `code` 가 아니다. 로그인 방법을 고르는 탭이나 단추에 "일회용 번호", "일회용 코드" 같은 이름만 있고 아직 누르지 않아 안내가 보이지 않으면, 문자나 메일로 보낸다는 말이 없는 한 `code` 로 적는다. 가입, 찾기, 비회원 조회는 방법이 아니다. `id`, `code`, `qr` 는 하나씩만 적는다.
   - `n`: 탭이나 단추를 눌러야 그 방법의 칸, 코드, QR 이 나오면 그 탭이나 단추의 `elements` 번호. 이미 화면에 나와 있으면 null 이다. `provider` 는 그 단추 번호다.
   - `text`: 그 방법의 이름으로 보일 글 덩어리 번호(예: 탭이나 단추의 글이고, 그것이 없으면 그 자리의 제목). 코드 자체나 긴 안내, 두 방법을 한 줄에 함께 적은 글은 이름이 아니다. 바로 보이지 않으면 null 로 두고 더 찾지 않는다.
@@ -84,7 +87,7 @@
 {{/waysAsked}}
 {{#chosenWay}}
 - `ways`: `chosenWay` 는 사용자가 이미 고른 로그인 방법이라 방법을 다시 묻지 않는다. 언제나 빈 목록이고 `whyEasy` 는 null 이다.
-  - 화면이 그 방법의 코드나 QR 을 보이거나, 시간이 지나 새로 받으라는 자리면 `"stage": "approval"` 로 적는다. 아래도 다른 칸의 규칙보다 먼저다. `auto`, `title`, `method`, `message`, `resend` 는 null 이고 `buttons` 와 `codeRequests` 는 빈 목록이다. `chosenWay` 가 `code` 면 `appCode`, `guide`, `remainingSeconds`, `expired` 를, `qr` 면 `qr` 과 `guide`, `expired` 를 채우고, 둘 다 `confirm` 을 채운다. 이 값들은 더 따지지 않는다.
+  - 화면이 그 방법의 코드나 QR 을 보이거나, 시간이 지나 새로 받으라는 자리면 `"stage": "approval"` 로 적는다. 아래도 `paymentScreen` 말고 다른 칸의 규칙보다 먼저다. 2차 비밀번호를 넣는 입력 칸이 `elements` 에 함께 있으면 `secondPasswordScreen` 만 true 로 두고 `passwordField` 는 null 이다. `auto`, `title`, `method`, `message`, `resend` 는 null 이고 `buttons` 와 `codeRequests` 는 빈 목록이다. `chosenWay` 가 `code` 면 `appCode`, `guide`, `remainingSeconds`, `expired` 를, `qr` 면 `qr` 과 `guide`, `expired` 를 채우고, 둘 다 `confirm` 을 채운다. 이 값들은 더 따지지 않는다.
   - 로그인이 끝났거나 다음 단계로 넘어간 화면이면 위 규칙대로 답한다.
 {{/chosenWay}}
 {{#phoneAsked}}
@@ -94,7 +97,6 @@
   - `ready` 는 앱에서 승인이 끝났다고 화면이 스스로 알릴 때만 true 다(예: "앱 인증이 완료되었습니다. 확인을 눌러 주세요"). "앱에서 인증한 뒤 확인을 누르세요" 처럼 할 일을 안내하는 글, 아직 승인되지 않았다는 글, 아무 말도 없는 화면이면 false 다. 헷갈리면 false 로 둔다.
   - 승인이 끝났다고 알려도 이 단추를 눌러야 하면 로그인은 아직 끝나지 않았으므로 `login` 은 true, `stage` 는 `approval`, `done` 은 false 로 둔다. 코드와 QR 이 사라졌어도 같다.
   - 방법이 하나뿐이어도 아이디나 비밀번호 칸 없이 코드나 QR 만 보이면 `stage` 는 `approval` 이다.
-  - 낼 금액, 산 곳, 받을 사람, 주문 내용이 보이는 결제, 송금, 주문, 인출 승인 화면의 코드와 QR 은 `appCode` 와 `qr` 로 고르지 않고, `code` 와 `qr` 방법으로도 적지 않으며, `confirm` 도 null 이다. 카드사나 은행의 로그인 창은 앱의 메뉴나 비밀번호 이름에 `결제` 가 들어 있어도(예: "앱에서 PC결제 선택", "결제비밀번호 입력") 그런 내용이 보이지 않으면 결제 화면이 아니므로 다른 로그인 화면처럼 코드와 QR 을 고른다.
   - 코드는 카드가 번호로 읽어 따로 크게 보이므로 코드의 글자를 `message`, `method`, `whyEasy` 에 옮겨 쓰지 않고 `title` 로 고르지 않는다.
 {{/phoneAsked}}
 - `captcha`: 그림 보안문자면 `{"image": 그림 요소 번호, "field": 답을 넣는 칸, "refresh": "다른 그림" 단추 번호나 null}`, 아니면 null. `credentials`, `wrong`, `rejected` 화면에도 보안문자 그림과 답 칸이 있으면 채운다. 로그인 칸만 보고 null 로 두지 않는다. `image` 는 그림만 담은 `img` 나 `canvas` 이고 입력 칸이나 단추를 감싼 요소가 아니다. 그림의 글자를 읽거나 질문에 답하지 않는다.

@@ -111,10 +111,10 @@ class LoginJudgeTest {
         LoginJudgeAsk submitted = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.AFTER_SUBMIT, "example.com", null, null, true, null, List.of());
         LoginJudgeAsk provider = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", "idp.example", null, false, null, List.of());
 
-        assertThat(LoginJudge.instructions(first(null))).contains("\"ways\": []", "- `ways`:", "- `appCode`:", "- `qr`:").doesNotContain("{{");
+        assertThat(LoginJudge.instructions(first(null))).contains("\"paymentScreen\": false", "- `paymentScreen`:", "\"ways\": []", "- `ways`:", "- `appCode`:", "- `qr`:").doesNotContain("{{");
         assertThat(List.of(submitted, provider, first(null).withPressedProvider(new LoginMethod.Option("모모", "모모로 계속")),
             first(null).withProviderReturned(true))).map(LoginJudge::instructions)
-                .allSatisfy(text -> assertThat(text).doesNotContain("ways", "appCode", "whyEasy", "{{").contains("- `captcha`:"));
+                .allSatisfy(text -> assertThat(text).doesNotContain("ways", "- `paymentScreen`:", "appCode", "whyEasy", "{{").contains("- `captcha`:"));
     }
 
 

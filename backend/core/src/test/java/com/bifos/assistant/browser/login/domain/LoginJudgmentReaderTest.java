@@ -60,7 +60,7 @@ class LoginJudgmentReaderTest {
 
 
     @ParameterizedTest
-    @ValueSource(strings = {"credentials", "wrong", "rejected", "human"})
+    @ValueSource(strings = {"credentials", "wrong", "rejected", "human", "approval"})
     @DisplayName("2차 비밀번호를 묻는다는 답이면 단계와 칸을 어떻게 골랐든 비밀번호 칸 없이 사람이 할 화면으로 읽는다")
     void secondPasswordIsHuman(String stage) {
         LoginJudgment judged = read("{\"login\": true, \"stage\": \"" + stage + "\", \"passwordField\": 2, \"secondPasswordScreen\": true}").orElseThrow();
@@ -560,7 +560,7 @@ class LoginJudgmentReaderTest {
     @Test
     @DisplayName("로그인 방법은 판단이 적은 쉬운 차례로 읽고, 화면에 있는데 빠뜨린 방법은 뒤에 채운다")
     void readsWaysInOrder() {
-        JudgedWays ways = read("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, "
+        JudgedWays ways = read("{\"login\": true, \"paymentScreen\": false, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, "
             + "\"providers\": [{\"n\": 4, \"site\": \"kakao.com\"}], \"ways\": [{\"kind\": \"code\", \"n\": null, \"text\": 3}, "
             + "{\"kind\": \"qr\", \"n\": 5, \"text\": 4}], \"whyEasy\": \"숫자만 넣으면 돼요\", \"appCode\": {\"texts\": [7], \"refresh\": 3}}")
                 .orElseThrow().ways();
@@ -581,12 +581,12 @@ class LoginJudgmentReaderTest {
     void readsEntrance() {
         String press = "\"buttons\": [{\"n\": 3, \"use\": \"continue\"}], \"auto\": 3";
 
-        assertThat(read("{\"login\": true, \"stage\": \"credentials\", " + press + "}").orElseThrow().entrance()).isTrue();
+        assertThat(read("{\"login\": true, \"paymentScreen\": false, \"stage\": \"credentials\", " + press + "}").orElseThrow().entrance()).isTrue();
         for (String other : List.of("\"stage\": \"credentials\", \"username\": 1", "\"stage\": \"credentials\", \"blocked\": true",
             "\"stage\": \"credentials\", \"providers\": [{\"n\": 4, \"site\": \"kakao.com\"}]", "\"stage\": \"human\"")) {
-            assertThat(read("{\"login\": true, " + other + ", " + press + "}").orElseThrow().entrance()).as(other).isFalse();
+            assertThat(read("{\"login\": true, \"paymentScreen\": false, " + other + ", " + press + "}").orElseThrow().entrance()).as(other).isFalse();
         }
-        assertThat(read("{\"login\": true, \"stage\": \"credentials\"}").orElseThrow().entrance()).as("누를 단추를 고르지 않았다").isFalse();
+        assertThat(read("{\"login\": true, \"paymentScreen\": false, \"stage\": \"credentials\"}").orElseThrow().entrance()).as("누를 단추를 고르지 않았다").isFalse();
     }
 
 
@@ -595,8 +595,8 @@ class LoginJudgmentReaderTest {
     void noWaysKeepsOldCard() {
         String providers = "\"providers\": [{\"n\": 4, \"site\": \"kakao.com\"}, {\"n\": 7, \"site\": \"google.com\"}]";
 
-        assertThat(read("{\"login\": true, \"stage\": \"credentials\", " + providers + "}").orElseThrow().ways()).isEqualTo(JudgedWays.NONE);
-        assertThat(read("{\"login\": true, \"stage\": \"credentials\", " + providers
+        assertThat(read("{\"login\": true, \"paymentScreen\": false, \"stage\": \"credentials\", " + providers + "}").orElseThrow().ways()).isEqualTo(JudgedWays.NONE);
+        assertThat(read("{\"login\": true, \"paymentScreen\": false, \"stage\": \"credentials\", " + providers
             + ", \"ways\": [{\"kind\": \"provider\", \"n\": 4}, {\"kind\": \"provider\", \"n\": 7}]}").orElseThrow().ways().asks())
                 .as("간편 로그인만 여럿이면 지금의 선택지 카드가 맡는다").isFalse();
     }
@@ -605,7 +605,7 @@ class LoginJudgmentReaderTest {
     @Test
     @DisplayName("모르는 종류, 화면에 없는 번호, 그림이 아닌 QR 은 그 칸만 버리고 나머지 판단은 남긴다")
     void dropsWrongWays() {
-        LoginJudgment judged = read("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"ways\": ["
+        LoginJudgment judged = read("{\"login\": true, \"paymentScreen\": false, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"ways\": ["
             + "{\"kind\": \"sms\"}, {\"kind\": \"code\", \"n\": 99}, {\"kind\": \"provider\", \"n\": 4}, {\"kind\": \"id\", \"n\": null}], "
             + "\"appCode\": {\"texts\": [55], \"refresh\": 1}, \"qr\": 3}").orElseThrow();
 
@@ -620,7 +620,7 @@ class LoginJudgmentReaderTest {
     @Test
     @DisplayName("판단이 안내 한 줄에 코드를 옮겨 쓰면 그 줄을 비운다. 코드는 카드의 코드 자리에만 보인다")
     void removesCodeFromLines() {
-        LoginJudgment judged = read("{\"login\": true, \"stage\": \"approval\", \"message\": \"앱에 글7 을 넣어 주세요\", \"method\": \"앱에 코드 넣기\", "
+        LoginJudgment judged = read("{\"login\": true, \"paymentScreen\": false, \"stage\": \"approval\", \"message\": \"앱에 글7 을 넣어 주세요\", \"method\": \"앱에 코드 넣기\", "
             + "\"appCode\": {\"texts\": [7]}}").orElseThrow();
 
         assertThat(judged.message()).isNull();
@@ -634,14 +634,14 @@ class LoginJudgmentReaderTest {
         assertThat(read("{\"login\": false, \"done\": false}").orElseThrow().unopened()).isTrue();
         assertThat(read("{\"login\": false, \"done\": true}").orElseThrow().unopened()).isFalse();
         assertThat(read("{\"login\": false, \"moving\": true}").orElseThrow().unopened()).isFalse();
-        assertThat(read("{\"login\": true, \"stage\": \"credentials\"}").orElseThrow().unopened()).isFalse();
+        assertThat(read("{\"login\": true, \"paymentScreen\": false, \"stage\": \"credentials\"}").orElseThrow().unopened()).isFalse();
     }
 
 
     @Test
     @DisplayName("앱에서 마친 뒤 누를 단추는 누를 수 있는 요소만 받고, 다시 보내기나 결제로도 적은 단추는 버린다. 끝났다는 답이 참이 아니면 끝나지 않은 것으로 본다")
     void readsConfirm() {
-        String confirm = "{\"login\": true, \"stage\": \"approval\", \"confirm\": {\"n\": %s, \"ready\": %s}%s}";
+        String confirm = "{\"login\": true, \"paymentScreen\": false, \"stage\": \"approval\", \"confirm\": {\"n\": %s, \"ready\": %s}%s}";
         LoginScreenDigest digest = new LoginScreenDigest(List.of(new LoginScreenDigest.Text(1, "482 913")),
             List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(3, "button", "", "", "확인")));
 
@@ -657,16 +657,42 @@ class LoginJudgmentReaderTest {
 
 
     @Test
+    @DisplayName("결제 승인 화면이라고 했거나 그 칸에 참거짓으로 답하지 않았으면, 단추의 쓰임이 비어 있어도 방법, 코드, QR, 확인 단추를 모두 버린다")
+    void dropsWaysOnPaymentScreen() {
+        String answer = "{\"login\": true, %s\"stage\": \"approval\", \"username\": 1, \"passwordField\": 2, \"buttons\": [], "
+            + "\"ways\": [{\"kind\": \"code\", \"n\": null}, {\"kind\": \"id\", \"n\": null}], "
+            + "\"appCode\": {\"texts\": [7], \"refresh\": 3}, \"confirm\": {\"n\": 3, \"ready\": true}}";
+
+        assertThat(read(answer.formatted("\"paymentScreen\": false, ")).orElseThrow().ways().shows(WayKind.CODE)).isTrue();
+        for (String payment : List.of("", "\"paymentScreen\": true, ", "\"paymentScreen\": null, ", "\"paymentScreen\": \"false\", ")) {
+            assertThat(read(answer.formatted(payment)).orElseThrow().ways()).as(payment).isEqualTo(JudgedWays.NONE);
+        }
+    }
+
+
+    @Test
+    @DisplayName("앱에 넣을 코드와 2차 비밀번호 칸이 한 창에 있으면, 그 칸은 비밀번호로 받지 않고 코드는 남긴다")
+    void keepsCodeBesideSecondPassword() {
+        LoginJudgment judged = read("{\"login\": true, \"paymentScreen\": false, \"stage\": \"approval\", \"passwordField\": 2, "
+            + "\"secondPasswordScreen\": true, \"appCode\": {\"texts\": [7], \"refresh\": null}}").orElseThrow();
+
+        assertThat(judged.stage()).isEqualTo(JudgeStage.HUMAN);
+        assertThat(judged.password()).isNull();
+        assertThat(judged.ways().shows(WayKind.CODE)).isTrue();
+    }
+
+
+    @Test
     @DisplayName("인증번호 칸이 읽기 전용이면 고르지 않는다. 번호를 보내 달라는 단추가 있으면 인증번호 단계 그대로이고, 없으면 앱에서 이어 가는 단계다")
     void dropsReadOnlyCodeField() {
         LoginScreenDigest digest = new LoginScreenDigest(List.of(),
             List.of(new LoginScreenDigest.Element(1, "input", "tel", "", "인증번호", "", "", "", -1, "", false, 0, null, true),
                 new LoginScreenDigest.Element(2, "input", "tel", "", "인증번호"), new LoginScreenDigest.Element(3, "button", "", "", "인증번호 받기")));
 
-        LoginJudgment locked = LoginJudgmentReader.read("{\"login\": true, \"stage\": \"code\", \"code\": 1}", digest).orElseThrow();
+        LoginJudgment locked = LoginJudgmentReader.read("{\"login\": true, \"paymentScreen\": false, \"stage\": \"code\", \"code\": 1}", digest).orElseThrow();
         LoginJudgment requestable = LoginJudgmentReader
-            .read("{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [3]}", digest).orElseThrow();
-        LoginJudgment open = LoginJudgmentReader.read("{\"login\": true, \"stage\": \"code\", \"code\": 2}", digest).orElseThrow();
+            .read("{\"login\": true, \"paymentScreen\": false, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [3]}", digest).orElseThrow();
+        LoginJudgment open = LoginJudgmentReader.read("{\"login\": true, \"paymentScreen\": false, \"stage\": \"code\", \"code\": 2}", digest).orElseThrow();
 
         assertThat(locked.code()).isNull();
         assertThat(locked.stage()).isEqualTo(JudgeStage.APPROVAL);

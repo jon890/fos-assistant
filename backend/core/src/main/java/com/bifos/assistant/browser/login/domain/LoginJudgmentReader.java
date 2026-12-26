@@ -47,7 +47,8 @@ public final class LoginJudgmentReader {
     /** 판단이 쓴 방식과 안내 한 줄의 글자 수 상한이다. */
     static final int MAX_LINE = 120;
     /** 화면이 묻는 비밀번호가 로그인 비밀번호인지 가르는 단계다. */
-    private static final Set<JudgeStage> SECOND_PASSWORD_STAGES = Set.of(JudgeStage.CREDENTIALS, JudgeStage.WRONG, JudgeStage.REJECTED, JudgeStage.HUMAN);
+    private static final Set<JudgeStage> SECOND_PASSWORD_STAGES = Set.of(JudgeStage.CREDENTIALS, JudgeStage.WRONG, JudgeStage.REJECTED, JudgeStage.HUMAN,
+        JudgeStage.APPROVAL);
     private static final Set<String> TEXT_INPUTS = Set.of("", "text", "email", "tel");
     private static final Set<String> CODE_INPUTS = Set.of("", "text", "number", "tel");
     private static final Set<String> BUTTON_INPUTS = Set.of("submit", "button", "image");
@@ -112,10 +113,24 @@ public final class LoginJudgmentReader {
             if (root.hasNonNull("message") && judgment.message() == null) {
                 screen.dropped.add(root.path("message").isString() ? "message.blank" : "message.type");
             }
-            return new Reading(withoutCode(judgment, digest), null, List.copyOf(screen.dropped));
+            LoginJudgment shown = withoutCode(judgment, digest);
+            if (!noPayment(root) && !shown.ways().equals(JudgedWays.NONE)) {
+                screen.dropped.add("ways.payment");
+                shown = shown.withWays(JudgedWays.NONE);
+            }
+            return new Reading(shown, null, List.copyOf(screen.dropped));
         } catch (Rejected ex) {
             return Reading.rejected(ex.field);
         }
+    }
+
+
+    /**
+     * 결제, 송금, 주문, 인출을 승인하는 화면이 아니라고 분명히 답했는가. 그렇다고 했거나 답이 없으면 방법과 코드, QR, 확인 단추를 모두 버린다. 방법이 여럿인
+     * 화면의 답은 {@code buttons} 를 비우므로 단추의 쓰임만으로는 결제 화면을 알 수 없다.
+     */
+    private static boolean noPayment(JsonNode root) {
+        return root.path("paymentScreen").isBoolean() && !root.path("paymentScreen").asBoolean();
     }
 
 
@@ -288,7 +303,7 @@ public final class LoginJudgmentReader {
      */
     private static LoginJudgment.Flow flow(JsonNode root, List<LoginJudgment.Button> buttons, JudgeStage stage) {
         JsonNode auto = root.path("auto");
-        Integer pressed = auto.isInt() && clear(root, auto.asInt()) && !provider(root, auto.asInt()) && (buttons.stream().anyMatch(button -> button.n() == auto.asInt() && button.use() == ButtonUse.CONTINUE)
+        Integer pressed = auto.isInt() && !root.path("paymentScreen").asBoolean(false) && clear(root, auto.asInt()) && !provider(root, auto.asInt()) && (buttons.stream().anyMatch(button -> button.n() == auto.asInt() && button.use() == ButtonUse.CONTINUE)
             || (stage == JudgeStage.CODE && loneCodeRequest(root, auto.asInt()))) ? auto.asInt() : null;
         return new LoginJudgment.Flow(root.path("moving").isBoolean() && root.path("moving").asBoolean(), service(root.path("service")),
             root.path("done").isBoolean() && root.path("done").asBoolean(), pressed, pressed == null && !auto.isNull() && !auto.isMissingNode(),
@@ -296,7 +311,7 @@ public final class LoginJudgmentReader {
     }
 
 
-    /** 로그인 비밀번호가 아닌 비밀번호를 묻는 화면이라는 답인가. 비밀번호 칸을 받을 수 있는 단계와 사람이 풀 단계의 답에만 본다. */
+    /** 로그인 비밀번호가 아닌 비밀번호를 묻는 화면이라는 답인가. 비밀번호 칸을 받을 수 있는 단계와 사람이 풀 단계, 앱 승인 단계의 답에만 본다. 앱에 넣을 코드와 결제비밀번호 칸이 한 창에 있으면 앱 승인 단계로 답한다. */
     private static boolean secondPassword(JsonNode root) {
         return root.path("login").asBoolean(false) && root.path("secondPasswordScreen").isBoolean() && root.path("secondPasswordScreen").asBoolean()
             && SECOND_PASSWORD_STAGES.contains(stage(root.path("stage")));

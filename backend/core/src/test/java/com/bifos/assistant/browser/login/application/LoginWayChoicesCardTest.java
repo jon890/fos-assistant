@@ -21,6 +21,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginWays;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
+import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.PressOutcome;
@@ -42,7 +43,7 @@ class LoginWayChoicesCardTest {
 
     private static final String WAYS = "\"ways\": [{\"kind\": \"code\", \"n\": null, \"text\": 0}, {\"kind\": \"qr\", \"n\": 4, \"text\": 3}, "
         + "{\"kind\": \"id\", \"n\": null, \"text\": 4}], \"whyEasy\": \"비밀번호 없이 숫자만 넣으면 돼요\"";
-    private static final String THREE = "{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"submit\": 3, "
+    private static final String THREE = "{\"login\": true, \"paymentScreen\": false, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"submit\": 3, "
         + "\"guide\": [2], \"remainingSeconds\": 180, \"appCode\": {\"texts\": [1], \"refresh\": 5}, " + WAYS + "}";
 
     private final TestClock clock = new TestClock();
@@ -159,7 +160,7 @@ class LoginWayChoicesCardTest {
     @Test
     @DisplayName("방법이 앱에 넣는 코드 하나뿐이면 묻지 않고 바로 코드를 보이고 다른 방법 단추는 없다")
     void singleCodeSkipsQuestion() {
-        LoginCardState shown = card("{\"login\": true, \"stage\": \"approval\", \"appCode\": {\"texts\": [1], \"refresh\": null}}", screen("482 913"));
+        LoginCardState shown = card("{\"login\": true, \"paymentScreen\": false, \"stage\": \"approval\", \"appCode\": {\"texts\": [1], \"refresh\": null}}", screen("482 913"));
 
         assertThat(shown.step()).isEqualTo(LoginStep.HUMAN);
         assertThat(shown.approval().code()).isEqualTo("482 913");
@@ -167,7 +168,7 @@ class LoginWayChoicesCardTest {
     }
 
 
-    private static final String CONFIRM = "{\"login\": true, \"stage\": \"approval\", \"appCode\": {\"texts\": [1], \"refresh\": null}, "
+    private static final String CONFIRM = "{\"login\": true, \"paymentScreen\": false, \"stage\": \"approval\", \"appCode\": {\"texts\": [1], \"refresh\": null}, "
         + "\"confirm\": {\"n\": 3, \"ready\": %s}}";
 
 
@@ -182,10 +183,19 @@ class LoginWayChoicesCardTest {
     }
 
 
+    /** 같은 창에 앱 승인이 끝났다는 글이 더 뜬 화면이다. */
+    private static LoginScreenDigest approved() {
+        LoginScreenDigest before = lockedCode();
+        List<LoginScreenDigest.Text> texts = new ArrayList<>(before.texts());
+        texts.add(new LoginScreenDigest.Text(4, "앱 인증이 완료되었습니다", -1, 0, true));
+        return new LoginScreenDigest(before.url(), "로그인", 5, texts, before.elements(), List.of());
+    }
+
+
     @Test
     @DisplayName("사이트가 읽기 전용 칸에 띄운 코드는, 판단이 인증번호를 넣는 화면이라고 답해도 입력 칸 대신 앱에 넣을 코드로 보인다")
     void readOnlyCodeIsShownNotAsked() {
-        LoginCardState shown = card("{\"login\": true, \"stage\": \"code\", \"code\": 1, \"remainingSeconds\": 292, "
+        LoginCardState shown = card("{\"login\": true, \"paymentScreen\": false, \"stage\": \"code\", \"code\": 1, \"remainingSeconds\": 292, "
             + "\"appCode\": {\"texts\": [1], \"refresh\": null}}", lockedCode());
 
         assertThat(shown.step()).isEqualTo(LoginStep.HUMAN);
@@ -207,12 +217,16 @@ class LoginWayChoicesCardTest {
 
 
     @Test
-    @DisplayName("화면이 앱 승인이 끝났다고 알리면 서버가 확인을 누르고 바뀐 화면을 다시 판단한다. 화면이 그대로여도 같은 문서에서 두 번 누르지 않는다")
+    @DisplayName("카드에 코드를 보인 뒤 화면이 앱 승인이 끝났다고 알리면 서버가 확인을 누르고 바뀐 화면을 다시 판단한다. 화면이 그대로여도 같은 문서에서 두 번 누르지 않는다")
     void pressesConfirmOnceWhenReady() {
         when(elements.confirm(any(), anyString(), any(), any())).thenReturn(PressOutcome.PRESSED);
 
-        LoginCardState pressed = card(CONFIRM.formatted(true), lockedCode());
-        LoginCardState again = card(CONFIRM.formatted(true), lockedCode());
+        card(CONFIRM.formatted(true), lockedCode());
+        verify(elements, never()).confirm(any(), anyString(), any(), any());
+
+        clock.advance(Duration.ofSeconds(5));
+        LoginCardState pressed = card(CONFIRM.formatted(true), approved());
+        LoginCardState again = card(CONFIRM.formatted(true), approved());
 
         assertThat(pressed.step()).isEqualTo(LoginStep.JUDGING);
         assertThat(again.approval().confirm()).as("서버가 다시 누르지 않고 사람이 누를 수 있게 둔다").isEqualTo(LoginWayChoices.CONFIRM);
@@ -223,13 +237,14 @@ class LoginWayChoicesCardTest {
     @Test
     @DisplayName("카드에 코드를 보인 뒤 코드가 사라지고 확인만 남은 화면에서도 서버가 확인을 누른다. 코드를 보인 적이 없으면 무엇의 승인인지 모르므로 누르지 않는다")
     void pressesConfirmAfterCodeGone() {
-        String gone = "{\"login\": true, \"stage\": \"approval\", \"confirm\": {\"n\": 3, \"ready\": true}}";
+        String gone = "{\"login\": true, \"paymentScreen\": false, \"stage\": \"approval\", \"confirm\": {\"n\": 3, \"ready\": true}}";
         when(elements.confirm(any(), anyString(), any(), any())).thenReturn(PressOutcome.PRESSED);
 
         card(gone, lockedCode());
         verify(elements, never()).confirm(any(), anyString(), any(), any());
 
         entry.ways.onPhone = WayKind.CODE;
+        entry.ways.host = "login.example.com";
         LoginCardState shown = card(gone, lockedCode());
 
         assertThat(shown.step()).isEqualTo(LoginStep.JUDGING);
@@ -243,6 +258,7 @@ class LoginWayChoicesCardTest {
         assertThat(LoginWayChoices.narrow(entry)).as("보인 방법이 없다").isFalse();
 
         entry.ways.onPhone = WayKind.CODE;
+        entry.ways.host = "login.example.com";
         assertThat(LoginWayChoices.narrow(entry)).isTrue();
         assertThat(entry.ways.opened).isEqualTo(WayKind.CODE);
 
@@ -280,9 +296,54 @@ class LoginWayChoicesCardTest {
 
 
     @Test
+    @DisplayName("로그인 탭이 없어 사이트를 아직 모르는 카드는 코드를 보인 사이트의 화면에서만 확인을 누른다. 다른 사이트나 코드를 보인 곳을 모르는 카드에서는 누르지 않는다")
+    void confirmsOnlyWhereCodeWasShown() {
+        String gone = "{\"login\": true, \"paymentScreen\": false, \"stage\": \"approval\", \"confirm\": {\"n\": 3, \"ready\": true}}";
+        JudgeSlot.Result judged = new JudgeSlot.Result(LoginJudgmentReader.read(gone, lockedCode()).orElseThrow(), lockedCode(), clock.instant());
+
+        assertThat(LoginWayChoices.confirmer(entry, judged)).as("코드를 보인 적이 없다").isEmpty();
+        entry.ways.onPhone = WayKind.CODE;
+        assertThat(LoginWayChoices.confirmer(entry, judged)).as("보인 곳을 모른다").isEmpty();
+        entry.ways.host = "www.shop.example";
+        assertThat(LoginWayChoices.confirmer(entry, judged)).as("다른 사이트").isEmpty();
+        entry.ways.host = "www.example.com";
+        assertThat(LoginWayChoices.confirmer(entry, judged)).isPresent();
+    }
+
+
+    @Test
+    @DisplayName("결제 승인 화면이라는 답이거나 그 답이 빠졌으면, 결제 단추를 적지 않은 답이라도 코드를 보이지 않고 확인을 누르지도 권하지도 않는다")
+    void paymentScreenShowsAndPressesNothing() {
+        entry.ways.onPhone = WayKind.CODE;
+        entry.ways.host = "login.example.com";
+        for (String payment : List.of("\"paymentScreen\": true", "\"buttons\": []")) {
+            clock.advance(Duration.ofSeconds(5));
+            LoginCardState shown = card(CONFIRM.formatted(true).replace("\"paymentScreen\": false", payment), lockedCode());
+
+            assertThat(shown.approval() == null ? null : shown.approval().code()).as(payment).isNull();
+            assertThat(shown.approval() == null ? null : shown.approval().confirm()).as(payment).isNull();
+        }
+        verify(elements, never()).confirm(any(), anyString(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("앱에 넣을 코드와 결제비밀번호 칸이 함께 있는 창은 비밀번호 칸 없이 코드만 카드에 보인다")
+    void secondPasswordWindowShowsOnlyCode() {
+        LoginCardState shown = card("{\"login\": true, \"paymentScreen\": false, \"stage\": \"approval\", \"passwordField\": 2, "
+            + "\"secondPasswordScreen\": true, \"appCode\": {\"texts\": [1], \"refresh\": null}}", screen("482 913"));
+
+        assertThat(shown.fields()).isEmpty();
+        assertThat(shown.approval().code()).isEqualTo("482 913");
+    }
+
+
+    @Test
     @DisplayName("사람이 원격 화면을 쥔 동안에는 승인이 끝났다고 알려도 서버가 확인을 누르지 않는다")
     void leavesConfirmWhileHeld() {
         entry.screenHeld = true;
+        entry.ways.onPhone = WayKind.CODE;
+        entry.ways.host = "login.example.com";
 
         card(CONFIRM.formatted(true), lockedCode());
 
@@ -294,6 +355,8 @@ class LoginWayChoicesCardTest {
     @DisplayName("결제 단추가 있는 화면과 동의를 함께 묻는 화면의 확인은 서버가 누르지 않고 카드 단추로도 보이지 않는다")
     void neverConfirmsPaymentOrConsent() {
         String ready = CONFIRM.formatted(true);
+        entry.ways.onPhone = WayKind.CODE;
+        entry.ways.host = "login.example.com";
         card(ready.replace("\"stage\"", "\"buttons\": [{\"n\": 2, \"use\": \"payment\"}], \"stage\""), lockedCode());
         card(ready.replace("\"stage\"", "\"consent\": {\"items\": [0], \"allow\": 3}, \"stage\""), lockedCode());
 
@@ -304,7 +367,7 @@ class LoginWayChoicesCardTest {
     @Test
     @DisplayName("넣을 수 있는 칸이 없으면, 판단이 읽기 전용 칸만 고르고 코드를 고르지 않았어도 인증번호 입력 카드로 바뀌지 않는다")
     void readOnlyFieldNeverBecomesInputCard() {
-        LoginCardState shown = card("{\"login\": true, \"stage\": \"code\", \"code\": 1}", lockedCode());
+        LoginCardState shown = card("{\"login\": true, \"paymentScreen\": false, \"stage\": \"code\", \"code\": 1}", lockedCode());
 
         assertThat(shown.step()).isEqualTo(LoginStep.HUMAN);
         assertThat(shown.fields()).isEmpty();
@@ -341,7 +404,7 @@ class LoginWayChoicesCardTest {
         entry.ways.choose(WayKind.CODE);
         entry.ways.opened = WayKind.CODE;
 
-        LoginCardState shown = card("{\"login\": true, \"stage\": \"approval\", \"expired\": true, \"ways\": [], "
+        LoginCardState shown = card("{\"login\": true, \"paymentScreen\": false, \"stage\": \"approval\", \"expired\": true, \"ways\": [], "
             + "\"appCode\": {\"texts\": [], \"refresh\": 5}}", screen("시간이 지났어요"));
 
         assertThat(shown.approval().expired()).isTrue();
@@ -357,7 +420,7 @@ class LoginWayChoicesCardTest {
         entry.ways.choose(WayKind.CODE);
         entry.ways.opened = WayKind.CODE;
 
-        LoginCardState shown = card("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"ways\": []}", screen("안내"));
+        LoginCardState shown = card("{\"login\": true, \"paymentScreen\": false, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"ways\": []}", screen("안내"));
 
         assertThat(shown.step()).isEqualTo(LoginStep.JUDGING);
         assertThat(entry.ways.opened).isNull();

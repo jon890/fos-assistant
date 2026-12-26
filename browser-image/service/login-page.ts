@@ -404,7 +404,7 @@ export class LoginPage {
     await this.read(anchors);
     const expected = this.request.documents;
     check(!this.truncated);
-    // 작업 탭의 요청은 그림 자르기뿐이라 로그인 탭과 같은 기준으로 본다
+    // 작업 탭의 요청은 그림 자르기와 확인 단추 누르기뿐이라 로그인 탭과 같은 기준으로 본다
     if (["login", "work"].includes(this.request.purpose)) {
       // 광고처럼 대상과 상관없는 하위 문서는 바뀌어도 된다. 대상 문서부터 최상위까지는 읽었을 때 그대로여야 한다.
       let current: DocumentId | undefined = this.target.document;

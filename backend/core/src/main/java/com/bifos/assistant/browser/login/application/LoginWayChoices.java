@@ -215,19 +215,24 @@ class LoginWayChoices {
 
     /**
      * 앱에서 마친 뒤 눌러도 되는 확인 단추다. 그 사이트의 로그인 화면에서 값을 내기 전이고, 코드를 보여도 되는 화면이며, 동의를 묻는 화면이나 동의 글이 든 단추가 아닐
-     * 때만이다. 화면이나 앞선 카드에 앱에 옮길 코드나 QR 이 있었어야 한다. 결제 승인 화면의 단추를 판단이 잘못 골라도 눌리지 않게 하려는 것이다. 로그인 탭이 없는 카드는 사이트를 아직 정하지 않아 카드가 보던 탭의 화면을 그대로 쓴다. 아니면 빈 값이다.
+     * 때만이다. 이 카드가 코드나 QR 을 보인 적이 있고 화면이 그 사이트여야 한다. 결제 승인 화면의 단추를 판단이 잘못 골라도 눌리지 않게 하려는 것이다. 아니면 빈 값이다.
      */
     static Optional<LoginScreenDigest.Element> confirmer(LoginEntry entry, JudgeSlot.Result result) {
         LoginJudgment judgment = result.judgment();
         LoginScreenDigest digest = result.digest();
         if (judgment == null || judgment.ways().confirm() == null || !judgment.login() || !STAGES.contains(judgment.stage()) || judgment.consent() != null
             || entry.provider != null || entry.progress.submitted().isPresent() || !showable(judgment, digest)
-            || (!entry.site.isEmpty() && !LoginSites.belongs(digest.host(), entry.site))) {
+            || entry.ways.onPhone == null || entry.ways.host == null || !LoginSites.belongs(digest.host(), confirmSite(entry))) {
             return Optional.empty();
         }
-        boolean phone = !judgment.ways().code().isEmpty() || judgment.ways().qr() != null || entry.ways.onPhone != null;
         return digest.element(judgment.ways().confirm().n())
-            .filter(element -> phone && openable(element, digest) && !LoginJudging.mentionsConsent(digest, element, false));
+            .filter(element -> openable(element, digest) && !LoginJudging.mentionsConsent(digest, element, false));
+    }
+
+
+    /** 확인을 눌러도 되는 사이트다. 로그인 탭이 없어 카드의 사이트가 비었으면 이 카드가 코드나 QR 을 보인 화면의 사이트다. 모르면 빈 글이라 누르지 않는다. */
+    private static String confirmSite(LoginEntry entry) {
+        return entry.site.isEmpty() ? LoginSites.site(entry.ways.host).orElse("") : entry.site;
     }
 
 
@@ -424,7 +429,7 @@ class LoginWayChoices {
 
     /** 새 코드를 받는 단추다. 없거나 누를 수 없으면 빈 값이다. */
     static Optional<LoginScreenDigest.Element> refresher(LoginJudgment judgment, LoginScreenDigest digest) {
-        return digest.element(judgment.ways().refresh()).filter(element -> openable(element, digest));
+        return digest.element(judgment.ways().refresh()).filter(element -> showable(judgment, digest) && openable(element, digest));
     }
 
 
@@ -506,7 +511,9 @@ class LoginWayChoices {
             return Optional.empty();
         }
         entry.ways.onPhone = kind;
-        entry.ways.host = digest.host();
+        if (!expired) {
+            entry.ways.host = digest.host();
+        }
         LoginApproval approval = new LoginApproval(entry.guide(result), rotated ? null : entry.remaining(result, now), expired, List.of(),
             expired ? null : code.orElse(null), qr.orElse(null), REFRESH,
             !expired && confirmer(entry, result).isPresent() ? CONFIRM : null);

@@ -48,9 +48,9 @@ class LoginWayChoicesTest {
         List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호"),
             new LoginScreenDigest.Element(4, "a", "", "tab", "앱으로 로그인"), new LoginScreenDigest.Element(5, "button", "", "", "새 코드 받기")),
         List.of());
-    private static final String TAB_CLOSED = "{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, "
+    private static final String TAB_CLOSED = "{\"login\": true, \"paymentScreen\": false, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, "
         + "\"ways\": [{\"kind\": \"code\", \"n\": 4, \"text\": 0}, {\"kind\": \"id\", \"n\": null}]}";
-    private static final String CODE_SHOWN = "{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, "
+    private static final String CODE_SHOWN = "{\"login\": true, \"paymentScreen\": false, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, "
         + "\"appCode\": {\"texts\": [1], \"refresh\": 5}, \"ways\": [{\"kind\": \"code\", \"n\": null, \"text\": 0}, {\"kind\": \"id\", \"n\": null}]}";
 
     private final TestClock clock = new TestClock();
@@ -184,6 +184,8 @@ class LoginWayChoicesTest {
         String confirmable = CODE_SHOWN.replace("\"login\": true", "\"login\": true, \"confirm\": {\"n\": 5, \"ready\": false}");
         entry.tab = null;
         entry.shownTab = "T0";
+        entry.ways.onPhone = WayKind.CODE;
+        entry.ways.host = "login.example.com";
         when(judging.confirm(any(), any(), any())).thenReturn(PressOutcome.PRESSED, PressOutcome.PRESSED, PressOutcome.NOT_SENT);
 
         for (int i = 0; i < 2; i++) {
@@ -274,7 +276,7 @@ class LoginWayChoicesTest {
     void entersAgainAfterReopen() {
         shown(CODE_SHOWN.replace(", \"refresh\": 5", ""));
         JudgeSlot.Result code = entry.shown;
-        shown("{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 4, \"use\": \"continue\"}], \"auto\": 4}");
+        shown("{\"login\": true, \"paymentScreen\": false, \"stage\": \"credentials\", \"buttons\": [{\"n\": 4, \"use\": \"continue\"}], \"auto\": 4}");
         JudgeSlot.Result entrance = entry.shown;
         entry.shown = code;
         entry.entered = true;

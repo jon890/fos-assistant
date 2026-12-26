@@ -76,7 +76,7 @@ public class LoginCards {
     private final Map<UUID, Instant> peeked = new ConcurrentHashMap<>();
 
     /**
-     * 판단이 사람이 풀어야 하는 화면({@code human})으로 나온 탭과 그때 판단이 쓴 안내 한 줄이다. 같은 탭에 새 로그인 카드가 서면 아이디 칸 대신 이 화면을 먼저
+     * 판단이 앱에 옮길 코드나 QR 없이 사람이 풀어야 하는 화면({@code human})으로 나온 탭과 그때 판단이 쓴 안내 한 줄이다. 같은 탭에 새 로그인 카드가 서면 아이디 칸 대신 이 화면을 먼저
      * 알린다(사용자 결정 2026-12-16). 다른 판단이 나오거나 {@link BrowserLogins#LIFETIME} 이 지나면 빠지고 재시작에서 없어진다.
      */
     private final Map<String, HumanTab> humanTabs = new ConcurrentHashMap<>();
@@ -122,7 +122,7 @@ public class LoginCards {
         if (tab == null) {
             return;
         }
-        if (judgment != null && judgment.login() && judgment.stage() == JudgeStage.HUMAN) {
+        if (judgment != null && judgment.login() && judgment.stage() == JudgeStage.HUMAN && !judgment.ways().phone()) {
             Instant now = clock.instant();
             humanTabs.values().removeIf(mark -> mark.at().isBefore(now.minus(BrowserLogins.LIFETIME)));
             // 카드에 보일 글이라 사이트 문구처럼 줄을 펴고 길이를 자른다. 판단은 이미 넣은 값을 가린 요약으로 했다
