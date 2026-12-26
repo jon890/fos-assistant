@@ -43,7 +43,7 @@ plugin 디렉터리의 모든 `*.py` 와 하위 패키지, `plugin.yaml`, 주소
 
 `FOS_ASSISTANT_SANDBOX` 는 JSON object 다. 결정은 [ADR-086](../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md), Hermes 의 동작은 [실행 공간](docs/contract/sandbox.md) 이 갖는다.
 
-아래의 `<sandbox_owner>` 는 Control Plane 이 도구 저장마다 보내는 실행 공간 주인 키다. 주인이 있는 비공개 에이전트는 `u<사용자 번호>` 로 그 사용자의 에이전트끼리 한 공간을 쓴다. 그룹 공개 에이전트와 주인 없는 에이전트는 `a<에이전트 번호>` 로 그 에이전트만의 공간을 써서, 그룹 사용자가 주인의 파일을 보지 못한다([ADR-20261203 / open-tool-tiers](../docs/adr/ADR-20261203-open-tool-tiers.md)). plugin 은 키의 모양만 검사하고 두 꼴을 구분하지 않는다. 공개 범위나 주인이 바뀌어 키가 달라지면 Control Plane 이 같은 도구 목록을 새 키로 다시 저장하고, plugin 은 `terminal:` 을 새 키로 다시 써서 새 컨테이너를 쓴다.
+아래의 `<sandbox_owner>` 는 Control Plane 이 도구 저장마다 보내는 실행 공간 주인 키다. 주인이 있는 비공개 에이전트는 `u<사용자 번호>` 로 그 사용자의 에이전트끼리 한 공간을 쓴다. 그룹 공개 에이전트와 주인 없는 에이전트는 `a<에이전트 번호>` 로 그 에이전트만의 공간을 써서, 그룹 사용자가 주인의 파일을 보지 못한다([에이전트 도구 기본 열기의 정한 규칙](../docs/features/agent/open-agent-tools/README.md#정한-규칙)). plugin 은 키의 모양만 검사하고 두 꼴을 구분하지 않는다. 공개 범위나 주인이 바뀌어 키가 달라지면 Control Plane 이 같은 도구 목록을 새 키로 다시 저장하고, plugin 은 `terminal:` 을 새 키로 다시 써서 새 컨테이너를 쓴다.
 
 | 키 | 필수 | 모양 |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ plugin 디렉터리의 모든 `*.py` 와 하위 패키지, `plugin.yaml`, 주소
 | `workspace_root` | 예 | 사용자 디렉터리를 둘 절대 경로. **Docker 호스트와 Hermes 컨테이너에서 같은 경로**여야 한다. 사용자 디렉터리 `<workspace_root>/<sandbox_owner>` 가 `/workspace` 에 붙는다 |
 | `attachment_root` | 예 | Docker 호스트에서 첨부를 사용자별로 둔 절대 경로. Hermes에서도 그 경로를 검증할 수 있어야 한다. `<attachment_root>/users/<sha256(sandbox_owner UTF-8)>` 만 읽기 전용으로 붙는다 |
 | `attachment_agent_root` | 예 | Hermes와 실행 컨테이너가 함께 보는 첨부 절대 경로. `<attachment_agent_root>/users/<sha256(sandbox_owner UTF-8)>` 가 위 원본의 실행 공간 경로다. Docker 호스트와 Hermes의 경로는 달라도 된다 |
-| `connector_output_root` | 아니오 | 플러그인이 계산할 목록을 파일로 쓰는 절대 경로. **Docker 호스트와 Hermes 컨테이너에서 같은 경로**여야 한다. `<connector_output_root>/users/<sha256(sandbox_owner UTF-8)>/<profile>` 이 같은 경로에 읽기 전용으로 붙는다. 없으면 붙이지 않고 플러그인의 `owner_output_env` 는 빈 값이다([ADR-20261008 / connector-output-files](docs/adr/ADR-20261008-connector-output-files.md)) |
+| `connector_output_root` | 아니오 | 플러그인이 계산할 목록을 파일로 쓰는 절대 경로. **Docker 호스트와 Hermes 컨테이너에서 같은 경로**여야 한다. `<connector_output_root>/users/<sha256(sandbox_owner UTF-8)>/<profile>` 이 같은 경로에 읽기 전용으로 붙는다. 없으면 붙이지 않고 플러그인의 `owner_output_env` 는 빈 값이다([ADR-20261008 / connector-output-files](../connectors/docs/adr/ADR-20261008-connector-output-files.md)) |
 | `skill_root` | 아니오 | Docker 호스트에서 올린 스킬 루트의 절대 경로. Hermes 쪽 경로 `FOS_ASSISTANT_SKILL_AGENT_ROOT` 와 같은 디렉터리여야 한다. 있으면 `<skill_root>/<profile>` 을 `<FOS_ASSISTANT_SKILL_AGENT_ROOT>/<profile>` 에 읽기 전용으로 붙인다. 없으면 붙이지 않고 `scripts/` 가 든 스킬의 게시를 409 로 거절한다([ADR-20261009 / skill-package](../docs/adr/ADR-20261009-skill-package.md)) |
 | `connector_root` | 아니오 | Docker 호스트에서 본 플러그인 묶음의 절대 경로다. 대시보드는 에이전트에 붙은 플러그인 중 `CLAUDE_PLUGIN_ROOT` 를 요구하는 설치본 하나를 Hermes 와 같은 경로에 읽기 전용으로 붙인다 |
 | `network` | 아니오 | 실행 공간을 붙일 Docker 망 이름. 없으면 Docker 기본 망이다 |
@@ -59,7 +59,7 @@ plugin 디렉터리의 모든 `*.py` 와 하위 패키지, `plugin.yaml`, 주소
 | `memory_mb` | 아니오 | 256 이상 16384 이하의 정수. 기본 1024 |
 | `read_only_mounts` | 아니오 | 모든 실행 공간에 붙일 `<원본 절대 경로>:<컨테이너 절대 경로>` 목록. 읽기 전용으로만 붙는다 |
 | `profiles` | 예 | 별도 설정을 줄 named profile 이름을 키로 둔 객체. 빈 객체도 받는다. `default` 는 등록할 수 없다 |
-| `isolate_unlisted` | 아니오 | JSON 참 거짓 값. 기본은 `false` 다. `true` 면 목록 밖 named profile 이 공통 설정으로 격리된다. profile 전용 마운트와 env 는 비어 있다. [실행 공간 기본 정책](docs/adr/ADR-20261121-sandbox-default-policy.md) |
+| `isolate_unlisted` | 아니오 | JSON 참 거짓 값. 기본은 `false` 다. `true` 면 목록 밖 named profile 이 공통 설정으로 격리된다. profile 전용 마운트와 env 는 비어 있다. [ADR-086](../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) |
 
 `profiles[profile]` 은 다음 세 칸만 받는다.
 
@@ -85,7 +85,7 @@ token 과 API key 값 자체는 받지 않는다. 파일을 읽게 할 경우 �
 스킬 마운트는 Hermes 쪽 `<FOS_ASSISTANT_SKILL_AGENT_ROOT>/<profile>` 이 링크 없는 디렉터리일 때만 붙인다. 없는 원본을 붙이면 Docker 가 빈 디렉터리를 만들거나 socket proxy 가 컨테이너 생성을 거절하기 때문이다. Control Plane 은 스킬을 처음 저장할 때 그 디렉터리를 만들고 에이전트를 지울 때까지 남긴다.
 `connector_root` 와 Hermes 쪽 묶음 루트는 workspace, 첨부, 출력, 스킬 루트와 `/workspace`, `/root` 를 피한다. 공통 또는 profile 별 읽기 전용 마운트는 전환 중에도 함께 둘 수 있다. 설치본과 대상이 같으면 새 마운트가 그 자리를 쓴다.
 바인딩을 붙이거나 떼면 기존 docker 셸 설정을 갱신한다. `CLAUDE_PLUGIN_ROOT` 는 묶음 바로 아래의 링크 없는 플러그인 디렉터리를 가리킨다. 옛 보관 파일 디렉터리가 그 안에 있거나, 해당 경로를 검증하지 못하거나, 둘 이상의 플러그인이 같은 env 를 요구하면 새 마운트와 정책의 같은 env 를 적용하지 않는다. 새 키를 두지 않은 정책은 충돌이 없을 때 기존 env 를 계속 쓴다.
-대시보드 배포를 확인한 뒤 운영 정책에 `connector_root` 를 넣는다. 이 변경을 되돌릴 때는 키를 먼저 뺀다([ADR-20261201 / plugin-sandbox-mount](docs/adr/ADR-20261201-plugin-sandbox-mount.md)).
+대시보드 배포를 확인한 뒤 운영 정책에 `connector_root` 를 넣는다. 이 변경을 되돌릴 때는 키를 먼저 뺀다([ADR-20261201 / plugin-sandbox-mount](../connectors/docs/adr/ADR-20261201-plugin-sandbox-mount.md)).
 `connector_output_root` 를 넣거나 빼면 정책이 적용되는 profile 의 `terminal:` 이 바뀌어 다음 셸 저장에서 컨테이너 키가 바뀐다. 그 저장 전까지는 출력 디렉터리가 붙지 않는다.
 셸 저장과 사진 도구 옛 설치는 그 profile 의 출력 디렉터리를 링크 없이 만들지 못하면 409 로 거절한다. 바인딩 설치는 같은 실패를 빈 값으로 넘긴다.
 이 검사는 경로 조각 기준으로 한다. 다른 사용자의 workspace나 첨부를 공통 마운트로 보이게 하면 안 되기 때문이다.
@@ -101,7 +101,7 @@ token 과 API key 값 자체는 받지 않는다. 파일을 읽게 할 경우 �
 API 완료 뒤 Docker 생성까지의 변경은 첨부 루트를 Hermes 에 읽기 전용으로 붙여 막는다. 실제 생성 시점의 검증은 Docker socket proxy가 맡는다.
 
 유효한 정책이 profile 에 적용되면 plugin 은 아래 `terminal:` 전체를 쓴다.
-정책이 적용되지 않는 named profile 의 셸 저장은 409 `sandbox_unavailable` 이고 본문에 `reason: unlisted` 를 넣는다. `terminal:` 은 바꾸지 않는다. local 로 켜지 않는다([ADR-20261120 / no-local-shell](../docs/adr/ADR-20261120-no-local-shell.md)).
+정책이 적용되지 않는 named profile 의 셸 저장은 409 `sandbox_unavailable` 이고 본문에 `reason: unlisted` 를 넣는다. `terminal:` 은 바꾸지 않는다. local 로 켜지 않는다([ADR-086](../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)).
 이미 docker 를 쓰던 profile 에 정책이 더 이상 적용되지 않을 때도 같다. Control Plane 은 기동 점검 표시가 남은 에이전트에서만 이 `reason` 을 보고 실행 공간 도구를 끈다.
 정책 자체가 없거나 잘못됐으면 등록 여부와 관계없이 셸 저장을 `reason` 없는 409 로 거절한다.
 요청 본문의 `require_sandbox` 는 옛 Control Plane 호환으로 받고 도구 저장의 판정은 바꾸지 않는다.

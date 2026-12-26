@@ -64,7 +64,7 @@ export const RULES = [
   [/^playbook\//, NONE],
   [/(^|\/)(README(?:\.[^/.]+)?|AGENTS|CLAUDE|ICON-SOURCE)\.md$/, NONE],
   [/^(LICENSE|\.gitignore)$/, NONE],
-  [/^(backend|web|hermes)\/docs\//, NONE],
+  [/^(backend|web|hermes|browser-image|connectors)\/docs\//, NONE],
   // 다른 workflow 와 리뷰 지시문은 CI job 이 읽지 않는다. 이것을 검사하는 테스트는 저장소 단위 검사에 있다.
   [
     /^\.github\/workflows\/(claude-architecture-audit|claude-review)\.yml$/,

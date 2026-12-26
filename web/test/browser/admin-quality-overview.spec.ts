@@ -181,6 +181,12 @@ test("품질의 첫 탭은 계속 막히는 문항을 먼저 보이고 까닭의
     const first = rows.nth(0);
     await expect(first).toContainText(STUCK.question);
     await expect(first).toContainText("서비스 개념");
+    await expect(
+      first.getByRole("link", { name: STUCK.question }),
+    ).toHaveAttribute(
+      "href",
+      `/admin/quality/questions/service-concepts/${STUCK.question}`,
+    );
     await expect(first).toContainText("4번 이어서 막힘");
     await expect(first).toContainText("비서의 답 3번");
     await expect(first).toContainText("평가 환경 1번");
@@ -242,11 +248,14 @@ test("막힌 곳은 기간을 바꾸면 다시 읽고, 읽는 중과 실패, 자
   page,
 }) => {
   await test.step("서버 라우트가 Control Plane 의 집계를 넘긴다", async () => {
-    const read = page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname ===
-        "/api/admin/quality/evals/overview",
-    );
+    // 도는 중인 평가를 찾는 요청(1일)과 나눠 화면이 고른 기간의 요청을 기다린다.
+    const read = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === "/api/admin/quality/evals/overview" &&
+        url.searchParams.get("days") !== "1"
+      );
+    });
     await page.goto("/admin/quality");
     const response = await read;
     expect(response.status()).toBe(200);
@@ -265,7 +274,7 @@ test("막힌 곳은 기간을 바꾸면 다시 읽고, 읽는 중과 실패, 자
   let failedOnce = false;
   await page.route(OVERVIEW_API, async (route) => {
     const days = new URL(route.request().url()).searchParams.get("days");
-    if (days === "7") return route.fulfill({ json: EMPTY });
+    if (days === "1" || days === "7") return route.fulfill({ json: EMPTY });
     if (days === "30") {
       if (failedOnce) return route.fulfill({ json: OVERVIEW });
       failedOnce = true;
@@ -291,6 +300,7 @@ test("막힌 곳은 기간을 바꾸면 다시 읽고, 읽는 중과 실패, 자
   await test.step("읽는 동안 알리고, 다 읽으면 목록을 보인다", async () => {
     await expect(period).toHaveValue("14");
     await expect(main.getByText("불러오는 중이에요")).toBeVisible();
+    await expect(main.getByText("지금 도는 평가가 없어요")).toBeVisible();
     release();
     await expect(page.getByTestId("eval-stuck")).toHaveCount(2);
   });

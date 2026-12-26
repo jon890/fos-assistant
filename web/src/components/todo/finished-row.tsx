@@ -10,10 +10,9 @@ import {
   fileHref,
   fileTitle,
   FOLD_LIMIT,
+  innerTexts,
   itemTitle,
   kindText,
-  lineText,
-  memberText,
   resultLines,
   stateText,
   type FinishedFile,
@@ -22,7 +21,7 @@ import {
 import { formatWhen } from "@/lib/format";
 
 /**
- * 완료한 일 한 줄이다. 누르면 그 자리에서 펼쳐 결과 한두 줄, 맡긴 일 안의 줄이나 승인 묶음의 건, 「대화에서 보기」 를 보이고 다시 누르면
+ * 완료한 일 한 줄이다. 누르면 그 자리에서 펼쳐 결과 한두 줄이나 부탁한 말, 안의 쓰기와 승인 줄이나 승인 묶음의 건, 「대화에서 보기」 를 보이고 다시 누르면
  * 접는다(todo-screen 스펙 REQ4, DECISION7, DECISION10). 제목은 모델이 쓴 글일 수 있어 평문으로만 그린다.
  */
 export function FinishedRow({ item }: { item: FinishedItem }) {
@@ -74,14 +73,18 @@ export function FinishedRow({ item }: { item: FinishedItem }) {
 
 function Detail({ item }: { item: FinishedItem }) {
   const lines = resultLines(item, formatWhen);
-  const inner =
-    item.kind === "TASK"
-      ? item.detail.lines.map(lineText)
-      : item.detail.members.map(memberText);
+  const inner = innerTexts(item);
   return (
     <>
       {lines.map((line, index) => (
-        <p key={index} className="break-words whitespace-pre-wrap">
+        <p
+          key={index}
+          className={cn(
+            "break-words whitespace-pre-wrap",
+            // 부탁한 말은 두 줄까지만 보인다(todo-screen 스펙 DECISION25).
+            item.kind === "AGENT" && "line-clamp-2",
+          )}
+        >
           {line}
         </p>
       ))}
@@ -108,7 +111,7 @@ function Detail({ item }: { item: FinishedItem }) {
   );
 }
 
-/** 맡긴 일 안의 줄과 승인 묶음의 건이다. 다섯 줄을 넘으면 처음 다섯 줄과 「N건 더 보기」 다 */
+/** 맡긴 일과 비서가 한 일 안의 줄, 승인 묶음의 건이다. 다섯 줄을 넘으면 처음 다섯 줄과 「N건 더 보기」 다 */
 function InnerLines({ lines }: { lines: string[] }) {
   const [open, setOpen] = useState(false);
   const shown = open ? lines : lines.slice(0, FOLD_LIMIT);

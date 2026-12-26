@@ -236,7 +236,7 @@ public class ContentDraftJobs implements ContentDraftJobQueries {
                 // worker 는 브라우저를 열기 전에 반드시 start claim 을 받는다. claim 이 없으면 저장 클릭도 없다.
                 currentJob.close(ContentDraftJob.NOT_FOUND, clock.instant());
             }
-            finishAction(action, currentJob, currentSnapshot.connectionId());
+            finishAction(action, currentJob, currentSnapshot);
             return views(List.of(currentSnapshot)).getFirst();
         });
     }
@@ -263,7 +263,7 @@ public class ContentDraftJobs implements ContentDraftJobQueries {
             var currentJob = Optional.ofNullable(currentSnapshot.job()).orElseThrow(ContentDraftJobs::notFound);
             if (currentJob.awaitingResult()) {
                 currentJob.close(ContentDraftJob.BINDING_CHANGED, clock.instant());
-                finishAction(action, currentJob, currentSnapshot.connectionId());
+                finishAction(action, currentJob, currentSnapshot);
             }
             return views(List.of(currentSnapshot)).getFirst();
         });
@@ -313,7 +313,7 @@ public class ContentDraftJobs implements ContentDraftJobQueries {
                 return false;
             }
             job.close(ContentDraftJob.EXPIRED, clock.instant());
-            finishAction(action, job, current.connectionId());
+            finishAction(action, job, current);
             return true;
         });
         if (closed) {
@@ -324,9 +324,9 @@ public class ContentDraftJobs implements ContentDraftJobQueries {
 
 
     /** 승인 줄은 EXECUTING 일 때만 job 의 terminal 로 옮긴다. 이미 끝난 줄은 덮지 않는다. 저장에 성공했으면 승인 줄의 상태와 상관없이 그 연결의 사용으로 센다. */
-    private void finishAction(ConnectorAction action, ContentDraftJob job, Long connectionId) {
+    private void finishAction(ConnectorAction action, ContentDraftJob job, ContentDraftSnapshot snapshot) {
         if (job.status() == ContentDraftJobStatus.SUCCEEDED) {
-            events.publishEvent(new ConnectionUsed(connectionId));
+            events.publishEvent(new ConnectionUsed(snapshot.connectionId(), snapshot.connectionUpdatedAt()));
         }
         if (action.status() != ActionStatus.EXECUTING) {
             return;

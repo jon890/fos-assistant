@@ -1,11 +1,11 @@
 import { conversationIdOf, expect, test } from "./fixtures.ts";
-import { waitForStartComposer } from "./helpers.ts";
+import { openStart, waitForStartComposer } from "./helpers.ts";
 import { TOOL_DETAIL_SECRETS } from "../../../test/e2e/fake-hermes.ts";
 
 test("작업 과정과 SSE와 실행 조회에서 비밀값과 UUID 원문을 내보내지 않는다 @both", async ({
   page,
 }) => {
-  await page.goto("/");
+  await openStart(page);
   await waitForStartComposer(page);
   const streamed = page.waitForResponse(
     (response) =>

@@ -1,6 +1,6 @@
 # agent-skills
 
-에이전트에 설치하는 스킬을 둔다([ADR-20261120 / plugin-agent-skills](../../../../hermes/docs/adr/ADR-20261120-plugin-agent-skills.md)).
+에이전트에 설치하는 스킬을 둔다([ADR-20261201 / plugin-sandbox-mount](../../../docs/adr/ADR-20261201-plugin-sandbox-mount.md)).
 `assistant.json` 의 `agent_skills` 가 이 디렉터리를 가리키고, 플러그인을 붙인 에이전트의 셸 설정이 `sandbox_env` 의 env 를 모두 넘길 때만 그 스킬이 설치된다.
 
 스킬은 모두 이 디렉터리가 원본이다. 여기서 직접 고친다.

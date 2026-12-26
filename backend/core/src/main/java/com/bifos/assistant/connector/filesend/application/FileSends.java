@@ -139,7 +139,7 @@ public class FileSends {
     /** 이미 보낸 뒤이므로 알림이 실패해도 결과를 바꾸지 않는다. */
     private void used(ConnectorConnection connection) {
         try {
-            events.publishEvent(new ConnectionUsed(connection.id()));
+            events.publishEvent(new ConnectionUsed(connection.id(), connection.updatedAt()));
         } catch (RuntimeException ex) {
             log.warn("파일 보내기가 연결을 쓴 것을 알리지 못했다 connectionId={} reason={}", connection.id(), ex.getClass().getSimpleName());
         }

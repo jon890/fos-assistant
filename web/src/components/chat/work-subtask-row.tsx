@@ -7,7 +7,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { AgentAvatar } from "@/components/agent/agent-avatar";
 import { cn } from "cn";
 import { labelIdentity } from "@/lib/delegation";
-import { taskLook } from "@/lib/jelly-mood";
+import { taskLook } from "@/lib/avatar-look";
 import { taskActive, taskStoppable, type TaskCard } from "@/lib/task-card";
 import { reportPending, type WorkReport } from "@/lib/work-report";
 import {

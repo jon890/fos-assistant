@@ -24,13 +24,6 @@ const PATH_FIXTURE_FILES = new Set([
   "scripts/pr/pr-size.test.ts",
   "scripts/checks/plugins/plugin-versions.test.ts",
   "connectors/package.test.ts",
-  "web/test/unit/dev-docs-tree.ts",
-  "web/test/unit/dev-docs-catalog.test.ts",
-  "web/test/unit/dev-docs-links.test.ts",
-  "web/test/unit/dev-docs-read.test.ts",
-  "web/test/unit/dev-docs-source.test.ts",
-  "web/test/browser/dev-docs-fixture.ts",
-  "web/test/browser/dev-docs.spec.ts",
 ]);
 
 const CODE_EXTENSIONS = [

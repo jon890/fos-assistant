@@ -32,7 +32,7 @@ Hermes 버전과 provider 를 바꿀 때의 순서와 확인 목록, 대시보�
 | plugin 의 Python 의존성 | dashboard plugin 은 `PyYAML==6.0.4` 를 선언한다. Hermes 는 plugin 을 찾을 때 누락을 경고만 하고 설치하지 않는다(`hermes_cli/plugins_loader.py` 의 `_warn_python_dependencies`) | 이미지에 미리 넣는다. PyYAML 이 없으면 plugin 이 적재를 멈춘다 |
 | 원격 칸 env 거절 목록 | `hermes_cli/profile_env.py` 의 `_GLOBAL_ENV_EXACT`, `_GLOBAL_ENV_PREFIXES` 와 `hermes_constants.py` 의 `LAUNCH_ONLY_ENV_KEYS` | 대시보드 `connector/transport/remote.py` 의 거절 목록과 테스트를 맞춘다 |
 | 로그인 잠금 | `auth.json` 이 링크면 가리키는 파일 옆의 `auth.lock` 을 잠근다 | `auth.json` 만 링크한 배치에서는 잠금 규칙이 다른 두 버전을 함께 띄우지 않는다 |
-| 번들 스킬 | 이미지에 스킬이 늘 수 있다 | profile 마다 올린 스킬보다 앞서 고르는 같은 이름이 있으면 배포를 멈춘다. 까닭은 [ADR-034](../../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md) 의 "Hermes 를 올릴 때 이름 충돌을 본다" 에 있다 |
+| 번들 스킬 | 이미지에 스킬이 늘 수 있다 | profile 마다 올린 스킬보다 앞서 고르는 같은 이름이 있으면 배포를 멈춘다. 까닭은 [ADR-034](../../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md) 의 「정한 것」 에 있다 |
 
 **셸 계열 도구의 실행 공간 계약이 그대로인지 본다.**
 [ADR-086](../../../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 는 docker backend 의 아래 동작에 기댄다.
@@ -44,7 +44,7 @@ Hermes 버전과 provider 를 바꿀 때의 순서와 확인 목록, 대시보�
 - `docker_volumes`, `docker_extra_args`, `env_passthrough`, `credential_files` 의 이름과 뜻
 - 스킬 앞머리에서 환경 값과 파일을 실행 공간에 넣는 칸의 이름(`tools/skills_tool_setup.py` 의 `_get_required_environment_variables`, `required_credential_files`). 칸이 늘면 올린 스킬 저장 검사(`SkillFrontmatter`)와 대시보드 plugin 의 플러그인 스킬 검사(`_skill_name`)에 함께 더한다
 - `HERMES_WRITE_SAFE_ROOT` 를 docker backend 의 파일 쓰기에도 경로 문자열로 적용한다
-- `execute_code` 가 RPC 로 부를 수 있는 도구(`SANDBOX_ALLOWED_TOOLS`)에 MCP 도구가 없다. 생기면 [ADR-20261008 / connector-output-files](../adr/ADR-20261008-connector-output-files.md) 를 다시 검토한다
+- `execute_code` 가 RPC 로 부를 수 있는 도구(`SANDBOX_ALLOWED_TOOLS`)에 MCP 도구가 없다. 생기면 [ADR-20261008 / connector-output-files](../../../connectors/docs/adr/ADR-20261008-connector-output-files.md) 를 다시 검토한다
 - gateway 가 `HERMES_EXEC_ASK` 를 켜고, 셸 위험 명령과 plugin 승인 요청이 ask 문맥에서 `approvals.unattended_mode` 를 보지 않는다. Docker profile 의 `approvals.mode: off` 가 승인 대기보다 먼저 적용되고 셸의 강제 차단은 그보다 앞에 있는지 계약 테스트로 확인한다. [실행 공간 승인 판정](sandbox.md#execute_code-의-승인-판정)을 다시 본다
 
 **올린 Hermes 이미지의 `mcp` SDK 버전을 본다.**
@@ -95,7 +95,7 @@ profile 관리와 설정 저장, 플러그인 도구 호출과 승인, 실행 �
 
 provider 를 바꿔도 Control Plane 은 profile 바인딩, 요청한 모델과 effort, 실제 실행 경로와 사용량을 같은 뜻으로 다룬다.
 지원 여부와 credential 선택, 토큰 보고 방식은 provider 에 따라 달라질 수 있다.
-[ADR-060](../../../docs/adr/ADR-060-reasoning-effort-의-지원은-확인한-것만-보이고-모르면-미확인으로-둔다.md),
+[모델과 사용량의 「정한 규칙」](../../../docs/features/admin/model-usage/README.md#정한-규칙),
 [ADR-067](../../../backend/docs/adr/ADR-067-native-하위-에이전트의-provider-는-대시보드-plugin-이-session-저장소에서-읽어-준다.md),
 [ADR-088](../adr/ADR-088-대시보드-plugin-은-감싸는-경로의-바꿔-끼우기를-두고-기대는-hermes-내부-지점을-계약-테스트로-확인한다.md)과 현재 구현을 기준으로 아래 범위를 확인한다.
 
@@ -209,7 +209,7 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 
 #### MCP 설정 맞추기와 스킬 색인 캐시 키
 
-바인딩 설치가 재시작 없이 반영되는 것은 두 내부 동작에 기댄다([ADR-20261204 / connector-apply](../../../docs/adr/ADR-20261204-connector-apply.md)).
+바인딩 설치가 재시작 없이 반영되는 것은 두 내부 동작에 기댄다([ADR-20261204 / connector-apply](../../../connectors/docs/adr/ADR-20261204-connector-apply.md)).
 
 - 공유 gateway 의 housekeeping 에 MCP 설정 맞추기 작업이 있고, 그 작업이 profile 마다 `reconcile_mcp_servers_with_config` 를 부른다
 - 스킬 색인 캐시 키에 `skills.disabled` 에서 읽은 이름이 들어 있다. plugin 이 바꾼 색인 표식이 그 profile 의 색인을 새로 만들게 한다

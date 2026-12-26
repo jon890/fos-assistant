@@ -15,10 +15,11 @@ flowchart TD
   ask[사용자가 대화에서 일을 부탁한다]:::web
   login{비서가 사이트를 읽어 보니 로그인 화면인가}:::hermes
   logincard[로그인 카드를 띄우고 답을 마친다]:::web
-  delegate[agent_delegate_steps 나 agent_delegate 로 맡긴다]:::hermes
+  delegate[agent_delegate_steps 나 agent_delegate 로 맡긴다. 일마다 모델 단계를 고르거나 비운다]:::hermes
+  tier{고른 단계가 부모 실행의 범주에 채워져 있는가}:::cp
   save[WorkDelegations 가 일과 하위 작업 줄을 저장한다]:::cp
   pick[SubtaskScheduler 가 4자리 안에서 차례를 정한다]:::cp
-  run[SubtaskRunner 가 맡은 에이전트의 실행을 돌린다]:::hermes
+  run[SubtaskRunner 가 줄에 남은 단계의 모델로 맡은 에이전트의 실행을 돌린다]:::hermes
   report[맡은 에이전트가 agent_report 로 바뀐 것을 남긴다]:::hermes
   pause{사람 손이나 브라우저 차례를 기다리는가}:::cp
   card[큰 작업 카드가 줄마다 상태와 카드를 보인다]:::web
@@ -30,7 +31,10 @@ flowchart TD
   ask --> login
   login -- 예 --> logincard --> delegate
   login -- 아니오 --> delegate
-  delegate --> save --> pick --> run --> report --> pause
+  delegate --> tier
+  tier -- 비었거나 없는 이름, 고를 수 있는 단계를 알린다 --> delegate
+  tier -- 채워져 있거나 비워 두었다 --> save
+  save --> pick --> run --> report --> pause
   pause -- 예, PAUSED 나 BROWSER_WAIT --> card --> resume --> pick
   pause -- 아니오 --> settle --> result
   result -- 실패 --> retry
@@ -51,6 +55,10 @@ flowchart TD
 
 비서가 넘긴 하위 작업 목록을 검사해 일로 저장하고 열린 일에 더하며, 고쳐 달라고 한 하위 작업을 끝났어도 같은 자리에서 새 지시로 다시 하는 서비스(`WorkDelegations`)가 있다. 열린 일을 고치는 저장은 사용자 잠금 안에서 `WorkEdits` 가 하고, 실패한 일을 다시 맡길 수 있는 횟수는 `RedelegationLimit` 이 본다. 하위 작업 실행이 압축으로 다른 Hermes session 을 돌려주면 다음 시도가 그 session 으로 보낸다.
 
+### 일마다 고르는 모델 단계
+
+비서는 하위 작업마다 `model_tier` 로 돌릴 모델 단계를 고를 수 있다. 비우면 비서와 같은 단계다. 비서보다 낮아도 높아도 된다. 고른 단계는 부모 실행의 범주(공용이나 개인 구독)의 단계표에서 찾고 범주는 바뀌지 않는다. 그 범주에서 비었거나 없는 이름이면 일을 시작하지 않고 고를 수 있는 단계를 돌려주며, 다른 단계로 몰래 바꾸지 않는다. 고른 단계는 하위 작업 줄에 남아 기다렸다 시작할 때, 이어 갈 때, 다시 시도할 때 그대로 쓴다. 규칙은 [설계](design.md#맡길-때-고르는-모델-단계) 가 갖는다.
+
 ### 맡기기 전의 로그인
 
 비서는 로그인 상태를 먼저 확인하지 않고 바로 맡긴다. 하위 작업이 로그인 화면을 만나면 그 줄의 로그인 카드에서 사용자에게 로그인을 받고 같은 session 으로 이어 간다. 비서가 직접 하는 일에서 로그인 화면을 만나면 비서 답에 로그인 카드가 뜬다. 비서 답의 로그인이나 연결 카드를 마치면(카드의 "다 했어요", 저장한 로그인으로 다시 로그인) Control Plane 이 정해 둔 글로 내 메시지 없이 같은 session 의 이어 가는 turn 을 열고, 그 답은 앞 답 바로 아래에 이름표 없이 붙는다(`chat_message.continues_message_id`). 대화의 turn 이 돌고 있으면 "다 했어요" 는 거절되고 카드가 남으며, 뒤에서 끝난 다시 로그인은 그 turn 이 닫힌 뒤 대기 메시지보다 먼저 이어 간다.
@@ -61,7 +69,7 @@ flowchart TD
 
 ### 브라우저 차례
 
-사용자마다 브라우저가 하나라 브라우저를 쓰는 실행은 사용자마다 한 줄(`BrowserTurns`, JVM 메모리)에 서서 한 건씩 쓴다. "내 브라우저" 도구와 사용자 브라우저를 쓰는 플러그인 호출의 판정이 쓰기 직전에 차례를 청한다. 차례가 아닌 하위 작업은 짧게 끝난 뒤 브라우저 대기(`BROWSER_WAIT`)로 멈춰 4자리를 비우고, 차례가 오면 같은 Hermes session 에 "브라우저 차례가 왔다" 로 이어 간다. 그 줄의 진행 글은 `브라우저 차례를 기다려요 · 앞에 N건` 이다. 사람의 turn, 예약 작업, 먼저 살펴보기는 `browser_turn_wait` 를 되풀이해 그 답 안에서 기다린다. 사람 차지(가져오기, 열린 넘기기 카드, 10분 안의 로그인 카드) 동안 줄은 차례를 주지 않고 쥐던 일을 맡아 둔 자리로 옮기며, 사람 차지가 끝나면 맡아 둔 자리, 기다리는 승인, 기다리는 일 순서로 준다. 승인한 실행도 같은 줄에 선다. 브라우저 대기가 된 때부터 10분이 지난 하위 작업은 줄에서 빠지고 카드 줄은 시간 지남(`timedOut: "BROWSER"`)이다. 규칙은 [브라우저 잠금 흐름](../../browser/browser-lock/flow.md) 이 갖는다. 결정과 까닭은 [ADR-20261205 / browser-turn](../../../../backend/docs/adr/ADR-20261205-browser-turn.md)이 갖는다.
+사용자마다 브라우저가 하나라 브라우저를 쓰는 실행은 사용자마다 한 줄(`BrowserTurns`, JVM 메모리)에 서서 한 건씩 쓴다. "내 브라우저" 도구와 사용자 브라우저를 쓰는 플러그인 호출의 판정이 쓰기 직전에 차례를 청한다. 차례가 아닌 하위 작업은 짧게 끝난 뒤 브라우저 대기(`BROWSER_WAIT`)로 멈춰 4자리를 비우고, 차례가 오면 같은 Hermes session 에 "브라우저 차례가 왔다" 로 이어 간다. 그 줄의 진행 글은 `브라우저 차례를 기다려요 · 앞에 N건` 이다. 사람의 turn, 예약 작업, 먼저 살펴보기는 `browser_turn_wait` 를 되풀이해 그 답 안에서 기다린다. 사람 차지(가져오기, 열린 넘기기 카드, 10분 안의 로그인 카드) 동안 줄은 차례를 주지 않고 쥐던 일을 맡아 둔 자리로 옮기며, 사람 차지가 끝나면 맡아 둔 자리, 기다리는 승인, 기다리는 일 순서로 준다. 승인한 실행도 같은 줄에 선다. 브라우저 대기가 된 때부터 10분이 지난 하위 작업은 줄에서 빠지고 카드 줄은 시간 지남(`timedOut: "BROWSER"`)이다. 규칙은 [브라우저 잠금 흐름](../../browser/browser-lock/flow.md) 이 갖는다. 결정과 까닭은 [ADR-20261205 / browser-turn](../../../../browser-image/docs/adr/ADR-20261205-browser-turn.md)이 갖는다.
 
 ### 맡긴 답의 기다림
 

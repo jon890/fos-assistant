@@ -72,6 +72,8 @@ test("문서와 계획서만 바꾸면 무거운 job 을 모두 건너뛴다", (
     "backend/AGENTS.md",
     "web/docs/code-architecture.md",
     "web/AGENTS.md",
+    "browser-image/docs/adr/INDEX.md",
+    "connectors/docs/adr/INDEX.md",
     ".github/prompts/architecture-audit.md",
     ".github/workflows/claude-review.yml",
     ".github/prompts/claude-review.md",

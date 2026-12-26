@@ -14,6 +14,9 @@ on:
       - 'backend/docs/**'
       - 'web/docs/**'
       - 'hermes/docs/**'
+      - 'connectors/*/docs/**'
+      - 'browser-image/docs/**'
+      - 'connectors/docs/**'
       # 사용자 브라우저 이미지는 여기서 빌드하지 않지만 browser-image/ 만 바꾼 commit 도 게시한다.
       # 묶음의 browser_image_inputs 가 바뀌어야 운영 저장소가 그 commit 으로 이미지를 빌드한다.
       - '.github/workflows/browser-image.yml'
@@ -84,14 +87,13 @@ jobs:
           provenance: false
           sbom: false
           outputs: type=image,name=${{ env.IMAGE_PREFIX }}-backend,push-by-digest=true,name-canonical=true,push=true
-      # 「개발 문서」 화면이 저장소 문서를 이미지에 담아 저장소 root 를 repo 문맥으로 준다(web/Dockerfile).
+      # 빌드가 계약(contracts/)에서 타입을 만들어 저장소 root 를 repo 문맥으로 준다(web/Dockerfile).
       - name: web 이미지 게시(태그 없음)
         id: web
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: web
           build-contexts: repo=.
-          build-args: SOURCE_COMMIT=${{ github.sha }}
           platforms: linux/amd64
           provenance: false
           sbom: false

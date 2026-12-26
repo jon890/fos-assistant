@@ -35,7 +35,7 @@ const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 // gateway 를 다시 띄워야 하는 변경의 입력이다. Hermes 가 읽는 plugin,
 // 플러그인, Control Plane 의 MCP 도구가 여기에 든다.
 // 옛 운영 배포가 경로 패턴으로 하던 판정을 옮겨 왔고, 이 목록이 그 판정의 원본이다.
-// 저장소에 없는 경로는 건너뛴다. plugin 의 테스트 폴더는 설치 묶음에 들지 않아 값에서 뺀다(pluginTree).
+// 저장소에 없는 경로는 건너뛴다. Hermes plugin 의 테스트 폴더와 플러그인의 문서 폴더는 설치 묶음에 들지 않아 값에서 뺀다(installedTree).
 export const GATEWAY_INPUT_PATHS = [
   "hermes/plugins",
   "connectors",
@@ -94,9 +94,11 @@ function git(root: string, args: string[]) {
   }).trim();
 }
 
-/** 테스트를 뺀 tree id 를 쓸 gateway 입력이다. 바로 아래 폴더 하나가 plugin 하나다. */
+/** 묶음과 이미지에 들지 않는 폴더를 빼고 셀 입력이다. 바로 아래 폴더 하나가 plugin 이나 플러그인 하나다. */
 const PLUGINS_PATH = "hermes/plugins";
 const PLUGIN_TESTS_DIR = "tests";
+const CONNECTORS_PATH = "connectors";
+const DOCS_DIR = "docs";
 
 /** `git ls-tree` 와 `git mktree` 가 함께 쓰는 줄(`<mode> <type> <id>\t<이름>`)을 읽는다. */
 function treeEntries(root: string, tree: string) {
@@ -121,24 +123,47 @@ function makeTree(root: string, entries: ReturnType<typeof treeEntries>) {
   }).trim();
 }
 
+/** 바로 아래의 `name` 폴더를 뺀 항목이다. */
+function entriesWithout(root: string, tree: string, name: string) {
+  return treeEntries(root, tree).filter((entry) => entry.name !== name);
+}
+
 /**
- * plugin 마다 `tests/` 를 뺀 tree 를 다시 만들어 그 id 를 낸다. 테스트만 고친 변경이 운영 gateway 를 다시 띄우지 않게 한다.
- * git 이 만든 tree id 라서 테스트 폴더가 없으면 원래 tree id 와 같다. 테스트만 든 plugin 폴더는 없는 것으로 본다.
+ * 항목 가운데 폴더마다 바로 아래의 `name` 폴더를 뺀 tree 를 다시 만들어 그 id 를 낸다.
+ * git 이 만든 tree id 라서 뺄 폴더가 없으면 원래 tree id 와 같다. 뺄 폴더만 든 폴더는 없는 것으로 본다.
  */
-function pluginTree(root: string, tree: string): string {
-  const plugins = treeEntries(root, tree).flatMap((plugin) => {
-    if (plugin.type !== "tree") return [plugin];
-    const kept = treeEntries(root, plugin.id).filter(
-      (entry) => entry.name !== PLUGIN_TESTS_DIR,
-    );
-    return kept.length > 0 ? [{ ...plugin, id: makeTree(root, kept) }] : [];
+function treeWithoutNested(
+  root: string,
+  entries: ReturnType<typeof treeEntries>,
+  name: string,
+): string {
+  const kept = entries.flatMap((entry) => {
+    if (entry.type !== "tree") return [entry];
+    const inner = entriesWithout(root, entry.id, name);
+    return inner.length > 0 ? [{ ...entry, id: makeTree(root, inner) }] : [];
   });
-  return makeTree(root, plugins);
+  return makeTree(root, kept);
+}
+
+/**
+ * gateway 입력에서 설치되지 않는 폴더를 뺀 tree id 다. 테스트나 문서만 고친 변경이 운영 gateway 를 다시 띄우지 않게 한다.
+ * `hermes/plugins` 는 plugin 마다의 `tests/` 를, `connectors` 는 바로 아래와 플러그인마다의 `docs/` 를 뺀다.
+ */
+function installedTree(root: string, path: string, tree: string): string {
+  if (path === PLUGINS_PATH)
+    return treeWithoutNested(root, treeEntries(root, tree), PLUGIN_TESTS_DIR);
+  if (path === CONNECTORS_PATH)
+    return treeWithoutNested(
+      root,
+      entriesWithout(root, tree, DOCS_DIR),
+      DOCS_DIR,
+    );
+  return tree;
 }
 
 /**
  * commit 의 gateway 입력 경로마다 git tree id 를 `경로=tree id` 로 이어 붙인다.
- * `hermes/plugins` 는 plugin 의 `tests/` 를 뺀 tree id 다.
+ * 설치되지 않는 폴더는 뺀 tree id 다(installedTree).
  * 작업 트리가 아니라 commit 의 내용을 읽어 같은 commit 이면 언제나 같은 값이다.
  * 배포 시 지난 배포의 값과 다를 때만 gateway 를 다시 띄운다.
  */
@@ -160,9 +185,7 @@ export function gatewayInputs(root: string, commit: string): string {
     }
     if (git(root, ["cat-file", "-t", tree]) !== "tree")
       throw new Error(`gateway 입력이 디렉터리가 아니다: ${entry}`);
-    parts.push(
-      `${entry}=${entry === PLUGINS_PATH ? pluginTree(root, tree) : tree}`,
-    );
+    parts.push(`${entry}=${installedTree(root, entry, tree)}`);
   }
   if (parts.length === 0) throw new Error("gateway 입력 경로가 하나도 없다");
   return parts.join(";");
@@ -170,6 +193,7 @@ export function gatewayInputs(root: string, commit: string): string {
 
 /**
  * commit 의 브라우저 이미지 경로를 `browser-image=<tree id>` 로 낸다. 경로가 없거나 디렉터리가 아니면 던진다.
+ * 이미지에 들어가지 않는 `docs/` 를 뺀 tree id 다. 문서만 고친 변경이 이미지를 다시 만들지 않게 한다.
  * 같은 commit 이면 언제나 같은 값이다.
  */
 export function browserImageInputs(root: string, commit: string): string {
@@ -190,7 +214,8 @@ export function browserImageInputs(root: string, commit: string): string {
     throw new Error(
       `브라우저 이미지 입력이 디렉터리가 아니다: ${BROWSER_IMAGE_INPUT_PATH}`,
     );
-  return `${BROWSER_IMAGE_INPUT_PATH}=${tree}`;
+  const built = entriesWithout(root, tree, DOCS_DIR);
+  return `${BROWSER_IMAGE_INPUT_PATH}=${makeTree(root, built)}`;
 }
 
 const BROWSER_IMAGE_INPUTS = new RegExp(
