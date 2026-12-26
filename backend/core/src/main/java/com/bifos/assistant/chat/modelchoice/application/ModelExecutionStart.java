@@ -3,13 +3,14 @@ package com.bifos.assistant.chat.modelchoice.application;
 import com.bifos.assistant.agent.application.AgentProfileChanges;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
+import com.bifos.assistant.chat.modelchoice.application.port.ModelRunBegin;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
 import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -30,8 +31,12 @@ public class ModelExecutionStart {
     private final ObjectProvider<PersonalCredentialFailures> failures;
 
 
+    /**
+     * @param kind 실행의 시작 종류. 새로 생기는 자리가 하루 한도를 볼지를 빠뜨리지 못하게 꼭 받는다. 지금은 평가인지만 쓰고, 다 쓴 한도로 막는 일({@link SharedQuotaGate})은 아직 부르지
+     * 않는다
+     */
     public <T> StartedModelExecution<T> start(
-        CurrentUser user, Agent agent, Function<Agent, ResolvedModelTier> resolve, BiFunction<Agent, ResolvedModelTier, T> begin) {
+        CurrentUser user, Agent agent, StartKind kind, Function<Agent, ResolvedModelTier> resolve, ModelRunBegin<T> begin) {
         return profileChanges.locked(agent.id(), current -> {
             ResolvedModelTier fresh = resolve(() -> {
                 if (!current.isReadableBy(user.id())) {
@@ -44,7 +49,7 @@ public class ModelExecutionStart {
             });
             // 실행 줄을 만들기 전에 읽는다. 이 잠금 밖에서 새 토큰이 반영되면 이 실행은 옛 번호를 든다
             String applied = appliedRevision(current.id(), fresh.category());
-            return new StartedModelExecution<>(fresh, begin.apply(current, fresh), applied);
+            return new StartedModelExecution<>(fresh, begin.begin(current, fresh, fresh.quotaScope(kind == StartKind.EVALUATION)), applied);
         });
     }
 

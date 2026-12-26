@@ -14,6 +14,7 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.turn.domain.AskFormat;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
@@ -486,7 +487,8 @@ class ChildExecutionRunnerTest {
             () -> false,
             false,
             null,
-            RunOrigin.INHERITED);
+            RunOrigin.INHERITED,
+            StartKind.CONTINUATION);
 
         assertThat(stub().received()).hasSize(2).allSatisfy(command -> assertThat(command.instructions()).contains(
             "확실하지 않아 사람이 정해야 하는 것은 ask_user 로 묻고",

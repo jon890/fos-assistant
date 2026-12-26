@@ -4,14 +4,17 @@ import com.bifos.assistant.chat.FakeModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.orchestration.delegation.application.dto.PickedModel;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.context.application.UserProfileInstructions;
+import java.util.Map;
 import java.util.Optional;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.testsupport.TestAgentProfileChanges;
@@ -25,6 +28,8 @@ import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
@@ -174,7 +179,7 @@ class AgentRunnerConnectorContextTest {
             executionRepository,
             new TurnDate(Clock.fixed(REQUEST_RECEIVED_AT, ZoneOffset.UTC), new ServiceTimeProperties("Asia/Seoul")),
             DeployIntakeTestSupport.receiving(),
-            new ModelExecutionStart(TestAgentProfileChanges.lockedOn(LOCKED_AGENT), null),
+            starts,
             mock(PersonalRunFailures.class), mock(WorkMembership.class), origins);
     }
 
@@ -308,6 +313,22 @@ class AgentRunnerConnectorContextTest {
     }
 
 
+    @Test
+    @DisplayName("공용 부모가 맡긴 일은 도는 실행의 일부로, 자기 구독 부모가 맡긴 일은 한도를 볼 일로 시작한다")
+    void separatesChildOfPersonalParent() {
+        for (var expected : Map.of(QuotaScope.SHARED, StartKind.PART_OF_RUN, QuotaScope.PERSONAL, StartKind.DELEGATED_FROM_PERSONAL).entrySet()) {
+            AgentExecution parent = mock(AgentExecution.class);
+            when(parent.quotaScope()).thenReturn(expected.getKey());
+            when(executionRepository.findById(10L)).thenReturn(Optional.of(parent));
+            clearInvocations(starts);
+
+            runChildOf(10L, false);
+
+            verify(starts).start(any(), any(), eq(expected.getValue()), any(), any());
+        }
+    }
+
+
     private static ProactiveCheck check(CheckTrigger trigger) {
         return ProactiveCheck.started(1L, 2L, 3L, trigger, true, Instant.now());
     }
@@ -333,7 +354,8 @@ class AgentRunnerConnectorContextTest {
             unattended,
             false,
             null,
-            new RunOrigin(unattended, unattended, false));
+            new RunOrigin(unattended, unattended, false),
+            StartKind.PART_OF_RUN);
     }
 
 
@@ -533,12 +555,14 @@ class AgentRunnerConnectorContextTest {
             unattended,
             false,
             null,
-            new RunOrigin(false, false, false));
+            new RunOrigin(false, false, false),
+            StartKind.PART_OF_RUN);
     }
 
 
     /** 실행 시작이 잠금 안에서 다시 읽는 에이전트다. */
     private static final Agent LOCKED_AGENT = agent();
+    private final ModelExecutionStart starts = spy(new ModelExecutionStart(TestAgentProfileChanges.lockedOn(LOCKED_AGENT), null));
 
 
     private static Agent agent() {

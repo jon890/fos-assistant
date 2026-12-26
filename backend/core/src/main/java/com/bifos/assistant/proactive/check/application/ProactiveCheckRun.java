@@ -198,6 +198,12 @@ class ProactiveCheckRun implements CheckTurn {
 
 
     @Override
+    public boolean startedByPerson() {
+        return !check.trigger().unattended();
+    }
+
+
+    @Override
     public boolean evaluation() {
         return evaluation;
     }

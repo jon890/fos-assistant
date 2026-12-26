@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application.dto;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.turn.application.port.CheckTurn;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
@@ -145,44 +146,53 @@ public sealed interface TurnIntent {
      * @param planEdit Hermes 입력 끝에만 붙일, 고칠 계획과 고르던 조건 구역. 없으면 빈 글이다
      * @param firstSentAt 합친 대기 글 가운데 가장 먼저 보낸 글의 시각. 응답 시간의 시작이다. 대기 줄에서 연 turn 이 아니면 null 이다
      * @param evaluation 품질 평가가 보낸 글이다. 평가용 사용자가 화면에서 직접 보낸 글은 거짓이다
+     * @param followedExecutionIds 글이 모두 질문 카드의 답처럼 이미 시작한 일을 이으면 그 원래 실행들이다. 새 요청이 하나라도 있으면 비어 있다
      */
     record Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts, Long savedQuestionId, String cardInstruction,
-        String planEdit, Instant firstSentAt, boolean evaluation)
+        String planEdit, Instant firstSentAt, boolean evaluation, List<Long> followedExecutionIds)
         implements
             TurnIntent {
         public Fresh {
             pendingIds = List.copyOf(pendingIds);
             carriedMessageIds = List.copyOf(carriedMessageIds);
+            followedExecutionIds = List.copyOf(followedExecutionIds);
         }
 
 
         public Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts, Long savedQuestionId,
             String cardInstruction) {
-            this(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, "", null, false);
+            this(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, "", null, false, List.of());
         }
 
 
         public Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts, Instant firstSentAt) {
-            this(pendingIds, carriedMessageIds, questionText, parts, null, null, "", firstSentAt, false);
+            this(pendingIds, carriedMessageIds, questionText, parts, null, null, "", firstSentAt, false, List.of());
         }
 
 
         public Fresh withParts(SentParts value) {
             return new Fresh(pendingIds, carriedMessageIds, questionText, value, savedQuestionId, cardInstruction, planEdit, firstSentAt,
-                evaluation);
+                evaluation, followedExecutionIds);
         }
 
 
         public Fresh withPlanEdit(String section) {
             return new Fresh(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, section, firstSentAt,
-                evaluation);
+                evaluation, followedExecutionIds);
         }
 
 
         /** 품질 평가가 보낸 글인지를 적은 새 값을 낸다. */
         public Fresh withEvaluation(boolean value) {
             return new Fresh(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, planEdit, firstSentAt,
-                value);
+                value, followedExecutionIds);
+        }
+
+
+        /** 이 글이 잇는 원래 실행을 적은 새 값을 낸다. */
+        public Fresh withFollowed(List<Long> executionIds) {
+            return new Fresh(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, planEdit, firstSentAt,
+                evaluation, executionIds);
         }
 
 
@@ -297,6 +307,22 @@ public sealed interface TurnIntent {
      * @param originExecutionId 카드를 띄운 turn 의 루트 실행. 그 실행의 답을 잇는다
      */
     record LoginContinuation(Long originExecutionId) implements TurnIntent {
+    }
+
+
+    /** 하루 한도를 볼지 정하는 시작 종류다. 품질 평가인지는 부르는 쪽이 먼저 본다. */
+    static StartKind startKind(TurnIntent intent) {
+        return switch (intent) {
+            // 상품 고르기처럼 카드가 저장한 글은 이미 시작한 일을 잇는다
+            case Fresh fresh -> fresh.savedQuestionId() != null || !fresh.followedExecutionIds().isEmpty()
+                ? StartKind.CONTINUATION : StartKind.NEW_REQUEST;
+            case RetryQuestion ignored -> StartKind.NEW_REQUEST;
+            case DelegationResults ignored -> StartKind.CONTINUATION;
+            case StopReply ignored -> StartKind.CONTINUATION;
+            case LoginContinuation ignored -> StartKind.CONTINUATION;
+            case Scheduled ignored -> StartKind.UNATTENDED;
+            case ProactiveCheck proactive -> proactive.check().startedByPerson() ? StartKind.NEW_REQUEST : StartKind.UNATTENDED;
+        };
     }
 
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.subtask.application;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRuns;
@@ -168,16 +169,18 @@ public class SubtaskRunner {
                 : next -> attempts.replaceRuntimeSession(subtaskId, subtask.runtimeSessionId(), next);
             RunOrigin known = new RunOrigin(
                 subtask.startedFromUnattendedWork(origins::fromUnattendedWork), subtask.viewOnly(origins::viewOnly), subtask.evaluation());
+            // 사람이 맡긴 스킬과 계획은 받을 때 한 번 판정했고, 두 번째 시도부터는 앞 실행을 잇는다
+            StartKind kind = unparented || subtask.currentExecutionId() != null ? StartKind.CONTINUATION : StartKind.PART_OF_RUN;
             handedOff = true;
             if (unparented) {
                 runner.runUnparented(
                     user, conversation.get(), agent, input, keyOf(subtask), null, false, session, onRowCreated, onSession, handoff,
                     subtask.promoted(), subtask.promoted() && grandchild.isPresent() ? subtask.id() : null,
-                    known);
+                    known, kind);
             } else {
                 runner.run(
                     user, conversation.get(), origin, agent, input, keyOf(subtask), false, session, onRowCreated, onSession, handoff,
-                    known);
+                    known, kind);
             }
             if (!handoff.rowCreated()) {
                 afterNoRow(userId, subtaskId, startedAt, handoff.failure());
