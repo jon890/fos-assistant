@@ -145,7 +145,7 @@ public class EvalQuestionHistory {
     private static EvalQuestionResult result(EndedItem found) {
         ItemUsage usage = found.item().usage();
         return new EvalQuestionResult(found.run().publicId(), found.startedAt(), found.item().status(), found.cause(), found.item().reasonCode(),
-            found.rule(), found.item().failures(), null, found.planned().tier(), found.planned().model(), found.served(), found.mismatched(),
+            found.rule(), found.item().failures(), found.item().stoppedTurn(), found.planned().tier(), found.planned().model(), found.served(), found.mismatched(),
             found.item().elapsedMs(), usage == null ? null : usage.inputTokens(), usage == null ? null : usage.outputTokens(),
             usage == null ? null : usage.costMicros(), usage == null ? null : usage.currency());
     }

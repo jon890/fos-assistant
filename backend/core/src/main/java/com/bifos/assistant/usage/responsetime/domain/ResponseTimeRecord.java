@@ -1,7 +1,6 @@
 package com.bifos.assistant.usage.responsetime.domain;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -11,6 +10,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 import org.hibernate.annotations.Immutable;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
  * 실행 줄({@code agent_execution})의 응답 시간 칸만 보는 읽기 전용 모양이다. 새 테이블이 아니다.
@@ -57,9 +58,9 @@ public class ResponseTimeRecord {
     @Column(name = "response_kind", length = 16, insertable = false, updatable = false)
     private String kind;
 
-    /** 제출까지의 준비 시간 칸이다. 적지 않았거나 읽지 못하면 null 이다. */
-    @Convert(converter = PrepBreakdownConverter.class)
-    @Column(name = "response_prep_json", length = 512, insertable = false, updatable = false)
+    /** 제출까지의 준비 시간 칸이다. 적지 않았으면 null 이다. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "response_prep_json", columnDefinition = "VARCHAR(512)", insertable = false, updatable = false)
     private PrepBreakdown prep;
 
     @Column(name = "response_seq_all", insertable = false, updatable = false)
@@ -68,11 +69,11 @@ public class ResponseTimeRecord {
     @Column(name = "response_seq_tier", insertable = false, updatable = false)
     private Integer seqTier;
 
-    @Convert(converter = RoundTripSummaryConverter.class)
-    @Column(name = "response_time_all_model_calls_json", length = 512, insertable = false, updatable = false)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "response_time_all_model_calls_json", columnDefinition = "VARCHAR(512)", insertable = false, updatable = false)
     private RoundTripSummary allModelCalls;
 
-    @Convert(converter = RoundTripSummaryConverter.class)
-    @Column(name = "response_time_tier_model_calls_json", length = 512, insertable = false, updatable = false)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "response_time_tier_model_calls_json", columnDefinition = "VARCHAR(512)", insertable = false, updatable = false)
     private RoundTripSummary tierModelCalls;
 }

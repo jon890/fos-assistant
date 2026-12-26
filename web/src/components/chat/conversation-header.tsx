@@ -13,7 +13,7 @@ import type {
   PresenceFloat,
   ShellPresence,
 } from "@/components/shell/chat-chrome";
-import type { FaceLook } from "@/lib/jelly-mood";
+import type { FaceLook } from "@/lib/avatar-look";
 
 type Props = {
   answerAgent: AgentIdentity;
