@@ -169,7 +169,7 @@ test("AI 구독 토큰은 형식을 확인해 넣고 지우며 넣을 수 없거
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await fakeSubscriptions(page, [], () => ({ status: 409, json: {} }));
     await page.goto("/settings");
-    await expect(page.getByRole("link", { name: "에이전트" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "내 프로필" })).toBeVisible();
     await expect(page.getByRole("link", { name: "AI 구독" })).toHaveCount(0);
 
     await page.unrouteAll({ behavior: "ignoreErrors" });

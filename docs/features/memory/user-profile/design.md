@@ -38,7 +38,7 @@ PR 마다 그 PR 의 절만 구현 근거로 삼는다. 뒤 PR 의 절은 그 PR
 
 - **프로필 코드는 `memory` 아래 하위 패키지에 둔다.** 확인할 때 기억을 고쳐야 하므로 `memory` 보다 아래인 `user` 에는 둘 수 없다. 기능 문서도 기억 영역(`docs/features/memory/`)에 있다. 새 최상위 패키지를 만들지 않는다. `context` 와 `mcp` 는 `memory` 보다 위라 그대로 부른다.
 - **코드 이름은 `user_profile`, `UserProfile` 이다.** 저장소에서 영문 profile 은 Hermes 격리 단위다([docs/glossary.md](../../../glossary.md)). 코드에서는 늘 `user_` 를 붙이고, 사람이 읽는 글은 "사용자 프로필" 또는 화면 이름 "내 프로필" 로 쓴다. 지금 `people.infra.UserProfileRow` 는 Hermes profile 의 projection 이라 PR1 이 `UserHermesProfileRow` 로 이름을 바꾸고, [docs/glossary.md](../../../glossary.md) 에 한 줄을 더한다.
-- `app_user` 의 칸은 `push_devices` 와 같은 방식으로 `memory.userprofile.infra` 의 전용 저장소가 네이티브 쿼리로만 읽고 쓴다. `AppUser` 엔티티는 넣기와 고치기에서 빼는 매핑만 둔다.
+- `app_user` 의 칸은 `push_devices` 와 같은 방식으로 `memory.userprofile.infra` 의 전용 저장소가 전용 쿼리로만 읽고 쓴다. `AppUser` 엔티티는 넣기와 고치기에서 빼는 매핑만 둔다.
 
 ## 인터페이스와 데이터
 

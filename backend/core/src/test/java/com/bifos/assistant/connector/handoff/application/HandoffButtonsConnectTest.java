@@ -20,7 +20,6 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.domain.LoginSites;
-import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
@@ -80,7 +79,7 @@ class HandoffButtonsConnectTest {
     private final SubtaskExecutionRepository subtaskExecutions = mock(SubtaskExecutionRepository.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, connections,
         mock(BrowserLeftTabs.class), conversations, continuation, logins, subtaskExecutions, mock(SubtaskScheduler.class),
-        siteNames, mock(HandoffStopReplies.class), connectionService, mock(HandoffLoginJudgeRuns.class), mock(ChatMessageRepository.class), turns, mock(BrowserHandovers.class),
+        siteNames, mock(HandoffStopReplies.class), connectionService, mock(HandoffLoginJudgeRuns.class), mock(ChatMessageRepository.class), turns,
         mock(SubtaskOfferWaits.class), readyFollowUps, new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys());
 
 

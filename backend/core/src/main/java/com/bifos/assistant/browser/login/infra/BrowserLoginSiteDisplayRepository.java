@@ -19,6 +19,7 @@ public interface BrowserLoginSiteDisplayRepository extends Repository<BrowserLog
 
 
     @Modifying
+    // 네이티브: ON DUPLICATE KEY UPDATE 로 첫 저장과 더 늦게 읽은 값만 고치는 저장을 한 문장에 합친다.
     @Query(value = """
         INSERT INTO browser_login_site_display (site, display_name, name_host, name_read_at)
         VALUES (:site, :name, :host, :readAt)
@@ -31,6 +32,7 @@ public interface BrowserLoginSiteDisplayRepository extends Repository<BrowserLog
 
 
     @Modifying
+    // 네이티브: ON DUPLICATE KEY UPDATE 로 첫 저장과 더 늦게 읽은 값만 고치는 저장을 한 문장에 합친다.
     @Query(value = """
         INSERT INTO browser_login_site_display (site, icon_png, icon_host, icon_read_at)
         VALUES (:site, :png, :host, :readAt)

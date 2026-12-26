@@ -8,29 +8,30 @@ import com.bifos.assistant.user.application.PurchaseReach;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.domain.type.PurchaseStage;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.user.infra.PurchaseReachRepository;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
-/** 구매가 사이트마다 이른 단계를 사용자 줄에 적는 것을 실제 DB 로 본다(docs/features/connectors/purchase-site-reach/design.md 「저장」). 값은 합성이다. */
+/** 구매가 사이트마다 이른 단계를 적는 것을 본다. 동시 저장은 {@link UserSiteListsMysqlTest} 가 실제 MySQL 로 본다(docs/features/connectors/purchase-site-reach/design.md 「저장」). 값은 합성이다. */
 @BackendIntegrationTest
 class PurchaseReachTest {
 
-    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final Instant OLD = Instant.parse("2026-01-01T00:00:00Z");
     @Autowired
     PurchaseReach reach;
     @Autowired
-    PurchaseReachRepository repository;
-    @Autowired
     AppUserRepository users;
+    @Autowired
+    JdbcTemplate jdbc;
     @Autowired
     PlatformTransactionManager transactionManager;
 
@@ -47,47 +48,42 @@ class PurchaseReachTest {
 
     @AfterEach
     void tearDown() {
+        // H2 의 표는 엔티티에서 만들어 외래 키가 없다
+        jdbc.update("delete from user_purchase_reach where user_id = ?", userId);
         users.deleteById(userId);
     }
 
 
     @Test
-    @DisplayName("뒤 단계로만 올라가고, 앞 단계나 같은 단계가 늦게 오면 단계와 시각을 그대로 둔다")
+    @DisplayName("뒤 단계로만 올라가며 시각도 함께 바뀌고, 앞 단계나 같은 단계가 늦게 오면 단계와 시각을 그대로 둔다")
     void onlyMovesForward() {
         reach(userId, "example.com", PurchaseStage.LOGIN);
-        reach(userId, "example.com", PurchaseStage.ORDER_SHEET);
-        String before = stored();
+        jdbc.update("update user_purchase_reach set reached_at = ? where user_id = ?", Timestamp.from(OLD), userId);
+        reach(userId, "example.com", PurchaseStage.LOGIN);
+        assertThat(stored()).containsExactly("example.com:LOGIN");
+        assertThat(reachedAt()).isEqualTo(OLD);
 
+        reach(userId, "example.com", PurchaseStage.ORDER_SHEET);
+        assertThat(stored()).containsExactly("example.com:ORDER_SHEET");
+        assertThat(reachedAt()).isAfter(OLD);
+
+        jdbc.update("update user_purchase_reach set reached_at = ? where user_id = ?", Timestamp.from(OLD), userId);
         reach(userId, "example.com", PurchaseStage.ITEM);
         reach(userId, "example.com", PurchaseStage.ORDER_SHEET);
-
-        assertThat(stored()).isEqualTo(before);
-        assertThat(JSON.readTree(before).path("example.com").path("stage").asString()).isEqualTo("ORDER_SHEET");
+        assertThat(stored()).containsExactly("example.com:ORDER_SHEET");
+        assertThat(reachedAt()).isEqualTo(OLD);
     }
 
 
     @Test
-    @DisplayName("사이트마다 따로 적고 단계와 시각 말고는 아무 값도 남기지 않는다")
-    void keepsStageAndTimeOnly() {
+    @DisplayName("사이트마다 따로 적고, 없는 사용자는 예외 없이 적지 않는다")
+    void keepsOneRowPerSite() {
         reach(userId, "example.com", PurchaseStage.PAID);
         reach(userId, "example.org", PurchaseStage.ITEM);
-
-        JsonNode root = JSON.readTree(stored());
-        assertThat(root.propertyNames()).containsExactlyInAnyOrder("example.com", "example.org");
-        assertThat(root.path("example.com").propertyNames()).containsExactlyInAnyOrder("stage", "at");
-        assertThat(root.path("example.org").path("stage").asString()).isEqualTo("ITEM");
-    }
-
-
-    @Test
-    @DisplayName("칸의 글이 깨졌거나 모르는 단계가 있으면 예외 없이 쓰지 않고, 없는 사용자도 예외 없이 지나간다")
-    void leavesUnreadableValue() {
-        for (String broken : new String[] {"{", "[]", "{\"example.com\":{\"stage\":\"LATER\"}}"}) {
-            transactions.executeWithoutResult(status -> repository.store(userId, broken));
-            reach(userId, "example.com", PurchaseStage.PAID);
-            assertThat(stored()).isEqualTo(broken);
-        }
         reach(Long.MAX_VALUE, "example.com", PurchaseStage.PAID);
+
+        assertThat(stored()).containsExactly("example.com:PAID", "example.org:ITEM");
+        assertThat(jdbc.queryForObject("select count(*) from user_purchase_reach where user_id = ?", Long.class, Long.MAX_VALUE)).isZero();
     }
 
 
@@ -96,7 +92,12 @@ class PurchaseReachTest {
     }
 
 
-    private String stored() {
-        return transactions.execute(status -> repository.lockAndReadJson(userId).getFirst());
+    private List<String> stored() {
+        return jdbc.queryForList("select concat(site, ':', stage) from user_purchase_reach where user_id = ? order by site", String.class, userId);
+    }
+
+
+    private Instant reachedAt() {
+        return jdbc.queryForObject("select reached_at from user_purchase_reach where user_id = ?", Timestamp.class, userId).toInstant();
     }
 }

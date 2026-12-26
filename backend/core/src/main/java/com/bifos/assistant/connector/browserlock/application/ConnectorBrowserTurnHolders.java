@@ -5,7 +5,6 @@ import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
-import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
@@ -63,7 +62,7 @@ public class ConnectorBrowserTurnHolders implements BrowserTurnHolders {
     @Override
     @Transactional(readOnly = true)
     public Optional<HandoffSeat> handoffSeat(Long userId, HumanCharge charge) {
-        if (!charge.human() || charge.taken() || charge.startedAt() == null) {
+        if (!charge.human() || charge.startedAt() == null) {
             return Optional.empty();
         }
         return handoffs.findOpenHandoffsSince(userId, charge.startedAt()).stream()
@@ -128,11 +127,8 @@ public class ConnectorBrowserTurnHolders implements BrowserTurnHolders {
     }
 
 
-    /** 그 카드가 지금 사람 차지를 만드는가. 지금 가져오기 뒤에 생긴 사람이 쓰는 중 카드도 그 가져오기가 만든 것이라 든다. */
+    /** 그 카드가 지금 사람 차지를 만드는가. */
     private boolean handed(ConnectorAction card, HumanCharge charge) {
-        if (card.handoff().need() == HandoffNeed.HUMAN_BROWSER) {
-            return charge.takenAt() != null && card.handoff().at() != null && !card.handoff().at().isBefore(charge.takenAt());
-        }
         return charge.startedAt() != null && humanCards.charges(card, charge.startedAt(), charge.activeAt());
     }
 }

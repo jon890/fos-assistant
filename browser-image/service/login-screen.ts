@@ -9,7 +9,7 @@ import { screenParts } from "./screen-parts.ts";
 // 이름표(남은 시간처럼 바뀌는 숫자는 빼고 비교한다), 명령에 담긴 type, name, id, autocomplete 일 때만 다룬다. 이름표가 없는 칸 앞에 숨은 요소가 끼어
 // 번호가 밀려도 다른 칸에 넣지 않는다. clear 는 번호 목록의 입력 칸을 비운다. 칸의 값, 선택 상태, 글쓰기 칸의 안 글은 돌려주지 않는다. 누르기는 서버가 CDP 로 한다.
 // 같은 등록 도메인의 끼워진 화면에서도 그 화면의 격리된 실행 공간에서 같은 식이 돈다(설계 「PR9 같은 등록 도메인의 끼워진 화면」).
-// keep 은 로그인 상태 유지 선택 하나의 켜짐을 읽고, 꺼져 있으면 누를 좌표를 돌려준다. 함께 누르기 전 동의 낱말 확인에 쓸 그 요소의 글을 돌려준다.
+// keep 은 로그인 상태 유지 선택 하나의 켜짐을 읽고, 꺼져 있으면 누를 좌표를 돌려준다.
 // markKeep 은 서버가 켠 유지 선택에 표시(data-fos-keep)를 남긴다(docs/features/browser/login-keep/design.md 의 「화면 요약」, 「원격 화면」).
 // 사이트는 흔히 원래 체크 상자를 숨기고 그 label 을 그린다. 숨은 체크 상자라도 보이는 label 이 있으면 요소로 넣고, 맨 위 요소 확인과 좌표는 그 label 로 한다.
 // 보이는지, 요소 번호(e<N>)를 세는 차례, 이름표와 이웃 글은 비서의 읽기와 같은 함수(screen-parts.ts)를 parts 로 받아 쓴다.
@@ -124,42 +124,9 @@ export const loginScreen = (command, parts) => {
       el instanceof HTMLInputElement
         ? el.checked
         : dom.attr(el, "aria-checked") === "true";
-    // 동의 낱말 확인의 재료다. 그 요소의 이름표, 안 글(단추 모양 input 은 화면에 보이는 value 와 alt), 연결된 label 과 감싼 label 의 글이고,
-    // 유지 질문 단추(dialog)면 가장 가까운 대화 상자 안의 보이는 글 전체다. 칸에 넣은 값은 읽지 않는다
-    const buttonInput =
-      el instanceof HTMLInputElement &&
-      ["submit", "button", "reset", "image"].includes(el.type);
-    const shownText =
-      el instanceof HTMLInputElement
-        ? buttonInput
-          ? `${el.value || ""} ${el.alt || ""}`
-          : ""
-        : dom.text(el) || dom.content(el) || "";
-    const parts = [dom.attr(el, "aria-label") || "", shownText];
-    for (const id of (dom.attr(el, "aria-labelledby") || "")
-      .split(/\s+/)
-      .filter(Boolean)) {
-      const named = document.getElementById(id);
-      if (named) parts.push(dom.text(named) || dom.content(named) || "");
-    }
-    const id = dom.id(el);
-    const byId = id
-      ? document.querySelector(`label[for="${CSS.escape(id)}"]`)
-      : null;
-    if (byId) parts.push(byId.innerText || byId.textContent || "");
-    const wrap = dom.closest(el, "label");
-    if (wrap) parts.push(wrap.innerText || "");
-    if (order.dialog) {
-      const box = dom.closest(
-        el,
-        "dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]",
-      );
-      if (box) parts.push(dom.text(box) || "");
-    }
-    const consent = clean(parts.join(" ")).slice(0, 4000);
     // off 는 고르지 않았는데 켜진 동의를 다시 끄려고 켜진 칸의 자리를 찾는다
     if (checked && !order.off)
-      return { top: window === window.top, ok: true, checked: true, consent };
+      return { top: window === window.top, ok: true, checked: true };
     // 숨은 체크 상자는 그 label 을 누른다
     const target = visible(el) ? el : labelBox(el);
     if (!target) return { top: window === window.top, ok: false };
@@ -184,7 +151,6 @@ export const loginScreen = (command, parts) => {
       checked,
       x,
       y,
-      consent,
     };
   }
 

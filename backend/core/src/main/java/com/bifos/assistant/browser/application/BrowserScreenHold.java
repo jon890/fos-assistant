@@ -3,7 +3,9 @@ package com.bifos.assistant.browser.application;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerView;
+import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,9 +22,13 @@ final class BrowserScreenHold {
 
     private final BrowserOwnership owners;
     private final Long userId;
+    /** 화면을 넘긴 카드의 공개 번호다. */
+    private final UUID card;
     /** 마지막으로 보낸 {@code owner} 사건과 그때 쥔 열쇠다. */
     private BrowserOwnerView lastOwner;
     private String lastHolder;
+    /** 마지막으로 보낸 {@code card} 사건의 값이다. 보낸 적이 없으면 null 이다. */
+    private Boolean lastPassed;
 
 
     /** 사람 입력을 막는 주인인가. 사람만 입력하므로 비서나 승인한 실행이 쓰는 동안과 아무도 쓰지 않는 동안 모두 막는다. */
@@ -62,7 +68,20 @@ final class BrowserScreenHold {
         if (finishing) {
             owner = BrowserOwner.HUMAN;
         }
+        if (owner.blocksHuman()) {
+            sendPassed(output);
+        }
         sendOwner(output, owner, finishing);
+    }
+
+
+    /** 넘긴 화면이 이미 없는 카드면 웹이 다시 열라고 안내하지 않게 한다. 웹이 주인과 함께 그리도록 {@code owner} 보다 먼저 보낸다. */
+    private void sendPassed(BrowserScreenOutput output) {
+        boolean passed = owners.screenPassed(userId, card);
+        if (lastPassed == null || lastPassed != passed) {
+            lastPassed = passed;
+            output.offer("card", Map.of("passed", passed));
+        }
     }
 
 

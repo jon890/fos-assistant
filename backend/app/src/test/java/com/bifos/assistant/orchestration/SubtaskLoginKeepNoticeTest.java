@@ -61,7 +61,7 @@ class SubtaskLoginKeepNoticeTest extends SubtaskTestSupport {
         assertThat(row(work, 0).status()).isEqualTo(SUCCEEDED);
         assertThat(resultAnswer(work)).isEqualTo("결과 답\n\n" + COUPANG_LINE + "\n" + KAKAO_LINE);
         assertThat(answerOf(origin.id())).as("맡긴 답").doesNotContain("로그인 상태 유지");
-        assertThat(notices()).isEqualTo("{\"keep\":[\"coupang.com\",\"kakao.com\"]}");
+        assertThat(notices()).containsExactly("keep:coupang.com", "keep:kakao.com");
     }
 
 
@@ -90,7 +90,7 @@ class SubtaskLoginKeepNoticeTest extends SubtaskTestSupport {
 
         assertThat(waited.get().delivered()).as("맡긴 답이 결과를 받아 갔다").isTrue();
         assertThat(answerOf(turn.executionId())).isEqualTo("바로 정리한 답\n\n" + COUPANG_LINE + "\n" + KAKAO_LINE);
-        assertThat(notices()).isEqualTo("{\"keep\":[\"coupang.com\",\"kakao.com\"]}");
+        assertThat(notices()).containsExactly("keep:coupang.com", "keep:kakao.com");
         assertThat(stub().received()).noneMatch(command -> command.input().contains(RESULT_ANSWER));
     }
 
@@ -112,7 +112,7 @@ class SubtaskLoginKeepNoticeTest extends SubtaskTestSupport {
         keepOnAttempts("[바로 받는 일]", "coupang.com");
         ChatTurn direct = delegateAndWait(new AtomicReference<>(), "[바로 받는 일]");
         assertThat(answerOf(direct.executionId())).isEqualTo("바로 정리한 답");
-        assertThat(notices()).isEqualTo("{\"keep\":[\"coupang.com\"]}");
+        assertThat(notices()).containsExactly("keep:coupang.com");
     }
 
 
@@ -213,7 +213,7 @@ class SubtaskLoginKeepNoticeTest extends SubtaskTestSupport {
     }
 
 
-    private String notices() {
-        return jdbc.queryForObject("SELECT site_notices FROM app_user WHERE id = ?", String.class, dad.id());
+    private List<String> notices() {
+        return jdbc.queryForList("SELECT CONCAT(LOWER(kind), ':', site) FROM user_site_notice WHERE user_id = ? ORDER BY kind, site", String.class, dad.id());
     }
 }
