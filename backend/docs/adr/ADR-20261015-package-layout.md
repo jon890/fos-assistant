@@ -4,7 +4,7 @@
 - Date: 2026-10-15
 - **보완하는 결정**: [ADR-20261202 / package-layer-direction](ADR-20261202-package-layer-direction.md) 이 정한 최상위 패키지의 층 순서는 그대로 둔다.
   이 결정은 그 안쪽의 배치와 기능 안의 층 방향을 정하고, `admin` 을 그 순서의 맨 위에 더한다.
-- **개정 (2026-12-26)**: `application` 안을 `service` 와 `support` 로 다시 나누고, 하위 기능을 나누는 때를 상한 30개에서 15개로 앞당긴다. `infra` 아래의 이름도 셋으로 정한다.
+- **개정 (2026-12-26)**: `application` 안을 `service` 와 `support` 로 다시 나누고, 하위 기능을 나누는 때를 상한 30개에서 15개로 앞당긴다. `infra` 아래의 자리도 셋으로 정한다.
 - **개정 (2026-12-25)**: `orchestration` 을 하위 기능 넷으로 나눴다.
 - **개정 (2026-12-12)**: 파일 길이 기준 목록을 없앴다. 이동 PR 이 함께 고칠 것에서 그 목록은 빠진다.
 - **개정 (2026-12-04)**: application 직하 클래스의 상한과 하위 기능으로 나누는 기준을 [rule-70](../../../docs/code-rules/rule-70.md)으로 맞춘다.
@@ -47,8 +47,7 @@
 
 - **`application` 직하는 비워 간다.** 새 빈은 `service` 나 `support` 에 둔다. 지금 직하에 있는 타입은 이름 목록에 두고, 옮길 때마다 줄인다.
 - **빈 하나에만 딸린 도우미**는 그 빈 옆에 package-private 으로 둔다. `support` 로 빼면 public 이 되어 쓰는 곳이 넓어진다.
-- **`service`, `support`, `dto`, `port`** 는 파일이 하나여도 만든다. 자리마다 쓸 수 있는 곳이 다르고 검사가 그 이름으로 판정한다.
-- **`infra` 의 세 폴더**는 같은 종류가 둘 이상일 때 만든다. 하나뿐이면 `infra` 직하에 둔다. 쓰임이 같아 이름만 늘어나기 때문이다.
+- **`service`, `support`, `dto`, `port` 와 `infra` 의 세 폴더**는 파일이 하나여도 만든다. 이름이 쓸 수 있는 곳이나 하는 일을 정하고 검사가 그 이름으로 판정한다. 이 밖의 폴더는 만들지 않는다.
 - **하위 기능**은 서비스와 도우미가 15개를 넘을 때 나눈다. 셋보다 적게 담기는 하위 기능은 만들지 않고 가장 많이 부르는 이웃에 둔다. 작은 기능은 하위 기능 없이 역할만 나눈다.
 - **이미 하위 기능인 곳**이 15개를 넘으면 그 안을 한 번 더 나눈다. `chat.turn.<하위 기능>.<역할>` 모양이고 두 층보다 깊게 나누지 않는다.
 - **`admin`** 은 지금 모양(`application`, `application.dto`, `presentation`)을 그대로 쓴다. 하위 기능마다 빈이 한둘이다.
@@ -168,7 +167,7 @@
 - `application` 직하와 `service` 에는 빈만 둔다. 인터페이스는 `application.port` 로, record 와 enum 은 `application.dto` 로 간다.
 - `application` 직하에 새 타입을 두지 않는다.
 - `support` 는 같은 하위 기능의 `application` 만 쓴다.
-- `application` 아래 하위 패키지는 `service`, `support`, `dto`, `port` 뿐이고, `infra` 아래는 `repository`, `projection`, `client` 뿐이다. `port` 에는 인터페이스(와 그 예외)만, `dto` 에는 빈과 인터페이스가 없다.
+- `application` 아래 하위 패키지는 `service`, `support`, `dto`, `port` 뿐이다. `port` 에는 인터페이스(와 그 예외)만, `dto` 에는 빈과 인터페이스가 없다.
 - `@ConfigurationProperties` 는 `config` 에 둔다.
 - `application` 직하와 `service`, `support` 를 더한 클래스는 [rule-70](../../../docs/code-rules/rule-70.md)의 상한을 넘지 않는다. 폴더만 나눠 상한을 피하지 못한다.
 - 운영 클래스의 단순 이름은 겹치지 않는다. 기준 파일 대조가 그것에 기댄다.

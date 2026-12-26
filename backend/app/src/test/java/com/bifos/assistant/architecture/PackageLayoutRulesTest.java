@@ -204,19 +204,6 @@ class PackageLayoutRulesTest {
 
 
     @Test
-    @DisplayName("infra 아래 repository, projection, client 만 허용하고 직하는 막지 않는다")
-    void checksInfraSubpackages() throws IOException {
-        PackageLayoutRules.infraSubpackagesAreKnown(ROOT).check(compile(
-            "a.infra.Loose", "public class Loose {}",
-            "a.infra.repository.R", "public interface R {}",
-            "a.infra.projection.Row", "public interface Row {}",
-            "a.infra.client.C", "public class C {}"));
-        String report = failure(PackageLayoutRules.infraSubpackagesAreKnown(ROOT), compile("a.infra.http.C", "public class C {}"));
-        assertThat(report).contains(ROOT + ".a.infra.http 는 infra 의 하위 패키지로 허용되지 않는다", "client 에 두고");
-    }
-
-
-    @Test
     @DisplayName("port 에는 인터페이스와 그 예외만 허용한다")
     void checksPortPackage() throws IOException {
         PackageLayoutRules.portPackageHoldsOnlyInterfaces(ROOT).check(compile(

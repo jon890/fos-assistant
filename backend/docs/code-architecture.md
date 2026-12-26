@@ -53,7 +53,6 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | `APPLICATION_ROOT_TAKES_NO_NEW_TYPES` | `application` 직하에 이름 목록에 없는 타입이 있다 | `application-root.txt` |
 | `SUPPORT_STAYS_IN_ITS_SUB_FEATURE` | 다른 하위 기능이나 `application` 밖에서 `support` 를 쓴다 | 없음 |
 | `APPLICATION_SUBPACKAGES_ARE_KNOWN` | `application` 아래 `service`, `support`, `dto`, `port` 가 아닌 하위 패키지 | 없음 |
-| `INFRA_SUBPACKAGES_ARE_KNOWN` | `infra` 아래 `repository`, `projection`, `client` 가 아닌 하위 패키지 | 없음 |
 | `PORT_PACKAGE_HOLDS_ONLY_INTERFACES`, `DTO_PACKAGE_HOLDS_ONLY_VALUES` | `port` 는 인터페이스와 그 예외, `dto` 는 값 | 없음 |
 | `CONFIGURATION_PROPERTIES_IN_CONFIG` | `@ConfigurationProperties` 가 `config` 밖에 있다 | 없음 |
 | `CONFIG_HOLDS_ONLY_CONFIGURATION` | `config` 에 설정과 `@Configuration` 이 아닌 타입이 있다 | 없음 |

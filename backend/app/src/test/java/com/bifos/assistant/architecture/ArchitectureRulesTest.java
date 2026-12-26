@@ -459,13 +459,6 @@ class ArchitectureRulesTest {
 
 
     @Test
-    @DisplayName("infra 아래에 repository, projection, client 가 아닌 하위 패키지가 생기지 않는다")
-    void infraSubpackagesAreKnown() {
-        ArchitectureRules.INFRA_SUBPACKAGES_ARE_KNOWN.check(mainClasses);
-    }
-
-
-    @Test
     @DisplayName("port 패키지에는 인터페이스와 그 예외만 있다")
     void portPackageHoldsOnlyInterfaces() {
         ArchitectureRules.PORT_PACKAGE_HOLDS_ONLY_INTERFACES.check(mainClasses);

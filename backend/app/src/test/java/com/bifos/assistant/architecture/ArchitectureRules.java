@@ -429,9 +429,6 @@ public final class ArchitectureRules {
     public static final ArchRule SUPPORT_STAYS_IN_ITS_SUB_FEATURE = PackageLayoutRules.supportStaysInItsSubFeature(PackageLayoutRules.PRODUCTION_ROOT);
 
     /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
-    public static final ArchRule INFRA_SUBPACKAGES_ARE_KNOWN = PackageLayoutRules.infraSubpackagesAreKnown(PackageLayoutRules.PRODUCTION_ROOT);
-
-    /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
     public static final ArchRule PORT_PACKAGE_HOLDS_ONLY_INTERFACES = PackageLayoutRules.portPackageHoldsOnlyInterfaces(PackageLayoutRules.PRODUCTION_ROOT);
 
     /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */

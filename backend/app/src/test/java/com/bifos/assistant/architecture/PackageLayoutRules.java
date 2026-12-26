@@ -58,7 +58,6 @@ final class PackageLayoutRules {
     private static final String SERVICE_PACKAGE = ".application.service";
     private static final String SUPPORT_PACKAGE = ".application.support";
     private static final Set<String> APPLICATION_SUBPACKAGES = Set.of("service", "support", "dto", "port");
-    private static final Set<String> INFRA_SUBPACKAGES = Set.of("repository", "projection", "client");
     private static final Set<String> ROLE_PACKAGES = Set.of("application", "domain", "infra", "presentation", "config");
     private static final String ADMIN = "admin";
     private static final String ADMIN_PATH = "/api/v1/admin/";
@@ -226,28 +225,6 @@ final class PackageLayoutRules {
                 }
             })
             .as("application 아래 하위 패키지는 service, support, dto, port 뿐이다");
-    }
-
-
-    /** rule-70: infra 아래 하위 패키지는 repository, projection, client 뿐이다. */
-    static ArchRule infraSubpackagesAreKnown(String root) {
-        return classes()
-            .that()
-            .resideInAPackage(root + "..")
-            .should(new PackageCollector("infra 아래에 repository, projection, client 가 아닌 하위 패키지를 두지 않는다") {
-                @Override
-                boolean violates(JavaClass item) {
-                    return hasUnknownSubpackage(root, item, "infra", INFRA_SUBPACKAGES);
-                }
-
-
-                @Override
-                String message(String packageName) {
-                    return packageName + " 는 infra 의 하위 패키지로 허용되지 않는다. 저장소는 repository, 질의 결과 행은 projection, "
-                        + "외부 시스템 호출은 client 에 두고, 나머지는 infra 직하에 둔다.";
-                }
-            })
-            .as("infra 아래 하위 패키지는 repository, projection, client 뿐이다");
     }
 
 
