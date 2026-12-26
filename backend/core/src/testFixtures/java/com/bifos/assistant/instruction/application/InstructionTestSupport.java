@@ -9,22 +9,26 @@ import com.bifos.assistant.instruction.domain.InstructionId;
 import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.instruction.domain.StoredInstruction;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.WeakHashMap;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.mockito.Mockito;
 import org.springframework.context.ApplicationContext;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** 지시문이 든 DB 를 검사마다 처음 상태로 되돌리고, DB 없이 조립하는 검사에 사본과 변경 파일로 만든 한 벌을 준다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class InstructionTestSupport {
 
-    /** 컨텍스트마다 첫 채우기 뒤의 줄이다. 줄 번호도 함께 봐 지웠다 다시 넣은 줄을 구분한다. */
-    private static final Map<ApplicationContext, List<String>> SEEDED = new WeakHashMap<>();
+    /**
+     * DB 의 주소마다 첫 채우기 뒤의 줄이다. 줄 번호도 함께 봐 지웠다 다시 넣은 줄을 구분한다. 컨텍스트로 나누면 같은 MySQL DB 에 둘째 컨텍스트가
+     * 붙을 때 줄을 새 번호로 다시 채워, 첫 컨텍스트가 떠 둔 줄과 달라진다.
+     */
+    private static final Map<String, List<String>> SEEDED = new HashMap<>();
 
 
     /** 앞 검사가 {@code memory} 를 비웠거나 지시문을 고쳤으면 지우고 다시 채운다. 지시문을 쓰지 않는 작은 컨텍스트에서는 아무것도 하지 않는다. */
@@ -34,10 +38,11 @@ public final class InstructionTestSupport {
             return;
         }
         JdbcTemplate jdbc = context.getBean(JdbcTemplate.class);
-        if (!rows(jdbc).equals(SEEDED.get(context))) {
+        String database = jdbc.execute((ConnectionCallback<String>)connection -> connection.getMetaData().getURL());
+        if (!rows(jdbc).equals(SEEDED.get(database))) {
             clear(jdbc);
             startup.afterSingletonsInstantiated();
-            SEEDED.put(context, rows(jdbc));
+            SEEDED.put(database, rows(jdbc));
         }
     }
 
