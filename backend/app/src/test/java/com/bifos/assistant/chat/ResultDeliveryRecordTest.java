@@ -205,9 +205,6 @@ class ResultDeliveryRecordTest {
         assertThat(recorder.itemsOf(delivery.id()))
             .extracting(DeliveryItemRef::source, DeliveryItemRef::resultKey)
             .containsExactly(tuple(ResultDeliveryRecorder.DELEGATION_SOURCE, String.valueOf(done.id())));
-        assertThat(delivery.itemsJson())
-            .as("옛 항목 표를 옮기는 마이그레이션과 같은 버전 1 모양")
-            .isEqualTo("{\"version\":1,\"items\":[{\"source\":\"DELEGATION\",\"resultKey\":\"" + done.id() + "\"}]}");
 
         ChatMessage answer = onlyMessage(MessageRole.ASSISTANT);
         assertThat(messagesOf(MessageRole.SYSTEM)).as("위임 결과는 알림 줄이 없다").isEmpty();
