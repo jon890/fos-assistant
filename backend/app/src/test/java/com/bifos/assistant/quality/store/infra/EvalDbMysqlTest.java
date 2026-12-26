@@ -1,0 +1,151 @@
+package com.bifos.assistant.quality.store.infra;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.bifos.assistant.quality.domain.EvalResult;
+import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
+import com.bifos.assistant.quality.domain.QualityRun;
+import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.QualityRunKind;
+import com.bifos.assistant.quality.domain.type.QualityRunStatus;
+import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
+import com.bifos.assistant.quality.store.config.EvalDbProperties;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunRows;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
+import com.bifos.assistant.quality.upload.application.EvalImportReader;
+import com.bifos.assistant.quality.upload.application.EvalImportService;
+import com.bifos.assistant.quality.upload.application.dto.EvalImport;
+import com.bifos.assistant.quality.upload.application.dto.ImportedEval;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.MysqlIntegrationTest;
+import com.bifos.assistant.testsupport.MysqlTestDatabase;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/** 실제 MySQL 에 비서 DB 와 평가 DB 를 함께 띄워 표가 섞이지 않고 평가를 적고 읽는지 본다. */
+@BackendIntegrationTest
+@MysqlIntegrationTest
+class EvalDbMysqlTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-11T06:00:00.123456Z");
+    private static final String TABLES = "select table_name from information_schema.tables where table_schema = database()";
+
+    @Autowired
+    EvalDatabase database;
+
+    @Autowired
+    EvalRunStore runs;
+
+    @Autowired
+    JdbcTemplate assistant;
+
+    @Autowired
+    EvalImportReader reader;
+
+    @Autowired
+    EvalImportService imports;
+
+
+    @Test
+    @DisplayName("비서 DB 와 평가 DB 를 함께 띄우면 평가 표는 평가 DB 에만 있고, 평가를 적고 고쳐 읽은 값이 적은 그대로다")
+    void keepsEvalInItsOwnDatabase() {
+        List<String> evalTables = database.query(jdbc -> jdbc.sql(TABLES).query(String.class).list());
+        assertThat(evalTables).contains("eval_run", "eval_item").doesNotContain("app_user", "quality_model_call");
+        assertThat(assistant.queryForList(TABLES, String.class)).contains("app_user", "quality_model_call")
+            .doesNotContain("eval_run", "eval_item", "quality_run");
+        try {
+            writesAndReads(runs);
+        } finally {
+            EvalRunRows.clear(runs);
+        }
+    }
+
+
+    @Test
+    @DisplayName("DROP 권한이 없는 계정으로도 평가 DB 의 마이그레이션이 돌고 평가를 적고 읽는다")
+    void migratesWithoutDropPrivilege() throws SQLException {
+        MysqlTestDatabase separate = MysqlTestDatabase.create();
+        String user = "eval_" + UUID.randomUUID().toString().substring(0, 8);
+        String password = UUID.randomUUID().toString();
+        String name = separate.url().replaceFirst(".*/", "");
+        try (Connection connection = DriverManager.getConnection(separate.url(), separate.username(), separate.password());
+            Statement statement = connection.createStatement()) {
+            statement.execute("CREATE USER '" + user + "'@'%' IDENTIFIED BY '" + password + "'");
+            statement.execute("GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON " + name + ".* TO '" + user + "'@'%'");
+        }
+        EvalDatabase restricted = new EvalDatabase(new EvalDbProperties(separate.url(), user, password, Duration.ofSeconds(10), Duration.ofSeconds(5)));
+        try {
+            restricted.connect(() -> {
+            });
+            writesAndReads(new EvalRunStore(restricted, Clock.systemUTC()));
+        } finally {
+            restricted.destroy();
+        }
+    }
+
+
+    @Test
+    @DisplayName("올린 결과를 다시 보내면 앞 줄을 주고, 같은 번호로 내용이 다르면 거절한다")
+    void receivesLocalResultOnce() {
+        UUID key = UUID.randomUUID();
+        try {
+            ImportedEval first = imports.receive(1L, imported(key, 1000));
+
+            assertThat(first.created()).isTrue();
+            assertThat(imports.receive(1L, imported(key, 1000))).isEqualTo(new ImportedEval(first.publicId(), false));
+            assertThatThrownBy(() -> imports.receive(1L, imported(key, 1001)))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.QUALITY_EVAL_IMPORT_CONFLICT));
+            assertThat(runs.findRecent(1L, QualityRunKind.EVAL, 10)).extracting(QualityRun::publicId).containsExactly(first.publicId());
+        } finally {
+            EvalRunRows.clear(runs);
+        }
+    }
+
+
+    /** MySQL 이 담지 못하는 나노초와 비용, 차례가 든 결과다. */
+    private EvalImport imported(UUID key, long elapsedMs) {
+        return reader.read("""
+            {"externalKey": "%s", "startedAt": "2026-12-11T06:00:00.123456789Z", "finishedAt": "2026-12-11T06:01:00.987654321Z", "tier": "MEDIUM",
+             "items": [{"bundle": "b", "question": "q", "attempt": 1, "status": "PASSED", "startedAt": "2026-12-11T06:00:01.123456789Z", "elapsedMs": %d,
+               "usage": {"executions": 1, "toolCalls": 0, "inputTokens": 10, "outputTokens": 1, "costMicros": 5, "currency": "USD",
+                 "served": [{"provider": "p", "model": "m"}], "errorCodes": []},
+               "turns": [{"index": 1, "startedAt": "2026-12-11T06:00:01.123456789Z", "elapsedMs": 900, "state": "DONE", "step": "JUDGE"}]}]}
+            """.formatted(key, elapsedMs).getBytes(StandardCharsets.UTF_8));
+    }
+
+
+    private static void writesAndReads(EvalRunStore store) {
+        QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
+        run.recordEval(run.evalResult().withItem(item(EvalItemStatus.RUNNING)));
+        run.occupySlot();
+        store.save(run);
+        run.recordEval(run.evalResult().withItem(item(EvalItemStatus.PASSED)));
+        run.finish(QualityRunStatus.PASSED, NOW.plusSeconds(3));
+        run.releaseSlot();
+        store.save(run);
+
+        assertThat(store.findByPublicId(run.publicId()).orElseThrow()).usingRecursiveComparison().isEqualTo(run);
+        assertThat(store.firstStartedAt()).isPresent();
+        assertThat(store.countRunning()).isZero();
+    }
+
+
+    private static ItemResult item(EvalItemStatus status) {
+        return new ItemResult("b", "q", status, null, List.of(), 0, NOW, null, null, List.of(), false);
+    }
+}

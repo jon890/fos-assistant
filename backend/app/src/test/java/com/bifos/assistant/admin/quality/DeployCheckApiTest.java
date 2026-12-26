@@ -20,7 +20,8 @@ import com.bifos.assistant.quality.domain.type.QualityFeature;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunRows;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
@@ -75,7 +76,7 @@ class DeployCheckApiTest {
     AppUserRepository users;
 
     @Autowired
-    QualityRunRepository runs;
+    EvalRunStore runs;
 
     @Autowired
     NotificationRepository notifications;
@@ -108,7 +109,7 @@ class DeployCheckApiTest {
     @BeforeEach
     void setUp() {
         notifications.deleteAll();
-        runs.deleteAll();
+        EvalRunRows.clear(runs);
         users.deleteAll();
         admin = users.save(AppUser.of("admin@example.com", "관리자", 1L, UserRole.ADMIN));
         member = users.save(AppUser.of("member@example.com", "사용자", 1L, UserRole.MEMBER));
@@ -120,7 +121,7 @@ class DeployCheckApiTest {
     void memberIsRejected() throws Exception {
         assertThat(api("POST", CHECKS, member).statusCode()).isEqualTo(403);
         assertThat(api("GET", CHECKS, member).statusCode()).isEqualTo(403);
-        assertThat(runs.findAll()).isEmpty();
+        assertThat(EvalRunRows.all(runs)).isEmpty();
     }
 
 
@@ -131,7 +132,7 @@ class DeployCheckApiTest {
 
         assertThat(response.statusCode()).isEqualTo(409);
         assertThat(response.body()).contains("EVALUATION_USER_MISSING");
-        assertThat(runs.findAll()).isEmpty();
+        assertThat(EvalRunRows.all(runs)).isEmpty();
     }
 
 
@@ -169,7 +170,7 @@ class DeployCheckApiTest {
         backgroundTasks.awaitIdle(Duration.ofSeconds(30));
         assertThat(retried.statusCode()).isEqualTo(202);
         assertThat(json.readTree(retried.body()).path("trigger").asString()).isEqualTo("ADMIN");
-        assertThat(runs.findAll()).hasSize(2);
+        assertThat(EvalRunRows.all(runs)).hasSize(2);
     }
 
 
@@ -177,7 +178,7 @@ class DeployCheckApiTest {
     @DisplayName("실패한 기능이 모두 환경 오류면 응답에 environmentError 가 참이고 알림 본문이 연결 문제부터 보라고 알린다")
     void environmentErrorIsShownSeparately() throws Exception {
         AppUser evaluation = evaluationUser();
-        OpenedDeployCheck opened = runWrites.open(evaluation.id(), QualityRunTrigger.PIPELINE, admin.id());
+        OpenedDeployCheck opened = runWrites.open(evaluation.id(), QualityRunTrigger.PIPELINE);
         runWrites.record(opened.runId(), new FeatureResult(QualityFeature.SEARCH, FeatureStatus.PASSED, null, 10, null, List.of()), 1);
         runWrites.record(opened.runId(),
             new FeatureResult(QualityFeature.TOOL_DISCOVERY, FeatureStatus.FAILED, "ENVIRONMENT", 10, null, List.of()), 1);
@@ -197,7 +198,7 @@ class DeployCheckApiTest {
     @DisplayName("정한 모델과 실제로 돈 모델이 응답에 남고, 한도로 확인하지 못한 기능은 알림에서 규칙 미달과 나눠 적는다")
     void pinnedModelAndQuotaAreShown() throws Exception {
         AppUser evaluation = evaluationUser();
-        OpenedDeployCheck opened = runWrites.open(evaluation.id(), QualityRunTrigger.PIPELINE, admin.id());
+        OpenedDeployCheck opened = runWrites.open(evaluation.id(), QualityRunTrigger.PIPELINE);
         EvalResult.PinnedModel pinned = new EvalResult.PinnedModel("personal-provider", "m1", "low");
         EvalResult.ServedModel served = new EvalResult.ServedModel("personal-provider", "m1", "low");
         runWrites.record(opened.runId(), new FeatureResult(
@@ -280,7 +281,7 @@ class DeployCheckApiTest {
     @DisplayName("규칙 미달과 환경 오류가 섞이면 environmentError 는 거짓이고 알림은 두 실패를 나눠 적는다")
     void mixedFailuresKeepTheQualityFailureVisible() throws Exception {
         AppUser evaluation = evaluationUser();
-        OpenedDeployCheck opened = runWrites.open(evaluation.id(), QualityRunTrigger.PIPELINE, admin.id());
+        OpenedDeployCheck opened = runWrites.open(evaluation.id(), QualityRunTrigger.PIPELINE);
         runWrites.record(opened.runId(),
             new FeatureResult(QualityFeature.MEMORY_READ, FeatureStatus.FAILED, "FACT_MISSING", 10, null, List.of()), 1);
         runWrites.record(opened.runId(),
@@ -301,20 +302,20 @@ class DeployCheckApiTest {
     void runningCheckIsReused() {
         AppUser evaluation = evaluationUser();
 
-        OpenedDeployCheck first = runWrites.open(evaluation.id(), QualityRunTrigger.PIPELINE, admin.id());
-        OpenedDeployCheck second = runWrites.open(evaluation.id(), QualityRunTrigger.PIPELINE, admin.id());
+        OpenedDeployCheck first = runWrites.open(evaluation.id(), QualityRunTrigger.PIPELINE);
+        OpenedDeployCheck second = runWrites.open(evaluation.id(), QualityRunTrigger.PIPELINE);
 
         assertThat(first.started().created()).isTrue();
         assertThat(second.started().created()).isFalse();
         assertThat(second.runId()).isEqualTo(first.runId());
-        assertThat(runs.findAll()).hasSize(1);
+        assertThat(EvalRunRows.all(runs)).hasSize(1);
     }
 
 
     @Test
     @DisplayName("서버가 다시 뜨면 도는 확인은 남은 기능을 INTERRUPTED 로 적고 FAILED 로 끝난다")
     void restartInterruptsRunningCheck() {
-        QualityRun running = QualityRun.start(1L, QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.PIPELINE, admin.id(), Instant.now());
+        QualityRun running = QualityRun.start(1L, QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.PIPELINE, Instant.now());
         running.record(new FeatureResult(QualityFeature.SEARCH, FeatureStatus.PASSED, null, 10, null, List.of()), 1);
         Long id = runs.save(running).id();
 
@@ -332,7 +333,7 @@ class DeployCheckApiTest {
     @DisplayName("실행 슬롯을 쥔 평가가 돌아도 배포 뒤 확인은 202 로 새로 시작하고 슬롯은 평가 줄에 남는다")
     void deployCheckIgnoresQualitySlot() throws Exception {
         evaluationUser();
-        QualityRun eval = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, admin.id(), 1, EvalResult.started("MEDIUM", List.of("service-concepts")),
+        QualityRun eval = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("service-concepts")),
             Instant.now());
         eval.occupySlot();
         Long evalId = runs.save(eval).id();
@@ -343,14 +344,14 @@ class DeployCheckApiTest {
         assertThat(started.statusCode()).isEqualTo(202);
         assertThat(json.readTree(started.body()).path("publicId").asString()).isNotEqualTo(runs.findById(evalId).orElseThrow().publicId().toString());
         assertThat(runs.findById(evalId).orElseThrow().holdsSlot()).isTrue();
-        assertThat(runs.findAll()).hasSize(2);
+        assertThat(EvalRunRows.all(runs)).hasSize(2);
     }
 
 
     @Test
     @DisplayName("서버가 다시 떠도 도는 평가 줄은 배포 뒤 확인 처리가 바꾸지 않고 알림도 남기지 않는다")
     void restartLeavesEvalRunsAlone() {
-        QualityRun eval = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, admin.id(), 1, EvalResult.started("MEDIUM", List.of("service-concepts")),
+        QualityRun eval = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("service-concepts")),
             Instant.now());
         Long id = runs.save(eval).id();
 

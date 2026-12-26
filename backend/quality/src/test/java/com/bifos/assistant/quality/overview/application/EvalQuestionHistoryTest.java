@@ -9,14 +9,13 @@ import static com.bifos.assistant.quality.overview.application.EvalSamples.cost;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.failed;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.interrupted;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.item;
+import static com.bifos.assistant.quality.overview.application.EvalSamples.local;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.passed;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.run;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.served;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.skipped;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -33,7 +32,7 @@ import com.bifos.assistant.quality.domain.type.EvalTurnState;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.expect.domain.EvalExpect;
 import com.bifos.assistant.quality.expect.domain.ExpectKeys;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.quality.overview.application.dto.EvalComparison;
 import com.bifos.assistant.quality.overview.application.dto.EvalComparisonItem;
 import com.bifos.assistant.quality.overview.application.dto.EvalExpectEntry;
@@ -42,6 +41,7 @@ import com.bifos.assistant.quality.overview.application.dto.EvalQuestionDetail;
 import com.bifos.assistant.quality.overview.application.dto.EvalQuestionResult;
 import com.bifos.assistant.quality.overview.application.dto.EvalQuestionRow;
 import com.bifos.assistant.quality.overview.application.dto.EvalTurnView;
+import com.bifos.assistant.quality.domain.type.EvalRunSource;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -58,7 +58,7 @@ import org.junit.jupiter.api.Test;
 
 class EvalQuestionHistoryTest {
 
-    private final QualityRunRepository rows = mock(QualityRunRepository.class);
+    private final EvalRunStore rows = mock(EvalRunStore.class);
     private final EvalBundles bundles = mock(EvalBundles.class);
     private final EvalQuestionHistory history = new EvalQuestionHistory(rows, bundles, Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -184,6 +184,19 @@ class EvalQuestionHistoryTest {
     }
 
 
+    @Test
+    @DisplayName("문항 목록의 마지막 결과는 운영 것만 보고, 문항 하나의 결과에는 로컬 것도 온 곳과 함께 보인다")
+    void marksLocalResults() {
+        bundle();
+        QualityRun operations = run(1, 3, passed("a", null));
+        within(90, operations, local(run(2, 2, failed("a", "RULES", null, "RULE"))));
+
+        assertThat(history.questions(ADMIN, "demo").getFirst().lastResult().runPublicId()).isEqualTo(operations.publicId());
+        assertThat(history.question(ADMIN, "demo", "a", 90).results()).extracting(EvalQuestionResult::source)
+            .containsExactly(EvalRunSource.LOCAL, EvalRunSource.OPERATIONS);
+    }
+
+
     /** 문항 a 와 b 가 있는 묶음이다. */
     private void bundle() {
         EvalExpect expect = EvalExpect.NONE.with(ExpectKeys.TOOLS, List.of("save", "read")).with(ExpectKeys.ASKS, true)
@@ -197,14 +210,13 @@ class EvalQuestionHistoryTest {
     /** 이 평가보다 앞선 평가다. 최근 것부터다. */
     private void earlier(QualityRun run, QualityRun... found) {
         when(rows.findByPublicId(run.publicId())).thenReturn(Optional.of(run));
-        when(rows.findByGroupIdAndKindAndIdLessThanOrderByIdDesc(eq(ADMIN.groupId()), eq(QualityRunKind.EVAL), eq(run.id()), any()))
-            .thenReturn(List.of(found));
+        when(rows.findStartedEarlier(run, EvalQuestionHistory.PAGE_SIZE)).thenReturn(List.of(found));
     }
 
 
     /** 기간 안의 평가다. 오래된 것부터다. */
     private void within(int days, QualityRun... found) {
-        when(rows.findByGroupIdAndKindAndStartedAtGreaterThanEqualOrderByStartedAtAscIdAsc(ADMIN.groupId(), QualityRunKind.EVAL,
+        when(rows.findStartedSince(ADMIN.groupId(), QualityRunKind.EVAL,
             NOW.minus(Duration.ofDays(days)))).thenReturn(List.of(found));
     }
 }

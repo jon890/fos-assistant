@@ -4,6 +4,7 @@ import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
 import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.EvalRunSource;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -11,6 +12,7 @@ import java.util.UUID;
 /**
  * 문항 하나를 한 번 돌린 결과다.
  *
+ * @param source 이 서버가 돌렸는가, 개발자가 로컬에서 돌려 올렸는가
  * @param cause 통과했거나 건너뛰었으면 null
  * @param rule {@code RULES} 일 때 처음 어긴 규칙의 이름
  * @param stoppedTurn 멈춘 차례의 번호. 멈춘 차례가 없거나 차례를 적기 전의 기록이면 null
@@ -19,6 +21,7 @@ import java.util.UUID;
  */
 public record EvalQuestionResult(
     UUID runPublicId,
+    EvalRunSource source,
     Instant startedAt,
     EvalItemStatus status,
     EvalCause cause,

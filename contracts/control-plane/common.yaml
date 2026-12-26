@@ -1334,6 +1334,9 @@ components:
       type: string
       description: 통과하지 못한 까닭의 나눔이다. ANSWER 는 비서의 답, ENVIRONMENT 는 정한 조건으로 답을 재지 못한 평가 환경, TIMED_OUT 은 시간 초과, UNKNOWN 은 코드만으로 모르는 것이다
       enum: [ANSWER, ENVIRONMENT, TIMED_OUT, UNKNOWN]
+    EvalItemStatus:
+      type: string
+      enum: [RUNNING, PASSED, FAILED, TIMED_OUT, SKIPPED]
     EvalTurnState:
       type: string
       description: RUNNING 은 도는 중, DONE 은 마친 차례, STOPPED 는 문항이 통과하지 못하고 멈춘 차례다. 한 문항에 STOPPED 는 하나뿐이다
@@ -1899,6 +1902,9 @@ components:
       - QUALITY_SCENARIO_UNKNOWN
       - QUALITY_SCENARIO_RUN_NOT_FOUND
       - QUALITY_RUN_BUSY
+      - QUALITY_STORE_UNAVAILABLE
+      - QUALITY_EVAL_IMPORT_CONFLICT
+      - QUALITY_EVAL_IMPORT_TOO_LARGE
       - SHARED_INSTRUCTION_BLANK
       - SHARED_INSTRUCTION_CONFLICT
       - SHARED_INSTRUCTION_UNKNOWN

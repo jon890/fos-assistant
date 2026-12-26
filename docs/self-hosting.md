@@ -39,6 +39,7 @@ Hermes 에 설치하는 묶음과 그때 받는 값은 [`hermes/README.md`](../h
 | --- | --- | --- |
 | `ASSISTANT_JWT_SECRET` | 양쪽 | 웹이 발급하고 Control Plane 이 검증하는 토큰의 HMAC 비밀값 |
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Backend | 데이터베이스 접속 값 |
+| `EVAL_DB_URL`, `EVAL_DB_USERNAME`, `EVAL_DB_PASSWORD` | Backend | 관리자 품질 평가의 결과를 두는 데이터베이스의 접속 값. 위 데이터베이스와 이름과 계정을 나눈다. 비우거나 닿지 못해도 비서는 뜨고 평가 화면만 쓰지 못한다 |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_SECRET` | Web | Google OAuth 클라이언트와 NextAuth 세션 암호화 key |
 | `CONTROL_PLANE_BASE_URL` | Web | Control Plane 주소 |
 | `APP_NAME` | Web | 화면 제목이 없을 때의 휴대폰 위 막대, 로그인 화면, 브라우저 제목에 보일 앱 이름. 웹 서버가 실행할 때 읽으므로 이미지를 다시 빌드하지 않고 바꾼다. 비우면 `fos-assistant` |

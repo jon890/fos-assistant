@@ -4,6 +4,7 @@ import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.EvalRunSource;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -19,6 +20,7 @@ import java.util.UUID;
  * @param items 문항 결과. 도는 동안에는 시작했거나 끝난 문항만 있다
  * @param environmentError 통과하지 못한 문항이 있고 모두 평가 비서의 Control Plane 연결이 없던 환경 오류(까닭 {@code ENVIRONMENT})다. 규칙 미달과 섞이면
  * 거짓이고, 읽는 쪽은 문항의 까닭으로 「일부 환경 오류」 를 따로 본다
+ * @param source 결과가 온 곳. 올린 결과({@code LOCAL})에는 같은 문항이 회차마다 한 줄씩 있을 수 있다
  */
 public record EvalView(
     UUID publicId,
@@ -35,7 +37,8 @@ public record EvalView(
     List<BundleView> bundles,
     List<ItemView> items,
     boolean environmentError,
-    EvalResult.PinnedModel model) {
+    EvalResult.PinnedModel model,
+    EvalRunSource source) {
 
 
     /** 환경 오류로 끝난 문항의 까닭 코드다. 실행기의 {@code EvalRunner.ENVIRONMENT} 와 같다. */
@@ -64,7 +67,8 @@ public record EvalView(
             result.bundles().stream().map(BundleView::of).toList(),
             result.items().stream().map(ItemView::of).toList(),
             onlyEnvironmentErrors(result.items()),
-            result.model());
+            result.model(),
+            run.source());
     }
 
 

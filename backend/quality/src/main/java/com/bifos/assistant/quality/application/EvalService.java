@@ -30,7 +30,7 @@ import com.bifos.assistant.quality.domain.ScenarioDefinition;
 import com.bifos.assistant.quality.infra.ScenarioDefinitions;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -51,7 +51,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.core.env.Environment;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
 import com.bifos.assistant.quality.application.dto.SelfJudgeView;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 /**
@@ -71,7 +70,7 @@ public class EvalService {
     private final EvalRuns runs;
     private final EvalRunner runner;
     private final EvalCleaner cleaner;
-    private final QualityRunRepository rows;
+    private final EvalRunStore rows;
     private final ModelTierService modelTiers;
     private final ChatService chat;
     private final EvalObservations observations;
@@ -123,8 +122,7 @@ public class EvalService {
         int itemCount = chosen.stream().mapToInt(bundle -> bundle.questions().size()).sum();
         // 비우기를 마치지 못한 지난 줄이 실행 슬롯을 쥐고 있으면 먼저 다시 비운다. 비우면 슬롯을 놓아 이 요청이 새 줄을 만든다
         cleaner.recleanFinished();
-        OpenedEval opened = runs.open(evaluation.id(), chosen.stream().map(EvalBundle::id).toList(), usedTier, pinned, itemCount, admin.id(),
-            deadline(chosen));
+        OpenedEval opened = runs.open(evaluation.id(), chosen.stream().map(EvalBundle::id).toList(), usedTier, pinned, itemCount, deadline(chosen));
         if (opened.created()) {
             runner.launch(opened.run().id(), evaluation.id(), chosen, tier, model);
         }
@@ -143,10 +141,10 @@ public class EvalService {
      * @param cursor 앞 쪽의 {@code nextCursor}. 처음이면 null
      */
     public EvalPage list(CurrentUser admin, String cursor) {
-        PageRequest page = PageRequest.of(0, PAGE_SIZE + 1);
+        int page = PAGE_SIZE + 1;
         List<QualityRun> found = cursor == null || cursor.isBlank()
-            ? rows.findByGroupIdAndKindOrderByIdDesc(admin.groupId(), QualityRunKind.EVAL, page)
-            : rows.findByGroupIdAndKindAndIdLessThanOrderByIdDesc(admin.groupId(), QualityRunKind.EVAL, require(admin, parse(cursor)).id(), page);
+            ? rows.findRecent(admin.groupId(), QualityRunKind.EVAL, page)
+            : rows.findRecentBefore(admin.groupId(), QualityRunKind.EVAL, require(admin, parse(cursor)).id(), page);
         boolean more = found.size() > PAGE_SIZE;
         List<QualityRun> shown = more ? found.subList(0, PAGE_SIZE) : found;
         return new EvalPage(shown.stream().map(EvalView::of).toList(), more ? shown.getLast().publicId().toString() : null);
@@ -237,7 +235,7 @@ public class EvalService {
         }
         // 비우기를 마치지 못한 지난 줄이 슬롯을 쥐었으면 먼저 다시 비워 놓게 한다
         cleaner.recleanFinished();
-        OpenedScenario opened = runs.openScenario(evaluation.id(), definition, scenarioDeadline(definition), admin.id());
+        OpenedScenario opened = runs.openScenario(evaluation.id(), definition, scenarioDeadline(definition));
         if (opened.created()) {
             scenarioRunner.launch(opened.run().id(), evaluation.id(), definition);
         }
@@ -256,10 +254,10 @@ public class EvalService {
      * @param cursor 앞 쪽의 {@code nextCursor}. 처음이면 null
      */
     public ScenarioPage scenarioRuns(CurrentUser admin, String cursor) {
-        PageRequest page = PageRequest.of(0, PAGE_SIZE + 1);
+        int page = PAGE_SIZE + 1;
         List<QualityRun> found = cursor == null || cursor.isBlank()
-            ? rows.findByGroupIdAndKindOrderByIdDesc(admin.groupId(), QualityRunKind.SCENARIO, page)
-            : rows.findByGroupIdAndKindAndIdLessThanOrderByIdDesc(admin.groupId(), QualityRunKind.SCENARIO, requireScenario(admin, parse(cursor)).id(), page);
+            ? rows.findRecent(admin.groupId(), QualityRunKind.SCENARIO, page)
+            : rows.findRecentBefore(admin.groupId(), QualityRunKind.SCENARIO, requireScenario(admin, parse(cursor)).id(), page);
         boolean more = found.size() > PAGE_SIZE;
         List<QualityRun> shown = more ? found.subList(0, PAGE_SIZE) : found;
         return new ScenarioPage(shown.stream().map(ScenarioRunView::of).toList(), more ? shown.getLast().publicId().toString() : null);

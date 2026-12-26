@@ -105,7 +105,6 @@ class EvaluationBriefingTest extends EventWatchTestSupport {
     @AfterEach
     void cleanRuns() {
         news.clear(evaluation.id());
-        jdbc.update("DELETE FROM quality_run WHERE group_id = ?", evaluation.groupId());
         for (Long id : List.of(user.id(), evaluation.id())) {
             jdbc.update("DELETE FROM notification WHERE user_id = ?", id);
             jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", id);

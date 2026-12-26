@@ -96,7 +96,7 @@ GET  eval-bundles/{bundleId}/questions
 GET  eval-bundles/{bundleId}/questions/{questionId}?days=90
 ```
 
-`days` 는 1 부터 90 까지다. 벗어나면 400 `VALIDATION_FAILED` 다. `source` 는 2단계에서 로컬 결과가 들어올 때 더한다.
+`days` 는 1 부터 90 까지다. 벗어나면 400 `VALIDATION_FAILED` 다. `source` 는 `OPERATIONS`(기본)와 `ALL` 이다. `ALL` 이면 로컬 결과도 함께 센다.
 
 `EvalOverview`
 
@@ -121,11 +121,11 @@ GET  eval-bundles/{bundleId}/questions/{questionId}?days=90
 
 문항 하나의 응답은 문항의 글(차례, 기대, 시간 상한)과 최근 결과 목록이다. 기대는 화면이 줄로 보일 수 있게 `{key, value}` 목록으로 준다.
 
-집계는 `quality_run` 의 줄을 기간으로 읽어 서버 메모리에서 센다. 새 표와 미리 센 값을 두지 않는다. 두 주에 문항 실행이 천 번이 안 되고 2단계에서 표로 바뀐다. 묶음 파일에 없는 옛 문항도 결과에는 남기고 제목 대신 식별자를 보인다.
+집계는 `eval_run` 과 `eval_item` 의 줄을 기간으로 읽어 서버 메모리에서 센다. 미리 센 값을 두지 않는다. 두 주에 문항 실행이 천 번이 안 된다. 묶음 파일에 없는 옛 문항도 결과에는 남기고 제목 대신 식별자를 보인다.
 
 ### 새로 저장할 값
 
-`quality_run.result_json` 의 문항 결과(`ItemResult`)에 칸을 더한다. 마이그레이션은 없다. 옛 결과에서는 비어 있고 화면은 "기록 없음" 으로 보인다.
+문항 결과(`ItemResult`, `eval_item.detail`)에 칸을 더한다. 칸이 생기기 전의 결과에서는 비어 있고 화면은 "기록 없음" 으로 보인다.
 
 | 칸 | 모양 | 적는 때 |
 | --- | --- | --- |
@@ -148,7 +148,7 @@ GET  eval-bundles/{bundleId}/questions/{questionId}?days=90
 
 | PR | 계약 | 바뀌는 곳 | 테스트 |
 | --- | --- | --- | --- |
-| 1-1 읽기 API | 위 네 경로와 응답을 `contracts/control-plane/admin.yaml` 에 더하고 변경 조각을 둔다 | 새 `EvalOverviewService`, `EvalCause`, 응답 dto. `QualityRunRepository` 에 기간 조회 하나. `QualityAdminController` 에 경로 넷 | 아래 "서버 테스트" |
+| 1-1 읽기 API | 위 네 경로와 응답을 `contracts/control-plane/admin.yaml` 에 더하고 변경 조각을 둔다 | 새 `EvalOverviewService`, `EvalCause`, 응답 dto. 실행 저장소에 기간 조회 하나. `QualityAdminController` 에 경로 넷 | 아래 "서버 테스트" |
 | 1-2 차례와 모델별 비용 저장 | `ItemView` 에 `turns`, `usageByModel`, `cause` | `EvalResult`, `EvalRunner`, `EvalRuns`, `EvalUsageReader`, `ScenarioMeaningJudge`, `EvalObservations`, `EvalView` | 아래 "서버 테스트" |
 | 1-3 탭과 막힌 곳 | 없음 | 이동만 하는 커밋으로 `quality-checks.tsx` 의 칸을 탭마다의 페이지로 나눈다. 다음 커밋이 막힌 곳 화면, `quality-api.ts`, 새 API 의 웹 라우트를 더한다. `admin-shell.tsx` 의 품질 줄에 탭을 더한다 | 아래 "화면 테스트" |
 | 1-4 실행 하나와 문항 하나 | 없음 | 실행 하나, 문항 하나, 도는 중 칸 | 아래 "화면 테스트" |
@@ -185,7 +185,7 @@ GET  eval-bundles/{bundleId}/questions/{questionId}?days=90
 | --- | --- | --- |
 | `eval_definition` | 묶음이나 문항 하나의 지금 상태 | `kind`, `bundle_key`, `question_key`, `position`, `state`, `local_only`, `current_version`, 개발 PR 반영에 쓰는 네 칸 |
 | `eval_definition_version` | 고친 기록 하나 | `definition_id`, `version`, `body`(JSON), `body_hash`, `reason`(`SEED`, `EDIT`, `RESTORE`, `DEPLOY`), `restored_from`, `author`, `created_at` |
-| `eval_run` | 평가, 시나리오, 배포 뒤 확인 한 번 | 지금 `quality_run` 의 칸, `source`(`OPERATIONS`, `LOCAL`), `external_key`, `commit_sha`, `planned_provider`, `planned_model`, `tier`, `run_slot` |
+| `eval_run` | 평가, 시나리오, 배포 뒤 확인 한 번 | 옛 `quality_run` 의 칸, `source`(`OPERATIONS`, `LOCAL`), `external_key`, `commit_sha`, `planned_provider`, `planned_model`, `tier`, `run_slot` |
 | `eval_item` | 실행 안의 문항 하나를 한 번 돌린 결과 | `run_id`, `bundle_key`, `question_key`, `attempt`, `definition_version`, 상태와 까닭, 시간, 토큰, 비용, `detail`(JSON) |
 
 - `eval_definition` 의 `kind` 는 `BUNDLE` 과 `QUESTION`, `state` 는 `ACTIVE` 와 `RESTING` 이다. 개발 PR 반영에는 `applied_rev`, `applied_hash`, `pending_body`, `pending_rev` 를 쓴다.
@@ -194,6 +194,9 @@ GET  eval-bundles/{bundleId}/questions/{questionId}?days=90
 - 집계와 정렬에 쓰는 값만 칸으로 두고 차례, 모델별 비용, 답변 품질 숫자, 만든 것의 목록은 `detail` 에 둔다. 차례와 모델마다의 표는 만들지 않는다.
 - 유일 제약은 `(bundle_key, question_key)`, `(definition_id, version)`, `(source, external_key)`, `(run_id, bundle_key, question_key, attempt)`, `run_slot` 이다. 묶음 줄의 `question_key` 는 빈 글자로 둔다. NULL 이면 유일 제약이 막지 못한다.
 - 사람은 표시 이름이나 메일이 아니라 비서 사용자의 공개 번호로 적는다. 두 DB 사이에 외래 키를 두지 않는다.
+- `detail` 과 `result_json` 이 결과의 원본이고 나머지 칸은 저장할 때 거기서 뽑는다. 읽을 때는 원본만 쓴다. 시나리오의 단계와 배포 뒤 확인의 기능은 `eval_item` 이 아니라 `result_json` 에 둔다. 묶음과 문항이 없어 집계에 들지 않는다.
+- 이 서버가 돌린 실행의 `external_key` 는 공개 번호와 같고 `commit_sha` 는 비어 있다. 올라온 로컬 결과는 `source` 가 `LOCAL` 이고, 로컬이 만든 번호와 커밋이 두 칸에 들어간다.
+- 시작한 사람의 칸은 두지 않는다. 옛 `requested_by_user_id` 는 읽는 곳이 없었고, 비서 사용자에게 아직 공개 번호가 없다.
 - 결과는 지우지 않고 쌓는다. 한 해에 몇만 줄이고, 지난번과의 비교에 쓴다. 실패 대화의 보관 기간은 지금 규칙 그대로다.
 
 Hermes 가 보내는 모델 호출의 순번(`QualityModelCall`)은 비서 DB 에 남는다. 비서의 실행 기록과 대조해야 셀 수 있기 때문이다. 줄의 실행 번호는 `quality_run` 의 내부 번호 대신 평가 실행의 공개 번호로 바꾸고, `quality_run` 을 가리키는 외래 키를 없앤다. 센 줄은 지금처럼 지운다. 평가를 끝낼 때 비서가 센 수를 한 번 받아 `eval_run` 에 적고, 그 뒤에 온 순번은 저장하지 않는다. 3단계에서는 `observation` 이 이 수를 준다.
@@ -214,6 +217,10 @@ Hermes 가 보내는 모델 호출의 순번(`QualityModelCall`)은 비서 DB �
 - 한 트랜잭션이 두 DB 를 함께 쓰지 않는다. 쓰는 순서는 아래 하나로 정한다. 어디서 멈춰도 다음 기동이 다시 찾아 이어 할 수 있는 순서다.
   - 시작할 때는 평가 DB 가 먼저다. 문항 줄을 적고, 대화를 열고, 대화 번호를 적는다. 그 사이에 멈추면 대화에 붙인 평가 실행 번호로 찾아 비운다.
   - 끝낼 때는 비서 DB 가 먼저다. 대화를 비우거나 지울 때를 적고, 그 다음 평가 DB 의 줄을 닫는다. 그 사이에 멈추면 줄이 도는 중으로 남아 다음 기동이 다시 한다. 두 번 해도 결과가 같다.
+- 평가 DB 의 접속은 `EvalDatabase` 안에만 있다. `DataSource` 와 트랜잭션, Flyway 를 빈으로 내지 않아 JPA 와 상태 확인, 자동 설정이 고를 수 없다. 이 계정에는 표를 지우는 권한이 없으므로 마이그레이션에 `DROP` 을 쓰지 않는다. `check-migration-versions.mjs` 가 거절한다.
+- 호출 순번은 평가 줄에 센 수를 적은 뒤에 비운다. 그 사이에 멈추면 다음 접속이 남은 순번을 비운다.
+- 배포 뒤 확인은 실패 알림을 먼저 적고 줄을 닫는다. 그 사이에 멈추면 다음 접속이 줄만 닫는다. 같은 확인의 알림은 한 번만 적는다.
+- 접속은 기동과 따로 돌고 실패하면 정한 간격으로 다시 한다. 도는 중에 끊기면 평가 주소가 곧바로 503 이 되고, 다시 붙을 때 기동 처리를 처음부터 한다. 그때 도는 중이던 실행은 끊긴 것으로 닫는다.
 - 평가 DB 에 접속하지 못하면 비서 서버는 그대로 뜬다. 평가 주소만 503 이다. 접속되면 그때 Flyway, 문항 반영, 끊긴 실행을 닫는 기동 처리를 차례로 한 뒤 평가를 받는다.
 
 ## 문항의 저장과 개발 PR
@@ -291,27 +298,31 @@ POST   eval-definitions/{bundleKey}/{questionKey}/pending
 
 ## 로컬 결과 모으기
 
+받는 서버와 인증값의 API 는 있다. 보내는 스크립트와 화면의 "로컬" 표시, "로컬도 함께" 선택은 아직 없다.
+
 로컬 평가는 지금처럼 이 맥의 폴더에 결과를 먼저 쓴다. 그 다음 `scripts/dev/upload-eval.ts` 가 운영의 받기 주소로 보낸다. 로컬에서 평가 DB 에 직접 붙지 않는다.
 
 ```text
-POST eval-imports
+POST /internal/eval-imports
 { externalKey, startedAt, finishedAt, commitSha, tier, plannedModel,
-  items: [{ bundle, question, rev, bodyHash, attempt, status, reasonCode, rule, stoppedTurn, elapsedMs, usage, usageByModel, turns }] }
+  items: [{ bundle, question, attempt, status, reasonCode, rule, startedAt, elapsedMs, usage, usageByModel, turns }] }
 ```
 
-- `externalKey` 는 로컬 실행을 시작할 때 만든 UUID 다. 같은 값이 다시 오면 새 줄을 만들지 않고 앞 줄을 200 으로 돌려준다. 새 줄은 201 이다. 같은 값인데 내용의 해시가 다르면 409 다.
+- `externalKey` 는 로컬 실행을 시작할 때 만든 UUID 다. 같은 값이 다시 오면 새 줄을 만들지 않고 앞 줄을 200 으로 돌려준다. 새 줄은 201 이다. 같은 값인데 저장한 내용과 다르거나 다른 그룹의 것이면 409 다.
 - 보낸 결과에는 표시 파일을 남긴다. 보내지 못한 폴더는 다음 실행이 다시 보낸다. 보내지 못한 것은 평가의 실패가 아니고 한 줄로 알린다.
 - 지금 로컬 기록(`Cell`)에는 비용, 정한 모델, 회차마다의 값이 없다. 로컬 평가도 서버의 `EvalView` 를 읽으므로 `cells.ts` 가 세 값을 버리지 않고 적게 한다.
 - 규칙 미달의 이름만 보내고 채점 모델이 쓴 까닭 글은 보내지 않는다. 로컬은 실제 사이트와 계정으로도 돌아 그 글에 개인 사실이 섞일 수 있다. 질문과 답, 화면 그림, 브랜치 이름, 컴퓨터 이름과 폴더 경로도 보내지 않는다.
 - 요청의 문항 수는 1000개, 본문은 2MB 까지다. 넘으면 413 이다. 모르는 문항은 받고 화면에 식별자로 보인다.
-- 문항마다 그때 돈 글의 `rev` 와 해시를 보낸다. 서버는 해시가 같은 버전을 찾아 `definition_version` 을 적는다. 해시는 칸의 순서와 빈칸을 없앤 글로 만든다.
-- 맞는 버전이 없으면 비워 두고 화면에 "버전 모름" 으로 보인다. 고치는 중인 PR 의 글로 돈 결과다. 합계에는 넣고, 계속 막힘을 세는 이어진 횟수에서는 건너뛴다. 나중에 그 글이 배포돼도 지난 줄을 고치지 않는다.
+- 서버도 칸마다 식별자의 모양만 받는다. 빈칸이나 한글이 든 문장, `/` 로 시작하는 폴더 경로, 서비스가 정한 접두사로 시작하는 key(`sk-`, `ghp_`, `AKIA` 등), 메일 주소와 전화번호 모양이면 400 이다. 접두사가 없는 key 는 모양으로 알 수 없어 막지 못한다. 거절하는 글에는 칸의 이름만 적는다. 모르는 칸은 저장하지 않는다.
+- 로컬 결과는 계속 막힘의 이어진 횟수와 응답 시간의 평균, 문항 목록의 마지막 결과에 들지 않는다. 지난번과의 비교는 온 곳이 같은 결과끼리, 올린 순서가 아니라 시작한 순서로 한다.
+- 문항의 버전을 잇는 일은 문항이 DB 로 옮겨진(2-3) 뒤에 더한다. 문항마다 그때 돈 글의 `rev` 와 해시를 보낸다. 서버는 해시가 같은 버전을 찾아 `definition_version` 을 적는다. 해시는 칸의 순서와 빈칸을 없앤 글로 만든다.
+- 맞는 버전이 없으면 비워 두고 화면에 "버전 모름" 으로 보인다. 고치는 중인 PR 의 글로 돈 결과다. "로컬도 함께" 를 고른 합계에는 넣는다. 나중에 그 글이 배포돼도 지난 줄을 고치지 않는다.
 
 인증값
 
 - 결과를 올리는 일만 할 수 있는 값을 새로 둔다. 관리자 토큰을 쓰지 않는다. 로컬에 남는 값이라 노출돼도 할 수 있는 일이 결과를 더하는 것뿐이어야 한다.
 - 로컬은 환경 변수로만 읽는다. 명령 인자로 받지 않고, 출력과 오류, 결과 파일에 적지 않는다. 지금 `run-eval.ts` 가 토큰을 다루는 규칙과 같다. 값이 없으면 올리지 않고 끝낸다.
-- 서버는 [서버 비밀값](../../../adr/ADR-20261120-server-secret.md) 의 방식으로 갖는다. 값을 바꾸면 앞 값은 바로 거절한다.
+- 서버는 [서버 비밀값](../../../adr/ADR-20261120-server-secret.md) 의 방식으로 갖는다. 값을 바꾸면 앞 값은 바로 거절한다. 관리자가 `PUT /api/v1/admin/quality/eval-import-token` 으로 넣고, 읽기는 넣었는지와 바꾼 때만 준다. 값은 영문자, 숫자, `-`, `_` 로 32자부터 200자다.
 - 인증값은 그룹 하나에 묶는다. 받은 실행은 그 그룹의 것이고, 요청에 그룹을 적는 칸이 없다. 그룹의 관리자가 운영 실행과 같은 규칙으로 본다. 문항의 글은 지금처럼 설치 전체가 함께 쓴다.
 - 받은 결과의 `source` 는 늘 `LOCAL` 로 서버가 적는다. 요청이 운영 결과인 척할 수 없다.
 
@@ -426,7 +437,7 @@ DELETE checks/{checkId}
 
 #### 남긴 대화와 비우지 못한 것
 
-지금은 하루 정리가 지난 `quality_run` 줄을 모두 읽어 지울 대화를 찾는다. 3단계의 비서는 그 줄을 읽지 못하므로, 지울 근거를 평가 대화 자신의 칸에 둔다. 자리가 쓰는 `conversation` 의 JSON 칸과 같은 칸이고, `checks` 가 연 대화에도 적는다.
+지금은 하루 정리가 지난 `eval_run` 줄을 모두 읽어 지울 대화를 찾는다. 3단계의 비서는 그 줄을 읽지 못하므로, 지울 근거를 평가 대화 자신의 칸에 둔다. 자리가 쓰는 `conversation` 의 JSON 칸과 같은 칸이고, `checks` 가 연 대화에도 적는다.
 
 - `deleteAfter`: 남긴 대화를 지울 때다. 실패해서 남기거나 `keep` 으로 남길 때, 기동 처리나 5분 규칙이 끊긴 것을 닫을 때 적는다. 보관 기간은 지금 설정 그대로다. 평가 사용자의 늘 이어지는 기본 대화방은 지우지 않으므로 적지 않는다.
 - `uncleaned`: 아직 비우지 않은 것이다. 비우지 못했을 때가 아니라 **대화를 여는 트랜잭션에서 바로** 적고, 다 비우면 없앤다. 그래서 어느 때 끊겨도 표시가 남는다. 대화 밖에 만든 것은 만들 때마다 이 줄에 더한다.

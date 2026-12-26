@@ -9,6 +9,7 @@ import static com.bifos.assistant.quality.overview.application.EvalSamples.cost;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.failed;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.interrupted;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.item;
+import static com.bifos.assistant.quality.overview.application.EvalSamples.local;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.passed;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.run;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.served;
@@ -26,11 +27,11 @@ import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.EvalTurnState;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
-import com.bifos.assistant.quality.domain.type.QualityRunStatus;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.quality.overview.application.dto.EvalCauseCounts;
 import com.bifos.assistant.quality.overview.application.dto.EvalCauseRow;
 import com.bifos.assistant.quality.overview.application.dto.EvalOverview;
+import com.bifos.assistant.quality.overview.application.dto.EvalOverviewSource;
 import com.bifos.assistant.quality.overview.application.dto.RunningEval;
 import com.bifos.assistant.quality.overview.application.dto.StuckQuestion;
 import com.bifos.assistant.shared.error.ApiException;
@@ -47,7 +48,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class EvalOverviewServiceTest {
 
-    private final QualityRunRepository rows = mock(QualityRunRepository.class);
+    private final EvalRunStore rows = mock(EvalRunStore.class);
     private final EvalBundles bundles = mock(EvalBundles.class);
     private final EvalOverviewService service = new EvalOverviewService(rows, bundles, Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -255,7 +256,7 @@ class EvalOverviewServiceTest {
         when(bundles.find("demo")).thenReturn(Optional.of(new EvalBundle("demo", "보기 묶음", null, null, List.of())));
         QualityRun running = run(9, 0, passed("a", null), skipped("b"),
             atTurn(item("c", EvalItemStatus.RUNNING, null, List.of(), null), 2, EvalTurnState.RUNNING));
-        when(rows.findFirstByGroupIdAndKindAndStatusOrderByIdDesc(ADMIN.groupId(), QualityRunKind.EVAL, QualityRunStatus.RUNNING))
+        when(rows.findRunning(ADMIN.groupId(), QualityRunKind.EVAL))
             .thenReturn(Optional.of(running));
 
         EvalOverview overview = overview(running);
@@ -270,19 +271,43 @@ class EvalOverviewServiceTest {
     }
 
 
+    @Test
+    @DisplayName("로컬 결과는 함께 보기를 고를 때만 합계에 들고, 고르더라도 계속 막힘의 횟수에는 들지 않는다")
+    void countsLocalOnlyWhenAsked() {
+        QualityRun[] runs = {
+            run(1, 3, failed("a", "RULES", null, "RULE")),
+            local(run(2, 2, failed("a", "RULES", null, "RULE"), failed("b", "RULES", null, "RULE"), failed("b", "RULES", null, "RULE")))};
+
+        EvalOverview operations = overview(EvalOverviewSource.OPERATIONS, runs);
+        EvalOverview all = overview(EvalOverviewSource.ALL, runs);
+
+        assertThat(operations.current().items()).isEqualTo(1);
+        assertThat(operations.current().runs()).isEqualTo(1);
+        assertThat(all.current().items()).isEqualTo(4);
+        assertThat(all.current().runs()).isEqualTo(2);
+        assertThat(operations.stuck()).isEmpty();
+        assertThat(all.stuck()).isEmpty();
+    }
+
+
     @ParameterizedTest
     @ValueSource(ints = {0, 91})
     @DisplayName("날 수가 1 부터 90 밖이면 거절한다")
     void rejectsDaysOutsideRange(int days) {
-        assertThatThrownBy(() -> service.overview(ADMIN, days)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service.overview(ADMIN, days, EvalOverviewSource.OPERATIONS)).isInstanceOf(ApiException.class);
     }
 
 
     /** 오래된 평가부터 준다. 저장소는 앞 기간의 시작부터 읽는다. */
     private EvalOverview overview(QualityRun... runs) {
-        when(rows.findByGroupIdAndKindAndStartedAtGreaterThanEqualOrderByStartedAtAscIdAsc(ADMIN.groupId(), QualityRunKind.EVAL,
+        return overview(EvalOverviewSource.OPERATIONS, runs);
+    }
+
+
+    private EvalOverview overview(EvalOverviewSource source, QualityRun... runs) {
+        when(rows.findStartedSince(ADMIN.groupId(), QualityRunKind.EVAL,
             NOW.minus(Duration.ofDays(28)))).thenReturn(List.of(runs));
-        return service.overview(ADMIN, 14);
+        return service.overview(ADMIN, 14, source);
     }
 
 

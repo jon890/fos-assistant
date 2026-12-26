@@ -17,7 +17,8 @@ import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunRows;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
@@ -68,7 +69,7 @@ class ScenarioApiTest {
     AppUserRepository users;
 
     @Autowired
-    QualityRunRepository runs;
+    EvalRunStore runs;
 
     @Autowired
     AgentRepository agents;
@@ -91,7 +92,7 @@ class ScenarioApiTest {
 
     @BeforeEach
     void setUp() {
-        runs.deleteAll();
+        EvalRunRows.clear(runs);
         agents.deleteAll();
         users.deleteAll();
         admin = users.save(AppUser.of("admin@example.com", "관리자", 1L, UserRole.ADMIN));
@@ -112,7 +113,7 @@ class ScenarioApiTest {
         HttpResponse<String> other = api("GET", RUNS + "/" + run.publicId(), otherAdmin, null);
         assertThat(other.statusCode()).isEqualTo(404);
         assertThat(other.body()).contains("QUALITY_SCENARIO_RUN_NOT_FOUND");
-        assertThat(runs.findAll()).hasSize(1);
+        assertThat(EvalRunRows.all(runs)).hasSize(1);
     }
 
 
@@ -129,7 +130,7 @@ class ScenarioApiTest {
         HttpResponse<String> unknown = api("POST", RUNS, admin, "{\"scenario\":\"no-such\"}");
         assertThat(unknown.statusCode()).isEqualTo(400);
         assertThat(unknown.body()).contains("QUALITY_SCENARIO_UNKNOWN");
-        assertThat(runs.findAll()).isEmpty();
+        assertThat(EvalRunRows.all(runs)).isEmpty();
     }
 
 
@@ -154,7 +155,7 @@ class ScenarioApiTest {
         assertThat(steps.get(0).path("reason").asString()).isEqualTo("RUN_FAILED");
         assertThat(steps.get(0).path("observed").toString()).contains("run=");
         assertThat(read.body()).doesNotContain("conversationId\"").doesNotContain("cleaned");
-        assertThat(runs.findAll()).singleElement().satisfies(run -> assertThat(run.holdsSlot()).isFalse());
+        assertThat(EvalRunRows.all(runs)).singleElement().satisfies(run -> assertThat(run.holdsSlot()).isFalse());
         JsonNode listed = json.readTree(api("GET", RUNS, admin, null).body());
         assertThat(listed.path("items").get(0).path("publicId").asString()).isEqualTo(publicId);
     }
@@ -175,15 +176,15 @@ class ScenarioApiTest {
         assertThat(eval.statusCode()).isEqualTo(409);
         assertThat(eval.body()).contains("QUALITY_RUN_BUSY");
 
-        runs.deleteAll();
-        QualityRun evalRun = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, admin.id(), 1, EvalResult.started("MEDIUM", List.of("service-concepts")),
+        EvalRunRows.clear(runs);
+        QualityRun evalRun = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("service-concepts")),
             Instant.now());
         evalRun.occupySlot();
         QualityRun heldEval = runs.save(evalRun);
         HttpResponse<String> busy = api("POST", RUNS, admin, START);
         assertThat(busy.statusCode()).isEqualTo(409);
         assertThat(busy.body()).contains("QUALITY_RUN_BUSY").doesNotContain(heldEval.publicId().toString());
-        assertThat(runs.findAll()).hasSize(1);
+        assertThat(EvalRunRows.all(runs)).hasSize(1);
     }
 
 
@@ -211,7 +212,7 @@ class ScenarioApiTest {
         ScenarioDefinition definition = new ScenarioDefinition("follow-up-card", "할 일 카드", 1, false, "chat", null, List.of(
             new ScenarioDefinition.Step("ask", "물어", null, null),
             new ScenarioDefinition.Step("accept", null, new ScenarioDefinition.Press("follow-up", "accept"), null)));
-        QualityRun run = QualityRun.startScenario(groupId, QualityRunTrigger.ADMIN, null, ScenarioResult.started(definition), deadline,
+        QualityRun run = QualityRun.startScenario(groupId, QualityRunTrigger.ADMIN, ScenarioResult.started(definition), deadline,
             Instant.now().minusSeconds(60));
         run.recordScenario(run.scenarioResult().withStep(new StepResult("ask", "send", first, null, List.of(), List.of(), Instant.now().minusSeconds(30),
             null, 31L, null)));

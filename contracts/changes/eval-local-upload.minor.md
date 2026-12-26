@@ -1,0 +1,1 @@
+로컬에서 돌린 평가 결과를 받는 `POST /internal/eval-imports` 와 그 인증값을 그룹마다 하나 두는 `/api/v1/admin/quality/eval-import-token` 을 더한다. 평가(`EvalView`)와 문항의 결과(`EvalQuestionResult`)에 온 곳 `source` 를 더하고, `evals/overview` 는 `source=ALL` 이면 로컬 결과도 함께 센다. 기본은 운영 결과만이다.

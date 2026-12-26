@@ -411,7 +411,7 @@ public class EvaluationUserService {
     }
 
 
-    static CurrentUser asCurrentUser(AppUser user) {
+    public static CurrentUser asCurrentUser(AppUser user) {
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
     }
 }

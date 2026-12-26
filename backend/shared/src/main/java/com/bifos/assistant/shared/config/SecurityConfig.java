@@ -75,6 +75,9 @@ public class SecurityConfig {
                 // 운영 배포 검사의 브라우저 이미지 조회도 같은 배포 토큰을 controller 에서 인증한다.
                 .requestMatchers(HttpMethod.GET, "/internal/ops/browser-images")
                 .permitAll()
+                // 로컬 평가 결과 받기는 controller 에서 결과 올리기 전용 인증값만 인증한다.
+                .requestMatchers(HttpMethod.POST, "/internal/eval-imports")
+                .permitAll()
                 // 실행기가 부르는 연결 값 받기다. 본문의 일회용 값 표식이 인증이고 ConnectorCredentials 가 확인한다.
                 .requestMatchers(HttpMethod.POST, "/internal/connector-values")
                 .permitAll()

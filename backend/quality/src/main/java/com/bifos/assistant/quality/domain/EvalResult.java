@@ -16,8 +16,8 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 평가 한 번({@code kind} {@code EVAL})의 {@code quality_run.result_json} 이다(docs/features/admin/agent-quality/design.md 의 「저장:
- * {@code quality_run} 의 {@code EVAL}」). 질문과 답 본문은 담지 않는다.
+ * 평가 한 번({@code kind} {@code EVAL})의 결과다. 질문과 답 본문은 담지 않는다. 저장할 때 문항은 {@code eval_item} 의 줄이 되고 나머지는
+ * {@code eval_run.result_json} 에 남는다(docs/features/admin/admin-eval-service/design.md 의 「평가 DB」).
  *
  * @param tier 실제로 쓴 모델 단계. 고르지 않았으면 평가 사용자에게 걸리는 기본 단계를 풀어 적는다
  * @param bundles 고른 묶음과, 끝난 뒤의 묶음 결과
@@ -83,6 +83,12 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
     }
 
 
+    /** 문항을 통째로 바꾼다. 문항을 따로 두는 저장소만 쓴다. */
+    public EvalResult replaceItems(List<ItemResult> stored) {
+        return new EvalResult(tier, bundles, stored, cleaned, isolatedAt, model, cleanupAbandoned);
+    }
+
+
     public EvalResult withBundles(List<BundleResult> results) {
         return new EvalResult(tier, results, items, cleaned, isolatedAt, model, cleanupAbandoned);
     }
@@ -110,7 +116,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
     }
 
 
-    static String write(EvalResult result) {
+    public static String write(EvalResult result) {
         try {
             return JSON.writeValueAsString(result);
         } catch (JacksonException ex) {
@@ -119,7 +125,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
     }
 
 
-    static EvalResult read(String json) {
+    public static EvalResult read(String json) {
         if (json == null || json.isBlank()) {
             return new EvalResult(null, List.of(), List.of(), false, null);
         }
@@ -299,7 +305,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
      * @param usage 문항이 쓴 실행의 합. 문항을 마칠 때 적는다. 돌지 않았거나 이 칸이 생기기 전의 기록은 null 이다
      * @param timing 문항 첫 차례의 첫 표시, 첫 글자, 완료 시간. 실행 전에 거절됐거나 이 칸이 생기기 전의 기록은 null 이다
      * @param made 문항의 동작이나 준비가 대화 밖에 만들거나 바꾼 것. 만들 때마다 바로 적어 끊겨도 다시 비우기가 찾게 한다. 대화 번호로 찾을 수 있는 것은 적지
-     * 않는다(docs/features/admin/eval-screen-actions/design.md 의 「저장: quality_run.result_json」)
+     * 않는다(docs/features/admin/eval-screen-actions/design.md 의 「저장: eval_item.detail」)
      * @param turns 시작한 차례들. 차례를 시작하지 못했거나 이 칸이 생기기 전의 기록은 빈 목록이다
      * @param usageByModel 문항이 쓴 실행을 모델마다 나눈 합. 문항을 마칠 때 적는다. 이 칸이 생기기 전의 기록은 빈 목록이다
      */
@@ -453,7 +459,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         }
 
 
-        boolean sameQuestion(ItemResult other) {
+        public boolean sameQuestion(ItemResult other) {
             return bundle.equals(other.bundle) && question.equals(other.question);
         }
 

@@ -52,6 +52,12 @@ public final class ToolDetailRedactor {
     }
 
 
+    /** 값이 서비스가 정한 접두사의 key 로 시작하는가. 식별자만 담을 칸에 key 가 들어왔는지 볼 때 쓴다. */
+    public static boolean startsWithKnownKey(String value) {
+        return SecretTokenShapes.PREFIXED.matcher(value).find();
+    }
+
+
     /**
      * 옛 커넥터 에이전트의 실행이면 모두 가리고 아니면 비밀값과 식별자만 가린다. 도구 이름을 모르는 자리가 쓴다.
      *

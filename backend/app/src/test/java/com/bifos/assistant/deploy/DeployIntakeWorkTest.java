@@ -2,6 +2,11 @@ package com.bifos.assistant.deploy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.quality.domain.QualityRun;
+import com.bifos.assistant.quality.domain.type.QualityRunKind;
+import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunRows;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -49,6 +54,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class DeployIntakeWorkTest {
 
     @Autowired
+    EvalRunStore runs;
+
+    @Autowired
     DeployIntake intake;
 
     @Autowired
@@ -93,7 +101,7 @@ class DeployIntakeWorkTest {
     @AfterEach
     void tearDown() {
         jdbc.update("DELETE FROM connector_action WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM quality_run WHERE status = 'RUNNING' AND group_id = ?", owner.groupId());
+        EvalRunRows.clear(runs);
         jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", owner.id());
         jdbc.update("DELETE FROM conversation WHERE user_id = ?", owner.id());
         jdbc.update("DELETE FROM agent WHERE owner_user_id = ?", owner.id());
@@ -115,7 +123,8 @@ class DeployIntakeWorkTest {
             .build());
         Long executing = insertAction("EXECUTING");
         insertAction("PENDING");
-        Long quality = insertQualityRun();
+        // 문항 사이처럼 실행 줄도 turn 도 없이 진행 중인 배포 뒤 확인이다
+        runs.save(QualityRun.start(owner.groupId(), QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.PIPELINE, Instant.now()));
 
         Long pauseId = intake.pause(false).pauseId();
         IntakeStatus waiting = intake.status(pauseId);
@@ -126,7 +135,7 @@ class DeployIntakeWorkTest {
 
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", running.id());
         jdbc.update("DELETE FROM connector_action WHERE id = ?", executing);
-        jdbc.update("DELETE FROM quality_run WHERE id = ?", quality);
+        EvalRunRows.clear(runs);
         assertThat(intake.status(pauseId).state()).as("승인을 기다리는 호출만 남았다").isEqualTo(State.DRAINED);
     }
 
@@ -201,23 +210,6 @@ class DeployIntakeWorkTest {
             Timestamp.from(Instant.now().plusSeconds(3_600)),
             Timestamp.from(Instant.now().minusSeconds(60)));
         return jdbc.queryForObject("SELECT id FROM connector_action WHERE public_id = ?", Long.class, bytes(actionId));
-    }
-
-
-    /** 문항 사이처럼 실행 줄도 turn 도 없이 진행 중인 배포 뒤 확인 한 줄을 넣는다. */
-    private Long insertQualityRun() {
-        UUID runId = UUID.randomUUID();
-        jdbc.update(
-            """
-                INSERT INTO quality_run (public_id, group_id, kind, trigger_type, status, started_at, item_count,
-                    model_call_count, result_json, requested_by_user_id, created_at)
-                VALUES (?, ?, 'DEPLOY_CHECK', 'PIPELINE', 'RUNNING', ?, 0, 0, '[]', NULL, ?)
-                """,
-            bytes(runId),
-            owner.groupId(),
-            Timestamp.from(Instant.now()),
-            Timestamp.from(Instant.now()));
-        return jdbc.queryForObject("SELECT id FROM quality_run WHERE public_id = ?", Long.class, bytes(runId));
     }
 
 

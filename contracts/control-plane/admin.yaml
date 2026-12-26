@@ -895,6 +895,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/quality/checks
     post:
       tags:
@@ -915,6 +921,12 @@ paths:
                 $ref: '#/components/schemas/DeployCheckView'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
           content:
             application/json:
               schema:
@@ -1002,6 +1014,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/quality/checks/{publicId}
   /api/v1/admin/quality/checks/{publicId}/retry:
     post:
@@ -1030,6 +1048,12 @@ paths:
                 $ref: '#/components/schemas/DeployCheckView'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
           content:
             application/json:
               schema:
@@ -1111,6 +1135,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/quality/eval-bundles/{bundleId}/response-times
   /api/v1/admin/quality/eval-bundles/{bundleId}/questions:
     get:
@@ -1135,6 +1165,12 @@ paths:
                   $ref: '#/components/schemas/EvalQuestionRow'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
           content:
             application/json:
               schema:
@@ -1178,6 +1214,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/quality/eval-bundles/{bundleId}/questions/{questionId}
   /api/v1/admin/quality/evals:
     get:
@@ -1199,6 +1241,12 @@ paths:
                 $ref: '#/components/schemas/EvalPage'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
           content:
             application/json:
               schema:
@@ -1232,6 +1280,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/admin/quality/evals
   /api/v1/admin/quality/evals/{publicId}:
     get:
@@ -1254,6 +1308,12 @@ paths:
                 $ref: '#/components/schemas/EvalView'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
           content:
             application/json:
               schema:
@@ -1285,7 +1345,72 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/quality/evals/{publicId}/comparison
+  /api/v1/admin/quality/eval-import-token:
+    get:
+      tags:
+      - admin
+      operationId: evalImportToken
+      description: 부른 관리자의 그룹에 묶인 값의 상태만 읽는다
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalImportTokenView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/admin/quality/eval-import-token
+    put:
+      tags:
+      - admin
+      operationId: writeEvalImportToken
+      description: 값을 넣거나 바꾼다. 앞 값은 바로 거절된다
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WriteEvalImportTokenRequest'
+      responses:
+        '200':
+          description: 저장했다. 값은 돌려주지 않는다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalImportTokenView'
+        4XX:
+          description: 요청이 거절됐다. 값의 모양이 틀리면 400, 서버 비밀값을 쓸 수 없는 설치면 409 SECRET_STORE_UNAVAILABLE 다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/admin/quality/eval-import-token
+    delete:
+      tags:
+      - admin
+      operationId: clearEvalImportToken
+      responses:
+        '204':
+          description: 값을 지웠다. 다시 넣을 때까지 결과를 받지 않는다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/admin/quality/eval-import-token
   /api/v1/admin/quality/evals/overview:
     get:
       tags:
@@ -1301,6 +1426,12 @@ paths:
           type: integer
           format: int32
           default: 14
+      - name: source
+        in: query
+        required: false
+        description: OPERATIONS 면 이 서버가 돌린 평가만, ALL 이면 개발자가 올린 로컬 결과도 함께 센다. 계속 막히는 문항(stuck)은 ALL 이어도 로컬 결과를 세지 않는다
+        schema:
+          $ref: '#/components/schemas/EvalOverviewSource'
       responses:
         '200':
           description: OK
@@ -1310,6 +1441,12 @@ paths:
                 $ref: '#/components/schemas/EvalOverview'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
           content:
             application/json:
               schema:
@@ -1435,6 +1572,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/quality/scenario-runs
     post:
       tags:
@@ -1465,6 +1608,12 @@ paths:
             application/json:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/admin/quality/scenario-runs
   /api/v1/admin/quality/scenario-runs/{publicId}:
     get:
@@ -1487,6 +1636,12 @@ paths:
                 $ref: '#/components/schemas/ScenarioRunView'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
           content:
             application/json:
               schema:
@@ -3584,9 +3739,11 @@ components:
       type: object
       required:
         [modelCallsComplete, publicId, trigger, status, tier, startedAt, finishedAt, elapsedMs,
-         itemCount, modelCallCount, cleaned, bundles, items, environmentError, model]
+         itemCount, modelCallCount, cleaned, bundles, items, environmentError, model, source]
       properties:
         modelCallsComplete: { type: boolean, nullable: true }
+        source:
+          $ref: '#/components/schemas/EvalRunSource'
         publicId:
           type: string
           format: uuid
@@ -3629,6 +3786,34 @@ components:
           type: boolean
         model:
           $ref: '#/components/schemas/PinnedModel'
+    EvalRunSource:
+      type: string
+      description: 결과가 온 곳. OPERATIONS 는 이 서버가 돌린 것, LOCAL 은 개발자가 로컬에서 돌려 올린 것이다. 올린 결과에는 같은 문항이 회차마다 한 줄씩 차례로 있을 수 있다
+      enum: [OPERATIONS, LOCAL]
+    EvalOverviewSource:
+      type: string
+      enum: [OPERATIONS, ALL]
+      default: OPERATIONS
+    EvalImportTokenView:
+      type: object
+      description: 로컬 결과를 올리는 인증값의 상태다. 값은 돌려주지 않는다
+      required: [set, updatedAt]
+      properties:
+        set:
+          type: boolean
+        updatedAt:
+          type: string
+          nullable: true
+          format: date-time
+    WriteEvalImportTokenRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 32
+          maxLength: 200
+          pattern: '^[A-Za-z0-9_-]+$'
     PinnedModel:
       type: object
       nullable: true
@@ -4932,9 +5117,6 @@ components:
         nextCursor:
           type: string
           nullable: true
-    EvalItemStatus:
-      type: string
-      enum: [RUNNING, PASSED, FAILED, TIMED_OUT, SKIPPED]
     EvalCauseCounts:
       type: object
       description: 나눔마다의 문항 결과 수다
@@ -5338,7 +5520,7 @@ components:
           type: string
           format: uuid
         status:
-          $ref: '#/components/schemas/EvalItemStatus'
+          $ref: common.yaml#/components/schemas/EvalItemStatus
         elapsedMs:
           type: integer
           format: int64
@@ -5396,6 +5578,7 @@ components:
       description: 문항 하나를 한 번 돌린 결과다
       required:
       - runPublicId
+      - source
       - startedAt
       - status
       - cause
@@ -5413,6 +5596,8 @@ components:
       - costMicros
       - currency
       properties:
+        source:
+          $ref: '#/components/schemas/EvalRunSource'
         runPublicId:
           type: string
           format: uuid
@@ -5420,7 +5605,7 @@ components:
           type: string
           format: date-time
         status:
-          $ref: '#/components/schemas/EvalItemStatus'
+          $ref: common.yaml#/components/schemas/EvalItemStatus
         cause:
           description: 통과했거나 건너뛰었으면 null 이다
           oneOf:

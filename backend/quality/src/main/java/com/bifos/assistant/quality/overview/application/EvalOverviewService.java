@@ -7,8 +7,7 @@ import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
-import com.bifos.assistant.quality.domain.type.QualityRunStatus;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.quality.overview.application.dto.EvalCauseCounts;
 import com.bifos.assistant.quality.overview.domain.EndedItem;
 import com.bifos.assistant.quality.overview.domain.EndedItem.Planned;
@@ -17,6 +16,7 @@ import com.bifos.assistant.quality.overview.application.dto.EvalBundleUsage;
 import com.bifos.assistant.quality.overview.application.dto.EvalCauseRow;
 import com.bifos.assistant.quality.overview.application.dto.EvalModelUsage;
 import com.bifos.assistant.quality.overview.application.dto.EvalOverview;
+import com.bifos.assistant.quality.overview.application.dto.EvalOverviewSource;
 import com.bifos.assistant.quality.overview.application.dto.EvalTotals;
 import com.bifos.assistant.quality.overview.application.dto.RunningEval;
 import com.bifos.assistant.quality.overview.application.dto.StuckQuestion;
@@ -36,7 +36,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 고른 기간의 평가를 모아 계속 막히는 문항과 까닭, 모델, 시간, 비용을 센다. 관리자인지는 부르는 쪽이 먼저 확인한다.
@@ -52,27 +51,29 @@ public class EvalOverviewService {
     static final int STUCK_STREAK = 2;
     static final int MAX_STUCK = 50;
 
-    private final QualityRunRepository rows;
+    private final EvalRunStore rows;
     private final EvalBundles bundles;
     private final Clock clock;
 
 
     /**
      * @param days 지금부터 거꾸로 센 날 수
+     * @param source 로컬 결과도 셀지. 계속 막히는 문항은 어느 쪽이어도 로컬 결과를 세지 않는다. 고치는 중인 코드로 돌아 이어진 횟수가 운영에서 막힌 것을 뜻하지 않는다
      * @throws ApiException {@code days} 가 1 부터 90 밖이면 {@code VALIDATION_FAILED}
      */
-    @Transactional(readOnly = true)
-    public EvalOverview overview(CurrentUser admin, int days) {
+    public EvalOverview overview(CurrentUser admin, int days, EvalOverviewSource source) {
         Duration length = days(days);
         Instant to = clock.instant();
         Instant from = to.minus(length);
-        List<QualityRun> runs = rows.findByGroupIdAndKindAndStartedAtGreaterThanEqualOrderByStartedAtAscIdAsc(
+        List<QualityRun> runs = rows.findStartedSince(
             admin.groupId(), QualityRunKind.EVAL, from.minus(length));
         Map<Boolean, List<EndedItem>> byPeriod = runs.stream().flatMap(EndedItem::of)
+            .filter(found -> source == EvalOverviewSource.ALL || !found.local())
             .collect(Collectors.partitioningBy(found -> !found.run().startedAt().isBefore(from)));
         List<EndedItem> current = byPeriod.get(true);
         EvalTotals previous = totals(byPeriod.get(false));
-        return new EvalOverview(from, to, totals(current), previous.items() == 0 ? null : previous, causes(current), stuck(current),
+        return new EvalOverview(from, to, totals(current), previous.items() == 0 ? null : previous, causes(current),
+            stuck(current.stream().filter(found -> !found.local()).toList()),
             bundleUsages(current), models(current), running(admin));
     }
 
@@ -190,7 +191,7 @@ public class EvalOverviewService {
 
 
     private RunningEval running(CurrentUser admin) {
-        return rows.findFirstByGroupIdAndKindAndStatusOrderByIdDesc(admin.groupId(), QualityRunKind.EVAL, QualityRunStatus.RUNNING)
+        return rows.findRunning(admin.groupId(), QualityRunKind.EVAL)
             .map(run -> {
                 List<ItemResult> items = run.evalResult().items();
                 ItemResult now = items.stream().filter(item -> item.status() == EvalItemStatus.RUNNING).findFirst().orElse(null);

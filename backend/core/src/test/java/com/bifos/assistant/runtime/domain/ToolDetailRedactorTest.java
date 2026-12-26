@@ -64,6 +64,17 @@ class ToolDetailRedactorTest {
 
 
     @Test
+    @DisplayName("AWS 접근 key 는 길이까지 맞을 때만 가리고, 값의 맨 앞이 알려진 key 인지 따로 물을 수 있다")
+    void knowsAwsAccessKeys() {
+        String key = "AKIA" + "MADEUPKEY0123456";
+
+        assertThat(ToolDetailRedactor.redact(key + " AKIAK", false)).isEqualTo("[가림] AKIAK");
+        assertThat(ToolDetailRedactor.startsWithKnownKey(key)).isTrue();
+        assertThat(ToolDetailRedactor.startsWithKnownKey("task-suggest")).isFalse();
+    }
+
+
+    @Test
     @DisplayName("긴 hex와 base64 값은 가린다")
     void redactsLongHexAndBase64Values() {
         String detail = "0123456789abcdef0123456789abcdef " + "QWxhZGRpbjpvcGVuIHNlc2FtZVNlY3JldA==";

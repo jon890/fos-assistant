@@ -14,6 +14,9 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.followup.application.FollowUpService;
@@ -26,7 +29,7 @@ import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.screenaction.application.EvalMadeCleaner;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.task.application.TaskService;
@@ -41,11 +44,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
-import org.springframework.core.annotation.Order;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -58,7 +59,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-class EvalCleaner {
+public class EvalCleaner {
 
     private final TaskService tasks;
     private final FollowUpService followUps;
@@ -69,7 +70,9 @@ class EvalCleaner {
     private final DeployCheckCleaner deployCheckCleaner;
     private final EvalRuns evalRuns;
     private final QualityRunSlot slot;
-    private final QualityRunRepository runs;
+    private final EvalRunStore runs;
+    private final EvalDatabase database;
+    private final ConversationRepository conversations;
     private final EvaluationUserService evaluationUsers;
     private final LiveProperties<QualityProperties> properties;
     private final Clock clock;
@@ -90,7 +93,7 @@ class EvalCleaner {
      * @param questionEndedAt 다시 비울 때 그 문항이 끝난 뒤의 시각(다음 문항의 시작이나 줄이 끝난 시각). 지금 도는 문항의 것을 고르지 않게 한다. 없으면 null
      * @return 모두 지웠으면 참
      */
-    boolean cleanQuestion(CurrentUser evaluation, Long conversationId, Instant questionStartedAt, Instant questionEndedAt) {
+    public boolean cleanQuestion(CurrentUser evaluation, Long conversationId, Instant questionStartedAt, Instant questionEndedAt) {
         boolean all = archiveTasks(evaluation, conversationId, questionStartedAt, questionEndedAt);
         all &= rejectPending(evaluation, conversationId);
         all &= releaseBrowser(evaluation, conversationId);
@@ -234,7 +237,7 @@ class EvalCleaner {
      * 비우기가 끝나지 않은 끝난 평가 줄의 문항 대화를 다시 비운다. 끊긴 평가와 비우기에 실패한 평가가 남긴 예약 작업이 발화하지 않게 한다. 평가 시작, 재기동,
      * 하루 정리가 부른다.
      */
-    synchronized void recleanFinished() {
+    public synchronized void recleanFinished() {
         for (Long runId : evalRuns.uncleaned()) {
             try {
                 QualityRun run = runs.findById(runId).orElseThrow();
@@ -265,6 +268,8 @@ class EvalCleaner {
                         outcome = outcome.and(EvalCleanupOutcome.of(deployCheckCleaner.dropConversation(user, setupId)));
                     }
                 }
+                Set<Long> recorded = items.stream().flatMap(item -> item.conversationIds().stream()).collect(Collectors.toSet());
+                outcome = outcome.and(EvalCleanupOutcome.of(dropUnrecorded(user, run, recorded)));
                 if (outcome != EvalCleanupOutcome.RETRY) {
                     evalRuns.settleCleanup(runId, outcome);
                 }
@@ -298,6 +303,7 @@ class EvalCleaner {
                             briefings.turnRoots(user.id(), conversationId, run.startedAt(), run.finishedAt()));
                         all &= cleanQuestion(user, conversationId, run.startedAt(), run.finishedAt());
                     }
+                    all &= dropUnrecorded(user, run, Set.copyOf(run.scenarioResult().conversationIds()));
                 }
                 if (all) {
                     evalRuns.markScenarioCleaned(runId);
@@ -309,11 +315,16 @@ class EvalCleaner {
     }
 
 
-    /** 서버가 다시 뜨면 끊긴 평가({@link EvalRuns#interruptRunning} 이 먼저 끝낸다)가 남긴 것을 바로 비운다. */
-    @EventListener(ApplicationReadyEvent.class)
-    @Order(10)
-    void afterRestart() {
-        recleanFinished();
+    /** 대화를 열고 그 번호를 평가 DB 에 적기 전에 멈춘 대화를 session 에 든 평가 번호로 찾아 지운다. 말을 보내기 전이라 다른 것은 만들지 않았다. */
+    private boolean dropUnrecorded(CurrentUser evaluation, QualityRun run, Set<Long> recorded) {
+        boolean all = true;
+        for (Conversation conversation : conversations.findByUserIdAndHermesRootSessionIdStartingWithAndDeletedAtIsNull(
+            evaluation.id(), RunSession.qualityPrefix(run.publicId()))) {
+            if (!recorded.contains(conversation.id())) {
+                all &= deployCheckCleaner.dropConversation(evaluation, conversation.id());
+            }
+        }
+        return all;
     }
 
 
@@ -323,11 +334,14 @@ class EvalCleaner {
      */
     @Scheduled(cron = "${assistant.quality.cleanup-cron}")
     void sweep() {
+        if (!database.open()) {
+            return;
+        }
         recleanFinished();
         slot.isolateExpired();
         Instant before = clock.instant().minus(properties.current().linkRetention());
         for (QualityRunStatus status : List.of(QualityRunStatus.PASSED, QualityRunStatus.FAILED)) {
-            for (QualityRun run : runs.findByKindAndStatusAndStartedAtBefore(QualityRunKind.EVAL, status, before)) {
+            for (QualityRun run : runs.findStartedBefore(QualityRunKind.EVAL, status, before)) {
                 List<UUID> conversations = run.evalResult().items().stream()
                     .map(ItemResult::conversationPublicId)
                     .filter(Objects::nonNull)
@@ -345,7 +359,7 @@ class EvalCleaner {
                 }
                 evalRuns.dropLinks(run.id(), removed);
             }
-            for (QualityRun run : runs.findByKindAndStatusAndStartedAtBefore(QualityRunKind.SCENARIO, status, before)) {
+            for (QualityRun run : runs.findStartedBefore(QualityRunKind.SCENARIO, status, before)) {
                 Set<UUID> conversations = new HashSet<>();
                 run.scenarioResult().steps().stream().map(StepResult::conversationPublicId).filter(Objects::nonNull).forEach(conversations::add);
                 if (!conversations.isEmpty()) {

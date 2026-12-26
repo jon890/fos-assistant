@@ -111,4 +111,8 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
 
     /** 그룹의 평가 전용 사용자다. 그룹마다 많아야 하나다. */
     Optional<AppUser> findFirstByGroupIdAndEvaluationTrueOrderByIdAsc(Long groupId);
+
+
+    /** 모든 그룹의 평가 전용 사용자다. */
+    List<AppUser> findByEvaluationTrue();
 }

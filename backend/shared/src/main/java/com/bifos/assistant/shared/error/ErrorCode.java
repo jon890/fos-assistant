@@ -505,6 +505,12 @@ public enum ErrorCode {
     QUALITY_SCENARIO_RUN_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 다른 그룹의 평가나 시나리오, 또는 비우기를 마치지 못한 지난 실행이 설치 전체의 실행 슬롯을 쥐었다. 끝난 뒤 다시 시작한다. */
     QUALITY_RUN_BUSY(HttpStatus.CONFLICT),
+    /** 평가 DB 에 닿지 못했거나 아직 기동 처리를 마치지 않았다. 비서의 다른 기능은 그대로 돈다. */
+    QUALITY_STORE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE),
+    /** 올린 로컬 평가 결과의 번호로 다른 내용을 이미 받았다. */
+    QUALITY_EVAL_IMPORT_CONFLICT(HttpStatus.CONFLICT),
+    /** 올린 로컬 평가 결과의 본문이나 문항 수가 한도를 넘었다. */
+    QUALITY_EVAL_IMPORT_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),
     /** 공통 지침 절의 본문이 비었거나 공백뿐이다(스펙 shared-instructions REQ3). */
     SHARED_INSTRUCTION_BLANK(HttpStatus.BAD_REQUEST),
     /** 화면이 읽은 공통 지침 절의 revision 이 지금 것이 아니거나, 첫 저장이 다른 저장과 겹쳤다(스펙 shared-instructions REQ7). */
