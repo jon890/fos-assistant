@@ -179,6 +179,8 @@ test("도는 동안 읽은 글이 비서의 답으로 끝날 때만 답으로 �
   let done = false;
   const watcher = answerWatcher(async (conversation) => {
     if (conversation === "halfway") return [user, said("앞 답"), user];
+    if (conversation === "delivering")
+      return done ? null : [user, said("중간 답"), notice];
     if (conversation === "deleted") return done ? null : [user, said("답")];
     if (conversation === "kept")
       return done ? [user, said("앞 답"), user, said("끝 답"), notice] : [user];
@@ -186,6 +188,7 @@ test("도는 동안 읽은 글이 비서의 답으로 끝날 때만 답으로 �
   });
   const items = (status: string) => [
     item("halfway", status, "halfway"),
+    item("delivering", status, "delivering"),
     item("deleted", status, "deleted"),
     item("kept", status, "kept"),
   ];
@@ -197,6 +200,7 @@ test("도는 동안 읽은 글이 비서의 답으로 끝날 때만 답으로 �
     {
       items: [
         item("halfway", "PASSED", null),
+        item("delivering", "PASSED", null),
         item("deleted", "PASSED", null),
         item("kept", "PASSED", "kept"),
         item("wrong", "FAILED", "wrong"),
