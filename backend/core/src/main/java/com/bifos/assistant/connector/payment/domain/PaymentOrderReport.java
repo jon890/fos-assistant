@@ -20,7 +20,7 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
     }
 
 
-    /** 시각 없이 날짜만 온 줄 가운데 그날이거나 그 뒤인 것이 있는가. 앞선 날의 주문은 시각이 없어도 이번 결제가 아니라 보지 않는다. */
+    /** 시각 없이 날짜만 온 줄 가운데 그날이거나 그 뒤인 것이 있는가. 시각을 되물을지 정할 때만 쓴다. 전날의 줄은 시각을 알아도 앞뒤가 정해지지 않아 묻지 않는다. */
     public boolean dateOnlySince(LocalDate day) {
         return orders.stream().anyMatch(line -> line.orderedAt() == null && line.orderedOn() != null && !line.orderedOn().isBefore(day));
     }

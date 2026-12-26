@@ -619,6 +619,22 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
 
     @Test
+    @DisplayName("판정 모델이 없음으로 답해도 승인한 금액과 같은 줄이 9시간 앞선 시각으로 보이면 다시 누르지 않고 결과 모름으로 닫으며, 결제되지 않았다고 전하지 않게 한다")
+    void sameAmountHoursEarlierDoesNotResubmit() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        var earlier = new PaymentOrderReport.Line("삼다수 2L 12개", 15900L, 2, now.minus(Duration.ofHours(9)), null, PaymentOrderReport.Source.ORDERS, "주문접수");
+
+        String reply = openExpiredAndReport(waiting, "NONE", earlier);
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(reply).contains("결제되지 않았다고 전하지 않는다");
+        assertThat(contents.findById(waiting.id()).orElseThrow().resubmitClaimedAt()).as("다시 누르기를 시작하지 않는다").isNull();
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
     @DisplayName("판정 모델이 모르겠다고 답하면 다시 누르지 않고 결과 모름으로 닫으며, 애매한 까닭을 외부 글로 감싸 비서에게 돌려준다")
     void unsureClosesUnknownWithReason() throws Exception {
         var waiting = authenticationHanded();

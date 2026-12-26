@@ -92,6 +92,14 @@ class PaymentOrderJudgeTest {
 
 
     @Test
+    @DisplayName("지시문은 하루 안쪽으로 앞선 같은 금액의 줄을 다른 주문으로 정하지 않게 하고, 시각을 바꿔 계산하지 않게 한다")
+    void instructionsKeepDayMargin() {
+        assertThat(PaymentOrderJudge.INSTRUCTIONS).contains("이보다 하루 넘게 앞선 주문은 이번 결제가 아니다", "내역의 시각이 다른 나라 시각일 수 있다",
+            "시각을 다른 나라 시각으로 바꿔 계산하지 않는다", "`since` 의 전날이고 금액이 기대값과 맞거나");
+    }
+
+
+    @Test
     @DisplayName("판정 모델이 다른 주문이라 없음으로 답하면 없음을 받는다")
     void none() {
         assertThat(judge("{\"verdict\":\"NONE\",\"reason\":\"다른 상품만 있다\"}", new AtomicReference<>()).result()).isEqualTo(Result.NONE);

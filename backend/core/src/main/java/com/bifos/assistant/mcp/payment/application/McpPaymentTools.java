@@ -77,6 +77,8 @@ public class McpPaymentTools {
     private static final String REPORT_DESCRIPTION = "결제 결과를 확인하라는 지시를 받았을 때 그 사이트의 결제 내역이나 주문 내역에서 읽은 주문 후보를 보고한다. "
         + "지시에 lookupId 가 있으면 그대로 넣는다. 사용자가 대화에서 결제가 됐는지 다시 찾아 달라고 하면 lookupId 없이 보고한다. 각 줄에는 보이는 상품, 금액, 수량과 "
         + "주문 시각(orderedAt) 또는 날짜만 보이면 날짜(orderedOn), 읽은 곳(source: 결제 내역 PAYMENTS, 주문 내역 ORDERS), 상태 글을 넣는다. "
+        + "이번 결제의 하루 전부터 보이는 줄은 시각이 앞서거나 이번 주문이 아니라고 생각해도 빼지 않고 모두 적는다. 이번 주문인지는 서버가 정한다. "
+        + "내역 화면을 열어 그 기간에 줄이 없는 것을 본 때만 orders 를 비우고, 보지 못했으면 readable 을 false 로 둔다. "
         + "지시한 내역 가운데 하나라도 읽지 못했으면 readable 을 false 로 두고 읽은 내역은 그대로 보고한다. 결제완료 내역과 주문 상세 미확인을 나누어 알린다. 결과 글이 말하는 일 하나만 하고 결제 단추는 누르지 않는다.";
 
     private final McpBrowserTabTools browser;
