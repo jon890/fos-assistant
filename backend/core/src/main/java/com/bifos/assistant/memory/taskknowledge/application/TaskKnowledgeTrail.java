@@ -1,5 +1,6 @@
 package com.bifos.assistant.memory.taskknowledge.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.stream.Collectors;
 import java.util.List;
 import java.time.Instant;
@@ -21,7 +22,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class TaskKnowledgeTrail {
     /** Hermes 가 도구 시작 사건에 적는 읽기 도구의 이름이다. */
-    public static final String READ_TOOL = "mcp__fos_assistant__task_knowledge_read";
+    public static final String READ_TOOL = McpToolName.TASK_KNOWLEDGE_READ.runName();
     private static final String READ = "TASK_KNOWLEDGE_READ";
     private static final String INTERNAL = "internal";
     private static final String EXTERNAL = "external";

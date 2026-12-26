@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.quality.expect.domain.AnswerCheck;
 import com.bifos.assistant.quality.expect.domain.AnswerLinks;
 import com.bifos.assistant.quality.expect.domain.ExpectKeys;
@@ -60,10 +61,10 @@ final class AnswerQualityJudge {
     /** 출처 문항 열일곱 가운데 통과해야 하는 수의 비율이다(15/17). 문항 수가 바뀌어도 같은 비율로 올림한다. */
     private static final double SOURCE_PASS_RATIO = 15.0 / 17.0;
     private static final double OPEN_LINK_RATIO = 0.9;
-    private static final String IMAGE_TOOL = "image_generate";
+    private static final String IMAGE_TOOL = McpToolName.IMAGE_GENERATE.wire();
     /** 위임 도구의 Hermes 쪽 이름이다. Control Plane MCP 도구는 이 접두어를 단다. */
     /** 맡기기로 보는 도구다. 여러 단계 일을 나눠 맡기는 도구도 맡긴 것이다. */
-    private static final Set<String> DELEGATE_TOOLS = Set.of("mcp__fos_assistant__agent_delegate", "mcp__fos_assistant__agent_delegate_steps");
+    private static final Set<String> DELEGATE_TOOLS = Set.of(McpToolName.AGENT_DELEGATE.runName(), McpToolName.AGENT_DELEGATE_STEPS.runName());
 
     /** JavaScript 의 {@code \s} 와 같은 공백의 문자 묶음 안쪽이다. */
     private static final String SP = AnswerLinks.SPACE;
