@@ -306,9 +306,9 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 | 예약 작업 | [task](../core/src/main/java/com/bifos/assistant/task/domain/Task.java), [task_run](../core/src/main/java/com/bifos/assistant/task/domain/TaskRun.java) |
 | 먼저 살펴보기 | [proactive_check](../core/src/main/java/com/bifos/assistant/proactive/check/domain/ProactiveCheck.java), [knowledge_seed](../core/src/main/java/com/bifos/assistant/proactive/seed/domain/KnowledgeSeed.java) |
 | 제안에 대한 반응 | [decision_feedback_event](../core/src/main/java/com/bifos/assistant/feedback/domain/FeedbackEvent.java) |
-| 품질 확인 | [quality_run](../core/src/main/java/com/bifos/assistant/quality/domain/QualityRun.java), [quality_model_call](../core/src/main/java/com/bifos/assistant/quality/domain/QualityModelCall.java) |
+| 품질 확인 | [quality_run](../quality/src/main/java/com/bifos/assistant/quality/domain/QualityRun.java), [quality_model_call](../quality/src/main/java/com/bifos/assistant/quality/domain/QualityModelCall.java) |
 | 배포 받지 않기 | [deploy_pause](../core/src/main/java/com/bifos/assistant/deploy/domain/DeployPause.java) |
-| 암호화 key 와 서버 비밀값 | [user_data_key](../crypto/src/main/java/com/bifos/assistant/crypto/domain/entity/UserDataKey.java), [server_secret](../crypto/src/main/java/com/bifos/assistant/crypto/domain/entity/ServerSecret.java) |
+| 암호화 key 와 서버 비밀값 | [user_data_key](../shared/src/main/java/com/bifos/assistant/crypto/domain/entity/UserDataKey.java), [server_secret](../shared/src/main/java/com/bifos/assistant/crypto/domain/entity/ServerSecret.java) |
 
 ## 첨부 삭제 요청
 

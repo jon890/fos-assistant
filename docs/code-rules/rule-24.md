@@ -13,6 +13,6 @@
   - 빠진 맵을 `Map.of()`로 받는 것은 예외다. YAML의 빈 맵은 값으로 남지 않는다.
   - 값이 아니라 늘 지키는 조건으로 칸을 채우는 것(기본 도구의 셸 계열)은 기본값으로 보지 않는다.
   - 아직 옮기지 않은 타입과 남은 수는 `SettingDefaultRulesTest`의 목록이 갖는다. 옮기면 줄이고 늘리지 않는다. `@Scheduled`의 자리표시자는 보지 않는다.
-- 실행 중 설정 record와 Hermes timeout은 `current()`로 읽는다. LivePropertiesConfig, 기동 때 설정을 견주는 RunTimeoutCheck, 한 번 읽는 Hermes HTTP 클라이언트 두 타입만 예외이고 정확한 목록은 검사 코드가 갖는다.
+- 실행 중 설정 record와 Hermes timeout은 `current()`로 읽는다. LivePropertiesConfig와 quality 모듈의 QualityLivePropertiesConfig, 기동 때 설정을 견주는 RunTimeoutCheck, 한 번 읽는 Hermes HTTP 클라이언트 두 타입만 예외이고 정확한 목록은 검사 코드가 갖는다.
 
 결정과 근거는 [ADR-20261015 / package-layout](../../backend/docs/adr/ADR-20261015-package-layout.md)가, 책임과 실행 절차는 [code-architecture.md](../../backend/docs/code-architecture.md)가 갖는다.

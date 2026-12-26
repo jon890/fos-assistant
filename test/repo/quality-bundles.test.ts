@@ -43,7 +43,7 @@ test("새 대화로 묻는 서비스 개념 문항은 첫 차례에 기억시키
 type Bundle = { questions: (NewQuestion & { keepConversation?: boolean })[] };
 function bundleFile(id: string): Bundle {
   const bundle = readJson<Bundle>(
-    `backend/core/src/main/resources/quality/bundles/${id}.json`,
+    `backend/quality/src/main/resources/quality/bundles/${id}.json`,
   );
   return {
     questions: bundle.questions.filter((question) => question.local !== true),
@@ -213,7 +213,7 @@ test("커리어 근거 묶음은 근거 없음으로 시작해 지우기로 끝�
 test("투자 가설 문항은 모두 로컬 전용이고 주문 준비와 체결 기록을 부르지 않으며, 확인 전에는 제안을 올리지 않는다", () => {
   const { questions, localScenarios } = readJson<
     Bundle & { localScenarios: Record<string, { questions: string[] }> }
-  >("backend/core/src/main/resources/quality/bundles/invest-hypothesis.json");
+  >("backend/quality/src/main/resources/quality/bundles/invest-hypothesis.json");
   const registered =
     localScenarios["invest-hypothesis-register"]?.questions ?? [];
   assert.ok(registered.length > 0);
@@ -252,7 +252,7 @@ test("투자 가설 문항은 모두 로컬 전용이고 주문 준비와 체결
 
 test("투자 가설의 예약 문항은 스킬의 예약 지시문을 그대로 보내고, 제안과 할 일을 만들지 않게 한다", () => {
   const { questions } = readJson<Bundle>(
-    "backend/core/src/main/resources/quality/bundles/invest-hypothesis.json",
+    "backend/quality/src/main/resources/quality/bundles/invest-hypothesis.json",
   );
   const guide = readFileSync(
     join(
