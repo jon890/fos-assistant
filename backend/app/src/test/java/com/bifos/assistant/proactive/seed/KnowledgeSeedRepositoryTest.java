@@ -11,7 +11,6 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,13 +45,6 @@ class KnowledgeSeedRepositoryTest {
         userId = users.save(AppUser.of("seed-" + UUID.randomUUID() + "@example.com", "사용자A", 1L, UserRole.MEMBER)).id();
         jdbc.update("INSERT INTO knowledge_seed (user_id, state, attempts, updated_at) VALUES (?, 'PENDING', 0, ?)", userId,
             Timestamp.from(NOW));
-    }
-
-
-    @AfterEach
-    void removeUser() {
-        jdbc.update("DELETE FROM knowledge_seed WHERE user_id = ?", userId);
-        jdbc.update("DELETE FROM app_user WHERE id = ?", userId);
     }
 
 

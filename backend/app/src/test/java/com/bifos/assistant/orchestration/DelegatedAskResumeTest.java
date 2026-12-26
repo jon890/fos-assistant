@@ -32,7 +32,6 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -73,12 +72,6 @@ class DelegatedAskResumeTest extends SubtaskTestSupport {
 
     @Autowired
     TransactionTemplate transactions;
-
-
-    @AfterEach
-    void deleteNotifications() {
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", dad.id());
-    }
 
 
     @Test

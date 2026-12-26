@@ -2,7 +2,7 @@
 
 공개 저장소에는 환경 운영값과 비밀을 꺼내는 방법을 적지 않고, 운영값은 설치 묶음과 환경에서 받아 코드에 고정하지 않는다.
 
-검사: [공개 정보](../../scripts/checks/check-public-safe.ts), [리뷰](../../docs/code-review.md)
+검사: [공개 정보](../../scripts/checks/repo/check-public-safe.ts), [리뷰](../../docs/code-review.md)
 
 ## 까닭
 
@@ -19,7 +19,7 @@
 
 ## 이 저장소의 사례
 
-[check-public-safe.ts](../../scripts/checks/check-public-safe.ts)가 push 전 공개 정보 검사의 진입점이다.
+[check-public-safe.ts](../../scripts/checks/repo/check-public-safe.ts)가 push 전 공개 정보 검사의 진입점이다.
 [Hermes README](../../hermes/README.md)는 묶음과 프로세스 환경이 받는 운영 값의 입력 경계를 설명한다.
 
 ## 리뷰가 보는 것

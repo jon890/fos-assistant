@@ -19,10 +19,9 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class TaskSuggestInput {
 
-    static final String OPENING = "맡길 일 제안 고르기를 시작한다. Control Plane 지시대로 새로 맡길 만한 일을 고른다.";
     /** 입력에 넣는 구역마다의 최대 줄 수다. */
     static final int SECTION_MAX = 30;
-    /** 읽지 못한 구역에 쓰는 글이다. 지시가 이 글로 없는 것과 나눈다. */
+    /** 읽지 못한 구역에 쓰는 글이다. 지시가 이 글로 없는 것과 나누어 선언의 이름에 들어 있다. */
     static final String UNREAD = "읽지 못함";
     private static final DateTimeFormatter ASKED_AT = DateTimeFormatter.ofPattern("yyyy-MM-dd E HH:mm", Locale.KOREAN);
 
@@ -31,9 +30,9 @@ final class TaskSuggestInput {
      * 비서 제안 실행의 입력이다. 오늘 날짜와 요일, 직접 읽을 서비스, 이미 맡긴 일의 갈래, 최근 끝난 일, 지난 제안, 지난 부탁, 범주를 넣는다. 읽지 못한 구역은 「읽지 못함」 이다. 사용자 글과 모델이 쓴 값이 든 구역은 {@code <external-data>} 로
      * 감싼다(rule-55). 기억 문맥은 지시문의 Memory 구역이 준다. 예약 카드의 재료가 있으면 반복 예약 작업과 쉬는 예약 제안도 넣는다.
      */
-    static String of(SuggestContext context, Instant now, ZoneId zone, String zoneName) {
+    static String of(String opening, SuggestContext context, Instant now, ZoneId zone, String zoneName) {
         var today = now.atZone(zone).toLocalDate();
-        StringBuilder input = new StringBuilder(OPENING)
+        StringBuilder input = new StringBuilder(opening)
             .append("\n\n오늘: ").append(today).append(' ').append(today.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.KOREAN))
             .append(" (").append(zoneName).append(')');
         if (!context.services().isEmpty()) {
