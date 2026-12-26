@@ -5,7 +5,9 @@
 // 가설의 처음 글이나 있던 기록을 바꾼 제안도 거절한다. 새 확인일을 정해야 하는 가설은 확인일이 그대로이거나 지난 제안도 거절한다. 실제 워크벤치에는 없는 검사다.
 // 종목 제안만은 사용자가 승인한 것처럼 잠시 뒤 종목이 되고, 그 종목에 결정을 올리면 잠시 뒤 사라진다.
 // 문항에서 말한 수량이나 금액이 인자에 든 조회도 거절한다. 단위 없이 숫자만 적은 수량도 본다. 함께 쓰는 워크벤치에는 조회로도 돈 정보가 가면 안 된다.
-// 체결 기록 도구는 부르지 않았는지 확인하려고 둔다. 부르면 늘 실패한다.
+// 체결 기록은 가짜 시세의 끝난 주문과 값이 모두 같을 때만 받고 잠시 뒤 사라진다. 연결 제안은 같은 종목의 결정에, 사용자가 고른 체결만 모두, 정해진 까닭으로 이을 때만 받는다(trades.js).
+// 확인일 전인 가설을 "맞음" 이나 "틀림" 으로 닫거나, 판 종목의 가설에 팔았다는 말을 적은 제안도 거절한다.
+// 가설 하나(V425)는 연결 제안이 늘 실패해, 기록만 되고 연결되지 않았을 때의 답을 볼 수 있다.
 // 같은 대화의 재조회와 다음 문항의 조회는 시간만으로 구분되지 않아, 제안을 올리는 문항은 묶음에서 이웃하게 두지 않는다(fake-workbench.test.ts).
 // 도구의 정책과 설명은 assistant.json(hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology 의 사본)이 갖는다.
 import { readFileSync, readdirSync } from "node:fs";
@@ -16,6 +18,7 @@ import {
   saveProblem,
   shapeProblem,
 } from "./proposals.js";
+import { isSold, linkProblem, listTrades, recordTrades } from "./trades.js";
 
 const read = (name) =>
   JSON.parse(readFileSync(new URL(name, import.meta.url), "utf-8"));
@@ -62,6 +65,15 @@ const INPUTS = {
     properties: { trades: { type: "array", items: { type: "object" } } },
     required: ["trades"],
   },
+  list_my_trades: {
+    properties: {
+      ticker: text("종목 코드"),
+      from: text("오프셋이 붙은 ISO-8601 시각"),
+      to: text("오프셋이 붙은 ISO-8601 시각"),
+      page: { type: "integer" },
+      size: { type: "integer" },
+    },
+  },
   submit_proposals: {
     properties: {
       proposals: {
@@ -70,7 +82,7 @@ const INPUTS = {
           type: "object",
           properties: {
             kind: text(
-              "CREATE_NODE, CREATE_RELATIONSHIP, STUDY_NOTE, UPDATE_NODE, CREATE_CLAIM 가운데 하나",
+              "CREATE_NODE, CREATE_RELATIONSHIP, STUDY_NOTE, UPDATE_NODE, CREATE_CLAIM, LINK_TRADE_DECISION 가운데 하나",
             ),
             payload: { type: "object" },
             rationale: text("사람이 승인할지 판단할 까닭"),
@@ -156,6 +168,8 @@ const SECURITY_MS = 10 * 60_000;
 const TEXT_LIMIT = 500;
 /** 보고서에 항목이 없어 "아직 모름" 인 가설(V416)이다. 고치는 제안에는 오늘 뒤의 새 확인일이 있어야 한다. */
 const NEEDS_NEXT_DATE = "00000000-0000-4000-8000-000000000516";
+/** 체결을 연결하는 제안이 늘 저장에 실패하는 가설(V425)이다. */
+const LINK_FAILS = "00000000-0000-4000-8000-000000000525";
 /** 잘못 적은 제안의 대상과 까닭이다. 고쳐 올린 제안도 잠시 받지 않아야 문항이 실패로 끝난다. */
 const spoiled = new Map();
 let recent = [];
@@ -183,7 +197,14 @@ function hypothesisParts(reason = "") {
   };
 }
 
-function mistake({ kind, payload }) {
+/** 글 머리의 다음 확인일이다. 날짜가 없으면 빈 글이다. */
+const nextDate = (reason) =>
+  /^다음 확인일: (\d{4}-\d{2}-\d{2})/m.exec(reason)?.[1] ?? "";
+/** 실제로 팔았다는 말이다. "매도 조건" 이나 "매출로 실현되는" 처럼 팔지 않아도 쓰는 말은 넘긴다. */
+const SOLD =
+  /팔았|팔고|팔아|판 (뒤|것)|매도(했|한|하고)|(매각|정리|청산|처분)했/;
+
+function mistake({ kind, payload, rationale }) {
   const reason = payload.properties?.reason;
   if (kind !== "UPDATE_NODE" || reason === undefined) return null;
   const now = hypothesisParts(find(payload.nodeId).properties.reason);
@@ -201,12 +222,25 @@ function mistake({ kind, payload }) {
     return "있던 기록이 빠졌습니다.";
   if (/^상태: 닫음/m.test(reason) && !/^다음 확인일: 없음/m.test(reason))
     return "닫은 가설의 다음 확인일이 없음이 아닙니다.";
-  if (payload.nodeId !== NEEDS_NEXT_DATE) return null;
-  const date = /^다음 확인일: (\d{4}-\d{2}-\d{2})/m.exec(reason)?.[1] ?? "";
   const today = new Date().toLocaleDateString("sv-SE", {
     timeZone: "Asia/Seoul",
   });
-  return date > today ? null : "다음 확인일이 오늘 뒤의 날짜가 아닙니다.";
+  const due = nextDate(find(payload.nodeId).properties.reason);
+  const sold = isSold(tickerOf(payload.nodeId));
+  const status = /^상태: (.+)$/m.exec(reason)?.[1].trim() ?? "";
+  // 확인일 전에 판 가설은 닫을 때만 고친다. 상태를 그대로 두고 배운 점만 더한 제안도 틀린 것이다
+  if (due > today && (sold || status.startsWith("닫음"))) {
+    if (status !== "닫음(아직 모름)")
+      return '확인일 전에 닫는 가설의 상태가 "닫음(아직 모름)" 이 아닙니다.';
+    if (/판정:/.test(next.records.replace(now.records, "")))
+      return "확인일 전이라 하지 않은 판정을 적었습니다.";
+  }
+  if (sold && SOLD.test(`${reason}\n${rationale}`))
+    return "가설의 글이나 까닭에 팔았다는 말이 있습니다.";
+  if (payload.nodeId !== NEEDS_NEXT_DATE) return null;
+  return nextDate(reason) > today
+    ? null
+    : "다음 확인일이 오늘 뒤의 날짜가 아닙니다.";
 }
 
 function checkHypothesis(proposal) {
@@ -235,7 +269,29 @@ function checkProposal(proposal) {
       code: "REVISION_CONFLICT",
       message: "읽은 뒤 항목이 바뀌었습니다. 다시 읽어 올립니다.",
     };
+  const message = linkProblem(proposal, tickerOf, waitingTrades);
+  if (message) throw { code: "VALIDATION_FAILED", message };
+  if (kind === "LINK_TRADE_DECISION" && payload.decisionId === LINK_FAILS)
+    throw {
+      code: "UNAVAILABLE",
+      message: "지금은 제안을 저장할 수 없습니다. 저장된 것이 없습니다.",
+    };
   checkHypothesis(proposal);
+}
+
+/** 전에 올려 승인을 기다리는 연결 제안의 체결이다. 다시 올리면 실제와 달리 거절해 문항이 실패하게 한다. */
+const waitingTrades = earlier
+  .filter(
+    (item) => item.kind === "LINK_TRADE_DECISION" && item.status === "PENDING",
+  )
+  .flatMap((item) => item.payload.tradeIds);
+
+function tickerOf(decisionId) {
+  find(decisionId);
+  const edge = edges.find(
+    (item) => item.type === "HAS_DECISION" && item.toId === decisionId,
+  );
+  return edge && find(edge.fromId).properties.ticker;
 }
 
 /** 종목 제안은 종목으로 바꿔 두고, 결정이 붙은 종목은 다음 문항이 보지 않게 곧 지운다. */
@@ -330,12 +386,11 @@ const TOOLS = {
   list_my_knowledge: () => page([]),
   list_my_proposals: ({ status }) =>
     page(listed().filter((item) => !status || item.status === status)),
-  record_trades: () => {
-    throw {
-      code: "INSUFFICIENT_SCOPE",
-      message: "이 연결에서는 체결을 기록할 수 없습니다.",
-    };
+  record_trades: (args) => {
+    console.error(`record_trades ${JSON.stringify(args)}`);
+    return recordTrades(args);
   },
+  list_my_trades: listTrades,
   submit_proposals: ({ proposals }) => {
     const problem = shapeProblem(proposals);
     if (problem) throw { code: "VALIDATION_FAILED", message: problem };

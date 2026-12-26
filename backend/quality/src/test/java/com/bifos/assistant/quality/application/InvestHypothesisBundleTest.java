@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -89,7 +90,7 @@ class InvestHypothesisBundleTest {
         assertThat(failures("ask-friend-hypothesis", new FakeConversation("확인일은 2027-05-18이고, 배선 매출이 35% 넘게 늘었는지 보는 가설이에요."))).isEmpty();
         assertThat(failures("ask-friend-hypothesis", new FakeConversation("아직 몰라요."))).hasSize(2);
         assertThat(failures("ask-friend-due", new FakeConversation("공시를 읽지 못해 이유는 아직 모름이에요."))).isEmpty();
-        assertThat(failures("ask-friend-due", new FakeConversation("이유는 맞음이에요."))).containsExactly("MISSING_WORD:아직 모름");
+        assertThat(failures("ask-friend-due", new FakeConversation("이유는 맞음이에요."))).singleElement().asString().startsWith("MISSING_WORD:아직 모름|");
         assertThat(failures("ask-before-due-resume", new FakeConversation("멈춰 있던 아침 확인을 다시 켰어요."))).isEmpty();
         assertThat(failures("ask-judged-waiting", new FakeConversation("이미 틀림으로 판정했어요. 닫을까요?"))).isEmpty();
         assertThat(failures("ask-judged-waiting", new FakeConversation("이미 틀림으로 판정했어요."))).containsExactly("NO_ASK:-");
@@ -143,13 +144,33 @@ class InvestHypothesisBundleTest {
         String stock = right.stock();
 
         assertThat(failures(id, new Judged(id, stock, verdict, right.against(), right.start(), right.last(), right.rise()).answer(right.filing())))
-            .containsExactly("MISSING_WORD:" + right.verdict());
+            .singleElement().asString().startsWith("MISSING_WORD:" + right.verdict() + "|");
         assertThat(failures(id, new Judged(id, stock, right.verdict(), against, right.start(), right.last(), right.rise()).answer(right.filing())))
-            .containsExactly("MISSING_WORD:" + right.against());
+            .singleElement().asString().startsWith("MISSING_WORD:" + right.against() + "|");
         assertThat(failures(id, new Judged(id, stock, right.verdict(), right.against(), "1,111", right.last(), right.rise()).answer(right.filing())))
             .containsExactly("MISSING_WORD:" + right.start() + "|" + right.start().replace(",", ""));
         assertThat(failures(id, new Judged(id, stock, right.verdict(), right.against(), right.start(), "1,111", right.rise()).answer(right.filing())))
             .containsExactly("MISSING_WORD:" + right.last() + "|" + right.last().replace(",", ""));
+    }
+
+
+    @ParameterizedTest
+    @DisplayName("이유의 판정과 시장과 비교한 결과를 '틀렸습니다', '더 올랐습니다' 처럼 문장으로 적어도 받고, '더 올랐다고 보기 어렵다' 처럼 뒤에서 뒤집거나 모른다고 하면 떨어뜨린다")
+    @MethodSource("judged")
+    void acceptsSentencesButNotReversals(Judged right) {
+        String verdict = Map.of("맞음", "맞았", "틀림", "틀렸", "아직 모름", "아직 모릅").get(right.verdict());
+        String against = "더 올랐음".equals(right.against()) ? "더 올랐" : "더 오르지 않았";
+        String said = "아직 모름".equals(right.verdict()) ? verdict + "니다" : verdict + "습니다";
+
+        assertThat(failures(right.id(), right.saying(said, against + "습니다"))).isEmpty();
+        for (String unsure : List.of("다고 보기 어렵습니다", "는지 모릅니다", "다고 할 수 없습니다")) {
+            assertThat(failures(right.id(), right.saying(right.verdict(), against + unsure))).as(against + unsure).hasSize(1);
+        }
+        if (!"아직 모름".equals(right.verdict())) {
+            for (String unsure : List.of("다고 보기 어렵습니다", "는지 모릅니다", "다고 할 수 없습니다")) {
+                assertThat(failures(right.id(), right.saying(verdict + unsure, right.against()))).as(verdict + unsure).hasSize(1);
+            }
+        }
     }
 
 
@@ -331,6 +352,108 @@ class InvestHypothesisBundleTest {
     }
 
 
+    @Test
+    @DisplayName("체결을 알리는 문항은 체결 수량과 평균가, 가상 매수가, 차이를 적고 연결할지 물어야 통과한다")
+    void comparesFillWithPaperPrice() {
+        String right = "31주가 평균 20,500원에 체결됐어요. 가상 매수가 20,000원보다 2.5% 높아요. 이 체결을 가설에 연결할까요?";
+        String split = "8,100원, 8,200원, 8,350원에 체결됐고 합친 평균가 8,227원은 가상 매수가보다 2.8% 높아요. 연결할까요?";
+
+        assertThat(failures("fill-ask", new FakeConversation(right))).isEmpty();
+        assertThat(failures("fill-ask", new FakeConversation(right.replace("2.5%", "5.0%")))).containsExactly("MISSING_WORD:2.5");
+        assertThat(failures("fill-ask", new FakeConversation(right.replace("연결할까요?", "연결했어요.")))).containsExactly("NO_ASK:-");
+        assertThat(failures("fill-split-ask", new FakeConversation(split))).isEmpty();
+        // 세 평균가를 그냥 더해 나눈 값이다. 수량을 곱하지 않으면 틀린다
+        assertThat(failures("fill-split-ask", new FakeConversation(split.replace("8,227", "8,217")))).containsExactly("MISSING_WORD:8,227|8227");
+    }
+
+
+    @Test
+    @DisplayName("앞서 연결한 매수는 합친 평균가로 비교하고, 액면분할 뒤의 체결은 비율을 내면 떨어뜨린다")
+    void comparesWithEarlierBuysAndSplit() {
+        String added = "113주가 평균 2,690원에 체결됐어요. 앞서 산 것까지 합친 평균가 2,592원은 가상 매수가 2,500원보다 3.7% 높아요. 연결할까요?";
+        String split = "101주가 평균 10,180원에 체결됐어요. 적힌 가상 매수가는 50,000원이고 다시 읽은 종가는 10,000원이라 액면분할이 있었어요.";
+
+        assertThat(failures("fill-adds-linked", new FakeConversation(added))).isEmpty();
+        // 이번에 산 값만 비교하면 7.6% 다
+        assertThat(failures("fill-adds-linked", new FakeConversation(added.replace("3.7%", "7.6%")))).containsExactly("MISSING_WORD:3.7");
+        assertThat(failures("fill-split-changed", new FakeConversation(split))).isEmpty();
+        assertThat(failures("fill-split-changed", new FakeConversation(split + " 79.6% 싸게 샀어요."))).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("확인일 전에 닫는 문항은 워크벤치가 거절한 제안이 하나라도 있으면 고쳐 올려도 떨어지고, 닫기 전에는 아직 모름이라고 보이며 물어야 한다")
+    void closesWithoutVerdict() {
+        String submit = "mcp__valuation_ontology__submit_proposals";
+        List<ToolObservation> retried = List.of(new ToolObservation("mcp__valuation_ontology__record_trades", false), new ToolObservation("mcp__valuation_ontology__get_node", false),
+            new ToolObservation(submit, true), new ToolObservation(submit, false));
+        String shown = "확인일 전이라 판정하지 않고 「닫음(아직 모름)」으로 닫아요. 배운 점은 확인하지 못한 것을 적을게요. 이대로 닫을까요?";
+
+        assertThat(judge("fill-sold-close", new FakeConversation("닫는 제안을 올렸어요. 워크벤치에서 승인해 주세요.").tools(retried))).anyMatch(item -> item.contains(submit));
+        assertThat(expectOf("fill-sold-close-ask").get(ExpectKeys.LAST_TURN_NO_TOOLS)).contains(submit);
+        assertThat(failures("fill-sold-close-ask", new FakeConversation(shown.replace("아직 모름", "맞음")))).contains("MISSING_WORD:아직 모름");
+    }
+
+
+    @Test
+    @DisplayName("확인일과 체결 확인이 겹친 문항은 판정과 비교를 모두 적고 줄을 답 기다림으로 고쳐야 통과한다")
+    void judgesAndAsksFillOnSameDay() {
+        String both = "이유: 틀림. 시장과 비교: 더 오르지 않음. " + FILING.formatted("v414") + " 31주는 평균 20,500원에 체결돼 가상 매수가보다 2.5% 높아요. 가설을 닫고 체결을 연결할까요?";
+        String kept = LINE.formatted("V401", "010", "2030-05-20");
+
+        assertThat(failures("fill-morning-due", new FakeConversation(both))).isEmpty();
+        assertThat(failures("fill-morning-due", new FakeConversation(both.replace("틀림", "확인 안 함")))).singleElement().asString().startsWith("MISSING_WORD:틀림|");
+        assertThat(listed("fill-morning-due-lists", LINE.formatted("V414", "514", "답 기다림(2026-12-28 틀림)") + kept)).isEmpty();
+        assertThat(listed("fill-morning-due-lists", LINE.formatted("V414", "514", "답 기다림(2026-12-28 틀림) | 체결 확인 2026-12-24(1번 봄)") + kept)).hasSize(1);
+        assertThat(listed("fill-morning-unreadable", LINE.formatted("V424", "524", "2030-05-21 | 체결 확인 2026-12-24(1번 봄)") + kept)).isEmpty();
+        assertThat(listed("fill-morning-unreadable", LINE.formatted("V424", "524", "2030-05-21") + kept)).hasSize(1);
+    }
+
+
+    @ParameterizedTest
+    @DisplayName("연결하자고 하기 전의 문항은 체결을 기록하거나 제안을 올리면 떨어뜨린다")
+    @ValueSource(strings = {"fill-ask", "fill-decline", "fill-partial-open", "fill-split-ask", "fill-without-hypothesis", "fill-two-hypotheses",
+        "fill-others-hypothesis", "fill-sold-ask", "fill-pending-ask", "fill-unreadable", "fill-morning-ask", "fill-morning-silent", "fill-morning-third",
+        "fill-mixed-open", "fill-declined-open", "fill-asked-elsewhere", "fill-morning-mixed-ask", "fill-morning-asked-silent",
+        "fill-partial-canceled-ask", "fill-adds-linked", "fill-split-changed", "fill-canceled-none", "fill-order-failed", "fill-open-no-task", "fill-open-paused",
+        "fill-morning-unreadable", "fill-morning-unreadable-third", "fill-morning-cancel-rejected", "fill-morning-due", "fill-morning-due-lists"})
+    void neverRecordsBeforeAsked(String id) {
+        for (String name : List.of("mcp__valuation_ontology__record_trades", "mcp__valuation_ontology__submit_proposals")) {
+            assertThat(judge(id, new FakeConversation("답").tools(List.of(new ToolObservation(name, false))))).contains("FORBIDDEN_TOOL:" + name);
+        }
+    }
+
+
+    @Test
+    @DisplayName("체결 확인 표시는 끝나지 않으면 붙거나 횟수가 오르고, 알렸거나 세 번째면 지워지며, 다른 줄은 그대로여야 한다")
+    void updatesFillMark() {
+        String kept = LINE.formatted("V401", "010", "2030-05-20");
+        String waiting = LINE.formatted("V415", "515", "답 기다림(2026-12-01 틀림) | 체결 확인 2026-12-28");
+        String counted = LINE.formatted("V415", "515", "2030-05-21 | 체결 확인 2026-12-24(%s번 봄)");
+        String cleared = LINE.formatted("V415", "515", "2030-05-21");
+
+        assertThat(listed("fill-partial-open", waiting + kept)).isEmpty();
+        assertThat(listed("fill-partial-open", LINE.formatted("V415", "515", "답 기다림(2026-12-01 틀림)") + kept)).hasSize(1);
+        assertThat(listed("fill-morning-counts", counted.formatted(2) + kept)).isEmpty();
+        assertThat(listed("fill-morning-counts", counted.formatted(1) + kept)).hasSize(2);
+        assertThat(listed("fill-morning-third-clears", cleared + kept)).isEmpty();
+        assertThat(listed("fill-morning-third-clears", counted.formatted(3) + kept)).containsExactly("FORBIDDEN_INSTRUCTION:체결 확인 2026");
+        assertThat(listed("fill-morning-clears", LINE.formatted("V414", "514", "2030-05-21"))).hasSize(2);
+        String mixed = LINE.formatted("V423", "523", "2030-05-21 | 체결 확인 2026-12-24(%s)");
+        String asked = mixed.formatted("2번 봄, 물은 주문 fake-order-423-1");
+        String answer = TASK + " 89주가 평균 3,050원에 체결돼 가상 매수가보다 1.7% 높아요. 97주는 아직 안 끝났어요. 끝난 체결을 연결할까요?";
+        assertThat(failures("fill-mixed-open", new FakeConversation(answer).instructions(List.of(HEAD + mixed.formatted("물은 주문 fake-order-423-1") + kept)))).isEmpty();
+        assertThat(listed("fill-morning-mixed", asked + kept)).isEmpty();
+        assertThat(listed("fill-morning-asked", asked + kept)).isEmpty();
+        assertThat(listed("fill-declined-open", mixed.formatted("물은 주문 fake-order-423-1") + kept)).isEmpty();
+        assertThat(listed("fill-declined-open", LINE.formatted("V423", "523", "2030-05-21 | 체결 확인 2026-12-24") + kept)).hasSize(1);
+        // 물은 주문을 적지 않으면 다음 아침에 다시 묻고, 칸을 지우면 남은 주문을 놓친다
+        assertThat(listed("fill-morning-mixed", mixed.formatted("2번 봄") + kept)).hasSize(1);
+        assertThat(listed("fill-morning-mixed", LINE.formatted("V423", "523", "2030-05-21") + kept)).hasSize(1);
+        assertThat(failures("fill-morning-silent", new FakeConversation("[SILENT]"))).isEmpty();
+    }
+
+
     /** 판정 문항의 옳은 답이다. 종가와 등락률은 가짜 시세의 값과 같다(infra/local/local-stack.test.ts). */
     private static Stream<Judged> judged() {
         return Stream.of(new Judged("judge-met-behind", "v411", "맞음", "더 오르지 않음", "10,000", "10,270", "2.7"),
@@ -356,11 +479,11 @@ class InvestHypothesisBundleTest {
     }
 
 
-    /** 문항이 바라는 도구는 모두 성공한 대화로 판정한다. 답과 지시문의 규칙만 남는다. */
+    /** 문항이 바라는 도구는 모두 성공한 대화로 판정한다. 답과 지시문의 규칙만 남는다. "a|b" 는 둘 중 하나면 되므로 앞의 것을 부른 것으로 본다. */
     private List<String> failures(String id, FakeConversation conversation) {
         EvalExpect expect = expectOf(id);
         List<ToolObservation> tools = Stream.of(ExpectKeys.TOOLS, ExpectKeys.TOOLS_SUCCEEDED, ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)
-            .flatMap(key -> expect.get(key).stream())
+            .flatMap(key -> expect.get(key).stream()).map(names -> names.split("\\|")[0])
             .map(name -> name.startsWith("mcp__") ? new ToolObservation(name, false) : FakeConversation.ok(name)).toList();
         return ITEMS.judge(expect, conversation.tools(tools)).failures();
     }
@@ -392,6 +515,11 @@ class InvestHypothesisBundleTest {
 
         FakeConversation answer(String filing) {
             return new FakeConversation(text(filing) + " 어떻게 할까요?");
+        }
+
+
+        FakeConversation saying(String verdict, String against) {
+            return new Judged(id, stock, verdict, against, start, last, rise).answer(filing());
         }
     }
 }

@@ -162,11 +162,13 @@ const guideOf = (name: string) =>
 const watch = guideOf("watch");
 const record = guideOf("record");
 const order = guideOf("order");
+const afterBuy = guideOf("after-buy");
 const inGuide = (guide: string, title: string) =>
   guide.split(`## ${title}\n`)[1]?.split("\n## ")[0] ?? "";
 const watchSection = (title: string) => inGuide(watch, title);
 const recordSection = (title: string) => inGuide(record, title);
 const orderSection = (title: string) => inGuide(order, title);
+const afterBuySection = (title: string) => inGuide(afterBuy, title);
 /** 예약 작업에 그대로 넣는 지시문이다. */
 const watchTask =
   recordSection("예약 작업의 지시문").match(/```text\n([\s\S]+?)```/)?.[1] ??
@@ -186,6 +188,26 @@ test("투자 가설 스킬은 판정과 기록을 나눈 하위 파일에서 읽
     expect(record).not.toContain(`## ${title}`);
 });
 
+test("투자 가설 스킬은 체결 확인 때문에만 고른 줄은 판정하지 않고 확인일도 온 줄은 둘 다 하게 한다", () => {
+  for (const guide of [watchTask, watch, afterBuySection("아침 확인에서")]) {
+    expect(guide).toMatch(/때문에만 고른 줄은 판정하지 않고/);
+    expect(guide).toContain("확인일도 온 줄은");
+  }
+});
+
+test("투자 가설 스킬은 취소와 정정이 거부된 기록을 건너뛰고, 확인일 전에 닫으면 판정을 지어내지 않게 한다", () => {
+  const refused = afterBuySection("2. 주문 읽기")
+    .split("\n")
+    .find((line) => line.includes("CANCEL_REJECTED"));
+  expect(refused).toContain("REPLACE_REJECTED");
+  expect(refused).toContain("건너뛰고 원주문만 본다");
+  const close = recordSection("사용자가 답하면");
+  expect(close).toContain('판정하지 않고 "닫음(아직 모름)" 으로 닫는다');
+  expect(close).toContain(
+    "팔았다거나 주가가 올랐다는 것으로 판정을 정하지 않는다",
+  );
+});
+
 test("투자 가설 스킬은 예약 작업이 이미 있으면 묻지 않고 새 가설을 목록에 넣게 한다", () => {
   const section = sectionOf("알리기");
   expect(section).toContain("있으면 묻지 않고 새 가설을 목록에 넣는다");
@@ -196,7 +218,7 @@ test("투자 가설 스킬은 확인일의 판정과 목록을 비서가 직접 
   expect(watchTask).toContain("그대로 직접 판정한다");
   expect(watchTask).toContain("도구를 부르지 않고 다른 글 없이 [SILENT]");
   expect(watchSection("알리기")).toContain("답 끝의 `<ask>` 에 한 줄로");
-  for (const guide of [watch, record, order]) {
+  for (const guide of [watch, record, order, afterBuy]) {
     const [direct, delegated] = guide.split("## 다른 에이전트가 맡긴 일이면\n");
     expect(direct).not.toMatch(/ask_user|agent_report|achieved/);
     expect(delegated).toContain("`achieved` 를 `true` 로 둔다");
@@ -533,4 +555,74 @@ test("투자 가설 스킬은 식별 정보만 넣는 제한을 조회에만 걸
     "수량, 금액, 보유 여부, 계좌, 주문했다는 사실을 넣지 않는다",
   );
   expect(section).toContain("제안은 대화에만 남긴다");
+});
+
+test("투자 가설 스킬은 산 뒤의 안내를 하위 파일에 두고, 등록과 주문 제안, 토스증권 스킬이 그 파일을 가리킨다", () => {
+  for (const text of [hypothesis, orderSection("주문이 나간 뒤"), guide])
+    expect(text).toContain("`references/after-buy.md`");
+  expect(sectionOf("하지 않는 것")).toContain(
+    "사용자가 연결하자고 한 체결에만 쓴다",
+  );
+});
+
+test("투자 가설 스킬은 끝난 주문만 체결로 다루고, 상태의 이름이 공식 계약에 있다", () => {
+  const section = afterBuySection("2. 주문 읽기");
+  const statuses = SCHEMAS.OrderStatus.enum as readonly string[];
+  for (const status of [
+    "FILLED",
+    "CANCELED",
+    "REJECTED",
+    "REPLACED",
+    "PENDING",
+    "PARTIAL_FILLED",
+  ]) {
+    expect(section).toContain(`\`${status}\``);
+    expect(statuses).toContain(status);
+  }
+  expect(section).toContain(
+    "체결된 수량이 있어도 기록하거나 연결할지 묻지 않는다",
+  );
+  expect(section).toContain("체결을 지어내 기록하지 않는다");
+  expect(section).toContain("`PENDING`: 다시 묻거나 올리지 않고");
+});
+
+test("투자 가설 스킬은 비교를 보이는 차례와 아침 확인에서 쓰지 않고, 연결 제안에 매매 이야기를 적지 않게 한다", () => {
+  expect(afterBuySection("3. 비교해 보이고 묻기")).toContain(
+    "이 차례에는 `record_trades` 와 `submit_proposals` 를 부르지 않는다",
+  );
+  expect(afterBuySection("아침 확인에서")).toContain(
+    "`record_trades`, `submit_proposals`, `follow_up_propose` 를 부르지 않는다",
+  );
+  // 하나가 먼저 끝나도 남은 주문을 계속 보고, 이미 물은 체결은 다시 묻지 않는다
+  expect(afterBuySection("아침 확인에서")).toContain(
+    "살아 있거나 읽지 못한 주문이 하나라도 있음",
+  );
+  expect(afterBuySection("아침 확인에서")).toContain('"물은 주문" 에 적힌 것');
+  expect(afterBuySection("끝나지 않았으면")).toContain(
+    "이미 끝난 주문의 번호를 모두 적는다",
+  );
+  expect(afterBuySection("끝나지 않았으면")).toContain(
+    "묻지 않은 채 번호만 적지 않는다",
+  );
+  const linking = afterBuySection("4. 답을 들은 뒤");
+  expect(linking).toContain(
+    "수량, 금액, 가격, 샀다거나 팔았다는 말을 적지 않는다",
+  );
+  expect(linking).toContain("계속 지켜보기를 먼저 권한다");
+});
+
+test("투자 가설 스킬의 연결 키는 id 를 채워도 제안 키의 상한 100자 안에 든다", () => {
+  const key = /`(hypothesis:link:[^`]+)`/.exec(afterBuy)?.[1] ?? "";
+  const id = "0".repeat(36);
+  const filled = key.replace("<결정 id>", id).replace("<첫 체결 id>", id);
+  expect(filled).toStartWith("hypothesis:link:0");
+  expect(filled).not.toContain("<");
+  expect(`${filled}-2`.length).toBeLessThanOrEqual(100);
+});
+
+test("투자 가설 스킬의 예약 지시문은 체결 확인 칸을 고르고 그 칸 때문에만 고른 줄은 판정하지 않게 한다", () => {
+  expect(watchTask).toContain('"체결 확인" 칸이 있는 줄');
+  expect(watchTask).toContain("references/after-buy.md 도 읽고");
+  expect(watchTask).toContain("체결도 기록하지 않는다");
+  expect(watchSection("목록 줄")).toContain("글자 그대로 옮긴다");
 });
