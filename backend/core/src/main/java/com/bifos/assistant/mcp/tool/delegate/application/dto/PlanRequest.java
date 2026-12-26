@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.delegate.application.dto;
 
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.subtask.domain.WorkPlan;
 import com.bifos.assistant.orchestration.work.application.dto.PlanDraft;
 import com.bifos.assistant.orchestration.work.application.dto.PlanStep;
@@ -22,17 +23,25 @@ public record PlanRequest(PlanDraft draft, boolean planOnly) {
     public static PlanRequest of(AgentDelegateStepsArguments arguments) {
         JsonNode body = arguments.body();
         GivenFields.only(body, FIELDS);
-        GivenFields.accept(GivenFields.flag(body, "preview"));
+        GivenFields.accept(!body.has("preview") || body.get("preview").isBoolean());
+        arguments.requireClearPlan();
         PlanDraft draft = new PlanDraft(GivenFields.steps(body, PlanRequest::step), questions(body), GivenFields.texts(body, "known"),
             GivenFields.optionalLong(body, "work_id"), GivenFields.workTitle(body), GivenFields.flag(body, "with_user_message"));
         return new PlanRequest(draft, GivenFields.flag(body, "plan_only"));
     }
 
 
+    /** 비서가 빠뜨린 단계 설명은 지시의 첫 줄로 채운다. */
+    private static String summary(JsonNode step) {
+        String given = GivenFields.optionalText(step, "summary");
+        return given == null || given.isBlank() ? WorkStep.nameOf(GivenFields.text(step, "task"), WorkPlan.MAX_SUMMARY) : given;
+    }
+
+
     /** {@code agent_code} 는 비워도 된다. {@code after} 는 같은 요청의 key 만 받는다. */
     private static PlanStep step(JsonNode step) {
         GivenFields.only(step, STEP_FIELDS);
-        return new PlanStep(GivenFields.text(step, "key"), GivenFields.text(step, "name"), GivenFields.text(step, "summary"),
+        return new PlanStep(GivenFields.text(step, "key"), GivenFields.text(step, "name"), summary(step),
             GivenFields.optionalText(step, "agent_code"), GivenFields.text(step, "task"), GivenFields.texts(step, "after"), GivenFields.purchaseScope(step),
             GivenFields.purchaseSites(step), GivenFields.optionalText(step, "model_tier"));
     }
