@@ -541,7 +541,6 @@ McpFileSpacePut
 McpFileSpaceRead
 McpFileSpaceSearch
 McpFollowUpTools
-McpKnowledgeTools
 McpMediaObservationTools
 McpMemoryForgetTool
 McpMemoryKindsTool
@@ -559,8 +558,6 @@ McpToolCatalog
 McpToolListSessions
 McpToolRegistry
 McpToolService
-McpUserProfileTools
-McpWorkTreeTools
 MediaObservationCleaner
 MediaObservationInputReader
 MediaObservationPages
@@ -932,7 +929,6 @@ UserConversationPurge
 UserDisplayNameService
 UserExecutionLimiter
 UserIds
-UserProfileChanges
 UserProfileInstructions
 UserProfileNoticeVoices
 UserProfileOnboarding

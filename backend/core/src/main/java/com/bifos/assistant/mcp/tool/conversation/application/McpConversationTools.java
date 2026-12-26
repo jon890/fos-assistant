@@ -142,7 +142,7 @@ public class McpConversationTools {
 
 
     /**
-     * 허용 목록이다. 실행 트리의 루트에서 부른 호출이면서(작업 보드 도구 {@code McpWorkTreeTools} 와 같은 기준) 사용자가 시작한 turn 이거나 사용자가 등록한 예약
+     * 허용 목록이다. 실행 트리의 루트에서 부른 호출이면서(작업 보드 도구의 {@code WorkTreeCalls} 와 같은 기준) 사용자가 시작한 turn 이거나 사용자가 등록한 예약
      * 작업이어야 한다. 사용자가 시작한 turn 에만 질문이 이어져 있다. 새 실행 종류는 여기 더하기 전까지 거절된다.
      */
     private boolean allowed(McpCaller caller) {
