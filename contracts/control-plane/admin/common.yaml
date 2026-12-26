@@ -391,3 +391,7 @@ components:
           type: string
           format: date-time
           nullable: true
+    EvalCause:
+      type: string
+      description: 통과하지 못한 까닭의 나눔이다. ANSWER 는 비서의 답, ENVIRONMENT 는 정한 조건으로 답을 재지 못한 평가 환경, TIMED_OUT 은 시간 초과, UNKNOWN 은 코드만으로 모르는 것이다
+      enum: [ANSWER, ENVIRONMENT, TIMED_OUT, UNKNOWN]
