@@ -7,7 +7,7 @@ import java.time.Instant;
  *
  * @param sessionId 모델을 부른 실제 Hermes session
  * @param child 이 실행이 만든 Hermes 내장 하위 에이전트의 호출인가
- * @param subagentName 하위 에이전트의 이름. 루트의 호출이거나 이름을 모르면 null 이고 화면은 session 앞부분을 쓴다
+ * @param subagentName 하위 에이전트의 이름. 루트의 호출이거나 이름을 모르면 null 이고 화면은 session 끝부분을 쓴다
  * @param endedAt 호출이 끝난 시각. 끝을 모르면 시작 시각
  * @param durationMs 걸린 시간. 모르면 null
  * @param inputTokens 캐시를 더한 전체 입력 토큰. 모르면 null
