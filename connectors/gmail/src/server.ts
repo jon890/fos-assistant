@@ -2,7 +2,10 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { logStartFailure } from "./errors.ts";
 import { Gmail, type GmailOptions } from "./gmail-client.ts";
-import { serveWithoutProxy, startServer } from "../../mcp-runtime.ts";
+import {
+  serveWithoutProxy,
+  startServer,
+} from "../../core/runtime/mcp-runtime.ts";
 import { MINIMUM_BUN_VERSION, STDIN_MAX_BYTES } from "./constants.ts";
 import { createToolRegistration } from "./tool-registration.ts";
 import { registerReadTools } from "./read-tools.ts";

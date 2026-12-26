@@ -2,7 +2,7 @@
 // 코드 규칙: rule-50. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 // main 에 없던 SQL 은 UTC 시각 버전을 쓴다. 기존 파일의 체크섬 검사는 별도로 유지한다.
 // 작업 트리와 기준 브랜치의 SQL, Java 마이그레이션을 합쳐 같은 버전의 다른 파일이 없어야 한다.
-// 비서 DB 와 평가 DB 는 이력이 따로라 폴더마다 따로 본다. 평가 DB 의 계정에는 DROP 권한이 없어 그 폴더의 SQL 에 DROP 을 쓰지 않는다.
+// 비서 DB 와 평가 DB 는 이력이 따로라 폴더마다 따로 본다. 평가 DB 의 계정에는 DROP 권한이 없어 그 폴더의 SQL 에 DROP, TRUNCATE, 표 이름 바꾸기를 쓰지 않는다.
 // 비서 DB 의 main 에 없던 SQL 과 Java 마이그레이션은 기준 버전보다 커야 한다(backend/docs/adr/ADR-20261216-migration-baseline.md).
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -212,18 +212,26 @@ function problems({ sql: directory, java: javaDirectory, sources }) {
   return errors;
 }
 
-/** 주석을 뺀 SQL 에 DROP 이 있는 평가 DB 의 파일이다. */
+/** DROP 권한이 있어야 도는 문장이다. 표 이름 바꾸기와 비우기도 든다. 칸과 인덱스의 이름 바꾸기, TRUNCATE() 함수는 아니다. */
+const NEEDS_DROP =
+  /\bDROP\b|\bTRUNCATE\b(?!\s*\()|\bRENAME\b(?!\s+(?:COLUMN|INDEX|KEY)\b)/i;
+
+/** 글자 값과 주석이다. 함께 찾아야 값 안의 `--` 나 주석 안의 따옴표에 속지 않는다. MySQL 이 실행하는 주석은 남긴다. */
+const LITERAL_OR_COMMENT =
+  /'(?:[^'\\]|\\[\s\S]|'')*'|"(?:[^"\\]|\\[\s\S]|"")*"|\/\*(?!!)[\s\S]*?\*\/|#.*$|--.*$/gm;
+
+/** 글자 값과 주석을 뺀 SQL 에 DROP 권한이 필요한 문장이 있는 평가 DB 의 파일이다. */
 function evalDrops() {
   return worktreeFiles(evalDirectory, ".sql")
     .map((name) => `${evalDirectory}/${name}`)
     .filter((file) =>
-      /\bDROP\b/i.test(
-        readFileSync(resolve(file), "utf8").replace(/--.*$/gm, ""),
+      NEEDS_DROP.test(
+        readFileSync(resolve(file), "utf8").replace(LITERAL_OR_COMMENT, ""),
       ),
     )
     .map(
       (file) =>
-        `평가 DB 의 계정에는 DROP 권한이 없다. DROP 을 쓰지 않는다: ${file}`,
+        `평가 DB 의 계정에는 DROP 권한이 없다. DROP, TRUNCATE, 표 이름 바꾸기를 쓰지 않는다: ${file}`,
     );
 }
 

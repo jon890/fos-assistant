@@ -4,15 +4,16 @@ import com.bifos.assistant.quality.store.config.EvalDbProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.zaxxer.hikari.HikariDataSource;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.flywaydb.core.Flyway;
 import org.springframework.beans.factory.DisposableBean;
-import org.springframework.boot.jdbc.DataSourceBuilder;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.RecoverableDataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.CannotCreateTransactionException;
@@ -53,14 +54,15 @@ public class EvalDatabase implements DisposableBean {
     }
 
 
-    /** 만들 때 접속하지 않는다. 첫 연결은 {@link #connect} 가 연다. */
+    /**
+     * 만들 때 접속하지도 주소의 꼴을 보지도 않는다. 주소가 틀려도 비서 서버는 뜨고 {@link #connect} 만 실패한다.
+     *
+     * <p>풀에 주소를 바로 주지 않는다. 주면 Hikari 가 JVM 에 하나뿐인 {@code DriverManager} 의 접속 상한을 이 풀의 값으로 바꿔 비서 DB 의 새 연결까지
+     * 일찍 끊긴다.
+     */
     private static HikariDataSource source(EvalDbProperties properties) {
-        HikariDataSource source = DataSourceBuilder.create()
-            .type(HikariDataSource.class)
-            .url(properties.url())
-            .username(properties.username())
-            .password(properties.password())
-            .build();
+        HikariDataSource source = new HikariDataSource();
+        source.setDataSource(new DriverManagerDataSource(properties.url(), properties.username(), properties.password()));
         source.setPoolName("eval-db");
         source.setMaximumPoolSize(POOL_SIZE);
         source.setMinimumIdle(1);
@@ -90,7 +92,8 @@ public class EvalDatabase implements DisposableBean {
         if (!configured) {
             throw unavailable(null);
         }
-        Flyway.configure().dataSource(source).locations(MIGRATIONS).load().migrate();
+        // 비서 DB 의 spring.flyway.out-of-order 와 같다. 앞 시각의 마이그레이션이 늦게 머지돼도 적용한다
+        Flyway.configure().dataSource(source).locations(MIGRATIONS).outOfOrder(true).load().migrate();
         preparing = Thread.currentThread();
         try {
             prepare.run();
@@ -104,9 +107,22 @@ public class EvalDatabase implements DisposableBean {
     /** 평가 DB 만의 트랜잭션 하나로 돌린다. 이미 열려 있으면 함께 쓴다. */
     public <T> T inTransaction(Supplier<T> work) {
         requireReachable();
+        AtomicReference<RuntimeException> thrownByWork = new AtomicReference<>();
         try {
-            return transactions.execute(status -> work.get());
-        } catch (CannotCreateTransactionException | TransactionSystemException ex) {
+            return transactions.execute(status -> {
+                try {
+                    return work.get();
+                } catch (RuntimeException ex) {
+                    thrownByWork.set(ex);
+                    throw ex;
+                }
+            });
+        } catch (CannotCreateTransactionException | TransactionSystemException | DataAccessResourceFailureException
+            | RecoverableDataAccessException ex) {
+            // 안에서 난 것은 query 가 이미 판정했거나 비서 DB 의 오류다. 시작과 커밋, 롤백에서 난 것만 평가 DB 의 연결을 잃은 것이다
+            if (ex == thrownByWork.get()) {
+                throw ex;
+            }
             throw lost(ex);
         }
     }
