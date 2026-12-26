@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthMoved;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
@@ -43,6 +44,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -77,8 +79,8 @@ public class BrowserLogins {
     private final Map<UUID, Long> requestedKeys = new ConcurrentHashMap<>();
     /** 다시 로그인이 카드에 넘기려고 맡긴 진행 기록이다. 로그인 탭 번호가 열쇠이고 {@link #adopt} 나 {@link #dispose} 가 꺼낸다. */
     private final Map<String, LoginEntry> parked = new ConcurrentHashMap<>();
-    /** 사용자와 사이트마다 카드 로그인이 마지막으로 끝난 때다. 카드가 닫혀 진행 기록이 빠진 뒤에도 다른 대화의 로그인이 끝난 것을 안다. {@link #LIFETIME} 뒤에 뺀다. */
-    private final Map<String, Instant> loggedIn = new ConcurrentHashMap<>();
+    /** 이 카드가 아닌 다른 로그인이 끝난 기록이다. {@link #LIFETIME} 뒤에 뺀다. */
+    private final OtherLogins others = new OtherLogins();
     /** 닫기를 확인하지 못한 로그인 탭이다. 잠금을 쥔 채 다음 점검에서 다시 닫는다. */
     private final LoginTabCleanup cleanup = new LoginTabCleanup();
 
@@ -115,32 +117,25 @@ public class BrowserLogins {
     /** 카드로 낸 값이 아니라 다른 곳에서 끝난 로그인인지 볼 수 있게 한다. */
     private void watchOthers(LoginEntry entry) {
         entry.screenInput = () -> steps.screenInput(entry.userId);
-        entry.otherLogin = since -> loginSites(entry).anyMatch(site -> loggedInElsewhere(entry, site, since));
+        entry.otherLogin = since -> loggedInElsewhere(entry, since);
     }
 
 
     /**
-     * 그때나 그 뒤에 같은 사용자의 다른 로그인이 그 사이트에서 값을 냈거나 끝났는가. 휴대폰 승인을 기다리는 다른 카드는 언제 끝날지 알 수 없어 참으로 본다. 같은
-     * 브라우저의 쿠키를 함께 쓰므로 다른 로그인이 끝나면 이 카드의 화면도 로그인된 화면이 된다.
+     * 그때나 그 뒤에 같은 사용자의 다른 로그인이 끝났거나, 아직 끝날 수 있는 다른 로그인이 있는가. 같은 브라우저의 쿠키를 함께 써서 다른 로그인이 끝나면 이 카드의
+     * 화면도 로그인된 화면이 될 수 있다. 어느 사이트의 로그인이 함께 풀리는지 서버가 알 수 없어 사이트를 가리지 않는다.
      */
-    private boolean loggedInElsewhere(LoginEntry entry, String site, Instant since) {
-        Instant ended = loggedIn.get(loggedInKey(entry.userId, site));
-        return ended != null && !ended.isBefore(since)
-            || entries.values().stream().filter(other -> other != entry && Objects.equals(other.userId, entry.userId) && !other.finished)
-                .filter(other -> other.pendingApproval() && other.approvalSeen || other.sentAt != null && !other.sentAt.isBefore(since))
-                .flatMap(BrowserLogins::loginSites).anyMatch(each -> LoginSites.key(each).equals(LoginSites.key(site)))
-            || cards.savedLoginUsed(entry.userId, site, since);
+    private boolean loggedInElsewhere(LoginEntry entry, Instant since) {
+        return others.movedSince(entry.userId, since)
+            || entries.values().stream().anyMatch(other -> other != entry && Objects.equals(other.userId, entry.userId) && other.mayFinish(since))
+            || cards.savedLoginUsed(entry.userId, since);
     }
 
 
-    /** 그 로그인이 끝나면 로그인되는 사이트다. 원래 사이트와, 간편 로그인이면 계정 사이트다. */
-    private static Stream<String> loginSites(LoginEntry entry) {
-        return Stream.of(entry.site, entry.valuesSite()).filter(site -> site != null && !site.isEmpty()).distinct();
-    }
-
-
-    private static String loggedInKey(Long userId, String site) {
-        return userId + ":" + LoginSites.key(site);
+    /** 간편인증이 승인을 기다리기 시작했거나 끝났다. */
+    @EventListener
+    public void simpleAuthMoved(SimpleAuthMoved moved) {
+        others.simpleAuthMoved(moved, clock.instant());
     }
 
 
@@ -627,6 +622,8 @@ public class BrowserLogins {
         String filledSite = entry.workingSite();
         String filledHost = entry.working().loginHost();
         Instant sentAt = clock.instant();
+        // 넣은 뒤의 고리가 도는 동안에도 다른 카드가 이 카드가 값이나 번호를 낸 것을 알게 넣기 전에 적는다
+        entry.filledAt = sentAt;
         int returns = entry.provider == null ? 0 : entry.provider.returns;
         Judged filled = loginFill.fill(entry, values).orElseGet(() -> fillUnjudged(entry, values));
         entry.shown = null;
@@ -1143,7 +1140,7 @@ public class BrowserLogins {
             }
         });
         closed.values().removeIf(at -> at.isBefore(cutoff));
-        loggedIn.values().removeIf(at -> at.isBefore(cutoff));
+        others.forgetBefore(cutoff);
         cleanup.retry(driver, steps);
     }
 
@@ -1217,13 +1214,12 @@ public class BrowserLogins {
         }
         entry.reportKept(keepRecords);
         SaveOutcome outcome = SaveOutcome.UNAVAILABLE;
-        List<String> sites = loginSites(entry).toList();
         try {
             outcome = cards.save(entry);
             cards.saveClosed(entry);
             cards.rememberMethod(entry);
         } finally {
-            sites.forEach(site -> loggedIn.put(loggedInKey(entry.userId, site), clock.instant()));
+            others.ended(entry.userId, clock.instant());
             entry.notice = outcome.notice().orElse(null);
             entry.step = LoginStep.DONE;
             entry.finished = true;

@@ -45,6 +45,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthMoved;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import com.bifos.assistant.browser.login.application.port.LoginCardBlocks;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
@@ -59,6 +60,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -95,7 +97,25 @@ class LoginValueSavingTest {
     private final LoginSubmitWatch watcher = mock(LoginSubmitWatch.class);
     private final LoginScreens elements = mock(LoginScreens.class);
     private final JudgeDoubles judge = new JudgeDoubles();
-    private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    private Instant now = NOW;
+    private final Clock clock = new Clock() {
+        @Override
+        public ZoneOffset getZone() {
+            return ZoneOffset.UTC;
+        }
+
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    };
     private final LoginTab tab = new LoginTab("LOGIN1", HOST, () -> {
     }, LOGIN, STUCK, "https://www.example.com/work");
     private LoginCards cards;
@@ -981,6 +1001,15 @@ class LoginValueSavingTest {
 
     /** 카드로 아이디와 비밀번호를 사이트에 내고 {@code answer} 로 판단된 화면을 보는 진행 기록이다. */
     private LoginEntry sentByCard(UUID key, String answer) {
+        return sentByCard(key, answer, null, NOW);
+    }
+
+
+    /** {@code only} 가 있으면 그 칸만 {@code at} 에 낸다. */
+    private LoginEntry sentByCard(UUID key, String answer, String only, Instant at) {
+        now = at;
+        LoginValues sending = only == null ? values()
+            : new LoginValues(new HashMap<>(Map.of(only, bytes("username".equals(only) ? "a" : "first-secret"))));
         LoginForm.Progress sent = new LoginForm.Progress(HOST, Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"), false);
         when(driver.fill(eq(BROWSER), eq(tab), any(), any(), any())).thenReturn(new Judged(LoginStep.UNKNOWN, form(), sent, true));
         when(driver.judge(eq(BROWSER), eq(tab), any())).thenReturn(new Judged(LoginStep.UNKNOWN, form(), sent));
@@ -992,9 +1021,12 @@ class LoginValueSavingTest {
             entry.judgeOrigin = ORIGIN;
             entry.site = SITE;
             entry.tab = tab;
-            logins.fillAndApply(entry, BROWSER, values(), NOW);
+            // 앞 제출 뒤의 판단에는 넣을 칸이 없다. 새 화면으로 보고 넣게 한다
+            entry.shown = null;
+            logins.fillAndApply(entry, BROWSER, sending, at);
         } finally {
             entry.lock.unlock();
+            now = NOW;
         }
         assertThat(entry.current.state()).isEqualTo(ReceivedLogin.State.SUBMITTED);
         return entry;
@@ -1035,16 +1067,18 @@ class LoginValueSavingTest {
 
 
     @ParameterizedTest
-    @CsvSource({"example.com, false, false", "example.com, true, false", "other.example.org, false, true"})
-    @DisplayName("카드 값의 결과를 보기 전에 다른 대화의 카드가 같은 사이트의 로그인을 끝내면 그 카드가 닫혔어도 저장하지 않고, 다른 사이트의 로그인이면 저장한다")
-    void otherCardFinishedFirst(String site, boolean closed, boolean stores) {
+    @CsvSource({"example.com, 0, false, false", "example.com, 0, true, false", "other.example.org, 0, false, false", "example.com, -1, false, true"})
+    @DisplayName("카드 값의 결과를 보기 전에 다른 대화의 카드가 어느 사이트든 로그인을 끝내면 그 카드가 닫혔어도 저장하지 않고, 값을 내기 전에 끝난 로그인이면 저장한다")
+    void otherCardFinishedFirst(String site, int secondsAfter, boolean closed, boolean stores) {
         LoginEntry entry = sentByCard(UUID.randomUUID(), BOT);
         UUID otherKey = UUID.randomUUID();
         LoginEntry other = logins.lockedLoginEntry(BROWSER, otherKey);
         other.lock.unlock();
         other.site = site;
         other.tab = tab;
+        now = NOW.plusSeconds(secondsAfter);
         logins.finish(other);
+        now = NOW;
         if (closed) {
             logins.end(otherKey, true);
         }
@@ -1074,11 +1108,94 @@ class LoginValueSavingTest {
 
 
     @ParameterizedTest
+    @CsvSource({"CODE, -5, false", "UNKNOWN, -5, false", "CREDENTIALS, -5, true", "CREDENTIALS, 0, false", "WRONG, -5, true"})
+    @DisplayName("값을 낸 다른 카드가 번호를 기다리거나 결과를 모르는 채 열려 있으면 저장하지 않고, 앞서 내고 비밀번호를 다시 묻는 화면에 머물면 저장한다")
+    void otherCardStillGoing(LoginStep step, int filledAfter, boolean stores) {
+        LoginEntry entry = sentByCard(UUID.randomUUID(), BOT);
+        LoginEntry other = logins.lockedLoginEntry(BROWSER, UUID.randomUUID());
+        other.lock.unlock();
+        other.site = "other.example.org";
+        other.tab = tab;
+        other.step = step;
+        other.filledAt = NOW.plusSeconds(filledAfter);
+
+        logins.finish(entry);
+
+        verifyConfirmed(stores ? 1 : 0, SITE);
+    }
+
+
+    @Test
+    @DisplayName("값을 넣은 뒤 화면을 따라가는 동안에도 다른 카드는 이 카드가 값을 낸 것을 안다")
+    void fillingIsSeenWhileFollowing() {
+        List<Boolean> seen = new ArrayList<>();
+        followed = each -> seen.add(each.mayFinish(NOW));
+
+        sentByCard(UUID.randomUUID(), BOT);
+
+        assertThat(seen).containsOnly(true).isNotEmpty();
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"waiting, false", "ended, false", "before, true"})
+    @DisplayName("값을 낸 뒤 다른 대화의 간편인증이 승인을 기다리거나 끝났으면 저장하지 않고, 값을 내기 전에 끝났으면 저장한다")
+    void simpleAuthMovedFirst(String when, boolean stores) {
+        now = NOW.minusSeconds(5);
+        logins.simpleAuthMoved(new SimpleAuthMoved(OWNER, "other.example.org", true));
+        if ("before".equals(when)) {
+            logins.simpleAuthMoved(new SimpleAuthMoved(OWNER, "other.example.org", false));
+        }
+        now = NOW;
+        LoginEntry entry = sentByCard(UUID.randomUUID(), BOT);
+        if ("ended".equals(when)) {
+            logins.simpleAuthMoved(new SimpleAuthMoved(OWNER, "other.example.org", false));
+        }
+
+        logins.finish(entry);
+
+        verifyConfirmed(stores ? 1 : 0, SITE);
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"true, false", "false, true"})
+    @DisplayName("아이디를 먼저 낸 로그인에서 비밀번호를 내기 전에 사람이 원격 화면에 입력했으면 두 값이 한 쌍인지 몰라 저장하지 않고, 입력이 없었으면 저장한다")
+    void typedBetweenNameAndPassword(boolean typed, boolean stores) {
+        UUID key = UUID.randomUUID();
+        sentByCard(key, BOT, "username", NOW.minusSeconds(10));
+        screenInput = typed ? Optional.of(NOW.minusSeconds(5)) : Optional.empty();
+        LoginEntry entry = sentByCard(key, BOT, "password", NOW);
+        assertThat(entry.submits).as("아이디와 비밀번호를 따로 넣었다").isEqualTo(2);
+        assertThat(entry.current.whole()).isTrue();
+
+        logins.finish(entry);
+
+        verifyConfirmed(stores ? 1 : 0, SITE);
+    }
+
+
+    @Test
+    @DisplayName("사이트가 받아들인 앞 값을 지우고 새로 시작하면 받아들였다는 기록도 함께 지워, 새 값의 결과를 모르면 저장하지 않는다")
+    void startingOverForgetsAcceptance() {
+        LoginEntry entry = sentByCard(UUID.randomUUID(), CODE);
+        entry.startedOver();
+        entry.step = LoginStep.HUMAN;
+        entry.submittedByCard(JudgeDoubles.sent(SITE, HOST, "a", "other-secret", NOW), NOW);
+
+        entry.choseOtherWay();
+        logins.finish(entry);
+
+        verifyConfirmed(0, SITE);
+    }
+
+
+    @ParameterizedTest
     @ValueSource(booleans = {true, false})
     @DisplayName("카드 값의 결과를 보기 전에 저장한 로그인의 자동 로그인이 끝났으면 카드 값을 확인된 값으로 저장하지 않고, 없었으면 저장한다")
     void savedLoginFinishedFirst(boolean used) {
         LoginEntry entry = sentByCard(UUID.randomUUID(), BOT);
-        when(saved.usedSince(OWNER, SITE, NOW)).thenReturn(used);
+        when(saved.usedSince(OWNER, NOW)).thenReturn(used);
 
         logins.finish(entry);
 

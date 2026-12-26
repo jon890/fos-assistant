@@ -513,12 +513,12 @@ public class LoginCards {
     }
 
 
-    /** 그때 뒤에 저장한 로그인으로 그 사이트의 로그인을 마쳤는가. 자동 로그인은 카드의 진행 기록에 남지 않아 저장소의 기록으로 본다. 읽지 못하면 알 수 없어 참이다. */
-    boolean savedLoginUsed(Long userId, String site, Instant since) {
+    /** 그때 뒤에 저장한 로그인으로 어느 사이트든 로그인을 마쳤는가. 자동 로그인은 카드의 진행 기록에 남지 않아 저장소의 기록으로 본다. 읽지 못하면 알 수 없어 참이다. */
+    boolean savedLoginUsed(Long userId, Instant since) {
         try {
-            return savedLogins.usedSince(userId, site, since);
+            return savedLogins.usedSince(userId, since);
         } catch (RuntimeException ex) {
-            log.warn("card login could not read saved login use site={} cause={}", site, FailureCause.trace(ex));
+            log.warn("card login could not read saved login use cause={}", FailureCause.trace(ex));
             return true;
         }
     }

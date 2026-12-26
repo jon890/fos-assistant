@@ -285,9 +285,9 @@ public class LoginApprovals {
         entry.humanPressed = null;
         logins.pressing(entry);
         PressOutcome outcome = elements.attempt(entry.browserKey, tab, pick.doc(), pick.element());
-        if (outcome != PressOutcome.NOT_SENT && pick.use() == ButtonUse.CODE_LOGIN) {
-            // 이제부터는 비밀번호가 아니라 인증번호로 하는 로그인이다. 눌렸는지 모를 때도 앞서 낸 값을 이 로그인을 끝낸 값으로 보지 않는다
-            entry.choseCodeLogin();
+        if (outcome != PressOutcome.NOT_SENT && (pick.use() == ButtonUse.CODE_LOGIN || pick.use() == ButtonUse.OTHER_METHOD)) {
+            // 이제부터는 앞서 낸 비밀번호가 아니라 인증번호나 다른 방법으로 하는 로그인이다. 눌렸는지 모를 때도 앞서 낸 값을 이 로그인을 끝낸 값으로 보지 않는다
+            entry.choseOtherWay();
         }
         if (outcome != PressOutcome.NOT_SENT && entry.step == LoginStep.CODE) {
             // 사람이 고른 인증번호 요청이다. 눌렸는지 모를 때도 요청한 것으로 적어, 다음 아이디나 비밀번호 제출까지 서버가 바뀐 화면의 요청 단추를 스스로 누르지

@@ -488,6 +488,8 @@ class SavedLoginsTest {
         Instant used = viaProvider.lastUsedAt();
         assertThat(savedLogins.usedSince(owner, "coupang.com", used.minusSeconds(1))).as("간편 로그인으로 끝난 로그인도 그 사이트의 성공이다").isTrue();
         assertThat(savedLogins.usedSince(owner, "coupang.com", used.plusSeconds(60))).isFalse();
+        assertThat(savedLogins.usedSince(owner, used.minusSeconds(1))).as("어느 사이트든 마친 로그인이 있다").isTrue();
+        assertThat(savedLogins.usedSince(owner, used.plusSeconds(60))).isFalse();
         assertThat(savedLogins.usedSince(owner, "wanted.co.kr", used.minusSeconds(1))).as("저장한 로그인이 없는 사이트").isFalse();
         savedLogins.recordValuesUsed(owner, "coupang.com");
         assertThat(repository.findByUserIdAndSite(owner, "coupang.com").orElseThrow().status()).as("REQ39: 그 값으로 로그인이 되면 쓸 수 있음")

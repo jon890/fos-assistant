@@ -258,9 +258,9 @@ class LoginApprovalsTest {
 
 
     @ParameterizedTest
-    @CsvSource({"human, code_login, false", "human, other_method, true", "approval, code_login, true"})
-    @DisplayName("사람 확인 카드에서 인증번호로 로그인하기를 누르고 끝나면 앞서 낸 값을 확인된 값으로 저장하지 않고, 다른 단추이거나 사이트가 이미 값을 받아들인 승인 화면이면 저장한다")
-    void codeLoginLeavesOutEarlierValues(String stage, String use, boolean stores) {
+    @CsvSource({"human, code_login, false", "human, other_method, false", "human, continue, true", "approval, other_method, true", "approval, code_login, true"})
+    @DisplayName("사람 확인 카드에서 인증번호로 로그인하기나 다른 방법으로 인증하기를 누르고 끝나면 앞서 낸 값을 확인된 값으로 저장하지 않고, 이어 가기 단추이거나 사이트가 이미 값을 받아들인 승인 화면이면 저장한다")
+    void otherWayLeavesOutEarlierValues(String stage, String use, boolean stores) {
         UUID key = UUID.randomUUID();
         settled(key, approvalDigest(5, OTHER),
             "{\"login\": true, \"stage\": \"" + stage + "\", \"guide\": [0], \"buttons\": [{\"n\": 2, \"use\": \"" + use + "\"}]}");

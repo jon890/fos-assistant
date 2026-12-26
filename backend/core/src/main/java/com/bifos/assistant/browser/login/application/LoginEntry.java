@@ -128,12 +128,12 @@ final class LoginEntry {
     BooleanSupplier taken = () -> false;
     /** 사람이 원격 화면에 마지막으로 입력한 시각을 읽는다({@link ProviderSteps#screenInput}). 카드의 진행 기록에만 붙인다. 붙이지 않았으면 알 수 없는 것이라 null 이다. */
     Supplier<Optional<Instant>> screenInput;
-    /** 그때 뒤에 같은 브라우저의 다른 로그인이 이 로그인의 사이트에서 값을 냈거나 끝났는가. 카드의 진행 기록에만 붙인다. */
+    /** 그때 뒤에 같은 브라우저의 다른 로그인이 끝났거나 아직 끝날 수 있는가. 카드의 진행 기록에만 붙인다. */
     Predicate<Instant> otherLogin = since -> false;
-    /** 카드로 낸 {@link #current} 를 사이트에 넣은 때다. 받은 때와 달리 다시 넣을 때마다 바뀐다. 원격 화면에서 받은 값이면 null 이다. */
-    volatile Instant sentAt;
-    /** 카드로 낸 값을 사이트가 받아들인 단계를, 다른 곳의 입력이나 로그인보다 먼저 보았다. 그 뒤의 인증은 어디에서 마쳐도 그 값으로 끝난 로그인이다. */
-    private boolean sentAccepted;
+    /** 카드로 낸 {@link #current} 를 사이트에 넣은 기록이다. 값과 함께 바꾸고 지운다. 낸 값이 없거나 원격 화면에서 받은 값이면 null 이다. */
+    private CardFill cardFill;
+    /** 이 카드가 값이나 번호를 사이트에 마지막으로 넣기 시작한 때다. 다른 카드가 잠금 없이 읽는다. */
+    volatile Instant filledAt;
     /** 기억한 간편 로그인 단추의 글이다. 다시 로그인이나 접힌 단추를 펼칠 때 판단에 맥락으로 준다. 없으면 null 이다. */
     String remembered;
     /** 사람이 「다 했어요」 로 원격 화면을 돌려준 횟수다. 판단의 키에 들어가, 사람이 만진 화면에 앞 판단을 다시 쓰지 않게 한다. */
@@ -352,7 +352,7 @@ final class LoginEntry {
     private boolean valuesDoubted;
     /** 사이트가 아이디와 비밀번호를 받아들인 뒤에만 나오는 단계다. {@code HUMAN} 은 퍼즐처럼 값을 확인하기 전의 화면도 담아 {@link #accepted} 가 따로 본다. */
     /** 저장한 아이디와 비밀번호를 사이트가 받아들인 뒤에 나오는 판단의 단계다. */
-    private static final Set<JudgeStage> PASSED = Set.of(JudgeStage.CODE, JudgeStage.QUESTION, JudgeStage.CONSENT, JudgeStage.ACCOUNT, JudgeStage.APPROVAL);
+    private static final Set<JudgeStage> PASSED = Set.of(JudgeStage.CODE, JudgeStage.QUESTION, JudgeStage.CONSENT, JudgeStage.APPROVAL);
     private static final Set<LoginStep> ACCEPTED = Set.of(LoginStep.CODE, LoginStep.QUESTION, LoginStep.CONSENT);
     /** 사람이 보낸 값을 받은 요청이 잠금을 쥐고 판단하거나 넣는 중이다. 그 사이의 카드 읽기는 바쁨 대신 판단 중을 받는다. */
     volatile boolean submitting;
@@ -675,7 +675,7 @@ final class LoginEntry {
      */
     private void passReturned() {
         if (awaitsAnswer()) {
-            answerReturned(typedSince(current.at()) ? ReceivedLogin.State.WRONG : ReceivedLogin.State.SUBMITTED);
+            answerReturned(typedSince(cardFill != null && cardFill.namedAt().isBefore(current.at()) ? cardFill.namedAt() : current.at()) ? ReceivedLogin.State.WRONG : ReceivedLogin.State.SUBMITTED);
         }
     }
 
@@ -684,28 +684,30 @@ final class LoginEntry {
     void passOnceAccepted() {
         if (accepted()) {
             passReturned();
-            sentAccepted |= sentAt != null && !endedElsewhere();
+            if (cardFill != null && !cardFill.accepted() && !endedElsewhere()) {
+                cardFill = cardFill.acceptedBySite();
+            }
         }
     }
 
 
-    /** 카드로 값을 넣은 뒤 사람이 원격 화면에 입력했거나 다른 로그인이 같은 사이트에서 움직였는가. 참이면 어느 값으로 끝난 로그인인지 알 수 없다. */
+    /** 카드로 값을 넣은 뒤 사람이 원격 화면에 입력했거나 다른 로그인이 움직였는가. 참이면 어느 값으로 끝난 로그인인지 알 수 없다. 이어받은 아이디는 그 뒤에 바뀌었을 수 있어 낸 때부터 본다. */
     private boolean endedElsewhere() {
-        return typedSince(sentAt) || otherLogin.test(sentAt);
+        return typedSince(cardFill.namedAt()) || otherLogin.test(cardFill.at());
     }
 
 
     /** 로그인이나 계정 단계가 끝났다. 카드로 낸 값으로 끝났는지 알 수 없으면 틀린 값으로 확정해 저장하지 않는다. */
     private void refuseUnsure() {
-        if (current != null && current.state() == ReceivedLogin.State.SUBMITTED && sentAt != null && !sentAccepted && endedElsewhere()) {
+        if (current != null && current.state() == ReceivedLogin.State.SUBMITTED && cardFill != null && !cardFill.accepted() && endedElsewhere()) {
             answer(ReceivedLogin.State.WRONG);
         }
     }
 
 
-    /** 사람이 카드에서 인증번호로 로그인하기를 골랐다. 사이트가 앞서 낸 값을 받아들인 것을 보지 못했으면 그 값과 넣은 저장값은 이 로그인을 끝낸 값이 아니다. */
-    synchronized void choseCodeLogin() {
-        if (accepted() || sentAccepted) {
+    /** 사람이 카드에서 인증번호나 다른 방법으로 로그인하기를 골랐다. 사이트가 앞서 낸 값을 받아들인 것을 보지 못했으면 그 값과 넣은 저장값은 이 로그인을 끝낸 값이 아니다. */
+    synchronized void choseOtherWay() {
+        if (accepted() || cardFill != null && cardFill.accepted()) {
             return;
         }
         refuseReturned();
@@ -1340,6 +1342,7 @@ final class LoginEntry {
     void dropCurrent() {
         Optional.ofNullable(current).ifPresent(ReceivedLogin::wipe);
         current = null;
+        cardFill = null;
     }
 
 
@@ -1387,16 +1390,36 @@ final class LoginEntry {
         }
         ReceivedLogin before = current;
         current = login.after(before);
-        sentAt = null;
-        sentAccepted = false;
+        cardFill = null;
         Optional.ofNullable(before).ifPresent(ReceivedLogin::wipe);
     }
 
 
     /** 카드로 받은 값을 사이트에 넣고 제출했다. {@link #submitted} 와 같고, 넣은 때를 적어 뒤에 다른 곳에서 끝난 로그인인지 본다. */
     void submittedByCard(ReceivedLogin login, Instant sent) {
+        CardFill fill = CardFill.of(sent, login.username() == null ? inheritedNameAt(login.site()) : null);
         submitted(login);
-        sentAt = sent;
+        cardFill = fill;
+    }
+
+
+    /** 비밀번호만 낸 값이 이어받을 아이디를 낸 때다. 이어받을 아이디가 없으면 null 이다. */
+    private Instant inheritedNameAt(String site) {
+        if (current != null && current.from(site) && current.username() != null) {
+            return cardFill != null ? cardFill.namedAt() : current.at();
+        }
+        return provider == null ? null
+            : provider.received().filter(row -> row.from(site) && row.username() != null).map(ReceivedLogin::at).findFirst().orElse(null);
+    }
+
+
+    /**
+     * 이 카드의 로그인이 그때 뒤에 끝났거나 앞으로 끝날 수 있는가. 다른 카드가 묻는다. 그때나 그 뒤에 값을 냈거나, 낸 값의 결과를 아직 모르거나, 승인이나 번호를 기다리면
+     * 참이다. 아이디와 비밀번호를 다시 묻는 화면에 머물면 사람이 새로 내야 끝나므로 거짓이다.
+     */
+    boolean mayFinish(Instant since) {
+        Instant filled = filledAt;
+        return !finished && (accepted() || filled != null && (!filled.isBefore(since) || !asksValues(step)));
     }
 
 
