@@ -557,25 +557,17 @@ class TaskKnowledgeAdminApiTest {
 
 
     @Test
-    @DisplayName("브라우저 공통 요령과 로그인 값을 저장하지 않기로 정한 사이트는 관리자도 지울 수 없다")
-    void refusesToDeleteProtectedPlaybooks() throws Exception {
+    @DisplayName("브라우저 공통 요령은 관리자도 지울 수 없다")
+    void refusesToDeleteCommonPlaybook() throws Exception {
         String base = "/api/v1/admin/task-knowledge/playbooks/";
         TestPlaybookData.seedCommon(jdbc);
-        var files = new LinkedHashMap<>(exampleFiles());
-        files.computeIfPresent(PlaybookFormat.MAIN, (path, main) -> main.replace("domains:", "login_values: never\ndomains:"));
-        Map<String, Integer> revisionsRead = new LinkedHashMap<>();
-        files.keySet().forEach(path -> revisionsRead.put(path, 1));
         try {
             assertThat(call(admin, "POST", base + "browser/delete", Map.of("expectedRevisions", Map.of("PLAYBOOK.md", 1))).statusCode())
                 .isEqualTo(400);
             assertThat(call(admin, "GET", base + "browser?path=PLAYBOOK.md", null).statusCode()).isEqualTo(200);
-
-            assertThat(call(admin, "POST", base + "example-org", Map.of("files", files)).statusCode()).isEqualTo(204);
-            assertThat(call(admin, "POST", base + "example-org/delete", Map.of("expectedRevisions", revisionsRead)).statusCode()).isEqualTo(400);
-            assertThat(call(admin, "GET", base + "example-org?path=PLAYBOOK.md", null).statusCode()).isEqualTo(200);
         } finally {
             // 다른 테스트가 공용 사이트 목록을 그대로 보게 공통 항목도 지운다
-            jdbc.update("delete from memory where scope = 'SERVICE' and (document_key like 'example-org--file--%' or document_key like 'browser--file--%')");
+            jdbc.update("delete from memory where scope = 'SERVICE' and document_key like 'browser--file--%'");
         }
     }
 
@@ -608,7 +600,7 @@ class TaskKnowledgeAdminApiTest {
 
 
     @Test
-    @DisplayName("지금 형식 규칙에 맞지 않는 옛 원문도 지울 수 있고, 그때도 로그인 값을 저장하지 않는다는 표시가 있으면 막는다")
+    @DisplayName("지금 형식 규칙에 맞지 않는 옛 원문도 지울 수 있다")
     void deletesSiteThatNoLongerMatchesFormat() throws Exception {
         String url = "/api/v1/admin/task-knowledge/playbooks/example-org";
         var files = exampleFiles();
@@ -616,15 +608,9 @@ class TaskKnowledgeAdminApiTest {
         files.keySet().forEach(path -> revisionsRead.put(path, 1));
         String owned = "document_key like 'example-org--file--%'";
         String change = "update memory set content = ? where scope = 'SERVICE' and document_key = ?";
-        String main = PlaybookFormat.documentKey("example-org", PlaybookFormat.MAIN);
         try {
             assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
             jdbc.update(change, "절 제목이 없는 옛 원문", PlaybookFormat.documentKey("example-org", "references/blocks.md"));
-            jdbc.update(change, files.get(PlaybookFormat.MAIN).replace("domains:", "login_values: never\ndomains:"), main);
-            var refused = body(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)), 400);
-            assertThat(refused.path("message").asString()).contains("로그인 값을 저장하지 않기로");
-
-            jdbc.update(change, files.get(PlaybookFormat.MAIN), main);
             assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)).statusCode()).isEqualTo(204);
             assertThat(jdbc.queryForObject("select count(*) from memory where " + owned, Integer.class)).isZero();
         } finally {

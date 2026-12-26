@@ -24,18 +24,21 @@ const FAILURES = {
   })),
 };
 
-for (const way of Object.keys(LARGE_TEXT_WAYS) as LargeTextWay[])
-  for (const [name, urls] of Object.entries(SCREENS))
-    test(`${way}: ${name} 화면의 메뉴 이름과 단추 글자가 360px 에서 잘리지 않고 가로로 넘치지 않는다`, async ({
-      page,
-    }) => {
-      test.setTimeout(120_000);
-      await page.setViewportSize({ width: 360, height: 800 });
-      await page.route("**/api/admin/overview/failures", (route) =>
-        route.fulfill({ json: FAILURES }),
-      );
-      for (const url of urls) {
-        await openScreen(page, url);
-        expect.soft(await largeTextProblems(page, way), url).toEqual([]);
-      }
-    });
+// 재고 나면 화면을 되돌리므로, 화면은 한 번만 열고 글자를 키우는 두 가지 길을 이어서 잰다.
+for (const [name, urls] of Object.entries(SCREENS))
+  test(`글자를 200% 로 키우거나 큰 글자 팩을 써도 ${name} 화면의 메뉴 이름과 단추 글자가 360px 에서 잘리지 않고 가로로 넘치지 않는다`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.route("**/api/admin/overview/failures", (route) =>
+      route.fulfill({ json: FAILURES }),
+    );
+    for (const url of urls) {
+      await openScreen(page, url);
+      for (const way of Object.keys(LARGE_TEXT_WAYS) as LargeTextWay[])
+        expect
+          .soft(await largeTextProblems(page, way), `${way}: ${url}`)
+          .toEqual([]);
+    }
+  });

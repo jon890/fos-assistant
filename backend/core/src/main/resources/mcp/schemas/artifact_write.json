@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "properties": {
+    "conversation_id": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string"
+    },
+    "content": {
+      "type": "string"
+    },
+    "source_url": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "path"
+  ],
+  "oneOf": [
+    {
+      "not": {
+        "required": [
+          "source_url"
+        ]
+      },
+      "required": [
+        "content"
+      ]
+    },
+    {
+      "not": {
+        "required": [
+          "content"
+        ]
+      },
+      "required": [
+        "source_url"
+      ]
+    }
+  ]
+}

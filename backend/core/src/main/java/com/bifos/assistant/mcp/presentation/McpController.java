@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.tool.artifact.application.McpArtifactTool;
+import com.bifos.assistant.mcp.tool.artifact.application.dto.ArtifactWriteArguments;
 import com.bifos.assistant.mcp.tool.knowledge.application.LinkedRecordWrites;
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryKindsTool;
 import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
@@ -7,7 +9,6 @@ import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
-import com.bifos.assistant.mcp.plan.application.McpAskReplyTool;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
@@ -24,7 +25,6 @@ import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpTaskTools;
 import com.bifos.assistant.mcp.application.McpAskTool;
-import com.bifos.assistant.mcp.application.McpWorkTools;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
@@ -75,13 +75,11 @@ public class McpController {
 
     private final McpToolService tools;
     private final WorkMembership workMembership;
-    private final McpArtifactCalls artifactCalls;
     private final McpCallerResolver callers;
     private final McpApprovalResumeTool approvalResume;
     private final McpTaskCalls taskCalls;
     private final LinkedRecordWrites linkedRecords;
     private final McpBrowserTabCalls browserTabs;
-    private final McpWorkCalls workCalls;
     private final McpAskCalls askCalls;
     private final McpPaymentCalls paymentCalls;
     private final McpToolRegistry registry;
@@ -97,17 +95,10 @@ public class McpController {
     /** 아직 등록부로 옮기지 않은 도구의 이름과 그 처리다. 새 도구를 여기에 더하지 않는다(ADR-20261225 / mcp-tool-registry). */
     private Map<String, ToolHandler> handlers() {
         Map<String, ToolHandler> common = Map.ofEntries(
-            Map.entry(McpToolService.ARTIFACT_WRITE, (caller, id, args) -> artifactCalls.writeArtifact(caller, id, args)),
-            Map.entry(McpToolService.AGENT_LIST, this::listAgents),
-            Map.entry(McpWorkTools.STATUS, (caller, id, args) -> workCalls.status(caller, id, args)),
-            Map.entry(McpWorkTools.DELEGATE, (caller, id, args) -> workCalls.delegate(caller, id, args)),
-            Map.entry(McpWorkTools.DELEGATE_STEPS, (caller, id, args) -> workCalls.delegateSteps(caller, id, args)),
             Map.entry(McpAskTool.NAME, (caller, id, args) -> askCalls.ask(caller, id, args)),
-            Map.entry(McpAskReplyTool.NAME, (caller, id, args) -> askCalls.answer(caller, id, args)),
             Map.entry(McpPaymentTools.HANDOFF, (caller, id, args) -> paymentCalls.handoff(caller, id, args)),
             Map.entry(McpPaymentTools.OLD_HANDOFF, (caller, id, args) -> paymentCalls.oldHandoff(id)),
             Map.entry(McpPaymentTools.REPORT, (caller, id, args) -> paymentCalls.report(caller, id, args)),
-            Map.entry(McpWorkTools.STOP, (caller, id, args) -> workCalls.stop(caller, id, args)),
             Map.entry(McpApprovalResumeTool.NAME, (caller, id, args) -> validated(id, args,
                 McpDtos.ApprovalResumeArguments::from, value -> value.pointsMode() != null || value.cardId() != null
                     ? this.approvalResume.suggestPurchase(caller, value.offer(), value.pointsMode(), value.cardId())
@@ -355,7 +346,7 @@ public class McpController {
             return check.conversationId() != null
                 && check.conversationId().equals(caller.originExecution().conversationId());
         }
-        return !McpToolService.ARTIFACT_WRITE.equals(toolName) || McpArtifactCalls.allowedOnCheckConversation(
+        return !McpArtifactTool.NAME.equals(toolName) || ArtifactWriteArguments.allowedOnCheckConversation(
             check.conversationId(), caller.originExecution().conversationId(), arguments,
             id -> checkGuard.isCheckConversation(check, id));
     }
@@ -375,14 +366,5 @@ public class McpController {
         } catch (ApiException ex) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-    }
-
-
-    /** 인자가 없는 도구다. {@code _fos_ctx} 를 뗀 뒤 키가 하나라도 남으면 인자 오류다. */
-    private Map<String, Object> listAgents(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (!arguments.isEmpty()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        return response(id, tools.listAgents(caller));
     }
 }

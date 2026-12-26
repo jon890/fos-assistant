@@ -33,7 +33,7 @@ class ModelAnswerFieldNamesTest {
     @DisplayName("지시문과 코드에 적힌 JSON 칸에 password, secret, token 처럼 Hermes 가 값을 가리는 이름이 없다")
     void noMaskedNames() throws IOException {
         Map<String, String> found = new TreeMap<>();
-        for (String root : List.of("shared/src/main", "crypto/src/main", "core/src/main", "app/src/main")) {
+        for (String root : List.of("shared/src/main", "crypto/src/main", "user/src/main", "core/src/main", "app/src/main")) {
             try (Stream<Path> files = Files.walk(Path.of(root))) {
                 for (Path file : files.filter(path -> path.toString().endsWith(".java") || path.toString().endsWith(".txt")).toList()) {
                     Matcher matcher = FIELD.matcher(Files.readString(file));

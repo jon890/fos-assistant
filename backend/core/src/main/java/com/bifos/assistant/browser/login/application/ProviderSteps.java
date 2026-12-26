@@ -791,16 +791,11 @@ public class ProviderSteps {
         if (filled.isEmpty()) {
             return Optional.empty();
         }
-        boolean withheld = entry.fillWithheld;
         Judged last = null;
         try {
             Judged after = track(entry, browserId, deadline, count);
             Judged given = filled.get().judged();
             last = new Judged(after.step(), after.form(), moved(entry, account) ? entry.progress : given.progress(), given.submitted());
-            if (withheld) {
-                // 아이디 뒤에 저장하지 말라는 답이 나와 비밀번호를 넣지 않았다. 저장값의 실패로 적지 않는다
-                return Optional.of(last);
-            }
             // 결과는 값을 넣은 사이트에 적는다. 다른 사이트로 옮겨 간 뒤의 틀림이나 거부는 넣은 값의 결과가 아니다
             boolean elsewhere = last.step() != LoginStep.DONE && !filledSite.equals(entry.workingSite());
             Judged outcome = elsewhere ? new Judged(LoginStep.UNKNOWN, last.form(), last.progress(), last.submitted()) : last;

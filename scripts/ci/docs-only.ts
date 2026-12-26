@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// 문서만 바꾼 PR 인지 정한다. 그런 PR 은 unit 이 문서를 읽는 테스트만 돌린다.
+// 문서만 바꾼 PR 인지 정한다. 그런 PR 은 quality 의 저장소 단위 검사가 문서를 읽는 테스트만 돌린다.
 //
 //   node scripts/ci/docs-only.ts <base>  base 부터 HEAD 까지 문서만 바꿨으면 docs-only=true 를 GITHUB_OUTPUT 에 쓴다
 //
 // 규칙과 까닭은 docs/adr/ADR-20261202-ci-job-selection.md 의 「문서만 바꾼 PR」 이 갖는다.
-// unit 은 의존을 설치하지 않으므로 Node 내장 모듈만 쓴다.
+// 그런 PR 은 의존을 설치하지 않으므로 Node 내장 모듈만 쓴다.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";

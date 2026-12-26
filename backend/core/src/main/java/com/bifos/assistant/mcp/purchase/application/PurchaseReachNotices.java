@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.purchase.application;
 
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.mcp.purchase.application.dto.PurchaseReachNotice;
+import com.bifos.assistant.mcp.purchase.application.dto.PurchaseReachText;
 import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
@@ -13,7 +14,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -144,18 +144,13 @@ public class PurchaseReachNotices {
         Integer last = sources.lastPosition(caller.id());
         int position = last == null ? 0 : last + 1;
         List<ExecutionContextSource> rows = new ArrayList<>();
-        List<Map<String, Object>> items = new ArrayList<>();
+        List<PurchaseReachText.Site> items = new ArrayList<>();
         for (String site : open) {
             rows.add(ExecutionContextSource.of(caller.id(), position++, SOURCE, site, "NONE", "UNKNOWN"));
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("site", site);
-            if (farthest.get(site) != null) {
-                item.put("reached", label(farthest.get(site)));
-            }
-            items.add(item);
+            items.add(new PurchaseReachText.Site(site, farthest.get(site) == null ? null : label(farthest.get(site))));
         }
         sources.saveAllAndFlush(rows);
-        return new PurchaseReachNotice(caller.id(), List.copyOf(open), Map.of("sites", items, "instruction", INSTRUCTION));
+        return new PurchaseReachNotice(caller.id(), List.copyOf(open), new PurchaseReachText(items, INSTRUCTION));
     }
 
 

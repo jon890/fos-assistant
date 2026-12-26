@@ -276,11 +276,11 @@ READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../con
 1. 화면이 `POST /api/v1/connections/{id}` 로 칸 값을 보내면 Control Plane 이 DB 트랜잭션 밖에서 대시보드의 확인 도구(`verify.tool`)를 부른다.
 2. 통과하면 사용자 행을 잠그고 승인 줄을 정리한 뒤 연결을 `READY` 로 둔다. 값은 암호문 칸에 감싸 쓰고 비밀은 앞부분만 저장한다.
 3. 화면이 `PUT /api/v1/agents/{code}/connections/{connectorId}` 로 붙이면 사용자 행과 에이전트 행을 잠그고 주인, `PRIVATE`, 연결 `READY` 를 확인한 뒤 대시보드에 `PUT /api/connectors` 로 bind vault 와 값 받기 주소를 보낸다.
-4. 뗀 기록에 없는 새 서버 이름을 더했으면 대시보드가 `reload_pending` 을 답한다. 바인딩은 `PENDING` 이고 반영 예정 시각을 적는다. 공유 gateway 의 MCP 설정 맞추기가 새 서버를 연결하고, 예정 시각이 지나면 Control Plane 이 설치를 다시 보내 상태와 MCP probe 를 본 뒤 `READY` 로 둔다.
-5. 이미 있던 서버가 바뀌었거나 뗀 이름을 다시 붙였으면 대시보드가 `restart_required` 를 답한다. 바인딩은 `PENDING`, 재시작 대기이고 Control Plane 이 그 서버만 껐다 켠다(fos-ctx 변경이면 재시작 감지). 설치를 다시 보내 상태와 MCP probe 를 본 뒤 `READY` 로 둔다.
+4. 새 서버 이름을 더했거나 뗀 이름을 다시 붙였으면 대시보드가 `reload_pending` 을 답한다. 바인딩은 `PENDING` 이고 반영 예정 시각을 적는다. 공유 gateway 의 MCP 설정 맞추기가 그 서버를 연결하고, 예정 시각이 지나면 Control Plane 이 설치를 다시 보내 상태와 MCP probe 를 본 뒤 `READY` 로 둔다.
+5. 이미 있던 서버가 바뀌었으면 대시보드가 `restart_required` 를 답한다. 바인딩은 `PENDING`, 재시작 대기이고 Control Plane 이 그 서버만 껐다 켠다(fos-ctx 변경이면 재시작 감지). 설치를 다시 보내 상태와 MCP probe 를 본 뒤 `READY` 로 둔다.
 6. 화면이 `DELETE /api/v1/agents/{code}/connections/{connectorId}` 로 떼면 그 에이전트가 판정한 `PENDING` 승인 줄을 끝내고 대시보드에 `enabled false` 를 보낸 뒤 204 를 준다. 다음 실행부터 그 도구가 막힌다.
 
-- 뗀 기록에 없는 새 이름을 더한 붙이기는 공유 gateway 를 재시작하지 않는다. Control Plane 이 반영 예정 시각이 지나면 스스로 확인한다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md))
+- 새 이름을 더하거나 뗀 이름을 다시 붙이는 것은 공유 gateway 를 재시작하지 않는다. Control Plane 이 반영 예정 시각이 지나면 스스로 확인한다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md))
 - 관리자 「다시 확인」 은 자동 반영이 실패했거나 하루 넘게 끝나지 않은 바인딩에만 쓴다. 자세한 흐름은 「껐다 켜기」, 「재시작 감지」, 「관리자 알림」 이 갖는다
 - 바인딩이 `READY` 가 되기 전의 호출은 판정이 `NOT_READY` 로 막는다. 그 에이전트의 다른 도구는 그대로 돈다
 
@@ -395,9 +395,14 @@ Control Plane 은 도구 목록을 직접 쓰지 않는다. 바인딩 설치가 
 운영자가 서버를 바꾸거나 지웠으면 409 다. MCP 서버 이름을 바꾸는 것은 이 재설치로 옮기지 않는다.
 조회와 실행, probe 는 늘 지금 manifest 와 맞는지 보므로 재설치 전의 낡은 정의로 실행하지 않는다.
 
-**뗀 이름을 다시 붙이면 probe 가 통과해도 재시작을 기다린다.**
-`READY` 는 probe 가 새로 띄운 프로세스에서 도구를 확인했다는 뜻이고, gateway 가 쥔 연결의 정의까지 확인한 것은 아니다.
-떼기와 다시 붙이기가 MCP 설정 맞추기 한 주기 안에 끝나면 gateway 는 이름이 계속 있다고 보고 옛 연결을 쓸 수 있다. 떼기 뒤에는 옛 정의와 비교할 수도 없다.
+**뗀 이름을 다시 붙이는 것은 새 이름처럼 반영 예정만 기다린다.**
+한 주기가 지났으면 gateway 가 옛 연결을 이미 끊었다. 한 주기 안이면 다음 맞추기가 정의가 달라진 것을 보고 옛 연결을 끊은 뒤 새로 연결한다.
+
+새로 붙인 정의는 늘 앞의 것과 다르다. 로컬 플러그인은 붙일 때마다 새로 만드는 표시를 정의의 env 에 넣고, 중계하는 원격 플러그인은 주소에 바인딩 번호가 있다.
+정의가 같으면 gateway 가 재연결에 실패해 쉬게 둔 연결이 그대로 남는다. 그때 probe 는 따로 연결해 통과하므로 `READY` 인데 비서에게 도구가 없게 된다.
+이미 붙은 바인딩을 다시 설치할 때는 표시를 바꾸지 않는다.
+
+중계하지 않는 원격 플러그인만 예외다. 정의에 표시를 넣을 자리가 없고, `.env` 에 복사한 값이 바뀌었는지도 떼면서 지워 비교할 수 없으므로 아래 "껐다 켜기" 로 반영한다.
 
 | 갈리는 지점 | 처리 |
 | --- | --- |
@@ -454,7 +459,7 @@ manifest 가 바뀐 뒤 설치가 다시 보내지지 않은 바인딩을 Contro
 
 ### 껐다 켜기
 
-이미 있던 서버의 정의나 값이 바뀐 설치와 뗀 이름을 다시 붙인 설치는 공유 gateway 를 재시작하지 않고 그 profile 의 그 서버만 껐다 켠다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md)).
+이미 있던 서버의 정의나 값이 바뀐 설치와, 중계하지 않는 원격 플러그인을 다시 붙인 설치는 공유 gateway 를 재시작하지 않고 그 profile 의 그 서버만 껐다 켠다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md)).
 `ConnectorBindingCycles` 가 반영 예정 확인과 같은 주기에 돈다. `IDLE_WAIT` 바인딩은 주인의 실행이 비거나 `assistant.connector.binding.cycle-idle-max`(10분)가 지나면 끄기 설치를 보내고, `OFF` 바인딩은 `apply-delay` 가 지나면 보통 설치로 켠다. 켠 설치의 반영 예정은 반영 예정 확인이 `READY` 로 만든다.
 도는 답을 지키는 것은 `IDLE_WAIT` 다. 끈 뒤의 `apply-delay` 는 gateway 가 옛 연결을 실제로 끊을 시간이고, 끊었는지 확인할 신호가 없어 중계하는 플러그인도 줄이지 않는다.
 단계는 보낸 요청이 아니라 설치의 답이 정하고, 자동 시도가 실패하면 실패 표시를 남기고 다시 집지 않는다. 단계 표와 실패 처리는 [연결 반영 자동화 설계](design.md) 가 갖는다.

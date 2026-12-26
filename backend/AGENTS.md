@@ -52,6 +52,8 @@ Control Plane 이다. Spring Boot 와 MySQL 을 쓴다. 버전은 `gradle/libs.v
 2. `application.dto` 의 인자 record. 필수가 아닌 칸에 `@Nullable` 이나 기본값(`@ToolField(defaults)`), 설명과 한도가 있는 칸에 `@ToolField` 를 붙인다. 칸 사이의 조건은 생성자가 `McpArgumentsRejected` 로 거절한다. 틀린 값을 인자 오류가 아니라 도구의 결과로 거절해야 하면 그 칸에 `asGiven` 을 준다. 본문을 읽고 검사하는 클래스가 따로 있는 칸은 `JsonNode` 로 받고 `@ToolField(schema)` 로 `resources/mcp/schemas/` 의 JSON Schema 를 가리킨다. 칸을 빼는 것과 `null` 의 뜻이 다르면 record 에 `@ToolBody` 를 붙여 인자 전체를 받고 생성자가 모양을 본다. 인자가 없으면 만들지 않는다.
 3. `resources/mcp/tools/<도구 이름>.md` 의 한국어 설명. 줄과 빈 줄은 빈칸 하나로 이어진다. 모델에게 줄바꿈으로 보일 곳은 글자 `\n` 으로 적는다.
 
+설정에 따라 설명이나 스키마가 달라지는 도구는 도구 클래스가 `VariableTools` 를 구현해, 지금 설정에서 이을 지시문 파일과 스키마 파일, 자리에 넣을 값을 준다. 그 설정이 꺼졌을 때 받지 않을 인자는 도구 메서드가 거절한다.
+
 결과는 record 와 상태 enum 으로 만든다. `Map` 은 컴파일되지 않거나 구조 규칙이 거절한다.
 
 옮기기가 끝나면 `mcp` 를 별도 Gradle 모듈로 뗀다(사용자 결정 2026-12-25). 그래서 다른 기능은 `mcp` 의 `port` 와 `dto` 만 쓰게 한다. `connector` 처럼 port 를 구현하는 기능이 `mcp` 를 보고, `mcp` 는 구현한 쪽을 모른다.

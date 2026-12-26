@@ -48,13 +48,6 @@ public class McpAskTool {
         + "결과 글에 질문을 다시 쓰지 않는다.";
 
     /**
-     * 기억한 선호를 맡길 때의 글이다(docs/features/agent/delegated-ask/spec.md 의 DECISION7, DECISION19 의 2026-12-18 개정). 이번 일에 맞는지는 비서가
-     * 정한다. 카드로 고른 선호도 다시 묻지 않는다. 바로 맡길 때도 같은 기준을 받게 {@link McpWorkTools} 의 두 맡기기 도구 설명에 넣는다.
-     */
-    static final String REMEMBERED_FOR_DELEGATE = "기억한 선호가 이번 일에도 맞으면 task 에 조건으로 적고 기억에서 왔다고 밝힌다. 사용자가 전에 정한 것을 다시 묻게 하지 않는다. "
-        + "이번 일에 맞는지 분명하지 않거나 사용자가 아직 정하지 않은 것만 ask_user 로 물어 정하라고 적고, 물을 말을 정리해 돌려 달라고 하지 않는다. ";
-
-    /**
      * 권장은 결정이 아니라 제안이라고 알리는 글이다. 맡긴 지시가 "답을 받기 전에 정하지 말라" 고 하면 맡은 에이전트가 권장 칸을 비워 거절받고 묻지 않고
      * 끝낸 실패가 있었다(품질 묶음 문항 {@code card-answer-becomes-recommendation}, 2026-12-11). 도구 설명과 거절 글에 함께 둔다.
      */
