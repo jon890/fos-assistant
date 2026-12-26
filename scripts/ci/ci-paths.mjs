@@ -42,12 +42,12 @@ export const RULES = [
   // 스킬 본문은 실행에 주입하므로 설명 문서와 달리 Hermes 관련 검사를 돌린다.
   [/^hermes\/.*\/skills\/.*\.md$/, ["backend", "e2e", "hermes", "quality"]],
   [
-    /^connectors\/(?!career\/)[^/]+\/(?:.*\/)?skills\/.*\.md$/,
+    /^connectors\/[^/]+\/(?:.*\/)?skills\/.*\.md$/,
     ["backend", "e2e", "hermes", "quality"],
   ],
   // Hermes 계약 문서와 커넥터 README 존재 여부는 hermes 테스트의 입력이다.
   [/^hermes\/docs\/contract\/[^/]+\.md$/, ["hermes"]],
-  [/^connectors\/(?!career\/)[^/]+\/README\.md$/, ["hermes"]],
+  [/^connectors\/[^/]+\/README\.md$/, ["hermes"]],
   [/^\.github\/CODEOWNERS$/, ["hermes"]],
 
   // 지시문의 사본과 변경 파일은 서버 이미지에 들어가 빈 DB 를 채운다. README 는 빼므로 아래의 README 규칙보다 위에 두되 이름으로 가른다.
@@ -131,8 +131,8 @@ export const RULES = [
   // 브라우저 검사가 Control Plane 을, E2E 가 Control Plane 과 web/src 를 띄운다.
   [/^backend\//, ["backend", "browser", "e2e", "quality"]],
   [/^web\//, ["web", "browser", "e2e", "quality"]],
-  // 커리어 모듈의 설치 단위(plugin/)와 로컬 실행기 소스(scripts/, config/, public/)는 hermes-python 이 검사한다.
-  [/^connectors\/career\//, ["hermes"]],
+  // 플러그인의 노트북 실행기 소스(runner/)는 hermes-python 이 검사하고 backend 테스트는 읽지 않는다.
+  [/^connectors\/[^/]+\/runner\//, ["hermes"]],
   // 플러그인 카드 검사가 실제 manifest 와 아이콘을 읽는다.
   [
     /^connectors\/[^/]+\/(assistant\.json|[^/]+\.svg)$/,

@@ -7,7 +7,7 @@
     "career-wanted-browser": {
       "title": "원티드 이력서 목록과 로그인",
       "paths": [
-        "connectors/career/plugin/"
+        "connectors/career/"
       ]
     }
   },

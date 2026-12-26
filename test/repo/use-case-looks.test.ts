@@ -25,7 +25,7 @@ type Declared = {
   steps?: unknown;
 };
 
-/** 사례를 선언한 파일과 그 사례들이다. 커리어처럼 설치 단위가 `plugin/` 아래인 모듈도 본다. */
+/** 사례를 선언한 파일과 그 사례들이다. */
 function declarations(onlyStable = false): Array<[string, Declared[]]> {
   const found: Array<[string, Declared[]]> = [
     [GENERAL, JSON.parse(readFileSync(join(ROOT, GENERAL), "utf8"))],
@@ -34,16 +34,12 @@ function declarations(onlyStable = false): Array<[string, Declared[]]> {
     withFileTypes: true,
   })) {
     if (!entry.isDirectory()) continue;
-    for (const relative of [
-      `connectors/${entry.name}/assistant.json`,
-      `connectors/${entry.name}/plugin/assistant.json`,
-    ]) {
-      if (!existsSync(join(ROOT, relative))) continue;
-      const declared = JSON.parse(readFileSync(join(ROOT, relative), "utf8"));
-      if (onlyStable && declared.tier !== "stable") continue;
-      if (Array.isArray(declared.use_cases))
-        found.push([relative, declared.use_cases]);
-    }
+    const relative = `connectors/${entry.name}/assistant.json`;
+    if (!existsSync(join(ROOT, relative))) continue;
+    const declared = JSON.parse(readFileSync(join(ROOT, relative), "utf8"));
+    if (onlyStable && declared.tier !== "stable") continue;
+    if (Array.isArray(declared.use_cases))
+      found.push([relative, declared.use_cases]);
   }
   return found;
 }

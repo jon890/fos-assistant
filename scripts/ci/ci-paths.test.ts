@@ -233,15 +233,17 @@ test("모듈 코드는 그 모듈과 그것을 띄우는 job 을 돌린다", () 
     "e2e",
     "quality",
   ]);
-  assert.deepEqual(running(["connectors/career/plugin/src/github.ts"]), [
+  assert.deepEqual(running(["connectors/career/src/github.ts"]), [
+    "backend",
+    "e2e",
+    "hermes",
+    "quality",
+  ]);
+  assert.deepEqual(running(["connectors/career/runner/plugin-local/main.ts"]), [
     "hermes",
   ]);
   assert.deepEqual(
-    running(["connectors/career/scripts/plugin-local/main.ts"]),
-    ["hermes"],
-  );
-  assert.deepEqual(
-    running(["connectors/career/scripts/agent-usage/agent_usage.py"]),
+    running(["connectors/career/runner/agent-usage/agent_usage.py"]),
     ["hermes"],
   );
   assert.deepEqual(running(["connectors/gmail/server.py"]), [
@@ -269,8 +271,8 @@ test("모듈 코드는 그 모듈과 그것을 띄우는 job 을 돌린다", () 
     "quality",
   ]);
   assert.deepEqual(
-    running(["connectors/career/plugin/agent-skills/career/SKILL.md"]),
-    ["hermes"],
+    running(["connectors/career/agent-skills/career/SKILL.md"]),
+    ["backend", "e2e", "hermes", "quality"],
   );
   assert.deepEqual(running(["hermes/docs/contract/INDEX.md"]), ["hermes"]);
   assert.deepEqual(running(["hermes/docs/contract/runs-api.md"]), ["hermes"]);
@@ -1691,8 +1693,7 @@ test("hermes job 하나가 커넥터와 Python 검사를 모두 돌리고, 하�
   const body = jobs.get("hermes-python")!;
   const checks = {
     chrome: "/usr/bin/google-chrome --version",
-    "career-local": "working-directory: connectors/career/scripts",
-    "career-plugin": "working-directory: connectors/career/plugin",
+    "career-local": "working-directory: connectors/career/runner",
     package: "check-connector-package.ts",
     entries: "bun run --cwd",
     unittest: "run-hermes-python-tests.ts",

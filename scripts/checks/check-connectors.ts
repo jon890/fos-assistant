@@ -79,7 +79,6 @@ async function main(): Promise<number> {
   }
 
   const base = join(ROOT, "connectors");
-  // 바로 아래 플러그인만 본다. 커리어처럼 플러그인을 안에 둔 서비스 전용 모듈은 CI 의 따로 된 단계가 검사한다.
   const connectors = readdirSync(base)
     .sort()
     .map((name) => join(base, name))

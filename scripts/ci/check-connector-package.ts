@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // 같은 checkout에서 생성 entry를 비우고 Docker 빌드와 runner 재빌드의 모든 파일을 비교한다.
-// 묶음에는 connectors/ 바로 아래 플러그인과 커리어 플러그인(connectors/career/plugin)이 함께 들어간다.
 // 묶음 안 자리는 저장소 경로와 달리 hermes/connectors/<id>/ 다(connectors/core/build/package.ts 의 BUNDLE_DIR).
-// 커리어 플러그인의 의존성(plugin/, scripts/)은 CI 가 이 스크립트 앞에서 설치한다.
+// 생성 파일은 플러그인의 scripts/build.ts 가 내보낸 distBuilds 이고, 그 파일이 없으면 dist/<폴더 이름>-mcp.js 하나다.
 //
 // 사용법: bun scripts/ci/check-connector-package.ts (CI 의 hermes-python job 이 부르고, 그 job 은 Node 를 준비하지 않는다)
 // 종료 코드는 처음 실패한 명령의 종료 코드다. 실패하면 생성 파일을 원래 상태로 돌린다.
@@ -13,11 +12,12 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -53,12 +53,20 @@ function copyPreserving(from: string, to: string): void {
   cpSync(from, to, { preserveTimestamps: true });
 }
 
-function main(): number {
+/** 플러그인이 dist 에 만드는 파일 이름이다. 묶음 빌더(package.ts)의 distBuilds 와 같은 규칙이다. */
+async function distNames(dir: string, name: string): Promise<string[]> {
+  const script = join(dir, "scripts/build.ts");
+  const module = existsSync(script)
+    ? await import(pathToFileURL(script).href)
+    : {};
+  return Object.keys(module.distBuilds ?? { [`${name}-mcp.js`]: null });
+}
+
+async function main(): Promise<number> {
   const work = mkdtempSync(
     join(process.env.TMPDIR || tmpdir(), "connector-package."),
   );
   const image = `fos-connector-package-check:${basename(work).toLowerCase()}`;
-  const connectors: string[] = [];
   // 생성 파일의 checkout 자리와 묶음 안 자리를 같은 순서로 둔다.
   const generated: string[] = [];
   const installed: string[] = [];
@@ -68,16 +76,17 @@ function main(): number {
   try {
     mkdirSync(join(work, "original"));
     const base = join(ROOT, "connectors");
-    for (const id of readdirSync(base).sort()) {
-      if (!existsSync(join(base, id, "assistant.json"))) continue;
-      connectors.push(id);
-      generated.push(`connectors/${id}/dist/${id}-mcp.js`);
-      installed.push(`hermes/connectors/${id}/dist/${id}-mcp.js`);
-    }
-    // 커리어의 묶음 안 자리는 assistant.json 의 id(fos-career)를 따른다.
-    for (const name of ["career-mcp.js", "career-local.js"]) {
-      generated.push(`connectors/career/plugin/dist/${name}`);
-      installed.push(`hermes/connectors/fos-career/dist/${name}`);
+    for (const name of readdirSync(base).sort()) {
+      const manifest = join(base, name, "assistant.json");
+      if (!existsSync(manifest)) continue;
+      // 묶음 안 자리는 폴더 이름이 아니라 assistant.json 의 id 를 따른다.
+      const { id } = JSON.parse(readFileSync(manifest, "utf8"));
+      // scripts/build.ts 를 읽으려면 그 플러그인의 의존성이 있어야 한다.
+      must("bun", ["install", "--cwd", join(base, name), "--frozen-lockfile"]);
+      for (const file of await distNames(join(base, name), name)) {
+        generated.push(`connectors/${name}/dist/${file}`);
+        installed.push(`hermes/connectors/${id}/dist/${file}`);
+      }
     }
     generated.forEach((file, index) => {
       const path = join(ROOT, file);
@@ -121,12 +130,9 @@ function main(): number {
     });
     // 소스에서 entry를 다시 빌드한 뒤 기존 HTTP 대역과 재현성을 검사한다.
     must(process.execPath, ["scripts/checks/check-connectors.ts"]);
-    for (const id of connectors) {
-      must("cmp", [
-        join(work, "bundle/hermes/connectors", id, "dist", `${id}-mcp.js`),
-        `connectors/${id}/dist/${id}-mcp.js`,
-      ]);
-    }
+    generated.forEach((file, index) => {
+      must("cmp", [join(work, "bundle", installed[index]), file]);
+    });
     must("bun", [
       "run",
       "connectors/core/build/package.ts",
@@ -163,4 +169,4 @@ function main(): number {
   }
 }
 
-if (import.meta.main) process.exitCode = main();
+if (import.meta.main) process.exitCode = await main();

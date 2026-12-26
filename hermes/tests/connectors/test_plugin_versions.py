@@ -19,13 +19,8 @@ CONNECTORS = REPO / "connectors"
 
 
 def repository_plugins() -> list[pathlib.Path]:
-    """`connectors/*` 의 플러그인과 `core/build/package.ts` 의 `EXTERNAL_SOURCES` 가 가리키는 플러그인이다."""
-    roots = sorted(path.parent.parent for path in CONNECTORS.glob("*/.claude-plugin/plugin.json"))
-    source = (CONNECTORS / "core/build/package.ts").read_text(encoding="utf-8")
-    declared = re.search(r"EXTERNAL_SOURCES\s*=\s*\[([^\]]*)\]", source)
-    for relative in re.findall(r'"([^"]+)"', declared.group(1) if declared else ""):
-        roots.append((CONNECTORS / relative).resolve())
-    return roots
+    """`connectors/` 바로 아래의 플러그인이다."""
+    return sorted(path.parent.parent for path in CONNECTORS.glob("*/.claude-plugin/plugin.json"))
 
 
 class PluginVersionsTest(ConnectorGateCase):

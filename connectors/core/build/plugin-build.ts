@@ -1,6 +1,7 @@
 // connectors/ 바로 아래 플러그인의 MCP entry 를 소스로 빌드한다. 플러그인마다 복사해 두지 않고 이 파일 하나를 쓴다.
 // 플러그인 root 의 src/server.ts 를 dist/<서버 이름>-mcp.js 한 파일로 묶는다. 서버 이름은 .mcp.json 의 하나뿐인 서버다.
-// 실행 파일을 여럿 만드는 플러그인(커리어)은 자기 scripts/build.ts 의 distBuilds 를 쓴다(package.ts 의 distBuilds).
+// 실행 파일을 여럿 만드는 플러그인은 자기 scripts/build.ts 가 distBuilds 를 내보내고, MCP entry 는 거기서도 이 파일의 buildBundle 로 만든다
+// (package.ts 의 distBuilds).
 //
 // 사용법: 플러그인 root 에서 bun run ../core/build/plugin-build.ts (package.json 의 build 가 부른다)
 import { readFile } from "node:fs/promises";

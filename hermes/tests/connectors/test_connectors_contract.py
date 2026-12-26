@@ -36,20 +36,37 @@ ENGLISH_LEAD_RE = re.compile(r"([A-Za-z0-9 ,'()/-]+)\.(\s|$)")
 # 대표 설명은 할 수 있는 일과 승인 범위를 쓴다. 사이트 로그인 안내는 대화 안 로그인 카드가 맡으므로 로그인 절차나
 # 로그인한 브라우저를 전제로 하는 낱말을 쓰지 않는다(docs/features/connectors/connector-tiers/design.md 의 DECISION6).
 DESCRIPTION_BANNED_WORDS = ("로그인", "내 브라우저")
+# 이미 있는 어긋남이다. 고치면 도구 설명과 화면 글이 바뀌므로 따로 고친다. 새 어긋남도, 고쳐서 사라진 줄도 실패로 알린다.
+KNOWN_GAPS = {
+    "career": [
+        *("설명이 도구 이름의 낱말을 담은 영어 요지 문장으로 시작하지 않는다: %s" % tool
+          for tool in ("check_connection", "get_github_profile", "update_github_profile")),
+        *("화면에 보일 summary 가 없거나 %d자 안의 평문이 아니다: %s" % (TOOL_SUMMARY_MAX_CHARS, tool)
+          for tool in ("check_connection", "get_github_profile", "update_github_profile")),
+    ],
+}
 
 
 def connector_dirs(connectors: pathlib.Path = CONNECTORS) -> list[pathlib.Path]:
-    """바로 아래 플러그인 디렉터리다. 안에 `plugin/assistant.json` 을 둔 서비스 전용 모듈(커리어)은 이 계약 밖이다.
+    """바로 아래 플러그인 디렉터리다.
 
     `docs/` 는 여러 플러그인에 걸친 결정을 두는 저장소 문서, `core/` 는 플러그인이 함께 쓰는 코드라 뺀다.
     """
     return sorted(p for p in connectors.iterdir()
-                  if p.is_dir() and not p.name.startswith(".") and p.name not in ("docs", "core")
-                  and ((p / "assistant.json").exists() or not (p / "plugin/assistant.json").is_file()))
+                  if p.is_dir() and not p.name.startswith(".") and p.name not in ("docs", "core"))
 
 
 def read_json(path: pathlib.Path):
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def connector_id(root: pathlib.Path) -> str:
+    """운영 목록에 올리는 이름이다. 디렉터리 이름이고, 선언의 `id` 가 앞에 `fos-` 를 붙인 이름이면 그 값이다."""
+    prefixed = "fos-" + root.name
+    try:
+        return prefixed if read_json(root / "assistant.json").get("id") == prefixed else root.name
+    except (OSError, ValueError):
+        return root.name
 
 
 def schema_argument_names(schema) -> set[str]:
@@ -196,8 +213,8 @@ def tier_problems(declared: dict) -> list[str]:
 
 
 def repo_manifests(connectors: pathlib.Path = CONNECTORS) -> list[pathlib.Path]:
-    """저장소 플러그인의 `assistant.json` 이다. `connector_dirs` 가 빼는 서비스 전용 모듈(커리어)의 선언도 든다."""
-    return sorted([*connectors.glob("*/assistant.json"), *connectors.glob("*/plugin/assistant.json")])
+    """저장소 플러그인의 `assistant.json` 이다."""
+    return sorted(connectors.glob("*/assistant.json"))
 
 
 def cross_connector_problems(roots: list[pathlib.Path]) -> list[str]:
@@ -218,7 +235,7 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
     loaded = None
     served_args: set[str] = set()
     try:
-        loaded = load_connector(name, {"root": root, "command": sys.executable, "env": {}})
+        loaded = load_connector(connector_id(root), {"root": root, "command": sys.executable, "env": {}})
     except Exception as error:
         problems.append("manifest 검증 실패: %s" % error)
 
@@ -229,7 +246,8 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
     except (OSError, ValueError) as error:
         return problems + ["manifest 파일을 읽지 못한다: %s" % error]
 
-    if not (name == declared.get("id") == plugin.get("name")):
+    # 묶음 빌더(connectors/core/build/package.ts)와 같은 규칙이다. id 는 디렉터리 이름이거나 앞에 fos- 를 붙인 이름이다.
+    if not (connector_id(root) == declared.get("id") == plugin.get("name")):
         problems.append("이름 불일치: 디렉터리 %r, id %r, plugin name %r" % (name, declared.get("id"), plugin.get("name")))
     if declared.get("schema") != 2:
         problems.append("schema 가 2 가 아니다: %r" % declared.get("schema"))
@@ -373,7 +391,9 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
         if extra:
             problems.append("표준 라이브러리 밖을 import 한다: %s %s" % (source.relative_to(root), extra))
 
-    skills_dir = root / str(plugin.get("skills", "./skills"))
+    # 스킬은 플러그인 스킬(plugin.json 의 skills)이나 에이전트 스킬(assistant.json 의 agent_skills) 가운데 하나에 있다.
+    agent_skills = declared.get("agent_skills")
+    skills_dir = root / str(agent_skills["path"] if agent_skills else plugin.get("skills", "./skills"))
     if not any(skills_dir.glob("*/SKILL.md")):
         problems.append("스킬이 없다: %s" % skills_dir)
 
@@ -399,12 +419,12 @@ class ConnectorsContractTest(base.ConnectorGateCase):
     def test_every_connector_keeps_the_contract(self):
         for root in connector_dirs():
             with self.subTest(connector=root.name):
-                self.assertEqual(check_connector(root, REPO, self.plugin._load_connector), [])
+                self.assertEqual(check_connector(root, REPO, self.plugin._load_connector), KNOWN_GAPS.get(root.name, []))
 
     def test_descriptions_do_not_assume_login(self):
-        """커리어처럼 `connector_dirs` 밖의 저장소 플러그인도 대표 설명에 로그인 문구를 쓰지 않는다."""
+        """저장소 플러그인은 대표 설명에 로그인 문구를 쓰지 않는다."""
         manifests = repo_manifests()
-        self.assertIn(CONNECTORS / "career/plugin/assistant.json", manifests)
+        self.assertIn(CONNECTORS / "career/assistant.json", manifests)
         for path in manifests:
             with self.subTest(manifest=str(path.relative_to(REPO))):
                 self.assertEqual(description_problems(read_json(path)), [])
@@ -553,14 +573,14 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
                     self.assertEqual(read_json(root / ".mcp.json"), original)
                     server = original["mcpServers"][source.name]
                     command = shutil.which(server["command"])
-                    loaded = self.plugin._load_connector(source.name, {"root": root, "command": command,
-                                                                        "env": {}})
+                    loaded = self.plugin._load_connector(connector_id(source), {"root": root, "command": command,
+                                                                             "env": {}})
                     self.assertEqual(loaded["server"]["command"], command)
                     self.assertEqual(loaded["server"]["args"], [
                         arg.replace("${CLAUDE_PLUGIN_ROOT}", str(root)) for arg in server["args"]])
                     entry = "dist/%s-mcp.js" % source.name
                     self.assertEqual((root / entry).read_bytes(), (source / entry).read_bytes())
-                self.assertEqual(self.broken_copy(check_copy, source), [])
+                self.assertEqual(self.broken_copy(check_copy, source), KNOWN_GAPS.get(source.name, []))
 
     def test_operator_env_and_secrets_are_reported(self):
         """이 저장소의 플러그인이 운영 값이나 운영 비밀을 두면 위반이다(ADR-20261203 / general-purpose-plugins)."""

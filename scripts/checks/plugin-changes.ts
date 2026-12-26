@@ -52,6 +52,9 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 const ROOT_EXCLUDED = /^(?:[^/]+\.md|\.gitignore)$/;
 // 플러그인 root 의 docs/ 는 묶음 빌더(connectors/core/build/package.ts 의 DOCS_DIR)가 설치본에 넣지 않는다.
 const ROOT_EXCLUDED_DIR = "docs/";
+// 플러그인 root 의 runner/ 는 실행기 소스다. 소스는 설치본에 없지만 이것으로 만든 dist 파일이 들어가므로 설치되는 파일로 센다.
+// 그 안의 문서는 dist 파일을 바꾸지 않는다.
+const RUNNER_DOC = /^runner\/.*\.md$/;
 
 export type Grade = "major" | "minor" | "patch";
 
@@ -62,8 +65,6 @@ export type Plugin = {
   root: string;
   /** `connectors/` 바로 아래 폴더 이름. 조각 폴더 이름이다. */
   key: string;
-  /** root 밖이지만 설치본에 묶이는 범위. 커리어의 로컬 실행기 입력이 여기 든다. */
-  extra?: { dir: string; skip: string };
 };
 
 /** 경로의 내용을 읽는다. 없으면 null 이다. */
@@ -127,51 +128,33 @@ function isTest(relative: string): boolean {
 
 /** 바뀐 파일이 그 플러그인의 설치되는 파일인가. 목록에 없는 파일은 설치되는 쪽이 기본이다. */
 export function isInstalled(plugin: Plugin, path: string): boolean {
-  if (path.startsWith(plugin.root + "/")) {
-    const relative = path.slice(plugin.root.length + 1);
-    return (
-      !isTest(relative) &&
-      !ROOT_EXCLUDED.test(relative) &&
-      !relative.startsWith(ROOT_EXCLUDED_DIR)
-    );
-  }
-  const extra = plugin.extra;
-  if (
-    extra &&
-    path.startsWith(extra.dir + "/") &&
-    !path.startsWith(extra.skip + "/")
-  ) {
-    const relative = path.slice(extra.dir.length + 1);
-    return !isTest(relative) && !relative.endsWith(".md");
-  }
-  return false;
+  if (!path.startsWith(plugin.root + "/")) return false;
+  const relative = path.slice(plugin.root.length + 1);
+  return (
+    !isTest(relative) &&
+    !ROOT_EXCLUDED.test(relative) &&
+    !relative.startsWith(ROOT_EXCLUDED_DIR) &&
+    !RUNNER_DOC.test(relative)
+  );
 }
 
-/** 저장소의 플러그인이다. `connectors/*` 와 커리어 모듈이다. */
+/** 저장소의 플러그인이다. `connectors/` 바로 아래에서 정의 파일이 있는 폴더다. */
 export function repositoryPlugins(cwd: string): Plugin[] {
   const plugins: Plugin[] = [];
   for (const entry of readdirSync(join(cwd, "connectors"), {
     withFileTypes: true,
   })) {
     if (!entry.isDirectory()) continue;
-    for (const root of [
-      `connectors/${entry.name}`,
-      `connectors/${entry.name}/plugin`,
-    ]) {
-      if (!existsSync(join(cwd, root, MANIFEST))) continue;
-      const name = JSON.parse(
-        readFileSync(join(cwd, root, MANIFEST), "utf8"),
-      ).name;
-      const plugin: Plugin = {
-        name: typeof name === "string" ? name : root,
-        root,
-        key: entry.name,
-      };
-      if (root.endsWith("/plugin"))
-        plugin.extra = { dir: `connectors/${entry.name}`, skip: root };
-      plugins.push(plugin);
-      break;
-    }
+    const root = `connectors/${entry.name}`;
+    if (!existsSync(join(cwd, root, MANIFEST))) continue;
+    const name = JSON.parse(
+      readFileSync(join(cwd, root, MANIFEST), "utf8"),
+    ).name;
+    plugins.push({
+      name: typeof name === "string" ? name : root,
+      root,
+      key: entry.name,
+    });
   }
   return plugins;
 }

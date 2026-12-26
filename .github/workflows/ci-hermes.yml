@@ -35,19 +35,11 @@ jobs:
         run: |
           test -x /usr/bin/google-chrome || { echo '합성 DOM 회귀에 실제 Chrome 설치가 필요합니다.' >&2; exit 1; }
           /usr/bin/google-chrome --version
-      # 플러그인 빌드가 로컬 실행기 번들(career-local.js)을 scripts/ 소스로 만들므로 실행기 의존성을 먼저 설치한다.
+      # 노트북 실행기는 자기 package.json 을 갖는다. 플러그인 자체의 타입 검사와 테스트는 아래 배포 묶음 검사가 다른 플러그인과 함께 돌린다.
       - name: 커리어 로컬 실행기 타입 검사와 테스트
         id: career-local
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        working-directory: connectors/career/scripts
-        run: |
-          bun install --frozen-lockfile
-          bun run typecheck
-          bun run test
-      - name: 커리어 플러그인 타입 검사와 대역 테스트
-        id: career-plugin
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        working-directory: connectors/career/plugin
+        working-directory: connectors/career/runner
         run: |
           bun install --frozen-lockfile
           bun run typecheck
@@ -128,7 +120,6 @@ jobs:
               '준비' '${{ steps.ready.outcome }}' \
               'Chrome 설치 확인' '${{ steps.chrome.outcome }}' \
               '커리어 로컬 실행기' '${{ steps.career-local.outcome }}' \
-              '커리어 플러그인' '${{ steps.career-plugin.outcome }}' \
               '커넥터 배포 묶음과 HTTP 대역' '${{ steps.package.outcome }}' \
               'Python 테스트용 커넥터 entry' '${{ steps.entries.outcome }}' \
               'Python 테스트' '${{ steps.unittest.outcome }}' \
