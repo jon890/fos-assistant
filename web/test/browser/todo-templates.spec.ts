@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { advanceClockUntil } from "./helpers.ts";
 
 /**
  * 할 일 화면 「추천」 탭의 템플릿 카드다. 범주 칩과 카드 아이콘(docs/features/chat/single-chat-ui/spec.md REQ5, DECISION55), 상세 창과
@@ -299,6 +300,7 @@ test("답이 도는 중에 시작하기를 누르면 목표 글과 단계가 대
   page,
   hermes,
 }) => {
+  await page.clock.install();
   await page.route("**/api/use-cases", (route) =>
     route.fulfill({ json: DETAIL_BOARD }),
   );
@@ -336,11 +338,23 @@ test("답이 도는 중에 시작하기를 누르면 목표 글과 단계가 대
   await expect(queued).toContainText("1) 물건과 예산 정하기");
 
   await hermes.releaseHeldRun();
-  await expect(queued).toHaveCount(0, { timeout: 30_000 });
+  // 새로 연 화면은 도는 답을 3초마다 다시 묻는다. 그 주기를 넘긴다.
+  await advanceClockUntil(
+    page,
+    3_000,
+    async () => (await queued.count()) === 0,
+    "답이 끝났는데 대기 말풍선이 남아 있다",
+  );
   const sent = page.getByTestId("user-message");
   await expect(sent).toHaveCount(2, { timeout: 30_000 });
   await expect(sent.nth(1)).toContainText("3) 고를 만한 세 개 알려 드리기");
-  await expect(
-    page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
-  ).toHaveCount(0, { timeout: 30_000 });
+  const stop = page
+    .getByTestId("composer-shell")
+    .getByRole("button", { name: "중지" });
+  await advanceClockUntil(
+    page,
+    3_000,
+    async () => (await stop.count()) === 0,
+    "이어 보낸 답이 끝났는데 중지가 남아 있다",
+  );
 });
