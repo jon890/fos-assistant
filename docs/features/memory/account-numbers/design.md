@@ -246,7 +246,7 @@ PR3a-1, PR3a-2 와 PR5 는 비밀값을 다루므로 `위험:보안` 라벨을 �
 
 - PR1: `backend/docs/data-schema.md` 의 `browser_saved_login`, [개인 정보 문서](../../../privacy.md), [용어](../../../glossary.md) 에 "저장한 계좌" 더하기
 - PR3b: [기억 저장 기준](../memory-capture-rules/README.md) 에서 계좌번호를 요청해도 저장하지 않는다는 규칙을 "기억에는 저장하지 않고, 계좌번호는 저장한 계좌로 보낸다" 로 바꾼다
-- PR3b: [MCP 흐름](../../platform/mcp/flow.md) 의 기능별 경로 표에 저장한 계좌를 더한다
+- PR3b: [MCP 흐름](../../platform/mcp/flow.md) 의 도구 표에서 저장한 계좌 줄의 "아직 비서에게 주지 않는다" 를 뺀다
 - 마지막 PR: 이 기능 README 의 상태와 `covers:`, 계속 지킬 결정을 「정한 규칙」 으로 옮기기
 
 ## 검증할 칸
