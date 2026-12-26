@@ -627,6 +627,7 @@ test("막힌 곳의 맨 위는 도는 평가의 묶음, 문항, 차례를 5초�
       if (reads === 4) running = { ...place, publicId: RUN_ID };
     } else {
       bodyReads += 1;
+      if (bodyReads === 2) return route.fulfill({ status: 500, json: {} });
     }
     return route.fulfill({
       json: {
@@ -670,6 +671,8 @@ test("막힌 곳의 맨 위는 도는 평가의 묶음, 문항, 차례를 5초�
   await expect
     .poll(() => bodyReads, "이어 시작한 평가 앞의 평가가 든 집계를 읽는다")
     .toBe(before + 1);
+  const readFailed = page.getByText("평가 기록을 읽지 못했어요");
+  await expect(readFailed).toBeVisible();
 
   await page.clock.runFor(5_000);
   await expect(running).toHaveCount(0);
@@ -683,4 +686,5 @@ test("막힌 곳의 맨 위는 도는 평가의 묶음, 문항, 차례를 5초�
   await expect
     .poll(() => bodyReads, "끝난 평가가 든 집계를 다시 읽는다")
     .toBe(before + 2);
+  await expect(readFailed).toHaveCount(0);
 });
