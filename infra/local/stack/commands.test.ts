@@ -224,6 +224,8 @@ test("up 은 비밀값을 소유자만 읽는 파일에만 두고 출력하지 �
     "ASSISTANT_JWT_SECRET",
     "HERMES_DASHBOARD_TOKEN",
     "ASSISTANT_FIRST_ADMIN_EMAIL",
+    // 평가 사용자에게만 여는 지어낸 계좌다. 승인 카드를 띄우는 데 쓴다
+    "ASSISTANT_FINANCIAL_ALLOWED_ACCOUNTS",
   ]);
   assert.deepEqual(keys("web"), [
     "ASSISTANT_JWT_SECRET",

@@ -2,7 +2,7 @@
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { stopWatch } from "../model-account/provider-route.ts";
+import { stopWatch } from "../model-account/route-watch.ts";
 import { DATA_ROOT, NETWORK, SLOT, SLOTS_ROOT } from "../shared/config.ts";
 import { sessionStateFile } from "../shared/web-session.ts";
 import { composeArgs, langfuseComposeArgs } from "./compose.ts";

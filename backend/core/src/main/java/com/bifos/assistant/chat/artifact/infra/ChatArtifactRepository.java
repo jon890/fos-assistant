@@ -1,6 +1,6 @@
 package com.bifos.assistant.chat.artifact.infra;
 
-import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
+import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.type.AutoVaultState;
 import com.bifos.assistant.chat.artifact.domain.type.VaultOrigin;
 import java.time.Instant;

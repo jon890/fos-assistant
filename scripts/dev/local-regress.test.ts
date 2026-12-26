@@ -21,7 +21,11 @@ import test, { type TestContext } from "node:test";
 import "../../infra/local/shared/test-slot.ts";
 import { stopRunningBrowsers } from "./regress/browsers.ts";
 import { addEval, newStreak, type Cell } from "./regress/cells.ts";
-import { attachConnectors, LeftoverError } from "./regress/connectors.ts";
+import {
+  attachConnectors,
+  FAKE_CONNECTION_VALUES,
+  LeftoverError,
+} from "./regress/connectors.ts";
 import { withEvalLock } from "./regress/eval-lock.ts";
 import { evaluationMcpState } from "./regress/evaluation-user.ts";
 import { plist } from "./regress/nightly.ts";
@@ -85,6 +89,7 @@ import {
   withPluginLoadTimeout,
   withRootModel,
 } from "../../infra/local/local-stack.ts";
+import { fakePluginDeclarations } from "../../infra/local/stack/fake-plugins.ts";
 
 const item = (question: string, status: string, failures: string[] = []) => ({
   bundle: "local-x",
@@ -1640,6 +1645,20 @@ test("시나리오가 적은 가짜 플러그인은 기본 비서에 붙은 채 
   await detach();
   assert.deepEqual([...api.agents], ["primary"]);
   assert.equal(api.bound.size, 0, "연결이 남지 않아야 한다");
+});
+
+test("회귀 실행기가 가짜 플러그인에 넣는 값은 선언의 칸과 같다", () => {
+  const declared = Object.entries(fakePluginDeclarations()).map(
+    ([id, { fields }]) => [
+      id,
+      (fields as { key: string }[]).map(({ key }) => key),
+    ],
+  );
+  const given = Object.entries(FAKE_CONNECTION_VALUES).map(([id, values]) => [
+    id,
+    Object.keys(values),
+  ]);
+  assert.deepEqual(Object.fromEntries(given), Object.fromEntries(declared));
 });
 
 test("독립 기능처럼 자기 에이전트가 생기는 플러그인은 그 에이전트에서 준비를 기다리고, 끝나면 그 에이전트도 지운다", async () => {

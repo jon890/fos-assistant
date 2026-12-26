@@ -25,7 +25,7 @@ type Props = {
   progress: ReactNode;
   /** 기본 대화는 휴대폰에서 머리 줄을 숨기고 위 막대가 같은 줄을 보인다(single-chat-ui spec REQ6) */
   hideOnMobile: boolean;
-  /** 기본 대화다. 가운데에 비서 묶음을 둔다(assistant-presence spec REQ3) */
+  /** 기본 대화다. 왼쪽 위에 비서 묶음을 둔다(assistant-presence spec REQ3) */
   room?: boolean;
   /** 기본 대화의 이름 아래 한 줄이다. 대화 화면이 상태 줄, 지금 하는 일, 맡긴 일 한 줄 가운데 하나를 골랐다 */
   line?: ReactNode;
@@ -49,10 +49,10 @@ export function ConversationHeader(props: Props) {
 
 /**
  * 기본 대화의 위쪽이다. 머리 줄 없이 대화가 위 끝까지 올라가고, 위쪽 84px 만 바탕색 그러데이션으로 옅게 덮은 위에
- * 가운데 비서 묶음이 떠 있다(docs/features/chat/assistant-presence/spec.md 의 DECISION26). 오른쪽 위에 떠 있던 「할 일」 단추는
+ * 왼쪽 위에 비서 묶음이 떠 있다. 가운데에는 메뉴가 떠 있다(docs/features/platform/ui-redesign/spec.md 의 DECISION12). 오른쪽 위에 떠 있던 「할 일」 단추는
  * 없앴고 메인 내비게이션의 「할 일」 곳이 대신한다(todo-screen spec REQ6, 사용자 2026-12-05).
- * 레이아웃 흐름 밖이라 대화 영역을 밀어내지 않고, 묶음이 아닌 곳은 누르기를 대화로 통과시킨다. 좌우에 같은 폭을 비워 묶음의
- * 가운데가 대화 화면 가운데와 같다. 이력을 읽는 동안과 새 대화 화면(`start`)은 묶음을 그리지 않는다(스펙 DECISION21).
+ * 레이아웃 흐름 밖이라 대화 영역을 밀어내지 않고, 묶음이 아닌 곳은 누르기를 대화로 통과시킨다. 메뉴 아래 끝보다 이름이 낮아
+ * 이름과 한 줄이 길어도 메뉴와 겹치지 않는다. 이력을 읽는 동안과 새 대화 화면(`start`)은 묶음을 그리지 않는다(스펙 DECISION21).
  */
 function RoomHeader({
   hideOnMobile,
@@ -74,7 +74,8 @@ function RoomHeader({
       {presence === "shown" && face ? (
         <AssistantPresence
           data-testid="header-presence"
-          className="absolute inset-x-[64px] top-1"
+          className="absolute top-[calc(0.5rem+var(--presence-drop,0px))] left-0 max-w-[min(20rem,calc(100%-3rem))]"
+          align="start"
           look={face}
           title={assistantName}
           line={line}

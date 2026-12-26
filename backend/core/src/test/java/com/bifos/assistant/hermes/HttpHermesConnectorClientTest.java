@@ -34,6 +34,7 @@ import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration;
 import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration.AppScope;
 import com.bifos.assistant.hermes.domain.ConnectorRecovery;
+import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.domain.ConnectorUnknownDetail;
 import com.bifos.assistant.hermes.domain.ConnectorUseCase;
@@ -42,6 +43,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -767,6 +769,51 @@ class HttpHermesConnectorClientTest {
             .extracting(ConnectorTool::name, ConnectorTool::secretArguments)
             // 읽을 수 없는 선언을 빈 목록으로 읽으면 가리라고 한 값이 기록에 남는다.
             .containsExactly(tuple("absent", List.of()), tuple("named", List.of("approvalNumber")), tuple("word", null), tuple("number", null));
+        server.verify();
+    }
+
+
+    @DisplayName("도구의 scheduled_write 는 모양이 맞을 때만 읽고, 칸이 없거나 모르는 값이면 닫힌 것으로 읽는다")
+    @Test
+    void readsScheduledWriteOfToolPolicies() {
+        String write = "{\"risk\":\"WRITE\",\"approval\":\"required\",\"outbound\":false";
+        String ask = "\"ask\":\"메모 {count}개를 옮기려고 해요\"";
+        String items = "\"items\":\"subjects\"";
+        Map<String, String> closed = new LinkedHashMap<>();
+        closed.put("bool", "true");
+        closed.put("nothing", "null");
+        closed.put("empty", "{}");
+        closed.put("unknown_key", "{" + ask + "," + items + ",\"money\":true}");
+        closed.put("no_ask", "{" + items + "}");
+        closed.put("no_items", "{" + ask + "}");
+        closed.put("blank_ask", "{\"ask\":\" \"," + items + "}");
+        closed.put("long_ask", "{\"ask\":\"" + "가".repeat(121) + "\"," + items + "}");
+        closed.put("two_lines", "{\"ask\":\"메모를\\n옮겨요\"," + items + "}");
+        closed.put("unknown_place", "{\"ask\":\"{name} 을 옮겨요\"," + items + "}");
+        closed.put("two_places", "{\"ask\":\"{count}{count}\"," + items + "}");
+        closed.put("list_items", "{" + ask + ",\"items\":[\"subjects\"]}");
+        closed.put("path_items", "{" + ask + ",\"items\":\"notes[].subject\"}");
+        closed.put("ids_only", "{" + ask + "," + items + ",\"ids\":\"note_ids\"}");
+        closed.put("undone_only", "{" + ask + "," + items + ",\"undone_by\":\"restore_notes\"}");
+        closed.put("same_ids", "{" + ask + "," + items + ",\"ids\":\"subjects\",\"undone_by\":\"restore_notes\"}");
+        StringBuilder tools = new StringBuilder("\"absent\":" + write + "}"
+            + ",\"create\":" + write + ",\"scheduled_write\":{" + ask + "," + items + "}}"
+            + ",\"trash\":" + write + ",\"scheduled_write\":{" + ask + "," + items
+            + ",\"ids\":\"note_ids\",\"undone_by\":\"restore_notes\"}}");
+        closed.forEach((name, value) -> tools.append(",\"" + name + "\":" + write + ",\"scheduled_write\":" + value + "}"));
+        String tail = "\"mcp_server\":\"demo\"";
+        server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard"))
+            .andRespond(withSuccess(CATALOG.replace(tail, tail + ",\"schema\":2,\"tools\":{" + tools + "}"), MediaType.APPLICATION_JSON));
+
+        List<ConnectorTool> read = client.readCatalog().get(0).tools();
+
+        assertThat(read).hasSize(3 + closed.size());
+        assertThat(read)
+            .filteredOn(tool -> tool.scheduledWrite() != null)
+            .extracting(ConnectorTool::name, ConnectorTool::scheduledWrite)
+            .containsExactly(
+                tuple("create", new ConnectorScheduledWrite("메모 {count}개를 옮기려고 해요", "subjects", null, null)),
+                tuple("trash", new ConnectorScheduledWrite("메모 {count}개를 옮기려고 해요", "subjects", "note_ids", "restore_notes")));
         server.verify();
     }
 
