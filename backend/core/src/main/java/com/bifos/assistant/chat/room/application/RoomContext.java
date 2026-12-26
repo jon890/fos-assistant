@@ -1,6 +1,6 @@
 package com.bifos.assistant.chat.room.application;
 
-import com.bifos.assistant.deploy.application.DeployIntake;
+import com.bifos.assistant.chat.modelask.application.dto.ModelAsk;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.application.ConversationSessions;
@@ -9,28 +9,15 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
-import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
-import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
-import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
-import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
-import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
-import com.bifos.assistant.runtime.application.dto.RunCommand;
-import com.bifos.assistant.runtime.application.dto.RunResult;
-import com.bifos.assistant.model.domain.ModelChoice;
-import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.util.ExternalData;
-import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
-import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.responsetime.domain.PrepPart;
 import com.bifos.assistant.usage.responsetime.domain.PrepTimer;
 import com.bifos.assistant.usage.execution.infra.ConversationSessionExecutions;
-import com.bifos.assistant.usage.execution.application.LostRunRelease;
 import com.bifos.assistant.chat.modelask.application.ModelAskRuns;
-import com.bifos.assistant.chat.modelask.application.dto.ModelAsk;
-import com.bifos.assistant.chat.modelask.domain.type.UnfinishedRun;
+import com.bifos.assistant.chat.modelask.application.dto.ModelAnswer;
+import com.bifos.assistant.chat.modelask.application.dto.ModelAskOrigin.RoomDayEnd;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -79,20 +66,12 @@ public class RoomContext {
     /** 요약 줄을 찾을 때 한 번에 읽는 알림 줄의 수다. 요약을 미리 만든 뒤 첫 메시지까지 알림 줄이 쌓일 수 있어 찾을 때까지 이어 읽는다. */
     private static final int NOTICE_PAGE = 20;
 
-    private static final String SUMMARY_FAILED = "ROOM_SUMMARY_FAILED";
-
     private final ConversationSessionExecutions executionRows;
-    private final ExecutionRecorder executions;
     private final ChatMessageRepository messages;
     private final ConversationSessions sessions;
-    private final ModelTierService modelTiers;
-    private final ModelExecutionStart modelExecutionStart;
-    private final PersonalRunFailures personalFailures;
     private final ModelAskRuns asks;
-    private final LostRunRelease lostRunRelease;
     private final Clock clock;
     private final ServiceTimeProperties serviceTime;
-    private final DeployIntake intake;
     private final TransactionTemplate transactions;
 
 
@@ -226,50 +205,13 @@ public class RoomContext {
      */
     private Optional<String> summarize(
         CurrentUser user, Agent agent, Conversation conversation, Optional<String> previous, boolean evaluation) {
-        AgentExecution execution = null;
-        try {
-            StartedModelExecution<AgentExecution> started;
-            try {
-                started = modelExecutionStart.start(user, agent,
-                    current -> modelTiers.resolveAutomatic(user, conversation, current, null),
-                    (current, resolved) -> executions.startDetached(user, current, resolved.choice(), resolved.tier(), resolved.quotaScope(evaluation)));
-            } catch (ModelResolutionFailure failure) {
-                execution = executions.startDetached(user, agent, ModelChoice.defaults(), null, null);
-                throw failure.failure();
-            }
-            execution = started.execution();
-            ModelChoice choice = started.model().choice();
-            RunCommand command = new RunCommand(
-                agent.runtimeTarget(),
-                previous.map(text -> SUMMARY_REQUEST + "\n\n" + PREVIOUS_TITLE + ExternalData.wrap(text)).orElse(SUMMARY_REQUEST),
-                null,
-                conversation.hermesSessionId(),
-                choice.provider(),
-                choice.model(),
-                choice.reasoningEffort());
-            // 마지막 그물이다. 끊길 일이 없다고 답한 뒤의 제출은 세 갈래에서 빠진 자리다(무중단 배포 설계).
-            intake.checkSubmit("room-summary");
-            lostRunRelease.beforeSubmit(command);
-            // Hermes 에서 끝났는지 모르는 run 은 끝날 때까지 사용자 자리를 쥔다(ADR-069).
-            RunResult result = asks.run(new ModelAsk(execution, command, RunWait.CONVERSATION, UnfinishedRun.HOLD_SLOT));
-            String output = result.output() == null ? "" : result.output().strip();
-            if (!result.succeeded() || output.isEmpty()) {
-                executions.fail(
-                    execution, agent, result, choice,
-                    result.succeeded() ? SUMMARY_FAILED : ModelAskRuns.failureCode(result));
-                personalFailures.handle(started, agent.id(), execution.id(), result);
-                log.warn("대화방을 요약하지 못해 앞 맥락을 잇는다 conversationId={} status={}", conversation.id(), result.statusLabel());
-                return Optional.empty();
-            }
-            executions.complete(execution, agent, result, choice);
-            return Optional.of(cut(output));
-        } catch (RuntimeException ex) {
-            if (execution != null) {
-                asks.failQuietly(execution, ex instanceof ApiException api ? api.code().name() : SUMMARY_FAILED);
-            }
-            log.warn("대화방을 요약하지 못해 앞 맥락을 잇는다 conversationId={}", conversation.id(), ex);
-            return Optional.empty();
+        String request = previous.map(text -> SUMMARY_REQUEST + "\n\n" + PREVIOUS_TITLE + ExternalData.wrap(text)).orElse(SUMMARY_REQUEST);
+        ModelAnswer<String> answer = asks.ask(
+            new ModelAsk<>(user, new RoomDayEnd(agent, conversation, evaluation), null, request, output -> cut(output.strip())));
+        if (!answer.succeeded()) {
+            log.warn("대화방을 요약하지 못해 앞 맥락을 잇는다 conversationId={} code={}", conversation.id(), answer.failureCode(), answer.cause());
         }
+        return Optional.ofNullable(answer.value());
     }
 
 

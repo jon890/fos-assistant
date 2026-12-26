@@ -22,6 +22,7 @@ import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.modelask.application.TestModelAskRuns;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
@@ -33,7 +34,6 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.testsupport.SmallExecutionLimit;
-import com.bifos.assistant.testsupport.TestModelAskRuns;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -163,10 +163,7 @@ class UserExecutionLimitBackgroundTest {
             agentService,
             conversations,
             messages,
-            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, recorder),
-            recorder,
-            modelTiers,
-            modelExecutionStart, personalFailures, objectMapper,
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, recorder, modelTiers, modelExecutionStart, personalFailures), objectMapper,
             Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
             executor,
             DeployIntakeTestSupport.receiving());

@@ -13,13 +13,13 @@ import com.bifos.assistant.chat.conversation.application.ConversationSessions;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.modelask.application.TestModelAskRuns;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.room.application.RoomContext;
-import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
@@ -30,9 +30,7 @@ import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.testsupport.TestModelAskRuns;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
-import com.bifos.assistant.usage.execution.application.LostRunRelease;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.ConversationSessionExecutions;
@@ -95,9 +93,9 @@ class RoomContextSummaryTest {
         when(runtimes.of(any())).thenReturn(runtime);
         when(runtime.submit(any())).thenReturn("run");
         ConversationSessions sessions = mock(ConversationSessions.class);
-        RoomContext room = new RoomContext(executionRows, executions, mock(ChatMessageRepository.class), sessions, tiers,
-            starts, failures, TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions), mock(LostRunRelease.class), clock, serviceTime,
-            mock(DeployIntake.class), mock(TransactionTemplate.class));
+        RoomContext room = new RoomContext(executionRows, mock(ChatMessageRepository.class), sessions,
+            TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions, tiers, starts, failures), clock, serviceTime,
+            mock(TransactionTemplate.class));
 
         AtomicLong nanos = new AtomicLong();
         when(runtime.awaitCompletion(any(), eq("run"), eq(RunWait.CONVERSATION))).thenAnswer(call -> {

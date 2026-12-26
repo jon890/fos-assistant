@@ -17,9 +17,14 @@ import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAnswer;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
+import com.bifos.assistant.chat.modelask.application.TestModelAskRuns.Judging;
+import com.bifos.assistant.chat.modelask.application.TestModelAskRuns;
+import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.connector.handoff.config.LoginJudgeProperties;
+import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import com.bifos.assistant.hermes.infra.HermesRunOutcomes;
@@ -37,19 +42,18 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.testsupport.TestModelAskRuns;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
+import com.bifos.assistant.usage.execution.application.LostRunRelease;
+import com.bifos.assistant.usage.execution.application.MidTurnJudgeExecutions;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -79,9 +83,10 @@ class HandoffLoginJudgeRunsTest {
     private final AgentRuntime runtime = mock(AgentRuntime.class);
     private final LoginJudgePurge purge = mock(LoginJudgePurge.class);
     private final UserExecutionLimiter limiter = mock(UserExecutionLimiter.class);
-    private final HandoffLoginJudgeRuns runs = new HandoffLoginJudgeRuns(executions, agents, profileChanges, users, modelTiers, judges,
-        new StaticListableBeanFactory(Map.of("recorder", recorder)).getBeanProvider(ExecutionRecorder.class),
-        TestModelAskRuns.of(runtimes, limiter, recorder), purge,
+    private final HandoffLoginJudgeRuns runs = new HandoffLoginJudgeRuns(executions, agents, users,
+        TestModelAskRuns.of(runtimes, limiter, recorder, modelTiers, mock(ModelExecutionStart.class), mock(PersonalRunFailures.class),
+            mock(LostRunRelease.class), mock(DeployIntake.class),
+            new Judging(profileChanges, mock(MidTurnJudgeExecutions.class), judges, purge)),
         new LoginJudgeProperties(ModelTier.INSTANT));
     private final Agent agent = mock(Agent.class);
     private final AgentExecution origin = mock(AgentExecution.class);
@@ -90,6 +95,7 @@ class HandoffLoginJudgeRunsTest {
 
     @BeforeEach
     void setUp() {
+        when(origin.id()).thenReturn(ORIGIN);
         when(origin.userId()).thenReturn(USER);
         when(origin.agentId()).thenReturn(3L);
         when(executions.findById(ORIGIN)).thenReturn(Optional.of(origin));

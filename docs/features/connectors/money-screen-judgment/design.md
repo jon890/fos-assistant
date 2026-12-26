@@ -128,7 +128,7 @@
 
 돈 판단 실행의 도구 호출은 모두 거절한다. 화면 글을 읽고 답하는 것 말고는 할 일이 없다.
 
-`LoginJudgeRun` 에 `toolless` 를 더한다. 참이면 `HandoffLoginJudgeRuns` 가 session 앞붙임을 `money-judge-` 로 만든다. session 이름은 Control Plane 이 정하므로 모델이 바꾸지 못한다. 아래 두 층이 이 앞붙임을 본다.
+`LoginJudgeRun` 에 `toolless` 를 더한다. 참이면 실행 줄을 만드는 `ModelAskRows` 가 session 앞붙임을 `money-judge-` 로 만든다. session 이름은 Control Plane 이 정하므로 모델이 바꾸지 못한다. 아래 두 층이 이 앞붙임을 본다.
 
 | 층 | 막는 자리 | 막는 호출 |
 | --- | --- | --- |

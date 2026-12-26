@@ -1,10 +1,6 @@
 package com.bifos.assistant.chat.starter.application;
 
-import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
-import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
-import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
-import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
-import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelask.application.dto.ModelAsk;
 import com.bifos.assistant.chat.starter.application.dto.StarterStatus;
 import com.bifos.assistant.chat.starter.application.dto.StarterSuggestions;
 import com.bifos.assistant.chat.starter.config.StarterProperties;
@@ -15,22 +11,16 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.runtime.application.dto.RunCommand;
-import com.bifos.assistant.runtime.application.dto.RunResult;
-import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
-import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.chat.modelask.application.ModelAskRuns;
-import com.bifos.assistant.chat.modelask.application.dto.ModelAsk;
-import com.bifos.assistant.chat.modelask.domain.type.UnfinishedRun;
-import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.chat.modelask.application.dto.ModelAnswer;
+import com.bifos.assistant.chat.modelask.application.dto.ModelAskOrigin.StarterScreen;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -75,18 +65,11 @@ public class StarterSuggestionService {
     /** 이력으로 넣는 첫 질문 한 줄의 상한. 긴 붙여넣기 하나가 입력을 키우지 않게 자른다. */
     private static final int MAX_HISTORY_CHARS = 200;
 
-    private static final String INVALID_OUTPUT = "STARTER_OUTPUT_INVALID";
-    private static final String GENERATION_FAILED = "STARTER_GENERATION_FAILED";
-
     private final LiveProperties<StarterProperties> properties;
     private final AgentService agents;
     private final ConversationRepository conversations;
     private final ChatMessageRepository messages;
     private final ModelAskRuns asks;
-    private final ExecutionRecorder executions;
-    private final ModelTierService modelTiers;
-    private final ModelExecutionStart modelExecutionStart;
-    private final PersonalRunFailures personalFailures;
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final Executor executor;
@@ -113,10 +96,6 @@ public class StarterSuggestionService {
         ConversationRepository conversations,
         ChatMessageRepository messages,
         ModelAskRuns asks,
-        ExecutionRecorder executions,
-        ModelTierService modelTiers,
-        ModelExecutionStart modelExecutionStart,
-        PersonalRunFailures personalFailures,
         ObjectMapper objectMapper,
         BackgroundTasks backgroundTasks,
         DeployIntake intake) {
@@ -126,10 +105,6 @@ public class StarterSuggestionService {
             conversations,
             messages,
             asks,
-            executions,
-            modelTiers,
-            modelExecutionStart,
-            personalFailures,
             objectMapper,
             Clock.systemUTC(),
             task -> backgroundTasks.start("starter-suggestion", task),
@@ -144,10 +119,6 @@ public class StarterSuggestionService {
         ConversationRepository conversations,
         ChatMessageRepository messages,
         ModelAskRuns asks,
-        ExecutionRecorder executions,
-        ModelTierService modelTiers,
-        ModelExecutionStart modelExecutionStart,
-        PersonalRunFailures personalFailures,
         ObjectMapper objectMapper,
         Clock clock,
         Executor executor,
@@ -157,10 +128,6 @@ public class StarterSuggestionService {
         this.conversations = conversations;
         this.messages = messages;
         this.asks = asks;
-        this.executions = executions;
-        this.modelTiers = modelTiers;
-        this.modelExecutionStart = modelExecutionStart;
-        this.personalFailures = personalFailures;
         this.objectMapper = objectMapper;
         this.clock = clock;
         this.executor = executor;
@@ -268,74 +235,23 @@ public class StarterSuggestionService {
 
     /** 이력을 읽어 Hermes 실행 하나를 돌리고 답을 캐시에 넣는다. 어느 경우든 진행 중 표시를 지운다. */
     private void generate(Key key, CurrentUser user, Agent agent, boolean evaluation) {
-        AgentExecution execution = null;
         try {
-            String input = prompt(firstQuestions(user, agent));
-            // 칸을 해석하다 실패해도 실행 줄은 남긴다. 모델을 싣지 않은 줄을 먼저 만들고 그 오류 코드로 실패시킨다.
-            StartedModelExecution<AgentExecution> started;
-            try {
-                started = modelExecutionStart.start(user, agent,
-                    current -> modelTiers.ownerDetachedChoice(user, current),
-                    (current, resolved) -> executions.startDetached(user, current, resolved.choice(), resolved.tier(), resolved.quotaScope(evaluation)));
-            } catch (ModelResolutionFailure failure) {
-                execution = executions.startDetached(user, agent, ModelChoice.defaults(), null, null);
-                throw failure.failure();
-            }
-            execution = started.execution();
-            ModelChoice choice = started.model().choice();
-            // 실행 줄을 먼저 만들고 숨김을 판정한다. 거절해도 그 오류 코드로 실패한 줄이 남는다. 개인 구독 범주는 그룹의 숨김 대상이 아니다.
-            if (started.model().category() == null) {
-                modelTiers.requireRunnable(user, agent, choice);
-            }
-            // 대화가 없는 실행이라 사용자 기본 범주와 칸, 그룹 기본 칸 차례로 돈다. 둘 다 없으면 채운 첫 칸이다.
-            RunCommand command = new RunCommand(
-                agent.runtimeTarget(),
-                input,
-                null,
-                null,
-                choice.provider(),
-                choice.model(),
-                choice.reasoningEffort());
-            // 마지막 그물이다. 끊길 일이 없다고 답한 뒤의 제출은 세 갈래에서 빠진 자리다(무중단 배포 설계).
-            intake.checkSubmit("starter-suggestion");
-            // Hermes 에서 끝났는지 모르는 run 은 끝날 때까지 사용자 자리를 쥔다(ADR-069).
-            RunResult result = asks.run(new ModelAsk(execution, command, RunWait.CONVERSATION, UnfinishedRun.HOLD_SLOT));
-            if (!result.succeeded()) {
-                executions.fail(
-                    execution,
-                    agent,
-                    result,
-                    choice,
-                    result.providerBlocked() ? ErrorCode.PROVIDER_BLOCKED.name() : ModelAskRuns.failureCode(result));
-                personalFailures.handle(started, agent.id(), execution.id(), result);
-                lastFailures.put(key, clock.instant());
+            ModelAnswer<List<String>> answer = asks.ask(new ModelAsk<>(user, new StarterScreen(agent, evaluation), null,
+                prompt(firstQuestions(user, agent)), output -> promptsOf(output).orElse(null)));
+            if (answer.succeeded()) {
+                cache.put(key, new Entry(answer.value(), clock.instant()));
+                lastFailures.remove(key);
                 return;
             }
-            Optional<List<String>> prompts = promptsOf(result.output());
-            if (prompts.isEmpty()) {
-                executions.fail(execution, agent, result, null, INVALID_OUTPUT);
-                lastFailures.put(key, clock.instant());
-                return;
-            }
-            cache.put(key, new Entry(prompts.get(), clock.instant()));
-            lastFailures.remove(key);
-            // 추천은 이미 만들어 캐시에 넣었다. 실행 줄을 끝내다 실패한 것을 만들기 실패로 번지게 하면 사용자는
-            // 추천을 보는데 실행이 실패로 남고 재시도 시간 동안 다시 만들지 못한다. 그래서 로그만 남긴다.
-            try {
-                executions.complete(execution, agent, result, choice);
-            } catch (RuntimeException ex) {
-                log.warn("추천은 만들었지만 실행 줄을 끝내지 못했다 executionId={}", execution.id(), ex);
-            }
-        } catch (Exception ex) {
-            if (execution == null && isUserBusy(ex)) {
+            if (answer.executionId() == null && ErrorCode.USER_BUSY.name().equals(answer.failureCode())) {
                 // 사용자 실행 한도에 닿아 이번에는 건너뛴다(ADR-069). 실패 시각을 적으면 자리가 빈 뒤에도 재시도 시간 동안
                 // 만들지 않는다.
                 log.info("사용자 실행 한도에 닿아 추천 질문을 건너뛴다 userId={} agentId={}", key.userId(), key.agentId());
                 return;
             }
-            if (execution != null) {
-                asks.failQuietly(execution, errorCode(ex));
-            }
+            lastFailures.put(key, clock.instant());
+            log.warn("추천 질문을 만들지 못했다 userId={} agentId={} code={}", key.userId(), key.agentId(), answer.failureCode(), answer.cause());
+        } catch (RuntimeException ex) {
             lastFailures.put(key, clock.instant());
             log.warn("추천 질문을 만들지 못했다 userId={} agentId={}", key.userId(), key.agentId(), ex);
         } finally {
@@ -462,15 +378,5 @@ public class StarterSuggestionService {
 
     private static StarterSuggestions none() {
         return new StarterSuggestions(List.of(), StarterStatus.NONE);
-    }
-
-
-    private static boolean isUserBusy(Exception exception) {
-        return exception instanceof ApiException api && api.code() == ErrorCode.USER_BUSY;
-    }
-
-
-    private static String errorCode(Exception exception) {
-        return exception instanceof ApiException api ? api.code().name() : GENERATION_FAILED;
     }
 }

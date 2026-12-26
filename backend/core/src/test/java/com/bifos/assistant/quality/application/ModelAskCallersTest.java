@@ -15,6 +15,9 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.modelask.application.ModelAskRuns;
+import com.bifos.assistant.chat.modelask.application.TestModelAskRuns.Judging;
+import com.bifos.assistant.chat.modelask.application.TestModelAskRuns;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
@@ -49,7 +52,6 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TestAgentProfileChanges;
-import com.bifos.assistant.testsupport.TestModelAskRuns;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.application.LostRunRelease;
@@ -207,6 +209,8 @@ class ModelAskCallersTest {
         });
         private final AgentProfileChanges changes = TestAgentProfileChanges.lockedOn(agent);
         private final ModelExecutionStart starts = new ModelExecutionStart(changes, provider(PersonalCredentialFailures.class, Map.of()));
+        private final ModelAskRuns asks = TestModelAskRuns.of(runtimes, limiter, recorder, tiers, starts, personal, lostRuns, intake,
+            new Judging(changes, midTurnRows, marks, purge));
 
 
         private World(Place place, Case situation) {
@@ -245,9 +249,7 @@ class ModelAskCallersTest {
             when(user.id()).thenReturn(USER.id());
             when(user.role()).thenReturn(UserRole.MEMBER);
             when(users.findById(USER.id())).thenReturn(Optional.of(user));
-            HandoffLoginJudgeRuns runs = new HandoffLoginJudgeRuns(rows, agents, changes, users, tiers, marks,
-                provider(ExecutionRecorder.class, Map.of("recorder", recorder)), TestModelAskRuns.of(runtimes, limiter, recorder), purge,
-                new LoginJudgeProperties(ModelTier.INSTANT));
+            HandoffLoginJudgeRuns runs = new HandoffLoginJudgeRuns(rows, agents, users, asks, new LoginJudgeProperties(ModelTier.INSTANT));
             LoginJudgeAnswer answer = runs.ask(new LoginJudgeRun(USER.id(), ORIGIN, true, "지시문", "물음"));
             return "text=" + answer.text() + " unanswered=" + answer.unanswered();
         }
@@ -255,8 +257,8 @@ class ModelAskCallersTest {
 
         private String midTurn() {
             MidTurnJudgeRuns runs = new MidTurnJudgeRuns(
-                LiveProperties.fixed(MidTurnProperties.class, new MidTurnProperties(true, ModelTier.INSTANT, Duration.ofSeconds(5))), rows, changes, tiers,
-                midTurnRows, TestModelAskRuns.of(runtimes, limiter, recorder), purge, Clock.fixed(NOW, ZoneOffset.UTC));
+                LiveProperties.fixed(MidTurnProperties.class, new MidTurnProperties(true, ModelTier.INSTANT, Duration.ofSeconds(5))), rows, asks,
+                Clock.fixed(NOW, ZoneOffset.UTC));
             MidTurnJudged judged = runs.judge(USER, ORIGIN, "물음", Set.of());
             return "row=" + judged.executionId() + " " + judged.verdict().action() + " " + judged.verdict().failure();
         }
@@ -277,8 +279,8 @@ class ModelAskCallersTest {
                 rolled[0] = true;
                 return null;
             });
-            new RoomContext(sessionRows, recorder, mock(ChatMessageRepository.class), mock(ConversationSessions.class), tiers, starts, personal,
-                TestModelAskRuns.of(runtimes, limiter, recorder), lostRuns, Clock.fixed(NOW, ZoneOffset.UTC), serviceTime, intake, transactions)
+            new RoomContext(sessionRows, mock(ChatMessageRepository.class), mock(ConversationSessions.class), asks,
+                Clock.fixed(NOW, ZoneOffset.UTC), serviceTime, transactions)
                     .rollIfNewDay(USER, agent, conversation, false, notice -> {
                     });
             return "rolled=" + rolled[0];
@@ -294,8 +296,7 @@ class ModelAskCallersTest {
             when(agents.requireReadable(USER, "dad")).thenReturn(readable);
             StarterSuggestionService service = new StarterSuggestionService(
                 LiveProperties.fixed(StarterProperties.class, new StarterProperties(true, Duration.ofDays(1), 3, Duration.ofMinutes(10))), agents,
-                mock(ConversationRepository.class), mock(ChatMessageRepository.class), TestModelAskRuns.of(runtimes, limiter, recorder), recorder, tiers,
-                starts, personal, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC), Runnable::run, intake);
+                mock(ConversationRepository.class), mock(ChatMessageRepository.class), asks, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC), Runnable::run, intake);
             service.read(USER, "dad");
             List<String> asked = List.copyOf(trace);
             // 실패 시각을 적었으면 재시도 시간 안이라 NONE 이고, 건너뛰었으면 다시 만들기를 시작한다
@@ -309,7 +310,7 @@ class ModelAskCallersTest {
         private String meaning() {
             EvalRuns runs = mock(EvalRuns.class);
             when(runs.newModelSession(9L)).thenReturn("eval-session");
-            return new ScenarioMeaningJudge(runs, recorder, runtimes, TestModelAskRuns.of(runtimes, limiter, recorder), tiers, starts, personal)
+            return new ScenarioMeaningJudge(runs, runtimes, asks)
                 .matches(9L, USER, agent, "뜻", "답").map(judged -> "judged=" + judged).orElse("empty");
         }
 

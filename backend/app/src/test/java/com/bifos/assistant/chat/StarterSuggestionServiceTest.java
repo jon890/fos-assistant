@@ -33,6 +33,7 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.modelask.application.TestModelAskRuns;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
@@ -48,7 +49,6 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
-import com.bifos.assistant.testsupport.TestModelAskRuns;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.pricing.domain.CatalogPrice;
@@ -170,10 +170,7 @@ class StarterSuggestionServiceTest {
             agentService,
             conversations,
             messages,
-            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions),
-            executions,
-            modelTiers,
-            modelExecutionStart, personalFailures, objectMapper,
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions, modelTiers, modelExecutionStart, personalFailures), objectMapper,
             clock,
             executor,
             DeployIntakeTestSupport.receiving());
@@ -231,10 +228,7 @@ class StarterSuggestionServiceTest {
             agentService,
             conversations,
             messages,
-            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions),
-            executions,
-            tiers,
-            modelExecutionStart, failures, objectMapper,
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions, tiers, modelExecutionStart, failures), objectMapper,
             clock,
             executor,
             DeployIntakeTestSupport.receiving());
@@ -264,10 +258,7 @@ class StarterSuggestionServiceTest {
             agentService,
             conversations,
             messages,
-            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions),
-            executions,
-            tiers,
-            modelExecutionStart, personalFailures, objectMapper,
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions, tiers, modelExecutionStart, personalFailures), objectMapper,
             clock,
             executor,
             DeployIntakeTestSupport.receiving());
@@ -327,10 +318,7 @@ class StarterSuggestionServiceTest {
             agentService,
             conversations,
             messages,
-            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions),
-            executions,
-            rejecting,
-            modelExecutionStart, personalFailures, objectMapper,
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions, rejecting, modelExecutionStart, personalFailures), objectMapper,
             clock,
             executor,
             DeployIntakeTestSupport.receiving());
@@ -361,10 +349,7 @@ class StarterSuggestionServiceTest {
             agentService,
             conversations,
             messages,
-            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions),
-            executions,
-            failing,
-            modelExecutionStart, personalFailures, objectMapper,
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions, failing, modelExecutionStart, personalFailures), objectMapper,
             clock,
             executor,
             DeployIntakeTestSupport.receiving());
@@ -507,10 +492,7 @@ class StarterSuggestionServiceTest {
             agentService,
             conversations,
             messages,
-            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, failingRecorder),
-            failingRecorder,
-            modelTiers,
-            modelExecutionStart, personalFailures, objectMapper,
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, failingRecorder, modelTiers, modelExecutionStart, personalFailures), objectMapper,
             clock,
             executor,
             DeployIntakeTestSupport.receiving());

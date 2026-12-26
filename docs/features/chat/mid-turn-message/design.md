@@ -28,7 +28,7 @@
 | 자리 | 맡는 것 |
 | --- | --- |
 | `chat/nextturn` 의 판단 서비스(새, 이름은 plan) | 판단 대상인지 보기, 대화마다 하나씩 판단 돌리기, 판단 결과를 대기 줄과 steer, 중지로 보내기 |
-| `chat/nextturn` 의 판단 실행(새) | 원래 에이전트 profile 로 별도 실행 하나를 부르고 결과 모양을 확인하고 실행 기록을 남긴다. 로그인 판단(`HandoffLoginJudgeRuns`)과 같은 순서다 |
+| `chat/nextturn` 의 판단 실행(새) | 원래 에이전트 profile 로 별도 실행 하나를 부르고 결과 모양을 확인하고 실행 기록을 남긴다. 실행을 보내고 기다리고 기록하는 일은 로그인 판단과 함께 `ModelAskRuns` 가 맡는다 |
 | `SteerLedger` | 지금 맡는 것에 더해 "멈추는 중" 글의 정리. 지금 `settleRows` 는 넣은 글이 없으면 곧바로 돌아가므로, 멈추는 중 글의 정리는 그 조기 반환 앞에서 따로 돈다. 말풍선 상태 규칙의 주인은 여전히 여기 하나다 |
 | `PendingMessageService` | 더할 때 판단 표시를 붙이고, "지금 반영" 과 취소 막기 |
 | `PendingMessages`, `PendingMessageStore` | 글마다 판단 칸, 이번에 보낼 글 묶음(멈춘 줄에서 먼저 보낼 글) |
