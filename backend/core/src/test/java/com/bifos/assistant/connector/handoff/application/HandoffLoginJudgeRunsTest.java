@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -16,6 +17,7 @@ import com.bifos.assistant.agent.application.AgentProfileChanges;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
+import com.bifos.assistant.browser.login.application.port.LoginJudgeBusy;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.connector.handoff.config.LoginJudgeProperties;
@@ -190,6 +192,7 @@ class HandoffLoginJudgeRunsTest {
             .thenThrow(new ApiException(ErrorCode.USER_BUSY, "busy"));
 
         assertThat(runs.run(request(false))).isEmpty();
+        assertThatThrownBy(() -> runs.runOrBusy(request(false))).as("거절된 물음을 다시 물을 쪽에는 구분해 알린다").isInstanceOf(LoginJudgeBusy.class);
 
         verify(runtime, never()).submit(any());
     }

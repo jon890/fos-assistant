@@ -15,4 +15,14 @@ public interface LoginJudgeRuns {
      * @return 답 글. 사용자 실행 한도, 30초 상한, 실행 실패, Hermes 가 아닌 에이전트, origin 실행을 찾지 못함은 빈 값이다
      */
     Optional<String> run(LoginJudgeRun run);
+
+
+    /**
+     * {@link #run} 과 같되, 사용자 실행 한도로 시작하지 못한 것을 빈 값과 구분해 알린다. 둘을 함께 물은 쪽이 거절된 물음을 나중에 다시 물을 때 쓴다.
+     *
+     * @throws LoginJudgeBusy 사용자 실행 한도로 시작하지 못했다
+     */
+    default Optional<String> runOrBusy(LoginJudgeRun run) {
+        return run(run);
+    }
 }

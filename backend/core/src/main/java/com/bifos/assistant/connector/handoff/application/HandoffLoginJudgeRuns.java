@@ -4,6 +4,7 @@ import com.bifos.assistant.agent.application.AgentProfileChanges;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
+import com.bifos.assistant.browser.login.application.port.LoginJudgeBusy;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.connector.handoff.config.LoginJudgeProperties;
@@ -110,6 +111,16 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
 
     @Override
     public Optional<String> run(LoginJudgeRun run) {
+        try {
+            return runOrBusy(run);
+        } catch (LoginJudgeBusy ex) {
+            return Optional.empty();
+        }
+    }
+
+
+    @Override
+    public Optional<String> runOrBusy(LoginJudgeRun run) {
         ExecutionRecorder recorder = recorders.getObject();
         Optional<AgentExecution> origin = executions.findById(run.originExecutionId()).filter(found -> Objects.equals(found.userId(), run.userId()));
         Optional<Agent> agent = origin.map(AgentExecution::agentId).flatMap(agents::findById);
@@ -131,8 +142,11 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
                 return new PreparedJudge(current, execution, resolved);
             });
         } catch (RuntimeException ex) {
-            // 사용자 실행 한도(USER_BUSY)나 칸 해석 실패다. 판단 실패로 본다
+            // 사용자 실행 한도(USER_BUSY)나 칸 해석 실패다
             log.info("login judge not started code={}", ex instanceof ApiException api ? api.code().name() : ex.getClass().getSimpleName());
+            if (ex instanceof ApiException api && api.code() == ErrorCode.USER_BUSY) {
+                throw new LoginJudgeBusy();
+            }
             return Optional.empty();
         }
         AgentExecution execution = prepared.execution();
