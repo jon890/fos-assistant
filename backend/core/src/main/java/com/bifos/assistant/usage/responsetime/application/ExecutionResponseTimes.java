@@ -107,7 +107,7 @@ public class ExecutionResponseTimes {
     private static PrepTimes prep(PrepBreakdown prep) {
         return prep == null
             ? null
-            : new PrepTimes(prep.part(PrepPart.WAIT), prep.parts().get(PrepPart.SUMMARY), prep.part(PrepPart.SAVE), prep.part(PrepPart.CONTEXT),
+            : new PrepTimes(prep.part(PrepPart.WAIT), prep.summary(), prep.part(PrepPart.SAVE), prep.part(PrepPart.CONTEXT),
                 prep.part(PrepPart.MEMORY), prep.part(PrepPart.TIER), prep.other(), prep.total());
     }
 }
