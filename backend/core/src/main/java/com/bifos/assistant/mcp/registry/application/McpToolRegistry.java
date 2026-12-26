@@ -1,52 +1,55 @@
 package com.bifos.assistant.mcp.registry.application;
 
-import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
-import java.lang.reflect.Method;
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import lombok.RequiredArgsConstructor;
-import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
-import org.springframework.core.MethodIntrospector;
-import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /**
- * {@link McpTool} 을 붙인 메서드를 서버가 시작할 때 모아 정의와 호출을 묶는다(ADR-20261225 / mcp-tool-registry).
+ * {@link McpTool} 을 구현한 bean 을 모두 받아 정의와 호출을 묶는다(ADR-20261225 / mcp-tool-registry).
  *
- * <p>도구가 쓰는 서비스와 순환하지 않게 생성자로 받지 않고 모든 bean 이 만들어진 뒤에 훑는다. 정의가 하나라도 맞지 않으면 예외로 시작을 멈춘다.
+ * <p>아직 옮기지 않은 {@link McpToolBean} 의 도구는 모든 bean 이 만들어진 뒤에 훑어 더한다. 모두 옮기면 훑는 부분을 지운다.
  */
 @Component
-@RequiredArgsConstructor
 public class McpToolRegistry implements SmartInitializingSingleton {
     private final ListableBeanFactory beans;
-    private Map<McpToolName, BoundTool> tools = Map.of();
+    private Map<McpToolName, BoundTool<?>> tools;
+
+
+    /** @throws IllegalStateException 이름이 겹치거나 정의가 맞지 않을 때. 서버가 시작하지 않는다 */
+    public McpToolRegistry(List<McpTool<?>> tools, ListableBeanFactory beans) {
+        this.beans = beans;
+        this.tools = joined(Map.of(), tools);
+    }
 
 
     @Override
     public void afterSingletonsInstantiated() {
-        Map<McpToolName, BoundTool> found = new EnumMap<>(McpToolName.class);
-        for (Object bean : beans.getBeansWithAnnotation(McpToolBean.class).values()) {
-            Map<Method, McpTool> methods = MethodIntrospector.selectMethods(AopUtils.getTargetClass(bean),
-                (MethodIntrospector.MetadataLookup<McpTool>)method -> AnnotatedElementUtils.findMergedAnnotation(method, McpTool.class));
-            methods.forEach((method, tool) -> {
-                if (found.put(tool.name(), BoundTool.of(bean, method, tool)) != null) {
-                    throw new IllegalStateException("도구 이름이 겹친다: " + tool.name().wire());
-                }
-            });
+        tools = joined(tools, beans.getBeansWithAnnotation(McpToolBean.class).values().stream().flatMap(bean -> AnnotatedTool.of(bean).stream()).toList());
+    }
+
+
+    private static Map<McpToolName, BoundTool<?>> joined(Map<McpToolName, BoundTool<?>> before, List<? extends McpTool<?>> added) {
+        Map<McpToolName, BoundTool<?>> found = new EnumMap<>(McpToolName.class);
+        found.putAll(before);
+        for (McpTool<?> tool : added) {
+            if (found.put(tool.name(), new BoundTool<>(tool)) != null) {
+                throw new IllegalStateException("도구 이름이 겹친다: " + tool.name().wire());
+            }
         }
-        tools = Map.copyOf(found);
+        return Map.copyOf(found);
     }
 
 
