@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import java.util.Comparator;
@@ -42,10 +43,10 @@ public class McpToolCatalog {
      * {@link McpToolDeclaration} 이 갖는다. 새 도구를 여기에 더하지 않는다.
      */
     static final Map<String, String> ENGLISH_LEADS = Map.ofEntries(
-        Map.entry("service_connect", "Start connecting a service by showing a connect or login card."),
-        Map.entry("browser_login_needed", "Report a login screen so the server can log in or ask the user."),
-        Map.entry("browser_simple_auth_request", "Request a simple auth card for an identity check screen in the browser."),
-        Map.entry("browser_turn_wait", "Wait for the browser turn when a browser tool was blocked by another task."),
+        Map.entry(McpServiceConnectTool.NAME, "Start connecting a service by showing a connect or login card."),
+        Map.entry(McpBrowserLoginNeededTool.NAME, "Report a login screen so the server can log in or ask the user."),
+        Map.entry(McpBrowserSimpleAuthRequestTool.NAME, "Request a simple auth card for an identity check screen in the browser."),
+        Map.entry(McpBrowserTurnWaitTool.NAME, "Wait for the browser turn when a browser tool was blocked by another task."),
         Map.entry(PurchaseCandidates.OFFER, "Present purchase candidates and options for the user to choose."),
         Map.entry(PurchaseCandidates.REPORT, "Report purchase preview conditions before the user commits."),
         Map.entry(McpPaymentTools.HANDOFF, McpPaymentTools.HANDOFF_LEAD),
@@ -59,7 +60,7 @@ public class McpToolCatalog {
     private final McpBrowserSimpleAuthRequestTool browserSimpleAuth;
     private final McpToolRegistry registry;
     private final McpBrowserTabDefinitions browserDefinitions;
-    private volatile Map<String, Set<McpToolRule>> rules;
+    private volatile Map<McpToolName, Set<McpToolRule>> rules;
 
 
     public List<Map<String, Object>> tools() {
@@ -83,20 +84,20 @@ public class McpToolCatalog {
 
 
     private static Map<String, Object> registeredTool(McpToolDefinition tool) {
-        return Map.of("name", tool.name(), "description", tool.description(), "inputSchema", JSON.convertValue(tool.inputSchema(), JSON_OBJECT));
+        return Map.of("name", tool.name().wire(), "description", tool.description(), "inputSchema", JSON.convertValue(tool.inputSchema(), JSON_OBJECT));
     }
 
 
     /** 그 도구를 부를 수 있는 조건이다. 조건은 바뀌지 않으므로 한 번만 모은다. 선언이 없는 이름이면 빈 묶음이다. */
-    public Set<McpToolRule> rulesOf(String name) {
+    public Set<McpToolRule> rulesOf(McpToolName name) {
         Optional<McpToolDefinition> registered = registry.find(name);
         if (registered.isPresent()) {
             return registered.get().rules();
         }
-        Map<String, Set<McpToolRule>> collected = rules;
+        Map<McpToolName, Set<McpToolRule>> collected = rules;
         if (collected == null) {
             collected = declarations().stream().flatMap(block -> block.tools().stream())
-                .collect(Collectors.toUnmodifiableMap(McpToolDeclaration::name, McpToolDeclaration::rules));
+                .collect(Collectors.toUnmodifiableMap(tool -> McpToolName.find(tool.name()).orElseThrow(), McpToolDeclaration::rules));
             rules = collected;
         }
         return collected.getOrDefault(name, Set.of());

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.conversation.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -66,9 +67,9 @@ class McpConversationToolsTest {
     @Test
     @DisplayName("두 도구의 이름이 본문을 가릴 도구 목록에 있어 실패한 인자와 오류 글을 남기지 않는다")
     void withholdsBothTools() {
-        assertThat(WithheldToolContent.CONVERSATION_TOOLS).containsExactlyInAnyOrderElementsOf(McpConversationTools.NAMES);
-        for (String tool : McpConversationTools.NAMES) {
-            assertThat(WithheldToolContent.withholdsErrorText("mcp__fos_assistant__" + tool)).isTrue();
+        assertThat(WithheldToolContent.CONVERSATION_TOOLS).containsExactlyInAnyOrderElementsOf(McpConversationTools.NAMES.stream().map(McpToolName::wire).toList());
+        for (McpToolName tool : McpConversationTools.NAMES) {
+            assertThat(WithheldToolContent.withholdsErrorText(tool.runName())).isTrue();
         }
     }
 

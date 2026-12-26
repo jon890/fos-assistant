@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.file.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultPage;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultQuery;
 import com.bifos.assistant.chat.artifact.application.dto.VaultListKind;
@@ -90,10 +91,10 @@ class McpFileSpaceSearchTest {
         when(caller.originExecution().agentId()).thenReturn(9L);
         var tools = TestToolCatalogs.registryOf(new McpFileSpaceSearch(finder, agents, new ServiceTimeProperties("Asia/Seoul")));
 
-        assertThat(tools.call(McpFileSpaceSearch.NAME, caller, JSON.readTree("{\"query\":\" \",\"kind\":\"IMAGE\"}")).error()).isFalse();
+        assertThat(tools.call(McpToolName.FILE_SPACE_SEARCH, caller, JSON.readTree("{\"query\":\" \",\"kind\":\"IMAGE\"}")).error()).isFalse();
         verify(finder).page(7L, new ArtifactVaultQuery(VaultListKind.IMAGE, null, null, null, McpFileSpaceSearch.LIMIT, null, null));
         for (String rejected : List.of("{\"kind\":\"file\"}", "{\"kind\":\"\"}", "{\"from\":\"2026-12-02\",\"to\":\"2026-12-01\"}")) {
-            assertThatThrownBy(() -> tools.call(McpFileSpaceSearch.NAME, caller, JSON.readTree(rejected))).as(rejected).isInstanceOf(McpArgumentsRejected.class);
+            assertThatThrownBy(() -> tools.call(McpToolName.FILE_SPACE_SEARCH, caller, JSON.readTree(rejected))).as(rejected).isInstanceOf(McpArgumentsRejected.class);
         }
     }
 }

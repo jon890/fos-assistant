@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.delegate.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
@@ -33,8 +34,6 @@ import lombok.RequiredArgsConstructor;
 @McpToolBean
 @RequiredArgsConstructor
 public class McpDelegateStatusTools implements VariableTools {
-    public static final String STATUS = "agent_status";
-    public static final String STOP = "agent_stop";
     /** {@code agent_status} 가 끝난 줄의 결과를 보이는 앞부분 길이다. 전체 결과는 결과 답이 받는다. */
     private static final int STATUS_RESULT_CHARS = 500;
     private static final String NOT_FOUND = "일이나 하위 작업을 찾을 수 없습니다.";
@@ -50,7 +49,7 @@ public class McpDelegateStatusTools implements VariableTools {
 
 
     /** 실행 하나, 일 하나, 또는 이 대화에서 마무리하지 않은 일 목록의 상태를 준다. */
-    @McpTool(name = STATUS, order = 33, lead = "Check the status of delegated work and its agent executions.", rules = McpToolRule.RETRYABLE)
+    @McpTool(name = McpToolName.AGENT_STATUS, order = 33, lead = "Check the status of delegated work and its agent executions.", rules = McpToolRule.RETRYABLE)
     public McpToolResult status(McpCaller caller, AgentStatusArguments arguments) {
         if (arguments.executionId() != null) {
             return singles.status(caller, arguments.executionId(), arguments.waitFor());
@@ -70,7 +69,7 @@ public class McpDelegateStatusTools implements VariableTools {
 
 
     /** 실행 하나를 멈추거나, 하위 작업과 그 뒤에 이어지는 하위 작업 또는 일 전체를 그만둔다. */
-    @McpTool(name = STOP, order = 34, lead = "Stop delegated agent work, a subtask, or a single execution.", rules = McpToolRule.RETRYABLE)
+    @McpTool(name = McpToolName.AGENT_STOP, order = 34, lead = "Stop delegated agent work, a subtask, or a single execution.", rules = McpToolRule.RETRYABLE)
     public McpToolResult stop(McpCaller caller, AgentStopArguments arguments) {
         if (arguments.workId() != null) {
             if (!properties.current().planPreview()) {
@@ -83,12 +82,12 @@ public class McpDelegateStatusTools implements VariableTools {
 
 
     @Override
-    public ToolVariant variantOf(String tool) {
+    public ToolVariant variantOf(McpToolName tool) {
         DelegationProperties current = properties.current();
-        if (STATUS.equals(tool)) {
+        if (tool == McpToolName.AGENT_STATUS) {
             return ToolVariant.builder().fills(ToolVariant.fill("statusWaitMax", current.statusWaitMax().toSeconds())).build();
         }
-        return current.planPreview() ? ToolVariant.builder().instructions(List.of(STOP, "agent_stop_plan")).build()
+        return current.planPreview() ? ToolVariant.builder().instructions(List.of(tool.wire(), "agent_stop_plan")).build()
             : ToolVariant.builder().schema(AgentStopArguments.SCHEMA_WITHOUT_PLAN).build();
     }
 

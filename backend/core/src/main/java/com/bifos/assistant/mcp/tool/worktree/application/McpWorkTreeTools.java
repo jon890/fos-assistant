@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.worktree.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
@@ -34,9 +35,7 @@ import lombok.extern.slf4j.Slf4j;
 @McpToolBean
 @RequiredArgsConstructor
 public class McpWorkTreeTools {
-    public static final String LIST = "work_tree_list";
-    public static final String READ = "work_tree_read";
-    public static final Set<String> NAMES = Set.of(LIST, READ);
+    public static final Set<McpToolName> NAMES = Set.of(McpToolName.WORK_TREE_LIST, McpToolName.WORK_TREE_READ);
     static final String UNAVAILABLE = "작업 보드를 지금 읽지 못했다. 읽었다고 말하지 않고, 아는 만큼만 답하거나 잠시 뒤 다시 묻게 한다.";
     static final String NOT_ROOT = "이 도구는 사용자와 대화하는 비서의 실행에서만 쓴다. 맡은 일을 하는 실행에서는 읽지 못한다.";
 
@@ -44,20 +43,20 @@ public class McpWorkTreeTools {
     private final WorkTreeReads reads;
 
 
-    @McpTool(name = LIST, order = 380, lead = "List or search work items on the user work tree board.", rules = McpToolRule.RETRYABLE)
+    @McpTool(name = McpToolName.WORK_TREE_LIST, order = 380, lead = "List or search work items on the user work tree board.", rules = McpToolRule.RETRYABLE)
     public McpToolResult list(McpCaller caller, WorkTreeListArguments arguments) {
-        return guarded(caller, LIST, () -> reads.list(caller.user(), arguments));
+        return guarded(caller, McpToolName.WORK_TREE_LIST, () -> reads.list(caller.user(), arguments));
     }
 
 
-    @McpTool(name = READ, order = 390, lead = "Read one work tree item with its steps, results, and linked notes.", rules = McpToolRule.RETRYABLE)
+    @McpTool(name = McpToolName.WORK_TREE_READ, order = 390, lead = "Read one work tree item with its steps, results, and linked notes.", rules = McpToolRule.RETRYABLE)
     public McpToolResult read(McpCaller caller, WorkTreeReadArguments arguments) {
-        return guarded(caller, READ, () -> reads.read(caller.user(), arguments));
+        return guarded(caller, McpToolName.WORK_TREE_READ, () -> reads.read(caller.user(), arguments));
     }
 
 
     /** 루트 실행인지 본 뒤 읽고, 결과를 바깥 글로 감싼다. 예외가 나도 turn 을 막지 않는다. */
-    private McpToolResult guarded(McpCaller caller, String tool, Supplier<WorkTreeReply> action) {
+    private McpToolResult guarded(McpCaller caller, McpToolName tool, Supplier<WorkTreeReply> action) {
         if (!root(caller)) {
             return failed(new WorkTreeFailure(WorkTreeFailure.Status.NOT_ALLOWED, NOT_ROOT));
         }

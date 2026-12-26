@@ -24,7 +24,7 @@ SEARCH_TOOL = "web_search"
 EXTRACT_TOOL = "web_extract"
 WEB_TOOLS = frozenset({SEARCH_TOOL, EXTRACT_TOOL})
 TOOLS = WEB_TOOLS | {PRODUCT_PAGE_TOOL}
-# 호출 맥락을 서명할 때 넣는 도구 이름이다. Control Plane 의 `FoundLinkService.TOOL` 과 같다.
+# 호출 맥락을 서명할 때 넣는 도구 이름이다. Control Plane 의 `McpToolName.FOUND_LINKS` 와 같다.
 CTX_TOOL = "found_links"
 REPORT_PATH = "found-links"
 # Control Plane 의 `FoundLinkService.MAX_LINKS` 와 `FoundLinks.MAX_LINK_CHARS` 와 같다. 넘는 것은 보내지 않는다.
