@@ -429,7 +429,8 @@ public final class ArchitectureRules {
     public static final ArchRule MCP_ROOT_LAYERS_TAKE_NO_NEW_TYPES = PackageLayoutRules.mcpRootLayersTakeNoNewTypes(PackageLayoutRules.PRODUCTION_ROOT);
 
     /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
-    public static final ArchRule MCP_TOOL_BEANS_PASS_NO_MAPS = PackageLayoutRules.mcpToolBeansPassNoMaps("com.bifos.assistant.mcp.registry.application.port.McpTool");
+    public static final ArchRule MCP_TOOL_BEANS_PASS_NO_MAPS = PackageLayoutRules.mcpToolBeansPassNoMaps("com.bifos.assistant.mcp.registry.application.port.McpTool",
+        PackageLayoutRules.PRODUCTION_ROOT + ".mcp.tool");
 
     /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
     public static final ArchRule APPLICATION_SUBPACKAGES_ARE_DTO_AND_PORT = PackageLayoutRules.applicationSubpackagesAreDtoAndPort(PackageLayoutRules.PRODUCTION_ROOT);

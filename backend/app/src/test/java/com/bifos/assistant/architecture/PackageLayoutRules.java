@@ -6,6 +6,7 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsid
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
 
+import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -61,12 +62,16 @@ final class PackageLayoutRules {
     private static final String CURRENT_USER_PROVIDER = ".shared.auth.CurrentUserProvider";
 
 
-    /** {@code tool} 을 구현한 도구 bean 은 입력과 결과를 타입으로 주고받는다. 안쪽 메서드도 {@code Map} 을 넘기지 않는다. */
-    static ArchRule mcpToolBeansPassNoMaps(String tool) {
+    /**
+     * {@code tool} 을 구현한 도구와, {@code toolPackage} 에서 도구들이 함께 쓰는 bean 은 입력과 결과를 타입으로 주고받는다. 안쪽 메서드도 {@code Map} 을 넘기지 않는다.
+     *
+     * <p>bean 이 아닌 값 함수는 보지 않는다.
+     */
+    static ArchRule mcpToolBeansPassNoMaps(String tool, String toolPackage) {
         return methods()
             .that()
-            .areDeclaredInClassesThat()
-            .areAssignableTo(tool)
+            .areDeclaredInClassesThat(DescribedPredicate.describe("도구이거나 도구 패키지의 bean 이다",
+                (JavaClass item) -> item.isAssignableTo(tool) || (resideInAPackage(toolPackage + "..").test(item) && isBean(item))))
             .should(new ArchCondition<JavaMethod>("Map 을 받거나 돌려주지 않는다") {
                 @Override
                 public void check(JavaMethod item, ConditionEvents events) {
@@ -80,7 +85,7 @@ final class PackageLayoutRules {
                 }
             })
             .allowEmptyShould(true)
-            .as("도구 bean 의 메서드는 Map 을 받거나 돌려주지 않는다");
+            .as("도구와 도구 패키지의 bean 의 메서드는 Map 을 받거나 돌려주지 않는다");
     }
 
 

@@ -571,7 +571,7 @@ class ArchitectureRulesTest {
 
 
     @Test
-    @DisplayName("도구 bean 의 메서드가 Map 을 받거나 돌려주지 않는다")
+    @DisplayName("도구와, 도구들이 함께 쓰는 bean 의 메서드가 Map 을 받거나 돌려주지 않는다")
     void mcpToolBeansPassNoMaps() {
         ArchitectureRules.MCP_TOOL_BEANS_PASS_NO_MAPS.check(mainClasses);
     }

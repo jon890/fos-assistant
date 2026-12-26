@@ -48,18 +48,20 @@ class PackageLayoutRulesTest {
 
 
     @Test
-    @DisplayName("도구 bean 의 안쪽 메서드라도 Map 을 받거나 돌려주면 거절하고, 도구가 아닌 클래스는 보지 않는다")
+    @DisplayName("도구와 도구 패키지의 bean 은 안쪽 메서드라도 Map 을 받거나 돌려주면 거절하고, bean 이 아닌 클래스와 다른 패키지의 bean 은 보지 않는다")
     void mcpToolBeansRejectMaps() throws IOException {
         JavaClasses fixture = compile(
             "a.port.Tool", "public interface Tool {}",
             "a.application.Returns", "public class Returns implements com.bifos.assistant.fixture.a.port.Tool { private java.util.Map<String, Object> body() { return null; } }",
             "a.application.Takes", "public class Takes implements com.bifos.assistant.fixture.a.port.Tool { void take(java.util.HashMap<String, Object> body) {} }",
             "a.application.Typed", "public class Typed implements com.bifos.assistant.fixture.a.port.Tool { String body(int size) { return null; } }",
-            "a.application.Other", "public class Other { java.util.Map<String, Object> body() { return null; } }");
+            "a.application.Shared", "@org.springframework.stereotype.Service public class Shared { java.util.Map<String, Object> body() { return null; } }",
+            "a.application.Other", "public class Other { java.util.Map<String, Object> body() { return null; } }",
+            "b.application.Outside", "@org.springframework.stereotype.Service public class Outside { java.util.Map<String, Object> body() { return null; } }");
 
-        String report = failure(PackageLayoutRules.mcpToolBeansPassNoMaps("com.bifos.assistant.fixture.a.port.Tool"), fixture);
+        String report = failure(PackageLayoutRules.mcpToolBeansPassNoMaps("com.bifos.assistant.fixture.a.port.Tool", "com.bifos.assistant.fixture.a"), fixture);
 
-        assertThat(report).contains("Returns.body", "Takes.take", "결과 record 와 상태 enum").doesNotContain("Typed.body", "Other.body");
+        assertThat(report).contains("Returns.body", "Takes.take", "Shared.body", "결과 record 와 상태 enum").doesNotContain("Typed.body", "Other.body", "Outside.body");
     }
 
 
