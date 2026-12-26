@@ -4,6 +4,7 @@ import { mergeFrames } from "./frames.ts";
 import { pageExpression } from "./page-read.ts";
 import { framesSafe, photoExpression } from "./photo-check.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
+import { filledValues } from "./filled-values.ts";
 import { typedCodes } from "./typed-codes.ts";
 
 const maxEncoded = Math.floor((2 * 1024 * 1024 * 4) / 3);
@@ -114,6 +115,19 @@ export async function readScreen(
       const url = frame.url();
       return url === "about:blank" || url === "about:srcdoc" || readable(url);
     });
+  // 넣은 비밀번호가 화면 글로 보이면 찍지 않는다
+  const secretShown = async () => {
+    if (filledValues.empty) return false;
+    const texts = await Promise.all(
+      page.frames().map((frame) =>
+        frame
+          .locator("body")
+          .innerText({ timeout: 1_500 })
+          .catch(() => ""),
+      ),
+    );
+    return texts.some((text) => filledValues.shown(text));
+  };
   const checkPhoto = async (
     top: { safe?: boolean; codes?: string[] },
     tree: Protocol.Page.FrameTree,
@@ -124,7 +138,8 @@ export async function readScreen(
       top.codes?.some((code) => typedCodes.has(code)) ||
       !actualFramesReadable() ||
       !framesReadable(tree, readable) ||
-      !(await framesSafe(page, session, engine, tree))
+      !(await framesSafe(page, session, engine, tree)) ||
+      (await secretShown())
     )
       throw new ScreenFailure("secret_visible");
   };

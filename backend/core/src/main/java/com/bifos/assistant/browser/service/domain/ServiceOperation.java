@@ -64,6 +64,8 @@ public enum ServiceOperation {
     LOGIN_KEEP("login.keep", "POST", false),
     LOGIN_FILL("login.fill", "POST", false),
     LOGIN_AUTH("login.auth", "POST", false),
+    /** 비서가 고른 작업 탭의 칸에 저장한 값을 넣는다. 이미 제출했을 수 있어 다시 보내지 않는다. */
+    SECRET_FILL("secret.fill", "POST", false),
     LOGIN_WATCH("login.watch", "GET", false),
     LOGIN_TABS("login.tabs", "POST", true),
     LOGIN_RESUME("login.resume", "POST", false),
@@ -87,7 +89,7 @@ public enum ServiceOperation {
 
 
     public boolean sealedBody() {
-        return method.equals("POST") && (operationName.startsWith("login.") || this == COOKIES_CLEAR);
+        return method.equals("POST") && (operationName.startsWith("login.") || this == SECRET_FILL || this == COOKIES_CLEAR);
     }
 
 

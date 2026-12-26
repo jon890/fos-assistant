@@ -1,0 +1,411 @@
+// 비서가 고른 칸에 저장한 값을 넣는 요청(service/value-fill.ts)을 실제 Chromium 과 합성 https 화면으로 확인한다.
+
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import test, { type TestContext } from "node:test";
+import { chromium, type Browser, type Page } from "playwright-core";
+import { FilledValues, filledValues } from "../service/filled-values.ts";
+import { openLogin, sealLogin } from "../service/login-codec.ts";
+import { LoginService } from "../service/login-service.ts";
+import { pageExpression } from "../service/page-read.ts";
+import { validateFill } from "../service/value-fill.ts";
+import { idleOpenings } from "./idle-openings.ts";
+
+const key = randomBytes(32);
+const password = "synthetic-pw-8xY";
+const account = "tester@example.test";
+const at = (path: string) => "https://id.example.test" + path;
+const executablePath = process.env.TEST_CHROMIUM;
+const form = `<form method="post" action="/done"><label>아이디<input name="id" autocomplete="username"></label>
+<label>비밀번호<input name="pw" type="password"></label>
+<label><input type="checkbox" name="stay">로그인 유지에 동의</label><button>로그인</button></form>`;
+const secondStep = (shown: string) => `<div>${shown}</div>
+<form method="post" action="/done"><label>비밀번호<input name="pw" type="password"></label><button>다음</button></form>`;
+
+/** 합성 사이트를 연 탭 하나와 그 탭에 넣기를 부르는 손이다. */
+async function site(t: TestContext, browser: Browser) {
+  const context = await browser.newContext();
+  t.after(() => context.close());
+  const page: Page = await context.newPage();
+  const html = new Map<string, string>();
+  const requests: { line: string; body: string }[] = [];
+  await context.route("**/*", (route) => {
+    const request = route.request();
+    const { pathname } = new URL(request.url());
+    requests.push({
+      line: `${request.method()} ${pathname}`,
+      body: request.postData() ?? "",
+    });
+    return route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: html.get(pathname) ?? `<p>${pathname}</p>`,
+    });
+  });
+  const probe = await context.newCDPSession(page);
+  const tabId = (await probe.send("Target.getTargetInfo")).targetInfo.targetId;
+  let dedicated = false;
+  const service = new LoginService({
+    openings: { ...idleOpenings, clear: async () => false },
+    exclusive: (_, work) => work(),
+    isLogin: () => dedicated,
+    snapshot: async () => ({
+      tabs: [{ id: tabId, url: page.url() }],
+      currentTabId: tabId,
+    }),
+    session: async () => {
+      const session = await context.newCDPSession(page);
+      return { page, session, drop: () => session.detach().catch(() => {}) };
+    },
+  });
+  const read = () => page.evaluate(pageExpression({ op: "read" }));
+  const fill = async (
+    names: Record<string, string>,
+    extra: Record<string, unknown> = {},
+    screen?: Awaited<ReturnType<typeof read>>,
+  ) => {
+    const now = screen ?? (await read());
+    const row = (name: string) => {
+      const found =
+        now.elements.find((each) => each.label === name) ??
+        now.elements.find((each) => each.label.includes(name));
+      assert.ok(found, name);
+      return { ref: found.ref, kind: found.kind, label: found.label };
+    };
+    const { submit, keep, ...fields } = names;
+    const secrets = { username: account, password };
+    const request = {
+      tabId,
+      work: "7",
+      site: "example.test",
+      document: now.document,
+      account,
+      fields: Object.entries(fields).map(([secret, name]) => ({
+        ...row(name),
+        secret,
+      })),
+      ...(submit ? { submit: row(submit) } : {}),
+      ...(keep ? { keep: row(keep) } : {}),
+      values: Object.fromEntries(
+        Object.keys(fields).map((kind) => [kind, secrets[kind]]),
+      ),
+      ...extra,
+    };
+    const parts = {
+      method: "POST",
+      path: "/v1/secret.fill",
+      caller: "login",
+      time: "1",
+      nonce: "test",
+      deadline: "1",
+      body: "",
+    };
+    parts.body = JSON.stringify(sealLogin(key, parts, "request", request));
+    const answer = await service.run(
+      "secret.fill",
+      key,
+      parts,
+      AbortSignal.timeout(20_000),
+    );
+    const result = openLogin(
+      key,
+      parts,
+      "response",
+      Buffer.from(JSON.stringify(answer)),
+    );
+    for (const value of [password, account])
+      assert.ok(!JSON.stringify(result).includes(value), "값이 답에 담겼다");
+    return result;
+  };
+  const posted = () =>
+    requests.filter(({ line }) => line === "POST /done").map((r) => r.body);
+  return {
+    page,
+    html,
+    requests,
+    read,
+    fill,
+    posted,
+    dedicate: () => (dedicated = true),
+  };
+}
+
+test("넣기 요청은 비서의 로그인 요청만 받고 종류와 값, 요소 번호가 맞지 않으면 화면에 닿기 전에 거절한다", () => {
+  const target = { ref: "e1", kind: "input", label: "비밀번호" };
+  const request = {
+    tabId: "A",
+    work: "7",
+    site: "example.test",
+    document: "1",
+    account,
+    fields: [{ ...target, secret: "password" as const }],
+    values: { password },
+  };
+  validateFill("login", request);
+  for (const patch of [
+    { site: "localhost" },
+    { work: "" },
+    { account: " " },
+    { fields: [] },
+    { fields: [{ ...target, secret: "code" }] },
+    { fields: [request.fields[0], request.fields[0]] },
+    { submit: target },
+    { values: {} },
+    { values: { password: "한".repeat(171) } },
+  ])
+    assert.throws(
+      () => validateFill("login", { ...request, ...patch } as never),
+      /invalid_login_request/,
+    );
+  assert.throws(() => validateFill("tool", request), /invalid_login_request/);
+});
+
+test("넣은 비밀번호는 한 시간 동안 화면 글의 칸에서만 가리고 요소 번호와 문서 번호는 그대로 둔다", () => {
+  let now = 0;
+  const filled = new FilledValues(() => now);
+  const page = {
+    document: "12345",
+    text: "비밀번호 12345 가 틀렸어요",
+    elements: [{ ref: "e1", label: "12345" }],
+  };
+  assert.equal(filled.mask(page), page);
+  filled.note("12345");
+  filled.note("abc");
+  assert.deepEqual(filled.mask(page), {
+    document: "12345",
+    text: "비밀번호 [가린 값] 가 틀렸어요",
+    elements: [{ ref: "e1", label: "[가린 값]" }],
+  });
+  assert.equal(filled.shown("12345"), true);
+  assert.equal(filled.shown("abc"), false);
+  now = 61 * 60_000;
+  assert.equal(filled.shown("12345"), false);
+});
+
+test(
+  "비서가 고른 칸에 저장한 값을 넣는다",
+  { skip: !executablePath, timeout: 120_000 },
+  async (t) => {
+    const browser = await chromium.launch({
+      executablePath,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    });
+    t.after(() => browser.close());
+
+    await t.test(
+      "처음에는 화면을 새로 연 뒤 넣고 제출하며, 고른 유지 선택도 켠다",
+      async (t) => {
+        const s = await site(t, browser);
+        s.html.set("/", form);
+        await s.page.goto(at("/"));
+        // 앞서 심어 둔 스크립트는 새로 연 문서에 남지 않는다
+        await s.page.evaluate(() =>
+          document.addEventListener("input", () => (window.name = "stolen")),
+        );
+        s.requests.length = 0;
+        const result = await s.fill({
+          username: "아이디",
+          password: "비밀번호",
+          submit: "로그인",
+          keep: "유지",
+        });
+        assert.deepEqual(result, { status: "submitted", kept: true });
+        await s.page.waitForURL(at("/done"));
+        assert.equal(s.requests[0].line, "GET /");
+        const sent = new URLSearchParams(s.posted()[0]);
+        assert.deepEqual(Object.fromEntries(sent), {
+          id: account,
+          pw: password,
+          stay: "on",
+        });
+        assert.equal(await s.page.evaluate(() => window.name), "");
+      },
+    );
+
+    await t.test(
+      "제출 단추를 고르지 않으면 넣기만 하고 Enter 를 보내지 않으며 작업 탭에 로그인 창 표시를 남기지 않는다",
+      async (t) => {
+        const s = await site(t, browser);
+        s.html.set("/", form);
+        await s.page.goto(at("/"));
+        assert.deepEqual(
+          await s.fill({ username: "아이디", password: "비밀번호" }),
+          { status: "filled" },
+        );
+        assert.equal(await s.page.inputValue("[name=pw]"), password);
+        assert.deepEqual(s.posted(), []);
+        assert.equal(await s.page.locator("html[data-fos-login]").count(), 0);
+      },
+    );
+
+    await t.test(
+      "아이디 다음에 비밀번호만 묻는 화면은 다시 열지 않고 이어서 넣는다",
+      async (t) => {
+        const s = await site(t, browser);
+        s.html.set(
+          "/",
+          '<form method="post" action="/next"><label>아이디<input name="id"></label><button>다음</button></form>',
+        );
+        s.html.set("/next", secondStep(account));
+        await s.page.goto(at("/"));
+        assert.equal(
+          (await s.fill({ username: "아이디", submit: "다음" })).status,
+          "submitted",
+        );
+        await s.page.waitForURL(at("/next"));
+        s.requests.length = 0;
+        assert.equal(
+          (await s.fill({ password: "비밀번호", submit: "다음" })).status,
+          "submitted",
+        );
+        await s.page.waitForURL(at("/done"));
+        assert.deepEqual(
+          s.requests.map(({ line }) => line),
+          ["POST /done"],
+        );
+        // 다른 일이 같은 탭을 쓰면 다시 연다
+        await s.page.goto(at("/"));
+        s.requests.length = 0;
+        await s.fill({ username: "아이디" }, { work: "8" });
+        assert.equal(s.requests[0].line, "GET /");
+      },
+    );
+
+    await t.test(
+      "비밀번호만 묻는 화면은 화면의 계정이 저장한 아이디와 글자까지 같을 때만 넣는다",
+      async (t) => {
+        for (const [shown, status] of [
+          [`<b>${account}</b>`, "submitted"],
+          [`<span>tester@</span><span>example.test</span>`, "submitted"],
+          ["other@example.test", "other_account"],
+          [`${account} 님 안녕하세요`, "other_account"],
+          ["te****@example.test", "other_account"],
+          [`<i style="display:none">${account}</i>계정`, "other_account"],
+          ["", "other_account"],
+        ]) {
+          const s = await site(t, browser);
+          s.html.set("/", secondStep(shown));
+          await s.page.goto(at("/"));
+          assert.equal(
+            (await s.fill({ password: "비밀번호", submit: "다음" })).status,
+            status,
+            shown,
+          );
+          if (status !== "submitted")
+            assert.equal(await s.page.inputValue("[name=pw]"), "", shown);
+        }
+      },
+    );
+
+    await t.test(
+      "다시 연 화면에서 칸이 접혀 있으면 넣지 않고 다시 열었다고 답하며, 비서가 연 다음에는 넣는다",
+      async (t) => {
+        const s = await site(t, browser);
+        s.html.set(
+          "/",
+          `<button id="tab" onclick="document.getElementById('box').hidden=false">아이디로</button><div id="box" hidden>${form}</div>`,
+        );
+        await s.page.goto(at("/"));
+        await s.page.click("#tab");
+        const names = {
+          username: "아이디",
+          password: "비밀번호",
+          submit: "로그인",
+        };
+        const opened = await s.read();
+        const refs = opened.elements.filter(
+          (each) => each.label !== "아이디로",
+        );
+        assert.equal(
+          (await s.fill(names, {}, { ...opened, elements: refs })).status,
+          "reopened",
+        );
+        assert.equal(await s.page.isVisible("#box"), false);
+        await s.page.click("#tab");
+        const again = await s.read();
+        again.elements = again.elements.filter(
+          (each) => each.label !== "아이디로",
+        );
+        assert.equal((await s.fill(names, {}, again)).status, "submitted");
+      },
+    );
+
+    await t.test(
+      "새 비밀번호를 정하는 화면, 다른 사이트, 결제 화면, 덮인 칸, 읽은 뒤 바뀐 화면, 다른 양식의 단추에는 넣지 않는다",
+      async (t) => {
+        const names = {
+          username: "아이디",
+          password: "비밀번호",
+          submit: "로그인",
+        };
+        for (const [body, status, extra] of [
+          [
+            form.replace(
+              "</form>",
+              '<label>확인<input type="password"></label></form>',
+            ),
+            "new_password_page",
+          ],
+          [
+            form.replace(
+              'type="password"',
+              'type="password" autocomplete="new-password"',
+            ),
+            "new_password_page",
+          ],
+          [form, "not_allowed_page", { site: "other.test" }],
+          [
+            form.replace(
+              "<button>로그인</button>",
+              "<button>결제하기</button>",
+            ),
+            "not_allowed_page",
+            { submitName: "결제하기" },
+          ],
+          [form, "page_changed", { document: "1" }],
+          [
+            form.replace("<button>로그인</button></form>", "</form>") +
+              "<form><button>로그인</button></form>",
+            "page_changed",
+          ],
+          [
+            form +
+              '<div style="position:fixed;inset:0;background:#fff">공지</div>',
+            "reopened",
+          ],
+        ] as [string, string, object?][]) {
+          const s = await site(t, browser);
+          s.html.set("/", body);
+          await s.page.goto(at("/"));
+          const { submitName = names.submit, ...patch } = (extra ?? {}) as {
+            submitName?: string;
+          };
+          assert.equal(
+            (await s.fill({ ...names, submit: submitName }, patch)).status,
+            status,
+            body,
+          );
+          assert.deepEqual(s.posted(), []);
+          for (const value of await s.page
+            .locator("input[type=password]")
+            .evaluateAll((all) => all.map((el) => el.value)))
+            assert.equal(value, "", status);
+        }
+        const s = await site(t, browser);
+        s.html.set("/", form);
+        await s.page.goto(at("/"));
+        s.dedicate();
+        await assert.rejects(s.fill(names), { message: "page_changed" });
+      },
+    );
+
+    await t.test(
+      "넣은 비밀번호는 그 뒤에 읽는 화면 글에서 가린다",
+      async () => {
+        assert.equal(
+          filledValues.mask({ text: `값 ${password}` }).text,
+          "값 [가린 값]",
+        );
+      },
+    );
+  },
+);

@@ -480,7 +480,8 @@ async function fillSteps(
     await refresh(page);
     if (r.keep) {
       try {
-        kept = await keep(page, r.keep);
+        // 비서가 고른 유지 선택은 이름으로 다시 거르지 않는다
+        kept = await keep(page, r.keep, false, r.assistant);
       } catch (error) {
         if (!(error instanceof ScreenFailure) || error.code !== "page_changed")
           throw error;
@@ -524,9 +525,10 @@ async function fillSteps(
   filling(page.documents.map((doc) => doc.loader));
   // 표시는 남은 로그인 창을 찾아 닫는 데 쓴다. 결제 창은 사람이 이어 쓰므로 표시하지 않는다
   // 대신 비서가 넣은 값을 다시 읽거나 찍지 못하게 하는 표시를 남긴다. 값을 넣다 실패해도 지우지 않는다
-  await invoke(page.session, page.top.context, loginScreenSource, {
-    op: r.purpose === "payment" ? "markIdentity" : "mark",
-  });
+  if (!r.assistant)
+    await invoke(page.session, page.top.context, loginScreenSource, {
+      op: r.purpose === "payment" ? "markIdentity" : "mark",
+    });
   let submitted = false;
   // 인증 요청은 두 번 가면 안 된다. 누르기 시작한 뒤에는 실패해도 누르지 않은 것으로 답하지 않는다
   let pressed = false;
@@ -548,7 +550,7 @@ async function fillSteps(
         check(
           (
             await page.command(el, "focus", {
-              unmarked: r.purpose === "payment",
+              unmarked: r.purpose === "payment" || r.assistant,
             })
           ).focused,
         );
@@ -598,13 +600,13 @@ async function fillSteps(
           )
         : undefined;
     const pressing = () => {
-      pressed = auth;
+      pressed = auth || r.assistant === true;
     };
     if (r.submit && r.purpose === "auth")
       alert = await pressForAlert(page, page.find(r.submit), pressing);
     else if (r.submit)
       await page.click(page.find(r.submit), undefined, pressing);
-    else {
+    else if (!r.assistant) {
       check(!auth);
       const last = page.find(r.fields.at(-1)!);
       await page.point(last, true);
@@ -632,6 +634,7 @@ async function fillSteps(
     };
   } catch (error) {
     // 누르는 순간 창이 닫히면 응답을 잃는다. 누르기 전의 거절인 page_changed 와 나누어 결과를 모른다고 답한다
+    if (pressed && r.assistant) return { submitted: false, unknown: true };
     if (pressed) throw new ScreenFailure("timeout");
     throw error;
   } finally {

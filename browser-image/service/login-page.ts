@@ -49,7 +49,11 @@ type Doc = {
     passwords: number;
     marked: boolean;
   };
-  screen: { elements: ElementInfo[]; authFields?: number[] };
+  screen: {
+    elements: ElementInfo[];
+    authFields?: number[];
+    refs?: { ref: string; n: number }[];
+  };
 };
 const worldName = "fos-login";
 const maxDocuments = 32;
