@@ -16,10 +16,12 @@ import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
+import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import com.bifos.assistant.mcp.registry.application.port.VariableTools;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
+import com.bifos.assistant.mcp.registry.domain.NoArguments;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -254,6 +256,29 @@ class McpToolRegistryTest {
 
 
     @Test
+    @DisplayName("인터페이스로 만든 도구와 표시를 붙인 도구가 한 목록에 순서대로 나오고, 이름이 겹치면 시작하지 않는다")
+    void joinsBothWays() {
+        McpToolRegistry registry = TestToolCatalogs.registryOf(new SampleOrderTool(), new Implemented(McpToolName.TASK_READ));
+
+        assertThat(registry.definitions()).extracting(McpToolDefinition::name).containsExactly(McpToolName.TASK_READ, McpToolName.TASK_LIST);
+        assertThat(registry.call(McpToolName.TASK_READ, null, JSON.createObjectNode()).text()).isEqualTo("불렀다");
+        assertThatThrownBy(() -> TestToolCatalogs.registryOf(new SampleOrderTool(), new Implemented(McpToolName.TASK_LIST)))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("도구 이름이 겹친다: task_list");
+    }
+
+
+    @Test
+    @DisplayName("인자를 받지 않는 도구는 빈 필수 목록을 알리고, 칸이 든 인자를 보내면 인자 오류다")
+    void refusesArgumentsForNoArgumentTool() {
+        McpToolRegistry registry = TestToolCatalogs.registryOf(new Implemented(McpToolName.TASK_READ));
+
+        assertThat(JSON.readTree(JSON.writeValueAsString(registry.definitions().getFirst().inputSchema()))).isEqualTo(JSON.readTree("""
+            {"type": "object", "properties": {}, "required": []}"""));
+        assertThatThrownBy(() -> registry.call(McpToolName.TASK_READ, null, JSON.readTree("{\"memo\": \"x\"}"))).isInstanceOf(McpArgumentsRejected.class);
+    }
+
+
+    @Test
     @DisplayName("지시문 파일이 없으면 시작하지 않고 찾은 자리를 알린다")
     void refusesMissingInstructions() {
         assertThatThrownBy(() -> TestToolCatalogs.registryOf(new NoInstructions()))
@@ -388,6 +413,38 @@ class McpToolRegistryTest {
         }
 
         record Item(long id, @Nullable Integer count) {
+        }
+    }
+
+    /** 인터페이스로 만든, 인자를 받지 않는 견본 도구다. */
+    private record Implemented(McpToolName name) implements McpTool<NoArguments> {
+        @Override
+        public int order() {
+            return 10;
+        }
+
+
+        @Override
+        public String lead() {
+            return "Sample.";
+        }
+
+
+        @Override
+        public Class<NoArguments> arguments() {
+            return NoArguments.class;
+        }
+
+
+        @Override
+        public ToolVariant variant() {
+            return ToolVariant.builder().instructions(List.of("sample_order")).build();
+        }
+
+
+        @Override
+        public McpToolResult call(McpCaller caller, NoArguments arguments) {
+            return McpToolResult.text("불렀다");
         }
     }
 
