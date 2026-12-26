@@ -12,13 +12,16 @@
 // PR 의 파일은 git 객체로만 읽고 실행하지 않는다. Node 내장 모듈만 쓴다.
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { checkVersionPr, entryDate } from "../checks/check-plugin-versions.ts";
+import {
+  checkVersionPr,
+  entryDate,
+} from "../checks/plugins/check-plugin-versions.ts";
 import {
   CHANGES_DIR,
   fragmentsAt,
   type Read,
   repositoryPlugins,
-} from "../checks/plugin-changes.ts";
+} from "../checks/plugins/plugin-changes.ts";
 import { git, fragmentOrder, readTree } from "./changes-git.ts";
 import {
   CHANGES_PREFIX,

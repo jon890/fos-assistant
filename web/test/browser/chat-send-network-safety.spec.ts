@@ -2,104 +2,126 @@ import { conversationIdOf, expect, setSession, test } from "./fixtures.ts";
 import {
   advanceClockUntil,
   clearPrimary,
-  readRoom,
+  openRoom,
   usePrimary,
 } from "./helpers.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
-type LossMode = "before" | "accepted" | "headers" | "started";
+/** 서버가 받기 전에 잃거나 거절하는 세 방식과, 받은 뒤 잃는 두 방식이다. 나머지 조합의 판단은 chat-send-loss.test.ts 가 본다. */
+type Loss = "refused" | "status" | "updating" | "accepted" | "started";
 /** 손실 뒤 화면은 실행 상태를 이 주기로 다시 읽는다. 가상 시계로 앞당겨 실제 주기를 기다리지 않는다. */
 const OBSERVE_INTERVAL_MS = 3_000;
 type Probe = {
+  loss: Loss | null;
   stream: number;
   fallback: number;
   acceptedId: string | null;
   executionId: number | null;
 };
 
-/** 송신 훅에만 손실을 전달한다. 실제 응답은 끝까지 읽어 원 실행을 유지한다. */
-async function injectLoss(page: Page, mode: LossMode, status?: number) {
-  await page.evaluate(
-    ({ mode, status }) => {
-      const httpBody =
-        status === 502
-          ? JSON.stringify({
-              code: "INTERNAL_ERROR",
-              message: "시험이 전달한 서버 오류예요.",
-            })
-          : "{}";
-      const probe: Probe = {
-        stream: 0,
-        fallback: 0,
-        acceptedId: null,
-        executionId: null,
-      };
-      Object.assign(window, { sendProbe: probe });
-      const original = window.fetch.bind(window);
-      window.fetch = async (input, init) => {
-        const url =
-          typeof input === "string"
-            ? input
-            : input instanceof URL
-              ? input.href
-              : input.url;
-        const pathname = new URL(url, location.href).pathname;
-        if (pathname === "/api/chat" && init?.method === "POST")
-          probe.fallback++;
-        if (pathname !== "/api/chat/stream" || init?.method !== "POST")
-          return original(input, init);
-        probe.stream++;
-        if (mode === "before") {
-          if (status) return new Response(httpBody, { status });
-          throw new TypeError("시험의 수락 전 연결 실패");
+/** 송신 훅에만 손실을 전달한다. 실제 응답은 끝까지 읽어 원 실행을 유지한다. 잃는 방식은 `setLoss` 로 정한다. */
+async function installLoss(page: Page) {
+  await page.evaluate(() => {
+    const probe: Probe = {
+      loss: null,
+      stream: 0,
+      fallback: 0,
+      acceptedId: null,
+      executionId: null,
+    };
+    Object.assign(window, { sendProbe: probe });
+    const original = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url;
+      const pathname = new URL(url, location.href).pathname;
+      if (pathname === "/api/chat" && init?.method === "POST") probe.fallback++;
+      if (pathname !== "/api/chat/stream" || init?.method !== "POST")
+        return original(input, init);
+      probe.stream++;
+      if (probe.loss === "refused")
+        throw new TypeError("시험의 수락 전 연결 실패");
+      if (probe.loss === "status")
+        return Response.json(
+          { code: "INTERNAL_ERROR", message: "시험이 전달한 서버 오류예요." },
+          { status: 502 },
+        );
+      if (probe.loss === "updating")
+        return Response.json(
+          { code: "SERVICE_UPDATING", message: "the service is updating" },
+          { status: 409 },
+        );
+      const response = await original(input, init);
+      const reader = response.body!.getReader();
+      const decoder = new TextDecoder();
+      let raw = "";
+      while (!raw.includes('"type":"started"') || !raw.includes("\n\n")) {
+        const part = await reader.read();
+        if (part.done) throw new Error("started 사건이 없다");
+        raw += decoder.decode(part.value, { stream: true });
+      }
+      const started = raw
+        .split("\n")
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => JSON.parse(line.slice(5)))
+        .find((event) => event.type === "started");
+      probe.acceptedId = started.conversationId;
+      probe.executionId = started.executionId;
+      void (async () => {
+        while (!(await reader.read()).done) {
+          /* 원 응답을 소비한다. */
         }
-        const response = await original(input, init);
-        const reader = response.body!.getReader();
-        const decoder = new TextDecoder();
-        let raw = "";
-        while (!raw.includes('"type":"started"') || !raw.includes("\n\n")) {
-          const part = await reader.read();
-          if (part.done) throw new Error("started 사건이 없다");
-          raw += decoder.decode(part.value, { stream: true });
-        }
-        const started = raw
-          .split("\n")
-          .filter((line) => line.startsWith("data:"))
-          .map((line) => JSON.parse(line.slice(5)))
-          .find((event) => event.type === "started");
-        probe.acceptedId = started.conversationId;
-        probe.executionId = started.executionId;
-        void (async () => {
-          while (!(await reader.read()).done) {
-            /* 원 응답을 소비한다. */
+      })();
+      if (probe.loss === "accepted")
+        throw new TypeError("시험의 수락 후 응답 유실");
+      let emitted = false;
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (emitted) {
+            controller.error(new TypeError("시험의 본문 유실"));
+            return;
           }
-        })();
-        if (status) return new Response(httpBody, { status });
-        if (mode === "accepted")
-          throw new TypeError("시험의 수락 후 응답 유실");
-        let emitted = false;
-        const body = new ReadableStream<Uint8Array>({
-          pull(controller) {
-            if (mode === "started" && !emitted) {
-              emitted = true;
-              controller.enqueue(new TextEncoder().encode(raw));
-            } else controller.error(new TypeError("시험의 본문 유실"));
-          },
-        });
-        return new Response(body, {
-          status: response.status,
-          headers: response.headers,
-        });
-      };
-    },
-    { mode, status },
-  );
+          emitted = true;
+          controller.enqueue(new TextEncoder().encode(raw));
+        },
+      });
+      return new Response(body, {
+        status: response.status,
+        headers: response.headers,
+      });
+    };
+  });
+}
+
+/** 다음 보내기부터 이 방식으로 잃는다. 앞에서 센 요청 수와 실행 번호를 비운다. */
+async function setLoss(page: Page, loss: Loss) {
+  await page.evaluate((next) => {
+    Object.assign((window as unknown as { sendProbe: Probe }).sendProbe, {
+      loss: next,
+      stream: 0,
+      fallback: 0,
+      acceptedId: null,
+      executionId: null,
+    });
+  }, loss);
 }
 
 async function probe(page: Page): Promise<Probe> {
   return page.evaluate(
     () => (window as unknown as { sendProbe: Probe }).sendProbe,
   );
+}
+
+function messageBox(page: Page) {
+  return page.getByRole("textbox", { name: "메시지" });
+}
+
+function composerButton(page: Page, name: string) {
+  return page.getByTestId("composer-shell").getByRole("button", { name });
 }
 
 /** 저장된 메시지 번호와 실행 번호를 센다. 본문이나 시각으로 대화를 추측하지 않는다. */
@@ -157,151 +179,101 @@ test.afterEach(async ({ context, page, isolatedMember }) => {
   );
 });
 
-for (const existing of [false, true]) {
-  for (const mode of ["before", "accepted", "headers", "started"] as const) {
-    test(`${existing ? "기존" : "새"} 대화의 ${mode} 손실은 자동 재전송 없이 상태를 복구한다`, async ({
-      page,
-      context,
-      isolatedMember,
-      hermes,
-    }) => {
-      await setSession(context, isolatedMember);
-      let id: string | null = null;
-      if (existing) {
-        const created = await page.request.post("/api/chat/conversations", {
-          data: { agentCode: ownAgent },
-        });
-        expect(created.ok()).toBeTruthy();
-        id = (await created.json()).conversationId;
-      }
-      await page.clock.install();
-      await page.goto(id ? `/chat/${id}` : "/");
-      await injectLoss(page, mode);
-      if (mode !== "before") await hermes.holdNextRun();
-      const text = `연결 손실 ${existing}-${mode}`;
-      await page.getByRole("textbox", { name: "메시지" }).fill(text);
-      await page
-        .getByTestId("composer-shell")
-        .getByRole("button", { name: "보내기" })
-        .click();
+test("서버가 받기 전에 끊기거나 거절하면 다시 보내거나 대기시키지 않고 글과 까닭을 남긴다", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await installLoss(page);
+  const losses: [Loss, string | RegExp][] = [
+    ["refused", /응답 연결이 끊겼어요/],
+    ["status", "시험이 전달한 서버 오류예요."],
+    // 무중단 배포 스펙 REQ1. 대화 잠금(`CONVERSATION_BUSY`)과 달리 업데이트 중 거절은 대기 메시지로 넣지 않는다.
+    ["updating", "업데이트 중이에요. 잠시 뒤 다시 보내 주세요."],
+  ];
+  for (const [loss, message] of losses)
+    await test.step(loss, async () => {
+      const text = `수락 전 손실 ${loss}`;
+      await setLoss(page, loss);
+      await messageBox(page).fill(text);
+      await composerButton(page, "보내기").click();
+      await expect(page.getByText(message)).toBeVisible();
+      await expect(messageBox(page)).toHaveValue(text);
+      await expect(page.getByTestId("queued-bubble")).toHaveCount(0);
+      expect(await probe(page)).toMatchObject({ stream: 1, fallback: 0 });
+      expect(await stored(page, conversationIdOf(page.url()))).toEqual({
+        questions: [],
+        executions: [],
+        answers: 0,
+        pending: 0,
+      });
+    });
+});
+
+test("서버가 받은 뒤 응답을 잃으면 다시 보내지 않고 도는 실행을 이어 보아 답 하나를 보인다", async ({
+  page,
+  isolatedMember,
+  hermes,
+}) => {
+  const id = await openRoom(isolatedMember.email);
+  await page.clock.install();
+  await page.goto(`/chat/${id}`);
+  await installLoss(page);
+  let before = await stored(page, id);
+  expect(before.questions).toEqual([]);
+  for (const loss of ["accepted", "started"] as const)
+    await test.step(loss, async () => {
+      const turns = before.questions.length + 1;
+      await setLoss(page, loss);
+      await hermes.holdNextRun();
       try {
-        await expect.poll(async () => (await probe(page)).stream).toBe(1);
-        if (mode === "before") {
-          await expect(
-            page.getByRole("textbox", { name: "메시지" }),
-          ).toHaveValue(text);
-          await expect(page.getByText(/응답 연결이 끊겼어요/)).toBeVisible();
-          expect((await probe(page)).fallback).toBe(0);
-          id ??= conversationIdOf(page.url());
-          expect(await stored(page, id)).toEqual({
-            questions: [],
-            executions: [],
-            answers: 0,
-            pending: 0,
-          });
-          return;
-        }
+        await messageBox(page).fill(`수락 뒤 손실 ${loss}`);
+        await composerButton(page, "보내기").click();
         await hermes.waitForHeldRun();
-        await expect
-          .poll(async () => (await probe(page)).acceptedId)
-          .not.toBeNull();
-        const accepted = await probe(page);
-        id = accepted.acceptedId!;
-        // 기존 코드에서는 별도 POST가 질문이나 대기 행을 하나 더 만든다.
+        await expect(composerButton(page, "중지")).toBeEnabled();
+        await expect.poll(async () => (await probe(page)).acceptedId).toBe(id);
+        const { executionId } = await probe(page);
+        // 별도 POST 를 보내면 질문이나 대기 행이 하나 더 생긴다.
         const held = await stored(page, id);
-        console.log("SEND_LOSS", {
-          existing,
-          mode,
-          probe: await probe(page),
-          held,
-        });
-        expect((await probe(page)).fallback).toBe(0);
-        await expect(
-          page
-            .getByTestId("composer-shell")
-            .getByRole("button", { name: "중지" }),
-        ).toBeEnabled();
-        expect(conversationIdOf(page.url())).toBe(id);
-        expect(held.questions).toHaveLength(1);
+        expect(held.questions).toHaveLength(turns);
         expect(held.pending).toBe(0);
         const running = await page.request.get(
           `/api/chat/conversations/${id}/running`,
         );
         expect(await running.json()).toMatchObject({
           running: true,
-          executionId: accepted.executionId,
+          executionId,
         });
-        await page.getByRole("textbox", { name: "메시지" }).fill("이어 쓸 글");
+        await messageBox(page).fill("이어 쓸 글");
         await hermes.releaseHeldRun();
         await advanceClockUntil(
           page,
           OBSERVE_INTERVAL_MS,
           async () =>
-            (await page.getByTestId("assistant-message").count()) === 1,
+            (await page.getByTestId("assistant-message").count()) === turns,
           "서버 실행이 끝난 뒤 다시 읽은 답",
         );
-        await expect(
-          page
-            .getByTestId("composer-shell")
-            .getByRole("button", { name: "중지" }),
-        ).toHaveCount(0);
-        expect(await stored(page, id)).toEqual({
+        await expect(composerButton(page, "중지")).toHaveCount(0);
+        const after = await stored(page, id);
+        expect(after).toEqual({
           questions: held.questions,
-          executions: [accepted.executionId],
-          answers: 1,
+          executions: [...before.executions, executionId],
+          answers: turns,
           pending: 0,
         });
         expect(await probe(page)).toMatchObject({ stream: 1, fallback: 0 });
-        await expect(page.getByRole("textbox", { name: "메시지" })).toHaveValue(
-          "이어 쓸 글",
-        );
-        await expect(page.getByTestId("user-message")).toHaveCount(1);
+        expect(conversationIdOf(page.url())).toBe(id);
+        await expect(messageBox(page)).toHaveValue("이어 쓸 글");
+        await expect(page.getByTestId("user-message")).toHaveCount(turns);
+        before = after;
       } finally {
         await hermes.releaseHeldRun();
-        if (mode !== "before") {
-          const room = await readRoom(isolatedMember.email);
-          const listing = { items: room ? [room] : [] };
-          await expect
-            .poll(async () => {
-              const running = await Promise.all(
-                listing.items.map(async ({ id }) => {
-                  const response = await page.request.get(
-                    `/api/chat/conversations/${id}/running`,
-                  );
-                  expect(response.ok()).toBeTruthy();
-                  return (await response.json()).running;
-                }),
-              );
-              return running.some(Boolean);
-            })
-            .toBe(false);
-          const all = await Promise.all(
-            listing.items.map(({ id }) => stored(page, id)),
-          );
-          console.log("SEND_LOSS_FINAL", {
-            existing,
-            mode,
-            probe: await probe(page),
-            conversations: all.length,
-            questions: all.flatMap((item) => item.questions).length,
-            executions: all.flatMap((item) => item.executions).length,
-            pending: all.reduce((sum, item) => sum + item.pending, 0),
-          });
-          expect(all).toHaveLength(1);
-          expect(all[0]?.questions).toHaveLength(1);
-          expect(all[0]?.executions).toHaveLength(1);
-        }
       }
     });
-  }
-}
+});
 
 test("같은 화면 사건에서 두 번 보내도 송신을 한 번만 하고 빈 대화를 새로 만들지 않는다", async ({
   page,
-  context,
-  isolatedMember,
 }) => {
-  await setSession(context, isolatedMember);
   await page.goto("/");
   const counts = { creates: 0, stream: 0, fallback: 0 };
   let requestedId: string | null = null;
@@ -340,63 +312,3 @@ test("같은 화면 사건에서 두 번 보내도 송신을 한 번만 하고 �
   expect(result.executions).toHaveLength(1);
   expect(result.pending).toBe(0);
 });
-
-for (const status of [404, 405, 415, 501, 502]) {
-  for (const accepted of [false, true]) {
-    test(`HTTP ${status}의 ${accepted ? "수락 뒤" : "수락 전"} 실패도 별도 POST를 보내지 않는다`, async ({
-      page,
-      context,
-      isolatedMember,
-      hermes,
-    }) => {
-      await setSession(context, isolatedMember);
-      await page.clock.install();
-      await page.goto("/");
-      await injectLoss(page, accepted ? "accepted" : "before", status);
-      if (accepted) await hermes.holdNextRun();
-      await page
-        .getByRole("textbox", { name: "메시지" })
-        .fill("HTTP 상태만으로 재전송하지 않아요");
-      await page
-        .getByTestId("composer-shell")
-        .getByRole("button", { name: "보내기" })
-        .click();
-      try {
-        if (accepted) {
-          await hermes.waitForHeldRun();
-          await expect(
-            page
-              .getByTestId("composer-shell")
-              .getByRole("button", { name: "중지" }),
-          ).toBeEnabled();
-          await hermes.releaseHeldRun();
-          await advanceClockUntil(
-            page,
-            OBSERVE_INTERVAL_MS,
-            async () =>
-              (await page.getByTestId("assistant-message").count()) === 1,
-            "서버 실행이 끝난 뒤 다시 읽은 답",
-          );
-        } else {
-          await expect(
-            page.getByRole("textbox", { name: "메시지" }),
-          ).toHaveValue("HTTP 상태만으로 재전송하지 않아요");
-          await expect(
-            page.getByText(
-              status === 502
-                ? "시험이 전달한 서버 오류예요."
-                : /응답 연결이 끊겼어요/,
-            ),
-          ).toBeVisible();
-        }
-        expect(await probe(page)).toMatchObject({ stream: 1, fallback: 0 });
-        const result = await stored(page, conversationIdOf(page.url()));
-        expect(result.questions).toHaveLength(accepted ? 1 : 0);
-        expect(result.executions).toHaveLength(accepted ? 1 : 0);
-        expect(result.pending).toBe(0);
-      } finally {
-        await hermes.releaseHeldRun();
-      }
-    });
-  }
-}

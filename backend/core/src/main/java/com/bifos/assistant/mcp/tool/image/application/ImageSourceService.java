@@ -1,9 +1,11 @@
 package com.bifos.assistant.mcp.tool.image.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
 import com.bifos.assistant.chat.artifact.application.LinkImageService;
 import com.bifos.assistant.chat.artifact.application.dto.GeneratedImageSource;
+import com.bifos.assistant.chat.artifact.application.dto.LinkPhoto;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.application.dto.InspectedImage;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
@@ -44,8 +46,6 @@ import tools.jackson.databind.JsonNode;
 @Slf4j
 @RequiredArgsConstructor
 public class ImageSourceService {
-    /** 호출 맥락을 서명할 때 넣는 도구 이름이다. fos-ctx 가 이 이름으로 맥락을 만든다. */
-    public static final String TOOL = "image_generate";
     /** 바꾸지 않고 그대로 내는 코드다. 링크의 까닭은 모델이 사용자에게 알릴 수 있게 나눠 둔다. */
     private static final Set<ErrorCode> PASS_THROUGH = Set.of(
         ErrorCode.IMAGE_SOURCE_UNKNOWN,
@@ -73,7 +73,7 @@ public class ImageSourceService {
         if (body == null || !body.isObject()) {
             throw new ApiException(ErrorCode.MCP_CALL_CONTEXT_INVALID, "call context is invalid");
         }
-        McpCaller caller = callers.resolve(principal, TOOL, body.get("_fos_ctx"));
+        McpCaller caller = callers.resolve(principal, McpToolName.IMAGE_GENERATE, body.get("_fos_ctx"));
         AgentExecution origin = caller.originExecution();
         if (origin.conversationId() == null) {
             log.warn("그림 바탕 받기를 거절했다 reason={} executionId={}", "대화가 없는 실행이다", origin.id());
@@ -83,14 +83,14 @@ public class ImageSourceService {
         try {
             if (ref.attachmentId() != null) {
                 return new ImageSourceResult(
-                    attachments.inspectOverview(caller.user(), origin.conversationId(), ref.attachmentId()), null, false);
+                    attachments.inspectOverview(caller.user(), origin.conversationId(), ref.attachmentId()), null, false, null);
             }
             access.requireOwn(caller.user(), origin.conversationId());
             if (ref.link() != null) {
                 return readLink(caller, origin.conversationId(), ref.link());
             }
             GeneratedImageSource image = images.readByTitle(origin.conversationId(), ref.title());
-            return new ImageSourceResult(new InspectedImage(image.contentType(), image.bytes()), null, false);
+            return new ImageSourceResult(new InspectedImage(image.contentType(), image.bytes()), null, false, null);
         } catch (ApiException ex) {
             throw translate(ex);
         }
@@ -124,8 +124,8 @@ public class ImageSourceService {
             // 받은 주소는 그림 올리기의 source_links 로 돌아온다. 그 상한을 넘으면 받아도 그림을 남기지 못하므로 받기 전에 막는다.
             throw new ApiException(ErrorCode.IMAGE_SOURCE_LINK_BLOCKED, "this link is too long");
         }
-        InspectedImage image = direct ? linkImages.readDirect(link) : linkImages.read(link);
-        return new ImageSourceResult(image, link.toASCIIString(), found);
+        LinkPhoto photo = direct ? new LinkPhoto(linkImages.readDirect(link), null) : linkImages.read(link);
+        return new ImageSourceResult(photo.image(), link.toASCIIString(), found, photo.preview());
     }
 
 

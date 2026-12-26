@@ -24,14 +24,14 @@ const LISTS: [string, (module: string) => string[]][] = [
     (m) => [`:${m}:test`, `backend/${m}/build/test-results`],
   ],
   [
-    "scripts/checks/quality-report.mjs",
+    "scripts/checks/repo/quality-report.mjs",
     (m) =>
       ["main", "test", "testFixtures"]
         .filter((set) => existsSync(join(ROOT, `backend/${m}/src/${set}`)))
         .map((set) => `backend/${m}/build/reports/checkstyle/${set}.xml`),
   ],
   [
-    "scripts/checks/migration-test-prune.ts",
+    "scripts/checks/migrations/migration-test-prune.ts",
     (m) => [`"backend/${m}/src/test/java"`],
   ],
   ["test/repo/connector-neutral.test.ts", (m) => [`"backend/${m}/src/main"`]],
