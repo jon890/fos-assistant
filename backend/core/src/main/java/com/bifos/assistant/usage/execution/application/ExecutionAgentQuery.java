@@ -1,6 +1,8 @@
 package com.bifos.assistant.usage.execution.application;
 
+import com.bifos.assistant.usage.execution.application.dto.RootTurn;
 import com.bifos.assistant.usage.execution.domain.ExecutionAgentRef;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Instant;
 import java.util.Collection;
@@ -70,6 +72,18 @@ public class ExecutionAgentQuery {
                     result.add(execution.id());
                 }
             });
+        }
+        return result;
+    }
+
+
+    /** 루트 번호마다 그 실행의 대화와 질문, 성공 여부다. 행이 없는 번호는 맵에 없다. */
+    public Map<Long, RootTurn> rootTurns(Collection<Long> rootIds) {
+        List<Long> present = rootIds.stream().filter(Objects::nonNull).distinct().toList();
+        Map<Long, RootTurn> result = new HashMap<>();
+        if (!present.isEmpty()) {
+            executions.findAllById(present).forEach(execution -> result.put(execution.id(), new RootTurn(execution.conversationId(),
+                execution.questionMessageId(), execution.status() == ExecutionStatus.SUCCEEDED)));
         }
         return result;
     }

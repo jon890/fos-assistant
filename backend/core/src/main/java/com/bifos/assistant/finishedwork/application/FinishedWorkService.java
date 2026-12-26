@@ -64,6 +64,7 @@ public class FinishedWorkService {
     private final ExecutionAgentQuery executions;
     private final ConversationFacts conversations;
     private final AnswerTexts answers;
+    private final WriteTurns writeTurns;
     private final MessageFiles messageFiles;
     private final ServiceTimeProperties serviceTime;
     private final Clock clock;
@@ -124,10 +125,20 @@ public class FinishedWorkService {
         FinishedItems items = new FinishedItems(zone, from, to, roots, executions.attendedRoots(Set.copyOf(roots.values())),
             conversations.of(user.id(), conversationIds),
             conversations.byPublicIds(user.id(), writes.stream().map(SettledWorkLog::conversationPublicId).toList()),
-            results(cards), files(user, answerOf));
+            results(cards), files(user, answerOf), writeTurns.of(user.id(), writeRoots(writes, roots, from)));
         FinishedWorkView view = new FinishedWorkView(today, firstDay, end.minusDays(1), earlier(user, from),
             items.build(cards, closed, ended, writes));
         return new FinishedRange(view, answerOf);
+    }
+
+
+    /** 따로 줄이 될 수 있는 쓰기의 트리 루트다. 범위 앞의 쓰기와 승인 카드를 거친 쓰기는 따로 줄이 되지 않아 답을 읽지 않는다. */
+    private static Set<Long> writeRoots(List<SettledWorkLog> writes, Map<Long, Long> roots, Instant from) {
+        return writes.stream()
+            .filter(write -> write.executionId() != null && !write.resultAt().isBefore(from) && !FinishedItems.throughCard(write))
+            .map(write -> roots.get(write.executionId()))
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
     }
 
 
