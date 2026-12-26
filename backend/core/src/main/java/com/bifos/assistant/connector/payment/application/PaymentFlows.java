@@ -1149,7 +1149,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             .map(flow -> switch (flow.phase()) {
                 case DONE -> " 이 결제는 이미 완료로 확인됐다.";
                 case PAYMENT_CONFIRMED -> " 이 결제는 이미 완료로 확인됐고 주문 상세만 확인하지 못했다.";
-                case UNKNOWN -> " 이 결제는 결과를 확인하지 못한 채 닫혔다. 다시 결제하거나 구매하지 않는다. " + PaymentContinuations.UNKNOWN_RULE;
+                case UNKNOWN -> " 이 결제는 결과를 확인하지 못한 채 닫혔다. 사용자가 내역의 주문은 다른 주문이라고 답하기 전에는 다시 결제하거나 구매하지 않는다. " + PaymentContinuations.UNKNOWN_RULE;
                 default -> "";
             }).orElse("");
     }
