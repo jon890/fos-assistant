@@ -1,7 +1,12 @@
 package com.bifos.assistant.chat.nextturn.application;
 
+import com.bifos.assistant.chat.conversation.domain.Followed;
+import com.bifos.assistant.chat.reply.application.CardAnswerOrigins;
+import com.bifos.assistant.chat.reply.application.dto.CardAnswer;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.PendingQueue;
 import com.bifos.assistant.chat.turn.application.port.PlanEditTargets;
@@ -28,6 +33,7 @@ import java.time.Instant;
 import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -57,6 +63,8 @@ public class PendingMessageService {
     private final MidTurnJudgeService judge;
     private final MidTurnSwitch midTurn;
     private final ReplyTargets replyTargets;
+    private final CardAnswerOrigins cardAnswers;
+    private final TurnCancellation turns;
     private final PlanEditTargets planEditTargets;
     private final ApplicationEventPublisher events;
 
@@ -116,13 +124,28 @@ public class PendingMessageService {
     }
 
 
-    /** {@link #enqueue(CurrentUser, Long, String, boolean, Long, PlanEdit)} 와 같고, 글을 누가 만들었는지와 카드 글이 온 실행을 함께 둔다. */
+    /**
+     * {@link #enqueue(CurrentUser, Long, String, boolean, Long, PlanEdit)} 와 같고, 글을 누가 만들었는지와 카드 글이 온 실행을 함께 둔다.
+     *
+     * @param askMessageId 질문 카드의 답이면 그 카드가 든 답의 번호. 아니면 null 이다. 열린 카드의 답이 맞을 때만 그 실행을 잇는 글로 적는다
+     */
     public PendingQueue enqueue(CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId,
-        PlanEdit planEdit, TextSource source, Long originExecutionId) {
+        PlanEdit planEdit, TextSource source, Long originExecutionId, Long askMessageId) {
         if (source == TextSource.PERSON) {
-            return enqueue(user, conversationId, text, steerRequested, replyMessageId, planEdit);
+            Long id = access.requireOwn(user, conversationId).id();
+            // 카드의 답은 입력창 글이 아니라 도는 답에 끼우지 않는다. 끼운 글은 카드를 답한 것으로 만들지 않아 같은 카드가 다시 통과한다
+            return afterAppend(append(user, conversationId, text, steerRequested && askMessageId == null, replyMessageId, null, planEdit,
+                TextSource.PERSON, null, false,
+                queue -> Followed.of(cardAnswers.executionOf(id, askMessageId, replyMessageId, text, queue, runningCardAnswer(id)).orElse(null))));
         }
-        return enqueuePressed(user, conversationId, text, source, originExecutionId, false);
+        // 화면이 보낸 실행 번호는 확인한 것이 아니라 잇는 실행으로 적지 않는다
+        return enqueuePressed(user, conversationId, text, source, originExecutionId, false, Followed.NONE);
+    }
+
+
+    /** 지금 도는 turn 이 받은 카드 답이다. turn 이 이미 닫혔으면 답이 저장된 뒤라 메시지에서 보인다. 그래서 메시지보다 먼저 읽는다. */
+    private CardAnswer runningCardAnswer(Long conversationId) {
+        return turns.findByConversation(conversationId).map(TurnHandle::cardAnswer).orElse(null);
     }
 
 
@@ -133,19 +156,20 @@ public class PendingMessageService {
      * @param evaluation 카드를 띄운 실행이 품질 평가다. 이어 가는 turn 도 평가로 돈다
      */
     public PendingQueue enqueueCard(CurrentUser user, Long conversationId, String text, Long originExecutionId, boolean evaluation) {
-        return enqueuePressed(user, conversationId, text, TextSource.CARD, originExecutionId, evaluation);
+        return enqueuePressed(user, conversationId, text, TextSource.CARD, originExecutionId, evaluation, Followed.of(originExecutionId));
     }
 
 
     /** 단추가 만든 글은 사람이 쓴 말이 아니라 끼워 넣거나 의도를 판단하지 않는다. */
-    private PendingQueue enqueuePressed(CurrentUser user, Long conversationId, String text, TextSource source, Long originExecutionId, boolean evaluation) {
-        return afterAppend(append(user, conversationId, text, false, null, null, PlanEdit.NONE, source, originExecutionId, evaluation));
+    private PendingQueue enqueuePressed(CurrentUser user, Long conversationId, String text, TextSource source, Long originExecutionId, boolean evaluation,
+        Followed followed) {
+        return afterAppend(append(user, conversationId, text, false, null, null, PlanEdit.NONE, source, originExecutionId, evaluation, queue -> followed));
     }
 
 
     /** 품질 평가가 답 중에 보내는 글을 사람이 입력창에 쓴 글과 같은 길로 더한다. 다음 차례로 가도 평가로 남는다. */
     public PendingQueue enqueueEvaluation(CurrentUser user, Long conversationId, String text) {
-        return afterAppend(append(user, conversationId, text, true, null, null, PlanEdit.NONE, TextSource.PERSON, null, true));
+        return afterAppend(append(user, conversationId, text, true, null, null, PlanEdit.NONE, TextSource.PERSON, null, true, queue -> Followed.NONE));
     }
 
 
@@ -163,7 +187,7 @@ public class PendingMessageService {
     private PendingQueue enqueue(
         CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, ResumeRef resume,
         PlanEdit planEdit) {
-        PendingAppend appended = append(user, conversationId, text, steerRequested, replyMessageId, resume, planEdit, TextSource.PERSON, null, false);
+        PendingAppend appended = append(user, conversationId, text, steerRequested, replyMessageId, resume, planEdit, TextSource.PERSON, null, false, queue -> Followed.NONE);
         return resume == null ? afterAppend(appended) : afterResumeAppended(appended);
     }
 
@@ -181,7 +205,22 @@ public class PendingMessageService {
      */
     public PendingAppend append(CurrentUser user, Long conversationId, String text, Long replyMessageId, TextSource source,
         Long originExecutionId, boolean evaluation) {
-        return append(user, conversationId, text, false, replyMessageId, null, PlanEdit.NONE, source, originExecutionId, evaluation);
+        return append(user, conversationId, text, false, replyMessageId, null, PlanEdit.NONE, source, originExecutionId, evaluation, queue -> Followed.NONE);
+    }
+
+
+    /**
+     * 사람이 넘기기 카드를 마친 뒤 서버가 이어 가는 글을 대기 줄에 더하기만 한다. 카드를 닫는 트랜잭션 안에서 부르고, 커밋한 뒤 {@link #afterAppend} 를 부른다. 넣지 못하면
+     * 카드도 닫히지 않게 하려는 것이다.
+     *
+     * <p>개수와 길이 상한에 세지 않고, 멈춘 줄에서도 이 글만 먼저 나간다(docs/features/admin/usage-daily-quota/design.md 의 "시작 종류"). 아직 부르는 자리가 없다.
+     *
+     * @param originExecutionId 카드를 띄운 실행. 모르면 null
+     * @param evaluation 카드를 띄운 실행이 품질 평가다
+     */
+    public PendingAppend appendFinish(CurrentUser user, Long conversationId, String text, Long originExecutionId, boolean evaluation) {
+        return append(user, conversationId, text, false, null, null, PlanEdit.NONE, TextSource.CARD, originExecutionId, evaluation,
+            queue -> Followed.addedByServer(originExecutionId));
     }
 
 
@@ -192,13 +231,14 @@ public class PendingMessageService {
      * @throws ApiException 줄이 가득 차면 {@code PENDING_QUEUE_FULL}
      */
     public PendingAppend appendResume(CurrentUser user, Long conversationId, String text, ResumeRef resume) {
-        return append(user, conversationId, text, false, null, resume, PlanEdit.NONE, TextSource.PERSON, null, false);
+        return append(user, conversationId, text, false, null, resume, PlanEdit.NONE, TextSource.PERSON, null, false, queue -> Followed.NONE);
     }
 
 
+    /** @param following 잠근 대기 줄을 보고 이 글이 이미 시작한 일을 잇는지 정한다 */
     private PendingAppend append(
         CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, ResumeRef resume,
-        PlanEdit planEdit, TextSource source, Long originExecutionId, boolean evaluation) {
+        PlanEdit planEdit, TextSource source, Long originExecutionId, boolean evaluation, Function<PendingMessages, Followed> following) {
         Conversation conversation = access.requireOwn(user, conversationId);
         requireQueueable(conversation);
         if (replyMessageId != null) {
@@ -211,10 +251,11 @@ public class PendingMessageService {
         boolean early = target != null && target.executionId() == null;
         try {
             PendingMessages changed = pendingMessages.change(conversation.id(), queue -> {
-                if (queue.countable() >= MAX_ITEMS || queue.mergedLength(text) > MAX_MERGED_CHARS) {
+                Followed followed = following.apply(queue);
+                if (!followed.serverAdded() && (queue.countable() >= MAX_ITEMS || queue.mergedLength(text) > MAX_MERGED_CHARS)) {
                     throw new ApiException(ErrorCode.PENDING_QUEUE_FULL, "the pending queue is full");
                 }
-                PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId, resume, planEdit, source, originExecutionId, evaluation);
+                PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId, resume, planEdit, source, originExecutionId, evaluation, followed);
                 judgedId.set(null);
                 if (target != null && !queue.held()) {
                     // 판단 표시는 글을 더하는 같은 잠금 안에서 붙인다. 따로 붙이면 그 사이 다른 turn 이 그 글을 꺼내 간다(스펙 DECISION11)

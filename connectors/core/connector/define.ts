@@ -65,6 +65,27 @@ export type ConnectorDefinition<Options, Call, Transport, Server> = {
   tools: ReadonlyArray<(register: RegisterTool<Call>) => void>;
 };
 
+/**
+ * 묶음 파일의 진입점이다. Bun 하한을 확인하고 프록시 없는 프로세스에서 서버를 표준 입출력에 잇는다.
+ * 도구 등록이 `defineConnector` 의 계약과 달라 서버를 직접 만드는 플러그인도 시작은 이 함수로 한다.
+ */
+export function startConnector<Transport>(options: {
+  report: { service: string; logStartFailure: (error: unknown) => void };
+  minimumBunVersion: readonly [number, number, number];
+  StdioServerTransport: new () => Transport;
+  createServer: () => { connect(transport: Transport): Promise<void> };
+}) {
+  return startServer({
+    service: options.report.service,
+    minimumBunVersion: options.minimumBunVersion,
+    run: () =>
+      serveWithoutProxy(() =>
+        options.createServer().connect(new options.StdioServerTransport()),
+      ),
+    logStartFailure: options.report.logStartFailure,
+  });
+}
+
 export function defineConnector<
   Options,
   Call,
@@ -98,18 +119,13 @@ export function defineConnector<
     return server;
   }
 
-  /** 묶음 파일의 진입점이다. */
-  function start() {
-    return startServer({
-      service: report.service,
+  const start = () =>
+    startConnector({
+      report,
       minimumBunVersion: definition.minimumBunVersion,
-      run: () =>
-        serveWithoutProxy(() =>
-          createServer().connect(new sdk.StdioServerTransport()),
-        ),
-      logStartFailure: report.logStartFailure,
+      StdioServerTransport: sdk.StdioServerTransport,
+      createServer: () => createServer(),
     });
-  }
 
   return { createServer, start };
 }

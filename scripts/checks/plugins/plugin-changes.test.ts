@@ -26,9 +26,8 @@ const SCRIPT = join(import.meta.dirname, "plugin-changes.ts");
 const MAIL: Plugin = { name: "mail", root: "connectors/mail", key: "mail" };
 const CAREER: Plugin = {
   name: "fos-career",
-  root: "connectors/career/plugin",
+  root: "connectors/career",
   key: "career",
-  extra: { dir: "connectors/career", skip: "connectors/career/plugin" },
 };
 const CHANGELOG =
   "# 바뀐 점\n\n## 0.1.0 - 2026-12-01\n\n- 버전 기록을 시작했어요\n";
