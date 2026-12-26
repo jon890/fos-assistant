@@ -30,7 +30,7 @@ components:
   schemas:
     FinishedDetail:
       type: object
-      required: [result, errorCode, dueAt, target, acknowledgeNotice, lines, members]
+      required: [result, errorCode, dueAt, target, acknowledgeNotice, ask, lines, members]
       properties:
         result:
           type: string
@@ -48,8 +48,13 @@ components:
         acknowledgeNotice:
           type: string
           nullable: true
+        ask:
+          type: string
+          nullable: true
+          description: 비서가 한 일이면 사람이 직접 쓴 부탁한 말을 줄인 글이다. 다른 종류, 사람이 쓴 글이 없는 답, 지운 대화, 풀지 못한 글이면 null 이다
         lines:
           type: array
+          description: 맡긴 일 안에서 한 쓰기와 승인, 또는 비서가 한 일의 쓰기마다 한 줄이다
           items:
             $ref: '#/components/schemas/FinishedLine'
         members:
@@ -113,6 +118,7 @@ components:
           $ref: '#/components/schemas/FinishedKindView'
         title:
           type: string
+          description: 쓰기면 한 동작의 이름, 승인이면 승인한 동작의 제목이다
         target:
           type: string
         state:
