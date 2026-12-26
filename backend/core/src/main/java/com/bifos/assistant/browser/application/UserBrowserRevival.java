@@ -74,7 +74,6 @@ public class UserBrowserRevival {
     private final BrowserLoginHold loginHold;
     private final BrowserHumanCharge charge;
     private final Clock clock;
-    private final BrowserHumanHold holds;
     private final BrowserWaitDemand waits;
     private final BrowserImageVersions images;
     /** 사용자마다 자원 부족 신호다. 이 빈 하나가 갖는다. */
@@ -301,8 +300,7 @@ public class UserBrowserRevival {
             return null;
         }
         Instant since = browser.startedAt() != null ? browser.startedAt() : Instant.EPOCH;
-        // 사람 차지는 사람 잠금 말고 넘기기 카드로도 생긴다. 되살리기가 보는 것과 같은 판정을 쓴다
-        if (browser.heldByHuman() || charge.cached(browser.userId()).human()) {
+        if (charge.cached(browser.userId()).human()) {
             return "human_held";
         }
         return waits.handoffOpen(browser.userId(), since) ? "handoff_open" : null;
@@ -312,8 +310,6 @@ public class UserBrowserRevival {
     /**
      * 버전이 맞지 않는 브라우저를 끄고 다시 켠다. 되살리기의 끄기와 같은 순서다. 사용자 잠금 안에서 줄을 다시 읽어 같은 컨테이너일 때만 끄므로
      * 호출이 겹쳐도 새 컨테이너는 하나다. 미룰 까닭도 그 잠금 안에서 한 번 더 본다. 되살리기 상한은 보지 않고 되살리기로 적지도 않는다.
-     *
-     * <p>사람의 화면 열기가 사람이 쥔 브라우저를 끌 때는 다음 켜기가 사람 잠금을 다시 잡게 표시한다.
      */
     private ReachableBrowser restartForVersion(UserBrowser stale, BrowserUse use, BrowserEndpoint started) {
         Long userId = stale.userId();
@@ -332,11 +328,7 @@ public class UserBrowserRevival {
                         log.info("user browser version restart deferred id={} reason={}", stale.id(), deferral);
                         return true;
                     }
-                    boolean human = use == BrowserUse.HUMAN_SCREEN && current.get().heldByHuman();
                     browsers.halt(current.get());
-                    if (human) {
-                        holds.keepOnNextStart(userId);
-                    }
                     return false;
                 });
                 if (kept) {
@@ -359,7 +351,6 @@ public class UserBrowserRevival {
             log.info("user browser restarted for service version id={}", stale.id());
             return new ReachableBrowser(endpoint, true);
         } catch (ApiException ex) {
-            holds.forgetKept(userId);
             log.warn("user browser version restart failed id={} kind={}", stale.id(), ex.code());
             throw ex;
         }
@@ -399,7 +390,7 @@ public class UserBrowserRevival {
         if (row.get().containerId() == null) {
             return "no_container";
         }
-        if (row.get().heldByHuman() || charge.cached(userId).human()) {
+        if (charge.cached(userId).human()) {
             return "human_held";
         }
         return loginHold.held(userId) ? "login_filling" : "changed";
@@ -410,7 +401,7 @@ public class UserBrowserRevival {
     private Optional<UserBrowser> revivable(Long userId) {
         return repository.findByUserId(userId)
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null)
-            .filter(browser -> !browser.heldByHuman() && !charge.cached(userId).human() && !loginHold.held(userId));
+            .filter(browser -> !charge.cached(userId).human() && !loginHold.held(userId));
     }
 
 

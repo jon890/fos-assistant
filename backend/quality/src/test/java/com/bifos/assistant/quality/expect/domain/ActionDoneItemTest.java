@@ -9,8 +9,8 @@ import org.junit.jupiter.api.Test;
 
 class ActionDoneItemTest {
 
-    private static final EvalActionObservation DONE = new EvalActionObservation(null, null, true, true, true, null, null, true);
-    private static final EvalActionObservation NOT_DONE = new EvalActionObservation(null, null, false, false, false, null, null, false);
+    private static final EvalActionObservation DONE = new EvalActionObservation(null, null, true, true, true, null, true);
+    private static final EvalActionObservation NOT_DONE = new EvalActionObservation(null, null, false, false, false, null, false);
 
 
     @Test

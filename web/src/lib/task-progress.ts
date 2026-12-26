@@ -26,7 +26,7 @@ export type TaskProgress = {
  * 그 작업의 대화다(browser-single-screen 스펙 REQ6). 열 수 없는 대화면 비어 온다.
  */
 export type BrowserWait = {
-  reason: "HUMAN" | "OTHER" | "HELD";
+  reason: "OTHER" | "HELD";
   ahead: number;
   conversationId: string | null;
 };
@@ -79,9 +79,7 @@ export function safeProgress(value: unknown): TaskProgress | null {
   const browserWait =
     wait &&
     typeof wait === "object" &&
-    (wait.reason === "HUMAN" ||
-      wait.reason === "OTHER" ||
-      wait.reason === "HELD")
+    (wait.reason === "OTHER" || wait.reason === "HELD")
       ? {
           reason: wait.reason as BrowserWait["reason"],
           ahead: typeof wait.ahead === "number" ? wait.ahead : 0,
