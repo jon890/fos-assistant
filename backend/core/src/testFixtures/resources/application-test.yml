@@ -18,8 +18,8 @@ spring:
       ddl-auto: create-drop
     open-in-view: false
     properties:
-      # 엔티티가 매핑하지 않는 기억 벡터 칸과 찾은 주소의 해시 칸을 만든다
-      hibernate.hbm2ddl.import_files: memory-embedding-columns.sql,conversation-found-link-hashes-column.sql,memory-profile-hold-column.sql
+      # 엔티티가 매핑하지 않는 찾은 주소의 해시 칸을 만든다
+      hibernate.hbm2ddl.import_files: conversation-found-link-hashes-column.sql
   flyway:
     enabled: false
     out-of-order: true
