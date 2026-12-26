@@ -167,16 +167,16 @@ try {
     1,
   ]);
 
-  // 같은 양식에 인증 칸이 생기면 앞서 승인한 일반 입력도 멈춘다. 대상을 사람 몫이 아니라고 꾸며 보내도 하지 않는다.
+  // 같은 양식에 비밀번호 칸이 생겨도 일반 칸에는 넣는다. 비밀번호 칸에는 아래에서 보듯 넣지 않는다.
   await page.evaluate(
     `document.querySelector("form").insertAdjacentHTML("beforeend", '<input type="password" aria-label="비밀번호">'); true`,
   );
-  const locked = await act({
+  const beside = await act({
     ...now.base,
     actId: actId(),
     steps: [{ action: "type", target: now.target("이름"), text: "바꿈" }],
   });
-  assert.deepEqual([locked.result.done, locked.result.stopped], [0, "changed"]);
+  assert.deepEqual([beside.result.done, beside.result.stopped], [1, undefined]);
   // 결제 수단을 펼치는 단추가 실제 결제 단추로 바뀌면 일반 저장도 잠긴다.
   await page.evaluate(
     "document.getElementById('pay').removeAttribute('aria-expanded'); true",
