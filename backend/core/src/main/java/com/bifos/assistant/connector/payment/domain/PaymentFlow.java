@@ -24,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
  * @param retried 지금 시도에서 다시 누르기나 다시 열기를 했는가
  * @param checkFrom {@code CHECKING} 에 들어온 길. 그 밖의 상태에서는 null
  * @param reapprovalCard {@code REAPPROVING} 에서 새 승인 카드가 묶음에 붙었는가
- * @param lookup 내역을 기다리면 그 요청. 아니면 null
+ * @param lookup 내역을 기다리면 그 요청. 내역을 읽은 뒤 완료나 결과 모름으로 닫혔으면 그 마지막 요청이고, 늦게 온 보고가 어느 결제의 것인지 번호로 찾는다. 그 밖에는 null
  * @param wrapClicks 이번 {@code WRAPPING} 에서 카드 없이 누른 팝업 거절 단추 수. 다른 상태로 가면 0 이다
  * @param resumed 지금 시도가 할 일의 "지금 하기" 로 이어 간 시도인가. 새 넘기기가 생기면 거짓이다
  * @param opened 지금 넘기기를 사람이 한 번이라도 열었는가. 새 넘기기가 생기면 거짓이다
@@ -201,10 +201,10 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     }
 
 
-    /** 다른 상태로 옮긴다. 판단 길과 내역 요청은 비운다. 주문서를 다시 여는 중에 결과 모름으로 닫히면 그 사실을 남긴다. 끝난 묶음을 대화에서 다시 찾을 때는 시각을 다시 물을 수 있게 되물은 표시를 비운다. */
+    /** 다른 상태로 옮긴다. 판단 길과 내역 요청은 비우고, 결과 모름으로 닫을 때만 마지막 내역 요청을 남긴다. 주문서를 다시 여는 중에 결과 모름으로 닫히면 그 사실을 남긴다. 끝난 묶음을 대화에서 다시 찾을 때는 시각을 다시 물을 수 있게 되물은 표시를 비운다. */
     public PaymentFlow withPhase(PaymentPhase next) {
         return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, next, null, reapprovalCard && next == PaymentPhase.REAPPROVING,
-            null, 0, resumed, opened, followUpId, deferredOnce, choice, next == PaymentPhase.STOPPED ? stoppedAt : null, null)
+            next == PaymentPhase.UNKNOWN ? lookup : null, 0, resumed, opened, followUpId, deferredOnce, choice, next == PaymentPhase.STOPPED ? stoppedAt : null, null)
                 .facts(timeAsked && !next.ended(), phase == PaymentPhase.REOPENING && next == PaymentPhase.UNKNOWN);
     }
 
@@ -228,7 +228,7 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
         if (!next.confirmed()) {
             throw new IllegalArgumentException("confirmed phase");
         }
-        return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, next, null, false, null, 0,
+        return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, next, null, false, lookup, 0,
             resumed, opened, followUpId, deferredOnce, choice, null, Objects.requireNonNull(at));
     }
 

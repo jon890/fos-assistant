@@ -110,6 +110,19 @@ class PaymentFlowTest {
 
 
     @Test
+    @DisplayName("완료나 결과 모름으로 닫으면 늦은 보고를 번호로 찾도록 마지막 내역 읽기를 남기고, 다른 상태로 옮기면 비운다")
+    void keepsLookupWhenClosed() {
+        var lookup = new PaymentFlow.Lookup(UUID.randomUUID(), Set.of(PaymentOrderReport.Source.ORDERS), PaymentEntry.FINISH, NOW, true);
+        var looking = PaymentFlow.authentication(SCOPE, NOW, 11L).lookingUp(lookup);
+
+        assertThat(looking.withPhase(PaymentPhase.UNKNOWN).lookup()).isEqualTo(lookup);
+        assertThat(looking.confirmed(PaymentPhase.DONE, NOW).lookup()).isEqualTo(lookup);
+        assertThat(looking.withPhase(PaymentPhase.HANDED).lookup()).isNull();
+        assertThat(looking.withPhase(PaymentPhase.UNKNOWN).reapproving().lookup()).isNull();
+    }
+
+
+    @Test
     @DisplayName("기다리는 상태와 끝 상태를 구분한다")
     void phases() {
         assertThat(PaymentPhase.REAPPROVING.waiting()).isTrue();
