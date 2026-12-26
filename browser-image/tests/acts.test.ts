@@ -2931,6 +2931,94 @@ test(
           `<form>${password}<label>이름<input></label><input type="image" alt="신청하기" style="width:20px;height:20px"></form>`,
           [false, false],
         ],
+        // 키가 아홉 개를 넘게 모이면 이름과 만든 방법을 보지 않고 양식째 잠근다
+        ...(
+          [
+            ["숫자 1", (d: number) => `숫자 ${d}`],
+            ["1번", (d: number) => `${d}번`],
+            ["1 버튼", (d: number) => `${d} 버튼`],
+            ["키패드 1", (d: number) => `키패드 ${d}`],
+            ["일", (d: number) => "영일이삼사오육칠팔구"[d]],
+            ["one", (d: number) => `key ${"abcdefghij"[d]}`],
+            ["1", (d: number) => `${d}`],
+          ] as const
+        ).flatMap(([name, nameOf]) =>
+          (
+            [
+              ["button type=button", "글자"],
+              ["button type=button", "aria"],
+              ["button type=button", "그림"],
+              ["a href='#'", "글자"],
+              ["a href='#'", "aria"],
+              ["div role=button", "글자"],
+              ["div onclick=1", "글자"],
+              ["div tabindex=0", "글자"],
+              ["div class=pointer", "글자"],
+              ["div", "글자"],
+              ["input type=button", "value"],
+              ["input type=reset", "value"],
+              ["input type=image", "alt"],
+            ] as const
+          ).map(([tag, how]) => {
+            const keys = Array.from({ length: 10 }, (_, digit) => {
+              const label = nameOf(digit);
+              const style = `style="display:inline-block;width:36px;height:36px${tag.includes("pointer") ? ";cursor:pointer" : ""}"`;
+              if (how === "value" || how === "alt")
+                return `<${tag} ${how}="${label}" ${style}>`;
+              const inner = {
+                글자: label,
+                aria: "",
+                그림: `<img alt="${label}" width="20" height="20">`,
+              }[how];
+              return `<${tag} ${how === "aria" ? `aria-label="${label}"` : ""} ${style}>${inner}</${tag.split(" ")[0]}>`;
+            }).join("");
+            return [
+              `열 개짜리 키패드 ${name} ${tag} ${how}`,
+              `<form>${password}<div style="width:130px">${keys}</div>${buttons}</form>`,
+              null,
+            ] as const;
+          }),
+        ),
+        // 키가 아닌 것이 여럿 있는 보통 양식은 그대로 열린다
+        ...(
+          [
+            [
+              "필수 표시가 많은 양식",
+              Array.from(
+                { length: 12 },
+                (_, i) => `<div><span>항목 ${i}</span><em>*</em><input></div>`,
+              ).join(""),
+            ],
+            [
+              "짧은 항목 이름을 세로로 늘어놓은 양식",
+              [..."가나다라마바사아자차"]
+                .map(
+                  (word) =>
+                    `<div><div style="display:inline-block;width:80px">${word}명</div><input></div>`,
+                )
+                .join(""),
+            ],
+            [
+              "펼친 선택지가 있는 양식",
+              `<ul role="listbox">${Array.from({ length: 12 }, (_, i) => `<li role="option" style="cursor:pointer">${i + 10}</li>`).join("")}</ul>`,
+            ],
+            [
+              "단추가 여덟 개인 양식",
+              Array.from(
+                { length: 5 },
+                (_, i) =>
+                  `<button type="button" style="width:36px;height:36px">도구${i}</button>`,
+              ).join(""),
+            ],
+          ] as const
+        ).map(
+          ([name, body]) =>
+            [
+              name,
+              `<form>${password}${body}<label>이름<input></label>${buttons}</form>`,
+              "open",
+            ] as const,
+        ),
         [
           "양식 안의 숫자 키패드",
           `<form>${password}<div>${[1, 2, 3].map((n) => `<button type="button">${n}</button>`).join("")}</div>${buttons}</form>`,

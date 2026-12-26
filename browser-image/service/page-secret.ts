@@ -16,8 +16,8 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
 
   // 로그인 양식이 있어도 그 옆의 본문은 그대로 쓴다. form 속성으로 연결된 바깥 단추도 같은 양식으로 본다.
   const protectedGroups = new Set();
-  // 키패드의 키가 될 수 있는 단추다. 그림으로 만든 입력 단추도 센다
-  const keypadSelector = `${keySelector},input[type=image]`;
+  // 키패드의 키가 될 수 있는 단추다. 입력 요소로 만든 단추는 종류와 상관없이 센다
+  const keypadSelector = `${keySelector},input[type=image],input[type=reset]`;
   const linkedKeys = "a,area,[role=link],[onclick],[tabindex]";
   // 비밀번호 칸 하나에 혼자 붙은 단추인가. 칸마다 있는 보기 아이콘이다. 여럿이 모인 이름 없는 단추는 키패드일 수 있어 여기에 들지 않는다
   const besideField = (key) => {
@@ -131,6 +131,87 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
           visible(key),
       ),
     );
+  // 비슷한 크기의 단추가 이만큼 모이면 이름과 상관없이 키패드로 본다. 보기 아이콘, 중복 확인, 제출 단추는 이보다 적다
+  const MIN_KEYS = 9;
+  const withShadow = (elements) =>
+    Array.from(elements).flatMap((el) => {
+      const inner = dom.shadow(el);
+      return inner ? [el, ...withShadow(inner.querySelectorAll("*"))] : [el];
+    });
+  // 비밀번호 양식에 키가 여럿 모여 있는가. 키를 무엇으로 만들었고 무엇이라 부르는지는 보지 않는다
+  const crowded = (form) => {
+    const marked = `${keypadSelector},${linkedKeys},[role=tab]`;
+    const outside = Array.from(
+      document.querySelectorAll(keypadSelector),
+    ).filter((el) => dom.get(el, "form") === form && !dom.contains(form, el));
+    const pressed = [];
+    const plain = [];
+    for (const el of [...withShadow(dom.all(form, "*")), ...outside]) {
+      // 고르는 칸과 이름표, 선택지, 메뉴, 표 제목은 키가 아니다
+      if (
+        dom.closest(
+          el,
+          "nav,[role=navigation],label,th,option,[role=listbox],[role=option],[role=radio],[role=checkbox],[role=switch]",
+        ) ||
+        (dom.matches(el, "input,select,textarea,fieldset,legend") &&
+          !dom.matches(el, keypadSelector))
+      )
+        continue;
+      if (dom.matches(el, "area")) {
+        pressed.push({ width: 0, height: 0 });
+        continue;
+      }
+      if (!visible(el)) continue;
+      const box = dom.box(el);
+      if (dom.matches(el, marked)) {
+        // 겹친 것은 맨 안쪽 하나만 센다
+        if (!dom.one(el, marked)) pressed.push(box);
+        continue;
+      }
+      // 누르는 표시를 스크립트로만 단 키는 글이나 그림만 든 맨 안쪽 요소다
+      if (
+        dom.one(el, ":scope > :not(img,svg)") ||
+        dom.matches(el, "img,svg,svg *,br,hr") ||
+        dom.closest(dom.parent(el) || el, marked)
+      )
+        continue;
+      const words = (dom.text(el) || "").trim();
+      // 필수 표시(*) 같은 기호는 키가 아니다
+      if (
+        getComputedStyle(el).cursor === "pointer" ||
+        /^[\p{L}\p{N}]$/u.test(words)
+      )
+        pressed.push(box);
+      else if (
+        words.length <= 8 &&
+        [box.width, box.height].every((side) => side >= 12 && side <= 120)
+      )
+        plain.push(box);
+    }
+    const near = (a, b) => Math.abs(a - b) <= Math.max(8, a / 4);
+    const alike = (boxes, enough) => {
+      const tried = new Set();
+      return boxes.some((box) => {
+        const size = `${Math.round(box.width)},${Math.round(box.height)}`;
+        if (tried.has(size)) return false;
+        tried.add(size);
+        const group = boxes.filter(
+          (each) =>
+            near(box.width, each.width) && near(box.height, each.height),
+        );
+        return group.length >= MIN_KEYS && enough(group);
+      });
+    };
+    return (
+      alike(pressed, () => true) ||
+      // 누르는 표시가 없으면 세로로 늘어놓은 항목 이름과 구분되게 세 칸 이상 나란히 놓였을 때만 키로 본다
+      alike(
+        plain,
+        (group) =>
+          new Set(group.map((box) => Math.round(box.left / 12))).size >= 3,
+      )
+    );
+  };
   let hasSecret = false;
   for (const field of document.querySelectorAll("input,select,textarea")) {
     const kind = kindOf(field);
@@ -150,7 +231,8 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
         form,
         passwordOnly.get(form) !== false &&
           plainPassword(field) &&
-          !linkedKeypad(form),
+          !linkedKeypad(form) &&
+          !crowded(form),
       );
       // 양식 안의 키패드는 양식의 단추를 열어도 따로 잠근다
       protectKeypad(form);
@@ -181,7 +263,7 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
       getComputedStyle(overlay).position === "fixed") &&
     !dom.one(
       overlay,
-      "main,article,form,input:not([type=button],[type=submit],[type=image]),textarea,select",
+      "main,article,form,input:not([type=button],[type=submit],[type=image],[type=reset]),textarea,select",
     )
   ) {
     protectKeypad(overlay);
