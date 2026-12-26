@@ -69,11 +69,15 @@ class LinkPagePartsTest {
         "{\"@type\":\"Product\",\"image\":[\"/p.png\",\"/q.png\"]}",
         "{\"@type\":\"Product\",\"image\":{\"@type\":\"ImageObject\",\"url\":\"/p.png\"}}",
         "{\"@type\":\"Product\",\"image\":[{\"url\":\"/p.png\"}]}",
+        "{\"@type\":\"Product\",\"image\":{\"@type\":\"ImageObject\",\"contentUrl\":\"/p.png\",\"url\":\"/page\"}}",
+        "[{\"@type\":\"Product\",\"image\":{\"contentUrl\":\"/p.png\"}},{\"@type\":\"Product\",\"image\":\"/related.png\"}]",
+        "{\"@type\":\"https://schema.org/Product\",\"image\":\"/p.png\"}",
+        "{\"@type\":\"http://schema.org/Product\",\"image\":\"/p.png\"}",
         "{\"@type\":[\"Thing\",\"Product\"],\"image\":\"/p.png\"}",
         "[{\"@type\":\"BreadcrumbList\",\"image\":\"/x.png\"},{\"@type\":\"Product\",\"image\":\"/p.png\"}]",
         "{\"@graph\":[{\"@type\":\"Organization\",\"image\":\"/x.png\"},{\"@type\":\"Product\",\"image\":\"/p.png\"}]}"
     })
-    @DisplayName("상품 사진은 글, 배열의 첫 항목, 객체의 url 에서 읽고 상품은 맨 위, 배열, @graph 에서 찾는다")
+    @DisplayName("상품 사진은 글, 배열의 첫 항목, 객체의 contentUrl 이나 url 에서 읽고 상품은 맨 위, 배열, @graph 에서 찾는다")
     void readsProductImageShapes(String json) {
         assertThat(addresses(jsonLd(json))).containsExactly("/p.png");
     }
