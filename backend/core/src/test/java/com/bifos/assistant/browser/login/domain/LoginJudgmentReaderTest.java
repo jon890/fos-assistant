@@ -62,7 +62,7 @@ class LoginJudgmentReaderTest {
     @ValueSource(strings = {"credentials", "wrong", "rejected", "human"})
     @DisplayName("2차 비밀번호를 묻는다는 답이면 단계와 칸을 어떻게 골랐든 비밀번호 칸 없이 사람이 할 화면으로 읽는다")
     void secondPasswordIsHuman(String stage) {
-        LoginJudgment judged = read("{\"login\": true, \"stage\": \"" + stage + "\", \"passwordField\": 2, \"secondPassword\": true}").orElseThrow();
+        LoginJudgment judged = read("{\"login\": true, \"stage\": \"" + stage + "\", \"passwordField\": 2, \"secondPasswordScreen\": true}").orElseThrow();
 
         assertThat(judged.stage()).isEqualTo(JudgeStage.HUMAN);
         assertThat(judged.password()).isNull();
@@ -73,12 +73,12 @@ class LoginJudgmentReaderTest {
     @Test
     @DisplayName("2차 비밀번호가 아니라고 했거나 답하지 않았으면 고른 로그인 비밀번호 칸을 그대로 받고, 인증번호 단계는 바꾸지 않는다")
     void loginPasswordStays() {
-        for (String second : List.of("", ", \"secondPassword\": false", ", \"secondPassword\": \"true\"")) {
+        for (String second : List.of("", ", \"secondPasswordScreen\": false", ", \"secondPasswordScreen\": \"true\"")) {
             LoginJudgment judged = read("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 2" + second + "}").orElseThrow();
             assertThat(judged.stage()).as(second).isEqualTo(JudgeStage.CREDENTIALS);
             assertThat(judged.password()).as(second).isEqualTo(2);
         }
-        assertThat(read("{\"login\": true, \"stage\": \"code\", \"code\": 6, \"secondPassword\": true}").orElseThrow().stage()).isEqualTo(JudgeStage.CODE);
+        assertThat(read("{\"login\": true, \"stage\": \"code\", \"code\": 6, \"secondPasswordScreen\": true}").orElseThrow().stage()).isEqualTo(JudgeStage.CODE);
     }
 
 

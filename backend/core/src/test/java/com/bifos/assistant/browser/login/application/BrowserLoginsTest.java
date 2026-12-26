@@ -1799,7 +1799,7 @@ class BrowserLoginsTest {
     }
 
 
-    private static final String SECOND_PASSWORD = "{\"login\": true, \"stage\": \"%s\", \"passwordField\": 1, \"secondPassword\": true}";
+    private static final String SECOND_PASSWORD = "{\"login\": true, \"stage\": \"%s\", \"passwordField\": 1, \"secondPasswordScreen\": true}";
 
 
     @ParameterizedTest
@@ -2434,7 +2434,7 @@ class BrowserLoginsTest {
     void secondPasswordJudgedBeforeNewTabIsKept() {
         UUID key = UUID.randomUUID();
         when(saved.available()).thenReturn(true);
-        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"passwordField\": 1, \"secondPassword\": true}");
+        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"passwordField\": 1, \"secondPasswordScreen\": true}");
         when(elements.digest(eq(browser(OWNER)), anyString())).thenReturn(Optional.of(new LoginScreenDigest("https://nid.naver.com/second", "확인", 5,
             List.of(), List.of(new LoginScreenDigest.Element(1, "input", "password", "", "계좌 비밀번호")), List.of())));
         logins.view(browser(OWNER), key, STUCK, ORIGIN);

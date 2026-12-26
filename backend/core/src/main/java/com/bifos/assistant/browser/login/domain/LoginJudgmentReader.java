@@ -183,7 +183,7 @@ public final class LoginJudgmentReader {
 
     /** 로그인 비밀번호가 아닌 비밀번호를 묻는 화면이라는 답인가. 비밀번호 칸을 받을 수 있는 단계와 사람이 풀 단계의 답에만 본다. */
     private static boolean secondPassword(JsonNode root) {
-        return root.path("login").asBoolean(false) && root.path("secondPassword").isBoolean() && root.path("secondPassword").asBoolean()
+        return root.path("login").asBoolean(false) && root.path("secondPasswordScreen").isBoolean() && root.path("secondPasswordScreen").asBoolean()
             && SECOND_PASSWORD_STAGES.contains(stage(root.path("stage")));
     }
 

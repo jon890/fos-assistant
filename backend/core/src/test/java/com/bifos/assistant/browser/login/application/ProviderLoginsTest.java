@@ -2273,7 +2273,7 @@ class ProviderLoginsTest {
     @DisplayName("간편 로그인 계정에 아이디를 낸 직후의 판단이 2차 비밀번호 화면이라고 하면, 원격 화면에서 낸 PIN 을 저장 후보로 받지 않는다")
     void secondPasswordJudgedWhileFollowingIsRemembered() {
         String pin = ACCOUNT_LOGIN + "/pin";
-        answers.put(pin, "{\"login\": true, \"stage\": \"human\", \"secondPassword\": true, \"service\": \"provider\"}");
+        answers.put(pin, "{\"login\": true, \"stage\": \"human\", \"secondPasswordScreen\": true, \"service\": \"provider\"}");
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username"), List.of()));
         choose(LABEL);
         onFormSubmit = () -> {
