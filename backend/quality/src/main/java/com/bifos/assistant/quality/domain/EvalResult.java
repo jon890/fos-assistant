@@ -1,12 +1,17 @@
 package com.bifos.assistant.quality.domain;
 
+import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.EvalTurnState;
+import com.bifos.assistant.quality.domain.type.EvalTurnStep;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -59,14 +64,16 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
 
     /**
      * 같은 문항의 앞 줄을 이 줄로 바꾼다. 앞 줄의 {@code made} 는 이어 붙인다. 만든 것의 기록은 문항 줄을 다시 적어도 지워지면 안 된다. 지워지면 비우기가 그것을
-     * 찾지 못한다.
+     * 찾지 못한다. 차례를 적지 않은 줄이면 앞 줄의 {@code turns} 도 이어 둔다. 새 대화를 열며 줄을 다시 적어도 지난 차례가 남는다.
      */
     public EvalResult withItem(ItemResult item) {
         Objects.requireNonNull(item, "item");
-        List<MadeThing> earlier = items.stream().filter(existing -> existing.sameQuestion(item)).flatMap(existing -> existing.made().stream()).toList();
+        List<ItemResult> earlier = items.stream().filter(existing -> existing.sameQuestion(item)).toList();
+        List<MadeThing> made = earlier.stream().flatMap(existing -> existing.made().stream()).toList();
+        List<TurnTrace> turns = earlier.stream().flatMap(existing -> existing.turns().stream()).toList();
         List<ItemResult> next = new ArrayList<>(items);
         next.removeIf(existing -> existing.sameQuestion(item));
-        next.add(item.afterMade(earlier));
+        next.add((item.turns().isEmpty() ? item.withTurns(turns) : item).afterMade(made));
         return new EvalResult(tier, bundles, next, cleaned, isolatedAt, model, cleanupAbandoned);
     }
 
@@ -180,6 +187,31 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
     }
 
     /**
+     * 문항이 쓴 실행 가운데 한 모델의 합이다.
+     *
+     * @param provider 실행 줄에 적힌 실제 provider. 모델을 정하기 전에 실패한 실행이면 null
+     * @param costMicros 실제 청구액이 있으면 그 값, 없으면 환산액의 합. 하나도 적히지 않았거나 확정되지 않은 실행이 있으면 null
+     * @param judge 답의 뜻을 채점한 모델이면 참. {@link ItemUsage} 에는 넣지 않은 실행이다
+     */
+    public record ModelUsage(String provider, String model, int executions, long inputTokens, long outputTokens, Long costMicros, boolean judge) {
+    }
+
+    /**
+     * 문항의 차례 하나다. 질문과 답의 글은 담지 않는다.
+     *
+     * @param index 차례의 번호. 1 부터다
+     * @param elapsedMs 차례에 걸린 시간. 판정한 시간은 넣지 않는다. 도는 중이거나 서버가 다시 떠 언제 멈췄는지 모르면 null
+     * @param step 마지막으로 하던 일. 멈춘 차례에서는 멈춘 자리다
+     */
+    public record TurnTrace(int index, Instant startedAt, Long elapsedMs, EvalTurnState state, EvalTurnStep step) {
+
+        /** 끝을 보지 못한 차례를 멈춘 것으로 닫은 모양이다. 언제 멈췄는지 모르므로 시간은 비운다. */
+        TurnTrace closed() {
+            return state == EvalTurnState.RUNNING ? new TurnTrace(index, startedAt, null, EvalTurnState.STOPPED, step) : this;
+        }
+    }
+
+    /**
      * 묶음 하나의 결과다.
      *
      * @param passed 통과 문항 수. 끝나기 전이면 0
@@ -268,6 +300,8 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
      * @param timing 문항 첫 차례의 첫 표시, 첫 글자, 완료 시간. 실행 전에 거절됐거나 이 칸이 생기기 전의 기록은 null 이다
      * @param made 문항의 동작이나 준비가 대화 밖에 만들거나 바꾼 것. 만들 때마다 바로 적어 끊겨도 다시 비우기가 찾게 한다. 대화 번호로 찾을 수 있는 것은 적지
      * 않는다(docs/features/admin/eval-screen-actions/design.md 의 「저장: quality_run.result_json」)
+     * @param turns 시작한 차례들. 차례를 시작하지 못했거나 이 칸이 생기기 전의 기록은 빈 목록이다
+     * @param usageByModel 문항이 쓴 실행을 모델마다 나눈 합. 문항을 마칠 때 적는다. 이 칸이 생기기 전의 기록은 빈 목록이다
      */
     public record ItemResult(
         String bundle,
@@ -286,13 +320,21 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         String tag,
         ItemUsage usage,
         ItemTiming timing,
-        List<MadeThing> made) {
+        List<MadeThing> made,
+        List<TurnTrace> turns,
+        List<ModelUsage> usageByModel) {
+
+
+        private static final String RULES = "RULES";
+        private static final Pattern NAMED_RULE = Pattern.compile("([A-Z][A-Z0-9_]*)(?::.*)?", Pattern.DOTALL);
 
         public ItemResult {
             failures = failures == null ? List.of() : List.copyOf(failures);
             executionIds = executionIds == null ? List.of() : List.copyOf(executionIds);
             setupConversationIds = setupConversationIds == null ? List.of() : List.copyOf(setupConversationIds);
             made = made == null ? List.of() : List.copyOf(made);
+            turns = turns == null ? List.of() : List.copyOf(turns);
+            usageByModel = usageByModel == null ? List.of() : List.copyOf(usageByModel);
         }
 
 
@@ -301,7 +343,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
             Instant startedAt, Long conversationId, UUID conversationPublicId, List<Long> executionIds, boolean keep,
             List<Long> setupConversationIds, AnswerScore answer, String tag, ItemUsage usage, ItemTiming timing) {
             this(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId, executionIds, keep,
-                setupConversationIds, answer, tag, usage, timing, null);
+                setupConversationIds, answer, tag, usage, timing, null, null, null);
         }
 
 
@@ -348,17 +390,66 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         }
 
 
-        /** 돌다 멈춘 문항을 실패로 닫은 모양이다. 대화 번호는 남겨 비우기가 다시 찾게 한다. */
+        /** 통과하지 못한 까닭의 나눔이다. 통과했거나 건너뛰었거나 도는 중이면 null 이다. */
+        public EvalCause cause() {
+            boolean notPassed = status == EvalItemStatus.FAILED || status == EvalItemStatus.TIMED_OUT;
+            return notPassed ? EvalCause.of(reasonCode, !failures.isEmpty()) : null;
+        }
+
+
+        /** 처음 어긴 규칙의 이름이다. 규칙 미달이 아니거나 처음 까닭이 {@code 이름} 이나 {@code 이름:대상} 꼴이 아니라 문장이면 null 이다. */
+        public String rule() {
+            if (!RULES.equals(reasonCode) || failures.isEmpty()) {
+                return null;
+            }
+            Matcher named = NAMED_RULE.matcher(failures.getFirst());
+            return named.matches() ? named.group(1) : null;
+        }
+
+
+        /** 멈춘 차례의 번호다. 멈춘 차례가 없거나 차례를 적기 전의 기록이면 null 이다. */
+        public Integer stoppedTurn() {
+            return turnIn(EvalTurnState.STOPPED);
+        }
+
+
+        /** 지금 도는 차례의 번호다. 도는 차례가 없으면 null 이다. */
+        public Integer runningTurn() {
+            return turnIn(EvalTurnState.RUNNING);
+        }
+
+
+        private Integer turnIn(EvalTurnState state) {
+            return turns.stream().filter(turn -> turn.state() == state).map(TurnTrace::index).findFirst().orElse(null);
+        }
+
+
+        /** 돌다 멈춘 문항을 실패로 닫은 모양이다. 대화 번호는 남겨 비우기가 다시 찾게 하고, 도는 차례는 하던 일을 남긴 채 멈춘 것으로 닫는다. */
         public ItemResult closedAs(String reason) {
             return new ItemResult(bundle, question, EvalItemStatus.FAILED, reason, List.of(), elapsedMs, startedAt, conversationId,
-                conversationPublicId, executionIds, keep, setupConversationIds, null, tag, usage, timing, made);
+                conversationPublicId, executionIds, keep, setupConversationIds, null, tag, usage, timing, made,
+                turns.stream().map(TurnTrace::closed).toList(), usageByModel);
         }
 
 
         /** 문항 첫 차례의 시간을 붙인 모양이다. */
         public ItemResult withTiming(ItemTiming value) {
             return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId,
-                executionIds, keep, setupConversationIds, answer, tag, usage, value, made);
+                executionIds, keep, setupConversationIds, answer, tag, usage, value, made, turns, usageByModel);
+        }
+
+
+        /** 차례의 기록을 바꾼 모양이다. */
+        public ItemResult withTurns(List<TurnTrace> value) {
+            return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId,
+                executionIds, keep, setupConversationIds, answer, tag, usage, timing, made, value, usageByModel);
+        }
+
+
+        /** 모델마다의 합을 붙인 모양이다. */
+        public ItemResult withUsageByModel(List<ModelUsage> value) {
+            return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId,
+                executionIds, keep, setupConversationIds, answer, tag, usage, timing, made, turns, value);
         }
 
 
@@ -370,7 +461,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         /** 대화를 지운 뒤 남길 모양이다. 내부 번호와 응답 시간은 남긴다. 비우기가 끝나지 않았으면 그 번호로 대화가 만든 것을 다시 찾는다. */
         public ItemResult withoutLinks() {
             return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, null, List.of(), keep,
-                setupConversationIds, answer, tag, usage, timing, made);
+                setupConversationIds, answer, tag, usage, timing, made, turns, usageByModel);
         }
 
 
@@ -381,7 +472,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
                 next.add(thing);
             }
             return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId,
-                executionIds, keep, setupConversationIds, answer, tag, usage, timing, next);
+                executionIds, keep, setupConversationIds, answer, tag, usage, timing, next, turns, usageByModel);
         }
 
 
@@ -393,7 +484,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
             List<MadeThing> merged = new ArrayList<>(earlier);
             made.stream().filter(thing -> !merged.contains(thing)).forEach(merged::add);
             return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId,
-                executionIds, keep, setupConversationIds, answer, tag, usage, timing, merged);
+                executionIds, keep, setupConversationIds, answer, tag, usage, timing, merged, turns, usageByModel);
         }
     }
 

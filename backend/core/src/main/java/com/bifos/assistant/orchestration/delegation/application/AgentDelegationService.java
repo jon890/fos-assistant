@@ -1,6 +1,9 @@
 package com.bifos.assistant.orchestration.delegation.application;
 
+import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
+import com.bifos.assistant.chat.modelchoice.application.dto.PickedTier;
 import com.bifos.assistant.instruction.application.InstructionSets;
+import com.bifos.assistant.orchestration.delegation.application.dto.PickedModel;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
 import com.bifos.assistant.orchestration.delegation.domain.RunningDelegation;
 import com.bifos.assistant.orchestration.delegation.domain.DelegationRootLocks;
@@ -74,6 +77,7 @@ public class AgentDelegationService {
 
     private final DelegationRuns runs;
     private final DelegationRunner runner;
+    private final DelegatedModelTiers delegatedTiers;
 
     /** 브리핑 설정을 가진 {@code task} 가 구현한다. 그 구현의 의존이 이 서비스에 기대도 순환하지 않게 부를 때 꺼낸다. */
     private final ObjectProvider<BriefingDelegateGuides> delegateGuides;
@@ -253,8 +257,8 @@ public class AgentDelegationService {
      * 다른 에이전트의 실행을 origin 실행의 자식으로 시작하고, Hermes 제출까지만 기다린다(ADR-20261204 /
      * agent-delegate-tools).
      *
-     * <p>판정은 이 순서로 한다. 부모의 대화, 깊이, 에이전트, 살펴보기의 맡길 곳, 같은 호출, 살펴보기의 위임 상한, 루트당 동시
-     * 한도, 전체 한도, 실행 시작, 제출 대기다. 앞의 넷은 잠그지 않고 기다리지 않는다. 살펴보기의 둘은 먼저 살펴보기 트리에서만
+     * <p>판정은 이 순서로 한다. 부모의 대화, 깊이, 에이전트, 살펴보기의 맡길 곳, 고른 모델 단계, 같은 호출, 살펴보기의 위임 상한, 루트당 동시
+     * 한도, 전체 한도, 실행 시작, 제출 대기다. 앞의 다섯은 잠그지 않고 기다리지 않는다. 살펴보기의 둘은 먼저 살펴보기 트리에서만
      * 본다({@code docs/features/proactive/proactive/flow.md} 의 「읽기 경계」). 같은 호출 확인부터 실행 줄 저장까지는 루트별로 잠가, 세기와 시작 사이에
      * 다른 위임이 끼어들지 못하게 한다. 제출 대기는 잠금 밖에서 한다. 잠금이 제출 대기까지 덮으면 같은 루트의 위임이
      * 모두 한 줄로 늘어선다. 잠금도 {@link DelegationProperties#submitTimeout()} 안에서만 기다리고, 그 안에 잡지 못하거나
@@ -273,9 +277,10 @@ public class AgentDelegationService {
      * @param delegationKey 이 도구 호출의 키. 같은 호출이 다시 오면 같은 값이다
      * @param agentCode 맡길 에이전트
      * @param task 그 에이전트에게 줄 지시. 부르는 쪽이 길이와 빈 값을 검사했다
+     * @param modelTier 비서가 고른 모델 단계의 이름. 없거나 비었으면 부모와 같은 단계다
      */
     public DelegationResult delegate(
-        CurrentUser user, AgentExecution origin, DelegationKey delegationKey, String agentCode, String task) {
+        CurrentUser user, AgentExecution origin, DelegationKey delegationKey, String agentCode, String task, String modelTier) {
         DelegationProperties settings = properties.current();
         Optional<Conversation> conversation = conversationOf(user, origin);
         if (conversation.isEmpty()) {
@@ -301,12 +306,17 @@ public class AgentDelegationService {
         if (checkTree && !checkGuard.delegateAllowed(origin, agent)) {
             return rejected(Failure.CHECK_TARGET, origin, "살펴보기 트리에서 다른 에이전트에 맡기려 했다");
         }
+        PickedTier picked = delegatedTiers.pick(user, conversation.get().id(), origin.id(), agent, modelTier);
+        if (!picked.accepted()) {
+            log.info("고른 모델 단계로 맡길 수 없어 위임을 시작하지 않았다 originExecutionId={}", origin.id());
+            return DelegationResult.tierRejected(picked.problem());
+        }
         // 브리핑이 맡기면 그 에이전트에 붙은 서비스의 사용자 지침을 맡기는 글 뒤에 붙인다(briefing-personalization 스펙 DECISION21)
         // 필요 없는 연결 카드를 스스로 닫게 하는 안내도 붙인다. 브리핑이 아닌 살펴보기가 맡긴 실행은 질문을 올려 하위 작업이 되지 못하므로 붙이지 않는다. 안내는 모델에 보내는 글에만 있다
         Long subtaskId = subtaskExecutions.findSubtaskId(origin.id());
         boolean briefing = checkTree && checkGuard.isBriefingTree(origin);
-        RunInput sent = checkTree && !briefing ? RunInput.of(task)
-            : RunInput.withNote(briefing ? withBriefingGuides(user, agent, task) : task, CONNECTION_NOTE);
+        RunInput sent = (checkTree && !briefing ? RunInput.of(task)
+            : RunInput.withNote(briefing ? withBriefingGuides(user, agent, task) : task, CONNECTION_NOTE)).on(PickedModel.of(picked.tier()));
         Long rootId = origin.treeRootId();
         long deadline = System.nanoTime() + settings.submitTimeout().toNanos();
         Handoff handoff;

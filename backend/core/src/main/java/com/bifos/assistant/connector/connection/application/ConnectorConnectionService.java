@@ -18,6 +18,7 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorVerifie
 import com.bifos.assistant.connector.connection.application.dto.ResyncOutcome;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
 import com.bifos.assistant.connector.connection.domain.ConnectionFields;
+import com.bifos.assistant.connector.connection.domain.ConnectionSecrets;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.ListedTools;
@@ -273,6 +274,7 @@ public class ConnectorConnectionService {
             .orElseGet(() -> connections.save(ConnectorConnection.pending(owner.id(), manifest.id(), now)));
         // 다른 계정의 값으로 바꿀 수 있다. 앞선 값에 한 승인 요청과 상시 허락을 남기지 않는다(ADR-050).
         approvals.rejectPendingFor(connection, now);
+        Optional<ConnectionSecrets> previous = readableSecrets(connection);
         try {
             write.accept(connection);
         } catch (ConnectorOAuthFlowConflict | ApiException ex) {
@@ -281,14 +283,40 @@ public class ConnectorConnectionService {
             ConnectorVerifier.warn(STEP_VAULT, manifest.id(), ex);
             connection.pending(now);
             connections.save(connection);
+            // 새 값을 감싼 뒤에 실패했으면 새 계정의 값이 PENDING 과 함께 커밋된다.
+            startAccountIfChanged(connection, previous);
             return null;
         }
         connection.connected(fields, now, vaultStored);
         // 앞선 상시 허락은 위에서 모두 거뒀다. 새 값으로 받은 읽기 표시만 남는다.
         connection.recordListedTools(listed);
         connections.save(connection);
+        startAccountIfChanged(connection, previous);
         return bindings.findByConnectionId(connection.id()).stream()
             .map(binding -> bindingService.reinstall(binding, manifest)).toList();
+    }
+
+
+    /**
+     * 저장한 값이 앞 값과 똑같을 때만 같은 계정으로 본다. 서비스가 계정을 알려 주지 않아 새 토큰이나 새 로그인이 같은 계정의 것인지 알 수 없고,
+     * 앞 계정의 사용을 새 계정의 것으로 보이지 않는 쪽을 고른다. 토큰을 저절로 갱신하는 길은 여기를 지나지 않는다.
+     */
+    private void startAccountIfChanged(ConnectorConnection connection, Optional<ConnectionSecrets> previous) {
+        if (previous.isPresent() && previous.equals(readableSecrets(connection))) {
+            return;
+        }
+        connections.startAccount(connection.id(), connection.updatedAt());
+        connection.accountStarted(connection.updatedAt());
+    }
+
+
+    /** 지금 저장된 값이다. 풀지 못하면 비교할 수 없어 없는 것으로 본다. 등록은 막지 않는다. */
+    private Optional<ConnectionSecrets> readableSecrets(ConnectorConnection connection) {
+        try {
+            return secrets.openSecrets(connection);
+        } catch (IllegalStateException ex) {
+            return Optional.empty();
+        }
     }
 
 

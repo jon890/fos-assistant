@@ -9,16 +9,10 @@ import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import java.time.Instant;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-/** 끝난 문항 결과 하나와 그 문항을 돌린 평가다. 까닭의 나눔과 규칙 이름을 한 곳에서 읽는다. */
+/** 끝난 문항 결과 하나와 그 문항을 돌린 평가다. 모아 세는 쪽이 문항을 가르는 기준을 한 곳에서 읽는다. */
 public record EndedItem(QualityRun run, EvalResult eval, ItemResult item) {
-
-
-    private static final String RULES = "RULES";
-    private static final Pattern NAMED_RULE = Pattern.compile("([A-Z][A-Z0-9_]*)(?::.*)?", Pattern.DOTALL);
 
     /** 평가의 끝난 문항이다. 도는 문항은 뺀다. */
     public static Stream<EndedItem> of(QualityRun run) {
@@ -53,17 +47,13 @@ public record EndedItem(QualityRun run, EvalResult eval, ItemResult item) {
 
     /** 통과하지 못한 까닭의 나눔이다. 통과했거나 건너뛰었으면 null 이다. */
     public EvalCause cause() {
-        return notPassed() ? EvalCause.of(item.reasonCode(), !item.failures().isEmpty()) : null;
+        return item.cause();
     }
 
 
-    /** 처음 어긴 규칙의 이름이다. 규칙 미달이 아니거나 처음 까닭이 {@code 이름} 이나 {@code 이름:대상} 꼴이 아니라 문장이면 null 이다. */
+    /** 처음 어긴 규칙의 이름이다. 규칙 미달이 아니거나 이름이 남지 않았으면 null 이다. */
     public String rule() {
-        if (!RULES.equals(item.reasonCode()) || item.failures().isEmpty()) {
-            return null;
-        }
-        Matcher named = NAMED_RULE.matcher(item.failures().getFirst());
-        return named.matches() ? named.group(1) : null;
+        return item.rule();
     }
 
 

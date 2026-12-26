@@ -14,10 +14,11 @@ import java.util.List;
  * @param afterSubtasks 먼저 끝나야 하는 같은 일의 하위 작업 번호
  * @param replaces 사람이 고쳐 달라고 해 이 지시로 다시 할 같은 일의 하위 작업 번호. 새 하위 작업이면 null
  * @param purchaseSites 사용자가 말한 구매 사이트의 도메인. 비서가 적은 그대로이고 결제가 확인되지 않은 사이트를 알리는 데만 쓴다
+ * @param modelTier 비서가 고른 모델 단계의 이름. 비서가 적은 그대로이고 저장하기 전에 확인한다. 고르지 않았으면 null
  */
 public record WorkStep(
     String key, String name, String agentCode, String task, List<String> afterKeys, List<Long> afterSubtasks, Long replaces, PurchaseScope purchaseScope,
-    List<String> purchaseSites) {
+    List<String> purchaseSites, String modelTier) {
 
     public WorkStep(String key, String name, String agentCode, String task, List<String> afterKeys, List<Long> afterSubtasks, Long replaces) {
         this(key, name, agentCode, task, afterKeys, afterSubtasks, replaces, null);
@@ -25,7 +26,7 @@ public record WorkStep(
 
 
     public WorkStep(String key, String name, String agentCode, String task, List<String> afterKeys, List<Long> afterSubtasks, Long replaces, PurchaseScope purchaseScope) {
-        this(key, name, agentCode, task, afterKeys, afterSubtasks, replaces, purchaseScope, List.of());
+        this(key, name, agentCode, task, afterKeys, afterSubtasks, replaces, purchaseScope, List.of(), null);
     }
 
 

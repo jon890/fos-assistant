@@ -155,6 +155,12 @@ class DeployCheckObserver {
     }
 
 
+    /** 그 번호의 실행 줄이다. 대화에 붙지 않아 대화로 찾을 수 없는 실행을 읽는다. */
+    List<AgentExecution> executions(Collection<Long> executionIds) {
+        return executionIds.isEmpty() ? List.of() : executions.findAllById(executionIds);
+    }
+
+
     /** 그 실행들 가운데 Control Plane 이 부른 화면 판단(로그인, 결제, 주문)과 답 중 글 판단 실행의 번호다. 고정한 모델과 상관없이 판단 단계로 돈다. */
     Set<Long> judgeIds(Collection<Long> executionIds) {
         return judges.judgeIds(executionIds);
