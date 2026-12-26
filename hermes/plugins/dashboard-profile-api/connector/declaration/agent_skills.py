@@ -1,4 +1,4 @@
-"""플러그인의 에이전트용 스킬 가운데 그 profile 에 설치할 것과 빠질 것을 정한다(ADR-20261120 plugin-agent-skills)."""
+"""플러그인의 에이전트용 스킬 가운데 그 profile 에 설치할 것과 빠질 것을 정한다."""
 
 from __future__ import annotations
 

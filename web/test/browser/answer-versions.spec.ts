@@ -1,6 +1,10 @@
 import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
 import { startNextCondition } from "./next-condition.ts";
-import { clickAndWaitForResponse, waitForViewTransition } from "./helpers.ts";
+import {
+  openStart,
+  clickAndWaitForResponse,
+  waitForViewTransition,
+} from "./helpers.ts";
 import { messagePages, sliceMessages } from "./message-pages.ts";
 
 type Row = Record<string, unknown> & {
@@ -28,7 +32,7 @@ test("답은 다시 생성하지 않고 이전 판을 넘겨 보며 답 없는 �
   hermes,
 }, testInfo) => {
   await test.step("답 아래에 다시 생성 단추가 없다", async () => {
-    await page.goto("/");
+    await openStart(page);
     await ask(page, "다시 생성 단추 없음 검사");
     const answer = page.getByTestId("assistant-message").last();
     await expect(
@@ -45,7 +49,7 @@ test("답은 다시 생성하지 않고 이전 판을 넘겨 보며 답 없는 �
   await test.step("답 없는 질문을 다시 시도해 같은 질문에 답을 붙인다", async () => {
     await startNextCondition(page);
     await hermes.holdNextRun();
-    await page.goto("/");
+    await openStart(page);
     await page
       .getByRole("textbox", { name: "메시지" })
       .fill("중지 조각 전 검사");
@@ -80,7 +84,7 @@ test("답은 다시 생성하지 않고 이전 판을 넘겨 보며 답 없는 �
   await test.step("이미 다시 생성해 둔 답은 이전 판을 넘겨 볼 수 있다", async () => {
     if (testInfo.project.name !== "desktop") return;
     await startNextCondition(page);
-    await page.goto("/");
+    await openStart(page);
     await ask(page, "이전 판 넘기기 검사");
     await expect(page).toHaveURL(CONVERSATION_URL);
     const conversationId = new URL(page.url()).pathname.split("/").at(-1)!;
@@ -118,7 +122,7 @@ test("답은 다시 생성하지 않고 이전 판을 넘겨 보며 답 없는 �
   await test.step("사용자 메시지에는 수정 단추가 없다", async () => {
     if (testInfo.project.name !== "desktop") return;
     await startNextCondition(page);
-    await page.goto("/");
+    await openStart(page);
     await ask(page, "첫 질문");
     await ask(page, "둘째 질문");
     await expect(
@@ -129,7 +133,7 @@ test("답은 다시 생성하지 않고 이전 판을 넘겨 보며 답 없는 �
   await test.step("새 질문을 보내는 동안 이전 turn 을 계속 보인다", async () => {
     if (testInfo.project.name !== "desktop") return;
     await startNextCondition(page);
-    await page.goto("/");
+    await openStart(page);
     await ask(page, "이전 turn 유지 검사");
     await hermes.holdNextRun();
     await page

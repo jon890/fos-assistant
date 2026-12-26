@@ -6,6 +6,7 @@ import {
   test,
 } from "./fixtures.ts";
 import { SCRIPT_PAUSE_EVENT } from "../../../test/e2e/fake-hermes.ts";
+import { finishScript } from "./new-person.ts";
 import { TEST_EMAIL } from "./settings.ts";
 import type {
   Locator,
@@ -125,20 +126,6 @@ async function shoot(page: Page, testInfo: TestInfo, name: string) {
   await page.evaluate(() => document.documentElement.classList.remove("dark"));
 }
 
-/** 대본의 멈춤에 닿기 전에 풀면 아무 일도 없으므로, 답이 들어올 때까지 풀기를 되풀이한다 */
-async function finish(
-  page: Page,
-  release: () => Promise<void>,
-  answers: number,
-) {
-  await expect
-    .poll(async () => {
-      await release();
-      return page.getByTestId("assistant-message").count();
-    })
-    .toBe(answers);
-}
-
 test.describe("움직임을 켠 브라우저", () => {
   test.use({ reducedMotion: "no-preference" });
 
@@ -170,7 +157,7 @@ test.describe("움직임을 켠 브라우저", () => {
           "jelly-jig",
         );
       } finally {
-        await finish(page, () => hermes.releaseLongActivity(), 1);
+        await finishScript(hermes, page.getByTestId("assistant-message"), 1);
       }
     });
 
@@ -222,7 +209,7 @@ test.describe("움직임을 켠 브라우저", () => {
           if (mood === "browser") await shoot(page, testInfo, "pill");
         }
       } finally {
-        await finish(page, () => hermes.releaseLongActivity(), 1);
+        await finishScript(hermes, page.getByTestId("assistant-message"), 1);
       }
       // 답이 끝나면 알약과 캐릭터가 사라지고 접힌 줄만 남는다. 얼굴은 확인할 일이 없어 멈춘다.
       await expect(avatar(page)).toHaveCount(0);
@@ -272,7 +259,7 @@ test.describe("움직임을 켠 브라우저", () => {
         );
         await shoot(page, testInfo, "scrolled");
       } finally {
-        await finish(page, () => hermes.releaseLongActivity(), 2);
+        await finishScript(hermes, page.getByTestId("assistant-message"), 2);
       }
       await expectLook(face(page, testInfo), "idle", "still");
     });
@@ -325,7 +312,7 @@ test("움직임 줄이기에서는 캐릭터가 멈춘 그림이고 기다림 �
     await stopped(avatar(page));
     await stopped(face(page, testInfo));
   } finally {
-    await finish(page, () => hermes.releaseLongActivity(), 1);
+    await finishScript(hermes, page.getByTestId("assistant-message"), 1);
   }
 
   // 멈춰도 상태마다의 소품이 남는다.
@@ -340,7 +327,7 @@ test("움직임 줄이기에서는 캐릭터가 멈춘 그림이고 기다림 �
     await expect(avatar(page).locator(".jelly-prop-browser")).toBeVisible();
     await stopped(avatar(page));
   } finally {
-    await finish(page, () => hermes.releaseLongActivity(), 2);
+    await finishScript(hermes, page.getByTestId("assistant-message"), 2);
   }
 });
 
@@ -392,12 +379,12 @@ test("여섯 상태는 흑백의 28px 와 20px, 전문 에이전트 20px 에서 
               });
             clone.setAttribute("data-mood", mood);
             clone.setAttribute("data-motion", "still");
-            clone.setAttribute("class", "agent-jelly");
+            clone.setAttribute("class", "avatar-figure");
             const row = size === 28 ? 1 : size === 20 ? 2 : 3;
             const px = Math.abs(size);
             if (row === 3) {
               const box = document.createElement("span");
-              box.className = "agent-avatar jelly-tint-rose";
+              box.className = "agent-avatar avatar-tint-rose";
               box.style.cssText = `width:${px}px;height:${px}px;grid-row:3;grid-column:${index + 1}`;
               clone.style.cssText = "width:100%;height:100%";
               const badge = document.createElement("span");

@@ -8,6 +8,8 @@ import "./test-slot.ts";
 import {
   claimSlotIndex,
   dataPaths,
+  EVALUATION_EMAIL,
+  FAKE_ACCOUNT_SEQ,
   financialAccountEnv,
   googleWebEnv,
   slotValues,
@@ -52,12 +54,15 @@ test("Google 값이 비면 기본 슬롯을 포함해 자리표시자를 받아 
   assert.equal(googleWebEnv(filled).AUTH_GOOGLE_ID, "real-id");
 });
 
-test("주문할 수 있는 계좌는 전용 슬롯에서 순번을 줄 때만 열고, 기본 슬롯에서는 거절한다", () => {
+test("관리자가 주문할 수 있는 계좌는 전용 슬롯에서 순번을 줄 때만 열고 기본 슬롯에서는 거절하며, 지어낸 계좌는 평가 사용자에게만 연다", () => {
   const email = "admin@example.com";
-  assert.deepEqual(financialAccountEnv(3, undefined, email), {});
-  assert.deepEqual(financialAccountEnv(0, undefined, email), {});
+  const fake = `${FAKE_ACCOUNT_SEQ}:${EVALUATION_EMAIL}`;
+  for (const slot of [0, 3])
+    assert.deepEqual(financialAccountEnv(slot, undefined, email), {
+      ASSISTANT_FINANCIAL_ALLOWED_ACCOUNTS: fake,
+    });
   assert.deepEqual(financialAccountEnv(3, "1", email), {
-    ASSISTANT_FINANCIAL_ALLOWED_ACCOUNTS: `1:${email}`,
+    ASSISTANT_FINANCIAL_ALLOWED_ACCOUNTS: `${fake},1:${email}`,
   });
   assert.throws(() => financialAccountEnv(0, "1", email), /기본 슬롯/);
   assert.throws(() => financialAccountEnv(3, "1,2", email), /숫자/);

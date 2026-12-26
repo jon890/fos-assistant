@@ -219,6 +219,11 @@ assistant:
       cron: "0 5 0 * * *"
       # 이 기간 동안 실리지도 읽히지도 않은 문서만 보관 규칙에 걸린다
       archive-idle-days: 90
+  mcp-tool-list:
+    # Hermes 연결에 도구 목록이 바뀌었다고 알린 뒤 이 안에 목록을 다시 읽지 않으면 다시 알린다. Hermes 의 keepalive 기본 간격 180초보다 짧아야 한다
+    refresh-wait: 60s
+    # 알린 기록을 메모리에 두는 연결 수의 상한. 넘쳐 잊은 연결에는 한 번 더 알린다
+    max-remembered: 1000
   delegation:
     # 새 자식이 가질 수 있는 가장 깊은 깊이. 사용자가 부른 실행이 0 이다
     max-depth: 2
@@ -450,6 +455,9 @@ assistant:
     max-devices: 10
   service-time:
     zone: Asia/Seoul
+  own-service:
+    # 이 서비스의 화면이 뜨는 호스트. 비서의 브라우저가 열거나 조작하지 못한다. 값은 운영 설정에서 소문자 호스트 이름만 넣는다(https://, 포트, 경로, 끝의 점 없이). 비거나 모양이 틀리면 예약 작업의 시킨 쓰기를 열지 않는다
+    hosts: []
   task:
     # 발화기와 시작 단계가 도는 때(초 포함 6필드). 검사에서는 - 로 끈다
     dispatch-cron: "*/30 * * * * *"
@@ -467,6 +475,11 @@ assistant:
     briefing-auto-create: true
     # 플러그인이 선언한 정기 작업 가운데 빠진 것을 만들고, 해제된 연결의 켜진 작업을 멈추는 매일 돌기(서비스 시간대, 초 포함 6필드)
     connector-task-sweep-cron: "0 0 4 * * *"
+    directed-write:
+      # 예약 작업의 지시가 시킨 쓰기를 읽는 판단 한 번의 상한. 넘으면 그 발화는 바깥 서비스를 읽기만 한다. Hermes 결과를 기다리는 20초보다 짧게 둔다
+      judge-timeout: 18s
+      # 판단에 쓸 모델 칸. 사용자의 기본 범주에서 고르고, 그 범주를 쓸 수 없으면 공용 범주다
+      judge-tier: INSTANT
     briefing-resume:
       # 아침 브리핑이 어제 멈춘 일을 모아 짚는다. 끄면 연결이 없는 사람의 브리핑도 열지 않는다(resume-yesterday 설계)
       enabled: true
@@ -592,6 +605,15 @@ assistant:
       settle: 24h
       retry-window: 30m
       reorder-window: 24h
+  eval-db:
+    # 평가 결과를 두는 DB 다. 비서 DB 와 이름과 계정이 다르다(docs/features/admin/admin-eval-service/design.md 의 「평가 DB」).
+    # 비우거나 닿지 못해도 비서는 그대로 뜨고 평가 주소만 503 이다
+    url: ${EVAL_DB_URL:}
+    username: ${EVAL_DB_USERNAME:}
+    password: ${EVAL_DB_PASSWORD:}
+    # 닿지 못했을 때 다시 붙어 보는 간격과, 연결 하나를 기다리는 상한
+    retry-interval: 10s
+    connect-timeout: 5s
   pricing:
     # models.dev 가격표 파일의 경로. 백엔드가 이 파일을 받아 바꾸므로 그 디렉터리는 쓸 수 있어야 한다.
     # 비우면 받지도 않고 실행 비용을 비워 둔다. 파일이 없거나 읽히지 않아도 기동은 계속한다
@@ -647,3 +669,5 @@ logging:
     com.bifos.assistant: INFO
     # 로그인 사이트의 SVG 아이콘을 그리는 라이브러리다. 깨진 그림의 내용과 스택을 로그에 남기지 않는다. 실패는 표시 확인 로그가 적는다
     com.github.weisj.jsvg: "OFF"
+    # 접속할 때마다 DB 의 호스트와 이름이 든 주소를 INFO 로 남긴다. 마이그레이션의 결과는 다른 로거가 적는다
+    org.flywaydb.core.FlywayExecutor: WARN

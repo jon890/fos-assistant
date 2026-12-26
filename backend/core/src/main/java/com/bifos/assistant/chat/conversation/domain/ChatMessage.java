@@ -17,12 +17,15 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
 @Entity
 @Table(name = "chat_message")
 @Accessors(fluent = true)
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ChatMessage {
 
     @Id
@@ -132,9 +135,6 @@ public class ChatMessage {
     private Long continuesMessageId;
 
 
-    protected ChatMessage() {}
-
-
     private ChatMessage(
         Long conversationId,
         MessageRole role,
@@ -176,6 +176,12 @@ public class ChatMessage {
             return List.of();
         }
         return (sentParts == null ? List.of(text) : sentParts.typed(text)).stream().filter(part -> !part.isBlank()).toList();
+    }
+
+
+    /** 사용자가 직접 쓴 글로만 된 메시지인가. 대기 줄에서 단추가 넣은 글과 합쳐졌으면 어느 쪽의 부탁인지 나눌 수 없어 거짓이다. */
+    public boolean typedOnly() {
+        return role == MessageRole.USER && (sentParts == null || sentParts.typedOnly());
     }
 
 

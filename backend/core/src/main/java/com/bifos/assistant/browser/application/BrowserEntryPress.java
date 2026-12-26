@@ -28,7 +28,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>누를 요소와 화면이 여는 항목의 경계 안인지는 부르는 쪽이 먼저 확인한다. 여기서는 사람이 쥐었는지와 지킬 창을 보고 요청 한 번을 보낸 뒤 서명된 응답을 다시
  * 판정한다. 눌렀고, 끊은 이동과 닫은 새 창이 없으며, 누른 뒤의 주소가 부르는 쪽의 경계를 지날 때만 열렸다고 답한다. 누르는 동안 그 창을 에이전트가 쥔 창으로
- * 두고, 사람이 「직접 할게요」 로 넘겨받으면 이 누르기의 번호로 멈춤을 보낸다. 결과와 로그에 화면 글과 주소를 넣지 않는다.
+ * 두고, 사람이 카드로 넘겨받으면 이 누르기의 번호로 멈춤을 보낸다. 결과와 로그에 화면 글과 주소를 넣지 않는다.
  */
 @Slf4j
 @Service
@@ -42,7 +42,7 @@ public class BrowserEntryPress {
     private final BrowserTabControl tabs;
     private final BrowserScreenLink service;
     private final BrowserAgentTabs agentTabs;
-    private final BrowserHumanHold holds;
+    private final BrowserHumanStops stops;
     private final BrowserOwnership owners;
     private final BrowserUsage usage;
     private final UserBrowserService browsers;
@@ -123,7 +123,7 @@ public class BrowserEntryPress {
 
 
     /**
-     * 그 창을 에이전트가 쥔 창으로 두고 요청 한 번을 보낸다. 「직접 할게요」 회수 감시에 멈춤을 등록하고, 등록 직후에 잠금을 다시 본다. 사람이 가져갔으면 보내지
+     * 그 창을 에이전트가 쥔 창으로 두고 요청 한 번을 보낸다. 사람 차지 감시에 멈춤을 등록하고, 등록 직후에 잠금을 다시 본다. 사람이 가져갔으면 보내지
      * 않는다. 보낸 뒤 가져가면 감시가 이 누르기의 번호로 멈춤을 보낸다. 멈춤은 따로 띄워 가져오기가 그 답을 기다리지 않는다.
      */
     private Sent exchange(BrowserKey browserKey, RunningBrowser browser, ScreenRead seen, ActTarget target, String site, BrowserScreenLink.Rules rules) {
@@ -132,7 +132,7 @@ public class BrowserEntryPress {
         String actId = UUID.randomUUID().toString();
         AtomicBoolean taken = new AtomicBoolean();
         try (BrowserUsageHandle held = agentTabs.hold(browserId, seen.tabId());
-            BrowserUsageHandle watched = holds.watch(browserId, () -> {
+            BrowserUsageHandle watched = stops.watch(browserId, () -> {
                 if (taken.compareAndSet(false, true)) {
                     background.start("browser-entry-stop", () -> stop(container, actId));
                 }

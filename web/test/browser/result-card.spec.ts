@@ -15,16 +15,30 @@ import {
 } from "../../../test/e2e/fake-hermes.ts";
 import { contrast, readDrawnPair } from "./color.ts";
 import { expect, test } from "./fixtures.ts";
-import { startNextCondition } from "./next-condition.ts";
+import { openStart } from "./helpers.ts";
 
 // 답 안의 정리된 결과 블록을 카드로 그리는지 본다(docs/features/chat/warm-companion/spec.md REQ7, REQ8).
 
-/** 가짜 Hermes 에 글을 보내고 답이 끝나 복사 단추가 보일 때까지 기다린 뒤 결과 카드를 돌려준다. */
-async function ask(page: Page, probe: string): Promise<Locator> {
-  await page.goto("/");
+/**
+ * 가짜 Hermes 에 글을 보내고 답이 끝나 복사 단추가 보일 때까지 기다린 뒤 결과 카드를 돌려준다. `next` 는 열어 둔 대화에 이어 보낸다. 답이
+ * 하나 늘어난 것을 먼저 봐 앞 답의 카드를 잡지 않는다.
+ */
+async function ask(
+  page: Page,
+  probe: string,
+  { next = false } = {},
+): Promise<Locator> {
+  const answers = page.getByTestId("assistant-message");
+  if (!next) await openStart(page);
+  else
+    await expect(
+      page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
+    ).toHaveCount(0);
+  const before = next ? await answers.count() : 0;
   await page.getByRole("textbox", { name: "메시지" }).fill(probe);
   await page.getByRole("button", { name: "보내기", exact: true }).click();
-  const answer = page.getByTestId("assistant-message").last();
+  await expect(answers).toHaveCount(before + 1);
+  const answer = answers.last();
   await expect(
     answer.getByRole("button", { name: "답 복사", exact: true }),
   ).toBeVisible();
@@ -77,8 +91,7 @@ test("내역과 결제 답은 결론과 합계부터 보이고 긴 내역은 접
   });
 
   await test.step("결제 내역 답은 결론 문장과 합계가 큰 영수증 카드로 보인다", async () => {
-    await startNextCondition(page);
-    const card = await ask(page, RESULT_RECEIPT_PROBE);
+    const card = await ask(page, RESULT_RECEIPT_PROBE, { next: true });
     const answer = page.getByTestId("assistant-message").last();
 
     await expect(answer).toContainText("이번 달 올리브영에서 47,800원 썼어요.");
@@ -107,8 +120,7 @@ test("내역과 결제 답은 결론과 합계부터 보이고 긴 내역은 접
   });
 
   await test.step("값이 있는 항목이 여섯을 넘으면 결론 금액과 접힌 내역으로 보이고 누르면 펼쳐진다", async () => {
-    await startNextCondition(page);
-    const card = await ask(page, RESULT_FOLDED_PROBE);
+    const card = await ask(page, RESULT_FOLDED_PROBE, { next: true });
 
     await expect(card).toHaveAttribute("data-layout", "folded");
     await expect(card.getByTestId("result-total")).toHaveText("132,600원");
@@ -132,8 +144,7 @@ test("내역과 결제 답은 결론과 합계부터 보이고 긴 내역은 접
 
   await test.step("내역이 5건이면 모두 펼치고 합계가 없으면 합계 줄을 숨긴다", async () => {
     if (testInfo.project.name !== "desktop") return;
-    await startNextCondition(page);
-    const card = await ask(page, RESULT_SHORT_LIST_PROBE);
+    const card = await ask(page, RESULT_SHORT_LIST_PROBE, { next: true });
     await expect(card).toHaveAttribute("data-layout", "list");
     await expect(card.getByRole("listitem")).toHaveCount(5);
     await expect(card.getByTestId("result-toggle")).toHaveCount(0);
@@ -145,7 +156,7 @@ test("브리핑과 상품 후보 답은 줄 목록과 사진 카드로 보이고
   page,
 }, testInfo) => {
   await test.step("아침 브리핑 줄의 긴 주소는 잘리지 않고 항목 이름이 그 주소로 가는 링크로 보인다", async () => {
-    await page.goto("/");
+    await openStart(page);
     await page.getByRole("textbox", { name: "메시지" }).fill(RESULT_LINK_PROBE);
     await page.getByRole("button", { name: "보내기", exact: true }).click();
     const answer = page.getByTestId("assistant-message").last();
@@ -173,7 +184,6 @@ test("브리핑과 상품 후보 답은 줄 목록과 사진 카드로 보이고
   });
 
   await test.step("상품 후보 답의 사진 칸은 서버 경로로 받은 사진으로 보이고, 받지 못하면 이모지로 보인다", async () => {
-    await startNextCondition(page);
     // 서버의 사진 받기는 Control Plane 테스트가 본다. 여기서는 화면이 서버 경로만 부르고, 성공과 실패를 어떻게 그리는지 본다.
     // 첫 사진은 받은 것처럼 돌려주고, 둘째 사진은 실제 Control Plane 에 보낸다. 검사 설정이 모든 바깥 받기를 막아 422 가 온다.
     const photoRequests: string[] = [];
@@ -192,7 +202,7 @@ test("브리핑과 상품 후보 답은 줄 목록과 사진 카드로 보이고
       await route.continue();
     });
 
-    const card = await ask(page, RESULT_PHOTO_PROBE);
+    const card = await ask(page, RESULT_PHOTO_PROBE, { next: true });
     const items = card.getByTestId("result-item");
     await expect(items).toHaveCount(3);
 
@@ -225,8 +235,7 @@ test("브리핑과 상품 후보 답은 줄 목록과 사진 카드로 보이고
 
   await test.step("아침 브리핑 모양의 답은 이모지와 한 문장의 줄 목록 카드로 보인다", async () => {
     if (testInfo.project.name !== "desktop") return;
-    await startNextCondition(page);
-    const card = await ask(page, RESULT_LINES_PROBE);
+    const card = await ask(page, RESULT_LINES_PROBE, { next: true });
 
     await expect(page.getByTestId("assistant-message").last()).toContainText(
       "좋은 아침이에요.",

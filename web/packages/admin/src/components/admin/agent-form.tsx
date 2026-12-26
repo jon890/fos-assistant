@@ -18,7 +18,7 @@ export function AgentForm({ ownerEmail, busy, creating, onCreate }: Props) {
   return (
     <form
       onSubmit={onCreate}
-      className="mb-8 rounded-md border border-border p-4"
+      className="mb-8 rounded-md border border-border bg-card p-4"
     >
       <h2 className="font-semibold">에이전트 등록</h2>
       <div className="mt-4 grid gap-4 md:grid-cols-2">

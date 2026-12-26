@@ -27,9 +27,9 @@
 
   <!-- rule-32: 까닭과 예외는 docs/code-rules/rule-32.md를 본다 -->
   <module name="RegexpMultiline">
-    <property name="id" value="privateEmptyConstructor"/>
-    <property name="format" value="private\s+[A-Z]\w*\s*\(\s*\)\s*\{\s*\}"/>
-    <property name="message" value="[privateEmptyConstructor] 빈 private 생성자를 직접 쓰지 말고 @NoArgsConstructor(access = AccessLevel.PRIVATE) 로 쓴다"/>
+    <property name="id" value="emptyConstructor"/>
+    <property name="format" value="(?:private|protected)\s+[A-Z]\w*\s*\(\s*\)\s*\{\s*\}"/>
+    <property name="message" value="[emptyConstructor] 빈 private, protected 생성자를 직접 쓰지 말고 @NoArgsConstructor(access = AccessLevel.PRIVATE 나 PROTECTED) 로 쓴다"/>
   </module>
 
   <!-- rule-32: 까닭과 예외는 docs/code-rules/rule-32.md를 본다 -->

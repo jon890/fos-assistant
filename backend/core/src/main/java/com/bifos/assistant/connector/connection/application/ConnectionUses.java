@@ -25,6 +25,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
  *
  * <p>호출마다 쓰지 않는다. 적어 둔 시각에서 {@link #INTERVAL} 이 지나야 다시 쓰고, 겹친 호출은 조건부 update 하나만 이긴다. 어느 연결인지
  * 하나로 정해지지 않으면 적지 않는다. 남의 연결이나 다른 연결에 적지 않는 것이 빠뜨리지 않는 것보다 중요하다.
+ *
+ * <p>연결 줄은 계정을 바꿔도 그대로다. 그래서 사건마다 어느 때의 연결로 불렀는지를 받아, 지금 계정이 그 뒤에 시작했으면 적지 않는다.
  */
 @Service
 @RequiredArgsConstructor
@@ -41,7 +43,7 @@ public class ConnectionUses {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onToolCall(ToolCallSucceeded event) {
-        recordOnly(event.profileName(), use -> use.owns(event.toolName()));
+        recordOnly(event.profileName(), event.startedAfter(), use -> use.owns(event.toolName()));
     }
 
 
@@ -49,7 +51,7 @@ public class ConnectionUses {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onConnectorCall(ConnectorCallSucceeded event) {
-        recordOnly(event.profile(), use -> use.connectorId().equals(event.connectorId()));
+        recordOnly(event.profile(), event.revision(), use -> use.connectorId().equals(event.connectorId()));
     }
 
 
@@ -57,11 +59,11 @@ public class ConnectionUses {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onConnectionUsed(ConnectionUsed event) {
-        write(event.connectionId(), clock.instant());
+        write(event.connectionId(), clock.instant(), event.revision());
     }
 
 
-    private void recordOnly(String profile, Predicate<BoundUse> matches) {
+    private void recordOnly(String profile, Instant asOf, Predicate<BoundUse> matches) {
         List<BoundUse> found = bindings.findUsesByProfile(profile).stream().filter(matches).toList();
         if (found.size() != 1) {
             return;
@@ -70,12 +72,12 @@ public class ConnectionUses {
         Instant now = clock.instant();
         // 잦은 호출은 읽기로 끝낸다. 겹친 호출은 아래 update 의 조건이 막는다.
         if (use.lastUsedAt() == null || !use.lastUsedAt().isAfter(now.minus(INTERVAL))) {
-            write(use.connectionId(), now);
+            write(use.connectionId(), now, asOf);
         }
     }
 
 
-    private void write(Long connectionId, Instant now) {
-        connections.recordUse(connectionId, now, now.minus(INTERVAL));
+    private void write(Long connectionId, Instant now, Instant asOf) {
+        connections.recordUse(connectionId, now, now.minus(INTERVAL), asOf);
     }
 }

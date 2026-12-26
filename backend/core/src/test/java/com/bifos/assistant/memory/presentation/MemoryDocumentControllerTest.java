@@ -15,7 +15,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 문서 API 의 응답 모양을 Spring 과 DB 없이 확인한다(ADR-057). */
+/** 문서 API 의 응답 모양을 Spring 과 DB 없이 확인한다. */
 class MemoryDocumentControllerTest {
 
     private static final CurrentUser DAD = new CurrentUser(1L, "dad@example.com", "dad", 1L, UserRole.ADMIN);

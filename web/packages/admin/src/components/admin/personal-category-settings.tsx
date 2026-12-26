@@ -196,7 +196,7 @@ export function PersonalCategorySettings({ category, lock, onChange }: Props) {
   return (
     <fieldset
       aria-label={category.categoryName}
-      className="grid min-w-0 grid-cols-1 gap-3 rounded-md border border-border p-3"
+      className="grid min-w-0 grid-cols-1 gap-3 rounded-md border border-border bg-card p-3"
     >
       <legend className="px-1 text-sm font-medium">
         {category.categoryName}

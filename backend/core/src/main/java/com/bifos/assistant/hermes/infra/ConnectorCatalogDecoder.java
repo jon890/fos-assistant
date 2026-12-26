@@ -2,6 +2,7 @@ package com.bifos.assistant.hermes.infra;
 
 import com.bifos.assistant.hermes.domain.ConnectorTransport;
 import com.bifos.assistant.hermes.domain.ConnectorEventWatch;
+import com.bifos.assistant.hermes.domain.ConnectorFileSend;
 import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorFieldGuide;
 import com.bifos.assistant.hermes.domain.ConnectorFieldOptions;
@@ -82,7 +83,8 @@ final class ConnectorCatalogDecoder {
             needsShell(item.get("agent_skills")),
             transport(item),
             remote(item.get("remote"), fields),
-            ownedSites(item.get("owned_sites")));
+            ownedSites(item.get("owned_sites")),
+            ConnectorFileSend.read(item.get("file_send")));
     }
 
 

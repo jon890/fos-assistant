@@ -4,7 +4,7 @@
 
 ## 흐름 문서의 대조
 
-흐름 문서는 기능 PR 마다 고치지 않고 문서 감사 때 모아서 맞춘다([ADR-20261206 / flow-docs](../docs/adr/ADR-20261206-flow-docs.md)).
+흐름 문서는 기능 PR 마다 고치지 않고 문서 감사 때 모아서 맞춘다.
 대상은 기능 폴더의 `docs/features/<영역>/<id>/flow.md` 와 `docs/flows/` 의 흐름 파일이다.
 
 흐름 문서 머리의 `대조: YYYY-MM-DD (main <짧은 SHA>)` 뒤에, 그 흐름이 링크한 기능 README 나 그 기능 README 의 `covers:` 경로가 바뀌었으면 발견으로 올린다.

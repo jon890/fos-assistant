@@ -1,8 +1,10 @@
 package com.bifos.assistant.followup.presentation;
 
+import com.bifos.assistant.followup.application.dto.ChatStart;
 import com.bifos.assistant.followup.application.dto.ConfirmCard;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.application.dto.FollowUpStart;
+import com.bifos.assistant.shared.contract.common.FollowUpChatStartView;
 import com.bifos.assistant.shared.contract.common.FollowUpConfirmState;
 import com.bifos.assistant.shared.contract.common.FollowUpConfirmView;
 import com.bifos.assistant.shared.contract.common.FollowUpStartOutcome;
@@ -64,12 +66,18 @@ public final class FollowUpDtos {
     }
 
 
+    static FollowUpChatStartView from(ChatStart start) {
+        return new FollowUpChatStartView(start.followUpId(), start.answerExecutionId(), start.title());
+    }
+
+
     static FollowUpConfirmView from(ConfirmCard card) {
         FollowUpConfirmState state = switch (card.state()) {
             case ASK -> FollowUpConfirmState.ASK;
             case KEPT -> FollowUpConfirmState.KEPT;
             case DONE -> FollowUpConfirmState.DONE;
             case DROPPED -> FollowUpConfirmState.DROPPED;
+            case UNDONE -> FollowUpConfirmState.UNDONE;
             case MISSING -> FollowUpConfirmState.MISSING;
         };
         return new FollowUpConfirmView(card.followUpId(), card.answerExecutionId(), state, card.title(), card.dueAt());

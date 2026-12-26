@@ -1,7 +1,8 @@
 // 슬롯의 지금 상태와 컨테이너의 기록을 보인다.
 import { spawnSync } from "node:child_process";
 
-import { routeStatus, watchAlive } from "../model-account/provider-route.ts";
+import { routeStatus } from "../model-account/route-sync.ts";
+import { watchAlive } from "../model-account/route-watch.ts";
 import {
   BACKEND_PORT,
   CONTAINER_PREFIX,

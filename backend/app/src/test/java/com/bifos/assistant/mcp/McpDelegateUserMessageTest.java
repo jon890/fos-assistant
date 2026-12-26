@@ -22,7 +22,7 @@ import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.mcp.application.AgentTokenService;
-import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentDelegateArguments;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -132,7 +132,7 @@ class McpDelegateUserMessageTest {
     @Test
     @DisplayName("8,000자 사용자 메시지를 바이트 그대로 보낸 글.txt 로 저장하고 맡은 실행 입력에 그 경로를 적는다")
     void storesTheUserMessageVerbatimAndPassesItsPath() throws Exception {
-        String original = ("경력 근거  \t첫 줄\r\n둘째 줄 🙂 ").repeat(1000).substring(0, McpToolService.TASK_MAX_CHARS);
+        String original = ("경력 근거  \t첫 줄\r\n둘째 줄 🙂 ").repeat(1000).substring(0, AgentDelegateArguments.TASK_MAX_CHARS);
         String root = McpCallSigner.newRoot();
         AgentExecution parent = turn(root, original);
 
@@ -159,7 +159,7 @@ class McpDelegateUserMessageTest {
     void measuresOnlyTheWrittenTask() throws Exception {
         String root = McpCallSigner.newRoot();
         turn(root, "붙여 넣은 이력서");
-        String task = "근".repeat(McpToolService.TASK_MAX_CHARS);
+        String task = "근".repeat(AgentDelegateArguments.TASK_MAX_CHARS);
 
         JsonNode delegated = result(delegate(root, MINE, task, true));
 

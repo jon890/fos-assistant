@@ -6,6 +6,8 @@ import java.util.Locale;
 /** 끝내기 도구가 모델과 실행 기록에 남기는 상태다. */
 public enum FollowUpReplyStatus {
     DONE,
+    /** 열린 제안을 대화에서 시작한 것으로 내렸다. */
+    STARTED,
     /** 확인 카드를 띄웠다. */
     CONFIRM,
     /** 누르지 않은 확인 카드가 이미 있다. */

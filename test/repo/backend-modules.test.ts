@@ -24,14 +24,14 @@ const LISTS: [string, (module: string) => string[]][] = [
     (m) => [`:${m}:test`, `backend/${m}/build/test-results`],
   ],
   [
-    "scripts/checks/quality-report.mjs",
+    "scripts/checks/repo/quality-report.mjs",
     (m) =>
       ["main", "test", "testFixtures"]
         .filter((set) => existsSync(join(ROOT, `backend/${m}/src/${set}`)))
         .map((set) => `backend/${m}/build/reports/checkstyle/${set}.xml`),
   ],
   [
-    "scripts/checks/migration-test-prune.ts",
+    "scripts/checks/migrations/migration-test-prune.ts",
     (m) => [`"backend/${m}/src/test/java"`],
   ],
   ["test/repo/connector-neutral.test.ts", (m) => [`"backend/${m}/src/main"`]],
@@ -63,6 +63,10 @@ const LISTS: [string, (module: string) => string[]][] = [
     "backend/core/src/test/java/com/bifos/assistant/hermes/ModelAnswerFieldNamesTest.java",
     // 이 검사는 처음부터 admin 을 읽지 않는다. 모델이 답하는 JSON 을 admin 이 다루지 않는다.
     (m) => (m === "admin" ? [] : [`"${m}/src/main"`]),
+  ],
+  [
+    "backend/app/src/test/java/com/bifos/assistant/connector/browserlock/BrowserApprovalQueueFlowTest.java",
+    (m) => [`"${m}/src/main/java"`],
   ],
   [
     "backend/core/src/test/java/com/bifos/assistant/browser/login/application/LoginSubmitWatchCallersTest.java",

@@ -63,9 +63,15 @@ final class ToolArguments {
             if (components.length != 1 || components[0].getType() != JsonNode.class) {
                 throw new IllegalStateException(type.getName() + ": ToolBody 는 JsonNode 칸 하나만 있는 record 에 쓴다");
             }
-            return ToolSchema.builder().body(bodyOf(body.value())).build();
+            return schemaFile(body.value());
         }
         return type == null ? ToolSchema.builder().type(List.of("object")).properties(Map.of()).required(List.of()).build() : object(type).build();
+    }
+
+
+    /** 파일에 적은 인자 전체의 스키마다. */
+    static ToolSchema schemaFile(String name) {
+        return ToolSchema.builder().body(bodyOf(name)).build();
     }
 
 

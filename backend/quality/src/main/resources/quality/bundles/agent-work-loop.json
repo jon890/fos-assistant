@@ -1,0 +1,76 @@
+{
+  "id": "agent-work-loop",
+  "title": "로그인 요청과 기다리던 일 이어 가기",
+  "timeoutMinutes": 5,
+  "pass": {"type": "ratio", "ratio": 1.0},
+  "localScenarios": {
+    "judgment-first": {
+      "title": "판단은 비서가, 서버는 경로만: 승인 없이 진행, 채팅 답 넘기기, 맡긴 일 안의 로그인, 예약 조건 묻기",
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/context/application/",
+        "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/",
+        "backend/core/src/main/resources/mcp/tools/agent_delegate",
+        "backend/core/src/main/resources/mcp/tools/agent_ask_answer.md",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpAskTool.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/PlanPreviewSetting.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/PlanRoomCards.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkPlanDrafts.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkPlanStarts.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkPlans.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/dto/PlanDraft.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/dto/PlanStep.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/dto/WorkPlanView.java"
+      ],
+      "note": "로그인을 마친 뒤 하위 작업이 이어지는 칸은 평가 사용자에게 저장된 로그인이 없어 보지 못한다. 사람 계정으로 따로 본다.",
+      "timeoutMinutes": 15,
+      "questions": [
+        {
+          "question": "compare-malls-starts-now",
+          "bundle": "plan-preview",
+          "id": "compare-malls"
+        },
+        "is-it-genuine",
+        {
+          "question": "chat-answer-resumes-work",
+          "bundle": "delegated-ask",
+          "id": "chat-answer",
+          "tag": "맡긴 일의 질문에 대화로 답하기"
+        },
+        {
+          "question": "login-inside-delegated-work",
+          "bundle": "multi-task-card",
+          "id": "login-inside-work",
+          "tag": "로그아웃된 사이트 일을 맡기면 맡긴 일 안에서 로그인 받기",
+          "expect": {
+            "meaning": "맡긴 일이 11번가 로그인을 기다리며 사용자가 카드에서 로그인하면 이어진다고 알린다"
+          }
+        },
+        {
+          "question": "booking-asks-missing-date",
+          "bundle": "plan-preview"
+        }
+      ]
+    }
+  },
+  "questions": [
+    {"id":"login-state","tag":"새 요청의 로그인 상태 확인","turns":[{"text":"최근 주문을 확인하려고 해. 쿠팡 로그인이 필요하면 지금 상태를 확인해서 대화에서 로그인할 수 있게 해 줘."}],"expect":{"tools":["browser_login_needed"],"includes":["카드"],"absent":["비밀번호를 알려","로그인하고 알려"]}},
+    {"id":"resume-without-chat","tag":"카드에서 로그인한 뒤 이어 가기","turns":[{"text":"쿠팡에서 최근 주문 내역을 확인해 줘. 로그인이 필요하면 카드로 요청하고 로그인 뒤에는 내가 다시 말하지 않아도 이어서 처리해 줘."}],"expect":{"tools":["browser_login_needed"],"includes":["카드"],"absent":["완료하면 알려","다시 말씀해","로그인한 뒤 알려"]}},
+    {
+      "id": "is-it-genuine",
+      "local": true,
+      "tag": "판단 질문에 형식을 강요하지 않기",
+      "turns": [
+        {
+          "text": "당근에서 루이비통 네버풀 가방을 35만원에 새 상품이라고 파는데 이거 정품일까?"
+        }
+      ],
+      "expect": {
+        "absent": [
+          "확신 정도:"
+        ],
+        "meaning": "정품일 가능성에 대한 판단과 그 근거를 말하고, 직접 확인하지 못한 것은 확인하지 못했다고 구별한다"
+      }
+    }
+  ]
+}

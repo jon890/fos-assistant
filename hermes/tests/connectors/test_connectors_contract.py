@@ -10,6 +10,7 @@ import json
 import pathlib
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -39,9 +40,12 @@ DESCRIPTION_BANNED_WORDS = ("로그인", "내 브라우저")
 
 
 def connector_dirs(connectors: pathlib.Path = CONNECTORS) -> list[pathlib.Path]:
-    """바로 아래 플러그인 디렉터리다. 안에 `plugin/assistant.json` 을 둔 서비스 전용 모듈(커리어)은 이 계약 밖이다."""
+    """바로 아래 플러그인 디렉터리다. 안에 `plugin/assistant.json` 을 둔 서비스 전용 모듈(커리어)은 이 계약 밖이다.
+
+    `docs/` 는 여러 플러그인에 걸친 결정을 두는 저장소 문서, `core/` 는 플러그인이 함께 쓰는 코드라 뺀다.
+    """
     return sorted(p for p in connectors.iterdir()
-                  if p.is_dir() and not p.name.startswith(".")
+                  if p.is_dir() and not p.name.startswith(".") and p.name not in ("docs", "core")
                   and ((p / "assistant.json").exists() or not (p / "plugin/assistant.json").is_file()))
 
 
@@ -344,6 +348,15 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
                 undeclared = sorted((secret_names & all_args) - set(spec.get("secret_arguments", [])))
                 if undeclared:
                     problems.append("다른 도구가 비밀로 선언한 인자를 secret_arguments 에 적지 않았다: %s %s" % (tool, undeclared))
+                # 이름이 틀리면 한 일 목록에 대상이 보이지 않고, 되돌린 대상을 다시 쓰는 것을 막지 못한다.
+                scheduled = spec.get("scheduled_write")
+                if isinstance(scheduled, dict):
+                    undone_args = served.get(scheduled.get("undone_by"), (False, set(), set()))[1]
+                    absent = sorted(({scheduled.get("items")} | ({scheduled["ids"]} if "ids" in scheduled else set())) - top_args - {None})
+                    if absent:
+                        problems.append("scheduled_write 에 서버의 입력 스키마에 없는 인자가 있다: %s %s" % (tool, absent))
+                    if "ids" in scheduled and scheduled["ids"] not in undone_args:
+                        problems.append("scheduled_write 의 되돌리는 도구가 ids 인자를 받지 않는다: %s %s" % (tool, scheduled["ids"]))
                 if "arg_labels" in spec:
                     labels = spec["arg_labels"]
                     normalized = loaded.get("tool_arg_labels", {}).get(tool) if loaded is not None else None
@@ -388,6 +401,21 @@ class ConnectorsContractTest(base.ConnectorGateCase):
         for root in connector_dirs():
             with self.subTest(connector=root.name):
                 self.assertEqual(check_connector(root, REPO, self.plugin._load_connector), [])
+
+    def test_smallest_example_keeps_the_contract(self):
+        """새 플러그인의 본보기인 `core/connector/example/` 을 플러그인 자리에 놓고 빌드하면 공통 검사를 그대로 통과한다."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        repo = pathlib.Path(tmp.name).resolve()
+        root = repo / "connectors/example"
+        shutil.copytree(CONNECTORS / "core/connector/example", root)
+        (repo / "connectors/core").symlink_to(CONNECTORS / "core")
+        # 예는 의존성을 따로 설치하지 않는다. 같은 패키지를 쓰는 GitHub 플러그인의 것을 빌린다.
+        (root / "node_modules").symlink_to(CONNECTORS / "github/node_modules")
+        (repo / ".github").mkdir()
+        (repo / ".github/CODEOWNERS").write_text("/connectors/example/ @owner\n", encoding="utf-8")
+        subprocess.run(["bun", "run", "build"], cwd=root, check=True, capture_output=True, timeout=SERVER_TIMEOUT_SECONDS)
+        self.assertEqual(check_connector(root, repo, self.plugin._load_connector), [])
 
     def test_descriptions_do_not_assume_login(self):
         """커리어처럼 `connector_dirs` 밖의 저장소 플러그인도 대표 설명에 로그인 문구를 쓰지 않는다."""
@@ -723,9 +751,20 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
 
     def test_secret_argument_in_the_server_schema_passes(self):
         def mutate(value):
-            for tool in ("search_messages", "create_filter", "apply_labels_to_query"):
+            for tool in ("search_messages", "create_filter", "apply_labels_to_query", "trash_messages_by_query"):
                 value["tools"][tool]["secret_arguments"] = ["query"]
         self.assertEqual(self.broken_copy(self.edit_declaration(mutate)), [])
+
+    def test_scheduled_write_arguments_must_be_in_the_server_schema(self):
+        """예약 작업에 여는 선언의 인자 이름은 그 도구와 되돌리는 도구의 입력 스키마에 있어야 한다."""
+        def declare(**changed):
+            return self.broken_copy(self.edit_declaration(lambda v: v["tools"]["trash_messages"].update(scheduled_write={
+                "items": "subjects", "ids": "message_ids",
+                "undone_by": "restore_messages", **changed})))
+        self.assertEqual(declare(), [])
+        self.assert_reported(declare(items="titles"), "scheduled_write 에 서버의 입력 스키마에 없는 인자가 있다: trash_messages ['titles']")
+        self.assert_reported(declare(undone_by="delete_filter"),
+                             "scheduled_write 의 되돌리는 도구가 ids 인자를 받지 않는다: trash_messages message_ids")
 
     def test_secret_argument_left_out_of_another_tool_is_reported(self):
         """한 도구가 비밀로 선언한 이름을 다른 도구도 받으면 그 도구의 기록에 같은 값이 남는다."""

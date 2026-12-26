@@ -11,7 +11,7 @@ import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.MessagePages;
 import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
-import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
+import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -104,7 +104,7 @@ class ChatConversationQueries {
      * <p>사건을 실행마다 세지 않고 한 번에 읽는다. 빈 {@code in} 절은 데이터베이스마다 다르게
      * 동작하므로 목록이 비면 부르지 않는다.
      *
-     * <p>넘어간 곳의 모델은 내부 값이라 {@code ADMIN} 역할이 아니면 빈 묶음을 돌려준다(ADR-063).
+     * <p>넘어간 곳의 모델은 내부 값이라 {@code ADMIN} 역할이 아니면 빈 묶음을 돌려준다.
      */
     Map<Long, String> switchedLabels(CurrentUser viewer, List<ChatMessage> history) {
         if (!InternalValuePolicy.visibleTo(viewer)) {

@@ -87,7 +87,7 @@
 | DECISION14 | Control Plane 이 실행 밖에서 부르는 플러그인 호출 | 그 요청에 Control Plane 이 값을 직접 넣는다. 승인 카드를 누른 뒤의 승인 호출 실행도 여기 든다. 플러그인이 스스로 실행 밖에서 값을 받는 길은 없다 | 작성자 | 연결 확인, 선택지 조회, 사건 감지, 브리핑 줄, 승인한 호출은 Control Plane 이 시작하는 호출이라 그 판단을 Control Plane 이 한다. 승인 호출은 사람이 카드를 누른 때라 실행이 이미 끝났어도 주인이 직접 시킨 일이다. 독립 검토 2026-12-02 에서 승인 호출이 목록에 없다는 지적을 받아 더했다 |
 | DECISION15 | 값 요청이 거절됐을 때 | 그 도구 호출이 실패로 끝나고 연결 화면의 상태는 바꾸지 않는다. 값 없이 연결 번호와 까닭만 기록한다 | 작성자 | 정상 흐름에서는 거절이 생기지 않는다. 거절은 결함이나 다른 프로세스의 요청이라 사용자에게 다시 연결을 시키지 않는다 |
 | DECISION16 | 원격 플러그인 중계의 확인 | 로컬 플러그인과 같이 그 연결 주인의 실행이 도는 동안의 도구 호출에만 값을 넣어 보낸다. 연결 확인과 도구 목록 요청은 DECISION23 대로 값 없이 보낸다 | 작성자 | 중계 주소의 표식은 서버 정의에 있어 같은 계정이 읽는다. DECISION1 과 같은 수준으로 막는다 |
-| DECISION17 | 단추 연결의 갱신 | refresh token 의 원본은 데이터베이스 하나다. 갱신으로 바뀐 refresh token 도 데이터베이스에 쓴다. 갱신을 누가 하는지는 기술 설계가 정한다 | 작성자 | [ADR-20261120 / connector-oauth](../../../adr/ADR-20261120-connector-oauth.md) 의 "refresh token 은 Hermes 쪽 파일 밖으로 나가지 않는다" 를 이 기능의 DECISION1 이 바꾼다. 사용자에게 보이는 동작(다시 연결하지 않음)은 같다 |
+| DECISION17 | 단추 연결의 갱신 | refresh token 의 원본은 데이터베이스 하나다. 갱신으로 바뀐 refresh token 도 데이터베이스에 쓴다. 갱신을 누가 하는지는 기술 설계가 정한다 | 작성자 | [ADR-20261120 / connector-oauth](../../../../connectors/docs/adr/ADR-20261120-connector-oauth.md) 의 "refresh token 은 Hermes 쪽 파일 밖으로 나가지 않는다" 를 이 기능의 DECISION1 이 바꾼다. 사용자에게 보이는 동작(다시 연결하지 않음)은 같다 |
 | DECISION18 | 옮기지 못한 연결의 도구 | 다시 연결할 때까지 그 연결의 도구 호출은 실패한다. 남은 파일은 값을 내주는 데 쓰지 않는다 | 작성자 | 남은 파일로 계속 돌리면 Hermes 쪽에 값을 두지 않는다는 REQ1 과 어긋난다. 연결이 몇 개뿐이고 화면이 다시 연결하라고 보인다(DECISION4). 독립 검토 2026-12-02 의 지적이다 |
 | DECISION19 | 옮기지 못한 파일을 다시 옮기는 때 | 파일이 남아 있으면 기동할 때마다 다시 옮긴다. 옮기면 그 연결은 저절로 돌아온다 | 작성자 | KEK 를 잠깐 쓸 수 없는 것처럼 일시적인 까닭으로 실패한 연결을 사용자가 다시 넣지 않게 한다. DECISION4 의 "사용자는 아무것도 하지 않는다" 를 지킨다 |
 | DECISION20 | 옛 로컬 바인딩의 환경 파일 사본 | 보관 파일과 같이 PR1 이 옮기고 대조한 뒤 지운다 | 작성자 | 보관 파일 없이 사본만 가진 연결이 운영 기록으로 남아 있을 수 있다. 옮기지 않으면 말없이 끊긴다 |
@@ -103,6 +103,6 @@
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1, DECISION2, DECISION8, DECISION12, DECISION13 | security-policy | 새 ADR(사용자 연결 값은 주인의 데이터 key 로 데이터베이스에 두고 주인의 실행 중에만 내준다). PR1 의 기술 설계가 쓰고 [ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/archive/ADR-20261103-connector-vault-key.md) 에 대체 줄을 단다 | `docs/code-architecture.md` 의 "비밀값을 두는 곳", "플러그인 비밀값을 두는 곳", "경계 없음" |
-| DECISION17 | architecture | PR2 의 기술 설계가 [ADR-20261120 / connector-oauth](../../../adr/ADR-20261120-connector-oauth.md) 에 개정 줄을 단다 | 플러그인 OAuth 연결 설계 |
+| DECISION1, DECISION2, DECISION8, DECISION12, DECISION13 | security-policy | 새 ADR(사용자 연결 값은 주인의 데이터 key 로 데이터베이스에 두고 주인의 실행 중에만 내준다). PR1 의 기술 설계가 쓴다([ADR-20261202 / connector-secrets](../../../../connectors/docs/adr/ADR-20261202-connector-secrets.md)) | `docs/code-architecture.md` 의 "비밀값을 두는 곳", "플러그인 비밀값을 두는 곳", "경계 없음" |
+| DECISION17 | architecture | PR2 의 기술 설계가 [ADR-20261120 / connector-oauth](../../../../connectors/docs/adr/ADR-20261120-connector-oauth.md) 에 개정 줄을 단다 | 플러그인 OAuth 연결 설계 |
 | DECISION3, DECISION5, DECISION6, DECISION9, DECISION10 | scope | 필요 없음. Claude 구독 기능의 스펙 개정이 그쪽 ADR 을 다룬다 | [Claude 구독 스펙](../../admin/claude-subscription/spec.md) |

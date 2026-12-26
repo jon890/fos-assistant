@@ -16,7 +16,7 @@ import lombok.NoArgsConstructor;
 /**
  * 에이전트 화면의 살펴보기 절이 주고받는 모양이다.
  *
- * <p>실행 번호, profile, 오류 코드 원문, 토큰, 금액은 싣지 않는다(ADR-063). 예외는 발견 목록의 {@code executionId} 다. 답 메시지에 이미
+ * <p>실행 번호, profile, 오류 코드 원문, 토큰, 금액은 싣지 않는다. 예외는 발견 목록의 {@code executionId} 다. 답 메시지에 이미
  * 보이는 실행 번호이고, 화면이 발견을 그릴 답 아래 자리를 정하는 데만 쓴다({@code ChatDtos.MemoryCaptureView} 와 같다).
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)

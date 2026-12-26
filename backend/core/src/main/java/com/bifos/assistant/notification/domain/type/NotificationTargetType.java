@@ -18,7 +18,9 @@ public enum NotificationTargetType {
     ADMIN_QUALITY,
     /** 사용자의 「외부 서비스 연결」 화면의 「저장한 로그인」 이다. 목록이라 공개 식별자 없이 가리킨다. */
     SAVED_LOGINS,
+    /** 사용자의 「AI 구독」 설정 화면이다. 개인 구독 토큰의 거절과 만료 알림이 쓴다. 목록이라 공개 식별자 없이 가리킨다. */
     AI_SUBSCRIPTION,
+    /** 관리자의 「모델」 화면이다. 개인 구독 provider 를 부르지 못한 알림이 쓴다. 목록이라 공개 식별자 없이 가리킨다. */
     ADMIN_MODELS,
     /** 실행 기록 화면. 공개 식별자 대신 루트 실행 번호({@code target_execution_id})로 가리킨다. */
     EXECUTION,

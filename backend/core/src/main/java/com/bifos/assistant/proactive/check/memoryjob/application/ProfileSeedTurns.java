@@ -1,5 +1,7 @@
 package com.bifos.assistant.proactive.check.memoryjob.application;
 
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.memory.userprofile.application.UserProfileSeeding;
 import com.bifos.assistant.memory.userprofile.application.dto.SeedBatch;
 import com.bifos.assistant.proactive.check.application.dto.SuggestReceipt;
@@ -26,9 +28,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ProfileSeedTurns {
 
-    static final String OPENING = "프로필 처음 나누기를 시작한다. Control Plane 지시대로 기억마다 프로필 칸 내용인 구절을 찾는다.";
-    static final String RESPLIT_OPENING = "프로필 다시 나누기를 시작한다. Control Plane 지시대로 기억마다 「볼 칸」 의 구절만 찾는다.";
-
     private final UserProfileSeeding seeding;
     private final Map<Long, SeedBatch> batches = new ConcurrentHashMap<>();
 
@@ -46,17 +45,17 @@ public class ProfileSeedTurns {
 
 
     /** 그 실행의 입력이다. 기억마다 번호, revision, 볼 칸, 제목, 요약, 본문이고 기억 글은 {@code <external-data>} 로 감싼다(rule-55). */
-    String input(ProactiveCheck check) {
+    String input(ProactiveCheck check, InstructionSet set) {
         SeedBatch batch = batches.get(check.id());
         if (batch == null) {
-            return OPENING + "\n\n기억\n없음";
+            return set.part(InstructionCatalog.PROFILE_SEED, "opening") + "\n\n기억\n없음";
         }
         String memories = batch.entries().stream()
             .map(entry -> "- 번호 " + entry.memoryId() + ", revision " + entry.revision() + ", 볼 칸 " + String.join(", ", entry.fields())
                 + "\n  제목: " + entry.title() + "\n  요약: " + (entry.summary().isBlank() ? "없음" : entry.summary()) + "\n  본문:\n"
                 + entry.content())
             .collect(Collectors.joining("\n\n"));
-        return (batch.resplit() ? RESPLIT_OPENING : OPENING) + "\n\n기억\n" + ExternalData.wrap(memories);
+        return set.part(InstructionCatalog.PROFILE_SEED, batch.resplit() ? "resplit-opening" : "opening") + "\n\n기억\n" + ExternalData.wrap(memories);
     }
 
 

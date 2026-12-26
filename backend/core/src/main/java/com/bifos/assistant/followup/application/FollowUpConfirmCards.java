@@ -146,7 +146,7 @@ public class FollowUpConfirmCards {
 
 
     /**
-     * 카드에서 「끝내지 않기」 를 누른다. 할 일은 바꾸지 않는다. 할 일 줄을 잠가 같은 할 일의 끝냄과 차례로 돈다. 두 번 눌러도 한 줄이다.
+     * 카드에서 「아직이에요」 를 누른다. 할 일은 바꾸지 않는다. 할 일 줄을 잠가 같은 할 일의 끝냄과 차례로 돈다. 두 번 눌러도 한 줄이다.
      *
      * @throws ApiException 요청자의 그 카드나 할 일이 없으면 {@code FOLLOW_UP_NOT_FOUND}, 할 일이 챙기는 상태가 아니면
      * {@code FOLLOW_UP_STATE_CONFLICT}
@@ -180,7 +180,7 @@ public class FollowUpConfirmCards {
     }
 
 
-    /** 할 일 상태가 앞선다. 제안과 거절은 카드가 생길 때 챙기던 줄이 갈 수 없는 상태라 읽을 수 없는 것으로 본다. */
+    /** 할 일 상태가 앞선다. 카드가 생길 때 챙기던 줄은 되돌리기로만 제안이 되고, 거절은 그 제안에서만 간다. 그래서 둘 다 되돌린 것이다. */
     private static ConfirmCardState stateOf(FollowUp row, boolean kept) {
         if (row == null) {
             return ConfirmCardState.MISSING;
@@ -189,7 +189,7 @@ public class FollowUpConfirmCards {
             case DONE -> ConfirmCardState.DONE;
             case DROPPED -> ConfirmCardState.DROPPED;
             case OPEN -> kept ? ConfirmCardState.KEPT : ConfirmCardState.ASK;
-            case PROPOSED, REJECTED -> ConfirmCardState.MISSING;
+            case PROPOSED, REJECTED -> ConfirmCardState.UNDONE;
         };
     }
 

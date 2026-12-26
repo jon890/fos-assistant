@@ -1,6 +1,6 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { expect, test } from "./fixtures.ts";
-import { openAdminMenu } from "./helpers.ts";
+import { openAdminScreen } from "./helpers.ts";
 
 /** 응답이 계약 밖의 칸으로 파일 이름을 실어 보내도 화면은 그리지 않아야 한다. */
 const STRAY_FILE_NAME = "가족-여행-계획.txt";
@@ -51,11 +51,7 @@ test("관리자 메뉴의 파일 공간은 주인, 용량, 항목 수와 일부�
   });
   await page.goto("/admin/people");
 
-  await (
-    await openAdminMenu(page, testInfo)
-  )
-    .getByRole("link", { name: "파일 공간", exact: true })
-    .click();
+  await openAdminScreen(page, testInfo, "사용자와 자원", "파일 공간");
   await expect(page).toHaveURL(/\/admin\/workspaces$/);
   await expect(page).toHaveTitle(/파일 공간/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("파일 공간");

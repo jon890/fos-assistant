@@ -266,9 +266,9 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
             showItems={savedLoginsShown(filter)}
             showDeleted={deletedLoginsShown(filter)}
             onList={setSaved}
-            onGuide={(key, guide) =>
+            onGuide={(site, guide) =>
               setSaved((current) =>
-                current ? withGuide(current, key, guide) : current,
+                current ? withGuide(current, site, guide) : current,
               )
             }
             onReload={loadSaved}

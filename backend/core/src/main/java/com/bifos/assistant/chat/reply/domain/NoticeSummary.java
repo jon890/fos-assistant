@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  * 같은 세션에 앞 예약 turn 의 지시와 답이 남아 있으면 모델이 다른 turn 의 답에도 이 줄을 쓰므로, 누가 연 turn 인지 가리지 않고 모든 답에서 뗀다.
  * 답 끝에 다른 표지 줄({@code <resume-done/>}, 선택 카드 {@code <ask>})이 뒤따를 수 있어 맨 끝 줄만 보지 않고, 코드 블록 밖에서 줄 전체가 표지인
  * 줄을 모두 떼고 마지막 줄을 요약으로 쓴다. 코드 블록 안의 같은 모양은 예시라 건드리지 않는다. 요약은 그림 경로를 가리고 한 줄로 접어 {@link #MAX_LENGTH} 글자에서
- * 자른다. 알림 본문에 모델 답 전문을 넣지 않는 규칙(`backend/docs/data-schema.md` 의 「notification」)을 지키려는 상한이다.
+ * 자른다. 알림 본문에 모델 답 전문을 넣지 않는 규칙({@code Notification} 의 본문 칸 주석)을 지키려는 상한이다.
  *
  * @param text 표지 줄을 뗀 답. 표지가 없으면 받은 답 그대로다
  * @param summary 요약 한 줄. 표지가 없거나 비었으면 null 이다

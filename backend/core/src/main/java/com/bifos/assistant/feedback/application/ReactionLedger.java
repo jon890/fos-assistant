@@ -2,7 +2,7 @@ package com.bifos.assistant.feedback.application;
 
 import com.bifos.assistant.feedback.application.dto.ControlEntry;
 import com.bifos.assistant.feedback.application.dto.ReactionRecord;
-import com.bifos.assistant.feedback.domain.FeedbackEvent;
+import com.bifos.assistant.feedback.domain.entity.FeedbackEvent;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;

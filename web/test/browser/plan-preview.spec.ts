@@ -250,7 +250,7 @@ test("계획 카드는 조건 정하기와 단계를 보이고, 조건을 다 �
   await page.screenshot({ path: testInfo.outputPath("plan-card-started.png") });
 });
 
-test("조건을 갖춘 새 계획은 시작 단추 없이 이미 시작한 단계와 고칠게요를 보인다 @both", async ({
+test("조건을 갖춘 새 계획은 시작 단추 없이 이미 시작한 단계와 고칠게요를 보인다", async ({
   page,
 }) => {
   const { conversationId, executionId } = await createConversation(

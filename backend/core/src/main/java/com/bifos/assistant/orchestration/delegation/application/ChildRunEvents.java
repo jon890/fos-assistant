@@ -37,7 +37,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * {@link AgentRunner} 가 돌리는 실행의 사건을 남긴다. 시작과 끝은 직접 적고, 그 사이 도구 사건은 Hermes 사건 스트림에서 옮겨 적는다
- * (스펙 assistant-hub REQ3, 대화 turn 의 한 번에 받는 경로와 같다. ADR-090).
+ * (스펙 assistant-hub REQ3, 대화 turn 의 한 번에 받는 경로와 같다).
  *
  * <p>순서 번호는 실행마다 {@link ChildRunRecording} 하나가 1 부터 센다. 시작, 스트림 사건, 끝의 기록과 번호 증가는 모두 그
  * {@code ChildRunRecording} 을 잠근 채 한다. 성공을 먼저 기록했으면 짧은 시간 동안 앞서 적은 도구 시작의 완료만 받는다.

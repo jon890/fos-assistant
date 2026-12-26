@@ -1,6 +1,6 @@
 package com.bifos.assistant.deploy.infra;
 
-import com.bifos.assistant.deploy.domain.DeployPause;
+import com.bifos.assistant.deploy.domain.entity.DeployPause;
 import com.bifos.assistant.deploy.domain.type.PauseCloseReason;
 import java.time.Instant;
 import java.util.Optional;

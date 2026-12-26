@@ -48,7 +48,7 @@ SANDBOX_PATH_ENV = frozenset({
     "CAREER_WORKSPACE_ROOT", "CAREER_DART_API_KEY_FILE",
 })
 # 운영 정책 `profiles[*].env` 가 받는 이름 전체다. 플러그인 manifest 의 `agent_skills.sandbox_env` 도 이 목록 안의 이름만 받는다.
-# 한쪽만 고치면 선언할 수 있는데 어떤 profile 도 줄 수 없는 이름이 생기므로 둘이 이 상수를 함께 쓴다(ADR-20261120 plugin-agent-skills).
+# 한쪽만 고치면 선언할 수 있는데 어떤 profile 도 줄 수 없는 이름이 생기므로 둘이 이 상수를 함께 쓴다.
 SANDBOX_ALLOWED_ENV = SANDBOX_PATH_ENV | frozenset({"CAREER_BACKEND_URL"})
 
 
@@ -56,8 +56,7 @@ def _sandbox_unavailable(reason: Optional[str] = None):
     """실행 공간을 쓸 수 없어 거절한다.
 
     `reason` 은 정책에 없는 profile 일 때만 `unlisted` 로 넣는다. Control Plane 은 이 값이 있을 때만 그 에이전트의
-    실행 공간 도구를 끈다. 정책이 없거나 틀린 거절을 정책 밖으로 오해하면 모든 에이전트의 셸을 끄게 된다
-    (ADR-20261120 / no-local-shell).
+    실행 공간 도구를 끈다. 정책이 없거나 틀린 거절을 정책 밖으로 오해하면 모든 에이전트의 셸을 끄게 된다.
     """
     from starlette.responses import JSONResponse
 

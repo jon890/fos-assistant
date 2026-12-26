@@ -1018,11 +1018,11 @@ class McpMemoryRememberToolTest {
 
 
     @Test
-    @DisplayName("그 에이전트가 받지 않는 collection 은 저장하지 않고 오류로 답한다")
-    void rejectsCollectionOutsideAgentGrants() throws Exception {
+    @DisplayName("그룹에 없는 collection 은 저장하지 않고 오류로 답한다")
+    void rejectsUnknownCollection() throws Exception {
         askedInThisTurn();
         ObjectNode arguments = remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야");
-        arguments.put("collection", "health");
+        arguments.put("collection", "no-such-area");
 
         JsonNode result = call(arguments);
 

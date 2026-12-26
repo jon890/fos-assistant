@@ -116,7 +116,7 @@ test("연결 다시 설치 알림은 공개 식별자 없이 관리자 연결 �
   );
 });
 
-test("배포 뒤 확인 실패 알림은 공개 식별자 없이 관리자 품질 화면으로 간다", () => {
+test("배포 뒤 확인 실패 알림은 공개 식별자 없이 품질의 배포 뒤 확인 탭으로 간다", () => {
   assert.equal(
     notificationHref(
       view({
@@ -125,7 +125,7 @@ test("배포 뒤 확인 실패 알림은 공개 식별자 없이 관리자 품�
         targetId: null,
       }),
     ),
-    "/admin/quality",
+    "/admin/quality/deploy-checks",
   );
 });
 

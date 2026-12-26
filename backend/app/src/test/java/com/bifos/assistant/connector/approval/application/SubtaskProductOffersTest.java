@@ -72,7 +72,8 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.mcp.application.McpWorkTools;
+import com.bifos.assistant.mcp.tool.delegate.application.McpDelegateStatusTools;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentStatusArguments;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -158,7 +159,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     @Autowired
     LastChoiceOffers lastChoices;
     @Autowired
-    McpWorkTools workTools;
+    McpDelegateStatusTools statusTools;
     @Autowired
     LoginCardReopens loginReopens;
     @Autowired
@@ -250,7 +251,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     @DisplayName("결제까지 맡긴 일이 후보를 올리면 결제가 확인되지 않은 사이트를 한 번만 알리고, 후보를 다시 올려도 되풀이하지 않는다")
     void tellsUnpaidSiteWithCandidates() {
         // 같은 그룹의 다른 검사 사용자가 남긴 실제 결제가 이 안내를 끄지 않게 한다
-        jdbc.update("update app_user set purchase_reach = null");
+        jdbc.update("delete from user_purchase_reach");
         var caller = withChoice("BUY");
 
         assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드", "\"purchase_reach\"", "\"site\":\"example.com\"");
@@ -261,7 +262,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     @Test
     @DisplayName("알릴 사이트를 저장하지 못해도 후보 카드는 안내 없이 그대로 열린다")
     void opensCardWhenNoticeIsNotSaved() {
-        jdbc.update("update app_user set purchase_reach = null");
+        jdbc.update("delete from user_purchase_reach");
         var caller = withChoice("BUY");
         jdbc.execute("alter table execution_context_source add constraint offer_notice_failure check (execution_id <> " + caller.id() + ")");
         try {
@@ -287,18 +288,6 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         UUID id = openChoice(caller);
         assertThat(candidates.report(caller, preview(id, 1).put("orderSheet", true))).contains("조건을 카드에");
         assertThat(reached("example.com")).isEqualTo("ORDER_SHEET");
-    }
-
-
-    @Test
-    @DisplayName("구매 단계 기록이 깨져 있어도 상품을 고르고 조건을 받는 일은 그대로 된다")
-    void brokenReachDoesNotStopPurchase() {
-        jdbc.update("update app_user set purchase_reach = '{' where id = ?", user.id());
-        var caller = withChoice("BUY");
-        UUID id = openChoice(caller);
-        assertThat(candidates.report(caller, preview(id, 1).put("orderSheet", true))).contains("조건을 카드에");
-        assertThat(onlyCard().lastChoice().conditions()).isNotNull();
-        assertThat(jdbc.queryForObject("select purchase_reach from app_user where id = ?", String.class, user.id())).isEqualTo("{");
     }
 
 
@@ -378,8 +367,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
     /** 구매 단계 기록에 남은 그 사이트의 단계다. 없으면 빈 글이다. */
     private String reached(String site) {
-        String json = jdbc.queryForObject("select purchase_reach from app_user where id = ?", String.class, user.id());
-        return json == null ? "" : JSON.readTree(json).path(site).path("stage").asString("");
+        return jdbc.queryForList("select stage from user_purchase_reach where user_id = ? and site = ?", String.class, user.id(), site).stream()
+            .findFirst().orElse("");
     }
 
 
@@ -397,13 +386,13 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(chosen.lastChoice().expiresAt()).isEqualTo(clock.instant().plus(LastChoice.CHECKOUT_WINDOW));
         clock.advance(Duration.ofMinutes(2));
         assertThatThrownBy(() -> offers.confirmPrice(user, id, 4, true)).isInstanceOf(ApiException.class);
-        lastChoices.compare(caller, id, 4, new LastChoice.Price(19900, 19900), false);
+        lastChoices.compare(caller, id, 4, new LastChoice.Price(19900, 19900));
         assertThat(waits.of(subtaskId, Instant.EPOCH).human()).isTrue();
         assertThat(offers.confirmPrice(user, id, 5, true).lastChoice().chargeKrw()).isEqualTo(19900);
         assertThatThrownBy(() -> offers.confirmPrice(user, id, 5, true)).isInstanceOf(ApiException.class);
         // 맡긴 때부터 30분이 지나면 늘어난 기한도 끝나 금액 대조를 받지 않는다.
         clock.set(chosen.lastChoice().expiresAt());
-        assertThatThrownBy(() -> lastChoices.compare(caller, id, 6, new LastChoice.Price(19900, 19900), false))
+        assertThatThrownBy(() -> lastChoices.compare(caller, id, 6, new LastChoice.Price(19900, 19900)))
             .isInstanceOf(RuntimeException.class);
         assertThat(approvalRows()).isZero();
     }
@@ -424,7 +413,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(preparation.bind(caller, "TAB1", screen, "document", true)).isPresent();
         assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("비서가 주문서를 준비하는 중").isFalse();
 
-        lastChoices.compare(caller, id, 4, new LastChoice.Price(19900, 19900), false);
+        lastChoices.compare(caller, id, 4, new LastChoice.Price(19900, 19900));
         assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("오른 금액을 확인받는 중").isTrue();
         assertThat(offerWaits.waitingForPerson(user.id(), screen.plusSeconds(1))).as("화면을 본 뒤 다시 켠 브라우저").isFalse();
         assertThat(offerWaits.waitingForPerson(user.id() + 1, screen)).as("남의 카드").isFalse();
@@ -1547,8 +1536,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
             .conversationId(base.conversationId()).hermesSessionId(answerSession).costMode(CostMode.SUBSCRIPTION)
             .status(ExecutionStatus.RUNNING).startedAt(clock.instant()).build());
         var actor = new McpCaller(user, answer, new McpCallContext(answerSession, answerSession, "status"));
-        var status = JSON.valueToTree(workTools.workStatus(actor, subtaskId));
-        var line = JSON.readTree(status.path("content").get(0).path("text").asString()).path("subtasks").get(0);
+        var status = statusTools.status(actor, new AgentStatusArguments(null, subtaskId, null));
+        var line = JSON.readTree(status.text()).path("subtasks").get(0);
         assertThat(line.path("status").asString()).isEqualTo("TIMED_OUT");
         assertThat(line.path("note").asString()).contains("새 사용자 구매 요청은 새 일로 바로 맡긴다");
         assertThat(line.has("waiting_for")).isFalse();
@@ -1920,7 +1909,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(chosen.choice().path("by").stringValue()).isEqualTo("DELEGATED");
         resumeChosenWork();
         var next = resumes.resume(user, owners.resolve(profile, session, session), null, false, chosen.offerId());
-        assertThat(next).contains("browser_page_open", "browser_handoff", chosen.choice().path("url").stringValue());
+        assertThat(next).contains("browser_page_open", "browser_page_act 의 handoff_required", chosen.choice().path("url").stringValue());
         assertThat(approvalRows()).isZero();
     }
 

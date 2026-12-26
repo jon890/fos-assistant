@@ -1,0 +1,108 @@
+package com.bifos.assistant.browser.service.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.domain.BrowserFileLink.Latest;
+import com.bifos.assistant.browser.domain.BrowserFileLink.ReceivedFile;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
+import com.bifos.assistant.browser.service.application.dto.ServiceReply;
+import com.bifos.assistant.browser.service.domain.ServiceOperation;
+import java.net.URI;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 브라우저 서비스의 파일 응답 검증과 조각 모으기다. */
+class BrowserServiceFilesTest {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final Target TARGET = new Target("container-a", URI.create("http://browser-host:9000"));
+
+    private final BrowserServiceClient client = mock(BrowserServiceClient.class);
+    private final BrowserServiceFiles files = new BrowserServiceFiles(client);
+
+
+    @Test
+    @DisplayName("받은 파일의 이름과 크기, 남은 수를 돌려주고 로그 글에는 이름이 나오지 않는다")
+    void readsLatest() {
+        answer(ServiceOperation.FILE_LATEST, "{\"file\":{\"id\":\"a1\",\"name\":\"증명서.pdf\",\"size\":7,\"secondsAgo\":42,\"earlier\":true},\"downloading\":false,\"remaining\":2}");
+
+        Latest latest = files.latest(TARGET);
+
+        assertThat(latest.file()).contains(new ReceivedFile("a1", "증명서.pdf", 7, 42, true));
+        assertThat(latest.remaining()).isEqualTo(2);
+        assertThat(latest.toString()).doesNotContain("증명서");
+    }
+
+
+    @Test
+    @DisplayName("받는 중이면 파일 없이 받는 중이라고 답한다")
+    void readsDownloading() {
+        answer(ServiceOperation.FILE_LATEST, "{\"file\":null,\"downloading\":true,\"remaining\":0}");
+
+        assertThat(files.latest(TARGET)).isEqualTo(new Latest(Optional.empty(), true, 0));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"downloading\":false,\"remaining\":0}", "{\"file\":{\"id\":\"\",\"name\":\"a.pdf\",\"size\":1},\"downloading\":false,\"remaining\":0}",
+        "{\"file\":{\"id\":\"a\",\"name\":\"a.pdf\",\"size\":0},\"downloading\":false,\"remaining\":0}",
+        "{\"file\":{\"id\":\"a\",\"name\":\"a.pdf\",\"size\":1},\"downloading\":false,\"remaining\":0}"})
+    @DisplayName("모양이 틀린 답을 파일이 없는 것으로 보지 않고 실패로 끝낸다")
+    void refusesMalformedLatest(String reply) {
+        answer(ServiceOperation.FILE_LATEST, reply);
+
+        assertThatThrownBy(() -> files.latest(TARGET)).isInstanceOf(IllegalStateException.class);
+    }
+
+
+    @Test
+    @DisplayName("조각을 차례로 읽어 원본과 같은 파일 하나로 모은다")
+    void joinsParts() {
+        byte[] whole = {1, 2, 3, 4, 5};
+        when(call(ServiceOperation.FILE_READ)).thenAnswer(invocation -> {
+            int offset = JSON.readTree((byte[])invocation.getArgument(6)).path("offset").asInt();
+            return part(whole.length, Arrays.copyOfRange(whole, offset, Math.min(offset + 2, whole.length)));
+        });
+
+        assertThat(files.read(TARGET, new ReceivedFile("a1", "a.pdf", whole.length, 1, false))).isEqualTo(whole);
+    }
+
+
+    @Test
+    @DisplayName("읽는 사이 크기가 바뀌었거나 빈 조각이 오면 섞인 파일을 만들지 않고 실패한다")
+    void refusesChangedFile() {
+        ReceivedFile file = new ReceivedFile("a1", "a.pdf", 5, 1, false);
+        when(call(ServiceOperation.FILE_READ)).thenReturn(part(6, new byte[] {1, 2}), part(5, new byte[0]), part(5, new byte[6]), ServiceReply.UNREACHABLE);
+
+        for (int attempt = 0; attempt < 4; attempt++) {
+            assertThatThrownBy(() -> files.read(TARGET, file)).as("답 " + attempt).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+
+    private static ServiceReply part(long size, byte[] bytes) {
+        return new ServiceReply.Ok(JSON.createObjectNode().put("size", size).put("dataBase64", Base64.getEncoder().encodeToString(bytes)));
+    }
+
+
+    private void answer(ServiceOperation operation, String result) {
+        when(call(operation)).thenReturn(new ServiceReply.Ok(JSON.readTree(result)));
+    }
+
+
+    private ServiceReply call(ServiceOperation operation) {
+        return client.call(eq(operation), eq("container-a"), any(), any(), anyBoolean(), any(), any());
+    }
+}

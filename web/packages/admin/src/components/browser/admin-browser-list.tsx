@@ -94,7 +94,7 @@ export function AdminBrowserList() {
             <li
               key={browser.id}
               data-testid="admin-browser"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card p-3"
             >
               <div className="min-w-0 space-y-1 text-sm">
                 <div className="flex flex-wrap items-center gap-2">

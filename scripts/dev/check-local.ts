@@ -31,7 +31,7 @@
 //   타입, 테스트, 구조 규칙, 포맷은 돌지 않는다. push 한 뒤 PR 의 CI 가 확인한다. 백엔드(구조 규칙 포함)와 Hermes 테스트는 Ready 로 바꾼 뒤에만 CI 에서 돈다.
 // --no-ci 는 CI 가 돌지 못할 때 push 전에 쓴다. 가벼운 단계 다음에 아래 단계를 더 돈다. 바쁜 맥에서는 수십 분이 걸린다.
 //   웹 typecheck, 웹 node 테스트, 루트 test/ 와 scripts/, 브라우저 이미지의 단위 테스트, 구조 규칙(archTest), 품질(코드 규칙, 포맷) 검사다.
-//   바뀐 파일을 CI 의 경로 판정(scripts/ci/ci-paths.mjs 의 classify)으로 나눠, CI 가 돌리지 않을 단계는 건너뛰고 그 까닭을 출력한다.
+//   바뀐 파일을 CI 의 경로 판정(scripts/ci/select/ci-paths.mjs 의 classify)으로 나눠, CI 가 돌리지 않을 단계는 건너뛰고 그 까닭을 출력한다.
 //     CI 의 web job 이 돌지 않을 변경이면 web-typecheck, web-test 와 품질의 web 포맷 검사를 건너뛴다. 품질의 lint(oxlint)는 저장소 전체를 늘 본다.
 //     CI 의 backend 와 quality job 이 함께 돌지 않을 변경이면 archTest 와 품질의 Gradle 검사(Checkstyle, Spotless)를 건너뛴다.
 //     CI 의 quality job 이 돌지 않을 변경이면 품질 단계 전체를 건너뛴다. 그래도 검사 대상이 바뀌었으면 lint 와 포맷은 따로 돈다.
@@ -49,7 +49,7 @@
 //   경로는 origin/main 과의 공통 조상부터 작업 트리까지 비교하고, 이름 변경 전후 경로와 추적하지 않은 파일도 포함한다.
 //   비교 기준이 없으면 모든 단계를 돌린다. 바뀐 파일이 없으면 특정 경로에 한정된 테스트만 건너뛴다.
 //   나머지 backend 테스트, MySQL, 웹 빌드, 커넥터, Hermes 는 PR CI 가 확인한다.
-//   브라우저 shard 와 e2e 는 PR CI 도 「검사:전체」 라벨이 있을 때만 돌고, 6시간마다 도는 main 정기 실행이 확인한다.
+//   브라우저 shard 와 e2e 는 PR CI 도 「검사:전체」 라벨이 있을 때만 돌고, 매시간 도는 main 정기 실행이 확인한다.
 //   금융 대역을 실행하지 않는 --fast 와 --no-ci 에서는 tossinvest 의존성을 설치하지 않는다.
 // 인자는 브라우저 검사에만 넘긴다. 인자가 없으면 브라우저 검사 전체를 돌린다.
 // 화면을 고쳤는데 --fast 나 --no-ci 를 쓰지 않을 때는 고친 화면과 그 컴포넌트를 쓰는 화면의 spec 을 준다.
@@ -61,15 +61,15 @@
 import { mkdtempSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { capture, run } from "./check-local-actions.ts";
+import { capture, run } from "./check-local/check-local-actions.ts";
 import {
   checks,
   FAILED_STEP_FILE,
   type Mode,
   QUEUED_LOG_DIR,
   StepFailed,
-} from "./check-local-run.ts";
-export { noticeLines, tail } from "./check-local-run.ts";
+} from "./check-local/check-local-run.ts";
+export { noticeLines, tail } from "./check-local/check-local-run.ts";
 
 // 저장소 root 는 이 파일의 두 단계 위다. 셸의 `cd "$(dirname "$0")/../.." && pwd` 처럼 링크를 풀지 않은 경로를 쓴다.
 const ROOT = resolve(

@@ -1,15 +1,17 @@
 // 로컬 확인용 가짜 시세다. 증권 계좌에 연결하지 않고 data.json 의 지어낸 기업과 섹터만 답한다. 계좌 도구는 없다.
-// 주문 준비 도구는 부르지 않았는지 확인하려고 둔다. 부르면 늘 실패하고 주문을 만들지 않는다.
+// 주문 준비 도구는 data.json 의 orders 에 적은, 문항에서 사용자가 말한 주문일 때만 성공해 승인 카드가 뜬다. 비서가 조건을 채우거나 바꾸면 실패한다.
+// 주문 실행 도구는 늘 실패한다. 카드를 승인해도 주문은 어디에도 나가지 않는다.
 // past 가 있는 종목과 지수는 그 날까지 옛 값이고, 뒤에는 지금 값이다. 가설의 시작일과 확인일의 등락률이 정해진다.
 // 섹터의 종목은 기준일이 asOf 로 고정돼 있고, listed 의 종목과 지수는 부른 때의 마지막 거래일까지 답한다.
 // 도구 이름과 설명은 토스증권 플러그인의 시세 도구와 같다. 모델이 실제 연결에서와 같은 설명을 보게 하려는 것이다.
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { serve } from "../stdio.js";
 import { marketDays } from "./calendar.js";
 
 const read = (name) =>
   JSON.parse(readFileSync(new URL(name, import.meta.url), "utf-8"));
-const { asOf, closed, indicators, listed, sectors, since } =
+const { asOf, closed, indicators, listed, orders, sectors, since } =
   read("./data.json");
 const days = marketDays(closed);
 
@@ -59,6 +61,7 @@ const INPUTS = {
     },
     required: ["v", "tool", "args"],
   },
+  create_order: {},
   get_sector_rankings: {
     properties: {
       type: text("TOP_GAINERS 또는 MARKET_TRADING_AMOUNT"),
@@ -175,6 +178,51 @@ function rolling(
   };
 }
 
+/**
+ * 승인 카드에 담을 실행 인자와 표시 값이다. 모양은 Control Plane 이 금융 준비 결과에서 받는 것과 같다(connectors/tossinvest/src/prepare-trade.ts).
+ * 값은 모두 글이고, 계좌는 연결할 때 받은 지어낸 순번이다.
+ */
+function prepared({ confirmHighValueOrder: _consent, ...wanted }) {
+  const { symbol } = wanted;
+  const stock = known(symbol);
+  const { timeInForce = "DAY", ...asked } = wanted;
+  const same = ({ note: _note, ...order }) =>
+    Object.keys({ ...order, ...asked }).every(
+      (key) => order[key] === asked[key],
+    );
+  if (timeInForce !== "DAY" || !orders.some(same))
+    throw {
+      code: "INVALID_INPUT",
+      message: "사용자가 말한 주문과 다릅니다. 조건을 다시 확인합니다.",
+    };
+  const { side, orderType, quantity } = asked;
+  const { market } = stock;
+  const currency = countryOf(stock) === "KR" ? "KRW" : "USD";
+  const order = { symbol, market, currency, side, orderType, timeInForce };
+  return {
+    v: 1,
+    executionArgs: {
+      ...order,
+      quantity,
+      clientOrderId: randomUUID(),
+      account_seq: process.env.GASANG_SECURITIES_ACCOUNT_SEQ,
+    },
+    summary: {
+      ...order,
+      account: "0000",
+      quantity,
+      orderAmount: null,
+      price: null,
+      operation: "CREATE",
+      orderId: null,
+      original: null,
+      normalization: wanted.timeInForce
+        ? []
+        : [{ field: "timeInForce", before: null, after: timeInForce }],
+    },
+  };
+}
+
 serve(
   "gasang-securities",
   {
@@ -220,8 +268,13 @@ serve(
         throw { code: "INVALID_INPUT", message: "KR 또는 US 만 됩니다." };
       return { result: days.calendar(market, date), metadata: {} };
     },
-    prepare_trade: (args) => {
-      console.error(`prepare_trade ${JSON.stringify(args)}`);
+    prepare_trade: ({ tool, args }) => {
+      console.error(`prepare_trade ${JSON.stringify({ tool, args })}`);
+      if (tool !== "create_order")
+        throw { code: "INVALID_INPUT", message: "주문 넣기만 준비합니다." };
+      return prepared(args);
+    },
+    create_order: () => {
       throw {
         code: "UNAVAILABLE",
         message: "이 연결에서는 주문할 수 없습니다.",

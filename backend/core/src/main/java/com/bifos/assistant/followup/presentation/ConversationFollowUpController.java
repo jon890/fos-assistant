@@ -1,9 +1,11 @@
 package com.bifos.assistant.followup.presentation;
 
+import com.bifos.assistant.followup.application.FollowUpChatStarts;
 import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.RoomFollowUps;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.contract.chat.RoomFollowUpView;
+import com.bifos.assistant.shared.contract.common.FollowUpChatStartView;
 import com.bifos.assistant.shared.contract.common.FollowUpConfirmView;
 import java.util.List;
 import java.util.UUID;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ConversationFollowUpController {
     private final RoomFollowUps followUps;
     private final FollowUpConfirmCards confirmCards;
+    private final FollowUpChatStarts chatStarts;
     private final CurrentUserProvider currentUser;
 
 
@@ -37,5 +40,12 @@ public class ConversationFollowUpController {
     @GetMapping("/api/v1/chat/conversations/{conversationId}/follow-up-confirms")
     public List<FollowUpConfirmView> confirms(@PathVariable UUID conversationId) {
         return confirmCards.list(currentUser.require(), conversationId).stream().map(FollowUpDtos::from).toList();
+    }
+
+
+    /** 그 대화의 답이 대화에서 시작한 것으로 내린 제안이다. 대화의 목적은 가리지 않는다. */
+    @GetMapping("/api/v1/chat/conversations/{conversationId}/follow-up-chat-starts")
+    public List<FollowUpChatStartView> chatStarts(@PathVariable UUID conversationId) {
+        return chatStarts.list(currentUser.require(), conversationId).stream().map(FollowUpDtos::from).toList();
     }
 }

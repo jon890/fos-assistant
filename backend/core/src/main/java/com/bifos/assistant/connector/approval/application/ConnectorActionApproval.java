@@ -52,7 +52,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ConnectorActionApproval {
     private static final String NOT_PENDING_MESSAGE = "this connector action is not waiting for approval";
 
-    /** 대화 허락의 상한이다. 오래 이어지는 대화에서 사용자가 잊은 허락이 남지 않게 한다(ADR-20261012 / conversation-grant). */
+    /** 대화 허락의 상한이다. 오래 이어지는 대화에서 사용자가 잊은 허락이 남지 않게 한다. */
 
     private final ConnectorActionRepository actions;
     private final ConnectorToolGrantRepository grants;
@@ -282,7 +282,7 @@ class ConnectorActionApproval {
      *
      * <p>연결 상태는 판정과 같은 규칙이다. 연결과 바인딩이 모두 {@code READY} 가 아니면 준비되지 않은 연결로 판정해 막는다.
      *
-     * <p>살펴보기의 경계는 보지 않는다. 읽기 경계의 살펴보기는 승인 줄을 만들지 않고, 쓰기 도구를 허용한 살펴보기(ADR-082)의 승인
+     * <p>살펴보기의 경계는 보지 않는다. 읽기 경계의 살펴보기는 승인 줄을 만들지 않고, 쓰기 도구를 허용한 살펴보기의 승인
      * 줄은 사람이 승인한 것이라 보통 실행의 줄과 같게 판정한다.
      */
     private static ToolPolicyDecision redecide(

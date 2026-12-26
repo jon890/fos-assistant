@@ -90,6 +90,10 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     List<ChatMessage> findByConversationIdAndIdIn(Long conversationId, Collection<Long> ids);
 
 
+    /** 그 대화들의 그 번호 줄들이다. 다른 대화의 번호는 빠진다. */
+    List<ChatMessage> findByConversationIdInAndIdIn(Collection<Long> conversationIds, Collection<Long> ids);
+
+
     /** 그 대화에서 그 줄을 대신한 다음 버전이다. */
     Optional<ChatMessage> findFirstByConversationIdAndReplacesMessageId(Long conversationId, Long replacesMessageId);
 
@@ -97,6 +101,11 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     /** 그 대화에서 그 실행들이 남긴 그 역할의 줄이다. 번호 순이다. */
     List<ChatMessage> findByConversationIdAndExecutionIdInAndRoleOrderByIdAsc(
         Long conversationId, Collection<Long> executionIds, MessageRole role);
+
+
+    /** 그 대화들에서 그 실행들이 남긴 그 역할의 줄이다. 번호 순이다. */
+    List<ChatMessage> findByConversationIdInAndExecutionIdInAndRoleOrderByIdAsc(
+        Collection<Long> conversationIds, Collection<Long> executionIds, MessageRole role);
 
 
     /** 그 대화의 그 번호부터 끝까지의 줄이다. 번호 순이다. */
@@ -115,6 +124,10 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
 
     /** 그 turn 에 끼워 넣은 말풍선 가운데 그 상태인 것을 받은 순서로 읽는다(ADR-20261116 / run-steer). */
     List<ChatMessage> findBySteerExecutionIdAndSteerStateOrderByIdAsc(Long steerExecutionId, SteerState steerState);
+
+
+    /** 그 turn 들에 끼워 넣은 말풍선 가운데 그 상태인 것이다. 실행 번호가 비어 있으면 부르지 않는다. */
+    List<ChatMessage> findBySteerExecutionIdInAndSteerState(Collection<Long> steerExecutionIds, SteerState steerState);
 
 
     /**

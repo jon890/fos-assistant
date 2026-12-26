@@ -2,7 +2,7 @@ package com.bifos.assistant.notification.application;
 
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.infra.NotificationContents;
-import com.bifos.assistant.notification.infra.NotificationRepository;
+import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;

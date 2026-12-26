@@ -17,7 +17,7 @@ covers: `docs/features/proactive/briefing-personalization/spec.md`
 | --- | --- |
 | 브리핑 설정 | 사용자마다 하나인 `task` 줄(`kind = BRIEFING`)이다. `instruction` 은 비어 있고 켜짐과 시각만 쓴다(`BriefingSchedules`). 플러그인별 켜짐은 `connector_connection.briefing_enabled` 다 |
 | 브리핑 입력 | `BriefingCheck.input` 이 시작 문구, `지금 시각: <날짜시각> (Asia/Seoul)`, 맡길 수 있는 에이전트, `BriefingInput.sections` 의 구역(멈춘 일, 플러그인 줄, 안내, 보지 않는 서비스)을 넣는다. 요일은 없다 |
-| 브리핑 지시 | `BriefingInstructions.briefing(context)` 가 `BRIEFING_RULES` 뒤에 구역이 있을 때만 줄을 더한다. 기본 지시에 안전 경계와 셸, 파일, 코드 실행, 브라우저 읽기 허용 안내를 넣는다 |
+| 브리핑 지시 | `BriefingInstructions.briefing(context)` 가 `briefing` 지시문의 `rules` 뒤에 구역이 있을 때만 줄을 더한다. 기본 지시에 안전 경계와 셸, 파일, 코드 실행, 브라우저 읽기 허용 안내를 넣는다 |
 | 답 고치기 | `BriefingCheck.answer` 가 당시의 답 고치기로 멈춘 일 줄을 첫 줄 목록 블록 맨 앞에 둔다. 짚은 일은 `proactive_check.resume_items` 에 적는다 |
 | 브리핑의 시간 한도 | 브리핑은 살펴보기의 시간 상한(`max-duration`)과 도구 호출 상한을 받지 않는다(`CheckTrigger.limited`). 사람이 없는 실행의 Hermes 실행 한도(`hermes.background-run-timeout`)만 걸린다 |
 | Hermes 내장 도구의 판정 | fos-ctx 의 `pre_tool_call` 이 안전 목록 밖의 내장 도구를 Control Plane 에 묻고, `EventToolGuard` 가 브리핑 트리면 막는다. **Control Plane MCP 도구는 묻지 않는다**(`hooks.event_guard` 의 머리 주석) |
@@ -35,7 +35,7 @@ covers: `docs/features/proactive/briefing-personalization/spec.md`
 | --- | --- |
 | REQ1 | (PR1) 전체 지침은 브리핑 `task` 줄의 `instruction` 칸에 둔다. `GET /api/v1/briefing` 이 `instruction` 을 주고 `PUT /api/v1/briefing/instruction` 이 바꾼다. `BriefingInput` 이 입력 맨 끝에 "사용자 지침" 구역을 붙인다. `briefingInput` 의 지금 시각 줄에 요일을 늘 넣는다. 아래 "저장", "API", "브리핑 입력과 지시" |
 | REQ2 | (PR1) 서비스 지침은 `task.briefing_items` JSON 의 `connectors` 에 플러그인 id 마다 둔다. `PUT /api/v1/briefing/connectors/{connectorId}/instruction` 이 바꾼다. `BriefingTargets` 가 켜진 대상 연결의 지침만 `BriefingContext.userGuides` 에 넣는다. 맡기기는 `AgentDelegationService` 가 포트로 그 에이전트에 붙은 켜진 서비스의 지침을 받아 맡기는 글 뒤에 붙인다. 아래 "맡긴 에이전트에 서비스 지침 넘기기" |
-| REQ3 | (PR1) 지시(`BriefingInstructions.GUIDE_RULES`)에 범위 문장을 둔다. 쓰기 거절, 끈 서비스, 결과 블록 모양, 멈춘 일 줄은 기존 코드(플러그인 정책, `BriefingTargets`, 브리핑 답 고치기)가 지키므로 바꾸지 않는다. 전체 지침이 있거나 서비스 지침이 있는 플러그인이 있으면 줄 지시를 "사용자 지침(브리핑 전체나 그 서비스)이 빼라고 한 것은 뺀다" 로 바꾼다. 대체 답(`[SILENT]` 의 플러그인 줄 채우기)은 그대로다 |
+| REQ3 | (PR1) 지시(`briefing` 지시문의 `user-guides`)에 범위 문장을 둔다. 쓰기 거절, 끈 서비스, 결과 블록 모양, 멈춘 일 줄은 기존 코드(플러그인 정책, `BriefingTargets`, 브리핑 답 고치기)가 지키므로 바꾸지 않는다. 전체 지침이 있거나 서비스 지침이 있는 플러그인이 있으면 줄 지시를 "사용자 지침(브리핑 전체나 그 서비스)이 빼라고 한 것은 뺀다" 로 바꾼다. 대체 답(`[SILENT]` 의 플러그인 줄 채우기)은 그대로다 |
 | REQ4 | (PR1) 지시에 "기억의 선호와 사용자 지침이 다르면 사용자 지침을 따른다" 를 둔다. 기억을 읽는 길은 바꾸지 않는다 |
 | REQ5 | (PR3 서버, PR4 화면) 웹 서비스 항목은 `task.briefing_items` 의 `web` 목록이다. `POST`, `PATCH`, `DELETE /api/v1/briefing/web-services` 가 바꾸고, 더할 때 주소를 검사한다. 아래 "웹 서비스 항목", "설정 화면의 웹 서비스 줄" |
 | REQ6 | (PR3) 켜진 웹 서비스가 있으면 입력에 "웹 서비스" 구역이 생기고 기본 비서가 직접 읽는다. 브리핑 트리의 브라우저 도구는 `BriefingBrowserScope` 가 판정한다. 브리핑이 연 공개 웹 화면에서 읽기와 넓힌 누르기를 받는다. 맡긴 실행도 일반 읽기를 할 수 있다. 꺼진 브라우저를 켜고 자리가 차면 기다린다. 작업 지식과 기억 쓰기는 자체 권한을 따른다. 아래 "브리핑 트리의 브라우저 경계", "브라우저 켜기와 자리 기다림", "작업 지식 쓰기" |
@@ -139,7 +139,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 
 **요일(PR1).** `briefingInput` 의 지금 시각 줄을 `지금 시각: 2026-12-11T07:00 (Asia/Seoul, 금요일)` 로 바꾼다. 서비스 시간대의 요일을 `DayOfWeek` 의 한국어 이름으로 쓴다. 지침이 빈 사용자도 늘 들어간다(스펙 REQ1).
 
-**사용자 지침(PR1).** 사용자가 쓴 글은 `BriefingInput` 이 입력의 맨 끝에 붙이고, 지침이 바꾸지 못하는 것은 지시(`BriefingInstructions.GUIDE_RULES`)가 갖는다. 전체 지침도 서비스 지침도 없으면 둘 다 붙이지 않는다.
+**사용자 지침(PR1).** 사용자가 쓴 글은 `BriefingInput` 이 입력의 맨 끝에 붙이고, 지침이 바꾸지 못하는 것은 지시(`briefing` 지시문의 `user-guides`)가 갖는다. 전체 지침도 서비스 지침도 없으면 둘 다 붙이지 않는다.
 
 처음에는 사용자 글도 지시에 두었다. 브리핑은 같은 기본 대화에 쌓이는데 지침을 바꿔도 입력은 시각만 달라, 실제 모델이 지난 브리핑의 순서를 되풀이했다(2026-12-24 실측: 순서를 번갈아 바꾼 칸이 1/3). 그래서 지침을 매번 입력에 넣는다. 지침을 지운 날에 앞 입력의 지침을 따르지 않도록 이번 입력의 구역만 따른다는 규칙은 지침이 없는 날의 지시에도 있다.
 
@@ -385,7 +385,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 
 **가짜 브라우저.** 서버 통합 테스트는 지금 브라우저 도구 테스트가 쓰는 가짜 CDP 와 가짜 로그인 판단을 쓴다. 시간 상한은 `Clock` 을 바꿔 본다(rule-59, 잠으로 기다리지 않는다). 가짜 Hermes 는 실제 `/v1/runs` 응답 모양을 따른다(rule-63).
 
-**품질 묶음(REQ11).** PR1 이 `backend/core/src/main/resources/quality/bundles/briefing-personalization.json` 을 더한다. [브리핑 줄](../briefing-lines/README.md) 묶음처럼 "아침 브리핑 문장 작성 연습" 문항으로, 입력에 넣는 사용자 지침 구역과 같은 글을 주고 답을 판정한다. 문항은 넷 이상이다.
+**품질 묶음(REQ11).** PR1 이 `backend/quality/src/main/resources/quality/bundles/briefing-personalization.json` 을 더한다. [브리핑 줄](../briefing-lines/README.md) 묶음처럼 "아침 브리핑 문장 작성 연습" 문항으로, 입력에 넣는 사용자 지침 구역과 같은 글을 주고 답을 판정한다. 문항은 넷 이상이다.
 
 | 문항 | 보는 것 |
 | --- | --- |
@@ -405,7 +405,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 | 변경 | 고칠 파일 | 언제 |
 | --- | --- | --- |
 | 아침 브리핑이 등록한 웹 서비스에 한해 화면을 읽는다 | [ADR-20261203 / unattended-tools](../../../adr/ADR-20261203-unattended-tools.md) 의 개정 줄 | 이 설계 PR |
-| 사용자 지침과 웹 서비스 줄을 브리핑 결과에 꼭 넣는 예외, 작업 지식 쓰기 | [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 의 개정 줄 | 이 설계 PR |
+| 사용자 지침과 웹 서비스 줄을 브리핑 결과에 꼭 넣는 예외, 작업 지식 쓰기 | [아침 브리핑 규칙](../proactive/README.md#아침-브리핑-규칙) 의 개정 줄 | 이 설계 PR |
 | 웹 서비스를 등록한 사용자의 브리핑은 꺼진 브라우저를 켠다 | [대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) 의 고침 줄(DECISION61) | 이 설계 PR |
 | 등록 사이트 안의 넓힌 누르기 | [원티드, LinkedIn 프로필 반영 설계](../../browser/profile-browser-sync/design.md) 의 쓰기 판정 절과 [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구" 개정 줄 | 이 설계 PR. 두 문서가 적은 "fos-ctx 안전 목록이 브리핑의 브라우저 도구를 막는다" 를 지금 코드에 맞게 고친다 |
 | 먼저 살펴보기의 "아침 브리핑" 동작(요일, 사용자 지침, 웹 서비스, 로그인 줄) | [먼저 살펴보기 흐름](../proactive/flow.md) 의 "아침 브리핑" | 구현 PR 마다(PR1, PR3) |

@@ -29,7 +29,7 @@ import com.bifos.assistant.skill.library.application.SkillService;
 import com.bifos.assistant.skill.usage.application.SkillUsageQuery;
 import com.bifos.assistant.skill.usage.application.dto.SkillUsageSummary;
 import com.bifos.assistant.skill.usage.application.dto.UserSkillUsage;
-import com.bifos.assistant.skill.usage.domain.ExecutionSkillUse;
+import com.bifos.assistant.skill.usage.domain.entity.ExecutionSkillUse;
 import com.bifos.assistant.skill.library.domain.SkillBundle;
 import com.bifos.assistant.skill.usage.domain.type.SkillUseSource;
 import com.bifos.assistant.skill.usage.infra.ExecutionSkillUseRepository;
@@ -242,7 +242,7 @@ class SkillUsageQueryTest {
         when(currentUser.require()).thenReturn(kid);
         List<UsageDtos.MySkillUsageView> kidView = controller.mySkillUsage();
 
-        // 둘 다 MEMBER 역할이라 에이전트 코드는 비어 온다(ADR-063).
+        // 둘 다 MEMBER 역할이라 에이전트 코드는 비어 온다.
         assertThat(dadView)
             .containsExactly(
                 new UsageDtos.MySkillUsageView(null, "가족 비서", "shopping", 2, T2, dadSecond.publicId()));

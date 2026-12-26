@@ -9,7 +9,7 @@ Hermes 를 올리면 이 지점이 조용히 바뀔 수 있다. v0.21.5 로 올�
 - plugin 이 import 하는 Hermes 이름이 모두 여기 있는지. Hermes 없이 늘 돈다
 - 지정한 Hermes 소스에서 여기 적은 지점이 그대로인지. `HERMES_SOURCE` 를 줄 때만 돈다
 
-Hermes 를 올리기 전에 `node scripts/checks/check-hermes-contract.ts <tag>` 로 새 버전의 소스를 확인한다.
+Hermes 를 올리기 전에 `node scripts/checks/hermes/check-hermes-contract.ts <tag>` 로 새 버전의 소스를 확인한다.
 plugin 이 새 지점에 기대게 되면 같은 커밋에서 여기에 더한다.
 """
 
@@ -38,7 +38,7 @@ NATIVE_IMAGE_PLUGIN_LOADER = ("hermes_cli/plugins_loader.py", "_directory_module
 # Hermes 가 고정한 `mcp` SDK 다. 원고 전달의 본문 없는 진단은 이 버전으로 표식을 흘려 확인한다(connector_diagnostics.py).
 MCP_SDK_VERSION = "2.3.0"
 # 테스트용 SDK 를 설치하는 파일이다. 위 버전과 다르면 test_connector_diagnostics.py 가 실패한다.
-MCP_SDK_INSTALLERS = (".github/workflows/ci-backend.yml", ".github/workflows/ci-hermes.yml", ".github/workflows/version-plugin.yml", "scripts/dev/check-local-actions.ts")
+MCP_SDK_INSTALLERS = (".github/workflows/ci-backend.yml", ".github/workflows/ci-hermes.yml", ".github/workflows/version-plugin.yml", "scripts/dev/check-local/check-local-actions.ts")
 # `httpx2` 는 `mcp` SDK 2 가 함께 설치하는 HTTP 클라이언트다. 원격 MCP 플러그인의 클라이언트를 redirect 없이 직접 만든다.
 THIRD_PARTY_PACKAGES = frozenset({"yaml", "mcp", "httpx2", "starlette", "PIL"})
 

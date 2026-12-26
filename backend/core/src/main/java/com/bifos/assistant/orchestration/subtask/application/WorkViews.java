@@ -171,10 +171,32 @@ public class WorkViews {
                 row.workFinishReason(),
                 row.createdAt(),
                 texts.title(row),
-                report(row).filter(found -> row.status() != SubtaskStatus.SUCCEEDED || !Boolean.FALSE.equals(found.achieved())
-                    || Objects.equals(found.executionId(), row.resultExecutionId())).orElse(null),
+                shownReport(row),
                 row.movedAt(), row.startFailurePending()))
             .toList();
+    }
+
+
+    /** 카드에 보일 보고다. 이어서 도는 줄은 멈추기 전의 보고를 지금 상태처럼 보이지 않는다(docs/features/agent/multi-task-card/design.md 의 「이어서 도는 줄」). */
+    private SubtaskReport shownReport(DelegatedSubtask row) {
+        SubtaskReport found = report(row).orElse(null);
+        if (found == null || row.status() == SubtaskStatus.SUCCEEDED && Boolean.FALSE.equals(found.achieved())
+            && !Objects.equals(found.executionId(), row.resultExecutionId())) {
+            return null;
+        }
+        return beforeResume(row, found) ? found.stagesOnly() : found;
+    }
+
+
+    /** 줄이 이어서 돌기 전에 남긴 보고인가. 끝난 줄의 보고는 마지막 보고로 본다. */
+    private static boolean beforeResume(DelegatedSubtask row, SubtaskReport report) {
+        return switch (row.status()) {
+            case WAITING -> true;
+            // 새 실행 번호를 적기 전에도 맞도록 그 시도를 시작한 시각과 비교한다
+            case RUNNING -> report.reportedAt() != null && report.reportedAt().isBefore(row.updatedAt());
+            case PAUSED, BROWSER_WAIT -> report.executionId() != null && !report.executionId().equals(row.currentExecutionId());
+            default -> false;
+        };
     }
 
 
@@ -360,10 +382,9 @@ public class WorkViews {
     }
 
 
-    /** 끝남인 줄의 결과에 덧붙이는 결제의 사실이다. 완료를 확인한 결제와 사용자가 닫은 결제다. 맡은 에이전트의 마지막 답에 빠져도 비서가 받는다. */
+    /** 끝남인 줄의 결과에 덧붙이는 결제의 사실이다. 완료를 확인했거나, 결과를 모른 채 닫혔거나, 사용자가 닫은 결제다. 맡은 에이전트의 마지막 답에 빠져도 비서가 받는다. */
     public Optional<String> paymentFacts(DelegatedSubtask row) {
-        return Stream.of(waits.confirmedPayment(row.id(), row.queuedAt()), endedPayment(row)).flatMap(Optional::stream)
-            .reduce((left, right) -> left + "\n" + right);
+        return waits.paymentFacts(row.id(), row.queuedAt());
     }
 
 

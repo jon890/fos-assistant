@@ -28,7 +28,7 @@ const MESSAGES: Record<string, string> = {
   // 다시 물어도 답이 비었다. 질문 아래 「다시 시도」 가 같은 질문을 새로 돌린다(answer-quality 스펙 REQ21).
   EMPTY_ANSWER: "답을 만들지 못했어요. 질문 아래 「다시 시도」 를 눌러 주세요.",
   MODEL_HIDDEN:
-    "이 모델은 지금 쓸 수 없어요. 입력창의 설정에서 다른 모델을 골라 주세요.",
+    "이 모델은 지금 쓸 수 없어요. 입력창의 더하기 메뉴에서 다른 모델을 골라 주세요.",
   // 공용 단계표가 비어 고를 다른 모델이 없다. 관리자가 채워야 풀린다.
   MODEL_NOT_CONFIGURED:
     "쓸 수 있는 모델이 아직 없어요. 관리자가 모델 설정에서 단계를 채우면 쓸 수 있어요.",
@@ -109,6 +109,8 @@ const MESSAGES: Record<string, string> = {
   TASK_DAILY_LIMIT_REACHED:
     "하루에 확인할 수 있는 횟수를 넘어요. 지켜보는 일을 멈추거나 간격을 넓혀 주세요.",
   TASK_WATCH_INSTRUCTION_LOCKED: "지켜보는 일의 조건은 대화에서 바꿔 주세요.",
+  TASK_INSTRUCTION_HIDDEN_CHARACTERS:
+    "지시에 눈에 보이지 않는 글자가 섞여 있어 저장하지 못했어요. 붙여 넣은 글을 지우고 직접 적어 주세요.",
   TASK_SCHEDULE_INVALID:
     "실행 시각을 다시 확인해 주세요. 반복 간격은 15분보다 짧을 수 없어요.",
   FOLLOW_UP_NOT_FOUND: "이미 지워졌거나 없는 할 일이에요.",
@@ -123,6 +125,8 @@ const MESSAGES: Record<string, string> = {
     "지금은 켤 수 있는 브라우저가 다 찼어요. 잠시 뒤 다시 켜 주세요.",
   BROWSER_BUSY: "브라우저 상태가 바뀌는 중이에요. 잠시 뒤 다시 해 주세요.",
   BROWSER_START_FAILED: "브라우저를 켜지 못했어요. 잠시 뒤 다시 켜 주세요.",
+  BROWSER_UNAVAILABLE:
+    "지금은 브라우저를 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.",
   BROWSER_STOP_FAILED: "브라우저를 끄지 못했어요. 잠시 뒤 다시 꺼 주세요.",
   BROWSER_EXISTS: "이미 브라우저가 있어요. 화면을 다시 열어 주세요.",
   BROWSER_SCREEN_CLOSED: "화면이 닫혔어요. 다시 열어 주세요.",
@@ -188,8 +192,10 @@ const ADMIN_MESSAGES: Record<string, string> = {
     "없는 평가 묶음을 골랐어요. 화면을 새로 읽어 다시 골라 주세요.",
   QUALITY_RUN_BUSY:
     "다른 평가가 돌고 있거나 지난 평가를 정리하는 중이에요. 끝난 뒤 다시 시작해 주세요.",
+  QUALITY_STORE_UNAVAILABLE:
+    "평가 기록을 두는 곳에 연결하지 못했어요. 비서는 그대로 쓸 수 있어요. 잠시 뒤 다시 열어 주세요.",
   SHARED_INSTRUCTION_UNREADABLE:
-    "저장된 공통 지침 가운데 읽지 못한 절이 있어 화면을 열 수 없어요. 실행은 그 절을 기본값으로 쓰고 있어요. 개발자에게 알려 주세요.",
+    "저장된 공통 지침 가운데 읽지 못한 절이 있어 화면을 열 수 없어요. 비서가 그 절을 저장한 글과 다른 글로 쓰고 있을 수 있어요. 개발자에게 알려 주세요.",
   SHARED_INSTRUCTION_CONFLICT:
     "다른 관리자가 먼저 이 절을 고쳤어요. 쓰던 글은 그대로 두었으니 지금 글과 비교한 뒤 다시 저장해 주세요.",
   SHARED_INSTRUCTION_BLANK: "빈 글은 저장할 수 없어요. 본문을 써 주세요.",

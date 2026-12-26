@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.dto.PageActLog;
+import com.bifos.assistant.browser.application.dto.PageActBlock;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
@@ -31,6 +32,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
@@ -70,6 +73,34 @@ class McpBrowserActPlanTest {
 
 
     @Test
+    @DisplayName("비밀 칸과 한 양식이라 보내지 않은 조작이면 화면이 바뀌었다고 하지 않고 까닭을 알리며, 다시 부르지 말고 사용자에게 넘기라고 한다")
+    void tellsWhyActWasBlocked() {
+        var acts = Mockito.mock(BrowserPageActs.class);
+        Mockito.when(acts.act(Mockito.any(), Mockito.any(PageActScreen.class), Mockito.any(), Mockito.any(), Mockito.anyBoolean(), Mockito.any()))
+            .thenReturn(PageActResult.blocked("T1", PageActBlock.PROTECTED_FORM));
+
+        String reply = String.valueOf(PLAN.execute(acts, null, caller(7L), new BrowserActRequest("T1", "s", "신청서", "example.com", List.of(), null, false, null),
+            null, PageActScreen.unread("T1", List.of()), cover -> cover));
+
+        assertThat(reply).contains("isError=true", "act_blocked", "protected_form", "같은 조작을 다시 부르지 않는다", "browser_handoff").doesNotContain("screen_changed");
+    }
+
+
+    @Test
+    @DisplayName("결제 화면인지 지금 확인하지 못해 보내지 않은 조작이면 결제 화면이라고 하지 않고, 화면을 다시 읽고 한 번만 더 하라고 한다")
+    void tellsToRetryWhenCheckoutIsUnchecked() {
+        var acts = Mockito.mock(BrowserPageActs.class);
+        Mockito.when(acts.act(Mockito.any(), Mockito.any(PageActScreen.class), Mockito.any(), Mockito.any(), Mockito.anyBoolean(), Mockito.any()))
+            .thenReturn(PageActResult.blocked("T1", PageActBlock.CHECKOUT_UNCHECKED));
+
+        String reply = String.valueOf(PLAN.execute(acts, null, caller(7L), new BrowserActRequest("T1", "s", "신청서", "example.com", List.of(), null, false, null),
+            null, PageActScreen.unread("T1", List.of()), cover -> cover));
+
+        assertThat(reply).contains("isError=true", "act_unchecked", "browser_page_read", "한 번만 더").doesNotContain("act_blocked", "checkout_page", "browser_handoff");
+    }
+
+
+    @Test
     @DisplayName("그만둔 주문서는 거절 이유를 모델에 알려 다시 넘기지 않게 한다")
     void returnsPaymentHandoffRefusalReason() {
         var handoffs = Mockito.mock(PaymentHandoffs.class);
@@ -102,6 +133,24 @@ class McpBrowserActPlanTest {
     }
 
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"사용자가 결제를 그만뒀다. 같은 주문서를 다시 넘기지 않는다., false", "앞서 넘긴 결제가 있다., true"})
+    @DisplayName("앞 단계를 마친 뒤 결제 넘기기가 거절되면, 그만둔 구매에는 다시 넘기는 방법을 안내하지 않고 다른 거절에는 안내한다")
+    void stoppedPurchaseGetsNoHandoffRetryGuide(String refusal, boolean guided) {
+        var handoffs = Mockito.mock(PaymentHandoffs.class);
+        Mockito.when(handoffs.open(Mockito.anyLong(), Mockito.anyLong(), Mockito.anyString(), Mockito.any(), Mockito.isNull()))
+            .thenReturn(new PaymentHandoffs.Opened(false, refusal));
+        var beans = new StaticListableBeanFactory();
+        beans.addBean("handoffs", handoffs);
+        var plan = new McpBrowserActPlan(RESOURCES, beans.getBeanProvider(PaymentHandoffs.class), null, null);
+
+        String reply = String.valueOf(plan.unexpectedOrder(caller(7L), "TAB1", new PurchaseActOutcome(false, Map.of("done", 1)), false));
+
+        assertThat(reply).contains("payment_handoff_refused", refusal);
+        assertThat(reply.contains("다시 넘길 때는")).isEqualTo(guided);
+    }
+
+
     @Test
     @DisplayName("결제 뒤 정리의 넘긴 탭이면 팝업 허락이 거절하거나 카드 없이 한 번 누르고, 넘긴 탭이 아니면 구매 탭 허락으로 넘긴다")
     void paymentPopupDecidesBeforePurchaseGrant() {
@@ -111,7 +160,7 @@ class McpBrowserActPlanTest {
         var log = new PageActLog(new WorkLogContext(7L, null, null, null, null), "k");
         var view = PageActScreen.seen(new ScreenRead("TAB1", READ, null), List.of());
         var beans = new StaticListableBeanFactory();
-        beans.addBean("popup", (PaymentPopupGrant)(userId, conversationId, tab, read, steps) -> switch (steps.isEmpty() ? "" : steps.getFirst().ref()) {
+        beans.addBean("popup", (PaymentPopupGrant)(origin, tab, read, steps) -> switch (steps.isEmpty() ? "" : steps.getFirst().ref()) {
             case "e3" -> PaymentPopupGrant.Decision.ALLOW;
             case "", "e1" -> PaymentPopupGrant.Decision.REFUSE;
             default -> PaymentPopupGrant.Decision.NONE;

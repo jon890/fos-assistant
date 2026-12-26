@@ -53,6 +53,7 @@ public class FollowUpAgentRequests {
     private final Clock clock;
     private final ScheduledStartTexts startTexts;
     private final FollowUpStartDetails startDetails;
+    private final FollowUpChatStarts chatStarts;
 
 
     // 생성자를 직접 쓴다. 저장만 감싸는 트랜잭션을 여기서 만든다.
@@ -64,7 +65,8 @@ public class FollowUpAgentRequests {
         PlatformTransactionManager transactionManager,
         Clock clock,
         ScheduledStartTexts startTexts,
-        FollowUpStartDetails startDetails) {
+        FollowUpStartDetails startDetails,
+        FollowUpChatStarts chatStarts) {
         this.followUps = followUps;
         this.service = service;
         this.users = users;
@@ -73,6 +75,7 @@ public class FollowUpAgentRequests {
         this.clock = clock;
         this.startTexts = startTexts;
         this.startDetails = startDetails;
+        this.chatStarts = chatStarts;
     }
 
 
@@ -160,6 +163,15 @@ public class FollowUpAgentRequests {
         return proposed.isEmpty()
             ? new FollowUpMatch(FollowUpMatch.Status.NOT_FOUND, List.of())
             : new FollowUpMatch(FollowUpMatch.Status.NOT_ACCEPTED, proposed);
+    }
+
+
+    /**
+     * 사용자가 「지금 하기」 나 「지금 바로 진행하기」 를 눌렀거나 그 대화에서 부탁해 비서가 시작한 할 일인가. 이런 일은 비서가 하는 일이라 마쳤을 때 사용자에게 다 했는지 묻지 않는다.
+     */
+    public boolean startedByAssistant(CurrentUser user, Long conversationId, UUID publicId) {
+        return followUps.findByPublicIdAndUserId(publicId, user.id()).flatMap(startDetails::read).filter(detail -> detail.started() != null).isPresent()
+            || chatStarts.startedIn(user.id(), conversationId, publicId);
     }
 
 

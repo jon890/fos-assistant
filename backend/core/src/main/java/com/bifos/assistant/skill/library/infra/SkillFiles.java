@@ -6,6 +6,7 @@ import static com.bifos.assistant.skill.library.infra.SkillFilePaths.isValidFile
 import com.bifos.assistant.hermes.application.dto.HermesProfileName;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.util.RandomTokens;
 import com.bifos.assistant.skill.library.domain.SkillBundle;
 import com.bifos.assistant.skill.library.domain.SkillFile;
 import java.io.IOException;
@@ -18,7 +19,6 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -40,7 +40,6 @@ final class SkillFiles {
 
     private static final String VERSION_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
     private static final int VERSION_RANDOM_CHARS = 4;
-    private static final SecureRandom RANDOM = new SecureRandom();
 
 
     /**
@@ -127,11 +126,7 @@ final class SkillFiles {
 
 
     static String randomSuffix() {
-        StringBuilder suffix = new StringBuilder(VERSION_RANDOM_CHARS);
-        for (int i = 0; i < VERSION_RANDOM_CHARS; i++) {
-            suffix.append(VERSION_ALPHABET.charAt(RANDOM.nextInt(VERSION_ALPHABET.length())));
-        }
-        return suffix.toString();
+        return RandomTokens.of(VERSION_ALPHABET, VERSION_RANDOM_CHARS);
     }
 
 

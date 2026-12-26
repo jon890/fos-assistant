@@ -13,6 +13,9 @@ import type {
  * <p>휴대폰 폭은 스펙이 정한 360px 로 줄여 본다. 프로젝트의 기본 폭은 그보다 넓다.
  */
 
+/** 더하기 메뉴의 마지막 줄이다. 줄 끝에 지금 고른 값이 붙는다. */
+const MODEL_ROW = [/^모델/];
+
 async function narrowOnMobile(page: Page, testInfo: TestInfo) {
   if (testInfo.project.name === "mobile")
     await page.setViewportSize({ width: 360, height: 780 });
@@ -39,12 +42,13 @@ test.describe("터치 기기", () => {
 
     await page
       .getByTestId("composer-shell")
-      .getByRole("button", { name: "사진 첨부" })
+      .getByRole("button", { name: "더하기" })
       .click();
     await expect(page.getByRole("menuitem")).toHaveText([
       "사진",
       "카메라",
       /^파일/,
+      ...MODEL_ROW,
     ]);
     const camera = page.getByTestId("camera-input");
     await expect(camera).toHaveAttribute("capture", "environment");
@@ -79,21 +83,22 @@ test.describe("터치 기기", () => {
 test("새 대화의 입력창 줄과 「＋」 메뉴, 비서 캐릭터가 자리에 맞고 기본 비서와 시작한다 @both", async ({
   page,
 }, testInfo) => {
-  await test.step("입력창 아래 줄에 사진 단추와 모델 단계와 보내기가 테두리 안 한 줄에 겹치지 않게 있다", async () => {
+  await test.step("입력창 아래 줄에 더하기와 보내기만 테두리 안 한 줄에 겹치지 않게 있다", async () => {
     await narrowOnMobile(page, testInfo);
     await page.goto("/");
     await waitForStartComposer(page);
 
     const shell = page.getByTestId("composer-shell");
-    const attach = shell.getByRole("button", { name: "사진 첨부" });
-    const tier = shell.getByTestId("model-tier-picker");
+    const attach = shell.getByRole("button", { name: "더하기" });
     const sendButton = shell.getByRole("button", { name: "보내기" });
     await expect(attach).toBeVisible();
-    await expect(tier).toBeEnabled();
     await expect(sendButton).toBeVisible();
 
+    // 중지는 답을 만드는 동안에만 나온다. 모델 단추는 더하기 메뉴로 옮겨 이 줄에 없다(ui-redesign 스펙의 REQ12).
+    await expect(shell.getByRole("button")).toHaveCount(2);
+
     const shellBox = await box(shell);
-    const boxes = [await box(attach), await box(tier), await box(sendButton)];
+    const boxes = [await box(attach), await box(sendButton)];
     for (const item of boxes) {
       expect(item.x).toBeGreaterThanOrEqual(shellBox.x);
       expect(item.x + item.width).toBeLessThanOrEqual(
@@ -103,11 +108,10 @@ test("새 대화의 입력창 줄과 「＋」 메뉴, 비서 캐릭터가 자�
         shellBox.y + shellBox.height,
       );
     }
-    // 한 줄이다. 세 단추의 세로 가운데가 같은 줄에 있고 왼쪽부터 차례로 겹치지 않는다.
+    // 한 줄이다. 두 단추의 세로 가운데가 같은 줄에 있고 왼쪽부터 차례로 겹치지 않는다.
     const middles = boxes.map((item) => item.y + item.height / 2);
     expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(4);
     expect(boxes[0]!.x + boxes[0]!.width).toBeLessThanOrEqual(boxes[1]!.x);
-    expect(boxes[1]!.x + boxes[1]!.width).toBeLessThanOrEqual(boxes[2]!.x);
     // 글 칸은 위 줄이다.
     const textBox = await box(page.getByRole("textbox", { name: "메시지" }));
     expect(textBox.y + textBox.height).toBeLessThanOrEqual(boxes[1]!.y + 1);
@@ -189,10 +193,14 @@ test("새 대화의 입력창 줄과 「＋」 메뉴, 비서 캐릭터가 자�
 
     await page
       .getByTestId("composer-shell")
-      .getByRole("button", { name: "사진 첨부" })
+      .getByRole("button", { name: "더하기" })
       .click();
     // 손가락으로 쓰지 않는 기기에는 「카메라」 가 없다(spec DECISION26). 「파일」 은 셸이 없는 에이전트면 막힌 까닭을 함께 보인다.
-    await expect(page.getByRole("menuitem")).toHaveText(["사진", /^파일/]);
+    await expect(page.getByRole("menuitem")).toHaveText([
+      "사진",
+      /^파일/,
+      ...MODEL_ROW,
+    ]);
     const [chooser] = await Promise.all([
       page.waitForEvent("filechooser"),
       page.getByRole("menuitem", { name: "사진" }).click(),
@@ -217,7 +225,7 @@ test("새 대화의 입력창 줄과 「＋」 메뉴, 비서 캐릭터가 자�
     await expect(
       page
         .getByTestId("composer-shell")
-        .getByRole("button", { name: "사진 첨부" }),
+        .getByRole("button", { name: "더하기" }),
     ).toBeFocused();
     await expect(page.getByRole("tooltip")).toHaveCount(0);
   });
@@ -230,7 +238,7 @@ test("새 대화의 입력창 줄과 「＋」 메뉴, 비서 캐릭터가 자�
 
     await page
       .getByTestId("composer-shell")
-      .getByRole("button", { name: "사진 첨부" })
+      .getByRole("button", { name: "더하기" })
       .click();
     await expect(page.getByRole("menuitem", { name: "사진" })).toBeVisible();
     const input = page.getByRole("textbox", { name: "메시지" });

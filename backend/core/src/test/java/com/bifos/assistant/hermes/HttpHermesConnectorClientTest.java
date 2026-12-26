@@ -34,6 +34,7 @@ import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration;
 import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration.AppScope;
 import com.bifos.assistant.hermes.domain.ConnectorRecovery;
+import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.domain.ConnectorUnknownDetail;
 import com.bifos.assistant.hermes.domain.ConnectorUseCase;
@@ -42,6 +43,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -771,6 +773,45 @@ class HttpHermesConnectorClientTest {
     }
 
 
+    @DisplayName("도구의 scheduled_write 는 모양이 맞을 때만 읽고, 칸이 없거나 모르는 값이면 닫힌 것으로 읽는다")
+    @Test
+    void readsScheduledWriteOfToolPolicies() {
+        String write = "{\"risk\":\"WRITE\",\"approval\":\"required\",\"outbound\":false";
+        String items = "\"items\":\"subjects\"";
+        Map<String, String> closed = new LinkedHashMap<>();
+        closed.put("bool", "true");
+        closed.put("nothing", "null");
+        closed.put("empty", "{}");
+        closed.put("unknown_key", "{" + items + ",\"money\":true}");
+        closed.put("card_text", "{" + items + ",\"ask\":\"메모를 옮기려고 해요\"}");
+        closed.put("no_items", "{\"ids\":\"note_ids\",\"undone_by\":\"restore_notes\"}");
+        closed.put("list_items", "{\"items\":[\"subjects\"]}");
+        closed.put("path_items", "{\"items\":\"notes[].subject\"}");
+        closed.put("ids_only", "{" + items + ",\"ids\":\"note_ids\"}");
+        closed.put("undone_only", "{" + items + ",\"undone_by\":\"restore_notes\"}");
+        closed.put("same_ids", "{" + items + ",\"ids\":\"subjects\",\"undone_by\":\"restore_notes\"}");
+        StringBuilder tools = new StringBuilder("\"absent\":" + write + "}"
+            + ",\"create\":" + write + ",\"scheduled_write\":{" + items + "}}"
+            + ",\"trash\":" + write + ",\"scheduled_write\":{" + items
+            + ",\"ids\":\"note_ids\",\"undone_by\":\"restore_notes\"}}");
+        closed.forEach((name, value) -> tools.append(",\"" + name + "\":" + write + ",\"scheduled_write\":" + value + "}"));
+        String tail = "\"mcp_server\":\"demo\"";
+        server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard"))
+            .andRespond(withSuccess(CATALOG.replace(tail, tail + ",\"schema\":2,\"tools\":{" + tools + "}"), MediaType.APPLICATION_JSON));
+
+        List<ConnectorTool> read = client.readCatalog().get(0).tools();
+
+        assertThat(read).hasSize(3 + closed.size());
+        assertThat(read)
+            .filteredOn(tool -> tool.scheduledWrite() != null)
+            .extracting(ConnectorTool::name, ConnectorTool::scheduledWrite)
+            .containsExactly(
+                tuple("create", new ConnectorScheduledWrite("subjects", null, null)),
+                tuple("trash", new ConnectorScheduledWrite("subjects", "note_ids", "restore_notes")));
+        server.verify();
+    }
+
+
     @DisplayName("도구의 payment_context 는 boolean 참일 때만 참이고, 칸이 없거나 그 밖의 모양은 거짓으로 읽는다")
     @Test
     void readsPaymentContextOfToolPolicies() {
@@ -1143,6 +1184,28 @@ class HttpHermesConnectorClientTest {
         assertThat(raw.error()).isEqualTo(ConnectorCallError.FORBIDDEN);
         assertThat(raw.detail()).as("코드 형식이 아닌 글은 코드로 읽지 않는다").isNull();
         server.verify();
+    }
+
+
+    @DisplayName("파일 보내기는 전용 경로에 파일과 연결 값만 보내고, 결과를 모르는 답과 보내기 전의 거절을 구분한다")
+    @Test
+    void sendFileCarriesOnlyFileAndValues() {
+        String url = BASE + "/api/connectors/demo-notes/send-file";
+        server.expect(requestTo(url)).andExpect(content().json("""
+            {"file":{"address":"me@example.com","name":"확인서.pdf","type":"application/pdf","content_base64":"AQID"},"values":{"token":"demo_ok_0123456789"}}
+            """, JsonCompareMode.STRICT)).andRespond(withSuccess("{\"ok\":true,\"result\":{\"id\":\"m1\"}}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withStatus(HttpStatus.CONTENT_TOO_LARGE));
+        server.expect(requestTo(url)).andRespond(withStatus(HttpStatus.GATEWAY_TIMEOUT));
+
+        assertThat(sendNote().ok()).isTrue();
+        assertThat(sendNote().error()).isEqualTo(ConnectorCallError.UNAVAILABLE);
+        assertThatThrownBy(this::sendNote).isInstanceOf(ConnectorExecutionUnknown.class);
+        server.verify();
+    }
+
+
+    private CallResult sendNote() {
+        return client.sendFile(DEMO, "me@example.com", "확인서.pdf", "application/pdf", new byte[] {1, 2, 3}, Map.of("token", TOKEN), null);
     }
 
 

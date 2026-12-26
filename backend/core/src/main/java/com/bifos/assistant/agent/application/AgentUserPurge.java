@@ -46,7 +46,7 @@ public class AgentUserPurge implements UserPurgeAgents {
      *
      * <p>그룹 공개 에이전트는 주인과 상관없이 에이전트 전용 공간을 써서 실행 공간 주인 키가 바뀌지 않는다. 그래도 키 규칙이 바뀌어도
      * 맞도록 같은 정리 트랜잭션 안에서 {@link AgentLifecycleService#rewriteSandboxForOwner} 를 부른다. 키가 그대로면 아무것도 하지
-     * 않는다(ADR-20261203 / open-tool-tiers).
+     * 않는다.
      *
      * @return 넘긴 에이전트 수
      */

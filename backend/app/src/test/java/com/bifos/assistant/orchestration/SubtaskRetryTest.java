@@ -277,12 +277,13 @@ class SubtaskRetryTest extends SubtaskTestSupport {
             return result(command.sessionId(), "completed", "주문 상세 조회 실패");
         });
 
-        Long work = create(origin, new NewSubtask("탄산수 구매", worker.id(), "탄산수를 사 줘", List.of(), List.of(), PurchaseScope.BUY));
+        Long work = create(origin, new NewSubtask("탄산수 구매", worker.id(), "탄산수를 사 줘", List.of(), List.of(), PurchaseScope.BUY, null));
         eventually(() -> delivered(work), "결과 답을 전달한다");
         assertThat(row(work, 0).status()).isEqualTo(FAILED);
         assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER))
             .singleElement().satisfies(command -> assertThat(command.input())
-                .contains("결제 내역: 15:22 19,900원 결제완료", "주문 상세 접근이 막혔다.", "구매나 결제가 실패했다고 답하지 않는다"));
+                .contains("결제 내역: 15:22 19,900원 결제완료", "주문 상세 접근이 막혔다.", "구매나 결제가 실패했다고 답하지 않는다",
+                    "서버가 적은 결제 결과가 없으면 맡은 에이전트가 확인한 금액과 결제완료 사실을 먼저 말하고"));
     }
 
 
@@ -302,7 +303,7 @@ class SubtaskRetryTest extends SubtaskTestSupport {
             return result(command.sessionId(), "completed", "주문서 조회 실패");
         });
 
-        Long work = create(origin, new NewSubtask("상품 구매", worker.id(), "상품을 사 줘", List.of(), List.of(), PurchaseScope.BUY));
+        Long work = create(origin, new NewSubtask("상품 구매", worker.id(), "상품을 사 줘", List.of(), List.of(), PurchaseScope.BUY, null));
         eventually(() -> delivered(work), "실패 결과 답을 전달한다");
         assertThat(row(work, 0).status()).isEqualTo(FAILED);
         assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER))

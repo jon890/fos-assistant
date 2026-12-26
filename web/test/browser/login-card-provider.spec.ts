@@ -1,6 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { ID, STATE, cardWithLogin, serveState } from "./login-card-fixture.ts";
+import {
+  ID,
+  POLL_MS,
+  STATE,
+  cardWithLogin,
+  serveState,
+} from "./login-card-fixture.ts";
 import { fakeScreen } from "./fake-screen.ts";
 import { enterLogin, openSheet } from "./login-input.ts";
 
@@ -695,6 +701,13 @@ test("옮겨 갔던 로그인 화면이 원래 사이트로 돌아오면 원래 
 test("값을 넣지 않은 새 사이트에 기억한 간편 로그인이 있으면 저절로 고르지 않고, 까닭을 본 사람이 단추를 눌러야 고른다 @both", async ({
   page,
 }) => {
+  await page.clock.install();
+  /** 펼친 카드가 다시 읽는 주기를 넘기고, 그 읽기의 응답을 기다린다. */
+  const reread = async () => {
+    const read = page.waitForResponse(`**/handoffs/${ID}/login`);
+    await page.clock.runFor(POLL_MS);
+    await read;
+  };
   await narrowest(page);
   const method = { id: MOMO, name: "모모", label: "모모로 로그인" };
   const methods: unknown[] = [];
@@ -714,11 +727,11 @@ test("값을 넣지 않은 새 사이트에 기억한 간편 로그인이 있으
   );
 
   // 카드를 한 번 더 읽은 뒤에도, 새로 고쳐 펼친 뒤에도 고르지 않는다
-  await page.waitForResponse(`**/handoffs/${ID}/login`);
+  await reread();
   expect.soft(methods, "값을 낸 뒤").toEqual([]);
   await page.reload();
   await card.getByRole("button", { name: "example.net 로그인하기" }).click();
-  await page.waitForResponse(`**/handoffs/${ID}/login`);
+  await reread();
   expect(methods, "새로 고쳐 펼친 뒤").toEqual([]);
   await expect(card.getByRole("alert")).toHaveText([
     "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. example.net 이 맞을 때만 아래 단추로 로그인해 주세요.",
@@ -731,6 +744,7 @@ test("값을 넣지 않은 새 사이트에 기억한 간편 로그인이 있으
   await page.route(`**/handoffs/${ID}/login`, (route) =>
     route.fulfill({ json: { ...REFUSED, method, refusedReason: undefined } }),
   );
+  await reread();
   await expect(card.getByRole("alert")).toHaveCount(0);
   await expect(press).toBeVisible();
   expect(methods, "까닭이 지워진 뒤").toEqual([]);

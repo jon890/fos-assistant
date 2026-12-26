@@ -13,6 +13,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -26,7 +27,7 @@ import org.hibernate.type.SqlTypes;
 /**
  * 발화 한 번이다(ADR-077).
  *
- * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 의 「task_run」 이 갖는다. 같은 작업의 같은 예정 시각은 한 줄뿐이다.
+ * <p>같은 작업의 같은 예정 시각은 한 줄뿐이다.
  *
  * <p>시각 칸은 {@code DATETIME(6)} 이라 마이크로초까지만 둔다.
  */
@@ -54,6 +55,7 @@ public class TaskRun {
     @Column(name = "public_id", nullable = false, updatable = false, columnDefinition = "BINARY(16)")
     private UUID publicId;
 
+    /** 작업은 지워도 줄이 남으므로 외래 키를 둔다. */
     @Column(name = "task_id", nullable = false, updatable = false)
     private Long taskId;
 
@@ -77,13 +79,22 @@ public class TaskRun {
     @Column(name = "conversation_id")
     private Long conversationId;
 
-    /** 이 발화의 루트 실행 번호다. turn 이 실행 줄을 만들면 적는다. 스킬 맡기기는 끝날 때 적는다. */
+    /**
+     * 이 발화의 루트 실행 번호다. turn 이 실행 줄을 만들면 Hermes 로 보내기 전에 적는다. 도는 동안의 도구 판정이 이 값으로 예약 작업의 실행을 알아본다.
+     * 스킬 맡기기는 끝날 때 적는다.
+     */
     @Column(name = "execution_id")
     private Long executionId;
 
-    /** {@code CHECK} 작업이 연 먼저 살펴보기 줄. 끝난 뒤 실행 번호와 상태를 회복할 때 쓴다. */
+    /** {@code CHECK} 나 {@code WATCH} 작업이 연 먼저 살펴보기 줄. 끝난 뒤 실행 번호와 상태를 회복할 때 쓴다. */
     @Column(name = "proactive_check_id")
     private Long proactiveCheckId;
+
+    /** 이 발화의 지시가 시킨 쓰기 도구의 등록 이름이다. 시킨 것이 없거나 읽지 못했으면 null 이고 발화는 읽기만 한다. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "directed_writes", columnDefinition = "TEXT")
+    @Getter(AccessLevel.NONE)
+    private List<String> directedWrites;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -119,6 +130,21 @@ public class TaskRun {
     /** 이 발화가 결과를 남길 대화를 적는다. 열지 못해 다음 tick 에 다시 볼 때 같은 대화를 쓴다. */
     public void useConversation(Long conversationId) {
         this.conversationId = Objects.requireNonNull(conversationId, "conversationId");
+    }
+
+
+    /** 도는 발화의 지시가 시킨 쓰기를 적는다. */
+    public void directWrites(List<String> tools) {
+        if (status != TaskRunStatus.RUNNING) {
+            throw new IllegalStateException("only a running task run can hold directed writes");
+        }
+        directedWrites = tools.isEmpty() ? null : List.copyOf(tools);
+    }
+
+
+    /** 이 발화의 지시가 시킨 쓰기 도구의 등록 이름이다. 없으면 빈 목록이다. */
+    public List<String> directedWrites() {
+        return directedWrites == null ? List.of() : directedWrites;
     }
 
 

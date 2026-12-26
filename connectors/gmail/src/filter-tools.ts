@@ -2,7 +2,7 @@ import { z } from "zod";
 import { GmailError, id, strings, blocked } from "./errors.ts";
 import type { Gmail } from "./gmail-client.ts";
 import type { RegisterTool } from "./tool-registration.ts";
-import { ID } from "./constants.ts";
+import { countedTargets, expectedCount } from "./query-targets.ts";
 
 /** `create_filter` 의 입력 가운데 검색 조건이 되는 칸이다. */
 type CriteriaField =
@@ -147,13 +147,7 @@ export function registerFilterTools(register: RegisterTool, gmail: Gmail) {
     },
     { readOnlyHint: false, destructiveHint: false },
     async (input) => {
-      if (
-        !input.query.trim() ||
-        !/^(?:0|[1-9][0-9]{0,2})$/.test(input.expected_count)
-      )
-        throw new GmailError("GMAIL_INVALID_INPUT");
-      const expected = Number(input.expected_count);
-      if (expected > 500) throw new GmailError("GMAIL_INVALID_INPUT");
+      const expected = expectedCount(input);
       const add = strings(input.add_labels),
         remove = strings(input.remove_labels);
       if ((!add.length && !remove.length) || blocked([...add, ...remove]))
@@ -164,52 +158,12 @@ export function registerFilterTools(register: RegisterTool, gmail: Gmail) {
         removeIds = await gmail.resolve(all, remove);
       if (blocked([...addIds, ...removeIds]))
         throw new GmailError("GMAIL_INVALID_INPUT");
-      const ids: string[] = [];
-      const seenIds = new Set<string>();
-      const seenPageTokens = new Set<string>();
-      let pageToken = "";
-      let pages = 0;
-      do {
-        if (pages++ >= 501 || (pageToken && seenPageTokens.has(pageToken))) {
-          throw new GmailError("GMAIL_UNAVAILABLE");
-        }
-        if (pageToken) seenPageTokens.add(pageToken);
-        const query = new URLSearchParams({
-          q: input.query,
-          maxResults: "500",
-        });
-        if (pageToken) query.set("pageToken", pageToken);
-        const listed = await gmail.api(
-          "/messages",
-          "GET",
-          query,
-          undefined,
-          accessToken,
-        );
-        if (!Array.isArray(listed.messages) && listed.messages !== undefined) {
-          throw new GmailError("GMAIL_UNAVAILABLE");
-        }
-        for (const item of listed.messages ?? []) {
-          if (
-            typeof item?.id !== "string" ||
-            !ID.test(item.id) ||
-            seenIds.has(item.id)
-          ) {
-            throw new GmailError("GMAIL_UNAVAILABLE");
-          }
-          seenIds.add(item.id);
-          ids.push(item.id);
-        }
-        pageToken =
-          typeof listed.nextPageToken === "string" ? listed.nextPageToken : "";
-        if (ids.length > 500) break;
-      } while (pageToken);
-      if (ids.length > 500) throw new GmailError("GMAIL_INVALID_INPUT");
-      const actual = ids.length;
-      if (actual !== expected)
-        throw new GmailError("GMAIL_TARGET_COUNT_CHANGED", {
-          actual_count: actual,
-        });
+      const ids = await countedTargets(
+        gmail,
+        input.query,
+        expected,
+        accessToken,
+      );
       if (!ids.length) {
         return {
           count: 0,

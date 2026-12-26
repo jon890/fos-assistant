@@ -14,6 +14,7 @@ import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftSaveRe
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveStart;
+import com.bifos.assistant.memory.evaluation.application.EvaluationMemories;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.worklog.domain.entity.WorkLog;
@@ -438,9 +439,23 @@ class ArchitectureRulesTest {
 
 
     @Test
-    @DisplayName("application 아래에 dto 와 port 가 아닌 하위 패키지가 새로 생기지 않는다")
-    void applicationSubpackagesAreDtoAndPort() {
-        ArchitectureRules.APPLICATION_SUBPACKAGES_ARE_DTO_AND_PORT.check(mainClasses);
+    @DisplayName("application 아래에 service, support, dto, port 가 아닌 하위 패키지가 생기지 않는다")
+    void applicationSubpackagesAreKnown() {
+        ArchitectureRules.APPLICATION_SUBPACKAGES_ARE_KNOWN.check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("application 직하에 기준 파일에 없는 타입이 새로 생기지 않고, 옮긴 타입은 기준 파일에 남지 않는다")
+    void applicationRootTakesNoNewTypes() {
+        ArchitectureRules.APPLICATION_ROOT_TAKES_NO_NEW_TYPES.check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("support 의 도우미를 다른 하위 기능이나 컨트롤러가 쓰지 않는다")
+    void supportStaysInItsSubFeature() {
+        ArchitectureRules.SUPPORT_STAYS_IN_ITS_SUB_FEATURE.check(mainClasses);
     }
 
 
@@ -480,9 +495,30 @@ class ArchitectureRulesTest {
 
 
     @Test
-    @DisplayName("application 직하의 클래스 수가 상한을 새로 넘지 않는다")
+    @DisplayName("하위 기능 하나의 서비스와 도우미 수가 상한을 넘지 않는다")
     void applicationPackageSize() {
         ArchitectureRules.APPLICATION_PACKAGE_SIZE.check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("저장소와 그 구현이 infra.repository 밖에 새로 생기지 않는다")
+    void repositoriesInInfraRepository() {
+        FreezingArchRule.freeze(ArchitectureRules.REPOSITORIES_IN_INFRA_REPOSITORY).check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("쿼리 결과를 받는 infra 의 타입이 infra.projection 밖에 새로 생기지 않는다")
+    void projectionsInInfraProjection() {
+        FreezingArchRule.freeze(ArchitectureRules.PROJECTIONS_IN_INFRA_PROJECTION).check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("infra 의 패키지가 상한을 새로 넘거나 넘은 곳에 클래스가 늘지 않는다")
+    void infraPackageSize() {
+        FreezingArchRule.freeze(ArchitectureRules.INFRA_PACKAGE_SIZE).check(mainClasses);
     }
 
 
@@ -820,6 +856,18 @@ class ArchitectureRulesTest {
                 .should()
                 .callMethod(TaskKnowledge.class, "prepareForEvaluation", CurrentUser.class, String.class, String.class, String.class)
                 .because("평가 문항 준비만 사용자의 되돌리기 목록에 남지 않는 개인 요령을 만든다")
+                .check(mainClasses);
+        }
+
+
+        @Test
+        @DisplayName("되돌리기 기록 없이 기억을 만들고 지우는 준비 서비스는 평가의 화면 동작 패키지만 쓴다")
+        void onlyScreenActionsPrepareMemories() {
+            noClasses().that()
+                .resideOutsideOfPackages("com.bifos.assistant.quality.screenaction..", "com.bifos.assistant.memory.evaluation..")
+                .should()
+                .dependOnClassesThat().belongToAnyOf(EvaluationMemories.class)
+                .because("평가 문항 준비만 사용자의 되돌리기 목록에 남지 않는 기억을 만들고 지운다")
                 .check(mainClasses);
         }
     }

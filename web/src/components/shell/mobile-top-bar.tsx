@@ -2,7 +2,7 @@
 
 import { AssistantPresence, PresenceVeil } from "./assistant-presence";
 import type { PresenceFloat, ShellPresence } from "./chat-chrome";
-import type { FaceLook } from "@/lib/jelly-mood";
+import type { FaceLook } from "@/lib/avatar-look";
 
 type Props = {
   /** 보일 글자다. 화면이 정한 제목이 없으면 앱 이름이다 */
@@ -27,7 +27,7 @@ type Props = {
  * 할 일은 메인 내비게이션의 할 일 화면이 보인다(todo-screen 스펙 REQ6). 이 자리는 레이아웃 흐름 밖이라 대화 영역을 밀어내지
  * 않고, 묶음이 아닌 곳은 누르기를 대화로 통과시킨다. 묶음은 좌우에 같은 폭을 비운 가운데에 두어 가로 가운데가 화면 가운데와
  * 같다. 이력을 읽는 동안(`pending`)은 그러데이션만, 새 대화 화면(`start`)은 아무것도 그리지 않는다(스펙 DECISION21). 그 밖의 화면은
- * 예전처럼 56px 제목 막대가 대화를 밀어낸다.
+ * 예전처럼 56px 제목 막대가 대화를 밀어낸다. 막대의 오른쪽 64px 은 떠 있는 이름 단추(`settings-button.tsx`) 자리로 비운다.
  */
 export function MobileTopBar({
   title,
@@ -57,7 +57,7 @@ export function MobileTopBar({
     );
   }
   return (
-    <header className="flex min-h-14 shrink-0 flex-nowrap items-center gap-2 border-b border-border px-4 py-1.5 md:hidden">
+    <header className="flex min-h-14 shrink-0 flex-nowrap items-center gap-2 border-b border-border py-1.5 pr-[64px] pl-4 md:hidden">
       <div className="flex min-w-0 flex-1 flex-col justify-center">
         <span
           data-testid="top-bar-title"

@@ -1,5 +1,7 @@
 package com.bifos.assistant.chat.contentdraft.domain.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 /**
  * 원고 revision 의 사진 블록 하나가 가리키는 첨부와 관찰이다. revision 의 {@code assets_json} 배열 항목으로 저장한다.
  *
@@ -9,5 +11,6 @@ package com.bifos.assistant.chat.contentdraft.domain.entity;
  * @param observationId 가리킨 관찰 id. 관찰을 가리키지 않으면 null
  * @param observationRevision 가리킨 관찰 revision. observationId 와 함께 비거나 함께 찬다
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record ContentDraftAsset(int position, Long attachmentId, String sourceFingerprint, Long observationId, Long observationRevision) {
 }

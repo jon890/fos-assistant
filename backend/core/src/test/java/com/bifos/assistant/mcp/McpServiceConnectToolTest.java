@@ -132,7 +132,7 @@ class McpServiceConnectToolTest {
 
 
     @Test
-    @DisplayName("연결하는 도중 사람이 가져가면 화면을 이미 열었어도 맞는 글로 한 번만 멈춘 일을 적게 한다")
+    @DisplayName("연결하는 도중 사람이 카드로 화면을 쓰면 화면을 이미 열었어도 맞는 글로 한 번만 답한다")
     void takenWhileConnecting() {
         Map<String, Object> held = McpToolService.jsonFailure(Map.of("status", "human_held"), ToolFailureText.alternative("human_held", "멈춘다"));
         when(requests.connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
@@ -295,6 +295,14 @@ class McpServiceConnectToolTest {
             "이미 로그인된 화면이면 로그인 주소를 열지 않고", "함께 부탁한 일을 그 화면에서 이어 간다", "한 번만 다시 부르고", "로그인을 확인하지 못했으면 연결했다고 말하지 않는다")
             .doesNotContain("tab_id", "T1", "로그인 화면이 아니다");
         assertThat(result.get("isError")).isEqualTo(false);
+    }
+
+
+    @Test
+    @DisplayName("도구 설명은 작업 지식에 로그인 화면까지 가는 길이 없을 때만 주소로 부르고, 있으면 그 길을 간 뒤 로그인 알림 도구를 부르게 한다")
+    void descriptionYieldsToKnownLoginPath() {
+        assertThat(tool.definition().get("description").toString())
+            .containsSubsequence("길이 없을 때만 공식 웹 주소(url)로 부른다", "길이 있으면", "browser_login_needed");
     }
 
 

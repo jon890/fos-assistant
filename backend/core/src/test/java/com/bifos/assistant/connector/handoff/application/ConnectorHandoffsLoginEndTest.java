@@ -4,6 +4,7 @@ import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -16,6 +17,7 @@ import com.bifos.assistant.connector.approval.application.PurchasePaymentExecuti
 import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
 import com.bifos.assistant.chat.conversation.application.CardPlaceMessages;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
@@ -34,6 +36,8 @@ import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -125,6 +129,38 @@ class ConnectorHandoffsLoginEndTest {
         verify(simpleAuths).end(done, true);
         verify(simpleAuths).end(stopped, false);
         verify(logins, never()).end(any(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("라디오 때문에 멈춘 카드 뒤의 글은 동의 체크 칸이 없으면 그 번호만 적어 바로 부르게 하고, 번호가 없으면 되풀이하지 않고 화면을 넘기게 한다")
+    void tellsHowToContinueAfterRadios() {
+        UUID card = UUID.randomUUID();
+        ConnectorAction action = action(HandoffNeed.SIMPLE_AUTH, card);
+        when(simpleAuths.refusal(card)).thenReturn(Optional.of("여"));
+        when(simpleAuths.agreeChanged(card)).thenReturn(true);
+        when(simpleAuths.changedRadios(card)).thenReturn(List.of(new SimpleAuthToggle("r0123456789ab", "성별 남 여 → 여")));
+        assertThat(handoffs.simpleAuthRefusal(action).orElseThrow())
+            .contains("화면에 동의 체크 칸이 있으면 먼저", "동의 체크 칸이 없는 화면이면 agree 없이 부르지 말고 처음부터 그 id 만 agree 에 적어", "r0123456789ab \"성별 남 여 → 여\"",
+                "사이트가 스스로 켠 칸의 이름을 사용자에게 알려")
+            .doesNotContain("같은 요청을 되풀이하지 말고");
+
+        when(simpleAuths.changedRadios(card)).thenReturn(List.of());
+        assertThat(handoffs.simpleAuthRefusal(action).orElseThrow()).contains("같은 요청을 되풀이하지 말고 바로 화면을 사용자에게 넘겨", "스스로 켠 칸의 이름이 있으면 사용자에게 알려");
+
+        when(simpleAuths.agreeChanged(card)).thenReturn(false);
+        assertThat(handoffs.simpleAuthRefusal(action).orElseThrow()).as("사이트가 거절한 카드").doesNotContain("라디오");
+    }
+
+
+    @Test
+    @DisplayName("카드에서 보낸 요청을 사이트가 받지 않았으면 이어 가는 글이 화면을 새로 읽고, 보내지 못했다는 안내에는 묻지 않고 한 번만 다시 요청하게 하며, 횟수 제한과 차단에는 멈추게 한다")
+    void tellsToRetryOnceAfterRefusedCard() {
+        UUID card = UUID.randomUUID();
+        when(simpleAuths.refusal(card)).thenReturn(Optional.of("인증 요청을 보내지 못했습니다"));
+
+        assertThat(handoffs.simpleAuthRefusal(action(HandoffNeed.SIMPLE_AUTH, card)).orElseThrow()).contains("먼저 지금 화면을 다시 읽어", "요청 횟수 제한, 차단, 비정상 접근을 알리는 글이면 다시 부르지 말고 바로 멈춰",
+            "넣은 값의 문제가 아니면, 사용자에게 묻지 말고 한 번만 다시 불러", "다시 부른 것도 받지 않으면 더 되풀이하지 말고", "\"인증 요청을 보내지 못했습니다\"");
     }
 
 

@@ -9,7 +9,7 @@ export const forgetCapture = (capture: MemoryCapture) =>
   capture.kind === "FORGOTTEN" || capture.kind === "FORGOTTEN_PART";
 
 /**
- * 기록 줄의 머리 글이다. 제안이면 받아들이면 어떻게 되는지, 저장된 기록이면 무엇을 했는지 쓴다(ADR-20261203 / personal-knowledge).
+ * 기록 줄의 머리 글이다. 제안이면 받아들이면 어떻게 되는지, 저장된 기록이면 무엇을 했는지 쓴다.
  * 지식 문서의 고치기와 보관 제안은 대신할 문서가 있을 때만 그 뜻을 쓴다.
  */
 export function captureHeadline(capture: MemoryCapture): string {

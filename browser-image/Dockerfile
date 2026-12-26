@@ -47,6 +47,8 @@ ENV BROWSER_CDP_PORT=${BROWSER_CDP_PORT}
 ENV BROWSER_BACKEND_ADDRESS=${BROWSER_BACKEND_ADDRESS}
 ENV SOURCE_COMMIT=${SOURCE_COMMIT}
 ENV TZ=Asia/Seoul
+# 언어 설정이 없으면 Chromium 이 받은 파일의 한글 이름을 버리고 download 로 저장한다.
+ENV LANG=C.UTF-8
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY entrypoint.ts /usr/local/bin/browser-entrypoint.ts
 # 브라우저 서비스다. 시작 스크립트가 별도 프로세스로 띄운다. 서로 import 하므로 폴더째 둔다.

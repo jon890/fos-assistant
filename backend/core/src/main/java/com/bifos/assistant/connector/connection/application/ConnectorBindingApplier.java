@@ -31,7 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 반영 예정 시각이 지난 바인딩의 반영 맞추기를 돌린다(ADR-20261204 / connector-apply). 반영 맞추기 자체는
  * {@link ConnectorBindingService#resync} 가 갖는다.
  *
- * <p>정의 어긋남 점검도 맡는다(ADR-20261009 / connector-install-drift). manifest 가 바뀐 뒤 설치가 다시 보내지지 않아 설치 상태가
+ * <p>정의 어긋남 점검도 맡는다. manifest 가 바뀐 뒤 설치가 다시 보내지지 않아 설치 상태가
  * 어긋난 {@code READY} 바인딩을 찾아 반영 맞추기를 돌린다. 관리자 알림은 {@link ConnectorBindingAlerts} 가 실패 표시와 대기 시각으로 보낸다. 점검 위치와 바인딩마다의
  * 연속 어긋남 횟수는 이 컴포넌트의 필드(JVM 메모리)다. Control Plane 이 한 대이고 예약 작업이 스레드 하나에서 차례로 돈다는
  * 전제다. 다시 띄우면 처음부터 센다.

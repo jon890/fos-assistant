@@ -461,7 +461,8 @@ test("quality.ts check 는 백엔드 검사를 건너뛰어도 늘어난 것을 
   repo.write("bin/pnpm", "#!/bin/bash\nexit 0\n");
   spawnSync("chmod", ["+x", join(repo.root, "bin/pnpm")]);
   const env = { PATH: `${join(repo.root, "bin")}:${process.env.PATH}` };
-  const run = () => repo.run("quality.ts", ["check", "--skip-backend"], env);
+  const run = () =>
+    repo.run("repo/quality.ts", ["check", "--skip-backend"], env);
   const failed = run();
   assert.equal(failed.status, 1, failed.output);
   assert.match(failed.output, /타입 없는 코드 \(check-untyped-code\): 실패/);

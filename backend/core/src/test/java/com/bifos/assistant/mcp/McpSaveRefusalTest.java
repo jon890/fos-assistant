@@ -20,7 +20,6 @@ import com.bifos.assistant.mcp.presentation.McpBrowserTabCalls;
 import com.bifos.assistant.mcp.presentation.McpController;
 import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
 import com.bifos.assistant.mcp.presentation.McpTaskCalls;
-import com.bifos.assistant.mcp.presentation.McpWorkCalls;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -61,7 +60,7 @@ class McpSaveRefusalTest {
             mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
-            mock(McpWorkCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         McpCaller caller = new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1"));
@@ -88,7 +87,7 @@ class McpSaveRefusalTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"memory_remember", "knowledge_write", "memory_set_kinds"})
-    @DisplayName("요청자 확인 실패, 읽기만 하는 실행, 살펴보기와 하루 정리의 거절은 저장하기 전에 끝나 saved=false 다")
+    @DisplayName("요청자 확인 실패, 읽기만 하는 실행, 프로필 처음 나누기의 거절은 저장하기 전에 끝나 saved=false 다")
     void refusalsBeforeSaving(String tool) {
         when(workMembership.memoryReadOnly(any(), any())).thenReturn(true);
         assertThat(text(call(tool))).startsWith("saved=false status=not_allowed\n").contains("기억을 읽기만 한다");
@@ -96,7 +95,7 @@ class McpSaveRefusalTest {
         ProactiveCheck seed = mock(ProactiveCheck.class);
         when(seed.trigger()).thenReturn(CheckTrigger.PROFILE_SEED);
         when(checks.checkOf(any())).thenReturn(Optional.of(seed));
-        assertThat(text(call(tool))).startsWith("saved=false status=not_allowed\n기억 정리는");
+        assertThat(text(call(tool))).startsWith("saved=false status=not_allowed\n프로필을 나누는 실행에서는");
 
         when(callers.resolve(any(), any(), any())).thenThrow(new ApiException(ErrorCode.MCP_CALL_CONTEXT_INVALID, "bad"));
         assertThat(text(call(tool))).startsWith("saved=false status=not_allowed\n");

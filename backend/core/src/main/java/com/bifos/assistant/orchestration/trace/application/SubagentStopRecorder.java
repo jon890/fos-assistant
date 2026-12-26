@@ -5,7 +5,7 @@ import com.bifos.assistant.chat.nextturn.application.port.DelegationOutputClip;
 import com.bifos.assistant.chat.nextturn.config.DelegationWakeProperties;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.orchestration.trace.application.dto.SubagentStopResult;
-import com.bifos.assistant.orchestration.trace.domain.HermesSessionBinding;
+import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
 import com.bifos.assistant.orchestration.trace.domain.type.NativeResultStatus;
 import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.orchestration.trace.infra.SubagentResultTexts;

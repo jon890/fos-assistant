@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.application.port;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.mcp.application.dto.SimpleAuthResult;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import java.time.Instant;
 import java.util.Optional;
 
 /**
@@ -28,6 +29,14 @@ public interface SimpleAuthRequests {
     String REMOTE = "remote_screen";
     /** 비서가 적은 요소가 그 화면에 없거나 종류가 맞지 않는다. */
     String INVALID = "invalid_elements";
+    /** 화면에 있는 고를 칸을 비서가 적지 않아 카드를 띄우지 않았다. 까닭에 그 칸의 이름표(사이트가 쓴 글)를 담는다. */
+    String MISSING_SELECT = "missing_select";
+    /** 화면에 켜고 끄는 칸이 있는데 필수 동의를 아직 고르지 않아 카드를 띄우지 않았다. */
+    String MISSING_AGREE = "missing_agree";
+    /** 사이트가 까닭을 알리며 인증 요청을 받지 않았다. 고쳐 다시 부를 수 있다. */
+    String REFUSED = "request_refused";
+    /** 비서가 고르지 않은 동의가 켜져 본인 정보를 넣지 않고 멈췄다. */
+    String AGREE_CHANGED = "agree_changed";
     /** {@code https} 최상위 공개 웹 화면이 아니다. */
     String BLOCKED = "blocked";
     /** 화면을 읽지 못했다. */
@@ -60,7 +69,18 @@ public interface SimpleAuthRequests {
      * 간편인증 칸 앞의 화면에서 비서가 짚고 확인을 지난 여는 항목을 서버가 대신 눌러 열지 못했을 때의 요청이다(chat-service-connection 설계 「PR8 간편인증
      * 카드」 의 「여는 항목 요청」, 설계 DECISION14). 같은 실행과 탭의 카드가 있으면 그 카드를 가리키고, 아니면 원격 화면으로 넘긴다.
      *
+     * @param site 여는 항목을 확인한 화면의 사이트(등록 도메인). 앞서 보낸 요청이 갔는지 모르는지 볼 때 쓴다
+     * @param previousSettled {@link #request} 와 같다
      * @return 이미 있는 카드의 상태({@link #entryCard}), {@link #REMOTE}, {@link #NO_CONVERSATION} 이나 원격 화면 카드가 줄 없이 끝난 {@link BrowserLoginRequests} 의 상태
      */
-    String openEntry(CurrentUser user, Long originExecutionId, String tabId, String guide);
+    SimpleAuthResult openEntry(CurrentUser user, Long originExecutionId, String tabId, String site, String guide, boolean previousSettled);
+
+
+    /**
+     * 그 사이트에 마지막으로 보낸 인증 요청이 갔는지 모르면 그 요청을 보낸 때다. 다시 보낸 요청이 간 것이 확실하거나 기억할 시간이 지났으면 비어 있다. 다른 도구가
+     * 화면을 사람에게 넘길 때, 넘기기를 막지 않고 이 사실만 알리는 데 쓴다.
+     *
+     * @param site 넘길 화면의 사이트(등록 도메인)
+     */
+    Optional<Instant> unconfirmedAt(CurrentUser user, String site);
 }

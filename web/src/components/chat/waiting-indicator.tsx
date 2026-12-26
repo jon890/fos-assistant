@@ -4,11 +4,11 @@ import type { ReactNode } from "react";
 import { AgentAvatar } from "@/components/agent/agent-avatar";
 import { useAnswerAgent } from "@/components/agent/agent-badge";
 import { PRIMARY_AGENT_NAME, subjectOf } from "@/lib/agent";
-import type { JellyMood } from "@/lib/jelly-mood";
+import type { AvatarMood } from "@/lib/avatar-look";
 
 /** 답 자리 캐릭터의 상태다 */
 export type LiveAvatar = {
-  mood: JellyMood | null;
+  mood: AvatarMood | null;
 };
 
 const DOT = "size-1.5 animate-pulse rounded-full bg-foreground-soft";

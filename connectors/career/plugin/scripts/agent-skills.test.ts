@@ -535,8 +535,153 @@ test("LinkedIn 반영은 저장을 넘기기 카드로 넘기지 않고 선택 �
   expect(section).toContain("다른 확인 방법이 적혀 있어도 이 순서를 따른다");
   expect(section).toContain("`ask_user`");
   expect(section).toContain("답을 받기 전에는 「저장」 을 누르지 않는다");
-  expect(section).not.toContain("7번의 질문을 결과 끝에 남기고 실행을 끝낸다.");
   expect(section).toContain("승인 카드나 넘기기 카드를 띄워 대신하지 않는다");
+});
+
+/** `career-connector` 의 LinkedIn 절에서 `### 제목` 아래 글만 꺼낸다. */
+function linkedinPart(title: string): string {
+  const connector = readFileSync(
+    join(agentRoot, "career-connector", "SKILL.md"),
+    "utf8",
+  );
+  const section =
+    connector.split("## LinkedIn 프로필 반영")[1]?.split("\n## ")[0] ?? "";
+  const part = section.split(`### ${title}\n`)[1]?.split("\n### ")[0];
+  expect(part, title).toBeDefined();
+  return part!;
+}
+
+test("LinkedIn 반영은 모든 절의 표를 보이고 한 번만 묻고, 절 사이에는 묻지 않는다", () => {
+  // 사용자 결정(2026-12-26): 절마다 물으면 다섯 절에 다섯 번 답해야 했다.
+  const confirm = linkedinPart("한 번 확인받기");
+  expect(confirm).toContain("모든 절의 변경 전후 표를 한 번에 보인다");
+  expect(confirm).toContain("「모두 저장」 과 「그만」");
+  expect(confirm).toContain("절 사이에는 묻지 않는다");
+  expect(confirm).toContain("아무것도 저장하지 않는다");
+  expect(confirm).toContain("승인을 받은 뒤에 고쳐도 같다");
+  expect(confirm).toContain("표에 없던 값과 새로 지은 글은 넣지 않는다");
+  const save = linkedinPart("절마다 넣기");
+  expect(save).not.toContain("<question");
+  expect(save).not.toContain("ask_user");
+  expect(save).not.toContain("저장 확인 대기");
+});
+
+test("LinkedIn 반영은 저장 직전에 화면 값을 표와 대조하고, 다르면 저장하지 않고 멈춘다", () => {
+  const save = linkedinPart("절마다 넣기");
+  const compare = save.indexOf("저장하기 직전에 편집 화면을");
+  const press = save.indexOf("「저장」 하나만 담아");
+  expect(compare).toBeGreaterThan(-1);
+  expect(press).toBeGreaterThan(compare);
+  expect(save).toContain("하나라도 다르면 「저장」 을 누르지 않고 멈춘다");
+  expect(save).toContain("표를 만든 뒤 사이트의 값이 바뀌었으면 멈춘다");
+  const stop = linkedinPart("멈추기");
+  expect(stop).toContain("넣은 절, 멈춘 절과 까닭");
+  expect(stop).toContain("남은 절을 알린다");
+  expect(stop).toContain("스스로 다시 시작하지 않는다");
+});
+
+test("LinkedIn 반영을 이어 받으면 승인받은 표를 다시 묻지 않고 저장된 절을 두 번 넣지 않는다", () => {
+  const resume = linkedinPart("이어서 맡겨질 때");
+  expect(resume).toContain("표를 다시 보이거나 묻지 않는다");
+  expect(resume).toContain("「넣음」 인 절은 다시 넣지 않는다");
+  expect(resume).toContain("「저장 중」 인 절은 저장됐는지 모르는 것이다");
+  // 맡겨져 돌 때 결과 글은 질문 카드에 보이지 않는다. 표를 줄이면 사용자가 보지 못한 글을 승인하게 된다.
+  const ask = linkedinPart("맡겨져 돌 때 묻기");
+  expect(ask).toContain("줄이거나 앞부분만 적지 않는다");
+  expect(ask).toContain("결과 글에 표 전체와 질문");
+});
+
+test("LinkedIn 반영 중 로그인 화면이 나오면 승인을 남긴 채 사용자에게 넘기고, 마치면 다시 묻지 않고 잇는다", () => {
+  // 사용자 결정(2026-12-26): 로그인만 하고 왔는데 같은 표를 또 물으면 처음 한 번만 확인받는 것이 아니다.
+  expect(linkedinPart("읽고 표 보이기")).toContain("「로그인하고 이어 가기」");
+  const login = linkedinPart("로그인하고 이어 가기");
+  expect(login).toContain("승인 상태도 바꾸지 않는다");
+  expect(login).toContain("표를 다시 보이거나 묻지 않는다");
+  expect(login).toContain("다른 계정이면 멈춘다");
+  // 사람이 고친 값은 덮거나 버리지 않는다. 편집 주소의 이름은 다른 계정으로 로그인해도 그대로라 확인이 되지 않는다.
+  expect(login).toContain("덮거나 버리지 않고 멈춘다");
+  expect(login).toContain("지금 로그인한 계정의 확인으로 쓰지 않는다");
+  expect(login).toContain(
+    "넣던 절이 「대기」 면 편집 화면을 새로 열어 「절마다 넣기」 1번부터 한다",
+  );
+  expect(login).toContain("「저장 중」 이면 저장됐을 수 있으므로 채우지 않고");
+  // 사이트가 막은 화면은 사람이 풀 일이 아니다. 같은 계정으로 되풀이해 열지 않는다.
+  expect(login).toContain("LinkedIn 을 다시 열지 않는다");
+});
+
+test("LinkedIn 반영이 멈춘 뒤에는 표와 사이트의 값이 모두 그대로일 때만 다시 묻지 않는다", () => {
+  const resume = linkedinPart("멈춘 뒤 이어 가기");
+  expect(resume).toContain("사용자가 이어 달라고 했을 때만 한다");
+  expect(resume).toContain("모두 표의 변경 전 값 그대로면");
+  expect(resume).toContain("하나라도 다르거나");
+  expect(resume).toContain("앞의 승인을 쓰지 않는다");
+  // 보이지 않은 절과 승인 전에 멈춘 표가 「승인함」 이 되면 보지 못한 글을 저장하게 된다.
+  expect(resume).toContain("「아직 안 보임」 인 절은 승인받은 적이 없으므로");
+  expect(linkedinPart("멈추기")).toContain(
+    "승인 상태가 「승인함」 이었을 때만",
+  );
+  // 「그만」 은 승인을 받은 적이 없는 것이라 「멈춤」 과 섞이면 묻지 않고 저장하게 된다.
+  expect(linkedinPart("한 번 확인받기")).toContain(
+    "「그만」 을 고르면 승인 상태를 「그만둠」 으로 적고",
+  );
+  expect(linkedinPart("이어서 맡겨질 때")).toContain("「그만둠」 이거나");
+});
+
+test("LinkedIn 표를 만든 프로필이 아니면 앞의 승인으로 저장하지 않는다", () => {
+  // 새 프로젝트는 "그 이름이 없으면" 만 보아 다른 계정에서도 조건을 만족한다. 주소를 보지 않으면 승인하지 않은 프로필에 저장된다.
+  expect(linkedinPart("한 번 확인받기")).toContain("본인 프로필 주소");
+  const same = linkedinPart("같은 프로필인지 보기");
+  expect(same).toContain("승인은 그 프로필에만 쓴다");
+  expect(same).toContain("파일에 주소가 없거나");
+  expect(same).toContain("아무것도 넣지 않고 멈춘다");
+  for (const part of [
+    "절마다 넣기",
+    "로그인하고 이어 가기",
+    "멈춘 뒤 이어 가기",
+  ])
+    expect(linkedinPart(part), part).toContain("「같은 프로필인지 보기」");
+});
+
+test("LinkedIn 표를 결과 글로 넘길 때 서버 상한보다 작게 묶고, 사용자에게 전부 보인 절만 저장한다", () => {
+  // 서버는 맡긴 결과를 step-input-max-chars 에서 자른다. 스킬의 상한은 그 절반보다 작아야 한다.
+  const settings = readFileSync(
+    join(
+      import.meta.dir,
+      "../../../../backend/core/src/main/resources/application.yml",
+    ),
+    "utf8",
+  );
+  const server = Number(settings.match(/step-input-max-chars: (\d+)/)?.[1]);
+  const ask = linkedinPart("맡겨져 돌 때 묻기");
+  const limit = Number(
+    ask.match(/합쳐 ([\d,]+)자까지만/)?.[1]?.replaceAll(",", ""),
+  );
+  expect(limit).toBeGreaterThan(0);
+  expect(limit).toBeLessThan(server / 2);
+  expect(ask).toContain("나머지 절은 「아직 안 보임」 으로 적는다");
+  expect(ask).toContain("「모두 저장」 은 이름이 적힌 절에만 쓴다");
+  expect(ask).toContain("묶음마다 한 번 확인받는다");
+  expect(ask).toContain("앞 묶음의 승인을 다음 묶음에 쓰지 않는다");
+  expect(linkedinPart("절마다 넣기")).toContain(
+    "상태가 「대기」 인 절만 넣는다",
+  );
+  // 사용자에게 바로 답하는 대화는 나누지 않고 한 번만 묻는다.
+  expect(linkedinPart("한 번 확인받기")).not.toContain("묶음");
+});
+
+test("LinkedIn 저장이 넘기기 카드로 간 절은 이어 받을 때 비교만 하고 다시 저장하지 않는다", () => {
+  const handoff = linkedinPart("절마다 넣기")
+    .split("\n")
+    .find((line) => line.includes("`handed_off`"));
+  expect(handoff).toContain("그 절을 「넘김」 으로 바꿔 적고");
+  const resume = linkedinPart("이어서 맡겨질 때")
+    .split("\n")
+    .find((line) => line.includes("「넘김」 인 절은"));
+  expect(resume).toContain("비교만 한다");
+  expect(resume).toContain("값이 그대로거나 다르면 「실패」 로 적고 멈춘다");
+  expect(resume).toContain(
+    "「저장」 을 다시 누르거나 넘기기 카드를 다시 띄우지 않는다",
+  );
 });
 
 // 정식 분석이 아니라고 밝히고 웹 검색으로 이어 가는 스킬이다(코디네이터 대리 2026-12-26, 사용자 확인 전).
@@ -853,6 +998,16 @@ test("지원 준비 스킬이 적은 package, resume, workspace 하위 명령은
     "resume build-bundle",
   ])
     expect([...seen], command).toContain(command);
+});
+
+test("프로필 스킬의 설명은 비서의 목록에 보이는 앞부분에 LinkedIn 이 나온다", () => {
+  const skill = readFileSync(
+    join(agentRoot, "career-connector", "SKILL.md"),
+    "utf8",
+  );
+  const description = skill.match(/^description: (.+)$/m)?.[1] ?? "";
+  // 비서의 스킬 목록은 description 을 약 50자에서 자른다. 뒤에 적으면 LinkedIn 을 물어도 이 스킬을 읽지 않는다.
+  expect(description.slice(0, 50)).toContain("LinkedIn");
 });
 
 test("본문이 가리키는 references 파일이 모두 있고, 다른 스킬의 문서를 가리키면 skill_view 로 읽으라고 적는다", () => {

@@ -24,7 +24,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
 /**
- * 하루에 한 번 정해진 규칙에 걸린 개인 맥락 주제 문서를 바로 보관한다(ADR-20261015 / memory-maintenance 의 2026-12-04 개정). 규칙은
+ * 하루에 한 번 정해진 규칙에 걸린 개인 맥락 주제 문서를 바로 보관한다. 규칙은
  * {@code docs/features/memory/memory-capture-rules/design.md} 의 「자동 보관(PR3)」 이 갖는다.
  *
  * <p>보관은 꺼내는 방식을 {@code ARCHIVE} 로 바꾸는 버전 하나이고 {@code /memory} 에서 되살릴 수 있다. 보관마다 {@code decision_feedback_event} 에

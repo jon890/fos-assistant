@@ -27,7 +27,7 @@ public final class ReadOnlyContract {
     }
 
 
-    static Map<String, Schema<?>> schemas() {
+    public static Map<String, Schema<?>> schemas() {
         return SCHEMAS;
     }
 

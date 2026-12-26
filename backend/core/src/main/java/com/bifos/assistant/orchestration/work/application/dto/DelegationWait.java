@@ -3,7 +3,7 @@ package com.bifos.assistant.orchestration.work.application.dto;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 
 /**
- * 대화 turn 의 {@code agent_delegate} 가 맡긴 실행을 기다린 결과다(ADR-20261121 / delegate-wait).
+ * 대화 turn 의 {@code agent_delegate} 가 맡긴 실행을 기다린 결과다.
  *
  * @param execution 기다린 뒤 다시 읽은 실행 줄. 줄을 찾지 못했으면 null
  * @param deliverable 끝난 결과를 이 도구 호출이 부모에게 전해도 되는가. 끝났고 루트 turn 에 중지 표시가 서지 않았을 때만 참이다.

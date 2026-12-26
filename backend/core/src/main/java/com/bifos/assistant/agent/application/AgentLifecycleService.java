@@ -19,8 +19,8 @@ import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.util.RandomTokens;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
@@ -34,7 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 사용자가 에이전트를 만들고, 공개 범위를 바꾸고, 지우는 순서를 안다.
  *
  * <p>만들기는 한 요청 안에서 profile 까지 끝내고, 중간에 실패하면 만든 profile 을 거둔다. 지우기는
- * Control Plane 이 만든 profile 만 profile 까지 거둔다. 근거는 ADR-033 이다.
+ * Control Plane 이 만든 profile 만 profile 까지 거둔다.
  *
  * <p>그룹 공개 검사도 여기 둔다. 관리자 경로와 사용자 경로가 같은 코드를 불러야 한쪽만 느슨해지지 않는다.
  *
@@ -57,8 +57,6 @@ public class AgentLifecycleService {
 
     /** 사용자가 만든 profile 의 머리. 운영에서 손으로 만든 profile 과 이름으로도 구분된다. */
     private static final String PROFILE_PREFIX = "ua-";
-
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final AgentRepository agents;
     private final AgentService agentService;
@@ -100,7 +98,7 @@ public class AgentLifecycleService {
      * 커밋 실패는 드물어 여기서 거두지 않는다. 남은 profile 은 운영에서 지운다.
      * </ul>
      *
-     * <p>커밋한 뒤 요청 밖에서 운영 설정의 기본 도구를 켠다(ADR-20261203 / open-tool-tiers). 켜지 못해도 만들기는 성공한다.
+     * <p>커밋한 뒤 요청 밖에서 운영 설정의 기본 도구를 켠다. 켜지 못해도 만들기는 성공한다.
      *
      * @param visibility 비어 있으면 {@code PRIVATE}
      */
@@ -180,7 +178,7 @@ public class AgentLifecycleService {
 
 
     /**
-     * 공개 범위를 바꾼다. 주인이 있으면 그대로 둔다(ADR-033).
+     * 공개 범위를 바꾼다. 주인이 있으면 그대로 둔다.
      *
      * <p>주인이 비어 있는 에이전트를 자기만 보는 것으로 바꾸면 요청자를 주인으로 정한다. 주인 없이 바꾸면
      * 아무도 읽지 못하는 에이전트가 된다. 주인이 없는 에이전트는 {@code ADMIN} 만 여기까지 오므로 그
@@ -445,10 +443,6 @@ public class AgentLifecycleService {
 
 
     private static String randomChars() {
-        StringBuilder chars = new StringBuilder(RANDOM_CHARS);
-        for (int i = 0; i < RANDOM_CHARS; i++) {
-            chars.append(RANDOM_ALPHABET.charAt(RANDOM.nextInt(RANDOM_ALPHABET.length())));
-        }
-        return chars.toString();
+        return RandomTokens.of(RANDOM_ALPHABET, RANDOM_CHARS);
     }
 }

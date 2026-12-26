@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
+import com.bifos.assistant.browser.application.dto.PageActBlock;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
@@ -100,6 +101,27 @@ class BrowserPageActRunnerTest {
 
 
     @Test
+    @DisplayName("서버가 허락하지 않아 하지 않은 승인 조작이면 화면이 달라졌다고 하지 않고 직접 해 달라고 알린다")
+    void reportsBlockedAct() {
+        when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any())).thenReturn(PageActResult.blocked(null, PageActBlock.PROTECTED_FORM));
+
+        ControlPlaneActionOutcome blocked = runner.run(USER, ARGS);
+
+        assertThat(blocked.succeeded()).isFalse();
+        assertThat(blocked.errorCode()).isEqualTo("act_blocked");
+        assertThat(blocked.message()).contains("비밀 칸", "직접 해 주세요").doesNotContain("달라져");
+
+        when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any())).thenReturn(PageActResult.blocked(null, PageActBlock.PAGE_ADDRESS));
+        assertThat(runner.run(USER, ARGS).message()).contains("주소를 읽지 못해").doesNotContain("비밀 칸", "결제");
+
+        when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any())).thenReturn(PageActResult.blocked(null, PageActBlock.CHECKOUT_UNCHECKED));
+        ControlPlaneActionOutcome unchecked = runner.run(USER, ARGS);
+        assertThat(unchecked.errorCode()).as("잠시 뒤 풀릴 수 있다").isEqualTo("unavailable");
+        assertThat(unchecked.message()).contains("잠시 뒤 다시").doesNotContain("이어지는 화면", "직접 해 주세요");
+    }
+
+
+    @Test
     @DisplayName("승인한 조작에서 사이트가 띄운 창의 글은 결과 글에 넣지 않는다. 알림창은 닫았다고만 적고, 아무것도 하기 전에 확인 창이 떠 있었으면 답한 뒤 다시 부탁하라고 알린다")
     void reportsDialogs() {
         when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any()))
@@ -143,7 +165,7 @@ class BrowserPageActRunnerTest {
 
 
     @Test
-    @DisplayName("사람이 「직접 할게요」 로 가져간 조작은 확인 창이 떠 있어도 taken_over 로 끝나 비서가 이어 가지 않는다")
+    @DisplayName("사람이 카드로 넘겨받아 멈춘 조작은 확인 창이 떠 있어도 taken_over 로 끝나 비서가 이어 가지 않는다")
     void takenOverWinsOverDialog() {
         when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any()))
             .thenReturn(new PageActResult(PageActStatus.TAKEN_OVER, 1).with(CONFIRM));
@@ -182,7 +204,7 @@ class BrowserPageActRunnerTest {
 
 
     @Test
-    @DisplayName("사람이 「직접 할게요」 로 쥐고 있으면 human_held, 스위치가 꺼졌으면 switched_off 오류 코드와 그 글로 끝낸다")
+    @DisplayName("사람이 카드로 브라우저를 쓰고 있으면 human_held, 스위치가 꺼졌으면 switched_off 오류 코드와 그 글로 끝낸다")
     void failsWhileHumanHolds() {
         when(acts.actApproved(any(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any()))
             .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));

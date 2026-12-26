@@ -277,7 +277,7 @@ function FileRevisions({
         <details
           key={entry.revision}
           data-revision={entry.revision}
-          className="rounded-md border border-border px-3 py-2"
+          className="rounded-md border border-border bg-card px-3 py-2"
         >
           <summary className="touch-area cursor-pointer text-sm">
             버전 {entry.revision}{" "}

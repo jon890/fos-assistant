@@ -5,10 +5,10 @@ import {
   HANDOFF_TEXT,
   handoffCloseSends,
   handoffActions,
+  opensScreen,
   handoffDoneText,
   handoffDoneHint,
   inChatHandoff,
-  HUMAN_BROWSER_DONE,
   handoffKey,
   handoffsInOrder,
   newHandoffs,
@@ -56,6 +56,18 @@ test("카드에 보일 한 줄은 글이면 받고 빈 글이나 글이 아니�
   assert.equal(again?.note, stuck.note);
   for (const reopened of [false, "true", undefined])
     assert.equal(safeHandoff({ ...stuck, reopened })?.reopened, undefined);
+});
+
+test("앞서 보낸 인증 요청이 갔는지 모른다는 표시는 참일 때만 남고 비서의 한 줄을 바꾸지 않는다", () => {
+  const stuck = { ...row, need: "UNEXPECTED_PAGE", note: "진행하지 못했어요" };
+  const unsure = safeHandoff({ ...stuck, authUnconfirmed: true });
+  assert.equal(unsure?.authUnconfirmed, true);
+  assert.equal(unsure?.note, stuck.note);
+  for (const authUnconfirmed of [false, "true", undefined])
+    assert.equal(
+      safeHandoff({ ...stuck, authUnconfirmed })?.authUnconfirmed,
+      undefined,
+    );
 });
 
 test("비서 글과 서버가 정한 사이트 이름은 글이면 받고, 비었거나 글이 아니면 null 이다", () => {
@@ -243,12 +255,13 @@ test("결제 카드는 「결제했어요」 와 「사지 않을래요」, 결�
   assert.ok(handoffDoneHint("PAYMENT").includes("「사지 않을래요」"));
 });
 
-test("사람이 가져가서 멈춘 일의 카드는 「다 했어요」 대신 「돌려주기」 이고 안내도 돌려주기를 말한다", () => {
+test("다른 카드를 사람이 처리하는 동안 멈춘 일의 카드는 화면을 열지 않고 「다 했어요」 와 「그만할래요」 만 둔다", () => {
   assert.deepEqual(handoffActions("HUMAN_BROWSER"), [
-    { label: "돌려주기", outcome: "DONE" },
+    { label: "다 했어요", outcome: "DONE" },
     { label: "그만할래요", outcome: "STOP" },
   ]);
-  assert.ok(handoffDoneHint("HUMAN_BROWSER").includes("「돌려주기」"));
+  assert.equal(opensScreen("HUMAN_BROWSER"), false);
+  assert.equal(opensScreen("LOGIN"), true);
 });
 
 test("이어 가는 글은 그 카드의 사이트 이름을 앞에 두고 다른 일은 그대로 두라고 끝낸다", () => {
@@ -300,7 +313,6 @@ test("사람이 브라우저를 쓰는 중 넘기기는 탭 없이도 카드로 
   const held = safeHandoff({ ...row, need: "HUMAN_BROWSER", tab: null });
   assert.equal(held?.tab, null);
   assert.equal(held?.need, "HUMAN_BROWSER");
-  assert.equal(HANDOFF_TEXT.HUMAN_BROWSER.done, HUMAN_BROWSER_DONE);
 });
 
 test("화면 조작이 멈춘 카드의 「다 했어요」 는 사람이 마지막 단추를 눌렀다고 알려 다시 누르지 않게 한다", () => {

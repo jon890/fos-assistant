@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.delegation.domain;
 
+import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
@@ -16,6 +17,7 @@ public final class RunningDelegation {
 
     private final RuntimeTarget target;
     private final String task;
+    private final ModelTier pickedTier;
     /** 실행 줄이 생기면 적힌다. */
     private volatile Long executionId;
     private String runId;
@@ -27,18 +29,25 @@ public final class RunningDelegation {
 
 
     public RunningDelegation(RuntimeTarget target) {
-        this(target, "");
+        this(target, "", null);
     }
 
 
-    public RunningDelegation(RuntimeTarget target, String task) {
+    /** @param pickedTier 비서가 맡기며 고른 모델 단계. 고르지 않았으면 null 이다 */
+    public RunningDelegation(RuntimeTarget target, String task, ModelTier pickedTier) {
         this.target = target;
         this.task = task;
+        this.pickedTier = pickedTier;
     }
 
 
     public String task() {
         return task;
+    }
+
+
+    public ModelTier pickedTier() {
+        return pickedTier;
     }
 
 

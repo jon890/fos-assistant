@@ -92,7 +92,7 @@ public class BrowserAgentControl {
     }
 
 
-    /** 칸 하나를 바꾸는 갱신을 짧은 트랜잭션으로 돌린다. {@code BrowserHumanHold} 와 같은 방식이다. */
+    /** 칸 하나를 바꾸는 갱신을 짧은 트랜잭션으로 돌린다. */
     private void write(Runnable update) {
         new TransactionTemplate(transactions).executeWithoutResult(status -> update.run());
     }

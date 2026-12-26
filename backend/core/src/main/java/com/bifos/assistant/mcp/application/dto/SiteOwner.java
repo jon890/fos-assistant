@@ -9,4 +9,17 @@ package com.bifos.assistant.mcp.application.dto;
  * @param link 그 플러그인의 연결 화면 주소
  */
 public record SiteOwner(String connectorId, String title, boolean connected, String link) {
+
+
+    /** 이 서비스의 화면을 맡는 예약 번호다. 플러그인이 아니라 연결할 수 없다. */
+    public static final String OWN_SERVICE = "own-service";
+
+    public static SiteOwner ownService() {
+        return new SiteOwner(OWN_SERVICE, "이 서비스", false, "/");
+    }
+
+
+    public boolean isOwnService() {
+        return OWN_SERVICE.equals(connectorId);
+    }
 }

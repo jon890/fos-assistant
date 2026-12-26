@@ -9,14 +9,6 @@ export const TOUCH_EXCEPTIONS: { selector: string; reason: string }[] = [
       "비서 이름 아래의 한 줄이다. 넓히면 바로 위의 이름 단추와 아래 대화를 덮는다",
   },
   {
-    selector: 'nav[aria-label="문서 목록"] :is(a, summary)',
-    reason: "개발 문서 목록이다. 넓은 화면은 한눈에 훑도록 줄을 붙여 둔다",
-  },
-  {
-    selector: "article :is(p, li, td, th) a",
-    reason: "개발 문서 본문의 링크다. 글 안의 링크라 줄 간격을 따른다",
-  },
-  {
     selector: '[aria-label="이 사진으로 답장"]',
     reason:
       "마우스를 올릴 때만 보이고 휴대폰은 길게 누르기 메뉴를 쓴다. 넓히면 사진을 여는 단추를 덮는다",
@@ -169,11 +161,23 @@ export function touchProblems(
 
         // 둥근 모서리를 빼고 보이는 단추 안을 눌렀을 때 이웃이 받으면 안 된다.
         const inset = 4;
+        const radius = Math.min(
+          Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0,
+          box.width / 2,
+          box.height / 2,
+        );
+        /** 알약처럼 크게 둥근 단추는 네 귀퉁이가 보이는 모양 밖이다. 떠 있는 메뉴의 귀퉁이에서는 뒤의 본문이 눌리는 것이 맞다. */
+        const inShape = (x: number, y: number) => {
+          const dx = Math.abs(x - cx) - (box.width / 2 - radius);
+          const dy = Math.abs(y - cy) - (box.height / 2 - radius);
+          return dx <= 0 || dy <= 0 || Math.hypot(dx, dy) <= radius;
+        };
         const covering = new Set<string>();
         for (const fx of [0, 0.25, 0.5, 0.75, 1])
           for (const fy of [0, 0.25, 0.5, 0.75, 1]) {
             const x = box.x + inset + (box.width - inset * 2) * fx;
             const y = box.y + inset + (box.height - inset * 2) * fy;
+            if (!inShape(x, y)) continue;
             const owner = ownerAt(x, y);
             if (!owner || el.contains(owner) || owner.contains(el)) continue;
             const other = owner.getBoundingClientRect();

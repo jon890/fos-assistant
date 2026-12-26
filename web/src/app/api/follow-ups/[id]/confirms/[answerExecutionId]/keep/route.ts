@@ -8,7 +8,7 @@ type Context = {
   params: Promise<{ id: string; answerExecutionId: string }>;
 };
 
-/** 확인 카드에서 끝내지 않기를 누른다. 본문이 없다. 답의 번호는 그 카드를 만든 답의 루트 실행 번호(양의 정수)다. */
+/** 확인 카드에서 「아직이에요」 를 누른다. 본문이 없다. 답의 번호는 그 카드를 만든 답의 루트 실행 번호(양의 정수)다. */
 export async function POST(request: Request, { params }: Context) {
   const rejected = rejectCrossOrigin(request);
   if (rejected) return rejected;

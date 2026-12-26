@@ -69,6 +69,15 @@ class OutwardGuardTest(GuardServerFixture):
                 self.assertIsNone(self.call(tool))
         self.assertEqual(self.requests, [])
 
+    def test_judge_session_without_tools_blocks_safe_tools(self):
+        """도구 없이 답하는 판단 session 은 안전 목록 도구까지 묻지 않고 막는다."""
+        judge = self.plugin.NO_TOOLS_SESSION_PREFIX + "1"
+        for tool in sorted(self.plugin.SAFE_TOOLS):
+            with self.subTest(tool=tool):
+                self.assertEqual(self.call(tool, session=judge, args=REMOTE_IMAGE),
+                                 {"action": "block", "message": self.plugin.NO_TOOLS_MESSAGE})
+        self.assertEqual(self.requests, [])
+
 
 if __name__ == "__main__":
     unittest.main()

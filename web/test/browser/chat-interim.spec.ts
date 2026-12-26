@@ -1,5 +1,9 @@
 import { conversationIdOf, expect, hermesBaseUrl, test } from "./fixtures.ts";
-import { waitForStartComposer } from "./helpers.ts";
+import {
+  openStart,
+  advanceClockUntil,
+  waitForStartComposer,
+} from "./helpers.ts";
 import { interimWireEvents } from "../../../test/e2e/scenarios/interim.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
@@ -16,7 +20,7 @@ async function script(
 }
 
 async function send(page: Page, text: string) {
-  await page.goto("/");
+  await openStart(page);
   await waitForStartComposer(page);
   await page.getByRole("textbox", { name: "메시지" }).fill(text);
   await page.getByRole("button", { name: "보내기", exact: true }).click();
@@ -116,6 +120,7 @@ test("안내의 HTML은 텍스트로 보이고 새로고침한 실행에는 임�
   page,
   hermes,
 }) => {
+  await page.clock.install();
   const input = "중간 안내 렌더링과 새로고침 검사";
   const text =
     '<img src=x onerror="window.interimExecuted=true"> token=small-secret';
@@ -176,8 +181,14 @@ test("안내의 HTML은 텍스트로 보이고 새로고침한 실행에는 임�
   await page.getByRole("button", { name: "중지", exact: true }).click();
   expect((await stopped).ok()).toBeTruthy();
   await hermes.releaseLongActivity();
-  await expect(
-    page.getByRole("button", { name: "중지", exact: true }),
-  ).toHaveCount(0);
+  // 새로 고친 화면은 도는 답을 3초마다 다시 묻는다. 그 주기를 넘긴다.
+  const stop = page.getByRole("button", { name: "중지", exact: true });
+  await advanceClockUntil(
+    page,
+    3_000,
+    async () => (await stop.count()) === 0,
+    "멈춘 답의 중지 단추가 남아 있다",
+  );
+  await expect(stop).toHaveCount(0);
   await expect(page.getByTestId("assistant-message")).toHaveCount(0);
 });

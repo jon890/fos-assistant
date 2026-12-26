@@ -1,0 +1,11 @@
+{
+  "properties": {
+    "execution_id": {
+      "type": "integer"
+    },
+    "subtask_id": {
+      "type": "integer"
+    }
+  },
+  "type": "object"
+}

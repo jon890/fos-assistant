@@ -77,7 +77,7 @@ flowchart TD
 | `single_binding` | 참 | 토스증권은 client 마다 유효한 토큰이 하나다. 두 에이전트에 붙이면 서로의 토큰을 무효로 만든다 |
 | `sandbox_required` | 참 | 키에 권한 범위가 없어 조회용 키로도 주문할 수 있다. 셸이 `.env` 를 읽는 profile 에 붙이지 않는다 |
 
-규칙은 [ADR-20261008 / connector-binding-guards](../../../adr/ADR-20261008-connector-binding-guards.md) 가 갖는다.
+규칙은 [ADR-20261008 / connector-binding-guards](../../../../connectors/docs/adr/ADR-20261008-connector-binding-guards.md) 가 갖는다.
 
 ## 도구와 정책
 
@@ -695,7 +695,7 @@ API base는 고정한다. path 식별자는 한 segment로 `encodeURIComponent`�
 공식 예시의 모든 필드, nullable, 긴 decimal과 cursor, 빈 결과와 여러 페이지를 검사한다.
 잘못된 입력은 HTTP 0회이고 429, 5xx, timeout, credential/IP/revoke, malformed, 응답 크기 초과를 각 도구 그룹에서 검사한다.
 소스 AST와 자체 복제 schema의 일치만으로 통과시키지 않는다. 빌드한 bundle의 SDK 호출이 로컬 HTTP 목적지에 도달해야 한다.
-CI의 `hermes` job과 `node scripts/checks/check-connectors.ts`가 새 테스트를 실행하며 구현 PR마다 전체 로컬 검사와 별도 검토를 통과한다.
+CI의 `hermes` job과 `node scripts/checks/plugins/check-connectors.ts`가 새 테스트를 실행하며 구현 PR마다 전체 로컬 검사와 별도 검토를 통과한다.
 
 ### 일반 금융 모듈
 

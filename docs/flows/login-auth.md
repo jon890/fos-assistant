@@ -60,7 +60,7 @@ flowchart TD
 | 단계 | 맡는 층 | 소유한 기능 |
 | --- | --- | --- |
 | 1 연결 시작 | 화면, Hermes | 화면은 [플러그인 연결의 화면](../features/connectors/connector/flow.md#화면), 대화는 [대화로 하는 서비스 연결의 대화의 사이트 연결](../features/connectors/chat-service-connection/flow.md#대화의-사이트-연결) |
-| 2 플러그인이 맡는 서비스 | Control Plane | [대화로 하는 서비스 연결의 플러그인 연결 칸 카드](../features/connectors/chat-service-connection/flow.md#플러그인-연결-칸-카드), [ADR-20261203 / plugin-owned-sites](../adr/ADR-20261203-plugin-owned-sites.md) |
+| 2 플러그인이 맡는 서비스 | Control Plane | [대화로 하는 서비스 연결의 플러그인 연결 칸 카드](../features/connectors/chat-service-connection/flow.md#플러그인-연결-칸-카드), [맡는 사이트 규칙](../features/connectors/chat-service-connection/README.md#정한-규칙) |
 | 3, 4 단추 연결이나 칸 값 | 화면, Control Plane | 단추는 [플러그인 계정 연결 단추](../features/connectors/connector-oauth/README.md) 와 [플러그인 연결의 단추 연결(OAuth)](../features/connectors/connector/flow.md#단추-연결oauth), 칸 값은 [플러그인 연결의 연결의 등록, 확인, 해제](../features/connectors/connector/flow.md#연결의-등록-확인-해제) |
 | 5 확인과 저장 | Control Plane | [플러그인 연결의 연결의 등록, 확인, 해제](../features/connectors/connector/flow.md#연결의-등록-확인-해제), [사용자 비밀값 보관 흐름](../features/platform/user-secret-store/flow.md) |
 | 6 플러그인이 없는 사이트의 로그인 화면 | Control Plane | [대화로 하는 서비스 연결의 대화의 사이트 연결](../features/connectors/chat-service-connection/flow.md#대화의-사이트-연결) |

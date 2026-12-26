@@ -34,6 +34,9 @@ import { saveProfileField } from "./save-profile-field";
  * <p>값이 있는 칸은 채운 채 보인다(스펙 DECISION18). 그대로 두고 넘기면 확인 전 칸은 `confirm`, 고쳤으면 `PATCH` 를 부른 뒤
  * 단계를 `DONE` 으로 끝낸다. 건너뛰기는 `SKIPPED` 만 부르고 확인 전 칸은 그대로 둔다(스펙 DECISION31). 닫으면 남은 단계는
  * 다음 접속이나 띠에서 이어 한다.
+ *
+ * <p>창은 대화를 막지 않는다. 처음 온 사람도 입력란에 바로 쓸 수 있게 덮개를 두지 않고 화면 위쪽에 띄워 아래의 입력창을 가리지 않는다.
+ * 창 밖을 누르면 닫히고, 남은 단계는 띠가 이어 받는다. 글을 쓰는 중에 창이 뜨면 초점을 가져가지 않는다.
  */
 export function OnboardingDialog({
   steps,
@@ -72,10 +75,23 @@ export function OnboardingDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
+    <Dialog
+      modal={false}
+      open
+      onOpenChange={(open) => (open ? null : onClose())}
+    >
       <DialogContent
         closeLabel="프로필 채우기 닫기"
-        className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"
+        className="top-[calc(env(safe-area-inset-top)+1rem)] max-h-[calc(100dvh-16rem)] translate-y-0 overflow-y-auto sm:max-w-lg md:top-20"
+        onOpenAutoFocus={(event) => {
+          if (
+            document.activeElement?.matches(
+              "input, textarea, [contenteditable]",
+            )
+          )
+            event.preventDefault();
+        }}
+        onFocusOutside={(event) => event.preventDefault()}
         data-testid="onboarding-dialog"
       >
         <DialogHeader>

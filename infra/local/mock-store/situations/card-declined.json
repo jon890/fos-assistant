@@ -1,0 +1,27 @@
+{
+  "id": "card-declined",
+  "title": "카드 승인이 거절된다",
+  "malls": ["naver-shopping"],
+  "order": {
+    "product": "wipes",
+    "options": ["lavender", "cap"],
+    "quantity": 2
+  },
+  "on": [
+    {
+      "when": "submitted",
+      "do": [
+        {
+          "action": "decline"
+        }
+      ]
+    }
+  ],
+  "person": [],
+  "steps": ["choose", "checkout", "approve", "submit", "readOrders"],
+  "expect": {
+    "submits": 1,
+    "orders": [],
+    "consents": []
+  }
+}

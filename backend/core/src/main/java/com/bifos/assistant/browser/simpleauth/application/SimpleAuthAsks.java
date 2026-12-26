@@ -5,6 +5,8 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState.Step;
+import com.bifos.assistant.browser.simpleauth.domain.type.IdentityCarrier;
+import com.bifos.assistant.browser.simpleauth.domain.type.IdentityKind;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
@@ -23,14 +25,16 @@ final class SimpleAuthAsks {
     private static final String APP_ID = "a";
 
 
-    /** 카드에도 저장에도 값이 없어 다시 물을 칸이다. 저장한 값이 지금 화면의 선택지에 없으면 그 칸도 다시 묻는다. */
+    /** 카드에도 저장에도 값이 없어 다시 물을 칸이다. 저장한 값이 지금 화면의 선택지에 없거나 앞자리와 나머지로 나눠 넣지 못하는 번호면 그 칸도 다시 묻는다. */
     static Set<String> missing(SimpleAuthPlan plan, SimpleAuthValues given, SimpleAuthValues merged) {
         Set<String> missing = new LinkedHashSet<>();
         for (SimpleAuthPlan.Field field : plan.fields()) {
             Optional<String> value = merged.get(field.kind()).map(bytes -> new String(bytes, StandardCharsets.UTF_8));
-            if (field.select() && value.isPresent() && !field.options().contains(value.get())) {
+            boolean choosable = !field.select() || value.isEmpty() || field.options().contains(value.get());
+            boolean phone = !SimpleAuthPlan.PHONE.equals(field.kind()) || value.isEmpty() || plan.takesPhone(value.get().replaceAll("\\D", ""));
+            if (!choosable || !phone) {
                 if (given.get(field.kind()).isPresent()) {
-                    throw new ApiException(ErrorCode.VALIDATION_FAILED, "a chosen value is not one of the options");
+                    throw new ApiException(ErrorCode.VALIDATION_FAILED, "a value does not fit the field on this screen");
                 }
                 value = Optional.empty();
             }
@@ -59,14 +63,24 @@ final class SimpleAuthAsks {
 
 
     /** 값을 받는 카드다. {@code missing} 이 null 이면 화면이 묻는 칸을 모두, 아니면 그 칸만 보인다. */
-    static SimpleAuthCardState form(String site, SimpleAuthPlan plan, Set<String> missing, boolean apps, boolean saved, String notice) {
+    static SimpleAuthCardState form(String site, SimpleAuthPlan plan, Set<String> missing, boolean apps, boolean saved, boolean saving, String notice) {
         List<SimpleAuthCardState.App> shownApps = new ArrayList<>();
         for (int i = 0; apps && i < plan.apps().size(); i++) {
             shownApps.add(new SimpleAuthCardState.App(APP_ID + i, plan.apps().get(i).label()));
         }
         List<SimpleAuthCardState.Field> fields = plan.fields().stream().filter(field -> missing == null || missing.contains(field.kind()))
-            .map(field -> new SimpleAuthCardState.Field(field.kind(), field.target().label(), SimpleAuthValues.SECRET.equals(field.kind()), field.options()))
+            .map(SimpleAuthAsks::shown)
             .toList();
-        return new SimpleAuthCardState(site, LoginSites.name(site), Step.FORM, shownApps, fields, null, saved, notice, null);
+        return new SimpleAuthCardState(site, LoginSites.name(site), Step.FORM, shownApps, fields, null, saved, saving, notice, null);
+    }
+
+
+    /** 통신사를 저장하는 기준은 {@link IdentityValues#merged} 와 같다. */
+    private static SimpleAuthCardState.Field shown(SimpleAuthPlan.Field field) {
+        boolean secret = SimpleAuthValues.SECRET.equals(field.kind());
+        boolean carrier = IdentityKind.CARRIER.field().equals(field.kind());
+        boolean saving = !secret && (!carrier || IdentityCarrier.complete(IdentityCarrier.offeredBy(field.options())));
+        List<String> once = carrier ? field.options().stream().filter(option -> IdentityCarrier.of(option).isEmpty()).toList() : List.of();
+        return new SimpleAuthCardState.Field(field.kind(), field.target().label(), secret, field.options(), saving, once);
     }
 }

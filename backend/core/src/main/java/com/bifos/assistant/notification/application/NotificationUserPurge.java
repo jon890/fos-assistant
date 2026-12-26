@@ -1,6 +1,6 @@
 package com.bifos.assistant.notification.application;
 
-import com.bifos.assistant.notification.infra.NotificationRepository;
+import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;

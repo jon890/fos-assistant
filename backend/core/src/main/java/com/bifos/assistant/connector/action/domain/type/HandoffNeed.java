@@ -10,7 +10,7 @@ import java.util.Optional;
  * 생성자가 모두 받으므로 종류를 더하면서 칸을 빠뜨리면 컴파일되지 않는다. 다른 클래스는 종류별 글이나 이름을 따로 갖지 않고 여기서 읽는다. 결제 승인의 안전
  * 규칙은 이 표가 아니라 결제 쪽({@code connector.approval} 의 {@code PaymentBundleHandoffs})이 갖는다.
  *
- * <p>어휘는 {@code docs/adr/ADR-20261111-connector-handoff.md} 의 「결정」 이 갖는다. 웹의 {@code handoff.ts} 가 같은 목록과 제목, 마침 글을
+ * <p>어휘는 {@code browser-image/docs/adr/ADR-20261111-connector-handoff.md} 의 「정한 것」 이 갖는다. 웹의 {@code handoff.ts} 가 같은 목록과 제목, 마침 글을
  * 쓰고, fos-ctx 의 {@code handoff.py} 는 플러그인이 낼 수 있는 단계만 쓴다. 결제와 탭 확인은 금융 승인의 결과 판정이 직접 적는다
  * ({@code docs/adr/ADR-20261113-purchase-checkout.md}). 플러그인 알림으로는 받지 않는다.
  */
@@ -33,12 +33,12 @@ public enum HandoffNeed {
         "화면 확인", Place.NAME_ONLY,
         "화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.MESSAGE, Tab.NEEDED, Agent.MAY_HAND, Stop.WORK),
     /**
-     * 사람이 「직접 할게요」 로 브라우저를 쥐어 중계가 플러그인을 거절했다(ADR-20261116 / browser-lock). 탭을 만들기 전에 거절됐으면 탭이
+     * 사람이 다른 카드로 브라우저를 넘겨받은 동안 중계가 플러그인을 거절했다(ADR-20261116 / browser-lock). 탭을 만들기 전에 거절됐으면 탭이
      * 없다.
      */
     HUMAN_BROWSER("human_browser", true, "직접 쓰시는 동안 비서가 멈췄어요",
         "직접 쓰는 중", Place.NAME_ONLY,
-        "화면을 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.GIVE_BACK, Tab.NEEDED, Agent.NEVER, Stop.WORK),
+        "먼저 뜬 카드의 일을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.MESSAGE, Tab.NEEDED, Agent.NEVER, Stop.WORK),
     /**
      * 플러그인 연결 칸(token 같은 비밀값)이 비었거나 서비스가 그 값을 거절해 멈췄다. 탭이 없다. 대화의 연결 카드가 지금 연결 저장 경로로 받는다
      * (docs/features/browser/in-chat-login/design.md 의 「PR5 연결 칸을 대화에서 받기」).
@@ -91,8 +91,6 @@ public enum HandoffNeed {
         SERVER_TURN,
         /** 마침 글이 그 대화의 다음 메시지로 간다. */
         MESSAGE,
-        /** 그 카드로 하는 돌려주기다. 서버가 사람의 차례를 풀고 이어 간다. */
-        GIVE_BACK,
         /** 글을 보내지 않고 서버가 결제 결과를 읽는다. 닫는 규칙은 결제 쪽이 갖는다. */
         PAYMENT_RESULT
     }

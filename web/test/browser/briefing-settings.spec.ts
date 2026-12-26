@@ -203,7 +203,7 @@ async function fakeQuietHours(page: Page, status: number, enabled = true) {
   );
 }
 
-test("브리핑 알림 시각 안내, 지침의 글자 한도, 서비스 스위치가 저장된 값과 입력 중인 값대로 보인다 @both", async ({
+test("브리핑 알림 시각 안내, 지침의 글자 한도, 서비스 스위치가 저장된 값과 입력 중인 값대로 보인다", async ({
   page,
 }) => {
   await test.step("조용한 시간을 쓰면 브리핑 알림이 오는 시각을 저장된 끝 시각으로 알린다", async () => {
@@ -490,3 +490,79 @@ test("전체 지침과 서비스 지침을 저장하고, 실패하거나 읽지 
     await expect(page.getByRole("main").getByRole("status")).toHaveCount(0);
   });
 });
+
+test("아침 브리핑의 지금 실행은 결과를 알리고, 꺼 두면 누를 수 없다 @both", async ({
+  page,
+}) => {
+  const run = page.getByRole("button", { name: "지금 실행" });
+  const status = page.getByRole("main").getByRole("status");
+
+  await test.step("누르면 한 번 부르고 시작했다고 알리며 다음 브리핑 시각은 그대로다", async () => {
+    await fakeBriefing(page, DEFAULT);
+    const calls = await fakeRunNow(page, [
+      { outcome: "STARTED", reason: null },
+      { outcome: "ALREADY_RUNNING", reason: null },
+      { outcome: "SKIPPED", reason: "NO_CONNECTIONS" },
+    ]);
+    await page.goto("/settings/briefing");
+    const next = await page.getByText(/다음 브리핑:/).innerText();
+
+    await run.click();
+
+    await expect(status).toHaveText(
+      "실행을 시작했어요. 알릴 것이 있으면 대화에 남겨요.",
+    );
+    expect(calls).toEqual(["POST"]);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await expect(page.getByText(/다음 브리핑:/)).toHaveText(next);
+  });
+
+  await test.step("이미 도는 중이면 진행 중이라고 보인다", async () => {
+    await run.click();
+    await expect(status).toHaveText(
+      "이미 진행 중이에요. 끝난 뒤 다시 실행할 수 있어요.",
+    );
+  });
+
+  await test.step("돌리지 못하면 까닭이 보인다", async () => {
+    await run.click();
+    await expect(status).toHaveText(
+      "브리핑에서 볼 서비스가 없어요. 서비스를 연결하거나 켜 주세요",
+    );
+  });
+
+  await test.step("꺼 두면 누를 수 없고 켜고 저장하면 누를 수 있다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await fakeBriefing(page, { ...DEFAULT, enabled: false, nextFireAt: null });
+    await page.goto("/settings/briefing");
+    const guide = page.getByText(
+      "아침 브리핑을 켜고 저장하면 지금 실행할 수 있어요.",
+    );
+
+    await expect(run).toBeDisabled();
+    await expect(guide).toBeVisible();
+
+    await page.getByRole("switch", { name: "아침 브리핑 받기" }).click();
+    await expect(run).toBeDisabled();
+    await page.getByRole("button", { name: "저장", exact: true }).click();
+    await expect(run).toBeEnabled();
+    await expect(guide).toHaveCount(0);
+  });
+});
+
+/** 지금 실행을 부를 때마다 답을 차례로 준다. 부른 방식을 모은다. */
+async function fakeRunNow(
+  page: Page,
+  answers: Array<{ outcome: string; reason: string | null }>,
+) {
+  const calls: string[] = [];
+  await page.route("**/api/briefing/runs", async (route: Route) => {
+    calls.push(route.request().method());
+    await route.fulfill({ status: 202, json: answers[calls.length - 1] });
+  });
+  return calls;
+}

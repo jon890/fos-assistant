@@ -31,7 +31,7 @@ function hasRuns(report: BrowserGuideReport): boolean {
 }
 
 /**
- * 관리자 「품질」 화면의 브라우저 공통 요령 칸이다(docs/features/browser/browser-playbook/spec.md 의 REQ7).
+ * 품질의 「운영 지표」 탭의 브라우저 공통 요령 칸이다(docs/features/browser/browser-playbook/spec.md 의 REQ7).
  * 화면 도구를 쓴 실행 가운데 첫 화면 도구 전에 공통 요령을 읽은 비율을 주별로 보이고, 공통 요령이 바뀐 날을 그 주에 적는다.
  * 모든 그룹을 합친 값이라 사용자와 대화는 그리지 않는다.
  */
@@ -88,7 +88,7 @@ export function QualityBrowserGuide() {
           description="비서가 브라우저 화면 도구를 쓰면 주별로 여기에 보여요."
         />
       ) : (
-        <div className="min-w-0 rounded-md border border-border">
+        <div className="min-w-0 rounded-md border border-border bg-card">
           <Table aria-label="공통 요령 주별 읽은 비율">
             <TableHeader className="bg-muted">
               <TableRow className="hover:bg-transparent">

@@ -111,18 +111,92 @@ class PackageLayoutRulesTest {
 
 
     @Test
-    @DisplayName("application 아래 dto 와 port 만 허용하고 다른 하위 패키지는 패키지마다 한 줄로 알린다")
+    @DisplayName("service 는 직하처럼 빈만 두고, support 는 public 도우미 클래스까지 두며 인터페이스와 값은 거절한다")
+    void checksServiceAndSupportTypes() throws IOException {
+        String service = "@org.springframework.stereotype.Service public class ";
+        PackageLayoutRules.applicationRootHoldsOnlyBeans(ROOT).check(compile(
+            "a.application.service.Svc", service + "Svc {}",
+            "a.application.support.Helper", "public class Helper {}"));
+        String report = failure(PackageLayoutRules.applicationRootHoldsOnlyBeans(ROOT), compile(
+            "a.application.service.Util", "public class Util {}",
+            "a.application.service.Value", "public record Value(int n) {}",
+            "a.application.support.Port", "public interface Port {}",
+            "a.application.support.Kind", "public enum Kind { A }"));
+        assertThat(report).contains(
+            "service.Util 는 public 클래스인데 Spring 빈이 아니다",
+            "service.Value 는 값이다. application.service 에는 빈만 둔다",
+            "support.Port 는 인터페이스다. application.support 에는 도우미만 둔다",
+            "support.Kind 는 값이다");
+    }
+
+
+    @Test
+    @DisplayName("직하의 새 타입은 옮길 곳을 알리고, 기준에 있는 타입과 package-private 도우미, admin 은 통과한다")
+    void rejectsNewTypesAtApplicationRoot() throws IOException {
+        String bean = "@org.springframework.stereotype.Component public class ";
+        ArchRule rule = PackageLayoutRules.applicationRootTakesNoNewTypes(ROOT, Set.of("Old", "Deleted"));
+        rule.check(compile(
+            "a.application.Old", bean + "Old {}",
+            "a.application.Helper", "class Helper {}",
+            "a.application.service.New", bean + "New {}",
+            "admin.a.application.AdminService", bean + "AdminService {}"));
+        String report = failure(rule, compile(
+            "a.application.Fresh", bean + "Fresh {}",
+            "a.application.Hidden", "@org.springframework.stereotype.Component class Hidden {}",
+            "a.application.service.Old", bean + "Old {}"));
+        assertThat(report).contains(
+            "a.application.Fresh 는 application 직하의 새 타입이다", "a.application.service 로", "a.application.support 로 옮긴다",
+            "a.application.Hidden 는 application 직하의 새 타입이다",
+            "service.Old 는 application 직하를 떠났다", "Old 줄을 지운다");
+    }
+
+
+    @Test
+    @DisplayName("기준 파일은 빈 줄과 설명 줄을 빼고 이름만 읽는다")
+    void readsApplicationRootTypes() {
+        assertThat(ApplicationRootTypes.parse(List.of("# 설명", "One", "", " Two "))).containsExactlyInAnyOrder("One", "Two");
+    }
+
+
+    @Test
+    @DisplayName("support 는 같은 하위 기능의 service 와 직하만 쓰고, 컨트롤러와 다른 하위 기능, 위아래 하위 기능은 쓰지 못한다")
+    void checksSupportBoundary() throws IOException {
+        ArchRule rule = PackageLayoutRules.supportStaysInItsSubFeature(ROOT);
+        String helper = "public class Helper { public static class Inner {} }";
+        rule.check(compile(
+            "a.x.application.support.Helper", helper,
+            "a.x.application.support.Other", "public class Other { Helper h; }",
+            "a.x.application.service.Svc", "public class Svc { $ROOT.a.x.application.support.Helper h; }",
+            "a.x.application.Old", "public class Old { $ROOT.a.x.application.support.Helper h; }"));
+        String report = failure(rule, compile(
+            "a.x.application.support.Helper", helper,
+            "a.x.presentation.Web", "public class Web { $ROOT.a.x.application.support.Helper h; }",
+            "a.y.application.service.Neighbor", "public class Neighbor { $ROOT.a.x.application.support.Helper.Inner[] h; }",
+            "a.application.service.Parent", "public class Parent { $ROOT.a.x.application.support.Helper h; }",
+            "a.x.deep.application.service.Child", "public class Child { $ROOT.a.x.application.support.Helper h; }"));
+        assertThat(report).contains(
+            "a.x.presentation.Web 가 " + ROOT + ".a.x.application.support.Helper 를 쓴다", "a.y.application.service.Neighbor 가",
+            "a.application.service.Parent 가", "a.x.deep.application.service.Child 가", "a.x.application.service 의 서비스로 연다");
+    }
+
+
+    @Test
+    @DisplayName("application 아래 service, support, dto, port 만 허용하고 다른 하위 패키지는 패키지마다 한 줄로 알린다")
     void checksApplicationSubpackages() throws IOException {
-        PackageLayoutRules.applicationSubpackagesAreDtoAndPort(ROOT).check(compile(
+        PackageLayoutRules.applicationSubpackagesAreKnown(ROOT).check(compile(
+            "a.application.service.S", "public class S {}",
+            "a.application.support.H", "public class H {}",
             "a.application.dto.V", "public record V() {}",
             "a.application.port.P", "public interface P {}"));
         JavaClasses fixture = compile(
             "a.application.model.A", "public record A() {}",
             "a.application.model.B", "public record B() {}",
+            "a.application.service.deep.D", "public class D {}",
             "a.application.toolset.C", "public class C {}");
-        String report = failure(PackageLayoutRules.applicationSubpackagesAreDtoAndPort(ROOT), fixture);
+        String report = failure(PackageLayoutRules.applicationSubpackagesAreKnown(ROOT), fixture);
         assertThat(report).contains(
             ROOT + ".a.application.model 는 application 의 하위 패키지로 허용되지 않는다",
+            ROOT + ".a.application.service.deep 는 application 의 하위 패키지로 허용되지 않는다",
             ROOT + ".a.application.toolset 는 application 의 하위 패키지로 허용되지 않는다",
             "model 은 dto 로");
         assertThat(report.split(ROOT + "\\.a\\.application\\.model 는", -1)).hasSize(2);
@@ -245,12 +319,12 @@ class PackageLayoutRulesTest {
 
 
     @Test
-    @DisplayName("application 직하의 클래스가 상한을 넘으면 그 패키지를 알린다")
+    @DisplayName("application 직하와 service, support 를 더한 클래스가 상한을 넘으면 그 하위 기능을 알린다")
     void checksApplicationPackageSize() throws IOException {
         String[] atLimit = new String[PackageLayoutRules.APPLICATION_SIZE_LIMIT * 2];
         String[] overLimit = new String[(PackageLayoutRules.APPLICATION_SIZE_LIMIT + 1) * 2];
         for (int i = 0; i < overLimit.length / 2; i++) {
-            overLimit[i * 2] = "big.application.C" + i;
+            overLimit[i * 2] = "big.application." + List.of("", "service.", "support.").get(i % 3) + "C" + i;
             overLimit[i * 2 + 1] = "public class C" + i + " {}";
             if (i < atLimit.length / 2) {
                 atLimit[i * 2] = overLimit[i * 2];
@@ -260,9 +334,66 @@ class PackageLayoutRulesTest {
         PackageLayoutRules.applicationPackageSize(ROOT).check(compile(atLimit));
         String report = failure(PackageLayoutRules.applicationPackageSize(ROOT), compile(overLimit));
         assertThat(report).contains(
-            ROOT + ".big.application 는 application 직하의 클래스가 상한("
+            ROOT + ".big.application 는 직하와 service, support 를 더한 클래스가 상한("
                 + PackageLayoutRules.APPLICATION_SIZE_LIMIT + ")을 넘었다",
             "하위 기능으로 나눈다");
+    }
+
+
+    @Test
+    @DisplayName("저장소와 이어받는 쿼리 인터페이스와 그 구현은 infra.repository 에만 허용한다")
+    void checksRepositoryPlacement() throws IOException {
+        String repository = "public interface Repo extends org.springframework.data.repository.Repository<String, Long>, Part, $ROOT.a.application.port.Port {}";
+        PackageLayoutRules.repositoriesInInfraRepository(ROOT).check(compile(
+            "a.infra.repository.Repo", repository,
+            "a.infra.repository.Part", "interface Part {}",
+            "a.infra.repository.PartImpl", "class PartImpl implements Part {}",
+            "a.infra.Codec", "public class Codec {}",
+            "a.application.port.Port", "public interface Port {}"));
+        String report = failure(PackageLayoutRules.repositoriesInInfraRepository(ROOT), compile(
+            "a.infra.Repo", repository,
+            "a.infra.Part", "interface Part {}",
+            "a.infra.PartImpl", "class PartImpl implements Part {}",
+            "a.domain.Marked", "@org.springframework.stereotype.Repository public class Marked {}",
+            "a.infra.Codec", "public class Codec {}",
+            "a.application.port.Port", "public interface Port {}"));
+        assertThat(report).contains("a.infra.Repo 는", "a.infra.Part 는", "a.infra.PartImpl 는", "a.domain.Marked 는", "infra.repository 로 옮긴다")
+            .doesNotContain("Codec", "Port 는");
+    }
+
+
+    @Test
+    @DisplayName("저장소가 돌려주는 infra 의 인터페이스와 record 는 infra.projection 에만 허용한다")
+    void checksProjectionPlacement() throws IOException {
+        String base = "public interface Repo extends org.springframework.data.repository.Repository<String, Long> { ";
+        PackageLayoutRules.projectionsInInfraProjection(ROOT).check(compile(
+            "a.infra.repository.Repo", base + "java.util.List<$ROOT.a.infra.projection.Row> rows(); $ROOT.a.domain.Count count(); }",
+            "a.infra.projection.Row", "public interface Row {}",
+            "a.infra.Settings", "public record Settings() {}",
+            "a.domain.Count", "public record Count() {}"));
+        String report = failure(PackageLayoutRules.projectionsInInfraProjection(ROOT), compile(
+            "a.infra.repository.Repo", base + "java.util.List<$ROOT.a.infra.Row> rows(); $ROOT.a.infra.repository.Total total(); }",
+            "a.infra.Row", "public interface Row {}",
+            "a.infra.repository.Total", "public record Total() {}",
+            "a.infra.Settings", "public record Settings() {}"));
+        assertThat(report).contains("a.infra.Row 는", "a.infra.repository.Total 는", "infra.projection 으로 옮긴다").doesNotContain("Settings");
+    }
+
+
+    @Test
+    @DisplayName("infra 의 패키지마다 상한을 따로 세고 넘은 패키지의 클래스를 모두 알린다")
+    void checksInfraPackageSize() throws IOException {
+        String[] sources = new String[(PackageLayoutRules.INFRA_SIZE_LIMIT + 1) * 2];
+        for (int i = 0; i < sources.length / 2; i++) {
+            sources[i * 2] = (i == 0 ? "big.infra.repository.C" : "big.infra.C") + i;
+            sources[i * 2 + 1] = "public class C" + i + " { private static class Inner {} }";
+        }
+        PackageLayoutRules.infraPackageSize(ROOT).check(compile(sources));
+        sources[0] = "big.infra.C0";
+        String report = failure(PackageLayoutRules.infraPackageSize(ROOT), compile(sources));
+        assertThat(report).contains("big.infra.C0 가", "big.infra.C" + PackageLayoutRules.INFRA_SIZE_LIMIT + " 가",
+            "상한(" + PackageLayoutRules.INFRA_SIZE_LIMIT + ")을 넘었다", "infra.repository", "infra.projection", "infra.client")
+            .doesNotContain("Inner");
     }
 
 
@@ -338,9 +469,10 @@ class PackageLayoutRulesTest {
     @DisplayName("admin 은 기능의 application 과 dto 와 domain.type 만 쓰고 그 밖은 두는 곳을 알린다")
     void checksAdminUsesOnlyFeatureApplication() throws IOException {
         PackageLayoutRules.adminUsesOnlyFeatureApplication(ROOT).check(compile(
-            "admin.agent.application.S", "public class S { $ROOT.a.application.Svc s; $ROOT.a.application.dto.V v; $ROOT.a.domain.type.T t;"
+            "admin.agent.application.S", "public class S { $ROOT.a.application.Svc s; $ROOT.a.application.service.New n; $ROOT.a.application.dto.V v; $ROOT.a.domain.type.T t;"
                 + " $ROOT.shared.util.U u; }",
             "a.application.Svc", "public class Svc {}",
+            "a.application.service.New", "public class New {}",
             "a.application.dto.V", "public record V() {}",
             "a.domain.type.T", "public enum T { A }",
             "shared.util.U", "public class U {}"));

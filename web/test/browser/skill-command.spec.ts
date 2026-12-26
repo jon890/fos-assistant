@@ -8,7 +8,11 @@ import {
   setSession,
   test,
 } from "./fixtures.ts";
-import { openConversationWith, restorePrimaries } from "./helpers.ts";
+import {
+  openStart,
+  openConversationWith,
+  restorePrimaries,
+} from "./helpers.ts";
 
 /** 스킬을 올려 둘 에이전트다. 스킬 화면 검사가 쓰는 에이전트와 같아 다른 에이전트의 도구 상태를 바꾸지 않는다. */
 const SKILL_AGENT_CODE = PERSONA_AGENT_CODE;
@@ -151,7 +155,7 @@ test.describe("스킬을 올린 에이전트", () => {
   test("슬래시 목록에서 스킬을 고르거나 이름을 적어 커맨드로 보내고 없는 이름은 알린다 @both", async ({
     page,
   }, testInfo) => {
-    await test.step("없는 이름은 입력창 아래에 알리고 글을 남기며, 다음 보내기에서 지운다. /usr/bin 은 칩 없이 보낸다", async () => {
+    await test.step("없는 이름은 입력창 위에 알리고 글을 남기며, 다음 보내기에서 지운다. /usr/bin 은 칩 없이 보낸다", async () => {
       await startWith(page, SKILL_AGENT_CODE);
       const input = composer(page);
 
@@ -168,9 +172,9 @@ test.describe("스킬을 올린 에이전트", () => {
       expect(inputBox, "입력창의 자리를 읽지 못했다").not.toBeNull();
       expect(noticeBox, "알림의 자리를 읽지 못했다").not.toBeNull();
       expect(
-        noticeBox!.y,
-        "알림이 입력창 아래에 있지 않다",
-      ).toBeGreaterThanOrEqual(inputBox!.y + inputBox!.height);
+        noticeBox!.y + noticeBox!.height,
+        "알림이 입력창 위에 있지 않다",
+      ).toBeLessThanOrEqual(inputBox!.y);
 
       await input.fill("/usr/bin 은 뭐야");
       await input.press("Enter");
@@ -344,7 +348,7 @@ test("슬래시 목록은 설명을 한 줄로 보이고 쓸 스킬이 없거나
       ],
       skillsToolsetEnabled: true,
     });
-    await page.goto("/");
+    await openStart(page);
     const input = composer(page);
     await input.fill("/");
     const list = skillList(page);
@@ -376,7 +380,7 @@ test("슬래시 목록은 설명을 한 줄로 보이고 쓸 스킬이 없거나
     if (testInfo.project.name !== "desktop") return;
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await routeSkills(page, { skills: [], skillsToolsetEnabled: true });
-    await page.goto("/");
+    await openStart(page);
     const input = composer(page);
     await input.fill("/");
     await expect(skillList(page)).toHaveText("이 에이전트에는 스킬이 없어요");
@@ -400,7 +404,7 @@ test("슬래시 목록은 설명을 한 줄로 보이고 쓸 스킬이 없거나
       ],
       skillsToolsetEnabled: false,
     });
-    await page.goto("/");
+    await openStart(page);
     await composer(page).fill("/");
     await expect(skillList(page)).toHaveText("이 에이전트에는 스킬이 없어요");
   });
@@ -427,7 +431,7 @@ test("슬래시 목록은 설명을 한 줄로 보이고 쓸 스킬이 없거나
         }),
       }),
     );
-    await page.goto("/");
+    await openStart(page);
     const input = composer(page);
     await input.fill("/nope 해 줘");
     await input.press("Enter");
@@ -452,7 +456,7 @@ test("슬래시 목록은 설명을 한 줄로 보이고 쓸 스킬이 없거나
         }),
       }),
     );
-    await page.goto("/");
+    await openStart(page);
     const input = composer(page);
     await input.fill("/nope");
     await input.press("Enter");

@@ -5,6 +5,9 @@ import type { components } from "@fos/shared/contracts/control-plane";
 export const PUBLIC_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** 평가 묶음과 문항의 식별자 형식이다. 주소에서 받은 값을 화면이 쓰기 전에 본다. */
+export const EVAL_ID = /^[a-z0-9][a-z0-9-]*$/;
+
 /** 기능 하나의 결과다. 대화와 실행 번호는 실패한 기능에만 30일 동안 있다. */
 export type QualityFeatureResult = components["schemas"]["FeatureResultView"];
 
@@ -213,14 +216,47 @@ export type QualityEvalPage = components["schemas"]["EvalPage"];
 /** 남겨 둔 평가 대화의 메시지 하나다. */
 export type EvalMessage = components["schemas"]["EvalMessageView"];
 
+export const EVAL_ITEM_STATUS_LABELS: Record<EvalItem["status"], string> = {
+  RUNNING: "도는 중",
+  PASSED: "통과",
+  FAILED: "실패",
+  TIMED_OUT: "시간 초과",
+  SKIPPED: "건너뜀",
+};
+
 /** 평가 문항의 까닭이다. 배포 뒤 확인과 같은 코드는 {@link REASON_LABELS} 를 쓴다. */
-export const EVAL_REASON_LABELS: Record<string, string> = {
+const EVAL_REASON_LABELS: Record<string, string> = {
   TIMED_OUT: "문항 상한 시간을 넘겼어요",
   RULES: "규칙에 미달했어요",
   CARD_FAILED: "승인 카드를 처리하지 못했어요",
+  ACTION_FAILED: "화면 단추를 누르지 못했어요",
   NO_ANSWER: "답이 없었어요",
   NOT_RUN: "평가가 멈춰 돌지 못했어요",
 };
+
+/** 평가 문항의 까닭 코드 하나의 글이다. 모르는 코드는 그대로 보인다. */
+export function evalReasonLabel(code: string): string {
+  return EVAL_REASON_LABELS[code] ?? REASON_LABELS[code] ?? code;
+}
+
+/** 고른 기간의 평가를 모아 센 값이다. 시간, 토큰, 비용에는 채점 모델이 쓴 것이 빠져 있다. */
+export type EvalOverview = components["schemas"]["EvalOverview"];
+
+/** 묶음의 문항 하나와 90일 안의 마지막 결과다. */
+export type EvalQuestionRow = components["schemas"]["EvalQuestionRow"];
+
+export function fetchEvalOverview(days: number): Promise<Response> {
+  return fetch(`/api/admin/quality/evals/overview?days=${days}`, {
+    cache: "no-store",
+  });
+}
+
+export function fetchEvalQuestions(bundleId: string): Promise<Response> {
+  return fetch(
+    `/api/admin/quality/eval-bundles/${encodeURIComponent(bundleId)}/questions`,
+    { cache: "no-store" },
+  );
+}
 
 export function fetchEvalBundles(): Promise<Response> {
   return fetch("/api/admin/quality/eval-bundles", { cache: "no-store" });
@@ -229,6 +265,43 @@ export function fetchEvalBundles(): Promise<Response> {
 export function fetchQualityEvals(cursor?: string): Promise<Response> {
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
   return fetch(`/api/admin/quality/evals${query}`, { cache: "no-store" });
+}
+
+/** 평가 하나다. 없거나 다른 그룹의 평가면 404 다. */
+export function fetchQualityEval(publicId: string): Promise<Response> {
+  return fetch(`/api/admin/quality/evals/${publicId}`, { cache: "no-store" });
+}
+
+/** 평가 하나의 문항마다 같은 문항을 같은 모델로 돌린 바로 앞 결과다. */
+export type EvalComparison = components["schemas"]["EvalComparison"];
+
+export function fetchEvalComparison(publicId: string): Promise<Response> {
+  return fetch(`/api/admin/quality/evals/${publicId}/comparison`, {
+    cache: "no-store",
+  });
+}
+
+/** 문항 하나의 글과 90일 안의 결과다. 묶음 파일에 없는 옛 문항이면 `text` 가 null 이다. */
+export type EvalQuestionDetail = components["schemas"]["EvalQuestionDetail"];
+
+export function fetchEvalQuestion(
+  bundleId: string,
+  questionId: string,
+): Promise<Response> {
+  return fetch(
+    `/api/admin/quality/eval-bundles/${encodeURIComponent(bundleId)}/questions/${encodeURIComponent(questionId)}`,
+    { cache: "no-store" },
+  );
+}
+
+/** 문항 하나의 화면 주소다. `runPublicId` 를 주면 그 평가의 결과를 펼쳐 보인다. */
+export function evalQuestionHref(
+  bundleId: string,
+  questionId: string,
+  runPublicId?: string,
+): string {
+  const path = `/admin/quality/questions/${encodeURIComponent(bundleId)}/${encodeURIComponent(questionId)}`;
+  return runPublicId ? `${path}?run=${runPublicId}` : path;
 }
 
 /** 평가를 시작한다. `bundles` 가 비면 전체, `tier` 가 null 이면 평가 사용자에게 걸리는 기본 단계다. */

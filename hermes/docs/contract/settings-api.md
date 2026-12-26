@@ -214,7 +214,6 @@ Control Plane이 주인을 검사해 정확한 profile만 보낼 수는 있지�
 
 도구 선택값을 저장할 때는 제품이 허용한 이름만 받아 목록 전체를 계산하고, `memory`를 항상 제거해야 한다.
 Control Plane MCP(`fos-assistant`)의 서버 이름은 API 허용 목록에 계속 남겨야 한다. 연결을 붙인 에이전트의 profile 도 같고, 그 목록에는 붙인 플러그인의 서버 이름이 함께 있다. 도구 저장은 그 이름을 함께 보내고, 대시보드 plugin 은 그 이름이 빠진 목록을 거절한다([`docs/features/connectors/connector/flow.md`](../../../docs/features/connectors/connector/flow.md) 의 "바인딩 설치").
-남아 있는 옛 플러그인 에이전트의 profile 은 예외다. 그 목록은 설치한 플러그인의 MCP 서버 이름과 그 플러그인의 manifest 가 선언한 읽기 전용 이미지 도구(`vision`)만 갖고 대시보드 plugin 의 설치가 쓴다([ADR-045](../../../backend/docs/adr/archive/ADR-045-커넥터-에이전트는-자기-mcp-서버만-받고-memory-와-control-plane-도구를-받지-않는다.md)).
 등록된 MCP 서버 이름이 하나도 없는 목록은 빈 목록이 아니면 모든 활성 MCP 서버를 통과시키므로, 알 수 없는 이름만 남은 목록을 허용해서는 안 된다.
 `_get_platform_tools`로 저장 뒤 실제 목록을 계산해 허용 목록과 대조한다.
 새 plugin toolset은 저장 목록에 없어도 자동으로 켜질 수 있고, `agent.disabled_toolsets`는 목록을 계산한 뒤에 적용되므로 둘 다 확인해야 한다.
@@ -261,7 +260,7 @@ profile 설정 때문에 고칠 수 없는 두 거절(다른 platform 의 목록
 
 60자는 기본값이고 profile 설정 `skills.index_desc_limit` 으로 1024자까지 늘릴 수 있다.
 색인은 [clip_skill_description](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/skill_utils.py#L838) 이 같은 방법으로 앞뒤를 뺀 설명을 이 폭에 맞춰 낱말 경계에서 자르고 `...` 을 붙인다.
-Control Plane 이 저장 규칙을 이 검사에 맞추는 까닭은 [ADR-034](../../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md) 의 "저장할 수 있는 스킬은 Hermes 가 제대로 고를 수 있는 스킬이다" 에 있다.
+Control Plane 이 저장 규칙을 이 검사에 맞추는 까닭은 [에이전트와 스킬의 정한 규칙](../../../docs/features/agent/agent-skill/README.md#정한-규칙)에 있다.
 
 이 두 HTTP 경로에는 `references/`, `templates/`, `assets/`, `scripts/` 파일 인자가 없다.
 `skill_manage(write_file)`는 해당 네 하위 디렉터리의 텍스트 파일을 다루며 파일당 1 MiB와 100,000자 제한이 있지만, 대시보드 HTTP 경로로 노출되지 않았다.
@@ -269,7 +268,7 @@ Control Plane 이 저장 규칙을 이 검사에 맞추는 까닭은 [ADR-034](.
 
 공유 gateway 의 색인은 디렉터리의 `SKILL.md` 가 바뀌면 다음 실행에서 새로 만들어진다. 대시보드처럼 다른 프로세스가 바꿔도 같다.
 [reload_skills](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/skill_commands.py#L827) 는 명령 목록을 다시 훑고 색인 캐시는 비우지 않는다.
-바인딩 설치가 스킬 파일을 바꿀 때 `skills.disabled` 의 색인 표식(`fos-skill-index-` 앞머리)도 바꾸는 것은, 캐시 키에 디렉터리 내용이 없던 옛 버전 때문이다([ADR-20261204 / connector-apply](../../../docs/adr/ADR-20261204-connector-apply.md)).
+바인딩 설치가 스킬 파일을 바꿀 때 `skills.disabled` 의 색인 표식(`fos-skill-index-` 앞머리)도 바꾸는 것은, 캐시 키에 디렉터리 내용이 없던 옛 버전 때문이다([ADR-20261204 / connector-apply](../../../connectors/docs/adr/ADR-20261204-connector-apply.md)).
 
 올린 스킬 묶음은 새 버전 디렉터리에 전부 쓴 뒤 검사하고, 마지막 `PUT /api/config`에서 그 디렉터리를 `skills.external_dirs`에 게시한다.
 기존 경로를 덮어쓰면 쓰는 도중의 내용이 다음 실행에 보일 수 있다.
@@ -292,5 +291,5 @@ profile 을 만드는 요청의 동작은 [profile 생성](profile-provisioning.
 | 같은 이름의 도구 허용 목록, 제한 시간 같은 노출 정책 | 연결을 둔 채 바꾼다 |
 
 `.env` 값만 바꾸면 연결을 구분하는 값이 달라지는 것은 2026-12-24 에 v1.0.8 소스를 가짜 값으로 돌려 확인했다. gateway 를 띄워 재지는 않았다.
-플러그인 설치는 이름만 비교하던 옛 버전에 맞춰, 정의나 `.env` 값을 바꾸면 그 서버를 껐다 켠다. 판정과 근거는 [ADR-20261204 / connector-apply](../../../docs/adr/ADR-20261204-connector-apply.md) 가 갖는다.
+플러그인 설치는 이름만 비교하던 옛 버전에 맞춰, 정의나 `.env` 값을 바꾸면 그 서버를 껐다 켠다. 판정과 근거는 [ADR-20261204 / connector-apply](../../../connectors/docs/adr/ADR-20261204-connector-apply.md) 가 갖는다.
 `/reload-mcp` 는 대기를 무시하고 바로 다시 연결하지만 대화 명령이고 기본으로 확인을 거친다. 이 기능을 부르는 전용 HTTP 경로는 찾지 못했다.

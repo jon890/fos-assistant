@@ -4,7 +4,7 @@
 
 covers: `connectors/github/`
 
-비서가 브라우저 화면을 조작하지 않고 GitHub API 로 이슈를 검색, 조회, 등록하고 댓글과 라벨을 다루며, PR 을 읽고 댓글 종류의 리뷰를 다는 범용 플러그인의 개발 문서다.
+비서가 브라우저 화면을 조작하지 않고 GitHub API 로 이슈를 검색, 조회, 등록하고 고치고 닫으며 댓글과 라벨을 다루고, PR 을 읽고 댓글 종류의 리뷰와 리뷰 답글을 다는 범용 플러그인의 개발 문서다.
 이슈 도구와 같은 App 을 쓰는 연결의 해제(PR1), 그 해제의 안내 문구(PR1 화면), 코드 리뷰 도구(PR2)를 모두 구현했다.
 연결부터 이슈 등록까지의 흐름과 도구 정책, 권한, 보안 규칙은 [흐름 문서](flow.md) 가 그림과 함께 갖는다.
 
@@ -19,15 +19,15 @@ covers: `connectors/github/`
 ## 서버와 검사
 
 TypeScript 서버를 의존성까지 `dist/github-mcp.js` 하나로 묶는다. 생성 entry는 Git에서 추적하지 않고 실행 파일은 Bun 이다.
-빌드와 묶음 검사는 다른 플러그인과 같이 공용 `connectors/plugin-build.ts` 와 `connectors/plugin-check-bundle.ts` 를 쓴다.
-전용 테스트는 [`tests/`](../../../../connectors/github/tests)에 있고 로컬 HTTP 대역으로만 돈다. 타입 검사와 테스트, 묶음 파일 비교는 `node scripts/checks/check-connectors.ts` 로 실행한다.
+빌드와 묶음 검사는 다른 플러그인과 같이 공용 `connectors/core/bundle/plugin-build.ts` 와 `connectors/core/bundle/plugin-check-bundle.ts` 를 쓴다.
+전용 테스트는 [`tests/`](../../../../connectors/github/tests)에 있고 로컬 HTTP 대역으로만 돈다. 타입 검사와 테스트, 묶음 파일 비교는 `node scripts/checks/plugins/check-connectors.ts` 로 실행한다.
 
 | 테스트 파일 | 보는 것 |
 | --- | --- |
 | `github.test.ts` | 연결과 토큰 통로, 저장소 목록, 이슈 찾기와 읽기, 라벨 목록 |
 | `create-issue.test.ts` | 등록 뒤 다시 조회, 같은 제목 찾기, 답을 받지 못한 등록 |
-| `write-tools.test.ts` | 댓글과 라벨 쓰기, 없는 라벨의 거절 |
-| `pull-tools.test.ts` | PR 목록과 읽기, 바뀐 파일의 `patch` 자르기, 리뷰 종류 고정, 읽은 뒤 바뀐 PR 의 거절, diff 밖 줄과 빈 리뷰, 답을 받지 못한 리뷰 |
+| `write-tools.test.ts` | 댓글과 라벨 쓰기, 없는 라벨의 거절, 이슈 고치기와 닫기, 라벨 만들기 |
+| `pull-tools.test.ts` | PR 목록과 읽기, 바뀐 파일의 `patch` 자르기, 리뷰 종류 고정, 읽은 뒤 바뀐 PR 의 거절, 줄 댓글 읽기와 답글, diff 밖 줄과 빈 리뷰, 답을 받지 못한 리뷰 |
 | `errors.test.ts` | 연결 방식마다의 저장소 판정과 오류 코드, 진단 줄, 허용 목록 밖 호출의 차단 |
 | `bundle-stdio.test.ts` | 빌드한 entry 가 값 없이 떠서 선언과 같은 도구 목록을 낸다 |
 

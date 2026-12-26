@@ -18,6 +18,17 @@
 식별자·타입·명령·경로는 원문을 쓴다.
 루트 `README.md` 는 한국어로 쓰고 `README.en.md` 에 같은 내용을 영어로 쓴다.
 기존 영어 주석은 해당 파일을 고칠 때 옮긴다.
+
+선언과 코드가 이미 말하는 것을 주석으로 되풀이하지 않는다. 이름과 타입으로 알 수 없는 뜻(단위, 비었을 때의 뜻)만 한 줄로 적는다.
+
+```java
+// 나쁨: insertable, updatable 을 말로 옮겼다
+/** 하루 한도다. 엔티티로 쓰지 않고 전용 쿼리로만 고친다. */
+// 좋음: 선언에 없는 뜻만 남겼다
+/** 하루 비용 한도(마이크로 달러). 비어 있으면 기본 한도를 쓴다. */
+@Column(insertable = false, updatable = false)
+private Long dailyQuotaMicros;
+```
 구체 용어 표는 [`docs/glossary.md`](../glossary.md) 가 갖는다.
 
 ### 문서의 자리와 수명
@@ -29,7 +40,7 @@
 
 ### 버전 표기
 
-런타임은 루트 `.tool-versions`, backend 라이브러리는 `backend/gradle/libs.versions.toml`, web 라이브러리는 `web/package.json`, 운영과 CI 의 MySQL 은 `scripts/checks/check-mysql-migration.ts` 가 갖는다.
+런타임은 루트 `.tool-versions`, backend 라이브러리는 `backend/gradle/libs.versions.toml`, web 라이브러리는 `web/package.json`, 운영과 CI 의 MySQL 은 `scripts/checks/migrations/check-mysql-migration.ts` 가 갖는다.
 버전에 따라 동작이 달라지는 규칙은 "운영과 CI 의 MySQL" 처럼 쓰고 버전은 그 파일을 가리킨다.
 ADR, archive, CHANGELOG, 이미 적용된 마이그레이션, 기능의 spec.md, design.md, tasks 는 그때의 근거라 보지 않는다.
 지금 문서 안의 실측 기록처럼 버전이 근거인 줄은 줄 끝에 `<!-- version-ok: 까닭 -->` 을 단다.
@@ -56,7 +67,7 @@ doc-files 테스트는 정해진 문서 경로와 좁은 예외만 허용한다.
 ### 언어와 용어
 
 문서 참조 검사는 링크와 경로가 살아 있는지 본다.
-리뷰는 새 주석과 문서가 한국어인지, 용어 표와 다른 말을 쓰지 않는지, 고친 파일의 기존 영어 주석을 옮겼는지 본다.
+리뷰는 새 주석과 문서가 한국어인지, 용어 표와 다른 말을 쓰지 않는지, 고친 파일의 기존 영어 주석을 옮겼는지, 선언을 되풀이하는 주석을 더하지 않았는지 본다.
 
 ### 문서의 자리와 수명
 

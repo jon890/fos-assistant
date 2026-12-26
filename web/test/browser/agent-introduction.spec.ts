@@ -105,7 +105,7 @@ test("주인이 저장한 소개와 이름표가 목록에 보이고 기본 대�
   const card = page.getByRole("link").filter({ hasText: "쇼핑 담당" });
   await expect(card).toContainText("쇼핑 검색과 장바구니를 맡아요");
   // 목록의 이름표는 고른 색의 젤리에 이모지 배지를 단다(assistant-presence spec REQ6).
-  await expect(card.locator(".agent-avatar")).toHaveClass(/jelly-tint-rose/);
+  await expect(card.locator(".agent-avatar")).toHaveClass(/avatar-tint-rose/);
   await expect(card.getByTestId("agent-avatar-badge")).toHaveText("🛍️");
 
   // 검사에서는 소개를 저장한 에이전트를 잠시 기본 비서로 두고 대화를 연다.

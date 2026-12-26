@@ -8,7 +8,8 @@ import java.util.OptionalInt;
 /**
  * 브라우저 컨테이너를 만들고 켜고 멈추고 지운다. 구현은 브라우저 전용 Docker socket proxy 를 부른다.
  *
- * <p>실패하면 런타임 예외를 던진다. 예외 메시지에 proxy 의 응답 본문을 싣지 않는다.
+ * <p>실패하면 런타임 예외를 던진다. 예외 메시지에 proxy 의 응답 본문을 싣지 않는다. proxy 에 닿지 못했거나 답을 받지 못하면
+ * {@code BROWSER_UNAVAILABLE} 이고, 그때 변경 호출은 이미 처리됐을 수 있다.
  */
 public interface BrowserRuntime {
 

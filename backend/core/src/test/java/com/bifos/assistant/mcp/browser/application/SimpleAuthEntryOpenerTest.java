@@ -32,7 +32,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 확인을 지난 간편인증 여는 항목을 탭마다 한 번만 누르고, 누르지 못한 길에서는 기억을 남기지 않는지 본다
+ * 확인을 지난 간편인증 여는 항목을 한 문서에서 한 번만 누르고, 누르지 못한 길에서는 기억을 남기지 않는지 본다
  * (docs/features/connectors/chat-service-connection/design.md 의 「PR8c 여는 항목 대신 누르기」). 누르기와 화면 읽기는 대역이다.
  */
 @DisplayName("간편인증 여는 항목 한 번 누르기")
@@ -76,7 +76,7 @@ class SimpleAuthEntryOpenerTest {
 
 
     @Test
-    @DisplayName("같은 탭의 두 번째 요청은 누르지 않는다")
+    @DisplayName("같은 문서의 두 번째 요청은 누르지 않는다")
     void secondCallOnSameTabIsNotPressed() {
         pressed(EntryPress.OPENED);
         opener.open(browser(OWNER), checked);
@@ -84,6 +84,20 @@ class SimpleAuthEntryOpenerTest {
         assertThat(opener.open(browser(OWNER), checked)).isEqualTo(EntryPress.NOT_PRESSED);
 
         verify(press, times(1)).press(any(), any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("같은 탭에서 화면을 새로 열어 다시 시작하면 여는 항목을 다시 누른다")
+    void reopenedDocumentIsPressedAgain() {
+        pressed(EntryPress.OPENED);
+        opener.open(browser(OWNER), checked);
+        SimpleAuthEntryChecked reopened = new SimpleAuthEntryChecked(null,
+            new ScreenRead(TAB, PageRead.failed(PageReadStatus.OK), null, URL, "2"), "e2", TARGET, "example.com", List.of(), url -> true);
+
+        assertThat(opener.open(browser(OWNER), reopened)).isEqualTo(EntryPress.OPENED);
+
+        verify(press, times(2)).press(any(), any(), any(), any(), any(), any());
     }
 
 
