@@ -26,6 +26,7 @@ import {
   LOCAL_PROVIDERS,
   describeRoute,
   providerStates,
+  routeConfigModels,
   routeModel,
   usesSubscription,
 } from "./provider-route.ts";
@@ -114,6 +115,49 @@ test("사람이 고른 다른 provider 와 전환 중에 사람이 고친 모델
   assert.deepEqual(routeModel(written, { before, written: [written] }, open), {
     model: before,
   });
+});
+
+test("설정 파일마다 바꿀 모델과 원래 모델의 기록을 정한다", () => {
+  const model = { provider: FIRST.provider, model: FIRST.model };
+  const claude = { provider: SUBSCRIPTION.provider, model: SUBSCRIPTION.model };
+  const config = { origin: "config.yaml", subscribable: true };
+  const blocked = providerStates(pool([limited(RESET)], []), NOW, true);
+  const record = { before: model, written: [claude] };
+  // 토큰을 받지 못한 자리는 Claude 로 바꾸지 않는다
+  assert.deepEqual(
+    routeConfigModels(
+      {
+        "config.yaml": { ...config, model },
+        group: { ...config, model, subscribable: false },
+      },
+      {},
+      blocked,
+      false,
+    ),
+    { models: { "config.yaml": claude }, replaced: { "config.yaml": record } },
+  );
+  // 바꾼 동안 만든 자리는 기록이 없어도 물려받은 파일의 원래 모델로 되돌린다
+  assert.deepEqual(
+    routeConfigModels(
+      { later: { ...config, model: claude } },
+      { "config.yaml": record },
+      providerStates(pool([{}], []), NOW, true),
+      false,
+    ),
+    { models: { later: model }, replaced: {} },
+  );
+  // 이름만 있는 기본 제공자는 단계표가 비었을 때만 바꾼다
+  const unselected = { provider: "fos-unselected", model: "fos-unselected" };
+  for (const empty of [true, false])
+    assert.deepEqual(
+      routeConfigModels(
+        { agent: { ...config, model: unselected } },
+        {},
+        providerStates(pool([{}], []), NOW),
+        empty,
+      ).models,
+      empty ? { agent: model } : {},
+    );
 });
 
 test("Hermes 설정은 최상위 model 절의 provider 와 모델만 바꾼다", () => {

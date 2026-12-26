@@ -131,7 +131,7 @@ export type Replaced = {
 /** 비운 단계다. 고른 단계가 비면 Control Plane 이 채운 단계의 모델을, 모두 비면 profile 의 실제 기본 모델을 적어 보낸다. */
 const EMPTY: Model = { provider: "", model: "" };
 
-export const same = (a: Model, b: Model) =>
+const same = (a: Model, b: Model) =>
   a.provider === b.provider && a.model === b.model;
 
 export const UNSELECTED = "fos-unselected";
@@ -140,7 +140,7 @@ export const UNSELECTED = "fos-unselected";
  * 설정 틀의 이름만 있는 기본 제공자다. 공용 provider 를 쓸 수 있고 단계표에 모델이 있으면 실행마다 그 모델을 보내므로 그대로 둔다.
  * 단계표가 비었으면 Control Plane 이 이 자리의 모델을 찾으므로 쓸 수 있는 모델로 바꿀 대상이다.
  */
-export function unselectedState(
+function unselectedState(
   states: Map<string, ProviderState>,
   emptyTiers: boolean,
 ): ProviderState {
@@ -232,6 +232,49 @@ export function routeTiers(
       : { tier, ...routed.model, reasoningEffort: effort };
   });
   return { tiers: next, replaced: kept, changed };
+}
+
+/** Hermes 설정 파일 하나에서 모델을 정하는 데 드는 값이다. */
+export type ConfigModel = {
+  model: Model;
+  /** 이 파일의 기록이 없을 때 원래 모델을 찾을 파일의 이름이다. 바꾼 동안 만든 profile 은 그 파일의 바꾼 모델을 물려받는다. */
+  origin: string;
+  /** Claude 구독으로 바꿔도 되는지다. */
+  subscribable: boolean;
+};
+
+/**
+ * 설정 파일마다 모델을 정한다. `models` 에는 바꿀 파일만 담는다. `emptyTiers` 는 그룹 단계표에 모델이 하나도 없는지다.
+ * 토큰을 받지 못한 profile 은 Claude 로 바꾸지 않는다. root 에서 물려받았으면 원래 모델을 쓸 수 있을 때 돌린다.
+ * 쓸 수 없는 모델로 돌리면, 토큰이 몇 초 뒤에 오는 새 에이전트의 첫 실행이 로그인 없는 계정으로 가서 실패한다.
+ */
+export function routeConfigModels(
+  configs: Record<string, ConfigModel>,
+  replaced: Record<string, Replaced>,
+  states: Map<string, ProviderState>,
+  emptyTiers: boolean,
+): { models: Record<string, Model>; replaced: Record<string, Replaced> } {
+  const all = new Map(states).set(
+    UNSELECTED,
+    unselectedState(states, emptyTiers),
+  );
+  const unsubscribed = new Map(all).set(SUBSCRIPTION.provider, {
+    kind: "login",
+  });
+  const models: Record<string, Model> = {};
+  const kept: Record<string, Replaced> = {};
+  for (const [name, { model, origin, subscribable }] of Object.entries(
+    configs,
+  )) {
+    const routed = routeModel(
+      model,
+      replaced[name] ?? replaced[origin],
+      subscribable ? all : unsubscribed,
+    );
+    if (routed.replaced) kept[name] = routed.replaced;
+    if (!same(routed.model, model)) models[name] = routed.model;
+  }
+  return { models, replaced: kept };
 }
 
 /**

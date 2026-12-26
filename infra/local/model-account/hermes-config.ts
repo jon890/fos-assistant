@@ -2,16 +2,14 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { SUBSCRIPTION, readyForSubscription } from "./personal-subscription.ts";
+import { readyForSubscription } from "./personal-subscription.ts";
 import {
   UNSELECTED,
   pending,
-  routeModel,
-  same,
-  unselectedState,
+  routeConfigModels,
+  type ConfigModel,
   type Model,
   type ProviderState,
-  type Replaced,
 } from "./provider-route.ts";
 import { type RouteState } from "./route-state.ts";
 
@@ -76,37 +74,38 @@ export function routeConfigs(
   save: () => void,
   write: ConfigWriter,
 ): void {
-  const all = new Map(states).set(
-    UNSELECTED,
-    unselectedState(states, emptyTiers),
-  );
-  const kept: Record<string, Replaced> = {};
-  const texts: Record<string, ConfigChange> = {};
+  const texts: Record<string, string> = {};
+  const configs: Record<string, ConfigModel> = {};
   for (const name of configFiles(hermesHome)) {
     const text = readFileSync(join(hermesHome, name), "utf-8");
-    const current = readModelSection(text);
-    if (!current) continue;
-    // 바꾼 동안 만든 profile 은 바꾼 틀의 모델을 받는다. 틀의 원래 값으로 되돌려야 한다. 틀에서 온 설정에는 이름만 있는
-    // 제공자의 선언이 남는다. 그 선언이 없는 옛 profile 은 root 설정을 물려받은 것이다
-    const origin = text.includes(UNSELECTED) ? PROFILE_TEMPLATE : "config.yaml";
-    const record = state.files[name] ?? state.files[origin];
-    // 토큰을 받지 못한 profile 은 Claude 로 바꾸지 않는다. root 에서 물려받았으면 원래 모델을 쓸 수 있을 때 돌린다.
-    // 쓸 수 없는 모델로 돌리면, 토큰이 몇 초 뒤에 오는 새 에이전트의 첫 실행이 로그인 없는 계정으로 가서 실패한다.
-    // 틀은 토큰을 받는 자리가 아니라 Claude 로도 바꾼다. 그래야 새 비공개 에이전트가 감시의 다음 주기를 기다리지 않는다
-    const routed = routeModel(
-      current,
-      record,
-      name === PROFILE_TEMPLATE || readyForSubscription(hermesHome, name)
-        ? all
-        : new Map(all).set(SUBSCRIPTION.provider, { kind: "login" }),
-    );
-    if (routed.replaced) kept[name] = routed.replaced;
-    if (same(routed.model, current)) continue;
-    texts[name] = { from: text, to: withModelSection(text, routed.model) };
+    const model = readModelSection(text);
+    if (!model) continue;
+    texts[name] = text;
+    configs[name] = {
+      model,
+      // 바꾼 동안 만든 profile 은 바꾼 틀의 모델을 받는다. 틀의 원래 값으로 되돌려야 한다. 틀에서 온 설정에는 이름만 있는
+      // 제공자의 선언이 남는다. 그 선언이 없는 옛 profile 은 root 설정을 물려받은 것이다
+      origin: text.includes(UNSELECTED) ? PROFILE_TEMPLATE : "config.yaml",
+      // 틀은 토큰을 받는 자리가 아니라 Claude 로도 바꾼다. 그래야 새 비공개 에이전트가 감시의 다음 주기를 기다리지 않는다
+      subscribable:
+        name === PROFILE_TEMPLATE || readyForSubscription(hermesHome, name),
+    };
   }
-  state.files = pending(state.files, kept);
+  const { models, replaced } = routeConfigModels(
+    configs,
+    state.files,
+    states,
+    emptyTiers,
+  );
+  const changes: Record<string, ConfigChange> = {};
+  for (const [name, model] of Object.entries(models))
+    changes[name] = {
+      from: texts[name],
+      to: withModelSection(texts[name], model),
+    };
+  state.files = pending(state.files, replaced);
   save();
-  if (Object.keys(texts).length > 0) write(texts);
-  state.files = kept;
+  if (Object.keys(changes).length > 0) write(changes);
+  state.files = replaced;
   save();
 }
