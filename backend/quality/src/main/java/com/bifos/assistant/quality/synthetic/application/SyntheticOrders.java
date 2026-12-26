@@ -5,6 +5,8 @@ import com.bifos.assistant.quality.expect.domain.ExpectKeys;
 import com.bifos.assistant.quality.expect.domain.SyntheticOrder;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.mcp.application.McpBrowserActPlan;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.SyntheticBrowser;
@@ -58,6 +60,7 @@ public class SyntheticOrders implements SyntheticBrowser {
     private final Clock clock;
     private final ServicePlaybooks books;
     private final ExecutionContextSourceRepository reads;
+    private final McpBrowserTabDefinitions resources;
     private final Map<Scope, Session> active = new ConcurrentHashMap<>();
 
 
@@ -286,7 +289,10 @@ public class SyntheticOrders implements SyntheticBrowser {
                 if (handoff) {
                     entry.handed = result.path("order");
                 }
-                return McpToolService.success(ExternalData.wrap(JSON.writeValueAsString(result)));
+                String told = ExternalData.wrap(JSON.writeValueAsString(result));
+                // 진짜 읽기와 같은 안내다. 서버의 글이라 외부 데이터로 감싼 화면 밖에 둔다
+                return McpToolService.success(steps.isEmpty() && result.path("payment_handoff_required").asBoolean(false)
+                    ? McpBrowserActPlan.paymentScreen(resources, false) + "\n" + told : told);
             } catch (RuntimeException ex) {
                 entry.failed = true;
                 return unavailable();

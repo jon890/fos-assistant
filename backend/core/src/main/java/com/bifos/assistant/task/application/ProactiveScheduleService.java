@@ -27,6 +27,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,14 +63,21 @@ public class ProactiveScheduleService {
     }
 
 
+    /**
+     * 켜짐과 시각을 바꾼다. 줄이 없으면 만든다. 같은 사용자가 첫 설정을 동시에 두 번 저장하면 유일 색인이 하나만 남긴다.
+     *
+     * @throws ApiException 첫 설정이 겹쳐 졌으면 {@code AGENT_BUSY}
+     */
     @Transactional
     public ProactiveSchedule update(CurrentUser user, String agentCode, boolean enabled, String time, String timeZone) {
         ZoneId zone = serviceTime.zone();
         TaskSchedule.requireServiceZone(timeZone, zone);
         Agent agent = enabled ? agents.requireStartable(user, agentCode) : agents.requireReadable(user, agentCode);
         LocalTime localTime = parseTime(time);
-        Task task = tasks.findByOwnerUserIdAndAgentIdAndKindForUpdate(user.id(), agent.id(), TaskKind.CHECK)
-            .orElse(null);
+        // 줄이 있을 때만 잠근다. 없는 줄을 잠그면 MySQL 이 빈 자리를 잠가, 첫 작업을 만드는 다른 사용자와 교착한다.
+        Task task = tasks.existsByOwnerUserIdAndAgentIdAndKind(user.id(), agent.id(), TaskKind.CHECK)
+            ? tasks.findByOwnerUserIdAndAgentIdAndKindForUpdate(user.id(), agent.id(), TaskKind.CHECK).orElse(null)
+            : null;
         Instant now = clock.instant();
         String cron = cron(localTime);
         Instant next = TaskSchedule.nextAfter(TaskSchedule.parseCron(cron), zone, now);
@@ -88,7 +96,20 @@ public class ProactiveScheduleService {
         } else {
             task.changeCheckEnabled(false);
         }
-        return view(user, agent, tasks.save(task), checkedBlockers);
+        return view(user, agent, save(task), checkedBlockers);
+    }
+
+
+    private Task save(Task task) {
+        if (task.id() != null) {
+            return tasks.save(task);
+        }
+        try {
+            return tasks.saveAndFlush(task);
+        } catch (DataIntegrityViolationException ex) {
+            // 같은 사용자의 다른 요청이 첫 줄을 먼저 만들었다
+            throw new ApiException(ErrorCode.AGENT_BUSY, "the proactive check schedule is being updated");
+        }
     }
 
 

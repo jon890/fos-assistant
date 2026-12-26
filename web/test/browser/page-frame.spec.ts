@@ -54,12 +54,13 @@ async function measure(page: Page, screen: (typeof SCREENS)[number]) {
       `${screen.title} 에 한 줄 설명이 없다`,
     ).toBeVisible();
   }
-  const title = await boxOf(page, "h1");
-  const body = await boxOf(page, '[data-slot="page-body"]');
+  // 불러오는 중에도 같은 제목이 단추 없이 보인다. 단추가 뜬 뒤에 재야 같은 화면의 자리를 견준다
   const actionSlot = frame(page).locator('[data-slot="page-action"]');
   await expect(actionSlot, `${screen.title} 의 주 단추 자리`).toHaveCount(
     screen.action ? 1 : 0,
   );
+  const title = await boxOf(page, "h1");
+  const body = await boxOf(page, '[data-slot="page-body"]');
   const action = screen.action
     ? await boxOf(page, '[data-slot="page-action"]')
     : null;

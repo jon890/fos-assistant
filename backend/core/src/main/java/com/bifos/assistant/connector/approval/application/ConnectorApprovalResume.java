@@ -72,7 +72,6 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     static final String NONE = ToolFailureText.askUser("이 대화에 이어 갈 승인이 없다. 승인이 이미 끝났거나 이어 갈 수 있는 시간이 지났다."
         + " 사용자가 여전히 원하면 처음처럼 준비해 새 승인을 받는다.").text();
     static final String NOT_YET = ToolFailureText.askUser("사용자가 아직 넘기기 카드의 「다 했어요」를 누르지 않았다. 입력창의 답으로는 이어 가지 않는다. 사용자에게 카드의 「화면 열기」 로 마친 뒤 카드의 「다 했어요」를 눌러 달라고 하고, 누른 뒤 다시 부른다.").text();
-    static final String HELD = ToolFailureText.askUser("사용자가 브라우저 화면을 직접 쓰고 있어 이어 가지 않았다. 사용자가 「돌려주기」를 누르고 넘기기 카드의 「다 했어요」를 누른 뒤 다시 부른다.").text();
     /** 끝낸 줄의 결과를 뒤에 붙일 때 쓰는 앞글이다. 뒤에 붙는 복구 안내(ADR-092)는 끝 줄 규칙의 대상이 아니다(docs/features/agent/tool-fallback/design.md 의 DECISION2). */
     static final String ENDED_LEAD = "이어 가지 못하고 승인을 끝냈다. 다시 하려면 처음처럼 준비해 새 승인을 받는다.";
     static final String ENDED = ToolFailureText.askUser(ENDED_LEAD).text();
@@ -202,9 +201,6 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             || agent && stuckOpen(waiting) && !repliedSince(user.id(), conversationId, waiting.handoff().at())) {
             return agent ? NOT_ANSWERED : NOT_YET;
         }
-        if (browsers.taken(user.id())) {
-            return HELD;
-        }
         Prepared prepared;
         try {
             prepared = prepare(actionId);
@@ -241,7 +237,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
 
     /**
      * 저장한 로그인으로 다시 로그인을 마친 기다림을 같은 승인으로 이어 간다(in-chat-login 설계 「PR3 승인한 주문서 채우기」). 「사람이 「다 했어요」 로
-     * 닫았어야 한다」 대신 열린 {@code LOGIN} 넘기기를 잠근 줄에서 {@code RELOGGED} 로 닫으며 이어 간다. 수명, 같은 브라우저, 사람 잠금, 연결 확인과
+     * 닫았어야 한다」 대신 열린 {@code LOGIN} 넘기기를 잠근 줄에서 {@code RELOGGED} 로 닫으며 이어 간다. 수명, 같은 브라우저, 연결 확인과
      * 행 잠금 아래 한 번만 전이하는 것은 사람의 이어 가기와 같다. 기다리는 도구가 없으므로 결과는 자동 turn 으로 전한다. 트랜잭션 밖에서 부른다.
      */
     public ReloggedResume resumeRelogged(Long userId, UUID actionId) {
@@ -257,9 +253,6 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         Long conversationId = waiting.conversationId();
         if (waiting.handoff().tab() == null || !waiting.expiresAt().isAfter(clock.instant()) || !browsers.runningSince(userId, waiting.waiting().since())) {
             return endLocked(userId, actionId, clock.instant(), false) ? ReloggedResume.ENDED : ReloggedResume.KEPT;
-        }
-        if (browsers.taken(userId)) {
-            return ReloggedResume.KEPT;
         }
         Prepared prepared;
         try {

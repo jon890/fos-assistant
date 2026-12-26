@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.mediaobservation.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
@@ -35,8 +36,6 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class McpMediaObservationTools {
     private final RunRetryBudget retries = new RunRetryBudget();
-    public static final String LIST = "list_media_observations";
-    public static final String RECORD = "record_media_observation";
     private final MediaObservationPages pages;
     private final MediaObservationService observations;
     private final MediaObservationInputReader reader;
@@ -44,9 +43,9 @@ public class McpMediaObservationTools {
     private final ServiceTimeJson json;
 
 
-    @McpTool(name = LIST, order = 120, lead = "List the photo observations recorded in this conversation.", rules = McpToolRule.RETRYABLE)
+    @McpTool(name = McpToolName.LIST_MEDIA_OBSERVATIONS, order = 120, lead = "List the photo observations recorded in this conversation.", rules = McpToolRule.RETRYABLE)
     public McpToolResult list(McpCaller caller, MediaObservationListArguments arguments) {
-        return guarded(caller, LIST, () -> {
+        return guarded(caller, McpToolName.LIST_MEDIA_OBSERVATIONS, () -> {
             if (arguments.afterAssetId() != null) {
                 MediaObservationInputReader.assetId(arguments.afterAssetId());
             }
@@ -56,9 +55,9 @@ public class McpMediaObservationTools {
     }
 
 
-    @McpTool(name = RECORD, order = 130, lead = "Record what you observed in an attached photo.", rules = McpToolRule.RETRYABLE)
+    @McpTool(name = McpToolName.RECORD_MEDIA_OBSERVATION, order = 130, lead = "Record what you observed in an attached photo.", rules = McpToolRule.RETRYABLE)
     public McpToolResult record(McpCaller caller, MediaObservationRecordArguments arguments) {
-        return guarded(caller, RECORD, () -> {
+        return guarded(caller, McpToolName.RECORD_MEDIA_OBSERVATION, () -> {
             var source = new ObservationProvenance(
                 ObservationProvenanceKind.MODEL_RESULT,
                 caller.executionId(),
@@ -87,7 +86,7 @@ public class McpMediaObservationTools {
      *
      * @throws McpArgumentsRejected 관찰 본문이나 첨부 번호를 받지 않을 때
      */
-    private McpToolResult guarded(McpCaller caller, String tool, Supplier<Record> action) {
+    private McpToolResult guarded(McpCaller caller, McpToolName tool, Supplier<Record> action) {
         try {
             guard.requireCurrent(caller);
             Record result = action.get();

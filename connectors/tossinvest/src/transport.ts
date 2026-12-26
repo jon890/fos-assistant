@@ -1,5 +1,5 @@
 import { RESPONSE_MAX_BYTES } from "./constants.ts";
-import { errorClass } from "../../mcp-errors.ts";
+import { errorClass } from "../../core/runtime/mcp-errors.ts";
 import { TossinvestError } from "./errors.ts";
 import { isObject } from "./values.ts";
 

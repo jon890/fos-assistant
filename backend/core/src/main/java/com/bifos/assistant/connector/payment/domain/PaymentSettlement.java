@@ -1,0 +1,37 @@
+package com.bifos.assistant.connector.payment.domain;
+
+import java.util.Objects;
+
+/**
+ * 완료로 확인한 결제를 누가 냈는지와 확인한 금액이다. 서버의 기록으로 아는 것만 담는다.
+ *
+ * @param payer 결제를 낸 쪽. 기록으로 가릴 수 없으면 {@code UNKNOWN} 이다
+ * @param submitted 사람이 승인한 대로 비서가 결제를 제출한 기록이 있는가
+ * @param amountKrw 내역에서 이 주문으로 고른 줄의 금액. 내역으로 확인하지 않았거나 금액이 보이지 않으면 null 이다
+ */
+public record PaymentSettlement(Payer payer, boolean submitted, Long amountKrw) {
+
+    public enum Payer {
+        /** 사람이 승인한 대로 비서가 제출했다. */
+        ASSISTANT,
+        /** 사람이 넘겨받은 화면에서 냈다. */
+        PERSON,
+        UNKNOWN
+    }
+
+
+    public PaymentSettlement {
+        Objects.requireNonNull(payer);
+    }
+
+
+    /** 결과를 사용자에게 전하는 비서가 읽는 사실이다. */
+    public String fact() {
+        String seen = amountKrw == null ? "" : " 내역에서 확인한 금액은 " + String.format("%,d", amountKrw) + "원이다.";
+        return switch (payer) {
+            case ASSISTANT -> "사람이 승인한 대로 비서가 제출한 결제다.";
+            case PERSON -> "사람이 넘겨받은 화면에서 낸 결제고, 비서가 제출한 결제가 아니다.";
+            case UNKNOWN -> (submitted ? "비서가 결제를 제출한 기록은 있지만, " : "") + "이 주문을 비서가 냈는지 사람이 냈는지는 기록으로 알 수 없다. 짐작해서 전하지 않는다.";
+        } + seen;
+    }
+}

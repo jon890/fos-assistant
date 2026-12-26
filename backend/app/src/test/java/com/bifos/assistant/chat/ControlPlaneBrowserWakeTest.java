@@ -171,7 +171,7 @@ class ControlPlaneBrowserWakeTest {
     void otherLinesLeaveNoticeOnly() {
         changed(line("REJECTED", null, null, chief.id(), root.id()));
         changed(line("EXPIRED", null, null, chief.id(), root.id()));
-        changed(line("FAILED", "직접 쓰고 계신 브라우저를 돌려준 뒤 다시 부탁해 주세요", "human_held", chief.id(), root.id()));
+        changed(line("FAILED", "직접 쓰고 계신 화면의 카드를 마친 뒤 다시 부탁해 주세요", "human_held", chief.id(), root.id()));
         changed(line("FAILED", "직접 하시겠다고 해서 조작 1개까지 하고 멈췄어요", "taken_over", chief.id(), root.id()));
         UUID handed = line("SUCCEEDED", "조작 1개를 했어요. 마지막 단추는 직접 눌러 주세요", null, chief.id(), root.id());
         jdbc.update("UPDATE connector_action SET handoff_need = 'HUMAN_STEP', handoff_tab = 'T1', handoff_at = CURRENT_TIMESTAMP(6) WHERE public_id = ?",
@@ -184,7 +184,7 @@ class ControlPlaneBrowserWakeTest {
 
         assertThat(stub().received()).isEmpty();
         assertThat(history()).extracting(ChatMessage::role).containsOnly(MessageRole.SYSTEM);
-        assertThat(history()).extracting(ChatMessage::content).contains("직접 쓰고 계신 브라우저를 돌려준 뒤 다시 부탁해 주세요",
+        assertThat(history()).extracting(ChatMessage::content).contains("직접 쓰고 계신 화면의 카드를 마친 뒤 다시 부탁해 주세요",
             "조작 1개를 했어요. 마지막 단추는 직접 눌러 주세요", "조작 2개를 했어요");
         assertThat(history()).hasSize(6);
     }

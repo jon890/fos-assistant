@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
@@ -67,6 +68,14 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
         return ResponseEntity.status(ErrorCode.VALIDATION_FAILED.status())
             .body(ErrorCode.VALIDATION_FAILED.response(ex.getName() + " has an invalid format"));
+    }
+
+
+    /** 꼭 있어야 하는 요청 인자가 없는 요청을 입력 오류로 돌려준다. 카드 번호 없이 원격 화면을 여는 요청이 그 예다. 그대로 두면 500 으로 끝난다. */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> handleMissingParameter(MissingServletRequestParameterException ex) {
+        return ResponseEntity.status(ErrorCode.VALIDATION_FAILED.status())
+            .body(ErrorCode.VALIDATION_FAILED.response(ex.getParameterName() + " is required"));
     }
 
 

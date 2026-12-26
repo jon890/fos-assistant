@@ -7,10 +7,7 @@ import {
   failActivity,
   fromTree,
 } from "../../src/components/chat/activity/activity-state.ts";
-import {
-  giveBackKey,
-  heldWaitOf,
-} from "../../src/components/chat/activity/activity-browser-wait.ts";
+import { heldWaitOf } from "../../src/components/chat/activity/activity-browser-wait.ts";
 import {
   activityOutcome,
   activityUses,
@@ -770,45 +767,7 @@ test("답 중 글 판단 줄은 도우미가 아니라 대화의 작업 과정�
   assert.deepEqual(states(fromTree(tree)), ["tool:검색:unfinished"]);
 });
 
-test("사람이 브라우저를 쥐어 기다리는 browser_turn_wait 줄이 마지막이면 그 줄에 돌려주기를 붙이고, 다음 줄이 생기거나 다른 작업을 기다리면 붙이지 않는다", () => {
-  const wait = "mcp__fos__browser_turn_wait";
-  let state = applyChatEvent(emptyActivity(0), {
-    type: "tool",
-    toolName: wait,
-    phase: "started",
-  });
-  state = applyChatEvent(state, {
-    type: "tool",
-    toolName: wait,
-    phase: "completed",
-    detail: "브라우저를 돌려주시면 이어 할게요",
-    detailKind: "browser_human",
-  });
-  assert.equal(state.items[0]!.detailKind, "browser_human");
-  assert.equal(giveBackKey(state.items), state.items[0]!.key);
-
-  const next = applyChatEvent(state, {
-    type: "tool",
-    toolName: "mcp__fos__browser_page_read",
-    phase: "started",
-  });
-  assert.equal(giveBackKey(next.items), null);
-
-  let other = applyChatEvent(emptyActivity(0), {
-    type: "tool",
-    toolName: wait,
-    phase: "started",
-  });
-  other = applyChatEvent(other, {
-    type: "tool",
-    toolName: wait,
-    phase: "completed",
-    detailKind: "browser_other",
-  });
-  assert.equal(giveBackKey(other.items), null);
-});
-
-test("다른 작업이 확인을 기다리며 브라우저를 붙잡아 기다리는 줄이 마지막이면 돌려주기 없이 그 대화를 알려 주고, 열 수 없는 대화면 대화가 비어 있다", () => {
+test("다른 작업이 확인을 기다리며 브라우저를 붙잡아 기다리는 줄이 마지막이면 그 대화를 알려 주고, 열 수 없는 대화면 대화가 비어 있다", () => {
   const wait = "mcp__fos__browser_turn_wait";
   const chat = "0190f5b4-0000-7000-8000-0000000000aa";
   let state = applyChatEvent(emptyActivity(0), {
@@ -823,7 +782,6 @@ test("다른 작업이 확인을 기다리며 브라우저를 붙잡아 기다�
     detailKind: "browser_held",
     detailConversationId: chat,
   });
-  assert.equal(giveBackKey(state.items), null);
   assert.deepEqual(heldWaitOf(state.items), {
     key: state.items[0]!.key,
     conversationId: chat,

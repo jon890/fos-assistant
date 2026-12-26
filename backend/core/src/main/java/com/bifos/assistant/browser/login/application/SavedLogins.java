@@ -182,8 +182,18 @@ public class SavedLogins implements BrowserStartupCookies {
 
     /** {@code since} 뒤에 그 사이트의 저장한 로그인으로 로그인을 마쳤는가. 값을 풀지 않고 사이트 기록의 마지막 시각만 본다. */
     public boolean usedSince(Long userId, String site, Instant since) {
-        return repository.findByUserIdAndSite(userId, LoginSites.key(site)).stream().flatMap(row -> row.readHistory().days().stream())
-            .anyMatch(day -> day.kind() == SavedLoginEvent.USED && day.lastAt().isAfter(since));
+        return repository.findByUserIdAndSite(userId, LoginSites.key(site)).stream().anyMatch(row -> usedSince(row, since));
+    }
+
+
+    /** {@code since} 뒤에 어느 사이트든 저장한 로그인으로 로그인을 마쳤는가. */
+    public boolean usedSince(Long userId, Instant since) {
+        return repository.findByUserIdOrderBySiteAsc(userId).stream().anyMatch(row -> usedSince(row, since));
+    }
+
+
+    private static boolean usedSince(BrowserSavedLogin row, Instant since) {
+        return row.readHistory().days().stream().anyMatch(day -> day.kind() == SavedLoginEvent.USED && day.lastAt().isAfter(since));
     }
 
 
@@ -414,26 +424,26 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    /** 사이트의 그 종류 줄의 「저장과 자동 다시 로그인」 스위치를 바꾼다. 기능이 꺼져도 된다. */
-    public void setEnabled(Long userId, SavedLoginKind kind, String site, boolean enabled) {
-        change(userId, kind, site, row -> row.changeEnabled(enabled));
+    /** 사이트의 로그인 줄의 「저장과 자동 다시 로그인」 스위치를 바꾼다. 기능이 꺼져도 된다. */
+    public void setEnabled(Long userId, String site, boolean enabled) {
+        change(userId, SavedLoginKind.LOGIN, site, row -> row.changeEnabled(enabled));
     }
 
 
-    /** 사람이 브라우저를 쥐었거나 해당 사이트에 로그인 중이면 거절한다. 그 밖에는 저장값을 지우고 쿠키 삭제를 예약한다. */
-    public void delete(Long userId, SavedLoginKind kind, String site) {
+    /** 해당 사이트에 로그인 중이면 거절한다. 그 밖에는 저장값을 지우고 쿠키 삭제를 예약한다. */
+    public void delete(Long userId, String site) {
         loginHold.exclusive(userId, () -> {
-            disconnect(userId, kind, site);
+            disconnect(userId, site);
             return null;
         });
     }
 
 
-    private void disconnect(Long userId, SavedLoginKind kind, String site) {
+    private void disconnect(Long userId, String site) {
         Instant now = clock.instant();
         Optional<UserBrowser> browser = browsers.findByUserId(userId);
-        BrowserSavedLogin saved = change(userId, kind, site, row -> {
-            if (browser.filter(UserBrowser::heldByHuman).isPresent() || loginHold.held(userId, row.site())) {
+        BrowserSavedLogin saved = change(userId, SavedLoginKind.LOGIN, site, row -> {
+            if (loginHold.held(userId, row.site())) {
                 throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "지금은 끊을 수 없어요. 잠시 뒤 다시 해 주세요.");
             }
             row.disconnect(now, browser.isPresent());

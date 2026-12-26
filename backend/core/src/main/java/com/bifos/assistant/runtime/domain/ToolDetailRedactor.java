@@ -263,8 +263,10 @@ public final class ToolDetailRedactor {
      * 아니라 그 값이 닫히는 줄까지만 가린다. 한 줄 때문에 다른 대상까지 사라지지 않게 한다.
      */
     public static String redactLines(String text) {
+        // 이름 붙은 값의 규칙은 U+2028 같은 줄바꿈을 값의 일부로 읽는다. 줄을 나누는 기준과 맞춘다.
+        String lines = text.replaceAll("\\R", "\n");
         return SecretContentRedactor.redactAssignments(
-            SecretContentRedactor.hideStructuredValues(SecretTokenShapes.redactText(text, SecretTokenShapes.KEEP_IDENTIFIERS)));
+            SecretContentRedactor.hideStructuredValues(SecretTokenShapes.redactText(lines, SecretTokenShapes.KEEP_IDENTIFIERS)));
     }
 
 

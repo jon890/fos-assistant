@@ -17,8 +17,9 @@ import tools.jackson.databind.JsonNode;
 public record StepsRequest(List<WorkStep> steps, @Nullable Long workId, @Nullable String title, boolean withUserMessage) {
 
 
-    private static final Set<String> FIELDS = Set.of("preview", "steps", "work_id", "title", "with_user_message");
-    private static final Set<String> STEP_FIELDS = Set.of("purchase_scope", "purchase_sites", "key", "name", "agent_code", "task", "after", "replaces", "model_tier");
+    /** 계획 칸은 비었을 때만 여기로 온다. 값이 있으면 계획으로 읽는다. */
+    private static final Set<String> FIELDS = Set.of("preview", "plan_only", "questions", "known", "steps", "work_id", "title", "with_user_message");
+    private static final Set<String> STEP_FIELDS = Set.of("purchase_scope", "purchase_sites", "key", "name", "summary", "agent_code", "task", "after", "replaces", "model_tier");
 
     /** @throws McpArgumentsRejected 모르는 칸이나 틀린 모양일 때 */
     public static StepsRequest of(AgentDelegateStepsArguments arguments) {

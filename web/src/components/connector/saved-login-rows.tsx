@@ -12,33 +12,23 @@ import { describeFailure } from "@/components/error-message";
 import { formatWhen } from "@/lib/format";
 import {
   deleteSavedLogin,
-  savedLoginKey,
-  savedLoginTitle,
   providerMethod,
   savedLoginStatusView,
   setSavedLoginEnabled,
   setSavedLoginMethod,
   type SavedLoginGuide as Guide,
   type SavedLoginItem,
-  type SavedLoginKind,
   type SavedLoginList,
 } from "@/lib/saved-logins";
 import { cn } from "@/lib/utils";
 import { useGuideRefresh } from "./use-guide-refresh";
-import {
-  EnabledSwitch,
-  IdentityRows,
-  RecentHistory,
-  SiteName,
-  type RowRef,
-} from "./saved-login-parts";
+import { EnabledSwitch, RecentHistory, SiteName } from "./saved-login-parts";
 
 const SEND_FAILED = "요청을 보내지 못했어요. 잠시 뒤 다시 해 주세요.";
 const BUSY = "지금은 끊을 수 없어요. 잠시 뒤 다시 해 주세요.";
 
 type ConfirmDisconnect = {
   site: string;
-  kind: SavedLoginKind;
   title: string;
   retry: boolean;
 };
@@ -46,9 +36,7 @@ type ConfirmDisconnect = {
 /**
  * 「외부 서비스 연결」 화면의 저장한 로그인 줄과 「지운 로그인의 기록」 이다. 목록은 화면이 읽어 넘기고, 바꾼 목록은 `onList` 로 돌려준다.
  * 「끊기」 는 저장한 값과 그 사이트의 쿠키를 함께 지운다(chat-service-connection design 「PR3 연결 관리 화면」). 줄을 누르면 아이디와
- * 저장한 때, 스위치, 최근 기록이 펼쳐진다. 비밀번호는 어디에도 없다. 간편인증 줄(「○○ 간편인증」)은 이름, 휴대폰 뒤 네 자리, 인증 앱을 보이고
- * 주민등록번호 뒷자리는 어디에도 없다. 같은 사이트에 두 줄이 함께 있을 수 있어 스위치와 끊기는 줄의 종류(`kind`)로 그 줄만 바꾼다
- * (같은 설계 「PR8 본인 정보 저장」).
+ * 저장한 때, 스위치, 최근 기록이 펼쳐진다. 비밀번호는 어디에도 없다.
  */
 export function SavedLoginSection({
   list,
@@ -63,7 +51,7 @@ export function SavedLoginSection({
   showDeleted: boolean;
   onList(next: SavedLoginList): void;
   /** 펼친 줄의 설명만 바꾼다. 다른 줄과 스위치 값은 건드리지 않는다 */
-  onGuide(key: string, guide: Guide): void;
+  onGuide(site: string, guide: Guide): void;
   /** 서버가 일을 반쯤 하고 실패했을 때 목록을 다시 읽는다 */
   onReload(): void;
 }) {
@@ -73,11 +61,11 @@ export function SavedLoginSection({
   const guides = useGuideRefresh(onGuide);
 
   /** 스위치와 끊기는 바뀐 목록을 돌려준다. */
-  async function change(row: RowRef, request: () => Promise<Response>) {
+  async function change(site: string, request: () => Promise<Response>) {
     // 응답이 목록 전체를 바꾸므로 한 번에 하나만 보낸다. 늦게 온 응답이 다른 사이트의 바뀐 값을 되돌리지 않게 한다
     if (pending !== null) return;
     guides.invalidate();
-    setPending(savedLoginKey(row));
+    setPending(site);
     setError(null);
     try {
       const response = await request();
@@ -95,13 +83,11 @@ export function SavedLoginSection({
     setPending(null);
   }
 
-  const toggle = (row: RowRef, enabled: boolean) =>
-    void change(row, () => setSavedLoginEnabled(row.site, enabled, row.kind));
+  const toggle = (site: string, enabled: boolean) =>
+    void change(site, () => setSavedLoginEnabled(site, enabled));
   // 등급 구역 뒤에 서비스 이름 순으로 둔다(design 「PR3 연결 관리 화면」)
   const items = showItems
-    ? [...list.items].sort((a, b) =>
-        savedLoginTitle(a).localeCompare(savedLoginTitle(b), "ko"),
-      )
+    ? [...list.items].sort((a, b) => a.siteName.localeCompare(b.siteName, "ko"))
     : [];
   const deleted = showDeleted ? list.deleted : [];
   if (items.length === 0 && deleted.length === 0 && !error) return null;
@@ -121,23 +107,20 @@ export function SavedLoginSection({
           <ul className="space-y-3">
             {items.map((item) => (
               <SavedLoginRow
-                key={savedLoginKey(item)}
+                key={item.site}
                 item={item}
                 pending={pending}
                 onToggle={toggle}
-                onExpand={() => void guides.refresh(item)}
+                onExpand={() => void guides.refresh(item.site)}
                 onDisconnect={() =>
                   setConfirming({
                     site: item.site,
-                    kind: item.kind,
-                    title: savedLoginTitle(item),
+                    title: item.siteName,
                     retry: false,
                   })
                 }
                 onMethod={(site, method) =>
-                  void change({ site, kind: "LOGIN" }, () =>
-                    setSavedLoginMethod(site, method),
-                  )
+                  void change(site, () => setSavedLoginMethod(site, method))
                 }
               />
             ))}
@@ -157,8 +140,7 @@ export function SavedLoginSection({
           onRetry={(item) =>
             setConfirming({
               site: item.site,
-              kind: item.kind,
-              title: savedLoginTitle(item),
+              title: item.siteName,
               retry: true,
             })
           }
@@ -174,17 +156,15 @@ export function SavedLoginSection({
           description={`${
             confirming.retry
               ? "비서 브라우저에서 이 사이트의 쿠키를 다시 지워요."
-              : confirming.kind === "SIMPLE_AUTH"
-                ? "저장한 본인 정보를 지우고 비서 브라우저에서 이 사이트의 쿠키를 지워 로그아웃해요."
-                : "저장한 로그인 정보를 지우고 비서 브라우저에서 이 사이트의 쿠키를 지워 로그아웃해요."
+              : "저장한 로그인 정보를 지우고 비서 브라우저에서 이 사이트의 쿠키를 지워 로그아웃해요."
           } 브라우저가 꺼져 있으면 다음에 켤 때 쿠키를 지워요. 비서 브라우저가 지울 수 없는 쿠키는 남을 수 있어요.`}
           confirmLabel={confirming.retry ? "다시 지우기" : "끊기"}
           busyLabel={confirming.retry ? "지우는 중…" : "끊는 중…"}
-          busy={pending === savedLoginKey(confirming)}
+          busy={pending === confirming.site}
           onCancel={() => setConfirming(null)}
           onConfirm={() =>
-            void change(confirming, () =>
-              deleteSavedLogin(confirming.site, confirming.kind),
+            void change(confirming.site, () =>
+              deleteSavedLogin(confirming.site),
             ).then(() => setConfirming(null))
           }
         />
@@ -203,19 +183,16 @@ function SavedLoginRow({
 }: {
   item: SavedLoginItem;
   pending: string | null;
-  onToggle(row: RowRef, enabled: boolean): void;
+  onToggle(site: string, enabled: boolean): void;
   onExpand(): void;
   onDisconnect(): void;
   onMethod(site: string, method: string | null): void;
 }) {
   const [open, setOpen] = useState(false);
   const status = savedLoginStatusView(item);
-  const simpleAuth = item.kind === "SIMPLE_AUTH";
   // 간편 로그인으로 들어온 사이트는 아이디와 비밀번호가 없다
   const methodOnly = item.username === "" && providerMethod(item) !== null;
-  const key = savedLoginKey(item);
-  const title = savedLoginTitle(item);
-  const detailsId = `saved-login-details-${item.kind}-${item.site}`;
+  const detailsId = `saved-login-details-${item.site}`;
   return (
     <li
       data-testid="saved-login"
@@ -232,7 +209,7 @@ function SavedLoginRow({
           }}
           className="touch-area flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          <SiteName site={item.site} siteName={item.siteName} title={title}>
+          <SiteName site={item.site} siteName={item.siteName}>
             <Badge variant={status.variant}>{status.label}</Badge>
           </SiteName>
           <ChevronDown
@@ -248,7 +225,7 @@ function SavedLoginRow({
           size="sm"
           disabled={pending !== null}
           onClick={onDisconnect}
-          aria-label={`${title} 끊기`}
+          aria-label={`${item.siteName} 끊기`}
         >
           끊기
         </Button>
@@ -256,17 +233,13 @@ function SavedLoginRow({
       {open ? (
         <div id={detailsId} className="space-y-2">
           {item.guide ? <SavedLoginGuide guide={item.guide} /> : null}
-          {simpleAuth ? null : (
-            <SavedLoginMethod
-              item={item}
-              locked={pending !== null}
-              onChange={onMethod}
-            />
-          )}
+          <SavedLoginMethod
+            item={item}
+            locked={pending !== null}
+            onChange={onMethod}
+          />
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-            {simpleAuth ? (
-              <IdentityRows identity={item.identity} />
-            ) : methodOnly ? null : (
+            {methodOnly ? null : (
               <>
                 <dt className="text-muted-foreground">아이디</dt>
                 <dd className="break-all">{item.username || "-"}</dd>
@@ -278,14 +251,14 @@ function SavedLoginRow({
             <dd>{item.lastUsedAt ? formatWhen(item.lastUsedAt) : "-"}</dd>
           </dl>
           <EnabledSwitch
-            row={item}
-            title={title}
+            site={item.site}
+            title={item.siteName}
             enabled={item.enabled}
-            busy={pending === key}
+            busy={pending === item.site}
             locked={pending !== null}
             onToggle={onToggle}
           />
-          <RecentHistory history={item.history} kind={item.kind} />
+          <RecentHistory history={item.history} />
         </div>
       ) : null}
     </li>
@@ -300,7 +273,7 @@ function DeletedSavedLogins({
 }: {
   deleted: SavedLoginList["deleted"];
   pending: string | null;
-  onToggle(row: RowRef, enabled: boolean): void;
+  onToggle(site: string, enabled: boolean): void;
   onRetry(item: SavedLoginList["deleted"][number]): void;
 }) {
   return (
@@ -314,24 +287,20 @@ function DeletedSavedLogins({
       <ul className="space-y-3">
         {deleted.map((item) => (
           <li
-            key={savedLoginKey(item)}
+            key={item.site}
             data-testid="deleted-saved-login"
             className="space-y-2"
           >
-            <SiteName
-              site={item.site}
-              siteName={item.siteName}
-              title={savedLoginTitle(item)}
-            />
+            <SiteName site={item.site} siteName={item.siteName} />
             <EnabledSwitch
-              row={item}
-              title={savedLoginTitle(item)}
+              site={item.site}
+              title={item.siteName}
               enabled={item.enabled}
-              busy={pending === savedLoginKey(item)}
+              busy={pending === item.site}
               locked={pending !== null}
               onToggle={onToggle}
             />
-            <RecentHistory history={item.history} kind={item.kind} />
+            <RecentHistory history={item.history} />
             {item.cookieClearPending ? (
               <>
                 <p className="text-sm text-muted-foreground">
@@ -342,7 +311,7 @@ function DeletedSavedLogins({
                   size="sm"
                   disabled={pending !== null}
                   onClick={() => onRetry(item)}
-                  aria-label={`${savedLoginTitle(item)} 쿠키 다시 지우기`}
+                  aria-label={`${item.siteName} 쿠키 다시 지우기`}
                 >
                   다시 지우기
                 </Button>

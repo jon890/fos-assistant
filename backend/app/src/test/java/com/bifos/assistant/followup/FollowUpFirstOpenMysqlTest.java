@@ -15,20 +15,13 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FinishedWorkFixture;
 import com.bifos.assistant.testsupport.MysqlIntegrationTest;
+import com.bifos.assistant.testsupport.TogetherCalls;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -45,7 +38,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class FollowUpFirstOpenMysqlTest {
 
     private static final int ROUNDS = 40;
-    private static final long WAIT_SECONDS = 20;
     private static final String TITLE = "첫 할 일 4182";
 
     @Autowired
@@ -81,13 +73,6 @@ class FollowUpFirstOpenMysqlTest {
     }
 
 
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id IN (SELECT user_id FROM follow_up WHERE title = ?)", TITLE);
-        fixture.cleanup();
-    }
-
-
     @Test
     @DisplayName("두 사용자의 비서가 동시에 첫 할 일을 만들어도 둘 다 한 번에 만든다")
     void opensFirstFollowUpsOfTwoUsers() throws Exception {
@@ -95,7 +80,7 @@ class FollowUpFirstOpenMysqlTest {
             Callable<FollowUpProposalOutcome> first = opening(fixture.user());
             Callable<FollowUpProposalOutcome> second = opening(fixture.user());
 
-            assertThat(together(first, second)).as("%d 번째", round).containsOnly(FollowUpProposalOutcome.OPENED);
+            assertThat(TogetherCalls.answers(first, second)).as("%d 번째", round).containsOnly(FollowUpProposalOutcome.OPENED);
         }
     }
 
@@ -107,7 +92,7 @@ class FollowUpFirstOpenMysqlTest {
             CurrentUser first = fixture.user();
             CurrentUser second = fixture.user();
 
-            assertThat(together(() -> create(first), () -> create(second))).as("%d 번째", round).doesNotHaveDuplicates().hasSize(2);
+            assertThat(TogetherCalls.answers(() -> create(first), () -> create(second))).as("%d 번째", round).doesNotHaveDuplicates().hasSize(2);
         }
     }
 
@@ -118,7 +103,7 @@ class FollowUpFirstOpenMysqlTest {
         for (int round = 0; round < ROUNDS; round++) {
             CurrentUser user = fixture.user();
 
-            assertThat(together(() -> create(user), () -> create(user)).stream().distinct()).as("%d 번째", round).hasSize(1);
+            assertThat(TogetherCalls.answers(() -> create(user), () -> create(user)).stream().distinct()).as("%d 번째", round).hasSize(1);
             assertThat(followUps.list(user)).hasSize(1);
         }
     }
@@ -134,24 +119,5 @@ class FollowUpFirstOpenMysqlTest {
         Conversation room = fixture.room(user, agent, Instant.now());
         AgentExecution run = fixture.root(user, agent, room, Instant.now(), null, ExecutionStatus.RUNNING);
         return () -> requests.openNow(user, room.id(), run.id(), TITLE, null, false);
-    }
-
-
-    private static <T> List<T> together(Callable<T> first, Callable<T> second) throws Exception {
-        CyclicBarrier start = new CyclicBarrier(2);
-        List<T> answers = new ArrayList<>();
-        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
-            List<Future<T>> running = new ArrayList<>();
-            for (Callable<T> call : List.of(first, second)) {
-                running.add(pool.submit(() -> {
-                    start.await(WAIT_SECONDS, TimeUnit.SECONDS);
-                    return call.call();
-                }));
-            }
-            for (Future<T> one : running) {
-                answers.add(one.get(WAIT_SECONDS, TimeUnit.SECONDS));
-            }
-        }
-        return answers;
     }
 }

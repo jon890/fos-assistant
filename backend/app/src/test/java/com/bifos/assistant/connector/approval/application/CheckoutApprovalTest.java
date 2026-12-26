@@ -535,19 +535,13 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("다시 로그인을 마쳤어도 사람이 이미 넘기기를 닫았거나 브라우저를 쥐고 있으면 이어 가지 않는다")
+    @DisplayName("다시 로그인을 마쳤어도 사람이 이미 넘기기를 닫았으면 이어 가지 않는다")
     void reloggedResumeNeedsOpenLoginHandoff() {
         browserRunning();
         var answer = prepare(UUID.randomUUID().toString());
         fill = execution -> CallResult.success(resumable("login"));
         publicApproval.approve(user, answer.actionId(), null, false);
         idle();
-        jdbc.update("update user_browser set human_held_at = ? where user_id = ?", Timestamp.from(clock.instant()), user.id());
-
-        assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ReloggedResume.KEPT);
-        assertThat(action(answer).status()).isEqualTo(ActionStatus.WAITING);
-
-        jdbc.update("update user_browser set human_held_at = null where user_id = ?", user.id());
         handoffs.close(action(answer), false, HandoffOutcome.DONE);
         assertThat(resumes.resumeRelogged(user.id(), answer.actionId())).isEqualTo(ReloggedResume.KEPT);
         assertThat(resumes.resumeRelogged(user.id() + 1_000_000, answer.actionId())).as("남의 줄은 이어 가지 않는다")
@@ -663,19 +657,14 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("사람이 브라우저를 쥐고 있으면 이어 가지 않고 기다림을 그대로 둔다")
-    void heldBrowserDoesNotResume() {
+    @DisplayName("다른 호출이 이미 이어 가는 중이면 다시 채우지 않고 새로 준비하지 말라고 답한다")
+    void runningResumeIsNotRepeated() {
         browserRunning();
         var answer = prepare(UUID.randomUUID().toString());
         fill = execution -> CallResult.success(resumable("login"));
         publicApproval.approve(user, answer.actionId(), null, false);
         Long conversation = action(answer).conversationId();
         handoffs.close(action(answer), false, HandoffOutcome.DONE);
-        jdbc.update("update user_browser set human_held_at = ? where user_id = ?", Timestamp.from(clock.instant()), user.id());
-
-        assertThat(resumes.resume(user, conversation)).isEqualTo(ConnectorApprovalResume.HELD);
-        assertThat(action(answer).status()).isEqualTo(ActionStatus.WAITING);
-        assertThat(fills.get()).isEqualTo(1);
 
         // 다른 호출이 이미 이어 가는 중이면 새로 준비하지 말라고 답한다
         jdbc.update("update connector_action set status = 'EXECUTING', resumed_at = ? where id = ?", Timestamp.from(clock.instant()),

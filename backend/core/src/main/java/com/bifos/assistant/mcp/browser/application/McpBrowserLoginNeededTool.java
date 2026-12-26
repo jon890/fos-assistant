@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
@@ -49,7 +50,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class McpBrowserLoginNeededTool {
     private final RunRetryBudget retries = new RunRetryBudget();
-    public static final String NAME = "browser_login_needed";
+    public static final String NAME = McpToolName.BROWSER_LOGIN_NEEDED.wire();
     /** 계정 화면을 열어 보니 이미 로그인돼 카드를 띄우지 않았을 때 결과의 {@code status} 다. */
     public static final String ALREADY_LOGGED_IN = "already_logged_in";
     /** 카드를 띄웠을 때 결과의 {@code status} 다. */
@@ -266,7 +267,7 @@ public class McpBrowserLoginNeededTool {
         }
         Map<String, Object> opened = pageTools.openAccount(caller, account);
         if (STOPPED.contains(status(opened))) {
-            // 사람이 가져가 멈춘 답이다. 버리고 로그인 주소로 가면 멈춘 일을 적고도 비서가 계속 돈다
+            // 사람이 카드로 화면을 써 멈춘 답이다. 버리고 로그인 주소로 가면 멈추라는 답을 비서가 받지 못한다
             return Optional.of(opened);
         }
         if (Boolean.TRUE.equals(opened.get("isError"))) {

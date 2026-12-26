@@ -28,6 +28,12 @@ public record ChoicePayment(List<Attempt> attempts) {
         }
 
 
+        /** 같은 주문의 다른 금액이다. 이미 들어간 주문을 찾는 대조에 쓴다. */
+        public Attempt at(long orderTotal, long charge) {
+            return new Attempt(id, offerId, revision, sentAt, product, store, options, quantity, Math.min(pointsKrw, orderTotal), card, destination, orderTotal, charge);
+        }
+
+
         public PaymentSheet sheet() {
             return new PaymentSheet(store, product, options, quantity, orderTotalKrw);
         }

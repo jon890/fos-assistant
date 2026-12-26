@@ -225,7 +225,7 @@ public class BriefingResumeJudge {
             return switch (revisit.state()) {
                 case CONVERSATION_GONE, CARD_STOPPED -> Branch.STOPPED;
                 case FAILED, UNATTENDED, LATER_SUCCEEDED -> Branch.FINISHED;
-                case RUNNING, ANSWERED, EXPIRED_CONTINUED, RELEASED_CONTINUED, OPEN -> Branch.RUNNING;
+                case RUNNING, ANSWERED, EXPIRED_CONTINUED, LOGIN_BLOCKED, RELEASED_CONTINUED, OPEN -> Branch.RUNNING;
             };
         }
         if (key.startsWith(ACTION)) {
@@ -248,7 +248,8 @@ public class BriefingResumeJudge {
             if (state.handoffClosedAt() == null) {
                 return unresumable.contains(key) ? Branch.RESEND : Branch.LIVE;
             }
-            return state.handoffOutcome() == HandoffOutcome.UNAVAILABLE ? Branch.RESEND
+            // 다시 열었거나 이어 간 만료된 로그인은 앞에서 풀린 까닭으로 갈렸다
+            return state.handoffOutcome() == HandoffOutcome.UNAVAILABLE || state.handoffOutcome() == HandoffOutcome.LOGIN_EXPIRED ? Branch.RESEND
                 : state.handoffOutcome() == HandoffOutcome.STOPPED ? Branch.STOPPED
                     // 대화가 넘어가 이어 가지 않고 닫은 로그인 카드는 이어 갈 일이 없다
                     : state.handoffOutcome() == HandoffOutcome.MOVED_ON ? Branch.FINISHED : Branch.RUNNING;

@@ -65,13 +65,6 @@ class NativeDelegationResultSourceTest {
 
     @BeforeEach
     void setUp() {
-        NativeResultFixtures.clear(jdbc, PROFILE);
-        users.findByEmail("native-source@example.com").ifPresent(user -> {
-            jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", user.id());
-            jdbc.update("DELETE FROM conversation WHERE user_id = ?", user.id());
-            jdbc.update("DELETE FROM agent WHERE owner_user_id = ?", user.id());
-            users.delete(user);
-        });
         clock.set(NOW);
         dad = users.save(AppUser.of("native-source@example.com", "아빠", 1L, UserRole.MEMBER));
         chief = agents.save(agent("native-chief", dad.id()));

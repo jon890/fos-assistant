@@ -1,8 +1,12 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.HandoffSite;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.handoff.application.dto.ExpiredLogin;
 import com.bifos.assistant.connector.handoff.application.dto.StopActionState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
@@ -10,6 +14,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +35,7 @@ public class StoppedWorkReads {
     private final HandoffSiteNames siteNames;
     private final ConnectorHandoffs handoffs;
     private final HandoffButtons buttons;
+    private final LoginReopens reopens;
 
 
     /** 그 대화의 맡긴 일 카드와 일 카드마다 판정 줄과 묶인 실행이다. 화면의 카드와 같은 계산이다. */
@@ -46,6 +52,13 @@ public class StoppedWorkReads {
             return List.of();
         }
         return actions.findByUserIdAndPublicIdIn(userId, publicIds).stream().map(StopActionState::of).toList();
+    }
+
+
+    /** 그 사용자의 시간이 지나 닫힌 로그인 카드마다 기다리던 일의 지금 상태와 로그인할 곳이다. 남의 줄과 만료되지 않은 줄은 빠진다. */
+    @Transactional(readOnly = true)
+    public Map<UUID, ExpiredLogin> expiredLogins(Long userId, Collection<UUID> publicIds) {
+        return publicIds.isEmpty() ? Map.of() : reopens.waiting(actions.findByUserIdAndPublicIdIn(userId, publicIds));
     }
 
 
@@ -93,10 +106,28 @@ public class StoppedWorkReads {
         HandoffNeed need = action.handoff() == null ? null : action.handoff().need();
         // 승인 줄이 아닌 넘기기는 닫힌 뒤에도 넘기기 자리다. [이어 하기] 를 다시 누르면 앞에서 닫은 넘기기의 자리를 읽는다
         if (need != null && (action.handoff().closedAt() == null || action.status() == null)) {
-            String site = model ? siteNames.reference(action) : siteNames.addressed(action);
+            String site = tabMayHaveMoved(action) ? cardSite(action, model) : model ? siteNames.reference(action) : siteNames.addressed(action);
             return need.placeNamesSite() ? site + " " + need.label() : need.label();
         }
         String title = handoffs.titleOf(action);
         return action.status() == ActionStatus.UNKNOWN ? title + " 결과 확인" : title + " 승인";
+    }
+
+
+    /** 시간이 지나 닫혔고 사이트를 탭 주소로 정하는 로그인 카드인가. 닫힌 뒤에는 그 탭이 다른 사이트를 보고 있을 수 있다. */
+    private static boolean tabMayHaveMoved(ConnectorAction action) {
+        return action.handoff().outcome() == HandoffOutcome.LOGIN_EXPIRED && switch (HandoffSite.of(action)) {
+            case HandoffSite.Tab tab -> true;
+            case HandoffSite.Unknown unknown -> true;
+            case HandoffSite.Plugin plugin -> false;
+            case HandoffSite.Named named -> false;
+        };
+    }
+
+
+    /** 카드에 남은 사이트의 글이다. 모르면 탭 주소를 짐작하지 않고 카드의 이름을 쓴다. */
+    private String cardSite(ConnectorAction action, boolean model) {
+        return LoginReopens.siteOf(action).map(site -> model ? site : LoginSites.withAddress(LoginSites.name(site), site))
+            .orElseGet(() -> handoffs.titleOf(action));
     }
 }

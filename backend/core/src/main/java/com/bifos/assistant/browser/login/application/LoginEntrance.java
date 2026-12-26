@@ -1,7 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
@@ -32,8 +32,8 @@ public class LoginEntrance {
     /** 한 번에 누르는 상한이다. 안내 창 닫기, 메뉴 열기, 로그인 누르기에 한 번의 여유를 둔다. */
     static final int MAX_PRESSES = 4;
 
-    private final BrowserLoginDriver driver;
     private final BrowserOwnership owners;
+    private final BrowserLoginDriver driver;
     private final BrowserLogins logins;
     private final LoginJudging judging;
     private final SavedLoginFill fill;
@@ -48,17 +48,18 @@ public class LoginEntrance {
      * @throws com.bifos.assistant.shared.error.ApiException 로그인 탭을 열 때 사람이 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
     public Relogin enter(BrowserKey browserKey, String tab, String site, Long originExecutionId) {
+        long opens = owners.screenOpens(browserKey.userId());
         Optional<LoginTab> opened = driver.open(browserKey, tab);
         if (opened.isEmpty()) {
             return notOpened(site, "tab");
         }
         LoginEntry entry = new LoginEntry(browserKey, clock.instant());
+        entry.taken = () -> owners.screenOpens(browserKey.userId()) != opens;
         entry.site = site;
         entry.judgeOrigin = originExecutionId;
         entry.originExecutionId = originExecutionId;
         entry.child = true;
         entry.loginRequested = true;
-        entry.taken = () -> owners.taken(browserKey.userId());
         entry.tab = opened.get();
         entry.progress = driver.progress(browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
         try {

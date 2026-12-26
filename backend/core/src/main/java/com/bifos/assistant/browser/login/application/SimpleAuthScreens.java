@@ -207,7 +207,8 @@ public class SimpleAuthScreens {
                 // 고를 것이 없거나 같은 글의 선택지가 둘이면 카드가 고른 글로 하나를 정하지 못한다. 서비스가 받지 않는 선택지도 누른 뒤 실패하게 두지 않는다
                 return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, site, "ambiguous_options");
             }
-            SimpleAuthPlan.Field planned = new SimpleAuthPlan.Field(field.kind(), target(screen, element), element.tag().equals("select") ? choices : List.of());
+            SimpleAuthPlan.Field planned = new SimpleAuthPlan.Field(field.kind(), target(screen, element), element.tag().equals("select") ? choices : List.of(),
+                field.digits());
             if (SimpleAuthPlan.PHONE_PREFIX.equals(field.kind())) {
                 prefix = planned;
             } else {
@@ -538,11 +539,11 @@ public class SimpleAuthScreens {
 
     /**
      * 끝난 인증 탭을 일반 탭으로 바꿔 비서가 그 탭에서 다음 간편인증도 요청할 수 있게 한다({@code login.release}). 서비스가 값을 넣은 문서를 떠난 것을 확인했을 때만
-     * 바꾸고, 확인하지 못하면 전용 탭으로 남긴다. 던지지 않는다. 잠금은 부르는 쪽이 놓는다.
+     * 바꾸고(넣은 기록이 없으면 남은 값이 없는지 본다), 확인하지 못하면 전용 탭으로 남긴다. 던지지 않는다. 잠금은 부르는 쪽이 놓는다.
      */
     public void backToWork(BrowserKey browserKey, LoginTab tab) {
         try {
-            driver.onService(browserKey, target -> service.call(target, BrowserLoginLink.Action.RELEASE, Map.of("tabId", tab.tab(), "purpose", "login")));
+            driver.onService(browserKey, target -> service.call(target, BrowserLoginLink.Action.RELEASE, Map.of("tabId", tab.tab(), "purpose", "auth")));
         } catch (RuntimeException ex) {
             log.info("simple auth tab stays dedicated cause={}", FailureCause.trace(ex));
         }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import java.util.Comparator;
@@ -42,10 +43,10 @@ public class McpToolCatalog {
      * {@link McpToolDeclaration} 이 갖는다. 새 도구를 여기에 더하지 않는다.
      */
     static final Map<String, String> ENGLISH_LEADS = Map.ofEntries(
-        Map.entry("service_connect", "Start connecting a service by showing a connect or login card."),
-        Map.entry("browser_login_needed", "Report a login screen so the server can log in or ask the user."),
-        Map.entry("browser_simple_auth_request", "Request a simple auth card for an identity check screen in the browser."),
-        Map.entry("browser_turn_wait", "Wait for the browser turn when a browser tool was blocked by another task."),
+        Map.entry(McpServiceConnectTool.NAME, "Start connecting a service by showing a connect or login card."),
+        Map.entry(McpBrowserLoginNeededTool.NAME, "Report a login screen so the server can log in or ask the user."),
+        Map.entry(McpBrowserSimpleAuthRequestTool.NAME, "Request a simple auth card for an identity check screen in the browser."),
+        Map.entry(McpBrowserTurnWaitTool.NAME, "Wait for the browser turn when a browser tool was blocked by another task."),
         Map.entry(PurchaseCandidates.OFFER, "Present purchase candidates and options for the user to choose."),
         Map.entry(PurchaseCandidates.REPORT, "Report purchase preview conditions before the user commits."),
         Map.entry(McpPaymentTools.HANDOFF, McpPaymentTools.HANDOFF_LEAD),
@@ -59,7 +60,7 @@ public class McpToolCatalog {
     private final McpBrowserSimpleAuthRequestTool browserSimpleAuth;
     private final McpToolRegistry registry;
     private final McpBrowserTabDefinitions browserDefinitions;
-    private volatile Map<String, Set<McpToolRule>> rules;
+    private volatile Map<McpToolName, Set<McpToolRule>> rules;
 
 
     public List<Map<String, Object>> tools() {
@@ -83,20 +84,20 @@ public class McpToolCatalog {
 
 
     private static Map<String, Object> registeredTool(McpToolDefinition tool) {
-        return Map.of("name", tool.name(), "description", tool.description(), "inputSchema", JSON.convertValue(tool.inputSchema(), JSON_OBJECT));
+        return Map.of("name", tool.name().wire(), "description", tool.description(), "inputSchema", JSON.convertValue(tool.inputSchema(), JSON_OBJECT));
     }
 
 
     /** 그 도구를 부를 수 있는 조건이다. 조건은 바뀌지 않으므로 한 번만 모은다. 선언이 없는 이름이면 빈 묶음이다. */
-    public Set<McpToolRule> rulesOf(String name) {
+    public Set<McpToolRule> rulesOf(McpToolName name) {
         Optional<McpToolDefinition> registered = registry.find(name);
         if (registered.isPresent()) {
             return registered.get().rules();
         }
-        Map<String, Set<McpToolRule>> collected = rules;
+        Map<McpToolName, Set<McpToolRule>> collected = rules;
         if (collected == null) {
             collected = declarations().stream().flatMap(block -> block.tools().stream())
-                .collect(Collectors.toUnmodifiableMap(McpToolDeclaration::name, McpToolDeclaration::rules));
+                .collect(Collectors.toUnmodifiableMap(tool -> McpToolName.find(tool.name()).orElseThrow(), McpToolDeclaration::rules));
             rules = collected;
         }
         return collected.getOrDefault(name, Set.of());
@@ -107,7 +108,7 @@ public class McpToolCatalog {
     private List<KeptBlock> declarations() {
         return List.of(new KeptBlock(35, keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of())),
             new KeptBlock(110, List.of(McpAskTool.declaration())),
-            new KeptBlock(112, keptHere(List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE)))),
+            new KeptBlock(112, keptHere(List.of(McpPaymentTools.handoffDefinition(), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE)))),
             new KeptBlock(190, List.of(approvalResume.declaration())),
             new KeptBlock(310, taskTools.declarations()),
             new KeptBlock(450, joined(
@@ -215,7 +216,7 @@ public class McpToolCatalog {
                 + "판매처의 광고 알림(소식 받기, 알림 받기, 찜)에 동의해야 주는 쿠폰은 사람이 고르기 전에는 받지 않는다. 그 동의만 필요한 쿠폰이면 금액을 consentCouponKrw 에 적고 discountKrw 와 expectedTotalKrw 에는 넣지 않는다. 추천 근거로 쓰면 고른 뒤 받을 예정이라고 밝힌다. "
                 + "회원 가입, 유료 멤버십, 카드 발급, 개인정보 제3자 제공, 앱 설치가 필요한 쿠폰은 받지 않고 rewardConditions 에 조건으로만 적는다. agent_report 의 비교 글에도 후보별 결제 예상액, 낱개 가격, 확인한 적립, 실 체감가와 미확인 조건을 짧게 적는다. "
                 + "budgetKrw 에는 사용자가 이번 구매에 쓰겠다고 말한 상한만 넣고 말하지 않았으면 비운다. 이 값을 넘으면 서버가 고르기와 결제를 막으므로 다른 서비스에서 읽은 금액은 넣지 않는다. "
-                + "이 일에서 사용자가 닫은 결제가 있다는 답을 받았고 그 결제와 다른 상품이면 differentOrder 를 true 로 준다. "
+                + "이 일에서 사용자가 닫은 결제가 있다는 답을 받았고 그 결제와 다른 상품이거나, 사용자가 그 결제를 그만둔 뒤 새 카드로 다시 사 달라고 분명히 말했으면 differentOrder 를 true 로 준다. "
                 + "요청 수량은 quantity 로 넘긴다. 부른 뒤에도 사람이 고를 때까지 주문서를 열거나 구매하지 않는다. "
                 + "사람이 후보를 고르면 조건을 읽으라는 지시가 온다. 그때 필요하면 purchase_preview_report 의 설명에 맞는 경우에만 결제 승인 전이어도 주문서를 열 수 있다.",
                 "inputSchema", Map.of("type", "object", "required", List.of("candidates", "comparisons"), "additionalProperties", false,

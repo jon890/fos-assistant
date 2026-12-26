@@ -12,39 +12,30 @@ import {
   type ScreenView,
 } from "@/components/browser/use-screen-stream";
 import { ScreenFrame } from "./screen-frame";
-import { useScreenHold } from "./screen-hold-band";
 import { StageView, type ScreenBarContext } from "./stage-view";
-import { blocksInput, holdBand } from "@/lib/screen-hold";
+import { viewOnlyText } from "@/lib/screen-hold";
 
 /** 조합 중 Enter 와 조합이 끝난 뒤의 Enter 가 같은 누름이라고 보는 간격이다. */
 const ENTER_DEDUP_MS = 100;
 
 /**
- * 내 브라우저의 지금 화면을 그리고 누르기, 끌기, 글자를 보낸다. 입력 변환은 `docs/features/browser/user-browser/flow.md` 의 「로그인 화면」 이,
+ * 카드가 넘긴 브라우저의 지금 화면을 그리고 누르기, 끌기, 글자를 보낸다. 입력 변환은 `docs/features/browser/user-browser/flow.md` 의 「로그인 화면」 이,
  * 껍데기와 얇은 줄은 `docs/features/browser/handoff-screen/README.md` 의 「정한 규칙」 이 갖는다. 도구 줄, 주소 칸, 「전체 화면」 은 없다.
  * 입력 내용은 로그에 남기지 않는다.
  */
 export function BrowserScreen({
-  handoffId = null,
-  onOpen,
+  handoffId,
   onScreen,
   onReopen,
-  conversationId = null,
-  onGivenBack,
   fill = false,
   bar,
 }: {
-  /** 화면을 넘긴 카드의 번호다. 답 안의 화면 크게 보기처럼 카드 없이 열면 없다 */
-  handoffId?: string | null;
-  onOpen: () => void;
+  /** 화면을 넘긴 카드의 번호다 */
+  handoffId: string;
   /** 받은 지금 화면을 밖에 알린다. 넘기기 카드 자리 화면이 넘긴 화면의 주소를 본다. */
   onScreen?: (screen: ScreenView) => void;
   /** 있으면 「다시 열기」 가 안에서 다시 잇지 않고 이것을 부른다. 넘기기 카드 자리 화면이 화면을 새로 만든다. */
   onReopen?: () => void;
-  /** 대화 안 화면이면 그 대화의 공개 번호다. 「직접 할게요」 가 실어 보내 그 대화의 넘기기 알림을 줄인다. */
-  conversationId?: string | null;
-  /** 「돌려주기」 가 성공한 뒤 부른다. 대화 화면이 열린 넘기기가 있으면 글을 보낸다. */
-  onGivenBack?: () => void;
   /** 부모 flex 열의 남는 높이를 원격 화면 칸이 채운다. 좁은 폭의 넘기기 전체 화면이 쓴다. */
   fill?: boolean;
   /** 그림 칸 아래 얇은 줄이다(`docs/features/browser/handoff-screen/design.md` 의 「무대 모드」). */
@@ -53,27 +44,19 @@ export function BrowserScreen({
   const areaRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const keysRef = useRef<HTMLInputElement>(null);
-  const stream = useScreenStream({ handoffId, onOpen, onScreen, areaRef });
-  const { frame, closed, notice, setNotice, send, reopen, dialog } = stream;
-  // 사람이 쥐지 않으면 보기 전용이다(browser-lock 스펙 REQ1). 서버도 입력을 버리므로 여기서 막는 것은 보이는 모양이다.
-  const band = closed === null ? holdBand(stream.owner) : null;
-  const viewOnly = blocksInput(band);
-  const inputOff = closed !== null || viewOnly;
-  const holds = useScreenHold({
-    setOwner: stream.setOwner,
-    ownerSeq: stream.ownerSeq,
-    band,
-    conversationId,
-    onGivenBack,
-    setNotice,
-  });
+  const stream = useScreenStream({ handoffId, onScreen, areaRef });
+  const { frame, closed, notice, send, reopen, dialog } = stream;
+  // 사람 차례가 아니면 보기 전용이다. 서버도 입력을 버리므로 여기서 막는 것은 보이는 모양이다.
+  const viewOnly =
+    closed === null ? viewOnlyText(stream.owner, stream.passed) : null;
+  const inputOff = closed !== null || viewOnly !== null;
   const pointer = useScreenPointer({
     areaRef,
     imgRef,
     keysRef,
     send,
     frameHeight: frame?.height ?? 0,
-    viewOnlyPress: viewOnly ? holds.viewOnlyPress : undefined,
+    viewOnly: viewOnly !== null,
   });
   return (
     <StageView
@@ -95,8 +78,7 @@ export function BrowserScreen({
         </ScreenFrame>
       }
       ctx={{
-        band,
-        holds,
+        viewOnly,
         inputOff,
         focusKeys: () => keysRef.current?.focus(),
         send,

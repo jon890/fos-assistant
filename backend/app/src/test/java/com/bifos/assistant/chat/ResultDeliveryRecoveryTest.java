@@ -18,7 +18,7 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.nextturn.application.NextTurnDispatcher;
-import com.bifos.assistant.chat.recovery.application.RecoveredRunRecorder;
+import com.bifos.assistant.chat.recovery.application.service.RecoveredRunRecorder;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecovery;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;

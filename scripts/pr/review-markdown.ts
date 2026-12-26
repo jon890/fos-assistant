@@ -1,4 +1,4 @@
-// 모델이 쓴 글을 GitHub 댓글의 글, 표, 흐름도로 바꾼다. 글이 표나 접는 칸, 숨은 기록을 깨지 못하게 자리마다 이스케이프한다.
+// 모델이 쓴 글을 GitHub 댓글의 글과 표로 바꾼다. 글이 표나 접는 칸, 숨은 기록을 깨지 못하게 자리마다 이스케이프한다.
 
 type Block = { code: boolean; text: string };
 
@@ -6,13 +6,6 @@ type Block = { code: boolean; text: string };
 export function plain(text: string): string {
   return blocks(text)
     .map((block) => (block.code ? inert(block.text) : prose(block.text)))
-    .join("\n");
-}
-
-/** 코드 블록을 우리가 쓰는 모양으로 바꾼 글. HTML 은 그대로 둔다. */
-export function closed(text: string): string {
-  return blocks(text)
-    .map((block) => block.text)
     .join("\n");
 }
 
@@ -136,42 +129,8 @@ export function folded(title: string, content: string): string {
   return `<details>\n<summary>${title}</summary>\n\n${content}\n\n</details>`;
 }
 
-export function steps(list: string[]): string {
-  return list
-    .map((step, index) => `${index + 1}. ${inline(unnumbered(step))}`)
-    .join("\n");
-}
-
-/** 단계를 차례로 이은 흐름도. 모델은 단계의 글만 주고 mermaid 문법은 여기서만 만든다. */
-export function flowchart(list: string[]): string {
-  const nodes = list.map((step, index) => {
-    const kind =
-      index === 0 ? "first" : index === list.length - 1 ? "wrong" : "middle";
-    return `  s${index + 1}["${label(step)}"]:::${kind}`;
-  });
-  return [
-    "```mermaid",
-    "---",
-    "config:",
-    "  look: handDrawn",
-    "---",
-    "flowchart TD",
-    ...nodes,
-    `  ${list.map((_, index) => `s${index + 1}`).join(" --> ")}`,
-    "  classDef first fill:#dbeafe,stroke:#2563eb,color:#1e3a8a",
-    "  classDef middle fill:#f3f4f6,stroke:#6b7280,color:#111827",
-    "  classDef wrong fill:#fee2e2,stroke:#dc2626,color:#7f1d1d",
-    "```",
-  ].join("\n");
-}
-
 function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
-}
-
-/** 번호는 우리가 붙인다. 목록 표시로 시작하는 칸은 mermaid 가 그리지 못하기도 한다. */
-function unnumbered(text: string): string {
-  return oneLine(text).replace(/^(?:(?:\d+[.)]|[-*+])\s+)+/, "");
 }
 
 function unmention(text: string): string {
@@ -186,14 +145,4 @@ function entities(text: string): string {
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[char] ??
       `&#${char.charCodeAt(0)};`,
   );
-}
-
-/** mermaid 의 따옴표 글. 글자와 숫자, 흔한 문장 부호가 아니면 모두 mermaid 의 `#번호;` 로 바꾼다. */
-function label(text: string): string {
-  return unnumbered(text)
-    .replaceAll("`", "")
-    .replace(
-      /[^\p{L}\p{M}\p{N} .,:/()-]/gu,
-      (char) => `#${char.codePointAt(0)};`,
-    );
 }

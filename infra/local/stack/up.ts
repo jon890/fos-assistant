@@ -16,6 +16,7 @@ import {
 import { DOCKER_CACHE_STEPS, pruneBuildCache } from "./build-cache.ts";
 import { composeArgs } from "./compose.ts";
 import { containerStartedAt, projectRunning } from "./containers.ts";
+import { ensureEvalDb } from "./eval-db.ts";
 import { restartHermes } from "./hermes-container.ts";
 import {
   DOCKER_PRUNE_STEPS,
@@ -55,6 +56,15 @@ export function pyYamlProblem(
         "`sudo apt install python3-yaml`(Debian, Ubuntu)을 쓴다";
 }
 
+/** Control Plane 도 띄우는가. web 은 backend 에 기대므로 --no-deps 가 아니면 compose 가 backend 도 다시 만든다. */
+function startsBackend(services: string[], noDeps: boolean): boolean {
+  return (
+    services.length === 0 ||
+    services.includes("backend") ||
+    (services.includes("web") && !noDeps)
+  );
+}
+
 export function parseUpArgs(args: string[]): {
   services: string[];
   noDeps: boolean;
@@ -74,11 +84,7 @@ export function parseUpArgs(args: string[]): {
       throw new StackError(
         `up 에서 띄울 수 없는 서비스 또는 옵션이다: ${service}`,
       );
-  // web 은 backend 에 기대므로 --no-deps 가 아니면 compose 가 backend 도 다시 만든다
-  const withBackend =
-    services.length === 0 ||
-    services.includes("backend") ||
-    (services.includes("web") && !noDeps);
+  const withBackend = startsBackend(services, noDeps);
   if (noReattach && !withBackend)
     throw new StackError(
       "--no-reattach 는 backend 를 함께 띄울 때만 쓴다(up --no-reattach, up backend --no-reattach)",
@@ -150,6 +156,8 @@ export async function up(
       );
     hermesStartedBefore = containerStartedAt(`${CONTAINER_PREFIX}hermes`);
     logOffsets = agentLogOffsets();
+    // web 만 바꿔 띄우는 때처럼 Control Plane 을 건드리지 않으면 건너뛴다
+    if (startsBackend(services, noDeps)) ensureEvalDb();
     longRun(
       "compose-up",
       "docker",

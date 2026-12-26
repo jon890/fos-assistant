@@ -1,9 +1,11 @@
 package com.bifos.assistant.browser.lock.application;
 
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.browser.lock.application.dto.BrowserHeldBy;
+import com.bifos.assistant.browser.lock.application.dto.BrowserTurnHold;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -16,6 +18,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 /**
  * {@link BrowserTurns} 가 사용자마다 두는 브라우저 차례 줄이다. 모든 칸과 메서드는 이 객체를 잠그고 쓴다. 차례를 주는 순서는 맡아 둔 자리, 기다리는 비서
@@ -37,8 +41,8 @@ final class BrowserTurnLine {
     final Set<String> gaveUp = new HashSet<>();
     /** 맡아 둔 자리다. 사람 차지 때문에 브라우저를 놓은 일이고, 맡은 순서다 */
     final LinkedHashMap<String, BrowserSeatCause> reserved = new LinkedHashMap<>();
-    /** 이어 가는 길로 카드를 닫는 중이라 표시한 열쇠와 그 시각이다. 표시한 자리는 카드 상태와 상관없이 지킨다 */
-    final Map<String, Instant> resuming = new HashMap<>();
+    /** 이어 가는 길로 카드를 닫는 중이라 표시한 열쇠다. 표시한 자리는 카드 상태와 상관없이 지킨다 */
+    final Map<String, ResumeMark> resuming = new HashMap<>();
     /** 열쇠마다 청할 때 받은 대화 번호다. 맡아 둔 자리를 같은 대화의 새 turn 이 받는다 */
     final Map<String, Long> conversations = new HashMap<>();
     /** 열쇠마다 마지막으로 청하거나 손댄 차례 번호다 */
@@ -53,6 +57,8 @@ final class BrowserTurnLine {
     long changes;
     /** 기다리는 쪽을 깨운 횟수다. 차례를 확인하고 기다리기 전에 늘었으면 그 신호를 놓치지 않도록 기다리지 않고 다시 확인한다 */
     long signals;
+    /** 마지막으로 준 붙잡음 표의 번호다 */
+    private long lastHold;
 
 
     /** 기다리는 쪽을 깨운다. 아직 기다리기 전인 쪽도 알도록 횟수를 함께 올린다. */
@@ -68,6 +74,44 @@ final class BrowserTurnLine {
     }
 
 
+    /**
+     * 그 열쇠가 차례를 받아 이어 가기를 기다리는 표시와 받을 때까지만 붙잡은 표({@link BrowserTurnHold#untilUsed})를 푼다. 이어 갈 실행을 보내는 쪽이 놓을 표가 남아 있으면 그
+     * 표를 놓거나 자리를 넘길 때까지 둔다.
+     */
+    void clearOnGrant(String key) {
+        resuming.computeIfPresent(key, (unused, mark) -> mark.without(BrowserTurnHold::untilUsed));
+    }
+
+
+    /**
+     * 붙잡힌 일이 아직 돌면 붙잡은 시각을 지금으로 옮긴다. 이어 갈 실행은 그 일이 끝나야 열리므로 {@code resume-hold} 를 끝난 뒤부터 센다. 놓아
+     * 줄 쪽이 없는 표({@link BrowserTurnHold#untilUsed})만 있으면 옮기지 않는다. 붙잡은 때부터 그 시간 안에 브라우저를 받지 않으면 놓는다.
+     */
+    void keepHeldWhileActive(Map<String, HolderState> states, Instant now) {
+        resuming.replaceAll((key, mark) -> mark.holds().stream().anyMatch(hold -> !hold.untilUsed()) && states.get(key) == HolderState.ACTIVE ? new ResumeMark(now, mark.holds()) : mark);
+    }
+
+
+    /** 이어 갈 실행을 보내는 쪽이 그 열쇠를 붙잡는다. 두 길이 함께 붙잡을 수 있어 붙잡을 때마다 다른 표를 준다. */
+    BrowserTurnHold holdForResume(String key, boolean untilUsed, Instant now) {
+        BrowserTurnHold hold = new BrowserTurnHold(key, ++lastHold, untilUsed);
+        ResumeMark mark = resuming.get(key);
+        Set<BrowserTurnHold> holds = mark == null ? new HashSet<>() : new HashSet<>(mark.holds());
+        holds.add(hold);
+        resuming.put(key, new ResumeMark(now, Set.copyOf(holds)));
+        return hold;
+    }
+
+
+    /**
+     * 붙잡은 쪽이 자기 표만 지운다. 다른 쪽이 붙잡고 있으면 표시는 남는다. 붙잡은 뒤 표시가 통째로 사라졌으면(자리를 넘김, 시간이 지남) 그 뒤 다른 쪽이
+     * 새로 붙잡았어도 건드리지 않는다.
+     */
+    void releaseResume(BrowserTurnHold hold) {
+        resuming.computeIfPresent(hold.key(), (unused, mark) -> mark.holds().contains(hold) ? mark.without(hold::equals) : mark);
+    }
+
+
     /** 청할 때 받은 대화 번호를 적는다. */
     void remember(String key, Long conversationId) {
         if (conversationId != null) {
@@ -79,7 +123,7 @@ final class BrowserTurnLine {
     /** 훑을 때 저장소에 현재 상태를 물을 열쇠를 복사한다. */
     Set<String> keysToRefresh() {
         Set<String> keys = new LinkedHashSet<>();
-        if (holder != null && !holder.seat) {
+        if (holder != null) {
             keys.add(holder.key);
         }
         keys.addAll(waiting);
@@ -128,26 +172,56 @@ final class BrowserTurnLine {
 
 
     /**
-     * 사람 차지 동안의 답이다. 맡아 둔 열쇠면 그 까닭이고, 아니면 기다리는 줄에 선다. 앞에 선 수는 세지 않는다. 가져가서 맡은 자리인데 이미 돌려줬고 다른 카드가
-     * 사람 차지를 만들고 있으면 멈추지 않고 기다리게 한다. 자리는 그대로라 사람 차지가 끝나면 먼저 받는다.
-     *
-     * @param taken 지금 사람 차지가 가져오기 때문인가
+     * 맡아 둔 자리마다 사람 차지를 만든 카드가 그 일의 것인지 다시 적는다. 남의 카드에 밀린 일을 {@code HANDED} 로 두면 마칠 카드가 없는데도 끝내 이어 가지
+     * 못한다. 같은 대화의 앞 답이 띄운 카드({@code EARLIER_CARD})면 짧게 끝낸다. 기다리면 도는 답 때문에 사람이 카드를 마쳐도 그 대화가 이어 가지 못한다. 승인한 실행은 그 승인을 낸 일의 카드도 자기 카드로 본다. 확인을 기다리는 자리({@code PENDING})는 그대로 둔다.
      */
-    BrowserTurnAnswer whileHuman(String key, boolean taken, Instant now) {
+    void settleCauses(Set<HumanCard> cards) {
+        reserved.replaceAll((key, cause) -> cause == BrowserSeatCause.PENDING ? cause : causeOf(key, cards));
+    }
+
+
+    private BrowserSeatCause causeOf(String key, Set<HumanCard> cards) {
+        if (cards.stream().anyMatch(card -> card.work().equals(key) || card.work().equals(approvalOrigins.get(key)))) {
+            return BrowserSeatCause.HANDED;
+        }
+        // 하위 작업은 대화 번호가 같아도 따로 이어 가므로 대화의 답끼리만 본다
+        Long conversation = parking.contains(key) ? null : conversations.get(key);
+        return conversation != null && cards.stream().anyMatch(card -> conversation.equals(card.answerConversationId()))
+            ? BrowserSeatCause.EARLIER_CARD : BrowserSeatCause.DISPLACED;
+    }
+
+
+    /** 짧게 끝내게 할 자리(제가 띄운 카드나 같은 대화의 앞 카드)가 있는가. 그동안 다른 일은 붙잡힌 것으로 답한다. */
+    private boolean handedSeat() {
+        return reserved.containsValue(BrowserSeatCause.HANDED) || reserved.containsValue(BrowserSeatCause.EARLIER_CARD);
+    }
+
+
+    /** 카드를 띄운 일의 자리를 맡는다. 그 카드에 밀린 자리만 있으면 그 앞에 둔다. 사람이 방금 만진 화면을 카드를 띄운 일이 먼저 이어 가게 한다. */
+    void reserveCard(String key, Long conversationId) {
+        if (passing || holder != null || reserved.containsKey(key) || reserved.values().stream().anyMatch(cause -> cause != BrowserSeatCause.DISPLACED)) {
+            return;
+        }
+        reserved.putFirst(key, BrowserSeatCause.HANDED);
+        remember(key, conversationId);
+    }
+
+
+    /** 사람 차지 동안의 답이다. 맡아 둔 열쇠면 그 까닭이고, 아니면 기다리는 줄에 선다. 앞에 선 수는 세지 않는다. */
+    BrowserTurnAnswer whileHuman(String key, Instant now) {
         if (gaveUp.contains(key)) {
             return BrowserTurnAnswer.refused(BrowserTurnReason.GAVE_UP, 0);
         }
         BrowserSeatCause reason = reserved.get(key);
-        if (reason == BrowserSeatCause.TAKEN && !taken) {
-            since.putIfAbsent(key, now);
-            return BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0);
-        }
         if (reason != null) {
+            if (reason == BrowserSeatCause.DISPLACED) {
+                since.putIfAbsent(key, now);
+            }
             return BrowserTurnAnswer.refused(reason.answer, 0);
         }
         waiting.add(key);
         since.putIfAbsent(key, now);
-        return reserved.containsValue(BrowserSeatCause.HANDED) && !reserved.containsValue(BrowserSeatCause.TAKEN) ? held(reserved.firstEntry().getKey()) : BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0);
+        return handedSeat() ? held(reserved.firstEntry().getKey()) : BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0);
     }
 
 
@@ -187,7 +261,7 @@ final class BrowserTurnLine {
         approvals.add(key);
         since.putIfAbsent(key, now);
         if (human) {
-            if (reserved.containsValue(BrowserSeatCause.HANDED) && !reserved.containsValue(BrowserSeatCause.TAKEN)) {
+            if (handedSeat()) {
                 return held(reserved.firstEntry().getKey());
             }
             return BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0);
@@ -201,6 +275,7 @@ final class BrowserTurnLine {
         if (holds(key)) {
             holder = null;
         }
+        reserved.remove(key, BrowserSeatCause.DISPLACED);
         waiting.remove(key);
         approvals.remove(key);
         parking.remove(key);
@@ -234,6 +309,7 @@ final class BrowserTurnLine {
                 return own;
             }
             reserved.remove(first.getKey());
+            waiting.remove(first.getKey());
             holder = BrowserTurnHolder.seat(first.getKey(), first.getValue(), conversations.get(first.getKey()), now);
             return Optional.of(first.getKey());
         }
@@ -273,6 +349,7 @@ final class BrowserTurnLine {
             }
             resumed = true;
             reserved.remove(owner);
+            reserved.remove(key);
             reservedSince.remove(owner);
             waiting.remove(key);
         }
@@ -287,6 +364,7 @@ final class BrowserTurnLine {
         }
         if (holder.seat && conversationId != null && conversationId.equals(holder.conversationId) && !parking.contains(holder.key)
             && !parking.contains(key)) {
+            reserved.remove(key);
             waiting.remove(key);
             since.remove(key);
             holder = new BrowserTurnHolder(key, now);
@@ -310,12 +388,12 @@ final class BrowserTurnLine {
     }
 
 
-    String expiredSeat(Instant now, Duration limit, boolean taken, boolean remoteOpen) {
-        if (holder != null || passing || taken || remoteOpen || reserved.isEmpty() || (waiting.isEmpty() && approvals.isEmpty())) {
+    String expiredSeat(Instant now, Duration limit, boolean unknown, boolean remoteOpen) {
+        if (holder != null || passing || unknown || remoteOpen || reserved.isEmpty() || (waiting.isEmpty() && approvals.isEmpty())) {
             return null;
         }
         var seat = reserved.firstEntry();
-        if (seat.getValue() == BrowserSeatCause.TAKEN || resuming.containsKey(seat.getKey())) {
+        if (seat.getValue() == BrowserSeatCause.DISPLACED || resuming.containsKey(seat.getKey())) {
             return null;
         }
         Instant since = reservedSince.computeIfAbsent(seat.getKey(), unused -> now);
@@ -337,7 +415,7 @@ final class BrowserTurnLine {
         }
         String owner = reserved.firstEntry().getKey();
         if (human) {
-            return reserved.containsValue(BrowserSeatCause.HANDED) && !reserved.containsValue(BrowserSeatCause.TAKEN)
+            return handedSeat()
                 ? Optional.of(new BrowserHeldBy(conversations.get(owner)))
                 : Optional.empty();
         }
@@ -457,8 +535,13 @@ final class BrowserTurnLine {
 
 
     enum BrowserSeatCause {
-        TAKEN(BrowserTurnReason.TAKEN),
+        /** 이 일이 띄운 카드로 사람이 쓴다 */
         HANDED(BrowserTurnReason.HANDED),
+        /** 같은 대화의 앞 답이 띄운 카드로 사람이 쓴다 */
+        EARLIER_CARD(BrowserTurnReason.EARLIER_CARD),
+        /** 다른 일이 띄운 카드로 사람이 쓴다. 이 일은 기다렸다가 차례를 돌려받는다 */
+        DISPLACED(BrowserTurnReason.HUMAN),
+        /** 이 일이 띄운 확인을 기다린다 */
         PENDING(BrowserTurnReason.HELD);
 
 
@@ -467,6 +550,21 @@ final class BrowserTurnLine {
 
         BrowserSeatCause(BrowserTurnReason answer) {
             this.answer = answer;
+        }
+    }
+
+    /**
+     * 카드를 마친 일이 이어 가기를 기다리는 표시다.
+     *
+     * @param at 표시한 시각. {@code resume-hold} 가 지나면 푼다. 붙잡힌 일이 도는 동안은 줄을 다시 볼 때마다 지금으로 옮긴다
+     * @param holds 이어 갈 실행을 보내며 붙잡은 표. 비어 있지 않다
+     */
+    record ResumeMark(Instant at, Set<BrowserTurnHold> holds) {
+
+        /** 고른 표를 뺀 표시다. 남은 표가 없으면 {@code null} 이다. */
+        ResumeMark without(Predicate<BrowserTurnHold> gone) {
+            Set<BrowserTurnHold> rest = holds.stream().filter(gone.negate()).collect(Collectors.toUnmodifiableSet());
+            return rest.isEmpty() ? null : new ResumeMark(at, rest);
         }
     }
 

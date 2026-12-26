@@ -26,7 +26,7 @@ PR 은 스펙 DECISION10 대로 하나다. 운영 코드 변경은 대시보드 
 | 대시보드 plugin(`hermes/plugins/dashboard-profile-api/`) | 운영에 설치된 파일을 읽어 검증하고 카탈로그 응답에 넣는다. 새 모듈 `connector_release.py` 가 버전과 변경 기록을 읽고, `connector_manifest.py` 는 결과를 manifest 에 넣기만 한다 |
 | Control Plane(`hermes/infra`, `connector/connection`) | 카탈로그의 새 칸을 같은 규칙으로 다시 검사하고 연결 목록 응답으로 넘긴다. 저장하지 않는다 |
 | 웹 | 응답 계약의 칸만 복사하고 서식 없는 글자로 그린다 |
-| 검사 스크립트(`scripts/checks/`)와 Hermes 테스트 | 저장소 플러그인의 버전 올림과 파일 꼴을 PR 에서 막는다 |
+| 검사 스크립트(`scripts/checks/plugins/`)와 Hermes 테스트 | 저장소 플러그인의 버전 올림과 파일 꼴을 PR 에서 막는다 |
 
 Control Plane 은 플러그인 이름이나 서비스를 모른다(`test/repo/connector-neutral.test.ts`). 새 코드도 플러그인 번호와 칸 이름만 다룬다.
 
@@ -107,18 +107,18 @@ Control Plane 은 플러그인 이름이나 서비스를 모른다(`test/repo/co
 
 ### 버전 올림 검사
 
-새 스크립트 `scripts/checks/check-plugin-versions.ts` 다. `check-migration-versions.mjs` 처럼 base 를 인자로 받고, base 와 HEAD 의 공통 조상에서 작업 트리까지 비교한다.
+새 스크립트 `scripts/checks/plugins/check-plugin-versions.ts` 다. `check-migration-versions.mjs` 처럼 base 를 인자로 받고, base 와 HEAD 의 공통 조상에서 작업 트리까지 비교한다.
 CI 의 `quality` job 에서 PR 일 때 체크아웃한 merge 커밋의 첫째 부모(`HEAD^1`, CI 가 합친 main)로 돌리고, `scripts/dev/check-local.ts --fast` 도 `origin/main` 으로 돌린다.
 이벤트의 `pull_request.base.sha` 는 그 뒤 main 에 들어온 버전 PR 을 빠뜨려, 그 변경을 이 PR 의 변경으로 잡을 수 있어 쓰지 않는다.
 
 | 대상 플러그인 | 버전을 올려야 하는 파일 |
 | --- | --- |
 | `connectors/<id>/` | 그 폴더의 파일 가운데 아래 제외 목록이 아닌 것 |
-| 커리어 `connectors/career/plugin/` | 같은 규칙. 여기에 `connectors/career/` 아래 `plugin/` 밖의 파일(`scripts/`, `config/`, `public/`)도 더한다. 로컬 실행기 번들(`career-local.js`)이 `scripts/plugin-local/main.ts` 에서 `config/` 의 출처 설정과 `public/` 의 질문 JSON 까지 가져와 묶기 때문이다. 이 파일들은 테스트 파일과 `.md` 만 뺀다 |
+| 커리어 `connectors/career/` | 같은 규칙. 실행기 소스 `runner/` 도 든다. 로컬 실행기 번들(`career-local.js`)이 `runner/plugin-local/main.ts` 에서 `runner/config/` 의 출처 설정과 `runner/public/` 의 질문 JSON 까지 가져와 묶기 때문이다. `runner/` 안에서는 테스트 파일과 `.md` 만 뺀다 |
 
 제외 목록은 `tests/` 아래, `*.test.ts`, 플러그인 root 의 `.md` 와 `.gitignore` 다. 스킬의 `.md` 는 설치본에서 동작을 바꾸므로 들어간다(스펙 DECISION14).
-목록에 없는 파일은 올림을 요구하는 쪽이 기본이다. 빌드 스크립트와 `tsconfig.json` 처럼 묶음 결과를 바꿀 수 있는 파일을 빠뜨리지 않기 위해서다. 커리어의 `plugin/` 밖을 폴더째 넣는 것은 번들에 들지 않는 파일까지 덮는 넓은 선택이다. 묶음의 Docker context(`Dockerfile.dockerignore`)도 `connectors/career` 전체다. 대가는 가끔 필요 없는 올림이고, 빠뜨려 화면 버전이 코드와 어긋나는 것보다 낫다.
-여러 플러그인이 함께 쓰는 `connectors/package.ts`, `Dockerfile` 같은 묶음 도구는 플러그인 폴더 밖이라 대상이 아니다.
+목록에 없는 파일은 올림을 요구하는 쪽이 기본이다. 빌드 스크립트와 `tsconfig.json` 처럼 묶음 결과를 바꿀 수 있는 파일을 빠뜨리지 않기 위해서다. 커리어의 `runner/` 를 폴더째 넣는 것은 번들에 들지 않는 파일까지 덮는 넓은 선택이다. 묶음의 Docker context(`Dockerfile.dockerignore`)도 `connectors/career` 전체다. 대가는 가끔 필요 없는 올림이고, 빠뜨려 화면 버전이 코드와 어긋나는 것보다 낫다.
+여러 플러그인이 함께 쓰는 `connectors/core/bundle/package.ts`, `Dockerfile` 같은 묶음 도구는 플러그인 폴더 밖이라 대상이 아니다.
 
 | 경우 | 결과 |
 | --- | --- |
@@ -131,7 +131,7 @@ CI 의 `quality` job 에서 PR 일 때 체크아웃한 merge 커밋의 첫째 �
 
 ### 상태 검사
 
-새 테스트 `hermes/tests/connectors/test_plugin_versions.py` 가 저장소 플러그인 다섯(`connectors/*` 와 `package.ts` 의 `EXTERNAL_SOURCES` 가 가리키는 커리어)을 대시보드 plugin 의 실제 읽기 함수로 읽는다. 변경 기록의 꼴을 검사기와 대시보드가 따로 구현하지 않기 위해서다.
+새 테스트 `hermes/tests/connectors/test_plugin_versions.py` 가 저장소 플러그인 다섯(`connectors/*`)을 대시보드 plugin 의 실제 읽기 함수로 읽는다. 변경 기록의 꼴을 검사기와 대시보드가 따로 구현하지 않기 위해서다.
 
 | 보는 것 | 어긋나면 |
 | --- | --- |
@@ -139,7 +139,7 @@ CI 의 `quality` job 에서 PR 일 때 체크아웃한 merge 커밋의 첫째 �
 | `CHANGELOG.md` 를 바뀐 점으로 읽을 수 있다(첫 항목이 버전과 같다) | 플러그인 이름과 무엇이 틀렸는지를 알린다. 버전을 올리고 항목을 쓰지 않은 PR 이 여기서 막힌다(REQ3) |
 | `assistant.json` 에 `changelog_url` 이 있다 | |
 
-이 테스트는 CI 의 `hermes-python` job 이 돈다. `scripts/ci/ci-paths.mjs` 의 `^hermes\/` 와 `^connectors\/career\/` 규칙이 `CHANGELOG.md` 와 정의 파일만 바꾼 PR 도 이미 그 job 으로 보내므로 경로 규칙은 더하지 않는다.
+이 테스트는 CI 의 `hermes-python` job 이 돈다. `scripts/ci/select/ci-paths.mjs` 의 `^hermes\/` 와 `^connectors\/` 규칙이 `CHANGELOG.md` 와 정의 파일만 바꾼 PR 도 이미 그 job 으로 보내므로 경로 규칙은 더하지 않는다.
 
 ## 실패와 일관성
 
@@ -162,7 +162,7 @@ CI 의 `quality` job 에서 PR 일 때 체크아웃한 merge 커밋의 첫째 �
 | --- | --- |
 | REQ1 | `hermes/tests/connectors/test_plugin_versions.py` 가 다섯 플러그인의 버전 꼴과 0.x 를 본다. 네이버 쇼핑의 `0.1.0` 과 커리어의 `0.14.1` 은 diff 로 확인한다 |
 | REQ2 | 같은 테스트가 실제 읽기 함수로 `CHANGELOG.md` 를 읽는다. 첫 항목의 두 줄은 diff 로 확인한다 |
-| REQ3 | 검사 스크립트의 테스트(`scripts/checks/` 의 `*.test.ts`)가 임시 git 저장소로 경우마다 확인한다: 서버 코드만 바꿈(실패, 문구에 플러그인 이름), 버전도 올림(통과), 테스트와 README 와 `CHANGELOG.md` 만 바꿈(통과), 커리어 `scripts/`, `config/`, `public/` 의 파일 하나씩만 바꿈(각각 실패), 버전 내림(실패), base 에 `CHANGELOG.md` 가 없던 플러그인의 첫 기록(설치되는 파일을 바꾸고 버전 그대로, 버전 내림 모두 통과), 새 플러그인(통과). 항목 없는 올림은 REQ2 의 테스트가 실패하는지 본다 |
+| REQ3 | 검사 스크립트의 테스트(`scripts/checks/plugins/` 의 `*.test.ts`)가 임시 git 저장소로 경우마다 확인한다: 서버 코드만 바꿈(실패, 문구에 플러그인 이름), 버전도 올림(통과), 테스트와 README 와 `CHANGELOG.md` 만 바꿈(통과), 커리어 `runner/` 의 소스, `runner/config/`, `runner/public/` 의 파일 하나씩만 바꿈(각각 실패), 버전 내림(실패), base 에 `CHANGELOG.md` 가 없던 플러그인의 첫 기록(설치되는 파일을 바꾸고 버전 그대로, 버전 내림 모두 통과), 새 플러그인(통과). 항목 없는 올림은 REQ2 의 테스트가 실패하는지 본다 |
 | REQ4 | 대시보드 plugin 테스트(`hermes/plugins/dashboard-profile-api/tests/test_connector_manifest.py` 쪽)가 정의 파일 순서와 칸 넣기를, Control Plane 의 decoder 테스트가 다시 검사를, 웹 컴포넌트 테스트가 카드의 「자세히」 와 이름 아래 줄을 본다 |
 | REQ5 | 대시보드 plugin 테스트가 변경 기록 꼴의 표마다 통과와 실패를, 웹 테스트가 3개 표시, 서식 없는 글자, 「전체 기록」 링크의 새 탭과 `rel` 을 본다 |
 | REQ6 | 대시보드와 Control Plane 테스트가 칸마다 틀린 값에서 그 칸만 비는지, 표준 플러그인과 이식형 root 정의 하나만 있는 플러그인의 버전을 본다. 웹 테스트가 칸이 없을 때 줄과 절이 없는지 본다 |
@@ -199,6 +199,6 @@ CI 의 `quality` job 에서 PR 일 때 체크아웃한 merge 커밋의 첫째 �
 | DECISION3 | 꼴에 맞지 않는 변경 기록의 범위 | 앞 3개 항목까지만 보고, 그 안에서 하나라도 틀리면 바뀐 점 전체를 비운다. 첫 항목은 설치된 버전과 같아야 한다 | 작성자 | 스펙 DECISION16 「짐작해 잘못 보이는 것보다 그리지 않는다」 를 따른다. 첫 항목이 버전과 다르면 화면이 설치되지 않은 바뀐 점을 보일 수 있다. 오래된 기록까지 검사하면 다른 저장소의 긴 이력 하나 때문에 최근 기록도 사라진다 |
 | DECISION4 | keep a changelog 의 `## [x.y.z]` 꼴 | 받는다 | 작성자 | 다른 저장소가 흔히 쓰는 꼴이고 대괄호만 다르다. `###` 소제목은 받지 않는다. 받으면 소제목을 어떻게 보일지 정해야 하고 그것은 이 기능의 범위가 아니다 |
 | DECISION5 | 줄 수와 길이의 상한 | 항목마다 1~10줄, 한 줄 300자, 파일 64 KiB | 작성자 | 다른 저장소의 글이 카탈로그와 화면을 키우지 않게 한다. 저장소 플러그인은 상태 검사가 미리 막는다 |
-| DECISION6 | 버전 올림을 요구하는 파일의 기본값 | 플러그인 폴더의 파일은 제외 목록이 아니면 모두 요구한다. 커리어는 `connectors/career/` 아래 `plugin/` 밖의 파일(`scripts/`, `config/`, `public/`)을 더한다 | 작성자 | 스펙 DECISION14 「동작이나 화면을 바꿀 수 있는 파일 모두」 를 빠짐없이 지키는 쪽이다. 번들 입력을 정확히 계산하는 방법은 빌드 도구에 기대 검사가 무거워진다 |
+| DECISION6 | 버전 올림을 요구하는 파일의 기본값 | 플러그인 폴더의 파일은 제외 목록이 아니면 모두 요구한다. 커리어의 `runner/` 도 테스트 파일과 `.md` 를 빼고 든다 | 작성자 | 스펙 DECISION14 「동작이나 화면을 바꿀 수 있는 파일 모두」 를 빠짐없이 지키는 쪽이다. 번들 입력을 정확히 계산하는 방법은 빌드 도구에 기대 검사가 무거워진다 |
 | DECISION7 | 변경 기록 꼴을 검사하는 자리 | 대시보드 plugin 의 읽기 함수를 Hermes 테스트가 그대로 부른다. 검사 스크립트는 버전 비교만 한다 | 작성자 | 같은 꼴을 TypeScript 와 Python 에 두 번 구현하면 둘이 어긋나 CI 는 통과하는데 화면에 절이 없는 일이 생긴다 |
 | DECISION8 | 이 기능의 구현 PR 이 자기 버전 올림 검사를 통과하는 방법 | base 에 `CHANGELOG.md` 가 없던 플러그인은 비교하지 않는 첫 기록 예외를 둔다. 네이버 쇼핑 이름을 적은 예외는 두지 않는다 | 작성자 | 커리어를 올리면 사용자가 확인한 REQ1 「`0.14.1` 을 이어 간다」 를 바꿔야 한다. 이 예외는 구현 PR 이 머지된 뒤 새 플러그인에만 적용되어 DECISION13 의 「한 번뿐」 이 그대로 지켜진다(독립 verify 지적 2026-12-02) |
