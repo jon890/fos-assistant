@@ -59,7 +59,7 @@ async function openTab(browser: Chromium, url: string) {
   const send = (method: string, params = {}) =>
     browser.send(method, params, sessionId as string);
   const until = async (expression: string) => {
-    for (let left = 100; left > 0; left -= 1) {
+    for (let left = 300; left > 0; left -= 1) {
       const { result } = await send("Runtime.evaluate", { expression });
       if ((result as { value?: unknown }).value === true) return;
       await setTimeout(50);
@@ -91,7 +91,6 @@ test(
       const down = { type: "keyDown", text: "\r", ...key };
       await tab.send("Input.dispatchKeyEvent", down);
       await tab.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
-      await setTimeout(500);
     };
     const focus = (name: string) =>
       tab.until(
@@ -99,12 +98,13 @@ test(
       );
     await focus("method");
     await enter();
-    assert.equal(store.counts().submits, 0);
     await focus("points");
     await tab.until(`!!(document.activeElement.value = "1000")`);
     await enter();
-    assert.equal(store.counts().submits, 0);
+    // 뒤에 보낸 포인트가 반영됐으면 앞의 Enter 가 보낸 것도 이미 가게에 닿았다
+    await tab.until(`document.body.innerText.includes("-1,000원")`);
     assert.equal(store.view().quote?.pointsKrw, 1000);
+    assert.equal(store.counts().submits, 0);
   },
 );
 
