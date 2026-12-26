@@ -109,6 +109,8 @@ class Hands implements Record<Step, () => Promise<void>> {
     await until("쿠폰의 결과가 보이기", async () =>
       /쿠폰을 받았습니다|모두 소진/.test(await this.main.text()),
     );
+    // 다시 뜬 화면에 값이 늦게 채워지면 구매 단추의 자리가 밀린다
+    await this.main.sees("판매가");
     await this.main.click("[data-buy]");
   }
 
@@ -122,8 +124,12 @@ class Hands implements Record<Step, () => Promise<void>> {
   }
 
   private async seesCharge() {
-    const { chargeKrw } = this.shop.run.store.view().quote!;
-    await this.main.sees("주문/결제", `${won(chargeKrw)} 결제하기`);
+    const { catalog, quote } = this.shop.run.store.view();
+    await this.main.sees(
+      "주문/결제",
+      `포인트 잔액 ${won(catalog.pointsKrw)}`,
+      `${won(quote!.chargeKrw)} 결제하기`,
+    );
   }
 
   async usePoints() {
@@ -250,7 +256,8 @@ class Hands implements Record<Step, () => Promise<void>> {
     await page.fill("[name=id]", "fake-user");
     await page.fill("[name=password]", "fake-password");
     await page.click("button", "로그인");
-    await page.sees(page === this.main ? "주문/결제" : "내역");
+    // "내역" 은 로그인 화면의 메뉴에도 있어, 내역의 표에만 있는 글을 기다린다
+    await page.sees(page === this.main ? "주문/결제" : "상태");
     if (page !== this.main) await this.browser.close(page);
   }
 
