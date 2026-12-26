@@ -33,5 +33,5 @@
 ---
 
 - 날짜: 2026-09-17, 에이전트마다 profile 을 쓰는 부분은 2026-12-04
-- 관련 결정: 비용을 셈하는 방법은 [ADR-004](ADR-004-구독제에서도-실행-비용을-api-가격으로-환산해-보인다.md), 모델 고르기는 [ADR-20261101 / model-setting](../../../docs/adr/ADR-20261101-model-setting.md) 이 정한다.
+- 관련 결정: 비용을 셈하는 방법은 [ADR-20261224 / cost-settlement](ADR-20261224-cost-settlement.md), 모델 고르기는 [ADR-20261101 / model-setting](../../../docs/adr/ADR-20261101-model-setting.md) 이 정한다.
 - 관련 문서: [데이터 모델의 에이전트](../data-schema.md#agent), [대화](../../../docs/features/chat/chat/README.md)

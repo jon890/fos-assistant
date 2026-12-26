@@ -44,4 +44,4 @@
 - **정한 사람**: 사용자
 - **관련 코드**: [`EventWatchPoller`](../../backend/core/src/main/java/com/bifos/assistant/task/application/EventWatchPoller.java), [`EventWatchState`](../../backend/core/src/main/java/com/bifos/assistant/connector/connection/domain/EventWatchState.java), [목록 경로](../../hermes/plugins/dashboard-profile-api/connector_events.py), [도구 판정](../../hermes/plugins/fos-ctx/tool_guard.py)
 - **관련 문서**: [사건 감지의 흐름](../features/proactive/proactive/flow.md#사건-감지), [막히는 것과 통과하는 것](../../hermes/docs/contract/tool-hooks.md#막히는-것과-통과하는-것)
-- **관련 결정**: [알림 횟수와 조용한 시간](../../backend/docs/adr/ADR-20261203-unattended-check-pacing.md), [아침 브리핑](ADR-20261130-morning-briefing.md), [서비스 시간대](ADR-20261201-service-timezone.md)
+- **관련 결정**: [알림 횟수와 조용한 시간](../features/proactive/personal-knowledge/README.md), [아침 브리핑](../features/proactive/proactive/README.md), [서비스 시간대](ADR-20261201-service-timezone.md)

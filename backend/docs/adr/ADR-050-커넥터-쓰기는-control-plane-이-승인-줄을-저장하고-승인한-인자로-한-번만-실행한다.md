@@ -46,4 +46,4 @@
 - **정한 사람**: 기록 없음
 - **관련 코드**: [`ConnectorActionApproval`](../../core/src/main/java/com/bifos/assistant/connector/approval/application/ConnectorActionApproval.java), [`ConnectorActionService`](../../core/src/main/java/com/bifos/assistant/connector/approval/application/ConnectorActionService.java)
 - **관련 문서**: [플러그인 승인](../../../docs/features/connectors/connector-policy/flow.md#플러그인-승인), [기다리는 도구는 실제로 끊긴다](../../../hermes/docs/contract/delegation.md#기다리는-도구는-실제로-끊긴다)
-- **관련 결정**: [도구 호출의 판정](ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md), [실패한 실행에서 전하는 것](../../../docs/adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md)
+- **관련 결정**: [도구 호출의 판정](../../../connectors/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md), [실패한 실행에서 전하는 것](../../../docs/adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md)

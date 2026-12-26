@@ -836,7 +836,9 @@ request_key는 연결 번호 대신 플러그인 이름을 넣는다. 계좌는 
 
 | 플러그인 결과 | claim | 승인 줄 | 넘기기 |
 | --- | --- | --- | --- |
-| 실패나 응답 잃음 | 소비 여부로 가른다 | 소비 전 `FAILED`, 소비 뒤 `UNKNOWN` | `UNKNOWN` 이면 탭 없는 `tab_check` |
+| 실패 응답 | 소비 전 | `FAILED` | 없음 |
+| 응답을 잃었거나 자세한 까닭이 없는 `unavailable` | 소비 뒤 | `UNKNOWN` | 탭 없는 `tab_check` |
+| 그 밖의 실패 응답 | 소비 뒤 | `FAILED` | 없음 |
 | `HUMAN_ACTION_REQUIRED` 와 `handoff`, `resume` 있음 | 소비 전 | `WAITING`. 쓰지 않은 ticket 을 거둔다 | 그 단계와 탭 |
 | `HUMAN_ACTION_REQUIRED` 와 `handoff`, `resume` 없음 | 소비 전 | `FAILED`(`human_action_required`) | 그 단계와 탭 |
 | 그 밖의 성공 | 소비 전 | `UNKNOWN` | `tab_check` |

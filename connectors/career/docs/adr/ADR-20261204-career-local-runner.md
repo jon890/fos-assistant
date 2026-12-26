@@ -28,4 +28,4 @@
 - **status**: `accepted`
 - **정한 사람**: 기록 없음
 - **관련 코드**: [빌드 스크립트](../../plugin/scripts/build.ts), [실행기 진입점](../../scripts/plugin-local/main.ts), [묶음 테스트](../../plugin/scripts/local-bundle.test.ts)
-- **관련 결정**: [플러그인 실행 파일의 빌드](../../../../hermes/docs/adr/ADR-20261011-connector-source-build.md), [플러그인 설치본을 실행 공간에 붙이기](../../../../hermes/docs/adr/ADR-20261201-plugin-sandbox-mount.md)
+- **관련 결정**: [플러그인 실행 파일의 빌드](../../../docs/adr/ADR-20261201-connectors-root.md), [플러그인 설치본을 실행 공간에 붙이기](../../../docs/adr/ADR-20261201-plugin-sandbox-mount.md)
