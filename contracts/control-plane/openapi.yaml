@@ -539,6 +539,8 @@ paths:
     $ref: './proactive.yaml#/paths/~1api~1v1~1agents~1{code}~1proactive-check~1schedule'
   /api/v1/briefing:
     $ref: './proactive.yaml#/paths/~1api~1v1~1briefing'
+  /api/v1/briefing/runs:
+    $ref: './proactive.yaml#/paths/~1api~1v1~1briefing~1runs'
   /api/v1/briefing/resume:
     $ref: './proactive.yaml#/paths/~1api~1v1~1briefing~1resume'
   /api/v1/briefing/connectors/{connectorId}:

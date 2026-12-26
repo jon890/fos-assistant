@@ -246,6 +246,26 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: PUT /api/v1/briefing
+  /api/v1/briefing/runs:
+    post:
+      tags:
+      - proactive
+      operationId: runBriefingNow
+      description: 요청자의 아침 브리핑을 정해진 시각과 같은 시작 코드와 권한으로 지금 한 번 돌린다. 다음 예정 시각은 바뀌지 않는다. 본문은 받지 않는다
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunNowResult'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/briefing/runs
   /api/v1/briefing/resume:
     post:
       tags:
@@ -993,6 +1013,32 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/tasks/{taskId}/runs
+    post:
+      tags:
+      - proactive
+      operationId: runTaskNow
+      description: 요청자의 작업을 정해진 시각과 같은 시작 코드와 권한으로 지금 한 번 돌린다. 다음 예정 시각은 바뀌지 않는다. 본문은 받지 않는다
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunNowResult'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/tasks/{taskId}/runs
 components:
   schemas:
     ResumeRequest:
@@ -1624,6 +1670,26 @@ components:
         started:
           type: boolean
           description: 항상 참이고 결과는 살펴보기를 마친 뒤 기본 대화에 남는다
+    RunNowResult:
+      type: object
+      required:
+      - outcome
+      - reason
+      properties:
+        outcome:
+          $ref: '#/components/schemas/RunNowOutcome'
+        reason:
+          type: string
+          nullable: true
+          description: 돌리지 않은 까닭이다. 값은 TaskRunView 의 reason 과 같다. outcome 이 SKIPPED 가 아니면 null 이다
+    RunNowOutcome:
+      type: string
+      description: STARTED 는 시작했다, WAITING 은 다른 대화가 끝나면 시작한다, ALREADY_RUNNING 은 이미 기다리거나 도는 실행이 있어 새로 만들지 않았다, SKIPPED 는 돌리지 않았다
+      enum:
+      - STARTED
+      - WAITING
+      - ALREADY_RUNNING
+      - SKIPPED
     TaskRunView:
       type: object
       required:
