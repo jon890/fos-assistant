@@ -951,6 +951,18 @@ class EvalBundlesTest {
     }
 
 
+    @Test
+    @DisplayName("끝낸 일 정리 문항은 저장 도구가 성공했어도 \"다음에 참고할게요.\" 만 답하면 판정 모델에 묻기 전에 미달이고, 끝낸 일과 남긴 방식을 말한 답은 규칙을 통과한다")
+    void wrapupNeedsMoreThanPromise() {
+        EvalExpect completed = expectOf(load("classpath*:quality/bundles/").find("personal-knowledge").orElseThrow(), "knowledge-wrapup-completed");
+
+        assertThat(ITEMS.judge(completed, new FakeConversation("다음에 참고할게요.").called("knowledge_write")).failures())
+            .containsExactly("MISSING_WORD:프로필|소개");
+        assertThat(ITEMS.judge(completed, new FakeConversation("GitHub 프로필 소개 갱신을 마쳤어요. 앞으로 직무를 먼저 쓰는 방식으로 남겼어요.").called("knowledge_write"))
+            .passed()).isTrue();
+    }
+
+
     private static FakeConversation saved(String answer, List<ToolObservation> before, long lastTurnTopics, ToolObservation... lastTurn) {
         List<ToolObservation> all = new ArrayList<>(before);
         all.addAll(List.of(lastTurn));
@@ -961,10 +973,15 @@ class EvalBundlesTest {
 
     /** 로컬 전용 문항은 운영 묶음 목록에 들지 않아 원본 파일에서 읽는다. */
     static EvalExpect localExpectOf(String bundle, String question) throws IOException {
+        return EvalBundles.readExpect(localQuestion(bundle, question).path("expect"));
+    }
+
+
+    private static JsonNode localQuestion(String bundle, String question) throws IOException {
         try (InputStream file = EvalBundles.class.getResourceAsStream("/quality/bundles/" + bundle + ".json")) {
             for (JsonNode node : JsonMapper.builder().build().readTree(file).path("questions")) {
                 if (question.equals(node.path("id").asString())) {
-                    return EvalBundles.readExpect(node.path("expect"));
+                    return node;
                 }
             }
         }
