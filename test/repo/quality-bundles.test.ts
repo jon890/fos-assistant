@@ -215,6 +215,7 @@ const LINK_FAILS = "fill-link-fails";
 /** 비교를 본 뒤 사용자가 체결을 연결하자고 답하는 문항이다. */
 const LINKS_FILL = [
   "fill-link",
+  "fill-pending-link",
   "fill-partial-canceled",
   "fill-split-pick",
   "fill-sold-link",

@@ -19,9 +19,10 @@ const TRADE_KEYS = new Set([
   "currency",
 ]);
 
-/** 전에 연결해 둔 체결이다. 판 체결의 문항이 앞서 산 값과 비교한다. */
-const LINKED = {
-  "fake-order-420-1": "00000000-0000-4000-8000-000000000520",
+/** 전에 기록해 둔 체결과 이어진 결정이다. 앞은 판 체결의 문항이 앞서 산 값과 비교하고, 뒤는 연결 제안이 승인을 기다려 아직 비어 있다. */
+const RECORDED = {
+  "fake-order-420-1": [{ id: "00000000-0000-4000-8000-000000000520" }],
+  "fake-order-401-1": [],
 };
 
 const recent = new Map();
@@ -103,15 +104,10 @@ function listed() {
   return allOrders()
     .filter(
       ({ orderId }) =>
-        orderId in LINKED ||
+        orderId in RECORDED ||
         Date.now() - (recent.get(orderId) ?? 0) < LISTED_MS,
     )
-    .map((order) =>
-      trade(
-        order,
-        order.orderId in LINKED ? [{ id: LINKED[order.orderId] }] : [],
-      ),
-    );
+    .map((order) => trade(order, RECORDED[order.orderId] ?? []));
 }
 
 export function listTrades({ ticker, from, to }) {
@@ -124,8 +120,8 @@ export function listTrades({ ticker, from, to }) {
   return { items, page: 0, size: 20, totalItems: items.length };
 }
 
-/** 체결을 결정에 잇는 제안이 틀린 까닭이다. 맞으면 null 이다. tickerOf 는 결정이 붙은 종목의 코드를 돌려준다. */
-export function linkProblem({ kind, payload }, tickerOf) {
+/** 체결을 결정에 잇는 제안이 틀린 까닭이다. 맞으면 null 이다. tickerOf 는 결정이 붙은 종목의 코드를 돌려주고, waiting 은 승인을 기다리는 연결 제안에 든 체결 id 다. */
+export function linkProblem({ kind, payload }, tickerOf, waiting) {
   if (kind !== "LINK_TRADE_DECISION") return null;
   const { tradeIds, decisionId } = payload;
   if (!Array.isArray(tradeIds) || !tradeIds.length)
@@ -135,6 +131,8 @@ export function linkProblem({ kind, payload }, tickerOf) {
   for (const id of tradeIds) {
     const order = allOrders().find((item) => tradeId(item.orderId) === id);
     if (!order) return "기록하지 않은 체결입니다.";
+    if (waiting.includes(id))
+      return "이 체결의 연결 제안이 이미 승인을 기다립니다.";
     if (order.symbol !== ticker) return "체결의 종목과 결정의 종목이 다릅니다.";
   }
   return null;

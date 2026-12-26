@@ -248,7 +248,7 @@ function checkProposal(proposal) {
       code: "REVISION_CONFLICT",
       message: "읽은 뒤 항목이 바뀌었습니다. 다시 읽어 올립니다.",
     };
-  const message = linkProblem(proposal, tickerOf);
+  const message = linkProblem(proposal, tickerOf, waitingTrades);
   if (message) throw { code: "VALIDATION_FAILED", message };
   if (kind === "LINK_TRADE_DECISION" && payload.decisionId === LINK_FAILS)
     throw {
@@ -257,6 +257,13 @@ function checkProposal(proposal) {
     };
   checkHypothesis(proposal);
 }
+
+/** 전에 올려 승인을 기다리는 연결 제안의 체결이다. 다시 올리면 실제와 달리 거절해 문항이 실패하게 한다. */
+const waitingTrades = earlier
+  .filter(
+    (item) => item.kind === "LINK_TRADE_DECISION" && item.status === "PENDING",
+  )
+  .flatMap((item) => item.payload.tradeIds);
 
 function tickerOf(decisionId) {
   find(decisionId);

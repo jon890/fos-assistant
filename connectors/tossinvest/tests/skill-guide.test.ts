@@ -563,6 +563,7 @@ test("투자 가설 스킬은 끝난 주문만 체결로 다루고, 상태의 �
     "체결된 수량이 있어도 기록하거나 연결할지 묻지 않는다",
   );
   expect(section).toContain("체결을 지어내 기록하지 않는다");
+  expect(section).toContain("`PENDING`: 다시 묻거나 올리지 않고");
 });
 
 test("투자 가설 스킬은 비교를 보이는 차례와 아침 확인에서 쓰지 않고, 연결 제안에 매매 이야기를 적지 않게 한다", () => {
@@ -571,6 +572,13 @@ test("투자 가설 스킬은 비교를 보이는 차례와 아침 확인에서 
   );
   expect(afterBuySection("아침 확인에서")).toContain(
     "`record_trades`, `submit_proposals`, `follow_up_propose` 를 부르지 않는다",
+  );
+  // 하나가 먼저 끝나도 남은 주문을 계속 보고, 이미 물은 체결은 다시 묻지 않는다
+  expect(afterBuySection("아침 확인에서")).toContain(
+    "살아 있거나 읽지 못한 주문이 하나라도 있음",
+  );
+  expect(afterBuySection("아침 확인에서")).toContain(
+    '"물은 주문" 에 적힌 것',
   );
   const linking = afterBuySection("4. 답을 들은 뒤");
   expect(linking).toContain(
