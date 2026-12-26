@@ -7,6 +7,4 @@
 
 | 식별자 | 제목 | 상태 |
 | --- | --- | --- |
-| [ADR-20261204 / tossinvest-account-reads](ADR-20261204-tossinvest-account-reads.md) | 토스증권 계좌의 보유, 잔고, 주문 내역은 승인 없는 읽기 도구로 둔다 | Accepted |
-| [ADR-20261204 / tossinvest-decimal-values](ADR-20261204-tossinvest-decimal-values.md) | 토스증권의 금액과 수량은 API 가 준 10진수 글 그대로 둔다 | Accepted |
-| [ADR-20261204 / tossinvest-token-retry](ADR-20261204-tossinvest-token-retry.md) | 토스증권 토큰은 프로세스 메모리에 두고, 무효 토큰과 호출 한도 초과만 한 번 다시 보낸다 | Accepted |
+| [ADR-20261204 / tossinvest-token-retry](ADR-20261204-tossinvest-token-retry.md) | 토스증권 토큰은 메모리에만 두고, 무효가 되면 한 번만 다시 받는다 | Accepted |
