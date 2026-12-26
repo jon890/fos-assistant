@@ -6,7 +6,7 @@
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | `/dev-docs` 화면을 일반 화면으로 두고 로그인만 확인한다. 사이드바 「고급」 에 「개발 문서」 링크(아이콘 `BookOpen`)를 더하고 「고급」 의 정의를 「매일 쓰지 않는 일반 화면」 으로 넓힌다 |
+| REQ1 | `/dev-docs` 의 page 마다 문서 폴더를 읽기 전에 `web/src/lib/dev-docs/access.ts` 가 로그인과 `ADMIN` 역할을 확인한다. 레이아웃에서는 막지 않는다. 레이아웃과 page 는 나란히 그려져 page 가 읽은 문서가 응답에 실릴 수 있다. 화면은 관리자 틀에서 보이고 관리자 요약 화면의 링크로 연다(2026-12-23 개정) |
 | REQ2 | 웹 이미지가 빌드 인자 `SOURCE_COMMIT` 을 받아 환경 변수로 둔다. 화면 위에 앞 7자리와 GitHub 커밋 링크, 문서마다 같은 커밋의 파일 링크를 둔다. 고치는 단추는 없다 |
 | REQ3 | 서버의 문서 목록 모듈이 이미지에 담긴 문서 폴더를 읽어 묶음 넷의 목록을 만든다. 찾기는 브라우저에서 목록 이름과 파일 이름에 그 글자가 든 줄만 남긴다 |
 | REQ4 | 채팅의 `Markdown` 과 같은 react-markdown 기본값(HTML 을 그리지 않음)으로 그린다. 링크 부품이 상대 경로를 저장소 경로로 풀어 목록에 있으면 화면 안, 없으면 같은 커밋의 GitHub 로 보낸다. 제목에 GitHub 와 같은 규칙의 id 를 붙여 `#절` 이 맞게 한다 |
@@ -25,7 +25,7 @@
 | --- | --- |
 | `web/src/lib/dev-docs/` 의 `catalog.ts`, `read.ts` (서버 전용, `node:fs`) | 묶음 넷의 목록 만들기, 경로를 목록에 대조해 파일 읽기, `prd.md` 의 「로드맵」 절 자르기 |
 | `web/src/lib/dev-docs/` 의 `source.ts`, `links.ts`, `filter.ts`, `headings.ts` (브라우저 부품도 import, `fs` 없음) | 문서 폴더 위치와 커밋 값, GitHub 주소, 링크 풀기, 찾기, 제목 id(rehype 플러그인). mermaid 요소 id 는 2026-11-20 에 대화 답과 함께 쓰려고 `web/packages/shared/src/lib/mermaid.ts` 로 옮겼다 |
-| `web/src/app/dev-docs/` | 로그인 확인 뒤 서버 컴포넌트로 목록과 본문을 읽어 넘긴다. 첫 화면은 로드맵, `/dev-docs/<저장소 경로>` 는 그 문서 |
+| `web/src/app/dev-docs/` | 관리자 확인 뒤 서버 컴포넌트로 목록과 본문을 읽어 넘긴다. 첫 화면은 로드맵, `/dev-docs/<저장소 경로>` 는 그 문서 |
 | `web/src/components/dev-docs/` | 목록과 찾기 칸(브라우저), 문서 본문 Markdown. mermaid 블록은 2026-11-20 에 `web/packages/shared/src/components/ui/mermaid-block.tsx` 로 옮겼다 |
 | `web/Dockerfile` | 추가 빌드 문맥에서 문서 폴더를 runner 단계로 복사하고 `SOURCE_COMMIT` 을 받는다 |
 | 운영 배포(`fos-home-infra`) | web 빌드에 저장소 root 를 추가 빌드 문맥 `repo` 로, 배포 커밋 40자리를 빌드 인자 `SOURCE_COMMIT` 으로 준다. 이 저장소 밖의 작업이다 |
@@ -33,7 +33,7 @@
 브라우저는 Control Plane 을 부르지 않으므로 [rule-55](../../../code-rules/rule-55.md) 의 API 경로가 늘지 않는다. 문서 읽기는 서버 컴포넌트에서만 한다.
 함께 고치는 문서:
 
-- `web/docs/code-architecture.md`: 화면 목록에 `/dev-docs`, 사이드바 그림과 아이콘 표에 「개발 문서」, 「고급」 의 정의. `main-nav.tsx` 의 `ADVANCED_LINKS` 주석도 같은 정의로 고친다
+- `web/docs/code-architecture.md`: 화면 목록의 `/dev-docs`
 - `docs/features/admin/dev-overview/README.md`: 기능의 핵심과 처음 볼 곳
 - `docs/features/admin/dev-overview/flow.md`: 지금 동작하는 것(화면, 목록 규칙, 이미지에 담는 방식)
 - `docs/prd.md`: 「로드맵」 절과 범위 표의 한 줄
@@ -104,7 +104,7 @@ Next.js `standalone` 출력은 코드가 import 하지 않는 파일을 담지 �
 
 | 요구사항 | 경계 | 환경 |
 | --- | --- | --- |
-| REQ1 | 브라우저 테스트: `MEMBER` 와 `ADMIN` 모두 「고급」 의 「개발 문서」 로 연다. 로그아웃이면 로그인으로 간다 | 로컬과 CI 브라우저 |
+| REQ1 | 브라우저 테스트: `ADMIN` 은 요약 화면의 「개발 문서」 로 연다. `MEMBER` 는 대화로, 로그아웃이면 로그인으로 가고, 주소 열기와 화면 옮기기, 미리 읽기의 응답 본문에 문서 내용이 없다. 단위 테스트: 두 page 가 관리자가 아니면 문서 폴더를 읽지 않고, 역할을 읽지 못하면 안내만 그린다 | 로컬과 CI 브라우저 |
 | REQ2 | 단위 테스트: 커밋 값이 있으면 해시와 링크, 없으면 「커밋 정보 없음」 과 `main`. 브라우저 테스트: 고치는 단추가 없다 | 로컬. 실제 해시는 배포 뒤 확인 |
 | REQ3 | 단위 테스트: 임시 폴더의 가짜 문서 트리로 묶음 넷, 기능 펼침, `tasks/` 제외, INDEX 순서와 상태, 보관 나눔. 단위 테스트: 찾기 거르기와 하위 맞춤의 펼침 | 로컬 |
 | REQ4 | 단위 테스트: 링크 풀기(목록 안, 목록 밖, 바깥, `#절`, root 밖, 인코딩된 한글 ADR 경로와 한글 `#절`, 이미지). 브라우저 테스트: 본문의 `<script>` 가 돌지 않고 링크가 화면 안 문서로 가며, 다른 문서의 한글 `#절` 로 내려간다 | 로컬과 CI 브라우저 |
