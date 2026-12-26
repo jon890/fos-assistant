@@ -152,7 +152,7 @@ class UsageControllerTest {
 
 
     @Test
-    @DisplayName("준비 내역과 모델 왕복이 있는 실행이라도 일반 실행 트리에는 그 칸과 왕복 수치가 실리지 않는다")
+    @DisplayName("모델 왕복의 수치는 관리자의 실행 트리에만 실리고, 준비 내역은 누구의 실행 트리에도 실리지 않는다")
     void treeLeavesOutResponseTimeDetail() throws Exception {
         AgentExecution execution = execution(null, null);
         jdbc.update("""
@@ -173,7 +173,11 @@ class UsageControllerTest {
                 mvc.perform(get("/api/v1/usage/executions/{id}/tree", execution.id()))
                     .andExpect(status().isOk())
                     .andExpect(content().string(allOf(not(containsString("preparation")), not(containsString("\"measured\"")),
-                        not(containsString("expectedCalls")), not(containsString("98765")), not(containsString("54321")))));
+                        not(containsString("expectedCalls")))))
+                    .andExpect(content().string(role == UserRole.ADMIN
+                        ? allOf(containsString("98765"), containsString("54321"))
+                        : allOf(not(containsString("98765")), not(containsString("54321")), not(containsString("fos-root")),
+                            not(containsString("MODEL_CALL")))));
             }
         } finally {
             jdbc.update("DELETE FROM execution_event WHERE execution_id = ?", execution.id());

@@ -1,4 +1,5 @@
-import { expect, test } from "./fixtures.ts";
+import type { Page } from "../../node_modules/@playwright/test/index.js";
+import { expect, test, waitForStreamedContentAfterLoad } from "./fixtures.ts";
 import {
   LARGE_TEXT_WAYS,
   largeTextProblems,
@@ -28,17 +29,31 @@ const FAILURES = {
 for (const [name, urls] of Object.entries(SCREENS))
   test(`글자를 200% 로 키우거나 큰 글자 팩을 써도 ${name} 화면의 메뉴 이름과 단추 글자가 360px 에서 잘리지 않고 가로로 넘치지 않는다`, async ({
     page,
+    context,
   }) => {
     test.setTimeout(120_000);
-    await page.setViewportSize({ width: 360, height: 800 });
-    await page.route("**/api/admin/overview/failures", (route) =>
+    await context.route("**/api/admin/overview/failures", (route) =>
       route.fulfill({ json: FAILURES }),
     );
-    for (const url of urls) {
-      await openScreen(page, url);
-      for (const way of Object.keys(LARGE_TEXT_WAYS) as LargeTextWay[])
-        expect
-          .soft(await largeTextProblems(page, way), `${way}: ${url}`)
-          .toEqual([]);
-    }
+    // 읽기만 하는 화면이라 탭 셋이 목록을 나눠 연다. 재는 것은 탭마다 따로라 서로 섞이지 않는다.
+    const left = [...urls];
+    const measure = async (tab: Page) => {
+      await tab.setViewportSize({ width: 360, height: 800 });
+      for (let url = left.shift(); url; url = left.shift()) {
+        await openScreen(tab, url);
+        for (const way of Object.keys(LARGE_TEXT_WAYS) as LargeTextWay[])
+          expect
+            .soft(await largeTextProblems(tab, way), `${way}: ${url}`)
+            .toEqual([]);
+      }
+    };
+    await Promise.all([
+      measure(page),
+      ...[1, 2].map(async () => {
+        const tab = await context.newPage();
+        waitForStreamedContentAfterLoad(tab);
+        await measure(tab);
+      }),
+    ]);
+    expect(left, "재지 않은 화면").toEqual([]);
   });
