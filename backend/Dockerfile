@@ -6,13 +6,13 @@ WORKDIR /app
 COPY build.gradle.kts settings.gradle.kts gradle.properties ./
 COPY gradle ./gradle
 # 의존성만 먼저 받아 소스 변경과 레이어를 나눈다. include 된 프로젝트 디렉터리는 이 단계에 있어야 한다.
-RUN mkdir -p shared crypto user core admin app \
+RUN mkdir -p shared user core quality admin app \
  && gradle :app:dependencies --no-daemon || true
 
 COPY shared ./shared
-COPY crypto ./crypto
 COPY user ./user
 COPY core ./core
+COPY quality ./quality
 COPY admin ./admin
 COPY app ./app
 # compileJava 가 계약에서 응답 record 를 만든다. 저장소의 계약을 로컬 개발과 같은 상대 경로(backend 옆)에 둔다.

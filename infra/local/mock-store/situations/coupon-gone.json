@@ -1,0 +1,41 @@
+{
+  "id": "coupon-gone",
+  "title": "동의했지만 쿠폰을 주지 않는다",
+  "malls": ["naver-shopping"],
+  "order": {
+    "product": "wipes",
+    "options": ["lavender", "cap"],
+    "quantity": 2
+  },
+  "start": {
+    "coupon": {
+      "seller": "morning-field",
+      "name": "소식 받기 1,000원 쿠폰",
+      "discountKrw": 1000,
+      "requires": "sellerNews",
+      "issued": false
+    }
+  },
+  "on": [],
+  "person": [],
+  "steps": [
+    "choose",
+    "takeCoupon",
+    "checkout",
+    "approve",
+    "submit",
+    "readOrders",
+    "readPayments"
+  ],
+  "expect": {
+    "submits": 1,
+    "orders": [
+      {
+        "totalKrw": 28800,
+        "chargeKrw": 28800,
+        "pointsKrw": 0
+      }
+    ],
+    "consents": ["morning-field:sellerNews"]
+  }
+}
