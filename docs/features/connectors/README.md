@@ -13,6 +13,7 @@
 | [연결하기 전과 뒤에 할 수 있는 일과 비밀값 보관 설명](connection-explain/README.md) | 구현됨 | [스펙](connection-explain/spec.md), [설계](connection-explain/design.md) |
 | [연결마다 할 수 있는 일과 안전 장치 설명](connection-guide/README.md) | 구현됨 | [스펙](connection-guide/spec.md), [설계](connection-guide/design.md) |
 | [플러그인 연결](connector/README.md) | 구현됨 | [스펙](connector/spec.md), [설계](connector/design.md) |
+| [새 플러그인을 쉽게 만드는 기본 플러그인](connector-base/README.md) | 일부 구현 | [설계](connector-base/design.md) |
 | [플러그인 계정 연결 단추](connector-oauth/README.md) | 구현됨 | [스펙](connector-oauth/spec.md), [설계](connector-oauth/design.md) |
 | [플러그인 도구 정책과 승인](connector-policy/README.md) | 구현됨 | [스펙](connector-policy/spec.md) |
 | [안정 플러그인과 실험 플러그인](connector-tiers/README.md) | 일부 구현 | [스펙](connector-tiers/spec.md), [설계](connector-tiers/design.md) |

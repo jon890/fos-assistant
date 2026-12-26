@@ -18,6 +18,8 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -45,6 +47,9 @@ class DatabaseCleanupListenerTest {
 
     @Autowired
     PlatformTransactionManager transactions;
+
+    @Autowired
+    ApplicationContext context;
 
     private final CountDownLatch methodEnded = new CountDownLatch(1);
 
@@ -110,6 +115,27 @@ class DatabaseCleanupListenerTest {
 
         assertThat(LEFT).as("앞 검사가 두 줄을 모두 써야 이 검사가 뜻이 있다").hasSize(2);
         assertThat(LEFT).noneMatch(email -> users.findByEmail(email).isPresent());
+    }
+
+
+    /**
+     * MySQL 검사는 컨텍스트 둘이 DB 하나를 함께 쓴다. {@link ConnectorExecutionClaimTestSupport} 의 컨텍스트에는 이 리스너가 없어, 그
+     * 검사가 시작하며 지시문을 다시 채우면 줄 번호가 여기서 뜬 기준 상태와 달라진 채 남는다.
+     */
+    @Test
+    @Order(5)
+    @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
+    @DisplayName("같은 DB 를 쓰는 다른 컨텍스트의 검사가 시작해도 기동이 넣은 지시문 줄은 그대로다")
+    void keepsSeededRowsWhenAnotherContextStartsTest() throws InterruptedException {
+        List<Map<String, Object>> before = instructionRows();
+        assertThat(before).as("기동이 지시문을 넣어야 이 검사가 뜻이 있다").isNotEmpty();
+
+        try (GenericApplicationContext another = new GenericApplicationContext(context)) {
+            another.refresh();
+            IntegrationTestIsolation.beforeTest(another, getClass());
+        }
+
+        assertThat(instructionRows()).isEqualTo(before);
     }
 
 
