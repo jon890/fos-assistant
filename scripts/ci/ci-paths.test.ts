@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { REQUIRED, SHARDS, judge } from "./ci-required.ts";
 import { WEB_CHECK, checksFor } from "./quality-checks.ts";
 import {
+  ALREADY_PASSED_OUTPUT,
   FULL_LABEL,
   GRADLE_QUALITY_OUTPUT,
   JOBS,
@@ -31,6 +32,7 @@ import {
 } from "./ci-paths.mjs";
 import { LABEL as BROWSER_ISSUE_LABEL } from "./browser-ci.mjs";
 import { LABEL as E2E_ISSUE_LABEL } from "./e2e-ci.mjs";
+import { RISK_LABELS } from "../pr/verification-record.ts";
 
 const running = (files: string[]) =>
   JOBS.filter((job) => classify(files)[job].run);
@@ -537,6 +539,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       [PURE_OUTPUT]: "false",
       [JS_QUALITY_OUTPUT]: "true",
       [LIGHT_OUTPUT]: "false",
+      [ALREADY_PASSED_OUTPUT]: "false",
     });
     for (const event of ["schedule", "workflow_dispatch"]) {
       assert.equal(run(event).status, 0, event);
@@ -547,6 +550,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
           ),
         ),
         [LIGHT_OUTPUT]: "false",
+        [ALREADY_PASSED_OUTPUT]: "false",
       });
     }
     // PR checkout 이 merge 커밋이 아니면 판정을 성공시키지 않는다.
@@ -592,6 +596,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       [PURE_OUTPUT]: "true",
       [JS_QUALITY_OUTPUT]: "false",
       [LIGHT_OUTPUT]: "false",
+      [ALREADY_PASSED_OUTPUT]: "false",
     });
     assert.match(readFileSync(summary, "utf8"), /backend\/A.java/);
     // 전체 검사 라벨이 붙으면 경로 판정대로 브라우저와 E2E 도 돈다.
@@ -608,6 +613,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       [PURE_OUTPUT]: "true",
       [JS_QUALITY_OUTPUT]: "false",
       [LIGHT_OUTPUT]: "false",
+      [ALREADY_PASSED_OUTPUT]: "false",
     });
     // Draft 여도 전체 검사 라벨이 있으면 같은 판정을 쓴다.
     const labeled = selected();
@@ -626,7 +632,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
     // main push 는 Draft 값이 남아 있어도 바뀌지 않는다.
     assert.equal(run("push", "false", "true").status, 0);
     assert.equal(selected()[LIGHT_OUTPUT], "false");
-    // 컨트롤러를 지우거나 이름을 바꿔도 라벨이 없으면 느린 검사를 돌리지 않는다. 6시간마다 도는 정기 실행이 잡는다.
+    // 컨트롤러를 지우거나 이름을 바꿔도 라벨이 없으면 느린 검사를 돌리지 않는다. 매시간 도는 정기 실행이 잡는다.
     const dirName = "backend/src/main/java/a/presentation";
     const controller = `${dirName}/FooController.java`;
     git("checkout", "-b", "ctrl-base", "main");
@@ -703,6 +709,107 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
   }
 });
 
+test("정기 실행은 이미 전체 검사를 통과한 커밋이면 아무 검사도 고르지 않고, 다른 실행은 표시가 있어도 그대로 돈다", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ci-already-passed-"));
+  const script = fileURLToPath(new URL("./ci-paths.mjs", import.meta.url));
+  const outputs = (event: string, passed: string) => {
+    const output = join(dir, `${event}-${passed}`);
+    execFileSync(process.execPath, [script, "changes"], {
+      cwd: dir,
+      stdio: "ignore",
+      env: {
+        ...process.env,
+        GITHUB_EVENT_NAME: event,
+        GITHUB_OUTPUT: output,
+        GITHUB_STEP_SUMMARY: "",
+        ALREADY_PASSED: passed,
+      },
+    });
+    return Object.fromEntries(
+      readFileSync(output, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => line.split("=")),
+    );
+  };
+  try {
+    const { [ALREADY_PASSED_OUTPUT]: already, ...skipped } = outputs(
+      "schedule",
+      "true",
+    );
+    assert.equal(already, "true");
+    assert.deepEqual([...new Set(Object.values(skipped))], ["false"]);
+    // 조회하지 못했거나 표시가 없으면 돌린다. 실패한 커밋에는 표시가 없다.
+    for (const passed of ["", "false"]) {
+      const full = outputs("schedule", passed);
+      assert.equal(full[ALREADY_PASSED_OUTPUT], "false", passed);
+      for (const job of JOBS) assert.equal(full[job], "true", job);
+    }
+    for (const event of ["workflow_dispatch", "push"])
+      assert.deepEqual(outputs(event, "true"), outputs(event, ""), event);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("전체 검사를 통과한 main 커밋에만 표시를 남기고, 정기 실행은 같은 표시를 찾아 quality 와 required 까지 건너뛴다", () => {
+  const jobs = workflowJobs();
+  const steps = (id: string) =>
+    jobs
+      .get(id)!
+      .split(/^ {4}steps:\n/m)[1]
+      .split(/^ {6}- /m);
+  const lookup = steps("changes").find((step) =>
+    /^ {8}id: passed$/m.test(step),
+  )!;
+  const required = steps("required");
+  const save = required.at(-1)!;
+  assert.match(lookup, /if: github\.event_name == 'schedule'\n/);
+  assert.match(lookup, /uses: actions\/cache\/restore@/);
+  assert.match(lookup, /lookup-only: true/);
+  assert.match(lookup, /continue-on-error: true/);
+  assert.ok(
+    jobs
+      .get("changes")!
+      .includes("ALREADY_PASSED: ${{ steps.passed.outputs.cache-hit }}"),
+  );
+  // GitHub 은 key 와 path 가 모두 같아야 같은 캐시로 본다.
+  assert.match(save, /uses: actions\/cache\/save@/);
+  for (const field of ["path", "key"]) {
+    const value = (step: string) =>
+      new RegExp(`^ {10}${field}: (.+)$`, "m").exec(step)?.[1];
+    assert.ok(value(save), field);
+    assert.equal(value(lookup), value(save), field);
+  }
+  assert.match(save, /key: \S+-\$\{\{ github\.sha \}\}/);
+  // 판정 뒤의 단계이고 always() 나 failure() 가 없어, 판정이 실패하면 표시를 남기지 않는다.
+  const judged = required.findIndex((step) => step.includes("ci-required.ts"));
+  assert.equal(judged, required.length - 3);
+  for (const step of required.slice(judged + 1))
+    assert.match(step, /^ {8}if: github\.ref == 'refs\/heads\/main'$/m);
+  const runs = (id: string, event_name: string, passed?: string) =>
+    new Function(
+      "always",
+      "cancelled",
+      "github",
+      "needs",
+      `return ${/^ {4}if: \$\{\{ (.+) \}\}$/m
+        .exec(jobs.get(id)!)![1]
+        .replace("outputs.already-passed", "outputs.passed")};`,
+    )(
+      () => true,
+      () => false,
+      { event_name },
+      { changes: { outputs: { passed } } },
+    );
+  for (const id of ["quality", "required"]) {
+    assert.equal(runs(id, "schedule", "true"), false, id);
+    assert.equal(runs(id, "schedule", "false"), true, id);
+    // 경로 판정이 실패해 값이 없으면 건너뛰지 않는다.
+    assert.equal(runs(id, "pull_request"), true, id);
+  }
+});
+
 test("PR 은 느린 검사를 기본으로 건너뛰고 전체 검사 라벨이 있으면 경로 판정을 그대로 쓴다", () => {
   const judged = classify(["web/src/app.tsx"]);
   assert.equal(judged.browser.run, true);
@@ -762,7 +869,7 @@ test("CI 는 최초 이벤트의 값 대신 각 시도에서 조회한 라벨과
     ),
   );
   assert.ok(changes.includes("PR_DRAFT: ${{ steps.pr-label.outputs.draft }}"));
-  assert.match(changes, /light: \$\{\{ steps\.paths\.outputs\.light \}\}/);
+  assert.match(changes, /draft: \$\{\{ steps\.pr-label\.outputs\.draft \}\}/);
   assert.ok(changes.includes("FULL_LABEL: ${{ steps.pr-label.outputs.full }}"));
   assert.doesNotMatch(
     readFileSync(".github/workflows/ci.yml", "utf8"),
@@ -772,10 +879,17 @@ test("CI 는 최초 이벤트의 값 대신 각 시도에서 조회한 라벨과
 
 const prRequest = readFileSync(".github/workflows/ci-pr-requests.yml", "utf8");
 
-test("전체 검사 라벨과 새 커밋만 관리 작업을 시작하고, 포크 PR 과 막힌 pull_request_target 은 쓰지 않는다", () => {
+test("전체 검사 라벨, 새 커밋, 위험 PR 의 라벨과 본문 수정만 관리 작업을 시작하고, 포크 PR 과 막힌 pull_request_target 은 쓰지 않는다", () => {
   const condition = /^ {4}if: >-\n((?: {6}[^\n]+\n)+)/m.exec(prRequest)?.[1];
   assert.ok(condition);
-  const canRequest = new Function("github", `return (${condition});`);
+  // 테스트에서는 `labels.*.name` 을 이름의 배열로 넘긴다.
+  const evaluate = new Function(
+    "github",
+    "contains",
+    `return (${condition.replaceAll("labels.*.name", "labelNames")});`,
+  );
+  const canRequest = (github: unknown) =>
+    evaluate(github, (list: string[], item: string) => list.includes(item));
   for (const [fork, label, expected] of [
     [false, FULL_LABEL, true],
     [false, "다른 라벨", false],
@@ -797,11 +911,53 @@ test("전체 검사 라벨과 새 커밋만 관리 작업을 시작하고, 포�
       expected,
       `${fork}, ${label}`,
     );
+  const risky = (
+    action: string,
+    { label = "", labels = [] as string[], body = false, draft = false } = {},
+  ) =>
+    canRequest({
+      event: {
+        action,
+        label: { name: label },
+        changes: body ? { body: { from: "" } } : {},
+        pull_request: {
+          draft,
+          labelNames: labels,
+          base: { repo: { id: 1 } },
+          head: { repo: { id: 1 } },
+        },
+      },
+    });
+  for (const label of RISK_LABELS) {
+    for (const action of ["labeled", "unlabeled"]) {
+      assert.equal(risky(action, { label }), true, `${action} ${label}`);
+      assert.equal(risky(action, { label, draft: true }), false);
+    }
+    const labels = [label, "다른 라벨"];
+    assert.equal(risky("edited", { labels, body: true }), true, label);
+    assert.equal(risky("edited", { labels, body: true, draft: true }), false);
+    // 제목만 고쳤다.
+    assert.equal(risky("edited", { labels }), false);
+  }
+  assert.equal(
+    risky("edited", { labels: ["위험:배포설정"], body: true }),
+    false,
+  );
+  assert.equal(risky("unlabeled", { label: FULL_LABEL }), false);
+  assert.equal(risky("unlabeled", { label: "다른 라벨" }), false);
+  // 기록 재검사는 실행마다 묶음이 달라 기다리던 요청을 밀어내지 않는다.
+  assert.match(
+    prRequest,
+    /github\.event\.label\.name != '검사:전체' && github\.run_id/,
+  );
   // GitHub 이 공개 저장소에서 이 이벤트를 막아, 두면 실행마다 startup_failure 가 남는다.
   assert.doesNotMatch(prRequest, /^ {2}pull_request_target:/m);
-  assert.doesNotMatch(
+  assert.doesNotMatch(prRequest, /(?:contents|checks|pull-requests): write/);
+  // 쓰기 토큰이 있는 작업이라 PR 코드는 받지 않고, 본문을 비교할 판정 함수만 기본 브랜치에서 받는다.
+  assert.equal(prRequest.split("actions/checkout@").length, 2);
+  assert.match(
     prRequest,
-    /actions\/checkout|(?:contents|checks|pull-requests): write/,
+    /if: github\.event\.action == 'edited'\n\s+uses: actions\/checkout@.*\n\s+with:\n\s+ref: \$\{\{ github\.event\.repository\.default_branch \}\}\n\s+persist-credentials: false\n/,
   );
 });
 
@@ -938,6 +1094,7 @@ async function simulatePrRequest({
       payload: {
         action: synchronize ? "synchronize" : "labeled",
         before,
+        ...(synchronize ? {} : { label: { name: FULL_LABEL } }),
         pull_request: { head, number: 7 },
       },
     },
@@ -1073,6 +1230,211 @@ test("새 커밋은 같은 PR 의 직전 커밋에서 진행 중인 CI 만 취�
   );
 });
 
+const RECORD_STEP = "실제 검증 기록 확인";
+const EDITED_AT = "2026-12-26T01:00:00Z";
+const BEFORE_EDIT = "2026-12-26T00:50:00Z";
+const AFTER_EDIT = "2026-12-26T01:00:05Z";
+
+/** 위험 라벨이나 본문을 고친 뒤 기록 확인을 다시 하는 흐름. 다시 돌린 것을 순서대로 낸다. */
+async function simulateRecheck({
+  action = "edited",
+  from = "",
+  body = "## 로컬 실제 검증\n\n3/3 통과",
+  // 기록 확인 단계의 결론이다. null 이면 아직 돌지 않았다.
+  record = "failure" as string | null,
+  startedAt = BEFORE_EDIT,
+  status = "completed",
+  conclusion = null as string | null,
+  fullLabel = false,
+  fullDecision = "skipped",
+  draft = false,
+  noRun = false,
+  jobRerunFailures = 0,
+} = {}) {
+  const runScript = new Function(
+    "github",
+    "context",
+    "core",
+    "setTimeout",
+    `return (async () => {${prRequest.split("          script: |\n")[1]}})();`,
+  );
+  const head = { sha: "current", repo: { id: 3 } };
+  const labels = [RISK_LABELS[0], ...(fullLabel ? [FULL_LABEL] : [])];
+  const run = {
+    id: 42,
+    run_attempt: 1,
+    status,
+    conclusion,
+    display_title: "PR #7: 변경",
+    head_repository: head.repo,
+    head_sha: head.sha,
+  };
+  // 스크립트가 저장소의 판정 함수를 이 자리에서 불러온다.
+  process.env.GITHUB_WORKSPACE = process.cwd();
+  const calls: string[] = [];
+  const failures: string[] = [];
+  const github = {
+    async request(route: string, input: Record<string, unknown>) {
+      if (route.includes("/pulls/"))
+        return {
+          data: {
+            state: "open",
+            draft,
+            head,
+            labels: labels.map((name) => ({ name })),
+          },
+        };
+      if (route.includes("/workflows/"))
+        return { data: { workflow_runs: noRun ? [] : [{ ...run }] } };
+      if (route.startsWith("GET") && route.endsWith("/jobs"))
+        return {
+          data: {
+            jobs: [
+              // 앞 시도의 결과가 함께 나와도 마지막 시도를 본다.
+              { name: "quality", id: 1, run_attempt: 0, steps: [] },
+              {
+                name: "quality",
+                id: 2,
+                run_attempt: 1,
+                steps: [
+                  {
+                    name: RECORD_STEP,
+                    status: record ? "completed" : "queued",
+                    conclusion: record,
+                    started_at: record && startedAt,
+                  },
+                ],
+              },
+              {
+                name: "public-safe",
+                id: 3,
+                run_attempt: 1,
+                steps: [{ name: "전체 검사 선택", conclusion: fullDecision }],
+              },
+            ],
+          },
+        };
+      if (route.startsWith("GET")) return { data: { ...run } };
+      if (route.endsWith("/jobs/{job_id}/rerun") && jobRerunFailures > 0) {
+        jobRerunFailures -= 1;
+        throw new Error("아직 다시 돌릴 수 없다");
+      }
+      calls.push(`${route.split("/").at(-1)} ${input.job_id ?? input.run_id}`);
+      if (route.endsWith("/cancel")) {
+        run.status = "completed";
+        run.conclusion = "cancelled";
+      }
+    },
+  };
+  await runScript(
+    github,
+    {
+      repo: { owner: "owner", repo: "repo" },
+      payload: {
+        action,
+        ...(action === "edited"
+          ? { changes: { body: { from } } }
+          : { label: { name: RISK_LABELS[0] } }),
+        pull_request: {
+          head,
+          number: 7,
+          body,
+          labels: labels.map((name) => ({ name })),
+          updated_at: EDITED_AT,
+        },
+      },
+    },
+    {
+      notice() {},
+      info() {},
+      setFailed: (message: string) => failures.push(message),
+    },
+    (resume: () => void) => resume(),
+  );
+  return { calls, failures };
+}
+
+test("위험 PR 의 기록을 고치면 끝난 CI 에서 quality 만 다시 돌리고, 도는 CI 는 취소한 뒤 다시 돌린다", async () => {
+  const done = { calls: ["rerun 2"], failures: [] };
+  assert.deepEqual(await simulateRecheck(), done);
+  // 채웠던 기록을 지워도 다시 본다.
+  assert.deepEqual(
+    await simulateRecheck({
+      from: "## 로컬 실제 검증\n\n3/3 통과",
+      body: "",
+      record: "success",
+    }),
+    done,
+  );
+  assert.deepEqual(
+    await simulateRecheck({ action: "labeled", record: "success" }),
+    done,
+  );
+  assert.deepEqual(await simulateRecheck({ action: "unlabeled" }), done);
+  // 절 앞의 코드 블록을 닫으면 절을 찾을 수 있게 된다.
+  const section = "## 로컬 실제 검증\n\n3/3 통과";
+  assert.deepEqual(
+    await simulateRecheck({
+      from: `\`\`\`bash\nls\n${section}`,
+      body: `\`\`\`bash\nls\n\`\`\`\n${section}`,
+    }),
+    done,
+  );
+  // 끝난 직후의 거절은 다시 요청한다.
+  assert.deepEqual(await simulateRecheck({ jobRerunFailures: 2 }), done);
+  const refused = await simulateRecheck({ jobRerunFailures: 1000 });
+  assert.equal(refused.calls.length, 0);
+  assert.equal(refused.failures.length, 1);
+  assert.deepEqual(await simulateRecheck({ status: "in_progress" }), {
+    calls: ["cancel 42", "rerun 42"],
+    failures: [],
+  });
+  // 다른 요청이 취소해 둔 실행은 quality 만 다시 돌리면 나머지 검사가 취소된 채 남는다.
+  assert.deepEqual(await simulateRecheck({ conclusion: "cancelled" }), {
+    calls: ["rerun 42"],
+    failures: [],
+  });
+  assert.deepEqual(
+    await simulateRecheck({ fullLabel: true, fullDecision: "success" }),
+    done,
+  );
+});
+
+test("판정이 바뀔 수 없거나 CI 가 고친 뒤의 글을 읽으면 위험 PR 의 CI 를 다시 돌리지 않는다", async () => {
+  const section = "## 로컬 실제 검증\n\n3/3 통과";
+  for (const [name, options] of Object.entries({
+    "절 앞의 글만 고침": { from: `앞\n${section}`, body: `뒤\n${section}` },
+    "절을 고쳤지만 판정이 같음": { from: section, body: `${section}\n더 적음` },
+    "아직 확인하지 않음": { record: null, status: "in_progress" },
+    "확인을 건너뜀": { record: "skipped" },
+    "고친 뒤에 확인함": { startedAt: AFTER_EDIT },
+    "이미 실패한 PR 에 라벨을 더함": { action: "labeled" },
+    "이미 통과한 PR 에서 라벨을 뗌": { action: "unlabeled", record: "success" },
+    "전체 검사 요청이 통째로 다시 돌림": { fullLabel: true },
+    "Draft 로 되돌림": { draft: true },
+    "CI 실행이 아직 없음": { noRun: true },
+  }))
+    assert.deepEqual(
+      await simulateRecheck(options),
+      { calls: [], failures: [] },
+      name,
+    );
+});
+
+test("quality 는 앞 검사의 결과와 상관없이 PR 의 실제 검증 기록을 보고, 재검사 요청이 같은 단계 이름을 찾는다", () => {
+  const steps = workflowJobs()
+    .get("quality")!
+    .split(/^ {6}- /m);
+  const step = steps.find((body) => body.startsWith(`name: ${RECORD_STEP}\n`))!;
+  assert.match(
+    step,
+    /if: \$\{\{ !cancelled\(\) && github\.event_name == 'pull_request' \}\}/,
+  );
+  assert.match(step, /run: node scripts\/pr\/verification-record\.ts\n/);
+  assert.doesNotMatch(step, /continue-on-error|pull_request\.body/);
+  assert.ok(prRequest.includes(`'${RECORD_STEP}'`));
+});
+
 // workflow 를 job 단위 본문으로 나눈다. 들여쓰기 두 칸의 `<id>:` 줄이 job 의 시작이다.
 function workflowJobs(file = "ci.yml"): Map<string, string> {
   const text = readFileSync(`.github/workflows/${file}`, "utf8");
@@ -1158,8 +1520,9 @@ test("required 는 PR 의 모든 검사 job 을 기다려 판정하고, 무거�
     ].toSorted(),
   );
   // 검사나 변경 판정이 실패하거나 CI 자체가 취소돼도 실행하고, main push 면 건너뛴다.
-  assert.ok(
-    body.includes("    if: ${{ always() && github.event_name != 'push' }}\n"),
+  assert.match(
+    body,
+    /^ {4}if: \$\{\{ always\(\) && github\.event_name != 'push' && /m,
   );
   assert.match(body, /run: node scripts\/ci\/ci-required\.ts\n/);
   assert.match(body, /NEEDS: \$\{\{ toJSON\(needs\) \}\}/);
@@ -1234,7 +1597,11 @@ test("필수 검사 이름 hermes 는 나눈 두 job 이 모두 있어야 하고
 test("quality 는 판정 job 이 실패해도 생략되지 않고, 무거운 단계만 판정 값으로 건너뛴다", () => {
   const body =
     workflowJobs().get("quality") ?? assert.fail("quality job 이 없다");
-  assert.ok(body.includes("    needs: changes\n    if: ${{ !cancelled() }}\n"));
+  // 이미 통과한 커밋의 정기 실행에서만 건너뛴다. 판정 job 이 실패하면 그 값이 비어 돈다.
+  assert.match(
+    body,
+    /^ {4}needs: changes\n(?: {4}#.*\n)*? {4}if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.already-passed != 'true' \}\}$/m,
+  );
   assert.match(body, /test "\$CHANGES_RESULT" = success/);
   assert.match(
     body,
@@ -1528,20 +1895,20 @@ test("웹 빌드는 같은 입력의 캐시를 쓰고 캐시가 비면 각 검�
   );
 });
 
-test("Draft 실행은 필수 체크 required 를 만들지 않고, 판정 값이 없거나 Ready 면 required 이름으로 판정한다", () => {
+test("Draft 실행은 전체 검사 라벨이 있어도 필수 체크 required 를 만들지 않고, 판정 값이 없거나 Ready 면 required 이름으로 판정한다", () => {
   const body = workflowJobs().get("required")!;
   const expression =
     /^ {4}name: \$\{\{ (.+) \}\}$/m.exec(body)?.[1] ??
     assert.fail("required 의 이름 식이 없다");
   // GitHub 식의 needs.*.result 를 쓰면 이 테스트의 배열로 바꿔 계산한다.
-  const nameFor = (light?: string, ...results: string[]) =>
+  const nameFor = (draft?: string, ...results: string[]) =>
     new Function(
       "needs",
       "results",
       "contains",
       `return ${expression.replaceAll("needs.*.result", "results")};`,
     )(
-      { changes: { outputs: { light } } },
+      { changes: { outputs: { draft } } },
       results,
       (list: string[], item: string) => list.includes(item),
     );
@@ -1558,7 +1925,7 @@ test("Draft 실행은 필수 체크 required 를 만들지 않고, 판정 값이
   // 취소된 실행에서도 돌아야 이름 식이 풀리지 않은 체크가 남지 않고 required 가 실패로 끝난다.
   assert.match(
     body,
-    /^ {4}if: \$\{\{ always\(\) && github\.event_name != 'push' \}\}$/m,
+    /^ {4}if: \$\{\{ always\(\) && github\.event_name != 'push' && needs\.changes\.outputs\.already-passed != 'true' \}\}$/m,
   );
 });
 
@@ -1697,14 +2064,8 @@ test("main push 는 가벼운 검사만 돌고 전체 검사는 정기 실행과
     "schedule:",
   ])
     assert.match(triggers, new RegExp(`^  ${trigger}`, "m"), trigger);
-  // 정기 실행은 6시간마다 하루 4번 돈다. 느린 검사가 PR 과 main push 에서 빠져, 머지된 회귀는 이 실행이 반나절 안에 잡는다.
-  const cron =
-    /cron: '(\d+) ([\d,]+) \* \* \*'/.exec(triggers) ??
-    assert.fail("정기 실행 cron 이 없다");
-  const hours = cron[2].split(",").map(Number);
-  assert.equal(hours.length, 4);
-  for (const [index, hour] of hours.entries())
-    assert.equal(hour, hours[0] + index * 6);
+  // 정기 실행은 매시간 돈다. 느린 검사가 PR 과 main push 에서 빠져, 머지된 회귀는 이 실행이 잡는다.
+  assert.match(triggers, /cron: '\d+ \* \* \* \*'/);
   // push 에서 생략된 browser 로 실패 이슈를 열지 않는다. 정기 실행과 수동 실행의 main 실패만 이슈로 모은다.
   const failures = workflowJobs("ci-browser.yml").get("browser-failures") ?? "";
   assert.doesNotMatch(failures, /github\.event_name == 'push'/);

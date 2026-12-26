@@ -30,6 +30,9 @@ export const SEARCH_MAX_RESULTS = 30;
 export const PAGE_SIZE = 100;
 export const PAGE_MAX = 100;
 export const LABEL_NAME_MAX_CHARS = 100;
+/** GitHub 이 받는 라벨 설명의 길이와 색(`#` 없는 여섯 자리 16진수)이다. */
+export const LABEL_DESCRIPTION_MAX_CHARS = 100;
+export const LABEL_COLOR = /^[0-9a-f]{6}$/i;
 export const LABELS_MAX = 20;
 /** 라벨 이름을 대조할 때 읽는 저장소 라벨의 쪽 수다. 한 쪽은 100개다. */
 export const LABEL_CHECK_PAGES = 5;
@@ -60,7 +63,7 @@ export const EXTERNAL_NOTICE =
 const REPO_PATH = "/repos/[A-Za-z0-9-]+/[A-Za-z0-9._-]+";
 /**
  * 서버가 부르는 GitHub 메서드와 경로의 전부다. 연결의 토큰이 저장소 내용 쓰기 권한까지 가질 수 있어,
- * 이슈와 라벨, 저장소 목록, PR 읽기와 리뷰 밖의 호출은 보내기 전에 막는다(docs/features/connectors/github/design.md 의 "App 권한").
+ * 이슈와 라벨, 저장소 목록, PR 읽기와 리뷰, 리뷰 답글 밖의 호출은 보내기 전에 막는다(docs/features/connectors/github/design.md 의 "App 권한").
  */
 export const ALLOWED_CALLS = [
   /^GET \/user$/,
@@ -69,9 +72,9 @@ export const ALLOWED_CALLS = [
   /^GET \/user\/installations\/\d+\/repositories$/,
   /^GET \/search\/issues$/,
   new RegExp(`^GET ${REPO_PATH}$`),
-  new RegExp(`^GET ${REPO_PATH}/labels$`),
+  new RegExp(`^(?:GET|POST) ${REPO_PATH}/labels$`),
   new RegExp(`^(?:GET|POST) ${REPO_PATH}/issues$`),
-  new RegExp(`^GET ${REPO_PATH}/issues/\\d+$`),
+  new RegExp(`^(?:GET|PATCH) ${REPO_PATH}/issues/\\d+$`),
   new RegExp(`^(?:GET|POST) ${REPO_PATH}/issues/\\d+/comments$`),
   new RegExp(`^GET ${REPO_PATH}/issues/comments/\\d+$`),
   new RegExp(`^POST ${REPO_PATH}/issues/\\d+/labels$`),
@@ -82,4 +85,7 @@ export const ALLOWED_CALLS = [
   new RegExp(`^(?:GET|POST) ${REPO_PATH}/pulls/\\d+/reviews$`),
   new RegExp(`^GET ${REPO_PATH}/pulls/\\d+/reviews/\\d+$`),
   new RegExp(`^GET ${REPO_PATH}/pulls/\\d+/reviews/\\d+/comments$`),
+  new RegExp(`^GET ${REPO_PATH}/pulls/\\d+/comments$`),
+  new RegExp(`^GET ${REPO_PATH}/pulls/comments/\\d+$`),
+  new RegExp(`^POST ${REPO_PATH}/pulls/\\d+/comments/\\d+/replies$`),
 ] as const;

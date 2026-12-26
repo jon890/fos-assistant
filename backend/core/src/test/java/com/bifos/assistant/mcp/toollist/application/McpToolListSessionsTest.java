@@ -5,17 +5,29 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.McpToolCatalog;
+import com.bifos.assistant.mcp.toollist.config.McpToolListProperties;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class McpToolListSessionsTest {
+
+    private static final Duration REFRESH_WAIT = Duration.ofSeconds(60);
+    private static final int MAX_REMEMBERED = 100;
 
     private final McpToolCatalog catalog = mock(McpToolCatalog.class);
     private final Clock clock = mock(Clock.class);
@@ -91,7 +103,7 @@ class McpToolListSessionsTest {
         McpToolListSessions next = restarted();
         assertThat(next.notifyChange(session, false)).isTrue();
 
-        now = now.plus(McpToolListSessions.REFRESH_WAIT).minusSeconds(1);
+        now = now.plus(REFRESH_WAIT).minusSeconds(1);
         assertThat(next.notifyChange(session, false)).isFalse();
         now = now.plusSeconds(1);
         assertThat(next.notifyChange(session, true)).isTrue();
@@ -112,16 +124,36 @@ class McpToolListSessionsTest {
 
 
     @Test
-    @DisplayName("기억하는 연결이 상한을 넘으면 가장 오래 쓰지 않은 연결부터 잊고, 잊은 연결에는 한 번 더 알린다")
-    void oldestConnectionIsForgottenOverTheLimit() {
-        String oldest = refreshed();
-        String next = refreshed();
-        for (int i = 0; i < McpToolListSessions.MAX_REMEMBERED - 1; i++) {
-            sessions.open();
+    @DisplayName("같은 연결의 요청이 동시에 와도 목록 변경 알림은 한 번만 간다")
+    void concurrentRequestsAreNotifiedOnce() throws Exception {
+        int requests = 8;
+        CyclicBarrier together = new CyclicBarrier(requests);
+        try (ExecutorService pool = Executors.newFixedThreadPool(requests)) {
+            for (int round = 0; round < 300; round++) {
+                String session = connected();
+                List<Callable<Boolean>> calls = Collections.nCopies(requests, () -> {
+                    together.await(10, TimeUnit.SECONDS);
+                    return sessions.notifyChange(session, false);
+                });
+                int notified = 0;
+                for (Future<Boolean> answer : pool.invokeAll(calls)) {
+                    notified += answer.get() ? 1 : 0;
+                }
+                assertThat(notified).as("%d번째 연결이 받은 알림", round).isEqualTo(1);
+            }
         }
+    }
 
-        assertThat(sessions.notifyChange(next, false)).as("상한 안의 연결").isFalse();
-        assertThat(sessions.notifyChange(oldest, false)).as("상한을 넘어 잊은 연결").isTrue();
+
+    @Test
+    @DisplayName("기억하는 연결이 상한을 넘으면 넘친 만큼 잊고, 잊은 연결에는 한 번 더 알린다")
+    void connectionsOverTheLimitAreForgotten() {
+        int extra = 50;
+        List<String> opened = Stream.generate(this::refreshed).limit(MAX_REMEMBERED + extra).toList();
+
+        long notifiedAgain = opened.stream().filter(session -> sessions.notifyChange(session, false)).count();
+
+        assertThat(notifiedAgain).isGreaterThanOrEqualTo(extra);
     }
 
 
@@ -152,7 +184,7 @@ class McpToolListSessionsTest {
 
 
     private McpToolListSessions restarted() {
-        return new McpToolListSessions(catalog, clock);
+        return new McpToolListSessions(catalog, clock, new McpToolListProperties(REFRESH_WAIT, MAX_REMEMBERED));
     }
 
 

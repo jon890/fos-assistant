@@ -117,6 +117,10 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     List<ChatMessage> findBySteerExecutionIdAndSteerStateOrderByIdAsc(Long steerExecutionId, SteerState steerState);
 
 
+    /** 그 turn 들에 끼워 넣은 말풍선 가운데 그 상태인 것이다. 실행 번호가 비어 있으면 부르지 않는다. */
+    List<ChatMessage> findBySteerExecutionIdInAndSteerState(Collection<Long> steerExecutionIds, SteerState steerState);
+
+
     /**
      * 대화의 답 메시지가 가리키는 실행 번호를 번호 순으로 읽는다. 메시지 본문은 읽지 않는다.
      *

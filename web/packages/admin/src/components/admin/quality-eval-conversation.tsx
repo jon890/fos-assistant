@@ -83,7 +83,7 @@ export function QualityEvalConversation({ publicId }: { publicId: string }) {
             <li
               key={`${message.createdAt}-${index}`}
               data-testid="quality-eval-message"
-              className="rounded-md border border-border p-3 text-sm"
+              className="rounded-md border border-border bg-card p-3 text-sm"
             >
               <div className="mb-2 flex flex-wrap items-baseline gap-x-3 text-muted-foreground">
                 <span className="font-medium text-foreground">

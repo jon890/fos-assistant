@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   fieldPill,
-  reportFieldCountText,
   reportLinks,
   reportPending,
   safeSubtaskSteps,
@@ -11,7 +10,7 @@ import {
   workElapsedText,
 } from "../../src/lib/work-report.ts";
 
-/** 일 카드 결과 보기의 값과 셈을 본다(docs/features/agent/multi-task-card/spec.md 의 REQ11, REQ12, DECISION47~DECISION56). */
+/** 일 카드 결과 보기의 값을 본다(docs/features/agent/multi-task-card/spec.md 의 REQ11, REQ12, DECISION47~DECISION56). */
 
 /** 스펙 REQ11 의 LinkedIn 예시 보고다. */
 const LINKEDIN = {
@@ -52,11 +51,10 @@ const LINKEDIN = {
   view: { site: "LinkedIn", url: "https://www.linkedin.example/in/me" },
 };
 
-test("보고를 읽어 칸 셈을 「3칸 가운데 1칸 반영」 으로 내고, 칸이 없는 보고는 셈이 없다", () => {
+test("반영하지 않은 칸이 있는 보고는 남은 칸이 있다고 보고, 칸이 없는 보고는 남은 칸이 없다", () => {
   const report = safeWorkReport(LINKEDIN);
   assert.ok(report);
   assert.equal(report.kind, "profile");
-  assert.equal(reportFieldCountText(report), "3칸 가운데 1칸 반영");
   assert.equal(reportPending(report), true);
 
   const research = safeWorkReport({
@@ -65,7 +63,6 @@ test("보고를 읽어 칸 셈을 「3칸 가운데 1칸 반영」 으로 내고
     fields: [],
   });
   assert.ok(research);
-  assert.equal(reportFieldCountText(research), null);
   assert.equal(reportPending(research), false);
 });
 
