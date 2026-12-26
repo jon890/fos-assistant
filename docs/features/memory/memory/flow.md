@@ -608,7 +608,7 @@ Control Plane 이 여러 기록에서 모은 문맥의 항목 모델, source 마
 **묶음은 source 의 기존 판정을 통과한 것만 받는다.** 판정을 다시 하거나 넓히지 않고, 항목을 합치거나 요약하지 않는다. 그래서 `USER` 와 `GROUP` 이 한 항목으로 섞이지 않는다.
 **`SENSITIVE` 본문은 `instructions` 에 싣지 않는다.** 결과 항목은 `input` 에만 싣고, `EXTERNAL` 은 `ExternalData.wrap` 하나로 감싼다.
 
-**`EXECUTION_STATE` 와 `FOLLOW_UP` 은 대화 turn 에 싣지 않는다.** 대화마다 실으면 할 일이 지식처럼 쓰여 새 Memory 층이 된다([ADR-073](../../../adr/ADR-073-할-일은-에이전트가-제안하고-사람이-받아들인-것만-챙긴다.md)).
+**`EXECUTION_STATE` 와 `FOLLOW_UP` 은 대화 turn 에 싣지 않는다.** 대화마다 실으면 할 일이 지식처럼 쓰여 새 Memory 층이 된다([할 일 규칙](../../proactive/attention/README.md#정한-규칙)).
 
 **플러그인의 실시간 데이터는 source 가 아니다.** Control Plane 은 플러그인을 직접 부르지 않는다.
 일정 같은 플러그인 데이터는 연결을 붙인 에이전트가 turn 안에서 직접 부른 도구의 결과로 들어오고, 묶음을 거치지 않고 `fos-ctx` 가 `<external-data>` 로 감싼다([`hermes/plugins/fos-ctx/README.md`](../../../../hermes/plugins/fos-ctx/README.md)).

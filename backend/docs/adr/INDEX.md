@@ -34,13 +34,12 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-062](ADR-062-native-하위-에이전트의-사용량과-금액은-재조회-작업-행에-적어-합계에-더한다.md) | Hermes 가 스스로 띄운 하위 에이전트의 사용량은 전용 줄에 적고, 합계를 낼 때 더한다 | Accepted |
 | [ADR-067](ADR-067-native-하위-에이전트의-provider-는-대시보드-plugin-이-session-저장소에서-읽어-준다.md) | 하위 에이전트가 쓴 provider 는 대시보드 plugin 이 Hermes 의 session 저장소를 읽어 알려 준다 | Accepted |
 | [ADR-071](ADR-071-여러-출처의-문맥은-항목마다-출처와-권한과-신선도를-지닌-묶음으로-조립한다.md) | 여러 출처의 문맥은 항목마다 출처와 권한과 신선도를 지닌 묶음으로 조립한다 | Accepted |
-| [ADR-076](ADR-076-예약-작업은-control-plane-이-갖고-발화한-실행은-대화-turn-경로로-돈다.md) | 예약 작업은 Control Plane 이 갖고 발화한 실행은 대화 turn 경로로 돈다 | Accepted. 매일 깨우기에 맞춘 개정은 ADR-085 가 한다 |
-| [ADR-077](ADR-077-발화는-trigger-와-예정-시각의-유일-제약으로-한-번만-만들고-놓친-발화는-작업마다-정한다.md) | 발화는 trigger 와 예정 시각의 유일 제약으로 한 번만 만들고 놓친 발화는 작업마다 정한다 | Accepted. 일정 저장과 유일 제약 키, 행 잠금은 [ADR-20261016 / task-schedule-columns](ADR-20261016-task-schedule-columns.md)가 대체한다 |
-| [ADR-079](ADR-079-예약-작업은-사용자당-10개-최소-간격-15분-하루-48번으로-제한한다.md) | 예약 작업은 사용자당 10개, 최소 간격 15분, 하루 48번으로 제한한다 | Accepted. 매일 깨우기에 맞춘 개정은 ADR-085 가 한다 |
-| [ADR-081](ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md) | 살펴보기 결과는 답 끝의 구조화 블록으로 받고 Control Plane 이 검사해 그린다 | Accepted. ADR-009 의 신뢰하지 않는 글 원칙을 살펴보기 결과에 적용한다. 매일 깨우기에 맞춘 개정은 ADR-085 가 한다. 발견을 저장하지 않고 이미 알린 발견을 보고에서 읽는 개정과 「관심 없음」 예외의 삭제는 [ADR-20261101 / proactive-suggestion](../../../docs/adr/ADR-20261101-proactive-suggestion.md) 이 한다. 2026-12-18 판단 원칙 개정으로 발견을 참고로 내리는 서버 판정을 모델 판단으로 옮겼다(2026-12-24 구현) |
+| [ADR-076](ADR-076-예약-작업은-control-plane-이-갖고-발화한-실행은-대화-turn-경로로-돈다.md) | 예약 작업은 Control Plane 이 갖고, 시각이 오면 사람이 보낸 질문과 같은 대화 turn 으로 돌린다 | Accepted |
+| [ADR-077](ADR-077-발화는-trigger-와-예정-시각의-유일-제약으로-한-번만-만들고-놓친-발화는-작업마다-정한다.md) | 같은 예정 시각의 발화는 DB 유일 제약으로 한 번만 만들고, 놓친 발화는 작업마다 정한다 | Accepted |
+| [ADR-081](ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md) | 살펴보기 결과는 답 끝의 구조화 블록으로 받고 Control Plane 이 검사해 그린다 | Accepted. ADR-009 의 신뢰하지 않는 글 원칙을 살펴보기 결과에 적용한다. 발견을 저장하지 않고 이미 알린 발견을 보고에서 읽는 개정과 「관심 없음」 예외의 삭제는 [ADR-20261101 / proactive-suggestion](../../../docs/adr/ADR-20261101-proactive-suggestion.md) 이 한다. 2026-12-18 판단 원칙 개정으로 발견을 참고로 내리는 서버 판정을 모델 판단으로 옮겼다(2026-12-24 구현) |
 | [ADR-093](ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md) | 문제 찾기는 살펴보기 결과의 문제 후보로 받고 Control Plane 이 근거와 중복을 결정적으로 검사한다 | Accepted. ADR-081 의 결과 블록을 버전 3으로 넓힌다. 후보를 저장하지 않고 받아들인 문제 키만 보고에 남기는 개정은 [ADR-20261101 / proactive-suggestion](../../../docs/adr/ADR-20261101-proactive-suggestion.md) 이 한다. 2026-12-18 판단 원칙 개정으로 근거와 중복 검사를 모델 판단으로 옮겼다(2026-12-24 구현) |
 | [ADR-20261007 / background-tasks](ADR-20261007-background-tasks.md) | 요청 밖에서 도는 작업은 `BackgroundTasks` 하나로 띄운다 | Accepted |
-| [ADR-20261007 / decision-feedback](ADR-20261007-decision-feedback.md) | 판단 피드백은 제안 key 에 덧붙이는 사건으로 남기고 반응은 읽을 때 정한다 | Accepted. 살펴보기 발견의 "관심 없음" 이 되풀이 판정을 바꾸던 예외는 없앴다. "참고한 기억" 단추의 사건 종류는 [ADR-20261015 / memory-maintenance](../../../docs/adr/ADR-20261015-memory-maintenance.md) 가 더한다 숨김, 미루기, 복원 사건을 반드시 저장하는 부분은 [ADR-20261101 / proactive-suggestion](../../../docs/adr/ADR-20261101-proactive-suggestion.md) 이 바꿨다. |
+| [ADR-20261007 / decision-feedback](ADR-20261007-decision-feedback.md) | 제안에 대한 사용자 반응은 고치지 않는 사건으로 덧붙이고, 원문은 복제하지 않는다 | Accepted |
 | [ADR-20261007 / live-properties](ADR-20261007-live-properties.md) | 실행 중에 쓰는 설정은 `LiveProperties` 로 그때그때 읽는다 | Accepted |
 | [ADR-20261007 / test-context-base](ADR-20261007-test-context-base.md) | backend 통합 테스트는 Spring 컨텍스트 하나를 함께 쓴다 | Accepted |
 | [ADR-20261008 / conversation-purge](ADR-20261008-conversation-purge.md) | 지운 대화는 화면에서 바로 숨기고, 본문은 정리 작업이 뒤이어 모두 지운다 | Accepted |
@@ -53,18 +52,16 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261015 / memory-hybrid-selection](ADR-20261015-memory-hybrid-selection.md) | 색인 층은 매 turn 질문으로 키워드와 의미 점수를 섞어 고르고, 임베딩은 별도 서비스가 만든다 | Accepted. ADR-015 의 색인 층을 번호 순에서 관련도 순으로 바꾼다. 민감 항목을 빼는 부분은 [ADR-20261103 / memory-sensitivity-removal](../../../docs/adr/ADR-20261103-memory-sensitivity-removal.md) 이 대체한다. |
 | [ADR-20261015 / package-layout](ADR-20261015-package-layout.md) | 기능은 하위 기능과 역할 두 축으로 나누고 관리자 전용 화면은 admin 으로 모은다 | Accepted. [ADR-20261202 / package-layer-direction](ADR-20261202-package-layer-direction.md) 의 최상위 층 순서를 보완한다 |
 | [ADR-20261016 / jpa-auditing-base](ADR-20261016-jpa-auditing-base.md) | 저장한 시각은 자동으로 채우고, 일이 일어난 시각은 코드가 직접 넣는다 | Accepted |
-| [ADR-20261016 / task-schedule-columns](ADR-20261016-task-schedule-columns.md) | 예약 작업의 일정은 작업 본체의 현재값으로 둔다 | Accepted. ADR-077의 일정 저장과 유일 제약 키, 행 잠금을 대체한다 |
 | [ADR-20261101 / user-purge](ADR-20261101-user-purge.md) | 꺼진 사용자의 데이터는 관리자가 예약하고 30일 뒤에 지운다 | Accepted |
 | [ADR-20261103 / memory-encryption](ADR-20261103-memory-encryption.md) | 모든 기억의 제목과 본문을 주인의 데이터 key 로 암호화하고, 그룹 key 를 `user_data_key` 의 줄로 둔다 | Accepted. [ADR-20261008 / data-encryption](ADR-20261008-data-encryption.md) 에 그룹 데이터 key 를 더한다. 남긴 평문 해시는 [ADR-20261103 / memory-sensitivity-removal](../../../docs/adr/ADR-20261103-memory-sensitivity-removal.md) 이 HMAC 으로 바꾼다. 서비스 공용 범위의 평문은 [ADR-20261204 / task-knowledge](../../../docs/adr/ADR-20261204-task-knowledge.md) 가 둔다 |
-| [ADR-20261120 / agent-service-writes](ADR-20261120-agent-service-writes.md) | 에이전트는 되돌릴 수 있는 서비스 쓰기를 바로 하고 지우기는 승인 카드로 미루며, 사람이 없는 실행에도 같게 연다 | Accepted. ADR-082 의 살펴보기 쓰기 스위치를 서비스 쓰기 도구에도 쓴다 |
+| [ADR-20261120 / agent-service-writes](ADR-20261120-agent-service-writes.md) | 에이전트는 되돌릴 수 있는 서비스 쓰기를 바로 하고 지우기는 승인 카드로 미루며, 사람이 없는 실행에도 같게 연다 | Accepted |
 | [ADR-20261201 / pricing-sync](ADR-20261201-pricing-sync.md) | 모델 가격표는 Control Plane 이 하루 한 번 받아 파일로 바꿔 둔다 | Accepted |
 | [ADR-20261202 / package-layer-direction](ADR-20261202-package-layer-direction.md) | 최상위 패키지는 정해진 한 방향으로만 서로를 쓴다 | Accepted |
 | [ADR-20261203 / deploy-intake](ADR-20261203-deploy-intake.md) | 배포 중 새 실행을 막는 상태는 DB 에 두고, 실행을 시작하는 자리에서 막는다 | Accepted |
 | [ADR-20261203 / quality-run-slot](ADR-20261203-quality-run-slot.md) | 시나리오 확인과 묶음 평가는 설치 전체에서 한 번에 하나만 돌고, 그 자리를 데이터베이스에 적는다 | Accepted |
-| [ADR-20261203 / unattended-check-pacing](ADR-20261203-unattended-check-pacing.md) | 무인 살펴보기는 하루 3번 알리면 그날 멈추고, 조용한 시간에는 다음 브리핑 입력으로 넘기며, 사람의 turn 이 도는 동안 시작하지 않는다 | Accepted. 아직 구현하지 않았다. [ADR-20261105 / event-watch](../../../docs/adr/ADR-20261105-event-watch.md) 의 밤사이 묶음 알림과 ADR-085 의 조용한 시간 규칙을 개정하고 [ADR-20261130 / morning-briefing](../../../docs/adr/ADR-20261130-morning-briefing.md) 의 입력을 넓힌다 |
 | [ADR-20261204 / connector-generic-connection](ADR-20261204-connector-generic-connection.md) | Control Plane 은 플러그인 연결을 공통 흐름으로 처리한다 | Accepted |
 | [ADR-20261204 / connector-setup-probes](ADR-20261204-connector-setup-probes.md) | 연결 확인과 입력 선택지에는 승인 없는 읽기 도구만 쓴다 | Accepted |
-| [ADR-20261204 / finished-work](ADR-20261204-finished-work.md) | 완료한 일은 저장하지 않고 네 기록을 읽어 새 최상위 패키지 finishedwork 가 모은다 | Accepted |
+| [ADR-20261204 / finished-work](ADR-20261204-finished-work.md) | 완료한 일은 따로 저장하지 않고, 이미 있는 네 기록을 읽을 때마다 모은다 | Accepted |
 | [ADR-20261204 / media-observation-body-encryption](ADR-20261204-media-observation-body-encryption.md) | 사진 관찰 본문은 암호화에 성공했을 때만 저장한다 | Accepted |
 | [ADR-20261204 / media-observation-revision](ADR-20261204-media-observation-revision.md) | 사진 관찰은 고칠 때마다 새 버전 한 줄로 쌓는다 | Accepted |
 | [ADR-20261204 / subtask-scheduling](ADR-20261204-subtask-scheduling.md) | Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | Accepted. [ADR-20261204 / agent-boundary](../../../docs/adr/ADR-20261204-agent-boundary.md) 의 "Control Plane 은 workflow engine 이 되지 않는다" 를 부분 대체한다. 일을 만드는 도구는 아직 켜지 않았다 |

@@ -137,7 +137,7 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 
 줄은 플러그인이 사용자의 연결 값으로 만든 글이다. 바깥 사람이 쓴 글이 아니지만 카테고리 이름처럼 가족이 입력한 글이 섞이므로 지시가 아니라 자료로 감싼다.
 브리핑을 끈 사용자는 브리핑 줄이 `PAUSED` 라 도구를 부르지 않는다. 목표가 없거나, 넘은 항목이 없거나, 가족을 고르지 않아 목표를 읽지 못하면 도구가 빈 목록을 돌려주고, 다른 고를 것도 없으면 지금처럼 남기지 않는다(spec REQ5, DECISION20).
-이 규칙은 아침 브리핑의 "고를 것이 없으면 남기지 않는다" 와 "무엇을 넣을지 모델이 고른다" 에 예외를 둔다. [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 머리에 "꼭 넣을 줄 예외" 를 적었다. 지금 동작 문서 [`docs/features/proactive/proactive/flow.md`](../proactive/flow.md) 의 "아침 브리핑" 은 F1b 가 고친다.
+이 규칙은 아침 브리핑의 "고를 것이 없으면 남기지 않는다" 와 "무엇을 넣을지 모델이 고른다" 에 예외를 둔다. [아침 브리핑 규칙](../proactive/README.md#아침-브리핑-규칙) 이 이 예외를 갖는다. 지금 동작 문서 [`docs/features/proactive/proactive/flow.md`](../proactive/flow.md) 의 "아침 브리핑" 은 F1b 가 고친다.
 
 ### 앞 카드 닫기
 

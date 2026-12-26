@@ -355,7 +355,7 @@
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| spec DECISION6, DECISION10, 이 설계의 DECISION3, DECISION7 | architecture | [ADR-20261128 / agent-browser](../../../../browser-image/docs/adr/ADR-20261128-agent-browser.md). [ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md), [ADR-082](../../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md), [ADR-20261007 / user-browser](../../../../browser-image/docs/adr/ADR-20261007-user-browser.md) 에 예외와 대체를 적는다 | 이 문서의 「PR1 도구」, 「PR1 먼저 살펴보기와 사람이 없는 실행」 |
+| spec DECISION6, DECISION10, 이 설계의 DECISION3, DECISION7 | architecture | [ADR-20261128 / agent-browser](../../../../browser-image/docs/adr/ADR-20261128-agent-browser.md). [ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md), [ADR-20261007 / user-browser](../../../../browser-image/docs/adr/ADR-20261007-user-browser.md) 에 예외와 대체를 적는다 | 이 문서의 「PR1 도구」, 「PR1 먼저 살펴보기와 사람이 없는 실행」 |
 | 이 설계의 DECISION1, DECISION2 | architecture | 필요 없음. 테이블을 늘리지 않는 기존 규칙을 따른 배치다 | `backend/docs/data-schema.md` 의 `user_browser`, `group_setting` |
 | 이 설계의 DECISION4~DECISION6, DECISION8~DECISION23 | architecture | 필요 없음. 기존 승인 카드와 기록 규칙 안의 값이다 | 이 문서의 「PR1 도구」, 「PR1 기록」, 「PR2 페이지 읽기」, 「PR2 막는 사이트」, 「PR4 화면 사진」, 「PR4 관리자가 더하는 막는 사이트」 |
 | 이 설계의 DECISION24, 스펙 REQ8 의 사이트 이름 | architecture | [ADR-20261128 / agent-browser](../../../../browser-image/docs/adr/ADR-20261128-agent-browser.md) 의 결정에 더하고 [ADR-038](../../../adr/ADR-038-도구의-명령-원문은-관리자에게만-보내고-사용자에게는-사람-말로-보인다.md) 의 예외 목록에서 그 ADR 을 가리킨다 | 이 문서의 「PR4 도구 줄의 사이트 이름」 |

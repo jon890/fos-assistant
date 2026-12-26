@@ -4,7 +4,7 @@
 
 사용자가 묻지 않아도 에이전트가 기억 위에서 목표와 최근 일을 살피고, 챙길 것이 있으면 제안 카드로 보이는 기능이다.
 
-설계와 옮기는 순서는 [ADR-20261101 / proactive-suggestion](../../../adr/ADR-20261101-proactive-suggestion.md) 이 갖는다.
+제안을 저장하는 자리와 판단을 모델에게 맡기는 까닭은 [ADR-20261101 / proactive-suggestion](../../../adr/ADR-20261101-proactive-suggestion.md) 이 갖는다.
 가치 평가와 행동 정책, 자동 실행 동의, 매일 루프는 코드와 화면에서 지웠다. 그 테이블은 지웠다.
 
 covers: `backend/core/src/main/java/com/bifos/assistant/proactive/`, `backend/core/src/main/java/com/bifos/assistant/task/`, `web/packages/shared/src/components/agent/agent-proactive-*`, `web/src/app/admin/agents/[code]/`, `web/packages/shared/src/lib/proactive-check.ts`
@@ -22,6 +22,29 @@ Control Plane 은 권한, 쓰기 차단, 승인 카드, 실행 상한과 기록�
 - 사건 감지: `backend/core/src/main/java/com/bifos/assistant/task/application/EventWatchPoller.java`
 - 아침 브리핑: `backend/core/src/main/java/com/bifos/assistant/task/application/BriefingTargets.java`, `backend/core/src/main/java/com/bifos/assistant/task/application/BriefingSchedules.java`
 - 에이전트 상세의 절: `web/packages/shared/src/components/agent/agent-proactive-check-section.tsx`
+
+## 정한 규칙
+
+구조와 안전 경계의 까닭은 [ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 과 [ADR-20261203 / unattended-tools](../../../adr/ADR-20261203-unattended-tools.md) 가 갖는다.
+
+### 매일 깨우기 규칙
+
+- **기본은 꺼짐이다**(사용자 결정, 이슈 #166). 사용자가 에이전트마다 켜고 시각을 고른다. 에이전트마다 일정은 하나다.
+- **열지 않은 보고가 있으면 건너뛴다**(이슈 #166). 읽지 않는 보고를 계속 만들며 비용을 쓰지 않기 위해서다. 단추와 매일 깨우기의 보고만 보고, 기본 대화를 읽으면 연 것으로 본다.
+- **놓친 깨우기는 건너뛴다**(이슈 #166). 다음 날 다시 돌므로 늦은 살펴보기를 몰아 돌리지 않는다.
+- **새로 알릴 것이 없으면 조용히 끝난다**(이슈 #166). 질문이나 읽지 못한 출처가 있으면 "변화 없음" 으로 숨기지 않는다.
+- **사용자 대화를 위한 실행 한 자리를 남긴다**(이슈 #166). 비서가 스스로 도는 동안 사용자가 말을 걸지 못하는 일을 막는다.
+- **끄기는 Hermes 가 멈춰 있어도 된다**(이슈 #166). 켜기는 준비 상태를 확인하지 못하면 막는다.
+- **조용한 시간에도 살펴보고 알림만 기기로 보내지 않는다**(이슈 #166). 시간은 사용자가 정한다(2026-12-23, [알림 스펙](../attention/spec.md) DECISION26).
+
+### 아침 브리핑 규칙
+
+- **기본은 켜짐이고 매일 07:00 이다**(사용자 결정 2026-11-30). 비서가 먼저 말을 거는 경험을 설정 없이 받게 한다. 사용자는 시각을 바꾸거나 끌 수 있고, 첫 브리핑 뒤에 그 방법을 알린다.
+- **비용과 시간의 상한을 두지 않는다**(사용자 결정 2026-11-30). 연결한 서비스가 많은 사람이 일부만 받지 않게 한다. 하루 발화 상한에도 세지 않는다.
+- **지난 브리핑을 읽지 않았어도 돈다**(사용자 결정 2026-11-30). 매일 깨우기와 달리 그날의 소식이기 때문이다.
+- **고를 것이 없으면 아무것도 남기지 않는다**(사용자 결정 2026-11-30). 예외는 플러그인이 꼭 넣으라고 준 줄, 멈춘 일, 읽지 못한 웹 서비스의 안내다.
+- **순서와 내용은 모델이 고른다**(사용자 결정 2026-12-22). 사용자가 쓴 지침은 내용, 순서, 길이, 말투를 바꾸지만 쓰기 경계와 끈 서비스는 바꾸지 못한다([맞춤 지침](../briefing-personalization/README.md)).
+- **비서가 연결된 서비스를 직접 읽는다**(사용자 결정 2026-12-18). 비서에 붙지 않은 서비스만 그것을 맡은 에이전트에게 맡긴다.
 
 ## 옛 판단 층의 자료
 

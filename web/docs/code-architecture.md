@@ -156,7 +156,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 
 위 표는 일반 화면의 것이다.
 
-**아래 탭 바를 숨기는 곳.** 작업 과정이나 결과물 패널의 시트가 화면을 덮는 동안, 카드 자리의 원격 화면(넘기기, 브라우저 카드, 로그인 카드)이 1024px 미만에서 전체 화면으로 덮는 동안 숨긴다(spec DECISION19 개정). 주소로 숨기는 곳은 없다. 시트는 `globals.css` 의 `body:has([data-slot="sheet-content"])` 규칙이, 원격 화면은 그 상자의 `data-card-screen` 표시와 `body:has([data-card-screen])` 규칙이 갖는다. 대화 옆 할 일 패널은 없다([ADR-20261204 / no-side-panel](adr/ADR-20261204-no-side-panel.md)).
+**아래 탭 바를 숨기는 곳.** 작업 과정이나 결과물 패널의 시트가 화면을 덮는 동안, 카드 자리의 원격 화면(넘기기, 브라우저 카드, 로그인 카드)이 1024px 미만에서 전체 화면으로 덮는 동안 숨긴다(spec DECISION19 개정). 주소로 숨기는 곳은 없다. 시트는 `globals.css` 의 `body:has([data-slot="sheet-content"])` 규칙이, 원격 화면은 그 상자의 `data-card-screen` 표시와 `body:has([data-card-screen])` 규칙이 갖는다. 대화 옆 할 일 패널은 없다([할 일 화면 규칙](../../docs/features/chat/todo-screen/README.md#정한-규칙)).
 
 **키보드가 올라온 동안.** 글 칸에 초점이 있고 보이는 화면(`visualViewport`)이 창보다 120px 넘게 줄었으면 body 를 보이는 화면의 높이와 위치에 고정한다. 아이폰 Safari 는 키보드가 올라와도 창이 줄지 않아, 이렇게 해야 탭 바가 키보드 바로 위에, 입력창이 그 위에 온다. 창이 함께 주는 안드로이드 Chrome 은 조건이 맞지 않아 `interactive-widget=resizes-content` 로 같은 배치가 된다. 판정과 값은 `use-keyboard-viewport.ts`, 고정은 `globals.css` 의 `html[data-keyboard="open"]` 규칙이 갖는다.
 

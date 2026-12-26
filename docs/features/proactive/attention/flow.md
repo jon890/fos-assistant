@@ -73,7 +73,7 @@ flowchart TD
 
 "지금 볼 것" 화면은 없다. 지난 알림은 [알림 화면](../../chat/notifications/README.md) 에서 다시 본다. 할 일과 제안은 기본 대화의 카드와 메인 내비게이션의 [할 일 화면](../../chat/todo-screen/README.md), 새 알림은 기본 대화의 알림 줄로 보이고, 대화로 가는 알림은 모두 기본 대화를 연다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION7, DECISION43, DECISION47).
 
-- **할 일**은 에이전트가 제안하고 사람이 받아들인 것만 챙긴다. 무엇과 다른지와 결정은 [ADR-073](../../../adr/ADR-073-할-일은-에이전트가-제안하고-사람이-받아들인-것만-챙긴다.md) 에 있다. 예외로 사용자가 직접 시킨 할 일은 바로 챙긴다(아래 「할 일」, [ADR-20261120 / agent-service-writes](../../../../backend/docs/adr/ADR-20261120-agent-service-writes.md))
+- **할 일**은 에이전트가 제안하고 사람이 받아들인 것만 챙긴다. 무엇과 다른지와 결정은 [할 일 규칙](README.md#정한-규칙) 에 있다. 예외로 사용자가 직접 시킨 할 일은 바로 챙긴다(아래 「할 일」, [ADR-20261120 / agent-service-writes](../../../../backend/docs/adr/ADR-20261120-agent-service-writes.md))
 - **알림**은 `notification` 표의 줄이고 사용자 단위 SSE 로 어느 화면에든 온다. 근거와 서버 한 대 전제는 [ADR-070](../../../adr/ADR-070-알림은-control-plane-의-notification-테이블이-원장이고-웹은-사용자-단위-sse-로-받는다.md) 이 갖는다. 대화 안에 끼우는 안내 줄(`SYSTEM` 메시지)은 "알림 줄" 이라 부르고 둘을 섞지 않는다
 
 ### 주소와 화면
@@ -132,7 +132,7 @@ flowchart TD
 
 ### 제안 도구
 
-Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 트리에서도 이 도구를 받는다([ADR-085](../../../adr/ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md)).
+Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 트리에서도 이 도구를 받는다([매일 깨우기 규칙](../proactive/README.md#매일-깨우기-규칙)).
 **사용자가 직접 시킨 할 일만 바로 챙기는 `OPEN` 으로 만들고, 그 밖에는 `PROPOSED` 만 만든다**([ADR-20261120 / agent-service-writes](../../../../backend/docs/adr/ADR-20261120-agent-service-writes.md)). 바로 만드는 것은 모델이 `requested` 를 주었고, 사람이 보낸 메시지의 실행(그 대화가 바깥 글을 읽지 않음)이거나 예약 작업의 실행일 때다. 스스로 판단한 할 일, 먼저 살펴보기와 맡긴 실행, 바깥 글을 읽은 대화의 할 일은 관리자의 쓰기 도구 허용 설정과 관계없이 제안이다.
 챙기는 할 일을 읽는 `follow_up_list` 와 끝내는 `follow_up_done` 도 같은 서버에 있다. 끝내기는 바로 만드는 조건과 같은 실행과, 아래의 직접 한 말이 확인된 실행에서만 상태를 바꾼다. 비서는 사용자가 끝냈다고 말한 때와 할 일의 "지금 하기" 나 제안의 "지금 바로 진행하기" 로 시작한 일을 마친 때 부른다. 바깥 글을 읽은 대화에서는 사용자가 이번 메시지에서 끝났다고 직접 말한 할 일만 바로 끝내고, 그 말을 확인하지 못하면 `follow_up_done` 이 할 일을 바꾸지 않고 답 아래에 확인 카드를 만든다([확인 카드 흐름](../follow-up-confirm-card/flow.md)).
 

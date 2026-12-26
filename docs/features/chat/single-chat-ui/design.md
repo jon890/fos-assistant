@@ -421,8 +421,8 @@ Control Plane 의 판정 층과 그 API, 관리자 지표는 부르는 화면이
 | 안전 목록 밖의 도구 | fos-ctx 의 `pre_tool_call` 이 묻고 `EventToolGuard` 가 막는다. 사건 실행 트리를 찾는 순서에 "기본 대화에서 도는 `BRIEFING` 살펴보기" 를 더한다. 지금 그 판정은 사건 실행이 점검 대화에서만 돈다고 보므로, 루트 session 의 실행이 기본 대화의 `BRIEFING` 살펴보기 turn 인지도 본다. 맡은 전문 에이전트의 session 은 첫 단계(등록된 자식)에서 같은 트리로 풀려 같이 막힌다. 그래서 전문 에이전트가 셸 도구를 가졌어도 브리핑 트리에서는 부르지 못한다. Control Plane MCP 의 브라우저 도구는 이 질의를 거치지 않는다. 개정(2026-12-11, 아직 구현하지 않았다): 그 경계는 [아침 브리핑 맞춤 지침 설계](../../proactive/briefing-personalization/design.md) 의 "브리핑 트리의 브라우저 경계" 가 Control Plane 에 둔다 |
 | 맡기기 | 지금 살펴보기 트리는 맡기기를 모두 거절한다(`AgentDelegationService` 의 `CHECK_TARGET`). 당시 「다른 에이전트는 셸이나 브라우저를 가질 수 있어 읽기 경계 밖」 이라 막은 것이다. 브리핑 계기에서만 이 거절을 푼다. 맡길 때마다 맡을 에이전트가 요청자가 주인인 기본 비서가 아닌 에이전트이고 그 profile 에 판정 plugin 이 있는지 다시 읽는다(`ProactiveCheckGuard.briefingDelegateAllowed`). 발화 때 고른 목록을 저장할 칸을 두지 않기 위해서다. 위 줄의 tool-guard 가 그 에이전트의 위험한 도구를 막으므로 그 까닭이 브리핑 트리에서는 풀린다. 맡기기 수 상한은 두지 않는다(DECISION14) |
 | 맡긴 결과 받기 | 살펴보기 트리는 맡긴 결과를 기다리지 않고(`DelegationWaiter` 가 `NOT_WAITED`), 끝날 때 트리의 결과를 전했다고 적는다. 그래서 브리핑 지시가 맡긴 뒤 `agent_status` 의 기다리기로 결과를 받은 다음 답을 쓰라고 한다. 루트가 먼저 끝나면 남은 결과는 버려진다 |
-| 플러그인 도구 | `READ` 이고 승인 `none` 이면 돈다. 나머지는 상시 허락이 있어도 승인 카드다. `DESTRUCTIVE`, `FINANCIAL` 은 거절이다(ADR-082 의 켜짐 행) |
-| Control Plane MCP | ADR-082 의 켜짐 행과 같되, 서비스 데이터를 바로 바꾸는 도구(`task_create`, `task_update`, `task_set_state`, `follow_up_done`)는 받지 않는다. 승인 카드 없이 바뀌기 때문이다(spec REQ12 「쓰기는 승인 카드로만」). 기억 쓰기 도구는 받지 않는다 |
+| 플러그인 도구 | `READ` 이고 승인 `none` 이면 돈다. 나머지는 상시 허락이 있어도 승인 카드다. `DESTRUCTIVE`, `FINANCIAL` 은 거절이다. 당시 관리자가 쓰기를 켠 살펴보기와 같다 |
+| Control Plane MCP | 관리자가 쓰기를 켠 살펴보기와 같되, 서비스 데이터를 바로 바꾸는 도구(`task_create`, `task_update`, `task_set_state`, `follow_up_done`)는 받지 않는다. 승인 카드 없이 바뀌기 때문이다(spec REQ12 「쓰기는 승인 카드로만」). 기억 쓰기 도구는 받지 않는다 |
 | 상한 | 살펴보기의 시간(`max-duration`), 도구 호출(`max-tool-calls`), 맡기기(`max-delegations`) 상한을 브리핑에 걸지 않는다. 사람이 없는 실행의 Hermes 시간 한도(`hermes.background-run-timeout`)와 사용자 동시 실행 한도만 걸린다. 매일 깨우기의 상한 값은 바꾸지 않는다(DECISION14) |
 
 브리핑 지시(`BriefingInstructions.BRIEFING_RULES`, 새)는 지금 공통 지침의 읽기, 쓰기 줄을 쓰되 결과 블록과 "다른 에이전트에 맡기지 않는다"(`DIRECT_RULE`)를 넣지 않는다. "맡길 수 있는 에이전트" 가 맡는 서비스는(기본 비서에도 붙어 있으면 직접 읽는다) 읽기만 맡기고 `agent_status` 로 결과를 기다리며, 그 밖에 기본 비서에 연결된 서비스는 비서가 그 도구로 직접 읽으라고 한다. 아침에 처리하면 좋을 것만 골라 보통 답 하나로 쓰라고 한다. 고를 것이 없으면 다른 글 없이 `[SILENT]` 만 답하라고 한다. 쓰면 좋을 일은 실행하지 않고, 새 소식이 사용자가 정해야 다음으로 이어지면 그 항목의 note에 할지 한 번 묻거나 제안하라고 한다. 이미 묻고 있는 일과 같으면 다시 묻지 않는다.
@@ -536,8 +536,8 @@ PR1a, PR1a2 를 차례로 먼저 머지한다. PR1b1 은 서버만 바꾸어 따
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 사람이 없을 때 생긴 결과와 확인할 일의 자리 | domain-policy | [ADR-20261130 / room-results](../../../adr/ADR-20261130-room-results.md) | `docs/features/proactive/schedule/README.md`, `docs/features/proactive/proactive/README.md`, 이 설계의 「사람이 없을 때 생긴 결과의 자리」 |
-| 아침 브리핑의 기본값과 실행 경계 | domain-policy | [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md). ADR-072 와 ADR-085 에 예외를 둔다 | `docs/features/proactive/proactive/flow.md`, 이 설계의 "아침 브리핑" |
+| 사람이 없을 때 생긴 결과와 확인할 일의 자리 | domain-policy | [기본 대화 규칙](README.md#정한-규칙) | `docs/features/proactive/schedule/README.md`, `docs/features/proactive/proactive/README.md`, 이 설계의 「사람이 없을 때 생긴 결과의 자리」 |
+| 아침 브리핑의 기본값과 실행 경계 | domain-policy | [아침 브리핑 규칙](../../proactive/proactive/README.md#아침-브리핑-규칙). 먼저 알리기와 매일 깨우기의 기본값에 예외를 둔다 | `docs/features/proactive/proactive/flow.md`, 이 설계의 "아침 브리핑" |
 | 연결할 때 전문 에이전트를 저절로 만들기 | 화면 기본값 | 필요 없음. 지금 만들기 길(`SpecialistAgentCreator`)을 다른 때 부를 뿐이고 붙이기와 떼기 규칙([ADR-20261204 / connector-binding](../../../adr/ADR-20261204-connector-binding.md))은 그대로다 | `docs/features/connectors/connector/flow.md` |
 
 | ID | 결정 | 답 | 누가 | 근거 |
@@ -556,7 +556,7 @@ PR1a, PR1a2 를 차례로 먼저 머지한다. PR1b1 은 서버만 바꾸어 따
 | DECISION12 | 기본 비서에만 붙은 배포 전 연결의 사례 | 바인딩이 지금 쓸 수 있으면 위 묶음이다(2026-12-01 사용자 결정으로 고침. 처음에는 「아래 묶음」 이었다) | 사용자 2026-12-01 | 비서가 자기에게 붙은 연결을 직접 써서 「시작하기」 가 성공한다(spec DECISION48). 아래에 두면 이미 연동한 서비스의 사례를 바로 쓸 수 없었다 |
 | DECISION13 | 브리핑이 읽은 바깥 글과 기억 판정 | 「사람이 묻지 않은 turn」(조건 5)에서만 뺀다. 바깥 글 판정(조건 4)은 그대로라 브리핑이 메일 같은 바깥 글을 읽은 날은 그 뒤 기억이 지금처럼 제안 카드로 남는다. 기본 대화의 조건 4 는 지금 session(그날)만 본다 | 사용자 2026-11-30 | 기억은 매 실행에 들어가므로 메일 속 지시가 사용자의 짧은 대답 하나로 바로 저장되면 오래 해가 간다. 사용자가 직접 「메일 읽어 줘」 라고 한 대화와 같은 규칙이 된다 |
 | DECISION14 | 브리핑의 시간, 도구 호출, 맡기기 상한 | 두지 않는다. 하루 발화 수에도 세지 않고 비용 상한도 없다. 사람이 없는 실행의 Hermes 시간 한도(`hermes.background-run-timeout`)만 걸린다. 매일 깨우기의 상한 값은 바꾸지 않는다. 위험: 모델이 같은 도구 호출이나 맡기기를 되풀이하면 그 시간 한도까지 비용이 든다 | 사용자 2026-11-30 | spec DECISION39 의 「비용 상한 없음」 을 폭주 상한까지 넓혔다. 연결한 서비스가 많아도 끝까지 본다 |
-| DECISION15 | 브리핑의 일정 저장 | 사용자마다 `task` 줄 하나(`kind = BRIEFING`)와 생성 열 유일 색인 | 작성자 | 발화, 놓친 시각, 한 번만 처리, 기동 복구를 다시 만들지 않는다. 매일 깨우기가 같은 방식이다(ADR-085) |
+| DECISION15 | 브리핑의 일정 저장 | 사용자마다 `task` 줄 하나(`kind = BRIEFING`)와 생성 열 유일 색인 | 작성자 | 발화, 놓친 시각, 한 번만 처리, 기동 복구를 다시 만들지 않는다. 매일 깨우기가 같은 방식이다 |
 | DECISION16 | 기존 사용자의 브리핑 줄을 만드는 때 | 기동 직후 한 번과 첫 로그인. SQL 마이그레이션으로 채우지 않는다 | 작성자 | 다음 시각 계산과 기본 비서 찾기를 한 코드에 둔다. 끈 사용자를 다시 켜지 않는다 |
 | DECISION17 | 브리핑의 실행 모양 | 기본 대화에서 도는 살펴보기 계기 `BRIEFING` 이다. 도구 판정은 사건 실행처럼 tool-guard, 플러그인 쓰기는 쓰기 허용 켜짐처럼 승인 카드 | 작성자 | 사람이 보지 않는 실행의 경계(트리 판정, 상한, 끝날 때 전달 적기, 기동 복구)를 그대로 받는다. 기본 비서는 셸·위임 toolset 을 켜 두어 시작 전 toolset 점검으로는 돌지 못한다. spec REQ12 가 쓰기를 승인 카드로 보내라고 한다 |
 | DECISION18 | 브리핑 푸시의 글 | 정한 글이다. 모델이 쓴 글을 넣지 않는다 | 작성자 | 잠금 화면에 메일 내용이 보이지 않게 한다. 사건 감지 알림과 같다 |
