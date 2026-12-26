@@ -49,6 +49,7 @@ async def _open_connector_session(manifest: dict, values: dict, timeout: float, 
 
     로컬 서버(`stdio`)는 자식 프로세스로 띄우고 `values` 를 그 env 로 준다.
     원격 서버(`http`)는 Streamable HTTP 로 붙고 `values` 는 선언한 헤더의 `${이름}` 자리에만 들어간다.
+    단추로 연결하는 원격 플러그인은 `values` 의 통로 주소에서 access token 을 받아 헤더에 넣는다(`_remote_streams`).
     `timeout` 은 원격 요청 하나의 시간 제한이다. 호출 전체의 제한은 부르는 쪽이 건다.
     `seen` 은 원격 서버가 칸 값을 거절했는지 적을 자리다(`_remote_streams`). 로컬 서버에는 쓰지 않는다.
     `diagnostics` 는 로컬 자식의 진단 줄을 더할 profile 디렉터리다(`child_errlog`). None 이면 표준 오류를 버린다.
@@ -57,7 +58,8 @@ async def _open_connector_session(manifest: dict, values: dict, timeout: float, 
     from mcp import ClientSession
 
     if manifest["transport"] == "http":
-        async with _remote_streams(manifest["server"], values, timeout, seen) as (read, write):
+        token_key = manifest["oauth_env"] if manifest.get("oauth") is not None else None
+        async with _remote_streams(manifest["server"], values, timeout, seen, token_key) as (read, write):
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 yield session
@@ -75,12 +77,12 @@ async def _open_connector_session(manifest: dict, values: dict, timeout: float, 
                 yield session
 
 
-async def _run_connector_tool(manifest: dict, tool: str, values: dict, timeout: float):
+async def _run_connector_tool(manifest: dict, tool: str, values: dict, timeout: float, seen: Optional[dict] = None):
     """플러그인 MCP 서버에 한 번 붙어 도구 하나를 부르고 닫는다. `timeout` 은 원격 요청 하나의 시간 제한이다.
 
     도구가 `tools/list` 에서 읽기 전용이 아니면 부르지 않고 None 을 돌려준다.
     """
-    async with _open_connector_session(manifest, values, timeout) as session:
+    async with _open_connector_session(manifest, values, timeout, seen) as session:
         listed = await session.list_tools()
         annotations = next((item.annotations for item in listed.tools if item.name == tool), None)
         if annotations is None or annotations.read_only_hint is not True:

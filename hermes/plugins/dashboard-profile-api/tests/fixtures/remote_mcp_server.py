@@ -64,6 +64,27 @@ def build_server():
         """칸 값을 받지 않는 서버다. 모든 요청에 401 로 답한다."""
         return JSONResponse({"error": "invalid_token"}, status_code=401)
 
+    @server.custom_route("/call-status/{status}", methods=["GET", "POST", "DELETE"])
+    async def call_status(request):
+        """목록까지는 주고 도구 호출만 그 HTTP 상태로 답한다. 본문은 도구 결과 모양이라 상태를 보지 않으면 결과로 읽힌다."""
+        if request.method != "POST":
+            return Response(status_code=405)
+        message = await request.json()
+        method = message.get("method")
+        if "id" not in message:
+            return Response(status_code=202)
+        if method == "initialize":
+            result = {"protocolVersion": message["params"]["protocolVersion"], "capabilities": {"tools": {}},
+                      "serverInfo": {"name": "remote", "version": "0"}}
+        elif method == "tools/list":
+            result = {"tools": [{"name": "list_items", "inputSchema": {"type": "object"}, "annotations": {"readOnlyHint": True}}]}
+        else:
+            counts["status_calls"] = counts.get("status_calls", 0) + 1
+            return JSONResponse({"jsonrpc": "2.0", "id": message["id"], "result": {
+                "isError": True, "content": [{"type": "text", "text": "거절"}]}},
+                status_code=int(request.path_params["status"]))
+        return JSONResponse({"jsonrpc": "2.0", "id": message["id"], "result": result})
+
     @server.custom_route("/hits", methods=["GET"])
     async def hits(request):
         """지금까지 받은 요청 수다."""

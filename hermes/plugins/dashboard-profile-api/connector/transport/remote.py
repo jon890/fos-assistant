@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import json
 import logging
 import re
 from typing import Optional
@@ -235,6 +236,38 @@ def _is_remote(server) -> bool:
     return isinstance(server, dict) and "url" in server
 
 
+# 토큰 통로 응답 본문의 상한이다. access token 하나와 만료 시각만 온다.
+REMOTE_TOKEN_MAX_BYTES = 64 * 1024
+
+
+async def _remote_access_token(token_url: str, timeout: float, seen: Optional[dict] = None) -> str:
+    """Control Plane 의 토큰 통로에서 지금 유효한 access token 을 받는다. 원격 호출 문맥 안에서만 부른다.
+
+    주소에 표식이 있어 redirect 와 proxy 를 쓰지 않는다. 다시 연결해야 하면(409) `seen["rejected"]` 를 참으로 둔다.
+    실패는 주소와 본문이 없는 RuntimeError 다.
+    """
+    import httpx2
+
+    async with httpx2.AsyncClient(follow_redirects=False, timeout=timeout, trust_env=False) as client:
+        async with client.stream("GET", token_url, headers={"Accept": "application/json", "Accept-Encoding": "identity"}) as response:
+            if response.status_code == 409 and seen is not None:
+                seen["rejected"] = True
+            if response.status_code != 200:
+                raise RuntimeError("토큰 통로가 토큰을 주지 않았다")
+            body = b""
+            async for chunk in response.aiter_bytes():
+                body += chunk
+                if len(body) > REMOTE_TOKEN_MAX_BYTES:
+                    raise RuntimeError("토큰 통로의 응답이 상한을 넘는다")
+    try:
+        token = json.loads(body).get("access_token")
+    except (ValueError, AttributeError):
+        token = None
+    if not isinstance(token, str) or not token or any(not 0x21 <= ord(ch) < 0x7f for ch in token):
+        raise RuntimeError("토큰 통로의 응답을 읽지 못했다")
+    return token
+
+
 def _remote_request_headers(server: dict, values: dict) -> dict:
     """서버 정의의 헤더 값에서 `${이름}` 을 칸 값으로 바꾼 요청 헤더다.
 
@@ -251,33 +284,43 @@ def _remote_request_headers(server: dict, values: dict) -> dict:
     return headers
 
 
-# 원격 서버가 칸 값을 받지 않았다는 응답 상태다. 도구 목록 경로가 `credential_rejected` 로 옮긴다.
+# 원격 서버가 칸 값을 받지 않았다는 응답 상태다. 도구 목록과 단추 연결의 확인 경로가 `credential_rejected` 로 옮긴다.
 REMOTE_REJECTED_STATUSES = frozenset({401, 403})
 
 
 @contextlib.asynccontextmanager
-async def _remote_streams(server: dict, values: dict, timeout: float, seen: Optional[dict] = None):
+async def _remote_streams(server: dict, values: dict, timeout: float, seen: Optional[dict] = None,
+                          token_key: Optional[str] = None):
     """원격 MCP 서버에 Streamable HTTP 로 붙어 읽기와 쓰기 스트림을 내준다(ADR-20261026 remote-mcp-plugin).
 
     redirect 는 따라가지 않는다. 토큰 헤더가 다른 호스트로 가지 않고, redirect 응답은 호출 실패가 된다.
     SDK 의 기본 클라이언트는 redirect 를 따라가므로 클라이언트를 직접 만들어 넘긴다. `mcp` 2.3.0 의 전송은
     `follow_redirects` 를 보지 않고 같은 출처의 redirect 를 `max_redirects` 번까지 따라가므로 0 으로 둔다. 넘긴 클라이언트는 SDK 가 닫지 않는다.
     `seen` 을 주면 서버가 401 이나 403 으로 답했을 때 `seen["rejected"]` 를 참으로 둔다. 응답 본문과 주소는 담지 않는다.
+    `token_key` 를 주면 단추로 연결한 플러그인이다. `values` 의 그 key 에 있는 통로 주소에서 access token 을 받아
+    `Authorization: Bearer` 로 넣는다. 이때 403 은 거절로 보지 않는다. 권한 부족, 꺼진 API, 한도 초과가 모두 403 일 수 있다.
     """
     import httpx2
     from mcp.client.streamable_http import streamable_http_client
 
     headers = _remote_request_headers(server, values)
     headers["Accept-Encoding"] = "identity"
+    token_url = values.get(token_key) if token_key is not None else None
+    if token_key is not None and not token_url:
+        raise ValueError("단추로 연결하는 원격 MCP 서버의 토큰 통로 주소가 없다")
+    rejected_statuses = REMOTE_REJECTED_STATUSES if token_key is None else REMOTE_REJECTED_STATUSES - {403}
     for name in REMOTE_QUIET_LOGGERS:
         # 같은 필터 객체는 한 번만 달린다. 원격 호출 문맥 밖의 기록은 그대로 지난다.
         logging.getLogger(name).addFilter(_REMOTE_CALL_FILTER)
     token = _remote_call.set(True)
     try:
+        if token_url:
+            # 이 문맥에 들어온 뒤에 받는다. HTTP 라이브러리가 표식이 든 주소를 로그에 남기지 않게 한다.
+            headers["Authorization"] = "Bearer " + await _remote_access_token(token_url, timeout, seen)
         hooks = [_cap_remote_response]
         if seen is not None:
             async def note_rejected(response):
-                if response.status_code in REMOTE_REJECTED_STATUSES:
+                if response.status_code in rejected_statuses:
                     seen["rejected"] = True
             # 크기 제한보다 먼저 본다. 거절 응답의 본문이 커도 상태는 남는다.
             hooks.insert(0, note_rejected)

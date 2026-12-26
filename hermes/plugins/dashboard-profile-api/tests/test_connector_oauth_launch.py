@@ -36,7 +36,7 @@ class ConnectorOAuthLaunchTest(ProfileApiRouteTest):
         """`call` 을 부르고 확인 도구에 넘긴 env 와 응답을 돌려준다."""
         seen = []
 
-        async def verify(manifest, name, env, timeout):
+        async def verify(manifest, name, env, timeout, _rejection=None):
             seen.append(env)
             return types.SimpleNamespace(structured_content={"scopes": []}, is_error=False, content=[])
 

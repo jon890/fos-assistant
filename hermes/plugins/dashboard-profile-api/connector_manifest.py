@@ -10,7 +10,7 @@ from .connector.declaration.snapshot import _snapshot_manifest
 from .connector.transport.remote import _catalog_remote, _is_remote, _remote_server, _remote_server_matches
 from .connector.binding.launch import _is_launcher, _launcher_current, _launcher_inner
 from .connector.declaration.standard import _standard_declaration
-from .connector_oauth_providers import _catalog_oauth, _normalize_oauth
+from .connector_oauth_providers import REMOTE_TOKEN_URL_KEY, _catalog_oauth, _normalize_oauth
 
 # 옛 기능 모듈의 import 계약을 유지하려고 이동한 이름도 다시 내보낸다.
 
@@ -192,7 +192,7 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
     optional_env = frozenset(field["env"] for field in fields if field.get("required", True) is False)
     # `oauth.token_env` 는 다른 칸이 틀려도 이름만 맞으면 env 합에 넣는다. 그래야 `oauth` 만 버리고 붙여 넣기 연결이 남는다.
     declared_oauth = declared.get("oauth")
-    oauth_env = declared_oauth.get("token_env") if isinstance(declared_oauth, dict) else None
+    oauth_env = declared_oauth.get("token_env") if isinstance(declared_oauth, dict) and not remote else None
     # 칸, 운영자, 주인, 실행기 env 와 겹치는 이름은 통로 주소 자리로 보지 않는다. 비우면 그 값이 사라진다.
     oauth_env = ({oauth_env} if isinstance(oauth_env, str) and ENV_NAME_RE.match(oauth_env)
                  and oauth_env not in field_env | set(operator_env) | owner_env | BASE_ENV_KEYS
@@ -210,7 +210,8 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
     oauth = None
     if declared_oauth is not None:
         try:
-            oauth = _normalize_oauth(declared_oauth, fields, field_env | set(operator_env) | owner_env, remote)
+            oauth = _normalize_oauth(declared_oauth, fields, field_env | set(operator_env) | owner_env, remote,
+                                     definition["headers"] if remote else ())
         except ValueError as error:
             # 틀린 선언은 단추만 뺀다. 플러그인 전체를 빼면 붙여 넣기 연결까지 끊긴다(스펙 DECISION11).
             logger.warning("dashboard-profile-api: %s 의 oauth 선언을 쓰지 않는다: %s", connector_id, error)
@@ -302,7 +303,8 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         "optional_env": optional_env,
         # 정규화한 `oauth` 선언이다. 선언이 없거나 틀리면 None 이다. `token_env` 는 위 `oauth_env` 로 서버 env 에 남을 수 있다.
         "oauth": oauth,
-        "oauth_env": next(iter(oauth_env), None),
+        # 원격 플러그인은 자식 env 대신 `_open_connector_session` 이 이 key 로 통로 주소를 읽는다.
+        "oauth_env": REMOTE_TOKEN_URL_KEY if remote and oauth is not None else next(iter(oauth_env), None),
         "errors": errors,
         "error_contracts": error_contracts,
         **_connector_binding_flags(declared),
@@ -375,7 +377,7 @@ def _connector_catalog_response():
           "unknown_errors": {code: (manifest["error_contracts"].get(code) or {}).get("retry_key")
                              for code, word in sorted(manifest["errors"].items()) if word == OUTCOME_UNKNOWN},
           # `oauth` 는 단추로 연결할 수 있는 플러그인만, `default_tool_policy` 는 `ask` 일 때만 싣는다.
-          **({"oauth": _catalog_oauth(manifest["oauth"])} if manifest.get("oauth") is not None else {}),
+          **({"oauth": _catalog_oauth(manifest["oauth"], manifest["fields"])} if manifest.get("oauth") is not None else {}),
           **({"default_tool_policy": "ask"} if manifest["default_tool_policy"] == "ask" else {}),
           # 브리핑, 사례, 시작 사례, 정기 작업은 있을 때만 넣는다.
           **({"briefing": manifest["briefing"]} if manifest.get("briefing") else {}),
