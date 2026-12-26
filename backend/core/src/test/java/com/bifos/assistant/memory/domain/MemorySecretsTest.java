@@ -91,6 +91,8 @@ class MemorySecretsTest {
         "우체국 2026-12-26 2026-12-28 휴무",
         "우체국 2026-12-26 - 2026-12-28 휴무",
         "우체국 2026-12-26 10:30 - 2026-12-27 11:00 보관",
+        "우체국 2026-12-26 10:30:15 - 2026-12-27 11:00:20 보관",
+        "우체국 2026-12-26 10:30:15 3000원",
         "은행 2026-12-26 10:30 상담",
         "우체국 ２０２６-１２-２６ １０:３０ 방문"})
     @DisplayName("은행 이름 가까이에 날짜와 시각, 짧은 금액만 있으면 계좌번호로 막지 않는다")
@@ -125,6 +127,44 @@ class MemorySecretsTest {
                 assertThat(MemorySecrets.redact(text)).as(text).contains(MemorySecrets.REDACTED).doesNotContain(number);
             }
         }
+    }
+
+
+    @ParameterizedTest(name = "「{0}」 는 날짜와 시각 밖에 계좌번호가 있어 막는다")
+    @ValueSource(strings = {
+        "국민은행 2026-12-26 10:30에 123456-78-901234",
+        "국민은행 2026-12-26 10:30, 123456-78-901234",
+        "국민은행 2026-12-26 10:30 개설 123456-78-901234",
+        "국민은행 2026.12.26 10:30:15(123456 78 901234)",
+        "국민은행 2026. 12. 26. 10:30 창구에서 새로 만들고 받아 온 번호는 12345678901234",
+        "국민은행 2026-12-26 - 2026-12-28 사이에 개설, 123456-78-901234",
+        "123456-78-901234 국민은행 2026-12-26 10:30",
+        "토스뱅크 2026-12-26 10:02 1000-1234-5678",
+        "신한은행 2026-12-26 10:30에 110-02-1234567",
+        "은행 2026-12-26 10:30:12 34 901234"})
+    @DisplayName("은행 이름 가까이에 날짜와 시각이 있고 글 어디든 계좌번호가 남으면 잇는 글자와 순서에 관계없이 막고 번호를 지운다")
+    void detectsAccountsApartFromDates(String text) {
+        assertThat(MemorySecrets.present(text)).isTrue();
+        assertThat(MemorySecrets.redact(text)).contains(MemorySecrets.REDACTED).doesNotContain("901234", "1234567", "1234-5678");
+    }
+
+
+    @ParameterizedTest(name = "「{0}」 는 계좌번호가 아니다")
+    @ValueSource(strings = {
+        "우체국 2026-12-26 10:30 방문, 문의 010-1234-5678",
+        "우체국 2026-12-26 10:30 02-123-4567 010-1234-5678"})
+    @DisplayName("은행 이름 가까이의 날짜와 시각 밖에 전화번호만 있으면 막지 않는다")
+    void ignoresPhonesApartFromDates(String text) {
+        assertThat(MemorySecrets.present(text)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("계좌번호가 은행 이름 바로 뒤에 있으면 그 번호만 지우고 떨어진 회원번호는 남긴다")
+    void redactsOnlyAccountNextToBankName() {
+        assertThat(MemorySecrets.redact("국민은행 123456-78-901234 2026-12-26 10:30 개설, 도서관 회원번호 1234567890"))
+            .doesNotContain("901234")
+            .contains("회원번호 1234567890");
     }
 
 
