@@ -490,6 +490,7 @@ test("두 응답 사이에 끝난 일은 완료 열에만 보이고, 작업 트�
     waiting: [
       work("approval:same", "APPROVAL", { now: nowOf({ wait: "APPROVAL" }) }),
     ],
+    followUps: [followUp("9", "분리수거")],
     finished: [
       finished("approval:same", "APPROVAL", "2026-12-04", {
         title: "끝난 승인",
@@ -506,11 +507,14 @@ test("두 응답 사이에 끝난 일은 완료 열에만 보이고, 작업 트�
     );
   assert.deepEqual(retries(), [1, 1, 0]);
   assert.equal(column("finished").all("finished-row").length, 1);
+  // 할 일 하나를 읽었어도 작업 트리를 못 읽었으면 대기 수를 모르는 것이라 탭에 보이지 않는다.
+  assert.match(column("waiting").text, /분리수거/);
+  assert.equal(screen.all("todo-waiting-count").length, 0);
 
   broken = false;
   await column("running").click("다시 읽기");
   assert.deepEqual(retries(), [0, 0, 0]);
-  assert.match(column("waiting").text, /기다리는 일이 없어요/);
+  assert.equal(screen.one("todo-waiting-count").text, "대기 1건");
   assert.equal(has("approval:same"), false);
   assert.match(column("finished").one("finished-row").text, /끝난 승인/);
 });

@@ -315,6 +315,13 @@ test("본 기록은 다른 탭에 가린 카드와 가려진 화면의 카드를
     cards: FIVE,
     prepareGate: new Promise<void>((resolve) => (release = resolve)),
   });
+  /** 머무는 시간을 넘기고, 그때 보낸 요청이 있었다면 `calls` 에 닿을 때까지 기다린다. 뒤에 보낸 요청의 답이 오면 앞의 것도 닿았다 */
+  const settleShown = async () => {
+    await page.clock.runFor(SEEN_SETTLE_MS * 4);
+    await page.evaluate(async () => {
+      await fetch("/api/use-cases");
+    });
+  };
   const cards = page.getByTestId("task-suggestion");
 
   await test.step("추천을 열었다가 진행 상황으로 옮긴 뒤 온 카드는 적지 않는다", async () => {
@@ -325,7 +332,7 @@ test("본 기록은 다른 탭에 가린 카드와 가려진 화면의 카드를
     release();
     await expect(cards).toHaveCount(3);
     await expect(cards.first()).toBeHidden();
-    await page.clock.runFor(SEEN_SETTLE_MS * 4);
+    await settleShown();
     expect(calls.shown).toEqual([]);
   });
 
@@ -359,7 +366,7 @@ test("본 기록은 다른 탭에 가린 카드와 가려진 화면의 카드를
           seen.observe(card);
         }),
     );
-    await page.clock.runFor(SEEN_SETTLE_MS * 4);
+    await settleShown();
     expect(seen()).toEqual(ids.slice(0, 3));
     await setVisibility("visible");
     await advanceClockUntil(
