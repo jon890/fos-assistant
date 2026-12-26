@@ -391,6 +391,97 @@ test("화면을 끈 동안 다시 읽기가 멈췄어도 돌아오면 바로 읽
   });
 });
 
+/**
+ * 화면을 껐다 켜 사용량을 읽게 하고 응답까지 기다린다. 앞의 응답을 화면이 처리하기 전이면 건너뛰므로 요청이 나갈 때까지 되풀이한다.
+ *
+ * <p>10초 간격보다 짧게 끝낸다. 간격이 지나 읽은 것을 곧바로 읽은 것으로 세지 않는다.
+ */
+async function returnUntilRead(
+  page: Page,
+  served: Served,
+  reads: number,
+): Promise<void> {
+  for (let count = 0; count < 5; count += 1) {
+    const request = page
+      .waitForRequest("**/api/chat/model-tiers?*", { timeout: 1_000 })
+      .catch(() => null);
+    await setVisibility(page, "hidden");
+    await setVisibility(page, "visible");
+    const sent = await request;
+    if (sent === null) continue;
+    await (await sent.response())?.finished();
+    break;
+  }
+  expect(served.reads, "화면으로 돌아온 뒤 읽은 횟수").toBe(reads);
+}
+
+test("사용량을 읽지 못했으면 돌아온 화면이 10초를 기다리지 않고 다시 읽고, 계속 실패하면 간격을 두어 읽는다", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const served = await serveQuota(page, quota(62, "AVAILABLE"));
+  await openConversation(page);
+  await page.clock.fastForward(20_000);
+  let reads = served.reads;
+
+  await test.step("서버 오류 뒤에는 곧바로 다시 읽어 안내가 뜬다", async () => {
+    served.failing = true;
+    await returnUntilRead(page, served, reads + 1);
+    served.failing = false;
+    served.quota = quota(20, "LOW");
+    await returnUntilRead(page, served, reads + 2);
+    await expect(notice(page)).toContainText("20% 남았어요");
+  });
+
+  await test.step("사용량만 비어 온 응답도 읽지 못한 것으로 본다", async () => {
+    await page.clock.fastForward(20_000);
+    reads = served.reads;
+    served.quota = null;
+    await returnUntilRead(page, served, reads + 1);
+    await expect(notice(page)).toHaveCount(0);
+    served.quota = quota(0, "EXHAUSTED");
+    await returnUntilRead(page, served, reads + 2);
+    await expect(notice(page)).toContainText("다 썼어요");
+  });
+
+  await test.step("계속 실패하면 잇달아 돌아와도 다시 읽기가 몰리지 않는다", async () => {
+    await page.clock.fastForward(20_000);
+    // 화면의 시각을 세워 실제로 흐른 시간이 간격에 더해지지 않게 한다.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+    reads = served.reads;
+    served.failing = true;
+    await returnUntilRead(page, served, reads + 1);
+    await returnUntilRead(page, served, reads + 2);
+    for (let count = 0; count < 5; count += 1) {
+      await setVisibility(page, "hidden");
+      await setVisibility(page, "visible");
+    }
+    // 새 읽기가 있었다면 이 요청보다 먼저 나간다. 이 요청 하나만 늘었는지 본다.
+    await page.evaluate(() => fetch("/api/chat/model-tiers?agentCode=browser"));
+    expect(served.reads).toBe(reads + 3);
+
+    await page.clock.fastForward(2_000);
+    await returnUntilRead(page, served, reads + 4);
+  });
+});
+
+test("대화를 열 때 단계 목록을 읽지 못했어도 화면으로 돌아오면 모델 단추를 누를 수 있고 안내가 뜬다", async ({
+  page,
+}) => {
+  const served = await serveQuota(page, quota(20, "LOW"));
+  await openConversation(page);
+  served.failing = true;
+  const failed = page.waitForResponse("**/api/chat/model-tiers?*");
+  await page.reload();
+  await (await failed).finished();
+  await expect(page.getByTestId("model-tier-picker")).toBeDisabled();
+
+  served.failing = false;
+  await returnUntilRead(page, served, served.reads + 1);
+  await expect(page.getByTestId("model-tier-picker")).toBeEnabled();
+  await expect(notice(page)).toContainText("20% 남았어요");
+});
+
 test("답이 끝난 뒤 한도 안내가 늦게 떠도 마지막 답의 답 복사를 누를 수 있고, 다른 곳을 읽는 중이면 화면을 움직이지 않는다 @both", async ({
   page,
 }, testInfo) => {
