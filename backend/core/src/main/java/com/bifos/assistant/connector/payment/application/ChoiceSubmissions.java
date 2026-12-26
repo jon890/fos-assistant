@@ -182,6 +182,13 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     }
 
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> maybeOrdered(AgentExecution caller) {
+        return offers.maybeOrdered(caller.subtaskId()) ? Optional.of(OrderChecks.MAYBE_ORDERED_NEXT) : Optional.empty();
+    }
+
+
     private Optional<PaymentPhase> sentPhase(AgentExecution caller) {
         var scope = new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId());
         return offers.previousPayment(caller).flatMap(flows::peek)

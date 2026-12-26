@@ -151,7 +151,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 buying.addAll(buyingSites(validate(previous, task)));
                 return waiting(previous);
             }
-            // 결제 전 내역 확인이 승인을 거둔 카드는 같은 실행이 곧바로 새 카드를 연다
+            // 결제 전 내역 확인이 승인을 거둔 카드는 같은 실행도 새 카드를 열 수 있다. 이번 주문인지 애매했으면 비서가 사람에게 먼저 묻는다
             var check = cards.read(previous).orderCheck();
             require(previous.actionId() != null || check != null && !check.absent() || !previous.originExecutionId().equals(caller.id()));
         }
@@ -636,6 +636,18 @@ public class LastChoiceOffers implements PurchaseCandidates {
         // 닫힌 카드는 봉인할 수 없어 화면에 알리는 저장을 먼저 한다
         cards.save(approved.row(), approved.choice());
         approved.row().retry("{}");
+    }
+
+
+    /** 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거둔 뒤 아직 새 카드를 열지 않았는가. */
+    @Transactional(readOnly = true)
+    public boolean maybeOrdered(Long subtaskId) {
+        var rows = subtaskId == null ? List.<ProductOffer>of() : offers.findOfSubtask(subtaskId);
+        if (rows.isEmpty() || !rows.getLast().lastChoice() || rows.getLast().status() != OfferStatus.RETRIED) {
+            return false;
+        }
+        var check = cards.read(rows.getLast()).orderCheck();
+        return check != null && check.maybeOrdered();
     }
 
 

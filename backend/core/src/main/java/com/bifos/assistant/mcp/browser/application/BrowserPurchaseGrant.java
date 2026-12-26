@@ -132,8 +132,8 @@ public class BrowserPurchaseGrant {
                 + "좌석이나 자리, 상품을 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. 이미 주문서까지 왔으면 주문서 상태를 알리고 끝낸다. " + handWhenAsked();
             case PREPARE -> closedPayments(caller) + "주문서까지만 맡은 일이고 사람이 골랐다. 결제 단추를 누르지 않고, 사용자가 넘겨 달라고 하지 않았으면 화면을 넘기지 않는다. "
                 + "좌석 고르기처럼 아직 주문서가 아니면 고른 대로 주문서까지 이어 간다. 주문서면 주문서 상태를 알리고 끝낸다. " + handWhenAsked();
-            case NO_CHOICE -> closedPayments(caller) + "구매를 맡았지만 사람이 아직 고르고 승인하지 않았다. 좌석이나 자리를 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. "
-                + "이미 잡았으면 화면을 넘겨 사용자가 직접 결제하게 한다. " + handPayment();
+            case NO_CHOICE -> submissions.maybeOrdered(caller.originExecution()).orElseGet(() -> closedPayments(caller) + "구매를 맡았지만 사람이 아직 고르고 승인하지 않았다. 좌석이나 자리를 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. "
+                + "이미 잡았으면 화면을 넘겨 사용자가 직접 결제하게 한다. " + handPayment());
             case WAITING -> "후보 카드가 사람을 기다리고 있어 결제 단추를 누르거나 화면을 넘기지 않는다. 조건을 읽으라는 지시를 받았으면 읽은 조건을 purchase_preview_report 로 보고한다. "
                 + "그 밖에는 카드에서 고르거나 확인해 달라고 알리고 사람의 선택을 기다린다.";
             // 승인에 묶인 화면은 구매용으로 다시 읽어 purchase_available 이 켜진다. 여기 온 화면은 묶이지 않았다
@@ -145,8 +145,8 @@ public class BrowserPurchaseGrant {
             case CLOSED -> "고를 카드가 이미 끝나 이 일에서는 새 카드를 띄울 수 없다. 결제 단추를 누르거나 화면을 넘기지 않는다. "
                 + "고르지 않은 채 카드가 끝났다고 알리고, 계속 사려면 다시 부탁해 달라고 한 뒤 끝낸다.";
             case RESELECT -> submissions.reapproving(caller.originExecution())
-                ? "보낸 결제의 주문이 내역에 없어 다시 고르는 중이다. 결제 단추를 누르거나 화면을 넘기지 않는다. "
-                    + "지금 가격과 조건을 조회해 purchase_candidates 로 새 후보 카드를 띄우고 사람의 선택을 기다린다. 이전 선택으로 결제하지 않는다."
+                ? submissions.maybeOrdered(caller.originExecution()).orElse("보낸 결제의 주문이 내역에 없어 다시 고르는 중이다. 결제 단추를 누르거나 화면을 넘기지 않는다. "
+                    + "지금 가격과 조건을 조회해 purchase_candidates 로 새 후보 카드를 띄우고 사람의 선택을 기다린다. 이전 선택으로 결제하지 않는다.")
                 : submittedNext(caller);
             case SUBMITTED -> submittedNext(caller);
         });

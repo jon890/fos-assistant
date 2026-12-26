@@ -91,8 +91,24 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
      *
      * @param startedAt 확인을 시작한 때. 이 뒤에 다시 돌려받은 화면은 확인하지 않은 것이다
      * @param absent 이 주문이 없음을 확인했는가. 아직 보고를 기다리면 거짓이다
+     * @param maybeOrdered 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거뒀는가. 새 카드를 열기 전에 사람에게 먼저 묻는다
      */
-    public record OrderCheck(UUID lookupId, Instant startedAt, boolean absent) {
+    public record OrderCheck(UUID lookupId, Instant startedAt, boolean absent, Boolean maybeOrdered) {
+        /** 이 칸이 없던 카드도 읽는다. */
+        public OrderCheck {
+            maybeOrdered = Boolean.TRUE.equals(maybeOrdered);
+        }
+
+
+        public static OrderCheck of(UUID lookupId, Instant startedAt, boolean absent) {
+            return new OrderCheck(lookupId, startedAt, absent, false);
+        }
+
+
+        public OrderCheck doubtful() {
+            return new OrderCheck(lookupId, startedAt, false, true);
+        }
+
 
         /** 그때 돌려받은 화면까지 주문이 없음을 확인했는가. */
         public boolean absentSince(Instant returned) {

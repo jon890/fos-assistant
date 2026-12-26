@@ -107,6 +107,10 @@ public interface PurchaseSubmissions {
     boolean reapproving(AgentExecution caller);
 
 
+    /** 읽은 주문이 이번 주문인지 애매해 승인을 거뒀고 아직 새 카드를 열지 않았으면, 사람에게 먼저 물으라는 글이다. 아니면 비어 있다. */
+    Optional<String> maybeOrdered(AgentExecution caller);
+
+
     /**
      * 보낸 결제 제출 뒤 늦게 뜨거나 다른 창에 뜬 결제 인증 화면을 그 결제 묶음의 인증 넘기기로 사람에게 넘긴다(사용자 결정 2026-12-15, 2026-12-16 "결제 비밀번호,
      * 키패드, 인증번호만 사람에게 넘긴다").

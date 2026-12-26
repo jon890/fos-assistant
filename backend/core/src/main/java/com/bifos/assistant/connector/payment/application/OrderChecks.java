@@ -55,6 +55,11 @@ class OrderChecks {
         + "답을 받기 전에는 purchase_candidates 로 새 카드를 열지 않는다. 맞다고 하면 이미 주문됐다고 알리고 결제 없이 이 구매를 끝낸다. "
         + "다른 주문이라고 하면 다시 묻지 않고 purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 승인받는다. 답하지 않았거나 모른다고 하면 새 카드를 열지 않고 확인하지 못했다고 알린다. "
         + "ask_user 의 답은 결제 승인이 아니다.";
+    /** 그 뒤 화면을 다시 읽거나 일을 이어 갈 때의 글이다. 이미 답을 받았을 수 있어 두 번 묻지 않게 한다. */
+    static final String MAYBE_ORDERED_NEXT = "주문 내역에 이번 주문인지 가릴 수 없는 줄이 있어 앞선 승인을 거뒀다. 결제 단추를 누르거나 화면을 넘기지 않는다. "
+        + "아직 묻지 않았으면 비슷한 주문의 상품과 금액, 시각을 보이고 이번 주문이 맞는지 ask_user 로 한 번 묻고, 답을 받기 전에는 purchase_candidates 로 새 카드를 열지 않는다. "
+        + "이미 물었으면 다시 묻지 않는다. 다른 주문이라고 답했을 때만 purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 승인받는다. "
+        + "맞다고 했으면 이미 주문됐다고 알리고, 답하지 않았거나 모른다고 했으면 확인하지 못했다고 알리고 결제 없이 끝낸다. ask_user 의 답은 결제 승인이 아니다.";
     static final String NOTHING_APPROVED = "이어 갈 승인이 없다. 결제하지 않고 지금 카드의 상태를 사용자에게 알린다.";
     /** 앞선 시도를 보낸 뒤 다시 준비하거나 다시 고르기를 기다리는 상태다. */
     private static final Set<PaymentPhase> SENT_BEFORE = EnumSet.of(PaymentPhase.REOPENING, PaymentPhase.REAPPROVING);
@@ -103,7 +108,7 @@ class OrderChecks {
             var check = approved.choice().orderCheck();
             Instant returned = lastReturn(handed);
             if (check == null || check.absent() || returned != null && !check.startedAt().isAfter(returned)) {
-                check = new OrderCheck(UUID.randomUUID(), clock.instant(), false);
+                check = OrderCheck.of(UUID.randomUUID(), clock.instant(), false);
                 offers.saveCheck(approved, check);
             }
             return "[결제 전 주문 확인] 승인한 뒤 화면을 사람에게 넘겼다가 돌려받았다. 사람이 거기서 이미 주문했을 수 있어 결제 단추를 누르지 않았다. "
@@ -144,7 +149,7 @@ class OrderChecks {
             return switch (result) {
                 case NONE -> {
                     // 확인을 시작한 때를 남긴다. 확인하는 사이나 그 뒤에 다시 넘겼으면 다음 제출이 새 확인을 요구한다
-                    offers.saveCheck(approved, new OrderCheck(lookupId, approved.choice().orderCheck().startedAt(), true));
+                    offers.saveCheck(approved, OrderCheck.of(lookupId, approved.choice().orderCheck().startedAt(), true));
                     yield NOT_ORDERED;
                 }
                 case FOUND -> {
@@ -153,8 +158,9 @@ class OrderChecks {
                     yield ALREADY_ORDERED;
                 }
                 case PAYMENT_FOUND, AMBIGUOUS, UNREADABLE -> {
-                    withdraw(caller, approved);
-                    String next = result == PaymentOrderMatch.Result.AMBIGUOUS && seesOrders(report) ? MAYBE_ORDERED : UNCLEAR;
+                    boolean maybeOrdered = result == PaymentOrderMatch.Result.AMBIGUOUS && seesOrders(report);
+                    withdraw(caller, maybeOrdered ? doubtful(approved) : approved);
+                    String next = maybeOrdered ? MAYBE_ORDERED : UNCLEAR;
                     // 서버가 뒤집은 "없다" 의 까닭을 주면 비서가 주문되지 않았다고 전할 수 있다
                     yield verdict.result() == PaymentOrderMatch.Result.NONE ? next + "\n" + PaymentFlows.REPORT_MAYBE_PAID
                         : verdict.reason() == null || verdict.reason().isBlank() ? next
@@ -162,6 +168,14 @@ class OrderChecks {
                 }
             };
         }));
+    }
+
+
+    /** 새 카드를 열기 전에 먼저 물어야 한다는 사실을 거두는 카드에 남긴다. 그 뒤에 화면을 다시 읽어도 같은 글을 준다. */
+    private ApprovedPurchase doubtful(ApprovedPurchase approved) {
+        var marked = new ApprovedPurchase(approved.row(), approved.choice().withOrderCheck(approved.choice().orderCheck().doubtful()), approved.order());
+        offers.saveCheck(marked, marked.choice().orderCheck());
+        return marked;
     }
 
 

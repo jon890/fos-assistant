@@ -240,7 +240,9 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
                 continue;
             } else if (input == null || delivered) {
                 // 아직 시키지 않은 묶음이 있으면 그것부터 시킨다. 보고 없이 끝난 일은 다시 시키지 않고 시간 제한이 닫는다
-                String text = instruction(flow, serviceTime.zone(), handedOver(first, flow));
+                // 내역에 애매한 주문이 있어 승인을 거뒀으면 "내역에 없다" 는 글로 새 카드를 열게 하지 않는다
+                String text = flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REAPPROVING && choices.maybeOrdered(subtaskId)
+                    ? OrderChecks.MAYBE_ORDERED_NEXT : instruction(flow, serviceTime.zone(), handedOver(first, flow));
                 if (text != null && (input == null || !delivered(subtaskId, first))) {
                     input = text;
                     delivered = delivered(subtaskId, first);

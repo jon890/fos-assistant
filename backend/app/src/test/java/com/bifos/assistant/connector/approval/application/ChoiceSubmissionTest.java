@@ -1038,6 +1038,23 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("보낸 결제가 만료된 뒤 읽은 내역에 이번 주문인지 애매한 줄이 있으면, 화면을 다시 읽거나 일을 이어 갈 때도 주문이 없다며 새 카드를 열라고 하지 않고 먼저 묻게 하며, 새 카드를 열면 그 글을 거둔다")
+    void asksFirstWhileReselectingAfterAmbiguousOrder() {
+        var late = paidBeforeHandoff();
+        judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+        assertThat(checked(true, List.of(late))).contains("ask_user 로 한 번 묻는다");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
+
+        assertThat(List.of(screenNext(), continuations.of(caller.subtaskId()).orElseThrow().input())).allSatisfy(text -> assertThat(text)
+            .contains("ask_user 로 한 번 묻고", "답을 받기 전에는 purchase_candidates 로 새 카드를 열지 않는다").doesNotContain("내역에 없어", "내역에 이 주문이 없어"));
+
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
+        assertThat(screenNext()).contains("사람의 선택을 기다린다").doesNotContain("ask_user");
+        assertThat(clicks).as("처음 보낸 결제 한 번").hasValue(1);
+    }
+
+
+    @Test
     @DisplayName("다시 준비하던 중 다른 화면을 돌려받고 확인한 내역에서 앞서 보낸 결제의 주문을 찾으면 완료로 마무리하고 다시 결제하지 않는다")
     void earlierPaymentFoundAfterHandoffCompletes() {
         var late = paidBeforeHandoff();
@@ -1168,6 +1185,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
         assertThat(checked(false, List.of())).as("읽지 못했으면 물을 주문이 없다").contains("앞선 승인을 거뒀다", "purchase_candidates", "주문 내역을 직접 확인해 달라고 알리고")
             .doesNotContain("ask_user");
+        assertThat(screenNext()).contains("선택부터 받는다").doesNotContain("ask_user");
 
         assertThat(pay()).as("거둔 승인").isFalse();
         assertThat(clicks).hasValue(0);
@@ -1192,6 +1210,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(pay()).isFalse();
 
         assertThat(checked(false, List.of())).contains("앞선 승인을 거뒀다");
+        assertThat(screenNext()).contains("새 후보 카드를 띄우고").doesNotContain("ask_user");
         limits.closeOverdue(clock.instant());
 
         assertThat(flow().phase()).as("새 카드를 열 시간을 준다").isEqualTo(PaymentPhase.REAPPROVING);
@@ -1219,11 +1238,13 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(checked(true, List.of(seen("다른 이름", 18900L)))).contains("앞선 승인을 거뒀다", "이번 주문이 맞는지 ask_user 로 한 번 묻는다",
             "답을 받기 전에는 purchase_candidates 로 새 카드를 열지 않는다", "결제 승인이 아니다", "결제되지 않았다고 전하지 않는다");
 
+        assertThat(screenNext()).as("화면을 다시 읽어도 먼저 묻게 한다").contains("ask_user 로 한 번 묻고", "이미 물었으면 다시 묻지 않는다").doesNotContain("선택부터 받는다");
         clock.advance(Duration.ofMinutes(11));
         limits.closeOverdue(clock.instant());
         assertThat(pay()).as("거둔 승인").isFalse();
         assertThat(clicks).hasValue(0);
         approvesAgain();
+        assertThat(screenNext()).as("새 카드로 승인한 뒤").doesNotContain("ask_user");
         assertThat(pay()).isTrue();
         assertThat(clicks).hasValue(1);
     }
@@ -1354,6 +1375,14 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     private PaymentHandoffs.Line seen(String product, long amount) {
         return new PaymentHandoffs.Line(product, amount, 1, clock.instant(), null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL");
+    }
+
+
+    /** 비서가 결제 화면을 읽거나 누를 때 받는 다음 할 일이다. */
+    private String screenNext() {
+        var gate = new BrowserPurchaseGrant(null, grants, mock(BrowserTabControl.class), mock(BrowserPageActs.class), new McpBrowserTabDefinitions(), null,
+            submissions, new BrowserToolSites());
+        return gate.paymentScreenNext(new McpCaller(user, caller, new McpCallContext(session, session, "call-next"))).orElseThrow();
     }
 
 
@@ -2376,7 +2405,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         tx().executeWithoutResult(status -> {
             var root = actions.findPaymentRoots(user.id(), conversationId()).getFirst();
             lastChoices.recover(user.id(), offerId, root.id(), clock.instant(), clock.instant().plus(Duration.ofMinutes(20)),
-                new LastChoice.OrderCheck(UUID.randomUUID(), clock.instant(), true));
+                LastChoice.OrderCheck.of(UUID.randomUUID(), clock.instant(), true));
             codec.seal(root, codec.open(root).orElseThrow().withPhase(PaymentPhase.REOPENING), clock.instant());
         });
 
