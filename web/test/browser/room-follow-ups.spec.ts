@@ -416,7 +416,7 @@ test("살펴보기의 승인과 넘기기, 로그인은 기본 대화에서 원�
     page.on("request", (request) => {
       if (
         request.method() === "POST" &&
-        /\/api\/chat(\/conversations\/[^/]+\/(pending|messages))?$/.test(
+        /\/api\/chat(\/stream|\/conversations\/[^/]+\/(pending|messages))?$/.test(
           new URL(request.url()).pathname,
         )
       )

@@ -959,7 +959,9 @@ test("글을 쓸 수 없는 예약 작업 대화의 카드도 화면을 열어 �
 
   await card.getByRole("button", { name: "다 했어요" }).click();
   await expect(card).toHaveCount(0);
-  expect(closes).toEqual([{ outcome: "DONE" }, { outcome: "DONE" }]);
+  await expect
+    .poll(() => closes)
+    .toEqual([{ outcome: "DONE" }, { outcome: "DONE" }]);
   expect(sent).toEqual([]);
 });
 
