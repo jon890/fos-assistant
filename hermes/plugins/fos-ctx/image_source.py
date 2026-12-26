@@ -39,6 +39,10 @@ LINK_HEADER = "X-Image-Source-Link"
 # 그 링크를 비서가 그 대화에서 찾은 주소로 받았을 때 Control Plane 이 붙이는 머리다. `ImageSourceController.FOUND_HEADER` 와 같다.
 # 이 머리가 있는 링크만 그림 올리기의 `found_links` 로 보낸다.
 FOUND_HEADER = "X-Image-Source-Found"
+# 링크가 웹 페이지일 때 그 페이지의 어느 사진 후보를 받았는지 알리는 머리다. `ImageSourceController.PREVIEW_HEADER` 와 같다.
+PREVIEW_HEADER = "X-Image-Source-Preview"
+# 대표 사진(`og`)이 아닌 후보의 이름과 모델에게 보일 말이다. 여기 없는 값은 글로 옮기지 않고 버린다.
+OTHER_PREVIEWS = {"twitter": "트위터 카드의 사진", "json-ld": "상품 정보의 사진"}
 # Hermes 의 openai-codex 이미지 plugin 이 받는 입력 장수(`_MAX_REFERENCE_IMAGES`)다. 넘는 것을 Hermes 는 말없이 버린다.
 # 이 저장소가 정한 값이 아니다. `hermes/tests/contract/test_generated_image_contract.py` 가 Hermes 를 올릴 때 다시 본다.
 MAX_SOURCES = 16
@@ -105,6 +109,8 @@ _copy_users: dict[str, int] = {}
 _links: dict = {}
 # 호출마다 받은 링크 가운데 비서가 찾은 주소다. `_links` 와 같은 키로 기억하고 함께 잊는다.
 _found: dict = {}
+# 호출마다 대표 사진 대신 받은 후보의 이름이다. `_links` 와 같은 키로 기억하고 함께 잊는다.
+_previews: dict = {}
 _copies_lock = threading.Lock()
 
 
@@ -199,14 +205,15 @@ def _sweep(folder: pathlib.Path) -> None:
 
 
 def _fetch(url: str, token: str, ctx: dict, source: str, deadline: float):
-    """가리킴 하나를 받는다. `(바이트, 형식, 문제, 받은 링크, 찾은 주소인가)` 이고 받았으면 문제가 None 이다.
+    """가리킴 하나를 받는다. `(바이트, 형식, 문제, 받은 링크, 찾은 주소인가, 다른 후보)` 이고 받았으면 문제가 None 이다.
 
     받은 링크는 링크 가리킴일 때 Control Plane 이 응답 머리로 돌려준 주소다. 그 밖에는 None 이다.
     찾은 주소인가는 그 링크에 `FOUND_HEADER` 가 `1` 로 붙었을 때만 참이다.
+    다른 후보는 대표 사진 대신 받은 후보의 이름이다. 대표 사진이거나 모르는 값이면 None 이다.
     """
     remaining = deadline - time.monotonic()
     if remaining <= 0:
-        return None, None, FAILED, None, False
+        return None, None, FAILED, None, False, None
     body = json.dumps({"_fos_ctx": ctx, "source": source}, ensure_ascii=False).encode("utf-8")
     request = urllib.request.Request(
         url, data=body, method="POST",
@@ -217,6 +224,7 @@ def _fetch(url: str, token: str, ctx: dict, source: str, deadline: float):
             content_type = (response.headers.get("Content-Type") or "").split(";")[0].strip().lower()
             link = response.headers.get(LINK_HEADER)
             found = response.headers.get(FOUND_HEADER) == "1"
+            preview = response.headers.get(PREVIEW_HEADER)
             raw = response.read(MAX_BYTES + 1)
     except urllib.error.HTTPError as exc:
         try:
@@ -228,35 +236,39 @@ def _fetch(url: str, token: str, ctx: dict, source: str, deadline: float):
         except (ValueError, AttributeError):
             code = None
         if code == "IMAGE_SOURCE_UNKNOWN":
-            return None, None, UNKNOWN, None, False
+            return None, None, UNKNOWN, None, False, None
         if code == "IMAGE_SOURCE_GONE":
-            return None, None, GONE_GENERATED if source.startswith(GENERATED_PREFIX) else GONE, None, False
+            return None, None, GONE_GENERATED if source.startswith(GENERATED_PREFIX) else GONE, None, False, None
         if code in LINK_REASONS:
-            return None, None, LINK_REASONS[code], None, False
+            return None, None, LINK_REASONS[code], None, False, None
         logger.warning("fos-ctx: 그림 바탕 사진을 받지 못했다: HTTP %d", status)
-        return None, None, FAILED, None, False
+        return None, None, FAILED, None, False, None
     if content_type not in EXTENSIONS or not raw or len(raw) > MAX_BYTES:
         logger.warning("fos-ctx: 그림 바탕 사진의 답이 쓸 수 없는 모양이다")
-        return None, None, FAILED, None, False
+        return None, None, FAILED, None, False, None
     if source.startswith(LINK_PREFIX) and not (isinstance(link, str) and link.startswith("https://")):
         logger.warning("fos-ctx: 링크 사진의 답에 받은 주소가 없다")
-        return None, None, FAILED, None, False
+        return None, None, FAILED, None, False, None
     is_link = source.startswith(LINK_PREFIX)
-    return raw, content_type, None, (link if is_link else None), (found and is_link)
+    return raw, content_type, None, (link if is_link else None), (found and is_link), (
+        preview if is_link and preview in OTHER_PREVIEWS else None)
 
 
-def _remember(session_id: str, tool_call_id: str, paths, links=(), found=()) -> None:
+def _remember(session_id: str, tool_call_id: str, paths, links=(), found=(), previews=()) -> None:
     with _copies_lock:
         while len(_copies) >= MAX_CALLS:
             oldest = next(iter(_copies))
             _copies.pop(oldest)
             _links.pop(oldest, None)
             _found.pop(oldest, None)
+            _previews.pop(oldest, None)
         _copies[(session_id, tool_call_id)] = list(paths)
         if links:
             _links[(session_id, tool_call_id)] = list(links)
         if found:
             _found[(session_id, tool_call_id)] = list(found)
+        if previews:
+            _previews[(session_id, tool_call_id)] = list(previews)
 
 
 def _write_copy(folder, raw, content_type, stable_key=None) -> str:
@@ -309,6 +321,7 @@ def release(session_id, tool_call_id) -> list:
         paths = _copies.pop((session_id or "", tool_call_id or ""), [])
         _links.pop((session_id or "", tool_call_id or ""), None)
         _found.pop((session_id or "", tool_call_id or ""), None)
+        _previews.pop((session_id or "", tool_call_id or ""), None)
     _remove(paths)
     return paths
 
@@ -323,6 +336,15 @@ def found_links_for(session_id, tool_call_id) -> list:
     """그 호출이 받은 링크 가운데 비서가 찾은 주소를 `links_for` 의 순서대로 돌려준다. 없으면 빈 목록이다."""
     with _copies_lock:
         return list(_found.get((session_id or "", tool_call_id or ""), []))
+
+
+def preview_note_for(session_id, tool_call_id) -> str:
+    """대표 사진 대신 다른 후보를 쓴 호출이면 모델에게 알릴 한 줄이다. 결과 hook 이 사본을 지우기 전에 읽는다. 없으면 빈 글이다."""
+    with _copies_lock:
+        previews = list(_previews.get((session_id or "", tool_call_id or ""), []))
+    if not previews:
+        return ""
+    return "대표 사진 대신 페이지의 다른 사진(%s)을 썼다. 답에 한 줄 알린다." % ", ".join(OTHER_PREVIEWS[name] for name in previews)
 
 
 def prepare(args, session_id: str, tool_call_id: str, *, vision=False):
@@ -354,10 +376,10 @@ def prepare(args, session_id: str, tool_call_id: str, *, vision=False):
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     _sweep(folder)
     deadline = time.monotonic() + FETCH_BUDGET
-    copies, written, links, found = {}, [], [], []
+    copies, written, links, found, previews = {}, [], [], [], []
     try:
         problems = _fetch_all(url, token, ctx, ([base] if base else []) + refs, folder, deadline, copies, written, links, found,
-                              vision_session=session_id if vision else None)
+                              previews, vision_session=session_id if vision else None)
     except BaseException:
         # 쓰기가 실패해도 이미 쓴 사본을 남기지 않는다. 막는 글은 부르는 쪽이 만든다.
         _remove(written)
@@ -365,7 +387,7 @@ def prepare(args, session_id: str, tool_call_id: str, *, vision=False):
     if problems:
         _remove(written)
         return message(problems, vision=vision)
-    _remember(session_id, tool_call_id, written, links, found)
+    _remember(session_id, tool_call_id, written, links, found, previews)
     if vision:
         return {"image_url": copies[base.strip()]}
     changed = {"reference_image_urls": [copies[value.strip()] for value in refs]}
@@ -376,17 +398,19 @@ def prepare(args, session_id: str, tool_call_id: str, *, vision=False):
     return changed
 
 
-def _fetch_all(url, token, ctx, sources, folder, deadline, copies, written, links, found, *, vision_session=None):
+def _fetch_all(url, token, ctx, sources, folder, deadline, copies, written, links, found, previews, *,
+               vision_session=None):
     """가리킴을 차례로 받아 사본을 쓴다. 문제 목록을 돌려준다.
 
     링크 가리킴의 받은 주소는 `links` 에 쓴 순서대로 더하고, 그 가운데 찾은 주소는 `found` 에도 더한다.
+    대표 사진 대신 받은 후보의 이름은 `previews` 에 한 번씩 더한다.
     """
     problems = []
     for source in sources:
         key = source.strip()
         if key in copies:
             continue
-        raw, content_type, problem, link, is_found = _fetch(url, token, ctx, key, deadline)
+        raw, content_type, problem, link, is_found, preview = _fetch(url, token, ctx, key, deadline)
         if problem:
             problems.append(key + ": " + (with_next_scene(problem) if key.startswith(LINK_PREFIX) else problem))
             copies[key] = None
@@ -399,4 +423,6 @@ def _fetch_all(url, token, ctx, sources, folder, deadline, copies, written, link
             links.append(link)
             if is_found and link not in found:
                 found.append(link)
+        if preview and preview not in previews:
+            previews.append(preview)
     return problems
