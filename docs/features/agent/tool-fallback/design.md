@@ -117,7 +117,7 @@ Control Plane 판정 글은 Control Plane 이 이미 끝 줄을 붙여 보내므
 | --- | --- | --- |
 | 1 | `og:image`, `og:image:secure_url` | 지금 meta 훑기 그대로 |
 | 2 | `twitter:image` | 같은 훑기. 앞 순위가 있어도 목록에 남긴다 |
-| 3 | JSON-LD `Product.image` | `<script type="application/ld+json">` 의 JSON 에서 `@type` 이 `Product` 인 객체(맨 위, 배열, `@graph` 안)의 `image`. 글이면 그대로, 배열이면 첫 항목, 객체면 `url`. 읽기 상한은 지금 페이지 상한(`maxPageBytes`) 안이고 JSON 읽기 실패는 그 후보만 버린다 |
+| 3 | JSON-LD `Product.image` | `<script type="application/ld+json">` 의 JSON 에서 `@type` 이 `Product` 인 객체(맨 위, 배열, `@graph` 안)의 `image`. 글이면 그대로, 배열이면 첫 항목, 객체면 `contentUrl`, 없으면 `url`. `@type` 은 `https://schema.org/Product` 꼴도 받는다. 읽기 상한은 지금 페이지 상한(`maxPageBytes`) 안이고 JSON 읽기 실패는 그 후보만 버린다 |
 
 같은 주소는 한 번만 넣는다. 목록이 비면 지금처럼 `no_preview` 로 끝난다.
 `fetchLink` 는 후보마다 `follow` 로 받고 사진인지 본다. 사진이 아니거나, 크기 상한을 넘거나, 열리지 않거나(403, 연결 실패), 그 후보의 주소가 내부망·금지 목록으로 막히면 다음 후보로 간다. 넘기기 횟수는 링크 하나의 모든 요청이 함께 세고, 실패한 후보가 따라간 횟수도 넣는다. 넘기기 횟수를 넘었거나(`too_many_redirects`) 금지 목록이 비었으면(`no_blocklist`) 남은 후보도 모두 막히므로 바로 멈춘다. 전체 제한 시간은 지금처럼 `fetch` 의 `totalTimeout` 이 걸고, 지나면 남은 후보를 보지 않는다.

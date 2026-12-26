@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -178,6 +179,7 @@ class LinkImageFetcherTest {
             + productJson("https://slow.example.com/3"));
         CountDownLatch never = new CountDownLatch(1);
         CountDownLatch stopped = new CountDownLatch(1);
+        AtomicReference<Thread> worker = new AtomicReference<>();
         List<String> slow = new CopyOnWriteArrayList<>();
         LinkImageFetcher fetcher = new LinkImageFetcher(
             new LinkImageProperties(Duration.ofSeconds(3), Duration.ofSeconds(5), Duration.ofMillis(500), 5, 2_097_152, 20_971_520, 65_536, List.of(), List.of(), true),
@@ -186,6 +188,7 @@ class LinkImageFetcherTest {
                 if (!host.startsWith("slow.")) {
                     return respond(host, request);
                 }
+                worker.set(Thread.currentThread());
                 slow.add(request.source().getPath());
                 try {
                     never.await(5, TimeUnit.SECONDS);
@@ -199,6 +202,12 @@ class LinkImageFetcherTest {
         assertRejected(fetcher, "https://shop.example.com/a", Reason.FAILED);
 
         assertThat(stopped.await(5, TimeUnit.SECONDS)).isTrue();
+        // 받기 스레드가 일을 끝내면 실행기에서 다음 일을 기다린다. 그때까지 남은 후보를 요청하지 않아야 한다.
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (worker.get().getState() != Thread.State.TIMED_WAITING && System.nanoTime() < deadline) {
+            Thread.sleep(5);
+        }
+        assertThat(worker.get().getState()).isEqualTo(Thread.State.TIMED_WAITING);
         assertThat(slow).containsExactly("/1");
     }
 

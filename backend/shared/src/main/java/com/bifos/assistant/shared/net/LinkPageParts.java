@@ -37,6 +37,7 @@ public final class LinkPageParts {
     private static final Set<String> TYPE_ATTRIBUTES = Set.of("type");
     private static final Set<String> BASE_ATTRIBUTES = Set.of("href");
     private static final Set<String> LINK_ATTRIBUTES = Set.of("rel", "href");
+    private static final Set<String> PRODUCT_TYPES = Set.of("Product", "https://schema.org/Product", "http://schema.org/Product");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Pattern ENTITY = Pattern.compile("&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z]{2,6});");
     private static final Map<String, String> NAMED = Map.of(
@@ -315,7 +316,7 @@ public final class LinkPageParts {
         }
         return items(root)
             .flatMap(item -> Stream.concat(Stream.of(item), items(item.path("@graph"))))
-            .filter(item -> items(item.path("@type")).anyMatch(type -> type.isString() && "Product".equals(type.stringValue())))
+            .filter(item -> items(item.path("@type")).anyMatch(type -> type.isString() && PRODUCT_TYPES.contains(type.stringValue())))
             .map(product -> imageUrl(product.path("image")))
             .flatMap(Optional::stream)
             .findFirst();
@@ -328,11 +329,11 @@ public final class LinkPageParts {
     }
 
 
-    /** 상품의 {@code image} 는 주소 글, 주소를 {@code url} 에 둔 객체, 그것들의 배열이다. 배열이면 첫 항목만 본다. */
+    /** 상품의 {@code image} 는 주소 글, 주소를 {@code contentUrl} 이나 {@code url} 에 둔 객체, 그것들의 배열이다. 배열이면 첫 항목만 본다. */
     private static Optional<String> imageUrl(JsonNode image) {
         JsonNode first = image.isArray() ? image.path(0) : image;
-        JsonNode url = first.isObject() ? first.path("url") : first;
-        return url.isString() && !url.stringValue().isBlank() ? Optional.of(url.stringValue().trim()) : Optional.empty();
+        Stream<JsonNode> urls = first.isObject() ? Stream.of(first.path("contentUrl"), first.path("url")) : Stream.of(first);
+        return urls.filter(JsonNode::isString).map(url -> url.stringValue().trim()).filter(url -> !url.isEmpty()).findFirst();
     }
 
 
