@@ -1,0 +1,22 @@
+components:
+  schemas:
+    RunNowResult:
+      type: object
+      required:
+      - outcome
+      - reason
+      properties:
+        outcome:
+          $ref: '#/components/schemas/RunNowOutcome'
+        reason:
+          type: string
+          nullable: true
+          description: 돌리지 않은 까닭이다. 값은 TaskRunView 의 reason 과 같다. outcome 이 SKIPPED 가 아니면 null 이다
+    RunNowOutcome:
+      type: string
+      description: STARTED 는 시작했다, WAITING 은 다른 대화가 끝나면 시작한다, ALREADY_RUNNING 은 이미 기다리거나 도는 실행이 있어 새로 만들지 않았다, SKIPPED 는 돌리지 않았다
+      enum:
+      - STARTED
+      - WAITING
+      - ALREADY_RUNNING
+      - SKIPPED

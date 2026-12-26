@@ -42,6 +42,26 @@ paths:
               schema:
                 $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
       summary: PUT /api/v1/briefing
+  /api/v1/briefing/runs:
+    post:
+      tags:
+      - proactive
+      operationId: runBriefingNow
+      description: 요청자의 아침 브리핑을 정해진 시각과 같은 시작 코드와 권한으로 지금 한 번 돌린다. 다음 예정 시각은 바뀌지 않는다. 본문은 받지 않는다
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/RunNowResult'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/briefing/runs
   /api/v1/briefing/resume:
     post:
       tags:
