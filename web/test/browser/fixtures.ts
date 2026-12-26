@@ -657,6 +657,9 @@ function startControlPlane(
       DB_URL: "jdbc:h2:mem:browser;MODE=MySQL;DB_CLOSE_DELAY=-1",
       DB_USERNAME: "sa",
       DB_PASSWORD: "",
+      EVAL_DB_URL: "jdbc:h2:mem:browser-eval;MODE=MySQL;DB_CLOSE_DELAY=-1",
+      EVAL_DB_USERNAME: "sa",
+      EVAL_DB_PASSWORD: "",
       SERVER_PORT: String(CONTROL_PLANE_PORT),
       ASSISTANT_JWT_SECRET: JWT_SECRET,
       // 시험용 연결 값도 저장할 때 암호화한다.

@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration.delegation.application;
 
 import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.PickedTier;
+import com.bifos.assistant.instruction.application.InstructionSets;
 import com.bifos.assistant.orchestration.delegation.application.dto.PickedModel;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
 import com.bifos.assistant.orchestration.delegation.domain.RunningDelegation;
@@ -80,6 +81,7 @@ public class AgentDelegationService {
 
     /** 브리핑 설정을 가진 {@code task} 가 구현한다. 그 구현의 의존이 이 서비스에 기대도 순환하지 않게 부를 때 꺼낸다. */
     private final ObjectProvider<BriefingDelegateGuides> delegateGuides;
+    private final InstructionSets instructions;
 
 
     /**
@@ -88,7 +90,7 @@ public class AgentDelegationService {
      */
     private String withBriefingGuides(CurrentUser user, Agent agent, String task) {
         try {
-            return task + BriefingDelegateGuides.section(delegateGuides.getObject().of(user.id(), agent.id()));
+            return task + BriefingDelegateGuides.section(delegateGuides.getObject().of(user.id(), agent.id()), instructions.current());
         } catch (RuntimeException ex) {
             log.warn("아침 브리핑의 서비스 지침을 맡기는 글에 붙이지 못했다 userId={} agentId={}", user.id(), agent.id(), ex);
             return task;

@@ -19,7 +19,7 @@ import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
-import com.bifos.assistant.chat.recovery.application.RecoveredRunRecorder;
+import com.bifos.assistant.chat.recovery.application.service.RecoveredRunRecorder;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;

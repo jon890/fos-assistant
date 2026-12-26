@@ -52,5 +52,5 @@ SQL 310개와 Java 40개가 쌓여 새 설치와 CI 가 매번 전부 다시 돌
 - **status**: `accepted`
 - 정한 날: 2026-12-16
 - 정한 사람: 사용자가 이력을 새로 시작하는 방식, playbook 본문, 옛 이력을 남기지 않는 것, 다른 설치 안내를 두지 않는 것을 정했다
-- 코드: [`BaselineSnapshotTest`](../../core/src/test/java/com/bifos/assistant/BaselineSnapshotTest.java), 되돌리기를 재현하는 [`BaselineFlywayBehaviorTest`](../../core/src/test/java/com/bifos/assistant/BaselineFlywayBehaviorTest.java), [버전 검사](../../../scripts/checks/check-migration-versions.mjs)
+- 코드: [`BaselineSnapshotTest`](../../core/src/test/java/com/bifos/assistant/BaselineSnapshotTest.java), 되돌리기를 재현하는 [`BaselineFlywayBehaviorTest`](../../core/src/test/java/com/bifos/assistant/BaselineFlywayBehaviorTest.java), [버전 검사](../../../scripts/checks/migrations/check-migration-versions.mjs)
 - 쓰는 규칙: [저장 형식 문서](../data-schema.md)의 "기준 스냅샷"
