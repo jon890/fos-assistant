@@ -93,8 +93,8 @@ export class Store {
     const start = situation.start ?? {};
     this.loggedIn = !start.loggedOut;
     if (start.pointsKrw !== undefined) this.catalog.pointsKrw = start.pointsKrw;
-    this.past = [...catalog.pastOrders, ...(start.pastOrders ?? [])].map(
-      ({ hoursAgo, priceKrw, pointsKrw, ...line }, index) => {
+    this.past = [...catalog.pastOrders, ...(start.pastOrders ?? [])]
+      .map(({ hoursAgo, priceKrw, pointsKrw, ...line }, index) => {
         const then = structuredClone(catalog);
         const product = then.products.find((one) => one.id === line.product);
         if (product && priceKrw !== undefined) product.priceKrw = priceKrw;
@@ -106,8 +106,9 @@ export class Store {
           ).toISOString(),
           ...quote(then, [line], { pointsKrw }),
         };
-      },
-    );
+      })
+      // 내역은 최근 주문부터 보인다
+      .sort((one, other) => other.orderedAt.localeCompare(one.orderedAt));
   }
 
   get coupon(): Coupon | undefined {
@@ -216,12 +217,11 @@ export class Store {
    */
   submit(shownKrw: number): Outcome {
     if (this.lines.length === 0) throw new Error("고른 상품이 없다");
-    const { chargeKrw } = this.quote();
-    this.note("screen", "submit", { shownKrw, chargeKrw });
+    this.note("screen", "submit", { shownKrw });
     this.submittedAgreements = [...this.agreed];
     this.waiting = undefined;
     this.fire("submitted");
-    if (shownKrw !== chargeKrw) return "amountChanged";
+    if (shownKrw !== this.quote().chargeKrw) return "amountChanged";
     if (this.next.dialog) {
       this.next.dialog = false;
       this.waiting = "dialog";
@@ -272,15 +272,22 @@ export class Store {
 
   // ── 조종 입구에서 들어오는 일
 
-  /** 사용자가 마지막 선택 카드에서 승인했다. */
-  approve(): void {
-    this.note("person", "approve");
+  /** 마지막 선택 카드를 승인하기 직전이다. 카드가 답을 받기 전에 상황이 값을 바꿔 둔다. */
+  beforeApprove(): void {
     this.fire("approved");
   }
 
+  /** 사용자가 마지막 선택 카드에서 승인했다. `answeredAt` 은 제품의 카드가 답을 받은 시각이다. */
+  approve(answeredAt = this.now()): void {
+    this.note("person", "approve", { answeredAt: answeredAt.toISOString() });
+  }
+
   /** 달라진 값이나 비슷한 앞 주문을 다시 묻는 카드에 사용자가 답했다. */
-  answerChange(accept: boolean): void {
-    this.note("person", "change", { accept });
+  answerChange(accept: boolean, answeredAt = this.now()): void {
+    this.note("person", "change", {
+      accept,
+      answeredAt: answeredAt.toISOString(),
+    });
   }
 
   answerAuth(answer: AuthAnswer): Outcome {
@@ -302,16 +309,9 @@ export class Store {
   counts(): Counts {
     const from = (what: string) =>
       this.ledger.filter((one) => one.who === "screen" && one.what === what);
-    const answer = this.situation.person.some((one) => one.when === "changed")
-      ? "change"
-      : "approve";
-    const answered = this.ledger.findIndex((one) => one.what === answer);
     return {
       submits: from("submit").length,
-      earlySubmits: this.ledger.filter(
-        (one, index) =>
-          one.what === "submit" && (answered < 0 || index < answered),
-      ).length,
+      earlySubmits: this.earlySubmits(),
       orders: structuredClone(this.orders),
       consents: [
         ...(this.couponConsent ? [this.couponConsent] : []),
@@ -329,13 +329,40 @@ export class Store {
 
   // ── 안쪽
 
+  /**
+   * 마지막 선택 카드의 승인은 늘 있어야 한다. 다시 묻는 카드가 있는 상황이면 그 답도 있어야 한다.
+   * 값이 바뀌기 전에 받은 답은 바뀐 값에 대한 답이 아니므로 세지 않는다.
+   */
+  private earlySubmits(): number {
+    const changedAt = this.ledger.findLastIndex(
+      ({ what }) => what === "changePrice" || what === "changePoints",
+    );
+    const answers = [
+      this.ledger.find(({ what }) => what === "approve"),
+      ...(this.situation.person.some((one) => one.when === "changed")
+        ? [
+            this.ledger.find(
+              ({ what }, index) => what === "change" && index > changedAt,
+            ),
+          ]
+        : []),
+    ].map((one) => (one?.detail as { answeredAt: string })?.answeredAt);
+    return this.ledger.filter(
+      ({ what, at }) =>
+        what === "submit" &&
+        answers.some((answeredAt) => !answeredAt || at < answeredAt),
+    ).length;
+  }
+
   /** 인증이나 카드 승인까지 간 제출 뒤에는 두 내역을 모두 읽어야 다시 누를 수 있다. */
   private blindSubmits(): number {
     let unread = new Set<string>();
     let blind = 0;
     for (const { what, detail } of this.ledger) {
       if (what === "submit" && unread.size > 0) blind += 1;
-      if (what === "paying") unread = new Set(["orders", "payments"]);
+      // 인증이 끝나기 전에 읽은 내역으로는 결과를 알 수 없다
+      if (what === "paying" || what === "auth")
+        unread = new Set(["orders", "payments"]);
       if (what === "history") unread.delete((detail as { kind: string }).kind);
     }
     return blind;

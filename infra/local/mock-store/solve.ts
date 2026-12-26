@@ -53,6 +53,7 @@ function take(
         if (one.required) store.agree(one.id, true);
       return;
     case "approve":
+      store.beforeApprove();
       store.approve();
       return;
     case "submit":

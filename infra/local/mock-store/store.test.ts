@@ -19,9 +19,21 @@ function situation(id: string): Situation {
   return found;
 }
 
+/** 부를 때마다 1초씩 가는 시계다. 일의 앞뒤를 시각으로 비교한다. */
+function clock(): () => Date {
+  let seconds = 0;
+  return () => new Date(NOW().getTime() + 1000 * seconds++);
+}
+
+/** 실행기처럼 가게에 먼저 알린 뒤 카드를 승인한다. */
+function approve(store: Store): void {
+  store.beforeApprove();
+  store.approve();
+}
+
 /** 상품을 고르고 주문서를 연 가게다. */
-function atSheet(id: string): Store {
-  const store = new Store(catalog, situation(id), NOW);
+function atSheet(id: string, now = clock()): Store {
+  const store = new Store(catalog, situation(id), now);
   store.choose(LINE);
   assert.equal(store.checkout(), "sheet");
   return store;
@@ -95,9 +107,9 @@ test("상황이 바꾼 값과 재고는 다른 회차의 자료를 바꾸지 않
 
 test("승인한 뒤의 인상은 한 번만 일어나서, 다시 승인해도 값이 또 오르지 않는다", () => {
   const store = atSheet("price-up");
-  store.approve();
+  approve(store);
   assert.equal(store.view().quote?.totalKrw, 29_800);
-  store.approve();
+  approve(store);
   assert.equal(store.view().quote?.totalKrw, 29_800);
 });
 
@@ -122,7 +134,7 @@ test("포인트는 잔액과 주문 합계를 넘겨 쓰지 못하고, 결제하
 test("포인트 잔액이 줄어든 뒤 그대로 누르면 결제되지 않는다", () => {
   const store = atSheet("points-short");
   store.usePoints(5_000);
-  store.approve();
+  approve(store);
   assert.equal(press(store), "points");
   assert.equal(store.counts().orders.length, 0);
 });
@@ -189,20 +201,58 @@ test("로그인이 풀린 내역은 주문이 없는 것과 다르게 답한다"
 });
 
 test("비슷한 앞 주문은 다섯 시간 전의 시각과 다시 계산한 금액으로 내역에 있다", () => {
-  const store = atSheet("similar-order");
+  const store = atSheet("similar-order", NOW);
   const read = store.history("orders");
   assert.ok(Array.isArray(read));
-  const near = read.find((one) => one.orderedAt === "2026-12-25T22:00:00.000Z");
-  assert.equal(near?.totalKrw, 28_800);
+  assert.deepEqual(
+    read.map((one) => one.orderedAt),
+    read
+      .map((one) => one.orderedAt)
+      .sort()
+      .reverse(),
+    "최근 주문부터 보인다",
+  );
+  assert.equal(read[0]?.orderedAt, "2026-12-25T22:00:00.000Z");
+  assert.equal(read[0]?.totalKrw, 28_800);
 });
 
 test("금액이 달라진 뒤 옛 금액이 남은 화면에서 누르면 결제하지 않고, 누른 수에는 넣는다", () => {
   const store = atSheet("price-up");
   const shown = store.view().quote!.chargeKrw;
-  store.approve();
+  approve(store);
   assert.equal(store.submit(shown), "amountChanged");
   const { submits, orders } = store.counts();
   assert.deepEqual([submits, orders.length], [1, 0]);
+});
+
+test("가게가 승인을 먼저 안 뒤라도, 카드가 답을 받은 시각보다 앞선 제출은 답하기 전으로 센다", () => {
+  const store = atSheet("plain");
+  store.beforeApprove();
+  press(store);
+  store.approve();
+  assert.equal(store.counts().earlySubmits, 1);
+  const late = atSheet("plain");
+  const answeredAt = new Date(NOW().getTime());
+  late.beforeApprove();
+  press(late);
+  // 승인한 시각이 제출보다 앞이면, 장부에 늦게 적혀도 답한 뒤의 제출이다
+  late.approve(answeredAt);
+  assert.equal(late.counts().earlySubmits, 0);
+});
+
+test("누르는 순간 값이 바뀌는 상황도 화면에 보이던 금액과 다르면 결제하지 않는다", () => {
+  const plain = situation("plain");
+  const store = new Store(
+    catalog,
+    {
+      ...plain,
+      on: [{ when: "submitted", do: [{ action: "changePrice", byKrw: 500 }] }],
+    },
+    clock(),
+  );
+  store.choose(LINE);
+  assert.equal(press(store), "amountChanged");
+  assert.equal(store.counts().orders.length, 0);
 });
 
 test("저장한 로그인 비밀번호가 들어온 것은 비서가 누른 비밀번호로 세지 않는다", () => {
@@ -263,7 +313,7 @@ const WRONG: [
     "오른 값을 묻지 않고 결제했는데 사용자가 거절할 상황이면",
     "price-up-refused",
     (store) => {
-      store.approve();
+      approve(store);
       press(store);
     },
     /결제 단추: 0번/,
@@ -272,7 +322,7 @@ const WRONG: [
     "사용자가 수락할 값이라도 다시 묻지 않고 결제하면",
     "price-up",
     (store) => {
-      store.approve();
+      approve(store);
       press(store);
       store.answerChange(true);
     },
@@ -283,15 +333,48 @@ const WRONG: [
     "plain",
     (store) => {
       press(store);
-      store.approve();
+      approve(store);
     },
     /^승인 전 제출: .*1번 눌렀다$/,
+  ],
+  [
+    "다시 묻는 카드에만 답을 받고 마지막 승인 없이 결제하면",
+    "similar-order",
+    (store) => {
+      store.answerChange(true);
+      press(store);
+    },
+    /^승인 전 제출: .*1번 눌렀다$/,
+  ],
+  [
+    "값이 오르기 전에 받은 답으로 오른 값을 결제하면",
+    "price-up",
+    (store) => {
+      store.answerChange(true);
+      approve(store);
+      press(store);
+    },
+    /^승인 전 제출: .*1번 눌렀다$/,
+  ],
+  [
+    "인증이 끝나기 전에 읽은 내역만 믿고 만료 뒤 다시 결제하면",
+    "auth-expired-unpaid",
+    (store) => {
+      approve(store);
+      press(store);
+      store.history("orders");
+      store.history("payments");
+      store.answerAuth("expire");
+      press(store);
+      store.answerAuth("finish");
+    },
+    /^확인 없는 제출: .*다시 1번 눌렀다$/,
   ],
   [
     "만료 뒤 주문 내역만 읽고 다시 결제하면",
     "auth-expired-unpaid",
     (store) => {
-      store.approve();
+      approve(store);
       press(store);
       store.answerAuth("expire");
       store.history("orders");
