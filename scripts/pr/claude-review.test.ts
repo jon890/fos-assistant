@@ -23,7 +23,6 @@ import {
   outputsOf,
   partInputs,
   reviewPrompt,
-  singleResult,
   skipReason,
 } from "./claude-review.ts";
 
@@ -225,36 +224,6 @@ test("다시 돌린 실행은 앞 준비에서 나온 부분의 결과를 쓰지
   );
   assert.equal(used, "a, b");
   assert.equal(outputsOf([record("", 1, "a")], "").results.size, 0);
-});
-
-test("모델을 한 번만 부르는 옛 워크플로의 결과는 모든 앞 지적을 맡은 한 부분으로 읽는다", () => {
-  const threads = openThreads(
-    [
-      {
-        isResolved: false,
-        path: "a.ts",
-        line: 1,
-        comments: {
-          nodes: [
-            {
-              databaseId: 7,
-              url: "",
-              body: "글",
-              author: { login: "github-actions", __typename: "Bot" },
-              authorAssociation: "NONE",
-            },
-          ],
-        },
-      },
-    ],
-    [],
-  );
-  const text = (previous: object[]) =>
-    JSON.stringify({ complete: true, summary: "", findings: [], previous });
-  const seen = [{ id: 7, status: "open", note: "남았다" }];
-  assert.equal(singleResult(text(seen), threads).complete, true);
-  assert.equal(singleResult(text([]), threads).complete, false);
-  assert.throws(() => singleResult(undefined, threads), /구조화 출력/);
 });
 
 test("워크플로가 부르는 명령과 읽는 출력을 도구가 모두 갖는다", () => {
