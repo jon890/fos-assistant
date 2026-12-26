@@ -34,38 +34,68 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
       for (const key of keys) protectedGroups.add(key);
     }
   };
-  // 비밀 칸이 비밀번호 칸뿐인 양식만 참이다. 카드와 인증번호 칸이 든 양식의 단추는 돈이나 본인 확인으로 이어져 열지 않는다
+  // 비밀 칸이 모두 보통 비밀번호 칸인 양식만 참이다. 뜻이 분명하지 않은 칸이 하나라도 있으면 돈이나 본인 확인으로 이어질 수 있어 열지 않는다
   const passwordOnly = new Map();
-  // 돈이나 본인 확인에 쓰는 비밀번호의 이름이다. 양식을 잠그는 쪽으로만 쓴다
-  const GUARDED_PASSWORD =
-    /카드|계좌|통장|인증서|이체|송금|출금|거래|결제|핀\s*번호|\bpin\b|card|acct|(?<!con)cert/i;
-  // 이름표 없이 칸 앞에 글만 둔 양식이 많아, 바로 앞의 글과 표 제목, 묶음 제목도 이름으로 본다
-  const passwordNames = (field, name) => {
-    const { context, name: key, id } = fieldContext(field, {});
-    const before = dom.get(field, "previousSibling");
-    const holder = dom.parent(field);
-    const beside = holder && dom.previous(holder);
-    return [
-      name,
-      key,
-      id,
+  // 보통 비밀번호라는 말뿐인가. 앞뒤에 다른 말이 붙으면 거짓이다. 위험한 이름을 늘어놓지 않고 분명한 것만 받는다
+  const plainText = (text) => {
+    const words = text
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]/gu, "")
+      .replace(/^(?:필수|required)|(?:필수|required)$/g, "");
+    return (
+      /^(?:새|현재|기존)?(?:비밀번호|패스워드)(?:재?확인|재입력)?[을를]?(?:다시|한번더)?(?:입력)?(?:해주세요|하세요|해주십시오|하십시오)?$/.test(
+        words,
+      ) ||
+      /^(?:enter|your|new|current|old|confirm|reenter|repeat|retype)*password(?:confirm|confirmation|again)?$/.test(
+        words,
+      )
+    );
+  };
+  const plainKey = (key) =>
+    /^(?:new|current|old|confirm|re)?(?:password|passwd|pwd|pw)(?:confirm|confirmation|check|re|\d)?$/i.test(
+      key.replace(/[-_]/g, ""),
+    );
+  const written = (texts) =>
+    texts.map((text) => (text || "").trim()).filter(Boolean);
+  const headings = written(
+    Array.from(
+      document.querySelectorAll("h1,h2,h3,h4,h5,h6,legend,[role=heading]"),
+    )
+      .filter(visible)
+      .map((heading) => dom.text(heading)),
+  );
+  const plainPassword = (field) => {
+    const { context, name, autocomplete } = fieldContext(field, {});
+    const own = written([
+      ...Array.from(field.labels || [], (label) => dom.text(label)),
+      dom.attr(field, "aria-label"),
       dom.attr(field, "placeholder"),
       dom.attr(field, "title"),
+    ]);
+    const before = dom.get(field, "previousSibling");
+    const beside = dom.parent(field) && dom.previous(dom.parent(field));
+    const around = written([
       before && dom.content(before),
       beside && !dom.one(beside, "input,select,textarea") && dom.text(beside),
       ...context,
-    ]
-      .map((text) => (text || "").trim())
-      .filter((text) => text && text.length <= 80);
-  };
-  const passwordField = (field, name) =>
-    field.type === "password" &&
-    !/cc-|one-time-code/i.test(dom.attr(field, "autocomplete") || "") &&
-    !passwordNames(field, name).some(
-      (text) =>
-        GUARDED_PASSWORD.test(text) ||
-        parts.secretName(text.replace(/비밀\s*번호|password|passcode/gi, "")),
+    ]);
+    // 이름표가 없으면 바로 앞의 글과 표 제목이 이름표다. 그것도 없으면 뜻을 알 수 없다
+    const named = own.length ? own : around;
+    return (
+      field.type === "password" &&
+      named.length > 0 &&
+      named.every(plainText) &&
+      // 칸에는 "비밀번호" 라고만 적고 무슨 비밀번호인지는 제목이 말하는 화면이 있다
+      [...around, ...headings].every(
+        (text) =>
+          !/비밀\s*번호|패스워드|핀\s*번호|password|passcode|\bpin\b/i.test(
+            text,
+          ) || plainText(text),
+      ) &&
+      (!name || plainKey(name)) &&
+      /^(?:|on|off|new-password|current-password)$/i.test(autocomplete)
     );
+  };
   // 링크나 누르기를 받는 다른 요소로 만든 키패드가 양식 안에 있는가. 단추로 만든 것은 protectKeypad 가 잠근다
   const linkedKeypad = (form) => {
     const names = Array.from(
@@ -101,7 +131,7 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
       passwordOnly.set(
         form,
         passwordOnly.get(form) !== false &&
-          passwordField(field, labelOf(field, kind)) &&
+          plainPassword(field) &&
           !linkedKeypad(form),
       );
       // 양식 안의 키패드는 양식의 단추를 열어도 따로 잠근다

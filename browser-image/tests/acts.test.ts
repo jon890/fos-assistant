@@ -2038,10 +2038,7 @@ test(
       await page.evaluate(() =>
         document
           .querySelector("form")!
-          .insertAdjacentHTML(
-            "beforeend",
-            '<input autocomplete="one-time-code">',
-          ),
+          .insertAdjacentHTML("beforeend", '<input type="password">'),
       );
       assert.equal(
         (await perform([step(0, "type", { text: "바뀜" })])).done,
@@ -2229,12 +2226,10 @@ test(
         assert.equal(await page.getByLabel("제목").inputValue(), "초안");
         assert.equal(
           await article.perform(
-            article.step("로그인", "click", { effect: "write" }),
+            article.step("로그인", "click", { effect: "approved" }),
           ),
-          1,
-          "비밀번호 양식의 단추도 요소만 보고는 막지 않는다. 로그인 화면이면 서버의 LoginScreenGuard 가 거절한다",
+          0,
         );
-        await page.waitForLoadState("domcontentloaded");
       }
       const auth = await read();
       assert.equal(
@@ -2529,7 +2524,7 @@ test(
 );
 
 test(
-  "격리 Chromium에서 비밀 칸과 양식 밖의 키패드, 카드와 인증번호 양식의 단추를 승인 카드로 조작하지 못하고, 비밀번호 양식에서는 이름 칸과 제출 단추만 연다",
+  "격리 Chromium에서 비밀 칸과 그 양식, 양식 밖의 키패드를 승인 카드로 조작하지 못한다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -2597,14 +2592,6 @@ test(
         const rows = screenRows(raw, publicUrl);
         assert.ok(rows.length > 0, field);
         for (const [idx, row] of rows.entries()) {
-          // 비밀 칸이 비밀번호 칸뿐인 양식의 글자 칸과 제출 단추는 비서가 다룰 수 있다(사용자 결정 2026-12-26). 누르는 것은 다른 테스트가 본다
-          if (
-            field === 'type="password"' &&
-            ["이름", "다음", "제출"].includes(row.label)
-          ) {
-            assert.equal(raw.elements[idx].effect, "blocked", row.label);
-            continue;
-          }
           assert.equal(
             raw.elements[idx].effect,
             "locked",
@@ -2821,14 +2808,22 @@ test(
           `<form><label>인증번호<input></label>${buttons}</form>`,
           [true, true, true],
         ],
+        // 뜻이 분명하지 않은 비밀번호 칸이다. 이름을 늘어놓아 막지 않으므로 처음 보는 이름도 잠긴다
         ...[
-          '<label>카드 비밀번호<input type="password"></label>',
           '<label>계좌 비밀번호<input type="password"></label>',
-          '<label>보안카드 앞 두 자리<input type="password"></label>',
-          '<label>공동인증서 비밀번호<input type="password"></label>',
-          '<p>계좌 비밀번호</p><div><input type="password"></div>',
-          '<table><tr><th>카드 비밀번호</th><td><input type="password"></td></tr></table>',
-          '<input type="password" name="cardPw" placeholder="4자리">',
+          '<label>간편 비밀번호<input type="password"></label>',
+          '<label>승인 비밀번호<input type="password"></label>',
+          '<label>Transfer password<input type="password"></label>',
+          '<label>모임 비밀번호<input type="password"></label>',
+          '<label>비밀번호<input type="password" placeholder="숫자 4자리"></label>',
+          '<label>비밀번호<input type="password" name="accountPin"></label>',
+          '<input type="password">',
+          '<input type="password" name="password" autocomplete="current-password">',
+          '<p>핀 번호 입력</p><div><div><input type="password" name="pw"></div></div>',
+          '<h2>계좌 비밀번호 입력</h2><div><div><input type="password"></div></div>',
+          '<h2>이체 비밀번호 입력</h2><div><div><label>비밀번호<input type="password"></label></div></div>',
+          '<table><tr><th>카드 비밀번호</th><td><input type="password" name="password"></td></tr></table>',
+          '<label>비밀번호<input type="password"></label><label>승인 비밀번호<input type="password"></label>',
         ].map(
           (field) =>
             [
@@ -2843,6 +2838,21 @@ test(
               `${key} 로 만든 키패드`,
               `<form>${password}<p>${[1, 2, 3].map((n) => `<${key}>${n}</${key.split(" ")[0]}>`).join("")}</p>${buttons}</form>`,
               null,
+            ] as const,
+        ),
+        ...[
+          '<h1>글쓰기</h1><label>비밀번호<input type="password" name="password"></label>',
+          '<table><tr><th>비밀번호 *</th><td><input type="password" name="pwd"></td></tr></table>',
+          '<div>비밀번호</div><div><input type="password"></div>',
+          `<h1>회원 가입</h1><label>새 비밀번호 (필수)<input type="password" autocomplete="new-password"></label>
+            <label>비밀번호 확인<input type="password" name="password_confirm" placeholder="비밀번호를 다시 입력해 주세요"></label>`,
+          '<label>Password<input type="password" placeholder="Enter your password"></label>',
+        ].map(
+          (field) =>
+            [
+              field,
+              `<form>${field}<label>이름<input></label>${buttons}</form>`,
+              "open",
             ] as const,
         ),
         [
@@ -2863,7 +2873,10 @@ test(
         ],
       ] as const) {
         const locks = await effects(body);
-        if (expected) assert.deepEqual(locks, expected, name);
+        if (expected === "open")
+          // 이름과 단추 둘은 열리고, 이름표가 다른 비밀번호 칸만 잠긴다
+          assert.deepEqual(locks.slice(-3), [false, false, false], name);
+        else if (expected) assert.deepEqual(locks, expected, name);
         else assert.ok(!locks.includes(false), name);
       }
       // 이름은 실제로 넣고, 비밀번호 칸에는 넣지 않는다. "비밀번호 보기" 로 글자가 보이게 된 칸도 같다
