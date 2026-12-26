@@ -25,7 +25,7 @@
 | --- | --- |
 | `backend` 의 `memory.taskknowledge` | 예약 key `browser` 의 형식 검사, 공통 항목 읽기, 공통 항목 편집 검증, 고침 제안 대상 확인, 남은 겹침 표시 칸의 읽기와 지우기, 관리자 목록의 정리 후보에 겹침 까닭 더하기 |
 | `backend` 의 `mcp` | `task_knowledge_read` 가 `browser` 에서 본문 전체를 내기, 브라우저 화면 도구가 실행 기록에 `browser` 방문 줄을 남기기, 도구 설명과 성공 결과 글에서 화면 요령 빼기. 화면 도구 이름 목록을 `mcp.domain` 의 공개 상수 하나로 둔다 |
-| `backend` 의 `context` | "# 작업 지식" 절의 고정 줄, `AnswerFormatInstructions` 와 `TaskKnowledgeInstructions` 의 기본값에서 빼는 줄. 그룹이 고친 글은 덮지 않는다 |
+| `backend` 의 `context` | "# 작업 지식" 절의 고정 줄, `AnswerFormatInstructions` 와 작업 지식 절의 기본값에서 빼는 줄. 그룹이 고친 글은 덮지 않는다 |
 | 서버의 승인 실행과 네이버 쇼핑 플러그인 | [작업 지식의 실패 대처](../../memory/task-knowledge/design.md#실패-harnesspr2)에 따라 우회 절과 브라우저 공통 요령으로 안내한다 |
 | `backend` 의 `quality` 새 하위 기능 `quality.browserguide` | 실행 하나가 공통 요령을 먼저 읽었는지의 판정 함수, 주별 집계. 평가의 `browserGuideFirst` 판정도 같은 함수를 부른다 |
 | 서버 `admin` 모듈의 `admin.quality` | `GET /api/v1/admin/quality/browser-guide` 와 응답 모양. core 의 `quality.browserguide` 를 부른다(rule-79) |
@@ -70,7 +70,7 @@
 
 ### 지침 한 줄과 따르는 순서
 
-`SharedInstructions.compose` 가 "# 작업 지식" 절에서 그룹이 고친 본문 뒤에 붙이는 자리(지금 "공용 playbook:" 사이트 목록)에 아래 뜻의 줄을 둔다. 관리자는 이 줄을 고치거나 지우지 못하고, 관리자 미리보기에는 보인다(스펙 DECISION20).
+`SharedInstructions.compose` 가 "# 작업 지식" 절에서 관리자가 고친 본문 뒤에 붙이는 자리(지금 "공용 playbook:" 사이트 목록)에 아래 뜻의 줄을 둔다. 관리자는 이 줄을 고치거나 지우지 못하고, 관리자 미리보기에는 보인다(스펙 DECISION20).
 
 - 화면 도구(탭 열기, 화면 읽기, 화면 사진, 누르기, 화면 조작)를 이 실행에서 처음 쓰기 전에 `task_knowledge_read` 의 `site` 에 `browser` 를 주어 브라우저 공통 요령을 읽는다. 이 대화의 앞 답에서 이미 읽었으면 다시 읽지 않는다
 - 서로 다르면 화면 위치와 절차는 사이트 playbook, 브라우저 공통 순으로, 고르는 것은 사이트 절의 overlay, 브라우저 공통의 overlay, 공용이 적은 기본 선택 순으로 따른다
