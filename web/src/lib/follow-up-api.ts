@@ -150,3 +150,27 @@ export async function keepFollowUpConfirm(
   if (result.ok) window.dispatchEvent(new Event(ATTENTION_CHANGED_EVENT));
   return result;
 }
+
+/** 대화에서 시작해 답이 내린 제안 한 줄이다. 제목은 읽는 때의 할 일 값이다(attention flow 「대화에서 시작한 제안」). */
+export type FollowUpChatStart = components["schemas"]["FollowUpChatStartView"];
+
+/** 대화의 답이 내린 제안을 내린 순으로 읽는다. 되돌린 것은 없다. 대화의 목적은 가리지 않는다. */
+export function readFollowUpChatStarts(
+  conversationId: string,
+): Promise<MemoryApiResult<FollowUpChatStart[]>> {
+  return memoryRequest<FollowUpChatStart[]>(
+    `/api/chat/conversations/${conversationId}/follow-up-chat-starts`,
+    "대화에서 시작한 제안을 읽지 못했어요.",
+  );
+}
+
+/** 잘못 내린 제안을 다시 띄운다. 이미 시작한 일은 멈추지 않는다. */
+export function undoFollowUpChatStart(
+  followUpId: string,
+  answerExecutionId: number,
+): Promise<MemoryApiResult<FollowUpView>> {
+  return followUpRequest(
+    `/api/follow-ups/${followUpId}/chat-starts/${answerExecutionId}/undo`,
+    { method: "POST" },
+  );
+}
