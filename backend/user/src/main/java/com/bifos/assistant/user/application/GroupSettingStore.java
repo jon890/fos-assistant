@@ -1,5 +1,7 @@
 package com.bifos.assistant.user.application;
 
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.domain.GroupSetting;
 import com.bifos.assistant.user.domain.GroupSettingId;
 import com.bifos.assistant.user.infra.GroupSettingRepository;
@@ -10,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,9 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
  * {@code group_setting} 줄을 읽고, 잠그고 읽고, 쓰는 공통 부분이다.
  *
  * <p>값은 문자열로만 다룬다. JSON 의 모양과 버전, 검사는 설정 종류를 쓰는 기능이 갖는다. 줄 전체를 다시 쓰는 저장은
- * {@link #readForUpdate} 로 잠그고 읽은 뒤 {@link #write} 로 쓴다. 그룹에 줄이 아직 없으면 잠글 줄이 없다. MySQL 은 빈 자리를 잠가 첫 저장
- * 둘 가운데 한쪽이 deadlock 이나 중복 key 오류로 실패하지만, H2 는 빈 자리를 잠그지 않아 {@link #write} 가 그 사이 다른 쪽이 넣은 줄을
- * 다시 읽고 고쳐 덮을 수 있다. 첫 저장이 겹치면 안 되는 기능은 줄이 없다고 읽었을 때 {@link #insert} 로 쓴다.
+ * {@link #readForUpdate} 로 잠그고 읽은 뒤 {@link #write} 로 쓴다. 그룹에 줄이 아직 없으면 잠글 줄이 없어 잠그지 않는다. 같은 줄의 첫 저장
+ * 둘이 겹치면 MySQL 에서는 유일 key 가 하나만 남기고 진 쪽이 실패하지만, H2 는 트랜잭션 안에서 다시 읽을 때 다른 쪽이 커밋한 줄을 보므로
+ * {@link #write} 가 그 줄을 고쳐 덮을 수 있다. 첫 저장이 겹치면 안 되는 기능은 줄이 없다고 읽었을 때 {@link #insert} 로 쓴다.
  */
 @Service
 @RequiredArgsConstructor
@@ -58,23 +61,42 @@ public class GroupSettingStore {
     }
 
 
-    /** 줄을 잠그고 읽는다. 부분만 바꾸는 저장이 동시에 온 다른 저장을 덮지 않게 한다. */
+    /**
+     * 줄을 잠그고 읽는다. 부분만 바꾸는 저장이 동시에 온 다른 저장을 덮지 않게 한다.
+     *
+     * <p>줄이 있을 때만 잠근다. 없는 줄을 잠그면 MySQL 이 빈 자리를 잠가, 이웃한 자리에 첫 설정을 넣는 다른 저장과 교착한다.
+     */
     @Transactional
     public Optional<String> readForUpdate(Long groupId, String settingKey) {
-        return settings.findForUpdate(new GroupSettingId(groupId, settingKey)).map(GroupSetting::settingValue);
+        GroupSettingId id = new GroupSettingId(groupId, settingKey);
+        if (!settings.existsById(id)) {
+            return Optional.empty();
+        }
+        return settings.findForUpdate(id).map(GroupSetting::settingValue);
     }
 
 
     /**
-     * 줄이 있으면 값을 고치고 없으면 넣는다. 새 줄은 바로 INSERT 해, 첫 저장 둘이 겹친 중복 key 나 deadlock 오류가 커밋이 아니라 이 호출에서
-     * 번역된 예외({@code DataIntegrityViolationException}, {@code PessimisticLockingFailureException})로 난다.
+     * 줄이 있으면 값을 고치고 없으면 넣는다. 새 줄은 바로 INSERT 해, 같은 줄의 첫 저장 둘이 겹친 중복 key 가 커밋이 아니라 이 호출에서 드러난다.
+     *
+     * @throws ApiException 같은 줄을 다른 저장이 먼저 넣었으면 {@code AGENT_BUSY}. 잠금을 기다리다 진 저장과 같은 답이다
      */
     @Transactional
     public void write(Long groupId, String settingKey, String settingValue) {
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         settings.findById(new GroupSettingId(groupId, settingKey)).ifPresentOrElse(
             row -> row.change(settingValue, now),
-            () -> settings.saveAndFlush(GroupSetting.of(groupId, settingKey, settingValue, now)));
+            () -> add(GroupSetting.of(groupId, settingKey, settingValue, now)));
+    }
+
+
+    /** 새 줄을 넣는다. 부르는 쪽이 줄이 없다고 읽었으므로 무결성 오류는 다른 저장이 먼저 넣은 것이다. */
+    private void add(GroupSetting row) {
+        try {
+            settings.saveAndFlush(row);
+        } catch (DataIntegrityViolationException ex) {
+            throw new ApiException(ErrorCode.AGENT_BUSY, "the group setting is being updated");
+        }
     }
 
 

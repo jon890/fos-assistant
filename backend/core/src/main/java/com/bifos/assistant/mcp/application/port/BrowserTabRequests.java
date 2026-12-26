@@ -5,6 +5,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 /** 사람이 직접 누를 단추 앞에서 멈춘 탭이나 비서가 진행할 수 없는 화면을 그 실행의 대화로 넘긴다. */
 public interface BrowserTabRequests {
 
+    /** 사람이 누를 단추 앞의 탭을 넘긴다. 사람이 누를 열린 카드가 있으면 참이고, 카드를 보일 대화가 없으면 거짓이다. */
     boolean handOff(CurrentUser user, Long originExecutionId, String tabId);
 
 
