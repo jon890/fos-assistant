@@ -188,6 +188,55 @@ class CardLoginFinishTest {
 
 
     @Test
+    @DisplayName("아이디나 비밀번호를 낸 뒤의 휴대폰 승인만 승인 대기로 답하고, 값을 내지 않고 앱 코드만 보인 카드와 값 칸을 보인 카드는 아니다")
+    void tellsCardAwaitingApproval() {
+        LoginEntry entry = entry(Screen.LOGIN_TAB, LoginStep.HUMAN);
+        assertThat(finish.awaitsApproval(browser(OWNER), KEY)).as("앱에 넣을 코드를 보인 화면").isFalse();
+
+        entry.submits = 1;
+        assertThat(finish.awaitsApproval(browser(OWNER), KEY)).isTrue();
+
+        entry.step = LoginStep.CREDENTIALS;
+        assertThat(finish.awaitsApproval(browser(OWNER), KEY)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("승인을 기다리는 카드는 지금 화면을 판단해, 휴대폰에서 이미 승인했을 때만 끝났다고 답한다")
+    void confirmsPendingCard() {
+        LoginEntry entry = entry(Screen.LOGIN_TAB, LoginStep.HUMAN);
+        judged(JudgeStatus.HUMAN);
+        assertThat(finish.confirmPending(browser(OWNER), KEY)).isFalse();
+        judged(null);
+        assertThat(finish.confirmPending(browser(OWNER), KEY)).as("판단하지 못했다").isFalse();
+        judged(JudgeStatus.DONE);
+        assertThat(finish.confirmPending(browser(OWNER), KEY)).isTrue();
+
+        entry.step = LoginStep.CREDENTIALS;
+        assertThat(finish.confirmPending(browser(OWNER), KEY)).as("값 칸을 보인 카드는 판단하지 않는다").isFalse();
+        assertThat(entry.lock.isLocked()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("저장할 값을 다시 넣어 달라는 카드만 사람을 기다리는 것으로 답하고, 값을 내 접혔거나 끝났으면 아니다")
+    void tellsCardAwaitingReentry() {
+        LoginEntry entry = entry(Screen.LOGIN_TAB, LoginStep.DONE);
+        assertThat(finish.awaitsReentry(browser(OWNER), KEY)).isFalse();
+
+        entry.reenter = true;
+        assertThat(finish.awaitsReentry(browser(OWNER), KEY)).isTrue();
+
+        entry.pressedKind = "credentials";
+        assertThat(finish.awaitsReentry(browser(OWNER), KEY)).isFalse();
+
+        entry.pressedKind = null;
+        entry.finished = true;
+        assertThat(finish.awaitsReentry(browser(OWNER), KEY)).isFalse();
+    }
+
+
+    @Test
     @DisplayName("로그인 탭이 있으면 마지막 화면의 주소가 아니라 그 탭을 열 때의 사이트에 로그인한 것으로 답한다")
     void loginTabKeepsItsOwnSite() {
         LoginEntry entry = entry(Screen.LOGIN_TAB, LoginStep.CREDENTIALS);

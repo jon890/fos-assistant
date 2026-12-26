@@ -1,12 +1,14 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginProof;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -235,6 +237,12 @@ public class CardLoginFinish {
     }
 
 
+    /** 카드를 닫지 않고 로그인 탭과 잠금만 놓는다. 그 카드로 다시 로그인할 수 있다. */
+    public void setAside(UUID key) {
+        logins.setAside(key);
+    }
+
+
     /** 그 주인의 그 넘기기에서 로그인하던 사이트다. 진행 기록이 없거나 아직 사이트를 모르면 빈 값이다. */
     public Optional<String> site(BrowserKey browserKey, UUID key) {
         return logins.site(browserKey, key);
@@ -250,6 +258,47 @@ public class CardLoginFinish {
     /** 그 주인의 그 넘기기 카드 로그인이 끝났는가. 진행 기록이 없거나 다른 사용자면 거짓이다. */
     public boolean loggedIn(BrowserKey browserKey, UUID key) {
         return logins.entry(browserKey, key).filter(entry -> entry.finished || entry.step == LoginStep.DONE).isPresent();
+    }
+
+
+    /** 로그인은 끝났지만 저장할 아이디와 비밀번호를 카드에 다시 넣어 달라고 기다리는가. 사람이 넣거나 마칠 때까지 끝나지 않는다. */
+    public boolean awaitsReentry(BrowserKey browserKey, UUID key) {
+        return logins.entry(browserKey, key).filter(entry -> !entry.ended && !entry.finished && entry.reenter && entry.pressedKind == null).isPresent();
+    }
+
+
+    /**
+     * 아이디나 비밀번호를 낸 뒤 휴대폰이나 앱의 승인처럼 사람이 할 일을 기다리는가. 값을 내지 않은 채 앱에 넣을 코드만 보인 화면과, 승인 시간이 지난 화면은 아니다. 그런
+     * 화면은 새로 열어야 이어 갈 수 있다.
+     */
+    public boolean awaitsApproval(BrowserKey browserKey, UUID key) {
+        return logins.entry(browserKey, key).filter(entry -> !entry.ended && entry.pendingApproval() && entry.pressedKind == null && entry.submits > 0
+            && !expired(entry)).isPresent();
+    }
+
+
+    private static boolean expired(LoginEntry entry) {
+        JudgeSlot.Result shown = entry.shown;
+        return shown != null && shown.judgment() != null && shown.judgment().expired();
+    }
+
+
+    /**
+     * 사람이 할 일을 기다리는 카드의 지금 화면을 판단한다. 휴대폰에서 이미 승인했으면 로그인을 끝내고 참을 돌려준다. 그런 카드가 아니거나 판단하지 못하면 거짓이다.
+     */
+    public boolean confirmPending(BrowserKey browserKey, UUID key) {
+        LoginEntry entry = logins.entry(browserKey, key).filter(LoginEntry::pendingApproval).orElse(null);
+        if (entry == null || !entry.lockSettled(LoginEntry.CLOSE_WAIT)) {
+            return false;
+        }
+        try {
+            return entry.finished || !entry.ended && entry.pendingApproval() && logins.confirmApproval(entry).filter(JudgeStatus.DONE::equals).isPresent();
+        } catch (RuntimeException ex) {
+            log.warn("card login pending confirm failed cause={}", FailureCause.trace(ex));
+            return false;
+        } finally {
+            entry.lock.unlock();
+        }
     }
 
 

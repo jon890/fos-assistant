@@ -17,6 +17,7 @@ import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.connector.action.application.YieldedLoginCards;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.workloop.application.dto.LoginExpiryResult;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -50,8 +51,9 @@ class LoginCardExpirySweepTest {
     private final Subtasks subtasks = mock(Subtasks.class);
     private final ConnectorHandoffs closer = mock(ConnectorHandoffs.class);
     private final HandoffLogins logins = mock(HandoffLogins.class);
+    private final YieldedLoginCards yields = mock(YieldedLoginCards.class);
     private final LoginCardExpirySweep sweep = new LoginCardExpirySweep(handoffs, expirations, finishes, turns, human, gate,
-        transactions, Clock.fixed(NOW, ZoneOffset.UTC), closer, logins, mock(AppUserRepository.class), subtasks, cardKeys());
+        transactions, Clock.fixed(NOW, ZoneOffset.UTC), closer, logins, mock(AppUserRepository.class), subtasks, cardKeys(), yields);
 
 
     @Test
@@ -140,6 +142,24 @@ class LoginCardExpirySweepTest {
 
         verify(handoffs, never()).expireLogin(anyLong(), anyLong(), any(), any(), any());
         verifyNoExpirySideEffects();
+    }
+
+
+    @Test
+    @DisplayName("새 카드에 자리를 내준 로그인 카드는 기한이 지나도 닫지 않아, 기다리던 맡긴 일이 끝나지 않는다")
+    void keepsCardBeingReplaced() {
+        ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
+        when(gate.enterExpiry(action.userId())).thenReturn(true);
+        when(yields.yielded(action)).thenReturn(true);
+        when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
+        when(expirations.expire(action, NOW)).thenReturn(LoginExpiryResult.EXPIRED);
+        when(handoffs.expireLogin(anyLong(), anyLong(), any(), any(), any())).thenReturn(1);
+        transactionRunsImmediately();
+
+        assertThat(sweep.expire(action, NOW.minus(LoginCardExpirySweep.LIFETIME))).isFalse();
+
+        verify(handoffs, never()).expireLogin(anyLong(), anyLong(), any(), any(), any());
+        verify(gate).leaveExpiry(action.userId());
     }
 
 

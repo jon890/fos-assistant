@@ -1084,6 +1084,27 @@ public class BrowserLogins {
     }
 
 
+    /**
+     * 카드는 열어 둔 채 진행 기록만 치운다. 로그인 탭을 닫고 잠금을 놓지만 닫힌 표시는 두지 않아, 사람이 그 카드를 다시 쓰면 새 기록으로 받는다. 새 카드에 자리를
+     * 내준 카드가 쓴다. 기록이 없으면 아무것도 하지 않는다.
+     */
+    void setAside(UUID key) {
+        LoginEntry entry = entries.remove(key);
+        if (entry == null) {
+            return;
+        }
+        entry.lock.lock();
+        try {
+            entry.ended = true;
+            cards.saveClosed(entry);
+            cleanup.close(entry, ALL_FIELDS, driver, steps);
+        } finally {
+            entry.wipe();
+            entry.lock.unlock();
+        }
+    }
+
+
     /** 진행 기록의 보존 시각부터 {@link #LIFETIME} 이 지난 기록을 닫고 받은 지 그만큼 지난 값을 지운다(설계 DECISION25). 로그인하지 못한 값은 지우기 전에 저장한다. */
     @Scheduled(fixedDelayString = "${assistant.browser.sweep-interval}", initialDelayString = "${assistant.browser.sweep-interval}")
     public void expire() {

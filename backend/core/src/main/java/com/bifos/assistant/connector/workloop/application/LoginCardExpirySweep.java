@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.workloop.application;
 
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.connector.action.application.YieldedLoginCards;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
@@ -57,6 +58,7 @@ public class LoginCardExpirySweep {
     private final AppUserRepository users;
     private final Subtasks subtasks;
     private final CardBrowserKeys keys;
+    private final YieldedLoginCards yields;
 
 
     @EventListener(ApplicationReadyEvent.class)
@@ -121,7 +123,8 @@ public class LoginCardExpirySweep {
                 logins.closeFinished(action.publicId(), action.userId());
                 return false;
             }
-            if (paymentExecution(action) || protectedScreen(action.userId(), cutoff)) {
+            // 새 카드에 자리를 내준 카드는 새 카드가 뜰 때 닫힌다. 여기서 닫으면 그 카드를 기다리던 맡긴 일이 새 카드로 옮겨 가지 못하고 끝난다
+            if (yields.yielded(action) || paymentExecution(action) || protectedScreen(action.userId(), cutoff)) {
                 return false;
             }
             // 막힘 표시를 줄에 적지 못했어도 진행 기록에 남은 표시로 다시 열기를 막는다

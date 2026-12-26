@@ -370,6 +370,8 @@ final class BrowserTurnLine {
             waiting.clear();
             waiting.addAll(order);
         } else if (reserved.containsKey(from)) {
+            // 받는 쪽이 이미 줄에 서 있을 수 있다. 두 칸에 함께 두지 않는다
+            waiting.remove(to);
             LinkedHashMap<String, BrowserSeatCause> order = new LinkedHashMap<>();
             reserved.forEach((key, reason) -> order.put(Objects.equals(key, from) ? to : key, reason));
             reserved.clear();
@@ -381,6 +383,30 @@ final class BrowserTurnLine {
         Long conversation = conversations.remove(from);
         if (conversation != null) {
             conversations.putIfAbsent(to, conversation);
+        }
+        return true;
+    }
+
+
+    /**
+     * 사람이 붙잡은 자리를 새 열쇠가 물려받는다. {@link #replace} 와 달리 앞 열쇠가 줄에 없어도(서버가 다시 떴거나 훑기가 뺐다) 자리를 만든다. 물려받은 자리라
+     * 화면이 새 일에 넘어간 것으로 적지 않는다. 다른 열쇠가 먼저 쥐었으면 거짓이고 줄을 바꾸지 않는다.
+     */
+    boolean takeOver(String from, String to, Long conversationId, Instant now) {
+        String first = holder != null ? holder.key : reserved.isEmpty() ? null : reserved.firstEntry().getKey();
+        if (passing || first != null && !first.equals(from) && !first.equals(to)) {
+            return false;
+        }
+        replace(from, to, now);
+        remember(to, conversationId);
+        gaveUp.remove(to);
+        cleanupPending = false;
+        if (!reserved.containsKey(to)) {
+            waiting.remove(to);
+            if (!holds(to)) {
+                holder = new BrowserTurnHolder(to, now);
+            }
+            holder.inherited = true;
         }
         return true;
     }

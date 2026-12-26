@@ -542,3 +542,62 @@ test(
     }
   },
 );
+
+test(
+  "뒤로 가기로 다시 만든 문서만 되살린 문서로 알리고, 주소로 가거나 새로 고친 문서는 아니라고 알린다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+      // 되살릴 화면을 통째로 보관하지 않게 해, 뒤로 가면 문서를 다시 만드는 사이트처럼 둔다
+      args: ["--disable-features=BackForwardCache"],
+    });
+    try {
+      const page = await (await browser.newContext()).newPage();
+      await page.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: "<title>로그인</title><label>아이디<input name=id></label>",
+        }),
+      );
+      const session = await page.context().newCDPSession(page);
+      const read = async () => {
+        const { frameTree } = await session.send("Page.getFrameTree");
+        const { executionContextId } = await session.send(
+          "Page.createIsolatedWorld",
+          { frameId: frameTree.frame.id },
+        );
+        const { result } = await session.send("Runtime.evaluate", {
+          contextId: executionContextId,
+          expression: pageExpression({ op: "read", fieldValues: true }),
+          returnByValue: true,
+        });
+        return result.value;
+      };
+      await page.goto("https://example.org/login");
+      await page.getByLabel("아이디").fill("적어 둔 값");
+      const first = await read();
+      assert.equal(first.restored, false);
+
+      await page.goto("https://example.org/login#pc");
+      const same = await read();
+      assert.equal(same.document, first.document);
+      assert.equal(same.elements[0].value, "적어 둔 값");
+
+      await page.goto("https://example.org/next");
+      const next = await read();
+      assert.equal(next.restored, false);
+      assert.ok(Number(next.document) > Number(first.document));
+      await page.reload();
+      assert.equal((await read()).restored, false);
+
+      await page.goBack();
+      const back = await read();
+      assert.ok(Number(back.document) > Number(next.document));
+      assert.equal(back.restored, true);
+    } finally {
+      await browser.close();
+    }
+  },
+);

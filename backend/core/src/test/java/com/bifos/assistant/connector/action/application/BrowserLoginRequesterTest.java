@@ -101,10 +101,11 @@ class BrowserLoginRequesterTest {
     private final LoginPages pages = mock(LoginPages.class);
     private final SiteChangeRequests siteChanges = mock(SiteChangeRequests.class);
     private final LoginCardChoices choices = mock(LoginCardChoices.class);
+    private final YieldedLoginCards yields = mock(YieldedLoginCards.class);
     private final ConnectorActionSignals signals = new ConnectorActionSignals(events, notifications, conversations);
     private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, conversations, events,
         Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, entrance, logins, alerts, transactions, bodies, connectTabs, pages,
-        new HandoffOpenings(actions, signals, notifications, conversations, mock(BrowserHumanHold.class)), siteChanges, cardKeys(), choices);
+        new HandoffOpenings(actions, signals, notifications, conversations, mock(BrowserHumanHold.class)), siteChanges, cardKeys(), choices, yields);
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
 
     private final AgentExecution origin = mock(AgentExecution.class);

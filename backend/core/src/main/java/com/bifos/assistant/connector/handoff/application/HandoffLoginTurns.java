@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.connector.action.application.YieldedLoginCards;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
@@ -17,6 +18,8 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.port.ContinuedRoots;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
@@ -55,6 +58,7 @@ public class HandoffLoginTurns {
     private final ConnectorCatalogCache catalog;
     private final CardBrowserKeys keys;
     private final CardLoginFinish loginFinish;
+    private final YieldedLoginCards yields;
 
 
     /** 카드에서 확인한 로그인이 그 카드의 사이트인가. 진행 기록으로 보므로 기록을 끝내기 전에 부른다. */
@@ -98,6 +102,14 @@ public class HandoffLoginTurns {
     }
 
 
+    /** 같은 로그인을 다시 부탁받아 새 카드로 바뀌는 중인 카드의 마침을 거절한다. 받으면 로그인하지 않은 채 멈춘 일이 이어진다. */
+    void refuseReplacing(ConnectorAction card) {
+        if (yields.yielded(card)) {
+            throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "this login card is being replaced");
+        }
+    }
+
+
     private boolean touchCurrent(ConnectorAction card, Instant now) {
         Instant cutoff = now.minus(LOGIN_CARD_LIFETIME);
         if (!card.loginActivityAt().isAfter(cutoff)) {
@@ -121,6 +133,10 @@ public class HandoffLoginTurns {
     @Transactional
     public boolean touched(ConnectorAction handoff) {
         if (handoff.handoff() == null || handoff.handoff().need() != HandoffNeed.LOGIN) {
+            return false;
+        }
+        if (yields.yielded(handoff)) {
+            // 새 카드로 바뀌는 중이다. 곧 닫힐 카드에서 로그인을 시작하지 않는다
             return false;
         }
         try {

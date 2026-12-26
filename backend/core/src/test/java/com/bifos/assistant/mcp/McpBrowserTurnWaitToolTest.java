@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.browser.lock.application.dto.HeldLogin;
+import com.bifos.assistant.browser.lock.application.port.HeldLoginCards;
 import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -20,6 +22,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -29,7 +32,8 @@ class McpBrowserTurnWaitToolTest {
     private static final CurrentUser OWNER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private final BrowserTurnRequests turns = mock(BrowserTurnRequests.class);
     private final BrowserToolSites toolSites = mock(BrowserToolSites.class);
-    private final McpBrowserTurnWaitTool tool = new McpBrowserTurnWaitTool(turns, toolSites, TestBrowserScopes.none());
+    private final HeldLoginCards logins = mock(HeldLoginCards.class);
+    private final McpBrowserTurnWaitTool tool = new McpBrowserTurnWaitTool(turns, toolSites, TestBrowserScopes.none(), logins);
 
 
     @Test
@@ -38,7 +42,7 @@ class McpBrowserTurnWaitToolTest {
         McpCaller caller = caller(null);
         when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.GRANTED);
 
-        Map<String, Object> result = tool.await(caller);
+        Map<String, Object> result = tool.await(caller, false);
 
         assertThat(text(result)).contains("\"status\":\"granted\"");
         verify(toolSites, never()).record(any(), any(), any());
@@ -51,7 +55,7 @@ class McpBrowserTurnWaitToolTest {
         McpCaller caller = caller(null);
         when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.OTHER, 2));
 
-        Map<String, Object> result = tool.await(caller);
+        Map<String, Object> result = tool.await(caller, false);
 
         assertThat(text(result)).contains("\"status\":\"waiting\"", "\"ahead\":2", "다시 부른다");
         verify(toolSites).record(31L, "call_1", "다른 작업이 브라우저를 쓰는 중이에요 · 앞에 2건", BrowserToolSites.OTHER);
@@ -64,7 +68,7 @@ class McpBrowserTurnWaitToolTest {
         McpCaller caller = caller(null);
         when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.GAVE_UP, 0));
 
-        Map<String, Object> result = tool.await(caller);
+        Map<String, Object> result = tool.await(caller, false);
 
         assertThat(result.get("isError")).isEqualTo(true);
         assertThat(text(result)).contains("\"status\":\"gave_up\"", "다시 말씀해 주시면");
@@ -78,10 +82,33 @@ class McpBrowserTurnWaitToolTest {
         McpCaller caller = caller(null);
         when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0));
 
-        Map<String, Object> result = tool.await(caller);
+        Map<String, Object> result = tool.await(caller, false);
 
         assertThat(text(result)).contains("\"status\":\"waiting\"");
         verify(toolSites).record(31L, "call_1", "브라우저를 돌려주시면 이어 할게요", BrowserToolSites.HUMAN);
+    }
+
+
+    @Test
+    @DisplayName("서버가 로그인을 확인하는 중이면 다시 부르게 하고, 로그인이 끝나 차례가 오면 멈춘 일을 이어 가게 한다")
+    void checkingAnswer() {
+        McpCaller caller = caller(null);
+        when(logins.find(7L, 31L, false)).thenReturn(Optional.of(new HeldLogin(HeldLogin.State.CHECKING, "example.org", 3, false)));
+        when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HELD, 0), BrowserTurnAnswer.GRANTED);
+
+        assertThat(text(tool.await(caller, false))).contains("\"status\":\"waiting\"", "다시 부른다");
+        assertThat(text(tool.await(caller, false))).contains("\"status\":\"granted\"", "멈춘 일을 이어");
+    }
+
+
+    @Test
+    @DisplayName("사람이 원격 화면에서 로그인하는 중이면 되풀이하지 말고 확인하는 중이라고 알리게 한다")
+    void handsOnAnswer() {
+        McpCaller caller = caller(null);
+        when(logins.find(7L, 31L, true)).thenReturn(Optional.of(new HeldLogin(HeldLogin.State.HANDS_ON, "example.org", 3, false)));
+        when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HELD, 0));
+
+        assertThat(text(tool.await(caller, true))).contains("\"status\":\"login_checking\"", "되풀이해 부르지 않는다");
     }
 
 
@@ -90,7 +117,7 @@ class McpBrowserTurnWaitToolTest {
     void subtaskDoesNotWait() {
         McpCaller caller = caller(5L);
 
-        Map<String, Object> result = tool.await(caller);
+        Map<String, Object> result = tool.await(caller, false);
 
         assertThat(result.get("isError")).isEqualTo(true);
         assertThat(text(result)).contains("subtask");

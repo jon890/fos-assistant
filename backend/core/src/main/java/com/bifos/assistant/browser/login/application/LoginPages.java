@@ -339,7 +339,7 @@ public class LoginPages {
     private static Optional<LoginPage> judged(Supplier<Optional<LoginForm>> reading) {
         try {
             return reading.get().filter(form -> form != null && !form.url().isEmpty())
-                .map(form -> new LoginPage(form.url(), form.host()));
+                .map(form -> new LoginPage(form.url(), form.host(), form.timeOrigin()));
         } catch (RuntimeException ex) {
             log.debug("login page read failed cause={}", FailureCause.trace(ex));
             return Optional.empty();

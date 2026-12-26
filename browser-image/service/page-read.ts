@@ -148,6 +148,9 @@ const readPage = (command, functions) => {
     url: location.href,
     // 이 문서가 열린 시각이다. 새로 고치거나 다른 페이지로 가면 바뀌고, 같은 문서 안에서 글이 바뀌는 것으로는 바뀌지 않는다(「PR3 화면 묶음 조작」)
     document: String(performance.timeOrigin),
+    // 뒤로 가기나 앞으로 가기로 다시 만든 문서인가. 사람이 앞서 칸에 적은 값이 되살아나 있을 수 있다
+    restored:
+      performance.getEntriesByType("navigation")[0]?.type === "back_forward",
     title: cut(document.title || "", 300),
     text: cut(raw, maxText),
     text_truncated: raw.length > maxText,

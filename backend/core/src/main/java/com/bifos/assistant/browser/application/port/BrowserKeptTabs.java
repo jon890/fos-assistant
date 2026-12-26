@@ -2,7 +2,9 @@ package com.bifos.assistant.browser.application.port;
 
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import java.time.Instant;
+import java.util.OptionalDouble;
 import java.util.Set;
 
 /**
@@ -35,4 +37,13 @@ public interface BrowserKeptTabs {
      * @throws RuntimeException 읽지 못했다. 부르는 쪽은 서비스에 보내지 않고 접근을 막는다
      */
     Set<String> keptTabs(long userId, Instant since, BrowserTabScope scope);
+
+
+    /**
+     * 지키는 탭이지만 그 일이 이 시각({@code performance.timeOrigin}) 뒤에 연 문서만은 읽어도 되면 그 시각이다. 로그인 카드의 자리를 넘겨받은 답이 새 로그인
+     * 화면과 그다음 화면을 읽을 때다. 그 시각의 문서와 앞 문서, 뒤로 가기로 되살린 문서에는 사람이 적어 둔 값이 있을 수 있어 읽은 결과를 버린다.
+     */
+    default OptionalDouble readableAfter(BrowserKey browserKey, String tab, Instant since) {
+        return OptionalDouble.empty();
+    }
 }

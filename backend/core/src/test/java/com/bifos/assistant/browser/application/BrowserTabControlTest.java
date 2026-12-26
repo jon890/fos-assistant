@@ -28,6 +28,7 @@ import com.bifos.assistant.browser.domain.OwnedSite;
 import java.util.HashMap;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
@@ -42,6 +43,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.domain.BrowserUse;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -49,6 +51,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -94,6 +97,8 @@ class BrowserTabControlTest {
     private final FakeBrowserScreens screens = FakeBrowserScreens.over(ownerCdp);
     /** 그 범위에 구매를 이어 가도록 넘긴 탭이다. */
     private final Map<String, BrowserTabScope> purchase = new HashMap<>();
+    /** 자리를 넘겨받은 일은 지키는 탭에서 이 시각 뒤에 연 문서만 읽는다. */
+    private OptionalDouble readableAfter = OptionalDouble.empty();
     private RuntimeException keptFailure;
     private BrowserAgentTabs agentTabs;
     private BrowserTabControl control;
@@ -190,6 +195,105 @@ class BrowserTabControlTest {
         assertThat(control.list(browser(OWNER)).tabs()).isEmpty();
         verify(revival, never()).ensureUsable(anyLong(), any());
         assertThat(called).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드의 자리를 넘겨받은 일은 그 뒤에 연 로그인 화면과 로그인된 다음 화면을 모두 읽고, 뒤로 간 화면은 읽지 못한다")
+    void readsDocumentsOpenedAfterTakingOver() {
+        BrowserTabScope scope = new BrowserTabScope(5L, null);
+        kept.add("A1");
+        screens.current = "A1";
+        ownerCdp.responses.put("Runtime.evaluate", evaluatedAt("200", false));
+        assertThat(control.read(browser(OWNER), scope, List.of()).read().status()).as("자리를 넘겨받지 않았다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+
+        readableAfter = OptionalDouble.of(100);
+        assertThat(control.read(browser(OWNER), scope, List.of()).read().status()).as("새로 연 로그인 화면").isEqualTo(PageReadStatus.OK);
+        assertThat(control.read(browser(OWNER, "turn:99"), scope, List.of()).read().status()).as("같은 대화의 다른 일").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        ownerCdp.responses.put("Runtime.evaluate", evaluatedAt("300", false));
+        assertThat(control.read(browser(OWNER), scope, List.of()).read().status()).as("이미 로그인돼 넘어간 다음 화면").isEqualTo(PageReadStatus.OK);
+
+        ownerCdp.responses.put("Runtime.evaluate", evaluatedAt("50", false));
+        assertThat(control.read(browser(OWNER), scope, List.of()).read().status()).as("앞 카드보다 먼저 열린 문서").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        ownerCdp.responses.put("Runtime.evaluate", evaluatedAt("400", true));
+        ScreenRead back = control.read(browser(OWNER), scope, List.of());
+        assertThat(back.read().status()).as("뒤로 가기로 다시 만든 문서").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(back.read().text()).as("사람이 적어 둔 값이 나가지 않는다").isNullOrEmpty();
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
+        assertThat(control.read(browser(OWNER), scope, List.of()).read().status()).as("문서를 알 수 없는 읽기").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+
+        ownerCdp.responses.put("Runtime.evaluate", evaluatedAt("300", false).replace("\"elements_truncated\":false", SAFE_SHOT));
+        screens.image = "QUJD";
+        ScreenRead shot = control.screenshot(browser(OWNER), scope, List.of());
+        assertThat(shot.read().status()).as("사진에는 문서를 알 값이 없다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(shot.read().image()).isNullOrEmpty();
+    }
+
+
+    @Test
+    @DisplayName("새 서버와 옛 브라우저 이미지가 함께 도는 동안에는 되살린 문서인지 알 수 없으므로, 나중에 열린 문서라도 읽지 못한다")
+    void guardsReplyOfOldImage() {
+        kept.add("A1");
+        readableAfter = OptionalDouble.of(100);
+        screens.current = "A1";
+        String known = evaluatedAt("200", false);
+        ownerCdp.responses.put("Runtime.evaluate", known.replace("\"restored\":false,", ""));
+        BrowserTabScope scope = new BrowserTabScope(5L, null);
+
+        assertThat(control.read(browser(OWNER), scope, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        ownerCdp.responses.put("Runtime.evaluate", known);
+        assertThat(control.read(browser(OWNER), scope, List.of()).read().status()).as("새 이미지의 같은 화면").isEqualTo(PageReadStatus.OK);
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"https://example.com/login#pc", "https://example.com#login", "https://EXAMPLE.com/login#pc", "https://example.com:443/login#pc",
+        "https://example.com/로그인#pc", "https://example.com/login"})
+    @DisplayName("주소로 갔어도 문서가 그대로면 사람이 적어 둔 값이 남아 있으므로 주소의 모양과 상관없이 읽지 못한다")
+    void guardsUnchangedDocument(String url) {
+        kept.add("A1");
+        readableAfter = OptionalDouble.of(100);
+        screens.current = "A1";
+        screens.documentIsTab = true;
+        ownerCdp.responses.put("Runtime.evaluate", evaluatedAt("100", false).replace("https://mail.example.com/inbox", url));
+
+        assertThat(control.read(browser(OWNER), new BrowserTabScope(5L, null), List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+    }
+
+
+    @Test
+    @DisplayName("읽는 사이 새 카드가 떠 탭을 다시 지키면 읽은 결과를 버린다")
+    void discardsWhenPermissionEndsDuringRead() {
+        kept.add("A1");
+        readableAfter = OptionalDouble.of(100);
+        screens.current = "A1";
+        ownerCdp.responses.put("Runtime.evaluate", evaluatedAt("200", false));
+        screens.onRead = () -> readableAfter = OptionalDouble.empty();
+
+        assertThat(control.read(browser(OWNER), new BrowserTabScope(5L, null), List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+    }
+
+
+    @Test
+    @DisplayName("그 탭이 연 창과 그 창이 다시 연 창을 모두 찾는다")
+    void findsWindowsOpenedFromTab() {
+        ownerCdp.pages.add(new CdpTarget("P1", "", "https://accounts.momo-id.net/login"));
+        ownerCdp.pages.add(new CdpTarget("P2", "", "https://accounts.momo-id.net/consent"));
+        ownerCdp.openers.put("P1", "A1");
+        ownerCdp.openers.put("P2", "P1");
+
+        assertThat(control.openedFrom(browser(OWNER), "A1")).containsExactlyInAnyOrder("P1", "P2");
+        assertThat(control.openedFrom(browser(OWNER), "A2")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("자리를 넘겨받은 일이 있어도 탭 닫기에는 그 탭을 그대로 지킨다")
+    void keepsOpenedTabFromClosing() {
+        kept.add("A1");
+        readableAfter = OptionalDouble.of(100);
+
+        assertThat(control.blocked(browser(OWNER), control.running(browser(OWNER)).orElseThrow(), List.copyOf(ownerCdp.pages))).containsExactly("A1");
     }
 
 
@@ -576,6 +680,12 @@ class BrowserTabControlTest {
     }
 
 
+    /** 그 시각에 열린 문서를 읽은 답이다. {@code restored} 는 뒤로 가기로 다시 만든 문서인가다. */
+    private static String evaluatedAt(String document, boolean restored) {
+        return EVALUATED.replace("\"title\":", "\"document\":\"" + document + "\",\"restored\":" + restored + ",\"title\":");
+    }
+
+
     /** 넘기기 카드가 지키는 탭이다. 구매를 이어 가도록 넘긴 탭은 그 범위에서만 구매 탭이다. */
     private BrowserKeptTabs keptTabs() {
         return new BrowserKeptTabs() {
@@ -594,6 +704,12 @@ class BrowserTabControlTest {
                     return BrowserTabProtection.PURCHASE;
                 }
                 return kept(userId, tab, since) ? BrowserTabProtection.KEPT : BrowserTabProtection.FREE;
+            }
+
+
+            @Override
+            public OptionalDouble readableAfter(BrowserKey browserKey, String tab, Instant since) {
+                return browserKey.equals(browser(OWNER)) && kept.contains(tab) ? readableAfter : OptionalDouble.empty();
             }
 
 
