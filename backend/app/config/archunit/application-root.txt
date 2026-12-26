@@ -765,10 +765,6 @@ QueryEmbedder
 QuestionConversations
 QuietHoursService
 ReactionLedger
-ReconcileWait
-RecoveredConversationLock
-RecoveredRunFollower
-RecoveredRunRecorder
 RedelegationLimit
 RelayConnectSignals
 ReloginGate
@@ -781,7 +777,6 @@ ResponseTimeBundles
 ResponseTimeLedger
 ResponseTimeRecorder
 ResponseTimeRoundTripJob
-RestartReconciler
 ResultBlockInstructions
 ResultDeliveryReads
 ResultDeliveryRecorder

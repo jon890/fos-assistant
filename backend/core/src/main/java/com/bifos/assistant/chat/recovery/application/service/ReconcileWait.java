@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.recovery.application;
+package com.bifos.assistant.chat.recovery.application.service;
 
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
