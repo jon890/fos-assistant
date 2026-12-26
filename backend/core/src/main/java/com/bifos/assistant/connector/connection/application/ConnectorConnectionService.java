@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorErrors;
 import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.application.port.ConnectionApprovals;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
+import com.bifos.assistant.connector.connection.infra.RelayToolStore;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorToolSummary;
 import com.bifos.assistant.connector.connection.application.dto.AdminConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
@@ -40,7 +41,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -66,6 +66,7 @@ public class ConnectorConnectionService {
     private static final String STEP_DETACH = "detach";
 
     private final ConnectorConnectionRepository connections;
+    private final RelayToolStore relayToolStore;
     private final ConnectorBindingRepository bindings;
     private final AppUserRepository users;
     private final ConnectorBindingService bindingService;
@@ -118,8 +119,10 @@ public class ConnectorConnectionService {
         ConnectionOAuth oauth,
         ConnectorSecretStore secrets,
         Clock clock,
-        ConnectorAttachRetries retries) {
+        ConnectorAttachRetries retries,
+        RelayToolStore relayToolStore) {
         this.connections = connections;
+        this.relayToolStore = relayToolStore;
         this.bindings = bindings;
         this.users = users;
         this.bindingService = bindingService;
@@ -231,11 +234,12 @@ public class ConnectorConnectionService {
             Map<String, String> accepted = ConnectorValues.validated(manifest, values, true);
             // 저장할 수 없으면 확인 도구를 부르기 전에 끝낸다. 아무것도 쓰지 않는다(스펙 REQ2).
             secrets.requireAvailable();
+            String before = connections.findByUserIdAndConnectorId(user.id(), connectorId).map(ConnectorConnection::relayTools).orElse(null);
             ListedTools listed = verifier.values(user.id(), manifest, accepted);
             // 칸 있는 원격 플러그인은 중계가 값 없는 목록 요청을 거절당할 때 답할 마지막 목록을 받는다. 중계도 붙지 못하면 쓸 수 없는 연결이다.
             String relayTools = verifier.relayTools(manifest, accepted);
             return store(user, manifest, connection -> {
-                connection.recordRelayTools(relayTools);
+                connection.recordRelayTools(relayToolStore.save(connection.id(), manifest, before, relayTools));
                 secrets.seal(connection, accepted);
                 oauth.forget(connection);
             }, ConnectorValues.stored(manifest, accepted), listed, false);
@@ -465,9 +469,10 @@ public class ConnectorConnectionService {
         }
         if (verified) {
             connection.ready(now);
-            // 중계는 updated_at 을 바꾸지 않고 목록을 쓴다. 확인하는 사이 바뀌었으면 어느 쪽이 새것인지 알 수 없어 저장된 것을 둔다.
-            if (result.relayTools() != null && Objects.equals(connection.relayTools(), prepared.relayTools())) {
-                connection.recordRelayTools(result.relayTools());
+            if (result.relayTools() != null && manifest.isPresent()) {
+                // 중계는 updated_at 을 바꾸지 않고 목록을 쓴다. 확인하는 사이 썼는지는 저장 함수가 앞의 목록으로 가린다.
+                connection.recordRelayTools(
+                    relayToolStore.save(connection.id(), manifest.get(), prepared.relayTools(), result.relayTools()));
             }
             if (result.listed() != null) {
                 connection.recordListedTools(result.listed());

@@ -488,7 +488,8 @@ class ConnectorRelayTest {
         String refused = errorText(post(call(ticket(PROFILE)), "s-1"));
 
         assertThat(status).isEqualTo(200);
-        assertThat(connections.findById(connection.id()).orElseThrow().relayTools()).isEqualTo(newer);
+        assertThat(json.readTree(connections.findById(connection.id()).orElseThrow().relayTools()).path("initialize"))
+            .isEqualTo(json.readTree(newer).path("initialize"));
         assertThat(refused).contains("(tool_not_open)");
     }
 

@@ -8,7 +8,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorRelayTokens;
 import com.bifos.assistant.connector.secret.application.dto.CredentialRedeemed;
 import com.bifos.assistant.connector.secret.application.dto.RelayAnswer;
 import com.bifos.assistant.connector.secret.application.dto.RelayRequest;
-import com.bifos.assistant.connector.secret.domain.RelayTools;
+import com.bifos.assistant.connector.connection.domain.RelayTools;
 import com.bifos.assistant.connector.secret.infra.RemoteMcpFailure;
 import com.bifos.assistant.connector.secret.infra.RemoteMcpProbe;
 import com.bifos.assistant.connector.secret.infra.RemoteMcpReply;
@@ -81,7 +81,7 @@ public class ConnectorRelay {
      * @param stored 저장한 {@code relay_tools} 의 글. 새 목록을 쓸 때 그대로인지 대조한다
      * @param cached {@code stored} 를 읽은 것. 없거나 읽지 못하면 null
      */
-    private record Target(long bindingId, long connectionId, String connectorId, String profile, ConnectorManifest manifest, String stored,
+    private record Target(long bindingId, long ownerId, long connectionId, String connectorId, String profile, ConnectorManifest manifest, String stored,
         JsonNode cached) {
         ConnectorRemote remote() {
             return manifest.remoteServer();
@@ -219,7 +219,7 @@ public class ConnectorRelay {
                 if (RelayTools.filtered(target.manifest()) && !message.path("params").has("cursor")) {
                     appendPages(target, request, message, result);
                     if (target.cached() != null && result.path("tools").isArray()) {
-                        recorder.record(target.connectionId(), target.manifest(), target.stored(), result);
+                        recorder.record(target.ownerId(), target.connectionId(), target.manifest(), target.stored(), result);
                     }
                 }
                 show(target, result);
@@ -466,7 +466,7 @@ public class ConnectorRelay {
     private Optional<Target> target(long bindingId) {
         Optional<Target> read = transactions.execute(status -> bindings.findById(bindingId)
             .filter(binding -> binding.connection().status() != ConnectionStatus.DISCONNECTED)
-            .map(binding -> new Target(bindingId, binding.connection().id(), binding.connection().connectorId(),
+            .map(binding -> new Target(bindingId, binding.connection().userId(), binding.connection().id(), binding.connection().connectorId(),
                 binding.agent().hermesProfile(), null, binding.connection().relayTools(), cached(binding.connection().relayTools()))));
         if (read == null || read.isEmpty()) {
             return Optional.empty();
@@ -478,7 +478,7 @@ public class ConnectorRelay {
             return Optional.empty();
         }
         return manifest.filter(ConnectorManifest::relayed).filter(found -> found.remoteServer() != null)
-            .map(found -> new Target(bindingId, read.get().connectionId(), read.get().connectorId(), read.get().profile(),
+            .map(found -> new Target(bindingId, read.get().ownerId(), read.get().connectionId(), read.get().connectorId(), read.get().profile(),
                 found, read.get().stored(), read.get().cached()));
     }
 

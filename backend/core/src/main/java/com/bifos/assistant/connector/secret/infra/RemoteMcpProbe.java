@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.secret.infra;
 
 import com.bifos.assistant.connector.connection.application.port.ConnectorRelayProbe;
-import com.bifos.assistant.connector.secret.domain.RelayTools;
+import com.bifos.assistant.connector.connection.domain.RelayTools;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorRemote;
 import java.io.IOException;

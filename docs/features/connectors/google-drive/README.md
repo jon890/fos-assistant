@@ -2,7 +2,7 @@
 
 상태: 일부 구현
 
-covers: `docs/features/connectors/google-drive/spec.md`, `backend/core/src/main/java/com/bifos/assistant/connector/secret/domain/RelayTools.java`
+covers: `docs/features/connectors/google-drive/spec.md`, `backend/core/src/main/java/com/bifos/assistant/connector/connection/domain/RelayTools.java`
 
 비서가 대화에서 내 구글 드라이브의 파일을 찾고, 내용을 읽고, 원본을 내려받는 기능이다. **드라이브 연결은 아직 되지 않는다.** 원격 플러그인의 [도구 목록 거르기](design.md#도구-목록-거르기)만 구현했다. 흐름은 사용자가 2026-12-26 에 승인했다. 나머지는 실제 구글 계정으로 확인한 뒤 구현한다.
 

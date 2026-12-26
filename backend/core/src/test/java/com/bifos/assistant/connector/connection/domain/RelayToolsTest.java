@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.secret.domain;
+package com.bifos.assistant.connector.connection.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -81,6 +81,23 @@ class RelayToolsTest {
         assertThat(result.path("tools").get(0).has("outputSchema")).as("받은 목록은 고치지 않는다").isTrue();
         ((ObjectNode)result.path("tools").get(0)).put("description", "x".repeat(RelayTools.STORED_MAX_BYTES));
         assertThat(RelayTools.stored(manifest, JSON.createObjectNode(), result)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("겹친 두 목록은 모두 열린 도구와 저장된 initialize 만 남기고, 거르지 않는 플러그인이면 받은 것 그대로다")
+    void overlappingListsKeepWhatBothOpen() {
+        ConnectorManifest manifest = manifest(null, List.of(SEARCH, WRITE));
+        String current = "{\"v\":1,\"initialize\":{\"protocolVersion\":\"current\"},\"tools\":"
+            + add(add(result(), "search", false), "write", false) + "}";
+        String received = RelayTools.stored(manifest, JSON.createObjectNode(), add(add(result(), "search", true), "write", false)).orElseThrow();
+
+        JsonNode agreed = JSON.readTree(RelayTools.agreed(manifest, current, received));
+
+        assertThat(agreed.path("tools").path("tools").findValuesAsString("name")).containsExactly("write");
+        assertThat(agreed.path("initialize").path("protocolVersion").asString()).isEqualTo("current");
+        assertThat(RelayTools.agreed(manifest, null, received)).isEqualTo(received);
+        assertThat(RelayTools.agreed(manifest(ConnectorManifest.DEFAULT_TOOL_POLICY_ASK, List.of(SEARCH)), current, received)).isEqualTo(received);
     }
 
 

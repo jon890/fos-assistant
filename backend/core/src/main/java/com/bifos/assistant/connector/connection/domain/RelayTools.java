@@ -1,6 +1,5 @@
-package com.bifos.assistant.connector.secret.domain;
+package com.bifos.assistant.connector.connection.domain;
 
-import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
@@ -113,6 +112,33 @@ public final class RelayTools {
             }
         }
         return bytes(snapshot) > STORED_MAX_BYTES ? Optional.empty() : Optional.of(JSON.writeValueAsString(snapshot));
+    }
+
+
+    /**
+     * 겹쳐 받은 두 목록에서 모두 열린 도구만 남긴다. {@code initialize} 는 저장된 것을 둔다. 도구를 거르지 않는 플러그인이나 저장된 목록이
+     * 없으면 받은 것 그대로다.
+     *
+     * @param current 저장된 {@code relay_tools} 의 글. 없으면 null
+     * @param received 받은 목록으로 만든 글
+     */
+    public static String agreed(ConnectorManifest manifest, String current, String received) {
+        if (!filtered(manifest) || current == null) {
+            return received;
+        }
+        JsonNode stored = JSON.readTree(current);
+        ObjectNode kept = (ObjectNode)JSON.readTree(received);
+        kept.set("initialize", stored.path("initialize"));
+        keep((ObjectNode)kept.path("tools"), tool -> opens(manifest, tool) && callable(manifest, stored.path("tools"), name(tool)));
+        return bytes(kept) > STORED_MAX_BYTES ? closed(received) : JSON.writeValueAsString(kept);
+    }
+
+
+    /** 도구를 모두 닫은 글이다. */
+    private static String closed(String received) {
+        ObjectNode closed = (ObjectNode)JSON.readTree(received);
+        keep((ObjectNode)closed.path("tools"), tool -> false);
+        return JSON.writeValueAsString(closed);
     }
 
 
