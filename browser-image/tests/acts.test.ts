@@ -2226,10 +2226,12 @@ test(
         assert.equal(await page.getByLabel("제목").inputValue(), "초안");
         assert.equal(
           await article.perform(
-            article.step("로그인", "click", { effect: "approved" }),
+            article.step("로그인", "click", { effect: "write" }),
           ),
-          0,
+          1,
+          "비밀번호 양식의 단추도 요소만 보고는 막지 않는다. 로그인 화면이면 서버의 LoginScreenGuard 가 거절한다",
         );
+        await page.waitForLoadState("domcontentloaded");
       }
       const auth = await read();
       assert.equal(
@@ -2524,7 +2526,7 @@ test(
 );
 
 test(
-  "격리 Chromium에서 비밀 칸과 그 양식, 양식 밖의 키패드를 승인 카드로 조작하지 못한다",
+  "격리 Chromium에서 비밀 칸과 양식 밖의 키패드, 카드와 인증번호 양식의 단추를 승인 카드로 조작하지 못하고, 비밀번호 양식의 제출 단추만 누른다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -2592,6 +2594,14 @@ test(
         const rows = screenRows(raw, publicUrl);
         assert.ok(rows.length > 0, field);
         for (const [idx, row] of rows.entries()) {
+          // 비밀 칸이 비밀번호 칸뿐인 양식의 제출 단추는 비서가 누를 수 있다(사용자 결정 2026-12-26). 누르는 것은 다른 테스트가 본다
+          if (
+            field === 'type="password"' &&
+            ["다음", "제출"].includes(row.label)
+          ) {
+            assert.equal(raw.elements[idx].effect, "blocked", row.label);
+            continue;
+          }
           assert.equal(
             raw.elements[idx].effect,
             "locked",
