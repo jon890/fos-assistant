@@ -1,0 +1,354 @@
+package com.bifos.assistant.orchestration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.TurnHandle;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorInstallSettled;
+import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.connector.ready.application.ReadyContinuations;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.deploy.application.DeployIntake;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
+import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
+import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+
+/**
+ * 대화에서 플러그인을 연결한 뒤 쓸 준비가 끝나면 앞서 부탁한 일을 한 번만 이어 가는지 실제 DB 로 본다
+ * (docs/features/connectors/chat-service-connection/design.md 의 「준비를 기다렸다가 이어 가기」).
+ */
+@BackendIntegrationTest
+@OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation.max-running-subtasks=3"})
+class ReadyContinuationFlowTest extends SubtaskTestSupport {
+
+    private static final String PLUGIN = "subtask-notes";
+    private static final String WAITING = "연결됐어요. 준비가 끝나면 이어서 할게요.";
+    /** 이어 가는 글에만 있는 머리다. */
+    private static final String FIRST_REQUEST = "[사용자의 처음 메시지]";
+
+    @Autowired
+    HandoffButtons buttons;
+
+    @Autowired
+    ReadyContinuations continuations;
+
+    @Autowired
+    ApplicationEventPublisher events;
+
+    @Autowired
+    TurnCancellation turns;
+
+    @Autowired
+    DeployIntake intake;
+
+    @Autowired
+    TrackingBackgroundTasks backgroundTasks;
+
+
+    @Test
+    @DisplayName("준비 중에 연결 카드를 마치면 실행을 열지 않고 준비가 끝나면 이어서 하겠다는 알림 줄만 남긴다. 기다리는 동안 도는 실행이 없어 껐다 켜기를 막지 않는다")
+    void waitsWithoutExecution() throws Exception {
+        AgentExecution origin = originTurn();
+        preparingPlugin();
+        long before = executions.count();
+
+        UUID card = finishedCard(origin);
+
+        assertThat(outcomeOf(card)).isEqualTo("AWAITING_READY");
+        assertThat(notices(origin)).containsExactly(WAITING);
+        continuations.checkAll();
+        idle();
+        assertThat(outcomeOf(card)).as("아직 준비 중이면 확인해도 그대로 기다린다").isEqualTo("AWAITING_READY");
+        assertThat(executions.count()).as("새 실행이 없다").isEqualTo(before);
+        assertThat(executions.findAll()).noneMatch(run -> run.status().name().equals("RUNNING"));
+    }
+
+
+    @Test
+    @DisplayName("준비가 끝났다는 사건이 오면 사용자가 글을 쓰지 않아도 처음 메시지를 다시 읽는 답을 한 번 시작한다. 연결만 부탁한 말이어도 할 일은 비서가 정한다")
+    void continuesOnceWhenReady() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+
+        change(binding, found -> found.ready(Instant.now()));
+        events.publishEvent(new ConnectorInstallSettled(dad.id()));
+        idle();
+        continuations.checkAll();
+        idle();
+
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+        assertThat(resumed()).singleElement()
+            .satisfies(command -> assertThat(command.input()).contains("처음 메시지를 다시 읽고", FIRST_REQUEST + "\n맡길 일을 정한다"));
+        assertThat(messages.findByConversationIdOrderByIdAsc(origin.conversationId()).stream().filter(line -> line.role() == MessageRole.USER))
+            .as("서버가 사용자 메시지를 만들지 않는다").hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("서버가 다시 떠 준비 끝 사건을 놓쳐도 예약 확인이 기다리던 카드를 찾아 이어 간다")
+    void scheduledCheckFindsMissedSettle() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        change(binding, found -> found.ready(Instant.now()));
+
+        continuations.runScheduled();
+        idle();
+
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+        assertThat(resumed()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("카드 닫기와 준비 끝이 겹쳐도 놓치지 않고 한 번만 이어 간다")
+    void closingRacesWithReady() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = insertConnection(origin.id(), origin.conversationId());
+
+        CompletableFuture<Void> ready = CompletableFuture.runAsync(() -> {
+            change(binding, found -> found.ready(Instant.now()));
+            events.publishEvent(new ConnectorInstallSettled(dad.id()));
+        });
+        buttons.close(dad, origin.conversationId(), card, HandoffCloseOutcome.DONE);
+        ready.join();
+        idle();
+
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+        assertThat(resumed()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("준비 끝 사건과 예약 확인이 함께 와도 한 번만 이어 간다")
+    void settleRacesWithScheduledCheck() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        change(binding, found -> found.ready(Instant.now()));
+
+        CompletableFuture.allOf(
+            CompletableFuture.runAsync(() -> events.publishEvent(new ConnectorInstallSettled(dad.id()))),
+            CompletableFuture.runAsync(continuations::checkAll),
+            CompletableFuture.runAsync(continuations::checkAll)).join();
+        idle();
+
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+        assertThat(resumed()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("준비가 실패하면 이어 가지 않고 실패했다는 것과 다시 확인할 곳을 한 번만 알린다")
+    void failedPreparationTellsWhatToDo() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        change(binding, found -> found.markApplyFailed(Instant.now()));
+
+        continuations.checkAll();
+        continuations.checkAll();
+        idle();
+
+        assertThat(outcomeOf(card)).isEqualTo("UNAVAILABLE");
+        assertThat(notices(origin)).containsExactly(WAITING, "검사용 메모 을 쓸 준비를 마치지 못했어요. 외부 서비스 연결에서 다시 확인한 뒤 말씀해 주세요.");
+        assertThat(resumed()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("기다리는 동안 다른 글을 보내면 그 글에 답하는 비서에게 기다리던 일과 준비 상태를 알리고, 준비가 끝나도 서버가 저절로 이어 가지 않는다")
+    void anotherMessageReplacesWaiting() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+
+        chat.send(dad, origin.conversationId(), "오늘 날씨 알려 줘", CHIEF);
+
+        assertThat(stub().received().getLast().input()).contains("# 연결 준비를 기다리던 일", "검사용 메모: 아직 준비 중이라 쓸 수 없다", "오늘 날씨 알려 줘");
+        change(binding, found -> found.ready(Instant.now()));
+        continuations.checkAll();
+        idle();
+        assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
+        assertThat(resumed()).isEmpty();
+
+        chat.send(dad, origin.conversationId(), "내일은?", CHIEF);
+        assertThat(stub().received().getLast().input()).as("한 번 알린 일은 다시 알리지 않는다").doesNotContain("# 연결 준비를 기다리던 일");
+    }
+
+
+    @Test
+    @DisplayName("기다리는 동안 연결을 끊으면 알림 줄 없이 기다림을 버린다")
+    void disconnectedDropsWaiting() throws Exception {
+        AgentExecution origin = originTurn();
+        preparingPlugin();
+        UUID card = finishedCard(origin);
+        bindings.deleteAll();
+
+        continuations.checkAll();
+        idle();
+
+        assertThat(outcomeOf(card)).isEqualTo("STOPPED");
+        assertThat(notices(origin)).containsExactly(WAITING);
+        assertThat(resumed()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("준비가 끝났을 때 대화에 다른 답이 돌거나 배포 중이면 기다림으로 두었다가 다음 확인에 이어 간다")
+    void busyOrUpdatingKeepsWaiting() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        change(binding, found -> found.ready(Instant.now()));
+
+        TurnHandle running = turns.open(dad.id(), origin.conversationId());
+        try {
+            continuations.checkAll();
+            assertThat(outcomeOf(card)).as("다른 답이 도는 동안").isEqualTo("AWAITING_READY");
+        } finally {
+            turns.close(running);
+        }
+        Long pauseId = intake.pause(false).pauseId();
+        try {
+            // 배포가 끊길 일이 없다고 답한 뒤에는 이어 가는 실행도 받지 않는다
+            eventually(() -> intake.status(pauseId).state().name().equals("DRAINED"), "새 실행을 받지 않는다");
+            continuations.checkAll();
+            assertThat(outcomeOf(card)).as("배포 중").isEqualTo("AWAITING_READY");
+        } finally {
+            intake.release(pauseId);
+        }
+
+        continuations.checkAll();
+        idle();
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+        assertThat(resumed()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("하위 작업이 띄운 연결 카드를 마치면 준비가 끝날 때까지 그 하위 작업을 멈춘 채 두고, 준비가 끝나면 한 번만 다시 실행한다")
+    void subtaskResumesOnceWhenReady() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        String mark = held("메모정리");
+        Long workId = create(origin, step(mark));
+        eventually(() -> row(workId, 0).currentExecutionId() != null && submitted(mark), "하위 작업이 시작한다");
+        UUID card = insertConnection(row(workId, 0).currentExecutionId(), origin.conversationId());
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "연결 카드를 띄운 하위 작업이 멈춘다");
+
+        assertThat(buttons.close(dad, origin.conversationId(), card, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+        idle();
+        assertThat(outcomeOf(card)).isEqualTo("AWAITING_READY");
+        assertThat(row(workId, 0).status()).as("쓸 수 없는 플러그인으로 다시 실행하지 않는다").isEqualTo(SubtaskStatus.PAUSED);
+        String session = row(workId, 0).runtimeSessionId();
+        assertThat(runsOf(session)).isEqualTo(1);
+
+        change(binding, found -> found.ready(Instant.now()));
+        continuations.checkAll();
+        continuations.checkAll();
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "준비가 끝난 하위 작업이 이어 가 끝난다");
+        assertThat(runsOf(session)).isEqualTo(2);
+        assertThat(notices(origin)).as("하위 작업의 기다림은 대화에 알림 줄을 남기지 않는다").doesNotContain(WAITING);
+    }
+
+
+    /** 기본 비서에 붙었지만 반영을 기다려 아직 쓸 수 없는 플러그인을 만든다. */
+    private ConnectorBinding preparingPlugin() {
+        ConnectorCatalogTimes.expire();
+        when(catalog.readCatalog()).thenReturn(List.of(new ConnectorManifest(PLUGIN, "검사용 메모", "", List.of(), "list_notes", "notes", 2,
+            List.of(new ConnectorTool("list_notes", "READ", "none", null, null)))));
+        ConnectorConnection connection = ConnectorConnection.pending(dad.id(), PLUGIN, Instant.now());
+        connection.ready(Instant.now());
+        Agent chief = agents.findAll().stream().filter(agent -> agent.code().equals(CHIEF)).findFirst().orElseThrow();
+        ConnectorBinding binding = ConnectorBinding.pending(chief, connections.save(connection), "notes", Instant.now());
+        binding.scheduleApply(Instant.now().plus(Duration.ofHours(1)));
+        return bindings.save(binding);
+    }
+
+
+    private void change(ConnectorBinding binding, Consumer<ConnectorBinding> change) {
+        ConnectorBinding found = bindings.findById(binding.id()).orElseThrow();
+        change.accept(found);
+        bindings.save(found);
+    }
+
+
+    /** 플러그인이 준비 중일 때 사람이 마친 연결 카드다. */
+    private UUID finishedCard(AgentExecution origin) {
+        UUID card = insertConnection(origin.id(), origin.conversationId());
+        assertThat(buttons.close(dad, origin.conversationId(), card, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CONNECTED);
+        return card;
+    }
+
+
+    /** 연결 도구가 플러그인 연결을 부탁하며 남기는 모양의 열린 카드를 넣는다. 공개 번호를 돌려준다. */
+    private UUID insertConnection(Long executionId, Long conversationId) {
+        UUID publicId = UUID.randomUUID();
+        Instant at = Instant.now();
+        jdbc.update(
+            "INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision,"
+                + " passed, origin_execution_id, conversation_id, dedupe_key, args_sha256, args_json, created_at, expires_at,"
+                + " handoff_need, handoff_at)"
+                + " VALUES (?, ?, ?, ?, ?, ?, 'READ', 'ALLOWED', TRUE, ?, ?, ?, ?, ?, ?, ?, 'CONNECTION', ?)",
+            bytes(publicId), dad.id(), executions.findById(executionId).orElseThrow().agentId(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT,
+            ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), executionId, conversationId,
+            UUID.randomUUID().toString(), "0".repeat(64), ServiceConnectArgs.plugin(PLUGIN).json(), Timestamp.from(at),
+            Timestamp.from(at.plusSeconds(600)), Timestamp.from(at));
+        return publicId;
+    }
+
+
+    private void idle() throws Exception {
+        backgroundTasks.awaitIdle(Duration.ofSeconds(10));
+    }
+
+
+    private List<HermesRunCommand> resumed() {
+        return stub().received().stream().filter(command -> command.input().contains(FIRST_REQUEST)).toList();
+    }
+
+
+    private long runsOf(String session) {
+        return stub().received().stream().filter(command -> session.equals(command.sessionId())).count();
+    }
+
+
+    private String outcomeOf(UUID card) {
+        return jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE public_id = ?", String.class, bytes(card));
+    }
+
+
+    private List<String> notices(AgentExecution origin) {
+        return messages.findByConversationIdOrderByIdAsc(origin.conversationId()).stream()
+            .filter(message -> message.role() == MessageRole.SYSTEM).map(message -> message.content()).toList();
+    }
+}

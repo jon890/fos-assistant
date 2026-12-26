@@ -50,8 +50,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 대화에서 부탁한 사이트 연결이다(docs/features/connectors/chat-service-connection/design.md 의 「PR2 연결 도구」 전반 1~4).
  *
- * <p>같은 사용자와 사이트의 연결은 JVM 잠금 아래에서 하나씩 돈다. 열린 연결 카드가 있으면 새 탭을 열지 않고 그 카드를 다시 펼치며 {@code then} 은 참으로만
- * 바뀐다. 없으면 그 실행의 탭으로 열고, 옮겨 간 주소를 다시 판정한 뒤 로그인 화면이면 로그인 카드를 적는다. 사이트 이름은 서버가 정한다.
+ * <p>같은 사용자와 사이트의 연결은 JVM 잠금 아래에서 하나씩 돈다. 열린 연결 카드가 있으면 새 탭을 열지 않고 그 카드를 다시 펼친다.
+ * 없으면 그 실행의 탭으로 열고, 옮겨 간 주소를 다시 판정한 뒤 로그인 화면이면 로그인 카드를 적는다. 사이트 이름은 서버가 정한다.
  */
 @Slf4j
 @Service
@@ -81,7 +81,7 @@ class ServiceConnects implements ServiceConnectRequests {
 
 
     @Override
-    public Map<String, Object> connect(CurrentUser user, Long originExecutionId, String url, boolean then, boolean start, BiFunction<String, String, Optional<String>> shownCode) {
+    public Map<String, Object> connect(CurrentUser user, Long originExecutionId, String url, boolean start, BiFunction<String, String, Optional<String>> shownCode) {
         AgentExecution origin = executions.findById(originExecutionId)
             .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
         if (origin.conversationId() == null) {
@@ -98,8 +98,8 @@ class ServiceConnects implements ServiceConnectRequests {
             // 비서는 하위 작업의 카드도 다시 쓴다. 그 하위 작업이 아직 도는 중이면 카드를 바꿀 수 없어 연결이 실패하기 때문이다
             Optional<ConnectorAction> open = openCard(user, origin, args -> args.site().equals(site) && !args.forPlugin(),
                 card -> origin.subtaskId() == null || sameSubtask(origin, card));
-            Optional<Map<String, Object>> reopened = open.flatMap(card -> reopen(card, LOGIN_REQUESTED, then));
-            return reopened.orElseGet(() -> open(user, origin, url, site, then, start, shownCode));
+            Optional<Map<String, Object>> reopened = open.flatMap(card -> reopen(card, LOGIN_REQUESTED));
+            return reopened.orElseGet(() -> open(user, origin, url, site, start, shownCode));
         } finally {
             lock.unlock();
         }
@@ -107,7 +107,7 @@ class ServiceConnects implements ServiceConnectRequests {
 
 
     @Override
-    public Map<String, Object> connectPlugin(CurrentUser user, Long originExecutionId, String connectorId, boolean then) {
+    public Map<String, Object> connectPlugin(CurrentUser user, Long originExecutionId, String connectorId) {
         AgentExecution origin = executions.findById(originExecutionId)
             .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
         if (origin.conversationId() == null) {
@@ -125,8 +125,8 @@ class ServiceConnects implements ServiceConnectRequests {
         lock.lock();
         try {
             Optional<ConnectorAction> open = openCard(user, origin, args -> connectorId.equals(args.connector()), card -> sameSubtask(origin, card));
-            Optional<Map<String, Object>> reopened = open.flatMap(card -> reopen(card, CONNECTION_REQUESTED, then));
-            return named(reopened.orElseGet(() -> requestCard(user, origin, owner.get(), then)), owner.get());
+            Optional<Map<String, Object>> reopened = open.flatMap(card -> reopen(card, CONNECTION_REQUESTED));
+            return named(reopened.orElseGet(() -> requestCard(user, origin, owner.get())), owner.get());
         } finally {
             lock.unlock();
         }
@@ -144,7 +144,7 @@ class ServiceConnects implements ServiceConnectRequests {
      * 플러그인 연결 칸 카드의 줄을 적는다. 같은 실행과 플러그인이면 줄은 하나이고, 그 카드가 이미 닫혔으면 {@code closed} 다. 칸이 없는 플러그인의 로그인
      * 확인은 카드 API 가 이어 한다.
      */
-    private Map<String, Object> requestCard(CurrentUser user, AgentExecution origin, SiteOwner owner, boolean then) {
+    private Map<String, Object> requestCard(CurrentUser user, AgentExecution origin, SiteOwner owner) {
         String dedupeKey = Sha256.hex("fos-control-plane:" + ControlPlaneActions.SERVICE_CONNECT + ":" + user.id() + ":" + origin.id()
             + ":connector:" + owner.connectorId());
         Optional<ConnectorAction> existing = actions.findByDedupeKey(dedupeKey);
@@ -156,7 +156,7 @@ class ServiceConnects implements ServiceConnectRequests {
         }
         ConnectorAction written = transactions.execute(status -> {
             Instant now = clock.instant();
-            ServiceConnectArgs args = ServiceConnectArgs.plugin(owner.connectorId(), then);
+            ServiceConnectArgs args = ServiceConnectArgs.plugin(owner.connectorId());
             ConnectorAction action = ConnectorAction.decided(user.id(), ControlPlaneActions.CONNECTOR_ID, origin.agentId(), origin,
                 ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), ControlPlaneActions.SERVICE_CONNECT,
                 BrowserLoginRequester.DECISION, true, dedupeKey, Sha256.hex(args.json()), now);
@@ -197,22 +197,15 @@ class ServiceConnects implements ServiceConnectRequests {
 
 
     /**
-     * 열린 카드를 다시 펼친다. 줄을 잠그고 {@code then} 이 참으로 바뀌면 인자와 해시를 함께 고친다. 넘기기 시각을 새로 적어 웹이 그 카드를 새로 펼칠 카드로 보게
+     * 열린 카드를 다시 펼친다. 넘기기 시각을 새로 적어 웹이 그 카드를 새로 펼칠 카드로 보게
      * 하고, 늘 변경 사건을 낸다.
      */
-    private Optional<Map<String, Object>> reopen(ConnectorAction found, String resultStatus, boolean then) {
+    private Optional<Map<String, Object>> reopen(ConnectorAction found, String resultStatus) {
         ConnectorAction action = transactions.execute(status -> {
             ConnectorAction locked = actions.findByPublicIdForUpdate(found.publicId()).orElse(null);
             if (locked == null || locked.handoff() == null || locked.handoff().closedAt() != null) {
                 // 찾은 뒤 사람이 그 카드를 닫았다. 다시 펼칠 카드가 없으므로 새로 연다
                 return null;
-            }
-            ServiceConnectArgs args = ServiceConnectArgs.of(locked).orElseThrow();
-            if (then && !args.then()) {
-                ServiceConnectArgs next = args.withThen();
-                bodies.sealArgs(locked, next.json());
-                actions.saveAndFlush(locked);
-                actions.replaceArgsHash(locked.id(), Sha256.hex(next.json()));
             }
             actions.touchHandoff(locked.id(), clock.instant());
             signals.publishAfterCommit(List.of(locked));
@@ -228,7 +221,7 @@ class ServiceConnects implements ServiceConnectRequests {
     }
 
 
-    private Map<String, Object> open(CurrentUser user, AgentExecution origin, String url, String site, boolean then, boolean start,
+    private Map<String, Object> open(CurrentUser user, AgentExecution origin, String url, String site, boolean start,
         BiFunction<String, String, Optional<String>> shownCode) {
         var opened = tabs.navigate(BrowserTurnKeys.browser(origin), url, start);
         if (opened.isEmpty()) {
@@ -237,7 +230,7 @@ class ServiceConnects implements ServiceConnectRequests {
         String tab = opened.get().id();
         Optional<LoginPage> page = pages.settle(BrowserTurnKeys.browser(origin), tab);
         if (page.isPresent()) {
-            Optional<Map<String, Object>> moved = moved(user, origin, tab, page.get().url(), then);
+            Optional<Map<String, Object>> moved = moved(user, origin, tab, page.get().url());
             if (moved.isPresent()) {
                 return moved.get();
             }
@@ -247,19 +240,19 @@ class ServiceConnects implements ServiceConnectRequests {
         // 「PR9 비서의 로그인 알림」)
         var check = page.isEmpty() ? null : pages.screen(BrowserTurnKeys.browser(origin), origin.id(), origin.treeRootId(), tab, false);
         if (check == null || UNJUDGED.contains(check.verdict())) {
-            connectTabs.remember(user.id(), origin.id(), tab, site, then);
+            connectTabs.remember(user.id(), origin.id(), tab, site);
             body = status(SCREEN_UNJUDGED);
             shownCode.apply(tab, site).ifPresent(shown -> body.put("code", shown));
             log.info("service connect screen unjudged executionId={} verdict={}", origin.id(), check == null ? null : check.verdict());
         } else if (check.verdict() != ScreenVerdict.LOGIN) {
-            connectTabs.remember(user.id(), origin.id(), tab, site, then);
+            connectTabs.remember(user.id(), origin.id(), tab, site);
             body = status(NOT_LOGIN_PAGE);
         } else if (!check.https()) {
             body = status(INVALID_URL);
         } else {
             // 카드를 띄우면 그 탭을 지켜 더 읽지 못하므로 먼저 읽는다
             Optional<String> code = shownCode.apply(tab, site);
-            LoginCardResult requested = requester.requestConnect(user, origin, tab, site, then, check.siteBlocked());
+            LoginCardResult requested = requester.requestConnect(user, origin, tab, site, check.siteBlocked());
             body = status(requested.status());
             if (requested.cardId() != null) {
                 body.put(requested.is(BrowserLoginRequests.SITE_CHANGE_PENDING) ? "cardId" : "handoff_id", requested.cardId().toString());
@@ -267,7 +260,6 @@ class ServiceConnects implements ServiceConnectRequests {
             if (requested.is(LOGIN_REQUESTED)) {
                 code.ifPresent(shown -> body.put("code", shown));
             }
-            body.put("then", then);
         }
         body.put("tab_id", tab);
         body.put("site", site);
@@ -276,7 +268,7 @@ class ServiceConnects implements ServiceConnectRequests {
 
 
     /** 옮겨 간 주소가 공개 웹이 아니거나 플러그인이 맡으면 그 탭을 닫고 까닭이다. 맡는지 알 수 없으면 닫고 판정하지 못했다고 한다. */
-    private Optional<Map<String, Object>> moved(CurrentUser user, AgentExecution origin, String tab, String now, boolean then) {
+    private Optional<Map<String, Object>> moved(CurrentUser user, AgentExecution origin, String tab, String now) {
         Map<String, Object> body;
         try {
             BrowserTabControl.requireWebAddress(now);
@@ -284,7 +276,7 @@ class ServiceConnects implements ServiceConnectRequests {
             if (owner.isEmpty()) {
                 return Optional.empty();
             }
-            body = connectPlugin(user, origin.id(), owner.get().connectorId(), then);
+            body = connectPlugin(user, origin.id(), owner.get().connectorId());
         } catch (IllegalArgumentException ex) {
             body = status(INVALID_URL);
         } catch (RuntimeException ex) {

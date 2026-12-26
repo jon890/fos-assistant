@@ -1,7 +1,9 @@
 package com.bifos.assistant.connector;
 
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.nullable;
@@ -33,6 +35,7 @@ import com.bifos.assistant.connector.financial.application.ConnectorExecutionGua
 import com.bifos.assistant.connector.approval.application.ConnectorPolicyService;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorInstallResult;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorInstallSettled;
 import com.bifos.assistant.connector.connection.application.dto.ResyncOutcome;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
@@ -82,6 +85,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionException;
@@ -325,7 +329,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
 
 
     @Test
-    @DisplayName("서비스를 다시 만든 뒤에도 같은 시각의 새 시도만 적용하고 중복 결과를 버리며 연결 revision은 유지한다")
+    @DisplayName("서비스를 다시 만든 뒤에도 같은 시각의 새 시도만 적용해 준비가 끝났다고 한 번 알리고, 중복 결과를 버리며 연결 revision은 유지한다")
     void consumesCurrentAttemptOnceAcrossServiceRecreation() throws Exception {
         clock.set(Instant.parse("2026-10-11T00:00:00Z"));
         Target target = readyTarget();
@@ -333,13 +337,16 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
         ConnectorBindingAttempt second = capture(target);
         assertThat(first.attemptId()).isNotEqualTo(second.attemptId());
         assertThat(first.startedAt()).isEqualTo(second.startedAt());
-        ConnectorInstallAttempts recreated = new ConnectorInstallAttempts(bindings, agents, users, installs, access, transactions, new ConnectorExecutionGuard());
+        ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+        ConnectorInstallAttempts recreated = new ConnectorInstallAttempts(bindings, agents, users, installs, access, transactions, new ConnectorExecutionGuard(), events);
         assertThat(recreated.complete(first, READY)).isEmpty();
         assertThat(recreated.complete(second, READY)).contains(ResyncOutcome.READY);
         assertThat(recreated.complete(second, READY)).isEmpty();
         assertThat(observe(target.bindingId()).revision()).isEqualTo(second.connectionRevision());
         assertThat(bindings.findById(target.bindingId()).orElseThrow().status()).isEqualTo(BindingStatus.READY);
         assertThat(observe(target.bindingId()).attempt()).isNull();
+        // 적용한 결과 하나만 기다리던 연결 카드에 알린다
+        verify(events).publishEvent(any(ConnectorInstallSettled.class));
     }
 
 
@@ -377,7 +384,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
                 });
             }
         };
-        ConnectorInstallAttempts failed = new ConnectorInstallAttempts(bindings, agents, users, installs, access, failing, new ConnectorExecutionGuard());
+        ConnectorInstallAttempts failed = new ConnectorInstallAttempts(bindings, agents, users, installs, access, failing, new ConnectorExecutionGuard(), mock(ApplicationEventPublisher.class));
         assertThatThrownBy(() -> failed.complete(attempt, READY)).isInstanceOf(IllegalStateException.class);
         assertThat(observe(target.bindingId()).attempt()).isEqualTo(attempt.attemptId());
         assertThat(observe(target.bindingId()).status()).isEqualTo("PENDING");

@@ -1,5 +1,7 @@
 package com.bifos.assistant.chat.turn.application;
 
+import java.util.Optional;
+import com.bifos.assistant.chat.turn.application.port.WaitingConnectionsSource;
 import com.bifos.assistant.chat.turn.application.dto.OpenWork;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.turn.application.dto.WaitingAsk;
@@ -43,6 +45,7 @@ class OpenWorksInput {
     private final MidTurnSwitch midTurn;
     private final ObjectProvider<OpenWorksSource> works;
     private final WaitingAsksSource asks;
+    private final ObjectProvider<WaitingConnectionsSource> connections;
 
 
     /** 이 사용자의 turn 은 지침 끝의 기다리는 질문 구역 대신 이 구역을 받는다. */
@@ -69,6 +72,26 @@ class OpenWorksInput {
             return lead;
         }
         return section + "\n\n" + (lead.isEmpty() ? USER_MESSAGE_LABEL : lead);
+    }
+
+
+    /**
+     * 연결 준비를 기다리던 일이 있는 대화에 사용자가 글을 보냈으면 그 일을 맨 앞에 알린다. 글을 받으면 서버는 저절로 이어 가지 않으므로, 이어서 할지는 비서가 이번 글을 보고
+     * 정한다. 맡긴 일 구역과 달리 기능 스위치를 보지 않는다. 알릴 것이 없거나 읽지 못하면 그대로다.
+     */
+    String prependWaitingConnections(String lead, CurrentUser user, Long conversationId, TurnIntent intent) {
+        if (!(intent instanceof TurnIntent.Fresh)) {
+            return lead;
+        }
+        Optional<String> section;
+        try {
+            WaitingConnectionsSource source = connections.getIfAvailable();
+            section = source == null ? Optional.empty() : source.section(user, conversationId);
+        } catch (RuntimeException ex) {
+            log.warn("waiting connections skipped conversationId={} reason={}", conversationId, ex.getClass().getSimpleName());
+            return lead;
+        }
+        return section.map(text -> text + "\n\n" + (lead.isEmpty() ? MentionInputs.USER_MESSAGE_LABEL : lead)).orElse(lead);
     }
 
 

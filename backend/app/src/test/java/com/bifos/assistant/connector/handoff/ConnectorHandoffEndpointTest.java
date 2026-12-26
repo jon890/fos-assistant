@@ -330,11 +330,11 @@ class ConnectorHandoffEndpointTest {
     @DisplayName("닫힌 로그인 카드는 마침, 그만둠, 시간 지남을 사이트 이름과 함께 돌려주고, 카드 없이 이어 간 다시 로그인과 이어 가지 못한 닫기는 넣지 않는다")
     void listsClosedLoginResultsWithSiteName() {
         asOwner();
-        closedLogin("done", "{\"site\":\"naver.com\",\"then\":true}", HandoffOutcome.DONE);
-        closedLogin("stopped", "{\"site\":\"example.org\",\"then\":true}", HandoffOutcome.STOPPED);
+        closedLogin("done", "{\"site\":\"naver.com\"}", HandoffOutcome.DONE);
+        closedLogin("stopped", "{\"site\":\"example.org\"}", HandoffOutcome.STOPPED);
         closedLogin("expired", null, HandoffOutcome.LOGIN_EXPIRED);
-        closedLogin("relogged", "{\"site\":\"naver.com\",\"then\":true}", HandoffOutcome.RELOGGED);
-        closedLogin("unavailable", "{\"site\":\"naver.com\",\"then\":true}", HandoffOutcome.UNAVAILABLE);
+        closedLogin("relogged", "{\"site\":\"naver.com\"}", HandoffOutcome.RELOGGED);
+        closedLogin("unavailable", "{\"site\":\"naver.com\"}", HandoffOutcome.UNAVAILABLE);
 
         assertThat(controller.open(conversation.publicId(), true, false))
             .extracting(HandoffView::closedReason).containsExactly("LOGIN_EXPIRED");
@@ -968,18 +968,18 @@ class ConnectorHandoffEndpointTest {
 
 
     @Test
-    @DisplayName("연결만 부탁한 카드라도 서버가 로그인 마침을 확인하지 못하면 연결됐다고 남기지 않고 지금 닫기 규칙을 따르며, 이어 갈 일이 있으면 지금처럼 이어 간다")
+    @DisplayName("사이트 연결 카드는 서버가 로그인 마침을 확인하지 못하면 이어 갈 수 없다고 남기고, 확인하면 비서가 바로 이어 간다")
     void connectCardWithoutConfirmedLoginFollowsUsualRules() {
         doReturn(true).when(tabs).gone(any(), anyString(), any());
-        UUID only = connectCard(false);
-        UUID then = connectCard(true);
+        UUID unconfirmed = connectCard();
+        UUID confirmed = connectCard();
         asOwner();
 
-        assertThat(controller.close(conversation.publicId(), only, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
+        assertThat(controller.close(conversation.publicId(), unconfirmed, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
             .isEqualTo(HandoffCloseResult.UNAVAILABLE);
         stuckTabLoggedIn();
         // 서버가 같은 대화에서 이어 간다
-        assertThat(controller.close(conversation.publicId(), then, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
+        assertThat(controller.close(conversation.publicId(), confirmed, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
             .isEqualTo(HandoffCloseResult.RESUMED);
 
         assertThat(systemLines()).containsExactly("화면이 닫혀 이어 갈 수 없어요. 다시 맡겨 주세요.");
@@ -991,7 +991,7 @@ class ConnectorHandoffEndpointTest {
     void controlPlaneLoginCardsNameTheirSites() throws Exception {
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
         stuckTabLoggedIn();
-        UUID connect = controlPlaneLogin(ControlPlaneActions.SERVICE_CONNECT, new ServiceConnectArgs("timetreeapp.com", true).json(), "TAB9");
+        UUID connect = controlPlaneLogin(ControlPlaneActions.SERVICE_CONNECT, new ServiceConnectArgs("timetreeapp.com").json(), "TAB9");
         UUID login = controlPlaneLogin(ControlPlaneActions.BROWSER_LOGIN, null, "TAB8");
         doReturn(Optional.of("https://nid.naver.com/nidlogin.login")).when(tabs).url(any(), eq("TAB8"), any());
         asOwner();
@@ -1099,7 +1099,7 @@ class ConnectorHandoffEndpointTest {
             .build());
         questions.link(origin.id(), asked.id());
         ChatMessage before = messages.save(ChatMessage.fromAssistant(conversation.id(), "네이버에 로그인해 주세요.", origin.id(), NOW));
-        closedLogin("expired", "{\"site\":\"naver.com\",\"then\":true}", HandoffOutcome.LOGIN_EXPIRED);
+        closedLogin("expired", "{\"site\":\"naver.com\"}", HandoffOutcome.LOGIN_EXPIRED);
         jdbc.update("UPDATE connector_action SET origin_execution_id = ?, login_dispatch = 'REOPENABLE' WHERE conversation_id = ?",
             origin.id(), conversation.id());
         asOwner();
@@ -1158,20 +1158,20 @@ class ConnectorHandoffEndpointTest {
 
 
     @Test
-    @DisplayName("연결만 부탁한 카드를 다시 열면 비서가 로그인 카드 대신 같은 사이트의 연결 도구를 다시 부르라는 글을 받는다")
+    @DisplayName("연결 카드를 다시 열면 비서가 로그인 카드 대신 같은 사이트의 연결 도구를 다시 부르라는 글을 받는다")
     void reopensConnectCard() throws Exception {
         expiredAssistantLogin();
         UUID card = expiredCard().handoffId();
         jdbc.update("UPDATE connector_action SET tool_name = ?, hermes_tool = ? WHERE conversation_id = ?", ControlPlaneActions.SERVICE_CONNECT,
             ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), conversation.id());
-        transactions.executeWithoutResult(tx -> choiceBodies.sealArgs(loginCards.findByPublicId(card).orElseThrow(), "{\"site\":\"naver.com\",\"then\":false}"));
+        transactions.executeWithoutResult(tx -> choiceBodies.sealArgs(loginCards.findByPublicId(card).orElseThrow(), "{\"site\":\"naver.com\"}"));
         hermes.willReturn(completed("run-reopen-connect", "연결 카드를 다시 띄웠어요."));
 
         reopens.reopen(user(), conversation.id(), card);
         backgroundTasks.awaitIdle(Duration.ofSeconds(10));
 
         assertThat(hermes.received()).singleElement().satisfies(command -> assertThat(command.input())
-            .contains("service_connect 를 url=naver.com 의 로그인 주소, then=false").doesNotContain(LoginReopens.INSTRUCTION));
+            .contains("service_connect 를 url=naver.com 의 로그인 주소로 다시").doesNotContain(LoginReopens.INSTRUCTION));
     }
 
 
@@ -1269,8 +1269,8 @@ class ConnectorHandoffEndpointTest {
     @DisplayName("service_connect 가 적은 플러그인 연결 칸 카드는 인자의 플러그인 번호로 선언과 이름을 준다")
     void serviceConnectPluginCardReadsConnectorFromArgs() {
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
-        UUID card = controlPlaneLogin(ControlPlaneActions.SERVICE_CONNECT, ServiceConnectArgs.plugin("demo-token", false).json(), null);
-        jdbc.update("UPDATE connector_action SET handoff_need = 'CONNECTION' WHERE args_json = ?", ServiceConnectArgs.plugin("demo-token", false).json());
+        UUID card = controlPlaneLogin(ControlPlaneActions.SERVICE_CONNECT, ServiceConnectArgs.plugin("demo-token").json(), null);
+        jdbc.update("UPDATE connector_action SET handoff_need = 'CONNECTION' WHERE args_json = ?", ServiceConnectArgs.plugin("demo-token").json());
         asOwner();
 
         ConnectionCardView view = controller.connection(conversation.publicId(), card);
@@ -1285,8 +1285,8 @@ class ConnectorHandoffEndpointTest {
 
 
     /** 대화에서 부탁한 사이트 연결의 로그인 카드 줄이다. 암호화를 쓰지 않는 시험 설치라 인자는 원문 칸에 둔다. */
-    private UUID connectCard(boolean then) {
-        return controlPlaneLogin(ControlPlaneActions.SERVICE_CONNECT, new ServiceConnectArgs("timetreeapp.com", then).json(), "TAB9");
+    private UUID connectCard() {
+        return controlPlaneLogin(ControlPlaneActions.SERVICE_CONNECT, new ServiceConnectArgs("timetreeapp.com").json(), "TAB9");
     }
 
 
@@ -1295,7 +1295,7 @@ class ConnectorHandoffEndpointTest {
     void listsGuideAndSiteName() throws Exception {
         insertAction("root-g", "call-g", true, conversation.id());
         post(McpCallSigner.handoffBody(token, TOOL, "root-g", "root-g", "call-g", CODE, "login", "TAB1"));
-        UUID connect = controlPlaneLogin(ControlPlaneActions.SERVICE_CONNECT, new ServiceConnectArgs("timetreeapp.com", true).json(), "TAB9");
+        UUID connect = controlPlaneLogin(ControlPlaneActions.SERVICE_CONNECT, new ServiceConnectArgs("timetreeapp.com").json(), "TAB9");
         UUID login = controlPlaneLogin(ControlPlaneActions.BROWSER_LOGIN, null, "TAB8");
         UUID elsewhere = controlPlaneLogin(ControlPlaneActions.BROWSER_LOGIN, null, "TAB7");
         // 암호화가 꺼진 읽기 줄은 비서 글을 평문으로 둔다(키 번호 없음)

@@ -237,6 +237,8 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         // 그만두기는 이어 가는 실행이 없어 남긴 탭을 놓을 쪽이 없다. 닫으면서 함께 놓는다(DelegatedTaskStop 과 같다)
         rows.stream().filter(ConnectorSubtaskWaits::openHandoff)
             .forEach(action -> transactions.executeWithoutResult(status -> handoffs.abandon(action, true, HandoffOutcome.STOPPED)));
+        // 그만둔 일은 준비가 끝나도 이어 가지 않고 준비 실패도 알리지 않는다
+        rows.stream().filter(ConnectorSubtaskWaits::awaitingReady).forEach(action -> handoffs.endWaiting(action, HandoffOutcome.STOPPED));
         List<UUID> pending = rows.stream().filter(action -> action.status() == ActionStatus.PENDING).map(ConnectorAction::publicId).toList();
         if (!pending.isEmpty()) {
             transactions.executeWithoutResult(status -> approvals.refusePendingOfTask(userId, pending, false, clock.instant()));
@@ -308,6 +310,11 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
                 human = true;
                 continue;
             }
+            if (status == null && awaitingReady(action) && !action.publicId().equals(actions.waitingLogin(subtaskId))) {
+                // 사람은 연결을 마쳤고 서버가 플러그인을 쓸 준비를 기다린다. 다른 실행의 카드에서 로그인만 함께 기다리던 줄은 로그인이 끝났으므로 이어 간다
+                executing = true;
+                continue;
+            }
             if (status == null) {
                 handoffInput(action, subtaskId, since).ifPresent(inputs::add);
                 continue;
@@ -370,6 +377,11 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     }
 
 
+    private static boolean awaitingReady(ConnectorAction action) {
+        return action.handoff() != null && action.handoff().outcome() == HandoffOutcome.AWAITING_READY;
+    }
+
+
     /** 다시 하기 글이다. 손자 실행이 띄운 카드면 다시 실행되는 하위 작업 에이전트는 그 카드를 준비할 수 없으므로 카드를 띄운 담당에게 맡기게 한다. */
     private static String retryInput(PreparationHandoff found) {
         String own = RETRY + " 카드 번호: " + found.offerId();
@@ -388,14 +400,14 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
             // 막힌 주문서 준비의 「다시 하기」 다. 준비를 다시 시작하면 카드가 넘기기를 잊으므로 카드 번호를 찾지 못하면 번호 없이 준다
             return Optional.of(offerWaits.offerOfHandoff(subtaskId, action.id()).map(ConnectorSubtaskWaits::retryInput).orElse(RETRY));
         }
-        if (HandoffOutcome.continues(handoff.outcome()) && handoff.need() == HandoffNeed.LOGIN
+        if (HandoffOutcome.finished(handoff.outcome()) && handoff.need() == HandoffNeed.LOGIN
             && LoginCardDispatch.BLOCKED.equals(action.loginDispatch())) {
             return Optional.of(LOGIN_BLOCKED);
         }
         if (handoff.outcome() == HandoffOutcome.DONE_UNCONFIRMED) {
             return Optional.of(LOGIN_UNCONFIRMED);
         }
-        if (handoff.outcome() == HandoffOutcome.DONE) {
+        if (handoff.outcome() == HandoffOutcome.DONE || handoff.outcome() == HandoffOutcome.AWAITING_READY) {
             return Optional.of(handoff.need().done());
         }
         if (handoff.outcome() == HandoffOutcome.LOGIN_EXPIRED) {
@@ -403,7 +415,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
                 return Optional.empty();
             }
             return Optional.of(offerWaits.choiceReleased(subtaskId, handoff.at()) ? LoginReopens.CHOOSE_AGAIN
-                : LoginReopens.instruction(action, action.publicId().equals(actions.waitingLogin(subtaskId))));
+                : LoginReopens.instruction(action));
         }
         if (handoff.outcome() == HandoffOutcome.STOPPED && actions.droppedWithOtherConversation(action.id(), subtaskId)) {
             return Optional.of(SHARED_LOGIN_DROPPED);

@@ -123,7 +123,7 @@ public class LoginCardReopens {
 
     /** 같은 대화에서 카드가 있던 답을 이어 간다. 대화가 답하는 중이거나 배포 중이면 끝날 때까지 미룬다. */
     private void continueConversation(CurrentUser user, ConnectorAction card) {
-        var request = new LoginContinuationRequest(user, card.conversationId(), card.originExecutionId(), LoginReopens.instruction(card, false),
+        var request = new LoginContinuationRequest(user, card.conversationId(), card.originExecutionId(), LoginReopens.instruction(card),
             () -> move(card, LoginCardDispatch.REOPENING, LoginCardDispatch.REOPENED),
             () -> move(card, LoginCardDispatch.REOPENED, LoginCardDispatch.REOPENABLE));
         continuation.resumeWhenIdle(request, () -> giveBack(card));

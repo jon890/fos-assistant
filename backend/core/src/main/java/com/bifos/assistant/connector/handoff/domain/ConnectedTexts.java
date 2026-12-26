@@ -1,0 +1,43 @@
+package com.bifos.assistant.connector.handoff.domain;
+
+import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+
+/**
+ * 연결 카드를 마친 뒤의 글이다. 연결한 뒤 할 일이 있는지는 서버가 정하지 않고, 사용자의 처음 메시지를 비서에게 다시 주어 비서가 정하게 한다
+ * (docs/features/connectors/chat-service-connection/spec.md 의 REQ2).
+ */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+public final class ConnectedTexts {
+
+    /** 연결은 끝났고 플러그인을 쓸 준비가 남았을 때의 알림 줄이다. 걸리는 시간은 약속하지 않는다. */
+    public static final String WAITING = "연결됐어요. 준비가 끝나면 이어서 할게요.";
+
+    private static final String READ_AGAIN = "연결한 뒤 할 일은 사용자의 처음 메시지를 다시 읽고 정해 주세요. 그 메시지에 남은 일이 있거나 카드를 띄우며 이어서 하겠다고 알린 일이 있으면 지금 하고, "
+        + "없으면 연결됐고 이제 쓸 수 있다고만 짧게 답해 주세요. 신청, 게시, 구매, 삭제는 사용자의 메시지에 분명히 적힌 것만 해 주세요.";
+
+
+    /**
+     * 카드를 마친 뒤 비서에게 주는 글이다. 연결 카드가 아니면 그 종류의 마침 글 그대로다.
+     *
+     * @param site 글에서 그 일을 가리키는 이름
+     * @param firstRequest 그 일을 부탁한 사용자의 처음 메시지. 찾지 못했으면 비어 있고 비서가 앞 대화로 정한다
+     */
+    public static String resume(ConnectorAction action, String site, Optional<String> firstRequest) {
+        String done = action.handoff().need().doneFor(site);
+        if (action.handoff().need() != HandoffNeed.CONNECTION && ServiceConnectArgs.of(action).isEmpty()) {
+            return done;
+        }
+        return done + "\n\n" + READ_AGAIN + firstRequest.map(asked -> "\n\n[사용자의 처음 메시지]\n" + asked).orElse("");
+    }
+
+
+    /** 플러그인을 쓸 준비를 마치지 못했을 때의 알림 줄이다. */
+    public static String failed(String title) {
+        return title + " 을 쓸 준비를 마치지 못했어요. 외부 서비스 연결에서 다시 확인한 뒤 말씀해 주세요.";
+    }
+}

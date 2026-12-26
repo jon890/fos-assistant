@@ -60,25 +60,23 @@ public class McpServiceConnectTool {
 
 
     /**
-     * 인자는 {@code url} 이나 {@code connector_id} 하나와 {@code then}(선택, 불리언)이다. 둘 다 있거나 둘 다 없거나 다른 키가 있거나 모양이 틀리면 빈 값이고 인자
+     * 인자는 {@code url} 이나 {@code connector_id} 하나다. 둘 다 있거나 둘 다 없거나 다른 키가 있거나 모양이 틀리면 빈 값이고 인자
      * 오류다.
      */
     public static Optional<ServiceConnectRequest> requestOf(JsonNode arguments) {
         JsonNode url = arguments.get("url");
         JsonNode connector = arguments.get("connector_id");
-        JsonNode then = arguments.get("then");
         boolean onlyKnown = arguments.propertyNames().stream()
-            .allMatch(name -> "url".equals(name) || "connector_id".equals(name) || "then".equals(name));
-        if (!onlyKnown || then != null && !then.isBoolean() || url == null == (connector == null)) {
+            .allMatch(name -> "url".equals(name) || "connector_id".equals(name));
+        if (!onlyKnown || url == null == (connector == null)) {
             return Optional.empty();
         }
-        boolean thenValue = then != null && then.asBoolean();
         if (url != null) {
             return !url.isString() || url.asString().isBlank() || url.asString().length() > McpBrowserTabTools.MAX_URL ? Optional.empty()
-                : Optional.of(new ServiceConnectRequest(url.asString().strip(), thenValue));
+                : Optional.of(new ServiceConnectRequest(url.asString().strip()));
         }
         return !connector.isString() || connector.asString().isBlank() || connector.asString().length() > MAX_CONNECTOR_ID ? Optional.empty()
-            : Optional.of(ServiceConnectRequest.ofConnector(connector.asString().strip(), thenValue));
+            : Optional.of(ServiceConnectRequest.ofConnector(connector.asString().strip()));
     }
 
 
@@ -102,7 +100,7 @@ public class McpServiceConnectTool {
             return outOfScope.get();
         }
         if (request.connectorId() != null) {
-            return byConnector(caller, request.connectorId(), request.then());
+            return byConnector(caller, request.connectorId());
         }
         try {
             BrowserTabControl.requireWebAddress(request.url());
@@ -122,7 +120,7 @@ public class McpServiceConnectTool {
             return unavailable();
         }
         if (owner.isPresent()) {
-            return byConnector(caller, owner.get().connectorId(), request.then());
+            return byConnector(caller, owner.get().connectorId());
         }
         AgentControlStatus status = control.status(caller.user());
         if (!status.allowed()) {
@@ -142,7 +140,7 @@ public class McpServiceConnectTool {
         }
         Map<String, Object> body;
         try {
-            body = requests.connect(caller.user(), caller.originExecution().id(), request.url(), request.then(), access.canStart(caller),
+            body = requests.connect(caller.user(), caller.originExecution().id(), request.url(), access.canStart(caller),
                 (tab, site) -> shownCodes.read(caller, tab, site));
         } catch (BrowserNavigationException ex) {
             if ("site_refused".equals(ex.code()) || "site_refused_screen".equals(ex.code())) {
@@ -186,10 +184,10 @@ public class McpServiceConnectTool {
 
 
     /** 플러그인 번호로 연결 칸 카드를 청한다. 브라우저를 열지 않으므로 스위치를 보지 않는다(스펙 DECISION60). */
-    private Map<String, Object> byConnector(McpCaller caller, String connectorId, boolean then) {
+    private Map<String, Object> byConnector(McpCaller caller, String connectorId) {
         Map<String, Object> body;
         try {
-            body = requests.connectPlugin(caller.user(), caller.originExecution().id(), connectorId, then);
+            body = requests.connectPlugin(caller.user(), caller.originExecution().id(), connectorId);
         } catch (RuntimeException ex) {
             log.warn("service connect plugin failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return unavailable();
@@ -208,14 +206,12 @@ public class McpServiceConnectTool {
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }
             case ServiceConnectRequests.LOGIN_REQUESTED -> {
-                shown.put("message", "대화에 로그인 카드를 띄웠다. " + (body.containsKey("code") ? BrowserShownCodes.TELL : "") + "사용자가 카드에서 로그인을 마치면 연결이 끝나고, 함께 부탁한 일이 있으면 이어 가라는 메시지가 온다. "
+                shown.put("message", "대화에 로그인 카드를 띄웠다. " + (body.containsKey("code") ? BrowserShownCodes.TELL : "") + "사용자가 카드에서 로그인을 마치면 이어 가라는 메시지가 온다. "
                     + "그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 카드에서 로그인해 달라고 알리고 " + NOT_DONE);
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }
             case ServiceConnectRequests.RELOGGED -> {
-                shown.put("message", Boolean.TRUE.equals(body.get("then"))
-                    ? "저장한 로그인으로 다시 로그인했다. 함께 부탁한 일을 그 화면에서 이어 간다."
-                    : "저장한 로그인으로 다시 로그인해 연결됐다. 대화에 연결 알림 줄을 남겼으니 짧게 맡길 일을 물어본다.");
+                shown.put("message", "저장한 로그인으로 다시 로그인해 연결됐다. 사용자의 메시지에 연결한 뒤 할 일이 있으면 그 화면에서 이어서 하고, 없으면 연결됐다고만 짧게 답한다.");
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }
             case ServiceConnectRequests.NOT_LOGIN_PAGE -> {
@@ -232,7 +228,7 @@ public class McpServiceConnectTool {
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }
             case ServiceConnectRequests.CONNECTION_REQUESTED -> {
-                shown.put("message", "대화에 「" + body.get("title") + "」 연결 카드를 띄웠다. 사용자가 카드에서 연결을 마치면 연결이 끝나고, 함께 부탁한 일이 있으면 "
+                shown.put("message", "대화에 「" + body.get("title") + "」 연결 카드를 띄웠다. 사용자가 카드에서 연결을 마치고 쓸 준비가 끝나면 "
                     + "이어 가라는 메시지가 온다. 그 전에는 카드에서 연결해 달라고 알리고 " + NOT_DONE);
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }
@@ -290,16 +286,16 @@ public class McpServiceConnectTool {
         schema.put("additionalProperties", false);
         schema.put("properties", Map.of(
             "url", Map.of("type", "string", "minLength", 1, "maxLength", McpBrowserTabTools.MAX_URL),
-            "connector_id", Map.of("type", "string", "minLength", 1, "maxLength", MAX_CONNECTOR_ID),
-            "then", Map.of("type", "boolean")));
+            "connector_id", Map.of("type", "string", "minLength", 1, "maxLength", MAX_CONNECTOR_ID)));
         schema.put("oneOf", List.of(Map.of("required", List.of("url")), Map.of("required", List.of("connector_id"))));
         return Map.of("name", NAME, "description",
             "사용자가 서비스를 연결해 달라고 하면 이 도구로 연결을 시작한다. connector_list 에 있는 플러그인은 그 번호(connector_id)로 부르면 대화에 연결 카드를 띄운다"
                 + "(이미 연결돼 있으면 카드 없이 알린다). 목록에 없는 서비스(「TimeTree 연결해 줘」)는 그 서비스의 공식 웹 주소(url)로 부른다. url 과 connector_id 는 하나만 준다. "
-                + "연결과 함께 부탁한 일이 있거나(「연결하고 일정 보여 줘」) 앞 대화와 기억, 작업 지식으로 하려는 일이 분명하면 then 을 true 로 준다. 사용자 요청의 업체나 서비스와 주소가 맞는지 확인한다. 특히 어느 매장인지 확인하지 못했거나 공용 앱 주소만 찾았으면 이 도구를 부르지 않고 해당 매장의 공식 웹 주소를 먼저 묻는다. "
+                + "사용자 요청의 업체나 서비스와 주소가 맞는지 확인한다. 특히 어느 매장인지 확인하지 못했거나 공용 앱 주소만 찾았으면 이 도구를 부르지 않고 해당 매장의 공식 웹 주소를 먼저 묻는다. "
                 + "주소를 플러그인이 맡는 사이트면 브라우저를 열지 않고 그 플러그인의 연결 카드를 띄운다(connection_requested). 아니면 「내 브라우저」 화면에서 열어 로그인 화면이면 "
                 + "대화에 로그인 카드를 띄운다(login_requested). site_change_pending 이면 사용자가 사이트를 고를 때까지 기다린다. 로그인 화면이 아니면 not_login_page 를 주므로 지금 화면을 읽어 로그인 주소를 찾아 다시 부른다. "
                 + "screen_unjudged 면 로그인 화면인지 판단하지 못한 것이므로 지금 화면을 읽고 로그인 화면이면 browser_login_needed 를 바로 부르고, 이미 로그인된 화면이면 그 화면에서 일을 이어 간다. "
+                + "연결이 끝나면 서버가 사용자의 처음 메시지와 함께 이어 가라고 알리므로 연결한 뒤 할 일은 따로 적지 않는다. "
                 + "아이디와 비밀번호를 묻거나 인자로 넣지 않는다. 사용자가 카드에서 넣는다. 카드가 떴으면 연결했다고 말하지 않는다. "
                 + "isError 면 message 의 까닭을 알리고 link 가 있으면 그대로 마크다운 링크로 붙인다.",
             "inputSchema", schema);

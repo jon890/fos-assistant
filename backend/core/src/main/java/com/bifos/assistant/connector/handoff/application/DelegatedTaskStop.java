@@ -205,6 +205,12 @@ public class DelegatedTaskStop implements OpenWorksSource {
         }
         int closed = 0;
         for (TaskActionRow row : rows) {
+            if (row.outcome() == HandoffOutcome.AWAITING_READY) {
+                // 연결은 마쳤고 준비가 끝나기를 기다리던 일이다. 그만두면 준비가 끝나도 이어 가지 않는다
+                closed += handoffRows.findByPublicId(row.publicId()).filter(action -> Objects.equals(action.userId(), user.id()))
+                    .filter(action -> handoffs.endWaiting(action, HandoffOutcome.STOPPED)).isPresent() ? 1 : 0;
+                continue;
+            }
             if (!row.openHandoff()) {
                 continue;
             }

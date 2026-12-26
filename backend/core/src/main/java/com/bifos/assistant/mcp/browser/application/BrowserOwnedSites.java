@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
 /**
  * 브라우저 도구가 열거나 읽으려는 주소를 플러그인이 맡으면 거절한다(docs/features/connectors/chat-service-connection/design.md 의 「PR2 맡는 사이트」).
  *
- * <p>연결이 있으면 그 플러그인 도구로 하라고 알리고, 연결이 없거나 쓸 수 없으면 Control Plane 이 그 플러그인의 연결 칸 카드를 {@code then} 참으로 직접 띄운다.
+ * <p>연결이 있으면 그 플러그인 도구로 하라고 알리고, 연결이 없거나 쓸 수 없으면 Control Plane 이 그 플러그인의 연결 칸 카드를 직접 띄운다.
  * 맡는지 판정하지 못하면 열거나 읽지 않는다. 실패 글에 주소를 넣지 않는다.
  */
 @Slf4j
@@ -129,7 +129,7 @@ public class BrowserOwnedSites {
         Map<String, Object> body = body(owner, false);
         String card;
         try {
-            card = String.valueOf(requests.connectPlugin(caller.user(), caller.originExecution().id(), owner.connectorId(), true).get("status"));
+            card = String.valueOf(requests.connectPlugin(caller.user(), caller.originExecution().id(), owner.connectorId()).get("status"));
         } catch (RuntimeException ex) {
             log.warn("browser owned site card failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             card = McpToolService.temporaryFailure(ex) ? ServiceConnectRequests.UNAVAILABLE : "";

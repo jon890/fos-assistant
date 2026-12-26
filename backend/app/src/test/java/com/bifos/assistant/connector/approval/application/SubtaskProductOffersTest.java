@@ -366,7 +366,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     private UUID openLogin(AgentExecution origin, String site) {
         String key = Sha256.hex(UUID.randomUUID().toString());
         UUID publicId = UUID.randomUUID();
-        String args = new ServiceConnectArgs(site, true).json();
+        String args = new ServiceConnectArgs(site).json();
         Timestamp now = Timestamp.from(clock.instant());
         jdbc.update("insert into connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision, passed,"
             + " origin_execution_id, conversation_id, dedupe_key, args_json, args_sha256, created_at, handoff_need, handoff_tab, handoff_at)"
