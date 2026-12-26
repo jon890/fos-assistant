@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.image.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
 import com.bifos.assistant.chat.artifact.application.LinkImageService;
@@ -45,7 +46,6 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class ImageSourceService {
     /** 호출 맥락을 서명할 때 넣는 도구 이름이다. fos-ctx 가 이 이름으로 맥락을 만든다. */
-    public static final String TOOL = "image_generate";
     /** 바꾸지 않고 그대로 내는 코드다. 링크의 까닭은 모델이 사용자에게 알릴 수 있게 나눠 둔다. */
     private static final Set<ErrorCode> PASS_THROUGH = Set.of(
         ErrorCode.IMAGE_SOURCE_UNKNOWN,
@@ -73,7 +73,7 @@ public class ImageSourceService {
         if (body == null || !body.isObject()) {
             throw new ApiException(ErrorCode.MCP_CALL_CONTEXT_INVALID, "call context is invalid");
         }
-        McpCaller caller = callers.resolve(principal, TOOL, body.get("_fos_ctx"));
+        McpCaller caller = callers.resolve(principal, McpToolName.IMAGE_GENERATE, body.get("_fos_ctx"));
         AgentExecution origin = caller.originExecution();
         if (origin.conversationId() == null) {
             log.warn("그림 바탕 받기를 거절했다 reason={} executionId={}", "대화가 없는 실행이다", origin.id());

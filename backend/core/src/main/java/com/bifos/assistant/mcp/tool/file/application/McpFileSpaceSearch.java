@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.file.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.chat.artifact.application.dto.VaultListKind;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.domain.McpTool;
@@ -41,7 +42,6 @@ import lombok.extern.slf4j.Slf4j;
 public class McpFileSpaceSearch {
     private final RunRetryBudget retries = new RunRetryBudget();
 
-    public static final String NAME = "file_space_search";
     /** 한 번에 주는 파일 수다. 더 있으면 {@code more} 가 참이다. 넘기는 cursor 는 두지 않는다(설계 DECISION19). */
     static final int LIMIT = 20;
     static final String LINK_PREFIX = "/files?item=";
@@ -56,7 +56,7 @@ public class McpFileSpaceSearch {
     private final ServiceTimeProperties serviceTime;
 
 
-    @McpTool(name = NAME, order = 250, lead = "Search the user file space (my files) by words, kind, or date.", rules = McpToolRule.RETRYABLE)
+    @McpTool(name = McpToolName.FILE_SPACE_SEARCH, order = 250, lead = "Search the user file space (my files) by words, kind, or date.", rules = McpToolRule.RETRYABLE)
     public McpToolResult search(McpCaller caller, FileSpaceSearchArguments arguments) {
         Long userId = caller.user().id();
         if (!allowed(agents, caller)) {
@@ -76,7 +76,7 @@ public class McpFileSpaceSearch {
                 "file space search failed userId={} executionId={} exceptionClass={}", userId, caller.executionId(),
                 ex.getClass().getSimpleName());
             if (RetryFailure.temporary(ex)) {
-                return RetryFailure.server(retries, caller, NAME, RetryFailure.Status.FILE_UNAVAILABLE);
+                return RetryFailure.server(retries, caller, McpToolName.FILE_SPACE_SEARCH, RetryFailure.Status.FILE_UNAVAILABLE);
             }
             return failed(FileSpaceFailure.Status.UNAVAILABLE, UNAVAILABLE, "잠시 뒤 다시 찾아 달라고 사용자에게 알린다");
         }
