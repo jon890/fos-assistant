@@ -220,7 +220,8 @@ class MemorySecretsTest {
 
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"회원번호 1234567890 1588-9999", "회원번호 1234567890 35000원", "회원번호 1234567890 2026년 가입"})
+    @ValueSource(strings = {"회원번호 1234567890 1588-9999", "회원번호 1234567890 35000원", "회원번호 1234567890 2026년 가입",
+        "회원번호 1234 5678 9012 12월 만료", "회원번호 1234 5678 9012 27000원"})
     @DisplayName("회원번호 뒤에 대표전화나 금액, 연도가 이어져도 기억을 남긴다")
     void keepsNamedNumberBeforeShortNumber(String content) {
         assertThat(MemorySecrets.redactFields("우체국 2026-12-26 10:30 방문", content, null)).containsExactly("우체국 [지움] 방문", content, null);
@@ -234,6 +235,7 @@ class MemorySecretsTest {
             .containsExactly("우체국 [지움] 방문", "회원번호 1234 5678 9012 3456", null);
         assertThat(MemorySecrets.redactFields("우체국 2026-12-26 10:30 방문", "회원번호 1234 1101-23-456789", null)).isEmpty();
         assertThat(MemorySecrets.redactFields("우체국 2026-12-26 10:30 방문", "회원번호 1234 1101 23 456789", null)).isEmpty();
+        assertThat(MemorySecrets.redactFields("우체국 2026-12-26 10:30 방문", "회원번호 1234 1101 2345 67", null)).isEmpty();
         assertThat(MemorySecrets.redactFields("우체국 2026-12-26 10:30 방문", "회원번호 1234\n1101 2345 6789", null)).isEmpty();
         assertThat(MemorySecrets.redact("농협 주문번호 4545 8147 7708 - 2020.02.07 09:49, 041898138544")).doesNotContain("041898138544");
     }

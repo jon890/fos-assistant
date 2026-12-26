@@ -64,6 +64,8 @@ public final class MemorySecrets {
     private static final Pattern OTHER_NUMBER_NAME = Pattern.compile("(?:(?:회원|고객|등기|접수|주문|예약|송장)\\s?번호|송장)(?:는|은|이|가)?\\s*[:=]?\\s*$");
     /** 이름이 미치는 번호의 가장 긴 자릿수다. 덩어리가 더 길면 두 번호를 이어 쓴 것으로 본다. */
     private static final int NAMED_DIGITS_MAX = 16;
+    /** 숫자 바로 뒤에 붙어 날짜, 시각, 금액, 수량임을 알리는 단위다. */
+    private static final Pattern UNIT = Pattern.compile("[년월일시분원개명]");
     private static final int ACCOUNT_DIGITS_MIN = 10;
     private static final int ACCOUNT_WINDOW = 15;
     private static final int PHONE_GROUPS_MAX = 3;
@@ -374,7 +376,7 @@ public final class MemorySecrets {
 
     /**
      * `1234 5678 9012` 처럼 한 번호를 공백 한 칸으로 고르게 나눠 쓴 묶음의 수다. 첫 묶음만으로 번호가 되거나, 다음 묶음에 하이픈이나 점이 붙어 다른 번호의 앞자리면 거기서 멈춘다. 멈춘
-     * 자리 뒤에 날짜가 아닌 짧은 묶음이 공백 한 칸으로 이어지면 계좌의 앞 묶음을 넣었을 수 있어 첫 묶음만 센다.
+     * 자리 뒤에 날짜나 단위를 붙인 수가 아닌 짧은 묶음이 공백 한 칸으로 이어지면 계좌의 앞 묶음을 넣었을 수 있어 첫 묶음만 센다.
      */
     private static int evenGroups(String text, List<MatchResult> run) {
         int width = run.getFirst().group().length();
@@ -390,7 +392,8 @@ public final class MemorySecrets {
         }
         List<MatchResult> next = run.subList(count, run.size());
         boolean date = withoutLeadingDate(text, next).size() < next.size();
-        return !date && length(next) < ACCOUNT_DIGITS_MIN ? 1 : count;
+        boolean counted = next.size() == 1 && UNIT.matcher(text).region(next.getFirst().end(), text.length()).lookingAt();
+        return !date && !counted && length(next) < ACCOUNT_DIGITS_MIN ? 1 : count;
     }
 
 
