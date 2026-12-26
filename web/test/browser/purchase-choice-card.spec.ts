@@ -2197,6 +2197,60 @@ const showtime = (group: string, time: string, available = true) => ({
   slotLabel: time,
 });
 
+test("한 묶음에 영화나 상영관이 여럿이면 단추에서 구분되고, 360px 폭에서도 긴 이름이 넘치지 않는다 @both", async ({
+  page,
+}) => {
+  const group = "극장 A, 화요일";
+  const long = "아주긴합성영화이름".repeat(6);
+  const hall = "14:30 SYNTHETICPREMIUMLASERHALL".padEnd(70, "X");
+  const candidates = [
+    { ...showtime(group, "14:30 1관"), title: "합성 영화" },
+    { ...showtime(group, "14:30 2관"), title: "다른 영화" },
+    { ...showtime(group, hall), title: long },
+    showtime("극장 B, 화요일", "14:30 1관"),
+    showtime("극장 B, 화요일", "14:30 2관"),
+  ];
+  await openWith(page, [offer(choice({ candidates, quantity: 2 }))]);
+  const card = page.getByTestId("purchase-choice-card");
+  for (const name of [
+    "합성 영화 14:30 1관",
+    "다른 영화 14:30 2관",
+    `${long} ${hall}`,
+    "14:30 1관",
+    "14:30 2관",
+  ])
+    await expect(card.getByRole("button", { name, exact: true })).toHaveCount(
+      1,
+    );
+  await expect(
+    card
+      .getByTestId("purchase-choice-showtimes")
+      .nth(1)
+      .getByTestId("purchase-choice-showtime-name"),
+  ).toHaveCount(0);
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 360, height: size.height });
+  expect(
+    await card.evaluate((element) => {
+      const spills = (node: Element) =>
+        node.scrollWidth > node.clientWidth ||
+        node.scrollHeight > node.clientHeight + 1;
+      return {
+        page: document.documentElement.scrollWidth > window.innerWidth,
+        card: element.scrollWidth > element.clientWidth,
+        buttons: [
+          ...element.querySelectorAll(
+            '[data-testid="purchase-choice-showtime"]',
+          ),
+        ].filter(spills).length,
+      };
+    }),
+  ).toEqual({ page: false, card: false, buttons: 0 });
+  expect(
+    await touchProblems(page, '[data-testid="purchase-choice-card"]'),
+  ).toEqual([]);
+});
+
 test("금액을 모르는 회차는 묶음마다 시간 단추로 보이고, 골라도 결제 단추 없이 자리와 금액을 찾는다 @both", async ({
   page,
 }) => {

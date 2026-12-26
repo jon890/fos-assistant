@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import {
   showtimeGroups,
+  showtimeNames,
   type ChoiceCandidate,
   type LastChoice,
 } from "@/lib/last-choice";
@@ -22,39 +23,52 @@ export function ShowtimeGroups({
   disabled: boolean;
   onPick: (candidate: ChoiceCandidate) => void;
 }) {
-  return showtimeGroups(choice.candidates).map((group) => (
-    <fieldset
-      key={group.name}
-      className="min-w-0 space-y-1.5 rounded-md border border-border p-2.5"
-      data-testid="purchase-choice-showtimes"
-    >
-      <legend className="sr-only">{group.name}</legend>
-      <p className="text-sm break-words" aria-hidden="true">
-        {group.name}
-      </p>
-      <p className="text-xs text-muted-foreground">
-        금액은 자리를 고르면 알려 드려요
-      </p>
-      <div className="flex flex-wrap gap-2">
-        {group.times.map((row) => (
-          <Button
-            key={row.id}
-            type="button"
-            variant="outline"
-            size="sm"
-            className="min-h-11 max-w-full whitespace-normal"
-            aria-pressed={row.id === choice.candidateId}
-            disabled={disabled || !row.available}
-            data-testid="purchase-choice-showtime"
-            onClick={() => onPick(row)}
-          >
-            {row.slotLabel}
-            {row.available ? null : " 선택 불가"}
-          </Button>
-        ))}
-      </div>
-    </fieldset>
-  ));
+  return showtimeGroups(choice.candidates).map((group) => {
+    const names = showtimeNames(group.times);
+    return (
+      <fieldset
+        key={group.name}
+        className="min-w-0 space-y-1.5 rounded-md border border-border p-2.5"
+        data-testid="purchase-choice-showtimes"
+      >
+        <legend className="sr-only">{group.name}</legend>
+        <p className="text-sm break-words" aria-hidden="true">
+          {group.name}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          금액은 자리를 고르면 알려 드려요
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {group.times.map((row) => (
+            <Button
+              key={row.id}
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-auto min-h-11 max-w-full whitespace-normal wrap-anywhere"
+              aria-pressed={row.id === choice.candidateId}
+              disabled={disabled || !row.available}
+              data-testid="purchase-choice-showtime"
+              onClick={() => onPick(row)}
+            >
+              <span className="min-w-0">
+                {names.has(row.id) ? (
+                  <span
+                    className="block text-xs text-muted-foreground"
+                    data-testid="purchase-choice-showtime-name"
+                  >
+                    {names.get(row.id)}{" "}
+                  </span>
+                ) : null}
+                {row.slotLabel}
+                {row.available ? null : " 선택 불가"}
+              </span>
+            </Button>
+          ))}
+        </div>
+      </fieldset>
+    );
+  });
 }
 
 /** 고른 회차의 자리와 금액을 읽지 못했을 때다. 까닭과 다시 읽는 단추만 두고 결제 단추는 두지 않는다 */

@@ -16,3 +16,20 @@ export function showtimeGroups(candidates: readonly ChoiceCandidate[]) {
   }
   return [...groups].map(([name, times]) => ({ name, times }));
 }
+
+/** 후보 이름에서 단추에 이미 쓰는 `slotLabel` 의 낱말을 뺀다. 비서가 이름에 시각까지 적으면 같은 영화도 회차마다 이름이 달라진다 */
+function nameBesideSlot(row: ChoiceCandidate): string {
+  const words = (value: string) => value.split(/\s+/).filter(Boolean);
+  const bare = (word: string) => word.replace(/^[([,·]+|[)\],·]+$/g, "");
+  const slot = new Set(words(row.slotLabel ?? "").map(bare));
+  const rest = words(row.title).filter((word) => !slot.has(bare(word)));
+  return rest.length > 0 ? rest.join(" ") : row.title;
+}
+
+/** 묶음 안에 이름이 다른 회차가 있을 때만 단추에 함께 보일 이름을 후보 번호별로 준다. 모두 같은 영화면 비어 있다 */
+export function showtimeNames(
+  times: readonly ChoiceCandidate[],
+): ReadonlyMap<string, string> {
+  const names = new Map(times.map((row) => [row.id, nameBesideSlot(row)]));
+  return new Set(names.values()).size > 1 ? names : new Map();
+}

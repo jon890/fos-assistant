@@ -20,6 +20,7 @@ import {
   safePreviewBody,
   selectableOption,
   showtimeGroups,
+  showtimeNames,
   type ChoiceCandidate,
   type LastChoice,
 } from "../../src/lib/last-choice.ts";
@@ -590,6 +591,31 @@ test("금액을 모르는 회차는 합계와 예산에서 빠지고 묶음 이�
       ["극장 A, 화요일", ["t1", "t3"]],
       ["극장 B, 화요일", ["t2"]],
     ],
+  );
+});
+
+test("한 묶음에 영화가 둘 이상일 때만 이름을 주고, 이름에 적힌 시각은 다른 영화로 보지 않는다", () => {
+  const names = (...rows: Record<string, unknown>[]) => [
+    ...showtimeNames(
+      rows.map((row, index) => ({
+        ...(showtime({ id: `t${index}`, ...row }) as ChoiceCandidate),
+      })),
+    ).values(),
+  ];
+  assert.deepEqual(
+    names({}, { title: "합성 영화 (11:50)", slotLabel: "11:50" }),
+    [],
+  );
+  assert.deepEqual(
+    names(
+      { slotLabel: "09:20 1관" },
+      { title: "합성 영화 2관 09:20", slotLabel: "09:20 2관" },
+    ),
+    [],
+  );
+  assert.deepEqual(
+    names({}, { title: "다른 영화 11:50", slotLabel: "11:50" }),
+    ["합성 영화", "다른 영화"],
   );
 });
 

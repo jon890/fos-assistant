@@ -47,7 +47,11 @@ export {
   commitLabel,
   pointsOver,
 } from "./last-choice/commit.ts";
-export { showtimeGroups, unpriced } from "./last-choice/showtimes.ts";
+export {
+  showtimeGroups,
+  showtimeNames,
+  unpriced,
+} from "./last-choice/showtimes.ts";
 export { won } from "./last-choice/won.ts";
 export { safeLastChoice } from "./last-choice/read-choice.ts";
 export {
