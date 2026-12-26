@@ -174,7 +174,7 @@ public class ChatService {
         TurnHandle handle = chatTurnRouting.openTurn(user, routed);
         try {
             // 질문을 저장하면 카드가 답한 것이 되므로 그 전에 본다. 같은 카드를 두 창에서 눌러도 하나만 통과하게 잠금 안에서 본다
-            List<Long> followed = cardAnswers.executionOf(routed.conversation().id(), askMessageId, text).map(List::of).orElse(List.of());
+            List<Long> followed = cardAnswers.executionOf(routed.conversation().id(), askMessageId, reply == null ? null : reply.messageId(), text).map(List::of).orElse(List.of());
             TurnIntent intent = (pressed == null ? fresh : fresh.withParts(pressed)).withFollowed(followed);
             ChatTurn turn = chatTurnRunner.runTurn(user, routed, text, intent, onEvent, true, handle);
             onEvent.accept(ChatEvent.ended(turn));

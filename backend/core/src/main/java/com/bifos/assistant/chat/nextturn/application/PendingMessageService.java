@@ -30,6 +30,7 @@ import java.time.Instant;
 import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -127,8 +128,11 @@ public class PendingMessageService {
     public PendingQueue enqueue(CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId,
         PlanEdit planEdit, TextSource source, Long originExecutionId, Long askMessageId) {
         if (source == TextSource.PERSON) {
-            Followed followed = Followed.of(cardAnswers.executionOf(access.requireOwn(user, conversationId).id(), askMessageId, text).orElse(null));
-            return afterAppend(append(user, conversationId, text, steerRequested, replyMessageId, null, planEdit, TextSource.PERSON, null, false, followed));
+            Long id = access.requireOwn(user, conversationId).id();
+            // 카드의 답은 입력창 글이 아니라 도는 답에 끼우지 않는다. 끼운 글은 카드를 답한 것으로 만들지 않아 같은 카드가 다시 통과한다
+            return afterAppend(append(user, conversationId, text, steerRequested && askMessageId == null, replyMessageId, null, planEdit,
+                TextSource.PERSON, null, false,
+                queue -> Followed.of(cardAnswers.executionOf(id, askMessageId, replyMessageId, text, queue).orElse(null))));
         }
         // 화면이 보낸 실행 번호는 확인한 것이 아니라 잇는 실행으로 적지 않는다
         return enqueuePressed(user, conversationId, text, source, originExecutionId, false, Followed.NONE);
@@ -149,13 +153,13 @@ public class PendingMessageService {
     /** 단추가 만든 글은 사람이 쓴 말이 아니라 끼워 넣거나 의도를 판단하지 않는다. */
     private PendingQueue enqueuePressed(CurrentUser user, Long conversationId, String text, TextSource source, Long originExecutionId, boolean evaluation,
         Followed followed) {
-        return afterAppend(append(user, conversationId, text, false, null, null, PlanEdit.NONE, source, originExecutionId, evaluation, followed));
+        return afterAppend(append(user, conversationId, text, false, null, null, PlanEdit.NONE, source, originExecutionId, evaluation, queue -> followed));
     }
 
 
     /** 품질 평가가 답 중에 보내는 글을 사람이 입력창에 쓴 글과 같은 길로 더한다. 다음 차례로 가도 평가로 남는다. */
     public PendingQueue enqueueEvaluation(CurrentUser user, Long conversationId, String text) {
-        return afterAppend(append(user, conversationId, text, true, null, null, PlanEdit.NONE, TextSource.PERSON, null, true, Followed.NONE));
+        return afterAppend(append(user, conversationId, text, true, null, null, PlanEdit.NONE, TextSource.PERSON, null, true, queue -> Followed.NONE));
     }
 
 
@@ -173,7 +177,7 @@ public class PendingMessageService {
     private PendingQueue enqueue(
         CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, ResumeRef resume,
         PlanEdit planEdit) {
-        PendingAppend appended = append(user, conversationId, text, steerRequested, replyMessageId, resume, planEdit, TextSource.PERSON, null, false, Followed.NONE);
+        PendingAppend appended = append(user, conversationId, text, steerRequested, replyMessageId, resume, planEdit, TextSource.PERSON, null, false, queue -> Followed.NONE);
         return resume == null ? afterAppend(appended) : afterResumeAppended(appended);
     }
 
@@ -191,7 +195,7 @@ public class PendingMessageService {
      */
     public PendingAppend append(CurrentUser user, Long conversationId, String text, Long replyMessageId, TextSource source,
         Long originExecutionId, boolean evaluation) {
-        return append(user, conversationId, text, false, replyMessageId, null, PlanEdit.NONE, source, originExecutionId, evaluation, Followed.NONE);
+        return append(user, conversationId, text, false, replyMessageId, null, PlanEdit.NONE, source, originExecutionId, evaluation, queue -> Followed.NONE);
     }
 
 
@@ -206,7 +210,7 @@ public class PendingMessageService {
      */
     public PendingAppend appendFinish(CurrentUser user, Long conversationId, String text, Long originExecutionId, boolean evaluation) {
         return append(user, conversationId, text, false, null, null, PlanEdit.NONE, TextSource.CARD, originExecutionId, evaluation,
-            Followed.addedByServer(originExecutionId));
+            queue -> Followed.addedByServer(originExecutionId));
     }
 
 
@@ -217,13 +221,14 @@ public class PendingMessageService {
      * @throws ApiException 줄이 가득 차면 {@code PENDING_QUEUE_FULL}
      */
     public PendingAppend appendResume(CurrentUser user, Long conversationId, String text, ResumeRef resume) {
-        return append(user, conversationId, text, false, null, resume, PlanEdit.NONE, TextSource.PERSON, null, false, Followed.NONE);
+        return append(user, conversationId, text, false, null, resume, PlanEdit.NONE, TextSource.PERSON, null, false, queue -> Followed.NONE);
     }
 
 
+    /** @param following 잠근 대기 줄을 보고 이 글이 이미 시작한 일을 잇는지 정한다 */
     private PendingAppend append(
         CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, ResumeRef resume,
-        PlanEdit planEdit, TextSource source, Long originExecutionId, boolean evaluation, Followed followed) {
+        PlanEdit planEdit, TextSource source, Long originExecutionId, boolean evaluation, Function<PendingMessages, Followed> following) {
         Conversation conversation = access.requireOwn(user, conversationId);
         requireQueueable(conversation);
         if (replyMessageId != null) {
@@ -236,6 +241,7 @@ public class PendingMessageService {
         boolean early = target != null && target.executionId() == null;
         try {
             PendingMessages changed = pendingMessages.change(conversation.id(), queue -> {
+                Followed followed = following.apply(queue);
                 if (!followed.serverAdded() && (queue.countable() >= MAX_ITEMS || queue.mergedLength(text) > MAX_MERGED_CHARS)) {
                     throw new ApiException(ErrorCode.PENDING_QUEUE_FULL, "the pending queue is full");
                 }

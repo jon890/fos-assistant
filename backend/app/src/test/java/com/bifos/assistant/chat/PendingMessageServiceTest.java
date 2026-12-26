@@ -52,6 +52,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -671,7 +672,32 @@ class PendingMessageServiceTest {
 
 
     @Test
-    @DisplayName("사용자가 멈추면 기다리던 마침 글도 먼저 나가지 않고 「보내기」 를 기다린다")
+    @DisplayName("같은 질문 카드의 답 둘이 동시에 대기 줄에 들어와도 하나만 그 카드의 일을 잇는다")
+    void followsCardOnceForConcurrentAnswers() throws InterruptedException {
+        ChatMessage card = messages.save(ChatMessage.fromAssistant(conversation.id(),
+            "<ask>\n<question header=\"가게\">어디서 살까요?</question>\n<option>마트</option>\n<option>시장</option>\n</ask>", 7L, Instant.now()));
+        TurnHandle running = turns.open(dad.id(), conversation.id());
+        try {
+            List<Thread> windows = new ArrayList<>();
+            for (String answer : List.of("가게: 마트", "가게: 시장")) {
+                windows.add(Thread.ofVirtual().start(() -> pending.enqueue(dad, conversation.id(), answer, true, card.id(), PlanEdit.NONE,
+                    TextSource.PERSON, null, card.id())));
+            }
+            for (Thread window : windows) {
+                window.join(WAIT_LIMIT.toMillis());
+            }
+
+            assertThat(pendingRows.read(conversation.id()).items()).extracting(item -> item.followed().executionId())
+                .containsExactly(7L, null);
+        } finally {
+            pendingRows.change(conversation.id(), queue -> queue.without(queue.ids()));
+            turns.close(running);
+        }
+    }
+
+
+    @Test
+    @DisplayName("줄을 멈추면 기다리던 마침 글도 먼저 나가지 않고 「보내기」 를 기다린다")
     void holdClearsSendFirst() {
         TurnHandle running = turns.open(dad.id(), conversation.id());
         try {

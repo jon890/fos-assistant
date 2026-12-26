@@ -83,13 +83,15 @@ public class OpenAsks {
         if (answer.isEmpty()) {
             return Optional.empty();
         }
-        return states(List.of(answer.get()), visibleFrom(conversationId, messageId)).stream()
+        List<ChatMessage> visible = visibleFrom(conversationId, messageId);
+        boolean nextIsOpen = visible.stream().noneMatch(line -> line.id() > messageId && line.role() != MessageRole.SYSTEM);
+        return states(List.of(answer.get()), visible).stream()
             .filter(state -> !state.allAnswered())
             .findFirst()
             .map(state -> new UnansweredAsks(answer.get().executionId(), IntStream.range(0, state.asks().size())
                 .filter(index -> !state.answered().get(index))
                 .mapToObj(state.asks()::get)
-                .toList()));
+                .toList(), nextIsOpen));
     }
 
 
