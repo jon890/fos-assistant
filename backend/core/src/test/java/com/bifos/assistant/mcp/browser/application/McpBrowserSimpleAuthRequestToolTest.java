@@ -343,7 +343,7 @@ class McpBrowserSimpleAuthRequestToolTest {
     @Test
     @DisplayName("도구 설명은 결제 단추를 누르기 전의 화면을 넘기기 도구가 거절하는 길로 보내지 않고, 화면 조작 도구의 넘기기로 안내한다")
     void descriptionSendsPaymentScreenToWorkingTool() {
-        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul"));
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, new ServiceTimeProperties("Asia/Seoul"));
 
         String description = JSON.valueToTree(tool.definitions().get(0)).path("description").asString();
 

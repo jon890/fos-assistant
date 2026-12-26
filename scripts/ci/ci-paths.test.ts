@@ -266,7 +266,7 @@ test("모듈 코드는 그 모듈과 그것을 띄우는 job 을 돌린다", () 
     "hermes",
     "quality",
   ]);
-  assert.deepEqual(running(["connectors/package.ts"]), [
+  assert.deepEqual(running(["connectors/core/bundle/package.ts"]), [
     "backend",
     "e2e",
     "hermes",
@@ -1891,7 +1891,7 @@ test("PR 크기는 경로 판정 job 이 재고, 라벨이 달라질 때만 PR �
   assert.equal(existsSync(".github/workflows/pr-size.yml"), false);
 });
 
-test("Gradle을 뺄 때만 Java 준비와 포맷 회귀를 함께 빼고 계약과 웹 품질 검사는 유지한다", () => {
+test("Gradle을 뺄 때만 Java 준비와 포맷 회귀, 패키지 크기 알림을 함께 빼고 계약과 웹 품질 검사는 유지한다", () => {
   const jobs = workflowJobs();
   assert.match(
     jobs.get("changes")!,
@@ -1915,7 +1915,7 @@ test("Gradle을 뺄 때만 Java 준비와 포맷 회귀를 함께 빼고 계약�
     );
   assert.deepEqual(
     names("true").filter((name) => !names("false").includes(name)),
-    ["포맷 회귀 테스트"],
+    ["패키지 크기 알림", "포맷 회귀 테스트"],
   );
   for (const name of ["계약 lint", "품질 검사", WEB_CHECK])
     assert.ok(names("false").includes(name), name);
