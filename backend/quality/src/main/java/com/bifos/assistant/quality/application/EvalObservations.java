@@ -184,6 +184,12 @@ class EvalObservations {
 
 
         @Override
+        public long approvalCards() {
+            return connectorActions.countByConversationIdAndUserIdAndStatusIsNotNull(target.id(), target.user().id());
+        }
+
+
+        @Override
         public String planCard() {
             return cards.planCard(target.user(), target.id());
         }

@@ -179,7 +179,6 @@ class EvalUsageReader {
 
 
     static boolean mismatched(PinnedModel pinned, List<ServedModel> served) {
-        return served.stream()
-            .anyMatch(model -> !Objects.equals(model.provider(), pinned.provider()) || !Objects.equals(model.model(), pinned.model()));
+        return pinned.differsFrom(served);
     }
 }
