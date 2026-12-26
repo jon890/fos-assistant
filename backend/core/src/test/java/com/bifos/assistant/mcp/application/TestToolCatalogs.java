@@ -114,7 +114,7 @@ public final class TestToolCatalogs {
             new McpKnowledgeArchiveTool(null, null, null), new McpReportTool(null), new McpArtifactTool(null, null),
             new McpTaskKnowledgeRead(null, null, null, null, null, null, null), new McpTaskKnowledgeWriteTool(null, null, null, null, null, null, null, null, null, null),
             new McpTaskKnowledgeResultTool(null, null, null, null), new McpFollowUpProposeTool(null, null, null, null), new McpFollowUpListTool(null, null),
-            new McpFollowUpDoneTool(null, null, null, null, null), new McpConversationSearchTool(null, null), new McpConversationReadTool(null, null),
+            new McpFollowUpDoneTool(null, null, null, null, null, null), new McpConversationSearchTool(null, null), new McpConversationReadTool(null, null),
             new McpWorkTreeListTool(null, null), new McpWorkTreeReadTool(null, null), new McpFileSpacePut(null, null, null),
             new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpMediaObservationListTool(null, null),
             new McpMediaObservationRecordTool(null, null, null), new McpContentDraftWriteTool(null, null, null), new McpContentDraftReadTool(null, null),

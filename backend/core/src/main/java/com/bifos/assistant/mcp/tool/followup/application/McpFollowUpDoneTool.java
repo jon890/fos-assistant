@@ -2,19 +2,24 @@ package com.bifos.assistant.mcp.tool.followup.application;
 
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpDoneArguments;
+import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpFailure;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpReply;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpReplyStatus;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpRight;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.followup.application.FollowUpAgentRequests;
+import com.bifos.assistant.followup.application.FollowUpChatStarts;
 import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.dto.FollowUpFinish;
 import com.bifos.assistant.followup.application.dto.FollowUpMatch;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
+import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import org.springframework.stereotype.Component;
@@ -36,12 +41,17 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
         + "끝냈다고 말하지 않고, 답 아래 카드에서 「다 했어요」 를 눌러 달라고 안내한다. " + CHECK_FINISHED;
     static final String CONFIRM_EXISTS = "끝내지 않았고 새 카드도 만들지 않았다. 이 대화에 이 할 일의 누르지 않은 확인 카드가 이미 있다. "
         + "끝냈다고 말하지 않고, 앞의 카드에서 「다 했어요」 를 눌러 달라고 안내한다. " + CHECK_FINISHED;
+    static final String STARTED = "이 제안을 대화에서 시작한 것으로 내렸다. 답 아래에 내린 제안과 되돌리는 단추가 보이니 답에 따로 적지 않고, 사용자가 부탁한 일을 이어서 한다. "
+        + "그 일을 모두 마치면 같은 follow_up 으로 started 없이 다시 불러 끝낸다.";
+    static final String NOT_STARTED = "이 실행은 제안을 대화에서 시작한 것으로 내리지 못한다. 바꾸지 않았다. 제안 이야기는 하지 않고 하던 일을 계속한다.";
+    static final String NO_SUGGESTION = "열린 제안 가운데 그런 key 가 없다. 바꾸지 않았다. 제안 이야기는 하지 않고 하던 일을 계속한다.";
 
     private final FollowUpRights rights;
     private final FollowUpAgentRequests requests;
     private final FollowUpConfirmCards confirmCards;
     private final BrowserToolSites toolDetails;
     private final FollowUpReplies replies;
+    private final FollowUpChatStarts chatStarts;
 
 
     @Override
@@ -58,7 +68,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
 
     @Override
     public String lead() {
-        return "Mark a tracked follow-up as done.";
+        return "Mark a tracked follow-up as done, or an open suggestion as started in chat.";
     }
 
 
@@ -72,6 +82,9 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
     public McpToolResult call(McpCaller caller, FollowUpDoneArguments arguments) {
         String ref = arguments.followUp();
         try {
+            if (Boolean.TRUE.equals(arguments.started())) {
+                return startInChat(caller, ref);
+            }
             FollowUpRight right = rights.rightOf(caller, arguments.userSaid());
             String target = ref;
             if (right.only() != null) {
@@ -97,6 +110,38 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
         } catch (RuntimeException ex) {
             FollowUpReplies.warn(caller, ex);
             return replies.unavailable();
+        }
+    }
+
+
+    /**
+     * 사용자가 대화에서 부탁한 일이 열린 제안과 같은 일이라 그 제안을 내린다. 같은 일인지는 모델이 정하고 key 로 가리킨다. 여기서는 사람이 보낸 글로 시작한 실행인지와
+     * 요청자의 열린 제안인지만 본다. 제목으로 찾지 않는다.
+     */
+    private McpToolResult startInChat(McpCaller caller, String ref) {
+        if (!rights.fromPerson(caller)) {
+            return notStarted(FollowUpReplyStatus.NOT_DIRECTED, NOT_STARTED);
+        }
+        AgentExecution origin = caller.originExecution();
+        return publicId(ref)
+            .flatMap(id -> chatStarts.start(caller.user(), origin.conversationId(), origin.id(), id))
+            .map(row -> completed(caller, new FollowUpReply(FollowUpReplyStatus.STARTED, STARTED, replies.item(row), null)))
+            .orElseGet(() -> notStarted(FollowUpReplyStatus.NOT_FOUND, NO_SUGGESTION));
+    }
+
+
+    /** 제안을 내리지 못한 것은 부탁한 일을 막지 않는다. 끝내기의 실패처럼 되묻거나 할 일 목록을 다시 보게 하지 않는다. */
+    private static McpToolResult notStarted(FollowUpReplyStatus status, String message) {
+        return McpToolResult.failed(new FollowUpFailure(status, message, List.of()),
+            ToolFailureText.alternative(status.wire(), "제안은 그대로 두고 사용자가 부탁한 일을 계속한다"));
+    }
+
+
+    private static Optional<UUID> publicId(String ref) {
+        try {
+            return Optional.of(UUID.fromString(withoutWorkTreeKey(ref).strip()));
+        } catch (IllegalArgumentException ex) {
+            return Optional.empty();
         }
     }
 
