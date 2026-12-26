@@ -21,6 +21,8 @@ public record HeldLogin(State state, String site, long openedMinutes, boolean de
         /** 사람이 카드나 원격 화면에서 로그인하는 중이거나, 값을 낸 뒤 휴대폰 승인을 기다리거나, 저장할 값을 카드에 다시 넣을 차례다. 언제 끝날지 몰라 바꾸지도 기다리지도 않는다. */
         HANDS_ON,
         /** 이번 요청이 자리를 넘겨받았다. 새 카드가 뜨면 앞 카드가 바뀐다. */
-        REPLACED
+        REPLACED,
+        /** 사람이 그 로그인을 기다린다. 카드를 그대로 두고, 로그인이 끝나면 카드를 띄운 일을 이어 간다. */
+        KEPT
     }
 }

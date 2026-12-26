@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.lock.application.dto.HeldLogin.State;
+import com.bifos.assistant.browser.lock.application.dto.LoginCardWish;
 import com.bifos.assistant.browser.lock.application.dto.HeldLogin;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.lock.application.port.HeldLoginCards;
@@ -16,6 +17,7 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.connector.action.application.AwaitedLoginCards;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.action.application.YieldedLoginCards;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -75,6 +77,7 @@ public class ConnectorHeldLoginCards implements HeldLoginCards {
     private final HandoffLogins logins;
     private final ReloginGate gate;
     private final YieldedLoginCards yields;
+    private final AwaitedLoginCards awaits;
     private final BrowserTurns turns;
     private final ApplicationEventPublisher events;
     private final Clock clock;
@@ -86,18 +89,18 @@ public class ConnectorHeldLoginCards implements HeldLoginCards {
 
 
     @Override
-    public Optional<HeldLogin> find(Long userId, Long executionId, boolean replace) {
-        return executions.findById(executionId).filter(caller -> userId.equals(caller.userId())).flatMap(caller -> find(caller, replace));
+    public Optional<HeldLogin> find(Long userId, Long executionId, LoginCardWish wish) {
+        return executions.findById(executionId).filter(caller -> userId.equals(caller.userId())).flatMap(caller -> find(caller, wish));
     }
 
 
-    private Optional<HeldLogin> find(AgentExecution caller, boolean replace) {
+    private Optional<HeldLogin> find(AgentExecution caller, LoginCardWish wish) {
         Optional<Instant> asked = askedAt(caller);
         if (asked.isEmpty()) {
             return Optional.empty();
         }
-        if (!replace) {
-            return held(caller, asked.get()).map(held -> view(held.card(), settled(held, false)));
+        if (wish != LoginCardWish.REPLACE) {
+            return held(caller, asked.get()).map(held -> view(held.card(), wish == LoginCardWish.KEEP ? kept(held) : settled(held)));
         }
         Long userId = caller.userId();
         // 카드에 값을 내거나 "다 했어요" 를 누르는 요청이 이 구간에 들어오지 못한다. 이미 도는 요청이 있으면 바꾸지 않는다
@@ -109,7 +112,7 @@ public class ConnectorHeldLoginCards implements HeldLoginCards {
             if (held.isEmpty()) {
                 return Optional.empty();
             }
-            State state = settled(held.get(), true);
+            State state = settled(held.get());
             if (state == State.OPEN) {
                 if (!handOver(held.get().card(), caller)) {
                     // 그사이 다른 일이 차례를 쥐었다. 바꾸지 않고 차례를 기다린다
@@ -124,22 +127,30 @@ public class ConnectorHeldLoginCards implements HeldLoginCards {
     }
 
 
-    /** 그 카드의 지금 상태다. 사람이 할 일을 기다리는 카드면 로그인이 이미 끝났는지 먼저 확인한다. */
-    private State settled(Held held, boolean codes) {
-        State now = state(held);
-        return now == State.CHECKING || confirmed(held, codes) ? State.CHECKING : state(held);
+    /** 카드를 그대로 두고 그 로그인을 기다린다. 이미 로그인됐으면 이번 답이 이어 하므로 적지 않는다. */
+    private State kept(Held held) {
+        State now = settled(held);
+        if (now == State.CHECKING) {
+            return now;
+        }
+        awaits.await(held.card(), held.askedAt());
+        log.info("login card awaited handoffId={}", held.card().publicId());
+        return State.KEPT;
     }
 
 
-    /**
-     * 사람이 할 일을 기다리던 카드의 로그인이 그사이 끝났는가. 끝났으면 접힌 카드의 끝처럼 카드를 닫고 하던 일을 이어서 하게 한다. 저장할 값을 다시 받으면 닫지 않는다.
-     *
-     * @param codes 값을 내지 않고 앱에 넣을 코드만 보인 카드도 확인하는가. 바꾸기 직전에만 본다
-     */
-    private boolean confirmed(Held held, boolean codes) {
+    /** 그 카드의 지금 상태다. 사람이 휴대폰에서 이미 로그인했을 수 있어, 카드의 화면을 먼저 확인한다. */
+    private State settled(Held held) {
+        State now = state(held);
+        return now == State.CHECKING || confirmed(held) ? State.CHECKING : state(held);
+    }
+
+
+    /** 카드의 로그인이 그사이 끝났는가. 끝났으면 접힌 카드의 끝처럼 카드를 닫고 하던 일을 이어서 하게 한다. 저장할 값을 다시 받으면 닫지 않는다. */
+    private boolean confirmed(Held held) {
         ConnectorAction card = held.card();
         var key = keys.of(card);
-        if (!codes && !finish.awaitsApproval(key, card.publicId()) || !finish.confirmPending(key, card.publicId())
+        if (!finish.confirmShown(key, card.publicId(), card.handoff().tab(), card.originExecutionId())
             || finish.awaitsReentry(key, card.publicId())) {
             return false;
         }

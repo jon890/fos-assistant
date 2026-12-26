@@ -172,6 +172,11 @@ public class LoginCards {
     }
 
 
+    boolean isUnjudged(UUID key) {
+        return unjudged.containsKey(key);
+    }
+
+
     void dropUnjudged(UUID key) {
         unjudged.remove(key);
     }

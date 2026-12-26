@@ -279,7 +279,7 @@ public class CardLoginFinish {
     /**
      * 사람이 할 일을 기다리는 카드의 지금 화면을 판단한다. 휴대폰에서 이미 승인했으면 로그인을 끝내고 참을 돌려준다. 그런 카드가 아니거나 판단하지 못하면 거짓이다.
      */
-    public boolean confirmPending(BrowserKey browserKey, UUID key) {
+    boolean confirmPending(BrowserKey browserKey, UUID key) {
         LoginEntry entry = logins.entry(browserKey, key).filter(LoginEntry::pendingApproval).orElse(null);
         if (entry == null || !entry.lockSettled(LoginEntry.CLOSE_WAIT)) {
             return false;
@@ -288,6 +288,39 @@ public class CardLoginFinish {
             return entry.finished || !entry.ended && entry.pendingApproval() && logins.confirmApproval(entry).filter(JudgeStatus.DONE::equals).isPresent();
         } catch (RuntimeException ex) {
             log.warn("card login pending confirm failed cause={}", FailureCause.trace(ex));
+            return false;
+        } finally {
+            entry.lock.unlock();
+        }
+    }
+
+
+    /**
+     * 열린 카드의 화면이 지금은 로그인된 화면인가. 사람이 휴대폰 앱에서만 로그인하면 카드에 낸 값이 없어 서버가 끝을 모르므로 그 화면을 판단한다. 화면이 그대로면 앞선 판단을 다시
+     * 쓴다. 판단하지 못하거나, 판단 없이 아이디와 비밀번호 칸을 보인 카드면 거짓이다.
+     *
+     * @param stuckTab 넘기기가 남긴 탭. 로그인 탭이 따로 없으면 이 탭을 본다
+     * @param origin 그 넘기기를 낸 실행. 판단을 그 실행으로 돌린다
+     */
+    public boolean confirmShown(BrowserKey browserKey, UUID key, String stuckTab, Long origin) {
+        if (logins.entry(browserKey, key).filter(entry -> entry.tab != null).isPresent()) {
+            return confirmPending(browserKey, key);
+        }
+        if (stuckTab == null || origin == null || logins.isUnjudged(key)) {
+            return false;
+        }
+        if (logins.entry(browserKey, key).isEmpty()) {
+            prepare(browserKey, key, stuckTab, origin);
+        }
+        LoginEntry entry = logins.entry(browserKey, key).orElse(null);
+        if (entry == null || !entry.lockSettled(LoginEntry.CLOSE_WAIT)) {
+            return false;
+        }
+        try {
+            return entry.finished
+                || !entry.ended && entry.tab == null && judging.statusOn(entry, stuckTab).filter(JudgeStatus.DONE::equals).isPresent();
+        } catch (RuntimeException ex) {
+            log.warn("card login screen confirm failed cause={}", FailureCause.trace(ex));
             return false;
         } finally {
             entry.lock.unlock();

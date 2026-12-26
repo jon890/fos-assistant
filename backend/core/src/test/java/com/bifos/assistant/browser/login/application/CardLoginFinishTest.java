@@ -204,6 +204,33 @@ class CardLoginFinishTest {
     }
 
 
+    @ParameterizedTest(name = "카드의 단계 {0}")
+    @EnumSource(value = LoginStep.class, names = {"CODE", "HUMAN", "NOT_LOGIN", "JUDGING"})
+    @DisplayName("비서가 보던 탭에 앱 코드만 보인 카드도 지금 화면을 판단해, 휴대폰 앱에서 로그인했을 때만 끝났다고 답한다")
+    void confirmsLoginMadeInPhoneApp(LoginStep step) {
+        LoginEntry entry = entry(Screen.STUCK_TAB, step);
+        judged(JudgeStatus.HUMAN);
+        assertThat(finish.confirmShown(browser(OWNER), KEY, STUCK, 31L)).as("아직 승인하지 않았다").isFalse();
+        judged(null);
+        assertThat(finish.confirmShown(browser(OWNER), KEY, STUCK, 31L)).as("판단하지 못했다").isFalse();
+        judged(JudgeStatus.DONE);
+        assertThat(finish.confirmShown(browser(OWNER), KEY, STUCK, 31L)).as("앱에서 승인했다").isTrue();
+        assertThat(entry.lock.isLocked()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("판단 없이 아이디 칸을 보인 카드나, 볼 탭이나 낸 실행을 모르는 카드는 화면을 판단하지 않는다")
+    void doesNotJudgeCardAskingValuesFirst() {
+        when(logins.entry(browser(OWNER), KEY)).thenReturn(Optional.empty());
+        assertThat(finish.confirmShown(browser(OWNER), KEY, null, 31L)).isFalse();
+        assertThat(finish.confirmShown(browser(OWNER), KEY, STUCK, null)).isFalse();
+        when(logins.isUnjudged(KEY)).thenReturn(true);
+        assertThat(finish.confirmShown(browser(OWNER), KEY, STUCK, 31L)).isFalse();
+        verifyNoInteractions(judging);
+    }
+
+
     @Test
     @DisplayName("승인을 기다리는 카드는 지금 화면을 판단해, 휴대폰에서 이미 승인했을 때만 끝났다고 답한다")
     void confirmsPendingCard() {

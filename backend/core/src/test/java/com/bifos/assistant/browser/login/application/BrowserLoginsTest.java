@@ -1574,6 +1574,25 @@ class BrowserLoginsTest {
 
 
     @Test
+    @DisplayName("사람이 로그인을 기다린다고 한 카드는 휴대폰 앱에서만 로그인해도 끝나고, 다른 일로 넘어가면 다시 사람이 마칠 때까지 둔다")
+    void awaitedCardEndsAfterPhoneLogin() {
+        LoginScreenDigest page = new LoginScreenDigest(LOGIN, "", 1, List.of(new LoginScreenDigest.Text(0, "주문 내역")), List.of(), List.of());
+        when(elements.digest(browser(OWNER), STUCK)).thenReturn(Optional.of(page));
+        UUID key = UUID.randomUUID();
+        judge.answer.set("{\"login\": false, \"done\": true}");
+        logins.view(browser(OWNER), key, STUCK, ORIGIN);
+        now = now.plusSeconds(1);
+        logins.awaited(browser(OWNER), key, false);
+        assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).step()).isEqualTo(LoginStep.NOT_LOGIN);
+
+        logins.awaited(browser(OWNER), key, true);
+
+        assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).step()).isEqualTo(LoginStep.DONE);
+        logins.awaited(browser(OWNER), UUID.randomUUID(), true);
+    }
+
+
+    @Test
     @DisplayName("판단이 칸과 간편 로그인 단추를 고르면 칸과 제공자 이름표의 선택지를 함께 보인다")
     void judgedCredentialsShowFieldsAndProviders() {
         LoginScreenDigest page = new LoginScreenDigest(LOGIN, "", 1, List.of(),

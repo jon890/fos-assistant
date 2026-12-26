@@ -9,6 +9,7 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.lock.application.dto.LoginCardWish;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
@@ -147,11 +148,12 @@ public class McpBrowserTabCalls {
 
 
     Map<String, Object> turnWait(McpCaller caller, JsonNode id, JsonNode arguments) {
-        JsonNode replace = arguments == null ? null : arguments.get(McpBrowserTurnWaitTool.REPLACE_LOGIN_CARD);
-        if (arguments != null && arguments.size() > (replace == null ? 0 : 1) || replace != null && !replace.isBoolean()) {
+        JsonNode given = arguments == null ? null : arguments.get(McpBrowserTurnWaitTool.LOGIN_CARD);
+        Optional<LoginCardWish> wish = McpBrowserTurnWaitTool.wish(given);
+        if (arguments != null && arguments.size() > (given == null ? 0 : 1) || wish.isEmpty()) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, turnWait.await(caller, replace != null && replace.asBoolean()));
+        return response(id, turnWait.await(caller, wish.get()));
     }
 
 

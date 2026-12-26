@@ -22,6 +22,7 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.browser.login.domain.type.LoginProof;
+import com.bifos.assistant.connector.action.application.AwaitedLoginCards;
 import com.bifos.assistant.connector.action.application.dto.SiteLoggedIn;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -74,7 +75,7 @@ class HandoffButtonsLoginTabTest {
     private final HandoffLoginTurns loginTurns = mock(HandoffLoginTurns.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, mock(ConnectorConnectionRepository.class), tabs,
         conversations, continuation, logins, subtaskExecutions, mock(SubtaskScheduler.class), siteNames, mock(HandoffStopReplies.class),
-        mock(ConnectorConnectionService.class), mock(HandoffLoginJudgeRuns.class), messages, loginTurns, mock(BrowserHandovers.class),
+        mock(ConnectorConnectionService.class), mock(HandoffLoginJudgeRuns.class), new AwaitedLoginCards(messages), loginTurns, mock(BrowserHandovers.class),
         mock(SubtaskOfferWaits.class), mock(ConnectionReadyFollowUps.class), new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys());
 
 

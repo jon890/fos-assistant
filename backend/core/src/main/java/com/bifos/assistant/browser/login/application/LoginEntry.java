@@ -170,6 +170,8 @@ final class LoginEntry {
      * 같게 하려고 진행 기록에 둔다.
      */
     boolean firstReceived;
+    /** 사람이 이 카드의 로그인을 기다린다고 했다. 앱에서만 로그인해 카드에 낸 값이 없어도 판단이 로그인됐다고 보면 끝이다. */
+    volatile boolean awaited;
     /**
      * 첫 제출 뒤 연 화면이 아직 넘어가는 중이라 받은 값을 넣을지 정하지 못했다. 화면이 정해지면 {@link LoginCards#resumeFirst} 가 이어서 정한다. 그사이 값을 넣거나
      * 무언가 눌렀거나 사람이 원격 화면을 열면 비운다. 쥔 값의 수명은 이 표시와 상관없다.

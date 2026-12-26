@@ -613,9 +613,9 @@ public class LoginJudging {
     }
 
 
-    /** 판단이 로그인됐다고 보면 이 흐름을 끝내도 되는가. 무언가 했거나, 판단 전 카드의 첫 제출을 받았을 때다. 물음 종류({@link #question})는 바꾸지 않는다. */
+    /** 판단이 로그인됐다고 보면 이 흐름을 끝내도 되는가. 무언가 했거나, 판단 전 카드의 첫 제출을 받았거나, 사람이 그 로그인을 기다린다고 했을 때다. 물음 종류({@link #question})는 바꾸지 않는다. */
     private static boolean mayEnd(LoginEntry entry) {
-        return acted(entry) || entry.firstReceived;
+        return acted(entry) || entry.firstReceived || entry.awaited;
     }
 
 

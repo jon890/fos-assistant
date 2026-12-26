@@ -14,6 +14,7 @@ import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.HeldLogin;
 import com.bifos.assistant.browser.lock.application.dto.HeldLogin.State;
+import com.bifos.assistant.browser.lock.application.dto.LoginCardWish;
 import com.bifos.assistant.browser.lock.application.port.HeldLoginCards;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
@@ -148,7 +149,7 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
         AgentExecution again = askAgain(earlier);
         assertThat(requests.refusal(again)).as("앞 카드가 브라우저를 붙잡아 막힌다").isPresent();
 
-        assertThat(text(turnWait.await(caller(again), true))).contains("\"status\":\"granted\"", "첫 줄");
+        assertThat(text(turnWait.await(caller(again), LoginCardWish.REPLACE))).contains("\"status\":\"granted\"", "첫 줄");
         assertThat(outcomeOf(card)).as("새 카드가 뜨기 전에는 앞 카드를 닫지 않는다").isNull();
         assertThat(turns.holder(dad.id())).contains(BrowserTurnKeys.of(again));
 
@@ -182,7 +183,7 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
         AgentExecution other = askAgain(earlier);
         Instant started = Instant.now();
 
-        String told = text(turnWait.await(caller(other), false));
+        String told = text(turnWait.await(caller(other), LoginCardWish.ASK));
 
         assertThat(told).contains("\"status\":\"login_card_open\"", SITE, "\"opened_minutes_ago\":3", "\"replaceable\":true", "되풀이해 부르지 않는다");
         assertThat(Instant.now()).as("차례를 기다리지 않는다").isBefore(started.plusSeconds(10));
@@ -347,7 +348,7 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
         jdbc.update("UPDATE connector_action SET login_dispatch = 'BLOCKED' WHERE public_id = ?", (Object)bytes(card));
 
         assertThat(state(again)).isEqualTo(State.FIXED);
-        assertThat(text(turnWait.await(caller(again), true))).contains("\"replaceable\":false");
+        assertThat(text(turnWait.await(caller(again), LoginCardWish.REPLACE))).contains("\"replaceable\":false");
     }
 
 
@@ -443,7 +444,7 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
         AgentExecution earlier = earlierTurn();
         UUID card = insertCard(earlier, "LOGIN", minutesAgo(3));
         AgentExecution again = askAgain(earlier);
-        assertThat(text(turnWait.await(caller(again), true))).contains("\"status\":\"granted\"");
+        assertThat(text(turnWait.await(caller(again), LoginCardWish.REPLACE))).contains("\"status\":\"granted\"");
         yieldFrom(card, again, 100);
         jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", earlier.id());
 
@@ -480,7 +481,7 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
         ((Map<?, ?>)ReflectionTestUtils.getField(turns, "lines")).remove(dad.id());
         Timestamp passed = screenPassedAt();
 
-        assertThat(text(turnWait.await(caller(again), true))).contains("\"status\":\"granted\"");
+        assertThat(text(turnWait.await(caller(again), LoginCardWish.REPLACE))).contains("\"status\":\"granted\"");
         assertThat(requests.refusal(again)).isEmpty();
         assertThat(turns.holder(dad.id())).contains(BrowserTurnKeys.of(again));
         assertThat(screenPassedAt()).as("새 일에 넘어간 화면으로 적으면 앞 카드가 탭을 지키지 못한다").isEqualTo(passed);
@@ -536,6 +537,60 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
     }
 
 
+    @Test
+    @DisplayName("승인하기 전에 「했어」 라고 말한 뒤 로그인이 끝나면, 다시 말하지 않아도 카드를 띄운 일을 이어 간다")
+    void continuesWorkAwaitingLogin() {
+        AgentExecution earlier = earlierTurn();
+        UUID card = insertCard(earlier, "LOGIN", minutesAgo(3));
+        AgentExecution again = askAgain(earlier);
+
+        assertThat(text(turnWait.await(caller(again), LoginCardWish.KEEP))).contains("\"status\":\"login_kept\"");
+        assertThat(outcomeOf(card)).as("카드는 그대로다").isNull();
+        assertThat(cardState(earlier)).isEqualTo(HolderState.HANDED);
+        endAnswer();
+        loggedIn(card);
+        logins.closeFinished(card, dad.id());
+
+        eventually(() -> "DONE".equals(outcomeOf(card)), "하던 일을 이어 가며 카드를 닫는다");
+    }
+
+
+    @ParameterizedTest(name = "먼저 기다린다고 했는가: {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("카드를 둔 채 다른 일을 시켰으면, 앞서 로그인을 기다린다고 했더라도 로그인이 끝난 뒤 옛 일을 이어 가지 않는다")
+    void doesNotContinueAfterOtherWork(boolean awaited) {
+        AgentExecution earlier = earlierTurn();
+        UUID card = insertCard(earlier, "LOGIN", minutesAgo(3));
+        AgentExecution again = askAgain(earlier);
+        turnWait.await(caller(again), awaited ? LoginCardWish.KEEP : LoginCardWish.ASK);
+        endAnswer();
+        if (awaited) {
+            chat.send(dad, earlier.conversationId(), "다른 일을 한다", CHIEF);
+        }
+        loggedIn(card);
+        logins.closeFinished(card, dad.id());
+
+        assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
+    }
+
+
+    @Test
+    @DisplayName("결제 카드는 로그인을 기다린다는 표시를 받지 않는다")
+    void doesNotAwaitPaymentCard() {
+        AgentExecution earlier = earlierTurn();
+        insertCard(earlier, "PAYMENT", minutesAgo(3));
+
+        assertThat(heldLogins.find(dad.id(), askAgain(earlier).id(), LoginCardWish.KEEP)).isEmpty();
+    }
+
+
+    private void endAnswer() {
+        release(MARK);
+        answer.join();
+        answer = null;
+    }
+
+
     /** 그 실행이 로그인 카드의 탭에서 이 시각 뒤에 연 문서만 읽는다. 빈 값이면 읽지 못한다. */
     private OptionalDouble readable(AgentExecution run) {
         return keptTabs.readableAfter(BrowserTurnKeys.browser(run), "LOGIN-TAB", minutesAgo(30));
@@ -579,7 +634,7 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
 
 
     private Optional<HeldLogin> find(AgentExecution caller) {
-        return heldLogins.find(dad.id(), caller.id(), true);
+        return heldLogins.find(dad.id(), caller.id(), LoginCardWish.REPLACE);
     }
 
 

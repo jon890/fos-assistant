@@ -1,13 +1,12 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.connector.action.application.AwaitedLoginCards;
 import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.browser.login.domain.type.LoginProof;
-import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
-import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -93,7 +92,7 @@ public class HandoffButtons {
     private final HandoffStopReplies stopReplies;
     private final ConnectorConnectionService connectionService;
     private final HandoffLoginJudgeRuns judgeRuns;
-    private final ChatMessageRepository messages;
+    private final AwaitedLoginCards awaits;
     private final HandoffLoginTurns loginTurns;
     private final BrowserHandovers handovers;
     private final SubtaskOfferWaits offerWaits;
@@ -180,7 +179,7 @@ public class HandoffButtons {
         if (card.handoff() == null || card.handoff().closedAt() != null || !Objects.equals(card.userId(), user.id())) {
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
-        boolean movedOn = subtaskExecutions.findSubtaskId(card.originExecutionId()) == null && movedOn(user, card);
+        boolean movedOn = subtaskExecutions.findSubtaskId(card.originExecutionId()) == null && awaits.movedOn(card);
         if (PaymentBundleHandoffs.closedByBundle(card) && (!finish || movedOn)) {
             return paymentView(paymentFlows.getObject().givenBack(card));
         }
@@ -268,7 +267,7 @@ public class HandoffButtons {
         }
         boolean loginTabGone = loginDone && blocked.filter(TAB_GONE::equals).isPresent();
         Long subtaskId = subtaskExecutions.findSubtaskId(action.originExecutionId());
-        if (loginTabGone && subtaskId == null && action.status() != ActionStatus.WAITING && movedOn(user, action)) {
+        if (loginTabGone && subtaskId == null && action.status() != ActionStatus.WAITING && awaits.movedOn(action)) {
             // 탭은 없지만 사람이 이미 다음 메시지로 넘어갔다. 실패로 남기지 않고, 옛 답을 이어 가 같은 일을 다시 하지도 않는다
             handoffs.close(action, false, HandoffOutcome.MOVED_ON);
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
@@ -398,10 +397,9 @@ public class HandoffButtons {
     }
 
 
-    /** 그 카드를 띄운 뒤 주인이 그 대화에 메시지를 보냈는가. 카드를 두고 대화로 넘어갔다는 뜻이다. */
-    private boolean movedOn(CurrentUser user, ConnectorAction action) {
-        return messages.existsByConversationIdAndRoleAndSenderUserIdAndCreatedAtAfter(
-            action.conversationId(), MessageRole.USER, user.id(), action.handoff().at());
+    /** 사람이 그 카드의 로그인을 기다린다고 한 뒤 다른 글을 보내지 않았는가. 로그인이 끝나면 사람이 단추를 누르지 않아도 이어 간다. */
+    boolean awaited(ConnectorAction card) {
+        return awaits.awaited(card);
     }
 
 

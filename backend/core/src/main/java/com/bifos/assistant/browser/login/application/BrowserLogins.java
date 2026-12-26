@@ -179,6 +179,18 @@ public class BrowserLogins {
     }
 
 
+    /** 사람이 그 카드의 로그인을 기다리는지 적는다. 진행 기록이 없으면 아무것도 하지 않는다. */
+    public void awaited(BrowserKey browserKey, UUID key, boolean awaited) {
+        entry(browserKey, key).ifPresent(entry -> entry.awaited = awaited);
+    }
+
+
+    /** 판단 없이 아이디와 비밀번호 칸을 보인 카드인가. */
+    boolean isUnjudged(UUID key) {
+        return cards.isUnjudged(key);
+    }
+
+
     /** 그 주인의 "판단 전" 표시를 뺀다. 그 뒤로는 카드 읽기가 진행 기록을 만들고 판단한다. 표시가 있었으면 참이다. */
     boolean takeUnjudged(BrowserKey browserKey, UUID key) {
         return cards.takeUnjudged(key, browserKey).isPresent();
