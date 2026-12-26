@@ -285,7 +285,12 @@ function lookUpOverlap(base, head, cwd, large, list) {
   return findOverlap(base, head, { cwd, deepen, list });
 }
 
-// pulls 는 열린 PR 목록을 읽는 함수다. null 이면 다른 PR 과 겹치는지 보지 않는다.
+/**
+ * @param {string} base
+ * @param {string} head
+ * @param {string} [cwd]
+ * @param {typeof openPulls | null} [pulls] 열린 PR 목록을 읽는 함수. null 이면 다른 PR 과 겹치는지 보지 않는다.
+ */
 export function report(base, head, cwd, pulls = openPulls) {
   const ancestor = ancestorOf(base, head, cwd);
   let from = ancestor;
