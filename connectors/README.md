@@ -26,7 +26,6 @@
 connectors/<id>/
   assistant.json           입력 칸, 확인 도구, 도구 정책, 아이콘과 링크
   icon.svg                 플러그인 카드의 아이콘. 출처와 사용 범위를 확인한 서비스 아이콘 또는 직접 만든 첫 글자 SVG
-  ICON-SOURCE.md           아이콘 출처, 라이선스와 내려받은 주소
   .mcp.json                MCP 서버 하나의 정의
   .claude-plugin/plugin.json  이름과 버전(`version`)
   CHANGELOG.md              버전마다 사용자가 읽는 바뀐 점. 아래 "버전과 바뀐 점" 이 꼴을 갖는다
@@ -37,7 +36,7 @@ connectors/<id>/
   tests/<id>.test.ts        로컬 HTTP 대역으로 도는 검사
   skills/<이름>/SKILL.md    붙인 에이전트에 스킬로 설치된다
   agent-skills/<이름>/      assistant.json 의 agent_skills 가 가리키는 일반 에이전트용 스킬. 선택
-  README.md                 도구와 정책, 보안, 설정 안내, 실제 계정 확인
+  README.md                 도구와 정책, 보안, 설정 안내, 실제 계정 확인. 밖에서 가져온 아이콘이면 출처와 라이선스
   docs/adr/                 이 플러그인 하나에만 속한 결정. 선택. 설치 묶음과 바뀐 점 조각 검사에서 빠진다
 .github/CODEOWNERS                      `/connectors/<id>/` 한 줄
 ```
@@ -378,7 +377,7 @@ CI 의 `hermes` job 과 `scripts/dev/check-local.ts` 가 돌린다. 플러그인
 **올리는 때**: PR 은 버전과 `CHANGELOG.md` 를 고치지 않는다. 설치되는 파일을 바꾸면 아래 "바뀐 점 조각" 하나를 더하고, 버전은 머지 뒤 버전 PR 이 올린다.
 PR 이 버전을 미리 정하면 같은 플러그인을 고친 PR 끼리 버전과 `CHANGELOG.md` 가 계속 충돌했다(사용자 결정 2026-12-09). 계약 변경 조각([`contracts/README.md`](../contracts/README.md))과 같은 방식이다.
 `scripts/checks/plugins/check-plugin-versions.ts` 가 PR 의 base 와 비교해 조각이 빠졌거나 버전, `CHANGELOG.md` 를 직접 고친 PR 을 막는다.
-설치되는 파일은 플러그인 폴더의 파일 가운데 `tests/` 아래, `*.test.ts`, 폴더 root 의 `README.md`, `CHANGELOG.md`, `ICON-SOURCE.md`, `.gitignore`, `docs/` 아래가 아닌 것 모두다. 스킬의 `.md` 와 의존성 파일도 든다.
+설치되는 파일은 플러그인 폴더의 파일 가운데 `tests/` 아래, `*.test.ts`, 폴더 root 의 `.md` 와 `.gitignore`, `docs/` 아래가 아닌 것 모두다. 스킬의 `.md` 와 의존성 파일도 든다.
 커리어는 `connectors/career/` 아래 `plugin/` 밖의 파일(`scripts/`, `config/`, `public/`)도 로컬 실행기 묶음에 들어가 같이 본다. 그쪽은 테스트 파일과 `.md` 만 뺀다.
 `package.ts` 같은 여러 플러그인이 함께 쓰는 묶음 도구는 대상이 아니다. base 에 그 플러그인의 버전이나 `CHANGELOG.md` 가 없으면 비교하지 않는다(새 플러그인과 첫 기록). 이때는 PR 이 첫 버전과 첫 항목을 직접 쓴다.
 
