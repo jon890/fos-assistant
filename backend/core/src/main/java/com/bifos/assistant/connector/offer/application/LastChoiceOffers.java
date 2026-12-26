@@ -76,6 +76,10 @@ public class LastChoiceOffers implements PurchaseCandidates {
     /** 사람이 고를 것이 남지 않은 카드다. 카드를 표시했다고 답하면 비서가 없는 카드를 승인하라고 전한다. */
     public static final String ALREADY_APPROVED = "이 구매에는 사람이 이미 승인한 카드가 있어 새 카드를 만들지 않았다. 새 카드가 떠 있다고 말하지 않는다. "
         + "그 승인으로 이어 갈 수 있으면 이어 간다. 이어 갈 수 없으면 새 카드가 없고 이 구매를 이어 가려면 새로 부탁해야 한다고 사용자에게 사실대로 알린다.";
+    private static final String PREPARE_CHOSEN = "이 일에는 사람이 주문서 준비만 맡긴 카드가 있어 새 카드를 만들지 않았다. 구매를 승인받은 것이 아니라 결제하지 않는다. 새 카드가 떠 있다고 말하지 않는다. "
+        + "준비한 주문서까지 알리고, 구매하거나 다시 고르려면 새로 부탁해야 한다고 사용자에게 사실대로 알린다.";
+    private static final String ALREADY_SUBMITTED = "이 카드로 이미 결제를 보냈으므로 새 카드를 만들지 않았다. 새 카드가 떠 있다고 말하지 않고 다시 결제하지 않는다. "
+        + "결제가 됐는지 확인되지 않았으면 주문 내역부터 확인하고, 확인한 만큼만 사용자에게 알린다.";
     private final PurchaseRequests requests;
     private final PurchaseOrigins origins;
     private final AppUserRepository users;
@@ -160,6 +164,12 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 // 승인한 카드에서 사람이 더 누를 것은 오른 금액의 확인뿐이다
                 if (previous.status() == OfferStatus.OPEN || ChoiceCards.stage(previous, choice, clock.instant()) == ChoiceStage.PRICE) {
                     return waiting(previous);
+                }
+                if (!PurchaseScope.BUY.name().equals(choice.intent())) {
+                    return PREPARE_CHOSEN;
+                }
+                if (previous.actionId() != null && !choice.reopening()) {
+                    return ALREADY_SUBMITTED;
                 }
                 // 새 카드를 받지 못할 일이면 앞 승인도 거두지 않는다
                 var kept = sheets.getObject().refusal(caller, differentOrder).or(() -> sheets.getObject().withdrawHanded(caller));

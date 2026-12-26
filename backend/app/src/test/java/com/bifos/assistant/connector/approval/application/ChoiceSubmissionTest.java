@@ -1867,6 +1867,31 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("주문서 준비만 맡긴 카드가 있어 새 카드를 만들지 않았으면, 구매를 승인했다고 하지 않고 준비만 맡겼다고 답한다")
+    void preparedCardIsNotCalledApproved() {
+        jdbc.update("delete from product_offer where user_id = ?", user.id());
+        caller = withChoice("PREPARE");
+        id = null;
+        id = openChoice(caller);
+        assertThat(candidates.report(caller, preview(id, 1))).contains("조건을 카드에");
+        offers.commitChoice(user, id, 3, CUP, ChoiceIntent.PREPARE);
+
+        assertThat(candidates.receive(caller, cupListing())).contains("주문서 준비만 맡긴", "새 카드를 만들지 않았다").doesNotContain("이미 승인한", "를 표시했다");
+    }
+
+
+    @Test
+    @DisplayName("이미 결제를 보낸 카드가 있어 새 카드를 만들지 않았으면, 그 승인으로 이어 가라고 하지 않고 주문 내역부터 확인하라고 답한다")
+    void submittedCardAsksForOrdersFirst() {
+        approvedOnTab();
+        assertThat(pay()).as(refusal).isTrue();
+
+        assertThat(candidates.receive(caller, cupListing())).contains("이미 결제를 보냈", "주문 내역", "새 카드를 만들지 않았다").doesNotContain("이미 승인한", "를 표시했다");
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
     @DisplayName("승인한 뒤 주문서를 돌려받은 구매는 내역에 주문이 없고 사용자가 질문에 답한 뒤에만 새 카드를 열고, 새로 승인한 카드로 한 번만 결제한다")
     void opensNewCardAfterOrderCheckAndAnswer() {
         acceptedAfterSheetReturned();
