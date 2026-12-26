@@ -2,7 +2,7 @@
 // 화면이 무엇인지와 어느 칸, 어느 단추인지는 비서가 정했다. 여기서는 비밀값을 넣어도 되는 문서와 칸인지만 본다.
 
 import { setTimeout as pause } from "node:timers/promises";
-import type { CDPSession, Page } from "playwright-core";
+import type { CDPSession, Frame, Page } from "playwright-core";
 import { evaluateIn, mergeFrames } from "./frames.ts";
 import { requireLogin } from "./login-codec.ts";
 import { fill } from "./login-fill.ts";
@@ -165,12 +165,22 @@ type Active = { page: Page; session: CDPSession; drop: () => Promise<void> };
 type Picks = { fields: Picked[]; submit?: Picked; keep?: Picked };
 type Navigate = (page: LoginPage, url: string) => Promise<unknown>;
 /** 저장한 아이디를 넣어 제출한 화면이다. 바로 다음 화면이 비밀번호만 물을 때 같은 계정으로 본다. */
-type Entered = { account: string; step: number };
-type Fresh = { tab: string; end: () => void; entered?: Entered };
+type Entered = { account: string; entry: number; moves: number };
+/** moves 는 다시 연 뒤 최상위 화면이 옮겨 간 수다. */
+type Fresh = {
+  tab: string;
+  end: () => void;
+  moves: number;
+  entered?: Entered;
+};
 
-/** 탭의 방문 기록에서 지금 자리다. */
-const stepOf = async (session: CDPSession) =>
-  (await session.send("Page.getNavigationHistory")).currentIndex;
+/** 탭의 방문 기록에서 지금 화면과 바로 앞 화면의 번호다. 기록이 차면 자리는 그대로여서 자리로 비교하지 않는다. */
+async function entriesOf(session: CDPSession) {
+  const { currentIndex, entries } = await session.send(
+    "Page.getNavigationHistory",
+  );
+  return { now: entries[currentIndex].id, last: entries[currentIndex - 1]?.id };
+}
 
 export class ValueFills {
   /** 일, 탭, 등록 도메인마다 새로 연 뒤인가. 그동안 캐시와 서비스 워커를 끄고 있는 세션을 갖는다. */
@@ -238,13 +248,15 @@ export class ValueFills {
     }
     const { page, picks } = now;
     const fresh = this.fresh.get(key);
-    const step = await stepOf(session);
+    const { now: entry, last } = await entriesOf(session);
     const before = fresh?.entered;
+    const moves = fresh?.moves ?? 0;
     await allowedScreen(
       page,
       r,
       before?.account === r.account &&
-        (step === before.step || step === before.step + 1),
+        // 기록을 남기지 않고 옮기는 사이트는 번호가 새로 바뀐다. 제출 뒤 한 번만 옮겼으면 바로 다음 화면이다
+        ([entry, last].includes(before.entry) || moves === before.moves + 1),
     );
     Object.assign(page.request, {
       documents: page.documents,
@@ -271,7 +283,7 @@ export class ValueFills {
       fresh.entered =
         !("unknown" in result) &&
         r.fields.some((field) => field.secret === "username")
-          ? { account: r.account, step }
+          ? { account: r.account, entry, moves }
           : undefined;
     if ("unknown" in result) return { status: "submitted_unknown" };
     return {
@@ -296,17 +308,28 @@ export class ValueFills {
       }
     // 요청이 끝나면 떼는 세션과 따로 둔다. 다음 로그인 화면도 캐시와 서비스 워커를 거치지 않게 한다
     const guard = await active.page.context().newCDPSession(active.page);
-    const end = () => void guard.detach().catch(() => {});
+    const fresh: Fresh = {
+      tab: r.tabId,
+      moves: 0,
+      end: () => {
+        active.page.off("framenavigated", moved);
+        void guard.detach().catch(() => {});
+      },
+    };
+    const moved = (frame: Frame) => {
+      if (frame === active.page.mainFrame()) fresh.moves++;
+    };
+    active.page.on("framenavigated", moved);
     try {
       await guard.send("Network.enable");
       await guard.send("Network.setCacheDisabled", { cacheDisabled: true });
       await guard.send("Network.setBypassServiceWorker", { bypass: true });
       await navigate();
     } catch (error) {
-      end();
+      fresh.end();
       throw error;
     }
-    this.fresh.set(key, { tab: r.tabId, end });
+    this.fresh.set(key, fresh);
     active.page.once("close", () => this.fresh.delete(key));
   }
 }

@@ -475,6 +475,49 @@ test(
     );
 
     await t.test(
+      "방문 기록이 가득 찬 탭에서도 바로 다음 화면에만 비밀번호를 넣고, 기록을 남기지 않고 옮기는 사이트에도 넣는다",
+      async (t) => {
+        for (const [how, status] of [
+          ["next", "submitted"],
+          ["replaced", "submitted"],
+          ["other_link", "other_account"],
+          ["back_and_link", "other_account"],
+        ]) {
+          const s = await site(t, browser);
+          s.html.set("/", firstStep);
+          s.html.set("/next", secondStep(""));
+          s.html.set("/later", secondStep(""));
+          for (let i = 0; i < 52; i++) await s.page.goto(at("/p" + i));
+          if (how === "replaced")
+            s.html.set(
+              "/",
+              firstStep.replace(
+                "<form",
+                "<form onsubmit=\"event.preventDefault();location.replace('/next')\"",
+              ),
+            );
+          await s.page.goto(at("/"));
+          await s.fill({ username: "아이디", submit: "다음" });
+          await s.page.waitForURL(at("/next"));
+          if (how === "other_link") {
+            await s.page.goto(at("/middle"));
+            await s.page.goto(at("/later"));
+          }
+          if (how === "back_and_link") {
+            await s.page.evaluate(() => history.go(-2));
+            await s.page.waitForURL(at("/p51"));
+            await s.page.goto(at("/later"));
+          }
+          assert.equal(
+            (await s.fill({ password: "비밀번호", submit: "다음" })).status,
+            status,
+            how,
+          );
+        }
+      },
+    );
+
+    await t.test(
       "아이디를 넣기만 하고 제출하지 않았거나, 제출한 뒤 다른 화면을 거쳤거나, 다른 일이 넣은 아이디면 비밀번호를 넣지 않는다",
       async (t) => {
         for (const how of ["not_submitted", "other_screen", "other_work"]) {
