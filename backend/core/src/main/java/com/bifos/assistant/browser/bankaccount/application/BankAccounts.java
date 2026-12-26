@@ -5,7 +5,7 @@ import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountView;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountsView;
 import com.bifos.assistant.browser.bankaccount.domain.AccountNotes;
 import com.bifos.assistant.browser.bankaccount.domain.BankAccount;
-import com.bifos.assistant.browser.bankaccount.domain.BankAccountBook;
+import com.bifos.assistant.browser.bankaccount.domain.BankAccountEntries;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
@@ -74,7 +74,7 @@ public class BankAccounts {
                 throw BankAccountInput.invalid();
             }
             String holder = Objects.requireNonNullElse(input.holder(), "");
-            return change(userId, book -> BankAccountView.of(book.add(input.owner(), holder, input.bank(), input.nickname(), input.number())));
+            return change(userId, entries -> BankAccountView.of(entries.add(input.owner(), holder, input.bank(), input.nickname(), input.number())));
         } finally {
             input.wipe();
         }
@@ -89,7 +89,7 @@ public class BankAccounts {
             }
             requireListed(userId, id);
             return change(userId,
-                book -> BankAccountView.of(book.change(find(book, id), input.owner(), input.holder(), input.bank(), input.nickname(), input.number())));
+                entries -> BankAccountView.of(entries.change(find(entries, id), input.owner(), input.holder(), input.bank(), input.nickname(), input.number())));
         } finally {
             input.wipe();
         }
@@ -99,8 +99,8 @@ public class BankAccounts {
     /** 계좌 하나를 지운다. 나머지를 다시 암호화해야 하므로 암호화를 쓸 수 있어야 한다. */
     public void delete(Long userId, String id) {
         requireListed(userId, id);
-        change(userId, book -> {
-            book.remove(find(book, id));
+        change(userId, entries -> {
+            entries.remove(find(entries, id));
             return null;
         });
     }
@@ -120,22 +120,22 @@ public class BankAccounts {
         requireListed(userId, id);
         return guarded(userId, () -> {
             Long workLog = workLogs.revealing(userId);
-            BankAccountBook book = null;
+            BankAccountEntries entries = null;
             boolean done = false;
             try {
-                book = open(filled(userId).orElseThrow(BankAccounts::notFound));
-                byte[] number = find(book, id).number().clone();
+                entries = open(filled(userId).orElseThrow(BankAccounts::notFound));
+                byte[] number = find(entries, id).number().clone();
                 done = true;
                 return number;
             } finally {
-                finish(book, workLog, done);
+                finish(entries, workLog, done);
             }
         });
     }
 
 
     /** 목록을 풀고 바꾸고 다시 암호화하는 한 트랜잭션이다. 있던 값을 풀어야 하면 그 전에 작업 기록을 바깥에서 커밋한다. */
-    private <T> T change(Long userId, Function<BankAccountBook, T> edit) {
+    private <T> T change(Long userId, Function<BankAccountEntries, T> edit) {
         if (!cipher.enabled()) {
             throw unavailable();
         }
@@ -153,7 +153,7 @@ public class BankAccounts {
     }
 
 
-    private <T> T write(Long userId, Function<BankAccountBook, T> edit, boolean logged) {
+    private <T> T write(Long userId, Function<BankAccountEntries, T> edit, boolean logged) {
         Instant now = clock.instant();
         Optional<BrowserSavedLogin> found = row(userId);
         boolean replaced = found.filter(BrowserSavedLogin::hasValues).isPresent();
@@ -161,25 +161,25 @@ public class BankAccounts {
             // 작업 기록을 정한 뒤 다른 저장이 먼저 값을 넣었다. 기록 없이 풀지 않고 처음부터 다시 한다
             throw new OptimisticLockingFailureException("accounts were saved concurrently");
         }
-        BankAccountBook book = replaced ? open(found.get()) : new BankAccountBook();
+        BankAccountEntries entries = replaced ? open(found.get()) : new BankAccountEntries();
         try {
-            T result = edit.apply(book);
+            T result = edit.apply(entries);
             BrowserSavedLogin row = found.orElseGet(() -> repository.saveAndFlush(BrowserSavedLogin.emptyAccounts(userId, AccountNotes.empty().toJson(), now)));
-            store(row, book, now);
+            store(row, entries, now);
             return result;
         } finally {
-            book.wipe();
+            entries.wipe();
         }
     }
 
 
-    private void store(BrowserSavedLogin row, BankAccountBook book, Instant now) {
-        if (book.isEmpty()) {
+    private void store(BrowserSavedLogin row, BankAccountEntries entries, Instant now) {
+        if (entries.isEmpty()) {
             row.clearAccounts(AccountNotes.empty().toJson());
             return;
         }
-        SealedText accounts = seal(row, ACCOUNTS, book.json());
-        SealedText summary = seal(row, SUMMARY, JSON.writeValueAsBytes(book.accounts().stream().map(BankAccountView::of).toList()));
+        SealedText accounts = seal(row, ACCOUNTS, entries.json());
+        SealedText summary = seal(row, SUMMARY, JSON.writeValueAsBytes(entries.accounts().stream().map(BankAccountView::of).toList()));
         if (!Objects.equals(accounts.keyId(), summary.keyId())) {
             throw new IllegalStateException("account columns were sealed with different data keys");
         }
@@ -198,11 +198,11 @@ public class BankAccounts {
 
 
     /** 번호까지 푼다. 부르기 전에 작업 기록이 있어야 한다. */
-    private BankAccountBook open(BrowserSavedLogin row) {
+    private BankAccountEntries open(BrowserSavedLogin row) {
         byte[] plain = cipher.openBytes(row.contentKeyId(), row.userId(), SavedLogins.aad(row, ACCOUNTS), row.identitySealed())
             .orElseThrow(BankAccounts::unreadable);
         try {
-            return BankAccountBook.read(plain);
+            return BankAccountEntries.read(plain);
         } catch (IllegalArgumentException ex) {
             throw unreadable();
         } finally {
@@ -237,9 +237,9 @@ public class BankAccounts {
     }
 
 
-    private void finish(BankAccountBook book, Long workLog, boolean done) {
-        if (book != null) {
-            book.wipe();
+    private void finish(BankAccountEntries entries, Long workLog, boolean done) {
+        if (entries != null) {
+            entries.wipe();
         }
         if (workLog != null) {
             workLogs.finished(workLog, done ? WorkLogResult.DONE : WorkLogResult.FAILED);
@@ -247,8 +247,8 @@ public class BankAccounts {
     }
 
 
-    private static BankAccount find(BankAccountBook book, String id) {
-        return book.find(id).orElseThrow(BankAccounts::notFound);
+    private static BankAccount find(BankAccountEntries entries, String id) {
+        return entries.find(id).orElseThrow(BankAccounts::notFound);
     }
 
 

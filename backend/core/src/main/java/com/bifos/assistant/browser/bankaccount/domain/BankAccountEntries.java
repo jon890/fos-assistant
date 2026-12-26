@@ -20,7 +20,7 @@ import tools.jackson.core.JsonToken;
 /**
  * 한 사용자가 저장한 계좌 전부다. 암호문을 푼 동안에만 있고, 번호의 바이트를 혼자 가진다. 다 쓴 쪽이 {@link #wipe()} 로 지운다.
  */
-public final class BankAccountBook {
+public final class BankAccountEntries {
 
     /** 사용자마다 저장하는 계좌 수의 상한이다. 모든 칸이 가장 길어도 암호문이 칸에 들어간다. */
     public static final int MAX_ACCOUNTS = 10;
@@ -36,8 +36,8 @@ public final class BankAccountBook {
      *
      * @throws IllegalArgumentException 모양이 다를 때. 메시지에 값은 없다
      */
-    public static BankAccountBook read(byte[] json) {
-        BankAccountBook book = new BankAccountBook();
+    public static BankAccountEntries read(byte[] json) {
+        BankAccountEntries entries = new BankAccountEntries();
         try (JsonParser parser = AccountJson.JSON.createParser(json)) {
             AccountJson.require(parser.nextToken() == JsonToken.START_OBJECT && parser.nextToken() == JsonToken.PROPERTY_NAME
                 && "accounts".equals(parser.currentName()) && parser.nextToken() == JsonToken.START_ARRAY);
@@ -45,13 +45,13 @@ public final class BankAccountBook {
             while ((token = parser.nextToken()) == JsonToken.START_OBJECT) {
                 Map<String, byte[]> fields = AccountJson.object(parser, FIELDS);
                 AccountJson.require(fields.keySet().equals(FIELDS));
-                book.accounts.add(new BankAccount(text(fields, "id"), AccountOwner.valueOf(text(fields, "owner")), text(fields, "holder"),
+                entries.accounts.add(new BankAccount(text(fields, "id"), AccountOwner.valueOf(text(fields, "owner")), text(fields, "holder"),
                     text(fields, "bank"), text(fields, "nickname"), fields.get("number")));
             }
             AccountJson.require(token == JsonToken.END_ARRAY);
-            return book;
+            return entries;
         } catch (JacksonException | IllegalArgumentException ex) {
-            book.wipe();
+            entries.wipe();
             throw new IllegalArgumentException("account json is invalid");
         }
     }
@@ -167,6 +167,6 @@ public final class BankAccountBook {
 
     @Override
     public String toString() {
-        return "BankAccountBook[값 숨김]";
+        return "BankAccountEntries[값 숨김]";
     }
 }
