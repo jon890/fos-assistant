@@ -42,6 +42,8 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     /** 한 줄 글과 주소로 받는 값이다. 보고를 읽는 곳도 같은 글로 거절해, 첫 답만 보고 고칠 수 있게 한다. */
     public static final String TEXT_RANGE = "비어 있지 않은 한 줄 글, 200자까지";
     public static final String LINK_RANGE = "https 로 시작하는 전체 주소, 2048자까지";
+    /** 수량을 세는 말의 한도다. 수량 뒤에 붙여 쓰는 짧은 말만 받는다. */
+    private static final int UNIT_MAX = 10;
     private static final String AMOUNT_RANGE = "0 이상의 정수";
 
     /** 동의 기록이 없던 카드도 읽는다. */
@@ -172,13 +174,16 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
-    /** @param closedNote 같은 일에서 사용자가 앞서 닫은 결제를 알리는 글. 없으면 null 이다 */
+    /**
+     * @param closedNote 같은 일에서 사용자가 앞서 닫은 결제를 알리는 글. 없으면 null 이다
+     * @param quantityUnit 비서가 알린 수량을 세는 말("명", "장"). 알리지 않았으면 null 이고 서버가 짐작하지 않는다
+     */
     public record Listing(Long questionId, Long workId, Long subtaskId, Long connectionId, String bindingVersion,
-        String connectionVersion, String scope, Long budgetKrw, int quantity, List<Candidate> candidates, Recommendation recommendation, List<Comparison> comparisons, String closedNote) {
-        /** 알릴 닫은 결제가 없는 카드다. */
+        String connectionVersion, String scope, Long budgetKrw, int quantity, List<Candidate> candidates, Recommendation recommendation, List<Comparison> comparisons, String closedNote, String quantityUnit) {
+        /** 알릴 닫은 결제와 수량을 세는 말이 없는 카드다. */
         public Listing(Long questionId, Long workId, Long subtaskId, Long connectionId, String bindingVersion,
             String connectionVersion, String scope, Long budgetKrw, int quantity, List<Candidate> candidates, Recommendation recommendation, List<Comparison> comparisons) {
-            this(questionId, workId, subtaskId, connectionId, bindingVersion, connectionVersion, scope, budgetKrw, quantity, candidates, recommendation, comparisons, null);
+            this(questionId, workId, subtaskId, connectionId, bindingVersion, connectionVersion, scope, budgetKrw, quantity, candidates, recommendation, comparisons, null, null);
         }
 
 
@@ -189,6 +194,8 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             field(!candidates.isEmpty() && candidates.stream().map(Candidate::id).distinct().count() == candidates.size(), "candidates", "id 가 서로 다른 후보 하나 이상");
             field(quantity > 0 && quantity <= 99, "quantity", QUANTITY_RANGE);
             amount(budgetKrw, "budgetKrw");
+            givenText(quantityUnit, "quantityUnit");
+            field(quantityUnit == null || quantityUnit.length() <= UNIT_MAX, "quantityUnit", UNIT_MAX + "자까지의 한 줄 글");
             for (Comparison row : comparisons) {
                 if (row.candidateId() != null && candidates.stream().noneMatch(candidate -> candidate.id().equals(row.candidateId()) && candidate.offers(row.optionIds()))) {
                     throw new ComparisonMismatch();
@@ -283,9 +290,17 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
      *
      * @param shippingKrw 0 이면 무료배송이고, 배송이 있는데 읽지 못했으면 null
      * @param noShipping 비서가 배송이 없는 상품이라고 알렸으면 참, 아니면 null. 알리지 않은 후보는 배송이 있는 것으로 본다
+     * @param difference 비서가 적은 추천과 다른 점 한 줄. 보내지 않았으면 null
      */
     public record Candidate(String id, String title, String store, String url, String imageUrl, String compareUrl, long priceKrw,
-        Long shippingKrw, Boolean noShipping, String arrival, Long lastPriceKrw, String lastPaidAt, boolean available, List<Variant> options) {
+        Long shippingKrw, Boolean noShipping, String arrival, Long lastPriceKrw, String lastPaidAt, boolean available, List<Variant> options, String difference) {
+        /** 추천과 다른 점을 받지 않은 후보다. */
+        public Candidate(String id, String title, String store, String url, String imageUrl, String compareUrl, long priceKrw,
+            Long shippingKrw, Boolean noShipping, String arrival, Long lastPriceKrw, String lastPaidAt, boolean available, List<Variant> options) {
+            this(id, title, store, url, imageUrl, compareUrl, priceKrw, shippingKrw, noShipping, arrival, lastPriceKrw, lastPaidAt, available, options, null);
+        }
+
+
         public Candidate {
             text(id, "id");
             text(title, "title");
@@ -300,6 +315,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             field(priceKrw >= 0 && (!available || priceKrw > 0), "priceKrw", "0 이상의 정수. available=true 이면 1 이상");
             amount(shippingKrw, "shippingKrw");
             amount(lastPriceKrw, "lastPriceKrw");
+            givenText(difference, "difference");
             noShipping = Boolean.TRUE.equals(noShipping) ? true : null;
             field(noShipping == null || shippingKrw == null || shippingKrw == 0, "shippingKrw", "noShipping=true 이면 비우거나 0");
             options = List.copyOf(options);
@@ -468,15 +484,18 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
      * @param reason 고른 까닭. 보여 주기만 한다
      * @param leaveCardEmpty 쓸 카드를 정하지 못해 비워 둔다. 카드와 함께 오면 카드를 버린다
      * @param refusedPointsKrw 그 카드와 함께 쓸 수 없어 서버가 비운 포인트. 비우지 않았으면 null
+     * @param cardChanged 우선 카드가 주문서에 없어 다른 카드를 골랐다고 비서가 알렸으면 참, 아니면 null. 고른 카드가 없으면 버린다
      */
-    public record Preferred(UUID cardId, Long pointsKrw, String reason, boolean leaveCardEmpty, Long refusedPointsKrw) {
+    public record Preferred(UUID cardId, Long pointsKrw, String reason, boolean leaveCardEmpty, Long refusedPointsKrw,
+        Boolean cardChanged) {
         public Preferred(UUID cardId, Long pointsKrw, String reason, boolean leaveCardEmpty) {
-            this(cardId, pointsKrw, reason, leaveCardEmpty, null);
+            this(cardId, pointsKrw, reason, leaveCardEmpty, null, null);
         }
 
 
         public Preferred {
             cardId = leaveCardEmpty ? null : cardId;
+            cardChanged = cardId != null && Boolean.TRUE.equals(cardChanged) ? true : null;
             givenText(reason, "reason");
         }
     }
@@ -613,7 +632,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             boolean card = listed(preferred.cardId());
             boolean points = preferred.pointsKrw() == null || preferred.pointsKrw() >= 0 && preferred.pointsKrw() <= limit(total);
             return new Preferred(card ? preferred.cardId() : null, points ? preferred.pointsKrw() : null, card && points ? preferred.reason() : null,
-                preferred.leaveCardEmpty() || !card);
+                preferred.leaveCardEmpty() || !card, null, preferred.cardChanged());
         }
 
 
@@ -749,7 +768,8 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
         long points = selection.pointsKrw() <= read.limit(read.orderTotalKrw()) ? selection.pointsKrw() : 0;
         if (asked == null) {
-            return new Preferred(preferred == null ? null : preferred.cardId(), points, null, preferred != null && preferred.leaveCardEmpty());
+            return new Preferred(preferred == null ? null : preferred.cardId(), points, null, preferred != null && preferred.leaveCardEmpty(), null,
+                preferred == null ? null : preferred.cardChanged());
         }
         UUID cardId = read.cards().stream().filter(card -> card.label().equals(asked.label())).map(Card::id).findFirst().orElse(null);
         return new Preferred(cardId, points, null, cardId == null);
@@ -764,7 +784,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         long points = preferred.pointsKrw();
         var row = read.combinationOf(preferred.cardId(), points).orElse(null);
         if (row != null && !row.available() && points > 0) {
-            return new Preferred(preferred.cardId(), null, null, preferred.leaveCardEmpty(), points);
+            return new Preferred(preferred.cardId(), null, null, preferred.leaveCardEmpty(), points, preferred.cardChanged());
         }
         boolean whole = row != null && row.available() && row.orderTotalKrw() == points;
         return whole && preferred.cardId() != null ? new Preferred(null, points, null, false) : preferred;

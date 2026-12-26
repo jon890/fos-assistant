@@ -577,6 +577,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(choice.chargeKrw()).isEqualTo(13900);
         assertThat(choice.conditions().defaultReason()).isEqualTo("늘 쓰는 카드예요");
         assertThat(choice.conditions().leaveCardEmpty()).isNull();
+        assertThat(choice.conditions().defaultCardChanged()).isNull();
         assertThat(choice.conditions().rewards()).singleElement().satisfies(row -> {
             assertThat(row.cardId()).isEqualTo(cardId);
             assertThat(row.expectedRewardKrw()).isEqualTo(130);
@@ -646,6 +647,55 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
             new LastChoice.Selection("movie", List.of(), 2, 0, ready.conditions().cards().getFirst().id()), ChoiceIntent.BUY).lastChoice();
         assertThat(approved.orderTotalKrw()).isEqualTo(60000);
         assertThat(approved.chargeKrw()).isEqualTo(60000);
+    }
+
+
+    @Test
+    @DisplayName("비서가 알린 수량을 세는 말과 추천과 다른 점을 카드에 그대로 보내고, 회차마다 후보를 따로 둔다")
+    void sendsWordsForCard() {
+        var caller = withChoice("BUY");
+        var listing = movieForTwo(30000, 60000).put("quantityUnit", "명");
+        var late = ((ObjectNode)listing.path("candidates").get(0)).deepCopy();
+        late.put("id", "late").put("title", "합성 영화 21:50").put("priceKrw", 28000).put("difference", "4,000원 싸지만 두 시간 늦게 시작해요");
+        listing.withArray("candidates").add(late);
+        listing.putObject("recommendation").put("candidateId", "movie").put("reason", "원하신 시간이에요").putArray("optionIds");
+        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
+        var choice = onlyCard().lastChoice();
+        assertThat(choice.quantityUnit()).isEqualTo("명");
+        assertThat(choice.candidates()).extracting(row -> row.id(), row -> row.difference())
+            .containsExactly(tuple("movie", null), tuple("late", "4,000원 싸지만 두 시간 늦게 시작해요"));
+    }
+
+
+    @Test
+    @DisplayName("수량을 세는 말과 추천과 다른 점이 없거나 빈 글이면 짐작하지 않고 카드에서 빼며, 너무 길면 틀린 칸을 알린다")
+    void leavesOutWordsNotTold() {
+        var caller = withChoice("BUY");
+        var listing = movieForTwo(30000, 60000).put("quantityUnit", "함께 보는 사람의 수 명");
+        assertThat(candidates.receive(caller, listing)).contains("틀린 칸: quantityUnit.", "10자까지");
+        listing.put("quantityUnit", "");
+        ((ObjectNode)listing.path("candidates").get(0)).put("difference", "");
+        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
+        var choice = onlyCard().lastChoice();
+        assertThat(choice.quantityUnit()).isNull();
+        assertThat(choice.candidates()).singleElement().satisfies(row -> {
+            assertThat(row.difference()).isNull();
+            assertThat(row.noShipping()).as("배송 여부를 알리지 않았으면 배송이 있는 일이다").isNull();
+        });
+    }
+
+
+    @Test
+    @DisplayName("우선 카드가 없어 다른 카드를 골랐다는 표시를 카드에 보내고, 함께 쓸 수 없는 포인트만 비워도 그 표시는 남는다")
+    void tellsDefaultCardChanged() {
+        var caller = withChoice("BUY");
+        var report = comboReport(openChoice(caller), 1);
+        report.putObject("preferred").put("pointsKrw", 3200).put("reason", "우선 카드가 없어 바꿨어요").put("cardChanged", true).set("card", familyCard("1234"));
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에").doesNotContain("모르는 칸");
+        var choice = onlyCard().lastChoice();
+        assertThat(choice.cardId()).isNotNull();
+        assertThat(choice.conditions().refusedPointsKrw()).isEqualTo(3200);
+        assertThat(choice.conditions().defaultCardChanged()).isTrue();
     }
 
 
@@ -838,7 +888,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         var report = preview(openChoice(caller), 1);
         report.putArray("rewards").addObject().put("card", "").put("pointsKrw", 0).put("expectedRewardKrw", 180).put("conditionalRewardKrw", "")
             .put("rewardConditions", "");
-        report.putObject("preferred").put("pointsKrw", "").put("reason", "").put("leaveCardEmpty", "").set("card", familyCard("1234"));
+        report.putObject("preferred").put("pointsKrw", "").put("reason", "").put("leaveCardEmpty", "").put("cardChanged", "").set("card", familyCard("1234"));
         assertThat(candidates.report(caller, report)).contains("조건을 카드에").doesNotContain("저장하지 않은 값");
         var choice = onlyCard().lastChoice();
         assertThat(choice.cardId()).isNotNull();

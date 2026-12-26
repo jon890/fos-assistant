@@ -320,6 +320,22 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("후보 보고 도구는 회차마다 후보를 나누고, 수량을 세는 말과 추천과 다른 점을 보내고, 읽지 못한 값에 확인 못 함이라고 적지 말라고 안내한다")
+    @SuppressWarnings("unchecked")
+    void offerAsksWordsForCard() {
+        LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
+        when(settings.current()).thenReturn(settings(20));
+        var tools = TestToolCatalogs.catalog(settings).tools();
+        assertThat(description(tools, PurchaseCandidates.OFFER)).contains("회차마다 후보를 하나씩 넣고", "추천과 다른 점 한 줄을 difference 에", "수량을 세는 말을 quantityUnit 에",
+            "0 이나 확인 못 함, 미확인 같은 말로 채우지 않는다");
+        assertThat(description(tools, PurchaseCandidates.REPORT)).contains("cardChanged=true 로 보내고 우선 카드가 없어 바꿨다고 reason 에 적는다");
+        var offer = schema(tools, PurchaseCandidates.OFFER);
+        assertThat((Map<String, Object>)offer.get("properties")).containsKey("quantityUnit");
+        assertThat((List<String>)offer.get("required")).doesNotContain("quantityUnit");
+    }
+
+
+    @Test
     @DisplayName("후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않고, 고른 뒤의 조건 조회는 화면이나 공용 작업 지식의 본문에서 결제 없이 주문서만 연다고 확인한 단추와 링크만 결제 승인 전에 열고, 검토 전 제안과 overlay 는 그 근거로 쓰지 않고, 주문이 확정될 수 있거나 구분할 수 없는 단추와 링크는 누르지 않되, 옵션과 수량을 맞추는 단추와 링크는 누를 수 있다고 안내한다")
     void previewOpensOrderSheetWithoutOrdering() {
         LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
@@ -414,7 +430,7 @@ class McpToolCatalogTest {
         assertThat(description(planned, "agent_delegate")).contains("purchase_scope 로 맡긴다");
         assertThat(description(planned, "agent_delegate_steps"))
             .contains("후보 비교부터 결제 확인까지 하나의 BUY 단계로 맡긴다", "예산이나 옵션을 정하지 않았어도 후보 탐색부터 맡긴다",
-                "사람이 금액 구매 진행을 승인하면 비서가 결제 단추를 누르고")
+                "사람이 그 카드에서 결제를 맡기면 비서가 결제 단추를 누르고")
             .doesNotContain("결제 최종 단추는 사용자가 누른다");
     }
 
