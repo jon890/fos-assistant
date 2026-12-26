@@ -161,8 +161,10 @@ describe("내 Gmail 로 파일 보내기", () => {
         subject.startsWith("=?")
           ? new TextDecoder().decode(
               Uint8Array.from(
-                Array.from(subject.matchAll(/=\?UTF-8\?B\?([^?]*)\?=/g)).flatMap(
-                  ([, word]) => Array.from(Uint8Array.fromBase64(word!)),
+                Array.from(
+                  subject.matchAll(/=\?UTF-8\?B\?([^?]*)\?=/g),
+                ).flatMap(([, word]) =>
+                  Array.from(Uint8Array.fromBase64(word!)),
                 ),
               ),
             )

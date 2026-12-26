@@ -105,11 +105,7 @@ export function registerFileTools(register: RegisterTool, gmail: Gmail) {
     },
     { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     async (input) => {
-      if (
-        !input.name ||
-        !FILE_TYPE.test(input.type) ||
-        !input.address
-      )
+      if (!input.name || !FILE_TYPE.test(input.type) || !input.address)
         throw new GmailError("GMAIL_INVALID_INPUT");
       const content = decode(input.content_base64);
       const accessToken = await gmail.token();
