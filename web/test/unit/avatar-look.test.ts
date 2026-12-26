@@ -6,7 +6,7 @@ import type {
 } from "../../src/components/chat/activity/activity-state.ts";
 import {
   autoColor,
-  jellyTintClass,
+  avatarTintClass,
 } from "../../packages/shared/src/lib/agent-badge.ts";
 import {
   applyDelegatedTool,
@@ -17,7 +17,7 @@ import {
   STILL_FACE,
   taskLook,
   type DelegatedTools,
-} from "../../packages/shared/src/lib/jelly-mood.ts";
+} from "../../packages/shared/src/lib/avatar-look.ts";
 
 // 비서 캐릭터의 상태 고르기(docs/features/chat/agent-avatar/spec.md 의 REQ5, REQ6, DECISION5, DECISION14)를 본다.
 
@@ -324,11 +324,11 @@ test("짝이 없는 끝 사건과 실행 번호 없는 사건은 버린다", () 
   );
 });
 
-test("젤리 색은 이름표와 같이 고른 색, 없으면 code 의 자동 색이다", () => {
-  assert.equal(jellyTintClass("ROSE", "shopping"), "jelly-tint-rose");
+test("캐릭터 색은 이름표와 같이 고른 색, 없으면 code 의 자동 색이다", () => {
+  assert.equal(avatarTintClass("ROSE", "shopping"), "avatar-tint-rose");
   assert.equal(
-    jellyTintClass(null, "shopping"),
-    `jelly-tint-${autoColor("shopping").toLowerCase()}`,
+    avatarTintClass(null, "shopping"),
+    `avatar-tint-${autoColor("shopping").toLowerCase()}`,
   );
-  assert.equal(jellyTintClass("NOPE", null), "jelly-tint-slate");
+  assert.equal(avatarTintClass("NOPE", null), "avatar-tint-slate");
 });

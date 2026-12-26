@@ -761,6 +761,8 @@ paths:
     $ref: './platform/user-profile.yaml#/paths/~1api~1v1~1me~1profile'
   /api/v1/me/profile/{field}/confirm:
     $ref: './platform/user-profile.yaml#/paths/~1api~1v1~1me~1profile~1{field}~1confirm'
+  /api/v1/me/avatar-pack:
+    $ref: './platform/user.yaml#/paths/~1api~1v1~1me~1avatar-pack'
   /api/v1/me/theme-pack:
     $ref: './platform/user.yaml#/paths/~1api~1v1~1me~1theme-pack'
   /api/v1/notifications:

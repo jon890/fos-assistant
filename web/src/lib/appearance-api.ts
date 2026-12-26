@@ -1,3 +1,5 @@
+import { shownAvatarPack } from "@/avatars/avatar-choice";
+import type { AvatarPackName } from "@/avatars/generated/avatar-packs";
 import { knownThemePack } from "@/themes/appearance";
 import { DEFAULT_THEME_PACK } from "@/themes/default-theme-pack";
 import type { ThemePackName } from "@/themes/generated/theme-packs";
@@ -16,33 +18,56 @@ function put(url: string, body: unknown): Promise<Response> {
   });
 }
 
-/**
- * 계정에 저장된 팩을 읽는다. 읽지 못했거나 고른 적이 없으면 `null` 이다. 목록에 없는 팩이면 첫 화면처럼 기본 팩이다.
- */
-async function readAccountThemePack(): Promise<ThemePackName | null> {
+/** 계정에 저장된 팩의 이름을 읽는다. 읽지 못했거나 고른 적이 없으면 `null` 이다. */
+async function readAccountPack(
+  field: "themePack" | "avatarPack",
+): Promise<string | null> {
   const response = await fetch("/api/me", {
     cache: "no-store",
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!response.ok) return null;
-  const { themePack } = (await response.json()) as { themePack?: unknown };
-  if (typeof themePack !== "string") return null;
-  return knownThemePack(themePack) ?? DEFAULT_THEME_PACK;
+  const name = ((await response.json()) as Record<string, unknown>)[field];
+  return typeof name === "string" ? name : null;
 }
 
 /**
  * 고른 팩을 저장하고, 저장돼 있는 팩을 준다. 거절당했으면 `null` 이다. 응답을 받지 못했거나 서버가 5xx 로 답하면 저장됐는지
- * 몰라 계정의 값을 한 번 읽는다.
+ * 몰라 계정의 값을 한 번 읽는다. 읽은 팩이 목록에 없으면 첫 화면처럼 기본 팩이다.
  */
+async function savePack<Name extends string>(
+  url: string,
+  field: "themePack" | "avatarPack",
+  pack: Name,
+  shown: (name: string) => Name,
+): Promise<Name | null> {
+  const response = await put(url, { [field]: pack }).catch(() => null);
+  if (response?.ok) return pack;
+  if (response !== null && response.status < 500) return null;
+  const stored = await readAccountPack(field);
+  return stored === null ? null : shown(stored);
+}
+
 export async function saveThemePack(
   themePack: ThemePackName,
 ): Promise<ThemePackName | null> {
-  const response = await put("/api/appearance/theme-pack", { themePack }).catch(
-    () => null,
+  return savePack(
+    "/api/appearance/theme-pack",
+    "themePack",
+    themePack,
+    (name) => knownThemePack(name) ?? DEFAULT_THEME_PACK,
   );
-  if (response?.ok) return themePack;
-  if (response !== null && response.status < 500) return null;
-  return readAccountThemePack();
+}
+
+export async function saveAvatarPack(
+  avatarPack: AvatarPackName,
+): Promise<AvatarPackName | null> {
+  return savePack(
+    "/api/appearance/avatar-pack",
+    "avatarPack",
+    avatarPack,
+    shownAvatarPack,
+  );
 }
 
 /** 이 기기의 쿠키를 계정에 맞추고 계정의 팩을 준다. 맞추지 못했으면 `null` 이다. */

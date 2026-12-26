@@ -90,6 +90,32 @@ paths:
               schema:
                 $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
       summary: POST /api/v1/me/onboarding/visit
+  /api/v1/me/avatar-pack:
+    put:
+      tags:
+      - platform
+      operationId: chooseAvatarPack
+      description: 요청자가 고른 비서 아바타 팩의 이름을 저장하고 저장된 이름을 낸다. 서버는 이름의 꼴만 확인하고 목록에 있는지는 보지 않는다
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AvatarPackRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvatarPackView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/me/avatar-pack
   /api/v1/me/theme-pack:
     put:
       tags:
@@ -147,7 +173,7 @@ components:
           $ref: '#/components/schemas/OnboardingStepResult'
     MeView:
       type: object
-      required: [id, email, displayName, role, themePack]
+      required: [id, email, displayName, role, themePack, avatarPack]
       properties:
         id:
           type: integer
@@ -162,6 +188,10 @@ components:
           type: string
           nullable: true
           description: 고른 테마 팩의 이름이다. 고른 적이 없으면 null 이다
+        avatarPack:
+          type: string
+          nullable: true
+          description: 고른 비서 아바타 팩의 이름이다. 고른 적이 없으면 null 이다
     ThemePackRequest:
       type: object
       required: [themePack]
@@ -177,4 +207,17 @@ components:
       required: [themePack]
       properties:
         themePack:
+          type: string
+    AvatarPackRequest:
+      type: object
+      required: [avatarPack]
+      properties:
+        avatarPack:
+          type: string
+          pattern: '^[a-z0-9-]{1,32}$'
+    AvatarPackView:
+      type: object
+      required: [avatarPack]
+      properties:
+        avatarPack:
           type: string
