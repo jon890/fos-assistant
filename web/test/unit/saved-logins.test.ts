@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  phoneMethodText,
   providerMethod,
   savedLoginHistoryText,
   savedLoginKey,
@@ -190,4 +191,30 @@ test("펼친 줄의 설명만 바꾸고 같은 사이트의 간편인증 줄과 
   );
   assert.deepEqual(next.items[0], { ...login, guide: fresh });
   assert.equal(next.items[1], auth);
+});
+
+test("앱에 코드를 넣거나 QR 을 찍어 로그인한 줄은 방식을 글로 보이고, 저장한 값이 없으면 저장했다고 하지 않는다", () => {
+  const way = (kind: "CODE" | "QR") => ({
+    kind,
+    label: null,
+    name: null,
+    options: [],
+  });
+  assert.equal(
+    phoneMethodText(item({ method: way("CODE") })),
+    "앱에 코드 넣기로 로그인",
+  );
+  assert.equal(
+    phoneMethodText(item({ method: way("QR") })),
+    "앱으로 QR 찍기로 로그인",
+  );
+  assert.equal(phoneMethodText(item({})), null);
+  assert.equal(
+    savedLoginStatusView(item({ username: "", method: way("CODE") })).label,
+    "로그인 방식 기억함",
+  );
+  assert.equal(
+    savedLoginStatusView(item({ method: way("CODE") })).label,
+    "로그인 저장됨",
+  );
 });

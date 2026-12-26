@@ -27,7 +27,7 @@ import {
   RememberedMethod,
 } from "./login-provider-parts";
 import { isOneTimeOnly, StepFoot, StepHead, stepQuestion } from "./login-steps";
-import { PhonePanel, WayList } from "./login-ways";
+import { CodeNews, PhonePanel, WayList } from "./login-ways";
 import type { useLoginCard } from "./use-login-card";
 
 /** 단계 안내 글이다. 다른 사이트라 넣지 않은 값, 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 칸 위에 둔다. 다른 단계의 안내는 머리 띠가 보인다. */
@@ -153,6 +153,7 @@ export function LoginForm({
         </div>
       ) : null}
       <StepFoot login={login} fields={fields} requests={codeRequests} />
+      <CodeNews code={approval?.code ?? null} />
       {settled ? <HumanStep login={login} /> : null}
       {sending ? (
         // 단추의 도는 표시는 화면 읽기가 알리지 않으므로 보내는 중을 따로 알린다

@@ -93,6 +93,12 @@ export function providerMethod(
   return { ...method, name: method.name, label: method.label };
 }
 
+/** 앱에 코드를 넣거나 QR 을 찍어 로그인한 줄의 방식 글이다. 그 밖에는 `null` 이다. 이런 줄에는 아이디와 비밀번호가 없을 수 있다. */
+export function phoneMethodText(item: SavedLoginItem): string | null {
+  if (item.method?.kind === "CODE") return "앱에 코드 넣기로 로그인";
+  return item.method?.kind === "QR" ? "앱으로 QR 찍기로 로그인" : null;
+}
+
 export function deleteSavedLogin(
   site: string,
   kind: SavedLoginKind = "LOGIN",
@@ -107,6 +113,9 @@ export function savedLoginStatusView(item: SavedLoginItem): {
   label: string;
   variant: "success" | "warning";
 } {
+  // 저장한 값 없이 방식만 기억한 줄이다
+  if (item.username === "" && phoneMethodText(item) !== null)
+    return { label: "로그인 방식 기억함", variant: "success" };
   if (item.status === "RECHECK")
     return { label: "다시 확인 필요", variant: "warning" };
   // 그 값으로 로그인한 적이 없다. 자동 로그인에는 쓰고 한 번 되면 "로그인 저장됨" 이 된다

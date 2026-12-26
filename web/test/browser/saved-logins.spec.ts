@@ -390,6 +390,10 @@ test("스위치와 로그인 방식, 끊기는 누른 줄만 바꾸고 끊은 �
     items: [
       item("naver.com", "네이버"),
       item("oliveyoung.co.kr", "올리브영", { username: "", method: KAKAO }),
+      item("card.example", "예시카드", {
+        username: "",
+        method: { kind: "CODE", label: null, name: null, options: [] },
+      }),
       item("musinsa.com", "무신사", {
         username: "",
         method: KAKAO,
@@ -509,6 +513,22 @@ test("스위치와 로그인 방식, 끊기는 누른 줄만 바꾸고 끊은 �
         .getByTestId("deleted-saved-login")
         .filter({ hasText: "올리브영" }),
     ).toHaveCount(1);
+  });
+
+  await test.step("앱에 코드를 넣어 로그인한 줄은 아이디 칸 없이 방식을 보이고 지울 수 있다", async () => {
+    const row = await openRow(page, "예시카드");
+    const method = row.getByTestId("saved-login-method");
+    await expect(row).toContainText("로그인 방식 기억함");
+    await expect(row).not.toContainText("로그인 저장됨");
+    await expect(method).toContainText("앱에 코드 넣기로 로그인");
+    await expect(row.getByText("아이디", { exact: true })).toHaveCount(0);
+    await clickAndWaitForResponse(
+      page,
+      method.getByRole("button", { name: "예시카드 로그인 방식 지우기" }),
+      "PATCH",
+      /^\/api\/browser\/saved-logins\/card\.example$/,
+    );
+    await expect(row).toHaveCount(0);
   });
 
   await test.step("꺼진 줄의 방식은 흐리게 보이고 바꾸기 없이 지우기만 둔다", async () => {

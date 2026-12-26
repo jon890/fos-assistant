@@ -145,6 +145,9 @@ test("시간이 지나면 코드를 지우고 새 코드 받기를 보인다. �
   page,
 }) => {
   const { card, server, show } = await openCard(page, CODE);
+  const news = card.getByTestId("login-code-news");
+  await expect(card.getByTestId("login-code")).toHaveText("482 913");
+  await expect(news).toHaveText("");
   await show(phone({ remaining: null, expired: true }));
 
   await expect(card).toContainText("시간이 지났어요");
@@ -153,7 +156,22 @@ test("시간이 지나면 코드를 지우고 새 코드 받기를 보인다. �
   server.replies.push(phone({ code: "350 118" }));
   await card.getByRole("button", { name: "새 코드 받기" }).click();
   await expect(card.getByTestId("login-code")).toHaveText("350 118");
+  // 화면 읽기 프로그램에는 바뀐 코드만 짧게 알린다
+  await expect(news).toHaveText("새 코드 350 118");
   expect(server.chosen).toEqual([{ id: WAY.refresh }]);
+});
+
+test("화면을 읽는 동안에도 화면 열기로 직접 로그인하러 갈 수 있다", async ({
+  page,
+}) => {
+  const { card } = await openCard(page, {
+    ...STATE,
+    ...SITE,
+    step: "JUDGING",
+    fields: [],
+  });
+
+  await expect(card.getByRole("button", { name: "화면 열기" })).toBeEnabled();
 });
 
 test("QR 카드는 그림을 흰 바탕에 보이고, 코드가 함께 있으면 코드가 먼저다", async ({

@@ -14,6 +14,7 @@ import {
   deleteSavedLogin,
   savedLoginKey,
   savedLoginTitle,
+  phoneMethodText,
   providerMethod,
   savedLoginStatusView,
   setSavedLoginEnabled,
@@ -211,8 +212,10 @@ function SavedLoginRow({
   const [open, setOpen] = useState(false);
   const status = savedLoginStatusView(item);
   const simpleAuth = item.kind === "SIMPLE_AUTH";
-  // 간편 로그인으로 들어온 사이트는 아이디와 비밀번호가 없다
-  const methodOnly = item.username === "" && providerMethod(item) !== null;
+  // 간편 로그인이나 앱의 코드, QR 로 들어온 사이트는 아이디와 비밀번호가 없다
+  const methodOnly =
+    item.username === "" &&
+    (providerMethod(item) !== null || phoneMethodText(item) !== null);
   const key = savedLoginKey(item);
   const title = savedLoginTitle(item);
   const detailsId = `saved-login-details-${item.kind}-${item.site}`;

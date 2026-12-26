@@ -176,6 +176,25 @@ export function PhonePanel({
   );
 }
 
+/**
+ * 코드가 바뀐 것만 화면 읽기 프로그램에 짧게 알린다. 새 코드를 받는 동안 코드 패널이 사라지므로 카드가 이 줄을 계속 둔다. 처음 보인 코드는 알리지 않고, 코드가
+ * 없으면 글을 비운다.
+ */
+export function CodeNews({ code }: { code: string | null }) {
+  const [seen, setSeen] = useState<string | null>(null);
+  const [changed, setChanged] = useState(false);
+  if (code !== null && code !== seen) {
+    setSeen(code);
+    setChanged(seen !== null);
+  }
+  if (seen === null) return null;
+  return (
+    <p data-testid="login-code-news" role="status" className="sr-only">
+      {changed && code !== null ? `새 코드 ${code}` : ""}
+    </p>
+  );
+}
+
 /** 앱에 넣을 코드와 복사 단추다. 코드가 바뀌면 복사했다는 표시를 지운다. */
 function AppCode({ code }: { code: string }) {
   const [copied, setCopied] = useState<string | null>(null);
