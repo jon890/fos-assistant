@@ -1416,11 +1416,11 @@ final class LoginEntry {
 
     /**
      * 이 카드의 로그인이 그때 뒤에 끝났거나 앞으로 끝날 수 있는가. 다른 카드가 묻는다. 그때나 그 뒤에 값을 냈거나, 낸 값의 결과를 아직 모르거나, 승인이나 번호를 기다리면
-     * 참이다. 아이디와 비밀번호를 다시 묻는 화면에 머물면 사람이 새로 내야 끝나므로 거짓이다.
+     * 참이다. 아이디와 비밀번호를 다시 묻거나 사이트가 거부한 화면에 머물면 사람이 다시 내야 끝나므로 거짓이다.
      */
     boolean mayFinish(Instant since) {
         Instant filled = filledAt;
-        return !finished && (accepted() || filled != null && (!filled.isBefore(since) || !asksValues(step)));
+        return !finished && (accepted() || filled != null && (!filled.isBefore(since) || !asksValues(step) && step != LoginStep.REJECTED));
     }
 
 

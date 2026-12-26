@@ -1108,8 +1108,8 @@ class LoginValueSavingTest {
 
 
     @ParameterizedTest
-    @CsvSource({"CODE, -5, false", "UNKNOWN, -5, false", "CREDENTIALS, -5, true", "CREDENTIALS, 0, false", "WRONG, -5, true"})
-    @DisplayName("값을 낸 다른 카드가 번호를 기다리거나 결과를 모르는 채 열려 있으면 저장하지 않고, 앞서 내고 비밀번호를 다시 묻는 화면에 머물면 저장한다")
+    @CsvSource({"CODE, -5, false", "UNKNOWN, -5, false", "CREDENTIALS, -5, true", "CREDENTIALS, 0, false", "WRONG, -5, true", "REJECTED, -5, true", "REJECTED, 0, false", "REJECTED, 5, false"})
+    @DisplayName("값을 낸 다른 카드가 번호를 기다리거나 결과를 모르는 채 열려 있으면 저장하지 않고, 앞서 내고 비밀번호를 다시 묻거나 사이트가 거부한 화면에 머물면 저장한다")
     void otherCardStillGoing(LoginStep step, int filledAfter, boolean stores) {
         LoginEntry entry = sentByCard(UUID.randomUUID(), BOT);
         LoginEntry other = logins.lockedLoginEntry(BROWSER, UUID.randomUUID());
