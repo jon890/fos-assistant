@@ -25,6 +25,8 @@ class Redirected extends Error {
 let pathname = "/admin";
 let role: string | null = "ADMIN";
 let email: string | null = "admin@example.com";
+/** 화면이 Control Plane 에 물은 주소다. */
+const requested: string[] = [];
 
 /** 화면이 요청에서 읽는 것만 바꾼다. 실제 부품이 갖는 줄, 탭, 제목과 판정은 그대로다. */
 const STUBS = {
@@ -35,6 +37,9 @@ const STUBS = {
     redirect: (to: string) => {
       throw new Redirected(to);
     },
+    unstable_rethrow: (error: unknown) => {
+      if (error instanceof Redirected) throw error;
+    },
     notFound: () => {
       throw new Error("없는 화면이다");
     },
@@ -44,18 +49,22 @@ const STUBS = {
     ScreenTransition: ({ children }: { children?: unknown }) => children,
   },
   "@/auth": { auth: async () => (email === null ? null : { user: { email } }) },
-  "@/lib/me": {
-    readMe: async () => (role === null ? null : { id: 1, role }),
-    redirectMemberHome: async () => {
-      if (role !== null && role !== "ADMIN") throw new Redirected("/");
-    },
-  },
   "@/lib/control-plane": {
     // 사용량의 집계는 읽지 못한 것으로 두어 제목과 안내만 그리게 한다. 나머지는 빈 목록이다.
-    callContract: async (_method: string, path: string) =>
-      path.startsWith("/api/v1/usage/") && !path.endsWith("/page")
+    // 역할도 `/api/v1/me` 의 답으로만 정해 읽기와 판정은 실제 `lib/me.ts` 가 한다.
+    callContract: async (_method: string, path: string) => {
+      requested.push(path);
+      if (path === "/api/v1/me")
+        return role === null
+          ? { ok: false, status: 500, message: "읽지 못했어요." }
+          : { ok: true, status: 200, data: { id: 1, role } };
+      // Control Plane 은 관리자 조회를 MEMBER 에게 403 으로 거절한다.
+      if (role === "MEMBER" && path.startsWith("/api/v1/admin/"))
+        return { ok: false, status: 403, message: "권한이 없어요." };
+      return path.startsWith("/api/v1/usage/") && !path.endsWith("/page")
         ? { ok: false, status: 500, message: "읽지 못했어요." }
-        : { ok: true, status: 200, data: [] },
+        : { ok: true, status: 200, data: [] };
+    },
   },
 };
 
@@ -266,6 +275,27 @@ for (const { path, heading } of PLACES)
       ...(await page(path)).matchAll(/<h[1-6][^>]*>(.*?)<\/h[1-6]>/g),
     ].map(([, body]) => body.replace(/<[^>]*>/g, ""));
     assert.ok(headings.includes(heading), `제목: ${headings.join(", ")}`);
+  });
+
+for (const { path } of PLACES)
+  test(`${path} 는 MEMBER 역할에게 서버에서 읽은 자료를 보이지 않고 홈으로 넘긴다`, async (t) => {
+    signedIn(t, { role: "MEMBER" });
+    requested.length = 0;
+    const to = await page(path).then(
+      () => null,
+      (error: unknown) => {
+        if (error instanceof Redirected) return error.to;
+        throw error;
+      },
+    );
+    // 역할을 먼저 확인하거나 Control Plane 의 403 을 받아 홈으로 넘긴다. 넘기지 않는 화면은 서버에서 아무것도 읽지 않는다.
+    assert.equal(to, requested.length === 0 ? null : "/");
+    assert.deepEqual(
+      requested.filter(
+        (path) => path !== "/api/v1/me" && !path.startsWith("/api/v1/admin/"),
+      ),
+      [],
+    );
   });
 
 const { default: AdminLayout } = loadScreenModule<{

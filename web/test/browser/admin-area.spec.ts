@@ -42,10 +42,10 @@ test("관리자 입구로 들어가 메뉴와 탭으로 옮기고 사용 화면�
 
   const menu = page.getByRole("navigation", { name: "관리자 메뉴" });
   if (mobile)
-    await test.step("서랍은 자판으로 열고 Esc 로 닫는다", async () => {
+    await test.step("서랍은 눌러서 열고 Esc 로 닫는다", async () => {
       await expect(menu).toHaveCount(0);
-      await page.getByRole("button", { name: "관리자 메뉴 열기" }).focus();
-      await page.keyboard.press("Enter");
+      // 자판으로 열면 단추의 풀이(Tooltip)가 함께 떠 첫 Esc 를 가져간다. 마우스로 열면 풀이가 뜨지 않는다.
+      await page.getByRole("button", { name: "관리자 메뉴 열기" }).click();
       await expect(menu).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(menu).toHaveCount(0);
@@ -173,7 +173,7 @@ test("관리자 사용량은 금액까지 보이고 실행 한 줄은 관리자 
   expect(old.status()).toBe(404);
 });
 
-test("일반 실행 상세에서는 ADMIN 역할도 모델과 토큰과 원본 보기를 보지 않는다", async ({
+test("일반 실행 상세에서는 ADMIN 역할도 모델과 토큰과 원본 보기를 보지 않는다 @both", async ({
   page,
 }, testInfo) => {
   await page.route("**/api/usage/executions/*/tree", (route) =>

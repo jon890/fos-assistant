@@ -194,6 +194,10 @@ test("다른 답에서 열면 같은 패널이 그 답의 트리로 바뀌고, �
     .toBeLessThanOrEqual(800);
   expect((await panel.boundingBox())!.width).toBeCloseTo(384, 0);
   expect(await overflow(page)).toBeLessThanOrEqual(0);
+  // 겹치는 패널은 넓은 화면과 다른 자리에 그린다. 그쪽을 여닫아도 입력창은 다시 만들어지지 않는다.
+  await panel.getByRole("button", { name: "작업 과정 닫기" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByTestId("attachment-previews")).toBeVisible();
 });
 
 async function openLivePanel(page: Page) {
