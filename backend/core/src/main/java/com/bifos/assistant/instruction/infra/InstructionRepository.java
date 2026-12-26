@@ -1,6 +1,7 @@
 package com.bifos.assistant.instruction.infra;
 
 import com.bifos.assistant.instruction.domain.InstructionId;
+import com.bifos.assistant.instruction.domain.InstructionReason;
 import com.bifos.assistant.instruction.domain.StoredInstruction;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import jakarta.persistence.LockModeType;
@@ -44,4 +45,15 @@ public interface InstructionRepository extends Repository<Memory, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from Memory m where m.serviceDocumentKey = :key")
     Optional<Memory> lockDocument(@Param("key") String key);
+
+
+    /** 그 줄이 물러난 버전마다의 까닭이다. 엔티티로 올리지 않아 이 두 칸만 있으면 읽는다. */
+    @Query("select r.reason from MemoryRevision r, Memory m where r.id.memoryId = m.id and m.serviceDocumentKey = :key")
+    List<String> reasons(@Param("key") String key);
+
+
+    /** 그 지시문에 사람이 저장하거나 되돌린 버전이 한 번이라도 있는가. */
+    default boolean savedByPerson(InstructionId id) {
+        return reasons(id.documentKey()).stream().anyMatch(InstructionReason::byPerson);
+    }
 }
