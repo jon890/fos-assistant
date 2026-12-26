@@ -16,13 +16,15 @@ import { pathToFileURL } from "node:url";
 import { buildBundle } from "./plugin-build.ts";
 
 export const BUN_VERSION = "1.4.5";
-// 서비스 전용 모듈 안에 둔 플러그인의 설치 단위다. 이 파일의 디렉터리(connectors/) 기준 상대 경로이고,
+// 서비스 전용 모듈 안에 둔 플러그인의 설치 단위다. connectors/ 기준 상대 경로이고,
 // Docker 빌드도 저장소와 같은 배치로 복사해 같은 경로로 읽는다. 모듈 디렉터리(career/)는 플러그인이 아니다.
 export const EXTERNAL_SOURCES = ["career/plugin"];
 // 묶음 안에서 플러그인을 두는 자리다. 운영 배포가 이 자리를 읽으므로 저장소의 디렉터리를 옮겨도 바꾸지 않는다.
 export const BUNDLE_DIR = "hermes/connectors";
 // 플러그인 root 의 docs/ 는 그 플러그인의 ADR 같은 저장소 문서다. 설치본에 넣지 않아 문서만 고쳐도 묶음이 바뀌지 않는다.
 export const DOCS_DIR = "docs";
+// connectors/ 바로 아래의 이 디렉터리는 플러그인이 함께 쓰는 코드다. 플러그인으로 읽지 않는다.
+const CORE_DIR = "core";
 type Mode = "0644" | "0755";
 type Connector = {
   entry: string;
@@ -191,8 +193,8 @@ async function connectors(root: string, external: string[]) {
   // 모듈 안에 플러그인을 둔 서비스 전용 모듈은 바로 아래 플러그인으로 읽지 않는다.
   const modules = new Set(external.map((relative) => relative.split("/")[0]));
   for (const name of (await readdir(root)).sort()) {
-    // 바로 아래 docs/ 는 플러그인이 아니라 여러 플러그인에 걸친 결정 문서다.
-    if (name === ".git" || name === DOCS_DIR) continue;
+    // 바로 아래 docs/ 는 여러 플러그인에 걸친 결정 문서, core/ 는 함께 쓰는 코드라 플러그인이 아니다.
+    if (name === ".git" || name === DOCS_DIR || name === CORE_DIR) continue;
     const stat = await lstat(join(root, name));
     if (stat.isSymbolicLink()) {
       // root 의 지침 파일 링크(CLAUDE.md → AGENTS.md)는 플러그인이 아니다. 디렉터리를 가리키는 링크만 막는다.
@@ -472,7 +474,7 @@ if (import.meta.main) {
     "USAGE: package.ts <build|verify> <output> <SOURCE_COMMIT>",
   );
   await (action === "build" ? buildPackage : verifyPackage)(
-    import.meta.dir,
+    resolve(import.meta.dir, "../.."),
     output,
     commit,
     EXTERNAL_SOURCES,

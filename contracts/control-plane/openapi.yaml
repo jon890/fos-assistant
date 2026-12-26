@@ -1,8 +1,11 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 53.2.0
+  version: 55.0.0
   description: |
+    55.0.0 은 사람마다 한 벌인 본인 정보의 `GET`, `PATCH`, `DELETE /api/v1/me/identity` 와 `PUT /api/v1/me/identity/enabled` 를 더하고, 저장한 로그인 목록에서 간편인증 줄과 그 칸(`kind`, `identity`), `kind` 쿼리를 뺀다. 간편인증 카드 상태에 넣은 값을 저장하는지 알리는 `saving` 을, 칸에 `saving` 과 `onceOptions` 를 더한다
+    54.0.1 은 후보 카드(`LastChoiceView`)의 `closedNote` 가 사용자가 닫은 결제뿐 아니라, 마쳤다고 했지만 주문을 확인하지 못한 결제도 알린다. 칸과 타입은 그대로다.
+    54.0.0 은 원격 화면을 열린 넘기기 카드로만 연다. `GET /api/v1/browser/screen` 과 `POST /api/v1/browser/screen/input` 의 `handoffId` 가 필수이고, 입력마다 카드가 열려 있는지 다시 본다. 화면을 열면 그때부터 사람이 쓰는 것으로 세고, 끊긴 연결을 웹이 스스로 다시 이을 때는 `reconnect=true` 를 보내 세지 않는다. 사람이 브라우저를 가져가고 돌려주는 `POST /api/v1/browser/takeover`, `POST /api/v1/browser/give-back` 과 화면 위 띠의 `POST /api/v1/handoffs/{handoffId}/finish` 를 없앴다. `BrowserOwnerView.human` 에 `TAKEN` 이 없다. 화면 SSE 에 `card` 사건(`passed`)을 더해, 넘긴 화면이 이미 없어 다시 열어도 입력할 수 없는 카드를 알린다.
     53.2.0 은 아침 브리핑과 예약 작업을 정해진 시각을 기다리지 않고 한 번 돌리는 `POST /api/v1/briefing/runs`, `POST /api/v1/tasks/{taskId}/runs` 를 더한다. 시작했는지, 기다리는지, 이미 진행 중인지, 돌리지 않은 까닭이 무엇인지 `RunNowResult` 로 답한다.
     53.1.0 은 예약 작업 응답(`TaskView`)에 비서가 적은 지시를 사용자가 아직 확인하지 않았는지 알리는 `instructionUnconfirmed` 를, 고치기 요청에 그 지시를 보고 확인했다는 선택 칸 `confirmInstruction` 을 더한다. 지시에 화면에 보이지 않는 문자가 있으면 `TASK_INSTRUCTION_HIDDEN_CHARACTERS`(400)로 거절한다.
     53.0.0 은 에이전트마다 읽을 기억 영역을 고르던 `GET`, `PUT /api/v1/admin/agents/{code}/memory-collections` 와 그 요청, 응답 스키마를 지운다. 어느 에이전트든 실행을 요청한 사람의 기억을 모든 영역에서 읽는다.
