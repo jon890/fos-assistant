@@ -302,6 +302,22 @@ class LoginPagesTest {
 
 
     @Test
+    @DisplayName("비서가 로그인을 먼저 요청해 아니라고 기억한 화면을 그 뒤 로그인 화면으로 잘못 보아도, 로그인을 다시 요청하면 모델을 더 부르지 않고 풀린다")
+    void rememberedRequestAlsoReplacesLaterLogin() {
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/apply", "강좌 신청서")));
+        judge.answer.set("{\"login\": false, \"done\": false}");
+        pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", false);
+        judge.answer.set("{\"login\": true, \"stage\": \"human\"}");
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.LOGIN);
+
+        pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", false);
+
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
+        assertThat(judge.runs).hasSize(2);
+    }
+
+
+    @Test
     @DisplayName("비서가 로그인을 요청한 화면이 사이트의 오류 페이지면 PAGE_ERROR 이고 카드에 쓸 표시를 읽지 않으며, 요청이 아닌 화면 판단은 그 칸을 보지 않는다")
     void errorPageOfLoginRequest() {
         when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/my/orders", "페이지를 찾을 수 없습니다")));
