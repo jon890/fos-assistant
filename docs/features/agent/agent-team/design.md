@@ -506,7 +506,7 @@ Memory 는 맡은 에이전트의 것으로 지금처럼 `ContextAssembler` 가 
 | `chat.turn.application.dto.TurnIntent` | `Mention` 과 `MENTION_INSTRUCTION` |
 | `chat.turn.application.ChatTurnRunner` | 질문을 저장하기 전에 `MentionInputs.lead` 로 입력 앞 단락을 받는다. 맡김이면 최근 줄(`recentLines`), 대화 에이전트의 turn 이면 지난 맡김(`carryOver`)이다 |
 | `chat.turn.application.ChatTurnLifecycle` | 맡김이면 새 session 으로 명령과 실행 줄을 만들고, 끝나거나 멈춰도 대화의 session 을 적지 않는다(바뀐 시각만 올린다). 추천 질문을 다시 만들지 않는다 |
-| `chat.recovery.application.RecoveredRunRecorder` | 기동 정리가 맡김을 마무리할 때 대화의 session 을 적지 않는다 |
+| `chat.recovery.application.service.RecoveredRunRecorder` | 기동 정리가 맡김을 마무리할 때 대화의 session 을 적지 않는다 |
 | `chat.turn.application.MentionLines` (새 빈) | 맡김 실행의 판정과 읽기. 대화의 맡김 실행을 한 번 읽어 질문 줄과 답 줄에 붙일 값을 만든다 |
 | `chat.turn.application.MentionInputs` (새 빈) | 맡은 에이전트의 입력과 대화 에이전트의 다음 turn 머리 단락 |
 | `usage.execution.infra.AgentExecutionRepository` | 대화의 맡김 실행을 읽는 메서드 |
