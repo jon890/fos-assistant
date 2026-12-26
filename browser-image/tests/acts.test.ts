@@ -2743,6 +2743,23 @@ test(
         ),
         [true],
       );
+      // role 로 만든 칸에는 form 이 없다. 제출 단추 안에 있거나 결제로 보내는 양식 안에 있으면 조상을 보고 잠근다
+      const role = '<div role="checkbox" aria-checked="false">안내 받기</div>';
+      assert.deepEqual(
+        await effects(
+          `<form>${password}<button><span role="checkbox" aria-checked="false">동의하고 신청</span></button></form>`,
+        ),
+        [true, true],
+      );
+      assert.deepEqual(
+        await effects(
+          `<form action="https://apply.example.org/checkout">${password}${role}</form>`,
+        ),
+        [true],
+      );
+      assert.deepEqual(await effects(`<form>${password}${role}</form>`), [
+        false,
+      ]);
       for (const assigned of [false, true])
         assert.deepEqual(
           await effects(

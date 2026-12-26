@@ -101,17 +101,25 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     return false;
   };
 
-  // 비밀 칸과 한 양식이라는 까닭만으로 잠긴 라디오나 체크 칸인가. 비서가 고를 수 있다(사용자 결정 2026-12-26).
-  // 비밀 칸, 키패드의 단추, 제출 단추, 보낼 곳이 막힌 양식은 여기에 들지 않는다
-  const choosable = (el) => {
-    const form = dom.get(el, "form");
-    return (
-      toggleOf(el, kindOf(el)) &&
-      !submitsForm(el) &&
-      !protectedGroups.has(el) &&
-      !(form && protectedAction(formAction(form)))
-    );
+  // 보낼 곳이 막힌 양식이나 키패드의 단추에 든 요소인가. role 로 만든 요소에는 form 이 없어 조상에서 찾는다
+  const formOf = (el) => dom.get(el, "form") || dom.closest(el, "form");
+  const submitterOf = (el) => {
+    for (let area = el; area; area = dom.parent(area))
+      if (submitsForm(area)) return area;
+    return null;
   };
+  const sealed = (el) => {
+    const form = formOf(el);
+    if (form && protectedAction(formAction(form))) return true;
+    for (let area = el; area && area !== form; area = dom.parent(area))
+      if (dom.matches(area, keySelector) && protectedGroups.has(area))
+        return true;
+    return protectedGroups.has(el);
+  };
+  // 비밀 칸과 한 양식이라는 까닭만으로 잠긴 라디오나 체크 칸인가. 비서가 고를 수 있다(사용자 결정 2026-12-26).
+  // 비밀 칸, 키패드의 단추, 제출 단추와 그 안의 요소, 보낼 곳이 막힌 양식은 여기에 들지 않는다
+  const choosable = (el) =>
+    toggleOf(el, kindOf(el)) && !submitterOf(el) && !sealed(el);
 
   return { hasSecret, protectedTarget, choosable };
 };
