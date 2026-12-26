@@ -7,7 +7,6 @@ import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
-import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.quality.overview.application.dto.EvalCauseCounts;
 import com.bifos.assistant.quality.overview.domain.EndedItem;

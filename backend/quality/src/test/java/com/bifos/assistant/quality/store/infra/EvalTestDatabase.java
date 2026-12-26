@@ -7,12 +7,12 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** 검사마다 이름이 다른 H2 를 운영과 같은 마이그레이션으로 채운다. 메모리에 두되 연결을 모두 닫아도 JVM 이 끝날 때까지 줄이 남는다. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class EvalTestDatabase {
-
-    private EvalTestDatabase() {}
-
 
     public static String newUrl() {
         return "jdbc:h2:mem:eval-" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";

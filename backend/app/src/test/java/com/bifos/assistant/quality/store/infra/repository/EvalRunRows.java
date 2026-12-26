@@ -6,14 +6,14 @@ import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** 검사만 하는 일이다. 운영의 저장소는 줄을 지우지 않고 모든 줄을 한 번에 읽지도 않는다. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class EvalRunRows {
-
-    private EvalRunRows() {}
-
 
     public static List<QualityRun> all(EvalRunStore store) {
         return Arrays.stream(QualityRunKind.values())
