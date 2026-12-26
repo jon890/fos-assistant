@@ -15,7 +15,7 @@
 
 ### 맥락
 
-도구는 profile 이 갖는다([ADR-20261204 / agent-profile-binding](ADR-20261204-agent-profile-binding.md)). 그동안 도구는 운영 스크립트가 profile 설정을 고쳐 바꿨다.
+도구는 profile 이 갖는다([ADR-002](ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md)). 그동안 도구는 운영 스크립트가 profile 설정을 고쳐 바꿨다.
 사용자가 자기 에이전트를 만들고 스킬을 올려 쓰게 하려면 도구도 화면에서 골라야 한다.
 
 Hermes 의 `PUT /api/config` 는 쓸 수 있는 키를 제한하지 않는다. 본문의 `profile` 이 query 보다 먼저 선택되고, 요청자가 그 profile 의 주인인지 보지 않는다.

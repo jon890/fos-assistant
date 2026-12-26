@@ -567,7 +567,7 @@ Hermes 에 보낼 때 모델은 늘 적고 비어 있는 effort 는 `/v1/runs` �
 
 ### 역할에 따라 응답에서 빼는 값
 
-**화면이 `MEMBER` 역할 사용자에게 그리지 않는 내부 값은 Control Plane 도 보내지 않는다**([ADR-063](../../../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md)).
+**화면이 `MEMBER` 역할 사용자에게 그리지 않는 내부 값은 Control Plane 도 보내지 않는다**([관리자 영역의 정한 규칙](../../platform/users/README.md#정한-규칙)).
 판정은 `InternalValuePolicy` 한 자리이고, 응답 DTO 를 만드는 쪽이 `ToolDetailPolicy` 와 같은 자리에서 함께 적용한다.
 `ADMIN` 역할에게는 아래 응답이 그대로 가고, `MEMBER` 역할에게는 「빼는 값」 이 `null` 로 간다.
 

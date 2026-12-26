@@ -77,7 +77,7 @@ profile 을 사람마다 나누는 근거는 [ADR-002](../../../../backend/docs/
 ## 관리자 영역
 
 **관리자도 일반 화면에서는 `MEMBER` 역할 사용자와 같은 것을 본다.** 관리자 전용 표시와 관리 동작은 `/admin` 아래에만 있다.
-근거는 [ADR-063](../../../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md) 이 갖는다.
+근거는 [관리자 영역의 정한 규칙](README.md#정한-규칙) 이 갖는다.
 틀과 입구, 돌아가는 길은 [`web/docs/code-architecture.md`](../../../../web/docs/code-architecture.md) 의 "관리자 입구" 와 "관리자 영역의 틀" 절이 갖는다.
 
 메뉴는 요약, 품질, 비용, 비서, 사용자와 자원 다섯 줄이다. 비서와 사용자와 자원은 화면 위의 탭으로 나뉘고, 줄을 누르면 첫 탭이 열린다. 아래 표는 그 순서다.
@@ -190,7 +190,7 @@ profile 을 사람마다 나누는 근거는 [ADR-002](../../../../backend/docs/
 `hermes` 는 부르는 방법만 알고 순서를 모른다.
 검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER`
 
-`clone_from` 을 쓰지 않는다. 까닭은 [ADR-018](../../../../backend/docs/adr/ADR-018-사용자-추가는-control-plane-이-끝까지-한다.md) 의 "`clone_from` 을 쓰지 않는다" 가 갖는다.
+`clone_from` 을 쓰지 않는다. 까닭은 [ADR-018](../../../../backend/docs/adr/ADR-018-사용자-추가는-control-plane-이-끝까지-한다.md) 가 갖는다.
 profile 을 만드는 경로가 에이전트 만들기와 같아 MCP 등록과 서명 plugin 도 함께 붙는다.
 
 ### 첫 에이전트의 과금 설정

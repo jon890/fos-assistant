@@ -1,7 +1,7 @@
 ## ADR-034: 올린 스킬은 Control Plane 이 버전 디렉터리에 쓰고 Hermes 는 읽기만 한다
 
 - **status**: `accepted`
-- **결정**: 에이전트를 관리하는 사람([ADR-033](ADR-033-사용자가-에이전트를-만들고-공개해도-만든-사람이-관리한다.md))이 화면에서 스킬을 올리고 고치고 지운다. 승인 절차는 없다.
+- **결정**: 에이전트를 관리하는 사람([에이전트의 정한 규칙](../../../docs/features/agent/agent-skill/README.md#정한-규칙))이 화면에서 스킬을 올리고 고치고 지운다. 승인 절차는 없다.
   스킬은 `SKILL.md` 와 참고용 텍스트 파일(`references/`, `templates/`)만 받는다. 스크립트는 받지 않는다.
   Control Plane 이 공유 디렉터리의 **profile 별 새 버전 디렉터리**에 그 profile 의 올린 스킬 전체를 쓰고, 그 profile 의 `skills.external_dirs` 를 새 버전으로 바꿔 게시한다.
   Hermes 컨테이너는 그 디렉터리를 **읽기 전용**으로 본다. 스킬 본문은 데이터베이스에 두지 않는다.
