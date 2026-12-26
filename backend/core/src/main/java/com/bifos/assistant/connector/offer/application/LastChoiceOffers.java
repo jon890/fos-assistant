@@ -147,7 +147,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
             if (previous.status() != OfferStatus.RETRIED) {
                 require(previous.status() == OfferStatus.OPEN || previous.status() == OfferStatus.CHOSEN);
                 buying.addAll(buyingSites(validate(previous, task)));
-                return waiting(previous);
+                return ChoiceCards.priceDeclined(previous, cards.read(previous)) ? SubtaskOfferWaits.PRICE_DECLINED : waiting(previous);
             }
             require(previous.actionId() != null || !previous.originExecutionId().equals(caller.id()));
         }
@@ -478,8 +478,11 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (last != null && last.lastChoice() && last.status() == OfferStatus.CHOSEN) {
             var choice = cards.read(last);
             if (last.actionId() == null || choice.reopening()) {
+                if (ChoiceCards.priceDeclined(last, choice)) {
+                    return Optional.of(ChoiceProgress.PRICE_DECLINED);
+                }
                 boolean approved = "BUY".equals(choice.intent()) && clock.instant().isBefore(choice.expiresAt())
-                    && (choice.change() == null || !choice.change().pending() && !choice.change().declined());
+                    && (choice.change() == null || !choice.change().pending());
                 return Optional.of(approved ? ChoiceProgress.APPROVED : ChoiceProgress.WAITING);
             }
         }

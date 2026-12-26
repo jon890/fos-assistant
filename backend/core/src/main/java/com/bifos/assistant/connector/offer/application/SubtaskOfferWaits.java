@@ -56,6 +56,8 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class SubtaskOfferWaits {
 
+    /** 오른 금액을 거절한 구매를 이어 가는 비서에게 넘기는 글이다. */
+    static final String PRICE_DECLINED = "사용자가 오른 금액으로 결제하지 않기로 했다. 결제하지 않고 이 구매를 마친다. 같은 금액으로 살지 다시 묻지 않는다.";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ProductOfferRepository offers;
     private final ChoiceCards choices;
@@ -307,6 +309,26 @@ public class SubtaskOfferWaits {
      */
     private static Wait counted(Wait wait, Long offerId, Long newest) {
         return wait == Wait.TIMED_OUT && !Objects.equals(offerId, newest) ? Wait.NONE : wait;
+    }
+
+
+    /**
+     * 그 하위 작업의 가장 새 카드에서 사람이 오른 금액을 거절했으면 이어 가는 비서에게 넘길 글이다. 거절은 끝난 기다림이라 {@link #of} 의 입력에 넣지 않는다.
+     * 넣으면 비서가 마친 뒤에도 이어 갈 까닭이 남는다.
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> declinedPrice(Long subtaskId) {
+        List<ProductOffer> found = offers.findOfSubtask(subtaskId);
+        if (found.isEmpty() || !found.getLast().lastChoice()) {
+            return Optional.empty();
+        }
+        ProductOffer newest = found.getLast();
+        try {
+            return ChoiceCards.priceDeclined(newest, choices.read(newest)) ? Optional.of(PRICE_DECLINED) : Optional.empty();
+        } catch (RuntimeException ex) {
+            log.warn("구매 선택 카드를 읽지 못해 거절한 금액을 알리지 않는다 offerId={}", newest.publicId());
+            return Optional.empty();
+        }
     }
 
 

@@ -630,13 +630,27 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("오른 금액을 거절하면 화면을 새로 맡아도 제출하지 않는다")
-    void declinedPriceDoesNotBindNextScreen() {
+    @DisplayName("오른 금액을 거절한 승인으로는 같은 화면, 새 탭, 새로 맡은 화면 어디에서도, 금액이 처음으로 돌아와도 제출하지 않는다")
+    void declinedApprovalNeverSubmits() {
         choose(0);
         assertThat(click(order("컵", 0, 18901, true), true)).isFalse();
         offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), false);
+        long revision = onlyCard().lastChoice().revision();
+
+        for (long total : List.of(18901L, 18900L, 18000L)) {
+            assertThat(click(order("컵", 0, total, true), true)).as("거절한 화면에서 %d원", total).isFalse();
+        }
         nextScreenTurn();
-        assertThat(click(order("컵", 0, 18901, true), true)).isFalse();
+        for (long total : List.of(18901L, 18900L, 18000L)) {
+            assertThat(click(order("컵", 0, total, true), true)).as("새로 맡은 화면에서 %d원", total).isFalse();
+            for (String tab : List.of("tab", "other")) {
+                assertThat(grants.bind(caller, tab, now, "doc", true)).as("탭 %s", tab).isEmpty();
+                var forged = new PurchasePreparationGrants.Bound(id, revision, tab, now, "doc");
+                assertThatThrownBy(() -> submissions.claim(caller, forged, order("컵", 0, total, true))).isInstanceOf(RuntimeException.class);
+            }
+        }
+        assertThatThrownBy(() -> offers.confirmPrice(user, id, revision, true)).as("거절을 수락으로 바꾸기").isInstanceOf(ApiException.class);
+        assertThat(actions.findPaymentRoots(user.id(), conversationId())).isEmpty();
         assertThat(clicks).hasValue(0);
     }
 

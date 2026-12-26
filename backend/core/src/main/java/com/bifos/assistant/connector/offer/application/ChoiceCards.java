@@ -178,6 +178,12 @@ class ChoiceCards {
     }
 
 
+    /** 사람이 오른 금액을 거절한 카드인가. 거절해도 카드는 고른 상태로 남으며, 기한이 지난 뒤에도 거절한 카드다. */
+    static boolean priceDeclined(ProductOffer row, LastChoice choice) {
+        return row.status() == OfferStatus.CHOSEN && choice.change() != null && choice.change().declined();
+    }
+
+
     /** 결제까지 맡긴 마지막 선택을 누른 시각이다. 그런 선택이 아니면 비어 있다. 시각을 남기지 않은 카드는 가장 이른 때로 두어 모든 질문이 그 뒤에 올라온 것이 된다. */
     static Optional<Instant> purchaseChosenAt(ProductOffer row, LastChoice choice) {
         return purchaseChosen(row, choice) ? Optional.of(Objects.requireNonNullElse(choice.chosenAt(), Instant.EPOCH)) : Optional.empty();

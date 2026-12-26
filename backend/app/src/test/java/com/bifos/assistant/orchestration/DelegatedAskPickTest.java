@@ -439,6 +439,33 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("오른 금액을 거절하면 이어 가는 비서에게 결제하지 않고 마치며 다시 묻지 말라고 알리고, 그 실행이 끝나면 더 이어 가지 않는다")
+    void declinedPriceEndsPurchase() {
+        DelegatedSubtask line = startPurchase();
+        UUID offer = showCandidates(line);
+        choosePurchase(line, offer);
+        release("1");
+        eventually(() -> runs(line).size() == 2 && !line.currentExecutionId().equals(row(workId, 0).currentExecutionId()), "마지막 선택으로 이어 간다");
+        markPurchase();
+        AgentExecution caller = executions.findById(row(workId, 0).currentExecutionId()).orElseThrow();
+        lastChoices.compare(caller, offer, 4, new LastChoice.Price(19900, 19900));
+        release("2");
+        eventually(() -> status() == SubtaskStatus.PAUSED, "오른 금액의 확인을 기다려 멈춘다");
+
+        offers.confirmPrice(dad, offer, 5, false);
+
+        eventually(() -> runs(line).size() == 3, "거절을 전하려고 이어 간다");
+        assertThat(runs(line).get(2).input())
+            .contains("사용자가 오른 금액으로 결제하지 않기로 했다. 결제하지 않고 이 구매를 마친다. 같은 금액으로 살지 다시 묻지 않는다.")
+            .doesNotContain("멈춘 단계부터 이어서 한다", "사람이 마지막 선택을 마쳤다");
+        release("3");
+        eventually(() -> status() == SubtaskStatus.SUCCEEDED, "구매를 마친다");
+        scheduler.sweepOnce();
+        assertThat(runs(line)).hasSize(3);
+    }
+
+
+    @Test
     @DisplayName("조건을 보고한 실행이 도는 동안 구매를 누르고 그 실행이 뒤이어 질문을 올리면, 결제 확인이 끝났다고 하지 않고 답을 받기 전에는 제출하지 말라고 알린다")
     void purchaseDoesNotSettleQuestionAskedAfterIt() {
         DelegatedSubtask line = startPurchase();
