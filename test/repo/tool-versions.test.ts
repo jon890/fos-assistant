@@ -104,7 +104,7 @@ test("web 이미지의 Node 와 pnpm 이 .tool-versions 와 같다", () => {
 
 test("플러그인 묶음 빌드와 검사 이미지의 Bun 이 .tool-versions 와 같다", () => {
   const [[line, constant]] = matches(
-    "connectors/core/build/package.ts",
+    "connectors/core/bundle/package.ts",
     /^export const BUN_VERSION = "([^"]+)";$/gm,
   );
   assert.equal(constant, tool("bun"), line);

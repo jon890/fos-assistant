@@ -16,7 +16,7 @@ const REPO_ROOT = join(import.meta.dirname, "../../");
 
 /** 검사가 예시로 쓰는 가짜 식별자다. 파일마다 그 값만 허용한다. */
 const FIXTURES: Record<string, readonly string[]> = {
-  "connectors/core/build/package.test.ts": ["ADR-20261203-sample"],
+  "connectors/core/bundle/package.test.ts": ["ADR-20261203-sample"],
   "test/repo/adr-index.test.ts": [
     "ADR-001",
     "ADR-006",
