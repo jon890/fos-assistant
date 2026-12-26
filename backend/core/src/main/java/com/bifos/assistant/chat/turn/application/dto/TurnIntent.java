@@ -112,6 +112,12 @@ public sealed interface TurnIntent {
         + NOTICE_LINE_RULE;
 
 
+    /** 예약 turn 이 이 turn 에만 쓸 모델 단계다. 다른 turn 과 단계를 고르지 않은 작업은 null 이다. */
+    static ModelTier tierOf(TurnIntent intent) {
+        return intent instanceof Scheduled scheduled ? scheduled.tier() : null;
+    }
+
+
     /**
      * 대화가 고른 범주와 단계로 도는 turn 인가. 사용자가 보낸 질문, 다시 시도, 사람이 연 트리의 결과를 전하는 turn 이다. 예약 작업과 먼저
      * 살펴보기, 사람이 없는 트리의 결과를 전하는 turn 은 대화 대신 사용자 기본 범주로 돈다(Claude 구독 설계 DECISION15).
