@@ -12,7 +12,6 @@ import com.bifos.assistant.testsupport.MysqlIntegrationTest;
 import com.bifos.assistant.testsupport.TogetherCalls;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,8 +28,7 @@ class GroupSettingFirstWriteMysqlTest {
 
     private static final int ROUNDS = 40;
     /** 다른 테스트가 쓰지 않는 그룹 번호에서 시작한다. */
-    private static final long FIRST_GROUP = 8_301_000_000L;
-    private static final AtomicLong NEXT_GROUP = new AtomicLong(FIRST_GROUP);
+    private static final AtomicLong NEXT_GROUP = new AtomicLong(8_301_000_000L);
 
     @Autowired
     ToolsetVisibilityService toolsets;
@@ -40,12 +38,6 @@ class GroupSettingFirstWriteMysqlTest {
 
     @Autowired
     JdbcTemplate jdbc;
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM group_setting WHERE group_id BETWEEN ? AND ?", FIRST_GROUP, NEXT_GROUP.get());
-    }
 
 
     @Test

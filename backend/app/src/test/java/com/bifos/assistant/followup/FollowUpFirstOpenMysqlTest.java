@@ -22,7 +22,6 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.concurrent.Callable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -71,13 +70,6 @@ class FollowUpFirstOpenMysqlTest {
     @BeforeEach
     void setUp() {
         fixture = new FinishedWorkFixture(jdbc, users, agents, conversations, executions, messages);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id IN (SELECT user_id FROM follow_up WHERE title = ?)", TITLE);
-        fixture.cleanup();
     }
 
 

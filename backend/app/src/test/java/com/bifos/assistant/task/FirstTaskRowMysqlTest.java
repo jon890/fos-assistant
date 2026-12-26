@@ -35,12 +35,10 @@ import com.bifos.assistant.testsupport.TogetherCalls;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -99,8 +97,6 @@ class FirstTaskRowMysqlTest {
     @Autowired
     JdbcTemplate jdbc;
 
-    private final List<Member> created = new ArrayList<>();
-
 
     @BeforeEach
     void setUp() {
@@ -112,19 +108,6 @@ class FirstTaskRowMysqlTest {
         when(connector.readCatalog()).thenReturn(List.of(manifest));
         doReturn(Set.of("proactive-check")).when(skills).enabledNames(any(Agent.class));
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web", "skills", "fos-assistant"));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        for (Member member : created) {
-            Long id = member.user().id();
-            jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", id);
-            jdbc.update("DELETE FROM task WHERE owner_user_id = ?", id);
-            jdbc.update("DELETE FROM connector_connection WHERE user_id = ?", id);
-            agents.deleteById(member.agent().id());
-            users.deleteById(id);
-        }
     }
 
 
@@ -232,9 +215,7 @@ class FirstTaskRowMysqlTest {
         Agent agent = agents.save(Agent.of(code, code, code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, saved.id()));
         primaries.make(user, agent);
-        Member member = new Member(user, agent);
-        created.add(member);
-        return member;
+        return new Member(user, agent);
     }
 
 
