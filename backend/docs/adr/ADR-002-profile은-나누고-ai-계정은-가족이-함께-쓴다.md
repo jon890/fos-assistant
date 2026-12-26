@@ -58,7 +58,7 @@ profile 은 그래도 사용자마다 하나씩 둔다.
 ### 대체된 부분
 
 - 한 사용자가 기본 비서와 다른 에이전트의 profile 을 쓸 수 있다. 에이전트와 profile 의 관계는 [ADR-20261204 / agent-profile-binding](ADR-20261204-agent-profile-binding.md) 이 정한다.
-- "구독형이라 실행 하나의 금액을 계산할 수 없다" 는 [ADR-004](ADR-004-구독제에서도-실행-비용을-api-가격으로-환산해-보인다.md) 가 바꿨다. 구독형도 API 가격으로 환산해 적는다.
+- "구독형이라 실행 하나의 금액을 계산할 수 없다" 는 [모델과 사용량의 「정한 규칙」](../../../docs/features/admin/model-usage/README.md#정한-규칙) 이 바꿨다. 구독형도 API 가격으로 환산해 적는다.
 - `hermes_profile_binding.credential_scope` 의 표는 없어졌다. 같은 칸이 지금은 `agent.credential_scope` 에 있다.
 
 AI 계정을 가족이 함께 쓴다는 결정은 그대로다.
