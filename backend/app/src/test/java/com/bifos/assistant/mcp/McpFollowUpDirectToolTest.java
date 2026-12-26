@@ -634,6 +634,21 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
+    @DisplayName("비서의 제안을 받아들이기만 하고 시작하지 않은 할 일은 웹 글을 읽은 대화에서 끝내지 않고 확인 카드를 만든다")
+    void confirmsAcceptedButNotStartedSuggestionAfterWebRead() throws Exception {
+        askedByHuman();
+        call(PROPOSE, suggested(TITLE));
+        FollowUp accepted = onlyRow();
+        accepted.accept(Instant.now());
+        followUps.saveAndFlush(accepted);
+        assertThat(startDetails.read(accepted).orElseThrow().started()).isNull();
+        toolStarted(run.id(), "web_search");
+
+        assertConfirmedOnly(call(DONE, json.createObjectNode().put("follow_up", TITLE)));
+    }
+
+
+    @Test
     @DisplayName("웹 글을 읽은 대화에서도 사용자가 이번 메시지에서 끝냈다고 한 말을 그대로 옮기면 카드 없이 바로 끝낸다")
     void finishesByOwnWordsAfterOutsideText() throws Exception {
         followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
