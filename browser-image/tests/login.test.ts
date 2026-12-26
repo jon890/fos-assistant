@@ -2756,6 +2756,24 @@ test(
           list.querySelector("a")!.addEventListener("click", (event) => {
             (event.currentTarget as Element).setAttribute("title", "선택됨");
             input.hidden = true;
+    await t.test(
+      "감싸는 요소가 없는 양식이라 라디오가 무엇을 묻는지 읽지 못하면, 선택 동의일 수 있어 번호를 주지 않고 멈춘다",
+      async () => {
+        const bare =
+          '[선택] 혜택 소식 받기 <label><input type="radio" name="news" value="y">예</label><label><input type="radio" name="news" value="n">아니오</label>';
+        for (const on of ["#apps a", "input"]) {
+          const response = await call(
+            "auth",
+            await authPlan(radioForm(bare, on, "[name=news][value=y]")),
+          );
+          assert.equal(response.submitted, false, response.code);
+          assert.deepEqual(response.agree_changed, ["예"]);
+          assert.equal(response.changed_radios, undefined);
+          assert.equal(await typedName(), "");
+          assert.deepEqual(await radioState(), ["newsy", false]);
+        }
+      },
+    );
             setTimeout(() => {
               list.innerHTML = before;
               input.hidden = false;

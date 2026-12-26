@@ -89,8 +89,10 @@ type Toggle = {
 
 /**
  * 라디오의 번호다. 새로 연 문서에서도 같도록 이름과 둘레의 글로 만든다. 같은 것이 둘이면 비서가 고른 것을 하나로 정하지 못해 번호를 주지 않는다.
+ * 묻는 글을 읽지 못한 것도 번호를 주지 않는다. "예" 만 보고는 선택 동의인지 알 수 없어 사람이 화면에서 본다.
  */
 function radioId(radio: Toggle, all: Toggle[]) {
+  if (!radio.question || !radio.label) return undefined;
   const key = (t: Toggle) => JSON.stringify([t.name, t.label, t.question]);
   const own = key(radio);
   return all.filter((t) => t.radio && key(t) === own).length === 1
@@ -168,9 +170,9 @@ async function undoUnpicked(
     .filter((t) => t.radio && t.checked)
     .map((t) => ({
       id: radioId(t, now),
-      label: t.question ? `${t.question} → ${t.label}` : t.label,
+      label: `${t.question} → ${t.label}`,
     }))
-    .filter((t) => t.id && t.label);
+    .filter((t) => t.id);
   return {
     agree_changed: [...new Set(names)].slice(0, 10),
     ...(radios.length ? { changed_radios: radios.slice(0, 10) } : {}),
