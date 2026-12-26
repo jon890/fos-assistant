@@ -93,7 +93,7 @@ class ChoiceCards {
         var terms = choice.terms();
         // 이전 코드가 확인하지 못한 금액을 계산해 저장한 미승인 카드도 금액을 숨긴다.
         var price = choice.intent() == null && terms != null
-            && (!terms.completeTotal() || !choice.matchesConfiguration(listing, terms.quantity(), terms.options())) ? null : choice.price();
+            && (!terms.completeTotal() || !choice.matchesConfiguration(listing, terms.quantity(), terms.options())) ? null : choice.current();
         var change = choice.change();
         boolean open = row.openAt(now);
         boolean confirm = stage == ChoiceStage.PRICE;
@@ -175,6 +175,12 @@ class ChoiceCards {
             return ChoiceStage.READY;
         }
         return choice.selection() == null ? ChoiceStage.CANDIDATES : ChoiceStage.OPTIONS;
+    }
+
+
+    /** 사람이 오른 금액을 거절한 카드인가. 거절해도 카드는 고른 상태로 남으며, 기한이 지난 뒤에도 거절한 카드다. */
+    static boolean priceDeclined(ProductOffer row, LastChoice choice) {
+        return row.status() == OfferStatus.CHOSEN && choice.change() != null && choice.change().declined();
     }
 
 

@@ -12,7 +12,7 @@ import {
 type Context = { params: Promise<{ offerId: string }> };
 
 /**
- * 제출하기 직전에 오른 금액의 확인이다. 개정과 수락 여부만 받는다.
+ * 승인한 금액보다 오른 금액의 확인이다. 개정과 수락 여부만 받는다.
  */
 export async function POST(request: Request, { params }: Context) {
   // 사람이 누른 단추만 받는다. 다른 출처의 요청은 Control Plane 을 부르기 전에 막는다.

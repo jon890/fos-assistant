@@ -642,9 +642,13 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    /** 구매가 맡은 탭이다. 아직 맡은 탭이 없으면 비어 있다. */
+    /** 구매가 맡은 탭과 맡았다가 놓은 탭이다. 아직 맡은 탭이 없으면 비어 있다. */
     static Set<String> tabsOf(LastChoice choice) {
-        return choice.tab() == null ? Set.of() : new HashSet<>(List.of(choice.tab().first(), choice.tab().current()));
+        var tabs = new HashSet<>(choice.pastTabs());
+        if (choice.tab() != null) {
+            tabs.addAll(List.of(choice.tab().first(), choice.tab().current()));
+        }
+        return tabs;
     }
 
 

@@ -159,7 +159,7 @@ class LastChoiceTest {
         assertThat(ready.selectable(LISTING)).isTrue();
         var oldTerms = new Terms(2000L, 100L, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, null, null, null);
         var oldReady = new LastChoice(ready.revision(), ready.expiresAt(), ready.optionsOpened(), ready.selection(), null, oldTerms,
-            ready.price(), null, null, null, null, false, null, null, null, null, null, null);
+            ready.price(), null, null, null, null, false, null, null, null, null, null, null, null);
         assertThat(oldReady.selectable(LISTING)).isFalse();
         assertThat(oldReady.preview(LISTING, item(0, null), NOW).lookupId()).isNotNull();
     }
@@ -187,6 +187,24 @@ class LastChoiceTest {
         assertThat(accepted.compare(new Price(19400, 17400))).isSameAs(accepted);
         var lower = chosen.compare(new Price(18400, 16400));
         assertThat(lower.change()).isEqualTo(new LastChoice.Change(chosen.price(), new Price(18400, 16400), false, false));
+    }
+
+
+    @Test
+    @DisplayName("금액이 내렸다가 승인한 금액으로 돌아오면 묻지 않고, 승인한 금액을 1원이라도 넘으면 앞 금액과 상관없이 승인한 금액과 견주어 묻는다")
+    void loweredPriceKeepsApprovedBaseline() {
+        var chosen = ready().choose(LISTING, item(2000, CARD.id()), "BUY", NOW);
+        var lower = chosen.compare(new Price(18400, 16400));
+        assertThat(lower.price()).as("승인한 금액").isEqualTo(new Price(18900, 16900));
+        assertThat(lower.current()).as("카드에 보일 금액").isEqualTo(new Price(18400, 16400));
+        assertThat(lower.compare(new Price(18400, 16400))).isSameAs(lower);
+        var back = lower.compare(new Price(18900, 16900));
+        assertThat(back.change()).isEqualTo(new LastChoice.Change(new Price(18400, 16400), new Price(18900, 16900), false, false));
+        for (var before : List.of(lower, back)) {
+            var raised = before.compare(new Price(18901, 16901));
+            assertThat(raised.change()).isEqualTo(new LastChoice.Change(new Price(18900, 16900), new Price(18901, 16901), true, false));
+            assertThat(raised.current()).isEqualTo(new Price(18900, 16900));
+        }
     }
 
 
