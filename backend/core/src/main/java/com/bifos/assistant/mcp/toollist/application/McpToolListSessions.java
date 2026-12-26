@@ -2,14 +2,14 @@ package com.bifos.assistant.mcp.toollist.application;
 
 import com.bifos.assistant.mcp.application.McpToolCatalog;
 import com.bifos.assistant.mcp.toollist.config.McpToolListProperties;
+import com.bifos.assistant.mcp.toollist.domain.McpSessionId;
 import com.bifos.assistant.shared.util.Sha256;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.UUID;
-import java.util.regex.Pattern;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -24,7 +24,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class McpToolListSessions {
 
-    private static final Pattern SESSION = Pattern.compile("[0-9a-f-]{36}");
     /** 키를 정렬해 순서만 다른 정의를 바뀐 것으로 보지 않는다. */
     private static final JsonMapper SORTED = JsonMapper.builder().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).build();
 
@@ -32,7 +31,7 @@ public class McpToolListSessions {
     private final Clock clock;
     private final Duration refreshWait;
     /** 상한을 넘으면 덜 쓴 연결부터 잊는다. 정확히 오래된 순서는 아니지만, 잊은 연결은 한 번 더 알릴 뿐이다. */
-    private final Cache<String, Notice> notices;
+    private final Cache<McpSessionId, Notice> notices;
 
 
     public McpToolListSessions(McpToolCatalog catalog, Clock clock, McpToolListProperties properties) {
@@ -56,9 +55,9 @@ public class McpToolListSessions {
 
     /** 새 연결에 줄 {@code Mcp-Session-Id} 다. */
     public String open() {
-        String sessionId = UUID.randomUUID().toString();
+        McpSessionId sessionId = McpSessionId.create();
         notices.put(sessionId, Notice.CONNECTING);
-        return sessionId;
+        return sessionId.value();
     }
 
 
@@ -71,12 +70,13 @@ public class McpToolListSessions {
      * @param listing {@code tools/list} 요청이면 참
      */
     public boolean notifyChange(String sessionId, boolean listing) {
-        if (sessionId == null || !SESSION.matcher(sessionId).matches()) {
+        Optional<McpSessionId> session = McpSessionId.read(sessionId);
+        if (session.isEmpty()) {
             return false;
         }
         // 정의를 모아 지문을 내는 일은 오래 걸리므로 연결의 기억을 고치기 전에 끝낸다.
         Notice sending = new Notice(fingerprint(), clock.instant(), false);
-        return notices.asMap().compute(sessionId, (id, last) -> next(last, sending, listing)) == sending;
+        return notices.asMap().compute(session.get(), (id, last) -> next(last, sending, listing)) == sending;
     }
 
 
