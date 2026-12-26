@@ -1,7 +1,7 @@
 package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
-import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.service.FollowUpService;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;

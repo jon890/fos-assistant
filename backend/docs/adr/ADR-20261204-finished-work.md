@@ -13,7 +13,7 @@
 
 | 원본 | 읽는 입구 |
 | --- | --- |
-| 닫은 할 일 | `followup.application.ClosedFollowUps` |
+| 닫은 할 일 | `followup.application.service.ClosedFollowUps` |
 | 맡긴 일 카드와 일 카드 | `connector.handoff.application.FinishedTaskCards`. 대화의 카드 응답과 같은 계산(`DelegatedTaskCards`)을 대화마다 부른다 |
 | 끝난 승인 줄 | `connector.approval.application.FinishedApprovals` |
 | 결과가 찬 쓰기 작업 기록 | `worklog.application.WorkLogReads` |

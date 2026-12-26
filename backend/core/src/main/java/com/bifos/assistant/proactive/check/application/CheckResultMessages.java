@@ -6,7 +6,7 @@ import com.bifos.assistant.chat.conversation.application.SourceReadSummaries;
 import com.bifos.assistant.chat.conversation.domain.RoomResult;
 import com.bifos.assistant.chat.nextturn.application.RoomNotices;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
-import com.bifos.assistant.followup.application.FollowUpSuggestions;
+import com.bifos.assistant.followup.application.service.FollowUpSuggestions;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultFacts;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultFacts.Plugin;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;

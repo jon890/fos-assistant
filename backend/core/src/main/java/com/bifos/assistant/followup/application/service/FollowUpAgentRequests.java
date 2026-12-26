@@ -1,4 +1,4 @@
-package com.bifos.assistant.followup.application;
+package com.bifos.assistant.followup.application.service;
 
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;

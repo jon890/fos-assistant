@@ -1,4 +1,4 @@
-package com.bifos.assistant.followup.application;
+package com.bifos.assistant.followup.application.service;
 
 import com.bifos.assistant.followup.application.dto.ClosedFollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;

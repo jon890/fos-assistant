@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.tool.followup.application.dto;
 
-import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.service.FollowUpService;
 import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.mcp.registry.domain.ToolField;
 import org.jspecify.annotations.Nullable;

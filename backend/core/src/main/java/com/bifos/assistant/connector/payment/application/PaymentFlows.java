@@ -46,7 +46,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.domain.PaymentSheet;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.deploy.application.DeployIntake;
-import com.bifos.assistant.followup.application.PaymentFollowUps;
+import com.bifos.assistant.followup.application.service.PaymentFollowUps;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.chat.nextturn.application.dto.SubtaskDelegationSettled;
 import com.bifos.assistant.orchestration.subtask.application.dto.StoppedSubtasks;

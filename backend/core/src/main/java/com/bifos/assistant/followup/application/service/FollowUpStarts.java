@@ -1,4 +1,4 @@
-package com.bifos.assistant.followup.application;
+package com.bifos.assistant.followup.application.service;
 
 import com.bifos.assistant.chat.conversation.application.ConversationPublicIdLookup;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;

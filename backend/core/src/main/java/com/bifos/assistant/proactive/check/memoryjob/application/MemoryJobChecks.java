@@ -1,6 +1,6 @@
 package com.bifos.assistant.proactive.check.memoryjob.application;
 
-import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.service.FollowUpService;
 import com.bifos.assistant.memory.application.MemoryOrganizing;
 import com.bifos.assistant.proactive.check.application.port.CheckKind;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;

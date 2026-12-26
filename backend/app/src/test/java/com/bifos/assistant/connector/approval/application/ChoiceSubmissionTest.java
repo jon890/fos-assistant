@@ -36,7 +36,7 @@ import com.bifos.assistant.connector.payment.application.PaymentStartupSweep;
 import com.bifos.assistant.connector.payment.application.PaymentWaitLimits;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
-import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.service.FollowUpService;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;

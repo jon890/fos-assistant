@@ -1,4 +1,4 @@
-package com.bifos.assistant.followup.application;
+package com.bifos.assistant.followup.application.service;
 
 import com.bifos.assistant.chat.turn.application.port.OpenFollowUps;
 import com.bifos.assistant.followup.domain.FollowUp;

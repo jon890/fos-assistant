@@ -1,4 +1,4 @@
-package com.bifos.assistant.followup.application;
+package com.bifos.assistant.followup.application.service;
 
 import com.bifos.assistant.chat.purge.application.port.ConversationSuggestionPurge;
 import com.bifos.assistant.followup.domain.FollowUp;

@@ -159,7 +159,6 @@ ChildExecutionRunner
 ChildRunEvents
 ChoiceCards
 ChoiceSubmissions
-ClosedFollowUps
 ConnectionAttachments
 ConnectionReadyFollowUps
 ConnectionSecretCopies
@@ -380,14 +379,7 @@ FinishedTaskCards
 FinishedWorkService
 FirstAdminBootstrap
 FirstAgentCreator
-FollowUpAgentRequests
-FollowUpConfirmCards
 FollowUpRights
-FollowUpService
-FollowUpStarts
-FollowUpSuggestionPurge
-FollowUpSuggestions
-FollowUpUserPurge
 FoundLinkService
 FoundLinks
 FoundPageImages
@@ -567,7 +559,6 @@ NotificationUserPurge
 OfferOrderTitles
 OpenAiCompatibleEmbeddingClient
 OpenAsks
-OpenFollowUpReads
 OpenWorkInstructions
 OpenWorksInput
 OwnConversations
@@ -579,7 +570,6 @@ PastLineViews
 PaymentApprovals
 PaymentContinuations
 PaymentFlows
-PaymentFollowUps
 PaymentHandoffGuards
 PaymentHandoffReminders
 PaymentHandoffService
@@ -686,7 +676,6 @@ ResumeCards
 RetriedLoginCards
 RoomContext
 RoomConversations
-RoomFollowUps
 RoomNotices
 RoomOpenEnds
 RoomSummaryAhead
