@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginForm;
@@ -59,6 +60,7 @@ import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TestClock;
+import java.util.concurrent.atomic.AtomicReference;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -2697,6 +2699,28 @@ class ProviderLoginsTest {
         verify(saved).markAttempt(eq(OWNER), anyString());
         assertThat(result.done()).isFalse();
         assertThat(service.requests(Action.PRESS)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사람이 화면을 열어 다시 로그인을 멈춘 사이트도, 다음 브리핑이 저장한 간편 로그인으로 다시 해 본다")
+    void briefingTriesAgainAfterOpenedScreen() {
+        remembered(LABEL);
+        var history = new AtomicReference<>(SavedLoginHistory.empty().add(SavedLoginEvent.USED, null, Instant.parse("2026-12-01T00:00:00Z")));
+        doAnswer(call -> history.updateAndGet(before -> before.add(call.getArgument(2), call.getArgument(3), Instant.parse("2026-12-02T00:00:00Z"))))
+            .when(saved).record(eq(OWNER), anyString(), any(), any());
+        when(saved.lastNeededHuman(eq(OWNER), anyString())).thenAnswer(call -> history.get().lastNeededHuman());
+        doAnswer(call -> {
+            when(humans.screenOpens(OWNER)).thenReturn(1L);
+            return null;
+        }).when(saved).markAttempt(eq(OWNER), anyString());
+        relogin.attempt(browser(OWNER), "STUCK", 45L);
+        assertThat(service.requests(Action.PRESS)).as("화면을 연 동안").isEmpty();
+        assertThat(history.get().days()).as("앞의 성공 기록만 남는다").singleElement().extracting(SavedLoginHistory.Day::kind).isEqualTo(SavedLoginEvent.USED);
+
+        relogin.attemptUnattended(browser(OWNER), "STUCK", 46L);
+
+        assertThat(service.requests(Action.PRESS)).as("브리핑의 다시 로그인").isNotEmpty();
     }
 
 

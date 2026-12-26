@@ -154,7 +154,7 @@ class BrowserReloginTest {
         when(driver.open(browser(OWNER), STUCK)).thenReturn(Optional.of(tab));
         when(driver.progress(eq(browser(OWNER)), anyString(), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
         stuckJudged(screen(true, JudgeStage.CREDENTIALS, 3, 4));
-        when(fill.result(eq(OWNER), eq("naver.com"), any())).thenAnswer(call -> {
+        when(fill.result(any(), eq("naver.com"), any())).thenAnswer(call -> {
             Judged last = call.getArgument(2);
             return last.step() == LoginStep.DONE ? null : last.step() == LoginStep.WRONG ? SavedLoginReason.WRONG_PASSWORD : SavedLoginReason.NEEDS_HUMAN;
         });
@@ -324,7 +324,7 @@ class BrowserReloginTest {
         assertThat(result.outcome()).isEqualTo(ReloginOutcome.DONE);
         assertThat(result.tab()).isNull();
         verify(saved).markAttempt(OWNER, "naver.com");
-        verify(fill).result(eq(OWNER), eq("naver.com"), any());
+        verify(fill).result(any(), eq("naver.com"), any());
         verify(logins).discard(any());
         verify(logins, never()).park(any());
         assertThat(judgedEntries).singleElement().satisfies(entry -> {
@@ -704,7 +704,7 @@ class BrowserReloginTest {
     @DisplayName("사이트가 자체 아이디를 거부하면 기억하지 않은 제공자는 누르지 않는다")
     void rejectedDoesNotTryUnchosenProvider() {
         stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
-        when(fill.result(eq(OWNER), eq("naver.com"), any())).thenAnswer(call -> switch (call.<Judged>getArgument(2).step()) {
+        when(fill.result(any(), eq("naver.com"), any())).thenAnswer(call -> switch (call.<Judged>getArgument(2).step()) {
             case REJECTED -> SavedLoginReason.SITE_REJECTED;
             default -> SavedLoginReason.NEEDS_HUMAN;
         });

@@ -93,7 +93,7 @@ public class SavedLoginFill {
         }
         Optional<Judged> last = forPerson(entry, humanRetry);
         last.ifPresent(judged -> {
-            SavedLoginReason reason = result(userId, site, judged);
+            SavedLoginReason reason = result(entry, site, judged);
             confirmed(entry, site, reason, judged);
         });
         return last;
@@ -483,7 +483,8 @@ public class SavedLoginFill {
 
 
     /** 넣은 결과를 기록하고 까닭을 돌려준다. 끝났으면 {@code USED} 이고 까닭은 null 이다. 제출한 뒤 판단이 틀렸다고 보면 {@code wrong_password} 다. */
-    SavedLoginReason result(Long userId, String site, Judged last) {
+    SavedLoginReason result(LoginEntry entry, String site, Judged last) {
+        Long userId = entry.userId;
         if (last.step() == LoginStep.DONE) {
             try {
                 // 저장값을 넣고 제출해 끝났으니 그 값의 로그인이 확인됐다
@@ -501,7 +502,9 @@ public class SavedLoginFill {
             case REJECTED -> SavedLoginReason.SITE_REJECTED;
             default -> SavedLoginReason.NEEDS_HUMAN;
         };
-        record(userId, site, SavedLoginEvent.FAILED, reason);
+        if (reason != SavedLoginReason.NEEDS_HUMAN || !entry.stoppedByOpenedScreen(last.step())) {
+            record(userId, site, SavedLoginEvent.FAILED, reason);
+        }
         return reason;
     }
 

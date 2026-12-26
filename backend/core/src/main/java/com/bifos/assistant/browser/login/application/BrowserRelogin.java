@@ -462,7 +462,7 @@ public class BrowserRelogin {
             logins.park(entry);
             return new Relogin(ReloginOutcome.NO_LOGIN_SCREEN, null, false, site, LoginStep.UNKNOWN, last.progress(), entry.tab);
         }
-        SavedLoginReason reason = fill.result(userId, site, last);
+        SavedLoginReason reason = fill.result(entry, site, last);
         if (last.step() == LoginStep.DONE) {
             logins.discard(entry);
             log.info("relogin finished site={}", site);

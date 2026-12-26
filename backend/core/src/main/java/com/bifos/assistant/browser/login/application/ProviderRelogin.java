@@ -98,9 +98,8 @@ public class ProviderRelogin {
             return stopped(new Relogin(ReloginOutcome.FAILED, SavedLoginReason.TIMEOUT, false, entry.site, LoginStep.UNKNOWN, null, null), chosen);
         }
         if (pressed.isEmpty() && entry.taken.getAsBoolean()) {
-            // 사람이 카드의 화면을 열어 누르지 않았다. 단추가 없는 것이 아니므로 다음 방식도 해 보지 않는다
+            // 사람이 카드의 화면을 열어 누르지 않았다. 사이트의 로그인 실패가 아니라 기록하지 않고, 다음 방식도 해 보지 않는다
             logins.discard(entry);
-            fill.record(userId, entry.site, SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
             return stopped(new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, entry.site, LoginStep.UNKNOWN, null, null), chosen);
         }
         if (pressed.isEmpty()) {
@@ -130,8 +129,11 @@ public class ProviderRelogin {
                 .tried(tried(chosen, providerHost, ReloginTry.Result.DONE));
         }
         // 계정 사이트가 거부했으면 그 까닭을 남긴다. 글 없이 돌아옴은 사이트 줄의 값을 쓴 시도가 아니라 사이트 줄의 상태를 바꾸는 까닭으로 남기지 않는다
-        fill.record(userId, entry.site, SavedLoginEvent.FAILED,
-            judged.step() == LoginStep.REJECTED ? SavedLoginReason.SITE_REJECTED : SavedLoginReason.NEEDS_HUMAN);
+        if (judged.step() == LoginStep.REJECTED) {
+            fill.record(userId, entry.site, SavedLoginEvent.FAILED, SavedLoginReason.SITE_REJECTED);
+        } else if (!entry.stoppedByOpenedScreen(judged.step())) {
+            fill.record(userId, entry.site, SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
+        }
         logins.park(entry);
         // 틀림, 사이트 거부, 글 없이 돌아옴은 다음 방식을 해 본다(설계 「PR11 자동 로그인의 거부」)
         ReloginTry.Result kind = entry.provider.returned == null && (NEXT_STEPS.contains(judged.step()) || providerBlocked(entry))

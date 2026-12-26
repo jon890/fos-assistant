@@ -791,7 +791,7 @@ public class ProviderSteps {
             // 결과는 값을 넣은 사이트에 적는다. 다른 사이트로 옮겨 간 뒤의 틀림이나 거부는 넣은 값의 결과가 아니다
             boolean elsewhere = last.step() != LoginStep.DONE && !filledSite.equals(entry.workingSite());
             Judged outcome = elsewhere ? new Judged(LoginStep.UNKNOWN, last.form(), last.progress(), last.submitted()) : last;
-            SavedLoginFill.confirmed(entry, filledSite, fill.result(entry.userId, filledSite, outcome), outcome);
+            SavedLoginFill.confirmed(entry, filledSite, fill.result(entry, filledSite, outcome), outcome);
             return Optional.of(last);
         } finally {
             fill.finishProvider(filled.get(), last);
