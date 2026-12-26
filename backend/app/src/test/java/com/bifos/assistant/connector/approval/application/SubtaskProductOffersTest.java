@@ -72,7 +72,8 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.mcp.application.McpWorkTools;
+import com.bifos.assistant.mcp.tool.delegate.application.McpDelegateStatusTools;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentStatusArguments;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -158,7 +159,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     @Autowired
     LastChoiceOffers lastChoices;
     @Autowired
-    McpWorkTools workTools;
+    McpDelegateStatusTools statusTools;
     @Autowired
     LoginCardReopens loginReopens;
     @Autowired
@@ -1547,8 +1548,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
             .conversationId(base.conversationId()).hermesSessionId(answerSession).costMode(CostMode.SUBSCRIPTION)
             .status(ExecutionStatus.RUNNING).startedAt(clock.instant()).build());
         var actor = new McpCaller(user, answer, new McpCallContext(answerSession, answerSession, "status"));
-        var status = JSON.valueToTree(workTools.workStatus(actor, subtaskId));
-        var line = JSON.readTree(status.path("content").get(0).path("text").asString()).path("subtasks").get(0);
+        var status = statusTools.status(actor, new AgentStatusArguments(null, subtaskId, null));
+        var line = JSON.readTree(status.text()).path("subtasks").get(0);
         assertThat(line.path("status").asString()).isEqualTo("TIMED_OUT");
         assertThat(line.path("note").asString()).contains("새 사용자 구매 요청은 새 일로 바로 맡긴다");
         assertThat(line.has("waiting_for")).isFalse();
