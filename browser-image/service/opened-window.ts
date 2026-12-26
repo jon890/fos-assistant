@@ -27,8 +27,6 @@ const QUIET_MS = 500;
 const GUARD_MS = 2000;
 /** 푼 창이 첫 요청을 보내기를 기다리는 상한이다. 빈 창은 요청 없이 남는다. */
 const FIRST_MS = 2000;
-/** 닫는 사이에 새로 열린 창을 다시 찾는 횟수다. */
-const CLOSE_ROUNDS = 5;
 /** 검사를 끈 뒤 연결을 두는 시간이다. 끄기 직전에 멈춘 요청에 답해야 그 화면이 열린다. */
 const LEAVE_MS = 1000;
 const TICK_MS = 50;
@@ -181,7 +179,18 @@ export interface Waiting {
   allowed: (url: string) => boolean;
   /** 사람이 넘겨받았거나, 마감이 왔거나, 닫지 않는 창이 떠서 그만두는가. */
   stopped: () => boolean;
+  /** 사람이 넘겨받았는가. 그 뒤에 열린 창은 사람의 것이라 붙잡지 않는다. */
+  taken: () => boolean;
   /** 남은 시간(ms)이다. */
+  remaining: () => number;
+}
+
+export interface Closing {
+  /** 창 하나를 닫는다. */
+  shut: (tabId: string) => Promise<void>;
+  /** 닫힐 창을 목록에서 숨긴다. 돌려준 함수가 되돌린다. */
+  hide: (tabId: string) => () => void;
+  /** 닫기를 기다려도 되는 시간(ms)이다. */
   remaining: () => number;
 }
 
@@ -193,6 +202,7 @@ export class OpenedWindows {
   private readonly children = new Map<string, Child>();
   private kept?: Child;
   private done = false;
+  private taken = () => false;
 
   private constructor(
     cdp: ScreenCdp,
@@ -250,7 +260,7 @@ export class OpenedWindows {
   }) {
     // 켜기 전에 있던 창이다
     if (!waitingForDebugger) return;
-    if (this.done || !openerId || !this.family.has(openerId)) {
+    if (this.done || this.taken() || !openerId || !this.family.has(openerId)) {
       // 사람이나 다른 탭이 연 창은 붙잡지 않는다
       void this.cdp
         .send("Runtime.runIfWaitingForDebugger", {}, sessionId)
@@ -281,8 +291,14 @@ export class OpenedWindows {
    *
    * @return 창을 남기는가. 아니면 close 가 닫는다
    */
-  async settle({ allowed, stopped, remaining }: Waiting): Promise<boolean> {
+  async settle({
+    allowed,
+    stopped,
+    taken,
+    remaining,
+  }: Waiting): Promise<boolean> {
     await this.sync();
+    this.taken = taken;
     const [child] = this.children.values();
     if (!child?.press?.ok) return false;
     const end = performance.now() + ARRIVE_MS;
@@ -308,28 +324,30 @@ export class OpenedWindows {
 
   /**
    * 남기지 않는 창을 모두 닫고 감시를 끝낸다. 먼저 끊으면 붙잡아 둔 요청이 나가므로 닫은 뒤에 연결을 끊는다.
-   *
-   * @param shut 창 하나를 닫는다
+   * 닫을 창은 부른 때에 정한다. 그 뒤에 열린 창은 누르기가 연 것이 아니라 건드리지 않는다.
+   * 남은 시간이 모자라면 먼저 끝나고 닫기는 뒤에서 마친다. 성공한 누르기를 마감으로 답하지 않게 하려는 것이다.
    */
-  async close(shut: (tabId: string) => Promise<void>): Promise<void> {
-    const seen = new Set<Child>();
-    for (let round = 0; round < CLOSE_ROUNDS; round++) {
-      await this.sync();
-      const fresh = [...this.children.values()].filter(
-        (child) => !seen.has(child),
-      );
-      if (!fresh.length) break;
-      await Promise.all(
-        fresh.map(async (child) => {
-          seen.add(child);
-          if (child === this.kept) return;
+  async close({ shut, hide, remaining }: Closing): Promise<void> {
+    await this.sync();
+    this.done = true;
+    const closing = Promise.all(
+      [...this.children.values()].map(async (child) => {
+        if (child === this.kept || child.gone) return;
+        const show = hide(child.id);
+        try {
           await child.caught();
           if (!child.gone) await shut(child.id);
-        }),
-      );
-    }
-    this.done = true;
-    if (this.kept) setTimeout(() => this.cdp.close(), LEAVE_MS).unref();
-    else this.cdp.close();
+        } finally {
+          show();
+        }
+      }),
+    ).finally(() => {
+      if (this.kept) setTimeout(() => this.cdp.close(), LEAVE_MS).unref();
+      else this.cdp.close();
+    });
+    await Promise.race([
+      closing.catch(() => {}),
+      pause(Math.max(0, remaining()), undefined, { ref: false }),
+    ]);
   }
 }

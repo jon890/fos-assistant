@@ -56,15 +56,21 @@ async function faked(refuse?: string) {
     opened.settle({
       allowed: () => true,
       stopped: () => false,
+      taken: () => false,
       remaining: () => 5000,
     });
-  const close = (closing?: (id: string) => Promise<void>) =>
-    opened.close(async (id) => {
-      sent.push("닫기 " + id);
-      await closing?.(id);
+  const hidden = new Set<string>();
+  const close = (remaining = 5000) =>
+    opened.close({
+      shut: async (id) => void sent.push("닫기 " + id),
+      hide: (id) => {
+        hidden.add(id);
+        return () => void hidden.delete(id);
+      },
+      remaining: () => remaining,
     });
   const closed = () => sent.filter((each) => /^(닫기|연결)/.test(each));
-  return { sent, attach, request, open, settle, close, closed };
+  return { sent, attach, request, open, settle, close, closed, hidden };
 }
 
 test("누르기가 끝났을 때 창이 둘이면 어느 창의 요청도 보내지 않고 둘 다 닫은 뒤에 연결을 끊는다", async () => {
@@ -100,13 +106,28 @@ test("요청을 보내지 않는 빈 창은 상한까지만 기다리고 닫는�
   assert.deepEqual(closed(), ["닫기 B", "연결 끊기"]);
 });
 
-test("창을 닫는 사이에 열린 창도 닫은 뒤에 연결을 끊는다", async () => {
-  const { open, close, closed } = await faked();
-  await open("B", "A");
-  await close(async (id) => {
-    if (id === "B") await open("C", "A");
-  });
-  assert.deepEqual(closed(), ["닫기 B", "닫기 C", "연결 끊기"]);
+test("닫기를 시작한 뒤에 열린 창은 붙잡지도 닫지도 않는다", async () => {
+  const { sent, attach, close, closed } = await faked();
+  await attach("B", "A");
+  const closing = close();
+  await pause(50);
+  await attach("C", "A");
+  await closing;
+  assert.ok(sent.includes("sC Runtime.runIfWaitingForDebugger"));
+  assert.ok(!sent.includes("sC Fetch.enable"));
+  assert.deepEqual(closed(), ["닫기 B", "연결 끊기"]);
+});
+
+test("남은 시간이 모자라면 먼저 답하고, 닫힐 창은 숨긴 채 요청을 붙잡은 뒤에 닫는다", async () => {
+  const { attach, request, close, closed, hidden } = await faked();
+  await attach("B", "A");
+  await close(100);
+  assert.deepEqual(closed(), []);
+  assert.deepEqual([...hidden], ["B"]);
+  request("B");
+  await until(async () => closed().length === 2);
+  assert.deepEqual(closed(), ["닫기 B", "연결 끊기"]);
+  assert.equal(hidden.size, 0);
 });
 
 test("검사를 걸지 못한 새 창은 풀지 않고 닫는다", async () => {
@@ -180,6 +201,56 @@ test(
         assert.deepEqual(
           (await live.tabs()).map(({ id }) => id),
           [tab],
+        );
+      },
+    );
+
+    /** 응답을 기다리는 창과 요청 없는 빈 창이 함께 열린 누르기다. 빈 창은 첫 요청을 기다리는 상한까지 닫히지 않는다. */
+    const withBlank = async (deadline: number) => {
+      live.pages.set(
+        "/start",
+        `<button onclick="window.open('/later')">열기</button>`,
+      );
+      live.delays.set("/later", 1500);
+      const tab = await fresh();
+      await go("start");
+      const seen = (await read()).answer;
+      live.requests.length = 0;
+      const actId = crypto.randomUUID();
+      const pressing = act(seen, ["열기"], { actId }, "write", deadline);
+      await until(async () => live.requests.includes("GET /later"));
+      await live.evaluate(tab, "window.open('');0");
+      return { tab, actId, pressing };
+    };
+    const ids = async () => (await live.tabs()).map(({ id }) => id);
+
+    await t.test(
+      "마감이 가까우면 창이 닫히기를 기다리지 않고 답하며, 다음 읽기는 닫힐 창을 고르지 않는다",
+      async () => {
+        const { tab, pressing } = await withBlank(2000);
+        const { answer } = await pressing;
+        assert.equal(answer.ok, true, JSON.stringify(answer));
+        assert.equal(answer.result?.done, 1);
+        assert.equal(answer.result?.stopped, "changed");
+        assert.equal((await read()).answer.result?.tabId, tab);
+        await until(async () => (await ids()).join() === tab);
+      },
+    );
+
+    await t.test(
+      "사람이 넘겨받은 뒤에 연 창은 비서가 연 창을 닫는 동안에도 남는다",
+      async () => {
+        const { tab, actId, pressing } = await withBlank(15_000);
+        assert.equal((await timed("screen.stop", { actId })).answer.ok, true);
+        await pause(300);
+        await live.evaluate(tab, "window.open('/viewer');0");
+        assert.equal((await pressing).answer.result?.done, 1);
+        await until(async () => (await ids()).length === 2);
+        await pause(300);
+        const left = (await live.tabs()).filter(({ id }) => id !== tab);
+        assert.deepEqual(
+          left.map(({ url }) => url),
+          [SHOP + "viewer"],
         );
       },
     );
