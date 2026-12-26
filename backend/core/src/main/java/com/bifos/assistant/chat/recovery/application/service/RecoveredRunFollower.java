@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.recovery.application;
+package com.bifos.assistant.chat.recovery.application.service;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
