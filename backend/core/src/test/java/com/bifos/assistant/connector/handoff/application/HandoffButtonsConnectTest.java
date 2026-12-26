@@ -54,6 +54,7 @@ import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import java.time.Instant;
 import java.util.Map;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -115,14 +116,14 @@ class HandoffButtonsConnectTest {
 
 
     @Test
-    @DisplayName("사이트 로그인 카드를 마치면 플러그인 준비를 보지 않고, 사용자의 처음 메시지를 다시 읽고 할 일을 정하라는 글로 비서가 바로 이어 간다")
+    @DisplayName("사이트 로그인 카드를 마치면 플러그인 준비를 보지 않고, 사용자가 쓴 글을 다시 읽고 할 일을 정하라는 글로 비서가 바로 이어 간다")
     void siteLoginContinuesWithFirstRequest() {
         UUID id = card();
         when(subtaskExecutions.findSubtaskId(any())).thenReturn(null);
-        when(runs.firstRequest(any(), eq(7L))).thenReturn(Optional.of("타임트리 연결하고 이번 주 일정 알려 줘"));
+        when(runs.requests(any(), eq(7L), any(), any(), any())).thenReturn(List.of("타임트리 연결해 줘", "이번 주 일정 알려 줘"));
         when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
 
-        assertThat(resumedText(id)).contains("처음 메시지를 다시 읽고", "타임트리 연결하고 이번 주 일정 알려 줘");
+        assertThat(resumedText(id)).contains("사용자가 쓴 글을 다시 읽고", "1. 타임트리 연결해 줘\n2. 이번 주 일정 알려 줘");
 
         verify(plugins, never()).readinessOf(any(), any(), any());
         verify(conversations, never()).post(anyLong(), anyString());
@@ -305,11 +306,11 @@ class HandoffButtonsConnectTest {
 
 
     @Test
-    @DisplayName("플러그인을 이미 쓸 수 있으면 기다리지 않고 사용자의 처음 메시지와 함께 비서가 바로 이어 간다")
+    @DisplayName("플러그인을 이미 쓸 수 있으면 기다리지 않고 사용자가 쓴 글과 함께 비서가 바로 이어 간다")
     void usablePluginContinuesAtOnce() {
         UUID id = pluginCard(ConnectorReadiness.USABLE);
         when(subtaskExecutions.findSubtaskId(any())).thenReturn(null);
-        when(runs.firstRequest(any(), eq(7L))).thenReturn(Optional.of("메일 연결하고 새 메일 정리해 줘"));
+        when(runs.requests(any(), eq(7L), any(), any(), any())).thenReturn(List.of("메일 연결하고 새 메일 정리해 줘"));
 
         assertThat(resumedText(id)).contains("메일 연결하고 새 메일 정리해 줘");
 

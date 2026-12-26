@@ -10,7 +10,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Control Plane 동작 {@code service_connect} 줄의 인자다(docs/features/connectors/chat-service-connection/design.md 의 「PR2 연결 도구」, 설계 DECISION2).
  *
- * <p>{@code site} 는 서버가 정한 등록 도메인이다. 연결한 뒤 할 일이 있는지는 적지 않고 비서가 사용자의 처음 메시지로 정한다(스펙 REQ2). 플러그인 연결 칸 카드(PR2 후반)의 줄은 {@code site} 가
+ * <p>{@code site} 는 서버가 정한 등록 도메인이다. 연결한 뒤 할 일이 있는지는 적지 않고 비서가 사용자가 쓴 글로 정한다(스펙 REQ2). 플러그인 연결 칸 카드(PR2 후반)의 줄은 {@code site} 가
  * 비고 {@code connector} 에 플러그인 번호가 있다. 암호문 칸({@code args_json})에 둔다.
  *
  * @param site 연결할 사이트의 등록 도메인. 플러그인 연결이면 빈 글이다

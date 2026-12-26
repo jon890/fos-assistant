@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
@@ -33,6 +35,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,7 +52,8 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
     private static final String PLUGIN = "subtask-notes";
     private static final String WAITING = "연결됐어요. 준비가 끝나면 이어서 할게요.";
     /** 이어 가는 글에만 있는 머리다. */
-    private static final String FIRST_REQUEST = "[사용자의 처음 메시지]";
+    private static final String REQUESTS = "[사용자가 쓴 글, 보낸 순서]";
+    private static final String FAILED = "검사용 메모 을 쓸 준비를 마치지 못했어요. 외부 서비스 연결에서 다시 확인한 뒤 말씀해 주세요.";
 
     @Autowired
     HandoffButtons buttons;
@@ -90,7 +94,7 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("준비가 끝났다는 사건이 오면 사용자가 글을 쓰지 않아도 처음 메시지를 다시 읽는 답을 한 번 시작한다. 연결만 부탁한 말이어도 할 일은 비서가 정한다")
+    @DisplayName("준비가 끝났다는 사건이 오면 사용자가 글을 쓰지 않아도 사용자가 쓴 글을 다시 읽는 답을 한 번 시작한다. 연결만 부탁한 말이어도 할 일은 비서가 정한다")
     void continuesOnceWhenReady() throws Exception {
         AgentExecution origin = originTurn();
         ConnectorBinding binding = preparingPlugin();
@@ -104,7 +108,7 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
 
         assertThat(outcomeOf(card)).isEqualTo("DONE");
         assertThat(resumed()).singleElement()
-            .satisfies(command -> assertThat(command.input()).contains("처음 메시지를 다시 읽고", FIRST_REQUEST + "\n맡길 일을 정한다"));
+            .satisfies(command -> assertThat(command.input()).contains("사용자가 쓴 글을 다시 읽고", REQUESTS + "\n1. 맡길 일을 정한다"));
         assertThat(messages.findByConversationIdOrderByIdAsc(origin.conversationId()).stream().filter(line -> line.role() == MessageRole.USER))
             .as("서버가 사용자 메시지를 만들지 않는다").hasSize(1);
     }
@@ -178,7 +182,7 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
         idle();
 
         assertThat(outcomeOf(card)).isEqualTo("UNAVAILABLE");
-        assertThat(notices(origin)).containsExactly(WAITING, "검사용 메모 을 쓸 준비를 마치지 못했어요. 외부 서비스 연결에서 다시 확인한 뒤 말씀해 주세요.");
+        assertThat(notices(origin)).containsExactly(WAITING, FAILED);
         assertThat(resumed()).isEmpty();
     }
 
@@ -208,9 +212,12 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
     @DisplayName("기다리는 동안 연결을 끊으면 알림 줄 없이 기다림을 버린다")
     void disconnectedDropsWaiting() throws Exception {
         AgentExecution origin = originTurn();
-        preparingPlugin();
+        ConnectorBinding binding = preparingPlugin();
         UUID card = finishedCard(origin);
         bindings.deleteAll();
+        ConnectorConnection connection = connections.findById(binding.connection().id()).orElseThrow();
+        connection.disconnected(Instant.now());
+        connections.save(connection);
 
         continuations.checkAll();
         idle();
@@ -218,6 +225,91 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
         assertThat(outcomeOf(card)).isEqualTo("STOPPED");
         assertThat(notices(origin)).containsExactly(WAITING);
         assertThat(resumed()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("연결은 됐는데 에이전트에 아직 붙지 않았으면 바로 이어 가지 않고 기다렸다가, 끝내 붙지 않으면 실패를 알린다")
+    void unattachedWaitsThenTellsFailure() throws Exception {
+        AgentExecution origin = originTurn();
+        preparingPlugin();
+        bindings.deleteAll();
+
+        UUID card = finishedCard(origin);
+        continuations.checkAll();
+        idle();
+        assertThat(outcomeOf(card)).isEqualTo("AWAITING_READY");
+        assertThat(notices(origin)).containsExactly(WAITING);
+
+        // 카드를 닫은 지 한도가 지난 것으로 만든다. 부탁한 글은 그보다 앞에 둔다
+        jdbc.update("UPDATE chat_message SET created_at = ? WHERE conversation_id = ?", Timestamp.from(Instant.now().minus(Duration.ofMinutes(40))), origin.conversationId());
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ? WHERE public_id = ?", Timestamp.from(Instant.now().minus(Duration.ofMinutes(31))), bytes(card));
+        continuations.checkAll();
+        idle();
+        assertThat(outcomeOf(card)).isEqualTo("UNAVAILABLE");
+        assertThat(notices(origin)).containsExactly(WAITING, FAILED);
+        assertThat(resumed()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("기다리는 동안 예약 작업의 지시나 상품 고르기 카드의 글이 사용자 메시지로 남아도 다른 말을 한 것으로 보지 않고 이어 간다")
+    void serverWrittenMessagesDoNotEndWaiting() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        Instant now = Instant.now();
+        messages.save(ChatMessage.fromUser(origin.conversationId(), dad.id(), "매일 뉴스 요약", now).withSentParts(SentParts.ofSchedule("매일 뉴스 요약", now)));
+        messages.save(ChatMessage.fromUser(origin.conversationId(), dad.id(), "1번으로 해 줘", now).withSentParts(SentParts.ofServer("1번으로 해 줘", now)));
+
+        change(binding, found -> found.ready(Instant.now()));
+        continuations.checkAll();
+        idle();
+
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+        assertThat(resumed()).singleElement().satisfies(command -> assertThat(command.input()).doesNotContain("매일 뉴스 요약", "1번으로 해 줘"));
+    }
+
+
+    @Test
+    @DisplayName("카드가 열린 뒤 마치기 전에 할 일을 말했으면 이어 가는 비서가 처음 글과 그 글을 차례대로 받는다")
+    void requestAddedBeforeClosingIsPassed() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = insertConnection(origin.id(), origin.conversationId());
+        chat.send(dad, origin.conversationId(), "이번 주 청구서 찾아 줘", CHIEF);
+        buttons.close(dad, origin.conversationId(), card, HandoffCloseOutcome.DONE);
+
+        change(binding, found -> found.ready(Instant.now()));
+        continuations.checkAll();
+        idle();
+
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+        assertThat(resumed()).singleElement()
+            .satisfies(command -> assertThat(command.input()).contains(REQUESTS + "\n1. 맡길 일을 정한다\n2. 이번 주 청구서 찾아 줘"));
+    }
+
+
+    @Test
+    @DisplayName("사용자의 동시 실행 자리가 모두 찼으면 기다림으로 두었다가 자리가 나면 이어 간다")
+    void fullUserSlotsKeepWaiting() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        change(binding, found -> found.ready(Instant.now()));
+
+        List<TurnHandle> others = LongStream.range(1, 6).mapToObj(offset -> turns.open(dad.id(), -offset)).toList();
+        try {
+            continuations.checkAll();
+            assertThat(outcomeOf(card)).isEqualTo("AWAITING_READY");
+        } finally {
+            others.forEach(turns::close);
+        }
+        continuations.checkAll();
+        idle();
+
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+        assertThat(resumed()).hasSize(1);
     }
 
 
@@ -333,7 +425,7 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
 
 
     private List<HermesRunCommand> resumed() {
-        return stub().received().stream().filter(command -> command.input().contains(FIRST_REQUEST)).toList();
+        return stub().received().stream().filter(command -> command.input().contains(REQUESTS)).toList();
     }
 
 

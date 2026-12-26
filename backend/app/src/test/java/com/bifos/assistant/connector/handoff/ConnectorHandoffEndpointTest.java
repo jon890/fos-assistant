@@ -645,9 +645,9 @@ class ConnectorHandoffEndpointTest {
         stored.connected(stored.fields(), clock.instant().plusSeconds(6), false);
         connectionRows.save(stored);
         assertThat(controller.connection(conversation.publicId(), card.handoffId()).saved()).isTrue();
-        // 서버가 연결을 마쳤다는 글로 이어 간다
+        // 연결은 됐지만 아직 붙은 에이전트가 없어 카드를 닫고 준비를 기다린다
         assertThat(controller.close(conversation.publicId(), card.handoffId(), new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
-            .isEqualTo(HandoffCloseResult.RESUMED);
+            .isEqualTo(HandoffCloseResult.CONNECTED);
         backgroundTasks.awaitIdle(Duration.ofSeconds(10));
         assertThat(handoffs.open(user(), conversation.id())).isEmpty();
         // 닫힌 카드는 연결 카드 API 로도 없는 대화다

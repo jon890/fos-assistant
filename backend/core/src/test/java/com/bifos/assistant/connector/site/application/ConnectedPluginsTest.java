@@ -8,6 +8,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.connector.connection.application.ConnectorAttachRetries;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.site.application.dto.ConnectorReadiness;
@@ -72,10 +73,28 @@ class ConnectedPluginsTest {
 
 
     @Test
-    @DisplayName("실패 표시가 있거나 설치가 멈춰 이어 보낼 작업이 없으면 실패이고, 붙은 곳이 없으면 없어진 것이다")
-    void failedStalledAndGone() {
+    @DisplayName("실패 표시가 있거나 설치가 멈춰 이어 보낼 작업이 없으면 실패다")
+    void failedAndStalled() {
         assertThat(readiness(bound(1L, FAILED))).isEqualTo(ConnectorReadiness.FAILED);
         assertThat(readiness(bound(1L, STALLED))).isEqualTo(ConnectorReadiness.FAILED);
+    }
+
+
+    @Test
+    @DisplayName("연결은 됐는데 붙은 곳이 없으면 아직 붙지 않은 것이고, 서버가 붙이기를 그만뒀으면 실패다")
+    void connectedWithoutBinding() {
+        assertThat(readiness()).isEqualTo(ConnectorReadiness.UNATTACHED);
+
+        when(retries.gaveUp(7L, "gmail")).thenReturn(true);
+        assertThat(readiness()).isEqualTo(ConnectorReadiness.FAILED);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 연결을 끊었을 때만 없어진 것이다")
+    void disconnectedIsGone() {
+        when(connection.status()).thenReturn(ConnectionStatus.DISCONNECTED);
+
         assertThat(readiness()).isEqualTo(ConnectorReadiness.GONE);
     }
 

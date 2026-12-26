@@ -253,6 +253,11 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
         Long conversationId, MessageRole role, Long senderUserId, Instant after);
 
 
+    /** 그 사람이 그 시각부터 그 대화에 남긴 그 역할의 메시지다. 최근 것부터이고 개수는 {@code pageable} 이 정한다. */
+    List<ChatMessage> findByConversationIdAndRoleAndSenderUserIdAndCreatedAtGreaterThanEqualOrderByIdDesc(
+        Long conversationId, MessageRole role, Long senderUserId, Instant since, Pageable pageable);
+
+
     /**
      * 그 대화의 메시지가 앞선 판을 가리키는 칸을 비운다. 같은 대화의 메시지를 지우기 전에 부른다.
      *

@@ -161,7 +161,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
 
 
     /** 사용자가 직접 쓴 글이다. 단추가 대신 넣은 조각과 서버가 남긴 글은 뺀다. 그런 조각이 있는데 본문과 경계가 맞지 않으면 빈 목록이다. */
-    List<String> typed(String content) {
+    public List<String> typed(String content) {
         if (byServer) {
             return List.of();
         }

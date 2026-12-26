@@ -6,6 +6,7 @@ import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
@@ -65,6 +66,28 @@ public class TypedMessages {
         found.stream().filter(message -> own.contains(message.conversationId()))
             .forEach(message -> texts.put(message.id(), String.join(PendingMessages.SEPARATOR, message.typed())));
         return texts;
+    }
+
+
+    /**
+     * 그 시각부터 사용자가 그 대화에 직접 쓴 글이 있는 메시지를 보낸 순서로 준다. 많으면 최근 {@value #SCAN} 개까지다. 대화의 주인인지는 부르는 쪽이 본다.
+     */
+    public List<ChatMessage> since(Long userId, Long conversationId, Instant since) {
+        return messages.findByConversationIdAndRoleAndSenderUserIdAndCreatedAtGreaterThanEqualOrderByIdDesc(
+            conversationId, MessageRole.USER, userId, since, PageRequest.of(0, SCAN)).reversed().stream()
+            .filter(message -> !message.typed().isEmpty())
+            .toList();
+    }
+
+
+    /**
+     * 그 시각 뒤에 사용자가 그 대화에 직접 쓴 글이 있는가. 예약 작업의 지시나 카드 단추처럼 서버가 대신 남긴 글은 세지 않는다.
+     *
+     * @param except 세지 않을 메시지 번호. 지금 답하려는 글이 이미 저장돼 있을 때 준다
+     */
+    public boolean writtenAfter(Long userId, Long conversationId, Instant after, Set<Long> except) {
+        return since(userId, conversationId, after).stream()
+            .anyMatch(message -> message.createdAt().isAfter(after) && !except.contains(message.id()));
     }
 
 

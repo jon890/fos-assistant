@@ -194,7 +194,7 @@ public class ChatTurnRunner {
             // 중지한 답이 맡긴 하위 작업처럼 자동 turn 을 열지 않은 결과를 사용자가 보낸 turn 입력 앞에 넣는다(스펙 agent-team DECISION34)
             CarriedResults carried = deliveryInput.carriedInput(conversation.id(), intent);
             lead = openWorks.prependTo(carried.prependTo(lead), user, conversation.id(), intent);
-            lead = openWorks.prependWaitingConnections(lead, user, conversation.id(), intent);
+            lead = openWorks.prependWaitingConnections(lead, user, conversation.id(), text, intent);
             Long questionId = timing.measure(PrepPart.SAVE, () -> chatTurnRouting.saveQuestion(user, conversation, text, attachmentIds, routed.reply(), intent, onEvent));
             // 폴더를 만들기 전에 잡는다. 이 시각 뒤에 바뀐 HTML 이 이 turn 의 결과물이다.
             Instant startedAt = clock.instant();

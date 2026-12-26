@@ -10,6 +10,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -32,11 +33,11 @@ class WaitingConnections implements WaitingConnectionsSource {
 
 
     @Override
-    public Optional<String> section(CurrentUser owner, Long conversationId) {
+    public Optional<String> section(CurrentUser owner, Long conversationId, Set<Long> current) {
         List<ConnectorAction> waiting = rows.findAwaitingReadyIn(owner.id(), conversationId).stream()
             .filter(action -> subtaskExecutions.findSubtaskId(action.originExecutionId()) == null)
             // 앞선 글의 답이 이미 알림을 받았다
-            .filter(action -> !continuations.movedOn(action))
+            .filter(action -> !continuations.movedOn(action, current))
             .toList();
         if (waiting.isEmpty()) {
             return Optional.empty();
@@ -48,7 +49,7 @@ class WaitingConnections implements WaitingConnectionsSource {
     private String line(ConnectorAction action) {
         String state = switch (plugins.readinessOf(action.userId(), ServiceConnectArgs.connectorOf(action), action.agentId())) {
             case USABLE -> "준비가 끝나 쓸 수 있다";
-            case PREPARING -> "아직 준비 중이라 쓸 수 없다";
+            case PREPARING, UNATTACHED -> "아직 준비 중이라 쓸 수 없다";
             case FAILED -> "준비를 마치지 못했다. 외부 서비스 연결에서 다시 확인해야 한다";
             case GONE -> "연결이 끊겼다";
         };

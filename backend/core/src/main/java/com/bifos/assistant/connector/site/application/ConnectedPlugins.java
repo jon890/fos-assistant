@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.site.application;
 
 import com.bifos.assistant.connector.connection.application.ConnectorAttachRetries;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
@@ -11,6 +12,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,12 +36,14 @@ public class ConnectedPlugins {
     /** @param agentId 그 플러그인을 쓰려던 에이전트. 연결 카드를 띄운 실행의 에이전트다 */
     @Transactional(readOnly = true)
     public ConnectorReadiness readinessOf(Long userId, String connectorId, Long agentId) {
-        List<ConnectorBinding> bound = connections.findByUserIdAndConnectorId(userId, connectorId)
-            .filter(connection -> connection.status() != ConnectionStatus.DISCONNECTED)
-            .map(connection -> bindings.findByConnectionId(connection.id()))
-            .orElse(List.of()).stream().filter(binding -> !binding.agent().isDeleted()).toList();
-        if (bound.isEmpty()) {
+        Optional<ConnectorConnection> connected = connections.findByUserIdAndConnectorId(userId, connectorId)
+            .filter(connection -> connection.status() != ConnectionStatus.DISCONNECTED);
+        if (connected.isEmpty()) {
             return ConnectorReadiness.GONE;
+        }
+        List<ConnectorBinding> bound = bindings.findByConnectionId(connected.get().id()).stream().filter(binding -> !binding.agent().isDeleted()).toList();
+        if (bound.isEmpty()) {
+            return retries.gaveUp(userId, connectorId) ? ConnectorReadiness.FAILED : ConnectorReadiness.UNATTACHED;
         }
         List<ConnectorBinding> own = bound.stream().filter(binding -> Objects.equals(binding.agent().id(), agentId)).toList();
         List<ConnectorBinding> judged = own.isEmpty() ? bound : own;

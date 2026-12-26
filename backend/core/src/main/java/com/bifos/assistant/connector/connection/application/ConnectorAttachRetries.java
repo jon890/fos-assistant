@@ -108,6 +108,12 @@ public class ConnectorAttachRetries {
     }
 
 
+    /** 붙이지 못해 서버가 더 시도하지 않기로 한 연결인가. 다시 띄우면 기록이 없어 거짓이다. 부르는 쪽이 붙은 줄이 없는지 먼저 본다. */
+    public boolean gaveUp(Long userId, String connectorId) {
+        return stopped(userId, connectorId).isPresent();
+    }
+
+
     /** 연속 실패를 하나 더 센다. */
     AttachFailure failed(Long userId, String connectorId, String reason, boolean anyAgent) {
         return failures.merge(new Key(userId, connectorId), new AttachFailure(1, reason, anyAgent),

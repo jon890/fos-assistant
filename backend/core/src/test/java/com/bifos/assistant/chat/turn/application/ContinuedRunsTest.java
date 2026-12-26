@@ -6,23 +6,30 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.chat.conversation.application.TypedMessages;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 카드를 띄운 실행에서 사용자의 처음 메시지를 찾는 길이다. */
+/** 카드를 띄운 실행에서 사용자가 쓴 글을 모으는 길이다. */
 class ContinuedRunsTest {
 
     private static final Long DAD = 7L;
+    private static final Long ROOM = 40L;
+    private static final Instant OPENED = Instant.parse("2026-12-03T00:00:00Z");
+    private static final Instant CLOSED = OPENED.plusSeconds(60);
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final ExecutionQuestions executionQuestions = mock(ExecutionQuestions.class);
     private final TurnQuestions questions = mock(TurnQuestions.class);
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
-    private final ContinuedRuns runs = new ContinuedRuns(executionQuestions, messages, executions, questions);
+    private final TypedMessages typed = mock(TypedMessages.class);
+    private final ContinuedRuns runs = new ContinuedRuns(executionQuestions, messages, executions, questions, typed);
 
 
     private void run(Long id, Long root, Long userId, Long... before) {
@@ -44,6 +51,52 @@ class ContinuedRunsTest {
     }
 
 
+    private List<String> requests(Long executionId) {
+        return runs.requests(executionId, DAD, ROOM, OPENED, CLOSED);
+    }
+
+
+    private ChatMessage said(Long id, Long conversationId, Instant at, String text) {
+        ChatMessage message = mock(ChatMessage.class);
+        when(message.id()).thenReturn(id);
+        when(message.conversationId()).thenReturn(conversationId);
+        when(message.createdAt()).thenReturn(at);
+        when(message.typed()).thenReturn(List.of(text));
+        when(messages.findById(id)).thenReturn(Optional.of(message));
+        return message;
+    }
+
+
+    @Test
+    @DisplayName("처음 글 뒤로 카드를 닫을 때까지 사용자가 쓴 글을 보낸 순서로 함께 주고, 닫은 뒤의 글은 넣지 않는다")
+    void collectsMessagesUntilClosed() {
+        run(1L, 1L, DAD);
+        ChatMessage first = said(31L, ROOM, OPENED.minusSeconds(60), "Gmail 연결해 줘");
+        ChatMessage added = said(32L, ROOM, OPENED.plusSeconds(5), "이번 주 청구서 찾아 줘");
+        ChatMessage late = said(33L, ROOM, CLOSED.plusSeconds(1), "오늘 날씨는?");
+        when(executionQuestions.messageIdOf(1L)).thenReturn(Optional.of(31L));
+        when(questions.saidByUser(1L, DAD)).thenReturn(Optional.of("Gmail 연결해 줘"));
+        when(typed.since(DAD, ROOM, OPENED.minusSeconds(60))).thenReturn(List.of(first, added, late));
+
+        assertThat(requests(1L)).containsExactly("Gmail 연결해 줘", "이번 주 청구서 찾아 줘");
+        assertThat(runs.requests(1L, DAD, ROOM, OPENED, null)).as("지금 닫는 중이면 지금까지의 글이다").hasSize(3);
+    }
+
+
+    @Test
+    @DisplayName("처음 글이 다른 대화에 있으면 그 글과 카드가 열린 뒤 이 대화에 쓴 글만 준다")
+    void requestFromAnotherConversation() {
+        run(1L, 1L, DAD);
+        said(31L, 99L, OPENED.minusSeconds(600), "메일 정리해 줘");
+        ChatMessage added = said(32L, ROOM, OPENED.plusSeconds(5), "청구서부터 봐 줘");
+        when(executionQuestions.messageIdOf(1L)).thenReturn(Optional.of(31L));
+        when(questions.saidByUser(1L, DAD)).thenReturn(Optional.of("메일 정리해 줘"));
+        when(typed.since(DAD, ROOM, OPENED)).thenReturn(List.of(added));
+
+        assertThat(requests(1L)).containsExactly("메일 정리해 줘", "청구서부터 봐 줘");
+    }
+
+
     @Test
     @DisplayName("맡긴 실행이 띄운 카드이고 앞서 다른 카드로 이어 간 답이어도, 거슬러 올라가 사용자가 처음 보낸 글을 찾는다")
     void followsDelegationAndContinuations() {
@@ -52,12 +105,12 @@ class ContinuedRunsTest {
         run(3L, 2L, DAD);
         when(questions.saidByUser(1L, DAD)).thenReturn(Optional.of("메일 연결하고 정리해 줘"));
 
-        assertThat(runs.firstRequest(3L, DAD)).contains("메일 연결하고 정리해 줘");
+        assertThat(requests(3L)).containsExactly("메일 연결하고 정리해 줘");
     }
 
 
     @Test
-    @DisplayName("다른 사용자의 실행이거나 앞 실행이 여럿이거나 서로 맴돌면 처음 메시지를 정하지 않는다")
+    @DisplayName("다른 사용자의 실행이거나 앞 실행이 여럿이거나 서로 맴돌면 처음 글을 정하지 않는다")
     void doesNotGuess() {
         run(1L, 1L, 8L);
         run(2L, 2L, DAD, 1L);
@@ -65,9 +118,9 @@ class ContinuedRunsTest {
         run(4L, 4L, DAD, 5L);
         run(5L, 5L, DAD, 4L);
 
-        assertThat(runs.firstRequest(2L, DAD)).isEmpty();
-        assertThat(runs.firstRequest(3L, DAD)).isEmpty();
-        assertThat(runs.firstRequest(4L, DAD)).isEmpty();
-        assertThat(runs.firstRequest(null, DAD)).isEmpty();
+        assertThat(requests(2L)).isEmpty();
+        assertThat(requests(3L)).isEmpty();
+        assertThat(requests(4L)).isEmpty();
+        assertThat(requests(null)).isEmpty();
     }
 }

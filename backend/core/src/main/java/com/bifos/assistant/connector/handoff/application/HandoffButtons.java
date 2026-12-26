@@ -247,7 +247,7 @@ public class HandoffButtons {
             : blocked.isPresent() ? HandoffOutcome.UNAVAILABLE : unconfirmed ? HandoffOutcome.DONE_UNCONFIRMED : HandoffOutcome.DONE;
         if (closed == HandoffOutcome.DONE && connectsPlugin(action)) {
             ConnectorReadiness ready = plugins.readinessOf(action.userId(), ServiceConnectArgs.connectorOf(action), action.agentId());
-            if (ready == ConnectorReadiness.PREPARING || ready == ConnectorReadiness.FAILED) {
+            if (ready != ConnectorReadiness.USABLE && ready != ConnectorReadiness.GONE) {
                 return HandoffCloseView.of(awaitReady(action, subtaskId, ready));
             }
         }
@@ -264,7 +264,7 @@ public class HandoffButtons {
             String text = screenNote.map(note -> notDone != null ? notDone + " " + note + " 사용자에게 그 까닭도 알려 주세요."
                 : "[" + siteReference + "] 사용자가 확인 카드를 마쳤어요. " + note + " 지금 화면을 다시 읽고 할 수 있는 데부터 이어 가세요. 사용자에게 그 까닭도 알려 주세요.")
                 .orElseGet(() -> notDone != null ? notDone : handoffs.simpleAuthRefusal(action).map(refused -> named(siteReference, refused))
-                    .orElseGet(() -> ConnectedTexts.resume(action, siteReference, runs.firstRequest(action.originExecutionId(), action.userId()))));
+                    .orElseGet(() -> ConnectedTexts.resume(action, siteReference, runs.requests(action.originExecutionId(), action.userId(), conversationId, action.handoff().at(), null))));
             LoginContinuationRequest request = new LoginContinuationRequest(user, conversationId, action.originExecutionId(), text, () -> {
                 boolean didClose = handoffs.close(action, false, closed);
                 if (didClose) {
@@ -313,7 +313,7 @@ public class HandoffButtons {
         if (!handoffs.close(action, false, HandoffOutcome.AWAITING_READY)) {
             return HandoffCloseResult.ALREADY_CLOSED;
         }
-        if (subtaskId == null && ready == ConnectorReadiness.PREPARING) {
+        if (subtaskId == null && ready != ConnectorReadiness.FAILED) {
             notice(action.conversationId(), ConnectedTexts.WAITING);
         }
         events.publishEvent(new ConnectionAwaitingReady(action.publicId()));
