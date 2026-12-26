@@ -125,7 +125,7 @@
 
 ## 도구 목록 거르기
 
-구현했다. 규칙은 `RelayTools`, 저장은 `RelayToolRecorder` 가 갖는다.
+구현했다. 규칙은 `RelayTools`, 저장은 `RelayToolStore` 가 갖는다. `RelayToolRecorder` 는 중계가 받은 목록을 넘긴다.
 
 중계하는 원격 플러그인 가운데 도구를 선언하고(`schema: 2`) `default_tool_policy` 가 `deny` 인 것에 건다. `ask` 와 선언이 없는 플러그인의 목록은 그대로 넘긴다. **저장할 때는 크기만 줄이고, 거르기는 답할 때마다 지금 선언으로 한다.**
 
