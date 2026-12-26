@@ -300,7 +300,7 @@ test("사용자는 하나만 받고, 주소는 대소문자를 가리지 않는�
 test("실패로 보는 값은 서버의 EvaluationUserStatus.Missing 에 있다", () => {
   const source = readFileSync(
     new URL(
-      "../../../backend/core/src/main/java/com/bifos/assistant/quality/application/dto/EvaluationUserStatus.java",
+      "../../../backend/quality/src/main/java/com/bifos/assistant/quality/application/dto/EvaluationUserStatus.java",
       import.meta.url,
     ),
     "utf-8",

@@ -363,3 +363,35 @@ def _connector_event_watch(declared: dict, tools: dict):
     return {"tool": watch["tool"], "args": dict(args), "items": watch["items"], "id": watch["id"],
             "received_at": watch["received_at"], "labels": watch["labels"], "page_token": page,
             "skip_labels": frozenset(skip), "noun": noun.strip(), "link": link}
+
+
+# 파일 보내기 선언의 상한이다. 요청 본문이 이 크기에 맞춰 커지므로 플러그인이 끝없이 늘리지 못한다.
+FILE_SEND_MAX_BYTES = 25 * 1024 * 1024
+FILE_SEND_LABEL_MAX_CHARS = 30
+
+
+def _connector_file_send(declared: dict, tools: dict, transport: str):
+    """`assistant.json` 의 `file_send` 를 검증한다. 없으면 None 이고 틀리면 예외다.
+
+    보낼 도구는 모델에게 보이지 않는 쓰기 도구여야 한다. 사용자가 화면에서 확인한 파일만 보내고 모델이 부르지 못하게 한다.
+    """
+    sending = declared.get("file_send")
+    if sending is None:
+        return None
+    if not isinstance(sending, dict) or set(sending) != {"tool", "label", "max_bytes", "address"}:
+        raise ValueError("file_send 는 tool, label, max_bytes, address 만 갖는다")
+    policy = tools.get(sending["tool"]) if isinstance(sending["tool"], str) else None
+    if policy is None or policy["risk"] != "WRITE" or not policy.get("control_plane_only"):
+        raise ValueError("file_send.tool 은 tools 에 WRITE 와 control_plane_only 로 선언한 도구다")
+    if transport != "stdio":
+        raise ValueError("file_send 는 로컬 플러그인만 선언한다")
+    label = sending["label"]
+    if (not isinstance(label, str) or not 1 <= len(label.strip()) <= FILE_SEND_LABEL_MAX_CHARS
+            or any(ord(ch) < 0x20 for ch in label)):
+        raise ValueError("file_send.label 은 %d자까지의 글이다" % FILE_SEND_LABEL_MAX_CHARS)
+    if type(sending["max_bytes"]) is not int or not 1 <= sending["max_bytes"] <= FILE_SEND_MAX_BYTES:
+        raise ValueError("file_send.max_bytes 는 25MiB 까지의 정수다")
+    address = sending["address"]
+    if not isinstance(address, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", address):
+        raise ValueError("file_send.address 는 확인 도구의 결과에서 본인 주소를 읽을 칸 이름이다")
+    return {"tool": sending["tool"], "label": label.strip(), "max_bytes": sending["max_bytes"], "address": address}

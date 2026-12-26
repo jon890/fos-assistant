@@ -61,7 +61,7 @@ public final class WithheldToolContent {
      */
     public static final List<String> BROWSER_TOOLS = List.of("browser_tabs", "browser_page_read", "browser_tab_close", "browser_tab_open", "browser_page_open",
         "browser_page_act", "browser_page_screenshot", "browser_page_click", "service_connect", "browser_turn_wait", "browser_login_needed",
-        "browser_simple_auth_request");
+        "browser_simple_auth_request", "browser_file_save");
 
     /**
      * 지난 대화를 찾고 읽는 도구다. 인자에 검색어와 기간이, 결과에 옛 대화의 발췌와 본문, 링크가 실린다(docs/features/chat/conversation-search/design.md 의

@@ -40,6 +40,7 @@ import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
@@ -361,6 +362,17 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return ScreenTarget.Refusal.NO_TAB;
         }
         return purchase.purchaseRelated(caller, tab, page.get().url()) ? ScreenTarget.Refusal.PAYMENT_DIALOG : null;
+    }
+
+
+    /** 사람에게 넘길 탭의 사이트(등록 도메인)다. 그 탭이 지금 화면이 아니거나 읽지 못하면 비어 있다. 넘기기를 막는 데 쓰지 않는다. */
+    public Optional<String> handoffSite(McpCaller caller, String tab) {
+        try {
+            return tabs.current(caller.browserKey()).filter(page -> tab.equals(page.id())).flatMap(page -> LoginSites.urlSite(page.url()));
+        } catch (RuntimeException ex) {
+            log.warn("넘길 화면의 사이트를 읽지 못했다 kind={}", ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
     }
 
 

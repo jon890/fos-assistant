@@ -329,6 +329,10 @@ public enum ErrorCode {
     CONNECTOR_OPERATION_FAILED(HttpStatus.BAD_GATEWAY),
     /** 선택지 조회, 등록, 연결 확인이 사용자별 호출 제한을 넘었다. 외부를 부르지 않고 거절한다. */
     CONNECTOR_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS),
+    /** 파일이 그 연결로 보낼 수 있는 크기를 넘는다. 보내기 전에 거절한다. */
+    FILE_SEND_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),
+    /** 파일 보내기의 확인 표가 만료했거나 이미 썼거나, 확인한 뒤 연결한 계정이 바뀌었다. 보내지 않았다. */
+    FILE_SEND_EXPIRED(HttpStatus.GONE),
     /** 없는 승인 줄과 남의 승인 줄과 남의 상시 허락을 같은 응답으로 숨긴다. 관리자에게도 같다(ADR-050). */
     CONNECTOR_ACTION_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 그 승인 줄은 이미 승인, 거절, 만료 가운데 하나로 끝났다. 같은 승인을 두 번 눌러도 실행은 한 번이다. */
