@@ -35,7 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class WatchResults {
 
-    static final String OPENING = "지켜보는 일을 한 번 확인한다. Control Plane 지시대로 지금 상태를 보고 새 소식인지 정한다.";
+    /** 읽지 못한 지난 상태에 쓰는 글이다. {@code watch} 지시문이 이 글을 가리켜 선언의 이름에 들어 있다. */
     static final String UNREADABLE = "지난 상태를 읽지 못함";
     private static final int VERSION = 1;
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -89,8 +89,8 @@ public class WatchResults {
 
 
     /** 확인 한 번의 입력이다. 이름과 지시문은 사용자의 부탁이고, 지난 결과는 바깥 화면에서 온 글이라 감싼다(rule-55). */
-    static String input(WatchContext context, CheckNow now) {
-        StringBuilder input = new StringBuilder(OPENING)
+    static String input(String opening, WatchContext context, CheckNow now) {
+        StringBuilder input = new StringBuilder(opening)
             .append("\n\n지금 시각: ").append(now.text())
             .append("\n\n지켜보는 일: ").append(context.title())
             .append("\n\n사용자의 부탁\n").append(context.instruction());
