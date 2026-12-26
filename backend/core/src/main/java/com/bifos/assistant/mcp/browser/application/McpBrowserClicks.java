@@ -75,6 +75,7 @@ public class McpBrowserClicks {
         String tabId = expectedTab;
         AtomicBoolean oauth = new AtomicBoolean();
         AtomicBoolean outside = new AtomicBoolean();
+        AtomicBoolean held = new AtomicBoolean();
         try {
             String clickRef = ref;
             // 누르기는 구매를 이어 가는 탭에 하지 않는다. 그 탭을 지킬 창으로 두고 읽는다
@@ -120,7 +121,7 @@ public class McpBrowserClicks {
                 }
                 if (seen.read().paymentScreen()) {
                     toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), McpBrowserActPlan.paymentRule(caller, seen.read()));
-                    return McpBrowserActPlan.paymentRequired(purchase.paymentScreenNext(caller));
+                    return McpBrowserActPlan.paymentRequired(resources, purchase.paymentScreenNext(caller), purchase.checkingOrders(caller).isPresent());
                 }
                 // 로그인 중 2단계 인증번호 화면은 로그인 판단이 로그인 화면으로 보고 대화의 로그인 카드로 받는다(로그인 값은 카드에서 받는다)
                 // 앱에 넣을 코드가 보이는 화면이면 승인 뒤의 확인을 비서가 누른다. 읽기만 하는 범위에서는 받지 않는다
@@ -138,7 +139,7 @@ public class McpBrowserClicks {
                 workPages.visit(caller.browserKey(), target, seen.documentUrl());
             }
             Predicate<String> blocked = LoginScreenGuard.authorizeMarking(oauth).or(ownedSites.owns(caller))
-                .or(url -> purchase.restrictFreeClick(caller, target, url));
+                .or(url -> purchase.restrictFreeClick(caller, target, url) && marked(held));
             click = acts.click(caller.browserKey(), new PageActScreen(expectedTab, seen, sites.get()), clickRef,
                 root == null ? blocked : blocked.or(briefingScope.outsideMarking(root, outside)), root != null);
         } catch (ApiException ex) {
@@ -162,6 +163,11 @@ public class McpBrowserClicks {
         }
         if (outside.get() && click.status() == PageClick.Status.OWNED_SITE) {
             return briefingScope.outsideLink();
+        }
+        if (held.get() && click.status() == PageClick.Status.OWNED_SITE) {
+            // 플러그인이 맡는 사이트가 아니라 구매를 맡은 화면이라 막았다. 연결 오류로 답하면 비서가 읽던 주문 내역까지 포기한다
+            return McpToolService.jsonFailure(Map.of("status", "purchase_page", "message", resources.text(BrowserToolText.CLICK_PURCHASE_PAGE_MESSAGE)),
+                ToolFailureText.alternative("purchase_page", resources.text(BrowserToolText.CLICK_PURCHASE_PAGE_NEXT)));
         }
         if (!click.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), click.site());
@@ -201,5 +207,11 @@ public class McpBrowserClicks {
                 click.status() == PageClick.Status.TAKEN_BEFORE ? resources.text(BrowserToolText.DONE_NOT_CLICKED) : BrowserToolAccess.UNSURE),
                 click.dialogs().closedOnly());
         };
+    }
+
+
+    private static boolean marked(AtomicBoolean flag) {
+        flag.set(true);
+        return true;
     }
 }

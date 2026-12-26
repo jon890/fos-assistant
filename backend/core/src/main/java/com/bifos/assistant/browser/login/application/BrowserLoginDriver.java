@@ -103,11 +103,11 @@ public class BrowserLoginDriver {
     /**
      * 판단이 고른 유지 선택이나 유지 질문 단추를 경계를 모두 지날 때만 누른다(login-keep 설계 「켜고 누르는 경계」, 「유지 누르기의 확인 창」 의 서버 길).
      * 값을 넣는 탭({@link LoginEntry#working()})을 브라우저 서비스로 읽고 {@code login.keep} 을 보낸다. 흐름 조건(그 단계에서 누를 때인지)은 부르는 쪽이 본다.
-     * 한 문서의 한 요소는 한 번만 누른다. 서비스가 누르기 직전 요소와 동의 문구를 다시 보고, 이미 켜져 있으면 누르지 않으며, 켠 선택에는 원격 화면의 제출 감지가
+     * 한 문서의 한 요소는 한 번만 누른다. 서비스가 누르기 직전 요소를 다시 보고, 이미 켜져 있으면 누르지 않으며, 켠 선택에는 원격 화면의 제출 감지가
      * 읽을 표시를 남긴다. 누르는 동안은 진행 기록에 누르는 중 표시를 둔다. 카드 흐름의 창 받기가 그 사이 뜬 창을 사이트 거부 글로 적지 않게 하려는 것이다.
      * 서비스가 거절하거나 읽기가 실패하면 켜지 않은 것이다.
      *
-     * @param dialog 유지 질문({@code keep_ask}) 단추면 참이다. 서비스가 그 대화 상자의 글 전체로 동의 낱말을 함께 본다
+     * @param dialog 유지 질문({@code keep_ask}) 단추면 참이다. 체크 상자가 아니라 단추로 찾아 누른다
      */
     KeepPress keep(LoginEntry entry, JudgeSlot.Result judged, boolean dialog) {
         String tab = entry.working().tab();

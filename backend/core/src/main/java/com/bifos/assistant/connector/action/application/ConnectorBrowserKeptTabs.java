@@ -40,7 +40,8 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
         Long conversationId = scope == null ? null : scope.conversationId();
         Long subtaskId = scope == null ? null : scope.subtaskId();
         return switch (actions.tabProtection(userId, tab, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, conversationId, subtaskId)) {
-            case 0 -> BrowserTabProtection.FREE;
+            // 승인 카드 없이 넘긴 주문서는 마침 단추로 카드가 닫혀 지키는 줄이 없다. 정리 중이면 그 범위의 팝업 정리가 조작할 탭이다
+            case 0 -> wrapping(userId, conversationId, subtaskId).contains(tab) ? BrowserTabProtection.PURCHASE : BrowserTabProtection.FREE;
             case 1 -> BrowserTabProtection.PURCHASE;
             default -> wrapping(userId, conversationId, subtaskId).contains(tab) ? BrowserTabProtection.PURCHASE : BrowserTabProtection.KEPT;
         };
