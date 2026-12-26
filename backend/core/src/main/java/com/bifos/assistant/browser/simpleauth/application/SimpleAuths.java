@@ -148,6 +148,8 @@ public class SimpleAuths {
         private boolean confirmed;
         private int confirms;
         /** 판단에 보낼 화면 글에서 가릴 값이다. 확인이 끝나면 지운다. */
+        /** 켠 동의를 대화에 알렸는가. */
+        private boolean agreedTold;
         private SimpleAuthValues held;
 
 
@@ -413,20 +415,24 @@ public class SimpleAuths {
             if (entry.confirms < MAX_CONFIRMS) {
                 return;
             }
-            if (!entry.requested.unsure()) {
-                entry.requested = entry.requested.asUnsure();
-                entry.notice = UNSURE;
-                remember(entry);
-            }
+            leaveUnsure(entry);
         }
         entry.confirmed = true;
         entry.forgetHeld();
-        if (!entry.plan.agree().isEmpty()) {
-            publish(new SimpleAuthAgreed(key, entry.plan.agree().stream().map(term -> LoginScreenDigest.shownText(term.label(), List.of(), MAX_TERM))
-                .flatMap(Optional::stream).toList()));
+        tellAgreed(key, entry);
+    }
+
+
+    /** 켠 동의를 대화에 한 번만 알린다. 화면을 확인하지 못하고 끝나도 이미 켠 것이므로, 거절이 아닌 모든 끝에서 부른다. */
+    private void tellAgreed(UUID key, Entry entry) {
+        if (entry.agreedTold || entry.plan.agree().isEmpty()) {
+            return;
         }
     }
 
+        entry.agreedTold = true;
+        publish(new SimpleAuthAgreed(key, entry.plan.agree().stream().map(term -> LoginScreenDigest.shownText(term.label(), List.of(), MAX_TERM))
+            .flatMap(Optional::stream).toList()));
 
     /** 사이트가 요청을 받지 않았다. 넣은 칸을 비우고 인증 탭을 닫은 뒤, 까닭을 비서가 읽게 남긴다. 휴대폰에 온 것이 없으므로 확인하라고 하지 않는다. */
     private void refuse(UUID key, Entry entry, String reason) {
@@ -493,6 +499,16 @@ public class SimpleAuths {
     /** 그 사이트에 마지막으로 보낸 요청이 갔는지 모르면 보낸 때다. 다시 보냈거나 {@link #UNCONFIRMED_LIMIT} 이 지났으면 빈 값이다. */
     public Optional<Instant> unconfirmedAt(Long userId, String site) {
         return Optional.ofNullable(unconfirmed.get(new Target(userId, site))).filter(at -> at.plus(UNCONFIRMED_LIMIT).isAfter(clock.instant()));
+    /** 요청이 갔는지 확인하지 못했다. 사람이 휴대폰을 먼저 보게 하고, 비서가 묻지 않고 다시 보내지 못하게 기억한다. */
+    private void leaveUnsure(Entry entry) {
+        if (!entry.requested.unsure()) {
+            entry.requested = entry.requested.asUnsure();
+            entry.notice = UNSURE;
+            remember(entry);
+        }
+    }
+
+
     }
 
 
@@ -570,7 +586,7 @@ public class SimpleAuths {
             }
         }
         if (watch == SimpleAuthWatch.DONE) {
-            finish(entry);
+            finish(key, entry);
         } else if (watch == SimpleAuthWatch.GONE || (watch == SimpleAuthWatch.UNREAD && !entry.requested.unsure()) || lapsed(entry, clock.instant())) {
             expire(key, entry);
         }
@@ -582,7 +598,7 @@ public class SimpleAuths {
      * 간편인증을 마쳤다. 카드에서 받은 값이 있으면 저장하고, 인증 탭은 남긴 채 잠금만 놓는다. 요청이 갔는지 몰랐으면 화면이 넘어간 것만으로 마쳤다고 보지
      * 않는다. 값을 저장하지 않고 탭을 남겨 이어 가는 비서가 화면을 읽고 판단한다.
      */
-    private void finish(Entry entry) {
+    private void finish(UUID key, Entry entry) {
         entry.step = Step.DONE;
         if (entry.requested.unsure()) {
             entry.wipe();
@@ -598,6 +614,7 @@ public class SimpleAuths {
                 outcome = identities.save(entry.userId, entry.site, entry.plan.host(), entry.pending);
                 entry.pending = null;
             }
+        tellAgreed(key, entry);
         } catch (RuntimeException ex) {
             log.warn("identity save failed kind={}", ex.getClass().getSimpleName());
             outcome = SaveOutcome.UNAVAILABLE;
@@ -614,7 +631,7 @@ public class SimpleAuths {
 
     /** 승인을 받지 못한 채 끝낸다. 요청이 갔는지 끝까지 몰랐으면 알린다. 알리기가 실패해도 정리는 이미 끝났으므로 던지지 않는다. */
     private void expire(UUID key, Entry entry) {
-        expire(entry);
+        end(key, entry);
         if (!entry.requested.unsure()) {
             return;
         }
@@ -626,8 +643,11 @@ public class SimpleAuths {
     }
 
 
-    /** 승인을 받지 못했다. 칸을 비우고 인증 탭을 닫는다. */
-    private void expire(Entry entry) {
+    /** 승인을 받지 못했다. 칸을 비우고 인증 탭을 닫는다. 요청 뒤의 화면을 확인하지 못한 채 끝났으면 승인을 받지 못했다고 하지 않고 갔는지 모르는 것으로 둔다. */
+    private void end(UUID key, Entry entry) {
+        if (!entry.confirmed) {
+            leaveUnsure(entry);
+        }
         // 단계보다 먼저 적는다. 닫는 동안 끝난 카드로 읽혀 브라우저 차례를 놓지 않게 한다
         entry.unclosed = entry.tab;
         entry.step = Step.EXPIRED;
@@ -652,6 +672,7 @@ public class SimpleAuths {
             return false;
         }
         try {
+        tellAgreed(key, entry);
             if (screens.clearAndClose(entry.browserKey, entry.unclosed)) {
                 entry.unclosed = null;
                 return true;
@@ -730,7 +751,7 @@ public class SimpleAuths {
             }
             if (entry.step == Step.APPROVAL) {
                 // 사람이 카드를 보고 스스로 닫았다. 요청이 갔는지 몰라도 따로 알리지 않는다
-                expire(entry);
+                end(key, entry);
             }
             closeAgain(entry);
         } finally {
