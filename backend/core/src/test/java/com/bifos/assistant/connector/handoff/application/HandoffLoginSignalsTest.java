@@ -164,7 +164,7 @@ class HandoffLoginSignalsTest {
         when(users.findById(OWNER.id())).thenReturn(Optional.of(user));
 
         api.closeFinished(HANDOFF, OWNER.id());
-        verify(buttons).closeForGiveBack(OWNER, open);
+        verify(buttons).closeByServer(OWNER, open);
 
         ConnectorAction closed = mock(ConnectorAction.class);
         when(closed.userId()).thenReturn(OWNER.id());
@@ -173,7 +173,7 @@ class HandoffLoginSignalsTest {
         when(closed.handoff()).thenReturn(done);
         when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(closed));
         api.closeFinished(HANDOFF, OWNER.id());
-        verify(buttons, never()).closeForGiveBack(OWNER, closed);
+        verify(buttons, never()).closeByServer(OWNER, closed);
     }
 
 

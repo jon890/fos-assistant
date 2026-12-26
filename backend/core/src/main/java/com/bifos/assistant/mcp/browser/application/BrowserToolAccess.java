@@ -41,14 +41,16 @@ public class BrowserToolAccess {
         AgentControlStatus.ADMIN_OFF, BrowserToolText.ADMIN_OFF_MESSAGE,
         AgentControlStatus.USER_OFF, BrowserToolText.USER_OFF_MESSAGE);
 
-    /** 누르거나 조작하는 도중 사람이 가져가 됐는지 모를 때 {@link #humanHeld} 에 주는 글이다. 시작하기 전에 막혔으면 쓰지 않는다. */
+    /** 누르거나 조작하는 도중 사람이 카드로 넘겨받아 됐는지 모를 때 {@link #humanHeld} 에 주는 글이다. 시작하기 전에 막혔으면 쓰지 않는다. */
     public static final String UNSURE = "이 조작이 됐는지 확실하지 않다. 화면을 다시 읽고 확인하기 전에는 됐다거나 안 됐다고 말하지 않는다";
     /** 사람이 브라우저를 쥐어 멈춘 상태다. */
     public static final String HUMAN_HELD = "human_held";
     /** 브라우저 차례가 아니라 멈춘 상태다. */
     public static final String NOT_YOUR_TURN = "not_your_turn";
-    /** 도구가 도는 도중 사람이 가져갔다가 답이 나가기 전에 돌려준 상태다. */
+    /** 도구가 도는 도중 사람이 카드로 넘겨받았다가 답이 나가기 전에 마친 상태다. */
     public static final String GIVEN_BACK = "given_back";
+    /** 기다려도 차례가 오지 않아 끝내야 할 때의 다음 방법이다. */
+    static final String STOP_HERE = "브라우저를 다시 부르지 않고 지금 단계에서 짧게 끝낸다";
     /** 멈춘 도구를 이어 할 때의 순서다. 이미 됐을 수 있는 누르기와 입력을 자동으로 다시 하지 않게 한다. */
     private static final String READ_FIRST = "browser_page_read 로 지금 화면을 먼저 읽고, 아직 되지 않은 일만 이어서 한다. 이미 된 누르기와 입력은 되풀이하지 않는다";
 
@@ -76,18 +78,28 @@ public class BrowserToolAccess {
     }
 
 
-    /** 브라우저 차례를 청한다. 차례이면 비어 있고, 아니면 모델에게 줄 도구 실패다. 하위 작업은 멈추고, 그 밖은 차례를 기다리라고 안내한다. */
+    /**
+     * 브라우저 차례를 청한다. 차례이면 비어 있고, 아니면 모델에게 줄 도구 실패다. 하위 작업은 멈추고, 그 밖은 차례를 기다리라고 안내한다. 기다려도 차례가 오지 않는
+     * 까닭(열린 카드, 포기)이면 기다리라고 하지 않고 끝내라고 한다.
+     */
     public Optional<Map<String, Object>> turn(McpCaller caller) {
         boolean subtask = caller.originExecution().subtaskId() != null;
-        return turns.refusal(caller.originExecution()).map(message -> McpToolService.jsonFailure(
-            Map.of("status", NOT_YOUR_TURN, "message", message),
-            ToolFailureText.alternative(NOT_YOUR_TURN, subtask ? resources.text(BrowserToolText.NOT_YOUR_TURN_SUBTASK_NEXT) : resources.text(BrowserToolText.NOT_YOUR_TURN_NEXT))));
+        BrowserTurnAnswer answer = turns.request(caller.originExecution());
+        if (answer.granted()) {
+            return Optional.empty();
+        }
+        String next = switch (answer.reason()) {
+            case HANDED, EARLIER_CARD, GAVE_UP -> STOP_HERE;
+            default -> resources.text(subtask ? BrowserToolText.NOT_YOUR_TURN_SUBTASK_NEXT : BrowserToolText.NOT_YOUR_TURN_NEXT);
+        };
+        return Optional.of(McpToolService.jsonFailure(Map.of("status", NOT_YOUR_TURN, "message", BrowserTurnRequests.text(answer.reason(), subtask)),
+            ToolFailureText.alternative(NOT_YOUR_TURN, next)));
     }
 
 
     /**
-     * 차례를 받은 도구가 도는 도중에 사람이 브라우저를 쥐어 끝난 결과다. 브라우저 도구는 모두 이 길로 답한다. 가져가서 멈췄으면 돌려줄 때 이어 가도록 멈춘 일을 적고,
-     * 그사이 돌려줬으면 화면을 먼저 읽고 다시 하라고 답한다(docs/features/browser/browser-lock/design.md 의 「가져오기와 멈춤」).
+     * 차례를 받은 도구가 도는 도중에 사람이 브라우저를 쥐어 끝난 결과다. 브라우저 도구는 모두 이 길로 답한다. 차례를 다시 청해 아직 쓰는 중이면 기다리게 하고,
+     * 그사이 마쳤으면 화면을 먼저 읽고 다시 하라고 답한다(docs/features/browser/browser-lock/flow.md 의 "도는 도중에 끼어든 카드").
      *
      * @param done 그 도구가 어디까지 했는지의 글. 마침표를 붙이지 않는다
      */
@@ -97,9 +109,10 @@ public class BrowserToolAccess {
         String wait = (caller.originExecution().subtaskId() == null ? "browser_turn_wait 로 기다린다. 차례가 오면 "
             : "지금 단계에서 멈추고 짧게 끝낸다. 이어 할 때는 ") + READ_FIRST;
         return switch (reason) {
-            case GRANTED -> held(GIVEN_BACK, "사용자가 브라우저를 가져갔다가 이미 돌려줬다. " + done + ". 멈추지 않고 이어서 한다.", READ_FIRST);
-            case TAKEN, HANDED, GAVE_UP -> held(HUMAN_HELD, done + ". " + BrowserTurnRequests.text(reason, false),
+            case GRANTED -> held(GIVEN_BACK, "사용자가 카드로 브라우저를 넘겨받았다가 이미 마쳤다. " + done + ". 멈추지 않고 이어서 한다.", READ_FIRST);
+            case HANDED, GAVE_UP -> held(HUMAN_HELD, done + ". " + BrowserTurnRequests.text(reason, caller.originExecution().subtaskId() != null),
                 "지금 단계에서 짧게 끝낸다. 이어 할 때는 " + READ_FIRST);
+            case EARLIER_CARD -> held(HUMAN_HELD, done + ". " + BrowserTurnRequests.EARLIER_CARD, STOP_HERE);
             case HUMAN -> held(HUMAN_HELD, resources.text(BrowserToolText.HUMAN_HELD_MESSAGE, done), wait);
             case OTHER, HELD -> held(NOT_YOUR_TURN, done + ". 다른 일이 사용자의 브라우저를 쓰고 있다.", wait);
         };
@@ -110,7 +123,7 @@ public class BrowserToolAccess {
         try {
             return turns.interrupted(caller.originExecution());
         } catch (RuntimeException ex) {
-            // 사람 차지를 다시 읽지 못했다. 사람이 쥔 것으로 두고 기다리게 한다. 기다리는 도구가 가져간 것을 다시 본다
+            // 사람 차지를 다시 읽지 못했다. 사람이 쥔 것으로 두고 기다리게 한다. 기다리는 도구가 다시 본다
             log.warn("browser interrupted turn check failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0);
         }

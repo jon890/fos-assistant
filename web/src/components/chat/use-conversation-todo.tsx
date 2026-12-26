@@ -317,7 +317,6 @@ export function useConversationTodo({
     handoffs: handoffs.all,
     resumes: handoffs.resumes,
     approvals: approvals.actions,
-    onGivenBack: handoffs.givenBack,
   });
   const askAnswer =
     conversation?.writable === false

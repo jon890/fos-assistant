@@ -33,12 +33,12 @@ public enum HandoffNeed {
         "화면 확인", Place.NAME_ONLY,
         "화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.MESSAGE, Tab.NEEDED, Agent.MAY_HAND, Stop.WORK),
     /**
-     * 사람이 「직접 할게요」 로 브라우저를 쥐어 중계가 플러그인을 거절했다(ADR-20261116 / browser-lock). 탭을 만들기 전에 거절됐으면 탭이
+     * 사람이 다른 카드로 브라우저를 넘겨받은 동안 중계가 플러그인을 거절했다(ADR-20261116 / browser-lock). 탭을 만들기 전에 거절됐으면 탭이
      * 없다.
      */
     HUMAN_BROWSER("human_browser", true, "직접 쓰시는 동안 비서가 멈췄어요",
         "직접 쓰는 중", Place.NAME_ONLY,
-        "화면을 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.GIVE_BACK, Tab.NEEDED, Agent.NEVER, Stop.WORK),
+        "먼저 뜬 카드의 일을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.MESSAGE, Tab.NEEDED, Agent.NEVER, Stop.WORK),
     /**
      * 플러그인 연결 칸(token 같은 비밀값)이 비었거나 서비스가 그 값을 거절해 멈췄다. 탭이 없다. 대화의 연결 카드가 지금 연결 저장 경로로 받는다
      * (docs/features/browser/in-chat-login/design.md 의 「PR5 연결 칸을 대화에서 받기」).
@@ -91,8 +91,6 @@ public enum HandoffNeed {
         SERVER_TURN,
         /** 마침 글이 그 대화의 다음 메시지로 간다. */
         MESSAGE,
-        /** 그 카드로 하는 돌려주기다. 서버가 사람의 차례를 풀고 이어 간다. */
-        GIVE_BACK,
         /** 글을 보내지 않고 서버가 결제 결과를 읽는다. 닫는 규칙은 결제 쪽이 갖는다. */
         PAYMENT_RESULT
     }
