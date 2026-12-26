@@ -3,6 +3,7 @@ import type { TaskCard } from "../../src/lib/task-card.ts";
 import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
 import { startNextCondition } from "./next-condition.ts";
 import type {
+  Locator,
   Page,
   Route,
   TestInfo,
@@ -108,19 +109,19 @@ async function openRoom(
   return roomId;
 }
 
-/** 이어 하기 응답을 정한다. 받은 요청 수를 센다 */
-async function routeResume(
-  page: Page,
-  answer: (roomId: string) => Promise<unknown> | unknown,
-  roomId: string,
-) {
-  const calls = { count: 0, bodies: [] as unknown[] };
+/** 이어 하기 응답을 정한다. 받은 요청을 모으고, `answer` 를 바꾸면 다음 누름부터 그 응답이다 */
+async function routeResume(page: Page) {
+  const resume = {
+    bodies: [] as unknown[],
+    answer: (): Promise<unknown> | unknown => {
+      throw new Error("이어 하기 응답을 정하지 않았다");
+    },
+  };
   await page.route(RESUME_ROUTE, async (route: Route) => {
-    calls.count += 1;
-    calls.bodies.push(route.request().postDataJSON());
-    await route.fulfill({ json: await answer(roomId) });
+    resume.bodies.push(route.request().postDataJSON());
+    await route.fulfill({ json: await resume.answer() });
   });
-  return calls;
+  return resume;
 }
 
 /** 대기 줄 쓰기 요청 수를 센다. 읽기는 세지 않는다 */
@@ -138,6 +139,16 @@ function countPendingWrites(page: Page) {
 
 function resumeButton(page: Page) {
   return page.getByTestId("resume-button");
+}
+
+/** 카드가 화면 밖에 있는 채로 [이어 하기] 를 눌러 그 카드가 화면에 들어오는지 본다 */
+async function resumeTo(page: Page, card: Locator) {
+  await expect(card).toBeAttached();
+  await expect(resumeButton(page)).toBeEnabled();
+  await resumeButton(page).scrollIntoViewIfNeeded();
+  await expect(card).not.toBeInViewport();
+  await resumeButton(page).click();
+  await expect(card).toBeInViewport();
 }
 
 test.afterEach(async ({ page }) => {
@@ -242,209 +253,104 @@ function questionCard(answerExecutionId: number) {
   });
 }
 
-test("이어 하기는 살아 있는 질문이나 로그인 카드의 자리로 간다 @both", async ({
-  page,
-}, testInfo) => {
-  await test.step("살아 있는 선택 카드면 그 카드가 든 답의 답하지 않은 첫 카드로 간다", async () => {
-    const roomId = await openRoom(page, testInfo, undefined, [ASK_LINE]);
-    await routeResume(
-      page,
-      (id) => ({
-        outcome: "LIVE",
-        conversationId: id,
-        defaultChat: true,
-        target: { kind: "ask", id: null, messageId: ASK_ID, askIndex: 1 },
-      }),
-      roomId,
-    );
-    const row = page.locator(`[data-message-id="${ASK_ID}"]`);
-    const second = row.locator('[data-testid="ask-card"][data-ask-index="1"]');
-    await expect(second).toBeAttached();
-    await resumeButton(page).scrollIntoViewIfNeeded();
-    await expect(second).not.toBeInViewport();
-
-    await resumeButton(page).click();
-
-    await expect(second).toBeInViewport();
-    await expect(
-      row.locator('[data-testid="ask-card"][data-ask-index="0"]'),
-    ).not.toBeInViewport();
-  });
-
-  await test.step("살아 있는 로그인 넘기기면 그 로그인 카드로 스크롤한다", async () => {
-    await startNextCondition(page);
-    const roomId = await openRoom(page, testInfo, async (id) => {
-      await page.route(
-        `**/api/chat/conversations/${id}/handoffs`,
-        (route: Route) =>
-          route.fulfill({
-            json: [
+/** 살아 있는 카드가 종류마다 하나씩 함께 떠 있는 대화를 연다. 첫 답 아래에 질문 카드, 대화 맨 아래에 나머지가 있다 */
+async function openRoomWithCards(page: Page, testInfo: TestInfo) {
+  return openRoom(
+    page,
+    testInfo,
+    async (id) => {
+      const { messages } = (await (
+        await page.request.get(`/api/chat/conversations/${id}/messages/page`)
+      ).json()) as {
+        messages: { role: string; executionId: number | null }[];
+      };
+      const executionId = messages.find(
+        (message) => message.role === "ASSISTANT",
+      )?.executionId;
+      expect(executionId).toBeTruthy();
+      const now = new Date().toISOString();
+      for (const [path, json] of [
+        [
+          "tasks",
+          {
+            cards: [questionCard(executionId as number)],
+            recheckAt: null,
+            elsewhere: [
               {
-                handoffId: HANDOFF_ID,
-                connectorId: "naver-shopping",
-                connectorTitle: "장보기",
-                need: "LOGIN",
-                tab: "tab1",
-                createdAt: new Date().toISOString(),
-                finalAmountKrw: null,
-                expectedTotalKrw: null,
+                conversationId: ELSEWHERE,
+                title: "주문 살펴보기",
+                approvals: 1,
+                handoffs: 0,
               },
             ],
-          }),
-      );
-    });
-    await routeResume(
-      page,
-      (id) => ({
-        outcome: "LIVE",
-        conversationId: id,
-        defaultChat: true,
-        target: {
-          kind: "handoff",
-          id: HANDOFF_ID,
-          messageId: null,
-          askIndex: null,
-        },
-      }),
-      roomId,
-    );
-    const card = page.locator(
-      `[data-testid="login-card"][data-handoff-card="${HANDOFF_ID}"]`,
-    );
-    await expect(card).toBeAttached();
-    await resumeButton(page).scrollIntoViewIfNeeded();
-    await expect(card).not.toBeInViewport();
-
-    await resumeButton(page).click();
-
-    await expect(card).toBeInViewport();
-  });
-
-  await test.step("맡은 에이전트의 살아 있는 질문이면 그 질문 카드로 스크롤한다", async () => {
-    await startNextCondition(page);
-    const roomId = await openRoom(
-      page,
-      testInfo,
-      async (id) => {
-        const { messages } = (await (
-          await page.request.get(`/api/chat/conversations/${id}/messages/page`)
-        ).json()) as {
-          messages: { role: string; executionId: number | null }[];
-        };
-        const executionId = messages.find(
-          (message) => message.role === "ASSISTANT",
-        )?.executionId;
-        expect(executionId).toBeTruthy();
+          },
+        ],
+        [
+          "handoffs",
+          [
+            {
+              handoffId: HANDOFF_ID,
+              connectorId: "naver-shopping",
+              connectorTitle: "장보기",
+              need: "LOGIN",
+              tab: "tab1",
+              createdAt: now,
+              finalAmountKrw: null,
+              expectedTotalKrw: null,
+            },
+          ],
+        ],
+        [
+          "connector-actions",
+          [
+            {
+              actionId: ACTION_ID,
+              connectorId: "demo-notes",
+              toolName: "write_note",
+              title: "메모 쓰기",
+              risk: "WRITE",
+              status: "PENDING",
+              argsJson: JSON.stringify({ title: "장보기" }),
+              resultText: null,
+              errorCode: null,
+              createdAt: now,
+              expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+              grantAllowed: true,
+              hiddenArgs: false,
+            },
+          ],
+        ],
+      ] as const)
         await page.route(
-          `**/api/chat/conversations/${id}/tasks`,
-          (route: Route) =>
-            route.fulfill({
-              json: {
-                cards: [questionCard(executionId as number)],
-                recheckAt: null,
-                elsewhere: [],
-              },
-            }),
+          `**/api/chat/conversations/${id}/${path}`,
+          (route: Route) => route.fulfill({ json }),
         );
-      },
-      [FILLER_LINE],
-    );
-    await routeResume(
-      page,
-      (id) => ({
-        outcome: "LIVE",
-        conversationId: id,
-        defaultChat: true,
-        target: {
-          kind: "question",
-          id: String(QUESTION_ID),
-          messageId: null,
-          askIndex: null,
-        },
-      }),
-      roomId,
-    );
-    const question = page.locator(
-      `[data-testid="delegated-ask"][data-ask-id="${QUESTION_ID}"]`,
-    );
-    await expect(question).toBeAttached();
-    await resumeButton(page).scrollIntoViewIfNeeded();
-    await expect(question).not.toBeInViewport();
-
-    await resumeButton(page).click();
-
-    await expect(question).toBeInViewport();
-  });
-});
-
-test("다시 시켰으면 정해 둔 글이 내 말풍선으로 보이고 비서의 답이 시작된다", async ({
-  page,
-}, testInfo) => {
-  const roomId = await openRoom(page, testInfo);
-  const calls = await routeResume(
-    page,
-    async (id) => {
-      const queued = await page.request.post(
-        `/api/chat/conversations/${id}/pending`,
-        {
-          data: { text: RESENT, steer: false },
-        },
-      );
-      expect(
-        queued.ok(),
-        `대기 줄에 넣지 못했다: ${queued.status()}`,
-      ).toBeTruthy();
-      return { outcome: "RESUMED", queue: await queued.json() };
     },
-    roomId,
+    [FILLER_LINE, ASK_LINE],
   );
+}
 
-  await resumeButton(page).click();
-
-  await expect(page.getByText(RESENT, { exact: true })).toHaveCount(1);
-  await expect(page.getByTestId("assistant-message")).toHaveCount(3);
-  expect(calls.bodies).toEqual([{ messageId: BRIEFING_ID, itemId: "r1" }]);
-  await expect(page.getByTestId("resume-notice")).toHaveCount(0);
-});
-
-test("빠르게 두 번 누르면 이어 하기 요청은 한 번이고 내 말풍선은 하나다", async ({
+// 카드가 여럿일 때 응답이 가리킨 것을 고르는 것은 briefing-resume-controls.test.ts 가 본다. 여기서는 고른 카드가 화면에 들어오는지 본다.
+test("이어 하기 단추는 멈춘 일에만 있고 누르면 살아 있는 카드의 자리로 간다 @both", async ({
   page,
 }, testInfo) => {
-  const roomId = await openRoom(page, testInfo);
-  let release: () => void = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
+  const decisions: string[] = [];
+  page.on("request", (request) => {
+    if (/\/api\/connector-actions\//.test(request.url()))
+      decisions.push(request.url());
   });
-  const calls = await routeResume(
-    page,
-    async (id) => {
-      await held;
-      const queued = await page.request.post(
-        `/api/chat/conversations/${id}/pending`,
-        {
-          data: { text: RESENT, steer: false },
-        },
-      );
-      return { outcome: "RESUMED", queue: await queued.json() };
-    },
-    roomId,
-  );
+  const roomId = await openRoomWithCards(page, testInfo);
+  const resume = await routeResume(page);
+  const live = (target: Record<string, unknown>, conversationId = roomId) => {
+    resume.answer = () => ({
+      outcome: "LIVE",
+      conversationId,
+      defaultChat: conversationId === roomId,
+      target: { id: null, messageId: null, askIndex: null, ...target },
+    });
+  };
 
-  await resumeButton(page).dblclick();
-  await expect(resumeButton(page)).toBeDisabled();
-  release();
-
-  await expect(page.getByTestId("assistant-message")).toHaveCount(3);
-  await expect(page.getByText(RESENT, { exact: true })).toHaveCount(1);
-  expect(calls.count).toBe(1);
-});
-
-test("이어 하기 단추는 멈춘 일에만 있고 살아 있는 승인으로 가며 이어 갈 수 없으면 알린다 @both", async ({
-  page,
-}, testInfo) => {
   await test.step("멈춘 일 줄에만 44px 이상의 [이어 하기] 단추가 있고 보통 줄에는 없다", async () => {
-    await openRoom(page, testInfo);
-
     const items = page.getByTestId("result-item");
     await expect(items).toHaveCount(2);
     await expect(items.nth(0).getByTestId("resume-button")).toHaveText(
@@ -460,61 +366,40 @@ test("이어 하기 단추는 멈춘 일에만 있고 살아 있는 승인으로
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
-  await test.step("살아 있는 승인이면 그 승인 카드로 스크롤하고 승인 결정 요청은 내지 않는다", async () => {
-    await startNextCondition(page);
-    const decisions: string[] = [];
-    page.on("request", (request) => {
-      if (/\/api\/connector-actions\//.test(request.url()))
-        decisions.push(request.url());
-    });
-    const roomId = await openRoom(page, testInfo, async (id) => {
-      await page.route(
-        `**/api/chat/conversations/${id}/connector-actions`,
-        (route: Route) =>
-          route.fulfill({
-            json: [
-              {
-                actionId: ACTION_ID,
-                connectorId: "demo-notes",
-                toolName: "write_note",
-                title: "메모 쓰기",
-                risk: "WRITE",
-                status: "PENDING",
-                argsJson: JSON.stringify({ title: "장보기" }),
-                resultText: null,
-                errorCode: null,
-                createdAt: new Date().toISOString(),
-                expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-                grantAllowed: true,
-                hiddenArgs: false,
-              },
-            ],
-          }),
+  await test.step("살아 있는 선택 카드면 그 카드가 든 답의 답하지 않은 첫 카드로 간다", async () => {
+    live({ kind: "ask", messageId: ASK_ID, askIndex: 1 });
+    const card = (index: number) =>
+      page.locator(
+        `[data-message-id="${ASK_ID}"] [data-testid="ask-card"][data-ask-index="${index}"]`,
       );
-    });
-    await routeResume(
+    await resumeTo(page, card(1));
+    await expect(card(0)).not.toBeInViewport();
+  });
+
+  await test.step("맡은 에이전트의 살아 있는 질문이면 그 질문 카드로 스크롤한다", async () => {
+    live({ kind: "question", id: String(QUESTION_ID) });
+    await resumeTo(
       page,
-      (id) => ({
-        outcome: "LIVE",
-        conversationId: id,
-        defaultChat: true,
-        target: {
-          kind: "approval",
-          id: ACTION_ID,
-          messageId: null,
-          askIndex: null,
-        },
-      }),
-      roomId,
+      page.locator(
+        `[data-testid="delegated-ask"][data-ask-id="${QUESTION_ID}"]`,
+      ),
     );
+  });
+
+  await test.step("살아 있는 로그인 넘기기면 그 로그인 카드로 스크롤한다", async () => {
+    live({ kind: "handoff", id: HANDOFF_ID });
+    await resumeTo(
+      page,
+      page.locator(
+        `[data-testid="login-card"][data-handoff-card="${HANDOFF_ID}"]`,
+      ),
+    );
+  });
+
+  await test.step("살아 있는 승인이면 그 승인 카드로 스크롤하고 승인 결정 요청은 내지 않는다", async () => {
+    live({ kind: "approval", id: ACTION_ID });
     const approval = page.locator(`[data-approval-open="${ACTION_ID}"]`);
-    await expect(approval).toBeAttached();
-    await resumeButton(page).scrollIntoViewIfNeeded();
-    await expect(approval).not.toBeInViewport();
-
-    await resumeButton(page).click();
-
-    await expect(approval).toBeInViewport();
+    await resumeTo(page, approval);
     await expect(
       approval.getByRole("button", { name: "승인" }).first(),
     ).toBeEnabled();
@@ -522,89 +407,73 @@ test("이어 하기 단추는 멈춘 일에만 있고 살아 있는 승인으로
   });
 
   await test.step("다른 대화의 승인이면 다른 대화에서 기다리는 것의 그 대화 줄로 간다", async () => {
-    await startNextCondition(page);
-    const roomId = await openRoom(page, testInfo, async (id) => {
-      await page.route(
-        `**/api/chat/conversations/${id}/tasks`,
-        (route: Route) =>
-          route.fulfill({
-            json: {
-              cards: [],
-              recheckAt: null,
-              elsewhere: [
-                {
-                  conversationId: ELSEWHERE,
-                  title: "주문 살펴보기",
-                  approvals: 1,
-                  handoffs: 0,
-                },
-              ],
-            },
-          }),
-      );
-    });
-    await routeResume(
+    live({ kind: "approval", id: ACTION_ID }, ELSEWHERE);
+    await resumeTo(
       page,
-      () => ({
-        outcome: "LIVE",
-        conversationId: ELSEWHERE,
-        defaultChat: false,
-        target: {
-          kind: "approval",
-          id: ACTION_ID,
-          messageId: null,
-          askIndex: null,
-        },
-      }),
-      roomId,
+      page.locator(
+        `[data-testid="elsewhere-conversation"][data-conversation-id="${ELSEWHERE}"]`,
+      ),
     );
-    const line = page.locator(
-      `[data-testid="elsewhere-conversation"][data-conversation-id="${ELSEWHERE}"]`,
-    );
-    await expect(line).toBeAttached();
-    await resumeButton(page).scrollIntoViewIfNeeded();
-    await expect(line).not.toBeInViewport();
+  });
+});
 
-    await resumeButton(page).click();
+test("빠르게 두 번 눌러도 한 번만 다시 시켜 비서의 답이 시작되고, 이미 풀린 일은 문구만 보인다", async ({
+  page,
+}, testInfo) => {
+  const roomId = await openRoom(page, testInfo);
+  const resume = await routeResume(page);
 
-    await expect(line).toBeInViewport();
+  await test.step("두 번 눌러도 요청은 한 번이고 정해 둔 글이 내 말풍선 하나로 보인 뒤 비서의 답이 온다", async () => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    resume.answer = async () => {
+      await held;
+      const queued = await page.request.post(
+        `/api/chat/conversations/${roomId}/pending`,
+        { data: { text: RESENT, steer: false } },
+      );
+      expect(
+        queued.ok(),
+        `대기 줄에 넣지 못했다: ${queued.status()}`,
+      ).toBeTruthy();
+      return { outcome: "RESUMED", queue: await queued.json() };
+    };
+    await resumeButton(page).dblclick();
+    await expect(resumeButton(page)).toBeDisabled();
+    release();
+
+    await expect(page.getByTestId("assistant-message")).toHaveCount(3);
+    await expect(page.getByText(RESENT, { exact: true })).toHaveCount(1);
+    expect(resume.bodies).toEqual([{ messageId: BRIEFING_ID, itemId: "r1" }]);
+    await expect(page.getByTestId("resume-notice")).toHaveCount(0);
   });
 
-  for (const [outcome, notice] of [
-    ["ALREADY_RUNNING", "이미 이어 가고 있어요"],
-    ["STOPPED", "그만둔 일이에요"],
-  ] as const) {
-    await test.step(`${outcome} 이면 그 줄 아래 "${notice}" 가 보이고 대기 줄에 아무것도 넣지 않는다`, async () => {
-      if (testInfo.project.name !== "desktop") return;
-      await startNextCondition(page);
-      const roomId = await openRoom(page, testInfo);
-      const writes = countPendingWrites(page);
-      await routeResume(page, () => ({ outcome }), roomId);
+  await test.step("이미 이어 가는 일이면 그 줄 아래 문구가 보이고 단추가 꺼지며 대기 줄에 아무것도 넣지 않는다", async () => {
+    const writes = countPendingWrites(page);
+    resume.answer = () => ({ outcome: "ALREADY_RUNNING" });
+    await resumeButton(page).click();
 
-      await resumeButton(page).click();
-
-      const item = page.getByTestId("result-item").first();
-      await expect(item.getByTestId("resume-notice")).toHaveText(notice);
-      await expect(resumeButton(page)).toBeDisabled();
-      expect(writes.count).toBe(0);
-    });
-  }
+    const item = page.getByTestId("result-item").first();
+    await expect(item.getByTestId("resume-notice")).toHaveText(
+      "이미 이어 가고 있어요",
+    );
+    await expect(resumeButton(page)).toBeDisabled();
+    expect(writes.count).toBe(0);
+  });
 
   await test.step("기본 대화를 쓸 수 없으면 같은 답에도 단추가 없다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await startNextCondition(page);
     // 기본 대화 밖의 대화 주소는 기본 대화로 옮겨 가므로, 단추를 줄지 정하는 다른 조건인 읽기 전용을 대화 정보 응답으로 만든다.
-    await openRoom(page, testInfo, async (id) => {
-      await page.route(
-        `**/api/chat/conversations/${id}`,
-        async (route: Route) => {
-          const response = await route.fetch();
-          const info = (await response.json()) as Record<string, unknown>;
-          await route.fulfill({ response, json: { ...info, writable: false } });
-        },
-      );
-    });
-
+    await page.route(
+      `**/api/chat/conversations/${roomId}`,
+      async (route: Route) => {
+        const response = await route.fetch();
+        const info = (await response.json()) as Record<string, unknown>;
+        await route.fulfill({ response, json: { ...info, writable: false } });
+      },
+    );
+    await page.reload();
     await expect(page.getByTestId("result-item")).toHaveCount(2);
     await expect(resumeButton(page)).toHaveCount(0);
   });

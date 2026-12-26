@@ -2,7 +2,8 @@ import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
 import { SCRIPT_PAUSE_EVENT } from "../../../test/e2e/fake-hermes.ts";
 import {
   exchange,
-  saveName,
+  nameAssistant,
+  releaseUntil,
   script,
   send,
   signInAsNewPerson,
@@ -18,6 +19,7 @@ import type {
  *
  * <p>휴대폰은 스펙이 정한 360px 의 위 막대를, 넓은 화면은 머리 줄을 본다. 새 사용자로 들어와 다른 검사의 대화와 섞이지 않는다.
  * 답의 상태는 가짜 Hermes 대본의 사건과 멈춤으로 고정한다(rule-59).
+ * 기본 비서가 없을 때처럼 목록 응답만으로 정해지는 것은 start-screen.test.ts 가 서버 없이 본다.
  */
 
 const APP_NAME = "검사용 비서";
@@ -30,7 +32,7 @@ async function open(
   page: Page,
   testInfo: TestInfo,
   name: string | null,
-): Promise<void> {
+): Promise<string> {
   const code = await signInAsNewPerson(
     page,
     testInfo,
@@ -38,13 +40,11 @@ async function open(
     "비서 보는 사람",
   );
   if (mobile(testInfo)) await page.setViewportSize({ width: 360, height: 780 });
-  if (name !== null) {
-    await page.goto(`/agents/${code}`);
-    await saveName(page, name);
-  }
+  if (name !== null) await nameAssistant(page, code, name);
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   await expect(page.getByRole("textbox", { name: "메시지" })).toBeEnabled();
+  return code;
 }
 
 /** 보이는 쪽의 가운데 묶음이다. 휴대폰은 위 막대, 넓은 화면은 머리 줄이다 */
@@ -91,8 +91,12 @@ async function heightOf(locator: Locator): Promise<number> {
   return Math.round((await locator.boundingBox())!.height);
 }
 
-/** 화면을 라이트와 다크로 찍어 남긴다. 작성자와 verify 가 눈으로 본다(설계 「검증 전략」) */
+/**
+ * 화면을 라이트와 다크로 찍어 남긴다. 작성자와 verify 가 눈으로 본다(설계 「검증 전략」).
+ * 단언이 아니고 한 장이 0.2초쯤 걸려 `PRESENCE_SHOTS=1` 을 준 실행에서만 찍는다.
+ */
 async function shoot(page: Page, testInfo: TestInfo, name: string) {
+  if (process.env.PRESENCE_SHOTS !== "1") return;
   for (const theme of ["light", "dark"] as const) {
     await page.evaluate(
       (dark) => document.documentElement.classList.toggle("dark", dark),
@@ -110,25 +114,12 @@ async function shoot(page: Page, testInfo: TestInfo, name: string) {
   await page.evaluate(() => document.documentElement.classList.remove("dark"));
 }
 
-/** 대본의 멈춤에 닿기 전에 풀면 아무 일도 없으므로, 답이 들어올 때까지 풀기를 되풀이한다 */
-async function finish(
-  page: Page,
-  release: () => Promise<void>,
-  answers: number,
-) {
-  await expect
-    .poll(async () => {
-      await release();
-      return page.getByTestId("assistant-message").count();
-    })
-    .toBe(answers);
-}
-
-test("떠 있는 비서의 얼굴과 이름은 대화가 있는지와 이름을 지었는지, 화면 폭에 맞게 보인다 @both", async ({
+test("이름을 지은 비서의 얼굴과 이름은 새 대화 화면에서 대화 위로 옮겨 가 떠 있고, 대화가 없으면 띄우지 않는다 @both", async ({
   page,
 }, testInfo) => {
-  await test.step("이름을 지은 사용자는 새 대화 화면 인사 위에 96px 캐릭터와 이름이 있고, 첫 메시지 뒤 위쪽 묶음으로 옮겨 간다", async () => {
-    await open(page, testInfo, "토리");
+  const code = await open(page, testInfo, "토리");
+
+  await test.step("새 대화 화면 인사 위에 96px 캐릭터와 이름이 있고, 첫 메시지 뒤 위쪽 묶음으로 옮겨 간다", async () => {
     // REQ5: 새 대화 화면에서는 인사 위에 96px 캐릭터와 이름이 있고 위 막대와 머리 줄 가운데는 비었다.
     const start = page.getByTestId("start-assistant");
     const jelly = start.locator("svg");
@@ -193,10 +184,6 @@ test("떠 있는 비서의 얼굴과 이름은 대화가 있는지와 이름을 
   });
 
   await test.step("위 막대 없이 대화가 위 끝까지 올라가고 비서는 그 위에 떠 있으며, 묶음의 빈 자리는 누르기를 통과시킨다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await open(page, testInfo, "토리");
-    await exchange(page, `겹침 검사 ${testInfo.project.name}`);
-    await expect(title(page, testInfo)).toHaveText("토리");
     // DECISION26: 위 막대가 없어 대화 스크롤 상자가 위쪽 자리의 위 끝에서 시작하고, 위쪽 84px 만 옅게 덮는다.
     const barBox = (await bar(page, testInfo).boundingBox())!;
     expect(Math.round(barBox.height)).toBe(84);
@@ -271,9 +258,6 @@ test("떠 있는 비서의 얼굴과 이름은 대화가 있는지와 이름을 
   });
 
   await test.step("대화가 없는 화면은 비서를 띄우지 않아 안내 제목이 가리지 않는다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await open(page, testInfo, "토리");
-    await exchange(page, `대화 없음 검사 ${testInfo.project.name}`);
     // 지워진 대화를 여는 것처럼 메시지 읽기가 「대화를 찾을 수 없어요」 로 답하게 한다.
     await page.route("**/api/chat/conversations/*/messages/page*", (route) =>
       route.fulfill({
@@ -281,7 +265,7 @@ test("떠 있는 비서의 얼굴과 이름은 대화가 있는지와 이름을 
         json: { code: "CONVERSATION_NOT_FOUND", message: "대화가 없다" },
       }),
     );
-    await page.reload();
+    await page.goto("/");
     const heading = page.getByRole("heading", {
       name: "대화를 찾을 수 없어요",
     });
@@ -298,27 +282,13 @@ test("떠 있는 비서의 얼굴과 이름은 대화가 있는지와 이름을 
     await expect(page.getByTestId("top-bar-presence")).toHaveCount(0);
   });
 
-  await test.step("이름을 짓지 않은 사용자는 휴대폰 위 막대에 앱 이름, 넓은 화면 머리 줄에는 얼굴만 있고 새 대화 화면에는 캐릭터만 있다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await open(page, testInfo, null);
-    await expect(
-      page.getByTestId("start-assistant").locator("svg"),
-    ).toBeVisible();
-    await expect(page.getByTestId("start-assistant-name")).toHaveCount(0);
-    await exchange(page, `짓기 전 검사 ${testInfo.project.name}`);
-    await expect(face(page, testInfo)).toBeVisible();
-    if (mobile(testInfo))
-      await expect(title(page, testInfo)).toHaveText(APP_NAME);
-    else await expect(title(page, testInfo)).toHaveCount(0);
-  });
-
   await test.step("휴대폰 위 막대의 긴 이름은 한 줄에서 말줄임이 된다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
     // 넓은 화면은 agent-avatar-name.spec.ts 가 본다
     if (!mobile(testInfo)) return;
     const longName = "아주 긴 이름을 가진 우리 집 비서".repeat(5);
-    await open(page, testInfo, longName);
-    await exchange(page, `긴 이름 ${testInfo.project.name}`);
+    await nameAssistant(page, code, longName);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.goto("/");
     const name = title(page, testInfo);
     await expect(name).toHaveText(longName);
     const shape = await name.evaluate((element) => ({
@@ -340,7 +310,6 @@ test.describe("움직임을 켠 브라우저", () => {
     page,
     hermes,
   }, testInfo) => {
-    test.setTimeout(90_000);
     await open(page, testInfo, "토리");
     // 위로 스크롤할 거리가 있도록 긴 답을 먼저 받는다.
     const long = `긴 답 ${testInfo.project.name}`;
@@ -428,7 +397,7 @@ test.describe("움직임을 켠 브라우저", () => {
       await expect(title(page, testInfo)).toHaveText("토리");
       expect(await scrollTopOf(page)).toBe(idleTop);
     } finally {
-      await finish(page, () => hermes.releaseLongActivity(), 2);
+      await releaseUntil(hermes, page.getByTestId("assistant-message"), 2);
     }
     // 답이 끝나면 지금 하는 일 줄이 없고 대화 자리는 그대로다.
     await expect(liveLine(page)).toHaveCount(0);
@@ -436,93 +405,33 @@ test.describe("움직임을 켠 브라우저", () => {
   });
 });
 
-test("비서 캐릭터는 목록이 늦거나 화면이 낮거나 움직임을 줄여도 새 대화 화면을 흔들지 않는다 @both", async ({
+test("이름을 짓지 않은 비서는 얼굴만 보이고, 목록이 늦거나 화면이 낮거나 움직임을 줄여도 새 대화 화면을 흔들지 않는다 @both", async ({
   page,
   hermes,
 }, testInfo) => {
-  await test.step("기본 비서가 없거나 목록이 늦게 와도 새 대화 화면이 흔들리지 않는다", async () => {
-    await open(page, testInfo, null);
-    const composer = page.getByRole("textbox", { name: "메시지" });
-    // 목록이 늦게 와도 캐릭터 자리를 미리 잡아 입력창이 밀리지 않는다(rule-61).
-    let release = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await page.route("**/api/agents", async (route) => {
-      await gate;
-      await route.continue();
-    });
-    await page.reload();
-    await expect(page.getByTestId("start-assistant")).toBeAttached();
-    const before = (await composer.boundingBox())!.y;
-    release();
-    await expect(
-      page.getByTestId("start-assistant").locator("svg"),
-    ).toBeVisible();
-    expect(Math.round((await composer.boundingBox())!.y)).toBe(
-      Math.round(before),
+  const stopped = async (jelly: Locator) => {
+    await expect(jelly).toHaveAttribute("aria-hidden", "true");
+    const animations = await jelly.evaluate((svg) =>
+      [svg, ...svg.querySelectorAll("*")].map(
+        (node) => getComputedStyle(node).animationName,
+      ),
     );
-    await page.unroute("**/api/agents");
+    expect(new Set(animations)).toEqual(new Set(["none"]));
+  };
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, testInfo, null);
+  const start = page.getByTestId("start-assistant");
+  const composer = page.getByRole("textbox", { name: "메시지" });
 
-    // DECISION19: 기본 비서가 없으면 캐릭터 없이 지금 안내만 보인다.
-    await page.route("**/api/agents", (route) =>
-      route.fulfill({
-        json: [
-          {
-            code: "other",
-            name: "다른 에이전트",
-            visibility: "PRIVATE",
-            acceptsAttachments: true,
-            primary: false,
-          },
-        ],
-      }),
-    );
-    await page.reload();
-    await expect(page.getByTestId("primary-unavailable")).toBeVisible();
-    await expect(page.getByTestId("start-assistant")).toHaveCount(0);
-  });
-
-  await test.step("움직임 줄이기에서는 큰 얼굴과 새 대화 캐릭터가 멈춘 그림이다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await open(page, testInfo, "토리");
-    const stopped = async (jelly: Locator) => {
-      await expect(jelly).toHaveAttribute("aria-hidden", "true");
-      const animations = await jelly.evaluate((svg) =>
-        [svg, ...svg.querySelectorAll("*")].map(
-          (node) => getComputedStyle(node).animationName,
-        ),
-      );
-      expect(new Set(animations)).toEqual(new Set(["none"]));
-    };
-    await stopped(page.getByTestId("start-assistant").locator("svg"));
-    const input = `멈춤 ${testInfo.project.name}`;
-    await script(input, "다 했어요.", [
-      { event: "tool.started", tool: "browser_page_read", preview: "" },
-      { event: SCRIPT_PAUSE_EVENT },
-    ]);
-    try {
-      await send(page, input);
-      await expect(face(page, testInfo).locator("svg")).toHaveAttribute(
-        "data-mood",
-        "browser",
-      );
-      await stopped(face(page, testInfo).locator("svg"));
-    } finally {
-      await finish(page, () => hermes.releaseLongActivity(), 1);
-    }
+  await test.step("새 대화 화면에는 이름 없이 멈춘 캐릭터만 있다", async () => {
+    await expect(start.locator("svg")).toBeVisible();
+    await expect(page.getByTestId("start-assistant-name")).toHaveCount(0);
+    await stopped(start.locator("svg"));
   });
 
   await test.step("휴대폰 키보드가 올라오거나 세로가 낮으면 새 대화 캐릭터가 숨고 입력창이 보이는 영역 안에 있다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
     // 키보드는 휴대폰 폭에서 본다
     if (!mobile(testInfo)) return;
-    await open(page, testInfo, "토리");
-    const start = page.getByTestId("start-assistant");
-    const composer = page.getByRole("textbox", { name: "메시지" });
-    await expect(start).toBeVisible();
     await composer.focus();
     // 아이폰 Safari 는 창이 줄지 않아 키보드 표지로 안다(use-keyboard-viewport.ts). 키보드가 화면 아래를 가린 것처럼
     // 보이는 높이를 400px 로 줄이고, 그 안에 입력창 전체가 들어오는지 본다.
@@ -547,5 +456,58 @@ test("비서 캐릭터는 목록이 늦거나 화면이 낮거나 움직임을 �
     await page.setViewportSize({ width: 360, height: 420 });
     await expect(start).toBeHidden();
     await expect(composer).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 360, height: 780 });
+  });
+
+  await test.step("목록이 늦게 와도 캐릭터 자리를 미리 잡아 인사와 입력창이 밀리지 않는다", async () => {
+    // rule-61
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/agents", async (route) => {
+      await gate;
+      await route.continue();
+    });
+    await page.reload();
+    await expect(start).toBeAttached();
+    await expect(start.locator("svg")).toHaveCount(0);
+    // 입력창은 늘 아래에 붙어 있어 캐릭터 자리가 비면 인사가 먼저 움직인다. 둘을 함께 잰다.
+    const tops = async () => {
+      const greeting = page.getByRole("heading", {
+        level: 1,
+        name: /무엇을 도와드릴까요\?$/,
+      });
+      return [
+        Math.round((await greeting.boundingBox())!.y),
+        Math.round((await composer.boundingBox())!.y),
+      ];
+    };
+    const before = await tops();
+    release();
+    await expect(start.locator("svg")).toBeVisible();
+    expect(await tops()).toEqual(before);
+  });
+
+  await test.step("대화가 있으면 휴대폰 위 막대에는 앱 이름, 넓은 화면 머리 줄에는 얼굴만 있고, 일하는 얼굴도 멈춘 그림이다", async () => {
+    const input = `짓기 전 검사 ${testInfo.project.name}`;
+    await script(input, "다 했어요.", [
+      { event: "tool.started", tool: "browser_page_read", preview: "" },
+      { event: SCRIPT_PAUSE_EVENT },
+    ]);
+    try {
+      await send(page, input);
+      await expect(face(page, testInfo).locator("svg")).toHaveAttribute(
+        "data-mood",
+        "browser",
+      );
+      await stopped(face(page, testInfo).locator("svg"));
+    } finally {
+      await releaseUntil(hermes, page.getByTestId("assistant-message"), 1);
+    }
+    await expect(face(page, testInfo)).toBeVisible();
+    if (mobile(testInfo))
+      await expect(title(page, testInfo)).toHaveText(APP_NAME);
+    else await expect(title(page, testInfo)).toHaveCount(0);
   });
 });
