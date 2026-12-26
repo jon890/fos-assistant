@@ -1,21 +1,28 @@
 package com.bifos.assistant.shared.net;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 링크 사진 받기가 쓰는 작은 해석들이다. 페이지의 대표 사진 meta 찾기, 주소 풀기, 사진 머리 바이트 확인을 한다.
+ * 링크 사진 받기가 쓰는 작은 해석들이다. 페이지의 사진 후보 찾기, 주소 풀기, 사진 머리 바이트 확인을 한다.
  *
- * <p>HTML 파서 의존성을 더하지 않는다(설계 generated-image DECISION20). 대표 사진은 meta 태그 하나라 태그만 훑는다.
+ * <p>HTML 파서 의존성을 더하지 않는다(설계 generated-image DECISION20). 사진 후보는 meta 태그와 JSON-LD 에만 있어 그 태그만 훑는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class LinkPageParts {
@@ -27,8 +34,10 @@ public final class LinkPageParts {
      */
     static final int MAX_TAG_CHARS = 4096;
     private static final Set<String> META_ATTRIBUTES = Set.of("property", "name", "content");
+    private static final Set<String> TYPE_ATTRIBUTES = Set.of("type");
     private static final Set<String> BASE_ATTRIBUTES = Set.of("href");
     private static final Set<String> LINK_ATTRIBUTES = Set.of("rel", "href");
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Pattern ENTITY = Pattern.compile("&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z]{2,6});");
     private static final Map<String, String> NAMED = Map.of(
         "amp", "&", "quot", "\"", "apos", "'", "lt", "<", "gt", ">", "nbsp", " ");
@@ -214,17 +223,30 @@ public final class LinkPageParts {
     }
 
 
-    /** 페이지 글에서 대표 사진 주소의 글을 찾는다. 엔티티는 푼다. 없으면 빈 값이다. */
-    public static Optional<String> previewImage(String html) {
-        String found = null;
-        int rank = PREVIEW_NAMES.size();
+    /**
+     * 페이지 글에서 사진 주소의 후보를 볼 차례대로 찾는다. 대표 사진 meta 다음에 상품 정보(JSON-LD {@code Product})의 사진이다.
+     *
+     * <p>meta 이름마다 첫 값 하나와 상품 사진 하나만 고르므로 후보는 많아야 넷이다. 같은 글은 한 번만 넣고, 없으면 빈 목록이다.
+     */
+    public static List<String> previewImages(String html) {
+        Map<String, String> found = previewMetas(html);
+        Set<String> images = new LinkedHashSet<>();
+        PREVIEW_NAMES.stream().map(found::get).filter(Objects::nonNull).forEach(images::add);
+        productImage(html).ifPresent(images::add);
+        return List.copyOf(images);
+    }
+
+
+    /** 대표 사진 meta 의 이름마다 처음 나온 값이다. 엔티티는 푼다. */
+    private static Map<String, String> previewMetas(String html) {
+        Map<String, String> found = new HashMap<>();
         int from = 0;
         // 여기까지는 '>' 가 없다고 이미 본 자리다. 닫히지 않은 태그가 이어져도 같은 구간을 다시 훑지 않아 전체가 선형이다.
         int noCloseUntil = 0;
         while (true) {
-            int start = indexOfMeta(html, from);
+            int start = indexOfTag(html, "<meta", from);
             if (start < 0) {
-                break;
+                return found;
             }
             int afterName = start + "<meta".length();
             from = afterName;
@@ -240,23 +262,87 @@ public final class LinkPageParts {
             }
             from = end + 1;
             Candidate candidate = candidate(html.substring(start, end + 1));
-            int index = candidate.name() == null ? -1 : PREVIEW_NAMES.indexOf(candidate.name());
-            if (index >= 0 && index < rank && candidate.content() != null && !candidate.content().isBlank()) {
-                found = candidate.content();
-                rank = index;
+            if (candidate.name() != null && PREVIEW_NAMES.contains(candidate.name())
+                && candidate.content() != null && !candidate.content().isBlank()) {
+                found.putIfAbsent(candidate.name(), decodeEntities(candidate.content()).trim());
             }
         }
-        return Optional.ofNullable(found).map(LinkPageParts::decodeEntities).map(String::trim);
+    }
+
+
+    /** 페이지의 JSON-LD 를 앞에서부터 읽어 사진이 있는 첫 상품의 사진 주소를 찾는다. 읽지 못하는 JSON 은 그것만 건너뛴다. */
+    private static Optional<String> productImage(String html) {
+        int from = 0;
+        while (true) {
+            int start = indexOfTag(html, "<script", from);
+            if (start < 0) {
+                return Optional.empty();
+            }
+            int afterName = start + "<script".length();
+            from = afterName;
+            if (afterName < html.length() && !isTagBoundary(html.charAt(afterName))) {
+                continue;
+            }
+            int open = tagEnd(html, afterName);
+            if (open < 0) {
+                // 이미 훑은 구간을 건너뛴다. 닫히지 않은 태그가 이어져도 전체가 선형이다.
+                from = afterName + MAX_TAG_CHARS;
+                continue;
+            }
+            int close = rawTextEnd(html, open + 1, "script");
+            if (close < 0) {
+                return Optional.empty();
+            }
+            from = close + 1;
+            String type = attributes(html.substring(afterName, open), 0, TYPE_ATTRIBUTES).get("type");
+            if ("application/ld+json".equals(mediaType(type))) {
+                Optional<String> image = productImageOf(html.substring(open + 1, html.lastIndexOf('<', close)));
+                if (image.isPresent()) {
+                    return image;
+                }
+            }
+        }
+    }
+
+
+    private static Optional<String> productImageOf(String json) {
+        JsonNode root;
+        try {
+            root = JSON.readTree(json);
+        } catch (JacksonException ignored) {
+            // 깨진 상품 정보다. 다른 후보는 그대로 본다.
+            return Optional.empty();
+        }
+        return items(root)
+            .flatMap(item -> Stream.concat(Stream.of(item), items(item.path("@graph"))))
+            .filter(item -> items(item.path("@type")).anyMatch(type -> type.isString() && "Product".equals(type.stringValue())))
+            .map(product -> imageUrl(product.path("image")))
+            .flatMap(Optional::stream)
+            .findFirst();
+    }
+
+
+    /** JSON-LD 의 칸은 값 하나나 배열이다. */
+    private static Stream<JsonNode> items(JsonNode node) {
+        return node.isArray() ? node.valueStream() : Stream.of(node);
+    }
+
+
+    /** 상품의 {@code image} 는 주소 글, 주소를 {@code url} 에 둔 객체, 그것들의 배열이다. 배열이면 첫 항목만 본다. */
+    private static Optional<String> imageUrl(JsonNode image) {
+        JsonNode first = image.isArray() ? image.path(0) : image;
+        JsonNode url = first.isObject() ? first.path("url") : first;
+        return url.isString() && !url.stringValue().isBlank() ? Optional.of(url.stringValue().trim()) : Optional.empty();
     }
 
 
     /**
-     * 원문에서 {@code <meta} 를 대소문자 없이 찾는다. 소문자 사본을 만들지 않는다. {@code İ}(U+0130)처럼 소문자로 바꾸면 길이가 달라지는 글자가
-     * 앞에 있으면 사본의 위치로 원문을 잘라 태그가 어긋나기 때문이다.
+     * 원문에서 {@code <meta} 같은 여는 태그의 앞부분을 대소문자 없이 찾는다. 소문자 사본을 만들지 않는다. {@code İ}(U+0130)처럼 소문자로 바꾸면
+     * 길이가 달라지는 글자가 앞에 있으면 사본의 위치로 원문을 잘라 태그가 어긋나기 때문이다.
      */
-    private static int indexOfMeta(String html, int from) {
-        for (int i = from; i + "<meta".length() <= html.length(); i++) {
-            if (html.charAt(i) == '<' && html.regionMatches(true, i, "<meta", 0, "<meta".length())) {
+    private static int indexOfTag(String html, String opening, int from) {
+        for (int i = from; i + opening.length() <= html.length(); i++) {
+            if (html.charAt(i) == '<' && html.regionMatches(true, i, opening, 0, opening.length())) {
                 return i;
             }
         }
