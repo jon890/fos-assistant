@@ -1,7 +1,9 @@
 package com.bifos.assistant.instruction.domain;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -41,12 +43,59 @@ public record InstructionDeclaration(InstructionId id, String title, Set<String>
         List<String> problems = new ArrayList<>();
         if (!parts.isEmpty()) {
             compare(problems, "문장", parts, found(PART, body));
+            Map<String, String> sentences = new LinkedHashMap<>();
+            if (!split(body, sentences)) {
+                problems.add("문장의 이름이 겹치거나 첫 이름 앞에 글이 있다");
+            }
+            sentences.entrySet().stream().filter(sentence -> sentence.getValue().isEmpty()).forEach(sentence -> problems.add("빈 문장: " + sentence.getKey()));
         }
         compare(problems, "자리", slots, found(SLOT, body));
         new TreeSet<>(names).stream()
             .filter(name -> !Pattern.compile("(?<![A-Za-z0-9_])" + Pattern.quote(name) + "(?![A-Za-z0-9_])").matcher(body).find())
             .forEach(name -> problems.add("코드가 쓰는 이름이 없다: " + name));
         return List.copyOf(problems);
+    }
+
+
+    /**
+     * 그 이름의 문장에 값을 채운 글이다. 이름 줄과 문장 앞뒤의 빈 줄은 뺀다. 채운 값 안의 글은 자리로 다시 읽지 않는다.
+     *
+     * @throws IllegalArgumentException 그 이름의 문장이 없거나 자리에 넣을 값이 없을 때. 메시지에 본문을 담지 않는다
+     */
+    String part(String body, String name, Map<String, String> values) {
+        Map<String, String> sentences = new LinkedHashMap<>();
+        split(body, sentences);
+        String text = sentences.get(name);
+        if (text == null) {
+            throw new IllegalArgumentException(id + " 에 없는 문장이다: " + name);
+        }
+        return SLOT.matcher(text).replaceAll(slot -> {
+            String value = values.get(slot.group(1));
+            if (value == null) {
+                throw new IllegalArgumentException(id + " 의 자리에 넣을 값이 없다: " + slot.group(1));
+            }
+            return Matcher.quoteReplacement(value);
+        });
+    }
+
+
+    /** 본문을 이름마다의 문장으로 나눠 담는다. 이름이 겹치거나 첫 이름 앞에 글이 있어 버려지는 글이 있으면 거짓이다. */
+    private static boolean split(String body, Map<String, String> sentences) {
+        Matcher matcher = PART.matcher(body);
+        String name = null;
+        int from = 0;
+        boolean whole = true;
+        while (matcher.find()) {
+            whole &= put(sentences, name, body.substring(from, matcher.start()).strip());
+            name = matcher.group(1);
+            from = matcher.end();
+        }
+        return put(sentences, name, body.substring(from).strip()) && whole;
+    }
+
+
+    private static boolean put(Map<String, String> sentences, String name, String text) {
+        return name == null ? text.isEmpty() : sentences.putIfAbsent(name, text) == null;
     }
 
 
