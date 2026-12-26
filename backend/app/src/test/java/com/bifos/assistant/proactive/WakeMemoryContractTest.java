@@ -42,9 +42,9 @@ class WakeMemoryContractTest extends ProactiveTestSupport {
     @Test
     @DisplayName("깨우기 입력은 사용자의 기억 가운데 최근에 바뀐 항목의 제목을 영역과 상관없이 싣고, 남의 기억과 대체된 기억은 싣지 않는다")
     void wakeInputCarriesOnlyOwnRecentMemory() throws InterruptedException {
-        CurrentUser user = user();
-        CurrentUser stranger = user();
-        Agent agent = agent(user);
+        CurrentUser user = newUser();
+        CurrentUser stranger = newUser();
+        Agent agent = newAgent(user);
 
         clock.set(BASE.minus(Duration.ofDays(30)));
         create(user, "오래표식 이번 분기 이직 준비", AREA);
@@ -76,8 +76,8 @@ class WakeMemoryContractTest extends ProactiveTestSupport {
     @Test
     @DisplayName("바뀐 것이 작업 지식뿐이면 깨우기 입력은 바뀐 기억이 없다고만 적는다")
     void wakeInputSaysNothingWhenOnlyTaskKnowledgeChanged() throws InterruptedException {
-        CurrentUser user = user();
-        Agent agent = agent(user);
+        CurrentUser user = newUser();
+        Agent agent = newAgent(user);
         clock.set(BASE.minus(Duration.ofDays(1)));
         Memory taskKnowledge = create(user, "최근표식 받지 않는 기억", AREA);
         jdbc.update("UPDATE memory SET collection = 'task-knowledge' WHERE id = ?", taskKnowledge.id());
@@ -94,8 +94,8 @@ class WakeMemoryContractTest extends ProactiveTestSupport {
     @Test
     @DisplayName("두 번째 깨우기는 앞 깨우기가 시작한 뒤에 바뀐 기억만 바뀐 항목으로 싣는다")
     void secondWakeCarriesOnlyMemoryChangedAfterPreviousWake() throws InterruptedException {
-        CurrentUser user = user();
-        Agent agent = agent(user);
+        CurrentUser user = newUser();
+        Agent agent = newAgent(user);
         clock.set(BASE.minus(Duration.ofDays(1)));
         create(user, "앞표식 앞 깨우기 전에 바뀐 기억", AREA);
         clock.set(BASE);
@@ -118,8 +118,8 @@ class WakeMemoryContractTest extends ProactiveTestSupport {
     @Test
     @DisplayName("실패한 깨우기는 경계를 옮기지 않아 그 전에 바뀐 기억을 다음 깨우기가 싣고, 앞 깨우기가 도는 동안 바뀐 기억도 싣는다")
     void failedWakeDoesNotMoveWindow() throws InterruptedException {
-        CurrentUser user = user();
-        Agent agent = agent(user);
+        CurrentUser user = newUser();
+        Agent agent = newAgent(user);
         clock.set(BASE.minus(Duration.ofDays(1)));
         create(user, "앞표식 실패 전에 바뀐 기억", AREA);
         clock.set(BASE);
@@ -140,8 +140,8 @@ class WakeMemoryContractTest extends ProactiveTestSupport {
     @Test
     @DisplayName("항상 싣는 기억은 본문이 이미 문맥에 있다고 표시하고 색인 기억은 표시하지 않는다")
     void alwaysMemoryIsMarkedInContext() throws InterruptedException {
-        CurrentUser user = user();
-        Agent agent = agent(user);
+        CurrentUser user = newUser();
+        Agent agent = newAgent(user);
         clock.set(BASE.minus(Duration.ofDays(1)));
         Memory always = memories.create(
             user, MemoryScope.USER, "항상표식 매일 아침 운동", "본문표식", AREA, MemoryRetrieval.ALWAYS);
@@ -159,8 +159,8 @@ class WakeMemoryContractTest extends ProactiveTestSupport {
     @Test
     @DisplayName("문맥 예산이 모자라 빠진 항상 싣는 기억은 본문이 문맥에 있다고 적지 않고, 실린 기억에만 적는다")
     void omittedAlwaysMemoryIsNotMarkedInContext() throws InterruptedException {
-        CurrentUser user = user();
-        Agent agent = agent(user);
+        CurrentUser user = newUser();
+        Agent agent = newAgent(user);
         clock.set(BASE.minus(Duration.ofDays(1)));
         Memory omitted = memories.create(
             user, MemoryScope.USER, "넘친표식 긴 여행 기록", "넘친본문" + "가".repeat((int)MemoryContextBudget.DEFAULT_MAX_CHARS), AREA, MemoryRetrieval.ALWAYS);
@@ -182,18 +182,6 @@ class WakeMemoryContractTest extends ProactiveTestSupport {
             .contains("[" + placed.id() + "] 실린표식 매일 아침 운동 · 바뀜 2026-11-01 · 본문은 문맥에 있음")
             .contains("[" + omitted.id() + "] 넘친표식 긴 여행 기록 · 바뀜 2026-11-01 · 본문은 싣지 못함")
             .contains("「본문은 싣지 못함」 이 붙은 항목은 자리가 모자라 본문이 문맥에 없다. memory_read 로 읽지 않는다.");
-    }
-
-
-    private CurrentUser user() {
-        CurrentUser user = newUser();
-        return user;
-    }
-
-
-    private Agent agent(CurrentUser user) {
-        Agent agent = newAgent(user);
-        return agent;
     }
 
 
