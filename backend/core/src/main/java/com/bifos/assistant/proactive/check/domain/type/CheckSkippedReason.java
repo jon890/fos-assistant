@@ -4,5 +4,7 @@ package com.bifos.assistant.proactive.check.domain.type;
 public enum CheckSkippedReason {
     NO_CHANGE,
     UNREAD_REPORT,
-    QUIET_HOURS
+    QUIET_HOURS,
+    /** 매일 깨우기와 사건 감지가 오늘 알릴 수 있는 횟수를 다 썼다. */
+    NOTICE_LIMIT
 }

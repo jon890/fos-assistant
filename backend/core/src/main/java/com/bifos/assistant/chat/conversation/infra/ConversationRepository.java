@@ -159,6 +159,10 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
     Optional<Conversation> findFirstByUserIdAndPurposeAndDeletedAtIsNullOrderByIdDesc(Long userId, ConversationPurpose purpose);
 
 
+    /** 그 대화들 가운데 그 목적이 아닌 것이 있는가. 사용자의 대화가 도는지 볼 때 점검 자리를 뺀다. */
+    boolean existsByIdInAndPurposeNotIn(Collection<Long> ids, Collection<ConversationPurpose> purposes);
+
+
     /** 어느 대화가 그 값을 보낼 session 이나 루트 session 으로 쓰는지. 지운 대화도 센다. */
     boolean existsByHermesSessionIdOrHermesRootSessionId(String hermesSessionId, String hermesRootSessionId);
 

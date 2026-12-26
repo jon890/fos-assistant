@@ -13,7 +13,7 @@ class CheckReportJsonConverterTest {
     void preservesAllFacts() {
         CheckReport report = new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(),
             List.of(new ReportedFinding("topic:a", "https://example.com/a", "새 소식", List.of("마감 12월 31일", "만 19세 이상"), true)),
-            List.of());
+            List.of(), CheckNews.EMPTY);
 
         assertThat(CheckReportJsonConverter.read(CheckReportJsonConverter.write(report))).isEqualTo(report);
     }

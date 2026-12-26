@@ -1767,12 +1767,13 @@ components:
       - null
     CheckSkippedReason:
       type: string
-      description: 모델을 부르지 않고 예약 살펴보기를 끝낸 까닭이다
+      description: 모델을 부르지 않고 예약 살펴보기를 끝낸 까닭이다. NOTICE_LIMIT 은 먼저 알리는 하루 횟수를 다 쓴 것이다
       nullable: true
       enum:
       - NO_CHANGE
       - UNREAD_REPORT
       - QUIET_HOURS
+      - NOTICE_LIMIT
       - null
     CheckBlockerCode:
       type: string

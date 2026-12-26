@@ -71,14 +71,14 @@ public class HttpHermesEventFeedClient implements HermesEventFeedClient {
 
 
     @Override
-    public ConnectorEventListing listEvents(String connectorId, String profile, Instant since) {
+    public ConnectorEventListing listEvents(String connectorId, String profile, Instant since, List<String> known) {
         final JsonNode body;
         try {
             body = client.post()
                 .uri(baseUrl + "/api/connectors/{id}/events", connectorId)
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(request(connectorId, profile, since))
+                .body(request(connectorId, profile, since, known))
                 .retrieve()
                 .body(JsonNode.class);
         } catch (RestClientException ex) {
@@ -95,15 +95,16 @@ public class HttpHermesEventFeedClient implements HermesEventFeedClient {
 
 
     /** 요청 본문이다. 그 바인딩의 연결 값이 있으면 함께 넣는다(docs/features/platform/user-secret-store/design.md). */
-    private ObjectNode request(String connectorId, String profile, Instant since) {
+    private ObjectNode request(String connectorId, String profile, Instant since, List<String> known) {
         ObjectNode body = JSON.createObjectNode()
             .put("profile", profile).put("since", Math.max(0, since.getEpochSecond()));
+        known.forEach(body.putArray("known")::add);
         HermesConnectorBodies.putValues(body, HermesConnectorBodies.lookup(requestValues, profile, connectorId));
         return body;
     }
 
 
-    /** {@code {ok: true, items, truncated}} 나 {@code {ok: false, error}} 를 읽는다. 모양이 틀린 항목 하나는 버린다. */
+    /** {@code {ok: true, items, truncated, timed_out}} 나 {@code {ok: false, error}} 를 읽는다. 모양이 틀린 항목 하나는 버린다. */
     static ConnectorEventListing read(JsonNode body) {
         JsonNode ok = body == null ? null : body.get("ok");
         if (ok == null || !ok.isBoolean()) {
@@ -127,8 +128,13 @@ public class HttpHermesEventFeedClient implements HermesEventFeedClient {
             }
             read.add(new ConnectorEventListing.Item(id.asString(), instant(item.get("received_at")), labels(item.get("labels"))));
         }
-        JsonNode truncated = body.get("truncated");
-        return ConnectorEventListing.success(read, truncated != null && truncated.isBoolean() && truncated.booleanValue());
+        return flag(body, "timed_out") ? ConnectorEventListing.cutOff(read) : ConnectorEventListing.success(read, flag(body, "truncated"));
+    }
+
+
+    private static boolean flag(JsonNode body, String name) {
+        JsonNode value = body.get(name);
+        return value != null && value.isBoolean() && value.booleanValue();
     }
 
 

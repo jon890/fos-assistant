@@ -9,20 +9,16 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
-import com.bifos.assistant.connector.connection.domain.EventWatchState;
 import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.application.dto.ConnectorEventListing;
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
 import com.bifos.assistant.hermes.infra.HermesRunEventStream;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
-import com.bifos.assistant.task.application.EventWatchService;
-import com.bifos.assistant.notification.application.QuietHoursService;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -48,21 +44,13 @@ class EventWatchNoticesTest extends EventWatchTestSupport {
     ChatMessageRepository messages;
 
     @Autowired
-    EventWatchService service;
-
-    @Autowired
     NotificationRepository notifications;
-
-    @Autowired
-    QuietHoursService quietHours;
 
     @Autowired
     HermesRunEventStream eventStream;
 
     /** 서울 23시 15분 전이다. 확인 한 번이 15분을 더해 23시에 깨운다. */
     private static final Instant SEOUL_NIGHT = Instant.parse("2026-11-02T13:45:00Z");
-    /** 서울 다음 날 06시 50분이다. 아직 조용한 시간이다. */
-    private static final Instant SEOUL_BEFORE_DAWN = Instant.parse("2026-11-02T21:50:00Z");
     /** 서울 다음 날 07시 5분이다. */
     private static final Instant SEOUL_MORNING = Instant.parse("2026-11-02T22:05:00Z");
 
@@ -105,38 +93,6 @@ class EventWatchNoticesTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("조용한 시간에 끝난 실행은 알림을 미루고, 07시 뒤 첫 확인에서 밤사이 알림 한 건으로 낸다 (REQ6)")
-    void quietHoursDeferUntilMorning() throws InterruptedException {
-        clock.set(SEOUL_NIGHT);
-        listing("m1", "m2");
-        stub().willAnswer(command -> answer(eventFinding("m1")));
-        ProactiveCheck night = wakeOnce();
-
-        assertThat(notices()).isEmpty();
-        assertThat(state().deferred()).isEqualTo(new EventWatchState.Deferred(1, 2, 1, night.conversationId(), "메모", "메모"));
-
-        listing();
-        clock.set(SEOUL_BEFORE_DAWN);
-        poller.checkAll();
-        assertThat(notices()).as("06시 50분은 아직 조용한 시간이다").isEmpty();
-
-        clock.set(SEOUL_MORNING);
-        poller.checkAll();
-        awaitIdle();
-        List<Map<String, Object>> rows = notices();
-        assertThat(rows).hasSize(1);
-        assertThat(rows.getFirst())
-            .containsEntry("KIND", "EVENT_CHECK_REPORTED")
-            .containsEntry("TITLE", "밤사이 새 메모 2건 중 1건 확인이 필요해요")
-            .containsEntry("TARGET_TYPE", "CONVERSATION");
-        assertThat(state().deferred()).isNull();
-
-        poller.checkAll();
-        assertThat(notices()).as("묶음은 한 번만 낸다").hasSize(1);
-    }
-
-
-    @Test
     @DisplayName("셸을 쓴 사건 실행이어도 알림 본문에 셸 줄을 붙이지 않고, 셸 사용 알림 없이 누르면 점검 대화로 가는 알림 한 건만 낸다")
     void shellUseStaysOutOfEventNotice() throws InterruptedException {
         listing("m1", "m2");
@@ -160,7 +116,7 @@ class EventWatchNoticesTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("옛 상태가 UTC 를 담고 있어도 서울 23시에는 알림을 미룬다 (REQ6)")
+    @DisplayName("옛 상태가 UTC 를 담고 있어도 서울 23시에는 알리지 않고, 아침의 첫 확인도 묶어 알리지 않는다 (REQ6)")
     void quietHoursIgnoreStoredZone() throws InterruptedException {
         jdbc.update("UPDATE agent_connector_binding SET event_watch_state = ? WHERE id = ?",
             state().toJson().replaceFirst("\\{", "{\"timeZone\":\"UTC\","), binding.id());
@@ -171,7 +127,11 @@ class EventWatchNoticesTest extends EventWatchTestSupport {
         wakeOnce();
 
         assertThat(notices()).isEmpty();
-        assertThat(state().deferred()).isNotNull();
+        listing();
+        clock.set(SEOUL_MORNING);
+        poller.checkAll();
+        awaitIdle();
+        assertThat(notices()).as("밤의 결과는 아침 브리핑이 받는다").isEmpty();
     }
 
 
@@ -228,110 +188,8 @@ class EventWatchNoticesTest extends EventWatchTestSupport {
     }
 
 
-    @Test
-    @DisplayName("알릴 것이 없던 밤의 실행은 아침에 알림 없이 비우고, 밤의 실행 중에 사건 감지를 끄면 조용한 시간이 끝날 때 보낼 줄로 남긴다 (REQ6)")
-    void emptyMorningBatchAndDisabledWhileRunning() throws InterruptedException {
-        clock.set(SEOUL_NIGHT);
-        listing("m1");
-        stub().willAnswer(command -> answer(nothingNewOutput()));
-        wakeOnce();
-        assertThat(state().deferred()).isEqualTo(new EventWatchState.Deferred(1, 1, 0, state().deferred().conversationId(),
-            "메모", "메모"));
-
-        listing();
-        clock.set(SEOUL_MORNING);
-        poller.checkAll();
-        assertThat(state().deferred()).isNull();
-        assertThat(notices()).as("알릴 것이 없던 밤은 아침 알림도 없다").isEmpty();
-
-        clock.set(SEOUL_NIGHT.plus(Duration.ofDays(1)));
-        listing("m2");
-        stub().willAnswer(command -> {
-            watches.disable(user.id(), agent.id(), CONNECTOR);
-            return answer(eventFinding("m2"));
-        });
-        wakeOnce();
-
-        assertThat(notices()).extracting(row -> row.get("TITLE")).containsExactly("새 메모 1건 중 1건 확인이 필요해요");
-        assertThat(onlyNotice().deferred()).as("밤에는 울리지 않는다").isTrue();
-    }
-
-
-    @Test
-    @DisplayName("미룬 알림이 있는 채로 07시 전에 감지를 끄면 지우기 전에 밤사이 알림 한 건을 07시에 보낼 줄로 옮긴다 (REQ6)")
-    void disablingFlushesDeferredNotice() throws InterruptedException {
-        clock.set(SEOUL_NIGHT);
-        listing("m1");
-        stub().willAnswer(command -> answer(eventFinding("m1")));
-        wakeOnce();
-        assertThat(notices()).isEmpty();
-
-        clock.set(SEOUL_BEFORE_DAWN);
-        service.update(user, agent.code(), CONNECTOR, false, "");
-
-        assertThat(notices()).extracting(row -> row.get("TITLE")).containsExactly("밤사이 새 메모 1건 중 1건 확인이 필요해요");
-        assertThat(onlyNotice().deferred()).as("아직 조용한 시간이라 07시를 기다린다").isTrue();
-    }
-
-
-    @Test
-    @DisplayName("미룬 새 항목이 있을 때 조용한 시간을 끄면 다음 확인을 기다리지 않고 바로 한 건을 내고, 다음 확인은 다시 내지 않는다")
-    void turningOffQuietHoursReportsDeferredItemsAtOnce() throws InterruptedException {
-        clock.set(SEOUL_NIGHT);
-        listing("m1");
-        stub().willAnswer(command -> answer(eventFinding("m1")));
-        wakeOnce();
-        assertThat(notices()).isEmpty();
-
-        quietHours.change(user, false, "22:00", "07:00");
-        awaitIdle();
-        assertThat(onlyNotice().deferred()).as("바로 낸다").isFalse();
-
-        listing();
-        poller.checkAll();
-        awaitIdle();
-        assertThat(notices()).hasSize(1);
-    }
-
-
-    @Test
-    @DisplayName("끝 시각을 06시로 앞당긴 사람은 06시 50분 확인에서 새 항목 알림을 받고, 낮으로 정한 사람의 묶음 글은 「밤사이」 라고 하지 않는다")
-    void deferredItemsFollowTheUsersHours() throws InterruptedException {
-        quietHours.change(user, true, "22:00", "06:00");
-        clock.set(SEOUL_NIGHT);
-        listing("m1");
-        stub().willAnswer(command -> answer(eventFinding("m1")));
-        wakeOnce();
-        listing();
-        clock.set(SEOUL_BEFORE_DAWN);
-        poller.checkAll();
-        awaitIdle();
-        assertThat(notices()).extracting(row -> row.get("TITLE")).containsExactly("밤사이 새 메모 1건 중 1건 확인이 필요해요");
-
-        // 서울 13시 45분에서 시작한다. 확인 한 번이 15분을 더해 14시에 깨운다
-        quietHours.change(user, true, "13:00", "15:00");
-        clock.set(Instant.parse("2026-11-03T04:45:00Z"));
-        listing("m2");
-        stub().willAnswer(command -> answer(eventFinding("m2")));
-        wakeOnce();
-        assertThat(notices()).hasSize(1);
-        listing();
-        clock.set(Instant.parse("2026-11-03T06:00:00Z"));
-        poller.checkAll();
-        awaitIdle();
-        assertThat(notices()).extracting(row -> row.get("TITLE")).last().isEqualTo("조용한 시간에 새 메모 1건 중 1건 확인이 필요해요");
-    }
-
-
-    private Notification onlyNotice() {
-        List<Notification> rows = notifications.findAll().stream().filter(row -> row.userId().equals(user.id())).toList();
-        assertThat(rows).hasSize(1);
-        return rows.getFirst();
-    }
-
-
     private void failing() {
-        when(feed.listEvents(anyString(), anyString(), any()))
+        when(feed.listEvents(anyString(), anyString(), any(), any()))
             .thenReturn(ConnectorEventListing.failure(ConnectorCallError.CREDENTIAL_REJECTED));
     }
 
