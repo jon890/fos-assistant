@@ -23,6 +23,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
+import com.bifos.assistant.connector.workloop.application.LoginCardExpirySweep;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
@@ -88,6 +89,9 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
 
     @Autowired
     HandoffButtons buttons;
+
+    @Autowired
+    LoginCardExpirySweep expiry;
 
     @Autowired
     ReloginGate gate;
@@ -332,8 +336,8 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
 
         assertThat(outcomeOf(card)).isNull();
         assertThat(charge.read(dad.id()).human()).isTrue();
-        loggedIn(card);
-        assertThat(logins.done(dad, earlier.conversationId(), card).step()).as("다시 붙잡은 카드로 로그인할 수 있다").isEqualTo(LoginStep.DONE);
+        // 닫힌 표시가 남았으면 새 기록을 만들지 못하고 "닫힌 카드" 로 거절된다
+        assertThat(logins.screen(dad, earlier.conversationId(), card).step()).as("다시 붙잡은 카드에서 로그인 화면을 연다").isEqualTo(LoginStep.UNKNOWN);
     }
 
 
@@ -360,6 +364,12 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
         assertThatThrownBy(() -> buttons.close(dad, origin.conversationId(), card, HandoffCloseOutcome.DONE)).isInstanceOf(ApiException.class);
         assertThat(outcomeOf(card)).isNull();
         assertThat(row(workId, 0).status()).as("로그인 없이 다시 돌지 않는다").isEqualTo(SubtaskStatus.PAUSED);
+
+        // 새 화면을 여는 사이 앞 카드가 10분을 넘기고 만료 점검이 돈다
+        jdbc.update("UPDATE connector_action SET handoff_at = ?, login_activity_at = ? WHERE public_id = ?", Timestamp.from(minutesAgo(11)),
+            Timestamp.from(minutesAgo(11)), bytes(card));
+        expiry.scheduledSweep();
+        assertThat(outcomeOf(card)).as("바뀌는 중인 카드는 만료로 닫지 않는다").isNull();
 
         Map<String, Object> connected = ServiceConnectFixture.loginScreen(beans, "NEW-TAB", "https://example.org/login", SITE)
             .connect(dad, again.id(), "https://example.org/login", false, true, (tab, site) -> Optional.empty());
