@@ -864,6 +864,7 @@ ConnectorBrowserWorkConversations
 ConnectorHeldLoginCards
 ContentDraftCalls
 DelegateCalls
+DelegatedModelTiers
 EvalOverviewService
 EvalQuestionHistory
 FollowUpReplies
