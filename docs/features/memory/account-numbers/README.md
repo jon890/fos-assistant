@@ -1,0 +1,20 @@
+# 저장한 계좌
+
+상태: 설계까지
+
+covers: `docs/features/memory/account-numbers/spec.md`, `docs/features/memory/account-numbers/design.md`, `docs/features/memory/account-numbers/flow.md`
+
+환불받을 계좌나 돈을 받을 계좌를 암호화해 저장해 두고, 비서가 물을 때마다 다시 말하지 않게 하는 기능이다.
+예를 들어 "생활비 계좌로 환불 신청해 줘" 라고 하면 비서는 저장한 계좌 가운데 「생활비」 를 고르고, 번호는 서버가 신청서의 칸에 넣는다. 비서에게는 은행과 별명, 뒤 네 자리만 보인다.
+
+아직 구현하지 않았다. 지금은 계좌번호를 기억해 달라고 해도 비서가 거절한다. 거르는 곳은 [기억 저장 기준](../memory-capture-rules/README.md) 의 `MemorySecrets` 다.
+
+요구와 결정은 [스펙](spec.md), 지금 흐름과 바꿀 흐름은 [흐름](flow.md), 저장하는 자리와 도구, PR 나눔과 검증할 칸은 [기술 설계](design.md) 가 갖는다.
+
+## 다른 기능과의 관계
+
+- [기억](../memory/README.md) 에는 계좌번호를 계속 저장하지 않는다. 기억 본문은 비서에게 그대로 보이고 요약은 매 대화에 들어가기 때문이다.
+- [사용자 프로필](../user-profile/README.md) 과 따로 둔다. 화면만 「내 프로필」 에 함께 둔다.
+- 본인 정보 한 벌과 같은 테이블, 같은 암호화를 쓴다. 그 저장은 [대화로 하는 서비스 연결 설계](../../connectors/chat-service-connection/design.md) 가 갖는다.
+- 값을 화면의 칸에 넣고 다시 읽을 때 가리는 일은 [비서가 이어서 하는 로그인 설계](../../browser/assistant-login/design.md) 의 `browser_secret_fill` 을 쓴다.
+- 송금과 이체는 이 기능에 없다. 돈이 나가는 화면은 [결제 화면은 비서가 판단하기](../../connectors/money-screen-judgment/README.md) 를 따른다.

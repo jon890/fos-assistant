@@ -144,6 +144,12 @@ public class BrowserOwnership {
     }
 
 
+    /** 사람이 카드에서 원격 화면을 연 횟수다. 앞서 읽은 값과 다르면 그사이 사람이 화면을 열었다. 승인한 실행이 도는 동안 보기 전용으로 연 것은 세지 않는다. */
+    public long screenOpens(Long userId) {
+        return charge.screenOpens(userId);
+    }
+
+
     /**
      * 사람이 원격 화면에 마지막으로 입력한 시각이다. 어느 화면으로 넣었든 세고, 카드가 닫혀도 지우지 않는다. 서버가 켜진 뒤 입력이 없었으면 빈 값이다.
      */
