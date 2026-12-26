@@ -128,12 +128,15 @@ jobs:
           set -o pipefail
           input=$(git ls-tree -r -z HEAD -- .tool-versions contracts web | sha256sum)
           echo "key=ci-web-standalone-v2-${RUNNER_OS}-${RUNNER_ARCH}-${input%% *}" >> "$GITHUB_OUTPUT"
-      # 경고 기준을 넘거나 backend 와 web 을 함께 크게 바꾸면 경고 주석만 남긴다. 재지 못해도 다른 job 을 막지 않는다.
-      # CI 가 합친 main(merge 커밋의 첫째 부모)과 비교해 이력을 더 받지 않는다.
+      # 크기 기준을 넘거나 backend 와 web 을 함께 크게 바꾸면 경고 주석만 남긴다. 재지 못해도 다른 job 을 막지 않는다.
+      # CI 가 합친 main(merge 커밋의 첫째 부모)과 비교한다. 기준을 넘은 PR 만 커밋 이력을 더 받아 다른 열린 PR 의 커밋을 뺀다.
       - name: PR 크기와 층 경고
         id: size
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: node scripts/pr/pr-size.mjs HEAD^1 HEAD
       - name: 공개 정보 검사
         env:
@@ -187,7 +190,7 @@ jobs:
             const present = labels.some(item => item.name === label);
             if (process.env.LARGE === 'true' && !present) {
               try {
-                await github.rest.issues.createLabel({ ...context.repo, name: label, color: 'd93f0b', description: '운영 코드 변경 줄이 경고 기준을 넘은 PR' });
+                await github.rest.issues.createLabel({ ...context.repo, name: label, color: 'd93f0b', description: '변경의 크기가 기준을 넘은 PR' });
               } catch (error) {
                 if (error.status !== 422) throw error;
               }
