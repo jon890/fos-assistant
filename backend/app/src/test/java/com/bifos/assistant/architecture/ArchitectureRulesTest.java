@@ -1,5 +1,9 @@
 package com.bifos.assistant.architecture;
 
+import static com.tngtech.archunit.core.domain.JavaAccess.Predicates.target;
+import static com.tngtech.archunit.core.domain.JavaAccess.Predicates.targetOwner;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.type;
+import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.name;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -17,7 +21,9 @@ import com.bifos.assistant.connector.approval.application.ConnectorActionService
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveStart;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
+import com.bifos.assistant.orchestration.delegation.application.AgentRunner;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.worklog.domain.entity.WorkLog;
 import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import com.bifos.assistant.worklog.infra.WorkLogRepository;
@@ -787,8 +793,17 @@ class ArchitectureRulesTest {
             .and().doNotHaveFullyQualifiedName("com.bifos.assistant.chat.nextturn.application.MidTurnJudgeRuns")
             .and().doNotHaveFullyQualifiedName("com.bifos.assistant.connector.handoff.application.HandoffLoginJudgeRuns")
             .and().doNotHaveFullyQualifiedName("com.bifos.assistant.task.directedwrite.application.DirectedWriteJudge")
-            .should().callMethod(ResolvedModelTier.class, "quotaScope", boolean.class)
-            .because("새 실행은 ModelExecutionStart 에 시작 종류를 주어 하루 한도를 볼지 정한다")
+            .should().accessTargetWhere(targetOwner(type(ResolvedModelTier.class)).and(target(name("quotaScope"))))
+            .because("새 실행은 ModelExecutionStart 에 시작 종류를 주어 하루 한도를 볼지 정한다. 메서드 참조도 막는다")
+            .check(mainClasses);
+        // AgentRunner 는 부모 실행의 구분을 견주기만 한다
+        noClasses()
+            .that().doNotHaveFullyQualifiedName(QuotaScope.class.getName())
+            .and().doNotHaveFullyQualifiedName(ResolvedModelTier.class.getName())
+            .and().doNotHaveFullyQualifiedName(AgentRunner.class.getName())
+            .should().accessField(QuotaScope.class, "SHARED")
+            .orShould().accessField(QuotaScope.class, "PERSONAL")
+            .because("공용과 자기 구독의 구분은 ResolvedModelTier 만 정한다")
             .check(mainClasses);
     }
 
