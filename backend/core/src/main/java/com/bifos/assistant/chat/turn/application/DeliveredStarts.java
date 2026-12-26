@@ -111,7 +111,7 @@ public class DeliveredStarts {
         Map<Long, List<Boolean>> outcomes = new LinkedHashMap<>();
         for (ResultOrigin origin : originsOf(walk.scope, items)) {
             walk.fromOrigin(origin).ifPresent(started -> {
-                starts.put(started.messageId(), started);
+                starts.merge(started.messageId(), started, (one, other) -> one.with(other, other.merged()));
                 outcomes.computeIfAbsent(started.messageId(), ignored -> new ArrayList<>()).add(origin.succeeded());
             });
         }
@@ -160,33 +160,50 @@ public class DeliveredStarts {
     }
 
 
-    /** 그 글이 시작한 할 일이다. 단추로 보낸 글이거나, 그 글에 답한 실행이 제안을 대화에서 시작한 것으로 내렸다. */
-    private Optional<StartedMessage> started(ChatMessage message) {
+    /** 할 일이나 제안의 단추로 보낸 글이면 그 할 일들이다. */
+    private static Optional<StartedMessage> pressed(ChatMessage message) {
         SentParts parts = message.sentParts();
         List<ResumeRef> followUps = parts == null ? List.of() : parts.resumes().stream().filter(ref -> ref.followUp() != null).toList();
-        Set<String> inChat = openFollowUps.startedInChat(
-            message.senderUserId(), message.conversationId(), questions.runsOf(message.conversationId(), message.id()));
-        if (followUps.isEmpty() && inChat.isEmpty()) {
+        if (followUps.isEmpty()) {
             return Optional.empty();
         }
-        boolean merged = parts != null && parts.parts().size() > 1;
+        boolean merged = parts.parts().size() > 1;
         Map<String, String> texts = new LinkedHashMap<>();
         followUps.forEach(ref -> texts.put(ref.followUp(), merged ? parts.mergedTextOf(ref, message.content()).orElse("") : message.content()));
         if (texts.containsValue("")) {
             // 하나라도 나누지 못했으면 합친 글을 어느 할 일의 글처럼 보이지 않게 모두 key 만 준다
             texts.replaceAll((id, text) -> "");
         }
-        // 합친 글이면 어느 부분이 그 부탁인지 서버가 모른다
-        inChat.stream().sorted().forEach(id -> texts.putIfAbsent(id, merged ? "" : message.content()));
         return Optional.of(new StartedMessage(message.id(), message.createdAt(), texts, merged));
     }
 
 
-    /** 모든 길이 같은 시작 메시지로 갈 때만 그 메시지다. */
+    /**
+     * 그 글에 답한 실행이 대화에서 시작한 것으로 내린 제안을 {@code before} 에 더한다. 앞서 시작한 일을 이어 가는 글에서 다른 제안을 내렸으면 앞 할 일도 그대로 끝낼 수
+     * 있어야 한다. 이때는 어느 결과가 어느 할 일의 것인지 서버가 몰라 합친 글로 본다.
+     *
+     * @param before 그 글이나 그 앞의 글이 시작한 할 일. 없으면 비어 있다
+     */
+    private Optional<StartedMessage> withChatStarts(ChatMessage message, Optional<StartedMessage> before) {
+        Set<String> inChat = openFollowUps.startedInChat(
+            message.senderUserId(), message.conversationId(), questions.runsOf(message.conversationId(), message.id()));
+        if (inChat.isEmpty()) {
+            return before;
+        }
+        // 합친 글이면 어느 부분이 그 부탁인지 서버가 모른다
+        boolean joined = message.sentParts() != null && message.sentParts().parts().size() > 1;
+        Map<String, String> texts = new LinkedHashMap<>();
+        inChat.stream().sorted().forEach(id -> texts.put(id, joined ? "" : message.content()));
+        StartedMessage here = new StartedMessage(message.id(), message.createdAt(), texts, joined);
+        return Optional.of(before.map(started -> started.with(here, joined || !started.messageId().equals(message.id()))).orElse(here));
+    }
+
+
+    /** 모든 길이 같은 시작 메시지로 갈 때만 그 메시지다. 길마다 대화에서 내린 제안이 다르면 모두 담는다. */
     private static Optional<StartedMessage> single(List<Optional<StartedMessage>> found) {
         boolean same = !found.isEmpty() && found.stream().allMatch(Optional::isPresent)
             && found.stream().map(started -> started.get().messageId()).distinct().count() == 1;
-        return same ? found.getFirst() : Optional.empty();
+        return same ? found.stream().flatMap(Optional::stream).reduce((one, other) -> one.with(other, other.merged())) : Optional.empty();
     }
 
 
@@ -242,12 +259,12 @@ public class DeliveredStarts {
 
         private Optional<StartedMessage> fromMessage(Long messageId) {
             return once(asked, messageId, () -> messages.findById(messageId).filter(scope::sent).flatMap(message -> {
-                Optional<StartedMessage> started = started(message);
+                Optional<StartedMessage> pressed = pressed(message);
                 Set<Long> before = new LinkedHashSet<>(message.continuedExecutionIds());
-                if (started.isEmpty()) {
+                if (pressed.isEmpty()) {
                     before.addAll(answeredRuns(message));
                 }
-                return started.isPresent() ? started : single(before.stream().map(this::fromRun).toList());
+                return withChatStarts(message, pressed.isPresent() ? pressed : single(before.stream().map(this::fromRun).toList()));
             }));
         }
 

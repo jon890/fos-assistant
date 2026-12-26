@@ -30,6 +30,7 @@ import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
@@ -236,7 +237,7 @@ class McpFollowUpDirectToolTest {
         for (String reference : List.of(TITLE, moms.publicId().toString(), tracked.toString(), UUID.randomUUID().toString())) {
             JsonNode result = call(DONE, startedInChat(reference));
             assertThat(isError(result)).as(reference).isTrue();
-            assertThat(text(result)).contains("not_found");
+            assertThat(text(result)).contains("not_found", "부탁한 일을 계속한다").doesNotContain("follow_up_list", ToolFailureText.ASK_USER);
         }
 
         assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.PROPOSED, FollowUpStatus.OPEN);

@@ -219,13 +219,20 @@ public class McpFollowUpTools {
      */
     private McpToolResult startInChat(McpCaller caller, String ref) {
         if (!rights.fromPerson(caller)) {
-            return failed(FollowUpReplyStatus.NOT_DIRECTED, NOT_STARTED, List.of());
+            return notStarted(FollowUpReplyStatus.NOT_DIRECTED, NOT_STARTED);
         }
         AgentExecution origin = caller.originExecution();
         return publicId(ref)
             .flatMap(id -> chatStarts.start(caller.user(), origin.conversationId(), origin.id(), id))
             .map(row -> completed(caller, new FollowUpReply(FollowUpReplyStatus.STARTED, STARTED, item(row), null)))
-            .orElseGet(() -> failed(FollowUpReplyStatus.NOT_FOUND, NO_SUGGESTION, List.of()));
+            .orElseGet(() -> notStarted(FollowUpReplyStatus.NOT_FOUND, NO_SUGGESTION));
+    }
+
+
+    /** 제안을 내리지 못한 것은 부탁한 일을 막지 않는다. 끝내기의 실패처럼 되묻거나 할 일 목록을 다시 보게 하지 않는다. */
+    private static McpToolResult notStarted(FollowUpReplyStatus status, String message) {
+        return McpToolResult.failed(new FollowUpFailure(status, message, List.of()),
+            ToolFailureText.alternative(status.wire(), "제안은 그대로 두고 사용자가 부탁한 일을 계속한다"));
     }
 
 

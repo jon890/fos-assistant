@@ -350,6 +350,32 @@ class McpDeliveredStartDoneTest {
 
 
     @Test
+    @DisplayName("시작한 일의 선택 카드에 답하면서 다른 제안을 대화에서 시작했으면 맡긴 결과로 앞 할 일과 그 제안을 모두 끝낼 수 있다")
+    void keepsEarlierStartWhenAnswerStartsSuggestion() throws Exception {
+        AgentExecution started = startedBy(bill);
+        ChatMessage card = messages.save(ChatMessage.fromAssistant(conversation.id(),
+            "골라 주세요.\n<ask>\n<question header=\"달\">어느 달을 볼까요?</question>\n<option>이번 달</option>\n<option>지난달</option>\n</ask>",
+            started.id(), Instant.now()));
+        AgentExecution answered = asked(messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "이번 달", Instant.now())
+            .replyTo(new ReplyRef(card.id(), null, null))));
+        jdbc.update("UPDATE follow_up SET status = 'PROPOSED' WHERE user_id = ? AND title = ?", dad.id(), followUps.findByPublicIdAndUserId(book, dad.id()).orElseThrow().title());
+        CurrentUser owner = new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), dad.role());
+        assertThat(chatStarts.start(owner, conversation.id(), answered.id(), book)).isPresent();
+        AgentExecution first = delegated(started, ExecutionStatus.SUCCEEDED);
+        AgentExecution second = delegated(answered, ExecutionStatus.SUCCEEDED);
+
+        assertThat(sectionOf(second)).contains("follow-up:" + bill, "follow-up:" + book);
+        assertThat(sectionOf(first)).contains("follow-up:" + bill).doesNotContain(book.toString());
+        assertThat(sectionOf(second, first)).as("두 길의 결과가 한 번에 와도 모두 남는다").contains("follow-up:" + bill, "follow-up:" + book);
+        AgentExecution again = delegated(runOf(delivering(second, first)), ExecutionStatus.SUCCEEDED);
+        String root = delivering(again);
+        assertThat(text(done(root, "follow-up:" + bill))).contains("\"status\":\"done\"");
+        assertThat(text(done(root, "follow-up:" + book))).contains("\"status\":\"done\"");
+        assertStatuses(FollowUpStatus.DONE, FollowUpStatus.DONE, FollowUpStatus.OPEN);
+    }
+
+
+    @Test
     @DisplayName("나눠 맡긴 일은 하위 작업이 모두 끝나야 시작한 할 일을 끝내고, 건너뛴 줄이 있으면 끝내지 못한다")
     void judgesEverySubtaskOfWork() throws Exception {
         AgentExecution started = startedBy(bill);
