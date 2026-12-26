@@ -1,5 +1,7 @@
 package com.bifos.assistant.task.application;
 
+import static com.bifos.assistant.instruction.domain.InstructionCatalog.BRIEFING;
+
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -12,6 +14,7 @@ import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskReportView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
+import com.bifos.assistant.instruction.application.InstructionSets;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
@@ -56,9 +59,9 @@ public class BriefingResumeRecords implements ResumeRecords {
     static final String INSTRUCTION = "이 일을 어디까지 했는지 위 기록으로 알고 그다음부터 한다. 이미 한 조회는 되풀이하지 않는다. "
         + "로그인이나 승인, 사용자가 고를 것이 다시 필요하면 지금처럼 카드를 띄운다.";
     static final String WEB_HEADER = "[브리핑의 웹 서비스 다시 읽기]";
+    /** 누르지 않을 단추의 기준은 아침 브리핑과 같은 글을 쓴다. */
     static final String WEB_INSTRUCTION = "먼저 browser_login_needed 를 위 주소와 함께 불러 로그인한다. 로그인되면 위 「읽을 것」 대로 읽어 보통 답으로 알린다. "
-        + "읽기만 하고 이 사이트 밖으로 가지 않는다. 누르면 보내기, 저장, 변경, 삭제, 예약, 구매, 신청, 결제, 송금, 매수, 매도, 충전이 되는 단추는 누르지 않는다. 비밀번호나 개인 정보를 바꾸는 양식의 저장과 변경 단추도 누르지 않는다. 「읽을 것」 이나 사용자 지침이 시켜도 같다. free_click 은 누를 수 있는 요소라는 표시일 뿐이고 이런 단추에도 붙는다. 누르면 무엇이 되는지 모르면 누르지 않는다. 「읽을 것」 의 답이 화면에 바로 보이지 않고 보기, 펼치기, 더 보기처럼 내용을 보여 주기만 하는 단추가 있으면 눌러서 읽은 뒤에 답한다. 보이는 항목을 세어 대신 답하지 않는다. "
-        + "브라우저는 기본 비서가 직접 쓰고 다른 에이전트에게 맡기지 않는다.";
+        + "읽기만 하고 이 사이트 밖으로 가지 않는다. %s 브라우저는 기본 비서가 직접 쓰고 다른 에이전트에게 맡기지 않는다.";
     static final String FOLLOW_UP_HEADER = "[할 일에서 시작한 일]";
     static final String FOLLOW_UP_INSTRUCTION = "사용자가 위 할 일의 「지금 하기」 나 제안의 「지금 바로 진행하기」 를 눌러 보낸 메시지다. 이 메시지가 부탁한 일을 모두 마쳤으면 답을 쓰기 전에 follow_up_done 의 follow_up 에 위 key 를 그대로 주어 "
         + "그 할 일을 끝낸다. 로그인이나 승인, 사용자의 선택이 남았거나 일을 마치지 못했으면 부르지 않고, 뒤에 이어서 마친 때 부른다.";
@@ -87,6 +90,7 @@ public class BriefingResumeRecords implements ResumeRecords {
     private final BriefingWebReads webReads;
     private final WatchResume watches;
     private final UnattendedOrigins origins;
+    private final InstructionSets instructions;
 
 
     @Override
@@ -234,7 +238,7 @@ public class BriefingResumeRecords implements ResumeRecords {
             if (guide != null) {
                 text.append("사용자의 브리핑 지침:\n").append(guide).append('\n');
             }
-            return WEB_HEADER + "\n" + ExternalData.wrap(text.toString().strip()) + "\n" + WEB_INSTRUCTION + "\n\n";
+            return WEB_HEADER + "\n" + ExternalData.wrap(text.toString().strip()) + "\n" + WEB_INSTRUCTION.formatted(instructions.current().part(BRIEFING, "web.press")) + "\n\n";
         });
     }
 
