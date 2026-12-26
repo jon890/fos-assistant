@@ -22,14 +22,17 @@ function nameBesideSlot(row: ChoiceCandidate): string {
   const words = (value: string) => value.split(/\s+/).filter(Boolean);
   const bare = (word: string) => word.replace(/^[([,·]+|[)\],·]+$/g, "");
   const slot = new Set(words(row.slotLabel ?? "").map(bare));
-  const rest = words(row.title).filter((word) => !slot.has(bare(word)));
-  return rest.length > 0 ? rest.join(" ") : row.title;
+  return words(row.title)
+    .filter((word) => !slot.has(bare(word)))
+    .join(" ");
 }
 
-/** 묶음 안에 이름이 다른 회차가 있을 때만 단추에 함께 보일 이름을 후보 번호별로 준다. 모두 같은 영화면 비어 있다 */
+/** 묶음 안에 이름이 다른 회차가 있을 때만 단추에 함께 보일 이름을 후보 번호별로 준다. 모두 같은 영화면 비어 있다. 단추 글에 이미 이름이 있는 회차에는 주지 않는다 */
 export function showtimeNames(
   times: readonly ChoiceCandidate[],
 ): ReadonlyMap<string, string> {
-  const names = new Map(times.map((row) => [row.id, nameBesideSlot(row)]));
-  return new Set(names.values()).size > 1 ? names : new Map();
+  const names = times.map((row) => [row.id, nameBesideSlot(row)] as const);
+  return new Set(names.map(([, name]) => name)).size > 1
+    ? new Map(names.filter(([, name]) => name !== ""))
+    : new Map();
 }
