@@ -285,14 +285,17 @@ test(
     });
 
     await t.test("읽기만 하는 누르기가 연 창은 지금처럼 닫는다", async () => {
-      live.pages.set("/start", `<button onclick="${viewer}">더보기</button>`);
+      live.pages.set(
+        "/start",
+        `<button aria-expanded="false" onclick="${viewer}">더보기</button>`,
+      );
       await fresh();
       await go("start");
       const seen = (await read()).answer;
       const { effect } = seen.result!.page.elements.find(
         ({ label }) => label === "더보기",
       )!;
-      assert.match(String(effect), /^wide:/);
+      assert.match(String(effect), /^expand:/);
       const step = (await act(seen, ["더보기"], {}, effect!)).answer;
       assert.equal(step.ok, true);
       assert.equal((await live.tabs()).length, 1);

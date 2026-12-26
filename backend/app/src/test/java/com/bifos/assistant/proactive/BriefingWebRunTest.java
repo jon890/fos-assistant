@@ -248,7 +248,7 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         assertThat(again.outcome()).isEqualTo(ResumeOutcome.ALREADY_RUNNING);
         HermesRunCommand sent = stub().received().getLast();
         assertThat(sent.input()).contains("example.com 로그인하고 다시 읽어 줘", "[브리핑의 웹 서비스 다시 읽기]", "주소: " + CALENDAR,
-            "읽을 것: 오늘과 내일 일정", "browser_login_needed");
+            "읽을 것: 오늘과 내일 일정", "다시 로그인 지침대로");
         assertThat(sent.instructions()).as("다시 읽기는 보기만 한다").contains(UnattendedInstructions.SECTION);
         assertThat(sent.input()).as("다른 웹 서비스는 주지 않는다").doesNotContain("news.example.org");
         ResumeItems.Item item = lastCheck().resumeItems().item("r1").orElseThrow();
@@ -258,7 +258,7 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         BrowserScopeAccess access = scope.access(caller(readRoot));
         assertThat(access.scoped()).isTrue();
         assertThat(access.root().briefing()).isFalse();
-        assertThat(String.valueOf(scope.beforeOpen(access.root(), "https://news.example.org/today").orElseThrow())).contains("outside_service");
+        assertThat(scope.beforeOpen(access.root(), "https://news.example.org/today")).as("브리핑처럼 다른 공개 사이트도 연다").isEmpty();
         assertThat(webServices.resumed(owner.id(), readRoot + 1000)).as("그 밖의 실행은 범위가 없다").isEmpty();
     }
 
@@ -298,8 +298,8 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         stub().willAnswer(command -> {
             asModel(access -> {
                 assertThat(scope.beforeOpen(access.root(), CALENDAR)).isEmpty();
-                assertThat(scope.afterOpen(access.root(), caller(rootOfRunningBriefing()), "TAB1", CALENDAR)).isEmpty();
-                scope.read(access.root(), caller(rootOfRunningBriefing()), "T1", "calendar.example.com");
+                scope.opened(access.root());
+                scope.read(access.root(), "calendar.example.com");
             });
             return answer("좋은 아침이에요.\n<result title=\"오늘\">\n<item emoji=\"📅\" web=\"" + webId(0) + "\">10시 회의</item>\n</result>");
         });
@@ -397,7 +397,7 @@ class BriefingWebRunTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("읽기 turn 이 띄운 로그인 카드를 마친 뒤 이어 가는 turn 도 같은 웹 서비스 하나만 범위라, 다른 사이트 열기와 글 넣기, 화면 넘기기가 거절된다")
+    @DisplayName("읽기 turn 이 띄운 로그인 카드를 마친 뒤 이어 가는 turn 도 같은 웹 서비스를 읽기만 해, 다른 공개 사이트는 열고 글 넣기와 화면 넘기기는 거절된다")
     void turnContinuedAfterLoginCardKeepsOneServiceScope() throws InterruptedException {
         webSettings.add(owner, null, CALENDAR, "오늘과 내일 일정");
         webSettings.add(owner, null, "https://news.example.org/today", "머리기사 세 개");
@@ -414,8 +414,8 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         assertThat(access.scoped()).as("글 넣기와 쓰기 누르기는 범위가 있는 루트에서 거절된다").isTrue();
         assertThat(access.root().briefing()).isFalse();
         assertThat(scope.beforeOpen(access.root(), CALENDAR)).isEmpty();
-        assertThat(String.valueOf(scope.beforeOpen(access.root(), "https://news.example.org/today").orElseThrow())).contains("outside_service");
-        assertThat(String.valueOf(scope.beforeOpen(access.root(), "https://www.example.net/").orElseThrow())).contains("outside_service");
+        assertThat(scope.beforeOpen(access.root(), "https://news.example.org/today")).as("브리핑처럼 다른 공개 사이트도 연다").isEmpty();
+        assertThat(scope.beforeOpen(access.root(), "https://www.example.net/")).as("브리핑처럼 다른 공개 사이트도 연다").isEmpty();
         assertThat(String.valueOf(toolAccess.readOnlyScope(caller(next.id()), "넘기지 않았다").orElseThrow())).contains("read_only");
         // 읽기만 하는 이어 가기는 화면 넘기기로 사람에게 조작을 부탁하지 않는다
         assertThat(String.valueOf(paymentTools.screen(caller(next.id()), "identity", "current", null, null))).contains("read_only");

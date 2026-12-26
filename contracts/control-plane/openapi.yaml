@@ -1,8 +1,11 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 52.3.0
+  version: 52.5.0
   description: |
+    52.5.0 은 관리자가 고른 기간의 평가를 모아 읽는 `GET /api/v1/admin/quality/evals/overview`(합계, 까닭, 계속 막히는 문항, 묶음, 모델, 도는 중인 평가), 앞 결과와 비교하는 `/evals/{publicId}/comparison`, 문항 목록과 문항 하나를 읽는 `/eval-bundles/{bundleId}/questions` 와 `/questions/{questionId}` 를 더한다. 멈춘 차례의 칸은 아직 늘 null 이다.
+    52.4.1 은 후보 카드(`LastChoiceView`)의 설명을 새 규칙에 맞춘다. 주문 합계나 청구액이 승인한 금액보다 1원이라도 오르면 인증이 있는지와 상관없이 같은 카드에서 확인받는다.
+    52.4.0 은 오류 코드 `BROWSER_UNAVAILABLE`(503)을 더한다. 브라우저를 관리하는 프록시에 닿지 못했거나 답을 받지 못해 브라우저를 잠시 쓸 수 없다는 뜻이고, 조금 뒤 다시 시도할 수 있다.
     52.3.0 은 간편인증 카드의 `notice` 에 사이트가 인증 요청을 받지 않았다는 `refused` 를 더한다
     52.2.0 은 내 파일의 파일 하나를 연결한 계정 자신에게 보내는 `GET /api/v1/file-sends/targets`, `POST /api/v1/file-sends/previews`, `POST /api/v1/file-sends` 와 오류 code `FILE_SEND_TOO_LARGE`, `FILE_SEND_EXPIRED` 를 더한다.
     52.1.0 은 넘기기 카드에 그 사이트로 앞서 보낸 간편인증 요청이 갔는지 모르는지 알리는 선택 칸 `authUnconfirmed` 를 더한다. 참이면 웹이 휴대폰을 먼저 확인하라는 안내를 보인다.
@@ -636,10 +639,18 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles'
   /api/v1/admin/quality/eval-bundles/{bundleId}/response-times:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles~1{bundleId}~1response-times'
+  /api/v1/admin/quality/eval-bundles/{bundleId}/questions:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles~1{bundleId}~1questions'
+  /api/v1/admin/quality/eval-bundles/{bundleId}/questions/{questionId}:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles~1{bundleId}~1questions~1{questionId}'
   /api/v1/admin/quality/evals:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1evals'
   /api/v1/admin/quality/evals/{publicId}:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1evals~1{publicId}'
+  /api/v1/admin/quality/evals/{publicId}/comparison:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1evals~1{publicId}~1comparison'
+  /api/v1/admin/quality/evals/overview:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1evals~1overview'
   /api/v1/admin/quality/evaluation-user:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1evaluation-user'
   /api/v1/admin/quality/executions/{executionId}/response-time:

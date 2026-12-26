@@ -139,7 +139,6 @@ test(
               },
               effect,
               free: false,
-              wide: false,
               allowHuman: false,
             },
           ],

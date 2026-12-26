@@ -25,7 +25,6 @@ export type LoginNotice =
   | "save_unavailable"
   | "save_skipped"
   | "reenter"
-  | "relogging"
   | "unfilled";
 
 /**
@@ -252,7 +251,6 @@ const NOTICES: readonly LoginNotice[] = [
   "save_unavailable",
   "save_skipped",
   "reenter",
-  "relogging",
   "unfilled",
 ];
 
@@ -522,8 +520,6 @@ export function hintText(state: LoginCardState): string | null {
 
 /** 단계와 직전 결과로 카드에 보일 안내다. 모델이 쓴 글로 그리지 않는다(설계 DECISION19). */
 export function loginCardText(state: LoginCardState): string | null {
-  if (state.notice === "relogging")
-    return "저장한 로그인 정보로 다시 로그인하고 있어요. 잠시만 기다려 주세요.";
   if (state.notice === "reenter")
     return "다음에 자동으로 로그인하도록 아이디와 비밀번호를 저장할까요?";
   // 보낸 값을 사이트 화면에 넣지 못했다. 카드는 접지 않고 넣던 칸을 그대로 둔다

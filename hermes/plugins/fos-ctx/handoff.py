@@ -13,7 +13,7 @@ import re
 import sqlite3
 import urllib.parse
 
-from .connector_policy import POLICY_TIMEOUT, _post_json
+from .connector_policy import POLICY_TIMEOUT, SLOW_POLICY_TIMEOUT, _post_json
 from .context import CTX_VERSION, _read_token, logger, root_session, signing_key
 from .tool_guard import guard_url
 
@@ -25,15 +25,16 @@ NEEDS = frozenset({"login", "captcha", "device_check", "bot_check", "unexpected_
 # 플러그인 연결 칸이 비었거나 서비스가 거절해 대화의 연결 카드로 받는 호출이다(in-chat-login 설계 「PR5 연결 칸을 대화에서 받기」).
 TABLESS_NEEDS = frozenset({"human_browser", "connection"})
 CODE_RE = re.compile(r"^[A-Z0-9_]{1,64}$")
-# 로그인 넘기기는 Control Plane 이 저장한 로그인으로 다시 로그인하는 동안 기다린다. Hermes 의 hook callback 상한(기본 30초)보다 짧아야 한다.
-# 넘기면 같은 manager 의 hook 이 60초 동안 억제된다(hermes/docs/contract/tool-hooks.md 「제한 시간」).
-RELOGIN_TIMEOUT = 25.0
 # report_handoff 의 결과다. 알리지 않았으면 빈 글이다.
 REPORTED = "reported"
-RELOGGED = "relogged"
+LOGIN_NEEDED = "login_needed"
 LOGIN_CARD = "login_card"
-# 다시 로그인한 뒤 모델이 받는 결과 글이다. 공통 실행 지침이 `<external-data>` 밖의 이 머리표를 Control Plane 의 판정으로 읽게 한다.
-RELOGGED_RESULT = "[다시 로그인] 저장한 로그인으로 다시 로그인했다. 같은 도구를 같은 인자로 한 번 더 부른다."
+# 비서가 저장한 로그인으로 로그인할 수 있을 때 모델이 받는 결과 글이다. 공통 실행 지침이 `<external-data>` 밖의 이 머리표를 Control Plane 의 판정으로 읽게 한다.
+LOGIN_NEEDED_RESULT = (
+    "[로그인 필요] 로그인 화면에서 멈췄고 이 사이트에 저장한 로그인이 있다. 요청한 일은 아직 끝나지 않았고 결과가 없다. "
+    "browser_page_read 로 지금 화면을 읽고 browser_secret_fill 로 저장한 값을 넣어 로그인한 뒤, 같은 도구를 같은 인자로 다시 부른다. "
+    "두 도구가 목록에 없으면 tool_search 로 찾고, 그래도 없으면 같은 도구를 다시 부른다."
+)
 # Control Plane 이 대화에 로그인 카드를 띄운 뒤 모델이 받는 결과 글이다. 플러그인 글의 「내 브라우저」 안내 대신 그 카드를 가리킨다.
 # 사이트 이름을 넣지 않는다. 카드가 사이트를 보이고, 모델은 부른 도구로 사이트를 안다.
 LOGIN_CARD_RESULT = (
@@ -94,12 +95,11 @@ def handoff_url() -> str:
 
 
 def report_handoff(tool_name: str, result, session_id, tool_call_id) -> str:
-    """결과에 넘기기 칸이 있으면 한 번 알린다. 알렸으면 `REPORTED`, Control Plane 이 다시 로그인했으면 `RELOGGED`,
+    """결과에 넘기기 칸이 있으면 한 번 알린다. 알렸으면 `REPORTED`, 비서가 저장한 로그인으로 로그인할 수 있으면 `LOGIN_NEEDED`,
     대화에 로그인 카드를 띄웠으면 `LOGIN_CARD`, 아니면 빈 글이다.
 
     실패는 로그만 남기고 결과를 바꾸지 않는다. 카드가 뜨지 않아도 모델은 결과의 안내 글을 받아 사람에게 풀어 달라고 안내한다.
-    로그인 넘기기는 `relogin: true` 를 더하고 `RELOGIN_TIMEOUT` 까지 응답을 기다린다. 이 칸은 서명하지 않는다. 옛 Control Plane 은 모르는 칸을
-    무시하고 `{}` 로 답해 지금 동작이다(rule-66). `login_card` 답도 같다. 옛 Control Plane 은 그 칸을 보내지 않아 결과는 그대로다.
+    로그인 넘기기는 Control Plane 이 지금 화면을 확인하므로 `SLOW_POLICY_TIMEOUT` 까지 응답을 기다린다.
     """
     try:
         found = handoff_of(result) if isinstance(result, str) else None
@@ -124,15 +124,13 @@ def report_handoff(tool_name: str, result, session_id, tool_call_id) -> str:
         if tab is not None:
             body["tab"] = tab
         login = need == "login"
-        if login:
-            body["relogin"] = True
-        status, answer = _post_json(url, body, token, RELOGIN_TIMEOUT if login else POLICY_TIMEOUT)
+        status, answer = _post_json(url, body, token, SLOW_POLICY_TIMEOUT if login else POLICY_TIMEOUT)
         if status != 200:
             logger.warning("fos-ctx: 화면 넘기기 알림이 받아지지 않았다: HTTP %d", status)
             return ""
         if login and isinstance(answer, dict):
-            if answer.get("relogged") is True:
-                return RELOGGED
+            if answer.get("login_needed") is True:
+                return LOGIN_NEEDED
             if answer.get("login_card") is True:
                 return LOGIN_CARD
         return REPORTED

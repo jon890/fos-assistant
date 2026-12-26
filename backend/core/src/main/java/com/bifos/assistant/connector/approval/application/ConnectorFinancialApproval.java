@@ -152,8 +152,8 @@ class ConnectorFinancialApproval {
      * 승인 트랜잭션이 {@code EXECUTING} 으로 옮긴 줄의 실행을 한 번 보내고 결과를 판정한다. 처음 승인과 이어 가기(browser-cowork spec
      * REQ8)가 같이 쓴다. ticket 은 실행마다 새로 낸다. 이어 가기 도구가 이어 간 결과는 그 도구의 결과로 모델에게 가므로 자동 turn 으로 다시 전하지 않는다.
      *
-     * <p>주문서 채우기가 로그인 화면에서 멈춰 기다리면 넘기기 알림과 자동 turn 을 미루고 {@link CheckoutLoginStopped} 를 낸다. 받는 쪽이 저장한 로그인으로
-     * 다시 로그인한 뒤 이어 가거나 미룬 것을 낸다(in-chat-login 설계 「PR3 승인한 주문서 채우기」).
+     * <p>주문서 채우기가 로그인 화면에서 멈춰 기다리면 넘기기 알림과 자동 turn 을 미루고 {@link CheckoutLoginStopped} 를 낸다. 받는 쪽이 저장한 로그인이
+     * 있으면 비서에게 이어 가게 하고, 없으면 미룬 것을 내 로그인 카드를 띄운다(assistant-login 설계 "다른 입구").
      *
      * @param resume 이어 갈 탭과 단계. 처음 승인이면 null
      * @param toolDelivers 이어 가기 도구가 결과를 기다려 모델에게 전하는가. Control Plane 이 이어 가면 거짓이다
@@ -194,7 +194,7 @@ class ConnectorFinancialApproval {
                 Optional<HandoffNeed> handed = Optional.empty();
                 if (expectedTotal.isPresent()) {
                     handed = settleCheckout(action, row, executed, expectedTotal.getAsLong(), snapshot.executionArgsJson());
-                    deferred = relogin(action, handed);
+                    deferred = stoppedAtLogin(action, handed);
                 } else if (executed != null && executed.ok() && row.consumedAt() == null) {
                     // claim 없이 온 성공은 「claim 성공 없이 금융 POST 를 보내지 않는다」 는 계약과 어긋난다. 보냈는지 가릴 수 없으므로
                     // 성공과 실패 어느 쪽으로도 확정하지 않고 UNKNOWN 으로 남긴다(ADR-20261012 / financial-unsent-proof 개정).
@@ -220,7 +220,7 @@ class ConnectorFinancialApproval {
                     action.markDelivered(clock.instant());
                 }
                 if (deferred) {
-                    // 이어 갈 단계가 있는 로그인 멈춤이다. 저장한 로그인으로 다시 로그인한 뒤 이어 가거나 알린다(in-chat-login 설계 「PR3 승인한 주문서 채우기」).
+                    // 이어 갈 단계가 있는 로그인 멈춤이다. 받는 쪽이 비서에게 넘길지 카드를 띄울지 정한다(assistant-login 설계 "다른 입구").
                     // 그동안 다른 turn 이 끝나도 자동 turn 이 기다림을 전하지 않게 전한 것으로 둔다
                     boolean redeliver = action.resultDeliveredAt() == null;
                     if (redeliver) {
@@ -274,8 +274,8 @@ class ConnectorFinancialApproval {
     }
 
 
-    /** 로그인 화면에서 멈춰 넘기기 알림과 변경 사건을 다시 로그인 뒤로 미루는가. */
-    private static boolean relogin(ConnectorAction action, Optional<HandoffNeed> handed) {
+    /** 로그인 화면에서 멈춰 넘기기 알림과 변경 사건을 미루는가. */
+    private static boolean stoppedAtLogin(ConnectorAction action, Optional<HandoffNeed> handed) {
         return handed.filter(HandoffNeed.LOGIN::equals).isPresent() && action.status() == ActionStatus.WAITING && action.conversationId() != null;
     }
 

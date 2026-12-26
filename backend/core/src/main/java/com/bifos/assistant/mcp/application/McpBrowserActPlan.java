@@ -13,9 +13,7 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
-import com.bifos.assistant.browser.login.domain.OAuthRequests;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
-import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserRetryService;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
@@ -521,16 +519,7 @@ public class McpBrowserActPlan {
     }
 
 
-    /** 누르기 단계의 링크가 OAuth 승인 요청 주소로 가면 그 결과다(in-chat-login 설계 「PR9 비서 도구 거절」 의 탭 열기). 아니면 빈 값이다. */
-    Optional<Map<String, Object>> oauthLink(PageRead read, List<PageStep> steps) {
-        boolean authorize = steps.stream().filter(step -> step.action() == PageStep.Action.CLICK)
-            .map(step -> read.element(step.ref()).map(element -> element.get(PageRead.HREF)).orElse(null))
-            .anyMatch(href -> href instanceof String url && OAuthRequests.authorize(url));
-        return authorize ? Optional.of(LoginScreenGuard.oauthRefusal(resources)) : Optional.empty();
-    }
-
-
-    /** 단계들이 누르거나 글자를 넣으려는 요소 번호다. 조작 앞 판단이 그 요소를 화면 요약에 꼭 담는다(in-chat-login 설계 「PR9 비서 도구 거절」). */
+    /** 단계들이 누르거나 글자를 넣으려는 요소 번호다. */
     static List<String> refs(List<PageStep> steps) {
         return steps.stream().map(PageStep::ref).filter(ref -> ref != null && !ref.isBlank()).distinct().toList();
     }

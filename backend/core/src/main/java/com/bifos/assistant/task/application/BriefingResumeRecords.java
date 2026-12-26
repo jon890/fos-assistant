@@ -56,8 +56,8 @@ public class BriefingResumeRecords implements ResumeRecords {
     static final String INSTRUCTION = "이 일을 어디까지 했는지 위 기록으로 알고 그다음부터 한다. 이미 한 조회는 되풀이하지 않는다. "
         + "로그인이나 승인, 사용자가 고를 것이 다시 필요하면 지금처럼 카드를 띄운다.";
     static final String WEB_HEADER = "[브리핑의 웹 서비스 다시 읽기]";
-    static final String WEB_INSTRUCTION = "먼저 browser_login_needed 를 위 주소와 함께 불러 로그인한다. 로그인되면 위 「읽을 것」 대로 읽어 보통 답으로 알린다. "
-        + "읽기만 하고 이 사이트 밖으로 가지 않는다. 브라우저는 기본 비서가 직접 쓰고 다른 에이전트에게 맡기지 않는다.";
+    static final String WEB_INSTRUCTION = "먼저 위 주소를 열어 읽는다. 로그인이 필요하면 다시 로그인 지침대로 로그인한다. 로그인되면 위 「읽을 것」 대로 읽어 보통 답으로 알린다. "
+        + "읽기만 한다. 브라우저는 기본 비서가 직접 쓰고 다른 에이전트에게 맡기지 않는다.";
     static final String FOLLOW_UP_HEADER = "[할 일에서 시작한 일]";
     static final String FOLLOW_UP_INSTRUCTION = "사용자가 위 할 일의 「지금 하기」 나 제안의 「지금 바로 진행하기」 를 눌러 보낸 메시지다. 이 메시지가 부탁한 일을 모두 마쳤으면 답을 쓰기 전에 follow_up_done 의 follow_up 에 위 key 를 그대로 주어 "
         + "그 할 일을 끝낸다. 로그인이나 승인, 사용자의 선택이 남았거나 일을 마치지 못했으면 부르지 않고, 뒤에 이어서 마친 때 부른다.";

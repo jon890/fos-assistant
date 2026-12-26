@@ -13,7 +13,7 @@ public enum SavedLoginStatus {
     RECHECK;
 
 
-    /** 다시 로그인과 바로 로그인에 쓸 수 있는 상태인가. {@link #RECHECK} 만 쓰지 않는다. */
+    /** 로그인에 쓸 수 있는 상태인가. {@link #RECHECK} 만 쓰지 않는다. */
     public boolean usable() {
         return this != RECHECK;
     }

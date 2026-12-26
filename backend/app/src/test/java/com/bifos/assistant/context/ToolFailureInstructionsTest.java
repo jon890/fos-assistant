@@ -33,7 +33,7 @@ class ToolFailureInstructionsTest {
     void sectionSitsBetweenToolCallAndApprovalCard(InstructionScope scope) {
         assertThat(instructions(scope))
             .containsSubsequence("# 답변 형식", "# 도구 호출", HEADER, "# 승인 카드", "# 다시 로그인", "# 연결 카드", "# 이 서비스의 기능")
-            .contains("[다시 로그인]", "[로그인 카드]", "<external-data>", "연결 값을 대화에 써 달라고 하지 않는다");
+            .contains("[로그인 필요]", "[로그인 카드]", "<external-data>", "연결 값을 대화에 써 달라고 하지 않는다");
     }
 
 

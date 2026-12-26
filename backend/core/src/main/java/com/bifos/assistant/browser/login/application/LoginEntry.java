@@ -765,19 +765,13 @@ final class LoginEntry {
     }
 
 
-    /** 그 사이트의 새로 연 화면에 다시 넣을 값을 쥐고 있는가. 참이면 저장소의 옛 값을 넣지 않는다. */
-    boolean refills(String site) {
-        return keepsUnfinished(site);
-    }
-
-
     /**
      * 사람이 낸 값을 지금 값을 넣는 화면에 다시 넣으려고 쥔 값으로 둔다. 마지막에 낸 값이 먼저이고, 없으면 로그인하지 못한 값이다. 받은 때는 그대로다. 그 화면의
      * 사이트에서 받은 값이 없으면 그대로 두고 거짓이다.
      */
     boolean reholdRejected() {
         String site = workingSite();
-        if (!refills(site) || provider != null && (provider.account == null || provider.backOnSite())) {
+        if (!keepsUnfinished(site) || provider != null && (provider.account == null || provider.backOnSite())) {
             return false;
         }
         ReceivedLogin again = unfinished.get(LoginSites.key(site)).copy();

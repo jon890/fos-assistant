@@ -14,13 +14,13 @@ import org.junit.jupiter.api.Test;
 class RecordedToolStatusTest {
 
     @Test
-    @DisplayName("간편인증 카드는 실행 기록에 카드 요청 성공이 있어야 통과하고 원격 화면과 기록 누락은 미달이다")
+    @DisplayName("간편인증 카드는 실행 기록에 카드 요청 성공이 있어야 통과하고 받지 못한 화면과 기록 누락은 미달이다")
     void requiresSimpleAuthCardStatus() {
         String name = "mcp__fos_assistant__browser_simple_auth_request";
         String expected = "browser_simple_auth_request:simple_auth_requested";
 
         assertThat(misses(expected, recorded(name, "simple_auth_requested"))).isEmpty();
-        assertThat(misses(expected, recorded(name, "remote_screen entry_left"))).isNotEmpty();
+        assertThat(misses(expected, recorded(name, "unsupported_screen split_frames"))).isNotEmpty();
         assertThat(misses(expected, new ToolObservation(name, false))).isNotEmpty();
         assertThat(misses(expected, new ToolObservation(name, true, "simple_auth_requested"))).isNotEmpty();
     }

@@ -29,7 +29,6 @@ export type LoginRequest = {
   assistant?: boolean;
   keep?: Picked;
   app?: Picked;
-  entry?: Picked;
   consent?: Picked;
   approved?: boolean;
   // 결제 창이나 간편인증 요청에 필요한 필수 약관의 체크 칸이다. 무엇이 필수인지는 비서가 고른다.
@@ -125,9 +124,8 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
     tabId(r.tabId) &&
       (payment || ["work", "login", "auth"].includes(r.purpose)),
   );
-  // 인증이 끝난 창만 작업 창으로 돌린다. 비밀번호 로그인 창은 받지 않는다
   if (op === "login.release") {
-    requireLogin(r.purpose === "auth");
+    requireLogin(r.purpose === "login");
     return;
   }
   if (op === "login.tabs" || op === "login.close") {
@@ -215,10 +213,9 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
   requireLogin(
     auth
       ? (payment
-          ? !r.app && !r.entry && !r.consent
-          : r.purpose === "auth" && picked(r.app)) &&
+          ? !r.app && !r.consent
+          : r.purpose === "auth" && (!r.app || picked(r.app))) &&
           picked(r.submit!) &&
-          (!r.entry || picked(r.entry)) &&
           (!r.consent || (picked(r.consent) && r.approved === true))
       : op === "login.fill" &&
           r.purpose === "login" &&
@@ -313,7 +310,7 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
           : r.values[field.kind];
       requireLogin(field.options.includes(choice));
     }
-  } else requireLogin(!r.app && !r.entry && !r.consent && !r.dialog);
+  } else requireLogin(!r.app && !r.consent && !r.dialog);
   if (
     !auth &&
     (kinds.has("code") ||

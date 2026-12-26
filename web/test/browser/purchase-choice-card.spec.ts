@@ -1342,6 +1342,50 @@ test("후보가 하나여도 조건을 읽은 뒤 옵션 다시 고르기로 같
   );
 });
 
+test("오른 금액을 거절한 카드는 열어 둔 채 기한이 지나거나 지난 뒤 다시 열어도 거절 안내와 전후 금액을 보이고 카드를 다시 읽지 않는다", async ({
+  page,
+}) => {
+  // 화면 시계를 고정하고 기한을 넘긴다(rule-59). 실제 시각에 기대지 않는다.
+  const start = new Date("2026-12-16T03:00:00Z");
+  await page.clock.install({ time: start });
+  const soon = new Date(start.getTime() + 60_000).toISOString();
+  const state = await openWith(page, [
+    offer(
+      ready({
+        stage: "DECLINED",
+        expiresAt: soon,
+        change: {
+          previousTotalKrw: 18900,
+          previousChargeKrw: 18900,
+          orderTotalKrw: 19400,
+          chargeKrw: 19400,
+        },
+        canCommit: false,
+        canPreview: false,
+      }),
+      { status: "CHOSEN" },
+    ),
+  ]);
+  const card = page.getByTestId("purchase-choice-card");
+  const declined = async () => {
+    await expect(card).toContainText("결제하지 않았어요");
+    await expect(card).toContainText("비서가 이 구매를 마쳐요");
+    await expect(card.getByTestId("purchase-choice-summary")).toContainText(
+      "주문 합계 18,900원 → 19,400원, 카드 청구 18,900원 → 19,400원",
+    );
+    await expect(card).not.toContainText("시간이 지났어요");
+  };
+  await declined();
+  const reads = state.reads;
+
+  await page.clock.fastForward(61_000);
+  await declined();
+  expect(state.reads).toBe(reads);
+
+  await page.reload();
+  await declined();
+});
+
 test("열어 둔 카드의 기한이 화면에서 지나면 카드를 다시 읽어 서버가 주는 다시 찾기를 보인다", async ({
   page,
 }) => {

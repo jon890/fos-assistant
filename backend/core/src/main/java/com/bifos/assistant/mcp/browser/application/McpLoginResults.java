@@ -54,14 +54,36 @@ public class McpLoginResults {
     }
 
 
-    /** 읽은 화면의 사이트에 저장한 로그인이 있으면 읽기 결과의 {@code login} 칸이다. 값과 아이디는 없다. 던지지 않는다. */
+    /**
+     * 사람에게 로그인을 부탁한 답이면, 이 일이 저장한 비밀번호를 넣고도 끝내지 못했다고 적는다. 다음에 그 사이트의 로그인 화면을 읽을 때 알린다. 던지지 않는다.
+     *
+     * @return 받은 답 그대로
+     */
+    public Map<String, Object> asked(McpCaller caller, Map<String, Object> answer) {
+        try {
+            if (McpBrowserLoginNeededTool.LOGIN_REQUIRED.equals(McpBrowserLoginNeededTool.status(answer))) {
+                progress.workOf(caller.originExecution()).ifPresent(work -> fills.needsPerson(caller.user().id(), work));
+            }
+        } catch (RuntimeException ex) {
+            log.warn("login asked record failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+        }
+        return answer;
+    }
+
+
+    /** 읽은 화면의 사이트에 저장한 로그인이나 기억한 간편 로그인이 있으면 읽기 결과의 {@code login} 칸이다. 값과 아이디는 없다. 던지지 않는다. */
     public Optional<Map<String, Object>> hint(McpCaller caller, String url) {
         try {
             return LoginSites.urlSite(url).flatMap(site -> saved.hint(caller.user().id(), site, progress.workOf(caller.originExecution()).orElse(null)))
                 .map(hint -> {
                     Map<String, Object> login = new LinkedHashMap<>();
-                    login.put("saved_password", hint.status().name().toLowerCase(Locale.ROOT));
-                    login.put("attempts_left", hint.attemptsLeft());
+                    if (hint.status() != null) {
+                        login.put("saved_password", hint.status().name().toLowerCase(Locale.ROOT));
+                        login.put("attempts_left", hint.attemptsLeft());
+                    }
+                    if (hint.method() != null) {
+                        login.put("method", hint.method());
+                    }
                     if (hint.neededHuman()) {
                         login.put("needed_person_last_time", true);
                     }

@@ -1915,7 +1915,7 @@ class HandoffReportTest(PluginFixture):
                     {key: body[key] for key in body if key != "sig"},
                     {"v": 1, "root_session_id": VECTOR_ROOT, "session_id": VECTOR_SESSION,
                      "tool_call_id": VECTOR_CALL, "hermes_tool": "mcp__demo__write_note",
-                     "code": "DEMO_LOGIN_REQUIRED", "need": "login", "tab": "TAB1", "relogin": True})
+                     "code": "DEMO_LOGIN_REQUIRED", "need": "login", "tab": "TAB1"})
                 self.assertEqual(body["sig"], self.plugin.sign_handoff(
                     self.plugin.signing_key(FAKE_MCP_CREDENTIAL), "mcp__demo__write_note", VECTOR_ROOT,
                     VECTOR_SESSION, VECTOR_CALL, "DEMO_LOGIN_REQUIRED", "login", "TAB1"))
@@ -1932,22 +1932,21 @@ class HandoffReportTest(PluginFixture):
                     {key: body[key] for key in body if key != "sig"},
                     {"v": 1, "root_session_id": VECTOR_ROOT, "session_id": VECTOR_SESSION,
                      "tool_call_id": VECTOR_CALL, "hermes_tool": "mcp__demo__write_note",
-                     "code": "DEMO_LOGIN_REQUIRED", "need": "login", "tab": "TAB1", "relogin": True})
+                     "code": "DEMO_LOGIN_REQUIRED", "need": "login", "tab": "TAB1"})
                 self.assertEqual(body["sig"], self.plugin.sign_handoff(
                     self.plugin.signing_key(FAKE_MCP_CREDENTIAL), "mcp__demo__write_note", VECTOR_ROOT,
                     VECTOR_SESSION, VECTOR_CALL, "DEMO_LOGIN_REQUIRED", "login", "TAB1"))
 
-    def test_relogged_login_handoff_replaces_result_without_wrapping(self):
-        """로그인 넘기기에 Control Plane 이 다시 로그인했다고 답하면 결과를 감싸지 않은 `[다시 로그인]` 글로 바꾼다. 격리 profile 도 같다."""
-        self.answer = b'{"relogged": true}'
-        self.assertEqual(self.transform("mcp__demo__write_note", self.HANDOFF_RESULT), self.plugin.RELOGGED_RESULT)
-        self.assertTrue(self.plugin.RELOGGED_RESULT.startswith("[다시 로그인]"))
-        self.assertIs(self.requests[0]["body"]["relogin"], True)
+    def test_login_needed_answer_replaces_result_without_wrapping(self):
+        """로그인 넘기기에 저장한 로그인으로 로그인할 수 있다고 답하면 결과를 감싸지 않은 `[로그인 필요]` 글로 바꾼다. 격리 profile 도 같다."""
+        self.answer = b'{"login_needed": true}'
+        self.assertEqual(self.transform("mcp__demo__write_note", self.HANDOFF_RESULT), self.plugin.LOGIN_NEEDED_RESULT)
+        self.assertTrue(self.plugin.LOGIN_NEEDED_RESULT.startswith("[로그인 필요]"))
 
     def test_login_card_answer_replaces_result_without_wrapping(self):
         """로그인 넘기기에 Control Plane 이 대화에 로그인 카드를 띄웠다고 답하면 결과를 감싸지 않은 `[로그인 카드]` 글로 바꾼다.
 
-        플러그인 글의 「내 브라우저」 안내가 모델에게 가지 않는다. 다시 로그인했다는 답이 함께 오면 그쪽이 먼저다.
+        플러그인 글의 「내 브라우저」 안내가 모델에게 가지 않는다. 저장한 로그인을 쓰라는 답이 함께 오면 그쪽이 먼저다.
         """
         self.answer = b'{"login_card": true}'
         changed = self.transform("mcp__demo__write_note", self.HANDOFF_RESULT)
@@ -1955,8 +1954,8 @@ class HandoffReportTest(PluginFixture):
         self.assertTrue(changed.startswith("[로그인 카드]"))
         self.assertIn("로그인 카드에서 로그인", changed)
         self.assertNotIn("<external-data>", changed)
-        self.answer = b'{"relogged": true, "login_card": true}'
-        self.assertEqual(self.transform("mcp__demo__write_note", self.HANDOFF_RESULT), self.plugin.RELOGGED_RESULT)
+        self.answer = b'{"login_needed": true, "login_card": true}'
+        self.assertEqual(self.transform("mcp__demo__write_note", self.HANDOFF_RESULT), self.plugin.LOGIN_NEEDED_RESULT)
         # 옛 설치 profile 도 같은 글로 바꾼다
         (pathlib.Path(self.tmp.name) / ".fos-connector-tools.json").write_text(json.dumps(TOOL_MAP), encoding="utf-8")
         self.answer = b'{"login_card": true}'
@@ -1969,21 +1968,20 @@ class HandoffReportTest(PluginFixture):
                              "handoff": {"code": "DEMO_CAPTCHA", "need": "captcha", "tab": "TAB1"}})
         self.assertEqual(self.transform("mcp__demo__write_note", result), self.wrapped(result))
 
-    def test_login_handoff_without_relogged_answer_keeps_result(self):
-        """다시 로그인하지 않았고 카드도 띄우지 않았다는 답(`{}`)이나 다른 값이면 결과는 평소처럼 감싼다."""
-        for answer in (b"{}", b'{"relogged": false}', b'{"relogged": "true"}', b'{"login_card": false}',
+    def test_login_handoff_without_known_answer_keeps_result(self):
+        """저장한 로그인도 카드도 없다는 답(`{}`)이나 다른 값이면 결과는 평소처럼 감싼다."""
+        for answer in (b"{}", b'{"login_needed": false}', b'{"login_needed": "true"}', b'{"login_card": false}',
                        b'{"login_card": "true"}'):
             with self.subTest(answer=answer):
                 self.answer = answer
                 self.assertEqual(self.transform("mcp__demo__write_note", self.HANDOFF_RESULT), self.wrapped(self.HANDOFF_RESULT))
 
-    def test_only_login_handoff_waits_for_relogin(self):
-        """로그인 밖 넘기기는 `relogin` 칸을 보내지 않고, 다시 로그인했다는 답이 와도 결과를 바꾸지 않는다."""
-        self.answer = b'{"relogged": true}'
+    def test_login_needed_answer_is_ignored_for_other_needs(self):
+        """로그인 밖 넘기기는 저장한 로그인을 쓰라는 답이 와도 결과를 바꾸지 않는다."""
+        self.answer = b'{"login_needed": true}'
         result = json.dumps({"status": "HUMAN_ACTION_REQUIRED", "message": "m",
                              "handoff": {"code": "DEMO_CAPTCHA", "need": "captcha", "tab": "TAB1"}})
         self.assertEqual(self.transform("mcp__demo__write_note", result), self.wrapped(result))
-        self.assertNotIn("relogin", self.requests[0]["body"])
 
     def test_every_need_in_vocabulary_is_reported(self):
         """어휘의 낱말마다 그대로 알린다. 봇 탐지와 예상 밖 화면도 같은 모양이다."""
@@ -2010,14 +2008,13 @@ class HandoffReportTest(PluginFixture):
             VECTOR_SESSION, VECTOR_CALL, "DEMO_BROWSER_IN_USE", "human_browser", None))
 
     def test_tabless_connection_is_reported_without_tab(self):
-        """플러그인 연결 칸이 비어 멈춘 connection 은 탭 없이 알리고, 로그인 넘기기가 아니라 relogin 칸을 넣지 않는다."""
+        """플러그인 연결 칸이 비어 멈춘 connection 은 탭 없이 알린다."""
         result = json.dumps({"status": "HUMAN_ACTION_REQUIRED", "message": "m",
                              "handoff": {"code": "DEMO_CONNECTION_REQUIRED", "need": "connection"}})
         self.transform("mcp__demo__write_note", json.dumps({"result": result}))
         self.assertEqual(len(self.requests), 1)
         body = self.requests[0]["body"]
         self.assertNotIn("tab", body)
-        self.assertNotIn("relogin", body)
         self.assertEqual(body["need"], "connection")
         self.assertEqual(body["sig"], self.plugin.sign_handoff(
             self.plugin.signing_key(FAKE_MCP_CREDENTIAL), "mcp__demo__write_note", VECTOR_ROOT,

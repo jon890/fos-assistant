@@ -80,7 +80,7 @@ export const pageCommand = ({
       ? row.reason === "payment" || (paymentScreen && !row.human_only)
       : !row.human_only &&
         (!dom.get(el, "form") || dom.get(el, "type") === "button")) &&
-    !protectedTarget(el, confirm);
+    !protectedTarget(el, confirm, true);
   const moved =
     !!seen &&
     !!row &&
@@ -108,10 +108,7 @@ export const pageCommand = ({
             command.effect !== "write" &&
             command.effect !== row.effect))) ||
     row.disabled ||
-    // 넓힌 범위(wide)의 누르기는 free_click 이 아니어도 넓힌 누르기 종류가 그대로면 누른다
-    (command.free &&
-      !row.free_click &&
-      !(command.wide === true && !!row.click_kind)) ||
+    (command.free && !row.free_click) ||
     (intent === "focus" &&
       (row.readonly ||
         (row.kind === "editor" && !dom.get(el, "isContentEditable")))) ||

@@ -25,8 +25,6 @@ import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.ValueFillRequest;
 import com.bifos.assistant.browser.login.application.dto.ValueFillRequest.Field;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
-import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
-import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.domain.type.ValueFillStatus;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
@@ -52,6 +50,8 @@ class SavedValueFillsTest {
     private static final String WORK = "turn:1";
     private static final String SITE = "example.com";
     private static final Instant AT = Instant.parse("2026-12-26T00:00:00Z");
+    /** 넣은 값을 저장한 때다. */
+    private static final Instant SAVED_AT = AT.minusSeconds(60);
     private static final Field USERNAME = new Field("e1", "username");
     private static final Field PASSWORD = new Field("e2", "password");
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -71,6 +71,7 @@ class SavedValueFillsTest {
     @BeforeEach
     void setUp() {
         when(saved.valueStatus(OWNER, SITE)).thenReturn(Optional.of(SavedLoginStatus.READY));
+        when(saved.valuesSavedAt(OWNER, SITE)).thenReturn(Optional.of(SAVED_AT));
         when(saved.attempt(OWNER, SITE, WORK)).thenReturn(Optional.of(AT));
         when(saved.open(eq(OWNER), eq(SITE), anySet())).thenAnswer(ignored -> Optional.of(new LoginCredentials(
             "synthetic-user".getBytes(StandardCharsets.UTF_8), "synthetic-value".getBytes(StandardCharsets.UTF_8))));
@@ -147,6 +148,7 @@ class SavedValueFillsTest {
     @DisplayName("횟수를 다 썼거나 앞 실행을 모르는 이어 가기면 넣지 않는다")
     void refusesWhenAttemptsUsed() {
         assertThat(fills.fill(request("https://example.com/", null, PASSWORD))).isEqualTo(ValueFillStatus.ATTEMPTS_USED);
+        when(saved.valuesSavedAt(OWNER, SITE)).thenReturn(Optional.of(SAVED_AT));
         when(saved.attempt(OWNER, SITE, WORK)).thenReturn(Optional.empty());
         assertThat(fill(PASSWORD)).isEqualTo(ValueFillStatus.ATTEMPTS_USED);
 
@@ -195,7 +197,7 @@ class SavedValueFillsTest {
 
         assertThat(fills.signedIn(OWNER, WORK)).containsExactly(SITE);
         verify(saved, times(1)).attempt(OWNER, SITE, WORK);
-        verify(saved).signedIn(OWNER, SITE, WORK);
+        verify(saved).signedIn(OWNER, SITE, WORK, SAVED_AT, false);
         verify(workLogs, times(1)).opening(OWNER, 11L, SITE);
         verify(workLogs).finished(1L, WorkLogResult.DONE);
     }
@@ -207,10 +209,25 @@ class SavedValueFillsTest {
         fill(USERNAME, PASSWORD);
 
         fills.rejected(OWNER, "turn:2");
-        verify(saved, never()).record(any(), any(), any(), any());
+        verify(saved, never()).rejected(any(), any(), any());
         fills.rejected(OWNER, WORK);
-        verify(saved).record(OWNER, SITE, SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD);
+        verify(saved).rejected(OWNER, SITE, SAVED_AT);
         assertThat(fills.signedIn(OWNER, WORK)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("비밀번호를 넣고도 사람에게 부탁했으면 그 사이트에 남기고, 사람이 승인해 로그인을 마쳐도 표시를 지우지 않는다")
+    void remembersPersonWasNeeded() {
+        fills.needsPerson(OWNER, WORK);
+        verify(saved, never()).neededPerson(any(), any());
+
+        fill(USERNAME, PASSWORD);
+        fills.needsPerson(OWNER, WORK);
+        verify(saved).neededPerson(OWNER, SITE);
+
+        assertThat(fills.signedIn(OWNER, WORK)).containsExactly(SITE);
+        verify(saved).signedIn(OWNER, SITE, WORK, SAVED_AT, true);
     }
 
 

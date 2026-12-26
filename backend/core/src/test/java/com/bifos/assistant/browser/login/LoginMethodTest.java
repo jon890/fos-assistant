@@ -51,6 +51,18 @@ class LoginMethodTest {
 
 
     @Test
+    @DisplayName("사용자가 고른 제공자의 단추만 기억한 방식으로 알리고, 다른 제공자이거나 사용자가 고르지 않았으면 알리지 않는다")
+    void remembersOnlyProviderUserPicked() {
+        LoginMethod seen = LoginMethod.provider("카카오로 로그인", "카카오", "kakao.com", List.of());
+        LoginMethod picked = seen.confirmedByUser();
+
+        assertThat(picked.remembers(new LoginMethod.Option("카카오", "카카오 계정으로 계속", "kakao.com"))).as("글이 달라도 같은 제공자").isTrue();
+        assertThat(picked.remembers(new LoginMethod.Option("네이버", "네이버로 로그인", "naver.com"))).isFalse();
+        assertThat(seen.remembers(new LoginMethod.Option("카카오", "카카오로 로그인", "kakao.com"))).as("사용자가 고르지 않음").isFalse();
+    }
+
+
+    @Test
     @DisplayName("기억한 계정은 JSON 으로 쓰고 다시 읽어도 같고, 없으면 JSON 에 account 칸이 없으며, 목록용 방식은 기억한 계정을 뺀다")
     void roundTripsAccount() {
         LoginMethod method = LoginMethod.provider("Google 로 계속", "Google", "google.com", List.of()).withAccount(List.of("a1", "b2"));

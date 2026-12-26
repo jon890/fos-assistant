@@ -151,7 +151,7 @@ export function LoginCard({
   // 간편 로그인의 계정 화면이면 제공자의 표시다. 이름, 도메인, 그림, 색이 모두 값을 받는 사이트 하나를 가리킨다
   const face = loginFace(state);
   const siteName = face.name;
-  // 사이트를 아직 모르면(저장한 값으로 다시 로그인하는 중 등) 플러그인 이름으로 부르고 기본 색을 쓴다.
+  // 사이트를 아직 모르면플러그인 이름으로 부르고 기본 색을 쓴다.
   // 상태를 읽기 전에는 중립 색으로 두어 테마 색에서 서비스 색으로 번쩍 바뀌지 않게 한다
   const name = siteName || handoff.connectorTitle;
   const mark = state ? serviceMark(face.markSite, name) : NEUTRAL_MARK;
@@ -214,26 +214,6 @@ export function LoginCard({
           title={login.workingLine}
         />
         {sheetView}
-      </ChatCardFrame>
-    );
-
-  // 저장한 값으로 다시 로그인하는 동안은 사람이 할 것이 없어 서비스 색 한 줄만 보인다
-  if (state?.notice === "relogging" && !screenOpen)
-    return (
-      <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
-        {shown ? <Notice variant="error">{shown}</Notice> : null}
-        <LoginLine
-          {...shownSite}
-          tone="busy"
-          title="다시 로그인하는 중이에요"
-          sub={loginCardText(state)}
-        />
-        <div className="flex items-center justify-between gap-2">
-          <FootLink data-screen-open="" onClick={login.openScreen}>
-            화면 열기
-          </FootLink>
-          <FootLink onClick={stopCard}>{stop.label}</FootLink>
-        </div>
       </ChatCardFrame>
     );
 

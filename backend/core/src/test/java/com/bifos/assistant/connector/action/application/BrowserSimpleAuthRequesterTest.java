@@ -2,7 +2,6 @@ package com.bifos.assistant.connector.action.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.mcp.application.dto.SimpleAuthResult;
-import com.bifos.assistant.connector.action.domain.HandoffGuides;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -19,6 +18,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAuto;
+import com.bifos.assistant.browser.simpleauth.domain.type.SimpleAuthWindow;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState.Step;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
@@ -29,8 +29,6 @@ import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
-import com.bifos.assistant.mcp.application.dto.LoginCardResult;
-import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -50,7 +48,7 @@ import org.mockito.InOrder;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 간편인증 카드 요청이 판정에 따라 줄을 적거나 원격 화면으로 넘기는지 본다(docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」,
+ * 간편인증 카드 요청이 판정에 따라 줄을 적거나 까닭을 주는지 본다(docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」,
  * 「PR8 본인 정보 저장」). 줄 적기는 대역이다.
  */
 @DisplayName("간편인증 카드 요청")
@@ -69,12 +67,11 @@ class BrowserSimpleAuthRequesterTest {
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final SimpleAuthScreens screens = mock(SimpleAuthScreens.class);
     private final SimpleAuths auths = mock(SimpleAuths.class);
-    private final BrowserLoginRequests logins = mock(BrowserLoginRequests.class);
     private final AgentExecution origin = mock(AgentExecution.class);
     private final SessionOwnerResolver owners = mock(SessionOwnerResolver.class);
     private final UUID handoff = UUID.randomUUID();
     private final BrowserSimpleAuthRequester requester = new BrowserSimpleAuthRequester(actions, executions, conversations,
-        Clock.systemUTC(), transactions, mock(ConnectorActionBodies.class), screens, auths, logins, owners,
+        Clock.systemUTC(), transactions, mock(ConnectorActionBodies.class), screens, auths, owners,
         new HandoffOpenings(actions, mock(ConnectorActionSignals.class), mock(NotificationService.class), conversations));
 
 
@@ -89,6 +86,7 @@ class BrowserSimpleAuthRequesterTest {
         ConnectorAction written = mock(ConnectorAction.class);
         when(written.publicId()).thenReturn(handoff);
         when(transactions.execute(any())).thenReturn(written);
+        when(auths.prepare(any(), any(), any())).thenReturn(SimpleAuthWindow.READY);
         when(auths.auto(any(), any(), any(), any(), any(), any())).thenReturn(SimpleAuthAuto.NOT_SENT);
         when(screens.judge(browser(7L), TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, PLAN, "example.com", null));
     }
@@ -139,52 +137,12 @@ class BrowserSimpleAuthRequesterTest {
 
 
     @Test
-    @DisplayName("로그인 방식 고르기 화면에서 서버가 여는 항목을 대신 눌러 열지 못했으면 원격 화면의 로그인 카드로 넘겨 사람이 간편인증을 고르게 한다")
-    void handsEntryOverToRemoteScreen() {
-        when(logins.requestLogin(USER, 99L, TAB, "안내")).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
-
-        assertThat(requester.openEntry(USER, 99L, TAB, "example.com", "안내", false).status()).isEqualTo(SimpleAuthRequests.REMOTE);
-
-        verify(screens, never()).judge(any(), any(), any());
-        verify(transactions, never()).execute(any());
-    }
-
-
-    @Test
-    @DisplayName("같은 실행과 탭의 간편인증 카드가 이미 열려 있으면 여는 항목 요청에도 원격 화면을 띄우지 않고 그 카드를 가리킨다")
-    void entryPointsToOpenCard() {
-        ConnectorAction action = mock(ConnectorAction.class);
-        when(action.handoff()).thenReturn(mock(ActionHandoff.class));
-        when(actions.findByDedupeKey(anyString())).thenReturn(Optional.of(action));
-
-        assertThat(requester.openEntry(USER, 99L, TAB, "example.com", null, false).status()).isEqualTo(SimpleAuthRequests.REQUESTED);
-
-        verify(logins, never()).requestLogin(any(), any(), any(), any());
-    }
-
-
-    @Test
-    @DisplayName("서버가 여는 항목을 누르기 전에 묻는 같은 실행과 탭의 카드는, 열려 있으면 띄운 상태이고 닫혔으면 닫힌 상태이며 없으면 빈 값이다")
-    void entryCardTellsExistingCard() {
-        assertThat(requester.entryCard(USER, 99L, TAB)).isEmpty();
-
-        ConnectorAction action = mock(ConnectorAction.class);
-        when(actions.findByDedupeKey(anyString())).thenReturn(Optional.of(action));
-        assertThat(requester.entryCard(USER, 99L, TAB)).contains(SimpleAuthRequests.CLOSED);
-
-        when(action.handoff()).thenReturn(mock(ActionHandoff.class));
-        assertThat(requester.entryCard(USER, 99L, TAB)).contains(SimpleAuthRequests.REQUESTED);
-    }
-
-
-    @Test
-    @DisplayName("화면에 카드가 받지 못하는 칸이 있으면 줄을 적지 않고 원격 화면의 로그인 카드로 넘긴다")
-    void handsOverToRemoteScreen() {
-        when(screens.judge(browser(7L), TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, "example.com", "unexpected_password"));
-        when(logins.requestLogin(USER, 99L, TAB, "안내")).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
+    @DisplayName("화면에 카드가 받지 못하는 칸이 있으면 줄을 적지 않고 그 까닭을 비서에게 준다")
+    void tellsWhyScreenIsUnsupported() {
+        when(screens.judge(browser(7L), TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.UNSUPPORTED, null, "example.com", "unexpected_password"));
 
         var result = requester.request(USER, 99L, TAB, REQUEST, "안내", false);
-        assertThat(result.status()).isEqualTo(SimpleAuthRequests.REMOTE);
+        assertThat(result.status()).isEqualTo(SimpleAuthRequests.UNSUPPORTED);
         assertThat(result.reason()).isEqualTo("unexpected_password");
 
         verify(transactions, never()).execute(any());
@@ -192,22 +150,25 @@ class BrowserSimpleAuthRequesterTest {
 
 
     @Test
-    @DisplayName("앞 요청이 갔는지 모르는 사이트를 원격 화면으로 넘기면 카드에 휴대폰을 먼저 확인하라고 보이고 보낸 때를 알리며, 정리됐다고 했으면 비서의 글을 그대로 보인다")
-    void asksToCheckPhoneOnRemoteScreen() {
-        Instant sentAt = Instant.parse("2026-12-25T01:00:00Z");
-        when(auths.unconfirmedAt(7L, "example.com")).thenReturn(Optional.of(sentAt));
-        when(screens.judge(browser(7L), TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, "example.com", "split_frames"));
-        String checkPhone = "휴대폰에 온 인증 요청이 없는지 먼저 확인하고 새로 요청해 주세요";
-        when(logins.requestLogin(USER, 99L, TAB, checkPhone)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
-        when(logins.requestLogin(USER, 99L, TAB, "안내")).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
+    @DisplayName("새로 연 창이 아니면 값을 묻거나 넣지 않고 새 창을 열었다고 알리며, 열지 못했으면 읽지 못했다고 한다")
+    void reopensBeforeAskingValues() {
+        when(auths.prepare(browser(7L), TAB, "example.com")).thenReturn(SimpleAuthWindow.REOPENED, SimpleAuthWindow.FAILED);
 
-        assertThat(requester.request(USER, 99L, TAB, REQUEST, "안내", false)).isEqualTo(new SimpleAuthResult(SimpleAuthRequests.REMOTE, "split_frames", sentAt));
-        assertThat(requester.openEntry(USER, 99L, TAB, "example.com", "안내", false).previousAt()).as("여는 항목을 누르지 못함").isEqualTo(sentAt);
-        verify(logins, never()).requestLogin(USER, 99L, TAB, "안내");
-        assertThat(HandoffGuides.clean(checkPhone)).as("카드에서 잘리지 않는다").contains(checkPhone);
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).isEqualTo("reopened");
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).isEqualTo(SimpleAuthRequests.UNREADABLE);
 
-        assertThat(requester.request(USER, 99L, TAB, REQUEST, "안내", true).previousAt()).as("정리됐다고 함").isNull();
-        verify(logins).requestLogin(USER, 99L, TAB, "안내");
+        verify(transactions, never()).execute(any());
+        verify(auths, never()).auto(any(), any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("넣는 사이 화면이 바뀌었으면 요청했다고 적지 않고 비서가 화면을 다시 읽게 한다")
+    void asksToReadAgainWhenNotFilled() {
+        when(auths.auto(any(), any(), any(), any(), any(), any())).thenReturn(SimpleAuthAuto.NOT_FILLED);
+
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).isEqualTo(SimpleAuthRequests.INVALID);
+        verify(conversations, never()).post(any(), anyString());
     }
 
 
@@ -234,7 +195,6 @@ class BrowserSimpleAuthRequesterTest {
         assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).isEqualTo(SimpleAuthRequests.BLOCKED);
 
         verify(transactions, never()).execute(any());
-        verify(logins, never()).requestLogin(any(), any(), any(), any());
     }
 
 
@@ -266,7 +226,7 @@ class BrowserSimpleAuthRequesterTest {
         assertThat(statusAt(Step.EXPIRED, "unsure")).isEqualTo("approval_unconfirmed_ended");
         assertThat(statusAt(Step.EXPIRED, "expired")).isEqualTo("approval_expired");
         assertThat(statusAt(Step.DONE, "saved")).isEqualTo("simple_auth_ended");
-        assertThat(statusAt(Step.SCREEN, null)).isEqualTo("remote_screen");
+        assertThat(statusAt(Step.SCREEN, null)).isEqualTo("simple_auth_ended");
 
         verify(auths, never()).auto(any(), any(), any(), any(), any(), any());
     }
@@ -395,7 +355,7 @@ class BrowserSimpleAuthRequesterTest {
 
         SimpleAuthPlan.Radio gender = new SimpleAuthPlan.Radio("r0123456789ab", "성별 남 여 → 여");
         when(auths.offered(7L, "example.com", List.of("r0123456789ab"))).thenReturn(List.of(gender));
-        SimpleAuthRequest accepted = new SimpleAuthRequest(REQUEST.apps(), REQUEST.fields(), REQUEST.submit(), REQUEST.entry(), List.of(), List.of("r0123456789ab"));
+        SimpleAuthRequest accepted = new SimpleAuthRequest(REQUEST.apps(), REQUEST.fields(), REQUEST.submit(), REQUEST.chosen(), List.of(), List.of("r0123456789ab"));
         when(screens.judge(any(), eq(TAB), eq(accepted))).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, PLAN, "example.com", null));
         requester.request(USER, 99L, TAB, accepted, null, false);
         verify(auths).auto(browser(7L), handoff, "example.com", PLAN.withRadios(List.of(gender)), TAB, 99L);

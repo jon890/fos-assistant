@@ -329,6 +329,10 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         Long conversationId, Long userId, ActionStatus status);
 
 
+    /** 그 대화에 만든 승인 줄의 수다. 상태는 승인 줄에만 있어, 승인 없이 지나가거나 막힌 호출의 줄은 세지 않는다. */
+    long countByConversationIdAndUserIdAndStatusIsNotNull(Long conversationId, Long userId);
+
+
     /** 그 대화에서 그 상태이고 주인이 아직 확인하지 않은 줄이다. 확인하지 않은 {@code UNKNOWN} 을 늘 카드로 그리려고 읽는다. */
     List<ConnectorAction> findByConversationIdAndUserIdAndStatusAndAcknowledgedAtIsNullOrderByIdAsc(
         Long conversationId, Long userId, ActionStatus status);
@@ -455,8 +459,8 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
 
     /**
-     * 결과를 다시 자동 turn 으로 전하게 전한 표시를 비운다. 다시 로그인하는 동안 기다림을 전하지 않으려고 둔 표시를 카드로 넘기거나 기다림을 끝낼 때 쓴다
-     * (docs/features/browser/in-chat-login/design.md 의 「PR3 승인한 주문서 채우기」). 부르는 쪽의 트랜잭션 안에서 엔티티를 바꾼 뒤에 부른다.
+     * 결과를 다시 자동 turn 으로 전하게 전한 표시를 비운다. 로그인을 비서에게 넘길지 정하는 동안 둔 표시를 카드로 넘기거나 기다림을 끝낼 때 쓴다
+     * (docs/features/browser/assistant-login/design.md 의 "다른 입구"). 부르는 쪽의 트랜잭션 안에서 엔티티를 바꾼 뒤에 부른다.
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update ConnectorAction a set a.resultDeliveredAt = null where a.id = :id")

@@ -55,30 +55,6 @@ export const pagePress = ({
       (dom.has(el, "aria-expanded") || dom.tag(el).toLowerCase() === "summary")
     );
   };
-  // 쓰기가 아닌 누르기는 아니지만 읽으려고 누를 수 있는 요소의 종류다. 탭과 선택지 모양, aria-expanded 링크는 tab_like, 그 밖의
-  // 정할 수 없는 단추와 링크(이름 없는 단추, 제자리 링크)는 undecided 다. 쓰기로 정한 요소(켜고 끄는 요소, 눌림 표시 단추, 사람 몫,
-  // 꺼진 요소, 제출 단추)와 free_click 요소에는 붙이지 않는다. 서버가 읽기만 하는 범위에서 넓힌 누르기로 받을지 정한다
-  const clickKindOf = (el, kind, row) => {
-    if (row.free_click || (kind !== "button" && kind !== "link")) return "";
-    // 결제 화면에서는 읽으려고 누르는 요소를 두지 않는다. 읽기만 하는 범위가 돈이 나가는 단추를 누르지 않게 하는 구조 경계다
-    if (paymentScreen) return "";
-    if (
-      row.human_only ||
-      row.disabled ||
-      row.toggle ||
-      dom.has(el, "aria-pressed") ||
-      submitsForm(el)
-    )
-      return "";
-    const role = roleOf(el);
-    if (
-      role === "option" ||
-      role === "tab" ||
-      (kind === "link" && el.hasAttribute("aria-expanded"))
-    )
-      return "tab_like";
-    return "undecided";
-  };
   // 기존 결제 확정과 금융 거래는 일반 주문 준비로 열지 않는다.
   const reserved =
     /결제|송금|이체|매수|매도|주식|매매|충전|주문\s*(확정|제출)|\bpay(?:ment|now)?\b|place\s*order|\bsell\b|\btrade\b/i;
@@ -99,7 +75,6 @@ export const pagePress = ({
     const search = searchInput(form);
     // 읽기 전용 누르기의 범위는 서버가 정한다. 승인한 양식은 이 분류로 권한을 넓히지 않는다.
     const kindOfEffect = () => {
-      if (row.click_kind && !form) return "wide";
       if (row.free_click && !form && tag === "button") return "expand";
       if (dom.has(el, "onclick")) return "blocked";
       if (tag === "a" && row.free_click && !el.hasAttribute("download"))
@@ -219,7 +194,6 @@ export const pagePress = ({
     PURCHASE_HINT,
     reserved,
     freeOf,
-    clickKindOf,
     effectOf,
     orderScreen,
     expanderOf,

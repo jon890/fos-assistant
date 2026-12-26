@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
  * <p>알리지 않는 때는 여기서만 정한다.
  * <ul>
  * <li>대화가 없거나 지워진 줄. 눌러 갈 곳이 없다
- * <li>미뤘다가 내는 알림({@link #announceDeferred})이 이미 나간 넘기기({@link #announced}). 미룬 로그인 알림을 여러 길(다시 로그인 실패, 이어 가기
+ * <li>미뤘다가 내는 알림({@link #announceDeferred})이 이미 나간 넘기기({@link #announced}). 미룬 로그인 알림을 여러 길(비서에게 넘기지 못함, 이어 가기
  * 실패, 기동 점검)이 낼 수 있어도 한 건만 남는다. 새로 연 넘기기에는 보지 않는다. 같은 승인 줄이 같은 시각에 넘기기를 바꿔 열면 앞 넘기기의 알림을 새
  * 넘기기의 것으로 세기 때문이다
  * </ul>

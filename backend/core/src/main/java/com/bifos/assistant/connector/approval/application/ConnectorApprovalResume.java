@@ -58,8 +58,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 이어 가는 전이({@code WAITING} 에서 {@code EXECUTING})를 행 잠금 아래에서 한 번만 하므로 멈출 때마다 한
  * 번이다. 실행은 처음 승인과 같은 {@link ConnectorFinancialApproval#run} 이고 ticket 을 새로 낸다.
  *
- * <p>로그인 화면에서 멈춘 기다림은 Control Plane 이 저장한 로그인으로 다시 로그인한 뒤 {@link #resumeRelogged} 로 같은 승인을 이어 간다
- * (docs/features/browser/in-chat-login/design.md 의 「PR3 승인한 주문서 채우기」).
+ * <p>로그인 화면에서 멈춘 기다림은 비서가 저장한 로그인으로 로그인하거나 사용자가 카드에서 로그인한 뒤 이 도구로 같은 승인을 이어 간다
+ * (docs/features/browser/assistant-login/design.md 의 "다른 입구").
  */
 @Slf4j
 @Component

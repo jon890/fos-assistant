@@ -139,7 +139,7 @@ public class SubtaskScheduler {
 
 
     /**
-     * 멈춘 하위 작업의 기다림이 끝났을 때 다시 실행을 청한다(설계 「멈춤과 조용한 이어 가기」). 넘기기 닫기, 다시 로그인, 승인 끝을 아는 {@code connector} 가
+     * 멈춘 하위 작업의 기다림이 끝났을 때 다시 실행을 청한다(설계 「멈춤과 조용한 이어 가기」). 넘기기 닫기, 저장한 로그인을 쓰라는 알림, 승인 끝을 아는 {@code connector} 가
      * 부른다. {@code PAUSED} 인 줄만 다루고, 실행 중에 온 요청은 버린다. 그 실행의 끝은 실행 끝의 전이가 판정한다. 예외는 로그만 남긴다.
      */
     public void requestResume(Long userId, Long subtaskId) {

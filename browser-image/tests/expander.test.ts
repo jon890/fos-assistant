@@ -143,8 +143,8 @@ const GUARDED: [string, string][] = [
     ],
   ),
   [
-    "비밀 칸과 같은 묶음",
-    `<fieldset><input type="password" aria-label="비밀번호">${option("top")}</fieldset>`,
+    "비밀 칸이 든 결제 묶음",
+    `<fieldset><input type="password" aria-label="비밀번호">${option("top")}</fieldset><button>결제하기</button>`,
   ],
 ];
 
@@ -166,7 +166,6 @@ test("번호로 다시 찾기는 사람 몫, 켜짐 상태, 펼침 값, 같은 �
     state: "",
     reason: "",
     free: false,
-    wide: false,
     href: "",
     expanded: "false",
     ...extra,
@@ -265,7 +264,6 @@ test(
         target: seen.target,
         effect: "delegated",
         free: false,
-        wide: false,
         allowHuman: false,
         ...step,
       })),

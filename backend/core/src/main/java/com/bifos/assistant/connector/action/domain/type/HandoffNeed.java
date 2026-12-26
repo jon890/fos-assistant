@@ -48,12 +48,11 @@ public enum HandoffNeed {
         "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.SERVER_TURN, Tab.NOT_NEEDED, Agent.NEVER, Stop.WORK),
     /**
      * 본인 정보를 넣고 인증 앱에서 승인하는 간편인증 화면에서 멈췄다. 비서의 카드 요청을 Control Plane 이 판정해 직접 적는다. 대화의 간편인증 카드가 값을 받아
-     * 새로 연 인증 탭에 넣는다(docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」). 마친 화면은 그 인증 탭에 남으므로
-     * 멈춘 탭이 없어도 이어 가고, 마침 글은 비서가 지금 화면을 다시 읽게 한다.
+     * 비서가 준비한 창에 넣는다(docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」). 그 창은 그대로 남고 마침 글은 비서가 지금 화면을 다시 읽게 한다.
      */
     SIMPLE_AUTH("simple_auth", false, "간편인증이 필요해요",
         "간편인증", Place.WITH_SITE,
-        "간편인증 카드를 마쳤어요. 지금 화면을 다시 읽고 끝났는지 확인해 주세요. 안 끝났으면 다시 요청하지 말고 알려 주고, 끝났으면 멈춘 단계부터 이어서 해 주세요.",
+        "간편인증 화면이 바뀌었거나 사용자가 승인을 마쳤다고 했어요. 끝난 것은 아닐 수 있어요. 지금 화면을 다시 읽고, 아직 승인을 기다리는 화면이면 인증을 새로 요청하지 말고 browser_handoff 에 type identity 로 다시 부탁해 주세요. \"인증 완료\" 나 \"확인\" 단추가 있으면 직접 눌러 마친 뒤 멈춘 단계부터 이어서 해 주세요.",
         AfterDone.SERVER_TURN, Tab.NOT_NEEDED, Agent.NEVER, Stop.WORK),
     /**
      * 주문서까지 채웠고 최종 금액이 승인한 예상 합계 안이다. 결제는 사람이 한다(ADR-20261113 / purchase-checkout). 결제한 뒤 탭을 닫아도 주문 확인을

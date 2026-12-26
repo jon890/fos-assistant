@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.payment.application.dto;
 
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 /**
  * 사람에게 넘긴 화면 하나다.
@@ -14,6 +15,12 @@ public record HandedScreen(Instant at, Instant returnedAt, boolean stopped) {
     /** 승인보다 나중에 돌려받았는가. 같은 때면 어느 쪽이 먼저인지 모르고, 승인 시각을 모르면 앞선 승인일 수 있어 나중으로 본다. */
     public boolean returnedSince(Instant approvedAt) {
         return returnedAt != null && (approvedAt == null || !approvedAt.isAfter(returnedAt));
+    }
+
+
+    /** 사람이 이 화면을 넘겨받은 동안인가. 내역의 시각은 분까지만 보일 수 있어 넘긴 분도 넣는다. */
+    public boolean covers(Instant time) {
+        return !time.isBefore(at.truncatedTo(ChronoUnit.MINUTES)) && (returnedAt == null || !time.isAfter(returnedAt));
     }
 
 

@@ -35,11 +35,6 @@ public record PageRead(
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** 쓰기가 아닌 누르기 링크의 목적지 칸이다. 서버가 옮기기에 쓰고 모델에는 주지 않는다({@link #modelElements()}). */
     public static final String HREF = "href";
-    /**
-     * 넓힌 누르기로 받을 수 있는 요소의 종류 칸이다({@code tab_like}, {@code undecided}). 읽기만 하는 범위의 판정에만 쓰고 모델에는 주지 않는다({@link
-     * #modelElements()}, briefing-personalization 설계 「넓힌 누르기」).
-     */
-    public static final String CLICK_KIND = "click_kind";
     /** 일반 클릭의 역할과 주변 글, 동작 근거다. 서버에서만 같은 대상을 대조한다. */
     public static final String CLICK_KEY = "click_key";
     /** 다른 화면으로 가는 링크의 주소다. 번호와 이름이 같은 링크의 주소가 읽은 때와 달라졌는지 보고, 비서에게 줄 주소를 만드는 데 쓴다. 이 값 그대로는 모델에 주지 않는다. */
@@ -86,7 +81,7 @@ public record PageRead(
 
 
     public List<Map<String, Object>> modelElements() {
-        return modelElements(false, null, Set.of());
+        return modelElements(false, false, Set.of());
     }
 
 
@@ -108,12 +103,6 @@ public record PageRead(
     }
 
 
-    /** 앱에 넣을 코드가 보이는 화면에서 비서가 누를 수 있는 요소들인가. 비밀 칸과 한 묶음이라 잠긴 단추는 사람이 누른다. */
-    public boolean codeClickable(List<String> refs) {
-        return showsCode() && refs.stream().allMatch(ref -> element(ref).filter(row -> !"locked".equals(row.get("effect"))).isPresent());
-    }
-
-
     public boolean hasFieldValues() {
         return elements.stream().anyMatch(row -> row.containsKey("value"));
     }
@@ -129,10 +118,10 @@ public record PageRead(
     }
 
 
-    public List<Map<String, Object>> modelElements(boolean shopping, Predicate<String> writeName, Set<String> allowedFields) {
+    public List<Map<String, Object>> modelElements(boolean shopping, boolean anyClick, Set<String> allowedFields) {
         return elements.stream().map(each -> {
             Map<String, Object> copy = new LinkedHashMap<>(each);
-            if (writeName != null && wideClick(each, writeName)) {
+            if (anyClick && pressed(each)) {
                 copy.put("free_click", true);
             }
             if (shopping && delegatable(each)) {
@@ -143,7 +132,6 @@ public record PageRead(
             copy.remove("delegatable");
             copy.remove("effect");
             copy.remove(HREF);
-            copy.remove(CLICK_KIND);
             copy.remove(CLICK_KEY);
             copy.remove(DESTINATION);
             copy.remove(EXPANDED);
@@ -161,9 +149,10 @@ public record PageRead(
     }
 
 
-    /** 그 요소가 넓힌 누르기로 받는 요소인가. 넓힌 누르기 종류가 있고 이름이 쓰기 이름({@code writeName})이 아니어야 한다. */
-    public static boolean wideClick(Map<String, Object> element, Predicate<String> writeName) {
-        return element.containsKey(CLICK_KIND) && !writeName.test(String.valueOf(element.getOrDefault("label", "")));
+    /** 비서가 {@code browser_page_act} 없이 단추와 링크를 모두 누르는 범위에서 누를 수 있는 요소인가. */
+    private static boolean pressed(Map<String, Object> element) {
+        return ("button".equals(element.get("kind")) || "link".equals(element.get("kind"))) && !Boolean.TRUE.equals(element.get("human_only"))
+            && !Boolean.TRUE.equals(element.get("disabled"));
     }
 
 

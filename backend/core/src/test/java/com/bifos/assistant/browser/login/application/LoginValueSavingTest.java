@@ -5,6 +5,7 @@ import static org.mockito.Mockito.doAnswer;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
@@ -949,7 +950,7 @@ class LoginValueSavingTest {
         assertThat(entry.captured.get()).isNull();
         assertThat(entry.finishedWith()).isEmpty();
         assertThat(cards.save(entry)).isEqualTo(SaveOutcome.SKIPPED);
-        verify(saved, never()).recordValuesUsed(any(), any());
+        verify(saved, never()).signedIn(any(), any(), any(), any(), anyBoolean());
     }
 
 

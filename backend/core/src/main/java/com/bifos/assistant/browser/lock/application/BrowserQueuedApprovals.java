@@ -12,10 +12,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -52,8 +50,6 @@ public class BrowserQueuedApprovals {
     private final Set<Slot> handed = ConcurrentHashMap.newKeySet();
     /** 넘긴 일이 지금 도는 열쇠와 시작한 때다. 그 일 안에서 다시 넘기면 이어서 할 일로 모은다 */
     private final Map<Slot, Instant> handing = new ConcurrentHashMap<>();
-    /** 넘긴 일 안에서 다시 넘긴 일이다. 넘긴 일이 끝난 뒤 같은 스레드에서 차례를 쥔 채 차례로 한다 */
-    private final Map<Slot, Queue<Runnable>> followUps = new ConcurrentHashMap<>();
     /** 같은 승인 열쇠로 들어오는 요청을 차례로 세우는 잠금이다 */
     private final Map<Slot, ReentrantLock> entering = new ConcurrentHashMap<>();
 
@@ -133,7 +129,6 @@ public class BrowserQueuedApprovals {
                 try {
                     task.run();
                 } finally {
-                    runFollowUps(slot);
                     handing.remove(slot);
                     finish(slot);
                 }
@@ -143,52 +138,6 @@ public class BrowserQueuedApprovals {
             handing.remove(slot);
             throw ex;
         }
-    }
-
-
-    /**
-     * 지금 차례를 쥐고 도는 {@code enter} 의 길 안이면 {@link #handOff} 로 남은 일을 넘기고 참이다. 넘긴 일 안에서 부르면 그 일이 끝난 뒤 같은 스레드에서
-     * 이어서 하도록 모으고 참이다. 그 열쇠가 돌지 않으면 아무것도 하지 않고 거짓이다. 승인 실행이 커밋한 뒤 이어서 할 일(저장 로그인으로 다시 로그인한 뒤 이어
-     * 가기)이 차례를 놓지 않게 한다.
-     *
-     * <p>{@code running} 은 {@code enter} 가 실행을 시작할 때 넣고 그 길이 끝나거나 넘긴 일이 끝날 때 빼므로, 참이면 이 열쇠의 길이 지금 차례를 쥐고 있다. 확인과
-     * 넘기기 사이에 그 길이 끝나는 일은 없다. 이 메서드는 그 길의 스레드(커밋 뒤 사건)나 넘긴 일의 스레드에서만 불린다.
-     */
-    public boolean handOffIfRunning(Long userId, String key, String name, Runnable task) {
-        Slot slot = new Slot(userId, key);
-        if (!running.contains(slot)) {
-            return false;
-        }
-        if (handing.containsKey(slot)) {
-            followUps.computeIfAbsent(slot, ignored -> new ConcurrentLinkedQueue<>()).add(task);
-            return true;
-        }
-        if (handed.contains(slot)) {
-            return false;
-        }
-        handOff(userId, key, name, task);
-        return true;
-    }
-
-
-    /** 넘긴 일 안에서 모은 일을 차례로 한다. 하나가 실패해도 나머지를 한다. */
-    private void runFollowUps(Slot slot) {
-        Queue<Runnable> queued = followUps.get(slot);
-        Runnable next;
-        while (queued != null && (next = queued.poll()) != null) {
-            try {
-                next.run();
-            } catch (RuntimeException ex) {
-                log.warn("넘긴 승인 실행의 이어서 할 일이 실패했다 kind={}", ex.getClass().getSimpleName());
-            }
-        }
-        followUps.remove(slot);
-    }
-
-
-    /** 그 승인 열쇠의 길이 차례를 쥐고 도는가. 넘긴 일이 도는 동안도 참이다. */
-    public boolean running(Long userId, String key) {
-        return running.contains(new Slot(userId, key));
     }
 
 

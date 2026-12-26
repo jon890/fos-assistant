@@ -1,12 +1,20 @@
-// 비밀 칸이 든 양식과 그 옆의 키패드를 묶어 잠그고, 인증 화면을 알아본다.
+// 비밀 칸과 그 옆의 키패드를 잠그고, 인증 화면을 알아본다. 비밀 칸이 든 양식은 구매를 맡긴 탭, 결제 조작, 키패드가 있는 화면에서만 통째로 잠근다.
 // 글자로 바뀌어 화면의 격리된 실행 공간에서 돈다. 바깥 모듈의 이름을 쓰지 않고 page-read.ts 가 넘긴 값만 쓴다.
-export const pageSecret = ({ submittableAddress, parts, traits }) => {
+export const pageSecret = ({
+  purchaseAssigned,
+  submittableAddress,
+  parts,
+  traits,
+  keypad,
+}) => {
   const { dom, visible } = parts;
   const { keySelector, kindOf, labelOf, formAction, reasonOf, lockReasonOf } =
     traits;
 
-  // 로그인 양식이 있어도 그 옆의 본문은 그대로 쓴다. form 속성으로 연결된 바깥 단추도 같은 양식으로 본다.
   const protectedGroups = new Set();
+  // 비밀번호나 인증번호 칸이 든 양식과 form 없이 그 옆에 놓은 단추다. 로그인 화면에서는 비서가 이 안의 단추와 체크 칸을 누른다.
+  const secretForms = new Set();
+  let padded = false;
   // 비밀 칸이나 양식 옆에 별도로 뜬 키패드는 숫자와 확인 단추를 한 묶음으로 잠근다.
   const protectKeypad = (area) => {
     if (!area || dom.matches(area, "main,nav,article,aside,[role=navigation]"))
@@ -22,6 +30,7 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
       names.some((name) => /^[0-9]$/.test(name)) ||
       names.filter((name) => !name).length > 1
     ) {
+      padded = true;
       for (const key of keys) protectedGroups.add(key);
     }
   };
@@ -38,7 +47,11 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     if (!lockReasonOf(field, kind, labelOf(field, kind))) continue;
     const form = field.form || field.closest("[role=form],fieldset");
     protectedGroups.add(field);
-    if (form) protectedGroups.add(form);
+    // 카드 칸이 든 양식은 결제 화면으로 읽히지 않아도 통째로 잠근다
+    const held = parts.loginSecret(field, labelOf(field, kind))
+      ? secretForms
+      : protectedGroups;
+    if (form) held.add(form);
     // 비밀 칸이나 양식 하나를 감싼 껍데기를 지나 이웃한 묶음까지만 본다.
     let anchor = form || field;
     for (
@@ -51,8 +64,7 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
       anchor = wrap;
     // form 없이 비밀 칸과 단추를 나란히 놓은 로그인 상자도 있다.
     const next = dom.next(anchor);
-    if (!form && next && dom.matches(next, keySelector))
-      protectedGroups.add(next);
+    if (!form && next && dom.matches(next, keySelector)) held.add(next);
     protectKeypad(dom.previous(anchor));
     protectKeypad(next);
   }
@@ -73,14 +85,18 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
   // 스크립트로 처리하는 양식에는 웹 목적지가 없다. 실제로 이동할 때에는 서비스가 다시 검사한다.
   const protectedAction = (address) =>
     /^https?:/i.test(address) && !submittableAddress(address);
-  const protectedTarget = (el, confirming = false) => {
+  // whole 이면 비밀 칸이 든 양식을 통째로 잠근다. 결제 조작은 화면과 관계없이 그렇게 본다.
+  const protectedTarget = (el, confirming = false, payment = false) => {
+    const whole = payment || purchaseAssigned || padded || keypad.size > 0;
+    const held = (area) =>
+      protectedGroups.has(area) || (whole && secretForms.has(area));
     const form = dom.get(el, "form");
     if (
       form &&
       ((!confirming &&
         (protectedAction(formAction(form)) ||
           (dom.has(el, "formaction") && protectedAction(el.formAction)))) ||
-        protectedGroups.has(form))
+        held(form))
     )
       return true;
     for (
@@ -88,7 +104,7 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
       area && area !== document.body;
       area = dom.parent(area)
     ) {
-      if (protectedGroups.has(area)) return true;
+      if (held(area)) return true;
     }
     return false;
   };

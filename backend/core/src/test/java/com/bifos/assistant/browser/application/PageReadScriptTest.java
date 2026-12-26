@@ -48,7 +48,7 @@ class PageReadScriptTest {
             """), "example.com", url -> true);
 
         assertThat(read.modelElements().getFirst()).doesNotContainKeys("value", "value_truncated");
-        var elements = read.modelElements(false, null, Set.of("e1", "e2", "e3", "e4"));
+        var elements = read.modelElements(false, false, Set.of("e1", "e2", "e3", "e4"));
         assertThat(elements.getFirst()).containsEntry("value", "작성한 글").containsEntry("value_truncated", true);
         assertThat(elements.get(1)).containsEntry("value_withheld", true).containsEntry("value_present", true)
             .doesNotContainKeys("value", "value_truncated", "human_only");
@@ -85,7 +85,7 @@ class PageReadScriptTest {
                 {"url":"https://example.com/",%s"elements":[{"ref":"e1","kind":"input","value":"보호할 글","value_truncated":true}]}
                 """.formatted(flags)), "example.com", url -> true);
 
-            assertThat(read.modelElements(false, null, Set.of("e1")).getFirst()).doesNotContainKeys("value", "value_truncated");
+            assertThat(read.modelElements(false, false, Set.of("e1")).getFirst()).doesNotContainKeys("value", "value_truncated");
         }
     }
 
@@ -142,7 +142,7 @@ class PageReadScriptTest {
         assertThat(read.target("e2").orElseThrow().expanded()).isNull();
         assertThat(read.target("e3").orElseThrow().expanded()).isNull();
         assertThat(read.modelElements()).noneMatch(row -> row.containsKey("expanded"));
-        assertThat(read.modelElements(true, null, Set.of())).noneMatch(row -> row.containsKey("expanded"));
+        assertThat(read.modelElements(true, false, Set.of())).noneMatch(row -> row.containsKey("expanded"));
     }
 
 

@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import java.util.Arrays;
+import com.bifos.assistant.mcp.browser.domain.LoginResult;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
@@ -127,15 +129,8 @@ public class McpBrowserLoginNeededTool {
                     return notOpened.get();
                 }
             }
-            return tabs.current(caller.browserKey()).map(page -> {
-                if (root != null) {
-                    Optional<Map<String, Object>> outside = scope.onPage(root, caller, page.id(), WebHosts.host(page.url()));
-                    if (outside.isPresent()) {
-                        return outside.get();
-                    }
-                }
-                return briefing ? unattended(caller, root, page.id()) : notifyListed(caller, page.id(), message);
-            }).orElseGet(() -> browserStopped("브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다."));
+            return tabs.current(caller.browserKey())
+                .map(page -> briefing ? unattended(caller, root, page.id()) : notifyListed(caller, page.id(), message)).orElseGet(() -> browserStopped("브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다."));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
                 return access.humanHeld(caller, "로그인 카드를 띄우지 않았다");
@@ -173,7 +168,7 @@ public class McpBrowserLoginNeededTool {
         if (!https(url)) {
             return failure("not_https", "https 가 아닌 주소라 로그인 카드를 띄우지 않았다. " + ASK_USER);
         }
-        Optional<Map<String, Object>> oauth = LoginScreenGuard.oauth(url, resources);
+        Optional<Map<String, Object>> oauth = LoginBoundary.oauth(url, resources);
         if (oauth.isPresent()) {
             return oauth.get();
         }
@@ -260,7 +255,7 @@ public class McpBrowserLoginNeededTool {
         }
         String host = WebHosts.host(account);
         if (!https(account) || !site.equals(LoginSites.site(host).orElse(host))
-            || LoginScreenGuard.oauth(account, resources).isPresent()) {
+            || LoginBoundary.oauth(account, resources).isPresent()) {
             log.info("browser login account check skipped reason=outside site={}", site);
             return Optional.empty();
         }
@@ -539,6 +534,8 @@ public class McpBrowserLoginNeededTool {
         properties.put(ACCOUNT, Map.of("type", "string", "maxLength", McpBrowserTabTools.MAX_URL, "description",
             "url 과 함께 쓰는 선택 인자다. 맡은 일에 필요한 그 사이트의 계정 화면 https 주소(주문 내역, 장바구니, 내 정보)를 넣는다. 서버가 로그인 주소보다 먼저 "
                 + "사용자 브라우저의 로그인 상태로 이 화면을 열어, 이미 로그인돼 있으면 카드 없이 already_logged_in 을 돌려준다."));
+        properties.put(LoginResult.ARGUMENT, Map.of("type", "string", "enum", Arrays.stream(LoginResult.values()).map(LoginResult::code).toList(), "description",
+            "바로 앞에 저장한 로그인을 넣었고 사이트가 아이디나 비밀번호가 틀렸다고 했을 때만 rejected 로 준다. 휴대폰 승인이나 인증번호를 묻는 화면이면 주지 않는다."));
         schema.put("properties", properties);
         return Map.of("name", NAME, "description",
             "로그인이 필요한 일을 맡으면 그 사이트 화면을 열기 전에 url 에 그 사이트의 로그인 주소를 넣어 부른다. 저장한 로그인이 있으면 saved_login 이고 카드가 없으니 browser_secret_fill 로 직접 로그인한다. "

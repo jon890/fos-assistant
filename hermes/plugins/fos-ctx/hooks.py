@@ -23,8 +23,8 @@ from .context import (
 )
 from .found_links import TOOLS as FOUND_LINK_TOOLS, report as report_found_links
 from .handoff import LOGIN_CARD as HANDOFF_LOGIN_CARD
-from .handoff import LOGIN_CARD_RESULT, RELOGGED_RESULT, report_handoff
-from .handoff import RELOGGED as HANDOFF_RELOGGED
+from .handoff import LOGIN_CARD_RESULT, LOGIN_NEEDED_RESULT, report_handoff
+from .handoff import LOGIN_NEEDED as HANDOFF_LOGIN_NEEDED
 from .generated_image import TOOL as IMAGE_TOOL, _failed as image_upload_failed, publish as publish_image, strip_title
 from .image_source import (
     FAILED as SOURCE_FAILED, found_links_for as source_found_links_for, links_for as source_links_for,
@@ -349,9 +349,9 @@ def transform_tool_result(tool_name="", result=None, session_id="", tool_call_id
             return None
         # 사람에게 화면을 넘긴 결과면 Control Plane 에 알린다. 알리지 못해도 결과는 그대로 간다.
         reported = report_handoff(tool_name, result, session_id, tool_call_id)
-        if reported == HANDOFF_RELOGGED:
-            # Control Plane 이 저장한 로그인으로 다시 로그인했다. 격리 profile 도 정해 둔 글로 바꾸고 감싸지 않는다
-            return RELOGGED_RESULT
+        if reported == HANDOFF_LOGIN_NEEDED:
+            # 비서가 저장한 로그인으로 로그인할 수 있다. 격리 profile 도 정해 둔 글로 바꾸고 감싸지 않는다
+            return LOGIN_NEEDED_RESULT
         if reported == HANDOFF_LOGIN_CARD:
             # 대화에 로그인 카드가 떴다. 플러그인 글의 「내 브라우저」 안내 대신 카드를 가리키는 글로 바꾸고 감싸지 않는다
             return LOGIN_CARD_RESULT

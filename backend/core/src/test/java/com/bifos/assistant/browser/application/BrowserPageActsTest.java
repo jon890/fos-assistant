@@ -217,8 +217,8 @@ class BrowserPageActsTest {
         assertThat(sent.documentUrl()).isEqualTo(URL);
         assertThat(sent.document()).isEqualTo(DOCUMENT);
         assertThat(sent.steps()).extracting(ActStep::action).containsExactly("type", "click", "type");
-        assertThat(sent.steps().get(0)).isEqualTo(new ActStep("type", new ActTarget("e1", "input", "이름", false, "", null), "홍길동", null, null, false, false, false, "approved"));
-        assertThat(sent.steps().get(1)).isEqualTo(new ActStep("click", new ActTarget("e2", "button", "다음", false, "", null), null, null, null, false, false, false, "approved"));
+        assertThat(sent.steps().get(0)).isEqualTo(new ActStep("type", new ActTarget("e1", "input", "이름", false, "", null), "홍길동", null, null, false, false, "approved"));
+        assertThat(sent.steps().get(1)).isEqualTo(new ActStep("click", new ActTarget("e2", "button", "다음", false, "", null), null, null, null, false, false, "approved"));
         assertThat(heldDuring).isTrue();
         assertThat(agentTabs.held(11L, "T1")).isFalse();
     }
@@ -252,7 +252,7 @@ class BrowserPageActsTest {
         assertThat(result.status()).isEqualTo(PageActStatus.DONE);
         List<ActStep> steps = service.acts.getFirst().steps();
         assertThat(steps.get(0).target().state()).isEqualTo(false);
-        assertThat(steps.get(1)).isEqualTo(new ActStep("select", new ActTarget("e2", "select", "시작 연도", false, "", null), null, "2025", null, false, false, false, "approved"));
+        assertThat(steps.get(1)).isEqualTo(new ActStep("select", new ActTarget("e2", "select", "시작 연도", false, "", null), null, "2025", null, false, false, "approved"));
         assertThat(steps.get(2).target().state()).isEqualTo("unknown");
     }
 
@@ -766,7 +766,7 @@ class BrowserPageActsTest {
         assertThat(click("e1")).isEqualTo(new PageClick(PageClick.Status.CLICKED, "booking.example.com"));
         assertThat(service.calls).containsExactly("screen.read", "screen.act");
         assertThat(service.acts.getFirst().steps()).containsExactly(new ActStep("goto", new ActTarget("e1", "link", "다음 쪽", false, "", null), null, null,
-            "https://booking.example.com/apply?page=2", true, false, false, "link:test"));
+            "https://booking.example.com/apply?page=2", true, false, "link:test"));
         assertThat(heldDuring).isTrue();
         assertThat(agentTabs.held(11L, "T1")).isFalse();
         assertThat(logged).as("승인 없는 누르기는 쓰기가 아니라 줄을 남기지 않는다").isEmpty();
@@ -774,7 +774,7 @@ class BrowserPageActsTest {
         cdp.pages.set(0, new CdpTarget("T1", "신청서", URL));
         assertThat(click("e2").status()).isEqualTo(PageClick.Status.CLICKED);
         assertThat(service.acts.get(1).steps()).containsExactly(new ActStep("click", new ActTarget("e2", "button", "더 보기", false, "", null), null, null, null,
-            true, false, false, "expand:test"));
+            true, false, "expand:test"));
     }
 
 
@@ -804,68 +804,26 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("넓힌 누르기는 탭 모양과 정할 수 없는 단추를 넓힌 표시와 함께 누르고, 쓰기 이름 단추와 종류가 없는 단추, 켜고 끄는 요소는 받지 않는다")
-    void wideClickAcceptsTabLikeAndUndecidedButNotWrites() {
+    @DisplayName("보기만 하는 실행의 누르기는 비서가 고른 단추와 링크를 이름과 종류로 거절하지 않고 누르며, 사람 몫 요소와 맡는 사이트로 가는 링크만 받지 않는다")
+    void readOnlyRunClicksWhatAssistantPicked() {
         show("""
-            [{"ref":"e1","kind":"button","label":"다음 달","effect":"wide:test","click_kind":"undecided"},
-            {"ref":"e2","kind":"button","label":"주간","effect":"wide:test","click_kind":"tab_like"},
-            {"ref":"e3","kind":"button","label":"일정 삭제","effect":"wide:test","click_kind":"undecided"},
-            {"ref":"e4","kind":"button","effect":"blocked","label":"검색"},
-            {"ref":"e5","kind":"input","effect":"blocked","label":"알림","toggle":true,"checked":false}]""");
+            [{"ref":"e1","kind":"button","label":"다음 달","effect":"blocked"},
+            {"ref":"e2","kind":"button","label":"저장한 글 보기","effect":"blocked"},
+            {"ref":"e3","kind":"button","label":"비밀번호","effect":"blocked","human_only":true,"reason":"secret"},
+            {"ref":"e4","kind":"link","label":"맡는 사이트","href":"https://other.example.org/menu","effect":"blocked"}]""");
+        Predicate<String> owned = url -> url.contains("other.example.org");
 
-        assertThat(acts.click(browser(OWNER), unread(), "e1", url -> false, false).status()).as("범위 밖의 누르기는 지금 그대로다").isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(acts.click(browser(OWNER), unread(), "e1", owned, false).status()).as("보통 실행은 browser_page_act 로 한다").isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(acts.click(browser(OWNER), unread(), "e3", owned, true).status()).isEqualTo(PageClick.Status.HUMAN_ONLY);
+        assertThat(acts.click(browser(OWNER), unread(), "e4", owned, true).status()).isEqualTo(PageClick.Status.OWNED_SITE);
         assertThat(service.count("screen.act")).isZero();
 
-        assertThat(acts.click(browser(OWNER), unread(), "e1", url -> false, true).status()).isEqualTo(PageClick.Status.CLICKED);
-        assertThat(acts.click(browser(OWNER), unread(), "e2", url -> false, true).status()).isEqualTo(PageClick.Status.CLICKED);
-        assertThat(acts.click(browser(OWNER), unread(), "e3", url -> false, true).status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
-        assertThat(acts.click(browser(OWNER), unread(), "e4", url -> false, true).status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
-        assertThat(acts.click(browser(OWNER), unread(), "e5", url -> false, true).status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(acts.click(browser(OWNER), unread(), "e1", owned, true).status()).isEqualTo(PageClick.Status.CLICKED);
+        assertThat(acts.click(browser(OWNER), unread(), "e2", owned, true).status()).isEqualTo(PageClick.Status.CLICKED);
         assertThat(service.acts).hasSize(2).allSatisfy(act -> assertThat(act.steps()).singleElement().satisfies(step -> {
             assertThat(step.action()).isEqualTo("click");
-            assertThat(step.free()).isTrue();
-            assertThat(step.wide()).as("서비스가 넓힌 종류로 다시 확인하게 하는 표시").isTrue();
+            assertThat(step.effect()).isEqualTo("write");
         }));
-    }
-
-
-    @Test
-    @DisplayName("넓힌 누르기의 탭 모양 링크가 다른 문서로 가면 목적지가 맡는 사이트 판정을 지나야 누르고, 같은 문서 안의 자리 옮기기 링크는 그대로 누른다")
-    void wideClickJudgesLinkDestination() {
-        show("""
-            [{"ref":"e1","kind":"link","label":"링크 메뉴","href":"https://other.example.org/menu","effect":"wide:test","click_kind":"tab_like"},
-            {"ref":"e2","kind":"link","label":"주간","href":"https://booking.example.com/week","effect":"wide:test","click_kind":"tab_like"},
-            {"ref":"e3","kind":"link","label":"위로","href":"https://booking.example.com/apply#top","effect":"wide:test","click_kind":"undecided"}]""");
-        List<String> judged = new ArrayList<>();
-        Predicate<String> outside = url -> {
-            judged.add(url);
-            return url.contains("other.example.org");
-        };
-
-        assertThat(acts.click(browser(OWNER), unread(), "e1", outside, true).status()).as("밖으로 가는 탭 모양 링크").isEqualTo(PageClick.Status.OWNED_SITE);
-        assertThat(service.count("screen.act")).isZero();
-        assertThat(judged).contains("https://other.example.org/menu");
-
-        assertThat(acts.click(browser(OWNER), unread(), "e2", outside, true).status()).isEqualTo(PageClick.Status.CLICKED);
-        assertThat(judged).contains("https://booking.example.com/week");
-        assertThat(acts.click(browser(OWNER), unread(), "e3", outside, true).status()).isEqualTo(PageClick.Status.CLICKED);
-        assertThat(judged).as("같은 문서의 조각 링크는 목적지 판정을 거치지 않는다").noneMatch(url -> url.contains("#top"));
-        assertThat(service.acts).hasSize(2).as("넓힌 누르기는 링크도 옮기지 않고 요소를 누른다")
-            .allSatisfy(act -> assertThat(act.steps()).extracting(ActStep::action).containsExactly("click"));
-    }
-
-
-    @Test
-    @DisplayName("이름이 상한에 닿았거나 두 칸 글자 때문에 한 칸 앞에서 잘렸을 수 있는 단추는 넓힌 누르기로 받지 않는다")
-    void wideClickRefusesClippedNames() {
-        show("[{\"ref\":\"e1\",\"kind\":\"button\",\"effect\":\"wide:test\",\"label\":\"" + "다".repeat(78) + "😀" + "\",\"click_kind\":\"undecided\"},"
-            + "{\"ref\":\"e2\",\"kind\":\"button\",\"effect\":\"wide:test\",\"label\":\"" + "다".repeat(79) + "\",\"click_kind\":\"undecided\"},"
-            + "{\"ref\":\"e3\",\"kind\":\"button\",\"effect\":\"wide:test\",\"label\":\"" + "다".repeat(78) + "\",\"click_kind\":\"undecided\"}]");
-
-        assertThat(acts.click(browser(OWNER), unread(), "e1", url -> false, true).status()).as("UTF-16 길이 80").isEqualTo(PageClick.Status.WRITE_REQUIRED);
-        assertThat(acts.click(browser(OWNER), unread(), "e2", url -> false, true).status()).as("79자 뒤의 두 칸 글자에서 잘린 이름일 수 있다")
-            .isEqualTo(PageClick.Status.WRITE_REQUIRED);
-        assertThat(acts.click(browser(OWNER), unread(), "e3", url -> false, true).status()).as("길이 78").isEqualTo(PageClick.Status.CLICKED);
     }
 
 
@@ -1143,7 +1101,7 @@ class BrowserPageActsTest {
         assertThat(acts.prepareCheckout(browser(OWNER), unread(), screen, steps, false, URL, List.of(checkout), LOG))
             .isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1"));
         assertThat(service.acts.getFirst().steps()).containsExactly(
-            new ActStep("goto", new ActTarget("e1", "link", "주문서 열기", false, "", null), null, null, checkout + "sheet", true, false, false, "checkout:test"));
+            new ActStep("goto", new ActTarget("e1", "link", "주문서 열기", false, "", null), null, null, checkout + "sheet", true, false, "checkout:test"));
     }
 
 
@@ -1169,7 +1127,7 @@ class BrowserPageActsTest {
         // 읽기 식은 구매하기, 바로구매 같은 이름으로 사람 몫을 정하지 않는다(사용자 결정 2026-12-15)
         String elements = """
             [{"ref":"e1","kind":"button","label":"구매하기","effect":"blocked","delegatable":true},
-             {"ref":"e2","kind":"link","label":"바로구매","href":"https://booking.example.com/checkout","click_kind":"undecided","effect":"blocked","delegatable":true},
+             {"ref":"e2","kind":"link","label":"바로구매","href":"https://booking.example.com/checkout","effect":"blocked","delegatable":true},
              {"ref":"e4","kind":"select","label":"색상","options":["라벤더"],"effect":"option:test","delegatable":true},
              {"ref":"e5","kind":"input","input_type":"number","label":"수량","effect":"quantity:test","delegatable":true}]""";
         show(elements);
@@ -1248,7 +1206,7 @@ class BrowserPageActsTest {
     void clicksActionLinksAndNavigatesReadOnlyLinks() {
         // 스크립트 링크는 읽기 식이 실행할 코드를 주소로 내보내지 않는다.
         String form = """
-            [{"ref":"e1","kind":"link","label":"저장","href":"https://booking.example.com/apply#","click_kind":"undecided","effect":"wide:form"},
+            [{"ref":"e1","kind":"link","label":"저장","href":"https://booking.example.com/apply#","effect":"blocked"},
              {"ref":"e2","kind":"link","label":"글쓰기","effect":"blocked"},
              {"ref":"e3","kind":"link","label":"삭제","href":"https://booking.example.com/list","free_click":true,"effect":"blocked"},
              {"ref":"e4","kind":"link","label":"목록","href":"https://booking.example.com/list","free_click":true,"effect":"link:read"}]""";

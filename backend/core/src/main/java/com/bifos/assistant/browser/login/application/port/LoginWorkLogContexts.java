@@ -10,7 +10,7 @@ public interface LoginWorkLogContexts {
 
     /**
      * @param userId 꺼낸 사용자
-     * @param executionId 다시 로그인을 부른 실행. 사람이 카드에서 한 꺼내기처럼 실행이 없으면 null 이다
+     * @param executionId 값을 넣은 실행. 사람이 카드에서 한 꺼내기처럼 실행이 없으면 null 이다
      * @return 실행을 찾으면 그 실행의 에이전트와 대화를 채운 맥락, 아니면 사용자만 있는 맥락
      */
     WorkLogContext of(Long userId, Long executionId);

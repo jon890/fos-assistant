@@ -32,8 +32,7 @@ export const pageList = ({
   const { keypad } = keys;
   const { protectedTarget } = secret;
   const { confirms, paymentScreen } = payment;
-  const { PURCHASE_HINT, reserved, freeOf, clickKindOf, effectOf, expanderOf } =
-    press;
+  const { PURCHASE_HINT, reserved, freeOf, effectOf, expanderOf } = press;
   const { sides, beside, aroundOf } = around;
 
   const MAX_ELEMENTS = limits.MAX_ELEMENTS;
@@ -263,7 +262,7 @@ export const pageList = ({
     if (
       (purchaseAssigned ? !locked : !paymentScreen) &&
       !authentication &&
-      !protectedTarget(el, true) &&
+      !protectedTarget(el, true, true) &&
       !row.disabled &&
       !row.readonly &&
       dom.attr(el, "aria-disabled") !== "true" &&
@@ -299,8 +298,6 @@ export const pageList = ({
       row.options = names;
     }
     if (freeOf(el, kind, row)) row.free_click = true;
-    const clickKind = clickKindOf(el, kind, row);
-    if (clickKind && !scriptLink) row.click_kind = clickKind;
     row.effect = effectOf(el, row);
     const expanded = expanderOf(el, kind, row);
     if (expanded !== null) row.expanded = expanded;

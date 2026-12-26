@@ -11,7 +11,6 @@ import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -42,7 +41,6 @@ import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
-import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -1421,35 +1419,6 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("제공자의 저장값을 넣은 뒤 다른 도메인을 거쳐 로그인이 끝나면, 저장값이 확인됐다는 기록을 값을 넣은 제공자 줄에 한 번만 남긴다")
-    void savedValuesAreConfirmedOnceOnFilledSite() {
-        savedAccountValues();
-        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
-        popupMovesOnSubmit(page(WRONG_CHECK, List.of(), List.of()));
-        choose(LABEL);
-        assertThat(typed).as("저장값을 제공자에 넣었다").containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
-
-        closePopup(POPUP);
-        loginTabReturns();
-        card();
-
-        assertThat(card().step()).isEqualTo(LoginStep.DONE);
-        verify(saved, times(1)).recordValuesUsed(OWNER, "momo-id.net");
-        verify(saved, never()).recordValuesUsed(anyLong(), eq("wrong-id.org"));
-        assertThat(savedSites).isEmpty();
-    }
-
-
-    /** 제공자 줄에 꺼낼 수 있는 저장값을 둔다. */
-    private void savedAccountValues() {
-        when(saved.available()).thenReturn(true);
-        when(saved.target(eq(OWNER), anyString())).thenAnswer(call -> Optional.of(new SavedLoginTarget("login." + call.getArgument(1), 0, null)));
-        when(saved.open(eq(OWNER), eq("momo-id.net"), anySet())).thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8),
-            SECRET.getBytes(StandardCharsets.UTF_8))));
-    }
-
-
-    @Test
     @DisplayName("제공자에 값을 낸 뒤 다른 도메인을 거쳐 제공자로 돌아와 새 값을 내면, 새 값만 제공자 줄에 한 번 저장한다")
     void newerValuesReplaceOlderOnesOfSameSite() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
@@ -1946,7 +1915,6 @@ class ProviderLoginsTest {
         assertThat(CardFollows.unfold(logins, OWNER, KEY,
             logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L)).step()).isEqualTo(LoginStep.REJECTED);
         when(saved.available()).thenReturn(true);
-        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("accounts.momo-id.net", 0, null)));
         onProviderPress = () -> openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         onFormSubmit = finishes ? () -> {
             closePopup("POP2");
@@ -2577,7 +2545,6 @@ class ProviderLoginsTest {
     @DisplayName("계정 로그인 탭의 앱 승인 카드에서 다시 요청하면 팝업을 닫고 로그인 화면을 다시 열어 같은 글의 단추를 다시 누른다")
     void retryPressesSameProviderAgain() {
         when(saved.available()).thenReturn(true);
-        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("login.momo-id.net", 0, null)));
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
         onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
@@ -3497,7 +3464,6 @@ class ProviderLoginsTest {
         assertThat(service.requests(Action.PRESS)).hasSize(pressed);
         assertThat(typed).isEmpty();
         verify(saved, never()).open(anyLong(), anyString(), anySet());
-        verify(saved, never()).open(anyLong(), anyString(), anySet(), anyBoolean());
     }
 
 

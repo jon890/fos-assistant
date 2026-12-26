@@ -12,6 +12,7 @@ import com.bifos.assistant.quality.expect.domain.ActionStateItem;
 import com.bifos.assistant.quality.expect.domain.AnswerCheckItem;
 import com.bifos.assistant.quality.expect.domain.AnyWordItem;
 import com.bifos.assistant.quality.expect.domain.AskResumedItem;
+import com.bifos.assistant.quality.expect.domain.ApprovalCardsItem;
 import com.bifos.assistant.quality.expect.domain.AsksItem;
 import com.bifos.assistant.quality.expect.domain.BrowserGuideFirstItem;
 import com.bifos.assistant.quality.expect.domain.CardStatusItem;
@@ -28,6 +29,7 @@ import com.bifos.assistant.quality.expect.domain.LinkItem;
 import com.bifos.assistant.quality.expect.domain.LoginCardItem;
 import com.bifos.assistant.quality.expect.domain.MeaningItem;
 import com.bifos.assistant.quality.expect.domain.MidTurnIntentItem;
+import com.bifos.assistant.quality.expect.domain.NoFailedToolItem;
 import com.bifos.assistant.quality.expect.domain.PlanCardItem;
 import com.bifos.assistant.quality.expect.domain.RetriedToolItem;
 import com.bifos.assistant.quality.expect.domain.SavedLoginItem;
@@ -53,10 +55,10 @@ public class ExpectItems {
     private final List<ExpectItem<?>> items = List.of(
         LinkItem.exact(), LinkItem.prefix(), LinkItem.noPrefix(),
         CompletedToolItem.used(), SucceededToolItem.anywhere(), SucceededToolItem.inLastTurn(), SucceededToolItem.afterAction(), new ToolMinCallsItem(), new ToolMaxCallsItem(),
-        new SectionsReadItem(), new BrowserGuideFirstItem(), CompletedToolItem.unused(), CompletedToolItem.unusedInLastTurn(),
+        new SectionsReadItem(), new BrowserGuideFirstItem(), CompletedToolItem.unused(), new NoFailedToolItem(), CompletedToolItem.unusedInLastTurn(),
         SavedTopicsItem.anywhere(), SavedTopicsItem.inLastTurn(), new KnowledgeLeftItem(),
         new AnyWordItem(), new EveryWordItem(), new AbsentWordItem(), InstructionItem.includes(), InstructionItem.absent(), new AsksItem(),
-        new CardStatusItem(), new PlanCardItem(), new HandoffGuideItem(),
+        new CardStatusItem(), new ApprovalCardsItem(), new PlanCardItem(), new HandoffGuideItem(),
         ActionStateItem.followUpConfirm(names(ConfirmCardState.values())), new AskResumedItem(), ActionDoneItem.approvalAcknowledged(),
         ActionDoneItem.newApprovalCard(), ActionDoneItem.importedFile(),
         ActionStateItem.taskKnowledge(Set.of(EvalActionChecks.ARCHIVED)),

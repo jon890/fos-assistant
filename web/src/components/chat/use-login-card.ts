@@ -183,8 +183,7 @@ export function useLoginCard(
   }, []);
 
   const settled = state?.step === "HUMAN";
-  const relogging = state?.notice === "relogging";
-  // 접힌 카드와 보내는 중에는 읽지 않는다. 다시 로그인하는 중은 아래 따로 읽는다. 서버가 누른 일을 하는 동안(`WORKING`)은 대화를
+  // 접힌 카드와 보내는 중에는 읽지 않는다. 서버가 누른 일을 하는 동안(`WORKING`)은 대화를
   // 새로 열어 카드가 접혀 있어도 화면을 읽는 중처럼 1초마다 읽는다. 원격 화면이 열려 있으면 읽지 않는다. 읽은 끝으로 카드가 닫히면
   // 「다 했어요」 가 받은 값을 저장하지 못한다
   const working = state?.step === "WORKING";
@@ -192,14 +191,13 @@ export function useLoginCard(
     !(expanded || working) ||
     screenOpen ||
     sending ||
-    relogging ||
     !state ||
     state.step === "DONE"
       ? null
       : state.step === "JUDGING" || working
         ? JUDGING_POLL_MS
         : POLL_MS;
-  useStatePolling(conversationId, handoffId, pollMs, relogging, token, accept);
+  useStatePolling(conversationId, handoffId, pollMs, token, accept);
 
   const fields = state?.fields ?? [];
   // 사이트를 모르면 서버가 값을 넣을 사이트와 비교할 수 없다. 카드를 다시 읽어 사이트를 알게 될 때까지 보내지 않는다
@@ -496,14 +494,13 @@ function actionWorking(step: LoginCardState["step"] | undefined) {
 }
 
 /**
- * 펼친 카드가 끝나지 않은 단계면 `pollMs` 마다, 저장한 로그인으로 다시 로그인하는 동안(`relogging`) 2초마다 카드 상태를 다시 읽는다. 읽기를
+ * 펼친 카드가 끝나지 않은 단계면 `pollMs` 마다 카드 상태를 다시 읽는다. 읽기를
  * 시작한 뒤 사람의 요청이 있었으면(`token` 이 바뀌었으면) 그 응답은 버린다(rule-68).
  */
 function useStatePolling(
   conversationId: string,
   handoffId: string,
   pollMs: number | null,
-  relogging: boolean,
   token: () => string,
   accept: (next: LoginCardState, submitted: boolean) => void,
 ) {
@@ -522,22 +519,4 @@ function useStatePolling(
       window.clearInterval(timer);
     };
   }, [accept, conversationId, token, handoffId, pollMs]);
-
-  // 저장한 로그인으로 다시 로그인하는 동안은 끝나기를 되풀이해 읽는다. 실패하면 카드가 그 단계로 바뀌고, 마치면 넘기기가 닫혀 카드가 사라진다
-  useEffect(() => {
-    if (!relogging) return;
-    let alive = true;
-    const timer = window.setInterval(() => {
-      const started = token();
-      void callLoginCard(conversationId, handoffId).then((result) => {
-        if (!alive) return;
-        if (!result.ok) window.clearInterval(timer);
-        else if (started === token()) accept(result.state, false);
-      });
-    }, POLL_MS);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, [accept, conversationId, token, handoffId, relogging]);
 }

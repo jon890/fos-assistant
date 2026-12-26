@@ -675,33 +675,6 @@ test("카드는 서버가 준 단계마다 이름과 색, 안내, 할 수 있는
       },
     },
     {
-      name: "저장한 값으로 다시 로그인하는 동안은 칸 없이 상태만 보인다",
-      state: {
-        ...STATE,
-        site: "",
-        siteName: "",
-        step: "UNKNOWN",
-        fields: [],
-        notice: "relogging",
-      },
-      check: async (card) => {
-        await expect(card.getByRole("status")).toContainText(
-          "다시 로그인하는 중이에요",
-        );
-        await expect(card.getByTestId("login-card-text")).toHaveText(
-          "저장한 로그인 정보로 다시 로그인하고 있어요. 잠시만 기다려 주세요.",
-        );
-        await expect(card.getByRole("textbox")).toHaveCount(0);
-        await expect(
-          card.getByRole("button", { name: "그만할래요" }),
-        ).toBeVisible();
-        // 답 아래의 작은 단추와 카드 맨 아래의 글 단추까지 넓힌 자리가 잘리지 않는다.
-        expect(
-          await touchProblems(page, '[data-testid="assistant-message"]'),
-        ).toEqual([]);
-      },
-    },
-    {
       name: "로그인 화면이 아니면 안내와 큰 화면 열기, 로그인을 마쳤어요를 보인다",
       state: { ...STATE, step: "NOT_LOGIN", fields: [], screen: "primary" },
       check: async (card) => {

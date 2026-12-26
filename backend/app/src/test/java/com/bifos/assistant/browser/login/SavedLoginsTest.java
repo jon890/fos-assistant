@@ -399,10 +399,7 @@ class SavedLoginsTest {
         Long owner = user();
         savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
 
-        assertThat(savedLogins.target(owner, "naver.com")).hasValueSatisfying(target -> {
-            assertThat(target.loginHost()).isEqualTo("nid.naver.com");
-            assertThat(target.recentAttempts()).isZero();
-        });
+        assertThat(savedLogins.valueStatus(owner, "naver.com")).contains(SavedLoginStatus.READY);
         LoginCredentials opened = savedLogins.open(owner, "naver.com", Set.of("username", "password")).orElseThrow();
         assertThat(new String(opened.password(), StandardCharsets.UTF_8)).isEqualTo(PASSWORD);
         assertThat(new String(opened.username(), StandardCharsets.UTF_8)).isEqualTo(USERNAME);
@@ -412,17 +409,18 @@ class SavedLoginsTest {
         assertThat(used.lastUsedAt()).isNotNull();
 
         savedLogins.record(owner, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_UNSURE);
-        assertThat(savedLogins.target(owner, "naver.com")).isPresent();
+        assertThat(savedLogins.valueStatus(owner, "naver.com")).contains(SavedLoginStatus.READY);
         savedLogins.record(owner, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD);
         BrowserSavedLogin recheck = repository.findByUserIdAndSite(owner, "naver.com").orElseThrow();
         assertThat(recheck.status()).isEqualTo(SavedLoginStatus.RECHECK);
-        assertThat(savedLogins.target(owner, "naver.com")).isEmpty();
+        assertThat(savedLogins.open(owner, "naver.com", Set.of("username", "password"))).isEmpty();
         assertThat(kinds(recheck)).contains(SavedLoginEvent.USED, SavedLoginEvent.FAILED);
         assertThat(recheck.history()).doesNotContain(PASSWORD).doesNotContain(USERNAME);
 
         savedLogins.save(owner, "kakao.com", "accounts.kakao.com", credentials(USERNAME, PASSWORD));
         savedLogins.setEnabled(owner, "kakao.com", false);
-        assertThat(savedLogins.target(owner, "kakao.com")).isEmpty();
+        assertThat(savedLogins.valueStatus(owner, "kakao.com")).isEmpty();
+        assertThat(savedLogins.hint(owner, "kakao.com", "turn:1")).as("스위치를 끈 사이트는 비서에게도 알리지 않는다").isEmpty();
         // 줄이 없는 사이트의 기록은 줄을 만들지 않는다
         savedLogins.record(owner, "linkedin.com", SavedLoginEvent.BLOCKED, SavedLoginReason.NOT_LOGIN_PAGE);
         assertThat(savedLogins.exists(owner, "linkedin.com")).isFalse();
@@ -441,7 +439,7 @@ class SavedLoginsTest {
         assertThat(row.status()).isEqualTo(SavedLoginStatus.UNVERIFIED);
         assertThat(savedLogins.list(owner).items()).singleElement().satisfies(item -> assertThat(item.status()).isEqualTo(SavedLoginStatus.UNVERIFIED));
 
-        assertThat(savedLogins.target(owner, "coupang.com")).as("DECISION111: 자동 로그인에 쓴다").isPresent();
+        assertThat(savedLogins.valueStatus(owner, "coupang.com").filter(SavedLoginStatus::usable)).as("DECISION111: 자동 로그인에 쓴다").isPresent();
         LoginCredentials opened = savedLogins.open(owner, "coupang.com", Set.of("username", "password")).orElseThrow();
         assertThat(new String(opened.password(), StandardCharsets.UTF_8)).isEqualTo("new-" + PASSWORD);
 
@@ -457,7 +455,7 @@ class SavedLoginsTest {
         assertThat(savedLogins.usedSince(owner, "coupang.com", used.minusSeconds(1))).as("간편 로그인으로 끝난 로그인도 그 사이트의 성공이다").isTrue();
         assertThat(savedLogins.usedSince(owner, "coupang.com", used.plusSeconds(60))).isFalse();
         assertThat(savedLogins.usedSince(owner, "wanted.co.kr", used.minusSeconds(1))).as("저장한 로그인이 없는 사이트").isFalse();
-        savedLogins.recordValuesUsed(owner, "coupang.com");
+        savedLogins.signedIn(owner, "coupang.com", "turn:1", savedLogins.valuesSavedAt(owner, "coupang.com").orElseThrow(), false);
         assertThat(repository.findByUserIdAndSite(owner, "coupang.com").orElseThrow().status()).as("REQ39: 그 값으로 로그인이 되면 쓸 수 있음")
             .isEqualTo(SavedLoginStatus.READY);
 
@@ -469,8 +467,8 @@ class SavedLoginsTest {
 
 
     @Test
-    @DisplayName("사이트 거부는 확인 안 됨 줄의 상태를 바꾸지 않고, 사람의 다시 시도는 다시 확인 줄도 연다")
-    void siteRejectionAndHumanRetry() {
+    @DisplayName("사이트 거부는 확인 안 됨 줄의 상태를 바꾸지 않고, 틀린 비밀번호로 다시 확인이 된 줄은 열지 않는다")
+    void siteRejectionKeepsStatus() {
         Long owner = user();
         savedLogins.save(owner, "coupang.com", "login.coupang.com", credentials(USERNAME, PASSWORD), SavedLoginStatus.UNVERIFIED);
 
@@ -481,10 +479,32 @@ class SavedLoginsTest {
         assertThat(repository.findByUserIdAndSite(owner, "coupang.com").orElseThrow().status()).isEqualTo(SavedLoginStatus.RECHECK);
 
         assertThat(savedLogins.open(owner, "coupang.com", Set.of("username", "password"))).isEmpty();
-        assertThat(savedLogins.target(owner, "coupang.com")).isEmpty();
-        assertThat(savedLogins.target(owner, "coupang.com", true)).as("사람의 다시 시도는 다시 확인 줄도 연다").isPresent();
-        LoginCredentials opened = savedLogins.open(owner, "coupang.com", Set.of("username", "password"), true).orElseThrow();
-        assertThat(new String(opened.password(), StandardCharsets.UTF_8)).isEqualTo(PASSWORD);
+    }
+
+
+    @Test
+    @DisplayName("비서가 값을 넣은 뒤 결과가 오기 전에 사용자가 값을 바꾸면, 앞 값의 성공이나 거절이 새 값의 상태를 바꾸지 않는다")
+    void resultOfOldValuesDoesNotTouchNewValues() {
+        Long owner = user();
+        savedLogins.save(owner, "example.com", "login.example.com", credentials("old-id", "old-pw"), SavedLoginStatus.UNVERIFIED);
+        Instant filled = savedLogins.valuesSavedAt(owner, "example.com").orElseThrow();
+
+        savedLogins.save(owner, "example.com", "login.example.com", credentials(USERNAME, PASSWORD), SavedLoginStatus.UNVERIFIED);
+        savedLogins.signedIn(owner, "example.com", "turn:1", filled, false);
+        assertThat(savedLogins.valueStatus(owner, "example.com")).as("확인하지 않은 새 값").contains(SavedLoginStatus.UNVERIFIED);
+
+        savedLogins.rejected(owner, "example.com", filled);
+        assertThat(savedLogins.valueStatus(owner, "example.com")).as("거절된 것은 앞 값이다").contains(SavedLoginStatus.UNVERIFIED);
+
+        savedLogins.neededPerson(owner, "example.com");
+        assertThat(savedLogins.hint(owner, "example.com", "turn:2").orElseThrow().neededHuman()).as("지난번에 사람 승인이 필요했다").isTrue();
+        savedLogins.signedIn(owner, "example.com", "turn:2", filled, true);
+        assertThat(savedLogins.hint(owner, "example.com", "turn:3").orElseThrow().neededHuman()).as("사람이 승인해 마쳤으면 남는다").isTrue();
+        savedLogins.signedIn(owner, "example.com", "turn:3", filled, false);
+        assertThat(savedLogins.hint(owner, "example.com", "turn:4").orElseThrow().neededHuman()).as("사람 없이 마치면 지운다").isFalse();
+
+        savedLogins.rejected(owner, "example.com", savedLogins.valuesSavedAt(owner, "example.com").orElseThrow());
+        assertThat(savedLogins.valueStatus(owner, "example.com")).as("새 값을 넣었다가 거절되면 다시 확인").contains(SavedLoginStatus.RECHECK);
     }
 
 
@@ -504,9 +524,10 @@ class SavedLoginsTest {
             assertThat(day.result()).isEqualTo(SavedLoginReason.METHOD);
         });
         assertThat(savedLogins.method(owner, "oliveyoung.co.kr")).contains(KAKAO);
-        assertThat(savedLogins.target(owner, "oliveyoung.co.kr")).hasValueSatisfying(target -> {
-            assertThat(target.method()).isEqualTo(KAKAO);
-            assertThat(target.loginHost()).isEqualTo("www.oliveyoung.co.kr");
+        assertThat(savedLogins.valueStatus(owner, "oliveyoung.co.kr")).isEmpty();
+        assertThat(savedLogins.hint(owner, "oliveyoung.co.kr", "turn:1")).as("값이 없어도 비서가 누를 단추를 안다").hasValueSatisfying(hint -> {
+            assertThat(hint.status()).isNull();
+            assertThat(hint.method()).isEqualTo(KAKAO.label());
         });
         assertThat(savedLogins.open(owner, "oliveyoung.co.kr", Set.of("username"))).isEmpty();
         SavedLoginList list = savedLogins.list(owner);
@@ -587,7 +608,7 @@ class SavedLoginsTest {
         savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO);
 
         assertThat(repository.findByUserIdAndSite(owner, "oliveyoung.co.kr").orElseThrow().status()).isEqualTo(SavedLoginStatus.READY);
-        assertThat(savedLogins.target(owner, "oliveyoung.co.kr")).hasValueSatisfying(target -> assertThat(target.method()).isEqualTo(KAKAO));
+        assertThat(savedLogins.method(owner, "oliveyoung.co.kr")).contains(KAKAO);
     }
 
 
@@ -604,7 +625,7 @@ class SavedLoginsTest {
         assertThat(LoginMethod.parse(row.loginMethod())).contains(KAKAO);
         assertThat(kinds(row)).containsExactly(SavedLoginEvent.SAVED);
         assertThat(savedLogins.method(owner, "oliveyoung.co.kr")).isEmpty();
-        assertThat(savedLogins.target(owner, "oliveyoung.co.kr")).isEmpty();
+        assertThat(savedLogins.hint(owner, "oliveyoung.co.kr", "turn:1")).isEmpty();
         assertThat(savedLogins.list(owner).items()).singleElement().satisfies(item -> {
             assertThat(item.enabled()).isFalse();
             assertThat(item.method()).isEqualTo(KAKAO.forList());
@@ -626,7 +647,7 @@ class SavedLoginsTest {
         savedLogins.save(owner, "kakao.com", "accounts.kakao.com", credentials(USERNAME, PASSWORD));
         savedLogins.setEnabled(owner, "kakao.com", false);
         assertThat(savedLogins.method(owner, "oliveyoung.co.kr")).contains(KAKAO);
-        assertThat(savedLogins.target(owner, "oliveyoung.co.kr")).isPresent();
+        assertThat(savedLogins.hint(owner, "oliveyoung.co.kr", "turn:1")).isPresent();
     }
 
 
@@ -654,7 +675,7 @@ class SavedLoginsTest {
         savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO);
         savedLogins.save(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", credentials(USERNAME, PASSWORD));
         assertThat(savedLogins.method(owner, "oliveyoung.co.kr")).contains(LoginMethod.site());
-        assertThat(savedLogins.target(owner, "oliveyoung.co.kr").orElseThrow().method()).isNull();
+        assertThat(savedLogins.hint(owner, "oliveyoung.co.kr", "turn:1").orElseThrow().method()).isNull();
         savedLogins.delete(owner, "oliveyoung.co.kr");
         BrowserSavedLogin deleted = repository.findByUserIdAndSite(owner, "oliveyoung.co.kr").orElseThrow();
         assertThat(deleted.hasValues()).isFalse();

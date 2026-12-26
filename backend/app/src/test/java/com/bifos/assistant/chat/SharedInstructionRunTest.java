@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -17,6 +18,7 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.instruction.application.InstructionSets;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -34,6 +36,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 관리자가 고친 공통 지침 절이 그 그룹 사용자의 다음 실행에 들고 다른 그룹 실행에는 들지 않는지 본다
@@ -55,6 +58,9 @@ class SharedInstructionRunTest {
 
     @Autowired
     SharedInstructionEditor editor;
+
+    @Autowired
+    InstructionSets sets;
 
     @Autowired
     HermesRunsClient hermes;
@@ -124,6 +130,40 @@ class SharedInstructionRunTest {
         assertThat(received.get(1).instructions()).doesNotContain(ADDED).contains("# 이 서비스의 기능\n\n");
         // 관리자 미리보기는 실행 조립과 같은 함수로 만든 글이라 실행 지침에 그대로 들어 있다(설계 DECISION9)
         assertThat(received.get(0).instructions()).contains(editor.preview(adminA, InstructionScope.CONVERSATION));
+    }
+
+
+    @Test
+    @DisplayName("DB 로 옮긴 절을 저장하면 그 전에 시작한 실행은 앞 글, 다음 실행은 새 글을 받고 두 실행의 기록에 쓴 판이 남는다")
+    void storedSectionReachesTheNextRunAndRecordsItsEdition() {
+        CurrentUser admin = user("shared-c@example.com", "shared-c", groupA);
+        SharedInstructionSection before = editor.section(admin, InstructionSectionKey.CONNECTED_FACTS);
+        int edition = sets.current().edition();
+
+        stub().willReturnInOrder(reply(), reply());
+        chat.send(admin, null, "후보 비교해 줘", "shared-c");
+        editor.save(admin, InstructionSectionKey.CONNECTED_FACTS, before.body() + "\n" + ADDED, before.revision());
+        chat.send(admin, null, "후보 비교해 줘", "shared-c");
+
+        List<HermesRunCommand> received = stub().received();
+        assertThat(received).hasSize(2);
+        assertThat(received.get(0).instructions()).contains("# 선택을 바꿀 사실 알리기\n\n" + before.body() + "\n\n# ").doesNotContain(ADDED);
+        assertThat(received.get(1).instructions()).contains("# 선택을 바꿀 사실 알리기\n\n" + before.body() + "\n" + ADDED + "\n\n# ");
+        assertThat(jdbc.queryForList("SELECT source_ref FROM execution_context_source WHERE source = 'INSTRUCTION_SET' ORDER BY execution_id", String.class))
+            .endsWith("instructions@r" + edition, "instructions@r" + (edition + 1));
+    }
+
+
+    @Test
+    @DisplayName("온전한 지시문 한 벌이 한 번도 없으면 Hermes 를 부르지 않는다")
+    void doesNotStartWithoutCompleteInstructions() {
+        CurrentUser admin = user("shared-d@example.com", "shared-d", groupA);
+        jdbc.update("DELETE FROM memory WHERE collection = 'instructions'");
+        ReflectionTestUtils.setField(sets, "verified", null);
+
+        catchThrowable(() -> chat.send(admin, null, "안녕", "shared-d"));
+
+        assertThat(stub().received()).isEmpty();
     }
 
 

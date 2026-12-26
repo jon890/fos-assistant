@@ -11,7 +11,7 @@ public interface LoginKeepRecords {
 
     /**
      * @param userId 로그인한 사용자
-     * @param originExecutionId 로그인을 넘긴 실행이나 다시 로그인을 부른 실행
+     * @param originExecutionId 로그인을 넘긴 실행이나 저장한 값을 넣은 실행
      * @param sites 켠 사이트의 등록 도메인. 비어 있지 않다
      */
     void kept(Long userId, Long originExecutionId, List<String> sites);

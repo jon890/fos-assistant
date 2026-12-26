@@ -28,6 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -114,33 +115,13 @@ class BrowserQueuedApprovalsTest {
 
 
     @Test
-    @DisplayName("승인 실행 안에서 넘긴 일은 차례를 쥔 채 돌고, 그 일 안에서 다시 넘긴 일은 그 뒤에 같은 차례로 돌며, 모두 끝나야 놓고 실행 밖에서는 넘기지 않는다")
-    void continuesInTurnOnlyFromRunningApproval() throws InterruptedException {
-        CountDownLatch release = new CountDownLatch(1);
-        List<String> order = new CopyOnWriteArrayList<>();
-
-        approvals.enter(USER, ACTION, () -> approvals.handOffIfRunning(USER, ACTION, "test-continue", () -> {
-            boolean queued = approvals.handOffIfRunning(USER, ACTION, "test-nested", () -> order.add("다시 넘긴 일 " + turns.holder(USER).orElse("")));
-            order.add("넘긴 일 " + queued);
-            await(release);
-        }), () -> {
-        });
-
-        assertThat(turns.holder(USER)).as("넘긴 일이 도는 동안 승인 열쇠가 차례를 쥔다").contains(ACTION);
-        release.countDown();
-        tasks.awaitIdle(Duration.ofSeconds(5));
-        assertThat(order).containsExactly("넘긴 일 true", "다시 넘긴 일 " + ACTION);
-        assertThat(turns.holder(USER)).isEmpty();
-        assertThat(approvals.handOffIfRunning(USER, ACTION, "test-outside", () -> {
-        })).isFalse();
-    }
-
-
-    @Test
     @DisplayName("넘긴 일이 15분을 넘겨 돌면 훑기가 차례만 놓아 다른 일이 차례를 받고, 그 일은 끝까지 돈다")
     void sweepReleasesLongHandOff() throws InterruptedException {
         CountDownLatch release = new CountDownLatch(1);
-        approvals.enter(USER, ACTION, () -> approvals.handOffIfRunning(USER, ACTION, "test-long", () -> await(release)), () -> {
+        approvals.enter(USER, ACTION, () -> {
+            approvals.handOff(USER, ACTION, "test-long", () -> await(release));
+            return true;
+        }, () -> {
         });
         assertThat(turns.holder(USER)).contains(ACTION);
 
@@ -231,16 +212,16 @@ class BrowserQueuedApprovalsTest {
             return thread;
         });
         approvals = new BrowserQueuedApprovals(turns, new BrowserTurnSeats(turns), handOffEndsFirst, properties, clock);
-        AtomicReference<Boolean> runningAfterHandOff = new AtomicReference<>();
+        AtomicBoolean handOffEnded = new AtomicBoolean();
+        AtomicReference<Boolean> endedBeforeApproval = new AtomicReference<>();
 
         runQueued("turn:1", () -> {
-            approvals.handOff(USER, ACTION, "test-fast", () -> {
-            });
-            runningAfterHandOff.set(approvals.running(USER, ACTION));
+            approvals.handOff(USER, ACTION, "test-fast", () -> handOffEnded.set(true));
+            endedBeforeApproval.set(handOffEnded.get());
             return true;
         });
 
-        assertThat(runningAfterHandOff).as("승인의 길이 끝나기 전에 넘긴 일이 먼저 끝났다").hasValue(false);
+        assertThat(endedBeforeApproval).as("승인의 길이 끝나기 전에 넘긴 일이 먼저 끝났다").hasValue(true);
         assertThat(turns.holder(USER)).isEmpty();
     }
 

@@ -692,7 +692,7 @@ public class BrowserPurchaseGrant {
 
         /** 어느 칸이 달라졌는지 알리는 이름이다. 요소 번호({@code ref})는 찾은 자리라 비교하지 않는다. */
         private static final List<String> FIELDS = List.of("kind", "label", "href", PageRead.DESTINATION, "toggle", "radio", "checked", "disabled", "readonly", "human_only",
-            "reason", "effect", "delegatable", "free_click", "click_kind", "input_type", "selected", "options", "options_truncated", "expanded");
+            "reason", "effect", "delegatable", "free_click", "input_type", "selected", "options", "options_truncated", "expanded");
         /** 이름이 같아도 이 앞쪽 칸이 다르면 다른 대상이거나 켜짐 상태가 바뀐 것이다. */
         private static final int TARGET_FIELDS = FIELDS.indexOf("disabled");
 

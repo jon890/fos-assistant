@@ -125,16 +125,6 @@ test("로그인 카드 상태는 계약 안의 단계, 칸, 안내, 탭만 받�
     safeLoginCardState({ ...STATE, step: "DONE", notice: "reenter" })?.notice,
     "reenter",
   );
-  assert.equal(
-    safeLoginCardState({
-      ...STATE,
-      step: "UNKNOWN",
-      fields: [],
-      notice: "relogging",
-      tab: null,
-    })?.notice,
-    "relogging",
-  );
   assert.deepEqual(
     safeLoginCardState({ ...STATE, tab: null, notice: "saved" }),
     {
@@ -603,15 +593,6 @@ test("카드 안내는 단계와 직전 결과로 정해 둔 문구다", () => {
   assert.match(
     loginCardText({ ...STATE, step: "DONE", notice: "reenter" }) ?? "",
     /다음에 자동으로 로그인하도록 아이디와 비밀번호를 저장할까요/,
-  );
-  assert.match(
-    loginCardText({
-      ...STATE,
-      step: "UNKNOWN",
-      fields: [],
-      notice: "relogging",
-    }) ?? "",
-    /저장한 로그인 정보로 다시 로그인하고 있어요/,
   );
   assert.equal(
     loginCardText({ ...STATE, step: "JUDGING", fields: [] }),

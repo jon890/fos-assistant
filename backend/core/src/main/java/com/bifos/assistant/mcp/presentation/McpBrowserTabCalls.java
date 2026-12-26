@@ -107,17 +107,19 @@ public class McpBrowserTabCalls {
 
 
     /**
-     * 인자는 선택 {@code message}(문자열)와 선택 {@code url}, {@code account}(문자열, 화면 열기와 같은 길이 상한)이다. null 은 빠진 것과 같다. 문자열이
+     * 인자는 화면 도구와 같은 선택 {@code login_result}, 선택 {@code message}(문자열)와 선택 {@code url}, {@code account}(문자열, 화면 열기와 같은 길이 상한)이다. null 은 빠진 것과 같다. 문자열이
      * 아니거나, 빈 주소이거나, {@code url} 없이 {@code account} 만 있거나, 다른 인자가 있으면 거절한다(in-chat-login 설계 「PR10 저장한 로그인 먼저」 의
      * 도구 인자, 「로그인 알림 앞의 계정 화면 확인」).
      */
-    Map<String, Object> loginNeeded(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (arguments == null || arguments.isNull()) {
-            return response(id, loginNeeded.notify(caller, null, null));
+    Map<String, Object> loginNeeded(McpCaller caller, JsonNode id, JsonNode given) {
+        if (given == null || given.isNull()) {
+            return response(id, loginResults.asked(caller, loginNeeded.notify(caller, null, null)));
         }
-        if (!arguments.isObject()) {
+        Optional<JsonNode> rest = given.isObject() ? withoutLoginResult(caller, given) : Optional.empty();
+        if (rest.isEmpty()) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
+        JsonNode arguments = rest.get();
         JsonNode message = present(arguments.get(McpBrowserLoginNeededTool.MESSAGE));
         JsonNode url = present(arguments.get(McpBrowserLoginNeededTool.URL));
         JsonNode account = present(arguments.get(McpBrowserLoginNeededTool.ACCOUNT));
@@ -126,8 +128,8 @@ public class McpBrowserTabCalls {
         if (!onlyKnown || message != null && !message.isString() || !validUrl(url) || !validUrl(account) || account != null && url == null) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, loginNeeded.notify(caller, message == null ? null : message.asString(), url == null ? null : url.asString().strip(),
-            account == null ? null : account.asString().strip()));
+        return response(id, loginResults.asked(caller, loginNeeded.notify(caller, message == null ? null : message.asString(),
+            url == null ? null : url.asString().strip(), account == null ? null : account.asString().strip())));
     }
 
 

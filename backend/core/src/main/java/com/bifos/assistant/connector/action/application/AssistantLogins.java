@@ -6,7 +6,6 @@ import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginHint;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
-import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.Collections;
@@ -69,8 +68,7 @@ public class AssistantLogins {
             if (work.isEmpty()) {
                 return false;
             }
-            int left = saved.hint(origin.userId(), site, work.get()).filter(hint -> hint.status() != SavedLoginStatus.RECHECK)
-                .map(SavedLoginHint::attemptsLeft).orElse(0);
+            int left = saved.hint(origin.userId(), site, work.get()).map(AssistantLogins::tries).orElse(0);
             if (left <= 0 || !tried && left < SavedLoginHistory.WORK_ATTEMPTS) {
                 return false;
             }
@@ -80,5 +78,14 @@ public class AssistantLogins {
             log.warn("assistant login check failed executionId={} kind={}", origin.id(), ex.getClass().getSimpleName());
             return false;
         }
+    }
+
+
+    /** 더 해 볼 수 있는 횟수다. 기억한 간편 로그인은 비밀번호를 쓰지 않아 넣은 횟수로 세지 않는다. */
+    private static int tries(SavedLoginHint hint) {
+        if (hint.method() != null) {
+            return SavedLoginHistory.WORK_ATTEMPTS;
+        }
+        return hint.status().usable() ? hint.attemptsLeft() : 0;
     }
 }

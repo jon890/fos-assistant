@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fetchGuard } from "../service/entry.ts";
+import { fetchGuard } from "../service/document-guard.ts";
 import { BrowserConnection } from "../service/connection.ts";
 import { desk } from "./dialog-desk.ts";
 import { SHOP, until } from "./live-browser.ts";

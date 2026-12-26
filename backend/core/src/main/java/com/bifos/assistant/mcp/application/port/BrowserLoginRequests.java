@@ -20,7 +20,7 @@ public interface BrowserLoginRequests {
     String SAVED_LOGIN = "saved_login";
     /** 비서가 저장한 로그인을 넣는 방법이다. 카드 대신 이 글을 받는 곳이 함께 쓴다. */
     String USE_SAVED = "이 사이트에 저장한 로그인이 있다. browser_page_read 로 지금 화면을 읽고 browser_secret_fill 로 저장한 값을 넣어 로그인한다. "
-        + "로그인 칸이 없으면 로그인 입구를 눌러 들어간다. 도구 목록에 없으면 tool_search 로 찾는다. "
+        + "로그인 칸이 없으면 로그인 입구를 눌러 들어간다. 읽기 결과의 login 칸에 method 가 있으면 지난번에 쓴 간편 로그인이니, 값을 넣는 대신 그 글의 단추를 눌러 들어간다. 도구 목록에 없으면 tool_search 로 찾는다. "
         + "저장한 값으로 로그인하지 못하거나 사람이 할 단계가 나오면 browser_login_needed 를 url 없이 부른다.";
     /** 비서가 알린 로그인 주소를 연 화면이 로그인 화면이 아니다. 쿠키로 이미 로그인된 화면이다. 줄을 적지 않았고 값을 꺼내지 않았다. */
     String NOT_LOGIN = "not_login";

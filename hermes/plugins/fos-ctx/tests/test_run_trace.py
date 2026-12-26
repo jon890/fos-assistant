@@ -222,7 +222,7 @@ class RunTraceTest(base.PluginFixture):
             ("로그인에서 멈춤", hermes(login), True),
             ("감싼 로그인에서 멈춤", wrap(hermes(login)), True),
             ("로그인 카드 글로 바뀐 결과", self.plugin.handoff.LOGIN_CARD_RESULT, True),
-            ("다시 로그인 글로 바뀐 결과", self.plugin.handoff.RELOGGED_RESULT, True),
+            ("로그인 필요 글로 바뀐 결과", self.plugin.handoff.LOGIN_NEEDED_RESULT, True),
             ("정상 성공", hermes(done), False),
             ("감싼 정상 성공", wrap(hermes(done)), False),
             ("JSON 이 아닌 성공", "합성결과표식", False),

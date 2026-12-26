@@ -205,7 +205,7 @@ public class BrowserSavedLogin {
     }
 
 
-    /** 저장한 줄로 다시 로그인했다. 간편 로그인 방식으로 쓴 때도 여기 오므로 값의 상태는 바꾸지 않는다. */
+    /** 저장한 줄로 로그인했다. 간편 로그인 방식으로 쓴 때도 여기 오므로 값의 상태는 바꾸지 않는다. */
     public void markUsed(Instant now) {
         this.lastUsedAt = now;
     }
@@ -219,7 +219,7 @@ public class BrowserSavedLogin {
     }
 
 
-    /** 비밀번호가 틀렸다는 화면이 확실히 나왔다. 사람이 다시 로그인해 저장할 때까지 다시 로그인에 쓰지 않는다. */
+    /** 비밀번호가 틀렸다는 화면이 확실히 나왔다. 사람이 다시 로그인해 저장할 때까지 쓰지 않는다. */
     public void markRecheck() {
         this.status = SavedLoginStatus.RECHECK;
     }

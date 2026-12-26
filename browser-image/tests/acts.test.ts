@@ -81,7 +81,7 @@ function fakeScreen(
     read: async () => structuredClone(page),
     click: async (command) => {
       did(
-        `click ${command.ref}${command.free ? " free" : ""}${command.wide ? " wide" : ""}${command.allow_human ? " human" : ""}`,
+        `click ${command.ref}${command.free ? " free" : ""}${command.allow_human ? " human" : ""}`,
       );
       return "ok";
     },
@@ -591,72 +591,6 @@ test("예전 허락 표시를 붙여도 결제 단추와 비밀 칸은 조작하
   assert.deepEqual(allowed.calls, []);
 });
 
-test("넓힌 표시가 온 누르기는 요소가 넓힌 누르기 종류일 때만 하고, 넓힌 표시가 없으면 그 요소를 승인 없는 누르기로 받지 않는다", async () => {
-  const elements = [
-    { ref: "e1", kind: "button", label: "다음 달", click_kind: "undecided" },
-    { ref: "e2", kind: "link", label: "주간", click_kind: "tab_like" },
-    { ref: "e3", kind: "button", label: "보내기" },
-    {
-      ref: "e4",
-      kind: "button",
-      label: "알림",
-      click_kind: "undecided",
-      toggle: true,
-      checked: false,
-    },
-    { ref: "e5", kind: "button", label: "월간", click_kind: "other" },
-  ];
-  const click = (ref: string, kind: string, label: string, more: object) =>
-    request([{ action: "click", target: target(ref, kind, label), ...more }]);
-  const wide = fakeScreen(elements);
-  assert.equal(
-    (
-      await run(
-        wide.driver,
-        click("e1", "button", "다음 달", { free: true, wide: true }),
-      )
-    ).done,
-    1,
-  );
-  assert.equal(
-    (
-      await run(
-        wide.driver,
-        click("e2", "link", "주간", { free: true, wide: true }),
-      )
-    ).done,
-    1,
-  );
-  assert.deepEqual(wide.calls, ["click e1 free wide", "click e2 free wide"]);
-  // 옛 Control Plane 처럼 넓힌 표시 없이 오면 지금처럼 막는다
-  const plain = fakeScreen(elements);
-  assert.equal(
-    (await run(plain.driver, click("e1", "button", "다음 달", { free: true })))
-      .stopped,
-    "changed",
-  );
-  // 넓힌 누르기 종류가 없는 요소, 켜고 끄는 요소, 모르는 종류는 넓힌 표시가 와도 막는다
-  for (const [ref, label, state] of [
-    ["e3", "보내기", ""],
-    ["e4", "알림", false],
-    ["e5", "월간", ""],
-  ] as const) {
-    const refused = await run(
-      plain.driver,
-      request([
-        {
-          action: "click",
-          target: { ...target(ref, "button", label), state },
-          free: true,
-          wide: true,
-        },
-      ]),
-    );
-    assert.equal(refused.stopped, "changed", ref);
-  }
-  assert.deepEqual(plain.calls, []);
-});
-
 test("승인 없는 누르기는 free_click 이 그대로일 때만 하고, 링크는 지금 목적지가 받은 주소와 같을 때만 간다", async () => {
   const elements = [
     { ref: "e1", kind: "button", label: "더 보기", free_click: true },
@@ -844,7 +778,6 @@ test("조작 요청은 정한 모양만 받는다", () => {
     [{ ...good, action: "select" }],
     [{ ...good, action: "goto" }],
     [{ ...good, free: "yes" }],
-    [{ ...good, wide: "yes" }],
     [{ ...good, target: { ...good.target, rows: [["e1", "button", "저장"]] } }],
   ]) {
     assert.equal(parseAct(body(steps)), null, JSON.stringify(steps));
@@ -1168,105 +1101,6 @@ test("조작은 Control Plane 이 읽은 창과 지금 화면이 다르거나 �
   assert.deepEqual(calls, []);
 });
 
-const entryBody = (extra: object = {}) => ({
-  actId: "entry-1",
-  tabId: "A",
-  documentUrl: URL_NOW,
-  document: DOCUMENT,
-  site: "example.org",
-  target: target("e1", "button", "간편인증"),
-  ownedSites: [],
-  pluginTabs: [],
-  excludedTabIds: [],
-  busyRootTabIds: { relay: [], login: [] },
-  ...extra,
-});
-const entryScreen = [{ ref: "e1", kind: "button", label: "간편인증" }];
-
-test("여는 항목 누르기는 이동을 끊는 장치와 새 창 감시를 켠 뒤에 누르고, 끈 다음 누른 뒤의 주소를 함께 답한다", async () => {
-  const calls: string[] = [];
-  const service = new ScreenService(fakeWindows(entryScreen, calls));
-  const result = await service.run(
-    "screen.entry",
-    entryBody(),
-    "tool",
-    signal(),
-  );
-  assert.deepEqual(result, {
-    tabId: "A",
-    clicked: true,
-    cut: 0,
-    closed: 0,
-    beforeUrl: URL_NOW,
-    document: DOCUMENT,
-    target: target("e1", "button", "간편인증"),
-    afterUrl: URL_NOW,
-  });
-  assert.deepEqual(calls, [
-    "guard on",
-    "watch",
-    "click",
-    "unwatch",
-    "guard off",
-  ]);
-});
-
-test("여는 항목 누르기는 읽은 창과 지금 화면이 다르거나 쓰는 중인 창이면 아무것도 하지 않고, 멈춤이 먼저 닿았으면 누르지 않는다", async () => {
-  const calls: string[] = [];
-  const service = new ScreenService(fakeWindows(entryScreen, calls));
-  await assert.rejects(
-    service.run("screen.entry", entryBody({ tabId: "B" }), "tool", signal()),
-    { code: "page_changed" },
-  );
-  await assert.rejects(
-    service.run(
-      "screen.entry",
-      entryBody({ excludedTabIds: ["A"] }),
-      "tool",
-      signal(),
-    ),
-    { code: "tab_in_use" },
-  );
-  await assert.rejects(
-    service.run("screen.entry", entryBody({ document: "0" }), "tool", signal()),
-    { code: "page_changed" },
-  );
-  for (const broken of [{ site: undefined }, { actId: undefined }])
-    await assert.rejects(
-      service.run("screen.entry", entryBody(broken), "tool", signal()),
-      { code: "internal" },
-    );
-  await service.run("screen.stop", { actId: "entry-1" }, "tool", signal());
-  const taken = await service.run(
-    "screen.entry",
-    entryBody(),
-    "tool",
-    signal(),
-  );
-  assert.deepEqual([taken.clicked, taken.stopped], [false, "taken"]);
-  assert.deepEqual(calls, []);
-});
-
-test("여는 항목을 누른 뒤 지키는 사이 마감이 오면 장치와 새 창 감시를 끄고 끝낸다", async () => {
-  const calls: string[] = [];
-  const deadline = new AbortController();
-  const service = new ScreenService(
-    fakeWindows(entryScreen, calls, { onClick: () => deadline.abort() }),
-  );
-  await assert.rejects(
-    service.run("screen.entry", entryBody(), "tool", deadline.signal),
-    DeadlineExceeded,
-  );
-  assert.deepEqual(calls.toSorted(), [
-    "click",
-    "drop",
-    "guard off",
-    "guard on",
-    "unwatch",
-    "watch",
-  ]);
-});
-
 test("읽은 뒤 폼 전송 방식이 바뀌거나 모델이 결제 단추를 검색이라고 적어도 누르지 않는다", async () => {
   for (const effect of ["blocked", "search:post", "link:other"]) {
     const screen = fakeScreen([
@@ -1360,8 +1194,7 @@ test("카드로 허락한 일반 입력도 다음 단계 전에 인증 화면이
         ref: "e2",
         kind: "button",
         label: "저장",
-        effect: "wide:button",
-        click_kind: "undecided",
+        effect: "blocked",
       },
     ],
     {
@@ -2020,9 +1853,9 @@ test(
       for (const idx of [5, 6]) {
         const result = await perform([
           step(idx, "click", {
-            free: true,
-            wide: idx === 5,
-            effect: raw.elements[idx].effect,
+            ...(idx === 5
+              ? { effect: "write" }
+              : { free: true, effect: raw.elements[idx].effect }),
           }),
         ]);
         assert.equal(result.done, 1, JSON.stringify(result));
@@ -2042,9 +1875,11 @@ test(
       );
       assert.equal(
         (await perform([step(0, "type", { text: "바뀜" })])).done,
-        0,
+        1,
       );
-      assert.equal(await page.getByLabel("이름").inputValue(), "홍길동");
+      const { elements } = (await driver.read()) as { elements: Element[] };
+      assert.ok(elements.some((each) => each.effect === "locked"));
+      assert.equal(await page.getByLabel("이름").inputValue(), "바뀜");
     } finally {
       await browser.close();
     }
@@ -2135,7 +1970,7 @@ test(
       const { step, perform } = await read();
       assert.equal(
         await perform(
-          step("다음 쪽", "click", { free: true, wide: true }),
+          step("다음 쪽", "click", { effect: "write" }),
           step("더 보기", "click", { free: true }),
         ),
         2,
@@ -2196,8 +2031,8 @@ test(
         const article = await read();
         assert.equal(
           await article.perform(
-            article.step("2", "click", { free: true, wide: true }),
-            article.step("다음 쪽", "click", { free: true, wide: true }),
+            article.step("2", "click", { effect: "write" }),
+            article.step("다음 쪽", "click", { effect: "write" }),
             article.step("펼치기", "click", { free: true }),
             article.step("더 보기", "click", { free: true }),
             article.step("제목", "type", { effect: "approved", text: "초안" }),
@@ -2228,7 +2063,7 @@ test(
           await article.perform(
             article.step("로그인", "click", { effect: "approved" }),
           ),
-          0,
+          1,
         );
       }
       const auth = await read();
@@ -2246,7 +2081,7 @@ test(
         await product.perform(
           product.step("향", "select", { option: "라벤더" }),
           product.step("수량", "type", { text: "2" }),
-          product.step("배송/교환/반품", "click", { free: true, wide: true }),
+          product.step("배송/교환/반품", "click", { effect: "write" }),
           product.step("배송 정보 더보기", "click", { free: true }),
           product.step("쿠폰 받기", "click", { effect: "approved" }),
         ),
@@ -2335,7 +2170,7 @@ test(
         const history = await read();
         assert.equal(
           await history.perform(
-            history.step("다음 쪽", "click", { free: true, wide: true }),
+            history.step("다음 쪽", "click", { effect: "write" }),
           ),
           1,
           destination,
@@ -2677,7 +2512,7 @@ test(
         <label><input type="checkbox" name="home">세대 구성 정보</label>`;
       for (const [field, locked] of [
         ["", false],
-        ['<label>비밀번호<input type="password"></label>', true],
+        ['<label>비밀번호<input type="password"></label>', false],
         ["<label>카드 유효기간<input></label>", true],
       ] as const) {
         await page.setContent(
@@ -2693,7 +2528,7 @@ test(
         for (const [idx, row] of rows.entries())
           assert.equal(
             raw.elements[idx].effect === "locked",
-            locked,
+            locked || row.label === "비밀번호",
             field + " " + row.label,
           );
         for (const row of rows.filter((each) =>
@@ -2808,7 +2643,7 @@ test(
           [false, false, false, false, true],
         );
         const script = rows.find((row) => row.label === "글쓰기")!;
-        assert.equal(script.free || script.wide, false);
+        assert.equal(script.free, false);
         assert.equal(script.href, "");
         const write = async (label: string) => {
           const row = rows.find((row) => row.label === label)!;
@@ -4938,12 +4773,7 @@ test(
         const { seen, rows } = await show(markup);
         const row = rows.find((each) => each.label === label)!;
         // 잠기지 않은 화면에서 만들어지는 누르기 요청이다. 사람 몫 표시를 뺀 대상도 보낸다
-        const wide =
-          'wide:["button","","submit","","",null,null,null,null,null]';
-        for (const extra of [
-          { effect: "approved" },
-          { effect: wide, free: true, wide: true },
-        ]) {
+        for (const extra of [{ effect: "approved" }, { effect: "write" }]) {
           for (const human of [row.human, false]) {
             const step = {
               action: "click",

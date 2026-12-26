@@ -135,13 +135,10 @@ public enum BrowserToolText {
     PURCHASE_CHECKING_NEXT("purchase.checking.next"),
     PURCHASE_WAITING_RETURN_NEXT("purchase.waiting_return.next"),
     PURCHASE_CHECKING_NOTICE("purchase.checking.notice"),
-    LOGIN_SCREEN_MESSAGE("login_screen.message"),
-    LOGIN_SCREEN_SIMPLE_AUTH_MESSAGE("login_screen.simple_auth.message"),
-    LOGIN_SCREEN_NEXT("login_screen.next"),
-    LOGIN_SCREEN_SIMPLE_AUTH_NEXT("login_screen.simple_auth.next"),
-    LOGIN_CHECK_FAILED_MESSAGE("login_check_failed.message"),
-    LOGIN_CHECK_LIMIT_MESSAGE("login_check_limit.message"),
+    LOGIN_CARD_WAITING_MESSAGE("login_card_waiting.message"),
+    LOGIN_CARD_WAITING_NEXT("login_card_waiting.next"),
     LOGIN_SCREEN_OAUTH_MESSAGE("login_screen.oauth.message"),
+    LOGIN_SCREEN_OAUTH_NEXT("login_screen.oauth.next"),
     PLUGIN_SITE_UNAVAILABLE_MESSAGE("plugin_site.unavailable.message"),
     PLUGIN_SITE_CONNECTED_MESSAGE("plugin_site.connected.message", "title"),
     PLUGIN_SITE_CONNECTED_NEXT("plugin_site.connected.next", "title"),
@@ -157,13 +154,7 @@ public enum BrowserToolText {
     SERVICE_TIME_UP_NEXT("service_time_up.next"),
     NOT_OPENED_HERE_MESSAGE("not_opened_here.message"),
     NOT_OPENED_HERE_NEXT("not_opened_here.next"),
-    OUTSIDE_SERVICE_SITE_MESSAGE("outside_service.site.message"),
-    OUTSIDE_SERVICE_SCREEN_MESSAGE("outside_service.screen.message"),
-    OUTSIDE_SERVICE_OUTSIDE_SCREEN_MESSAGE("outside_service.outside_screen.message"),
-    OUTSIDE_SERVICE_LINK_MESSAGE("outside_service.link.message"),
-    OUTSIDE_SERVICE_NEXT("outside_service.next"),
-    BRIEFING_LOGIN_CHECK_FAILED_MESSAGE("briefing.login_check_failed.message"),
-    BRIEFING_LOGIN_CHECK_FAILED_NEXT("briefing.login_check_failed.next");
+    BRIEFING_SIGNED_IN("briefing.signed_in");
 
 
     private final String id;

@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
  * 넘기기가 닫히거나 승인 줄이 바뀌면, 그 줄이 하위 작업 실행의 것일 때 그 하위 작업의 다시 실행을 청한다(docs/features/agent/multi-task-card/design.md
  * 의 「멈춤과 조용한 이어 가기」 의 부르는 곳 표).
  *
- * <p>「다 했어요」, 대화 안 로그인, 저장한 로그인으로 다시 로그인, 승인 끝, 주인의 {@code UNKNOWN} 확인이 모두 커밋 뒤 {@link ConnectorActionChanged}
+ * <p>「다 했어요」, 대화 안 로그인, 저장한 로그인을 쓰라는 알림, 승인 끝, 주인의 {@code UNKNOWN} 확인이 모두 커밋 뒤 {@link ConnectorActionChanged}
  * 를 내므로 여기 한 곳에서 받는다. 상품 고르기 카드가 바뀌어도 카드 번호로 같은 사건을 낸다. 멈춘 줄이 아니면 {@link SubtaskScheduler#requestResume} 이
  * 버린다.
  */

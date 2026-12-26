@@ -11,7 +11,6 @@ import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginList;
-import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -138,23 +137,6 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    /** 값을 풀지 않고 로그인에 쓸 호스트와 기록을 읽는다. */
-    public Optional<SavedLoginTarget> target(Long userId, String site) {
-        return target(userId, site, false);
-    }
-
-
-    /**
-     * {@link #target(Long, String)} 와 같다. {@code humanRetry} 면 사람이 카드에서 누른 다시 시도라 다시 확인인 줄도 연다(설계 「PR11 다시 해 보기」).
-     */
-    public Optional<SavedLoginTarget> target(Long userId, String site, boolean humanRetry) {
-        Instant now = clock.instant();
-        return repository.findByUserIdAndSite(userId, LoginSites.key(site))
-            .filter(row -> humanRetry ? row.enabled() && row.hasValues() : ready(row))
-            .map(row -> new SavedLoginTarget(row.loginHost(), row.readHistory().recentAttempts(now), providerMethod(row).orElse(null), row.hasValues()));
-    }
-
-
     /**
      * {@code since} 뒤에 그 사이트의 저장한 값이 새로 저장, 교체, 삭제됐는가. 값을 풀지 않고 저장 시각과 사이트 기록의 날마다 마지막 시각만 본다.
      * 평가가 저장한 로그인의 변화를 판정할 때 쓴다. 쓰기만 하고 바뀌지 않은 사용 기록과 로그인 방식만 바뀐 기록은 세지 않는다.
@@ -202,18 +184,12 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    /** 그 사이트 줄의 가장 최근 다시 로그인이 사람이 할 단계에서 멈췄는가({@link SavedLoginHistory#lastNeededHuman}). 줄이 없으면 거짓이다. */
-    public boolean lastNeededHuman(Long userId, String site) {
-        return repository.findByUserIdAndSite(userId, LoginSites.key(site)).filter(row -> row.readHistory().lastNeededHuman()).isPresent();
-    }
-
-
     /**
      * 간편 로그인을 마친 사이트의 방식을 기록한다(설계 「PR7 로그인 방식 저장」 의 언제 기록하나). 줄이 없으면 값 없이 방식만 있는 줄을 만들고, 스위치가
      * 꺼진 줄에는 기록하지 않는다(스펙 DECISION59, DECISION60). 같은 제공자(둘 다 제공자 등록 도메인이 있으면 그것, 아니면 단추 글)면 고를 거리와
      * 제공자 등록 도메인만 바꾸고 기록을 더하지 않는다. 단추 글은 기록에 넣지 않는다.
      *
-     * @param loginHost 사이트 로그인 탭의 최상위 호스트. 다시 로그인은 이 호스트의 화면에서만 단추를 누른다
+     * @param loginHost 사이트 로그인 탭의 최상위 호스트. 목록과 카드에 보인다
      */
     public void rememberProvider(Long userId, String site, String loginHost, LoginMethod method) {
         String siteKey = LoginSites.key(site);
@@ -286,18 +262,10 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    /** 다시 로그인 화면에서 필요한 칸만 바이트로 푼다. 풀지 못하면 빈 값이다. 받은 쪽이 넣은 뒤 바로 지운다. */
+    /** 고른 칸만 바이트로 푼다. 다시 확인인 줄은 열지 않는다. 풀지 못하면 빈 값이다. 받은 쪽이 넣은 뒤 바로 지운다. */
     public Optional<LoginCredentials> open(Long userId, String site, Set<String> fields) {
-        return open(userId, site, fields, false);
-    }
-
-
-    /**
-     * {@link #open(Long, String, Set)} 와 같다. {@code humanRetry} 면 사람이 카드에서 누른 다시 시도라 다시 확인인 줄도 연다(설계 「PR11 다시 해 보기」).
-     */
-    public Optional<LoginCredentials> open(Long userId, String site, Set<String> fields, boolean humanRetry) {
         Optional<BrowserSavedLogin> found = repository.findByUserIdAndSite(userId, LoginSites.key(site))
-            .filter(row -> row.hasValues() && row.enabled() && (humanRetry || row.status().usable()));
+            .filter(row -> row.hasValues() && row.enabled() && row.status().usable());
         if (found.isEmpty()) {
             return Optional.empty();
         }
@@ -337,19 +305,55 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    /** 그 일이 넣은 값으로 로그인을 마쳤다. 값을 확인됨으로 바꾸고, 그 일에서는 한 번만 더 넣게 한다. */
-    public void signedIn(Long userId, String site, String work) {
-        recordValuesUsed(userId, site);
-        edit(userId, site, row -> row.replaceHistory(row.readHistory().signedIn(work)));
+    /**
+     * 그 일이 넣은 값으로 로그인을 마쳤다. 사용을 적고, 그 일에서는 한 번만 더 넣게 한다. 넣은 뒤 사용자가 값을 바꿨으면 새 값은 확인됨으로 바꾸지 않는다.
+     *
+     * @param savedAt 넣은 값을 저장한 때({@link #valuesSavedAt})
+     * @param withPerson 비밀번호를 넣은 뒤 사람이 할 단계가 있었는가. 없었으면 {@link #neededPerson} 이 남긴 표시를 지운다
+     */
+    public void signedIn(Long userId, String site, String work, Instant savedAt, boolean withPerson) {
+        Instant now = clock.instant();
+        edit(userId, site, row -> {
+            row.replaceHistory(row.readHistory().add(SavedLoginEvent.USED, null, now).signedIn(work).needsPerson(withPerson));
+            row.markUsed(now);
+            if (row.savedAt().equals(savedAt)) {
+                row.confirmValues();
+            }
+        });
     }
 
 
-    /** 화면 읽기에 붙일 그 사이트의 저장한 로그인이다. 쓸 값이 없으면 비어 있다. 값과 아이디는 없다. */
+    /** 저장한 비밀번호를 넣은 뒤에도 사람이 할 단계가 나왔다. 다음 로그인 화면을 읽을 때 비서에게 알린다. */
+    public void neededPerson(Long userId, String site) {
+        edit(userId, site, row -> row.replaceHistory(row.readHistory().needsPerson(true)));
+    }
+
+
+    /** 사이트가 넣은 값을 받지 않았다. 사람이 다시 로그인할 때까지 그 값을 쓰지 않는다. 넣은 뒤 사용자가 값을 바꿨으면 새 값은 그대로 쓴다. */
+    public void rejected(Long userId, String site, Instant savedAt) {
+        Instant now = clock.instant();
+        edit(userId, site, row -> {
+            row.replaceHistory(row.readHistory().add(SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD, now));
+            if (row.savedAt().equals(savedAt)) {
+                row.markRecheck();
+            }
+        });
+    }
+
+
+    /** 지금 값을 저장한 때다. 꺼내기 전에 읽어 두면 그 뒤에 값이 바뀌었는지 알 수 있다. */
+    public Optional<Instant> valuesSavedAt(Long userId, String site) {
+        return repository.findByUserIdAndSite(userId, LoginSites.key(site)).filter(BrowserSavedLogin::hasValues).map(BrowserSavedLogin::savedAt);
+    }
+
+
+    /** 화면 읽기에 붙일 그 사이트의 저장한 로그인이다. 쓸 값도 기억한 간편 로그인도 없으면 비어 있다. 값과 아이디는 없다. */
     public Optional<SavedLoginHint> hint(Long userId, String site, String work) {
-        return !available() ? Optional.empty() : repository.findByUserIdAndSite(userId, LoginSites.key(site))
-            .filter(row -> row.hasValues() && row.enabled())
-            .map(row -> new SavedLoginHint(row.status(), work == null ? 0 : row.readHistory().attemptsLeft(work, clock.instant()),
-                row.readHistory().lastNeededHuman()));
+        return !available() ? Optional.empty() : repository.findByUserIdAndSite(userId, LoginSites.key(site)).filter(BrowserSavedLogin::enabled)
+            .map(row -> new SavedLoginHint(row.hasValues() ? row.status() : null,
+                row.hasValues() && work != null ? row.readHistory().attemptsLeft(work, clock.instant()) : 0,
+                row.readHistory().needsPerson(), providerMethod(row).map(LoginMethod::label).orElse(null)))
+            .filter(hint -> hint.status() != null || hint.method() != null);
     }
 
 
@@ -361,7 +365,7 @@ public class SavedLogins implements BrowserStartupCookies {
 
 
     /**
-     * 다시 로그인의 사건을 기록한다. {@code USED} 면 마지막 사용 시각을, 확실히 틀린 비밀번호({@code wrong_password})면 상태를 {@code RECHECK} 로
+     * 저장한 로그인의 사건을 기록한다. {@code USED} 면 마지막 사용 시각을, 확실히 틀린 비밀번호({@code wrong_password})면 상태를 {@code RECHECK} 로
      * 바꾼다(설계 「PR3 꺼내기 전 확인」 의 결과 표). 줄이 없으면 하지 않는다.
      */
     public void record(Long userId, String site, SavedLoginEvent kind, SavedLoginReason reason) {
@@ -374,20 +378,6 @@ public class SavedLogins implements BrowserStartupCookies {
             if (reason == SavedLoginReason.WRONG_PASSWORD) {
                 row.markRecheck();
             }
-        });
-    }
-
-
-    /**
-     * 저장한 아이디와 비밀번호를 넣고 제출해 다시 로그인이 끝났다. {@code USED} 를 기록하고, 그 값으로 로그인이 됐으니 확인 안 됨을 쓸 수 있음으로
-     * 바꾼다(설계 「PR11 확인 안 됨 저장」). 간편 로그인 방식으로 끝난 로그인은 값을 쓰지 않았으므로 {@link #record} 를 쓴다. 줄이 없으면 하지 않는다.
-     */
-    public void recordValuesUsed(Long userId, String site) {
-        Instant now = clock.instant();
-        edit(userId, site, row -> {
-            row.replaceHistory(row.readHistory().add(SavedLoginEvent.USED, null, now));
-            row.markUsed(now);
-            row.confirmValues();
         });
     }
 
@@ -556,11 +546,6 @@ public class SavedLogins implements BrowserStartupCookies {
         SavedLoginEvent kind = replaced ? SavedLoginEvent.REPLACED : SavedLoginEvent.SAVED;
         row.replaceHistory(row.readHistory().add(kind, null, now));
         return replaced ? SaveOutcome.REPLACED : SaveOutcome.SAVED;
-    }
-
-
-    private static boolean ready(BrowserSavedLogin row) {
-        return row.enabled() && row.status().usable() && (row.hasValues() || providerMethod(row).isPresent());
     }
 
 

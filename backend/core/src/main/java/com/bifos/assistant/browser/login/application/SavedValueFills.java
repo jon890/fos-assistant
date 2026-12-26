@@ -8,8 +8,6 @@ import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.ValueFillRequest;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import com.bifos.assistant.browser.login.domain.LoginSites;
-import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
-import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.domain.type.ValueFillStatus;
 import com.bifos.assistant.shared.error.FailureCause;
@@ -50,7 +48,11 @@ public class SavedValueFills {
 
 
     /** 넣었지만 비서가 아직 결과를 알리지 않은 로그인 하나다. 두 화면에 나눠 넣어도 하나다. */
-    private record Waiting(Long userId, String work, String site, Long workLogId, boolean password) {
+    private record Waiting(Long userId, String work, String site, Long workLogId, boolean password, Instant savedAt, boolean person) {
+
+        private Waiting withPerson() {
+            return new Waiting(userId, work, site, workLogId, password, savedAt, true);
+        }
     }
 
 
@@ -116,7 +118,10 @@ public class SavedValueFills {
         boolean joined = before != null && !before.password();
         Long workLogId = joined ? before.workLogId() : workLogs.opening(userId, request.executionId(), site);
         ValueFillStatus result = ValueFillStatus.PAGE_CHANGED;
+        Instant savedAt = null;
         try {
+            // 꺼내기 전에 읽는다. 결과가 오기 전에 사용자가 값을 바꾸면 새 값에 그 결과를 적지 않는다
+            savedAt = saved.valuesSavedAt(userId, site).orElse(null);
             Optional<LoginCredentials> opened = saved.open(userId, site, password ? Set.of(USERNAME, PASSWORD) : Set.of(USERNAME));
             if (opened.isEmpty()) {
                 result = ValueFillStatus.NO_SAVED_VALUE;
@@ -126,7 +131,7 @@ public class SavedValueFills {
             return result;
         } finally {
             if (result.entered()) {
-                remember(new Waiting(userId, request.work(), site, workLogId, password));
+                remember(new Waiting(userId, request.work(), site, workLogId, password, savedAt, false));
                 if (before != null && !joined) {
                     // 앞에 낸 비밀번호의 결과를 비서가 알리지 않은 채 다시 넣었다
                     workLogs.finished(before.workLogId(), WorkLogResult.UNKNOWN);
@@ -247,7 +252,7 @@ public class SavedValueFills {
         List<Waiting> done = settled(userId, work);
         for (Waiting each : done) {
             if (each.password()) {
-                saved.signedIn(userId, each.site(), work);
+                saved.signedIn(userId, each.site(), work, each.savedAt(), each.person());
             }
             workLogs.finished(each.workLogId(), WorkLogResult.DONE);
         }
@@ -260,10 +265,21 @@ public class SavedValueFills {
         List<Waiting> done = settled(userId, work);
         for (Waiting each : done) {
             if (each == done.getLast()) {
-                saved.record(userId, each.site(), SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD);
+                saved.rejected(userId, each.site(), each.savedAt());
             }
             workLogs.finished(each.workLogId(), WorkLogResult.FAILED);
         }
+    }
+
+
+    /** 비서가 저장한 비밀번호를 넣었지만 끝내지 못하고 사람에게 부탁한다. 다음에 그 사이트의 로그인 화면을 읽을 때 알린다. */
+    public void needsPerson(Long userId, String work) {
+        List<Waiting> asked;
+        synchronized (waiting) {
+            asked = waiting.values().stream().filter(each -> each.userId().equals(userId) && each.work().equals(work) && each.password()).toList();
+            asked.forEach(each -> waiting.replace(key(userId, work, each.site()), each.withPerson()));
+        }
+        asked.forEach(each -> saved.neededPerson(userId, each.site()));
     }
 
 

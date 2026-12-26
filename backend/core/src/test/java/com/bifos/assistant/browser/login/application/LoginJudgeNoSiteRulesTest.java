@@ -39,7 +39,7 @@ class LoginJudgeNoSiteRulesTest {
         "core/src/main/java/com/bifos/assistant/browser/login/domain/ProviderWatch.java",
         "core/src/main/java/com/bifos/assistant/browser/login/application/LoginPages.java",
         "core/src/main/java/com/bifos/assistant/browser/login/domain/OAuthRequests.java",
-        "core/src/main/java/com/bifos/assistant/mcp/browser/application/LoginScreenGuard.java",
+        "core/src/main/java/com/bifos/assistant/mcp/browser/application/LoginBoundary.java",
         "core/src/main/java/com/bifos/assistant/mcp/browser/application/McpBrowserLoginNeededTool.java",
         "core/src/main/java/com/bifos/assistant/browser/login/application/BrowserLogins.java",
         "core/src/main/java/com/bifos/assistant/connector/action/application/BrowserLoginRequester.java");

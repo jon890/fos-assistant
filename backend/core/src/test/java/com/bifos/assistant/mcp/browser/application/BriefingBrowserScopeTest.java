@@ -5,7 +5,6 @@ import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebServices.ResumeScope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -14,9 +13,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.BrowserTabControl;
-import com.bifos.assistant.browser.login.application.LoginPages;
-import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
-import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -57,7 +53,6 @@ class BriefingBrowserScopeTest {
     private final ProactiveCheckGuard checks = mock(ProactiveCheckGuard.class);
     private final BriefingWebServices services = mock(BriefingWebServices.class);
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
-    private final LoginPages pages = mock(LoginPages.class);
     private final TestClock clock = new TestClock();
     private BriefingBrowserScope scope;
 
@@ -76,7 +71,7 @@ class BriefingBrowserScopeTest {
         when(services.resumed(anyLong(), anyLong())).thenReturn(Optional.empty());
         when(checks.checkOf(any())).thenReturn(Optional.empty());
         when(tabs.screenSince(browser(OWNER.id(), "turn:" + ROOT))).thenReturn(Optional.of(START.minusSeconds(60)));
-        scope = new BriefingBrowserScope(checks, services, live, tabs, pages, clock, RESOURCES);
+        scope = new BriefingBrowserScope(checks, services, live, tabs, clock, RESOURCES);
     }
 
 
@@ -101,7 +96,7 @@ class BriefingBrowserScopeTest {
 
         assertThat(text(scope.beforeScreen(access.root(), browser(OWNER.id(), "turn:" + ROOT)))).contains("not_opened_here");
 
-        open(access, caller, CALENDAR.url(), CALENDAR.url());
+        open(access, CALENDAR.url());
         assertThat(scope.beforeScreen(access.root(), browser(OWNER.id(), "turn:" + ROOT))).isEmpty();
 
         // 사람이나 다른 일이 화면을 가져갔다 돌려주면 화면 시각이 새로 적힌다
@@ -111,30 +106,11 @@ class BriefingBrowserScopeTest {
 
 
     @Test
-    @DisplayName("이어 하기에서 다른 도메인으로 간 화면은 로그인 화면일 때만 받는다")
-    void otherDomainIsAcceptedOnlyAsLoginScreen() {
-        when(services.resumed(OWNER.id(), 71L)).thenReturn(Optional.of(new ResumeScope(List.of(CALENDAR))));
-        McpCaller caller = caller(execution(71L, null), null);
-        BrowserScopeAccess access = scope.access(caller);
-        assertThat(scope.beforeOpen(access.root(), CALENDAR.url())).isEmpty();
-
-        verdict(ScreenVerdict.LOGIN);
-        assertThat(scope.afterOpen(access.root(), caller, "TAB1", "https://accounts.example.net/login")).as("열자마자 넘어간 로그인 화면").isEmpty();
-        verdict(ScreenVerdict.NOT_LOGIN);
-        assertThat(text(scope.onPage(access.root(), caller, "TAB1", "ads.example.net"))).contains("outside_service");
-        verdict(ScreenVerdict.FAILED);
-        assertThat(text(scope.onPage(access.root(), caller, "TAB1", "ads.example.net"))).contains("login_check_failed");
-
-        assertThat(scope.onPage(access.root(), caller, "TAB1", "calendar.example.com")).as("서비스의 사이트는 판단 없이 받는다").isEmpty();
-    }
-
-
-    @Test
     @DisplayName("서비스마다 처음 연 때부터 5분이 지나면 그 서비스만 service_time_up 이고 다른 서비스는 읽는다")
     void eachServiceHasItsOwnFiveMinutes() {
         McpCaller caller = briefingRoot();
         BrowserScopeAccess access = scope.access(caller);
-        open(access, caller, CALENDAR.url(), CALENDAR.url());
+        open(access, CALENDAR.url());
 
         clock.advance(Duration.ofMinutes(5));
 
@@ -150,7 +126,7 @@ class BriefingBrowserScopeTest {
     void browserStopsOneMinuteBeforeRunLimit() {
         McpCaller caller = briefingRoot();
         BrowserScopeAccess access = scope.access(caller);
-        open(access, caller, CALENDAR.url(), CALENDAR.url());
+        open(access, CALENDAR.url());
 
         clock.set(START.plus(Duration.ofMinutes(29)));
 
@@ -193,7 +169,7 @@ class BriefingBrowserScopeTest {
 
 
     @Test
-    @DisplayName("[이어 하기] 읽기 turn 의 루트는 그 항목의 웹 서비스 하나만 범위이고, 그 turn 이 맡긴 실행은 거절한다")
+    @DisplayName("[이어 하기] 읽기 turn 의 루트는 그 항목의 웹 서비스 하나의 결과만 적고 다른 공개 사이트도 열며, 그 turn 이 맡긴 실행은 거절한다")
     void resumeTurnIsScopedToItsOneService() {
         when(services.resumed(OWNER.id(), 71L)).thenReturn(Optional.of(new ResumeScope(List.of(NEWS))));
         McpCaller root = caller(execution(71L, null), null);
@@ -204,7 +180,8 @@ class BriefingBrowserScopeTest {
         assertThat(access.scoped()).isTrue();
         assertThat(access.root().briefing()).isFalse();
         assertThat(scope.beforeOpen(access.root(), NEWS.url())).isEmpty();
-        assertThat(text(scope.beforeOpen(access.root(), CALENDAR.url()))).contains("outside_service");
+        assertThat(scope.beforeOpen(access.root(), CALENDAR.url())).as("브리핑처럼 다른 공개 사이트도 연다").isEmpty();
+        assertThat(scope.current(access.root())).as("결과를 적는 서비스는 그 항목 하나다").isEmpty();
         assertThat(scope.access(child).refusal()).isNotNull();
     }
 
@@ -230,13 +207,14 @@ class BriefingBrowserScopeTest {
         when(services.resumed(OWNER.id(), 71L)).thenReturn(Optional.of(new ResumeScope(List.of(NEWS))));
         McpCaller root = caller(execution(71L, null), null);
         BrowserScopeAccess access = scope.access(root);
-        open(access, root, NEWS.url(), NEWS.url());
+        open(access, NEWS.url());
 
-        scope.read(access.root(), root, "T1", "news.example.org");
+        assertThat(scope.read(access.root(), "news.example.org")).as("로그인된 화면이면 알려 달라고 안내한다").isTrue();
         verify(services, never()).readAgain(anyLong(), anyString());
 
         scope.signedIn(root);
         scope.signedIn(root);
+        assertThat(scope.read(access.root(), "news.example.org")).as("알린 뒤에는 안내하지 않는다").isFalse();
 
         verify(services, times(1)).readAgain(OWNER.id(), "w2");
     }
@@ -253,7 +231,7 @@ class BriefingBrowserScopeTest {
         assertThat(access.scoped()).isTrue();
         assertThat(scope.beforeOpen(access.root(), CALENDAR.url())).isEmpty();
         assertThat(scope.beforeOpen(access.root(), NEWS.url())).isEmpty();
-        assertThat(text(scope.beforeOpen(access.root(), "https://shop.example.net/"))).contains("outside_service");
+        assertThat(scope.beforeOpen(access.root(), "https://shop.example.net/")).isEmpty();
     }
 
 
@@ -262,9 +240,9 @@ class BriefingBrowserScopeTest {
     void finishReturnsOutcomesAndClosesScreen() {
         McpCaller caller = briefingRoot();
         BrowserScopeAccess access = scope.access(caller);
-        open(access, caller, CALENDAR.url(), CALENDAR.url());
-        scope.read(access.root(), caller, "T1", "calendar.example.com");
-        open(access, caller, NEWS.url(), NEWS.url());
+        open(access, CALENDAR.url());
+        scope.read(access.root(), "calendar.example.com");
+        open(access, NEWS.url());
         scope.loginRequired(access.root());
         Web shop = new Web("w3", "example.net", "https://shop.example.net/", "example.net", "배송");
 
@@ -281,10 +259,10 @@ class BriefingBrowserScopeTest {
     void readAfterLoginRequiredBecomesRead() {
         McpCaller caller = briefingRoot();
         BrowserScopeAccess access = scope.access(caller);
-        open(access, caller, CALENDAR.url(), CALENDAR.url());
+        open(access, CALENDAR.url());
         scope.loginRequired(access.root());
 
-        scope.read(access.root(), caller, "T1", "calendar.example.com");
+        scope.read(access.root(), "calendar.example.com");
 
         assertThat(scope.finish(OWNER.id(), ROOT, List.of(CALENDAR))).containsEntry("w1", Outcome.READ);
     }
@@ -295,7 +273,7 @@ class BriefingBrowserScopeTest {
     void finishLeavesScreenTakenByPerson() {
         McpCaller caller = briefingRoot();
         BrowserScopeAccess access = scope.access(caller);
-        open(access, caller, CALENDAR.url(), CALENDAR.url());
+        open(access, CALENDAR.url());
         when(tabs.screenSince(browser(OWNER.id(), "turn:" + ROOT))).thenReturn(Optional.of(clock.instant().plusSeconds(5)));
 
         scope.finish(OWNER.id(), ROOT, List.of(CALENDAR));
@@ -319,15 +297,9 @@ class BriefingBrowserScopeTest {
     }
 
 
-    private void open(BrowserScopeAccess access, McpCaller caller, String url, String arrived) {
+    private void open(BrowserScopeAccess access, String url) {
         assertThat(scope.beforeOpen(access.root(), url)).isEmpty();
-        assertThat(scope.afterOpen(access.root(), caller, "TAB1", arrived)).isEmpty();
-    }
-
-
-    private void verdict(ScreenVerdict verdict) {
-        when(pages.screen(any(), anyLong(), anyLong(), anyString(), anyBoolean()))
-            .thenReturn(new LoginScreenCheck(verdict, "https://accounts.example.net/login", true, "example.net"));
+        scope.opened(access.root());
     }
 
 

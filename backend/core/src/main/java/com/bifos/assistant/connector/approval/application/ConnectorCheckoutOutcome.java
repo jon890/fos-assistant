@@ -212,7 +212,7 @@ final class ConnectorCheckoutOutcome {
 
     /**
      * 사람 기다림을 이어 가지 않고 끝낸다. 이어 갈 승인이 없으므로 열린 넘기기를 {@code UNAVAILABLE} 로 닫아 카드가 대화에 열린 채 남지 않게 한다.
-     * {@code LOGIN} 넘기기는 다시 로그인과 기동 점검이 끝낸 결과를 다시 전하며 닫으므로 두고, 그 전에 끝나 남은 줄은 {@code EndedWaitHandoffSweep} 이 닫는다.
+     * {@code LOGIN} 넘기기는 로그인 이어 가기와 기동 점검이 끝낸 결과를 다시 전하며 닫으므로 두고, 그 전에 끝나 남은 줄은 {@code EndedWaitHandoffSweep} 이 닫는다.
      */
     static void endWaiting(ConnectorAction action, ConnectorActionBodies bodies, Instant now) {
         bodies.fail(action, RESUME_ENDED, new ConnectorErrorDetail("RESUME_ENDED", Map.of(), null).toStored(), now);

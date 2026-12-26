@@ -21,7 +21,7 @@ class BrowserEffectsTest {
         String history = "http://pay.example.org/checkout/history?payment=1";
         ActTarget link = new ActTarget("e1", "link", "계속", false, "", null);
         assertThat(BrowserEffects.readable(history)).isTrue();
-        assertThat(BrowserEffects.allows(SHOP, new ActStep("goto", link, null, null, history, true, false, false, "link:test"))).isTrue();
+        assertThat(BrowserEffects.allows(SHOP, new ActStep("goto", link, null, null, history, true, false, "link:test"))).isTrue();
         assertThat(BrowserEffects.allows(history, click("write"))).isTrue();
         assertThat(BrowserEffects.readable("https://user@example.org/checkout")).isFalse();
         assertThat(BrowserEffects.readable("http://user:password@example.org/checkout")).isFalse();
@@ -99,8 +99,7 @@ class BrowserEffectsTest {
             "https://example.org/how-to-buy-a-house",
             "https://example.org/src/address.ts")) {
             assertThat(BrowserEffects.readable(url)).as(url).isTrue();
-            assertThat(BrowserEffects.allows(SHOP, new ActStep("goto", link, null, null, url, true, false, false, "link:test"))).as(url).isTrue();
-            assertThat(BrowserEffects.allows(url, new ActStep("click", BUTTON, null, null, null, true, false, true, "wide:test"))).as(url).isTrue();
+            assertThat(BrowserEffects.allows(SHOP, new ActStep("goto", link, null, null, url, true, false, "link:test"))).as(url).isTrue();
         }
     }
 
@@ -127,19 +126,19 @@ class BrowserEffectsTest {
 
 
     private ActStep click(String effect) {
-        return new ActStep("click", BUTTON, null, null, null, false, false, false, effect);
+        return new ActStep("click", BUTTON, null, null, null, false, false, effect);
     }
 
 
     @ParameterizedTest
     @CsvSource({
         "goto,link:a,true", "goto,checkout,true", "goto,details:a,false", "click,details:a,true", "click,search,true", "click,expand:a,true",
-        "click,wide:a,true", "click,query:a,false", "click,Details:a,false", "type,query:a,true", "type,quantity:a,true", "type,option:a,false",
+        "click,wide:a,false", "click,query:a,false", "click,Details:a,false", "type,query:a,true", "type,quantity:a,true", "type,option:a,false",
         "select,option:a,true", "select,details,false", "click,approved,false", "type,approved:a,false", "click,unknown:a,false", "click,'',false",
         "press,search,false"
     })
     @DisplayName("요소의 효과는 앞 낱말로 종류를 정하고, 모르는 낱말과 동작에 맞지 않는 종류는 막는다")
     void matchesEffectKindToAction(String action, String effect, boolean allowed) {
-        assertThat(BrowserEffects.allows(SHOP, new ActStep(action, BUTTON, null, null, SHOP, true, false, true, effect))).isEqualTo(allowed);
+        assertThat(BrowserEffects.allows(SHOP, new ActStep(action, BUTTON, null, null, SHOP, true, false, effect))).isEqualTo(allowed);
     }
 }

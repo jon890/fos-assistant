@@ -158,4 +158,17 @@ class SavedLoginHistoryTest {
         assertThat(history.editedSince(NOW.plusSeconds(1))).isEmpty();
         assertThat(history.pruned(NOW.plus(Duration.ofMinutes(61))).isEmpty()).isTrue();
     }
+
+
+    @Test
+    @DisplayName("사람이 할 단계가 나왔다는 표시는 JSON 으로 저장했다 읽어도 남고, 다른 사건이나 시도로 지워지지 않으며, 사람 없이 로그인했을 때만 꺼진다")
+    void needsPersonStaysUntilSignedInAlone() {
+        SavedLoginHistory asked = SavedLoginHistory.parse(SavedLoginHistory.empty().needsPerson(true).toJson());
+
+        assertThat(asked.needsPerson()).isTrue();
+        assertThat(asked.isEmpty()).isFalse();
+        assertThat(asked.add(SavedLoginEvent.REPLACED, null, NOW).attemptOf("turn:1", NOW).signedIn("turn:1").needsPerson()).isTrue();
+        assertThat(asked.needsPerson(false).needsPerson()).isFalse();
+        assertThat(SavedLoginHistory.parse("{\"days\":[]}").needsPerson()).as("표시가 없던 기록").isFalse();
+    }
 }

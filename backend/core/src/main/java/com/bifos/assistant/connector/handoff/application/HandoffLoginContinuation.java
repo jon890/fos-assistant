@@ -29,11 +29,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * 비서 turn 이 띄운 로그인이나 연결 카드를 사람이 마쳤거나 저장한 로그인으로 다시 로그인하면, 대화 종류와 상관없이 같은 대화에서 사용자 메시지 없이
+ * 비서 turn 이 띄운 로그인이나 연결 카드를 사람이 마쳤거나 저장한 로그인으로 비서가 로그인하게 하면, 대화 종류와 상관없이 같은 대화에서 사용자 메시지 없이
  * 이어 간다. 정해 둔 글은 Hermes 입력에만 쓰고, 답은 카드가 있던 답의 이어짐으로 저장한다(multi-task-card 설계 「비서의 먼저 로그인(PR4)」,
  * 스펙 DECISION26, DECISION35). 하위 작업 실행의 넘기기는 여기를 거치지 않고 그 하위 작업이 다시 실행된다.
  *
- * <p>다시 로그인이 뒤에서 끝났는데 카드를 띄운 turn 이 아직 돌거나 배포가 새 실행을 받지 않으면 이어 가는 turn 을 열 수 없다. 미뤄 두고, 그 대화의
+ * <p>이어 갈 일이 뒤에서 정해졌는데 카드를 띄운 turn 이 아직 돌거나 배포가 새 실행을 받지 않으면 이어 가는 turn 을 열 수 없다. 미뤄 두고, 그 대화의
  * 다음 turn 을 정하는 자리({@code NextTurnDispatcher})가 turn 이 닫히거나 받지 않기가 풀릴 때 대기 메시지보다 먼저 연다({@link #resumeWhenIdle},
  * {@link HeldContinuations}). 미룬 것은 메모리에만 있어 서버가 다시 뜨면 사라지고, 열린 카드가 남아 사람이 「다 했어요」 로 이어 간다.
  */
@@ -154,7 +154,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
 
 
     /**
-     * 뒤에서 끝난 다시 로그인처럼 기다리는 사람이 없을 때 이어 간다. 그 대화에 도는 turn 이 있으면 닫힐 때 다시 열어 본다.
+     * 뒤에서 정한 이어 가기처럼 기다리는 사람이 없을 때 이어 간다. 그 대화에 도는 turn 이 있으면 닫힐 때 다시 열어 본다.
      *
      * @param onClosed 그 사이 카드가 닫히지 않았는데 이어 가지 못하면 부른다. 카드를 띄워 사람이 이어 가게 한다
      * @return 이어 가는 turn 을 열었거나 미뤘으면 참. 카드가 이미 닫혔거나 열 수 없으면 거짓이다

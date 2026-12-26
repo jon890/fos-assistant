@@ -33,7 +33,7 @@ import urllib.request
 
 from .connector_policy import MCP_PREFIX, POLICY_URL_ENV, _connector_server, read_tool_map
 from .context import _read_token, _state_db_path, count_undelivered_read, logger, root_session, signing_key
-from .handoff import LOGIN_CARD_RESULT, RELOGGED_RESULT
+from .handoff import LOGIN_CARD_RESULT, LOGIN_NEEDED_RESULT
 from .hooks import EXTERNAL_DATA_NOTICE, TOOL_PREFIX as CONTROL_PLANE_TOOL_PREFIX, _json_object
 from .image_source import TOOL as IMAGE_TOOL, mask_copy_paths
 from .tool_guard import VISION_TOOL
@@ -176,7 +176,7 @@ def stopped_for_human(result):
     """
     if not isinstance(result, str):
         return None
-    if result in (RELOGGED_RESULT, LOGIN_CARD_RESULT):
+    if result in (LOGIN_NEEDED_RESULT, LOGIN_CARD_RESULT):
         return True
     # 성공한 결과는 대부분 여기서 끝난다. JSON 을 매번 풀지 않는다.
     if HUMAN_ACTION_REQUIRED not in result and "handoff" not in result:
