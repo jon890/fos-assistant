@@ -1,5 +1,7 @@
 package com.bifos.assistant.proactive.check.watch.application;
 
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.proactive.check.application.dto.CheckKindAnswer;
 import com.bifos.assistant.proactive.check.application.dto.CheckNow;
 import com.bifos.assistant.proactive.check.application.dto.SuggestReceipt;
@@ -14,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class WatchCheck implements CheckKind {
 
+    private final InstructionSet set;
     private final WatchContext context;
     private final WatchResults results;
 
@@ -32,14 +35,20 @@ class WatchCheck implements CheckKind {
 
 
     @Override
+    public InstructionSet instructionSet() {
+        return set;
+    }
+
+
+    @Override
     public String instructions(ProactiveCheck check) {
-        return WatchInstructions.WATCH_RULES;
+        return set.part(InstructionCatalog.WATCH, "rules");
     }
 
 
     @Override
     public String input(ProactiveCheck check, CheckNow now) {
-        return WatchResults.input(context, now);
+        return WatchResults.input(set.part(InstructionCatalog.WATCH, "opening"), context, now);
     }
 
 
