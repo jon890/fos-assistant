@@ -118,7 +118,8 @@ class StoredEnumNamesTest {
                 "ATTENTION_ITEM",
                 "TASK_CATALOG_STOP",
                 "TASK_CATALOG_BASIS",
-                "FOLLOW_UP_CONFIRM")),
+                "FOLLOW_UP_CONFIRM",
+                "FOLLOW_UP_STARTED")),
         Map.entry(FeedbackActor.class, List.of("USER", "AGENT", "SYSTEM")),
         Map.entry(WorkLogKind.class, List.of("WRITE", "SEND", "BROWSER", "SHELL", "SECRET")),
         Map.entry(WorkLogResult.class, List.of("DONE", "FAILED", "UNKNOWN")));
