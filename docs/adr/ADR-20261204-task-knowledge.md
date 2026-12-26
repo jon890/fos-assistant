@@ -5,7 +5,7 @@
 - **decision-type**: `architecture`
 - **areas**: `memory`, `security`, `data`
 - **현재 규칙의 원본**: [작업 지식 스펙](../features/memory/task-knowledge/spec.md) 과 [설계](../features/memory/task-knowledge/design.md) 의 "데이터", "읽는 응답", "모델 도구", "공용 제안". 아래에 적힌 스펙의 DECISION 번호는 [이전 번호](../features/memory/task-knowledge/spec.md#앞-변경에서-이어지는-규칙) 다. 저장 구조는 [기억](../features/memory/memory/README.md) 과 [`data-schema.md`](../../backend/docs/data-schema.md) 의 `memory` 절
-- [ADR-012](../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 와 [ADR-20261204 / memory-direct-save](archive/ADR-20261204-memory-direct-save.md) 의 바로 저장 판정에 개인 작업 지식의 예외를 둔다. [ADR-053](../../backend/docs/adr/ADR-053-어느-에이전트든-요청한-사람의-memory-를-모든-영역에서-읽는다.md) 에 조립에 들지 않는 `task-knowledge` collection 을, [ADR-20261103 / memory-encryption](../../backend/docs/adr/ADR-20261103-memory-encryption.md) 에 평문인 서비스 공용 범위를, [ADR-092](ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md) 에 복구 어휘 `workaround` 를 더한다.
+- [ADR-012](../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 와 [ADR-20261204 / memory-auto-save](ADR-20261204-memory-auto-save.md) 의 바로 저장에 개인 작업 지식의 예외를 둔다. [ADR-053](../../backend/docs/adr/ADR-053-어느-에이전트든-요청한-사람의-memory-를-모든-영역에서-읽는다.md) 에 조립에 들지 않는 `task-knowledge` collection 을, [ADR-20261103 / memory-encryption](../../backend/docs/adr/ADR-20261103-memory-encryption.md) 에 평문인 서비스 공용 범위를, [ADR-092](ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md) 에 복구 어휘 `workaround` 를 더한다.
 
 ### 2026-12-05 개정: 공용 playbook 의 운영 원본
 
@@ -49,7 +49,7 @@
 ### 맥락
 
 - 비서가 한 번 찾은 사이트 길을 다음에 다시 찾지 않고, 한 사용자가 찾은 길을 다른 사용자도 쓰게 하려는 기능이다. 성공 기준은 맡긴 일이 한 번에 끝나는 비율이다(스펙 DECISION19).
-- 지금 기억은 사람이 승인한 것만 남는 원칙(ADR-012)과 바깥 글을 읽은 대화를 제안으로 내리는 바로 저장 판정(memory-direct-save)을 갖는다. 사이트 요령은 늘 사이트를 읽은 뒤에 생겨 그 판정을 따르면 늘 제안 카드가 되고, "승인 한 번으로 끝" 이 깨진다(스펙 DECISION14). 대화에서 말한 작업 사실도 바깥 글을 읽은 대화에서 바로 쓰고 출처 표시를 남긴다는 사용자 결정이 있다(스펙 DECISION33).
+- 지금 기억은 사람이 승인한 것만 남는 원칙(ADR-012)과 바깥 글을 읽은 대화를 제안으로 내리는 당시의 바로 저장 판정을 갖는다. 사이트 요령은 늘 사이트를 읽은 뒤에 생겨 그 판정을 따르면 늘 제안 카드가 되고, "승인 한 번으로 끝" 이 깨진다(스펙 DECISION14). 대화에서 말한 작업 사실도 바깥 글을 읽은 대화에서 바로 쓰고 출처 표시를 남긴다는 사용자 결정이 있다(스펙 DECISION33).
 - 공용 항목은 모든 그룹의 실행에 들어가 사용자와 그룹 key 로 암호화할 수 없다(스펙 DECISION31). 데이터 key 칸은 `user_data_key` 줄만 가리킨다.
 - 백엔드 이미지는 `backend` 폴더만 빌드에 넣어, 저장소 root 의 파일은 운영에서 읽히지 않는다.
 - 테이블을 늘리지 않는다는 사용자 결정(2026-11-01)이 있고, 기억에는 버전 기록, 대체, 받아들이기와 거절, 보관이 이미 있다.

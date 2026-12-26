@@ -13,6 +13,8 @@ const ADR_DIRECTORIES = [
   "backend/docs/adr",
   "web/docs/adr",
   "hermes/docs/adr",
+  "browser-image/docs/adr",
+  "connectors/docs/adr",
   "connectors/career/docs/adr",
   "connectors/gmail/docs/adr",
   "connectors/google-calendar/docs/adr",
@@ -28,11 +30,11 @@ export interface IndexRow {
   /** 루트 목록에만 있다. */
   layer?: string;
   status: string;
-  /** `결정 목록` 이나 `보관` 이다. */
+  /** 행이 놓인 절의 제목이다. `결정 목록` 하나만 둔다. */
   table: string;
 }
 
-/** INDEX 의 `## 결정 목록` 과 `## 보관` 표에서 ADR 행을 읽는다. */
+/** INDEX 의 표에서 ADR 행을 읽는다. */
 export function parseIndex(markdown: string, withLayer: boolean): IndexRow[] {
   const rows: IndexRow[] = [];
   let table = "";
@@ -93,10 +95,13 @@ function statusOf(markdown: string): string | undefined {
   return /^- \*\*status\*\*: `([a-z]+)`/m.exec(markdown)?.[1];
 }
 
-test("ADR 파일은 정해진 디렉터리와 그 archive 에만 있다", () => {
-  const allowed = new Set(
-    ADR_DIRECTORIES.flatMap((dir) => [dir, `${dir}/archive`]),
-  );
+/** 결정 전체가 끝난 status 다. 이런 ADR 은 남기지 않는다(ADR-20261226 / remove-retired-adr). */
+export function isRetired(status: string | undefined): boolean {
+  return status === "superseded" || status === "retired";
+}
+
+test("ADR 파일은 정해진 디렉터리 바로 아래에만 있다", () => {
+  const allowed = new Set(ADR_DIRECTORIES);
   const problems = adrFiles().filter(
     (file) => !allowed.has(file.slice(0, file.lastIndexOf("/"))),
   );
@@ -110,14 +115,7 @@ for (const directory of ADR_DIRECTORIES) {
     const rows = parseIndex(read(`${directory}/INDEX.md`), isRoot);
     const listed = rows.map((row) => `${directory}/${row.target}`).sort();
     const files = adrFiles()
-      .filter((file) => file.startsWith(`${directory}/`))
-      .filter(
-        (file) =>
-          !file
-            .slice(directory.length + 1)
-            .replace(/^archive\//, "")
-            .includes("/"),
-      )
+      .filter((file) => file.slice(0, file.lastIndexOf("/")) === directory)
       .sort();
     assert.deepEqual(
       {
@@ -132,17 +130,17 @@ for (const directory of ADR_DIRECTORIES) {
       const file = `${directory}/${row.target}`;
       if (!existsSync(join(REPO_ROOT, file))) continue;
       const status = statusOf(read(file));
-      const archived = row.target.startsWith("archive/");
-      const retired = status === "superseded" || status === "retired";
       const listedStatus = /^[A-Za-z]+/.exec(row.status)?.[0].toLowerCase();
       if (status !== listedStatus)
         problems.push(`${row.label}: status ${status}, 목록 ${listedStatus}`);
-      if (archived !== retired)
+      if (isRetired(status))
         problems.push(
-          `${row.label}: status ${status} 인데 archive ${archived}`,
+          `${row.label}: status ${status}. 끝난 결정은 보관하지 않고 파일과 행을 지운다`,
         );
-      if (archived !== (row.table === "보관"))
-        problems.push(`${row.label}: ${row.table} 표에 있다`);
+      if (row.table !== "결정 목록")
+        problems.push(
+          `${row.label}: 「${row.table}」 표에 있다. 「결정 목록」 하나만 둔다`,
+        );
       if (row.label !== identifierOf(baseName(row.target))) {
         problems.push(`${row.label}: 링크 글이 파일 이름과 다르다`);
       }
@@ -195,6 +193,13 @@ test("목록 행에서 링크와 층과 상태를 읽는다", () => {
     status: "Accepted. 일부",
     table: "결정 목록",
   });
+});
+
+test("대체되거나 퇴역한 status 만 끝난 결정으로 본다", () => {
+  assert.equal(isRetired("superseded"), true);
+  assert.equal(isRetired("retired"), true);
+  assert.equal(isRetired("accepted"), false);
+  assert.equal(isRetired(undefined), false);
 });
 
 test("숫자 ADR 이 날짜 ADR 보다 앞이고 같은 날은 슬러그 순서다", () => {

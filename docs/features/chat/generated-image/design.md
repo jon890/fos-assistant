@@ -156,7 +156,7 @@ fos-ctx 가 결과를 바꾸기 전에 저장된 답과 hook 이 건너뛰어진
 
 ## PR2: 기본 비서에 켜기와 자동 설정, 사람이 없는 실행
 
-근거와 기각한 대안은 [ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md) 가 갖는다.
+지금 규칙과 까닭은 기능 문서의 [정한 규칙](README.md#정한-규칙) 이 갖는다.
 
 ### 책임
 
@@ -631,7 +631,7 @@ PR1 의 배포 순서는 자유다. Control Plane 을 먼저 올리면 새 경�
 | DECISION4 | 그림 지침을 주는 자리 | 매 turn 붙이는 결과물 폴더 단락 | 작성자 | 그 단락이 이미 「이미지는 `source_url`」 을 안내해 함께 고쳐야 한다. Control Plane 은 그 에이전트에 `image_gen` 이 켜졌는지 저장하지 않아 켜진 에이전트에만 붙일 수 없다 |
 | DECISION5 | 올리기 상한 | 20MiB, 설정 값 | 작성자 | 보관함 상한(당시 5MiB)보다 큰 원본도 대화에는 보여야 한다. 측정한 한 장은 약 2.4MiB 였다(「검증 전략」) |
 | DECISION6 | 답 글에 남은 Hermes 쪽 경로 | 저장된 답은 고치지 않고, 내보낼 때 `MEDIA:` 태그와 Hermes 이미지 캐시 경로를 뺀다. 메시지 응답과 화면의 흐르는 답 모두에 적용한다. 이 PR 배포 전에 저장된 옛 답에도 같다 | 사용자 2026-11-19 | 운영 중 답에 서버 내부 경로가 보였고 가려 달라는 요청이 있었다. 경로는 먼저 모델에게 가는 결과에서 빼고, 이 가리기는 그 뒤에 남는 경우를 막는다 |
-| DECISION7 | 실행 공간 준비 가운데 Control Plane 이 하는 범위 | 도구 저장을 되풀이해 디렉터리와 `terminal:` 쓰기를 일으키는 데까지다. 정책 등록은 운영에 남기고 관리자 알림으로 알린다 | 작성자 | [ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md). 정책은 대시보드 프로세스의 환경 값이다 |
+| DECISION7 | 실행 공간 준비 가운데 Control Plane 이 하는 범위 | 도구 저장을 되풀이해 디렉터리와 `terminal:` 쓰기를 일으키는 데까지다. 정책 등록은 운영에 남기고 관리자 알림으로 알린다 | 작성자 | [정한 규칙](README.md#정한-규칙). 정책은 대시보드 프로세스의 환경 값이다 |
 | DECISION8 | 기다리는 상태를 두는 곳 | `agent` 의 새 칸 하나 | 작성자 | 새 표를 만들지 않는다(사용자 결정 2026-11-01). 재시작 뒤에도 남아야 한다 |
 | DECISION9 | 이미지 서비스 값을 갖는 곳 | 대시보드 plugin. Control Plane 은 넣으라는 표시만 보낸다 | 작성자 | 서비스가 하나다(스펙 DECISION5). 값이 두 곳에 생기지 않는다 |
 | DECISION10 | 사람이 없는 실행을 막는 자리 | 이미 있는 도구 판정 경로 | 작성자 | fos-ctx 가 `image_generate` 를 이미 묻고 요청에 도구 이름이 있다. plugin 을 바꾸지 않는다 |
@@ -663,7 +663,7 @@ PR1 의 배포 순서는 자유다. Control Plane 을 먼저 올리면 새 경�
 | --- | --- | --- | --- |
 | DECISION1, DECISION2 | architecture | [ADR-20261119 / generated-image](../../../adr/ADR-20261119-generated-image.md) | 이 설계, [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) |
 | DECISION3, DECISION4, DECISION5, DECISION6 | architecture | 필요 없음. 기존 결정(ADR-027, 새 표 금지)을 따르는 선택이다 | 이 설계 |
-| DECISION7, DECISION8, DECISION9, DECISION10 | architecture | [ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md) | 이 설계의 "PR2", [`agent-skill.md`](../../agent/agent-skill/flow.md) 의 "에이전트 도구" |
+| DECISION7, DECISION8, DECISION9, DECISION10 | architecture | ADR 없음. 규칙은 [정한 규칙](README.md#정한-규칙) | 이 설계의 "PR2", [`agent-skill.md`](../../agent/agent-skill/flow.md) 의 "에이전트 도구" |
 | DECISION11, DECISION12, DECISION14 | architecture | [ADR-20261120 / image-source](../../../adr/ADR-20261120-image-source.md) | 이 설계의 「PR3」, [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) |
 | DECISION18, DECISION19, DECISION23 | architecture | [ADR-20261120 / link-image-source](../../../adr/ADR-20261120-link-image-source.md) | 이 설계의 「PR5」, [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) |
 | DECISION20, DECISION21, DECISION22, DECISION24, DECISION25 | architecture | 필요 없음. 기존 결정(새 표 금지, 데이터 암호화)을 따르는 선택이다 | 이 설계의 「PR5」 |
