@@ -53,10 +53,11 @@ test("관리자 입구로 들어가 메뉴와 탭으로 옮기고 사용 화면�
       await opener.focus();
       await page.keyboard.press("Enter");
       await expect(menu).toBeVisible();
-      // 초점을 받은 단추의 풀이(Tooltip)가 떠 있으면 첫 Esc 를 풀이가 가져간다. 그래서 두 번 누른다.
-      await page.keyboard.press("Escape");
-      await page.keyboard.press("Escape");
-      await expect(menu).toHaveCount(0);
+      // 초점을 받은 단추의 풀이(Tooltip)가 떠 있는 동안에는 Esc 를 풀이가 가져간다. 풀이가 뜨는 때가 일정하지 않아 닫힐 때까지 누른다.
+      await expect(async () => {
+        await page.keyboard.press("Escape");
+        await expect(menu).toHaveCount(0, { timeout: 500 });
+      }).toPass({ timeout: 5000 });
     });
 
   await test.step("줄을 누르면 첫 탭이 열리고, 탭을 누르면 그 탭으로 옮긴다", async () => {
