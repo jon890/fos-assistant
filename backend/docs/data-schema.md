@@ -1336,6 +1336,7 @@ action을 지우면 실행 내용도 지운다.
 - `loop_enabled` 와 `snoozed_until` 은 `CHECK` 줄만 쓰던 매일 루프의 동의와 쉬기 끝 시각(UTC)이다. 매일 루프를 지워 읽는 곳이 없고 값만 남는다. 동의는 일정의 켜짐(`state`)과 다른 동의라 따로 둔다. 기본은 동의 없음이고 쉬기는 비어 있으면 쉬지 않는다
 - `conversation_id` 는 `SINGLE` 일 때 결과를 쌓는 대화다. 첫 발화가 만들기 전에는 비어 있고, `NEW_PER_RUN` 은 늘 비어 있다
 - `model_tier` 가 비면 발화가 대화의 모델 선택을 건드리지 않는다
+- `user_instructed_at` 은 사용자가 지금 지시를 정한 때(UTC)다. 비어 있으면 발화가 바깥 서비스를 읽기만 한다. `instruction_unconfirmed` 는 비어 있는 까닭을 나눈다. 참이면 비서가 적은 지시라 화면에서 확인하거나 고쳐야 열리고, 거짓이면 기록이 없는 옛 작업이라 화면에서 다시 저장하면 열린다. `TURN` 이고 연결이 만들지 않은 줄만 쓴다([설계](../../docs/features/proactive/scheduled-write-permission/design.md#사용자가-정한-지시))
 - 외래 키는 `owner_user_id` 에만 둔다. 에이전트와 대화는 지워도 행이 남는 표라 걸지 않는다
 - `connector_id` 와 `connector_task_key` 는 플러그인이 선언한 정기 작업으로 만든 `TURN` 줄의 그 플러그인 id 와 선언 `id` 다. 사람이 만든 작업은 비어 있다. `connector_paused_at` 은 연결 해제가 그 줄을 멈춘 시각(UTC)이고, 다시 연결할 때 다시 켤 줄을 알아본다. 사람이 상태를 바꾸면 비운다. 유일 색인 `uk_task_owner_connector_key(owner_user_id, connector_id, connector_task_key)` 가 지운 줄(`ARCHIVED`)도 남겨 같은 선언으로 다시 만들지 않게 한다. 수명은 [월말 지출 리뷰 설계](../../docs/features/proactive/spending-review/design.md) 의 「연결이 만든 작업의 수명」 이 갖는다([ADR-20261130 / plugin-routines](../../docs/adr/ADR-20261130-plugin-routines.md))
 - `evaluation` 은 품질 평가가 만들어 발화하는 작업인지다. 참이면 그 실행을 하루 한도에서 뺀다. 기본값은 거짓이고 엔티티 저장에서 빼며 `TaskRepository.markEvaluation` 으로만 바꾼다([하루 한도 설계](../../docs/features/admin/usage-daily-quota/design.md))
@@ -1364,6 +1365,7 @@ action을 지우면 실행 내용도 지운다.
 - `reason` 은 `SUCCEEDED` 면 비어 있거나, 답이 `[SILENT]` 뿐이거나 지켜보기가 새 소식이 없다고 하면 `NOTHING_TO_REPORT` 다. 사이트가 막아 지켜보기를 멈춘 회차는 `FAILED` 와 `SITE_BLOCKED` 다
 - 아침 브리핑의 `SKIPPED` 는 읽을 연결(맡길 곳, 기본 비서의 켜진 연결)과 줄, 멈춘 일, 웹 서비스가 모두 없으면 `NO_CONNECTIONS`, 기본 비서 profile 에 판정 plugin 이 없으면 `BLOCKED` 다
 - `execution_id` 는 대화 turn 이면 루트 실행 줄을 만들고 시작할 때(Hermes 로 보내기 전)에, 스킬 맡기기로 도는 발화면 끝난 모양을 받았을 때 찬다. 도는 동안의 도구 판정이 이 값으로 예약 작업의 실행을 알아보고, 할 일을 만든 실행의 예약 작업을 찾아 시작 글을 붙인다. 적용된 칸 주석은 끝난 뒤만 적는다
+- `directed_writes` 는 이 발화의 지시가 시킨 쓰기 도구의 등록 이름(`mcp__...`)을 담은 JSON 배열이다. 도는 동안 한 번 적고, 비어 있으면 읽기만 한다
 - `proactive_check_id` 는 `CHECK`, `WATCH` 발화가 연 점검 줄이다. 저장과 발화 연결을 한 트랜잭션으로 끝낸다
 - 외래 키는 `task_id`에 둔다. 작업은 지워도 행이 남으므로 참조를 유지한다
 
