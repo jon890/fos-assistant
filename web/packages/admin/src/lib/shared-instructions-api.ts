@@ -28,8 +28,29 @@ export type SharedInstruction = components["schemas"]["SectionView"];
 
 export type SharedInstructionPreview = components["schemas"]["PreviewView"];
 
-/** 사람이 아닌 쓰기의 까닭이다. 지금은 배포로 고친 글이 새 기본값과 같아진 것 하나다. */
+/** 사람이 아닌 쓰기의 까닭이다. 배포로 고친 글이 새 기본값과 같아졌다. */
 export const DEFAULT_CAUGHT_UP = "DEFAULT_CAUGHT_UP";
+
+/** DB 로 옮긴 절의 첫 버전과, 배포가 바꾼 버전의 까닭이다. */
+const DEPLOY_REASON_LABELS: Record<string, string> = {
+  [DEFAULT_CAUGHT_UP]: "배포로 기본값과 같아짐",
+  SEED: "첫 채우기",
+  CHANGE: "배포로 바뀜",
+};
+
+/** 그룹마다가 아니라 설치 전체에 글이 하나인 절이다. 다른 절도 DB 로 옮기면 여기에 더한다. */
+const INSTALLATION_WIDE: ReadonlySet<string> = new Set(["CONNECTED_FACTS"]);
+
+/** 절 화면의 설명이다. 고친 글이 누구에게 적용되는지 함께 알린다. */
+export function sectionDescription(
+  key: string,
+  scopes: readonly InstructionScopeCode[],
+): string {
+  const target = INSTALLATION_WIDE.has(key)
+    ? "고치면 이 그룹만이 아니라 모두에게 적용돼요."
+    : "고치면 이 그룹에 적용돼요.";
+  return `${scopeLabel(scopes)}에 들어가요. ${target}`;
+}
 
 const STATE_LABELS: Record<SharedInstructionState, string> = {
   DEFAULT: "기본값",
@@ -59,7 +80,8 @@ export function savedByLabel(
   savedAt: string | null,
   reason: string | null,
 ): string {
-  if (reason === DEFAULT_CAUGHT_UP) return "배포로 기본값과 같아짐";
+  const deployed = reason === null ? undefined : DEPLOY_REASON_LABELS[reason];
+  if (deployed) return deployed;
   if (savedAt === null) return "-";
   return name ?? "지운 사용자";
 }
