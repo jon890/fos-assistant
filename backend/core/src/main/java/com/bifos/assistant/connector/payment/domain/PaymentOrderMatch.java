@@ -3,7 +3,6 @@ package com.bifos.assistant.connector.payment.domain;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -23,8 +22,11 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PaymentOrderMatch {
 
-    /** 판매처 시계가 늦을 수 있어 두는 여유다. 판정 지시문({@code PaymentOrderJudge})이 모르겠다로 두는 5분과 같다. */
-    private static final Duration CLOCK_MARGIN = Duration.ofMinutes(5);
+    /**
+     * 결제를 보낸 때보다 이만큼 넘게 앞선 줄만 다른 주문으로 본다. 내역에 시간대 표시 없이 다른 나라 시각이 적히면 방금 낸 주문도 하루 가까이 앞서 보일 수 있다. 판정
+     * 지시문({@code PaymentOrderJudge})이 금액이 맞는 줄을 모르겠다로 두는 하루와 같다.
+     */
+    private static final Duration EARLIER_MARGIN = Duration.ofDays(1);
 
 
     public enum Result {
@@ -79,7 +81,7 @@ public final class PaymentOrderMatch {
      * <li>인증 묶음과 마지막 선택의 "있다" 는 고른 줄의 금액이 사람이 승인한 금액을 넘지 않을 때만 완료로 받는다. 금액은 모델이 옮긴 값이 아니라 고른 줄에서 읽고, 상한은
      * 고른 주문과 상품, 옵션, 수량이 같은 승인값으로 좁힌다. 번호가 없거나 범위를 벗어나거나, 그 줄에 금액이 없거나, 상한을 넘으면 애매다. 마지막 선택은 고른 줄이 주문
      * 내역이고 주문이 성립한 상태여야 한다. 주문서 묶음은 승인한 금액이 없어 보지 않는다(스펙 REQ3)</li>
-     * <li>마지막 선택의 "없다" 는 모든 줄이 승인 금액과 다르거나 제출보다 분명히 앞설 때만 받는다. 아니면 애매로 바꿔 다시 제출하지 않는다</li>
+     * <li>"없다" 는 모든 줄이 이번 결제의 금액과 다르거나 결제를 보낸 때보다 분명히 앞설 때만 받는다. 아니면 애매로 바꿔 다시 결제하는 길로 가지 않는다. 세 묶음이 같은 기준을 쓴다</li>
      * <li>주문 내역을 읽지 못하고 결제 내역만 확인했으면 고른 결제 줄의 결제완료 상태, 금액 종류별 승인값과 시각을 확인하고 주문 상세 확인과 구분한다.</li>
      * </ul>
      *
@@ -87,20 +89,21 @@ public final class PaymentOrderMatch {
      * @param matchedLine 판정 모델이 고른 내역 줄의 번호(1부터). 없으면 null
      * @param matchedOrder 판정 모델이 고른 기대 주문의 번호(1부터). 없으면 null
      * @param receivedAt 내역 보고를 처음 받은 시각. 미래 시각의 결제 줄을 거른다
+     * @param zone 날짜만 보이는 줄과 비교할 날짜를 정하는 서비스 시간대
      */
     public static Result accepted(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, Result judged, Integer matchedLine,
-        Integer matchedOrder, Instant receivedAt) {
+        Integer matchedOrder, Instant receivedAt, ZoneId zone) {
         if (judged == Result.PAYMENT_FOUND) {
             return matchesPayment(flow, report, matchedLine, matchedOrder, receivedAt) ? Result.PAYMENT_FOUND : Result.AMBIGUOUS;
         }
         if (judged == Result.FOUND && flow.kind() != PaymentKind.ORDER_SHEET && !withinApproved(flow, approvals, report, matchedLine, matchedOrder)) {
             return Result.AMBIGUOUS;
         }
-        if (judged == Result.NONE && flow.kind() == PaymentKind.LAST_CHOICE) {
-            if (!report.readable()) {
+        if (judged == Result.NONE) {
+            if (flow.kind() == PaymentKind.LAST_CHOICE && !report.readable()) {
                 return Result.UNREADABLE;
             }
-            return maybePaid(flow, report) ? Result.AMBIGUOUS : Result.NONE;
+            return maybePaid(flow, approvals, report, zone) ? Result.AMBIGUOUS : Result.NONE;
         }
         return judged;
     }
@@ -124,29 +127,50 @@ public final class PaymentOrderMatch {
 
 
     /**
-     * 판정 모델이 없다고 했지만 이번 결제일 수 있는 줄이 있는가. 두 번 결제를 막는 경계라 금액이 어느 시도와도 다르거나 제출보다 분명히 앞선 줄만 다른 주문으로 본다.
+     * 판정 모델이 없다고 했지만 이번 결제일 수 있는 줄이 있는가. 두 번 결제를 막는 경계라 금액이 이번 결제의 어느 금액과도 다르거나 보낸 때보다 분명히 앞선 줄만 다른 주문으로 본다.
      * 금액이나 시각이 보이지 않으면 이번 결제일 수 있다. 출처, 상태, 상품 이름, 금액 종류로는 빼지 않는다. 취소나 대기 줄도 이번 주문이면 사람이 확인해야 한다.
      */
-    private static boolean maybePaid(PaymentFlow flow, PaymentOrderReport report) {
-        return report.orders().stream().anyMatch(line -> flow.choice().attempts().stream()
-            .anyMatch(attempt -> (line.amountKrw() == null || line.amountKrw() == attempt.chargeKrw() || line.amountKrw() == attempt.orderTotalKrw())
-                && !before(line, attempt.sentAt())));
+    private static boolean maybePaid(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, ZoneId zone) {
+        List<Sent> sent = sent(flow, approvals);
+        return report.orders().stream().anyMatch(line -> sent.stream().anyMatch(payment -> payment.sameAmount(line.amountKrw()) && !before(line, payment.at(), zone)));
     }
 
 
     /**
-     * 줄이 제출보다 분명히 앞서는가. 판매처가 분까지만 보이거나 시계가 늦을 수 있어 {@link #CLOCK_MARGIN} 안쪽으로 앞선 줄은 앞섰다고 보지 않는다. 날짜만 보이면 하루
-     * 이르게 볼 수 있는 UTC 날짜와 비교해 같은 날을 앞선 것으로 보지 않는다.
+     * 이번 결제로 나갔을 수 있는 금액들과 보낸 시각이다.
+     *
+     * @param amounts 내역에 보일 수 있는 금액. 주문서에서 금액을 읽지 못했으면 비어 있고, 어느 금액이든 이번 결제일 수 있다
+     * @param at 보낸 시각. 모르면 null 이고, 앞선 줄을 가리지 못한다
      */
-    private static boolean before(PaymentOrderReport.Line line, Instant sentAt) {
+    private record Sent(List<Long> amounts, Instant at) {
+
+        boolean sameAmount(Long seen) {
+            return seen == null || amounts.isEmpty() || amounts.contains(seen);
+        }
+    }
+
+
+    private static List<Sent> sent(PaymentFlow flow, List<PaymentApproval> approvals) {
+        return switch (flow.kind()) {
+            case AUTH -> approvals.stream().map(approval -> new Sent(List.of(approval.chargeKrw(), approval.orderTotalKrw()), flow.orderSince())).toList();
+            case ORDER_SHEET -> sheets(flow).stream().map(sheet -> new Sent(Stream.ofNullable(sheet.amountKrw()).toList(), flow.orderSince())).toList();
+            case LAST_CHOICE -> flow.choice().attempts().stream().map(attempt -> new Sent(List.of(attempt.chargeKrw(), attempt.orderTotalKrw()), attempt.sentAt())).toList();
+        };
+    }
+
+
+    /**
+     * 줄이 결제를 보낸 때보다 분명히 앞서는가. {@link #EARLIER_MARGIN} 안쪽으로 앞선 줄은 앞섰다고 보지 않는다. 날짜만 보이면 보낸 날의 전날까지 앞섰다고 보지 않는다.
+     */
+    private static boolean before(PaymentOrderReport.Line line, Instant sentAt, ZoneId zone) {
         if (sentAt == null) {
             return false;
         }
-        Instant earliest = sentAt.truncatedTo(ChronoUnit.MINUTES).minus(CLOCK_MARGIN);
+        Instant earliest = sentAt.truncatedTo(ChronoUnit.MINUTES).minus(EARLIER_MARGIN);
         if (line.orderedAt() != null) {
             return line.orderedAt().isBefore(earliest);
         }
-        return line.orderedOn() != null && line.orderedOn().isBefore(earliest.atZone(ZoneOffset.UTC).toLocalDate());
+        return line.orderedOn() != null && line.orderedOn().isBefore(earliest.atZone(zone).toLocalDate());
     }
 
 

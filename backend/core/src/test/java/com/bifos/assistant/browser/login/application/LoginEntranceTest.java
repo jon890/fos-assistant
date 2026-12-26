@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import static org.mockito.Mockito.doAnswer;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -12,7 +14,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.LoginForm;
@@ -45,6 +46,7 @@ class LoginEntranceTest {
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final BrowserLogins logins = mock(BrowserLogins.class);
+    private final BrowserOwnership humans = mock(BrowserOwnership.class);
     private final LoginScreens elements = JudgeDoubles.screens();
     private final TestClock clock = new TestClock();
     private final ArrayDeque<LoginScreenDigest> screens = new ArrayDeque<>();
@@ -68,7 +70,7 @@ class LoginEntranceTest {
         when(driver.progress(any(), anyString(), any(), anyDouble(), any())).thenReturn(LoginForm.Progress.FRESH);
         when(elements.digest(browser(OWNER), "LOGIN")).thenAnswer(call -> Optional.ofNullable(screens.size() > 1 ? screens.poll() : screens.peek()));
         doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
-        entrance = new LoginEntrance(driver, mock(BrowserOwnership.class), logins, judging, fill(), clock);
+        entrance = new LoginEntrance(humans, driver, logins, judging, fill(), clock);
     }
 
 
@@ -100,6 +102,23 @@ class LoginEntranceTest {
         verify(elements, times(2)).attempt(any(), any(), any(), any());
         verify(logins).park(any());
         verify(logins, never()).discard(any());
+    }
+
+
+    @Test
+    @DisplayName("비서가 로그인 입구로 들어가는 사이 사람이 카드의 화면을 열었으면 입구를 누르지 않고 로그인 탭을 닫는다")
+    void openedScreenStopsEntrance() {
+        screens.add(HOME);
+        answers.addAll(List.of(PRESS, PRESS, PRESS));
+        doAnswer(call -> {
+            when(humans.screenOpens(OWNER)).thenReturn(1L);
+            return Optional.of(tab);
+        }).when(driver).open(browser(OWNER), "TAB1");
+
+        assertThat(enter().outcome()).isEqualTo(ReloginOutcome.NOT_OPENED);
+
+        verify(elements, never()).attempt(any(), any(), any(), any());
+        verify(logins).discard(any());
     }
 
 

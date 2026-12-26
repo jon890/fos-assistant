@@ -383,6 +383,11 @@ class UserExecutionLimitBackgroundTest { ... }
 
 컨텍스트와 H2 DB 를 앞뒤 검사와 함께 쓴다.
 
+- **DB 에 남긴 줄은 `DatabaseCleanupListener` 가 지운다.** `@AfterEach` 에서 `DELETE FROM` 을 부르지 않는다.
+  `@BackendIntegrationTest` 가 이 리스너를 건다. H2 와 `@MysqlIntegrationTest` 검사에서 모두 돈다.
+  컨텍스트가 뜬 직후의 줄을 기준으로, 검사가 더한 줄은 지우고 고치거나 지운 줄은 되돌린다. 새 표를 더해도 고칠 곳이 없다.
+  백그라운드 작업의 join 과 `@Transactional` 검사의 되돌리기가 끝난 뒤에 돈다.
+  검사가 붙잡은 대역(`holdSubmits()` 등), 메모리 상태, 파일은 지금처럼 `@AfterEach` 가 정리한다.
 - **검사가 띄운 백그라운드 작업은 그 검사 안에서 끝난다.**
   운영 코드는 요청 밖 작업을 `BackgroundTasks` 로 띄운다([ADR-20261007 / background-tasks](adr/ADR-20261007-background-tasks.md)).
   기반은 그 자리에 띄운 스레드를 쥐는 `TrackingBackgroundTasks` 를 넣고, 공통 확장 `IntegrationTestIsolation` 이 검사가 끝날 때 모두 join 한다.

@@ -13,6 +13,9 @@ import java.util.Optional;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 @DisplayName("인증 요청 뒤의 화면 판단")
 class SimpleAuthJudgeTest {
@@ -67,6 +70,33 @@ class SimpleAuthJudgeTest {
         inputs.clear();
         assertThat(judge("{\"outcome\":\"sent\"}", screen, null).outcome()).isEqualTo(Outcome.UNKNOWN);
         assertThat(inputs).isEmpty();
+    }
+
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("모름으로 둔 까닭을 모델의 모름, 글 번호가 없는 거절, 화면에 없는 글을 짚은 거절, 모양이 틀린 답으로 나눠 로그에 적고 화면 글과 답은 적지 않는다")
+    void logsWhyUnknown(CapturedOutput output) {
+        judge("{\"outcome\":\"unknown\",\"text\":null}", screen, 40L);
+        judge("{\"outcome\":\"refused\",\"text\":\"0\"}", screen, 40L);
+        judge("{\"outcome\":\"refused\",\"text\":99}", screen, 40L);
+        judge("{\"outcome\":\"거절됨\"}", screen, 40L);
+
+        assertThat(output.getOut()).containsSubsequence("unknown=model", "unknown=no-text", "unknown=text-not-shown", "unknown=shape")
+            .doesNotContain("필수항목 동의", "가짜이름", "거절됨");
+    }
+
+
+    @Test
+    @DisplayName("칸과 단추가 그대로여도 받지 않았다는 글이 보이면 거절로 보라고 모델에 알린다")
+    void tellsModelRefusalOutweighsUnchangedForm() {
+        List<String> told = new ArrayList<>();
+        new SimpleAuthJudge(run -> {
+            told.add(run.instructions());
+            return Optional.empty();
+        }).judge(7L, 40L, false, "example.com", screen, HeldIdentity.of(SimpleAuthsTest.values("name", "가짜이름", "phone", "01012345678")));
+
+        assertThat(told.getFirst()).contains("칸과 단추가 그대로여도", "가입되지 않은 번호");
     }
 
 
