@@ -134,6 +134,8 @@ jobs:
         id: size
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         continue-on-error: true
+        # 이력 받기가 늘어져도 job 의 제한 시간을 다 쓰지 않고 공개 정보 검사로 넘어간다.
+        timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

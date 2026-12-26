@@ -99,6 +99,30 @@ test("우리 위에 쌓은 PR 과 우리 PR 자신은 담은 것으로 보지 �
   assert.deepEqual(stacked.status === "found" && stacked.pulls, [1]);
 });
 
+test("같은 PR 위에 나란히 쌓은 형제 PR 은 담은 PR 로 적지 않는다", (t) => {
+  const { git, commit, pull, find } = repo(t);
+  git("switch", "-qc", "below");
+  commit("below.ts", 5);
+  git("switch", "-qc", "sibling");
+  commit("sibling.ts", 5);
+  git("switch", "-qc", "stacked", "below");
+  commit("stacked.ts", 5);
+  git("switch", "-qc", "merged", "main");
+  git("merge", "-q", "--no-ff", "--no-edit", "below");
+  const check = (head: string, number: number) => {
+    const pulls = [pull(1, "below"), pull(2, "sibling"), pull(number, head)];
+    const found = find(head, pulls, number);
+    assert.deepEqual(found.status === "found" && found.pulls, [1], head);
+  };
+  check("stacked", 3);
+  check("merged", 3);
+  // 아래 PR 이 그 뒤로 커밋을 더해도 같다.
+  git("switch", "-q", "below");
+  commit("later.ts", 5);
+  check("stacked", 3);
+  check("merged", 3);
+});
+
 test("CI 가 기준 브랜치에 합친 커밋에서도 PR 의 커밋을 자기 것으로 안다", (t) => {
   const { git, commit, pull, find } = repo(t);
   git("switch", "-qc", "ours");

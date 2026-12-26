@@ -133,6 +133,25 @@ function takenFrom(
     });
 }
 
+type Taken = { number: number; commit: string; whole: boolean };
+
+/**
+ * 같은 PR 위에 우리와 나란히 쌓은 PR 을 뺀다. 함께 가진 커밋은 아래 PR 의 것인데 그 PR 에서도 나온다.
+ * 끝까지 담은 PR 은 남기고, 일부만 겹친 PR 은 그 커밋을 다른 PR 이 이미 설명하면 뺀다. 같은 커밋이면 먼저 연 PR 만 남긴다.
+ */
+function withoutSiblings(cwd: string, taken: Taken[]): Taken[] {
+  return taken.filter(
+    (entry) =>
+      entry.whole ||
+      !taken.some((other) => {
+        if (other.number === entry.number) return false;
+        if (other.commit === entry.commit)
+          return other.whole || other.number < entry.number;
+        return included(cwd, entry.commit, other.commit);
+      }),
+  );
+}
+
 /** 기준 커밋에 다른 PR 의 커밋을 합친 커밋. 저장소에 가리키는 이름을 남기지 않는다. */
 function mergeAll(cwd: string, ancestor: string, commits: string[]): string {
   return commits.reduce((from, commit) => {
@@ -196,9 +215,16 @@ export function findOverlap(
       );
     step = "열린 PR 과 커밋 이력을 비교하지 못함";
     const tip = number ? tipOf(cwd, base, head, own) : revision(cwd, head);
-    const taken = others.flatMap((pull) =>
-      takenFrom(cwd, base, tip, pull, own?.number ?? Infinity).map(
-        (commit) => ({ number: pull.number, commit }),
+    const taken = withoutSiblings(
+      cwd,
+      others.flatMap((pull) =>
+        takenFrom(cwd, base, tip, pull, own?.number ?? Infinity).map(
+          (commit) => ({
+            number: pull.number,
+            commit,
+            whole: commit === pull.sha,
+          }),
+        ),
       ),
     );
     if (taken.length === 0) return { status: "none" };
