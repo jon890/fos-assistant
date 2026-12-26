@@ -637,6 +637,7 @@ html[data-keyboard="open"] [data-start-assistant] {
   .avatar-figure,
   .avatar-figure * {
     animation: none !important;
+    transition: none !important;
   }
 
   /* 화면 전환의 가상 요소는 위의 `*` 에 잡히지 않아 따로 적는다. */

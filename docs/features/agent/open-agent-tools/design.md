@@ -15,7 +15,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 | REQ3 | 남는 관리자 등급(`session_search`, `homeassistant`, `spotify`, `discord`, `browser`, `computer_use`, `tts`, `cronjob`)은 그대로 거절한다. 도구 화면은 `MEMBER` 에게도 그 항목을 누를 수 없게 보이고 이유 한 줄을 붙인다 |
 | REQ4 | 터미널 기본 설계 PR4 의 `sandboxOwner()` 그룹 키, `PRIVATE_ONLY_TOOLSETS` 에서 셸 계열 빼기, 공개 범위 변경의 다시 저장, 데이터 마이그레이션을 쓴다 |
 | REQ5 | (2026-12-05 에 대체됨, 주인 바꾸기를 없앴다. 관리자 수정의 `ownerEmail` 과 `AGENT_HAS_CONNECTIONS` 분기가 사라지고 공개 범위 바꾸기의 실행 공간 옮기기는 남았다) 터미널 기본 설계 PR4 의 주인 바꾸기를 PR1 로 당긴다. `requireOwnerChangeSafe` 를 지우고 같은 잠금 안에서 새 `sandboxOwner()` 로 도구와 스크립트 스킬을 다시 저장한다 |
-| REQ6 | 시작할 때 아는 toolset 과 붙은 MCP 서버를 받는다. 실행 중에는 되묻기와 권한 밖 기억을 읽는 실행의 외부 도구를 막는다. 위임은 상한과 대상 권한, 판정 plugin 을 확인한다 |
+| REQ6 | 시작할 때 아는 toolset 과 붙은 MCP 서버를 받는다. 실행 중에는 되묻기와 프로필 처음 나누기의 외부 도구를 막는다. 위임은 상한과 대상 권한, 판정 plugin 을 확인한다 |
 | REQ7 | 터미널 기본 설계 PR5 의 셸 사용 수 세기와 알림을 쓴다 |
 | REQ8 | 데이터 마이그레이션이 `pending_default_toolsets` 에 새로 내려온 다섯 도구를 더하고 지금의 5분 주기 `AgentPendingToolsets` 가 켠다 |
 | REQ9 | `ToolPolicyDecision.decide` 가 돈 위험도가 아닌 도구를 승인 방식과 허락에 상관없이 허용한다. 화면 조작은 쓰기 단계를 카드 없이 실행하고, 서버의 사람 몫 판정은 결제와 주문 단추만 남긴다 |
@@ -78,9 +78,9 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 
 **도구 판정.** 사람이 시작하지 않은 실행의 플러그인 호출은 읽기만 허용한다(아래 "제안만 하는 실행"). 사용자가 단추로 연 살펴보기는 승인 방식이 none 인 읽기와 쓰기를 허용한다. 살펴보기에서 승인이 필요하거나 사람이 연 대화 전용인 도구와 금융과 구매 도구는 거절한다. Control Plane 의 결과물 쓰기는 점검 대화의 폴더에만 허용한다.
 
-**위임.** `AgentDelegationService` 는 위임 상한과 대상 에이전트의 권한 및 판정 plugin 을 확인한다. 브리핑과 비서 제안의 고른 맡길 곳 규칙은 유지한다. 기본 비서의 권한 밖 영역을 읽는 기억 정리와 프로필 처음 나누기는 격리한다.
+**위임.** `AgentDelegationService` 는 위임 상한과 대상 에이전트의 권한 및 판정 plugin 을 확인한다. 브리핑과 비서 제안의 고른 맡길 곳 규칙은 유지한다. 프로필 처음 나누기는 격리한다.
 
-**실행 중 막기.** `EventToolGuard` 는 서명한 실행을 풀고 권한 밖 기억을 읽는 실행의 외부 도구와 사람이 없는 실행의 되묻기(`clarify`)를 막는다. 그 밖의 도구는 허용하며 셸 명령과 파일 쓰기 전에 작업 기록을 남긴다.
+**실행 중 막기.** `EventToolGuard` 는 서명한 실행을 풀고 프로필 처음 나누기의 외부 도구와 사람이 없는 실행의 되묻기(`clarify`)를 막는다. 그 밖의 도구는 허용하며 셸 명령과 파일 쓰기 전에 작업 기록을 남긴다.
 
 **셸 사용 알림(2026-12-11 에 없앰).** 아래 셸 사용 알림과 PR3b 의 셸 횟수, 실행 기록 링크는 사용자 결정으로 없앴다. 셸 사용은 알림과 결과 글에 쓰지 않고 실행 기록에만 남는다([알림 스펙](../../proactive/attention/spec.md) DECISION25). 알림의 `deliver_after` 와 `EXECUTION` 갈 곳은 남아 있고, 미룬 알림은 아침 브리핑 알림이 쓴다. 아래는 그 전의 기록이다.
 
@@ -224,7 +224,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 | --- | --- |
 | REQ1, REQ2, REQ3 | Control Plane 단위 테스트(`AgentToolPolicyTest` 의 등급, 만들기 경로마다 기본 도구 적용, 실행 공간 거절 때 나머지만 켬). 화면 단위 테스트(누를 수 없는 항목과 이유 한 줄, 확인 창 없음) |
 | REQ4, REQ5 | 터미널 기본 설계의 검증을 쓴다. 주인 바꾸기는 사진 계열만 켜진 에이전트를 더한다. 실제 격리는 배포 뒤 운영 왕복 확인 |
-| REQ6 | 시작할 때 아는 toolset 과 붙은 MCP 서버를 받는다. 실행 중에는 되묻기와 권한 밖 기억을 읽는 실행의 외부 도구를 막는다. 위임은 상한과 대상 권한, 판정 plugin 을 확인한다 |
+| REQ6 | 시작할 때 아는 toolset 과 붙은 MCP 서버를 받는다. 실행 중에는 되묻기와 프로필 처음 나누기의 외부 도구를 막는다. 위임은 상한과 대상 권한, 판정 plugin 을 확인한다 |
 | REQ7 | 터미널 기본 설계의 검증 |
 | REQ8 | MySQL 마이그레이션 테스트와 다시 시도 작업 단위 테스트 |
 | REQ9 | `ToolPolicyDecisionTest` 의 판정 표(돈 위험도와 거절 갈래는 그대로, 나머지 허용). `browser-image/service/page-read.ts` 브라우저 테스트(결제, 주문, 매수와 매도 단추만 사람 몫, 탈퇴와 해지 단추와 결제 문구가 없는 양식 제출 단추는 쓰기 요소). `McpBrowserTabToolsTest`(카드 없는 쓰기, `handoff_required` 와 서버 판정의 넘기기) |
@@ -254,7 +254,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 스펙 DECISION3, DECISION5, DECISION7, DECISION8, DECISION14 | domain-policy, areas: security | [에이전트 도구 기본 열기의 정한 규칙](README.md#정한-규칙) | `AgentToolPolicy`, 이 문서의 PR1, PR2 |
-| 스펙 DECISION4, DECISION11, DECISION17, DECISION18, DECISION21, DECISION29 | domain-policy, areas: security | [ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md) | `ToolPolicyDecision`, 이 문서의 PR4 |
+| 스펙 DECISION4, DECISION11, DECISION17, DECISION18, DECISION21, DECISION29 | domain-policy, areas: security | [돈이 나가는 일만 승인하는 규칙](../../connectors/connector-policy/README.md#돈이-나가는-일만-승인한다) | `ToolPolicyDecision`, 이 문서의 PR4 |
 | 스펙 DECISION9, DECISION16, DECISION20, DECISION23, DECISION24 | domain-policy, areas: security | [ADR-20261203 / unattended-tools](../../../adr/ADR-20261203-unattended-tools.md) | 이 문서의 PR3 |
 | 스펙 DECISION25, DECISION26, DECISION27, DECISION30, 이 문서 DECISION1 부터 DECISION4 까지와 DECISION7 | architecture, areas: security, data | [ADR-20261203 / work-log](../../../adr/ADR-20261203-work-log.md) | 이 문서의 PR5, `data-schema.md` |
 
