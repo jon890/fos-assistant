@@ -61,7 +61,7 @@ MCP 서버의 시작 코드와 오류 처리도 복사하지 않고 아래 공�
 
 - 서비스마다 다른 것은 인자로 넘긴다. 공통 파일에 서비스 이름으로 나뉘는 조건을 넣지 않는다
 - `connectors/` 바로 아래에는 `node_modules` 가 없다. 공통 파일은 npm 패키지를 import 하지 않고, SDK 와 zod 의 타입을 쓰는 도구 등록(`tool-registration.ts`)은 플러그인이 갖는다
-- 공통 파일을 고치면 그것을 쓰는 플러그인이 모두 바뀐다. `node scripts/checks/check-connectors.ts` 로 모두 검사한다
+- 공통 파일을 고치면 그것을 쓰는 플러그인이 모두 바뀐다. `node scripts/checks/check-connectors.ts` 로 바로 아래 플러그인을 모두 검사하고, `retry.ts` 는 커리어의 검사도 돌린다
 
 `connectors/career/` 는 범용 플러그인이 아니라 서비스 전용 모듈이다. 설치 단위는 그 안의 `plugin/` 이고, 노트북 실행기 소스(`scripts/`)와 설정, 공개 자료를 함께 둔다. 까닭은 [플러그인 연결](../docs/features/connectors/connector/flow.md) 의 "커리어 플러그인 이전 설계" 가 갖는다. 아래 "공통 검사" 와 바로 아래 플러그인을 도는 검사는 이 모듈을 뺀다.
 
