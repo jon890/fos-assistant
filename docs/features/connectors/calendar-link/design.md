@@ -399,7 +399,7 @@ flowchart TD
 | PR | 층 | 담는 것 |
 | --- | --- | --- |
 | PR1 구글 캘린더 연결과 읽기 | `connectors/` | 새 플러그인의 골격과 조회 도구 셋, 연결 안내, 스킬, 테스트. 묶음 빌드와 서비스 중립 검사의 등록 자리, `docs/privacy.md`, 연결 단추 스펙의 운영 요청, 플러그인 README 와 루트 README 두 파일 |
-| PR2 구글 캘린더 쓰기와 지우기 | `connectors/` | 쓰기 도구 다섯과 검사, 스킬의 쓰기 절, 테스트, 바뀐 점 조각. `connectors/README.md` 의 지우기 규칙에 일정 예외. 그 까닭은 [ADR-20261224 / calendar-event-delete](../../../../connectors/google-calendar/docs/adr/ADR-20261224-calendar-event-delete.md) 가 갖는다 |
+| PR2 구글 캘린더 쓰기와 지우기 | `connectors/` | 쓰기 도구 다섯과 검사, 스킬의 쓰기 절, 테스트, 바뀐 점 조각. `connectors/README.md` 의 지우기 규칙에 일정 예외. 그 까닭은 [정한 규칙](README.md#정한-규칙) 이 갖는다 |
 | PR3 두 캘린더를 함께 보고 고르는 지침 | `backend/` | 비서 공통 지침의 "일정" 절과 테스트. 타임트리 작업 지식이 들어갈 때까지 이 기능 README 의 상태는 일부 구현으로 둔다 |
 | (PR 아님) 타임트리 작업 지식 | 관리자 기능 | 읽기, 등록, 고치기, 지우기, 약관 절. PR2 와 나란히 준비하고 PR3 의 로컬 검증 전에 넣는다 |
 

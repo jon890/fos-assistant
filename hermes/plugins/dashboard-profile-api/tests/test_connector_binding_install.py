@@ -451,7 +451,7 @@ BROWSER_ADDRESS = "http://cp.example.test/internal/browser-gateway/b1." + "a" * 
 
 
 class ProfileApiConnectorBindingBrowserTest(support.ProfileApiRouteTest):
-    """`owner_browser_env` 를 선언한 플러그인의 바인딩 설치를 검사한다(ADR-20261008 browser-gateway-token)."""
+    """`owner_browser_env` 를 선언한 플러그인의 바인딩 설치를 검사한다."""
 
     def test_binding_ignores_legacy_relay_address(self):
         """앞 서버가 보낸 중계 주소를 서버 정의와 파일에 쓰지 않는다. 다시 설치해도 재시작이 필요 없다."""

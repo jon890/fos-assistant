@@ -856,6 +856,7 @@ WorkspaceService
 WorkspaceUsageService
 
 # 규칙을 만든 날(2026-12-26) 열려 있던 PR 이 application 직하에 더하는 타입이다. PR 이 닫히면 이 이름도 지운다.
+AvatarPackService
 BrowserHandoffCards
 BrowserHumanStops
 BrowserScreenCardClose
@@ -868,13 +869,17 @@ DelegatedModelTiers
 EvalOverviewService
 EvalQuestionHistory
 FollowUpReplies
+HeldIdentities
+HeldIdentity
 IdentityValues
 InstructionChanges
+InstructionCheck
 InstructionCopies
 InstructionDocuments
 InstructionSets
 InstructionStartup
 InstructionStore
+LoginBoundary
 LoginWayChoices
 McpAgentDelegateStepsTool
 McpAgentDelegateTool
@@ -917,6 +922,8 @@ PaymentOpenedWindows
 PaymentScreenTurns
 ReadyContinuations
 RecoveredRunFollower
+ScheduledWriteGrants
+ScheduledWriteToolNames
 StoredInstructionSections
 UserProfileReplies
 WaitingConnections

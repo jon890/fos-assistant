@@ -330,6 +330,33 @@ test("명령은 merge 커밋의 첫 부모와 비교해 job 출력에 spec 의 �
   );
 });
 
+test("생성한 목록으로만 화면에 들어가는 팩 파일은 그 목록을 쓰는 화면의 spec 을 고른다", () => {
+  const files = new Map(
+    Object.entries({
+      ...FILES,
+      "web/src/skins/packs/plain/pack.ts":
+        'import type { Skin } from "../../skin.ts";\nexport const skin: Skin = { label: "담백한 모습" };\n',
+      "web/src/skins/packs/plain/figure.css": ".skin { color: red; }\n",
+      "web/src/skins/skin.ts": "export type Skin = { label: string };\n",
+      "web/src/components/skin-picker.tsx":
+        'import { SKINS } from "@/skins/generated/skins";\nexport const SkinPicker = () => <fieldset aria-label="모습 고르기">{SKINS.length}</fieldset>;\n',
+      [`${T}skin.spec.ts`]: spec(
+        "/settings",
+        'await page.getByText("모습 고르기").click();',
+      ),
+    }),
+  );
+  for (const changed of [
+    "web/src/skins/packs/plain/pack.ts",
+    "web/src/skins/packs/plain/figure.css",
+    "web/src/skins/skin.ts",
+  ]) {
+    const { specs, missed } = selectSpecs(files, [changed]);
+    assert.deepEqual(missed, [], changed);
+    assert.deepEqual(specs, [`${T}skin.spec.ts`], changed);
+  }
+});
+
 test("명령은 지우거나 경로를 바꾼 컨트롤러의 옛 경로를 부르는 화면도 고른다", (context) => {
   const controller = "backend/MemoController.java";
   const java = (path: string) =>
