@@ -52,7 +52,8 @@ public interface BrowserClickReplies {
     /**
      * 맡은 구매의 주문서를 purchase 없이 조작한 결과다. 결제를 확정할 수 없는 단계만 하고, 단추는 누르지 않고 까닭을 알린다.
      *
+     * @param screen 일반 읽기로 읽은 화면
      * @param observed {@link #observedView} 로 읽은 화면
      */
-    Map<String, Object> orderSheet(McpCaller caller, ScreenRead observed, List<PageStep> steps, boolean handoff);
+    Map<String, Object> orderSheet(McpCaller caller, ScreenRead screen, ScreenRead observed, List<PageStep> steps, boolean handoff);
 }

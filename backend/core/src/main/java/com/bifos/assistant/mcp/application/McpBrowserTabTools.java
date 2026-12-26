@@ -627,7 +627,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             }
             // 결제 단추 하나를 사람에게 넘기는 것은 누르지 않으므로 아래의 넘기기가 맡는다. 구매용으로 읽어도 결제 화면이면 승인으로 누를 수 없는 화면이라 아래의 안내를 준다
             if (screen.read().paymentScreen() && !observed.read().paymentScreen() && !(handoff && requested.size() == 1)) {
-                return orderSheet(caller, observed, requested, handoff);
+                return orderSheet(caller, screen, observed, requested, handoff);
             }
         }
         // 방금 읽은 결과를 조작에 넘겨 다시 읽지 않게 한다. 서비스에 가는 요청은 읽기 한 번과 조작 한 번이고, 맡은 구매 탭만 읽기가 한 번 더 있다
@@ -746,10 +746,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     /**
      * 맡은 구매의 주문서에서는 체크 칸과 고르기, 글자 넣기만 purchase 없이도 한다. 어느 단추가 결제를 확정하는지는 서버가 이름으로 정하지 못하므로 단추는 누르지 않고
-     * 제출하는 방법을 알린다. 하는 단계도 구매 조작과 같은 검사를 지난다.
+     * 제출하는 방법을 알린다. 구매용 읽기에는 결제 요소라는 표시가 없어 일반 읽기에서 함께 본다. 하는 단계도 구매 조작과 같은 검사를 지난다.
      */
     @Override
-    public Map<String, Object> orderSheet(McpCaller caller, ScreenRead observed, List<PageStep> steps, boolean handoff) {
+    public Map<String, Object> orderSheet(McpCaller caller, ScreenRead screen, ScreenRead observed, List<PageStep> steps, boolean handoff) {
         Optional<Map<String, Object>> readOnly = refuseWrite(caller);
         if (readOnly.isPresent()) {
             return readOnly.get();
@@ -758,7 +758,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return actPlan.readFailure(PageReadStatus.PAGE_CHANGED);
         }
         boolean presses = handoff || steps.stream().anyMatch(step -> step.action() == PageStep.Action.CLICK
-            && observed.read().element(step.ref()).filter(row -> Boolean.TRUE.equals(row.get("toggle"))).isEmpty());
+            && !(observed.read().element(step.ref()).filter(row -> Boolean.TRUE.equals(row.get("toggle"))).isPresent()
+                && screen.read().element(step.ref()).filter(row -> !"payment".equals(row.get("reason"))).isPresent()));
         return presses ? McpBrowserActPlan.purchaseRequired() : actPage(caller, null, steps, false, false, true, null, null);
     }
 

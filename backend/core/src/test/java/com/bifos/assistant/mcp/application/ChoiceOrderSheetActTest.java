@@ -132,7 +132,7 @@ class ChoiceOrderSheetActTest {
 
     private static ScreenRead screen(String first, boolean sheet, boolean assigned) {
         List<Map<String, Object>> elements = List.of(element("e1", "input", first, true, sheet, assigned), element("e2", "input", "[필수] 개인정보 제공 동의", true, sheet, assigned),
-            element("e3", "button", "16,000원 결제하기", false, sheet, assigned));
+            element("e3", "button", "16,000원 결제하기", false, sheet, assigned), payment("e4", sheet && !assigned, assigned));
         boolean locked = sheet && !assigned;
         return new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false, elements, false, "S1", "", locked, false,
             locked ? "payment_submit:due" : "", ""), null, "https://shop.example.com/order", "1");
@@ -147,6 +147,17 @@ class ChoiceOrderSheetActTest {
         }
         if (assigned) {
             row.put("delegatable", true);
+        }
+        return row;
+    }
+
+
+    /** 일반 읽기만 결제라고 표시하는 요소다. */
+    private static Map<String, Object> payment(String ref, boolean marked, boolean assigned) {
+        Map<String, Object> row = element(ref, "button", "주문 확정", true, marked, assigned);
+        if (marked) {
+            row.put("human_only", true);
+            row.put("reason", "payment");
         }
         return row;
     }
@@ -178,6 +189,19 @@ class ChoiceOrderSheetActTest {
         for (String told : List.of(tools.act(caller, PAY, false).toString(), tools.click(caller, "e3").toString(),
             tools.act(caller, List.of(PageStep.click("e1"), PageStep.click("e3")), false).toString())) {
             assertThat(told).contains("purchase_required", "purchase=true", "submission").doesNotContain("page_changed");
+        }
+        verify(acts, never()).assigned(any(), any(), any(), any(), any(), any());
+        verify(acts, never()).act(any(), any(), any(), any(), anyBoolean(), any());
+        verify(acts, never()).click(any(), any(), any(), any(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("일반 읽기가 결제라고 표시한 요소는 purchase 없이 누르지 않고 제출하는 방법을 알린다")
+    void refusesElementMarkedAsPayment() {
+        for (String told : List.of(tools.act(caller, List.of(PageStep.click("e4")), false).toString(), tools.click(caller, "e4").toString(),
+            tools.act(caller, List.of(PageStep.click("e1"), PageStep.click("e4")), false).toString())) {
+            assertThat(told).contains("purchase_required").doesNotContain("\"done\":1");
         }
         verify(acts, never()).assigned(any(), any(), any(), any(), any(), any());
         verify(acts, never()).act(any(), any(), any(), any(), anyBoolean(), any());
