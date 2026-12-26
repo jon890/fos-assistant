@@ -20,6 +20,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -44,12 +46,15 @@ class InstructionStartup implements SmartInitializingSingleton {
     private final InstructionStore store;
     private final InstructionRepository instructions;
     private final InstructionSets sets;
-    private final TransactionTemplate transactions;
+    private final PlatformTransactionManager manager;
 
 
     @Override
     public void afterSingletonsInstantiated() {
-        transactions.executeWithoutResult(status -> prepare());
+        TransactionTemplate transaction = new TransactionTemplate(manager);
+        // 아직 없는 줄을 잠그려 할 때 색인의 빈 자리까지 잠그지 않아, 그동안 기억을 넣을 수 있다
+        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        transaction.executeWithoutResult(status -> prepare());
         log.info("instructions ready edition={}", sets.reload().edition());
     }
 
@@ -91,7 +96,7 @@ class InstructionStartup implements SmartInitializingSingleton {
             if (row != null && upToDate(id, row, previous, change)) {
                 continue;
             }
-            InstructionDocument document = made(id, change, previous);
+            InstructionDocument document = made(id, change, previous, row == null ? "" : revertHint(id));
             if (row == null) {
                 row = store.create(id, declaration.title(), document);
                 rows.put(contract, row);
@@ -145,9 +150,9 @@ class InstructionStartup implements SmartInitializingSingleton {
     }
 
 
-    private static InstructionDocument made(InstructionId id, InstructionChange change, Memory previous) {
+    private static InstructionDocument made(InstructionId id, InstructionChange change, Memory previous, String hint) {
         if (change == null) {
-            throw new IncompleteInstructionsException(List.of(id + (previous == null ? " 의 글도 변경 파일도 없다" : " 를 만들 변경 파일이 없다")));
+            throw new IncompleteInstructionsException(List.of(id + (previous == null ? " 의 글도 변경 파일도 없다" : " 를 만들 변경 파일이 없다") + hint));
         }
         if (change.creates() != (previous == null)) {
             throw new IncompleteInstructionsException(List.of(id + (previous == null
@@ -160,8 +165,15 @@ class InstructionStartup implements SmartInitializingSingleton {
         try {
             return change.apply(parse(id.withContract(id.contract() - 1), previous), previous.revision());
         } catch (IllegalArgumentException ex) {
-            throw new IncompleteInstructionsException(List.of(id + " " + ex.getMessage()));
+            throw new IncompleteInstructionsException(List.of(id + " " + ex.getMessage() + hint));
         }
+    }
+
+
+    /** 이미 만든 글을 다시 만들지 못할 때 덧붙인다. 적용한 변경 파일은 고칠 수 없으므로 앞 글을 되돌리라고 알린다. */
+    private static String revertHint(InstructionId id) {
+        InstructionId from = id.withContract(id.contract() - 1);
+        return ". 변경 파일을 고치지 말고 " + from + " 을 앞 버전으로 되돌린 뒤 그 고침을 " + id + " 에 저장한다";
     }
 
 

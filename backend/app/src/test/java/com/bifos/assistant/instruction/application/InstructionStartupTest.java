@@ -24,7 +24,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * 서버가 뜰 때 지시문 한 벌을 준비하는 길을 본다(스펙 {@code docs/features/admin/shared-instructions/spec.md} 의 REQ11, REQ16, REQ17, REQ18, REQ22).
@@ -52,7 +52,7 @@ class InstructionStartupTest {
     InstructionRepository repository;
 
     @Autowired
-    TransactionTemplate transactions;
+    PlatformTransactionManager manager;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -217,6 +217,25 @@ class InstructionStartupTest {
 
 
     @Test
+    @DisplayName("다음 번호를 함께 배포해도 되돌린 동안 고친 앞 글을 먼저 보고, 다시 적용하지 못하면 고침을 버리지 않고 멈춘다")
+    void checksEarlierEditBeforeMakingNextContract() {
+        InstructionTestSupport.clear(jdbc);
+        image(BEFORE, COPY, Map.of()).start();
+        image(AFTER, COPY, CHANGE).start();
+        documents.save(BEFORE, "도구 문장을 되돌린 동안 바꿨다.", 1, 7L);
+        InstructionDeclaration third = declared(SECOND.withContract(3), "third_tool");
+        Image next = image(third, COPY, Map.of(SECOND, CHANGE.get(SECOND), third.id(), change(3, "new_tool", "third_tool")));
+
+        assertStops(next, "sample@1 을 앞 버전으로 되돌린 뒤 그 고침을 sample@2 에 저장한다");
+        assertThat(rowCount()).as("판 번호 문서와 앞의 두 글만 있다").isEqualTo(3);
+
+        documents.save(BEFORE, "도구는 old_tool 이다.\n되돌린 동안 고친 문장.", 2, 7L);
+        next.start();
+        assertThat(next.sets.current().body(third)).isEqualTo("도구는 third_tool 이다.\n되돌린 동안 고친 문장.");
+    }
+
+
+    @Test
     @DisplayName("관리자가 고쳐 변경 파일의 앞 문장을 찾지 못하면 기동을 멈추고 앞 글은 그대로다")
     void stopsWhenChangeDoesNotApply() {
         InstructionTestSupport.clear(jdbc);
@@ -301,7 +320,7 @@ class InstructionStartupTest {
 
         private Image(InstructionCatalog catalog, InstructionCopies copies, InstructionChanges changes) {
             this.sets = new InstructionSets(catalog, repository);
-            this.startup = new InstructionStartup(catalog, copies, changes, store, repository, sets, transactions);
+            this.startup = new InstructionStartup(catalog, copies, changes, store, repository, sets, manager);
         }
 
 

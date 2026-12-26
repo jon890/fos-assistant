@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
 public record InstructionId(String key, int contract) implements Comparable<InstructionId> {
 
     /** 지시문 문서의 key 앞에 붙는 글이다. */
-    private static final String DOCUMENT_PREFIX = "instruction/";
+    public static final String DOCUMENT_PREFIX = "instruction/";
 
     /** 판 번호 문서의 key 다. 지시문의 열쇠는 밑줄로 시작하지 않아 겹치지 않는다. */
     public static final String EDITION_DOCUMENT = DOCUMENT_PREFIX + "_edition";

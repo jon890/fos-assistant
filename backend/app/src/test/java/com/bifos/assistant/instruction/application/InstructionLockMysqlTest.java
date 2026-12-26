@@ -1,0 +1,125 @@
+package com.bifos.assistant.instruction.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.infra.InstructionRepository;
+import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.MysqlIntegrationTest;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Instant;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** 지시문과 사용자의 기억이 같은 표에 있어도 서로의 잠금을 기다리지 않는지 본다. 색인과 줄 잠금의 범위는 실제 MySQL 에만 있다. */
+@BackendIntegrationTest
+@MysqlIntegrationTest
+class InstructionLockMysqlTest {
+
+    private static final long GROUP = 7_514_000_001L;
+
+    /** 기다리지 않는 일이 끝나기에 넉넉하고, MySQL 의 잠금 대기 한도보다 짧다. */
+    private static final int WAIT_SECONDS = 15;
+
+    private final ExecutorService other = Executors.newSingleThreadExecutor();
+
+    @Autowired
+    InstructionStartup startup;
+
+    @Autowired
+    InstructionDocuments documents;
+
+    @Autowired
+    InstructionStore store;
+
+    @Autowired
+    InstructionRepository instructions;
+
+    @Autowired
+    MemoryRepository memories;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    TransactionTemplate transactions;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    private Long userId;
+    private Long memoryId;
+
+
+    @BeforeEach
+    void setUp() {
+        userId = users.save(AppUser.of("instruction-lock@example.com", "기억 주인", GROUP, UserRole.MEMBER)).id();
+        memoryId = memories.save(memory("lock-first")).id();
+    }
+
+
+    @AfterEach
+    void tearDown() throws InterruptedException {
+        other.shutdownNow();
+        other.awaitTermination(WAIT_SECONDS, TimeUnit.SECONDS);
+        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", userId);
+        jdbc.update("DELETE FROM app_user WHERE id = ?", userId);
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자의 기억 한 줄이 잠겨 있어도 지시문 저장과 되돌리기, 줄이 있는 DB 와 빈 DB 의 기동이 기다리지 않는다")
+    void instructionsDoNotWaitForLockedMemory() {
+        String body = documents.versions(InstructionCatalog.CONNECTED_FACTS).getFirst().body();
+        transactions.executeWithoutResult(status -> {
+            jdbc.queryForObject("SELECT id FROM memory WHERE id = ? FOR UPDATE", Long.class, memoryId);
+
+            withoutWaiting(() -> documents.save(InstructionCatalog.CONNECTED_FACTS, body + "\n더한 문장.", 1, userId));
+            withoutWaiting(() -> documents.restore(InstructionCatalog.CONNECTED_FACTS, 1, 2, userId));
+            withoutWaiting(startup::afterSingletonsInstantiated);
+            withoutWaiting(() -> {
+                InstructionTestSupport.clear(jdbc);
+                startup.afterSingletonsInstantiated();
+            });
+        });
+
+        assertThat(instructions.edition()).contains(1);
+    }
+
+
+    @Test
+    @DisplayName("지시문과 판 번호 문서를 잠근 동안 다른 사용자의 기억을 고치고 넣을 수 있다")
+    void memoryDoesNotWaitForLockedInstructions() {
+        transactions.executeWithoutResult(status -> {
+            assertThat(store.lockEdition()).isPresent();
+            assertThat(instructions.lockDocument(InstructionCatalog.CONNECTED_FACTS.id().documentKey())).isPresent();
+
+            withoutWaiting(() -> jdbc.update("UPDATE memory SET title = '고친 제목' WHERE id = ?", memoryId));
+            withoutWaiting(() -> memories.save(memory("lock-second")));
+        });
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM memory WHERE owner_user_id = ?", Integer.class, userId)).isEqualTo(2);
+    }
+
+
+    private void withoutWaiting(Runnable work) {
+        assertThat(other.submit(work)).as("다른 연결의 일").succeedsWithin(WAIT_SECONDS, TimeUnit.SECONDS);
+    }
+
+
+    private Memory memory(String key) {
+        return Memory.document(userId, "core", key, "제목", "본문", Instant.parse("2026-12-26T00:00:00Z"));
+    }
+}

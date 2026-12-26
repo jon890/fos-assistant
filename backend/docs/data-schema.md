@@ -951,7 +951,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - 같은 collection 의 공용 제안에는 `task_proposal` JSON 과 `proposal_dedup_key` 가 있고 문서 키, 제안한 사용자와 실행 번호는 비어 있다. 대상과 제안자 HMAC 목록 및 버린 까닭을 JSON 에 두고, 바탕이 된 공용 절 본문의 SHA-256(`baseSection`. 절이 없었으면 비운다)과 그 줄에 온 글이 모두 사용자가 말로 알려 준 것인지(`heard`), 화면에서 확인하지 않은 내용이 하나라도 섞였거나 그런 제안을 이어받았는지(`includesHeard`), 그 제안대로 하다 막힌 사람의 HMAC 목록(`failedProposers`)도 함께 둔다. 막힘 제안의 본문은 막힌 화면과 까닭 한 문장이고, 그 HMAC 을 `blockReason` 에 둔다. 제안을 닫을 때 원문을 비운다. 제안 이력은 만들지 않는다.
 - `SERVICE` 범위의 `instructions` collection 은 비서 지시문이다. 기억이 아니라서 기억 화면, 검색, 임베딩, 정리, 도구의 읽기에 나오지 않는다. 개인 정보와 비밀값이 없어 평문으로 둔다
   - 지시문 하나가 `document_key` 가 `instruction/<열쇠>@<모양 번호>` 인 `DOCUMENT` 한 줄이다. `content` 는 `---` 로 감싼 머리와 본문이다
-  - `instruction/_edition` 줄은 지금 쓰는 모든 지시문과 그 `revision` 의 목록이다. 이 줄의 `revision` 이 판 번호이고, 지시문을 쓰는 트랜잭션이 이 줄을 먼저 잠그고 함께 고친다
+  - `instruction/_edition` 줄은 지금 쓰는 모든 지시문과 그 `revision` 의 목록이다. 이 줄의 `revision` 이 판 번호이고, 지시문을 쓰는 트랜잭션이 이 줄을 먼저 잠그고 함께 고친다. 줄은 `service_document_key` 로 찾는다. 다른 칸으로 찾으면 색인이 없어 사용자의 기억까지 잠근다
   - 두 줄의 이력은 `memory_revision` 에 남는다. `reason` 은 `EDIT`(사람이 고침), `RESTORE:<버전>`(되돌림), `CHANGE:<열쇠>/<모양 번호>.md`(배포의 변경 파일)다
 - `title` 과 `content` 는 `data_key_id` 가 있으면 그 주인 데이터 key 의 암호문이다([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). 비어 있으면 평문이다. 평문 줄은 그대로 읽고 다음에 고칠 때 암호화한다. KEK 가 없는 설치는 평문으로 쓴다
 - `title` 은 암호문이 들어가도록 `VARCHAR(1200)` 이다. 입력 제한 200자는 요청 검사가 지킨다
