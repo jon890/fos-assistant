@@ -32,7 +32,7 @@ import com.bifos.assistant.subscription.application.ProviderCredentialReflector;
 import com.bifos.assistant.subscription.application.ProviderCredentialService;
 import com.bifos.assistant.subscription.application.ProviderCredentialStore;
 import com.bifos.assistant.subscription.config.SubscriptionProperties;
-import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
+import com.bifos.assistant.subscription.infra.repository.ProviderCredentialRepository;
 import com.bifos.assistant.subscription.presentation.AiSubscriptionController;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;

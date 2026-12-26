@@ -4,7 +4,7 @@ import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordi
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshots;
 import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTarget;
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftJobStatus;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftSnapshotRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftSnapshotRepository;
 import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftSaveTicketPayload;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;

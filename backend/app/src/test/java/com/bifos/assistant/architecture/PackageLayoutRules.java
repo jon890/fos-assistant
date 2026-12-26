@@ -13,6 +13,7 @@ import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
+import com.tngtech.archunit.core.domain.properties.CanBeAnnotated;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
@@ -72,11 +73,10 @@ final class PackageLayoutRules {
 
 
     /** 도구 bean 은 입력과 결과를 타입으로 주고받는다. 안쪽 메서드도 {@code Map} 을 넘기지 않는다. */
-    static ArchRule mcpToolBeansPassNoMaps(String toolBean) {
+    static ArchRule mcpToolBeansPassNoMaps(String toolBean, String tool) {
         return methods()
             .that()
-            .areDeclaredInClassesThat()
-            .areAnnotatedWith(toolBean)
+            .areDeclaredInClassesThat(CanBeAnnotated.Predicates.annotatedWith(toolBean).<JavaClass>forSubtype().or(JavaClass.Predicates.assignableTo(tool)))
             .should(new ArchCondition<JavaMethod>("Map 을 받거나 돌려주지 않는다") {
                 @Override
                 public void check(JavaMethod item, ConditionEvents events) {
@@ -90,7 +90,7 @@ final class PackageLayoutRules {
                 }
             })
             .allowEmptyShould(true)
-            .as("도구 bean 의 메서드는 Map 을 받거나 돌려주지 않는다");
+            .as("도구의 메서드는 Map 을 받거나 돌려주지 않는다");
     }
 
 
