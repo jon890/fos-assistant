@@ -172,7 +172,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
                     return ALREADY_SUBMITTED;
                 }
                 // 새 카드를 받지 못할 일이면 앞 승인도 거두지 않는다
-                var kept = sheets.getObject().refusal(caller, differentOrder).or(() -> sheets.getObject().withdrawHanded(caller));
+                var kept = sheets.getObject().refusal(caller, differentOrder).or(() -> unselectable(candidates))
+                    .or(() -> sheets.getObject().withdrawHanded(caller));
                 if (kept.isPresent()) {
                     return kept.get();
                 }
@@ -188,9 +189,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (refusal.isPresent()) {
             return refusal.get();
         }
-        if (candidates.stream().anyMatch(candidate -> candidate.available() && !candidate.selectableOptions())) {
-            return "구매 가능 후보의 옵션 묶음에 고를 수 있는 값이 없다. 옵션의 추가 금액을 실제 상품 화면에서 확인해 extraKrw 에 넣는다. "
-                + "추가 금액이 없음을 확인했으면 0 을 넣고, 확인할 수 없거나 모든 값이 품절인 후보는 available=false 로 다시 보고한다.";
+        var unselectable = unselectable(candidates);
+        if (unselectable.isPresent()) {
+            return unselectable.get();
         }
         var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), null, null, null,
             task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons,
@@ -203,6 +204,14 @@ public class LastChoiceOffers implements PurchaseCandidates {
         cards.initialize(row, listing, existing.isEmpty() ? List.of() : cards.read(existing.getLast()).consents());
         buying.addAll(buyingSites(listing));
         return waiting(row);
+    }
+
+
+    /** @return 고를 수 있는 값이 없는 후보를 고칠 방법이다. 모두 고를 수 있으면 비어 있다 */
+    private static Optional<String> unselectable(List<Candidate> candidates) {
+        return candidates.stream().allMatch(candidate -> !candidate.available() || candidate.selectableOptions()) ? Optional.empty()
+            : Optional.of("구매 가능 후보의 옵션 묶음에 고를 수 있는 값이 없다. 옵션의 추가 금액을 실제 상품 화면에서 확인해 extraKrw 에 넣는다. "
+                + "추가 금액이 없음을 확인했으면 0 을 넣고, 확인할 수 없거나 모든 값이 품절인 후보는 available=false 로 다시 보고한다.");
     }
 
 
