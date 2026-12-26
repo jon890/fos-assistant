@@ -1,4 +1,4 @@
-package com.bifos.assistant.usage.responsetime.infra;
+package com.bifos.assistant.usage.responsetime.infra.projection;
 
 /** 실행 하나의 도구 사건 줄이다. 종류를 정할 때 읽는다. */
 public interface ToolUseRow {

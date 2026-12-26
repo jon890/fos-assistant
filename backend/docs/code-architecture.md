@@ -41,7 +41,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | port | `application.port` | 구현을 바깥에 두는 인터페이스와 그 예외 |
 | config | `config` | `@ConfigurationProperties` 와 그 값 record |
 | domain | `domain` | 엔티티, 영속 ID, 도메인 정책, 저장 enum(`domain.type`) |
-| infra | `infra.repository`, `infra.projection`, `infra.client` | 저장소, 질의 결과 행, 외부 시스템 호출. 나머지 어댑터는 `infra` 직하 |
+| infra | `infra` | 저장소와 외부 시스템의 어댑터. 저장소는 `infra.repository`, 쿼리 결과는 `infra.projection`, 외부 호출은 `infra.client` 로 나누고 나머지 어댑터는 `infra` 직하에 둔다([rule-26](../../docs/code-rules/rule-26.md)) |
 
 관리자 전용 화면과 API 는 루트 `admin.<하위 기능>` 으로 모은다. `admin` 은 `application`, `application.dto`, `presentation` 만 갖고, 기능의 `application` 과 `application.dto`(와 `domain.type`)만 부른다. 기능은 `admin` 을 모른다.
 `admin` 의 엔드포인트마다 `CurrentUserProvider.requireAdmin` 을 부르고 HTTP 권한 거절 회귀도 함께 검사한다. `requireAdmin` 은 `admin` 안에서만 부른다. 사용자 기능 안에서 권한에 따라 범위만 다른 것은 기능에 남긴다.
@@ -58,6 +58,9 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | `CONFIG_HOLDS_ONLY_CONFIGURATION` | `config` 에 설정과 `@Configuration` 이 아닌 타입이 있다 | 없음 |
 | `CONFIGURATION_PREFIXES_ARE_UNIQUE` | 설정 prefix 하나를 두 타입이 선언한다 | 없음 |
 | `APPLICATION_PACKAGE_SIZE` | `application` 직하와 `service`, `support` 를 더한 수가 [rule-70](../../docs/code-rules/rule-70.md)의 상한을 넘는다 | 얼림 |
+| `REPOSITORIES_IN_INFRA_REPOSITORY` | 저장소와 그 구현이 `infra.repository` 밖에 있다 | 얼림 |
+| `PROJECTIONS_IN_INFRA_PROJECTION` | 쿼리 결과를 받는 infra 의 타입이 `infra.projection` 밖에 있다 | 얼림 |
+| `INFRA_PACKAGE_SIZE` | `infra` 의 한 패키지가 [rule-26](../../docs/code-rules/rule-26.md)의 상한을 넘는다 | 얼림 |
 | `SUB_FEATURES_FOLLOW_ORDER` | 하위 기능이 위 하위 기능을 쓰거나 순서에 없다 | 얼림 |
 | `SPLIT_FEATURES_HAVE_NO_ROOT_ROLES` | 나눈 기능의 루트에 역할 패키지가 있다 | 얼림 |
 | `SIMPLE_CLASS_NAMES_ARE_UNIQUE` | 운영 클래스의 단순 이름이 겹친다 | 없음 |
@@ -67,7 +70,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | `ADMIN_PATHS_ONLY_IN_ADMIN` | 관리자 경로를 `admin` 의 `presentation` 밖에서 선언한다 | 없음 |
 | `REQUIRE_ADMIN_ONLY_IN_ADMIN` | `admin` 밖에서 `requireAdmin` 을 부른다 | 얼림 |
 
-판정 조건과 실패 메시지는 `PackageLayoutRules` 가 갖는다. 메시지는 어디에 두라고 알린다. 까닭과 예외는 [rule-5](../../docs/code-rules/rule-5.md), [rule-24](../../docs/code-rules/rule-24.md), [rule-45](../../docs/code-rules/rule-45.md), [rule-70](../../docs/code-rules/rule-70.md), [rule-76](../../docs/code-rules/rule-76.md), [rule-79](../../docs/code-rules/rule-79.md) 에 있다.
+판정 조건과 실패 메시지는 `PackageLayoutRules` 가 갖는다. 메시지는 어디에 두라고 알린다. 까닭과 예외는 [rule-5](../../docs/code-rules/rule-5.md), [rule-24](../../docs/code-rules/rule-24.md), [rule-26](../../docs/code-rules/rule-26.md), [rule-45](../../docs/code-rules/rule-45.md), [rule-70](../../docs/code-rules/rule-70.md), [rule-76](../../docs/code-rules/rule-76.md), [rule-79](../../docs/code-rules/rule-79.md) 에 있다.
 하위 기능의 경계, 한 서비스의 일이 관리자 전용인지, `dto` 의 타입이 서비스의 입출력인지는 규칙이 판정하지 못하고 리뷰가 본다([rule-79](../../docs/code-rules/rule-79.md)).
 
 ### 패키지와 책임

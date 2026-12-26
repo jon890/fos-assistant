@@ -1,4 +1,4 @@
-package com.bifos.assistant.instruction.infra;
+package com.bifos.assistant.instruction.infra.repository;
 
 import com.bifos.assistant.instruction.domain.InstructionId;
 import com.bifos.assistant.instruction.domain.StoredInstruction;

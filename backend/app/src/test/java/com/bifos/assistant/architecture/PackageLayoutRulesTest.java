@@ -341,6 +341,63 @@ class PackageLayoutRulesTest {
 
 
     @Test
+    @DisplayName("저장소와 이어받는 쿼리 인터페이스와 그 구현은 infra.repository 에만 허용한다")
+    void checksRepositoryPlacement() throws IOException {
+        String repository = "public interface Repo extends org.springframework.data.repository.Repository<String, Long>, Part, $ROOT.a.application.port.Port {}";
+        PackageLayoutRules.repositoriesInInfraRepository(ROOT).check(compile(
+            "a.infra.repository.Repo", repository,
+            "a.infra.repository.Part", "interface Part {}",
+            "a.infra.repository.PartImpl", "class PartImpl implements Part {}",
+            "a.infra.Codec", "public class Codec {}",
+            "a.application.port.Port", "public interface Port {}"));
+        String report = failure(PackageLayoutRules.repositoriesInInfraRepository(ROOT), compile(
+            "a.infra.Repo", repository,
+            "a.infra.Part", "interface Part {}",
+            "a.infra.PartImpl", "class PartImpl implements Part {}",
+            "a.domain.Marked", "@org.springframework.stereotype.Repository public class Marked {}",
+            "a.infra.Codec", "public class Codec {}",
+            "a.application.port.Port", "public interface Port {}"));
+        assertThat(report).contains("a.infra.Repo 는", "a.infra.Part 는", "a.infra.PartImpl 는", "a.domain.Marked 는", "infra.repository 로 옮긴다")
+            .doesNotContain("Codec", "Port 는");
+    }
+
+
+    @Test
+    @DisplayName("저장소가 돌려주는 infra 의 인터페이스와 record 는 infra.projection 에만 허용한다")
+    void checksProjectionPlacement() throws IOException {
+        String base = "public interface Repo extends org.springframework.data.repository.Repository<String, Long> { ";
+        PackageLayoutRules.projectionsInInfraProjection(ROOT).check(compile(
+            "a.infra.repository.Repo", base + "java.util.List<$ROOT.a.infra.projection.Row> rows(); $ROOT.a.domain.Count count(); }",
+            "a.infra.projection.Row", "public interface Row {}",
+            "a.infra.Settings", "public record Settings() {}",
+            "a.domain.Count", "public record Count() {}"));
+        String report = failure(PackageLayoutRules.projectionsInInfraProjection(ROOT), compile(
+            "a.infra.repository.Repo", base + "java.util.List<$ROOT.a.infra.Row> rows(); $ROOT.a.infra.repository.Total total(); }",
+            "a.infra.Row", "public interface Row {}",
+            "a.infra.repository.Total", "public record Total() {}",
+            "a.infra.Settings", "public record Settings() {}"));
+        assertThat(report).contains("a.infra.Row 는", "a.infra.repository.Total 는", "infra.projection 으로 옮긴다").doesNotContain("Settings");
+    }
+
+
+    @Test
+    @DisplayName("infra 의 패키지마다 상한을 따로 세고 넘은 패키지의 클래스를 모두 알린다")
+    void checksInfraPackageSize() throws IOException {
+        String[] sources = new String[(PackageLayoutRules.INFRA_SIZE_LIMIT + 1) * 2];
+        for (int i = 0; i < sources.length / 2; i++) {
+            sources[i * 2] = (i == 0 ? "big.infra.repository.C" : "big.infra.C") + i;
+            sources[i * 2 + 1] = "public class C" + i + " { private static class Inner {} }";
+        }
+        PackageLayoutRules.infraPackageSize(ROOT).check(compile(sources));
+        sources[0] = "big.infra.C0";
+        String report = failure(PackageLayoutRules.infraPackageSize(ROOT), compile(sources));
+        assertThat(report).contains("big.infra.C0 가", "big.infra.C" + PackageLayoutRules.INFRA_SIZE_LIMIT + " 가",
+            "상한(" + PackageLayoutRules.INFRA_SIZE_LIMIT + ")을 넘었다", "infra.repository", "infra.projection", "infra.client")
+            .doesNotContain("Inner");
+    }
+
+
+    @Test
     @DisplayName("하위 기능은 아래쪽만 쓰고 위쪽이나 순서에 없는 하위 기능은 알린다")
     void checksSubFeatureOrder() throws IOException {
         PackageLayoutRules.subFeaturesFollowOrder(ROOT, ORDER).check(compile(
