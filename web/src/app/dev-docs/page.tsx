@@ -1,21 +1,21 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
-import { auth } from "@/auth";
 import { DevDocMarkdown } from "@/components/dev-docs/markdown";
 import { DevDocsShell } from "@/components/dev-docs/shell";
+import { DevDocsUnknownRole } from "@/components/dev-docs/unknown-role";
 import { Notice } from "@/components/ui/notice";
 import { PageFrame } from "@/components/ui/page-frame";
 import { PAGE_HEADS } from "@/lib/page-head";
+import { devDocsAccess } from "@/lib/dev-docs/access";
 import { getCatalog } from "@/lib/dev-docs/catalog";
 import { readRoadmap } from "@/lib/dev-docs/read";
 import { sourceCommit } from "@/lib/dev-docs/source";
 
 export const metadata: Metadata = { title: "개발 문서" };
 
-/** 「개발 문서」 의 첫 화면이다. 로그인한 사용자 누구나 연다. 처음에 로드맵을 보인다(spec.md 의 DECISION14). */
+/** 「개발 문서」 의 첫 화면이다. `ADMIN` 만 연다. 처음에 로드맵을 보인다(spec.md 의 DECISION14). */
 export default async function DevDocsPage() {
-  const session = await auth();
-  if (!session?.user?.email) redirect("/signin");
+  // 문서 폴더를 읽기 전에 확인한다.
+  if ((await devDocsAccess()) === "unknown") return <DevDocsUnknownRole />;
 
   const catalog = await getCatalog();
   if (!catalog) {

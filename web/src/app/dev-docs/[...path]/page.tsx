@@ -1,27 +1,28 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
-import { auth } from "@/auth";
+import { notFound } from "next/navigation";
 import { DevDocMarkdown } from "@/components/dev-docs/markdown";
 import { DevDocsShell } from "@/components/dev-docs/shell";
+import { DevDocsUnknownRole } from "@/components/dev-docs/unknown-role";
 import { Notice } from "@/components/ui/notice";
 import { PageFrame } from "@/components/ui/page-frame";
 import { LoadFailure } from "@/components/ui/page-state";
 import { PAGE_HEADS } from "@/lib/page-head";
+import { devDocsAccess } from "@/lib/dev-docs/access";
 import { getCatalog } from "@/lib/dev-docs/catalog";
 import { normalizeRepoPath, readDoc } from "@/lib/dev-docs/read";
 import { githubFileUrl, sourceCommit } from "@/lib/dev-docs/source";
 
 export const metadata: Metadata = { title: "개발 문서" };
 
-/** 문서 하나다. 목록에 든 경로만 연다(spec.md 의 REQ9). */
+/** 문서 하나다. `ADMIN` 만 열고 목록에 든 경로만 연다(spec.md 의 REQ9). */
 export default async function DevDocPage({
   params,
 }: {
   params: Promise<{ path: string[] }>;
 }) {
   const { path } = await params;
-  const session = await auth();
-  if (!session?.user?.email) redirect("/signin");
+  // 문서 폴더를 읽기 전에 확인한다. 없는 문서인지도 관리자에게만 알린다.
+  if ((await devDocsAccess()) === "unknown") return <DevDocsUnknownRole />;
 
   const catalog = await getCatalog();
   if (!catalog) {
