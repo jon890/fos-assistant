@@ -22,6 +22,7 @@ import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.OrdersUnchec
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.DelegatedAskRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.EnumSet;
@@ -49,6 +50,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 class OrderChecks {
     static final String NOT_ORDERED = "주문 내역에 이 주문이 없다. 주문서를 다시 읽고 앞선 승인 그대로 이어서 제출한다. 다시 승인받지 않는다.";
+    /** 돌려받은 주문서 때문에 앞 승인으로는 제출하지 못하는 구매에서 내역에 주문이 없을 때의 글이다. */
+    static final String HANDED_NOT_ORDERED = "주문 내역에 이 주문이 없다. 주문서를 사람에게 넘겼다가 돌려받아 앞선 승인으로는 제출하지 않는다. "
+        + "넘겨받은 화면에서 결제했는지 아직 묻지 않았으면 ask_user 로 한 번 묻는다. 결제하지 않았고 이어서 산다고 답했을 때만 purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 다시 승인받는다. "
+        + "결제했다고 하면 새 카드를 열지 않고, 답하지 않았거나 모른다고 하면 확인하지 못했다고 알린다. ask_user 의 답은 결제 승인이 아니다.";
+    /** 그 구매에서 주문이 없다고 확인하지 못했을 때의 글이다. 앞 승인도 거두지 않아 새 카드가 열리지 않는다. */
+    static final String HANDED_UNCLEAR = "넘겨받은 화면에서 주문이 들어갔는지 내역으로 확인하지 못했다. 결제하지 않고 새 카드를 열지 않는다. "
+        + "사용자에게 주문 내역을 직접 확인해 달라고 하고, 이 구매를 이어 가려면 새로 부탁해야 한다고 알린다.";
+    /** 내역에는 없지만 돌려받은 뒤에 사용자가 답한 질문이 없을 때의 글이다. */
+    static final String HANDED_NOT_ANSWERED = "새 카드를 만들지 않았다. 주문 내역에는 이 주문이 없지만, 넘겨받은 화면에서 결제했는지 사용자가 답한 기록이 없다. "
+        + "ask_user 로 결제했는지 한 번 묻고, 결제하지 않았고 이어서 산다고 답했을 때만 purchase_candidates 를 다시 부른다. ask_user 의 답은 결제 승인이 아니다.";
     static final String ALREADY_ORDERED = "이 주문이 이미 들어가 있어 결제하지 않고 마무리했다. 사용자에게 이미 주문됐다고 알린다. 다시 결제하거나 구매하지 않는다.";
     static final String UNCLEAR = "화면을 넘긴 동안 주문이 들어갔는지 확인하지 못해 앞선 승인을 거뒀다. 결제하지 않는다. 사용자에게 주문 내역을 직접 확인해 달라고 알리고, "
         + "purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 다시 승인받는다.";
@@ -69,6 +80,7 @@ class OrderChecks {
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
     private final PaymentOrderJudge judge;
+    private final DelegatedAskRepository asks;
     private final ServiceTimeProperties serviceTime;
     private final PlatformTransactionManager transactions;
     private final Clock clock;
@@ -102,6 +114,44 @@ class OrderChecks {
         if (!handed.isEmpty() && (choice.orderCheck() == null || !choice.orderCheck().absentSince(lastReturn(handed)) || !choice.checkedAt(price(order)))) {
             throw new OrdersUnchecked(order);
         }
+    }
+
+
+    /**
+     * 돌려받은 주문서 때문에 제출하지 못하는 승인을 거둔다. 제출을 막는 기준({@link #require})은 바꾸지 않고, 사람이 새로 승인할 길만 연다.
+     *
+     * <p>답이 결제하지 않았다는 뜻인지는 비서가 읽는다. 여기서는 마지막으로 돌려받은 뒤에 묻고 답한 질문이 있는지만 본다.
+     *
+     * @return 거두지 않은 까닭이다. 거뒀으면 비어 있다
+     */
+    Optional<String> withdrawHanded(AgentExecution caller) {
+        var approved = offers.approved(caller).filter(found -> found.row().actionId() == null).orElse(null);
+        if (approved == null || !sheetReturned(caller, approved)) {
+            return Optional.of(LastChoiceOffers.ALREADY_APPROVED);
+        }
+        var screens = flows.handedScreens(caller.userId(), ChoiceSubmissions.scope(caller), approved.choice()).toList();
+        Instant returned = lastReturn(screens);
+        // 돌려받은 때를 모르면 그 뒤에 확인했는지도 알 수 없다
+        if (screens.stream().anyMatch(screen -> screen.returnedAt() == null) || Instant.MAX.equals(returned)) {
+            return Optional.of(LastChoiceOffers.ALREADY_APPROVED);
+        }
+        var check = approved.choice().orderCheck();
+        if (check == null || !check.absentSince(returned)) {
+            return Optional.of("새 카드를 만들지 않았다. 먼저 주문 내역을 확인한다.\n" + request(caller, null));
+        }
+        if (asks.findBySubtask(caller.subtaskId()).stream().noneMatch(ask -> ask.getAnsweredAt() != null && ask.getAskedAt().isAfter(returned))) {
+            return Optional.of(HANDED_NOT_ANSWERED);
+        }
+        log.info("돌려받은 주문서의 승인을 거두고 새 카드를 연다 userId={} offerId={}", caller.userId(), approved.row().id());
+        withdraw(caller, approved);
+        return Optional.empty();
+    }
+
+
+    /** 돌려받은 주문서에서 사람이 이미 결제했을 수 있어 이 승인으로는 제출하지 못하는가. */
+    private boolean sheetReturned(AgentExecution caller, ApprovedPurchase approved) {
+        return flows.sheets(caller.userId(), ChoiceSubmissions.scope(caller), approved.choice()).stream()
+            .anyMatch(sheet -> sheet.mayHavePaid(approved.choice(), approved.row().createdAt()));
     }
 
 
@@ -160,7 +210,7 @@ class OrderChecks {
                 case NONE -> {
                     // 확인을 시작한 때를 남긴다. 확인하는 사이나 그 뒤에 다시 넘겼으면 다음 제출이 새 확인을 요구한다
                     offers.saveCheck(approved, OrderCheck.of(lookupId, approved.choice().orderCheck().startedAt(), true, approved.choice().orderCheck().price()));
-                    yield NOT_ORDERED;
+                    yield sheetReturned(caller, approved) ? HANDED_NOT_ORDERED : NOT_ORDERED;
                 }
                 case FOUND -> {
                     ordered(caller, approved, verdict.line(report));
@@ -168,6 +218,9 @@ class OrderChecks {
                     yield ALREADY_ORDERED;
                 }
                 case PAYMENT_FOUND, AMBIGUOUS, UNREADABLE -> {
+                    if (approved.row().actionId() == null && sheetReturned(caller, approved)) {
+                        yield HANDED_UNCLEAR;
+                    }
                     boolean maybeOrdered = result == PaymentOrderMatch.Result.AMBIGUOUS && seesOrders(report);
                     withdraw(caller, maybeOrdered ? doubtful(approved) : approved);
                     String next = maybeOrdered ? MAYBE_ORDERED : UNCLEAR;

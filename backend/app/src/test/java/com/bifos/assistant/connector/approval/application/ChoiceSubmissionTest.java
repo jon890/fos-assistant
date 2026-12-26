@@ -1854,24 +1854,100 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    @ParameterizedTest(name = "대화의 비서가 주문서를 넘겼다 돌려받음={0}")
-    @ValueSource(booleans = {true, false})
-    @DisplayName("이미 승인한 카드가 있어 새 카드를 만들지 않았으면, 카드를 표시했다고 하지 않고 만들지 않은 까닭을 비서에게 준다")
-    void doesNotClaimNewCardWhenAlreadyApproved(boolean handed) {
+    @Test
+    @DisplayName("그대로 쓸 수 있는 승인이 있어 새 카드를 만들지 않았으면, 카드를 표시했다고 하지 않고 만들지 않은 까닭을 비서에게 준다")
+    void doesNotClaimNewCardWhenAlreadyApproved() {
         approvedOnTab();
-        if (handed) {
-            assertThat(click(order("컵", 0, 19400, false), false)).as("오른 금액 확인").isFalse();
-            clock.advance(Duration.ofMinutes(1));
-            conversationSheetReturned();
-            offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
-            nextScreenTurn();
-            nextRun();
-        }
 
         assertThat(candidates.receive(caller, cupListing())).contains("이미 승인한 카드", "새 카드를 만들지 않았다").doesNotContain("를 표시했다");
 
         assertThat(onlyCard().lastChoice().stage()).as("승인한 카드는 그대로다").isEqualTo(ChoiceStage.CHOSEN);
         assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("승인한 뒤 주문서를 돌려받은 구매는 내역에 주문이 없고 사용자가 질문에 답한 뒤에만 새 카드를 열고, 새로 승인한 카드로 한 번만 결제한다")
+    void opensNewCardAfterOrderCheckAndAnswer() {
+        acceptedAfterSheetReturned();
+
+        assertThat(candidates.receive(caller, cupListing())).as("내역을 확인하기 전").contains("lookupId").doesNotContain("를 표시했다");
+        refusal = submissions.checkOrders(caller, null);
+        assertThat(checked(true, List.of())).contains("이 주문이 없다", "ask_user").doesNotContain("앞선 승인 그대로");
+        assertThat(candidates.receive(caller, cupListing())).as("답을 받기 전").contains("ask_user", "새 카드를 만들지 않았다").doesNotContain("를 표시했다");
+        assertThat(click(order("컵", 0, 19400, false), false)).as("앞 승인으로 제출").isFalse();
+
+        answered(clock.instant());
+        var before = id;
+        assertThat(candidates.receive(caller, cupListing())).as("내역에 없고 답도 받음").contains("를 표시했다");
+
+        id = offers.list(user, conversationId()).getLast().offerId();
+        assertThat(id).as("새 카드").isNotEqualTo(before);
+        assertThat(jdbc.queryForList("select status from product_offer order by id", String.class)).as("앞 승인은 거뒀다").containsExactly("RETRIED", "OPEN");
+        assertThat(clicks).as("새로 승인하기 전").hasValue(0);
+
+        choose(0);
+        nextScreenTurn();
+        nextRun();
+        screenTab = "new-tab";
+        assertThat(pay()).as(refusal).isTrue();
+        assertThat(pay()).as("두 번째 제출").isFalse();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("주문서를 돌려받기 전에 답한 질문은 결제하지 않았다는 답으로 세지 않아 새 카드를 열지 않는다")
+    void answerBeforeReturnDoesNotOpenNewCard() {
+        approvedOnTab();
+        answered(clock.instant());
+        clock.advance(Duration.ofMinutes(1));
+        acceptedAfterSheetReturnedFromApproved();
+        refusal = submissions.checkOrders(caller, null);
+        checked(true, List.of());
+
+        assertThat(candidates.receive(caller, cupListing())).contains("새 카드를 만들지 않았다").doesNotContain("를 표시했다");
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @ParameterizedTest(name = "내역을 읽음={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("승인한 뒤 주문서를 돌려받은 구매는 내역이 애매하거나 읽지 못했으면 사용자가 답했어도 새 카드를 열지 않는다")
+    void unclearOrdersDoNotOpenNewCard(boolean readable) {
+        acceptedAfterSheetReturned();
+        answered(clock.instant());
+        noneJudged();
+        refusal = submissions.checkOrders(caller, null);
+        assertThat(checked(readable, readable ? List.of(seen("컵", 19400L)) : List.of())).contains("새 카드를 열지 않는다").doesNotContain("purchase_candidates");
+
+        assertThat(candidates.receive(caller, cupListing())).doesNotContain("를 표시했다");
+        assertThat(click(order("컵", 0, 19400, false), false)).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    /** 금액 확인을 기다리는 사이 대화의 비서가 넘긴 주문서를 돌려받고, 사람이 오른 금액을 수락했다. */
+    private void acceptedAfterSheetReturned() {
+        approvedOnTab();
+        acceptedAfterSheetReturnedFromApproved();
+    }
+
+
+    private void acceptedAfterSheetReturnedFromApproved() {
+        assertThat(click(order("컵", 0, 19400, false), false)).as("오른 금액 확인").isFalse();
+        clock.advance(Duration.ofMinutes(1));
+        conversationSheetReturned();
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+        nextScreenTurn();
+        nextRun();
+        clock.advance(Duration.ofMinutes(1));
+    }
+
+
+    /** 이 하위 작업의 질문에 사용자가 답했다. */
+    private void answered(Instant at) {
+        jdbc.update("update agent_execution set ask_text = '{}', asked_at = ?, ask_answered_at = ? where id = ?", Timestamp.from(at), Timestamp.from(at), caller.id());
     }
 
 

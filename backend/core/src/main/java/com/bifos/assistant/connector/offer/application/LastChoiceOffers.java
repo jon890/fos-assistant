@@ -74,7 +74,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     private static final String READ_ONLY = "이번에는 조회만 했어요. 구매나 예매를 원하시면 다시 부탁해 주세요.";
     private static final String LOGIN_WAITING = "로그인을 기다리는 중이라 보고를 받지 않았다. 로그인한 뒤 이어서 조건을 읽는다.";
     /** 사람이 고를 것이 남지 않은 카드다. 카드를 표시했다고 답하면 비서가 없는 카드를 승인하라고 전한다. */
-    private static final String ALREADY_APPROVED = "이 구매에는 사람이 이미 승인한 카드가 있어 새 카드를 만들지 않았다. 새 카드가 떠 있다고 말하지 않는다. "
+    public static final String ALREADY_APPROVED = "이 구매에는 사람이 이미 승인한 카드가 있어 새 카드를 만들지 않았다. 새 카드가 떠 있다고 말하지 않는다. "
         + "그 승인으로 이어 갈 수 있으면 이어 간다. 이어 갈 수 없으면 새 카드가 없고 이 구매를 이어 가려면 새로 부탁해야 한다고 사용자에게 사실대로 알린다.";
     private final PurchaseRequests requests;
     private final PurchaseOrigins origins;
@@ -158,11 +158,20 @@ public class LastChoiceOffers implements PurchaseCandidates {
                     return SubtaskOfferWaits.PRICE_DECLINED;
                 }
                 // 승인한 카드에서 사람이 더 누를 것은 오른 금액의 확인뿐이다
-                return previous.status() == OfferStatus.CHOSEN && ChoiceCards.stage(previous, choice, clock.instant()) != ChoiceStage.PRICE ? ALREADY_APPROVED : waiting(previous);
+                if (previous.status() == OfferStatus.OPEN || ChoiceCards.stage(previous, choice, clock.instant()) == ChoiceStage.PRICE) {
+                    return waiting(previous);
+                }
+                // 새 카드를 받지 못할 일이면 앞 승인도 거두지 않는다
+                var kept = sheets.getObject().refusal(caller, differentOrder).or(() -> sheets.getObject().withdrawHanded(caller));
+                if (kept.isPresent()) {
+                    return kept.get();
+                }
+                buying.clear();
+            } else {
+                // 결제 전 내역 확인이 승인을 거둔 카드는 같은 실행도 새 카드를 열 수 있다. 이번 주문인지 애매했으면 비서가 사람에게 먼저 묻는다
+                var check = cards.read(previous).orderCheck();
+                require(previous.actionId() != null || check != null && !check.absent() || !previous.originExecutionId().equals(caller.id()));
             }
-            // 결제 전 내역 확인이 승인을 거둔 카드는 같은 실행도 새 카드를 열 수 있다. 이번 주문인지 애매했으면 비서가 사람에게 먼저 묻는다
-            var check = cards.read(previous).orderCheck();
-            require(previous.actionId() != null || check != null && !check.absent() || !previous.originExecutionId().equals(caller.id()));
         }
         // 넘긴 주문서로 이미 결제됐을 수 있다. 새 카드를 받으면 같은 주문을 두 번 결제할 수 있다
         var refusal = sheets.getObject().refusal(caller, differentOrder);
