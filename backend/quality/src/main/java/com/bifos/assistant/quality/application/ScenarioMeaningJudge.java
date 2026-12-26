@@ -25,6 +25,7 @@ import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -60,8 +61,21 @@ class ScenarioMeaningJudge {
      * @return 일치 여부와 짧은 까닭. 판정 모델이 답하지 못했거나 형식이 틀렸으면 비어 있다. 제품 실패가 아니라 실행 오류다
      */
     Optional<ScenarioJudgement> matches(Long qualityRunId, CurrentUser evaluation, Agent agent, String expectedMeaning, String answer) {
+        return matches(qualityRunId, evaluation, agent, expectedMeaning, answer, executionId -> {
+        });
+    }
+
+
+    /**
+     * 판정한 실행의 번호도 알리는 {@link #matches(Long, CurrentUser, Agent, String, String)} 이다. 판정 실행은 문항의 대화에 붙지 않아, 부른 쪽이 번호로만 그 비용을
+     * 찾는다.
+     *
+     * @param opened 실행 줄을 만든 직후 그 번호를 받는다. 판정이 실패해도 받는다
+     */
+    Optional<ScenarioJudgement> matches(Long qualityRunId, CurrentUser evaluation, Agent agent, String expectedMeaning, String answer,
+        Consumer<Long> opened) {
         try {
-            return Optional.of(judge(qualityRunId, evaluation, agent, expectedMeaning, answer));
+            return Optional.of(judge(qualityRunId, evaluation, agent, expectedMeaning, answer, opened));
         } catch (JudgeFailed ex) {
             log.warn("답의 뜻을 판정하지 못했다 runId={}", qualityRunId, ex);
             return Optional.empty();
@@ -69,7 +83,8 @@ class ScenarioMeaningJudge {
     }
 
 
-    private ScenarioJudgement judge(Long qualityRunId, CurrentUser evaluation, Agent agent, String expectedMeaning, String answer) {
+    private ScenarioJudgement judge(Long qualityRunId, CurrentUser evaluation, Agent agent, String expectedMeaning, String answer,
+        Consumer<Long> executionOpened) {
         AgentExecution execution = null;
         String session = null;
         try {
@@ -86,9 +101,11 @@ class ScenarioMeaningJudge {
                 // 모델을 정하지 못해도 그 오류 코드로 실패한 줄을 남긴다
                 execution = executions.startDetached(evaluation, agent, ModelChoice.defaults(), null, opened, ExecutionAdmission.BACKGROUND,
                     QuotaScope.EVALUATION);
+                executionOpened.accept(execution.id());
                 throw failure.failure();
             }
             execution = started.execution();
+            executionOpened.accept(execution.id());
             ModelChoice choice = started.model().choice();
             // 실행 줄을 먼저 만들고 그룹이 숨긴 모델인지 본다. 거절해도 그 오류 코드로 실패한 줄이 남는다. 개인 구독 범주는 숨김 대상이 아니다
             if (started.model().category() == null) {

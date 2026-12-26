@@ -43,6 +43,7 @@ import type { MessagePaging } from "./use-message-pages";
 import { useConversationTasks } from "./use-conversation-tasks";
 import { ElsewhereSection } from "./elsewhere-section";
 import { useRoomFollowUps } from "./use-room-follow-ups";
+import { useFollowUpChatStarts } from "./use-follow-up-chat-starts";
 import { useFollowUpConfirms } from "./use-follow-up-confirms";
 import { withResultRoots } from "./result-todos";
 import { lineOfferSets, useProductOffers } from "./use-product-offers";
@@ -177,6 +178,12 @@ export function useConversationTodo({
     refreshKey: `${refreshKey}:${taskRefresh}`,
     shownAnswers: todoAnswers,
   });
+  // 대화에서 시작해 답이 내린 제안은 그 답 아래에 한 줄로 알린다(attention flow 「대화에서 시작한 제안」).
+  const chatStarts = useFollowUpChatStarts({
+    conversationId,
+    refreshKey: `${refreshKey}:${taskRefresh}`,
+    shownAnswers: todoAnswers,
+  });
   // 예약 작업과 아침 브리핑의 일 카드가 끝난 뒤의 자리다. 결과 답 아래, 결과 답이 없으면 마지막으로 사람 차례가 된 메시지 아래다.
   const ended = useMemo(
     () =>
@@ -305,7 +312,7 @@ export function useConversationTodo({
   /** 답 바로 아래, 맡긴 일 카드보다 먼저 그리는 것이다. 상품 고르기 카드는 그 카드가 연 승인 카드보다 먼저 그린다 */
   const offered = joinCardLists([offers.list, approvals.list]);
   /** 맡긴 일 카드 뒤와 결과 메시지 아래에 그리는 할 일이다 */
-  const todos = joinCardLists([followUps, confirms]);
+  const todos = joinCardLists([chatStarts, followUps, confirms]);
   const lists = joinCardLists([requests, offered, todos]);
   const browserCards = useBrowserCards({
     conversationId,
