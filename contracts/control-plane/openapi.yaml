@@ -876,5 +876,7 @@ components:
       $ref: './browser/browser.yaml#/components/schemas/BrowserScreenDialog'
     BrowserScreenCard:
       $ref: './browser/browser.yaml#/components/schemas/BrowserScreenCard'
+    BrowserOwnerView:
+      $ref: './browser/browser.yaml#/components/schemas/BrowserOwnerView'
     BrowserScreenClosed:
       $ref: './browser/browser.yaml#/components/schemas/BrowserScreenClosed'
