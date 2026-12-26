@@ -37,6 +37,8 @@ public record ToolPolicyDecision(
         NOT_CHECK,
         /** 살펴보기 밖의, 사람이 시작하지 않아 보기만 하는 실행(예약 작업)이다. 위험도가 {@code READ} 인 도구만 받고 승인 방식은 보지 않는다. */
         VIEW_ONLY,
+        /** 부른 도구를 사용자의 지시가 시킨 예약 작업의 실행이다. 위험도가 {@code READ} 인 도구와, 예약 작업에 열어도 된다고 선언한 되돌릴 수 있는 쓰기만 받는다. */
+        DIRECTED_WRITE,
         /** 사용자가 단추로 연 살펴보기 트리다. 승인 방식이 {@code none} 인 도구만 받는다. */
         READ_ONLY,
         /** 사람이 시작하지 않은 살펴보기 트리다. 위험도가 {@code READ} 이고 승인 방식이 {@code none} 인 도구만 받는다. 승인 없이 되는 쓰기도 막는다. */
@@ -144,6 +146,10 @@ public record ToolPolicyDecision(
         }
         // 사람이 시작하지 않은 실행은 바깥 서비스를 읽기만 한다. 승인 없이 되는 쓰기도 막고 카드로 제안하게 한다(open-agent-tools 설계 「제안만 하는 실행」).
         if ((boundary == CheckBoundary.VIEW_ONLY || boundary == CheckBoundary.READ_RISK_ONLY) && policy.risk() != ToolRisk.READ) {
+            return denied(ActionDenyReason.READ_ONLY_RUN, policy);
+        }
+        // 지시가 시킨 쓰기도 되돌릴 수 있다고 선언한 것만 연다(scheduled-write-permission 설계 「판정」).
+        if (boundary == CheckBoundary.DIRECTED_WRITE && policy.risk() != ToolRisk.READ && !policy.opensForDirectedRun()) {
             return denied(ActionDenyReason.READ_ONLY_RUN, policy);
         }
         // 살펴보기는 승인 필요한 도구를 막는다. manifest 는 READ 도구에도 required 나 always 를 선언할 수 있어 위험도만 보면 통과한다. 그래서 승인 방식까지 본다.

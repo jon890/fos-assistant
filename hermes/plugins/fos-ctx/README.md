@@ -365,6 +365,8 @@ Hermes 가 옮긴 모듈은 `moved_modules.py` 로 새 이름을 먼저 부르�
 
 **바깥에 닿는 안전 목록 도구는 session 마다 한 번 묻는다(1.29.0 부터).** `web_search`, `web_extract`, 원격 이미지의 `vision_analyze`(`OUTWARD_TOOLS`)는 그 session 에서 처음 부를 때 같은 질의로 묻고, `allow` 를 받으면 그 session 동안 기억해 다시 묻지 않는다. 막는 답, 오류(404 포함), 토큰과 주소 없음은 막고 기억하지 않는다. 이 질의는 도구 호출 번호 앞에 `outward:`(`OUTWARD_CALL_PREFIX`)를 붙여 서명한다. 같은 이름이라도 안전 목록 밖의 호출(로컬 이미지를 읽는 `vision_analyze`)은 접두사 없이 보통 판정을 받는다. Control Plane 은 접두사가 있는 질의만 다른 판정보다 앞에서 따로 답해 사용자 프로필을 처음 나누는 실행(실행을 풀지 못했으면 그 profile 에서 하루 기억 정리나 프로필 처음 나누기가 도는 동안)만 막는다. 그 실행은 입력으로 받은 글만 보고 답하므로 바깥 글을 읽거나 바깥 주소로 요청을 보내는 길을 남기지 않는다(fos-assistant [기억 저장 기준 설계](../../../docs/features/memory/memory-capture-rules/design.md) 의 "하루 정리 실행").
 
+**도구 없이 답하는 판단 실행은 안전 목록 도구까지 막는다(1.46.0 부터).** session 이 `scheduled-write-judge-` 로 시작하면 묻지 않고 막는다. 예약 작업의 지시만 보고 [시킨 쓰기](../../../docs/features/proactive/scheduled-write-permission/design.md#시킨-쓰기-읽기)를 고르는 실행이다. 앞머리의 원본은 backend 의 `RunSession` 이고 `test_tool_guard_contract.py` 가 둘을 대조한다.
+
 **코드 실행 안의 호출도 session 으로 권한을 확인한다.** `hermes/tests/contract/test_tool_guard_contract.py` 가 두 호출 지점(`execute_code` 의 RPC, 상주 kernel)의 식별 칸을 고정한다. 안전 목록 밖 호출에 session 이 없으면 막는다.
 
 | hook 이 받는 것 | fos-ctx |

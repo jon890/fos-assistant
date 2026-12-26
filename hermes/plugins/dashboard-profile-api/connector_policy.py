@@ -20,7 +20,6 @@ from .connector_schema import (
     HERMES_TOOL_NAME_MAX_CHARS,
     OUTCOME_UNKNOWN,
     RETRY_KEY_RE,
-    SCHEDULED_WRITE_ASK_MAX_CHARS,
     SECRET_ARGUMENT_NAMES,
     SECRET_ARGUMENT_SUFFIXES,
     TOOL_APPROVALS,
@@ -139,23 +138,19 @@ def _tool_secret_arguments(declared_tool: dict, identifiers: list) -> list:
 def _tool_scheduled_write(declared_tool: dict, risk: str) -> dict:
     """`tools.<이름>.scheduled_write` 를 검증해 선언한 칸만 낸다. 틀리면 예외다.
 
-    사람이 허용하면 예약 작업에 열어도 되는, 되돌릴 수 있는 쓰기라는 선언이다. 이 선언만으로 쓰기가 열리지는 않는다.
-    `ask` 는 카드 문장이고 자리는 `{count}` 하나만 받는다. `items` 는 사람이 읽을 대상 이름이 든 인자다.
+    사용자가 시키면 예약 작업이 묻지 않고 해도 되는, 되돌릴 수 있는 쓰기라는 선언이다. 이 선언만으로 쓰기가 열리지는 않는다.
+    `items` 는 사람이 읽을 대상 이름이 든 인자다.
     `ids` 와 `undone_by` 는 대상 번호가 든 인자와 되돌리는 도구이고 함께 적는다. `undone_by` 가 있는 도구인지는 부르는 쪽이 본다.
     돈이 움직이는 도구, 되돌리기 어려운 도구, 밖으로 보내는 도구는 `risk` 와 `outbound` 로 거절한다.
     """
     declared = declared_tool["scheduled_write"]
-    if (not isinstance(declared, dict) or not {"ask", "items"} <= set(declared)
-            or set(declared) - {"ask", "items", "ids", "undone_by"}):
-        raise ValueError("scheduled_write 는 ask, items 와 선택 칸 ids, undone_by 만 갖는 객체다")
+    if (not isinstance(declared, dict) or "items" not in declared
+            or set(declared) - {"items", "ids", "undone_by"}):
+        raise ValueError("scheduled_write 는 items 와 선택 칸 ids, undone_by 만 갖는 객체다")
     if risk != "WRITE" or declared_tool.get("outbound") is not False:
         raise ValueError("scheduled_write 는 risk 가 WRITE 이고 outbound 를 false 로 적은 도구에만 선언한다")
     if declared_tool.get("attended_only"):
         raise ValueError("scheduled_write 와 attended_only 를 함께 선언할 수 없다")
-    ask = declared["ask"]
-    if (not isinstance(ask, str) or not ask.strip() or len(ask) > SCHEDULED_WRITE_ASK_MAX_CHARS or not ask.isprintable()
-            or any(brace in ask.replace("{count}", "", 1) for brace in "{}")):
-        raise ValueError("scheduled_write.ask 는 %d자까지의 한 줄이고 자리는 {count} 하나다" % SCHEDULED_WRITE_ASK_MAX_CHARS)
     if ("ids" in declared) != ("undone_by" in declared):
         raise ValueError("scheduled_write 의 ids 와 undone_by 는 함께 적는다")
     arguments = [declared[key] for key in ("items", "ids") if key in declared]
@@ -163,7 +158,7 @@ def _tool_scheduled_write(declared_tool: dict, risk: str) -> dict:
         raise ValueError("scheduled_write 의 items 와 ids 는 인자 이름이다")
     if len(set(arguments)) != len(arguments):
         raise ValueError("scheduled_write 의 items 와 ids 는 다른 인자다")
-    # 가리는 값은 카드와 한 일 목록에 보일 수 없다. `secret_arguments` 를 선언한 도구는 기록의 모든 값을 가린다.
+    # 가리는 값은 한 일 목록에 보일 수 없다. `secret_arguments` 를 선언한 도구는 기록의 모든 값을 가린다.
     if "secret_arguments" in declared_tool or any(_secret_argument_name(name) for name in arguments):
         raise ValueError("scheduled_write 는 값을 가리는 인자가 있는 도구에 선언할 수 없다")
     if "undone_by" in declared and not isinstance(declared["undone_by"], str):

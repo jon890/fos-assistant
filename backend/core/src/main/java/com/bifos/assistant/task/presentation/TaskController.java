@@ -47,7 +47,7 @@ public class TaskController {
 
     @PostMapping
     public TaskView create(@Valid @RequestBody TaskRequest request) {
-        return TaskView.from(tasks.create(currentUser.require(), request.toInput()), serviceTime.zone());
+        return TaskView.from(tasks.createOnScreen(currentUser.require(), request.toInput()), serviceTime.zone());
     }
 
 
@@ -60,7 +60,7 @@ public class TaskController {
     @PutMapping("/{taskId}")
     public TaskView update(@PathVariable UUID taskId, @Valid @RequestBody UpdateTaskRequest request) {
         return TaskView.from(
-            tasks.update(currentUser.require(), taskId, request.toInput(), request.baseHash()), serviceTime.zone());
+            tasks.updateOnScreen(currentUser.require(), taskId, request.toInput(), request.baseHash(), Boolean.TRUE.equals(request.confirmInstruction())), serviceTime.zone());
     }
 
 

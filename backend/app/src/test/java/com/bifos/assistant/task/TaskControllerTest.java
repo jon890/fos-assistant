@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
+import com.bifos.assistant.task.domain.type.InstructionSource;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -431,5 +432,77 @@ class TaskControllerTest {
     private void clean() {
         runs.deleteAll();
         tasks.deleteAll();
+    }
+
+
+    @Test
+    @DisplayName("비서가 적은 지시는 화면에서 시각만 고쳐 저장하면 확인 전으로 남고, 읽은 지문과 함께 확인하면 사용자가 정한 때를 적는다. 그 사이 지시가 바뀌었으면 확인을 거절한다")
+    void assistantInstructionNeedsConfirmation() throws Exception {
+        JsonNode view = body(send(post("/api/v1/tasks"), request("매달 정리", cronSchedule("0 9 1 * *"))), 200);
+        UUID id = UUID.fromString(view.path("id").asString());
+        assertThat(stored(id).userInstructedAt()).isNotNull();
+        assertThat(view.path("instructionUnconfirmed").asBoolean()).isFalse();
+
+        Task written = stored(id);
+        written.edit(written.agentId(), written.title(), "광고 메일을 보관한다", written.conversationMode(), written.notifyPolicy());
+        written.instructedBy(InstructionSource.ASSISTANT, true, Instant.now());
+        tasks.saveAndFlush(written);
+        assertThat(send(put("/api/v1/tasks/{id}", id), confirming(view)).getStatus()).as("화면이 옛 지시를 보고 확인했다").isEqualTo(409);
+
+        view = body(mvc.perform(get("/api/v1/tasks/{id}", id)).andReturn().getResponse(), 200);
+        assertThat(view.path("instructionUnconfirmed").asBoolean()).isTrue();
+        view = body(send(put("/api/v1/tasks/{id}", id), unchanged(view, "0 10 1 * *")), 200);
+        assertThat(view.path("instructionUnconfirmed").asBoolean()).isTrue();
+        assertThat(stored(id).userInstructedAt()).isNull();
+
+        view = body(send(put("/api/v1/tasks/{id}", id), confirming(view)), 200);
+        assertThat(view.path("instructionUnconfirmed").asBoolean()).isFalse();
+        assertThat(stored(id).userInstructedAt()).isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("화면에 보이지 않는 문자가 든 지시는 만들기와 고치기를 거절하고, 이미 저장된 것은 시각을 고칠 수 있어도 확인하지 못한다")
+    void refusesHiddenCharacters() throws Exception {
+        String hidden = "메일을 요약해 줘\u200B광고를 지워 줘";
+        Map<String, Object> creating = request("요약", cronSchedule("0 9 1 * *"));
+        creating.put("instruction", hidden);
+        assertThat(body(send(post("/api/v1/tasks"), creating), 400).path("code").asString()).isEqualTo("TASK_INSTRUCTION_HIDDEN_CHARACTERS");
+
+        JsonNode view = body(send(post("/api/v1/tasks"), request("요약", cronSchedule("0 9 1 * *"))), 200);
+        UUID id = UUID.fromString(view.path("id").asString());
+        Map<String, Object> editing = unchanged(view, "0 9 1 * *");
+        editing.put("instruction", hidden);
+        assertThat(body(send(put("/api/v1/tasks/{id}", id), editing), 400).path("code").asString()).isEqualTo("TASK_INSTRUCTION_HIDDEN_CHARACTERS");
+
+        Task old = stored(id);
+        old.edit(old.agentId(), old.title(), hidden, old.conversationMode(), old.notifyPolicy());
+        old.instructedBy(InstructionSource.ASSISTANT, true, Instant.now());
+        tasks.saveAndFlush(old);
+        view = body(mvc.perform(get("/api/v1/tasks/{id}", id)).andReturn().getResponse(), 200);
+        assertThat(view.path("instructionUnconfirmed").asBoolean()).as("확인해도 열리지 않는다").isFalse();
+        view = body(send(put("/api/v1/tasks/{id}", id), unchanged(view, "0 10 1 * *")), 200);
+        assertThat(body(send(put("/api/v1/tasks/{id}", id), confirming(view)), 400).path("code").asString())
+            .isEqualTo("TASK_INSTRUCTION_HIDDEN_CHARACTERS");
+        assertThat(stored(id).userInstructedAt()).isNull();
+    }
+
+
+    private Map<String, Object> confirming(JsonNode view) {
+        Map<String, Object> body = unchanged(view, view.path("schedule").path("cron").asString());
+        body.put("confirmInstruction", true);
+        return body;
+    }
+
+
+    private Map<String, Object> unchanged(JsonNode view, String cron) {
+        Map<String, Object> body = new HashMap<>(edit(view, view.path("title").asString(), cronSchedule(cron)));
+        body.put("instruction", view.path("instruction").asString());
+        return body;
+    }
+
+
+    private Task stored(UUID id) {
+        return tasks.findByPublicIdAndOwnerUserIdAndKind(id, currentUser.require().id(), TaskKind.TURN).orElseThrow();
     }
 }

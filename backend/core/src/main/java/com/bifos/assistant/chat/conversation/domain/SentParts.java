@@ -175,6 +175,12 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
     }
 
 
+    /** 모든 조각을 사용자가 직접 썼는가. 단추가 대신 넣은 조각이 하나라도 섞였거나 서버가 남긴 글이면 거짓이다. */
+    boolean typedOnly() {
+        return !byServer && parts.stream().noneMatch(Part::pressed);
+    }
+
+
     /**
      * 비서가 쓴 제안의 시작 글을 뺀 본문이다. {@link #typed} 와 달리 사용자가 정해 둔 글로 시작한 조각은 남긴다. 그런 조각이 있는데 본문과 경계가 맞지 않으면 어느 글이 비서의 것인지
      * 알 수 없어 빈 글이다.
