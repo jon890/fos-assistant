@@ -264,7 +264,7 @@ public class HandoffButtons {
             String text = screenNote.map(note -> notDone != null ? notDone + " " + note + " 사용자에게 그 까닭도 알려 주세요."
                 : "[" + siteReference + "] 사용자가 확인 카드를 마쳤어요. " + note + " 지금 화면을 다시 읽고 할 수 있는 데부터 이어 가세요. 사용자에게 그 까닭도 알려 주세요.")
                 .orElseGet(() -> notDone != null ? notDone : handoffs.simpleAuthRefusal(action).map(refused -> named(siteReference, refused))
-                    .orElseGet(() -> ConnectedTexts.resume(action, siteReference, runs.requests(action.originExecutionId(), action.userId(), conversationId, action.createdAt(), null))));
+                    .orElseGet(() -> ConnectedTexts.resume(action, siteReference, () -> runs.requests(action.originExecutionId(), action.userId(), conversationId, action.createdAt(), null))));
             LoginContinuationRequest request = new LoginContinuationRequest(user, conversationId, action.originExecutionId(), text, () -> {
                 boolean didClose = handoffs.close(action, false, closed);
                 if (didClose) {
@@ -272,6 +272,9 @@ public class HandoffButtons {
                 }
                 return didClose;
             });
+            if (connectsPlugin(action)) {
+                request = request.withFailedNotice(ConnectedTexts.notContinued(handoffs.titleOf(ServiceConnectArgs.connectorOf(action))));
+            }
             if (quiet) {
                 // 카드를 띄운 답이 아직 돌면 바로 이어 가지 못한다. 단추를 누른 사람이 없으므로 그 turn 이 닫힐 때 카드를 닫고 이어 가도록 미룬다
                 return HandoffCloseView.of(loginContinuation.resumeWhenIdle(request, () -> {

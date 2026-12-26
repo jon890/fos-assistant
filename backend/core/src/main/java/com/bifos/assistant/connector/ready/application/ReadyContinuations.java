@@ -180,8 +180,8 @@ public class ReadyContinuations {
             .map(user -> new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role())).orElseThrow();
         try {
             continuation.resume(new LoginContinuationRequest(owner, action.conversationId(), action.originExecutionId(), ConnectedTexts.resume(action, siteNames.reference(action),
-                runs.requests(action.originExecutionId(), action.userId(), action.conversationId(), action.createdAt(), action.handoff().closedAt())),
-                () -> endForResume(action)));
+                () -> runs.requests(action.originExecutionId(), action.userId(), action.conversationId(), action.createdAt(), action.handoff().closedAt())),
+                () -> endForResume(action)).withFailedNotice(ConnectedTexts.notContinued(titleOf(action))));
         } catch (ApiException ex) {
             if (LATER.contains(ex.code())) {
                 // 미루지 않고 기다림으로 둔다. 미룬 것은 메모리에만 있어 서버가 내려가면 사라진다

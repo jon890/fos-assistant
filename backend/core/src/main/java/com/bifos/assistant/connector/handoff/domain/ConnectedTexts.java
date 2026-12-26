@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.handoff.domain;
 
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import lombok.AccessLevel;
@@ -28,15 +29,16 @@ public final class ConnectedTexts {
      * 카드를 마친 뒤 비서에게 주는 글이다. 연결 카드가 아니면 그 종류의 마침 글 그대로다.
      *
      * @param site 글에서 그 일을 가리키는 이름
-     * @param requests 그 일을 부탁한 글부터 카드를 닫을 때까지 사용자가 쓴 글이다. 보낸 순서다. 찾지 못했으면 비어 있고 비서가 앞 대화로 정한다
+     * @param requests 그 일을 부탁한 글부터 카드를 닫을 때까지 사용자가 쓴 글이다. 보낸 순서다. 찾지 못했으면 비어 있고 비서가 앞 대화로 정한다. 연결 카드일 때만 읽는다
      */
-    public static String resume(ConnectorAction action, String site, List<String> requests) {
+    public static String resume(ConnectorAction action, String site, Supplier<List<String>> requests) {
         String done = action.handoff().need().doneFor(site);
         if (action.handoff().need() != HandoffNeed.CONNECTION && ServiceConnectArgs.of(action).isEmpty()) {
             return done;
         }
-        String listed = IntStream.range(0, requests.size()).mapToObj(index -> (index + 1) + ". " + requests.get(index)).collect(Collectors.joining("\n"));
-        return done + "\n\n" + READ_AGAIN + (requests.isEmpty() ? "" : "\n\n[사용자가 쓴 글, 보낸 순서]\n" + listed);
+        List<String> said = requests.get();
+        String listed = IntStream.range(0, said.size()).mapToObj(index -> (index + 1) + ". " + said.get(index)).collect(Collectors.joining("\n"));
+        return done + "\n\n" + READ_AGAIN + (said.isEmpty() ? "" : "\n\n[사용자가 쓴 글, 보낸 순서]\n" + listed);
     }
 
 

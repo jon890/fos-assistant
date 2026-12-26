@@ -156,6 +156,24 @@ class HandoffLoginContinuationTest {
 
 
     @Test
+    @DisplayName("연결 카드처럼 실패 글을 따로 준 이어 가기가 실패하면 로그인 글 대신 그 글을 화면과 대화에 한 번 남긴다")
+    void failureUsesGivenNotice() {
+        when(close.getAsBoolean()).thenReturn(true);
+        doThrow(new ApiException(ErrorCode.HERMES_RUN_FAILED, "failed")).when(chat)
+            .runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), anyString(), eq(ORIGIN_ID), any());
+
+        continuation.resume(login(HandoffNeed.CONNECTION).withFailedNotice("Gmail 일을 이어 가지 못했어요."));
+        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+        verify(tasks).start(anyString(), task.capture());
+        task.getValue().run();
+
+        verify(events).publish(CONVERSATION_ID, ChatEvent.error(ErrorCode.HERMES_RUN_FAILED.name(), "Gmail 일을 이어 가지 못했어요."));
+        verify(notices).post(CONVERSATION_ID, "Gmail 일을 이어 가지 못했어요.");
+        verify(turns).close(handle);
+    }
+
+
+    @Test
     @DisplayName("다시 연 카드는 루트 실행이 생기기 전에 실패하면 되돌리고 카드에서 다시 열라고 알리며, 실행이 생긴 뒤의 실패는 되돌리지 않는다")
     void givesCardBackOnlyBeforeExecutionStarts() {
         for (boolean started : List.of(false, true)) {

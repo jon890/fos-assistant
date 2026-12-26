@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.ready.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
@@ -110,6 +111,17 @@ class ReadyContinuationsTest {
 
         verify(continuation).resume(any());
         verify(handoffs).endWaiting(action, HandoffOutcome.DONE);
+    }
+
+
+    @Test
+    @DisplayName("이어 간 실행이 실패하면 로그인이 아니라 그 서비스의 연결 뒤 일을 이어 가지 못했다고 알리게 한다")
+    void failureNoticeNamesConnection() {
+        waiting(ConnectorReadiness.USABLE);
+
+        continuations.checkAll();
+
+        verify(continuation).resume(argThat(request -> "Gmail 연결은 끝났지만 앞서 부탁한 일을 이어 가지 못했어요. 다시 말씀해 주세요.".equals(request.failedNotice())));
     }
 
 

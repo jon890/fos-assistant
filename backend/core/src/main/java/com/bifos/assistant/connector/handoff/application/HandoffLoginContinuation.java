@@ -285,7 +285,8 @@ public class HandoffLoginContinuation implements HeldContinuations {
         } catch (RuntimeException ex) {
             log.warn("로그인 뒤 이어 가기에 실패했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
             ErrorCode code = ex instanceof ApiException api ? api.code() : ErrorCode.INTERNAL_ERROR;
-            String failed = continuation.notStarted() != null && !started[0] ? REOPEN_FAILED : RESUME_FAILED;
+            String failed = continuation.notStarted() != null && !started[0] ? REOPEN_FAILED
+                : continuation.failedNotice() != null ? continuation.failedNotice() : RESUME_FAILED;
             events.publish(conversationId, ChatEvent.error(code.name(), failed));
             notices.post(conversationId, failed);
         } finally {
