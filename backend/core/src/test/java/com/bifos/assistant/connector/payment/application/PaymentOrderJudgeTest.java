@@ -121,6 +121,26 @@ class PaymentOrderJudgeTest {
 
 
     @Test
+    @DisplayName("시각이 보인 줄마다 화면에 시간대 표시가 있었는지 보내고, 표시가 없다는 까닭만으로 맞는 주문을 모르겠다로 바꾸지 않게 한다")
+    void sendsWhetherTimeZoneWasShown() {
+        var marked = new Line("삼다수", 11_900L, 1, SINCE, null, Source.ORDERS, "주문접수", null, null, null, true);
+        var unmarked = new Line("삼다수", 11_900L, 1, SINCE, null, Source.ORDERS, "주문접수", null, null, null, false);
+        var day = new Line("삼다수", 11_900L, 1, null, LocalDate.of(2026, 12, 13), Source.ORDERS, "주문접수");
+
+        assertThat(sent(marked)).contains("\"timeZoneShown\":true");
+        assertThat(sent(unmarked)).contains("\"timeZoneShown\":false");
+        assertThat(sent(day)).doesNotContain("timeZoneShown");
+        assertThat(PaymentOrderJudge.INSTRUCTIONS).contains("`timeZoneShown` 이 false 인 줄은 금액이 달라도 하루 넘게 앞서야 한다",
+            "`since` 뒤인 줄은 `timeZoneShown` 이 false 라는 까닭으로 `UNSURE` 로 바꾸지 않고");
+    }
+
+
+    private static String sent(Line line) {
+        return PaymentOrderJudge.input(EXPECTED, new PaymentOrderReport(true, List.of(line)), ZONE).orElseThrow();
+    }
+
+
+    @Test
     @DisplayName("지시문은 시각과 상태를 먼저 보고, 보이는 칸만 견주며, 이번 결제일 수 있는 같은 상품의 줄이 있으면 없음을 고르지 않게 한다")
     void instructionsKeepPrinciples() {
         assertThat(PaymentOrderJudge.INSTRUCTIONS).contains("아래 시각과 상태의 규칙을 먼저 적용한다",

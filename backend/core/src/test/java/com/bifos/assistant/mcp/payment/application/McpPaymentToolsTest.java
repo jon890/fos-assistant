@@ -75,7 +75,7 @@ class McpPaymentToolsTest {
         for (boolean choice : List.of(false, true)) {
             String schema = McpPaymentTools.reportDefinition(choice).toString();
             assertThat(schema).contains("시각이 보이면 반드시 넣는다", "화면에 적힌 숫자를 그대로 옮긴다", "적혀 있지 않으면 짐작해서 붙이지 않는다", "날짜만 보이고 시각이 없을 때만",
-                "이 근거가 없으면 읽지 못한 것으로 본다");
+                "이 근거가 없으면 보고를 받지 않거나 읽지 못한 것으로 본다");
         }
     }
 

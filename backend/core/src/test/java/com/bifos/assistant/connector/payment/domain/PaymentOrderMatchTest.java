@@ -111,6 +111,26 @@ class PaymentOrderMatchTest {
     }
 
 
+    @Test
+    @DisplayName("시간대 표시 없이 결제보다 앞서 보이는 같은 상품의 줄은 금액이 달라도 하루 넘게 앞서야 없음을 받는다. 표시가 있거나 다른 상품이면 금액만 달라도 받는다")
+    void unmarkedTimeOfSameProductIsNotEarlierOrder() {
+        Instant shifted = SINCE.minus(Duration.ofHours(9));
+        Instant longAgo = SINCE.minus(Duration.ofHours(25));
+        for (var entry : Map.of(AUTH, "[제주] 삼다수 2L x12", sheet(39_000L), "삼다수", choice(), "[합성] 상품").entrySet()) {
+            var flow = entry.getKey();
+            assertThat(none(flow, dated(entry.getValue(), shifted, false))).as(flow.kind() + " 표시 없음").isEqualTo(Result.AMBIGUOUS);
+            assertThat(none(flow, dated(entry.getValue(), shifted, true))).as(flow.kind() + " 표시 있음").isEqualTo(Result.NONE);
+            assertThat(none(flow, dated(entry.getValue(), longAgo, false))).as(flow.kind() + " 하루 넘게 앞섬").isEqualTo(Result.NONE);
+            assertThat(none(flow, dated("무선 마우스", shifted, false))).as(flow.kind() + " 다른 상품").isEqualTo(Result.NONE);
+        }
+    }
+
+
+    private static Line dated(String product, Instant at, boolean zoneShown) {
+        return new Line(product, 5_000L, 1, at, null, Source.ORDERS, "CONFIRMED", "one", List.of(), "ORDER_TOTAL", zoneShown);
+    }
+
+
     private static Result foundAt(PaymentFlow flow, Instant at, boolean zoneShown) {
         var line = new Line("삼다수 2L 12개", 16_900L, 1, at, null, Source.ORDERS, "CONFIRMED", "one", List.of(), "ORDER_TOTAL", zoneShown);
         return PaymentOrderMatch.accepted(flow, List.of(FIRST), PaymentReports.read(true, List.of(line), true, true), Result.FOUND, 1, 1, SINCE.plusSeconds(120), ZONE);
@@ -177,7 +197,7 @@ class PaymentOrderMatchTest {
 
 
     @Test
-    @DisplayName("마지막 선택: 판정 모델이 없음으로 답해도 금액이 다르거나 제출보다 분명히 앞선 줄뿐일 때만 받는다. 칸이 비어 알 수 없는 줄은 출처와 상태, 금액 종류와 관계없이 애매다")
+    @DisplayName("마지막 선택: 판정 모델이 없음으로 답해도 금액이 다르거나 제출보다 분명히 앞선 줄뿐일 때만 받는다. 시간대 표시 없이 앞서 보이는 줄은 금액이 달라도, 칸이 비어 알 수 없는 줄은 출처와 상태, 금액 종류와 관계없이 애매다")
     void noneNeedsEveryLineClearlyDifferent() {
         // 값마다 "이번 결제가 아니라고 분명히 말할 수 있는가" 를 적는다. 하나라도 그러면 없음이고, 모두 아니면 애매다
         var amounts = new LinkedHashMap<Long, Boolean>();
@@ -199,11 +219,15 @@ class PaymentOrderMatchTest {
         times.put(new Seen(null, LocalDate.of(2026, 12, 11)), true);
 
         amounts.forEach((amount, otherAmount) -> times.forEach((seen, earlier) -> {
+            boolean looksEarlier = seen.at() != null && seen.at().isBefore(SINCE);
             for (var source : Arrays.asList(Source.ORDERS, Source.PAYMENTS, null)) {
                 for (var status : Arrays.asList("CONFIRMED", "배송 준비 중", "결제 취소", "", null)) {
                     for (var kind : Arrays.asList("CHARGE", "ORDER_TOTAL", null)) {
-                        var line = new Line("합성 상품", amount, 1, seen.at(), seen.on(), source, status, "one", List.of(), kind);
-                        assertThat(none(choice(), line)).as(line.toString()).isEqualTo(otherAmount || earlier ? Result.NONE : Result.AMBIGUOUS);
+                        for (boolean zoneShown : List.of(true, false)) {
+                            var line = new Line("합성 상품", amount, 1, seen.at(), seen.on(), source, status, "one", List.of(), kind, zoneShown);
+                            boolean different = earlier || otherAmount && (zoneShown || !looksEarlier);
+                            assertThat(none(choice(), line)).as(line.toString()).isEqualTo(different ? Result.NONE : Result.AMBIGUOUS);
+                        }
                     }
                 }
             }

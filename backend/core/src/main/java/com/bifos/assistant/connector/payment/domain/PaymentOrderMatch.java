@@ -79,7 +79,7 @@ public final class PaymentOrderMatch {
      * 내역이고 주문이 성립한 상태여야 한다. 주문서 묶음은 승인한 금액이 없어 보지 않는다(스펙 REQ3)</li>
      * <li>"있다" 로 고른 줄에 시간대 표시가 없었으면, 서비스 시간대로 읽은 시각이 결제를 보낸 때와 보고를 받은 때 사이일 때만 받는다. 아니면 애매다</li>
      * <li>"없다" 는 줄이 없는 내역마다 비었다고 본 근거가 있을 때만 받는다. 없으면 읽지 못함이다</li>
-     * <li>"없다" 는 모든 줄이 이번 결제의 금액과 다르거나 결제를 보낸 때보다 분명히 앞설 때만 받는다. 아니면 애매로 바꿔 다시 결제하는 길로 가지 않는다. 세 묶음이 같은 기준을 쓴다</li>
+     * <li>"없다" 는 모든 줄이 이번 결제의 금액과 다르거나 결제를 보낸 때보다 분명히 앞설 때만 받는다. 시간대 표시 없이 앞서 보이는 같은 상품의 줄은 금액이 달라도 분명히 앞서야 한다. 아니면 애매로 바꿔 다시 결제하는 길로 가지 않는다. 세 묶음이 같은 기준을 쓴다</li>
      * <li>주문 내역을 읽지 못하고 결제 내역만 확인했으면 고른 결제 줄의 결제완료 상태, 금액 종류별 승인값과 시각을 확인하고 주문 상세 확인과 구분한다.</li>
      * </ul>
      *
@@ -143,33 +143,39 @@ public final class PaymentOrderMatch {
 
     /**
      * 판정 모델이 없다고 했지만 이번 결제일 수 있는 줄이 있는가. 두 번 결제를 막는 경계라 금액이 이번 결제의 어느 금액과도 다르거나 보낸 때보다 분명히 앞선 줄만 다른 주문으로 본다.
-     * 금액이나 시각이 보이지 않으면 이번 결제일 수 있다. 출처, 상태, 상품 이름, 금액 종류로는 빼지 않는다. 취소나 대기 줄도 이번 주문이면 사람이 확인해야 한다.
+     * 금액이나 시각이 보이지 않으면 이번 결제일 수 있다. 시간대 표시가 없던 줄은 보낸 때보다 앞서 보여도 그대로 믿을 수 없어, 상품 이름이 같으면 금액이 달라도 분명히 앞선 줄만 다른 주문으로 본다. 출처, 상태, 상품 이름, 금액 종류로는 빼지 않는다. 취소나 대기 줄도 이번 주문이면 사람이 확인해야 한다.
      */
     private static boolean maybePaid(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, ZoneId zone) {
         List<Sent> sent = sent(flow, approvals);
-        return report.orders().stream().anyMatch(line -> sent.stream().anyMatch(payment -> payment.sameAmount(line.amountKrw()) && !before(line, payment.at(), zone)));
+        return report.orders().stream().anyMatch(line -> sent.stream().anyMatch(payment -> payment.maybe(line) && !before(line, payment.at(), zone)));
     }
 
 
     /**
-     * 이번 결제로 나갔을 수 있는 금액들과 보낸 시각이다.
+     * 이번 결제로 나갔을 수 있는 상품과 금액들, 보낸 시각이다.
      *
      * @param amounts 내역에 보일 수 있는 금액. 주문서에서 금액을 읽지 못했으면 비어 있고, 어느 금액이든 이번 결제일 수 있다
      * @param at 보낸 시각. 모르면 null 이고, 앞선 줄을 가리지 못한다
      */
-    private record Sent(List<Long> amounts, Instant at) {
+    private record Sent(String product, List<Long> amounts, Instant at) {
 
-        boolean sameAmount(Long seen) {
-            return seen == null || amounts.isEmpty() || amounts.contains(seen);
+        boolean maybe(PaymentOrderReport.Line line) {
+            return line.amountKrw() == null || amounts.isEmpty() || amounts.contains(line.amountKrw())
+                || looksEarlier(line) && !line.timeZoneShown() && sameProductStrict(product, line.product());
+        }
+
+
+        private boolean looksEarlier(PaymentOrderReport.Line line) {
+            return line.orderedAt() != null && (at == null || line.orderedAt().truncatedTo(ChronoUnit.MINUTES).isBefore(at.truncatedTo(ChronoUnit.MINUTES)));
         }
     }
 
 
     private static List<Sent> sent(PaymentFlow flow, List<PaymentApproval> approvals) {
         return switch (flow.kind()) {
-            case AUTH -> approvals.stream().map(approval -> new Sent(List.of(approval.chargeKrw(), approval.orderTotalKrw()), flow.orderSince())).toList();
-            case ORDER_SHEET -> sheets(flow).stream().map(sheet -> new Sent(Stream.ofNullable(sheet.amountKrw()).toList(), flow.orderSince())).toList();
-            case LAST_CHOICE -> flow.choice().attempts().stream().map(attempt -> new Sent(List.of(attempt.chargeKrw(), attempt.orderTotalKrw()), attempt.sentAt())).toList();
+            case AUTH -> approvals.stream().map(approval -> new Sent(approval.product(), List.of(approval.chargeKrw(), approval.orderTotalKrw()), flow.orderSince())).toList();
+            case ORDER_SHEET -> sheets(flow).stream().map(sheet -> new Sent(sheet.product(), Stream.ofNullable(sheet.amountKrw()).toList(), flow.orderSince())).toList();
+            case LAST_CHOICE -> flow.choice().attempts().stream().map(attempt -> new Sent(attempt.product(), List.of(attempt.chargeKrw(), attempt.orderTotalKrw()), attempt.sentAt())).toList();
         };
     }
 
