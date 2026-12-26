@@ -138,6 +138,9 @@ test("다음 목록에서 경로를 옮겼다 돌아오면 첫 페이지이고 �
     const pending = page.waitForRequest((request) =>
       new URL(request.url()).searchParams.has("cursor"),
     );
+    const late = page.waitForResponse((response) =>
+      isNextPage(new URL(response.url())),
+    );
     await next(page).evaluate((button: HTMLButtonElement) => {
       button.click();
       button.click();
@@ -150,24 +153,30 @@ test("다음 목록에서 경로를 옮겼다 돌아오면 첫 페이지이고 �
     } finally {
       gate.resolve();
     }
+    await (await late).finished();
     await page.unroute(isNextPage, { behavior: "wait" });
+    // 화면이 늦은 응답을 다룬 다음 그림까지 기다린다. 바로 보면 덮기 전의 목록이 통과한다.
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page)).toContainText("pages");
     expect(await readdir(workspace.ownerDir)).toEqual(["pages"]);
   });
 });
 
-test("선택 파일의 주소와 미리보기는 다음 이전 빈 페이지에서도 유지된다", async ({
+test("선택 파일의 주소와 미리보기는 다음 이전 빈 페이지에서도 유지된다 @both", async ({
   page,
   workspace,
 }) => {
-  // 휴대폰 폭의 시트가 목록을 덮는 쪽이 더 엄하므로 그 폭에서만 본다.
-  await page.setViewportSize({ width: 390, height: 844 });
   const directory = await preparePages(workspace.ownerDir);
   await page.goto("/files/workspace?path=pages&file=pages%2Ff0000.txt");
   const preview = page.getByTestId("workspace-preview");
   await expect(preview.getByTestId("workspace-text")).toHaveText("합성 파일 0");
-  // 시트가 목록을 덮어도 페이지 상태와 선택 상태의 독립성을 검사한다. 실제 페이지 요청과 같은 클릭 핸들러를 실행한다.
+  // 미리보기는 휴대폰 폭에서 시트, 1024px 부터 옆 패널이다. 시트가 목록을 덮어도 페이지 상태와 선택 상태의 독립성을 검사한다. 실제 페이지 요청과 같은 클릭 핸들러를 실행한다.
   const navigateWhileSelected = async (label: string) => {
     const response = page.waitForResponse(
       (candidate) =>

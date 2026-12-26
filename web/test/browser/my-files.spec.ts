@@ -306,6 +306,8 @@ test("파일 탭의 목록, 필터링, 미리보기와 한 개 또는 여러 개
     expect(requests.at(-1)?.get("kind")).toBe("TABLE");
     expect(requests.at(-1)?.get("q")).toBe("숙소");
 
+    await search.fill("없는 낱말");
+    await expect(page.getByText("찾은 파일이 없어요")).toBeVisible();
     await search.fill("");
     await kinds.getByRole("button", { name: "전체" }).click();
     await expect(rows(page)).toHaveCount(4);

@@ -330,10 +330,11 @@ test("답이 도는 중에 보낸 사진을 누르면 새 탭 없이 화면을 �
       await open.click();
       await expect(first).toBeVisible();
       const image = viewer.getByTestId("photo-viewer-image");
-      await expect(image).toBeVisible();
-      const box = (await image.boundingBox())!;
       const width = page.viewportSize()!.width;
-      expect(box.width).toBeGreaterThanOrEqual(width - 1);
+      // 임시 메시지가 저장된 메시지로 바뀌며 그림이 새로 붙을 수 있어, 그려질 때까지 되물어 잰다.
+      await expect
+        .poll(async () => (await image.boundingBox())?.width ?? 0)
+        .toBeGreaterThanOrEqual(width - 1);
       await expect(viewer.getByTestId("photo-viewer-download")).toBeVisible();
       for (const name of ["답장", "보관", "지우기", "내 파일에서 보기"])
         await expect(

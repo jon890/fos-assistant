@@ -261,6 +261,8 @@ test("답 안의 대화 링크는 같은 창에서 각각의 메시지로 가며
     await page.clock.fastForward(NOTICE_MS);
     await expect(notice).toHaveCount(0);
     failing = false;
+    // 아래에서 링크가 보낸 요청만 센다.
+    requests.length = 0;
   });
   for (const name of ["다른 대화", "가게 안내"])
     await expect(answerLink(page, name)).toHaveAttribute("target", "_blank");
