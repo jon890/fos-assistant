@@ -219,6 +219,7 @@ test("up 은 비밀값을 소유자만 읽는 파일에만 두고 출력하지 �
   const names = [
     "auth-secret",
     "dashboard-token",
+    "eval-mysql-password",
     "financial-digest-key",
     "jwt-secret",
     "kek.keys",
@@ -252,6 +253,7 @@ test("up 은 비밀값을 소유자만 읽는 파일에만 두고 출력하지 �
   ]);
   assert.deepEqual(keys("backend"), [
     "DB_PASSWORD",
+    "EVAL_DB_PASSWORD",
     "ASSISTANT_JWT_SECRET",
     "HERMES_DASHBOARD_TOKEN",
     "ASSISTANT_FIRST_ADMIN_EMAIL",

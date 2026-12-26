@@ -27,7 +27,7 @@ import {
 } from "./slot-owner.ts";
 import { pyYamlProblem, up } from "./up.ts";
 
-/** Control Plane DB 와 그것이 만든 profile, profile 키를 비운다. 소유 검사 뒤에만 부른다. */
+/** Control Plane DB 와 평가 DB, Control Plane 이 만든 profile, profile 키를 비운다. 소유 검사 뒤에만 부른다. */
 function emptyDb(): void {
   stopWatch(routePaths());
   longRun(
@@ -41,13 +41,14 @@ function emptyDb(): void {
     "docker",
     composeArgs(["up", "-d", "--wait", "mysql"]),
   );
+  // 평가 DB 도 함께 비운다. 결과만 남으면 지운 대화를 가리킨다. 빈 평가 DB 는 끝의 up 이 만든다
   // 비밀번호는 컨테이너 안의 환경 변수로만 넘긴다. 사용자 권한은 DB 단위라 지웠다 만들어도 남는다
   sh("docker", [
     "exec",
     `${CONTAINER_PREFIX}mysql`,
     "sh",
     "-c",
-    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "DROP DATABASE IF EXISTS assistant; CREATE DATABASE assistant CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"',
+    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "DROP DATABASE IF EXISTS assistant; CREATE DATABASE assistant CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; DROP DATABASE IF EXISTS assistant_eval"',
   ]);
   const removed = removeManagedProfiles(join(PATHS.hermesHome, "profiles"));
   rmSync(PATHS.profileKeys, { recursive: true, force: true });
