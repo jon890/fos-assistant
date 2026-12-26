@@ -8,6 +8,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
   BACKEND_PORT,
   DATA_ROOT,
+  EVALUATION_EMAIL,
   USER_ENV_FILE,
   parseEnvFile,
 } from "./config.ts";
@@ -15,9 +16,6 @@ import {
 export const BASE_URL = `http://127.0.0.1:${BACKEND_PORT}`;
 
 export class LocalApiError extends Error {}
-
-/** 평가 전용 사용자의 주소다. 제품의 DeployCheckItems.EMAIL 과 같다. */
-const EVALUATION_EMAIL = "evaluation@quality.invalid";
 
 /** 로컬 스택이 만든 JWT 비밀값으로 그 사용자의 토큰을 만든다. web 이 Control Plane 에 보내는 것과 같은 모양이다. */
 export function userToken(email: string): string {

@@ -13,7 +13,7 @@ import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareSt
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionTicket;
 import com.bifos.assistant.crypto.domain.TextCipher;
-import com.bifos.assistant.feedback.domain.FeedbackEvent;
+import com.bifos.assistant.feedback.domain.entity.FeedbackEvent;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import com.bifos.assistant.feedback.infra.FeedbackEventRepository;

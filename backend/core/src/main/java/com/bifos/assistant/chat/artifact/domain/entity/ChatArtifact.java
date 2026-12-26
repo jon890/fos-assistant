@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.artifact.domain;
+package com.bifos.assistant.chat.artifact.domain.entity;
 
 import com.bifos.assistant.chat.artifact.domain.type.AutoVaultState;
 import com.bifos.assistant.chat.artifact.domain.type.VaultOrigin;

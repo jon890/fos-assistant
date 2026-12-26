@@ -3,6 +3,7 @@ import {
   call,
   EVALUATION_USER_TIMEOUT_MS,
 } from "../../../infra/local/shared/api.ts";
+import { FAKE_ACCOUNT_SEQ } from "../../../infra/local/shared/config.ts";
 import { firstLine, RegressError } from "./error.ts";
 
 /** 붙인 연결을 떼는 요청을 거듭 보내는 횟수다. Hermes 가 바쁘면 한 번에 떼지 못한다. */
@@ -13,9 +14,9 @@ const POLL_MS = 5_000;
 export class LeftoverError extends RegressError {}
 
 /** 가짜 플러그인이 받는 자리표시 값이다. 가짜 서버는 값을 보지 않고 실제 서버로 보내지도 않는다. */
-const FAKE_CONNECTION_VALUES: Record<string, Record<string, string>> = {
+export const FAKE_CONNECTION_VALUES: Record<string, Record<string, string>> = {
   "valuation-ontology": { token: `fwb_${"0".repeat(43)}` },
-  "gasang-securities": { key: "placeholder" },
+  "gasang-securities": { key: "placeholder", account: FAKE_ACCOUNT_SEQ },
   "gasang-ledger": { key: "placeholder" },
 };
 /**

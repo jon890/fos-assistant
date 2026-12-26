@@ -9,7 +9,7 @@ import {
   UsageError,
   type Scenario,
 } from "../harness.ts";
-import { BASE_SCENARIOS, SCENARIOS } from "../run.ts";
+import { BASE_SCENARIOS, SCENARIOS } from "../scenario-list.ts";
 
 const scenario = (name: string, needs?: readonly Scenario[]): Scenario => ({
   name,
