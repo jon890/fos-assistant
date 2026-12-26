@@ -7,7 +7,7 @@
 - 2026-12-03 개정: 합친 `USER` 행에 글마다의 경계(대기 번호, 길이, 보낸 시각)를 `chat_message.sent_parts` 로 남긴다. 화면이 새로 고친 뒤에도 보낸 대로 말풍선을 나눈다([instant-bubble 설계](../features/chat/instant-bubble/design.md)). 결정 표의 "합치기" 는 그대로이고 결과의 "따로 구분할 수 없다" 를 고쳤다. 아래 "말풍선 경계 개정" 을 본다.
 - 2026-11-17 개정: 「맥락」 과 「대안 기각」 의 「중지하면 버려진다」 는 소스 조사에 따른 것이었다. 운영 확인에서 중지한 실행도 넣지 못한 글을 `pending_steer` 로 돌려줬다([ADR-20261116 / run-steer](ADR-20261116-run-steer.md)). 결정은 그대로다.
 - 2026-11-16 개정: 「적용 범위」 가 미룬 steer 를 [ADR-20261116 / run-steer](ADR-20261116-run-steer.md) 가 이 대기열 위에 얹었다. 결정 표의 「흐름이 붙은 에이전트」 줄은 흐름 칸이 지워져(`V20261015151000__drop_agent_flow.sql`) 뺐다.
-- 2026-11-02 개정: 저장하는 자리를 `chat_pending_message` 테이블에서 대화 줄의 `conversation.pending_messages` JSON 칸으로 옮겼다([ADR-20261202 / table-drop-steps](../../backend/docs/adr/ADR-20261202-table-drop-steps.md)). 아래 "저장 자리 개정" 을 본다.
+- 2026-11-02 개정: 저장하는 자리를 `chat_pending_message` 테이블에서 대화 줄의 `conversation.pending_messages` JSON 칸으로 옮겼다([저장 형식 문서](../../backend/docs/data-schema.md)). 아래 "저장 자리 개정" 을 본다.
 
 ### 결정
 

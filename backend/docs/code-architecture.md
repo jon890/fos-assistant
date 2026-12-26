@@ -270,8 +270,8 @@ port 마다의 약속은 그 인터페이스의 Javadoc 이 갖는다. 부르는
 ## JPA 생성 시각
 
 순수 저장 시각은 `shared.domain.CreatedAtEntity`와 `AuditedEntity`의 JPA auditing으로 기록한다.
-엔티티별 적용과 업무 시각 제외 판정은
-[ADR-20261016 / jpa-auditing-base](adr/ADR-20261016-jpa-auditing-base.md)가 소유한다.
+엔티티마다의 판정은 `JpaAuditingRules` 의 목록이, 판정 기준은
+[ADR-20261016 / jpa-auditing-base](adr/ADR-20261016-jpa-auditing-base.md)가 갖는다.
 base는 id·권한·행위자를 갖지 않는다. 생성 전용 엔티티에 변경 시각을 추가하지 않는다.
 
 기존 `shared.config.JpaAuditingConfig`의 `auditingDateTimeProvider`만 쓴다.
@@ -288,7 +288,6 @@ DB에 있는 ID에 C가 NULL인 새 factory 객체를 merge하는 경로는 허�
 JPQL/native bulk는 listener를 거치지 않는다. AppUser 모델 기본값과 Task 대화 연결 bulk는 U를 직접 기록한다.
 AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 U를 움직이지 않는다.
 나머지 생성 전용 엔티티의 사용·폐기·삭제·claim bulk는 각 업무 시각만 바꾸고 C를 보존한다.
-목록과 각 쓰기 경계는 위 ADR의 bulk 표가 갖는다.
 
 검사는 기준 파일 없는 `ArchitectureRules.AUDITING_LISTENERS_AND_CLOCK`과 `JpaAuditingPlacementTest`가 맡는다.
 두 base, 엔티티별 상속, created_at 판정, 설정, provider 각 1개와 업무 필드, getter의 annotation 금지를 확인한다.

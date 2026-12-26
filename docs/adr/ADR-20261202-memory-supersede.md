@@ -23,7 +23,7 @@ agent memory 사례 조사(2026-10-15)에서 얻은 근거다.
 
 처음에는 기억 사이의 연결을 링크 테이블로 두고 대체도 그 링크의 한 종류로 두었다.
 잘 쓰지 않는 연결 기능을 줄이려고 링크 테이블과 관련 연결(`RELATED`)을 지우고 대체만 `memory.superseded_by_memory_id` 한 컬럼으로 옮겼다. 그때 운영의 링크는 관련 연결 한 줄뿐이었다.
-그 경위는 [ADR-20261202 / table-drop-steps](../../backend/docs/adr/ADR-20261202-table-drop-steps.md) 가 갖는다.
+지금의 저장 모양은 [저장 형식 문서](../../backend/docs/data-schema.md)가 갖는다.
 
 ### 대안 기각
 

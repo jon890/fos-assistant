@@ -62,7 +62,10 @@
 
 `test/support/`, `test/fixtures/`, `test/resources/` 는 여러 모듈이 함께 쓰는 부품과 자료다.
 부품의 단위 테스트는 부품 옆(`test/support/*.test.ts`, `test/e2e/unit/`)에 둔다.
-어디에 둘지는 [ADR-20261110 / test-layout](adr/ADR-20261110-test-layout.md) 이 정한다.
+
+테스트는 확인하는 대상의 주인 모듈에 두고, 여러 모듈에 걸친 것만 루트 `test/` 에 둔다.
+문서나 다른 모듈의 파일을 읽는 테스트는 `test/repo/` 에 둔다. 문서만 바꾼 PR 은 CI 가 web 검사를 건너뛰어, 웹 안에 두면 돌지 않는다.
+`web/test/` 는 `web/tsconfig.json` 이 제외해 타입 검사를 받지 않는다.
 
 브라우저 테스트는 `desktop` 폭에서 모두 돌고, 제목 끝에 `@both` 를 단 테스트만 `mobile` 폭에서도 돈다. 폭의 값은 `web/test/browser/playwright.config.ts` 가, 고르는 기준은 `web/test/browser/README.md` 의 "두 폭에서 돌릴 테스트" 가 갖는다.
 

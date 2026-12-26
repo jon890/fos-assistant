@@ -38,7 +38,6 @@
 
 - **중간 커밋의 이미지는 없을 수 있다**: 머지가 몰리면 가장 새 커밋만 게시한다.
 - **CI 가 실패해도 태그 없는 이미지는 레지스트리에 남는다**: 빌드를 CI 와 함께 돌려 시간을 줄인 대가다. 운영은 태그만 본다.
-- **문서만 고치면 웹의 「개발 문서」 화면은 바로 바뀌지 않는다**: 다음에 코드가 바뀐 커밋이 게시될 때 함께 반영된다.
 - **깨진 게시는 main 에서 처음 드러난다**: PR 은 계약의 모양만 테스트한다.
 
 ## 기록
@@ -48,4 +47,3 @@
 - 정한 사람: 버전 정보를 한 커밋에 맞추기와 묶어 게시하기는 사용자. 나머지는 원래 기록에 없다
 - 코드: [`publish-images.yml`](../../.github/workflows/publish-images.yml), [`wait-ci.ts`](../../scripts/ci/wait-ci.ts), [`release-bundle.ts`](../../scripts/ci/release-bundle.ts)
 - 계약을 지키는 테스트: [`publish-images.test.ts`](../../scripts/ci/publish-images.test.ts), [`release-bundle.test.ts`](../../scripts/ci/release-bundle.test.ts)
-- 웹 이미지에 문서를 담는 결정: [ADR-20261117 / dev-docs-image](../../web/docs/adr/ADR-20261117-dev-docs-image.md)
