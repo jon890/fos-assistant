@@ -221,7 +221,10 @@ function checkAgainstAdvancedBase(
         ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args],
         { cwd: root, stdio: "pipe" },
       );
-    const write = (files: string[], sql = (_: string) => "SELECT 1;\n") => {
+    const write = (
+      files: string[],
+      sql: (file: string) => string = () => "SELECT 1;\n",
+    ) => {
       for (const file of files) {
         mkdirSync(dirname(join(root, file)), { recursive: true });
         writeFileSync(join(root, file), sql(file));
