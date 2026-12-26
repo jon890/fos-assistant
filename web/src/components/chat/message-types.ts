@@ -74,6 +74,8 @@ export type Turn = {
   replacesMessageId?: number | null;
   /** 로그인을 마친 뒤 이어 간 답이면 그 앞 답의 메시지 번호다. 그 밖의 줄은 null 이고 화면이 만든 임시 메시지에는 없다 */
   continuesMessageId?: number | null;
+  /** 예약 작업의 발화가 만든 답이면 그 발화의 번호다. 그 밖의 줄은 null 이고 화면이 만든 임시 메시지에는 없다 */
+  taskRunId?: string | null;
   /** 이 알림 줄이 결과 묶음의 마지막 알림 줄이면 그 묶음의 상태 */
   delivery?: MessageDelivery | null;
   sourceReads?: SourceReadSummary | null;

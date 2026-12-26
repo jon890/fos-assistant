@@ -82,7 +82,7 @@ describe("Gmail 휴지통 도구", () => {
     ["일부만 별표면", ["INBOX", "IMPORTANT"], "", ["둘"]],
     ["include_starred 가 true 가 아니면", ["INBOX"], "false", ["둘"]],
   ])(
-    "%s 오류 없이 아무 메일도 옮기지 않고 별표 메일의 제목을 답한다",
+    "%s 아무 메일도 옮기지 않고, 옮기지 않았다는 오류와 별표 메일의 제목을 답한다",
     async (_, firstLabels, include_starred, starred) => {
       const { fake, server } = setup();
       onSubject(fake, "m1", "하나", firstLabels);
@@ -94,12 +94,15 @@ describe("Gmail 휴지통 도구", () => {
             subjects: "하나\n둘",
             include_starred,
           });
-          expect(result.isError).toBeFalsy();
+          // 성공으로 답하면 서버가 옮긴 것으로 기록한다.
+          expect(result.isError).toBe(true);
           expect(body).toEqual({
-            moved: false,
-            reason: "starred",
-            starred_count: starred.length,
-            starred_subjects: starred,
+            error: {
+              code: "GMAIL_NOT_MOVED",
+              reason: "starred",
+              starred_count: starred.length,
+              starred_subjects: starred,
+            },
           });
         });
         expect(fake.seen("POST", "/gmail/messages/batchModify")).toHaveLength(
@@ -168,6 +171,60 @@ describe("Gmail 휴지통 도구", () => {
     } finally {
       fake.stop();
     }
+  });
+
+  test.each([
+    ["trash_messages", 503],
+    ["restore_messages", 500],
+  ])(
+    "%s 가 옮기는 요청에 %d 를 받으면 됐는지 모른다고 답하고 다시 보내지 않는다",
+    async (name, status) => {
+      const { fake, server } = setup();
+      onSubject(fake, "m1", "하나");
+      fake.on("POST", "/gmail/messages/batchModify", {}, status);
+      try {
+        await withMcp(server, (client) =>
+          expectFailure(client, "GMAIL_WRITE_UNKNOWN", name, {
+            message_ids: "m1",
+            subjects: "하나",
+          }),
+        );
+        expect(fake.seen("POST", "/gmail/messages/batchModify")).toHaveLength(
+          1,
+        );
+      } finally {
+        fake.stop();
+      }
+    },
+  );
+
+  test("옮기기 전의 읽기가 실패하거나 Gmail 이 한도 초과로 거절하면 옮기지 않은 실패다", async () => {
+    const { fake, server } = setup();
+    fake.on("GET", "/gmail/messages/m1", {}, 503);
+    onSubject(fake, "m2", "둘");
+    fake.on("POST", "/gmail/messages/batchModify", {}, 429);
+    try {
+      await withMcp(server, async (client) => {
+        await expectFailure(
+          client,
+          "GMAIL_UNAVAILABLE",
+          "trash_messages",
+          { message_ids: "m1", subjects: "하나" },
+          true,
+        );
+        await expectFailure(client, "GMAIL_UNAVAILABLE", "trash_messages", {
+          message_ids: "m2",
+          subjects: "둘",
+        });
+      });
+    } finally {
+      fake.stop();
+    }
+  });
+
+  test("답을 받지 못한 쓰기와 옮기지 않은 호출의 코드를 결과 모름과 거절로 선언한다", () => {
+    expect(manifest.errors.GMAIL_WRITE_UNKNOWN).toBe("outcome_unknown");
+    expect(manifest.errors.GMAIL_NOT_MOVED.category).toBe("invalid_input");
   });
 
   test("받은 제목이 실제 메일과 하나라도 다르면 아무 메일도 옮기지 않는다", async () => {

@@ -250,8 +250,8 @@ class ConnectorPolicyWorkLogTest {
         assertThat(hooked).as("같은 호출이 다시 와도 줄은 하나다").hasSize(1);
         assertThat(hooked.getFirst().get("result")).isNull();
 
-        events.publishEvent(new PluginCallEnded(PROFILE, root, root, callId, false));
-        events.publishEvent(new PluginCallEnded(PROFILE, root, root, callId, true));
+        events.publishEvent(new PluginCallEnded(PROFILE, root, root, callId, false, null, false));
+        events.publishEvent(new PluginCallEnded(PROFILE, root, root, callId, true, "tool_error", false));
 
         assertThat(resultOf(hooked.getFirst())).isEqualTo("DONE");
     }
