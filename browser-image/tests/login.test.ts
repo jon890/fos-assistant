@@ -2646,6 +2646,104 @@ test(
         }
       },
     );
+    // 본인 정보의 첫 칸에 글을 넣거나 앱을 누르면 사이트가 스스로 라디오를 고르는 화면이다
+    const radioForm = (rows: string, on: string, pick: string) =>
+      iconForm.replace(
+        "<button>",
+        `${rows}<script>document.querySelector("${on}").addEventListener("${on.startsWith("#") ? "click" : "input"}",()=>{document.querySelector("${pick}").checked=true})</script><button>`,
+      );
+    const gender =
+      '<fieldset><legend>성별</legend><label><input type="radio" name="sex" value="m">남</label><label><input type="radio" name="sex" value="f">여</label></fieldset>';
+    const news =
+      '<div>[선택] 혜택 소식 받기 <label><input type="radio" name="news" value="y">예</label><label><input type="radio" name="news" value="n">아니오</label></div>';
+    const radioState = () =>
+      page
+        .frames()
+        .at(-1)!
+        .evaluate(() => [
+          ...[
+            ...document.querySelectorAll<HTMLInputElement>(
+              "[type=radio]:checked",
+            ),
+          ].map((el) => el.name + el.value),
+          !!window.sent,
+        ]);
+    const typedName = () =>
+      page
+        .frames()
+        .at(-1)!
+        .evaluate(
+          () =>
+            document.querySelector<HTMLInputElement>("input:not([type=radio])")!
+              .value,
+        );
+    await t.test(
+      "값을 넣을 때 사이트가 성별 라디오를 스스로 고르면 번호와 묻는 글을 주고, 비서가 그 번호를 적어 다시 부르면 새 문서에서도 되풀이해 멈추지 않고 요청한다",
+      async () => {
+        const body = radioForm(gender, "input", "[value=f]");
+        const stopped = await call("auth", await authPlan(body));
+        assert.equal(stopped.submitted, false, stopped.code);
+        assert.deepEqual(stopped.agree_changed, ["여"]);
+        assert.equal(stopped.changed_radios.length, 1);
+        const [{ id, label }] = stopped.changed_radios;
+        assert.match(id, /^r[0-9a-f]{12}$/);
+        assert.match(label, /^성별.*→ 여$/);
+        assert.equal(await typedName(), "");
+        assert.equal((await radioState()).at(-1), false);
+
+        const request = await authPlan(body);
+        const response = await call("auth", { ...request, radios: [id] });
+        assert.equal(response.submitted, true, response.code);
+        assert.deepEqual(await radioState(), ["sexf", true]);
+      },
+    );
+    await t.test(
+      "사이트가 라디오로 받는 선택 동의를 스스로 고르면, 비서가 그 번호를 적지 않은 동안에는 몇 번을 불러도 요청하지 않는다",
+      async () => {
+        const both = gender + news;
+        for (const on of ["#apps a", "input"]) {
+          const other = await call(
+            "auth",
+            await authPlan(radioForm(both, on, "[value=f]")),
+          );
+          const accepted = other.changed_radios.map(
+            (radio: { id: string }) => radio.id,
+          );
+          for (const radios of [undefined, accepted]) {
+            const request = await authPlan(
+              radioForm(both, on, "[name=news][value=y]"),
+            );
+            const response = await call(
+              "auth",
+              radios ? { ...request, radios } : request,
+            );
+            assert.equal(response.submitted, false, response.code);
+            assert.equal(response.changed_radios.length, 1);
+            assert.match(
+              response.changed_radios[0].label,
+              /혜택 소식 받기.*→ 예$/,
+            );
+            assert.notEqual(response.changed_radios[0].id, accepted[0]);
+            assert.equal(await typedName(), "");
+            assert.deepEqual(await radioState(), ["newsy", false]);
+          }
+        }
+      },
+    );
+    await t.test(
+      "이름과 묻는 글이 같은 라디오가 둘이면 어느 것인지 정하지 못하므로 번호를 주지 않고 멈춘다",
+      async () => {
+        const twin =
+          '<p><label><input type="radio" name="a">예</label></p><p><label><input type="radio" name="a">예</label></p>';
+        const response = await call(
+          "auth",
+          await authPlan(radioForm(twin, "#apps a", "[name=a]")),
+        );
+        assert.equal(response.submitted, false, response.code);
+        assert.deepEqual(response.agree_changed, ["예"]);
+        assert.equal(response.changed_radios, undefined);
+      },
+    );
     await t.test(
       "앱을 눌러 이름표가 바뀐 뒤 목록이 같은 이름의 새 노드로 다시 그려지면 처음 서명으로 앱을 다시 찾는다",
       async () => {

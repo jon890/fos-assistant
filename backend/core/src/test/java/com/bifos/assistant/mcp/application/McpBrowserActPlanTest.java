@@ -85,6 +85,20 @@ class McpBrowserActPlanTest {
 
 
     @Test
+    @DisplayName("결제 화면인지 지금 확인하지 못해 보내지 않은 조작이면 결제 화면이라고 하지 않고, 화면을 다시 읽고 한 번만 더 하라고 한다")
+    void tellsToRetryWhenCheckoutIsUnchecked() {
+        var acts = Mockito.mock(BrowserPageActs.class);
+        Mockito.when(acts.act(Mockito.any(), Mockito.any(PageActScreen.class), Mockito.any(), Mockito.any(), Mockito.anyBoolean(), Mockito.any()))
+            .thenReturn(PageActResult.blocked("T1", PageActBlock.CHECKOUT_UNCHECKED));
+
+        String reply = String.valueOf(PLAN.execute(acts, null, caller(7L), new BrowserActRequest("T1", "s", "신청서", "example.com", List.of(), null, false, null),
+            null, PageActScreen.unread("T1", List.of()), cover -> cover));
+
+        assertThat(reply).contains("isError=true", "act_unchecked", "browser_page_read", "한 번만 더").doesNotContain("act_blocked", "checkout_page", "browser_handoff");
+    }
+
+
+    @Test
     @DisplayName("그만둔 주문서는 거절 이유를 모델에 알려 다시 넘기지 않게 한다")
     void returnsPaymentHandoffRefusalReason() {
         var handoffs = Mockito.mock(PaymentHandoffs.class);

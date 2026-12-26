@@ -215,7 +215,7 @@ public class SimpleAuthScreens {
             }
         }
         SimpleAuthPlan plan = new SimpleAuthPlan(digest.host(), apps, fields, target(screen, submit), opening, prefix,
-            agreed.stream().distinct().map(id -> target(screen, byId.get(id))).toList());
+            agreed.stream().distinct().map(id -> target(screen, byId.get(id))).toList(), request.radios().stream().distinct().toList());
         return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, plan, site, null);
     }
 
@@ -404,12 +404,16 @@ public class SimpleAuthScreens {
         if (!agree.isEmpty()) {
             request.put("agree", agree);
         }
+        if (!plan.radios().isEmpty()) {
+            request.put("radios", plan.radios());
+        }
         request.put("fields", fields);
         request.put("values", sent);
         try {
             JsonNode answer = service.call(target, BrowserLoginLink.Action.AUTH, request);
             if (answer.path("agree_changed").isArray() && !answer.path("agree_changed").isEmpty()) {
-                return Optional.of(SimpleAuthRequested.stopped(answer.path("agree_changed").valueStream().map(name -> name.asString("")).toList()));
+                return Optional.of(SimpleAuthRequested.stopped(answer.path("agree_changed").valueStream().map(name -> name.asString("")).toList(),
+                    answer.path("changed_radios").valueStream().map(radio -> new SimpleAuthToggle(radio.path("id").asString(""), radio.path("label").asString(""))).toList()));
             }
             if (!answer.path("submitted").asBoolean(false) || !answer.path("timeOrigin").isNumber() || !answer.path("url").isString()) {
                 return Optional.of(unsure(screen, anchor.get().frameId()));

@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.simpleauth.application;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAgreed;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthRefused;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthJudged;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
@@ -10,6 +11,7 @@ import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityTarget;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
 
 import com.bifos.assistant.browser.application.BrowserHumanHold;
@@ -246,6 +248,7 @@ class SimpleAuthsTest {
     @DisplayName("승인 기다림이 5분을 넘으면 칸을 비우고 인증 탭을 닫은 뒤 승인을 받지 못했다고 알린다")
     void expiresAfterFiveMinutes() {
         submit(full());
+        assertThat(view().step()).as("요청이 나간 것을 화면으로 확인했다").isEqualTo(Step.APPROVAL);
         now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
 
         SimpleAuthCardState state = view();
@@ -327,6 +330,7 @@ class SimpleAuthsTest {
     @DisplayName("승인을 받지 못한 것이 확실한 카드의 기록은 지금처럼 10분 뒤에 뺀다")
     void removesKnownResultAfterLifetime() {
         submit(full());
+        assertThat(view().step()).as("요청이 나간 것을 화면으로 확인했다").isEqualTo(Step.APPROVAL);
         now = now.plus(Duration.ofMinutes(6));
         auths.expire();
         assertThat(auths.known(OWNER, key).orElseThrow().step()).isEqualTo(Step.EXPIRED);
@@ -490,6 +494,7 @@ class SimpleAuthsTest {
     @DisplayName("승인을 받지 못한 것이 확실한 카드는 모른 채 끝난 카드로 보지 않는다")
     void knownExpiryIsNotUnconfirmed() {
         submit(full());
+        assertThat(view().step()).as("요청이 나간 것을 화면으로 확인했다").isEqualTo(Step.APPROVAL);
         now = now.plus(Duration.ofMinutes(6));
         auths.expire();
 
@@ -895,7 +900,8 @@ class SimpleAuthsTest {
     @Test
     @DisplayName("고르지 않은 동의가 켜져 멈춘 요청은 승인을 기다리지 않고 인증 탭을 닫은 뒤, 그 칸의 이름을 비서에게 준다")
     void tellsAssistantWhenAgreeChanged() {
-        when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any())).thenReturn(Optional.of(SimpleAuthRequested.stopped(List.of("[선택] 소식 받기", "전체 동의"))));
+        when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any())).thenReturn(Optional.of(SimpleAuthRequested.stopped(List.of("[선택] 소식 받기", "전체 동의"),
+            List.of(new SimpleAuthToggle("r0123456789ab", "가짜이름 님의 성별 남 여 → 여")))));
         when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 0)));
         when(identities.open(OWNER, 40L, SITE)).thenAnswer(call -> Optional.of(new SavedIdentityOpened(values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 5L)));
 
@@ -903,9 +909,84 @@ class SimpleAuthsTest {
 
         assertThat(auths.agreeChanged(key)).isTrue();
         assertThat(auths.refusal(key)).contains("[선택] 소식 받기, 전체 동의");
+        assertThat(auths.changedRadios(key)).singleElement().satisfies(radio -> {
+            assertThat(radio.id()).isEqualTo("r0123456789ab");
+            assertThat(radio.label()).as("사이트가 되풀이한 이름은 가린다").contains("성별 남 여 → 여").doesNotContain("가짜이름");
+        });
         assertThat(view().step()).isEqualTo(Step.DONE);
         assertThat(released.get()).isEqualTo(1);
         verify(events).publishEvent(new SimpleAuthRefused(key));
         verify(judge, never()).judge(any(), any(), anyBoolean(), any(), any(), any());
+    }
+
+
+    /** 필수 동의 하나를 켜고 요청한 카드다. */
+    private void submitAgreed(SimpleAuthPlan agreed) {
+        when(screens.request(eq(browser(OWNER)), any(), eq(agreed), anyString(), any()))
+            .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", false)));
+        when(screens.watch(eq(browser(OWNER)), any(), eq(agreed), any())).thenReturn(SimpleAuthWatch.WAITING);
+        assertThat(auths.submit(browser(OWNER), key, SITE, agreed, STUCK, full(), null, 40L).step()).isEqualTo(Step.APPROVAL);
+    }
+
+
+    private SimpleAuthPlan agreed() {
+        return new SimpleAuthPlan(HOST, plan.apps(), plan.fields(), plan.submit(), null, null, List.of(new SimpleAuthPlan.Target("sig-term", "[필수] 개인정보 수집")));
+    }
+
+
+    @Test
+    @DisplayName("요청한 뒤 카드를 다시 읽지 않은 채 5분이 지나도 켠 동의를 한 번 알리고, 받지 못했다고 하지 않고 갔는지 모른다고 한다")
+    void tellsAgreedTermsWhenNeverChecked() {
+        submitAgreed(agreed());
+        now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
+
+        auths.expire();
+        auths.expire();
+
+        verify(events).publishEvent(new SimpleAuthAgreed(key, List.of("[필수] 개인정보 수집")));
+        verify(events).publishEvent(new SimpleAuthUnconfirmed(key));
+        assertThat(auths.known(OWNER, key)).get().satisfies(state -> {
+            assertThat(state.step()).isEqualTo(Step.EXPIRED);
+            assertThat(state.notice()).isEqualTo("unsure");
+        });
+        assertThat(auths.unconfirmedAt(OWNER, SITE)).as("묻지 않고 다시 보내지 않는다").isPresent();
+        verify(judge, never()).judge(any(), any(), anyBoolean(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("요청한 뒤 확인하기 전에 사람이 브라우저를 가져가거나 카드를 닫아도 켠 동의를 한 번 알린다")
+    void tellsAgreedTermsWhenTakenOverOrClosed() {
+        submitAgreed(agreed());
+        when(humans.held(OWNER)).thenReturn(true);
+        auths.onOwnerChanged(new BrowserOwnerChanged(OWNER));
+        auths.end(key, false);
+        verify(events).publishEvent(new SimpleAuthAgreed(key, List.of("[필수] 개인정보 수집")));
+
+        when(humans.held(OWNER)).thenReturn(false);
+        UUID closed = UUID.randomUUID();
+        auths.submit(browser(OWNER), closed, SITE, agreed(), STUCK, full(), null, 40L);
+        auths.end(closed, false);
+        verify(events).publishEvent(new SimpleAuthAgreed(closed, List.of("[필수] 개인정보 수집")));
+        verify(events, never()).publishEvent(new SimpleAuthUnconfirmed(closed));
+    }
+
+
+    @Test
+    @DisplayName("화면으로 요청이 나간 것을 확인하며 알린 동의는 끝날 때 다시 알리지 않고, 거절된 요청의 동의는 알리지 않는다")
+    void tellsAgreedTermsOnce() {
+        SimpleAuthPlan agreed = agreed();
+        submitAgreed(agreed);
+        auths.view(browser(OWNER), key, SITE, agreed);
+        now = now.plus(Duration.ofMinutes(6));
+        auths.expire();
+        verify(events).publishEvent(new SimpleAuthAgreed(key, List.of("[필수] 개인정보 수집")));
+
+        judged(SimpleAuthJudged.Outcome.REFUSED, "까닭");
+        UUID refused = UUID.randomUUID();
+        auths.submit(browser(OWNER), refused, SITE, agreed, STUCK, full(), null, 40L);
+        auths.view(browser(OWNER), refused, SITE, agreed);
+        auths.end(refused, true);
+        verify(events, never()).publishEvent(new SimpleAuthAgreed(refused, List.of("[필수] 개인정보 수집")));
     }
 }

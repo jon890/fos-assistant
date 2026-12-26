@@ -375,8 +375,46 @@ export const loginScreen = (command, parts) => {
         }
         return false;
       };
+      // 라디오가 무엇을 묻는지 알 수 있는 둘레의 글이다. 라디오의 이름표는 "예" 나 "여" 뿐일 때가 많다. 다른 칸까지 품은 자리의 글은 쓰지 않는다
+      const question = (el) => {
+        if (!radio(el)) return "";
+        const name = dom.attr(el, "name");
+        const box = dom.closest(el, "[role=radiogroup]");
+        const group = boxes.filter(
+          (each) =>
+            each === el ||
+            (radio(each) &&
+              ((name && dom.attr(each, "name") === name) ||
+                (box && dom.contains(box, each)))),
+        );
+        const others = all.filter(
+          (each) =>
+            !group.includes(each) &&
+            dom.matches(
+              each,
+              "input:not([type=hidden]), select, textarea, [role=checkbox], [role=switch], [role=radio]",
+            ),
+        );
+        for (
+          let wrap = dom.parent(el);
+          wrap && wrap !== document.body;
+          wrap = dom.parent(wrap)
+        ) {
+          if (others.some((each) => holds(wrap, each))) return "";
+          if (!group.every((each) => holds(wrap, each))) continue;
+          const text = clean(dom.text(wrap));
+          const rest = group.reduce(
+            (left, each) => left.replace(labelOf(each), ""),
+            text,
+          );
+          if (clean(rest)) return text.slice(0, 120);
+        }
+        return "";
+      };
       const toggles = boxes.map((el) => ({
         identity: identity(el),
+        name: radio(el) ? dom.attr(el, "name") || "" : "",
+        question: question(el),
         label: labelOf(el),
         radio: radio(el),
         app: ofApp(el),

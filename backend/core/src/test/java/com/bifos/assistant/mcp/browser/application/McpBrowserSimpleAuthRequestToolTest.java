@@ -436,7 +436,13 @@ class McpBrowserSimpleAuthRequestToolTest {
         when(call.requests.request(call.user, 99L, "T1", again.request(), null, false)).thenReturn(new SimpleAuthResult(SimpleAuthRequests.REFUSED, "필수항목 동의 하여야 합니다"));
         assertThat(call.tool.request(call.caller, again).toString()).contains("isError=true", "request_refused", "필수항목 동의 하여야 합니다", "요청했다고 말하지 않는다");
         when(call.requests.request(call.user, 99L, "T1", again.request(), null, false)).thenReturn(new SimpleAuthResult(SimpleAuthRequests.AGREE_CHANGED, "[선택] 소식 받기"));
-        assertThat(call.tool.request(call.caller, again).toString()).contains("isError=true", "agree_changed", "[선택] 소식 받기", "본인 정보를 넣지 않고 멈췄다");
+        assertThat(call.tool.request(call.caller, again).toString()).contains("isError=true", "agree_changed", "[선택] 소식 받기", "본인 정보를 넣지 않고 멈췄다").doesNotContain("changed_radios");
+        when(call.requests.request(call.user, 99L, "T1", again.request(), null, false)).thenReturn(
+            new SimpleAuthResult(SimpleAuthRequests.AGREE_CHANGED, "여", null, List.of(new SimpleAuthToggle("r0123456789ab", "성별 남 여 → 여"))));
+        assertThat(call.tool.request(call.caller, again).toString()).contains("changed_radios", "r0123456789ab", "성별 남 여 → 여", "그 id 를 더해 다시 부른다", "적지 않고 browser_handoff");
+        SimpleAuthRequest accepted = call(json.formatted(", \"agree\": [\"c0123456789ab\", \"r0123456789ab\"]")).orElseThrow().request();
+        assertThat(accepted.agree()).as("누를 칸").containsExactly("c0123456789ab");
+        assertThat(accepted.radios()).as("켜진 채 둘 라디오").containsExactly("r0123456789ab");
 
         assertThat(call(json.formatted(", \"agree\": []")).orElseThrow().request().agree()).as("켤 것이 없음").isEmpty();
         assertThat(call(json.formatted(", \"agree\": [\"e5\"]"))).as("요소 번호").isEmpty();
