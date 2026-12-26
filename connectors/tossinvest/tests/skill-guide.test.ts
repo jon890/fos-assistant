@@ -440,6 +440,22 @@ test("투자 가설 스킬은 오래된 맞음 기록을 쓰지 않고, 기록�
   );
 });
 
+test("투자 가설 스킬은 대화의 판정을 오늘 한 것만 쓰고, 대화에 기록보다 새로운 판정이 있으면 옛 맞음으로 제안하지 않고 다시 판정하게 한다", () => {
+  const section = orderSection("제안할 수 있는지 보기");
+  expect(section).toContain("이 대화의 판정은 오늘 한 것만 쓴다");
+  expect(section).toContain('지난 판정은 "맞음" 이어도 쓰지 않는다');
+  expect(section).toContain("이 대화에 기록보다 새로운 판정이 있다");
+  expect(section).toContain("대화나 제안, 줄, 괄호에 더 새로운 판정이 있어");
+});
+
+test("투자 가설 스킬은 날이 바뀐 제안에 실행을 부탁받으면 새 제안을 먼저 보이고 주문을 준비하지 않게 한다", () => {
+  const section = orderSection("실행을 부탁받으면");
+  expect(section).toContain("제안을 보인 날이 오늘이 아니면");
+  expect(section).toContain(
+    "새 제안을 보이고, 그 차례에는 주문을 준비하지 않는다",
+  );
+});
+
 test("투자 가설 스킬은 내 가설로만 제안하고, 내 것을 찾지 못하면 단정하지 않고 내 것인지 묻게 한다", () => {
   const section = orderSection("제안할 수 있는지 보기");
   expect(section).toContain("다른 사람 것이 함께 있으면 내 것을 쓴다");
