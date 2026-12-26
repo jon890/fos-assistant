@@ -431,6 +431,8 @@ public enum ErrorCode {
     BROWSER_BUSY(HttpStatus.CONFLICT),
     /** 컨테이너를 만들거나 켰지만 CDP 가 답하지 않았다. 남은 컨테이너는 지우고 {@code FAILED} 로 둔다. */
     BROWSER_START_FAILED(HttpStatus.BAD_GATEWAY),
+    /** 브라우저를 관리하는 proxy 에 닿지 못했거나 답을 받지 못했다. 배포로 proxy 가 다시 만들어지는 동안이 그렇다. 조금 뒤 다시 시도할 수 있다. */
+    BROWSER_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE),
     /** 요청자에게 브라우저가 이미 있다. 사용자 하나에 브라우저 하나다. */
     BROWSER_EXISTS(HttpStatus.CONFLICT),
     /** proxy 가 컨테이너를 멈추거나 지우지 못했다. 줄은 {@code FAILED} 로 두고 다시 끌 수 있다. */
