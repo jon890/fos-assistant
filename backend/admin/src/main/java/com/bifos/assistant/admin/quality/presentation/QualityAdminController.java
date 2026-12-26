@@ -33,6 +33,12 @@ import com.bifos.assistant.quality.application.dto.DeployCheckPage;
 import com.bifos.assistant.quality.application.dto.DeployCheckView;
 import com.bifos.assistant.quality.application.dto.StartedDeployCheck;
 import com.bifos.assistant.quality.checkmodel.application.CheckModelSettings;
+import com.bifos.assistant.quality.overview.application.EvalOverviewService;
+import com.bifos.assistant.quality.overview.application.EvalQuestionHistory;
+import com.bifos.assistant.quality.overview.application.dto.EvalComparison;
+import com.bifos.assistant.quality.overview.application.dto.EvalOverview;
+import com.bifos.assistant.quality.overview.application.dto.EvalQuestionDetail;
+import com.bifos.assistant.quality.overview.application.dto.EvalQuestionRow;
 import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelChoice;
 import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelState;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -80,6 +86,8 @@ public class QualityAdminController {
     private final CurrentUserProvider currentUser;
     private final EvalResponseTimes evalResponseTimes;
     private final CheckModelSettings checkModels;
+    private final EvalOverviewService evalOverviews;
+    private final EvalQuestionHistory evalQuestions;
 
 
     /** 확인을 시작한다. 새로 시작하면 202, 이미 도는 확인을 돌려주면 200 이다. */
@@ -173,6 +181,23 @@ public class QualityAdminController {
     }
 
 
+    /** 묶음의 문항과 마지막 결과다. */
+    @GetMapping("/eval-bundles/{bundleId}/questions")
+    public List<EvalQuestionRow> evalQuestions(@PathVariable String bundleId) {
+        CurrentUser admin = currentUser.requireAdmin();
+        return evalQuestions.questions(admin, bundleId);
+    }
+
+
+    /** 문항 하나의 글과 기간 안의 결과다. {@code days} 가 1 부터 90 밖이면 400 이다. */
+    @GetMapping("/eval-bundles/{bundleId}/questions/{questionId}")
+    public EvalQuestionDetail evalQuestion(
+        @PathVariable String bundleId, @PathVariable String questionId, @RequestParam(defaultValue = "90") int days) {
+        CurrentUser admin = currentUser.requireAdmin();
+        return evalQuestions.question(admin, bundleId, questionId, days);
+    }
+
+
     /** 평가를 시작한다. 새로 시작하면 202, 이미 도는 평가를 돌려주면 200 이다. */
     @OpensRun
     @PostMapping("/evals")
@@ -196,6 +221,22 @@ public class QualityAdminController {
     public EvalView eval(@PathVariable UUID publicId) {
         CurrentUser admin = currentUser.requireAdmin();
         return evals.get(admin, publicId);
+    }
+
+
+    /** 고른 기간의 평가를 모아 막힌 문항과 까닭, 모델, 시간, 비용을 센다. {@code days} 가 1 부터 90 밖이면 400 이다. */
+    @GetMapping("/evals/overview")
+    public EvalOverview evalOverview(@RequestParam(defaultValue = "14") int days) {
+        CurrentUser admin = currentUser.requireAdmin();
+        return evalOverviews.overview(admin, days);
+    }
+
+
+    /** 평가 하나의 문항마다 견줄 앞 결과다. 다른 그룹의 평가는 404 다. */
+    @GetMapping("/evals/{publicId}/comparison")
+    public EvalComparison evalComparison(@PathVariable UUID publicId) {
+        CurrentUser admin = currentUser.requireAdmin();
+        return evalQuestions.comparison(admin, publicId);
     }
 
 
