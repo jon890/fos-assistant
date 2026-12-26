@@ -16,6 +16,9 @@
 | ADR 폴더 | `docs/adr` `backend/docs/adr` `web/docs/adr` `hermes/docs/adr` `browser-image/docs/adr` `connectors/docs/adr` `connectors/*/docs/adr` |
 | ADR 색인 생성 | 하지 않는다 |
 | ADR 대체 배치 | `지운다` |
+| ADR 개정 방식 | `본문을 고친다` |
+| ADR 작성 안내 | `한다` |
+| 도메인 규칙 자리 | 기능 README 의 "정한 규칙" 절 |
 
 조사는 phase 로 만들지 않는다. 조사 절차를 phase 에 적으면 구현 문서에 운영 서버 접근 명령이 섞이고 결론을 어디에 남길지 정하기 어렵다. 조사 결과를 [기준에 맞는 자리](../docs/adr/INDEX.md#무엇을-adr-로-두는가)에 남긴 뒤 구현 계획을 세운다.
 

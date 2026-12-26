@@ -22,7 +22,7 @@
 | --- | --- | --- |
 | 어느 영역에 남길지, 어느 문서를 고치거나 합칠지, 문서 모양과 나누기, 맡기기 전 무엇을 읽고 물을지 | 모델 | 기억 지시 절(`MemoryInstructions`)과 도구 설명 |
 | 실행이 받는 영역, 받지 않는 영역 거절, 비밀값 거절, 비슷한 주제 후보 돌려주기, 하루 상한, 사람이 되살린 문서 보관 막기 | Control Plane | `MemoryService`, `MemoryCaptureService`, `McpSimilarTopics`, `MemoryMerges`, `MemoryOrganizing` |
-| 돈이 나가는 동작의 승인 | 사람 | 지금 승인 흐름 그대로([ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md)) |
+| 돈이 나가는 동작의 승인 | 사람 | 지금 승인 흐름 그대로([돈이 나가는 일만 승인하는 규칙](../../connectors/connector-policy/README.md#돈이-나가는-일만-승인한다)) |
 
 **서버 규칙이 모델 판단을 덮어쓰지 않는다.** 서버는 모델이 고른 영역을 다른 영역으로 바꾸지 않고, 고른 문서를 다른 문서로 바꾸지 않는다.
 서버가 할 수 있는 일은 거절하고 까닭과 다음 행동을 돌려주는 것뿐이다(받지 않는 영역, 비밀값, 비슷한 주제 후보). 다시 고르는 것은 모델이다.
@@ -63,7 +63,7 @@
 - 화면 문서와 가져온 문서는 요약이 비어 있다. 비서가 고칠 때 `summary` 를 준다. 이관으로 채우지 않는다
 - **key 는 사용자 안에서 하나다.** 모델이나 사람이 key 를 정해 새 주제 문서를 만들 때(`knowledge_write`, 화면 저장) 그 사용자의 다른 영역에 같은 key 의 쓰는 중 주제 문서가 있으면 지금 같은 영역의 겹침처럼 거절한다. 도구는 `KEY_EXISTS` 와 그 번호를 돌려주고 "그 번호를 `memory_id` 로 고치거나 다른 `document_key` 로 다시 부른다" 를 알린다. 겹친 문서가 그 실행이 받지 않는 영역에 있으면 번호 없이 "다른 `document_key` 로 다시 부른다" 만 돌려준다. 받지 않는 영역의 문서가 있다는 것을 번호로 알리지 않기 위해서다. 화면은 지금 `MEMORY_DOCUMENT_EXISTS` 그대로다. 거절과 다음 행동만 돌려주므로 서버가 모델의 판단을 덮지 않는다. 막지 않으면 `KnowledgeDocuments.appendixOf` 가 `(user, key)` 로 번호 작은 쪽을 열어 `[[key]]` 가 엉뚱한 문서로 열린다. 서버가 key 를 짓는 `memory_remember`(`MemoryTopicKeys`)는 사용자의 모든 영역에서 쓰이지 않는 key 를 고른다
 - 배포 전에 이미 영역을 넘어 겹친 key 는 데이터를 고치지 않는다. 풀이는 지금처럼 번호 작은 쪽이고, 그 겹침은 둘 가운데 하나를 합치거나, 새 문서로 옮겨 쓰고 옛 문서를 보관하면 풀린다. 유일 색인을 넓히지 않는 까닭은 DECISION4 다. 겹친 key 의 문서 가운데 하나만 합칠 때의 연결 규칙은 아래 "영역을 넘는 합치기" 의 "겹친 옛 key" 가 갖는다
-- 사람이 화면에서 고친 뒤 비서가 고치면 지금 규칙대로 버전이 쌓이고 출처 표시가 더해진다. 화면의 버전 번호 확인(ADR-057)은 그대로라 비서가 그 사이 고쳤으면 화면 저장이 거절되고 다시 읽는다
+- 사람이 화면에서 고친 뒤 비서가 고치면 지금 규칙대로 버전이 쌓이고 출처 표시가 더해진다. 화면의 버전 번호 확인([기억의 정한 규칙](../memory/README.md#정한-규칙))은 그대로라 비서가 그 사이 고쳤으면 화면 저장이 거절되고 다시 읽는다
 - [기억 저장 기준 설계](../memory-capture-rules/design.md) 의 "주제 문서의 범위" 를 같은 PR 에서 고친다
 
 ### 영역을 넘는 합치기(PR2)
@@ -81,7 +81,7 @@
 
 ### 하루 정리(PR2)
 
-- 모델 실행을 영역마다 열던 것을 사용자마다 하루 한 실행으로 바꾼다. 그 실행은 신원까지 그 사용자의 모든 개인 영역을 받는다. 결정과 버린 대안은 [ADR-20261214 / memory-organize-all-areas](../../../adr/ADR-20261214-memory-organize-all-areas.md) 가 갖는다
+- 모델 실행을 영역마다 열던 것을 사용자마다 하루 한 실행으로 바꾼다. 그 실행은 신원까지 그 사용자의 모든 개인 영역을 받는다. 결정과 버린 대안은 [ADR-20261204 / memory-job-runs](../../../adr/ADR-20261204-memory-job-runs.md) 가 갖는다
 - 신원 영역만 보던 실행은 2026-12-26 에 없앴다
 
 PR2 전의 코드는 한 실행이 영역 하나라는 가정을 여러 곳에 뒀다. 아래처럼 모두 영역 집합으로 바꿨다.
@@ -90,7 +90,7 @@ PR2 전의 코드는 한 실행이 영역 하나라는 가정을 여러 곳에 �
 | --- | --- | --- |
 | `OrganizeScope` | `collection` 하나 | `collections`(그 실행이 받는 영역 집합). 신원까지 그 사용자의 모든 개인 영역이다. 실행의 `MemoryAccess.collections()` 도 같은 집합이다 |
 | 새 문서의 영역(`MemoryCaptureService.remember`, `KnowledgeDocuments`) | 서버가 `organize.collection()` 으로 정한다 | 모델이 준 `collection` 을 쓴다. 집합 밖이면 `COLLECTION_NOT_ALLOWED`, 비어 있으면 같은 거절로 "받는 영역 가운데 골라 다시 부른다" 를 돌려준다. 정리의 새 문서는 늘 합치기라 비운 것을 기본 영역으로 채우면 옛 영역에서 말없이 옮겨지기 때문이다. 보통 실행에서 비우면 기본 영역인 것은 그대로다 |
-| 출처 판정(`MemoryMerges.lockedSourcesAmong`, `MemoryCaptureLimit.organizeGate`) | `replaces` 가운데 그 collection 의 남은 제안과 옛 문서 | 집합 안 어느 영역의 남은 제안과 옛 문서든 출처다. 집합 밖 번호는 지금처럼 출처가 아니다 |
+| 출처 판정(`MemoryOrganizeProposals.lockedSourcesAmong`, `MemoryCaptureLimit.organizeGate`) | `replaces` 가운데 그 collection 의 남은 제안과 옛 문서 | 집합 안 어느 영역의 남은 제안과 옛 문서든 출처다. 집합 밖 번호는 지금처럼 출처가 아니다 |
 | 하루 상한 | 사용자 하루 10개 | 그대로다. 셈은 이미 사용자 단위다 |
 | 러너의 고르기(`MemoryOrganizeRunner.needed`) | 사용자의 collection 목록에서 열 것 하나 | 사용자마다 한 실행이다. 집합의 영역 가운데 하나라도 지금 조건(남은 제안, 쓰는 중 주제 문서, 마지막 성공 뒤 바뀜)에 맞으면 연다 |
 | 하루 셈(`openToday`) | 영역이 같은 그날 줄 | 그 사용자의 그날 하루 정리 줄로 센다. 성공 하나면 그날 닫고 실패 세 번이면 그날 닫는다 |
@@ -193,10 +193,10 @@ LLM 칸의 모델은 로컬 스택에 연결한 기본 비서의 모델이다. P
 | 바뀌는 규칙 | 고칠 파일 | PR |
 | --- | --- | --- |
 | 실행이 받는 영역 | [기억 흐름](../memory/flow.md) 의 "에이전트의 실행에 보이는 항목", ADR-053 | 1 |
-| 모델이 영역을 고르는 길, 지시문 줄의 영역 key | 기억 흐름의 "도구 계약(Memory)", "지식 문서", "요약 구역". ADR-20261203 / personal-knowledge 의 개정 줄 | 1 |
-| 주제 문서 범위와 에이전트가 쓰는 문서 | [기억 저장 기준 설계](../memory-capture-rules/design.md) 의 "주제 문서의 범위", 그 스펙의 REQ9 와 DECISION48 의 개정 표시. ADR-057, ADR-20261204 / memory-topic-document 의 개정 줄 | 1 |
+| 모델이 영역을 고르는 길, 지시문 줄의 영역 key | 기억 흐름의 "도구 계약(Memory)", "지식 문서", "요약 구역". [개인 지식의 정한 규칙](../../proactive/personal-knowledge/README.md#정한-규칙) | 1 |
+| 주제 문서 범위와 에이전트가 쓰는 문서 | [기억 저장 기준 설계](../memory-capture-rules/design.md) 의 "주제 문서의 범위", 그 스펙의 REQ9 와 DECISION48 의 개정 표시. [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md) | 1 |
 | 같은 collection 안에서만 합친다 | 기억 흐름의 "합치기", 기억 저장 기준 스펙의 REQ8, DECISION25, DECISION50 과 그 설계의 "둘 사이를 넘는 합치기는 없다" | 2 |
-| 하루 정리를 영역마다 연다 | 기억 흐름의 "하루 정리", 기억 저장 기준 설계의 "하루 정리 실행", 기억 저장 기준 스펙의 DECISION17. ADR-20261204 / memory-job-runs 의 일부 대체 줄 | 2 |
+| 하루 정리를 영역마다 연다 | 기억 흐름의 "하루 정리", 기억 저장 기준 설계의 "하루 정리 실행", 기억 저장 기준 스펙의 DECISION17. [ADR-20261204 / memory-job-runs](../../../adr/ADR-20261204-memory-job-runs.md) | 2 |
 | `/memory` 의 영역 선택과 옛 연결 | [기억 흐름](../memory/flow.md)의 "기억 화면"과 [기억 소개](../memory/README.md) | 3 |
 
 이 설계 PR 은 ADR 의 개정 줄(`docs/adr/` 와 `backend/docs/adr/` 의 ADR-053)과 새 ADR 만 고친다. 흐름 문서, 다른 기능의 스펙과 설계는 그 규칙을 구현하는 PR 이 고친다.
@@ -205,7 +205,7 @@ LLM 칸의 모델은 로컬 스택에 연결한 기본 비서의 모델이다. P
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 하루 정리를 사용자마다 한 실행으로 모든 영역을 본다 | architecture | [ADR-20261214 / memory-organize-all-areas](../../../adr/ADR-20261214-memory-organize-all-areas.md) | 이 설계의 "하루 정리" |
+| 하루 정리를 사용자마다 한 실행으로 모든 영역을 본다 | architecture | [ADR-20261204 / memory-job-runs](../../../adr/ADR-20261204-memory-job-runs.md) | 이 설계의 "하루 정리" |
 | 어느 에이전트든 요청한 사람의 모든 영역을 받는다 | domain-policy | [ADR-053](../../../../backend/docs/adr/ADR-053-어느-에이전트든-요청한-사람의-memory-를-모든-영역에서-읽는다.md) | 이 설계의 "실행이 받는 영역" |
 
 | ID | 결정 | 답 | 누가 | 근거 |

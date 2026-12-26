@@ -125,7 +125,7 @@
   기억에 닿는 길을 Control Plane 하나로 둔다.
   근거는 [ADR-003](../backend/docs/adr/ADR-003-memory-권한은-요청자가-볼-수-있는-항목만-주입해-강제한다.md) 에 있다.
 - **사람이 보지 않은 것을 기억에 남기지 않는다.**
-  근거는 [ADR-012](../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 에 있다.
+  근거는 [기억의 정한 규칙](features/memory/memory/README.md#정한-규칙) 에 있다.
 - **비밀값을 데이터베이스에 원문으로 넣지 않는다.** 서버 비밀값은 KEK 로 감싸 `server_secret` 에 두고, KEK 는 운영 서버의 파일에 둔다. profile key 와 AI credential 은 아직 운영 서버의 파일과 Hermes 쪽에 있다([ADR-20261120 / server-secret](adr/ADR-20261120-server-secret.md), [`code-architecture.md`](code-architecture.md) 의 「비밀값을 두는 곳」).
 - **대화를 담는 별도의 작업 영역을 두지 않는다.** 그 자리는 에이전트가 갖는다.
   한 번 만들었다가 지웠다.

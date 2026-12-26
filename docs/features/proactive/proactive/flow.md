@@ -296,7 +296,7 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 
 변화 신호의 "지난 살펴보기" 와 기억 경계는 같은 사용자와 에이전트의 단추와 매일 깨우기 살펴보기로 읽고, "그 뒤 사용자가 보낸 메시지" 는 기본 대화에서 센다. 아침 브리핑은 기본 비서의 번호로 돌아 섞이지 않게 뺀다.
 모델이 쓴 글(제목, 주제 키, 문제 키)은 `<external-data>` 로 감싼다. 다른 대화의 내용은 싣지 않는다.
-까닭은 ADR-080, [ADR-093](../../../../backend/docs/adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md), [ADR-20261101 / proactive-suggestion](../../../adr/ADR-20261101-proactive-suggestion.md) 이 갖는다.
+까닭은 ADR-080, [문제 후보 규칙](README.md#문제-후보-규칙), [ADR-20261101 / proactive-suggestion](../../../adr/ADR-20261101-proactive-suggestion.md) 이 갖는다.
 그 위에 모든 살펴보기에 같은 지시가 붙는다. 단추, 매일 깨우기, 사건 실행의 글은 `ProactiveCheckInstructions` 가, 나머지 종류의 글은 그 종류 패키지의 지시 클래스(`BriefingInstructions`, `TaskSuggestInstructions`, `WatchInstructions`, `MemoryJobInstructions`)가 갖는다.
 실행을 시작한 계기로 쓰기 지시를 고른다. 필요한 도구의 직접 호출을 우선하고, 위임이 허용된 때는 `agent_delegate` 로 맡긴다. 사용자에게 물을 것은 결과 블록의 질문 칸에 적는다.
 
@@ -381,7 +381,7 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 #### 검사
 
 무엇을 새로 알릴지는 모델이 정하고 `findings` 에 적은 것이 그 선택이다. 이미 알렸는지, 마감이 지났는지, 근거가 충분한지를 서버가 다시 판정하지 않는다.
-서버는 `FindingJudgement` 로 두 가지만 「참고」 로 내린다. 원문 주소가 `http` 나 `https` 의 절대 주소가 아닌 것(`NO_SOURCE`)과, 사건 실행에서 입력의 새 항목이 아닌 것(`NOT_IN_EVENT`)이다. 결정은 ADR-081 의 조건 표가 갖는다.
+서버는 `FindingJudgement` 로 두 가지만 「참고」 로 내린다. 원문 주소가 `http` 나 `https` 의 절대 주소가 아닌 것(`NO_SOURCE`)과, 사건 실행에서 입력의 새 항목이 아닌 것(`NOT_IN_EVENT`)이다. 까닭은 ADR-081 이 갖는다.
 모델이 이유, 사실, 다음 행동을 비웠으면 있는 칸만 그린다.
 
 ### 발견 반응
@@ -391,7 +391,7 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 
 ### 문제 후보
 
-결정은 [ADR-093](../../../../backend/docs/adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md) 에 있다. 칸과 상한은 「결과 계약」 과 같이 `ProactiveCheckInstructions.COMMON_RULES` 와 `CheckResultBlock` 이 갖는다.
+규칙과 까닭은 [문제 후보 규칙](README.md#문제-후보-규칙) 이 갖는다. 칸과 상한은 「결과 계약」 과 같이 `ProactiveCheckInstructions.COMMON_RULES` 와 `CheckResultBlock` 이 갖는다.
 목표, 근거, 중복, 이미 챙기는 일인지는 모델이 입력을 보고 정한다. 서버는 `ProblemJudgement` 로 칸 모양만 보고 어긋나면 `INCOMPLETE` 로 버린다. `problemKey` 는 앞뒤 공백을 지우고 소문자로 맞춰 담는다.
 살펴보기는 문제 후보를 따로 저장하지 않는다. 받아들인 후보의 문제 키만 보고에 담아 다음 살펴보기의 입력에 쓴다. 가치 평가나 행동 정책을 잇지 않는다.
 
