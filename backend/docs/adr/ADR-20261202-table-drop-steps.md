@@ -53,7 +53,7 @@
   대화 허락을 따로 둔 [ADR-20261012 / conversation-grant](../../../docs/adr/ADR-20261012-conversation-grant.md) 의 저장 결정을 이것으로 고쳤다. 판정 범위는 바뀌지 않는다.
   사용자 정리의 약속([ADR-20261101 / user-purge](ADR-20261101-user-purge.md))은 그대로다.
 - **기억 벡터**: 벡터를 `memory` 의 `embedding_model`, `embedding_fingerprint`, `embedding_vector` 칸에 둔다.
-  엔티티는 이 칸을 매핑하지 않고 채우는 작업과 캐시가 전용 쿼리로 다룬다.
+  `Memory` 가 아니라 같은 테이블의 `MemoryEmbedding` 이 이 칸을 매핑하고, 채우는 작업과 캐시가 전용 쿼리로 다룬다.
   벡터는 옮기지 않고 다시 계산하며, 벡터가 없는 후보는 키워드 순위로만 고른다.
 - **`agent_memory_collection`**: 매 실행의 Memory 권한 경계라 남긴다(사용자 결정 2026-11-02).
 
