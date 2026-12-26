@@ -1378,7 +1378,7 @@ async function watchSubmits(t, html: (path: string, query: string) => string) {
 }
 
 test(
-  "원격 화면의 읽기 전용 비밀번호 칸은 값을 보내지 않고, 읽지 못한 칸이 있었다는 것만 알린다",
+  "원격 화면의 읽기 전용 비밀번호 칸이 채워져 있으면 값은 보내지 않고, 읽지 못한 칸이 있었다는 것만 알린다",
   { skip: !executablePath, timeout: 20000 },
   async (t) => {
     const { page, submitted, unread } = await watchSubmits(
@@ -1396,6 +1396,25 @@ test(
     assert.ok(!("field" in unread[0]), "칸 해시를 알렸다");
     assert.ok(!JSON.stringify(unread).includes("keypad-secret"));
     assert.ok(!JSON.stringify(unread).includes(secret));
+  },
+);
+
+test(
+  "원격 화면의 보안 키패드 칸이 비어 있을 때 다른 단추를 누르면 읽지 못한 칸이 있었다고 알리지 않고, 옮겨 간 화면의 로그인은 그대로 전한다",
+  { skip: !executablePath, timeout: 20000 },
+  async (t) => {
+    const { page, submit, unread } = await watchSubmits(t, (path) =>
+      path === "/login"
+        ? `<input type="password" name="keypad" readonly><button type="button">아이디로 로그인</button>`
+        : `<form onsubmit="return false"><input name="username"><input type="password" name="pw"><button>로그인</button></form>`,
+    );
+    await page.getByRole("button", { name: "아이디로 로그인" }).click();
+    await page.goto("https://id.example.test/id-login");
+    await page.locator("[name=username]").fill("user");
+    // 사건은 누른 차례로 온다. 뒤의 제출이 왔는데 알림이 없으면 앞에서 보내지 않은 것이다
+    const event = await submit(secret, "로그인");
+    assert.ok(event.values.username === "user", "아이디가 다르다");
+    assert.equal(unread.length, 0);
   },
 );
 

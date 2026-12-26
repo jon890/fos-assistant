@@ -52,6 +52,8 @@ import java.util.function.BiFunction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.TransactionStatus;
@@ -91,8 +93,8 @@ class ServiceConnectsTest {
         when(origin.conversationId()).thenReturn(40L);
         when(origin.subtaskId()).thenReturn(null);
         when(origin.treeRootId()).thenReturn(30L);
-        // 첫 판단은 따로 정하지 않으면 실패다. 로그인 화면으로 보지 않는다
-        when(pages.screen(any(), any(), any(), any(), anyBoolean())).thenReturn(new LoginScreenCheck(ScreenVerdict.FAILED, "", true, ""));
+        // 첫 판단은 따로 정하지 않으면 로그인 화면이 아니다
+        when(pages.screen(any(), any(), any(), any(), anyBoolean())).thenReturn(new LoginScreenCheck(ScreenVerdict.NOT_LOGIN, "", true, ""));
         when(executions.findById(31L)).thenReturn(Optional.of(origin));
         when(owners.owner(eq(OWNER), anyString())).thenReturn(Optional.empty());
         when(actions.findOpenHandoffsOfTool(7L, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT)).thenReturn(List.of());
@@ -162,9 +164,26 @@ class ServiceConnectsTest {
     }
 
 
+    @ParameterizedTest
+    @EnumSource(value = ScreenVerdict.class, names = {"FAILED", "LIMIT", "UNREADABLE"})
+    @DisplayName("로그인 화면인지 판단하지 못했으면 로그인 화면이 아니라고 하지 않고, 카드 없이 판단 실패와 화면에 뜬 코드를 준다")
+    void unjudgedScreenIsNotCalledNotLogin(ScreenVerdict verdict) {
+        when(pages.settle(browser(7L, "turn:30"), "T1")).thenReturn(Optional.of(new LoginPage(URL, "timetreeapp.com")));
+        when(pages.screen(browser(7L, "turn:30"), 31L, 30L, "T1", false)).thenReturn(new LoginScreenCheck(verdict, URL, true, "timetreeapp.com"));
+
+        Map<String, Object> body = connects.connect(OWNER, 31L, URL, true, true, (tab, site) -> Optional.of("1364319"));
+
+        assertThat(body).containsEntry("status", ServiceConnectRequests.SCREEN_UNJUDGED).containsEntry("tab_id", "T1").containsEntry("code", "1364319");
+        assertThat(connects.connect(OWNER, 31L, URL, true, true, NO_CODE)).doesNotContainKey("code");
+        verify(connectTabs, times(2)).remember(7L, 31L, "T1", "timetreeapp.com", true);
+        verify(requester, never()).requestConnect(any(), any(), anyString(), anyString(), anyBoolean(), anyBoolean());
+    }
+
+
     @Test
-    @DisplayName("첫 판단이 로그인 화면이라 하지 않으면(아님, 실패) 줄 없이 탭을 남기고 연결 탭으로 기억한다")
+    @DisplayName("첫 판단이 로그인 화면이 아니라고 하면 줄 없이 탭을 남기고 연결 탭으로 기억한다")
     void notLoginPageRemembersTab() {
+        when(pages.screen(browser(7L, "turn:30"), 31L, 30L, "T1", false)).thenReturn(new LoginScreenCheck(ScreenVerdict.NOT_LOGIN, URL, true, "timetreeapp.com"));
         when(pages.settle(browser(7L, "turn:30"), "T1")).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com")));
 
         Map<String, Object> body = connects.connect(OWNER, 31L, URL, false, true, NO_CODE);

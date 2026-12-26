@@ -621,9 +621,8 @@ public class BrowserLogins {
         if (judged.submitted()) {
             if (credentials) {
                 // 앞서 원격 화면에서 받은 값은 이번에 넣은 값보다 오래됐다. 뒤에 끝을 볼 때 이번 값을 덮지 않게 먼저 거둔다
-                boolean known = entry.trustsCaptured();
-                Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(got -> {
-                    if (hold && known) {
+                entry.takeTrusted().ifPresent(got -> {
+                    if (hold) {
                         cards.holdCaptured(entry, got);
                     } else {
                         got.wipe();
@@ -798,7 +797,7 @@ public class BrowserLogins {
             if (first) {
                 keepBeforeScreen(entry);
             }
-            judging.judgeOpened(entry);
+            judging.judgeOpened(entry, first);
             // 제출 감지는 값을 넣는 탭에 걸고, 화면은 간편 로그인이 원래 사이트로 돌아왔으면 그 사이트 탭을 보인다
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, entry.judgedTab().tab());
         } finally {

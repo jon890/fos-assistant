@@ -16,6 +16,8 @@ public interface ServiceConnectRequests {
     String LOGIN_REQUESTED = "login_requested";
     /** 연 화면이 로그인 화면이 아니다. 탭은 남는다. */
     String NOT_LOGIN_PAGE = "not_login_page";
+    /** 연 화면이 로그인 화면인지 판단하지 못했다(시간 초과, 오류, 판단 상한). 탭은 남고, 화면에 뜬 코드가 있으면 {@code code} 가 있다. */
+    String SCREEN_UNJUDGED = "screen_unjudged";
     /** 저장한 로그인으로 다시 로그인했다. 줄은 적지 않았다. */
     String RELOGGED = "relogged";
     /** 같은 실행이 같은 사이트로 띄운 카드가 이미 닫혔다. */
@@ -44,7 +46,7 @@ public interface ServiceConnectRequests {
      *
      * @param then 연결과 함께 부탁한 일이 있는가
      * @param start 꺼진 브라우저를 켜도 되는 실행인가
-     * @param shownCode 새 카드를 띄우기 직전에 탭과 사이트를 받아 그 화면에 뜬 코드를 읽는다. 카드를 띄웠고 코드가 있으면 돌려주는 표의 {@code code} 에 넣는다
+     * @param shownCode 새 카드를 띄우기 직전에 탭과 사이트를 받아 그 화면에 뜬 코드를 읽는다. 카드를 띄웠거나 화면을 판단하지 못했고 코드가 있으면 돌려주는 표의 {@code code} 에 넣는다
      * @throws com.bifos.assistant.shared.error.ApiException 브라우저를 켤 수 없거나 사람이 쥐고 있다
      */
     Map<String, Object> connect(CurrentUser user, Long originExecutionId, String url, boolean then, boolean start, BiFunction<String, String, Optional<String>> shownCode);
