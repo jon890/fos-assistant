@@ -18,6 +18,7 @@ public record RunSession(String runtimeSessionId, String correlationSessionId) {
 
     private static final String PREFIX = "fos-";
     private static final String QUALITY_PREFIX = "fos-quality-";
+    private static final String DIRECTED_WRITE_JUDGE_PREFIX = "scheduled-write-judge-";
     private static final int UUID_LENGTH = 36;
 
 
@@ -41,6 +42,18 @@ public record RunSession(String runtimeSessionId, String correlationSessionId) {
     /** 일반 실행에서 Control Plane 이 정하는 session 이다. */
     public static String newSessionId() {
         return PREFIX + UUID.randomUUID();
+    }
+
+
+    /** 예약 작업의 지시가 시킨 쓰기를 읽는 판단 실행의 session 이다. 이 session 이 부르는 도구는 서버와 fos-ctx 가 모두 거절한다. */
+    public static String newDirectedWriteJudgeSession() {
+        return DIRECTED_WRITE_JUDGE_PREFIX + UUID.randomUUID();
+    }
+
+
+    /** 도구를 하나도 쓰지 못하는 판단 실행의 session 인가. 지시 밖의 글을 읽고 판단하지 않게 한다. */
+    public static boolean withoutTools(String session) {
+        return session != null && session.startsWith(DIRECTED_WRITE_JUDGE_PREFIX);
     }
 
 

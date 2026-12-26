@@ -215,14 +215,14 @@ test("목록에 없는 팩과 꼴이 틀린 투명도는 저장하지 않는다"
   }
 });
 
-test("휴대폰의 설정 목록은 면을 칠하지 않아 화면 바탕이 보이고, 넓은 화면의 옆 기둥은 칠한다 @both", async ({
+test("설정 목록만 보이는 화면은 면을 칠하지 않아 화면 바탕이 보이고, 넓은 화면의 옆 기둥은 칠한다 @both", async ({
   page,
 }, testInfo) => {
   await page.goto("/settings");
-  const background = await page
-    .getByRole("navigation", { name: "설정 메뉴" })
-    .evaluate((menu) => getComputedStyle(menu).backgroundColor);
-  if (testInfo.project.name === "mobile")
-    expect(background).toBe("rgba(0, 0, 0, 0)");
-  else expect(background).not.toBe("rgba(0, 0, 0, 0)");
+  const menu = page.getByRole("navigation", { name: "설정 메뉴" });
+  await expect(menu).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  if (testInfo.project.name === "mobile") return;
+  await page.goto("/settings/appearance");
+  await expect(menu).toBeVisible();
+  await expect(menu).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 });
