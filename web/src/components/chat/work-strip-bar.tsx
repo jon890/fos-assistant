@@ -136,24 +136,43 @@ function useCardHeadsInView(
         : `[data-testid="message-scroll"][data-conversation-id="${conversationId}"]`,
     );
     if (root === null) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        setSeen((previous) => {
-          const next = new Map(previous);
-          for (const entry of entries) {
-            const key = headKey(entry.target);
-            if (key !== null) next.set(key, entry.isIntersecting);
-          }
-          return next;
-        });
-      },
-      { root },
-    );
     const heads = root.querySelectorAll(
       '[data-testid="task-card"][data-task-key] [data-testid="task-card-name"]',
     );
-    heads.forEach((head) => observer.observe(head));
-    return () => observer.disconnect();
+    // 떠 있는 입력창에 가리는 만큼(아래 안쪽 여백)도 화면 밖으로 본다. 감시를 건 뒤에는 이 폭을 바꿀 수 없어, 입력창 높이가 바뀌면 다시 건다.
+    const readCovered = () =>
+      Number.parseFloat(getComputedStyle(root).paddingBottom) || 0;
+    const watchHeads = (covered: number) => {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          setSeen((previous) => {
+            const next = new Map(previous);
+            for (const entry of entries) {
+              const key = headKey(entry.target);
+              if (key !== null) next.set(key, entry.isIntersecting);
+            }
+            return next;
+          });
+        },
+        { root, rootMargin: `0px 0px -${covered}px 0px` },
+      );
+      heads.forEach((head) => observer.observe(head));
+      return observer;
+    };
+    let covered = readCovered();
+    let observer = watchHeads(covered);
+    const resized = new ResizeObserver(() => {
+      const next = readCovered();
+      if (next === covered) return;
+      covered = next;
+      observer.disconnect();
+      observer = watchHeads(covered);
+    });
+    resized.observe(root);
+    return () => {
+      resized.disconnect();
+      observer.disconnect();
+    };
   }, [enabled, watch, conversationId]);
   return seen;
 }

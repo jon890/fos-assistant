@@ -1,5 +1,6 @@
 import type {
   BrowserContext,
+  Locator,
   Page,
 } from "../../node_modules/@playwright/test/index.js";
 import {
@@ -8,7 +9,13 @@ import {
   test,
   waitForStreamedContentAfterLoad,
 } from "./fixtures.ts";
-import { clickAndWaitForResponse, expectCorner } from "./helpers.ts";
+import {
+  clearPrimary,
+  clickAndWaitForResponse,
+  expectCorner,
+  openRoom,
+  usePrimary,
+} from "./helpers.ts";
 
 // 사용자 프로필 온보딩: 첫 접속에 창이 뜨고, 중간에 닫으면 다음 접속에 한 번만 다시 뜨며, 그 뒤에는 대화 화면 위 띠로만 이어 한다
 // (docs/features/memory/user-profile/spec.md 의 REQ2, DECISION16, DECISION18, DECISION24, design.md 의 「온보딩 진행」).
@@ -21,14 +28,17 @@ const banner = (page: Page) =>
   page.getByRole("button", { name: "프로필 채우기 이어 하기" });
 
 /** 새 탭을 열어 기본 대화로 들어간다. 새 탭은 `sessionStorage` 가 비어 접속으로 센다. 접속 응답까지 기다린다. */
-async function visitInNewTab(context: BrowserContext): Promise<Page> {
+async function visitInNewTab(
+  context: BrowserContext,
+  path = "/",
+): Promise<Page> {
   const page = await context.newPage();
   waitForStreamedContentAfterLoad(page);
   const visited = page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname === "/api/me/onboarding/visit",
   );
-  await page.goto("/");
+  await page.goto(path);
   expect((await visited).ok()).toBe(true);
   return page;
 }
@@ -125,6 +135,95 @@ test("첫 접속에 창이 뜨고, 닫으면 다음 접속에 남은 단계부�
   await expect(dialog(fourth)).toHaveCount(0);
   await expect(banner(fourth)).toHaveCount(0);
   await fourth.close();
+});
+
+/** 그 자리를 눌렀을 때 창이나 그 뒤 가림막이 아니라 입력창이 받는지 본다. */
+async function expectReachable(page: Page, target: Locator) {
+  await expect
+    .poll(() =>
+      target.evaluate((element) => {
+        const { left, right, top, bottom } = element.getBoundingClientRect();
+        const shell = element.closest('[data-testid="composer-shell"]');
+        return [left + 4, (left + right) / 2, right - 4].every((x) => {
+          const hit = document.elementFromPoint(x, (top + bottom) / 2);
+          return hit !== null && shell !== null && shell.contains(hit);
+        });
+      }),
+    )
+    .toBe(true);
+}
+
+test("처음 접속해 프로필 안내가 떠 있어도 입력란과 보내기를 가리지 않고 바로 쓸 수 있다 @both", async ({
+  context,
+  isolatedMember,
+}, testInfo) => {
+  await setSession(context, isolatedMember);
+  // 이 사용자가 쓸 비서가 있어야 입력란이 켜진다.
+  const agent = await context.request.post("/api/agents", {
+    data: { name: "첫 접속 비서" },
+  });
+  expect(agent.status()).toBe(201);
+  const { code } = (await agent.json()) as { code: string };
+  await usePrimary(isolatedMember.email, code);
+  try {
+    const room = await openRoom(isolatedMember.email);
+    const page = await visitInNewTab(context, `/chat/${room}`);
+    if (testInfo.project.name === "mobile")
+      await page.setViewportSize({ width: 360, height: 780 });
+    await expect(dialog(page)).toBeVisible();
+    const input = page.getByRole("textbox", { name: "메시지" });
+    await expect(input).toBeEnabled();
+    await expectReachable(page, input);
+    await expectReachable(page, page.getByRole("button", { name: "보내기" }));
+
+    // 창을 닫지 않고 입력란을 눌러 바로 쓴다. 남은 단계는 위 띠로 이어 한다.
+    await input.click();
+    await expect(input).toBeFocused();
+    await expect(dialog(page)).toHaveCount(0);
+    await input.fill("안녕");
+    await expect(banner(page)).toBeVisible();
+    await expectReachable(page, input);
+    await expectReachable(page, page.getByRole("button", { name: "보내기" }));
+    await expect(page.getByRole("button", { name: "보내기" })).toBeEnabled();
+    await page.close();
+  } finally {
+    await clearPrimary(isolatedMember.email);
+    expect((await context.request.delete(`/api/agents/${code}`)).status()).toBe(
+      204,
+    );
+  }
+});
+
+test("첫 주소로 들어와 기본 대화로 넘어가도 프로필 안내 창이 사라지지 않고 접속도 한 번만 센다 @both", async ({
+  context,
+  isolatedMember,
+}) => {
+  await setSession(context, isolatedMember);
+  const agent = await context.request.post("/api/agents", {
+    data: { name: "첫 주소 비서" },
+  });
+  expect(agent.status()).toBe(201);
+  const { code } = (await agent.json()) as { code: string };
+  await usePrimary(isolatedMember.email, code);
+  try {
+    // 창은 두 번째 접속까지만 뜬다. 넘어가는 동안 한 번이라도 더 세면 두 번째 접속에 뜨지 않는다.
+    for (const visit of ["첫 번째", "두 번째"]) {
+      const page = await visitInNewTab(context);
+      await expect(page, `${visit} 접속의 주소`).toHaveURL(/\/chat\/[^/]+$/);
+      await expect(dialog(page), `${visit} 접속의 창`).toBeVisible();
+      await closeDialog(page);
+      await page.close();
+    }
+    const third = await visitInNewTab(context);
+    await expect(banner(third)).toBeVisible();
+    await expect(dialog(third)).toHaveCount(0);
+    await third.close();
+  } finally {
+    await clearPrimary(isolatedMember.email);
+    expect((await context.request.delete(`/api/agents/${code}`)).status()).toBe(
+      204,
+    );
+  }
 });
 
 test("대화나 설정으로 이미 정한 호칭은 호칭 단계에 채워져 있고 그대로 넘긴다", async ({

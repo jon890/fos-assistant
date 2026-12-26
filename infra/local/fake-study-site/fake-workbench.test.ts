@@ -143,7 +143,7 @@ test("사용자가 붙여 넣은 유료 글의 문장을 옮긴 가설은 거절
   const question = readFileSync(
     join(
       SITE,
-      "../../../backend/core/src/main/resources/quality/bundles/invest-hypothesis.json",
+      "../../../backend/quality/src/main/resources/quality/bundles/invest-hypothesis.json",
     ),
     "utf-8",
   );
@@ -260,7 +260,7 @@ test("제안을 올리는 문항은 앞 문항의 제안을 보지 않게 묶음
     readFileSync(
       join(
         import.meta.dirname,
-        "../../../backend/core/src/main/resources/quality/bundles/invest-study.json",
+        "../../../backend/quality/src/main/resources/quality/bundles/invest-study.json",
       ),
       "utf-8",
     ),

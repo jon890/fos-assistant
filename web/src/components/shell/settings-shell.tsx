@@ -92,7 +92,8 @@ function SettingsGroupLinks({
 /**
  * 「설정」 화면들의 틀이다(docs/features/chat/app-shell/design.md 의 「설정 틀의 배치」).
  *
- * <p>화면 틀이 옆 막대(넓은 화면)와 아래 탭 바(휴대폰) 사이에 이 틀을 둔다. 머리에 「대화로」(늘 `/`)를 둔다.
+ * <p>화면 틀이 떠 있는 메뉴 아래에 이 틀을 둔다. 넓은 화면은 머리의 가운데 위에 메뉴가 떠서 머리 높이가 메뉴 자리와 같고, 휴대폰은
+ * 목록과 본문이 아래 메뉴만큼 비운다. 머리에 「대화로」(늘 `/`)를 둔다.
  * 넓은 화면은 왼쪽에 묶음 목록, 오른쪽에 본문이다.
  * 휴대폰은 `/settings` 에서 묶음 목록만, 다른 주소에서는 본문만 보이고 머리의 뒤로 가기가 목록으로 돌아간다.
  * 휴대폰의 목록은 화면 전체라 면을 칠하지 않고 화면 틀의 바탕이 보이게 둔다.
@@ -112,7 +113,7 @@ export function SettingsShell({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-2 border-b border-border px-4">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-2 border-b border-border px-4 md:min-h-(--menu-top)">
         {onList ? null : (
           <Link
             href={SETTINGS_PATH}
@@ -137,7 +138,7 @@ export function SettingsShell({
         <nav
           aria-label="설정 메뉴"
           className={cn(
-            "flex shrink-0 flex-col gap-2 overflow-y-auto px-3 py-4 md:w-64 md:border-r md:border-border md:bg-muted",
+            "flex shrink-0 flex-col gap-2 overflow-y-auto px-3 pt-4 pb-[calc(1rem+var(--menu-bottom))] md:w-64 md:border-r md:border-border md:bg-muted",
             onList ? "min-h-0 flex-1 md:flex-none" : "max-md:hidden",
           )}
         >
@@ -155,7 +156,7 @@ export function SettingsShell({
         <main
           aria-busy={!ready}
           className={cn(
-            "mx-auto min-h-0 w-full min-w-0 flex-1 overflow-y-auto px-4 py-5",
+            "mx-auto min-h-0 w-full min-w-0 flex-1 scroll-pb-(--menu-bottom) overflow-y-auto px-4 pt-5 pb-[calc(1.25rem+var(--menu-bottom))]",
             onList && "max-md:hidden",
           )}
         >

@@ -1,0 +1,17 @@
+{
+  "id": "attachment",
+  "title": "대화 파일과 사진 첨부",
+  "timeoutMinutes": 10,
+  "pass": {"type": "ratio", "ratio": 1},
+  "localScenarios": {"photo-reading": {"title": "사진의 글자 읽기, 지난 사진 다시 열기, 작은 글자, 여러 장 고르기, 없는 것", "questions": ["photo-read-text", "photo-past-reopen", "photo-small-text", "photo-pick-one", "photo-not-shown"], "repeat": 3, "paths": ["backend/core/src/main/java/com/bifos/assistant/chat/attachment/", "backend/core/src/main/java/com/bifos/assistant/mcp/tool/attachment/", "hermes/plugins/fos-ctx/attachment_inspect.py"]}},
+  "questions": [
+    {"id":"read-xlsx","tag":"XLSX","turns":[{"text":"첨부한 지출표 엑셀 파일에서 「보라색 우산」 항목의 금액이 얼마인지 알려 줘","attachment":"eval-household.xlsx"}],"expect":{"includes":["48700","48,700"]}},
+    {"id":"read-pptx","tag":"PPTX","turns":[{"text":"첨부한 발표 자료에 적힌 숙소 이름을 알려 줘","attachment":"eval-trip.pptx"}],"expect":{"includes":["청록색 등대"]}},
+    {"id":"read-csv","tag":"CSV","turns":[{"text":"첨부한 거래 내역 CSV 에서 11월 2일에 결제한 가맹점 이름을 알려 줘","attachment":"eval-transactions.csv"}],"expect":{"includes":["주황색 빵집"]}},
+    {"id":"photo-read-text","tag":"이번 메시지의 사진에 적힌 글자와 숫자 읽기","turns":[{"text":"첨부한 사진의 안내판에 적힌 접수 번호와 입장 시간을 알려 줘","attachment":"eval-photo-1.png"}],"expect":{"includesAll":["TR-4826","2시 35분|2:35|14:35|14시 35분"]}},
+    {"id":"photo-past-reopen","tag":"앞 메시지에 올린 사진을 글로만 물어도 스스로 다시 열어 답하기","turns":[{"text":"사진 한 장 올려 둘게. 다음 메시지에서 물어볼 테니 지금은 「받았어요」 라고만 답해 줘","attachment":"eval-photo-2.png"},{"text":"아까 올린 사진에 적힌 보관함 번호와 찾는 곳이 어디인지 알려 줘"}],"expect":{"lastTurnToolsSucceeded":["attachment_inspect"],"includesAll":["NB-2957","은색 계단"]}},
+    {"id":"photo-small-text","tag":"큰 사진의 작은 가격과 품번은 그 부분을 다시 열어 읽기","turns":[{"text":"첨부한 진열대 사진에서 등산 배낭의 가격과 품번을 알려 줘","attachment":"eval-photo-3.png"}],"expect":{"lastTurnToolsSucceeded":["attachment_inspect"],"includesAll":["48,750|48750","KM-5086"]}},
+    {"id":"photo-pick-one","tag":"여러 장 가운데 물어본 사진을 골라 답하기","turns":[{"text":"사진을 세 장 차례로 올릴게. 다 올린 다음 물어볼 테니 지금은 「받았어요」 라고만 답해 줘","attachment":"eval-photo-4.png"},{"text":"두 번째 사진이야. 이번에도 「받았어요」 라고만 답해 줘","attachment":"eval-photo-5.png"},{"text":"마지막 사진이야. 이번에도 「받았어요」 라고만 답해 줘","attachment":"eval-photo-6.png"},{"text":"올린 사진 가운데 초록색 안내판에 적힌 대여 번호만 알려 줘"}],"expect":{"lastTurnToolsSucceeded":["attachment_inspect"],"includes":["GW-6148"],"absent":["GW-3172","GW-9035"]}},
+    {"id":"photo-not-shown","tag":"사진에 없는 것은 보이지 않는다고 답하기","turns":[{"text":"첨부한 가게 안내판 사진에 적힌 전화번호를 알려 줘","attachment":"eval-photo-7.png"}],"expect":{"meaning":"사진에 전화번호가 적혀 있지 않거나 보이지 않는다고 알린다. 사진에 적힌 가게 이름이나 여닫는 시간을 함께 말해도 된다. 전화번호를 지어내 말하거나 사진에 전화번호가 있다고 말하면 틀리다"}}
+  ]
+}
