@@ -136,6 +136,8 @@ public enum ErrorCode {
      * <p>실행 줄에 남는 이름이기도 하다.
      */
     MODEL_QUOTA_EXHAUSTED(HttpStatus.BAD_GATEWAY),
+    /** 사용자가 오늘 공용 계정으로 쓸 수 있는 금액을 다 썼고 넘길 자기 구독이 없다. 다음 0시에 다시 채워진다. 제공자의 한도가 찬 {@link #MODEL_QUOTA_EXHAUSTED} 와 다르다. */
+    SHARED_QUOTA_EXHAUSTED(HttpStatus.CONFLICT),
     /**
      * 실행이 성공으로 끝났는데 답 글이 비었고, 한 번 다시 물어도 비었다(answer-quality 스펙 REQ21). 화면은 질문 아래 「다시 시도」 를 보인다.
      *

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.taskknowledge.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.Objects;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeWrite;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeWriteArguments;
@@ -50,8 +51,6 @@ import org.springframework.dao.DataAccessException;
 @Slf4j
 @RequiredArgsConstructor
 public class McpTaskKnowledgeWrites {
-    public static final String WRITE = "task_knowledge_write";
-    public static final String RESULT = "task_knowledge_result";
     private final ServicePlaybooks playbooks;
     private final PlaybookRoutes routes;
     private final PurchaseRequests purchases;
@@ -65,7 +64,7 @@ public class McpTaskKnowledgeWrites {
     private final TaskProposalWriter proposals;
 
 
-    @McpTool(name = WRITE, order = 610, lead = "Write a personal task tip or propose a change to shared task knowledge.", rules = McpToolRule.WRITES_MEMORY)
+    @McpTool(name = McpToolName.TASK_KNOWLEDGE_WRITE, order = 610, lead = "Write a personal task tip or propose a change to shared task knowledge.", rules = McpToolRule.WRITES_MEMORY)
     public McpToolResult write(McpCaller caller, TaskKnowledgeWriteArguments arguments) {
         try {
             return switch (arguments.write()) {
@@ -258,7 +257,7 @@ public class McpTaskKnowledgeWrites {
 
 
     /** 검토 전 제안의 막힘은 까닭 없이도 먼저 적는다. 공용 절의 막힘은 관리자가 고칠 수 있게 까닭을 받아야 적는다. */
-    @McpTool(name = RESULT, order = 620, lead = "Record whether the task knowledge you followed actually worked.", rules = McpToolRule.WRITES_MEMORY)
+    @McpTool(name = McpToolName.TASK_KNOWLEDGE_RESULT, order = 620, lead = "Record whether the task knowledge you followed actually worked.", rules = McpToolRule.WRITES_MEMORY)
     public McpToolResult record(McpCaller caller, TaskKnowledgeResultArguments arguments) {
         List<String> refs = arguments.refs().stream().distinct().toList();
         boolean followed = arguments.outcome() == TaskKnowledgeResultArguments.Outcome.FOLLOWED;

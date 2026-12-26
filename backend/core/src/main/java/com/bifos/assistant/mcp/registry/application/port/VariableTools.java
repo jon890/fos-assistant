@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.registry.application.port;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 
 /**
@@ -9,5 +10,5 @@ import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
  */
 public interface VariableTools {
     /** @param tool 이 bean 에 있는 도구의 이름 */
-    ToolVariant variantOf(String tool);
+    ToolVariant variantOf(McpToolName tool);
 }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.contentdraft.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.domain.McpTool;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
@@ -16,8 +17,6 @@ import lombok.RequiredArgsConstructor;
 @McpToolBean
 @RequiredArgsConstructor
 public class McpContentDraftSnapshots {
-    public static final String PREVIEW = "content_draft_preview";
-    public static final String SAVE = "content_draft_save";
     private final ContentDraftSnapshots snapshots;
     private final ContentDraftSaveRequests saves;
     private final ContentDraftBindingAccess bindings;
@@ -25,7 +24,7 @@ public class McpContentDraftSnapshots {
 
 
     /** 지정한 바인딩 번호도 같은 에이전트와 요청자 범위인지 preview 가 검사한다. */
-    @McpTool(name = PREVIEW, order = 170, lead = "Compile a draft revision into a fixed preview for saving to a connected service.")
+    @McpTool(name = McpToolName.CONTENT_DRAFT_PREVIEW, order = 170, lead = "Compile a draft revision into a fixed preview for saving to a connected service.")
     public McpToolResult preview(McpCaller caller, ContentDraftPreviewArguments arguments) {
         return drafts.guarded(caller, () -> {
             var origin = caller.originExecution();
@@ -36,9 +35,9 @@ public class McpContentDraftSnapshots {
 
 
     /** 같은 snapshot 의 재호출은 앞의 job 을 돌려주며 시작한 저장을 다시 시작하지 않는다. */
-    @McpTool(name = SAVE, order = 180, lead = "Start saving a draft preview to the connected service as a draft.",
+    @McpTool(name = McpToolName.CONTENT_DRAFT_SAVE, order = 180, lead = "Start saving a draft preview to the connected service as a draft.",
         rules = {McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY})
     public McpToolResult save(McpCaller caller, ContentDraftSaveArguments arguments) {
-        return drafts.guarded(caller, SAVE, () -> saves.save(caller.user(), caller.originExecution().id(), arguments.snapshotId()));
+        return drafts.guarded(caller, McpToolName.CONTENT_DRAFT_SAVE, () -> saves.save(caller.user(), caller.originExecution().id(), arguments.snapshotId()));
     }
 }
