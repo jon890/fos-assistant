@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.site.application;
 
+import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.connector.site.config.OwnServiceProperties;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,7 +30,8 @@ class CatalogSiteOwnersTest {
     private static final CurrentUser OWNER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private final ConnectorCatalogCache catalog = mock(ConnectorCatalogCache.class);
     private final ConnectorConnectionRepository connections = mock(ConnectorConnectionRepository.class);
-    private final CatalogSiteOwners owners = new CatalogSiteOwners(catalog, connections);
+    private final CatalogSiteOwners owners = new CatalogSiteOwners(catalog, connections,
+        LiveProperties.fixed(OwnServiceProperties.class, new OwnServiceProperties(List.of(" ", "assistant.example"))));
 
 
     @BeforeEach
@@ -56,9 +59,22 @@ class CatalogSiteOwnersTest {
 
 
     @Test
-    @DisplayName("서비스에 보낼 목록은 카탈로그 순서대로 호스트와 플러그인 번호를 펼친 것이다")
+    @DisplayName("서비스에 보낼 목록은 이 서비스의 화면이 먼저이고 그 뒤는 카탈로그 순서다")
     void listsOwnedSitesInCatalogOrder() {
-        assertThat(owners.sites()).containsExactly(new OwnedSite("mail.google.com", "gmail"));
+        assertThat(owners.sites()).containsExactly(new OwnedSite("assistant.example", SiteOwner.OWN_SERVICE), new OwnedSite("mail.google.com", "gmail"));
+    }
+
+
+    @Test
+    @DisplayName("이 서비스의 화면과 그 아래 호스트는 카탈로그를 읽지 못해도 맡아, 비서의 브라우저가 쓰지 못하게 한다")
+    void ownsThisServiceWithoutCatalog() {
+        when(catalog.manifests()).thenThrow(new IllegalStateException("down"));
+
+        for (String url : List.of("https://assistant.example/tasks/1", "https://www.assistant.example:8443/", "https://ASSISTANT.example./tasks")) {
+            assertThat(owners.owner(OWNER, url)).as(url).hasValueSatisfying(owner -> assertThat(owner.isOwnService()).isTrue());
+        }
+        assertThat(owners.byId(OWNER, SiteOwner.OWN_SERVICE)).map(SiteOwner::isOwnService).contains(true);
+        assertThat(new OwnServiceProperties(List.of()).owns("https://assistant.example/")).as("설정이 비면 맡지 않는다").isFalse();
     }
 
 

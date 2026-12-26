@@ -455,6 +455,9 @@ assistant:
     max-devices: 10
   service-time:
     zone: Asia/Seoul
+  own-service:
+    # 이 서비스의 화면이 뜨는 호스트. 비서의 브라우저가 열거나 조작하지 못한다. 값은 운영 설정에서 넣는다. 비면 예약 작업의 시킨 쓰기를 열지 않는다
+    hosts: []
   task:
     # 발화기와 시작 단계가 도는 때(초 포함 6필드). 검사에서는 - 로 끈다
     dispatch-cron: "*/30 * * * * *"
