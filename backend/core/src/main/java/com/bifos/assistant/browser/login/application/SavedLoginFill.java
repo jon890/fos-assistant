@@ -502,7 +502,7 @@ public class SavedLoginFill {
             case REJECTED -> SavedLoginReason.SITE_REJECTED;
             default -> SavedLoginReason.NEEDS_HUMAN;
         };
-        if (reason != SavedLoginReason.NEEDS_HUMAN || !entry.stoppedByOpenedScreen(last.step())) {
+        if (reason != SavedLoginReason.NEEDS_HUMAN || !entry.stoppedByOpenedScreen(last)) {
             record(userId, site, SavedLoginEvent.FAILED, reason);
         }
         return reason;

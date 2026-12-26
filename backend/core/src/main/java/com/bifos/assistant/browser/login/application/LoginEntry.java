@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
@@ -1691,9 +1692,10 @@ final class LoginEntry {
 
     /**
      * 사람이 카드의 화면을 열어 다시 로그인을 멈췄는가. 사이트의 로그인 실패가 아니라 사이트 줄에 적지 않는다. 적으면 사람 없는 실행이 그 사이트의 자동 로그인을 건너뛴다.
-     * 인증번호처럼 사람이 할 단계까지 갔으면 거짓이다.
+     * 인증번호처럼 사람이 할 단계까지 갔거나, 비밀번호를 이미 제출해 결과를 모르면 거짓이다. 적지 않으면 사람 없는 실행이 같은 비밀번호를 또 낸다.
      */
-    boolean stoppedByOpenedScreen(LoginStep step) {
-        return taken.getAsBoolean() && !PERSON_STEPS.contains(step);
+    boolean stoppedByOpenedScreen(Judged last) {
+        // 계정 화면에서 낸 뒤 원래 사이트로 돌아오면 제출 횟수가 처음부터라, 판정에 남은 제출 여부도 본다
+        return taken.getAsBoolean() && submits == 0 && !last.submitted() && !PERSON_STEPS.contains(last.step());
     }
 }

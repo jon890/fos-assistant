@@ -405,6 +405,21 @@ class SavedLoginFillTest {
 
 
     @Test
+    @DisplayName("비밀번호를 이미 제출한 뒤 결과를 모르는 채 사람이 화면을 열었으면 전처럼 실패로 적어, 다음 브리핑이 같은 비밀번호를 또 내지 않는다")
+    void openedScreenAfterSubmitIsRecorded() {
+        // 넣기 전에는 열지 않았고, 제출한 뒤에 화면을 열었다
+        entry.taken = () -> !filled.isEmpty();
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.CREDENTIALS, 3, 4));
+
+        Judged last = fill.fillAll(entry, 11L);
+
+        assertThat(entry.submits).isEqualTo(1);
+        assertThat(fill.result(entry, "naver.com", last)).isEqualTo(SavedLoginReason.NEEDS_HUMAN);
+        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
+    }
+
+
+    @Test
     @DisplayName("넣기 전부터 오류 글이 남은 비밀번호만의 화면은 저장값을 풀지 않고, 틀린 비밀번호가 아니라 사람이 필요한 것으로 기록한다")
     void preexistingWrongIsNotWrongPassword() {
         screens(screen(true, JudgeStage.WRONG, null, 4));

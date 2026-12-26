@@ -82,6 +82,12 @@ class ProviderReloginTest {
 
     /** 단추를 누른 뒤의 판정이다. 계정 로그인 탭에 저장값을 넣은 뒤의 판단이 막힘이면 {@code blocked} 다. */
     private void pressed(LoginStep step, boolean blocked) {
+        pressed(step, blocked, false);
+    }
+
+
+    /** {@code submitted} 면 계정 화면에 비밀번호를 이미 제출한 판정을 돌려준다. */
+    private void pressed(LoginStep step, boolean blocked, boolean submitted) {
         doAnswer(call -> {
             LoginEntry seen = call.getArgument(0);
             seen.provider = new ProviderStage(GOOGLE, List.of(GOOGLE), 1, false);
@@ -91,7 +97,7 @@ class ProviderReloginTest {
             when(judgment.blocked()).thenReturn(blocked);
             seen.shown = new JudgeSlot.Result(judgment, mock(LoginScreenDigest.class), Instant.parse("2026-12-08T00:00:00Z"));
             seen.shownTab = "POPUP";
-            return Optional.of(new Judged(step, null, LoginForm.Progress.FRESH));
+            return Optional.of(new Judged(step, null, LoginForm.Progress.FRESH, submitted));
         }).when(steps).press(any(), eq(GOOGLE), any(), anyBoolean(), anyBoolean());
     }
 
@@ -181,6 +187,18 @@ class ProviderReloginTest {
 
         pressed(LoginStep.CODE, false);
         attempt();
+        verify(fill).record(OWNER, "linkedin.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인의 계정 화면에 비밀번호를 이미 제출한 뒤 사람이 화면을 열었으면 전처럼 실패로 적는다")
+    void openedScreenAfterAccountSubmitIsRecorded() {
+        entry.taken = () -> true;
+        pressed(LoginStep.UNKNOWN, false, true);
+
+        attempt();
+
         verify(fill).record(OWNER, "linkedin.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
     }
 
