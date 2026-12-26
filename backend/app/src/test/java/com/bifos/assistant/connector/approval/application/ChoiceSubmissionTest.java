@@ -1783,7 +1783,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     void lookupInstructionWithoutHandoffDoesNotLeaveScreen() {
         choose(2000);
         click(order("컵", 2000, 18900, false), false);
-        assertThat(lookupInput()).startsWith("[주문 확인]").doesNotContain("기다리지 않고", "만료", "차례를 돌려줬다");
+        assertThat(lookupInput()).startsWith("[주문 확인]").doesNotContain("기다리지 않고", "만료", "이미 끝났다");
     }
 
 
@@ -1795,7 +1795,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         empty(expired());
         clock.advance(Duration.ofMinutes(1));
         click(order("컵", 0, 18900, true), false);
-        assertThat(lookupInput()).startsWith("[주문 확인]").doesNotContain("기다리지 않고", "만료", "차례를 돌려줬다");
+        assertThat(lookupInput()).startsWith("[주문 확인]").doesNotContain("기다리지 않고", "만료", "이미 끝났다");
     }
 
 
@@ -1805,19 +1805,33 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         choose(0);
         click(order("컵", 0, 18900, true), true);
         expired();
-        assertThat(lookupInput()).contains("넘겼던 결제 화면은 만료됐고", LEAVE_SCREEN, "그보다 하루 앞선 줄부터 지금까지의 줄", "작업 지식에 적힌 기간과 다르면 이 기간을 따른다").doesNotContain("차례를 돌려줬다");
+        assertThat(lookupInput()).contains("넘겼던 결제 화면은 만료됐고", LEAVE_SCREEN, "그보다 하루 앞선 줄부터 지금까지의 줄", "작업 지식에 적힌 기간과 다르면 이 기간을 따른다").doesNotContain("이미 끝났다");
     }
 
 
     @ParameterizedTest(name = "다 했어요={0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("사용자가 다 했어요나 인증하지 않을래요를 눌렀으면 주문 확인 지시에 차례를 돌려받은 사실만 적고, 결제 여부는 내역으로만 정하게 한다")
+    @DisplayName("사용자가 다 했어요나 인증하지 않을래요를 눌렀으면 주문 확인 지시에 화면이 끝난 사실만 적고, 결제 여부는 내역으로만 정하게 한다")
     void lookupInstructionTellsFinish(boolean done) {
         choose(0);
         click(order("컵", 0, 18900, true), true);
         expired();
         flows.finished(handoff(), done);
-        assertThat(lookupInput()).contains("차례를 돌려줬다", LEAVE_SCREEN).doesNotContain("만료됐고", "결제를 마쳤");
+        assertThat(lookupInput()).contains("넘겼던 결제 화면은 이미 끝났다", LEAVE_SCREEN).doesNotContain("만료됐고", "결제를 마쳤");
+    }
+
+
+    @Test
+    @DisplayName("결과를 모르는 결제를 사용자가 다시 찾아 달라고 한 뒤 하위 작업이 이어 가도, 사용자가 화면을 닫았다고 적지 않고 화면이 끝난 사실만 적는다")
+    void lookupInstructionForSearchAgainStaysNeutral() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        flows.report(user.id(), conversationId(), caller.id(), expired(), new PaymentOrderReport(false, List.of(), false, false));
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+
+        flows.report(user.id(), conversationId(), caller.id(), null, new PaymentOrderReport(false, List.of(), false, false));
+
+        assertThat(lookupInput()).contains("넘겼던 결제 화면은 이미 끝났다", LEAVE_SCREEN).doesNotContain("사용자가 넘겨받은", "돌려줬다");
     }
 
 

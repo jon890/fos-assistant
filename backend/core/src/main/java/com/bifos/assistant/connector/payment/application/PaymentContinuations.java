@@ -524,11 +524,11 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
-    /** 넘긴 화면이 왜 끝났는지다. 적지 않으면 비서가 사람이 아직 화면을 쓰는 줄 알고 내역을 열지 않은 채 기다린다. 마침은 결제했다는 근거가 아니다. */
+    /** 넘긴 화면이 왜 끝났는지다. 적지 않으면 비서가 사람이 아직 화면을 쓰는 줄 알고 내역을 열지 않은 채 기다린다. 마침은 결제했다는 근거가 아니고, 대화의 "다시 찾기" 도 마침으로 들어와 누가 닫았는지는 적지 않는다. */
     private static String screenOver(PaymentEntry entry) {
         return switch (entry) {
             case OPEN -> "넘겼던 결제 화면은 만료됐고 사용자는 그 화면을 보고 있지 않다. ";
-            case FINISH, SEARCH_AGAIN -> "사용자가 넘겨받은 결제 화면을 닫고 차례를 돌려줬다. ";
+            case FINISH, SEARCH_AGAIN -> "넘겼던 결제 화면은 이미 끝났다. ";
             case RESUME -> "넘겼던 결제 화면은 닫혔고 사용자가 할 일에서 이어 가라고 했다. ";
         } + "사람을 더 기다리지 않고 지금 내역을 연다. 화면은 이미 끝나 내역을 열어도 인증이 끊기지 않는다. 결제가 됐는지는 내역으로만 정한다. ";
     }
