@@ -128,3 +128,7 @@
 
 서비스는 [토스증권 공식 사이트](https://www.tossinvest.com/)에서 볼 수 있어요.
 부르는 API, 인자와 결과, 호출 간격, 오류 코드, 보안 설계 같은 개발 내용은 [토스증권 플러그인 개발 문서](../../docs/features/connectors/tossinvest-connector/README.md)에 있어요.
+
+## 아이콘
+
+`icon.png` 는 [토스 브랜드 리소스 센터](https://brand.toss.im/)의 공식 앱 아이콘을 비율 그대로 줄인 것이에요. 토스의 브랜드 사용 규정에 따라 배경, 여백, 비율을 바꾸지 않아요.
