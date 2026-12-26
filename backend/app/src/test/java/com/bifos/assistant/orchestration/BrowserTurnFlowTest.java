@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
@@ -33,6 +34,8 @@ import java.util.concurrent.CompletableFuture;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -200,6 +203,103 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
 
         eventually(() -> stub().received().size() > before, "카드를 마치면 그 대화가 이어 간다");
         assertThat(jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE public_id = ?", String.class, bytes(card))).startsWith("DONE");
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드가 떠 있을 때 같은 대화에서 새로 부탁하면, 손대지 않은 그 카드를 거두고 새 답이 바로 브라우저를 쓴다")
+    void newRequestWithdrawsUntouchedLoginCard() {
+        UUID card = cardOfEarlierAnswer("LOGIN");
+        String mark = held("다른방법");
+        CompletableFuture<Void> answer = ask(card, mark);
+        AgentExecution turn = runningTurn();
+
+        assertThat(requests.refusal(turn)).as("사용자가 카드를 닫지 않아도 이어 간다").isEmpty();
+
+        assertThat(outcome(card)).isEqualTo("SUPERSEDED");
+        assertThat(turns.holder(dad.id())).contains(BrowserTurnKeys.of(turn));
+        release(mark);
+        answer.join();
+    }
+
+
+    @Test
+    @DisplayName("사용자가 카드에 값을 냈거나 원격 화면을 만졌으면, 새로 부탁해도 카드를 거두지 않고 기다린다")
+    void touchedLoginCardStays() {
+        UUID card = cardOfEarlierAnswer("LOGIN");
+        String mark = held("값낸뒤");
+        CompletableFuture<Void> answer = ask(card, mark);
+        AgentExecution turn = runningTurn();
+
+        jdbc.update("UPDATE connector_action SET login_activity_at = ? WHERE public_id = ?", Timestamp.from(Instant.now()), bytes(card));
+        assertThat(requests.refusal(turn)).as("카드에 값을 냈다").isPresent();
+
+        jdbc.update("UPDATE connector_action SET login_activity_at = NULL WHERE public_id = ?", bytes(card));
+        charge.humanInput(dad.id());
+        charge.refresh(dad.id());
+        assertThat(requests.refusal(turn)).as("원격 화면을 만졌다").isPresent();
+
+        assertThat(outcome(card)).isNull();
+        release(mark);
+        answer.join();
+    }
+
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({"HUMAN_STEP, browser_login", "PAYMENT_AUTH, browser_login", "SIMPLE_AUTH, browser_simple_auth", "LOGIN, service_connect"})
+    @DisplayName("결제 인증, 직접 할 단계, 간편인증, 서비스 연결 카드는 새로 부탁해도 거두지 않는다")
+    void otherCardsStay(String need, String tool) {
+        UUID card = cardOfEarlierAnswer(need);
+        jdbc.update("UPDATE connector_action SET tool_name = ?, hermes_tool = ? WHERE public_id = ?", tool, ControlPlaneActions.hermesTool(tool), bytes(card));
+        String mark = held("그대로");
+        CompletableFuture<Void> answer = ask(card, mark);
+
+        assertThat(requests.refusal(runningTurn())).isPresent();
+
+        assertThat(outcome(card)).isNull();
+        release(mark);
+        answer.join();
+    }
+
+
+    @Test
+    @DisplayName("손대지 않은 로그인 카드와 결제 카드가 함께 막으면 로그인 카드도 거두지 않는다")
+    void loginCardStaysWhenAnotherCardHolds() {
+        UUID card = cardOfEarlierAnswer("LOGIN");
+        AgentExecution other = originTurn();
+        insertAction(other.id(), other.conversationId(), null, "HUMAN_STEP", null, null);
+        charge.refresh(dad.id());
+        String mark = held("함께막음");
+        CompletableFuture<Void> answer = ask(card, mark);
+
+        assertThat(requests.refusal(runningTurn())).isPresent();
+
+        assertThat(outcome(card)).isNull();
+        release(mark);
+        answer.join();
+    }
+
+
+    /** 앞 답이 브라우저를 쓰다가 카드를 띄우고 끝났다. */
+    private UUID cardOfEarlierAnswer(String need) {
+        runningBrowser();
+        AgentExecution origin = originTurn();
+        assertThat(requests.refusal(origin)).isEmpty();
+        UUID card = insertAction(origin.id(), origin.conversationId(), null, need, null, null);
+        turns.refresh(dad.id());
+        return card;
+    }
+
+
+    /** 그 카드의 대화에 새로 부탁한다. */
+    private CompletableFuture<Void> ask(UUID card, String mark) {
+        Long conversationId = jdbc.queryForObject("SELECT conversation_id FROM connector_action WHERE public_id = ?", Long.class, bytes(card));
+        return CompletableFuture.runAsync(() -> chat.send(dad, conversationId, mark + " 를 한다", CHIEF));
+    }
+
+
+    private String outcome(UUID card) {
+        return jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE public_id = ?", String.class, bytes(card));
     }
 
 

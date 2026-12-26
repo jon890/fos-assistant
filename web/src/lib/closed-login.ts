@@ -87,7 +87,7 @@ export function closedLoginText(handoff: Handoff): string | null {
     case "INVALID":
       return `이미 끝난 일이라 ${login} 카드를 닫았어요.`;
     case "REPLACED":
-      return `새 로그인 요청이 있어 앞선 ${login} 카드를 닫았어요.`;
+      return `새 요청이 있어 앞선 ${login} 카드를 닫았어요.`;
     case "SITE_CHANGED":
       return `다른 사이트로 바꿔 ${login} 카드를 닫았어요.`;
     default:

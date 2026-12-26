@@ -2,10 +2,11 @@ package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
+import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
-import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.hermes.config.HermesProperties;
+import com.bifos.assistant.mcp.browser.application.port.EarlierLoginCards;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -14,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -59,6 +61,7 @@ public class BrowserTurnRequests {
     private final BrowserTurnSeats seats;
     private final LiveProperties<HermesProperties> hermes;
     private final Clock clock;
+    private final ObjectProvider<EarlierLoginCards> earlierCards;
 
 
     /** 차례를 청한다. 차례이면 비어 있고, 아니면 모델에게 줄 글이다. */
@@ -75,9 +78,22 @@ public class BrowserTurnRequests {
     }
 
 
-    /** 차례를 청한 답이다. */
+    /** 차례를 청한 답이다. 사용자가 새로 부탁했는데 앞 답이 띄운 로그인 카드가 막으면, 아직 손대지 않은 카드는 거두고 다시 청한다. */
     public BrowserTurnAnswer request(AgentExecution caller) {
+        BrowserTurnAnswer answer = ask(caller);
+        return blockedByCard(caller, answer) && earlierCards.getObject().withdraw(caller) ? ask(caller) : answer;
+    }
+
+
+    private BrowserTurnAnswer ask(AgentExecution caller) {
         return turns.request(caller.userId(), BrowserTurnKeys.of(caller), caller.conversationId(), caller.subtaskId() != null);
+    }
+
+
+    /** 사용자의 글로 시작한 답이 다른 답의 카드로 막혔는가. 이어 가는 답과 예약 작업, 하위 작업은 카드를 거두지 않는다. */
+    private static boolean blockedByCard(AgentExecution caller, BrowserTurnAnswer answer) {
+        return caller.questionMessageId() != null && caller.subtaskId() == null && caller.parentExecutionId() == null
+            && (answer.reason() == BrowserTurnReason.HUMAN || answer.reason() == BrowserTurnReason.HELD || answer.reason() == BrowserTurnReason.EARLIER_CARD);
     }
 
 
