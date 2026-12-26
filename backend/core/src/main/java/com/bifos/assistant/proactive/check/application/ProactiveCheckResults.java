@@ -43,8 +43,6 @@ class ProactiveCheckResults {
     private volatile List<SuggestedItem> pendingSuggestions = List.of();
     /** 제안 항목을 낸 turn 의 실행 번호다. */
     private volatile Long suggestionExecutionId;
-    /** 사건 실행이 알릴 항목 수다. 다른 계기와 침묵한 실행은 0 이다. */
-    private volatile int notifyCount;
 
 
     /**
@@ -120,7 +118,6 @@ class ProactiveCheckResults {
             CheckResultMaterial material = new CheckResultMaterial(List.of(), List.of(), List.of(), deps.renderer().render(block, judged));
             return answered(new CheckAnswer("", false, true), block, null, material);
         }
-        notifyCount = event == null ? 0 : notifiable(judged, event);
         CheckReport report = deps.reportFactory().create(block, judged, problems, executionId);
         String rendered = deps.renderer().render(block, judged, report);
         CheckResultMaterial material = new CheckResultMaterial(fresh, block.questions(), block.sourceFailures(), rendered);
@@ -161,10 +158,5 @@ class ProactiveCheckResults {
                 suggestionExecutionId,
                 ex.getClass().getSimpleName());
         }
-    }
-
-
-    int notifyCount() {
-        return notifyCount;
     }
 }

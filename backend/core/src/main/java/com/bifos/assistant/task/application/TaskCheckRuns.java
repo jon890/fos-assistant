@@ -8,6 +8,7 @@ import com.bifos.assistant.proactive.check.application.dto.WatchContext;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.WatchResult;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
+import com.bifos.assistant.proactive.check.domain.type.CheckSkippedReason;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
@@ -80,7 +81,7 @@ public class TaskCheckRuns {
             return true;
         }
         if (check.skippedReason() != null) {
-            run.skip(TaskRunReason.UNREAD_REPORT, now);
+            run.skip(check.skippedReason() == CheckSkippedReason.NOTICE_LIMIT ? TaskRunReason.NOTICE_LIMIT : TaskRunReason.UNREAD_REPORT, now);
         } else if (check.status() == CheckStatus.SUCCEEDED) {
             run.succeed(check.rootExecutionId(), now);
         } else {

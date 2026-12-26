@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorErrors;
 import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.application.port.ConnectionApprovals;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
+import com.bifos.assistant.connector.connection.infra.RelayToolStore;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorToolSummary;
 import com.bifos.assistant.connector.connection.application.dto.AdminConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
@@ -65,6 +66,7 @@ public class ConnectorConnectionService {
     private static final String STEP_DETACH = "detach";
 
     private final ConnectorConnectionRepository connections;
+    private final RelayToolStore relayToolStore;
     private final ConnectorBindingRepository bindings;
     private final AppUserRepository users;
     private final ConnectorBindingService bindingService;
@@ -83,8 +85,9 @@ public class ConnectorConnectionService {
      * 연결 확인의 앞 트랜잭션이 본 것이다. 확인 도구를 부를지 정한다.
      * @param vault 확인할 연결의 이름. 값이 암호문 칸에 없거나 해제된 연결이면 null 이고 확인 도구를 부르지 않는다
      * @param oauth 단추 연결이면 참이다. 확인 도구가 토큰 통로 주소를 받는다
+     * @param relayTools 확인하기 전의 마지막 목록. 확인하는 사이 중계가 새로 썼는지 대조한다
      */
-    private record Prepared(long connectionId, String vault, Instant revision, boolean oauth) {
+    private record Prepared(long connectionId, String vault, Instant revision, boolean oauth, String relayTools) {
     }
 
     /**
@@ -116,8 +119,10 @@ public class ConnectorConnectionService {
         ConnectionOAuth oauth,
         ConnectorSecretStore secrets,
         Clock clock,
-        ConnectorAttachRetries retries) {
+        ConnectorAttachRetries retries,
+        RelayToolStore relayToolStore) {
         this.connections = connections;
+        this.relayToolStore = relayToolStore;
         this.bindings = bindings;
         this.users = users;
         this.bindingService = bindingService;
@@ -229,11 +234,12 @@ public class ConnectorConnectionService {
             Map<String, String> accepted = ConnectorValues.validated(manifest, values, true);
             // 저장할 수 없으면 확인 도구를 부르기 전에 끝낸다. 아무것도 쓰지 않는다(스펙 REQ2).
             secrets.requireAvailable();
+            String before = connections.findByUserIdAndConnectorId(user.id(), connectorId).map(ConnectorConnection::relayTools).orElse(null);
             ListedTools listed = verifier.values(user.id(), manifest, accepted);
             // 칸 있는 원격 플러그인은 중계가 값 없는 목록 요청을 거절당할 때 답할 마지막 목록을 받는다. 중계도 붙지 못하면 쓸 수 없는 연결이다.
             String relayTools = verifier.relayTools(manifest, accepted);
             return store(user, manifest, connection -> {
-                connection.recordRelayTools(relayTools);
+                connection.recordRelayTools(relayToolStore.save(connection.id(), manifest, before, relayTools));
                 secrets.seal(connection, accepted);
                 oauth.forget(connection);
             }, ConnectorValues.stored(manifest, accepted), listed, false);
@@ -384,7 +390,7 @@ public class ConnectorConnectionService {
             }
             CheckResult outcome = prepared.vault() == null || manifest.isEmpty()
                 ? new CheckResult(false, null, null, null) : verify(user, manifest.get(), prepared);
-            Checked checked = bindingService.start(() -> recordCheck(user, connectorId, manifest, prepared.revision(), outcome));
+            Checked checked = bindingService.start(() -> recordCheck(user, connectorId, manifest, prepared, outcome));
             if (checked == null) {
                 throw new ConnectorOperationFailure();
             }
@@ -420,12 +426,12 @@ public class ConnectorConnectionService {
         lock(user.id());
         ConnectorConnection connection = requireConnection(user.id(), connectorId, known);
         if (connection.status() == ConnectionStatus.DISCONNECTED) {
-            return new Prepared(connection.id(), null, connection.updatedAt(), false);
+            return new Prepared(connection.id(), null, connection.updatedAt(), false, null);
         }
         // 암호문이 없으면 확인할 값이 없다. 보관 파일로 확인하던 옛 갈래는 지웠다(설계 「PR3 원격 중계」).
         return new Prepared(
             connection.id(), connection.valuesInBody() ? connection.vault() : null, connection.updatedAt(),
-            connection.fields().auth().usesOAuth());
+            connection.fields().auth().usesOAuth(), connection.relayTools());
     }
 
 
@@ -438,12 +444,12 @@ public class ConnectorConnectionService {
      * <p>표준 플러그인이 도구 목록을 받았으면 그 목록으로 바꾸고, 읽기 표시가 없거나 빠진 도구의 상시 허락을 같은 트랜잭션에서 거둔다.
      */
     private Checked recordCheck(
-        CurrentUser user, String connectorId, Optional<ConnectorManifest> manifest, Instant revision, CheckResult result) {
+        CurrentUser user, String connectorId, Optional<ConnectorManifest> manifest, Prepared prepared, CheckResult result) {
         boolean verified = result.verified();
         ApiException verifyFailure = result.failure();
         lock(user.id());
         ConnectorConnection connection = requireConnection(user.id(), connectorId, manifest.isPresent());
-        if (connection.status() == ConnectionStatus.DISCONNECTED || !connection.updatedAt().equals(revision)) {
+        if (connection.status() == ConnectionStatus.DISCONNECTED || !connection.updatedAt().equals(prepared.revision())) {
             return new Checked(List.of(), null);
         }
         Instant now = now();
@@ -463,8 +469,10 @@ public class ConnectorConnectionService {
         }
         if (verified) {
             connection.ready(now);
-            if (result.relayTools() != null) {
-                connection.recordRelayTools(result.relayTools());
+            if (result.relayTools() != null && manifest.isPresent()) {
+                // 중계는 updated_at 을 바꾸지 않고 목록을 쓴다. 확인하는 사이 썼는지는 저장 함수가 앞의 목록으로 가린다.
+                connection.recordRelayTools(
+                    relayToolStore.save(connection.id(), manifest.get(), prepared.relayTools(), result.relayTools()));
             }
             if (result.listed() != null) {
                 connection.recordListedTools(result.listed());
