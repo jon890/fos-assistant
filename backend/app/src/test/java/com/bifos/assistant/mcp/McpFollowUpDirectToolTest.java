@@ -83,7 +83,7 @@ class McpFollowUpDirectToolTest {
     private static final String DONE = "follow_up_done";
     private static final String TITLE = "병원 예약 4471";
     private static final String OTHER_TITLE = "약 타기 2290";
-    private static final String OPENED = "할 일로 적었다. 바로 챙긴다. 답에 /now 링크를 붙인다.";
+    private static final String OPENED = "할 일로 적었다. 바로 챙긴다. 답에 /todo 링크를 붙인다.";
     private static final String HABIT_CHECK = "공통 지침의 이어서 할 일 절에 비춰 본다";
 
     @LocalServerPort
@@ -420,7 +420,7 @@ class McpFollowUpDirectToolTest {
         JsonNode result = callDoneAndCheckRecordedStatus("병원 예약", "done");
 
         assertThat(isError(result)).as(text(result)).isFalse();
-        assertThat(text(result)).contains("\"status\":\"done\"", "/now", TITLE, "다시 적는다").doesNotContain("되돌릴 수 있다");
+        assertThat(text(result)).contains("\"status\":\"done\"", "/todo", TITLE, "다시 적는다").doesNotContain("되돌릴 수 있다");
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
         assertThat(followUpService.list(current(dad))).isEmpty();
         assertThat(text(call("follow_up_list", json.createObjectNode()))).doesNotContain(TITLE);
