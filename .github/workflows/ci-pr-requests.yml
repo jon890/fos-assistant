@@ -3,7 +3,7 @@ name: CI PR 요청
 on:
   # GitHub 이 공개 저장소의 pull_request_target 을 기본으로 막아 실행마다 startup_failure 로 끝난다(2026-12-24). 그래서 쓰지 않는다.
   pull_request:
-    types: [labeled, unlabeled, edited, synchronize]
+    types: [labeled, unlabeled, edited]
 
 permissions: {}
 
@@ -14,7 +14,6 @@ jobs:
     # 위험 라벨이나 그 라벨이 붙은 PR 의 본문을 고치면 실제 검증 기록을 다시 검사한다. Draft 는 검사하지 않고 Ready 로 바꾸면 새 CI 가 본다.
     if: >-
       github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id && (
-      github.event.action == 'synchronize' ||
       (github.event.action == 'labeled' && github.event.label.name == '검사:전체') ||
       (github.event.pull_request.draft == false && (
       github.event.label.name == '위험:금융' || github.event.label.name == '위험:보안' ||
@@ -30,7 +29,7 @@ jobs:
     concurrency:
       group: >-
         ci-pr-request-${{ github.event.action }}-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{
-          github.event.action != 'synchronize' && github.event.label.name != '검사:전체' && github.run_id || '' }}
+          github.event.label.name != '검사:전체' && github.run_id || '' }}
     steps:
       # 본문을 고친 때만 판정 함수를 불러 고치기 전과 뒤를 비교한다. 쓰기 토큰이 있는 작업이라 PR 코드가 아니라 기본 브랜치의 것을 받는다.
       - if: github.event.action == 'edited'
@@ -79,16 +78,6 @@ jobs:
                 }
                 throw error;
               }
-            }
-
-            if (context.payload.action === 'synchronize') {
-              const previous = context.payload.before;
-              if (!previous || previous === head.sha) return;
-              // 이벤트가 늦게 와도 그 이벤트의 직전 커밋만 찾는다. 같은 PR 의 최신 커밋은 취소하지 않는다.
-              for (const run of await runsFor(previous)) {
-                if (run.status !== 'completed' && (await currentPr()).head.sha !== previous) await cancel(run.id);
-              }
-              return;
             }
 
             async function runById(run_id) {
@@ -207,7 +196,7 @@ jobs:
             if (run.status !== 'completed') await cancel(run.id);
             let lastError;
             for (let tries = 0; tries < 80; tries += 1) {
-              // Ready 로 바꾼 실행이 먼저 앞 실행을 밀어냈으면 그 실행이 라벨을 읽는다. 다시 돌리면 그 실행이 취소된다.
+              // Ready 로 바꾼 실행이 먼저 앞 실행을 밀어냈으면 그 실행이 라벨을 읽는다. 다시 돌리면 같은 커밋을 두 번 검사한다.
               if ((await runsFor(head.sha)).some(({ id, status }) => id > run.id && status !== 'completed')) {
                 core.notice('같은 커밋의 새 CI 실행이 현재 라벨을 읽는다.');
                 return;
@@ -231,7 +220,7 @@ jobs:
                   await pause();
                   continue;
                 }
-                // 재시도 요청과 새 커밋이 겹쳐 정리가 먼저 끝났으면 여기서 이전 실행을 취소한다.
+                // 다시 돌린 실행은 새 커밋의 실행과 묶음이 달라 저절로 취소되지 않는다. 요청하는 사이 새 커밋이 왔으면 여기서 취소한다.
                 if ((await currentPr()).head.sha !== head.sha) await cancel(run.id);
                 core.notice(`CI 실행 ${run.id} 을 다시 돌렸다.`);
                 return;
