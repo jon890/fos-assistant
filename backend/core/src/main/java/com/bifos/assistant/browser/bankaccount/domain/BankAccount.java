@@ -13,6 +13,9 @@ import java.util.Arrays;
 public record BankAccount(String id, AccountOwner owner, String holder, String bank, String nickname, byte[] number) {
 
 
+    /** 번호의 자릿수다. 15자리와 16자리인 카드 번호가 들어오지 않게 한다. */
+    public static final int MIN_DIGITS = 7;
+    public static final int MAX_DIGITS = 14;
     private static final int LAST = 4;
 
     /** 비서와 화면에 보이는 유일한 번호 조각이다. */
