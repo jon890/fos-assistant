@@ -61,13 +61,9 @@ class EventWatchStateTest {
 
 
     @Test
-    @DisplayName("미룬 알림은 쌓이고 비울 수 있으며, 다시 연결 알림 표시는 목록을 받으면 풀린다. 두 칸이 없는 옛 JSON 도 읽는다")
-    void defersNoticesAndReadsOldJson() {
+    @DisplayName("다시 연결 알림 표시는 목록을 받으면 풀린다. 그 칸이 없는 옛 JSON 도 읽는다")
+    void clearsFailureNoticeAndReadsOldJson() {
         EventWatchState fresh = EventWatchState.fresh(NOW);
-        EventWatchState deferred = fresh.defer(3, 1, 7L, "메모", "메모").defer(2, 0, 8L, "메모함", "메모");
-        assertThat(deferred.deferred()).isEqualTo(new EventWatchState.Deferred(2, 5, 1, 8L, "메모함", "메모"));
-        assertThat(deferred.withoutDeferred().deferred()).isNull();
-
         EventWatchState noticed = fresh.failed(NOW, true).failureNoticed();
         assertThat(noticed.failureNotified()).isTrue();
         assertThat(noticed.failed(NOW, true).failureNotified()).as("실패가 이어지는 동안 표시가 남는다").isTrue();
@@ -77,18 +73,19 @@ class EventWatchStateTest {
             + "\"runs\":0,\"lastNewCount\":0}";
         EventWatchState read = EventWatchState.fromJson(old);
         assertThat(read.failureNotified()).isFalse();
-        assertThat(read.deferred()).isNull();
         assertThat(read.failures()).isEqualTo(2);
     }
 
 
     @Test
-    @DisplayName("셸 횟수와 실행 번호를 함께 적어 둔 옛 미룬 알림 JSON 도 그 두 칸을 버리고 읽는다")
-    void readsOldDeferredWithShellFields() {
-        String old = "{\"checkpoint\":\"2026-11-05T00:00:00Z\",\"seen\":[],\"failures\":0,\"runs\":0,\"lastNewCount\":0,"
-            + "\"deferred\":{\"runs\":1,\"newCount\":3,\"notifyCount\":1,\"conversationId\":7,\"sourceTitle\":\"메모\",\"noun\":\"메모\","
-            + "\"shellCalls\":2,\"executionId\":42}}";
+    @DisplayName("밤사이 묶음 알림을 적어 둔 옛 JSON 은 그 칸을 버리고 읽는다")
+    void dropsOldDeferredNotice() {
+        String old = "{\"checkpoint\":\"2026-11-05T00:00:00Z\",\"seen\":[],\"failures\":2,\"runs\":0,\"lastNewCount\":0,"
+            + "\"deferred\":{\"runs\":1,\"newCount\":3,\"notifyCount\":1,\"conversationId\":7,\"sourceTitle\":\"메모\",\"noun\":\"메모\"}}";
 
-        assertThat(EventWatchState.fromJson(old).deferred()).isEqualTo(new EventWatchState.Deferred(1, 3, 1, 7L, "메모", "메모"));
+        EventWatchState read = EventWatchState.fromJson(old);
+
+        assertThat(read.failures()).isEqualTo(2);
+        assertThat(read.toJson()).doesNotContain("deferred");
     }
 }

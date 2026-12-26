@@ -692,7 +692,7 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 모양, 실행기가 값을 받는 길은 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 가 갖는다.
 
 - **로컬 플러그인**: 바인딩 설치에 값 대신 값 받기 주소(`bind.values_url`)를 보내 값 없는 중계 정의로 붙인다. 실행기는 도구 호출의 일회용 값 표식으로 `POST /internal/connector-values` 에서 값을 받는다. 값을 바꿔도 정의가 그대로라 재설치와 재시작 대기가 없다
-- **원격 플러그인**: 칸 있는 원격 플러그인은 그 바인딩의 Control Plane 중계 주소(`bind.relay_url`, `/internal/connector-relay/r<바인딩 번호>.<서명>`)로 붙여 사본이 없다. 중계는 도구 호출의 값 표식을 값 받기와 같이 확인한 뒤에만 헤더 값을 넣는다. 등록과 연결 확인이 원격 서버의 `initialize` 와 `tools/list` 결과를 `relay_tools` 에 둔다. 마지막 목록이 없는 원격 연결과 칸 없는 원격 플러그인은 설치 본문에 값(`bind.values`)을 넣는다
+- **원격 플러그인**: 칸 있는 원격 플러그인은 그 바인딩의 Control Plane 중계 주소(`bind.relay_url`, `/internal/connector-relay/r<바인딩 번호>.<서명>`)로 붙여 사본이 없다. 중계는 도구 호출의 값 표식을 값 받기와 같이 확인한 뒤에만 헤더 값을 넣는다. 등록과 연결 확인이 원격 서버의 `initialize` 와 `tools/list` 결과를 `relay_tools` 에 둔다. 도구를 선언하고 `default_tool_policy` 가 `deny` 인 플러그인이면 중계가 [선언한 도구만 보이고 부르게 거르고](../google-drive/design.md#도구-목록-거르기), 원격 서버에서 목록을 받을 때마다 `relay_tools` 를 새로 쓴다. 마지막 목록이 없는 원격 연결과 칸 없는 원격 플러그인은 설치 본문에 값(`bind.values`)을 넣는다
 - **실행 밖 호출**: 확인, 선택지, 브리핑 줄, 사건 감지, 원고 스냅샷, 승인 실행, 금융 준비는 Control Plane 이 요청 본문에 그 연결의 값을 넣는다. 본문에 값이 없으면 대시보드가 부르지 않고 거절한다
 - **암호문이 없는 연결**: 보관 파일로 확인하거나 실행 밖에서 부르지 않는다. 바인딩은 `bind.vault` 만으로 설치를 보내고 대시보드가 400 으로 거절한다. 다시 등록하면 풀린다
 
