@@ -2,7 +2,10 @@ import { conversationIdOf, expect, hermesBaseUrl, test } from "./fixtures.ts";
 import { startNextCondition } from "./next-condition.ts";
 import { waitForStartComposer } from "./helpers.ts";
 import { LONG_ACTIVITY_PROBE } from "../../../test/e2e/fake-hermes.ts";
-import type { Locator } from "../../node_modules/@playwright/test/index.js";
+import type {
+  Locator,
+  Page,
+} from "../../node_modules/@playwright/test/index.js";
 import { asPage } from "./message-pages.ts";
 
 async function pausedToolScript(input: string) {
@@ -324,16 +327,7 @@ test("저장된 작업 과정은 걸린 시간과 도우미를 맞게 보이고 
   });
 
   await test.step("일반 대화에는 단계 없이 도구 줄이 남고 읽기 실패를 다시 시도할 수 있다", async () => {
-    await startNextCondition(page);
-    await page.goto("/");
-    await waitForStartComposer(page);
-    await page.getByRole("textbox", { name: "메시지" }).fill("그냥 대화");
-    await page.getByRole("button", { name: "보내기" }).click();
-
-    const block = page
-      .locator('[data-testid="activity-block"][data-mode="saved"]')
-      .last();
-    await expect(block).toBeVisible({ timeout: 30_000 });
+    const block = await askNext(page, "그냥 대화");
     await page.route("**/api/usage/executions/*/tree", (route) =>
       route.fulfill({ status: 500, body: "{}" }),
     );
@@ -356,7 +350,7 @@ test("저장된 작업 과정은 걸린 시간과 도우미를 맞게 보이고 
     { durationMs: 999, duration: null },
   ]) {
     await test.step(`끝난 답의 작업 과정은 수와 모델과 토큰 없이 한 줄로 접히고 펼치면 걸린 시간 ${durationMs}ms 를 ${duration ?? "그리지 않는다"}`, async () => {
-      await startNextCondition(page);
+      await page.unrouteAll({ behavior: "ignoreErrors" });
       // 걸린 시간은 실행마다 달라, 저장된 답의 요약에서 그 값만 고정한다.
       await page.route(
         "**/api/chat/conversations/*/messages/page*",
@@ -370,18 +364,8 @@ test("저장된 작업 과정은 걸린 시간과 도우미를 맞게 보이고 
           await route.fulfill({ response, json: asPage(turns) });
         },
       );
-      await page.goto("/");
-      await waitForStartComposer(page);
       // 이 입력의 도우미는 모델 이름과 토큰 수를 싣고 끝난다. 그 값이 대화에 나오지 않는지 본다.
-      await page
-        .getByRole("textbox", { name: "메시지" })
-        .fill("하위 에이전트 칸 검사");
-      await page.getByRole("button", { name: "보내기" }).click();
-
-      const block = page
-        .locator('[data-testid="activity-block"][data-mode="saved"]')
-        .last();
-      await expect(block).toBeVisible({ timeout: 30_000 });
+      const block = await askNext(page, "하위 에이전트 칸 검사");
       const toggle = block.getByTestId("activity-toggle");
       await expect(toggle).toHaveAttribute("aria-expanded", "false");
       await expect(toggle).toHaveText(
@@ -418,17 +402,8 @@ test("저장된 작업 과정은 걸린 시간과 도우미를 맞게 보이고 
 
   await test.step("사건 없는 자식은 저장된 줄에서 빼고 머리는 수 없이 한 줄로 보인다", async () => {
     if (testInfo.project.name !== "desktop") return;
-    await startNextCondition(page);
-    await page.goto("/");
-    await waitForStartComposer(page);
-    await page
-      .getByRole("textbox", { name: "메시지" })
-      .fill("사건 없는 자식 검사");
-    await page.getByRole("button", { name: "보내기" }).click();
-    const block = page
-      .locator('[data-testid="activity-block"][data-mode="saved"]')
-      .last();
-    await expect(block).toBeVisible({ timeout: 30_000 });
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const block = await askNext(page, "사건 없는 자식 검사");
     await page.route("**/api/usage/executions/*/tree", async (route) => {
       const response = await route.fetch();
       const tree = await response.json();
@@ -453,16 +428,8 @@ test("저장된 작업 과정은 걸린 시간과 도우미를 맞게 보이고 
 
   await test.step("작업 과정의 첫 읽기만 실패하면 누르지 않아도 다시 읽어 보인다", async () => {
     if (testInfo.project.name !== "desktop") return;
-    await startNextCondition(page);
-    await page.goto("/");
-    await waitForStartComposer(page);
-    await page.getByRole("textbox", { name: "메시지" }).fill("첫 읽기 실패");
-    await page.getByRole("button", { name: "보내기" }).click();
-
-    const block = page
-      .locator('[data-testid="activity-block"][data-mode="saved"]')
-      .last();
-    await expect(block).toBeVisible({ timeout: 30_000 });
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const block = await askNext(page, "첫 읽기 실패");
     let calls = 0;
     await page.route("**/api/usage/executions/*/tree", (route) => {
       calls += 1;
@@ -476,6 +443,24 @@ test("저장된 작업 과정은 걸린 시간과 도우미를 맞게 보이고 
     expect(calls).toBe(2);
   });
 });
+
+/**
+ * 열어 둔 대화에 다음 물음을 이어 보내고 그 답의 저장된 작업 과정 줄을 돌려준다. 앞 답이 끝난 뒤에 보내 대기 메시지로 쌓이지 않게 하고,
+ * 줄이 하나 늘어난 뒤에 돌려줘 앞 답의 줄을 잡지 않는다.
+ */
+async function askNext(page: Page, text: string): Promise<Locator> {
+  const saved = page.locator(
+    '[data-testid="activity-block"][data-mode="saved"]',
+  );
+  await expect(
+    page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
+  ).toHaveCount(0);
+  const before = await saved.count();
+  await page.getByRole("textbox", { name: "메시지" }).fill(text);
+  await page.getByRole("button", { name: "보내기" }).click();
+  await expect(saved).toHaveCount(before + 1, { timeout: 30_000 });
+  return saved.last();
+}
 
 /**
  * 접힌 줄과 펼친 목록 어디에도 수와 모델과 토큰이 글자로 나오지 않는다.
