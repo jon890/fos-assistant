@@ -44,19 +44,16 @@ public interface ServiceConnectRequests {
      * 그 주소를 그 실행의 탭으로 열고, 로그인 화면이면 로그인 카드를 띄운다. 같은 사용자와 사이트의 열린 카드가 있으면 새 탭을 열지 않는다. CDP 를
      * 부르므로 트랜잭션 밖에서 돈다.
      *
-     * @param then 연결과 함께 부탁한 일이 있는가
      * @param start 꺼진 브라우저를 켜도 되는 실행인가
      * @param shownCode 새 카드를 띄우기 직전에 탭과 사이트를 받아 그 화면에 뜬 코드를 읽는다. 카드를 띄웠거나 화면을 판단하지 못했고 코드가 있으면 돌려주는 표의 {@code code} 에 넣는다
      * @throws com.bifos.assistant.shared.error.ApiException 브라우저를 켤 수 없거나 사람이 쥐고 있다
      */
-    Map<String, Object> connect(CurrentUser user, Long originExecutionId, String url, boolean then, boolean start, BiFunction<String, String, Optional<String>> shownCode);
+    Map<String, Object> connect(CurrentUser user, Long originExecutionId, String url, boolean start, BiFunction<String, String, Optional<String>> shownCode);
 
 
     /**
      * 그 플러그인의 연결 칸 카드를 대화에 띄운다. 이미 연결돼 있으면(READY) 카드 없이 알림 줄을 남긴다. 같은 대화에 같은 플러그인의 열린 카드가 있으면 새
-     * 줄 없이 그 카드를 다시 펼치고 {@code then} 은 참으로만 바뀐다. 브라우저를 쓰지 않으므로 스위치를 보지 않는다(스펙 DECISION60).
-     *
-     * @param then 연결과 함께 부탁한 일이 있는가
+     * 줄 없이 그 카드를 다시 펼친다. 브라우저를 쓰지 않으므로 스위치를 보지 않는다(스펙 DECISION60).
      */
-    Map<String, Object> connectPlugin(CurrentUser user, Long originExecutionId, String connectorId, boolean then);
+    Map<String, Object> connectPlugin(CurrentUser user, Long originExecutionId, String connectorId);
 }

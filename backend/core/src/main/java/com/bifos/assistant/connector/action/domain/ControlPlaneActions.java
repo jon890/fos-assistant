@@ -47,7 +47,7 @@ public final class ControlPlaneActions {
     public static final String BROWSER_LOGIN = "browser_login";
     /**
      * 대화에서 부탁한 사이트 연결의 로그인 넘기기다. MCP 도구 이름과 같다. {@link #BROWSER_LOGIN} 처럼 통과한 줄에 {@code LOGIN} 넘기기만 적고, 인자
-     * {@code site}, {@code then} 으로 연결 끝의 알림을 정한다(docs/features/connectors/chat-service-connection/design.md 의 「PR2 연결 도구」).
+     * {@code site} 로 연결할 사이트를 적는다(docs/features/connectors/chat-service-connection/design.md 의 「PR2 연결 도구」).
      */
     public static final String SERVICE_CONNECT = "service_connect";
     /**
@@ -93,7 +93,7 @@ public final class ControlPlaneActions {
 
     /** 카드에 보이지 않는 실행 칸이다. 서버가 만든 값이라 사람에게 뜻이 없다(docs/features/browser/agent-browser/design.md 의 「PR1 도구」). */
     private static final Map<String, Set<String>> CARD_HIDDEN = Map.of(BROWSER_TAB_CLOSE, Set.of(BROWSER_TARGETS),
-        BROWSER_PAGE_ACT, BROWSER_ACT_FIELDS, SERVICE_CONNECT, Set.of("site", "then"));
+        BROWSER_PAGE_ACT, BROWSER_ACT_FIELDS, SERVICE_CONNECT, Set.of("site"));
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 

@@ -12,6 +12,11 @@ public enum HandoffOutcome {
      * (docs/features/browser/in-chat-login/design.md 의 「마침 단추의 화면 확인」).
      */
     DONE_UNCONFIRMED,
+    /**
+     * 사람은 플러그인 연결을 마쳤고 비서가 그 플러그인을 쓸 준비가 끝나기를 서버가 기다린다. 준비가 끝나면 {@link #DONE} 으로 바꾸고 이어 간다
+     * (docs/features/connectors/chat-service-connection/design.md 의 「준비를 기다렸다가 이어 가기」).
+     */
+    AWAITING_READY,
     /** 「그만할래요」 나 「사지 않을래요」 로 닫았다. */
     STOPPED,
     /** 「다 했어요」 로 닫았지만 남긴 탭이나 연결이 없어 이어 가지 않았다. */
@@ -51,5 +56,11 @@ public enum HandoffOutcome {
     /** 사람이 마쳤다고 닫아 멈춘 일을 이어 가는 까닭인가. 로그인이 확인됐다는 뜻은 아니다. 열려 있어 까닭이 없으면(null) 거짓이다. */
     public static boolean continues(HandoffOutcome outcome) {
         return outcome == DONE || outcome == DONE_UNCONFIRMED;
+    }
+
+
+    /** 사람이 카드에서 할 일을 마쳤는가. {@link #continues} 에 플러그인이 준비되기를 기다리는 것을 더한다. */
+    public static boolean finished(HandoffOutcome outcome) {
+        return continues(outcome) || outcome == AWAITING_READY;
     }
 }

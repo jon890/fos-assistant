@@ -96,7 +96,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
      *
      * @throws ApiException 그 대화에 도는 turn 이 있으면 {@code CONVERSATION_BUSY}. 카드는 닫지 않는다
      */
-    HandoffCloseResult resume(LoginContinuationRequest continuation) {
+    public HandoffCloseResult resume(LoginContinuationRequest continuation) {
         CurrentUser user = continuation.user();
         Long conversationId = continuation.conversationId();
         var conversation = access.requireOwn(user, conversationId);

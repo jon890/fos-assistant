@@ -112,7 +112,7 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
                 + " VALUES (?, ?, ?, ?, ?, ?, 'READ', 'ALLOWED', TRUE, ?, ?, ?, ?, ?, ?, ?, 'LOGIN', ?, ?)",
             bytes(publicId), dad.id(), origin.agentId(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT,
             ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), origin.id(), origin.conversationId(),
-            UUID.randomUUID().toString(), "0".repeat(64), new ServiceConnectArgs(site, true).json(), Timestamp.from(at),
+            UUID.randomUUID().toString(), "0".repeat(64), new ServiceConnectArgs(site).json(), Timestamp.from(at),
             Timestamp.from(at.plusSeconds(600)), tab, Timestamp.from(at));
         return publicId;
     }

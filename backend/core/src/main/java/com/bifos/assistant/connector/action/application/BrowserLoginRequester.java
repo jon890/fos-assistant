@@ -8,7 +8,6 @@ import com.bifos.assistant.connector.action.application.port.LoginCardChoices;
 import com.bifos.assistant.connector.action.application.port.SiteChangeRequests;
 import com.bifos.assistant.connector.action.application.port.ServiceConnectResumes;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
-import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginEntrance;
 import com.bifos.assistant.browser.login.application.LoginPages;
@@ -20,7 +19,6 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -71,7 +69,6 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
     static final ToolPolicyDecision DECISION = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE);
     private final ConnectorActionRepository actions;
     private final AgentExecutionRepository executions;
-    private final ConversationNotices conversations;
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final BrowserRelogin relogin;
@@ -114,11 +111,11 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             return LoginCardResult.of(NO_CONVERSATION);
         }
         String cleaned = HandoffGuides.clean(guide).orElse(null);
-        Optional<RememberedConnect> connecting = connectTabs.take(user, origin, tabId);
+        Optional<String> connecting = connectTabs.take(user, origin, tabId);
         if (connecting.isPresent()) {
-            // 사이트 연결이 연 탭에서 비서가 로그인 화면으로 옮겼다. 연결 카드로 적고 연결의 then 을 이어받는다(chat-service-connection 설계 「PR2 연결 도구」 의 3)
-            LoginCardResult connected = request(user, origin, tabId, connectKey(user, origin, connecting.get().site()), ControlPlaneActions.SERVICE_CONNECT,
-                new ServiceConnectArgs(connecting.get().site(), connecting.get().then()), cleaned, loginRequested, siteBlocked,
+            // 사이트 연결이 연 탭에서 비서가 로그인 화면으로 옮겼다. 연결 카드로 적는다(chat-service-connection 설계 「PR2 연결 도구」 의 3)
+            LoginCardResult connected = request(user, origin, tabId, connectKey(user, origin, connecting.get()), ControlPlaneActions.SERVICE_CONNECT,
+                new ServiceConnectArgs(connecting.get()), cleaned, loginRequested, siteBlocked,
                 () -> entrance);
             // 다시 로그인하려던 새 탭에 로그인 칸이 없어 탭만 새로 고쳤다. 브라우저 도구는 그 탭을 다시 읽는다
             return connected.is(ServiceConnectRequests.NOT_LOGIN_PAGE) ? LoginCardResult.of(REFRESHED) : connected;
@@ -305,10 +302,10 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
 
     /**
      * 대화에서 부탁한 사이트 연결의 로그인 카드다. 같은 실행과 사이트면 줄은 하나다. 줄을 적기 전에 저장한 로그인으로 다시 로그인해 보고, 마치면 줄을 적지
-     * 않는다. {@code then} 이 거짓이면 그때 연결 알림 줄도 남긴다. 연결 도구는 비서 글을 받지 않는다. CDP 를 부르므로 트랜잭션 밖에서 돈다.
+     * 않는다. 연결 도구는 비서 글을 받지 않는다. CDP 를 부르므로 트랜잭션 밖에서 돈다.
      */
-    LoginCardResult requestConnect(CurrentUser user, AgentExecution origin, String tabId, String site, boolean then, boolean siteBlocked) {
-        return request(user, origin, tabId, connectKey(user, origin, site), ControlPlaneActions.SERVICE_CONNECT, new ServiceConnectArgs(site, then), null,
+    LoginCardResult requestConnect(CurrentUser user, AgentExecution origin, String tabId, String site, boolean siteBlocked) {
+        return request(user, origin, tabId, connectKey(user, origin, site), ControlPlaneActions.SERVICE_CONNECT, new ServiceConnectArgs(site), null,
             false, siteBlocked, () -> false);
     }
 
@@ -411,9 +408,6 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         String guide, String requestedSite, Relogin result) {
         if (result.done()) {
             siteChanges.loggedIn(user, result.site());
-            if (connect != null && !connect.then()) {
-                notice(origin, ServiceConnectArgs.connectedNoticeOf(LoginSites.withAddress(LoginSites.name(connect.site()), connect.site())));
-            }
             relogin.reload(BrowserTurnKeys.browser(origin), tabId);
             if (!result.site().isBlank()) {
                 events.publishEvent(new SiteLoggedIn(user.id(), origin.id(), List.of(), result.site()));
@@ -423,7 +417,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         if (result.outcome() == ReloginOutcome.NOT_OPENED) {
             if (connect != null) {
                 // 비서가 로그인 화면을 열어 다시 알리면 같은 연결로 이어받는다
-                connectTabs.remember(user.id(), origin.id(), tabId, connect.site(), connect.then());
+                connectTabs.remember(user.id(), origin.id(), tabId, connect.site());
             }
             return LoginCardResult.of(NOT_OPENED);
         }
@@ -432,7 +426,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             relogin.discard(BrowserTurnKeys.browser(origin), result);
             relogin.reload(BrowserTurnKeys.browser(origin), tabId);
             if (connect != null) {
-                connectTabs.remember(user.id(), origin.id(), tabId, connect.site(), connect.then());
+                connectTabs.remember(user.id(), origin.id(), tabId, connect.site());
                 return new LoginCardResult(ServiceConnectRequests.NOT_LOGIN_PAGE, null);
             }
             return new LoginCardResult(REFRESHED, null);
@@ -503,7 +497,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
 
 
     private ServiceConnectArgs loginArgs(String site) {
-        return site != null && !site.isBlank() ? new ServiceConnectArgs(site, true) : null;
+        return site != null && !site.isBlank() ? new ServiceConnectArgs(site) : null;
     }
 
 
@@ -534,16 +528,6 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             }
             return replacement;
         });
-    }
-
-
-    /** 알림 줄을 남긴다. 남기지 못해도 다시 로그인은 끝났으므로 로그만 남긴다. */
-    private void notice(AgentExecution origin, String text) {
-        try {
-            conversations.post(origin.conversationId(), text);
-        } catch (RuntimeException ex) {
-            log.warn("relogin notice failed kind={}", ex.getClass().getSimpleName());
-        }
     }
 
 

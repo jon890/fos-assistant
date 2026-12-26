@@ -489,7 +489,7 @@ class BriefingResumeTest {
             "UPDATE connector_action SET connector_id = ?, tool_name = ?, hermes_tool = ?, args_json = ?, handoff_tab = ?, login_site_display = ?"
                 + " WHERE public_id = ?",
             ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT,
-            ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), new ServiceConnectArgs(SITE, true).json(), "GONE", display,
+            ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), new ServiceConnectArgs(SITE).json(), "GONE", display,
             FinishedWorkFixture.bytes(handoff));
         return new Work(handoff, briefing("action:" + handoff, turn));
     }

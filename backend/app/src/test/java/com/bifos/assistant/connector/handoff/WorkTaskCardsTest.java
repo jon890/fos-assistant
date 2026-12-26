@@ -223,7 +223,7 @@ class WorkTaskCardsTest {
         UUID id = action(run, null, "LOGIN", null, null);
         jdbc.update("UPDATE connector_action SET connector_id = ?, tool_name = ?, hermes_tool = ?, handoff_tab = 'OLD', args_json = ?"
             + " WHERE origin_execution_id = ?", ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN,
-            ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN), new ServiceConnectArgs("example.org", true).json(), run.id());
+            ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN), new ServiceConnectArgs("example.org").json(), run.id());
         return id;
     }
 
@@ -783,7 +783,7 @@ class WorkTaskCardsTest {
 
         reopenRows(card);
 
-        assertThat(waits.resumeInput(row.id(), NOW)).contains("service_connect 를 url=example.org 의 로그인 주소, then=true");
+        assertThat(waits.resumeInput(row.id(), NOW)).contains("service_connect 를 url=example.org 의 로그인 주소로 다시");
     }
 
 
@@ -798,19 +798,19 @@ class WorkTaskCardsTest {
         prepareLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         loginCard(row);
-        UUID shared = connect(assistantRun(), "SHARED", false);
+        UUID shared = connect(assistantRun(), "SHARED");
         assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).as("하위 작업은 비서의 연결 카드를 기다린다").isEqualTo(shared);
         expireLogins();
         reopenRows(shared);
-        assertThat(waits.resumeInput(row.id(), NOW)).contains("service_connect 를 url=example.org 의 로그인 주소, then=true");
+        assertThat(waits.resumeInput(row.id(), NOW)).contains("service_connect 를 url=example.org 의 로그인 주소로 다시");
 
         UUID last;
         if (assistantFirst) {
-            connect(assistantRun(), "ASSISTANT", false);
+            connect(assistantRun(), "ASSISTANT");
             last = connectAndPause(row);
         } else {
             last = connectAndPause(row);
-            assertThat(serviceConnect(assistantRun(), "ASSISTANT", false)).as("비서는 하위 작업의 카드를 다시 쓴다")
+            assertThat(serviceConnect(assistantRun(), "ASSISTANT")).as("비서는 하위 작업의 카드를 다시 쓴다")
                 .containsEntry("reused", true).containsEntry("handoff_id", last.toString());
         }
 
@@ -834,9 +834,9 @@ class WorkTaskCardsTest {
         var row = work(1, List.of(List.of())).getFirst();
         var run = execution(answer, row, clock.instant(), null, ExecutionStatus.RUNNING);
         running(row, run);
-        UUID card = connect(run, "SUBTASK", true);
+        UUID card = connect(run, "SUBTASK");
 
-        var body = serviceConnect(assistantRun(), "ASSISTANT", false);
+        var body = serviceConnect(assistantRun(), "ASSISTANT");
 
         assertThat(body).containsEntry("status", ServiceConnectRequests.LOGIN_REQUESTED).containsEntry("reused", true)
             .containsEntry("handoff_id", card.toString()).as("새 탭을 열지 않는다").doesNotContainKey("tab_id");
@@ -844,9 +844,9 @@ class WorkTaskCardsTest {
     }
 
 
-    private Map<String, Object> serviceConnect(AgentExecution run, String tab, boolean then) {
+    private Map<String, Object> serviceConnect(AgentExecution run, String tab) {
         return ServiceConnectFixture.loginScreen(beans, tab, "https://example.org/login", "example.org")
-            .connect(user(), run.id(), "https://example.org/login", then, false, (opened, site) -> Optional.empty());
+            .connect(user(), run.id(), "https://example.org/login", false, (opened, site) -> Optional.empty());
     }
 
 
@@ -861,14 +861,14 @@ class WorkTaskCardsTest {
         running(row, run);
         // 새 실행을 줄에 연결하면 앞 카드의 기다림을 지운다(attachExecution)
         jdbc.update("UPDATE delegated_subtask SET login_wait_handoff_id = NULL, login_wait_execution_id = NULL WHERE id = ?", row.id());
-        UUID card = connect(run, "SUBTASK", true);
+        UUID card = connect(run, "SUBTASK");
         jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED' WHERE id = ?", row.id());
         return card;
     }
 
 
-    private UUID connect(AgentExecution run, String tab, boolean then) {
-        var body = serviceConnect(run, tab, then);
+    private UUID connect(AgentExecution run, String tab) {
+        var body = serviceConnect(run, tab);
         assertThat(body).containsEntry("status", ServiceConnectRequests.LOGIN_REQUESTED).doesNotContainKey("reused");
         return UUID.fromString(body.get("handoff_id").toString());
     }
@@ -980,7 +980,7 @@ class WorkTaskCardsTest {
         var row = work(1, List.of(List.of())).getFirst();
         var older = loginCard(row);
         var elsewhere = loginCard(work(1, List.of(List.of())).getFirst());
-        jdbc.update("UPDATE connector_action SET args_json = ? WHERE id = ?", new ServiceConnectArgs("example.net", true).json(),
+        jdbc.update("UPDATE connector_action SET args_json = ? WHERE id = ?", new ServiceConnectArgs("example.net").json(),
             loginCards.findByPublicId(elsewhere).orElseThrow().id());
         expireLogins();
         assertThat(reopenOf(older)).isEqualTo(LoginReopen.AVAILABLE);
@@ -1046,7 +1046,7 @@ class WorkTaskCardsTest {
 
     /** 플러그인이나 구매 준비가 낸 카드처럼 인자에서 사이트를 뺀다. */
     private UUID withoutSite(UUID card) {
-        assertThat(jdbc.update("UPDATE connector_action SET args_json = ? WHERE id = ?", new ServiceConnectArgs("", true).json(),
+        assertThat(jdbc.update("UPDATE connector_action SET args_json = ? WHERE id = ?", new ServiceConnectArgs("").json(),
             loginCards.findByPublicId(card).orElseThrow().id())).isOne();
         return card;
     }

@@ -29,7 +29,6 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
-import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
 import com.bifos.assistant.mcp.application.dto.LoginCardResult;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
@@ -70,7 +69,6 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -101,7 +99,7 @@ class BrowserLoginRequesterTest {
     private final SiteChangeRequests siteChanges = mock(SiteChangeRequests.class);
     private final LoginCardChoices choices = mock(LoginCardChoices.class);
     private final ConnectorActionSignals signals = new ConnectorActionSignals(events, notifications, conversations);
-    private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, conversations, events,
+    private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, events,
         Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, entrance, logins, alerts, transactions, bodies, connectTabs, pages,
         new HandoffOpenings(actions, signals, notifications, conversations), siteChanges, cardKeys(), choices);
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
@@ -216,9 +214,9 @@ class BrowserLoginRequesterTest {
 
 
     @Test
-    @DisplayName("사이트 연결이 연 탭의 로그인 신호는 then 을 이어받은 service_connect 줄을 적고, 인자를 암호문 칸으로 봉인한다")
+    @DisplayName("사이트 연결이 연 탭의 로그인 신호는 service_connect 줄을 적고, 인자를 암호문 칸으로 봉인한다")
     void connectTabWritesServiceConnectRow() {
-        when(connectTabs.take(OWNER, origin, "TAB1")).thenReturn(Optional.of(new RememberedConnect("timetreeapp.com", true)));
+        when(connectTabs.take(OWNER, origin, "TAB1")).thenReturn(Optional.of("timetreeapp.com"));
         when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("timetreeapp.com"));
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
@@ -226,7 +224,7 @@ class BrowserLoginRequesterTest {
         ConnectorAction row = saved.get();
         assertThat(row.toolName()).isEqualTo(ControlPlaneActions.SERVICE_CONNECT);
         assertThat(row.handoff().need()).isEqualTo(HandoffNeed.LOGIN);
-        verify(bodies).sealArgs(row, new ServiceConnectArgs("timetreeapp.com", true).json());
+        verify(bodies).sealArgs(row, new ServiceConnectArgs("timetreeapp.com").json());
     }
 
 
@@ -239,20 +237,20 @@ class BrowserLoginRequesterTest {
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
         assertThat(saved.get().toolName()).isEqualTo(ControlPlaneActions.BROWSER_LOGIN);
-        verify(bodies).sealArgs(saved.get(), new ServiceConnectArgs("linkedin.com", true).json());
+        verify(bodies).sealArgs(saved.get(), new ServiceConnectArgs("linkedin.com").json());
     }
 
 
     @Test
-    @DisplayName("사이트 변경 뒤 연결만 요청한 로그인은 연결 카드와 이어 갈 일 없음 설정을 유지한다")
+    @DisplayName("사이트를 바꾼 뒤 이어 간 연결 요청도 연결 카드로 적는다")
     void resumesConnectOnlyAfterSiteChoice() {
         var origin = executions.findById(ORIGIN).orElseThrow();
-        var connect = new ServiceConnectArgs("naver.com", false);
+        var connect = new ServiceConnectArgs("naver.com");
         when(siteChanges.offer(OWNER, origin, "naver.com", "TAB1", null, connect, false))
             .thenReturn(Optional.of(UUID.randomUUID()), Optional.empty());
         when(relogin.attemptRequested(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("naver.com"));
 
-        assertThat(requester.requestConnect(OWNER, origin, "TAB1", "naver.com", false, false).status())
+        assertThat(requester.requestConnect(OWNER, origin, "TAB1", "naver.com", false).status())
             .isEqualTo(BrowserLoginRequests.SITE_CHANGE_PENDING);
         assertThat(requester.resumeConnect(OWNER, origin, "TAB1", connect, null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
@@ -262,16 +260,15 @@ class BrowserLoginRequesterTest {
 
 
     @Test
-    @DisplayName("연결만 부탁한 연결은 저장한 로그인으로 다시 로그인하면 로그인 카드 없이 연결 알림 줄만 남긴다")
-    void connectReloggedPostsConnectedNotice() {
+    @DisplayName("저장한 로그인으로 다시 로그인한 연결은 카드도 알림 줄도 없이 끝나 같은 실행의 비서가 할 일을 정한다")
+    void connectReloggedLeavesNoNotice() {
         when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN))
             .thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null));
         AgentExecution origin = executions.findById(ORIGIN).orElseThrow();
 
-        assertThat(requester.requestConnect(OWNER, origin, "TAB1", "naver.com", false, false).status()).isEqualTo(BrowserLoginRequests.RELOGGED);
+        assertThat(requester.requestConnect(OWNER, origin, "TAB1", "naver.com", false).status()).isEqualTo(BrowserLoginRequests.RELOGGED);
 
-        verify(conversations).post(CONVERSATION, "연결됐어요. 이제 네이버 (naver.com) 일을 맡겨 주세요.");
-        verify(conversations, times(1)).post(anyLong(), anyString());
+        verify(conversations, never()).post(anyLong(), anyString());
         verify(actions, never()).saveAndFlush(any());
     }
 
@@ -416,10 +413,10 @@ class BrowserLoginRequesterTest {
             .thenReturn(new Relogin(ReloginOutcome.NO_LOGIN_SCREEN, null, false, "kakao.com", LoginStep.UNKNOWN, null, null));
         AgentExecution origin = executions.findById(ORIGIN).orElseThrow();
 
-        assertThat(requester.requestConnect(OWNER, origin, "TAB1", "kakao.com", true, false).status()).isEqualTo(ServiceConnectRequests.NOT_LOGIN_PAGE);
+        assertThat(requester.requestConnect(OWNER, origin, "TAB1", "kakao.com", false).status()).isEqualTo(ServiceConnectRequests.NOT_LOGIN_PAGE);
 
         verify(relogin).reload(browser(OWNER.id()), "TAB1");
-        verify(connectTabs).remember(OWNER.id(), ORIGIN, "TAB1", "kakao.com", true);
+        verify(connectTabs).remember(OWNER.id(), ORIGIN, "TAB1", "kakao.com");
         verify(actions, never()).saveAndFlush(any());
     }
 
@@ -427,14 +424,14 @@ class BrowserLoginRequesterTest {
     @Test
     @DisplayName("사이트 연결이 연 탭을 브라우저 도구가 읽다 로그인 칸 없는 새 탭을 만나면 실패가 아니라 refreshed 로 다시 읽게 한다")
     void connectTabNoLoginScreenRefreshesForTool() {
-        when(connectTabs.take(OWNER, origin, "TAB1")).thenReturn(Optional.of(new RememberedConnect("kakao.com", true)));
+        when(connectTabs.take(OWNER, origin, "TAB1")).thenReturn(Optional.of("kakao.com"));
         when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN))
             .thenReturn(new Relogin(ReloginOutcome.NO_LOGIN_SCREEN, null, false, "kakao.com", LoginStep.UNKNOWN, null, null));
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.REFRESHED);
 
         verify(relogin).reload(browser(OWNER.id()), "TAB1");
-        verify(connectTabs).remember(OWNER.id(), ORIGIN, "TAB1", "kakao.com", true);
+        verify(connectTabs).remember(OWNER.id(), ORIGIN, "TAB1", "kakao.com");
         verify(actions, never()).saveAndFlush(any());
     }
 
@@ -652,7 +649,7 @@ class BrowserLoginRequesterTest {
     @Test
     @DisplayName("사이트 연결이 연 탭에서 적는 로그인 줄에도 비서 글을 둔다")
     void connectTabRowKeepsGuide() {
-        when(connectTabs.take(OWNER, origin, "TAB1")).thenReturn(Optional.of(new RememberedConnect("timetreeapp.com", true)));
+        when(connectTabs.take(OWNER, origin, "TAB1")).thenReturn(Optional.of("timetreeapp.com"));
         when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("timetreeapp.com"));
 
         requester.requestLogin(OWNER, ORIGIN, "TAB1", "아이디와 비밀번호로 로그인해 주세요");
@@ -771,7 +768,7 @@ class BrowserLoginRequesterTest {
 
         AgentExecution origin = executions.findById(ORIGIN).orElseThrow();
         when(relogin.attempt(browser(OWNER.id()), "TAB3", ORIGIN)).thenReturn(Relogin.skipped("example.org"));
-        requester.requestConnect(OWNER, origin, "TAB3", "example.org", true, true);
+        requester.requestConnect(OWNER, origin, "TAB3", "example.org", true);
         verify(logins).siteBlocked(saved.get().publicId(), OWNER.id());
     }
 
@@ -814,7 +811,7 @@ class BrowserLoginRequesterTest {
 
         assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "naver.com", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
-        verify(bodies).sealArgs(saved.get(), new ServiceConnectArgs("naver.com", true).withLoginHost("nid.naver.com").json());
+        verify(bodies).sealArgs(saved.get(), new ServiceConnectArgs("naver.com").withLoginHost("nid.naver.com").json());
     }
 
 
@@ -827,7 +824,7 @@ class BrowserLoginRequesterTest {
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
-        verify(bodies).sealArgs(saved.get(), new ServiceConnectArgs("example.org", true).withLoginHost("login.example.org").json());
+        verify(bodies).sealArgs(saved.get(), new ServiceConnectArgs("example.org").withLoginHost("login.example.org").json());
     }
 
 
@@ -849,7 +846,7 @@ class BrowserLoginRequesterTest {
 
         requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "naver.com", null, false);
 
-        verify(bodies).sealArgs(saved.get(), new ServiceConnectArgs("naver.com", true).json());
+        verify(bodies).sealArgs(saved.get(), new ServiceConnectArgs("naver.com").json());
     }
 
 
