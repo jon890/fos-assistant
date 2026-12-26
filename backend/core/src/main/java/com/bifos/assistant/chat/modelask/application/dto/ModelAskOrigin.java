@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.modelask.domain.type.ModelAskKind;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.util.function.Supplier;
 
 /** 무엇 때문에 묻는가. 모델을 고르는 방법, 실행 줄의 자리와 session, 자리별 규칙({@link ModelAskKind})이 여기서 정해진다. */
 public sealed interface ModelAskOrigin {
@@ -36,8 +37,9 @@ public sealed interface ModelAskOrigin {
      * 답 중에 보낸 글의 판단이다. 실행 줄은 그 turn 루트의 자식이고, 모델을 정하지 못해도 남긴다.
      *
      * @param root 글을 보낼 때 돌던 turn 의 루트 실행
+     * @param tier 판단 단계를 읽는다. 읽지 못하면 모델을 정하지 못한 것으로 남긴다
      */
-    record MidTurnMessage(AgentExecution root, ModelTier tier) implements ModelAskOrigin {
+    record MidTurnMessage(AgentExecution root, Supplier<ModelTier> tier) implements ModelAskOrigin {
 
         @Override
         public ModelAskKind kind() {

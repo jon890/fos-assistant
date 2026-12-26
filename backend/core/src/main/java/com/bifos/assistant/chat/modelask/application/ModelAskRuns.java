@@ -159,7 +159,7 @@ public class ModelAskRuns {
         String code;
         RuntimeException cause;
         try {
-            RunResult result = submission.run(execution, prepared(ask, opened, progress), kind, ask.answerLimit(), runId -> {
+            RunResult result = submission.run(execution, prepared(ask, opened, progress), kind, ask.answerLimit().get(), runId -> {
                 if (progress.started(runId)) {
                     // 보내는 동안 사람이 그만뒀다. 기다리는 쪽이 멈춘 결과를 받는다
                     submission.stopQuietly(progress.target, runId);
@@ -196,7 +196,7 @@ public class ModelAskRuns {
             throw new StoppedBeforeSubmit();
         }
         RunCommand command = new RunCommand(
-            agent.runtimeTarget(), ask.input(), ask.instructions(), opened.session(), choice.provider(), choice.model(), choice.reasoningEffort());
+            agent.runtimeTarget(), ask.input(), ask.instructions().get(), opened.session(), choice.provider(), choice.model(), choice.reasoningEffort());
         if (kind.submitLabel() != null) {
             // 마지막 그물이다. 끊길 일이 없다고 답한 뒤의 제출은 세 갈래에서 빠진 자리다(무중단 배포 설계)
             intake.checkSubmit(kind.submitLabel());

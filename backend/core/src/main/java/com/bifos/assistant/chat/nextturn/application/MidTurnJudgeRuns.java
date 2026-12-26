@@ -65,9 +65,8 @@ public class MidTurnJudgeRuns {
         if (origin == null || origin.agentId() == null) {
             return new MidTurnJudged(MidTurnVerdict.failed("ORIGIN_NOT_FOUND"), null, elapsed(started));
         }
-        MidTurnProperties current = properties.current();
-        ModelAnswer<MidTurnVerdict> answer = asks.ask(new ModelAsk<>(user, new MidTurnMessage(origin, current.judgeTier()), instructions(), input,
-            current.judgeTimeout(), output -> MidTurnVerdict.parse(output, listedCards)));
+        ModelAnswer<MidTurnVerdict> answer = asks.ask(new ModelAsk<>(user, new MidTurnMessage(origin, () -> properties.current().judgeTier()),
+            MidTurnJudgeRuns::instructions, input, () -> properties.current().judgeTimeout(), output -> MidTurnVerdict.parse(output, listedCards)));
         if (answer.executionId() == null) {
             return notRecorded(answer.cause(), started);
         }
@@ -87,7 +86,7 @@ public class MidTurnJudgeRuns {
             return answer.value();
         }
         String code = answer.failureCode();
-        return MidTurnVerdict.failed(!answer.modelChosen() || NAMED_FAILURES.contains(code) ? code : HERMES_ERROR);
+        return MidTurnVerdict.failed(!answer.prepared() || NAMED_FAILURES.contains(code) ? code : HERMES_ERROR);
     }
 
 

@@ -61,9 +61,14 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
         }
         ModelAnswer<String> answer = asks.ask(new ModelAsk<>(user.get(), new LoginScreen(origin.orElseThrow(), run.child(), properties.judgeTier()),
             run.instructions(), run.input(), Function.identity()));
-        if (!answer.modelChosen()) {
-            // 사용자 실행 한도나 칸 해석 실패, 판단 표시 실패다. 판단 실패로 본다
-            log.info("login judge not started executionId={} code={}", answer.executionId(), answer.failureCode());
+        if (!answer.prepared()) {
+            String kind = answer.cause().getClass().getSimpleName();
+            if (answer.executionId() == null) {
+                // 사용자 실행 한도(USER_BUSY)나 칸 해석 실패다. 판단 실패로 본다
+                log.info("login judge not started code={} kind={}", answer.failureCode(), kind);
+            } else {
+                log.warn("login judge mark failed executionId={} kind={}", answer.executionId(), kind);
+            }
         }
         return answer.unanswered() ? LoginJudgeAnswer.UNANSWERED : LoginJudgeAnswer.of(answer.value());
     }

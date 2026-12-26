@@ -95,7 +95,7 @@ class ModelAskRows {
                 if (!current.enabled() || current.runtimeTarget().kind() != RuntimeKind.HERMES) {
                     failure = "PROFILE_NOT_READY";
                 } else {
-                    resolved = modelTiers.judgeChoice(user, current, message.root().provider(), message.tier());
+                    resolved = modelTiers.judgeChoice(user, current, message.root().provider(), message.tier().get());
                 }
             } catch (RuntimeException ex) {
                 failure = ex instanceof ApiException api ? api.code().name() : "MODEL_CHOICE_FAILED";

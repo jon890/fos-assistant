@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -98,13 +101,47 @@ class ModelAskRunsTest {
         });
 
         ModelAnswer<String> answer = asks.ask(
-            new ModelAsk<>(USER, new MidTurnMessage(root, ModelTier.INSTANT), "지시문", "물음", Duration.ofMillis(50), text -> text));
+            new ModelAsk<>(USER, new MidTurnMessage(root, () -> ModelTier.INSTANT), () -> "지시문", "물음", () -> Duration.ofMillis(50), text -> text));
         late.countDown();
 
         assertThat(answer.failureCode()).isEqualTo(ModelAskRuns.TIMED_OUT);
         assertThat(answer.unanswered()).isTrue();
         verify(runtime).stop(any(), eq("run-1"));
         verify(recorder).fail(execution, ModelAskRuns.TIMED_OUT);
+    }
+
+
+    @Test
+    @DisplayName("설정에서 판단 단계를 읽지 못하면 모델을 비운 줄을 실패로 남기고 보내지 않는다")
+    void leavesFailedRowWhenTierCannotBeRead() {
+        ModelAnswer<String> answer = asks.ask(new ModelAsk<>(USER, new MidTurnMessage(root, ModelAskRunsTest::unreadable), () -> "지시문", "물음",
+            () -> null, text -> text));
+
+        assertThat(answer.prepared()).isFalse();
+        assertThat(answer.failureCode()).isEqualTo("MODEL_CHOICE_FAILED");
+        verify(midTurnRows).start(eq(USER), eq(agent), eq(ModelChoice.defaults()), isNull(), isNull(), any(), isNull());
+        verify(recorder).fail(execution, "MODEL_CHOICE_FAILED");
+        verify(runtime, never()).submit(any());
+    }
+
+
+    @Test
+    @DisplayName("지시문이나 기다릴 시간을 읽지 못하면 이미 만든 실행 줄을 실패로 남기고 보내지 않는다")
+    void leavesFailedRowWhenInstructionsOrLimitCannotBeRead() {
+        MidTurnMessage origin = new MidTurnMessage(root, () -> ModelTier.INSTANT);
+
+        assertThat(asks.ask(new ModelAsk<>(USER, origin, ModelAskRunsTest::unreadable, "물음", () -> null, text -> text)).failureCode())
+            .isEqualTo("HERMES_ERROR");
+        assertThat(asks.ask(new ModelAsk<>(USER, origin, () -> "지시문", "물음", ModelAskRunsTest::unreadable, text -> text)).failureCode())
+            .isEqualTo("HERMES_ERROR");
+
+        verify(recorder, times(2)).fail(execution, "HERMES_ERROR");
+        verify(runtime, never()).submit(any());
+    }
+
+
+    private static <T> T unreadable() {
+        throw new IllegalStateException("unreadable");
     }
 
 

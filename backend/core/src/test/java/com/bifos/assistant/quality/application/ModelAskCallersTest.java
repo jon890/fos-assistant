@@ -416,9 +416,16 @@ class ModelAskCallersTest {
                 return "started";
             }
             if (value instanceof RunCommand command) {
-                return "model=" + command.model() + " session=" + masked(command.sessionId()) + " instructions=" + (command.instructions() != null);
+                return "provider=" + command.provider() + " model=" + command.model() + " input=" + ends(command.input()) + " session=" + masked(command.sessionId()) + " instructions=" + (command.instructions() != null);
             }
             return masked(value);
+        }
+
+
+        /** 여러 줄인 입력은 첫 줄과 마지막 줄만 보인다. 첫 줄은 물음의 표지이고 마지막 줄은 그 자리가 넣은 글이다. */
+        private static String ends(String input) {
+            String[] lines = input.split("\n");
+            return lines.length == 1 ? input : lines[0] + ".." + lines[lines.length - 1];
         }
 
 
