@@ -95,21 +95,22 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
      * @param startedAt 확인을 시작한 때. 이 뒤에 다시 돌려받은 화면은 확인하지 않은 것이다
      * @param absent 이 주문이 없음을 확인했는가. 아직 보고를 기다리면 거짓이다
      * @param maybeOrdered 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거뒀는가. 새 카드를 열기 전에 사람에게 먼저 묻는다
+     * @param price 내역에서 찾은 금액. 제출하려는 금액이 이와 다르면 그 금액으로 다시 확인한다. 이 칸이 없던 카드는 null 이고 다시 확인한다
      */
-    public record OrderCheck(UUID lookupId, Instant startedAt, boolean absent, Boolean maybeOrdered) {
+    public record OrderCheck(UUID lookupId, Instant startedAt, boolean absent, Boolean maybeOrdered, Price price) {
         /** 이 칸이 없던 카드도 읽는다. */
         public OrderCheck {
             maybeOrdered = Boolean.TRUE.equals(maybeOrdered);
         }
 
 
-        public static OrderCheck of(UUID lookupId, Instant startedAt, boolean absent) {
-            return new OrderCheck(lookupId, startedAt, absent, false);
+        public static OrderCheck of(UUID lookupId, Instant startedAt, boolean absent, Price price) {
+            return new OrderCheck(lookupId, startedAt, absent, false, price);
         }
 
 
         public OrderCheck doubtful() {
-            return new OrderCheck(lookupId, startedAt, false, true);
+            return new OrderCheck(lookupId, startedAt, false, true, price);
         }
 
 
@@ -843,8 +844,33 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         if (current().equals(observed)) {
             return this;
         }
-        boolean pending = observed.orderTotalKrw() > price.orderTotalKrw() || observed.chargeKrw() > price.chargeKrw();
+        boolean pending = raised(observed);
         return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, price, intent, new Change(pending ? price : current(), observed, pending, false), null, tab, reopening, consents, null, false, chosenAt, orderCheck, approvedAt, pastTabs);
+    }
+
+
+    /** 승인한 금액보다 합계나 청구액이 1원이라도 올랐는가. */
+    private boolean raised(Price observed) {
+        return observed.orderTotalKrw() > price.orderTotalKrw() || observed.chargeKrw() > price.chargeKrw();
+    }
+
+
+    /**
+     * 결제하기 전에 주문 내역에서 찾을 금액이다. 오른 금액은 사람이 수락한 뒤에 그 금액으로 다시 확인하므로 아직 찾지 않는다.
+     *
+     * @param observed 제출하려는 주문서의 금액. 모르면 null 이고, 앞선 확인이 찾던 금액을 그대로 쓴다
+     */
+    public Price orderPrice(Price observed) {
+        if (observed == null) {
+            return orderCheck == null || orderCheck.price() == null ? current() : orderCheck.price();
+        }
+        return raised(observed) ? current() : observed;
+    }
+
+
+    /** 제출하려는 금액으로 내역을 확인했는가. 오른 금액은 먼저 사람에게 묻고, 수락하면 확인을 비우므로 여기서 막지 않는다. */
+    public boolean checkedAt(Price observed) {
+        return observed == null || raised(observed) || orderCheck != null && observed.equals(orderCheck.price());
     }
 
 

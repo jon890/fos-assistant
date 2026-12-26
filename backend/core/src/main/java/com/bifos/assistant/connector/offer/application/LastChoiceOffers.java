@@ -620,8 +620,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var item = choice.selection();
         var candidate = listing.candidate(item.candidateId());
         var options = choice.selectedOptions(listing);
-        // 내린 금액을 알린 뒤면 화면에 보이는 금액으로 내역과 대조한다
-        var price = choice.current();
+        // 내린 금액으로 제출하려 했으면 그 금액으로 내역과 대조한다
+        var price = choice.orderPrice(null);
         String card = choice.terms().cards().stream().filter(found -> found.id().equals(item.cardId())).findFirst().map(LastChoice.Card::label).orElse(null);
         return Optional.of(new ApprovedPurchase(row, choice, new Order(row.publicId(), choice.revision(), candidate.title(), candidate.store(), options, options,
             item.quantity(), item.pointsFor(price.orderTotalKrw()), card, choice.terms().destination(), price.orderTotalKrw(), price.chargeKrw(), null)));

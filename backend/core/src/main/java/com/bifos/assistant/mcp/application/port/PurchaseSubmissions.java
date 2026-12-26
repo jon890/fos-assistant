@@ -39,8 +39,20 @@ public interface PurchaseSubmissions {
     final class HandoffOpen extends NotReady {
     }
 
-    /** 구매를 맡긴 뒤 넘긴 화면을 돌려받고 주문 내역을 아직 확인하지 않았다. {@link #checkOrders} 로 확인을 시작한다. */
+    /** 구매를 맡긴 뒤 넘긴 화면을 돌려받고 제출하려는 금액으로 주문 내역을 아직 확인하지 않았다. {@link #checkOrders} 로 확인을 시작한다. */
     final class OrdersUnchecked extends NotReady {
+        private final Order order;
+
+
+        public OrdersUnchecked(Order order) {
+            this.order = order;
+        }
+
+
+        /** 제출하려던 주문이다. 제출 표시 없는 조작이면 null 이다. */
+        public Order order() {
+            return order;
+        }
     }
 
 
@@ -70,8 +82,12 @@ public interface PurchaseSubmissions {
     Optional<Claim> claim(AgentExecution caller, Bound bound, Order order);
 
 
-    /** 결제 전 내역 확인을 시작한다. 비서가 내역을 읽어 보고하라는 글을 돌려준다. */
-    String checkOrders(AgentExecution caller);
+    /**
+     * 결제 전 내역 확인을 시작한다. 비서가 내역을 읽어 보고하라는 글을 돌려준다.
+     *
+     * @param order 제출하려던 주문. 이 금액의 주문이 내역에 있는지 본다. 제출 표시 없는 조작이면 null 이다
+     */
+    String checkOrders(AgentExecution caller, Order order);
 
 
     /**
