@@ -45,7 +45,7 @@ public record RunSession(String runtimeSessionId, String correlationSessionId) {
     }
 
 
-    /** 예약 작업의 지시가 시킨 쓰기를 읽는 판단 실행의 session 이다. 이 session 이 부르는 도구는 서버가 모두 거절한다. */
+    /** 예약 작업의 지시가 시킨 쓰기를 읽는 판단 실행의 session 이다. 이 session 이 부르는 도구는 서버와 fos-ctx 가 모두 거절한다. */
     public static String newDirectedWriteJudgeSession() {
         return DIRECTED_WRITE_JUDGE_PREFIX + UUID.randomUUID();
     }
