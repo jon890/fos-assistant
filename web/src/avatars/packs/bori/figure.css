@@ -1,0 +1,251 @@
+/*
+ * 보따리 보리의 색과 표정, 소품, 움직임이다(docs/features/chat/assistant-avatars/design.md 의 「팩」). 그림은 figure.tsx 다.
+ * 표정과 소품은 모두 그려 두고 `data-mood` 로 보일 것을 고른다. 되풀이하는 움직임은 `data-motion="loop"` 에서만 돌고, 끝남과 실패는
+ * `once` 에서 한 번 움직이고 기본 모양에서 멈춘다.
+ */
+:root {
+  --bori-own-fill: #e0526a;
+  --bori-own-deep: #b93850;
+  --bori-blue: #2f62b0;
+  --bori-gold: #f3b53b;
+  --bori-mint: #6fbfae;
+  --bori-face: #fff4e2;
+  --bori-face-ink: #33211f;
+  --bori-stitch: #ffffff;
+  --bori-shade: #000000;
+  --bori-outline: #1c2b36;
+  --bori-paper: #ffffff;
+  --bori-shadow: #0b2a38;
+  --bori-shadow-opacity: 0.16;
+}
+
+.dark {
+  --bori-own-fill: #e0526a;
+  --bori-own-deep: #b93850;
+  --bori-blue: #2f62b0;
+  --bori-gold: #f3b53b;
+  --bori-mint: #6fbfae;
+  --bori-face: #fff4e2;
+  --bori-face-ink: #33211f;
+  --bori-stitch: #ffffff;
+  --bori-shade: #000000;
+  --bori-outline: #e9f1f4;
+  --bori-paper: #22323d;
+  --bori-shadow: #000000;
+  --bori-shadow-opacity: 0.4;
+}
+
+/* 전문 에이전트는 이름표의 주색에서 색조만 가져온다. 밝기는 팩이 정해 본래 색과 같은 명암으로 보인다. 주색이 없으면 tint 가 비어 본래 색을 쓴다. */
+[data-avatar-pack="bori"] {
+  --bori-tint-fill: oklch(from var(--avatar-main) 0.64 c h);
+  --bori-tint-deep: oklch(from var(--avatar-main) 0.48 c h);
+  --bori-fill: var(--bori-tint-fill, var(--bori-own-fill));
+  --bori-deep: var(--bori-tint-deep, var(--bori-own-deep));
+}
+/* 어둡게의 주색은 옅어 채도를 올린다. */
+.dark [data-avatar-pack="bori"] {
+  --bori-tint-fill: oklch(from var(--avatar-main) 0.64 calc(c * 1.7) h);
+  --bori-tint-deep: oklch(from var(--avatar-main) 0.48 calc(c * 1.7) h);
+}
+
+/* 움직임의 기준점은 그림의 좌표로 적는다. */
+[data-avatar-pack="bori"] * {
+  transform-box: view-box;
+}
+[data-avatar-pack="bori"] .bori-shadow {
+  opacity: var(--bori-shadow-opacity);
+}
+
+/* 상태마다 보일 표정과 소품이다. */
+[data-avatar-pack="bori"] [class*="bori-when-"] {
+  display: none;
+}
+[data-avatar-pack="bori"][data-mood="tool"] .bori-when-tool,
+[data-avatar-pack="bori"][data-mood="browser"] .bori-when-browser,
+[data-avatar-pack="bori"][data-mood="waiting"] .bori-when-waiting,
+[data-avatar-pack="bori"][data-mood="done"] .bori-when-done,
+[data-avatar-pack="bori"][data-mood="failed"] .bori-when-failed {
+  display: inline;
+}
+[data-avatar-pack="bori"][data-mood="done"] .bori-not-done,
+[data-avatar-pack="bori"][data-mood="failed"] .bori-not-failed {
+  display: none;
+}
+
+/* 상태마다의 기본 모양이다. 움직임을 꺼도 남는다. */
+[data-avatar-pack="bori"] .bori-body {
+  transform-origin: 60px 110px;
+}
+[data-avatar-pack="bori"] .bori-ear-left {
+  transform-origin: 57px 43px;
+}
+[data-avatar-pack="bori"] .bori-ear-right {
+  transform-origin: 63px 43px;
+}
+[data-avatar-pack="bori"][data-mood="thinking"] .bori-eyes {
+  transform: translate(1.5px, -3px);
+}
+[data-avatar-pack="bori"][data-mood="browser"] .bori-eyes {
+  transform: translateY(2.5px);
+}
+[data-avatar-pack="bori"][data-mood="waiting"] .bori-eyes {
+  transform: translate(1.5px, -2px);
+}
+/* 왼쪽 위는 전문 에이전트의 배지가 가리므로 멈춘 자세는 오른쪽 귀로 보인다. */
+[data-avatar-pack="bori"][data-mood="thinking"] .bori-ear-right {
+  transform: rotate(22deg);
+}
+[data-avatar-pack="bori"][data-mood="tool"] .bori-ear-left,
+[data-avatar-pack="bori"][data-mood="browser"] .bori-ear-left {
+  transform: rotate(-26deg);
+}
+[data-avatar-pack="bori"][data-mood="tool"] .bori-ear-right,
+[data-avatar-pack="bori"][data-mood="browser"] .bori-ear-right {
+  transform: rotate(26deg);
+}
+[data-avatar-pack="bori"][data-mood="waiting"] .bori-ear-left {
+  transform: rotate(24deg) scale(1.08);
+}
+[data-avatar-pack="bori"][data-mood="waiting"] .bori-ear-right {
+  transform: rotate(-10deg) scale(1.08);
+}
+[data-avatar-pack="bori"][data-mood="done"] .bori-ear-left {
+  transform: rotate(-8deg) scale(1.22);
+}
+[data-avatar-pack="bori"][data-mood="done"] .bori-ear-right {
+  transform: rotate(8deg) scale(1.22);
+}
+[data-avatar-pack="bori"][data-mood="failed"] .bori-ear-left {
+  transform: rotate(-74deg);
+}
+[data-avatar-pack="bori"][data-mood="failed"] .bori-ear-right {
+  transform: rotate(74deg);
+}
+/* 납작해진 몸이 작은 자리에서도 상자 가운데에 오게 그림 전체를 올린다. */
+[data-avatar-pack="bori"][data-mood="failed"] .bori-seat {
+  transform: translateY(-7px);
+}
+[data-avatar-pack="bori"][data-mood="failed"] .bori-body {
+  transform: scale(1.05, 0.9);
+}
+/* 상태가 바뀌면 다음 모양으로 옮겨 간다. */
+[data-avatar-pack="bori"]:not([data-motion="still"]) .bori-seat,
+[data-avatar-pack="bori"]:not([data-motion="still"]) .bori-body,
+[data-avatar-pack="bori"]:not([data-motion="still"]) .bori-eyes,
+[data-avatar-pack="bori"]:not([data-motion="still"]) .bori-ear-left,
+[data-avatar-pack="bori"]:not([data-motion="still"]) .bori-ear-right {
+  transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+/* 움직임이다. */
+[data-avatar-pack="bori"] .bori-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+[data-avatar-pack="bori"][data-motion="loop"] .bori-eye,
+[data-avatar-pack="bori"][data-motion="blink"] .bori-eye {
+  animation: bori-blink 4.6s infinite;
+}
+[data-avatar-pack="bori"][data-motion="loop"][data-mood="thinking"]
+  .bori-ear-left {
+  animation: bori-ear-left 1.6s infinite;
+}
+[data-avatar-pack="bori"][data-motion="loop"][data-mood="thinking"]
+  .bori-ear-right {
+  animation: bori-ear-right 1.6s infinite;
+}
+[data-avatar-pack="bori"][data-motion="loop"] .bori-rise {
+  animation: bori-rise 1.5s ease-in-out infinite;
+}
+[data-avatar-pack="bori"][data-motion="loop"] .bori-bob {
+  animation: bori-bob 1.8s ease-in-out infinite;
+}
+[data-avatar-pack="bori"][data-motion="loop"] .bori-spark {
+  animation: bori-twinkle 1.2s infinite;
+}
+[data-avatar-pack="bori"][data-motion="loop"][data-mood="done"] .bori-body {
+  animation: bori-hop 1.5s infinite;
+}
+[data-avatar-pack="bori"][data-motion="once"][data-mood="done"] .bori-body {
+  animation: bori-hop 1.5s 1;
+}
+[data-avatar-pack="bori"][data-motion="once"][data-mood="done"] .bori-spark {
+  animation: bori-twinkle 1.2s 1;
+}
+[data-avatar-pack="bori"][data-motion="once"][data-mood="failed"] .bori-body,
+[data-avatar-pack="bori"][data-motion="once"][data-mood="failed"]
+  .bori-ear-left,
+[data-avatar-pack="bori"][data-motion="once"][data-mood="failed"]
+  .bori-ear-right {
+  animation: bori-settle 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) 1;
+}
+@keyframes bori-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes bori-rise {
+  0%,
+  100% {
+    transform: translateY(5px);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes bori-bob {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes bori-hop {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  12% {
+    transform: scale(1.08, 0.9);
+  }
+  32% {
+    transform: translateY(-9px) scale(0.96, 1.05);
+  }
+  50% {
+    transform: scale(1.05, 0.95);
+  }
+}
+@keyframes bori-twinkle {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes bori-settle {
+  from {
+    transform: none;
+  }
+}
+@keyframes bori-ear-left {
+  0%,
+  50%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: rotate(-20deg);
+  }
+}
+@keyframes bori-ear-right {
+  0%,
+  50%,
+  100% {
+    transform: none;
+  }
+  75% {
+    transform: rotate(20deg);
+  }
+}

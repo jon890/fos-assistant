@@ -45,7 +45,7 @@ class ProactiveCheckLimits {
     void started(Long executionId, String hermesRootSessionId) {
         check.attachRoot(executionId, hermesRootSessionId);
         deps.checks().save(check);
-        // 아침 브리핑은 시간 상한을 받지 않는다. 사람이 없는 실행의 Hermes 시간 한도만 걸린다(ADR-20261130 / morning-briefing).
+        // 아침 브리핑은 시간 상한을 받지 않는다. 사람이 없는 실행의 Hermes 시간 한도만 걸린다.
         if (!check.trigger().limited()) {
             return;
         }

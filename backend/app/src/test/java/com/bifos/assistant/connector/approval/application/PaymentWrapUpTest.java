@@ -588,7 +588,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
     @ParameterizedTest(name = "카드 뒤에 새 글이 있음: {0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("인증을 마쳐 확정 단추가 남은 화면에서 다 했어요 를 누르면, 새 글이 있든 없든 확정 단추를 누르지 않고 내역만 읽는다")
+    @DisplayName("인증을 마쳐 확정 단추가 남은 화면에서 서버가 카드를 마치면, 새 글이 있든 없든 확정 단추를 누르지 않고 내역만 읽는다")
     void giveBackNeverConfirms(boolean newMessage) throws Exception {
         var waiting = readyToConfirm();
         if (newMessage) {
@@ -603,7 +603,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
     @ParameterizedTest(name = "카드 뒤에 새 글이 있음: {0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("직접 결제하던 주문서에서 다 했어요 를 누르면 그만둔 것으로 끝내지 않고 주문 내역을 읽는다")
+    @DisplayName("직접 결제하던 주문서에서 서버가 카드를 마치면 그만둔 것으로 끝내지 않고 주문 내역을 읽는다")
     void giveBackOfOrderSheetLooksUp(boolean newMessage) {
         Long origin = jdbc.queryForObject("select id from agent_execution where hermes_session_id = ? order by id limit 1", Long.class, session);
         paymentHandoffs.open(user.id(), origin, "TAB7", PaymentHandoffs.Stage.ORDER_SHEET,

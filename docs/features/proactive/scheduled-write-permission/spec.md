@@ -79,13 +79,13 @@
 
 ## 도메인 규칙 변경
 
-사람이 시작하지 않은 실행은 바깥 서비스를 읽기만 한다는 규칙에, 사용자가 시킨 되돌릴 수 있는 쓰기를 예외로 더한다. 판정을 바꾸는 PR 이 아래를 함께 고친다.
+사람이 시작하지 않은 실행은 바깥 서비스를 읽기만 한다는 규칙에, 사용자가 시킨 되돌릴 수 있는 쓰기를 예외로 더한다. 판정을 바꾸는 PR 이 아래를 함께 고친다. ADR 은 쓰기가 처음 열리는 Gmail PR 이 고친다. 그 전에는 여는 플러그인이 없어 ADR 대로 읽기만 한다.
 
 - [에이전트 도구 기본 열기 스펙](../../agent/open-agent-tools/spec.md): "사람이 없는 실행의 도구 경계" 절과 REQ6, REQ9, REQ11, DECISION24.
 - [ADR-20261203 / unattended-tools](../../../adr/ADR-20261203-unattended-tools.md): "보기만 하는 기준" 과, "사용자가 예약에 직접 적은 쓰기는 한다" 를 버린 대안.
 - [예약 작업 흐름](../schedule/flow.md): "예약 작업은 바깥 서비스를 보기만 한다" 문단.
 - `UnattendedInstructions` 와 `McpTaskTools` 의 예약 안내: 모델이 받는 글의 원본이다.
 
-카드를 만들지 않으므로 [ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md) 은 바꾸지 않는다.
+카드를 만들지 않으므로 [돈이 나가는 일만 승인하는 규칙](../../connectors/connector-policy/README.md#돈이-나가는-일만-승인한다) 은 바꾸지 않는다.
 캘린더를 여는 PR 은 [일정 연동 스펙](../../connectors/calendar-link/spec.md) 의 REQ16 을 먼저 고친다.
 [되풀이한 부탁의 예약 제안](../repeat-schedule/spec.md) 은 그대로 둔다. 비서가 쓴 제안을 단추로 받아 만든 작업은 사용자가 적은 지시가 아니어서 읽기만 한다. 작업 화면에서 지시를 확인하면 열린다.

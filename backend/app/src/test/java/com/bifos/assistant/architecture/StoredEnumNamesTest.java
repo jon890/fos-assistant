@@ -24,6 +24,8 @@ import com.bifos.assistant.skill.usage.domain.type.SkillUseSource;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
+import com.bifos.assistant.user.domain.type.PurchaseStage;
+import com.bifos.assistant.user.domain.type.SiteNoticeKind;
 import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.util.Arrays;
@@ -121,6 +123,8 @@ class StoredEnumNamesTest {
                 "FOLLOW_UP_CONFIRM",
                 "FOLLOW_UP_STARTED")),
         Map.entry(FeedbackActor.class, List.of("USER", "AGENT", "SYSTEM")),
+        Map.entry(SiteNoticeKind.class, List.of("KEEP", "TERMS")),
+        Map.entry(PurchaseStage.class, List.of("LOGIN", "ITEM", "ORDER_SHEET", "PAY_CARD", "PAID")),
         Map.entry(WorkLogKind.class, List.of("WRITE", "SEND", "BROWSER", "SHELL", "SECRET")),
         Map.entry(WorkLogResult.class, List.of("DONE", "FAILED", "UNKNOWN")));
 

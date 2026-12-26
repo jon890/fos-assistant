@@ -26,7 +26,6 @@
 connectors/<id>/
   assistant.json           입력 칸, 확인 도구, 도구 정책, 아이콘과 링크
   icon.svg                 플러그인 카드의 아이콘. 출처와 사용 범위를 확인한 서비스 아이콘 또는 직접 만든 첫 글자 SVG
-  ICON-SOURCE.md           아이콘 출처, 라이선스와 내려받은 주소
   .mcp.json                MCP 서버 하나의 정의
   .claude-plugin/plugin.json  이름과 버전(`version`)
   CHANGELOG.md              버전마다 사용자가 읽는 바뀐 점. 아래 "버전과 바뀐 점" 이 꼴을 갖는다
@@ -37,7 +36,7 @@ connectors/<id>/
   tests/<id>.test.ts        로컬 HTTP 대역으로 도는 검사
   skills/<이름>/SKILL.md    붙인 에이전트에 스킬로 설치된다
   agent-skills/<이름>/      assistant.json 의 agent_skills 가 가리키는 일반 에이전트용 스킬. 선택
-  README.md                 도구와 정책, 보안, 설정 안내, 실제 계정 확인
+  README.md                 도구와 정책, 보안, 설정 안내, 실제 계정 확인. 밖에서 가져온 아이콘이면 출처와 라이선스
   docs/adr/                 이 플러그인 하나에만 속한 결정. 선택. 설치 묶음과 바뀐 점 조각 검사에서 빠진다
 .github/CODEOWNERS                      `/connectors/<id>/` 한 줄
 ```
@@ -81,11 +80,11 @@ MCP 서버의 시작 코드와 오류 처리도 복사하지 않고 아래 공�
 | 메일 같은 사용자 데이터를 지우거나 되돌리기 어렵게 바꾼다 | 도구를 만들지 않는다. 캘린더 일정 하나를 지우는 도구만 예외다(아래) |
 | 돈이 움직인다 | 도구를 만들지 않는다 |
 
-- **일반 쓰기와 보내기는 선언과 상관없이 승인 카드 없이 실행하고 작업 기록에 남긴다**([ADR-20261203 / money-only-approval](../docs/adr/ADR-20261203-money-only-approval.md)). 사람이 승인하는 것은 돈이 나가는 동작뿐이다. `approval` 선언은 살펴보기의 읽기 경계에 쓰인다. `none` 이 아닌 도구는 살펴보기에서 거절한다
+- **일반 쓰기와 보내기는 선언과 상관없이 승인 카드 없이 실행하고 작업 기록에 남긴다**([돈이 나가는 일만 승인하는 규칙](../docs/features/connectors/connector-policy/README.md#돈이-나가는-일만-승인한다)). 사람이 승인하는 것은 돈이 나가는 동작뿐이다. `approval` 선언은 살펴보기의 읽기 경계에 쓰인다. `none` 이 아닌 도구는 살펴보기에서 거절한다
 - **`READ` 가 아닌 도구는 `outbound` 를 참이나 거짓으로 적는다.** 밖으로 나가는지를 만든 사람이 도구마다 판단했다는 표시다. 참이면 `"grant": false` 여야 한다
 - **한 대화에서 계속 허용해도 되는 도구만 `"conversation_grant": true` 를 적는다.** 대화 허락을 거둔 뒤로 Control Plane 이 이 값을 판정에 쓰지 않는다. `approval` 이 `required` 이고 `outbound` 가 거짓인 도구에만 적을 수 있다. 열 때는 대화 안에서 여러 번 불려도 그 위험을 감당할 수 있는 까닭을 플러그인 문서에 적는다([정한 규칙](../docs/features/connectors/connector-policy/README.md#정한-규칙))
 - **밖으로 나가는 도구는 `"grant": false` 를 기본으로 한다.** 외부의 글을 읽는 에이전트가 속았을 때 사람이 보지 않은 것이 나가지 않게 한다([밖으로 보내는 도구 규칙](../docs/features/connectors/connector-policy/README.md#정한-규칙)). 참으로 두려면 그 까닭을 PR 에 적는다
-- **`DESTRUCTIVE` 는 선언하지 않는다. `FINANCIAL` 과 `PURCHASE` 는 `execution_guard` 의 `operations` 에 든 도구만 선언한다.** Control Plane 은 `DESTRUCTIVE` 호출을 거절하지 않고 승인 카드 없이 실행하므로([ADR-20261203 / money-only-approval](../docs/adr/ADR-20261203-money-only-approval.md)), 되돌리기 어려운 도구는 만들지 않는 것으로 막는다. 서비스의 권한이 지우기까지 허용하면, 플러그인의 서버가 그 호출을 하지 않는다는 것을 검사로 보인다. `FINANCIAL` 도구는 모델 목록에 두지 않고 준비 도구가 승인 줄을 만들며 호출마다 승인을 받는다([ADR-20261013 / financial-order-opening](../docs/adr/ADR-20261013-financial-order-opening.md)). 구매 단계로 가는 `PURCHASE` 도구도 같다([ADR-20261113 / purchase-checkout](../docs/adr/ADR-20261113-purchase-checkout.md))
+- **`DESTRUCTIVE` 는 선언하지 않는다. `FINANCIAL` 과 `PURCHASE` 는 `execution_guard` 의 `operations` 에 든 도구만 선언한다.** Control Plane 은 `DESTRUCTIVE` 호출을 거절하지 않고 승인 카드 없이 실행하므로([돈이 나가는 일만 승인하는 규칙](../docs/features/connectors/connector-policy/README.md#돈이-나가는-일만-승인한다)), 되돌리기 어려운 도구는 만들지 않는 것으로 막는다. 서비스의 권한이 지우기까지 허용하면, 플러그인의 서버가 그 호출을 하지 않는다는 것을 검사로 보인다. `FINANCIAL` 도구는 모델 목록에 두지 않고 준비 도구가 승인 줄을 만들며 호출마다 승인을 받는다([ADR-20261013 / financial-order-opening](../docs/adr/ADR-20261013-financial-order-opening.md)). 구매 단계로 가는 `PURCHASE` 도구도 같다([ADR-20261113 / purchase-checkout](../docs/adr/ADR-20261113-purchase-checkout.md))
 - 쓰는 도구의 인자는 사람이 읽을 수 있는 글로 받는다. 승인 카드가 인자를 키와 값으로 그대로 보인다. 번호만 받아 서버가 나머지를 채우면 사람이 무엇을 승인하는지 읽지 못한다
 - 사람이나 주소를 받는 인자는 카드의 글과 실제 값이 다르게 읽히지 않는 모양만 받는다. 표시 이름, 인코딩된 낱말, 보이지 않는 문자를 거절한다
 - 승인한 인자 그대로 실행한다. 서버가 받는 사람이나 내용을 다른 곳에서 읽어 바꾸지 않는다
@@ -94,9 +93,9 @@ MCP 서버의 시작 코드와 오류 처리도 복사하지 않고 아래 공�
 - **고쳐 다시 제안하는 값을 저장하는 도구는 `"pending": "replace"` 를 적는다.** 그 도구의 새 승인 카드가 생기면 Control Plane 이 같은 사용자의 같은 연결, 같은 도구에서 아직 답을 기다리는 앞 카드를 거절(`replaced`)로 닫는다. 늦게 누른 앞 카드가 고치기 전 값을 저장하지 않게 하려는 것이다. 이미 실행 중인 카드와 다른 사용자의 카드는 닫지 않으므로, 그 사이 값이 바뀌었는지는 서버가 버전으로 따로 확인한다. 같은 도구를 여러 번 부르는 것이 정상인 도구(지출 기록 같은 것)에는 적지 않는다. `approval` 이 `required` 인 도구에만 적는다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다([플러그인 도구 정책](../docs/features/connectors/connector-policy/flow.md)의 "승인이 필요한 호출")
 - **사람이 그 자리에서 보는 대화에서만 써야 하는 도구는 `"attended_only": true` 를 적는다.** 예약 작업과 먼저 살펴보기처럼 사람이 없는 실행이 부르면 Control Plane 이 거절한다. 위험도와 상관없이 적을 수 있고 확인 도구에도 적을 수 있다. 연결 확인은 판정 없이 돈다. 사용자 브라우저로 화면을 여는 도구처럼 사람이 없을 때 반복해 돌면 안 되는 도구가 쓴다([정한 규칙](../docs/features/connectors/connector-policy/README.md#정한-규칙))
 - **기록에 남기면 안 되는 값을 받는 인자는 `"secret_arguments": ["approvalNumber"]` 처럼 이름을 적는다.** Control Plane 이 그 도구의 작업 기록, 실행 기록에 남는 실패한 호출의 인자, 그 실패의 WARN 로그에 모든 값을 `[가림]` 으로 바꾸고 칸 이름과 배열의 모양만 남긴다. 모델이 칸 이름을 틀려도 값이 남지 않게 하려는 것이라, 선언하지 않은 다른 인자의 값도 함께 가려진다. 승인번호처럼 짧고 평범해 모양으로 알아볼 수 없는 값에 쓴다. 경로가 아니라 칸 이름만 적는다. 배열과 객체 안의 칸도 적을 수 있다. 같은 플러그인의 다른 도구도 그 이름을 받으면 그 도구에도 적는다. 위험도와 상관없이 적을 수 있고 `identifiers` 와 같은 이름은 적을 수 없다. 이름 형식은 `identifiers` 와 같다. 승인 카드와 Hermes session 의 인자는 가리지 않는다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다([ADR-20261225 / plugin-secret-arguments](docs/adr/ADR-20261225-plugin-secret-arguments.md))
-- **사람이 허용하면 예약 작업에 열어도 되는, 되돌릴 수 있는 쓰기는 `scheduled_write` 를 적는다.** 적지 않으면 닫힌다. 지금은 선언을 읽기만 하고, 선언이 있어도 예약 작업의 쓰기는 거절한다. 칸의 뜻과 조건은 [예약 작업의 쓰기 허용 설계](../docs/features/proactive/scheduled-write-permission/design.md#도구-선언) 가 갖는다
+- **사용자가 예약 작업의 지시로 시키면 묻지 않고 해도 되는, 되돌릴 수 있는 쓰기는 `scheduled_write` 를 적는다.** 적지 않으면 닫힌다. 선언이 있어도 그 발화의 지시가 시킨 도구만 열린다. 칸의 뜻과 조건은 [예약 작업의 쓰기 허용 설계](../docs/features/proactive/scheduled-write-permission/design.md#도구-선언) 가 갖는다
   - `risk` 가 `WRITE` 이고 `outbound` 를 `false` 로 적은 도구에만 적는다. 결제와 주문, 영구 삭제, 다른 사람에게 보내기는 선언할 수 없다. `attended_only`, `secret_arguments` 와 함께 적을 수 없다
-  - 예: `"scheduled_write": {"ask": "메모 {count}개를 휴지통으로 옮기려고 해요", "items": "subjects", "ids": "note_ids", "undone_by": "restore_notes"}`
+  - 예: `"scheduled_write": {"items": "subjects", "ids": "note_ids", "undone_by": "restore_notes"}`
   - 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다
 - **도구 이름은 영어 낱말 둘 이상의 snake_case 로 짓고, `description` 은 도구 이름의 낱말을 담은 영어 요지 한 문장으로 시작한다.** Hermes 의 도구 검색이 한국어를 색인하지 않는다. 다른 플러그인과 같은 도구 이름을 쓰지 않는다. `hermes/tests/connectors/test_connectors_contract.py` 가 본다
 - 필터처럼 다시 만들 수 있는 설정을 지우는 도구는 `WRITE`, `"grant": false`, `"outbound": false` 로 선언하고 `conversation_grant` 는 적지 않는다. 지울 설정을 조회한 뒤 부른다. 승인 카드 없이 실행하고 작업 기록에 남긴다
@@ -378,7 +377,7 @@ CI 의 `hermes` job 과 `scripts/dev/check-local.ts` 가 돌린다. 플러그인
 **올리는 때**: PR 은 버전과 `CHANGELOG.md` 를 고치지 않는다. 설치되는 파일을 바꾸면 아래 "바뀐 점 조각" 하나를 더하고, 버전은 머지 뒤 버전 PR 이 올린다.
 PR 이 버전을 미리 정하면 같은 플러그인을 고친 PR 끼리 버전과 `CHANGELOG.md` 가 계속 충돌했다(사용자 결정 2026-12-09). 계약 변경 조각([`contracts/README.md`](../contracts/README.md))과 같은 방식이다.
 `scripts/checks/check-plugin-versions.ts` 가 PR 의 base 와 비교해 조각이 빠졌거나 버전, `CHANGELOG.md` 를 직접 고친 PR 을 막는다.
-설치되는 파일은 플러그인 폴더의 파일 가운데 `tests/` 아래, `*.test.ts`, 폴더 root 의 `README.md`, `CHANGELOG.md`, `ICON-SOURCE.md`, `.gitignore`, `docs/` 아래가 아닌 것 모두다. 스킬의 `.md` 와 의존성 파일도 든다.
+설치되는 파일은 플러그인 폴더의 파일 가운데 `tests/` 아래, `*.test.ts`, 폴더 root 의 `.md` 와 `.gitignore`, `docs/` 아래가 아닌 것 모두다. 스킬의 `.md` 와 의존성 파일도 든다.
 커리어는 `connectors/career/` 아래 `plugin/` 밖의 파일(`scripts/`, `config/`, `public/`)도 로컬 실행기 묶음에 들어가 같이 본다. 그쪽은 테스트 파일과 `.md` 만 뺀다.
 `package.ts` 같은 여러 플러그인이 함께 쓰는 묶음 도구는 대상이 아니다. base 에 그 플러그인의 버전이나 `CHANGELOG.md` 가 없으면 비교하지 않는다(새 플러그인과 첫 기록). 이때는 PR 이 첫 버전과 첫 항목을 직접 쓴다.
 
@@ -591,12 +590,12 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 
 ### 아이콘과 링크
 
-결정은 [ADR-20261008 / connector-card](docs/adr/ADR-20261008-connector-card.md) 에 있다. 검사 규칙은 그 ADR 의 표와 목록이 갖는다.
+결정은 [ADR-20261008 / connector-card](docs/adr/ADR-20261008-connector-card.md) 에 있다. 검사에 쓰는 값과 정규식은 [`connector_schema.py`](../hermes/plugins/dashboard-profile-api/connector_schema.py) 가 갖는다.
 
 - `icon` 은 `^[A-Za-z0-9_][A-Za-z0-9_./-]{0,127}$` 이고 `..` 조각이 없다. 가리키는 파일은 plugin 안에 있고 그 경로의 어느 조각도 링크가 아니며 32 KiB 이하다
 - 카탈로그는 아이콘 파일의 내용을 `icon: {media_type, data}` 로 싣는다. `media_type` 은 `image/svg+xml` 이나 `image/png` 이고 `data` 는 base64 다. 선언이 없으면 `icon: null` 이다
 - SVG 아이콘은 `xmlns="http://www.w3.org/2000/svg"` 를 선언한다. 없으면 `<img>` 가 아무것도 그리지 않는다. 색은 `currentColor` 가 아닌 고정 색이다. `<img>` 안의 SVG 는 글자색을 물려받지 않는다
-- `link`와 `readme_url`은 각각 500자 이하의 HTTPS·ASCII 주소다. 모양은 ADR의 「링크 모양」을 따른다. 선언이 없으면 각각 `null`이고 주소 하나가 틀려도 다른 링크는 유지한다
+- `link`와 `readme_url`은 각각 500자 이하의 HTTPS·ASCII 주소다. 모양은 같은 파일의 `LINK_RE` 를 따른다. 선언이 없으면 각각 `null`이고 주소 하나가 틀려도 다른 링크는 유지한다
 - 카탈로그는 `readme_url`, `link_kind`를 싣고 Control Plane은 웹에 `readmeUrl`, `linkKind`로 전달한다. 옛 응답에 칸이 없으면 README 주소는 `null`, 종류는 `service`로 읽는다. 로그인 안내 주소 `owner_browser_login_url`과는 다른 칸이다
 - Control Plane 은 같은 규칙으로 다시 검사한다. 어긋나면 그 칸만 `null` 로 두고 경고 로그에 플러그인 번호와 칸 이름만 남긴다. 대시보드는 코드가 정한 사유 글을 더하고, 둘 다 경로와 값은 싣지 않는다
 - 화면은 아이콘을 `<img>`로만 그리고, 없으면 기본 아이콘을 보인다. 목록 카드와 상세 머리는 `link`와 「플러그인 README」를 따로 표시한다. 두 링크는 새 탭으로 열고 `rel="noopener noreferrer"`를 붙이며, 웹에서도 브라우저가 해석할 수 있는 HTTPS 주소인지 검사한다

@@ -75,7 +75,7 @@ public interface TaskRunRepository extends JpaRepository<TaskRun, Long> {
 
     /**
      * {@link #countByOwnerUserIdAndCreatedAtAfterAndStatusNot} 와 같되 그 종류 작업의 발화는 세지 않는다. 아침 브리핑은 하루 발화 수에 들지
-     * 않는다(ADR-20261130 / morning-briefing).
+     * 않는다.
      */
     @Query("select count(r) from TaskRun r where r.ownerUserId = :ownerUserId and r.createdAt > :after and r.status <> :status"
         + " and not exists (select t.id from Task t where t.id = r.taskId and t.kind = :excluded)")

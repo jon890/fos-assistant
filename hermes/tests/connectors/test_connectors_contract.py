@@ -347,7 +347,7 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
                 undeclared = sorted((secret_names & all_args) - set(spec.get("secret_arguments", [])))
                 if undeclared:
                     problems.append("다른 도구가 비밀로 선언한 인자를 secret_arguments 에 적지 않았다: %s %s" % (tool, undeclared))
-                # 이름이 틀리면 카드와 한 일 목록에 대상이 보이지 않고, 되돌린 대상을 다시 쓰는 것을 막지 못한다.
+                # 이름이 틀리면 한 일 목록에 대상이 보이지 않고, 되돌린 대상을 다시 쓰는 것을 막지 못한다.
                 scheduled = spec.get("scheduled_write")
                 if isinstance(scheduled, dict):
                     undone_args = served.get(scheduled.get("undone_by"), (False, set(), set()))[1]
@@ -735,7 +735,7 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
 
     def test_secret_argument_in_the_server_schema_passes(self):
         def mutate(value):
-            for tool in ("search_messages", "create_filter", "apply_labels_to_query"):
+            for tool in ("search_messages", "create_filter", "apply_labels_to_query", "trash_messages_by_query"):
                 value["tools"][tool]["secret_arguments"] = ["query"]
         self.assertEqual(self.broken_copy(self.edit_declaration(mutate)), [])
 
@@ -743,7 +743,7 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
         """예약 작업에 여는 선언의 인자 이름은 그 도구와 되돌리는 도구의 입력 스키마에 있어야 한다."""
         def declare(**changed):
             return self.broken_copy(self.edit_declaration(lambda v: v["tools"]["trash_messages"].update(scheduled_write={
-                "ask": "메일 {count}통을 옮기려고 해요", "items": "subjects", "ids": "message_ids",
+                "items": "subjects", "ids": "message_ids",
                 "undone_by": "restore_messages", **changed})))
         self.assertEqual(declare(), [])
         self.assert_reported(declare(items="titles"), "scheduled_write 에 서버의 입력 스키마에 없는 인자가 있다: trash_messages ['titles']")

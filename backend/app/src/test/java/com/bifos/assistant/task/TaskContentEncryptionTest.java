@@ -2,6 +2,7 @@ package com.bifos.assistant.task;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.task.domain.type.InstructionSource;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -185,7 +186,7 @@ class TaskContentEncryptionTest {
     @Test
     @DisplayName("시작 글은 암호문으로 남고, 화면의 고치기는 그 글을 지우지 않으며, 다른 작업으로 옮긴 암호문은 풀지 못해 없는 글이다")
     void startTextIsSealedAndKept() {
-        Task created = service.createWithStartText(owner, input(TITLE, INSTRUCTION), "평문-표식-6618 정리해 줘").task();
+        Task created = service.createWithStartText(owner, input(TITLE, INSTRUCTION), "평문-표식-6618 정리해 줘", InstructionSource.ASSISTANT).task();
         Long other = service.create(owner, input("평문-표식-6619 둘째", INSTRUCTION)).task().id();
 
         service.update(owner, created.publicId(), input("고친 이름", INSTRUCTION), service.get(owner, created.publicId()).task().contentHash());

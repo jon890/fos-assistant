@@ -5,5 +5,5 @@ export const avatarPack: AvatarPack = {
   name: "jelly",
   label: "젤리",
   description: "살구빛 몸이 말랑말랑 움직여요",
-  order: 1,
+  order: 7,
 };

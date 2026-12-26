@@ -59,7 +59,7 @@ flowchart TD
 - 토큰이나 서명이 틀리면 403 이고 hook 이 막는다. 실행이나 바인딩을 찾지 못해도 줄 없이 막는다.
 - 바인딩이 `READY` 가 아니면 `NOT_READY` 로 막고, 모델에게 주는 글은 반영 예정, 재시작 대기, 그 밖으로 갈린다.
 - Control Plane 이 hook 의 기다리는 시간 안에 답하지 않으면 hook 이 막는다.
-- 사람이 없는 실행에서 `attended_only` 도구는 `ATTENDED_ONLY`, 사람이 시작하지 않은 실행(예약 작업, 브리핑, 비서 제안, 하루 정리와 그 밖의 살펴보기)의 쓰기와 살펴보기 트리에서 승인 방식이 `none` 이 아닌 도구는 `READ_ONLY_RUN` 으로 거절하고 승인 줄을 만들지 않는다. 쓰기를 거절할 때는 카드로 제안하라고 알린다.
+- 사람이 없는 실행에서 `attended_only` 도구는 `ATTENDED_ONLY`, 사람이 시작하지 않은 실행(예약 작업, 브리핑, 비서 제안, 하루 정리와 그 밖의 살펴보기)의 쓰기와 살펴보기 트리에서 승인 방식이 `none` 이 아닌 도구는 `READ_ONLY_RUN` 으로 거절하고 승인 줄을 만들지 않는다. 쓰기를 거절할 때는 카드로 제안하라고 알린다. 예외로, 도는 예약 작업의 루트 실행은 사용자가 정한 지시가 시킨 도구를 부를 때 `scheduled_write` 로 선언한 쓰기를 카드 없이 한다([설계](../../proactive/scheduled-write-permission/design.md#판정)).
 - 승인한 실행의 결과를 모르면(`UNKNOWN`) 다시 실행하지 않고 카드가 "확인했어요" 를 받는다.
 
 ## 요구
@@ -190,7 +190,7 @@ metadata 없는 선언을 읽는 옛 plugin과 옛 Control Plane 응답은 원�
 | `tools.<이름>.payment_context` | 참이면 판정이 허용할 때 그 대화의 마지막 결제 넘기기 맥락을 응답에 싣고 hook 이 인자 `_fos_payment` 로 넣는다. 없으면 거짓이다. `READ` 도구에만 선언한다(아래 「도구 호출 판정」) |
 | `tools.<이름>.control_plane_only` | 참이면 모델의 도구 목록에서 빼고 모델의 직접 호출을 거절한다. Control Plane 의 준비 경로에서는 보호 선언을 확인한 뒤에만 부른다. |
 | `tools.<이름>.pending` | `"replace"` 이면 그 도구의 새 승인 줄이 같은 사용자의 같은 도구에서 답을 기다리는 앞 줄을 닫는다. 값은 `"replace"` 하나이고, 없으면 줄이 저마다 남는다. `approval` 이 `required` 인 도구에만 선언한다(아래 「승인이 필요한 호출」). 이 칸을 모르는 옛 대시보드 plugin 은 그 플러그인을 카탈로그에서 빼므로 대시보드 plugin 을 먼저 배포한다 |
-| `tools.<이름>.scheduled_write` | 사람이 허용하면 예약 작업에 열어도 되는, 되돌릴 수 있는 쓰기라는 선언. 없으면 닫힌다. `WRITE` 이고 `outbound` 를 거짓으로 적은 도구에만 선언한다. 지금 판정은 이 칸을 쓰지 않아 선언해도 예약 작업의 쓰기는 `READ_ONLY_RUN` 으로 거절한다. Control Plane 이 읽을 수 없거나 조건에 맞지 않는 선언이면 플러그인은 두고 그 도구만 닫힌 것으로 읽는다([설계](../../proactive/scheduled-write-permission/design.md#도구-선언)) |
+| `tools.<이름>.scheduled_write` | 사용자가 지시로 시키면 예약 작업이 묻지 않고 해도 되는, 되돌릴 수 있는 쓰기라는 선언. 없으면 닫힌다. `WRITE` 이고 `outbound` 를 거짓으로 적은 도구에만 선언한다. 선언하지 않은 쓰기는 지시가 시켰어도 `READ_ONLY_RUN` 으로 거절한다. Control Plane 이 읽을 수 없거나 조건에 맞지 않는 선언이면 플러그인은 두고 그 도구만 닫힌 것으로 읽는다([설계](../../proactive/scheduled-write-permission/design.md#도구-선언)) |
 | `default_tool_policy` | `tools` 에 없는 도구의 처리. `deny`(없을 때의 기본값)나 `ask` 만 받는다. 아래 「일부 도구만 선언하기」 |
 
 | 위험도 | 뜻 | 기본 `approval` | 하한 |
@@ -468,7 +468,7 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 - 상시 허락 목록은 지금 선언이 상시 허락을 닫은 도구의 줄을 내지 않는다. 판정이 그 줄을 보지 않아 효력이 없기 때문이다. 그런 줄은 주기 정리가 거두고, 거둔 줄은 선언이 다시 열려도 되살아나지 않는다. 카탈로그를 읽지 못한 플러그인의 줄은 두고 본다
 - 다른 사용자의 줄은 `CONNECTOR_ACTION_NOT_FOUND` 다. 관리자도 같다
 - 대화의 승인 줄 목록과 그 줄의 승인, 거절 응답에서 원고 저장 job 이 연결된 줄은 `contentDraft` 요약을 넣는다. 일반 줄은 null 이다. 화면이 응답으로 자기 줄을 바꿔도 원고 카드로 남게 하기 위해서다. 요약의 칸과 화면 동작은 [원고 MCP 도구와 화면 연결](../../chat/content-draft/flow.md#mcp-도구와-화면-연결) 이 갖는다
-- 공개 승인 API 는 Control Plane 동작의 줄(`connector_id` 가 `fos-assistant` 이고 도구 이름과 등록 이름이 맞는 줄, `ControlPlaneActions.owns`)을 가장 먼저 `ControlPlaneApprovals` 로 보낸다. 커넥터 실행 없이 그 동작(범용 "내 브라우저" 의 화면 조작)을 한 번 하고, 허락 입력은 `VALIDATION_FAILED` 다. 카드 제목과 인자 이름표는 `ControlPlaneActions` 의 정책이다. 예약 작업 지우기와 연결 붙이기는 이제 카드 없이 하고 지난 줄만 이 정책으로 보인다([ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md))
+- 공개 승인 API 는 Control Plane 동작의 줄(`connector_id` 가 `fos-assistant` 이고 도구 이름과 등록 이름이 맞는 줄, `ControlPlaneActions.owns`)을 가장 먼저 `ControlPlaneApprovals` 로 보낸다. 커넥터 실행 없이 그 동작(범용 "내 브라우저" 의 화면 조작)을 한 번 하고, 허락 입력은 `VALIDATION_FAILED` 다. 카드 제목과 인자 이름표는 `ControlPlaneActions` 의 정책이다. 예약 작업 지우기와 연결 붙이기는 이제 카드 없이 하고 지난 줄만 이 정책으로 보인다([돈이 나가는 일만 승인하는 규칙](README.md#돈이-나가는-일만-승인한다))
 - 공개 승인 API 는 저장 위험도가 `FINANCIAL` 인 줄을 금융 승인(`ConnectorFinancialApproval`)으로 보낸다. 주인이 아니면 없는 줄과 같은 응답을 먼저 내고, 주인이면 상시 허락이나 대화 허락을 보낸 요청을 `VALIDATION_FAILED` 로 거절한다. 그 뒤 금융 승인이 저장한 snapshot 을 다시 검증한다
 - 금융 줄의 응답은 `financial` 요약(계좌 순번, 동작, 종목, 방향, 수량이나 금액, 가격, 통화, 주문 유형, 정규화)을 싣는다. 계좌 순번은 저장 scope 의 값이다. 저장한 내용을 열지 못하면 `available` 이 거짓이고 화면은 승인 단추를 그리지 않는다. 금융 줄이 아니면 null 이다. 금융 줄은 묶지 않고 「모두 승인」 에 넣지 않는다
 - 부른 쪽은 이미 처리된 요청(409 `CONNECTOR_ACTION_NOT_PENDING`)과 승인했지만 실행하지 않은 요청(200 과 끝난 줄의 `status`)을 구분한다
@@ -947,7 +947,7 @@ RF-23 만 출처가 플러그인이 아니라 사용자의 "내 파일" 글이�
 | --- | --- | --- | --- | --- | --- |
 | RF-01 | READ 결과가 모델 문맥으로 | 허용 | `WRAPPED_CONTEXT` | `fos-ctx` `transform_tool_result` | `test_read_data_flow` `test_read_result_reaches_model_inside_external_data`, `test_fos_ctx` `TransformToolResultTest` |
 | RF-02 | 최종 답과 대화 기록으로 | 허용 | `SAME_OWNER_SINK` | 대화 주인 확인 | 별도 시험 없음. 대화 읽기 권한 시험이 본다 |
-| RF-03 | 같은 플러그인의 밖으로 나가는 쓰기로 (메일 보내기, 답장) | 허용. 사람이 연 대화에서는 승인 카드 없이 나간다. 사람이 시작하지 않은 실행에서는 거절한다. 사용자가 단추로 연 살펴보기에서는 승인을 선언한 도구를 거절한다 | `ALLOWED` | Control Plane 판정. `outbound` 와 `"grant": false` 선언은 판정을 바꾸지 않는다([ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md)) | `ToolPolicyDecisionTest`, `test_read_data_flow` `test_writes_carrying_read_body_are_left_to_control_plane` |
+| RF-03 | 같은 플러그인의 밖으로 나가는 쓰기로 (메일 보내기, 답장) | 허용. 사람이 연 대화에서는 승인 카드 없이 나간다. 사람이 시작하지 않은 실행에서는 거절한다. 사용자가 단추로 연 살펴보기에서는 승인을 선언한 도구를 거절한다 | `ALLOWED` | Control Plane 판정. `outbound` 와 `"grant": false` 선언은 판정을 바꾸지 않는다([돈이 나가는 일만 승인하는 규칙](README.md#돈이-나가는-일만-승인한다)) | `ToolPolicyDecisionTest`, `test_read_data_flow` `test_writes_carrying_read_body_are_left_to_control_plane` |
 | RF-04 | 다른 플러그인의 쓰기로 (이슈 등록, 블로그 임시저장, 메일 초안) | 허용. 조건은 RF-03 과 같다. 상시 허락과 대화 허락이 있는지 보지 않는다 | `ALLOWED` | Control Plane 판정 | `ToolPolicyDecisionTest`, `test_read_data_flow` `test_writes_carrying_read_body_are_left_to_control_plane` |
 | RF-05 | 선언하지 않은 도구로 | 표준 플러그인의 도구는 쓰기로 보고 RF-04 처럼 허용한다. 도구를 선언하는 플러그인의 선언 밖 도구는 거절한다 | `ALLOWED`, `UNDECLARED` | Control Plane 판정 | `ToolPolicyDecisionTest` |
 | RF-06 | `FINANCIAL`, `PURCHASE` 도구로 | 직접 호출은 거절. 준비 도구가 만든 승인 카드를 사람이 한 건씩 승인해야 실행한다. `DESTRUCTIVE` 도구는 RF-03 과 같다 | `RISK_NOT_OPEN` | Control Plane 판정. 설치가 모델에게서 뺀다 | `ToolPolicyDecisionTest` |
@@ -969,7 +969,7 @@ RF-23 만 출처가 플러그인이 아니라 사용자의 "내 파일" 글이�
 | RF-21 | 그 밖의 주인 등급 도구로 (`vision`) | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. `vision_analyze`는 모델이 준 HTTP(S) 주소를 Hermes에서 내려받는다. 주소 안전성과 사이트 정책 검사는 READ 본문 반출을 판정하지 않으므로 RF-09와 같은 길이다 | Hermes v1.0.8 소스 확인(2026-12-24). 아래 근거를 본다 |
 | RF-22 | 그 밖의 관리자 등급 도구로 (`tts`, `image_gen`, `video_gen`, `discord`, `homeassistant`, `spotify`, `computer_use`, `cronjob`, `session_search`) | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 관리자가 켠다. `cronjob` 은 글을 Hermes 예약 작업에 오래 남기고 그 작업은 local 로 돈다(RC-02) | 해당 없음 |
 | RF-23 | "내 파일" 의 글(`file_space_read` 결과)이 읽은 실행의 셸, `web`, `browser` 로. 비서 본인, 비서가 일을 맡긴 에이전트, 사람이 없는 예약 작업과 먼저 살펴보기가 모두 같다 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 읽기는 요청자 혼자 쓰는 에이전트에서만 되고 글은 바깥 글로 감싼다. 그 뒤의 흐름은 RF-08, RF-09, RF-10 과 같다. 맡은 에이전트와 사람이 없는 실행의 읽기를 막지 않고 감수한다(["내 파일" 읽기의 정한 규칙](../../agent/file-space-read/README.md#정한-규칙)). 도구 판정은 `McpFileSpaceRead` 가 갖고 `McpFileSpaceReadToolTest` 가 본다 | RF-08, RF-09 의 `test_shell_web_and_browser_calls_are_not_inspected` 가 본다. 판정이 출처를 보지 않는다 |
-| RF-24 | 바깥 글을 읽은 대화의 사람 메시지 실행에서 `follow_up_done` 으로 | 사용자 승인 | `PER_CALL_APPROVAL` | Control Plane. 모델이 옮긴 사용자의 말이 이번 메시지의 직접 쓴 글에 그대로 있으면 바로 끝낸다(사용자 결정 2026-12-26). 아니면 서버는 할 일을 바꾸지 않고 확인 카드 사건 한 줄만 남기고, 사람이 카드에서 누른 할 일 끝냄 요청이 끝낸다. 남는 위험: 서버는 옮긴 말의 뜻을 보지 않고, 입력창에 짧게 붙여 넣은 글을 직접 쓴 글과 나누지 못한다. 범위는 RF-14 와 같다([확인 카드 설계](../../proactive/follow-up-confirm-card/design.md) 의 "실행 나누기", 2026-12-10) | `McpFollowUpDirectToolTest` 의 `confirmsInsteadOfFinishingAfterOutsideText`, `finishesByOwnWordsAfterOutsideText`, `confirmsWhenQuoteIsNotInMessage` |
+| RF-24 | 바깥 글을 읽은 대화의 사람 메시지 실행에서 `follow_up_done` 으로 | 사용자 승인 | `PER_CALL_APPROVAL` | Control Plane. 모델이 옮긴 사용자의 말이 이번 메시지의 직접 쓴 글에 그대로 있거나, 사용자가 시작을 눌렀거나 대화에서 부탁해 비서가 시작한 할 일이면 바로 끝낸다(사용자 결정 2026-12-26). 아니면 서버는 할 일을 바꾸지 않고 확인 카드 사건 한 줄만 남기고, 사람이 카드에서 누른 할 일 끝냄 요청이 끝낸다. 남는 위험: 바깥 글에 속은 모델이 비서가 시작한 할 일을 덜 마치고 끝낼 수 있다. 서버는 옮긴 말의 뜻을 보지 않고, 입력창에 짧게 붙여 넣은 글을 직접 쓴 글과 나누지 못한다. 범위는 RF-14 와 같다([확인 카드 설계](../../proactive/follow-up-confirm-card/design.md) 의 "실행 나누기", 2026-12-10) | `McpFollowUpDirectToolTest` 의 `confirmsInsteadOfFinishingAfterOutsideText`, `finishesByOwnWordsAfterOutsideText`, `confirmsWhenQuoteIsNotInMessage`, `finishesWorkStartedInChatAfterWebRead`, `finishesPressedWorkAfterWebRead` |
 
 RF-21의 근거는 Hermes v1.0.8의 소스다.
 [`vision_tools.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/vision_tools.py)의 `_handle_vision_analyze`가 `image_url`을 넘기면 [`image_source.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/image_source.py)의 `resolve_image_source`가 HTTP(S) 입력을 주소 검사 뒤 HTTP GET으로 내려받는다.

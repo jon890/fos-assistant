@@ -10,6 +10,7 @@ import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.connector.payment.domain.PaymentSites;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.payment.domain.PaymentRoot;
+import com.bifos.assistant.connector.payment.domain.PaymentSettlement;
 import com.bifos.assistant.connector.payment.domain.ChoicePayment;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
@@ -73,6 +74,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -860,11 +862,18 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return FinishResult.CHECKING;
             }
             PaymentFlow switched = flow.finishedWhileChecking();
+            Instant waited = first.paymentWaitSince();
             if (switched != flow) {
                 seal(first, switched, now);
             }
-            // 카드를 열 때 시작한 판단이 아직 돌면 그 판단이 이 마침을 처리한다. 그때까지 자리를 지킨다
-            after[0] = () -> judging[0] = held.filter(seat -> judgeSeats.join(handoff.paymentRootId(), seat)).isPresent();
+            boolean reading = flow.phase() == PaymentPhase.LOOKUP && flow.lookup() != null && flow.lookup().entry() == PaymentEntry.OPEN;
+            after[0] = () -> {
+                // 카드를 열 때 시작한 판단이 아직 돌면 그 판단이 이 마침을 처리한다. 그때까지 자리를 지킨다
+                judging[0] = held.filter(seat -> judgeSeats.join(handoff.paymentRootId(), seat)).isPresent();
+                if (reading) {
+                    continuations.finishedWhileReading(handoff.paymentRootId(), waited);
+                }
+            };
             return FinishResult.CHECKING;
         }));
         if (after[0] != null) {
@@ -1094,8 +1103,9 @@ public class PaymentFlows implements PaymentFlowHooks {
             }
             log.info("결제 내역 대조 userId={} rootId={} result={} judged={} verdict={} limited={}", userId, target.rootId(), result,
                 target.settled() == null, verdict.result(), limited);
-            String text = lookupId == null ? searchAgain(locked, result, now)
-                : lookedUp(locked, result, target.sites().paidAttempt(result, verdict.matchedOrder(), verdict.matchedSite()), now, after);
+            var line = verdict.line(target.report());
+            String text = lookupId == null ? searchAgain(locked, result, line, now)
+                : lookedUp(locked, result, line, target.sites().paidAttempt(result, verdict.matchedOrder(), verdict.matchedSite()), now, after);
             if (limited) {
                 return text + "\n" + REPORT_OVER_APPROVED;
             }
@@ -1131,7 +1141,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             .map(flow -> switch (flow.phase()) {
                 case DONE -> " 이 결제는 이미 완료로 확인됐다.";
                 case PAYMENT_CONFIRMED -> " 이 결제는 이미 완료로 확인됐고 주문 상세만 확인하지 못했다.";
-                case UNKNOWN -> " 이 결제는 결과를 확인하지 못한 채 닫혔다. " + PaymentContinuations.UNKNOWN_RULE;
+                case UNKNOWN -> " " + flow.submitCountFact() + "이 결제는 결과를 확인하지 못한 채 닫혔다. " + PaymentContinuations.UNKNOWN_RULE;
                 default -> "";
             }).orElse("");
     }
@@ -1179,13 +1189,13 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return REPORT_RESUME_UNCLEAR;
             }
             close(locked, false, now);
-            return REPORT_UNKNOWN;
+            return flow.submitCountFact() + REPORT_UNKNOWN;
         }
         Instant deadline = handedAt(first.id(), flow).map(at -> at.plus(properties.resubmitWithin())).orElse(null);
         if (lookup.entry() == PaymentEntry.OPEN && answeredAttempt(first.id(), flow)) {
             // 사람이 응답한 뒤 같은 시도의 인증 화면이 또 떴다. 새 화면이 만료됐어도 앞선 응답을 따라 다시 보내지 않고, 30분이 지났어도 새 선택을 저절로 띄우지 않는다
             close(locked, false, now);
-            return REPORT_UNKNOWN;
+            return flow.submitCountFact() + REPORT_UNKNOWN;
         }
         boolean retry = lookup.entry() == PaymentEntry.OPEN && lookup.withinResubmit() && deadline != null && now.isBefore(deadline)
             && !sheetHanded(locked);
@@ -1285,18 +1295,19 @@ public class PaymentFlows implements PaymentFlowHooks {
     /**
      * 기다리던 내역 읽기의 결과를 들어온 길대로 적는다.
      *
+     * @param line 내역에서 이 주문으로 고른 줄. 고르지 않았으면 null
      * @param paidAttempt 내역에서 찾은 결제를 낸 시도의 자리. 찾지 못했거나 가릴 수 없으면 빈 값
      */
-    private String lookedUp(PaymentRoot locked, PaymentOrderMatch.Result result, Optional<Integer> paidAttempt, Instant now, Runnable[] after) {
+    private String lookedUp(PaymentRoot locked, PaymentOrderMatch.Result result, PaymentOrderReport.Line line, Optional<Integer> paidAttempt, Instant now, Runnable[] after) {
         PaymentFlow flow = locked.flow();
         Long rootId = locked.first().id();
         if (result == PaymentOrderMatch.Result.FOUND) {
-            close(locked, true, now);
+            close(locked, PaymentPhase.DONE, settlement(locked, line), now);
             choicePaid(locked, paidAttempt);
             return REPORT_DONE;
         }
         if (result == PaymentOrderMatch.Result.PAYMENT_FOUND) {
-            close(locked, PaymentPhase.PAYMENT_CONFIRMED, now);
+            close(locked, PaymentPhase.PAYMENT_CONFIRMED, settlement(locked, line), now);
             choicePaid(locked, paidAttempt);
             return REPORT_PAYMENT_CONFIRMED;
         }
@@ -1305,7 +1316,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         }
         PaymentEntry entry = flow.lookup().entry();
         if (entry == PaymentEntry.RESUME) {
-            return resumedLookedUp(locked, result, now);
+            return resumedLookedUp(locked, result, line, now);
         }
         if (entry != PaymentEntry.OPEN) {
             // 마침 단추 뒤다. 사람이 결제를 마쳤다고 했으니 다시 누르거나 다시 열지 않는다(스펙 DECISION4)
@@ -1354,10 +1365,10 @@ public class PaymentFlows implements PaymentFlowHooks {
      * 할 일의 "지금 하기" 로 시작한 내역 읽기의 결과다(스펙 REQ8). 있음이면 완료로 닫고 할 일도 끝낸다. 애매하거나 읽지 못하면 새 승인 카드를 띄우지 않고 할 일로
      * 돌려 둔다. 없음이면 인증 묶음은 같은 승인으로 다시 누르지 않고 새 승인 카드부터, 주문서 묶음은 다시 열기 한 번을 새로 세어 주문서를 다시 맞춘다.
      */
-    private String resumedLookedUp(PaymentRoot locked, PaymentOrderMatch.Result result, Instant now) {
+    private String resumedLookedUp(PaymentRoot locked, PaymentOrderMatch.Result result, PaymentOrderReport.Line line, Instant now) {
         PaymentFlow flow = locked.flow();
         if (result == PaymentOrderMatch.Result.FOUND) {
-            close(locked, true, now);
+            close(locked, PaymentPhase.DONE, settlement(locked, line), now);
             return REPORT_DONE;
         }
         if (result != PaymentOrderMatch.Result.NONE) {
@@ -1376,9 +1387,9 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /** 대화의 "다시 찾기" 결과다. 결과 모름 묶음은 없음일 때만 새 승인 카드로 가고 그 밖은 그대로 둔다. */
-    private String searchAgain(PaymentRoot locked, PaymentOrderMatch.Result result, Instant now) {
+    private String searchAgain(PaymentRoot locked, PaymentOrderMatch.Result result, PaymentOrderReport.Line line, Instant now) {
         if (result == PaymentOrderMatch.Result.FOUND) {
-            close(locked, true, now);
+            close(locked, PaymentPhase.DONE, settlement(locked, line), now);
             return REPORT_DONE;
         }
         if (result == PaymentOrderMatch.Result.NONE) {
@@ -1387,7 +1398,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             seal(locked.first(), next, now);
             return PaymentContinuations.instruction(next, serviceTime.zone());
         }
-        return REPORT_UNKNOWN;
+        return locked.flow().submitCountFact() + REPORT_UNKNOWN;
     }
 
 
@@ -1849,11 +1860,61 @@ public class PaymentFlows implements PaymentFlowHooks {
      * 줄을 남긴다.
      */
     void close(PaymentRoot locked, boolean done, Instant now) {
-        close(locked, done ? PaymentPhase.DONE : PaymentPhase.UNKNOWN, now);
+        close(locked, done ? PaymentPhase.DONE : PaymentPhase.UNKNOWN, done ? settlement(locked, null) : null, now);
     }
 
 
-    private void close(PaymentRoot locked, PaymentPhase phase, Instant now) {
+    /** 결제 전 내역 확인에서 이미 들어간 주문을 찾아 완료로 닫는다. */
+    void closeFound(PaymentRoot locked, PaymentSettlement settlement, Instant now) {
+        close(locked, PaymentPhase.DONE, settlement, now);
+    }
+
+
+    /**
+     * 완료로 확인한 결제를 누가 냈는지 서버의 기록으로만 정한다. 주문서 묶음은 사람이 넘겨받은 화면이고 서버와 비서가 결제 단추를 누르지 않는다. 인증 묶음은 사람이 승인한 결제를
+     * 제출해야 생긴다. 마지막 선택은 비서가 제출한 뒤에 사람도 다른 화면을 넘겨받았으면 그 화면에서 냈을 수 있어, 주문 시각이 그 사이가 아닐 때만 비서가 냈다고 본다.
+     *
+     * @param line 내역에서 이 주문으로 고른 줄. 내역으로 확인하지 않았으면 null
+     */
+    private PaymentSettlement settlement(PaymentRoot locked, PaymentOrderReport.Line line) {
+        var flow = locked.flow();
+        Long amount = line == null ? null : line.amountKrw();
+        return switch (flow.kind()) {
+            case ORDER_SHEET -> new PaymentSettlement(line != null && line.orderedAt() != null && line.orderedAt().isBefore(flow.orderSince().truncatedTo(ChronoUnit.MINUTES))
+                ? PaymentSettlement.Payer.UNKNOWN : PaymentSettlement.Payer.PERSON, false, amount);
+            case AUTH -> new PaymentSettlement(PaymentSettlement.Payer.ASSISTANT, true, amount);
+            case LAST_CHOICE -> new PaymentSettlement(paidByAssistant(locked, line == null ? null : line.orderedAt()) ? PaymentSettlement.Payer.ASSISTANT
+                : PaymentSettlement.Payer.UNKNOWN, true, amount);
+        };
+    }
+
+
+    private boolean paidByAssistant(PaymentRoot locked, Instant orderedAt) {
+        var flow = locked.flow();
+        Long userId = locked.first().userId();
+        // 내역의 시각은 분까지만 보일 수 있다
+        Instant sentAt = flow.choice().attempts().getFirst().sentAt().truncatedTo(ChronoUnit.MINUTES);
+        if (orderedAt != null && orderedAt.isBefore(sentAt)) {
+            return false;
+        }
+        var choice = choices.choice(userId, flow.choice().current().offerId()).orElse(null);
+        if (choice == null) {
+            return false;
+        }
+        return handedScreens(userId, flow.scope(), choice).filter(screen -> screen.returnedAt() == null || !screen.returnedAt().isBefore(sentAt))
+            .allMatch(screen -> orderedAt != null && !screen.covers(orderedAt));
+    }
+
+
+    /** 그 구매에서 사람에게 넘긴 주문서와 일반 카드다. 이 결제의 인증 카드는 세지 않는다. */
+    Stream<HandedScreen> handedScreens(Long userId, PaymentFlow.Scope scope, LastChoice choice) {
+        var plain = actions.findPlainHandoffs(userId, scope.subtaskId(), tabsOf(choice)).stream()
+            .map(row -> new HandedScreen(row.handoff().at(), row.handoff().closedAt(), false));
+        return Stream.concat(plain, sheets(userId, scope, choice).stream());
+    }
+
+
+    private void close(PaymentRoot locked, PaymentPhase phase, PaymentSettlement settlement, Instant now) {
         boolean done = phase != PaymentPhase.UNKNOWN;
         PaymentFlow flow = locked.flow();
         Long rootId = locked.first().id();
@@ -1870,6 +1931,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             followUps.closeDone(flow.followUpId(), now);
             closed = closed.withFollowUp(null);
         }
+        closed = closed.settled(settlement);
         seal(first, closed, now);
         if (flow.kind() == PaymentKind.AUTH && flow.attemptActionId() != null) {
             actions.findByIdForUpdate(flow.attemptActionId()).ifPresent(approval -> payments.settleAuthentication(approval, done, now));

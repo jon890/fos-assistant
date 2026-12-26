@@ -39,7 +39,7 @@ public class UsageBreakdownAdminController {
      *
      * <p>자기 것만 낸다. 여러 사용자를 가로질러 보는 것은 admin 화면이 맡는다.
      *
-     * <p>응답 전체가 내부 값이라 {@code MEMBER} 역할은 {@code FORBIDDEN} 을 받는다(ADR-063).
+     * <p>응답 전체가 내부 값이라 {@code MEMBER} 역할은 {@code FORBIDDEN} 을 받는다.
      *
      * @param axis {@code agent}, {@code model}, {@code day}, {@code fingerprint} 중 하나
      * @param month {@code 2026-09} 형태의 대상 달. 없으면 이번 달

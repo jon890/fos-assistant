@@ -36,5 +36,7 @@ Hermes 를 HTTP 로만 부르므로 profile 만들기는 할 수 없는 일로 �
 ---
 
 - 날짜: 2026-09-21
-- 관련 코드: `backend/user/src/main/java/com/bifos/assistant/user/application/PersonRegistrar.java`, `backend/core/src/main/java/com/bifos/assistant/agent/application/FirstAgentCreator.java`
+- 관련 코드
+  - 관리자가 더할 때: `backend/user/src/main/java/com/bifos/assistant/user/application/PersonRegistrar.java`
+  - 첫 로그인 때: `backend/core/src/main/java/com/bifos/assistant/agent/application/FirstAgentCreator.java`
 - 관련 문서: [사용자와 로그인](../../../docs/features/platform/users/flow.md), [Hermes 의 profile 만들기](../../../hermes/docs/contract/profile-provisioning.md)
