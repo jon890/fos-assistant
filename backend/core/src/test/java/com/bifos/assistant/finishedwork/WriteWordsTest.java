@@ -54,6 +54,13 @@ class WriteWordsTest {
 
 
     @Test
+    @DisplayName("비서의 제안으로 시작한 부탁은 머리와 근거를 빼고 목표 글부터 보인다")
+    void askSummarySkipsSuggestionHead() {
+        assertThat(AskSummary.of(List.of("비서의 제안\n교환 기한이 금요일이에요\n\n교환 방법을 확인해 줘"))).isEqualTo("교환 방법을 확인해 줘");
+    }
+
+
+    @Test
     @DisplayName("동작 이름은 요약에서 대상과 했다를 뺀 말이고, 띄어 쓴 옛 요약도 읽으며 꼴이 다르면 남은 말 그대로다")
     void writeAction() {
         assertThat(WriteAction.of("가계부", "가계부에서 지출 기록 수정을 했다")).isEqualTo("지출 기록 수정");

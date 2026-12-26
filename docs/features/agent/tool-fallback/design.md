@@ -30,7 +30,7 @@
 | `mcp` | Control Plane MCP 도구의 실패 결과. 도구 결과는 `McpToolService.result`, 인자 오류는 `mcp.presentation` 의 `McpRpc` 가 만든다 |
 | `connector.approval`, `mcp.presentation`, `orchestration` | 플러그인 도구 호출을 막는 판정 글(`ConnectorPolicyService`, `ConnectorApprovalReply`, `ConnectorFinancialIntake`, `ConnectorFinancialProducer`, `ToolGuardController`, `EventToolGuard`). fos-ctx 가 그 글을 그대로 모델에게 돌려주므로 REQ3 의 대상이다 |
 | `hermes/plugins/fos-ctx` | fos-ctx 가 직접 쓰는 실패 글과 Control Plane 판정 글의 전달. 글의 끝 줄은 `next_step.py` 가 만든다 |
-| `chat.artifact.infra` | PR2. 링크 사진의 후보 찾기(`LinkPageParts`)와 받기(`LinkImageFetcher`). 대화에 있는 주소인지 보는 판정(`LinkImageService`)은 그대로다 |
+| `shared.net`, `chat.artifact.infra` | PR2. 링크 사진의 후보 찾기(`LinkPageParts`)와 받기(`LinkImageFetcher`). 대화에 있는 주소인지 보는 판정(`LinkImageService`)은 그대로다 |
 
 플러그인 서버가 낸 오류와 승인한 실행의 복구 안내(`ConnectorActionResultSource`, [ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md))는 바꾸지 않는다(스펙 DECISION3).
 Hermes 내장 도구의 실패 글도 바꾸지 않는다. Hermes core 를 고치지 않는다.
@@ -111,19 +111,19 @@ Control Plane 판정 글은 Control Plane 이 이미 끝 줄을 붙여 보내므
 
 ### 링크 사진 후보(PR2)
 
-`LinkPageParts.previewImage(String)` 을 `previewImages(String)` 로 바꿔 순서 있는 후보 목록을 돌려준다.
+`LinkPageParts.previewImages(String)` 가 순서 있는 후보 목록을 돌려준다. meta 이름마다 첫 값 하나와 사진이 있는 첫 상품의 사진 하나만 고르므로 후보는 많아야 넷이다.
 
 | 차례 | 후보 | 읽는 법 |
 | --- | --- | --- |
 | 1 | `og:image`, `og:image:secure_url` | 지금 meta 훑기 그대로 |
-| 2 | `twitter:image` | 같은 훑기. 지금은 앞 순위가 있으면 버리던 것을 목록에 남긴다 |
-| 3 | JSON-LD `Product.image` | `<script type="application/ld+json">` 의 JSON 에서 `@type` 이 `Product` 인 객체(맨 위, 배열, `@graph` 안)의 `image`. 글이면 그대로, 배열이면 첫 항목, 객체면 `url`. 읽기 상한은 지금 페이지 상한(`maxPageBytes`) 안이고 JSON 읽기 실패는 그 후보만 버린다 |
+| 2 | `twitter:image` | 같은 훑기. 앞 순위가 있어도 목록에 남긴다 |
+| 3 | JSON-LD `Product.image` | `<script type="application/ld+json">` 의 JSON 에서 `@type` 이 `Product` 인 객체(맨 위, 배열, `@graph` 안)의 `image`. 글이면 그대로, 배열이면 첫 항목, 객체면 `contentUrl`, 없으면 `url`. `@type` 은 `https://schema.org/Product` 꼴도 받는다. 읽기 상한은 지금 페이지 상한(`maxPageBytes`) 안이고 JSON 읽기 실패는 그 후보만 버린다 |
 
 같은 주소는 한 번만 넣는다. 목록이 비면 지금처럼 `no_preview` 로 끝난다.
-`fetchLink` 는 후보마다 `follow` 로 받고 사진인지 본다. 사진이 아니거나, 크기 상한을 넘거나, 그 후보의 주소가 내부망·금지 목록으로 막히면 다음 후보로 간다. 넘기기 횟수는 링크 하나의 모든 요청이 함께 세는 지금 규칙 그대로다. 넘기기 횟수를 넘었거나(`too_many_redirects`) 금지 목록이 비었으면(`no_blocklist`) 남은 후보도 모두 막히므로 바로 멈춘다. 전체 제한 시간은 지금처럼 `fetch` 의 `totalTimeout` 이 건다.
+`fetchLink` 는 후보마다 `follow` 로 받고 사진인지 본다. 사진이 아니거나, 크기 상한을 넘거나, 열리지 않거나(403, 연결 실패), 그 후보의 주소가 내부망·금지 목록으로 막히면 다음 후보로 간다. 넘기기 횟수는 링크 하나의 모든 요청이 함께 세고, 실패한 후보가 따라간 횟수도 넣는다. 넘기기 횟수를 넘었거나(`too_many_redirects`) 금지 목록이 비었으면(`no_blocklist`) 남은 후보도 모두 막히므로 바로 멈춘다. 전체 제한 시간은 지금처럼 `fetch` 의 `totalTimeout` 이 걸고, 지나면 남은 후보를 보지 않는다.
 모든 후보가 안 되면 스펙 DECISION7 대로 `NO_IMAGE` 로 끝난다. 바로 멈춘 경우는 지금의 까닭(`BLOCKED`)을 그대로 쓴다.
 
-받은 사진에는 어느 후보였는지(`og`, `twitter`, `json-ld`)를 붙인다. 받기 응답이 이미 받은 주소를 `X-Image-Source-Link` 머리로 돌려주므로, 같은 방식으로 후보 이름 머리 하나를 더한다. fos-ctx 는 그 이름이 `og` 가 아니면 `image_generate` 결과 끝에 「대표 사진 대신 페이지의 다른 사진(<후보>)을 썼다. 답에 한 줄 알린다」 를 덧붙인다(스펙 REQ5, DECISION11). 머리가 없는 옛 Control Plane 이면 덧붙이지 않는다.
+**이 문단은 아직 구현하지 않았다.** 받은 사진에는 어느 후보였는지(`og`, `twitter`, `json-ld`)를 붙인다. 받기 응답이 이미 받은 주소를 `X-Image-Source-Link` 머리로 돌려주므로, 같은 방식으로 후보 이름 머리 하나를 더한다. fos-ctx 는 그 이름이 `og` 가 아니면 `image_generate` 결과 끝에 「대표 사진 대신 페이지의 다른 사진(<후보>)을 썼다. 답에 한 줄 알린다」 를 덧붙인다(스펙 REQ5, DECISION11). 머리가 없는 옛 Control Plane 이면 덧붙이지 않는다.
 
 ## 실패와 일관성
 
