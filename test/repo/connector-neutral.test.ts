@@ -82,7 +82,7 @@ export function findForbidden(
       return false;
     const content = withoutPushHosts(file, read(file));
     const text = (
-      /^backend\/core\/src\/main\/resources\/quality\/bundles\/[^/]+\.json$/.test(
+      /^backend\/quality\/src\/main\/resources\/quality\/bundles\/[^/]+\.json$/.test(
         file,
       )
         ? productionContent(content)

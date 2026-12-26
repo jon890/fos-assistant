@@ -430,7 +430,7 @@ function codeIndex(): CodeIndex {
       ]);
     }
     if (
-      /^backend\/(?:shared|crypto|user|core|admin|app)\/src\/main\//.test(file)
+      /^backend\/(?:shared|user|core|quality|admin|app)\/src\/main\//.test(file)
     ) {
       backend.push(text);
       if (isJava) {
