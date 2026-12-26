@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -78,12 +79,18 @@ class LoginWaysAnswerTest {
 
 
     @Test
-    @DisplayName("결제 화면이거나 결제 화면인지 답하지 않았으면 방법과 코드를 합치지 않는다")
-    void paymentScreenKeepsBase() {
-        JsonNode base = json("{'login': true, 'stage': 'approval', 'auto': 3}");
+    @DisplayName("단계의 답이나 방법의 답 가운데 하나라도 결제 화면이라고 하거나 방법의 답에 결제 화면인지가 없으면, 합친 답도 결제 화면이고 스스로 누를 단추와 코드가 없다")
+    void paymentInEitherAnswerPressesNothing() {
+        String press = "{'login': true, 'stage': 'credentials', 'buttons': [{'n': 3, 'use': 'continue'}], 'auto': 3, 'keep': 4%s}";
+        String clear = "{'paymentScreen': false, 'ways': [], " + CODE + "}";
 
-        assertThat(LoginWaysAnswer.merge(base, json("{'paymentScreen': true, " + CODE + "}"))).isEqualTo(base);
-        assertThat(LoginWaysAnswer.merge(base, json("{" + CODE + "}"))).isEqualTo(base);
+        for (JsonNode merged : List.of(merge(press.formatted(""), clear.replace("false, 'ways'", "true, 'ways'")), merge(press.formatted(""), "{" + CODE + "}"),
+            merge(press.formatted(", 'paymentScreen': true"), clear))) {
+            assertThat(merged.path("paymentScreen").asBoolean()).isTrue();
+            assertThat(merged.path("auto").isNull()).isTrue();
+            assertThat(merged.path("keep").isNull()).isTrue();
+            assertThat(merged.has("appCode")).isFalse();
+        }
     }
 
 

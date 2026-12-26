@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -32,6 +33,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -93,6 +96,8 @@ public class LoginJudge {
     private final BackgroundTasks tasks;
     /** 저장한 로그인을 확인하며 받은 답이다. 이어서 뜨는 카드가 같은 화면을 다시 묻지 않게 한 번 넘긴다. */
     private final JudgeHandover handover = new JudgeHandover();
+    /** 단계와 방법을 함께 물을 때 판단 하나가 쓰는 시간의 상한이다. 카드를 기다리는 쪽은 판단 하나를 30초로 센다. 테스트가 줄인다. */
+    Duration limit = Duration.ofSeconds(30);
 
 
     /**
@@ -103,13 +108,23 @@ public class LoginJudge {
      * @return 확인을 지난 판단. origin 실행이 없거나, 실행이 실패했거나, 답이 확인을 지나지 못하면 빈 값이다
      */
     public Optional<LoginJudgment> judge(LoginJudgeAsk ask, LoginScreenDigest digest) {
+        return judge(ask, digest, () -> false);
+    }
+
+
+    /**
+     * {@link #judge(LoginJudgeAsk, LoginScreenDigest)} 와 같되, 그만둔 카드면 실행 자리가 없어 미룬 물음을 시작하지 않는다.
+     *
+     * @param stopped 그 카드가 닫혔는가
+     */
+    Optional<LoginJudgment> judge(LoginJudgeAsk ask, LoginScreenDigest digest, BooleanSupplier stopped) {
         if (ask.originExecutionId() == null) {
             return Optional.empty();
         }
         LoginScreenDigest masked = digest.masked(ask.held());
         Optional<LoginScreenDigest> fitted = fit(ask, masked);
         if (fitted.isPresent()) {
-            return call(ask, fitted.get(), () -> ask.waysAsked() ? withWays(ask, digest, fitted.get()) : stageLeft(ask, digest, fitted.get()));
+            return call(ask, fitted.get(), () -> ask.waysAsked() ? withWays(ask, masked, fitted.get(), stopped) : stageLeft(ask, masked, fitted.get()));
         }
         Optional<LoginScreenDigest> fewer = fitElements(ask, masked).filter(kept -> keepsInputs(masked, kept));
         if (fewer.isEmpty()) {
@@ -149,6 +164,9 @@ public class LoginJudge {
     }
 
 
+    private static final Reply NO_REPLY = new Reply(Optional.empty(), false);
+
+
     private Reply reply(LoginJudgeAsk ask, String instructions, LoginScreenDigest shown) {
         try {
             return new Reply(runs.runOrBusy(new LoginJudgeRun(ask.userId(), ask.originExecutionId(), ask.child(), instructions, input(ask, shown)))
@@ -165,56 +183,80 @@ public class LoginJudge {
     }
 
 
-    /** {@link #stage} 와 같고, 저장한 로그인의 확인이 로그인 화면을 보았으면 이어서 뜰 카드에 답을 남긴다. */
-    private Optional<JsonNode> stageLeft(LoginJudgeAsk ask, LoginScreenDigest digest, LoginScreenDigest shown) {
+    /** {@link #stage} 와 같고, 저장한 로그인의 확인이면 이어서 뜰 카드에 답을 남긴다. */
+    private Optional<JsonNode> stageLeft(LoginJudgeAsk ask, LoginScreenDigest masked, LoginScreenDigest shown) {
         Optional<JsonNode> answer = stage(ask, shown);
         if (ask.use() == JudgeUse.SAVED_LOGIN) {
-            answer.filter(found -> !LoginWaysAnswer.notLogin(found)).ifPresent(found -> keep(ask, digest, found));
+            answer.ifPresent(found -> keep(ask, masked, shown, found));
         }
         return answer;
     }
 
 
-    private void keep(LoginJudgeAsk ask, LoginScreenDigest digest, JsonNode answer) {
-        if (ask.screenOnly()) {
-            handover.keep(ask.userId(), ask.loginRequested(), digest, answer);
+    /** 화면 요약과 맞는지 확인을 지난 로그인 화면의 답만 다음 판단에 남긴다. */
+    private void keep(LoginJudgeAsk ask, LoginScreenDigest masked, LoginScreenDigest shown, JsonNode answer) {
+        LoginJudgment judged = LoginJudgmentReader.reading(answer, shown).judgment();
+        if (ask.screenOnly() && judged != null && judged.login()) {
+            handover.keep(ask.userId(), ask.loginRequested(), masked, answer);
         }
+    }
+
+
+    /** 물음 하나를 따로 돌린다. 던지면 답을 받지 못한 것으로 끝낸다. */
+    private CompletableFuture<Reply> asking(LoginJudgeAsk ask, String instructions, LoginScreenDigest shown) {
+        CompletableFuture<Reply> asking = new CompletableFuture<>();
+        tasks.start("login-ways-judge", () -> {
+            try {
+                asking.complete(reply(ask, instructions, shown));
+            } catch (RuntimeException ex) {
+                log.warn("나눈 로그인 판단 실패: site={}, failure={}", ask.site(), FailureCause.trace(ex));
+            } finally {
+                asking.complete(NO_REPLY);
+            }
+        });
+        return asking;
+    }
+
+
+    /** 실행 자리가 없어 미룬 물음을 남은 시간 안에서 묻는다. 카드가 닫혔거나 시간이 다 됐으면 답을 받지 못한 것이다. */
+    private Reply later(LoginJudgeAsk ask, String instructions, LoginScreenDigest shown, long started, BooleanSupplier stopped) {
+        long left = limit.toNanos() - (System.nanoTime() - started);
+        return stopped.getAsBoolean() || left <= 0 ? NO_REPLY
+            : asking(ask, instructions, shown).completeOnTimeout(NO_REPLY, left, TimeUnit.NANOSECONDS).join();
     }
 
 
     /**
      * 단계와 칸, 로그인 방법을 두 실행에 나눠 함께 묻고 한 답으로 합친다. 한 번에 물으면 규칙이 서로 겹쳐 모델이 오래 따지고 30초 상한을 넘긴다. 저장한 로그인을
-     * 확인하며 같은 화면의 단계와 칸을 이미 물었으면 방법만 묻는다. 사용자의 실행 자리가 하나만 남아 한쪽이 거절됐으면 다른 쪽이 끝난 뒤 묻는다. 방법의 답을 받지
-     * 못했으면 로그인 화면이 아니라는 답만 쓰고, 받은 답은 다음 판단에 남긴다.
+     * 확인하며 같은 화면의 단계와 칸을 이미 물었으면 방법만 묻는다. 사용자의 실행 자리가 하나만 남아 한쪽이 거절됐으면 다른 쪽이 끝난 뒤 남은 시간 안에서 묻는다.
+     *
+     * <p>방법의 답을 받지 못했으면 판단 실패이고, 받은 단계의 답은 다음 판단에 남긴다. 로그인 화면이 아니라는 답은 방법의 답 없이도 쓴다. 다만 카드가 코드나 QR 을
+     * 보인 뒤면 눌러야 할 확인 단추가 남았을 수 있어 쓰지 않는다.
      */
-    private Optional<JsonNode> withWays(LoginJudgeAsk ask, LoginScreenDigest digest, LoginScreenDigest shown) {
-        CompletableFuture<Reply> asking = new CompletableFuture<>();
-        tasks.start("login-ways-judge", () -> {
-            try {
-                asking.complete(reply(ask, waysInstructions(ask), shown));
-            } catch (RuntimeException ex) {
-                log.warn("로그인 방법 판단 실패: site={}, failure={}", ask.site(), FailureCause.trace(ex));
-            } finally {
-                asking.complete(new Reply(Optional.empty(), false));
-            }
-        });
-        Optional<JsonNode> left = ask.screenOnly() ? handover.take(ask.userId(), ask.loginRequested(), digest) : Optional.empty();
+    private Optional<JsonNode> withWays(LoginJudgeAsk ask, LoginScreenDigest masked, LoginScreenDigest shown, BooleanSupplier stopped) {
+        long started = System.nanoTime();
+        CompletableFuture<Reply> asking = asking(ask, waysInstructions(ask), shown);
+        Optional<JsonNode> left = ask.screenOnly() ? handover.take(ask.userId(), ask.loginRequested(), masked) : Optional.empty();
         Reply stage = left.map(kept -> new Reply(Optional.of(kept), false)).orElseGet(() -> reply(ask, instructions(ask), shown));
         Reply ways = asking.join();
-        if (stage.busy()) {
-            stage = reply(ask, instructions(ask), shown);
+        // 다른 쪽이 답을 받았을 때만 미룬 물음을 시작한다. 그만둔 카드는 도는 판단이 먼저 멈춰 답이 없다
+        if (stage.busy() && ways.answer().isPresent()) {
+            stage = later(ask, instructions(ask), shown, started, stopped);
         }
-        if (ways.busy()) {
-            ways = reply(ask, waysInstructions(ask), shown);
+        if (ways.busy() && stage.answer().isPresent()) {
+            ways = later(ask, waysInstructions(ask), shown, started, stopped);
         }
         Optional<JsonNode> answer = stage.answer();
         // 깨진 답은 받지 못한 답이다. 방법이 없다고 보면 코드가 있는 화면을 아이디 카드로 보인다
         Optional<JsonNode> found = ways.answer().filter(JsonNode::isObject);
-        if (answer.isEmpty() || !answer.get().isObject() || found.isEmpty() && LoginWaysAnswer.notLogin(answer.get())) {
+        if (answer.isEmpty() || !answer.get().isObject()) {
             return answer;
         }
         if (found.isEmpty()) {
-            keep(ask, digest, answer.get());
+            if (LoginWaysAnswer.notLogin(answer.get())) {
+                return ask.onPhone() ? Optional.empty() : answer;
+            }
+            keep(ask, masked, shown, answer.get());
             return Optional.empty();
         }
         return Optional.of(LoginWaysAnswer.merge(answer.get(), found.get()));

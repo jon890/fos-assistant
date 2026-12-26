@@ -486,7 +486,7 @@ public class LoginJudging {
     /** 모델에게 묻는다. 카드의 모든 판단이 여기를 지난다. 화면이 그사이 바뀌어 카드에 보이지 않을 답이라도 사이트가 막았다는 판단은 남긴다. */
     private Optional<LoginJudgment> judge(LoginEntry entry, LoginJudgeAsk ask, LoginScreenDigest digest) {
         Instant asked = clock.instant();
-        Optional<LoginJudgment> judged = judge.judge(ask, digest);
+        Optional<LoginJudgment> judged = judge.judge(ask, digest, () -> entry.ended);
         judged.ifPresent(judgment -> entry.judgedPassword(judgment, digest, asked));
         if (judged.filter(judgment -> judgment.login() && judgment.blocked()).isPresent()) {
             cards.siteBlocked(entry);
@@ -696,7 +696,8 @@ public class LoginJudging {
                 .withUse(entry.savedLoginCheck ? JudgeUse.SAVED_LOGIN : JudgeUse.CARD)
                 .withSavedSiteLogin(entry.savedSiteLogin && entry.provider == null && !submitted)
                 .withPressedProvider(entry.provider == null ? null : entry.provider.pressed(entry.site, host))
-                .withChosenWay(entry.provider == null && !submitted ? entry.ways.opened : null);
+                .withChosenWay(entry.provider == null && !submitted ? entry.ways.opened : null)
+                .withOnPhone(entry.ways.opened != null || entry.ways.onPhone != null);
     }
 
 

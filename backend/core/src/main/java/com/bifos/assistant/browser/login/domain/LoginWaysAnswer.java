@@ -8,8 +8,9 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 단계와 칸을 물은 답에 로그인 방법을 물은 답을 합친다(docs/features/browser/in-chat-login/design.md 의 「로그인 방법 고르기」). 두 물음은 서로의 답을 모르므로,
- * 사람이 방법을 고르거나 앱에 코드를 옮길 화면이면 서버가 스스로 누를 단추와 다른 안내를 비운다. 번호가 화면과 맞는지는 {@link LoginJudgmentReader} 가 확인한다.
+ * 단계와 칸을 물은 답에 로그인 방법을 물은 답을 합친다(docs/features/browser/in-chat-login/flow.md 의 「로그인 방법 고르기」). 두 물음은 서로의 답을 모르므로,
+ * 사람이 방법을 고르거나 앱에 코드를 옮길 화면이면 서버가 스스로 누를 단추와 다른 안내를 비운다. 어느 한쪽이라도 결제 화면이라고 하면 합친 답도 결제
+ * 화면이고 서버가 누를 것을 남기지 않는다. 번호가 화면과 맞는지는 {@link LoginJudgmentReader} 가 확인한다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class LoginWaysAnswer {
@@ -30,9 +31,12 @@ public final class LoginWaysAnswer {
         if (!base.isObject() || !ways.isObject()) {
             return base;
         }
-        boolean payment = !ways.path("paymentScreen").isBoolean() || ways.path("paymentScreen").asBoolean();
+        // 결제 화면인지 답하지 않았으면 결제 화면으로 본다
+        if (base.path("paymentScreen").asBoolean(false) || !ways.path("paymentScreen").isBoolean() || ways.path("paymentScreen").asBoolean()) {
+            return ((ObjectNode)base.deepCopy()).put("paymentScreen", true).putNull("auto").putNull("keep");
+        }
         boolean waiting = ways.path("appCode").isObject() || ways.path("confirm").isObject();
-        if (payment || notLogin(base) && !waiting) {
+        if (notLogin(base) && !waiting) {
             return base;
         }
         ObjectNode merged = (ObjectNode)base.deepCopy();

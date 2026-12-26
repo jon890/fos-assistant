@@ -74,10 +74,14 @@ final class JudgeDoubles {
         return Optional.ofNullable(answer.get());
     };
 
+    /** 테스트의 한 덩어리 답에서 방법을 물은 답에 드는 칸이다. */
+    private static final List<String> WAY_FIELDS = List.of("paymentScreen", "ways", "appCode", "qr", "confirm");
+
 
     /**
-     * 답 하나로 단계와 방법을 모두 답하는 판단이다. 카드는 둘을 따로 묻지만 테스트의 답은 한 덩어리라, 방법 물음에는 같은 화면의 단계 물음이 받은 답을 준다.
-     * {@code answers} 는 단계 물음에만 불린다.
+     * 답 하나로 단계와 방법을 모두 답하는 판단이다. 카드는 둘을 따로 묻지만 테스트의 답은 한 덩어리라, 방법 물음에는 같은 화면의 단계 물음이 받은 답을 준다. 그 답에
+     * 방법의 칸이 하나도 없으면 결제 화면이 아니고 방법이 없다는 답을 준다. 두 답이 서로 다른 경우는 {@link LoginWaysJudgeTest} 가 본다. {@code answers} 는 단계
+     * 물음에만 불린다.
      */
     static LoginJudge judge(LoginJudgeRuns answers) {
         Map<String, CompletableFuture<Optional<String>>> given = new ConcurrentHashMap<>();
@@ -89,7 +93,7 @@ final class JudgeDoubles {
             if (asksWays(run)) {
                 Optional<String> same = answer.orTimeout(60, TimeUnit.SECONDS).join();
                 given.remove(screen, answer);
-                return same;
+                return same.map(text -> WAY_FIELDS.stream().anyMatch(text::contains) ? text : "{\"paymentScreen\": false, \"ways\": []}");
             }
             Optional<String> found = Optional.empty();
             try {

@@ -29,10 +29,11 @@ import java.util.Map;
  * @param pressedProvider 누른 간편 로그인 단추. 열린 화면이 그 서비스의 것으로 확인되기 전까지만 있다
  * @param use 답을 어디에 쓰는가. 묻는 범위를 정한다
  * @param chosenWay 사용자가 골라 서버가 그 자리를 연 앱 방법(코드나 QR). 없으면 null 이다
+ * @param onPhone 카드가 앱에 옮길 코드나 QR 을 보인 뒤인가. 모델에는 알리지 않고, 끝났다는 답을 방법의 답 없이 믿을지 정한다
  */
 public record LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, JudgeQuestion question, String site, String providerSite, LoginStep previous,
     boolean submitted, String remembered, List<String> held, Map<String, Object> blocked, Integer rememberedAccount, boolean providerReturned,
-    boolean loginRequested, boolean savedSiteLogin, LoginMethod.Option pressedProvider, JudgeUse use, WayKind chosenWay) {
+    boolean loginRequested, boolean savedSiteLogin, LoginMethod.Option pressedProvider, JudgeUse use, WayKind chosenWay, boolean onPhone) {
 
     public LoginJudgeAsk {
         held = held == null ? List.of() : held.stream().filter(value -> value != null && !value.isEmpty()).toList();
@@ -43,35 +44,35 @@ public record LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, 
     /** 앞 고르기가 막힌 까닭이 없는 물음이다. */
     public LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, JudgeQuestion question, String site, String providerSite, LoginStep previous,
         boolean submitted, String remembered, List<String> held) {
-        this(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, null, null, false, false, false, null, JudgeUse.CARD, null);
+        this(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, null, null, false, false, false, null, JudgeUse.CARD, null, false);
     }
 
 
     /** 복귀 판단 맥락을 더한 물음이다. */
     public LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, JudgeQuestion question, String site, String providerSite, LoginStep previous,
         boolean submitted, String remembered, List<String> held, Map<String, Object> blocked, boolean providerReturned) {
-        this(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked, null, providerReturned, false, false, null, JudgeUse.CARD, null);
+        this(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked, null, providerReturned, false, false, null, JudgeUse.CARD, null, false);
     }
 
 
     /** 앞 고르기가 막힌 까닭을 더한 물음이다. */
     public LoginJudgeAsk withBlocked(Map<String, Object> reason) {
         return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, reason,
-            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressedProvider, use, chosenWay);
+            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressedProvider, use, chosenWay, onPhone);
     }
 
 
     /** 가릴 값을 바꾼 물음이다. */
     public LoginJudgeAsk withHeld(List<String> values) {
         return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, values, blocked,
-            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressedProvider, use, chosenWay);
+            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressedProvider, use, chosenWay, onPhone);
     }
 
 
     /** 전에 고른 계정의 요소 번호를 더한 물음이다. */
     public LoginJudgeAsk withRememberedAccount(Integer n) {
         return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked, n,
-            providerReturned, loginRequested, savedSiteLogin, pressedProvider, use, chosenWay);
+            providerReturned, loginRequested, savedSiteLogin, pressedProvider, use, chosenWay, onPhone);
     }
 
 
@@ -84,35 +85,35 @@ public record LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, 
     /** 비서가 이 일에 로그인을 요청했는지 맥락을 바꾼다. */
     public LoginJudgeAsk withLoginRequested(boolean requested) {
         return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked,
-            rememberedAccount, providerReturned, requested, savedSiteLogin, pressedProvider, use, chosenWay);
+            rememberedAccount, providerReturned, requested, savedSiteLogin, pressedProvider, use, chosenWay, onPhone);
     }
 
 
     /** 자체 로그인 저장값은 보내지 않고 쓸 수 있는지만 알린다. */
     public LoginJudgeAsk withSavedSiteLogin(boolean available) {
         return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked,
-            rememberedAccount, providerReturned, loginRequested, available, pressedProvider, use, chosenWay);
+            rememberedAccount, providerReturned, loginRequested, available, pressedProvider, use, chosenWay, onPhone);
     }
 
 
     /** 답을 어디에 쓰는지 정한 물음이다. */
     public LoginJudgeAsk withUse(JudgeUse where) {
         return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked,
-            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressedProvider, where, chosenWay);
+            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressedProvider, where, chosenWay, onPhone);
     }
 
 
     /** 간편 로그인 계정 단계가 끝난 뒤 원래 사이트로 돌아왔다는 맥락을 더한다. */
     public LoginJudgeAsk withProviderReturned(boolean returned) {
         return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked,
-            rememberedAccount, returned, loginRequested, savedSiteLogin, pressedProvider, use, chosenWay);
+            rememberedAccount, returned, loginRequested, savedSiteLogin, pressedProvider, use, chosenWay, onPhone);
     }
 
 
     /** 방금 누른 간편 로그인 단추를 더한다. */
     public LoginJudgeAsk withPressedProvider(LoginMethod.Option pressed) {
         return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked,
-            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressed, use, chosenWay);
+            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressed, use, chosenWay, onPhone);
     }
 
 
@@ -125,7 +126,14 @@ public record LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, 
     /** 사용자가 골라 그 자리를 연 앱 방법을 더한다. */
     public LoginJudgeAsk withChosenWay(WayKind way) {
         return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked,
-            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressedProvider, use, way);
+            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressedProvider, use, way, onPhone);
+    }
+
+
+    /** 카드가 앱에 옮길 코드나 QR 을 보인 뒤인지 바꾼다. */
+    public LoginJudgeAsk withOnPhone(boolean shown) {
+        return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked,
+            rememberedAccount, providerReturned, loginRequested, savedSiteLogin, pressedProvider, use, chosenWay, shown);
     }
 
 
