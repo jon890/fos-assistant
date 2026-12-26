@@ -12,7 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * 지금 판의 지시문 한 벌을 준다({@code docs/adr/ADR-20261226-instructions-in-db.md}).
+ * 지금 판의 지시문 한 벌을 준다(ADR-20261226 / instructions-in-db).
  *
  * <p>확인한 한 벌을 메모리에 두고, 부를 때마다 판 번호 한 줄만 읽어 바뀌었을 때만 모두 다시 읽는다. 그래서 저장한 글은 다음에 시작하는 실행부터 쓰인다.
  */
