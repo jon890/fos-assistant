@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.artifact.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactWriteRequest;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -26,7 +27,6 @@ import org.jspecify.annotations.Nullable;
 @Slf4j
 @RequiredArgsConstructor
 public class McpArtifactTool {
-    public static final String NAME = "artifact_write";
     /** 로그에 그대로 남겨도 되는 문구다. 경로와 주소가 들어 있지 않다. */
     private static final Set<String> SAFE_ARTIFACT_FAILURE_MESSAGES = Set.of(
         "this conversation does not exist",
@@ -51,7 +51,7 @@ public class McpArtifactTool {
     private final ConversationAccess conversations;
 
 
-    @McpTool(name = NAME, order = 20, lead = "Write an HTML, CSS, or image file as a conversation artifact.")
+    @McpTool(name = McpToolName.ARTIFACT_WRITE, order = 20, lead = "Write an HTML, CSS, or image file as a conversation artifact.")
     public McpToolResult write(McpCaller caller, ArtifactWriteArguments arguments) {
         UUID chosen = arguments.conversationId();
         UUID conversation = chosen == null ? currentConversation(caller) : chosen;

@@ -39,7 +39,7 @@ class ProactiveCheckReadinessTest {
         return new ProactiveCheckReadiness(
             LiveProperties.fixed(
                 ProactiveCheckProperties.class,
-                new ProactiveCheckProperties(enabled, MINUTE, 40, 3, 14, MINUTE, 20)),
+                new ProactiveCheckProperties(enabled, MINUTE, 40, 3, 14, MINUTE, 20, 3)),
             toolsets,
             connectorBindings);
     }
