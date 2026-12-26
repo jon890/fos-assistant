@@ -8,7 +8,7 @@ import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryForgetArguments;
 import org.jspecify.annotations.Nullable;
@@ -47,7 +47,7 @@ public class McpMemoryForgetTool {
 
 
     /** 요청자의 기억 하나를 지운다. 남길 본문이 없으면 통째로, 있으면 그 본문만 남기고 지운다. */
-    @McpTool(name = McpToolName.MEMORY_FORGET, order = 420, lead = "Forget (delete) a memory the user explicitly asked to remove.",
+    @McpToolMethod(name = McpToolName.MEMORY_FORGET, order = 420, lead = "Forget (delete) a memory the user explicitly asked to remove.",
         rules = {McpToolRule.WRITES_MEMORY, McpToolRule.NOT_IN_CHECK})
     public McpToolResult forget(McpCaller caller, MemoryForgetArguments arguments) {
         try {

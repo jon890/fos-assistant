@@ -5,7 +5,7 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeDetail;
 import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeFailure;
@@ -43,13 +43,13 @@ public class McpWorkTreeTools {
     private final WorkTreeReads reads;
 
 
-    @McpTool(name = McpToolName.WORK_TREE_LIST, order = 380, lead = "List or search work items on the user work tree board.", rules = McpToolRule.RETRYABLE)
+    @McpToolMethod(name = McpToolName.WORK_TREE_LIST, order = 380, lead = "List or search work items on the user work tree board.", rules = McpToolRule.RETRYABLE)
     public McpToolResult list(McpCaller caller, WorkTreeListArguments arguments) {
         return guarded(caller, McpToolName.WORK_TREE_LIST, () -> reads.list(caller.user(), arguments));
     }
 
 
-    @McpTool(name = McpToolName.WORK_TREE_READ, order = 390, lead = "Read one work tree item with its steps, results, and linked notes.", rules = McpToolRule.RETRYABLE)
+    @McpToolMethod(name = McpToolName.WORK_TREE_READ, order = 390, lead = "Read one work tree item with its steps, results, and linked notes.", rules = McpToolRule.RETRYABLE)
     public McpToolResult read(McpCaller caller, WorkTreeReadArguments arguments) {
         return guarded(caller, McpToolName.WORK_TREE_READ, () -> reads.read(caller.user(), arguments));
     }

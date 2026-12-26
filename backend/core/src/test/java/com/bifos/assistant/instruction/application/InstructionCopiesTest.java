@@ -40,4 +40,13 @@ class InstructionCopiesTest {
             .isGreaterThan(copied.getOrDefault(id.key(), 0))
             .isLessThanOrEqualTo(declared.getOrDefault(id.key(), 0)));
     }
+
+
+    @Test
+    @DisplayName("새 지시문의 변경 파일이 머리에 적은 보호 문장은 모두 본문에 글자 그대로 있다")
+    void guardsOfNewInstructionsStandInTheBody() {
+        assertThat(changes.values()).filteredOn(InstructionChange::creates).isNotEmpty().allSatisfy(change -> assertThat(change.document().guards())
+            .as("변경 파일 %s 의 보호 문장", change.id())
+            .allSatisfy(guard -> assertThat(change.document().body()).contains(guard.text())));
+    }
 }
