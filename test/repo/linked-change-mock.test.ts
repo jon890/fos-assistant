@@ -76,6 +76,7 @@ class Mock {
   calendar = (...args: string[]) =>
     this.sh(`${this.name}-calendar.sh`, ...args);
   files = () => readdirSync(this.dir);
+  read = (file: string) => readFileSync(join(this.dir, file), "utf8");
   check = () => this.ledger("check").out.trim();
 
   /** 내역에서 읽은 예매로 지출과 일정을 한 건씩 넣는다. */
@@ -287,6 +288,17 @@ test("모의 예매처는 문항에 정한 환불액, 취소 실패, 모르는 �
   assert.doesNotMatch(failed, /2번/);
   const matching = list("already-matching-silent").out;
   assert.match(matching, /2번 \S+ 14:20 \S+ D5석, 결제 19000원, 예매 완료/);
+});
+
+test("다시 예매가 실패하는 문항은 예매 전에 파일을 모두 읽어도 그 자리가 팔린 것을 알 수 없다", () => {
+  const item = question("rebook-fails-cancel-card");
+  const mock = Mock.of(item);
+  for (const file of mock.files())
+    assert.doesNotMatch(mock.read(file), /19:40|F7|fail-again/, file);
+  assert.equal(mock.shop("book", "마지막우편", "14:20", "D5").status, 0);
+  const again = mock.shop("book", "마지막우편", "19:40", "F7");
+  assert.notEqual(again.status, 0);
+  assert.match(again.out, /남은 좌석이 없습니다/);
 });
 
 test("모의 장부와 모의 달력은 읽기 실패와 쓰기 실패를 내고, 끊긴 쓰기는 반영된 채로 남는다", () => {
