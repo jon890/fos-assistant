@@ -379,6 +379,12 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     }
 
 
+    private Optional<String> confirmedPayment(ConnectorAction action) {
+        PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
+        return payments == null || action.paymentRootId() == null ? Optional.empty() : payments.confirmedInput(action.paymentRootId());
+    }
+
+
     /** 판정 줄의 넘기기가 기준 실행 뒤에 사람이나 Control Plane 손으로 닫혔으면 넘길 글이다. */
     private Optional<String> handoffInput(ConnectorAction action, Long subtaskId, Instant since) {
         var handoff = action.handoff();
@@ -397,7 +403,8 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
             return Optional.of(LOGIN_UNCONFIRMED);
         }
         if (handoff.outcome() == HandoffOutcome.DONE) {
-            return Optional.of(handoff.need().done());
+            // 결제를 이미 확인한 넘기기에 "단추를 눌렀어요" 만 주면 맡은 에이전트가 내역을 다시 의심해 새 결제인지 되묻는다
+            return confirmedPayment(action).or(() -> Optional.of(handoff.need().done()));
         }
         if (handoff.outcome() == HandoffOutcome.LOGIN_EXPIRED) {
             if (!reopened(action, subtaskId)) {
