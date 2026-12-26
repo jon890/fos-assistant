@@ -20,5 +20,5 @@
 | [되풀이한 부탁의 예약 제안](repeat-schedule/README.md) | 구현됨 | [스펙](repeat-schedule/spec.md), [설계](repeat-schedule/design.md) |
 | [어제 멈춘 일 짚기](resume-yesterday/README.md) | 구현됨 | [스펙](resume-yesterday/spec.md), [설계](resume-yesterday/design.md) |
 | [예약 작업 기능](schedule/README.md) | 구현됨 | 없음 |
-| [예약 작업의 쓰기 허용](scheduled-write-permission/README.md) | 설계까지 | [스펙](scheduled-write-permission/spec.md), [설계](scheduled-write-permission/design.md) |
+| [예약 작업의 쓰기 허용](scheduled-write-permission/README.md) | 일부 구현 | [스펙](scheduled-write-permission/spec.md), [설계](scheduled-write-permission/design.md) |
 | [월말 지출 리뷰와 절감 목표](spending-review/README.md) | 구현됨 | [스펙](spending-review/spec.md), [설계](spending-review/design.md) |
