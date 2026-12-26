@@ -59,13 +59,6 @@ import org.springframework.stereotype.Service;
 public class ContextAssembler implements OmittedMemories {
     static final String GROUP_HEADER = "# 우리 그룹이 함께 아는 것";
     static final String USER_HEADER = "# 지금 묻는 사람에 대해 아는 것";
-    static final String TOOL_CALL_INSTRUCTIONS = """
-            # 도구 호출
-
-            로컬 MCP 등록 이름이 mcp__... 인 도구를 tool_call 로 호출할 때 calls 배열에는 name 과 arguments 를 담은 정확히 한 항목만 넣는다.
-            같은 서버의 읽기 도구도 여러 개를 묶지 말고 도구마다 별도 호출한다.
-            MCP 서버 연결이 HTTP 여도 로컬 등록 이름이면 이 단건 규칙을 따른다. connectors__... HTTP 원격 도구 서버는 해당 서버의 계약을 따른다.
-            """.stripTrailing();
     /**
      * 대화 실행에 넣는 검색과 출처 지침이다. 에이전트에 {@code web} 이 켜졌는지로 나누지 않고 한 벌의 글이 두 경우를 함께 말한다. 켜진 toolset 은 Hermes 만
      * 알아, 나누려면 답마다 Hermes 조회가 하나 더 든다({@code docs/features/chat/answer-quality/flow.md} 의 「지침」).

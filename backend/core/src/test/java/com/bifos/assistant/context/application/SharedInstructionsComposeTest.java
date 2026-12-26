@@ -2,6 +2,8 @@ package com.bifos.assistant.context.application;
 
 import com.bifos.assistant.context.application.dto.InstructionSectionKey;
 import com.bifos.assistant.instruction.application.InstructionTestSupport;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
@@ -36,6 +38,7 @@ class SharedInstructionsComposeTest {
     private static final Pattern HEADING = Pattern.compile("^# (.+)$", Pattern.MULTILINE);
 
     private final GroupSettingStore settings = mock(GroupSettingStore.class);
+    private final InstructionSet moved = InstructionTestSupport.sets().current();
     private final SharedInstructions shared = new SharedInstructions(settings, mock(ServicePlaybooks.class), InstructionTestSupport.sets());
 
 
@@ -59,7 +62,7 @@ class SharedInstructionsComposeTest {
     void unreadableOrDefaultRowsFallBackToDefault() {
         rows(GROUP, Map.of(
             "INSTRUCTION.ANSWER_FORMAT", "{not json",
-            "INSTRUCTION.TOOL_CALL", "{\"version\":9,\"revision\":1,\"body\":\"모르는 버전\",\"versions\":[]}",
+            "INSTRUCTION.VERIFY", "{\"version\":9,\"revision\":1,\"body\":\"모르는 버전\",\"versions\":[]}",
             "INSTRUCTION.MEMORY", "{\"version\":1,\"revision\":2,\"body\":null,\"baseDefault\":null,\"versions\":[]}",
             "INSTRUCTION.SEARCH", row("고친 검색 지침")));
 
@@ -67,7 +70,7 @@ class SharedInstructionsComposeTest {
 
         assertThat(composed)
             .startsWith(AnswerFormatInstructions.RESPONSE_INSTRUCTIONS)
-            .contains(ContextAssembler.TOOL_CALL_INSTRUCTIONS, MemoryInstructions.SECTION, "# 최신 정보와 출처\n\n고친 검색 지침")
+            .contains(VerifyBeforeAnswerInstructions.SECTION, MemoryInstructions.SECTION, "# 최신 정보와 출처\n\n고친 검색 지침")
             .doesNotContain("모르는 버전");
     }
 
@@ -167,18 +170,17 @@ class SharedInstructionsComposeTest {
 
 
     @Test
-    @DisplayName("그룹이 작업 지식 절을 고쳐도 브라우저 공통 요령을 먼저 읽는 줄과 이기는 순서가 붙고, 공용 playbook 사이트 목록에는 공통 요령이 없다")
-    void browserGuideLineSurvivesGroupEdit() {
+    @DisplayName("작업 지식 절의 글 뒤에 브라우저 공통 요령을 먼저 읽는 줄과 이기는 순서가 붙고, 공용 playbook 사이트 목록에는 공통 요령이 없다")
+    void browserGuideLineFollowsTaskKnowledge() {
         ServicePlaybooks playbooks = mock(ServicePlaybooks.class);
         when(playbooks.all()).thenReturn(List.of(
             new Playbook(PlaybookFormat.COMMON, "브라우저 공통", List.of(), null, List.of()),
             new Playbook("shop-example-com", "예시 가게", List.of("shop.example.com"), null, List.of())));
         SharedInstructions composer = new SharedInstructions(settings, playbooks, InstructionTestSupport.sets());
-        rows(GROUP, Map.of("INSTRUCTION.TASK_KNOWLEDGE", row("그룹이 줄인 작업 지식 안내다.")));
 
         for (InstructionScope scope : InstructionScope.values()) {
             String text = composer.compose(GROUP, scope, scope == InstructionScope.CONVERSATION).text().split("# 작업 지식\n\n", 2)[1];
-            assertThat(text).startsWith("그룹이 줄인 작업 지식 안내다.\n" + SharedInstructions.BROWSER_GUIDE)
+            assertThat(text).startsWith(moved.body(InstructionCatalog.TASK_KNOWLEDGE) + "\n" + moved.body(InstructionCatalog.BROWSER_GUIDE) + "\n공용 playbook: ")
                 .contains("화면 위치와 절차는 사이트 playbook, 브라우저 공통 순", "overlay 에 화면 위치나 절차가 적혀 있어도 공용이 이긴다")
                 .contains("공용 playbook: shop-example-com (shop.example.com)")
                 .doesNotContain("browser ()");
@@ -192,9 +194,9 @@ class SharedInstructionsComposeTest {
         String text = shared.compose(null, InstructionScope.CONVERSATION, true).text();
 
         assertThat(AnswerFormatInstructions.RESPONSE_INSTRUCTIONS).doesNotContain("탭 제목이나 전에 읽은 화면만으로");
-        assertThat(TaskKnowledgeInstructions.SECTION).doesNotContain("3번까지", "해 본 길과 막힌 곳을 알리고")
+        assertThat(moved.body(InstructionCatalog.TASK_KNOWLEDGE)).doesNotContain("3번까지", "해 본 길과 막힌 곳을 알리고")
             .contains("결제 경계에서 거절된 일은 다른 길로 가지 않는다");
-        assertThat(text).doesNotContain("3번까지", "두 번까지").contains(ToolFailureInstructions.SECTION.split("\n\n", 2)[1]);
+        assertThat(text).doesNotContain("3번까지", "두 번까지").contains(moved.body(InstructionCatalog.TOOL_FAILURE));
         assertThat(InstructionSections.of(InstructionSectionKey.TASK_KNOWLEDGE).qualityBundles()).contains("browser-playbook");
     }
 
