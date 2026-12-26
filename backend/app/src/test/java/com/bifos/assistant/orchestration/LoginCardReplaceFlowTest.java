@@ -17,6 +17,7 @@ import com.bifos.assistant.browser.lock.application.dto.HeldLogin.State;
 import com.bifos.assistant.browser.lock.application.port.HeldLoginCards;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.connector.action.application.ServiceConnectFixture;
@@ -497,6 +498,27 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
 
         assertThat(find(again)).isEmpty();
         assertThat(yields.yielded(actions.findByPublicId(card).orElseThrow())).isFalse();
+        assertThat(outcomeOf(card)).isNull();
+    }
+
+
+    @Test
+    @DisplayName("아이디와 비밀번호를 낸 뒤 휴대폰 승인을 기다리는 카드는 바꾸지 않고, 값을 내지 않고 앱 코드만 보인 카드는 바꾼다")
+    void keepsCardAwaitingApproval() {
+        AgentExecution earlier = earlierTurn();
+        UUID card = insertCard(earlier, "LOGIN", minutesAgo(3));
+        logins.screen(dad, earlier.conversationId(), card);
+        AgentExecution again = askAgain(earlier);
+        Object progress = ((Map<?, ?>)ReflectionTestUtils.getField(browserLogins, "entries")).get(card);
+        ReflectionTestUtils.setField(progress, "step", LoginStep.HUMAN);
+        ReflectionTestUtils.setField(progress, "tab", new LoginTab("LOGIN-TAB", SITE, () -> {
+        }));
+        ReflectionTestUtils.setField(progress, "submits", 1);
+        assertThat(state(again)).isEqualTo(State.HANDS_ON);
+        assertThat(cardState(earlier)).isEqualTo(HolderState.HANDED);
+
+        ReflectionTestUtils.setField(progress, "submits", 0);
+        assertThat(state(again)).isEqualTo(State.REPLACED);
         assertThat(outcomeOf(card)).isNull();
     }
 
