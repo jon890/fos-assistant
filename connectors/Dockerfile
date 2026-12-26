@@ -14,7 +14,7 @@ COPY connectors/career/scripts/package.json connectors/career/scripts/bun.lock c
 # 커리어 모듈(connectors/career/)은 패키지가 아니므로 lockfile 이 있는 디렉터리만 설치한다.
 RUN set -e; for lock in connectors/*/bun.lock connectors/career/*/bun.lock; do bun install --cwd "$(dirname "$lock")" --frozen-lockfile --network-concurrency=1; done
 COPY connectors connectors
-RUN bun run connectors/package.ts build /bundle "$SOURCE_COMMIT"
+RUN bun run connectors/core/bundle/package.ts build /bundle "$SOURCE_COMMIT"
 
 FROM scratch AS bundle
 COPY --from=build /bundle /bundle
