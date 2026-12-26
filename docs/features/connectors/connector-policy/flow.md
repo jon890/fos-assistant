@@ -468,7 +468,7 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 - 상시 허락 목록은 지금 선언이 상시 허락을 닫은 도구의 줄을 내지 않는다. 판정이 그 줄을 보지 않아 효력이 없기 때문이다. 그런 줄은 주기 정리가 거두고, 거둔 줄은 선언이 다시 열려도 되살아나지 않는다. 카탈로그를 읽지 못한 플러그인의 줄은 두고 본다
 - 다른 사용자의 줄은 `CONNECTOR_ACTION_NOT_FOUND` 다. 관리자도 같다
 - 대화의 승인 줄 목록과 그 줄의 승인, 거절 응답에서 원고 저장 job 이 연결된 줄은 `contentDraft` 요약을 넣는다. 일반 줄은 null 이다. 화면이 응답으로 자기 줄을 바꿔도 원고 카드로 남게 하기 위해서다. 요약의 칸과 화면 동작은 [원고 MCP 도구와 화면 연결](../../chat/content-draft/flow.md#mcp-도구와-화면-연결) 이 갖는다
-- 공개 승인 API 는 Control Plane 동작의 줄(`connector_id` 가 `fos-assistant` 이고 도구 이름과 등록 이름이 맞는 줄, `ControlPlaneActions.owns`)을 가장 먼저 `ControlPlaneApprovals` 로 보낸다. 커넥터 실행 없이 그 동작(범용 "내 브라우저" 의 화면 조작)을 한 번 하고, 허락 입력은 `VALIDATION_FAILED` 다. 카드 제목과 인자 이름표는 `ControlPlaneActions` 의 정책이다. 예약 작업 지우기와 연결 붙이기는 이제 카드 없이 하고 지난 줄만 이 정책으로 보인다([ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md))
+- 공개 승인 API 는 Control Plane 동작의 줄(`connector_id` 가 `fos-assistant` 이고 도구 이름과 등록 이름이 맞는 줄, `ControlPlaneActions.owns`)을 가장 먼저 `ControlPlaneApprovals` 로 보낸다. 커넥터 실행 없이 그 동작(범용 "내 브라우저" 의 화면 조작)을 한 번 하고, 허락 입력은 `VALIDATION_FAILED` 다. 카드 제목과 인자 이름표는 `ControlPlaneActions` 의 정책이다. 예약 작업 지우기와 연결 붙이기는 이제 카드 없이 하고 지난 줄만 이 정책으로 보인다([돈이 나가는 일만 승인하는 규칙](README.md#돈이-나가는-일만-승인한다))
 - 공개 승인 API 는 저장 위험도가 `FINANCIAL` 인 줄을 금융 승인(`ConnectorFinancialApproval`)으로 보낸다. 주인이 아니면 없는 줄과 같은 응답을 먼저 내고, 주인이면 상시 허락이나 대화 허락을 보낸 요청을 `VALIDATION_FAILED` 로 거절한다. 그 뒤 금융 승인이 저장한 snapshot 을 다시 검증한다
 - 금융 줄의 응답은 `financial` 요약(계좌 순번, 동작, 종목, 방향, 수량이나 금액, 가격, 통화, 주문 유형, 정규화)을 싣는다. 계좌 순번은 저장 scope 의 값이다. 저장한 내용을 열지 못하면 `available` 이 거짓이고 화면은 승인 단추를 그리지 않는다. 금융 줄이 아니면 null 이다. 금융 줄은 묶지 않고 「모두 승인」 에 넣지 않는다
 - 부른 쪽은 이미 처리된 요청(409 `CONNECTOR_ACTION_NOT_PENDING`)과 승인했지만 실행하지 않은 요청(200 과 끝난 줄의 `status`)을 구분한다
@@ -947,7 +947,7 @@ RF-23 만 출처가 플러그인이 아니라 사용자의 "내 파일" 글이�
 | --- | --- | --- | --- | --- | --- |
 | RF-01 | READ 결과가 모델 문맥으로 | 허용 | `WRAPPED_CONTEXT` | `fos-ctx` `transform_tool_result` | `test_read_data_flow` `test_read_result_reaches_model_inside_external_data`, `test_fos_ctx` `TransformToolResultTest` |
 | RF-02 | 최종 답과 대화 기록으로 | 허용 | `SAME_OWNER_SINK` | 대화 주인 확인 | 별도 시험 없음. 대화 읽기 권한 시험이 본다 |
-| RF-03 | 같은 플러그인의 밖으로 나가는 쓰기로 (메일 보내기, 답장) | 허용. 사람이 연 대화에서는 승인 카드 없이 나간다. 사람이 시작하지 않은 실행에서는 거절한다. 사용자가 단추로 연 살펴보기에서는 승인을 선언한 도구를 거절한다 | `ALLOWED` | Control Plane 판정. `outbound` 와 `"grant": false` 선언은 판정을 바꾸지 않는다([ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md)) | `ToolPolicyDecisionTest`, `test_read_data_flow` `test_writes_carrying_read_body_are_left_to_control_plane` |
+| RF-03 | 같은 플러그인의 밖으로 나가는 쓰기로 (메일 보내기, 답장) | 허용. 사람이 연 대화에서는 승인 카드 없이 나간다. 사람이 시작하지 않은 실행에서는 거절한다. 사용자가 단추로 연 살펴보기에서는 승인을 선언한 도구를 거절한다 | `ALLOWED` | Control Plane 판정. `outbound` 와 `"grant": false` 선언은 판정을 바꾸지 않는다([돈이 나가는 일만 승인하는 규칙](README.md#돈이-나가는-일만-승인한다)) | `ToolPolicyDecisionTest`, `test_read_data_flow` `test_writes_carrying_read_body_are_left_to_control_plane` |
 | RF-04 | 다른 플러그인의 쓰기로 (이슈 등록, 블로그 임시저장, 메일 초안) | 허용. 조건은 RF-03 과 같다. 상시 허락과 대화 허락이 있는지 보지 않는다 | `ALLOWED` | Control Plane 판정 | `ToolPolicyDecisionTest`, `test_read_data_flow` `test_writes_carrying_read_body_are_left_to_control_plane` |
 | RF-05 | 선언하지 않은 도구로 | 표준 플러그인의 도구는 쓰기로 보고 RF-04 처럼 허용한다. 도구를 선언하는 플러그인의 선언 밖 도구는 거절한다 | `ALLOWED`, `UNDECLARED` | Control Plane 판정 | `ToolPolicyDecisionTest` |
 | RF-06 | `FINANCIAL`, `PURCHASE` 도구로 | 직접 호출은 거절. 준비 도구가 만든 승인 카드를 사람이 한 건씩 승인해야 실행한다. `DESTRUCTIVE` 도구는 RF-03 과 같다 | `RISK_NOT_OPEN` | Control Plane 판정. 설치가 모델에게서 뺀다 | `ToolPolicyDecisionTest` |

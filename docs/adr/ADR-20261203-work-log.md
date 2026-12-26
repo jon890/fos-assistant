@@ -41,4 +41,4 @@
 - **정한 사람**: 사용자
 - **관련 코드**: [`WorkLogWriter`](../../backend/core/src/main/java/com/bifos/assistant/worklog/application/WorkLogWriter.java), [`WorkLogRepository`](../../backend/core/src/main/java/com/bifos/assistant/worklog/infra/WorkLogRepository.java)
 - **관련 문서**: [저장 모델의 work_log](../../backend/docs/data-schema.md#work_log), [에이전트 도구 기본 열기 설계](../features/agent/open-agent-tools/design.md), [브라우저 서비스의 작업 기록](../features/browser/browser-service/design.md#작업-기록)
-- **관련 결정**: [돈이 나가는 일만 승인받는다](ADR-20261203-money-only-approval.md)
+- **관련 결정**: [돈이 나가는 일만 승인받는다](../features/connectors/connector-policy/README.md#돈이-나가는-일만-승인한다)

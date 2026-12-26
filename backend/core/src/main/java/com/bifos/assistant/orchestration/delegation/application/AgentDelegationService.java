@@ -300,7 +300,7 @@ public class AgentDelegationService {
             throw ex;
         }
         boolean checkTree = checkGuard.isCheckTree(origin);
-        // 권한 밖 기억을 읽는 실행은 격리한다. 다른 실행은 판정 plugin 과 위임 상한을 확인한다.
+        // 프로필 처음 나누기는 격리한다. 다른 실행은 판정 plugin 과 위임 상한을 확인한다.
         if (checkTree && !checkGuard.delegateAllowed(origin, agent)) {
             return rejected(Failure.CHECK_TARGET, origin, "살펴보기 트리에서 다른 에이전트에 맡기려 했다");
         }
