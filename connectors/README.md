@@ -71,7 +71,7 @@ connectors/<id>/
 
 쓰기 도구는 `outcomeUnknown` 이 참이면 다시 보내지 않고, 읽기로 결과를 확인하거나 결과를 모른다는 코드로 끝낸다. 어느 쪽으로 할지는 서비스마다 달라 도구가 정한다.
 
-GitHub 와 구글 캘린더 플러그인이 이 계약을 모두 쓴다. 토스증권은 도구를 직접 등록하고 시작만 `define.ts` 의 `startConnector` 로 한다. Gmail 은 아래 `core/runtime/` 의 파일을 직접 쓴다. 옮기지 않은 까닭은 [기본 플러그인 설계](../docs/features/connectors/connector-base/design.md) 가 갖는다.
+GitHub 와 구글 캘린더 플러그인이 이 계약을 모두 쓴다. 토스증권은 도구를 직접 등록하고 시작만 `define.ts` 의 `startConnector` 로 한다. Gmail 은 시작과 도구 등록에 이 계약을 쓰고, 요청은 `core/runtime/` 의 `retry.ts` 로 직접 보낸다. 옮기지 않은 까닭은 [기본 플러그인 설계](../docs/features/connectors/connector-base/design.md) 가 갖는다.
 
 ### 공통 파일
 
