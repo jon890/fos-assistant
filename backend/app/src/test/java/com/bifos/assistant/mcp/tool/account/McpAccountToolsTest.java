@@ -210,6 +210,26 @@ class McpAccountToolsTest {
 
 
     @Test
+    @DisplayName("새 계좌의 예금주를 빈 글로 받고, 적어 둔 예금주를 빈 글로 지우며, 칸을 빼면 그대로 두고, 너무 긴 예금주는 되비추지 않고 거절한다")
+    void acceptsBlankHolder() {
+        McpToolResult added = save(DASHED + " 기억해 줘", SAVE.replace("가짜이름", ""));
+        String id = saved().getFirst().id();
+        assertThat(added.error()).isFalse();
+        assertThat(saved().getFirst().holder()).isEmpty();
+
+        save("예금주는 가짜이름이야", "{\"account_id\":\"" + id + "\",\"holder\":\"가짜이름\"}");
+        save("별명을 월세로", "{\"account_id\":\"" + id + "\",\"nickname\":\"월세\"}");
+        assertThat(saved().getFirst().holder()).as("칸을 빼면 그대로 둔다").isEqualTo("가짜이름");
+        McpToolResult tooLong = save("예금주를 길게 적어 줘", "{\"account_id\":\"" + id + "\",\"holder\":\"" + "긴".repeat(21) + "\"}");
+        assertRefused(tooLong, "label_rejected");
+        assertThat(tooLong.text()).doesNotContain("긴긴");
+        assertThat(saved().getFirst().holder()).isEqualTo("가짜이름");
+        assertThat(save("예금주를 지워 줘", "{\"account_id\":\"" + id + "\",\"holder\":\"\"}").error()).isFalse();
+        assertThat(saved().getFirst().holder()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("겹친 별명, 이름표에 든 번호, 가득 찬 목록은 저마다 다른 상태로 거절하고 저장하지 않는다")
     void refusesBadLabels() {
         save(DASHED + " 기억해 줘", SAVE);
@@ -254,6 +274,7 @@ class McpAccountToolsTest {
             results.add(registry(accounts).call(McpToolName.ACCOUNT_LIST, caller(null, 77L), JSON.createObjectNode()).text());
             results.add(save(DASHED + " 기억해 줘", SAVE.replace("생활비", NUMBER)).text());
             results.add(save("신한 " + DASHED + ", 5000", SAVE).text());
+            results.add(save(DASHED + " 기억해 줘", SAVE.replace("가짜이름", "긴".repeat(21))).text());
         } finally {
             root.detachAppender(logs);
         }
@@ -261,7 +282,7 @@ class McpAccountToolsTest {
         assertThat(results.get(2)).contains("월세", "\"last4\":\"4821\"");
         assertThat(results).allSatisfy(result -> assertThat(result).doesNotContain(NUMBER, DASHED));
         assertThat(new ArrayList<>(logs.list)).extracting(ILoggingEvent::getFormattedMessage)
-            .allSatisfy(line -> assertThat(line).doesNotContain(NUMBER, DASHED, "생활비", "월세"));
+            .allSatisfy(line -> assertThat(line).doesNotContain(NUMBER, DASHED, "생활비", "월세", "긴긴"));
         assertThat(jdbc.queryForList("SELECT summary FROM work_log WHERE user_id = ?", String.class, user.id()))
             .isNotEmpty().allSatisfy(line -> assertThat(line).startsWith("대화에서 저장한 계좌를").doesNotContain("4821", "생활비", "월세"));
         for (String secret : List.of(NUMBER, DASHED, "가짜이름")) {
