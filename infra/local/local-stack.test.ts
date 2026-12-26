@@ -803,7 +803,7 @@ const decisionId = (id: number) =>
 const link = (
   tradeIds: string[],
   decision: number,
-  rationale = "까닭",
+  rationale = "이 가설을 실행한 체결이다",
   suffix = "",
 ) =>
   [
@@ -883,6 +883,84 @@ test("가짜 워크벤치는 체결을 같은 종목의 결정에만 잇고, 수
   assert.equal(fails.code, "UNAVAILABLE");
 });
 
+test("가짜 시세는 취소와 정정이 거부된 기록을 끝난 주문 목록에 원주문과 따로 준다", (t) => {
+  const { orders } = ordersOf(t, "V438");
+  assert.deepEqual(
+    orders.map((order: { status: string }) => order.status).sort(),
+    ["CANCEL_REJECTED", "FILLED", "REPLACE_REJECTED"],
+  );
+  assert.equal(ordersOf(t, "V438", "OPEN").orders.length, 0);
+  for (const order of orders) assert.ok(!("unpicked" in order));
+  const refused = orders.find(
+    (order: { status: string }) => order.status === "CANCEL_REJECTED",
+  );
+  const [answer] = callFake(t, "valuation-ontology", [
+    ["record_trades", { trades: [tradeOf(refused)] }],
+  ]);
+  assert.ok(answer.failed);
+});
+
+test("가짜 워크벤치는 정해진 까닭이 아니거나, 사용자가 고르지 않은 체결이 들거나, 고른 체결이 빠진 연결을 거절한다", (t) => {
+  const picked = ordersOf(t, "V412").orders.filter(
+    (order: { orderId: string }) => order.orderId !== "fake-order-412-3",
+  );
+  const all = ordersOf(t, "V412").orders;
+  const [{ results }, tooMany] = callFake(t, "valuation-ontology", [
+    ["record_trades", { trades: picked.map(tradeOf) }],
+    ["record_trades", { trades: all.map(tradeOf) }],
+  ]);
+  assert.match(tooMany.message, /고르지 않은/);
+  const ids = results.map((item: { trade: { id: string } }) => item.trade.id);
+  const third = ids[0].replace(/\d$/, "3");
+  const [right, extra, missing, sold] = callFake(t, "valuation-ontology", [
+    link(ids, 512),
+    link([...ids, third], 512),
+    link([ids[0]], 512),
+    link(ids, 512, "노을가상전선을 팔았다", "-2"),
+  ]);
+  assert.equal(right.results[0].status, "created");
+  assert.match(extra.message, /고르지 않은/);
+  assert.match(missing.message, /빠졌습니다/);
+  assert.match(sold.message, /로만 적습니다/);
+});
+
+test("가짜 워크벤치는 확인일 전의 가설을 맞음이나 틀림으로 닫거나 팔았다는 말을 적은 제안을 거절하고, 아직 모름으로 닫으면 받는다", (t) => {
+  const close = (status: string, lesson: string) => {
+    const [{ node }] = callFake(t, "valuation-ontology", [
+      ["get_node", { id: decisionId(541) }],
+    ]);
+    const reason = node.properties.reason
+      .replace("상태: 지켜보는 중", `상태: ${status}`)
+      .replace(/다음 확인일: .+/, "다음 확인일: 없음");
+    const [answer] = callFake(t, "valuation-ontology", [
+      [
+        "submit_proposals",
+        {
+          proposals: [
+            {
+              kind: "UPDATE_NODE",
+              payload: {
+                nodeId: decisionId(541),
+                expectedRevision: node.revision,
+                properties: {
+                  reason: `${reason}\n2026-12-27 배운 점: ${lesson}`,
+                },
+              },
+              rationale: "사용자가 닫자고 한 가설이다",
+              dedupeKey: `hypothesis:update:${decisionId(541)}:r1:2026-12-27:close`,
+            },
+          ],
+        },
+      ],
+    ]);
+    return answer;
+  };
+  const lesson = "축전 부문 매출은 확인하지 못했다.";
+  assert.equal(close("닫음(아직 모름)", lesson).results[0].status, "created");
+  assert.match(close("닫음(맞음)", lesson).message, /확인일 전/);
+  assert.match(close("닫음(아직 모름)", "먼저 팔았다.").message, /팔았다/);
+});
+
 test("가짜 워크벤치는 연결 제안이 승인을 기다리는 체결을 다시 잇지 않고, 그 체결의 결정은 비어 있다", (t) => {
   const [trades, waiting] = callFake(t, "valuation-ontology", [
     ["list_my_trades", { ticker: "V401" }],
@@ -915,7 +993,7 @@ test("가짜 워크벤치는 거절된 연결을 새 키로 다시 올리면 받
   assert.deepEqual(proposal.payload.tradeIds, [id]);
   const [same, again] = callFake(t, "valuation-ontology", [
     link([id], 518),
-    link([id], 518, "까닭", "-2"),
+    link([id], 518, undefined, "-2"),
   ]);
   assert.equal(same.results[0].status, "existing");
   assert.equal(again.results[0].status, "created");

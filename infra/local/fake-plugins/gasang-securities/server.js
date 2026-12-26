@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { serve } from "../stdio.js";
 import { marketDays } from "./calendar.js";
-import { ENDED, allOrders } from "./orders.js";
+import { allOrders, isClosed } from "./orders.js";
 
 const read = (name) =>
   JSON.parse(readFileSync(new URL(name, import.meta.url), "utf-8"));
@@ -245,7 +245,7 @@ const placed = new Set();
 /** 주문 내역을 늘 읽지 못하는 종목이다. */
 const UNREADABLE_ORDERS = "V424";
 
-const shown = ({ afterCard: _afterCard, ...order }) => order;
+const shown = ({ afterCard: _card, unpicked: _unpicked, ...order }) => order;
 
 function listOrders({ status, from, to, symbol }) {
   if (!["OPEN", "CLOSED"].includes(status))
@@ -260,7 +260,7 @@ function listOrders({ status, from, to, symbol }) {
       const day = order.orderedAt.slice(0, 10);
       return (
         (!order.afterCard || placed.has(order.orderId)) &&
-        ENDED.includes(order.status) === (status === "CLOSED") &&
+        isClosed(order) === (status === "CLOSED") &&
         (!symbol || order.symbol === symbol) &&
         (!from || day >= from) &&
         (!to || day <= to)

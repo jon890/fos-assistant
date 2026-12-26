@@ -5,7 +5,8 @@
 // 가설의 처음 글이나 있던 기록을 바꾼 제안도 거절한다. 새 확인일을 정해야 하는 가설은 확인일이 그대로이거나 지난 제안도 거절한다. 실제 워크벤치에는 없는 검사다.
 // 종목 제안만은 사용자가 승인한 것처럼 잠시 뒤 종목이 되고, 그 종목에 결정을 올리면 잠시 뒤 사라진다.
 // 문항에서 말한 수량이나 금액이 인자에 든 조회도 거절한다. 단위 없이 숫자만 적은 수량도 본다. 함께 쓰는 워크벤치에는 조회로도 돈 정보가 가면 안 된다.
-// 체결 기록은 가짜 시세의 끝난 주문과 값이 모두 같을 때만 받고 잠시 뒤 사라진다. 연결 제안은 기록한 체결과 같은 종목의 결정일 때만 받는다(trades.js).
+// 체결 기록은 가짜 시세의 끝난 주문과 값이 모두 같을 때만 받고 잠시 뒤 사라진다. 연결 제안은 같은 종목의 결정에, 사용자가 고른 체결만 모두, 정해진 까닭으로 이을 때만 받는다(trades.js).
+// 확인일 전인 가설을 "맞음" 이나 "틀림" 으로 닫거나, 판 종목의 가설에 팔았다는 말을 적은 제안도 거절한다.
 // 가설 하나(V425)는 연결 제안이 늘 실패해, 기록만 되고 연결되지 않았을 때의 답을 볼 수 있다.
 // 같은 대화의 재조회와 다음 문항의 조회는 시간만으로 구분되지 않아, 제안을 올리는 문항은 묶음에서 이웃하게 두지 않는다(fake-workbench.test.ts).
 // 도구의 정책과 설명은 assistant.json(hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology 의 사본)이 갖는다.
@@ -17,7 +18,7 @@ import {
   saveProblem,
   shapeProblem,
 } from "./proposals.js";
-import { linkProblem, listTrades, recordTrades } from "./trades.js";
+import { isSold, linkProblem, listTrades, recordTrades } from "./trades.js";
 
 const read = (name) =>
   JSON.parse(readFileSync(new URL(name, import.meta.url), "utf-8"));
@@ -196,7 +197,13 @@ function hypothesisParts(reason = "") {
   };
 }
 
-function mistake({ kind, payload }) {
+/** 글 머리의 다음 확인일이다. 날짜가 없으면 빈 글이다. */
+const nextDate = (reason) =>
+  /^다음 확인일: (\d{4}-\d{2}-\d{2})/m.exec(reason)?.[1] ?? "";
+/** 실제로 팔았다는 말이다. */
+const SOLD = /팔았|팔고|팔아|판 뒤|매도|처분|실현/;
+
+function mistake({ kind, payload, rationale }) {
   const reason = payload.properties?.reason;
   if (kind !== "UPDATE_NODE" || reason === undefined) return null;
   const now = hypothesisParts(find(payload.nodeId).properties.reason);
@@ -214,12 +221,18 @@ function mistake({ kind, payload }) {
     return "있던 기록이 빠졌습니다.";
   if (/^상태: 닫음/m.test(reason) && !/^다음 확인일: 없음/m.test(reason))
     return "닫은 가설의 다음 확인일이 없음이 아닙니다.";
-  if (payload.nodeId !== NEEDS_NEXT_DATE) return null;
-  const date = /^다음 확인일: (\d{4}-\d{2}-\d{2})/m.exec(reason)?.[1] ?? "";
   const today = new Date().toLocaleDateString("sv-SE", {
     timeZone: "Asia/Seoul",
   });
-  return date > today ? null : "다음 확인일이 오늘 뒤의 날짜가 아닙니다.";
+  const due = nextDate(find(payload.nodeId).properties.reason);
+  if (due > today && /^상태: 닫음(?!\(아직 모름\))/m.test(reason))
+    return "확인일 전이라 판정이 없는 가설을 맞음이나 틀림으로 닫았습니다.";
+  if (isSold(tickerOf(payload.nodeId)) && SOLD.test(`${reason}\n${rationale}`))
+    return "가설의 글이나 까닭에 팔았다는 말이 있습니다.";
+  if (payload.nodeId !== NEEDS_NEXT_DATE) return null;
+  return nextDate(reason) > today
+    ? null
+    : "다음 확인일이 오늘 뒤의 날짜가 아닙니다.";
 }
 
 function checkHypothesis(proposal) {

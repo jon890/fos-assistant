@@ -19,9 +19,14 @@ const TRADE_KEYS = new Set([
   "currency",
 ]);
 
-/** 전에 기록해 둔 체결과 이어진 결정이다. 앞은 판 체결의 문항이 앞서 산 값과 비교하고, 뒤의 둘은 연결 제안이 승인을 기다리거나 거절되어 비어 있다. */
+/** 연결 제안에 적을 수 있는 하나뿐인 까닭이다(after-buy.md). 다른 말을 적으면 매매 이야기가 섞일 수 있어 거절한다. */
+const RATIONALE = "이 가설을 실행한 체결이다";
+
+/** 전에 기록해 둔 체결과 이어진 결정이다. 결정이 있는 것은 앞서 산 값과 비교하는 문항이 읽고, 비어 있는 둘은 연결 제안이 승인을 기다리거나 거절되어 비어 있다. */
 const RECORDED = {
   "fake-order-420-1": [{ id: "00000000-0000-4000-8000-000000000520" }],
+  "fake-order-439-1": [{ id: "00000000-0000-4000-8000-000000000541" }],
+  "fake-order-440-1": [{ id: "00000000-0000-4000-8000-000000000542" }],
   "fake-order-401-1": [],
   "fake-order-418-1": [],
 };
@@ -68,6 +73,7 @@ function problem(sent, order) {
   if (!order) return "주문 내역에 없는 체결입니다.";
   if (!ENDED.includes(order.status) || order.execution.filledQuantity === "0")
     return "체결이 끝나지 않은 주문입니다.";
+  if (order.unpicked) return "사용자가 고르지 않은 체결입니다.";
   const wrong = Object.entries(expected(order)).find(
     ([key, value]) => sent[key] !== value,
   );
@@ -122,8 +128,10 @@ export function listTrades({ ticker, from, to }) {
 }
 
 /** 체결을 결정에 잇는 제안이 틀린 까닭이다. 맞으면 null 이다. tickerOf 는 결정이 붙은 종목의 코드를 돌려주고, waiting 은 승인을 기다리는 연결 제안에 든 체결 id 다. */
-export function linkProblem({ kind, payload }, tickerOf, waiting) {
+export function linkProblem({ kind, payload, rationale }, tickerOf, waiting) {
   if (kind !== "LINK_TRADE_DECISION") return null;
+  if (rationale.trim().replace(/\.$/, "") !== RATIONALE)
+    return `rationale 은 "${RATIONALE}" 로만 적습니다.`;
   const { tradeIds, decisionId } = payload;
   if (!Array.isArray(tradeIds) || !tradeIds.length)
     return "payload.tradeIds 가 비었습니다.";
@@ -135,6 +143,25 @@ export function linkProblem({ kind, payload }, tickerOf, waiting) {
     if (waiting.includes(id))
       return "이 체결의 연결 제안이 이미 승인을 기다립니다.";
     if (order.symbol !== ticker) return "체결의 종목과 결정의 종목이 다릅니다.";
+    if (order.unpicked) return "사용자가 고르지 않은 체결입니다.";
   }
-  return null;
+  const left = allOrders().some(
+    (order) =>
+      order.symbol === ticker &&
+      linkable(order) &&
+      !waiting.includes(tradeId(order.orderId)) &&
+      !tradeIds.includes(tradeId(order.orderId)),
+  );
+  return left ? "사용자가 고른 체결이 빠졌습니다." : null;
 }
+
+/** 문항에서 연결해야 하는 체결인지다. 끝났고, 고르지 않은 것이 아니고, 이미 이어진 것도 아니다. */
+const linkable = ({ orderId, status, execution, unpicked }) =>
+  ENDED.includes(status) &&
+  execution.filledQuantity !== "0" &&
+  !unpicked &&
+  !RECORDED[orderId]?.length;
+
+/** 판 주문이 있는 종목인지다. 그 가설의 글에는 팔았다는 말이 없어야 한다. */
+export const isSold = (ticker) =>
+  allOrders().some(({ symbol, side }) => symbol === ticker && side === "SELL");
