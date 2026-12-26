@@ -465,19 +465,6 @@ public class TaskService {
     }
 
 
-    /**
-     * 작업의 에이전트다. 만들거나 내용을 고치면 늘 요청자의 기본 비서다(비서 중심 대화 스펙 REQ7, DECISION8, DECISION23).
-     *
-     * @throws ApiException {@code AGENT_NOT_FOUND}(기본 비서가 없다), {@code AGENT_DISABLED}(기본 비서가 꺼졌다)
-     */
-    /**
-     * 지시가 {@code /이름} 스킬 커맨드면 그 이름이 작업을 돌릴 에이전트(기본 비서)의 켜진 스킬인지 저장 전에 본다.
-     *
-     * <p>전문 에이전트로 만든 작업은 고치면 기본 비서로 바뀐다(비서 중심 대화 스펙 DECISION23). 그 에이전트에만 있던 스킬을 부르는
-     * 지시를 그대로 저장하면 다음 발화가 {@code SKILL_COMMAND_UNKNOWN} 으로 실패한다. 시각만 고쳐도 그렇게 되므로, 저장하지 않고
-     * 같은 코드로 알려 지시를 고치게 한다. 스킬 목록을 읽지 못하면 그 예외가 그대로 올라간다. 이름을 확인하지 못한 지시를 저장하지
-     * 않는다.
-     */
     /** 사용자가 화면에서 보고 확인할 지시에 보이지 않는 글이 섞이지 않게 한다. */
     private static void requireVisible(String instruction) {
         if (HiddenCharacters.in(instruction)) {
@@ -486,6 +473,14 @@ public class TaskService {
     }
 
 
+    /**
+     * 지시가 {@code /이름} 스킬 커맨드면 그 이름이 작업을 돌릴 에이전트(기본 비서)의 켜진 스킬인지 저장 전에 본다.
+     *
+     * <p>전문 에이전트로 만든 작업은 고치면 기본 비서로 바뀐다(비서 중심 대화 스펙 DECISION23). 그 에이전트에만 있던 스킬을 부르는
+     * 지시를 그대로 저장하면 다음 발화가 {@code SKILL_COMMAND_UNKNOWN} 으로 실패한다. 시각만 고쳐도 그렇게 되므로, 저장하지 않고
+     * 같은 코드로 알려 지시를 고치게 한다. 스킬 목록을 읽지 못하면 그 예외가 그대로 올라간다. 이름을 확인하지 못한 지시를 저장하지
+     * 않는다.
+     */
     private void requireRunnableCommand(Agent agent, String instruction) {
         // 「/에이전트 이름 · 스킬」 은 발화 때 그 에이전트에게 맡기고 거기서 판정한다(비서 중심 대화 스펙 DECISION27).
         if (DelegatedSkillCommand.parse(instruction).isPresent()) {
@@ -500,6 +495,11 @@ public class TaskService {
     }
 
 
+    /**
+     * 작업의 에이전트다. 만들거나 내용을 고치면 늘 요청자의 기본 비서다(비서 중심 대화 스펙 REQ7, DECISION8, DECISION23).
+     *
+     * @throws ApiException {@code AGENT_NOT_FOUND}(기본 비서가 없다), {@code AGENT_DISABLED}(기본 비서가 꺼졌다)
+     */
     private Agent requirePrimary(CurrentUser user) {
         Agent primary = primaryAgents.of(user)
             .orElseThrow(() -> new ApiException(ErrorCode.AGENT_NOT_FOUND, "no primary assistant"));

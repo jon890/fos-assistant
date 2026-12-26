@@ -96,7 +96,7 @@ public class TaskAgentRequests implements TaskRequests {
      * (ADR-20261130 / room-results). 모델 단계는 비우고 시간대와 놓친 실행 처리는 화면 기본값이다(스펙 DECISION12).
      */
     @Override
-    public TaskToolResult create(CurrentUser user, Long originExecutionId, TaskToolInput input, boolean fromPerson) {
+    public TaskToolResult create(CurrentUser user, Long originExecutionId, TaskToolInput input, boolean instructedByPerson) {
         Optional<AgentExecution> origin = executions.findById(originExecutionId);
         if (origin.isEmpty()) {
             return TaskToolResult.failed("agent_unavailable", "이 실행을 찾지 못해 만들지 않았다. /tasks/new 화면에서 만들라고 안내한다.");
@@ -122,7 +122,7 @@ public class TaskAgentRequests implements TaskRequests {
             }
             TaskInput created = new TaskInput(input.title(), input.instruction(), schedule,
                 ConversationMode.NEW_PER_RUN, null, notifyOf(input.notifyPolicy()), null);
-            TaskDetail detail = tasks.createWithStartText(user, created, input.startText(), source(fromPerson));
+            TaskDetail detail = tasks.createWithStartText(user, created, input.startText(), source(instructedByPerson));
             return withOutsideAccess(done("created", user, detail.task().publicId()), user, detail.task());
         } catch (ApiException ex) {
             return failure(user, ex);
@@ -140,7 +140,7 @@ public class TaskAgentRequests implements TaskRequests {
      */
     @Override
     public TaskToolResult update(
-        CurrentUser user, Long originExecutionId, String ref, TaskToolInput changes, boolean unattended, boolean fromPerson) {
+        CurrentUser user, Long originExecutionId, String ref, TaskToolInput changes, boolean unattended, boolean instructedByPerson) {
         return withTarget(user, ref, taskId -> {
             TaskDetail current = tasks.get(user, taskId);
             Task task = current.task();
@@ -192,9 +192,9 @@ public class TaskAgentRequests implements TaskRequests {
                 task.modelTier());
             String baseHash = changes.instruction() == null ? task.contentHash() : changes.baseHash();
             TaskDetail updated = changes.startText() == null
-                ? tasks.update(user, taskId, edited, baseHash, request, source(fromPerson))
+                ? tasks.update(user, taskId, edited, baseHash, request, source(instructedByPerson))
                 : tasks.updateWithStartText(
-                    user, taskId, edited, baseHash, changes.startText().isEmpty() ? null : changes.startText(), source(fromPerson));
+                    user, taskId, edited, baseHash, changes.startText().isEmpty() ? null : changes.startText(), source(instructedByPerson));
             return withOutsideAccess(done("updated", user, taskId), user, updated.task());
         });
     }
@@ -331,8 +331,8 @@ public class TaskAgentRequests implements TaskRequests {
     }
 
 
-    private static InstructionSource source(boolean fromPerson) {
-        return fromPerson ? InstructionSource.MESSAGE : InstructionSource.ASSISTANT;
+    private static InstructionSource source(boolean instructedByPerson) {
+        return instructedByPerson ? InstructionSource.MESSAGE : InstructionSource.ASSISTANT;
     }
 
 

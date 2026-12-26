@@ -100,13 +100,14 @@ public class McpTaskTools {
 
     public Map<String, Object> create(McpCaller caller, TaskToolInput input) {
         return guarded(caller, CREATE, () -> startTextProblem(caller, input)
-            .orElseGet(() -> requests.create(caller.user(), caller.originExecution().id(), input, rights.fromPerson(caller))));
+            .orElseGet(() -> requests.create(caller.user(), caller.originExecution().id(), input, rights.instructedByPerson(caller))));
     }
 
 
     public Map<String, Object> update(McpCaller caller, String task, TaskToolInput changes, boolean unattended) {
         return guarded(caller, UPDATE, () -> startTextProblem(caller, changes)
-            .orElseGet(() -> requests.update(caller.user(), caller.originExecution().id(), task, changes, unattended, rights.fromPerson(caller))));
+            .orElseGet(() -> requests.update(caller.user(), caller.originExecution().id(), task, changes, unattended,
+                rights.instructedByPerson(caller))));
     }
 
 

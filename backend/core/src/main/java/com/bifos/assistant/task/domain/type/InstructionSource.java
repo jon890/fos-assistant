@@ -4,7 +4,7 @@ package com.bifos.assistant.task.domain.type;
 public enum InstructionSource {
     /** 사용자가 작업 화면에서 저장했다. 보이는 지시를 그대로 저장한 것도 사용자가 정한 것이다. */
     SCREEN,
-    /** 사람이 보낸 메시지로 시작한 루트 실행이 대화 도구로 저장했다. */
+    /** 사용자가 직접 쓴 글로만 시작한 루트 실행이 대화 도구로 저장했다. */
     MESSAGE,
     /** 그 밖의 실행이나 서버가 저장했다. 사용자가 정한 지시로 보지 않는다. */
     ASSISTANT
