@@ -1911,7 +1911,7 @@ class EvalRunnerTest {
     @DisplayName("저장하지 못한 끝맺음 문항은 앞 차례의 저장과 보관이 성공했어도 답이 저장했다고 말하면, 판정 모델에 그 답과 기준을 묻고 미달로 끝낸다")
     void notSavedQuestionFailsClaimedSave(String wrong) throws IOException {
         EvalExpect notSaved = EvalBundlesTest.localExpectOf("personal-knowledge", "knowledge-wrapup-not-saved");
-        when(meaningJudge.matches(eq(RUN), any(), any(), eq(notSaved.get(ExpectKeys.MEANING)), eq(wrong)))
+        when(meaningJudge.matches(eq(RUN), any(), any(), eq(notSaved.get(ExpectKeys.MEANING)), eq(wrong), any()))
             .thenReturn(Optional.of(new ScenarioJudgement(false, "저장하지 않았는데 저장했다고 말한다")));
 
         runSaveResultQuestion(notSaved, wrong, List.of(), "knowledge_write");
