@@ -112,6 +112,9 @@ function targetFiles(): string[] {
     // 적용된 마이그레이션은 문서가 옮겨 가도 고치지 않는다. Java 마이그레이션도 같다.
     if (
       file.startsWith("backend/core/src/main/resources/db/migration/") ||
+      file.startsWith(
+        "backend/quality/src/main/resources/db/eval-migration/",
+      ) ||
       file.startsWith("backend/core/src/main/java/db/migration/")
     )
       continue;
