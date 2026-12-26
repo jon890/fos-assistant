@@ -305,7 +305,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     public Optional<String> paymentFacts(Long subtaskId, Instant since) {
         return paymentReason(subtaskId, since, (first, flow) -> switch (flow.phase()) {
             case DONE, PAYMENT_CONFIRMED -> Reason.of(flow.orderSince(), flow, confirmedText(flow));
-            case UNKNOWN -> flow.kind() == PaymentKind.AUTH ? Reason.of(flow.orderSince(), flow, SUBMITTED_UNKNOWN) : reason(first, flow, true);
+            case UNKNOWN -> reason(first, flow, true);
             case TODO_DONE, STOPPED -> Reason.of(flow.stoppedAt(), flow, endedText(flow));
             default -> Optional.empty();
         });
@@ -345,11 +345,13 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
-    private Optional<Reason> reason(ConnectorAction first, PaymentFlow flow, boolean includeChoiceLookup) {
+    /** @param result 결과를 전하는 글이면 참, 자동으로 다시 하지 않는 까닭이면 거짓이다. 조회 중인 마지막 선택과 결과 모름인 인증 결제는 결과 글에만 적는다 */
+    private Optional<Reason> reason(ConnectorAction first, PaymentFlow flow, boolean result) {
         return switch (flow.kind()) {
             case ORDER_SHEET -> sheetReason(first, flow);
-            case LAST_CHOICE -> choiceReason(flow, includeChoiceLookup);
-            case AUTH -> Reason.of(flow.stoppedAt(), flow, endedText(flow));
+            case LAST_CHOICE -> choiceReason(flow, result);
+            case AUTH -> result && flow.phase() == PaymentPhase.UNKNOWN ? Reason.of(flow.orderSince(), flow, SUBMITTED_UNKNOWN)
+                : Reason.of(flow.stoppedAt(), flow, endedText(flow));
         };
     }
 
