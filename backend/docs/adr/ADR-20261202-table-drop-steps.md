@@ -37,7 +37,7 @@
 - **기억 연결(D4)**: 대체(`SUPERSEDES`)만 옛 항목의 `memory.superseded_by_memory_id`(NULL 허용, 외래 키 없음)로 남기고 관련 연결, 연결 제안, 자동 찾기, `memory_link` 도구와 화면, API 는 지운다.
   주입과 검색, 읽기, 임베딩에서 빼는 조건은 그 칸이 비었는지 하나로 본다.
   이 묶음은 D5 처럼 한 PR 로 지우지 않고 코드 PR 과 DROP PR 로 나눈다. 대체 칸으로 옮긴 데이터가 있고, 직전 이미지의 연결 엔티티가 `validate` 로 테이블을 요구해 함께 지우면 되돌릴 수 없어서다. 운영 행 수가 적어도 같다.
-  대체 표시를 지금 어떻게 다루는지는 [ADR-20261202 / memory-supersede](../../../docs/adr/ADR-20261202-memory-supersede.md) 가 갖는다.
+  대체 표시를 지금 어떻게 다루는지는 [ADR-20261204 / memory-topic-document](../../../docs/adr/ADR-20261204-memory-topic-document.md) 가 갖는다.
 - **도구 사용 요청(D5)**: 기능을 지운다. 위 예외에 따라 한 PR 에서 코드와 테이블을 함께 지운다. 남은 알림 줄이 있으면 지운 enum 값으로 읽지 못하므로 그 줄을 지우는 마이그레이션을 같은 PR 에 둔다.
 - **허용 목록(D6)**: 합치기를 보류한다.
 - **도구 숨김 설정**: `toolset_hidden` 을 `group_setting` 의 `TOOLSET` 키로 옮긴다.

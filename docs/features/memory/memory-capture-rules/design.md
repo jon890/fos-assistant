@@ -198,7 +198,7 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 `connectors/naver-blog/skills/naver-blog-style/SKILL.md` 의 저장 절을 바꾼다. 맡긴 실행은 문체를 정리해 결과 글에 담고 "사용자에게 이 문체로 기억할지 물어 달라" 를 적는다. `memory_remember` 를 부르지 않는다.
 
 - 비서의 공통 지침(서비스 개념 절)에 "맡긴 실행의 결과가 사용자에게 물어 달라고 하면, 그 내용을 답에 보이고 선택 카드로 묻는다. 사용자가 고르면 그 에이전트에게 다시 맡긴다" 를 더한다(스펙 DECISION52)
-- 사용자가 "기억하기" 를 고르면 비서가 블로그 담당에게 정리한 문체를 주어 저장을 맡기고, 그 실행이 `memory_remember` 로 바로 저장한다. 맡긴 실행이라 `UNATTENDED` 표시가 붙는다. 기록은 결과를 받은 비서 답 아래 "기억했어요" 로 보인다([ADR-20261201 / memory-propose-only](../../../adr/ADR-20261201-memory-propose-only.md) 의 맡긴 일 기록 결정 그대로)
+- 사용자가 "기억하기" 를 고르면 비서가 블로그 담당에게 정리한 문체를 주어 저장을 맡기고, 그 실행이 `memory_remember` 로 바로 저장한다. 맡긴 실행이라 `UNATTENDED` 표시가 붙는다. 기록은 결과를 받은 비서 답 아래 "기억했어요" 로 보인다([기억의 정한 규칙](../memory/README.md#정한-규칙))
 - 플러그인 버전을 올린다. 배포 순서는 아래 "실패와 일관성"
 
 ### 주제 문서 한 꼴(PR2)
@@ -319,7 +319,7 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 
 ### 하루 정리 실행
 
-> 개정(2026-12-16): 하루 정리를 collection 마다 열지 않고 사용자마다 한 실행이 모든 영역을 본다. 새 컬럼 `target_collections`(JSON)에 연 때의 영역 집합을 둔다. 2026-12-26 에 신원만 따로 보던 실행과 `target_collection` 컬럼, 기억 도구만 받던 제한을 없앴고, 한 실행이 신원까지 모든 영역을 본다. 읽는 범위와 쓰기의 collection 판정, 성공 뒤 남은 제안 지우기, "한 번에 한 사용자의 한 collection 만 연다" 는 그 실행의 영역 집합 기준으로 바뀐다. 입력에 깨진 연결을 넣고 그 문서의 고치기를 출처 없이 받는다. 규칙은 [영역 아래 이슈 문서 설계](../memory-topic-thread/design.md) 의 "하루 정리(PR2)" 와 [ADR-20261214 / memory-organize-all-areas](../../../adr/ADR-20261214-memory-organize-all-areas.md) 가 갖는다. 아래는 그 전의 설계 기록이다.
+> 개정(2026-12-16): 하루 정리를 collection 마다 열지 않고 사용자마다 한 실행이 모든 영역을 본다. 새 컬럼 `target_collections`(JSON)에 연 때의 영역 집합을 둔다. 2026-12-26 에 신원만 따로 보던 실행과 `target_collection` 컬럼, 기억 도구만 받던 제한을 없앴고, 한 실행이 신원까지 모든 영역을 본다. 읽는 범위와 쓰기의 collection 판정, 성공 뒤 남은 제안 지우기, "한 번에 한 사용자의 한 collection 만 연다" 는 그 실행의 영역 집합 기준으로 바뀐다. 입력에 깨진 연결을 넣고 그 문서의 고치기를 출처 없이 받는다. 규칙은 [영역 아래 이슈 문서 설계](../memory-topic-thread/design.md) 의 "하루 정리(PR2)" 와 [ADR-20261204 / memory-job-runs](../../../adr/ADR-20261204-memory-job-runs.md) 가 갖는다. 아래는 그 전의 설계 기록이다.
 
 하루 정리는 살펴보기 실행기를 다시 쓰는 계기 `MEMORY_ORGANIZE`(15자, `proactive_check.trigger_type` 16자 안)이고 먼저 살펴보기가 아니다. 사람이 보고 있지 않고 답은 대화에 남지 않는다. 결정은 [ADR-20261204 / memory-job-runs](../../../adr/ADR-20261204-memory-job-runs.md) 가 갖는다.
 
@@ -422,7 +422,7 @@ DDL 과 DML 은 다른 파일로 둔다([rule-50](../../../code-rules/rule-50.md
 
 | 바뀌는 규칙 | 고칠 곳 | 언제 |
 | --- | --- | --- |
-| 사람 승인만 남는다, 바로 저장 조건, `propose_only`, 짐작은 제안, 먼저 살펴보기가 승인 카드만 띄우는 도구를 받는다, 정비 제안 모드, 요약 구역의 대상, 옛 기억은 대체 표시로 남긴다 | [ADR-012](../../../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md), [ADR-20261201 / memory-propose-only](../../../adr/ADR-20261201-memory-propose-only.md), [ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md), [ADR-082](../../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md), [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md), [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md), [ADR-20261202 / memory-supersede](../../../adr/ADR-20261202-memory-supersede.md) 의 개정 줄과 목록 상태 칸 | 이 설계 PR |
+| 사람 승인만 남는다, 바로 저장 조건, `propose_only`, 짐작은 제안, 먼저 살펴보기가 승인 카드만 띄우는 도구를 받는다, 정비 제안 모드, 요약 구역의 대상, 옛 기억은 대체 표시로 남긴다 | [기억의 정한 규칙](../memory/README.md#정한-규칙), [개인 지식의 정한 규칙](../../proactive/personal-knowledge/README.md#정한-규칙), [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md), [ADR-082](../../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md) | 이 설계 PR |
 | 기억의 "바로 저장 판정", "도구 계약(Memory)", "지식 문서", "대화에 보이는 것", "기억 화면" | [기억 README](../memory/flow.md) | PR1, PR2 |
 | 기억의 "요약 구역", "합치기", "기억의 대체" | [기억 README](../memory/flow.md) | PR2 |
 | 기억의 "정비 루프" | [기억 README](../memory/README.md) | PR3 |
@@ -439,7 +439,7 @@ DDL 과 DML 은 다른 파일로 둔다([rule-50](../../../code-rules/rule-50.md
 | 에이전트가 남기고 지우는 기억에 사람 승인을 두지 않고 출처 표시, 되돌리기, 비밀값 막기로 감당한다(스펙 DECISION1, DECISION8, DECISION37, DECISION39, DECISION40, DECISION43) | domain-policy | [ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md) | 이 설계, 구현 뒤 기억 README |
 | 기억과 지식 문서를 `memory` 테이블 위의 주제 문서 한 꼴로 보고, 합친 옛 문서는 지운다(스펙 DECISION27, DECISION44, DECISION48) | architecture | [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md) | 이 설계, 구현 뒤 기억 README |
 | 하루 정리 실행은 collection 마다 그 collection 만 기억 도구로 다루고 버리는 session 에서 돈다(아래 DECISION10, DECISION12, DECISION21) | architecture | [ADR-20261204 / memory-job-runs](../../../adr/ADR-20261204-memory-job-runs.md) | 이 설계, 구현 뒤 기억 README |
-| 자동 보관(스펙 DECISION41) | domain-policy | [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md) 의 개정 줄. 정비를 규칙과 사건으로 남긴다는 결정은 그대로라 새 ADR 을 두지 않는다 | 이 설계, 구현 뒤 기억 README 의 "정비 루프" |
+| 자동 보관(스펙 DECISION41) | domain-policy | [기억의 정한 규칙](../memory/README.md#정한-규칙). 정비를 규칙과 사건으로 남긴다는 결정은 그대로라 새 ADR 을 두지 않는다 | 이 설계, 구현 뒤 기억 README 의 "정비 루프" |
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
