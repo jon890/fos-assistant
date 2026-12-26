@@ -6,7 +6,7 @@ import {
   type AgentIdentity,
 } from "@/components/agent/agent-badge";
 import { useLatch } from "@/components/agent/use-latch";
-import { resultLook } from "@/lib/jelly-mood";
+import { resultLook } from "@/lib/avatar-look";
 import { cn } from "cn";
 import { useAnswerNameHidden } from "./assistant-row";
 import {

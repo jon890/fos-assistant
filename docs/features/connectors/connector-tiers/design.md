@@ -133,7 +133,7 @@ PR2 는 안정 셋의 `assistant.json` 만 바꾸므로 그 셋의 버전을 올
 
 | PR | 해시가 바뀌는 플러그인 | 결과 |
 | --- | --- | --- |
-| PR1 | 토스증권, 네이버 쇼핑 | 배포 때 열린 금융 승인과 구매 승인이 무효가 된다. 연결 자동 반영([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md))이 바인딩에 새 선언을 넣을 때까지 두 플러그인의 준비가 거절된다 |
+| PR1 | 토스증권, 네이버 쇼핑 | 배포 때 열린 금융 승인과 구매 승인이 무효가 된다. 연결 자동 반영([ADR-20261204 / connector-apply](../../../../connectors/docs/adr/ADR-20261204-connector-apply.md))이 바인딩에 새 선언을 넣을 때까지 두 플러그인의 준비가 거절된다 |
 | PR2 | 네이버 쇼핑 | 같다. 토스증권은 선언을 바꾸지 않아 그대로다 |
 
 [토스증권 조건주문 설계](../tossinvest-conditional-order/design.md) 의 PR4 도 운영 manifest 를 바꿔 같은 영향이 있다. 두 PR 의 배포는 정기 작업과 열린 승인이 없는 시간에 한다. 배포한 뒤 두 플러그인의 바인딩이 새 선언을 받아 준비가 다시 되는지 확인하고, 자동 반영이 맞추지 못하면 첫 실제 사용 전에 연결을 다시 동기화한다. 배포 절차는 운영 저장소가 갖는다.
@@ -157,7 +157,7 @@ PR2 는 안정 셋의 `assistant.json` 만 바꾸므로 그 셋의 버전을 올
 | 변경 | 고칠 파일 | 언제 |
 | --- | --- | --- |
 | 대표 설명의 기준 | [`connectors/README.md`](../../../../connectors/README.md) 의 "assistant.json" 표 | PR1 |
-| `tier` 칸 | 같은 표, [ADR-20261008 / connector-card](../../../adr/ADR-20261008-connector-card.md) 의 칸 표에 `link_kind` 와 같은 규칙의 한 줄, [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 카탈로그 절. 이 README 는 rule-65 검사(`test/repo/connector-neutral.test.ts`)가 보는 `hermes/plugins` 아래라 서비스 이름을 예로 쓰지 않는다 | PR2 |
+| `tier` 칸 | 같은 표, [ADR-20261008 / connector-card](../../../../connectors/docs/adr/ADR-20261008-connector-card.md) 의 칸 표에 `link_kind` 와 같은 규칙의 한 줄, [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 카탈로그 절. 이 README 는 rule-65 검사(`test/repo/connector-neutral.test.ts`)가 보는 `hermes/plugins` 아래라 서비스 이름을 예로 쓰지 않는다 | PR2 |
 | 사용 사례 묶음에서 실험 플러그인을 뺌 | [기본 대화 하나 설계](../../chat/single-chat-ui/design.md) 의 "사용 사례(PR1, PR2)" 에 한 줄 | PR2 |
 | 연결 화면의 등급 구역과 저장한 로그인의 자리 | [대화로 하는 서비스 연결 설계](../chat-service-connection/design.md) 의 "PR3 연결 관리 화면" | 이 설계 PR. 저장한 로그인을 플러그인과 이름 순으로 섞던 문장을 등급 구역 뒤로 바꾸고 이 설계를 가리킨다 |
 | 연결 화면의 목록 순서 | [플러그인 연결](../connector/flow.md) 의 옛 "외부 서비스 연결 화면" 에서 "연결한 서비스를 먼저, 연결할 수 있는 서비스를 다음에" 문장을 등급 구역으로 바꾸고 이 기능을 가리킨다 | PR2 |
@@ -167,7 +167,7 @@ PR2 는 안정 셋의 `assistant.json` 만 바꾸므로 그 셋의 버전을 올
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 등급을 플러그인 선언에서 읽어 카탈로그로 전한다 | architecture | 필요 없음. 스펙 DECISION4 와 [ADR-20261008 / connector-card](../../../adr/ADR-20261008-connector-card.md) 의 카드 칸 처리 안의 선택이다 | `connectors/README.md` 의 "assistant.json"(PR2 가 쓴다) |
+| 등급을 플러그인 선언에서 읽어 카탈로그로 전한다 | architecture | 필요 없음. 스펙 DECISION4 와 [ADR-20261008 / connector-card](../../../../connectors/docs/adr/ADR-20261008-connector-card.md) 의 카드 칸 처리 안의 선택이다 | `connectors/README.md` 의 "assistant.json"(PR2 가 쓴다) |
 | 등급은 화면과 사용 사례 묶음에만 쓴다 | domain-policy | 필요 없음. 스펙 DECISION6 이 정했고 이 설계의 "책임과 경계" 가 자리를 정한다 | 이 설계 |
 
 ## 결정

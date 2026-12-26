@@ -55,7 +55,7 @@
 - `AgentToolPolicy`: `terminal`, `file`, `code_execution` 을 `ADMIN_TOOLSETS` 에서 `OWNER_TOOLSETS` 로 옮긴다. `allowedAsDefault` 는 그대로 통과한다.
 - 사용자가 만드는 에이전트(`AgentLifecycleService.provisionAgent`)와 관리자 등록(`AgentAdminService.create`)이 커밋 뒤 `AgentDefaultToolsets.apply(agent, peopleProperties.defaultToolsets())` 를 부른다. `image_gen` 다시 시도 표시는 기본 비서만 그대로다.
 - profile 틀: `disabled_toolsets` 에서 셸 계열을 뺀다. 만들기 직후 검사는 `hasPrivateOnlyToolset` 대신 실행 공간 밖의 위험 도구(`browser`, `computer_use`, `session_search`)만 본다. 셸 계열은 실행 공간 정책이 없으면 기본 도구 쓰기가 빼므로 local 로 켜지지 않는다.
-- 데이터 마이그레이션: `PRIVATE` 이고 주인이 있는 에이전트의 `pending_default_toolsets` 에 `terminal`, `file`, `code_execution` 을 더한다(기존 값과 합친다). 선례는 `V20261105074418__agent_pending_default_toolsets_backfill.sql` 이다. 비밀값 요청 스킬은 파일이라 SQL 이 보지 못한다. 지금 `AgentPendingToolsets` 는 `SKILL_REQUESTS_SECRETS` 에서 칸을 비우지 않고 관리자에게 알려 스킬을 지우면 저절로 켠다. 셸 계열 이름에 한해 그 결과에서 칸을 비우고 알리지 않게 바꾼다(스펙 DECISION10 의 "건너뛴다"). 알림 본문의 "기본 비서" 도 에이전트 이름으로 바꾼다. 옛 커넥터 에이전트는 남아 있지 않다(ADR-083 의 2026-10-15 줄, `agent.connector_managed` 삭제). 이 마이그레이션은 기준 스냅샷으로 합쳐 지워 git 이력에만 있다([ADR-20261216 / migration-baseline](../../../../backend/docs/adr/ADR-20261216-migration-baseline.md)).
+- 데이터 마이그레이션: `PRIVATE` 이고 주인이 있는 에이전트의 `pending_default_toolsets` 에 `terminal`, `file`, `code_execution` 을 더한다(기존 값과 합친다). 선례는 `V20261105074418__agent_pending_default_toolsets_backfill.sql` 이다. 비밀값 요청 스킬은 파일이라 SQL 이 보지 못한다. 지금 `AgentPendingToolsets` 는 `SKILL_REQUESTS_SECRETS` 에서 칸을 비우지 않고 관리자에게 알려 스킬을 지우면 저절로 켠다. 셸 계열 이름에 한해 그 결과에서 칸을 비우고 알리지 않게 바꾼다(스펙 DECISION10 의 "건너뛴다"). 알림 본문의 "기본 비서" 도 에이전트 이름으로 바꾼다. 옛 커넥터 에이전트는 남아 있지 않다(2026-10-15 에 `agent.connector_managed` 와 함께 지웠다). 이 마이그레이션은 기준 스냅샷으로 합쳐 지워 git 이력에만 있다([ADR-20261216 / migration-baseline](../../../../backend/docs/adr/ADR-20261216-migration-baseline.md)).
 - 화면: `agent-tools-section.tsx` 의 셸 계열 확인 문구, `agent-connections-section.tsx` 의 `SHELL_RISK_MESSAGE` 에서 「안전하게 분리되지 않은 에이전트」 문장을 지운다. `error-message.ts` 의 「도구에서 셸을 켜 주세요」 는 주인이 켤 수 있으므로 그대로 둔다.
 
 ### PR4: 그룹 공개 공간과 주인 바꾸기
@@ -117,8 +117,8 @@
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 스펙 DECISION1, DECISION17, 이 문서 DECISION1~2 | architecture, areas: security | [ADR-20261120 / no-local-shell](../../../adr/ADR-20261120-no-local-shell.md)(PR1). ADR-086 의 local 허용을 대체한다 | `hermes/README.md` 의 「셸 실행 공간」, `toolconfig.py` |
-| 스펙 DECISION3, 이 문서 DECISION3 | architecture, areas: operations | [ADR-20261121 / sandbox-default-policy](../../../../hermes/docs/adr/ADR-20261121-sandbox-default-policy.md)(PR2) | `hermes/README.md` 의 「셸 실행 공간」 |
-| 스펙 DECISION6, DECISION10 | domain-policy, areas: security | PR3 에서 새 ADR. ADR-029 의 등급 표와 [ADR-20261008 / default-toolsets](../../../adr/ADR-20261008-default-toolsets.md) 의 기본 비서 한정을 대체한다 | `AgentToolPolicy`, `docs/features/agent/agent-skill/flow.md` 의 "에이전트 도구" |
+| 스펙 DECISION1, DECISION17, 이 문서 DECISION1~2 | architecture, areas: security | [ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)(PR1). 정책 밖 profile 의 local 허용을 없앤다 | `hermes/README.md` 의 「셸 실행 공간」, `toolconfig.py` |
+| 스펙 DECISION3, 이 문서 DECISION3 | architecture, areas: operations | [ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)(PR2) | `hermes/README.md` 의 「셸 실행 공간」 |
+| 스펙 DECISION6, DECISION10 | domain-policy, areas: security | PR3 은 [에이전트 도구 기본 열기의 정한 규칙](../open-agent-tools/README.md#정한-규칙)이 넘겨받았다. 옛 등급과 기본 비서 한정을 대체했다 | `AgentToolPolicy`, `docs/features/agent/agent-skill/flow.md` 의 "에이전트 도구" |
 | 스펙 DECISION4, DECISION9, DECISION18 | architecture, areas: security | PR4 에서 새 ADR. ADR-086 의 주인 바꾸기 금지와 ADR-029 의 그룹 공개 금지(셸 계열)를 대체한다 | `Agent.sandboxOwner()` |
-| 스펙 DECISION5, DECISION7, DECISION19 | domain-policy, areas: security | PR5 에서 새 ADR. ADR-082, ADR-085, [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) 의 셸 계열 차단을 대체한다 | [`proactive.md`](../../proactive/proactive/README.md) |
+| 스펙 DECISION5, DECISION7, DECISION19 | domain-policy, areas: security | PR5 에서 새 ADR. 매일 깨우기와 [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) 의 셸 계열 차단을 대체한다 | [`proactive.md`](../../proactive/proactive/README.md) |
