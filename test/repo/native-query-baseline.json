@@ -83,10 +83,6 @@
   "MemoryRepository.clearSupersededBy",
   "MemoryRepository.findIdsSupersededByMemory",
   "MemoryRepository.restoreDocumentKey",
-  "ProviderCredentialRepository.findJson",
-  "ProviderCredentialRepository.findUserIdsWithCredentials",
-  "ProviderCredentialRepository.lockAndReadJson",
-  "ProviderCredentialRepository.storeJson",
   "PurchaseReachRepository.lockAndReadJson",
   "PurchaseReachRepository.readGroupJson",
   "PurchaseReachRepository.store",
@@ -153,12 +149,6 @@
   "TaskOutcomeRepository.findSubtaskOrigin",
   "TaskOutcomeRepository.sumChildTokens",
   "TaskOutcomeRepository.writeOutcome",
-  "UserProfileRepository.findKeyId",
-  "UserProfileRepository.findProgress",
-  "UserProfileRepository.findText",
-  "UserProfileRepository.lockUser",
-  "UserProfileRepository.storeProgress",
-  "UserProfileRepository.storeText",
   "WorkFinishQueries.findFinishedWithUndeliveredRuns",
   "WorkFinishQueries.findUndeliveredWorkIds"
 ]

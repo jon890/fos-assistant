@@ -1,8 +1,10 @@
 package com.bifos.assistant.subscription.infra;
 
 import com.bifos.assistant.user.domain.AppUser;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -17,22 +19,23 @@ import org.springframework.data.repository.query.Param;
 public interface ProviderCredentialRepository extends Repository<AppUser, Long> {
 
     /** 그 사용자 행을 잠그고 지금 글을 읽는다. 사용자가 없으면 빈 목록이고, 칸이 비면 null 하나다. */
-    @Query(nativeQuery = true, value = "SELECT provider_credentials FROM app_user WHERE id = :userId FOR UPDATE")
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u.providerCredentials from AppUser u where u.id = :userId")
     List<String> lockAndReadJson(@Param("userId") Long userId);
 
 
     /** 잠그지 않고 지금 글을 읽는다. 사용자가 없거나 칸이 비면 빈 값이다. */
-    @Query(nativeQuery = true, value = "SELECT provider_credentials FROM app_user WHERE id = :userId")
+    @Query("select u.providerCredentials from AppUser u where u.id = :userId")
     Optional<String> findJson(@Param("userId") Long userId);
 
 
     /** 글을 쓴다. null 이면 칸을 비운다. 고친 줄 수를 돌려준다. */
     @Modifying(flushAutomatically = true)
-    @Query(nativeQuery = true, value = "UPDATE app_user SET provider_credentials = :json WHERE id = :userId")
+    @Query("update AppUser u set u.providerCredentials = :json where u.id = :userId")
     int storeJson(@Param("userId") Long userId, @Param("json") String json);
 
 
     /** 토큰 칸이 비지 않은 사용자 번호다. 맞추기 주기가 에이전트 없이 「지우는 중」 항목만 남은 사용자도 보려고 쓴다. */
-    @Query(nativeQuery = true, value = "SELECT id FROM app_user WHERE provider_credentials IS NOT NULL ORDER BY id")
+    @Query("select u.id from AppUser u where u.providerCredentials is not null order by u.id")
     List<Long> findUserIdsWithCredentials();
 }
