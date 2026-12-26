@@ -144,12 +144,41 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     const outside = Array.from(
       document.querySelectorAll(keypadSelector),
     ).filter((el) => dom.get(el, "form") === form && !dom.contains(form, el));
+    // 양식을 감싼 모달 같은 바깥 요소는 보지 않는다
+    const wrapperOf = (el, selector) => {
+      const found = el && dom.closest(el, selector);
+      return found && !dom.contains(found, form) ? found : null;
+    };
+    // 글이나 그림만 든 맨 안쪽 요소인가
+    const innermost = (el) =>
+      !dom.one(el, ":scope > :not(img,svg)") &&
+      !dom.matches(el, "img,svg,svg *,br,hr");
+    // 이미 센 단추의 글인가. 누르기를 받는 상자가 키 여럿을 감쌌으면 그 상자는 단추가 아니다
+    const insideKey = (el) => {
+      const key = wrapperOf(dom.parent(el), marked);
+      return (
+        !!key &&
+        (dom.matches(key, `${keypadSelector},a,[role=link],[role=tab]`) ||
+          Array.from(dom.all(key, "*")).filter(innermost).length < 3)
+      );
+    };
+    // 제목 칸이 있는 표의 칸은 시간표나 요금표의 글이다
+    const tableText = (el) => {
+      const cell = dom.matches(el, "td") ? el : dom.parent(el);
+      if (!cell || !dom.matches(cell, "td")) return false;
+      if (cell !== el && cell.childElementCount !== 1) return false;
+      const table = dom.closest(cell, "table");
+      return Array.from(dom.all(table, "th")).some(
+        (head) => dom.closest(head, "table") === table,
+      );
+    };
     const pressed = [];
     const plain = [];
+    const digits = new Set();
     for (const el of [...withShadow(dom.all(form, "*")), ...outside]) {
       // 고르는 칸과 이름표, 선택지, 메뉴, 표 제목은 키가 아니다
       if (
-        dom.closest(
+        wrapperOf(
           el,
           "nav,[role=navigation],label,th,option,[role=listbox],[role=option],[role=radio],[role=checkbox],[role=switch]",
         ) ||
@@ -169,20 +198,15 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
         continue;
       }
       // 누르는 표시를 스크립트로만 단 키는 글이나 그림만 든 맨 안쪽 요소다
-      if (
-        dom.one(el, ":scope > :not(img,svg)") ||
-        dom.matches(el, "img,svg,svg *,br,hr") ||
-        dom.closest(dom.parent(el) || el, marked)
-      )
-        continue;
+      if (!innermost(el) || insideKey(el)) continue;
       const words = (dom.text(el) || "").trim();
-      // 필수 표시(*) 같은 기호는 키가 아니다
-      if (
-        getComputedStyle(el).cursor === "pointer" ||
-        /^[\p{L}\p{N}]$/u.test(words)
-      )
+      if (getComputedStyle(el).cursor === "pointer") {
         pressed.push(box);
-      else if (
+        continue;
+      }
+      if (tableText(el)) continue;
+      if (/^[0-9]$/.test(words)) digits.add(words);
+      if (
         words.length <= 8 &&
         [box.width, box.height].every((side) => side >= 12 && side <= 120)
       )
@@ -204,6 +228,8 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     };
     return (
       alike(pressed, () => true) ||
+      // 0 부터 9 까지 모두 따로 놓였으면 크기와 자리를 보지 않는다. 줄 번호에는 0 이 없다
+      digits.size === 10 ||
       // 누르는 표시가 없으면 세로로 늘어놓은 항목 이름과 구분되게 세 칸 이상 나란히 놓였을 때만 키로 본다
       alike(
         plain,

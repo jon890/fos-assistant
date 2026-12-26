@@ -2979,6 +2979,28 @@ test(
             ] as const;
           }),
         ),
+        // 양식이나 키패드를 감싼 상자가 누르기를 받아도 안의 키를 센다
+        ...(
+          [
+            ['<div role="dialog" tabindex="-1">', "<div>"],
+            ['<div onclick="1">', "<div>"],
+            ["<div>", '<div tabindex="-1">'],
+            ["<div>", '<div onclick="1">'],
+          ] as const
+        ).flatMap(([outer, inner]) =>
+          ["", ";cursor:pointer"].map((cursor) => {
+            const keys = Array.from(
+              { length: 10 },
+              (_, digit) =>
+                `<div style="display:inline-block;width:36px;height:36px${cursor}">숫자 ${digit}</div>`,
+            ).join("");
+            return [
+              `상자로 감싼 키패드 ${outer} ${inner} ${cursor}`,
+              `${outer}<form>${password}${inner}${keys}</div>${buttons}</form></div>`,
+              null,
+            ] as const;
+          }),
+        ),
         // 키가 아닌 것이 여럿 있는 보통 양식은 그대로 열린다
         ...(
           [
@@ -2997,6 +3019,14 @@ test(
                     `<div><div style="display:inline-block;width:80px">${word}명</div><input></div>`,
                 )
                 .join(""),
+            ],
+            [
+              "시간표가 든 양식",
+              `<table><tr><th>요일</th><th>시각</th><th>강의실</th></tr>${[..."월화수목"].map((day, i) => `<tr><td>${day}요일</td><td>1${i}:00</td><td>30${i}호</td></tr>`).join("")}</table>`,
+            ],
+            [
+              "줄 번호가 있는 표가 든 양식",
+              `<table>${Array.from({ length: 12 }, (_, i) => `<tr><td>${i + 1}</td><td>과목 이름이 조금 긴 줄</td></tr>`).join("")}</table>`,
             ],
             [
               "펼친 선택지가 있는 양식",
