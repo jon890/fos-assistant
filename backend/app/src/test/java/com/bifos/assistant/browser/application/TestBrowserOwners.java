@@ -31,7 +31,7 @@ public final class TestBrowserOwners {
         BrowserOwnership owners = mock(BrowserOwnership.class);
         when(owners.owner(anyLong())).thenReturn(BrowserOwner.HUMAN);
         when(owners.refreshed(anyLong())).thenReturn(BrowserOwner.HUMAN);
-        when(owners.view(anyLong())).thenReturn(new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.TAKEN, null, 0));
+        when(owners.view(anyLong())).thenReturn(new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.HANDED, null, 0));
         return owners;
     }
 

@@ -382,6 +382,9 @@ const RESULT_PROBE_OUTPUTS: Record<string, string[]> = {
 /** Control Plane 이 추천 질문을 만들 때 입력 첫 줄에 두는 표지다. */
 export const STARTER_MARK = "[추천 질문 만들기]";
 
+/** 날이 바뀐 뒤 첫 메시지 앞에 Control Plane 이 보내는 요약 실행의 첫 줄이다. `RoomContext` 의 표지와 같다. */
+export const ROOM_SUMMARY_MARK = "[대화 요약 요청]";
+
 /** 추천 질문을 만드는 입력에 주는 답이다. 실제 모델처럼 JSON 문자열 배열 하나만 답한다. */
 export const FAKE_STARTER_PROMPTS = [
   "이번 주 일정 정리해 줘",

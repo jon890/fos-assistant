@@ -227,7 +227,7 @@ test("연결 목록은 고른 필터에 맞는 플러그인과 저장한 로그�
       page.getByTestId("connection-filter").filter({ hasText: "전체" }),
     ).toHaveAttribute("aria-current", "page");
 
-    // 화면 순서: 플러그인 구역, 저장한 로그인, 지운 로그인의 기록, 브라우저 칸
+    // 화면 순서: 플러그인 구역, 저장한 로그인, 지운 로그인의 기록, 브라우저 칸, 함께 일하는 비서
     const headings = await page
       .getByRole("main")
       .getByRole("heading", { level: 2 })
@@ -237,6 +237,7 @@ test("연결 목록은 고른 필터에 맞는 플러그인과 저장한 로그�
       "저장한 로그인",
       "지운 로그인의 기록",
       "브라우저",
+      "함께 일하는 비서",
     ]);
   });
 

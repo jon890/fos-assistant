@@ -1,17 +1,13 @@
 import {
   Bell,
-  Bot,
-  Brain,
-  CalendarClock,
-  FolderOpen,
   KeyRound,
-  ListChecks,
   Palette,
   ShieldQuestion,
   Sunrise,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
+import { WORK_LOG_PATH, under } from "./place-of.ts";
 
 /**
  * 설정 줄 하나다. `when` 이 있으면 설정 틀이 그 조건을 확인했을 때만 그린다.
@@ -31,7 +27,8 @@ export const AI_SUBSCRIPTION_PATH = "/settings/ai-subscription";
 /**
  * 「설정」 화면의 묶음과 줄이다(docs/features/chat/app-shell/spec.md 의 REQ4, single-chat-ui spec REQ4).
  *
- * <p>설정 틀과 테스트가 이 배열 하나를 읽는다. 「외부 서비스 연결」 은 「연결」 곳이라 넣지 않는다. 주소가 없는 「계정」 묶음
+ * <p>설정 틀과 테스트가 이 배열 하나를 읽는다. 예약 작업과 작업 기록은 「할 일」, 파일 공간과 기억은 「보관함」,
+ * 에이전트와 외부 서비스 연결은 「연결」 에서 열어 넣지 않는다. 주소가 없는 「계정」 묶음
  * (「관리자 화면」, 「로그아웃」)은 `settings-account.tsx` 가 이 묶음들 뒤에 그린다.
  */
 export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
@@ -39,21 +36,12 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
     label: "비서",
     links: [
       { href: "/settings/profile", label: "내 프로필", icon: UserRound },
-      { href: "/agents", label: "에이전트", icon: Bot },
       {
         href: AI_SUBSCRIPTION_PATH,
         label: "AI 구독",
         icon: KeyRound,
         when: "aiSubscription",
       },
-    ],
-  },
-  {
-    label: "대화",
-    links: [
-      { href: "/settings/work-log", label: "작업 기록", icon: ListChecks },
-      { href: "/tasks", label: "예약 작업", icon: CalendarClock },
-      { href: "/memory", label: "기억", icon: Brain },
     ],
   },
   {
@@ -70,10 +58,6 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
     ],
   },
   {
-    label: "내 데이터",
-    links: [{ href: "/files", label: "파일 공간", icon: FolderOpen }],
-  },
-  {
     label: "도움말",
     links: [
       { href: "/privacy", label: "데이터 보관 안내", icon: ShieldQuestion },
@@ -83,28 +67,17 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
 
 export const SETTINGS_PATH = "/settings";
 
-function under(pathname: string, href: string): boolean {
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
-
 /**
  * 설정 틀에서 보일 경로인지 정한다. `/privacy` 는 로그인했을 때만 설정 틀이고 아니면 공개 화면 틀이다.
+ * 작업 기록은 주소만 설정 아래이고 「할 일」 곳의 화면이다.
  */
 export function isSettingsArea(pathname: string, hasSession: boolean): boolean {
   if (pathname === "/privacy") return hasSession;
-  if (under(pathname, SETTINGS_PATH)) return true;
-  return SETTINGS_GROUPS.some((group) =>
-    group.links.some(
-      (link) => link.href !== "/privacy" && under(pathname, link.href),
-    ),
-  );
+  return under(pathname, SETTINGS_PATH) && !under(pathname, WORK_LOG_PATH);
 }
 
-/**
- * 경로에서 골라진 줄의 주소를 정한다. `/settings` 자체는 처음 보이는 「에이전트」 고, 그 아래 주소는 자기 줄이다.
- */
+/** 경로에서 골라진 줄의 주소를 정한다. `/settings` 자체는 줄 목록만 보여 고른 줄이 없다. */
 export function selectedSettingsHref(pathname: string): string | null {
-  if (pathname === SETTINGS_PATH) return "/agents";
   for (const group of SETTINGS_GROUPS)
     for (const link of group.links)
       if (under(pathname, link.href)) return link.href;

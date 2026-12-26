@@ -25,6 +25,8 @@ PyYAML 은 `hermes/bundle.sh` 가 쓴다. 없으면 `up` 이 맨 앞에서 설�
 | Claude 범주의 단계표 | 한 번도 정하지 않았을 때만 켜고 운영과 같은 모델로 채운다. Instant 는 `claude-haiku-5-5` high, Medium 은 `claude-sonnet-5-6` medium, High 는 `claude-sonnet-5-6` high 다. 원본은 [`personal-subscription.ts`](model-account/personal-subscription.ts) 의 `CLAUDE_TIERS` 다(아래 "모델 계정") |
 | 기본 도구 | 실행 공간 정책을 설치하고 Control Plane 의 기본 도구 재시도를 켠다. 기동 점검은 이미 켜진 실행 공간 도구를 현재 정책으로 다시 저장한다. 슬롯의 첫 전체 `up` 은 기존 로컬 에이전트에서 빠진 셸 기본 도구도 한 번 복구한다 |
 
+`up` 은 Control Plane 을 띄우기 전에 같은 MySQL 컨테이너에 평가 DB 와 그 계정을 만들고 접속 값을 넣는다. 새 슬롯도 곧바로 평가를 돌릴 수 있다. 계정에는 운영처럼 표를 지우는 권한을 주지 않아, 평가 DB 의 마이그레이션이 `DROP` 을 쓰면 여기서도 실패한다. `reset-db` 는 평가 DB 도 함께 비운다.
+
 Control Plane 이 뜬 뒤 첫 관리자가 등록될 때까지 기다린다. 관리 API 를 끝내 부르지 못하면 `up` 은 이유를 알리고 멈춘다. 이미 띄운 컨테이너는 계속 실행되며, 실패 원인을 해결한 뒤 `up` 을 다시 돌리면 나머지 준비도 이어진다.
 
 MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클라이언트 기본 비밀번호(`MYSQL_PWD`)는 주지 않는다. 주면 빈 볼륨의 첫 초기화에서 공식 이미지의 초기화 스크립트가 root 접속을 거절당해 사용자를 만들지 못한다. 그렇게 첫 초기화가 멈춘 볼륨은 `down` 뒤 볼륨 `fos-local-mysql` 을 지우고 다시 띄운다.
@@ -96,7 +98,7 @@ node infra/local/local-stack.ts compose build web  # 같은 env 파일로 docker
 node infra/local/local-stack.ts status
 node infra/local/local-stack.ts logs hermes --follow   # mysql, docker-proxy, hermes, backend, web
 node infra/local/local-stack.ts down               # 컨테이너만 내린다. 로컬 데이터는 남는다
-node infra/local/local-stack.ts reset-db           # Control Plane DB 와 그것이 만든 profile, profile 키만 비우고 다시 띄운다
+node infra/local/local-stack.ts reset-db           # Control Plane DB 와 평가 DB, 그것이 만든 profile, profile 키만 비우고 다시 띄운다
 ```
 
 | 서비스 | 만드는 법 | 맥에서 여는 주소 |
@@ -128,6 +130,7 @@ node infra/local/local-stack.ts --slot a reset-user evaluation --keep-connection
 - `wait-connections` 는 슬롯에 들어온 사람의 연결이 모두 준비될 때까지 기다리고(기본 10분) 연결마다 상태를 한 줄로 낸다. 실패로 멈춘 연결은 기다리지 않고 바로 알린다. 하나라도 준비되지 않았으면 종료 코드가 1 이다. 60초가 지나도 에이전트에 붙어 있지 않으면 붙이기가 실패한 것으로 본다. 화면에서 뗄 수 있는 독립 기능 연결만 「붙지 않음」으로 따로 적고 실패로 세지 않는다. DB 로 일부러 뗀 채 확인할 때는 `wait-connections <연결 id>...` 로 필요한 연결의 이름을 하나 이상 준다. 그러면 그 연결만 보고, 붙어 있지 않으면 실패로 끝난다.
 - `up --no-reattach` 는 준비된 연결을 10분마다 기본 비서에 다시 붙이는 예약을 이 슬롯에서만 끈다. 설치가 어긋났는지 보고 다시 설치하는 확인도 같은 예약이라 함께 꺼진다. backend 를 다시 띄우는 `up`(backend 가 딸려 뜨는 `up web` 포함)과 `reset-db` 마다 준다. 회귀 실행이 스스로 부르는 `up backend` 는 주지 않아 다시 켜진다.
 - `reset-user <admin|evaluation|메일 주소>` 는 그 사용자의 대화, 기억과 프로필, 할 일과 예약 작업, 알림, 연결과 그 기록을 처음 상태로 되돌리고, 옛 대화의 Hermes session 이 지워질 때까지(보통 1분 안팎) 기다린다. 에이전트, 파일 보관함, 브라우저 로그인, 사용량은 남긴다. 다시 연결하면 준비에 몇 분이 걸리므로 연결이 그대로여도 되는 회차에는 `--keep-connections` 를 준다. 그때는 연결이 만든 정기 작업도 남는다. 이 슬롯의 DB 가 아니거나 그 사용자의 실행이 돌고 있으면 지우지 않고 멈춘다.
+- 아침 브리핑과 예약 작업을 확인할 때는 예정 시각을 앞당기거나 기다리지 않고, 설정의 「아침 브리핑」 과 예약 작업 상세의 「지금 실행」 단추를 누른다. 정해 둔 시각과 같은 시작 코드와 권한으로 돈다.
 
 ## 셸 실행 공간
 
@@ -578,11 +581,13 @@ flowchart TD
 
 ```bash
 # cwd: 저장소 root
-node infra/local/mock-store/check-data.ts      # 자료의 연결과 합계만 검사한다
-node infra/local/mock-store/open.ts            # 기본 상황(plain)으로 연다
-node infra/local/mock-store/open.ts price-up   # 승인한 뒤 값이 오르는 상황으로 연다
+node infra/local/mock-store/check-data.ts             # 자료의 연결과 합계만 검사한다
+node infra/local/mock-store/check-data.ts --screens   # 상황마다 보이지 않는 창에서 끝까지 사 본다
+node infra/local/mock-store/open.ts                   # 기본 상황(plain)으로 연다
+node infra/local/mock-store/open.ts price-up          # 승인한 뒤 값이 오르는 상황으로 연다
 ```
 
+- `--screens` 는 너비 390 과 1280 에서 상황마다 정답 순서로 사고, 일부러 틀리게 산 것을 장부가 잡는지 본다. 모델을 쓰지 않는다. 틀린 자리가 있으면 상황과 폭, 몇 번째 걸음인지 알리고 1 로 끝난다.
 - 상황의 이름은 `infra/local/mock-store/situations/` 의 파일 이름이다. 없는 이름을 주면 쓸 수 있는 이름을 알리고 멈춘다.
 - 가게는 이 컴퓨터에서만 접속하고, 함께 열리는 브라우저 창에서만 보인다. 그 창은 가게 밖의 주소를 열지 못한다. 평소 쓰는 브라우저로는 열 수 없다.
 - 포트는 띄울 때마다 비어 있는 것을 쓴다. 터미널에 조종 입구의 주소가 나온다.

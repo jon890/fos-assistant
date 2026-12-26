@@ -441,6 +441,15 @@ test("누르기, 글자, 휠, 터치, 한글 조합, 확인 창의 답이 원격
     ).toBeNull();
     await fake.push([["frame", { data: FRAME, width: 400, height: 600 }]]);
     await expect(screen).toBeVisible();
+    // 연결만 끊기면 스스로 다시 잇고, 사람이 연 것으로 세지 않게 표시한다
+    await fake.end();
+    await expect.poll(fake.opens).toHaveLength(3);
+    expect(
+      (await fake.opens()).map((url) =>
+        new URL(url).searchParams.get("reconnect"),
+      ),
+    ).toEqual([null, null, "true"]);
+    await fake.push([["frame", { data: FRAME, width: 400, height: 600 }]]);
     await fake.push([["closed", { reason: "timeout" }]]);
     await expect(
       page.getByText("오래 쓰지 않아 화면을 닫았어요."),

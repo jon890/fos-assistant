@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 
 /** 이미지에 실린 변경 파일({@code instructions/changes/<열쇠>/<모양 번호>.md})을 읽는다. 쓰는 때와 규칙은 {@code instructions/README.md} 가 갖는다. */
 @Component
-class InstructionChanges {
+public class InstructionChanges {
 
     private static final String LOCATION = "classpath*:instructions/changes/*/*.md";
 

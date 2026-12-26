@@ -45,6 +45,7 @@ import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.task.presentation.BriefingController;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.BriefingWebReads;
+import com.bifos.assistant.task.application.TaskFiring;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import java.util.Map;
@@ -101,6 +102,9 @@ class BriefingRunTest extends EventWatchTestSupport {
 
     @Autowired
     BriefingWebReads webSettings;
+
+    @Autowired
+    TaskFiring firing;
 
     @Autowired
     TaskRunStarter starter;
@@ -364,7 +368,7 @@ class BriefingRunTest extends EventWatchTestSupport {
         briefings.update(user, false, "07:00");
         var currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenReturn(user);
-        var mvc = MockMvcBuilders.standaloneSetup(new BriefingController(currentUser, briefings, webSettings))
+        var mvc = MockMvcBuilders.standaloneSetup(new BriefingController(currentUser, briefings, webSettings, firing))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(matchesContract("proactive"))
             .build();
