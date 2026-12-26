@@ -117,7 +117,7 @@ Java 파일 73개, 85,535자다.
 | `proactive/check/application/WakeCheck.java` | 63 | 먼저 살펴보기 | 없음 | 아니오 |
 | `proactive/check/application/WakeMemoryRead.java` | 286 | 먼저 살펴보기 | `memory_read` | 아니오 |
 | `proactive/check/briefing/application/BriefingInput.java` | 180 | 아침 브리핑 | 없음 | 아니오 |
-| `instructions/changes/briefing/1.md`(옮김) | 3,645 | 아침 브리핑 | `agent_delegate`, `agent_status`, `wait_seconds` 외 11 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
+| `instructions/changes/briefing/`(옮김) | 3,645 | 아침 브리핑 | `agent_delegate`, `agent_status`, `wait_seconds` 외 11 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
 | `proactive/check/domain/CheckSafetyRule.java` | 183 | 먼저 살펴보기 | 없음 | 예: 승인 |
 | `instructions/changes/knowledge-seed/1.md`(옮김) | 731 | 기억 정리 | `knowledge_write`, `memory_search`, `memory_forget` 외 1 | 일부 문장: 승인, 바깥 글 |
 | `proactive/check/memoryjob/application/MemoryJobInstructions.java` | 1,675 | 기억 정리 | `document_key`, `memory_search` 등 | 일부 문장: 바깥 글 |

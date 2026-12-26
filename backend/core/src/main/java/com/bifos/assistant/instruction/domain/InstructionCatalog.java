@@ -26,7 +26,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * result-block). 웹 서비스의 경계는 Control Plane 의 브라우저 도구가 코드로 지키고, {@code web} 은 모델이 거절을 받는 왕복을 줄인다. 사이트 이름은 없다(rule-65).
      */
     public static final InstructionDeclaration BRIEFING = new InstructionDeclaration(
-        new InstructionId("briefing", 1),
+        new InstructionId("briefing", 2),
         "아침 브리핑",
         Set.of("opening", "rules", "lines", "lines.guided", "guides", "stops", "web", "excluded", "user-guides", "delegate-guides"),
         Set.of("guided"),
