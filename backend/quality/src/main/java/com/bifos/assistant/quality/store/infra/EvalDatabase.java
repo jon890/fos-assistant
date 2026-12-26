@@ -10,7 +10,6 @@ import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.flywaydb.core.Flyway;
 import org.springframework.beans.factory.DisposableBean;
-import org.springframework.boot.jdbc.DataSourceBuilder;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.RecoverableDataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -54,14 +53,12 @@ public class EvalDatabase implements DisposableBean {
     }
 
 
-    /** 만들 때 접속하지 않는다. 첫 연결은 {@link #connect} 가 연다. */
+    /** 만들 때 접속하지도 주소의 꼴을 보지도 않는다. 주소가 틀려도 비서 서버는 뜨고 {@link #connect} 만 실패한다. */
     private static HikariDataSource source(EvalDbProperties properties) {
-        HikariDataSource source = DataSourceBuilder.create()
-            .type(HikariDataSource.class)
-            .url(properties.url())
-            .username(properties.username())
-            .password(properties.password())
-            .build();
+        HikariDataSource source = new HikariDataSource();
+        source.setJdbcUrl(properties.url());
+        source.setUsername(properties.username());
+        source.setPassword(properties.password());
         source.setPoolName("eval-db");
         source.setMaximumPoolSize(POOL_SIZE);
         source.setMinimumIdle(1);
@@ -91,7 +88,8 @@ public class EvalDatabase implements DisposableBean {
         if (!configured) {
             throw unavailable(null);
         }
-        Flyway.configure().dataSource(source).locations(MIGRATIONS).load().migrate();
+        // 비서 DB 의 spring.flyway.out-of-order 와 같다. 앞 시각의 마이그레이션이 늦게 머지돼도 적용한다
+        Flyway.configure().dataSource(source).locations(MIGRATIONS).outOfOrder(true).load().migrate();
         preparing = Thread.currentThread();
         try {
             prepare.run();

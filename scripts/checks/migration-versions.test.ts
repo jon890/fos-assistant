@@ -477,10 +477,15 @@ test("평가 DB 폴더의 새 SQL 도 UTC 시각 버전만 허용한다", () => 
   assert.match(result.stderr, /YYYYMMDDHHMMSS/);
 });
 
-test("평가 DB 의 SQL 에 DROP 이 있으면 거절하고 주석의 낱말은 허용한다", () => {
+test("평가 DB 의 SQL 에 DROP 권한이 필요한 문장이 있으면 거절하고 주석의 낱말은 허용한다", () => {
   for (const [sql, status] of [
     ["DROP TABLE eval_item;", 1],
     ["ALTER TABLE eval_item DROP COLUMN rule;", 1],
+    ["TRUNCATE TABLE eval_item;", 1],
+    ["RENAME TABLE eval_item TO eval_answer;", 1],
+    ["ALTER TABLE eval_item RENAME TO eval_answer;", 1],
+    ["ALTER TABLE eval_item RENAME COLUMN rule TO rule_text;", 0],
+    ["UPDATE eval_item SET score = TRUNCATE(score, 1);", 0],
     ["-- DROP 을 쓰지 않는다\nCREATE TABLE sample (id BIGINT);", 0],
   ] as const) {
     const result = checkAgainstAdvancedBase(

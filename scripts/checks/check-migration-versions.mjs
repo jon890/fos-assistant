@@ -212,18 +212,22 @@ function problems({ sql: directory, java: javaDirectory, sources }) {
   return errors;
 }
 
-/** 주석을 뺀 SQL 에 DROP 이 있는 평가 DB 의 파일이다. */
+/** DROP 권한이 있어야 도는 문장이다. 표 이름 바꾸기와 비우기도 든다. 칸과 인덱스의 이름 바꾸기, TRUNCATE() 함수는 아니다. */
+const NEEDS_DROP =
+  /\bDROP\b|\bTRUNCATE\b(?!\s*\()|\bRENAME\s+(?!COLUMN\b|INDEX\b|KEY\b)/i;
+
+/** 주석을 뺀 SQL 에 DROP 권한이 필요한 문장이 있는 평가 DB 의 파일이다. */
 function evalDrops() {
   return worktreeFiles(evalDirectory, ".sql")
     .map((name) => `${evalDirectory}/${name}`)
     .filter((file) =>
-      /\bDROP\b/i.test(
+      NEEDS_DROP.test(
         readFileSync(resolve(file), "utf8").replace(/--.*$/gm, ""),
       ),
     )
     .map(
       (file) =>
-        `평가 DB 의 계정에는 DROP 권한이 없다. DROP 을 쓰지 않는다: ${file}`,
+        `평가 DB 의 계정에는 DROP 권한이 없다. DROP, TRUNCATE, 표 이름 바꾸기를 쓰지 않는다: ${file}`,
     );
 }
 

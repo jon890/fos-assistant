@@ -7,10 +7,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.sql.SQLException;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.function.Supplier;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.dao.DataAccessResourceFailureException;
 
 /** 평가 DB 가 없거나 끊겼을 때 평가만 닫히는 것을 본다. */
@@ -108,6 +113,37 @@ class EvalDatabaseTest {
             shutdown(url);
             return count(database);
         });
+        database.destroy();
+    }
+
+
+    @Test
+    @DisplayName("더 늦은 시각의 마이그레이션이 먼저 적용됐어도 뒤에 머지된 앞 시각의 것을 적용하고 연다")
+    void appliesLateMergedMigration(@TempDir Path later) throws IOException {
+        Files.writeString(later.resolve("V29991231235959__later.sql"), "CREATE TABLE later (id BIGINT);");
+        String url = EvalTestDatabase.newUrl();
+        Flyway.configure().dataSource(url, "sa", "").locations("filesystem:" + later).load().migrate();
+        EvalDatabase database = EvalTestDatabase.at(url);
+
+        database.connect(() -> {
+        });
+
+        assertThat(database.open()).isTrue();
+        assertThat(count(database)).isZero();
+        database.destroy();
+    }
+
+
+    @Test
+    @DisplayName("접속 주소의 꼴이 틀려도 만들 때 던지지 않고 접속할 때 실패해 닫힌 채 남는다")
+    void survivesMalformedUrl() {
+        EvalDatabase database = EvalTestDatabase.at("mysql://eval.example.com/none");
+
+        assertThatThrownBy(() -> database.connect(() -> {
+        })).isInstanceOf(RuntimeException.class);
+
+        assertThat(database.open()).isFalse();
+        assertUnavailable(database);
         database.destroy();
     }
 
