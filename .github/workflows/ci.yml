@@ -71,8 +71,8 @@ jobs:
       browser-related-specs: ${{ steps.related.outputs.specs }}
       browser-related-missed: ${{ steps.related.outputs.missed }}
       web-build-key: ${{ steps.web-build-key.outputs.key }}
-      pr-large: ${{ steps.size.outputs.large }}
-      pr-large-label: ${{ steps.pr-label.outputs.large }}
+      pr-size: ${{ steps.size.outputs.grade }}
+      pr-size-labels: ${{ steps.pr-label.outputs.size }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -91,7 +91,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
-            --jq '"full=\(any(.labels[]; .name == "검사:전체"))", "draft=\(.draft)", "large=\(any(.labels[]; .name == "규모:큼"))"' >> "$GITHUB_OUTPUT"
+            --jq '"full=\(any(.labels[]; .name == "검사:전체"))", "draft=\(.draft)", "size=\([.labels[].name | select(startswith("size/") or . == "규모:큼")] | join(","))"' >> "$GITHUB_OUTPUT"
       - name: 전체 검사 선택
         if: steps.pr-label.outputs.full == 'true'
         run: echo '현재 PR 라벨에 따라 브라우저와 E2E 를 경로별로 선택한다.'
@@ -128,8 +128,8 @@ jobs:
           set -o pipefail
           input=$(git ls-tree -r -z HEAD -- .tool-versions contracts web | sha256sum)
           echo "key=ci-web-standalone-v2-${RUNNER_OS}-${RUNNER_ARCH}-${input%% *}" >> "$GITHUB_OUTPUT"
-      # 크기 기준을 넘거나 backend 와 web 을 함께 크게 바꾸면 경고 주석만 남긴다. 재지 못해도 다른 job 을 막지 않는다.
-      # CI 가 합친 main(merge 커밋의 첫째 부모)과 비교한다. 기준을 넘은 PR 만 커밋 이력을 더 받아 다른 열린 PR 의 커밋을 뺀다.
+      # 등급이 D 이거나 backend 와 web 을 함께 크게 바꾸면 경고 주석만 남긴다. 재지 못해도 다른 job 을 막지 않는다.
+      # CI 가 합친 main(merge 커밋의 첫째 부모)과 비교한다. D 인 PR 만 커밋 이력을 더 받아 먼저 머지할 PR 을 찾는다.
       - name: PR 크기와 층 경고
         id: size
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
@@ -163,15 +163,15 @@ jobs:
             exit "$status"
           fi
 
-  # 규모 라벨을 바꿔야 할 때만 돈다. 검사가 아니라 required 가 기다리지 않는다.
+  # 크기 라벨(size/A 부터 size/D)을 바꿔야 할 때만 돈다. 검사가 아니라 required 가 기다리지 않는다.
   # 쓰기 토큰을 가진 이 job 은 PR 코드를 체크아웃하거나 실행하지 않는다.
   # 포크 PR 은 크기만 재고 읽기 전용 토큰으로 라벨을 바꾸지 않는다.
   size-label:
     name: size-label
     needs: changes
     if: >-
-      ${{ !cancelled() && needs.changes.outputs.pr-large != '' &&
-      needs.changes.outputs.pr-large != needs.changes.outputs.pr-large-label &&
+      ${{ !cancelled() && needs.changes.outputs.pr-size != '' &&
+      needs.changes.outputs.pr-size-labels != format('size/{0}', needs.changes.outputs.pr-size) &&
       github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -183,23 +183,26 @@ jobs:
         # 라벨 API 가 한 번 실패해 CI 전체가 실패가 되면 버전 봇의 PR 을 머지하는 version-automerge 가 그 PR 을 건너뛴다.
         continue-on-error: true
         env:
-          LARGE: ${{ needs.changes.outputs.pr-large }}
+          GRADE: ${{ needs.changes.outputs.pr-size }}
         with:
           script: |
             const params = { ...context.repo, issue_number: context.issue.number };
-            const label = '규모:큼';
+            const label = `size/${process.env.GRADE}`;
+            const color = { A: '0e8a16', B: 'c2e0c6', C: 'fbca04', D: 'd93f0b' }[process.env.GRADE];
             const labels = await github.paginate(github.rest.issues.listLabelsOnIssue, { ...params, per_page: 100 });
-            const present = labels.some(item => item.name === label);
-            if (process.env.LARGE === 'true' && !present) {
+            const names = labels.map(item => item.name);
+            if (!names.includes(label)) {
               try {
-                await github.rest.issues.createLabel({ ...context.repo, name: label, color: 'd93f0b', description: '변경의 크기가 기준을 넘은 PR' });
+                await github.rest.issues.createLabel({ ...context.repo, name: label, color, description: 'PR 크기 등급. CI 가 단다' });
               } catch (error) {
                 if (error.status !== 422) throw error;
               }
               await github.rest.issues.addLabels({ ...params, labels: [label] });
-            } else if (process.env.LARGE === 'false' && present) {
-              await github.rest.issues.removeLabel({ ...params, name: label });
             }
+            // 앞 등급과, 이 등급이 대신한 옛 라벨을 뗀다.
+            for (const name of names)
+              if (name !== label && (name.startsWith('size/') || name === '규모:큼'))
+                await github.rest.issues.removeLabel({ ...params, name });
 
   # 아래 넷은 job 여럿을 재사용 workflow 하나로 묶는다. 돌지 않으면 검사 목록에 한 줄만 남는다.
   # 안의 job 이 하나라도 실패하거나 취소되면 부르는 job 의 결과도 그렇게 되고, required 는 그 결과로 판정한다.

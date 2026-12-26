@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { startNextCondition } from "./next-condition.ts";
-import { waitForStartComposer } from "./helpers.ts";
+import { settingsButton, waitForStartComposer } from "./helpers.ts";
 import {
   cleanupMemories,
   confirmDelete,
@@ -12,7 +12,6 @@ import {
 import type {
   Locator,
   Page,
-  TestInfo,
 } from "../../node_modules/@playwright/test/index.js";
 
 // 움직임 자체를 검사하므로 공통 fixture의 움직임 줄이기를 여기서는 쓰지 않는다.
@@ -190,26 +189,23 @@ test("기억은 생기고 지워질 때만 움직이고 다시 읽지 못해도 
   });
 });
 
-/** 「설정」 을 거쳐 「예약 작업」 을 눌러 화면을 옮기고 그 화면의 제목이 보일 때까지 기다린다. 탭 바와 옆 막대는 그대로다. */
-async function goToTasks(page: Page, _testInfo: TestInfo) {
-  await page
-    .getByRole("navigation", { name: "주요 화면" })
-    .getByRole("link", { name: "설정", exact: true })
-    .click();
+/** 이름 단추로 설정을 열고 「화면 모양」 을 눌러 화면을 옮긴 뒤 그 화면의 제목이 보일 때까지 기다린다. 메뉴는 그대로다. */
+async function goToAppearance(page: Page) {
+  await settingsButton(page).click();
   await expect(page).toHaveURL(/\/settings$/);
   await page
     .getByRole("navigation", { name: "설정 메뉴" })
-    .getByRole("link", { name: "예약 작업", exact: true })
+    .getByRole("link", { name: "화면 모양", exact: true })
     .click();
-  await expect(page).toHaveURL(/\/tasks$/);
+  await expect(page).toHaveURL(/\/settings\/appearance$/);
   await expect(
-    page.getByRole("heading", { name: "예약 작업", exact: true, level: 1 }),
+    page.getByRole("heading", { name: "화면 모양", exact: true, level: 1 }),
   ).toBeVisible();
 }
 
 test("대화와 화면 틀은 새로 생긴 것만 움직이고 다시 만들어지지 않는다", async ({
   page,
-}, testInfo) => {
+}) => {
   await test.step("새로 보낸 줄만 등장 움직임을 갖고 답이 저장된 뒤와 대화를 다시 연 뒤에는 움직이지 않는다", async () => {
     const release = await holdChatStream(page);
     try {
@@ -346,7 +342,7 @@ test("대화와 화면 틀은 새로 생긴 것만 움직이고 다시 만들어
     await expect(shell).toBeVisible();
     await shell.evaluate((node) => node.setAttribute("data-probe", "shell"));
 
-    await goToTasks(page, testInfo);
+    await goToAppearance(page);
     await expect(
       shell,
       "옮긴 뒤에도 화면 틀이 다시 만들어지지 않는다",
@@ -557,8 +553,8 @@ test("펼치는 내용은 밀리지 않고, 움직임을 줄이면 말풍선과 
     await startNextCondition(page);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
-    await goToTasks(page, testInfo);
-    // 본문 제목이 보이는 것은 goToUsage 가 단언한다.
+    await goToAppearance(page);
+    // 본문 제목이 보이는 것은 goToAppearance 가 단언한다.
     const wrapper = page.locator(".animate-screen-in");
     if ((await wrapper.count()) > 0) {
       // 화면 전환을 끈 빌드에서만 들어오는 화면을 감싼 요소가 있다. 오르며 나타나지 않고 짧게 흐려지기만 한다.

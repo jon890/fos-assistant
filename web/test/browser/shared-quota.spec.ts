@@ -1,5 +1,10 @@
 import { expect, test } from "./fixtures.ts";
-import { addButton, openAddMenu, openModelList } from "./helpers.ts";
+import {
+  addButton,
+  openAddMenu,
+  openModelList,
+  settingsButton,
+} from "./helpers.ts";
 import { LARGE_TEXT_WAYS } from "./large-text.ts";
 import type {
   Locator,
@@ -290,7 +295,7 @@ test("답이 끝난 뒤 다른 화면으로 떠나면 금액이 확정될 때의
   await ask(page, "떠나기 전 질문", 1);
   await expect.poll(() => served.reads).toBe(opened + 1);
 
-  await page.getByRole("link", { name: "설정", exact: true }).click();
+  await settingsButton(page).click();
   await expect(page.getByTestId("composer-shell")).toHaveCount(0);
   await page.clock.fastForward(90_000);
   // 취소되지 않은 읽기가 있었다면 이 요청보다 먼저 나간다. 이 요청 하나만 늘었는지 본다.

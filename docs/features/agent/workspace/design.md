@@ -196,7 +196,7 @@ REQ9~REQ18 을 설계한다. 저장 구조는 바꾸지 않는다. 마이그레�
 | `/files?path=…`, `/files?file=…` | 옛 「실행 공간」 주소다. 서버가 같은 인자로 `/files/workspace` 로 넘긴다 |
 | `/files/workspace` | 「에이전트 작업 폴더」. 머리에 「내 파일」 로 돌아가는 링크가 있다. 연 폴더와 미리 보는 파일은 지금처럼 `path`, `file` 인자다 |
 
-화면의 자리와 화면 머리의 틀은 [`app-shell` 스펙](../../chat/app-shell/spec.md)이 정한다. 파일 공간은 「설정」 의 「내 데이터」 묶음에 있고(그 스펙 DECISION9), `/files/workspace` 도 `/files` 아래라 설정 틀 안에서 「파일 공간」 이 골라진 채 보인다. 이 PR 은 화면 안쪽만 바꾼다.
+화면의 자리와 화면 머리의 틀은 [`app-shell` 스펙](../../chat/app-shell/spec.md)이 정한다. 파일 공간은 메뉴의 "보관함" 에 있고(그 스펙 DECISION9 개정), `/files/workspace` 도 `/files` 아래라 "보관함" 과 "파일" 탭이 골라진 채 보인다. 이 PR 은 화면 안쪽만 바꾼다.
 
 ### 목록 API
 
