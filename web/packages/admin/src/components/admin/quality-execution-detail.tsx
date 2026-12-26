@@ -21,7 +21,7 @@ export function QualityExecutionDetail({
     <ExecutionDetail
       executionId={executionId}
       fetchTree={fetchQualityExecutionTree}
-      notFoundHref="/admin/quality"
+      notFoundHref="/admin/quality/runs"
       nodeHref={qualityExecutionHref}
       summaryExtra={
         <ExecutionResponseTime

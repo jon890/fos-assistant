@@ -167,7 +167,7 @@ function useScenarioRuns() {
 }
 
 /**
- * 관리자 「품질」 화면의 셋째 칸, 시나리오 실행 기록과 「지금 돌리기」 다(docs/features/admin/scenario-checks/spec.md 의 REQ5, REQ6).
+ * 품질의 「실행 기록」 탭의 시나리오 실행 기록과 「지금 돌리기」 다(docs/features/admin/scenario-checks/spec.md 의 REQ5, REQ6).
  *
  * <p>목록에서 시나리오 하나를 골라 시작한다. 도는 실행이 있으면 단추를 막고 그 줄로 가는 길을 보인다.
  */

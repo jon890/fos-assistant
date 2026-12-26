@@ -139,7 +139,7 @@ function useQualityEvals() {
 }
 
 /**
- * 관리자 「품질」 화면의 둘째 칸, 평가 기록과 「지금 돌리기」 다(docs/features/admin/agent-quality/design.md 의 「화면」).
+ * 품질의 「실행 기록」 탭의 평가 기록과 「지금 돌리기」 다(docs/features/admin/agent-quality/design.md 의 「화면」).
  *
  * <p>도는 평가가 있으면 단추를 막고 「평가가 돌고 있다」 와 그 줄로 가는 길을 보인다.
  */
