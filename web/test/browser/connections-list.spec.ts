@@ -188,6 +188,52 @@ test("플러그인 카드에서 연결을 부탁하거나 상세로 가고 확�
     expect(deleted).toBe(1);
     await expect(card.getByTestId("connector-disconnect")).toHaveCount(0);
     await expect(card.getByTestId("connector-action")).toBeVisible();
+    // 브라우저로 로그인하지 않는 플러그인은 브라우저 안내를 보이지 않는다
+    await expect(page.getByTestId("browser-login-kept")).toHaveCount(0);
+  });
+
+  await test.step("브라우저로 로그인하는 플러그인을 끊으면 로그인이 남는다고 알리고 링크가 같은 화면의 브라우저 칸으로 간다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await fakeRoutes(page);
+    await page.route("**/api/connectors", (route) =>
+      route.fulfill({
+        json: CONNECTORS.map((item) => ({
+          ...item,
+          ownerBrowser: item.id === "demo-ready",
+        })),
+      }),
+    );
+    await page.route("**/api/connections/demo-ready", (route) =>
+      route.request().method() === "DELETE"
+        ? route.fulfill({
+            json: {
+              ...CONNECTION_DEFAULTS,
+              connectorId: "demo-ready",
+              status: "DISCONNECTED",
+              secretPrefixes: {},
+              values: {},
+              checkedAt: null,
+              bindings: [],
+              undeclaredTools: 0,
+            },
+          })
+        : route.fallback(),
+    );
+    await page.goto("/connections");
+    const kept = page.getByTestId("browser-login-kept");
+    await page.getByRole("button", { name: "연결한 메모 끊기" }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "끊기" })
+      .click();
+    await expect(kept).toContainText("비서 브라우저의 로그인은 그대로 남아요.");
+    await kept.getByRole("link", { name: "브라우저 로그인 관리" }).click();
+    await expect(page).toHaveURL(/\/connections#browser$/);
+    await expect(
+      page
+        .getByTestId("browser-section")
+        .getByRole("button", { name: "모든 사이트에서 로그아웃" }),
+    ).toBeInViewport();
   });
 
   await test.step("플러그인 끊기가 에이전트에서 떼다 멈추면 다시 끊기를 누르라고 알린다", async () => {
