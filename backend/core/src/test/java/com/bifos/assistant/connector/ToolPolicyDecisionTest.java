@@ -5,6 +5,7 @@ import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.Che
 import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary.READ_RISK_ONLY;
 import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary.VIEW_ONLY;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
@@ -444,6 +445,49 @@ class ToolPolicyDecisionTest {
                     .denyReason()).as("위험도 %s, 경계 %s", risk, boundary).isEqualTo(ActionDenyReason.RISK_NOT_OPEN);
             }
         }
+    }
+
+
+    @Test
+    @DisplayName("예약 작업 발화의 호출은 열린 쓰기만 사람에게 묻고, 살펴보기 경계와 인자 상한, 선언 없는 쓰기는 거절한다")
+    void scheduledRunAsksOnlyForOpenedWrites() {
+        for (ToolApproval approval : ToolApproval.values()) {
+            Optional<ToolPolicy> declared = Optional.of(scheduledWrite(ToolRisk.WRITE, approval));
+            assertThat(scheduledRun(declared, 2, VIEW_ONLY))
+                .isEqualTo(new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, approval));
+            assertThat(scheduledRun(declared, ToolPolicyDecision.MAX_ARGS_BYTES + 1, VIEW_ONLY).denyReason()).isEqualTo(ActionDenyReason.ARGS_TOO_LARGE);
+            assertThat(scheduledRun(declared, 2, READ_RISK_ONLY).denyReason()).isEqualTo(ActionDenyReason.READ_ONLY_RUN);
+        }
+        assertThat(scheduledRun(Optional.of(new ToolPolicy(ToolRisk.WRITE, ToolApproval.NONE, null, true)), 2, VIEW_ONLY).denyReason())
+            .isEqualTo(ActionDenyReason.READ_ONLY_RUN);
+        assertThat(scheduledRun(READ, 2, VIEW_ONLY).decision()).isEqualTo(ActionDecision.ALLOWED);
+    }
+
+
+    @Test
+    @DisplayName("선언이 잘못 붙어 있어도 결제, 구매, 되돌리기 어려운 도구, 민감한 도구는 예약 작업 발화에서 사람에게 묻지도 않는다")
+    void scheduledRunNeverAsksForClosedRisks() {
+        for (ToolRisk risk : List.of(ToolRisk.FINANCIAL, ToolRisk.PURCHASE, ToolRisk.DESTRUCTIVE, ToolRisk.SENSITIVE)) {
+            assertThat(scheduledRun(Optional.of(scheduledWrite(risk, ToolApproval.NONE)), 2, VIEW_ONLY).decision()).as("위험도 %s", risk)
+                .isEqualTo(ActionDecision.DENIED);
+        }
+    }
+
+
+    @Test
+    @DisplayName("켜 둔 허용은 사람에게 물을 호출만 통과시키고 거절은 바꾸지 못한다")
+    void scheduledGrantCannotTurnDenialIntoAllowed() {
+        ToolPolicyDecision asked = scheduledRun(Optional.of(scheduledWrite(ToolRisk.WRITE, ToolApproval.NONE)), 2, VIEW_ONLY);
+        assertThat(asked.allowedByScheduledGrant().decision()).isEqualTo(ActionDecision.ALLOWED);
+
+        ToolPolicyDecision denied = scheduledRun(Optional.of(scheduledWrite(ToolRisk.PURCHASE, ToolApproval.ALWAYS)), 2, VIEW_ONLY);
+        assertThatThrownBy(denied::allowedByScheduledGrant).isInstanceOf(IllegalStateException.class);
+    }
+
+
+    private static ToolPolicyDecision scheduledRun(Optional<ToolPolicy> declared, int argsBytes, ToolPolicyDecision.CheckBoundary boundary) {
+        return ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, declared, false, false, false, argsBytes, boundary, true)
+            .forScheduledRun(declared, argsBytes, boundary);
     }
 
 

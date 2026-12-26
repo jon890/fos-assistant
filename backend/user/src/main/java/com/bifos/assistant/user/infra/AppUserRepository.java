@@ -91,6 +91,22 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     int enableBrowserAgent(@Param("userId") Long userId);
 
 
+    /** 그 사용자가 예약 작업의 쓰기를 영구로 켜 두었는가. */
+    boolean existsByIdAndScheduledWriteOnAtIsNotNull(Long id);
+
+
+    /** 예약 작업의 쓰기를 영구로 켠다. 이미 켜져 있으면 처음 켠 시각을 그대로 두고 0 을 돌려준다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update AppUser u set u.scheduledWriteOnAt = :now where u.id = :userId and u.scheduledWriteOnAt is null")
+    int turnOnScheduledWrite(@Param("userId") Long userId, @Param("now") Instant now);
+
+
+    /** 예약 작업의 쓰기를 끈다. 꺼져 있었으면 0 을 돌려준다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update AppUser u set u.scheduledWriteOnAt = null where u.id = :userId and u.scheduledWriteOnAt is not null")
+    int turnOffScheduledWrite(@Param("userId") Long userId);
+
+
     /** 그룹의 평가 전용 사용자다. 그룹마다 많아야 하나다. */
     Optional<AppUser> findFirstByGroupIdAndEvaluationTrueOrderByIdAsc(Long groupId);
 }

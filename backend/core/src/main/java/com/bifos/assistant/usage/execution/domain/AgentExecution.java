@@ -153,6 +153,13 @@ public class AgentExecution {
     @Column(name = "view_only", updatable = false)
     private Boolean viewOnly;
 
+    /**
+     * 이 실행이 어느 예약 작업 발화({@code task_run.id})의 것인가. 지시문으로 도는 예약 작업의 기본 비서 실행과 그 일을 이어 가는 답만 채운다. 맡긴 하위 실행,
+     * 브리핑, 살펴보기, 지켜보기는 비어 있다. 비어 있으면 사람이 쓰기를 허용해 두었어도 바깥 서비스를 읽기만 한다(scheduled-write-permission 설계).
+     */
+    @Column(name = "scheduled_run_id", updatable = false)
+    private Long scheduledRunId;
+
     /** 하루 한도의 어느 쪽에 드는 실행인가. 시작할 때 한 번만 적는다. 이 칸이 생기기 전의 실행은 비어 있고 한도에 세지 않는다. */
     @Enumerated(EnumType.STRING)
     @Column(name = "quota_scope", length = 16, updatable = false)
@@ -321,6 +328,7 @@ public class AgentExecution {
         this.firstDeltaAt = builder.firstDeltaAt;
         this.fromUnattendedWork = builder.fromUnattendedWork;
         this.viewOnly = builder.viewOnly;
+        this.scheduledRunId = builder.scheduledRunId;
         this.quotaScope = builder.quotaScope;
     }
 
@@ -569,6 +577,7 @@ public class AgentExecution {
         private Instant firstDeltaAt;
         private Boolean fromUnattendedWork;
         private Boolean viewOnly;
+        private Long scheduledRunId;
         private QuotaScope quotaScope;
 
 
@@ -759,6 +768,13 @@ public class AgentExecution {
         /** 바깥 서비스를 보기만 하는 실행인가. 모르면 null 이다. */
         public Builder viewOnly(Boolean viewOnly) {
             this.viewOnly = viewOnly;
+            return this;
+        }
+
+
+        /** 이 실행이 속한 예약 작업 발화의 번호다. 예약 작업의 기본 비서 실행과 그 일을 이어 가는 답이 아니면 null 이다. */
+        public Builder scheduledRunId(Long scheduledRunId) {
+            this.scheduledRunId = scheduledRunId;
             return this;
         }
 

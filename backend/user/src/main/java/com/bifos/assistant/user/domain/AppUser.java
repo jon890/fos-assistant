@@ -57,6 +57,10 @@ public class AppUser extends AuditedEntity {
     @Column(name = "browser_agent_off_at", insertable = false, updatable = false)
     private Instant browserAgentOffAt;
 
+    /** 예약 작업의 쓰기를 영구로 켠 시각이다. 비어 있으면 꺼져 있다. 전용 갱신으로만 바꾼다. */
+    @Column(name = "scheduled_write_on_at", insertable = false, updatable = false)
+    private Instant scheduledWriteOnAt;
+
     // 웹 푸시 기기 목록 JSON 이다(ADR-20261120 / web-push). 일반 사용자 저장으로 덮지 않도록 넣기와 고치기에서 빼고 getter 를 두지 않는다.
     // 읽기와 쓰기는 PushDeviceRepository 의 전용 쿼리로만 한다. 검사의 create-drop 스키마가 같은 칸을 갖도록 매핑한다.
     @Column(name = "push_devices", columnDefinition = "TEXT", insertable = false, updatable = false)

@@ -8,6 +8,7 @@ import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
+import com.bifos.assistant.connector.action.application.ScheduledWriteGrants;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
@@ -106,7 +107,8 @@ public class ConnectorActionService implements ConnectionApprovals {
         ConnectorWorkLogs workLogs,
         StoppedSubtaskActions stoppedSubtasks,
         OfferApprovals offerApprovals,
-        PurchasePaymentExecutions finalPayments) {
+        PurchasePaymentExecutions finalPayments,
+        ScheduledWriteGrants scheduledWrites) {
         this.actions = actions;
         this.offerApprovals = offerApprovals;
         this.approvalBrowser = approvalBrowser;
@@ -133,7 +135,8 @@ public class ConnectorActionService implements ConnectionApprovals {
             workLogs,
             stoppedSubtasks);
         this.lifecycle = new ConnectorActionLifecycle(
-            actions, contents, users, grants, conversationGrants, conversationRows, agents, details, signals, transactions, bodies, clock, workLogs, finalPayments);
+            actions, contents, users, grants, conversationGrants, conversationRows, agents, details, signals, transactions, bodies, clock, workLogs, finalPayments,
+            scheduledWrites);
     }
 
 

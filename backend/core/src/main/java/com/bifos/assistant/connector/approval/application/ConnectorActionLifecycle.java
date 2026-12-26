@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
+import com.bifos.assistant.connector.action.application.ScheduledWriteGrants;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
@@ -60,6 +61,7 @@ class ConnectorActionLifecycle {
     private final ConnectorActionBodies bodies;
     private final ConnectorWorkLogs workLogs;
     private final PurchasePaymentExecutions finalPayments;
+    private final ScheduledWriteGrants scheduledWrites;
 
 
     ConnectorActionLifecycle(
@@ -75,7 +77,8 @@ class ConnectorActionLifecycle {
         TransactionTemplate transactions,
         ConnectorActionBodies bodies,
         Clock clock,
-        ConnectorWorkLogs workLogs, PurchasePaymentExecutions finalPayments) {
+        ConnectorWorkLogs workLogs, PurchasePaymentExecutions finalPayments, ScheduledWriteGrants scheduledWrites) {
+        this.scheduledWrites = scheduledWrites;
         this.finalPayments = finalPayments;
         this.workLogs = workLogs;
         this.actions = actions;
@@ -399,6 +402,8 @@ class ConnectorActionLifecycle {
         List<ConnectorAction> rejected = actions.saveAll(pending);
         grants.revokeAllOfConnector(connection.userId(), connection.connectorId(), now);
         conversationGrants.revokeAllOfConnector(connection.userId(), connection.connectorId(), now);
+        // 예약 작업의 24시간 허용은 플러그인을 가리지 않으므로 어느 연결이 바뀌어도 모두 거둔다
+        scheduledWrites.revokeDays(connection.userId(), now);
         signals.publishAfterCommit(rejected);
     }
 

@@ -13,6 +13,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
+import com.bifos.assistant.connector.action.application.ScheduledWriteGrants;
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
 import com.bifos.assistant.connector.action.application.StoppedSubtaskActions;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -69,7 +70,7 @@ class ConnectorActionEvaluationSpendTest {
             mock(DecisionFeedbackRecorder.class), mock(ConnectorActionBodies.class), financialApproval,
             mock(ControlPlaneApprovals.class), approvalBrowser, mock(PlatformTransactionManager.class),
             Clock.systemUTC(), mock(ConnectorWorkLogs.class), mock(StoppedSubtaskActions.class), mock(OfferApprovals.class),
-            mock(PurchasePaymentExecutions.class));
+            mock(PurchasePaymentExecutions.class), mock(ScheduledWriteGrants.class));
         AppUser evaluation = AppUser.of(EVALUATION.email(), "평가 사용자", 1L, UserRole.MEMBER);
         ReflectionTestUtils.setField(evaluation, "evaluation", true);
         when(users.findById(7L)).thenReturn(Optional.of(evaluation));

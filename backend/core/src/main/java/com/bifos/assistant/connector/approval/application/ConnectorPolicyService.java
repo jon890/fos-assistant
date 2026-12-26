@@ -11,11 +11,13 @@ import static com.bifos.assistant.connector.connection.domain.ConnectorToolPolic
 
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalRows;
+import com.bifos.assistant.connector.action.application.ScheduledWriteGrants;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
+import com.bifos.assistant.connector.action.application.dto.ScheduledRunRef;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.connector.connection.domain.HermesToolName;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -130,6 +132,7 @@ public class ConnectorPolicyService {
     private final TaskKnowledgeTrail taskKnowledgeTrail;
     private final BrowserTurnRequests browserTurns;
     private final UnattendedOrigins unattendedOrigins;
+    private final ScheduledWriteGrants scheduledWrites;
 
 
     // 생성자를 직접 쓴다. TransactionTemplate 은 transaction manager 로 만들고, 검사가 시각을 고정하게 Clock 을 받는 생성자를 따로 둔다.
@@ -152,6 +155,7 @@ public class ConnectorPolicyService {
         TaskKnowledgeTrail taskKnowledgeTrail,
         BrowserTurnRequests browserTurns,
         UnattendedOrigins unattendedOrigins,
+        ScheduledWriteGrants scheduledWrites,
         PlatformTransactionManager transactionManager) {
         this(
             purchaseRequests,
@@ -171,6 +175,7 @@ public class ConnectorPolicyService {
             taskKnowledgeTrail,
             browserTurns,
             unattendedOrigins,
+            scheduledWrites,
             transactionManager,
             Clock.systemUTC());
     }
@@ -194,6 +199,7 @@ public class ConnectorPolicyService {
         TaskKnowledgeTrail taskKnowledgeTrail,
         BrowserTurnRequests browserTurns,
         UnattendedOrigins unattendedOrigins,
+        ScheduledWriteGrants scheduledWrites,
         PlatformTransactionManager transactionManager,
         Clock clock) {
         this.purchaseRequests = purchaseRequests;
@@ -213,6 +219,7 @@ public class ConnectorPolicyService {
         this.taskKnowledgeTrail = taskKnowledgeTrail;
         this.browserTurns = browserTurns;
         this.unattendedOrigins = unattendedOrigins;
+        this.scheduledWrites = scheduledWrites;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -321,7 +328,8 @@ public class ConnectorPolicyService {
         }
         // 살펴보기인지는 직접 부른 호출도 위임 자식의 호출도 같은 트리 루트로 정해진다(ADR-080). 보기만 하는지는 실행 줄이 갖는다.
         CheckBoundary boundary = checkBoundary(origin);
-        ToolPolicyDecision decision = manifest.map(value -> ToolPolicyDecision.decide(
+        int argsBytes = argsJson.getBytes(StandardCharsets.UTF_8).length;
+        ToolPolicyDecision judged = manifest.map(value -> ToolPolicyDecision.decide(
             usable,
             ownServerTool(value, hermesTool),
             ConnectorToolPolicies.decisionSchema(value),
@@ -329,10 +337,15 @@ public class ConnectorPolicyService {
             false,
             false,
             false,
-            argsJson.getBytes(StandardCharsets.UTF_8).length,
+            argsBytes,
             boundary,
             unattended))
             .orElseGet(ToolPolicyDecision::policyUnavailable);
+        // 예약 작업 발화의 호출만 플러그인이 연 쓰기를 사람의 허용으로 한다. 돈과 보내기 같은 거절은 위에서 끝나 허용을 읽지 않는다.
+        Optional<ScheduledRunRef> scheduledRun = scheduledWrites.runOf(origin, rootSessionId, sessionId);
+        ToolPolicyDecision opened = scheduledRun.isPresent() ? judged.forScheduledRun(declared, argsBytes, boundary) : judged;
+        ToolPolicyDecision decision = opened.decision() == ActionDecision.NEEDS_APPROVAL && scheduledRun.isPresent()
+            && scheduledWrites.active(origin.userId(), scheduledRun.get().taskId(), now) ? opened.allowedByScheduledGrant() : opened;
         // 허용만 통과시킨다. 승인이 필요한 호출을 통과시키면 사람의 확인 없이 쓰기가 나간다.
         boolean passed = decision.decision() == ActionDecision.ALLOWED;
         boolean needsApproval = decision.decision() == ActionDecision.NEEDS_APPROVAL;
@@ -365,9 +378,15 @@ public class ConnectorPolicyService {
         }
         if (needsApproval) {
             action.awaitApproval(now.plus(properties.current().approvalTtl()));
+            scheduledRun.ifPresent(run -> action.markScheduledRun(run.runId(), run.taskId()));
         }
         try {
             ConnectorAction saved = transactions.execute(status -> {
+                // 허용을 보고 이 줄을 저장하는 사이에 사용자가 켰으면 줄을 만들지 않는다. 카드에 혼자 남지 않게 아래에서 다시 판정한다.
+                if (needsApproval && scheduledRun.isPresent()
+                    && scheduledWrites.activeLocked(origin.userId(), scheduledRun.get().taskId(), now)) {
+                    return null;
+                }
                 // 승인 줄은 인자 원문을 봉인해 저장하고, 앞 카드를 닫는 도구면 같은 트랜잭션에서 앞 카드를 닫는다.
                 ConnectorAction stored = needsApproval
                     ? approvalRows.storePending(action, argsJson, declared, now)
@@ -378,6 +397,9 @@ public class ConnectorPolicyService {
                 }
                 return stored;
             });
+            if (saved == null) {
+                return decide(profileName, rootSessionId, sessionId, toolCallId, hermesTool, toolName, argsJson);
+            }
             if (needsApproval) {
                 recordSurfaced(saved, now);
             }

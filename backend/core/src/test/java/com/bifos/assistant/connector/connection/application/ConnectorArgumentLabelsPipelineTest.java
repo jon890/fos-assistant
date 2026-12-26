@@ -58,6 +58,7 @@ class ConnectorArgumentLabelsPipelineTest {
         when(action.argsJson()).thenReturn(original);
         when(action.status()).thenReturn(ActionStatus.PENDING);
         when(action.risk()).thenReturn(ToolRisk.WRITE);
+        when(action.scheduledRunId()).thenReturn(null);
         when(action.createdAt()).thenReturn(Instant.parse("2026-10-12T00:00:00Z"));
         var dto = ConnectorActionDtos.actionView(
             ConnectorActionDetails.view(action, Optional.of(manifest)));

@@ -336,9 +336,13 @@ public class ConnectorActionDetails {
      *
      * <p>카탈로그를 읽지 못했으면 거짓이다. 그 도구가 상시 허락을 닫았는지 모르는 채 다른 커넥터의 줄에도 경고를 붙이면
      * 화면이 알리는 까닭이 틀린다. 실행은 {@link ConnectorActionApproval#beginApproval} 이 지금 정책을 판정하지 못한 줄로 막는다.
+     *
+     * <p>예약 작업의 승인 줄에는 적용하지 않는다. 제목 하나에 비밀처럼 보이는 글이 있어도 그 글만 가려 보이고 누를 수 있어야 한다
+     * (scheduled-write-permission 설계의 "허용의 저장").
      */
     public static boolean hiddenArgs(Optional<ConnectorManifest> manifest, ConnectorAction action) {
         return action.status() == ActionStatus.PENDING
+            && action.scheduledRunId() == null
             && grantClosed(manifest, action)
             && ToolDetailRedactor.hidesArguments(
                 action.argsJson(),

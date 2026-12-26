@@ -11,7 +11,7 @@ import java.util.Optional;
 /**
  * 커넥터 도구 호출 하나의 판정이다(ADR-049).
  *
- * <p>판정은 DB 와 Hermes 를 모르는 {@link #decide} 하나가 한다. 조건을 위에서부터 차례로 보고 처음 맞는 것으로 정하며, 조건과
+ * <p>판정은 DB 와 Hermes 를 모르는 {@link #decide} 하나가 한다. 예약 작업 발화의 호출만 그 답을 {@link #forScheduledRun} 으로 한 번 더 본다. 조건을 위에서부터 차례로 보고 처음 맞는 것으로 정하며, 조건과
  * 그 순서는 {@link #decide} 의 코드가 갖는다. 모델이 준 인자의 내용은 판정에 들어가지 않는다. 선언이 없는 표준 플러그인 도구는 쓰기로 취급한다.
  *
  * @param denyReason {@code DENIED} 일 때만 있다
@@ -154,6 +154,35 @@ public record ToolPolicyDecision(
             return denied(ActionDenyReason.ARGS_TOO_LARGE, policy);
         }
         return new ToolPolicyDecision(ActionDecision.ALLOWED, null, policy.risk(), policy.approval());
+    }
+
+
+    /**
+     * 예약 작업 발화의 호출이면 읽기만 하는 실행이라 거절한 쓰기 가운데 플러그인이 예약 작업에 연 도구만 사람에게 묻는 것으로 바꾼다. 발화 번호가 있는
+     * 호출에만 부른다.
+     *
+     * <p>{@link #decide} 의 다른 거절은 그대로다. 그래서 돈이 움직이는 도구, 되돌리기 어려운 도구, 선언 없는 도구, 사람이 연 대화에서만 쓰는 도구는
+     * 저장된 허용을 읽기 전에 거절된다. 다른 사람에게 보내는 도구는 선언을 읽을 때({@code ConnectorToolPolicies}) 이미 닫힌다.
+     */
+    public ToolPolicyDecision forScheduledRun(Optional<ToolPolicy> declared, int argsBytes, CheckBoundary boundary) {
+        boolean opened = denyReason == ActionDenyReason.READ_ONLY_RUN && boundary == CheckBoundary.VIEW_ONLY && risk == ToolRisk.WRITE
+            && declared.map(ToolPolicy::scheduledWrite).isPresent();
+        if (!opened) {
+            return this;
+        }
+        if (argsBytes > MAX_ARGS_BYTES) {
+            return denied(ActionDenyReason.ARGS_TOO_LARGE, declared.get());
+        }
+        return new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, risk, approval);
+    }
+
+
+    /** 사람에게 물을 예약 작업의 호출을 켜 둔 허용으로 통과시킨다. */
+    public ToolPolicyDecision allowedByScheduledGrant() {
+        if (decision != ActionDecision.NEEDS_APPROVAL) {
+            throw new IllegalStateException("only a NEEDS_APPROVAL decision can be allowed by a scheduled grant");
+        }
+        return new ToolPolicyDecision(ActionDecision.ALLOWED, null, risk, approval);
     }
 
 

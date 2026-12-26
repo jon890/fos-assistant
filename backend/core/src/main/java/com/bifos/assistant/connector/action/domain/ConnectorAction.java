@@ -143,6 +143,14 @@ public class ConnectorAction {
     @Column(name = "check_tree", nullable = false)
     private boolean checkTree;
 
+    /** 이 승인 줄을 만든 예약 작업 발화({@code task_run.id})다. 예약 작업의 승인 줄이 아니면 비어 있다. 한 발화의 줄을 카드 한 장으로 묶는다. */
+    @Column(name = "scheduled_run_id", updatable = false)
+    private Long scheduledRunId;
+
+    /** 그 발화의 예약 작업이다. {@code SCHEDULED_TASK} 허용이 통하는 범위다. */
+    @Column(name = "scheduled_task_id", updatable = false)
+    private Long scheduledTaskId;
+
     /** 승인 줄만 채운다. */
     @Enumerated(EnumType.STRING)
     @Column(name = "status", length = 20)
@@ -329,6 +337,13 @@ public class ConnectorAction {
     /** 먼저 살펴보기 트리의 실행에서 나온 줄이라고 적는다. 저장하기 전에만 부른다. */
     public void markCheckTree() {
         this.checkTree = true;
+    }
+
+
+    /** 예약 작업의 발화가 만든 승인 줄이라고 적는다. 저장하기 전에만 부른다. */
+    public void markScheduledRun(Long runId, Long taskId) {
+        this.scheduledRunId = Objects.requireNonNull(runId);
+        this.scheduledTaskId = Objects.requireNonNull(taskId);
     }
 
 
