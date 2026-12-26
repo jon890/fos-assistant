@@ -253,16 +253,18 @@ export class ReceivedFiles {
     );
   }
 
-  /** 그 대화가 받은 것만 고른다. others 는 다른 대화가 받았거나 누구의 것인지 모르는 파일의 수다. */
+  /** 그 대화가 받은 것만 고른다. others 는 다른 대화가 받았거나, 누구의 것인지 모르는(받는 중 포함) 파일의 수다. */
   private listFor(conversation: string) {
     const { files, started } = this.list();
     const own = files.filter(
       (file) => this.ownerAt(file.started) === conversation,
     );
+    // 누구의 것인지 모르는 받는 중 파일도 센다. 빼면 받은 파일이 없다고 답해 비서가 다시 누른다
+    const unknown = started.filter((time) => this.ownerAt(time) === null);
     return {
       files: own,
       started: started.filter((time) => this.ownerAt(time) === conversation),
-      others: files.length - own.length,
+      others: files.length - own.length + unknown.length,
     };
   }
 

@@ -193,7 +193,7 @@ class McpBrowserFileToolTest {
 
         files.receive("주민등록표 등본.pdf", PDF);
         assertThat(json.readTree(text(save("등본"))).path("message").asString())
-            .contains("메일로 보내 달라고 했을 때만", "보내기 단추를 누르면", "메일 서비스를 연결하면", "메일 이야기가 없었으면");
+            .contains("메일로 보내 달라고 했을 때만", "보내기 단추를 누르면", "메일 서비스를 연결하면", "크기를 넘었다는 안내가 보이면", "메일 이야기가 없었으면");
     }
 
 

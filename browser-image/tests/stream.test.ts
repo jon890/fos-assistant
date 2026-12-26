@@ -308,9 +308,15 @@ test("뒤로 가기 도중 탭이 바뀌면 이동을 버리고 앞 입력을 �
 });
 test("서명과 호출자를 확인하고 재사용과 잘못된 봉인을 거절하며 중단 때 한 번만 정리한다", async (t) => {
   const log: { kind?: string }[] = [];
+  let touched = 0;
   const server = createService({
     key,
     allowed: "127.0.0.1",
+    files: {
+      run: async () => ({}),
+      acted: () => () => {},
+      touched: () => void touched++,
+    },
     clock: () => Number(sample.request.time),
     stream: {
       windows: { blocked: new BlockedTab() } as BrowserWindows,
@@ -357,10 +363,25 @@ test("서명과 호출자를 확인하고 재사용과 잘못된 봉인을 거�
   const nonce = "anotherFixtureNonce";
   const live = connect("screen", key, nonce);
   await once(live, "open");
-  live.send(
-    new StreamCodec(key, nonce, "request").seal(JSON.parse(sample.open.json)),
-  );
+  const outbound = new StreamCodec(key, nonce, "request");
+  live.send(outbound.seal(JSON.parse(sample.open.json)));
   await once(live, "message");
+  // 받은 파일의 주인을 가리는 기록에는 사람이 페이지를 움직인 입력만 적는다. 보낸 순서대로 처리한다
+  const input = (seq: number, input: object) => ({
+    type: "input",
+    generation: 1,
+    seq,
+    input,
+  });
+  for (const message of [
+    { type: "tabs" },
+    { type: "claim", generation: 1, claimed: false },
+    input(1, { type: "resize", width: 500, height: 500 }),
+    input(2, { type: "scroll", action: "top" }),
+  ])
+    live.send(outbound.seal(message));
+  while (touched === 0) await new Promise((done) => setTimeout(done, 5));
+  assert.equal(touched, 1);
   const closed = once(live, "close");
   server.close();
   await closed;

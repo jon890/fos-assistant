@@ -238,6 +238,17 @@ test("다른 대화가 받는 중인 파일을 이 대화가 받는 중이라고
   assert.equal((await latest()).downloading, true);
 });
 
+test("누구의 것인지 모르는 받는 중 파일도 수로 알린다", async (t) => {
+  const { act, latest, put } = folder(t);
+  act(OTHER);
+  await pause(50);
+  put("늦게 시작한 문서.pdf.crdownload", "half");
+  const { file, downloading, others } = await latest();
+  assert.equal(file, null);
+  assert.equal(downloading, false);
+  assert.equal(others, 1);
+});
+
 test("두 대화가 30초 안에 번갈아 조작한 뒤 받기 시작한 파일은 누구의 것인지 가릴 수 없어 어느 대화에도 주지 않는다", async (t) => {
   const { act, latest, put } = folder(t);
   act(OTHER);

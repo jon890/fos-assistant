@@ -186,7 +186,9 @@ export function installStream(
         if (message.type === "close") finish(message.reason);
         else if (message.type === "nextFrame") output.nextFrame();
         else {
-          options.files?.touched();
+          // 화면을 열거나 탭 목록을 묻는 것, 화면 크기는 페이지를 움직인 일이 아니다
+          if (message.type === "input" && message.input.type !== "resize")
+            options.files?.touched();
           session!.receive(message);
         }
       } catch {
