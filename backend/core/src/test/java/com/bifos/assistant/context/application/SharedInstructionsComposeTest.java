@@ -1,6 +1,7 @@
 package com.bifos.assistant.context.application;
 
 import com.bifos.assistant.context.application.dto.InstructionSectionKey;
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
@@ -35,7 +36,7 @@ class SharedInstructionsComposeTest {
     private static final Pattern HEADING = Pattern.compile("^# (.+)$", Pattern.MULTILINE);
 
     private final GroupSettingStore settings = mock(GroupSettingStore.class);
-    private final SharedInstructions shared = new SharedInstructions(settings, mock(ServicePlaybooks.class));
+    private final SharedInstructions shared = new SharedInstructions(settings, mock(ServicePlaybooks.class), InstructionTestSupport.sets());
 
 
     @Test
@@ -44,8 +45,8 @@ class SharedInstructionsComposeTest {
         String modified = ServiceConceptsInstructions.SECTION.split("\n\n", 2)[1] + "\n" + ADDED;
         rows(GROUP, Map.of("INSTRUCTION.SERVICE_CONCEPTS", row(modified)));
 
-        String mine = shared.compose(GROUP, InstructionScope.CONVERSATION, true);
-        String others = shared.compose(OTHER_GROUP, InstructionScope.CONVERSATION, true);
+        String mine = shared.compose(GROUP, InstructionScope.CONVERSATION, true).text();
+        String others = shared.compose(OTHER_GROUP, InstructionScope.CONVERSATION, true).text();
 
         assertThat(mine.split("# 이 서비스의 기능\n\n", 2)[1].split("\n\n# 최신 정보와 출처", 2)[0]).isEqualTo(modified);
         assertThat(others).doesNotContain(ADDED);
@@ -62,7 +63,7 @@ class SharedInstructionsComposeTest {
             "INSTRUCTION.MEMORY", "{\"version\":1,\"revision\":2,\"body\":null,\"baseDefault\":null,\"versions\":[]}",
             "INSTRUCTION.SEARCH", row("고친 검색 지침")));
 
-        String composed = shared.compose(GROUP, InstructionScope.CONVERSATION, true);
+        String composed = shared.compose(GROUP, InstructionScope.CONVERSATION, true).text();
 
         assertThat(composed)
             .startsWith(AnswerFormatInstructions.RESPONSE_INSTRUCTIONS)
@@ -78,10 +79,10 @@ class SharedInstructionsComposeTest {
             "답변 형식", "정리된 결과", "도구 호출", "도구가 실패했을 때", "승인 카드", "다시 로그인", "연결 카드", "작업 지식", "이 서비스의 기능",
             "최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "선택을 바꿀 사실 알리기", "기억", "개인 지식", "일정", "딸린 기록 맞추기", "이어서 할 일", "작업 마무리");
 
-        assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION, true))).isEqualTo(all);
-        assertThat(headings(shared.compose(GROUP, InstructionScope.SCHEDULED, false)))
+        assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION, true).text())).isEqualTo(all);
+        assertThat(headings(shared.compose(GROUP, InstructionScope.SCHEDULED, false).text()))
             .isEqualTo(all.stream().filter(t -> !List.of("최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "선택을 바꿀 사실 알리기", "딸린 기록 맞추기", "이어서 할 일").contains(t)).toList());
-        assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE, false))).isEqualTo(all.subList(0, all.indexOf("최신 정보와 출처")));
+        assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE, false).text())).isEqualTo(all.subList(0, all.indexOf("최신 정보와 출처")));
     }
 
 
@@ -90,14 +91,14 @@ class SharedInstructionsComposeTest {
     void personStartedSectionsFollowCaller() {
         List<String> personStarted = List.of("딸린 기록 맞추기", "이어서 할 일");
         for (InstructionScope scope : InstructionScope.values()) {
-            List<String> without = headings(shared.compose(GROUP, scope, false));
-            List<String> with = headings(shared.compose(GROUP, scope, true));
+            List<String> without = headings(shared.compose(GROUP, scope, false).text());
+            List<String> with = headings(shared.compose(GROUP, scope, true).text());
 
             assertThat(without).doesNotContainAnyElementsOf(personStarted);
             assertThat(with).containsAll(personStarted).filteredOn(title -> !personStarted.contains(title)).isEqualTo(without);
         }
-        assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION, true))).containsSubsequence("개인 지식", "일정", "딸린 기록 맞추기", "이어서 할 일", "작업 마무리");
-        assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE, true))).endsWith("이 서비스의 기능", "딸린 기록 맞추기", "이어서 할 일");
+        assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION, true).text())).containsSubsequence("개인 지식", "일정", "딸린 기록 맞추기", "이어서 할 일", "작업 마무리");
+        assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE, true).text())).endsWith("이 서비스의 기능", "딸린 기록 맞추기", "이어서 할 일");
     }
 
 
@@ -148,7 +149,7 @@ class SharedInstructionsComposeTest {
     @Test
     @DisplayName("그룹이 없는 요청자는 줄을 읽지 않고 모든 절이 기본값이다")
     void noGroupReadsNothing() {
-        String composed = shared.compose(null, InstructionScope.PROACTIVE, false);
+        String composed = shared.compose(null, InstructionScope.PROACTIVE, false).text();
 
         assertThat(composed).startsWith(AnswerFormatInstructions.RESPONSE_INSTRUCTIONS).contains("# 작업 지식").endsWith(ServiceConceptsInstructions.SECTION);
         verify(settings, never()).readByPrefix(any(), anyString());
@@ -162,11 +163,11 @@ class SharedInstructionsComposeTest {
         when(playbooks.all()).thenReturn(List.of(
             new Playbook(PlaybookFormat.COMMON, "브라우저 공통", List.of(), null, List.of()),
             new Playbook("shop-example-com", "예시 가게", List.of("shop.example.com"), null, List.of())));
-        SharedInstructions composer = new SharedInstructions(settings, playbooks);
+        SharedInstructions composer = new SharedInstructions(settings, playbooks, InstructionTestSupport.sets());
         rows(GROUP, Map.of("INSTRUCTION.TASK_KNOWLEDGE", row("그룹이 줄인 작업 지식 안내다.")));
 
         for (InstructionScope scope : InstructionScope.values()) {
-            String text = composer.compose(GROUP, scope, scope == InstructionScope.CONVERSATION).split("# 작업 지식\n\n", 2)[1];
+            String text = composer.compose(GROUP, scope, scope == InstructionScope.CONVERSATION).text().split("# 작업 지식\n\n", 2)[1];
             assertThat(text).startsWith("그룹이 줄인 작업 지식 안내다.\n" + SharedInstructions.BROWSER_GUIDE)
                 .contains("화면 위치와 절차는 사이트 playbook, 브라우저 공통 순", "overlay 에 화면 위치나 절차가 적혀 있어도 공용이 이긴다")
                 .contains("공용 playbook: shop-example-com (shop.example.com)")
@@ -178,7 +179,7 @@ class SharedInstructionsComposeTest {
     @Test
     @DisplayName("기본 지침에는 화면 다시 읽기, 막혔을 때 넘기기 같은 브라우저 요령과 시도 횟수가 없다")
     void defaultsHoldNoBrowserTips() {
-        String text = shared.compose(null, InstructionScope.CONVERSATION, true);
+        String text = shared.compose(null, InstructionScope.CONVERSATION, true).text();
 
         assertThat(AnswerFormatInstructions.RESPONSE_INSTRUCTIONS).doesNotContain("탭 제목이나 전에 읽은 화면만으로");
         assertThat(TaskKnowledgeInstructions.SECTION).doesNotContain("3번까지", "해 본 길과 막힌 곳을 알리고")
@@ -191,7 +192,7 @@ class SharedInstructionsComposeTest {
     @Test
     @DisplayName("사용자가 시킨 할 일의 날짜를 계산할 때 필요한 도구를 사용할 수 있다")
     void allowsToolsForDateCalculation() {
-        String text = shared.compose(null, InstructionScope.CONVERSATION, true);
+        String text = shared.compose(null, InstructionScope.CONVERSATION, true).text();
 
         assertThat(text).contains("현재 날짜와 요일을 기준으로 마감 날짜를 계산하고, 필요하면 도구로 확인한다.")
             .doesNotContain("날짜 계산만 하려고", "마감 날짜만 계산하려고");
@@ -201,7 +202,7 @@ class SharedInstructionsComposeTest {
     @Test
     @DisplayName("PR10: 다시 로그인 절은 로그인이 필요한 일이면 화면을 열기 전에 로그인 주소로 알리라 하고, 읽은 로그인 화면은 url 없이 알리라 하며 사이트 이름이 없다")
     void reloginSectionAsksLoginUrlFirst() {
-        String text = shared.compose(null, InstructionScope.CONVERSATION, true).split("# 다시 로그인\n\n", 2)[1].split("\n# ", 2)[0];
+        String text = shared.compose(null, InstructionScope.CONVERSATION, true).text().split("# 다시 로그인\n\n", 2)[1].split("\n# ", 2)[0];
 
         assertThat(text).contains("화면을 열기 전에 browser_login_needed 를 url 에", "작업 지식의 접근 절", "not_login", "url 없이 browser_login_needed")
             .doesNotContain("쿠팡", "coupang", "네이버", "naver");
@@ -211,7 +212,7 @@ class SharedInstructionsComposeTest {
     @Test
     @DisplayName("다시 로그인 절은 간편인증으로 로그인해 달라는 일이면 browser_login_needed 대신 화면을 열어 읽고 탭이나 앱 단추를 누르지 않은 채 browser_simple_auth_request 를 부르라 하고, 도구 검색으로 찾은 도구도 같다고 하며 사이트 이름이 없다")
     void reloginSectionRoutesSimpleAuth() {
-        String text = shared.compose(null, InstructionScope.CONVERSATION, true).split("# 다시 로그인\n\n", 2)[1].split("\n# ", 2)[0];
+        String text = shared.compose(null, InstructionScope.CONVERSATION, true).text().split("# 다시 로그인\n\n", 2)[1].split("\n# ", 2)[0];
 
         assertThat(text).contains("간편인증으로 로그인해 달라고 했고", "browser_login_needed 를 부르지 않는다", "browser_page_open", "browser_simple_auth_request",
             "작업 지식의 접근 절이 그 사이트에 간편인증으로 로그인한다고 적었을 때", "본인 정보는 대화로 받지 않는다",
@@ -223,9 +224,9 @@ class SharedInstructionsComposeTest {
     @Test
     @DisplayName("일정 절은 대화와 예약 작업 실행에 들어가고 먼저 살펴보기에는 들어가지 않는다")
     void calendarSectionFollowsRemembering() {
-        assertThat(shared.compose(GROUP, InstructionScope.CONVERSATION, false)).contains(CalendarInstructions.SECTION);
-        assertThat(shared.compose(GROUP, InstructionScope.SCHEDULED, false)).contains(CalendarInstructions.SECTION);
-        assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE, false))).doesNotContain("일정");
+        assertThat(shared.compose(GROUP, InstructionScope.CONVERSATION, false).text()).contains(CalendarInstructions.SECTION);
+        assertThat(shared.compose(GROUP, InstructionScope.SCHEDULED, false).text()).contains(CalendarInstructions.SECTION);
+        assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE, false).text())).doesNotContain("일정");
     }
 
 
