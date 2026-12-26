@@ -385,7 +385,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 
 **가짜 브라우저.** 서버 통합 테스트는 지금 브라우저 도구 테스트가 쓰는 가짜 CDP 와 가짜 로그인 판단을 쓴다. 시간 상한은 `Clock` 을 바꿔 본다(rule-59, 잠으로 기다리지 않는다). 가짜 Hermes 는 실제 `/v1/runs` 응답 모양을 따른다(rule-63).
 
-**품질 묶음(REQ11).** PR1 이 `backend/core/src/main/resources/quality/bundles/briefing-personalization.json` 을 더한다. [브리핑 줄](../briefing-lines/README.md) 묶음처럼 "아침 브리핑 문장 작성 연습" 문항으로, 입력에 넣는 사용자 지침 구역과 같은 글을 주고 답을 판정한다. 문항은 넷 이상이다.
+**품질 묶음(REQ11).** PR1 이 `backend/quality/src/main/resources/quality/bundles/briefing-personalization.json` 을 더한다. [브리핑 줄](../briefing-lines/README.md) 묶음처럼 "아침 브리핑 문장 작성 연습" 문항으로, 입력에 넣는 사용자 지침 구역과 같은 글을 주고 답을 판정한다. 문항은 넷 이상이다.
 
 | 문항 | 보는 것 |
 | --- | --- |

@@ -941,7 +941,7 @@ test("평가 profile 의 agent.log 로 MCP 연결이 끊긴 것과 reload-plugin
   }
 });
 
-test("같은 슬롯 이름을 여러 프로세스가 동시에 잡아도 모두 같은 번호를 받고 그 이름의 칸은 하나만 남는다", async () => {
+test("같은 슬롯 이름을 여러 프로세스가 동시에 잡아도 모두 같은 번호를 받고 그 이름의 칸은 하나만 남는다", async (t) => {
   const { spawn } = await import("node:child_process");
   const { readdirSync, readFileSync } = await import("node:fs");
   const config = new URL("../../infra/local/shared/config.ts", import.meta.url)
@@ -959,6 +959,8 @@ test("같은 슬롯 이름을 여러 프로세스가 동시에 잡아도 모두 
               "-e",
               script,
             ]);
+            // 하나가 실패해도 나머지 자식이 남지 않게 한다
+            t.after(() => child.kill("SIGKILL"));
             let out = "";
             child.stdout.on("data", (chunk) => (out += chunk));
             child.on("error", fail);
@@ -1063,7 +1065,7 @@ test("잠금 폴더에 소유자 파일이 없으면 기다리다가, 그사이 
   assert.ok(output.includes("잡았다"), output);
 });
 
-test("죽은 소유자가 남긴 잠금을 여러 프로세스가 함께 회수해도 일은 한 번에 하나씩만 돈다", async () => {
+test("죽은 소유자가 남긴 잠금을 여러 프로세스가 함께 회수해도 일은 한 번에 하나씩만 돈다", async (t) => {
   const { spawn } = await import("node:child_process");
   const { readFileSync } = await import("node:fs");
   const stack = new URL("../../infra/local/local-stack.ts", import.meta.url)
@@ -1099,6 +1101,8 @@ test("죽은 소유자가 남긴 잠금을 여러 프로세스가 함께 회수�
               "-e",
               script,
             ]);
+            // 하나가 먼저 죽으면 나머지는 다섯이 모이기를 끝없이 기다린다
+            t.after(() => child.kill("SIGKILL"));
             let errors = "";
             child.stderr.on("data", (chunk) => (errors += chunk));
             child.on("error", fail);
@@ -1389,20 +1393,30 @@ test("차례를 기다리다 죽은 프로세스의 번호표는 뒤의 평가�
   t.mock.method(globalThis, "setTimeout", (run: () => void, ms: number) =>
     later(run, ms === LOCK_POLL_MS ? FAST_POLL_MS : ms),
   );
+  // 잠금은 타이머가 여섯 번 돈 뒤에 푼다. 시간으로 풀면 머신이 바쁠 때 타이머가 덜 돈 채 풀려 실패한다
+  const enough = 6;
   let ticks = 0;
-  const timer = setInterval(() => (ticks += 1), 20);
   await withEvalLock(
     "앞",
     async () => {
-      setTimeout(() => rmSync(lock, { recursive: true, force: true }), 500);
-      const before = ticks;
+      const timer = setInterval(() => {
+        ticks += 1;
+        if (ticks === enough) rmSync(lock, { recursive: true, force: true });
+      }, 20);
+      t.after(() => clearInterval(timer));
+      // 기다림이 이벤트 루프를 막으면 위 타이머가 잠금을 풀지 못한다. 다른 프로세스가 늦게 풀어 아래 단언이 실패하게 한다
+      const { spawn } = await import("node:child_process");
+      const fallback = spawn(process.execPath, [
+        "-e",
+        `setTimeout(() => require("node:fs").rmSync(${JSON.stringify(lock)}, { recursive: true, force: true }), 10_000)`,
+      ]);
+      t.after(() => fallback.kill("SIGKILL"));
       assert.equal(await withEvalLock("뒤", async () => 7, root, "a"), 7);
-      assert.ok(ticks > before + 5, "기다리는 동안 타이머가 돌지 않았다");
+      assert.ok(ticks >= enough, "기다리는 동안 타이머가 돌지 않았다");
     },
     root,
     "a",
   );
-  clearInterval(timer);
   assert.deepEqual(readdirSync(`${lock}.line`), []);
 });
 

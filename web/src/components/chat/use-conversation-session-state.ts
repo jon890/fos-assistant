@@ -89,7 +89,7 @@ export function useConversationSessionState({
   >({});
   /** 「결과 다시 전달」 요청을 보내고 끝나기를 기다리는 중이다. 알림 줄의 단추를 막는다 */
   const [deliveryRetrying, setDeliveryRetrying] = useState(false);
-  /** 보낸 스킬 커맨드의 이름이 이 에이전트에 없었다. 입력창 아래에 알리고 다음 보내기를 시작하면 지운다 */
+  /** 보낸 스킬 커맨드의 이름이 이 에이전트에 없었다. 입력창 위에 알리고 다음 보내기를 시작하면 지운다 */
   const [unknownSkill, setUnknownSkill] = useState<string | null>(null);
   /** `/` 목록에 띄울 스킬 이름과 설명, 그 목록을 읽은 에이전트다. 에이전트를 바꾸면 그 에이전트의 목록을 다시 읽는다 */
   const [skillCommands, setSkillCommands] = useState<{

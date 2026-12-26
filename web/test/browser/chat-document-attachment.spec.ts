@@ -40,7 +40,7 @@ test("문서는 칩으로 붙고 파일을 읽을 도구가 없으면 까닭을 
 
     await page
       .getByTestId("composer-shell")
-      .getByRole("button", { name: "사진 첨부" })
+      .getByRole("button", { name: "더하기" })
       .click();
 
     const item = page.getByTestId("attach-document");
@@ -72,7 +72,7 @@ test("문서는 칩으로 붙고 파일을 읽을 도구가 없으면 까닭을 
 
     await page
       .getByTestId("composer-shell")
-      .getByRole("button", { name: "사진 첨부" })
+      .getByRole("button", { name: "더하기" })
       .click();
     await expect(page.getByTestId("attach-document")).not.toHaveAttribute(
       "data-disabled",
@@ -117,7 +117,7 @@ test("문서는 칩으로 붙고 파일을 읽을 도구가 없으면 까닭을 
 
     await page
       .getByTestId("composer-shell")
-      .getByRole("button", { name: "사진 첨부" })
+      .getByRole("button", { name: "더하기" })
       .click();
     await expect(page.getByTestId("attach-document")).toContainText("파일");
     await page.keyboard.press("Escape");
@@ -145,13 +145,15 @@ test("문서는 칩으로 붙고 파일을 읽을 도구가 없으면 까닭을 
     await page.goto("/");
     await page
       .getByTestId("composer-shell")
-      .getByRole("button", { name: "사진 첨부" })
+      .getByRole("button", { name: "더하기" })
       .click();
     await expect(page.getByTestId("document-blocked-notice")).toBeInViewport({
       ratio: 1,
     });
     const input = page.getByRole("textbox", { name: "메시지" });
-    await input.click();
+    // 메뉴는 글 칸의 왼쪽을 덮는다. 덮이지 않은 오른쪽을 누른다.
+    const { width, height } = (await input.boundingBox())!;
+    await input.click({ position: { x: width - 16, y: height / 2 } });
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(input).toBeFocused();
     await input.pressSequentially("바로 쓴다");
@@ -210,7 +212,7 @@ test("붙여넣은 긴 글은 TXT 첨부가 되고 읽지 못하면 글을 그�
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await agentTools(page, false);
     await page.goto("/");
-    await page.getByRole("button", { name: "사진 첨부" }).click();
+    await page.getByRole("button", { name: "더하기" }).click();
     await expect(page.getByTestId("attach-document")).toHaveAttribute(
       "data-disabled",
       "",

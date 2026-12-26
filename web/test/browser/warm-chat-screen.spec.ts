@@ -261,18 +261,15 @@ test("기본 대화의 위 막대와 탭, 입력창, 버전 넘기기가 정한 
     ).not.toBe("none");
 
     if (testInfo.project.name !== "mobile") {
-      // 넓은 화면은 위 막대가 없어 얼굴이 보이지 않고, 옆 막대의 골라진 곳이 알약이다.
+      // 넓은 화면은 위 막대가 없어 그 얼굴이 보이지 않고, 위쪽 메뉴의 골라진 곳이 알약이다.
       await expect(page.getByTestId("assistant-face")).toBeHidden();
-      const rail = page.locator(
-        'nav[aria-label="주요 화면"]:not([data-tab-bar])',
-      );
-      const current = rail.locator('[aria-current="page"]');
+      const menu = page.getByRole("navigation", { name: "주요 화면" });
+      const current = menu.locator('[aria-current="page"]');
       await expect(current).toHaveAttribute("data-selected-pill", "");
       await expectBackground(page, current, "--primary-soft");
-      await expect(rail.locator("[data-selected-pill]")).toHaveCount(1);
+      await expect(menu.locator("[data-selected-pill]")).toHaveCount(1);
       await expectReadable(page, [current]);
-      // 옆 막대는 넓은 화면에만 있다.
-      await shoot(page, testInfo, "chat-rail", rail, [1280]);
+      await shoot(page, testInfo, "chat-menu", menu, [1280]);
       return;
     }
 
@@ -301,15 +298,9 @@ test("기본 대화의 위 막대와 탭, 입력창, 버전 넘기기가 정한 
       expect(radius, "탭 모서리").toBeGreaterThanOrEqual(height / 2 - 1);
     }
     await expect(tabs.locator("[data-selected-pill]")).toHaveCount(1);
-    const selected = links.filter({
-      has: page.locator("[data-selected-pill]"),
-    });
+    const selected = tabs.locator("[data-selected-pill]");
     await expect(selected).toHaveAttribute("aria-current", "page");
-    await expectBackground(
-      page,
-      selected.locator("[data-selected-pill]"),
-      "--primary-soft",
-    );
+    await expectBackground(page, selected, "--primary-soft");
     await expectReadable(page, [selected]);
     await shoot(page, testInfo, "chat-shell");
 

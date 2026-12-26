@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { ChatPanel } from "@/components/chat-panel";
+import { OnboardingStay } from "@/components/profile/onboarding-provider";
 import { callContract } from "@/lib/control-plane";
 import { roomEntryQuery } from "@/lib/notification";
 
@@ -23,7 +24,12 @@ export default async function HomePage({ searchParams }: PageProps) {
   const result = await callContract("post", "/api/v1/chat/conversations/room");
   if (!result.ok) {
     if (result.code === "AGENT_NOT_FOUND")
-      return <ChatPanel initialConversationId={null} />;
+      return (
+        <>
+          <OnboardingStay />
+          <ChatPanel initialConversationId={null} />
+        </>
+      );
     throw new Error(
       `기본 대화를 열지 못했다: ${result.status} ${result.code} ${result.message}`,
     );

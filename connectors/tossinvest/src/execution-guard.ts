@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { bounded } from "./transport.ts";
 import { clock } from "./rate-limit.ts";
-import type { Env } from "./runtime.ts";
+import type { Env } from "../../mcp-runtime.ts";
 import { validAccountSeq } from "./constants.ts";
 import { isObject, type JsonObject } from "./values.ts";
 import { reject } from "./trading-body.ts";

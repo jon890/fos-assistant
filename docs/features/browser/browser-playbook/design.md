@@ -31,7 +31,7 @@
 | 서버 `admin` 모듈의 `admin.quality` | `GET /api/v1/admin/quality/browser-guide` 와 응답 모양. core 의 `quality.browserguide` 를 부른다(rule-79) |
 | Flyway 마이그레이션 | 겹침 표시 칸을 더하는 SQL 하나, 공통 항목 넣기와 사이트 파일 정리를 하는 Java 데이터 마이그레이션 하나(DDL 과 DML 을 나눈다) |
 | 원문 폴더(지금은 기준 스냅샷) | 공통 항목의 첫 본문과 정리한 사이트 파일 본문을 배포 시점 이름의 폴더로 두었다. 지금은 그 결과가 기준 스냅샷의 공용 playbook 파일에 있다 |
-| `backend/core/src/main/resources/quality/bundles/browser-playbook.json` | 품질 묶음 |
+| `backend/quality/src/main/resources/quality/bundles/browser-playbook.json` | 품질 묶음 |
 | 웹 `@fos/admin` | PR1 은 지금 공용 playbook 편집 화면의 작은 연결(공통 항목 표시, 새 정리 후보 까닭 글, 겹친 줄 목록)만 한다. PR2 가 품질 화면에 읽은 비율을 그린다 |
 
 의존 방향은 바뀌지 않는다. `mcp`, `context`, `admin` 이 `memory.taskknowledge` 를 부르고, `quality.browserguide` 는 `usage` 의 실행 줄과 실행 사건, `memory.taskknowledge` 의 공통 파일 번호와 변경일, `mcp.domain` 의 화면 도구 이름을 읽기만 한다. `quality` 는 이들보다 위 층이다([`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 "최상위 패키지의 층 순서").
@@ -159,7 +159,7 @@
 
 ### 품질 묶음
 
-[브라우저 공통 요령 묶음](../../../../backend/core/src/main/resources/quality/bundles/browser-playbook.json)은 팝업에 가린 화면, "더 보기" 뒤의 목록, 누른 뒤 바뀐 화면, 화면 도구 없이 답하는 질문을 확인한다. 화면 문항은 본문을 읽은 기록(`playbook:browser#all`)과 도구 성공을 확인한다. 바뀐 화면 문항은 답에 문서 제목이 들어 있는지도 본다.
+[브라우저 공통 요령 묶음](../../../../backend/quality/src/main/resources/quality/bundles/browser-playbook.json)은 팝업에 가린 화면, "더 보기" 뒤의 목록, 누른 뒤 바뀐 화면, 화면 도구 없이 답하는 질문을 확인한다. 화면 문항은 본문을 읽은 기록(`playbook:browser#all`)과 도구 성공을 확인한다. 바뀐 화면 문항은 답에 문서 제목이 들어 있는지도 본다.
 
 기대값 `browserGuideFirst` 는 위 판정 함수로 읽기 순서를 확인한다. 공통 요령을 건너뛴 실행이 있거나 화면 도구를 쓴 실행이 없으면 `GUIDE_NOT_READ_FIRST` 로 실패한다. 중계 호출의 이름이 빠져 순서를 가릴 수 없으면 `GUIDE_UNDECIDED` 를 남긴다. 이 표시는 그 자체로 문항을 실패시키지 않는다. 기대값과 묶음 설정의 공통 계약은 [에이전트 품질 설계](../../admin/agent-quality/design.md#묶음-파일)에 있다.
 
