@@ -763,6 +763,11 @@ project(":core") {
         from(rootProject.file("../browser-image/service/synthetic-stores.json")) {
             into("quality")
         }
+        // 빈 DB 의 첫 채우기가 읽는 지시문의 사본과 변경 파일이다(instructions/README.md).
+        from(rootProject.file("../instructions")) {
+            exclude("README.md")
+            into("instructions")
+        }
     }
     sharedTestFixtures()
     dependencies {
