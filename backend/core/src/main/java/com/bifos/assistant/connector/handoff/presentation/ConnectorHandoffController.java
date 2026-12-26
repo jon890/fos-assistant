@@ -62,7 +62,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>닫기의 답은 {@code docs/features/chat/mobile-default-chat/design.md} 의 「단추 닫기 API」 가 갖는다.
  *
- * <p>계약은 {@code docs/adr/ADR-20261111-connector-handoff.md} 의 「결정」 이 갖는다. 내부 경로의 인증은
+ * <p>계약은 {@code browser-image/docs/adr/ADR-20261111-connector-handoff.md} 의 「정한 것」 이 갖는다. 내부 경로의 인증은
  * {@code /internal/hermes/connector-policy} 와 같은 profile 토큰이다.
  */
 @RestController

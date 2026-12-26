@@ -387,7 +387,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 | 변경 | 고칠 파일 | 언제 |
 | --- | --- | --- |
 | 아침 브리핑이 등록한 웹 서비스에 한해 화면을 읽는다 | [ADR-20261203 / unattended-tools](../../../adr/ADR-20261203-unattended-tools.md) 의 개정 줄 | 이 설계 PR |
-| 사용자 지침과 웹 서비스 줄을 브리핑 결과에 꼭 넣는 예외, 작업 지식 쓰기 | [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 의 개정 줄 | 이 설계 PR |
+| 사용자 지침과 웹 서비스 줄을 브리핑 결과에 꼭 넣는 예외, 작업 지식 쓰기 | [아침 브리핑 규칙](../proactive/README.md#아침-브리핑-규칙) 의 개정 줄 | 이 설계 PR |
 | 웹 서비스를 등록한 사용자의 브리핑은 꺼진 브라우저를 켠다 | [대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) 의 고침 줄(DECISION61) | 이 설계 PR |
 | 등록 사이트 안의 넓힌 누르기 | [원티드, LinkedIn 프로필 반영 설계](../../browser/profile-browser-sync/design.md) 의 쓰기 판정 절과 [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구" 개정 줄 | 이 설계 PR. 두 문서가 적은 "fos-ctx 안전 목록이 브리핑의 브라우저 도구를 막는다" 를 지금 코드에 맞게 고친다 |
 | 먼저 살펴보기의 "아침 브리핑" 동작(요일, 사용자 지침, 웹 서비스, 로그인 줄) | [먼저 살펴보기 흐름](../proactive/flow.md) 의 "아침 브리핑" | 구현 PR 마다(PR1, PR3) |

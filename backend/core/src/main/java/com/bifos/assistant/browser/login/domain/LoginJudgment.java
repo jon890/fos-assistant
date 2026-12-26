@@ -115,8 +115,8 @@ public record LoginJudgment(
 
 
     /**
-     * 로그인 칸이나 간편 로그인 단추는 없고, 로그인 화면으로 들어가는 단추(가린 안내 창을 닫는 단추 포함)를 스스로 누를 단추로 골랐다. 사람에게 넘기지 않고
-     * 서버가 누른다.
+     * 로그인 칸이나 간편 로그인 단추는 없고, 로그인 화면으로 들어가는 단추(가린 안내 창을 닫는 단추 포함)를 스스로 누를 단추로 골랐다. 사람에게 넘기지
+     * 않는다. 카드가 없으면 비서가, 카드가 떠 있으면 서버가 누른다.
      */
     public boolean entrance() {
         return login && stage == JudgeStage.CREDENTIALS && !blocked && username == null && password == null && code == null && captcha == null

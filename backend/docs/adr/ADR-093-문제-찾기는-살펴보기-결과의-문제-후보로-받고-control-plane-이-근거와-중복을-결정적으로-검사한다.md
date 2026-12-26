@@ -1,7 +1,7 @@
 ## ADR-093: 문제 찾기는 살펴보기 결과의 문제 후보로 받고 Control Plane 이 근거와 중복을 결정적으로 검사한다
 
 - **status**: `accepted`
-- **저장 개정(2026-11-05)**: 후보를 `proactive_check_problem` 에 저장하지 않는다. 검사 결과 가운데 받아들인 후보의 문제 키만 보고(`proactive_check.report_json`)에 담고, 다음 입력은 그 보고에서 읽는다. 버린 후보와 까닭은 남지 않는다. 설계는 [`docs/features/proactive/proactive/design.md`](../../../docs/features/proactive/proactive/design.md), 근거는 [ADR-20261101 / proactive-suggestion](../../../docs/adr/ADR-20261101-proactive-suggestion.md) 의 「발견과 문제 후보 테이블을 지운다」 다.
+- **저장 개정(2026-11-05)**: 후보를 `proactive_check_problem` 에 저장하지 않는다. 검사 결과 가운데 받아들인 후보의 문제 키만 보고(`proactive_check.report_json`)에 담고, 다음 입력은 그 보고에서 읽는다. 버린 후보와 까닭은 남지 않는다. 설계는 [`docs/features/proactive/proactive/design.md`](../../../docs/features/proactive/proactive/design.md), 근거는 [ADR-20261101 / proactive-suggestion](../../../docs/adr/ADR-20261101-proactive-suggestion.md) 이다.
 - **판단 원칙 개정(2026-12-18, 사용자 결정)**: 생각과 판단은 모델이 하고 서버는 경로와 안전 경계만 갖는다는 원칙([`docs/code-architecture.md`](../../../docs/code-architecture.md) 의 "모델 판단을 구조로 정하는 범위")에 따라, 근거, 목표, 중복, 이미 챙기는 일을 서버가 결정적으로 검사해 후보를 버리던 판정(`NO_GOAL`, `NO_EVIDENCE`, `DUPLICATE`, `EXISTING_FOLLOW_UP`)은 모델 판단으로 옮긴다. 서버에는 칸 모양과 길이 상한 검사(`INCOMPLETE`)만 남긴다. 2026-12-24 에 구현했다. 제목의 "근거와 중복을 결정적으로 검사한다" 는 처음 결정의 이름이다.
 - **결정**: 먼저 살펴보기가 찾은 발견에서 「이 사용자가 풀 가치가 있는 문제」 를 뽑는 일(문제 찾기, #213)은 새 실행이나 새 모델 호출로 만들지 않는다.
   [ADR-081](ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md)의 결과 블록을 버전 3으로 넓혀,
@@ -23,13 +23,13 @@
   `relatedGoal`, `evidence`, `changeSinceLast` 는 모델이 판단을 적는 칸이다. 비었어도 후보를 버리지 않는다.
 
   **문제 찾기는 우선순위와 권한을 정하지 않는다.** 점수, 순서, 실행 여부, 승인 필요 여부를 후보에 두지 않는다.
-  `sideEffect` 와 `confidence` 는 다음 단계가 읽는 힌트일 뿐이며 커넥터 판정([ADR-080](../../../docs/adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md), [ADR-082](../../../docs/adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md))을 바꾸지 않는다.
+  `sideEffect` 와 `confidence` 는 다음 단계가 읽는 힌트일 뿐이며 커넥터 판정([ADR-080](../../../docs/adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md), [ADR-20261203 / unattended-tools](../../../docs/adr/ADR-20261203-unattended-tools.md))을 바꾸지 않는다.
   가치 판단은 #214, 자율 수준은 #215 가 맡는다.
 
   **후보는 대화에 그리지 않는다.** 대화와 보고는 지금처럼 발견과 할 일 후보 문장을 그린다.
   후보를 사용자에게 올릴지는 다음 단계가 정한다. 「문제가 있다」 와 「지금 알린다」 를 나누기 위해서다.
 
-  **후보 0개는 정상이다.** 버전 1과 2의 블록과 후보가 없는 버전 3 블록은 후보 0개다. 예약 실행의 침묵 경로([ADR-085](../../../docs/adr/ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md))는 바뀌지 않는다.
+  **후보 0개는 정상이다.** 버전 1과 2의 블록과 후보가 없는 버전 3 블록은 후보 0개다. 예약 실행의 침묵 경로([매일 깨우기 규칙](../../../docs/features/proactive/proactive/README.md#매일-깨우기-규칙))는 바뀌지 않는다.
 
   **받아들인 후보의 문제 키는 보고에 남긴다.** 다음 살펴보기 입력의 「최근 보고에서 알린 것」 에 그 키를 `<external-data>` 로 감싸 싣는다.
   처음에는 받아들인 것과 버린 것을 모두 `proactive_check_problem` 에 남겼다. 그 줄을 읽어 평가와 행동 정책으로 잇던 다음 단계를 지워 2026-11-05 에 쓰기를 끊었다.

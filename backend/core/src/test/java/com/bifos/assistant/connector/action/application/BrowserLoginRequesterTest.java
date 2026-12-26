@@ -646,7 +646,7 @@ class BrowserLoginRequesterTest {
 
 
     private static LoginScreenCheck notLogin(String site, boolean signedIn) {
-        return new LoginScreenCheck(ScreenVerdict.NOT_LOGIN, "https://www." + site + "/", true, site, false, false, signedIn);
+        return new LoginScreenCheck(ScreenVerdict.NOT_LOGIN, "https://www." + site + "/", true, site, false, signedIn);
     }
 
 

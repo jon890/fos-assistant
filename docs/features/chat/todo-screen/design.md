@@ -198,14 +198,14 @@ flowchart LR
 
 ### 넘기기 원격 화면(PR2)
 
-- **자리.** 넘기기 카드(`HandoffCard`)가 "화면 열기" 를 누르면 원격 화면을 연다. 맡긴 일 카드 안의 넘기기도 같은 부품이라 같게 열린다. 배치는 답 안 브라우저 카드와 로그인 카드의 지금 모양을 따른다. 1024px 미만은 전체 화면, 1024px 이상은 창 오른쪽이다([ADR-20261222 / handoff-side-panel](../../../../web/docs/adr/ADR-20261222-handoff-side-panel.md))
+- **자리.** 넘기기 카드(`HandoffCard`)가 "화면 열기" 를 누르면 원격 화면을 연다. 맡긴 일 카드 안의 넘기기도 같은 부품이라 같게 열린다. 배치는 답 안 브라우저 카드와 로그인 카드의 지금 모양을 따른다. 1024px 미만은 전체 화면, 1024px 이상은 창 오른쪽이다([넘겨받은 화면의 규칙](../../browser/handoff-screen/README.md#정한-규칙))
 - **하나만.** 펼친 넘기기 번호 하나를 `useConversationHandoffs` 의 상태로 둔다. 지금 `loginScreen` 과 같은 방식이다. 다른 카드에서 열면 앞의 것이 접힌다
 - **수명.** 대화 화면의 상태라 새 답이 와도 지우지 않고, 다른 곳으로 가면 대화 화면이 내려가 함께 접힌다. 펼친 동안에는 맨 아래 따라가기를 멈춘다(`FLOW_SEEK_EVENT`). 1024px 이상에서 새 답이 목록을 내리면 사람이 쓰던 화면이 밀려 보이지 않게 되기 때문이다. 화면을 접으면 다시 따라가지 않고 사람이 맨 아래로 내릴 때 따라간다(지금 흐름 카드 이동과 같다)
 - **카드가 자리를 옮길 때.** 같은 넘기기 카드가 답 아래와 대화 맨 아래 사이를 옮기면 부품이 다시 그려진다. 펼친 상태와 주소 바뀜의 기준 주소(지금 `handoff-browser.tsx` 의 `watch` ref)는 부품이 아니라 넘기기 번호를 열쇠로 hook 이 가져 다시 그려져도 남게 한다
 - **내용.** 지금 패널의 원격 화면 부품(`handoff-browser.tsx`)에서 패널 머리를 떼어 카드 자리용으로 쓴다. "다 했어요", "그만할래요"(결제는 "결제했어요", "사지 않을래요"), "새 창으로 열기", 주소가 바뀌면 묻는 "화면이 바뀌었어요. 다 마치셨나요?" 와 "아직이에요" 는 지금 동작 그대로다. 화면 닫기는 펼친 상태만 지우고 넘기기는 열린 채 둔다. 단추로 넘기기를 닫으면(`done`) 펼친 상태도 지운다. 같은 플러그인의 다음 호출로 넘기기가 닫혀도 카드가 사라지며 함께 접힌다
 - **탭 바.** 1024px 미만에서 전체 화면으로 덮는 동안 휴대폰 탭 바를 숨긴다. 원격 화면은 폭과 높이를 다 써야 한다([기본 대화 하나 스펙](../single-chat-ui/spec.md) DECISION19). 지금 답 안 브라우저 카드와 로그인 카드의 전체 화면은 탭 바를 숨기지 않고 덮기만 한다. 세 전체 화면에 같은 표시(예: `data-card-screen`)를 달고 `globals.css` 의 `body:has(...)` 규칙 하나로 숨긴다
 - **Esc 와 초점.** 대화 화면 전체의 Esc 처리(`use-conversation-effects.ts`)는 옆 패널이 없으면 도는 답을 멈춘다. 전체 화면의 원격 화면이 Esc 를 먼저 받아 `preventDefault` 하고 화면을 접은 뒤 초점을 그 카드의 "화면 열기" 로 돌린다. 대화 화면의 Esc 처리는 이미 처리된 사건을 건너뛴다. 화면 글자 칸과 크게 보기의 Esc 는 지금처럼 원격 페이지가 받는다. 화면을 열면 초점을 화면의 바깥 틀로 옮긴다. 1024px 이상의 오른쪽 화면은 뒤를 막지 않고, 사람이 입력칸에 쓰는 중이면 초점도 옮기지 않는다. 덮는 동안(좁은 화면, "전체 화면")에만 뒤 화면을 막는다
-- 서버와 넘기기 계약([ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md))은 바꾸지 않는다
+- 서버와 넘기기 계약([ADR-20261111 / connector-handoff](../../../../browser-image/docs/adr/ADR-20261111-connector-handoff.md))은 바꾸지 않는다
 
 ### 넘기기 알림 진입(PR2)
 
@@ -279,8 +279,8 @@ flowchart LR
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 완료한 일은 저장하지 않고 네 기록을 읽어 새 최상위 패키지가 모은다(DECISION1, DECISION2) | architecture, areas: data | PR1 이 `backend/docs/adr/` 에 새 ADR 로 남긴다. 사건 테이블을 더하는 안과 `attention` 에 두는 안을 기각한 이유를 남긴다 | 이 문서의 "완료한 일 응답(PR1)", `finishedwork` 코드 |
-| 대화 옆 패널을 없애고 할 일과 완료한 일은 메인 내비게이션 화면에서 본다(DECISION7) | architecture | PR2 가 [ADR-20261204 / no-side-panel](../../../../web/docs/adr/ADR-20261204-no-side-panel.md) 로 남기고 [ADR-20261204 / side-panel-tasks](../../../../web/docs/adr/archive/ADR-20261204-side-panel-tasks.md) 를 전체 대체로 보관한다 | 이 문서의 "옆 패널 지우기(PR2)", [확인할 카드는 대화 흐름에 두기](../chat-flow-only/README.md) |
-| 넘기기 원격 화면은 그 카드 자리에서 펼친다(DECISION6) | architecture | PR2 가 [ADR-20261204 / handoff-in-card](../../../../web/docs/adr/archive/ADR-20261204-handoff-in-card.md) 로 남기고 [ADR-20261204 / handoff-panel](../../../../web/docs/adr/archive/ADR-20261204-handoff-panel.md) 를 전체 대체로 보관한다 | 이 문서의 "넘기기 원격 화면(PR2)", [사람이 도와야 하는 지점](../../browser/user-browser/flow.md) 의 "대화 위 화면" |
+| 대화 옆 패널을 없애고 할 일과 완료한 일은 메인 내비게이션 화면에서 본다(DECISION7) | architecture | PR2 가 [할 일 화면 규칙](README.md#정한-규칙) 으로 남긴다 | 이 문서의 "옆 패널 지우기(PR2)", [확인할 카드는 대화 흐름에 두기](../chat-flow-only/README.md) |
+| 넘기기 원격 화면은 그 카드 자리에서 펼친다(DECISION6) | architecture | 지금 결정은 [넘겨받은 화면의 규칙](../../browser/handoff-screen/README.md#정한-규칙) 이다 | 이 문서의 "넘기기 원격 화면(PR2)", [사람이 도와야 하는 지점](../../browser/user-browser/flow.md) 의 "대화 위 화면" |
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |

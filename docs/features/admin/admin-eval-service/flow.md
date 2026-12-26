@@ -4,7 +4,7 @@
 
 대조: 2026-12-26 (main 847f906f9)
 
-1단계는 일부만 구현했다. 고른 기간의 결과를 모아 세고 계속 막히는 문항을 맨 위에 보이는 것까지 된다. 2단계부터는 아직 구현하지 않았다. 요구는 [스펙](spec.md), 계약과 PR 나눔은 [설계](design.md) 가 갖는다.
+1단계는 구현했다. 2단계부터는 아직 구현하지 않았다. 요구는 [스펙](spec.md), 계약과 PR 나눔은 [설계](design.md) 가 갖는다.
 
 색은 층이다. 파랑은 화면, 초록은 비서 서버, 노랑은 Hermes 와 그 안의 모델, 회색 점선은 아직 만들지 않은 것이다. 마름모는 판단하는 자리이고 보라는 서버 규칙, 주황은 모델, 회색 실선은 사람이다.
 
@@ -65,13 +65,13 @@ config:
   look: handDrawn
 ---
 flowchart TD
-  trace[1 차례마다 시작과 끝, 하던 일을 적는다]:::future
+  trace[1 차례마다 시작과 끝, 하던 일을 적는다]:::cp
   sum[2 고른 기간의 결과를 모아 센다]:::cp
   cause{3 까닭 코드는 어느 쪽인가}:::rule
   stuck[4 계속 막히는 문항이 맨 위에 보인다]:::web
   pick{5 관리자가 무엇을 볼지 고른다}:::human
-  run[6 실행 하나. 지난번과의 차이]:::future
-  question[7 문항 하나. 멈춘 차례와 기대]:::future
+  run[6 실행 하나. 지난번과의 차이]:::web
+  question[7 문항 하나. 멈춘 차례와 기대]:::web
   conv[8 남은 실패 대화와 실행 나무]:::web
 
   trace --> sum --> cause
@@ -84,7 +84,6 @@ flowchart TD
 
   classDef web fill:#dbeafe,stroke:#1d4ed8
   classDef cp fill:#dcfce7,stroke:#15803d
-  classDef future fill:#f3f4f6,stroke:#6b7280,stroke-dasharray: 4 3
   classDef rule fill:#e0e7ff,stroke:#4338ca
   classDef human fill:#f5f5f4,stroke:#44403c
 ```

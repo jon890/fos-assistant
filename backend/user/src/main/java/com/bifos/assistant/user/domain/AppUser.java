@@ -81,6 +81,11 @@ public class AppUser extends AuditedEntity {
     @Getter
     private String themePack;
 
+    /** 비면 고른 적이 없다. */
+    @Column(name = "avatar_pack", length = 32, updatable = false)
+    @Getter
+    private String avatarPack;
+
     /** 비면 개인 구독 토큰이 없다. */
     @Column(name = "provider_credentials", columnDefinition = "TEXT", insertable = false, updatable = false)
     private String providerCredentials;

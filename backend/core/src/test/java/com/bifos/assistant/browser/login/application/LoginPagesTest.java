@@ -567,18 +567,17 @@ class LoginPagesTest {
 
 
     @Test
-    @DisplayName("비서가 로그인을 요청한 화면에 로그인 입구만 있으면 결과에 입구라고 적고, 같은 화면은 모델을 다시 부르지 않으며, 요청이 아닌 화면 판단에는 적지 않는다")
-    void remembersEntrance() {
+    @DisplayName("비서가 로그인을 요청한 화면에 로그인 입구만 있으면 카드 대신 비서가 들어가게 답하고, 같은 화면은 모델을 다시 부르지 않으며, 요청이 아닌 화면 판단은 로그인 화면이다")
+    void leavesEntranceToAssistant() {
         when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/", "로그인")));
         judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 1, \"use\": \"continue\"}], \"auto\": 1}");
 
         LoginScreenCheck first = pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true);
         LoginScreenCheck again = pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true);
 
-        assertThat(first.verdict()).isEqualTo(ScreenVerdict.LOGIN);
-        assertThat(first.entrance()).isTrue();
-        assertThat(again.entrance()).isTrue();
+        assertThat(first.verdict()).isEqualTo(ScreenVerdict.NOT_OPENED);
+        assertThat(again.verdict()).isEqualTo(ScreenVerdict.NOT_OPENED);
         assertThat(judge.runs).hasSize(1);
-        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", true).entrance()).isFalse();
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.LOGIN);
     }
 }
