@@ -22,6 +22,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
+import com.bifos.assistant.testsupport.PaymentReports;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -167,7 +168,7 @@ class PaymentReapprovalTest extends ProductOfferTestBase {
     void searchAgainReapprovesWhenNone() throws Exception {
         var waiting = unknownAfterFinish();
 
-        flows.report(user.id(), conversationId(), null, null, new PaymentOrderReport(true, List.of()));
+        flows.report(user.id(), conversationId(), null, null, PaymentReports.read(true, List.of()));
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.REAPPROVING);
         verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
@@ -180,7 +181,7 @@ class PaymentReapprovalTest extends ProductOfferTestBase {
         var waiting = unknownAfterFinish();
 
         judgeOrdersAs("FOUND");
-        flows.report(user.id(), conversationId(), null, null, new PaymentOrderReport(true, List.of(paidLine(now.plusSeconds(5)))));
+        flows.report(user.id(), conversationId(), null, null, PaymentReports.read(true, List.of(paidLine(now))));
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
     }
@@ -191,7 +192,7 @@ class PaymentReapprovalTest extends ProductOfferTestBase {
     void searchAgainKeepsUnknownWhenAmbiguous() throws Exception {
         var waiting = unknownAfterFinish();
 
-        String reply = flows.report(user.id(), conversationId(), null, null, new PaymentOrderReport(false, List.of()));
+        String reply = flows.report(user.id(), conversationId(), null, null, PaymentReports.read(false, List.of()));
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(reply).contains("다시 누르지 말고");
@@ -207,7 +208,7 @@ class PaymentReapprovalTest extends ProductOfferTestBase {
         }
 
         judgeOrdersAs("FOUND");
-        flows.report(user.id(), conversationId(), null, null, new PaymentOrderReport(true, List.of(paidLine(now.plusSeconds(5)))));
+        flows.report(user.id(), conversationId(), null, null, PaymentReports.read(true, List.of(paidLine(now))));
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
     }
@@ -261,7 +262,7 @@ class PaymentReapprovalTest extends ProductOfferTestBase {
     private ConnectorAction finishWithoutOrder(ConnectorAction waiting) {
         doReturn(PaymentJudgement.of(PaymentJudgement.Screen.UNREADABLE)).when(paymentScreens).judge(any(), any(), any(), any(), any());
         handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
-        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), new PaymentOrderReport(true, List.of()));
+        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), PaymentReports.read(true, List.of()));
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
         return waiting;
     }
@@ -279,7 +280,7 @@ class PaymentReapprovalTest extends ProductOfferTestBase {
         var lookup = flowOf(waiting);
         assertThat(lookup.phase()).isEqualTo(PaymentPhase.LOOKUP);
         assertThat(lookup.lookup().withinResubmit()).isFalse();
-        flows.report(user.id(), conversationId(), null, lookup.lookup().lookupId(), new PaymentOrderReport(true, List.of()));
+        flows.report(user.id(), conversationId(), null, lookup.lookup().lookupId(), PaymentReports.read(true, List.of()));
     }
 
 

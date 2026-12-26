@@ -131,8 +131,8 @@ public class PaymentFlows implements PaymentFlowHooks {
         + "앞 결제를 확인했으면 achieved 는 true 로 둔다. 남은 결제는 새 하위 작업에서 이어 간다.";
     static final String REPORT_UNKNOWN = "결제가 됐는지 확인하지 못했다. 결제 단추를 다시 누르지 말고 사용자에게 주문 내역 확인을 안내한다. "
         + PaymentContinuations.UNKNOWN_RULE;
-    static final String REPORT_OVER_APPROVED = "같은 주문으로 보이는 줄이 있지만 취소나 대기처럼 주문이 성립한 상태가 아니거나, 그 금액이 사람이 승인한 금액을 넘거나 확인되지 않아 완료로 닫지 않았다. "
-        + "사용자에게 주문 상태와 실제 결제 금액을 확인해 달라고 알린다.";
+    static final String REPORT_OVER_APPROVED = "같은 주문으로 보이는 줄이 있지만 취소나 대기처럼 주문이 성립한 상태가 아니거나, 그 금액이 사람이 승인한 금액을 넘거나 확인되지 않거나, "
+        + "시간대 표시가 없는 주문 시각이 결제를 보낸 때와 맞지 않아 완료로 닫지 않았다. 사용자에게 주문 상태와 시각, 실제 결제 금액을 확인해 달라고 알린다.";
     static final String REPORT_ASK_TIME = "날짜만 있는 주문이 있어 이번 결제인지 정하지 못했다. 아직 닫지 않았다. 화면에 주문이나 결제 시각이 보이면 그 줄의 orderedAt 에 넣어 같은 lookupId 로 "
         + "모든 줄을 한 번 더 보고한다. 목록에 날짜만 보이면 그 주문의 상세에서 시각을 찾아본다. 그래도 보이지 않으면 시각을 지어내지 말고 orderedOn 만 넣어 그대로 다시 보고한다. 결제 단추와 주문 단추는 누르지 않는다.";
     static final String REPORT_NOT_RULED_OUT = "처음 보고에 이번 결제일 수 있는 주문이 있어 결제가 없다고 정하지 않았다. 결제되지 않았다고 전하지 않는다.";

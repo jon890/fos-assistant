@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.payment.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.testsupport.PaymentReports;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -74,11 +75,11 @@ class ChoicePaymentTest {
 
 
     @Test
-    @DisplayName("두 내역을 모두 읽고 줄이 없을 때만 판정 없이 없음이고, 결제 내역을 못 읽었으면 빈 주문 내역도 읽지 못함이다")
+    @DisplayName("두 내역을 모두 읽고 비었다고 본 근거를 적었을 때만 판정 모델에 묻고, 결제 내역을 못 읽었으면 근거를 적은 빈 주문 내역도 읽지 못함이다")
     void emptyHistory() {
         var flow = submitted();
-        assertThat(settled(flow, new PaymentOrderReport(true, List.of(), true, true))).contains(Result.NONE);
-        assertThat(settled(flow, new PaymentOrderReport(false, List.of(), true, false))).contains(Result.UNREADABLE);
+        assertThat(settled(flow, PaymentReports.read(true, List.of(), true, true))).isEmpty();
+        assertThat(settled(flow, PaymentReports.read(false, List.of(), true, false))).contains(Result.UNREADABLE);
         assertThat(settled(flow, new PaymentOrderReport(true, List.of(order("A", 18900, "ORDER_TOTAL")), true, true))).isEmpty();
     }
 
@@ -91,7 +92,7 @@ class ChoicePaymentTest {
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.NONE, null, null, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).isEqualTo(Result.UNREADABLE);
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.FOUND, 1, 1, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).isEqualTo(Result.FOUND);
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.AMBIGUOUS, null, null, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).isEqualTo(Result.AMBIGUOUS);
-        var both = new PaymentOrderReport(true, List.of(order("A", 5000, "ORDER_TOTAL")), true, true);
+        var both = PaymentReports.read(true, List.of(order("A", 5000, "ORDER_TOTAL")), true, true);
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), both, Result.NONE, null, null, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).isEqualTo(Result.NONE);
     }
 
