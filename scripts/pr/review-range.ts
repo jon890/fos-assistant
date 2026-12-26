@@ -1,7 +1,7 @@
 // 리뷰할 변경의 범위를 정하고, diff 를 모델이 읽을 글과 댓글을 달 수 있는 줄로 바꾼다.
 // 의존 설치 없이 돌아 Node 내장 모듈만 쓴다.
 import { spawnSync } from "node:child_process";
-import { generated } from "./pr-size.mjs";
+import { generated } from "./generated-files.ts";
 
 export type Side = "RIGHT" | "LEFT";
 export type DiffLine = {

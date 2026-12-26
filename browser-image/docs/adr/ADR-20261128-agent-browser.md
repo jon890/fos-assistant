@@ -33,5 +33,5 @@
 - **Date**: 2026-11-28
 - **status**: `accepted`
 - **정한 사람**: 사용자([스펙](../../../docs/features/browser/agent-browser/spec.md) 의 결정 표)
-- **관련 코드**: `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpBrowserTabCalls.java`, `backend/core/src/main/java/com/bifos/assistant/runtime/application/BrowserToolSites.java`
-- **관련 문서**: [설계](../../../docs/features/browser/agent-browser/design.md), [흐름](../../../docs/features/browser/agent-browser/flow.md), [ADR-20261203 / money-only-approval](../../../docs/adr/ADR-20261203-money-only-approval.md)
+- **관련 코드**: [`McpBrowserTabCalls`](../../../backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpBrowserTabCalls.java), [`BrowserToolSites`](../../../backend/core/src/main/java/com/bifos/assistant/runtime/application/BrowserToolSites.java)
+- **관련 문서**: [설계](../../../docs/features/browser/agent-browser/design.md), [흐름](../../../docs/features/browser/agent-browser/flow.md), [돈이 나가는 일만 승인하는 규칙](../../../docs/features/connectors/connector-policy/README.md#돈이-나가는-일만-승인한다)

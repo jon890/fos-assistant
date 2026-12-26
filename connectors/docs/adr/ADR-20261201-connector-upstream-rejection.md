@@ -20,10 +20,16 @@
 
 - **복구 안내에 서비스의 설명을 이어 붙인다**: 따라야 할 안내와 바깥에서 받은 값을 한 문자열로 읽게 된다.
 
+## 감수하는 점
+
+- 서비스의 설명이 길이 상한을 넘으면 자르지 않고 통째로 버린다. 그때 에이전트는 짧은 코드와 세부 값만 안다.
+- 카드와 알림에는 서비스의 설명이 없어, 사용자는 에이전트의 답을 봐야 거절한 까닭을 안다.
+- 같은 검사가 Python 과 Java 두 곳에 있다. 상한을 바꾸면 두 곳을 함께 고친다.
+
 ## 기록
 
 - **날짜**: 2026-12-01
 - **status**: `accepted`
 - **정한 사람**: 원문에 없음
-- **관련 코드**: [`ConnectorUpstreamError`](../../../backend/core/src/main/java/com/bifos/assistant/hermes/domain/ConnectorUpstreamError.java)
+- **관련 코드**: [`mcp.py`](../../../hermes/plugins/dashboard-profile-api/connector/transport/mcp.py), [`ConnectorUpstreamError`](../../../backend/core/src/main/java/com/bifos/assistant/hermes/domain/ConnectorUpstreamError.java)
 - **형식**: [오류 복구 계약](../../README.md#오류-복구-계약)

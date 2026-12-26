@@ -48,7 +48,6 @@ final class JpaAuditingRules {
 
     static final Map<String, Contract> ENTITIES = Map.ofEntries(
         Map.entry("com.bifos.assistant.agent.domain.Agent", new Contract("agent", "C+U")),
-        Map.entry("com.bifos.assistant.agent.domain.AgentMemoryCollection", new Contract("agent_memory_collection", "C")),
         Map.entry("com.bifos.assistant.browser.domain.UserBrowser", new Contract("user_browser", "C")),
         Map.entry("com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact", new Contract("chat_artifact", "C")),
         Map.entry("com.bifos.assistant.chat.attachment.domain.ChatAttachment", new Contract("chat_attachment", "C")),

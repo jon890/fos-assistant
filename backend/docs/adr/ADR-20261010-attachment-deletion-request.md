@@ -1,10 +1,11 @@
-# ADR-20261010 / attachment-deletion-request: 첨부 삭제 요청을 파일을 지우기 전에 먼저 저장한다
+## ADR-20261010 / attachment-deletion-request: 첨부 삭제 요청을 파일을 지우기 전에 먼저 저장한다
 
 **삭제 요청을 먼저 커밋해 접근을 막고, 원본과 사본을 지운 뒤 완료 시각을 따로 적는다.**
 
 ## 왜
 
 파일과 데이터베이스는 한 트랜잭션으로 함께 되돌릴 수 없다. 파일부터 지우다가 실패하면, 사용자가 지우라고 한 사진이 계속 열린다.
+
 요청을 먼저 저장하면 파일 삭제가 실패하거나 서버가 다시 떠도 그 사진은 열리지 않는다.
 
 ## 정한 것
@@ -12,16 +13,23 @@
 - **두 시각**: 지워 달라고 한 시각과 실제로 지운 시각을 나눠 적는다.
 - **다시 시도**: 남은 파일은 정리 작업이 이어서 지운다. 여러 번 돌아도 결과가 같다.
 - **잠그는 순서**: 사용자, 대화, 첨부 순서로 잠그고 대상마다 새 트랜잭션으로 정리한다.
-- **대화를 지울 때**: 실행 기록과 파일을 지우기 전에 같은 삭제 요청을 먼저 저장한다. 이 단계를 건너뛰고 행만 지우는 길은 막는다.
+- **대화를 지울 때**: 실행 기록과 파일을 지우기 전에 같은 삭제 요청을 먼저 저장한다. 이 단계를 건너뛰고 줄만 지우는 길은 막는다.
 
 ## 고르지 않은 방법
 
-- **파일을 먼저 지운다**: 실패한 동안 접근이 열려 있다.
-- **요청할 때 완료로 적는다**: 삭제에 실패해도 성공으로 보인다.
-- **메모리에서만 막는다**: 다시 뜨면 차단이 사라진다.
+- **파일을 먼저 지우기**: 실패한 동안 접근이 열려 있다.
+- **요청할 때 완료로 적기**: 삭제에 실패해도 성공으로 보인다.
+- **메모리에서만 막기**: 서버가 다시 뜨면 차단이 사라진다.
+
+## 감수하는 점
+
+- **파일이 잠시 남는다**: 삭제에 실패한 파일은 볼 수 없지만, 다음 정리가 돌 때까지 디스크에 있다.
+- **트랜잭션 밖에서 불러야 한다**: 요청과 완료를 따로 커밋하므로, 이미 열린 트랜잭션 안에서 부르면 거절한다.
+
+---
 
 - **status**: `accepted`
-- 날짜: 2026-10-10
-- 정한 사람: 기록 없음
-- 코드: [삭제 요청과 잠금](../../core/src/main/java/com/bifos/assistant/chat/attachment/application/ChatContentMutationCoordinator.java), [정리 작업](../../core/src/main/java/com/bifos/assistant/chat/attachment/application/AttachmentCleaner.java)
-- 스펙과 흐름: [삭제 요청과 접근 차단](../../../docs/features/chat/attachment/flow.md#삭제-요청과-접근-차단), [저장 모델](../data-schema.md#첨부-삭제-요청)
+- **날짜**: 2026-10-10
+- **정한 사람**: 기록 없음
+- **관련 코드**: 삭제 요청과 잠금 [`ChatContentMutationCoordinator`](../../core/src/main/java/com/bifos/assistant/chat/attachment/application/ChatContentMutationCoordinator.java), 정리 작업 [`AttachmentCleaner`](../../core/src/main/java/com/bifos/assistant/chat/attachment/application/AttachmentCleaner.java)
+- **관련 문서**: [삭제 요청과 접근 차단](../../../docs/features/chat/attachment/flow.md#삭제-요청과-접근-차단), [저장 모델](../data-schema.md#첨부-삭제-요청)

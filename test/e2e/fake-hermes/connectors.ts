@@ -79,7 +79,7 @@ export const DEMO_CONNECTOR = {
       grant: false,
       outbound: false,
     },
-    // 상시 허락을 닫고 `note_id` 를 식별자로 선언한 도구다(ADR-089). Gmail 의 필터 지우기와 같은 모양이다.
+    // 상시 허락을 닫고 `note_id` 를 식별자로 선언한 도구다. Gmail 의 필터 지우기와 같은 모양이다.
     delete_note: {
       risk: "WRITE",
       approval: "required",

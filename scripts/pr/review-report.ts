@@ -490,7 +490,10 @@ function adviceNote(finding: Finding, input: Input): string {
     [
       locationLink(finding, input),
       described(finding),
-      labeled("**수정**:", plain(finding.fix)),
+      // 크기 예외를 확인한 지적은 고칠 것이 없다.
+      ...(filled(finding.fix)
+        ? [labeled("**수정**:", plain(finding.fix))]
+        : []),
     ].join("\n\n"),
   );
 }

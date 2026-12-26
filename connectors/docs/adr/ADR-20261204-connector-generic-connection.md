@@ -22,6 +22,12 @@
 - **서비스별 코드를 Control Plane 에 둔다**: 플러그인이 늘 때마다 두 곳을 배포한다.
 - **모델에게 연결 확인을 맡긴다**: 같은 연결도 확인할 때마다 다르게 불린다.
 
+## 감수하는 점
+
+- 선언으로 적을 수 없는 연결은 바로 붙이지 못한다. 선언의 형식과 그것을 검사하는 대시보드 plugin, Control Plane 을 먼저 고쳐야 한다.
+- 확인 도구가 없는 플러그인은 서버에 붙는지만 본다. 도구를 부를 때만 값을 검사하는 서비스면 틀린 값도 연결된 것으로 보일 수 있다.
+- OAuth 제공자의 로그인과 토큰 주소처럼 선언에 맡기면 비밀값이 새는 것은 대시보드 plugin 이 갖는다. 제공자를 더할 때는 코드를 고친다.
+
 ## 기록
 
 - **날짜**: 2026-12-04
@@ -29,3 +35,4 @@
 - **정한 사람**: 원문에 없음
 - **관련 코드**: [`ConnectorConnectionService`](../../../backend/core/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorConnectionService.java), [`ConnectorManifest`](../../../backend/core/src/main/java/com/bifos/assistant/hermes/domain/ConnectorManifest.java), [`ConnectorVerifier`](../../../backend/core/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorVerifier.java)
 - **규칙과 검사**: [rule-65](../../../docs/code-rules/rule-65.md)
+- **관련 결정**: [ADR-20261120 / connector-oauth](ADR-20261120-connector-oauth.md)
