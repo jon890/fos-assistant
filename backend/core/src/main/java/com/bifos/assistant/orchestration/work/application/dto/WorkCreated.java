@@ -55,7 +55,7 @@ public record WorkCreated(Long workId, List<Long> subtaskIds, Refusal refusal, S
         REDELEGATION_LIMIT,
         /** 시작하지 않은 계획에 더하거나 다시 하려 했다. 계획은 preview 로 고친다(docs/features/agent/plan-preview/design.md 의 「계획을 지키는 검사」) */
         PLAN_NOT_STARTED,
-        /** 하던 하위 작업을 구매로 바꾸려 했다. 구매 권한은 새 일에만 준다(docs/features/connectors/purchase-flow/design.md 의 「그만두기와 다시 하기의 카드 정리」) */
+        /** 열린 일이나 계획에서 구매를 바꾸거나 더하려 했다. 구매는 새 일로만 맡긴다(docs/features/connectors/purchase-flow/design.md 의 「이전 승인 흐름의 실패와 일관성」) */
         PURCHASE_NOT_REPLACEABLE,
         /** 고치려는 계획이 이미 시작했거나 접혔거나 열린 계획이 아니다 */
         PLAN_CLOSED

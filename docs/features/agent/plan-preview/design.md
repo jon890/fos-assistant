@@ -175,6 +175,8 @@ stateDiagram-v2
 | `agent_stop` 의 `subtask_id`, 줄 그만두기 API, 일 그만두기 API | 계획 전체를 접는다(`UNSTARTED`). 계획의 한 줄만 그만두는 것은 계획 고치기로 한다 |
 | 맡긴 답의 중지(`stopWorksOfStoppedAnswers`) | 계획 전체를 접는다 |
 
+`preview` 로 계획을 고칠 때는 앞서 맡긴 구매 단계를 그대로 둘 수 있다. 구매를 새로 더하거나 다른 순번으로 옮기면 `PURCHASE_NOT_REPLACEABLE` 로 거절하고, 계획을 접은 뒤 새 계획으로 맡기라고 안내한다.
+
 도구 설명의 "진행 중인 일에 단계를 더하거나 고칠 때는 work_id 를 준다" 에 "시작하지 않은 계획은 preview 로 고친다" 를 더한다.
 
 ### 시작하기

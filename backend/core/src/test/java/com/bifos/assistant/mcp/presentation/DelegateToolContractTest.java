@@ -235,7 +235,7 @@ class DelegateToolContractTest {
 
 
     private static void stepsCases(Map<String, Case> all) {
-        String full = "{\"steps\":[" + with(STEP, "\"replaces\":13") + ",{\"key\":\"b\",\"name\":\"사기\",\"agent_code\":\"shop\",\"task\":\"산다\",\"after\":[\"a\",12],"
+        String full = "{\"steps\":[" + STEP + ",{\"key\":\"b\",\"name\":\"사기\",\"agent_code\":\"shop\",\"task\":\"산다\",\"after\":[\"a\",12],\"replaces\":13,"
             + "\"model_tier\":\"PRO\",\"purchase_scope\":\"BUY\",\"purchase_sites\":[\" example.com \",\"\",3,\"b\",\"c\",\"d\",\"e\",\"f\"]}],\"work_id\":1,\"title\":\" 장보기\\n둘째 줄\",\"with_user_message\":true,\"preview\":false}";
         all.put("steps: 끝남", new Case("agent_delegate_steps", full, calls -> {
             steps(calls, new WorkWait(List.of(line(SubtaskStatus.SUCCEEDED, 5L, "답", null, false),
