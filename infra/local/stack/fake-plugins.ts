@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { LOCAL_DIR, ROOT } from "./paths.ts";
 
 /**
- * 가짜 시세가 토스증권 플러그인의 선언에서 가져다 쓰는 도구다. 계좌와 주문 실행 도구는 없다.
- * 주문 준비 도구는 비서가 부르지 않았는지 확인하려고 둔다. 가짜 서버는 늘 실패로 답한다.
+ * 가짜 시세가 토스증권 플러그인의 선언에서 가져다 쓰는 도구다. 계좌 도구는 없다.
+ * 주문 준비 도구는 승인 카드가 뜨는지, 뜨지 않아야 할 때 부르지 않았는지 보려고 둔다. 주문 실행 도구는 카드를 만들려면 선언해야 해서 두고, 가짜 서버는 늘 실패로 답한다.
  */
 const FAKE_QUOTE_TOOLS = [
   "get_quotes",
@@ -18,10 +18,15 @@ const FAKE_QUOTE_TOOLS = [
   "get_market_indicator_candles",
   "get_market_calendar",
   "prepare_trade",
+  "create_order",
 ];
 
 /** 가짜 시세에 원문을 함께 설치하는 토스증권 플러그인의 스킬이다. */
-const FAKE_QUOTE_SKILLS = ["investment-study", "investment-hypothesis"];
+const FAKE_QUOTE_SKILLS = [
+  "investment-study",
+  "investment-hypothesis",
+  "tossinvest",
+];
 
 /**
  * 가짜 플러그인마다의 선언이다. 도구의 이름과 설명을 실제 선언에서 가져와 모델이 실제 연결에서와 같은 도구를 보게 한다.
@@ -40,8 +45,14 @@ export function fakePluginDeclarations(): Record<
   const { headers: _headers, ...workbench } = declaration(
     "hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology/assistant.json",
   );
-  const tools = declaration("connectors/tossinvest/assistant.json")
-    .tools as Record<string, unknown>;
+  const { tools, execution_guard: guard } = declaration(
+    "connectors/tossinvest/assistant.json",
+  ) as {
+    tools: Record<string, unknown>;
+    execution_guard: Record<string, unknown> & {
+      operations: Record<string, string>;
+    };
+  };
   return {
     "valuation-ontology": {
       ...workbench,
@@ -53,7 +64,7 @@ export function fakePluginDeclarations(): Record<
       id: "gasang-securities",
       title: "가상증권 시세",
       description:
-        "종목과 지수, 섹터의 시세를 읽습니다. 계좌는 다루지 않습니다.",
+        "종목과 지수, 섹터의 시세를 읽고, 승인받을 주문을 준비합니다.",
       link: "https://github.com/jon890/fos-assistant",
       link_kind: "project",
       fields: [
@@ -65,12 +76,27 @@ export function fakePluginDeclarations(): Record<
           secret: true,
           required: true,
         },
+        {
+          key: "account",
+          env: "GASANG_SECURITIES_ACCOUNT_SEQ",
+          label: "지어낸 계좌 순번",
+          description: "승인 카드를 만들 때만 씁니다. 실제 계좌가 아닙니다.",
+          secret: false,
+          required: true,
+        },
       ],
       verify: { tool: "get_sector_rankings" },
       default_tool_policy: "deny",
       tools: Object.fromEntries(
         FAKE_QUOTE_TOOLS.map((name) => [name, tools[name]]),
       ),
+      // 실제 선언에서 주문 넣기 하나만 남긴 것이다. 이 선언이 있어야 준비가 승인 카드로 이어진다
+      execution_guard: {
+        protocol: guard.protocol,
+        prepare_tool: guard.prepare_tool,
+        scope_fields: guard.scope_fields,
+        operations: { create_order: guard.operations.create_order },
+      },
       errors: {
         INVALID_INPUT: { category: "invalid_input", recovery: "fix_input" },
         UNAVAILABLE: { category: "unavailable", recovery: "retry_later" },
