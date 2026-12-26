@@ -10,6 +10,12 @@ import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
  */
 public record LoginTab(String tab, String loginHost, BrowserUsageHandle release, String startUrl, String stuckTab, String workUrl) {
 
+    /** 로그인 입구를 눌러 옮겨 간 최상위 호스트로 바꾼 같은 탭이다. */
+    public LoginTab withLoginHost(String host) {
+        return new LoginTab(tab, host, release, startUrl, stuckTab, workUrl);
+    }
+
+
     /** 작업 주소를 모르는 로그인 탭이다. */
     public LoginTab(String tab, String loginHost, BrowserUsageHandle release, String startUrl, String stuckTab) {
         this(tab, loginHost, release, startUrl, stuckTab, null);

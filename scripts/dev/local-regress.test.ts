@@ -71,10 +71,7 @@ import {
   scopedListUrl,
   withBackendAddress,
 } from "../../infra/local/docker/docker-proxy.ts";
-import {
-  BlockCallError,
-  type ProxyCall,
-} from "../../infra/local/shared/request-block.ts";
+import { type ProxyCall } from "../../infra/local/shared/request-block.ts";
 import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
 import {
   envText,
@@ -1885,21 +1882,16 @@ test("앞 실행이 남긴 막기는 그 실행과 평가가 모두 끝났을 �
   assert.deepEqual(left.calls, ["GET", "끄기", "DELETE"]);
 });
 
-test("막기를 읽지 못하면 돌기를 멈추고, 막기 길이 없다(404)고 답한 옛 중계만 넘어간다", async () => {
-  const failing = (error: Error) =>
+test("막기를 읽지 못하면 돌기를 멈추고 슬롯을 다시 띄우라고 안내한다", async () => {
+  await assert.rejects(
     clearLeftBlock(
       async () => false,
       () => {
-        throw error;
+        throw new Error("거절");
       },
-    );
-  await failing(new BlockCallError("없다", 404));
-  for (const error of [
-    new BlockCallError("거절", 403),
-    new BlockCallError("고장", 500),
-    new BlockCallError("시간을 넘겼다", null),
-  ])
-    await assert.rejects(failing(error), /요청 막기가 남았는지 읽지 못했다/);
+    ),
+    /요청 막기가 남았는지 읽지 못했다.*up 으로 다시 띄운/,
+  );
 });
 
 test("Control Plane 으로 브라우저를 끄지 못하면 막기를 켠 채 두고 남은 시나리오를 멈춘다", async () => {

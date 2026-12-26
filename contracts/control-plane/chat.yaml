@@ -4446,30 +4446,13 @@ components:
       enum:
       - primary
       - secondary
-    LoginValueSaving:
-      type: object
-      description: 이 로그인에서 받은 아이디와 비밀번호를 저장하는지다. 값은 담지 않는다
-      required: [state, storedUnused]
-      properties:
-        state:
-          type: string
-          enum: [saved, not_saved, unknown]
-          description: "`saved` 는 저장하는 로그인이고, 끝난 카드면 저장했다는 뜻이다. `not_saved` 는 저장하지 않는다. 저장하지 않는 사이트로 판단했거나, 승인된 공용 작업 지식에 저장하지 않음 표시가 있거나, 사용자가 그 사이트의 저장 스위치를 껐거나, 저장할 값 없이 끝났다. `unknown` 은 화면을 아직 판단하지 않아 모른다. 받은 값은 판단한 뒤에 저장할지 정한다"
-        reason:
-          type: string
-          enum: [financial, unjudged]
-          description: "저장하지 않은 까닭이다. 한 사이트의 값은 저장하고 다른 금융 사이트의 값은 저장하지 않은 끝난 카드는 `state` 가 `saved` 이면서 `financial` 이다. `financial` 은 돈을 옮기거나 빌리거나 금융 거래 내역을 볼 수 있는 사이트다. `unjudged` 는 저장해도 되는 사이트인지 판단을 받지 못한 채 로그인이 끝났다. 사용자가 스위치를 껐거나 저장할 값이 없던 것처럼 알릴 까닭이 아니면 필드를 생략한다"
-        storedUnused:
-          type: boolean
-          description: 전에 저장한 값이 있는데 저장하지 않는 로그인이라 넣지 않았으면 true 다. 저장한 값은 지우지 않는다
     LoginCardState:
       type: object
       required: [site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices]
       properties:
-        valueSaving:
-          description: 이 로그인의 값을 저장하는지다. 간편 로그인의 계정 화면이면 그 제공자의 값이다. 카드의 사이트를 모르면 필드를 생략한다
-          allOf:
-          - $ref: '#/components/schemas/LoginValueSaving'
+        savesLogin:
+          type: boolean
+          description: 이 로그인에서 받은 아이디와 비밀번호를 저장해 다음에 다시 쓰는가. 저장을 쓸 수 없거나 사용자가 그 사이트의 저장 스위치를 껐으면 false 다. 간편 로그인의 계정 화면이면 그 제공자의 값이다. 카드의 사이트를 모르면 필드를 생략한다
         site:
           type: string
         markSite:
@@ -4477,10 +4460,10 @@ components:
           description: 카드 색과 글자 아이콘을 찾을 이름표의 등록 도메인이다. 이름표가 없으면 site와 같다. 입력과 저장에 쓰지 않는다
         siteName:
           type: string
-          description: 지금 웹이 그리는 이름이다. 이름표가 있으면 그 이름이고, 없으면 등록 도메인이다.
+          description: 이름표가 있으면 그 이름이고, 없으면 등록 도메인이다. 웹은 publicSiteName 이 없을 때 이 이름으로 부른다.
         publicSiteName:
           type: string
-          description: 공개로 확인한 사이트 이름이다. 확인하지 못했거나 지금 웹이 그리는 이름표나 등록 도메인과 글이 같으면 필드를 생략한다. 다른 사이트의 이름표와 글이 같은 이름은 저장하지 않아 여기 나오지 않고, 비슷하기만 한 이름은 그대로 둔다. 지금 웹은 그리지 않는다.
+          description: 공개로 확인한 사이트 이름이다. 있으면 웹이 카드에서 이 이름으로 부르고 이름 아래에 site 를 함께 보인다. 확인하지 못했거나 siteName 이나 등록 도메인과 글이 같으면 필드를 생략한다. 다른 사이트의 이름표와 글이 같은 이름은 저장하지 않아 여기 나오지 않고, 비슷하기만 한 이름은 그대로 둔다.
         faviconDataUri:
           type: string
           description: 공개로 확인해 다시 만든 작은 정지 PNG의 data URI다. 확인한 그림이 없으면 필드를 생략한다.
@@ -4666,10 +4649,10 @@ components:
           type: string
         siteName:
           type: string
-          description: 지금 웹이 그리는 제공자 이름이다. 이름표가 있으면 그 이름이고, 없으면 등록 도메인이다.
+          description: 이름표가 있으면 그 이름이고, 없으면 등록 도메인이다. 웹은 publicSiteName 이 없을 때 이 이름으로 부른다.
         publicSiteName:
           type: string
-          description: 공개로 확인한 제공자 이름이다. 확인하지 못했거나 지금 웹이 그리는 이름표나 등록 도메인과 글이 같으면 필드를 생략한다. 다른 사이트의 이름표와 글이 같은 이름은 저장하지 않아 여기 나오지 않고, 비슷하기만 한 이름은 그대로 둔다. 지금 웹은 그리지 않는다.
+          description: 공개로 확인한 제공자 이름이다. 있으면 웹이 제공자 계정 단계의 카드에서 이 이름으로 부르고 이름 아래에 site 를 함께 보인다. 확인하지 못했거나 siteName 이나 등록 도메인과 글이 같으면 필드를 생략한다. 다른 사이트의 이름표와 글이 같은 이름은 저장하지 않아 여기 나오지 않고, 비슷하기만 한 이름은 그대로 둔다.
         faviconDataUri:
           type: string
           description: 공개로 확인해 다시 만든 작은 정지 PNG의 data URI다. 확인한 그림이 없으면 필드를 생략한다.

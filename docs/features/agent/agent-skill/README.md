@@ -11,7 +11,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/skill/`, `backend/core/s
 처음 볼 곳은 이렇다.
 
 - 에이전트의 권한 판정과 profile 쓰기: `backend/core/src/main/java/com/bifos/assistant/agent/application/AgentService.java`, 만들기와 지우기는 `backend/core/src/main/java/com/bifos/assistant/agent/application/AgentLifecycleService.java`
-- 맡기는 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpWorkTools.java`
+- 맡기는 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/`
 - 맡긴 결과로 부모 대화 깨우기: `backend/core/src/main/java/com/bifos/assistant/chat/nextturn/application/NextTurnDispatcher.java`, `backend/core/src/main/java/com/bifos/assistant/chat/nextturn/application/DelegationWakeService.java`
 - 스킬 저장과 묶음 올리기: `backend/core/src/main/java/com/bifos/assistant/skill/`
 - 화면: `web/src/components/agent/`, `web/src/app/agents/`

@@ -3,9 +3,9 @@ package com.bifos.assistant.orchestration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.conversation.domain.RunSession;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.infra.SubtaskTexts;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Duration;

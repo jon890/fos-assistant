@@ -1,8 +1,8 @@
 package com.bifos.assistant.quality.config;
 
+import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -20,23 +20,23 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "assistant.quality")
 public record QualityProperties(
-    @DefaultValue("10m") Duration featureTimeout,
-    @DefaultValue("1s") Duration pollInterval,
-    @DefaultValue("30d") Duration linkRetention,
-    @DefaultValue("0 15 5 * * *") String cleanupCron,
-    @DefaultValue("classpath*:quality/bundles/") String bundleLocation,
+    @NotNull Duration featureTimeout,
+    @NotNull Duration pollInterval,
+    @NotNull Duration linkRetention,
+    @NotNull String cleanupCron,
+    @NotNull String bundleLocation,
     Duration evalTimeoutOverride,
-    @DefaultValue("30m") Duration slotCleanupTimeout) {
+    @NotNull Duration slotCleanupTimeout) {
 
     /** 마감과 간격이 0 이하면 기동을 멈춘다. 0 이면 모든 기능이 바로 시간 초과로 끝나는데 기동은 성공해 알아채지 못한다. */
     public QualityProperties {
-        if (featureTimeout.isZero() || featureTimeout.isNegative()) {
+        if (featureTimeout != null && (featureTimeout.isZero() || featureTimeout.isNegative())) {
             throw new IllegalStateException("assistant.quality.feature-timeout must be positive: " + featureTimeout);
         }
-        if (pollInterval.isZero() || pollInterval.isNegative()) {
+        if (pollInterval != null && (pollInterval.isZero() || pollInterval.isNegative())) {
             throw new IllegalStateException("assistant.quality.poll-interval must be positive: " + pollInterval);
         }
-        if (slotCleanupTimeout.isZero() || slotCleanupTimeout.isNegative()) {
+        if (slotCleanupTimeout != null && (slotCleanupTimeout.isZero() || slotCleanupTimeout.isNegative())) {
             throw new IllegalStateException("assistant.quality.slot-cleanup-timeout must be positive: " + slotCleanupTimeout);
         }
         if (evalTimeoutOverride != null && (evalTimeoutOverride.isZero() || evalTimeoutOverride.isNegative())) {

@@ -138,6 +138,13 @@ export const screenParts = () => {
     (el.getAttribute("type") || "").toLowerCase() === "password" ||
     SECRET_AUTOCOMPLETE.test(el.getAttribute("autocomplete") || "") ||
     secretName(name);
+  /** 앱에 넣을 코드나 인증번호 칸의 이름인가. */
+  const CODE_LABEL =
+    /인증\s*번호|인증\s*코드|숫자\s*코드|\botp\b|verification code/i;
+  const codeName = (name) => CODE_LABEL.test(name);
+  // 코드가 아닌 값의 이름이다. "인증번호 받을 휴대폰" 처럼 받는 곳을 적은 이름과 보안문자의 답도 코드가 아니다
+  const OTHER_LABEL =
+    /비밀\s*번호|보안\s*(코드|문자)|자동\s*입력|카드\s*번호|유효\s*기간|주민|외국인|여권|면허|생년|생일|휴대|핸드폰|전화|연락처|아이디|이메일|계좌|(회원|고객|사업자|핀)\s*번호|받을|\b(cvc|cvv|id|pin|hp\d?|tel|birth|jumin|mobile|captcha)\b|password|passcode|card\s*number|account|resident|phone|e-?mail/i;
   /** 입력 칸의 이름이다. */
   const fieldName = (el) =>
     el.getAttribute("aria-label") ||
@@ -204,6 +211,89 @@ export const screenParts = () => {
   };
   /** 지켜보는 동안 비밀번호 칸이었던 적이 있는가. */
   const wasPassword = (el) => passwords().fields.has(el);
+  /** 칸을 품은 표의 행 제목, 목록 제목, 묶음 제목이다. 칸에 이름표가 없어도 무엇을 넣는 칸인지 말한다. */
+  const headings = (el) => {
+    const found = [];
+    for (let box = dom.parent(el); box; box = dom.parent(box)) {
+      if (dom.matches(box, "tr")) found.push(...dom.all(box, ":scope > th"));
+      if (dom.matches(box, "fieldset"))
+        found.push(...dom.all(box, ":scope > legend"));
+      if (dom.matches(box, "dd")) {
+        let title = dom.previous(box);
+        while (title && dom.matches(title, "dd")) title = dom.previous(title);
+        if (title) found.push(title);
+      }
+    }
+    return found.map((each) => dom.text(each) || "");
+  };
+  /** 단추와 링크의 글을 뺀 글이다. "인증번호 받기" 단추는 옆 칸의 이름이 아니다. */
+  const plainText = (box) =>
+    Array.from(dom.all(box, "button, a, [role=button]")).reduce(
+      (text, each) => text.replace(dom.text(each) || "", " "),
+      dom.text(box) || "",
+    );
+  /**
+   * 사이트가 고칠 수 없는 칸에 띄운 코드나 인증번호다. 앱에 옮겨 적을 값이라 사용자에게 알려 주려고 읽는다(사용자 결정 2026-12-26).
+   * 비밀번호와 카드 번호, 본인 정보 칸은 빈 글자를 준다. 칸에 이름이 없으면 가까운 글을 본다. 사용자가 넣은 값인지는 서비스가 견준다(typed-codes.ts).
+   */
+  const shownCode = (el) => {
+    if (
+      dom.tag(el) !== "INPUT" ||
+      !["text", "tel", "number"].includes(el.type) ||
+      !(el.readOnly || el.disabled) ||
+      identityFilled() ||
+      !visible(el) ||
+      wasPassword(el) ||
+      ["disc", "circle", "square"].includes(
+        getComputedStyle(el).webkitTextSecurity,
+      )
+    )
+      return "";
+    const value = el.value.trim();
+    const hint = el.getAttribute("autocomplete") || "";
+    const names = [
+      el.getAttribute("aria-label"),
+      ...(el.getAttribute("aria-labelledby") || "")
+        .split(/\s+/)
+        .map((id) => id && document.getElementById(id)?.textContent),
+      labelText(el),
+      el.getAttribute("placeholder"),
+      el.getAttribute("title"),
+    ].filter((name) => name?.trim());
+    if (
+      /password|username|email|tel|bday|cc-/i.test(hint) ||
+      [...names, ...headings(el), el.getAttribute("name") || ""].some((name) =>
+        OTHER_LABEL.test(name),
+      )
+    )
+      return "";
+    if (/one-time-code/i.test(hint) || names.some(codeName))
+      return /^(?=.*\d)[0-9A-Za-z]{4,10}$/.test(value.replace(/[\s-]/g, ""))
+        ? value
+        : "";
+    if (names.length) return "";
+    if (!/^\d{4,8}$/.test(value)) return "";
+    // 가장 가까운 글만 이름으로 본다. 칸이 여럿이거나 안내 문장이면 어느 칸의 이름인지 알 수 없다
+    for (
+      let box = dom.parent(el), depth = 0;
+      box && depth < 5 && !dom.matches(box, "body, form, main");
+      box = dom.parent(box), depth++
+    ) {
+      const fields = Array.from(dom.all(box, "input")).filter(
+        (field) => field.type !== "hidden" && visible(field),
+      );
+      if (fields.length > 1) return "";
+      const text = plainText(box).trim();
+      if (!text) continue;
+      return text.length <= 60 &&
+        codeName(text) &&
+        !OTHER_LABEL.test(text) &&
+        !/보내|보냈|발송|전송|받/.test(text)
+        ? value
+        : "";
+    }
+    return "";
+  };
 
   // 누를 자리다. 여러 줄로 감긴 글은 전체 상자의 가운데가 글 밖일 수 있어 첫 줄의 가운데를 본다
   const pointOf = (el) => {
@@ -466,6 +556,9 @@ export const screenParts = () => {
     identityFilled,
     watchPasswords,
     wasPassword,
+    codeName,
+    headings,
+    shownCode,
     above,
     holds,
     near,

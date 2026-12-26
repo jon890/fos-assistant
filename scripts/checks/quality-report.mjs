@@ -38,6 +38,13 @@ const checkstyleReports = options.checkstyle.length
   : process.env.QUALITY_CHECKSTYLE_REPORTS
     ? process.env.QUALITY_CHECKSTYLE_REPORTS.split(",")
     : [
+        join(root, "backend/shared/build/reports/checkstyle/main.xml"),
+        join(root, "backend/shared/build/reports/checkstyle/test.xml"),
+        join(root, "backend/shared/build/reports/checkstyle/testFixtures.xml"),
+        join(root, "backend/crypto/build/reports/checkstyle/main.xml"),
+        join(root, "backend/crypto/build/reports/checkstyle/test.xml"),
+        join(root, "backend/user/build/reports/checkstyle/main.xml"),
+        join(root, "backend/user/build/reports/checkstyle/test.xml"),
         join(root, "backend/core/build/reports/checkstyle/main.xml"),
         join(root, "backend/core/build/reports/checkstyle/test.xml"),
         join(root, "backend/core/build/reports/checkstyle/testFixtures.xml"),

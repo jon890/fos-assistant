@@ -18,8 +18,8 @@ import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.application.dto.OfferWaitState;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskWaitRead;
 import com.bifos.assistant.connector.offer.application.dto.PreparationHandoff;
-import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
-import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskWaitState;
+import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -145,6 +145,14 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
         Optional<String> reason = payments == null ? Optional.empty() : payments.failureReason(subtaskId, since);
         return reason.or(() -> actionNoRetryReason(subtaskId, since));
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean handedPayment(Long subtaskId) {
+        PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
+        return payments != null && payments.handedSheet(subtaskId);
     }
 
 

@@ -7,10 +7,10 @@ import com.bifos.assistant.memory.application.CardMemories;
 import com.bifos.assistant.memory.application.dto.CardMemoryPlace;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
 import com.bifos.assistant.memory.domain.MemorySecrets;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
-import com.bifos.assistant.orchestration.application.dto.AskOutcome;
-import com.bifos.assistant.orchestration.domain.AskContent;
-import com.bifos.assistant.orchestration.domain.AskSave;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskOutcome;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.domain.AskSave;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -48,13 +48,6 @@ public class McpAskTool {
         + "결과 글에 질문을 다시 쓰지 않는다.";
 
     /**
-     * 기억한 선호를 맡길 때의 글이다(docs/features/agent/delegated-ask/spec.md 의 DECISION7, DECISION19 의 2026-12-18 개정). 이번 일에 맞는지는 비서가
-     * 정한다. 카드로 고른 선호도 다시 묻지 않는다. 바로 맡길 때도 같은 기준을 받게 {@link McpWorkTools} 의 두 맡기기 도구 설명에 넣는다.
-     */
-    static final String REMEMBERED_FOR_DELEGATE = "기억한 선호가 이번 일에도 맞으면 task 에 조건으로 적고 기억에서 왔다고 밝힌다. 사용자가 전에 정한 것을 다시 묻게 하지 않는다. "
-        + "이번 일에 맞는지 분명하지 않거나 사용자가 아직 정하지 않은 것만 ask_user 로 물어 정하라고 적고, 물을 말을 정리해 돌려 달라고 하지 않는다. ";
-
-    /**
      * 권장은 결정이 아니라 제안이라고 알리는 글이다. 맡긴 지시가 "답을 받기 전에 정하지 말라" 고 하면 맡은 에이전트가 권장 칸을 비워 거절받고 묻지 않고
      * 끝낸 실패가 있었다(품질 묶음 문항 {@code card-answer-becomes-recommendation}, 2026-12-11). 도구 설명과 거절 글에 함께 둔다.
      */
@@ -74,7 +67,7 @@ public class McpAskTool {
         + "이번 일에 맞는지 분명하지 않으면 묻고, 그 선호를 권장으로 고르며 reason 에 기억에서 왔다고 쓴다(예: 지난번에 중요한 일정만 정리하기로 했어요). 비밀번호, 인증번호, 카드 번호 같은 비밀값은 묻지 않는다. 그런 값은 로그인 카드나 넘기기를 쓴다. "
         + "질문이 올라가는 호출은 한 실행에 한 번이다. 새로 물으면 이 session 에서 앞에 올린 답 없는 질문은 모두 닫히므로, 아직 답이 필요하면 questions 에 함께 넣는다. 모양 때문에 거절되면 적힌 칸을 고쳐 다시 부른다. 맡긴 실행이 아직 돌면 그 실행이 끝나거나 멈춘 뒤 묻는다.";
 
-    private final DelegatedAsks asks;
+    private final DelegatedAskOpening askOpening;
     private final CardMemories cardMemories;
     private final McpCaptureJudge judge;
 
@@ -93,7 +86,7 @@ public class McpAskTool {
         if (!problems.isEmpty()) {
             return invalid(problems);
         }
-        AskOutcome outcome = asks.ask(caller.user().id(), caller.executionId(), shown);
+        AskOutcome outcome = askOpening.ask(caller.user().id(), caller.executionId(), shown);
         return switch (outcome) {
             case OPENED -> McpToolService.success(OPENED);
             case NOT_DELEGATED -> failure("NOT_ALLOWED", "이 도구는 맡긴 일을 하는 실행에서만 쓴다.", "대화 답에서는 답 끝의 <ask> 형식으로 묻는다");

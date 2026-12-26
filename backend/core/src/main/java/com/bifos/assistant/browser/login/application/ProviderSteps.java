@@ -21,6 +21,7 @@ import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.ProviderWatch;
 import com.bifos.assistant.browser.login.domain.ReloginOrder;
 import com.bifos.assistant.browser.login.domain.type.AutoPressResult;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
@@ -451,11 +452,13 @@ public class ProviderSteps {
 
 
     /**
-     * 다시 요청이다. 팝업을 닫고 로그인 탭을 처음 주소로 다시 연 뒤 같은 글의 단추를 다시 누른다(설계 「PR7 고른 단추와 새 탭, 팝업」 의 다시 요청). 다시 연
+     * 다시 요청이다. 팝업을 닫고 로그인 탭을 처음 주소로 다시 연 뒤, 입구를 눌러 들어온 카드면 로그인 화면까지 다시 들어가 같은 글의 단추를 다시 누른다(설계 「PR7 고른 단추와 새 탭, 팝업」 의 다시 요청). 다시 연
      * 화면에 같은 글의 단추가 없으면 빈 값이고 간편 로그인 진행은 지운다. 저장값을 넣어도 시도로 세지 않는다.
      */
     Optional<Judged> again(LoginEntry entry) {
         ProviderStage stage = entry.provider;
+        // 팝업을 닫지 못해 다시 열지 않고 끝나도 앞 요청의 응답 없음이 이번 결과로 남지 않게 한다
+        stage.unanswered = false;
         close(entry, Set.of("username", "password", "code"));
         if (!stage.popups.isEmpty()) {
             return Optional.empty();
@@ -470,6 +473,7 @@ public class ProviderSteps {
         }
         entry.provider = null;
         entry.progress = driver.progress(entry.browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
+        LoginEntrance.reenter(entry, judging, driver);
         return press(entry, new LoginMethod.Option(stage.name, stage.label, stage.site), stage.options, false, stage.userSelected);
     }
 
@@ -787,16 +791,11 @@ public class ProviderSteps {
         if (filled.isEmpty()) {
             return Optional.empty();
         }
-        boolean withheld = entry.fillWithheld;
         Judged last = null;
         try {
             Judged after = track(entry, browserId, deadline, count);
             Judged given = filled.get().judged();
             last = new Judged(after.step(), after.form(), moved(entry, account) ? entry.progress : given.progress(), given.submitted());
-            if (withheld) {
-                // 아이디 뒤에 저장하지 말라는 답이 나와 비밀번호를 넣지 않았다. 저장값의 실패로 적지 않는다
-                return Optional.of(last);
-            }
             // 결과는 값을 넣은 사이트에 적는다. 다른 사이트로 옮겨 간 뒤의 틀림이나 거부는 넣은 값의 결과가 아니다
             boolean elsewhere = last.step() != LoginStep.DONE && !filledSite.equals(entry.workingSite());
             Judged outcome = elsewhere ? new Judged(LoginStep.UNKNOWN, last.form(), last.progress(), last.submitted()) : last;

@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 /**
  * 할 일의 시작 글과 시작 표시를 {@code follow_up.detail_json} 에 사용자 단위로 암호화해 적고 읽는다(ADR-20261008 / data-encryption).
  *
- * <p>AAD 는 사용자와 할 일의 공개 번호로 정한다. 비서가 만든 할 일에는 제안 본문({@link FollowUpSuggestionBodies})이 쓰는 중복 열쇠가 없다. 공개 번호는 줄을 넣을 때
+ * <p>AAD 는 사용자와 할 일의 공개 번호로 정한다. 공개 번호는 줄을 넣을 때
  * 정해지므로 줄을 넣은 뒤 같은 트랜잭션에서 적는다. 다른 할 일로 옮긴 암호문은 열리지 않는다.
  */
 @Component
@@ -29,7 +29,7 @@ public class FollowUpStartDetails {
     }
 
 
-    /** 시작 글이 없는 할 일, 먼저 살펴보기의 제안, 결제 할 일, 풀지 못한 글은 비어 있다. */
+    /** 시작 글이 없는 할 일, 결제 할 일, 풀지 못한 글은 비어 있다. */
     public Optional<StartDetail> read(FollowUp row) {
         if (!row.mayStart()) {
             return Optional.empty();

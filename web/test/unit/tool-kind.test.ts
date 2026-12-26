@@ -106,6 +106,7 @@ test("지금 문장 표의 도구는 모두 종류가 있다", () => {
     "memory_read",
     "memory_search",
     "memory_remember",
+    "memory_set_kinds",
     "memory_link",
     "follow_up_propose",
     "content_draft_preview",

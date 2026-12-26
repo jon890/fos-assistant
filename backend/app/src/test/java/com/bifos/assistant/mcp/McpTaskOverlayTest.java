@@ -1,5 +1,9 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
+import com.bifos.assistant.mcp.tool.taskknowledge.application.McpTaskKnowledgeWrites;
+import com.bifos.assistant.memory.taskknowledge.application.TaskOverlayRules;
+import com.bifos.assistant.memory.taskknowledge.config.TaskOverlayProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -39,10 +43,10 @@ import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
-import com.bifos.assistant.people.domain.AllowedPerson;
+import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -136,6 +140,12 @@ class McpTaskOverlayTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    McpToolRegistry registry;
+
+    @Autowired
+    TaskOverlayRules overlayRules;
+
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
     private AppUser owner;
@@ -179,6 +189,17 @@ class McpTaskOverlayTest {
         allowedPeople.delete(ownerEntry);
         allowedPeople.delete(otherEntry);
         clear();
+    }
+
+
+    @Test
+    @DisplayName("쓰기 도구의 스키마 파일이 알리는 overlay 한도는 저장이 보는 설정 값과 같다. 다르면 schemas/task_knowledge_write.json 을 설정에 맞춘다")
+    void schemaStatesConfiguredOverlayLimits() {
+        JsonNode overlay = json.valueToTree(registry.find(McpTaskKnowledgeWrites.WRITE).orElseThrow().inputSchema()).path("properties").path("overlay");
+        JsonNode line = overlay.path("items").path("properties");
+
+        assertThat(new TaskOverlayProperties(overlay.path("maxItems").asInt(), line.path("about").path("maxLength").asInt(), line.path("text").path("maxLength").asInt()))
+            .isEqualTo(overlayRules.limits());
     }
 
 

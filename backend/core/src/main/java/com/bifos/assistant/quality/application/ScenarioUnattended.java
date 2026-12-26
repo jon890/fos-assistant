@@ -13,7 +13,7 @@ import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
-import com.bifos.assistant.orchestration.application.SkillDelegations;
+import com.bifos.assistant.orchestration.work.application.SkillDelegations;
 import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
 import com.bifos.assistant.quality.application.dto.ScenarioVerdict;
 import com.bifos.assistant.quality.application.dto.TurnObservation;

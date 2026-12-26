@@ -30,8 +30,8 @@ import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryRepository;
-import com.bifos.assistant.people.domain.AllowedPerson;
-import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.domain.AllowedPerson;
+import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
@@ -368,6 +368,16 @@ class McpKnowledgeToolTest {
         assertThat(invalid(write("Moving!", "이사", "본문"))).isTrue();
         assertThat(invalid(write("moving", "이사", "가".repeat(12_001)))).isTrue();
         assertThat(invalid(write("moving", "이사", "본문").put("memory_id", 1))).isTrue();
+        for (String extra : List.of("\"document_key\": null", "\"summary\": null", "\"collection\": null", "\"propose_only\": \"true\"", "\"propose_only\": null",
+            "\"kinds\": []", "\"kinds\": [\"career\", \"career\"]", "\"kinds\": [\"hobby\"]", "\"replaces\": []", "\"replaces\": [1, 1]", "\"replaces\": [\"1\"]")) {
+            ObjectNode arguments = write("moving", "이사", "본문");
+            arguments.setAll((ObjectNode)json.readTree("{" + extra + "}"));
+            assertThat(invalid(arguments)).as(extra).isTrue();
+        }
+        ObjectNode revising = write("moving", "이사", "본문").put("memory_id", 1);
+        revising.remove("document_key");
+        revising.putArray("replaces").add(2);
+        assertThat(invalid(revising)).as("고치기와 합치기를 함께 주지 않는다").isTrue();
     }
 
 

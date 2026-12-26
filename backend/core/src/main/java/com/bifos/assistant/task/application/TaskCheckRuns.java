@@ -3,7 +3,7 @@ package com.bifos.assistant.task.application;
 import com.bifos.assistant.chat.conversation.domain.RoomResult;
 import com.bifos.assistant.chat.nextturn.application.RoomNotices;
 import com.bifos.assistant.proactive.check.application.CheckResultMessages;
-import com.bifos.assistant.proactive.check.application.WatchResults;
+import com.bifos.assistant.proactive.check.watch.application.WatchResults;
 import com.bifos.assistant.proactive.check.application.dto.WatchContext;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.WatchResult;

@@ -11,6 +11,8 @@ import com.bifos.assistant.memory.application.port.EmbeddingClient;
 import com.bifos.assistant.memory.config.MemoryEmbeddingProperties;
 import com.bifos.assistant.memory.infra.MemoryEmbeddingRepository;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.testsupport.ApplicationSettings;
+import java.time.Duration;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,9 +30,9 @@ class MemoryEmbeddingRefresherDisabledTest {
 
     static Stream<MemoryEmbeddingProperties> disabledProperties() {
         return Stream.of(
-            MemoryEmbeddingProperties.disabled(),
-            new MemoryEmbeddingProperties("http://embedding.test", "", null, null, null, null, null, null),
-            new MemoryEmbeddingProperties("", "test-model", null, null, null, null, null, null));
+            ApplicationSettings.of(MemoryEmbeddingProperties.class),
+            new MemoryEmbeddingProperties("http://embedding.test", "", Duration.ofMillis(400), Duration.ofSeconds(30), 16, 16, 4_000, Duration.ofSeconds(60)),
+            new MemoryEmbeddingProperties("", "test-model", Duration.ofMillis(400), Duration.ofSeconds(30), 16, 16, 4_000, Duration.ofSeconds(60)));
     }
 
 

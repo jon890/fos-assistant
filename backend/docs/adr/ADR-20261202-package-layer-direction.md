@@ -36,7 +36,7 @@
 
 ### 대안 기각
 
-- **`user` 를 `agent` 위에 둔다**: 끊을 참조는 하나 적지만 `user` 가 첫 로그인에 에이전트를 만드는 구조가 굳고, `chat`, `mcp`, `people` 이 모두 `user` 를 아래로 본다.
+- **`user` 를 `agent` 위에 둔다**: 끊을 참조는 하나 적지만 `user` 가 첫 로그인에 에이전트를 만드는 구조가 굳고, `chat`, `mcp` 가 모두 `user` 를 아래로 본다.
 - **`chat` 을 `orchestration` 위에 둔다**: `orchestration` 이 `chat` 을 쓰는 참조가 반대 방향보다 많아 끊을 것이 더 많다.
 - **모델 선택 타입(`ModelChoice`, `ModelTier`)을 `usage` 에 둔다**: 옮길 것이 가장 적지만 모델 단계와 숨김, 기본 모델이 `usage` 의 것으로 읽힌다. 이 값들은 따로 커지는 영역이라 `model` 패키지를 따로 두었다.
 - **저장소와 store 같은 `infra` 클래스가 다른 패키지의 port 를 바로 구현한다**: 당시 `LAYER_DIRECTION` 은 패키지를 넘어서도 `infra` 가 `application` 을 쓰는 것을 막았다. 그 뒤 [ADR-20261015 / package-layout](ADR-20261015-package-layout.md) 이 `infra` 가 `application.port` 를 쓰도록 층 방향을 고쳤다.

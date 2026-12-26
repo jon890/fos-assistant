@@ -2,8 +2,9 @@ package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionPurge;
-import com.bifos.assistant.people.application.port.UserPurgeParticipant;
+import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 사용자 줄을 {@code ON DELETE CASCADE} 없이 가리키므로 사용자 줄보다 먼저 지운다. 부르는 쪽의 정리 트랜잭션 안에서만 돈다.
  */
 @Component
+@Order(50)
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 class ConnectorUserPurge implements UserPurgeParticipant {

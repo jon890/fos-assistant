@@ -69,7 +69,7 @@ class SavedLoginFillTest {
     private final LoginJudging judging = mock(LoginJudging.class);
     private final LoginFill loginFill = mock(LoginFill.class);
     private final LoginKeepRecords keepRecords = mock(LoginKeepRecords.class);
-    private final SavedLoginFill fill = new SavedLoginFill(saved, JudgeDoubles.saving(saved), driver, workLogs, elements, judging, loginFill, keepRecords);
+    private final SavedLoginFill fill = new SavedLoginFill(JudgeDoubles.lateSaves(saved), driver, workLogs, elements, judging, loginFill, keepRecords);
     private final LoginTab tab = new LoginTab("LOGIN1", "nid.naver.com", () -> {
     });
     private final LoginForm form = new LoginForm(LOGIN, 1, false,
@@ -104,7 +104,6 @@ class SavedLoginFillTest {
         entry.tab = tab;
         entry.site = "naver.com";
         entry.judgeOrigin = 11L;
-        JudgeDoubles.allow(entry, "naver.com", "kakao.com");
     }
 
 
@@ -126,55 +125,7 @@ class SavedLoginFillTest {
 
 
     @Test
-    @DisplayName("저장하지 않는 사이트로 판단했거나 답을 받지 못했으면 저장한 값을 풀지 않고, 작업 기록과 실패 기록도 남기지 않으며 카드가 칸을 다시 보인다")
-    void doesNotFillWithoutPermission() {
-        for (boolean never : new boolean[] {true, false}) {
-            LoginEntry blocked = new LoginEntry(browser(OWNER), Instant.parse("2026-12-06T00:00:00Z"));
-            blocked.tab = tab;
-            blocked.site = "naver.com";
-            blocked.judgeOrigin = 11L;
-            if (never) {
-                JudgeDoubles.allow(blocked, "naver.com").saving.never("naver.com");
-            }
-            screens.clear();
-            screens(screen(true, JudgeStage.CREDENTIALS, 3, 4));
-
-            assertThat(fill.card(blocked, form, LoginStep.CREDENTIALS)).isEmpty();
-            assertThat(fill.fillAll(blocked, 11L).submitted()).isFalse();
-        }
-
-        verify(saved, never()).open(anyLong(), anyString(), anySet());
-        verify(saved, never()).record(anyLong(), anyString(), any(), any());
-        verify(workLogs, never()).opening(any(), any(), anyString());
-        verify(loginFill, never()).fill(any(), any());
-    }
-
-
-    @Test
-    @DisplayName("계정 로그인 탭이 저장하지 않는 사이트이거나 답이 없으면 계정 줄의 저장값을 풀지 않고 시도로도 세지 않는다")
-    void providerWithheldIsNotCounted() {
-        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0, null)));
-        for (boolean never : new boolean[] {true, false}) {
-            LoginEntry blocked = new LoginEntry(browser(OWNER), Instant.parse("2026-12-06T00:00:00Z"));
-            blocked.tab = tab;
-            blocked.site = "naver.com";
-            blocked.judgeOrigin = 11L;
-            if (never) {
-                blocked.saving.never("naver.com");
-            }
-            screens.clear();
-            screens(screen(true, JudgeStage.CREDENTIALS, 3, 4));
-
-            assertThat(fill.provider(blocked, form, LoginStep.CREDENTIALS, true)).isEmpty();
-        }
-
-        verify(saved, never()).markAttempt(anyLong(), anyString());
-        verify(saved, never()).open(anyLong(), anyString(), anySet());
-    }
-
-
-    @Test
-    @DisplayName("계정 줄의 시도는 값을 넣기 직전에 한 번만 세고, 넣을 칸이 없는 화면이어도 센다")
+    @DisplayName("계정 줄의 시도는 한 번만 세고, 넣을 칸이 없는 화면이어도 센다")
     void providerCountsOnce() {
         when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0, null)));
         screens(screen(true, JudgeStage.CREDENTIALS, 3, null), screen(true, JudgeStage.CREDENTIALS, null, 4), screen(false, null, null, null));
@@ -292,6 +243,25 @@ class SavedLoginFillTest {
 
 
     @Test
+    @DisplayName("광고를 닫고 로그인을 눌러야 칸이 나오는 첫 화면이면 두 번 이어 누른 뒤 저장값을 넣고, 처음 주소를 다시 열 때 다시 들어가게 적는다")
+    void pressesThroughAdBeforeFilling() {
+        entry.savedSiteLogin = true;
+        JudgeSlot.Result ad = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(ad.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 7));
+        JudgeSlot.Result entrance = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(entrance.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 9));
+        when(entrance.digest().host()).thenReturn(tab.loginHost());
+        when(judging.autoPress(entry, tab, ad)).thenReturn(AutoPressResult.PRESSED);
+        when(judging.autoPress(entry, tab, entrance)).thenReturn(AutoPressResult.PRESSED);
+        screens(ad, entrance, screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(false, JudgeStage.DONE, null, null));
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
+        assertThat(filled).containsExactly("password=" + SECRET, "username=" + USER, "held=" + USER);
+        assertThat(entry.entered).isTrue();
+    }
+
+
+    @Test
     @DisplayName("판단이 고른 아이디와 비밀번호 칸에 넣고, 제출 뒤 판단이 승인을 기다리면 승인 기다림이고 넣은 아이디를 가리기용으로 쥔다")
     void fillsJudgedFieldsAndHoldsUsername() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.APPROVAL, null, null));
@@ -320,7 +290,6 @@ class SavedLoginFillTest {
         fresh.tab = tab;
         fresh.site = "naver.com";
         fresh.judgeOrigin = 11L;
-        JudgeDoubles.allow(fresh, "naver.com", "kakao.com");
         screens(screen(true, JudgeStage.CREDENTIALS, null, 5));
 
         assertThat(fill.fillAll(fresh, 11L).step()).isEqualTo(LoginStep.CREDENTIALS);
@@ -376,7 +345,6 @@ class SavedLoginFillTest {
         fresh.tab = tab;
         fresh.site = "naver.com";
         fresh.judgeOrigin = 11L;
-        JudgeDoubles.allow(fresh, "naver.com", "kakao.com");
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.ACCOUNT, null, null));
 
         assertThat(fill.fillAll(fresh, 11L).step()).isEqualTo(LoginStep.ACCOUNT);
@@ -408,7 +376,6 @@ class SavedLoginFillTest {
         other.tab = tab;
         other.site = "naver.com";
         other.judgeOrigin = 11L;
-        JudgeDoubles.allow(other, "naver.com", "kakao.com");
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.REJECTED, null, null));
         Judged rejected = fill.fillAll(other, 11L);
 
@@ -513,7 +480,6 @@ class SavedLoginFillTest {
         again.tab = tab;
         again.site = "naver.com";
         again.judgeOrigin = 11L;
-        JudgeDoubles.allow(again, "naver.com", "kakao.com");
         assertThat(fill.fillAll(again, 11L).step()).isEqualTo(LoginStep.DONE);
     }
 

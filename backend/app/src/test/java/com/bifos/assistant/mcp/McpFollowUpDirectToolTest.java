@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -14,6 +16,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.followup.domain.FollowUp;
+import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
@@ -193,7 +196,7 @@ class McpFollowUpDirectToolTest {
     void proposesWhenNotRequested() throws Exception {
         askedByHuman();
 
-        call(PROPOSE, json.createObjectNode().put("title", TITLE));
+        call(PROPOSE, suggested(TITLE));
 
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.PROPOSED);
     }
@@ -203,7 +206,7 @@ class McpFollowUpDirectToolTest {
     @DisplayName("같은 제목의 제안이 있으면 새로 만들지 않고 그 제안을 받아들인다")
     void acceptsExistingProposal() throws Exception {
         askedByHuman();
-        call(PROPOSE, json.createObjectNode().put("title", TITLE));
+        call(PROPOSE, suggested(TITLE));
 
         JsonNode result = call(PROPOSE, requested(TITLE));
 
@@ -222,6 +225,101 @@ class McpFollowUpDirectToolTest {
 
         assertThat(isError(result)).isFalse();
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.PROPOSED);
+        assertThat(followUpService.list(current(dad))).singleElement()
+            .satisfies(each -> assertThat(each.proposal()).as("사용자가 시킨 할 일은 받아들일지 묻는 카드다").isNull());
+    }
+
+
+    @Test
+    @DisplayName("비서가 쓴 제안의 시작 글로 시작한 대화에서 끝내 달라고 하면 바로 끝내지 않고 확인 카드를 만든다")
+    void confirmsWhenConversationStartedFromProposal() throws Exception {
+        askedByHuman();
+        followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
+        Instant now = Instant.now();
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "책 반납을 알려 줘", now)
+            .withSentParts(new SentParts(List.of(new SentParts.Part(1L, 10, now, null, ResumeRef.proposal(UUID.randomUUID()))))));
+
+        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", TITLE));
+
+        assertThat(text(result)).contains("\"status\":\"confirm\"");
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+    }
+
+
+    @Test
+    @DisplayName("바깥 글을 읽은 대화에 누르지 않은 제안이 셋이면 스스로 낸 제안은 거절하고, 직접 시킨 할 일은 제안 카드로 만든다")
+    void requestedFollowUpPassesConversationCap() throws Exception {
+        askedByHuman();
+        toolStarted(run.id(), "web_search");
+        fillProposals();
+
+        JsonNode inferred = call(PROPOSE, suggested(OTHER_TITLE));
+        assertThat(isError(inferred)).isTrue();
+        assertThat(text(inferred)).contains("제안이 많다");
+        assertThat(rows()).hasSize(3);
+
+        JsonNode asked = call(PROPOSE, requested(TITLE));
+
+        assertThat(isError(asked)).as(text(asked)).isFalse();
+        assertThat(rows()).hasSize(4).allMatch(row -> row.status() == FollowUpStatus.PROPOSED);
+        assertThat(rows().getLast().title()).isEqualTo(TITLE);
+    }
+
+
+    @Test
+    @DisplayName("바깥 글을 읽은 대화에서 거절한 제목은 스스로 다시 내면 거절하고, 직접 다시 시키면 제안 카드로 만든다")
+    void requestedFollowUpPassesRejectedCooldown() throws Exception {
+        askedByHuman();
+        toolStarted(run.id(), "web_search");
+        call(PROPOSE, requested(TITLE));
+        followUpService.reject(current(dad), onlyRow().publicId());
+
+        JsonNode again = call(PROPOSE, suggested(TITLE));
+        assertThat(isError(again)).isTrue();
+        assertThat(text(again)).contains("이 할 일을 거절했다");
+        assertThat(rows()).hasSize(1);
+
+        assertThat(isError(call(PROPOSE, requested(TITLE)))).isFalse();
+        assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.REJECTED, FollowUpStatus.PROPOSED);
+    }
+
+
+    @Test
+    @DisplayName("바깥 글을 읽은 대화에서 한 실행이 직접 시킨 할 일이라며 셋을 내면 셋째는 적지 않았다는 실패 결과다")
+    void requestedProposalsKeepRunCap() throws Exception {
+        askedByHuman();
+        toolStarted(run.id(), "web_search");
+        assertThat(isError(call(PROPOSE, requested(TITLE + " 1")))).isFalse();
+        assertThat(isError(call(PROPOSE, requested(TITLE + " 2")))).isFalse();
+
+        JsonNode over = call(PROPOSE, requested(TITLE + " 3"));
+
+        assertThat(isError(over)).isTrue();
+        assertThat(text(over)).contains("이번 답에서 이미 제안을 많이 냈다", "더 적지 않았다");
+        assertThat(rows()).hasSize(2).allMatch(row -> row.status() == FollowUpStatus.PROPOSED);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 다른 에이전트에 맡긴 실행은 직접 시킨 할 일이라고 해도 거절한 제목을 다시 내지 못하고 대화의 제안 상한을 지킨다")
+    void scheduledDelegateCannotClaimRequest() throws Exception {
+        askedByHuman();
+        toolStarted(run.id(), "web_search");
+        call(PROPOSE, requested(TITLE));
+        followUpService.reject(current(dad), onlyRow().publicId());
+        String childRoot = McpCallSigner.newRoot();
+        AgentExecution child = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, childRoot);
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE, parent_execution_id = ? WHERE id = ?", run.id(), child.id());
+
+        JsonNode declined = call(PROPOSE, suggested(TITLE).put("requested", true), childRoot);
+        assertThat(isError(declined)).isTrue();
+        assertThat(text(declined)).contains("이 할 일을 거절했다");
+
+        fillProposals();
+        JsonNode full = call(PROPOSE, suggested(OTHER_TITLE).put("requested", true), childRoot);
+        assertThat(isError(full)).isTrue();
+        assertThat(text(full)).contains("제안이 많다");
+        assertThat(rows()).hasSize(4);
     }
 
 
@@ -296,7 +394,7 @@ class McpFollowUpDirectToolTest {
             check.attachRoot(run.id(), root);
             ProactiveCheck saved = checks.save(check);
             try {
-                assertThat(text(call(PROPOSE, requested(TITLE + writesAllowed)))).as("먼저 살펴보기").doesNotContain(HABIT_CHECK);
+                assertThat(text(call(PROPOSE, suggested(TITLE + writesAllowed).put("requested", true)))).as("먼저 살펴보기").doesNotContain(HABIT_CHECK);
                 JsonNode done = call(DONE, json.createObjectNode().put("follow_up", "이미 챙기는 일 4471"));
 
                 assertThat(isError(done)).isTrue();
@@ -500,7 +598,7 @@ class McpFollowUpDirectToolTest {
     @DisplayName("받아들이지 않은 제안을 끝내 달라고 하면 바로 끝내는 대화와 카드 대화 모두 카드 없이 제안 카드에서 먼저 받아들이라는 결과다")
     void notAcceptedProposalIsNeitherFinishedNorCarded(boolean readOutside) throws Exception {
         askedByHuman();
-        call(PROPOSE, json.createObjectNode().put("title", TITLE));
+        call(PROPOSE, suggested(TITLE));
         if (readOutside) {
             toolStarted(run.id(), "web_search");
         }
@@ -684,7 +782,7 @@ class McpFollowUpDirectToolTest {
     @DisplayName("제안을 받아들이려는 사이 화면에서 먼저 거절하면 그 거절을 덮지 않고 새 할 일로 적는다")
     void doesNotOverwriteRejectionCommittedFirst() throws Exception {
         askedByHuman();
-        call(PROPOSE, json.createObjectNode().put("title", TITLE));
+        call(PROPOSE, suggested(TITLE));
         UUID proposal = onlyRow().publicId();
         CountDownLatch locked = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -799,6 +897,17 @@ class McpFollowUpDirectToolTest {
     }
 
 
+    /** 이 대화의 다른 실행들이 스스로 낸 제안 셋을 답을 기다리는 채로 둔다. */
+    private void fillProposals() {
+        for (int i = 1; i <= 3; i++) {
+            AgentExecution other = McpCallSigner.running(
+                executions, agents, dad.id(), conversation.id(), PROFILE, McpCallSigner.newRoot());
+            followUpService.propose(current(dad), conversation.id(), other.id(), "기다리는 제안 " + i, null, false,
+                new ProposalText("반납일이 금요일이에요.", "Gmail", "목요일 저녁에 다시 알려 드려요.", "목요일 저녁에 책 반납을 알려 줘"));
+        }
+    }
+
+
     private void askedByHuman() {
         ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "할 일로 적어 줘", Instant.now()));
         questions.link(run.id(), question.id());
@@ -907,6 +1016,13 @@ class McpFollowUpDirectToolTest {
 
     private ObjectNode requested(String title) {
         return json.createObjectNode().put("title", title).put("requested", true);
+    }
+
+
+    /** 비서가 스스로 낸 제안의 인자다. 카드에 보일 글과 시작 글이 모두 있다. */
+    private ObjectNode suggested(String title) {
+        return json.createObjectNode().put("title", title).put("reason", "반납일이 금요일이에요.").put("source", "Gmail")
+            .put("offer", "목요일 저녁에 다시 알려 드려요.").put("start_text", "목요일 저녁에 책 반납을 알려 줘");
     }
 
 

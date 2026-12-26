@@ -6,7 +6,7 @@ import com.bifos.assistant.shared.error.ApiException;
 /**
  * 사용자가 「고칠게요」 를 누른 계획이 그 대화의 것인지 본다(docs/features/agent/plan-preview/design.md 의 「계획 고치기」).
  *
- * <p>{@code chat} 은 계획을 저장하는 곳을 모른다. {@code orchestration.plan} 이 구현한다.
+ * <p>{@code chat} 은 계획을 저장하는 곳을 모른다. {@code orchestration.work} 이 구현한다.
  */
 public interface PlanEditTargets {
 

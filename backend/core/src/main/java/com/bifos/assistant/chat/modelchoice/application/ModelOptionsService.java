@@ -84,7 +84,7 @@ public class ModelOptionsService {
     public ModelOptionsService(
         HermesModelClient hermes,
         ModelVisibilityService visibility,
-        @Value("${assistant.chat.model-options-ttl:10m}") Duration ttl) {
+        @Value("${assistant.chat.model-options-ttl}") Duration ttl) {
         this(hermes, visibility, ttl, Clock.systemUTC());
     }
 

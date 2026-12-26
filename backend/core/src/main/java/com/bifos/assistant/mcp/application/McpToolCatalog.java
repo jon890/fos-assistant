@@ -9,17 +9,12 @@ import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.domain.McpToolRule;
-import com.bifos.assistant.mcp.plan.application.McpAskReplyTool;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
-import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
-import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
-import com.bifos.assistant.orchestration.config.DelegationProperties;
-import com.bifos.assistant.shared.config.LiveProperties;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,22 +51,12 @@ public class McpToolCatalog {
         Map.entry(McpPaymentTools.HANDOFF, McpPaymentTools.HANDOFF_LEAD),
         Map.entry(McpPaymentTools.REPORT, McpPaymentTools.REPORT_LEAD));
 
-    private final LiveProperties<DelegationProperties> delegationProperties;
-    private final McpMemoryRemember memoryRemember;
-    private final McpMediaObservationTools mediaObservations;
-    private final McpContentDraftTools contentDrafts;
-    private final McpContentDraftSnapshots contentSnapshots;
     private final McpApprovalResumeTool approvalResume;
     private final McpTaskTools taskTools;
-    private final McpFollowUpTools followUpTools;
-    private final McpMemoryForgetTool memoryForget;
-    private final McpKnowledgeTools knowledgeTools;
     private final McpServiceConnectTool serviceConnect;
     private final McpBrowserTurnWaitTool browserTurnWait;
     private final McpBrowserLoginNeededTool browserLoginNeeded;
     private final McpBrowserSimpleAuthRequestTool browserSimpleAuth;
-    private final McpTaskKnowledgeWrites taskKnowledgeWrites;
-    private final McpUserProfileTools userProfileTools;
     private final McpToolRegistry registry;
     private final McpBrowserTabDefinitions browserDefinitions;
     private volatile Map<String, Set<McpToolRule>> rules;
@@ -79,7 +64,7 @@ public class McpToolCatalog {
 
     public List<Map<String, Object>> tools() {
         Stream<Block> registered = registry.definitions().stream().map(tool -> new Block(tool.order(), List.of(registeredTool(tool))));
-        Stream<Block> kept = declarations(delegationProperties.current()).stream()
+        Stream<Block> kept = declarations().stream()
             .map(block -> new Block(block.order(), block.tools().stream()
                 .map(McpToolDeclaration::definition)
                 .map(tool -> submissionContract(tool, AgentExecution.LAST_CHOICE_INTAKE))
@@ -102,7 +87,7 @@ public class McpToolCatalog {
     }
 
 
-    /** 그 도구를 부를 수 있는 조건이다. 설정이 바뀌어도 조건은 같으므로 한 번만 모은다. 선언이 없는 이름이면 빈 묶음이다. */
+    /** 그 도구를 부를 수 있는 조건이다. 조건은 바뀌지 않으므로 한 번만 모은다. 선언이 없는 이름이면 빈 묶음이다. */
     public Set<McpToolRule> rulesOf(String name) {
         Optional<McpToolDefinition> registered = registry.find(name);
         if (registered.isPresent()) {
@@ -110,7 +95,7 @@ public class McpToolCatalog {
         }
         Map<String, Set<McpToolRule>> collected = rules;
         if (collected == null) {
-            collected = declarations(delegationProperties.current()).stream().flatMap(block -> block.tools().stream())
+            collected = declarations().stream().flatMap(block -> block.tools().stream())
                 .collect(Collectors.toUnmodifiableMap(McpToolDeclaration::name, McpToolDeclaration::rules));
             rules = collected;
         }
@@ -119,29 +104,16 @@ public class McpToolCatalog {
 
 
     /** 아직 등록부로 옮기지 않은 도구다. 등록부의 도구가 사이에 들어가는 곳에서 묶음을 나눈다. */
-    private List<KeptBlock> declarations(DelegationProperties delegation) {
-        return List.of(new KeptBlock(10, joined(
-            List.of(McpToolService.memoryReadDeclaration(), McpToolService.artifactWriteDeclaration(), McpToolService.agentListDeclaration()),
-            McpWorkTools.declarations(delegation),
-            keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of()))),
-            new KeptBlock(110, joined(
-                List.of(McpAskTool.declaration(), McpAskReplyTool.declaration()),
-                keptHere(List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE))),
-                List.of(McpFollowUpTools.proposeDeclaration(),
-                    mediaObservations.listDeclaration(), mediaObservations.recordDeclaration(),
-                    contentDrafts.writeDeclaration(), contentDrafts.readDeclaration(), contentDrafts.imageDeclaration(),
-                    contentSnapshots.previewDeclaration(), contentSnapshots.saveDeclaration(),
-                    approvalResume.declaration()))),
-            new KeptBlock(280, joined(
-                List.of(memoryRemember.declaration(), McpToolService.memorySearchDeclaration()),
-                taskTools.declarations(), followUpTools.declarations())),
-            new KeptBlock(420, joined(
-                List.of(memoryForget.declaration(), userProfileTools.readDeclaration(), userProfileTools.updateDeclaration()),
+    private List<KeptBlock> declarations() {
+        return List.of(new KeptBlock(35, keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of())),
+            new KeptBlock(110, List.of(McpAskTool.declaration())),
+            new KeptBlock(112, keptHere(List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE)))),
+            new KeptBlock(190, List.of(approvalResume.declaration())),
+            new KeptBlock(310, taskTools.declarations()),
+            new KeptBlock(450, joined(
                 keptHere(List.of(serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition())),
                 keptHere(browserDefinitions.all()),
-                keptHere(browserSimpleAuth.definitions()),
-                knowledgeTools.declarations())),
-            new KeptBlock(610, taskKnowledgeWrites.declarations()));
+                keptHere(browserSimpleAuth.definitions()))));
     }
 
 
@@ -226,6 +198,8 @@ public class McpToolCatalog {
                 + "후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않는다. 구매하기처럼 주문서로 가거나 주문을 넣는 단추와 링크를 누르지 않고(같은 화면에서 옵션 창만 여는 것이 확인된 단추는 제외한다), 후보에 넣을 값은 상품 화면에서 읽는다. 거기서 읽지 못한 값은 비운다. "
                 + "구매 범위가 LOOKUP(조회와 비교)이면 부르지 않고 비교 결과만 알린다. "
                 + "후보가 하나이거나 직접 링크여도, 고르기를 맡겼어도 부른다. 비서가 후보를 확정하지 않는다. "
+                + "예매는 좌석이나 자리를 잡기 전에 부른다. 사이트에서 빈자리만 보고 회차를 후보로, 좌석과 표 종류를 옵션으로, 인원을 quantity 로 넣는다. 고른 뒤에 자리를 잡는다. "
+                + "두 명 이상이면 함께 앉을 자리를 좌석 옵션 값 하나로 묶는다(예: C4·C5). 좌석을 고르는 예매에서는 좌석 옵션을 빼지 않는다. "
                 + "후보마다 상품 사진, 판매처, 상품 값, 배송비, 비교 링크와 아는 지난 구매가를 넣는다. 상품 url 과 compareUrl 에는 화면이나 도구에서 읽었거나 사용자가 준 주소만 넣고 지어내지 않는다. 사용자가 준 상품 링크는 화면이 주소를 주지 않아도(url_withheld) 받은 그대로 넣는다. 두 주소 가운데 비워도 되는 것은 compareUrl 뿐이다. 상품 url 을 읽지도 받지도 못한 상품은 candidates 에서 빼고 comparisons 에만 넣어 excludedReason 에 주소를 읽지 못했다고 적는다. 주소가 있는 상품이 하나도 없으면 이 도구를 부르지 않고 비교 결과와 까닭을 글로 알린다. 바로 살 수 없는 판매처는 available=false 로 넣는다. "
                 + "영화 예매나 모바일 이용권처럼 배송이 없는 상품이면 noShipping=true 로 넣고 shippingKrw 를 비운다. 무료배송이면 shippingKrw 에 0 을 넣는다. 배송이 있는데 배송비를 읽지 못했거나 배송이 있는지 모르면 두 칸을 모두 비운다. "
                 + "priceKrw 와 extraKrw 는 한 개나 한 명의 금액이다. 카드가 수량을 곱하므로 quantity 를 곱하지 않는다. 화면에 여러 명의 합계만 보이면 한 명 값으로 나눠 넣는다. 예: 2명 60,000원이면 priceKrw 는 30000, quantity 는 2, expectedTotalKrw 는 60000 이다. "
@@ -241,11 +215,12 @@ public class McpToolCatalog {
                 + "판매처의 광고 알림(소식 받기, 알림 받기, 찜)에 동의해야 주는 쿠폰은 사람이 고르기 전에는 받지 않는다. 그 동의만 필요한 쿠폰이면 금액을 consentCouponKrw 에 적고 discountKrw 와 expectedTotalKrw 에는 넣지 않는다. 추천 근거로 쓰면 고른 뒤 받을 예정이라고 밝힌다. "
                 + "회원 가입, 유료 멤버십, 카드 발급, 개인정보 제3자 제공, 앱 설치가 필요한 쿠폰은 받지 않고 rewardConditions 에 조건으로만 적는다. agent_report 의 비교 글에도 후보별 결제 예상액, 낱개 가격, 확인한 적립, 실 체감가와 미확인 조건을 짧게 적는다. "
                 + "budgetKrw 에는 사용자가 이번 구매에 쓰겠다고 말한 상한만 넣고 말하지 않았으면 비운다. 이 값을 넘으면 서버가 고르기와 결제를 막으므로 다른 서비스에서 읽은 금액은 넣지 않는다. "
+                + "이 일에서 사용자가 닫은 결제가 있다는 답을 받았고 그 결제와 다른 상품이면 differentOrder 를 true 로 준다. "
                 + "요청 수량은 quantity 로 넘긴다. 부른 뒤에도 사람이 고를 때까지 주문서를 열거나 구매하지 않는다. "
                 + "사람이 후보를 고르면 조건을 읽으라는 지시가 온다. 그때 필요하면 purchase_preview_report 의 설명에 맞는 경우에만 결제 승인 전이어도 주문서를 열 수 있다.",
                 "inputSchema", Map.of("type", "object", "required", List.of("candidates", "comparisons"), "additionalProperties", false,
                     "properties", Map.of("candidates", Map.of("type", "array", "maxItems", CANDIDATES_MAX, "items", candidate),
-                        "quantity", number, "budgetKrw", number, "recommendation", recommendation,
+                        "quantity", number, "budgetKrw", number, "recommendation", recommendation, "differentOrder", flag,
                         "comparisons", Map.of("type", "array", "minItems", 1, "maxItems", CANDIDATES_MAX, "items", comparison)))),
             Map.of("name", PurchaseCandidates.REPORT, "description", "결제 없이 읽은 조건을 보고한다. 등록 카드는 발급사(issuer)와 끝 네 자리(lastFour)만 보낸다. issuer 에는 상품 이름이 아니라 발급사 이름을 적고 글자, 공백, `.`, `&`, `-` 만 40자까지 쓴다. rewards, combinations, preferred 의 카드도 cards 와 똑같이 적는다. "
                 + "받은 offerId, revision, lookupId 를 그대로 넣고 그 구성의 배송비, 할인, 기본 배송지 이름, 포인트 잔액과 사용 가능액, 등록 카드를 읽는다. "

@@ -10,8 +10,12 @@
     "ask-answer-forward": {
       "title": "맡은 에이전트의 질문에 답하면 되묻지 않고 넘기기",
       "paths": [
-        "backend/core/src/main/java/com/bifos/assistant/mcp/plan/application/McpAskReplyTool.java",
-        "backend/core/src/main/java/com/bifos/assistant/orchestration/application/DelegatedAsks.java",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/McpAskAnswerTool.java",
+        "backend/core/src/main/resources/mcp/tools/agent_ask_answer.md",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAsks.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAskOpening.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAskReplies.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAskResumes.java",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/OpenWorksInput.java",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/WaitingAsksInstructions.java",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TurnIntent.java"

@@ -1,10 +1,10 @@
 package com.bifos.assistant.connector.workloop.application;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
-import com.bifos.assistant.orchestration.application.Subtasks;
-import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.application.Subtasks;
+import com.bifos.assistant.orchestration.subtask.application.dto.StoppedSubtasks;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;

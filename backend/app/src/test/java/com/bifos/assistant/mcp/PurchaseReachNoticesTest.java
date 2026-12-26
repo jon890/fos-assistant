@@ -8,22 +8,21 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.mcp.application.McpWorkTools;
+import com.bifos.assistant.mcp.tool.delegate.application.DelegateToolBeans;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentDelegateStepsArguments;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.mcp.purchase.application.dto.PurchaseReachNotice;
-import com.bifos.assistant.orchestration.application.DelegationWaiter;
-import com.bifos.assistant.orchestration.application.WorkDelegations;
-import com.bifos.assistant.orchestration.application.dto.WorkCreated;
-import com.bifos.assistant.orchestration.application.dto.WorkCreated.Refusal;
-import com.bifos.assistant.orchestration.application.dto.WorkLine;
-import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
-import com.bifos.assistant.orchestration.application.dto.WorkStep;
-import com.bifos.assistant.orchestration.application.dto.WorkWait;
-import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
-import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
+import com.bifos.assistant.orchestration.work.application.WorkDelegations;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated.Refusal;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkLine;
+import com.bifos.assistant.orchestration.work.application.dto.WorkOrigin;
+import com.bifos.assistant.orchestration.work.application.dto.WorkWait;
+import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -212,12 +211,13 @@ class PurchaseReachNoticesTest {
             List.of(new WorkLine(1L, 1L, "컵 사기", null, SubtaskStatus.PAUSED, List.of(), null, null, null, false)), true, false, true, false));
         var waits = mock(SubtaskWaits.class);
         when(waits.of(any(), any())).thenThrow(new IllegalStateException("기다리는 일을 읽지 못했다"));
-        var tools = new McpWorkTools(null, works, null, waiter, null, null, null, Clock.systemUTC(), null, waits, notices);
+        var tools = DelegateToolBeans.builder().works(works).waiter(waiter).clock(Clock.systemUTC()).waits(waits).notices(notices).build().delegate();
         var caller = new McpCaller(new CurrentUser(me.id(), me.email(), me.displayName(), me.groupId(), me.role()), origin,
             new McpCallContext("root", "session", "call"));
-        var buy = new WorkStep("shop", "컵 사기", "shop", "컵을 산다", List.of(), List.of(), null, PurchaseScope.BUY, List.of("example.com"));
+        var buy = new AgentDelegateStepsArguments(JSON.readTree("""
+            {"steps": [{"key": "shop", "name": "컵 사기", "agent_code": "shop", "task": "컵을 산다", "purchase_scope": "BUY", "purchase_sites": ["example.com"]}]}"""));
 
-        assertThatThrownBy(() -> tools.delegateSteps(caller, List.of(buy), null, null, false)).hasMessage("기다리는 일을 읽지 못했다");
+        assertThatThrownBy(() -> tools.delegateSteps(caller, buy)).hasMessage("기다리는 일을 읽지 못했다");
 
         assertThat(notices.claim(origin, List.of("example.com")).sites()).containsExactly("example.com");
     }

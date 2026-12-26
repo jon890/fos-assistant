@@ -1,5 +1,8 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
+import com.bifos.assistant.mcp.tool.mediaobservation.application.McpMediaObservationTools;
+import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.mcp.tool.report.application.McpReportTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
@@ -8,11 +11,10 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
-import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.application.port.TaskRequests;
-import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -30,17 +32,36 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class McpToolCatalogTest {
+    private static final String LOGIN_IN_WORK = "맡은 일이 로그인 화면을 만나면 맡은 에이전트가 일 카드에서 사용자에게 로그인을 받고 이어 간다.";
+    private static final String PURCHASE_BEFORE_READ = "신규 구매를 맡길 때는 외부 화면이나 내역을 읽기 전에 구매 범위를 등록한다.";
+
+
+    private static List<Map<String, Object>> definitions(DelegationProperties settings) {
+        return TestToolCatalogs.catalog(LiveProperties.fixed(DelegationProperties.class, settings)).tools();
+    }
+
+
+    @Test
+    @DisplayName("내기만 하는 요금이 여러 건이면 한 단계에 묶지 말고 결제마다 단계를 따로 두라고 안내한다")
+    void splitsBillsIntoOneStepPerPayment() {
+        if (AgentExecution.LAST_CHOICE_INTAKE) {
+            assertThat(description(definitions(settings(20)), "agent_delegate_steps"))
+                .contains("요금이 여러 건이면 한 단계에 묶지 않고 결제마다 단계를 하나씩 두고", "그 요금 하나만 적는다");
+        }
+    }
+
+
     @Test
     @DisplayName("신규 구매는 단일 맡기기와 단계 맡기기 안내 모두 외부 화면 확인 전에 범위를 등록한다")
     void givesPurchaseRegistrationPriorityOverLoginRead() {
-        var tools = McpWorkTools.declarations(settings(20)).stream().map(McpToolDeclaration::definition).toList();
+        var tools = definitions(settings(20));
         for (String name : List.of("agent_delegate", "agent_delegate_steps")) {
             String text = description(tools, name);
-            assertThat(text).contains(McpWorkTools.LOGIN_IN_WORK);
+            assertThat(text).contains(LOGIN_IN_WORK);
             if (AgentExecution.LAST_CHOICE_INTAKE) {
-                assertThat(text).containsSubsequence(McpWorkTools.PURCHASE_BEFORE_READ, McpWorkTools.LOGIN_IN_WORK);
+                assertThat(text).containsSubsequence(PURCHASE_BEFORE_READ, LOGIN_IN_WORK);
             } else {
-                assertThat(text).doesNotContain(McpWorkTools.PURCHASE_BEFORE_READ);
+                assertThat(text).doesNotContain(PURCHASE_BEFORE_READ);
             }
         }
     }
@@ -134,7 +155,7 @@ class McpToolCatalogTest {
     @SuppressWarnings("unchecked")
     void keepsUniqueNamesAndReadsCurrentWaitMaxAtEveryCall() {
         LiveProperties<DelegationProperties> properties = mock(LiveProperties.class);
-        when(properties.current()).thenReturn(settings(20), settings(40));
+        when(properties.current()).thenReturn(settings(20));
         var catalog = TestToolCatalogs.catalog(properties);
 
         var first = catalog.tools();
@@ -148,6 +169,7 @@ class McpToolCatalogTest {
         assertThat(description(first, "agent_delegate")).contains("승인 전에 확인할 수 없는 값은 준비를 시작하는 조건으로 붙이지 않는다",
             "task 에 확인받는 방법(승인 카드, 넘기기 카드)을 정해 적지 않는다");
         assertThat(description(first, "agent_status")).contains("최대 20초");
+        when(properties.current()).thenReturn(settings(40));
         assertThat(description(catalog.tools(), "agent_status")).contains("최대 40초");
     }
 
@@ -159,7 +181,7 @@ class McpToolCatalogTest {
         when(properties.current()).thenReturn(settings(20));
 
         assertThat(description(TestToolCatalogs.catalog(properties).tools(), "follow_up_propose"))
-            .contains("마감 날짜는 현재 날짜를 기준으로 계산한다.")
+            .contains("마감 날짜는 현재 날짜를 기준으로 계산한다.", ProposalText.PRINCIPLE, "reason, source, offer, start_text")
             .doesNotContain("execute_code", "terminal");
     }
 
@@ -169,10 +191,11 @@ class McpToolCatalogTest {
     @SuppressWarnings("unchecked")
     void describesDelegateWaitFromCurrentSetting() {
         LiveProperties<DelegationProperties> properties = mock(LiveProperties.class);
-        when(properties.current()).thenReturn(settings(20), settings(20, Duration.ofMinutes(2)));
+        when(properties.current()).thenReturn(settings(20));
         var catalog = TestToolCatalogs.catalog(properties);
 
         assertThat(description(catalog.tools(), "agent_delegate")).contains("끝날 때까지 기다리지 않는다.");
+        when(properties.current()).thenReturn(settings(20, Duration.ofMinutes(2)));
         assertThat(description(catalog.tools(), "agent_delegate"))
             .contains("최대 120초까지 결과를 기다려 output 으로 함께 돌려주므로")
             .contains("note 가 있으면 따른다.");
@@ -229,14 +252,16 @@ class McpToolCatalogTest {
         DelegationProperties on = new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 1000, Duration.ofSeconds(20), Duration.ZERO,
             Duration.ofSeconds(30), 4, 20_000, true);
         LiveProperties<DelegationProperties> properties = mock(LiveProperties.class);
-        when(properties.current()).thenReturn(settings(20), on);
+        when(properties.current()).thenReturn(settings(20));
         var catalog = TestToolCatalogs.catalog(properties);
+        var plain = catalog.tools();
+        when(properties.current()).thenReturn(on);
         var nameWords = Pattern.compile("[a-z][a-z0-9]*(_[a-z0-9]+)+");
         var englishLead = Pattern.compile("([A-Za-z0-9 ,'()/-]+)\\.(\\s|$)");
         var word = Pattern.compile("[A-Za-z]{3,}");
 
         var names = new HashSet<Object>();
-        for (List<Map<String, Object>> tools : List.of(catalog.tools(), catalog.tools())) {
+        for (List<Map<String, Object>> tools : List.of(plain, catalog.tools())) {
             assertThat(tools).extracting(tool -> tool.get("name")).doesNotHaveDuplicates();
             tools.forEach(tool -> names.add(tool.get("name")));
             assertThat(tools).allSatisfy(tool -> {
@@ -272,17 +297,16 @@ class McpToolCatalogTest {
 
 
     @Test
-    @DisplayName("도구를 부를 수 있는 조건은 도구 곁의 선언에서 읽고 계획 카드 설정과 상관없이 같으며, 선언하지 않은 이름에는 조건이 없다")
+    @DisplayName("도구를 부를 수 있는 조건은 도구 곁의 선언에서 읽으며, 선언하지 않은 이름에는 조건이 없다")
     void readsRulesFromDeclarations() {
         LiveProperties<DelegationProperties> properties = mock(LiveProperties.class);
         when(properties.current()).thenReturn(settings(20));
         var catalog = TestToolCatalogs.catalog(properties);
-        DelegationProperties planPreview = new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 1000, Duration.ofSeconds(20), Duration.ZERO,
-            Duration.ofSeconds(30), 4, 20_000, true);
 
         assertThat(catalog.rulesOf(McpTaskTools.DELETE)).containsExactlyInAnyOrder(McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY);
         assertThat(catalog.rulesOf("unknown_tool")).isEmpty();
-        assertThat(McpWorkTools.declarations(planPreview)).allSatisfy(tool -> assertThat(tool.rules()).isEqualTo(catalog.rulesOf(tool.name())));
+        assertThat(catalog.rulesOf("agent_stop")).containsExactly(McpToolRule.RETRYABLE);
+        assertThat(catalog.rulesOf("agent_delegate_steps")).isEmpty();
     }
 
 
@@ -322,6 +346,15 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("후보 보고 도구는 예매에서 좌석을 잡기 전에 부르라고 안내한다")
+    void offerComesBeforeHoldingSeats() {
+        LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
+        when(settings.current()).thenReturn(settings(20));
+        assertThat(description(TestToolCatalogs.catalog(settings).tools(), PurchaseCandidates.OFFER)).contains("예매는 좌석이나 자리를 잡기 전에 부른다", "두 명 이상이면 함께 앉을 자리를 좌석 옵션 값 하나로 묶는다", "좌석 옵션을 빼지 않는다");
+    }
+
+
+    @Test
     @DisplayName("후보 보고 도구는 비교 링크만 비울 수 있고, 사용자가 준 링크는 그대로 넣고, 주소를 모르는 상품은 후보에서 빼고 비교에 까닭과 함께 넣으라고 안내한다")
     void offerLeavesOutProductsWithoutAddress() {
         LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
@@ -351,10 +384,11 @@ class McpToolCatalogTest {
         DelegationProperties on = new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 1000, Duration.ofSeconds(20), Duration.ZERO,
             Duration.ofSeconds(30), 4, 20_000, true);
         LiveProperties<DelegationProperties> properties = mock(LiveProperties.class);
-        when(properties.current()).thenReturn(off, on);
+        when(properties.current()).thenReturn(off);
         var catalog = TestToolCatalogs.catalog(properties);
 
         List<Map<String, Object>> plain = catalog.tools();
+        when(properties.current()).thenReturn(on);
         List<Map<String, Object>> planned = catalog.tools();
 
         assertThat(planned).extracting(tool -> tool.get("name")).as("시작은 서버가 하므로 켜도 도구가 늘지 않는다")

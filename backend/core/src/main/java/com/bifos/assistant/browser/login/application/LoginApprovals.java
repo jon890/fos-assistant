@@ -150,6 +150,7 @@ public class LoginApprovals {
         String message = entry.message;
         logins.pressing(entry);
         entry.forgetApproval();
+        entry.forgetSecondPassword();
         LoginForm.Progress fresh = driver.progress(entry.browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
         TabReopen reopened = driver.reopen(entry.browserKey, entry.tab);
         if (reopened == TabReopen.NO_RESPONSE) {
@@ -160,6 +161,8 @@ public class LoginApprovals {
         }
         entry.startedOver();
         entry.progress = fresh;
+        LoginEntrance.reenter(entry, judging, driver);
+        // 입구를 누르면 앞 화면의 안내를 지운다. 다시 넣을 값이 없을 때 보일 거부 문구는 들어간 뒤에 적는다
         entry.retryMessage = message;
         // 사람이 낸 값은 아직 저장하지 않고 진행 기록이 쥐고 있다. 그 값을 다시 넣고, 시간이 지나 지웠으면 저장값을 넣는다
         Optional<LoginCardState> refilled = cards.refillRejected(logins, judging, entry);
@@ -210,6 +213,8 @@ public class LoginApprovals {
         entry.startedOver();
         entry.progress = fresh;
         entry.forgetApproval();
+        entry.forgetSecondPassword();
+        LoginEntrance.reenter(entry, judging, driver);
         Optional<LoginCardState> refilled = cards.refillRejected(logins, judging, entry);
         if (refilled.isPresent()) {
             log.info("card approval restarted site={} step={}", entry.site, entry.step);
@@ -238,6 +243,7 @@ public class LoginApprovals {
         // 다시 연 화면에 단추가 없어 누르지 않고 끝나도 앞 요청의 응답 없음 안내가 남지 않게 한다
         entry.unanswered = false;
         entry.forgetApproval();
+        entry.forgetSecondPassword();
         entry.forgetValues();
         Optional<Judged> again = steps.again(entry);
         log.info("card provider login restarted site={} pressed={}", entry.site, again.isPresent());

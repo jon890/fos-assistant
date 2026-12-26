@@ -40,7 +40,7 @@ import com.bifos.assistant.connector.approval.application.dto.CheckoutLoginStopp
 import com.bifos.assistant.connector.approval.application.dto.ReloggedResume;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
@@ -191,7 +191,7 @@ class CheckoutReloginTurnTest {
             return key.startsWith("action:") && !approvals.active(OWNER, key) ? HolderState.GONE : HolderState.ACTIVE;
         });
         var properties = LiveProperties.fixed(BrowserTurnProperties.class, new BrowserTurnProperties(Duration.ofMillis(300),
-            Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15)));
+            Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5)));
         // 차례를 받은 사건은 실제처럼 승인 줄이 듣는다
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
         doAnswer(call -> {

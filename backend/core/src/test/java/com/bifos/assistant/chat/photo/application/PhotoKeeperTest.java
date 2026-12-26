@@ -172,7 +172,7 @@ class PhotoKeeperTest {
         image("https://img.example.com/1.png", "image/png", big(600));
         image("https://img.example.com/2.png", "image/png", big(600));
         image("https://img.example.com/3.png", "image/png", big(600));
-        PhotoKeeper keeper = keeper(new AnswerPhotoProperties(null, null, null, 1024, 1300L));
+        PhotoKeeper keeper = keeper(new AnswerPhotoProperties(Duration.ofDays(7), Duration.ofHours(24), Duration.ofMinutes(10), 1024, 1300L));
 
         keeper.read(URI.create("https://img.example.com/1.png"));
         keeper.read(URI.create("https://img.example.com/2.png"));
@@ -213,15 +213,14 @@ class PhotoKeeperTest {
 
 
     private PhotoKeeper keeper(AnswerPhotoProperties properties) {
-        LinkImageProperties link = new LinkImageProperties(null, null, Duration.ofSeconds(2), null, null, null, null,
-            List.of(), List.of(), true);
+        LinkImageProperties link = new LinkImageProperties(Duration.ofSeconds(3), Duration.ofSeconds(5), Duration.ofSeconds(2), 5, 2_097_152, 20_971_520, 65_536, List.of(), List.of(), true);
         LinkImageFetcher fetcher = new LinkImageFetcher(link, this::resolve, (address, host, request, c) -> respond(host, request));
         return new PhotoKeeper(new LinkImageService(fetcher), properties, clock);
     }
 
 
     private static AnswerPhotoProperties properties(int maxPhotoBytes) {
-        return new AnswerPhotoProperties(null, null, null, maxPhotoBytes, 64L * 1024);
+        return new AnswerPhotoProperties(Duration.ofDays(7), Duration.ofHours(24), Duration.ofMinutes(10), maxPhotoBytes, 64L * 1024);
     }
 
 
