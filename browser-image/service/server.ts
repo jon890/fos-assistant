@@ -96,6 +96,15 @@ const OPENS_FILE = new Set<Operation>([
   "screen.entry",
 ]);
 
+/** 화면을 읽기만 하는 로그인 동작이다. 비서가 누르기 전마다 부르므로 화면을 움직인 일로 적으면 제 대화의 파일도 모르는 파일이 된다. */
+const LOOKS_ONLY = new Set<Operation>([
+  "login.read",
+  "login.site-display",
+  "login.picture",
+  "login.tabs",
+  "login.marked",
+]);
+
 export interface ServiceOptions {
   key: Buffer | null;
   allowed: string;
@@ -103,7 +112,7 @@ export interface ServiceOptions {
   evaluations?: SyntheticSessions;
   screen?: Pick<ScreenService, "run">;
   login?: LoginService;
-  files?: Pick<ReceivedFiles, "run" | "acted">;
+  files?: Pick<ReceivedFiles, "run" | "acted" | "touched">;
   stream?: { windows: BrowserWindows; port: number };
   /** Playwright 연결이 붙어 있는지다. ready 가 답한다. */
   attached?: () => boolean;
@@ -163,6 +172,7 @@ async function run(
 ): Promise<Outcome> {
   const controller = new AbortController();
   let dialogs: DialogGuard | undefined;
+  let acted: (() => void) | undefined;
   const disconnect = () => controller.abort();
   response.once("close", disconnect);
   const timer = setTimeout(() => controller.abort(), deadlineMs);
@@ -177,6 +187,9 @@ async function run(
   deadline.catch(() => {});
   try {
     if (/^(?:login|secret)\.|^cookies\.clear$/.test(operation)) {
+      // 값 넣기는 대화 번호가 봉인한 본문에 있어, 푼 뒤에 그 대화의 조작으로 적는다
+      if (operation !== "secret.fill" && !LOOKS_ONLY.has(operation))
+        options.files?.touched();
       const parts = {
         method: request.method!,
         path: request.url!,
@@ -187,7 +200,13 @@ async function run(
         body,
       };
       const result = await Promise.race([
-        options.login!.run(operation, options.key!, parts, controller.signal),
+        options.login!.run(
+          operation,
+          options.key!,
+          parts,
+          controller.signal,
+          (conversation) => (acted = options.files?.acted(conversation)),
+        ),
         deadline,
       ]);
       // 봉인하기 전에 가렸다
@@ -207,7 +226,10 @@ async function run(
         body: { ok: true, result: filledValues.mask(result) },
       };
     }
-    if (OPENS_FILE.has(operation)) options.files?.acted();
+    if (OPENS_FILE.has(operation))
+      acted = options.files?.acted(
+        JSON.parse(body.toString("utf8")).conversation,
+      );
     const screen = operation !== "ready" && operation !== "startup.trim";
     const work =
       operation === "evaluation.open" ||
@@ -274,6 +296,7 @@ async function run(
     response.off("close", disconnect);
     clearTimeout(timer);
     controller.abort();
+    acted?.();
   }
 }
 
@@ -506,7 +529,7 @@ async function main(): Promise<void> {
   const windows = new BrowserWindows(cdp, connection, undefined, dialogs);
   const screen = new ScreenService(windows, undefined, dialogs);
   const evaluations = new SyntheticSessions();
-  const files = new ReceivedFiles();
+  const files = new ReceivedFiles(undefined, undefined, values.restarted);
   setInterval(() => files.sweep(), SWEEP_MS).unref();
   const server = createService({
     evaluations,

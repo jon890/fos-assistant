@@ -272,6 +272,7 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 - 하나라도 받지 못하면 받은 사본을 지우고, 가리킴마다 까닭을 한 줄씩 적은 글로 막는다. 글은 「그림을 만들지 않았다」 로 시작하고 줄마다 다음 방법이나 바로 알림이 붙는다
 - 링크 가리킴을 받으면 응답 머리 `X-Image-Source-Link` 의 받은 주소를 사본과 같은 호출 키로 기억한다. 머리가 없으면 받지 못한 것으로 본다
 - 응답 머리 `X-Image-Source-Found: 1` 이 함께 있으면 그 주소를 찾은 주소로도 기억한다
+- 응답 머리 `X-Image-Source-Preview` 가 `twitter` 나 `json-ld` 면 후보 이름을 같은 호출 키로 기억하고, 그림을 올린 뒤 결과의 `message` 끝에 대표 사진 대신 다른 사진을 썼으니 답에 알리라는 한 줄을 덧붙인다(1.47.0 부터, fos-assistant [도구 실패 뒤 다른 방법 설계](../../../docs/features/agent/tool-fallback/design.md) 의 「링크 사진 후보」). `og` 이거나 머리가 없거나 모르는 값이면 덧붙이지 않는다
 - `transform_tool_result` 는 기억한 링크를 먼저 읽어 그림 올리기의 `source_links` 와 `found_links` 로 넘기고, 그 호출의 사본과 링크를 지운다. 결과 hook 이 돌지 못한 사본은 다음 받기 때 1시간이 지난 것부터 지운다
 - 두 인자가 모두 비면 묻지 않는다. 가리킴 없는 그림 만들기는 이전과 같다
 
@@ -280,7 +281,7 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 | 주소 | `FOS_CTX_POLICY_URL` 의 마지막 경로 조각을 `image-source` 로 바꾼 것(`/internal/hermes/image-source`) |
 | 인증 | `Authorization: Bearer <그 profile 의 MCP 토큰>` |
 | 본문 | JSON `{"_fos_ctx": <도구 이름 image_generate 로 서명한 맥락>, "source": "<가리킴>"}`. 맥락은 MCP 호출의 `_fos_ctx` 와 같다 |
-| 200 | 본문이 원본 바이트이고 `Content-Type` 이 PNG, JPEG, GIF, WebP 가운데 하나다. 20MiB 를 넘으면 받지 못한 것으로 본다. 링크 가리킴이면 `X-Image-Source-Link` 에 Control Plane 이 정해진 꼴로 바꾼 받은 주소가 있다. 비서가 찾은 주소로 받았으면 `X-Image-Source-Found: 1` 이 붙는다 |
+| 200 | 본문이 원본 바이트이고 `Content-Type` 이 PNG, JPEG, GIF, WebP 가운데 하나다. 20MiB 를 넘으면 받지 못한 것으로 본다. 링크 가리킴이면 `X-Image-Source-Link` 에 Control Plane 이 정해진 꼴로 바꾼 받은 주소가 있다. 비서가 찾은 주소로 받았으면 `X-Image-Source-Found: 1` 이 붙는다. 링크가 웹 페이지면 받은 사진 후보의 이름(`og`, `twitter`, `json-ld`)이 `X-Image-Source-Preview` 에 있다 |
 | 422 `IMAGE_SOURCE_UNKNOWN` | 이 대화에 보낸 사진, 링크나 이 대화에서 만든 그림이 아니다. 다음 방법: 맞는 가리킴을 찾아 다시 부르고, 스스로 적은 주소나 `execute_code` 안에서 얻은 주소였으면 `web_search` 나 `web_extract` 를 직접 불러 본문의 사진 주소로 다시 부른다. 없으면 설명만으로 비슷하게 그려 넣지 말고 사진이나 링크를 보내 달라고 먼저 알린다 |
 | 422 `IMAGE_SOURCE_LINK_BLOCKED` | 열 수 없는 주소다(https 아님, 내부망이나 금지 목록, 넘기기 초과). 다음 방법: 찾을 수 있는 대상이면 결과의 다른 사진(다른 판매처의 같은 상품)으로 link: 를 바꿔 다시 부른다. 실존 인물의 얼굴, 로고, 캐릭터 자체면 찾지 않는다. 그림 한 장에 다른 사진 3장까지다. 사용자가 보낸 링크였으면 그 대상을 찾아 시도한다. 쓸 사진이 더 없으면 설명만으로 비슷하게 그려 넣지 말고, 사진을 찾지 못한 것과 사용자가 사진을 올리거나 링크를 보내면 된다는 것을 먼저 알린다 |
 | 422 `IMAGE_SOURCE_LINK_NO_IMAGE` | 링크에서 쓸 수 있는 사진을 찾지 못했다(웹 페이지면 Control Plane 이 페이지의 사진 후보를 모두 받아 본 뒤다). 다음 방법: 찾을 수 있는 대상이면 결과의 다른 사진(다른 판매처의 같은 상품)으로 link: 를 바꿔 다시 부른다. 실존 인물의 얼굴, 로고, 캐릭터 자체면 찾지 않는다. 그림 한 장에 다른 사진 3장까지다. 사용자가 보낸 링크였으면 그 대상을 찾아 시도한다. 쓸 사진이 더 없으면 설명만으로 비슷하게 그려 넣지 말고, 사진을 찾지 못한 것과 사용자가 사진을 올리거나 링크를 보내면 된다는 것을 먼저 알린다 |

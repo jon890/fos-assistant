@@ -1,5 +1,9 @@
 package com.bifos.assistant.architecture;
 
+import static com.tngtech.archunit.core.domain.JavaAccess.Predicates.target;
+import static com.tngtech.archunit.core.domain.JavaAccess.Predicates.targetOwner;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.type;
+import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.name;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -11,11 +15,16 @@ import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftJobView
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSaveRequestView;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftJobQueries;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftSaveRequests;
+import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
+import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveStart;
+import com.bifos.assistant.memory.evaluation.application.EvaluationMemories;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
+import com.bifos.assistant.orchestration.delegation.application.AgentRunner;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.worklog.domain.entity.WorkLog;
 import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import com.bifos.assistant.worklog.infra.WorkLogRepository;
@@ -438,9 +447,23 @@ class ArchitectureRulesTest {
 
 
     @Test
-    @DisplayName("application 아래에 dto 와 port 가 아닌 하위 패키지가 새로 생기지 않는다")
-    void applicationSubpackagesAreDtoAndPort() {
-        ArchitectureRules.APPLICATION_SUBPACKAGES_ARE_DTO_AND_PORT.check(mainClasses);
+    @DisplayName("application 아래에 service, support, dto, port 가 아닌 하위 패키지가 생기지 않는다")
+    void applicationSubpackagesAreKnown() {
+        ArchitectureRules.APPLICATION_SUBPACKAGES_ARE_KNOWN.check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("application 직하에 기준 파일에 없는 타입이 새로 생기지 않고, 옮긴 타입은 기준 파일에 남지 않는다")
+    void applicationRootTakesNoNewTypes() {
+        ArchitectureRules.APPLICATION_ROOT_TAKES_NO_NEW_TYPES.check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("support 의 도우미를 다른 하위 기능이나 컨트롤러가 쓰지 않는다")
+    void supportStaysInItsSubFeature() {
+        ArchitectureRules.SUPPORT_STAYS_IN_ITS_SUB_FEATURE.check(mainClasses);
     }
 
 
@@ -480,7 +503,7 @@ class ArchitectureRulesTest {
 
 
     @Test
-    @DisplayName("application 직하의 클래스 수가 상한을 새로 넘지 않는다")
+    @DisplayName("하위 기능 하나의 서비스와 도우미 수가 상한을 넘지 않는다")
     void applicationPackageSize() {
         ArchitectureRules.APPLICATION_PACKAGE_SIZE.check(mainClasses);
     }
@@ -778,6 +801,29 @@ class ArchitectureRulesTest {
 
 
     @Test
+    @DisplayName("한도 구분을 직접 정하는 자리는 시작 종류를 받는 ModelExecutionStart 와 늘 도는 실행의 일부인 판단 실행뿐이다")
+    void onlyStartKindAwarePlacesDecideQuotaScope() {
+        noClasses()
+            .that().doNotHaveFullyQualifiedName(ModelExecutionStart.class.getName())
+            .and().doNotHaveFullyQualifiedName("com.bifos.assistant.chat.nextturn.application.MidTurnJudgeRuns")
+            .and().doNotHaveFullyQualifiedName("com.bifos.assistant.connector.handoff.application.HandoffLoginJudgeRuns")
+            .and().doNotHaveFullyQualifiedName("com.bifos.assistant.task.directedwrite.application.DirectedWriteJudge")
+            .should().accessTargetWhere(targetOwner(type(ResolvedModelTier.class)).and(target(name("quotaScope"))))
+            .because("새 실행은 ModelExecutionStart 에 시작 종류를 주어 하루 한도를 볼지 정한다. 메서드 참조도 막는다")
+            .check(mainClasses);
+        // AgentRunner 는 부모 실행의 구분을 견주기만 한다
+        noClasses()
+            .that().doNotHaveFullyQualifiedName(QuotaScope.class.getName())
+            .and().doNotHaveFullyQualifiedName(ResolvedModelTier.class.getName())
+            .and().doNotHaveFullyQualifiedName(AgentRunner.class.getName())
+            .should().accessField(QuotaScope.class, "SHARED")
+            .orShould().accessField(QuotaScope.class, "PERSONAL")
+            .because("공용과 자기 구독의 구분은 ResolvedModelTier 만 정한다")
+            .check(mainClasses);
+    }
+
+
+    @Test
     @DisplayName("운영 crypto 엔티티의 위치와 영속 ID 역할을 기준 파일 없이 검사한다")
     void checksUserDataKeyPlacement() {
         assertThat(mainClasses.stream()
@@ -841,6 +887,18 @@ class ArchitectureRulesTest {
                 .should()
                 .callMethod(TaskKnowledge.class, "prepareForEvaluation", CurrentUser.class, String.class, String.class, String.class)
                 .because("평가 문항 준비만 사용자의 되돌리기 목록에 남지 않는 개인 요령을 만든다")
+                .check(mainClasses);
+        }
+
+
+        @Test
+        @DisplayName("되돌리기 기록 없이 기억을 만들고 지우는 준비 서비스는 평가의 화면 동작 패키지만 쓴다")
+        void onlyScreenActionsPrepareMemories() {
+            noClasses().that()
+                .resideOutsideOfPackages("com.bifos.assistant.quality.screenaction..", "com.bifos.assistant.memory.evaluation..")
+                .should()
+                .dependOnClassesThat().belongToAnyOf(EvaluationMemories.class)
+                .because("평가 문항 준비만 사용자의 되돌리기 목록에 남지 않는 기억을 만들고 지운다")
                 .check(mainClasses);
         }
     }

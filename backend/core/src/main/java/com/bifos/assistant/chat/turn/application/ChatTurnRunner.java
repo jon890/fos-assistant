@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.chat.turn.application.dto.CardTurnInput;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -226,7 +227,8 @@ public class ChatTurnRunner {
             String input = workFolder.preamble(conversation, user.id(), routed.agent(), noWorkFolder) + questionInput(context, lead, agentInput.text());
             // 먼저 살펴보기는 기억을 저장할 수 있고 지우기만 받지 않는다. 기억 지침은 싣지 않는다
             boolean proactiveCheck = intent instanceof TurnIntent.ProactiveCheck;
-            context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent), !fromUnattendedWork);
+            context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent), !fromUnattendedWork,
+                intent instanceof TurnIntent.ProactiveCheck chosen ? chosen.check().instructionSet() : null);
             // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions). 아침 브리핑은 맡긴다
             if (!proactiveCheck) {
                 context = planPreview.appendTo(context, TurnIntent.scope(intent));
@@ -261,13 +263,13 @@ public class ChatTurnRunner {
                 // 사용자가 보낸 turn 은 대화의 범주를, 자동 turn 은 사용자 기본 범주를 읽는다(Claude 구독 설계 DECISION15)
                 AssembledContext launchContext = context;
                 started = modelExecutionStart.start(
-                    user, routed.agent(),
+                    user, routed.agent(), evaluation ? StartKind.EVALUATION : TurnIntent.startKind(intent),
                     current -> timing.measure(PrepPart.TIER, () -> TurnIntent.followsConversationModel(intent)
                         ? modelTiers.resolve(user, conversation, current)
                         : modelTiers.resolveAutomatic(user, conversation, current, TurnIntent.tierOf(intent))),
-                    (current, resolved) -> chatTurnLifecycle.begin(
+                    (current, resolved, scope) -> chatTurnLifecycle.begin(
                         user, routed.withAgent(current), input, agentInput.images(), launchContext,
-                        snapshot.withQuotaScope(resolved.quotaScope(evaluation)),
+                        snapshot.withQuotaScope(scope),
                         resolved.choice(), resolved.tier(), intent, requestReceivedAt, onEvent));
             } catch (ModelResolutionFailure failure) {
                 RuntimeException ex = failure.failure();

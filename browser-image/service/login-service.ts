@@ -255,7 +255,14 @@ export class LoginService {
   }
 
   // 기존 창 변경 대기열 안에서만 연다. 대기와 중단 때문에 평문을 보관하지 않는다.
-  run(op: Operation, key: Buffer, parts: RequestParts, signal: AbortSignal) {
+  /** @param acted 비서가 화면을 조작하기 시작할 때 그 대화의 번호로 부른다. 받은 파일이 어느 대화의 것인지 정하는 데 쓴다 */
+  run(
+    op: Operation,
+    key: Buffer,
+    parts: RequestParts,
+    signal: AbortSignal,
+    acted?: (conversation: unknown) => void,
+  ) {
     return this.windows.exclusive(signal, async () => {
       if (
         parts.caller !== "login" &&
@@ -288,6 +295,7 @@ export class LoginService {
           if (request.values.password)
             filledValues.note(request.values.password);
           values = new LoginBytes(request);
+          acted?.(request.conversation);
         }
         const result = await this.execute(
           op,

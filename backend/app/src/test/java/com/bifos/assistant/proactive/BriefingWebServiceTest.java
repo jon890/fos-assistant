@@ -34,7 +34,6 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -109,12 +108,6 @@ class BriefingWebServiceTest extends EventWatchTestSupport {
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(matchesContract("proactive"))
             .build();
-    }
-
-
-    @AfterEach
-    void cleanLogins() {
-        jdbc.update("DELETE FROM browser_saved_login WHERE user_id = ?", user.id());
     }
 
 

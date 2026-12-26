@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.file.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.domain.McpTool;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
@@ -34,7 +35,6 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class McpFileSpacePut {
 
-    public static final String PUT = "file_space_put";
     private static final String WORKSPACE_PREFIX = "/workspace/";
     /** 자동 보관이 도는 동안 바로 거절되지 않게 보관 자리를 기다리는 시간이다. */
     private static final Duration WAIT = Duration.ofSeconds(10);
@@ -67,7 +67,7 @@ public class McpFileSpacePut {
     }
 
 
-    @McpTool(name = PUT, order = 240, lead = "Put an artifact or workspace file into the user file space (my files).", rules = McpToolRule.CHECK_CONVERSATION_ONLY)
+    @McpTool(name = McpToolName.FILE_SPACE_PUT, order = 240, lead = "Put an artifact or workspace file into the user file space (my files).", rules = McpToolRule.CHECK_CONVERSATION_ONLY)
     public McpToolResult put(McpCaller caller, FileSpacePutArguments arguments) {
         AgentExecution origin = caller.originExecution();
         Long conversationId = origin.conversationId();

@@ -51,14 +51,35 @@ export const SCREENS = {
     "/admin/tools",
     "/admin/secrets",
     "/admin/task-knowledge",
+    "/admin/browsers",
+    "/admin/workspaces",
   ],
 };
 
+/** 화면을 열고 다 그려질 때까지 기다린다. */
+export async function openScreen(page: Page, url: string) {
+  await untilSettled(page, url, () => page.goto(url));
+}
+
+/** 연 화면의 폭을 바꾸고 다 그려질 때까지 기다린다. 화면을 다시 열지 않고 다른 폭의 모양을 잴 때 쓴다. */
+export async function resizeScreen(
+  page: Page,
+  size: { width: number; height: number },
+) {
+  await untilSettled(page, `${size.width}px 화면`, () =>
+    page.setViewportSize(size),
+  );
+}
+
 /**
- * 화면을 열고 다 그려질 때까지 기다린다. 읽는 중의 뼈대만 재고 통과하지 않게, 받는 중인 요청과 뼈대가 없고 그림을 두 번 그려도 내용이
+ * 화면을 바꾸고 다 그려질 때까지 기다린다. 읽는 중의 뼈대만 재고 통과하지 않게, 받는 중인 요청과 뼈대가 없고 그림을 두 번 그려도 내용이
  * 그대로인 때까지 기다린다. 끝나지 않는 사건 스트림(`/events`)은 요청으로 세지 않는다.
  */
-export async function openScreen(page: Page, url: string) {
+async function untilSettled(
+  page: Page,
+  name: string,
+  change: () => Promise<unknown>,
+) {
   const loading = new Set<Request>();
   let opening: Request | null = null;
   const started = (request: Request) => {
@@ -80,7 +101,7 @@ export async function openScreen(page: Page, url: string) {
   page.on("requestfinished", ended);
   page.on("requestfailed", ended);
   try {
-    await page.goto(url);
+    await change();
     await expect(page.locator("main").first()).toBeAttached();
     let before = -1;
     await expect
@@ -100,7 +121,7 @@ export async function openScreen(page: Page, url: string) {
           before = quiet ? size! : -1;
           return settled;
         },
-        { intervals: [50], message: `${url} 가 다 그려지지 않았다` },
+        { intervals: [50], message: `${name} 가 다 그려지지 않았다` },
       )
       .toBe(true);
   } finally {

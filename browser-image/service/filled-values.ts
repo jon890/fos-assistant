@@ -40,7 +40,7 @@ const MAX_LABEL = 80;
  */
 const OURS = new Set(
   `ref was text_next passwordField commit kept_radios changed_radios.id marked document documentId tabId currentTabId openerTabIds tabs.id documents.id file.id loader parent frameId identity formIdentity
-  signature timeOrigin subscription connectorId service operations kind reason click_kind blocked_by payment_rule authentication_rule
+  signature timeOrigin subscription conversation connectorId service operations kind reason click_kind blocked_by payment_rule authentication_rule
   basic code status stopped state expanded host fields.host
   values.username values.password picture data dataBase64 iv ciphertext event.id event.type event.reason event.result`.split(
     /\s+/,

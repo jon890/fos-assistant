@@ -48,7 +48,9 @@ public class BrowserServiceLogins implements BrowserLoginLink {
 
     @Override
     public JsonNode fillPicked(Target target, Map<String, ?> request) {
-        return invoke(target, ServiceOperation.SECRET_FILL, BrowserScreenLink.LOGIN, request);
+        Map<String, Object> body = new HashMap<>(request);
+        BrowserServiceScreens.by(target, body);
+        return invoke(target, ServiceOperation.SECRET_FILL, BrowserScreenLink.LOGIN, body);
     }
 
 

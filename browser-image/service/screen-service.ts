@@ -1006,6 +1006,7 @@ export class ScreenService {
               const kept = await opened.settle({
                 allowed: (url) => siteAllowed(url, siteRules),
                 stopped: () => signal.aborted || !!dialogs.left || taken(),
+                taken,
                 remaining: () => remaining() - STEP_MARGIN_MS,
               });
               signal.throwIfAborted();
@@ -1026,9 +1027,13 @@ export class ScreenService {
             dialogs.signal.removeEventListener("abort", detach);
             if (act) await Promise.all(guards.map((guard) => guard.stop()));
             // 창이 떠 있는 탭을 닫으면 Chromium 이 통째로 죽는 경우가 있다. 그 탭은 일이 끝날 때의 정리가 맡는다
-            await opened?.close(async (child) => {
-              if (!crashesOnClose(this.dialogs.current(child)))
-                await windows.closeChild(child);
+            await opened?.close({
+              shut: async (child) => {
+                if (!crashesOnClose(this.dialogs.current(child)))
+                  await windows.closeChild(child);
+              },
+              hide: (child) => windows.hide(child),
+              remaining: () => remaining() - STEP_MARGIN_MS,
             });
           }
         }

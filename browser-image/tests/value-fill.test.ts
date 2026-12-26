@@ -47,6 +47,8 @@ async function site(t: TestContext, browser: Browser) {
   const html = new Map<string, string>();
   /** 제출을 받은 주소가 보일 화면이다. 없으면 html 이다. */
   const posting = new Map<string, string>();
+  /** 화면을 조작했다고 서비스에 알린 대화의 번호다. */
+  const actors: unknown[] = [];
   const requests: { line: string; body: string }[] = [];
   await context.route("**/*", (route) => {
     const request = route.request();
@@ -95,6 +97,7 @@ async function site(t: TestContext, browser: Browser) {
       key,
       parts,
       AbortSignal.timeout(20_000),
+      (conversation) => actors.push(conversation),
     );
     return openLogin(
       key,
@@ -146,6 +149,7 @@ async function site(t: TestContext, browser: Browser) {
     page,
     html,
     posting,
+    actors,
     requests,
     read,
     fill,
@@ -592,11 +596,14 @@ test(
           {},
           {
             ...given,
+            conversation: "102",
             document: document === read.document ? now.document : document,
           },
           now,
         );
         assert.deepEqual(result, { status: "submitted" });
+        // 그 뒤에 받은 파일을 이 대화의 것으로 적게 한다
+        assert.deepEqual(s.actors, ["102"]);
         await s.page.waitForURL("https://id.example.com/done");
         assert.deepEqual(
           Object.fromEntries(new URLSearchParams(s.posted()[0])),

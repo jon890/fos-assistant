@@ -4,7 +4,7 @@
 
 운영 Hermes 를 새 버전으로 올릴 때 Control Plane 과 Hermes 에 설치하는 plugin 이 함께 맞춰야 하는 계약을 다룬다.
 
-covers: `hermes/tests/hermes_contract.py`, `scripts/checks/check-hermes-contract.ts`, `backend/core/src/main/java/com/bifos/assistant/hermes/infra/HermesSessionRuns.java`, `backend/core/src/main/java/com/bifos/assistant/usage/execution/application/LostRunRelease.java`
+covers: `hermes/tests/hermes_contract.py`, `scripts/checks/hermes/check-hermes-contract.ts`, `backend/core/src/main/java/com/bifos/assistant/hermes/infra/HermesSessionRuns.java`, `backend/core/src/main/java/com/bifos/assistant/usage/execution/application/LostRunRelease.java`
 
 지금 연동 기준 버전은 `hermes/tests/hermes_contract.py` 의 `HERMES_VERSION` 과 `HERMES_COMMIT` 이 갖는다.
 버전마다 달라지는 Hermes 의 동작은 [`hermes/docs/contract/upgrade.md`](../../../../hermes/docs/contract/upgrade.md#hermes-를-올릴-때) 의 "Hermes 를 올릴 때" 가 갖는다.

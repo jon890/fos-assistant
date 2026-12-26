@@ -47,7 +47,8 @@ import {
 } from "../service/protocol.ts";
 import { filledValues } from "../service/filled-values.ts";
 import { DialogGuard } from "../service/dialog-guard.ts";
-import { QUIET_MS, ReceivedFiles } from "../service/files.ts";
+import { FRESH_MS, QUIET_MS, ReceivedFiles } from "../service/files.ts";
+import type { LoginService } from "../service/login-service.ts";
 import type { ScreenService } from "../service/screen-service.ts";
 import {
   HEALTH_PATH,
@@ -312,6 +313,7 @@ async function startService(
     allowed = "127.0.0.1",
     cdp = new FakeCdp(),
     screen = undefined as ServiceOptions["screen"],
+    login = undefined as ServiceOptions["login"],
     files = undefined as ServiceOptions["files"],
     commit = responses.ready.body.result.commit as string | null,
   } = {},
@@ -326,6 +328,7 @@ async function startService(
     rejects: { rejected: (reason) => void rejected.push(reason) },
     trimGapMs: 1,
     screen,
+    login,
     files,
     attached: () => !cdp.down,
     commit,
@@ -398,6 +401,45 @@ test("ready 는 서명한 응답으로 이름표와 동작 목록, Chromium 응�
     (await service.call("ready")).body,
     responses.ready_chromium_down.body,
   );
+});
+
+test("누르기 전의 로그인 화면 확인은 화면을 움직인 일로 적지 않아, 대화 둘이 이어 써도 뒤 대화가 받은 파일을 저장할 수 있다", async (t) => {
+  const directory = tempDir(t);
+  let now = Date.now() - FRESH_MS - 5_000;
+  const files = new ReceivedFiles(directory, () => now);
+  const service = await startService(t, {
+    files,
+    login: { run: async () => ({}) } as unknown as ServiceOptions["login"],
+  });
+  const latest = async () => {
+    const { body } = await service.call("file.latest", {
+      body: JSON.stringify({ conversation: "102" }),
+    });
+    return body.result;
+  };
+  files.acted("101")();
+  now = Date.now() - 20;
+  for (const op of [
+    "login.read",
+    "login.site-display",
+    "login.picture",
+    "login.tabs",
+    "login.marked",
+  ])
+    assert.equal((await service.call(op, { body: "{}" })).status, 200);
+  files.acted("102")();
+  writeFileSync(join(directory, "문서.pdf"), "%PDF-1.4");
+  now = Date.now() + QUIET_MS + 100;
+  assert.equal((await latest()).file?.name, "문서.pdf");
+
+  // 로그인이 화면을 움직인 뒤에 받은 파일은 여전히 누구의 것인지 모른다
+  // 앞 파일이 이 조작보다 먼저 시작한 것이 되게 한다
+  await new Promise((done) => setTimeout(done, 50));
+  now = Date.now() - 5;
+  await service.call("login.press", { body: "{}" });
+  writeFileSync(join(directory, "로그인 뒤.pdf"), "%PDF-1.4");
+  now = Date.now() + QUIET_MS + 100;
+  assert.equal((await latest()).others, 1);
 });
 
 test("이미지의 commit 을 모르면 ready 의 commit 칸은 null 이다", async (t) => {
@@ -997,12 +1039,12 @@ test("받은 파일의 이름에 넣은 비밀번호와 겹치는 글자가 있�
   const directory = tempDir(t);
   let now = Date.now() - 20;
   const files = new ReceivedFiles(directory, () => now);
-  files.acted();
+  files.acted("101")();
   const service = await startService(t, { files });
   const latest = async (name?: string) =>
     (
       await service.call("file.latest", {
-        body: JSON.stringify(name === undefined ? {} : { name }),
+        body: JSON.stringify({ conversation: "101", name }),
       })
     ).body.result.file;
   filledValues.note("7391");
@@ -1011,4 +1053,54 @@ test("받은 파일의 이름에 넣은 비밀번호와 겹치는 글자가 있�
   const { name, id } = await latest();
   assert.equal(name, "명세서-[가린 값].pdf");
   assert.equal((await latest(name))?.id, id);
+});
+
+test("넣은 비밀번호가 대화 번호와 겹치는 짧은 숫자여도 그 대화가 받은 파일을 찾고 읽고 지운다", async (t) => {
+  const directory = tempDir(t);
+  let now = Date.now() - 20;
+  const files = new ReceivedFiles(directory, () => now);
+  const service = await startService(t, { files });
+  const conversation = "7391";
+  const call = async (op: string, body = {}) =>
+    (
+      await service.call(op, {
+        body: JSON.stringify({ conversation, ...body }),
+      })
+    ).body.result;
+  files.acted(conversation)();
+  filledValues.note(conversation);
+  const content = "%PDF-1.4 " + conversation;
+  writeFileSync(join(directory, "문서.pdf"), content);
+  now = Date.now() + QUIET_MS + 100;
+  const latest = await call("file.latest");
+  // Control Plane 은 물은 대화의 번호와 다르면 저장하지 않는다
+  assert.equal(latest.conversation, conversation);
+  const { id } = latest.file;
+  const read = await call("file.read", { id, offset: 0 });
+  assert.equal(Buffer.from(read.dataBase64, "base64").toString(), content);
+  assert.deepEqual(await call("file.remove", { id }), { removed: true });
+});
+
+test("비서가 저장한 값으로 로그인한 직후 받은 파일은 그 대화만 저장할 수 있고, 다른 대화는 이름도 모른다", async (t) => {
+  const directory = tempDir(t);
+  let now = Date.now() - FRESH_MS - 5_000;
+  const files = new ReceivedFiles(directory, () => now);
+  const login = {
+    run: async (_op, _key, _parts, _signal, acted) => (acted("102"), {}),
+  } as LoginService;
+  const service = await startService(t, { files, login });
+  const named = async (conversation: string) =>
+    (
+      await service.call("file.latest", {
+        body: JSON.stringify({ conversation, name: "문서.pdf" }),
+      })
+    ).body.result;
+  files.acted("101")();
+  now = Date.now() - 20;
+  assert.equal((await service.call("secret.fill", { body: "{}" })).status, 200);
+  writeFileSync(join(directory, "문서.pdf"), "%PDF-1.4");
+  now = Date.now() + QUIET_MS + 100;
+  assert.equal((await named("102")).file?.name, "문서.pdf");
+  const { file, others } = await named("101");
+  assert.deepEqual({ file, others }, { file: null, others: 1 });
 });

@@ -100,6 +100,7 @@ class InstructionLockMysqlTest {
     @DisplayName("다른 사용자의 기억 한 줄이 잠겨 있어도 지시문 저장과 되돌리기, 줄이 있는 DB 의 기동이 기다리지 않는다")
     void instructionsDoNotWaitForLockedMemory() {
         String body = documents.versions(InstructionCatalog.CONNECTED_FACTS).getFirst().body();
+        int edition = instructions.edition().orElseThrow();
         transactions.executeWithoutResult(status -> {
             jdbc.queryForObject("SELECT id FROM memory WHERE id = ? FOR UPDATE", Long.class, memoryId);
 
@@ -108,7 +109,7 @@ class InstructionLockMysqlTest {
             withoutWaiting(startup::afterSingletonsInstantiated);
         });
 
-        assertThat(instructions.edition()).contains(3);
+        assertThat(instructions.edition()).contains(edition + 2);
     }
 
 
@@ -123,7 +124,7 @@ class InstructionLockMysqlTest {
             withoutWaiting(startup::afterSingletonsInstantiated);
         });
 
-        assertThat(instructions.edition()).contains(1);
+        assertThat(instructions.edition()).contains(seeded());
     }
 
 
@@ -163,11 +164,17 @@ class InstructionLockMysqlTest {
             for (Future<Integer> started : servers.invokeAll(List.of(server, server))) {
                 editions.add(started.get());
             }
-            assertThat(editions).containsExactly(1, 1);
+            assertThat(editions).containsExactly(seeded(), seeded());
         }
 
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM memory WHERE collection = 'instructions'", Integer.class))
             .as("선언한 지시문마다 한 줄과 판 번호 문서").isEqualTo(catalog.declarations().size() + 1);
+    }
+
+
+    /** 첫 채우기 뒤의 판 번호다. 사본이 아직 없는 새 지시문은 변경 파일마다 판을 하나 올린다. */
+    private int seeded() {
+        return 1 + changes.read().size();
     }
 
 

@@ -368,12 +368,13 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 
 | 서비스 동작 | 요청 본문 | 성공 응답의 `result` | 닿지 못하면 다시 보내기 |
 | --- | --- | --- | --- |
-| `screen.navigate` | `{ url, ownedSites }` | `{ tabId, beforeUrl, arrivedUrl }`. 살아 있는 창이 없으면 빈 화면을 만들어 간다 | 다시 보내지 않는다 |
-| `screen.act` | `{ actId, tabId, documentUrl, document, steps, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, done, stopped?, steps: [{ beforeUrl, document, target }] }` | 다시 보내지 않는다 |
+| `screen.navigate` | `{ url, ownedSites, conversation? }` | `{ tabId, beforeUrl, arrivedUrl }`. 살아 있는 창이 없으면 빈 화면을 만들어 간다 | 다시 보내지 않는다 |
+| `screen.act` | `{ actId, tabId, documentUrl, document, steps, ownedSites, excludedTabIds, busyRootTabIds, conversation? }` | `{ tabId, done, stopped?, steps: [{ beforeUrl, document, target }] }` | 다시 보내지 않는다 |
 | `screen.dialog` | `{ tabId, message, accept, closeAlerts, ownedSites, excludedTabIds }` | `{ tabId }`. 지금 화면을 막은 `confirm` 에 답한다. `closeAlerts` 가 참이어야 하고, [`alert` 를 닫는 조건](#사이트가-띄운-창)과 같은 탭과 사이트에서만 답한다. `busyRootTabIds` 는 와도 읽지 않으므로 지킬 창은 `excludedTabIds` 로 준다. 글은 창 글의 앞 500자까지 비교하고, 다르거나 창이 없으면 `page_changed` 로 거절한다. 답해도 되는 창인지는 Control Plane 이 [구매 흐름의 설계](../../connectors/purchase-flow/design.md#주문서-작성과-제출)로 정한다. 이 동작이 없는 이미지로도 브라우저는 켜진다 | 다시 보내지 않는다 |
 | `screen.stop` | `{ actId }` | `{}`. 그 번호의 조작이 돌고 있으면 남은 단계를 하지 않게 하고, 아직 오지 않았으면 와도 시작하지 않게 한다 | 한 번 |
-| `screen.entry` | `{ actId, tabId, documentUrl, document, target, site, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, clicked, stopped?, cut, closed, beforeUrl, document, target, afterUrl }`. 간편인증 여는 항목 하나를 이동과 새 창을 끊는 장치를 켠 채 누른다. 계약은 [서비스 연결 설계의 "PR8c 여는 항목 대신 누르기"](../../connectors/chat-service-connection/design.md#pr8c-여는-항목-대신-누르기)가 갖는다 | 다시 보내지 않는다 |
+| `screen.entry` | `{ actId, tabId, documentUrl, document, target, site, ownedSites, excludedTabIds, busyRootTabIds, conversation? }` | `{ tabId, clicked, stopped?, cut, closed, beforeUrl, document, target, afterUrl }`. 간편인증 여는 항목 하나를 이동과 새 창을 끊는 장치를 켠 채 누른다. 계약은 [서비스 연결 설계의 "PR8c 여는 항목 대신 누르기"](../../connectors/chat-service-connection/design.md#pr8c-여는-항목-대신-누르기)가 갖는다 | 다시 보내지 않는다 |
 
+- `conversation` 은 그 조작을 시킨 대화다. 서비스가 받은 파일의 주인을 가리는 데만 쓴다([받은 파일 설계](../browser-files/design.md#파일을-받은-대화)).
 - **누르기는 단계 하나짜리 `screen.act` 다**(DECISION18). 승인 없는 누르기(`browser_page_click`)와 승인한 묶음 조작, 구매를 이어 가는 조작(`BrowserPurchaseGrant`), 승인한 실행(`BrowserPageActRunner`)이 같은 동작을 쓴다. 무엇을 해도 되는지는 Control Plane 이 단계의 칸으로 정해 보낸다.
 - **단계 하나의 칸**: `{ action, target, text?, option?, href?, free?, allowHuman? }` 다.
   - `action` 은 `click`, `type`, `select`, `goto` 가운데 하나다. `goto` 는 링크를 누르지 않고 그 목적지로 가는 것이다. 승인 없는 누르기의 링크와 주문서 준비(`prepareCheckout`)의 링크가 지금 그렇게 한다.
@@ -430,9 +431,12 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 - **보통 쓰기 누르기**: 직접 연 창 하나를 남긴다. 문서 뷰어처럼 새 창에서 일이 이어지는 사이트를 비서가 끝까지 다루게 하려는 것이다(이슈 #2738).
   - **첫 요청부터 검사**: 새 창에도 누른 탭과 같은 검사(`submittableAddress`, `allowSite`)를 먼저 건다. 브라우저 전체의 자동 붙이기로 새 창을 멈춘 채 받아 문서 요청 검사를 건 뒤에 푼다. 누른 탭의 세션에 건 자동 붙이기는 새 창을 잡지 못한다(2026-12-26 macOS 와 이미지의 Chromium 실측). 검사를 걸지 못한 창은 풀지 않고 닫는다.
   - **보내는 때**: 문서 요청은 붙잡아 두고, 누르기가 성공했고 열린 창이 하나일 때만 판정해 보낸다. 창을 멈춘 채로 두면 `window.open` 을 부른 탭도 멈춰 누르기가 끝나지 않으므로 창이 아니라 요청을 붙잡는다.
-  - **남기는 때**: 문서가 다 읽히고 0.5초 동안 더 옮겨 가지 않으면 남긴다. 검사는 그때까지 유지한다. 거절한 요청이 있거나, 8초 안에 문서가 열리지 않거나, 사람이 화면을 넘겨받으면 닫는다. 닫을 때는 창 목록에서 사라질 때까지 기다린다.
+  - **남기는 때**: 문서가 다 읽히고 0.5초 동안 더 옮겨 가지 않으면 남긴다. 검사는 그때까지 유지한다. 거절한 요청이 있거나, 8초 안에 문서가 열리지 않거나, 사람이 화면을 넘겨받으면 닫는다. 닫는 규칙은 아래 "닫기" 를 따른다.
   - **창이 둘 이상**: 어느 것이 원한 창인지 알 수 없어 고르지 않고 모두 닫는다.
-  - **남은 틈**: 창을 푼 직후, 문서 요청이 멈추기 전에 그 창을 닫으면 검사가 함께 떨어져 요청이 사이트에 닿을 수 있다(2026-12-26 Linux 의 Chromium 실측, 이슈 #2896).
+  - **닫기**: 창을 푼 때부터 2초까지 첫 요청을 기다렸다가, 그 요청을 붙잡은 채로 닫는다. 그 전에 닫으면 Linux 의 Chromium 이 닫는 사이에 요청을 보낸다(2026-12-27 실측, 이슈 #2896). 첫 요청이 2초를 넘겨 나오는 창은 막지 못한다.
+    - 창 목록에서 사라질 때까지 기다린다. 남은 시간이 모자라면 먼저 답하고 뒤에서 마저 닫는다. 그동안 그 창은 목록에서 숨긴다.
+    - 다음 누르기는 앞 누르기의 감시 연결이 끊긴 뒤에 감시를 켠다. 한 연결이 창을 풀면 다른 연결이 멈춰 둔 것도 풀려, 겹치면 검사를 걸기 전에 요청이 나간다(2026-12-27 이미지의 Chromium 실측).
+    - 사람이 넘겨받은 뒤에 열린 창은 붙잡지 않고 남긴다.
   - 연 창을 남기지 못했으면 `stopped` 를 `changed` 로 답한다. 사람이 넘겨받았으면 `taken` 이다. 비서는 멈추고 화면을 다시 읽는다.
   - 묶음 조작에서 창이 열리면 남은 단계를 하지 않고 `changed` 로 멈춘다. 새 창 뒤에 가려진 탭을 계속 조작하지 않는다.
   - 응답에 창 번호를 넣지 않는다. 맡긴 구매의 허락은 `openedTabId` 를 따라가므로 이 창으로 옮겨 가지 않는다. 창의 단추는 다른 화면과 같은 검사를 다시 받는다.
@@ -898,7 +902,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
   - **새는 메모리**: 남은 힙의 최대가 뜬 직후보다 8MiB 넘게 늘면 실패한다. 새지 않을 때의 증가는 5.6~5.8MiB 다. 요청마다 24KiB 와 32KiB 를 붙잡게 고친 서비스는 8.6MiB 와 10.1MiB 로 늘어 잡혔다.
   - **RSS 와 동작 시간을 읽을 때**: 검사가 GC 를 더 자주 하므로 이미지 검사의 서비스 RSS 는 운영보다 작게, 동작 시간은 길게 나올 수 있다. 조작 검사 뒤 RSS 는 2026-12-24 CI 40회의 중앙값이 185.5MiB 였고 이 방법으로 잰 두 번은 164.5MiB 와 168.4MiB 였다. 조작 세 단계의 중앙값은 앞선 288회가 49.7~84.2ms, 이 방법으로 잰 두 번이 75.5ms 와 111.9ms 였다. 앞 기록이나 운영의 메모리 한도와 대조할 때는 이 차이를 감안한다.
 - **1단계가 지금 동작을 바꾸지 않는 것**: 1단계의 서비스는 Chromium 에 붙어 있지 않다. 이미지 검사가 서비스가 떠 있는 동안 사이트의 확인 창이 CDP 중계 쪽에 그대로 보이는지, 서비스 프로세스를 멈춘 동안 새 탭이 열리는지를 본다. Playwright 가 붙은 뒤의 확인은 위 "Playwright 가 붙기 전에 확인할 것" 이 갖는다.
-- **서비스 대역**: Control Plane 테스트는 서비스의 실제 응답 모양으로 답하는 HTTP 대역을 쓴다. 응답 견본은 `browser-image/` 의 테스트 견본 파일을 원본으로 두고 서비스 테스트와 Control Plane 테스트가 같은 파일을 읽는다. 지금 CI 는 `browser-image/` 만 바뀐 PR 에서 backend 테스트를 돌리지 않으므로(`scripts/ci/ci-paths.mjs`), 1번 PR 이 그 견본 폴더가 바뀌면 backend 테스트도 돌게 경로 규칙을 더한다. 동작 이름을 대조하는 저장소 테스트는 늘 도는 node 테스트(`test/repo/`)로 둔다. 대역이 실제와 다른 모양으로 답하면 테스트가 통과해도 운영에서 동작하지 않기 때문이다.
+- **서비스 대역**: Control Plane 테스트는 서비스의 실제 응답 모양으로 답하는 HTTP 대역을 쓴다. 응답 견본은 `browser-image/` 의 테스트 견본 파일을 원본으로 두고 서비스 테스트와 Control Plane 테스트가 같은 파일을 읽는다. 지금 CI 는 `browser-image/` 만 바뀐 PR 에서 backend 테스트를 돌리지 않으므로(`scripts/ci/select/ci-paths.mjs`), 1번 PR 이 그 견본 폴더가 바뀌면 backend 테스트도 돌게 경로 규칙을 더한다. 동작 이름을 대조하는 저장소 테스트는 늘 도는 node 테스트(`test/repo/`)로 둔다. 대역이 실제와 다른 모양으로 답하면 테스트가 통과해도 운영에서 동작하지 않기 때문이다.
 - **운영에서 확인할 것**: 브라우저 망에서 Control Plane 이 컨테이너의 서비스 포트에 닿는지, 비서 실행 쪽과 실행 공간은 닿지 않는지를 1단계의 이미지를 배포한 뒤 코디네이터가 확인한다. 방법은 `fos-home-infra` 가 갖는다.
 - **품질 묶음**: 1단계는 사용자에게 보이는 대화 동작을 바꾸지 않아 문항을 더하지 않는다. 배포 뒤 `agent-browser` 묶음을 한 번 돌려 결과가 앞과 같은지 본다.
 
@@ -915,7 +919,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 | 7 | 6단계 로그인 값 넣기(이미지 다음 Control Plane) | REQ8 | 6 |
 | 8 | 8단계 옛 길 닫기(이미지, Control Plane, 이미지의 세 PR) | REQ6, REQ13 | 7과 브라우저 플러그인 전환 |
 
-- **1번**: `browser-image/`, `.github/workflows/browser-image.yml`, CI 의 경로 규칙(`scripts/ci/ci-paths.mjs`)을 바꾼다. 의존을 더하지 않으므로 단위 테스트의 실행 방법(`node --test`)은 그대로다. 서비스 폴더, 시작 스크립트의 서비스 다시 띄우기와 열쇠 파일 읽기, 서명 확인, 두 동작, 동작 기록, 이미지 검사의 새 확인을 담는다. 바로 시작할 수 있다. 머지한 뒤 운영 저장소가 새 이미지를 빌드해 배포한다. 앞 Control Plane 은 열쇠 파일을 쓰지 않으므로 이 이미지의 서비스는 떠 있되 아무 요청도 받지 않는다.
+- **1번**: `browser-image/`, `.github/workflows/browser-image.yml`, CI 의 경로 규칙(`scripts/ci/select/ci-paths.mjs`)을 바꾼다. 의존을 더하지 않으므로 단위 테스트의 실행 방법(`node --test`)은 그대로다. 서비스 폴더, 시작 스크립트의 서비스 다시 띄우기와 열쇠 파일 읽기, 서명 확인, 두 동작, 동작 기록, 이미지 검사의 새 확인을 담는다. 바로 시작할 수 있다. 머지한 뒤 운영 저장소가 새 이미지를 빌드해 배포한다. 앞 Control Plane 은 열쇠 파일을 쓰지 않으므로 이 이미지의 서비스는 떠 있되 아무 요청도 받지 않는다.
 - **2번**: backend 만 바꾼다. `connector` 는 `ConnectorApprovalBrowser` 의 호출 한 줄이 바뀌고, 열린 넘기기 카드를 답하는 `ConnectorBrowserWaitDemand.handoffOpen` 이 생긴다. 서버 비밀값 `browser_service`, 컬럼 `service_container_id` 의 마이그레이션, 열쇠 파일 쓰기, 서비스 클라이언트, 버전 맞추기 진입점, 켜기와 살아 있음 확인의 서비스 옮기기, `SERVICE_FAILED` 처리, 기록 파일 점검을 담는다. 1번의 이미지가 운영에 배포된 뒤 머지한다. 웹은 고치지 않는다. 위험 라벨은 작성자가 리뷰 기준의 위험 라벨 표로 고른다.
 - **3번 이미지 PR**: Playwright 연결과 창 추적, 내부 동작과 실패 code 를 추가한다. 읽기 식은 TypeScript 원본으로 옮겨 기존과 같은 격리된 실행 공간에서 돌린다. 합성 페이지에서 기존 읽기 식과 같은 입력을 주고 직렬화한 결과를 바이트 단위로 비교한다. 사진의 가림, 임시 문서의 첫 응답과 정리, 서비스 정지나 종료 뒤 열린 창과 부모 관계, 열린 확인 창을 유지한 재연결 실패와 회복을 실제 이미지로 확인한다. 페이지에서 loopback 서비스 동작과 CDP 연결을 열 수 없는지 검사한다. 합성 화면 글, 사진, HTML, 쿼리가 든 주소는 기록에서 찾지 못하고 도구 결과와 같은 사이트 이름은 찾는지, 원격 화면의 목록 조회는 줄을 만들지 않는지 본다. 서비스 연결 전후를 포함해 메모리와 프로세스 수도 다시 잰다.
 - **3번 이미지 빌드와 CI**: `browser-image/` 에 `package.json` 과 `package-lock.json` 을 두고 빌드의 Node 단계에서 `npm ci --omit=dev --ignore-scripts` 로 설치한다. 최종 이미지에는 실행에 쓰는 의존만 복사한다. `.github/workflows/ci.yml` 의 이미지 단위 테스트와 `scripts/dev/check-local.ts` 의 해당 검사도 같은 lockfile 로 설치하고 기존 `node --test` 를 돌린다. `.github/workflows/browser-image.yml` 의 PR 과 정기 이미지 검사가 연결 실측을 재현한다. `.github/dependabot.yml` 에 `/browser-image` 의 `npm` 항목을 추가한다. `/web` 과 같은 보안 갱신 정책을 쓰고, Playwright 일반 버전 갱신은 이미지 회귀 검사를 붙인 PR 로 다룬다.

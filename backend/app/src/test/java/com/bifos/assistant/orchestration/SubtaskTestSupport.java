@@ -36,7 +36,6 @@ import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
-import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskCreation;
 import com.bifos.assistant.orchestration.subtask.application.Subtasks;
@@ -51,7 +50,6 @@ import com.bifos.assistant.testsupport.SwitchableLoginJudgeRuns;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
@@ -121,12 +119,6 @@ abstract class SubtaskTestSupport {
     AgentExecutionRepository executions;
 
     @Autowired
-    ExecutionEventRepository executionEvents;
-
-    @Autowired
-    MemoryRepository memories;
-
-    @Autowired
     HermesRunsClient hermes;
 
     @Autowired
@@ -171,19 +163,6 @@ abstract class SubtaskTestSupport {
     @BeforeEach
     void setUpSubtasks() {
         stub().reset();
-        jdbc.update("DELETE FROM connector_action");
-        jdbc.update("DELETE FROM user_browser WHERE user_id IN (SELECT id FROM app_user WHERE email = 'subtask-dad@example.com')");
-        jdbc.update("DELETE FROM result_delivery");
-        subtasks.deleteAll();
-        executionEvents.deleteAll();
-        executions.deleteAll();
-        messages.deleteAll();
-        conversations.deleteAll();
-        bindings.deleteAll();
-        connections.deleteAll();
-        agents.deleteAll();
-        memories.deleteAll();
-        users.deleteAll();
         AppUser user = users.save(AppUser.of("subtask-dad@example.com", "dad", 1L, UserRole.MEMBER));
         dad = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
         primaries.make(user, agents.save(agent(CHIEF)));
@@ -195,7 +174,7 @@ abstract class SubtaskTestSupport {
     @AfterEach
     void releaseGates() {
         gates.values().forEach(CountDownLatch::countDown);
-        // 붙잡힌 실행과 자리가 나면 시작할 대기 줄이 끝나기를 기다려 다음 검사의 지우기와 겹치지 않게 한다.
+        // 붙잡힌 실행과 자리가 나면 시작할 대기 줄이 끝나기를 기다려 검사 뒤의 DB 정리와 겹치지 않게 한다.
         eventually(
             () -> subtasks.findAll().stream().allMatch(row -> row.status().terminal())
                 && executions.findAll().stream().noneMatch(e -> e.status().name().equals("RUNNING")),
@@ -207,9 +186,6 @@ abstract class SubtaskTestSupport {
                 && executions.findAll().stream().noneMatch(e -> e.status().name().equals("RUNNING")),
             "마무리한 일의 결과 전달이 끝난다",
             RESULT_DELIVERY_WAIT_LIMIT);
-        jdbc.update("DELETE FROM connector_action");
-        bindings.deleteAll();
-        connections.deleteAll();
     }
 
 

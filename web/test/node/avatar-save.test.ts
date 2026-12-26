@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { loadAvatarPacks } from "../../scripts/generate-avatar-packs.mts";
 import { DEFAULT_AVATAR_PACK } from "../../src/avatars/default-avatar-pack.ts";
 import { loadScreenModule } from "./avatar-sheet.ts";
 import { contractCalls } from "./contract-call.ts";
@@ -82,15 +83,14 @@ test("라우트는 목록에 있는 팩만 계정에 저장하고, 답을 받지
     assert.equal((await put(body)).status, 400);
   assert.deepEqual(calls, []);
 
-  const saved = await put({ avatarPack: DEFAULT_AVATAR_PACK, userId: 2 });
-  assert.equal(saved.status, 204);
-  assert.equal(saved.headers.get("set-cookie"), null);
-  assert.deepEqual(calls, [
-    [
-      "/api/v1/me/avatar-pack",
-      { method: "PUT", body: { avatarPack: DEFAULT_AVATAR_PACK } },
-    ],
-  ]);
+  for (const { name } of await loadAvatarPacks()) {
+    const saved = await put({ avatarPack: name, userId: 2 });
+    assert.equal(saved.status, 204);
+    assert.equal(saved.headers.get("set-cookie"), null);
+    assert.deepEqual(calls.splice(0), [
+      ["/api/v1/me/avatar-pack", { method: "PUT", body: { avatarPack: name } }],
+    ]);
+  }
 
   reply = () => ({
     ok: false,

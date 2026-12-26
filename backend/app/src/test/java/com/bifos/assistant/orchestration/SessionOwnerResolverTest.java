@@ -65,11 +65,8 @@ class SessionOwnerResolverTest {
     private AgentExecution dadRun;
 
 
-    /** 같은 H2 를 다른 검사 클래스와 함께 쓰므로 이 검사의 사용자와 이 검사가 쓰는 profile 의 줄만 지운다. */
     @BeforeEach
     void setUp() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE, OTHER_PROFILE));
-        MY_EMAILS.forEach(email -> users.findByEmail(email).ifPresent(users::delete));
         dad = users.save(AppUser.of(MY_EMAILS.get(0), "아빠", 1L, UserRole.MEMBER));
         kid = users.save(AppUser.of(MY_EMAILS.get(1), "아이", 1L, UserRole.MEMBER));
         root = newRoot();

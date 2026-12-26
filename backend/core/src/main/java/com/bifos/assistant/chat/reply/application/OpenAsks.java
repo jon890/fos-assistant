@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.reply.application.dto.OpenAsk;
+import com.bifos.assistant.chat.reply.application.dto.UnansweredAsks;
 import com.bifos.assistant.chat.reply.domain.AnswerBlocks.Ask;
 import com.bifos.assistant.chat.reply.domain.AnswerBlocks.Question;
 import com.bifos.assistant.chat.reply.domain.AskAnswers;
@@ -19,8 +20,10 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -65,6 +68,30 @@ public class OpenAsks {
         return states(answers, answers.isEmpty() ? List.of() : visibleFrom(conversationId, answers.getFirst().id())).stream()
             .flatMap(state -> state.replyMessageIds().stream())
             .collect(Collectors.toSet());
+    }
+
+
+    /**
+     * 그 답에서 아직 답하지 않은 카드다. 이 대화의 답이 아니거나 {@code since} 보다 먼저 저장됐거나 답하지 않은 카드가 없으면 비어 있다. 다시 만든 답의 옛
+     * 버전도 비어 있다.
+     */
+    @Transactional(readOnly = true)
+    public Optional<UnansweredAsks> unanswered(Long conversationId, Long messageId, Instant since) {
+        Optional<ChatMessage> answer = messages.findById(messageId)
+            .filter(found -> found.conversationId().equals(conversationId) && found.role() == MessageRole.ASSISTANT)
+            .filter(found -> found.executionId() != null && found.createdAt().isAfter(since));
+        if (answer.isEmpty()) {
+            return Optional.empty();
+        }
+        List<ChatMessage> visible = visibleFrom(conversationId, messageId);
+        boolean nextIsOpen = visible.stream().noneMatch(line -> line.id() > messageId && line.role() != MessageRole.SYSTEM);
+        return states(List.of(answer.get()), visible).stream()
+            .filter(state -> !state.allAnswered())
+            .findFirst()
+            .map(state -> new UnansweredAsks(answer.get().executionId(), IntStream.range(0, state.asks().size())
+                .filter(index -> !state.answered().get(index))
+                .mapToObj(state.asks()::get)
+                .toList(), nextIsOpen));
     }
 
 
