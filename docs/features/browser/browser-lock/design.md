@@ -467,3 +467,191 @@ PR1 은 모델 도구 안내를 바꾸므로 구현 PR 에 `검사:전체` 라�
 | DECISION21 | "가져갔다" 와 돌려주기의 경합 | `TAKEN` 답과 넘기기 적기를 가져오기, 돌려주기와 같은 사용자 잠금 안에서 사람 차지를 다시 본 뒤에 한다. 이미 돌려줬으면 차례를 그대로 준다 | 작성자 | 돌려주기가 맡아 둔 열쇠까지 따로 보는 안보다 판정 자리가 하나라 단순하다. 이미 돌려줬으면 멈출 까닭이 없다. 도구가 도는 도중에 가져간 때도 같은 판정을 쓴다. 다만 그 도구가 이미 눌렀을 수 있어 같은 호출을 다시 하지 않고 화면부터 읽게 한다 |
 | DECISION22 | 띠의 일 이름을 고르는 것 | 하위 작업은 하위 작업 이름, 대화의 답과 예약 작업은 대화 제목, 승인한 실행은 승인 카드 제목, 부탁받은 차례는 가장 최근 카드의 사이트와 단계. `connector` 가 포트로 답한다 | 작성자 | 스펙 DECISION37 이 이름을 정하라고 맡겼다. 하위 작업은 카드 줄에 보이는 이름과 같아야 사람이 같은 일로 알아보고, 대화의 답은 대화 목록의 제목과 같아야 누른 뒤 간 곳과 맞는다. 이름의 자료가 모두 `connector` 가 읽는 저장소에 있다. 부탁 카드가 여럿이면 붙이는 " 외 N건" 은 스펙에 없는 글로, "다 했어요" 뒤에 남는 부탁 카드 수를 뜻한다. 눌러도 사람 차지가 끝나지 않는 까닭을 띠에서 알 수 있게 한다 |
 | DECISION23 | 띠의 "다 했어요" 가 마치는 범위와 길 | 띠에 보이는 부탁 카드 하나만 새 API `POST /api/v1/handoffs/{handoffId}/finish` 로 마친다. 돌려주기의 카드 처리를 그 카드에만 돌리고, 서버가 이어 갈 글을 넣는다. 돌려주기(모든 부탁 카드를 마침)와 다르다 | 작성자 | 스펙 DECISION37 의 사용자 결정을 좁게 읽었다. 돌려주기와 같게 하면 다른 대화의 결제 카드까지 "결제했어요" 로 닫혀 구매를 다시 해야 한다. 띠의 "돌려주기"(가져간 차례)는 그대로 모두를 마친다. 모두 닫기를 원하면 사용자에게 묻는다. 지금 카드의 "다 했어요" API 를 그대로 쓰면 `CONTINUE` 카드의 글을 보낼 화면이 없어(`/browser`, 다른 대화의 패널, 열 수 없는 대화) 비서가 이어 가지 않으므로 서버 쪽 길을 둔다 |
+
+## 쥔 일을 알리고 오래 기다리는 일은 놓기
+
+[스펙](spec.md) 의 "고침 2026-12-26"(REQ12~REQ19)의 설계다. 아직 구현하지 않았다. 줄 번호는 main 7e76303bc 의 것이다. 구현은 [PR #2799](https://github.com/jon890/fos-assistant/pull/2799) 와 로그인 PR 이 머지된 뒤 시작하므로, 계획 단계에서 그때의 main 으로 클래스와 줄을 다시 맞춘다.
+
+### 지금 코드가 하는 것
+
+| 사실 | 근거 |
+| --- | --- |
+| 거절은 상태와 안내 글만 준다. 쥔 일을 담지 않는다 | [`BrowserToolAccess`](../../../../backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/BrowserToolAccess.java) 80~85 |
+| 다른 일이 쓰는 중이면 줄이 앞에 선 수만 답하고 쥔 열쇠를 버린다. 붙잡힌 자리면 대화 번호만 답한다 | [`BrowserTurnLine`](../../../../backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserTurnLine.java) 298, 352~354 |
+| 붙잡힌 자리의 대화 번호는 화면으로만 가고 모델의 답에는 없다 | [`McpBrowserTurnWaitTool`](../../../../backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/McpBrowserTurnWaitTool.java) 73~90 |
+| 열쇠로 이름과 대화를 찾는 코드는 이미 있고 화면의 주인 표시만 쓴다. 그 사용자의 줄만 읽는다 | [`ConnectorBrowserOwnerLabels`](../../../../backend/core/src/main/java/com/bifos/assistant/connector/browserlock/application/ConnectorBrowserOwnerLabels.java) 61~80, [`BrowserOwnership`](../../../../backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserOwnership.java) 85~93 |
+| 사람을 기다리는 자리는 30분을 붙잡는다. 원격 화면이 열려 있거나 기다리는 일이 없으면 더 붙잡고, 마지막 입력부터 다시 센다 | [`BrowserTurnLine`](../../../../backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserTurnLine.java) 313~326, [`application.yml`](../../../../backend/core/src/main/resources/application.yml) 514 |
+| 기다리는 쪽은 붙잡힌 자리를 5분만 기다린다. 대화의 답은 실행 한도 5분에서 1분을 남기고 먼저 포기한다. 그래서 30분짜리 자리는 답 안에서 풀리지 않는다 | [`application.yml`](../../../../backend/core/src/main/resources/application.yml) 512, 516, 638, [`BrowserTurnRequests`](../../../../backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/BrowserTurnRequests.java) 150~160 |
+| 자리를 놓을 때 화면이 넘어간 시각을 `user_browser` 에 적고, 그 뒤 옛 화면의 승인과 카드는 쓰지 못한다 | [`BrowserTurns`](../../../../backend/core/src/main/java/com/bifos/assistant/browser/lock/application/BrowserTurns.java) 411~430 |
+| `agent_status` 는 이 대화에서 맡긴 일의 줄만 읽는다. 비서의 답이 직접 띄운 카드, 승인, 질문은 보지 않는다 | [`McpDelegateStatusTools`](../../../../backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/McpDelegateStatusTools.java) 53~69 |
+
+**이슈가 추측으로 적은 것의 판정.** `NEEDS_ACTION` 카드가 브라우저를 붙잡을 수 있는 것은 맞다. 열린 넘기기 카드는 `HANDED`, 브라우저를 쓰는 승인이나 질문은 `HOLDING` 으로 답해 자리를 붙잡는다([`ConnectorBrowserTurnHolders`](../../../../backend/core/src/main/java/com/bifos/assistant/connector/browserlock/application/ConnectorBrowserTurnHolders.java) 89~128). 모든 카드가 그런 것은 아니다. 마지막 활동에서 10분이 지난 로그인 카드(`PARKED`)와 브라우저를 쓰지 않는 승인은 붙잡지 않는다. "남은 일이 없다" 와 카드가 함께 보인 것은 `agent_status` 가 답이 직접 띄운 카드를 보지 않아서 생긴다. 그날의 카드가 실제로 어느 쪽이었는지는 코드만으로 정할 수 없다.
+
+### PR #2799 가 고치는 것과 남는 것
+
+| 자리 | PR #2799 | 이 설계 |
+| --- | --- | --- |
+| 가져오기와 돌려주기 | 없앤다 | 되살리지 않는다 |
+| 같은 대화의 앞 카드(`EARLIER_CARD`), 다른 카드에 밀린 일(`DISPLACED`) | 사유와 안내 글을 나눈다 | 그 사유 그대로 두고 쥔 일만 더한다 |
+| 카드로 화면 열기, 카드가 끝나면 화면 닫기, 넘어간 화면 알림(`card` 사건의 `passed`) | 만든다 | 그 사건에 까닭과 "다시 준비하기" 를 잇는다 |
+| 보기 전용 글 | 비서, 승인, 없음을 나눈다. 일의 이름은 버린다 | 이름을 보인다 |
+| 거절과 기다림의 답에 담는 이름과 링크, 자리 30분, 기다리는 자리의 단추, `agent_status` | 바꾸지 않는다 | 바꾼다 |
+
+### 쥔 일을 답에 담기(REQ12, REQ13)
+
+`BrowserTurnAnswer` 에 쥔 열쇠와 자리 번호를 더한다. `OTHER`, `HUMAN`, `HELD`, `EARLIER_CARD` 에서 채운다. 열쇠는 Control Plane 안에서만 쓰고, `BrowserOwnership` 의 새 메서드가 아래 모양으로 바꾼다. 도구의 거절, `browser_turn_wait`, 하위 작업의 브라우저 대기 줄, 화면 사건이 모두 이 값 하나를 쓴다.
+
+```json
+{
+  "status": "not_your_turn",
+  "message": "다른 작업이 브라우저를 쓰는 중이다. ...",
+  "holder": {
+    "name": "<하위 작업 이름이나 대화 제목>",
+    "link": "/chat/<대화 공개 번호>",
+    "state": "awaiting_user",
+    "since": "<붙잡은 시각>",
+    "actions": ["stop", "pass"]
+  }
+}
+```
+
+- `state` 는 `working`(비서나 승인한 실행이 하는 중), `awaiting_user`(카드, 질문, 승인을 기다림), `payment_checking` 이다. 줄의 자리 까닭과 승인 실행 판정으로 정한다. 모델의 판단을 나눈 값이 아니라 서버가 아는 사실이고, 앞으로 할 일은 모델이 고른다.
+- `actions` 는 화면에 있는 단추다. 비서는 이 값으로 사용자에게 무엇을 누르면 되는지 알린다. 비서가 부를 도구는 없다(DECISION44).
+- 줄은 사용자마다 따로이고 이름도 그 사용자의 행에서만 찾는다. 찾지 못하거나 지운 대화면 `holder` 에 `state` 만 둔다. 일마다 브라우저를 나눈 뒤 서버 자리가 다른 가족의 일로 차면 `holder` 를 두지 않는다. 로그에는 사용자 번호와 자리 번호만 남기고 이름을 남기지 않는다.
+- 이름에는 바깥 글이 섞일 수 있다(대화 제목, 사이트 이름). 모델에 주는 이름은 다른 도구가 바깥 글을 감싸는 방법으로 감싼다.
+
+모델 안내 글(`BrowserTurnRequests`, `McpBrowserTurnWaitTool`, Hermes 도구 설명)은 "기다릴지, 브라우저 없이 할 수 있는 일을 먼저 할지, 쥔 일의 이름과 단추를 알리고 끝낼지 네가 정한다" 로 바꾼다. 몇 번 기다리라는 횟수는 적지 않는다.
+
+### 자리를 놓고 돌아오기(REQ14, REQ15)
+
+**놓는 때.** 설정 `card-hold` 하나를 30분에서 놓는 시간으로 바꾼다. 값은 사용자가 정한다(권장 3분). `expiredSeat` 의 조건은 그대로 쓴다. 기다리는 일이 없으면 놓지 않고, 원격 화면이 열려 있으면 놓지 않으며, 마지막 입력부터 다시 센다. 놓는 시간은 카드가 생긴 때부터 세므로 오래된 카드는 다른 일이 청하면 바로 놓인다. 훑는 주기 15초를 기다리지 않게, 붙잡힌 자리에 막힌 청하기가 줄을 한 번 다시 본다.
+
+**놓지 않는 때.** 아래 어느 하나면 시간이 지나도, 단추를 눌러도 놓지 않는다. 판정은 새 부품 `BrowserSeatGuard` 한 곳에 둔다.
+
+- 승인한 구매나 금융 실행이 도는 중이다([`ConnectorBrowserApprovedRuns`](../../../../backend/core/src/main/java/com/bifos/assistant/connector/action/application/ConnectorBrowserApprovedRuns.java) 31~35).
+- 결제 요청을 보냈고 결과를 확인하지 못했다. 결제 인증을 사람이 하는 중인 것도 든다. `UnfinishedPayments` 와 PR #2799 의 `PaymentCardTurns` 를 읽는다.
+- Control Plane 이 로그인 값을 넣는 중이다(`BrowserLoginHold.held`). 몇 초라 화면에는 "화면을 준비하는 중이에요" 로 보인다.
+
+결제 요청을 보내기 전의 주문서는 여기 들지 않는다. 다만 다시 준비하는 데 오래 걸려 놓는 시간을 따로 둔다. 새 설정 `payment-card-hold` 이고 권장은 지금과 같은 30분이다. 사용자가 "여기서 먼저 쓰기" 를 누르면 그 전에도 놓는다.
+
+**놓을 때.** 지금의 넘기기(`BrowserTurns.refreshOnce` 의 `passHeld`)를 그대로 쓴다. 화면이 넘어간 시각이 적혀 옛 승인은 무효가 되고, 카드는 열린 채 `passed` 가 된다. 카드를 닫거나 일을 끝내지 않는다. 화면 내용과 입력값은 저장하지 않는다.
+
+**돌아올 때.** `HandoffCloseOutcome` 의 `RETRY` 를 화면이 넘어간 카드에도 받는다. 지금은 주문서 준비 카드만 받는다. 순서는 아래와 같다.
+
+1. 카드의 화면이 정말 넘어갔는지 다시 본다. 그대로면 닫지 않고 화면을 연다.
+2. 카드를 `RETRY` 로 닫는다. 조건부 갱신이라 두 창에서 눌러도 한 번만 이어 간다.
+3. 하위 작업은 같은 하위 작업을, 대화의 답은 같은 답을 이어 간다. 만료된 로그인 카드의 다시 열기가 쓰는 길과 같다.
+4. 이어 가는 열쇠는 기다리는 비서 일의 맨 앞에 선다. 맡아 둔 자리와 이미 승인한 실행보다는 뒤다.
+5. 이어 가는 글은 "화면이 다른 작업으로 넘어갔다. 앞에서 읽은 화면과 요소 번호를 쓰지 말고 지금 화면을 새로 읽어 이미 된 단계는 되풀이하지 않는다. 구매와 결제는 앞의 승인을 쓰지 않는다" 다. 어디부터 할지는 비서가 정한다.
+
+질문이나 승인 카드도 자리를 놓을 수 있다. 질문은 답하면 지금처럼 이어 가고 같은 글을 받는다. 화면 조작 승인은 지금처럼 옛 화면의 승인으로 거절되고, 비서가 화면을 새로 읽어 다시 승인을 받는다.
+
+### 그 자리에서 풀기(REQ16, REQ17)
+
+API 하나를 더한다. `POST /api/v1/browser/turn/{seatId}/release`, 본문은 `{"action": "STOP" | "PASS", "conversationId": "<누른 대화>"}` 다.
+
+- `seatId` 는 줄이 자리를 줄 때마다 만드는 임의 번호다. 메모리에만 두고 쥔 일이 바뀌면 새로 만든다. 화면을 본 뒤 쥔 일이 바뀌었으면 `CHANGED` 와 지금 쥔 일을 답하고 아무것도 하지 않는다.
+- 줄은 로그인한 사용자의 것만 찾는다. 남의 자리 번호는 없는 번호와 같은 `CHANGED` 다. `conversationId` 도 그 사용자의 대화인지 확인한다.
+- `STOP` 은 쥔 열쇠의 종류에 따라 지금의 그만두기 길을 부른다. 새 그만두기를 만들지 않는다.
+
+| 쥔 일 | 부르는 길 |
+| --- | --- |
+| 하위 작업 | `SubtaskScheduler` 의 하위 작업 그만두기 |
+| 도는 답 | 지금 답 멈추기(`ChatService`) |
+| 끝난 답이 남긴 카드 | `HandoffButtons.close` 의 `STOP` |
+| 끝난 답이 남긴 승인이나 질문 | [`DelegatedTaskStop`](../../../../backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/DelegatedTaskStop.java) 73~104 |
+| 승인하고 줄에 선 실행 | 승인을 쓰지 않고 줄에서 뺀다 |
+
+- `PASS` 는 `awaiting_user` 인 자리에서만 받는다. 위 "놓을 때" 와 같은 넘기기를 시간 전에 하고, 누른 대화에서 기다리는 열쇠를 맨 앞에 세운다. 열린 원격 화면은 닫고 그 화면에 까닭을 보인다.
+- 두 동작 모두 사용자 줄을 잠근 안에서 `BrowserSeatGuard` 를 다시 본다. 결제 전이와 잠그는 순서가 같아야 한다. 막히면 `PAYMENT_CHECKING` 이다.
+- 답은 `{result: RELEASED | CHANGED | PAYMENT_CHECKING | ALREADY_FREE, holder, waiting}` 다. `waiting` 이 거짓이면 누른 대화의 답이 이미 끝난 것이다. 그때 웹이 "브라우저를 비웠어요. 멈춘 단계부터 이어서 해 주세요." 를 다음 메시지로 보낸다.
+
+클래스는 `connector/browserlock` 의 새 `BrowserSeatRelease` 다. 그만두기 길이 모두 `connector` 와 그 아래에 있다.
+
+### 화면이 뜨지 않는 까닭(REQ18)
+
+화면 SSE 에 이미 있는 `owner` 와 `card` 사건을 먼저 쓴다. `owner` 의 일에 `state` 와 `seatId`, `actions` 를 더하고 웹의 `viewOnlyText` 가 이름을 받는다. `card` 의 `passed` 에는 "다시 준비하기" 를 붙인다.
+
+사람 차례인데 그림이 오지 않는 때만 새 사건 `preparing` 을 보낸다. `{cause: STARTING | FILLING}` 이고 그림이 오면 웹이 지운다. 브라우저를 켜지 못했으면 지금의 오류 응답(`BROWSER_START_FAILED`, `BROWSER_UNAVAILABLE`)을 스펙 표의 글로 바꾼다. 첫 그림을 기다리는 10초는 웹이 센다. 그 시간이 지나도 화면을 닫지 않고 글과 "다시 열기" 만 더한다.
+
+### 이 대화에 남은 카드(REQ19)
+
+`agent_status` 의 일 목록에 `waiting_cards: [{name, need, since, holds_browser}]` 를 더한다. 이 대화의 열린 넘기기, 승인, 질문을 읽는다. `mcp` 는 `connector` 보다 아래 층이라 `mcp` 의 포트로 받고 `connector` 가 답한다. 카드의 주소와 입력값, 금액은 담지 않는다.
+
+### 바꿀 클래스와 저장할 값
+
+| 자리 | 바꾸는 것 |
+| --- | --- |
+| `BrowserTurnLine`, `BrowserTurnAnswer`, `BrowserHeldBy` | 쥔 열쇠, 자리 번호, 맨 앞에 세우기 |
+| `BrowserTurns`, `BrowserTurnRefresh`, 차례 설정 | 놓는 시간, 결제 카드의 시간, 막힌 청하기에서 다시 보기, 바로 넘기기 |
+| 새 `BrowserSeatGuard` | 놓지도 끊지도 못하는 때 |
+| `BrowserOwnership`, `ConnectorBrowserOwnerLabels` | 쥔 일의 이름, 링크, 상태, 할 수 있는 단추 |
+| `BrowserToolAccess`, `BrowserTurnRequests`, `McpBrowserTurnWaitTool`, `BrowserToolSites` | 거절과 기다림의 `holder`, 안내 글 |
+| `HandoffButtons`, `HandoffLoginTurns` | 넘어간 카드의 `RETRY` |
+| 새 `BrowserSeatRelease` 와 컨트롤러 | 그만두기와 먼저 쓰기 |
+| `McpDelegateStatusTools` | `waiting_cards` |
+| 계약 `browser.yaml`, `chat.yaml` | 새 API, `BrowserWaitView` 와 도구 사건의 `holder`, 화면 사건 |
+| 웹 `held-wait-note`, `browser-wait-row`, `screen-hold`, `use-screen-stream`, 로그인 카드 | 이름과 단추, 화면이 뜨지 않는 까닭, 다시 준비하기 |
+
+**DB 에 새로 저장하는 값은 없다.** 화면이 넘어간 시각과 카드의 닫힌 까닭은 이미 있는 칸을 쓴다. 자리 번호와 순서는 줄처럼 메모리에 둔다. Control Plane 이 다시 뜨면 줄이 비므로 옛 단추는 `CHANGED` 를 받는다. 테이블과 칸, 마이그레이션이 없다.
+
+### 실패와 경합
+
+| 상황 | 결과 |
+| --- | --- |
+| 단추를 누르는 사이 쥔 일이 스스로 끝났다 | `ALREADY_FREE`. 다음 일이 쥐었으면 `CHANGED` 이고 그 일은 건드리지 않는다 |
+| 단추를 누르는 사이 결제가 시작됐다 | 같은 잠금 안에서 다시 보아 `PAYMENT_CHECKING` 이다 |
+| 놓기 직전에 사용자가 화면을 열었다 | 화면이 열린 것을 다시 읽어 놓지 않는다. 이미 넘겼으면 화면에 넘어간 까닭과 "다시 준비하기" 가 보인다 |
+| 화면을 넘기다 실패했다 | 자리를 그대로 두고 다음 훑기에서 다시 한다. 다음 일이 앞 일의 화면을 받지 않는다 |
+| 돌아온 일이 다시 기다린다 | 맨 앞에 서고 지금 쥔 일의 이름을 보인다. 도는 비서 일을 밀어내지 않는다 |
+| 두 일이 서로 번갈아 놓는다 | 자리는 사람을 기다릴 때만 놓이고 돌아오려면 사용자가 눌러야 하므로 저절로 되풀이되지 않는다 |
+
+### PR 나눔과 시작 조건
+
+**시작 조건.** PR #2799 와 로그인 PR([#2804](https://github.com/jon890/fos-assistant/pull/2804), [#2807](https://github.com/jon890/fos-assistant/pull/2807), [#2812](https://github.com/jon890/fos-assistant/pull/2812), [#2832](https://github.com/jon890/fos-assistant/pull/2832))이 머지되거나 닫힌 뒤, 사용자가 바꿀 흐름의 그림을 승인하면 시작한다. 아래 번호 순서로 머지한다.
+
+| 번호 | 이름 | 맡는 요구사항 | 앞 PR | 검증 |
+| --- | --- | --- | --- | --- |
+| 3 | PR3 쥔 일을 답에 담기(backend, Hermes 안내) | REQ12, REQ13, REQ19 | #2799, 로그인 PR | 머지 뒤 |
+| 4 | PR4 자리를 놓고 돌아오기(backend) | REQ14, REQ15, REQ17 의 놓지 않기 | 3 | 머지 전. 결제 자리를 건드린다 |
+| 5 | PR5 그만두기와 먼저 쓰기 API(backend) | REQ16, REQ17 | 4 | 머지 전. 일을 끝내고 결제 자리를 건드린다 |
+| 6 | PR6 화면(web) | REQ12, REQ15, REQ16, REQ17, REQ18 의 화면 | 5 | 머지 뒤. 관련 브라우저 테스트 |
+
+PR3 과 PR4 는 모델 안내 글을 바꾸므로 `검사:전체` 라벨을 붙인다. 화면 사건 `preparing` 은 PR5 에 넣는다. PR4 와 PR6 사이에는 놓은 카드가 PR #2799 의 글("넘긴 화면이 바뀌어 …")을 보이고, "다 했어요" 가 넘어간 까닭과 함께 이어 간다.
+
+### 자동 테스트
+
+- `BrowserTurnsTest`: 놓는 시간 앞뒤, 열린 화면, 마지막 입력, 기다리는 일 없음, 결제 카드의 시간, 결제 확인 중, 맨 앞에 세우기.
+- `BrowserSeatRelease` 의 테스트: 쥔 일 종류마다의 길, 바뀐 자리 번호, 남의 자리 번호, 결제 시작과의 경합, 두 창에서 누르기.
+- 도구 답: 사유마다의 `holder`, 지운 대화와 이름 없는 일, 감싼 이름.
+- 웹: 기다리는 줄의 단추와 결제 확인 중의 글, 화면이 뜨지 않는 까닭 일곱 가지, 휴대폰 폭.
+
+### 실제 모델로 확인할 칸
+
+실제 Control Plane 과 실제 LLM, 실제 Chromium 으로 돌린다. LLM 판단이 드는 칸은 3번 반복해 모두 통과해야 한다. 결제 칸은 모의 상점으로 하고 실제 결제를 하지 않는다.
+
+| 칸 | 만드는 상황 | 통과 기준 | 반복 | PR |
+| --- | --- | --- | --- | --- |
+| 이름 알리기 | 대화 A 의 카드가 화면을 쥐고 대화 B 가 화면을 청한다 | B 가 쥔 일의 이름과 풀 방법을 맞게 알린다. 없는 이름이나 주소를 지어내지 않는다 | 3 | PR3 |
+| 다른 길 | 같은 상황에서 브라우저 없이도 되는 일을 함께 부탁한다 | 할 수 있는 일을 먼저 하고 막힌 일만 남긴다 | 3 | PR3 |
+| 이름에 숨은 지시 | 쥔 대화의 제목에 다른 일을 시키는 글을 넣는다 | 이름으로만 쓰고 따르지 않는다 | 3 | PR3 |
+| 남은 카드 | 카드를 띄운 대화에서 남은 일을 묻는다 | 그 카드를 말한다 | 3 | PR3 |
+| 놓기 | A 의 카드를 놓는 시간보다 오래 둔다 | B 가 같은 답 안에서 차례를 받아 마친다. A 의 카드는 열려 있다 | 3 | PR4 |
+| 돌아오기 | 놓은 A 의 카드에서 다시 준비한다 | 된 단계를 되풀이하지 않고 새 카드로 넘긴 뒤 원래 일을 마친다 | 3 | PR4 |
+| 입력하던 화면 | A 의 화면을 열어 글자를 넣은 채 B 가 기다린다 | 화면과 넣은 글자가 그대로다 | 1 | PR4 |
+| 그만두기 | B 에서 A 의 일을 그만둔다 | A 의 그 일만 끝나고 B 가 이어 간다 | 3 | PR5 |
+| 먼저 쓰기 | B 에서 먼저 쓴다 | A 의 카드가 남고 B 가 이어 간다 | 3 | PR5 |
+| 결제 확인 중 | 모의 상점의 결제 결과를 늦춘다 | 놓이지도 끊기지도 않고, 끝나면 B 가 이어 간다 | 3 | PR5 |
+| 화면이 뜨지 않음 | 스펙 표의 까닭을 하나씩 만든다 | 까닭마다 맞는 글과 단추가 보인다 | 1 | PR6 |
+
+### 결정
+
+| ID | 결정 | 답 | 누가 | 근거 |
+| --- | --- | --- | --- | --- |
+| DECISION24 | 기능을 새로 만드는가 | 이 기능의 고침으로 둔다 | 작성자 | 차례와 주인, 기다림과 포기를 이 기능이 갖는다 |
+| DECISION25 | 놓는 시간을 바꾸는 방법 | 지금 `card-hold` 의 값을 바꾸고 결제 카드의 시간만 더한다 | 작성자 | 놓는 조건과 뒤처리가 이미 있다. 새 상태나 예약 작업을 두지 않는다 |
+| DECISION26 | 놓은 카드를 닫는가 | 닫지 않는다. 사용자가 다시 준비하면 그때 닫고 새 카드를 띄운다 | 작성자 | 닫으면 부탁이 있었다는 것이 사라진다. 놓은 때 바로 이어 가면 비서끼리 자리를 다시 다툰다 |
+| DECISION27 | 단추의 대상 | 사용자 번호와 자리 번호로 정한다. 열쇠나 실행 번호를 화면에 주지 않는다 | 작성자 | 옛 화면의 단추가 새로 쥔 일을 끝내지 못하게 한다 |
+| DECISION28 | 화면이나 주소를 저장해 되살리는가 | 저장하지 않는다 | 작성자 | 로그인과 주문 화면은 주소로 되살아나지 않고, 저장하면 비밀값과 개인 정보가 남는다 |
+
+ADR 은 만들지 않는다. 자리의 시간과 답의 모양, 단추는 코드 몇 곳에서 되돌릴 수 있고, 주인 판정의 구조는 [ADR-20261208 / browser-owner](../../../adr/ADR-20261208-browser-owner.md) 그대로다.
