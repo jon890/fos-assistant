@@ -359,24 +359,24 @@ test("기능 README 의 「정한 규칙」 절은 양식을 지킨다", () => {
   assert.deepEqual(problems, []);
 });
 
-test("「정한 규칙」 항목은 이름표와 날짜가 있거나 주인 기능으로 링크한다", () => {
+test("「정한 규칙」 절은 이름표와 날짜가 있는 목록이나 표, 주인 기능 링크를 받고 그 밖은 실패한다", () => {
   const readme = (body: string) =>
     `# 기능\n\n상태: 구현됨\n\n## 정한 규칙\n\n${body}\n\n## 배포 뒤 확인\n\n- 다른 절\n`;
   assert.deepEqual(settledRuleProblems("# 기능\n\n상태: 구현됨\n"), []);
-  assert.deepEqual(
-    settledRuleProblems(
-      readme(
-        "- **한도**: 하루 열 번이다. 비용 때문이다. (2026-12-26)\n- **지우기**: 바로 지운다. 다시 만들기 쉽다. (사용자 결정 2026-12-24)\n- [결제 승인](../x/README.md#정한-규칙)",
-      ),
-    ),
-    [],
-  );
-  for (const item of [
+  for (const allowed of [
+    "- **한도**: 하루 열 번이다. 비용 때문이다. (2026-12-26)",
+    "- **지우기**: 바로 지운다(사용자 결정 2026-12-24).\n- [결제 승인](../x/README.md#정한-규칙)",
+    "- [결제 승인](../x/README.md#정한-규칙)",
+    "| 규칙 | 까닭 | 정한 날 |\n| --- | --- | --- |\n| 바로 지운다 | 다시 만들기 쉽다 | 2026-12-24 |",
+  ])
+    assert.deepEqual(settledRuleProblems(readme(allowed)), [], allowed);
+  for (const refused of [
     "- 하루 열 번이다. (2026-12-26)",
     "- **한도**: 하루 열 번이다. 비용 때문이다.",
+    "하루 열 번이다. (2026-12-26)",
+    "| 규칙 | 까닭 | 정한 날 |\n| --- | --- | --- |",
   ])
-    assert.equal(settledRuleProblems(readme(item)).length, 1, item);
-  assert.equal(settledRuleProblems(readme("하루 열 번이다.")).length, 1);
+    assert.equal(settledRuleProblems(readme(refused)).length, 1, refused);
   assert.equal(
     settledRuleProblems(
       "# 기능\n\n### 정한 규칙\n\n- **가**: 나 (2026-12-26)\n",

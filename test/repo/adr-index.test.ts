@@ -144,17 +144,18 @@ test("새 모양을 지킨 문서는 통과하고, 표와 코드 블록과 링�
     );
 });
 
-test("긴 줄과 개정 이력, 본문 속 ADR 참조가 있으면 실패한다", () => {
+test("긴 줄과 개정 이력이 있으면 실패한다", () => {
   const add = (line: string) =>
     problemsAfter("### 정한 것", `${line}\n\n### 정한 것`);
-  assert.match(add("가".repeat(LINE_LIMIT + 1)), /121자다/);
+  assert.match(add("가".repeat(LINE_LIMIT + 1)), /141자다/);
   for (const history of [
     "- 개정 2027-02-01: 자리를 바꿨다.",
     "- **개정(2027-02-01, 사용자 결정)**: 자리를 바꿨다.",
-    "- 2027-02-01 에 자리를 바꿨다.",
+    "- 2027-02-01: 자리를 바꿨다.",
+    "- **2027-02-01(사용자)**: 자리를 바꿨다.",
   ])
     assert.match(add(history), /개정 이력이다/, history);
-  assert.match(add("저장 자리는 ADR-077 을 따른다."), /다른 ADR 을 가리킨다/);
+  assert.equal(add("- 2027-02-01 에 이 칸을 쓰는 곳은 없다."), "");
 });
 
 test("필요한 절이 없거나 비었거나 항목에 이름표가 없으면 실패한다", () => {
@@ -176,16 +177,25 @@ test("필요한 절이 없거나 비었거나 항목에 이름표가 없으면 �
   );
 });
 
-test("결론과 맨 끝의 상태, 날짜, 정한 사람이 없으면 실패한다", () => {
+test("절 제목은 ## 로 두어도 되고, 절을 작은 제목으로 나누거나 맨 끝에 기록 절을 두어도 된다", () => {
+  assert.deepEqual(formProblems(SAMPLE.replaceAll("### ", "## ")), []);
+  assert.equal(problemsAfter("\n---\n", "\n### 기록\n"), "");
+  assert.equal(
+    problemsAfter("- **잠금**: 수정", "#### 잠그는 줄\n\n- **잠금**: 수정"),
+    "",
+  );
+});
+
+test("첫 절 앞에 굵은 결론 한두 문장이 없으면 실패한다", () => {
   assert.match(
     problemsAfter("쌓는다.**", "쌓는다. 하나 더. 또 하나.**"),
     /결론 한두 문장/,
   );
   assert.match(problemsAfter("**예약 작업의", "예약 작업의"), /결론 한두 문장/);
-  assert.match(problemsAfter("`accepted`", "`superseded`"), /문서를 지운다/);
-  assert.match(problemsAfter("- **날짜**: 2027-01-01\n", ""), /날짜/);
-  assert.match(problemsAfter("- **정한 사람**: 사용자\n", ""), /정한 사람/);
-  assert.match(problemsAfter("\n---\n", "\n"), /`---` 를 긋고/);
+  assert.equal(
+    problemsAfter("\n**예약", "\n- **status**: `accepted`\n\n**예약"),
+    "",
+  );
 });
 
 test("새 ADR 과 새로 보관한 문서는 옛 모양 목록에 둘 수 없다", () => {

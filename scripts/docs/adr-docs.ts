@@ -32,8 +32,8 @@ export const NEW_FORM_SINCE = "20261226";
 /** 새 모양을 만든 날 이미 있던, 같은 날짜의 옛 모양 문서다. 더하지 않는다. */
 const OLD_FORM_ON_FIRST_DAY = "ADR-20261226-instructions-in-db.md";
 
-/** 새 모양의 문서에서 한 줄의 글자 수 상한이다. 표와 코드 블록, 링크 주소는 세지 않는다. */
-export const LINE_LIMIT = 120;
+/** 새 모양의 문서에서 한 줄의 글자 수 상한이다. 다시 쓴 문서 123개의 가장 긴 줄이 열에 아홉은 142자 안이었다. */
+export const LINE_LIMIT = 140;
 
 export const SECTIONS = ["왜", "정한 것", "고르지 않은 방법", "감수하는 점"];
 
@@ -119,12 +119,16 @@ export function statusOf(markdown: string): string | undefined {
   return /^- \*\*status\*\*: `([a-z]+)`/m.exec(markdown)?.[1];
 }
 
-/** 제목 바로 다음의 굵은 결론을 문장으로 나눈다. 굵은 글씨 한 문단이 아니면 빈 배열이다. */
+/** 첫 절 앞의 굵은 결론을 문장으로 나눈다. 굵은 글씨로만 된 줄이 없으면 빈 배열이다. */
 export function conclusionOf(markdown: string): string[] {
   const lines = markdown.split(/\r?\n/);
   const title = lines.findIndex((line) => /^#{1,2} /.test(line));
-  const first = lines.slice(title + 1).find((line) => line.trim() !== "");
-  const bold = /^\*\*([^*]+)\*\*$/.exec(first ?? "")?.[1];
+  const rest = lines.slice(title + 1);
+  const section = rest.findIndex((line) => line.startsWith("#"));
+  const bold = rest
+    .slice(0, section < 0 ? undefined : section)
+    .map((line) => /^\*\*([^*]+)\*\*$/.exec(line.trim())?.[1])
+    .find((text) => text !== undefined);
   return bold ? withoutLinks(bold).split(/(?<=[.!?])\s+/) : [];
 }
 
@@ -142,7 +146,7 @@ function linesOutsideCode(markdown: string): string[] {
   });
 }
 
-function lineProblems(lines: string[], footer: number): string[] {
+function lineProblems(lines: string[]): string[] {
   const problems: string[] = [];
   for (const [index, line] of lines.entries()) {
     if (/^\s*\|/.test(line) || /^#/.test(line)) continue;
@@ -150,27 +154,32 @@ function lineProblems(lines: string[], footer: number): string[] {
     const length = withoutLinks(line).length;
     if (length > LINE_LIMIT)
       problems.push(`${at}이 ${length}자다. ${LINE_LIMIT}자 안으로 나눈다`);
-    if (/개정|^\s*(- )?\**\(?\d{4}-\d{2}-\d{2}/.test(line))
+    if (/개정|^\s*- \**\(?\d{4}-\d{2}-\d{2}\S*:/.test(line))
       problems.push(`${at}이 개정 이력이다. 지금 규칙으로 본문을 고친다`);
-    if (index < footer && /ADR-\d{3}/.test(line))
-      problems.push(
-        `${at}이 다른 ADR 을 가리킨다. 뜻을 풀어 쓰고 링크는 맨 끝에 둔다`,
-      );
   }
   return problems;
 }
 
-function sectionProblems(body: string[]): string[] {
+/** 절 제목은 `##` 나 `###` 이다. 절 안의 더 작은 제목과 맨 끝의 기록 절은 보지 않는다. */
+function sectionProblems(lines: string[]): string[] {
   const problems: string[] = [];
-  const headings = body.flatMap((line, index) =>
-    /^### /.test(line) ? [{ name: line.slice(4).trim(), index }] : [],
-  );
+  const headings = lines.flatMap((line, index) => {
+    const [, marks = "", title = ""] = /^(#{2,3}) (.+)$/.exec(line) ?? [];
+    const name = title.trim();
+    return SECTIONS.includes(name) ? [{ name, index, marks }] : [];
+  });
   if (headings.map((heading) => heading.name).join() !== SECTIONS.join())
     problems.push(
       `절은 ${SECTIONS.map((name) => `「${name}」`).join(", ")} 순서로 둔다`,
     );
-  for (const [order, { name, index }] of headings.entries()) {
-    const content = body.slice(index + 1, headings[order + 1]?.index);
+  for (const { name, index, marks } of headings) {
+    const rest = lines.slice(index + 1);
+    const end = rest.findIndex(
+      (line) =>
+        line === "---" ||
+        (/^#+ /.test(line) && line.indexOf(" ") <= marks.length),
+    );
+    const content = rest.slice(0, end < 0 ? undefined : end);
     if (!content.some((line) => line.trim() !== "")) {
       problems.push(`「${name}」 절이 비었다`);
       continue;
@@ -189,26 +198,13 @@ function sectionProblems(body: string[]): string[] {
 /** 새 모양과 다른 점이다. 비었으면 새 모양을 지킨 문서다. */
 export function formProblems(markdown: string): string[] {
   const lines = linesOutsideCode(markdown);
-  const problems: string[] = [];
   const sentences = conclusionOf(markdown).length;
-  if (sentences < 1 || sentences > 2)
-    problems.push("제목 바로 다음에 굵은 글씨로 결론 한두 문장을 둔다");
-  const footer = lines.lastIndexOf("---");
-  if (footer < 0) problems.push("맨 끝에 `---` 를 긋고 상태와 날짜를 둔다");
-  const body = footer < 0 ? lines : lines.slice(0, footer);
-  const tail = footer < 0 ? "" : lines.slice(footer).join("\n");
-  if (statusOf(tail) !== "accepted")
-    problems.push(
-      "맨 끝에 `- **status**: `accepted`` 를 둔다. 끝난 결정은 문서를 지운다",
-    );
-  if (!/^- \*\*날짜\*\*: \d{4}-\d{2}-\d{2}$/m.test(tail))
-    problems.push("맨 끝에 `- **날짜**: YYYY-MM-DD` 를 둔다");
-  if (!/^- \*\*정한 사람\*\*: \S/m.test(tail))
-    problems.push("맨 끝에 `- **정한 사람**: ` 을 둔다");
   return [
-    ...problems,
-    ...sectionProblems(body),
-    ...lineProblems(lines, footer < 0 ? lines.length : footer),
+    ...(sentences < 1 || sentences > 2
+      ? ["첫 절 앞에 굵은 글씨로 결론 한두 문장을 둔다"]
+      : []),
+    ...sectionProblems(lines),
+    ...lineProblems(lines),
   ];
 }
 

@@ -46,8 +46,8 @@ export function statusOf(markdown: string): Status | undefined {
 }
 
 /**
- * 기능 README 의 「정한 규칙」 절에서 양식과 다른 줄이다. 절이 없으면 빈 배열이다.
- * 항목은 이름표로 시작하고 정한 날짜로 끝난다. 다른 기능이 주인인 규칙은 링크만 둔다.
+ * 기능 README 의 「정한 규칙」 절에서 양식과 다른 점이다. 절이 없으면 빈 배열이다.
+ * 항목은 목록이나 표로 두고, 목록의 항목은 굵은 이름표로 시작한다. 다른 기능이 주인인 규칙은 링크만 둔다.
  */
 export function settledRuleProblems(markdown: string): string[] {
   const lines = markdown.split(/\r?\n/);
@@ -57,20 +57,23 @@ export function settledRuleProblems(markdown: string): string[] {
     return ["「정한 규칙」 은 `##` 제목으로 둔다"];
   const rest = lines.slice(start + 1);
   const end = rest.findIndex((line) => /^#{1,2} /.test(line));
-  const items = rest
-    .slice(0, end < 0 ? undefined : end)
-    .filter((line) => line.startsWith("- "));
-  if (items.length === 0) return ["「정한 규칙」 절에 항목이 없다"];
-  return items
-    .filter(
-      (item) =>
-        !/^- \[[^\]]+\]\([^)]+\)/.test(item) &&
-        !/^- \*\*[^*]+\*\*: .+\((?:[^()]* )?\d{4}-\d{2}-\d{2}\)$/.test(item),
-    )
+  const section = rest.slice(0, end < 0 ? undefined : end);
+  const items = section.filter((line) => line.startsWith("- "));
+  const rows = section.filter((line) => /^\|(?! ?-)/.test(line)).slice(1);
+  const problems = items
+    .filter((item) => !/^- (\*\*[^*]|\[[^\]]+\]\()/.test(item))
     .map(
       (item) =>
-        `「정한 규칙」 의 항목은 \`- **이름표**: 규칙과 까닭 (YYYY-MM-DD)\` 로 쓴다: ${item.slice(0, 60)}`,
+        `「정한 규칙」 의 항목은 \`- **이름표**: \` 로 시작한다: ${item.slice(0, 60)}`,
     );
+  if (items.length + rows.length === 0)
+    problems.push("「정한 규칙」 절에 항목이 없다");
+  if (
+    items.some((item) => item.startsWith("- **")) &&
+    !/\d{4}-\d{2}-\d{2}/.test(section.join("\n"))
+  )
+    problems.push("「정한 규칙」 절에 정한 날짜가 없다");
+  return problems;
 }
 
 /** 문서의 첫 `#` 제목이다. */
@@ -156,7 +159,7 @@ const FEATURE_GUIDE = [
   "- [결제 승인](../../connectors/connector-policy/README.md#정한-규칙)",
   "```",
   "",
-  "- 항목 하나에 지금 규칙과 까닭 한 문장, 정한 날짜를 적는다. 규칙이 바뀌면 그 줄을 고친다. 지난 규칙은 Git 이력이 갖는다.",
+  "- 항목 하나에 지금 규칙과 까닭 한 문장, 정한 날짜를 적는다. 규칙이 많으면 같은 내용을 표로 두어도 된다. 규칙이 바뀌면 그 줄을 고친다.",
   "- 여러 기능에 걸리는 규칙은 주인 기능 하나에 두고 나머지는 둘째 줄처럼 링크한다.",
   "- **이 절은 스펙을 새로 써도 남는다.** `spec.md` 는 이번 변경만 갖고 다음 변경 때 새로 쓰므로, 계속 지킬 규칙은 여기로 옮긴다.",
   "",
