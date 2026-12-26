@@ -69,6 +69,7 @@ from .connector_run import (
 )
 from .connector_snapshot import _connector_snapshot_request
 from .connector_events import _connector_events_request
+from .connector_file_send import _connector_file_send_request
 from .gateway_status import GATEWAY_PATH, _gateway_response
 
 from .connector_oauth import OAUTH_ACTIONS, OAUTH_PREFIX, _connector_oauth_request
@@ -127,6 +128,8 @@ TOOLS_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/tools$")
 PREPARE_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/prepare$")
 # 사건 감지의 목록 조회 경로다(ADR-20261105 / event-watch).
 EVENTS_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/events$")
+# 사용자가 확인한 파일을 연결한 계정 자신에게 보내는 경로다.
+FILE_SEND_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/send-file$")
 SNAPSHOT_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/snapshot$")
 MODEL_DEFAULTS_RE = re.compile(r"^/api/profiles/([^/]+)/model-defaults$")
 JUDGE_READINESS_RE = re.compile(r"^/api/profiles/([^/]+)/judge-readiness$")
@@ -325,9 +328,10 @@ def _install_gate() -> bool:
         prepare = PREPARE_ROUTE_RE.match(path) if method == "POST" else None
         tools = TOOLS_ROUTE_RE.match(path) if method == "POST" else None
         events = EVENTS_ROUTE_RE.match(path) if method == "POST" else None
+        file_send = FILE_SEND_ROUTE_RE.match(path) if method == "POST" else None
         if ((path == CONNECTORS_PATH and method in {"GET", "PUT"})
                 or (path == CATALOG_PATH and method == "GET") or call is not None or execute is not None
-                or prepare is not None or tools is not None or events is not None):
+                or prepare is not None or tools is not None or events is not None or file_send is not None):
             if not _service_token(request):
                 return _rejected("Control Plane 토큰이 필요하다", 401)
             if path == CATALOG_PATH:
@@ -346,6 +350,9 @@ def _install_gate() -> bool:
             if events is not None:
                 # `call` 과 같은 까닭으로 profile 쓰기 잠금 밖에서 돈다.
                 return await _connector_events_request(request, events.group(1))
+            if file_send is not None:
+                # `call` 과 같은 까닭으로 profile 쓰기 잠금 밖에서 돈다.
+                return await _connector_file_send_request(request, file_send.group(1))
             async with PROFILE_WRITE_LOCK:
                 return await _connector_request(request)
 

@@ -68,7 +68,7 @@ class BrowserServiceGateTest {
 
 
     @Test
-    @DisplayName("파비콘 읽기 동작이 없는 기존 브라우저 이미지도 자동 조작을 시작할 수 있다")
+    @DisplayName("파비콘 읽기와 받은 파일 동작이 없는 기존 브라우저 이미지도 자동 조작을 시작할 수 있다")
     void displayIsOptionalForAutomation() {
         transport = readyAnswering("null", true, OPERATIONS);
 

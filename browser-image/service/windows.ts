@@ -1,3 +1,4 @@
+import { setTimeout as pause } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,6 +12,7 @@ import {
 } from "./operations.ts";
 import { BlockedTab } from "./blocked-tab.ts";
 import type { BrowserConnection } from "./connection.ts";
+import { OpenedWindows, type Press } from "./opened-window.ts";
 import { type Cutting, Openings } from "./openings.ts";
 
 export class WindowOrder {
@@ -305,6 +307,38 @@ export class BrowserWindows {
       for (const info of await pages().catch(() => [])) close(info);
       return (await Promise.all(closing.values())).filter(Boolean).length;
     };
+  }
+
+  /** 그 창의 쓰기 누르기가 여는 창을 멈춘 채 받기 시작한다. 켜지 못하면 던진다. */
+  async watchOpened(
+    openerId: string,
+    press: () => Press | undefined,
+    signal: AbortSignal,
+  ): Promise<OpenedWindows> {
+    return OpenedWindows.watch(
+      await this.connection.whole(signal),
+      openerId,
+      press,
+    );
+  }
+
+  /**
+   * 조작이 연 창을 닫고 창 목록에서 사라질 때까지 기다린다. 이미 닫힌 창이면 그대로 끝난다.
+   * Chromium 은 창이 사라지기 전에 닫기에 답한다. 기다리지 않으면 다음 읽기가 닫히는 창을 읽는다.
+   */
+  async closeChild(id: string): Promise<void> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const signal = AbortSignal.timeout(2000);
+      try {
+        await this.cdp.close(id, signal);
+        while ((await this.cdp.pages(signal)).some((page) => page.id === id))
+          await pause(20, undefined, { signal });
+        return;
+      } catch {
+        // 컴퓨터가 바빠 시간 안에 닫히지 않았다. 남기지 않기로 한 창이라 다시 닫는다
+      }
+    }
+    console.error("조작이 연 창을 닫지 못했다");
   }
 
   session(id: string, signal: AbortSignal) {

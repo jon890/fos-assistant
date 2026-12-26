@@ -70,7 +70,13 @@ public enum ServiceOperation {
     LOGIN_CLEAR("login.clear", "POST", false),
     LOGIN_CLOSE("login.close", "POST", false),
     LOGIN_MARKED("login.marked", "POST", true),
-    COOKIES_CLEAR("cookies.clear", "POST", false);
+    COOKIES_CLEAR("cookies.clear", "POST", false),
+    /** 브라우저가 가장 최근에 받은 파일의 이름과 크기를 묻는다. 받는 중이면 끝나기를 잠깐 기다린다. */
+    FILE_LATEST("file.latest", "POST", true),
+    /** 받은 파일의 한 조각을 읽는다. */
+    FILE_READ("file.read", "POST", true),
+    /** 넘긴 임시 파일을 지운다. */
+    FILE_REMOVE("file.remove", "POST", true);
 
 
     private final String operationName;
