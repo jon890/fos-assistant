@@ -98,6 +98,7 @@ const OPENS_FILE = new Set<Operation>([
 /** 화면을 읽기만 하는 로그인 동작이다. 비서가 누르기 전마다 부르므로 화면을 움직인 일로 적으면 제 대화의 파일도 모르는 파일이 된다. */
 const LOOKS_ONLY = new Set<Operation>([
   "login.read",
+  "login.site-display",
   "login.picture",
   "login.tabs",
   "login.marked",
