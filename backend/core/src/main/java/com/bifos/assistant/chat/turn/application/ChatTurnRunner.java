@@ -224,7 +224,7 @@ public class ChatTurnRunner {
             // 셸·파일 도구가 실행 공간에서 돌면 넣을 파일을 /workspace/ 에 만들게 하고, 혼자 쓰는 에이전트에게는 작업 폴더 읽는 법을 알린다(file-space-read REQ8)
             boolean noWorkFolder = organizeCollections != null || intent instanceof TurnIntent.ProactiveCheck turn && !turn.check().readsWorkFolder();
             String input = workFolder.preamble(conversation, user.id(), routed.agent(), noWorkFolder) + questionInput(context, lead, agentInput.text());
-            // 먼저 살펴보기는 memory_remember 를 받지 않으므로 기억 지침도 싣지 않는다(ADR-080, ADR-20261204 / memory-auto-save)
+            // 먼저 살펴보기는 기억을 저장할 수 있고 지우기만 받지 않는다. 기억 지침은 싣지 않는다
             boolean proactiveCheck = intent instanceof TurnIntent.ProactiveCheck;
             context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent), !fromUnattendedWork);
             // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions). 아침 브리핑은 맡긴다

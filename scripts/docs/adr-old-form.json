@@ -2,12 +2,11 @@
   "ADR-20261015-package-layout.md": "ADR-068 의 최상위 층 순서를 보완한다",
   "ADR-20261116-browser-lock.md": "ADR-20261007 / user-browser 의 중계 위에 잠금을 더하고, ADR-20261111 / connector-handoff 의 넘기기 어휘에 `human_browser` 와 탭 없는 넘기기를 더한다. 쥔 탭, 사람이 쥔 동안의 바로 거절, 10분 풀림은 ADR-20261208 / browser-owner 가 개정한다",
   "ADR-20261201-saved-login.md": "보관, 목록, 기록을 구현했다. 저장을 부르는 카드 로그인과 꺼내는 다시 로그인은 아직 구현하지 않았다. 칸에 값을 넣는 주체는 ADR-20261209 / browser-service 가 개정한다(아직 구현하지 않았다). 값을 넣는 로그인 탭은 ADR-20261210 / browser-single-screen 이 개정한다(아직 구현하지 않았다)",
-  "ADR-20261202-ci-job-selection.md": "ADR-20261012 / ci-path-filter 의 오래 남길 결정을 옮겼다",
+  "ADR-20261202-ci-job-selection.md": "",
   "ADR-20261204-api-contracts.md": "",
-  "ADR-20261204-memory-auto-save.md": "바로 저장, 출처 표시, 비밀값 막기, 바로 지우기를 구현했다. 먼저 살펴보기는 기억을 쓰지 못한다",
   "ADR-20261207-work-tree.md": "",
   "ADR-20261208-browser-owner.md": "주인 판정은 browser-lock PR1, PR2 로 구현했다. ADR-20261116 / browser-lock 의 쥔 탭, 사람이 쥔 동안의 바로 거절, 10분 풀림, ADR-20261205 / browser-turn 의 로그인 5분, \"사람은 줄 밖\", 승인 실행이 차례를 청하지 않는 것을 개정한다. 맡아 둔 자리의 시간(30분 붙잡기)은 ADR-20261210 / browser-single-screen 이 개정하고, 그 부분은 아직 구현하지 않았다",
-  "ADR-20261214-purchase-last-choice.md": "ADR-20261208 / purchase-approval-boundary를 대체한다. 마지막 선택과 금액 안내, 인증 만료 때 한 번만 다시 누르는 조건을 두 경로에 적용한다. ADR-20261128 / agent-browser의 구매 탭 조작 카드, ADR-20261129 / plugin-safety-boundary의 구매 승인과 금액 대조, ADR-20261213 / api-plugins-browser-playbooks의 로그인과 결제 규칙을 부분 대체한다",
+  "ADR-20261214-purchase-last-choice.md": "마지막 선택과 금액 안내, 인증 만료 때 한 번만 다시 누르는 조건을 두 경로에 적용한다. ADR-20261128 / agent-browser의 구매 탭 조작 카드, ADR-20261213 / api-plugins-browser-playbooks의 로그인과 결제 규칙을 부분 대체한다",
   "ADR-20261225-mcp-tool-registry.md": "",
   "ADR-20261226-instructions-in-db.md": "아직 구현하지 않음"
 }
