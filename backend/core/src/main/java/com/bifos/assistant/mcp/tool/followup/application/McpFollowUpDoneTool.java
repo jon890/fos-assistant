@@ -19,7 +19,7 @@ import lombok.RequiredArgsConstructor;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import org.springframework.stereotype.Component;
 
-/** 챙기는 할 일을 끝내는 도구다. 바깥 글을 읽은 대화에서는 끝내지 않고 확인 카드를 띄운다. */
+/** 챙기는 할 일을 끝내는 도구다. 바깥 글을 읽은 대화에서는 사용자가 직접 한 말을 확인할 때만 끝내고, 아니면 확인 카드를 띄운다. */
 @Component
 @RequiredArgsConstructor
 public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
@@ -72,7 +72,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
     public McpToolResult call(McpCaller caller, FollowUpDoneArguments arguments) {
         String ref = arguments.followUp();
         try {
-            FollowUpRight right = rights.rightOf(caller);
+            FollowUpRight right = rights.rightOf(caller, arguments.userSaid());
             String target = ref;
             if (right.only() != null) {
                 // 시작한 할 일 밖은 후보로도 내지 않는다. 고른 하나는 번호로 넘겨 다시 찾을 때 다른 줄이 되지 않게 한다
@@ -113,7 +113,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
 
 
     /**
-     * 바깥 글을 읽은 대화의 사람 메시지 실행이다. 할 일은 바꾸지 않고 그 답 아래에 확인 카드를 남긴다. 할 일을 끝내는 것은 사람이 카드에서 누른
+     * 바깥 글을 읽은 대화의 사람 메시지 실행이고 사용자가 직접 한 말을 확인하지 못했다. 할 일은 바꾸지 않고 그 답 아래에 확인 카드를 남긴다. 이때 할 일을 끝내는 것은 사람이 카드에서 누른
      * 요청뿐이다(follow-up-confirm-card 설계의 「도구 결과」).
      */
     private McpToolResult confirm(McpCaller caller, String ref) {

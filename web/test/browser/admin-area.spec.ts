@@ -12,7 +12,12 @@ import type {
   Page,
   TestInfo,
 } from "../../node_modules/@playwright/test/index.js";
-import { openAccountMenu, openAdminMenu } from "./helpers.ts";
+import {
+  expectAdminPlace,
+  openAccountMenu,
+  openAdminMenu,
+  openAdminScreen,
+} from "./helpers.ts";
 
 /** 설정의 「계정」 묶음에서 「관리자 화면」 을 눌러 관리자 영역으로 들어간다. */
 async function enterAdminArea(page: Page, testInfo: TestInfo): Promise<void> {
@@ -161,25 +166,12 @@ test("관리자 영역은 자기 메뉴 하나만 고르고 사용 화면으로 
     ).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
 
     const menu = await openAdminMenu(page, testInfo);
-    await expect(menu.locator("section > p")).toHaveText([
-      "살펴보기",
-      "비서 설정",
-      "사용자와 자원",
-    ]);
     await expect(menu.getByRole("link")).toHaveText([
       "요약",
       "품질",
-      "사용량과 비용",
-      "에이전트",
-      "모델",
-      "도구",
-      "작업 지식",
-      "공통 지침",
-      "사용자",
-      "외부 서비스 연결",
-      "브라우저",
-      "파일 공간",
-      "서버 비밀값",
+      "비용",
+      "비서",
+      "사용자와 자원",
     ]);
     await expect(
       menu.getByRole("link", { name: "요약", exact: true }),
@@ -196,11 +188,10 @@ test("관리자 영역은 자기 메뉴 하나만 고르고 사용 화면으로 
     await expect(page.getByRole("textbox", { name: "메시지" })).toBeVisible();
   });
 
-  await test.step("하위 화면에서는 그 줄 하나만 골라지고, 일반 실행 상세에서는 ADMIN 역할도 모델과 토큰과 원본 보기를 보지 않는다", async () => {
+  await test.step("하위 화면에서는 그 줄과 탭 하나씩만 골라지고, 일반 실행 상세에서는 ADMIN 역할도 모델과 토큰과 원본 보기를 보지 않는다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await page.goto("/admin/models");
-    let menu = await openAdminMenu(page, testInfo);
-    await expect(menu.locator('[aria-current="page"]')).toHaveText(["모델"]);
+    await expectAdminPlace(page, testInfo, "비서", "모델");
 
     // 실제 실행이 없으면 상세가 실행 기록으로 돌려보내 같은 줄이 골라진다. 가짜 응답으로 상세 주소에 머문다.
     await page.route("**/api/usage/executions/*/tree", (route) =>
@@ -209,10 +200,7 @@ test("관리자 영역은 자기 메뉴 하나만 고르고 사용 화면으로 
     await page.goto("/admin/executions/980");
     await expect(page.getByTestId("execution-tree")).toBeVisible();
     await expect(page).toHaveURL(/\/admin\/executions\/980$/);
-    menu = await openAdminMenu(page, testInfo);
-    await expect(menu.locator('[aria-current="page"]')).toHaveText([
-      "사용량과 비용",
-    ]);
+    await expectAdminPlace(page, testInfo, "비용");
 
     await page.goto("/executions/980");
 
@@ -245,8 +233,8 @@ test("관리자 영역은 자기 메뉴 하나만 고르고 사용 화면으로 
     await page.keyboard.press("Enter");
     const menu = page.getByRole("navigation", { name: "관리자 메뉴" });
     await expect(menu).toBeVisible();
-    await menu.getByRole("link", { name: "모델", exact: true }).click();
-    await expect(page).toHaveURL(/\/admin\/models$/);
+    await menu.getByRole("link", { name: "비서", exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/agents$/);
     await expect(
       page.getByRole("navigation", { name: "관리자 메뉴" }),
     ).toHaveCount(0);
@@ -258,6 +246,113 @@ test("관리자 영역은 자기 메뉴 하나만 고르고 사용 화면으로 
       page.getByRole("navigation", { name: "관리자 메뉴" }),
     ).toHaveCount(0);
   });
+});
+
+/** 관리자 기능마다 메뉴에서 여는 자리와 전부터 쓰던 주소, 그 화면에만 있는 제목이다. */
+const ADMIN_PLACES: readonly {
+  row: string;
+  tab?: string;
+  path: string;
+  heading: string;
+}[] = [
+  { row: "품질", path: "/admin/quality", heading: "품질" },
+  { row: "비용", path: "/admin/usage", heading: "사용량과 비용" },
+  {
+    row: "비서",
+    tab: "에이전트",
+    path: "/admin/agents",
+    heading: "에이전트 등록",
+  },
+  { row: "비서", tab: "모델", path: "/admin/models", heading: "모델" },
+  {
+    row: "비서",
+    tab: "도구",
+    path: "/admin/tools",
+    heading: "화면에 보일 도구",
+  },
+  {
+    row: "비서",
+    tab: "작업 지식",
+    path: "/admin/task-knowledge",
+    heading: "작업 지식",
+  },
+  {
+    row: "비서",
+    tab: "공통 지침",
+    path: "/admin/instructions",
+    heading: "공통 지침",
+  },
+  {
+    row: "사용자와 자원",
+    tab: "사용자",
+    path: "/admin/people",
+    heading: "사용자 관리",
+  },
+  {
+    row: "사용자와 자원",
+    tab: "브라우저",
+    path: "/admin/browsers",
+    heading: "브라우저",
+  },
+  {
+    row: "사용자와 자원",
+    tab: "파일 공간",
+    path: "/admin/workspaces",
+    heading: "파일 공간",
+  },
+  {
+    row: "사용자와 자원",
+    tab: "외부 서비스 연결",
+    path: "/admin/connections",
+    heading: "외부 서비스 연결",
+  },
+  {
+    row: "사용자와 자원",
+    tab: "서버 비밀값",
+    path: "/admin/secrets",
+    heading: "서버 비밀값",
+  },
+  { row: "요약", path: "/admin", heading: "요약" },
+];
+
+test("관리자 기능은 모두 다섯 줄과 그 탭에서 열리고 전에 저장한 주소도 같은 화면과 같은 자리를 연다 @both", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  if (testInfo.project.name === "mobile")
+    await page.setViewportSize({ width: 360, height: 800 });
+  const heading = (name: string) =>
+    page.getByRole("main").getByRole("heading", { name, exact: true });
+
+  await page.goto("/admin");
+  for (const { row, tab, path, heading: name } of ADMIN_PLACES)
+    await test.step(`메뉴에서 ${tab ? `${row} 의 ${tab}` : row}`, async () => {
+      await openAdminScreen(page, testInfo, row, tab);
+      await expect(page).toHaveURL((url) => url.pathname === path);
+      await expect(heading(name)).toBeVisible();
+      await expectAdminPlace(page, testInfo, row, tab);
+    });
+
+  for (const { row, tab, path, heading: name } of [
+    ...ADMIN_PLACES,
+    // 상세 주소도 목록의 자리가 골라진다.
+    {
+      row: "비서",
+      tab: "에이전트",
+      path: "/admin/agents/browser",
+      heading: "브라우저 비서",
+    },
+  ])
+    await test.step(`저장한 주소 ${path}`, async () => {
+      await page.goto(path);
+      await expect(page).toHaveURL((url) => url.pathname === path);
+      await expect(heading(name)).toBeVisible();
+      await expectAdminPlace(page, testInfo, row, tab);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        "탭이 화면을 가로로 넘치게 하지 않는다",
+      ).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+    });
 });
 
 test("관리자 요약, 에이전트, 연결, 모델 화면은 관리자 영역에서만 그 일을 보인다", async ({
