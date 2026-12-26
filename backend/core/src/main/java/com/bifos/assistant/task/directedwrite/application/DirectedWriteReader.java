@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -39,8 +41,18 @@ public class DirectedWriteReader {
     private final TransactionTemplate transactions;
 
 
+    /** 설정을 틀리게 적어 시킨 쓰기가 닫힌 것을 기동 때 알린다. 운영 값이라 주소는 남기지 않는다. */
+    @EventListener(ApplicationReadyEvent.class)
+    public void warnMalformedHosts() {
+        long malformed = ownService.current().malformed();
+        if (malformed > 0) {
+            log.warn("assistant.own-service.hosts 에 호스트 이름이 아닌 값이 {}개 있어 예약 작업의 시킨 쓰기를 열지 않는다. 소문자 호스트 이름만 적고 https://, 포트, 경로, 끝의 점은 뺀다", malformed);
+        }
+    }
+
+
     /**
-     * 그 사용자의 기본 비서에 붙은 도구 가운데 예약 작업에 열어도 된다고 선언한 것이다. 이 서비스의 화면을 막을 수 없으면 사용자가 정한 지시를 믿을 수 없어 비어 있다.
+     * 그 사용자의 기본 비서에 붙은 도구 가운데 예약 작업에 열어도 된다고 선언한 것이다. 이 서비스의 화면을 막을 수 없으면(설정이 비었거나 호스트 이름이 아닌 값이 있음) 사용자가 정한 지시를 믿을 수 없어 비어 있다.
      */
     public List<ScheduledWriteTool> openTools(CurrentUser user) {
         if (!ownService.current().known()) {

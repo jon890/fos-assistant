@@ -79,6 +79,22 @@ class CatalogSiteOwnersTest {
 
 
     @Test
+    @DisplayName("소문자 호스트 이름만 막을 수 있는 화면으로 보고, 비었거나 하나라도 모양이 틀리면 모르는 것으로 본다")
+    void knowsOnlyPlainHosts() {
+        for (String host : List.of("assistant.example", "a-1.assistant.example", "localhost")) {
+            assertThat(new OwnServiceProperties(List.of(" " + host + " ", "")).known()).as(host).isTrue();
+        }
+        assertThat(new OwnServiceProperties(List.of(" ")).known()).isFalse();
+        for (String wrong : List.of("https://assistant.example", "assistant.example:8443", "assistant.example/tasks", "Assistant.example", "assistant.example.",
+            "*.assistant.example", ".assistant.example", "assistant..example", "비서.example")) {
+            OwnServiceProperties properties = new OwnServiceProperties(List.of("other.example", wrong));
+            assertThat(properties.known()).as(wrong).isFalse();
+            assertThat(properties.malformed()).as(wrong).isEqualTo(1);
+        }
+    }
+
+
+    @Test
     @DisplayName("연결 상태가 READY 일 때만 연결됐다고 하고 연결 화면 주소를 준다")
     void carriesConnectionState() {
         ConnectorConnection ready = mock(ConnectorConnection.class);

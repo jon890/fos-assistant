@@ -45,7 +45,7 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * 지시와 열린 도구의 목록만 받은 별도 Hermes 실행에 지시가 시킨 쓰기를 묻는다(docs/features/proactive/scheduled-write-permission/design.md 의 「시킨 쓰기 읽기」).
  *
- * <p>새 session 이라 앞 대화와 메일이 없다. 그 session 의 도구 호출은 서버가 모두 거절하고({@link RunSession#withoutTools}), 도구를 부른 기록이 있으면 답도 버린다.
+ * <p>새 session 이라 앞 대화와 메일이 없다. 서버에 묻는 도구 호출은 모두 거절하고({@link RunSession#withoutTools}), 묻지 않는 도구까지 부른 기록이 있으면 답을 버린다.
  * 판단 줄은 발화의 루트로 적지 않아 그 실행 자신은 쓰지 못한다. 지시와 모델 답은 줄과 로그에 넣지 않는다. 트랜잭션 밖에서 부른다.
  */
 @Slf4j
