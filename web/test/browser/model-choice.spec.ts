@@ -248,7 +248,7 @@ test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭�
     await expect(stop(page, "Extra High")).toHaveCount(0);
     await expect(stop(page, "Pro")).toHaveCount(0);
     await expect(stop(page, "Medium")).toBeChecked();
-    // 줄마다 그 칸의 모델과 effort 를 보인다(ADR-20261119 / tier-model-names). provider 는 그리지 않는다.
+    // 줄마다 그 칸의 모델과 effort 를 보인다. provider 는 그리지 않는다.
     await expect(
       row(page, "INSTANT").getByTestId("model-tier-model"),
     ).toHaveText("example-fast · low");

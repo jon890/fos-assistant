@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** {@code decision_feedback_event.detail} 의 저장 글을 고정한다(ADR-20261015 / memory-maintenance). */
+/** {@code decision_feedback_event.detail} 의 저장 글을 고정한다. */
 class MaintenanceDetailConverterTest {
     private final MaintenanceDetailConverter converter = new MaintenanceDetailConverter();
 
