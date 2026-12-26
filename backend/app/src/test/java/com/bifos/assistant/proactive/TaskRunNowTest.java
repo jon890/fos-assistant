@@ -99,10 +99,9 @@ class TaskRunNowTest extends EventWatchTestSupport {
 
 
     @AfterEach
-    void cleanRuns() throws InterruptedException {
+    void finishRuns() throws InterruptedException {
         answered.countDown();
         awaitIdle();
-        jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", user.id());
     }
 
 
