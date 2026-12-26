@@ -9,8 +9,7 @@ const REPO_ROOT = join(import.meta.dirname, "../../");
 const CONCEPTS =
   "backend/core/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java";
 const APP = "web/src/app";
-const MCP_TOOL_LIST =
-  "backend/core/src/test/resources/mcp/tool-list.json";
+const MCP_TOOL_LIST = "backend/core/src/test/resources/mcp/tool-list.json";
 
 function read(relative: string): string {
   return readFileSync(join(REPO_ROOT, relative), "utf8");

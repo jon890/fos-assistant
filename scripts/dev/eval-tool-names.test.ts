@@ -13,8 +13,7 @@ import { fakePluginDeclarations } from "../../infra/local/local-stack.ts";
 import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
-const MCP_TOOL_LIST =
-  "backend/core/src/test/resources/mcp/tool-list.json";
+const MCP_TOOL_LIST = "backend/core/src/test/resources/mcp/tool-list.json";
 const FOS_CTX = "hermes/plugins/fos-ctx";
 const FORBIDDEN_KEYS = ["noTools", "lastTurnNoTools"];
 

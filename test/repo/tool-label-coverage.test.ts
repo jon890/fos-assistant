@@ -23,8 +23,7 @@ const read = (relative: string) => readFileSync(join(ROOT, relative), "utf8");
 const quoted = (text: string) =>
   [...text.matchAll(/"([^"]+)"/g)].map((match) => match[1]!);
 
-const MCP_TOOL_LIST =
-  "backend/core/src/test/resources/mcp/tool-list.json";
+const MCP_TOOL_LIST = "backend/core/src/test/resources/mcp/tool-list.json";
 const MCP_PREFIX = "mcp__fos_assistant__";
 
 /**
