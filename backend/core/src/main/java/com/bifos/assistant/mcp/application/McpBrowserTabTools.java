@@ -160,6 +160,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 return actPlan.loginInProgress();
             }
+            if (ex.code() == ErrorCode.BROWSER_UNAVAILABLE) {
+                return unavailable();
+            }
             throw ex;
         } catch (RuntimeException ex) {
             return cdpFailure(caller, ex, failed);
@@ -719,6 +722,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(read, tabId, steps, handoff, handoff && paymentHandoff, sheet), actLog, view,
                 cover -> purchase.shown(caller, cover));
         } catch (ApiException ex) {
+            if (ex.code() == ErrorCode.BROWSER_UNAVAILABLE) {
+                // 조작을 보낸 뒤에도 나올 수 있어 어디까지 했는지 화면에서 확인하게 한다
+                return actUnavailable();
+            }
             return ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld(caller, resources.text(BrowserToolText.DONE_NOT_DONE)) : unavailable();
         } catch (RuntimeException ex) {
             log.warn("browser page act tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
@@ -727,9 +734,15 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 tabs.crashed(caller.browserKey(), ex instanceof CrashedTabException crashed ? crashed.tabId() : tabId);
                 return actPlan.crashed(caller, resources.text(BrowserToolText.DONE_ACT_UNFINISHED), true, repeated);
             }
-            return McpToolService.jsonFailure(Map.of("status", "act_unavailable", "message", resources.text(BrowserToolText.ACT_UNAVAILABLE_MESSAGE)),
-                ToolFailureText.alternative("act_unavailable", resources.text(BrowserToolText.ACT_UNAVAILABLE_NEXT)));
+            return actUnavailable();
         }
+    }
+
+
+    /** 조작이 어디까지 됐는지 모르는 실패다. */
+    private Map<String, Object> actUnavailable() {
+        return McpToolService.jsonFailure(Map.of("status", "act_unavailable", "message", resources.text(BrowserToolText.ACT_UNAVAILABLE_MESSAGE)),
+            ToolFailureText.alternative("act_unavailable", resources.text(BrowserToolText.ACT_UNAVAILABLE_NEXT)));
     }
 
 

@@ -152,6 +152,10 @@ public class CardLoginFinish {
             }
             return shown;
         } catch (ApiException ex) {
+            if (ex.code() == ErrorCode.BROWSER_UNAVAILABLE) {
+                // 화면을 볼 수 없는 것이지 로그인을 확인하지 못한 것이 아니다. 잠시 뒤 다시 누르게 그대로 던진다
+                throw ex;
+            }
             log.debug("card login view before finish skipped code={}", ex.code());
             return null;
         }
