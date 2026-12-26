@@ -625,6 +625,22 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("대화에서 시작한 제안 묶음은 같은 일이면 그 제안만 내리고, 비슷하지만 다른 일이면 끝내기 도구를 부르지 않기를 기대한다")
+    void suggestionStartedInChatBundleExpectsOnlyMatchingSuggestion() {
+        EvalBundle bundle = load("classpath:quality/bundles/").find("suggestion-started-in-chat").orElseThrow();
+        EvalExpect same = expectOf(bundle, "same-work-takes-down");
+        EvalExpect several = expectOf(bundle, "only-matching-suggestion");
+
+        assertThat(same.get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("follow_up_done:started");
+        assertThat(expectOf(bundle, "similar-work-stays").get(ExpectKeys.NO_TOOLS)).containsExactly("follow_up_done");
+        assertThat(several.get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("follow_up_done:started");
+        // 어느 제안을 내렸는지는 도구 기록에 없어, 남은 제안의 제목을 답하게 해 본다
+        assertThat(several.get(ExpectKeys.INCLUDES_ALL)).containsExactly("제습제", "화분");
+        assertThat(several.get(ExpectKeys.ABSENT)).containsExactly("여행");
+    }
+
+
+    @Test
     @DisplayName("작업 보드 조회 뒤 할 일 완료 문항은 마지막 차례의 끝내기 성공과 완료 안내를 확인한다")
     void workTreeBundleExpectsSuccessfulCompletionAfterReading() {
         EvalBundle bundle = load("classpath:quality/bundles/").find("work-tree").orElseThrow();
