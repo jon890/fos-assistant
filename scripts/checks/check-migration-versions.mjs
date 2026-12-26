@@ -216,8 +216,9 @@ function problems({ sql: directory, java: javaDirectory, sources }) {
 const NEEDS_DROP =
   /\bDROP\b|\bTRUNCATE\b(?!\s*\()|\bRENAME\b(?!\s+(?:COLUMN|INDEX|KEY)\b)/i;
 
-/** 글자 값과 주석이다. 값을 함께 찾아야 값 안의 `--` 를 주석의 시작으로 보지 않는다. */
-const LITERAL_OR_COMMENT = /'(?:[^'\\]|\\.|'')*'|--.*$/gm;
+/** 글자 값과 주석이다. 함께 찾아야 값 안의 `--` 나 주석 안의 따옴표에 속지 않는다. MySQL 이 실행하는 주석은 남긴다. */
+const LITERAL_OR_COMMENT =
+  /'(?:[^'\\]|\\[\s\S]|'')*'|"(?:[^"\\]|\\[\s\S]|"")*"|\/\*(?!!)[\s\S]*?\*\/|#.*$|--.*$/gm;
 
 /** 글자 값과 주석을 뺀 SQL 에 DROP 권한이 필요한 문장이 있는 평가 DB 의 파일이다. */
 function evalDrops() {
