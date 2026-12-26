@@ -2,7 +2,7 @@
 
 - **status**: `accepted`
 
-**Hermes 의 `delegate_task` 로 맡긴 하위 작업이 끝나면 `fos-ctx` plugin 이 Control Plane 에 알린다. Control Plane 은 결과를 저장하고, 다른 에이전트에게 맡긴 결과와 같은 자동 turn 으로 전한다.**
+**Hermes 의 `delegate_task` 로 맡긴 하위 작업이 끝나면 `fos-ctx` plugin 이 Control Plane 에 알린다. Control Plane 은 결과를 저장하고 자동 turn 으로 대화에 전한다.**
 
 ## 왜
 
@@ -16,9 +16,9 @@ Hermes 는 이때 새 실행이나 사건을 만들지 않는다. 이름을 붙�
 - **결과를 두는 곳**: 하위 에이전트를 등록한 줄(`hermes_session_binding`)이다. 자식 하나가 줄 하나라 새 테이블이 필요 없다.
 - **깨우는 자식**: 대화의 에이전트가 대화 turn 에서 직접 만든 자식이다. 끝을 알리는 plugin 이 등록한 자식만 센다.
 - **모으기**: 끝 소식 뒤 5초를 기다린다. Hermes 가 한 호출의 끝을 잇달아 알리므로 답이 여러 개로 나뉘지 않게 한다.
+- **자동 turn**: 다른 에이전트에게 맡긴 결과와 같은 길과 같은 연속 상한을 쓴다.
 - **모델에게 주는 글**: Control Plane 이 저장한 결과 글이다. Hermes 의 대화 이력에 기대지 않는다.
-- **끝 소식이 없을 때**: 1시간이 지나면 알림 줄만 남긴다.
-- **사용자가 중지한 답의 자식**: 자동 답을 열지 않고 알림 줄만 남긴다. 결과는 사용자가 다음 메시지를 보낼 때 함께 넣는다.
+- **자동 답을 열지 않는 경우**: 끝 소식이 오지 않거나 사용자가 답을 중지했을 때다. 규칙은 [에이전트 팀의 정한 규칙](../features/agent/agent-team/README.md#정한-규칙) 이 갖는다.
 - **끄기**: 다른 위임 결과와 같은 설정(`assistant.delegation-wake.enabled`)을 쓴다.
 
 ## 고르지 않은 방법
@@ -26,8 +26,7 @@ Hermes 는 이때 새 실행이나 사건을 만들지 않는다. 이름을 붙�
 - **Hermes 의 대화를 주기적으로 읽는다**: 대화마다 계속 물어야 하고 성공과 실패를 구분하기 어렵다.
 - **Hermes 가 같은 답 안에서 기다리게 한다**(`gateway_mode: inline`): 사용자가 고르지 않았다.
 - **Hermes 이력의 결과 줄을 믿는다**: hook 이 그 줄보다 먼저 오고, 이름을 붙인 profile 에는 그 줄이 없다.
-- **중지한 답의 결과로도 자동 답을 연다**: 중지는 멈추라는 뜻이라 사용자가 고르지 않았다.
-- **등록만 보고 1시간을 센다**: 끝을 알리지 못하는 옛 plugin 의 위임까지 모두 알림을 남긴다.
+- **등록만 보고 끝 소식의 기한을 센다**: 끝을 알리지 못하는 옛 plugin 의 위임까지 모두 알림을 남긴다.
 
 ## 감수하는 점
 
@@ -42,4 +41,6 @@ Hermes 는 이때 새 실행이나 사건을 만들지 않는다. 이름을 붙�
 - 정한 사람: 사용자
 - 관련 결정: 자동 turn 은 [ADR-040](../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md), 하위 에이전트 등록은 [ADR-037](../../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md) 이 정한다.
 - 관련 문서: [스펙](../features/agent/agent-team/spec.md), [설계](../features/agent/agent-team/design.md), [Hermes 의 위임 동작](../../hermes/docs/contract/delegation.md)
-- 관련 코드: `backend/core/src/main/java/com/bifos/assistant/orchestration/trace/application/NativeDelegationResultSource.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/trace/application/NativeDelegationSweep.java`
+- 관련 코드
+  - 결과 전하기: `backend/core/src/main/java/com/bifos/assistant/orchestration/trace/application/NativeDelegationResultSource.java`
+  - 알림 줄 남기기: `backend/core/src/main/java/com/bifos/assistant/orchestration/trace/application/NativeDelegationSweep.java`

@@ -2,7 +2,7 @@
 
 - **status**: `accepted`
 
-**모델은 `agent_*` 도구로 다른 에이전트에게 일을 맡긴다. 요청자와 부모 실행, 한도는 도구 인자로 받지 않고 서버가 정한다.**
+**모델은 Control Plane 의 도구로 다른 에이전트에게 일을 맡긴다. 요청자와 부모 실행, 한도는 도구 인자로 받지 않고 서버가 정한다.**
 
 ## 왜
 
@@ -12,12 +12,14 @@ MCP 도구 호출에는 제한 시간도 있다(Hermes 기본 300초). 2026-09-2
 
 ## 정한 것
 
-- **하는 일**: 에이전트 목록 보기, 하나 맡기기, 여러 단계로 나눠 맡기기, 상태 보기, 멈추기다. 인자와 응답은 [큰 작업 카드 설계](../features/agent/multi-task-card/design.md) 의 "맡기는 도구" 가 갖는다.
+- **도구가 하는 일**: 에이전트 목록 보기, 하나 맡기기, 여러 단계로 나눠 맡기기, 상태 보기, 멈추기다.
+- **인자와 응답**: [큰 작업 카드 설계](../features/agent/multi-task-card/design.md) 의 "맡기는 도구" 가 갖는다.
 - **받지 않는 인자**: profile, 사용자, 부모와 루트 실행 번호다. 서명으로 찾은 실행에서 서버가 정한다.
 - **서버가 검사하는 것**: 에이전트가 있는지, 요청자가 쓸 수 있는지, 계정의 경계, 동시 실행 한도, Memory 범위다.
-- **한도**: 맡기는 깊이, 한 루트 아래의 동시 수, 서버 전체의 동시 수를 Control Plane 이 센다. Hermes 는 되풀이해 맡기는 것을 막지 않는다. 값은 `application.yml` 의 `assistant.delegation` 에 있다.
+- **한도**: 맡기는 깊이와 동시 수를 Control Plane 이 센다. Hermes 는 되풀이해 맡기는 것을 막지 않는다. 값은 설정 `assistant.delegation` 이 갖는다.
 - **응답**: 실행 번호를 돌려주는 것이 기본이다. 기다림은 서버가 상한을 둔 경우에만 한다.
-- **물을 수 있는 범위**: 부른 실행과 같은 대화다. 대화가 없으면 같은 실행 트리다. turn 마다 루트 실행이 새로 생겨, 트리로 좁히면 앞 turn 에 맡긴 일을 찾지 못한다.
+- **물을 수 있는 범위**: 부른 실행과 같은 대화다. 대화가 없으면 같은 실행 트리다.
+- **트리로 좁히지 않는 까닭**: turn 마다 루트 실행이 새로 생겨, 앞 turn 에 맡긴 일을 찾지 못한다.
 - **범위 밖의 실행**: 남의 실행과 없는 실행에 같은 응답을 준다.
 - **멈추기**: `agent_stop` 에 실행 번호를 주면 그 실행만 멈추고, 그 실행이 다시 맡긴 실행은 계속 돈다.
 - **사용자의 중지**: 대화 turn 을 중지하면 그 turn 이 도는 동안 맡긴 실행도 함께 멈춘다.
@@ -39,4 +41,6 @@ MCP 도구 호출에는 제한 시간도 있다(Hermes 기본 300초). 2026-09-2
 - 관련 결정
   - 누가 불렀는지 찾기: [ADR-031](../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md), [ADR-032](../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md)
   - 결과 전하기: [ADR-040](../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md)
-- 관련 코드: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/`, `backend/core/src/main/java/com/bifos/assistant/orchestration/delegation/`
+- 관련 코드
+  - 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/`
+  - 한도와 권한 판정: `backend/core/src/main/java/com/bifos/assistant/orchestration/delegation/`

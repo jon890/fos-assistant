@@ -101,8 +101,8 @@ node scripts/docs/adr-index.ts
 | [ADR-059](ADR-059-꺼진-사용자는-control-plane-이-요청마다-막고-웹이-세션을-끊는다.md) | 관리자가 끈 사용자는 다음 요청부터 서버가 막는다 | Control Plane 은 웹 토큰을 받을 때마다 그 사용자가 꺼졌는지 보고, 꺼졌으면 401 과 `ACCESS_REVOKED` 로 답한다. | Accepted |
 | [ADR-069](ADR-069-사용자별-동시-실행-한도는-열린-turn-과-도는-실행을-합쳐-사용자-잠금-하나-안에서-센다.md) | 한 사용자가 동시에 돌리는 실행은, 열린 대화와 도는 실행을 한 잠금 안에서 함께 세어 막는다 | Hermes 에 제출하는 실행을 사용자마다 세고, `assistant.user-execution.max-running` 을 넘으면 기다리지 않고 거절한다. | Accepted |
 | [ADR-070](ADR-070-알림은-control-plane-의-notification-테이블이-원장이고-웹은-사용자-단위-sse-로-받는다.md) | 알림은 표에 한 줄로 저장하고, 웹은 사용자 단위 SSE 로 새로 읽으라는 신호만 받는다 | 사용자에게 알릴 일은 원인과 같은 트랜잭션에서 `notification` 표에 남긴다. | Accepted |
-| [ADR-075](ADR-075-자동-turn-이-넘기는-결과는-전달-묶음-한-행과-마지막-시도로-남기고-사용자는-저장된-결과만-다시-전달한다.md) | 자동 turn 이 넘기는 결과는 전달 묶음 한 행과 마지막 시도로 남기고, 사용자는 저장된 결과만 다시 전달한다 | - | Accepted |
-| [ADR-080](ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) | 먼저 살펴보기는 대화 turn 하나로 돌리고, 도구의 경계는 모델이 아니라 Control Plane 이 호출마다 판정한다 | - | Accepted |
+| [ADR-075](ADR-075-자동-turn-이-넘기는-결과는-전달-묶음-한-행과-마지막-시도로-남기고-사용자는-저장된-결과만-다시-전달한다.md) | 자동 turn 이 넘긴 결과는 묶음 한 줄로 남기고, 실패하면 사용자가 저장된 결과만 다시 전달한다 | 자동 turn 이 한 번에 넘긴 결과들과 마지막 시도를 `result_delivery` 한 줄에 적는다. | Accepted |
+| [ADR-080](ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) | 먼저 살펴보기는 대화 turn 하나로 돌리고, 도구의 경계는 모델이 아니라 Control Plane 이 호출마다 판정한다 | 사용자가 묻지 않아도 비서가 살피는 실행은 모두 살펴보기 한 줄과 turn 하나로 기록한다. | Accepted |
 | [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) | 셸과 파일 도구는 사용자별 Docker 실행 공간에서만 돈다 | 에이전트의 셸, 파일, 코드 실행은 Hermes 가 도는 자리가 아니라 따로 띄운 Docker 컨테이너에서만 돈다. | Accepted |
 | [ADR-091](ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md) | 사진과 문서는 사용자별 폴더에 파일로 두고 실행 공간에는 그 사용자의 폴더만 붙인다 | 대화에 올린 사진과 문서는 Control Plane 이 사용자별 폴더에 파일로 저장하고, 에이전트는 그 폴더를 읽기 전용으로 본다. | Accepted |
 | [ADR-092](ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md) | 승인한 실행의 실패는 플러그인이 선언한 코드와 복구 방법만 모델에게 전한다 | 바깥 서비스의 오류를 통째로 넘기지 않는다. | Accepted |
@@ -124,7 +124,7 @@ node scripts/docs/adr-index.ts
 | [ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md) | 구매는 금융 승인의 틀을 함께 쓰되 위험도를 `PURCHASE` 로 나눈다 | 쇼핑과 예매의 구매는 금융 주문의 준비, 승인, 일회용 권한, 결과 판정을 그대로 쓴다. | Accepted |
 | [ADR-20261116 / browser-lock](ADR-20261116-browser-lock.md) | "내 브라우저" 는 에이전트와 사람 가운데 하나만 쓰고, 사람이 쓰는 동안 에이전트의 조작은 거절해 사람에게 화면을 넘긴다 | - | Accepted |
 | [ADR-20261116 / run-steer](ADR-20261116-run-steer.md) | 도는 답에 글을 끼워 넣을 때는 먼저 저장하고, 전달되지 않은 글은 대기열로 되돌린다 | 답이 도는 중 보낸 글을 Hermes `steer` 로 도는 실행에 넣되, 글의 원본은 끝까지 Control Plane 이 갖는다. | Accepted |
-| [ADR-20261117 / native-delegation-wake](ADR-20261117-native-delegation-wake.md) | Hermes 안에서 맡긴 하위 작업의 끝은 plugin 이 알리고 Control Plane 이 다음 답을 연다 | - | Accepted |
+| [ADR-20261117 / native-delegation-wake](ADR-20261117-native-delegation-wake.md) | Hermes 안에서 맡긴 하위 작업의 끝은 plugin 이 알리고 Control Plane 이 다음 답을 연다 | Hermes 의 `delegate_task` 로 맡긴 하위 작업이 끝나면 `fos-ctx` plugin 이 Control Plane 에 알린다. | Accepted |
 | [ADR-20261119 / file-space-put](ADR-20261119-file-space-put.md) | 에이전트는 경로만 넘기고 Control Plane 이 파일을 읽어 "내 파일" 에 넣는다 | 에이전트는 `file_space_put` 에 파일 경로를 적고, Control Plane 이 작업 폴더나 대화 결과물 폴더에서 직접 읽어 요청자의 "내 파일" 에 암호화해 넣는다. | Accepted |
 | [ADR-20261119 / generated-image](ADR-20261119-generated-image.md) | 비서가 만든 그림은 fos-ctx 가 Control Plane 에 올려 대화의 결과물로 만든다 | `image_generate` 가 그림을 만들면 `fos-ctx` 의 결과 hook 이 파일을 읽어 Control Plane 에 올린다. | Accepted |
 | [ADR-20261120 / generated-image-draft](ADR-20261120-generated-image-draft.md) | 만든 그림은 사진 첨부 사본을 만들어 원고에 넣는다 | 모델이 그림 제목을 주면 Control Plane 이 그 그림을 사진 첨부로 한 벌 복사하고, 원고는 그 첨부 번호를 가리킨다. | Accepted |
@@ -151,7 +151,7 @@ node scripts/docs/adr-index.ts
 | [ADR-20261203 / unattended-tools](ADR-20261203-unattended-tools.md) | 사용자가 없을 때 도는 실행은 바깥 서비스를 보기만 하고, 하려던 일은 할 일로 남긴다 | 대화와 같은 도구를 주되 바깥 서비스를 바꾸지 않는다. | Accepted |
 | [ADR-20261203 / work-log](ADR-20261203-work-log.md) | 쓰기와 비밀값 꺼내기는 작업 기록을 먼저 남기고, 남기지 못하면 실행하지 않는다 | 플러그인 쓰기, 화면 조작의 쓰기, 셸 명령, 비밀값 꺼내기는 실행 직전에 `work_log` 에 한 줄을 커밋한다. | Accepted |
 | [ADR-20261204 / agent-boundary](ADR-20261204-agent-boundary.md) | 무엇을 할지는 Hermes 가 정하고 Control Plane 은 할 수 있는 범위를 정한다 | 일을 나누고 맡길 에이전트를 고르는 판단은 Hermes 에서 도는 모델이 한다. | Accepted |
-| [ADR-20261204 / agent-delegate-tools](ADR-20261204-agent-delegate-tools.md) | 다른 에이전트는 Control Plane 의 MCP 도구로 부르고 한도는 서버가 센다 | - | Accepted |
+| [ADR-20261204 / agent-delegate-tools](ADR-20261204-agent-delegate-tools.md) | 다른 에이전트는 Control Plane 의 MCP 도구로 부르고 한도는 서버가 센다 | 모델은 Control Plane 의 도구로 다른 에이전트에게 일을 맡긴다. | Accepted |
 | [ADR-20261204 / api-contracts](ADR-20261204-api-contracts.md) | Control Plane API 는 저장소의 OpenAPI 계약이 원본이고 서버는 API 문서를 내지 않는다 | - | Accepted |
 | [ADR-20261204 / memory-auto-save](ADR-20261204-memory-auto-save.md) | 에이전트가 남기고 지우는 기억은 사람 승인 없이 바로 반영한다 | - | Accepted |
 | [ADR-20261204 / memory-job-runs](ADR-20261204-memory-job-runs.md) | 하루 기억 정리는 collection 마다 그 collection 만 기억 도구로 다루는 버리는 session 에서 돈다 | - | Accepted |
