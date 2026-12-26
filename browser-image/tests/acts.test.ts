@@ -957,6 +957,12 @@ function fakeWindows(
         return 0;
       };
     },
+    watchOpened: async () => ({
+      any: false,
+      sync: async () => {},
+      settle: async () => false,
+      close: async () => {},
+    }),
     session: async () => ({
       page,
       session,
