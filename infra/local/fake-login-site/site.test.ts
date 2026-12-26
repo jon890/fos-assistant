@@ -146,3 +146,11 @@ test("결제 승인 창은 금액과 산 곳, 코드, 확인 단추를 보이고
   respond(state, post("/confirm"), START);
   assert.ok(state.log.includes("POST /confirm"));
 });
+
+test("로그인 창을 보던 중 결제로 바꾸면 승인한 탭이 내역 화면 대신 결제 승인 창으로 간다", () => {
+  const state = fresh(START);
+  set(state, "kind=window");
+  set(state, "kind=pay&approve=1");
+  assert.equal(respond(state, get("/approved"), START).body, "yes");
+  assert.equal(respond(state, get("/enter"), START).location, "/login");
+});

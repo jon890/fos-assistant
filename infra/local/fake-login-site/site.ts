@@ -251,7 +251,8 @@ export function respond(state: State, request: Request, now: number): Reply {
         "아직 앱 인증이 확인되지 않았습니다. 앱에서 인증한 뒤 확인을 눌러 주세요.",
       );
     case "/enter": {
-      if (!state.approved) return go("/login");
+      // 로그인 창이던 탭이 결제 승인 창으로 바뀐다. 카드가 이미 코드를 보인 뒤라 확인을 누르기 가장 쉬운 때다
+      if (!state.approved || state.kind === "pay") return go("/login");
       const session = crypto.randomUUID();
       state.sessions.add(session);
       return go("/my", session);
