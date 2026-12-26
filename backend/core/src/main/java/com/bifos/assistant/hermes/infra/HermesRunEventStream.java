@@ -382,10 +382,8 @@ public class HermesRunEventStream {
             JsonNode value = node.get(key);
             if (value != null && value.isString()) {
                 String name = value.stringValue();
-                for (String tool : WithheldToolContent.CONTENT_DRAFT_TOOLS) {
-                    if (name.equals(tool) || name.endsWith("__" + tool)) {
-                        return true;
-                    }
+                if (WithheldToolContent.contentDraft(name)) {
+                    return true;
                 }
             }
         }
