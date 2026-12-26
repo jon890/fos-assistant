@@ -18,9 +18,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,20 +37,6 @@ class WakeMemoryContractTest extends ProactiveTestSupport {
 
     @Autowired
     MemoryService memories;
-
-    private final List<Long> createdAgents = new ArrayList<>();
-    private final List<Long> createdUsers = new ArrayList<>();
-
-
-    @AfterEach
-    void removeMemory() {
-        for (Long userId : createdUsers) {
-            jdbc.update("DELETE FROM memory_revision WHERE memory_id IN (SELECT id FROM memory WHERE owner_user_id = ?)", userId);
-            jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", userId);
-        }
-        createdAgents.clear();
-        createdUsers.clear();
-    }
 
 
     @Test
@@ -203,14 +187,12 @@ class WakeMemoryContractTest extends ProactiveTestSupport {
 
     private CurrentUser user() {
         CurrentUser user = newUser();
-        createdUsers.add(user.id());
         return user;
     }
 
 
     private Agent agent(CurrentUser user) {
         Agent agent = newAgent(user);
-        createdAgents.add(agent.id());
         return agent;
     }
 

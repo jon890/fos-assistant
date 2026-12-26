@@ -39,7 +39,6 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -92,19 +91,6 @@ class WakeRunContractTest extends ProactiveTestSupport {
 
     @Autowired
     ApplicationEventPublisher events;
-
-    private final List<Long> scheduledUsers = new ArrayList<>();
-
-
-    @AfterEach
-    void removeSchedules() {
-        for (Long userId : scheduledUsers) {
-            jdbc.update("DELETE FROM notification WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", userId);
-            jdbc.update("DELETE FROM task WHERE owner_user_id = ?", userId);
-        }
-        scheduledUsers.clear();
-    }
 
 
     @Test
@@ -215,7 +201,6 @@ class WakeRunContractTest extends ProactiveTestSupport {
 
     private CurrentUser scheduledUser() {
         CurrentUser user = newUser();
-        scheduledUsers.add(user.id());
         return user;
     }
 
