@@ -3,11 +3,9 @@ package com.bifos.assistant.shared.net;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -26,8 +24,9 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class LinkPageParts {
+    private static final String TWITTER_NAME = "twitter:image";
     /** 대표 사진 meta 의 이름이다. 앞의 것이 먼저다. */
-    private static final List<String> PREVIEW_NAMES = List.of("og:image", "og:image:secure_url", "twitter:image");
+    private static final List<String> PREVIEW_NAMES = List.of("og:image", "og:image:secure_url", TWITTER_NAME);
     /**
      * meta 태그 하나의 길이 상한이다. 정규식으로 태그를 찾지 않는다. 닫히지 않는 {@code <meta} 가 많은 페이지에서 정규식이 입력 길이의 제곱으로
      * 느려지고, 제한 시간이 지나도 {@code Matcher} 는 인터럽트를 보지 않아 받기 스레드를 붙잡는다.
@@ -226,14 +225,23 @@ public final class LinkPageParts {
     /**
      * 페이지 글에서 사진 주소의 후보를 볼 차례대로 찾는다. 대표 사진 meta 다음에 상품 정보(JSON-LD {@code Product})의 사진이다.
      *
-     * <p>meta 이름마다 첫 값 하나와 상품 사진 하나만 고르므로 후보는 많아야 넷이다. 같은 글은 한 번만 넣고, 없으면 빈 목록이다.
+     * <p>meta 이름마다 첫 값 하나와 상품 사진 하나만 고르므로 후보는 많아야 넷이다. 같은 글은 앞의 자리로 한 번만 넣고, 없으면 빈 목록이다.
      */
-    public static List<String> previewImages(String html) {
+    public static List<PreviewImage> previewImages(String html) {
         Map<String, String> found = previewMetas(html);
-        Set<String> images = new LinkedHashSet<>();
-        PREVIEW_NAMES.stream().map(found::get).filter(Objects::nonNull).forEach(images::add);
-        productImage(html).ifPresent(images::add);
-        return List.copyOf(images);
+        Map<String, PreviewSource> images = new LinkedHashMap<>();
+        for (String name : PREVIEW_NAMES) {
+            if (found.containsKey(name)) {
+                images.putIfAbsent(found.get(name), TWITTER_NAME.equals(name) ? PreviewSource.TWITTER : PreviewSource.OG);
+            }
+        }
+        productImage(html).ifPresent(image -> images.putIfAbsent(image, PreviewSource.JSON_LD));
+        return images.entrySet().stream().map(entry -> new PreviewImage(entry.getValue(), entry.getKey())).toList();
+    }
+
+
+    /** 페이지 글에 적힌 사진 후보 하나다. {@code address} 는 상대 주소일 수 있다. */
+    public record PreviewImage(PreviewSource source, String address) {
     }
 
 

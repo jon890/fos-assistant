@@ -3,6 +3,7 @@ package com.bifos.assistant.chat.artifact.infra;
 import com.bifos.assistant.shared.net.PinnedRequest;
 import com.bifos.assistant.shared.net.PinnedResponse;
 import com.bifos.assistant.shared.net.PinnedSocketTransport;
+import com.bifos.assistant.shared.net.PreviewSource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -55,6 +56,7 @@ class LinkImageFetcherTest {
 
         assertThat(image.contentType()).isEqualTo("image/png");
         assertThat(image.bytes()).isEqualTo(PNG);
+        assertThat(image.preview()).as("페이지에서 고른 사진이 아니다").isNull();
         assertThat(headers.getFirst()).containsKeys("Accept", "User-Agent").containsEntry("Accept-Encoding", "identity");
         assertThat(headers.getFirst()).doesNotContainKeys("Cookie", "Authorization");
     }
@@ -77,7 +79,7 @@ class LinkImageFetcherTest {
             assertThat(fetcher.fetch(URI.create("https://shop.example.com/" + page)).bytes()).isEqualTo(JPEG);
         }
         requested.clear();
-        fetcher.fetch(URI.create("https://shop.example.com/d"));
+        assertThat(fetcher.fetch(URI.create("https://shop.example.com/d")).preview()).isEqualTo(PreviewSource.OG);
         assertThat(requested).containsExactly("shop.example.com/d", "shop.example.com/rel/q.jpg");
     }
 
@@ -89,19 +91,23 @@ class LinkImageFetcherTest {
         image("https://img.example.com/big.png", "image/png", big(64));
         image("https://img.example.com/tw.jpg", "image/jpeg", JPEG);
         image("https://shop.example.com/goods/ld.png", "image/png", PNG);
-        String product = productJson("ld.png");
-        html("https://shop.example.com/goods/type", metas("https://img.example.com/not-image", "https://img.example.com/tw.jpg") + product);
-        html("https://shop.example.com/goods/size", metas("https://img.example.com/big.png", "https://img.example.com/missing.png") + product);
+        String productInfo = productJson("ld.png");
+        html("https://shop.example.com/goods/type", metas("https://img.example.com/not-image", "https://img.example.com/tw.jpg") + productInfo);
+        html("https://shop.example.com/goods/size", metas("https://img.example.com/big.png", "https://img.example.com/missing.png") + productInfo);
         LinkImageFetcher fetcher = new LinkImageFetcher(
             new LinkImageProperties(Duration.ofSeconds(3), Duration.ofSeconds(5), Duration.ofSeconds(2), 5, 2_097_152, 32, 65_536, List.of(), List.of(), true),
             this::resolve,
             (address, host, request, c) -> respond(host, request));
 
-        assertThat(fetcher.fetch(URI.create("https://shop.example.com/goods/type")).bytes()).isEqualTo(JPEG);
+        LinkImage second = fetcher.fetch(URI.create("https://shop.example.com/goods/type"));
+        assertThat(second.bytes()).isEqualTo(JPEG);
+        assertThat(second.preview()).isEqualTo(PreviewSource.TWITTER);
         assertThat(requested).containsExactly("shop.example.com/goods/type", "img.example.com/not-image", "img.example.com/tw.jpg");
 
         requested.clear();
-        assertThat(fetcher.fetch(URI.create("https://shop.example.com/goods/size")).bytes()).as("상대 주소의 상품 사진").isEqualTo(PNG);
+        LinkImage product = fetcher.fetch(URI.create("https://shop.example.com/goods/size"));
+        assertThat(product.bytes()).as("상대 주소의 상품 사진").isEqualTo(PNG);
+        assertThat(product.preview()).isEqualTo(PreviewSource.JSON_LD);
         assertThat(requested).containsExactly("shop.example.com/goods/size", "img.example.com/big.png", "img.example.com/missing.png",
             "shop.example.com/goods/ld.png");
     }
