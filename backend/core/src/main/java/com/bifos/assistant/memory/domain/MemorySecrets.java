@@ -5,6 +5,7 @@ import java.time.Month;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -40,8 +41,9 @@ public final class MemorySecrets {
     /** 연월일이다. 연도는 1900년대와 2000년대의 네 자리이고 구분은 `2026-12-26`, `2026.12.26`, `2026. 12. 26` 처럼 한 가지다. */
     private static final String DAY = "(?:19|20)\\d{2}(?:-\\d{1,2}-|\\.\\d{1,2}\\.|\\. \\d{1,2}\\. )\\d{1,2}(?!\\d)";
     private static final String RANGE = "\\s{1,3}-\\s{1,3}";
-    /** 초다. 뒤에 다른 숫자가 이어지면 번호의 앞자리일 수 있어 초로 보지 않는다. 기간의 다음 날짜는 이어져도 된다. */
-    private static final String SECOND = ":[0-5]\\d(?:(?=" + RANGE + DAY + ")|(?!(?:" + JOINER.pattern() + ")\\d))";
+    /** 초다. 뒤에 다른 숫자가 이어지면 번호의 앞자리일 수 있어 초로 보지 않는다. 기간의 다음 날짜나 전화번호만 이어지는 것은 된다. */
+    private static final String SECOND = ":[0-5]\\d(?:(?=" + RANGE + DAY + ")|(?=(?:(?:" + JOINER.pattern() + ")" + PHONE.pattern() + "){1,3}(?!(?:"
+        + JOINER.pattern() + ")?\\d))|(?!(?:" + JOINER.pattern() + ")\\d))";
     /** 날짜 뒤의 시각이다. `2026. 12. 26. 10:30` 처럼 날짜가 점으로 끝나도 잇는다. */
     private static final String TIME = "\\.?\\s{1,3}(?:[01]?\\d|2[0-3]):[0-5]\\d(?:" + SECOND + ")?(?!\\d)";
     /** 날짜 하나나 띄어 쓴 하이픈으로 두 날짜를 이은 기간. 앞뒤에 하이픈이나 점으로 다른 숫자가 이어지면 번호의 일부일 수 있어 날짜로 보지 않는다. */
@@ -96,9 +98,32 @@ public final class MemorySecrets {
 
     /**
      * 비밀값 자리를 {@link #REDACTED} 로 바꾼 글을 낸다. 하루 정리의 코드 단계가 이미 저장된 비밀값을 지운다(스펙 DECISION53). 글은 NFKC 로 바꾼 꼴로 낸다.
-     * 비밀번호는 값만, 번호는 이어진 숫자 덩어리를 통째로 바꾸되 앞뒤에 붙은 날짜와 시각은 남긴다. null 은 null 이다.
+     * 비밀번호는 값만, 번호는 이어진 숫자 덩어리를 통째로 바꾸되 앞뒤에 붙은 날짜와 시각은 남긴다. 남긴 날짜 때문에 다시 비밀값으로 걸리면 {@link #redactWithDates} 의 글을
+     * 낸다. null 은 null 이다.
      */
     public static String redact(String text) {
+        String redacted = redact(text, true);
+        return present(redacted) ? redactWithDates(text) : redacted;
+    }
+
+
+    /**
+     * {@link #redact} 와 같되, 계좌 번호로 의심한 자리는 날짜와 시각까지 바꾼다. 칸마다 지운 글을 이어 보면 남긴 날짜와 다른 칸의 번호가 함께 걸릴 수 있어, 그때 문서를 통째로
+     * 지우지 않게 쓴다.
+     */
+    public static String redactWithDates(String text) {
+        String redacted = redact(text, false);
+        // 번호가 짧은 글로 바뀌면 뒤의 번호가 은행 이름에 가까워져 다시 걸릴 수 있다. 더 바뀌지 않을 때까지 지운다
+        String again = redact(redacted, false);
+        while (!Objects.equals(redacted, again)) {
+            redacted = again;
+            again = redact(redacted, false);
+        }
+        return redacted;
+    }
+
+
+    private static String redact(String text, boolean keepDates) {
         if (text == null) {
             return null;
         }
@@ -119,10 +144,13 @@ public final class MemorySecrets {
             }
         }
         List<MatchResult> dates = dates(normalized);
-        List<List<MatchResult>> secrets = new ArrayList<>(accountRuns(normalized, dates));
-        numberRuns(normalized, dates).stream().filter(MemorySecrets::cardOrResident).forEach(secrets::add);
-        for (List<MatchResult> run : secrets) {
-            List<MatchResult> secret = withoutEdgeDates(run, dates);
+        List<List<MatchResult>> numbers = new ArrayList<>(accountRuns(normalized, dates));
+        numberRuns(normalized, dates).stream().filter(MemorySecrets::cardOrResident).forEach(numbers::add);
+        // 날짜까지 지울 때는 시각의 쌍점을 남긴다. 글이 많이 줄면 뒤의 번호가 은행 이름에 가까워져 다시 걸린다
+        List<List<MatchResult>> secrets = keepDates ? numbers.stream().map(run -> withoutEdgeDates(run, dates)).toList()
+            : numberRuns(normalized, List.of()).stream()
+                .filter(run -> suspectedAccount(normalized, run) || numbers.stream().anyMatch(number -> overlaps(run, number))).toList();
+        for (List<MatchResult> secret : secrets) {
             spans.add(new int[] {secret.getFirst().start(), secret.getLast().end()});
         }
         if (spans.isEmpty()) {
@@ -250,7 +278,7 @@ public final class MemorySecrets {
      * 번호가 있으면 그 덩어리를 내고, 날짜만 있으면 어느 번호가 계좌인지 알 수 없어 글 속 번호를 모두 낸다.
      */
     private static List<List<MatchResult>> accountRuns(String text, List<MatchResult> dates) {
-        List<List<MatchResult>> suspects = numberRuns(text, List.of()).stream().filter(run -> suspectedAccount(text, run)).toList();
+        List<List<MatchResult>> suspects = suspects(text);
         if (suspects.isEmpty()) {
             return List.of();
         }
@@ -259,6 +287,12 @@ public final class MemorySecrets {
             return numbers;
         }
         return numbers.stream().filter(number -> suspects.stream().anyMatch(suspect -> overlaps(suspect, number))).toList();
+    }
+
+
+    /** 날짜의 숫자까지 세어 계좌 번호로 의심한 덩어리다. */
+    private static List<List<MatchResult>> suspects(String text) {
+        return numberRuns(text, List.of()).stream().filter(run -> suspectedAccount(text, run)).toList();
     }
 
 

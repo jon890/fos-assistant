@@ -178,13 +178,18 @@ public class MemoryOrganizing {
 
 
     /**
-     * 비밀값 자리를 지운다. 남은 내용이 없거나, 칸마다 지운 뒤에도 칸을 이어 본 검사에 비밀값이 걸리면(제목 "비밀번호", 본문이 값만인 줄) 줄을 지운다. 남으면 지운 글로 고치고
+     * 비밀값 자리를 지운다. 칸을 이어 본 검사에 남긴 날짜가 걸리면 날짜까지 지운다. 남은 내용이 없거나, 칸마다 지운 뒤에도 칸을 이어 본 검사에 비밀값이 걸리면(제목 "비밀번호", 본문이 값만인 줄) 줄을 지운다. 남으면 지운 글로 고치고
      * 모든 버전의 값을 지운 뒤 {@code CLEANUP} 표시를 더한다.
      */
     private void scrub(Memory row, Instant at) {
         String title = MemorySecrets.redact(row.title());
         String content = MemorySecrets.redact(row.content());
         String summary = MemorySecrets.redact(row.summary());
+        if (MemorySecrets.present(title, content, summary)) {
+            title = MemorySecrets.redactWithDates(row.title());
+            content = MemorySecrets.redactWithDates(row.content());
+            summary = MemorySecrets.redactWithDates(row.summary());
+        }
         if (MemorySecrets.present(title, content, summary)
             || MemorySecrets.nothingLeft(title) && MemorySecrets.nothingLeft(content) && MemorySecrets.nothingLeft(summary)) {
             revisionWriter.erase(row, at, SECRET);

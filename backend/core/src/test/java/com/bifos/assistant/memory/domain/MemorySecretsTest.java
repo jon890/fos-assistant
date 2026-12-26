@@ -141,7 +141,8 @@ class MemorySecretsTest {
         "123456-78-901234 국민은행 2026-12-26 10:30",
         "토스뱅크 2026-12-26 10:02 1000-1234-5678",
         "신한은행 2026-12-26 10:30에 110-02-1234567",
-        "은행 2026-12-26 10:30:12 34 901234"})
+        "은행 2026-12-26 10:30:12 34 901234",
+        "은행 2026-12-26 10:30:15 010-1234-5678 901234"})
     @DisplayName("은행 이름 가까이에 날짜와 시각이 있고 글 어디든 계좌번호가 남으면 잇는 글자와 순서에 관계없이 막고 번호를 지운다")
     void detectsAccountsApartFromDates(String text) {
         assertThat(MemorySecrets.present(text)).isTrue();
@@ -152,7 +153,9 @@ class MemorySecretsTest {
     @ParameterizedTest(name = "「{0}」 는 계좌번호가 아니다")
     @ValueSource(strings = {
         "우체국 2026-12-26 10:30 방문, 문의 010-1234-5678",
-        "우체국 2026-12-26 10:30 02-123-4567 010-1234-5678"})
+        "우체국 2026-12-26 10:30 02-123-4567 010-1234-5678",
+        "우체국 2026-12-26 10:30:15 010-1234-5678",
+        "우체국 2026-12-26 10:30:15 02-123-4567 010-1234-5678"})
     @DisplayName("은행 이름 가까이의 날짜와 시각 밖에 전화번호만 있으면 막지 않는다")
     void ignoresPhonesApartFromDates(String text) {
         assertThat(MemorySecrets.present(text)).isFalse();
@@ -165,6 +168,17 @@ class MemorySecretsTest {
         assertThat(MemorySecrets.redact("국민은행 123456-78-901234 2026-12-26 10:30 개설, 도서관 회원번호 1234567890"))
             .doesNotContain("901234")
             .contains("회원번호 1234567890");
+    }
+
+
+    @ParameterizedTest(name = "{0} → {1}")
+    @CsvSource(delimiter = '|', value = {
+        "국민은행 123456-78-901234 2026-12-26 10:30 개설, 도서관 회원번호 1234567890 | 국민은행 [지움]:[지움] 개설, 도서관 회원번호 1234567890",
+        "우체국 2026-12-26 10:30 123456-78-901234, 회원번호 1234567890 | 우체국 [지움]:[지움], 회원번호 [지움]"})
+    @DisplayName("계좌번호를 지운 글에 날짜와 회원번호가 남으면 다시 비밀값으로 걸리지 않게 날짜까지 지우고, 은행 이름에 가까워진 번호도 지운다")
+    void redactedTextIsNoLongerSecret(String text, String redacted) {
+        assertThat(MemorySecrets.redact(text)).isEqualTo(redacted);
+        assertThat(MemorySecrets.present(redacted)).isFalse();
     }
 
 
