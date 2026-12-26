@@ -113,18 +113,23 @@ interface Turn {
   conversation: string | null;
   from: number;
   to: number;
+  /** 아직 끝나지 않은 조작의 수다. 있으면 to 와 상관없이 지금도 조작하는 중이다. */
+  running: number;
 }
 
 /** 받은 파일을 찾고, 조각으로 넘기고, 지운다. */
 export class ReceivedFiles {
   private readonly directory: string;
   private readonly clock: () => number;
+  /** 이 서비스가 뜬 때다. 그 전의 조작은 알 수 없다. */
+  private readonly born: number;
   private actedAt = 0;
   private readonly turns: Turn[] = [];
 
   constructor(directory = filesDirectory(), clock: () => number = Date.now) {
     this.directory = directory;
     this.clock = clock;
+    this.born = clock();
   }
 
   /**
@@ -154,31 +159,42 @@ export class ReceivedFiles {
         .filter((turn) => turn.to >= now - KEEP_MS)
         .map((turn) => turn.conversation),
     );
-    this.turned(recent.size === 1 ? [...recent][0] : null, now);
+    this.turned(recent.size === 1 ? [...recent][0] : null, now)();
   }
 
   private turned(conversation: string | null, now: number): () => void {
     let turn = this.turns.at(-1);
-    if (turn?.conversation === conversation) turn.to = now;
-    else {
-      turn = { conversation, from: now, to: now };
+    if (turn?.conversation !== conversation) {
+      turn = { conversation, from: now, to: now, running: 0 };
       this.turns.push(turn);
       if (this.turns.length > KEEP_TURNS) this.turns.shift();
     }
     const held = turn;
-    return () => void (held.to = this.clock());
+    held.to = now;
+    held.running++;
+    return () => {
+      held.running--;
+      held.to = this.clock();
+    };
   }
 
   /**
-   * 그때 받기 시작한 파일이 어느 대화의 것인가. 그 직전에 조작한 대화다.
-   * 누른 뒤 늦게 시작하는 내려받기가 있어, FRESH_MS 안에 다른 대화도 조작했으면 가릴 수 없어 null 이다.
+   * 그때 받기 시작한 파일이 어느 대화의 것인가. 그 직전까지 조작한 대화다.
+   * 누른 뒤 늦게 시작하는 내려받기가 있어, FRESH_MS 안에 여러 대화가 조작했거나 조작하는 중이었으면 가릴 수 없어 null 이다.
+   * 서비스가 뜬 지 FRESH_MS 가 지나지 않았을 때도 뜨기 전에 누가 조작했는지 몰라 null 이다.
    */
   private ownerAt(started: number): string | null {
-    let index = this.turns.findLastIndex((turn) => turn.from <= started);
-    const owner = this.turns[index]?.conversation ?? null;
-    while (--index >= 0 && this.turns[index].to >= started - FRESH_MS)
-      if (this.turns[index].conversation !== owner) return null;
-    return owner;
+    if (started < this.born + FRESH_MS) return null;
+    let last: Turn | undefined;
+    const near = new Set<string | null>();
+    // 먼저 시작한 조작이 나중에 끝날 수 있어 시작한 순서가 아니라 끝난 때로 고른다
+    const end = (turn: Turn) => (turn.running > 0 ? Infinity : turn.to);
+    for (const turn of this.turns) {
+      if (turn.from > started) break;
+      if (end(turn) >= started - FRESH_MS) near.add(turn.conversation);
+      if (!last || end(turn) >= end(last)) last = turn;
+    }
+    return near.size > 1 ? null : (last?.conversation ?? null);
   }
 
   /** 새것부터 준다. started 는 아직 쓰는 중인 파일마다 받기 시작한 때다. */

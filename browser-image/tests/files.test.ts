@@ -56,8 +56,10 @@ function folder(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), "fos-files-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   // 방금 쓴 파일은 아직 쓰는 중으로 보므로 시계를 조금 앞세운다
-  let ahead = QUIET_MS + 100;
+  // 서비스는 앞선 조작을 모르는 동안이 지나도록 일찍 뜬 것으로 둔다
+  let ahead = -FRESH_MS - 1_000;
   const files = new ReceivedFiles(directory, () => Date.now() + ahead);
+  ahead = QUIET_MS + 100;
   const signal = new AbortController().signal;
   // 앞세운 시계로 적으면 바로 뒤에 넣은 파일보다 늦은 조작이 되므로 조작한 때는 지금 시각으로 적는다
   const act = (conversation?: string) => {
@@ -284,6 +286,80 @@ test("앞 대화의 조작에서 30초가 지났으면 뒤에 조작한 대화�
   assert.equal((await latest(CONVERSATION)).file, null);
 });
 
+/** 가짜 시계의 시각으로 조작하고, 파일은 지금 시각에 생긴다. at 은 지금으로부터 몇 밀리초인지다. */
+function clocked(t: TestContext, born: number) {
+  const directory = mkdtempSync(join(tmpdir(), "fos-files-clocked-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const base = Date.now();
+  let now = base + born;
+  const files = new ReceivedFiles(directory, () => now);
+  return {
+    act: (conversation: string, at: number) => {
+      now = base + at;
+      const finished = files.acted(conversation);
+      return (end: number) => {
+        now = base + end;
+        finished();
+      };
+    },
+    put: () => writeFileSync(join(directory, "문서.pdf"), "%PDF-1.4"),
+    owners: async () => {
+      now = Date.now() + QUIET_MS + 100;
+      const found: string[] = [];
+      for (const conversation of [CONVERSATION, OTHER]) {
+        const { file } = (await files.run(
+          "file.latest",
+          { conversation },
+          new AbortController().signal,
+          0,
+        )) as unknown as Latest;
+        if (file) found.push(conversation);
+      }
+      return found;
+    },
+  };
+}
+
+test("앞 대화가 내려받기를 누른 뒤 서비스만 다시 뜨고 다른 대화가 조작했으면, 뜬 지 30초 안에 시작한 파일은 어느 대화에도 주지 않는다", async (t) => {
+  for (const [born, expected] of [
+    [-FRESH_MS + 5_000, []],
+    [-FRESH_MS - 5_000, [OTHER]],
+  ] as const) {
+    // 앞 대화의 조작은 다시 뜨기 전의 일이라 이 서비스에 기록이 없다
+    const { act, put, owners } = clocked(t, born);
+    act(OTHER, -2_000)(-1_000);
+    put();
+    assert.deepEqual(await owners(), expected, `뜬 때 ${born}`);
+  }
+});
+
+test("30초를 넘는 조작이 도는 중에 다른 대화가 조작했으면, 겹치는 동안과 그 뒤 30초에 시작한 파일은 어느 대화에도 주지 않는다", async (t) => {
+  // 앞 대화의 긴 조작이 끝난 때(null 은 아직 도는 중)와 그사이 다른 대화가 조작한 때다
+  for (const [ended, other, expected] of [
+    [null, -10_000, []],
+    [-15_000, -20_000, []],
+    // 겹침이 끝난 지 30초가 지났으면 더 늦게까지 조작한 대화의 것이다
+    [null, -60_000, [CONVERSATION]],
+    [-FRESH_MS - 5_000, -60_000, [CONVERSATION]],
+  ] as const) {
+    const { act, put, owners } = clocked(t, -200_000);
+    const long = act(CONVERSATION, -100_000);
+    act(OTHER, other)(other + 1_000);
+    if (ended !== null) long(ended);
+    put();
+    assert.deepEqual(await owners(), expected, `${ended}, ${other}`);
+  }
+});
+
+test("한 대화의 조작 둘이 겹쳐 하나가 먼저 끝나도 남은 조작은 도는 중으로 본다", async (t) => {
+  const { act, put, owners } = clocked(t, -200_000);
+  act(CONVERSATION, -100_000);
+  act(CONVERSATION, -90_000)(-80_000);
+  act(OTHER, -20_000)(-19_000);
+  put();
+  assert.deepEqual(await owners(), []);
+});
+
 test("서비스만 다시 떠 조작 기록이 없거나 대화를 모르는 조작이 받은 파일은 어느 대화에도 주지 않는다", async (t) => {
   const { directory, act, latest, put, later } = folder(t);
   put("앞서 받은 문서.pdf", "%PDF-1.4");
@@ -442,6 +518,8 @@ test("실제 Chromium 에서 받은 파일", live, async (t) => {
        <script>const pen = paper.getContext("2d"); pen.font = "40px sans-serif"; pen.fillText("문서 그림", 20, 80);</script>`,
   );
   browser.pages.set("/inner", "<title>안쪽</title><h1>안쪽 문서</h1>");
+  // 서비스는 뜬 지 30초 안에 시작한 내려받기를 누구의 것인지 모르는 파일로 둔다
+  await pause(FRESH_MS);
 
   const read = async (label: string) => {
     const answer = await browser.call("screen.read", RULES);
