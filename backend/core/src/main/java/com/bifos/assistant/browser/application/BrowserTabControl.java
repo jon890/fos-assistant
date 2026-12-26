@@ -329,14 +329,9 @@ public class BrowserTabControl {
         if (latest.isEmpty() || BrowserScreenReplies.inUse(latest.get(), screen)) {
             return new ScreenRead(screen.tabId(), PageRead.failed(PageReadStatus.UNKNOWN_TAB), null);
         }
-        PageRead read = BrowserScreenReplies.page(screen);
+        ScreenRead read = BrowserScreenReplies.read(screen);
         browsers.touch(browserKey.userId());
-        JsonNode page = screen.page();
-        // 뒤따르는 조작이 같은 문서인지 서비스에 알릴 주소와 문서가 열린 시각이다. 읽기 식이 준 값 그대로다
-        return read.status() != PageReadStatus.OK ? new ScreenRead(screen.tabId(), read, null)
-            : page == null ? new ScreenRead(screen.tabId(), read, null).with(screen.dialogs())
-                : new ScreenRead(screen.tabId(), read, null, page.path("url").asString(""), page.path("document").asString(""), page.get("login_context"), screen.dialogs(),
-                    PageReadScript.rest(page));
+        return read;
     }
 
 
