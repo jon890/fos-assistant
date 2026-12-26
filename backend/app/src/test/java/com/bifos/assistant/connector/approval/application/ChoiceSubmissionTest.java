@@ -1746,7 +1746,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         click(order("컵", 2000, 18900, false), false);
         var since = flow().orderSince();
         assertThat(continuations.of(subtaskId).orElseThrow().input())
-            .contains("+09:00부터", since.atZone(ZoneId.of("Asia/Seoul")).toLocalDateTime().truncatedTo(ChronoUnit.SECONDS).toString())
+            .contains("+09:00에 보낸 결제", since.atZone(ZoneId.of("Asia/Seoul")).toLocalDateTime().truncatedTo(ChronoUnit.SECONDS).toString())
             .doesNotContain(since.toString());
     }
 
