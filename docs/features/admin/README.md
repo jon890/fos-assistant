@@ -7,7 +7,7 @@
 | 기능 | 상태 | 스펙과 설계 |
 | --- | --- | --- |
 | [관리자 영역](admin-area/README.md) | 일부 구현 | [스펙](admin-area/spec.md), [설계](admin-area/design.md) |
-| [어드민과 평가를 비서에서 떼어 낸 서비스](admin-eval-service/README.md) | 설계까지 | [스펙](admin-eval-service/spec.md), [설계](admin-eval-service/design.md) |
+| [어드민과 평가를 비서에서 떼어 낸 서비스](admin-eval-service/README.md) | 일부 구현 | [스펙](admin-eval-service/spec.md), [설계](admin-eval-service/design.md) |
 | [관리자 코드 모듈 분리](admin-module-split/README.md) | 구현됨 | [스펙](admin-module-split/spec.md), [설계](admin-module-split/design.md) |
 | [에이전트 품질](agent-quality/README.md) | 일부 구현 | [스펙](agent-quality/spec.md), [설계](agent-quality/design.md) |
 | [새 Claude 모델을 코드 PR 없이 고르기](claude-model-list/README.md) | 구현됨 | [스펙](claude-model-list/spec.md), [설계](claude-model-list/design.md) |
