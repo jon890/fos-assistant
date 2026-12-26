@@ -5,7 +5,11 @@ import { appName } from "@/lib/app-name";
 import { safeNextPath } from "@/lib/push-open";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { AgentJelly } from "@/components/agent/agent-jelly";
+import { AVATAR_FIGURES } from "@/avatars/generated/avatar-figures";
+import { DEFAULT_AVATAR_PACK } from "@/avatars/default-avatar-pack";
+
+/** 로그인 전에는 고른 모습을 모른다. 기본 팩으로 그린다. */
+const DefaultFigure = AVATAR_FIGURES[DEFAULT_AVATAR_PACK];
 
 export default async function SignInPage({
   searchParams,
@@ -20,9 +24,9 @@ export default async function SignInPage({
   return (
     <section className="grid min-h-full place-items-center">
       <Card className="w-full max-w-sm items-center gap-0 bg-card p-6 text-center shadow-card sm:p-8">
-        {/* 앱의 얼굴인 비서를 움직이지 않는 살구빛 젤리로 둔다. 이름 첫 글자 원은 두지 않는다
+        {/* 앱의 얼굴인 비서를 움직이지 않는 기본 아바타 팩으로 둔다. 이름 첫 글자 원은 두지 않는다
             (docs/features/chat/assistant-presence/spec.md 의 DECISION22). 그림은 읽기 프로그램에 숨는다. */}
-        <AgentJelly
+        <DefaultFigure
           mood="idle"
           motion="still"
           className="size-12"

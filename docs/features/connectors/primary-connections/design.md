@@ -86,4 +86,4 @@ PR1 만 배포된 동안에는 비서에 붙은 연결에도 옛 화면의 만�
 
 ## 결정 기록 연결
 
-[ADR-20261224 / primary-uses-connections](../../../adr/ADR-20261224-primary-uses-connections.md) 가 되돌리기 어려운 결정을 갖는다.
+[기본 비서가 직접 쓰는 규칙](README.md#정한-규칙) 가 되돌리기 어려운 결정을 갖는다.

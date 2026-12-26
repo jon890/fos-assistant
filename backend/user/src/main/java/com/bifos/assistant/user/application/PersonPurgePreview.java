@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 사용자를 정리하면 무엇이 얼마나 지워지는지 읽기만 해서 보인다(ADR-20261101 / user-purge).
  *
- * <p>아무것도 쓰지 않는다. 실제로 지우는 것은 {@link UserPurger} 다. 질의는 실제 표에 대해 돌아 칸 이름이 틀리면
+ * <p>아무것도 쓰지 않는다. 실제로 지우는 것은 {@link UserPurger} 다. 질의는 실제 표에 대해 돌아 엔티티나 칸 이름이 틀리면
  * 테스트가 잡는다. 세는 대상은 ADR 의 지울 범위 중 사용자 번호로 찾을 수 있는 표다. 대화는 아직 지우지 않은 줄만 센다.
  * 참조를 비우거나 줄을 지우는 `app_user` 외래 키 표(ADR 의 「app_user 를 가리키는 다른 표」)는 세지 않는다.
  */
@@ -27,26 +27,26 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PersonPurgePreview {
 
-    /** 표, 그 사용자의 줄을 고르는 조건(`:userId` 바인딩), 정리 때 하는 일이다. 조건은 구현이 정한 고정 문자열이다. */
-    private record Target(String table, String where, Action action) {
+    /** 응답에 내는 표 이름, 그 표의 엔티티 이름, 그 사용자의 줄을 고르는 JPQL 조건, 정리 때 하는 일이다. 다른 기능의 엔티티는 이 모듈에서 import 할 수 없어 이름으로 적는다. */
+    private record Target(String table, String entity, String where, Action action) {
     }
 
 
     private static final List<Target> TARGETS = List.of(
-        new Target("conversation", "user_id = :userId and deleted_at is null", Action.DELETE),
-        new Target("chat_attachment", "uploaded_by_user_id = :userId", Action.DELETE),
-        new Target("chat_artifact", "vault_user_id = :userId", Action.DELETE),
-        new Target("memory", "owner_user_id = :userId and scope = 'USER'", Action.DELETE),
-        new Target("memory_revision", "owner_user_id = :userId", Action.DELETE),
-        new Target("follow_up", "user_id = :userId", Action.DELETE),
-        new Target("task", "owner_user_id = :userId", Action.DELETE),
-        new Target("task_run", "owner_user_id = :userId", Action.DELETE),
-        new Target("notification", "user_id = :userId", Action.DELETE),
-        new Target("connector_connection", "user_id = :userId", Action.DELETE),
-        new Target("user_browser", "user_id = :userId", Action.DELETE),
-        new Target("user_data_key", "user_id = :userId", Action.DELETE),
-        new Target("agent", "owner_user_id = :userId and deleted_at is null and visibility = 'PRIVATE'", Action.DELETE),
-        new Target("agent", "owner_user_id = :userId and deleted_at is null and visibility = 'GROUP'", Action.TRANSFER));
+        new Target("conversation", "Conversation", "e.userId = :userId and e.deletedAt is null", Action.DELETE),
+        new Target("chat_attachment", "ChatAttachment", "e.uploadedByUserId = :userId", Action.DELETE),
+        new Target("chat_artifact", "ChatArtifact", "e.vaultUserId = :userId", Action.DELETE),
+        new Target("memory", "Memory", "e.ownerUserId = :userId and e.scope = USER", Action.DELETE),
+        new Target("memory_revision", "MemoryRevision", "e.ownerUserId = :userId", Action.DELETE),
+        new Target("follow_up", "FollowUp", "e.userId = :userId", Action.DELETE),
+        new Target("task", "Task", "e.ownerUserId = :userId", Action.DELETE),
+        new Target("task_run", "TaskRun", "e.ownerUserId = :userId", Action.DELETE),
+        new Target("notification", "Notification", "e.userId = :userId", Action.DELETE),
+        new Target("connector_connection", "ConnectorConnection", "e.userId = :userId", Action.DELETE),
+        new Target("user_browser", "UserBrowser", "e.userId = :userId", Action.DELETE),
+        new Target("user_data_key", "UserDataKey", "e.userId = :userId", Action.DELETE),
+        new Target("agent", "Agent", "e.ownerUserId = :userId and e.deletedAt is null and e.visibility = PRIVATE", Action.DELETE),
+        new Target("agent", "Agent", "e.ownerUserId = :userId and e.deletedAt is null and e.visibility = GROUP", Action.TRANSFER));
 
     private final AllowedPersonRepository people;
     private final AppUserRepository users;
@@ -79,8 +79,7 @@ public class PersonPurgePreview {
 
 
     private long count(Target target, Long userId) {
-        String sql = "select count(*) from " + target.table() + " where " + target.where();
-        Number n = (Number)entityManager.createNativeQuery(sql).setParameter("userId", userId).getSingleResult();
-        return n.longValue();
+        String jpql = "select count(e) from " + target.entity() + " e where " + target.where();
+        return entityManager.createQuery(jpql, Long.class).setParameter("userId", userId).getSingleResult();
     }
 }

@@ -22,7 +22,6 @@ export const SCREENS = {
     "/files/workspace",
     "/connections",
     "/connections/demo-notes",
-    "/dev-docs",
   ],
   "설정과 에이전트": [
     "/settings",
@@ -44,6 +43,10 @@ export const SCREENS = {
     "/admin/models",
     "/admin/usage",
     "/admin/quality",
+    "/admin/quality/runs",
+    "/admin/quality/questions",
+    "/admin/quality/deploy-checks",
+    "/admin/quality/operations",
     "/admin/instructions",
     "/admin/tools",
     "/admin/secrets",

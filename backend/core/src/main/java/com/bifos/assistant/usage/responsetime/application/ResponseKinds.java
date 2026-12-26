@@ -2,8 +2,8 @@ package com.bifos.assistant.usage.responsetime.application;
 
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.responsetime.domain.ResponseKind;
-import com.bifos.assistant.usage.responsetime.infra.ResponseTimeQueries;
-import com.bifos.assistant.usage.responsetime.infra.ToolUseRow;
+import com.bifos.assistant.usage.responsetime.infra.repository.ResponseTimeQueries;
+import com.bifos.assistant.usage.responsetime.infra.projection.ToolUseRow;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;

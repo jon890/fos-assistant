@@ -457,12 +457,12 @@ Java HTTP parser 검사는 이 공유 표본부터 쓴다.
 | 모든 사건의 `run_id`, `timestamp` | 있다 |
 | 정책 hook 이 막은 호출 | 시작도 완료도 오지 않는다. Control Plane 이 막은 호출은 Control Plane 이 대신 줄을 넣는다([실행 추적의 막힌 도구 호출](../../../docs/features/agent/run-trace/flow.md#막힌-도구-호출)) |
 
-외부 서비스의 글이 실행 기록과 화면에 남지 않게 Control Plane 이 붙은 서버의 도구 내용을 통째로 가린다([ADR-20261204 / connector-binding](../../../docs/adr/ADR-20261204-connector-binding.md)).
+외부 서비스의 글이 실행 기록과 화면에 남지 않게 Control Plane 이 붙은 서버의 도구 내용을 통째로 가린다([ADR-20261204 / connector-binding](../../../connectors/docs/adr/ADR-20261204-connector-binding.md)).
 도구 이름, 걸린 시간, 실패 여부만 남는다.
 
 **사건은 우리가 `GET /v1/runs/{run_id}/events` 를 열어야 받는다.**
 Hermes 는 도구를 실행했다는 로그를 남기지만 사건 스트림은 구독자가 있을 때만 읽힌다.
-Control Plane 은 한 번에 받는 경로에서도 스트림을 연다([ADR-090](../../../backend/docs/adr/ADR-090-스트리밍하지-않는-메시지-경로도-hermes-사건-스트림을-열어-도구-사건을-남긴다.md)).
+Control Plane 은 한 번에 받는 경로에서도 스트림을 연다([ADR-013](../../../backend/docs/adr/ADR-013-실행-사건은-우리-모델로-정규화해-저장한다.md)).
 
 가짜 Hermes 는 허용된 플러그인 도구 호출을 위 모양(`run_id`, `timestamp`, 시작의 인자 `preview`, 완료의 결과 `preview`)으로 흘린다. 완료의 `preview` 는 실제 Hermes 와 다르다. 실제로는 빈 문자열이라, 이 값에 기대는 동작은 가짜 Hermes 테스트를 통과해도 운영에서 돌지 않는다.
 
@@ -489,5 +489,5 @@ Control Plane 은 지운 대화를 정리할 때 이 경로를 부른다. 근거
 
 운영 Hermes 는 모델 호출이 오류로 끝나면 요청 전체를 `request_dump_*.json` 진단 파일로 남긴다. 본문과 첨부가 남을 수 있다.
 비밀값은 [기본 writer](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/agent_runtime_helpers.py#L1074) 가 파일에 쓰기 전에 가린다. 전체 dump 를 끄는 공식 설정은 아직 없다.
-이 writer 를 본문 없는 writer 로 바꿔 끼우던 addon 은 운영에 연결하지 않은 채 2026-12-02 에 지웠다. 까닭은 [ADR-20261012 / bodyless-request-diagnostics](../adr/archive/ADR-20261012-bodyless-request-diagnostics.md) 가 갖는다.
+이 writer 를 본문 없는 writer 로 바꿔 끼우던 addon 은 운영에 연결하지 않은 채 2026-12-02 에 지웠다. 그 addon 의 설정은 기동할 때 profile 하나를 정하는데 gateway 는 한 프로세스가 모든 profile 을 처리해, 그대로 연결하면 default 가 아닌 profile 의 turn 이 실패한다. 그래서 진단 파일에 본문이 남는 위험을 감수한다.
 공식 설정이 생기는지는 [#518](https://github.com/jon890/fos-assistant/issues/518) 이 추적하고, 생기면 운영 profile 에 적용한다.
