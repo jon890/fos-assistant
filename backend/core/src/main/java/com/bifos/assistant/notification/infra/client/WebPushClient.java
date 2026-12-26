@@ -1,4 +1,4 @@
-package com.bifos.assistant.notification.infra;
+package com.bifos.assistant.notification.infra.client;
 
 /**
  * 암호화한 웹 푸시 본문을 푸시 서비스에 보낸다(ADR-20261120 / web-push).

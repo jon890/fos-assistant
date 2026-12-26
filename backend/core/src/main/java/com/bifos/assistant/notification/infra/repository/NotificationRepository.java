@@ -1,4 +1,4 @@
-package com.bifos.assistant.notification.infra;
+package com.bifos.assistant.notification.infra.repository;
 
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;

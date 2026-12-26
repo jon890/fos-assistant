@@ -1,6 +1,7 @@
-package com.bifos.assistant.notification.infra;
+package com.bifos.assistant.notification.infra.repository;
 
 import com.bifos.assistant.notification.domain.Notification;
+import com.bifos.assistant.notification.infra.NotificationContents;
 import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
 import java.util.List;

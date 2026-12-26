@@ -1,4 +1,4 @@
-package com.bifos.assistant.usage.responsetime.infra;
+package com.bifos.assistant.usage.responsetime.infra.projection;
 
 /** 끝난 도구 호출이 있는 실행 하나의 도구 시간이다. */
 public interface ToolTimeRow {

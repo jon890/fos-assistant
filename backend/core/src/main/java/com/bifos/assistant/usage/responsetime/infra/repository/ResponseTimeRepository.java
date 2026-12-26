@@ -1,4 +1,4 @@
-package com.bifos.assistant.usage.responsetime.infra;
+package com.bifos.assistant.usage.responsetime.infra.repository;
 
 import com.bifos.assistant.usage.responsetime.domain.ResponseTimeRecord;
 import java.time.Instant;

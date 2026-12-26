@@ -1,4 +1,4 @@
-package com.bifos.assistant.notification.infra;
+package com.bifos.assistant.notification.infra.repository;
 
 import java.util.List;
 
