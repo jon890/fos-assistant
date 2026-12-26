@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { DevDocMarkdown } from "@/components/dev-docs/markdown";
 import { DevDocsShell } from "@/components/dev-docs/shell";
-import { DevDocsUnknownRole } from "@/components/dev-docs/unknown-role";
+import { UnknownRoleNotice } from "@/components/shell/unknown-role-notice";
 import { Notice } from "@/components/ui/notice";
 import { PageFrame } from "@/components/ui/page-frame";
 import { LoadFailure } from "@/components/ui/page-state";
@@ -22,7 +22,7 @@ export default async function DevDocPage({
 }) {
   const { path } = await params;
   // 문서 폴더를 읽기 전에 확인한다. 없는 문서인지도 관리자에게만 알린다.
-  if ((await devDocsAccess()) === "unknown") return <DevDocsUnknownRole />;
+  if ((await devDocsAccess()) === "unknown") return <UnknownRoleNotice />;
 
   const catalog = await getCatalog();
   if (!catalog) {

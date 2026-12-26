@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { DevDocMarkdown } from "@/components/dev-docs/markdown";
 import { DevDocsShell } from "@/components/dev-docs/shell";
-import { DevDocsUnknownRole } from "@/components/dev-docs/unknown-role";
+import { UnknownRoleNotice } from "@/components/shell/unknown-role-notice";
 import { Notice } from "@/components/ui/notice";
 import { PageFrame } from "@/components/ui/page-frame";
 import { PAGE_HEADS } from "@/lib/page-head";
@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "개발 문서" };
 /** 「개발 문서」 의 첫 화면이다. `ADMIN` 만 연다. 처음에 로드맵을 보인다(spec.md 의 DECISION14). */
 export default async function DevDocsPage() {
   // 문서 폴더를 읽기 전에 확인한다.
-  if ((await devDocsAccess()) === "unknown") return <DevDocsUnknownRole />;
+  if ((await devDocsAccess()) === "unknown") return <UnknownRoleNotice />;
 
   const catalog = await getCatalog();
   if (!catalog) {

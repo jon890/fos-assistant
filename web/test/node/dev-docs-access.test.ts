@@ -131,7 +131,7 @@ for (const page of PAGES) {
     assert.deepEqual(await open(page, { email: "a@example.com", role: null }), {
       to: null,
       reads: 0,
-      part: "DevDocsUnknownRole",
+      part: "UnknownRoleNotice",
     });
   });
 
