@@ -94,14 +94,15 @@ Hermes cron 을 대신하며 모델 단계와 「보고할 것 없음」 을 더
 
 ### 화면(예약 작업)
 
-`/tasks` 는 내 작업 목록, `/tasks/new` 는 만들기, `/tasks/{id}` 는 고치기와 멈추기, 다시 켜기, 지우기, 최근 실행 목록이다. 실행 줄을 누르면 그 대화로 간다.
-설정의 「대화」 묶음에 「예약 작업」 이 있고, `/tasks` 는 설정 틀 안에서 열린다.
+`/tasks` 는 할 일 화면의 "예약 작업" 묶음, `/tasks/new` 는 만들기, `/tasks/{id}` 는 고치기와 멈추기, 다시 켜기, 지우기, 최근 실행 목록이다. 실행 줄을 누르면 그 대화로 간다.
+묶음은 할 일의 "진행 상황" 탭에서 작업 보드 아래에 있다. `/todo` 로 열면 보드부터 보이고, `/tasks` 로 열면 같은 화면을 묶음의 자리로 내려 연다.
 
 - 시각 고르기의 「매일」, 「매주」, 「매달」, 「한 번」 은 화면이 5필드 cron 이나 `ONCE` 로 바꿔 보낸다. 서버는 cron 만 안다
 - 에이전트를 고르는 칸이 없다. 작업은 기본 비서로 돈다([비서 중심 대화](../../chat/assistant-hub/flow.md) 의 "입구를 비서로 모으기")
-- 목록 응답(`TaskList`)은 작업과 함께 켜진 작업의 하루 합계(`dailyUsed`)와 한도(`dailyLimit`)를 준다. 화면은 합계를 맨 위에 보이고, 지켜보는 일을 보통 작업 위에 따로 보인다
+- 목록 응답(`TaskList`)은 작업과 함께 켜진 작업의 하루 합계(`dailyUsed`)와 한도(`dailyLimit`)를 준다. 묶음은 합계를 맨 위에 보이고, 지켜보는 일을 보통 작업 위에 따로 보인다
 - `/tasks/{id}` 는 저장한 지시를 「지금 지시」 에 마크다운으로 보인다. 그 아래 폼의 지시 칸은 원문 그대로이고, 저장해야 위의 글이 바뀐다
 - 실행 줄의 까닭이 `NOTHING_TO_REPORT` 면 조용히 끝냈다는 문구를 보인다
+- `/tasks/{id}` 와 설정의 「아침 브리핑」 에 「지금 실행」 단추가 있다. 저장된 상태가 멈춤이면 단추를 잠그고 켜면 실행할 수 있다고 알린다. 규칙은 아래 「지금 실행」 이 갖는다
 
 설정의 「지난 대화」 보관함은 `taskId` 가 있는 옛 작업 대화를 날짜 묶음에서 빼고, 맨 위 「예약 작업」 묶음 아래 작업 이름마다 접힌 줄 하나로 모은다. 새 발화는 작업 대화를 만들지 않는다.
 제목 찾기는 작업 대화의 제목도 보고, 걸린 대화가 있는 작업 줄은 사용자가 앞서 접어 두었어도 검색어가 바뀌면 다시 펼친다.
@@ -234,6 +235,60 @@ turn 은 위임 결과를 전하는 자동 turn 과 같은 모양으로 돈다(`
 | 예외로 끝났다 | `FAILED`(`FAILED`). 실행 줄을 만든 뒤면 그 루트 실행 번호도 적는다 | `NEVER` 가 아니면 `TASK_FAILED` |
 
 주문 준비 도구를 불러 승인을 기다리는 turn 도 답을 마치면 `SUCCEEDED` 다. 승인은 [플러그인 도구 정책](../../connectors/connector-policy/flow.md) 의 "승인이 필요한 호출" 그대로 따로 살고, [알림](../attention/README.md) 의 `APPROVAL_REQUESTED` 가 사람을 부른다.
+
+#### 지금 실행
+
+예약 작업과 조건 지켜보기, 아침 브리핑을 예정 시각을 기다리지 않고 사람이 한 번 돌린다(`TaskFiring.fireNow`, `fireBriefingNow`).
+발화 줄만 지금 시각으로 만들고, 시작부터는 정해 둔 발화와 같은 길을 간다. 그래서 바깥 서비스에 쓸 수 있는 범위도 예약 때와 같다. 지시가 직접 시킨 쓰기의 판단도 같은 시작 코드가 한다.
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  press["「지금 실행」 을 누른다"]
+  lock["사용자 줄과 작업 줄을 잠근다"]
+  mine{"내 작업이고 지우지 않았나"}
+  active{"켜져 있나"}
+  open{"기다리거나 도는 회차가 있나"}
+  limit{"하루 상한이 남았나<br/>(브리핑은 상한이 없다)"}
+  queue["지금 시각의 발화 줄을 만든다<br/>다음 예정 시각은 그대로다"]
+  start["정해 둔 발화와 같은 시작<br/>TaskRunStarter"]
+  hermes["Hermes 가 예약 때와 같은 권한으로 돈다"]
+  notFound["찾을 수 없다고 답한다"]
+  skipped["돌리지 않은 까닭을 화면에 보인다"]
+  running["이미 진행 중이라고 보인다"]
+  started["시작했거나 차례를 기다린다고 보인다"]
+
+  press --> lock --> mine
+  mine -->|아니다| notFound
+  mine -->|맞다| active
+  active -->|꺼졌다| skipped
+  active -->|켜졌다| open
+  open -->|있다| running
+  open -->|없다| limit
+  limit -->|다 썼다| skipped
+  limit -->|남았다| queue --> start
+  start -->|시작하지 못할 까닭이 있다| skipped
+  start -->|열었거나 다른 대화를 기다린다| started
+  start --> hermes
+
+  classDef web fill:#dbeafe,stroke:#1d4ed8
+  classDef cp fill:#dcfce7,stroke:#15803d
+  classDef hermes fill:#fef3c7,stroke:#b45309
+  classDef rule fill:#e0e7ff,stroke:#4338ca
+  class press,notFound,skipped,running,started web
+  class lock,queue,start cp
+  class hermes hermes
+  class mine,active,open,limit rule
+```
+
+- 끝난 살펴보기의 발화 줄은 다음 간격까지 도는 중으로 남는다. 그래서 잠그기 전에 그런 줄을 먼저 닫아, 브리핑이 끝나면 바로 다시 누를 수 있다
+- 두 번 누른 요청은 잠금에서 기다렸다가 앞 요청이 만든 줄을 본다. 그래서 한 번만 돈다
+- 놓친 발화를 건너뛰는 설정(`MISSED`)과 읽지 않은 앞 보고(`UNREAD_REPORT`)는 이 실행을 막지 않는다. 앞의 것은 정해 둔 발화를 만들 때만, 뒤의 것은 매일 깨우기에만 본다
+- 꺼짐과 하루 상한으로 돌리지 않은 요청은 발화 줄과 알림을 남기지 않는다. 화면에 까닭을 바로 보이기 때문이다. 시작 단계가 건너뛴 발화는 정해 둔 발화처럼 줄이 남는다
+- 품질 평가의 즉시 발화(`BriefingSchedules.fireEvaluationNow`, `fireEvaluationTurn`)도 같은 `TaskFiring.fireChosen` 을 쓴다. 위의 판정은 받지 않는다
 
 #### 보고할 것 없음
 
