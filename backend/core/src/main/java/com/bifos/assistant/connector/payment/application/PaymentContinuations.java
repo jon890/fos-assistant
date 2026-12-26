@@ -422,7 +422,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
     private static String lookupText(PaymentFlow flow, ZoneId zone) {
         if (flow.kind() == PaymentKind.LAST_CHOICE) {
-            return "[주문 확인] " + flow.orderSince().atZone(zone).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS) + "에 보낸 결제를 결제와 주문 두 내역에서 찾는다. browser_page_open 으로 그 사이트의 두 내역을 직접 열어 읽고, 열어 보지 않은 내역을 읽지 못했다고 보고하지 않는다. 그보다 하루 앞선 줄부터 이번 주문이 아니라고 생각해도 빼지 않고 적는다. 새 주문이나 결제는 하지 않는다. "
+            return "[주문 확인] " + flow.orderSince().atZone(zone).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS) + "에 보낸 결제를 결제와 주문 두 내역에서 찾는다. browser_page_open 으로 그 사이트의 두 내역을 직접 열어 읽고, 열어 보지 않은 내역을 읽지 못했다고 보고하지 않는다. 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다. 새 주문이나 결제는 하지 않는다. "
                 + "payment_orders_report에 lookupId=" + flow.lookup().lookupId() + ", ordersReadable, paymentsReadable과 둘 다 읽었는지 readable을 적는다. "
                 + "각 줄에 source, orderKey(주문 구별 표식), product, options(없으면 빈 배열), quantity, orderedAt, status(주문 성립 또는 결제 내역의 결제완료가 확인된 줄만 CONFIRMED, 취소·대기·불확실하면 보이는 상태), "
                 + "amountKrw와 amountKind(주문 합계 ORDER_TOTAL, 청구액 CHARGE)를 보이는 대로 적는다. 읽지 못한 내역은 빈 내역으로 보고하지 않는다. 한쪽 내역의 조회가 막혀도 이미 읽은 줄을 빠뜨리지 말고 payment_orders_report를 반드시 부른다. "

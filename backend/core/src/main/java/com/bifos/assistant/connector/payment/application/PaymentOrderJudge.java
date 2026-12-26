@@ -58,7 +58,7 @@ public class PaymentOrderJudge {
         - `verdict`
           - `FOUND`: `since` 뒤에 주문된 줄 가운데 이번 결제와 같은 주문이고, 주문이 들어갔다고 보이는 주문이 한 건 있다.
           - `PAYMENT_FOUND`: LAST_CHOICE에서 `ordersRead` 가 false 라 주문 상세를 확인하지 못했지만 이번 상품, 구성, 금액, 결제 시각과 일치하는 결제완료 줄을 PAYMENTS에서 한 건 확인했다. 주문 성립 확인과는 구분한다.
-          - `NONE`: 읽은 줄 가운데 이번 결제일 수 있는 줄이 하나도 없다고 확신한다. 시각이 `since` 보다 5분 넘게 앞섰거나 날짜가 `since` 의 전날이거나 그보다 앞이고, 금액이 보이며 기대값의 어느 금액과도 다른 줄은 이번 결제가 아니다.
+          - `NONE`: 읽은 줄 가운데 이번 결제일 수 있는 줄이 하나도 없다고 확신한다. 시각이 `since` 보다 5분 넘게 앞섰거나, 날짜만 보이는 줄의 `orderedOn` 이 `since` 의 날짜보다 앞이고 `since` 에서 5분을 뺀 시각의 날짜도 아니면서, 금액이 보이며 기대값의 어느 금액과도 다른 줄은 이번 결제가 아니다.
           - `UNSURE`: 그 밖의 모든 경우. 조금이라도 의심되면 `UNSURE` 다.
         - `matchedLine`: `FOUND` 또는 `PAYMENT_FOUND` 일 때 이번 결제의 주문이라고 고른 줄의 `line`. 같은 주문이 `ORDERS` 와 `PAYMENTS` 에 모두 보이면 `ORDERS` 줄을 고른다. `FOUND` 와 `PAYMENT_FOUND` 가 아니면 null.
         - `matchedOrder`: `FOUND` 또는 `PAYMENT_FOUND` 일 때 그 줄과 같은 주문인 `orders` 의 `order`. `FOUND` 와 `PAYMENT_FOUND` 가 아니면 null.
@@ -75,6 +75,7 @@ public class PaymentOrderJudge {
         - 판매처의 시계가 조금 다르거나, 내역의 시각이 다른 나라 시각일 수 있다. 그래서 `latest` 가 `since` 보다 앞섰지만 하루를 넘지 않은 같은 상품의 줄은 금액이 기대값과 맞거나 어느 한쪽의 금액이 보이지 않으면 다른 주문이라고 정하지 않고 `UNSURE` 다. 시각을 다른 나라 시각으로 바꿔 계산하지 않는다. 5분을 넘지 않게 앞선 같은 상품의 줄은 금액이 달라도 앞뒤를 정할 수 없으므로 `UNSURE` 다.
         - 날짜만 보이는 줄(`orderedAt` 이 null)은 `latest` 보다 날짜를 먼저 본다. `orderedOn` 이 `since` 와 같은 날이면 그날 `since` 보다 먼저 한 주문일 수도 있어, 금액과 시도가 맞아도 `UNSURE` 다. `since` 의 전날이고 금액이 기대값과 맞거나 어느 한쪽의 금액이 보이지 않아도 `UNSURE` 다. `since` 의 날짜보다 뒤면 `since` 뒤의 주문이다.
         - 시각도 날짜도 보이지 않는 같은 주문은 `UNSURE` 다.
+        - `since` 뒤에 이번 결제와 맞는 주문이 한 건 있으면 그 줄로 `verdict` 를 정한다. 5분 넘게 앞선 같은 상품의 줄이 함께 보인다는 까닭으로 `UNSURE` 로 바꾸지 않는다. 다만 5분을 넘지 않게 앞선 같은 주문이 함께 보이거나, `orders` 의 `site` 가 둘 이상이고 하루를 넘지 않게 앞선 같은 주문이 함께 보이면 두 건일 수 있어 `UNSURE` 다.
 
         같은 상품의 시도가 여럿일 때
         - 어느 시도인지 가릴 수 없는 것과 결제가 들어갔는지는 다른 물음이다. `verdict` 는 `site` 를 보지 않고 정하고, 이 까닭으로 `UNSURE` 로 바꾸지 않는다.
