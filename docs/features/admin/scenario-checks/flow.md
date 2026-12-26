@@ -58,7 +58,7 @@ flowchart TD
 
 ## 정의 파일
 
-시나리오 하나는 `backend/core/src/main/resources/quality/scenarios/<id>.json` 파일 하나다. 기동 때 모두 읽고, 틀린 파일이 있으면 기동을 멈춘다.
+시나리오 하나는 `backend/quality/src/main/resources/quality/scenarios/<id>.json` 파일 하나다. 기동 때 모두 읽고, 틀린 파일이 있으면 기동을 멈춘다.
 
 | 칸 | 뜻 |
 | --- | --- |
