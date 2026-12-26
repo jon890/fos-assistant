@@ -468,7 +468,7 @@ test("가짜 시세의 종가와 등락률, 시장과 비교한 결과는 투자
     readFileSync(
       join(
         REPO_ROOT,
-        "backend/core/src/main/resources/quality/bundles/invest-hypothesis.json",
+        "backend/quality/src/main/resources/quality/bundles/invest-hypothesis.json",
       ),
       "utf-8",
     ),
@@ -518,7 +518,7 @@ test("가짜 시세의 미국 종목과 SPY 는 미국 종목 판정 문항이 �
     readFileSync(
       join(
         REPO_ROOT,
-        "backend/core/src/main/resources/quality/bundles/invest-hypothesis.json",
+        "backend/quality/src/main/resources/quality/bundles/invest-hypothesis.json",
       ),
       "utf-8",
     ),

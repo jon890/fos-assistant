@@ -1,13 +1,20 @@
 # 실제 쇼핑몰의 주문과 결제를 흉내 내는 모의 가게
 
-상태: 스펙만
+상태: 일부 구현
 
 실제 돈을 쓰지 않고 비서의 구매를 상품 고르기부터 결제 뒤 내역 확인까지 테스트하는 가게다. 네이버 스마트스토어, 올리브영, 무신사, 쿠팡에서 주문할 때의 화면 순서와 금액 계산을 지어낸 상품으로 따른다.
 
-covers: `docs/features/admin/mock-store/spec.md`
+covers: `infra/local/mock-store/`
 
 - 무엇을 흉내 내고 비서에게 무엇을 바라는지는 [스펙](spec.md)이 갖는다.
 - 가게의 구조, 자료의 모양, 화면마다의 근거, PR 순서는 [설계](design.md)가 갖는다.
 - 테스트 한 번이 도는 순서는 [흐름](flow.md)이 그림으로 갖는다.
 
-아직 코드는 없다. 지금 저장소에 있는 모의 가게와 다른 점은 [설계의 차이 표](design.md#지금-가게와-실제-화면의-차이)에 있다. 구매 동작의 규칙은 [대화로 하는 쇼핑 구매](../../connectors/purchase-flow/README.md)와 [돈 화면 판단](../../connectors/money-screen-judgment/README.md)이 갖고, 이 기능은 그 규칙을 바꾸지 않는다.
+지금은 주문과 금액을 계산하는 엔진과 네이버를 닮은 가게의 자료까지 있다. 화면과 서버, 비서로 돌리는 실행기는 아직 없다. 자료의 연결과 합계는 아래 명령이 검사한다.
+
+```bash
+# cwd: 저장소 root
+node infra/local/mock-store/check-data.ts
+```
+
+지금 저장소에 있는 모의 가게와 다른 점은 [설계의 차이 표](design.md#지금-가게와-실제-화면의-차이)에 있다. 구매 동작의 규칙은 [대화로 하는 쇼핑 구매](../../connectors/purchase-flow/README.md)와 [돈 화면 판단](../../connectors/money-screen-judgment/README.md)이 갖고, 이 기능은 그 규칙을 바꾸지 않는다.

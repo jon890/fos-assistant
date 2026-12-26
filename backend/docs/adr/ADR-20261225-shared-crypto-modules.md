@@ -4,6 +4,7 @@
 - Date: 2026-12-25
 - **decision-type**: `architecture`
 - **보완하는 결정**: [ADR-20261205 / admin-module-split](../../../docs/adr/ADR-20261205-admin-module-split.md) 이 "기능 코드 전체" 로 둔 `core` 에서 공통 코드를 뗀다. `admin` 과 `app` 의 경계는 그대로다. [ADR-20261202 / package-layer-direction](ADR-20261202-package-layer-direction.md) 의 층 순서도 그대로다.
+- **대체된 부분**: `crypto` 를 따로 모듈로 두는 결정과 「대안 기각」 의 둘째는 사용자 결정(2026-12-26)으로 바뀌었다. `crypto` 패키지는 `shared` 모듈에 합치고 패키지 이름은 그대로 둔다. `shared` 와 `user` 가 `crypto` 를 부르지 못하는 것은 컴파일 대신 구조 규칙이 지킨다. 같은 날 `quality` 를 `core` 위의 모듈로 뗐다. 아래 본문은 결정할 때의 기록이다.
 - **현재 규칙의 원본**: 모듈의 의존은 `backend/build.gradle.kts`, 모듈마다 두는 것은 [`code-architecture.md`](../code-architecture.md) 의 「디렉터리 배치」 가 갖는다.
 
 ### 결정
