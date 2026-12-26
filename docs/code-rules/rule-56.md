@@ -11,7 +11,7 @@
 ## 예외와 검토 범위
 
 색을 `#` 값이나 `bg-white`, `bg-black`으로 적지 않는다.
-팩마다 다를 수 있는 색, 그림자, 유리, 글자 크기, 모서리는 테마 팩의 값(`web/src/themes/theme-pack.ts`)에 더하고 팩 파일마다 값을 적는다. 움직임, 에이전트의 색처럼 모든 팩이 같은 값은 `globals.css`에 더한다. 비서 캐릭터의 색과 움직임은 아바타 팩의 `figure.css`(`web/src/avatars/packs/`)가 갖는다.
+팩마다 다를 수 있는 색, 그림자, 유리, 글자 크기, 모서리는 테마 팩의 값(`web/src/themes/theme-pack.ts`)에 더하고 팩 파일마다 값을 적는다. 움직임, 에이전트의 색처럼 모든 팩이 같은 값은 `globals.css`에 더한다. 비서 캐릭터의 색과 움직임은 아바타 팩의 `figure.css`(`web/src/avatars/packs/`)가 갖고, 인형 모습 팩이 함께 쓰는 값은 `web/src/avatars/plush/plush.css` 가 갖는다.
 그림자는 `shadow-card`와 `shadow-float`, 글자 크기는 `text-sm` 같은 클래스로 쓴다. 둘레 글자에 맞추는 비율(`text-[0.9em]`)은 직접 적을 수 있다.
 뒤를 흐리는 면은 `globals.css`의 `.glass`로만 그린다.
 화면 코드는 팩의 이름이나 `data-theme-pack` 속성을 보고 갈라지지 않는다.
