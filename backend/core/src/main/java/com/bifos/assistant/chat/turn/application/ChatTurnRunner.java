@@ -239,6 +239,10 @@ public class ChatTurnRunner {
             }
             boolean viewOnly = viewOnly(user, conversation, intent);
             context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), viewOnly));
+            // 예약 작업, 그 결과 답과 다시 전하는 답, 로그인 뒤 이어 가는 답이 모두 여기를 지난다. 먼저 살펴보기는 빼서 하루 정리가 묶음을 읽고 보관하게 둔다
+            if (fromUnattendedWork && !proactiveCheck) {
+                context = context.withInstructions(context.instructions() + "\n\n" + UnattendedInstructions.NO_LINKED_RECORDS);
+            }
             // 사용자마다 다른 비서 이름은 공통 지시와 맡길 곳 뒤에 둔다. 모든 사용자에게 같은 앞부분이 바뀌지 않는다(agent-avatar spec REQ3)
             context = assistantName.appendTo(context, user, routed.agent());
             timing.stop(PrepPart.CONTEXT);

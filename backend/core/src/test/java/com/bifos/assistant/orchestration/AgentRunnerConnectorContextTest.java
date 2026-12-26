@@ -267,7 +267,7 @@ class AgentRunnerConnectorContextTest {
 
         assertThat(submitted().instructions())
             .contains("GFM", MEMORY, UnattendedInstructions.SECTION)
-            .doesNotContain("memory_remember", "# 이어서 할 일\n", "# 최신 정보와 출처")
+            .doesNotContain("memory_remember", "# 딸린 기록 맞추기\n", "# 이어서 할 일\n", "# 최신 정보와 출처")
             .endsWith("\n\n" + DATE_LINE);
         verify(contextAssembler).assemble(eq(user), any(), isNull(), anyBoolean());
         verify(contextAssembler).withResponseInstructions(any(), any(), eq(InstructionScope.PROACTIVE));
@@ -361,7 +361,7 @@ class AgentRunnerConnectorContextTest {
 
         assertThat(submitted().instructions())
             .contains("GFM", "memory_remember", UnattendedInstructions.SECTION)
-            .doesNotContain("# 이어서 할 일\n", "# 최신 정보와 출처")
+            .doesNotContain("# 딸린 기록 맞추기\n", "# 이어서 할 일\n", "# 최신 정보와 출처")
             .endsWith("\n\n" + DATE_LINE);
         verify(contextAssembler).withResponseInstructions(any(), any(), eq(InstructionScope.SCHEDULED));
     }
@@ -386,7 +386,7 @@ class AgentRunnerConnectorContextTest {
             null,
             null);
 
-        assertThat(submitted().instructions()).contains("# 최신 정보와 출처", "memory_remember").doesNotContain("# 이어서 할 일\n", UnattendedInstructions.SECTION).endsWith("\n\n" + DATE_LINE);
+        assertThat(submitted().instructions()).contains("# 최신 정보와 출처", "memory_remember").doesNotContain("# 딸린 기록 맞추기\n", "# 이어서 할 일\n", UnattendedInstructions.SECTION).endsWith("\n\n" + DATE_LINE);
         verify(contextAssembler).withResponseInstructions(any(), any(), eq(InstructionScope.CONVERSATION));
     }
 
