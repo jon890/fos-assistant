@@ -104,9 +104,9 @@ class McpPaymentCallsTest {
 
 
     @ParameterizedTest(name = "주문 내역 읽음={0}, 결제 내역 읽음={1}, 줄이 있는 내역={2}, 근거를 적은 내역={3}")
-    @CsvSource({",,,,false", ",,,ORDERS,true", ",,ORDERS,,true", "true,true,,ORDERS,false", "true,true,PAYMENTS,ORDERS,true", "true,true,PAYMENTS,,false", "true,false,,,false",
+    @CsvSource({",,,,false", ",,,ORDERS,true", ",,ORDERS,,true", "true,true,,ORDERS,false", "true,true,PAYMENTS,ORDERS,true", "true,true,PAYMENTS,,true", "true,true,ORDERS,,true", "true,false,PAYMENTS,,true", "true,false,,,false",
         "true,false,,ORDERS,true", "false,true,PAYMENTS,,true", "false,false,,,true"})
-    @DisplayName("읽었다고 한 내역에 줄도 근거도 없으면 보고를 넘기지 않고 근거를 채워 다시 보고하라고 답한다. 읽지 못했다고 한 내역의 근거는 묻지 않는다")
+    @DisplayName("줄이 하나도 없는 보고에서 읽었다고 한 내역의 근거가 빠졌으면 넘기지 않고 근거를 채워 다시 보고하라고 답한다. 줄이 하나라도 있으면 그대로 넘겨 본 줄을 남기고, 읽지 못했다고 한 내역의 근거는 묻지 않는다")
     void asksForMissingGround(Boolean ordersRead, Boolean paymentsRead, String line, String ground, boolean accepted) {
         var tools = mock(McpPaymentTools.class);
         var json = JsonMapper.builder().build();

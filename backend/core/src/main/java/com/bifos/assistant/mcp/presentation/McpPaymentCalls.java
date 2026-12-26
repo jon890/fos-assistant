@@ -26,7 +26,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -54,7 +53,7 @@ public class McpPaymentCalls {
         "두 내역의 읽기 표시가 빠졌거나 readable 과 어긋난다. 보고를 받지 않았다.",
         "지시가 ordersReadable 과 paymentsReadable 을 적어 달라고 하지 않았으면(주문 내역만 확인하라는 지시) 둘을 빼고 lookupId, readable, orders 로 다시 부른다. readable 은 지시한 내역을 읽었으면 true 다. "
             + "적어 달라고 했으면 실제로 읽은 대로 둘 다 넣고, readable 은 둘 다 읽었을 때만 true 로 둔다.");
-    /** 읽었다고 한 내역에 줄도 근거도 없다. 상태를 바꾸기 전에 돌려보내 빠뜨린 근거만 채우게 한다. */
+    /** 줄이 하나도 없는 보고에서 읽었다고 한 내역의 근거가 빠졌다. 상태를 바꾸기 전에 돌려보내 빠뜨린 근거만 채우게 한다. */
     private static final ToolFailureText GROUND_REQUIRED = ToolFailureText.alternative(
         "읽었다고 한 내역에 줄도 없고, 비었다고 본 근거도 없다. 보고를 받지 않았다.",
         "줄이 없는 내역마다 emptyHistories 에 source, seenText, viewedRange 를 화면에 보인 대로 적고 나머지 칸은 그대로 다시 보고한다. 기억나지 않으면 그 내역을 다시 열어 본다. "
@@ -171,11 +170,17 @@ public class McpPaymentCalls {
     }
 
 
-    /** 읽었다고 한 내역에 줄도 근거도 없는가. 읽기 표시가 없으면 어느 내역을 읽으라고 했는지 여기서 모르므로 보고가 통째로 비었을 때만 본다. */
+    /**
+     * 줄이 하나도 없는 보고에서 읽었다고 한 내역의 근거가 빠졌는가. 줄이 하나라도 있으면 돌려보내지 않는다. 다시 보고하며 이미 본 줄을 뺄 수 있기 때문이다. 읽기 표시가 없으면
+     * 어느 내역을 읽으라고 했는지 여기서 모르므로 근거가 하나도 없을 때만 본다.
+     */
     private static boolean ungrounded(boolean readable, Boolean ordersReadable, Boolean paymentsReadable, List<PaymentHandoffs.Line> lines,
         List<PaymentHandoffs.EmptyHistory> empties) {
-        Set<String> known = Stream.concat(lines.stream().map(PaymentHandoffs.Line::source),
-            empties.stream().filter(empty -> empty.seenText() != null && empty.viewedRange() != null).map(PaymentHandoffs.EmptyHistory::source)).collect(Collectors.toSet());
+        if (!lines.isEmpty()) {
+            return false;
+        }
+        Set<String> known = empties.stream().filter(empty -> empty.seenText() != null && empty.viewedRange() != null).map(PaymentHandoffs.EmptyHistory::source)
+            .collect(Collectors.toSet());
         if (ordersReadable == null) {
             return readable && known.isEmpty();
         }
