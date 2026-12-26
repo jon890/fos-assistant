@@ -90,7 +90,7 @@ public class DelegationRunner {
         Handoff handoff,
         RunOrigin known) {
         Long rootId = origin.treeRootId();
-        RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget(), input.stored());
+        RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget(), input.stored(), input.picked() == null ? null : input.picked().tier());
         RuntimeException failure = null;
         try {
             if (checkTree && !checkRunning(origin)) {
@@ -207,7 +207,7 @@ public class DelegationRunner {
         boolean memoryReadOnly,
         Long resumedGrandchildOf,
         RunOrigin known) {
-        RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget(), input.stored());
+        RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget(), input.stored(), input.picked() == null ? null : input.picked().tier());
         RuntimeException failure = null;
         try {
             AgentRun ran = children.runUnparented(

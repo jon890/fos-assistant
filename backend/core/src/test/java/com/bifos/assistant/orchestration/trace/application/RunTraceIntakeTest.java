@@ -345,6 +345,18 @@ class RunTraceIntakeTest {
 
 
     @Test
+    @DisplayName("걸린 시간을 모르는 성공은 시작 시각을 한 시간 앞당겨 알리고, 시각이 없는 성공은 시작 시각 없이 알린다")
+    void announcesSafeStartWhenDurationIsUnknown() {
+        intake.receive(PROFILE, List.of(
+            new ToolTraceRecord("root-1", "root-1", "", "mcp__shop__search", null, false, null, null, STARTED),
+            new ToolTraceRecord("root-1", "root-1", "", "mcp__shop__read", 5L, false, null, null, null)));
+
+        verify(events).publishEvent(new ToolCallSucceeded(PROFILE, "mcp__shop__search", STARTED.minusSeconds(3600)));
+        verify(events).publishEvent(new ToolCallSucceeded(PROFILE, "mcp__shop__read", null));
+    }
+
+
+    @Test
     @DisplayName("호출 번호가 있는 기록은 하위 에이전트 session 이어도 호출의 끝을 사건으로 내고, 번호 없는 기록은 내지 않는다")
     void announcesPluginCallEnd() {
         when(bindings.findByProfileNameAndSessionId(PROFILE, "child-1")).thenReturn(Optional.of(mock(HermesSessionBinding.class)));
@@ -355,7 +367,7 @@ class RunTraceIntakeTest {
         ArgumentCaptor<PluginCallEnded> ended = ArgumentCaptor.forClass(PluginCallEnded.class);
         verify(events, times(2)).publishEvent(ended.capture());
         // 성공한 MCP 도구는 연결의 마지막 사용 시각을 적는 사건도 낸다.
-        verify(events).publishEvent(new ToolCallSucceeded(PROFILE, "mcp__shop__search"));
+        verify(events).publishEvent(new ToolCallSucceeded(PROFILE, "mcp__shop__search", STARTED.minusSeconds(1)));
         assertThat(ended.getAllValues()).containsExactly(
             new PluginCallEnded(PROFILE, "root-1", "child-1", "call_2", false),
             new PluginCallEnded(PROFILE, "root-1", "root-1", "call_1", true));
