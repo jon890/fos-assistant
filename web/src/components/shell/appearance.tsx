@@ -9,8 +9,12 @@ import {
   useMemo,
   useState,
 } from "react";
+import { AVATAR_FIGURES } from "@/avatars/generated/avatar-figures";
+import type { AvatarPackName } from "@/avatars/generated/avatar-packs";
+import { AvatarFigureProvider } from "@/components/agent/avatar-figure";
 import {
   alignThemePack,
+  saveAvatarPack,
   saveThemePack,
   saveTransparency,
 } from "@/lib/appearance-api";
@@ -21,6 +25,8 @@ import type { ThemePackName } from "@/themes/generated/theme-packs";
 type AppearanceContextValue = {
   pack: LatestSaveState<ThemePackName>;
   choosePack: (name: ThemePackName) => void;
+  avatar: LatestSaveState<AvatarPackName>;
+  chooseAvatar: (name: AvatarPackName) => void;
   transparency: LatestSaveState<boolean>;
   reduceTransparency: (reduced: boolean) => void;
   /** 이미 본 저장 실패 알림을 지운다. */
@@ -44,16 +50,23 @@ function useLatestSave<T>(initial: T, send: (value: T) => Promise<T | null>) {
  *
  * <p>레이아웃은 화면을 옮길 때 다시 그려지지 않아 처음 읽은 값을 계속 준다. 고른 값과 보내는 중인 요청을 화면 틀 위에 두어,
  * "화면 모양" 을 떠났다 돌아와도 고른 팩이 표시되고 저장 중에 떠나도 끝까지 저장된다.
+ *
+ * <p>비서 아바타 팩도 같은 방식으로 갖고, 고른 팩의 그림을 화면 전체에 알린다(docs/features/chat/assistant-avatars/design.md 의
+ * 「그리는 자리」).
  */
 export function AppearanceProvider({
   initial,
+  initialAvatar,
   children,
 }: {
   /** 레이아웃이 계정과 쿠키에서 읽어 첫 HTML 에 붙인 값이다 */
   initial: Appearance;
+  /** 계정에서 읽어 첫 HTML 에 그린 비서 아바타 팩이다 */
+  initialAvatar: AvatarPackName;
   children: React.ReactNode;
 }) {
   const [pack, packSave] = useLatestSave(initial.themePack, saveThemePack);
+  const [avatar, avatarSave] = useLatestSave(initialAvatar, saveAvatarPack);
   const [transparency, transparencySave] = useLatestSave(
     initial.reduced,
     saveTransparency,
@@ -77,22 +90,35 @@ export function AppearanceProvider({
 
   const dismissFailures = useCallback(() => {
     packSave.dismiss();
+    avatarSave.dismiss();
     transparencySave.dismiss();
-  }, [packSave, transparencySave]);
+  }, [packSave, avatarSave, transparencySave]);
 
   const value = useMemo(
     () => ({
       pack,
       choosePack: packSave.choose,
+      avatar,
+      chooseAvatar: avatarSave.choose,
       transparency,
       reduceTransparency: transparencySave.choose,
       dismissFailures,
     }),
-    [pack, packSave, transparency, transparencySave, dismissFailures],
+    [
+      pack,
+      packSave,
+      avatar,
+      avatarSave,
+      transparency,
+      transparencySave,
+      dismissFailures,
+    ],
   );
   return (
     <AppearanceContext.Provider value={value}>
-      {children}
+      <AvatarFigureProvider value={AVATAR_FIGURES[avatar.shown]}>
+        {children}
+      </AvatarFigureProvider>
     </AppearanceContext.Provider>
   );
 }

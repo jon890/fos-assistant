@@ -2,4 +2,5 @@
 .next
 src/lib/contracts/generated
 src/themes/generated
+src/avatars/generated
 packages/shared/build/contracts

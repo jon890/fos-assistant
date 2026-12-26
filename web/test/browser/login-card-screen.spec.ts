@@ -3,9 +3,11 @@ import {
   ID,
   TAB,
   HANDOFF,
+  POLL_MS,
   STATE,
   cardWithLogin,
 } from "./login-card-fixture.ts";
+import { advanceClockUntil } from "./helpers.ts";
 import { fakeScreen, FRAME } from "./fake-screen.ts";
 import { enterLogin } from "./login-input.ts";
 
@@ -480,6 +482,7 @@ test("원격 화면이 열린 동안 상태를 읽지 않고 값을 받지 못�
 test("원격 화면의 「다 했어요」 는 서버의 확인을 기다리고 덜 끝났으면 카드의 칸으로 돌아온다 @both", async ({
   page,
 }) => {
+  await page.clock.install();
   await test.step("원격 화면에서 「다 했어요」 를 눌렀는데 아직 아이디와 비밀번호가 남았다는 카드가 오면 넘기기를 마치지 않고 화면을 닫아 그 칸을 보인다", async () => {
     const fake = await fakeScreen(page);
     const { card, closes } = await cardWithLogin(
@@ -563,8 +566,21 @@ test("원격 화면의 「다 했어요」 는 서버의 확인을 기다리고 
     expect(closes).toEqual([]);
 
     finished = true;
+    await advanceClockUntil(
+      page,
+      POLL_MS,
+      () => closes.length > 0,
+      "끝난 로그인을 다시 읽어 넘기기를 닫지 않았다",
+    );
     await expect.poll(() => closes).toEqual([{ outcome: "DONE" }]);
     expect(dones).toBe(1);
+    // 마친 카드는 대화를 이어 간다. 그 답이 끝난 뒤에 다음 조건의 대화를 만든다.
+    await expect(page.getByTestId("assistant-message").last()).toContainText(
+      "로그인을 마쳤어요",
+    );
+    await expect(
+      page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
+    ).toHaveCount(0);
   });
 
   await test.step("늦게 끝난 「다 했어요」 가 로그인이 안 된 것으로 끝나면 접힌 카드가 다시 펼쳐져 칸과 다시 할 일을 보이고 카드를 닫지 않는다", async () => {
@@ -604,6 +620,7 @@ test("원격 화면의 「다 했어요」 는 서버의 확인을 기다리고 
     await expect(card).toContainText("로그인을 확인하고 있어요");
 
     failed = true;
+    await page.clock.runFor(POLL_MS);
     await expect(card.getByTestId("login-card-text")).toContainText(
       "아직 로그인이 안 됐어요",
     );

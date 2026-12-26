@@ -272,11 +272,11 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     List<AgentExecution> findByParentExecutionIdInAndDelegationKeyIsNotNullOrderByIdAsc(Collection<Long> parentIds);
 
 
-    /** 대화의 {@code @} 맡김 실행이다. 부모가 없고 에이전트가 대화의 에이전트와 다르다(ADR-20261112 / mention-delegation). */
+    /** 대화의 {@code @} 맡김 실행이다. 부모가 없고 에이전트가 대화의 에이전트와 다르다. */
     List<AgentExecution> findByConversationIdAndParentExecutionIdIsNullAndAgentIdNotOrderByIdAsc(Long conversationId, Long agentId);
 
 
-    /** 대화의 {@code @} 맡김 실행 가운데 그 실행이거나 그 질문 줄에서 시작한 것이다. 부모가 없고 에이전트가 대화의 에이전트와 다르다(ADR-20261112 / mention-delegation). */
+    /** 대화의 {@code @} 맡김 실행 가운데 그 실행이거나 그 질문 줄에서 시작한 것이다. 부모가 없고 에이전트가 대화의 에이전트와 다르다. */
     @Query("select e from AgentExecution e where e.conversationId = :conversationId and e.parentExecutionId is null and e.agentId <> :agentId and (e.id in :ids or e.questionMessageId in :questionIds) order by e.id")
     List<AgentExecution> findMentionsAmong(@Param("conversationId") Long conversationId, @Param("agentId") Long agentId, @Param("ids") Collection<Long> ids, @Param("questionIds") Collection<Long> questionIds);
 
