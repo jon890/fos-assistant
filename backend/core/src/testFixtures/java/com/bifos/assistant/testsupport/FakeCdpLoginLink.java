@@ -34,6 +34,11 @@ public final class FakeCdpLoginLink implements BrowserLoginLink {
         if (action != Action.READ || cdp.pages.stream().noneMatch(page -> page.id().equals(tab))) {
             throw new IllegalStateException("login operation failed");
         }
+        Runnable during = cdp.onLoginRead;
+        if (during != null) {
+            cdp.onLoginRead = null;
+            during.run();
+        }
         String url = value(cdp.pageRead).path("url").asString("");
         boolean httpWork = url.startsWith("http://") && "work".equals(request.get("purpose"))
             && !BrowserScreenLink.SYSTEM.equals(caller) && !request.containsKey("authRefs");

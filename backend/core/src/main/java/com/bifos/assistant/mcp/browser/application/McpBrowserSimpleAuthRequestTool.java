@@ -195,6 +195,10 @@ public class McpBrowserSimpleAuthRequestTool {
 
     private Map<String, Object> answer(McpCaller caller, SimpleAuthResult result) {
         String status = result.status();
+        // 읽는 도중 사람이 카드로 화면을 가져가도 읽지 못했거나 요소가 없는 것으로 온다
+        if (Set.of(SimpleAuthRequests.UNREADABLE, SimpleAuthRequests.INVALID).contains(status) && access.turn(caller).isPresent()) {
+            return access.humanHeld(caller, NO_CARD);
+        }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", status);
         if (result.previousAt() != null) {
