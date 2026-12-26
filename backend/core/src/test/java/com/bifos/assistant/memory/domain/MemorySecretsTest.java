@@ -2,9 +2,11 @@ package com.bifos.assistant.memory.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** 요청해도 기억하지 않는 비밀값의 모양을 확인한다(docs/features/memory/memory-capture-rules/spec.md 의 REQ4, DECISION43). */
@@ -78,6 +80,74 @@ class MemorySecretsTest {
     }
 
 
+    @ParameterizedTest(name = "「{0}」 는 계좌번호가 아니다")
+    @ValueSource(strings = {
+        "우체국 2026-12-26 10:30 방문",
+        "우체국 2026.12.26 10:30:15 접수",
+        "우체국 2026. 12. 26. 19:05 접수",
+        "우체국 방문 2026. 1. 5 14:00",
+        "우체국 2026-12-26 3000원",
+        "우체국 2026.12.26 19,000원",
+        "우체국 2026-12-26 2026-12-28 휴무",
+        "우체국 2026-12-26 - 2026-12-28 휴무",
+        "우체국 2026-12-26 10:30 - 2026-12-27 11:00 보관",
+        "은행 2026-12-26 10:30 상담",
+        "우체국 ２０２６-１２-２６ １０:３０ 방문"})
+    @DisplayName("은행 이름 가까이에 날짜와 시각, 짧은 금액만 있으면 계좌번호로 막지 않는다")
+    void ignoresDatesNearBankName(String text) {
+        assertThat(MemorySecrets.present(text)).isFalse();
+        assertThat(MemorySecrets.redact(text)).doesNotContain(MemorySecrets.REDACTED);
+    }
+
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+        "국민은행, 123456-78-901234",
+        "신한은행, 110-123-456789",
+        "우리은행, 1002-345-678901",
+        "하나은행, 123-456789-01234",
+        "농협, 301-1234-5678-91",
+        "기업은행, 123-456789-01-234",
+        "우체국, 123456-78-901234",
+        "새마을금고, 1234-5678-9012-3",
+        "카카오뱅크, 3333-01-2345678",
+        "토스뱅크, 1000-1234-5678",
+        "케이뱅크, 100-123-456789",
+        "부산은행, 123-4567-8901-23",
+        "대구은행, 123-45-678901-2",
+        "제주은행, 12-34-567890"})
+    @DisplayName("은행마다 흔한 자릿수의 계좌번호는 하이픈, 공백, 붙여 쓴 꼴 모두 막고, 앞뒤에 날짜와 시각이 있어도 막는다")
+    void detectsAccountsOfEachBank(String bank, String account) {
+        for (String number : List.of(account, account.replace('-', ' '), account.replace("-", ""))) {
+            for (String text : List.of(bank + " " + number, bank + " 2026-12-26 " + number, bank + " 2026-12-26 10:30 " + number,
+                bank + " 계좌 개설 2026-12-26 10:30 " + number, bank + " " + number + " 2026-12-26 10:30")) {
+                assertThat(MemorySecrets.present(text)).as(text).isTrue();
+                assertThat(MemorySecrets.redact(text)).as(text).contains(MemorySecrets.REDACTED).doesNotContain(number);
+            }
+        }
+    }
+
+
+    @ParameterizedTest(name = "「{0}」 는 날짜인지 확실하지 않아 막는다")
+    @ValueSource(strings = {
+        "우체국 202612261030",
+        "우체국 20261226 1030",
+        "우체국 2026 12 26 1030",
+        "우체국 2026-12-26-1030",
+        "우체국 1030-2026-12-26",
+        "우체국 2026-13-26 1030",
+        "우체국 2026-12-32 1030",
+        "우체국 2026-02-30 1030",
+        "우체국 2126-12-26 1030",
+        "우체국 2026-12.26 1030",
+        "우체국 2026-12-2612",
+        "우체국 2026-12-26 1234567890"})
+    @DisplayName("날짜인지 확실하지 않은 숫자열은 은행 이름 가까이에서 지금처럼 막는다")
+    void keepsBlockingUncertainDates(String text) {
+        assertThat(MemorySecrets.present(text)).isTrue();
+    }
+
+
     @Test
     @DisplayName("제목에 종류를 쓰고 본문에 값을 쓴 것도 비밀값이다")
     void detectsAcrossFields() {
@@ -92,5 +162,6 @@ class MemorySecretsTest {
     void longNumberRun() {
         assertThat(MemorySecrets.present("숫자 " + "1".repeat(11_990))).isFalse();
         assertThat(MemorySecrets.present("숫자 " + "1 ".repeat(5_990))).isFalse();
+        assertThat(MemorySecrets.present("우체국 " + "2026-12-26 10:30 ".repeat(700))).isFalse();
     }
 }

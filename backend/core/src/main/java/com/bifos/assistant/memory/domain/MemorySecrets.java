@@ -1,6 +1,8 @@
 package com.bifos.assistant.memory.domain;
 
 import java.text.Normalizer;
+import java.time.Month;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.MatchResult;
@@ -31,10 +33,19 @@ public final class MemorySecrets {
     private static final Pattern DRIVER = Pattern.compile("(?<!\\d)\\d{2}[\\s.\\-]\\d{2}[\\s.\\-]\\d{6}[\\s.\\-]\\d{2}(?!\\d)");
     /** "여권" 낱말 근처의 영문 한두 자와 숫자 7자리나 8자리. */
     private static final Pattern PASSPORT = Pattern.compile("여권[^\\n]{0,20}?(?<![A-Za-z])[A-Za-z]{1,2}\\s?\\d{7,8}(?!\\d)");
-    /** 계좌 낱말과 은행 이름. 뒤 15자 안에 구분을 뺀 10자리 이상의 숫자 덩어리가 오면 계좌 번호다. */
+    /** 계좌 낱말과 은행 이름. 뒤 15자 안에 구분을 뺀 10자리 이상의 숫자 덩어리가 오면 계좌 번호다. {@link #DATE} 의 숫자는 세지 않는다. */
     private static final Pattern ACCOUNT_WORD = Pattern.compile("계좌|통장|은행|뱅크|농협|우체국|새마을금고");
     /** 전화번호 모양. 앞자리는 02 나 0 다음 두 자리(010, 031)다. 계좌 낱말 근처여도 계좌 번호로 보지 않는다. */
     private static final Pattern PHONE = Pattern.compile("(?:02|0[1-7]\\d)(?:\\s*[.\\-]\\s*|\\s{1,3})?\\d{3,4}(?:\\s*[.\\-]\\s*|\\s{1,3})?\\d{4}");
+    /** 연월일이다. 연도는 1900년대와 2000년대의 네 자리이고 구분은 `2026-12-26`, `2026.12.26`, `2026. 12. 26` 처럼 한 가지다. */
+    private static final String DAY = "(?:19|20)\\d{2}(?:-\\d{1,2}-|\\.\\d{1,2}\\.|\\. \\d{1,2}\\. )\\d{1,2}(?!\\d)";
+    /** 날짜 뒤의 시각이다. `2026. 12. 26. 10:30` 처럼 날짜가 점으로 끝나도 잇는다. */
+    private static final String TIME = "\\.?\\s{1,3}(?:[01]?\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?(?!\\d)";
+    private static final String RANGE = "\\s{1,3}-\\s{1,3}";
+    /** 날짜 하나나 띄어 쓴 하이픈으로 두 날짜를 이은 기간. 앞뒤에 하이픈이나 점으로 다른 숫자가 이어지면 번호의 일부일 수 있어 날짜로 보지 않는다. */
+    private static final Pattern DATE = Pattern.compile("(?<!\\d)(?<!\\d\\s{0,3}[.\\-]\\s{0,3})" + DAY + "(?:" + TIME + ")?(?:" + RANGE + DAY + "(?:" + TIME
+        + ")?)?(?:(?<=:\\d{2})|(?!\\s*[.\\-]\\s*\\d))");
+    private static final Pattern DAY_PARTS = Pattern.compile("(\\d{4})[.\\-] ?(\\d{1,2})[.\\-] ?(\\d{1,2})");
     /**
      * 비밀번호와 PIN 이름 뒤에 구분(공백, `:`, `=`, 조사, is)과 값이 온다. 값은 한글이 아닌 4자 이상이고 숫자나 기호를 하나 넣는다. 그래서 「비밀번호는
      * 바꿨어」 와 「password manager」 는 걸리지 않는다. 「핀」 과 「암호」 는 앞에 한글이 없는 낱말일 때만 보아 「핀란드」, 「암호화폐」 는 걸리지 않는다.
@@ -104,8 +115,9 @@ public final class MemorySecrets {
                 spans.add(new int[] {start, found.end()});
             }
         }
-        for (List<MatchResult> run : numberRuns(normalized)) {
-            if (numberSecret(normalized, run)) {
+        List<MatchResult> dates = dates(normalized);
+        for (List<MatchResult> run : numberRuns(normalized, dates)) {
+            if (numberSecret(normalized, run, dates)) {
                 spans.add(new int[] {run.getFirst().start(), run.getLast().end()});
             }
         }
@@ -139,20 +151,41 @@ public final class MemorySecrets {
         if (PASSWORDS.stream().anyMatch(pattern -> pattern.matcher(text).find())) {
             return true;
         }
-        List<List<MatchResult>> runs = numberRuns(text);
-        return runs.stream().anyMatch(run -> numberSecret(text, run));
+        List<MatchResult> dates = dates(text);
+        return numberRuns(text, dates).stream().anyMatch(run -> numberSecret(text, run, dates));
+    }
+
+
+    /** 글 속 날짜와 기간이다. 달력에 없는 날이 들면 날짜로 보지 않는다. */
+    private static List<MatchResult> dates(String text) {
+        return DATE.matcher(text).results().filter(date -> DAY_PARTS.matcher(date.group()).results().allMatch(MemorySecrets::onCalendar)).toList();
+    }
+
+
+    private static boolean onCalendar(MatchResult day) {
+        int month = Integer.parseInt(day.group(2));
+        return month >= 1 && month <= Month.values().length
+            && YearMonth.of(Integer.parseInt(day.group(1)), month).isValidDay(Integer.parseInt(day.group(3)));
+    }
+
+
+    /** 앞 자리부터 뒤 자리까지가 날짜 하나 안에 있는가. */
+    private static boolean inDate(List<MatchResult> dates, int start, int end) {
+        return dates.stream().anyMatch(date -> date.start() <= start && end <= date.end());
     }
 
 
     /**
-     * 숫자 묶음을 구분으로 이어진 덩어리로 모은다. 정규식의 겹친 반복은 긴 숫자열에서 스택을 다 쓰므로 반복문으로 모은다.
+     * 숫자 묶음을 구분으로 이어진 덩어리로 모은다. 정규식의 겹친 반복은 긴 숫자열에서 스택을 다 쓰므로 반복문으로 모은다. 날짜에 붙은 시각의 쌍점도 이어, 은행 이름과 계좌 번호 사이에
+     * 날짜와 시각이 끼어도 한 덩어리로 본다.
      */
-    private static List<List<MatchResult>> numberRuns(String text) {
+    private static List<List<MatchResult>> numberRuns(String text, List<MatchResult> dates) {
         List<List<MatchResult>> runs = new ArrayList<>();
         List<MatchResult> run = new ArrayList<>();
         Matcher digits = DIGITS.matcher(text);
         while (digits.find()) {
-            if (!run.isEmpty() && !JOINER.matcher(text.substring(run.getLast().end(), digits.start())).matches()) {
+            if (!run.isEmpty() && !JOINER.matcher(text.substring(run.getLast().end(), digits.start())).matches()
+                && !inDate(dates, run.getLast().start(), digits.end())) {
                 runs.add(run);
                 run = new ArrayList<>();
             }
@@ -167,19 +200,18 @@ public final class MemorySecrets {
 
     /**
      * 덩어리 안에서 이어진 묶음들을 앞에서부터 하나씩 늘려 번호 후보로 본다. 카드 번호 뒤에 갱신 연도가 붙어도 그 앞 묶음들만으로 판정한다. 카드와 신분번호
-     * 후보는 세 자리 이상의 묶음만 잇는다. 공백으로 늘어놓은 짧은 숫자 목록이 우연히 Luhn 을 통과하지 않게 한다. 전화번호를 이루는 묶음은 계좌 번호 후보에서
-     * 뺀다.
+     * 후보는 세 자리 이상의 묶음만 잇는다. 공백으로 늘어놓은 짧은 숫자 목록이 우연히 Luhn 을 통과하지 않게 한다.
      */
-    private static boolean numberSecret(String text, List<MatchResult> run) {
-        boolean[] phone = phoneGroups(text, run);
+    private static boolean numberSecret(String text, List<MatchResult> run, List<MatchResult> dates) {
+        if (accountNumber(text, run, dates)) {
+            return true;
+        }
         for (int first = 0; first < run.size(); first++) {
             StringBuilder digits = new StringBuilder();
-            boolean accountable = true;
             boolean wide = true;
             for (int last = first; last < run.size(); last++) {
                 String group = run.get(last).group();
                 digits.append(group);
-                accountable &= !phone[last];
                 wide &= group.length() >= CARD_GROUP_MIN;
                 int length = digits.length();
                 if (wide && length == RESIDENT_DIGITS && RESIDENT.matcher(digits).matches()) {
@@ -188,12 +220,29 @@ public final class MemorySecrets {
                 if (wide && length >= CARD_DIGITS_MIN && length <= CARD_DIGITS_MAX && luhn(digits)) {
                     return true;
                 }
-                if (accountable && length >= ACCOUNT_DIGITS_MIN && nearAccountWord(text, run.get(first).start())) {
-                    return true;
-                }
                 if (length > CARD_DIGITS_MAX) {
                     break;
                 }
+            }
+        }
+        return false;
+    }
+
+
+    /** 덩어리 안에 계좌 번호가 있는가. 전화번호를 이루는 묶음에서 후보를 끊고, 날짜의 숫자는 자릿수로 세지 않는다. 계좌 낱말까지의 거리는 앞에 붙은 날짜부터 잰다. */
+    private static boolean accountNumber(String text, List<MatchResult> run, List<MatchResult> dates) {
+        boolean[] phone = phoneGroups(text, run);
+        boolean[] dated = new boolean[run.size()];
+        for (int each = 0; each < run.size(); each++) {
+            dated[each] = inDate(dates, run.get(each).start(), run.get(each).end());
+        }
+        for (int first = 0; first < run.size(); first++) {
+            int length = 0;
+            for (int last = first; last < run.size() && !phone[last] && length < ACCOUNT_DIGITS_MIN; last++) {
+                length += dated[last] ? 0 : run.get(last).group().length();
+            }
+            if (length >= ACCOUNT_DIGITS_MIN && nearAccountWord(text, run.get(first).start())) {
+                return true;
             }
         }
         return false;
