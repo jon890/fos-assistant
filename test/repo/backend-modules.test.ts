@@ -65,6 +65,10 @@ const LISTS: [string, (module: string) => string[]][] = [
     (m) => (m === "admin" ? [] : [`"${m}/src/main"`]),
   ],
   [
+    "backend/app/src/test/java/com/bifos/assistant/connector/browserlock/BrowserApprovalQueueFlowTest.java",
+    (m) => [`"${m}/src/main/java"`],
+  ],
+  [
     "backend/core/src/test/java/com/bifos/assistant/browser/login/application/LoginSubmitWatchCallersTest.java",
     (m) => [`Path.of("${m}/src/main/java")`],
   ],

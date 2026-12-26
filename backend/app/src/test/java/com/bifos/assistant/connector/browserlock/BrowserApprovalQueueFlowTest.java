@@ -42,6 +42,7 @@ import java.time.Duration;
 import com.bifos.assistant.testsupport.TestClock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -228,16 +229,19 @@ class BrowserApprovalQueueFlowTest {
     @Test
     @DisplayName("승인한 실행을 차례 줄에 세우는 호출 자리는 설계의 표와 같다")
     void callSitesMatchDesignTable() throws IOException {
-        Path root = Path.of("core", "src", "main", "java", "com", "bifos", "assistant");
         Set<String> found = new TreeSet<>();
-        try (Stream<Path> files = Files.walk(root)) {
-            for (Path file : files.filter(each -> each.toString().endsWith(".java")).toList()) {
-                String relative = root.relativize(file).toString().replace('\\', '/');
-                if (relative.startsWith("browser/lock/") || relative.equals("connector/action/application/ConnectorApprovalBrowser.java")) {
-                    continue;
-                }
-                if (ENTER.matcher(Files.readString(file)).find()) {
-                    found.add(relative);
+        for (String module : List.of("shared/src/main/java", "user/src/main/java", "core/src/main/java", "quality/src/main/java", "admin/src/main/java",
+            "app/src/main/java")) {
+            Path root = Path.of(module, "com", "bifos", "assistant");
+            try (Stream<Path> files = Files.walk(root)) {
+                for (Path file : files.filter(each -> each.toString().endsWith(".java")).toList()) {
+                    String relative = root.relativize(file).toString().replace('\\', '/');
+                    if (relative.startsWith("browser/lock/") || relative.equals("connector/action/application/ConnectorApprovalBrowser.java")) {
+                        continue;
+                    }
+                    if (ENTER.matcher(Files.readString(file)).find()) {
+                        found.add(relative);
+                    }
                 }
             }
         }
