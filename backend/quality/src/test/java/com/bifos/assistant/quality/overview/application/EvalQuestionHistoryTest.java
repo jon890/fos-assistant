@@ -4,6 +4,7 @@ import static com.bifos.assistant.quality.overview.application.EvalSamples.ADMIN
 import static com.bifos.assistant.quality.overview.application.EvalSamples.MODEL_A;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.MODEL_B;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.NOW;
+import static com.bifos.assistant.quality.overview.application.EvalSamples.atTurn;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.cost;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.failed;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.interrupted;
@@ -28,6 +29,7 @@ import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.EvalTurnState;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.expect.domain.EvalExpect;
 import com.bifos.assistant.quality.expect.domain.ExpectKeys;
@@ -146,7 +148,7 @@ class EvalQuestionHistoryTest {
         bundle();
         within(30,
             run(1, 5, passed("a", null), passed("b", null)),
-            run(2, 3, null, MODEL_A, failed("a", "MODEL_MISMATCH", cost(1L, "USD", served(MODEL_B)))));
+            run(2, 3, null, MODEL_A, atTurn(failed("a", "MODEL_MISMATCH", cost(1L, "USD", served(MODEL_B))), 2, EvalTurnState.STOPPED)));
 
         EvalQuestionDetail detail = history.question(ADMIN, "demo", "a", 30);
 
@@ -161,8 +163,9 @@ class EvalQuestionHistoryTest {
         assertThat(last.served()).containsExactly(served(MODEL_B));
         assertThat(last.mismatched()).isTrue();
         assertThat(last.cause()).isEqualTo(EvalCause.ENVIRONMENT);
-        assertThat(last.stoppedTurn()).isNull();
+        assertThat(last.stoppedTurn()).isEqualTo(2);
         assertThat(detail.results().getLast().cause()).isNull();
+        assertThat(detail.results().getLast().stoppedTurn()).isNull();
     }
 
 

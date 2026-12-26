@@ -352,7 +352,7 @@ async function setVisibility(
   }, state);
 }
 
-test("화면을 끈 동안 다시 읽기가 멈췄어도 돌아오면 바로 읽어 안내를 맞추고, 잇달아 돌아와도 한 번만 읽는다 @both", async ({
+test("화면을 끈 동안 다시 읽기가 멈췄어도 돌아오면 바로 읽어 안내를 맞추고, 잇달아 돌아와도 한 번만 읽는다", async ({
   page,
 }) => {
   await page.clock.install();

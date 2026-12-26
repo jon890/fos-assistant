@@ -4,7 +4,7 @@ import type {
 } from "../../node_modules/@playwright/test/index.js";
 import { contrast, parseRgb, readDrawnPair } from "./color.ts";
 import { expect, test } from "./fixtures.ts";
-import { waitForStartComposer } from "./helpers.ts";
+import { openStart, waitForStartComposer } from "./helpers.ts";
 import { asPage } from "./message-pages.ts";
 
 /** 두 밝기 모드에서 모두 값을 가져야 하는 색 토큰이다. 값과 대비는 단위 테스트(`theme-packs.test.ts`)가 팩마다 본다. */
@@ -99,7 +99,7 @@ test("두 밝기 모드에서 색 토큰이 모두 값과 대비를 갖고, 다�
   page,
 }, testInfo) => {
   await test.step("새 토큰은 모두 값이 있고 옛 이름은 남지 않는다", async () => {
-    await page.goto("/");
+    await openStart(page);
     const values = await readVariables(page, [...TOKENS, ...RETIRED_TOKENS]);
 
     for (const theme of ["light", "dark"] as const) {
@@ -162,7 +162,7 @@ test("두 밝기 모드에서 색 토큰이 모두 값과 대비를 갖고, 다�
       }
     }
 
-    await page.goto("/");
+    await openStart(page);
     await page.getByRole("textbox", { name: "메시지" }).fill("주색 확인");
     const send = page.getByRole("button", { name: "보내기" });
     await expect(send).toBeEnabled();
@@ -211,7 +211,7 @@ test("두 밝기 모드에서 색 토큰이 모두 값과 대비를 갖고, 다�
 
   await test.step("밝음에서 떠 있는 메뉴의 글자가 뒤에 무엇이 지나가도 바탕과 대비 4.5 이상이다", async () => {
     await page.addInitScript(() => localStorage.setItem("theme", "light"));
-    await page.goto("/");
+    await openStart(page);
 
     const surface = page.getByRole("navigation", { name: "주요 화면" });
     const links = surface.getByRole("link");
@@ -283,7 +283,7 @@ test("흐린 글자와 바탕, 대화 입력창 테두리, 보내기 단추의 �
   });
 
   await test.step("대화 입력창의 테두리는 input 색이다", async () => {
-    await page.goto("/");
+    await openStart(page);
     const shell = page.getByTestId("composer-shell");
     await expect(shell).toBeVisible();
 
@@ -322,7 +322,7 @@ test("흐린 글자와 바탕, 대화 입력창 테두리, 보내기 단추의 �
   });
 
   await test.step("비활성 보내기 단추는 accent 바탕이고 투명도를 쓰지 않는다", async () => {
-    await page.goto("/");
+    await openStart(page);
     await expect(page.getByRole("textbox", { name: "메시지" })).toHaveValue("");
     const send = page.getByRole("button", { name: "보내기" });
     await expect(send).toBeDisabled();
@@ -373,7 +373,7 @@ test("흐린 글자와 바탕, 대화 입력창 테두리, 보내기 단추의 �
 
   await test.step("보내기 단추에 마우스를 올리면 primary-strong 이다", async () => {
     await page.addInitScript(() => localStorage.setItem("theme", "light"));
-    await page.goto("/");
+    await openStart(page);
     // 빈 입력이면 보내기가 잠겨 마우스 올림 모양이 그려지지 않는다.
     await page
       .getByRole("textbox", { name: "메시지" })
@@ -416,7 +416,7 @@ test("흐린 글자와 바탕, 대화 입력창 테두리, 보내기 단추의 �
   // 저장한 밝기를 어두움으로 바꾸므로 맨 뒤에 둔다
   await test.step("어두움의 outline 단추는 테두리가 border 색이고 바탕이 비어 있다", async () => {
     await page.addInitScript(() => localStorage.setItem("theme", "dark"));
-    await page.goto("/");
+    await openStart(page);
     await expect(page.locator("html")).toHaveClass(/\bdark\b/);
     const attach = page.getByRole("button", { name: "더하기" });
     await expect(attach).toHaveAttribute("data-variant", "outline");
@@ -505,7 +505,7 @@ test("작업 과정 패널의 테두리는 border 색이고 실행 기록의 성
   page,
 }, testInfo) => {
   await test.step("두 밝기 모드에서 테두리가 border 색이다", async () => {
-    await page.goto("/");
+    await openStart(page);
     await waitForStartComposer(page);
     await page.getByRole("textbox", { name: "메시지" }).fill("테두리 색 검사");
     await page.getByRole("button", { name: "보내기" }).click();
@@ -558,7 +558,7 @@ test("실패한 turn 의 알림 상자는 destructive 색이고, 360px 의 답 �
 }) => {
   await test.step("알림 상자는 destructive 색이고 아이콘이 하나다", async () => {
     await page.addInitScript(() => localStorage.setItem("theme", "light"));
-    await page.goto("/");
+    await openStart(page);
     // 시작 사건 뒤에 실패 사건을 넣어 그 turn 을 실패로 끝낸다.
     await page.route("**/api/chat/stream", async (route) => {
       const response = await route.fetch();

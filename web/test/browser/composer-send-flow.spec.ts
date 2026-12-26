@@ -1,6 +1,6 @@
 // 코드 규칙: rule-61. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 import { expect, test } from "./fixtures.ts";
-import { settingsButton } from "./helpers.ts";
+import { openStart, settingsButton } from "./helpers.ts";
 import { messagePages } from "./message-pages.ts";
 import { startNextCondition } from "./next-condition.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
@@ -20,7 +20,7 @@ test("사진 네 장을 천천히 올려도 보내자마자 입력창이 비고 
   page,
   hermes,
 }) => {
-  await page.goto("/");
+  await openStart(page);
   const uploads: Route[] = [];
   await page.route(UPLOAD_ROUTE, async (route) => {
     if (route.request().method() !== "POST") return route.continue();
@@ -91,7 +91,7 @@ test("올리기나 전송에 실패한 사진과 글은 말풍선에서 다시 �
   page,
 }) => {
   await test.step("업로드 실패는 내 메시지에서 그 사진만 다시 시도한다", async () => {
-    await page.goto("/");
+    await openStart(page);
     let attempts = 0;
     await page.route(UPLOAD_ROUTE, (route) => {
       if (route.request().method() !== "POST") return route.continue();
@@ -132,7 +132,7 @@ test("올리기나 전송에 실패한 사진과 글은 말풍선에서 다시 �
 
   await test.step("실패한 사진을 빼고 보내면 성공한 사진만 전송한다", async () => {
     await startNextCondition(page);
-    await page.goto("/");
+    await openStart(page);
     await page.route(UPLOAD_ROUTE, (route) => {
       if (route.request().method() !== "POST") return route.continue();
       if (
@@ -172,7 +172,7 @@ test("올리기나 전송에 실패한 사진과 글은 말풍선에서 다시 �
 
   await test.step("전송을 거절하면 말풍선에서 다시 보내고 새로 쓴 글을 보존한다", async () => {
     await startNextCondition(page);
-    await page.goto("/");
+    await openStart(page);
     let attempts = 0;
     await page.route("**/api/chat/stream", (route) => {
       attempts++;
