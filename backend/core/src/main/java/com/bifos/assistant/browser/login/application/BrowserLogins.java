@@ -634,6 +634,7 @@ public class BrowserLogins {
         String filledHost = entry.working().loginHost();
         Instant sentAt = clock.instant();
         // 넣은 뒤의 고리가 도는 동안에도 다른 카드가 이 카드가 값이나 번호를 낸 것을 알게 넣기 전에 적는다
+        entry.unsettled = true;
         entry.filledAt = sentAt;
         int returns = entry.provider == null ? 0 : entry.provider.returns;
         Judged filled = loginFill.fill(entry, values).orElseGet(() -> fillUnjudged(entry, values));
@@ -697,7 +698,10 @@ public class BrowserLogins {
             }
             entry.forgetApproval();
         }
-        return unfilled(entry, applied(entry, judged));
+        LoginCardState state = unfilled(entry, applied(entry, judged));
+        // 판단이 뒤에서 이어지면 그 판단이 단계를 정할 때 지운다
+        entry.unsettled &= state.step() == LoginStep.JUDGING;
+        return state;
     }
 
 

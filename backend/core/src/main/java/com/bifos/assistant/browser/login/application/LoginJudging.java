@@ -1467,6 +1467,7 @@ public class LoginJudging {
         LoginApproval approval) {
         if (entry.tab != null) {
             entry.step = step;
+            entry.unsettled = false;
             entry.notice = notice;
             entry.passOnceAccepted();
         }

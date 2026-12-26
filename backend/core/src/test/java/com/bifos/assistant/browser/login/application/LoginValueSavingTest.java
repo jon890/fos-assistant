@@ -76,6 +76,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @DisplayName("받은 로그인 값의 저장")
@@ -122,6 +123,24 @@ class LoginValueSavingTest {
     private BrowserLogins logins;
     /** 사람이 원격 화면에 마지막으로 입력한 시각이다. */
     private Optional<Instant> screenInput = Optional.empty();
+    /** 뒤에서 돌 판단을 모아 둔다. null 이면 바로 돈다. */
+    private List<Runnable> judgesLater;
+    private final BackgroundTasks tasks = new BackgroundTasks() {
+        @Override
+        public Thread start(String name, Runnable task) {
+            if (judgesLater == null) {
+                return JudgeDoubles.NOW.start(name, task);
+            }
+            judgesLater.add(task);
+            return Thread.currentThread();
+        }
+
+
+        @Override
+        public Thread unstarted(String name, Runnable task) {
+            return JudgeDoubles.NOW.unstarted(name, task);
+        }
+    };
     /** 값을 낸 뒤 따라가는 동안 일어난 일이다. */
     private Consumer<LoginEntry> followed = entry -> {
     };
@@ -130,7 +149,7 @@ class LoginValueSavingTest {
     @BeforeEach
     void setUp() {
         cards = new LoginCards(driver, saved, clock, mock(LoginCardBlocks.class));
-        LoginJudging judging = new LoginJudging(elements, new LoginJudge(judge.port), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), judge.keepDriver, clock);
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(judge.port), cards, tasks, JudgeDoubles.accountPicks(), judge.keepDriver, clock);
         ProviderSteps steps = mock(ProviderSteps.class);
         when(steps.settle(any(), any())).thenAnswer(call -> call.getArgument(1));
         when(steps.screenInput(OWNER)).thenAnswer(call -> screenInput);
@@ -1122,6 +1141,37 @@ class LoginValueSavingTest {
         logins.finish(entry);
 
         verifyConfirmed(stores ? 1 : 0, SITE);
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = LoginStep.class, names = {"REJECTED", "CREDENTIALS", "WRONG"})
+    @DisplayName("거부되거나 다시 묻는 카드에서 값을 다시 내면, 넣는 동안과 새 화면을 판단하는 동안 다른 카드는 끝날 수 있는 로그인으로 보고, 다시 거부되면 세지 않는다")
+    void refillingCardMayFinishUntilJudged(LoginStep before) {
+        LoginEntry entry = sentByCard(UUID.randomUUID(), BOT);
+        entry.step = before;
+        Instant later = NOW.plusSeconds(1);
+        assertThat(entry.mayFinish(later)).as("다시 내기 전").isFalse();
+        List<Boolean> seen = new ArrayList<>();
+        followed = each -> {
+            assertThat(each.step).as("넣는 동안 남은 앞 단계").isEqualTo(before);
+            seen.add(each.mayFinish(later));
+        };
+        when(driver.fill(eq(BROWSER), eq(tab), any(), any(), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(), LoginForm.Progress.FRESH, true));
+        judge.answer.set("{\"login\": true, \"stage\": \"rejected\"}");
+        judgesLater = new ArrayList<>();
+
+        LoginCardState state = logins.fillAndApply(entry, BROWSER, values(), NOW);
+
+        assertThat(seen).containsOnly(true).isNotEmpty();
+        assertThat(state.step()).isEqualTo(LoginStep.JUDGING);
+        assertThat(entry.mayFinish(later)).as("판정 식이 로그인 칸으로 봤어도 판단이 끝나지 않았다").isTrue();
+
+        judgesLater.forEach(Runnable::run);
+        logins.followTab(entry, BROWSER);
+
+        assertThat(entry.step).isEqualTo(LoginStep.REJECTED);
+        assertThat(entry.mayFinish(later)).as("다시 거부됐다").isFalse();
     }
 
 

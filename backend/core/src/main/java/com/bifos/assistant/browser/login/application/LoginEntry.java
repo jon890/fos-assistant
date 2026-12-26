@@ -135,6 +135,8 @@ final class LoginEntry {
     private CardFill cardFill;
     /** 이 카드가 값이나 번호를 사이트에 마지막으로 넣기 시작한 때다. 다른 카드가 잠금 없이 읽는다. */
     volatile Instant filledAt;
+    /** 값이나 번호를 넣기 시작한 뒤 바뀐 화면의 단계를 아직 판단하지 못했는가. 그동안 {@link #step} 은 넣기 전이나 판정 식의 단계다. {@link #filledAt} 보다 먼저 적는다. */
+    volatile boolean unsettled;
     /** 기억한 간편 로그인 단추의 글이다. 다시 로그인이나 접힌 단추를 펼칠 때 판단에 맥락으로 준다. 없으면 null 이다. */
     String remembered;
     /** 사람이 「다 했어요」 로 원격 화면을 돌려준 횟수다. 판단의 키에 들어가, 사람이 만진 화면에 앞 판단을 다시 쓰지 않게 한다. */
@@ -1416,11 +1418,12 @@ final class LoginEntry {
 
     /**
      * 이 카드의 로그인이 그때 뒤에 끝났거나 앞으로 끝날 수 있는가. 다른 카드가 묻는다. 그때나 그 뒤에 값을 냈거나, 낸 값의 결과를 아직 모르거나, 승인이나 번호를 기다리면
-     * 참이다. 아이디와 비밀번호를 다시 묻거나 사이트가 거부한 화면에 머물면 사람이 다시 내야 끝나므로 거짓이다.
+     * 참이다. 아이디와 비밀번호를 다시 묻거나 사이트가 거부한 화면에 머물면 사람이 다시 내야 끝나므로 거짓이다. 그런 화면에서 다시 낸 값은 새 단계를 판단할 때까지
+     * 결과를 모르는 것이다.
      */
     boolean mayFinish(Instant since) {
         Instant filled = filledAt;
-        return !finished && (accepted() || filled != null && (!filled.isBefore(since) || !asksValues(step) && step != LoginStep.REJECTED));
+        return !finished && (accepted() || filled != null && (!filled.isBefore(since) || unsettled || !asksValues(step) && step != LoginStep.REJECTED));
     }
 
 
