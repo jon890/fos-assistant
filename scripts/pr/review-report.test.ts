@@ -63,6 +63,7 @@ const review = (
       findings: [],
       previous: [],
       unfinished: [],
+      late: 0,
       ...result,
     },
     threads,
@@ -504,6 +505,11 @@ test("맡은 앞 지적을 빠뜨린 부분과 어느 부분도 맡지 않은 �
   const missed = mergeResults([part(1), part(2)], outputs, [thread()]);
   assert.equal(missed.complete, false);
   assert.deepEqual(missed.unfinished, []);
+  assert.match(
+    review(missed).body,
+    /리뷰를 시작한 뒤 생긴 앞 지적 1건은 확인하지 않았습니다\./,
+  );
+  assert.doesNotMatch(review(skipped).body, /뒤 생긴 앞 지적/);
 });
 
 test("결과가 없거나 틀린 부분이 있으면 게시하지 않고 그 부분의 번호로 실패한다", () => {

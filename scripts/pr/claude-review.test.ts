@@ -118,8 +118,11 @@ test("앞 지적은 우리 봇의 스레드만 보고(이름이 같은 사용자
       ],
     },
   });
+  const advice = node(6, "github-actions", true);
+  advice.comments.nodes[0].body = "**🟡 P3 - 반영해 주세요 (반영 후 머지)**";
   const threads = openThreads(
     [
+      advice,
       node(1, "github-actions", true),
       node(2, "github-actions", true),
       node(3, "github-actions", false),

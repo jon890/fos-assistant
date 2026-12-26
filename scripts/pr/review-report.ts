@@ -27,6 +27,8 @@ export type Result = {
   previous: { id: number; status: PreviousStatus; note: string }[];
   // 끝까지 보지 못한 부분의 파일
   unfinished: string[];
+  // 리뷰를 시작한 뒤 생겨 아무 부분도 맡지 않은 앞 지적의 수
+  late: number;
 };
 // 큰 PR 을 나눈 한 부분. threads 는 이 부분이 확인할 앞 지적이다.
 export type Part = { number: number; threads: number[] };
@@ -171,6 +173,7 @@ export function parseResult(text: string, threads: Thread[]): Result {
       filled,
     ),
     unfinished: [],
+    late: 0,
   };
 }
 
@@ -205,16 +208,15 @@ export function mergeResults(
   if (failed.length > 0) throw new Error(failed.join(" / "));
 
   const assigned = new Set(parts.flatMap((part) => part.threads));
+  const late = threads.filter(({ id }) => !assigned.has(id)).length;
   const files = results.flatMap((result) => result.files);
   const findings = results.map((result) => result.findings);
   const advice = findings.map((list) =>
     list.filter(({ severity }) => !blocks(severity)),
   );
   return {
-    // 리뷰를 시작한 뒤 생긴 앞 지적은 아무도 보지 않았다.
-    complete:
-      threads.every(({ id }) => assigned.has(id)) &&
-      results.every(({ complete }) => complete),
+    late,
+    complete: late === 0 && results.every(({ complete }) => complete),
     summary: many
       ? `파일 ${files.length}개를 ${parts.length}번에 나눠 봤습니다.`
       : results[0].summary,
@@ -297,7 +299,7 @@ export function buildReview(input: Input): {
     `리뷰 모델: ${plain(input.model)}, ${size ? gradeLine(size) : "PR 크기: 재지 못함"}`,
     plain(result.summary),
     ...(input.scope ? [`${plain(input.scope)}만 봤습니다.`] : []),
-    ...(result.complete ? [] : [unfinishedSection(result.unfinished)]),
+    ...(result.complete ? [] : [unfinishedSection(result)]),
     verdict(
       [...findings.map(({ severity }) => severity), ...left],
       result.complete,
@@ -441,9 +443,13 @@ function tally(now: Severity[], left: Severity[]): string {
   );
 }
 
-function unfinishedSection(files: string[]): string {
-  const text =
-    "⚠️ 볼 범위를 끝까지 보지 못했습니다. 체크를 실패로 두고 다음 실행이 다시 봅니다.";
+function unfinishedSection({ unfinished: files, late }: Result): string {
+  const text = [
+    "⚠️ 볼 범위를 끝까지 보지 못했습니다. 체크를 실패로 두고 다음 실행이 다시 봅니다.",
+    ...(late > 0
+      ? [`리뷰를 시작한 뒤 생긴 앞 지적 ${late}건은 확인하지 않았습니다.`]
+      : []),
+  ].join(" ");
   if (files.length === 0) return text;
   const list = files.map((file) => `- ${inline(`\`${file}\``)}`).join("\n");
   return `${text}\n\n${folded(`끝까지 보지 못한 부분의 파일 ${files.length}개`, list)}`;
