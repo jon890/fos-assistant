@@ -8,15 +8,13 @@ Hermes 에 설치하는 plugin 과 profile 틀(`hermes/`), 그리고 여러 플�
 
 | 식별자 | 제목 | 상태 |
 | --- | --- | --- |
-| [ADR-088](ADR-088-대시보드-plugin-은-감싸는-경로의-바꿔-끼우기를-두고-기대는-hermes-내부-지점을-계약-테스트로-확인한다.md) | 대시보드 plugin 은 감싸는 경로의 바꿔 끼우기를 두고, 기대는 Hermes 내부 지점을 계약 테스트로 확인한다 | Accepted. ADR-041 의 plugin 을 기능 모듈로 나누는 경계를 정한다 |
+| [ADR-088](ADR-088-대시보드-plugin-은-감싸는-경로의-바꿔-끼우기를-두고-기대는-hermes-내부-지점을-계약-테스트로-확인한다.md) | 대시보드 plugin 은 Hermes 의 인증 함수를 바꿔 끼우고, 기대는 Hermes 내부를 계약 테스트로 확인한다 | Accepted |
 | [ADR-20261008 / connector-output-files](ADR-20261008-connector-output-files.md) | 커넥터는 계산할 목록을 그 에이전트 실행 공간에 읽기 전용으로 붙는 파일로 내고, 계산은 스크립트가 한다 | Accepted. ADR-086 의 실행 공간에 커넥터 출력 디렉터리를 더한다 |
-| [ADR-20261008 / execute-code-unattended](ADR-20261008-execute-code-unattended.md) | docker 실행 공간을 쓰는 profile 은 API 경로의 `execute_code` 를 승인 없이 컨테이너에서 돌린다 | Accepted. ADR-086 의 실행 공간 설정에 `approvals.unattended_mode` 를 더한다. local 로 되돌릴 때 지우는 경로는 [ADR-20261120 / no-local-shell](../../../docs/adr/ADR-20261120-no-local-shell.md) 로 없어졌다 |
+| [ADR-20261008 / execute-code-unattended](ADR-20261008-execute-code-unattended.md) | Docker 실행 공간 안의 코드와 셸은 Hermes 승인을 기다리지 않는다 | Accepted. 실행 공간 밖의 위험한 동작은 `fos-ctx` 가 막는다 |
 | [ADR-20261011 / connector-source-build](ADR-20261011-connector-source-build.md) | 커넥터 실행 파일은 소스로 빌드하고 Git 으로 추적하지 않는다 | Accepted. 옛 Gmail ADR 의 실행 파일 커밋과 대조 검사를 대체했다 |
 | [ADR-20261026 / plugin-standard-format](ADR-20261026-plugin-standard-format.md) | 플러그인은 Claude Code, Codex 플러그인 형식을 그대로 읽고, assistant 전용 정보는 `assistant.json` 하나에 덧붙인다 | Accepted. `assistant.json` 이 없는 플러그인의 기본값은 [ADR-20261101 / plugin-without-assistant-json](ADR-20261101-plugin-without-assistant-json.md) 이 정한다 |
 | [ADR-20261026 / remote-mcp-plugin](ADR-20261026-remote-mcp-plugin.md) | 원격 MCP 플러그인은 운영자가 믿은 주소에만 붙고, 사용자의 토큰은 헤더로만 간다 | Accepted. 옮기는 순서의 1, 2, 4단계를 구현했다. |
 | [ADR-20261101 / plugin-without-assistant-json](ADR-20261101-plugin-without-assistant-json.md) | `assistant.json` 이 없는 표준 플러그인도 받고, 그 도구는 모두 호출마다 사람이 승인한다 | Accepted. [ADR-20261026 / plugin-standard-format](ADR-20261026-plugin-standard-format.md) 의 기본값과 원격 MCP ADR 「옮기는 순서」 의 4단계를 정한다. 1단계(카탈로그와 판정)를 구현했다 |
-| [ADR-20261118 / web-search-backend](ADR-20261118-web-search-backend.md) | 웹 검색 서비스는 값을 정하지 않고 Hermes 자동 선택을 유지하며 OpenAI 내장 검색은 쓰지 않는다 | Accepted |
 | [ADR-20261120 / plugin-agent-skills](ADR-20261120-plugin-agent-skills.md) | 플러그인의 에이전트용 스킬은 붙이기로 설치하고, 실행기가 필요한 스킬은 운영이 셸 env 를 준 profile 에만 둔다 | Accepted. ADR-086 의 비밀 경계를 바꾸지 않고, 그 「감당할 것」 의 커리어 실행 공간을 쓴다. 「실행기는 운영이 붙인다」 는 [ADR-20261201 / plugin-sandbox-mount](ADR-20261201-plugin-sandbox-mount.md) 가 대체한다 |
-| [ADR-20261121 / sandbox-default-policy](ADR-20261121-sandbox-default-policy.md) | 실행 공간 정책에 목록 밖 named profile 을 위한 기본 설정을 둔다 | Accepted. 운영이 켜면 목록 밖 named profile 도 공통 Docker 설정으로 격리한다 |
 | [ADR-20261201 / plugin-sandbox-mount](ADR-20261201-plugin-sandbox-mount.md) | 대시보드 plugin 이 붙인 플러그인의 설치본을 실행 공간에 읽기 전용으로 붙이고 그 자리를 `CLAUDE_PLUGIN_ROOT` 로 준다 | Accepted. [ADR-20261120 / plugin-agent-skills](ADR-20261120-plugin-agent-skills.md) 의 실행기 부분을 대체한다 |
 | [ADR-20261203 / general-purpose-plugins](ADR-20261203-general-purpose-plugins.md) | 공개 서비스의 범용 플러그인은 이 저장소에서 유지보수한다 | Accepted |

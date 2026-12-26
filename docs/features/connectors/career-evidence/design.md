@@ -21,7 +21,7 @@
 | REQ10 | 근거는 사용자별 `/workspace` 아래에 있으므로 지금의 「에이전트 작업 폴더」 화면이 그대로 보이고 지운다. 새 코드는 없다. 지운 파일이 목록에 남으면 스킬이 다음에 목록을 읽을 때 파일과 맞춘다 |
 | REQ11 | 대시보드 plugin 의 정책 env 허용 목록은 PR1 부터 PR4 까지 그대로 둔다. 플러그인이 준 `CLAUDE_PLUGIN_ROOT` 가 정책 값보다 앞선다. 운영이 옛 설정을 걷은 뒤 마지막 PR 이 허용 목록에서 옛 이름을 뺀다. 스킬은 `CAREER_EVIDENCE_DIR` 을 읽지 않으므로 옛 근거를 쓰지 않는다 |
 | REQ12 | `assistant.json` 에 `start_use_case`(사용 사례 `id` 하나)를 더한다. 연결 완료 안내가 그 사례의 제목으로 단추를 그리고, 누르면 사용 사례 탭의 「시작하기」 와 같은 길로 그 `prompt` 를 기본 대화에 보낸다. 바인딩이 준비되고 스킬이 빠지지 않았을 때만 누를 수 있다 |
-| REQ13 | `agent_skills.sandbox_env` 에 env 를 요구하는 스킬이 있는 플러그인을 셸이 필요한 플러그인으로 본다(새 manifest 칸 없음). 연결 뒤 `SpecialistAgentCreator` 가 새 에이전트를 만들면 붙이기 전에 운영 설정의 기본 도구를 켠다. 셸·파일·코드 실행은 실행 공간에서만 켜고, 409 면 셸 없이 만든다. 연결 완료 안내가 그 바인딩의 빠진 스킬로 경고나 제한을 보인다(새 ADR [ADR-20261201 / specialist-sandbox](../../../adr/ADR-20261201-specialist-sandbox.md)) |
+| REQ13 | `agent_skills.sandbox_env` 에 env 를 요구하는 스킬이 있는 플러그인을 셸이 필요한 플러그인으로 본다(새 manifest 칸 없음). 연결 뒤 `SpecialistAgentCreator` 가 새 에이전트를 만들면 붙이기 전에 운영 설정의 기본 도구를 켠다. 셸·파일·코드 실행은 실행 공간에서만 켜고, 409 면 셸 없이 만든다. 연결 완료 안내가 그 바인딩의 빠진 스킬로 경고나 제한을 보인다([에이전트 도구 기본 열기의 정한 규칙](../../agent/open-agent-tools/README.md#정한-규칙)) |
 
 ## 책임과 경계
 
@@ -94,7 +94,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 
 - `chat_attachment` 의 칸은 그대로 쓴다. `content_type` 값의 종류만 늘어 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「chat_attachment」 설명을 고친다.
 - 순번은 사진과 문서를 따로 센다. 「N번째 사진」 의 번호가 문서 때문에 바뀌지 않게 하려는 것이다.
-- 실행 공간 없는 에이전트의 안내(REQ8): 화면은 대화 에이전트의 켜진 도구에 `SHELL_OR_FILE_TOOLSETS`(`terminal`, `file`, `code_execution`) 가운데 하나라도 있는지로 정한다. 실행 공간 밖 셸은 켤 수 없으므로([ADR-20261120 / no-local-shell](../../../adr/ADR-20261120-no-local-shell.md)) 켜져 있으면 실행 공간이 있다. 없으면 문서를 고르기 전에 읽을 수 없다는 안내를 보이고 고르기를 막는다. 사진은 지금 그대로다.
+- 실행 공간 없는 에이전트의 안내(REQ8): 화면은 대화 에이전트의 켜진 도구에 `SHELL_OR_FILE_TOOLSETS`(`terminal`, `file`, `code_execution`) 가운데 하나라도 있는지로 정한다. 실행 공간 밖 셸은 켤 수 없으므로([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)) 켜져 있으면 실행 공간이 있다. 없으면 문서를 고르기 전에 읽을 수 없다는 안내를 보이고 고르기를 막는다. 사진은 지금 그대로다.
 
 ### 플러그인 설치본 마운트
 
@@ -123,7 +123,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 ### 전문 에이전트의 셸
 
 - 새 manifest 칸을 두지 않는다. `agent_skills.sandbox_env` 에 env 를 요구하는 스킬이 하나라도 있으면 셸이 필요한 플러그인으로 본다. 카탈로그가 이미 `agent_skills[].sandbox_env` 를 내므로(`_catalog_agent_skills`) Control Plane 의 카탈로그 해석(`ConnectorCatalogDecoder`)이 그 값을 읽어 `ConnectorManifest` 에 둔다. 기존 칸 `sandbox_required`(실행 공간 정책이 적용되는 profile 에만 붙이기)와는 뜻이 달라 쓰지 않는다.
-- `SpecialistAgentCreator` 가 새로 만드는 순서는 「만들기, 성격 틀, 기본 도구 켜기, 붙이기, 원래 에이전트로 적기」 다. 셸만 따로 켜지 않고, 모든 새 에이전트와 같이 `AgentDefaultToolsets.apply` 가 운영 설정의 기본 도구를 켠다([ADR-20261203 / open-tool-tiers](../../../adr/ADR-20261203-open-tool-tiers.md) 가 정한 새 에이전트의 기본 도구). 기본 도구에 든 `terminal`, `file`, `code_execution` 은 실행 공간 필수(`require_sandbox: true`)로 쓴다. 409 면 셸 계열과 사진 도구를 빼고 나머지만 켠다. 그 밖의 실패는 로그만 남기고 이어 간다.
+- `SpecialistAgentCreator` 가 새로 만드는 순서는 「만들기, 성격 틀, 기본 도구 켜기, 붙이기, 원래 에이전트로 적기」 다. 셸만 따로 켜지 않고, 모든 새 에이전트와 같이 `AgentDefaultToolsets.apply` 가 운영 설정의 기본 도구를 켠다([에이전트 도구 기본 열기의 정한 규칙](../../agent/open-agent-tools/README.md#정한-규칙)이 정한 새 에이전트의 기본 도구). 기본 도구에 든 `terminal`, `file`, `code_execution` 은 실행 공간 필수(`require_sandbox: true`)로 쓴다. 409 면 셸 계열과 사진 도구를 빼고 나머지만 켠다. 그 밖의 실패는 로그만 남기고 이어 간다.
 - 만드는 길은 연결 뒤 붙이기(`SpecialistAgentCreator.createIfUnbound`) 하나다. 처음 연결과 「연결 다시 확인」, 연결 화면의 「다시 붙이기」 가 모두 이 길을 지난다. 원래 에이전트가 남아 있으면 새로 만들지 않고 거기에 붙이며, 이미 있는 에이전트의 도구는 건드리지 않는다. 사용자가 직접 뗀 연결은 만들지도 붙이지도 않는다([연결한 서비스를 기본 비서가 직접 쓰기 설계](../primary-connections/design.md)).
 - 새 응답 칸을 두지 않는다. 화면은 저장된 상태에서 안내를 정한다. 단추 연결로 돌아왔거나 화면을 다시 열어 붙이기 결과(`attachment`)가 없어도 같은 안내가 보이게 하려는 것이다.
 - 셸 경고는 전문 에이전트의 실제 도구 상태로 정한다. 그 에이전트의 켜진 도구에 `terminal` 이 있으면 셸 확인 창과 같은 경고를 보인다. 셸이 켜져도 env 가 모자라 스킬이 빠질 수 있으므로(`sandbox_env_missing`) 빠진 스킬로 셸 여부를 짐작하지 않는다.
@@ -190,7 +190,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 | [`hermes/README.md`](../../../../hermes/README.md) | 「셸 실행 공간」 표의 `connector_root`, 대시보드 env 표의 `FOS_ASSISTANT_CONNECTOR_AGENT_ROOT` | PR3 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | 「chat_attachment」 의 `content_type` 값 | PR2 |
 | [ADR-20261120 / plugin-agent-skills](../../../../hermes/docs/adr/ADR-20261120-plugin-agent-skills.md) | 「실행기는 운영이 붙인다」 부분을 새 ADR 이 대체한다는 줄 | 이 PR |
-| [ADR-20261008 / default-toolsets](../../../adr/ADR-20261008-default-toolsets.md) | 「사용자가 만드는 에이전트는 이 설정을 쓰지 않는다」 에 선언한 플러그인의 전문 에이전트 예외를 새 ADR 로 둔다는 개정 줄 | 이 PR |
+| [에이전트 도구 기본 열기의 정한 규칙](../../agent/open-agent-tools/README.md#정한-규칙) | 선언한 플러그인의 전문 에이전트를 셸과 함께 만든다는 규칙 | 이 PR |
 | [ADR-091](../../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md) | 같은 저장과 권한 규칙을 문서 첨부에도 쓴다는 개정 줄 | 이 PR |
 | `backend/quality/src/main/resources/quality/bundles/career-evidence.json` | 새 묶음과 문서 첨부와 원문 전달 문항 | PR1, PR2 |
 
@@ -217,7 +217,7 @@ LinkedIn·원티드 반영은 [profile-browser-sync 설계](../../browser/profil
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 플러그인 설치본을 대시보드 plugin 이 붙인다 | architecture | [ADR-20261201 / plugin-sandbox-mount](../../../../hermes/docs/adr/ADR-20261201-plugin-sandbox-mount.md). [ADR-20261120 / plugin-agent-skills](../../../../hermes/docs/adr/ADR-20261120-plugin-agent-skills.md) 의 한 부분을 대체한다 | `hermes/README.md` 「셸 실행 공간」, `sandbox.py` |
-| 선언한 플러그인의 전문 에이전트를 셸과 함께 만든다 | architecture | [ADR-20261201 / specialist-sandbox](../../../adr/ADR-20261201-specialist-sandbox.md). 관리자 등급 도구를 사람의 고르기 없이 켜는 예외다 | `agent-team.md` 「전문 에이전트 만들기」 |
+| 선언한 플러그인의 전문 에이전트를 셸과 함께 만든다 | architecture | [에이전트 도구 기본 열기의 정한 규칙](../../agent/open-agent-tools/README.md#정한-규칙). 정할 때는 셸이 관리자 등급이라 예외였고, 지금은 모든 새 에이전트의 기본이다 | `agent-team.md` 「전문 에이전트 만들기」 |
 | 문서 첨부 | domain-policy | 필요 없음. ADR-091 의 저장과 권한 규칙을 그대로 쓰고 형식만 넓힌다. 개정 줄만 단다 | `attachment.md` |
 | 시작 단추 | architecture | 필요 없음. 기존 `use_cases` 와 사용 사례 탭의 길을 쓴다 | `connectors/README.md` |
 

@@ -192,7 +192,7 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 - 조건이 바뀌면 설치 상태 판정이 어긋남으로 보고 Control Plane 의 정의 어긋남 점검이 다시 설치해 맞춘다
 - 처음 붙일 때 그 에이전트의 다른 스킬과 이름이 겹치면 붙이지 못한다. 붙인 뒤 생긴 겹침(올린 스킬, 모델이 만든 스킬)은 그 에이전트용 스킬만 뺀다
 - 빠진 스킬과 까닭(`terminal_off`, `sandbox_unregistered`, `sandbox_env_missing`, `name_taken`)은 붙이기 응답의 `skipped_skills` 로 나온다
-- `sandbox_env` 에 env 를 요구하는 스킬이 하나라도 있으면 셸이 필요한 플러그인이다. Control Plane 이 그 플러그인의 전문 에이전트를 만들 때 붙이기 전에 셸, 파일, 코드 실행 도구를 실행 공간 필수로 켜 보고, 정책이 받지 않으면 셸 없이 만든다([ADR-20261201 / specialist-sandbox](../docs/adr/ADR-20261201-specialist-sandbox.md))
+- `sandbox_env` 에 env 를 요구하는 스킬이 하나라도 있으면 셸이 필요한 플러그인이다. Control Plane 이 그 플러그인의 전문 에이전트를 만들 때 붙이기 전에 셸, 파일, 코드 실행 도구를 실행 공간 필수로 켜 보고, 정책이 받지 않으면 셸 없이 만든다([에이전트 도구 기본 열기의 정한 규칙](../docs/features/agent/open-agent-tools/README.md#정한-규칙))
 
 스킬 파일의 크기와 개수 상한은 `connector_schema.py`가 갖고, 카탈로그가 상한과 경로·앞머리 조건을 확인한다. 바인딩은 스킬 파일을 복사하고 에이전트의 성격은 바꾸지 않는다.
 도구를 언제 쓰는지와 함께 아래를 적는다.

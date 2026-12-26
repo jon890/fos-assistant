@@ -43,7 +43,7 @@ plugin 디렉터리의 모든 `*.py` 와 하위 패키지, `plugin.yaml`, 주소
 
 `FOS_ASSISTANT_SANDBOX` 는 JSON object 다. 결정은 [ADR-086](../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md), Hermes 의 동작은 [실행 공간](docs/contract/sandbox.md) 이 갖는다.
 
-아래의 `<sandbox_owner>` 는 Control Plane 이 도구 저장마다 보내는 실행 공간 주인 키다. 주인이 있는 비공개 에이전트는 `u<사용자 번호>` 로 그 사용자의 에이전트끼리 한 공간을 쓴다. 그룹 공개 에이전트와 주인 없는 에이전트는 `a<에이전트 번호>` 로 그 에이전트만의 공간을 써서, 그룹 사용자가 주인의 파일을 보지 못한다([ADR-20261203 / open-tool-tiers](../docs/adr/ADR-20261203-open-tool-tiers.md)). plugin 은 키의 모양만 검사하고 두 꼴을 구분하지 않는다. 공개 범위나 주인이 바뀌어 키가 달라지면 Control Plane 이 같은 도구 목록을 새 키로 다시 저장하고, plugin 은 `terminal:` 을 새 키로 다시 써서 새 컨테이너를 쓴다.
+아래의 `<sandbox_owner>` 는 Control Plane 이 도구 저장마다 보내는 실행 공간 주인 키다. 주인이 있는 비공개 에이전트는 `u<사용자 번호>` 로 그 사용자의 에이전트끼리 한 공간을 쓴다. 그룹 공개 에이전트와 주인 없는 에이전트는 `a<에이전트 번호>` 로 그 에이전트만의 공간을 써서, 그룹 사용자가 주인의 파일을 보지 못한다([에이전트 도구 기본 열기의 정한 규칙](../docs/features/agent/open-agent-tools/README.md#정한-규칙)). plugin 은 키의 모양만 검사하고 두 꼴을 구분하지 않는다. 공개 범위나 주인이 바뀌어 키가 달라지면 Control Plane 이 같은 도구 목록을 새 키로 다시 저장하고, plugin 은 `terminal:` 을 새 키로 다시 써서 새 컨테이너를 쓴다.
 
 | 키 | 필수 | 모양 |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ plugin 디렉터리의 모든 `*.py` 와 하위 패키지, `plugin.yaml`, 주소
 | `memory_mb` | 아니오 | 256 이상 16384 이하의 정수. 기본 1024 |
 | `read_only_mounts` | 아니오 | 모든 실행 공간에 붙일 `<원본 절대 경로>:<컨테이너 절대 경로>` 목록. 읽기 전용으로만 붙는다 |
 | `profiles` | 예 | 별도 설정을 줄 named profile 이름을 키로 둔 객체. 빈 객체도 받는다. `default` 는 등록할 수 없다 |
-| `isolate_unlisted` | 아니오 | JSON 참 거짓 값. 기본은 `false` 다. `true` 면 목록 밖 named profile 이 공통 설정으로 격리된다. profile 전용 마운트와 env 는 비어 있다. [실행 공간 기본 정책](docs/adr/ADR-20261121-sandbox-default-policy.md) |
+| `isolate_unlisted` | 아니오 | JSON 참 거짓 값. 기본은 `false` 다. `true` 면 목록 밖 named profile 이 공통 설정으로 격리된다. profile 전용 마운트와 env 는 비어 있다. [ADR-086](../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) |
 
 `profiles[profile]` 은 다음 세 칸만 받는다.
 
@@ -101,7 +101,7 @@ token 과 API key 값 자체는 받지 않는다. 파일을 읽게 할 경우 �
 API 완료 뒤 Docker 생성까지의 변경은 첨부 루트를 Hermes 에 읽기 전용으로 붙여 막는다. 실제 생성 시점의 검증은 Docker socket proxy가 맡는다.
 
 유효한 정책이 profile 에 적용되면 plugin 은 아래 `terminal:` 전체를 쓴다.
-정책이 적용되지 않는 named profile 의 셸 저장은 409 `sandbox_unavailable` 이고 본문에 `reason: unlisted` 를 넣는다. `terminal:` 은 바꾸지 않는다. local 로 켜지 않는다([ADR-20261120 / no-local-shell](../docs/adr/ADR-20261120-no-local-shell.md)).
+정책이 적용되지 않는 named profile 의 셸 저장은 409 `sandbox_unavailable` 이고 본문에 `reason: unlisted` 를 넣는다. `terminal:` 은 바꾸지 않는다. local 로 켜지 않는다([ADR-086](../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)).
 이미 docker 를 쓰던 profile 에 정책이 더 이상 적용되지 않을 때도 같다. Control Plane 은 기동 점검 표시가 남은 에이전트에서만 이 `reason` 을 보고 실행 공간 도구를 끈다.
 정책 자체가 없거나 잘못됐으면 등록 여부와 관계없이 셸 저장을 `reason` 없는 409 로 거절한다.
 요청 본문의 `require_sandbox` 는 옛 Control Plane 호환으로 받고 도구 저장의 판정은 바꾸지 않는다.
