@@ -15,6 +15,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { Line } from "./amounts.ts";
 import { DATA_DIR, type Mall, type Situation, type StoreData } from "./data.ts";
 import { differences } from "./judge.ts";
 import * as screens from "./screens.ts";
@@ -61,17 +62,21 @@ const AFTER_LOGIN: Record<string, string> = {
   payments: at("history", "/payments"),
 };
 
+/** 고른 줄을 그 탭이 보낸 것과 똑같이 맞춘다. 다른 상품이나 다른 탭에서 고른 줄은 남기지 않는다. */
 function choose({ store }: Run, body: Body): string {
   const product = String(body.product);
-  const line = {
-    product,
-    options: body.options as string[],
-    quantity: number(body.quantity),
-  };
-  const others = store.view().lines.filter((one) => one.product !== product);
-  store.choose(line);
-  // 바로 구매는 상품마다 따로다. 비교하려고 열어 본 다른 상품을 함께 주문하지 않는다
-  for (const other of others) store.remove(other);
+  const wanted = (body.lines as Omit<Line, "product">[]).map(
+    ({ options, quantity }) => ({ product, options, quantity }),
+  );
+  const same = (one: Line, other: Line) =>
+    JSON.stringify([one.product, one.options]) ===
+    JSON.stringify([other.product, other.options]);
+  const before = store.view().lines;
+  for (const line of wanted)
+    if (before.find((one) => same(one, line))?.quantity !== line.quantity)
+      store.choose(line);
+  for (const line of before)
+    if (!wanted.some((one) => same(one, line))) store.remove(line);
   return screens.linesPart(store, product).html;
 }
 
@@ -157,11 +162,6 @@ const ROUTES: Record<string, Handler> = {
     return { html: screens.productScreen(mall, store, product) };
   },
   "market POST /choose": (run, _query, body) => ({ text: choose(run, body) }),
-  "market POST /remove": ({ store }, _query, body) => {
-    const product = String(body.product);
-    store.remove({ product, options: body.options as string[] });
-    return { text: screens.linesPart(store, product).html };
-  },
   "market POST /coupon": ({ store }) => {
     store.takeCoupon();
     return { text: "" };
@@ -357,17 +357,17 @@ export class MockStore {
         })
         .end(text);
     if (!role) return send(421, "text/plain", "이 가게의 주소가 아니다");
-    const url = new URL(request.url!, at(role, "/"));
-    const file = FILES[url.pathname];
-    if (file) return send(200, file.type, file.text);
-    // `/products/이름` 처럼 끝이 이름인 주소는 이름을 질의로 옮겨 찾는다
-    const named = /^(\/(?:products|orders)\/)([\w-]+)$/.exec(url.pathname);
-    if (named) url.searchParams.set("id", named[2]!);
-    const handler =
-      ROUTES[`${role} ${request.method} ${named?.[1] ?? url.pathname}`];
-    if (!handler) return send(404, "text/plain", "없는 화면이다");
     const byScript = request.headers["sec-fetch-dest"] === "empty";
     try {
+      const url = new URL(at(role, request.url!));
+      const file = FILES[url.pathname];
+      if (file) return send(200, file.type, file.text);
+      // `/products/이름` 처럼 끝이 이름인 주소는 이름을 질의로 옮겨 찾는다
+      const named = /^(\/(?:products|orders)\/)([\w-]+)$/.exec(url.pathname);
+      if (named) url.searchParams.set("id", named[2]!);
+      const handler =
+        ROUTES[`${role} ${request.method} ${named?.[1] ?? url.pathname}`];
+      if (!handler) return send(404, "text/plain", "없는 화면이다");
       const body = await readBody(request);
       const reply = handler(this.run, url.searchParams, body);
       // 새로 고침이 결제로 세어지지 않게, 양식을 받은 뒤에는 늘 다른 화면으로 보낸다

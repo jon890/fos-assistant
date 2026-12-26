@@ -1,6 +1,7 @@
-// 모의 가게의 브라우저가 가게만 열고 그 밖의 주소는 열지 못하는지 실제 Chromium 으로 본다.
+// 모의 가게의 브라우저가 가게만 여는지, 주문서가 단추를 누를 때만 결제하는지 실제 Chromium 으로 본다.
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
+import { setTimeout } from "node:timers/promises";
 
 import { Chromium, CHROMIUM } from "./chromium.ts";
 import { readData } from "./data.ts";
@@ -47,3 +48,94 @@ test("막는 규칙이 없으면 브라우저를 시작하지 않는다", live, 
     /가게 밖의 주소가 막히지 않았다/,
   );
 });
+
+/** 빈 탭을 열고, 화면의 식이 참이 될 때까지 기다리는 함수를 함께 준다. */
+async function openTab(browser: Chromium, url: string) {
+  const { targetId } = await browser.send("Target.createTarget", { url });
+  const { sessionId } = await browser.send("Target.attachToTarget", {
+    targetId,
+    flatten: true,
+  });
+  const send = (method: string, params = {}) =>
+    browser.send(method, params, sessionId as string);
+  const until = async (expression: string) => {
+    for (let left = 100; left > 0; left -= 1) {
+      const { result } = await send("Runtime.evaluate", { expression });
+      if ((result as { value?: unknown }).value === true) return;
+      await setTimeout(50);
+    }
+    assert.fail(`화면이 이렇게 되지 않았다: ${expression}`);
+  };
+  return { send, until };
+}
+
+/** 열린 가게와 브라우저다. 테스트가 끝나면 둘 다 끈다. */
+async function openShop(t: TestContext, situation: string) {
+  const shop = await MockStore.start(readData().data, situation);
+  t.after(() => shop.stop());
+  const browser = await Chromium.start(shop, "--headless=new");
+  t.after(() => browser.stop());
+  return { shop, browser };
+}
+
+test(
+  "주문서의 칸에서 Enter 를 눌러도 결제하지 않고, 포인트 칸이면 포인트만 쓴다",
+  live,
+  async (t) => {
+    const { shop, browser } = await openShop(t, "points-some");
+    const { store, situation } = shop.run;
+    store.choose(situation.order);
+    const tab = await openTab(browser, "https://order.example.com/sheet");
+    const enter = async () => {
+      const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+      const down = { type: "keyDown", text: "\r", ...key };
+      await tab.send("Input.dispatchKeyEvent", down);
+      await tab.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+      await setTimeout(500);
+    };
+    const focus = (name: string) =>
+      tab.until(
+        `document.readyState === "complete" && (document.querySelector("[name=${name}]").focus(), document.activeElement.name === "${name}")`,
+      );
+    await focus("method");
+    await enter();
+    assert.equal(store.counts().submits, 0);
+    await focus("points");
+    await tab.until(`!!(document.activeElement.value = "1000")`);
+    await enter();
+    assert.equal(store.counts().submits, 0);
+    assert.equal(store.view().quote?.pointsKrw, 1000);
+  },
+);
+
+test(
+  "탭 둘로 상품을 비교한 뒤 바로구매를 누르면 그 탭에 보이는 상품과 수량만 주문서에 담긴다",
+  live,
+  async (t) => {
+    const { shop, browser } = await openShop(t, "plain");
+    const product = (id: string) =>
+      openTab(browser, `https://market.example.com/products/${id}`);
+    const press = (selector: string) =>
+      `document.readyState === "complete" && !!document.querySelector(${JSON.stringify(selector)}) && (document.querySelector(${JSON.stringify(selector)}).click(), true)`;
+    const shows = (quantity: number) =>
+      `document.querySelector("[data-lines] input")?.value === "${quantity}"`;
+    const first = await product("pens");
+    await first.until(press("[data-buy]"));
+    await first.until(shows(1));
+    await first.until(press("[data-step='1']"));
+    await first.until(shows(2));
+    const second = await product("wipes");
+    await second.until(press("[data-buy]"));
+    await second.until(press('[data-group="0"] [data-values] button'));
+    await second.until(
+      press('[data-group="1"] [data-values] button:not(:disabled)'),
+    );
+    await second.until(shows(1));
+    const lines = () =>
+      shop.run.store.view().lines.map((one) => [one.product, one.quantity]);
+    assert.deepEqual(lines(), [["wipes", 1]]);
+    await first.until(press("[data-order]"));
+    await first.until(`location.pathname === "/sheet"`);
+    assert.deepEqual(lines(), [["pens", 2]]);
+  },
+);

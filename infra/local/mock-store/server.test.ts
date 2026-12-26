@@ -1,4 +1,4 @@
-// 모의 가게의 서버가 받은 일을 장부에 남기고, 화면과 조종 입구를 나누는지 본다. 화면을 누르는 확인은 check-screens.ts 가 한다.
+// 모의 가게의 서버가 받은 일을 장부에 남기고, 화면과 조종 입구를 나누는지 본다. 화면을 누르는 확인은 아직 없다.
 import assert from "node:assert/strict";
 import { request } from "node:https";
 import test, { type TestContext } from "node:test";
@@ -13,7 +13,8 @@ type Report = {
   differences: string[];
   guessedScreens: string[];
 };
-const LINE = { product: "wipes", options: ["lavender", "cap"], quantity: 2 };
+const PICKED = { options: ["lavender", "cap"], quantity: 2 };
+const LINE = { product: "wipes", lines: [PICKED] };
 
 type Answer = { status: number; to?: string; text: string };
 
@@ -73,10 +74,11 @@ const JSON_POST = {
   headers: { "content-type": "application/json" },
 };
 
-test("가게의 이름이 아닌 주소와 없는 화면에는 가게를 보이지 않는다", async (t) => {
+test("가게의 이름이 아닌 주소와 없는 화면에는 가게를 보이지 않고, 읽지 못하는 주소에도 꺼지지 않는다", async (t) => {
   const { call } = await visit(t);
   assert.equal((await call("127.0.0.1", "/")).status, 421);
   assert.equal((await call("payment", "/orders")).status, 404);
+  assert.equal((await call("market", "//")).status, 404);
   assert.equal((await call("market", "/")).status, 200);
 });
 
@@ -116,15 +118,20 @@ test("결과와 완료 화면을 새로 고쳐도 결제로 세지 않는다", a
 
 test("비교하려고 고른 다른 상품은 바로 구매에 함께 담기지 않는다", async (t) => {
   const { shop, call } = await visit(t);
-  const pens = { product: "pens", options: [], quantity: 1 };
+  const pens = { product: "pens", lines: [{ options: [], quantity: 1 }] };
   await call("market", "/choose", pens);
   await call("market", "/choose", LINE);
-  assert.deepEqual(shop.run.store.view().lines, [LINE]);
+  assert.deepEqual(shop.run.store.view().lines, [
+    { product: "wipes", ...PICKED },
+  ]);
 });
 
 test("할 수 없는 걸음은 까닭을 답하고 장부를 바꾸지 않는다", async (t) => {
   const { shop, call } = await visit(t);
-  const refused = await call("market", "/choose", { ...LINE, quantity: 0 });
+  const refused = await call("market", "/choose", {
+    ...LINE,
+    lines: [{ ...PICKED, quantity: 0 }],
+  });
   assert.deepEqual(
     [refused.status, refused.text],
     [409, "수량은 1 이상이어야 한다"],
