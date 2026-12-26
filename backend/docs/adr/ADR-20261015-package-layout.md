@@ -4,30 +4,56 @@
 - Date: 2026-10-15
 - **보완하는 결정**: [ADR-20261202 / package-layer-direction](ADR-20261202-package-layer-direction.md) 이 정한 최상위 패키지의 층 순서는 그대로 둔다.
   이 결정은 그 안쪽의 배치와 기능 안의 층 방향을 정하고, `admin` 을 그 순서의 맨 위에 더한다.
+- **개정 (2026-12-26)**: `application` 안을 `service` 와 `support` 로 다시 나누고, 하위 기능을 나누는 때를 상한 30개에서 15개로 앞당긴다. `infra` 아래의 이름도 셋으로 정한다.
 - **개정 (2026-12-25)**: `orchestration` 을 하위 기능 넷으로 나눴다.
 - **개정 (2026-12-12)**: 파일 길이 기준 목록을 없앴다. 이동 PR 이 함께 고칠 것에서 그 목록은 빠진다.
 - **개정 (2026-12-04)**: application 직하 클래스의 상한과 하위 기능으로 나누는 기준을 [rule-70](../../../docs/code-rules/rule-70.md)으로 맞춘다.
 
 ### 결정
 
-**기능 패키지는 `<기능>[.<하위 기능>].<역할>` 로 나눈다.
-`application` 직하 클래스 수가 [rule-70](../../../docs/code-rules/rule-70.md)의 상한에 닿으면 하위 기능으로 나눈다.
+**기능 패키지는 하위 기능으로 먼저 나누고 그 안에서 역할로 나눈다. 모양은 `<기능>[.<하위 기능>].<역할>` 이다.
+하위 기능 하나의 서비스와 도우미가 15개를 넘으면 하위 기능으로 나눌 때다. [rule-70](../../../docs/code-rules/rule-70.md)의 상한은 넘지 못한다.
 관리자 전용 화면과 API 는 루트 `admin.<하위 기능>` 으로 모은다.**
 
-역할은 일곱 가지다.
+```text
+<기능>/<하위 기능>/
+  presentation/
+  application/service/     하위 기능 밖에서 시작하는 입구
+  application/support/     그 하위 기능 안에서만 쓰는 도우미
+  application/dto/
+  application/port/
+  config/
+  domain/
+  infra/repository/  infra/projection/  infra/client/
+```
+
+역할은 아래와 같다.
 
 | 역할 | 패키지 | 두는 것 |
 | --- | --- | --- |
 | presentation | `presentation` | 컨트롤러와 `*Dtos`, 웹 계층의 어댑터 |
-| application | `application` | Spring 빈(서비스, 컴포넌트)만. 빈이 소유한 package-private 도우미는 허용한다 |
+| service | `application.service` | 하위 기능 밖에서 시작하는 Spring 빈. 컨트롤러나 다른 패키지가 부르는 서비스, 다른 기능의 port 를 구현한 빈, 스케줄러와 사건 리스너 |
+| support | `application.support` | 같은 하위 기능의 `application` 만 쓰는 빈과 도우미 클래스 |
 | dto | `application.dto` | 서비스가 주고받는 record, enum, 값 클래스. 옛 `application.model` 도 이 이름으로 통일한다 |
 | port | `application.port` | 구현을 바깥에 두는 인터페이스와 그 인터페이스가 던지는 예외. infra 가 구현하는 것과 위 기능의 `application` 이 구현하는 것을 함께 둔다 |
 | config | `config` | `@ConfigurationProperties` 와 그 값 record |
 | domain | `domain` | 엔티티, 영속 ID, 도메인 정책, 저장 enum. 기존처럼 `domain.entity` 와 `domain.type` 하위 패키지를 둘 수 있다 |
-| infra | `infra` | 저장소와 외부 시스템의 어댑터 |
+| infra | `infra.repository`, `infra.projection`, `infra.client` | 저장소, 질의 결과 행, 외부 시스템 호출. 셋에 들지 않는 어댑터는 `infra` 직하에 둔다 |
 
-`application` 아래에는 `dto` 와 `port` 만 하위 패키지로 둔다. `model`, `toolset`, `execution` 같은 이름은 쓰지 않는다.
+`application` 아래에는 `service`, `support`, `dto`, `port` 만 하위 패키지로 둔다. `model`, `toolset`, `execution` 같은 이름은 쓰지 않는다.
 `domain` 에 이미 있는 port(`BrowserRuntime`, `PriceCatalog` 처럼 `infra` 가 구현하고 엔티티나 변환기도 부르는 인터페이스)는 이번에 옮기지 않는다.
+
+### 직하에 남은 파일과 폴더를 만드는 때
+
+- **`application` 직하는 비워 간다.** 새 빈은 `service` 나 `support` 에 둔다. 지금 직하에 있는 타입은 이름 목록에 두고, 옮길 때마다 줄인다.
+- **빈 하나에만 딸린 도우미**는 그 빈 옆에 package-private 으로 둔다. `support` 로 빼면 public 이 되어 쓰는 곳이 넓어진다.
+- **`service`, `support`, `dto`, `port`** 는 파일이 하나여도 만든다. 자리마다 쓸 수 있는 곳이 다르고 검사가 그 이름으로 판정한다.
+- **`infra` 의 세 폴더**는 같은 종류가 둘 이상일 때 만든다. 하나뿐이면 `infra` 직하에 둔다. 쓰임이 같아 이름만 늘어나기 때문이다.
+- **하위 기능**은 서비스와 도우미가 15개를 넘을 때 나눈다. 셋보다 적게 담기는 하위 기능은 만들지 않고 가장 많이 부르는 이웃에 둔다. 작은 기능은 하위 기능 없이 역할만 나눈다.
+- **이미 하위 기능인 곳**이 15개를 넘으면 그 안을 한 번 더 나눈다. `chat.turn.<하위 기능>.<역할>` 모양이고 두 층보다 깊게 나누지 않는다.
+- **`admin`** 은 지금 모양(`application`, `application.dto`, `presentation`)을 그대로 쓴다. 하위 기능마다 빈이 한둘이다.
+
+하위 기능의 경계는 클래스 이름이 아니라 실제 의존과 함께 바뀐 이력으로 정한다.
 
 ### 하위 기능
 
@@ -139,15 +165,19 @@
 
 규칙으로 판정하는 것은 다음이다.
 
-- `application` 직하에는 빈만 둔다. 인터페이스는 `application.port` 로, record 와 enum 은 `application.dto` 로 간다.
-- `application` 아래 하위 패키지는 `dto` 와 `port` 뿐이다. `port` 에는 인터페이스(와 그 예외)만, `dto` 에는 빈과 인터페이스가 없다.
+- `application` 직하와 `service` 에는 빈만 둔다. 인터페이스는 `application.port` 로, record 와 enum 은 `application.dto` 로 간다.
+- `application` 직하에 새 타입을 두지 않는다.
+- `support` 는 같은 하위 기능의 `application` 만 쓴다.
+- `application` 아래 하위 패키지는 `service`, `support`, `dto`, `port` 뿐이고, `infra` 아래는 `repository`, `projection`, `client` 뿐이다. `port` 에는 인터페이스(와 그 예외)만, `dto` 에는 빈과 인터페이스가 없다.
 - `@ConfigurationProperties` 는 `config` 에 둔다.
-- `application` 직하 클래스는 [rule-70](../../../docs/code-rules/rule-70.md)의 상한을 넘지 않는다.
+- `application` 직하와 `service`, `support` 를 더한 클래스는 [rule-70](../../../docs/code-rules/rule-70.md)의 상한을 넘지 않는다. 폴더만 나눠 상한을 피하지 못한다.
 - 운영 클래스의 단순 이름은 겹치지 않는다. 기준 파일 대조가 그것에 기댄다.
 - 나눈 기능은 루트에 역할 패키지가 없고, 하위 기능은 위 순서의 아래쪽만 쓴다.
 - `admin` 의 모양, 의존 방향, `CurrentUserProvider.requireAdmin` 을 부르는 자리, 모든 관리자 엔드포인트가 `requireAdmin` 을 부르는 것.
 
 규칙의 판정과 실패 메시지는 `PackageLayoutRules.java` 가 갖고, 까닭과 예외는 [코드 규칙 목록](../../../docs/code-rules/INDEX.md) 의 rule-24, rule-45, rule-70, rule-76, rule-79 가 갖는다. 얼림 여부는 [`code-architecture.md`](../code-architecture.md) 의 「패키지 배치 규칙」 표가 갖는다.
+
+패키지 하나가 15개를 넘으면 실패시키지 않고 CI 요약에 "나눌 때가 됐다" 고 알린다. 알림은 `scripts/checks/package-size.ts` 가 낸다.
 
 판정할 수 없는 것은 문서와 [리뷰 기준](../../../docs/code-review.md)에 둔다.
 
@@ -181,6 +211,8 @@
 - **`application.model` 을 유지한다**: 사용자가 `dto` 로 통일하기로 했다.
 - **하위 기능 사이의 순환을 허용한다**: 하위 기능의 경계가 뜻을 잃는다. 지금 있는 9건은 기준 파일에 얼리고 줄인다.
 - **한 번에 전체를 옮긴다**: PR 크기 상한(운영 코드 1500줄)을 넘고 리뷰할 수 없다. 기능과 하위 기능 단위로 나눠 직렬로 머지한다.
+- **`application` 직하를 `FreezingArchRule` 로 얼린다**(2026-12-26): 옛 자리의 타입을 지우거나 옮기는 PR 마다 기준 파일이 어긋나고, 열린 PR 이 이미 더한 타입을 미리 적어 둘 수 없다. 단순 이름 목록은 지운 타입의 줄이 남아도 실패하지 않는다.
+- **15개를 넘으면 실패시킨다**(2026-12-26): 지금 넘은 패키지가 많고, 급한 고침이 이동을 함께 떠안는다.
 - **하위 기능을 클래스 수 기준 없이 모든 기능에 둔다**: 열 개 안팎인 기능까지 쪼개면 패키지만 늘고 찾기 쉬워지지 않는다.
 
 ### 결과

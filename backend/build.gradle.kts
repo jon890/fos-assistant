@@ -307,7 +307,7 @@ subprojects {
      * ArchUnit 기준 파일을 쓰는 설정은 Gradle 속성으로만 켠다.
      * 같은 이름의 JVM 시스템 속성으로 넘기면 ArchUnit 이 archunit.properties 값 대신 쓴다.
      * 갱신 방법은 backend/docs/code-architecture.md 의 「구조 규칙의 기준 파일」 절에 있다.
-     * 기준 파일 입력은 app 의 테스트만 건다. 폴더는 backend/app/config/archunit/store 에 있다.
+     * 기준 파일 입력은 app 의 테스트만 건다. 폴더는 backend/app/config/archunit 에 있다.
      */
     val archunitFreezeProperties = listOf(
         "archunit.freeze.refreeze",
@@ -834,7 +834,7 @@ project(":app") {
         enabled = false
     }
     tasks.withType<Test>().configureEach {
-        inputs.files(fileTree("config/archunit/store"))
+        inputs.files(fileTree("config/archunit"))
             .withPropertyName("archunitStore")
             .withPathSensitivity(PathSensitivity.RELATIVE)
     }
