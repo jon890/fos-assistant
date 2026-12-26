@@ -82,6 +82,12 @@ class ProviderReloginTest {
 
     /** 단추를 누른 뒤의 판정이다. 계정 로그인 탭에 저장값을 넣은 뒤의 판단이 막힘이면 {@code blocked} 다. */
     private void pressed(LoginStep step, boolean blocked) {
+        pressed(step, blocked, false);
+    }
+
+
+    /** {@code submitted} 면 계정 화면에 비밀번호를 이미 제출한 판정을 돌려준다. */
+    private void pressed(LoginStep step, boolean blocked, boolean submitted) {
         doAnswer(call -> {
             LoginEntry seen = call.getArgument(0);
             seen.provider = new ProviderStage(GOOGLE, List.of(GOOGLE), 1, false);
@@ -91,7 +97,7 @@ class ProviderReloginTest {
             when(judgment.blocked()).thenReturn(blocked);
             seen.shown = new JudgeSlot.Result(judgment, mock(LoginScreenDigest.class), Instant.parse("2026-12-08T00:00:00Z"));
             seen.shownTab = "POPUP";
-            return Optional.of(new Judged(step, null, LoginForm.Progress.FRESH));
+            return Optional.of(new Judged(step, null, LoginForm.Progress.FRESH, submitted));
         }).when(steps).press(any(), eq(GOOGLE), any(), anyBoolean(), anyBoolean());
     }
 
@@ -152,7 +158,7 @@ class ProviderReloginTest {
 
 
     @Test
-    @DisplayName("사람이 카드의 화면을 열어 간편 로그인 단추를 누르지 않았으면, 단추를 찾지 못했다고 적지 않고 사람 차례로 적은 뒤 다음 방식도 해 보지 않는다")
+    @DisplayName("사람이 카드의 화면을 열어 간편 로그인 단추를 누르지 않았으면, 사이트의 로그인 실패로 적지 않고 다음 방식도 해 보지 않는다")
     void openedScreenIsNotMissingButton() {
         when(steps.press(any(), eq(GOOGLE), any(), anyBoolean(), anyBoolean())).thenAnswer(call -> {
             entry.taken = () -> true;
@@ -165,8 +171,35 @@ class ProviderReloginTest {
         assertThat(result.next()).isFalse();
         assertThat(result.tab()).isNull();
         verify(logins).discard(entry);
+        assertThat(result.reason()).as("카드로 넘기는 까닭").isEqualTo(SavedLoginReason.NEEDS_HUMAN);
+        verify(fill, never()).record(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("단추를 누른 뒤 사람이 카드의 화면을 열어 멈췄으면 실패로 적지 않고, 인증번호 화면까지 갔으면 사람이 할 단계라고 적는다")
+    void openedScreenAfterPressIsNotFailure() {
+        entry.taken = () -> true;
+        pressed(LoginStep.CREDENTIALS, false);
+
+        assertThat(attempt().reason()).isEqualTo(SavedLoginReason.NEEDS_HUMAN);
+        verify(fill, never()).record(any(), any(), any(), any());
+
+        pressed(LoginStep.CODE, false);
+        attempt();
         verify(fill).record(OWNER, "linkedin.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
-        verify(fill, never()).record(any(), any(), any(), eq(SavedLoginReason.METHOD_MISSING));
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인의 계정 화면에 비밀번호를 이미 제출한 뒤 사람이 화면을 열었으면 전처럼 실패로 적는다")
+    void openedScreenAfterAccountSubmitIsRecorded() {
+        entry.taken = () -> true;
+        pressed(LoginStep.UNKNOWN, false, true);
+
+        attempt();
+
+        verify(fill).record(OWNER, "linkedin.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
     }
 
 
