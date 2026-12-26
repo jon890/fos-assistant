@@ -306,9 +306,9 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 | 예약 작업 | [task](../core/src/main/java/com/bifos/assistant/task/domain/Task.java), [task_run](../core/src/main/java/com/bifos/assistant/task/domain/TaskRun.java) |
 | 먼저 살펴보기 | [proactive_check](../core/src/main/java/com/bifos/assistant/proactive/check/domain/ProactiveCheck.java), [knowledge_seed](../core/src/main/java/com/bifos/assistant/proactive/seed/domain/KnowledgeSeed.java) |
 | 제안에 대한 반응 | [decision_feedback_event](../core/src/main/java/com/bifos/assistant/feedback/domain/FeedbackEvent.java) |
-| 품질 확인 | [quality_run](../core/src/main/java/com/bifos/assistant/quality/domain/QualityRun.java), [quality_model_call](../core/src/main/java/com/bifos/assistant/quality/domain/QualityModelCall.java) |
+| 품질 확인 | [quality_run](../quality/src/main/java/com/bifos/assistant/quality/domain/QualityRun.java), [quality_model_call](../quality/src/main/java/com/bifos/assistant/quality/domain/QualityModelCall.java) |
 | 배포 받지 않기 | [deploy_pause](../core/src/main/java/com/bifos/assistant/deploy/domain/DeployPause.java) |
-| 암호화 key 와 서버 비밀값 | [user_data_key](../crypto/src/main/java/com/bifos/assistant/crypto/domain/entity/UserDataKey.java), [server_secret](../crypto/src/main/java/com/bifos/assistant/crypto/domain/entity/ServerSecret.java) |
+| 암호화 key 와 서버 비밀값 | [user_data_key](../shared/src/main/java/com/bifos/assistant/crypto/domain/entity/UserDataKey.java), [server_secret](../shared/src/main/java/com/bifos/assistant/crypto/domain/entity/ServerSecret.java) |
 
 ## 첨부 삭제 요청
 
@@ -675,6 +675,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 
 - `vault_meta` 의 암호문 자리는 사용자, 대화 번호, 경로로 묶는다. 대화가 없는 가져온 행은 대화 번호 대신 `workspace-import` 를 쓰고, 본문(`vault_body`)의 자리도 같다. 평문으로 두지 않고, 보관본을 지우면 비운다.
 - `vault_origin` 이 `PUT_WORKSPACE` 나 `IMPORT_WORKSPACE` 인 행의 `path` 는 실행 공간 안의 상대 경로라 대화 폴더의 같은 경로와 다른 파일이다.
+- `vault_origin` 이 `PUT_BROWSER` 인 행의 `path` 는 사용자의 브라우저가 받은 파일의 이름이다([받은 파일 설계](../../docs/features/browser/browser-files/design.md)).
 - `vault_message_id` 는 지우기 이력에도 남아 답 아래 줄이 지운 파일이라고 보인다.
 
 컬럼은 기준 스냅샷의 스키마 파일이 갖는다.

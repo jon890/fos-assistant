@@ -168,7 +168,7 @@ class ConnectorBrowserHumanCardsTest {
         auths.view(browser(owner.id()), key, "example.com", plan);
 
         assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
-        assertThat(auths.submit(browser(owner.id()), key, "example.com", plan, null, new SimpleAuthValues(Map.of()), origin.id()).step())
+        assertThat(auths.submit(browser(owner.id()), key, "example.com", plan, null, new SimpleAuthValues(Map.of()), origin.id(), origin.id()).step())
             .isEqualTo(Step.FORM);
 
         assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();

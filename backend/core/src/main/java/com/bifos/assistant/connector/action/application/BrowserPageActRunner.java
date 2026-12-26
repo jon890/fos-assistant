@@ -4,6 +4,7 @@ import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
+import com.bifos.assistant.browser.application.dto.PageActBlock;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
@@ -109,6 +110,20 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
             if (stopped.isPresent()) {
                 return stopped.get();
             }
+        }
+        if (result.block() == PageActBlock.CHECKOUT_UNCHECKED) {
+            return ControlPlaneActionOutcome.failed("결제 화면인지 지금 확인하지 못해 아무것도 하지 않았어요. 잠시 뒤 다시 부탁해 주세요" + alerts, "unavailable");
+        }
+        if (result.block() != null) {
+            String why = switch (result.block()) {
+                case PROTECTED_FORM, HUMAN_ONLY -> "비밀 칸이 있거나 직접 하셔야 하는 화면이라";
+                case PAYMENT_SCREEN, CHECKOUT_PAGE, CHECKOUT_UNCHECKED, PURCHASE -> "결제나 구매로 이어지는 화면이라";
+                case PAGE_ADDRESS, LINK_ADDRESS -> "화면이나 링크의 주소를 읽지 못해";
+                case ELEMENT_MISSING -> "누를 것을 화면에서 찾지 못해";
+                case TOO_LARGE -> "한 번에 하기에는 내용이 너무 길어";
+                case NOT_ALLOWED -> "대신 할 수 없는 조작이라";
+            };
+            return ControlPlaneActionOutcome.failed(why + " 아무것도 하지 않았어요. 화면을 열어 직접 해 주세요" + alerts, "act_blocked");
         }
         return switch (result.status()) {
             case DONE -> ControlPlaneActionOutcome.done("조작 " + total + "개를 했어요" + alerts);

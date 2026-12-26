@@ -113,7 +113,7 @@ export const RULES = [
   // 그 밖의 backend 테스트 소스만 바꾸면 브라우저 shard 는 건너뛴다.
   [/^backend\/src\/test\//, ["backend", "e2e", "hermes", "quality"]],
   [
-    /^backend\/(?:shared|crypto|user|core|admin|app)\/src\/test\//,
+    /^backend\/(?:shared|user|core|quality|admin|app)\/src\/test\//,
     ["backend", "e2e", "hermes", "quality"],
   ],
   [

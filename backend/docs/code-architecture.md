@@ -11,17 +11,18 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 
 | 모듈 | 두는 것 | 의존하는 모듈 |
 | --- | --- | --- |
-| `shared` | 최상위 패키지 `shared` 와 계약에서 만든 응답 record(`shared.contract`), 계약 검사 도구 | 없음 |
-| `crypto` | 최상위 패키지 `crypto` | `shared` |
+| `shared` | 최상위 패키지 `shared` 와 `crypto`, 계약에서 만든 응답 record(`shared.contract`), 계약 검사 도구 | 없음 |
 | `user` | 최상위 패키지 `user` | `shared` |
-| `core` | 나머지 기능 패키지, 설정 파일과 Flyway 파일 | `shared`, `crypto`, `user` |
-| `admin` | 관리자 코드 | `shared`, `crypto`, `user`, `core` |
+| `core` | 나머지 기능 패키지, 설정 파일과 Flyway 파일 | `shared`, `user` |
+| `quality` | 최상위 패키지 `quality` 와 평가 묶음, 시나리오 파일 | `shared`, `user`, `core` |
+| `admin` | 관리자 코드 | `shared`, `user`, `core`, `quality` |
 | `app` | 실행 파일의 조립, 여러 기능을 함께 띄우는 테스트, 구조 검사 | 모두 |
 
 패키지 이름은 모듈과 상관없이 `com.bifos.assistant.<최상위 패키지>` 다.
+`shared` 와 `crypto` 는 한 모듈에 있어도 `shared` 가 `crypto` 를, `user` 가 `crypto` 를 쓰지 않는다. 컴파일은 막지 못하고 구조 규칙 `SHARED_DOES_NOT_DEPEND_ON_DOMAINS` 와 `USER_USES_ONLY_SHARED` 가 막는다.
 공통 모듈을 나누는 순서와 다음 모듈로 갈 조건은 [ADR-20261225 / shared-crypto-modules](adr/ADR-20261225-shared-crypto-modules.md), 관리자 모듈은 [ADR-20261205 / admin-module-split](../../docs/adr/ADR-20261205-admin-module-split.md) 이 갖는다.
 모듈을 더하면 모듈 이름을 적은 검사 목록도 함께 고친다. 빠진 곳은 `test/repo/backend-modules.test.ts` 가 찾는다.
-단위 테스트는 그 코드의 모듈에 둔다. 다른 기능이나 `core` 의 리소스를 함께 쓰면 `core` 에, Spring 컨텍스트를 띄우면 `app` 에 둔다.
+단위 테스트는 그 코드의 모듈에 둔다. 다른 기능이나 `core` 의 리소스를 함께 쓰면 `core` 에, `quality` 의 묶음 파일이나 모든 기능의 설정을 읽으면 `quality` 에, Spring 컨텍스트를 띄우면 `app` 에 둔다.
 
 ### 패키지 배치 규칙
 
@@ -75,7 +76,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | --- | --- |
 | `shared/auth` | 토큰 검사와 현재 사용자, profile 토큰 필터의 타입, 토큰의 주소를 현재 사용자로 바꾸는 port |
 | `shared/error` | 오류 코드와 응답 형태. 돌려준 `ApiException` 은 `ApiExceptionLog` 가 5xx 를 ERROR 와 원인 요약(`FailureCause`: 예외 사슬의 클래스, HTTP 상태, 첫 앱 프레임. 메시지는 넣지 않는다)으로, 4xx 를 INFO 로 남긴다 |
-| `shared/config` | 시계, 서비스 시간대 설정(`ServiceTimeProperties`), 스케줄링, 보안 필터 설정, 실행 중에 쓰는 설정을 읽는 `LiveProperties`([ADR-20261007 / live-properties](adr/ADR-20261007-live-properties.md)). 그 빈을 만드는 `LivePropertiesConfig` 는 기능 패키지의 설정을 가져오므로 루트 패키지에 둔다 |
+| `shared/config` | 시계, 서비스 시간대 설정(`ServiceTimeProperties`), 스케줄링, 보안 필터 설정, 실행 중에 쓰는 설정을 읽는 `LiveProperties`([ADR-20261007 / live-properties](adr/ADR-20261007-live-properties.md)). 그 빈을 만드는 `LivePropertiesConfig` 는 기능 패키지의 설정을 가져오므로 루트 패키지에 둔다. `quality` 의 설정은 `quality.config.QualityLivePropertiesConfig` 가 맡는다 |
 | `shared/util` | 외부 서비스의 글을 감싸는 함수와 문자열 지문, 에이전트가 만든 파일에 붙이는 `Content-Security-Policy` 값(`SandboxedContentPolicy`), 도구 실패 글의 끝 줄(`ToolFailureText`), 모델 답 글에서 JSON 객체를 떼어 읽는 함수(`ModelAnswerJson`) |
 | `shared/concurrent` | 요청 밖 작업을 띄우는 `BackgroundTasks`. 띄운 작업은 맡긴 스레드의 로그 맥락(MDC)을 잇고, 밖으로 던진 예외는 스레드 이름과 함께 ERROR 로 남는다. 직접 가상 스레드를 띄우지 않는 까닭은 [ADR-20261007 / background-tasks](adr/ADR-20261007-background-tasks.md) |
 | `shared/domain/type` | 모든 패키지가 권한 판정에 읽는 역할 값 |
@@ -181,7 +182,7 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 `notification` 은 `browser` 바로 위다. 알림을 만드는 쪽(`connector`, 그 위의 패키지)이 모두 이 패키지를 부르고, 이 패키지는 알림을 받는 사용자 말고 다른 도메인을 모른다.
 `agent` 는 profile 에 묶는 MCP 토큰의 발급과 폐기를 port(`ProfileTokens`)로 부르고 `mcp` 가 구현한다.
 `agent` 는 지운 에이전트의 행을 정리할 때 위 패키지 표의 딸린 줄을 직접 지우지 않는다. `agent.application.port`에 port(`AgentPurgeParticipant`)를 두고 `chat`, `proactive`, `connector` 가 구현해, 기다릴지 답하고 자기 표의 줄을 지우거나 비운다([ADR-20261009 / agent-purge](adr/ADR-20261009-agent-purge.md)).
-`user` 는 사용자 정리 때 다른 기능의 표를 직접 지우지 않는다. 개인 데이터를 가진 기능은 port(`UserPurgeParticipant`)를 구현하고 `@Order` 로 차례를 정한다. 에이전트, 대화, 보관본, 데이터 key 는 단계와 결과가 달라 `UserPurgeAgents`, `UserPurgeConversations`, `UserPurgeVault`, `UserPurgeKeys` 로 나눈다. `UserPurgeKeys` 는 구현하는 `crypto` 모듈이 `user` 를 볼 수 없어 `shared.purge` 에 둔다([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md)).
+`user` 는 사용자 정리 때 다른 기능의 표를 직접 지우지 않는다. 개인 데이터를 가진 기능은 port(`UserPurgeParticipant`)를 구현하고 `@Order` 로 차례를 정한다. 에이전트, 대화, 보관본, 데이터 key 는 단계와 결과가 달라 `UserPurgeAgents`, `UserPurgeConversations`, `UserPurgeVault`, `UserPurgeKeys` 로 나눈다. `UserPurgeKeys` 는 구현하는 `crypto` 가 `user` 를 쓰지 않아 `shared.purge` 에 둔다([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md)).
 `finishedwork` 는 `worktree` 바로 아래다. 끝난 일을 읽으려고 `followup`, `worklog`, `connector`, `usage`, `chat` 의 `application` 을 부르고, `worktree` 만 그 응답 모양(`ChatPlace`)을 쓴다.
 `worktree` 는 `taskcatalog` 바로 아래다. 대기와 진행 중 작업을 읽으려고 `connector`, `followup`, `usage`, `chat` 의 `application` 과 `finishedwork` 의 응답 모양을 부르고, 어느 패키지도 `worktree` 를 import 하지 않는다.
 `taskcatalog` 는 `worktree` 와 `workspace` 사이다. 하다 만 일과 이어 하기를 쓰려고 `task` 를, 제안 숨기기와 다시 시킨 기록을 남기려고 `feedback` 을, 기본 대화와 메시지, 대기 글 취소 사건을 쓰려고 `chat` 을, 브리핑 줄의 짚은 일 기록을 읽으려고 `proactive` 를, 승인과 넘기기 줄의 상태를 읽으려고 `connector` 를, 제목 없이 맡긴 일의 이름을 찾으려고 `orchestration` 을, 질문 열쇠의 실행을 찾으려고 `usage` 를, 사용자 줄을 잠그려고 `user` 를 부른다. 어느 패키지도 `taskcatalog` 를 import 하지 않는다. 브리핑 이어 하기가 탭에서 다시 시킨 멈춤을 묻는 port(`TabResumes`)는 `task` 에 두고 `taskcatalog` 가 구현한다.

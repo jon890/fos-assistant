@@ -329,9 +329,9 @@ test("브라우저 서버가 쓰는 테스트 지원 API 와 리소스는 브라
 test("모듈로 나눈 backend 테스트는 브라우저 잡을 타지 않고 그 밖 fixtures 도 같다", () => {
   for (const file of [
     "backend/shared/src/test/java/A.java",
-    "backend/crypto/src/test/java/A.java",
     "backend/user/src/test/java/A.java",
     "backend/core/src/test/java/A.java",
+    "backend/quality/src/test/java/A.java",
     "backend/admin/src/test/java/A.java",
     "backend/app/src/test/java/A.java",
     "backend/core/src/testFixtures/java/com/bifos/assistant/chat/Helper.java",
