@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -374,7 +375,9 @@ public class RestartReconciler implements SmartLifecycle {
         Thread current = Thread.currentThread();
         threads.add(current);
         try {
-            settleByAsking(item, agent, maxWait, epoch);
+            // 중지 표시가 붙은 루트 실행 번호다. 잠금을 잡지 않은 줄은 표시가 없어 아무 일도 없다.
+            Long markedExecutionId = item.lock() == null ? item.row().treeRootId() : item.lock().executionId;
+            settleByAsking(item.row(), agent, markedExecutionId, maxWait, () -> halted(epoch));
         } finally {
             threads.remove(current);
             finish(item, epoch);
@@ -387,19 +390,20 @@ public class RestartReconciler implements SmartLifecycle {
      *
      * <p>조회가 던진 예외와 적다가 난 예외를 같게 다룬다. 실패로 적지 않고 다음 바퀴에 다시 묻는다. Hermes 가 끝난
      * 답을 한동안 갖고 있어 같은 답을 다시 받는다. 끝은 상한이 보장한다.
+     *
+     * @param markedExecutionId 중지 표시가 붙은 실행 번호. run 이 끝나면 이 표시에서 run 을 뗀다
+     * @param halted 내려가기 시작했는지. 물을 때마다 다시 보고, 참이면 더 묻지 않고 끝난다
      */
-    private void settleByAsking(Claimed item, Agent agent, Duration maxWait, int epoch) {
-        AgentExecution row = item.row();
+    private void settleByAsking(
+        AgentExecution row, Agent agent, Long markedExecutionId, Duration maxWait, BooleanSupplier halted) {
         String runId = row.hermesRunId();
-        // 중지 표시가 붙은 루트 실행 번호다. 잠금을 잡지 않은 줄은 표시가 없어 아무 일도 없다.
-        Long markedExecutionId = item.lock() == null ? row.treeRootId() : item.lock().executionId;
         long deadline = System.nanoTime() + maxWait.toNanos();
         boolean reached = false;
         boolean finished = false;
         Duration pollInterval = hermesProperties.current().pollInterval();
         Duration interval = pollInterval;
         while (true) {
-            if (halted(epoch)) {
+            if (halted.getAsBoolean()) {
                 return;
             }
             try {
@@ -421,7 +425,7 @@ public class RestartReconciler implements SmartLifecycle {
                 }
                 interval = pollInterval;
             } catch (RuntimeException ex) {
-                if (halted(epoch)) {
+                if (halted.getAsBoolean()) {
                     return;
                 }
                 interval = interval.multipliedBy(2).compareTo(MAX_RETRY_INTERVAL) > 0
@@ -430,7 +434,7 @@ public class RestartReconciler implements SmartLifecycle {
                 log.warn("남은 실행을 정하지 못해 다시 묻는다 executionId={} runId={}", row.id(), runId, ex);
             }
             if (System.nanoTime() - deadline >= 0) {
-                if (halted(epoch)) {
+                if (halted.getAsBoolean()) {
                     return;
                 }
                 giveUp(agent, row, reached, finished);
