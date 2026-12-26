@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.delegation.application;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.orchestration.delegation.domain.RunningDelegation;
@@ -64,7 +65,7 @@ public class DelegationRunner {
         Handoff handoff) {
         run(user, conversation, origin, agent, input, delegationKey, checkTree, RunSession.fresh(), execution -> {
         }, session -> {
-        }, handoff, RunOrigin.INHERITED);
+        }, handoff, RunOrigin.INHERITED, StartKind.PART_OF_RUN);
     }
 
 
@@ -75,6 +76,7 @@ public class DelegationRunner {
      * @param onSession 실행이 끝나 Hermes 가 알려 준 session 을 받는다. 끝 사건({@code DelegationFinished})보다 먼저 불러, 이어서 다시 실행하는
      * 시도가 바뀐 session 을 읽게 한다. 실행 줄을 만들지 못했으면 부르지 않는다
      * @param known 부모와 상관없이 부르는 쪽이 아는 출처. 거짓인 값은 부모의 값을 물려받는다
+     * @param kind 하루 한도를 볼지 정하는 시작 종류
      */
     public void run(
         CurrentUser user,
@@ -88,7 +90,8 @@ public class DelegationRunner {
         Consumer<AgentExecution> onRowCreated,
         Consumer<String> onSession,
         Handoff handoff,
-        RunOrigin known) {
+        RunOrigin known,
+        StartKind kind) {
         Long rootId = origin.treeRootId();
         RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget(), input.stored(), input.picked() == null ? null : input.picked().tier());
         RuntimeException failure = null;
@@ -129,7 +132,7 @@ public class DelegationRunner {
                 },
                 () -> handoff.abandoned() || delegation.stopRequested()
                     || !briefing && !delegation.detachedFromTurn() && rootTurnStopped(rootId),
-                known);
+                known, kind);
             acceptSession(onSession, ran);
         } catch (DataIntegrityViolationException ex) {
             failure = ex;
@@ -182,7 +185,7 @@ public class DelegationRunner {
         Consumer<AgentExecution> onRowCreated,
         Handoff handoff) {
         runUnparented(user, conversation, agent, input, delegationKey, tier, unattended, RunSession.fresh(), onRowCreated, session -> {
-        }, handoff, false, null, new RunOrigin(unattended, unattended, evaluation));
+        }, handoff, false, null, new RunOrigin(unattended, unattended, evaluation), unattended ? StartKind.UNATTENDED : StartKind.NEW_REQUEST);
     }
 
 
@@ -191,6 +194,7 @@ public class DelegationRunner {
      * session 으로 돈다. 맡긴 답이 없는 하위 작업({@code /} 스킬로 맡긴 일)이 쓴다. {@code onSession} 은 {@link #run} 과 같다.
      *
      * @param known 부르는 쪽이 아는 출처. 실행 줄에 적을 값이다
+     * @param kind 하루 한도를 볼지 정하는 시작 종류
      */
     public void runUnparented(
         CurrentUser user,
@@ -206,7 +210,8 @@ public class DelegationRunner {
         Handoff handoff,
         boolean memoryReadOnly,
         Long resumedGrandchildOf,
-        RunOrigin known) {
+        RunOrigin known,
+        StartKind kind) {
         RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget(), input.stored(), input.picked() == null ? null : input.picked().tier());
         RuntimeException failure = null;
         try {
@@ -232,7 +237,7 @@ public class DelegationRunner {
                         runs.sendStop(delegation, runId);
                     }
                 },
-                () -> handoff.abandoned() || delegation.stopRequested(), memoryReadOnly, resumedGrandchildOf, known);
+                () -> handoff.abandoned() || delegation.stopRequested(), memoryReadOnly, resumedGrandchildOf, known, kind);
             acceptSession(onSession, ran);
         } catch (RuntimeException ex) {
             failure = ex;

@@ -63,6 +63,7 @@ public final class ChatDtos {
      * @param button 제안의 「시작하기」 처럼 단추가 대신 넣은 글이면 참. 흐르는 보내기만 받는다. 사용자가 직접 쓴 글로 세지 않는 데만 쓰고 권한을 늘리지 않는다
      * @param originExecutionId 카드 글이면 그 카드의 실행 번호. 이어 간 답이 어느 부탁의 일인지와 바깥 서비스에 쓸 수 있는지 정하는 데 쓰고, 읽는 쪽이
      * 요청자의 이 대화 실행인지 본다. 카드 글에 없거나 확인되지 않으면 이어 간 답은 바깥 서비스를 보기만 한다
+     * @param askMessageId 질문 카드(선택 카드)의 답이면 그 카드가 든 답의 번호. 흐르는 보내기만 받는다. 하루 한도를 다 써도 이 답을 막지 않으려고 받는다. 서버가 열린 카드의 답인지 확인하고, 아니면 새 요청으로 본다
      */
     public record SendMessageRequest(
         UUID conversationId,
@@ -75,7 +76,8 @@ public final class ChatDtos {
         Long planWorkId,
         Boolean card,
         Boolean button,
-        Long originExecutionId) {
+        Long originExecutionId,
+        Long askMessageId) {
 
         public SendMessageRequest {
             attachmentIds = attachmentIds == null ? List.of() : attachmentIds;
@@ -94,13 +96,13 @@ public final class ChatDtos {
 
 
         public SendMessageRequest(UUID conversationId, String text, String agentCode, List<Long> attachmentIds) {
-            this(conversationId, text, agentCode, attachmentIds, null, null, null, null, null, null, null);
+            this(conversationId, text, agentCode, attachmentIds, null, null, null, null, null, null, null, null);
         }
 
 
         public SendMessageRequest(
             UUID conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo) {
-            this(conversationId, text, agentCode, attachmentIds, delegateTo, null, null, null, null, null, null);
+            this(conversationId, text, agentCode, attachmentIds, delegateTo, null, null, null, null, null, null, null);
         }
 
 
@@ -253,6 +255,7 @@ public final class ChatDtos {
      * @param button 제안의 「시작하기」 처럼 단추가 대신 넣은 글이면 참
      * @param originExecutionId 카드 글이면 그 카드의 실행 번호. 이어 간 답이 어느 부탁의 일인지와 바깥 서비스에 쓸 수 있는지 정하는 데 쓰고, 읽는 쪽이
      * 요청자의 이 대화 실행인지 본다. 카드 글에 없거나 확인되지 않으면 이어 간 답은 바깥 서비스를 보기만 한다
+     * @param askMessageId 질문 카드(선택 카드)의 답이면 그 카드가 든 답의 번호. 하루 한도를 다 써도 이 답을 막지 않으려고 받는다. 서버가 열린 카드의 답인지 확인하고, 아니면 새 요청으로 본다
      */
     public record PendingMessageRequest(
         @NotBlank @Size(max = 8000) String text,
@@ -262,15 +265,16 @@ public final class ChatDtos {
         Long planWorkId,
         Boolean card,
         Boolean button,
-        Long originExecutionId) {
+        Long originExecutionId,
+        Long askMessageId) {
 
         public PendingMessageRequest(String text) {
-            this(text, null, null, null, null, null, null, null);
+            this(text, null, null, null, null, null, null, null, null);
         }
 
 
         public PendingMessageRequest(String text, Boolean steer) {
-            this(text, steer, null, null, null, null, null, null);
+            this(text, steer, null, null, null, null, null, null, null);
         }
 
 
