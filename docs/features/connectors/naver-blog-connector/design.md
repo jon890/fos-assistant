@@ -36,7 +36,7 @@ PR 나눔은 스펙의 DECISION16 그대로 둘이다. PR1 은 블로그 플러�
 - 기억 저장과 제안, 합치기, 되돌리기는 지금처럼 `memory` 의 `MemoryCaptureService` 와 `MemoryMerges` 가 갖는다. 바뀌지 않는다.
 - 붙을 답을 정하는 일은 `chat` 이 한다. 결과 전달 묶음(`result_delivery`)이 `chat.delivery` 에 있고, 층 순서(`TopLevelPackageOrder.ORDER`)에서 `chat` 이 `memory` 와 `usage` 보다 위라 `chat` 이 둘을 읽을 수 있다. `memory` 가 `chat` 을 읽으면 층이 거꾸로 된다.
 - 하위 기능 순서(`SubFeatureOrder`)에서 `chat.turn` 이 `chat.delivery` 위다. 지금 `DelegationLines` 가 `ResultDeliveryRecorder.delegationResultsByNotice` 를 부르는 것과 같은 방향이다. `chat.turn.application` 은 직하 클래스 수 상한에 닿아 있으므로 새 클래스를 만들지 않고 `DelegationLines` 에 메서드를 더한다.
-- 새 테이블은 없다. 테이블을 늘리지 않는다는 사용자 결정(2026-11-01)대로, 받은 쪽은 기존 `agent_execution` 의 컬럼 `result_received_by_execution_id` 하나로 적는다. 쓰는 곳은 `mcp` 의 `McpToolService` 이고 엔티티와 저장소는 `usage.execution` 이 갖는다. 뜻은 `backend/docs/data-schema.md` 의 「agent_execution」 에 PR2 가 적는다.
+- 새 테이블은 없다. 테이블을 늘리지 않는다는 사용자 결정(2026-11-01)대로, 받은 쪽은 기존 `agent_execution` 의 컬럼 `result_received_by_execution_id` 하나로 적는다. 쓰는 곳은 `mcp` 의 `SingleDelegations` 이고 엔티티와 저장소는 `usage.execution` 이 갖는다. 뜻은 `backend/docs/data-schema.md` 의 「agent_execution」 에 PR2 가 적는다.
 
 ## 인터페이스와 데이터
 
@@ -66,7 +66,7 @@ PR 나눔은 스펙의 DECISION16 그대로 둘이다. PR1 은 블로그 플러�
 
 | 후보 | 이 설계 | 결과가 가는 길 |
 | --- | --- | --- |
-| 결과를 기다려 낸 답 | 붙는다 | 대화 turn 의 루트가 `agent_delegate` 를 부르면 Control Plane 이 상한(`delegate-wait-max`)까지 기다려 결과를 도구 결과로 돌려주고 전했다고 적는다([ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md)). 나중 turn 이 `agent_status`, `agent_stop` 으로 끝난 결과를 받아도 같다(`McpToolService.markDeliveredIfFinished`). 결과 전달 묶음은 생기지 않는다. 그 결과를 받은 turn 의 답이 붙는 답이다 |
+| 결과를 기다려 낸 답 | 붙는다 | 대화 turn 의 루트가 `agent_delegate` 를 부르면 Control Plane 이 상한(`delegate-wait-max`)까지 기다려 결과를 도구 결과로 돌려주고 전했다고 적는다([ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md)). 나중 turn 이 `agent_status`, `agent_stop` 으로 끝난 결과를 받아도 같다(`SingleDelegations.markDeliveredIfFinished`). 결과 전달 묶음은 생기지 않는다. 그 결과를 받은 turn 의 답이 붙는 답이다 |
 | 결과를 다음 turn 으로 전한 답 | 붙는다 | 상한을 넘긴 결과는 깨우기가 결과 전달 묶음을 만들고 자동 turn 이 전한다. 묶음의 마지막 시도 turn(`result_delivery.last_attempt_execution_id`)의 답이다. 다시 전달하면 새 시도의 답으로 옮긴다 |
 | `/` 스킬 맡기기의 결과 답 | 붙는다 | `/` 맡김은 부모 없는 위임 실행이라 기다리는 turn 이 없고, 끝나면 위 행과 같은 결과 전달 묶음을 탄다(`AgentExecutionRepository.findUndeliveredResults` 의 부모 없음 조건) |
 
@@ -74,7 +74,7 @@ PR 나눔은 스펙의 DECISION16 그대로 둘이다. PR1 은 블로그 플러�
 다음 turn 으로 전한 경우만 두 규칙이 다르다. 할 일 규칙대로면 결과보다 먼저 끝난 위쪽 답(「맡겼어요, 끝나면 알려 줄게요」)에 카드가 생기고, `/` 맡김에는 그런 답이 없어 카드가 아예 대화에 없다. 이 설계는 결과를 전한 답에 붙인다. 그 답이 「제안으로 남겼으니 받아들여 달라」 고 말하는 자리이고, 스펙의 「이어진 답이 없으면(결과 전달이 끝나지 않음) 기억 화면에만」 조건도 이 읽기에서만 성립한다. 할 일 쪽은 이번 범위가 아니라 바꾸지 않는다.
 
 **결과를 도구로 받은 실행을 실행 줄에 적는다.** 같은 대화의 실행이면 누구나 맡긴 실행을 물을 수 있어(`AgentDelegationService.canQuery` 는 부모 관계가 아니라 같은 사용자와 대화로 본다) 시각만으로는 받은 쪽을 하나로 정하지 못한다. 동시에 돌던 자식과 비서 turn 가운데 누가 물었는지, 자동 전달이 실패한 뒤 누가 다시 받았는지가 남지 않는다.
-그래서 `agent_execution.result_received_by_execution_id`(BIGINT NULL, 외래 키 없음)를 더한다. `agent_delegate` 의 기다림, `agent_status`, `agent_stop` 이 끝난 결과를 돌려줄 때(`McpToolService.markDeliveredIfFinished` 자리) 부른 쪽의 origin 실행 번호를 적는다. 비어 있으면 적는다. 지금 부른 쪽이 대화의 루트 turn(부모와 위임 키가 모두 없음)이면, 이미 적힌 값이 위임 실행이거나 끝났는데 답 메시지를 남기지 못한 루트 turn 일 때 그 turn 으로 바꾼다. 답을 남겼거나 아직 도는 루트 turn 은 그대로 둔다. 전문 에이전트가 다른 가지의 결과를 먼저 받고 대화에 전하지 못한 채 끝나도, 비서 turn 이 결과를 받고 답을 저장하기 전에 실패해도, 그 뒤 비서가 받아 답하면 그 비서 답으로 이어진다. 앞 루트 turn 이 도는 동안 다른 루트 turn 이 같은 결과를 물으면 앞 turn 을 두고, 앞 turn 이 답 없이 끝나면 다음에 받는 turn 으로 옮긴다. 아무도 다시 받지 않으면 기억 화면에만 남는다(REQ9). 답 메시지가 있는지 보는 SQL 은 구현 계획에서 정한다. 위임 실행이 먼저 받고 그 결과를 자기 결과로 대화에 올린 경우는 비서가 다시 묻지 않으면 그대로다.
+그래서 `agent_execution.result_received_by_execution_id`(BIGINT NULL, 외래 키 없음)를 더한다. `agent_delegate` 의 기다림, `agent_status`, `agent_stop` 이 끝난 결과를 돌려줄 때(`SingleDelegations.markDeliveredIfFinished` 자리) 부른 쪽의 origin 실행 번호를 적는다. 비어 있으면 적는다. 지금 부른 쪽이 대화의 루트 turn(부모와 위임 키가 모두 없음)이면, 이미 적힌 값이 위임 실행이거나 끝났는데 답 메시지를 남기지 못한 루트 turn 일 때 그 turn 으로 바꾼다. 답을 남겼거나 아직 도는 루트 turn 은 그대로 둔다. 전문 에이전트가 다른 가지의 결과를 먼저 받고 대화에 전하지 못한 채 끝나도, 비서 turn 이 결과를 받고 답을 저장하기 전에 실패해도, 그 뒤 비서가 받아 답하면 그 비서 답으로 이어진다. 앞 루트 turn 이 도는 동안 다른 루트 turn 이 같은 결과를 물으면 앞 turn 을 두고, 앞 turn 이 답 없이 끝나면 다음에 받는 turn 으로 옮긴다. 아무도 다시 받지 않으면 기억 화면에만 남는다(REQ9). 답 메시지가 있는지 보는 SQL 은 구현 계획에서 정한다. 위임 실행이 먼저 받고 그 결과를 자기 결과로 대화에 올린 경우는 비서가 다시 묻지 않으면 그대로다.
 엔티티는 이 컬럼을 `insertable = false, updatable = false` 로 읽기만 한다(`result_delivered_at` 과 같다). 쓰는 길은 위 조건을 WHERE 에 담은 저장소의 조건부 UPDATE 하나라, 오래된 엔티티를 저장해도 적힌 수신자를 덮지 않는다(rule-68). `result_delivered_at` 과 달리 결과 전달 묶음이 먼저 시각을 채웠어도 적는다. 새 테이블이 아니라 기존 실행 줄의 컬럼 하나다. 마이그레이션은 PR2 가 번호를 예약해 만든다.
 
 판정(`DelegationLines.answerExecutionIds(user, conversationId, executionIds)`)은 기록의 실행 하나에서 시작해 「받은 쪽」 으로 올라간다.

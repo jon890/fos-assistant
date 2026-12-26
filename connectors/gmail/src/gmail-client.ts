@@ -1,5 +1,10 @@
 import { fetchWithRetry, readFailure } from "../../retry.ts";
-import { TOKEN_URL, API_BASE, RESPONSE_MAX_BYTES } from "./constants.ts";
+import {
+  TOKEN_URL,
+  API_BASE,
+  UPLOAD_BASE,
+  RESPONSE_MAX_BYTES,
+} from "./constants.ts";
 import { errorClass, GmailError } from "./errors.ts";
 import type { GmailResponse, Label } from "./resources.ts";
 import { clearProxyEnvironment, type Env } from "./runtime.ts";
@@ -7,6 +12,7 @@ import { clearProxyEnvironment, type Env } from "./runtime.ts";
 export interface GmailOptions {
   tokenUrl?: string;
   apiBase?: string;
+  uploadBase?: string;
   timeoutMs?: number;
   env?: Env;
 }
@@ -59,12 +65,14 @@ export class Gmail {
   readonly env: Env;
   readonly tokenUrl: string;
   readonly apiBase: string;
+  readonly uploadBase: string;
   readonly timeoutMs: number;
   constructor(options: GmailOptions) {
     clearProxyEnvironment();
     this.env = options.env ?? process.env;
     this.tokenUrl = options.tokenUrl ?? TOKEN_URL;
     this.apiBase = options.apiBase ?? API_BASE;
+    this.uploadBase = options.uploadBase ?? UPLOAD_BASE;
     this.timeoutMs = options.timeoutMs ?? 15_000;
   }
   /**
@@ -76,6 +84,7 @@ export class Gmail {
     init: RequestInit,
     tokenEndpoint = false,
     unavailable = "GMAIL_UNAVAILABLE",
+    timeoutMs = this.timeoutMs,
   ): Promise<GmailResponse> {
     const stage = tokenEndpoint ? "token" : "api";
     let response: Response;
@@ -84,7 +93,7 @@ export class Gmail {
       response = await fetchWithRetry(url, {
         ...init,
         redirect: "manual",
-        timeoutMs: this.timeoutMs,
+        timeoutMs,
       });
     } catch (error) {
       throw new GmailError(unavailable, undefined, {
@@ -244,6 +253,24 @@ export class Gmail {
       method === "POST" && path === "/messages/send"
         ? "GMAIL_SEND_UNKNOWN"
         : "GMAIL_UNAVAILABLE",
+    );
+  }
+  /** 조립한 메일 원문을 올리기 주소로 한 번 보낸다. 보낸 뒤의 실패는 갔는지 모르는 것이라 다시 보내지 않는다. */
+  async sendRaw(source: string, accessToken: string, timeoutMs: number) {
+    return this.request(
+      `${this.uploadBase}/messages/send?uploadType=media`,
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${accessToken}`,
+          accept: "application/json",
+          "content-type": "message/rfc822",
+        },
+        body: source,
+      },
+      false,
+      "GMAIL_SEND_UNKNOWN",
+      timeoutMs,
     );
   }
   async labelList(accessToken?: string) {

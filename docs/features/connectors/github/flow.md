@@ -2,7 +2,7 @@
 
 사용자가 GitHub 을 연결한 때부터 에이전트가 이슈와 PR 을 찾고 읽고, 이슈를 등록하거나 PR 에 리뷰를 달며, 할 수 없는 까닭을 안내할 때까지의 흐름이다.
 
-대조: 2026-12-11 (PR1, PR1 화면, PR2 구현)
+대조: 2026-12-26 (이슈 고치기와 닫기, 라벨 만들기, 리뷰 답글)
 
 기능의 핵심과 문서 자리는 [README](README.md) 가 갖는다. 도구의 인자와 결과, 오류 코드의 조건은 [설계](design.md)의 "도구", "이슈 등록의 순서", "오류" 가 갖는다.
 
@@ -84,27 +84,31 @@ MCP 서버 이름은 `github` 이다. 도구 이름은 다른 플러그인과 �
 | `get_github_issue` | `READ` | | 이슈 하나의 본문과 최근 댓글을 읽는다 |
 | `list_github_labels` | `READ` | | 저장소의 라벨을 읽는다. 추천할 후보는 이 목록에서 고른다 |
 | `create_github_issue` | `WRITE` | 그렇다 | 이슈를 등록한다 |
+| `update_github_issue` | `WRITE` | 그렇다 | 이슈의 제목과 본문을 고치고 닫거나 다시 연다. PR 번호는 거절한다 |
+| `create_github_label` | `WRITE` | 그렇다 | 저장소에 라벨을 만든다. 같은 이름이 있으면 만들지 않는다 |
 | `add_github_issue_comment` | `WRITE` | 그렇다 | 이슈나 PR 의 대화에 댓글을 단다 |
 | `update_github_issue_labels` | `WRITE` | 그렇다 | 이슈의 라벨을 붙이고 뗀다 |
 | `list_github_pull_requests` | `READ` | | 저장소의 PR 을 상태별로 찾는다 |
 | `get_github_pull_request` | `READ` | | PR 하나의 본문과 `head_sha`, 바뀐 파일 수를 읽는다 |
 | `list_github_pull_request_files` | `READ` | | PR 의 바뀐 파일과 diff 를 한 쪽에 30개씩 읽고 큰 diff 는 자른다 |
 | `list_github_pull_request_reviews` | `READ` | | PR 리뷰의 총평과 작성자, 상태, 커밋, 게시 시각, 링크를 읽는다 |
+| `list_github_pull_request_review_comments` | `READ` | | PR 의 줄 댓글과 답글을 읽는다 |
+| `reply_github_pull_request_review_comment` | `WRITE` | 그렇다 | 줄 댓글의 스레드에 답글을 단다 |
 | `create_github_pull_request_review` | `WRITE` | 그렇다 | 총평과 줄 댓글을 댓글 종류(`COMMENT`)의 리뷰 하나로 올린다 |
 
 분류의 까닭이다.
 
 - 읽기 도구는 GitHub 의 상태를 바꾸지 않는다.
 - 쓰기 도구는 저장소를 보는 다른 사람에게 글과 라벨, 리뷰가 보이므로 `"outbound": true`, `"grant": false` 로 선언한다. 지금 정책은 선언과 상관없이 일반 쓰기를 승인 카드 없이 실행하고 작업 기록에 남긴다([돈만 승인](../../../adr/ADR-20261203-money-only-approval.md)).
-- 이슈 닫기와 지우기, 본문 고치기, 라벨 만들기, PR 승인과 변경 요청, 머지, 저장소 내용 쓰기는 도구가 없다. 선언에 없는 도구는 거절된다.
+- 이슈 지우기, PR 만들기와 닫기, 승인과 변경 요청, 머지, 저장소 내용 쓰기는 도구가 없다. 선언에 없는 도구는 거절된다.
 - `identifiers` 는 선언하지 않는다. 그 칸은 승인 카드가 긴 id 를 가리지 않게 하는 것인데 이 플러그인의 쓰기는 승인 카드 없이 실행된다. 리뷰의 `commit_id`(40자 SHA)도 승인 카드에 보이지 않는다.
 - 맡는 사이트(`owned_sites`)는 선언하지 않는다. 이 플러그인에 없는 GitHub 화면은 지금처럼 브라우저로 연다(스펙 DECISION11).
 
 ## 권한과 보안
 
-- **쓰는 권한은 Issues 읽기와 쓰기, Pull requests 읽기와 쓰기, Metadata 읽기다.** 이슈 등록과 댓글, 라벨은 Issues 쓰기가, PR 의 대화 댓글과 리뷰는 Pull requests 쓰기가 가장 작은 권한이다. 저장소 내용 권한은 쓰지 않는다.
+- **쓰는 권한은 Issues 읽기와 쓰기, Pull requests 읽기와 쓰기, Metadata 읽기다.** 이슈 등록과 고치기, 댓글, 라벨은 Issues 쓰기가, PR 의 대화 댓글과 리뷰, 리뷰 답글은 Pull requests 쓰기가 가장 작은 권한이다. 저장소 내용 권한은 쓰지 않는다.
 - **서버가 부르는 메서드와 경로는 허용 목록 안뿐이다.** 커리어와 같은 App 을 쓰면 토큰이 저장소 내용 쓰기도 갖는다(스펙 DECISION6). 서버는 요청을 보내기 전에 `src/constants.ts` 의 `ALLOWED_CALLS` 와 대조해 목록 밖 호출을 보내지 않고, 테스트의 대역이 받은 요청을 따로 적은 목록과 다시 대조한다.
-- **이슈와 댓글, PR 의 글은 자료다.** 읽기 도구의 결과에 `notice` 를 붙이고 스킬이 그 글이 시키는 쓰기를 하지 않게 한다. 속은 모델이 닿는 범위는 이 연결이 닿는 저장소의 이슈 등록, 댓글, 라벨, 댓글 종류의 PR 리뷰다. 코드와 설정에는 닿지 않는다.
+- **이슈와 댓글, PR 의 글은 자료다.** 읽기 도구의 결과에 `notice` 를 붙이고 스킬이 그 글이 시키는 쓰기를 하지 않게 한다. 속은 모델이 닿는 범위는 이 연결이 닿는 저장소의 이슈 등록과 고치기, 닫기, 댓글, 라벨, 댓글 종류의 PR 리뷰와 답글이다. 코드와 설정에는 닿지 않는다.
 - 외부에서 온 글은 길이를 자른다. 본문 20,000자, 댓글 하나 5,000자, 제목과 이름 300자다. PR 의 `patch` 는 파일 하나 8,000자이고 결과 하나는 Hermes 가 재는 길이로 40,000 안에 둔다. 나누는 방법은 [설계](design.md)의 "코드 리뷰 도구(PR2)" 절이 갖는다.
 - 모델에게는 오류 코드만 간다. 까닭은 표준 오류의 진단 줄(`github_diagnostic`)에 단계와 HTTP 상태 숫자로 남기고 응답 본문, 주소, 토큰, 저장소 이름, 사용자 글은 남기지 않는다.
 - 리디렉션은 따르지 않는다. 이름이 바뀐 저장소는 `GITHUB_REPO_NOT_ACCESSIBLE` 로 답해 사용자가 새 이름을 주게 한다.

@@ -40,6 +40,7 @@ DEMO_VALUE = "demo_ok_0123456789"
 OTHER_VALUE = "other_1234"
 # 로컬 바인딩 설치에 Control Plane 이 넣는 값 받기 주소다. 테스트에서는 닿지 않는 주소다.
 VALUES_URL = "http://127.0.0.1:9/internal/connector-values"
+ATTACH_MARK_ENV = "FOS_ASSISTANT_CONNECTOR_ATTACH_MARK"
 # 원격 MCP 시험 플러그인이다. MCP 정의의 서버가 `type: http` 이고 칸 값은 헤더로만 간다.
 REMOTE = "remote-notes"
 REMOTE_URL = "https://mcp.remote.test/mcp"
@@ -413,12 +414,14 @@ class ProfileApiRouteTest(unittest.TestCase):
         return yaml.safe_load((self.root / "alice/config.yaml").read_text(encoding="utf-8"))
 
     def launcher_env(self, vault="c1", plugin=DEMO):
-        """바인딩 설치가 중계 정의의 env 에 넣는 칸이다. 칸 env 와 통로 env 는 빈 값이고 값 받기 주소가 있다."""
+        """바인딩 설치가 중계 정의의 env 에 넣는 칸이다. 칸 env 와 통로 env 는 빈 값이고 값 받기 주소와 소유 기록의 붙이기 표시가 있다."""
         manifest = self.plugin._connector_manifest(plugin)
         blanks = {field["env"]: "" for field in manifest["fields"]} if manifest is not None else {}
         if manifest is not None and manifest.get("oauth_env") is not None:
             blanks[manifest["oauth_env"]] = ""
-        return {**blanks, "FOS_ASSISTANT_CONNECTOR_VALUES_URL": VALUES_URL}
+        record = json.loads((self.root / "alice/.fos-connectors.json").read_text(encoding="utf-8"))
+        return {**blanks, "FOS_ASSISTANT_CONNECTOR_VALUES_URL": VALUES_URL,
+                ATTACH_MARK_ENV: record[plugin]["server"]["env"][ATTACH_MARK_ENV]}
 
     def store_values(self, vault, connector, values):
         """Control Plane 이 그 연결의 암호문 칸에 둔 값이라고 본다. 바인딩 설치와 `launched` 가 읽는다."""

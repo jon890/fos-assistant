@@ -155,11 +155,11 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         }
         // 카드를 내기 전의 판단 가운데 하나라도 막힘이면, 아래의 어느 길로 낸 카드든 막힘을 남긴다
         boolean blocked = siteBlocked;
-        Relogin before = Relogin.skipped(site);
         boolean worthTrying = relogin.worthTrying(user.id(), site);
         LoginScreenCheck unsaved = worthTrying ? LoginScreenCheck.UNREADABLE : judged(origin, tabId);
         blocked |= unsaved.siteBlocked();
-        Relogin tried = worthTrying ? relogin.attemptAtLoginUrl(BrowserTurnKeys.browser(origin), tabId, origin.id()) : before;
+        Relogin tried = worthTrying ? relogin.attemptAtLoginUrl(BrowserTurnKeys.browser(origin), tabId, origin.id())
+            : Relogin.skipped(site);
         // 로그인 저장을 끈 사이트는 다시 로그인이 화면을 보지 않는다. 그래도 로그인 입구만 있는 화면이면 들어간 뒤 카드를 띄운다
         Relogin result = entered(origin, tabId, site, tried, unsaved::entrance);
         if (worthTrying || result != tried) {
@@ -174,9 +174,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
                 return markBlocked(origin, tabId, site, blocked,
                     markRequested(origin, settle(user, origin, tabId, dedupeKey, ControlPlaneActions.BROWSER_LOGIN, null, cleaned, site, result)));
             }
-            // 다른 사이트의 저장 줄만 있어 이 사이트에서 저장한 로그인으로 해 보지 못했다. 저장한 로그인이 없을 때처럼 정보부터 받는다.
-            // 이미 화면을 판단했으므로 저장해도 되는지의 답은 카드가 이어받는다
-            before = result;
+            // 다른 사이트의 저장 줄만 있어 이 사이트에서 저장한 로그인으로 해 보지 못했다. 저장한 로그인이 없을 때처럼 정보부터 받는다
         }
         if (unsaved.verdict() == ScreenVerdict.NOT_OPENED && !blocked) {
             // 넣을 칸도 누를 입구도 없는 화면이다. 카드를 띄우지 않고 비서가 로그인 화면을 연 뒤 다시 알리게 한다
@@ -189,14 +187,14 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         Optional<ConnectorAction> open = openCard(user, origin, tabId, site);
         if (open.isPresent()) {
             var next = replaceSameSite(user, origin, tabId, dedupeKey, cleaned, open.get(), site, null);
-            logins.unjudged(next.publicId(), BrowserTurnKeys.browser(origin), site, before);
+            logins.unjudged(next.publicId(), BrowserTurnKeys.browser(origin), site);
             logins.loginRequested(next.publicId(), BrowserTurnKeys.browser(origin));
             return markBlocked(origin, tabId, site, blocked, new LoginCardResult(REQUESTED, next.publicId()));
         }
         ServiceConnectArgs args = screenArgs(loginArgs(site), BrowserTurnKeys.browser(origin), tabId, site);
         ConnectorAction written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, ControlPlaneActions.BROWSER_LOGIN, args, cleaned));
         // 카드가 판단 없이 아이디와 비밀번호 칸을 먼저 받는다(설계 「PR10 저장한 로그인 먼저」 의 기본 칸 카드)
-        logins.unjudged(written.publicId(), BrowserTurnKeys.browser(origin), site, before);
+        logins.unjudged(written.publicId(), BrowserTurnKeys.browser(origin), site);
         logins.loginRequested(written.publicId(), BrowserTurnKeys.browser(origin));
         return markBlocked(origin, tabId, site, blocked, new LoginCardResult(REQUESTED, written.publicId()));
     }
@@ -375,7 +373,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         if (result.outcome() != ReloginOutcome.LOGIN_ENTRANCE && !(skipped && entranceSeen.getAsBoolean())) {
             return result;
         }
-        return entrance.enter(browserKey, tabId, site, origin.id(), result);
+        return entrance.enter(browserKey, tabId, site, origin.id());
     }
 
 

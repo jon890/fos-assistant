@@ -1,8 +1,9 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 51.10.0
+  version: 52.0.0
   description: |
+    52.0.0 은 로그인 카드 응답에서 저장 상태와 저장하지 않은 까닭, 전에 저장한 값을 넣지 않았는지를 담던 `valueSaving` 을 없애고, 이 로그인의 아이디와 비밀번호를 저장하는지만 담은 선택 칸 `savesLogin` 을 더한다. 금융 사이트의 로그인도 다른 사이트처럼 저장한다.
     51.10.0 은 후보 카드(`LastChoiceView`)에 `closedNote` 를 더한다. 같은 일에서 사용자가 앞서 닫은 결제가 있을 때만 오며, 웹은 후보와 함께 그대로 보인다.
     51.9.0 은 할 일 응답(`FollowUpView`)에 비서가 스스로 낸 제안의 까닭, 출처, 비서가 할 일을 담는 `proposal` 을 더한다. `startText` 를 제안(PROPOSED)에도 주고, `POST /api/v1/follow-ups/{id}/start` 가 제안이면 받아들이기와 시작을 함께 한다. 이 요청은 화면이 제안으로 보고 눌렀는지를 `proposal` 로 받고, 이미 받아들인 제안이면 409 로 답한다.
     51.8.1 은 로그인 카드와 간편 로그인 제공자의 `siteName`, `publicSiteName` 설명을 웹이 그리는 동작에 맞춘다. 웹은 공개 이름이 있으면 그 이름으로 부르고 이름 아래에 등록 도메인을 함께 보인다. 칸과 값은 그대로다.
@@ -436,6 +437,12 @@ paths:
     $ref: './connectors.yaml#/paths/~1api~1v1~1connectors'
   /api/v1/connectors/icons:
     $ref: './connectors.yaml#/paths/~1api~1v1~1connectors~1icons'
+  /api/v1/file-sends:
+    $ref: './connectors.yaml#/paths/~1api~1v1~1file-sends'
+  /api/v1/file-sends/previews:
+    $ref: './connectors.yaml#/paths/~1api~1v1~1file-sends~1previews'
+  /api/v1/file-sends/targets:
+    $ref: './connectors.yaml#/paths/~1api~1v1~1file-sends~1targets'
   /api/v1/product-offers/{offerId}/cancel:
     $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1cancel'
   /api/v1/product-offers/{offerId}/choose:

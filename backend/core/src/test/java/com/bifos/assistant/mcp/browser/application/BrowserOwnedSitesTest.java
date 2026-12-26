@@ -92,7 +92,7 @@ class BrowserOwnedSitesTest {
         when(owners.owner(OWNER, GMAIL)).thenThrow(new IllegalStateException("catalog"));
 
         assertThat(sites.refusal(caller, GMAIL).orElseThrow().toString()).contains("unavailable");
-        verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean());
+        verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean(), any());
     }
 
 

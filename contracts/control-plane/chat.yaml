@@ -4446,30 +4446,13 @@ components:
       enum:
       - primary
       - secondary
-    LoginValueSaving:
-      type: object
-      description: 이 로그인에서 받은 아이디와 비밀번호를 저장하는지다. 값은 담지 않는다
-      required: [state, storedUnused]
-      properties:
-        state:
-          type: string
-          enum: [saved, not_saved, unknown]
-          description: "`saved` 는 저장하는 로그인이고, 끝난 카드면 저장했다는 뜻이다. `not_saved` 는 저장하지 않는다. 저장하지 않는 사이트로 판단했거나, 승인된 공용 작업 지식에 저장하지 않음 표시가 있거나, 사용자가 그 사이트의 저장 스위치를 껐거나, 저장할 값 없이 끝났다. `unknown` 은 화면을 아직 판단하지 않아 모른다. 받은 값은 판단한 뒤에 저장할지 정한다"
-        reason:
-          type: string
-          enum: [financial, unjudged]
-          description: "저장하지 않은 까닭이다. 한 사이트의 값은 저장하고 다른 금융 사이트의 값은 저장하지 않은 끝난 카드는 `state` 가 `saved` 이면서 `financial` 이다. `financial` 은 돈을 옮기거나 빌리거나 금융 거래 내역을 볼 수 있는 사이트다. `unjudged` 는 저장해도 되는 사이트인지 판단을 받지 못한 채 로그인이 끝났다. 사용자가 스위치를 껐거나 저장할 값이 없던 것처럼 알릴 까닭이 아니면 필드를 생략한다"
-        storedUnused:
-          type: boolean
-          description: 전에 저장한 값이 있는데 저장하지 않는 로그인이라 넣지 않았으면 true 다. 저장한 값은 지우지 않는다
     LoginCardState:
       type: object
       required: [site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices]
       properties:
-        valueSaving:
-          description: 이 로그인의 값을 저장하는지다. 간편 로그인의 계정 화면이면 그 제공자의 값이다. 카드의 사이트를 모르면 필드를 생략한다
-          allOf:
-          - $ref: '#/components/schemas/LoginValueSaving'
+        savesLogin:
+          type: boolean
+          description: 이 로그인에서 받은 아이디와 비밀번호를 저장해 다음에 다시 쓰는가. 저장을 쓸 수 없거나 사용자가 그 사이트의 저장 스위치를 껐으면 false 다. 간편 로그인의 계정 화면이면 그 제공자의 값이다. 카드의 사이트를 모르면 필드를 생략한다
         site:
           type: string
         markSite:
@@ -5722,6 +5705,9 @@ components:
         reopened:
           type: boolean
           description: 만료된 결제 화면(주문서와 결제 인증) 대신 새로 띄운 화면인지다. note 를 확인 안내나 앞서 닫은 결제의 글이 쓰는 넘기기에서도 새로 띄운 까닭을 알리는 데 쓴다. 없으면 거짓으로 본다
+        authUnconfirmed:
+          type: boolean
+          description: 넘긴 화면의 사이트에 앞서 보낸 간편인증 요청이 갔는지 모르는지다. 참이면 휴대폰을 먼저 확인하라는 안내를 note 와 따로 보인다. 로그인, 연결, 간편인증 넘기기에는 참으로 오지 않는다. 없으면 거짓으로 본다
         reopen:
           description: 시간이 지나 닫힌 로그인 카드의 다시 열기 상태다. 다시 열 수 없는 카드와 열린 카드는 null 이거나 칸이 없다
           oneOf:
@@ -6153,7 +6139,7 @@ components:
           description: 저장한 본인 정보로 채울 칸이 있는가. FORM 에서 참이면 빈 객체를 보내 저장값으로 요청할 수 있다
         notice:
           type: string
-          description: saved 는 저장함, save_unavailable 은 저장하지 못함, expired 는 승인을 받지 못함, unsure 는 인증 요청이 갔는지 확인하지 못함이다. unsure 는 APPROVAL 부터 DONE 이나 EXPIRED 까지 남는다. 안내가 없으면 없다
+          description: saved 는 저장함, save_unavailable 은 저장하지 못함, expired 는 승인을 받지 못함, unsure 는 인증 요청이 갔는지 확인하지 못함이다. unsure 는 APPROVAL 부터 DONE 이나 EXPIRED 까지 남는다. refused 는 사이트가 인증 요청을 받지 않아 카드를 닫으면 비서가 까닭을 보고 이어 간다는 뜻이고 DONE 에서만 온다. 안내가 없으면 없다
         tab:
           type: string
           description: 오지 않는다. 웹은 탭 번호 없이 지금 화면을 연다

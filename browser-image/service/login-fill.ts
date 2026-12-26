@@ -1,7 +1,9 @@
 import { setTimeout as pause } from "node:timers/promises";
 import { check, invoke, LoginPage, type ElementInfo } from "./login-page.ts";
+import { loginForm, passwordFieldHash } from "./login-form.ts";
 import { loginScreenSource } from "./login-screen.ts";
 import { LoginBytes, type Picked } from "./login-request.ts";
+import { sha256Hex } from "./protocol.ts";
 import { ScreenFailure } from "./sites.ts";
 import { typeText } from "./text-input.ts";
 
@@ -34,13 +36,14 @@ export async function keep(
   target: Picked,
   dialog = false,
   consent = false,
+  off = false,
 ) {
   await page.verify();
   const el = page.find(target);
   check(dialog ? pressable(el) : toggle(el));
-  const before = await page.command(el, "keep", { dialog });
+  const before = await page.command(el, "keep", { dialog, off });
   if (!consent) check(!consentWords.test(before.consent.replace(/\s/g, "")));
-  if (before.checked) return { before: true, after: true };
+  if (before.checked !== off) return { before: !off, after: !off };
   let response: Promise<unknown> | undefined;
   let accepted = true;
   const opened = ({ type }: { type: string }) => {
@@ -71,7 +74,109 @@ export async function keep(
   await page.verify();
   const after = await page.command(page.find(el), "keep");
   if (!consent && after.checked) await page.command(el, "markKeep");
-  return { before: false, after: !!after.checked };
+  return { before: off, after: !!after.checked };
+}
+
+type Toggle = {
+  identity: string;
+  label: string;
+  checked: boolean;
+  radio: boolean;
+  app: boolean;
+  name: string;
+  question: string;
+};
+
+/**
+ * 라디오의 번호다. 새로 연 문서에서도 같도록 이름과 둘레의 글로 만든다. 같은 것이 둘이면 비서가 고른 것을 하나로 정하지 못해 번호를 주지 않는다.
+ * 묻는 글을 읽지 못한 것도 번호를 주지 않는다. "예" 만 보고는 선택 동의인지 알 수 없어 사람이 화면에서 본다.
+ */
+function radioId(radio: Toggle, all: Toggle[]) {
+  if (!radio.question || !radio.label) return undefined;
+  const key = (t: Toggle) => JSON.stringify([t.name, t.label, t.question]);
+  const own = key(radio);
+  return all.filter((t) => t.radio && key(t) === own).length === 1
+    ? "r" + sha256Hex(own).slice(0, 12)
+    : undefined;
+}
+
+async function toggles(page: LoginPage): Promise<Toggle[]> {
+  const read = await invoke(
+    page.session,
+    page.target.context,
+    loginScreenSource,
+    { op: "toggles", app: page.request.app?.identity },
+  );
+  check(read?.ok);
+  return read.toggles;
+}
+
+/**
+ * 비서가 고르지 않은 동의가 켜졌으면 다시 끈다. 앱이나 필수 칸, "전체 동의" 를 누르거나 값을 넣으면 선택 동의까지 켜는 사이트가 있다.
+ * 끌 수 없거나 끄면 고른 동의까지 꺼지면 그 칸들의 이름을 돌려준다. 빈 값이면 고른 동의만 켜져 있다.
+ * 사이트가 스스로 고른 라디오는 끌 수 없다. 성별처럼 켜진 채 보내도 되는 칸인지는 비서가 정하게 번호를 주고, 그 번호를 적어 다시 부르면 받아들인다.
+ *
+ * @param before 앱과 동의를 누르기 전의 켜짐. 처음부터 켜져 있던 칸은 사이트의 기본값이라 끄지 않는다
+ */
+async function undoUnpicked(
+  page: LoginPage,
+  agree: Picked[],
+  before: Toggle[],
+) {
+  const picked = new Set(agree.map((term) => term.identity));
+  const accepted = page.request.radios ?? [];
+  const known = new Set(before.map((t) => t.identity));
+  const kept = before.filter((t) => t.checked);
+  const initial = (t: Toggle) =>
+    known.has(t.identity)
+      ? kept.some((k) => k.identity === t.identity)
+      : // 다시 그려진 칸은 이름표로 찾는다. 새로 나타난 라디오는 내국인처럼 골라 둔 기본값이고 끌 수도 없어 그대로 둔다
+        t.radio || (!!t.label && kept.some((k) => k.label === t.label));
+  const wrong = (now: Toggle[]) => [
+    ...now.filter(
+      (t) =>
+        t.checked &&
+        !t.app &&
+        !picked.has(t.identity) &&
+        !initial(t) &&
+        !(t.radio && accepted.includes(radioId(t, now) ?? "")),
+    ),
+    ...now.filter((t) => !t.checked && picked.has(t.identity)),
+  ];
+  const first = wrong(await toggles(page));
+  if (!first.length) return undefined;
+  // "전체 동의" 는 대개 맨 앞에 있고 끄면 고른 것까지 꺼진다. 뒤의 칸부터 꺼 그것이 저절로 꺼지게 한다
+  // 라디오는 눌러도 꺼지지 않는다
+  for (const { identity } of first
+    .filter((t) => t.checked && !t.radio)
+    .reverse()) {
+    // 앞의 칸을 끄며 함께 꺼졌을 수 있다. 다시 누르면 켜지므로 지금 켜짐을 보고 누른다
+    await page.verify();
+    const el = page.target.screen.elements.find((e) => e.identity === identity);
+    if (!el || el.disabled) break;
+    try {
+      await keep(page, el, false, true, true);
+    } catch (error) {
+      if (!(error instanceof ScreenFailure) || error.code !== "page_changed")
+        throw error;
+      break;
+    }
+  }
+  const now = await toggles(page);
+  const last = wrong(now);
+  if (!last.length) return undefined;
+  const names = [...first, ...last].map((t) => t.label || "이름표 없는 칸");
+  const radios = last
+    .filter((t) => t.radio && t.checked)
+    .map((t) => ({
+      id: radioId(t, now),
+      label: `${t.question} → ${t.label}`,
+    }))
+    .filter((t) => t.id);
+  return {
+    agree_changed: [...new Set(names)].slice(0, 10),
+    ...(radios.length ? { changed_radios: radios.slice(0, 10) } : {}),
+  };
 }
 
 function checkLogin(page: LoginPage) {
@@ -160,6 +265,21 @@ function checkAuth(page: LoginPage) {
   }
 }
 
+// 앱을 누른 뒤에 쓴다. 고른 앱의 이름표에 "선택됨" 이 붙는 사이트가 있어(정부24) 서명은 달라질 수 있다. 같은 문서의 같은 노드면 누른 그 앱이다
+function adoptApp(page: LoginPage, app: Picked) {
+  const same = page.target.screen.elements.find(
+    (el) => el.identity === app.identity && !el.disabled,
+  );
+  if (same) {
+    app.n = same.n;
+    app.signature = same.signature;
+  }
+  return !!same;
+}
+
+/** 간편인증이 어디까지 갔는가. 멈추면 로그에 남기므로 값, 이름표, 주소를 넣지 않는다. */
+type Progress = { step: string; target: string };
+
 async function refresh(page: LoginPage, rebind = false) {
   const { app, fields, submit } = page.request;
   if (page.request.purpose !== "login") {
@@ -174,6 +294,12 @@ async function refresh(page: LoginPage, rebind = false) {
       ...fields.map((f) => f.n),
       submit!.n,
     ]);
+    if (app) {
+      adoptApp(page, app);
+      // 동의를 켜면 화면이 바뀌어 다른 동의 칸의 번호가 밀리는 사이트가 있다. 같은 노드의 지금 번호로 바꾼다
+      if (rebind)
+        for (const term of page.request.agree ?? []) page.rebind(term);
+    }
     checkAuth(page);
   } else {
     await page.verify();
@@ -186,7 +312,7 @@ async function refresh(page: LoginPage, rebind = false) {
 }
 
 // 여는 항목과 앱을 누른 뒤 새로 그려진 요소를 서명으로 다시 고른다. 첫 입력부터는 문서와 노드까지 고정한다.
-async function prepareAuth(page: LoginPage) {
+async function prepareAuth(page: LoginPage, at: Progress) {
   const r = page.request;
   const app = r.app!;
   await page.verify();
@@ -224,24 +350,79 @@ async function prepareAuth(page: LoginPage) {
     r.entry &&
     !page.target.screen.elements.some((el) => el.signature === app.signature)
   ) {
+    at.target = "entry";
     await select(r.entry);
+    at.step = "find";
+    at.target = "app";
     await waitFor(() => Object.assign(app, resolve(app)));
   }
+  // 앱을 누르면 선택 동의까지 켜는 사이트가 있어 누르기 전의 켜짐을 읽어 둔다
+  const before = await toggles(page);
+  at.step = "press";
+  at.target = "app";
   await select(app);
+  const { signature } = app;
+  const targets: [string, Picked][] = [
+    ["app", app],
+    ...r.fields.map((f): [string, Picked] => [f.kind, f]),
+    ["submit", r.submit!],
+    ...(r.consent ? [["consent", r.consent] as [string, Picked]] : []),
+    ...(r.agree ?? []).map((term): [string, Picked] => ["agree", term]),
+  ];
   await waitFor(async () => {
-    for (const p of [
-      app,
-      ...r.fields,
-      r.submit!,
-      ...(r.consent ? [r.consent] : []),
-    ]) {
+    at.step = "find";
+    for (const [target, p] of targets) {
+      at.target = target;
+      if (p === app) {
+        if (adoptApp(page, app)) continue;
+        // 노드가 새로 그려졌으면 누르기 전의 서명으로 찾는다
+        app.signature = signature;
+      }
       const el = resolve(p);
       p.identity = el.identity;
       p.n = el.n;
     }
+    at.step = "check";
+    at.target = "form";
     await refresh(page);
   });
-  if (r.consent) await keep(page, r.consent, false, true);
+  if (r.consent) {
+    at.step = "press";
+    at.target = "consent";
+    await keep(page, r.consent, false, true);
+  }
+  return before;
+}
+
+const alertWait = 1200;
+// 서버가 본인 정보를 먼저 가린 뒤에 짧게 자른다. 여기서 짧게 자르면 끊긴 번호 조각이 가려지지 않는다
+const alertChars = 2000;
+
+/** 단추를 누르고 잠깐 기다리며 사이트의 알림 창(alert)을 닫고 그 글을 돌려준다. 고르는 창(confirm)은 사람의 선택이라 답하지 않는다. */
+async function pressForAlert(
+  page: LoginPage,
+  el: ElementInfo,
+  pressing: () => void,
+) {
+  let message: string | undefined;
+  const opened = (dialog: { type: string; message: string }) => {
+    if (dialog.type !== "alert") return;
+    message = String(dialog.message).slice(0, alertChars);
+    void page.session
+      .send("Page.handleJavaScriptDialog", { accept: true })
+      .catch(() => {});
+  };
+  await page.session.send("Page.enable");
+  page.keeping.add(page.request.tabId);
+  page.session.on("Page.javascriptDialogOpening", opened);
+  try {
+    await page.click(el, undefined, pressing);
+    await pause(alertWait, undefined, { signal: page.signal });
+  } finally {
+    page.session.off("Page.javascriptDialogOpening", opened);
+    page.keeping.delete(page.request.tabId);
+  }
+  return message;
 }
 
 export async function clearDocument(
@@ -256,13 +437,46 @@ export async function clearDocument(
     });
 }
 
-export async function fill(page: LoginPage, values: LoginBytes) {
+export async function fill(
+  page: LoginPage,
+  values: LoginBytes,
+  filling: (loaders: string[]) => void = () => {},
+) {
+  const { purpose } = page.request;
+  const at: Progress = { step: "press", target: "app" };
+  try {
+    return await fillSteps(page, values, at, filling);
+  } catch (error) {
+    if (purpose !== "login") {
+      const kind =
+        error instanceof ScreenFailure
+          ? error.code
+          : page.signal.aborted
+            ? "aborted"
+            : "error";
+      console.error(
+        `간편인증 멈춤 purpose=${purpose} step=${at.step} target=${at.target} kind=${kind}`,
+      );
+    }
+    throw error;
+  }
+}
+
+async function fillSteps(
+  page: LoginPage,
+  values: LoginBytes,
+  at: Progress,
+  filling: (loaders: string[]) => void,
+) {
   const r = page.request;
   const auth = r.purpose !== "login";
   let kept;
   await page.session.send("Page.bringToFront");
-  if (r.purpose === "auth") await prepareAuth(page);
+  let before: Toggle[] | undefined;
+  if (r.purpose === "auth") before = await prepareAuth(page, at);
   else {
+    at.step = "check";
+    at.target = "form";
     await refresh(page);
     if (r.keep) {
       try {
@@ -274,13 +488,40 @@ export async function fill(page: LoginPage, values: LoginBytes) {
     }
   }
   // 값을 넣기 전에 켠다. 켜지 못했으면 본인 정보를 넣지 않는다. 이미 켜진 칸은 누르지 않는다
-  for (const term of r.agree ?? []) {
+  const agree = r.agree ?? [];
+  if (!before && agree.length) before = await toggles(page);
+  const picked = r.consent ? [...agree, r.consent] : agree;
+  const unpicked = async () => {
+    // 간편인증은 비서가 켤 동의가 없다고 해도 본다. 사이트가 스스로 켰을 수 있다
+    if (!before) return undefined;
+    at.step = "check";
+    at.target = "agree";
+    const changed = await undoUnpicked(page, picked, before);
+    if (!changed) return undefined;
+    // 이름표는 응답에만 담고 로그에는 넣지 않는다
+    console.error(
+      `간편인증 멈춤 purpose=${r.purpose} step=check target=agree kind=agree_changed`,
+    );
+    return { submitted: false, ...changed };
+  };
+  for (const term of agree) {
+    at.step = "press";
+    at.target = "agree";
     await refresh(page, true);
     check((await keep(page, term, false, true)).after);
   }
+  const early = await unpicked();
+  if (early) {
+    values.wipe();
+    return early;
+  }
+  at.step = "check";
+  at.target = "form";
   await refresh(page, true);
   const { context, document } = page.target;
   const written: string[] = [];
+  // 값이 든 문서가 사라졌는지 나중에 확인할 수 있게 넣기 전에 적는다
+  filling(page.documents.map((doc) => doc.loader));
   // 표시는 남은 로그인 창을 찾아 닫는 데 쓴다. 결제 창은 사람이 이어 쓰므로 표시하지 않는다
   // 대신 비서가 넣은 값을 다시 읽거나 찍지 못하게 하는 표시를 남긴다. 값을 넣다 실패해도 지우지 않는다
   await invoke(page.session, page.top.context, loginScreenSource, {
@@ -289,8 +530,12 @@ export async function fill(page: LoginPage, values: LoginBytes) {
   let submitted = false;
   // 인증 요청은 두 번 가면 안 된다. 누르기 시작한 뒤에는 실패해도 누르지 않은 것으로 답하지 않는다
   let pressed = false;
+  // 요청 단추를 누른 뒤 사이트가 띄운 알림 창의 글이다. 요청을 받지 않은 까닭일 수 있어 돌려준다
+  let alert: string | undefined;
   try {
     for (const field of r.fields) {
+      at.step = "fill";
+      at.target = field.kind;
       await refresh(page, true);
       let el = page.find(field);
       await page.point(el);
@@ -321,6 +566,18 @@ export async function fill(page: LoginPage, values: LoginBytes) {
         );
       }
     }
+    // 값을 넣는 사이 사이트가 뒤늦게 켠 동의가 있을 수 있어 누르기 직전에 한 번 더 본다. 멈추면 넣은 칸은 아래에서 비운다
+    const late = await unpicked();
+    if (late) return late;
+    // 비서가 받아들인 라디오 가운데 정말 켜진 채 보내는 것이다. 받는 쪽이 대화에 남긴다
+    const accepted = r.radios ?? [];
+    const now = accepted.length ? await toggles(page) : [];
+    const on = now
+      .filter((t) => t.radio && t.checked)
+      .map((t) => radioId(t, now) ?? "")
+      .filter((id) => accepted.includes(id));
+    at.step = "press";
+    at.target = "submit";
     await refresh(page, true);
     if (kept && r.keep) {
       try {
@@ -331,10 +588,22 @@ export async function fill(page: LoginPage, values: LoginBytes) {
         kept.after = false;
       }
     }
-    if (r.submit)
-      await page.click(page.find(r.submit), undefined, () => {
-        pressed = auth;
-      });
+    // 뒤에 원격 화면에서 낸 비밀번호가 같은 칸의 것인지 받는 쪽이 비교하게, 넣은 비밀번호 칸의 해시를 제출하기 전에 읽는다
+    const passwordField =
+      r.purpose === "login" && r.fields.some((f) => f.kind === "password")
+        ? passwordFieldHash(
+            await invoke(page.session, context, loginForm, {
+              op: "passwordField",
+            }),
+          )
+        : undefined;
+    const pressing = () => {
+      pressed = auth;
+    };
+    if (r.submit && r.purpose === "auth")
+      alert = await pressForAlert(page, page.find(r.submit), pressing);
+    else if (r.submit)
+      await page.click(page.find(r.submit), undefined, pressing);
     else {
       check(!auth);
       const last = page.find(r.fields.at(-1)!);
@@ -356,7 +625,10 @@ export async function fill(page: LoginPage, values: LoginBytes) {
       host: new URL(document.url).hostname,
       timeOrigin: document.timeOrigin,
       ...(auth ? { url: document.url } : {}),
+      ...(alert ? { alert } : {}),
+      ...(on.length ? { kept_radios: on } : {}),
       kept,
+      ...(passwordField ? { passwordField } : {}),
     };
   } catch (error) {
     // 누르는 순간 창이 닫히면 응답을 잃는다. 누르기 전의 거절인 page_changed 와 나누어 결과를 모른다고 답한다
