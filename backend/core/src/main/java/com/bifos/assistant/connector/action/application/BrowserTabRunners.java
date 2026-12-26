@@ -16,7 +16,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class BrowserTabRunners {
     static final String SWITCHED_OFF = "에이전트의 브라우저 조작이 꺼져 있어 하지 않았어요. 외부 서비스 연결 화면의 브라우저 칸에서 켠 뒤 다시 부탁해 주세요";
-    static final String HELD = "직접 쓰고 계신 브라우저를 돌려준 뒤 다시 부탁해 주세요";
+    static final String HELD = "직접 쓰고 계신 화면의 카드를 마친 뒤 다시 부탁해 주세요";
 
 
     /** 스위치가 꺼졌으면 실패 결과다. */

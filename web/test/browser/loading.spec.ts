@@ -88,8 +88,8 @@ test("화면을 옮기거나 조회하는 동안 내용과 같은 폭의 뼈대�
     const heldUntilReleased = new Promise<void>((resolve) => {
       releaseRequest = resolve;
     });
-    const isTargetPath = (url: URL) => url.pathname === "/tasks";
-    // 휴대폰의 `/settings` 는 본문을 숨기고 묶음 목록만 보인다. 본문만 덮으면 대기 표시가 함께 숨는다.
+    const isTargetPath = (url: URL) => url.pathname === "/settings/appearance";
+    // `/settings` 는 본문을 숨기고 묶음 목록만 보인다. 본문만 덮으면 대기 표시가 함께 숨는다.
     await page.route(isTargetPath, async (route: Route) => {
       if (isRscRequest(route.request())) await heldUntilReleased;
       await route.continue();
@@ -100,7 +100,7 @@ test("화면을 옮기거나 조회하는 동안 내용과 같은 폭의 뼈대�
     try {
       await page
         .getByRole("navigation", { name: "설정 메뉴" })
-        .getByRole("link", { name: "예약 작업" })
+        .getByRole("link", { name: "화면 모양" })
         .click();
       await expect(sidebarStatus(page)).toHaveText("이동하는 중");
       await expect(pendingBody).toBeVisible();
@@ -271,7 +271,7 @@ test("화면을 옮기면 이전 제목이 사라지고 네 곳 링크는 이름
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await page.goto("/");
     // 링크 안에는 아이콘과 이름만 있다. 지금 검사들이 쓰는 이름이 그대로 맞아야 한다.
-    for (const name of ["대화", "연결", "설정"])
+    for (const name of ["대화", "보관함", "연결"])
       await expect(mainNavLink(page, name)).toBeVisible();
     // 「할 일」 은 열린 할 일이 있으면 점과 함께 이름에도 알린다(todo-screen spec DECISION9).
     await expect(

@@ -37,7 +37,7 @@ test("정해 둔 글은 넘기기 종류마다 설계 표의 글이고 사이트
     ["PAYMENT_AUTH", "네이버에서 결제 인증을 마쳐 주세요"],
     ["TAB_CHECK", "네이버에 열린 탭을 확인해 주세요"],
     ["HUMAN_STEP", "네이버에서 마지막 단추를 직접 눌러 주세요"],
-    ["HUMAN_BROWSER", "직접 쓰는 동안 비서가 멈췄어요. 마치면 돌려주세요"],
+    ["HUMAN_BROWSER", "직접 쓰는 동안 비서가 멈췄어요"],
   ];
   for (const [need, text] of table)
     assert.equal(stageText(need, "네이버"), text, need);
@@ -136,7 +136,7 @@ test("넘긴 화면이 바뀌면 왼쪽 단추 이름을 넣은 글로 바뀌고
     ["다 했어요", "를"],
     ["결제했어요", "를"],
     ["인증을 마쳤어요", "를"],
-    ["돌려주기", "를"],
+    ["다시 하기", "를"],
     ["확인", "을"],
   ]) {
     const line = changed(label);
@@ -169,7 +169,7 @@ test("넘기기 카드에서 연 화면의 두 단추는 카드 단추와 같은
     { label: "인증하지 않을래요", kind: "stop" },
   ]);
   assert.deepEqual(stageActions({ kind: "handoff", need: "HUMAN_BROWSER" }), [
-    { label: "돌려주기", kind: "done" },
+    { label: "다 했어요", kind: "done" },
     { label: "그만할래요", kind: "stop" },
   ]);
 });

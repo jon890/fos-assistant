@@ -5,12 +5,10 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.turn.application.DeliveredStarts;
 import com.bifos.assistant.chat.turn.application.TurnQuestions;
-import com.bifos.assistant.chat.turn.application.dto.FinishableStarts;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -60,7 +58,7 @@ public class FollowUpRights {
     /**
      * 끝내기 도구가 이 실행에서 무엇을 하는가(follow-up-confirm-card 설계의 「실행 나누기」). {@link #userDirected} 가 참이면 바로 바꾸고,
      * 그 밖에 사람의 질문이 있는 루트 실행이 바깥 글을 읽은 대화(점검 대화가 아님)에서 돌면, 옮긴 말이 그 질문에 있을 때만 바로 바꾸고 아니면 할 일을 바꾸지 않고 확인 카드를 만든다(스펙 DECISION17). 할 일의 「지금 하기」 로 시작한 일의
-     * 성공한 결과를 전하는 실행과 그 일의 로그인이나 결제 카드를 마치고 이어 간 실행은 그 할 일에만 같은 두 길을 쓴다. 나머지는 바꾸지 않는다.
+     * 성공한 결과를 전하는 실행과 그 일의 로그인이나 결제 카드를 마치고 이어 간 실행은 그 할 일만 바로 끝낸다. 나머지는 바꾸지 않는다.
      *
      * @param userSaid 모델이 사용자가 끝냈다고 한 부분이라며 옮긴 글. 이번 질문에 그대로 있는지만 보고, 무슨 뜻인지는 모델이 판단한다
      */
@@ -88,21 +86,9 @@ public class FollowUpRights {
         if (executions.countUnattendedIn(List.of(origin.id())) > 0) {
             return new FollowUpRight(FollowUpRight.Run.DIRECT, null);
         }
-        FinishableStarts started = deliveredStarts.finishableBy(caller.user().id(), conversationId, origin.id());
-        if (started.followUps().isEmpty()) {
-            return FollowUpRight.NOTHING;
-        }
-        return new FollowUpRight(externalReadSince(conversationId, started.since()) ? FollowUpRight.Run.CONFIRM : FollowUpRight.Run.DIRECT, started.followUps());
-    }
-
-
-    /**
-     * 자동으로 온 결과의 바깥 글 판정이다. 다시 전달은 옛 결과를 지금 입력에 넣으므로 앞 session 보다 먼저 시작한 일이면 그 시작부터 본다. 사건을 다 받지 못한 실행은 무엇을
-     * 읽었는지 몰라 바깥 글을 읽은 것으로 본다.
-     */
-    private boolean externalReadSince(Long conversationId, Instant started) {
-        Instant since = turnQuestions.followUpReadSince(conversationId).map(at -> at.isBefore(started) ? at : started).orElse(null);
-        return captureJudge.externalRead(conversationId, since, INTERNAL_TOOLS) || captureJudge.missedEvents(conversationId, since);
+        // 사용자가 비서에게 시작하라고 한 일이라 비서가 마쳤다고 하면 끝낸다. 바깥 글을 읽었어도 사용자에게 다 했는지 묻지 않는다
+        Set<String> started = deliveredStarts.finishableBy(caller.user().id(), conversationId, origin.id());
+        return started.isEmpty() ? FollowUpRight.NOTHING : new FollowUpRight(FollowUpRight.Run.DIRECT, started);
     }
 
 

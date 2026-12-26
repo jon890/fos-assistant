@@ -20,7 +20,6 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.domain.LoginSites;
-import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
@@ -80,7 +79,7 @@ class HandoffButtonsConnectTest {
     private final SubtaskExecutionRepository subtaskExecutions = mock(SubtaskExecutionRepository.class);
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, connections,
         mock(BrowserLeftTabs.class), conversations, continuation, logins, subtaskExecutions, mock(SubtaskScheduler.class),
-        siteNames, mock(HandoffStopReplies.class), connectionService, mock(HandoffLoginJudgeRuns.class), mock(ChatMessageRepository.class), turns, mock(BrowserHandovers.class),
+        siteNames, mock(HandoffStopReplies.class), connectionService, mock(HandoffLoginJudgeRuns.class), mock(ChatMessageRepository.class), turns,
         mock(SubtaskOfferWaits.class), readyFollowUps, new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys());
 
 
@@ -100,6 +99,7 @@ class HandoffButtonsConnectTest {
         when(action.hermesTool()).thenReturn(ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT));
         when(action.argsJson()).thenReturn(args.json());
         when(action.handoff()).thenReturn(ActionHandoff.open(need, tab, Instant.parse("2026-12-03T00:00:00Z")));
+        when(action.loginActivityAt()).thenReturn(Instant.parse("2026-12-03T00:00:00Z"));
         when(siteNames.shown(action)).thenReturn(args.forPlugin() ? "Gmail" : LoginSites.name("timetreeapp.com"));
         when(repository.findByPublicId(id)).thenReturn(Optional.of(action));
         when(handoffs.closeConnectOnly(action)).thenReturn(true);

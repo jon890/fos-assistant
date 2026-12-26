@@ -5,5 +5,5 @@ export const avatarPack: AvatarPack = {
   name: "kongdu",
   label: "콩두",
   description: "느긋해 보여도 급할 때 등을 내줘요",
-  order: 4,
+  order: 10,
 };

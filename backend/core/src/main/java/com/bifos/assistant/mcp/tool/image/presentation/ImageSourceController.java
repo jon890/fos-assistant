@@ -29,6 +29,8 @@ public class ImageSourceController {
     public static final String LINK_HEADER = "X-Image-Source-Link";
     /** 그 링크를 비서가 그 대화에서 찾은 주소로 받았음을 알리는 응답 머리다. 값은 {@code 1} 이고 사용자가 보낸 링크에는 없다. */
     public static final String FOUND_HEADER = "X-Image-Source-Found";
+    /** 웹 페이지의 어느 사진 후보를 받았는지 알리는 응답 머리다. 값은 {@code PreviewSource} 의 이름뿐이고 페이지의 글이나 주소를 싣지 않는다. */
+    public static final String PREVIEW_HEADER = "X-Image-Source-Preview";
 
     private final ImageSourceService sources;
 
@@ -48,6 +50,10 @@ public class ImageSourceController {
         if (result.found()) {
             // fos-ctx 가 그림 올리기의 found_links 로 남긴다. 화면의 「비서가 찾음」 이 된다(ADR-20261121 / found-link-image-source).
             response.header(FOUND_HEADER, "1");
+        }
+        if (result.preview() != null) {
+            // fos-ctx 가 대표 사진이 아닌 후보면 그림 결과에 한 줄을 덧붙인다(설계 tool-fallback 의 「링크 사진 후보」).
+            response.header(PREVIEW_HEADER, result.preview().word());
         }
         return response
             .contentType(MediaType.parseMediaType(image.contentType()))

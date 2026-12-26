@@ -92,6 +92,49 @@ class PaymentOrderJudgeTest {
 
 
     @Test
+    @DisplayName("보이지 않은 수량과 옵션은 null 로, 옵션이 없다고 읽은 줄은 빈 목록으로 구분해 보낸다")
+    void hiddenOptionsDifferFromNoOptions() {
+        var hidden = new Line("삼다수 2L 12개", 11_900L, null, SINCE.plusSeconds(60), null, Source.ORDERS, "주문접수");
+        var none = new Line("삼다수 2L 12개", 11_900L, 1, SINCE.plusSeconds(60), null, Source.ORDERS, "주문접수", "one", List.of(), null);
+
+        String hiddenInput = PaymentOrderJudge.input(EXPECTED, new PaymentOrderReport(true, List.of(hidden)), ZONE).orElseThrow();
+        String noneInput = PaymentOrderJudge.input(EXPECTED, new PaymentOrderReport(true, List.of(none)), ZONE).orElseThrow();
+
+        assertThat(hiddenInput.substring(hiddenInput.indexOf("<external-data>"))).contains("\"quantity\":null", "\"options\":null");
+        assertThat(noneInput.substring(noneInput.indexOf("<external-data>"))).contains("\"options\":[]");
+    }
+
+
+    @Test
+    @DisplayName("지시문은 시각과 상태를 먼저 보고, 보이는 칸만 견주며, 이번 결제일 수 있는 같은 상품의 줄이 있으면 없음을 고르지 않게 한다")
+    void instructionsKeepPrinciples() {
+        assertThat(PaymentOrderJudge.INSTRUCTIONS).contains("아래 시각과 상태의 규칙을 먼저 적용한다",
+            "이보다 하루 넘게 앞선 주문은 이번 결제가 아니다", "`since` 의 전날이고 금액이 기대값과 맞거나",
+            "5분 넘게 앞선 같은 상품의 줄이 함께 보인다는 까닭으로 `UNSURE` 로 바꾸지 않는다", "두 건일 수 있어 `UNSURE` 다",
+            "보이지 않는다는 까닭만으로 `UNSURE` 로 바꾸지 않는다",
+            "`ORDER_SHEET` 는 승인한 금액이 없으므로 금액이 비었거나 할인 정도로 다르면 같은 주문이고, 절반처럼 크게 다르면",
+            "`since` 뒤이거나 앞뒤를 정할 수 없는 같은 상품의 줄(취소, 대기, 같은 날 날짜만 보이는 줄 포함)",
+            "`NONE`: 이번 상품의 줄이 하나도 없거나, 있어도 모두 `since` 보다 앞섰다고 확신한다. 시각이 보이면 날짜가 달라도 하루 넘게 앞서야 하고, 날짜만 보이면 `since` 의 전날보다 앞서야 한다",
+            "내역의 시각이 다른 나라 시각일 수 있다", "시각을 다른 나라 시각으로 바꿔 계산하지 않는다",
+            "`orderedOn` 이 `since` 의 날짜이거나 `since` 에서 5분을 뺀 시각의 날짜면 앞뒤를 정할 수 없어");
+    }
+
+
+    @Test
+    @DisplayName("수량이 보이지 않은 줄을 있음으로 고르면 금액이 승인값 안일 때만 완료로 받는다")
+    void hiddenQuantityStillChecksAmount() {
+        for (var expected : Map.of(11_900L, Result.FOUND, 25_800L, Result.AMBIGUOUS).entrySet()) {
+            var line = new Line("삼다수 2L 12개", expected.getKey(), null, SINCE.plusSeconds(60), null, Source.ORDERS, "주문접수");
+            var report = new PaymentOrderReport(true, List.of(line));
+
+            var result = PaymentOrderMatch.accepted(AUTH, List.of(APPROVED), report, Result.FOUND, 1, 1, SINCE.plusSeconds(120), ZONE);
+
+            assertThat(result).as("금액 " + expected.getKey()).isEqualTo(expected.getValue());
+        }
+    }
+
+
+    @Test
     @DisplayName("판정 모델이 다른 주문이라 없음으로 답하면 없음을 받는다")
     void none() {
         assertThat(judge("{\"verdict\":\"NONE\",\"reason\":\"다른 상품만 있다\"}", new AtomicReference<>()).result()).isEqualTo(Result.NONE);
