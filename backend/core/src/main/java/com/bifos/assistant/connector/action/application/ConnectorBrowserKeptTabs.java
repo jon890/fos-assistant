@@ -3,6 +3,8 @@ package com.bifos.assistant.connector.action.application;
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.connector.action.application.dto.OpenedLoginDocument;
 import com.bifos.assistant.connector.action.application.port.PaymentWrappingTabs;
 import com.bifos.assistant.connector.action.domain.ActionWaiting;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -10,6 +12,8 @@ import com.bifos.assistant.connector.action.infra.ConnectorTabProtectionReposito
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -40,8 +44,7 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
     public BrowserTabProtection protection(long userId, String tab, Instant since, BrowserTabScope scope) {
         Long conversationId = scope == null ? null : scope.conversationId();
         Long subtaskId = scope == null ? null : scope.subtaskId();
-        return switch (actions.tabProtection(userId, tab, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, conversationId, subtaskId,
-            yielded(userId, scope))) {
+        return switch (actions.tabProtection(userId, tab, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, conversationId, subtaskId, Set.of())) {
             case 0 -> BrowserTabProtection.FREE;
             case 1 -> BrowserTabProtection.PURCHASE;
             default -> wrapping(userId, conversationId, subtaskId).contains(tab) ? BrowserTabProtection.PURCHASE : BrowserTabProtection.KEPT;
@@ -53,8 +56,7 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
     public Set<String> keptTabs(long userId, Instant since, BrowserTabScope scope) {
         Long conversationId = scope == null ? null : scope.conversationId();
         Long subtaskId = scope == null ? null : scope.subtaskId();
-        Set<String> kept = actions.tabProtections(userId, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, conversationId, subtaskId,
-            yielded(userId, scope))
+        Set<String> kept = actions.tabProtections(userId, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, conversationId, subtaskId)
             .stream()
             .filter(row -> ((Number)row[1]).intValue() != 1)
             .map(row -> (String)row[0])
@@ -67,16 +69,17 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
 
 
     @Override
-    public void replaced(long userId, String tab) {
-        yields.replaced(userId, tab);
+    public void settled(BrowserKey browserKey, String tab, String url, double document) {
+        yields.settled(browserKey, tab, url, document);
     }
 
 
-    /**
-     * 새 카드에 자리를 내줘 탭을 지키지 않는 로그인 카드다. 넘겨받은 답이 같은 탭에 연 새 로그인 화면에서 코드를 읽는다. 하위 작업과 탭 닫기(범위 없음)에는 그대로 지킨다.
-     */
-    private Set<Long> yielded(long userId, BrowserTabScope scope) {
-        return scope == null || scope.conversationId() == null || scope.subtaskId() != null ? Set.of() : yields.readable(userId, scope.conversationId());
+    @Override
+    public OptionalDouble openedDocument(BrowserKey browserKey, String tab, Instant since) {
+        Optional<OpenedLoginDocument> opened = yields.opened(browserKey, tab);
+        // 새 카드나 다른 카드도 그 탭을 지키면 풀지 않는다
+        return opened.isPresent() && actions.tabProtection(browserKey.userId(), tab, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, null,
+            null, Set.of(opened.get().cardId())) == 0 ? OptionalDouble.of(opened.get().document()) : OptionalDouble.empty();
     }
 
 

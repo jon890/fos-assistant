@@ -33,6 +33,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -221,9 +222,6 @@ public class BrowserTabControl {
                     ? new CrashedTabException(refused.tabId()) : new BrowserNavigationException(refused.code(), refused.connectorId(), refused.dialogs());
                 case BrowserScreenLink.Done<BrowserScreenLink.Navigated> done -> {
                     browsers.touch(browserKey.userId());
-                    if (newDocument(done.value().beforeUrl(), url)) {
-                        keptTabs.replaced(browserKey.userId(), done.value().tabId());
-                    }
                     yield new PageOpened(new CdpTarget(done.value().tabId(), "", done.value().arrivedUrl()), done.value().dialogs());
                 }
             };
@@ -231,10 +229,9 @@ public class BrowserTabControl {
     }
 
 
-    /** 그 이동이 문서를 바꾸는가. {@code #} 뒤만 다른 주소로 가면 문서와 거기 적힌 값이 그대로 남는다. */
-    private static boolean newDocument(String before, String url) {
-        int hash = url.indexOf('#');
-        return hash < 0 || before != null && !before.split("#", 2)[0].equals(url.substring(0, hash));
+    /** {@link #navigate} 나 {@link #open} 으로 간 탭이 자리를 잡은 뒤의 문서를 알린다. */
+    public void settled(BrowserKey browserKey, String tab, String url, double document) {
+        keptTabs.settled(browserKey, tab, url, document);
     }
 
 
@@ -339,9 +336,14 @@ public class BrowserTabControl {
         if (latest.isEmpty() || BrowserScreenReplies.inUse(latest.get(), screen)) {
             return new ScreenRead(screen.tabId(), PageRead.failed(PageReadStatus.UNKNOWN_TAB), null);
         }
+        JsonNode page = screen.page();
+        OptionalDouble opened = keptTabs.openedDocument(browserKey, screen.tabId(), browser.browser().screenSince());
+        if (opened.isPresent() && !BrowserScreenReplies.openedAt(page, opened.getAsDouble())) {
+            // 그 일이 새로 연 문서가 아니다. 앞 화면으로 돌아갔으면 사람이 적어 둔 값이 있을 수 있다. 사진에는 문서를 알 값이 없다
+            return new ScreenRead(screen.tabId(), PageRead.failed(PageReadStatus.UNKNOWN_TAB), null);
+        }
         PageRead read = BrowserScreenReplies.page(screen);
         browsers.touch(browserKey.userId());
-        JsonNode page = screen.page();
         // 뒤따르는 조작이 같은 문서인지 서비스에 알릴 주소와 문서가 열린 시각이다. 읽기 식이 준 값 그대로다
         return read.status() != PageReadStatus.OK ? new ScreenRead(screen.tabId(), read, null)
             : page == null ? new ScreenRead(screen.tabId(), read, null).with(screen.dialogs())
@@ -361,6 +363,7 @@ public class BrowserTabControl {
         Set<String> excluded;
         try {
             excluded = new HashSet<>(keptTabs.keptTabs(browserKey.userId(), running.browser().screenSince(), scope));
+            excluded.removeIf(tab -> keptTabs.openedDocument(browserKey, tab, running.browser().screenSince()).isPresent());
         } catch (RuntimeException ex) {
             log.warn("browser kept tab list failed kind={}", ex.getClass().getSimpleName());
             return Optional.empty();
@@ -450,8 +453,14 @@ public class BrowserTabControl {
 
     private BrowserTabProtection protection(BrowserKey browserKey, RunningBrowser running, String tabId, BrowserTabScope scope) {
         try {
-            return running.browser().screenSince() == null ? BrowserTabProtection.KEPT
-                : keptTabs.protection(browserKey.userId(), tabId, running.browser().screenSince(), scope);
+            Instant since = running.browser().screenSince();
+            if (since == null) {
+                return BrowserTabProtection.KEPT;
+            }
+            BrowserTabProtection found = keptTabs.protection(browserKey.userId(), tabId, since, scope);
+            // 그 일이 새 로그인 화면을 연 탭이다. 탭 닫기(범위 없음)에는 그대로 지킨다
+            return found == BrowserTabProtection.KEPT && scope != null && keptTabs.openedDocument(browserKey, tabId, since).isPresent()
+                ? BrowserTabProtection.FREE : found;
         } catch (RuntimeException ex) {
             log.warn("browser kept tab check failed kind={}", ex.getClass().getSimpleName());
             return BrowserTabProtection.KEPT;

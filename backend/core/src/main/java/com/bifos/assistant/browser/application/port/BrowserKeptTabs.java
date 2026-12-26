@@ -2,7 +2,9 @@ package com.bifos.assistant.browser.application.port;
 
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import java.time.Instant;
+import java.util.OptionalDouble;
 import java.util.Set;
 
 /**
@@ -37,7 +39,20 @@ public interface BrowserKeptTabs {
     Set<String> keptTabs(long userId, Instant since, BrowserTabScope scope);
 
 
-    /** 비서나 서버가 그 탭을 주소로 보내 새 문서로 바뀌었다. 앞 화면을 지키던 까닭이 문서와 함께 없어졌을 수 있다. */
-    default void replaced(long userId, String tab) {
+    /**
+     * 그 일이 주소로 보낸 탭이 자리를 잡았다.
+     *
+     * @param document 그 문서가 열린 시각({@code performance.timeOrigin}). 문서마다 다르다
+     */
+    default void settled(BrowserKey browserKey, String tab, String url, double document) {
+    }
+
+
+    /**
+     * 지키는 탭이지만 그 일이 새로 연 문서만은 읽어도 되면 그 문서가 열린 시각이다. 로그인 카드의 자리를 넘겨받은 답이 새 로그인 화면의 코드를 읽을 때다. 그 밖의 문서는 사람이
+     * 적어 둔 값이 있을 수 있어 읽은 결과를 버린다.
+     */
+    default OptionalDouble openedDocument(BrowserKey browserKey, String tab, Instant since) {
+        return OptionalDouble.empty();
     }
 }

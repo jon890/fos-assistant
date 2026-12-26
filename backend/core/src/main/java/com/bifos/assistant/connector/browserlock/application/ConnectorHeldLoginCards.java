@@ -8,7 +8,9 @@ import com.bifos.assistant.browser.lock.application.dto.HeldLogin.State;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.lock.application.port.HeldLoginCards;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
+import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.login.application.dto.LoginPage;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -63,6 +65,7 @@ public class ConnectorHeldLoginCards implements HeldLoginCards {
     private final ConnectorActionBodies bodies;
     private final CardBrowserKeys keys;
     private final CardLoginFinish finish;
+    private final LoginPages pages;
     private final HandoffLogins logins;
     private final ReloginGate gate;
     private final YieldedLoginCards yields;
@@ -114,7 +117,9 @@ public class ConnectorHeldLoginCards implements HeldLoginCards {
 
     /** 그 카드의 자리를 새 turn 에 넘긴다. 로그인 탭과 잠금을 놓아야 새 turn 의 화면 도구가 "로그인 진행 중" 으로 거절되지 않는다. */
     private void handOver(ConnectorAction card, AgentExecution caller) {
-        yields.yieldTo(card, caller.treeRootId());
+        // 사람이 앞 화면에 적어 둔 값이 있을 수 있다. 새 답이 연 문서와 가릴 수 있게 지금 문서를 함께 남긴다
+        double before = Optional.ofNullable(card.handoff().tab()).flatMap(tab -> pages.read(keys.of(card), tab)).map(LoginPage::document).orElse(0.0);
+        yields.yieldTo(card, caller.treeRootId(), BrowserTurnKeys.browser(caller), before);
         finish.setAside(card.publicId());
         turns.handOver(caller.userId(), keys.of(card).work(), BrowserTurnKeys.of(caller));
         events.publishEvent(new BrowserOwnerChanged(caller.userId()));

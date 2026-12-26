@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import tools.jackson.databind.JsonNode;
 
 /**
  * 브라우저 서비스가 읽기와 사진에 준 답을 도구가 쓰는 읽기 결과로 옮긴다(docs/features/browser/browser-service/design.md 의 「사이트 판정 순서와 응답」).
@@ -32,6 +33,16 @@ final class BrowserScreenReplies {
     /** 서비스가 아무것도 하지 않고 끝냈다고 서명해 답하는 원인 code 다. 이 밖의 실패는 단계가 됐는지 모른다. */
     static final Set<String> NOTHING_DONE = Set.of("page_changed", "tab_in_use", "blocked_site", "owned_site", "page_unreachable", "tab_crashed",
         "dialog_open", "page_waiting");
+
+
+    /** 읽은 문서가 그 시각에 열린 문서인가. 사진처럼 문서를 알 값이 없으면 거짓이다. */
+    static boolean openedAt(JsonNode page, double document) {
+        try {
+            return page != null && Double.parseDouble(page.path("document").asString("")) == document;
+        } catch (NumberFormatException ex) {
+            return false;
+        }
+    }
 
 
     /** 서비스의 원인 code 를 옮기기 전 읽기 결과로 옮긴다(설계의 「사이트 판정 순서와 응답」 표). */

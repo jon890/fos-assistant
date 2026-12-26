@@ -1,12 +1,13 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.connector.action.application.dto.OpenedLoginDocument;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.Map;
-import java.util.Set;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -24,19 +25,47 @@ public class YieldedLoginCards {
     private final Map<UUID, Taker> takers = new ConcurrentHashMap<>();
 
 
-    /** 자리를 넘겨받은 turn 이다. {@code replaced} 는 그 turn 이 카드의 탭을 새 문서로 보냈는가다. */
-    private record Taker(Long cardId, Long userId, Long conversationId, String tab, Long treeRootId, boolean replaced) {
+    /**
+     * 자리를 넘겨받은 turn 이다.
+     *
+     * @param work 그 turn 의 차례 열쇠. 실행 트리마다 다르다
+     * @param before 넘길 때 그 탭에 있던 문서가 열린 시각. 읽지 못했으면 0 이고 그 탭은 풀지 않는다
+     * @param opened 그 turn 이 연 새 문서가 열린 시각. 아직 열지 않았으면 0 이다
+     */
+    private record Taker(Long cardId, Long userId, String tab, Long treeRootId, String work, double before, double opened) {
 
-        private Taker replacing() {
-            return new Taker(cardId, userId, conversationId, tab, treeRootId, true);
+        private boolean of(BrowserKey key, String each) {
+            return userId.equals(key.userId()) && work.equals(key.work()) && each.equals(tab);
         }
     }
 
 
-    /** 그 카드의 자리를 그 turn 에 내준다. */
-    public void yieldTo(ConnectorAction card, Long treeRootId) {
+    /**
+     * 그 카드의 자리를 그 turn 에 내준다.
+     *
+     * @param before 그 카드의 탭에 지금 있는 문서가 열린 시각({@code performance.timeOrigin}). 읽지 못했으면 0 이다
+     */
+    public void yieldTo(ConnectorAction card, Long treeRootId, BrowserKey work, double before) {
         takers.values().removeIf(taker -> !running(taker));
-        takers.put(card.publicId(), new Taker(card.id(), card.userId(), card.conversationId(), card.handoff().tab(), treeRootId, false));
+        takers.put(card.publicId(), new Taker(card.id(), card.userId(), card.handoff().tab(), treeRootId, work.work(), before, 0));
+    }
+
+
+    /**
+     * 넘겨받은 turn 이 주소로 간 탭이 자리를 잡았다. 넘길 때와 다른 문서일 때만 그 문서를 적는다. {@code #} 뒤만 바뀐 이동은 문서와 사람이 적어 둔 값이 그대로 남는다.
+     * 한 번 적은 뒤에는 {@code #} 가 있는 주소로 다시 적지 않는다. 앞 화면으로 돌아간 문서에서 그 안으로만 옮겼을 수 있다.
+     */
+    void settled(BrowserKey key, String tab, String url, double document) {
+        takers.replaceAll((card, taker) -> !taker.of(key, tab) || taker.before() <= 0 || document <= 0 || document == taker.before()
+            || taker.opened() > 0 && url.contains("#") ? taker
+                : new Taker(taker.cardId(), taker.userId(), tab, taker.treeRootId(), taker.work(), taker.before(), document));
+    }
+
+
+    /** 그 turn 이 읽어도 되는 새 문서다. 새 문서를 열지 않았거나 turn 이 끝났으면 빈 값이다. */
+    Optional<OpenedLoginDocument> opened(BrowserKey key, String tab) {
+        return takers.values().stream().filter(taker -> taker.of(key, tab) && taker.opened() > 0 && running(taker))
+            .map(taker -> new OpenedLoginDocument(taker.cardId(), taker.opened())).findFirst();
     }
 
 
@@ -51,23 +80,6 @@ public class YieldedLoginCards {
         }
         takers.remove(card.publicId(), taker);
         return false;
-    }
-
-
-    /** 그 탭이 새 문서로 바뀌었다. 사람이 앞 화면에 적어 둔 값은 앞 문서와 함께 없어졌다. */
-    void replaced(Long userId, String tab) {
-        takers.replaceAll((card, taker) -> taker.userId().equals(userId) && tab.equals(taker.tab()) ? taker.replacing() : taker);
-    }
-
-
-    /**
-     * 그 대화의 답이 탭을 읽어도 되는 카드 번호다. 자리를 내줬고, 넘겨받은 turn 이 그 탭을 새 문서로 보낸 뒤에만 든다. 그 전의 화면에는 사람이 적어 둔 아이디가 남아 있을
-     * 수 있다. turn 이 끝난 카드는 빠진다.
-     */
-    Set<Long> readable(Long userId, Long conversationId) {
-        return takers.values().stream()
-            .filter(taker -> taker.replaced() && taker.userId().equals(userId) && taker.conversationId().equals(conversationId) && running(taker))
-            .map(Taker::cardId).collect(Collectors.toSet());
     }
 
 

@@ -42,6 +42,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.domain.BrowserUse;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -49,6 +50,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -94,7 +96,8 @@ class BrowserTabControlTest {
     private final FakeBrowserScreens screens = FakeBrowserScreens.over(ownerCdp);
     /** 그 범위에 구매를 이어 가도록 넘긴 탭이다. */
     private final Map<String, BrowserTabScope> purchase = new HashMap<>();
-    private final List<String> replaced = new ArrayList<>();
+    /** 자리를 넘겨받은 일이 지키는 탭에 새로 연 문서다. */
+    private OptionalDouble openedDocument = OptionalDouble.empty();
     private RuntimeException keptFailure;
     private BrowserAgentTabs agentTabs;
     private BrowserTabControl control;
@@ -195,15 +198,39 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("주소로 가서 문서가 바뀐 탭만 새 문서로 알리고, # 뒤만 바뀌어 적어 둔 값이 남는 이동은 알리지 않는다")
-    void tellsReplacedDocumentOnly() {
-        String login = "https://example.com/login";
-        screens.navigateAnswer = new BrowserScreenLink.Done<>(new BrowserScreenLink.Navigated("A1", login, login + "#pc"));
-        control.navigate(browser(OWNER), login + "#pc", true);
-        assertThat(replaced).isEmpty();
+    @DisplayName("지키는 탭이라도 자리를 넘겨받은 일이 새로 연 문서면 읽고, 뒤로 가 다른 문서가 됐거나 사진이면 읽지 않는다")
+    void readsOnlyDocumentOpenedByThatWork() {
+        BrowserTabScope scope = new BrowserTabScope(5L, null);
+        kept.add("A1");
+        screens.current = "A1";
+        ownerCdp.responses.put("Runtime.evaluate", evaluatedAt("200"));
+        assertThat(control.read(browser(OWNER), scope, List.of()).read().status()).as("새 문서를 열기 전").isEqualTo(PageReadStatus.UNKNOWN_TAB);
 
-        control.navigate(browser(OWNER), login, true);
-        assertThat(replaced).containsExactly("A1");
+        openedDocument = OptionalDouble.of(200);
+        assertThat(control.read(browser(OWNER), scope, List.of()).read().status()).as("새로 연 문서").isEqualTo(PageReadStatus.OK);
+        assertThat(control.read(browser(OWNER, "turn:99"), scope, List.of()).read().status()).as("같은 대화의 다른 일").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        ownerCdp.responses.put("Runtime.evaluate", evaluatedAt("100"));
+        ScreenRead back = control.read(browser(OWNER), scope, List.of());
+        assertThat(back.read().status()).as("뒤로 간 앞 문서").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(back.read().text()).as("사람이 적어 둔 값이 나가지 않는다").isNullOrEmpty();
+        ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
+        assertThat(control.read(browser(OWNER), scope, List.of()).read().status()).as("문서를 알 수 없는 읽기").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+
+        ownerCdp.responses.put("Runtime.evaluate", evaluatedAt("200").replace("\"elements_truncated\":false", SAFE_SHOT));
+        screens.image = "QUJD";
+        ScreenRead shot = control.screenshot(browser(OWNER), scope, List.of());
+        assertThat(shot.read().status()).as("사진에는 문서를 알 값이 없다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(shot.read().image()).isNullOrEmpty();
+    }
+
+
+    @Test
+    @DisplayName("자리를 넘겨받은 일이 새 문서를 열었어도 탭 닫기에는 그 탭을 그대로 지킨다")
+    void keepsOpenedTabFromClosing() {
+        kept.add("A1");
+        openedDocument = OptionalDouble.of(200);
+
+        assertThat(control.blocked(browser(OWNER), control.running(browser(OWNER)).orElseThrow(), List.copyOf(ownerCdp.pages))).containsExactly("A1");
     }
 
 
@@ -590,6 +617,12 @@ class BrowserTabControlTest {
     }
 
 
+    /** 그 시각에 열린 문서를 읽은 답이다. */
+    private static String evaluatedAt(String document) {
+        return EVALUATED.replace("\"title\":", "\"document\":\"" + document + "\",\"title\":");
+    }
+
+
     /** 넘기기 카드가 지키는 탭이다. 구매를 이어 가도록 넘긴 탭은 그 범위에서만 구매 탭이다. */
     private BrowserKeptTabs keptTabs() {
         return new BrowserKeptTabs() {
@@ -612,8 +645,8 @@ class BrowserTabControlTest {
 
 
             @Override
-            public void replaced(long userId, String tab) {
-                replaced.add(tab);
+            public OptionalDouble openedDocument(BrowserKey browserKey, String tab, Instant since) {
+                return browserKey.equals(browser(OWNER)) && kept.contains(tab) ? openedDocument : OptionalDouble.empty();
             }
 
 

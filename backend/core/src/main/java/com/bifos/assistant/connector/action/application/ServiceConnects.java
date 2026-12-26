@@ -235,6 +235,7 @@ class ServiceConnects implements ServiceConnectRequests {
         String tab = opened.get().id();
         Optional<LoginPage> page = pages.settle(BrowserTurnKeys.browser(origin), tab);
         if (page.isPresent()) {
+            tabs.settled(BrowserTurnKeys.browser(origin), tab, page.get().url(), page.get().document());
             Optional<Map<String, Object>> moved = moved(user, origin, tab, page.get().url(), then);
             if (moved.isPresent()) {
                 return moved.get();
