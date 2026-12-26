@@ -78,16 +78,16 @@ public class LoginScreenGuard {
 
 
     /**
-     * {@link #refusal(McpCaller, String, List)} 와 같고, {@code codeClick} 이 참이면 로그인 화면이어도 받는다. 사용자가 코드를 앱에 넣어 승인한 뒤 화면의
-     * "확인" 이나 새 코드 단추를 비서가 누르게 한다(사용자 결정 2026-12-26). 열린 로그인 카드가 기다리는 탭은 그래도 거절한다.
+     * {@link #refusal(McpCaller, String, List)} 와 같고, {@code allowed} 가 참이면 로그인 화면이어도 받는다. 사용자가 코드를 앱에 넣어 승인한 뒤 화면의
+     * "확인" 이나 새 코드 단추를 비서가 누르게 하고(사용자 결정 2026-12-26), 비밀번호를 다시 묻는 결제 화면을 사람에게 넘기게 한다. 열린 로그인 카드가 기다리는 탭은 그래도 거절한다.
      *
-     * @param codeClick 앱에 넣을 코드가 보이는 화면({@code PageRead.codeClickable})에서 누르기만 하는 조작인가
+     * @param allowed 앱에 넣을 코드가 보이는 화면({@code PageRead.codeClickable})에서 누르기만 하거나, 결제 화면을 누르지 않고 넘기기만 하는 조작인가
      */
-    public Optional<Map<String, Object>> refusal(McpCaller caller, String tabId, List<String> refs, boolean codeClick) {
+    public Optional<Map<String, Object>> refusal(McpCaller caller, String tabId, List<String> refs, boolean allowed) {
         if (requests.waiting(caller.user().id(), tabId)) {
             return Optional.of(loginRefusal());
         }
-        if (codeClick) {
+        if (allowed) {
             return Optional.empty();
         }
         Optional<Boolean> listed = listed(caller, tabId);

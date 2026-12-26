@@ -2419,6 +2419,60 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @Test
+    @DisplayName("비밀번호를 다시 묻는 결제 화면을 로그인 알림은 로그인 화면이 아니라 하고 조작 검사는 로그인 화면이라 해도, 누르기와 글 넣기는 막고 누르지 않는 넘기기는 카드로 띄운다")
+    void handsOffPasswordScreenWhenLoginJudgmentsDiffer() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = page("https://shop.example.com/payment-methods", """
+            {"ref":"e1","kind":"input","label":"별명","input_type":"text"},
+            {"ref":"e2","kind":"button","label":"확인","effect":"blocked"},
+            {"ref":"e3","kind":"button","label":"도움말"}""").replace("\"elements\":", "\"payment_screen\":true,\"elements\":");
+        judgeRuns.answer(NOT_LOGIN);
+        assertThat(text(call("browser_login_needed", json.createObjectNode()))).contains("not_login");
+        judgeRuns.answer(LOGIN);
+        readBeforeAction();
+        assertThat(text(call("browser_handoff", json.createObjectNode().put("type", "user_asked").put("tab", "current")))).contains("refused", "handoff_required");
+
+        assertThat(isError(call("browser_page_click", click("e3")))).as("누르기").isTrue();
+        readBeforeAction();
+        assertThat(text(call("browser_page_act", act("e3", "click", null)))).as("조작으로 누르기").contains("login_screen");
+        readBeforeAction();
+        assertThat(text(call("browser_page_act", act("e1", "type", "값")))).as("글 넣기").contains("login_screen");
+        readBeforeAction();
+        ObjectNode pressFirst = json.createObjectNode().put("handoff_required", true).put("handoff_reason", "payment");
+        var steps = pressFirst.putArray("steps");
+        steps.addObject().put("ref", "e3").put("action", "click");
+        steps.addObject().put("ref", "e2").put("action", "click");
+        assertThat(text(call("browser_page_act", pressFirst))).as("먼저 누르고 넘기기").contains("login_screen");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+
+        readBeforeAction();
+        assertThat(text(call("browser_page_act", act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "payment")))).contains("handed_off");
+
+        assertThat(service.acts).as("아무것도 누르거나 넣지 않는다").isEmpty();
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> assertThat(open.tab()).isEqualTo("TAB1"));
+    }
+
+
+    @Test
+    @DisplayName("결제 화면이 아닌 로그인 화면은 누르지 않는 넘기기도 받지 않고 로그인 카드로 가게 한다")
+    void sendsLoginScreenToLoginCardNotHandoff() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = page("https://shop.example.com/login", "{\"ref\":\"e2\",\"kind\":\"button\",\"label\":\"확인\"}");
+        cdp.loginForm = form("https://shop.example.com/login", "username", "password");
+        judgeRuns.answer(LOGIN);
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "payment"))))
+            .contains("login_screen", "browser_login_needed").doesNotContain("handed_off");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+
+        assertThat(text(call("browser_login_needed", json.createObjectNode()))).contains("login_required");
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> assertThat(open.need()).isEqualTo(HandoffNeed.LOGIN));
+        assertThat(service.acts).isEmpty();
+    }
+
+
     @ParameterizedTest
     @ValueSource(strings = {"BUY", "PREPARE", "LOOKUP", "WAITING"})
     @DisplayName("사람이 고르고 승인하기 전에는 일반 누르기, 구매 표시, 지어낸 제출 어느 것으로도 결제 단추를 누르지 못한다")
