@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
+import java.util.function.BooleanSupplier;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
@@ -64,6 +66,7 @@ public class BrowserRelogin {
     private final SavedLogins savedLogins;
     private final BrowserLoginDriver driver;
     private final BrowserLoginHold loginHold;
+    private final BrowserOwnership owners;
     private final ReloginGate gate;
     private final BrowserLogins logins;
     private final SavedLoginFill fill;
@@ -189,6 +192,9 @@ public class BrowserRelogin {
         if (!savedLogins.available()) {
             return Relogin.skipped("");
         }
+        // 시작한 뒤 사람이 카드의 원격 화면을 열면 그 브라우저에 더 넣거나 누르지 않는다. 시작하기 전에 연 화면은 차례 줄이 이미 보았다
+        long opens = owners.screenOpens(browserKey.userId());
+        BooleanSupplier taken = () -> owners.screenOpens(browserKey.userId()) != opens;
         Optional<LoginForm> read = driver.inspect(browserKey, tab);
         if (read.isEmpty()) {
             return Relogin.skipped("");
@@ -201,7 +207,7 @@ public class BrowserRelogin {
             return Relogin.skipped(site);
         }
         CompletableFuture<Relogin> mine = new CompletableFuture<>();
-        Optional<CompletableFuture<Relogin>> seat = gate.seat(browserKey.userId(), site, mine, () -> !loginHold.held(browserKey.userId()));
+        Optional<CompletableFuture<Relogin>> seat = gate.seat(browserKey.userId(), site, mine, () -> !taken.getAsBoolean() && !loginHold.held(browserKey.userId()));
         if (seat.isEmpty()) {
             return Relogin.skipped(site);
         }
@@ -212,7 +218,7 @@ public class BrowserRelogin {
         try {
             // 자리를 잡기 전에 읽은 줄은 그사이 다른 실행의 시도로 바뀌었을 수 있다. 자리를 잡은 뒤 다시 읽어 상한과 상태를 판정한다(rule-68)
             result = unattended && savedLogins.lastNeededHuman(browserKey.userId(), site) ? Relogin.skipped(site)
-                : seated(browserKey, tab, originExecutionId, inRun, form, site, atLoginUrl, loginRequested);
+                : seated(browserKey, tab, originExecutionId, inRun, form, site, atLoginUrl, loginRequested, taken);
             return result;
         } finally {
             mine.complete(result);
@@ -221,7 +227,8 @@ public class BrowserRelogin {
     }
 
 
-    private Relogin seated(BrowserKey browserKey, String tab, Long origin, boolean inRun, LoginForm form, String site, boolean atLoginUrl, boolean loginRequested) {
+    private Relogin seated(BrowserKey browserKey, String tab, Long origin, boolean inRun, LoginForm form, String site, boolean atLoginUrl, boolean loginRequested,
+        BooleanSupplier taken) {
         Instant now = clock.instant();
         origins.values().removeIf(at -> at.isBefore(now.minus(ORIGIN_MEMORY)));
         unsavedTries.values().forEach(times -> times.removeIf(at -> at.isBefore(now.minus(ORIGIN_MEMORY))));
@@ -251,6 +258,7 @@ public class BrowserRelogin {
         base.judgeOrigin = origin;
         base.originExecutionId = origin;
         base.child = inRun;
+        base.taken = taken;
         base.loginRequested = atLoginUrl || loginRequested;
         base.progress = driver.progress(browserKey, form.host(), Optional.empty(), 0, Set.of());
         LoginMethod known = siteRow == null ? null : siteRow.method();
@@ -285,7 +293,7 @@ public class BrowserRelogin {
         // 값을 풀기 전에 멈춘 탭이 로그인 화면인지 판단한다(설계 「PR8 다시 로그인과 기억한 방식」)
         Optional<JudgeSlot.Result> judged = fill.judgeNow(base, tab);
         if (judged.map(JudgeSlot.Result::judgment).filter(found -> SavedLoginFill.needsSiteButton(base, found)
-            && !SavedLoginFill.opensSiteLogin(base, found)).isPresent()) {
+            && !SavedLoginFill.opensSiteLogin(base, found)).isPresent() && !base.taken.getAsBoolean()) {
             Optional<JudgeSlot.Result> first = judged;
             judged = fill.retrySiteLogin(base, tab, Map.of("reason", "site_login_not_chosen")).or(() -> first);
         }
@@ -359,6 +367,9 @@ public class BrowserRelogin {
                 discard(base.browserKey, last);
                 last = last.withoutTab();
             }
+            if (base.taken.getAsBoolean()) {
+                break;
+            }
             if (siteAttempts(userId, site) >= MAX_ATTEMPTS) {
                 savedLogins.record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
                 break;
@@ -392,6 +403,7 @@ public class BrowserRelogin {
         entry.originExecutionId = base.originExecutionId;
         entry.child = base.child;
         entry.loginRequested = base.loginRequested;
+        entry.taken = base.taken;
         entry.progress = base.progress;
         entry.remembered = base.remembered;
         entry.savedSiteLogin = base.savedSiteLogin;
@@ -450,7 +462,7 @@ public class BrowserRelogin {
             logins.park(entry);
             return new Relogin(ReloginOutcome.NO_LOGIN_SCREEN, null, false, site, LoginStep.UNKNOWN, last.progress(), entry.tab);
         }
-        SavedLoginReason reason = fill.result(userId, site, last);
+        SavedLoginReason reason = fill.result(entry, site, last);
         if (last.step() == LoginStep.DONE) {
             logins.discard(entry);
             log.info("relogin finished site={}", site);
@@ -514,6 +526,12 @@ public class BrowserRelogin {
         } catch (CompletionException ex) {
             return Relogin.skipped(site);
         }
+    }
+
+
+    /** 사람이 카드에서 원격 화면을 연 횟수다. 다시 로그인을 부르기 전의 값과 다르면 그사이 사람이 화면을 열었다. */
+    public long screenOpens(Long userId) {
+        return owners.screenOpens(userId);
     }
 
 

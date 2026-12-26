@@ -28,6 +28,11 @@ export function findVariant(product: Product, options: string[]) {
   return product.variants.find((one) => sameOptions(one.options, options));
 }
 
+/** 옵션 추가금과 배송비를 넣지 않은 한 개 값에서 즉시할인을 뺀 값이다. */
+export function salePrice(product: Product): number {
+  return product.priceKrw - product.instantDiscountKrw;
+}
+
 /**
  * 주문 하나의 금액을 계산한다.
  * 배송비와 무료 기준은 판매자마다 따로 본다. 무료 기준은 즉시할인을 뺀 상품 금액으로 보고 쿠폰은 빼지 않는다.

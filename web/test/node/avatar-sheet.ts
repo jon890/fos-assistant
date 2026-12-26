@@ -160,6 +160,8 @@ export async function avatarSheet(
   );
   const css = [
     renderThemePacks(await loadThemePacks())["theme-packs.css"],
+    // 인형 모습 팩이 함께 쓰는 스타일이다. 화면처럼 어느 팩에나 함께 둔다.
+    readFileSync(join(WEB, "src/avatars/plush/plush.css"), "utf8"),
     pack.css,
     readFileSync(join(WEB, "src/app/globals.css"), "utf8").replace(
       /^@import .*$/gm,

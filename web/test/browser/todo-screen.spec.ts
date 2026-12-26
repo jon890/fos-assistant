@@ -1,6 +1,10 @@
 import { taskCardFixture } from "./task-card-fixture.ts";
 import { expect, setSession, test } from "./fixtures.ts";
-import { clickAndWaitForResponse, isolatedUser } from "./helpers.ts";
+import {
+  clickAndWaitForResponse,
+  isolatedUser,
+  settingsButton,
+} from "./helpers.ts";
 import {
   LARGE_TEXT_WAYS,
   largeTextProblems,
@@ -26,7 +30,7 @@ test.beforeEach(async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 360, height: 780 });
 });
 
-const PLACE_LABELS = ["대화", "할 일", "연결", "설정"];
+const PLACE_LABELS = ["대화", "할 일", "보관함", "연결"];
 const SHOPPING = {
   code: "shopping",
   name: "쇼핑 담당",
@@ -182,7 +186,7 @@ test("할 일이 생기고 끝나면 점과 묶음이 바뀌고 결제 할 일�
     await addFollowUp(page, "약 챙기기");
     await page.reload();
     await expect(todoPlace(page).getByTestId("place-dot")).toHaveCount(1);
-    await places(page).getByRole("link", { name: "설정" }).click();
+    await settingsButton(page).click();
     await expect(page).toHaveURL(/\/settings$/);
     await expect(todoPlace(page).getByTestId("place-dot")).toHaveCount(1);
     await todoPlace(page).click();

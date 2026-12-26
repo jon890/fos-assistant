@@ -30,10 +30,12 @@ const NOTICES = {
 function Head({
   icon,
   title,
+  evidence,
   description,
 }: {
   icon: ReactNode;
   title: string;
+  evidence: string | null;
   description: string;
 }) {
   return (
@@ -41,6 +43,15 @@ function Head({
       {icon}
       <div className="min-w-0 flex-1">
         <SheetTitle className="break-words">{title}</SheetTitle>
+        {evidence === null ? null : (
+          <p
+            data-testid="suggestion-evidence"
+            className="mt-1 text-xs break-words text-muted-foreground"
+          >
+            <span className="mr-1.5 font-medium">근거</span>
+            {evidence}
+          </p>
+        )}
         <SheetDescription className="mt-1 break-words">
           {description || `${title} 상세`}
         </SheetDescription>
@@ -62,8 +73,8 @@ function Notice({ text }: { text: string | null }) {
 }
 
 /**
- * 비서의 제안 카드의 상세 창이다(task-catalog spec REQ13). 설명, 「이렇게 할게요」 단계, 「시작하기」, 「숨기기」, 「이런 건 빼 줘」 를 보인다. 시작하면 서버가
- * 돌려준 목표 글과 단계를 템플릿과 같은 `startText` 로 보낸다.
+ * 비서의 제안 카드의 상세 창이다(task-catalog spec REQ13, REQ23). 근거 한 줄(옛 제안에는 없다), 설명, 「이렇게 할게요」 단계, 「시작하기」, 「숨기기」, 「이런 건 빼 줘」 를 보인다. 시작하면 서버가
+ * 돌려준 목표 글과 단계, 근거를 템플릿과 같은 `startText` 로 보낸다.
  */
 export function SuggestionDetail({
   card,
@@ -109,6 +120,7 @@ export function SuggestionDetail({
       <Head
         icon={<SuggestionIcon category={card.category} />}
         title={card.title}
+        evidence={card.evidence}
         description={card.description}
       />
       <div className="flex flex-col gap-4 px-4">
