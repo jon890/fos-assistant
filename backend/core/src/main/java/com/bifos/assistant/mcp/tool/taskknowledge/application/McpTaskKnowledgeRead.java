@@ -2,7 +2,7 @@ package com.bifos.assistant.mcp.tool.taskknowledge.application;
 
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeFound;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgePiece;
@@ -53,7 +53,7 @@ public class McpTaskKnowledgeRead {
     private final PersonalLayers layers;
 
 
-    @McpTool(name = McpToolName.TASK_KNOWLEDGE_READ, order = 600, lead = "Read site or topic task knowledge before starting work on a website.", rules = McpToolRule.RETRYABLE)
+    @McpToolMethod(name = McpToolName.TASK_KNOWLEDGE_READ, order = 600, lead = "Read site or topic task knowledge before starting work on a website.", rules = McpToolRule.RETRYABLE)
     public McpToolResult read(McpCaller caller, TaskKnowledgeReadArguments arguments) {
         var call = new ReadCall(caller);
         McpToolResult result = read(call, arguments);

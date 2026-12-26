@@ -6,7 +6,7 @@ import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeW
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeWriteArguments;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeResultArguments;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
@@ -64,7 +64,7 @@ public class McpTaskKnowledgeWrites {
     private final TaskProposalWriter proposals;
 
 
-    @McpTool(name = McpToolName.TASK_KNOWLEDGE_WRITE, order = 610, lead = "Write a personal task tip or propose a change to shared task knowledge.", rules = McpToolRule.WRITES_MEMORY)
+    @McpToolMethod(name = McpToolName.TASK_KNOWLEDGE_WRITE, order = 610, lead = "Write a personal task tip or propose a change to shared task knowledge.", rules = McpToolRule.WRITES_MEMORY)
     public McpToolResult write(McpCaller caller, TaskKnowledgeWriteArguments arguments) {
         try {
             return switch (arguments.write()) {
@@ -257,7 +257,7 @@ public class McpTaskKnowledgeWrites {
 
 
     /** 검토 전 제안의 막힘은 까닭 없이도 먼저 적는다. 공용 절의 막힘은 관리자가 고칠 수 있게 까닭을 받아야 적는다. */
-    @McpTool(name = McpToolName.TASK_KNOWLEDGE_RESULT, order = 620, lead = "Record whether the task knowledge you followed actually worked.", rules = McpToolRule.WRITES_MEMORY)
+    @McpToolMethod(name = McpToolName.TASK_KNOWLEDGE_RESULT, order = 620, lead = "Record whether the task knowledge you followed actually worked.", rules = McpToolRule.WRITES_MEMORY)
     public McpToolResult record(McpCaller caller, TaskKnowledgeResultArguments arguments) {
         List<String> refs = arguments.refs().stream().distinct().toList();
         boolean followed = arguments.outcome() == TaskKnowledgeResultArguments.Outcome.FOLLOWED;

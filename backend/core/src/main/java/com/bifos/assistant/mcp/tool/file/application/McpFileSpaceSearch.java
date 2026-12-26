@@ -3,7 +3,7 @@ package com.bifos.assistant.mcp.tool.file.application;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.chat.artifact.application.dto.VaultListKind;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceFailure;
@@ -56,7 +56,7 @@ public class McpFileSpaceSearch {
     private final ServiceTimeProperties serviceTime;
 
 
-    @McpTool(name = McpToolName.FILE_SPACE_SEARCH, order = 250, lead = "Search the user file space (my files) by words, kind, or date.", rules = McpToolRule.RETRYABLE)
+    @McpToolMethod(name = McpToolName.FILE_SPACE_SEARCH, order = 250, lead = "Search the user file space (my files) by words, kind, or date.", rules = McpToolRule.RETRYABLE)
     public McpToolResult search(McpCaller caller, FileSpaceSearchArguments arguments) {
         Long userId = caller.user().id();
         if (!allowed(agents, caller)) {

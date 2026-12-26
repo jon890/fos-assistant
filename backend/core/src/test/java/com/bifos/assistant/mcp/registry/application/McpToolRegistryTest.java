@@ -18,7 +18,7 @@ import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.VariableTools;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import java.util.List;
 import java.util.Map;
@@ -343,7 +343,7 @@ class McpToolRegistryTest {
         }
 
 
-        @McpTool(name = McpToolName.TASK_LIST, order = 20, lead = "Take a sample order.", rules = McpToolRule.RETRYABLE)
+        @McpToolMethod(name = McpToolName.TASK_LIST, order = 20, lead = "Take a sample order.", rules = McpToolRule.RETRYABLE)
         public McpToolResult order(McpCaller caller, SampleOrderArguments arguments) {
             return McpToolResult.json(new Taken(arguments.title(), arguments.size(), arguments.items().size(), arguments.dueDay()));
         }
@@ -393,7 +393,7 @@ class McpToolRegistryTest {
 
     @McpToolBean
     public static class NoInstructions {
-        @McpTool(name = McpToolName.TASK_READ, order = 1, lead = "Sample.")
+        @McpToolMethod(name = McpToolName.TASK_READ, order = 1, lead = "Sample.")
         public McpToolResult call(McpCaller caller) {
             return null;
         }
@@ -407,7 +407,7 @@ class McpToolRegistryTest {
         }
 
 
-        @McpTool(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
+        @McpToolMethod(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
         public McpToolResult call(McpCaller caller) {
             return null;
         }
@@ -418,7 +418,7 @@ class McpToolRegistryTest {
         private ToolVariant variant = ToolVariant.builder().instructions(List.of("sample_placeholder")).fills(ToolVariant.fill("sampleMax", 3)).build();
 
 
-        @McpTool(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
+        @McpToolMethod(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
         public McpToolResult call(McpCaller caller) {
             return null;
         }
@@ -432,7 +432,7 @@ class McpToolRegistryTest {
 
     @McpToolBean
     public static class MapResult {
-        @McpTool(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
+        @McpToolMethod(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
         public Map<String, Object> call(McpCaller caller) {
             return Map.of();
         }
@@ -440,7 +440,7 @@ class McpToolRegistryTest {
 
     @McpToolBean
     public static class MapArguments {
-        @McpTool(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
+        @McpToolMethod(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
         public McpToolResult call(McpCaller caller, Map<String, Object> arguments) {
             return null;
         }
@@ -448,7 +448,7 @@ class McpToolRegistryTest {
 
     @McpToolBean
     public static class NoCaller {
-        @McpTool(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
+        @McpToolMethod(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
         public McpToolResult call(SampleOrderArguments arguments) {
             return null;
         }
@@ -466,7 +466,7 @@ class McpToolRegistryTest {
         }
 
 
-        @McpTool(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
+        @McpToolMethod(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
         public McpToolResult call(McpCaller caller, Arguments arguments) {
             return null;
         }

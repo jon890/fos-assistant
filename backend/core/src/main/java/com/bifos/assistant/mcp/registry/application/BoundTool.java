@@ -6,7 +6,7 @@ import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.VariableTools;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -38,7 +38,7 @@ final class BoundTool {
     private final Method method;
     /** 인자가 없는 도구면 null 이다. */
     private final Class<?> arguments;
-    private final McpTool tool;
+    private final McpToolMethod tool;
     /** 설정에 따라 정의가 달라지지 않으면 늘 같은 값을 준다. */
     private final Supplier<ToolVariant> variant;
     private final Map<ToolVariant, McpToolDefinition> definitions = new ConcurrentHashMap<>();
@@ -48,7 +48,7 @@ final class BoundTool {
      * @param method 대상 클래스의 메서드. 호출은 {@code bean} 의 프록시를 거친다
      * @throws IllegalStateException 메서드의 모양, 인자 record, 요지나 지시문이 맞지 않을 때. 서버가 시작하지 않는다
      */
-    static BoundTool of(Object bean, Method method, McpTool tool) {
+    static BoundTool of(Object bean, Method method, McpToolMethod tool) {
         Class<?>[] parameters = method.getParameterTypes();
         boolean shaped = Modifier.isPublic(method.getModifiers()) && !Modifier.isStatic(method.getModifiers())
             && method.getReturnType() == McpToolResult.class

@@ -15,7 +15,7 @@ import java.lang.annotation.Target;
  */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
-public @interface McpTool {
+public @interface McpToolMethod {
     /** 비서가 부르는 이름이다. 새 도구는 이 enum 에 값을 하나 더한다. */
     McpToolName name();
 

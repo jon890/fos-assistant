@@ -2,7 +2,7 @@ package com.bifos.assistant.mcp.tool.file.application;
 
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpacePutArguments;
@@ -67,7 +67,7 @@ public class McpFileSpacePut {
     }
 
 
-    @McpTool(name = McpToolName.FILE_SPACE_PUT, order = 240, lead = "Put an artifact or workspace file into the user file space (my files).", rules = McpToolRule.CHECK_CONVERSATION_ONLY)
+    @McpToolMethod(name = McpToolName.FILE_SPACE_PUT, order = 240, lead = "Put an artifact or workspace file into the user file space (my files).", rules = McpToolRule.CHECK_CONVERSATION_ONLY)
     public McpToolResult put(McpCaller caller, FileSpacePutArguments arguments) {
         AgentExecution origin = caller.originExecution();
         Long conversationId = origin.conversationId();

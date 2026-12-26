@@ -8,7 +8,7 @@ import java.util.OptionalLong;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceFailure;
@@ -63,7 +63,7 @@ public class McpFileSpaceRead {
     private final AgentService agents;
 
 
-    @McpTool(name = McpToolName.FILE_SPACE_READ, order = 260, lead = "Read the text of one file in the user file space (my files) by its link.", rules = McpToolRule.RETRYABLE)
+    @McpToolMethod(name = McpToolName.FILE_SPACE_READ, order = 260, lead = "Read the text of one file in the user file space (my files) by its link.", rules = McpToolRule.RETRYABLE)
     public McpToolResult read(McpCaller caller, FileSpaceReadArguments arguments) {
         OptionalLong item = itemOf(arguments.link());
         if (item.isEmpty()) {
