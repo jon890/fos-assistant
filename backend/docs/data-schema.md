@@ -43,6 +43,7 @@ H2 로 도는 검사를 모두 통과해도 운영 MySQL 에서 실패할 수 �
 운영과 테스트는 `spring.flyway.out-of-order=true` 로 낮은 시각 버전이 나중에 머지되어도 적용한다. 이 설정을 끄면 늦게 머지된 낮은 버전이 적용되지 않는다.
 서로 의존하는 마이그레이션은 한 PR 에 두고, 의존하는 파일의 시각을 더 크게 정한다. 다른 PR 의 미적용 스키마에 기대는 SQL 은 만들지 않는다.
 적용된 파일을 고치지 않는 규칙은 [rule-50](../../docs/code-rules/rule-50.md) 이 갖는다.
+평가 DB 의 마이그레이션은 `backend/quality/src/main/resources/db/eval-migration/` 에 두고 같은 버전 규칙을 따른다. 그 DB 의 계정에는 표를 지우는 권한이 없어 `DROP`, `TRUNCATE`, 표 이름 바꾸기를 쓰지 않는다. 적용은 Spring Boot 가 아니라 접속한 뒤 `EvalDatabase` 가 한다.
 검사는 `node scripts/checks/check-migration-versions.mjs [기준 ref]` 가 하고, 무엇을 어느 기준과 비교하는지는 그 스크립트와 CI 가 갖는다.
 
 #### 기준 스냅샷

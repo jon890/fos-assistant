@@ -4,7 +4,10 @@ import { MINIMUM_BUN_VERSION } from "./constants.ts";
 import { logStartFailure } from "./errors.ts";
 import { GoogleCalendar, type GoogleCalendarOptions } from "./google-client.ts";
 import { registerReadTools } from "./read-tools.ts";
-import { serveWithoutProxy, startServer } from "../../mcp-runtime.ts";
+import {
+  serveWithoutProxy,
+  startServer,
+} from "../../core/runtime/mcp-runtime.ts";
 import { createToolRegistration } from "./tool-registration.ts";
 import { registerWriteTools } from "./write-tools.ts";
 

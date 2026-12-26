@@ -1,6 +1,9 @@
 import manifest from "../assistant.json";
-import { createErrorReport, type Diagnostic } from "../../mcp-errors.ts";
-import type { ReadFailure } from "../../retry.ts";
+import {
+  createErrorReport,
+  type Diagnostic,
+} from "../../core/runtime/mcp-errors.ts";
+import type { ReadFailure } from "../../core/runtime/retry.ts";
 
 export type GoogleCalendarErrorCode =
   | "GOOGLE_CALENDAR_UNAUTHORIZED"
