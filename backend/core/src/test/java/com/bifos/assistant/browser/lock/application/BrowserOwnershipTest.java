@@ -255,6 +255,7 @@ class BrowserOwnershipTest {
         BrowserOwnership owners = new BrowserOwnership(new ReloginGate(), charge, mock(BrowserTurns.class), mock());
 
         owners.screenOpened(USER);
+        assertThat(owners.screenOpens(USER)).as("승인한 실행이 도는 동안은 보기 전용이라 다시 로그인을 멈추지 않는다").isZero();
 
         assertThat(charge.cached(USER).human()).isFalse();
         assertThat(charge.cached(USER).approved()).isTrue();
@@ -262,6 +263,7 @@ class BrowserOwnershipTest {
 
         approved.set(false);
         owners.screenOpened(USER);
+        assertThat(owners.screenOpens(USER)).isEqualTo(1);
         assertThat(charge.cached(USER).human()).isTrue();
     }
 }

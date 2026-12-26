@@ -275,7 +275,7 @@ class ProviderLoginsTest {
             };
         });
         providers = new ProviderLogins(logins, driver, judging, steps, cards, saved, Clock.systemUTC());
-        relogin = new BrowserRelogin(saved, driver, loginHold, new ReloginGate(), logins, fill,
+        relogin = new BrowserRelogin(saved, driver, loginHold, humans, new ReloginGate(), logins, fill,
             new ProviderRelogin(driver, steps, logins, fill, saved,
                 new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class))),
             Clock.systemUTC());

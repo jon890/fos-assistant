@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -67,7 +68,7 @@ class LoginEntranceTest {
         when(driver.progress(any(), anyString(), any(), anyDouble(), any())).thenReturn(LoginForm.Progress.FRESH);
         when(elements.digest(browser(OWNER), "LOGIN")).thenAnswer(call -> Optional.ofNullable(screens.size() > 1 ? screens.poll() : screens.peek()));
         doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
-        entrance = new LoginEntrance(driver, logins, judging, fill(), clock);
+        entrance = new LoginEntrance(mock(BrowserOwnership.class), driver, logins, judging, fill(), clock);
     }
 
 

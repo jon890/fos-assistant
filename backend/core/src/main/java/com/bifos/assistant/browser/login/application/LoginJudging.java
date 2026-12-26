@@ -1094,6 +1094,9 @@ public class LoginJudging {
             // 간편 로그인 단추는 기억한 제공자인지 확인하는 길(ProviderSteps)로만 누른다
             return "provider_button";
         }
+        if (entry.taken.getAsBoolean()) {
+            return "taken";
+        }
         boolean keepAsk = judgment.stage() == JudgeStage.KEEP_ASK;
         JudgeStatus status = LoginJudgment.statusOf(judgment, true);
         if (status == JudgeStatus.MOVING || (status == JudgeStatus.DONE && !keepAsk)) {

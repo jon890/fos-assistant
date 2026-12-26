@@ -118,6 +118,11 @@ final class LoginEntry {
     boolean child;
     /** 비서가 로그인 카드를 요청해 시작한 저장 로그인 시도인가. */
     volatile boolean loginRequested;
+    /**
+     * 비서가 저장 로그인으로 다시 로그인하는 흐름이면 시작한 뒤 사람이 카드의 원격 화면을 열었는지 묻는다. 참이면 다음 값 넣기와 제출, 누르기를 하지 않는다.
+     * 카드에서 사람이 하는 흐름은 늘 거짓이다.
+     */
+    volatile BooleanSupplier taken = () -> false;
     /** 로그인 입구를 눌러 들어온 로그인 탭이다. 처음 주소로 다시 열면 입구부터 다시 들어간다({@link LoginEntrance#reenter}). */
     boolean entered;
     /** 사람이 원격 화면에 마지막으로 입력한 시각을 읽는다({@link ProviderSteps#screenInput}). 카드의 진행 기록에만 붙인다. 붙이지 않았으면 알 수 없는 것이라 null 이다. */
