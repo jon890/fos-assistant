@@ -11,7 +11,7 @@ export function UserMessageText({ text }: { text: string }) {
   return (
     <div data-testid="suggestion-start" className="text-sm leading-6">
       <p className="text-xs font-medium">{SUGGESTION_HEAD}</p>
-      {/* 주색 면에서는 글자를 흐리게 하면 대비 기준을 넘지 못해, 색 대신 크기와 굵기로 목표 글과 나눈다. */}
+      {/* 살구 팩의 주색 면에서는 글자를 흐리게 하면 대비 기준을 넘지 못해, 색 대신 크기와 굵기로 목표 글과 나눈다. */}
       <p data-testid="suggestion-start-evidence" className="truncate text-xs">
         {start.evidence}
       </p>

@@ -910,9 +910,7 @@ test("시작하기는 시작한 뒤 기본 대화로 넘어가기 전에 단추�
 
 test("근거가 있는 제안은 상세 창 제목 아래에 근거를 보이고 시작하면 비서의 제안 말풍선이 다시 읽어도 같으며, 근거가 없는 옛 제안은 근거 줄과 머리가 없다 @both", async ({
   page,
-  context,
 }, testInfo) => {
-  await setSession(context, isolatedUser(testInfo, "suggestion-evidence"));
   await routeBoard(page);
   await stub(page, {
     prepare: { state: "READY", cards: [GROUNDED, SUGGESTIONS[0]] },
@@ -985,6 +983,7 @@ test("근거가 있는 제안은 상세 창 제목 아래에 근거를 보이고
     await expect(page.getByTestId("assistant-message").last()).toBeVisible();
     await page.reload();
     await expectStart();
+    await start.evaluate((item) => item.scrollIntoView({ block: "center" }));
     await shoot("suggestion-start");
   });
 
