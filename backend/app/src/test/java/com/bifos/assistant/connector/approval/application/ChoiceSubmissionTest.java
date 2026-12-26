@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.browser.application.BrowserScreens;
+import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
@@ -171,6 +172,9 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     ControlPlaneApprovals screenApprovals;
     @Autowired
     ConnectorHandoffRepository handoffRows;
+
+    @Autowired
+    ConnectorActionBodies bodies;
     @Autowired
     PlatformTransactionManager transactionManager;
     @Autowired
@@ -1000,6 +1004,19 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
         assertThat(pay()).isFalse();
         assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("화면 조작이 사람 몫 단추 앞에서 멈춰 넘긴 주문서도 화면의 금액이 승인한 금액과 다르면 카드에 두 금액을 적는다")
+    void tellsAmountDifferentOnStoppedStep() {
+        approvedOnTab();
+
+        handStep(caller, "tab", new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 18901L));
+
+        assertThat(handoffRows.findOpenPaymentTabs(user.id())).containsExactly("tab");
+        assertThat(bodies.handoffNote(actions.findPaymentRoots(user.id(), conversationId()).getLast()))
+            .isEqualTo("화면에서 읽은 금액 18,901원이 승인하신 18,900원과 달라요.");
     }
 
 
@@ -2045,8 +2062,13 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     private void handStep(AgentExecution origin, String tab) {
+        handStep(origin, tab, null);
+    }
+
+
+    private void handStep(AgentExecution origin, String tab, PaymentHandoffs.Order order) {
         assertThat(screenApprovals.handOffBrowser(user, origin.id(), tab)).isTrue();
-        paymentHandoffs.humanStep(user.id(), origin.id(), tab, null);
+        paymentHandoffs.humanStep(user.id(), origin.id(), tab, order);
     }
 
 

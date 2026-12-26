@@ -74,6 +74,7 @@ import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
@@ -306,6 +307,9 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     WorkResultSource workResults;
+
+    @Autowired
+    ConnectorActionBodies bodies;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -1964,6 +1968,65 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @ParameterizedTest(name = "화면의 금액={0}")
+    @CsvSource({"18901,'화면에서 읽은 금액 18,901원이 승인하신 18,900원과 달라요.'", "17900,'화면에서 읽은 금액 17,900원이 승인하신 18,900원과 달라요.'", "18900,", ","})
+    @DisplayName("승인한 구매의 주문서를 넘길 때 화면의 금액이 승인한 금액과 다르면 카드에 두 금액을 적고, 같거나 읽지 못했으면 적지 않는다")
+    void tellsAmountDifferentFromApproval(Long amount, String note) throws Exception {
+        startPurchasePlan();
+        var caller = owners.resolve(PROFILE, root, root);
+        choosePurchaseInCurrentTask(caller);
+
+        assertThat(openSheet(caller, amount).opened()).isTrue();
+
+        assertThat(sheetNote(caller.subtaskId())).isEqualTo(note);
+    }
+
+
+    @ParameterizedTest(name = "카드 상태={0}")
+    @CsvSource({"CANCELLED,true", "OPEN,false"})
+    @DisplayName("후보 카드를 취소한 구매의 주문서를 넘기면 카드에 그 사실을 적고, 취소하지 않았으면 적지 않는다")
+    void tellsCancelledPurchase(String status, boolean told) throws Exception {
+        startPurchasePlan();
+        var caller = takeChoicePurchase("BUY");
+        offerCup(caller);
+        jdbc.update("UPDATE product_offer SET status = ? WHERE conversation_id = ?", status, conversation.id());
+
+        assertThat(openSheet(caller).opened()).isTrue();
+
+        assertThat(sheetNote(caller.subtaskId())).isEqualTo(told ? "이 구매의 후보 카드는 취소됐어요. 그래도 사시려는 주문인지 확인해 주세요." : null);
+    }
+
+
+    @Test
+    @DisplayName("앞서 닫은 결제가 있는 일에서 금액이 다른 주문서를 넘기면 금액의 사실을 앞에, 닫은 결제를 뒤에 적고 카드가 자르는 200자를 넘지 않는다")
+    void tellsAmountBeforeClosedPayment() throws Exception {
+        Long subtask = answeredSheet(PaymentPhase.TODO_DONE);
+        runAgain(subtask, now -> assertThat(tasks.requeue(subtask, tasks.findById(subtask).orElseThrow().updatedAt(), now)).isOne());
+        var caller = owners.resolve(PROFILE, root, root);
+        choosePurchaseInCurrentTask(caller, true);
+
+        assertThat(openSheet(caller, 18901L).opened()).isTrue();
+
+        assertThat(sheetNote(subtask)).startsWith("화면에서 읽은 금액 18,901원이 승인하신 18,900원과 달라요. 앞서 ").endsWith("같은 주문이 아닌지 확인해 주세요.")
+            .contains("마쳤다고 하셨어요").hasSizeLessThanOrEqualTo(200);
+    }
+
+
+    @Test
+    @DisplayName("이 구매의 주문서를 그만뒀다고 이미 적는 카드에는 함께 취소된 후보 카드를 또 적지 않는다")
+    void skipsCancelledCardWhenStopTold() throws Exception {
+        Long subtask = answeredSheet(PaymentPhase.STOPPED);
+        runAgain(subtask, now -> assertThat(tasks.requeue(subtask, tasks.findById(subtask).orElseThrow().updatedAt(), now)).isOne());
+        var caller = owners.resolve(PROFILE, root, root);
+        assertThat(candidates.receive(caller, cup(true))).contains("사람이 고를 카드");
+        jdbc.update("UPDATE product_offer SET status = 'CANCELLED' WHERE conversation_id = ?", conversation.id());
+
+        assertThat(openSheet(caller).opened()).isTrue();
+
+        assertThat(sheetNote(subtask)).contains("그만두셨어요").doesNotContain("취소됐어요");
+    }
+
+
     @Test
     @DisplayName("결제 결과를 모르는 채 사용자가 일을 고쳐 다시 시키면, 구매 범위가 비워진 새 실행이 결제 화면에서 멈춰 다시 넘긴다")
     void handsSheetAfterCorrection() throws Exception {
@@ -2590,8 +2653,19 @@ class McpBrowserTabToolsTest {
 
     /** 도구의 앞선 확인을 지난 넘기기다. 사용자 줄을 잠근 뒤의 기준만 본다. */
     private PaymentHandoffs.Opened openSheet(AgentExecution caller) {
+        return openSheet(caller, 18900L);
+    }
+
+
+    private PaymentHandoffs.Opened openSheet(AgentExecution caller, Long amountKrw) {
         return paymentHandoffs.open(dad.id(), caller.id(), "TAB1", PaymentHandoffs.Stage.ORDER_SHEET,
-            new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 18900L, true));
+            new PaymentHandoffs.Order("가게", "컵", List.of(), 1, amountKrw, true));
+    }
+
+
+    /** 그 하위 작업이 마지막으로 넘긴 주문서 카드의 한 줄이다. */
+    private String sheetNote(Long subtaskId) {
+        return bodies.handoffNote(actions.findPaymentRootsOfSubtask(subtaskId).getLast());
     }
 
 

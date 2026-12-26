@@ -656,6 +656,14 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    /** 그 하위 작업의 가장 새 후보 카드가 취소로 끝났는가. */
+    @Transactional(readOnly = true)
+    public boolean cancelled(Long subtaskId) {
+        var rows = subtaskId == null ? List.<ProductOffer>of() : offers.findOfSubtask(subtaskId);
+        return !rows.isEmpty() && rows.getLast().lastChoice() && rows.getLast().status() == OfferStatus.CANCELLED;
+    }
+
+
     /** 그 카드가 {@code closedAt} 까지 같은 일에서 사용자가 닫은 결제를 알렸는가. 사용자 줄을 잠근 쪽에서 부른다. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean toldClosedPayment(Long userId, UUID id, Instant closedAt) {
