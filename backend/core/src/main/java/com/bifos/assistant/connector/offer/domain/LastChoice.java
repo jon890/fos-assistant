@@ -799,17 +799,26 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
+    /** 오른 금액을 수락하기 전에 시작한 실행인가. 그 실행이 화면을 다시 묶으면 수락을 받고 이어 가는 실행이 제출하지 못한다. */
+    public boolean acceptedAfter(Instant startedAt) {
+        return tab == null && change != null && !change.pending() && !change.declined() && resumeAt != null && startedAt.isBefore(resumeAt);
+    }
+
+
     /** 오른 금액을 사람이 아직 확인하는 중인가. 확인을 받을 수 있는 기한까지만 참이다. */
     public boolean awaitingPrice(Instant now) {
         return change != null && change.pending() && now.isBefore(expiresAt);
     }
 
 
-    /** 수락하면 앞 실행의 화면 묶음을 비워, 이어 가는 실행이 주문서를 처음 읽을 때 다시 묶게 한다. 거절하면 묶음을 그대로 둔다. */
+    /**
+     * 수락하면 앞 실행의 화면 묶음을 비워, 이어 가는 실행이 주문서를 처음 읽을 때 다시 묶게 한다. 거절하면 묶음을 그대로 둔다. 답한 시각은 둘 다 남긴다. 확인
+     * 카드를 띄운 실행이 아직 끝나지 않았어도 그 답을 받지 못한 실행으로 가려 한 번 이어 가기 위해서다.
+     */
     public LastChoice confirm(boolean accept, Instant now) {
         require(change != null && change.pending() && now.isBefore(expiresAt));
         return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, accept ? change.after() : price, intent,
-            new Change(change.before(), change.after(), false, !accept), accept ? now : null, accept ? null : tab, reopening, consents, null, accept, chosenAt);
+            new Change(change.before(), change.after(), false, !accept), now, accept ? null : tab, reopening, consents, null, accept, chosenAt);
     }
 
 

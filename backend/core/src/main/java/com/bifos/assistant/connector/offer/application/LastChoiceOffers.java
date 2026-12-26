@@ -482,7 +482,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
                     return Optional.of(ChoiceProgress.PRICE_DECLINED);
                 }
                 boolean approved = "BUY".equals(choice.intent()) && clock.instant().isBefore(choice.expiresAt())
-                    && (choice.change() == null || !choice.change().pending());
+                    && (choice.change() == null || !choice.change().pending()) && !choice.acceptedAfter(caller.startedAt());
                 return Optional.of(approved ? ChoiceProgress.APPROVED : ChoiceProgress.WAITING);
             }
         }
@@ -516,7 +516,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
             var choice = cards.read(row);
             if (row.actionId() != null && !choice.reopening() || !"BUY".equals(choice.intent()) || !clock.instant().isBefore(choice.expiresAt())
-                || choice.change() != null && (choice.change().pending() || choice.change().declined())) {
+                || choice.change() != null && (choice.change().pending() || choice.change().declined())
+                || choice.acceptedAfter(caller.startedAt())) {
                 return Optional.empty();
             }
             var state = lock(caller.userId(), row.publicId(), choice.revision(), row.status());

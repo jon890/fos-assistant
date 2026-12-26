@@ -156,6 +156,13 @@ public class SubtaskOfferWaits {
                         picked = true;
                     }
                 }
+                case DECLINED -> {
+                    // 거절을 전한 실행은 거절보다 늦게 시작하므로 그 실행이 끝난 뒤에는 이어 갈 까닭이 되지 않는다
+                    if (after(choices.read(offer).resumeAt(), since)) {
+                        inputs.add(PRICE_DECLINED);
+                        picked = true;
+                    }
+                }
                 case RETRIED -> {
                     if (after(at(offer, "retried_at"), since)) {
                         inputs.add(retriedInput(offer, subtaskId));
@@ -312,26 +319,6 @@ public class SubtaskOfferWaits {
     }
 
 
-    /**
-     * 그 하위 작업의 가장 새 카드에서 사람이 오른 금액을 거절했으면 이어 가는 비서에게 넘길 글이다. 거절은 끝난 기다림이라 {@link #of} 의 입력에 넣지 않는다.
-     * 넣으면 비서가 마친 뒤에도 이어 갈 까닭이 남는다.
-     */
-    @Transactional(readOnly = true)
-    public Optional<String> declinedPrice(Long subtaskId) {
-        List<ProductOffer> found = offers.findOfSubtask(subtaskId);
-        if (found.isEmpty() || !found.getLast().lastChoice()) {
-            return Optional.empty();
-        }
-        ProductOffer newest = found.getLast();
-        try {
-            return ChoiceCards.priceDeclined(newest, choices.read(newest)) ? Optional.of(PRICE_DECLINED) : Optional.empty();
-        } catch (RuntimeException ex) {
-            log.warn("구매 선택 카드를 읽지 못해 거절한 금액을 알리지 않는다 offerId={}", newest.publicId());
-            return Optional.empty();
-        }
-    }
-
-
     /** 지금 지시에서 고르기나 구매 승인을 취소했거나 바뀐 가격을 거절했으면 다시 맡기지 않는다. */
     @Transactional(readOnly = true)
     public boolean declined(Long subtaskId, Instant since) {
@@ -367,7 +354,8 @@ public class SubtaskOfferWaits {
                 return switch (ChoiceCards.stage(offer, choices.read(offer), now)) {
                     case READING, CHOSEN -> Wait.CHOSEN;
                     case EXPIRED -> Wait.TIMED_OUT;
-                    case CLOSED, DECLINED -> Wait.NONE;
+                    case DECLINED -> Wait.DECLINED;
+                    case CLOSED -> Wait.NONE;
                     default -> Wait.HUMAN;
                 };
             } catch (RuntimeException ex) {
@@ -494,6 +482,8 @@ public class SubtaskOfferWaits {
         HUMAN,
         TIMED_OUT,
         CHOSEN,
+        /** 오른 금액을 거절했다. 기준 실행 뒤에 거절했으면 끝난 기다림이다 */
+        DECLINED,
         /** 다시 찾기를 눌렀다. 기준 실행 뒤에 눌렀으면 끝난 기다림이다 */
         RETRIED,
         NONE

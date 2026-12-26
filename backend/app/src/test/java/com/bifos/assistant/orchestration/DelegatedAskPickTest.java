@@ -438,9 +438,10 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
     }
 
 
-    @Test
+    @ParameterizedTest(name = "확인 카드를 띄운 실행이 도는 동안 거절={0}")
+    @ValueSource(booleans = {false, true})
     @DisplayName("오른 금액을 거절하면 이어 가는 비서에게 결제하지 않고 마치며 다시 묻지 말라고 알리고, 그 실행이 끝나면 더 이어 가지 않는다")
-    void declinedPriceEndsPurchase() {
+    void declinedPriceEndsPurchase(boolean whileRunning) {
         DelegatedSubtask line = startPurchase();
         UUID offer = showCandidates(line);
         choosePurchase(line, offer);
@@ -449,10 +450,7 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
         markPurchase();
         AgentExecution caller = executions.findById(row(workId, 0).currentExecutionId()).orElseThrow();
         lastChoices.compare(caller, offer, 4, new LastChoice.Price(19900, 19900));
-        release("2");
-        eventually(() -> status() == SubtaskStatus.PAUSED, "오른 금액의 확인을 기다려 멈춘다");
-
-        offers.confirmPrice(dad, offer, 5, false);
+        answerRaisedPrice(offer, false, whileRunning);
 
         eventually(() -> runs(line).size() == 3, "거절을 전하려고 이어 간다");
         assertThat(runs(line).get(2).input())
@@ -462,6 +460,42 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
         eventually(() -> status() == SubtaskStatus.SUCCEEDED, "구매를 마친다");
         scheduler.sweepOnce();
         assertThat(runs(line)).hasSize(3);
+    }
+
+
+    @ParameterizedTest(name = "확인 카드를 띄운 실행이 도는 동안 수락={0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("오른 금액을 수락하면 확인 카드를 띄운 실행이 끝났든 도는 중이든 수락한 금액으로 한 번만 이어 간다")
+    void acceptedPriceResumesOnce(boolean whileRunning) {
+        DelegatedSubtask line = startPurchase();
+        UUID offer = showCandidates(line);
+        choosePurchase(line, offer);
+        release("1");
+        eventually(() -> runs(line).size() == 2 && !line.currentExecutionId().equals(row(workId, 0).currentExecutionId()), "마지막 선택으로 이어 간다");
+        markPurchase();
+        AgentExecution caller = executions.findById(row(workId, 0).currentExecutionId()).orElseThrow();
+        lastChoices.compare(caller, offer, 4, new LastChoice.Price(19900, 19900));
+        answerRaisedPrice(offer, true, whileRunning);
+
+        eventually(() -> runs(line).size() == 3, "수락을 전하려고 이어 간다");
+        assertThat(runs(line).get(2).input()).contains("사람이 마지막 선택을 마쳤다", "19900").doesNotContain("결제하지 않기로 했다");
+        release("3");
+        eventually(() -> status() == SubtaskStatus.SUCCEEDED, "구매를 마친다");
+        scheduler.sweepOnce();
+        assertThat(runs(line)).hasSize(3);
+    }
+
+
+    /** 확인 카드를 띄운 두 번째 실행이 끝나기 앞이나 뒤에 사람이 답한다. */
+    private void answerRaisedPrice(UUID offer, boolean accept, boolean whileRunning) {
+        if (whileRunning) {
+            offers.confirmPrice(dad, offer, 5, accept);
+            release("2");
+            return;
+        }
+        release("2");
+        eventually(() -> status() == SubtaskStatus.PAUSED, "오른 금액의 확인을 기다려 멈춘다");
+        offers.confirmPrice(dad, offer, 5, accept);
     }
 
 
