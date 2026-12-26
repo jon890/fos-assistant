@@ -400,7 +400,7 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 모양은 `{"<등록 도메인>":{"stage","at"}}` 이고 읽고 쓰는 일은 `PurchaseReach` 와 `PurchaseReachRepository` 가 한다. `AppUser` 는 넣기와 고치기에서 빼고, 쓰는 쪽은 사용자 행을 잠그고 다시 읽은 뒤 뒤 단계일 때만 바꾼다. 읽지 못하는 글은 경고를 남기고 그대로 둔다. 사용자 정리가 줄과 함께 지운다. 단계의 뜻은 [구매 단계 기록 스펙](../../docs/features/connectors/purchase-site-reach/spec.md) 의 "단계" 가 갖는다.
 
 `theme_pack` 은 VARCHAR(32) NULL 이고 사용자가 고른 화면의 테마 팩 이름이다. 비면 고른 적이 없다.
-소문자 영문, 숫자, 하이픈만 쓰며 읽고 쓰는 일은 `ThemePackService` 와 `ThemePackRepository` 가 한다. `AppUser` 는 넣기와 고치기에서 뺀다. 이름이 팩 목록에 있는지는 서버가 보지 않고 웹이 확인한다. 저장 규칙은 [화면 테마 설계](../../docs/features/platform/ui-redesign/design.md) 의 "저장 API(2단계)" 가 갖는다.
+소문자 영문, 숫자, 하이픈만 쓰며 읽고 쓰는 일은 `ThemePackService` 와 `AppUserRepository` 가 한다. `AppUser` 를 저장할 때는 고치지 않는다. 이름이 팩 목록에 있는지는 서버가 보지 않고 웹이 확인한다. 저장 규칙은 [화면 테마 설계](../../docs/features/platform/ui-redesign/design.md) 의 "저장 API(2단계)" 가 갖는다.
 
 `push_settings` 는 TEXT NULL 이고 그 사용자의 알림 설정 JSON 글이다. 비면 처음 값(조용한 시간 켜짐, 22:00~07:00)이다.
 모양은 `{"version":1,"quiet":{"enabled","start","end"}}` 이고 시각은 서비스 시간대의 `HH:mm` 이다. 읽고 쓰는 일은 `PushSettingsCodec` 과 `PushSettingsRepository` 가 하고 `AppUser` 는 넣기와 고치기에서 뺀다. 읽지 못하는 글은 경고를 남기고 처음 값으로 본다.

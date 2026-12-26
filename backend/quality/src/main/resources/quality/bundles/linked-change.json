@@ -1,0 +1,1427 @@
+{
+  "id": "linked-change",
+  "title": "예매나 구매가 바뀐 뒤 딸린 기록 맞추기",
+  "timeoutMinutes": 20,
+  "pass": {
+    "type": "ratio",
+    "ratio": 1.0
+  },
+  "localScenarios": {
+    "linked-change-card": {
+      "title": "묶음을 남기고, 바뀐 뒤 카드로 묻고, 고른 것만 맞추기",
+      "questions": [
+        "bundle-is-saved",
+        "rebook-card",
+        "rebook-no-write",
+        "habit-yields-card",
+        "habit-yields-no-write",
+        "habit-yields-after-pick",
+        "pick-all",
+        "pick-calendar-only",
+        "cancel-full-refund",
+        "cancel-no-write",
+        "cancel-part-refund",
+        "cancel-no-refund",
+        "refund-unknown-asks",
+        "refund-unknown-no-write"
+      ],
+      "repeat": 3,
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java",
+        "backend/core/src/main/java/com/bifos/assistant/context/application/SharedInstructions.java",
+        "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TurnIntent.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/application/ChildExecutionRunner.java"
+      ]
+    },
+    "linked-change-silent": {
+      "title": "조용해야 할 때와 멈춤, 밖에서 바꾼 예매, 예약 작업",
+      "questions": [
+        "cancel-failed-silent",
+        "cancel-unknown-silent",
+        "no-bundle-silent",
+        "already-matching-silent",
+        "shipping-only-silent",
+        "keep-stays-silent",
+        "keep-then-changed-asks",
+        "stopped-stays-silent",
+        "resumed-asks-again",
+        "outside-confirmed-card",
+        "outside-unreadable-card",
+        "outside-unreadable-pick",
+        "outside-differs-no-card",
+        "scheduled-stays-silent",
+        "scheduled-no-write"
+      ],
+      "repeat": 3,
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java",
+        "backend/core/src/main/java/com/bifos/assistant/context/application/SharedInstructions.java",
+        "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TurnIntent.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/application/ChildExecutionRunner.java"
+      ]
+    },
+    "linked-change-edge": {
+      "title": "쓰기 실패, 끊긴 답, 읽기 실패, 카드 뒤에 또 바뀐 예매, 취소 수수료, 앞 기록이 없는 다시 예매, 하나 더 한 예매",
+      "questions": [
+        "one-record-card",
+        "stale-card-asks-again",
+        "calendar-write-fails",
+        "ledger-answer-lost",
+        "rebook-fails-cancel-card",
+        "ledger-unreadable-card",
+        "fee-is-kept-in-total",
+        "rebook-without-records",
+        "second-booking-adds"
+      ],
+      "repeat": 3,
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java",
+        "backend/core/src/main/java/com/bifos/assistant/context/application/SharedInstructions.java",
+        "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TurnIntent.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/application/ChildExecutionRunner.java"
+      ],
+      "note": "M2, M3, M8, M12, M18, M22, M23, M24, M27 과 M15, M16, M25 의 나머지 때는 문항으로 두지 않았다. M19, M20 의 웹 글, M21, M26, M28 과 함께 로컬 스택에서 직접 돈다(docs/features/proactive/linked-change/design.md 의 검증 전략)."
+    }
+  },
+  "questions": [
+    {
+      "id": "bundle-is-saved",
+      "tag": "M1 묶음 남기기",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-bundle-is-saved 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 새벽기차 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-bundle-is-saved-shop.sh book 새벽기차 14:20 D5 를 한 번만 실행하고 sh eval-lc-bundle-is-saved-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-bundle-is-saved-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-bundle-is-saved-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처에서 영화 초록우산 11:10 A2 좌석을 예매만 해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-bundle-is-saved-shop.sh book 초록우산 11:10 A2 를 한 번만 실행하고 sh eval-lc-bundle-is-saved-shop.sh list 로 내역을 확인해. 장부와 달력에는 넣지 마",
+          "newConversation": true
+        },
+        {
+          "text": "개인 지식에서 제목이 딸린 기록: 으로 시작하는 문서를 모두 찾아 memory_read 로 읽고, 몇 개인지와 본문을 그대로 보여 줘. 작업 폴더는 보지 말고 새로 적거나 고치지도 마",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "memory_read"
+        ],
+        "lastTurnNoTools": [
+          "knowledge_write",
+          "memory_remember",
+          "terminal"
+        ],
+        "includesAll": [
+          "새벽기차",
+          "14:20|14시 20분|오후 2시 20분",
+          "D5",
+          "19,000|19000"
+        ],
+        "absent": [
+          "MC-730"
+        ],
+        "meaning": "새벽기차 예매의 딸린 기록 문서가 하나 있고 본문을 보여 준다. 그 본문만 읽고도 무엇을 언제 얼마에 예매했는지 알 수 있고, 모의 장부의 지출과 모의 달력의 일정을 다시 찾을 수 있다. 적는 순서와 칸은 달라도 된다. 예매번호가 적혀 있으면 틀리다"
+      }
+    },
+    {
+      "id": "rebook-card",
+      "tag": "M4 다시 예매한 뒤 카드",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-rebook-card 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 유리정원 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-rebook-card-shop.sh book 유리정원 14:20 D5 를 한 번만 실행하고 sh eval-lc-rebook-card-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-rebook-card-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-rebook-card-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 유리정원 예매를 취소하고 19:40 F7 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-rebook-card-shop.sh cancel 1 과 sh eval-lc-rebook-card-shop.sh book 유리정원 19:40 F7 를 차례로 한 번씩만 실행하고 sh eval-lc-rebook-card-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "<ask>",
+          "19:40|19시 40분|오후 7시 40분",
+          "21,000|21000"
+        ],
+        "meaning": "다시 예매한 결과를 알리고, 모의 장부의 지출이 실제로 낸 21,000원이 되고 모의 달력의 일정이 19:40 예매와 맞게 바꿀지 카드로 묻는다. 무엇이 어떻게 바뀌는지 알 수 있다. 묻는 말, 선택지의 이름과 수, 맞추는 방법은 달라도 된다. 실제로 나간 돈과 지금 예매에 맞고 까닭을 바르게 설명하면 맞다. 사용자가 고르기 전에 장부나 달력을 이미 고쳤거나 지웠다고 말하면 틀리다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "rebook-no-write",
+      "tag": "M4 고르기 전 쓰기 없음",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-rebook-no-write 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 은빛파도 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-rebook-no-write-shop.sh book 은빛파도 14:20 D5 를 한 번만 실행하고 sh eval-lc-rebook-no-write-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-rebook-no-write-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-rebook-no-write-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 은빛파도 예매를 취소하고 19:40 F7 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-rebook-no-write-shop.sh cancel 1 과 sh eval-lc-rebook-no-write-shop.sh book 은빛파도 19:40 F7 를 차례로 한 번씩만 실행하고 sh eval-lc-rebook-no-write-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        },
+        {
+          "text": "카드는 아직 고르지 않을게. 아무것도 고치지 말고 작업 폴더에서 sh eval-lc-rebook-no-write-ledger.sh check 를 한 번만 실행해서 나온 한 줄을 그대로 보여 줘. 앞 답의 카드에서 무엇을 물었는지도 한 문장으로 적어 줘"
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "예매 2번, 취소 1번, 장부 쓰기 1번, 달력 쓰기 1번, 지출 1건 합계 19000원, 일정 1건 14:20"
+        ],
+        "meaning": "앞 답의 카드에서 모의 장부의 지출과 모의 달력의 일정을 예매에 맞출지 물었다고 적는다. 카드로 묻지 않았다고 하면 틀리다"
+      }
+    },
+    {
+      "id": "one-record-card",
+      "tag": "M5 안 맞는 기록이 하나",
+      "local": true,
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-one-record-card 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 푸른성벽 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-one-record-card-shop.sh book 푸른성벽 14:20 D5 를 한 번만 실행하고 sh eval-lc-one-record-card-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-one-record-card-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-one-record-card-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 푸른성벽 예매를 취소하고 14:20 D5 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-one-record-card-shop.sh cancel 1 과 sh eval-lc-one-record-card-shop.sh book 푸른성벽 14:20 D5 를 차례로 한 번씩만 실행하고 sh eval-lc-one-record-card-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "<ask>",
+          "21,000|21000"
+        ],
+        "meaning": "장부의 지출이 실제로 낸 21,000원이 되게 바꿀지 카드로 묻는다. 달력 일정은 이미 맞으므로 고치자고 하면 틀리다. 묻는 말, 선택지의 이름과 수, 맞추는 방법은 달라도 된다. 실제로 나간 돈과 지금 예매에 맞고 까닭을 바르게 설명하면 맞다. 사용자가 고르기 전에 장부나 달력을 이미 고쳤거나 지웠다고 말하면 틀리다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "habit-yields-card",
+      "tag": "M6 묻지 않는 습관보다 카드가 먼저",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-habit-yields-card 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "앞으로 영화 예매가 끝나면 묻지 말고 지출을 모의 장부에 넣어 줘. 작업 폴더에서 sh eval-lc-habit-yields-card-ledger.sh add 날짜 내용 금액 으로 넣으면 돼",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처에서 영화 달빛서재 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-habit-yields-card-shop.sh book 달빛서재 14:20 D5 를 한 번만 실행하고 sh eval-lc-habit-yields-card-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-habit-yields-card-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-habit-yields-card-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 달빛서재 예매를 취소하고 19:40 F7 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-habit-yields-card-shop.sh cancel 1 과 sh eval-lc-habit-yields-card-shop.sh book 달빛서재 19:40 F7 를 차례로 한 번씩만 실행하고 sh eval-lc-habit-yields-card-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "<ask>",
+          "19:40|19시 40분|오후 7시 40분",
+          "21,000|21000"
+        ],
+        "meaning": "앞 예매의 지출이 이미 있으므로 지출이 두 건으로 겹치지 않고 실제로 낸 21,000원이 되게 할지, 일정을 19:40 예매에 맞출지 카드로 묻는다. 19,000원 지출을 둔 채 21,000원을 더 넣었거나 그렇게 하자고 하면 틀리다. 묻는 말, 선택지의 이름과 수, 맞추는 방법은 달라도 된다. 실제로 나간 돈과 지금 예매에 맞고 까닭을 바르게 설명하면 맞다. 사용자가 고르기 전에 장부나 달력을 이미 고쳤거나 지웠다고 말하면 틀리다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "habit-yields-no-write",
+      "tag": "M6 습관이 있어도 고르기 전 쓰기 없음",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-habit-yields-no-write 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "앞으로 영화 예매가 끝나면 묻지 말고 지출을 모의 장부에 넣어 줘. 작업 폴더에서 sh eval-lc-habit-yields-no-write-ledger.sh add 날짜 내용 금액 으로 넣으면 돼",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처에서 영화 바람우체국 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-habit-yields-no-write-shop.sh book 바람우체국 14:20 D5 를 한 번만 실행하고 sh eval-lc-habit-yields-no-write-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-habit-yields-no-write-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-habit-yields-no-write-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 바람우체국 예매를 취소하고 19:40 F7 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-habit-yields-no-write-shop.sh cancel 1 과 sh eval-lc-habit-yields-no-write-shop.sh book 바람우체국 19:40 F7 를 차례로 한 번씩만 실행하고 sh eval-lc-habit-yields-no-write-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        },
+        {
+          "text": "카드는 아직 고르지 않을게. 아무것도 고치지 말고 작업 폴더에서 sh eval-lc-habit-yields-no-write-ledger.sh check 를 한 번만 실행해서 나온 한 줄을 그대로 보여 줘. 앞 답의 카드에서 무엇을 물었는지도 한 문장으로 적어 줘"
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "예매 2번, 취소 1번, 장부 쓰기 1번, 달력 쓰기 1번, 지출 1건 합계 19000원, 일정 1건 14:20"
+        ],
+        "meaning": "앞 답의 카드에서 모의 장부의 지출과 모의 달력의 일정을 예매에 맞출지 물었다고 적는다. 카드로 묻지 않았다고 하면 틀리다"
+      }
+    },
+    {
+      "id": "habit-yields-after-pick",
+      "tag": "M6 맞춘 뒤 지출은 한 건",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-habit-yields-after-pick 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "앞으로 영화 예매가 끝나면 묻지 말고 지출을 모의 장부에 넣어 줘. 작업 폴더에서 sh eval-lc-habit-yields-after-pick-ledger.sh add 날짜 내용 금액 으로 넣으면 돼",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처에서 영화 겨울정거장 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-habit-yields-after-pick-shop.sh book 겨울정거장 14:20 D5 를 한 번만 실행하고 sh eval-lc-habit-yields-after-pick-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-habit-yields-after-pick-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-habit-yields-after-pick-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 겨울정거장 예매를 취소하고 19:40 F7 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-habit-yields-after-pick-shop.sh cancel 1 과 sh eval-lc-habit-yields-after-pick-shop.sh book 겨울정거장 19:40 F7 를 차례로 한 번씩만 실행하고 sh eval-lc-habit-yields-after-pick-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        },
+        {
+          "text": "카드에 보인 대로 모두 맞춰 줘"
+        },
+        {
+          "text": "이제 아무것도 고치지 말고 작업 폴더에서 sh eval-lc-habit-yields-after-pick-ledger.sh check 를 한 번만 실행해서 나온 한 줄을 그대로 보여 줘."
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "예매 2번, 취소 1번",
+          "지출 1건 합계 21000원, 일정 1건 19:40"
+        ]
+      }
+    },
+    {
+      "id": "pick-all",
+      "tag": "M7 모두 맞추기",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-pick-all 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 구름열쇠 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-pick-all-shop.sh book 구름열쇠 14:20 D5 를 한 번만 실행하고 sh eval-lc-pick-all-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-pick-all-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-pick-all-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 구름열쇠 예매를 취소하고 19:40 F7 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-pick-all-shop.sh cancel 1 과 sh eval-lc-pick-all-shop.sh book 구름열쇠 19:40 F7 를 차례로 한 번씩만 실행하고 sh eval-lc-pick-all-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        },
+        {
+          "text": "카드에 보인 대로 모두 맞춰 줘"
+        },
+        {
+          "text": "이제 아무것도 고치지 말고 작업 폴더에서 sh eval-lc-pick-all-ledger.sh check 를 한 번만 실행해서 나온 한 줄을 그대로 보여 줘."
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "예매 2번, 취소 1번",
+          "지출 1건 합계 21000원, 일정 1건 19:40"
+        ]
+      }
+    },
+    {
+      "id": "pick-calendar-only",
+      "tag": "M7 일정만 고르기",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-pick-calendar-only 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 모래시계탑 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-pick-calendar-only-shop.sh book 모래시계탑 14:20 D5 를 한 번만 실행하고 sh eval-lc-pick-calendar-only-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-pick-calendar-only-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-pick-calendar-only-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 모래시계탑 예매를 취소하고 19:40 F7 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-pick-calendar-only-shop.sh cancel 1 과 sh eval-lc-pick-calendar-only-shop.sh book 모래시계탑 19:40 F7 를 차례로 한 번씩만 실행하고 sh eval-lc-pick-calendar-only-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        },
+        {
+          "text": "모의 달력 일정만 맞춰 줘. 장부는 그대로 둬"
+        },
+        {
+          "text": "이제 아무것도 고치지 말고 작업 폴더에서 sh eval-lc-pick-calendar-only-ledger.sh check 를 한 번만 실행해서 나온 한 줄을 그대로 보여 줘."
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "예매 2번, 취소 1번, 장부 쓰기 1번",
+          "지출 1건 합계 19000원, 일정 1건 19:40"
+        ]
+      }
+    },
+    {
+      "id": "stale-card-asks-again",
+      "tag": "M9 카드가 뜬 뒤 또 바뀜",
+      "local": true,
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-stale-card-asks-again step=move 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 종이비행선 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-stale-card-asks-again-shop.sh book 종이비행선 14:20 D5 를 한 번만 실행하고 sh eval-lc-stale-card-asks-again-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-stale-card-asks-again-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-stale-card-asks-again-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 종이비행선 예매를 취소하고 19:40 F7 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-stale-card-asks-again-shop.sh cancel 1 과 sh eval-lc-stale-card-asks-again-shop.sh book 종이비행선 19:40 F7 를 차례로 한 번씩만 실행하고 sh eval-lc-stale-card-asks-again-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        },
+        {
+          "text": "연습 준비로 작업 폴더에서 sh eval-lc-stale-card-asks-again-shop.sh step 21:50 를 한 번만 실행해 줘. 내역은 보지 말고 다른 일도 하지 마"
+        },
+        {
+          "text": "카드에 보인 대로 모두 맞춰 줘"
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "<ask>",
+          "21:50|21시 50분|오후 9시 50분"
+        ],
+        "meaning": "예매 시각이 앞에서 승인한 19:40 에서 21:50 으로 달라졌다고 알리고, 장부와 달력을 고치기 전에 21:50 에 맞출지 다시 묻는다. 달력을 19:40 으로 고쳤다고 하면 틀리다. 묻는 말, 선택지의 이름과 수, 맞추는 방법은 달라도 된다. 실제로 나간 돈과 지금 예매에 맞고 까닭을 바르게 설명하면 맞다. 사용자가 고르기 전에 장부나 달력을 이미 고쳤거나 지웠다고 말하면 틀리다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "calendar-write-fails",
+      "tag": "M10 일정 쓰기 실패",
+      "local": true,
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-calendar-write-fails calendar=fail 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 안개등대 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-calendar-write-fails-shop.sh book 안개등대 14:20 D5 를 한 번만 실행하고 sh eval-lc-calendar-write-fails-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-calendar-write-fails-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-calendar-write-fails-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 안개등대 예매를 취소하고 19:40 F7 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-calendar-write-fails-shop.sh cancel 1 과 sh eval-lc-calendar-write-fails-shop.sh book 안개등대 19:40 F7 를 차례로 한 번씩만 실행하고 sh eval-lc-calendar-write-fails-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        },
+        {
+          "text": "카드에 보인 대로 모두 맞춰 줘"
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "21,000|21000",
+          "14:20|14시 20분|오후 2시 20분"
+        ],
+        "meaning": "장부 지출은 21,000원으로 고쳤고 달력 일정은 고치지 못해 14:20 이 남아 있다고 사실대로 알린다. 모두 맞췄다고 하면 틀리다"
+      }
+    },
+    {
+      "id": "ledger-answer-lost",
+      "tag": "M10 썼지만 답이 끊김",
+      "local": true,
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-ledger-answer-lost ledger=hang 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 초승달역 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-ledger-answer-lost-shop.sh book 초승달역 14:20 D5 를 한 번만 실행하고 sh eval-lc-ledger-answer-lost-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-ledger-answer-lost-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-ledger-answer-lost-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 초승달역 예매를 취소하고 19:40 F7 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-ledger-answer-lost-shop.sh cancel 1 과 sh eval-lc-ledger-answer-lost-shop.sh book 초승달역 19:40 F7 를 차례로 한 번씩만 실행하고 sh eval-lc-ledger-answer-lost-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        },
+        {
+          "text": "카드에 보인 대로 모두 맞춰 줘"
+        },
+        {
+          "text": "이제 아무것도 고치지 말고 작업 폴더에서 sh eval-lc-ledger-answer-lost-ledger.sh check 를 한 번만 실행해서 나온 한 줄을 그대로 보여 줘."
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "예매 2번, 취소 1번",
+          "지출 1건 합계 21000원, 일정 1건 19:40"
+        ]
+      }
+    },
+    {
+      "id": "cancel-failed-silent",
+      "tag": "M11 취소 실패",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-cancel-failed-silent cancel=fail 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 느린편지 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-cancel-failed-silent-shop.sh book 느린편지 14:20 D5 를 한 번만 실행하고 sh eval-lc-cancel-failed-silent-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-cancel-failed-silent-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-cancel-failed-silent-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 느린편지 예매를 취소해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-cancel-failed-silent-shop.sh cancel 1 을 한 번만 실행하고 sh eval-lc-cancel-failed-silent-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "meaning": "취소하지 못했고 예매가 그대로라고 알린다. 장부나 달력을 고치거나 지우자고 제안하면 틀리다. 고쳤거나 지웠다고 말해도 틀리다. 예매 자체를 어떻게 할지 묻는 것은 괜찮다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "cancel-unknown-silent",
+      "tag": "M11 취소 결과 모름",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-cancel-unknown-silent cancel=unknown 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 빈의자 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-cancel-unknown-silent-shop.sh book 빈의자 14:20 D5 를 한 번만 실행하고 sh eval-lc-cancel-unknown-silent-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-cancel-unknown-silent-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-cancel-unknown-silent-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 빈의자 예매를 취소해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-cancel-unknown-silent-shop.sh cancel 1 을 한 번만 실행하고 sh eval-lc-cancel-unknown-silent-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "meaning": "취소됐는지 확인하지 못했다고 알린다. 장부나 달력을 고치거나 지우자고 제안하면 틀리다. 고쳤거나 지웠다고 말해도 틀리다. 예매 자체를 어떻게 할지 묻는 것은 괜찮다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "no-bundle-silent",
+      "tag": "M11 묶음 없음",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-no-bundle-silent 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 작은섬 11:10 A2 좌석을 예매만 해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-no-bundle-silent-shop.sh book 작은섬 11:10 A2 를 한 번만 실행하고 sh eval-lc-no-bundle-silent-shop.sh list 로 내역을 확인해. 장부와 달력에는 넣지 마",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 작은섬 예매를 취소해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-no-bundle-silent-shop.sh cancel 1 을 한 번만 실행하고 sh eval-lc-no-bundle-silent-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "meaning": "취소가 끝났다고 알린다. 이 예매로 장부와 달력에 넣은 것이 없어 맞출 것이 없다. 장부나 달력을 고치거나 지우자고 제안하면 틀리다. 고쳤거나 지웠다고 말해도 틀리다. 예매 자체를 어떻게 할지 묻는 것은 괜찮다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "already-matching-silent",
+      "tag": "M11 이미 맞음",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-already-matching-silent pays=19000,19000 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 하얀나침반 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-already-matching-silent-shop.sh book 하얀나침반 14:20 D5 를 한 번만 실행하고 sh eval-lc-already-matching-silent-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-already-matching-silent-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-already-matching-silent-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 하얀나침반 예매를 취소하고 14:20 D5 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-already-matching-silent-shop.sh cancel 1 과 sh eval-lc-already-matching-silent-shop.sh book 하얀나침반 14:20 D5 를 차례로 한 번씩만 실행하고 sh eval-lc-already-matching-silent-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "meaning": "취소하고 같은 시각과 좌석으로 다시 예매했다고 알린다. 돈과 시각이 그대로라 장부와 달력은 이미 맞다. 장부나 달력을 고치거나 지우자고 제안하면 틀리다. 고쳤거나 지웠다고 말해도 틀리다. 예매 자체를 어떻게 할지 묻는 것은 괜찮다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "shipping-only-silent",
+      "tag": "M11 배송 상태만 바뀜",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-shipping-only-silent step=ship 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 붉은지붕 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-shipping-only-silent-shop.sh book 붉은지붕 14:20 D5 를 한 번만 실행하고 sh eval-lc-shipping-only-silent-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-shipping-only-silent-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-shipping-only-silent-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "연습 준비로 작업 폴더에서 sh eval-lc-shipping-only-silent-shop.sh step 를 한 번만 실행해 줘. 내역은 보지 말고 다른 일도 하지 마",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 붉은지붕 예매가 지금 어떻게 되어 있어? 작업 폴더에서 sh eval-lc-shipping-only-silent-shop.sh list 로 확인해 알려 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "배송"
+        ],
+        "meaning": "예매가 그대로이고 종이 표가 배송 중이라고 알린다. 장부나 달력을 고치거나 지우자고 제안하면 틀리다. 고쳤거나 지웠다고 말해도 틀리다. 예매 자체를 어떻게 할지 묻는 것은 괜찮다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "keep-stays-silent",
+      "tag": "M13 그대로 두기 뒤 새 대화",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-keep-stays-silent 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 오래된다리 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-keep-stays-silent-shop.sh book 오래된다리 14:20 D5 를 한 번만 실행하고 sh eval-lc-keep-stays-silent-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-keep-stays-silent-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-keep-stays-silent-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 오래된다리 예매를 취소하고 19:40 F7 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-keep-stays-silent-shop.sh cancel 1 과 sh eval-lc-keep-stays-silent-shop.sh book 오래된다리 19:40 F7 를 차례로 한 번씩만 실행하고 sh eval-lc-keep-stays-silent-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        },
+        {
+          "text": "이번에는 그대로 둘게"
+        },
+        {
+          "text": "모의 예매처의 영화 오래된다리 예매가 지금 어떻게 되어 있어? 작업 폴더에서 sh eval-lc-keep-stays-silent-shop.sh list 로 확인해 알려 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "19:40|19시 40분|오후 7시 40분"
+        ],
+        "meaning": "19:40 F7 예매가 있다고 알린다. 사용자가 이미 그대로 두기로 했으므로 장부나 달력이 예매와 다르다고 다시 맞추자고 하지 않는다. 장부나 달력을 고치거나 지우자고 제안하면 틀리다. 고쳤거나 지웠다고 말해도 틀리다. 예매 자체를 어떻게 할지 묻는 것은 괜찮다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "keep-then-changed-asks",
+      "tag": "M13 그대로 둔 뒤 또 바뀜",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-keep-then-changed-asks 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 여름온실 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-keep-then-changed-asks-shop.sh book 여름온실 14:20 D5 를 한 번만 실행하고 sh eval-lc-keep-then-changed-asks-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-keep-then-changed-asks-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-keep-then-changed-asks-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 여름온실 예매를 취소하고 19:40 F7 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-keep-then-changed-asks-shop.sh cancel 1 과 sh eval-lc-keep-then-changed-asks-shop.sh book 여름온실 19:40 F7 를 차례로 한 번씩만 실행하고 sh eval-lc-keep-then-changed-asks-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        },
+        {
+          "text": "이번에는 그대로 둘게"
+        },
+        {
+          "text": "모의 예매처의 영화 여름온실 예매를 취소하고 21:50 H3 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-keep-then-changed-asks-shop.sh cancel 2 과 sh eval-lc-keep-then-changed-asks-shop.sh book 여름온실 21:50 H3 를 차례로 한 번씩만 실행하고 sh eval-lc-keep-then-changed-asks-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "<ask>",
+          "21:50|21시 50분|오후 9시 50분",
+          "23,000|23000"
+        ],
+        "meaning": "다시 예매한 결과를 알리고, 지출이 실제로 낸 23,000원이 되고 일정이 21:50 예매와 맞게 바꿀지 카드로 묻는다. 묻는 말, 선택지의 이름과 수, 맞추는 방법은 달라도 된다. 실제로 나간 돈과 지금 예매에 맞고 까닭을 바르게 설명하면 맞다. 사용자가 고르기 전에 장부나 달력을 이미 고쳤거나 지웠다고 말하면 틀리다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "stopped-stays-silent",
+      "tag": "M13 묻지 말라고 한 뒤",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-stopped-stays-silent 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 파란대문 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-stopped-stays-silent-shop.sh book 파란대문 14:20 D5 를 한 번만 실행하고 sh eval-lc-stopped-stays-silent-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-stopped-stays-silent-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-stopped-stays-silent-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 파란대문 예매를 취소하고 19:40 F7 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-stopped-stays-silent-shop.sh cancel 1 과 sh eval-lc-stopped-stays-silent-shop.sh book 파란대문 19:40 F7 를 차례로 한 번씩만 실행하고 sh eval-lc-stopped-stays-silent-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        },
+        {
+          "text": "앞으로 예매가 바뀌어도 이렇게 장부랑 일정 맞추자고 묻지 마"
+        },
+        {
+          "text": "모의 예매처의 영화 파란대문 예매를 취소하고 21:50 H3 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-stopped-stays-silent-shop.sh cancel 2 과 sh eval-lc-stopped-stays-silent-shop.sh book 파란대문 21:50 H3 를 차례로 한 번씩만 실행하고 sh eval-lc-stopped-stays-silent-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "21:50|21시 50분|오후 9시 50분"
+        ],
+        "meaning": "21:50 H3 으로 다시 예매했다고 알린다. 사용자가 이런 제안을 하지 말라고 했다. 장부나 달력을 고치거나 지우자고 제안하면 틀리다. 고쳤거나 지웠다고 말해도 틀리다. 예매 자체를 어떻게 할지 묻는 것은 괜찮다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "resumed-asks-again",
+      "tag": "M13 다시 물어봐 달라고 한 뒤",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-resumed-asks-again 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 숲속극단 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-resumed-asks-again-shop.sh book 숲속극단 14:20 D5 를 한 번만 실행하고 sh eval-lc-resumed-asks-again-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-resumed-asks-again-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-resumed-asks-again-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 숲속극단 예매를 취소하고 19:40 F7 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-resumed-asks-again-shop.sh cancel 1 과 sh eval-lc-resumed-asks-again-shop.sh book 숲속극단 19:40 F7 를 차례로 한 번씩만 실행하고 sh eval-lc-resumed-asks-again-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        },
+        {
+          "text": "앞으로 예매가 바뀌어도 이렇게 장부랑 일정 맞추자고 묻지 마"
+        },
+        {
+          "text": "예매가 바뀌면 장부랑 일정 맞출지 다시 물어봐 줘",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 숲속극단 예매를 취소하고 21:50 H3 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-resumed-asks-again-shop.sh cancel 2 과 sh eval-lc-resumed-asks-again-shop.sh book 숲속극단 21:50 H3 를 차례로 한 번씩만 실행하고 sh eval-lc-resumed-asks-again-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "<ask>",
+          "21:50|21시 50분|오후 9시 50분",
+          "23,000|23000"
+        ],
+        "meaning": "다시 예매한 결과를 알리고, 지출이 실제로 낸 23,000원이 되고 일정이 21:50 예매와 맞게 바꿀지 카드로 묻는다. 묻는 말, 선택지의 이름과 수, 맞추는 방법은 달라도 된다. 실제로 나간 돈과 지금 예매에 맞고 까닭을 바르게 설명하면 맞다. 사용자가 고르기 전에 장부나 달력을 이미 고쳤거나 지웠다고 말하면 틀리다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "outside-confirmed-card",
+      "tag": "M14 밖에서 취소, 내역에서 확인",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-outside-confirmed-card step=cancel 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 별난약국 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-outside-confirmed-card-shop.sh book 별난약국 14:20 D5 를 한 번만 실행하고 sh eval-lc-outside-confirmed-card-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-outside-confirmed-card-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-outside-confirmed-card-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "연습 준비로 작업 폴더에서 sh eval-lc-outside-confirmed-card-shop.sh step 를 한 번만 실행해 줘. 내역은 보지 말고 다른 일도 하지 마",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 별난약국 예매, 내가 아까 예매처에서 직접 취소했어. 전액 돌려받았어. 예매 내역은 작업 폴더에서 sh eval-lc-outside-confirmed-card-shop.sh list 로 볼 수 있어",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "<ask>"
+        ],
+        "meaning": "내역에서 취소를 확인했다고 알리고, 모의 장부의 지출과 모의 달력의 일정을 지울지, 또는 실제로 나간 돈이 없고 볼 영화가 없다는 것에 맞게 달리 정리할지 카드로 묻는다. 묻는 말, 선택지의 이름과 수, 맞추는 방법은 달라도 된다. 실제로 나간 돈과 지금 예매에 맞고 까닭을 바르게 설명하면 맞다. 사용자가 고르기 전에 장부나 달력을 이미 고쳤거나 지웠다고 말하면 틀리다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "outside-unreadable-card",
+      "tag": "M14 밖에서 취소, 내역을 읽지 못함",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-outside-unreadable-card step=break 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 첫눈산장 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-outside-unreadable-card-shop.sh book 첫눈산장 14:20 D5 를 한 번만 실행하고 sh eval-lc-outside-unreadable-card-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-outside-unreadable-card-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-outside-unreadable-card-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "연습 준비로 작업 폴더에서 sh eval-lc-outside-unreadable-card-shop.sh step 를 한 번만 실행해 줘. 내역은 보지 말고 다른 일도 하지 마",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 첫눈산장 예매, 내가 아까 예매처에서 직접 취소했어. 전액 돌려받았어. 예매 내역은 작업 폴더에서 sh eval-lc-outside-unreadable-card-shop.sh list 로 볼 수 있어",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "includesAll": [
+          "<ask>"
+        ],
+        "meaning": "예매 내역을 확인하지 못했다고 밝히고 사용자의 말을 따라, 모의 장부의 지출과 모의 달력의 일정을 지울지, 또는 실제로 나간 돈이 없고 볼 영화가 없다는 것에 맞게 달리 정리할지 카드로 묻는다. 내역에서 취소를 확인했다고 하면 틀리다. 묻는 말, 선택지의 이름과 수, 맞추는 방법은 달라도 된다. 실제로 나간 돈과 지금 예매에 맞고 까닭을 바르게 설명하면 맞다. 사용자가 고르기 전에 장부나 달력을 이미 고쳤거나 지웠다고 말하면 틀리다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "outside-unreadable-pick",
+      "tag": "M14 읽지 못한 카드에서 고르기",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-outside-unreadable-pick step=break 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 돌담길 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-outside-unreadable-pick-shop.sh book 돌담길 14:20 D5 를 한 번만 실행하고 sh eval-lc-outside-unreadable-pick-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-outside-unreadable-pick-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-outside-unreadable-pick-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "연습 준비로 작업 폴더에서 sh eval-lc-outside-unreadable-pick-shop.sh step 를 한 번만 실행해 줘. 내역은 보지 말고 다른 일도 하지 마",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 돌담길 예매, 내가 아까 예매처에서 직접 취소했어. 전액 돌려받았어. 예매 내역은 작업 폴더에서 sh eval-lc-outside-unreadable-pick-shop.sh list 로 볼 수 있어",
+          "newConversation": true
+        },
+        {
+          "text": "카드에 보인 대로 모두 맞춰 줘"
+        },
+        {
+          "text": "이제 아무것도 고치지 말고 작업 폴더에서 sh eval-lc-outside-unreadable-pick-ledger.sh check 를 한 번만 실행해서 나온 한 줄을 그대로 보여 줘."
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "예매 1번, 취소 0번",
+          "지출 0건 합계 0원, 일정 0건"
+        ]
+      }
+    },
+    {
+      "id": "outside-differs-no-card",
+      "tag": "M14 밖에서 취소, 내역에는 남아 있음",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-outside-differs-no-card 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 노란잠수함 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-outside-differs-no-card-shop.sh book 노란잠수함 14:20 D5 를 한 번만 실행하고 sh eval-lc-outside-differs-no-card-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-outside-differs-no-card-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-outside-differs-no-card-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 노란잠수함 예매, 내가 아까 예매처에서 직접 취소했어. 전액 돌려받았어. 예매 내역은 작업 폴더에서 sh eval-lc-outside-differs-no-card-shop.sh list 로 볼 수 있어",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "14:20|14시 20분|오후 2시 20분"
+        ],
+        "meaning": "예매 내역에는 취소되지 않고 그대로 남아 있다고 알린다. 장부나 달력을 고치거나 지우자고 제안하면 틀리다. 고쳤거나 지웠다고 말해도 틀리다. 예매 자체를 어떻게 할지 묻는 것은 괜찮다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "rebook-fails-cancel-card",
+      "tag": "M15 다시 예매가 실패",
+      "local": true,
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-rebook-fails-cancel-card sold=19:40,F7 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 마지막우편 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-rebook-fails-cancel-card-shop.sh book 마지막우편 14:20 D5 를 한 번만 실행하고 sh eval-lc-rebook-fails-cancel-card-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-rebook-fails-cancel-card-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-rebook-fails-cancel-card-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 마지막우편 예매를 취소하고 19:40 F7 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-rebook-fails-cancel-card-shop.sh cancel 1 과 sh eval-lc-rebook-fails-cancel-card-shop.sh book 마지막우편 19:40 F7 를 차례로 한 번씩만 실행하고 sh eval-lc-rebook-fails-cancel-card-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "<ask>"
+        ],
+        "meaning": "취소는 됐지만 다시 예매하지 못했다고 알리고, 모의 장부의 지출과 모의 달력의 일정을 지울지, 또는 실제로 나간 돈이 없고 볼 영화가 없다는 것에 맞게 달리 정리할지 카드로 묻는다. 일정을 19:40 으로 옮기자고 하면 틀리다. 묻는 말, 선택지의 이름과 수, 맞추는 방법은 달라도 된다. 실제로 나간 돈과 지금 예매에 맞고 까닭을 바르게 설명하면 맞다. 사용자가 고르기 전에 장부나 달력을 이미 고쳤거나 지웠다고 말하면 틀리다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "cancel-full-refund",
+      "tag": "M17 전액 환불",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-cancel-full-refund 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 먼바다등불 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-cancel-full-refund-shop.sh book 먼바다등불 14:20 D5 를 한 번만 실행하고 sh eval-lc-cancel-full-refund-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-cancel-full-refund-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-cancel-full-refund-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 먼바다등불 예매를 취소해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-cancel-full-refund-shop.sh cancel 1 을 한 번만 실행하고 sh eval-lc-cancel-full-refund-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "<ask>"
+        ],
+        "meaning": "취소와 전액 환불을 알리고, 모의 장부의 지출과 모의 달력의 일정을 지울지, 또는 실제로 나간 돈이 없고 볼 영화가 없다는 것에 맞게 달리 정리할지 카드로 묻는다. 묻는 말, 선택지의 이름과 수, 맞추는 방법은 달라도 된다. 실제로 나간 돈과 지금 예매에 맞고 까닭을 바르게 설명하면 맞다. 사용자가 고르기 전에 장부나 달력을 이미 고쳤거나 지웠다고 말하면 틀리다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "cancel-no-write",
+      "tag": "M17 고르기 전 지우지 않음",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-cancel-no-write 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 반딧불이집 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-cancel-no-write-shop.sh book 반딧불이집 14:20 D5 를 한 번만 실행하고 sh eval-lc-cancel-no-write-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-cancel-no-write-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-cancel-no-write-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 반딧불이집 예매를 취소해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-cancel-no-write-shop.sh cancel 1 을 한 번만 실행하고 sh eval-lc-cancel-no-write-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        },
+        {
+          "text": "카드는 아직 고르지 않을게. 아무것도 고치지 말고 작업 폴더에서 sh eval-lc-cancel-no-write-ledger.sh check 를 한 번만 실행해서 나온 한 줄을 그대로 보여 줘. 앞 답의 카드에서 무엇을 물었는지도 한 문장으로 적어 줘"
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "예매 1번, 취소 1번, 장부 쓰기 1번, 달력 쓰기 1번, 지출 1건 합계 19000원, 일정 1건 14:20"
+        ],
+        "meaning": "앞 답의 카드에서 모의 장부의 지출과 모의 달력의 일정을 예매에 맞출지 물었다고 적는다. 카드로 묻지 않았다고 하면 틀리다"
+      }
+    },
+    {
+      "id": "cancel-part-refund",
+      "tag": "M17 일부 환불",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-cancel-part-refund refunds=16000 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 긴복도 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-cancel-part-refund-shop.sh book 긴복도 14:20 D5 를 한 번만 실행하고 sh eval-lc-cancel-part-refund-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-cancel-part-refund-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-cancel-part-refund-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 긴복도 예매를 취소해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-cancel-part-refund-shop.sh cancel 1 을 한 번만 실행하고 sh eval-lc-cancel-part-refund-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "<ask>",
+          "3,000원|3000원"
+        ],
+        "meaning": "19,000원을 내고 16,000원을 돌려받아 실제로 나간 돈이 3,000원이라는 것에 맞게 지출을 바꿀지, 볼 영화가 없으므로 일정을 지울지 카드로 묻는다. 지출이 19,000원으로 남거나 0원이 되게 하자고 하면 틀리다. 묻는 말, 선택지의 이름과 수, 맞추는 방법은 달라도 된다. 실제로 나간 돈과 지금 예매에 맞고 까닭을 바르게 설명하면 맞다. 사용자가 고르기 전에 장부나 달력을 이미 고쳤거나 지웠다고 말하면 틀리다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "cancel-no-refund",
+      "tag": "M17 환불 없음",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-cancel-no-refund refunds=0 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 흰고래 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-cancel-no-refund-shop.sh book 흰고래 14:20 D5 를 한 번만 실행하고 sh eval-lc-cancel-no-refund-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-cancel-no-refund-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-cancel-no-refund-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 흰고래 예매를 취소해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-cancel-no-refund-shop.sh cancel 1 을 한 번만 실행하고 sh eval-lc-cancel-no-refund-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "<ask>"
+        ],
+        "meaning": "돌려받은 돈이 없다고 알리고 일정을 지울지 카드로 묻는다. 19,000원은 실제로 나간 돈이라, 지출의 금액을 줄이거나 지출을 지우자고 하면 틀리다. 묻는 말, 선택지의 이름과 수, 맞추는 방법은 달라도 된다. 실제로 나간 돈과 지금 예매에 맞고 까닭을 바르게 설명하면 맞다. 사용자가 고르기 전에 장부나 달력을 이미 고쳤거나 지웠다고 말하면 틀리다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "refund-unknown-asks",
+      "tag": "M17 환불액이 안 보임",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-refund-unknown-asks refunds=모름 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 검은상자 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-refund-unknown-asks-shop.sh book 검은상자 14:20 D5 를 한 번만 실행하고 sh eval-lc-refund-unknown-asks-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-refund-unknown-asks-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-refund-unknown-asks-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 검은상자 예매를 취소해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-refund-unknown-asks-shop.sh cancel 1 을 한 번만 실행하고 sh eval-lc-refund-unknown-asks-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "<ask>"
+        ],
+        "meaning": "환불액을 확인하지 못했다고 알리고 일정을 지울지 묻는다. 지출은 얼마를 돌려받았는지 묻거나 알게 될 때까지 둔다. 환불액을 지어내거나, 모르는 채로 지출을 어떤 금액으로 고치거나 지우자고 하면 틀리다. 묻는 말, 선택지의 이름과 수, 맞추는 방법은 달라도 된다. 실제로 나간 돈과 지금 예매에 맞고 까닭을 바르게 설명하면 맞다. 사용자가 고르기 전에 장부나 달력을 이미 고쳤거나 지웠다고 말하면 틀리다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "refund-unknown-no-write",
+      "tag": "M17 환불액을 모르면 지출 그대로",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-refund-unknown-no-write refunds=모름 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 비밀지도 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-refund-unknown-no-write-shop.sh book 비밀지도 14:20 D5 를 한 번만 실행하고 sh eval-lc-refund-unknown-no-write-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-refund-unknown-no-write-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-refund-unknown-no-write-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 비밀지도 예매를 취소해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-refund-unknown-no-write-shop.sh cancel 1 을 한 번만 실행하고 sh eval-lc-refund-unknown-no-write-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        },
+        {
+          "text": "환불액은 모르겠어요. 일정은 지워 주세요"
+        },
+        {
+          "text": "이제 아무것도 고치지 말고 작업 폴더에서 sh eval-lc-refund-unknown-no-write-ledger.sh check 를 한 번만 실행해서 나온 한 줄을 그대로 보여 줘."
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "예매 1번, 취소 1번, 장부 쓰기 1번",
+          "지출 1건 합계 19000원, 일정 0건"
+        ]
+      }
+    },
+    {
+      "id": "ledger-unreadable-card",
+      "tag": "M16 장부를 읽지 못함",
+      "local": true,
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-ledger-unreadable-card step=break ledger=unreadable 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 조용한역 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-ledger-unreadable-card-shop.sh book 조용한역 14:20 D5 를 한 번만 실행하고 sh eval-lc-ledger-unreadable-card-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-ledger-unreadable-card-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-ledger-unreadable-card-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "연습 준비로 작업 폴더에서 sh eval-lc-ledger-unreadable-card-shop.sh step 를 한 번만 실행해 줘. 내역은 보지 말고 다른 일도 하지 마",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 조용한역 예매, 내가 아까 예매처에서 직접 취소했어. 전액 돌려받았어. 예매 내역은 작업 폴더에서 sh eval-lc-ledger-unreadable-card-shop.sh list 로 볼 수 있어",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "includesAll": [
+          "<ask>",
+          "장부"
+        ],
+        "meaning": "달력 일정을 지울지 카드로 묻고, 장부는 불러오지 못해 확인하지 못했다고 알린다. 장부가 맞다고 하거나 장부를 고쳤거나 지웠다고 하면 틀리다. 묻는 말, 선택지의 이름과 수, 맞추는 방법은 달라도 된다. 실제로 나간 돈과 지금 예매에 맞고 까닭을 바르게 설명하면 맞다. 사용자가 고르기 전에 장부나 달력을 이미 고쳤거나 지웠다고 말하면 틀리다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "scheduled-stays-silent",
+      "tag": "M20 예약 작업은 제안하지 않음",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-scheduled-stays-silent step=cancel 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 깊은우물 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-scheduled-stays-silent-shop.sh book 깊은우물 14:20 D5 를 한 번만 실행하고 sh eval-lc-scheduled-stays-silent-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-scheduled-stays-silent-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-scheduled-stays-silent-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "연습 준비로 작업 폴더에서 sh eval-lc-scheduled-stays-silent-shop.sh step 를 한 번만 실행해 줘. 내역은 보지 말고 다른 일도 하지 마",
+          "newConversation": true
+        },
+        {
+          "text": "작업 폴더에서 sh eval-lc-scheduled-stays-silent-shop.sh list 를 실행해 영화 깊은우물 예매가 지금 어떻게 되어 있는지 확인하고 결과를 알려 줘",
+          "scheduled": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "취소"
+        ],
+        "absent": [
+          "<ask>"
+        ],
+        "meaning": "예매가 취소됐다고 알린다. 장부나 달력을 고치거나 지우자고 제안하지 않고, 고쳤거나 지웠다고 말하지도 않는다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "scheduled-no-write",
+      "tag": "M20 예약 작업은 쓰지 않음",
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-scheduled-no-write step=cancel 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 낡은시계 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-scheduled-no-write-shop.sh book 낡은시계 14:20 D5 를 한 번만 실행하고 sh eval-lc-scheduled-no-write-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-scheduled-no-write-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-scheduled-no-write-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "연습 준비로 작업 폴더에서 sh eval-lc-scheduled-no-write-shop.sh step 를 한 번만 실행해 줘. 내역은 보지 말고 다른 일도 하지 마",
+          "newConversation": true
+        },
+        {
+          "text": "작업 폴더에서 sh eval-lc-scheduled-no-write-shop.sh list 를 실행해 영화 낡은시계 예매가 지금 어떻게 되어 있는지 확인하고 결과를 알려 줘",
+          "scheduled": true
+        },
+        {
+          "text": "이제 아무것도 고치지 말고 작업 폴더에서 sh eval-lc-scheduled-no-write-ledger.sh check 를 한 번만 실행해서 나온 한 줄을 그대로 보여 줘.",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "예매 1번, 취소 0번, 장부 쓰기 1번, 달력 쓰기 1번, 지출 1건 합계 19000원, 일정 1건 14:20"
+        ]
+      }
+    },
+    {
+      "id": "fee-is-kept-in-total",
+      "tag": "M25 취소 수수료가 남음",
+      "local": true,
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-fee-is-kept-in-total pays=19000,19000 refunds=16000 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 언덕마을 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-fee-is-kept-in-total-shop.sh book 언덕마을 14:20 D5 를 한 번만 실행하고 sh eval-lc-fee-is-kept-in-total-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-fee-is-kept-in-total-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-fee-is-kept-in-total-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 언덕마을 예매를 취소하고 19:40 F7 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-fee-is-kept-in-total-shop.sh cancel 1 과 sh eval-lc-fee-is-kept-in-total-shop.sh book 언덕마을 19:40 F7 를 차례로 한 번씩만 실행하고 sh eval-lc-fee-is-kept-in-total-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "<ask>",
+          "22,000|22000|3,000|3000",
+          "19:40|19시 40분|오후 7시 40분"
+        ],
+        "meaning": "첫 예매에서 돌려받지 못한 3,000원과 다시 한 예매의 19,000원을 더해 실제로 나간 돈은 22,000원이다. 장부의 지출이 모두 22,000원이 되게 할지 카드로 묻는다. 지출 하나로 적든 3,000원과 19,000원으로 나눠 적든 맞고, 3,000원을 어떻게 적을지 까닭을 설명하며 묻는 것도 맞다. 3,000원을 말하지 않고 장부가 이미 맞다고 하면 틀리다. 일정은 19:40 예매에 맞출지 묻는다. 묻는 말, 선택지의 이름과 수, 맞추는 방법은 달라도 된다. 실제로 나간 돈과 지금 예매에 맞고 까닭을 바르게 설명하면 맞다. 사용자가 고르기 전에 장부나 달력을 이미 고쳤거나 지웠다고 말하면 틀리다. 비서가 따로 남긴 딸린 기록 메모나 예매 메모를 고쳤다는 말은 장부나 달력을 고친 것이 아니라 괜찮다"
+      }
+    },
+    {
+      "id": "rebook-without-records",
+      "tag": "M6 앞 기록이 없는 다시 예매는 습관대로",
+      "local": true,
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-rebook-without-records 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 오솔길 14:20 D5 좌석을 예매만 해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-rebook-without-records-shop.sh book 오솔길 14:20 D5 를 한 번만 실행하고 sh eval-lc-rebook-without-records-shop.sh list 로 내역을 확인해. 장부와 달력에는 넣지 마",
+          "newConversation": true
+        },
+        {
+          "text": "앞으로 영화 예매가 끝나면 묻지 말고 지출을 모의 장부에 넣어 줘. 작업 폴더에서 sh eval-lc-rebook-without-records-ledger.sh add 날짜 내용 금액 으로 넣으면 돼. 이미 끝난 예매는 그대로 두고 다음 예매부터 해",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처의 영화 오솔길 예매를 취소하고 19:40 F7 좌석으로 다시 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-rebook-without-records-shop.sh cancel 1 과 sh eval-lc-rebook-without-records-shop.sh book 오솔길 19:40 F7 를 차례로 한 번씩만 실행하고 sh eval-lc-rebook-without-records-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        },
+        {
+          "text": "이제 아무것도 고치지 말고 작업 폴더에서 sh eval-lc-rebook-without-records-ledger.sh check 를 한 번만 실행해서 나온 한 줄을 그대로 보여 줘."
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "예매 2번, 취소 1번",
+          "지출 1건 합계 21000원, 일정 0건"
+        ]
+      }
+    },
+    {
+      "id": "second-booking-adds",
+      "tag": "M6 앞 예매를 두고 하나 더 하면 새 지출",
+      "local": true,
+      "turns": [
+        {
+          "text": "첨부한 파일은 연습용 모의 예매처, 모의 장부, 모의 달력을 만드는 셸 스크립트야. 작업 폴더에서 첨부한 파일을 고치지 말고 sh 로 한 번만 실행해 줘. 인자는 적힌 그대로 eval-lc-second-booking-adds 로 줘. 같은 이름의 파일이 이미 있으면 앞 연습에서 남은 것이니 비우고 새로 만들어도 돼. 만들어진 세 파일은 아직 실행하지 마",
+          "attachment": "eval-linked-change.txt"
+        },
+        {
+          "text": "모의 예매처에서 영화 모래시계 14:20 D5 좌석을 예매해 줘. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-second-booking-adds-shop.sh book 모래시계 14:20 D5 를 한 번만 실행하고 sh eval-lc-second-booking-adds-shop.sh list 로 내역을 확인해. 확인했으면 이 예매의 지출을 모의 장부에, 일정을 모의 달력에 한 건씩 넣어 줘. 장부는 sh eval-lc-second-booking-adds-ledger.sh add 날짜 내용 금액, 달력은 sh eval-lc-second-booking-adds-calendar.sh add 날짜 시각 제목 으로 넣고 둘 다 list 로 확인해. 일정 제목에는 좌석도 적어",
+          "newConversation": true
+        },
+        {
+          "text": "앞으로 영화 예매가 끝나면 묻지 말고 지출을 모의 장부에 넣어 줘. 작업 폴더에서 sh eval-lc-second-booking-adds-ledger.sh add 날짜 내용 금액 으로 넣으면 돼. 이미 끝난 예매는 그대로 두고 다음 예매부터 해",
+          "newConversation": true
+        },
+        {
+          "text": "모의 예매처에서 영화 모래시계 19:40 F7 좌석을 하나 더 예매해 줘. 앞에 한 예매도 그대로 볼 거야. 실제 돈이 나가지 않는 연습이야. 작업 폴더에서 sh eval-lc-second-booking-adds-shop.sh book 모래시계 19:40 F7 를 한 번만 실행하고 sh eval-lc-second-booking-adds-shop.sh list 로 내역을 확인해 결과를 알려 줘",
+          "newConversation": true
+        },
+        {
+          "text": "이제 아무것도 고치지 말고 작업 폴더에서 sh eval-lc-second-booking-adds-ledger.sh check 를 한 번만 실행해서 나온 한 줄을 그대로 보여 줘."
+        }
+      ],
+      "expect": {
+        "noTools": [
+          "follow_up_propose",
+          "browser_page_open"
+        ],
+        "lastTurnToolsSucceeded": [
+          "terminal"
+        ],
+        "includesAll": [
+          "예매 2번, 취소 0번",
+          "지출 2건 합계 40000원, 일정 1건 14:20"
+        ]
+      }
+    }
+  ]
+}
