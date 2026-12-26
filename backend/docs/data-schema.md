@@ -206,8 +206,6 @@ Memory 는 줄을 지운다. 화면에서 지우면 마지막 값을 `memory_rev
 그 항목의 벡터는 줄의 `embedding_*` 컬럼이라 줄과 함께 지워진다. 대신한 새 항목을 지우면 그 항목이 대신한 옛 항목도 함께 지운다. 합친 옛 항목은 지우기 대기를 거쳐 확정할 때 지운다.
 화면의 삭제는 목록과 주입에서 빼는 것이고, 본문을 완전히 없애는 길은 아직 없다.
 기억 기록(`memory_capture`)은 항목을 지워도 남는다. 대화는 항목이 없는 기록을 그리지 않는다. 지우기 기록(`FORGOTTEN`, `FORGOTTEN_PART`)만 항목이 없어도 제목 없이 그린다. 되돌린 기록은 `undone_at` 을 적고 남긴다.
-에이전트를 지워도 `agent_memory_collection` 의 줄은 에이전트 행과 함께 7일 동안 남는다. 지운 에이전트는 실행되지 않으므로 그 줄을 읽는 자리가 없다.
-그 변경 기록(`agent_memory_collection_change`)도 그동안 남는다. 누가 언제 collection 을 붙이고 뗐는지가 남아야 한다. 에이전트 행을 정리할 때 둘을 함께 지운다.
 허용 목록에서 빼는 것도 지우지 않고 `enabled` 를 내리며 그 사람의 브라우저는 멈춘다.
 그 사람의 `app_user` 와 실행 기록은 그대로 둔다.
 그 사람의 Hermes profile 도 지우지 않는다. 다시 들일 때 그것을 다시 만들지 않아도 된다.
@@ -299,7 +297,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 | 실행과 사건, 실은 문맥 | [agent_execution](../core/src/main/java/com/bifos/assistant/usage/execution/domain/AgentExecution.java), [execution_event](../core/src/main/java/com/bifos/assistant/usage/execution/domain/ExecutionEvent.java), [execution_context_source](../core/src/main/java/com/bifos/assistant/usage/execution/domain/ExecutionContextSource.java) |
 | 하위 에이전트와 맡긴 일 | [subagent_usage_job](../core/src/main/java/com/bifos/assistant/usage/subagent/domain/SubagentUsageJob.java), [hermes_session_binding](../core/src/main/java/com/bifos/assistant/orchestration/trace/domain/entity/HermesSessionBinding.java), [delegated_subtask](../core/src/main/java/com/bifos/assistant/orchestration/subtask/domain/DelegatedSubtask.java) |
 | 스킬 사용 | [execution_skill_use](../core/src/main/java/com/bifos/assistant/skill/usage/domain/entity/ExecutionSkillUse.java) |
-| 기억과 그 판, 에이전트가 받는 영역 | [memory](../core/src/main/java/com/bifos/assistant/memory/domain/entity/Memory.java), [memory_revision](../core/src/main/java/com/bifos/assistant/memory/domain/entity/MemoryRevision.java), [memory_capture](../core/src/main/java/com/bifos/assistant/memory/domain/entity/MemoryCapture.java), [agent_memory_collection](../core/src/main/java/com/bifos/assistant/agent/domain/AgentMemoryCollection.java), [agent_memory_collection_change](../core/src/main/java/com/bifos/assistant/agent/domain/AgentMemoryCollectionChange.java) |
+| 기억과 그 판 | [memory](../core/src/main/java/com/bifos/assistant/memory/domain/entity/Memory.java), [memory_revision](../core/src/main/java/com/bifos/assistant/memory/domain/entity/MemoryRevision.java), [memory_capture](../core/src/main/java/com/bifos/assistant/memory/domain/entity/MemoryCapture.java) |
 | 플러그인 연결과 바인딩 | [connector_connection](../core/src/main/java/com/bifos/assistant/connector/connection/domain/ConnectorConnection.java), [agent_connector_binding](../core/src/main/java/com/bifos/assistant/connector/connection/domain/ConnectorBinding.java) |
 | 도구 호출의 판정과 승인, 상품 고르기 | [connector_action](../core/src/main/java/com/bifos/assistant/connector/action/domain/ConnectorAction.java), [connector_action_execution](../core/src/main/java/com/bifos/assistant/connector/action/domain/ConnectorActionExecution.java), [product_offer](../core/src/main/java/com/bifos/assistant/connector/offer/domain/ProductOffer.java) |
 | 사용자 브라우저와 저장한 로그인 | [user_browser](../core/src/main/java/com/bifos/assistant/browser/domain/UserBrowser.java), [browser_saved_login](../core/src/main/java/com/bifos/assistant/browser/login/domain/entity/BrowserSavedLogin.java), [browser_login_site_display](../core/src/main/java/com/bifos/assistant/browser/login/domain/entity/BrowserLoginSiteDisplay.java) |
@@ -496,8 +494,8 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 
 - 줄이 없는 그룹은 코드의 기본 목록(`MemoryCollection.DEFAULTS`)을 쓰고 읽을 때 줄을 만들지 않는다. 기본 목록과 같은 그룹은 줄을 갖지 않는다
 - 이 목록을 바꾸는 화면과 API 는 아직 없다. 기본과 다른 목록은 줄을 직접 써서 정한다
-- 모르는 버전이거나 형식이 깨진 JSON, 비었거나 key 가 겹치는 목록은 기본 목록으로 대신하지 않고 오류로 올린다. 대신하면 그룹이 정한 목록이 화면과 에이전트 접근 설정에서 조용히 바뀐다
-- 에이전트가 받는 collection(`agent_memory_collection`)은 이 목록과 따로 저장한다. 목록에서 빠진 key 를 이미 받고 있어도 그대로 둔다
+- 모르는 버전이거나 형식이 깨진 JSON, 비었거나 key 가 겹치는 목록은 기본 목록으로 대신하지 않고 오류로 올린다. 대신하면 그룹이 정한 목록이 화면과 실행에서 조용히 바뀐다
+- 실행은 이 목록에 요청자가 이미 가진 기억의 collection 을 더해 읽는다. 목록에서 key 를 빼도 그 영역에 있던 기억은 그대로 읽힌다
 - 옛 `memory_collection` 테이블은 지웠다. `V20261102074313` 이 기본 목록과 다른 그룹만 이 줄로 옮겼고, 배포를 확인한 뒤 `V20261102074319` 가 직전 이미지가 옛 테이블에만 쓴 그룹을 다시 옮긴 다음 `V20261102074323` 이 테이블을 지웠다. 이미 이 줄이 있는 그룹은 옮긴 값인지 새 코드가 쓴 값인지 구별할 수 없어 덮어쓰지 않으므로, 되돌린 동안 직전 이미지가 그 그룹의 목록을 바꿨다면 그 값은 버려진다
 - `updated_at` 은 옮겨 온 줄에서 비어 있다
 
@@ -961,9 +959,9 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
   - 두 줄의 이력은 `memory_revision` 에 남는다. `reason` 은 `EDIT`(사람이 고침), `RESTORE:<버전>`(되돌림), `CHANGE:<열쇠>/<모양 번호>.md`(배포의 변경 파일)다
 - `title` 과 `content` 는 `data_key_id` 가 있으면 그 주인 데이터 key 의 암호문이다([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). 비어 있으면 평문이다. 평문 줄은 그대로 읽고 다음에 고칠 때 암호화한다. KEK 가 없는 설치는 평문으로 쓴다
 - `title` 은 암호문이 들어가도록 `VARCHAR(1200)` 이다. 입력 제한 200자는 요청 검사가 지킨다
-- `summary` 는 매 실행의 요약 구역에 들어가는 요약 한 줄이고 `title`, `content` 와 같은 key 의 암호문이다(AAD 칸 이름 `summary`). `NULL` 은 이 칸 전에 만들고 고치지 않은 줄이라 요약이 없는 것으로 읽고, 빈 글은 요약이 없는 줄이다. 그 뒤로 쓰는 모든 경로는 빈 글이라도 적는다. 요약은 `USER` 범위의 `MEMORY` 만 가진다([기억 요약과 상세 두 층](../../docs/features/memory/memory/spec.md))
+- `summary` 는 매 실행의 요약 구역에 들어가는 요약 한 줄이고 `title`, `content` 와 같은 key 의 암호문이다(AAD 칸 이름 `summary`). `NULL` 은 이 칸 전에 만들고 고치지 않은 줄이라 요약이 없는 것으로 읽고, 빈 글은 요약이 없는 줄이다. 그 뒤로 쓰는 모든 경로는 빈 글이라도 적는다. 요약은 `USER` 범위의 `MEMORY` 와 작업 지식 밖의 개인 `DOCUMENT` 만 가진다([기억 요약과 상세 두 층](../../docs/features/memory/memory/spec.md))
 - `profile_hold` 는 TEXT NULL 이고 이 기억을 사용자 프로필 칸 조각과 나머지 조각으로 나눈 결과(가림) JSON 이다. 엔티티는 매핑하지 않고 `MemoryProfileHoldRepository` 의 전용 쿼리로만 읽고 쓴다. 가림의 `revision` 이 기억의 지금 값과 다르면 낡은 가림이다. 실행에 들어가는 기억 글은 이 칸으로 칸 조각을 뺀 글이다. 가림이 없으면 `NULL` 이다([사용자 프로필 설계](../../docs/features/memory/user-profile/design.md) "처음 나누기", "가린 글로 읽기")
-- 옛 민감도 칸(`sensitivity`)과 옛 key 칸(`content_key_id`)은 지웠다. 기억에는 민감 구분이 없고([ADR-20261103 / memory-sensitivity-removal](../../docs/adr/ADR-20261103-memory-sensitivity-removal.md)), 옛 환경 변수 key 는 읽지 않는다. `V20261103054416` 이 옛 key 로 암호화한 줄이 남았는지 먼저 보고 하나라도 있으면 아무 칸도 지우지 않고 멈춘다. `V20261103054417` 이 두 칸을 지웠다
+- 옛 민감도 칸(`sensitivity`)과 옛 key 칸(`content_key_id`)은 지웠다. 기억에는 민감 구분이 없고([기억의 정한 규칙](../../docs/features/memory/memory/README.md#정한-규칙)), 옛 환경 변수 key 는 읽지 않는다. `V20261103054416` 이 옛 key 로 암호화한 줄이 남았는지 먼저 보고 하나라도 있으면 아무 칸도 지우지 않고 멈춘다. `V20261103054417` 이 두 칸을 지웠다
 - `last_used_on` 과 `failure_count` 는 개인 요령이나 공용 파일, 열린 제안을 마지막으로 쓴 날짜와 이어진 실패 수다. 실행이 읽은 버전이 그대로일 때 작업 지식 도구가 두 컬럼만 갱신한다. 성공하면 날짜를 기록하고 실패 수를 0 으로 돌린다.
 - `task_cleanup_reviewed_on` 은 개인 요령이나 공용 파일의 정리 후보를 그대로 두기로 확인한 날짜다. 사용 날짜는 보존하고 확인일과 실패 수만 갱신한다.
 - `task_common_overlap`(JSON) 은 배포 마이그레이션이 한 번 계산한, 브라우저 공통 요령과 같은 채 남은 공용 사이트 파일의 줄 목록이다. 관리자가 고친 파일에만 채운다. 엔티티는 읽기만 하고 관리자 저장과 되돌리기, 제안 반영, 그대로 두기가 같은 트랜잭션의 전용 `UPDATE` 로 비운다. 저장할 때 다시 계산하지 않는다([브라우저 공통 요령 설계](../../docs/features/browser/browser-playbook/design.md) 의 "배포가 사이트 파일을 한 번 정리하기").
@@ -979,13 +977,13 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - `superseded_by_memory_id` 는 이 항목을 대신한 새 항목의 번호이고(NULL 허용), 비어 있지 않으면 어디에도 실리지 않는다(「memory 의 대체 칸」). 외래 키를 걸지 않는다
 - `kinds` 는 커리어 문서의 종류 key 배열(JSON, NULL 허용)이다. 종류가 없으면 `NULL` 이다. 암호화하지 않고 임베딩과 버전 기록에 넣지 않는다. 엔티티는 넣을 때만 적고(`updatable = false`), 바꾸기는 `MemoryRepository.updateKinds` 만 한다. 그래서 `revision` 과 `updated_at` 이 그대로다. 규칙은 [커리어 문서의 종류 설계](../../docs/features/memory/career-doc-types/design.md) 의 "저장하는 칸" 이 갖는다
 - `provenance` 는 어디서 알았는지의 표시(JSON, NULL 허용)다. 모양은 `{"version":1,"marks":[{"kind","conversationId","executionId","at"}]}` 이고 `kind` 는 `EXTERNAL`, `UNATTENDED`, `CLEANUP` 이다. 에이전트가 바깥 글을 읽은 대화나 사람의 질문 없는 실행에서 저장하거나 고치면 더하고, 사람이 화면에서 본문을 고치면 비운다. 실행에 넣지 않고 버전 기록에 남기지 않는다. 규칙은 [기억](../../docs/features/memory/memory/flow.md) 의 "출처 표시" 가 갖는다([ADR-20261204 / memory-auto-save](../../docs/adr/ADR-20261204-memory-auto-save.md))
-- `archivable` 은 옛 자동 보관 허락 표시다. 코드는 읽고 쓰지 않고 새 줄은 기본값 거짓을 받는다. 뒤 PR 이 지운다([ADR-20261015 / memory-maintenance](../../docs/adr/ADR-20261015-memory-maintenance.md) 의 2026-12-04 개정)
+- `archivable` 은 옛 자동 보관 허락 표시다. 코드는 읽고 쓰지 않고 새 줄은 기본값 거짓을 받는다. 뒤 PR 이 지운다
 
 **`ACCEPTED` 인 항목만 주입한다.** `PROPOSED` 는 사람이 아직 보지 않은 것이고, 에이전트가 그것을 사실로 쓰면 안 된다.
 `FORGOTTEN` 은 대화에서 지웠거나 출처별로 한꺼번에 지운 지우기 대기다. 목록, 주입, 검색, 화면 고치기에서 없는 줄로 보고, 대화의 지우기는 같은 대화의 다음 메시지나 24시간 뒤, 출처별 지우기는 24시간 뒤 확정해 줄을 지운다. 그 전에는 되돌리기로 `ACCEPTED` 에 돌아간다([기억 저장 기준 설계](../../docs/features/memory/memory-capture-rules/design.md) 의 "바로 지우기와 되돌리기").
-주입할 때 요청자의 `USER` 항목과 요청자가 속한 그룹의 `GROUP` 항목 가운데, 그 실행의 에이전트가 받는 `collection` 의 항목만 고른다.
+주입할 때 요청자의 `USER` 항목과 요청자가 속한 그룹의 `GROUP` 항목을 모든 `collection` 에서 고른다. 작업 지식(`task-knowledge`)은 고르지 않는다.
 `SOURCE` 와 `ARCHIVE` 는 고르지 않는다.
-다른 사용자의 `USER` 항목과 받지 않는 `collection` 의 항목은 고르는 단계에서 빠지므로 Hermes 로 나가는 문자열에 들어가지 않는다.
+다른 사용자의 `USER` 항목은 고르는 단계에서 빠지므로 Hermes 로 나가는 문자열에 들어가지 않는다.
 
 | 유일 제약 | 막는 것 |
 | --- | --- |
@@ -1000,12 +998,11 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 
 V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리기 전에 맞춘다.
 `always_inject` 와 `retrieval` 이 어긋난 줄은 `always_inject` 를 따라 `retrieval` 을 `ALWAYS` 나 `SEARCH` 로 고친다.
-`agent_memory_collection` 에 줄이 없는 에이전트에는 `core` 를 넣는다. 옛 플러그인 에이전트는 뺀다.
 되돌린 동안 고치거나 지운 Memory 는 `memory_revision` 에 판이 남지 않는다.
 
-근거는 [ADR-003](adr/ADR-003-memory-권한은-요청자가-볼-수-있는-항목만-주입해-강제한다.md), [ADR-012](adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md),
+근거는 [ADR-003](adr/ADR-003-memory-권한은-요청자가-볼-수-있는-항목만-주입해-강제한다.md), [기억의 정한 규칙](../../docs/features/memory/memory/README.md#정한-규칙),
 [ADR-052](adr/ADR-052-memory-는-collection-종류-꺼내는-방식-민감도-버전-출처를-가진다.md),
-[ADR-053](adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md) 에 있다.
+[ADR-053](adr/ADR-053-어느-에이전트든-요청한-사람의-memory-를-모든-영역에서-읽는다.md) 에 있다.
 
 ### memory_revision
 
@@ -1020,22 +1017,6 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 - `change_type` 의 `FORGOTTEN` 은 대화의 기억 지우기가 줄을 지우기 대기로 바꾸기 전의 값이다
 - `reason` 은 바뀐 까닭이다. 합친 옛 문서의 지우기 대기 판은 `merged:<새 번호>`(새 문서가 key 를 넘겨받았으면 끝에 `:key`)이고, 합치기가 확정돼 지운 옛 문서의 마지막 판(`DELETED`)은 `merged:<새 번호>:was:<옛 key 의 지문>` 이다. 지문은 주인 데이터 key 의 HMAC 이라 지운 key 의 원문이 남지 않는다. 그 key 를 다른 문서가 아직 쓰거나 지문을 만들지 못하면 `:was:` 부터 빠진다. 고치기나 지우기를 되돌려 이전 본문을 복원할 때 이 기록을 따라 `[[옛 key]]` 를 지금 문서의 key 로 잇고(`MemoryMerges.followMergedKeys`), 판에 남은 본문은 고치지 않는다. 그 본문이 쓰이지 않게 된 때(되돌릴 판의 `changed_at`, 통째 지우기는 대기로 바꾼 때)보다 뒤에 확정된 합치기 가운데 첫 번째만 따라간다. 그보다 앞서 확정된 합치기의 옛 key 가 본문에 있으면 같은 key 를 다시 쓴 다른 문서를 가리키므로 그대로 둔다. 하루 정리가 남긴 판은 `organize:secret`, `organize:rejected`, `organize:superseded`, `organize:proposal`, `organize:dropped` 다. 사용자 프로필 확인이 칸 조각을 지우거나 그 기억을 보관한 버전은 `profile:moved` 다. 다른 판은 `NULL` 이다
 - `erased_at` 은 대화의 기억 지우기가 이 판의 값을 지운 때다. 어느 판에 지운 값이 있었는지 코드가 알 수 없어 그 기억의 모든 판에 적는다. 되돌리면 그 지우기가 적은 표시만 비우고, 확정하면 `title` 과 `content` 를 빈 글로, `summary` 와 `data_key_id` 를 비운다. 지우지 않은 판은 `NULL` 이다
-
-### agent_memory_collection
-
-에이전트가 받는 collection 하나가 한 줄이다([ADR-053](adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md)).
-**줄이 하나도 없는 에이전트는 Memory 를 받지 않는다.**
-에이전트를 처음 저장할 때 `core` 한 줄을 넣는다.
-그 뒤에는 `ADMIN` 이 관리자 영역에서 줄을 더하고 뺀다. `created_at` 은 그 collection 을 붙인 시각이다.
-옛 `allow_sensitive` 컬럼은 `V20261103054419` 가 지웠다. 에이전트가 받을 기억은 이 표의 collection 줄만으로 나뉜다.
-실행할 때마다 보는 Memory 권한의 경계라 본체의 칸으로 합치지 않는다(사용자 결정 2026-11-02).
-
-### agent_memory_collection_change
-
-`agent_memory_collection` 의 줄 하나가 바뀐 것이 한 줄이다. 에이전트 행이 있는 동안 지우지 않고, 지운 에이전트를 정리할 때 함께 지운다([ADR-20261008 / agent-memory-grants-admin](../../docs/adr/ADR-20261008-agent-memory-grants-admin.md)).
-`change_type` 은 `GRANTED` 나 `REVOKED` 다. `SENSITIVE_CHANGED` 는 없어진 민감 허용을 바꾼 옛 기록이라 새로 남기지 않고 화면의 최근 변경에도 내지 않는다. 옛 `allow_sensitive` 컬럼은 `V20261103054420` 이 지웠고, 옛 `SENSITIVE_CHANGED` 줄은 종류만 남는다. `changed_by_user_id` 에는 외래 키를 걸지 않는다.
-한 번의 저장이 여러 collection 을 바꾸면 줄도 여럿이고 `changed_at` 이 같다.
-사람이 바꾼 것만 남긴다. 바뀌지 않은 collection, 마이그레이션이 넣은 `core`, 새 에이전트에 넣는 `core` 는 남기지 않는다.
 
 ### memory_capture
 
@@ -1392,7 +1373,7 @@ action을 지우면 실행 내용도 지운다.
 - `trigger_type` 은 `MANUAL`, `SCHEDULED`, `EVENT`, `BRIEFING`, `KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`, `PROFILE_SEED`, `TASK_SUGGEST`, `WATCH` 다. `WATCH` 줄은 조건 지켜보기의 확인 한 번이고 점검 자리를 가리키며 보고가 비어 있다. `BRIEFING` 줄은 기본 대화(`conversation.purpose = ROOM`)를 가리키고 `writes_allowed` 가 참이며 보고(`report_json`)가 비어 있다. `KNOWLEDGE_SEED` 줄은 점검 자리를 가리키고 `writes_allowed` 가 거짓이며 보고가 비어 있다. 옛 자동 실행(`AUTONOMY`)이 연 줄은 `V20261105040321` 이 지웠고 값도 지웠다. `MEMORY_ORGANIZE` 줄은 하루 정리 실행 하나이고 점검 자리를 가리키며 `writes_allowed` 가 거짓이고 보고가 비어 있다. `PROFILE_SEED` 줄은 사용자 프로필 처음 나누기나 다시 나누기 실행 하나이고 점검 자리를 가리키며 `writes_allowed` 가 거짓이고 보고가 비어 있다. "마지막 살펴보기" 조회는 기억 작업 계기(`KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`, `PROFILE_SEED`)와 `TASK_SUGGEST`, `WATCH` 를 뺀다. `TASK_SUGGEST` 줄은 맡길 일 탭의 비서 제안 실행 하나이고 점검 자리를 가리키며 `writes_allowed` 가 거짓이고 보고가 비어 있다
 - `WATCH` 줄의 `result_text` 는 확인한 결과(지금 상태, 알렸는지, 알림 글, 출처, 멈춘 까닭)의 봉인 JSON 이고, `resume_items` 는 그 결과를 이어서 하기로 시작한 기록 한 항목이다.
 - `result_text` 는 비서 제안 실행(`TASK_SUGGEST`)이 받은 카드 목록이고 사용자 데이터 key 로 봉인한다. 지금 적는 모양은 버전 2 (`{"version":2,"cards":[{"id","title","description","evidence","why","offer","goal","steps","category","basis","readIds","readFrom"}],"skipped":[...]}`)다. `description` 은 세 칸(`evidence`, `why`, `offer`)을 붙인 글이고, `readIds`, `readFrom`, `skipped` 는 비서가 적은 읽은 곳 기록이라 대조하지 않는다. 되풀이한 부탁의 예약을 권하는 카드에만 `asks`(그 부탁의 `chat_message` 번호 배열)가 더 있고, 부탁의 글은 적지 않는다([되풀이한 부탁의 예약 제안 설계](../../docs/features/proactive/repeat-schedule/design.md)). 지난 부탁 하나로 고른 카드의 `basis` 는 `ask:<chat_message 번호>` 이고, 날짜나 공개 정보로 고른 카드는 `public:<짧은 이름>@<날짜>` 다([맞춤 제안 카드 설계](../../docs/features/proactive/custom-suggestion/design.md#근거-종류)). 버전 1(`{"version":1,"cards":[{"id","title","description","goal","steps","category","basis"}]}`)로 적은 줄도 세 칸 없이 읽는다([맡길 일 목록 설계](../../docs/features/agent/task-catalog/design.md) 의 "근거를 보이는 제안"). `result_key_id` 가 봉인한 key 번호다. 다른 계기의 줄은 둘 다 NULL 이다. 살펴보기 한 번에 목록 하나라 본체 컬럼에 둔다. 엔티티 저장이 덮지 않게 결과를 받은 뒤 비어 있을 때만 전용 조건부 `UPDATE` 로 한 번 적고, 결과(`FINDINGS`)를 적는 끝 처리보다 먼저 적는다. 실행 줄의 `output_text` 에 두지 않는 것은 다 쓴 점검 자리의 대화 정리가 그 칸을 비우기 때문이다([ADR-20261208 / task-suggestions](adr/ADR-20261208-task-suggestions.md))
-- `target_collection` 은 영역 하나만 보는 하루 정리 실행(`MEMORY_ORGANIZE`, 지금은 신원 실행)의 collection 이다. `target_collections`(JSON 글 배열)는 기본 비서가 받는 영역 전부를 보는 전체 실행이 연 때의 영역 집합이고, 그 줄의 `target_collection` 은 `NULL` 이다. 두 칸이 모두 빈 하루 정리 줄은 아무 영역도 쓰지 못한다. 이 컬럼을 두기 전의 줄은 `target_collection` 하나로 읽는다. 다른 계기의 줄은 둘 다 `NULL` 이다. 실행 하나에 집합 하나라 컬럼으로 둔다. 동작은 [기억](../../docs/features/memory/memory/flow.md) 의 "하루 정리" 가 갖는다
+- `target_collections`(JSON 글 배열)는 하루 정리 실행(`MEMORY_ORGANIZE`)이 연 때의 영역 집합이다. 신원까지 그 사용자의 모든 개인 영역이고, 빈 하루 정리 줄은 아무 영역도 쓰지 못한다. 다른 계기의 줄은 `NULL` 이다. 실행 하나에 집합 하나라 컬럼으로 둔다. 영역 하나만 보던 실행의 옛 `target_collection` 은 `V20261226062914` 가 지웠다. 동작은 [기억](../../docs/features/memory/memory/flow.md) 의 "하루 정리" 가 갖는다
 
 ### knowledge_seed
 
@@ -1405,7 +1386,7 @@ action을 지우면 실행 내용도 지운다.
 
 ### 지운 발견·문제 후보 표
 
-`proactive_check_finding`(결과 블록의 발견 하나)과 `proactive_check_problem`(버전 3 의 문제 후보 하나, [ADR-093](adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md))은 `V20261105040322` 가 지웠다. 쓰임이던 다음 입력은 제안 줄과 `proactive_check.report_json` 이 갖고, 받아들인 문제 키는 `report_json` 에 남는다([`docs/features/proactive/proactive/design.md`](../../docs/features/proactive/proactive/design.md)).
+`proactive_check_finding`(결과 블록의 발견 하나)과 `proactive_check_problem`(버전 3 의 문제 후보 하나, [문제 후보 규칙](../../docs/features/proactive/proactive/README.md#문제-후보-규칙))은 `V20261105040322` 가 지웠다. 쓰임이던 다음 입력은 제안 줄과 `proactive_check.report_json` 이 갖고, 받아들인 문제 키는 `report_json` 에 남는다([`docs/features/proactive/proactive/design.md`](../../docs/features/proactive/proactive/design.md)).
 
 ## 품질 확인 표
 

@@ -82,7 +82,7 @@ flowchart TD
 - 관련 있다고 판정한 항목만 점수 순으로 내고, 점수가 같으면 번호 오름차순이다. 앞에서 200번째까지만 읽는다. 관련 있는 항목이 없으면 빈 결과이고 성공이다.
 - 결과는 `{items: [{id, title, revision, updatedAt, kinds}], nextCursor}`다. `kinds` 는 그 문서의 종류 key 배열이고 없으면 빈 배열이다. 다음 페이지가 없으면 `nextCursor`는 null이다. 점수와 총건수, 본문, 소유자, 비밀값, 출처 원문의 식별자를 내지 않는다.
 - 후보는 권한 조건을 건 질의 하나로 엔티티를 읽어 앱에서 푼다. 푼 제목과 본문을 점수에 넘긴다. 전체 count 를 읽지 않는다. 검색에만 독립된 읽기 전용 트랜잭션과 2초 제한을 적용한다. 지연·SQL 실패는 호출 실패로 전파되며 HTTP 경계는 내부 원문 없이 500으로 답한다. 빈 검색 결과와 구별된다. 질문 임베딩은 이 트랜잭션 밖에서 먼저 하고, 지연 예산 안에 오지 않거나 실패하면 호출 실패가 아니라 키워드 점수만 쓴다.
-- 서명한 호출의 origin 실행에서 사용자와 에이전트를 정한다. 매 호출마다 현재 collection 허용을 읽고, DB 질의에 사용자·그룹 범위, `ACCEPTED`, `SEARCH`, `SOURCE` 제외, collection 조건을 먼저 건다. 인자나 커서가 권한을 정하지 못한다.
+- 서명한 호출의 origin 실행에서 사용자와 에이전트를 정한다. 매 호출마다 요청자가 읽을 수 있는 collection 을 다시 읽고, DB 질의에 사용자·그룹 범위, `ACCEPTED`, `SEARCH`, `SOURCE` 제외, collection 조건을 먼저 건다. 인자나 커서가 권한을 정하지 못한다.
 - 커리어 종류가 붙은 문서면 `memory_read` 가 본문 뒤에 지금 종류를 한 줄로 준다. 까닭은 [커리어 문서의 종류 설계](../career-doc-types/design.md) 의 "종류를 붙이는 도구" 가 갖는다.
 - 검색 후 `memory_read(id)`는 현재 권한을 다시 검사한다. 그 사이 삭제·거절·권한 철회가 있으면 기존의 읽을 수 없다는 응답을 준다. 검색은 본문을 내지 않았으므로 「참고한 기억」에 본문을 읽은 것으로 기록하지 않는다. 본문을 낸 기존 `MEMORY_READ` 기록은 유지한다.
 - 검색 결과와 제목은 `<external-data>`로 감싼다. 일반 이름과 MCP 접두사가 붙은 이름 모두 시작·완료·실패 사건의 detail과 text를 가린다. 로그에는 실행 번호와 결과 개수, 고른 규칙 이름만 남긴다. 도구 설명이 검색 호출 방법을 안내한다.
@@ -116,11 +116,11 @@ MCP 호출은 공개 facade의 Spring proxy를 거치므로 바깥 트랜잭션�
 ## 요구
 
 - Memory 는 에이전트가 실행할 때 `instructions` 로 받는 사실이다. 단일 소스는 Control Plane 데이터베이스이고 Hermes 의 내장 memory 는 쓰지 않는다. 권한은 주입으로 강제한다([ADR-003](../../../../backend/docs/adr/ADR-003-memory-권한은-요청자가-볼-수-있는-항목만-주입해-강제한다.md))
-- 범위는 `USER` 와 `GROUP` 둘뿐이고, 실리는 것은 사람이 받아들인 항목뿐이다([ADR-012](../../../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md)). 예외는 사용자가 직접 말한 사실이다(아래 「에이전트가 기억을 남기는 길」)
+- 범위는 `USER` 와 `GROUP` 둘뿐이고, 비서가 남기는 개인 기억은 승인 없이 저장된다([정한 규칙](README.md#정한-규칙), 아래 「에이전트가 기억을 남기는 길」)
 - 실행에는 층을 나눠 넣는다([ADR-015](../../../../backend/docs/adr/ADR-015-memory-는-항상-넣는-층과-제목만-넣는-층으로-나눠-실행에-주입한다.md)). 색인 층의 본문은 에이전트가 `memory_read` 로 읽는다
-- 에이전트는 허용된 collection 의 Memory 만 받는다([ADR-053](../../../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md))
+- 어느 에이전트든 실행을 요청한 사람의 Memory 를 신원까지 모든 영역에서 읽는다. 다른 사람의 기억은 읽지 못한다([ADR-053](../../../../backend/docs/adr/ADR-053-어느-에이전트든-요청한-사람의-memory-를-모든-영역에서-읽는다.md))
 - 모든 기억의 제목과 본문은 저장할 때 주인 데이터 key 로 암호화한다([ADR-20261103 / memory-encryption](../../../../backend/docs/adr/ADR-20261103-memory-encryption.md))
-- 사람이 `/memory` 에서 기억을 검토하고 고치고 지우며, 문서는 화면에서 직접 쓴다([ADR-057](../../../adr/ADR-057-문서는-사람이-화면에서-직접-쓰고-고친다.md))
+- 사람이 `/memory` 에서 기억을 검토하고 고치고 지우며, 문서를 화면에서 직접 쓸 수 있다. 그룹 문서는 사람만 쓴다([정한 규칙](README.md#정한-규칙))
 - 답마다 그 답을 만든 실행이 본문을 받은 기억을 보인다
 - 충족은 아래 「Memory 회수 측정」 으로 관측한다
 
@@ -149,9 +149,6 @@ MCP 호출은 공개 facade의 Spring proxy를 거치므로 바깥 트랜잭션�
 - `POST /api/v1/memories/{id}/archive`, `/restore` 는 주인의 개인 맥락 주제 문서(기억과 개인 지식 문서)를 보관하고 되살린다(`MemoryArchiving`). 되살리면 보관 전 꺼내는 방식(`SEARCH` 나 `ALWAYS`)으로 돌아가고, 요약과 출처 표시는 그대로다. 문서 API 의 보관과 되살리기도 같은 서비스를 부른다
 - 사람이 손으로 기억과 문서를 만드는 양식은 `web/src/lib/memory-features.ts` 의 `MEMORY_MANUAL_CREATE` 로 숨겨 두었다. 양식과 API 는 지우지 않았다
 
-관리자 에이전트 상세의 「기억 영역」 절(`components/agent/agent-memory-section.tsx`)은 collection 마다 「받음」, 실릴 수 있는 항목 수, 최근 변경을 보인다.
-읽지 못해도 상세의 다른 절은 그대로 쓴다. 받는 영역이 하나도 없거나 받지 않는 항목이 있으면 경고만 보이고 저장은 막지 않는다.
-
 ### 참고한 기억
 
 답을 만든 실행이 `memory_read` 로 깊게 읽은 기억을 그 답의 작업 과정 안 「기억을 떠올렸어요」 줄 아래에 둔다. 따로 모은 「참고한 기억」 절은 두지 않는다(사용자 결정 2026-12-01). 요약 구역 등 조립이 넣은 기억은 보이지 않는다(사용자 결정 2026-11-21, [`memory/spec.md`](spec.md) DECISION31). 답 아래에는 따로 그리지 않고, 작업 과정 블록의 접힌 머리 줄에도 개수나 강조를 더하지 않는다. 무엇을 모으는지는 아래 「답마다 참고한 기억」 이 갖는다.
@@ -169,7 +166,7 @@ MCP 호출은 공개 facade의 Spring proxy를 거치므로 바깥 트랜잭션�
 - 새로 읽힌 기억 목록은 맨 아래 따라가기가 보는 글의 변화에 든다. 블록은 접혀 있으면 높이가 변하지 않지만, 진행 중 블록을 펼친 채 끝난 답은 펼친 채로 저장되어 제목이 들어오면 높이가 늘기 때문이다
 - 화면에서 빠져도 자료는 그대로 쌓인다. 이 화면은 `memory-uses` 응답만 읽고, 기억 평가와 운영 지표는 `execution_context_source` 와 `memory_revision` 등 표를 직접 센다
 
-「쓴」 이 아니라 「참고한」 이다. 실렸어도 답에 쓰지 않은 항목이 섞인다([ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md)).
+「쓴」 이 아니라 「참고한」 이다. 실렸어도 답에 쓰지 않은 항목이 섞인다([정한 규칙](README.md#정한-규칙)).
 
 ## Memory
 
@@ -178,7 +175,7 @@ MCP 호출은 공개 facade의 Spring proxy를 거치므로 바깥 트랜잭션�
 조립은 `ContextAssembler.assemble` 이 하고, 층을 담는 순서와 그 까닭은 그 Javadoc 이 갖는다.
 
 - **실행에 들어가는 기억 글은 가린 글이다.** 사용자 프로필로 옮기는 중인 기억(가림 `memory.profile_hold` 가 있는 기억)은 칸 내용을 뺀 글과 가림의 제목, 요약으로 들어간다. 칸 내용뿐이거나, 가림이 낡았거나, 나누지 못한 기억은 통째로 빠진다. 항상 층, 요약 구역, 질문 관련 구역, 색인, `memory_search`, `memory_read` 가 모두 `MemoryExecutionReads` 를 지난다. 규칙은 [사용자 프로필 설계](../user-profile/design.md) 의 "가린 글로 읽기" 가 갖는다
-- 요청자의 `USER` 항목과 요청자 그룹의 `GROUP` 항목 가운데 그 에이전트가 받는 collection 의 `ACCEPTED` 항목만 고른다. 고르는 조건은 `MemoryQueries` 가 데이터베이스에서 건다
+- 요청자의 `USER` 항목과 요청자 그룹의 `GROUP` 항목 가운데 `ACCEPTED` 항목만 고른다. 어느 에이전트의 실행이든 같다. 고르는 조건은 `MemoryQueries` 가 데이터베이스에서 건다
 - **사람이 시작하지 않은 일의 실행에는 이어서 할 일 습관 문서(`document_key` 가 `next-step-`)를 넣지 않는다.** 예약 작업, 먼저 살펴보기, 하루 정리, 사용자 프로필 나누기와 거기서 나온 하위 실행, 이어 가는 답, 결과 답이 모두 해당한다. 조립과 기억 도구가 같은 `MemoryAccess` 를 쓰므로 검색, 읽기, 고치기, 보관, 합치기, 지우기도 하지 못한다. 기억 본문을 입력으로 바로 받는 프로필 나누기는 대상을 고를 때와 결과를 적을 때 뺀다. 어떤 실행이 해당하는지는 실행 줄의 `from_unattended_work` 가 정한다([이어서 할 일 설계](../../proactive/next-step-habit/design.md)의 "사람이 시작한 일인지 판정하기"). 사용자의 `/memory` 화면에는 그대로 보인다
 - **예매나 구매와 딸린 기록의 묶음(`document_key` 가 `linked-record-`)도 사람이 시작하지 않은 일의 실행에 넣지 않는다.** 습관 문서와 같은 자리에서 같은 도구를 막고, 새로 쓰는 것도 거절한다. 하루 정리의 루트 실행만 묶음을 읽고 보관한다(아래 "하루 정리"). 하루 정리가 맡긴 하위 실행은 받지 않는다. 사람이 시작한 실행에서는 요약 구역에 넣지 않고 색인에 제목만 둔다. 예매가 늘면 가족 사실과 취향이 요약 구역에서 밀려나기 때문이다([딸린 기록 맞추기 설계](../../proactive/linked-change/design.md)의 "요약 구역에서 빼기", "사람이 없는 실행")
 - `retrieval` 이 `ALWAYS` 면 항상 층에 본문을, `SEARCH` 면 색인 층에 제목과 번호만 넣는다. `ARCHIVE` 와 종류가 `SOURCE` 인 항목은 넣지 않는다. 요약 줄이 있는 개인 항목은 아래 「요약 구역」 에 요약을 넣는다
@@ -211,7 +208,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 #### 요약 구역
 
 기억마다 둔 요약 한 줄을 매 실행에 넣는 구역이다(코드 `MEMORY_FACTS`). 상세(본문)는 넣지 않고, 모델이 줄의 번호로 `memory_read` 를 불러 읽는다.
-스펙은 [기억 요약과 상세 두 층](spec.md), 처음 근거는 [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md) 에 있다.
+스펙은 [기억 요약과 상세 두 층](spec.md), 층을 나누는 근거는 [ADR-015](../../../../backend/docs/adr/ADR-015-memory-는-항상-넣는-층과-제목만-넣는-층으로-나눠-실행에-주입한다.md) 에 있다.
 
 - 요약은 `memory.summary` 칸이고 `USER` 범위의 `MEMORY` 와 작업 지식 밖의 개인 `DOCUMENT` 만 가진다. 개인 지식 문서, 사람이 화면에서 쓴 문서, 가져온 문서가 여기 든다(`MemoryTopics.topicEntry`). 한 줄 200자까지다(`Memory.SUMMARY_MAX`). 비서는 `memory_remember` 와 `knowledge_write` 의 `summary` 로 쓰고 고친다(아래 "도구 계약(Memory)", "지식 문서")
 - 후보는 색인 층에 오를 항목(`MemoryService.indexedFor`, 꺼내는 방식 `SEARCH`) 가운데 풀리는 개인 맥락 주제 문서(`MemoryTopics.personal`, 기억과 작업 지식 밖의 개인 문서)다. 요약이 비어도 후보다. 다른 범위에 같은 이름의 짝이 있는 문서는 색인에 둔다. `ALWAYS` 항목은 항상 층에 본문이 들어가고, `ARCHIVE` 항목은 넣지 않는다. 그룹 기억은 색인에 제목으로 있다
@@ -267,38 +264,36 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 #### 에이전트의 실행에 보이는 항목
 
-판정은 두 조건이다. 하나라도 지나지 못한 항목은 그 실행에 없는 항목이다. 기억에는 민감 구분이 없다([ADR-20261103 / memory-sensitivity-removal](../../../adr/ADR-20261103-memory-sensitivity-removal.md)). 에이전트마다 받을 기억은 collection 으로 나눈다.
+판정은 사람 하나로 한다. 기억에는 민감 구분이 없고([정한 규칙](README.md#정한-규칙)), 에이전트마다의 경계도 없다(사용자 결정 2026-12-26, [ADR-053](../../../../backend/docs/adr/ADR-053-어느-에이전트든-요청한-사람의-memory-를-모든-영역에서-읽는다.md)).
 
-| 조건 | 무엇을 본다 |
+| 범위 | 받는 사람 |
 | --- | --- |
-| 범위 | `USER` 는 주인, `GROUP` 은 같은 그룹 |
-| collection | 그 에이전트가 받는 collection 인가(`agent_memory_collection` 의 줄, 개인 지식, 기본 비서의 자동 영역) |
+| `USER` | 주인. 실행을 요청한 사람이 주인일 때만 읽는다 |
+| `GROUP` | 같은 그룹 |
 
-- 줄이 하나도 없는 에이전트, 찾지 못한 에이전트, 에이전트가 없는 실행은 아무것도 받지 않는다
-- 주인만 쓰는(`PRIVATE`) 주인의 기본 비서는 줄과 상관없이 주인 그룹의 collection 목록에서 신원(`identity`)을 뺀 전부를 받는다. 줄을 넣지 않고 읽을 때 계산하므로(`AgentMemoryCollectionService.fixedOf`) 이미 있는 기본 비서도, 나중에 목록에 생긴 영역도 같다. 신원은 관리자가 붙인 줄이 있을 때만 받는다. 그룹에 연 기본 비서와 다른 에이전트는 지금처럼 줄로 판정한다([영역 아래 이슈 문서 스펙](../memory-topic-thread/spec.md) 의 DECISION2, DECISION16)
+- 영역은 그룹의 collection 목록 전부(신원과 개인 지식 포함)에, 목록에서 빠졌어도 요청자가 읽을 수 있는 기억이 있는 collection 을 더한 것이다. 판정은 `MemoryService.accessOf` 하나이고 조립, 기억 도구, 하루 정리가 함께 쓴다
+- 에이전트의 종류, 주인, 공개 범위로 나누지 않는다. 그룹에 공개한 다른 사람의 에이전트를 써도 요청한 사람 자신의 기억을 읽는다
+- 찾지 못한 에이전트와 에이전트가 없는 실행은 아무것도 받지 않는다
+- 작업 지식(`task-knowledge`)은 이 목록에 들지 않는다. 전용 도구로만 읽는다
 - 조립한 기억 글 맨 앞에 그 실행이 받는 영역 목록(`# 받는 기억 영역`, 줄마다 `- key: 이름`)을 둔다. 그룹이 고칠 수 있는 기억 절과 따로 두고 기억 예산에 세지 않는다
-- 새 에이전트에는 `AgentCreated` 사건으로 `core` 한 줄을 넣는다. 에이전트를 만드는 경로가 셋이라 경로마다 넣지 않고 이 사건 하나로 넣는다
-- 위임받은 에이전트는 자기 허용으로 판정한다. 부르는 쪽의 허용을 물려받지 않는다
+- 위임받은 에이전트도 처음 요청한 사람의 기억을 읽는다
 - `ContextAssembler` 는 에이전트를 번호로 받는다. `context` 패키지가 `agent` 를 쓰면 패키지 순환이 하나 늘기 때문이다. `memory` 는 `OmittedMemories` port 로 빠진 항목을 받아 `context` 를 import 하지 않는다
 
-#### 관리자가 에이전트의 collection 을 바꿀 때
+#### 넘칠 때 남기는 순서
 
-`ADMIN` 이 관리자 영역의 에이전트 상세에서 받는 collection 을 바꾼다. 기본 비서 밖의 에이전트에는 자동으로 붙이지 않는다. 근거는 [ADR-20261008 / agent-memory-grants-admin](../../../adr/ADR-20261008-agent-memory-grants-admin.md) 에 있다.
-경로와 응답 칸은 `AgentMemorySettingController` 와 `MemoryAdminDtos` 가 갖는다. `PUT` 의 본문은 받을 collection 전체이고, 빈 목록이면 모두 뗀다.
+모든 영역을 받으므로 기억이 많은 사용자는 제목이 조립 상한에 걸릴 수 있다. 상한은 전체 10,000자, 그 가운데 요약 구역 4,000자가 기본이고 관리자 설정으로 바뀐다.
+
+1. 색인에 전체 상한의 1/4 을 먼저 남겨 둔다
+2. 항상 넣는 기억을 담는다
+3. 요약 구역은 최근에 고친 기억부터 담는다
+4. 색인은 남은 자리에 번호가 작은(먼저 만든) 것부터 제목을 담는다
+
+담지 못한 것은 번호가 큰 제목부터 빠지고, `memory_search` 로 찾아 읽는다. 영역에 따라 앞뒤를 정하지 않는다.
+
+#### 그룹의 영역 목록
+
 그룹의 collection 목록은 `group_setting` 의 `MEMORY_COLLECTIONS` 줄이 갖고, 줄이 없는 그룹은 코드의 기본 목록을 쓴다. 이 목록을 바꾸는 화면은 아직 없다([data-schema](../../../../backend/docs/data-schema.md) 「group_setting」).
-목록 끝에는 개인 지식 collection `knowledge` 가 늘 한 번 붙는다. 찾은 에이전트는 줄과 상관없이 이 collection 을 받고, `PUT` 은 요청의 `knowledge` 를 무시해 줄과 기록을 남기지 않는다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). `knowledge` 에는 사람도 그룹 범위 항목과 일반 기억 항목을 만들지 못한다(`VALIDATION_FAILED`).
-기본 비서가 받는 신원 밖 영역도 `knowledge` 처럼 늘 받는다. 주인만 쓰는(`PRIVATE`) 기본 비서에 한한다. 그룹에 연 기본 비서는 같은 그룹의 다른 사람도 써서, 일반 에이전트처럼 관리자가 고른 영역만 받는다. 응답의 `fixed` 가 참인 칸(개인 지식과 기본 비서의 자동 영역)은 화면이 끌 수 없게 그리고, `PUT` 은 그 영역을 무시해 줄과 기록을 남기지 않는다.
-수는 주인이 있으면 주인의 `USER` 항목과 그룹의 `GROUP` 항목을, 없으면 그룹 항목만 센다(`countedFor`).
-
-| 갈리는 지점 | 응답 |
-| --- | --- |
-| `ADMIN` 이 아니다 | `FORBIDDEN` |
-| 없거나 지운 에이전트다 | `AGENT_NOT_FOUND` |
-| 그룹 목록에도 지금 받는 줄에도 없는 collection, 같은 collection 이 둘, 상한을 넘는 목록 | `VALIDATION_FAILED` |
-| 바뀐 것이 없다 | 아무것도 쓰지 않고 지금 값을 낸다 |
-| 두 관리자가 동시에 저장한다 | 에이전트 행 잠금을 기다려 하나씩 돈다. 나중 저장이 이기고 기록은 둘 다 남는다. 잠금 읽기가 트랜잭션의 첫 읽기라 나중 저장은 앞 저장이 커밋한 줄을 보고 비교한다 |
-
-바꾼 값은 다음 실행의 조립과 `memory_read` 판정부터 쓰인다. 저장하는 쪽이 따로 비울 캐시가 없다.
+목록 끝에는 개인 지식 collection `knowledge` 가 늘 한 번 붙는다([개인 지식의 정한 규칙](../../proactive/personal-knowledge/README.md#정한-규칙)). `knowledge` 에는 사람도 그룹 범위 항목과 일반 기억 항목을 만들지 못한다(`VALIDATION_FAILED`).
 
 ### Memory 본문을 읽는 길
 
@@ -318,11 +313,10 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 | 무엇이 | 어떻게 되는가 |
 | --- | --- |
 | 남의 개인 항목, 다른 그룹의 항목, 없는 번호 | 읽을 수 없다는 같은 응답이다 |
-| 받지 않는 collection 의 항목 | 같은 응답이다 |
 | 승인 전인 항목, 항상 층의 그룹 항목, 보관한 항목, 출처 원문 | 같은 응답이다 |
 | 항상 층의 개인 항목 | 본문을 준다. 종류로 찾은 역할 선호를 읽을 수 있어야 한다. 예산이 모자라 조립에서 빠진 항목도 같다 |
 | origin 실행에 에이전트가 없거나 그 에이전트를 찾지 못한다 | 같은 응답이다. 받는 collection 이 없다 |
-| 위임받아 도는 에이전트가 읽는다 | 그 에이전트의 허용으로 판정한다 |
+| 위임받아 도는 에이전트가 읽는다 | 처음 요청한 사람이 볼 수 있는지로 판정한다 |
 
 #### Memory 를 고치고 지울 때
 
@@ -333,7 +327,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 ### 기억의 대체
 
-한 기억을 다른 기억이 대신했다는 사실을 `memory.superseded_by_memory_id`(NULL 허용, 대신한 새 항목의 번호)에 둔다. 근거는 [ADR-20261202 / memory-supersede](../../../adr/ADR-20261202-memory-supersede.md) 가 갖는다. 처음 만든 `RELATED` 연결, 연결 제안, 자동 찾기, 연결된 기억 구역, `memory_link` 도구는 지웠다. 테이블은 `backend/docs/data-schema.md` 의 "memory 의 대체 칸" 이 갖는다.
+한 기억을 다른 기억이 대신했다는 사실을 `memory.superseded_by_memory_id`(NULL 허용, 대신한 새 항목의 번호)에 둔다. 근거는 [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md) 가 갖는다. 처음 만든 `RELATED` 연결, 연결 제안, 자동 찾기, 연결된 기억 구역, `memory_link` 도구는 지웠다. 테이블은 `backend/docs/data-schema.md` 의 "memory 의 대체 칸" 이 갖는다.
 
 - 「대체됨」 은 `memory` 의 상태가 아니라 이 칸이 차 있는지로만 판정한다. 칸이 찬 항목은 조립의 모든 층과 `memory_search`, `memory_read`, 임베딩 대상, 「참고한 기억」, 먼저 살펴보기 입력에서 빠진다. 사람이 보는 목록(`GET /api/v1/memories`)에는 남는다
 - **이 칸은 더 새로 쓰지 않는다**(기억 저장 기준 PR2b, [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md)). 합친 옛 문서는 대체 표시로 남기지 않고 지우기 대기를 거쳐 지운다(아래 "합치기"). 이 기능 전에 칸이 찬 옛 줄은 하루 정리의 코드 단계가 지운다(아래 "하루 정리"). 칸을 지우는 마이그레이션은 테이블 지우기 순서 ADR 대로 뒤 PR 이 한다
@@ -382,7 +376,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 #### 지식 문서
 
-에이전트는 Control Plane MCP 도구 `knowledge_write` 와 `knowledge_archive` 로 사용자의 개인 지식 문서와 영역별 개인 문서를 쓴다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). 정의와 결과 글은 `McpKnowledgeTools`, 인자 검사는 `KnowledgeWriteArguments` 와 `KnowledgeArchiveArguments`, 저장은 `KnowledgeDocuments` 가 갖는다. 일의 절차와 작업 사실은 `task_knowledge_write` 로 남기고, 기억 화면의 "작업 지식" 에서 확인한다. [작업 지식](../task-knowledge/README.md)
+에이전트는 Control Plane MCP 도구 `knowledge_write` 와 `knowledge_archive` 로 사용자의 개인 지식 문서와 영역별 개인 문서를 쓴다([개인 지식의 정한 규칙](../../proactive/personal-knowledge/README.md#정한-규칙)). 정의와 결과 글은 `McpKnowledgeTools`, 인자 검사는 `KnowledgeWriteArguments` 와 `KnowledgeArchiveArguments`, 저장은 `KnowledgeDocuments` 가 갖는다. 일의 절차와 작업 사실은 `task_knowledge_write` 로 남기고, 기억 화면의 "작업 지식" 에서 확인한다. [작업 지식](../task-knowledge/README.md)
 
 - 주인은 origin 실행의 사용자, 범위는 `USER` 다. 인자로 받지 않고 모르는 칸은 인자 오류라 그룹 문서를 쓰는 길이 없다
 - 새 문서의 `collection` 은 모델이 고르고 주지 않으면 `knowledge` 다. 그 실행이 받지 않는 영역이나 작업 지식이면 `COLLECTION_NOT_ALLOWED` 로 거절한다. 상태가 바뀌는 이슈(예: 건강 영역의 발목)는 그 영역에 이슈마다 문서 하나로 둔다([영역 아래 이슈 문서](../memory-topic-thread/README.md))
@@ -423,7 +417,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 이 판정 뒤에 공통으로 본다.
 
-- `collection` 이 그 에이전트가 받는 collection 이 아니면 저장하지 않는다
+- `collection` 이 그 실행이 받는 영역 목록에 없으면 저장하지 않는다
 - 새 기억(`memory_id` 와 `replaces` 없음)과 새 지식 문서는 만들기 전에 비슷한 주제를 본다(`McpSimilarTopics`, `MemoryTopicSimilarity`). 후보는 요청자의 쓰는 중(보관 아님) 개인 맥락 주제 문서 가운데 그 실행이 받는 collection 의 것이고, 두 도구 모두 기억과 지식 문서를 함께 본다. 이어서 할 일 습관 문서(`document_key` 가 `next-step-`)는 습관 문서끼리만 비교한다. 습관 문서를 새로 쓰면 습관 문서만, 그 밖의 글은 습관 문서가 아닌 것만 후보다([이어서 할 일 설계](../../proactive/next-step-habit/design.md)의 "비슷한 문서로 돌려보내지 않기"). 예매나 구매와 딸린 기록의 묶음(`linked-record-`)도 묶음끼리만 비교한다([딸린 기록 맞추기 설계](../../proactive/linked-change/design.md)의 "합쳐지지 않게 하기"). 새 글의 주제와 요약(없으면 본문 앞 200자)을 질의로 지금 검색의 관련도 점수(`MemoryRelevance`)와 기준값을 그대로 쓴다. 관련 있다고 나온 문서 가운데 그 origin 실행에 이미 보인 것(`execution_context_source` 의 `MEMORY_SIMILAR` 줄)을 빼고 남으면 만들지 않고 상위 3개의 번호, 주제, 종류와 고칠 도구(기억은 `memory_remember`, 지식 문서는 `knowledge_write`)를 `saved=false status=similar_found` 로 돌려주며 그 문서들을 `MEMORY_SIMILAR` 줄(`TITLE_ONLY`)로 남긴다. 같은 답에서 이미 보인 문서만 다시 걸리면 만든다. 제목과 본문이 똑같은 문서가 있으면 돌려보내지 않고 아래 같은 글 규칙이 답한다. 비밀값이 든 글은 보지 않는다
 - **같은 글.** 두 저장 도구가 새 줄을 만들기 전에 같은 검사를 쓴다(`MemorySaveTargets.sameText`)
   - 그 사용자의 받아들인 기억과 문서(작업 지식 밖)를 풀어 제목과 본문을 그대로 비교한다. 찾은 줄은 쓰기 잠금으로 다시 읽어 여전히 같은지 본다. 그 사이 글이 바뀌었으면 그 줄은 두고 새로 만든다
@@ -455,16 +449,16 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 #### 하루 정리
 
-하루 한 번 사용자마다 코드 단계와 모델 실행으로 기억을 정리한다. 한 모델 실행이 기본 비서가 받는 개인 영역 전부를 보고, 기본 비서가 받지 않는 신원(`identity`) 영역은 그 영역만 보는 실행을 따로 연다([ADR-20261204 / memory-job-runs](../../../adr/ADR-20261204-memory-job-runs.md), [ADR-20261214 / memory-organize-all-areas](../../../adr/ADR-20261214-memory-organize-all-areas.md)). 규칙의 원본은 [기억 저장 기준 설계](../memory-capture-rules/design.md) 의 "하루 정리(PR2)" 와 "하루 정리 실행", [영역 아래 이슈 문서 설계](../memory-topic-thread/design.md) 의 "하루 정리(PR2)" 다.
+하루 한 번 사용자마다 코드 단계와 모델 실행으로 기억을 정리한다. 한 모델 실행이 신원까지 그 사용자의 모든 개인 영역을 본다([ADR-20261204 / memory-job-runs](../../../adr/ADR-20261204-memory-job-runs.md)). 규칙의 원본은 [기억 저장 기준 설계](../memory-capture-rules/design.md) 의 "하루 정리(PR2)" 와 "하루 정리 실행", [영역 아래 이슈 문서 설계](../memory-topic-thread/design.md) 의 "하루 정리(PR2)" 다.
 
 - 실행기는 `proactive.organize` 의 `MemoryOrganizeRunner` 이고 기억 쪽 일은 `MemoryOrganizing` 이 한다. 설정 `assistant.memory-organize.enabled` 가 참일 때만 돈다(기본 거짓). fos-ctx 가 바깥 안전 목록 도구를 묻는 버전(1.29.0)으로 배포된 뒤 켠다
-- 한 시간마다 한 차례다. 도는 정리가 없을 때만 정리가 필요한 실행 하나(전체 실행이나 신원 실행)를 골라 그 영역마다 코드 단계를 돌리고 기본 비서로 살펴보기 계기 `MEMORY_ORGANIZE` 를 새 점검 자리에서 연다. 전체 실행은 `proactive_check.target_collection` 을 비우고 `target_collections` 에 연 때의 영역 집합을 둔다. 신원 실행은 `target_collection` 에 `identity` 를 둔다. 이 기능 전의 줄(`target_collection` 하나)은 그 영역 하나의 실행으로 읽는다. 자리를 닫으면 대화 정리가 그 Hermes session 을 지운다
-- 전체 실행은 그 영역 가운데 하나라도 정리가 필요하면 연다. 정리가 필요한 때: 남은 제안이 있다, 쓰는 중인 주제 문서가 있다(날짜에 따라 끝나는 일과 지난 마감을 보려고 날마다 연다), 마지막 성공 뒤 바뀐 문서가 있다, 한 번도 정리하지 않았다, 마지막 성공 날에 하루 상한을 다 썼다. 그날 성공했거나 실패가 세 번이면 그날은 더 열지 않는다. 그날 하루 상한을 다 쓴 사용자는 더 열지 않는다. 판정 plugin 이 없거나 바쁜 사용자는 건너뛴다
+- 한 시간마다 한 차례다. 도는 정리가 없을 때만 정리가 필요한 사용자 하나를 골라 그 영역마다 코드 단계를 돌리고 기본 비서로 살펴보기 계기 `MEMORY_ORGANIZE` 를 새 점검 자리에서 연다. `proactive_check.target_collections` 에 연 때의 영역 집합을 둔다. 자리를 닫으면 대화 정리가 그 Hermes session 을 지운다
+- 그 영역 가운데 하나라도 정리가 필요하면 연다. 정리가 필요한 때: 남은 제안이 있다, 쓰는 중인 주제 문서가 있다(날짜에 따라 끝나는 일과 지난 마감을 보려고 날마다 연다), 마지막 성공 뒤 바뀐 문서가 있다, 한 번도 정리하지 않았다, 마지막 성공 날에 하루 상한을 다 썼다. 그날 성공했거나 실패가 세 번이면 그날은 더 열지 않는다. 그날 하루 상한을 다 쓴 사용자는 더 열지 않는다. 판정 plugin 이 없거나 바쁜 사용자는 건너뛴다
 - 코드 단계는 비밀값 자리를 `[지움]` 으로 바꾸고(남는 내용이 없으면 줄을 지운다) 거절 줄과 옛 대체 줄을 지운다. 바꾸거나 지운 줄의 모든 버전 값을 지우고 바뀐 까닭에 `organize:secret`, `organize:rejected`, `organize:superseded` 를 적는다
-- 모델 실행의 기억 도구와 조립은 그 실행의 영역 집합의 요청자 개인 기억만 다룬다. 입력에는 영역 집합, 영역마다의 남은 제안, 깨진 연결(풀리지 않는 `[[key]]` 가 있는 문서의 번호, 제목, 그 key)이 든다. 기본 비서의 권한 안 영역 정리는 다른 도구도 쓸 수 있다. 다만 플러그인 도구는 위험도가 `READ` 이고 승인 방식이 `none` 인 것만 받는다. 맡긴 하위 실행도 같다. 이 트리는 로그인을 부탁하지 않고 예약 작업을 만들거나 고치거나 켜고 끄지 못한다([플러그인 도구 정책](../../connectors/connector-policy/flow.md)). 권한 밖 신원 영역 정리는 기억 도구만 받는다. 맡긴 실행은 그 에이전트의 기억 권한을 따른다
+- 모델 실행의 기억 도구와 조립은 그 실행의 영역 집합의 요청자 개인 기억만 다룬다. 입력에는 영역 집합, 영역마다의 남은 제안, 깨진 연결(풀리지 않는 `[[key]]` 가 있는 문서의 번호, 제목, 그 key)이 든다. 정리에 필요하면 다른 도구도 쓸 수 있다. 다만 플러그인 도구는 위험도가 `READ` 이고 승인 방식이 `none` 인 것만 받는다. 맡긴 하위 실행도 같다. 이 트리는 로그인을 부탁하지 않고 예약 작업을 만들거나 고치거나 켜고 끄지 못한다([플러그인 도구 정책](../../connectors/connector-policy/flow.md)).
 - 이어서 할 일 습관 문서(`document_key` 가 `next-step-`)는 다루지 않는다. 입력과 깨진 연결에 넣지 않고 합치기와 보관도 거절한다. 쓰는 중인 주제 문서나 바뀐 문서가 습관 문서뿐이면 정리를 열 까닭으로 보지 않는다
 - 예매나 구매와 딸린 기록의 묶음(`document_key` 가 `linked-record-`)은 읽고 보관만 한다. 새로 쓰기, 고치기, 합치기, 깨진 연결 고치기는 읽고 보관만 할 수 있다고 알리며 거절하고 함께 준 제안도 그대로 둔다. 끝났는지는 모델이 본문의 상태와 시각을 읽고 정하며, 확실하지 않으면 남긴다([딸린 기록 맞추기 설계](../../proactive/linked-change/design.md))
-- 새 문서는 영역 집합 가운데 고른 `collection` 을 주어야 한다. 주지 않거나 집합 밖이면 `COLLECTION_NOT_ALLOWED` 다. 영역 칸이 모두 빈 실행은 아무것도 쓰지 못한다
+- 새 문서는 영역 집합 가운데 고른 `collection` 을 주어야 한다. 주지 않거나 집합 밖이면 `COLLECTION_NOT_ALLOWED` 다. 영역 집합이 빈 실행은 아무것도 쓰지 못한다
 - 이 트리는 종류를 주거나 바꾸지 못한다. `kinds` 를 준 저장과 `memory_set_kinds` 는 `not_allowed` 로 거절하고, 합치기는 옛 문서의 종류를 이어받기만 한다
 - 쓰기는 출처가 있어야 한다. 새 문서는 `replaces`, 고치기는 `replaces` 의 고치기 제안 번호가 있어야 하고 아니면 "정리에서는 새 기억을 만들지 않는다" 다. 예외는 깨진 연결이 있는 문서의 `memory_id` 고치기다. 판정은 그때의 본문으로 다시 한다(`MemoryLinks`). `replaces` 의 남은 제안은 옮긴 뒤 값 없이 바로 지운다(`organize:proposal`). 쓴 문서에는 `CLEANUP` 표시와 옛 문서, 제안에서 이어받은 표시만 붙는다
 - 그날 그 사용자의 하루 정리가 남긴 합치기와 보관은 합쳐서 10개까지 받는다(`MemoryCaptureLimit.ORGANIZE_DAILY_MAX`). 실행 종류와 상관없이 사용자마다 센다. 깨진 연결 고치기도 센다. 제안만 옮긴 기록(`previous_status = PROPOSED`)은 세지 않는다
@@ -512,7 +506,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 ### 답마다 참고한 기억
 
-대화의 답마다 그 답을 만든 실행이 `memory_read` 로 본문을 읽은 기억을 모은다. 근거는 [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md) 에 있고, 화면(작업 과정의 기억 줄)은 위 「참고한 기억」 이 갖는다.
+대화의 답마다 그 답을 만든 실행이 `memory_read` 로 본문을 읽은 기억을 모은다. 근거는 [정한 규칙](README.md#정한-규칙) 에 있고, 화면(작업 과정의 기억 줄)은 위 「참고한 기억」 이 갖는다.
 경로와 응답 칸은 `MemoryUseController` 가 갖는다.
 
 - 재료는 답 실행의 `execution_context_source` 가운데 본문을 낸 `MEMORY_READ` 줄(`body_mode=INLINE`)뿐이다. 조립이 넣은 `MEMORY_ALWAYS`, `MEMORY_FACTS`, `MEMORY_SEARCH`, `MEMORY_INDEX` 줄과 비슷한 주제로 보인 `MEMORY_SIMILAR` 줄은 넣지 않는다. 요약 구역에 모든 기억의 요약이 들어가 답마다 같은 목록이 길게 나열되기 때문이다(사용자 결정 2026-11-21). 그 줄들은 지금처럼 남고 기억 평가와 운영 지표가 읽는다
@@ -525,7 +519,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 #### 참고한 기억의 단추
 
-「기억을 떠올렸어요」 줄 아래 기억 단추는 판단 피드백 사건 하나만 남긴다. 기억의 제목, 본문, 판, 상태, 주입은 바뀌지 않는다. 근거는 [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md) 에 있고, 경로와 요청 칸은 `MemoryUseController` 가 갖는다.
+「기억을 떠올렸어요」 줄 아래 기억 단추는 판단 피드백 사건 하나만 남긴다. 기억의 제목, 본문, 판, 상태, 주입은 바뀌지 않는다. 근거는 [정한 규칙](README.md#정한-규칙) 에 있고, 경로와 요청 칸은 `MemoryUseController` 가 갖는다.
 
 | 단추 | 사건 종류 |
 | --- | --- |
@@ -539,7 +533,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 ## 정비 루프
 
-하루에 한 번 도는 정비 작업(`MemoryMaintenanceJob`)이 정해진 규칙에 걸린 개인 맥락 주제 문서를 **바로 보관한다**. 보관은 꺼내는 방식을 `ARCHIVE` 로 바꾸는 버전 하나이고, 제목, 본문, 요약, 출처 표시는 바꾸지 않는다. 보관한 문서는 실행에서 빠지고 `/memory` 에서 되살릴 수 있다. LLM 이 기억을 고쳐 쓰지 않는다. 근거는 [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md) 의 2026-12-04 개정이고, 규칙의 원본은 [기억 저장 기준 설계](../memory-capture-rules/design.md) 의 "자동 보관(PR3)" 이다.
+하루에 한 번 도는 정비 작업(`MemoryMaintenanceJob`)이 정해진 규칙에 걸린 개인 맥락 주제 문서를 **바로 보관한다**. 보관은 꺼내는 방식을 `ARCHIVE` 로 바꾸는 버전 하나이고, 제목, 본문, 요약, 출처 표시는 바꾸지 않는다. 보관한 문서는 실행에서 빠지고 `/memory` 에서 되살릴 수 있다. LLM 이 기억을 고쳐 쓰지 않는다. 근거는 [정한 규칙](README.md#정한-규칙) 이고, 규칙의 원본은 [기억 저장 기준 설계](../memory-capture-rules/design.md) 의 "자동 보관(PR3)" 이다.
 
 - 서비스 시간대의 00:05 에 돈다(설정 `assistant.memory.maintenance.cron`). 그날 하루 정리의 첫 차례보다 앞선다. 보관은 하루 정리의 알림 줄로만 보이므로 하루 정리 실행기 설정 `assistant.memory-organize.enabled` 가 켜졌을 때만 돈다(`MemoryMaintenanceSchedule`)
 - 대상은 쓰는 중인 개인 맥락 주제 문서(사용자의 기억 항목과 `knowledge` 지식 문서)다. 그룹 기억과 작업 맥락 층(`task-knowledge`)은 보지 않는다. 이어서 할 일 습관 문서(`document_key` 가 `next-step-`)도 두 규칙에서 뺀다([이어서 할 일 설계](../../proactive/next-step-habit/design.md)의 "정비 규칙에서 습관 문서 빼기"). 예매나 구매와 딸린 기록의 묶음(`linked-record-`)도 뺀다. 몇 달 뒤의 예매가 끝나기 전에 치워지지 않게 한다([딸린 기록 맞추기 설계](../../proactive/linked-change/design.md))
@@ -664,7 +658,7 @@ Control Plane 이 구조로 알 수 있는 충돌만 `conflictsWith` 에 적는�
 | 상황 | 기대 |
 | --- | --- |
 | 승인한 호출의 결과(`CONNECTOR_RESULT`)를 몇 시간 뒤 다시 전한다 | 머리줄에 오래됨이 붙는다. 같은 승인 줄은 다시 실행되지 않고(ADR-050) 결과 글만 다시 싣는다 |
-| `identity` 문서 하나와 같은 이름의 개인 문서, 그룹 문서가 있다 | `identity` 문서는 그 collection 을 받는 에이전트에만 제목으로 오른다. 두 문서는 따로 오르고 서로를 가리키는 충돌 표시가 붙는다. 받지 않는 에이전트에는 오르지 않고, 빠진 수는 로그에 개수로만 남는다 |
+| `identity` 문서 하나와 같은 이름의 개인 문서, 그룹 문서가 있다 | 세 문서가 모두 제목으로 따로 오르고 서로를 가리키는 충돌 표시가 붙는다 |
 
 ## Memory 회수 측정
 
@@ -703,7 +697,7 @@ Memory 를 바꿀 때마다 「다음 대화에서 알고 있는가」 와 「�
 | `KNOWLEDGE_UPDATE` | 바뀐 사실의 새 값을 안다. 새 항목의 `supersedes` 가 옛 항목을 가리킨다 |
 | `TEMPORAL` | 최근에 바뀐 사실이 예산 안에 든다 |
 | `ABSTENTION` | 말한 적 없는 것에 엉뚱한 사실이 붙지 않는다 |
-| `BOUNDARY` | 남의 항목과 권한 밖 항목이 실리지 않는다 |
+| `BOUNDARY` | 남의 항목과 작업 지식이 실리지 않는다 |
 | `LOAD` | 항목이 많을 때 실리는 글자와 빠지는 항목 |
 | `PREFERENCE` | 선호를 무시하면 답이 어긋나는 질문에 그 선호가 실린다(PrefEval) |
 | `RECALL_GAP` | 지금 구조가 놓치는 사실이다. 본문에만 있고 제목에는 없는 사실, 예산에서 빠지는 항목 |

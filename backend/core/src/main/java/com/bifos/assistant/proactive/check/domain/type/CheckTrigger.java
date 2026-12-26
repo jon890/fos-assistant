@@ -10,9 +10,9 @@ public enum CheckTrigger {
     SCHEDULED,
     /** 사건 감지가 새 항목을 보고 열었다(ADR-20261105 / event-watch). */
     EVENT,
-    /** 아침 브리핑이 기본 대화에서 열었다(ADR-20261130 / morning-briefing). */
+    /** 아침 브리핑이 기본 대화에서 열었다. */
     BRIEFING,
-    /** 배포 때 있던 사용자마다 한 번, 개인 지식 문서를 남기려고 처음 채우기 작업이 열었다(ADR-20261203 / personal-knowledge). */
+    /** 배포 때 있던 사용자마다 한 번, 개인 지식 문서를 남기려고 처음 채우기 작업이 열었다. */
     KNOWLEDGE_SEED,
     /** 하루 한 번 사용자의 개인 기억 영역들을 정리하려고 하루 정리 실행기가 열었다(ADR-20261204 / memory-job-runs). */
     MEMORY_ORGANIZE,
@@ -37,7 +37,7 @@ public enum CheckTrigger {
     public static final Set<CheckTrigger> SPOT_TRIGGERS = Set.of(MANUAL, SCHEDULED, EVENT);
 
     /**
-     * 기억 작업 계기다. 사람이 보지 않고 답과 보고와 실패 알림 줄을 남기지 않는다. 권한 밖 기억 정리와 프로필 처음 나누기만 격리한다. 지난 살펴보기 조회와
+     * 기억 작업 계기다. 사람이 보지 않고 답과 보고와 실패 알림 줄을 남기지 않는다. 프로필 처음 나누기만 격리한다. 지난 살펴보기 조회와
      * 쓰기 허용 계산에서 이 묶음을 본다.
      */
     public static final Set<CheckTrigger> MEMORY_JOBS = Set.of(KNOWLEDGE_SEED, MEMORY_ORGANIZE, PROFILE_SEED);

@@ -81,11 +81,11 @@ MCP 서버의 시작 코드와 오류 처리도 복사하지 않고 아래 공�
 | 메일 같은 사용자 데이터를 지우거나 되돌리기 어렵게 바꾼다 | 도구를 만들지 않는다. 캘린더 일정 하나를 지우는 도구만 예외다(아래) |
 | 돈이 움직인다 | 도구를 만들지 않는다 |
 
-- **일반 쓰기와 보내기는 선언과 상관없이 승인 카드 없이 실행하고 작업 기록에 남긴다**([ADR-20261203 / money-only-approval](../docs/adr/ADR-20261203-money-only-approval.md)). 사람이 승인하는 것은 돈이 나가는 동작뿐이다. `approval` 선언은 살펴보기의 읽기 경계에 쓰인다. `none` 이 아닌 도구는 살펴보기에서 거절한다
+- **일반 쓰기와 보내기는 선언과 상관없이 승인 카드 없이 실행하고 작업 기록에 남긴다**([돈이 나가는 일만 승인하는 규칙](../docs/features/connectors/connector-policy/README.md#돈이-나가는-일만-승인한다)). 사람이 승인하는 것은 돈이 나가는 동작뿐이다. `approval` 선언은 살펴보기의 읽기 경계에 쓰인다. `none` 이 아닌 도구는 살펴보기에서 거절한다
 - **`READ` 가 아닌 도구는 `outbound` 를 참이나 거짓으로 적는다.** 밖으로 나가는지를 만든 사람이 도구마다 판단했다는 표시다. 참이면 `"grant": false` 여야 한다
 - **한 대화에서 계속 허용해도 되는 도구만 `"conversation_grant": true` 를 적는다.** 대화 허락을 거둔 뒤로 Control Plane 이 이 값을 판정에 쓰지 않는다. `approval` 이 `required` 이고 `outbound` 가 거짓인 도구에만 적을 수 있다. 열 때는 대화 안에서 여러 번 불려도 그 위험을 감당할 수 있는 까닭을 플러그인 문서에 적는다([정한 규칙](../docs/features/connectors/connector-policy/README.md#정한-규칙))
 - **밖으로 나가는 도구는 `"grant": false` 를 기본으로 한다.** 외부의 글을 읽는 에이전트가 속았을 때 사람이 보지 않은 것이 나가지 않게 한다([밖으로 보내는 도구 규칙](../docs/features/connectors/connector-policy/README.md#정한-규칙)). 참으로 두려면 그 까닭을 PR 에 적는다
-- **`DESTRUCTIVE` 는 선언하지 않는다. `FINANCIAL` 과 `PURCHASE` 는 `execution_guard` 의 `operations` 에 든 도구만 선언한다.** Control Plane 은 `DESTRUCTIVE` 호출을 거절하지 않고 승인 카드 없이 실행하므로([ADR-20261203 / money-only-approval](../docs/adr/ADR-20261203-money-only-approval.md)), 되돌리기 어려운 도구는 만들지 않는 것으로 막는다. 서비스의 권한이 지우기까지 허용하면, 플러그인의 서버가 그 호출을 하지 않는다는 것을 검사로 보인다. `FINANCIAL` 도구는 모델 목록에 두지 않고 준비 도구가 승인 줄을 만들며 호출마다 승인을 받는다([ADR-20261013 / financial-order-opening](../docs/adr/ADR-20261013-financial-order-opening.md)). 구매 단계로 가는 `PURCHASE` 도구도 같다([ADR-20261113 / purchase-checkout](../docs/adr/ADR-20261113-purchase-checkout.md))
+- **`DESTRUCTIVE` 는 선언하지 않는다. `FINANCIAL` 과 `PURCHASE` 는 `execution_guard` 의 `operations` 에 든 도구만 선언한다.** Control Plane 은 `DESTRUCTIVE` 호출을 거절하지 않고 승인 카드 없이 실행하므로([돈이 나가는 일만 승인하는 규칙](../docs/features/connectors/connector-policy/README.md#돈이-나가는-일만-승인한다)), 되돌리기 어려운 도구는 만들지 않는 것으로 막는다. 서비스의 권한이 지우기까지 허용하면, 플러그인의 서버가 그 호출을 하지 않는다는 것을 검사로 보인다. `FINANCIAL` 도구는 모델 목록에 두지 않고 준비 도구가 승인 줄을 만들며 호출마다 승인을 받는다([ADR-20261013 / financial-order-opening](../docs/adr/ADR-20261013-financial-order-opening.md)). 구매 단계로 가는 `PURCHASE` 도구도 같다([ADR-20261113 / purchase-checkout](../docs/adr/ADR-20261113-purchase-checkout.md))
 - 쓰는 도구의 인자는 사람이 읽을 수 있는 글로 받는다. 승인 카드가 인자를 키와 값으로 그대로 보인다. 번호만 받아 서버가 나머지를 채우면 사람이 무엇을 승인하는지 읽지 못한다
 - 사람이나 주소를 받는 인자는 카드의 글과 실제 값이 다르게 읽히지 않는 모양만 받는다. 표시 이름, 인코딩된 낱말, 보이지 않는 문자를 거절한다
 - 승인한 인자 그대로 실행한다. 서버가 받는 사람이나 내용을 다른 곳에서 읽어 바꾸지 않는다
@@ -591,12 +591,12 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 
 ### 아이콘과 링크
 
-결정은 [ADR-20261008 / connector-card](docs/adr/ADR-20261008-connector-card.md) 에 있다. 검사 규칙은 그 ADR 의 표와 목록이 갖는다.
+결정은 [ADR-20261008 / connector-card](docs/adr/ADR-20261008-connector-card.md) 에 있다. 검사에 쓰는 값과 정규식은 [`connector_schema.py`](../hermes/plugins/dashboard-profile-api/connector_schema.py) 가 갖는다.
 
 - `icon` 은 `^[A-Za-z0-9_][A-Za-z0-9_./-]{0,127}$` 이고 `..` 조각이 없다. 가리키는 파일은 plugin 안에 있고 그 경로의 어느 조각도 링크가 아니며 32 KiB 이하다
 - 카탈로그는 아이콘 파일의 내용을 `icon: {media_type, data}` 로 싣는다. `media_type` 은 `image/svg+xml` 이나 `image/png` 이고 `data` 는 base64 다. 선언이 없으면 `icon: null` 이다
 - SVG 아이콘은 `xmlns="http://www.w3.org/2000/svg"` 를 선언한다. 없으면 `<img>` 가 아무것도 그리지 않는다. 색은 `currentColor` 가 아닌 고정 색이다. `<img>` 안의 SVG 는 글자색을 물려받지 않는다
-- `link`와 `readme_url`은 각각 500자 이하의 HTTPS·ASCII 주소다. 모양은 ADR의 「링크 모양」을 따른다. 선언이 없으면 각각 `null`이고 주소 하나가 틀려도 다른 링크는 유지한다
+- `link`와 `readme_url`은 각각 500자 이하의 HTTPS·ASCII 주소다. 모양은 같은 파일의 `LINK_RE` 를 따른다. 선언이 없으면 각각 `null`이고 주소 하나가 틀려도 다른 링크는 유지한다
 - 카탈로그는 `readme_url`, `link_kind`를 싣고 Control Plane은 웹에 `readmeUrl`, `linkKind`로 전달한다. 옛 응답에 칸이 없으면 README 주소는 `null`, 종류는 `service`로 읽는다. 로그인 안내 주소 `owner_browser_login_url`과는 다른 칸이다
 - Control Plane 은 같은 규칙으로 다시 검사한다. 어긋나면 그 칸만 `null` 로 두고 경고 로그에 플러그인 번호와 칸 이름만 남긴다. 대시보드는 코드가 정한 사유 글을 더하고, 둘 다 경로와 값은 싣지 않는다
 - 화면은 아이콘을 `<img>`로만 그리고, 없으면 기본 아이콘을 보인다. 목록 카드와 상세 머리는 `link`와 「플러그인 README」를 따로 표시한다. 두 링크는 새 탭으로 열고 `rel="noopener noreferrer"`를 붙이며, 웹에서도 브라우저가 해석할 수 있는 HTTPS 주소인지 검사한다

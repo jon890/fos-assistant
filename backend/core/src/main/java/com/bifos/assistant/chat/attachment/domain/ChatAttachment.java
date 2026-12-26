@@ -18,7 +18,7 @@ import lombok.experimental.Accessors;
  * 대화에 올린 사진 한 장이나 문서 하나다. 본문은 파일로 두고 이 행은 그 파일을 가리키기만 한다.
  *
  * <p>행을 지우지 않는다. 파일을 지우면 {@code deletedAt} 을 적어, 지난 대화에 그 자리에 사진이
- * 있었다는 것을 남긴다. 근거는 ADR-020 에 있다.
+ * 있었다는 것을 남긴다.
  */
 @Entity
 @Table(name = "chat_attachment")

@@ -1,6 +1,6 @@
 name: CI backend
 
-# ci.yml 이 돌리기로 한 때에만 부른다. 부르지 않으면 PR 의 검사 목록에 부르는 job 한 줄만 남는다(ADR-20261202 의 「검사 목록」).
+# ci.yml 이 돌리기로 한 때에만 부른다. 부르지 않으면 PR 의 검사 목록에 부르는 job 한 줄만 남는다(ADR-20261202 / ci-job-selection 의 「검사 목록」).
 on:
   workflow_call:
 
@@ -17,7 +17,7 @@ jobs:
   # 테스트가 runner 의 CPU 를 다 써서 JVM 을 늘려도 빨라지지 않는다(2026-12-14, JVM 4개에서 클래스 시간 합이 두 배).
   # 그래서 runner 를 늘린다. app 은 묶음 넷(그 가운데 admin 은 core 와 한 job), MySQL 검사는 hash 로 둘로 나눈다(-PtestShard, backend/build.gradle.kts 의 testShardPackages).
   # 갈래마다 준비와 컴파일에 약 2분이 들어 job 을 늘릴수록 runner 사용 합과 동시 job 한도의 대기가 는다(2026-12-14).
-  # 판정 이름은 backend 하나다. 측정은 ADR-20261202 의 백엔드 단위 검사 시간 절이 갖는다.
+  # 판정 이름은 backend 하나다. 측정은 ADR-20261202 / ci-job-selection 의 백엔드 단위 검사 시간 절이 갖는다.
   # shared, user, core, quality 와 admin 검사를 함께 돌리고, 각 작업은 같은 검사의 준비 단계와 실행 명령을 쓴다.
   backend-unit-core:
     name: backend-unit-core admin
