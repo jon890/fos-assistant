@@ -50,6 +50,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -184,8 +185,13 @@ public class HandoffLogins implements LoginCardSignals, LoginMethodRequests {
 
     /** 카드에서 고른 간편 로그인 단추를 누른다(설계 「PR7 고른 단추와 새 탭, 팝업」). 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     public LoginCardState method(CurrentUser user, Long conversationId, UUID handoffId, String choiceId) {
-        ConnectorAction opened = open(user, conversationId, handoffId);
         wished.remove(handoffId);
+        return pick(user, conversationId, handoffId, choiceId);
+    }
+
+
+    private LoginCardState pick(CurrentUser user, Long conversationId, UUID handoffId, String choiceId) {
+        ConnectorAction opened = open(user, conversationId, handoffId);
         return followed(opened, card(user, handoffId, opened, () -> providers.method(keys.of(opened), handoffId, opened.handoff().tab(), choiceId)));
     }
 
@@ -198,7 +204,7 @@ public class HandoffLogins implements LoginCardSignals, LoginMethodRequests {
     public LoginMethodResult choose(CurrentUser user, Long conversationId, UUID handoffId, WayKind kind) {
         // 앞서 말한 방법은 새로 말한 방법으로 바뀐다
         wished.remove(handoffId);
-        LoginMethodResult result = chosen(user, conversationId, handoffId, kind);
+        LoginMethodResult result = chosen(user, conversationId, handoffId, kind, () -> true);
         if (result.status().equals(LoginMethodRequests.READING)) {
             wished.put(handoffId, kind);
             tasks.start("login-method-wish", () -> grant(user, conversationId, handoffId, kind));
@@ -207,15 +213,20 @@ public class HandoffLogins implements LoginCardSignals, LoginMethodRequests {
     }
 
 
-    private LoginMethodResult chosen(CurrentUser user, Long conversationId, UUID handoffId, WayKind kind) {
-        LoginCardState card = settled(user, conversationId, handoffId, view(user, conversationId, handoffId));
+    /** @param still 이 고르기가 아직 유효한가. 읽기를 기다리는 사이 사람이 카드에서 골랐으면 거짓이고, 그러면 아무것도 누르지 않는다 */
+    private LoginMethodResult chosen(CurrentUser user, Long conversationId, UUID handoffId, WayKind kind, BooleanSupplier still) {
+        LoginCardState card = settled(user, conversationId, handoffId, () -> view(user, conversationId, handoffId));
         if (reading(card)) {
             return LoginMethodResult.of(LoginMethodRequests.READING);
+        }
+        if (!still.getAsBoolean()) {
+            return LoginMethodResult.of(LoginMethodRequests.NOT_SHOWN);
         }
         LoginApproval approval = card.approval();
         if (kind.onPhone() && !shows(card, kind) && approval != null && approval.expired() && approval.refresh() != null) {
             // 시간이 지난 카드는 무엇을 보이던 것인지 알 수 없어 새로 받아 본 뒤, 말한 방법이 아니면 아래에서 목록으로 찾는다
-            card = settled(user, conversationId, handoffId, method(user, conversationId, handoffId, approval.refresh()));
+            String refresh = approval.refresh();
+            card = settled(user, conversationId, handoffId, () -> pick(user, conversationId, handoffId, refresh));
             if (reading(card)) {
                 return LoginMethodResult.of(LoginMethodRequests.READING);
             }
@@ -230,7 +241,7 @@ public class HandoffLogins implements LoginCardSignals, LoginMethodRequests {
         if (ways == null || !offered.contains(kind) && (!offered.isEmpty() || ways.back() == null)) {
             return new LoginMethodResult(LoginMethodRequests.NOT_OFFERED, offered, null);
         }
-        LoginCardState shown = settled(user, conversationId, handoffId, method(user, conversationId, handoffId, LoginWays.choiceId(kind)));
+        LoginCardState shown = settled(user, conversationId, handoffId, () -> pick(user, conversationId, handoffId, LoginWays.choiceId(kind)));
         if (reading(shown)) {
             return new LoginMethodResult(LoginMethodRequests.READING, offered, null);
         }
@@ -265,12 +276,12 @@ public class HandoffLogins implements LoginCardSignals, LoginMethodRequests {
 
     /** 화면을 읽는 동안 말한 방법을 읽기가 끝난 뒤 고른다. 그사이 사람이 카드에서 고르거나 다른 방법을 말했거나 카드가 닫혔으면 아무것도 하지 않는다. */
     private void grant(CurrentUser user, Long conversationId, UUID handoffId, WayKind kind) {
+        BooleanSupplier still = () -> wished.get(handoffId) == kind;
         try {
-            for (int i = 0; i < WISH_ROUNDS && wished.get(handoffId) == kind; i++) {
-                if (!reading(settled(user, conversationId, handoffId, view(user, conversationId, handoffId)))) {
-                    if (wished.remove(handoffId, kind)) {
-                        log.info("login method wish granted kind={} status={}", kind.wire(), chosen(user, conversationId, handoffId, kind).status());
-                    }
+            for (int i = 0; i < WISH_ROUNDS && still.getAsBoolean(); i++) {
+                String status = chosen(user, conversationId, handoffId, kind, still).status();
+                if (!status.equals(LoginMethodRequests.READING)) {
+                    log.info("login method wish ended kind={} status={}", kind.wire(), status);
                     return;
                 }
             }
@@ -282,9 +293,25 @@ public class HandoffLogins implements LoginCardSignals, LoginMethodRequests {
     }
 
 
-    /** 화면을 읽는 중인 카드면 읽기가 끝나거나 {@link #METHOD_WAIT} 이 지날 때까지 다시 읽는다. */
-    private LoginCardState settled(CurrentUser user, Long conversationId, UUID handoffId, LoginCardState first) {
-        LoginCardState card = first;
+    /**
+     * 카드를 읽거나 카드에서 고른다. 웹의 읽기나 다른 요청이 같은 카드를 쥐고 있어 거절되면 오류 대신 아직 읽는 중으로 본다. 그 요청이 끝나면 다시 읽어 이어 간다. 닫힌
+     * 카드의 오류는 그대로 던진다.
+     */
+    private static LoginCardState readingIfBusy(Supplier<LoginCardState> work) {
+        try {
+            return work.get();
+        } catch (ApiException ex) {
+            if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
+                return new LoginCardState("", "", LoginStep.JUDGING, List.of(), null, null);
+            }
+            throw ex;
+        }
+    }
+
+
+    /** 먼저 할 일({@code first})을 하고, 화면을 읽는 중인 카드면 읽기가 끝나거나 {@link #METHOD_WAIT} 이 지날 때까지 다시 읽는다. */
+    private LoginCardState settled(CurrentUser user, Long conversationId, UUID handoffId, Supplier<LoginCardState> first) {
+        LoginCardState card = readingIfBusy(first);
         long started = System.nanoTime();
         while (reading(card) && System.nanoTime() - started < methodWait.toNanos()) {
             try {
@@ -293,7 +320,7 @@ public class HandoffLogins implements LoginCardSignals, LoginMethodRequests {
                 Thread.currentThread().interrupt();
                 return card;
             }
-            card = view(user, conversationId, handoffId);
+            card = readingIfBusy(() -> view(user, conversationId, handoffId));
         }
         return card;
     }

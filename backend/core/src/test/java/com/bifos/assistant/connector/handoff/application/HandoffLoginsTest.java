@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -418,6 +419,44 @@ class HandoffLoginsTest {
 
         later.run();
 
-        verify(providers, never()).method(any(), any(), anyString(), org.mockito.ArgumentMatchers.eq(LoginWays.choiceId(WayKind.CODE)));
+        verify(providers, never()).method(any(), any(), anyString(), eq(LoginWays.choiceId(WayKind.CODE)));
+    }
+
+
+    @Test
+    @DisplayName("코드를 보내 달라고 했을 때 웹의 읽기와 겹쳐 카드를 읽지 못해도, 오류로 끝내지 않고 다시 읽어 코드를 준다")
+    void readsAgainWhenCardIsBusy() {
+        openLoginCard();
+        when(logins.view(browser(OWNER.id()), HANDOFF, "TAB1", ORIGIN)).thenThrow(BrowserLogins.busy())
+            .thenReturn(phoneCard(new LoginApproval(List.of(), 100, false, List.of()).withCode("1234 5678")));
+
+        assertThat(api.choose(OWNER, CONVERSATION, HANDOFF, WayKind.CODE).code()).isEqualTo("1234 5678");
+    }
+
+
+    @Test
+    @DisplayName("읽기가 끝나 말한 방법을 고를 때 읽기나 누르기가 다른 요청과 겹쳐도, 말한 방법을 버리지 않고 다시 고른다")
+    void keepsWishWhenCardIsBusy() {
+        Runnable later = wishCodeWhileReading(wayCard(LoginStep.METHOD, codeAndId()));
+        when(logins.view(browser(OWNER.id()), HANDOFF, "TAB1", ORIGIN)).thenThrow(BrowserLogins.busy()).thenReturn(wayCard(LoginStep.METHOD, codeAndId()));
+        when(providers.method(any(), any(), anyString(), anyString())).thenThrow(BrowserLogins.busy())
+            .thenReturn(phoneCard(new LoginApproval(List.of(), 100, false, List.of()).withCode("1234 5678")));
+
+        later.run();
+
+        verify(providers, times(2)).method(browser(OWNER.id()), HANDOFF, "TAB1", LoginWays.choiceId(WayKind.CODE));
+    }
+
+
+    @Test
+    @DisplayName("말한 방법을 기다리는 사이 카드가 닫혔으면 더 읽지 않고 끝낸다")
+    void closedCardEndsWish() {
+        Runnable later = wishCodeWhileReading(wayCard(LoginStep.METHOD, codeAndId()));
+        when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.empty());
+
+        later.run();
+
+        verifyNoInteractions(providers);
+        assertThatThrownBy(() -> api.choose(OWNER, CONVERSATION, HANDOFF, WayKind.CODE)).isInstanceOf(ApiException.class);
     }
 }
