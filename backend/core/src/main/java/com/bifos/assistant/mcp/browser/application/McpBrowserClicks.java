@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.LoginTouchDecision;
+import com.bifos.assistant.mcp.browser.application.dto.LoginTouch;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.application.BrowserPageActs;
@@ -125,8 +127,8 @@ public class McpBrowserClicks {
                 // 로그인 중 2단계 인증번호 화면은 로그인 판단이 로그인 화면으로 보고 대화의 로그인 카드로 받는다(로그인 값은 카드에서 받는다)
                 // 앱에 넣을 코드가 보이는 화면이면 승인 뒤의 확인을 비서가 누른다. 읽기만 하는 범위에서는 받지 않는다
                 // 그 밖의 로그인 화면에서는 판단이 고른 방법 탭과 안내 창 닫기만 받는다
-                LoginScreenGuard.Decision login = loginGuard.check(caller, target, List.of(clickRef), root != null ? LoginScreenGuard.Touch.CHANGE
-                    : seen.read().codeClickable(List.of(clickRef)) ? LoginScreenGuard.Touch.CODE_PRESS : LoginScreenGuard.Touch.PRESS);
+                LoginTouchDecision login = loginGuard.check(caller, target, List.of(clickRef), root != null ? LoginTouch.CHANGE
+                    : seen.read().codeClickable(List.of(clickRef)) ? LoginTouch.CODE_PRESS : LoginTouch.PRESS);
                 if (login.refused() != null) {
                     return login.refused();
                 }

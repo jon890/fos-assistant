@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.LoginTouchDecision;
+import com.bifos.assistant.mcp.browser.application.dto.LoginTouch;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,7 +35,6 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import com.bifos.assistant.mcp.browser.application.LoginScreenGuard.Touch;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -113,11 +114,11 @@ class LoginScreenGuardTest {
     @Test
     @DisplayName("앱에 넣을 코드가 보이는 화면의 누르기는 로그인 화면이어도 판단 없이 받아 승인 뒤의 확인을 비서가 누르고, 로그인 카드가 기다리는 탭은 그대로 거절한다")
     void codeScreenClickAllowed() {
-        assertThat(guard.check(caller, "T1", List.of("e5"), Touch.CODE_PRESS).refusal()).isEmpty();
+        assertThat(guard.check(caller, "T1", List.of("e5"), LoginTouch.CODE_PRESS).refusal()).isEmpty();
         verifyNoInteractions(pages);
 
         when(requests.waiting(7L, "T1")).thenReturn(true);
-        assertThat(text(guard.check(caller, "T1", List.of("e5"), Touch.CODE_PRESS).refusal().orElseThrow())).contains("login_screen");
+        assertThat(text(guard.check(caller, "T1", List.of("e5"), LoginTouch.CODE_PRESS).refusal().orElseThrow())).contains("login_screen");
     }
 
 
@@ -129,13 +130,13 @@ class LoginScreenGuardTest {
             .thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, "https://login.example.com/", true, "example.com", false, false, false, true));
         when(pages.screen(browserKey, 31L, 30L, "T1", false, List.of("e6"))).thenReturn(check(ScreenVerdict.LOGIN));
 
-        assertThat(guard.check(caller, "T1", List.of("e5"), Touch.PRESS)).isEqualTo(new LoginScreenGuard.Decision(null, true));
-        assertThat(text(guard.check(caller, "T1", List.of("e5"), Touch.CHANGE).refused())).as("글자 넣기").contains("login_screen");
-        assertThat(text(guard.check(caller, "T1", List.of("e6"), Touch.PRESS).refused())).as("고르지 않은 단추")
+        assertThat(guard.check(caller, "T1", List.of("e5"), LoginTouch.PRESS)).isEqualTo(LoginTouchDecision.LOGIN_PRESS);
+        assertThat(text(guard.check(caller, "T1", List.of("e5"), LoginTouch.CHANGE).refused())).as("글자 넣기").contains("login_screen");
+        assertThat(text(guard.check(caller, "T1", List.of("e6"), LoginTouch.PRESS).refused())).as("고르지 않은 단추")
             .contains("login_screen", "한 번에 하나씩", "browser_login_needed");
 
         when(requests.waiting(7L, "T1")).thenReturn(true);
-        assertThat(text(guard.check(caller, "T1", List.of("e5"), Touch.PRESS).refused())).as("카드가 기다리는 탭").contains("login_screen");
+        assertThat(text(guard.check(caller, "T1", List.of("e5"), LoginTouch.PRESS).refused())).as("카드가 기다리는 탭").contains("login_screen");
     }
 
 
@@ -145,7 +146,7 @@ class LoginScreenGuardTest {
     void unjudgedPressRefused(ScreenVerdict verdict) {
         when(pages.screen(caller.browserKey(), 31L, 30L, "T1", false, List.of("e5"))).thenReturn(check(verdict));
 
-        assertThat(text(guard.check(caller, "T1", List.of("e5"), Touch.PRESS).refused())).contains("login_check_");
+        assertThat(text(guard.check(caller, "T1", List.of("e5"), LoginTouch.PRESS).refused())).contains("login_check_");
     }
 
 

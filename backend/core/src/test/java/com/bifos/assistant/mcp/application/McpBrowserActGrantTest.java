@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.LoginTouchDecision;
+import com.bifos.assistant.mcp.browser.application.dto.LoginTouch;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
@@ -109,7 +111,7 @@ class McpBrowserActGrantTest {
 
     @BeforeEach
     void setUp() {
-        when(loginGuard.check(any(), any(), any(), any())).thenReturn(new LoginScreenGuard.Decision(null, false));
+        when(loginGuard.check(any(), any(), any(), any())).thenReturn(LoginTouchDecision.PASSED);
         when(control.status(user)).thenReturn(AgentControlStatus.ALLOWED);
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(30L);
@@ -541,7 +543,7 @@ class McpBrowserActGrantTest {
 
         assertThat(tools.click(caller, "T1", "e1").get("isError")).isEqualTo(false);
         var ordered = inOrder(loginGuard, acts);
-        ordered.verify(loginGuard).check(caller, "T1", List.of("e3"), LoginScreenGuard.Touch.PRESS);
+        ordered.verify(loginGuard).check(caller, "T1", List.of("e3"), LoginTouch.PRESS);
         ordered.verify(acts).click(eq(browserKey), any(PageActScreen.class), eq("e3"), any(), eq(false));
     }
 
@@ -555,10 +557,10 @@ class McpBrowserActGrantTest {
         BrowserKey browserKey = caller.browserKey();
         when(acts.click(eq(browserKey), any(PageActScreen.class), eq("e5"), any(), eq(false)))
             .thenReturn(new PageClick(PageClick.Status.CLICKED, "card.example.test"));
-        when(loginGuard.check(caller, "T1", List.of("e5"), LoginScreenGuard.Touch.CODE_PRESS)).thenReturn(new LoginScreenGuard.Decision(null, true));
+        when(loginGuard.check(caller, "T1", List.of("e5"), LoginTouch.CODE_PRESS)).thenReturn(LoginTouchDecision.LOGIN_PRESS);
 
         assertThat(tools.click(caller, "T1", "e5").get("isError")).isEqualTo(false);
-        verify(loginGuard).check(caller, "T1", List.of("e5"), LoginScreenGuard.Touch.CODE_PRESS);
+        verify(loginGuard).check(caller, "T1", List.of("e5"), LoginTouch.CODE_PRESS);
     }
 
 
@@ -574,7 +576,7 @@ class McpBrowserActGrantTest {
         assertThat(tools.click(caller, "T1", "e5").toString()).as("로그인 화면이 아닌 본인 인증 화면").contains("identity");
         verifyNoInteractions(acts);
 
-        when(loginGuard.check(caller, "T1", List.of("e5"), LoginScreenGuard.Touch.PRESS)).thenReturn(new LoginScreenGuard.Decision(null, true));
+        when(loginGuard.check(caller, "T1", List.of("e5"), LoginTouch.PRESS)).thenReturn(LoginTouchDecision.LOGIN_PRESS);
         assertThat(tools.click(caller, "T1", "e5").get("isError")).as("방법 탭").isEqualTo(false);
     }
 
@@ -585,10 +587,10 @@ class McpBrowserActGrantTest {
         PageRead read = new PageRead(PageReadStatus.OK, "card.example.test", "", "", false,
             List.of(Map.of("ref", "e5", "kind", "button", "label", "일회용 번호")), false, "S1");
 
-        assertThat(McpBrowserActPlan.loginTouch(read, List.of(PageStep.click("e5")), false)).isEqualTo(LoginScreenGuard.Touch.PRESS);
-        assertThat(McpBrowserActPlan.loginTouch(read, List.of(PageStep.click("e5")), true)).as("넘기기").isEqualTo(LoginScreenGuard.Touch.CHANGE);
-        assertThat(McpBrowserActPlan.loginTouch(read, List.of(PageStep.click("e5"), PageStep.click("e6")), false)).as("여러 단계").isEqualTo(LoginScreenGuard.Touch.CHANGE);
-        assertThat(McpBrowserActPlan.loginTouch(read, List.of(PageStep.type("e5", "값")), false)).as("글자 넣기").isEqualTo(LoginScreenGuard.Touch.CHANGE);
+        assertThat(McpBrowserActPlan.loginTouch(read, List.of(PageStep.click("e5")), false)).isEqualTo(LoginTouch.PRESS);
+        assertThat(McpBrowserActPlan.loginTouch(read, List.of(PageStep.click("e5")), true)).as("넘기기").isEqualTo(LoginTouch.CHANGE);
+        assertThat(McpBrowserActPlan.loginTouch(read, List.of(PageStep.click("e5"), PageStep.click("e6")), false)).as("여러 단계").isEqualTo(LoginTouch.CHANGE);
+        assertThat(McpBrowserActPlan.loginTouch(read, List.of(PageStep.type("e5", "값")), false)).as("글자 넣기").isEqualTo(LoginTouch.CHANGE);
     }
 
 

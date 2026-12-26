@@ -12,6 +12,8 @@ import com.bifos.assistant.browser.login.domain.OAuthRequests;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.mcp.browser.application.dto.LoginTouch;
+import com.bifos.assistant.mcp.browser.application.dto.LoginTouchDecision;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.List;
 import java.util.Map;
@@ -39,35 +41,6 @@ public class LoginScreenGuard {
     public static final String CHECK_FAILED = "login_check_failed";
     /** 한 실행의 판단 상한에 닿아 거절한 결과의 {@code status} 다. */
     public static final String CHECK_LIMIT = "login_check_limit";
-
-
-    /** 비서가 화면에 하려는 조작이다. 로그인 화면에서 무엇까지 받을지 정한다. */
-    public enum Touch {
-        /** 글자 넣기, 고르기, 여러 단계, 사람에게 넘기기. 로그인 화면이면 거절한다. */
-        CHANGE,
-        /** 요소 하나를 누르기만 한다. 로그인 화면이면 판단이 고른 방법 탭과 안내 창 닫기만 받는다. */
-        PRESS,
-        /** 앱에 넣을 코드가 보이는 화면({@code PageRead.codeClickable})에서 누르기만 한다. */
-        CODE_PRESS
-    }
-
-    /**
-     * 조작하기 전에 본 결과다.
-     *
-     * @param refused 거절한 도구 결과. 조작해도 되면 null 이다
-     * @param login 조작을 받은 로그인 화면인가
-     */
-    public record Decision(Map<String, Object> refused, boolean login) {
-        private static final Decision PASSED = new Decision(null, false);
-        private static final Decision LOGIN_PRESS = new Decision(null, true);
-
-
-        /** 거절한 도구 결과다. 조작해도 되면 빈 값이다. */
-        public Optional<Map<String, Object>> refusal() {
-            return Optional.ofNullable(refused);
-        }
-    }
-
 
     private final LoginPages pages;
     private final BrowserLoginRequests requests;
@@ -103,7 +76,7 @@ public class LoginScreenGuard {
      * @throws com.bifos.assistant.shared.error.ApiException 사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
     public Optional<Map<String, Object>> refusal(McpCaller caller, String tabId, List<String> refs) {
-        return check(caller, tabId, refs, Touch.CHANGE).refusal();
+        return check(caller, tabId, refs, LoginTouch.CHANGE).refusal();
     }
 
 
@@ -114,29 +87,29 @@ public class LoginScreenGuard {
      *
      * @throws com.bifos.assistant.shared.error.ApiException 사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
-    public Decision check(McpCaller caller, String tabId, List<String> refs, Touch touch) {
+    public LoginTouchDecision check(McpCaller caller, String tabId, List<String> refs, LoginTouch touch) {
         if (requests.waiting(caller.user().id(), tabId)) {
-            return new Decision(loginRefusal(), false);
+            return new LoginTouchDecision(loginRefusal(), false);
         }
-        if (touch == Touch.CODE_PRESS) {
-            return Decision.LOGIN_PRESS;
+        if (touch == LoginTouch.CODE_PRESS) {
+            return LoginTouchDecision.LOGIN_PRESS;
         }
         Optional<Boolean> listed = listed(caller, tabId);
         if (listed.isEmpty()) {
-            return new Decision(refuse(resources, CHECK_FAILED, resources.text(BrowserToolText.LOGIN_CHECK_FAILED_MESSAGE)), false);
+            return new LoginTouchDecision(refuse(resources, CHECK_FAILED, resources.text(BrowserToolText.LOGIN_CHECK_FAILED_MESSAGE)), false);
         }
         if (!listed.get()) {
             // 이 실행이 볼 수 없는 탭(다른 작업, 지킬 탭, 닫힌 탭)은 화면을 판단에 보내지 않는다. 도구가 그 까닭을 알린다
-            return Decision.PASSED;
+            return LoginTouchDecision.PASSED;
         }
         LoginScreenCheck seen = pages.screen(caller.browserKey(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, false, refs);
         return switch (seen.verdict()) {
-            case NOT_LOGIN, BLOCKED -> Decision.PASSED;
-            case LOGIN -> touch == Touch.PRESS && seen.wayPress() ? Decision.LOGIN_PRESS : new Decision(loginRefusal(), false);
-            case LIMIT -> new Decision(refuse(resources, CHECK_LIMIT, resources.text(BrowserToolText.LOGIN_CHECK_LIMIT_MESSAGE)), false);
+            case NOT_LOGIN, BLOCKED -> LoginTouchDecision.PASSED;
+            case LOGIN -> touch == LoginTouch.PRESS && seen.wayPress() ? LoginTouchDecision.LOGIN_PRESS : new LoginTouchDecision(loginRefusal(), false);
+            case LIMIT -> new LoginTouchDecision(refuse(resources, CHECK_LIMIT, resources.text(BrowserToolText.LOGIN_CHECK_LIMIT_MESSAGE)), false);
             // 오류 페이지와 열지 않은 로그인 화면은 비서가 로그인을 요청한 물음에만 답하는 값이라 여기로 오지 않는다
             case UNREADABLE, FAILED, NOT_HTTPS, PAGE_ERROR, NOT_OPENED ->
-                new Decision(refuse(resources, CHECK_FAILED, resources.text(BrowserToolText.LOGIN_CHECK_FAILED_MESSAGE)), false);
+                new LoginTouchDecision(refuse(resources, CHECK_FAILED, resources.text(BrowserToolText.LOGIN_CHECK_FAILED_MESSAGE)), false);
         };
     }
 

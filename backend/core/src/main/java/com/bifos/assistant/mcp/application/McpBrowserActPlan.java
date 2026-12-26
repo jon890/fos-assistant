@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.LoginTouch;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
@@ -486,14 +487,14 @@ public class McpBrowserActPlan {
      *
      * @param handedOver 사람에게 넘기거나 승인한 구매로 하는 조작인가
      */
-    static LoginScreenGuard.Touch loginTouch(PageRead read, List<PageStep> steps, boolean handedOver) {
+    static LoginTouch loginTouch(PageRead read, List<PageStep> steps, boolean handedOver) {
         if (!steps.stream().allMatch(step -> step.action() == PageStep.Action.CLICK)) {
-            return LoginScreenGuard.Touch.CHANGE;
+            return LoginTouch.CHANGE;
         }
         if (read.codeClickable(refs(steps))) {
-            return LoginScreenGuard.Touch.CODE_PRESS;
+            return LoginTouch.CODE_PRESS;
         }
-        return steps.size() == 1 && !handedOver ? LoginScreenGuard.Touch.PRESS : LoginScreenGuard.Touch.CHANGE;
+        return steps.size() == 1 && !handedOver ? LoginTouch.PRESS : LoginTouch.CHANGE;
     }
 
 

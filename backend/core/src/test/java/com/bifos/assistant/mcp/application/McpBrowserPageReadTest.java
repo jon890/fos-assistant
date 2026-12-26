@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.LoginTouchDecision;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.mockito.Mockito.doReturn;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
@@ -99,7 +100,7 @@ class McpBrowserPageReadTest {
 
     @BeforeEach
     void setUp() {
-        when(loginGuard.check(any(), any(), any(), any())).thenReturn(new LoginScreenGuard.Decision(null, false));
+        when(loginGuard.check(any(), any(), any(), any())).thenReturn(LoginTouchDecision.PASSED);
         when(control.status(user)).thenReturn(AgentControlStatus.ALLOWED);
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(30L);
