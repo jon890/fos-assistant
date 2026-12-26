@@ -9,7 +9,7 @@ import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.instruction.config.InstructionConfig;
 import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.instruction.infra.InstructionColumns;
-import com.bifos.assistant.instruction.infra.InstructionRepository;
+import com.bifos.assistant.instruction.infra.repository.InstructionRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlCase;
 import com.zaxxer.hikari.HikariDataSource;

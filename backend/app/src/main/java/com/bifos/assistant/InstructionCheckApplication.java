@@ -6,7 +6,7 @@ import com.bifos.assistant.instruction.application.InstructionCopies;
 import com.bifos.assistant.instruction.config.InstructionConfig;
 import com.bifos.assistant.instruction.domain.IncompleteInstructionsException;
 import com.bifos.assistant.instruction.infra.InstructionColumns;
-import com.bifos.assistant.instruction.infra.InstructionRepository;
+import com.bifos.assistant.instruction.infra.repository.InstructionRepository;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import java.util.List;
 import java.util.Map;

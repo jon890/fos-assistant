@@ -7,7 +7,7 @@ import com.bifos.assistant.instruction.domain.InstructionId;
 import com.bifos.assistant.instruction.domain.InstructionPlan;
 import com.bifos.assistant.instruction.domain.StoredInstruction;
 import com.bifos.assistant.instruction.infra.InstructionColumns;
-import com.bifos.assistant.instruction.infra.InstructionRepository;
+import com.bifos.assistant.instruction.infra.repository.InstructionRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;

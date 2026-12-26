@@ -17,7 +17,7 @@ import com.bifos.assistant.instruction.domain.InstructionDeclaration;
 import com.bifos.assistant.instruction.domain.InstructionDocument;
 import com.bifos.assistant.instruction.domain.InstructionId;
 import com.bifos.assistant.instruction.infra.InstructionColumns;
-import com.bifos.assistant.instruction.infra.InstructionRepository;
+import com.bifos.assistant.instruction.infra.repository.InstructionRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlCase;
 import java.util.List;

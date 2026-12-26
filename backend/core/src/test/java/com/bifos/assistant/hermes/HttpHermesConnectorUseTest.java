@@ -6,6 +6,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallSucceeded;
+import com.bifos.assistant.hermes.application.dto.ConnectorRequestValues;
+import com.bifos.assistant.hermes.application.port.ConnectorRequestValuesSource;
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
@@ -13,16 +15,19 @@ import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -36,6 +41,7 @@ class HttpHermesConnectorUseTest {
     private static final String DEMO = "demo-notes";
     private static final String PROFILE = "user-demo";
     private static final String TOOL = "mcp__demo__write_note";
+    private static final Instant REVISION = Instant.parse("2026-12-25T00:00:00Z");
     private static final String OK = "{\"ok\":true,\"result\":{\"v\":1,\"executionArgs\":{},\"summary\":{}}}";
     private static final String FAILED = "{\"ok\":false,\"error\":\"forbidden\"}";
 
@@ -56,13 +62,13 @@ class HttpHermesConnectorUseTest {
 
 
     @Test
-    @DisplayName("승인한 실행과 준비, 상품 고르기가 성공하면 호출한 profile 과 플러그인을 알린다")
+    @DisplayName("승인한 실행과 준비, 상품 고르기가 성공하면 호출한 profile 과 플러그인, 값을 푼 연결의 개정을 알린다")
     void announcesEverySuccessfulCall() {
         server.expect(ExpectedCount.times(4), anything()).andRespond(withSuccess(OK, MediaType.APPLICATION_JSON));
 
         assertThat(callAll(client(published::add))).allMatch(CallResult::ok);
 
-        assertThat(published).hasSize(4).containsOnly(new ConnectorCallSucceeded(PROFILE, DEMO));
+        assertThat(published).hasSize(4).containsOnly(new ConnectorCallSucceeded(PROFILE, DEMO, REVISION));
         server.verify();
     }
 
@@ -139,7 +145,7 @@ class HttpHermesConnectorUseTest {
 
         client(published::add).execute(PROFILE, DEMO, TOOL, "{}");
 
-        assertThat(published).containsExactly(new ConnectorCallSucceeded(PROFILE, DEMO));
+        assertThat(published).containsExactly(new ConnectorCallSucceeded(PROFILE, DEMO, REVISION));
     }
 
 
@@ -174,9 +180,12 @@ class HttpHermesConnectorUseTest {
 
 
     private HttpHermesConnectorClient client(ApplicationEventPublisher events) {
+        var values = new DefaultListableBeanFactory();
+        values.registerSingleton("values", (ConnectorRequestValuesSource)(profile, connectorId) -> Optional
+            .of(new ConnectorRequestValues(Map.of(), null, REVISION)));
         var client = new HttpHermesConnectorClient(
             TestHermesProperties.of("unused", BASE, "test-dashboard-token", BASE),
-            new SandboxAttachmentDirectory(attachmentRoot.toString()), null, events);
+            new SandboxAttachmentDirectory(attachmentRoot.toString()), values.getBeanProvider(ConnectorRequestValuesSource.class), events);
         for (String field : List.of("client", "executeClient", "prepareClient", "offerClient")) {
             ReflectionTestUtils.setField(client, field, rest);
         }
