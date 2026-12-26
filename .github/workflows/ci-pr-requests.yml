@@ -101,7 +101,7 @@ jobs:
                   return;
                 }
               }
-              const cancelled = new Set();
+              let cancelWaits = 0;
               for (let tries = 0; tries < 80; tries += 1) {
                 const pr = await currentPr();
                 if (!isCurrent(pr) || pr.draft) {
@@ -126,14 +126,19 @@ jobs:
                   core.notice('다시 검사해도 판정이 같다.');
                   return;
                 }
-                // 다시 돌린 앞 실행은 Ready 전환이 만든 새 실행과 함께 돌 수 있다. 옛 라벨과 본문으로 낸 required 가 나중에 남지 않게 취소한다.
-                for (const { id, status } of older) {
-                  if (status === 'completed' || cancelled.has(id)) continue;
-                  cancelled.add(id);
-                  await cancel(id);
+                // 다시 돌린 앞 실행은 Ready 전환이 만든 새 실행과 함께 돌 수 있다. 옛 라벨과 본문으로 낸 required 가 나중에 남지 않게 취소하고,
+                // 끝날 때까지 기다린 뒤 새 실행을 다시 읽는다. 뒷정리가 runner 를 오래 기다리면 그것까지 취소한다.
+                const running = older.filter(({ status }) => status !== 'completed');
+                if (running.length > 0) {
+                  if (cancelWaits === 0 || cancelWaits === 10)
+                    for (const { id } of running) await cancel(id, cancelWaits === 0 ? 'cancel' : 'force-cancel');
+                  cancelWaits += 1;
+                  await pause();
+                  continue;
                 }
-                // 새 실행이 이미 끝났으면 취소된 앞 실행의 required 실패가 뒤에 남으므로 새 실행의 판정을 다시 낸다.
-                if (fresh && !(cancelled.size > 0 && found.status === 'completed')) {
+                // 앞 실행이 새 실행보다 늦게 끝났으면 앞 실행의 required 가 뒤에 남았으므로 새 실행의 판정을 다시 낸다.
+                const overridden = found?.status === 'completed' && older.some(({ updated_at }) => updated_at > found.updated_at);
+                if (fresh && !overridden) {
                   core.notice('CI 가 고친 뒤의 라벨과 본문을 읽었거나 곧 읽는다.');
                   return;
                 }

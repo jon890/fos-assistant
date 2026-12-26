@@ -1247,8 +1247,12 @@ async function simulateRecheck({
   fullDecision = "skipped",
   draft = false,
   noRun = false,
-  // 다시 돌린 앞 실행이 같은 커밋의 새 실행과 함께 돈다.
-  olderRunning = false,
+  // 같은 커밋에서 다시 돌린 앞 실행. 도는 중이거나, 새 실행보다 먼저 또는 늦게 끝났다.
+  older = "" as "" | "running" | "endedBefore" | "endedAfter",
+  // 취소한 앞 실행이 끝날 때까지 기다리는 횟수. 강제로 취소하면 바로 끝난다.
+  olderWaits = 1,
+  // 앞 실행을 기다리는 사이 새 실행도 끝난다.
+  endsMeanwhile = false,
   jobRerunFailures = 0,
 } = {}) {
   const runScript = new Function(
@@ -1268,7 +1272,16 @@ async function simulateRecheck({
     display_title: "PR #7: 변경",
     head_repository: head.repo,
     head_sha: head.sha,
+    updated_at: "2026-12-26T01:01:00Z",
   };
+  const olderRun = {
+    ...run,
+    id: 41,
+    status: older === "running" ? "in_progress" : "completed",
+    updated_at:
+      older === "endedBefore" ? "2026-12-26T01:00:30Z" : "2026-12-26T01:02:00Z",
+  };
+  let olderCancelled = false;
   // 스크립트가 저장소의 판정 함수를 이 자리에서 불러온다.
   process.env.GITHUB_WORKSPACE = process.cwd();
   const calls: string[] = [];
@@ -1289,12 +1302,7 @@ async function simulateRecheck({
           data: {
             workflow_runs: noRun
               ? []
-              : [
-                  { ...run },
-                  ...(olderRunning
-                    ? [{ ...run, id: 41, status: "in_progress" }]
-                    : []),
-                ],
+              : [{ ...run }, ...(older ? [{ ...olderRun }] : [])],
           },
         };
       if (route.startsWith("GET") && route.endsWith("/jobs"))
@@ -1331,7 +1339,10 @@ async function simulateRecheck({
         throw new Error("아직 다시 돌릴 수 없다");
       }
       calls.push(`${route.split("/").at(-1)} ${input.job_id ?? input.run_id}`);
-      if (route.endsWith("/cancel") && input.run_id === run.id) {
+      if (input.run_id === olderRun.id) {
+        olderCancelled = true;
+        if (route.endsWith("/force-cancel")) olderWaits = 0;
+      } else if (route.endsWith("/cancel")) {
         run.status = "completed";
         run.conclusion = "cancelled";
       }
@@ -1360,7 +1371,13 @@ async function simulateRecheck({
       info() {},
       setFailed: (message: string) => failures.push(message),
     },
-    (resume: () => void) => resume(),
+    (resume: () => void) => {
+      if (olderCancelled && (olderWaits -= 1) <= 0) {
+        olderRun.status = "completed";
+        if (endsMeanwhile) run.status = "completed";
+      }
+      resume();
+    },
   );
   return { calls, failures };
 }
@@ -1411,23 +1428,45 @@ test("위험 PR 의 기록을 고치면 끝난 CI 에서 quality 만 다시 돌�
   );
 });
 
-test("기록을 고칠 때 같은 커밋에서 다시 돌린 앞 실행이 함께 돌면 한 번만 취소하고, 끝난 새 실행은 판정을 다시 낸다", async () => {
-  const olderRunning = true;
-  const recheck = async (options: Parameters<typeof simulateRecheck>[0]) =>
-    (await simulateRecheck({ olderRunning, ...options })).calls;
+test("기록을 고칠 때 같은 커밋의 앞 실행이 돌면 끝까지 취소하고, 앞 실행이 더 늦게 끝났으면 새 실행의 판정을 다시 낸다", async () => {
+  const recheck = async (options: Parameters<typeof simulateRecheck>[0]) => {
+    const { calls, failures } = await simulateRecheck(options);
+    assert.deepEqual(failures, []);
+    return calls;
+  };
+  const older = "running";
   const both = ["cancel 41", "rerun 2"];
-  assert.deepEqual(await recheck({}), both);
-  assert.deepEqual(await recheck({ jobRerunFailures: 2 }), both);
-  assert.deepEqual(await recheck({ startedAt: AFTER_EDIT }), both);
-  // 새 실행이 기록을 곧 읽으면 앞 실행만 취소한다.
-  const running = { status: "in_progress" };
-  assert.deepEqual(await recheck({ ...running, record: null }), ["cancel 41"]);
-  assert.deepEqual(await recheck({ ...running, startedAt: AFTER_EDIT }), [
+  assert.deepEqual(await recheck({ older }), both);
+  assert.deepEqual(await recheck({ older, jobRerunFailures: 2 }), both);
+  assert.deepEqual(await recheck({ older, startedAt: AFTER_EDIT }), both);
+  // 뒷정리가 오래 걸리면 한 번만 강제로 취소한다.
+  assert.deepEqual(await recheck({ older, olderWaits: 1000 }), [
     "cancel 41",
+    "force-cancel 41",
+    "rerun 2",
   ]);
-  // 판정이 그대로면 앞 실행도 두고, 취소가 새 실행의 성공을 덮지 않게 한다.
+  // 새 실행이 아직 돌면 그 판정이 뒤에 나오므로 앞 실행만 취소한다.
+  const fresh = {
+    older,
+    status: "in_progress",
+    startedAt: AFTER_EDIT,
+  } as const;
+  assert.deepEqual(await recheck({ ...fresh, record: null }), ["cancel 41"]);
+  assert.deepEqual(await recheck(fresh), ["cancel 41"]);
+  // 기다리는 사이 새 실행이 먼저 끝났으면 취소된 앞 실행의 실패가 뒤에 남는다.
+  assert.deepEqual(await recheck({ ...fresh, endsMeanwhile: true }), both);
+  // 요청이 늦어 앞 실행이 이미 끝났어도 어느 쪽이 뒤에 끝났는지 본다.
   assert.deepEqual(
-    await recheck({ action: "unlabeled", record: "success" }),
+    await recheck({ older: "endedAfter", startedAt: AFTER_EDIT }),
+    ["rerun 2"],
+  );
+  assert.deepEqual(
+    await recheck({ older: "endedBefore", startedAt: AFTER_EDIT }),
+    [],
+  );
+  // 판정이 그대로면 앞 실행도 두어, 취소가 새 실행의 성공을 덮지 않게 한다.
+  assert.deepEqual(
+    await recheck({ older, action: "unlabeled", record: "success" }),
     [],
   );
 });
