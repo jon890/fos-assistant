@@ -21,7 +21,7 @@ import com.bifos.assistant.followup.application.FollowUpChatStarts;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
-import com.bifos.assistant.followup.infra.FollowUpRepository;
+import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.orchestration.work.application.WorkResultSource;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;

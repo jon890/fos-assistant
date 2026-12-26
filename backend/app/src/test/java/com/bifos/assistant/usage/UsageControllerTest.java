@@ -31,7 +31,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.skill.usage.application.SkillUsageQuery;
 import com.bifos.assistant.skill.usage.domain.entity.ExecutionSkillUse;
 import com.bifos.assistant.skill.usage.domain.type.SkillUseSource;
-import com.bifos.assistant.skill.usage.infra.ExecutionSkillUseRepository;
+import com.bifos.assistant.skill.usage.infra.repository.ExecutionSkillUseRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ThreadSqlCounter;
 import com.bifos.assistant.usage.tree.application.ExecutionTreeService;

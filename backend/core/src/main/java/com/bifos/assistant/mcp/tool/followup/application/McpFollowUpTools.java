@@ -10,7 +10,7 @@ import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpReplyStatus
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpRight;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.followup.domain.FollowUpDueAt;
 import java.util.Optional;
@@ -92,7 +92,7 @@ public class McpFollowUpTools {
      * @param requested 모델이 사용자가 직접 시킨 할 일이라고 했는가
      * @param text 스스로 낸 제안의 카드 글과 시작 글. 사용자가 시킨 할 일이면 보지 않는다
      */
-    @McpTool(name = McpToolName.FOLLOW_UP_PROPOSE, order = 115, lead = "Record a requested follow-up or propose an inferred follow-up.")
+    @McpToolMethod(name = McpToolName.FOLLOW_UP_PROPOSE, order = 115, lead = "Record a requested follow-up or propose an inferred follow-up.")
     public McpToolResult propose(McpCaller caller, FollowUpProposeArguments arguments) {
         boolean requested = Boolean.TRUE.equals(arguments.requested());
         boolean waiting = Boolean.TRUE.equals(arguments.waiting());
@@ -164,7 +164,7 @@ public class McpFollowUpTools {
     }
 
 
-    @McpTool(name = McpToolName.FOLLOW_UP_LIST, order = 360, lead = "List the follow-ups currently tracked for the user.", rules = McpToolRule.RETRYABLE)
+    @McpToolMethod(name = McpToolName.FOLLOW_UP_LIST, order = 360, lead = "List the follow-ups currently tracked for the user.", rules = McpToolRule.RETRYABLE)
     public McpToolResult list(McpCaller caller) {
         try {
             return McpToolResult.external(requests.openOf(caller.user()).stream().map(this::item).toList());
@@ -175,7 +175,7 @@ public class McpFollowUpTools {
     }
 
 
-    @McpTool(name = McpToolName.FOLLOW_UP_DONE, order = 370, lead = "Mark a tracked follow-up as done, or an open suggestion as started in chat.")
+    @McpToolMethod(name = McpToolName.FOLLOW_UP_DONE, order = 370, lead = "Mark a tracked follow-up as done, or an open suggestion as started in chat.")
     public McpToolResult done(McpCaller caller, FollowUpDoneArguments arguments) {
         String ref = arguments.followUp();
         try {

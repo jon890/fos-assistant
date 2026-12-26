@@ -1,18 +1,27 @@
 package com.bifos.assistant.worklog.application;
 
+import com.bifos.assistant.crypto.domain.KeyOwner;
+import com.bifos.assistant.crypto.domain.OwnedTextCipher;
+import com.bifos.assistant.worklog.application.dto.RecordedCall;
 import com.bifos.assistant.worklog.application.dto.SettledWorkLog;
+import com.bifos.assistant.worklog.domain.entity.WorkLog;
 import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import com.bifos.assistant.worklog.infra.WorkLogRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
-/** 작업 기록을 패키지 밖에 읽어 준다. 쓰지 않는다. 원문은 내지 않는다. */
+/** 작업 기록을 패키지 밖에 읽어 준다. 쓰지 않는다. 원문은 {@link #recorded} 만 낸다. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class WorkLogReads {
@@ -25,7 +34,10 @@ public class WorkLogReads {
      */
     static final Duration CREATED_WINDOW = Duration.ofDays(7);
 
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
     private final WorkLogRepository logs;
+    private final OwnedTextCipher cipher;
 
 
     /** 결과가 {@code [from, to)} 에 찬 쓰기, 보내기, 화면 조작 줄이다. 결과가 빈(확인 중) 줄은 들지 않는다. */
@@ -35,6 +47,30 @@ public class WorkLogReads {
             .map(log -> new SettledWorkLog(log.publicId(), log.executionId(), log.conversationPublicId(), log.kind(), log.target(),
                 log.summary(), log.sourceKey(), log.result(), log.resultAt()))
             .toList();
+    }
+
+
+    /** 그 사용자의 그 키들의 줄이다. 줄이 없는 키는 빠진다. 원문을 풀지 못한 줄은 원문 없이 준다. */
+    @Transactional(readOnly = true)
+    public Map<String, RecordedCall> recorded(Long userId, Collection<String> sourceKeys) {
+        return sourceKeys.isEmpty() ? Map.of()
+            : logs.findByUserIdAndSourceKeyIn(userId, sourceKeys).stream().collect(Collectors.toMap(WorkLog::sourceKey,
+                row -> new RecordedCall(row.target(), row.result(), whole(row), row.rawErasedAt() != null)));
+    }
+
+
+    /** 통째로 남긴 원문이다. */
+    private String whole(WorkLog row) {
+        if (row.rawKeyId() == null || row.rawSealed() == null) {
+            return null;
+        }
+        try {
+            return cipher.open(row.rawKeyId(), KeyOwner.user(row.userId()), WorkLogWriter.aad(row.userId(), row.sourceKey()), row.rawSealed())
+                .map(packed -> JSON.readTree(packed).path("text").asString(null)).orElse(null);
+        } catch (RuntimeException ex) {
+            log.warn("작업 기록의 원문을 풀지 못했다 workLogId={} kind={}", row.id(), ex.getClass().getSimpleName());
+            return null;
+        }
     }
 
 

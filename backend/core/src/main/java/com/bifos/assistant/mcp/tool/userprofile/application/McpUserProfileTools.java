@@ -3,7 +3,7 @@ package com.bifos.assistant.mcp.tool.userprofile.application;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.userprofile.application.dto.UserProfileUpdateArguments;
 import com.bifos.assistant.mcp.domain.McpToolRule;
@@ -56,7 +56,7 @@ public class McpUserProfileTools {
 
 
     /** 요청자의 다섯 칸 값을 낸다. 생일과 기념일 날짜도 낸다. */
-    @McpTool(name = McpToolName.USER_PROFILE_READ, order = 430, lead = "Read the user profile fields such as name, tone, place, and birthdays.", rules = McpToolRule.RETRYABLE)
+    @McpToolMethod(name = McpToolName.USER_PROFILE_READ, order = 430, lead = "Read the user profile fields such as name, tone, place, and birthdays.", rules = McpToolRule.RETRYABLE)
     public McpToolResult read(McpCaller caller) {
         try {
             Optional<UserProfileSnapshot> snapshot = profiles.activeQuietly(caller.user().id());
@@ -75,7 +75,7 @@ public class McpUserProfileTools {
 
 
     /** 칸을 바꾸거나 물어본 칸을 적는다. 값이 null 인 칸은 비운다. 하지 못했으면 {@code isError} 와 까닭이고 프로필은 그대로다. */
-    @McpTool(name = McpToolName.USER_PROFILE_UPDATE, order = 440, lead = "Update user profile fields when the user states a change about themselves.", rules = McpToolRule.WRITES_MEMORY)
+    @McpToolMethod(name = McpToolName.USER_PROFILE_UPDATE, order = 440, lead = "Update user profile fields when the user states a change about themselves.", rules = McpToolRule.WRITES_MEMORY)
     public McpToolResult update(McpCaller caller, UserProfileUpdateArguments received) {
         JsonNode arguments = received.body();
         try {
