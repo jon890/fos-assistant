@@ -57,6 +57,35 @@ public class ExecutionQuestions {
     }
 
 
+    /** 앞 turn 에서 넘어와 이 실행을 함께 연 말풍선을 적는다. */
+    @Transactional
+    public void carry(Long executionId, List<Long> messageIds) {
+        if (messageIds.isEmpty() || executions.lockById(executionId).isEmpty()) {
+            return;
+        }
+        int sequence = events.firstNegativeSequence(executionId);
+        for (Long messageId : messageIds) {
+            sequence--;
+            events.save(ExecutionEvent.carriedMessage(executionId, sequence, messageId, clock.instant()));
+        }
+    }
+
+
+    /** 그 실행들을 함께 연 넘어온 말풍선의 메시지 번호다. */
+    @Transactional(readOnly = true)
+    public List<Long> carriedInto(List<Long> executionIds) {
+        return events.findByExecutionIdInAndEventTypeOrderByExecutionIdAscSequenceAsc(executionIds, ExecutionEventType.CARRIED_MESSAGE).stream()
+            .map(ExecutionEvent::detail).filter(Objects::nonNull).map(Long::valueOf).distinct().toList();
+    }
+
+
+    /** 그 대화에서 그 질문에 답한 실행들이다. 다시 시도와 로그인을 마친 뒤 이어 간 실행이 원래 실행과 함께 든다. */
+    @Transactional(readOnly = true)
+    public List<Long> runsOf(Long conversationId, Long messageId) {
+        return questions.findIdsByQuestion(conversationId, messageId);
+    }
+
+
     /** 질문 없이 앞 실행을 이어 열었거나 그만둔 일의 마무리 답을 쓰는 실행이면 그 앞 실행의 번호다. 둘은 {@link #stopped} 로 가른다. */
     @Transactional(readOnly = true)
     public Optional<Long> continuedFrom(Long executionId) {
