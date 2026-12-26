@@ -7,8 +7,10 @@ import com.bifos.assistant.task.application.dto.TaskInput;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -23,6 +25,8 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
+import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
+import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
@@ -114,6 +118,9 @@ class McpTaskToolsTest {
     ConnectorActionRepository actions;
 
     @Autowired
+    HermesSessionBindingRepository bindings;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     private final HttpClient client = HttpClient.newHttpClient();
@@ -123,6 +130,7 @@ class McpTaskToolsTest {
     private Conversation conversation;
     private String token;
     private String root;
+    private String session;
     private AgentExecution run;
 
 
@@ -375,6 +383,18 @@ class McpTaskToolsTest {
 
 
     @Test
+    @DisplayName("보이지 않는 문자가 섞인 지시는 저장하지 않고 비서가 새로 적어 다시 부르게 한다")
+    void hiddenCharactersInInstructionAskToRewrite() throws Exception {
+        askedByPerson();
+
+        JsonNode result = call("task_create", create("명세서 알림", "0 7 * * *").put("instruction", "명세서를\u200B 정리해 줘"));
+
+        assertThat(isError(result)).isTrue();
+        assertThat(text(result)).contains("instruction_hidden_characters", "instruction 을 새로 적어 다시 부른다");
+    }
+
+
+    @Test
     @DisplayName("보이지 않는 문자가 섞인 시작 글은 만들거나 고칠 때 저장하지 않고, 줄바꿈과 이어 붙인 이모지는 받는다")
     void rejectsHiddenCharactersInStartText() throws Exception {
         askedByPerson();
@@ -421,6 +441,92 @@ class McpTaskToolsTest {
         jdbc.update("UPDATE agent_execution SET unattended = FALSE WHERE id = ?", run.id());
         startChild();
         assertStartTextRefused();
+    }
+
+
+    @Test
+    @DisplayName("사람이 보낸 메시지로 시작한 실행이 만들거나 바꾼 지시만 사용자가 정한 때를 갖는다. 사람 없는 실행과 맡긴 실행이 지시를 바꾸면 비우고, 이름만 바꾸면 둔다")
+    void recordsWhenPersonInstructed() throws Exception {
+        askedByPerson();
+        JsonNode created = call("task_create", create("명세서 알림", "0 7 * * *"));
+        assertThat(text(created)).as("연 도구가 없다").contains("\"outside_access\":\"read_only\"").doesNotContain("scheduled_writes");
+        assertThat(instructedAt()).isNotNull();
+
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE, from_unattended_work = TRUE, question_message_id = NULL WHERE id = ?", run.id());
+        assertThat(isError(call("task_update", update().put("cron", "0 8 * * *")))).isFalse();
+        assertThat(instructedAt()).as("시각만 바꿨다").isNotNull();
+        assertThat(isError(call("task_update", update().put("instruction", "명세서 메일을 지운다").put("base_hash", baseHash("명세서 알림"))))).isFalse();
+        assertThat(instructedAt()).as("예약 실행이 지시를 바꿨다").isNull();
+
+        jdbc.update("UPDATE agent_execution SET unattended = FALSE, from_unattended_work = FALSE WHERE id = ?", run.id());
+        askedByPerson();
+        call("task_update", update().put("instruction", "명세서 메일을 보관한다").put("base_hash", baseHash("명세서 알림")));
+        assertThat(instructedAt()).as("비서가 적은 지시는 대화에서 고쳐도 화면에서 확인할 때까지 닫혀 있다").isNull();
+        Task stored = tasks.findAll().getFirst();
+        stored.instructionConfirmed(Instant.now());
+        tasks.saveAndFlush(stored);
+        startChild();
+        call("task_update", update().put("instruction", "명세서 메일을 모두 지운다").put("base_hash", baseHash("명세서 알림")));
+        assertThat(instructedAt()).as("맡긴 실행이 바꿨다").isNull();
+        call("task_create", create("맡긴 알림", "0 9 * * *"));
+        assertThat(tasks.findAll()).hasSize(2).allSatisfy(task -> assertThat(task.userInstructedAt()).isNull());
+    }
+
+
+    @Test
+    @DisplayName("단추로 보낸 비서의 글이 하나라도 섞인 메시지로 시작한 실행의 지시는 사용자가 정한 것이 아니고, 같은 글을 직접 써 보내면 사용자가 정한 것이다")
+    void pressedTextIsNotPersonInstruction() throws Exception {
+        String offered = "매일 광고 메일을 휴지통으로 옮겨 줘";
+        String typed = "아침 8시에 해 줘";
+        Instant now = Instant.now();
+        SentParts.Part button = SentParts.of(TextSource.BUTTON, offered, now).parts().getFirst();
+        SentParts.Part own = new SentParts.Part(2L, typed.length(), now);
+
+        asked(offered, new SentParts(List.of(button)));
+        assertThat(createdInstructedAt("시작하기")).as("추천의 시작하기").isNull();
+        asked(offered + PendingMessages.SEPARATOR + typed, new SentParts(List.of(button, own)));
+        assertThat(createdInstructedAt("합친 글")).as("대기 줄에서 직접 쓴 글과 합쳐졌다").isNull();
+        assertThat(isError(call("task_create", create("시작 글", "0 9 * * *").put("start_text", START_TEXT)))).as("시작 글의 판정은 그대로다").isFalse();
+
+        asked(offered, null);
+        assertThat(createdInstructedAt("직접 쓴 글")).isNotNull();
+        asked(offered + PendingMessages.SEPARATOR + typed, new SentParts(List.of(new SentParts.Part(1L, offered.length(), now), own)));
+        assertThat(createdInstructedAt("직접 쓴 두 글")).isNotNull();
+
+        asked(offered, new SentParts(List.of(button)));
+        call("task_update", update("직접 쓴 글").put("instruction", "메일을 모두 지운다").put("base_hash", baseHash("직접 쓴 글")));
+        assertThat(instructedAt("직접 쓴 글")).as("단추로 시작한 실행이 지시를 바꿨다").isNull();
+    }
+
+
+    @Test
+    @DisplayName("사람이 연 대화에서 갈라진 Hermes 내장 위임의 자식이 만들거나 바꾼 지시는 사용자가 정한 것이 아니다")
+    void nativeSubagentIsNotPersonInstruction() throws Exception {
+        askedByPerson();
+        assertThat(createdInstructedAt("부모가 만든 알림")).isNotNull();
+        session = McpCallSigner.newRoot();
+        bindings.saveAndFlush(HermesSessionBinding.of(PROFILE, session, run, root, root));
+
+        assertThat(createdInstructedAt("자식이 만든 알림")).isNull();
+        call("task_update", update("부모가 만든 알림").put("instruction", "메일을 모두 지운다").put("base_hash", baseHash("부모가 만든 알림")));
+        assertThat(instructedAt("부모가 만든 알림")).isNull();
+    }
+
+
+    private Instant createdInstructedAt(String title) throws Exception {
+        JsonNode created = call("task_create", create(title, "0 7 * * *"));
+        assertThat(isError(created)).as(text(created)).isFalse();
+        return instructedAt(title);
+    }
+
+
+    private Instant instructedAt(String title) {
+        return tasks.findAll().stream().filter(task -> title.equals(task.title())).findFirst().orElseThrow().userInstructedAt();
+    }
+
+
+    private Instant instructedAt() {
+        return tasks.findAll().getFirst().userInstructedAt();
     }
 
 
@@ -556,7 +662,12 @@ class McpTaskToolsTest {
 
     /** 이 실행이 아빠의 메시지에 답하는 실행이 되게 한다. */
     private void askedByPerson() {
-        ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "명세서 알림을 만들어 줘", Instant.now()));
+        asked("명세서 알림을 만들어 줘", null);
+    }
+
+
+    private void asked(String content, SentParts parts) {
+        ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), content, Instant.now()).withSentParts(parts));
         jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), run.id());
     }
 
@@ -604,7 +715,7 @@ class McpTaskToolsTest {
     private JsonNode call(String tool, ObjectNode arguments) throws Exception {
         ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
         request.putObject("params").put("name", tool).set("arguments", arguments);
-        String signed = McpCallSigner.withContext(request.toString(), token, root);
+        String signed = session == null ? McpCallSigner.withContext(request.toString(), token, root) : withSession(request, tool);
         HttpResponse<String> response = client.send(
             HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
                 .header("Authorization", "Bearer " + token)
@@ -618,6 +729,14 @@ class McpTaskToolsTest {
             McpToolResultShape.assertCallToolResult(tool, body.path("result"));
         }
         return body;
+    }
+
+
+    /** 등록한 하위 session 이 부른 호출이다. */
+    private String withSession(ObjectNode request, String tool) {
+        ((ObjectNode)request.path("params").path("arguments")).set("_fos_ctx",
+            McpCallSigner.context(token, tool, root, session, "call_" + UUID.randomUUID()));
+        return request.toString();
     }
 
 

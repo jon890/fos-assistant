@@ -5,6 +5,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.task.domain.type.MissedPolicy;
+import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.TaskRepository;
+import com.bifos.assistant.task.domain.type.TriggerType;
+import com.bifos.assistant.task.domain.type.NotifyPolicy;
+import com.bifos.assistant.task.domain.type.InstructionSource;
+import com.bifos.assistant.task.domain.type.ConversationMode;
+import com.bifos.assistant.task.domain.TaskRun;
+import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
+import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
+import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
@@ -95,6 +108,7 @@ class ConnectorPolicyEndpointTest {
 
     private static final String PROPOSE_NEXT = "\n다음 방법: 이 도구를 다시 부르지 않고, 하려던 일을 follow_up_propose 로 할 일에 남겨 사용자에게 카드로 제안한다. "
         + "그 도구를 쓸 수 없거나 맡은 일이면 하려던 일을 결과에 적어 제안한다. 나머지 일은 이어 간다";
+    private static final String TRASH = "mcp__demo__trash_note";
     private static final String PROPOSE_WRITE_MESSAGE = "이 실행에서는 바깥 서비스에 쓰는 이 도구를 쓸 수 없어 실행하지 않았다." + PROPOSE_NEXT;
     private static final String UNKNOWN_TOOL_MESSAGE = "플러그인이 이 도구를 읽기라고 알리지 않아 읽기인지 알 수 없어 막았다." + PROPOSE_NEXT;
     private static final String ATTENDED_WRITE_MESSAGE = "사람이 연 대화에서만 쓸 수 있는 도구라 실행하지 않았다." + PROPOSE_NEXT;
@@ -111,6 +125,8 @@ class ConnectorPolicyEndpointTest {
             new ConnectorTool("append_note", "WRITE", "none", null, null),
             new ConnectorTool("book_event", "WRITE", "none", null, null, null, null, null, null, null, null, true),
             new ConnectorTool("share_note", "SENSITIVE", "required", null, null),
+            new ConnectorTool("trash_note", "WRITE", "required", "메모 버리기", null, List.of(), null, null, null, Boolean.FALSE, null, false, false, false,
+                false, List.of(), new ConnectorScheduledWrite("titles", "ids", "write_note")),
             new ConnectorTool("mail_note", "WRITE", "required", null, Boolean.FALSE),
             new ConnectorTool("purge_notes", "DESTRUCTIVE", "always", null, null),
             new ConnectorTool("pay_invoice", "FINANCIAL", "always", null, null)));
@@ -155,6 +171,15 @@ class ConnectorPolicyEndpointTest {
 
     @Autowired
     ConversationRepository conversations;
+
+    @Autowired
+    TaskRepository tasks;
+
+    @Autowired
+    TaskRunRepository taskRuns;
+
+    @Autowired
+    HermesSessionBindingRepository sessionBindings;
 
     @Autowired
     NotificationRepository notifications;
@@ -840,6 +865,68 @@ class ConnectorPolicyEndpointTest {
             .containsExactlyInAnyOrder("READ_ONLY_RUN", "ATTENDED_ONLY");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE status IS NOT NULL", Integer.class)).as("승인 줄").isZero();
         assertThat(notifications.count()).as("승인 알림").isZero();
+    }
+
+
+    @Test
+    @DisplayName("지시가 시킨 쓰기는 도는 발화의 루트가 되돌릴 수 있다고 선언한 도구를 부를 때만 카드 없이 허용하고, 멈추거나 지시가 바뀌면 다음 호출부터 막는다")
+    void directedWriteOfRunningTaskIsAllowed() throws Exception {
+        connect(true);
+        String started = startViewOnlyRun(null);
+        String delegated = startViewOnlyChild(started);
+        Task task = Task.create(owner.id(), agent.id(), "메모 정리", "지난 메모를 버려 줘", ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
+        task.reschedule(TriggerType.CRON, "0 9 1 * *", null, Instant.parse("2099-12-01T00:00:00Z"));
+        task.changeMissedPolicy(MissedPolicy.SKIP);
+        task.instructedBy(InstructionSource.SCREEN, true, NOW.minusSeconds(60));
+        tasks.save(task);
+        try {
+            assertBlocked(askIn(started, TRASH, "trash_note", ARGS), PROPOSE_WRITE_MESSAGE);
+            TaskRun taskRun = TaskRun.queued(task.id(), owner.id(), NOW, NOW);
+            taskRun.start(NOW);
+            taskRun.directWrites(List.of(TRASH, "mcp__demo__write_note"));
+            taskRuns.save(taskRun);
+            jdbc.update("UPDATE task_run SET execution_id = (SELECT id FROM agent_execution WHERE hermes_session_id = ?) WHERE id = ?", started,
+                taskRun.id());
+
+            assertAllowed(askIn(started, TRASH, "trash_note", ARGS));
+            assertBlocked(askIn(started, "mcp__demo__write_note", "write_note", ARGS), PROPOSE_WRITE_MESSAGE);
+            assertBlocked(askIn(started, "mcp__demo__append_note", "append_note", ARGS), PROPOSE_WRITE_MESSAGE);
+            assertBlocked(askIn(delegated, TRASH, "trash_note", ARGS), PROPOSE_WRITE_MESSAGE);
+            String nested = "child-" + UUID.randomUUID();
+            sessionBindings.saveAndFlush(HermesSessionBinding.of(PROFILE, nested,
+                executions.findById(jdbc.queryForObject("SELECT id FROM agent_execution WHERE hermes_session_id = ?", Long.class, started)).orElseThrow(),
+                started, started));
+            assertBlocked(send(token, McpCallSigner.policyBody(token, TRASH, "trash_note", started, nested, newCall(), ARGS).toString()),
+                PROPOSE_WRITE_MESSAGE);
+
+            // 발화가 시작한 뒤에 다시 정한 지시는 이 발화의 근거가 아니다
+            Task edited = tasks.findById(task.id()).orElseThrow();
+            edited.instructedBy(InstructionSource.SCREEN, true, NOW.plusSeconds(1));
+            tasks.saveAndFlush(edited);
+            assertBlocked(askIn(started, TRASH, "trash_note", ARGS), PROPOSE_WRITE_MESSAGE);
+            jdbc.update("UPDATE task SET user_instructed_at = NULL WHERE id = ?", task.id());
+            assertBlocked(askIn(started, TRASH, "trash_note", ARGS), PROPOSE_WRITE_MESSAGE);
+            jdbc.update("UPDATE task SET user_instructed_at = created_at, state = 'PAUSED' WHERE id = ?", task.id());
+            assertBlocked(askIn(started, TRASH, "trash_note", ARGS), PROPOSE_WRITE_MESSAGE);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE status IS NOT NULL", Integer.class)).as("승인 줄").isZero();
+        } finally {
+            sessionBindings.deleteAll();
+            taskRuns.deleteAll();
+            tasks.deleteAll();
+        }
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 시킨 쓰기를 읽는 판단의 session 은 읽기 도구도 부르지 못하고 기록 줄을 남기지 않는다")
+    void directedWriteJudgeCannotReadConnector() throws Exception {
+        connect(true);
+        String session = startNormalRun();
+        String judge = RunSession.newDirectedWriteJudgeSession();
+        jdbc.update("UPDATE agent_execution SET hermes_session_id = ? WHERE hermes_session_id = ?", judge, session);
+
+        assertThat(json.readTree(askIn(judge, "mcp__demo__list_scopes", "list_scopes", ARGS).body()).path("decision").asString()).isEqualTo("block");
+        assertThat(actions.count()).isZero();
     }
 
 

@@ -186,6 +186,13 @@ class MysqlMigrationTest {
 
 
     @Test
+    @DisplayName("사이트마다 저장한 본인 정보를 지우는 파일이 실제 MySQL 에서도 로그인 줄과 끈 스위치를 남긴다")
+    void dropsOnlySiteIdentities() {
+        IdentityPerPersonCheck.verify(jdbc);
+    }
+
+
+    @Test
     @DisplayName("DB 로 옮긴 절의 그룹 설정 줄을 지우는 파일이 실제 MySQL 에서도 다른 줄을 남긴다")
     void dropsOnlyMovedInstructionSetting() {
         ConnectedFactsSettingDropCheck.verify(jdbc);

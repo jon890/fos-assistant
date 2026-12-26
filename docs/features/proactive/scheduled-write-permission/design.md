@@ -2,7 +2,7 @@
 
 covers: `docs/features/proactive/scheduled-write-permission/spec.md`
 
-요구와 결정은 [스펙](spec.md), 그림과 실제 모델로 확인할 칸은 [흐름](flow.md) 이 갖는다. 선언 칸을 읽는 것까지 구현했다. 나머지는 [PR 나눔](#pr-나눔) 의 순서로 만든다.
+요구와 결정은 [스펙](spec.md), 그림과 실제 모델로 확인할 칸은 [흐름](flow.md) 이 갖는다. PR2 까지 구현했다. 나머지는 [PR 나눔](#pr-나눔) 의 순서로 만든다.
 근거로 든 코드와 줄은 main `7e76303bc` 의 것이다.
 
 **열린 도구**는 플러그인이 예약 작업에 열어도 된다고 선언한 도구다. **시킨 쓰기**는 그 가운데 이번 발화의 지시가 시킨 도구다.
@@ -21,14 +21,14 @@ covers: `docs/features/proactive/scheduled-write-permission/spec.md`
 | REQ9 | 예약을 만드는 도구의 안내를 고친다. "모델에게 주는 글" |
 | REQ10 | 호출마다 발화와 작업의 지금 상태를 다시 읽는다. "판정" |
 
-## 지금 코드
+## PR2 앞의 코드
 
 | 사실 | 자리 |
 | --- | --- |
 | 예약 turn 은 언제나 `view_only` 다 | `ChatTurnRunner.java:431` |
 | `view_only` 실행은 위험도가 읽기인 도구만 받는다 | `ConnectorPolicyService.java:427`, `ToolPolicyDecision.java:146` |
 | 결제와 구매, `attended_only` 는 그보다 먼저 거절한다 | `ToolPolicyDecision.java:137`, `ToolPolicyDecision.java:142` |
-| 선언은 `ToolPolicy.scheduledWrite` 까지 읽지만 판정이 쓰지 않는다 | `ConnectorToolPolicies.java` 의 `scheduledWrite` |
+| 선언은 `ToolPolicy.scheduledWrite` 까지 읽는다 | `ConnectorToolPolicies.java` 의 `scheduledWrite` |
 | 도는 발화는 루트 실행 번호로 찾는다. 번호는 Hermes 로 보내기 전에 적는다 | `ScheduledRootRuns.java:52`, `TaskRun.java:81` |
 | 지시는 화면과 대화 도구가 저장한다. 누가 적었는지는 남지 않는다 | `TaskController.java:50`, `TaskAgentRequests.java:89`, `TaskAgentRequests.java:132` |
 | 사람이 보낸 메시지로 시작한 루트 실행인지 판정한다 | `FollowUpRights.java:119` 의 `fromPerson` |
@@ -58,7 +58,6 @@ covers: `docs/features/proactive/scheduled-write-permission/spec.md`
 | `items` | 사람이 읽을 대상 이름이 든 인자. 배열이거나 한 줄에 하나인 글이다. 예: `subjects` |
 | `ids`, `undone_by` | 대상 번호가 든 인자(배열이나 쉼표로 나눈 글)와 되돌리는 도구. 둘은 함께 적는다. 예: `message_ids`, `restore_messages` |
 
-- PR1 이 넣은 `ask` 는 카드 문장이라 지운다. 아직 선언한 플러그인이 없어 옮길 값이 없다. 고칠 곳은 `connector_policy.py` 의 `_tool_scheduled_write`, `ConnectorScheduledWrite`, [대시보드 plugin 문서](../../../../hermes/plugins/dashboard-profile-api/README.md), [플러그인 규칙](../../../../connectors/README.md), [플러그인 도구 정책](../../connectors/connector-policy/flow.md)이다.
 - `risk` 가 `WRITE` 이고 `outbound` 를 `false` 로 적은 도구만 받는다. `attended_only`, `secret_arguments` 와 함께 적으면 선언 오류다. 이 검사는 이미 있다.
 - `items` 와 `ids` 는 다른 인자이고, `undone_by` 는 같은 플러그인이 `WRITE` 로 선언한 다른 도구다. `token` 처럼 비밀로 읽히는 인자 이름은 받지 않는다.
 - 대시보드 plugin 은 틀린 선언이 있는 플러그인을 카탈로그에서 뺀다. Control Plane 은 모르는 칸이 있으면 그 도구만 닫힌 것으로 읽는다. 그래서 `ask` 를 지운 읽는 쪽을 먼저 배포하고 선언은 뒤의 PR 로 더한다.
@@ -88,10 +87,10 @@ covers: `docs/features/proactive/scheduled-write-permission/spec.md`
 | 작업 화면에서 만들거나 지시를 고친다 | 지금 | 지금. 확인한 것으로 바꾼다 |
 | 작업 화면에서 지시를 그대로 두고 이름이나 시각만 고쳐 저장한다 | 비어 있을 때만 지금 | 열지 않는다 |
 | 작업 화면에서 보인 지시가 맞다고 확인한다 | 그대로 둔다 | 지금. 확인한 것으로 바꾼다 |
-| `task_create`, `task_update` 를 사람이 보낸 메시지로 시작한 루트 실행이 부른다(`fromPerson`) | 지시를 만들거나 바꿨으면 지금 | 열지 않는다. 일부만 고치면 비서가 적은 나머지가 남는다 |
+| `task_create`, `task_update` 를 사용자가 직접 쓴 글로만 시작한 루트 실행이 부른다(`instructedByPerson`) | 지시를 만들거나 바꿨으면 지금 | 열지 않는다. 일부만 고치면 비서가 적은 나머지가 남는다 |
 | 같은 도구를 그 밖의 실행이 부른다 | 지시를 만들거나 바꿨으면 비우고 확인이 필요하다고 적는다. 이름과 시각만 바꾸면 그대로 둔다 | 그대로 둔다 |
 
-**쓰기를 열 수 있는 작업**은 아래를 모두 만족한다. 이 판정은 `Task` 의 메서드 하나가 갖고, 시킨 쓰기 읽기와 호출 판정, `outside_access`, 화면의 확인이 함께 쓴다.
+**쓰기를 열 수 있는 작업**은 아래를 모두 만족한다. 이 판정은 `DirectedWriteScope` 하나가 갖고, 시킨 쓰기 읽기와 호출 판정, `outside_access`, 화면의 확인이 함께 쓴다.
 
 - 보통 작업(`TURN`)이다. 지켜보기는 아니다.
 - 연결이 만든 작업이 아니다.
@@ -104,17 +103,22 @@ covers: `docs/features/proactive/scheduled-write-permission/spec.md`
 
 확인은 작업 화면에서만 받는다. 작업 응답에 `instructionUnconfirmed` 를 싣는다. 확인하면 열 수 있는 작업에서만 참이다. 화면은 지금 지시 전체와 "비서가 적은 지시예요. 이대로 할까요" 를 보인다. 사용자가 누르면 고치기 요청에 `confirmInstruction` 을 참으로 보낸다. 이 요청도 화면이 읽은 지시의 지문(`baseHash`)을 함께 보내므로, 그 사이 지시가 바뀌었으면 확인되지 않는다.
 
+추천의 "시작하기" 처럼 단추로 보낸 글은 비서가 썼으므로 사용자가 직접 쓴 글이 아니다. 대기 줄에서 직접 쓴 글과 한 메시지로 합쳐졌으면 어느 쪽의 부탁인지 나눌 수 없어 함께 닫는다. 사용자가 그 글을 입력창에서 고쳐 보냈으면 직접 쓴 것이다.
+Hermes 내장 위임(`delegate_task`)의 자식은 부모 실행으로 기록되므로 session 을 견주어 뺀다. `instructedByPerson` 은 이 칸에만 쓰고, 시작 글과 할 일을 정하는 `fromPerson` 은 그대로 둔다.
+
 읽은 메일에 속은 예약 작업이 새 작업을 만들거나 다른 작업의 지시를 바꿔 쓰기를 여는 길을 막는다.
-비서가 "내 브라우저" 로 이 서비스의 작업 화면을 열어 저장하면 사용자가 정한 것으로 읽힌다. 이것을 막는 코드는 찾지 못했다. 탭의 현재 주소가 이 서비스면 비서의 조작을 모두 거절한다.
+비서가 "내 브라우저" 로 이 서비스의 작업 화면을 열어 저장하면 사용자가 정한 것으로 읽힌다. 그래서 이 서비스의 주소를 여는 것과 탭의 현재 주소가 이 서비스인 조작을 카드 없이 모두 거절한다.
+이 서비스의 호스트는 설정 `assistant.own-service.hosts` 에서 읽고 값은 운영 설정이 갖는다. 소문자 호스트 이름만 받는다. 비었거나 `https://`, 포트, 경로, 대문자, 끝의 점이 든 값이 하나라도 있으면 막을 화면을 모르므로 시킨 쓰기도 열지 않는다. 모양이 틀리면 기동 때 로그로 알린다.
 
 ### 시킨 쓰기 읽기
 
-발화를 `RUNNING` 으로 바꾼 뒤 turn 을 열기 전에 한 번 묻는다. 새 클래스 `ScheduledWriteReader` 가 맡고, 호출은 `MidTurnJudgeRuns` 처럼 `ModelAskRuns` 로 한다.
+발화를 `RUNNING` 으로 바꾼 뒤 turn 을 열기 전에 한 번 묻는다. `DirectedWriteReader` 가 맡고, 호출은 `MidTurnJudgeRuns` 처럼 `ModelAskRuns` 로 한다.
 
 1. 쓰기를 열 수 있는 작업이고 사용자가 정한 때가 있으며, 기본 비서에 붙은 연결에 열린 도구가 있을 때만 묻는다. 셋을 "시킨 쓰기를 여는 조건" 이라 하고 `outside_access` 도 같은 조건으로 정한다.
 2. 입력은 지시와 열린 도구의 목록(이름, 제목, 한 줄 설명)뿐이다. 새 session 이라 앞 대화와 메일이 없다.
-   판단 실행도 비서의 profile 로 돌아 도구가 보인다. 도구로 바깥 글을 읽으면 지시만 보고 판단한다는 전제가 깨지므로, 도구를 부른 흔적이 있으면 그 답을 버리고 판단 실패로 닫는다.
-3. 답은 `{"writes": ["<도구 이름>"]}` 이다. 지시가 분명히 시킨 것만 고르고, 애매하면 빼게 한다. 서버는 목록에 없는 이름을 버린다.
+   판단 실행도 비서의 profile 로 돌아 도구가 보인다. 도구로 바깥 글을 읽으면 지시만 보고 판단한다는 전제가 깨진다. 그래서 이 session 이 부르는 도구는 모두 막는다. 서버에 묻는 도구는 서버가 거절하고, `skills_list`, `tool_search` 처럼 묻지 않는 도구는 fos-ctx 가 session 앞머리를 보고 막는다. 부른 기록이 있으면 그 답도 버리고 판단 실패로 닫는다. 기록은 답보다 늦게 올 수 있어 이것만으로는 막지 못한다.
+   예약 turn 이 이미 실행 자리를 쥐고 기다리므로 판단 실행은 사용자 실행 한도에 세지 않는다.
+3. 답은 `{"writes": ["<도구의 등록 이름>"]}` 이다. 지시가 분명히 시킨 것만 고르고, 애매하면 빼게 한다. 서버는 목록에 없는 이름을 버린다.
 4. 결과를 `task_run.directed_writes` 에 JSON 배열로 적는다. 적을 때 작업의 지시가 판단에 넣은 글과 다르면 적지 않는다.
 
 시간이 넘거나 답을 읽지 못하면 비워 두고 발화는 읽기만 하며 계속한다. 다음 발화가 다시 묻는다.
@@ -185,10 +189,12 @@ covers: `docs/features/proactive/scheduled-write-permission/spec.md`
 - REQ4: 화면이 지시를 보인 뒤 비서가 지시를 바꿨으면 확인이 거절된다
 - REQ4: 보이지 않는 문자가 든 지시는 화면과 `task_create`, `task_update` 가 모두 저장을 거절한다. 이미 저장된 그런 지시는 확인을 거절하고, 사용자가 정한 때가 있어도 쓰기를 열지 않는다
 - REQ4: 예약 작업이 `task_create` 로 만든 작업은 읽기만 한다
+- REQ4: 사람이 연 대화에서 맡긴 실행(`agent_delegate`, `delegate_task` 각각)이 만들거나 바꾼 지시는 읽기만 한다
+- REQ4: 이 서비스의 호스트 설정이 비었거나 호스트 이름이 아닌 값이 있으면 시킨 쓰기를 열지 않는다
 - REQ4: 비서의 브라우저가 주소, 링크, 리다이렉트, 열린 탭 어느 쪽으로 작업 화면에 가도 저장하지 못한다
 - REQ4: 하위 실행(`agent_delegate`, `delegate_task` 각각), 다시 시도, 로그인 뒤 이어 간 답은 쓰지 못한다
 - REQ9: 사람이 만든 지켜보기와 에이전트에게 맡기는 지시의 결과는 열린 도구가 있어도 `read_only` 이고 여는 방법을 안내하지 않는다
-- REQ9: 추천 카드의 "시작하기" 로 만든 작업의 결과는 `read_only` 이고, 비서가 묻지 않고 한다고 말하지 않는다
+- REQ9: 추천 카드의 "시작하기" 로 만든 작업의 결과는 `read_only` 이고, 비서가 묻지 않고 한다고 말하지 않는다. 그 글이 직접 쓴 글과 합쳐져도 같고, 사용자가 고쳐 보냈으면 열린다
 - REQ5: 답이 `[SILENT]` 여도 옮긴 제목이 보이고, 결과를 모르는 호출은 "확인하지 못함" 이다
 - REQ6: 대화에서 되살린 메일이 다음 발화의 대상에 섞이면 나머지만 옮긴다
 - REQ10: 첫 25통을 옮긴 뒤 작업을 멈추면 다음 25통은 거절된다
@@ -203,7 +209,7 @@ covers: `docs/features/proactive/scheduled-write-permission/spec.md`
 | DECISION4 | 쓰기를 여는 실행 | 발화의 루트 실행 하나 | 작성자 | 이어 가는 답까지 열려면 실행마다 발화를 물려주는 칸이 필요하다. 남은 일은 할 일이나 다음 발화가 맡는다 |
 | DECISION5 | 되살린 것의 보호 | 지침이 아니라 서버가 거절한다 | 작성자 | 번호 비교라 판단이 필요 없고 모델이 잊을 수 있다 |
 | DECISION6 | 저장 자리 | 있는 표에 칸 셋(`task.user_instructed_at`, `task.instruction_unconfirmed`, `task_run.directed_writes`)을 더한다 | 작성자 | 작업의 지시와 발화 한 번에 딸린 값이라 새 테이블이 필요 없다 |
-| DECISION7 | ADR | 새로 쓰지 않는다. PR2 가 [unattended-tools](../../../adr/ADR-20261203-unattended-tools.md) 를 개정한다 | 작성자 | 제품 규칙은 스펙이 갖고, 되돌리기 어려운 기술 선택이 없다 |
+| DECISION7 | ADR | 새로 쓰지 않는다. 쓰기가 처음 열리는 PR5 가 [unattended-tools](../../../adr/ADR-20261203-unattended-tools.md) 를 개정한다 | 작성자 | 제품 규칙은 스펙이 갖고, 되돌리기 어려운 기술 선택이 없다 |
 | DECISION8 | 비서가 적은 지시를 여는 길 | 작업 화면에서 지시 전체를 보고 확인하거나 직접 고친다. 시각만 고친 저장과 대화의 일부 고치기로는 열지 않는다 | 코디네이터 2026-12-26 | 읽은 글에 속은 실행이 더한 쓰기를 사용자가 보지 못한 채 열 수 있다 |
 
 ## PR 나눔
@@ -213,13 +219,13 @@ covers: `docs/features/proactive/scheduled-write-permission/spec.md`
 | 번호 | 이름 | 맡는 요구사항 | 시작 조건 |
 | --- | --- | --- | --- |
 | 1 | 선언 칸 읽기: 대시보드 plugin 과 백엔드. 구현함 | REQ3 | - |
-| 2 | `ask` 지우기, 사용자가 정한 때, 시킨 쓰기 읽기, 판정, 모델에게 주는 글, 자기 화면 조작 막기 | REQ1, REQ2, REQ3, REQ4, REQ9, REQ10 | 사용자가 바꿀 흐름을 승인함(2026-12-26) |
+| 2 | `ask` 지우기, 사용자가 정한 때, 시킨 쓰기 읽기, 판정, 모델에게 주는 글, 자기 화면 조작 막기. 구현함 | REQ1, REQ2, REQ3, REQ4, REQ9, REQ10 | 사용자가 바꿀 흐름을 승인함(2026-12-26) |
 | 3 | 계약과 API: 한 일 목록, 결과 모름 전달, 되살린 것 거절, 쓴 것이 있을 때의 끝맺음 | REQ5, REQ6 | 2 머지 |
 | 4 | 화면: 답 아래 한 일 목록과 되돌리기 글 채우기, 작업 화면의 지시 확인 | REQ4, REQ5, REQ6 | 3 머지 |
-| 5 | Gmail 열기: 라벨 도구 고치기, 휴지통과 라벨, 초안 선언, 정리 기준, 실제 모델 확인 | REQ1 부터 REQ9 | 4 머지, 2의 대시보드 plugin 배포 |
+| 5 | Gmail 열기: 라벨 도구 고치기, 휴지통과 라벨, 초안 선언, 정리 기준, 실제 모델 확인 | REQ1 부터 REQ9 | 4 머지, 2의 대시보드 plugin 과 fos-ctx 배포 |
 | 6 | 내 일정 열기: 구글 캘린더의 `attended_only` 를 빼고 선언을 더한다. 도구 설명에 본인 캘린더를 알아보는 방법을 적고, 캘린더를 짚은 지시와 짚지 않은 지시를 실제 모델로 확인한다 | REQ1, REQ3, REQ5, REQ6 | 5 머지 |
 
 - 선언이 PR5 에서 처음 생기므로 그 앞에는 예약 작업이 지금처럼 읽기만 한다. PR2 는 열린 도구가 없으면 쓰기를 읽지 않고 안내도 지금 글을 준다. 자기 화면 조작 막기만 PR2 에서 바로 바뀐다.
-- PR2 가 [스펙의 "도메인 규칙 변경"](spec.md#도메인-규칙-변경) 에 적은 자리(캘린더 제외)와 플러그인 정책, 저장 모델 문서를 함께 고치고, 세 칸을 더하는 마이그레이션과 작업 응답, 고치기 요청의 [계약](../../../../contracts/README.md)을 넣는다. 화면의 지시 확인은 PR4 가 만든다. 그 전에는 비서가 적은 지시를 화면에서 직접 고쳐야 열린다.
+- PR2 가 [스펙의 "도메인 규칙 변경"](spec.md#도메인-규칙-변경) 에 적은 자리(ADR 과 캘린더 제외)와 플러그인 정책, 저장 모델 문서를 함께 고치고, 세 칸을 더하는 마이그레이션과 작업 응답, 고치기 요청의 [계약](../../../../contracts/README.md)을 넣는다. 화면의 지시 확인은 PR4 가 만든다. 그 전에는 비서가 적은 지시를 화면에서 직접 고쳐야 열린다.
 - 권한을 바꾸는 PR2, PR5, PR6 은 머지 전에 로컬 실제 검증을 한다. PR2 는 시험용 선언을 붙인 메일함으로 시킨 쓰기 읽기와 숨은 지시, 맡긴 일의 칸을 돈다. PR5 는 내 일정을 뺀 모든 칸을, PR6 은 내 일정의 세 칸과 되돌리기 칸을 돈다.
 - PR6 은 등록과 지우기부터 연다. 고치기와 옮기기는 앞의 값으로 되돌릴 수 있는지 확인한 뒤 연다. 가계부 플러그인은 다른 저장소에 있어 이 나눔에 없다.

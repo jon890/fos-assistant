@@ -76,10 +76,10 @@ public interface SubtaskWaits {
 
 
     /**
-     * {@code since} 뒤에 넘기거나 제출한 결제 가운데 완료를 확인한 결제의 사실이다. 결제를 확인한 실행 뒤에 다른 일을 더 하면 마지막 답에 그 사실이 빠질 수 있어 끝난 하위 작업의 결과에
-     * 서버가 따로 넣는다.
+     * {@code since} 뒤의 결제마다 지금 정해진 결과다. 완료를 확인했거나, 결과를 모른 채 닫혔거나, 사용자가 닫은 결제다. 맡은 에이전트의 마지막 답에는 이 사실이 빠지거나 다르게
+     * 적힐 수 있어 끝난 하위 작업의 결과에 서버가 따로 넣는다.
      */
-    Optional<String> confirmedPayment(Long subtaskId, Instant since);
+    Optional<String> paymentFacts(Long subtaskId, Instant since);
 
 
     /**

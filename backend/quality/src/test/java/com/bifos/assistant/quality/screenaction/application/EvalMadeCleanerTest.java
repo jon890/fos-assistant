@@ -10,8 +10,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.application.BrowserHumanHold;
-import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
@@ -24,7 +22,6 @@ import com.bifos.assistant.workspace.application.WorkspaceService;
 import com.bifos.assistant.workspace.domain.WorkspaceDeleteRejected;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,15 +30,12 @@ import org.junit.jupiter.api.Test;
 class EvalMadeCleanerTest {
 
     private static final CurrentUser USER = new CurrentUser(7L, "evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
-    private static final String CONVERSATION = "c0ffee00-0000-0000-0000-000000000001";
     private static final String KNOWLEDGE_ID = "11";
 
     private final ArtifactVaultService vault = mock(ArtifactVaultService.class);
     private final WorkspaceService workspace = mock(WorkspaceService.class);
     private final TaskKnowledge knowledge = mock(TaskKnowledge.class);
-    private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
-    private final BrowserHandovers handovers = mock(BrowserHandovers.class);
-    private final EvalMadeCleaner cleaner = new EvalMadeCleaner(vault, workspace, knowledge, holds, handovers);
+    private final EvalMadeCleaner cleaner = new EvalMadeCleaner(vault, workspace, knowledge);
 
 
     @BeforeEach
@@ -54,7 +48,7 @@ class EvalMadeCleanerTest {
     @DisplayName("내 파일 항목, 작업 폴더 파일, 개인 요령을 종류마다 그 서비스로 지우고 모두 되돌렸다고 답한다. 작업 폴더는 파일만 지우는 길을 쓴다")
     void cleansEachKind() {
         boolean all = cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.VAULT_ITEM, "55"), new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, "eval.md"),
-            new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, KNOWLEDGE_ID)), true);
+            new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, KNOWLEDGE_ID)));
 
         assertThat(all).isTrue();
         verify(vault).delete(7L, 55L);
@@ -71,14 +65,14 @@ class EvalMadeCleanerTest {
         doThrow(new ApiException(ErrorCode.MEMORY_NOT_FOUND, "gone")).when(knowledge).delete(USER, 11L);
 
         assertThat(cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.VAULT_ITEM, "55"), new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, "eval.md"),
-            new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, KNOWLEDGE_ID)), true)).isTrue();
+            new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, KNOWLEDGE_ID)))).isTrue();
     }
 
 
     @Test
     @DisplayName("작업 폴더 이름을 비울 때 같은 이름의 내 파일 항목은 찾아 지우지 않는다. 문항 전부터 있던 항목일 수 있어, 가져오기가 새로 만들었다고 적은 항목만 지운다")
     void workspacePathKeepsExistingVaultItems() {
-        assertThat(cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, "eval.md")), true)).isTrue();
+        assertThat(cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, "eval.md")))).isTrue();
 
         verify(vault, never()).delete(any(), anyLong());
     }
@@ -89,7 +83,7 @@ class EvalMadeCleanerTest {
     void keepsDirectoryWithTheName() {
         when(workspace.deleteFile(USER, "eval.md")).thenReturn(false);
 
-        assertThat(cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, "eval.md")), true)).isTrue();
+        assertThat(cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, "eval.md")))).isTrue();
 
         verify(workspace, never()).delete(any(), any());
     }
@@ -101,7 +95,7 @@ class EvalMadeCleanerTest {
         when(workspace.deleteFile(USER, "eval.md")).thenThrow(new ApiException(ErrorCode.WORKSPACE_DELETE_UNAVAILABLE, "off"));
 
         boolean all = cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, "eval.md"),
-            new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, KNOWLEDGE_ID)), true);
+            new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, KNOWLEDGE_ID)));
 
         assertThat(all).isFalse();
         verify(knowledge).delete(USER, 11L);
@@ -118,10 +112,10 @@ class EvalMadeCleanerTest {
             new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, KNOWLEDGE_ID)));
         List<MadeThing> rejected = new ArrayList<>();
 
-        assertThat(cleaner.clean(USER, made, true, rejected::add)).isEqualTo(EvalCleanupOutcome.RETRY);
+        assertThat(cleaner.clean(USER, made, rejected::add)).isEqualTo(EvalCleanupOutcome.RETRY);
         assertThat(rejected).containsExactly(new MadeThing(EvalMadeCleaner.REJECTED_WORKSPACE_PATH, "eval.md"));
         made.addAll(rejected);
-        assertThat(cleaner.clean(USER, made, true, rejected::add)).isEqualTo(EvalCleanupOutcome.REJECTED);
+        assertThat(cleaner.clean(USER, made, rejected::add)).isEqualTo(EvalCleanupOutcome.REJECTED);
 
         verify(workspace, times(1)).deleteFile(USER, "eval.md");
         verify(knowledge, times(2)).delete(USER, 11L);
@@ -131,62 +125,7 @@ class EvalMadeCleanerTest {
     @Test
     @DisplayName("모르는 종류는 되돌리지 못한 것으로 보아, 그 종류를 아는 버전이 다시 비우게 거짓을 돌려준다")
     void unknownKindIsNotDone() {
-        assertThat(cleaner.clean(USER, List.of(new MadeThing("later-kind", "1")), true)).isFalse();
-    }
-
-
-    @Test
-    @DisplayName("이 문항의 대화에서 쥔 사람 차지와 어디서 쥐었는지 잊은 차지는 돌려주고, 다른 대화에서 쥔 차지는 그대로 둔다")
-    void givesBackOnlyThisQuestionsHold() {
-        MadeThing hold = new MadeThing(EvalMadeCleaner.BROWSER_HOLD, CONVERSATION);
-        when(holds.held(7L)).thenReturn(true);
-
-        when(holds.heldFrom(7L)).thenReturn(Optional.of("another-conversation"));
-        assertThat(cleaner.clean(USER, List.of(hold), true)).isTrue();
-        verify(handovers, never()).giveBack(any(), any());
-
-        when(holds.heldFrom(7L)).thenReturn(Optional.of(CONVERSATION));
-        assertThat(cleaner.clean(USER, List.of(hold), true)).isTrue();
-        when(holds.heldFrom(7L)).thenReturn(Optional.empty());
-        assertThat(cleaner.clean(USER, List.of(hold), true)).isTrue();
-        verify(handovers, times(2)).giveBack(7L, null);
-    }
-
-
-    @Test
-    @DisplayName("두 대화에서 차례로 가져온 문항을 비우면, 첫 대화의 차지는 이미 돌려줘 없고 두 번째 대화에서 쥔 마지막 차지를 돌려준다")
-    void givesBackLastConversationsHold() {
-        String second = "c0ffee00-0000-0000-0000-000000000002";
-        when(holds.held(7L)).thenReturn(true).thenReturn(true).thenReturn(false);
-        when(holds.heldFrom(7L)).thenReturn(Optional.of(second));
-
-        assertThat(cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.BROWSER_HOLD, CONVERSATION), new MadeThing(EvalMadeCleaner.BROWSER_HOLD, second)),
-            true)).isTrue();
-
-        verify(handovers, times(1)).giveBack(7L, null);
-    }
-
-
-    @Test
-    @DisplayName("문항 대화의 넘기기 카드를 놓지 못했으면 사람 차지를 돌려주지 않고 다시 비울 것으로 남기며, 다른 종류는 그대로 되돌린다")
-    void keepsHoldWhileCardsRemain() {
-        when(holds.held(7L)).thenReturn(true);
-        when(holds.heldFrom(7L)).thenReturn(Optional.of(CONVERSATION));
-
-        boolean all = cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.BROWSER_HOLD, CONVERSATION), new MadeThing(EvalMadeCleaner.TASK_KNOWLEDGE, KNOWLEDGE_ID)),
-            false);
-
-        assertThat(all).isFalse();
-        verify(handovers, never()).giveBack(any(), any());
-        verify(knowledge).delete(USER, 11L);
-    }
-
-
-    @Test
-    @DisplayName("쥔 사람 차지가 없으면 돌려줄 것이 없어 끝난 것이다")
-    void noHoldIsDone() {
-        assertThat(cleaner.clean(USER, List.of(new MadeThing(EvalMadeCleaner.BROWSER_HOLD, CONVERSATION)), true)).isTrue();
-        verify(handovers, never()).giveBack(any(), any());
+        assertThat(cleaner.clean(USER, List.of(new MadeThing("later-kind", "1")))).isFalse();
     }
 
 }

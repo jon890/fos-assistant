@@ -121,6 +121,9 @@ public class McpServiceConnectTool {
             log.warn("service connect owner lookup failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return unavailable();
         }
+        if (owner.filter(SiteOwner::isOwnService).isPresent()) {
+            return BrowserOwnedSites.ownService(resources);
+        }
         if (owner.isPresent()) {
             return byConnector(caller, owner.get().connectorId(), request.then());
         }
@@ -258,6 +261,7 @@ public class McpServiceConnectTool {
             case ServiceConnectRequests.NO_CONVERSATION -> "카드를 보일 대화가 없는 실행이라 연결하지 않았다.";
             case ServiceConnectRequests.BROWSER_STOPPED -> "브라우저가 꺼져 열지 못했다. 이 도구를 다시 부르면 브라우저가 켜진다.";
             case ServiceConnectRequests.UNKNOWN_CONNECTOR -> "그 번호의 플러그인이 없다. connector_list 로 번호를 확인한다.";
+            case ServiceConnectRequests.OWN_SERVICE -> "옮겨 간 주소가 이 서비스의 화면이라 열었던 화면을 닫았다.";
             case ServiceConnectRequests.INVALID_URL -> "옮겨 간 주소가 공개 웹 주소가 아니라 열었던 화면을 닫았다.";
             default -> "지금 연결하지 못했다. " + NOT_DONE;
         };

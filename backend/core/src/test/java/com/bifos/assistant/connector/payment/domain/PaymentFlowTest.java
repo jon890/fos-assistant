@@ -38,17 +38,33 @@ class PaymentFlowTest {
 
 
     @Test
-    @DisplayName("시각을 되물었다는 표시는 같은 내역 읽기에 남고, 표시가 없던 상태는 되묻지 않은 것으로 읽는다")
+    @DisplayName("시각을 되물었다는 표시는 다시 넘긴 상태로 돌아가 내역을 새로 읽어도 남고, 닫으면 지워지며, 표시가 없던 상태는 되묻지 않은 것으로 읽는다")
     void keepsTimeAsked() {
         var lookup = new PaymentFlow.Lookup(UUID.randomUUID(), Set.of(PaymentOrderReport.Source.ORDERS), PaymentEntry.OPEN, NOW, true);
         var flow = PaymentFlow.authentication(SCOPE, NOW, 11L).lookingUp(lookup);
         String before = flow.write().replaceFirst(",\"timeAsked\":false", "");
 
         assertThat(before).doesNotContain("timeAsked");
-        assertThat(PaymentFlow.read(before).lookup().timeAsked()).isFalse();
-        var asked = PaymentFlow.read(flow.lookingUp(lookup.askedTime()).write()).finishedWhileChecking().lookup();
+        assertThat(PaymentFlow.read(before).timeAsked()).isFalse();
+        var asked = PaymentFlow.read(flow.askedTime().write()).finishedWhileChecking();
         assertThat(asked.timeAsked()).isTrue();
-        assertThat(asked.lookupId()).isEqualTo(lookup.lookupId());
+        assertThat(asked.lookup().lookupId()).isEqualTo(lookup.lookupId());
+        assertThat(asked.handed(null).viewed().checking(PaymentEntry.OPEN).lookingUp(lookup).timeAsked()).isTrue();
+        assertThat(asked.withPhase(PaymentPhase.UNKNOWN).timeAsked()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("주문서를 다시 여는 중에 결과 모름으로 닫힌 것만 다시 열지 못했다고 남기고, 그 사이 내역을 새로 읽다가 닫히거나 표시가 없던 상태는 남기지 않는다")
+    void recordsReopenFailedOnlyFromReopening() {
+        var lookup = new PaymentFlow.Lookup(UUID.randomUUID(), Set.of(PaymentOrderReport.Source.ORDERS), PaymentEntry.OPEN, NOW, true);
+        var reopening = PaymentFlow.orderSheet(SCOPE, NOW, null).lookingUp(lookup).retrying(PaymentPhase.REOPENING);
+        var failed = PaymentFlow.read(reopening.withPhase(PaymentPhase.UNKNOWN).write());
+
+        assertThat(failed.reopenFailed()).isTrue();
+        assertThat(failed.withFollowUp(3L).reopenFailed()).isTrue();
+        assertThat(reopening.lookingUp(lookup).withPhase(PaymentPhase.UNKNOWN).reopenFailed()).isFalse();
+        assertThat(PaymentFlow.read(failed.write().replaceFirst(",\"reopenFailed\":true", "")).reopenFailed()).isFalse();
     }
 
 
@@ -90,6 +106,22 @@ class PaymentFlowTest {
         var looking = checking.lookingUp(lookup);
         assertThat(looking.finishedWhileChecking().lookup().entry()).isEqualTo(PaymentEntry.FINISH);
         assertThat(looking.withPhase(PaymentPhase.HANDED).finishedWhileChecking().phase()).isEqualTo(PaymentPhase.HANDED);
+    }
+
+
+    @Test
+    @DisplayName("완료나 결과 모름으로 닫으면 늦은 보고를 번호로 찾도록 마지막 내역 읽기를 남기고, 다른 상태로 옮기면 비운다")
+    void keepsLookupWhenClosed() {
+        var lookup = new PaymentFlow.Lookup(UUID.randomUUID(), Set.of(PaymentOrderReport.Source.ORDERS), PaymentEntry.FINISH, NOW, true);
+        var looking = PaymentFlow.authentication(SCOPE, NOW, 11L).lookingUp(lookup);
+
+        assertThat(looking.withPhase(PaymentPhase.UNKNOWN).lookup()).isEqualTo(lookup);
+        assertThat(looking.confirmed(PaymentPhase.DONE, NOW).lookup()).isEqualTo(lookup);
+        assertThat(looking.withPhase(PaymentPhase.HANDED).lookup()).isNull();
+        assertThat(looking.withPhase(PaymentPhase.UNKNOWN).reapproving().lookup()).isNull();
+        var reopenFailed = looking.retrying(PaymentPhase.REOPENING).withPhase(PaymentPhase.UNKNOWN);
+        assertThat(reopenFailed.reopenFailed()).isTrue();
+        assertThat(reopenFailed.lookup()).as("주문서를 다시 여는 중에 닫히면 이미 끝난 내역 읽기를 남기지 않는다").isNull();
     }
 
 

@@ -13,6 +13,7 @@ Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/che
 import ast
 import os
 import pathlib
+import re
 import unittest
 
 import shared_path  # noqa: F401
@@ -21,6 +22,7 @@ from plugin_loading import load_plugin
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+RUN_SESSION = ROOT.parent / "backend/core/src/main/java/com/bifos/assistant/chat/conversation/domain/RunSession.java"
 SOURCE_ENV = "HERMES_SOURCE"
 REQUIRED_ENV = "HERMES_CONTRACT_REQUIRED"
 
@@ -34,6 +36,13 @@ class SafeListTest(unittest.TestCase):
         self.assertNotIn("tool_call", plugin.SAFE_TOOLS)
         self.assertNotIn("skill_manage", plugin.SAFE_TOOLS)
         self.assertTrue(set(contract.TOOL_GUARD_SAFE_TOOLSETS) <= contract.HERMES_BUILTIN_TOOLS)
+
+    def test_no_tools_session_prefix_matches_control_plane(self):
+        """도구 없이 답하는 판단 session 의 앞머리가 Control Plane 이 정하는 것과 같다. 다르면 안전 목록 도구가 열린다."""
+        plugin = load_plugin("fos_ctx_no_tools_contract", ROOT / "plugins/fos-ctx/__init__.py", self.addCleanup)
+        found = re.search(r'DIRECTED_WRITE_JUDGE_PREFIX = "([^"]+)";', RUN_SESSION.read_text(encoding="utf-8"))
+        self.assertIsNotNone(found, "RunSession.DIRECTED_WRITE_JUDGE_PREFIX 를 찾지 못했다")
+        self.assertEqual(plugin.NO_TOOLS_SESSION_PREFIX, found.group(1))
 
     def test_toolset_table_covers_builtin_tools(self):
         """toolset 별 표를 합치면 내장 도구 목록과 같다."""

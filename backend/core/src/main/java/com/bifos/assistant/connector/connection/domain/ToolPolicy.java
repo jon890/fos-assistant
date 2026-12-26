@@ -20,7 +20,7 @@ import java.util.Set;
  * @param replacesPending 새 승인 줄을 만들 때 같은 사용자의 같은 연결, 같은 도구의 앞선 {@code PENDING} 줄을 닫는가. 승인을 받는
  * 도구만 참일 수 있다
  * @param secretArguments 기록과 로그에서 값을 가릴 인자의 이름(ADR-20261225 / plugin-secret-arguments). 배열과 객체 안의 같은 이름도 뜻한다
- * @param scheduledWrite 사람이 허용하면 예약 작업에 열어도 되는 쓰기의 선언. 없으면 null 이고 닫힌 도구다. 이 값만으로 쓰기가 열리지 않는다
+ * @param scheduledWrite 사용자가 시키면 예약 작업이 해도 되는 쓰기의 선언. 없으면 null 이고 닫힌 도구다. 이 값만으로 쓰기가 열리지 않는다
  */
 public record ToolPolicy(
     ToolRisk risk,
@@ -38,6 +38,12 @@ public record ToolPolicy(
     public ToolPolicy {
         identifiers = identifiers == null ? Set.of() : Set.copyOf(identifiers);
         secretArguments = secretArguments == null ? Set.of() : Set.copyOf(secretArguments);
+    }
+
+
+    /** 사용자의 지시가 시켰을 때 예약 작업에 열어도 되는 도구인가. 되돌릴 수 있는 쓰기를 선언한 {@code WRITE} 도구만 그렇다. */
+    public boolean opensForDirectedRun() {
+        return risk == ToolRisk.WRITE && scheduledWrite != null;
     }
 
 
