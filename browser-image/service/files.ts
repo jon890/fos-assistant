@@ -117,6 +117,8 @@ interface Turn {
   running: number;
 }
 
+const endOf = (turn: Turn) => (turn.running > 0 ? Infinity : turn.to);
+
 /** 받은 파일을 찾고, 조각으로 넘기고, 지운다. */
 export class ReceivedFiles {
   private readonly directory: string;
@@ -169,7 +171,12 @@ export class ReceivedFiles {
 
   private turned(conversation: string | null, now: number): () => void {
     let turn = this.turns.at(-1);
-    if (turn?.conversation !== conversation) {
+    // 그사이 다른 대화가 더 늦게까지 조작했으면 앞 기록을 늘리지 않는다. 늘리면 그 틈에 받은 파일의 주인이 나중에 바뀐다
+    const last = turn;
+    if (
+      last?.conversation !== conversation ||
+      this.turns.some((other) => endOf(other) > endOf(last))
+    ) {
       turn = { conversation, from: now, to: now, running: 0 };
       this.turns.push(turn);
       if (this.turns.length > KEEP_TURNS) this.turns.shift();
@@ -193,11 +200,10 @@ export class ReceivedFiles {
     let last: Turn | undefined;
     const near = new Set<string | null>();
     // 먼저 시작한 조작이 나중에 끝날 수 있어 시작한 순서가 아니라 끝난 때로 고른다
-    const end = (turn: Turn) => (turn.running > 0 ? Infinity : turn.to);
     for (const turn of this.turns) {
       if (turn.from > started) break;
-      if (end(turn) >= started - FRESH_MS) near.add(turn.conversation);
-      if (!last || end(turn) >= end(last)) last = turn;
+      if (endOf(turn) >= started - FRESH_MS) near.add(turn.conversation);
+      if (!last || endOf(turn) >= endOf(last)) last = turn;
     }
     return near.size > 1 ? null : (last?.conversation ?? null);
   }

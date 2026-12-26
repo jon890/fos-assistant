@@ -361,6 +361,20 @@ test("30초를 넘는 조작이 도는 중에 다른 대화가 조작했으면, 
   }
 });
 
+test("조작이 겹친 뒤 받은 파일의 주인은 다른 대화가 나중에 다시 조작해도 바뀌지 않는다", async (t) => {
+  // 앞 대화의 긴 조작이 아직 도는 중일 때와 35초 전에 끝났을 때다
+  for (const ended of [null, -FRESH_MS - 5_000]) {
+    const { act, put, owners } = clocked(t, -200_000);
+    const long = act(CONVERSATION, -100_000);
+    act(OTHER, -95_000)(-94_000);
+    if (ended !== null) long(ended);
+    put();
+    assert.deepEqual(await owners(), [CONVERSATION], `조작 전 ${ended}`);
+    act(OTHER, 5_000)(6_000);
+    assert.deepEqual(await owners(), [CONVERSATION], `조작 뒤 ${ended}`);
+  }
+});
+
 test("한 대화의 조작 둘이 겹쳐 하나가 먼저 끝나도 남은 조작은 도는 중으로 본다", async (t) => {
   const { act, put, owners } = clocked(t, -200_000);
   act(CONVERSATION, -100_000);
