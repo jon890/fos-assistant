@@ -15,6 +15,7 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAgreed;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthUnconfirmed;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
@@ -32,6 +33,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -387,7 +389,7 @@ public class HandoffLogins implements LoginCardSignals {
             throw busy();
         }
         try {
-            return simpleAuths.submit(keys.of(action), handoffId, site(plan), plan, action.handoff().tab(), values, null);
+            return simpleAuths.submit(keys.of(action), handoffId, site(plan), plan, action.handoff().tab(), values, null, action.originExecutionId());
         } finally {
             gate.leaveCard(user.id());
         }
@@ -399,6 +401,24 @@ public class HandoffLogins implements LoginCardSignals {
     public void onSimpleAuthUnconfirmed(SimpleAuthUnconfirmed event) {
         actions.findByPublicId(event.handoffId()).filter(found -> found.conversationId() != null)
             .ifPresent(found -> notices.post(found.conversationId(), SIMPLE_AUTH_UNCONFIRMED));
+    }
+
+
+    /** 간편인증을 요청하며 켠 필수 동의와, 사이트가 고른 대로 둔 칸을 그 대화에 남긴다(스펙 DECISION103). 성별 같은 칸은 동의가 아니므로 나눠 적는다. */
+    @EventListener
+    public void onSimpleAuthAgreed(SimpleAuthAgreed event) {
+        List<String> lines = new ArrayList<>();
+        if (!event.terms().isEmpty()) {
+            lines.add("간편인증에 필요한 항목에 동의했어요: " + String.join(", ", event.terms()));
+        }
+        if (!event.radios().isEmpty()) {
+            lines.add("간편인증에서 사이트가 고른 대로 둔 칸이에요: " + String.join(", ", event.radios()));
+        }
+        if (lines.isEmpty()) {
+            return;
+        }
+        actions.findByPublicId(event.handoffId()).filter(found -> found.conversationId() != null)
+            .ifPresent(found -> notices.post(found.conversationId(), String.join("\n", lines)));
     }
 
 
