@@ -1,6 +1,8 @@
 package com.bifos.assistant.connector.secret;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.hermes.domain.ConnectorTransport;
@@ -9,25 +11,34 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.ConnectorDetachments;
+import com.bifos.assistant.connector.connection.application.port.ConnectorRelayProbe;
 import com.bifos.assistant.connector.connection.config.ConnectorBindingProperties;
 import com.bifos.assistant.connector.secret.application.RelayConnectSignals;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorRelayTokens;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.secret.application.ConnectorCredentials;
 import com.bifos.assistant.connector.secret.application.dto.CredentialGrant;
+import com.bifos.assistant.connector.secret.infra.RemoteMcpProbe;
+import com.bifos.assistant.connector.secret.infra.RemoteMcpTransport;
 import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorRemote;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.mcp.McpCallSigner;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
+import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -50,6 +61,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -85,6 +99,8 @@ class ConnectorRelayTest {
     private static final String SNAPSHOT = "{\"v\":1,\"initialize\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"tools\":{},"
         + "\"resources\":{}},\"serverInfo\":{\"name\":\"remote\"}},\"tools\":{\"tools\":[{\"name\":\"search\",\"inputSchema\":"
         + "{\"type\":\"object\",\"properties\":{\"q\":{\"type\":\"string\"}},\"additionalProperties\":false}}]}}";
+
+    private static final ConnectorTool READ_SEARCH = new ConnectorTool("search", "READ", "none", null, null);
 
     @LocalServerPort
     int port;
@@ -132,14 +148,29 @@ class ConnectorRelayTest {
     JdbcTemplate jdbc;
 
     @Autowired
+    ConnectorConnectionService service;
+
+    @Autowired
+    ConnectorRelayProbe relayProbe;
+
+    @Autowired
+    RemoteMcpTransport transport;
+
+    @Autowired
     HermesConnectorClient connector;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
     private final List<Seen> seen = new CopyOnWriteArrayList<>();
     private HttpServer remote;
+    private ConnectorRemote server;
+    /** 대역 원격 서버가 쪽마다 주는 도구 목록이다. */
+    private volatile List<String> pages;
     /** 참이면 대역 원격 서버가 값 없는 요청을 401 로 거절한다. */
     private volatile boolean locked;
+    /** 원격 서버가 목록 요청을 받은 뒤 답하기 전에 끼어드는 일이다. */
+    private volatile Runnable beforeListing = () -> {
+    };
     /** 참이면 대역 원격 서버가 모든 요청에 302 로 답한다. */
     private volatile boolean redirecting;
     private AppUser owner;
@@ -161,13 +192,13 @@ class ConnectorRelayTest {
         ConnectorCatalogTimes.expire();
         remote = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         remote.createContext("/mcp", this::answer);
+        remote.setExecutor(Executors.newCachedThreadPool());
         remote.start();
+        pages = List.of("{\"name\":\"search\",\"inputSchema\":{\"type\":\"object\",\"additionalProperties\":false}}");
         ConnectorRemote declared = new ConnectorRemote("http://127.0.0.1:" + remote.getAddress().getPort() + "/mcp",
             List.of(new ConnectorRemote.Header("Authorization", "Bearer ", "api_key")));
-        when(connector.readCatalog()).thenReturn(List.of(new ConnectorManifest(
-            REMOTE, "원격 메모", "", List.of(new ConnectorField("api_key", "REMOTE_API_KEY", "키", "", true, true, null, null)),
-            "search", "remote", 1, List.of(), List.of(), null, false, false, null, null, null, null, null, null, null, null, List.of(),
-            List.of(), null, null, false, ConnectorTransport.REMOTE, declared)));
+        server = declared;
+        catalog(1);
         owner = users.save(AppUser.of("relay-owner@example.com", "주인", 1L, UserRole.MEMBER));
         agent = agents.save(Agent.of("relay-" + UUID.randomUUID(), "검사", PROFILE, "http://localhost", CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
@@ -185,6 +216,15 @@ class ConnectorRelayTest {
         ConnectorBinding binding = ConnectorBinding.pending(agent, connection, "remote", NOW);
         binding.ready(NOW);
         bindingId = bindings.save(binding).id();
+    }
+
+
+    private void catalog(int schema, ConnectorTool... tools) {
+        when(connector.readCatalog()).thenReturn(List.of(new ConnectorManifest(
+            REMOTE, "원격 메모", "", List.of(new ConnectorField("api_key", "REMOTE_API_KEY", "키", "", true, true, null, null)),
+            "search", "remote", schema, List.of(tools), List.of(), null, false, false, null, null, null, null, null, null, null, null,
+            List.of(), List.of(), null, null, false, ConnectorTransport.REMOTE, server)));
+        ConnectorCatalogTimes.expire();
     }
 
 
@@ -386,6 +426,366 @@ class ConnectorRelayTest {
     }
 
 
+    @Test
+    @DisplayName("선언하지 않은 도구와 읽기 표시를 잃은 도구는 목록에 없고 불러도 원격에 닿지 않으며, 다음 쪽의 선언한 도구는 보이고 불린다")
+    void onlyDeclaredToolsAreShownAndCalled(CapturedOutput output) throws Exception {
+        catalog(2, READ_SEARCH, new ConnectorTool("read", "READ", "none", null, null), new ConnectorTool("write", "WRITE", "none", null, null));
+        jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE id = ?", SNAPSHOT, connection.id());
+        pages = List.of(tool("search", true) + "," + tool("added", true) + "," + tool("read", false), tool("write", false));
+
+        JsonNode listed = json.readTree(post(rpc("tools/list", "{}"), "s-1").body()).path("result");
+        seen.clear();
+        List<String> refused = List.of(errorText(post(call("added", ticket(PROFILE)), "s-1")), errorText(post(call("read", ticket(PROFILE)), "s-1")));
+        int withoutId = post("{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"name\":\"added\"}}", "s-1").statusCode();
+
+        assertThat(listed.path("tools").findValuesAsString("name")).containsExactly("search", "write");
+        assertThat(listed.has("nextCursor")).isFalse();
+        assertThat(listed.toString()).doesNotContain("outputSchema");
+        assertThat(refused).allSatisfy(text -> assertThat(text).contains("(tool_not_open)"));
+        assertThat(withoutId).isEqualTo(400);
+        assertThat(seen).isEmpty();
+        assertThat(output.getAll()).contains("hides connector=" + REMOTE + " tool=read reason=not_read_only");
+        assertThat(post(call("write", ticket(PROFILE)), "s-1").body()).contains("\"found\"");
+        JsonNode stored = json.readTree(connections.findById(connection.id()).orElseThrow().relayTools());
+        assertThat(stored.path("initialize")).isEqualTo(json.readTree(SNAPSHOT).path("initialize"));
+        assertThat(stored.path("tools").path("tools").findValuesAsString("name")).containsExactly("search", "added", "read", "write");
+        assertThat(stored.toString()).doesNotContain("outputSchema");
+    }
+
+
+    @Test
+    @DisplayName("목록 요청을 거절하는 서버면 저장한 목록을 거르고, 뒤에 더한 선언은 다시 확인하지 않아도 보이고 불린다")
+    void storedListFollowsTheCurrentDeclaration() throws Exception {
+        locked = true;
+        String stored = "{\"v\":1,\"initialize\":{\"protocolVersion\":\"2025-06-18\"},\"tools\":{\"tools\":[" + tool("search", true) + ","
+            + tool("later", true) + "]}}";
+        jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE id = ?", stored, connection.id());
+        catalog(2, READ_SEARCH);
+        String session = post(rpc("initialize", "{}"), null).headers().firstValue("Mcp-Session-Id").orElseThrow();
+
+        String before = post(rpc("tools/list", "{}"), session).body();
+        String refused = errorText(post(call("later", ticket(PROFILE)), session));
+        catalog(2, READ_SEARCH, new ConnectorTool("later", "READ", "none", null, null));
+        String after = post(rpc("tools/list", "{}"), session).body();
+        String called = post(call("later", ticket(PROFILE)), session).body();
+
+        assertThat(json.readTree(before).path("result").path("tools").findValuesAsString("name")).containsExactly("search");
+        assertThat(refused).contains("(tool_not_open)");
+        assertThat(json.readTree(after).path("result").path("tools").findValuesAsString("name")).containsExactly("search", "later");
+        assertThat(before + after).doesNotContain("outputSchema");
+        assertThat(called).contains("\"found\"");
+    }
+
+
+    @Test
+    @DisplayName("중계가 목록을 기다리는 사이 연결 확인이 새 목록을 썼으면 먼저 받은 목록으로 덮지 않아 읽기 표시를 잃은 도구가 불리지 않는다")
+    void olderRelayListDoesNotReplaceNewerCheck() throws Exception {
+        catalog(2, READ_SEARCH);
+        jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE id = ?", SNAPSHOT, connection.id());
+        String newer = "{\"v\":1,\"initialize\":{\"protocolVersion\":\"2025-11-25\"},\"tools\":{\"tools\":[" + tool("search", false) + "]}}";
+        pages = List.of(tool("search", true));
+        beforeListing = () -> jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE id = ?", newer, connection.id());
+
+        int status = post(rpc("tools/list", "{}"), "s-1").statusCode();
+        String refused = errorText(post(call(ticket(PROFILE)), "s-1"));
+
+        assertThat(status).isEqualTo(200);
+        assertThat(json.readTree(connections.findById(connection.id()).orElseThrow().relayTools()).path("initialize"))
+            .isEqualTo(json.readTree(newer).path("initialize"));
+        assertThat(refused).contains("(tool_not_open)");
+    }
+
+
+    /** 앞서 저장한 목록이다. 저장할 때처럼 {@code outputSchema} 를 뺀다. */
+    private void storedBefore(String... tools) {
+        jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE id = ?",
+            "{\"v\":1,\"initialize\":{\"protocolVersion\":\"before\"},\"tools\":{\"tools\":["
+                + String.join(",", tools).replace("\"outputSchema\":{\"type\":\"object\"},", "") + "]}}",
+            connection.id());
+    }
+
+
+    /** 다음 목록 요청 하나가 mine 을 받는다. 답하기 전에 그 사이의 일을 끝낸다. */
+    private void nextListing(List<String> mine, Runnable meanwhile) {
+        beforeListing = () -> {
+            beforeListing = () -> {
+            };
+            meanwhile.run();
+            pages = mine;
+        };
+    }
+
+
+    private void relayLists(List<String> given) {
+        pages = given;
+        try {
+            assertThat(post(rpc("tools/list", "{}"), "s-1").statusCode()).isEqualTo(200);
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+
+    private CurrentUser me() {
+        return new CurrentUser(owner.id(), "relay-owner@example.com", "주인", 1L, UserRole.MEMBER);
+    }
+
+
+    private void verifies() {
+        var real = new RemoteMcpProbe(transport);
+        when(relayProbe.snapshot(any(), any()))
+            .thenAnswer(call -> real.snapshot(call.getArgument(0), call.getArgument(1)));
+        when(connector.call(any(), any(), any())).thenReturn(CallResult.success(json.createObjectNode()));
+        when(connector.call(any(), any(), any(), any())).thenReturn(CallResult.success(json.createObjectNode()));
+        when(connector.bindConnector(any(), any(), any(), any(), any(), anyBoolean(), any()))
+            .thenReturn(new HermesConnectorClient.InstallResult(false, false));
+        when(connector.readConnector(any(), any())).thenReturn(new HermesConnectorClient.ConnectorState(PROFILE, true, true,
+            false, true, HermesConnectorClient.MODE_BIND, null, true, List.of()));
+        when(connector.probe(any(), any())).thenReturn(new HermesConnectorClient.ProbeResult(true, List.of("search")));
+    }
+
+
+    private void check() {
+        verifies();
+        service.check(me(), REMOTE);
+    }
+
+
+    private String now() {
+        return connections.findById(connection.id()).orElseThrow().relayTools();
+    }
+
+
+    private void closed(String as) throws Exception {
+        seen.clear();
+        assertThat(post(call(ticket(PROFILE)), "s-1").body()).as(as + " 저장된 목록: " + now()).contains("(tool_not_open)");
+        assertThat(seen).as("원격에 간 요청").isEmpty();
+    }
+
+
+    private static final List<String> OPEN = List.of(tool("search", true));
+    private static final List<String> LOST = List.of(tool("search", false));
+
+
+    @Test
+    @DisplayName("확인이 옛 목록을 받은 사이 중계가 새 목록을 쓰면 잃은 도구가 닫힌 채 확인이 READY 로 끝난다")
+    void olderCheckListAfterNewerRelayStaysClosed() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(OPEN.getFirst());
+        nextListing(OPEN, () -> relayLists(LOST));
+        check();
+        closed("확인이 옛것");
+        assertThat(connections.findById(connection.id()).orElseThrow().status()).isEqualTo(ConnectionStatus.READY);
+    }
+
+
+    @Test
+    @DisplayName("중계가 옛 목록을 받은 사이 실제 확인이 새 목록을 쓰면 목록과 initialize 가 새것으로 남는다")
+    void olderRelayListAfterRealCheckStaysClosed() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(OPEN.getFirst(), tool("gone", true));
+        nextListing(OPEN, () -> {
+            pages = LOST;
+            check();
+        });
+        assertThat(post(rpc("tools/list", "{}"), "s-1").statusCode()).isEqualTo(200);
+        closed("중계가 옛것");
+        assertThat(now()).contains("2025-06-18").doesNotContain("before");
+    }
+
+
+    @Test
+    @DisplayName("중계 둘이 겹쳐 옛 목록을 받은 쪽이 늦게 끝나도 잃은 도구가 닫힌다")
+    void olderRelayListAfterNewerRelayStaysClosed() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(OPEN.getFirst(), tool("gone", true));
+        nextListing(OPEN, () -> relayLists(LOST));
+        assertThat(post(rpc("tools/list", "{}"), "s-1").statusCode()).isEqualTo(200);
+        closed("중계 둘");
+    }
+
+
+    @Test
+    @DisplayName("옛 목록이 저장된 것과 같으면 늦게 끝난 새 목록이 저장된다")
+    void newerListAfterUnchangedOldListIsStored() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(OPEN.getFirst());
+        nextListing(LOST, () -> relayLists(OPEN));
+        assertThat(post(rpc("tools/list", "{}"), "s-1").statusCode()).isEqualTo(200);
+        closed("새것이 늦음");
+    }
+
+
+    @Test
+    @DisplayName("저장된 것과 다른 옛 목록이 먼저 저장되고 새 목록을 받은 중계가 늦게 끝나도 잃은 도구가 닫힌다")
+    void newerRelayListAfterOlderRelayStillCloses() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(OPEN.getFirst(), tool("gone", true));
+        nextListing(LOST, () -> relayLists(OPEN));
+        assertThat(post(rpc("tools/list", "{}"), "s-1").statusCode()).isEqualTo(200);
+        closed("새 중계가 늦음");
+    }
+
+
+    @Test
+    @DisplayName("저장된 것과 다른 옛 목록을 중계가 먼저 저장하고 새 목록을 받은 확인이 늦게 끝나도 잃은 도구가 닫힌다")
+    void newerCheckListAfterOlderRelayStillCloses() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(OPEN.getFirst(), tool("gone", true));
+        nextListing(LOST, () -> relayLists(OPEN));
+        check();
+        closed("새 확인이 늦음");
+    }
+
+
+    @Test
+    @DisplayName("다시 등록이 옛 목록을 받은 사이 중계가 새 목록을 써도 잃은 도구가 닫힌다")
+    void olderRegisterListAfterNewerRelayStaysClosed() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(OPEN.getFirst());
+        nextListing(OPEN, () -> relayLists(LOST));
+        verifies();
+        service.register(me(), REMOTE, Map.of("api_key", SECRET));
+        closed("등록이 옛것");
+    }
+
+
+    @Test
+    @DisplayName("목록이 없던 연결은 실제 확인이 처음 목록을 쓴다")
+    void firstCheckStoresTheList() throws Exception {
+        catalog(2, READ_SEARCH);
+        jdbc.update("UPDATE connector_connection SET relay_tools = NULL WHERE id = ?", connection.id());
+        pages = OPEN;
+        check();
+        assertThat(now()).contains("search");
+        assertThat(post(call(ticket(PROFILE)), "s-1").body()).contains("found");
+    }
+
+
+    @MysqlCase(MysqlCase.Reason.COLLATION)
+    @Test
+    @DisplayName("저장된 글이 대소문자만 바뀌었어도 바뀐 것으로 보아 옛 목록으로 덮지 않는다")
+    void listDifferingOnlyInCaseCountsAsChanged() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(OPEN.getFirst());
+        nextListing(List.of(tool("search", true) + "," + tool("added", true)), () -> storedBefore(tool("Search", true)));
+        assertThat(post(rpc("tools/list", "{}"), "s-1").statusCode()).isEqualTo(200);
+        closed("대소문자");
+    }
+
+
+    @Test
+    @DisplayName("겹쳐서 닫힌 도구도 뒤에 혼자 받은 목록에 읽기 표시가 있으면 다시 열린다")
+    void laterListingAloneRestoresTheTool() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(OPEN.getFirst(), tool("gone", true));
+        nextListing(LOST, () -> relayLists(OPEN));
+        assertThat(post(rpc("tools/list", "{}"), "s-1").statusCode()).isEqualTo(200);
+
+        relayLists(LOST);
+        closed("혼자 받은 목록에 표시가 없음");
+        relayLists(OPEN);
+
+        assertThat(post(call(ticket(PROFILE)), "s-1").body()).contains("found");
+    }
+
+
+    /** 다른 요청이 주인 행을 잠근 채 새 목록을 쓰고 1.2초 뒤에 커밋한다. 잠근 뒤에 돌아온다. */
+    private void heldWhileWriting(String tool) {
+        CountDownLatch locked = new CountDownLatch(1);
+        Thread.ofPlatform().start(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            users.findByIdForUpdate(owner.id()).orElseThrow();
+            storedBefore(tool);
+            locked.countDown();
+            try {
+                Thread.sleep(1200);
+            } catch (InterruptedException ex) {
+                throw new IllegalStateException(ex);
+            }
+        }));
+        try {
+            assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+
+    private String column() {
+        return jdbc.queryForObject("SELECT relay_tools FROM connector_connection WHERE user_id = ? AND connector_id = ?",
+            String.class, owner.id(), REMOTE);
+    }
+
+
+    @Test
+    @DisplayName("연결 행이 없던 사용자가 처음 등록하면 첫 목록이 DB 칸에 남는다")
+    void firstRegistrationKeepsTheListInTheColumn() {
+        catalog(2, READ_SEARCH);
+        bindings.deleteById(bindingId);
+        jdbc.update("DELETE FROM connector_connection WHERE id = ?", connection.id());
+        pages = OPEN;
+        verifies();
+        service.register(me(), REMOTE, Map.of("api_key", SECRET));
+        assertThat(column()).contains("search").contains("2025-06-18");
+    }
+
+
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @Test
+    @DisplayName("중계가 잠금을 기다리는 사이 커밋된 새 목록을 보고 닫힌 도구를 열지 않는다")
+    void relayWaitingForTheOwnerLockSeesTheNewerList() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(OPEN.getFirst());
+        nextListing(OPEN, () -> heldWhileWriting(LOST.getFirst()));
+        assertThat(post(rpc("tools/list", "{}"), "s-1").statusCode()).isEqualTo(200);
+        closed("잠금 뒤 중계");
+    }
+
+
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @Test
+    @DisplayName("연결 확인이 잠금을 기다리는 사이 커밋된 새 목록을 보고 닫힌 도구를 열지 않는다")
+    void checkWaitingForTheOwnerLockSeesTheNewerList() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(OPEN.getFirst());
+        nextListing(OPEN, () -> heldWhileWriting(LOST.getFirst()));
+        check();
+        closed("잠금 뒤 확인");
+    }
+
+
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @Test
+    @DisplayName("다시 등록이 잠금을 기다리는 사이 커밋된 새 목록을 보고 닫힌 도구를 열지 않는다")
+    void registrationWaitingForTheOwnerLockSeesTheNewerList() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(OPEN.getFirst());
+        nextListing(OPEN, () -> heldWhileWriting(LOST.getFirst()));
+        verifies();
+        service.register(me(), REMOTE, Map.of("api_key", SECRET));
+        closed("잠금 뒤 등록");
+    }
+
+
+    @Test
+    @DisplayName("중계가 목록을 기다리는 사이 해제하면 목록이 되살아나지 않는다")
+    void lateRelayListDoesNotReviveAfterDisconnect() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(OPEN.getFirst());
+        verifies();
+        when(connector.unbindConnector(any(), any(), any())).thenReturn(new HermesConnectorClient.InstallResult(false, false));
+        nextListing(List.of(tool("search", true), tool("added", true)), () -> service.disconnect(me(), REMOTE));
+        post(rpc("tools/list", "{}"), "s-1");
+        assertThat(column()).isNull();
+    }
+
+
+    private static String tool(String name, boolean readOnly) {
+        return "{\"name\":\"" + name + "\",\"inputSchema\":{\"type\":\"object\"},\"outputSchema\":{\"type\":\"object\"},"
+            + "\"annotations\":{\"readOnlyHint\":" + readOnly + "}}";
+    }
+
+
     @SuppressWarnings("unchecked")
     private Map<Long, Instant> openedBindings() {
         RelayConnectSignals target = AopTestUtils.getTargetObject(signals);
@@ -428,8 +828,12 @@ class ConnectorRelayTest {
         switch (rpc) {
             case "initialize" -> reply(exchange, 200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":" + id
                 + ",\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"tools\":{}}}}");
-            case "tools/list" -> reply(exchange, 200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":" + id
-                + ",\"result\":{\"tools\":[{\"name\":\"search\",\"inputSchema\":{\"type\":\"object\",\"additionalProperties\":false}}]}}");
+            case "tools/list" -> {
+                beforeListing.run();
+                int page = body.path("params").path("cursor").asInt(0);
+                reply(exchange, 200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":{\"tools\":["
+                    + pages.get(page) + "]" + (page + 1 < pages.size() ? ",\"nextCursor\":\"" + (page + 1) + "\"" : "") + "}}");
+            }
             case "tools/call" -> {
                 String result = "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"found\"}]}}";
                 if (locked) {
@@ -491,15 +895,24 @@ class ConnectorRelayTest {
 
 
     private static String call(String ticket) {
-        return rpc("tools/call", "{\"name\":\"search\",\"arguments\":{\"q\":\"a\",\"_fos_credential\":\"" + ticket + "\"}}");
+        return call("search", ticket);
     }
 
 
+    private static String call(String tool, String ticket) {
+        return rpc("tools/call", "{\"name\":\"" + tool + "\",\"arguments\":{\"q\":\"a\",\"_fos_credential\":\"" + ticket + "\"}}");
+    }
+
+
+    /** 이 테스트가 만든 줄만 지운다. MySQL 검사는 DB 를 함께 써서, 모두 지우면 다른 검사가 남긴 알림이 가리키는 사용자에서 막힌다. */
     private void deleteRows() {
-        bindings.deleteAll();
-        connections.deleteAll();
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE, OTHER_PROFILE));
-        agents.deleteAll();
-        users.deleteAll();
+        if (owner == null) {
+            return;
+        }
+        bindings.deleteAll(bindings.findByConnectionUserIdIn(List.of(owner.id())));
+        connections.deleteAll(connections.findByUserId(owner.id()));
+        agents.delete(agent);
+        users.delete(owner);
     }
 }

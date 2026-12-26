@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
  * @param runs 그날 연 사건 실행 수
  * @param enabledAt 켠 시각. 겹쳐 받더라도 이 시각 앞은 받지 않아 켜기 전에 온 메일로 깨우지 않는다
  * @param failureNotified 이번 연속 실패에 다시 연결 알림을 냈는가. 목록을 받으면 실패 수와 함께 비운다
- * @param deferred 조용한 시간에 미룬 알림. 없으면 null 이다
+ * @param slowReads 새 항목 없이 시간 때문에 연달아 끊긴 조회 수. 시간 안에 읽거나 새 항목을 받으면 비운다. 연결 문제가 아니라 {@code failures} 와 따로 센다
  */
 public record EventWatchState(
     Instant checkpoint,
@@ -39,10 +39,10 @@ public record EventWatchState(
     int runs,
     Instant enabledAt,
     boolean failureNotified,
-    Deferred deferred) {
+    int slowReads) {
 
 
-    /** 모르는 칸과 없는 칸을 받는다. 앞 버전이 쓴 JSON 에 뒤에 더한 칸이 없어도 기본값으로 읽는다. */
+    /** 모르는 칸과 없는 칸을 받는다. 앞 버전이 쓴 JSON 에 뒤에 더한 칸이 없어도 기본값으로 읽고, 지운 칸은 버린다. */
     private static final JsonMapper JSON = JsonMapper.builder()
         .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
         .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
@@ -61,23 +61,10 @@ public record EventWatchState(
     public record Seen(String id, Instant at) {
     }
 
-    /**
-     * 조용한 시간에 끝난 사건 실행의 알림을 모아 둔 것이다. 아침의 첫 확인에서 한 건으로 낸다.
-     *
-     * @param runs 미룬 실행 수
-     * @param newCount 그 실행들이 본 새 항목 수
-     * @param notifyCount 그 실행들이 알릴 것으로 고른 항목 수
-     * @param conversationId 마지막으로 미룬 실행의 점검 대화 번호. 아침 알림이 이 대화로 간다
-     * @param sourceTitle 원천 이름. 아침 알림의 본문이다. 아침에 카탈로그를 읽지 못해도 알림을 낼 수 있게 둔다
-     * @param noun 항목 이름. 예: 「메일」
-     */
-    public record Deferred(int runs, int newCount, int notifyCount, Long conversationId, String sourceTitle, String noun) {
-    }
-
 
     /** 켤 때의 상태다. 지점은 켠 시각이라 켜기 전에 온 메일로 깨우지 않는다. */
     public static EventWatchState fresh(Instant now) {
-        return new EventWatchState(micros(now), List.of(), null, null, 0, 0, null, 0, micros(now), false, null);
+        return new EventWatchState(micros(now), List.of(), null, null, 0, 0, null, 0, micros(now), false, 0);
     }
 
 
@@ -97,60 +84,49 @@ public record EventWatchState(
     /** 지점과 이미 본 식별자를 그대로 두고 마지막 결과만 적는다. */
     public EventWatchState checked(Instant now, EventWatchResult result, int newCount) {
         return new EventWatchState(checkpoint, seen, micros(now), result, newCount, failures, day, runs, enabledAt,
-            failureNotified, deferred);
+            failureNotified, slowReads);
     }
 
 
-    /** 목록을 받았다. 연결 실패 수와 다시 연결 알림 표시를 비운다. 지점은 옮기지 않는다. */
+    /** 목록을 받았다. 연결 실패 수와 다시 연결 알림 표시, 늦은 조회 수를 비운다. 지점은 옮기지 않는다. */
     public EventWatchState reachable() {
         return new EventWatchState(checkpoint, seen, lastCheckedAt, lastResult, lastNewCount, 0, day, runs, enabledAt,
-            false, deferred);
+            false, 0);
+    }
+
+
+    /** 새 항목을 받기 전에 시간이 다 되어 조회가 끊겼다. 연결은 되므로 연결 실패 수는 비우고, 다음 확인이 다시 읽게 지점은 옮기지 않는다. */
+    public EventWatchState readSlowly(Instant now) {
+        return new EventWatchState(checkpoint, seen, micros(now), EventWatchResult.FAILED, 0, 0, day, runs, enabledAt,
+            false, slowReads + 1);
     }
 
 
     /** 목록을 받지 못했다. 연결 문제({@code connectionProblem})일 때만 연속 실패 수를 늘린다. 지점은 옮기지 않는다. */
     public EventWatchState failed(Instant now, boolean connectionProblem) {
         return new EventWatchState(checkpoint, seen, micros(now), EventWatchResult.FAILED, 0,
-            connectionProblem ? failures + 1 : failures, day, runs, enabledAt, failureNotified, deferred);
+            connectionProblem ? failures + 1 : failures, day, runs, enabledAt, failureNotified, slowReads);
     }
 
 
     /** 이번 연속 실패에 다시 연결 알림을 냈다고 적는다. */
     public EventWatchState failureNoticed() {
         return new EventWatchState(checkpoint, seen, lastCheckedAt, lastResult, lastNewCount, failures, day, runs,
-            enabledAt, true, deferred);
-    }
-
-
-    /** 조용한 시간에 끝난 사건 실행 하나의 알림을 미뤄 둔다. 앞서 미룬 것에 더하고 대화와 이름은 마지막 실행의 것으로 둔다. */
-    public EventWatchState defer(int newCount, int notifyCount, Long conversationId, String sourceTitle, String noun) {
-        Deferred next = deferred == null
-            ? new Deferred(1, newCount, notifyCount, conversationId, sourceTitle, noun)
-            : new Deferred(deferred.runs() + 1, deferred.newCount() + newCount, deferred.notifyCount() + notifyCount,
-                conversationId, sourceTitle, noun);
-        return new EventWatchState(checkpoint, seen, lastCheckedAt, lastResult, lastNewCount, failures, day, runs,
-            enabledAt, failureNotified, next);
-    }
-
-
-    /** 미룬 알림을 비운다. 아침 알림을 낸 뒤 부른다. */
-    public EventWatchState withoutDeferred() {
-        return new EventWatchState(checkpoint, seen, lastCheckedAt, lastResult, lastNewCount, failures, day, runs,
-            enabledAt, failureNotified, null);
+            enabledAt, true, slowReads);
     }
 
 
     /**
-     * 그 조회의 결과를 다 썼다. 지점을 옮기고 이미 본 식별자를 바꾼다.
+     * 그 조회의 결과를 썼다. 지점과 이미 본 식별자를 바꾼다.
      *
-     * @param queriedAt 조회를 시작한 시각. 새 지점이다
+     * @param nextCheckpoint 새 지점. 다 썼으면 조회를 시작한 시각이고, 남은 항목이 있으면 앞 지점 그대로다
      * @param nowSeen 겹침 구간 안에 남길 이미 본 식별자
      * @param woke 이번에 사건 실행을 열었으면 참. 그날의 실행 수를 하나 늘린다
      */
-    public EventWatchState consumed(Instant queriedAt, List<Seen> nowSeen, boolean woke, LocalDate today) {
+    public EventWatchState consumed(Instant nextCheckpoint, List<Seen> nowSeen, boolean woke, LocalDate today) {
         int todayRuns = runsOn(today) + (woke ? 1 : 0);
-        return new EventWatchState(micros(queriedAt), nowSeen, lastCheckedAt, lastResult, lastNewCount, failures,
-            today, todayRuns, enabledAt, failureNotified, deferred);
+        return new EventWatchState(micros(nextCheckpoint), nowSeen, lastCheckedAt, lastResult, lastNewCount, failures,
+            today, todayRuns, enabledAt, failureNotified, slowReads);
     }
 
 

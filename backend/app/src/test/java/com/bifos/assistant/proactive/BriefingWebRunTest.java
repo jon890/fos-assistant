@@ -50,7 +50,6 @@ import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import java.time.Instant;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -130,13 +129,6 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         task = briefings.ensure(owner.id()).orElseThrow();
         browserControl.setUser(owner, true);
         stub().willAnswer(command -> answer(BRIEFING));
-    }
-
-
-    @AfterEach
-    void cleanRuns() {
-        jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", owner.id());
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", owner.id());
     }
 
 

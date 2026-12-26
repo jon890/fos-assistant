@@ -66,7 +66,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -139,12 +138,6 @@ class BriefingRunTest extends EventWatchTestSupport {
         primary = primaries.make(user, newAgent(user));
         when(connector.readToolGuard(anyString())).thenReturn(true);
         task = briefings.ensure(user.id()).orElseThrow();
-    }
-
-
-    @AfterEach
-    void cleanRuns() {
-        jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", user.id());
     }
 
 
