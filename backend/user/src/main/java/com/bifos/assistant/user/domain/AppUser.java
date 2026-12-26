@@ -11,13 +11,16 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 import org.hibernate.annotations.ColumnDefault;
 
 @Entity
 @Table(name = "app_user")
 @Accessors(fluent = true)
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AppUser extends AuditedEntity {
 
     @Id
@@ -111,9 +114,6 @@ public class AppUser extends AuditedEntity {
     // 사용자를 저장해도 옛 한도로 덮지 않도록 넣기와 고치기에서 빼고 getter 를 두지 않는다. 읽기와 쓰기는 DailyQuotaRepository 의 전용 쿼리로만 한다.
     @Column(name = "daily_quota_micros", insertable = false, updatable = false)
     private Long dailyQuotaMicros;
-
-
-    protected AppUser() {}
 
 
     private AppUser(String email, String displayName, Long groupId, UserRole role) {

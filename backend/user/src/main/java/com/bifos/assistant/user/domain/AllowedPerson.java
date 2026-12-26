@@ -9,7 +9,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.Locale;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
 /**
@@ -23,42 +25,34 @@ import lombok.experimental.Accessors;
  */
 @Entity
 @Table(name = "allowed_person")
+@Getter
 @Accessors(fluent = true)
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AllowedPerson extends AuditedEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Getter
     private Long id;
 
     @Column(name = "email", nullable = false, unique = true, length = 320)
-    @Getter
     private String email;
 
     @Column(name = "display_name", nullable = false, length = 100)
-    @Getter
     private String displayName;
 
     @Column(name = "hermes_profile", nullable = false, unique = true, length = 64)
-    @Getter
     private String hermesProfile;
 
     @Column(name = "enabled", nullable = false)
-    @Getter
     private boolean enabled;
 
     /** 로그인 완료 기록만 조건부 갱신하므로 관리자 변경이 이 값을 덮어쓰지 않는다. */
     @Column(name = "last_login_at", updatable = false)
-    @Getter
     private Instant lastLoginAt;
 
     /** 정리를 예약한 시각이다. 비어 있으면 예약이 없다. 이 시각에서 30일이 지나면 정리 작업이 데이터를 지운다. */
     @Column(name = "purge_scheduled_at")
-    @Getter
     private Instant purgeScheduledAt;
-
-
-    protected AllowedPerson() {}
 
 
     private AllowedPerson(String email, String displayName, String hermesProfile) {
