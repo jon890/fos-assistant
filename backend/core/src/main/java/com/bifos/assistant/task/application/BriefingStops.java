@@ -56,7 +56,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -513,7 +513,7 @@ public class BriefingStops {
             Instant closedAt = rows.stream().filter(row -> stop.actionId().equals(row.publicId())).map(StopActionRow::handoffClosedAt)
                 .findFirst().orElse(null);
             return closedAt != null && BriefingStopTypes.loginContinued(stop.roots(),
-                queries.findOwnTurnsSince(stop.conversationId(), closedAt, Limit.of(1)), plugins, browserSites);
+                queries.findOwnTurnsSince(stop.conversationId(), closedAt, PageRequest.of(0, 1)), plugins, browserSites);
         }
 
 
