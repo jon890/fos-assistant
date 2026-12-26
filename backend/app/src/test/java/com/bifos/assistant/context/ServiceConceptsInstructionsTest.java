@@ -114,8 +114,8 @@ class ServiceConceptsInstructionsTest {
         String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
 
         assertThat(blockStartingWith(instructions, "- 외부 서비스 연결"))
-            .containsSubsequence("task_knowledge_read", "카드를 띄운 답에 이어서 할 일로 한 줄 적고", "요령에 적힌 로그인 길", "끝까지 간 뒤 url 없이 browser_login_needed",
-                "적힌 길이 없을 때만 그 주소로 service_connect")
+            .containsSubsequence("task_knowledge_read", "카드를 띄운 답에 이어서 할 일로 한 줄 적고", "계정 화면을 볼 일이 있어도 요령에 적힌 로그인 길", "끝까지 간 뒤 url 없이 browser_login_needed",
+                "길이 없을 때만 그 주소로 service_connect")
             .doesNotContain("공식 사이트를 확인했으면 그 주소로 service_connect");
     }
 

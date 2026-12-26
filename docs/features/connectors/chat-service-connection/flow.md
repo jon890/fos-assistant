@@ -15,6 +15,7 @@ flowchart TD
   ask[사용자가 대화에서 ○○ 연결해 줘 라고 한다]:::web
   known{작업 지식에 로그인 화면까지 가는 길이 있는가}:::hermes
   walk[비서가 그 길을 끝까지 가서 browser_login_needed 를 부른다]:::hermes
+  walkcard[코드와 함께 로그인 카드를 띄우고 사용자가 로그인을 마친다]:::web
   call[비서가 service_connect 를 url 이나 connector_id 로 부른다]:::hermes
   owned{그 주소나 번호를 플러그인이 맡는가}:::cp
   ready{연결이 이미 READY 인가}:::cp
@@ -35,7 +36,7 @@ flowchart TD
   fold[실행과 카드가 모두 끝나면 요청 카드가 접힌다]:::web
 
   ask --> known
-  known -- 플러그인이 아니고 길이 있음 --> walk --> logincard
+  known -- 플러그인이 아니고 길이 있음 --> walk --> walkcard --> cont
   known -- 플러그인이거나 길이 없음 --> call --> owned
   owned -- 예 --> ready
   ready -- 예 --> already
@@ -109,7 +110,7 @@ flowchart TD
 - 이미 로그인된 화면이면 로그인 주소를 열지 않는다. 이미 로그인돼 있다고 알린 뒤 함께 부탁한 일을 이어서 한다.
 - 둘 다 아니면 로그인 주소로 한 번만 다시 부른다. 또 판단하지 못하면 사용자에게 알린다.
 
-`browser_login_needed` 로 띄운 카드는 `then` 이 없고, 로그인을 마치면 늘 같은 답을 이어 간다. 비서는 카드를 띄운 답에 이어서 할 일을 한 줄로 적어 두고 그 일을 한다.
+`service_connect` 를 거치지 않고 적힌 길을 간 뒤 `browser_login_needed` 로 띄운 카드는 `then` 이 없고, 로그인을 마치면 늘 같은 답을 이어 간다. 비서는 카드를 띄운 답에 이어서 할 일을 한 줄로 적어 두고 그 일을 한다.
 
 탭을 열었을 때만 도구 줄에 사이트가 남고, 웹은 사이트가 있는 `service_connect` 줄을 브라우저 활동으로 세어 답 안에 브라우저 카드를 그린다.
 연결 카드가 "다 했어요" 로 닫힐 때 `then` 이 거짓이고 서버가 카드 로그인의 끝을 확인했으면(`CardLoginFinish`) 글을 보내지 않고(`CONNECTED`) 알림 줄 "연결됐어요. 이제 ○○ 일을 맡겨 주세요." 를 남긴다. 저장 안내는 그 전에 카드가 보인다. 참이거나, 끝을 확인하지 못했으면(원격 화면에서 값 없이 마침, 휴대폰 승인 기다림) 지금처럼 이어 가 비서가 화면을 보고 판단한다. 줄 없이 저장한 로그인으로 마친 때도 연결 알림 줄을 남긴다.
