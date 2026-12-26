@@ -81,6 +81,7 @@ class BrowserEntryPressTest {
         ReflectionTestUtils.setField(browser, "id", 11L);
         RunningBrowser running = new RunningBrowser(browser, URI.create("http://192.0.2.10:9222"));
         when(tabs.running(browser(OWNER))).thenReturn(Optional.of(running));
+        when(tabs.acting(browser(OWNER), running)).thenReturn(running.target().of(77L));
         when(tabs.rules(eq(browser(OWNER)), any(), any(), any())).thenReturn(Optional.of(new Rules(List.of(), Set.of(), Set.of())));
         when(stops.watch(anyLong(), any())).thenAnswer(call -> {
             takeOver.set(call.getArgument(1));

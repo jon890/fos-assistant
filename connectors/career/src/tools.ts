@@ -1,7 +1,7 @@
 import { z } from "zod";
 import {
   CareerError,
-  logToolFailure,
+  logFailure,
   safeError,
   type CareerErrorCode,
 } from "./errors.ts";
@@ -112,7 +112,7 @@ export class CareerTools {
       }
       throw new CareerError("CAREER_UNKNOWN_TOOL");
     } catch (error) {
-      logToolFailure(name, error);
+      logFailure(name, error);
       const extra = error instanceof CareerError ? (error.details ?? {}) : {};
       return {
         isError: true,
@@ -137,7 +137,7 @@ export class CareerTools {
     } catch (error) {
       if (!(error instanceof CareerError) || !CONNECTION_CODES.has(error.code))
         throw error;
-      logToolFailure("get_github_profile", error);
+      logFailure("get_github_profile", error);
       return this.success(connectionHandoff(error.code));
     }
   }
