@@ -5,7 +5,6 @@ import { Keyboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import type { ScreenBarContext } from "./stage-view";
-import { TakeOverConfirm } from "./screen-hold-band";
 import { ScreenPaste } from "./screen-paste";
 
 /** 얇은 줄의 글자 단추 하나다. */
@@ -21,14 +20,14 @@ export type BarButton = {
 const UNKNOWN_SITE = "주소를 확인할 수 없어요";
 
 /**
- * 넘겨받은 화면과 보기 화면의 그림 아래 얇은 줄이다. 무엇을 해 달라는지 한 줄(두 줄까지)을 단추 위에 따로 두고, 아래 줄에 글자 단추 둘을
- * 둔다(handoff-screen 스펙 REQ1, DECISION29). 휴대폰이고 `tools` 면 단추 앞에 키보드와 붙여넣기 그림 단추를 작게 붙인다(DECISION32).
- * 보기 전용 화면을 누르면 「직접 하시겠어요?」 확인 줄이 맨 위에 뜬다. 꼴은 `docs/features/browser/handoff-screen/design.md` 의
+ * 넘겨받은 화면의 그림 아래 얇은 줄이다. 무엇을 해 달라는지 한 줄(두 줄까지)을 단추 위에 따로 두고, 아래 줄에 글자 단추 둘을
+ * 둔다(handoff-screen 스펙 REQ1, DECISION29). 휴대폰이면 단추 앞에 키보드와 붙여넣기 그림 단추를 작게 붙인다(DECISION32).
+ * 사람 차례가 아니면 볼 수만 있다는 줄이 맨 위에 뜬다. 꼴은 `docs/features/browser/handoff-screen/design.md` 의
  * 「얇은 줄의 내용」 과 「웹의 비서 글(4번)」 이 갖는다.
  *
  * <p>비서 글(`guide`)이 있으면 한 줄 자리에 그 글을 두고 위에 「비서의 안내」 를 붙인다. 글은 Markdown 없이 글자로만 그린다(ADR-009).
  * 한 줄 아래에는 작게 넘기기 종류(비서 글이 있을 때만)와 지금 화면의 사이트 주소를 둔다(스펙 REQ7, DECISION19, DECISION21). 사이트 주소는
- * 넘겨받은 화면과 보기 화면 모두 같은 자리, 같은 글로 보인다(스펙 REQ8).
+ * 진입점이 달라도 같은 자리, 같은 글로 보인다.
  */
 export function ScreenBar({
   ctx,
@@ -37,7 +36,6 @@ export function ScreenBar({
   kind = null,
   left,
   right,
-  tools,
   notice,
 }: {
   ctx: ScreenBarContext;
@@ -47,10 +45,7 @@ export function ScreenBar({
   /** 넘기기 종류다. 비서 글이 있을 때만 작게 보인다 */
   kind?: string | null;
   left: BarButton;
-  /** 없으면 왼쪽 단추 하나만 그린다(승인한 작업을 마무리하는 중인 보기 화면) */
-  right: BarButton | null;
-  /** 사람이 입력하는 화면이면 참이다. 휴대폰에서만 그림 단추를 그린다 */
-  tools: boolean;
+  right: BarButton;
   /** 진입점이 보일 오류다. 예: 로그인 카드의 완료 실패 */
   notice?: ReactNode;
 }) {
@@ -64,7 +59,15 @@ export function ScreenBar({
       data-testid="screen-bar"
       className="space-y-2 border-t border-border pt-2 text-sm"
     >
-      {ctx.holds.confirm ? <TakeOverConfirm {...ctx.holds} /> : null}
+      {ctx.viewOnly ? (
+        <p
+          data-testid="screen-bar-view-only"
+          role="status"
+          className="rounded-md bg-muted px-3 py-2"
+        >
+          {ctx.viewOnly}
+        </p>
+      ) : null}
       {notice}
       <div>
         {guide ? (
@@ -100,7 +103,7 @@ export function ScreenBar({
         data-testid="screen-bar-actions"
         className="flex flex-wrap items-center gap-3"
       >
-        {phone && tools ? (
+        {phone ? (
           <>
             <Button
               variant="outline"
@@ -116,12 +119,12 @@ export function ScreenBar({
         ) : null}
         <div className="ml-auto flex gap-2">
           <ActionButton button={left} />
-          {right ? <ActionButton button={right} variant="outline" /> : null}
+          <ActionButton button={right} variant="outline" />
         </div>
       </div>
       {/* 글이 바뀔 때 화면 낭독기가 읽도록 빈 자리를 늘 둔다 */}
       <p className="sr-only" role="status">
-        {left.busy ?? right?.busy ?? ""}
+        {left.busy ?? right.busy ?? ""}
       </p>
     </div>
   );

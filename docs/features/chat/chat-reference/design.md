@@ -74,7 +74,7 @@ Hermes 와 `fos-ctx` 는 바꾸지 않는다. 실행 입력의 글과 이미지 
   "images": [{"kind": "GENERATED", "path": "generated/수채화 고양이.png", "attachmentId": null, "deleted": false}]}}
 ```
 
-- `excerpt` 는 그림 경로를 가린(`MediaPathMask.strip`) 원래 글의 빈 줄이 아닌 앞 두 줄(줄마다 200자)이다. 마크다운 기호를 지우지 않고 화면이 글자로 보인다
+- `excerpt` 는 그림 경로를 가린(`MediaPathMask.strip`) 원래 글의 빈 줄이 아닌 앞 두 줄(줄마다 200자)이다. 비서의 제안으로 시작한 사용자 글은 머리와 근거 줄을 떼고(`SuggestionStartText.withoutHead`, 화면은 `readSuggestionStart`) 자른다. 마크다운 기호를 지우지 않고 화면이 글자로 보인다
 - `images` 는 그림 한 장을 집었으면 그 한 장, 글을 집었으면 그 메시지의 사진과 그림이다. 작은 그림은 기존 첨부와 결과물 주소로 그린다
 - `available` 은 원래 메시지 줄이 있는지다. PR1 에서는 늘 참이다
 

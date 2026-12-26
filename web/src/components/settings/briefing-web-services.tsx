@@ -302,7 +302,7 @@ export function DeleteWebServiceDialog({
   );
 }
 
-/** 웹 서비스를 더할 때 고를 수 있는 저장한 로그인이다. 간편인증 줄은 사이트 로그인이 아니라서 뺀다. */
+/** 웹 서비스를 더할 때 고를 수 있는 저장한 로그인이다. */
 function useLoginChoices(): SavedLoginItem[] | null {
   const [logins, setLogins] = useState<SavedLoginItem[] | null>(null);
   useEffect(() => {
@@ -313,8 +313,7 @@ function useLoginChoices(): SavedLoginItem[] | null {
       )
       .then((list) => {
         if (cancelled) return;
-        const usable = list?.available ? list.items : [];
-        setLogins(usable.filter((item) => item.kind === "LOGIN"));
+        setLogins(list?.available ? [...list.items] : []);
       })
       .catch(() => {
         // 목록을 읽지 못해도 주소로는 더할 수 있다.

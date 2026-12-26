@@ -15,7 +15,7 @@ components:
         connector:
           $ref: './connection.yaml#/components/schemas/ConnectorToolName'
         browserWait:
-          description: 브라우저 대기 줄이면 기다리는 까닭과 앞에 선 수다. HUMAN 이면 화면이 "돌려주기" 단추를 붙이고, HELD 면 단추 없이 안내 글과 붙잡은 대화의 링크를 보인다. 그 밖에는 null 이다
+          description: 브라우저 대기 줄이면 기다리는 까닭과 앞에 선 수다. HUMAN 이면 사람이 다른 카드로 브라우저를 쓰는 중이고, HELD 면 안내 글과 붙잡은 대화의 링크를 보인다. 그 밖에는 null 이다
           oneOf:
           - $ref: '#/components/schemas/BrowserWaitView'
           - {type: string, nullable: true, enum: [null]}
