@@ -63,13 +63,3 @@ BROWSER_WEB_SERVER=dev pnpm test:browser
 E2E 에서 실패한 시나리오만 다시 돌릴 때는 저장소 root 에서 `node test/e2e/run.ts --scenario '<시나리오 이름>'` 을 쓴다. 그 시나리오가 기대는 앞 시나리오도 함께 돈다.
 
 브라우저 검사의 포트를 고정하고 싶으면 `BROWSER_WEB_PORT` 와 `BROWSER_CONTROL_PLANE_PORT` 를 준다.
-
-<!-- BEGIN:nextjs-agent-rules -->
-
-## This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->

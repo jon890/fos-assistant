@@ -1,11 +1,13 @@
-import { formatDuration, formatTokens } from "../../lib/format.ts";
+import {
+  formatDuration,
+  formatTokens,
+  shortSession,
+} from "../../lib/format.ts";
 import { summarizeCalls, type ModelCallView } from "../../lib/model-calls.ts";
 
-/** 이름을 모르는 하위 에이전트는 session 앞부분으로 구분한다. */
-const SESSION_PREFIX = 16;
-
+/** 이름을 모르는 하위 에이전트는 session 끝부분으로 구분한다. */
 function helperLabel(call: ModelCallView): string {
-  return call.subagentName?.trim() || call.sessionId.slice(0, SESSION_PREFIX);
+  return call.subagentName?.trim() || shortSession(call.sessionId);
 }
 
 function unknownNote(count: number): string {
@@ -19,6 +21,7 @@ export function ModelCallRow({ call }: { call: ModelCallView }) {
       className="text-sm text-muted-foreground"
       data-testid="execution-model-call"
       data-child={call.child}
+      title={call.child ? call.sessionId : undefined}
     >
       {call.child ? `도우미 ${helperLabel(call)} · ` : ""}모델 응답 ·{" "}
       {call.durationMs === null ? "모름" : formatDuration(call.durationMs)} ·
