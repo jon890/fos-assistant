@@ -58,7 +58,7 @@ export const commitProductChoice = (
     { method: "POST", body },
   );
 
-/** 인증 없는 즉시 결제에서 금액이 오른 것을 받아들이거나 거절한다 */
+/** 승인한 금액보다 오른 금액을 받아들이거나 거절한다 */
 export const confirmProductPrice = (
   offerId: string,
   body: { revision: number; accept: boolean },
