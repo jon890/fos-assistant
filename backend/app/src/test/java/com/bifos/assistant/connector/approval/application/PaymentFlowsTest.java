@@ -56,8 +56,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.QueryTimeoutException;
@@ -104,7 +104,7 @@ class PaymentFlowsTest extends ProductOfferTestBase {
     void runInline() {
         doAnswer(invocation -> {
             ((Runnable)invocation.getArgument(0)).run();
-            return null;
+            return true;
         }).when(judges).submit(any());
         doNothing().when(continuations).request(any(), any());
     }
@@ -112,6 +112,7 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
     @AfterEach
     void forgetSubtasks() {
+        // 남은 줄의 일 번호가 뒤에 도는 테스트가 만든 하위 작업의 번호와 겹치면 그 일을 다른 사용자의 것으로 본다
         // 하위 작업에 묶인 채 도는 실행이 남으면 뒤에 도는 하위 작업 테스트의 정리가 끝나지 않는다
         jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where user_id = ?", user.id());
         jdbc.update("delete from delegated_subtask where user_id = ?", user.id());
@@ -619,6 +620,22 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
 
     @Test
+    @DisplayName("판정 모델이 없음으로 답해도 승인한 금액과 같은 줄이 9시간 앞선 시각으로 보이면 다시 누르지 않고 결과 모름으로 닫으며, 결제되지 않았다고 전하지 않게 한다")
+    void sameAmountHoursEarlierDoesNotResubmit() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        var earlier = new PaymentOrderReport.Line("삼다수 2L 12개", 15900L, 2, now.minus(Duration.ofHours(9)), null, PaymentOrderReport.Source.ORDERS, "주문접수");
+
+        String reply = openExpiredAndReport(waiting, "NONE", earlier);
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(reply).contains("결제되지 않았다고 전하지 않는다");
+        assertThat(contents.findById(waiting.id()).orElseThrow().resubmitClaimedAt()).as("다시 누르기를 시작하지 않는다").isNull();
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
     @DisplayName("판정 모델이 모르겠다고 답하면 다시 누르지 않고 결과 모름으로 닫으며, 애매한 까닭을 외부 글로 감싸 비서에게 돌려준다")
     void unsureClosesUnknownWithReason() throws Exception {
         var waiting = authenticationHanded();
@@ -690,10 +707,9 @@ class PaymentFlowsTest extends ProductOfferTestBase {
     }
 
 
-    @ParameterizedTest(name = "띠의 다 했어요: {0}")
-    @ValueSource(booleans = {true, false})
-    @DisplayName("화면을 판단하는 동안 대화에 글을 보낸 뒤 브라우저 띠의 다 했어요나 돌려주기로 인증 카드를 닫아도, 응답이 결제 묶음에 전달돼 내역이 비면 다시 누르지 않는다")
-    void finishFromBrowserBandAfterNewMessageDoesNotResubmit(boolean band) throws Exception {
+    @Test
+    @DisplayName("화면을 판단하는 동안 대화에 글을 보낸 뒤 서버가 대신 인증 카드를 닫아도, 응답이 결제 묶음에 전달돼 내역이 비면 다시 누르지 않는다")
+    void closeByServerAfterNewMessageDoesNotResubmit() throws Exception {
         var waiting = authenticationHanded();
         reprepareAs(sheet -> sheet);
         List<Runnable> queued = new ArrayList<>();
@@ -702,7 +718,7 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         flows.view(user.id(), conversationId(), waiting.publicId(), true);
         messages.save(ChatMessage.fromUser(conversationId(), user.id(), "배송은 언제 와?", reload(waiting).handoff().at().plusSeconds(1)));
 
-        var closed = band ? handoffButtons.finishFromBand(user, reload(waiting)) : handoffButtons.closeForGiveBack(user, reload(waiting));
+        var closed = handoffButtons.closeByServer(user, reload(waiting));
         assertThat(closed.result()).isEqualTo(HandoffCloseResult.CHECKING);
         assertThat(reload(waiting).handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
 
@@ -743,6 +759,32 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         assertThat(stoppedWork.release(user, waiting.publicId())).isEqualTo(StopReleaseResult.CLOSED);
 
         flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of()));
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @ParameterizedTest(name = "놓은 때={0}")
+    @ValueSource(strings = {"만료 판단 중", "다시 준비 중"})
+    @DisplayName("만료를 판단하거나 주문서를 다시 준비하는 사이에 이어 하기가 인증 카드를 놓아도, 내역이 비었다고 앞선 승인으로 결제 단추를 다시 누르지 않는다")
+    void releasedWhileCheckingDoesNotResubmit(String when) throws Exception {
+        var waiting = authenticationHanded();
+        doAnswer(invocation -> {
+            if (when.equals("다시 준비 중")) {
+                assertThat(stoppedWork.release(user, waiting.publicId())).isEqualTo(StopReleaseResult.CLOSED);
+            }
+            return CallResult.success(JSON.readTree(SHEET));
+        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
+        doAnswer(invocation -> {
+            if (when.equals("만료 판단 중")) {
+                assertThat(stoppedWork.release(user, waiting.publicId())).isEqualTo(StopReleaseResult.CLOSED);
+            }
+            return PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED);
+        }).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+
+        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of()));
+
         verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
     }

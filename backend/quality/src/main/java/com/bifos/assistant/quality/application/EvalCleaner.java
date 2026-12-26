@@ -16,7 +16,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
-import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.service.FollowUpService;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
@@ -103,14 +103,12 @@ class EvalCleaner {
 
     /**
      * 문항이 대화 밖에 만든 것({@link ItemResult#made()})을 종류마다 되돌린다. 판정 직후와 다시 비우기가 대화 비우기({@link #cleanQuestion}) 뒤에 부른다.
-     * 그래야 사람이 쥔 브라우저를 돌려주기 전에 그 대화의 넘기기 카드가 놓여 문항의 일이 다시 돌지 않는다. 종류와 되돌리는 길은 {@link EvalMadeCleaner} 가 갖는다.
+     * 그 대화의 넘기기 카드가 놓여 문항의 일이 다시 돌지 않는다. 종류와 되돌리는 길은 {@link EvalMadeCleaner} 가 갖는다.
      *
-     * @param conversationsCleaned 그 문항의 대화 비우기가 끝났다. 거짓이면 넘기기 카드가 남았을 수 있어 사람이 쥔 브라우저는 돌려주지 않고 다음 비우기로 미룬다
      * @return 비우기 결과. 권한 도우미가 거절한 경로는 다시 보내지 않도록 문항에 기록한다
      */
-    EvalCleanupOutcome cleanMade(Long runId, String bundle, String question, CurrentUser evaluation, List<MadeThing> made,
-        boolean conversationsCleaned) {
-        return madeCleaner.clean(evaluation, made, conversationsCleaned,
+    EvalCleanupOutcome cleanMade(Long runId, String bundle, String question, CurrentUser evaluation, List<MadeThing> made) {
+        return madeCleaner.clean(evaluation, made,
             rejected -> evalRuns.recordCleanupRejection(runId, bundle, question, rejected));
     }
 
@@ -119,7 +117,7 @@ class EvalCleaner {
     EvalCleanupOutcome finishQuestionCleanup(Long runId, String bundle, String question, CurrentUser evaluation, boolean conversationsCleaned) {
         EvalCleanupOutcome cleanup = EvalCleanupOutcome.of(conversationsCleaned);
         List<MadeThing> made = evalRuns.madeOf(runId, bundle, question);
-        return made.isEmpty() ? cleanup : cleanup.and(cleanMade(runId, bundle, question, evaluation, made, conversationsCleaned));
+        return made.isEmpty() ? cleanup : cleanup.and(cleanMade(runId, bundle, question, evaluation, made));
     }
 
 
@@ -259,7 +257,7 @@ class EvalCleaner {
                     // 대화를 비우지 못해도 다른 종류는 되돌린다
                     outcome = outcome
                         .and(EvalCleanupOutcome.of(conversationsCleaned))
-                        .and(cleanMade(runId, item.bundle(), item.question(), user, item.made(), conversationsCleaned));
+                        .and(cleanMade(runId, item.bundle(), item.question(), user, item.made()));
                     for (Long setupId : item.setupConversationIds()) {
                         // 앞 대화는 판정에 쓰지 않아 보관하지 않는다. 지우지 못했으면 비우기 끝남을 적지 않아 다음에 다시 지운다
                         outcome = outcome.and(EvalCleanupOutcome.of(deployCheckCleaner.dropConversation(user, setupId)));

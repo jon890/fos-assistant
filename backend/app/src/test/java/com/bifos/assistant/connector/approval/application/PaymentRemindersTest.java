@@ -44,7 +44,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
-import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.service.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
@@ -109,7 +109,7 @@ class PaymentRemindersTest extends ProductOfferTestBase {
     void runInline() {
         doAnswer(invocation -> {
             ((Runnable)invocation.getArgument(0)).run();
-            return null;
+            return true;
         }).when(judges).submit(any());
         doNothing().when(continuations).request(any(), any());
         doReturn(PaymentJudgement.of(PaymentJudgement.Screen.ACTIVE)).when(paymentScreens).judge(any(), any(), any(), any(), any());

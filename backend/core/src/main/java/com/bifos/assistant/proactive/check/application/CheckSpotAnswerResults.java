@@ -3,7 +3,7 @@ package com.bifos.assistant.proactive.check.application;
 import com.bifos.assistant.chat.conversation.domain.RoomResult;
 import com.bifos.assistant.chat.nextturn.application.dto.CheckSpotAnswer;
 import com.bifos.assistant.chat.nextturn.application.port.CheckSpotAnswers;
-import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.service.FollowUpService;
 import com.bifos.assistant.followup.application.dto.SuggestedItem;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultBlock;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;

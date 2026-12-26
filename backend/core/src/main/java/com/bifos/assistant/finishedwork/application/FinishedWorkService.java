@@ -12,7 +12,7 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.finishedwork.application.dto.FinishedRange;
 import com.bifos.assistant.shared.contract.chat.FinishedWorkView;
 import com.bifos.assistant.finishedwork.application.dto.ResultAnswer;
-import com.bifos.assistant.followup.application.ClosedFollowUps;
+import com.bifos.assistant.followup.application.service.ClosedFollowUps;
 import com.bifos.assistant.followup.application.dto.ClosedFollowUp;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;

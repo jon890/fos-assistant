@@ -5,8 +5,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.room.application.RoomConversations;
-import com.bifos.assistant.followup.application.FollowUpService;
-import com.bifos.assistant.followup.application.FollowUpSuggestions;
+import com.bifos.assistant.followup.application.service.FollowUpService;
+import com.bifos.assistant.followup.application.service.FollowUpSuggestions;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.proactive.check.application.dto.CheckNow;

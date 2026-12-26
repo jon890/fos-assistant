@@ -5,17 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import type { ScreenInput } from "./screen-input";
 import { ScreenDialog } from "./screen-dialog";
-import type { useScreenHold } from "./screen-hold-band";
-import type { HoldBand } from "@/lib/screen-hold";
 
 /**
  * 무대 모드의 얇은 줄이 쓰는 화면 상태다. 동작은 `docs/features/browser/handoff-screen/design.md` 의 「무대 모드」 가 갖는다.
  */
 export type ScreenBarContext = {
-  /** 지금 잠금 상태다. 끊겼으면 null 이다 */
-  band: HoldBand | null;
-  /** 「직접 할게요」, 「돌려주기」, 확인 줄이다 */
-  holds: ReturnType<typeof useScreenHold>;
+  /** 사람 차례가 아니라 볼 수만 있으면 그 까닭이다. 입력할 수 있거나 끊겼으면 null 이다 */
+  viewOnly: string | null;
   /** 끊겼거나 보기 전용이면 참이다 */
   inputOff: boolean;
   /** 숨은 글자 칸에 초점을 둔다. 사용자 누름 안에서 불러야 휴대폰 키보드가 뜬다 */

@@ -8,7 +8,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.followup.application.ClosedFollowUps;
+import com.bifos.assistant.followup.application.service.ClosedFollowUps;
 import com.bifos.assistant.followup.application.dto.ClosedFollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.shared.auth.CurrentUser;

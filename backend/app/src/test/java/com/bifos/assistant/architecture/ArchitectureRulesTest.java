@@ -438,9 +438,23 @@ class ArchitectureRulesTest {
 
 
     @Test
-    @DisplayName("application 아래에 dto 와 port 가 아닌 하위 패키지가 새로 생기지 않는다")
-    void applicationSubpackagesAreDtoAndPort() {
-        ArchitectureRules.APPLICATION_SUBPACKAGES_ARE_DTO_AND_PORT.check(mainClasses);
+    @DisplayName("application 아래에 service, support, dto, port 가 아닌 하위 패키지가 생기지 않는다")
+    void applicationSubpackagesAreKnown() {
+        ArchitectureRules.APPLICATION_SUBPACKAGES_ARE_KNOWN.check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("application 직하에 기준 파일에 없는 타입이 새로 생기지 않고, 옮긴 타입은 기준 파일에 남지 않는다")
+    void applicationRootTakesNoNewTypes() {
+        ArchitectureRules.APPLICATION_ROOT_TAKES_NO_NEW_TYPES.check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("support 의 도우미를 다른 하위 기능이나 컨트롤러가 쓰지 않는다")
+    void supportStaysInItsSubFeature() {
+        ArchitectureRules.SUPPORT_STAYS_IN_ITS_SUB_FEATURE.check(mainClasses);
     }
 
 
@@ -480,7 +494,7 @@ class ArchitectureRulesTest {
 
 
     @Test
-    @DisplayName("application 직하의 클래스 수가 상한을 새로 넘지 않는다")
+    @DisplayName("하위 기능 하나의 서비스와 도우미 수가 상한을 넘지 않는다")
     void applicationPackageSize() {
         ArchitectureRules.APPLICATION_PACKAGE_SIZE.check(mainClasses);
     }

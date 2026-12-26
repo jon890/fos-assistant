@@ -46,6 +46,7 @@ test("경로 판정이 고른 품질과 웹 검사만 더하고, Gradle 은 뺀�
   assert.deepEqual(added({ RUN_QUALITY: "true" }), [
     "계약 lint",
     "품질 검사",
+    "패키지 크기 알림",
     "포맷 회귀 테스트",
   ]);
   assert.deepEqual(added({ RUN_QUALITY: "true", RUN_GRADLE: "false" }), [
@@ -66,7 +67,13 @@ test("경로 판정이 고른 품질과 웹 검사만 더하고, Gradle 은 뺀�
   assert.deepEqual(added({ RUN_JS_QUALITY: "true" }), ["lint", "포맷"]);
   assert.deepEqual(
     added({ RUN_QUALITY: "true", RUN_JS_QUALITY: "true", RUN_WEB: "true" }),
-    ["계약 lint", "품질 검사", "포맷 회귀 테스트", WEB_CHECK],
+    [
+      "계약 lint",
+      "품질 검사",
+      "패키지 크기 알림",
+      "포맷 회귀 테스트",
+      WEB_CHECK,
+    ],
   );
 });
 

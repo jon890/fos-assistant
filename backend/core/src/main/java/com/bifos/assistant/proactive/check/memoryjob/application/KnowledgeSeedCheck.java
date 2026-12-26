@@ -1,6 +1,6 @@
 package com.bifos.assistant.proactive.check.memoryjob.application;
 
-import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.service.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.proactive.check.application.dto.CheckKindAnswer;

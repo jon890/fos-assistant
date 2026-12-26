@@ -1,8 +1,8 @@
 package com.bifos.assistant.followup.presentation;
 
-import com.bifos.assistant.followup.application.FollowUpChatStarts;
-import com.bifos.assistant.followup.application.FollowUpConfirmCards;
-import com.bifos.assistant.followup.application.RoomFollowUps;
+import com.bifos.assistant.followup.application.service.FollowUpChatStarts;
+import com.bifos.assistant.followup.application.service.FollowUpConfirmCards;
+import com.bifos.assistant.followup.application.service.RoomFollowUps;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.contract.chat.RoomFollowUpView;
 import com.bifos.assistant.shared.contract.common.FollowUpChatStartView;

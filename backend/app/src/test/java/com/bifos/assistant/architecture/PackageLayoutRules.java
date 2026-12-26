@@ -54,8 +54,12 @@ final class PackageLayoutRules {
     /** 운영 코드의 패키지 루트다. */
     static final String PRODUCTION_ROOT = "com.bifos.assistant";
 
-    /** application 직하 클래스 수의 상한이다. */
+    /** 하위 기능 하나의 application 직하와 service, support 를 더한 클래스 수의 상한이다. */
     static final int APPLICATION_SIZE_LIMIT = 30;
+
+    private static final String SERVICE_PACKAGE = ".application.service";
+    private static final String SUPPORT_PACKAGE = ".application.support";
+    private static final Set<String> APPLICATION_SUBPACKAGES = Set.of("service", "support", "dto", "port");
 
     /** infra 와 그 하위 패키지마다 두는 클래스 수의 상한이다. application 과 같다. */
     static final int INFRA_SIZE_LIMIT = APPLICATION_SIZE_LIMIT;
@@ -109,28 +113,33 @@ final class PackageLayoutRules {
     }
 
 
-    /** rule-70: 빈이 아닌 타입은 application 직하에 두지 않는다. */
+    /** rule-70: 빈이 아닌 타입은 application 직하와 service 에 두지 않는다. support 에는 public 도우미 클래스도 둔다. */
     static ArchRule applicationRootHoldsOnlyBeans(String root) {
         return classes()
             .that()
             .resideInAPackage(root + "..")
-            .should(new ArchCondition<JavaClass>("application 직하에 빈이 아닌 타입을 두지 않는다") {
+            .should(new ArchCondition<JavaClass>("application 직하와 service, support 에 인터페이스와 값을 두지 않는다") {
                 @Override
                 public void check(JavaClass item, ConditionEvents events) {
+                    String packageName = item.getPackageName();
+                    boolean support = packageName.endsWith(SUPPORT_PACKAGE);
                     if (item.getEnclosingClass().isPresent()
-                        || !item.getPackageName().endsWith(".application")
+                        || !packageName.endsWith(".application") && !packageName.endsWith(SERVICE_PACKAGE) && !support
                         || item.isAnnotatedWith(ConfigurationProperties.class)) {
                         return;
                     }
                     String name = item.getName();
+                    String place = support
+                        ? "application.support 에는 도우미만 둔다. "
+                        : packageName.endsWith(SERVICE_PACKAGE) ? "application.service 에는 빈만 둔다. " : "application 직하에는 빈만 둔다. ";
                     if (item.isInterface()) {
-                        report(item, events, name + " 는 인터페이스다. application 직하에는 빈만 둔다. "
+                        report(item, events, name + " 는 인터페이스다. " + place
                             + "구현을 바깥(infra 나 위 기능의 application)에 두는 인터페이스는 "
                             + destination(root, item, "application.port") + " 로 옮긴다.");
                     } else if (item.isRecord() || item.isEnum()) {
-                        report(item, events, name + " 는 값이다. application 직하에는 빈만 둔다. "
+                        report(item, events, name + " 는 값이다. " + place
                             + "서비스가 주고받는 값은 " + destination(root, item, "application.dto") + " 로 옮긴다.");
-                    } else if (item.getModifiers().contains(JavaModifier.PUBLIC) && !isBean(item)) {
+                    } else if (!support && item.getModifiers().contains(JavaModifier.PUBLIC) && !isBean(item)) {
                         report(item, events, name + " 는 public 클래스인데 Spring 빈이 아니다. 빈으로 만들거나, "
                             + "같은 패키지에서만 쓰면 package-private 으로 낮추거나, 정책이나 값 함수면 domain 으로 옮긴다.");
                     }
@@ -140,31 +149,89 @@ final class PackageLayoutRules {
     }
 
 
-    /** rule-70: application 아래 하위 패키지는 dto 와 port 뿐이다. */
-    static ArchRule applicationSubpackagesAreDtoAndPort(String root) {
+    /**
+     * rule-70: application 직하는 비워 가는 자리다. 새 타입은 service 나 support 에 둔다. {@code admin} 은 보지 않는다.
+     *
+     * <p>FreezingArchRule 로 얼리지 않는다. 옛 자리의 타입을 지우거나 dto 로 옮기는 PR 마다 기준 파일을 고치게 되고,
+     * 열린 PR 이 이미 더한 타입을 미리 적어 둘 수 없기 때문이다.
+     *
+     * @param remaining 직하에 남아도 되는 타입의 단순 이름
+     */
+    static ArchRule applicationRootTakesNoNewTypes(String root, Set<String> remaining) {
         return classes()
             .that()
             .resideInAPackage(root + "..")
-            .should(new PackageCollector("application 아래에 dto 와 port 가 아닌 하위 패키지를 두지 않는다") {
+            .should(new ArchCondition<JavaClass>("application 직하에 새 타입을 두지 않는다") {
+                @Override
+                public void check(JavaClass item, ConditionEvents events) {
+                    if (item.getEnclosingClass().isPresent() || isAdmin(root, item)) {
+                        return;
+                    }
+                    boolean listed = remaining.contains(item.getSimpleName());
+                    if (item.getPackageName().endsWith(".application")) {
+                        boolean ownedHelper = !item.getModifiers().contains(JavaModifier.PUBLIC) && !isBean(item);
+                        if (!listed && !ownedHelper && !item.isAnnotatedWith(ConfigurationProperties.class)) {
+                            report(item, events, item.getName() + " 는 application 직하의 새 타입이다. 컨트롤러나 다른 패키지, 스케줄러가 부르면 "
+                                + item.getPackageName() + ".service" + " 로, 그 하위 기능 안에서만 쓰면 "
+                                + item.getPackageName() + ".support" + " 로 옮긴다.");
+                        }
+                    } else if (listed) {
+                        report(item, events, item.getName() + " 는 application 직하를 떠났다. 기준 파일 application-root.txt 에서 "
+                            + item.getSimpleName() + " 줄을 지운다.");
+                    }
+                }
+            })
+            .as("application 직하에 새 타입을 두지 않는다");
+    }
+
+
+    /** rule-70: support 는 같은 하위 기능의 application 만 쓴다. 아직 직하에 남은 빈도 같은 하위 기능이면 쓸 수 있다. */
+    static ArchRule supportStaysInItsSubFeature(String root) {
+        return classes()
+            .that()
+            .resideInAPackage(root + "..")
+            .should(new ArchCondition<JavaClass>("다른 하위 기능의 support 를 쓰지 않는다") {
+                @Override
+                public void check(JavaClass item, ConditionEvents events) {
+                    Set<String> reported = new HashSet<>();
+                    for (Dependency dependency : item.getDirectDependenciesFromSelf()) {
+                        JavaClass target = outermost(dependency.getTargetClass().getBaseComponentType());
+                        String packageName = target.getPackageName();
+                        if (!packageName.startsWith(root + ".") || !packageName.endsWith(SUPPORT_PACKAGE)) {
+                            continue;
+                        }
+                        String application = packageName.substring(0, packageName.length() - ".support".length());
+                        if (!Set.of(application, application + ".service", packageName).contains(item.getPackageName())
+                            && reported.add(target.getName())) {
+                            report(item, events, outermost(item).getName() + " 가 " + target.getName() + " 를 쓴다. support 는 "
+                                + application + " 안에서만 쓴다. 밖에서 부를 일이면 " + application + ".service 의 서비스로 연다.");
+                        }
+                    }
+                }
+            })
+            .as("support 는 같은 하위 기능의 application 만 쓴다");
+    }
+
+
+    /** rule-70: application 아래 하위 패키지는 service, support, dto, port 뿐이다. */
+    static ArchRule applicationSubpackagesAreKnown(String root) {
+        return classes()
+            .that()
+            .resideInAPackage(root + "..")
+            .should(new PackageCollector("application 아래에 service, support, dto, port 가 아닌 하위 패키지를 두지 않는다") {
                 @Override
                 boolean violates(JavaClass item) {
-                    String relative = relativePackage(root, item);
-                    int at = ("." + relative).indexOf(".application.");
-                    if (at < 0) {
-                        return false;
-                    }
-                    String below = ("." + relative).substring(at + ".application.".length());
-                    return !below.equals("dto") && !below.equals("port");
+                    return hasUnknownSubpackage(root, item, "application", APPLICATION_SUBPACKAGES);
                 }
 
 
                 @Override
                 String message(String packageName) {
-                    return packageName + " 는 application 의 하위 패키지로 허용되지 않는다. application 아래에는 dto 와 port 만 둔다. "
-                        + "model 은 dto 로, 서비스는 application 으로, 인터페이스는 port 로 옮긴다.";
+                    return packageName + " 는 application 의 하위 패키지로 허용되지 않는다. application 아래에는 service, support, dto, port 만 둔다. "
+                        + "model 은 dto 로, 밖에서 부르는 빈은 service 로, 안에서만 쓰는 도우미는 support 로, 인터페이스는 port 로 옮긴다.";
                 }
             })
-            .as("application 아래 하위 패키지는 dto 와 port 뿐이다");
+            .as("application 아래 하위 패키지는 service, support, dto, port 뿐이다");
     }
 
 
@@ -181,7 +248,7 @@ final class PackageLayoutRules {
                     }
                     if (!item.isInterface() && !item.isAssignableTo(Throwable.class)) {
                         report(item, events, item.getName() + " 는 port 패키지에 있지만 인터페이스가 아니다. "
-                            + "값은 application.dto 로, 빈은 application 으로 옮긴다.");
+                            + "값은 application.dto 로, 빈은 application.service 나 application.support 로 옮긴다.");
                     }
                 }
             })
@@ -202,7 +269,7 @@ final class PackageLayoutRules {
                     }
                     if (isBean(item) || item.isAnnotatedWith(Entity.class) || (item.isInterface() && !item.isSealed())) {
                         report(item, events, item.getName() + " 는 dto 패키지에 있지만 값이 아니다. "
-                            + "빈은 application 으로, 인터페이스는 application.port 로 옮긴다.");
+                            + "빈은 application.service 나 application.support 로, 인터페이스는 application.port 로 옮긴다.");
                     }
                 }
             })
@@ -249,7 +316,7 @@ final class PackageLayoutRules {
                     boolean unrelated = item.getEnclosingClass().isEmpty() && !configuration && !item.isAnnotatedWith(ConfigurationProperties.class);
                     if (otherRole || unrelated) {
                         report(item, events, item.getName() + " 는 config 패키지에 있지만 설정이 아니다. config 에는 @ConfigurationProperties 와 "
-                            + "그 안의 값, @Configuration 만 둔다. 빈은 application 이나 infra 로, 엔티티와 값은 domain 이나 application.dto 로 옮긴다.");
+                            + "그 안의 값, @Configuration 만 둔다. 빈은 application.service 나 application.support, infra 로, 엔티티와 값은 domain 이나 application.dto 로 옮긴다.");
                     }
                 }
             })
@@ -340,12 +407,12 @@ final class PackageLayoutRules {
     }
 
 
-    /** rule-70: application 직하의 클래스는 상한을 넘지 않는다. */
+    /** rule-70: 하위 기능 하나의 application 직하와 service, support 를 더한 클래스 수는 상한을 넘지 않는다. */
     static ArchRule applicationPackageSize(String root) {
         return classes()
             .that()
             .resideInAPackage(root + "..")
-            .should(new ArchCondition<JavaClass>("application 직하의 클래스가 상한을 넘지 않는다") {
+            .should(new ArchCondition<JavaClass>("application 의 서비스와 도우미가 상한을 넘지 않는다") {
                 private final Map<String, Integer> counts = new TreeMap<>();
 
 
@@ -357,8 +424,12 @@ final class PackageLayoutRules {
 
                 @Override
                 public void check(JavaClass item, ConditionEvents events) {
-                    if (item.getEnclosingClass().isEmpty() && item.getPackageName().endsWith(".application")) {
-                        counts.merge(item.getPackageName(), 1, Integer::sum);
+                    String packageName = item.getPackageName();
+                    if (packageName.endsWith(SERVICE_PACKAGE) || packageName.endsWith(SUPPORT_PACKAGE)) {
+                        packageName = packageName.substring(0, packageName.lastIndexOf('.'));
+                    }
+                    if (item.getEnclosingClass().isEmpty() && packageName.endsWith(".application")) {
+                        counts.merge(packageName, 1, Integer::sum);
                     }
                 }
 
@@ -368,13 +439,13 @@ final class PackageLayoutRules {
                     counts.forEach((packageName, count) -> {
                         if (count > APPLICATION_SIZE_LIMIT) {
                             events.add(SimpleConditionEvent.violated(packageName, packageName
-                                + " 는 application 직하의 클래스가 상한(" + APPLICATION_SIZE_LIMIT + ")을 넘었다. "
+                                + " 는 직하와 service, support 를 더한 클래스가 상한(" + APPLICATION_SIZE_LIMIT + ")을 넘었다. "
                                 + "값과 인터페이스는 dto 와 port 로 옮기고, 그래도 넘으면 하위 기능으로 나눈다."));
                         }
                     });
                 }
             })
-            .as("application 직하의 클래스는 상한을 넘지 않는다");
+            .as("application 의 서비스와 도우미는 상한을 넘지 않는다");
     }
 
 
@@ -771,6 +842,8 @@ final class PackageLayoutRules {
     private static boolean usableByAdmin(String featurePackage) {
         return featurePackage.equals("application")
             || featurePackage.endsWith(".application")
+            || featurePackage.equals("application.service")
+            || featurePackage.endsWith(SERVICE_PACKAGE)
             || featurePackage.equals("application.dto")
             || featurePackage.endsWith(".application.dto")
             || featurePackage.contains("domain.type");
@@ -850,6 +923,14 @@ final class PackageLayoutRules {
     private static List<String> segments(String root, JavaClass item) {
         String relative = relativePackage(root, item);
         return relative.isEmpty() ? List.of() : List.of(relative.split("\\."));
+    }
+
+
+    /** {@code role} 아래에 {@code allowed} 가 아닌 하위 패키지나 더 깊은 패키지가 있는가. */
+    private static boolean hasUnknownSubpackage(String root, JavaClass item, String role, Set<String> allowed) {
+        List<String> segments = segments(root, item);
+        int at = segments.indexOf(role);
+        return at >= 0 && at + 1 < segments.size() && !allowed.contains(String.join(".", segments.subList(at + 1, segments.size())));
     }
 
 

@@ -10,7 +10,7 @@ import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
-import com.bifos.assistant.followup.application.PaymentFollowUps;
+import com.bifos.assistant.followup.application.service.PaymentFollowUps;
 import com.bifos.assistant.followup.application.dto.PaymentTodo;
 import com.bifos.assistant.followup.application.dto.PaymentTodoProgress;
 import com.bifos.assistant.followup.application.dto.FollowUpClosed;

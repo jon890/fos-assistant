@@ -91,7 +91,7 @@
   "backend/core/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java": [
     "ADR-20261203-personal-knowledge"
   ],
-  "backend/core/src/main/java/com/bifos/assistant/followup/application/FollowUpService.java": [
+  "backend/core/src/main/java/com/bifos/assistant/followup/application/service/FollowUpService.java": [
     "ADR-073"
   ],
   "backend/core/src/main/java/com/bifos/assistant/followup/domain/FollowUp.java": [

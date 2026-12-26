@@ -432,7 +432,14 @@ public final class ArchitectureRules {
     public static final ArchRule MCP_TOOL_BEANS_PASS_NO_MAPS = PackageLayoutRules.mcpToolBeansPassNoMaps("com.bifos.assistant.mcp.registry.domain.McpToolBean");
 
     /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
-    public static final ArchRule APPLICATION_SUBPACKAGES_ARE_DTO_AND_PORT = PackageLayoutRules.applicationSubpackagesAreDtoAndPort(PackageLayoutRules.PRODUCTION_ROOT);
+    public static final ArchRule APPLICATION_SUBPACKAGES_ARE_KNOWN = PackageLayoutRules.applicationSubpackagesAreKnown(PackageLayoutRules.PRODUCTION_ROOT);
+
+    /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
+    public static final ArchRule APPLICATION_ROOT_TAKES_NO_NEW_TYPES = PackageLayoutRules.applicationRootTakesNoNewTypes(
+        PackageLayoutRules.PRODUCTION_ROOT, ApplicationRootTypes.remaining());
+
+    /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
+    public static final ArchRule SUPPORT_STAYS_IN_ITS_SUB_FEATURE = PackageLayoutRules.supportStaysInItsSubFeature(PackageLayoutRules.PRODUCTION_ROOT);
 
     /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
     public static final ArchRule PORT_PACKAGE_HOLDS_ONLY_INTERFACES = PackageLayoutRules.portPackageHoldsOnlyInterfaces(PackageLayoutRules.PRODUCTION_ROOT);

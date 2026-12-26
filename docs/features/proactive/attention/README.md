@@ -12,7 +12,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/followup/`, `backend/cor
 
 처음 볼 곳은 이렇다.
 
-- 할 일: `backend/core/src/main/java/com/bifos/assistant/followup/application/FollowUpService.java`, 제안 도구는 `backend/core/src/main/java/com/bifos/assistant/mcp/tool/followup/application/McpFollowUpTools.java`, 대화에서 시작한 제안은 `backend/core/src/main/java/com/bifos/assistant/followup/application/FollowUpChatStarts.java`
+- 할 일: `backend/core/src/main/java/com/bifos/assistant/followup/application/service/FollowUpService.java`, 제안 도구는 `backend/core/src/main/java/com/bifos/assistant/mcp/tool/followup/application/McpFollowUpTools.java`, 대화에서 시작한 제안은 `backend/core/src/main/java/com/bifos/assistant/followup/application/service/FollowUpChatStarts.java`
 - 알림: `backend/core/src/main/java/com/bifos/assistant/notification/application/NotificationService.java`, 웹 푸시는 `backend/core/src/main/java/com/bifos/assistant/notification/application/PushDispatcher.java`
 
 ## 정한 규칙

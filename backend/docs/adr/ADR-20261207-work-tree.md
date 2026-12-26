@@ -14,7 +14,7 @@
 | --- | --- |
 | 맡긴 일 카드와 일 카드 | `connector.handoff.application.FinishedTaskCards`. 후보 대화에 기본 대화와 기다리는 줄의 대화를 더한다 |
 | 기다리는 승인 줄과 넘기기 | `connector.approval.application.WaitingApprovals` |
-| 열린 할 일 | `followup.application.FollowUpService.openAndProposedOf` 의 `OPEN` |
+| 열린 할 일 | `followup.application.service.FollowUpService.openAndProposedOf` 의 `OPEN` |
 | 기본 대화의 답하지 않은 선택 카드 | `chat.reply.application.OpenAsks.since`(최근 24시간) |
 
 모으고 열을 정하는 일은 새 최상위 패키지 `worktree` 가 한다. 층 순서에서 `finishedwork` 와 `attention` 사이다. 원본 모듈은 `worktree` 를 모른다. 승인을 묶는 열쇠는 완료한 일과 같은 `connector.action.domain.ApprovalGroupKey` 한 벌이라, 대기 승인이 완료되면 같은 갈래에 든다.
