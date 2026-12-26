@@ -14,6 +14,8 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
+import com.bifos.assistant.mcp.registry.application.port.VariableTools;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.registry.domain.McpTool;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
@@ -267,6 +269,23 @@ class McpToolRegistryTest {
 
 
     @Test
+    @DisplayName("설정에 따라 정의가 달라지는 도구는 목록을 낼 때마다 지금 설정의 요지와 지시문, 스키마를 내고 자리를 채운다")
+    void followsVariant() {
+        var tool = new Variable();
+        McpToolRegistry registry = TestToolCatalogs.registryOf(tool);
+        assertThat(registry.definitions().getFirst().description()).isEqualTo("Sample. 한 번에 3건까지 받는다.");
+
+        tool.variant = ToolVariant.builder().lead("Other sample.").instructions(List.of("sample_order", "sample_placeholder")).schema("sample_note")
+            .fills(ToolVariant.fill("sampleMax", 5)).build();
+
+        McpToolDefinition definition = registry.definitions().getFirst();
+        assertThat(definition.description()).isEqualTo("Other sample. 견본 주문을 받는다. 번호는 다시 쓰지 않는다. 한 번에 5건까지 받는다.");
+        assertThat(JSON.readTree(JSON.writeValueAsString(definition.inputSchema())).at("/required/0").stringValue()).isEqualTo("text");
+        assertThat(registry.definitions().getFirst()).as("같은 설정이면 다시 만들지 않는다").isSameAs(definition);
+    }
+
+
+    @Test
     @DisplayName("Map 을 받거나 돌려주는 메서드, 요청자를 받지 않는 메서드, Map 칸이 있는 인자는 시작하지 않는다")
     void refusesWrongMethodShape() {
         for (Object tool : List.of(new MapResult(), new MapArguments(), new NoCaller())) {
@@ -378,6 +397,23 @@ class McpToolRegistryTest {
         @McpTool(name = "sample_placeholder", order = 1, lead = "Sample.")
         public McpToolResult call(McpCaller caller) {
             return null;
+        }
+    }
+
+    @McpToolBean
+    public static class Variable implements VariableTools {
+        private ToolVariant variant = ToolVariant.builder().fills(ToolVariant.fill("sampleMax", 3)).build();
+
+
+        @McpTool(name = "sample_placeholder", order = 1, lead = "Sample.")
+        public McpToolResult call(McpCaller caller) {
+            return null;
+        }
+
+
+        @Override
+        public ToolVariant variantOf(String tool) {
+            return variant;
         }
     }
 

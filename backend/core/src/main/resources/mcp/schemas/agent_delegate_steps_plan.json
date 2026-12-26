@@ -1,0 +1,130 @@
+{
+  "properties": {
+    "known": {
+      "items": {
+        "maxLength": 100,
+        "type": "string"
+      },
+      "maxItems": 6,
+      "type": "array"
+    },
+    "plan_only": {
+      "type": "boolean"
+    },
+    "preview": {
+      "type": "boolean"
+    },
+    "questions": {
+      "items": {
+        "properties": {
+          "chips": {
+            "items": {
+              "maxLength": 40,
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "type": "array"
+          },
+          "key": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "chips"
+        ],
+        "type": "object"
+      },
+      "maxItems": 3,
+      "type": "array"
+    },
+    "steps": {
+      "items": {
+        "properties": {
+          "after": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array"
+          },
+          "agent_code": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 60,
+            "type": "string"
+          },
+          "purchase_scope": {
+            "description": "사용자 요청이 가격 조회나 비교면 LOOKUP, 주문서 준비면 PREPARE, 구매면 BUY 를 해당 단계에 지정한다.",
+            "enum": [
+              "LOOKUP",
+              "PREPARE",
+              "BUY"
+            ],
+            "type": "string"
+          },
+          "purchase_sites": {
+            "description": "사용자가 살 곳으로 말한 사이트의 도메인이다(예: example.com). purchase_scope 가 BUY 면 꼭 넣는다. 이름만 말했으면 그 사이트의 도메인을 적는다. task 에 사이트를 적었어도 여기에 다시 적는다. 사용자가 사이트를 말하지 않았으면 빈 배열로 둔다. 비서가 찾아볼 곳으로 떠올린 사이트는 적지 않는다.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
+          "replaces": {
+            "type": "integer"
+          },
+          "summary": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "task": {
+            "maxLength": 8000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "task"
+        ],
+        "type": "object"
+      },
+      "maxItems": 8,
+      "minItems": 1,
+      "type": "array"
+    },
+    "title": {
+      "maxLength": 60,
+      "type": "string"
+    },
+    "with_user_message": {
+      "type": "boolean"
+    },
+    "work_id": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "steps"
+  ],
+  "type": "object"
+}

@@ -258,7 +258,7 @@ export function checks(
     return 1;
   };
   const webTest = cmd("pnpm", ["--dir", web, "test:node"]);
-  // CI 의 unit job 처럼 브라우저 이미지의 테스트도 함께 돈다.
+  // CI 의 quality job 처럼 브라우저 이미지의 테스트도 함께 돈다.
   const unit: Action = (out) =>
     chain(
       () =>
