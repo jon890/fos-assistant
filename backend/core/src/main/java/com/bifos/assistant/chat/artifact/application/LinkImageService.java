@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.artifact.application;
 
+import com.bifos.assistant.chat.artifact.application.dto.LinkPhoto;
 import com.bifos.assistant.chat.artifact.domain.LinkImageRejectedException;
 import com.bifos.assistant.chat.artifact.infra.LinkImage;
 import com.bifos.assistant.chat.artifact.infra.LinkImageFetcher;
@@ -25,21 +26,21 @@ public class LinkImageService {
      * @param link 대화에서 확인하고 정해진 꼴로 바꾼 https 주소
      * @throws ApiException {@code IMAGE_SOURCE_LINK_*} 가운데 하나
      */
-    public InspectedImage read(URI link) {
+    public LinkPhoto read(URI link) {
         return read(link, false);
     }
 
 
     /** 페이지에서 이미 선택한 사진 주소를 기존 안전 검사로 받는다. */
     public InspectedImage readDirect(URI link) {
-        return read(link, true);
+        return read(link, true).image();
     }
 
 
-    private InspectedImage read(URI link, boolean direct) {
+    private LinkPhoto read(URI link, boolean direct) {
         try {
             LinkImage image = direct ? fetcher.fetchDirect(link) : fetcher.fetch(link);
-            return new InspectedImage(image.contentType(), image.bytes());
+            return new LinkPhoto(new InspectedImage(image.contentType(), image.bytes()), image.preview());
         } catch (LinkImageRejectedException ex) {
             throw new ApiException(code(ex.reason()), "link image is not usable", ex);
         }

@@ -4,6 +4,7 @@ import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
 import com.bifos.assistant.chat.artifact.application.LinkImageService;
 import com.bifos.assistant.chat.artifact.application.dto.GeneratedImageSource;
+import com.bifos.assistant.chat.artifact.application.dto.LinkPhoto;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.application.dto.InspectedImage;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
@@ -83,14 +84,14 @@ public class ImageSourceService {
         try {
             if (ref.attachmentId() != null) {
                 return new ImageSourceResult(
-                    attachments.inspectOverview(caller.user(), origin.conversationId(), ref.attachmentId()), null, false);
+                    attachments.inspectOverview(caller.user(), origin.conversationId(), ref.attachmentId()), null, false, null);
             }
             access.requireOwn(caller.user(), origin.conversationId());
             if (ref.link() != null) {
                 return readLink(caller, origin.conversationId(), ref.link());
             }
             GeneratedImageSource image = images.readByTitle(origin.conversationId(), ref.title());
-            return new ImageSourceResult(new InspectedImage(image.contentType(), image.bytes()), null, false);
+            return new ImageSourceResult(new InspectedImage(image.contentType(), image.bytes()), null, false, null);
         } catch (ApiException ex) {
             throw translate(ex);
         }
@@ -124,8 +125,8 @@ public class ImageSourceService {
             // 받은 주소는 그림 올리기의 source_links 로 돌아온다. 그 상한을 넘으면 받아도 그림을 남기지 못하므로 받기 전에 막는다.
             throw new ApiException(ErrorCode.IMAGE_SOURCE_LINK_BLOCKED, "this link is too long");
         }
-        InspectedImage image = direct ? linkImages.readDirect(link) : linkImages.read(link);
-        return new ImageSourceResult(image, link.toASCIIString(), found);
+        LinkPhoto photo = direct ? new LinkPhoto(linkImages.readDirect(link), null) : linkImages.read(link);
+        return new ImageSourceResult(photo.image(), link.toASCIIString(), found, photo.preview());
     }
 
 

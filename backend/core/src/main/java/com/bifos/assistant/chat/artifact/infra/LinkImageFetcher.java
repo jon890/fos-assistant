@@ -6,6 +6,7 @@ import com.bifos.assistant.shared.net.LinkPageParts;
 import com.bifos.assistant.shared.net.PinnedResponse;
 import com.bifos.assistant.shared.net.PinnedSocketTransport;
 import com.bifos.assistant.shared.net.PinnedTransport;
+import com.bifos.assistant.shared.net.PreviewSource;
 import com.bifos.assistant.shared.net.PublicAddresses;
 import com.bifos.assistant.shared.net.PublicUrlReader;
 import com.bifos.assistant.shared.net.PublicUrlReader.Opened;
@@ -21,11 +22,10 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
@@ -146,19 +146,20 @@ public class LinkImageFetcher {
         try (PinnedResponse response = first.response()) {
             String type = LinkPageParts.mediaType(response.headers().get("content-type"));
             if (LinkPageParts.IMAGE_TYPES.contains(type)) {
-                return image(type, response, first.uri());
+                return image(type, null, response, first.uri());
             }
             if (!"text/html".equals(type)) {
                 // 사진을 다른 종류로 적어 주는 이미지 서버가 있다. 머리 바이트가 받는 사진 형식일 때만 받는다.
-                return image(null, response, first.uri());
+                return image(null, null, response, first.uri());
             }
             if (!readPage) {
                 throw reject(Reason.NO_IMAGE, "preview_not_image", first.uri().getHost(), null);
             }
             html = new String(readUpTo(response.body(), properties.maxPageBytes()), StandardCharsets.UTF_8);
         }
-        Set<URI> previews = new LinkedHashSet<>();
-        LinkPageParts.previewImages(html).forEach(text -> PublicAddresses.resolve(first.uri(), text).ifPresent(previews::add));
+        Map<URI, PreviewSource> previews = new LinkedHashMap<>();
+        LinkPageParts.previewImages(html).forEach(image -> PublicAddresses.resolve(first.uri(), image.address())
+            .ifPresent(uri -> previews.putIfAbsent(uri, image.source())));
         if (previews.isEmpty()) {
             throw reject(Reason.NO_IMAGE, "no_preview", first.uri().getHost(), null);
         }
@@ -167,11 +168,12 @@ public class LinkImageFetcher {
 
 
     /** 후보를 차례로 받아 처음 받아진 사진을 돌려준다. 넘기기 횟수를 다 썼거나 제한 시간이 지나면 남은 후보를 보지 않는다. */
-    private LinkImage firstImage(Set<URI> previews, URI page, Redirects redirects, SocketCancellation cancellation) {
+    private LinkImage firstImage(Map<URI, PreviewSource> previews, URI page, Redirects redirects, SocketCancellation cancellation) {
         LinkImageRejectedException last = null;
-        for (URI preview : previews) {
+        for (Map.Entry<URI, PreviewSource> entry : previews.entrySet()) {
+            URI preview = entry.getKey();
             try {
-                return previewImage(preview, redirects, cancellation);
+                return previewImage(preview, entry.getValue(), redirects, cancellation);
             } catch (IOException ex) {
                 last = reject(Reason.FAILED, "read", host(preview), ex);
             } catch (LinkImageRejectedException ex) {
@@ -186,14 +188,15 @@ public class LinkImageFetcher {
 
 
     /** 후보 하나를 받는다. 페이지에서 페이지로는 한 번만 가므로 후보가 다시 페이지면 사진이 아니다. */
-    private LinkImage previewImage(URI preview, Redirects redirects, SocketCancellation cancellation) throws IOException {
+    private LinkImage previewImage(URI preview, PreviewSource source, Redirects redirects, SocketCancellation cancellation)
+        throws IOException {
         Fetched fetched = follow(preview, redirects, cancellation);
         try (PinnedResponse response = fetched.response()) {
             String type = LinkPageParts.mediaType(response.headers().get("content-type"));
             if ("text/html".equals(type)) {
                 throw reject(Reason.NO_IMAGE, "preview_not_image", fetched.uri().getHost(), null);
             }
-            return image(LinkPageParts.IMAGE_TYPES.contains(type) ? type : null, response, fetched.uri());
+            return image(LinkPageParts.IMAGE_TYPES.contains(type) ? type : null, source, response, fetched.uri());
         }
     }
 
@@ -232,8 +235,9 @@ public class LinkImageFetcher {
      * 사진 바이트를 상한까지 받고 형식을 확인한다.
      *
      * @param type 응답 머리가 받는 사진 형식으로 적은 종류. 다른 종류로 적었으면 null 이고, 머리 바이트로 형식을 정한다
+     * @param source 페이지에서 고른 후보면 그 자리. 링크 자체가 사진이면 null 이다
      */
-    private LinkImage image(String type, PinnedResponse response, URI uri) throws IOException {
+    private LinkImage image(String type, PreviewSource source, PinnedResponse response, URI uri) throws IOException {
         String length = response.headers().get("content-length");
         if (length != null) {
             long value;
@@ -256,12 +260,12 @@ public class LinkImageFetcher {
                 throw reject(Reason.NO_IMAGE, "not_image", uri.getHost(), null);
             }
             log.info("링크 사진의 형식을 머리 바이트로 정했다 type={} host={}", sniffed.get(), uri.getHost());
-            return new LinkImage(sniffed.get(), bytes);
+            return new LinkImage(sniffed.get(), bytes, source);
         }
         if (!LinkPageParts.matchesImage(type, bytes)) {
             throw reject(Reason.NO_IMAGE, "image_bytes", uri.getHost(), null);
         }
-        return new LinkImage(type, bytes);
+        return new LinkImage(type, bytes, source);
     }
 
 

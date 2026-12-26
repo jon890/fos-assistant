@@ -3,11 +3,9 @@ package com.bifos.assistant.shared.net;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -26,13 +24,19 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class LinkPageParts {
+    private static final String TWITTER_NAME = "twitter:image";
     /** 대표 사진 meta 의 이름이다. 앞의 것이 먼저다. */
-    private static final List<String> PREVIEW_NAMES = List.of("og:image", "og:image:secure_url", "twitter:image");
+    private static final List<String> PREVIEW_NAMES = List.of("og:image", "og:image:secure_url", TWITTER_NAME);
     /**
      * meta 태그 하나의 길이 상한이다. 정규식으로 태그를 찾지 않는다. 닫히지 않는 {@code <meta} 가 많은 페이지에서 정규식이 입력 길이의 제곱으로
      * 느려지고, 제한 시간이 지나도 {@code Matcher} 는 인터럽트를 보지 않아 받기 스레드를 붙잡는다.
      */
     static final int MAX_TAG_CHARS = 4096;
+    /**
+     * 상품 정보에서 읽는 사진 주소의 길이 상한이다. meta 와 달리 태그 길이 상한이 걸리지 않아, 두지 않으면 페이지만큼 긴 주소가 주소 검사의 정규식까지 간다.
+     * fos-ctx 의 상품 사진 읽기({@code product_page_photos.py})와 같은 값이다.
+     */
+    static final int MAX_IMAGE_URL_CHARS = 2048;
     private static final Set<String> META_ATTRIBUTES = Set.of("property", "name", "content");
     private static final Set<String> TYPE_ATTRIBUTES = Set.of("type");
     private static final Set<String> BASE_ATTRIBUTES = Set.of("href");
@@ -227,14 +231,23 @@ public final class LinkPageParts {
     /**
      * 페이지 글에서 사진 주소의 후보를 볼 차례대로 찾는다. 대표 사진 meta 다음에 상품 정보(JSON-LD {@code Product})의 사진이다.
      *
-     * <p>meta 이름마다 첫 값 하나와 상품 사진 하나만 고르므로 후보는 많아야 넷이다. 같은 글은 한 번만 넣고, 없으면 빈 목록이다.
+     * <p>meta 이름마다 첫 값 하나와 상품 사진 하나만 고르므로 후보는 많아야 넷이다. 같은 글은 앞의 자리로 한 번만 넣고, 없으면 빈 목록이다.
      */
-    public static List<String> previewImages(String html) {
+    public static List<PreviewImage> previewImages(String html) {
         Map<String, String> found = previewMetas(html);
-        Set<String> images = new LinkedHashSet<>();
-        PREVIEW_NAMES.stream().map(found::get).filter(Objects::nonNull).forEach(images::add);
-        productImage(html).ifPresent(images::add);
-        return List.copyOf(images);
+        Map<String, PreviewSource> images = new LinkedHashMap<>();
+        for (String name : PREVIEW_NAMES) {
+            if (found.containsKey(name)) {
+                images.putIfAbsent(found.get(name), TWITTER_NAME.equals(name) ? PreviewSource.TWITTER : PreviewSource.OG);
+            }
+        }
+        productImage(html).ifPresent(image -> images.putIfAbsent(image, PreviewSource.JSON_LD));
+        return images.entrySet().stream().map(entry -> new PreviewImage(entry.getValue(), entry.getKey())).toList();
+    }
+
+
+    /** 페이지 글에 적힌 사진 후보 하나다. {@code address} 는 상대 주소일 수 있다. */
+    public record PreviewImage(PreviewSource source, String address) {
     }
 
 
@@ -329,11 +342,12 @@ public final class LinkPageParts {
     }
 
 
-    /** 상품의 {@code image} 는 주소 글, 주소를 {@code contentUrl} 이나 {@code url} 에 둔 객체, 그것들의 배열이다. 배열이면 첫 항목만 본다. */
+    /** 상품의 {@code image} 는 주소 글, 주소를 {@code contentUrl} 이나 {@code url} 에 둔 객체, 그것들의 배열이다. 배열이면 첫 항목만 본다. 상한보다 긴 주소는 없는 것으로 본다. */
     private static Optional<String> imageUrl(JsonNode image) {
         JsonNode first = image.isArray() ? image.path(0) : image;
         Stream<JsonNode> urls = first.isObject() ? Stream.of(first.path("contentUrl"), first.path("url")) : Stream.of(first);
-        return urls.filter(JsonNode::isString).map(url -> url.stringValue().trim()).filter(url -> !url.isEmpty()).findFirst();
+        return urls.filter(JsonNode::isString).map(url -> url.stringValue().trim())
+            .filter(url -> !url.isEmpty() && url.length() <= MAX_IMAGE_URL_CHARS).findFirst();
     }
 
 
