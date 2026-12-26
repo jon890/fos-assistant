@@ -33,7 +33,7 @@ public interface PaymentFlowHooks {
 
 
     /**
-     * 결제 넘기기가 열린 동안 사람이 브라우저를 돌려줬다. 사람이 응답한 것으로 닫고 주문 내역만 읽는다. 돌려주기에는 돈이 오가는 동작이 없으므로 화면을 판단해 확정
+     * 결제 넘기기를 카드 단추가 아닌 길로 닫는다. 사람이 응답한 것으로 닫고 주문 내역만 읽는다. 이 길에는 돈이 오가는 동작이 없으므로 화면을 판단해 확정
      * 단추를 누르지 않고, 사람이 직접 결제했을 수 있으므로 주문서도 그만둔 것으로 끝내지 않는다(docs/features/browser/browser-lock/design.md 의 DECISION19).
      */
     FinishResult givenBack(ConnectorAction handoff);

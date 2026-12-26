@@ -183,7 +183,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
 
     private boolean protectedScreen(Long userId) {
         var current = charge.read(userId);
-        return current.taken() || current.approved() || current.human() && current.activeAt() != null
+        return current.approved() || current.human() && current.activeAt() != null
             && current.activeAt().isAfter(clock.instant().minus(Duration.ofMinutes(10)));
     }
 

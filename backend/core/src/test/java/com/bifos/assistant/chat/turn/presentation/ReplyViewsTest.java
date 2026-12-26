@@ -8,6 +8,8 @@ import java.time.Instant;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** 답장 상자 글이 답 안의 블록 원문을 보이지 않는지 본다(warm-companion 설계 「답장 인용과 복사」). 웹의 {@code excerptOf} 와 같은 규칙이다. */
@@ -26,6 +28,40 @@ class ReplyViewsTest {
         ChatDtos.ReplyView view = ReplyViews.of(reply, Map.of(10L, result), Map.of(), Map.of());
 
         assertThat(view.excerpt()).isEqualTo("커리어 담당의 결과\n면접 날짜를 알려 주세요");
+    }
+
+
+    @Test
+    @DisplayName("비서의 제안으로 시작한 글을 집은 답장 상자는 머리와 근거를 떼고 목표 글부터 보인다")
+    void suggestionStartExcerptBeginsWithGoal() {
+        String suggested = "비서의 제안\n교환 기한이 금요일이에요\n\n교환 방법을 확인해 줘\n\n이렇게 해 줘\n1) 조건 보기";
+
+        assertThat(excerptOfReplyTo(ChatMessage.fromUser(1L, 2L, suggested, Instant.now()))).isEqualTo("교환 방법을 확인해 줘\n이렇게 해 줘");
+        assertThat(excerptOfReplyTo(ChatMessage.fromUser(1L, 2L, "비서의 제안\n근거\n\n목표 첫 줄\n목표 둘째 줄", Instant.now())))
+            .isEqualTo("목표 첫 줄\n목표 둘째 줄");
+    }
+
+
+    @ParameterizedTest
+    @CsvSource(
+        delimiter = '|',
+        value = {
+            "교환 방법을 확인해 줘//이렇게 해 줘/1) 조건 보기|교환 방법을 확인해 줘/이렇게 해 줘",
+            "내일 날씨 알려 줘|내일 날씨 알려 줘",
+            "비서의 제안|비서의 제안",
+            "비서의 제안/그게 뭐야?/알려 줘|비서의 제안/그게 뭐야?"})
+    @DisplayName("근거 없는 옛 제안, 보통 글, 사용자가 직접 비서의 제안이라고 쓴 글은 앞 두 줄을 그대로 보인다")
+    void keepsOtherUserTexts(String content, String expected) {
+        ChatMessage original = ChatMessage.fromUser(1L, 2L, content.replace('/', '\n'), Instant.now());
+
+        assertThat(excerptOfReplyTo(original)).isEqualTo(expected.replace('/', '\n'));
+    }
+
+
+    private static String excerptOfReplyTo(ChatMessage original) {
+        ReflectionTestUtils.setField(original, "id", 10L);
+        ChatMessage reply = ChatMessage.fromUser(1L, 2L, "언제까지야?", Instant.now()).replyTo(new ReplyRef(10L, null, null));
+        return ReplyViews.of(reply, Map.of(10L, original), Map.of(), Map.of()).excerpt();
     }
 
 

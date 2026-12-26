@@ -142,6 +142,7 @@ class SimpleAuthScreensTest {
             case READ -> screen(request);
             case AUTH -> authenticate(request);
             case CLEAR -> Map.of("cleared", true);
+            case RELEASE -> Map.of("released", true);
             case CLOSE -> {
                 if (cdp.pages.removeIf(page -> page.id().equals(TAB))) {
                     cdp.closed.add(TAB);
@@ -782,7 +783,7 @@ class SimpleAuthScreensTest {
         screens.backToWork(browser(OWNER), tab());
 
         assertThat(service.requests(BrowserLoginLink.Action.RELEASE)).hasSize(2)
-            .allSatisfy(request -> assertThat(request).containsOnly(Map.entry("tabId", TAB), Map.entry("purpose", "login")));
+            .allSatisfy(request -> assertThat(request).containsOnly(Map.entry("tabId", TAB), Map.entry("purpose", "auth")));
         assertThat(cdp.closed).isEmpty();
     }
 
