@@ -6,7 +6,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 작업 기록의 요약(「가계부에서 지출 기록 수정을 했다」)에서 한 동작의 이름(「지출 기록 수정」)을 꺼낸다. 작업 기록에는 동작 이름 칸이 없다. 대상은 줄에 따로 보이므로 뺀다
+ * 작업 기록의 요약(「대상에서 기록 수정을 했다」)에서 한 동작의 이름(「기록 수정」)을 꺼낸다. 작업 기록에는 동작 이름 칸이 없다. 대상은 줄에 따로 보이므로 뺀다
  * (todo-screen 설계 「펼친 내용(PR1)」).
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)

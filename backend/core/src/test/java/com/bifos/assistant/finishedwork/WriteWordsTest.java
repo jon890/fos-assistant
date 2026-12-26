@@ -33,13 +33,23 @@ class WriteWordsTest {
 
 
     @Test
+    @DisplayName("한도 경계에 이모지가 걸친 제목은 이모지를 반으로 자르지 않는다")
+    void emojiAtLimit() {
+        String kept = "가".repeat(FirstSentence.LIMIT - 1) + "🍰";
+
+        assertThat(FirstSentence.withoutCall(kept, null)).isEqualTo(kept);
+        assertThat(FirstSentence.withoutCall(kept + "나", null)).isEqualTo(kept + "…");
+    }
+
+
+    @Test
     @DisplayName("부탁한 말은 줄바꿈을 한 칸으로 잇고 한도를 넘으면 글자를 쪼개지 않고 자른다")
     void askSummary() {
         assertThat(AskSummary.of(List.of("허니플로는\n\n케이크 가게야", " 분류해줘 "))).isEqualTo("허니플로는 케이크 가게야 분류해줘");
         assertThat(AskSummary.of(List.of())).isNull();
         assertThat(AskSummary.of(List.of(" \n "))).isNull();
-        assertThat(AskSummary.of(List.of("🍰".repeat(AskSummary.LIMIT)))).isEqualTo("🍰".repeat(AskSummary.LIMIT));
-        assertThat(AskSummary.of(List.of("🍰".repeat(AskSummary.LIMIT + 1)))).isEqualTo("🍰".repeat(AskSummary.LIMIT) + "…");
+        assertThat(AskSummary.of(List.of("🍰".repeat(FirstSentence.LIMIT)))).isEqualTo("🍰".repeat(FirstSentence.LIMIT));
+        assertThat(AskSummary.of(List.of("🍰".repeat(FirstSentence.LIMIT + 1)))).isEqualTo("🍰".repeat(FirstSentence.LIMIT) + "…");
     }
 
 

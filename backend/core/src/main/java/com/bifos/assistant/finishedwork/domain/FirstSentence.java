@@ -84,7 +84,13 @@ public final class FirstSentence {
                 break;
             }
         }
-        String sentence = text.substring(0, end).strip();
-        return sentence.length() > LIMIT ? sentence.substring(0, LIMIT) + "…" : sentence;
+        return clip(text.substring(0, end).strip());
+    }
+
+
+    /** 한도를 넘으면 말줄임표를 붙여 자른다. 이모지를 반으로 자르지 않게 코드 포인트로 센다. */
+    static String clip(String text) {
+        return text.codePointCount(0, text.length()) <= LIMIT ? text
+            : text.substring(0, text.offsetByCodePoints(0, LIMIT)).stripTrailing() + "…";
     }
 }
