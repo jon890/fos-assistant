@@ -3409,8 +3409,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     /** 구매 단계 기록에 남은 그 사이트의 단계다. 없으면 빈 글이다. */
     private String reached(String site) {
-        String json = jdbc.queryForObject("select purchase_reach from app_user where id = ?", String.class, user.id());
-        return json == null ? "" : JSON.readTree(json).path(site).path("stage").asString("");
+        return jdbc.queryForList("select stage from user_purchase_reach where user_id = ? and site = ?", String.class, user.id(), site).stream()
+            .findFirst().orElse("");
     }
 
 

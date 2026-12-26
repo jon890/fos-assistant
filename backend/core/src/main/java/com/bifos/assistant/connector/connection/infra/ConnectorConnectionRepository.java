@@ -54,13 +54,13 @@ public interface ConnectorConnectionRepository extends JpaRepository<ConnectorCo
 
 
     /** 암호문 칸 둘이다. 엔티티를 읽지 않고 지금 값을 본다. 연결이 없으면 빈 값이다. */
-    @Query(value = "select secrets_sealed as sealed, secrets_key_id as keyId from connector_connection where id = :id", nativeQuery = true)
+    @Query("select c.secretsSealed as sealed, c.secretsKeyId as keyId from ConnectorConnection c where c.id = :id")
     Optional<SealedSecrets> readSecrets(@Param("id") Long id);
 
 
     /** 암호문을 쓴다. 부르는 쪽이 주인 행을 잠갔다. 엔티티 저장과 섞이지 않게 앞의 변경을 먼저 내보낸다. */
     @Modifying(flushAutomatically = true)
-    @Query(value = "update connector_connection set secrets_sealed = :sealed, secrets_key_id = :keyId where id = :id", nativeQuery = true)
+    @Query("update ConnectorConnection c set c.secretsSealed = :sealed, c.secretsKeyId = :keyId where c.id = :id")
     int writeSecrets(@Param("id") Long id, @Param("sealed") String sealed, @Param("keyId") Long keyId);
 
 
@@ -99,6 +99,11 @@ public interface ConnectorConnectionRepository extends JpaRepository<ConnectorCo
 
     /** 해제할 때 연결 값과 마지막 결제 카드의 암호문, 마지막 사용 시각을 함께 비운다. */
     @Modifying(flushAutomatically = true)
-    @Query(value = "update connector_connection set secrets_sealed = null, secrets_key_id = null, last_purchase_card = null, last_purchase_card_key_id = null, last_purchase_approved_at = null, last_used_at = null where id = :id", nativeQuery = true)
+    @Query("""
+        update ConnectorConnection c
+        set c.secretsSealed = null, c.secretsKeyId = null, c.lastPurchaseCard = null, c.lastPurchaseCardKeyId = null,
+            c.lastPurchaseApprovedAt = null, c.lastUsedAt = null
+        where c.id = :id
+        """)
     int clearSecrets(@Param("id") Long id);
 }
