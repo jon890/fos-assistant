@@ -148,7 +148,7 @@ export function EvalResponseTimeSection({
 function EvalRows({ rows }: { rows: readonly EvalResponseTimeRow[] }) {
   return (
     <>
-      <Table className="hidden text-left md:table">
+      <Table className="hidden rounded-md bg-card text-left md:table">
         <TableHeader className="text-xs">
           <TableRow className="hover:bg-transparent">
             <TableHead>평가 시각</TableHead>

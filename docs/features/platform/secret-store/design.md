@@ -33,7 +33,7 @@
 | `agent` | provider key 줄, Hermes 로 맞춰 넣기, 상태 읽기, 옛 `.env` 줄 지우기(PR3). `credential_scope` 를 가진 모듈이다 |
 | `admin.secret` | 화면 API 와 값마다 바꾸기 흐름 조율. 기능의 `application` 메서드만 부르고 dto 만 받는다. 기동 작업은 갖지 않는다 |
 | `hermes/plugins/dashboard-profile-api` | Hermes 루트 credential 목록과 방식 설정, profile `.env` 의 provider key 지우기(PR3). Hermes core 는 고치지 않고 Hermes 함수만 부른다 |
-| `web` | `/admin/secrets` 화면과 관리자 메뉴 한 줄 |
+| `web` | `/admin/secrets` 화면과 관리자 메뉴 「사용자와 자원」 의 탭 하나 |
 
 층 순서는 `crypto < hermes < browser < notification < agent < connector < admin` 이라 새 의존은 모두 아래를 향한다(`TopLevelPackageOrder`).
 `infra` 인 `VapidKeys` 와 `HermesProfileKeyStore` 는 `crypto.domain` 의 인터페이스를 부르므로 층 방향(`LAYER_DIRECTION`)을 지킨다.
