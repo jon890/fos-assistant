@@ -760,7 +760,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return actPlan.readFailure(PageReadStatus.PAGE_CHANGED);
         }
         if (handoff) {
-            return McpBrowserActPlan.handoffAlone();
+            return McpBrowserActPlan.handoffAlone(resources);
         }
         boolean presses = steps.stream().anyMatch(step -> step.action() == PageStep.Action.CLICK
             && !(observed.read().element(step.ref()).filter(row -> Boolean.TRUE.equals(row.get("toggle"))).isPresent()
