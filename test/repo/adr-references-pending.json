@@ -273,7 +273,7 @@
   "hermes/tests/hermes_contract.py": [
     "ADR-20261119-image-gen-defaults"
   ],
-  "scripts/checks/plugin-versions.test.ts": [
+  "scripts/checks/plugins/plugin-versions.test.ts": [
     "ADR-20261203-career",
     "ADR-20261203-mail"
   ],

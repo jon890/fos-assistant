@@ -3,6 +3,7 @@ package com.bifos.assistant.orchestration;
 
 import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.PickedTier;
+import com.bifos.assistant.instruction.application.InstructionSets;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
@@ -146,7 +147,7 @@ class AgentDelegationServiceRaceTest {
             runs,
             new DelegationRunner(children, turns, events, checkGuard, runs),
             delegatedTiers,
-            mock(ObjectProvider.class));
+            mock(ObjectProvider.class), mock(InstructionSets.class));
     }
 
 
