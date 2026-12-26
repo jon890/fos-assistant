@@ -471,6 +471,7 @@ async function fillSteps(
   const r = page.request;
   const auth = r.purpose !== "login";
   let kept;
+  page.proceed();
   await page.session.send("Page.bringToFront");
   let before: Toggle[] | undefined;
   if (r.purpose === "auth") before = await prepareAuth(page, at);
@@ -561,7 +562,7 @@ async function fillSteps(
           values.take(field.kind),
           async () => {
             await page.command(target, "focused");
-            page.signal.throwIfAborted();
+            page.proceed();
           },
         );
       }

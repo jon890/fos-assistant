@@ -140,9 +140,18 @@ public class BrowserEntryPress {
             if (taken.get() || owners.human(browserKey.userId())) {
                 return new Sent(new BrowserScreenLink.Refused<>("page_changed", "", "", ""), true);
             }
-            BrowserScreenLink.Reply<Entered> reply = service.entry(container,
-                new Entry(actId, seen.tabId(), seen.documentUrl(), seen.documentOpened(), target, site), rules);
-            return new Sent(reply, taken.get());
+            Set<String> openBefore = tabs.openBefore(browserKey);
+            BrowserScreenLink.Reply<Entered> reply = null;
+            try {
+                reply = service.entry(container, new Entry(actId, seen.tabId(), seen.documentUrl(), seen.documentOpened(), target, site), rules);
+                return new Sent(reply, taken.get());
+            } finally {
+                boolean untouched = reply instanceof BrowserScreenLink.Refused<Entered> refused && NOT_PRESSED.contains(refused.code())
+                    || reply instanceof BrowserScreenLink.Done<Entered> done && !done.value().clicked() && !BrowserScreenLink.FAILED.equals(done.value().stopped());
+                if (!untouched) {
+                    tabs.acted(browserKey, seen, openBefore);
+                }
+            }
         }
     }
 

@@ -228,6 +228,32 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean handVerification(AgentExecution caller, String tab) {
+        return hand(caller, tab, null);
+    }
+
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean handAppApproval(AgentExecution caller, String tab) {
+        return hand(caller, tab, PaymentHandoffService.APP_GUIDE);
+    }
+
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean handOpenedWindow(AgentExecution caller, String tab) {
+        return hand(caller, tab, PaymentHandoffService.WINDOW_GUIDE);
+    }
+
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean handBesideWindow(AgentExecution caller, String tab, String otherSites) {
+        return hand(caller, tab, PaymentHandoffService.besideGuide(otherSites));
+    }
+
+
+    private boolean hand(AgentExecution caller, String tab, String guide) {
         var scope = new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId());
         var locked = offers.previousPayment(caller).flatMap(flows::lockWithUser)
             .filter(root -> root.first().userId().equals(caller.userId()) && root.flow().scope().equals(scope) && AFTER_SENT.contains(root.flow().phase()))
@@ -241,6 +267,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
         row.joinPayment(locked.first().id());
         openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, tab, now), HandoffNotice.of(ControlPlaneActions.TITLE));
         bodies.noteHandoff(row, PaymentHandoffService.VERIFY_NOTE);
+        bodies.guideHandoff(row, guide);
         flows.seal(locked.first(), locked.flow().handed(null), now);
         locked.first().restartPaymentClock(now);
         return true;

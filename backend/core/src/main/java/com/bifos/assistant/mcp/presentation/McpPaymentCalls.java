@@ -9,7 +9,9 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.tool.payment.application.McpPaymentIdentityTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
+import com.bifos.assistant.mcp.tool.payment.application.McpPurchaseDialogTool;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -56,6 +58,20 @@ public class McpPaymentCalls {
     private static final Pattern DATE_GAP = Pattern.compile("^(\\d{4}-\\d{2}-\\d{2})\\s+(?=\\d)");
     private final McpPaymentTools tools;
     private final ServiceTimeProperties serviceTime;
+    private final McpPaymentIdentityTool identity;
+    private final McpPurchaseDialogTool dialogs;
+
+
+    Map<String, Object> identity(McpCaller caller, JsonNode id, JsonNode arguments) {
+        return McpPaymentIdentityTool.callOf(arguments).map(call -> response(id, RunSession.synthetic(caller.originExecution().hermesSessionId())
+            ? McpPaymentIdentityTool.unavailable() : identity.call(caller, call))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+    }
+
+
+    Map<String, Object> dialog(McpCaller caller, JsonNode id, JsonNode arguments) {
+        return McpPurchaseDialogTool.callOf(arguments).map(call -> response(id, RunSession.synthetic(caller.originExecution().hermesSessionId())
+            ? McpPurchaseDialogTool.unavailable() : dialogs.call(caller, call))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+    }
 
 
     Map<String, Object> handoff(McpCaller caller, JsonNode id, JsonNode arguments) {

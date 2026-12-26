@@ -24,8 +24,16 @@ public record ScreenTarget(String tab, Refusal refusal, Map<String, Object> stop
         PAYMENT_HELD,
         /** 지금 화면이 주문서다 */
         PAYMENT_SCREEN,
+        /** 승인한 제출이 연 결제 창이다. 본인 정보 도구로 마치거나 그 도구로 넘긴다 */
+        PAYMENT_WINDOW,
+        /** 결제를 보내고 결과를 기다리는데 결제 창이 아닌 결제 화면이다. 주문 내역으로 결과를 확인한다 */
+        PAYMENT_CHECKING,
+        /** 결제를 보낸 주문서가 그대로 보인다. 끼워진 결제 창이 떠 있는지 비서가 먼저 본다 */
+        PAYMENT_SHEET,
         /** 그 실행의 구매 상태로 본 결제 인증 화면이다. 결제 넘기기의 인증 단계로 넘긴다 */
         PAYMENT_AUTH,
+        /** 결제를 보낸 뒤 확인 창에 막혔는데 이 결제의 화면인지 알 수 없다. 사람이 창에 답하면 새 결제가 될 수 있다 */
+        PAYMENT_DIALOG_UNSURE,
         /** 다른 일이 브라우저 차례를 쥐었다 */
         OTHER_TURN
     }

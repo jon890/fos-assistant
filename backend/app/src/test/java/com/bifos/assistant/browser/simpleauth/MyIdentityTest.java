@@ -33,7 +33,9 @@ import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
+import com.bifos.assistant.browser.simpleauth.application.PaymentIdentities;
 import com.bifos.assistant.browser.simpleauth.application.SavedIdentities;
+import com.bifos.assistant.browser.simpleauth.application.dto.PaymentIdentityReady;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAuto;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
@@ -241,6 +243,29 @@ class MyIdentityTest {
         assertThat(auths.view(browser(owner), card, "other.example", plan).step()).isEqualTo(Step.DONE);
 
         assertThat(auths.auto(browser(owner), UUID.randomUUID(), "third.example", plan, STUCK, null)).isEqualTo(SimpleAuthAuto.REQUESTED);
+    }
+
+
+    @Test
+    @DisplayName("결제에 넣을 휴대폰 번호와 생년월일은 한 벌의 다른 칸을 남긴 채 바뀌고, 처음 쓰는 사이트의 결제에도 묻지 않고 쓰며, 여섯 자리를 묻는 간편인증에는 여섯 자리가 들어간다")
+    void savesPaymentIdentityIntoOneSet() {
+        save("first.example", values("app", "가짜톡", "name", "가짜이름", "birth", "991231"));
+        PaymentIdentities payments = new PaymentIdentities(identities, screens, workLogs);
+        assertThat(payments.check(owner, null, "shop.example")).as("여덟 자리 생년월일과 번호가 없다").isEqualTo(PaymentIdentityReady.MISSING);
+        String host = "cert.other.example";
+        SimpleAuthPlan asked = plan(host, field("name"), new SimpleAuthPlan.Field("birth", TARGET, List.of(), 6), field("phone"));
+        SimpleAuths auths = screen(host, asked);
+
+        SimpleAuthPlan saving = SimpleAuthPlan.savedForPayment("www.shop.example");
+        assertThat(auths.submit(browser(owner), UUID.randomUUID(), "shop.example", saving, STUCK, values("phone", "010-0000-5678", "birth", "1999-12-31"), null, null).step())
+            .isEqualTo(Step.DONE);
+
+        assertThat(payments.check(owner, null, "never-seen.example")).isEqualTo(PaymentIdentityReady.READY);
+        Map<String, String> filled = captureFilled(asked, host);
+        assertThat(auths.auto(browser(owner), UUID.randomUUID(), "other.example", asked, STUCK, null)).isEqualTo(SimpleAuthAuto.REQUESTED);
+        assertThat(filled).containsEntry("name", "가짜이름").containsEntry("birth", "991231").containsEntry("phone", "01000005678");
+        identities.setEnabled(owner, false);
+        assertThat(payments.check(owner, null, "shop.example")).isEqualTo(PaymentIdentityReady.UNAVAILABLE);
     }
 
 

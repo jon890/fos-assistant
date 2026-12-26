@@ -167,6 +167,9 @@ const siteAllowed = (url: string, rules: SiteRules): boolean => {
   }
 };
 
+/** 결제를 제출할 때 한꺼번에 열려도 남기는 새 창의 수다. */
+const SUBMIT_TABS = 4;
+
 export class ScreenService {
   private windows: BrowserWindows;
   private clock: () => number;
@@ -281,7 +284,8 @@ export class ScreenService {
     });
   }
 
-  private taken(actId: string): boolean {
+  /** 그 번호에 멈춤이 왔는가. 결제 창에 본인 정보를 넣는 login.auth 도 이것으로 멈춘다. */
+  taken(actId: string): boolean {
     return (this.stops.get(actId) ?? 0) > this.clock();
   }
 
@@ -541,29 +545,32 @@ export class ScreenService {
       }
       case "screen.dialog": {
         // 비서가 읽은 창에 고른 답을 전한다. 창에 막힌 렌더러는 기다리지 않는다.
-        // 맡긴 구매의 confirm 은 글이 같은 창이 지금도 떠 있을 때만이다. 떠나기 확인(beforeunload)은 글이 늘 같아 종류만 본다
-        const { tabId, kind = "confirm", message, accept } = body;
+        // tabId 는 지금 탭이고 dialogTabId 는 그 창이 뜬 탭이다. 다른 탭에 글이 같은 창이 떠 있어도 dialogTabId 의 창에만 답한다.
+        // confirm 은 글이 같은 창이 지금도 떠 있을 때만이다. 떠나기 확인(beforeunload)은 글이 늘 같아 종류만 본다
+        const { tabId, dialogTabId, kind, message, accept } = body;
         const leaving = kind === "beforeunload";
         if (
           !isString(tabId) ||
+          !isString(dialogTabId) ||
           (!leaving &&
             (kind !== "confirm" || !isString(message) || !message)) ||
           typeof accept !== "boolean"
         )
           invalid();
-        if (page?.id !== tabId) throw new ScreenFailure("page_changed");
-        for (const each of [tabId, ...family(tabId)]) {
-          const dialog = this.dialogs.current(each);
-          if (
-            dialog?.kind !== kind ||
-            (!leaving && dialog.message !== message) ||
-            !readable(each, dialog)
-          )
-            continue;
-          if (await this.dialogs.reply(each, dialog, accept)) return { tabId };
-          break;
-        }
-        throw new ScreenFailure("page_changed");
+        const dialog = this.dialogs.current(dialogTabId);
+        if (
+          page?.id !== tabId ||
+          (dialogTabId !== tabId && !family(tabId).includes(dialogTabId)) ||
+          dialog?.kind !== kind ||
+          (!leaving && dialog.message !== message) ||
+          !readable(dialogTabId, dialog)
+        )
+          throw new ScreenFailure("page_changed");
+        const answered = await this.dialogs.reply(dialogTabId, dialog, accept);
+        // 보낸 뒤 끝을 보지 못했으면 답이 됐을 수 있다. 마감을 넘긴 것과 같이 모르는 결과로 알린다
+        if (answered === "unsure") throw new ScreenFailure("timeout");
+        if (!answered) throw new ScreenFailure("page_changed");
+        return { tabId };
       }
       case "screen.frame": {
         if (!isString(body.tabId)) invalid();
@@ -809,6 +816,9 @@ export class ScreenService {
             let openedTabId: string | undefined;
             // 마지막으로 한 쓰기 누르기다. 누르지 못했으면 그동안 열린 창은 이 누르기가 연 것이 아니다
             let press: Press | undefined;
+            let submitTabs = 0;
+            // 결제를 제출할 때는 함께 열린 창을 닫지 않는다. 어느 것이 결제 창인지 알 수 없어, 서버가 여럿임을 보고 사람에게 넘긴다
+            const submitting = act?.steps[0].moment === "submit";
             const delegated = act?.steps.every(
               (step) => step.effect === "delegated",
             );
@@ -892,7 +902,9 @@ export class ScreenService {
                   windows.closeOpened(id, (child) => {
                     if (signal.aborted) return false;
                     if (delegated) {
-                      if (openedTabId) return false;
+                      submitTabs += 1;
+                      if (openedTabId)
+                        return submitting && submitTabs <= SUBMIT_TABS;
                       openedTabId = child;
                       return true;
                     }

@@ -11,6 +11,7 @@ import { pageList } from "./page-list.ts";
 import { pagePayment } from "./page-payment.ts";
 import { pagePress } from "./page-press.ts";
 import { pageAuthentication, pageSecret } from "./page-secret.ts";
+import { pageSubmitted } from "./page-submitted.ts";
 import { pageText } from "./page-text.ts";
 import { pageValues } from "./page-values.ts";
 import { photoSafe } from "./photo-check.ts";
@@ -94,6 +95,8 @@ const readPage = (command, functions) => {
     around.trackRefs(elements, nodes);
     around.fillPressable(elements, nodes);
   }
+  const submitted = functions.pageSubmitted({ parts });
+  if (reading && purchaseAssigned) submitted.mark(elements, nodes);
   if (command && command.op !== "read")
     return functions.pageCommand({
       command,
@@ -105,6 +108,7 @@ const readPage = (command, functions) => {
       secret,
       payment,
       list,
+      submitted,
     });
   const loginFields = functions.pageValues({
     command,
@@ -177,6 +181,7 @@ const pageFunctions = {
   pagePress,
   pageAround,
   pageList,
+  pageSubmitted,
   pageCommand,
   pageValues,
   loginScreen,

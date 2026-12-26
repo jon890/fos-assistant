@@ -337,7 +337,8 @@
             }
           }
         ],
-        "dialog": { "kind": "confirm", "message": "저장할까요?" }
+        "dialog": { "kind": "confirm", "message": "저장할까요?" },
+        "dialogTabId": "A"
       }
     }
   },
@@ -482,7 +483,8 @@
       "ok": false,
       "code": "dialog_open",
       "tabId": "A",
-      "dialog": { "kind": "confirm", "message": "주문을 취소할까요?" }
+      "dialog": { "kind": "confirm", "message": "주문을 취소할까요?" },
+      "dialogTabId": "B"
     }
   },
   "secret_visible": {

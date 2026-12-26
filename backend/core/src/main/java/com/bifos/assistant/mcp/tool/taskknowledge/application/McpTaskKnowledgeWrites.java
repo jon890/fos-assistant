@@ -258,7 +258,7 @@ public class McpTaskKnowledgeWrites {
 
 
     /** 검토 전 제안의 막힘은 까닭 없이도 먼저 적는다. 공용 절의 막힘은 관리자가 고칠 수 있게 까닭을 받아야 적는다. */
-    @McpTool(name = RESULT, order = 620, lead = "Record whether the task knowledge you followed actually worked.", rules = McpToolRule.WRITES_MEMORY)
+    @McpTool(name = RESULT, order = 620, lead = "Record the result of task knowledge you followed (refs and outcome).", rules = McpToolRule.WRITES_MEMORY)
     public McpToolResult record(McpCaller caller, TaskKnowledgeResultArguments arguments) {
         List<String> refs = arguments.refs().stream().distinct().toList();
         boolean followed = arguments.outcome() == TaskKnowledgeResultArguments.Outcome.FOLLOWED;

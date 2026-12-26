@@ -1600,7 +1600,8 @@ test(
       session: async (id: string) =>
         id === tabId ? { page, session: connection } : null,
     };
-    const login = new LoginService(windows);
+    let taken = (_actId: string) => false;
+    const login = new LoginService(windows, (actId) => taken(actId));
     const server = createService({
       key,
       allowed: "127.0.0.1",
@@ -3503,6 +3504,36 @@ test(
         }
       },
     );
+    await t.test(
+      "사람이 브라우저를 가져가 그 번호로 멈추면 결제 창에 넣던 칸을 비우고 요청 단추를 누르지 않는다",
+      async () => {
+        dedicated = false;
+        let checks = 0;
+        const fillStoppingAt = async (at: number) => {
+          const request = { ...(await paymentPlan()), actId: "act-1" };
+          checks = 0;
+          taken = (actId) => actId === "act-1" && ++checks >= at;
+          return call("auth", request);
+        };
+        try {
+          assert.equal((await fillStoppingAt(Infinity)).submitted, true);
+          // 마지막 확인은 요청 단추를 누르기 직전이다
+          const last = checks;
+          assert.ok(last > phone.length + samples[3].length);
+          for (const at of [1, 5, last]) {
+            assert.equal((await fillStoppingAt(at)).code, "page_changed");
+            assert.deepEqual(await inputs(), [at === 1 ? "010" : "", ""]);
+            assert.equal(await page.evaluate(() => window.sent), undefined);
+          }
+          const request = await paymentPlan();
+          for (const actId of ["", "a b", 1])
+            assert.equal((await call("auth", { ...request, actId })).ok, false);
+        } finally {
+          taken = () => false;
+          dedicated = true;
+        }
+      },
+    );
     const look = (photo: boolean) =>
       readScreen(
         page,
@@ -3637,6 +3668,132 @@ test(
       },
     );
     await t.test(
+      "문서가 열린 시각은 화면을 다시 그리거나 iframe 을 띄워도 그대로이고, 이동하거나 새로 고치거나 새 탭이 열리면 달라진다",
+      async () => {
+        html.set("/", paymentForm);
+        await page.goto("https://shop.example.test/");
+        // 서버가 화면을 읽을 때 받는 값이다
+        const opened = async (at = page) =>
+          (await at.evaluate(pageExpression())).document;
+        const sheet = await opened();
+        await page.evaluate((body) => {
+          document.body.innerHTML = body;
+          history.pushState(null, "", "/pay");
+        }, paymentForm);
+        assert.equal(await opened(), sheet, "다시 그림");
+        await page.evaluate(async () => {
+          const frame = document.createElement("iframe");
+          frame.src = "https://pay.example.org/";
+          const loaded = new Promise((done) => (frame.onload = done));
+          document.body.append(frame);
+          await loaded;
+        });
+        assert.equal(await opened(), sheet, "iframe");
+        const popup = context.waitForEvent("page");
+        await page.evaluate(() => void window.open("https://pay.example.org/"));
+        const child = await popup;
+        await child.waitForLoadState();
+        assert.notEqual(await opened(child), sheet, "새 탭");
+        await child.close();
+        await page.reload();
+        const reloaded = await opened();
+        assert.notEqual(reloaded, sheet, "새로 고침");
+        await page.goto("https://pay.example.org/");
+        assert.ok(![sheet, reloaded].includes(await opened()), "다른 사이트");
+        assert.equal(
+          Number(await opened()),
+          await page.evaluate(() => performance.timeOrigin),
+          "값을 넣기 직전에 대조하는 시각과 같다",
+        );
+      },
+    );
+    await t.test(
+      "확인한 결제 문서가 다른 사이트로 옮겨 가거나 새로 고쳐지면 본인 정보를 넣지 않고 단추도 누르지 않는다",
+      async () => {
+        dedicated = false;
+        try {
+          for (const [name, move] of [
+            ["다른 사이트", () => page.goto("https://shop.example.org/")],
+            ["새로 고침", () => page.reload()],
+            [
+              "값을 넣는 중",
+              () =>
+                page.evaluate(() =>
+                  document
+                    .querySelector("[name=birth]")!
+                    .addEventListener("focus", () => location.reload()),
+                ),
+            ],
+          ] as const) {
+            const request = await paymentPlan();
+            await move();
+            const response = await call("auth", request);
+            assert.notEqual(response.submitted, true, name);
+            await page.waitForLoadState();
+            const left = await inputs();
+            for (const value of [phone, samples[3]])
+              assert.ok(!left.includes(value), name);
+            assert.ok(await page.evaluate(() => !window.sent), name);
+          }
+        } finally {
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
+      "넣으려고 누른 칸을 사이트가 카드 번호 칸으로 바꾸면 바뀐 칸으로 보고 본인 정보를 넣지 않는다",
+      async () => {
+        dedicated = false;
+        try {
+          const request = await paymentPlan(
+            paymentForm.replace(
+              '<input name="phone"',
+              `<input onfocus="this.autocomplete='cc-number'" name="phone"`,
+            ),
+          );
+          assert.equal((await call("auth", request)).code, "page_changed");
+          assert.ok(!(await inputs()).includes(phone));
+          assert.ok(await page.evaluate(() => !window.sent));
+        } finally {
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
+      "요청 단추를 누른 뒤 응답을 잃으면 결과를 모른다고 답하고, 창이 남았어도 넣은 값을 지우지 않으며 값은 가려진다",
+      async () => {
+        const { session: sessionOf } = windows;
+        dedicated = false;
+        try {
+          const request = await paymentPlan();
+          const losing = new Proxy(session, {
+            get(target, name) {
+              if (name !== "send") {
+                const member = Reflect.get(target, name);
+                return typeof member === "function"
+                  ? member.bind(target)
+                  : member;
+              }
+              return async (method, params) => {
+                const answer = await target.send(method, params);
+                if (params?.type === "mouseReleased")
+                  throw new Error("connection lost");
+                return answer;
+              };
+            },
+          });
+          windows.session = async () => ({ page, session: losing, drop() {} });
+          assert.equal((await call("auth", request)).code, "timeout");
+          assert.equal(await page.evaluate(() => window.sent), 1);
+          assert.deepEqual(await inputs(), [phone, samples[3]]);
+          await hidden("응답을 잃은 뒤");
+        } finally {
+          windows.session = sessionOf;
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
       "결제에 필요한 약관으로 적은 체크 칸만 켠 뒤 값을 넣고, 이미 켜진 칸은 그대로 두고 적지 않은 선택 동의는 켜지 않는다",
       async () => {
         dedicated = false;
@@ -3676,6 +3833,52 @@ test(
           assert.deepEqual((await inputs()).slice(0, 2), [phone, samples[3]]);
           assert.equal(await page.evaluate(() => window.sent), 1);
         } finally {
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
+      "필수 약관을 켜기 직전에 사람이 브라우저를 가져가면 그 약관부터 켜지 않고 본인 정보도 넣지 않는다",
+      async () => {
+        dedicated = false;
+        try {
+          // 처음 확인은 시작할 때, 다음 확인은 약관마다 누르기 직전이다
+          for (const [at, expected] of [
+            [2, [false, false]],
+            [3, [true, false]],
+          ] as const) {
+            const request = await paymentPlan(
+              paymentForm.replace(
+                '<button id="pay">',
+                '<input type="checkbox" name="need"><input type="checkbox" name="more"><button id="pay">',
+              ),
+            );
+            const { screen } = (await read("work", {})).frames[0];
+            const agree = ["need", "more"].map((name) =>
+              screen.elements.find((e) => e.name === name),
+            );
+            let checks = 0;
+            taken = () => ++checks >= at;
+            const response = await call("auth", {
+              ...request,
+              agree,
+              actId: "act-1",
+            });
+            taken = () => false;
+            assert.equal(response.code, "page_changed");
+            assert.deepEqual(
+              await page
+                .locator("[type=checkbox]")
+                .evaluateAll((list: HTMLInputElement[]) =>
+                  list.map((el) => el.checked),
+                ),
+              expected,
+            );
+            assert.deepEqual((await inputs()).slice(0, 2), ["010", ""]);
+            assert.equal(await page.evaluate(() => window.sent), undefined);
+          }
+        } finally {
+          taken = () => false;
           dedicated = true;
         }
       },

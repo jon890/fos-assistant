@@ -2,16 +2,25 @@ package com.bifos.assistant.browser.login.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
+import com.bifos.assistant.browser.login.application.dto.PaymentIdentityOutcome;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.browser.application.BrowserHumanStops;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.FakeCdp;
@@ -38,6 +47,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.Objects;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,6 +69,7 @@ class SimpleAuthScreensTest {
     private static final Long OWNER = 7L;
     private static final URI CDP = URI.create("http://192.0.2.10:9999");
     private static final String PAGE = "https://auth.example.com/simple";
+    private static final Instant SINCE = Instant.parse("2026-12-05T00:00:00Z");
     private static final String TAB = "AUTH1";
     private static final String NAME = "가짜이름";
     private static final String PHONE = "01000001234";
@@ -81,6 +93,12 @@ class SimpleAuthScreensTest {
     /** 서버가 대신 누른 여는 항목이다. 열쇠는 누를 때의 문서 주소다. */
     private final Map<String, SimpleAuthPlan.Target> pressedEntries = new HashMap<>();
     private SimpleAuthScreens screens;
+    private final BrowserTabControl tabs = mock(BrowserTabControl.class);
+    private final BrowserScreenLink screenLink = mock(BrowserScreenLink.class);
+    private final BrowserHumanStops holds = mock(BrowserHumanStops.class);
+    private final BrowserOwnership owners = mock(BrowserOwnership.class);
+    /** 회수 감시에 지금 등록된 멈춤이다. 사람이 가져가면 부른다. */
+    private final List<Runnable> watching = new ArrayList<>();
 
 
     private static LoginScreenDigest.Element input(int n, String type, String label, int form) {
@@ -123,15 +141,27 @@ class SimpleAuthScreensTest {
 
     @BeforeEach
     void setUp() {
-        BrowserTabControl tabs = mock(BrowserTabControl.class);
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-05T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        when(tabs.screenSince(browser(OWNER))).thenReturn(Optional.of(SINCE));
+        when(holds.watch(eq(11L), any())).thenAnswer(call -> {
+            Runnable stop = call.getArgument(1);
+            watching.add(stop);
+            return (BrowserUsageHandle)() -> watching.remove(stop);
+        });
+        when(screenLink.stop(any(), any())).thenReturn(new BrowserScreenLink.Done<>(null));
+        BackgroundTasks background = mock(BackgroundTasks.class);
+        when(background.start(any(), any())).thenAnswer(call -> {
+            call.<Runnable>getArgument(1).run();
+            return null;
+        });
         BrowserLoginHold hold = new BrowserLoginHold();
         LoginReads reads = new LoginReads(tabs, new BrowserUsage(), hold, service, mock(BrowserScreenLink.class));
         BrowserLoginDriver driver = new BrowserLoginDriver(tabs, hold, new BrowserUsage(),
             new BrowserAgentTabs(), new BrowserWorkPages(), reads, service, mock(SiteDisplayRefresh.class));
-        screens = new SimpleAuthScreens(driver, (userId, tab, at) -> Optional.ofNullable(pressedEntries.get(at)), reads, service);
+        screens = new SimpleAuthScreens(driver, (userId, tab, at) -> Optional.ofNullable(pressedEntries.get(at)), reads, service, tabs, screenLink, holds, owners,
+            background);
         cdp.pages.add(new CdpTarget(TAB, "", PAGE));
         service.handler = this::answer;
     }
@@ -851,5 +881,245 @@ class SimpleAuthScreensTest {
 
     private SimpleAuthVerdict judged(SimpleAuthRequest first, List<String> agree) {
         return screens.judge(browser(OWNER), TAB, new SimpleAuthRequest(first.apps(), first.fields(), first.submit(), first.entry(), agree));
+    }
+
+
+    private static SimpleAuthRequest paymentRequest() {
+        return new SimpleAuthRequest(List.of(), List.of(new SimpleAuthRequest.Field("e1", "phone"), new SimpleAuthRequest.Field("e2", "birth")), "e3", null);
+    }
+
+
+    private static Optional<SimpleAuthValues> paymentValues() {
+        return Optional.of(new SimpleAuthValues(Map.of("phone", PHONE.getBytes(StandardCharsets.UTF_8), "birth", "900101".getBytes(StandardCharsets.UTF_8))));
+    }
+
+
+    /** 켜기 전에 기록하라고 받은 약관 이름이다. */
+    private final List<String> agreed = new ArrayList<>();
+
+
+    @Test
+    @DisplayName("승인한 결제 창에서는 새 로그인 창을 열지 않고 그 탭의 휴대폰 번호와 생년월일 칸에 넣어 요청한다")
+    void fillsPaymentWindow() {
+        elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), button(2, "결제 요청"));
+        var sent = new ArrayList<Map<String, Object>>();
+        service.handler = (action, request) -> {
+            if (action != BrowserLoginLink.Action.AUTH) {
+                return answer(action, request);
+            }
+            sent.add(new HashMap<>(request));
+            ((Map<?, ?>)request.get("values")).values().forEach(value -> typed.add(new String((char[])value)));
+            return Map.of("submitted", true);
+        };
+
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), List.of(), agreed::addAll, SimpleAuthScreensTest::paymentValues)).isEqualTo(PaymentIdentityOutcome.REQUESTED);
+
+        assertThat(typed).containsExactlyInAnyOrder(PHONE, "900101");
+        assertThat(sent).singleElement().satisfies(request -> assertThat(request).containsEntry("purpose", "payment").containsEntry("tabId", TAB)
+            .doesNotContainKeys("app", "entry", "consent"));
+    }
+
+
+    @Test
+    @DisplayName("비서가 고른 필수 약관의 체크 칸만 함께 보내고, 체크 칸이 아닌 요소를 적으면 저장한 값을 꺼내지 않는다")
+    void sendsOnlyPickedTerms() {
+        elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), button(2, "결제 요청"), input(3, "checkbox", "[필수] 결제 이용약관", 0),
+            input(4, "checkbox", "[선택] 혜택 소식 받기", 0), button(5, "약관 보기"));
+        var sent = new ArrayList<Map<String, Object>>();
+        service.handler = (action, request) -> {
+            if (action != BrowserLoginLink.Action.AUTH) {
+                return answer(action, request);
+            }
+            sent.add(new HashMap<>(request));
+            return Map.of("submitted", true);
+        };
+
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), List.of("e6"), agreed::addAll, () -> {
+            throw new AssertionError("값을 꺼내지 않는다");
+        })).isEqualTo(PaymentIdentityOutcome.INVALID);
+        assertThat(sent).isEmpty();
+        assertThat(agreed).as("켜지 않을 약관은 기록하지 않는다").isEmpty();
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), List.of("e4"), names -> {
+            throw new IllegalStateException("기록하지 못했다");
+        }, () -> {
+            throw new AssertionError("값을 꺼내지 않는다");
+        })).isEqualTo(PaymentIdentityOutcome.UNREADABLE);
+        assertThat(sent).as("기록하지 못하면 켜지 않는다").isEmpty();
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), List.of("e4"), agreed::addAll, SimpleAuthScreensTest::paymentValues)).isEqualTo(PaymentIdentityOutcome.REQUESTED);
+
+        assertThat(sent).singleElement().satisfies(request -> assertThat((List<?>)request.get("agree")).singleElement()
+            .satisfies(term -> assertThat(((Map<?, ?>)term).get("n")).isEqualTo(3)));
+        assertThat(agreed).containsExactly("[필수] 결제 이용약관");
+    }
+
+
+    @Test
+    @DisplayName("결제 창에 비밀번호나 적지 않은 글자 칸이 있거나 요소가 맞지 않으면 저장한 값을 꺼내지 않는다")
+    void refusesPaymentWindowBeforeOpeningValues() {
+        var opened = new ArrayList<String>();
+        Supplier<Optional<SimpleAuthValues>> opening = () -> {
+            opened.add("opened");
+            return paymentValues();
+        };
+        elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "password", "생년월일", 0), button(2, "결제 요청"));
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), List.of(), agreed::addAll, opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
+        elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), button(2, "결제 요청"), input(3, "text", "인증번호", 0));
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), List.of(), agreed::addAll, opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
+        elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), input(2, "text", "이름", 0));
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), List.of(), agreed::addAll, opening)).isEqualTo(PaymentIdentityOutcome.INVALID);
+        elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), button(2, "결제 요청"));
+        String judged = String.valueOf(origin);
+        origin = origin + 1;
+        assertThat(screens.requestPayment(browser(OWNER), TAB, judged, SINCE, paymentRequest(), List.of(), agreed::addAll, opening)).as("결제 문서로 확인한 뒤 다른 문서로 바뀌었다")
+            .isEqualTo(PaymentIdentityOutcome.UNREADABLE);
+        url = "http://auth.example.com/simple";
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), List.of(), agreed::addAll, opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
+
+        assertThat(opened).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("결제 창에 보낸 뒤 실패하면 page_changed 를 비롯해 어느 code 여도 요청됐는지 모른다고 알리고, 값이 없으면 보내지 않는다")
+    void paymentFailureAfterSendingIsUnsure() {
+        elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), button(2, "결제 요청"));
+        var sends = new ArrayList<String>();
+        var code = new AtomicReference<String>();
+        service.handler = (action, request) -> {
+            if (action != BrowserLoginLink.Action.AUTH) {
+                return answer(action, request);
+            }
+            sends.add("sent");
+            throw new BrowserLoginLink.Refused(code.get());
+        };
+
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), List.of(), agreed::addAll, Optional::empty)).isEqualTo(PaymentIdentityOutcome.NO_IDENTITY);
+        assertThat(sends).isEmpty();
+        for (String refused : List.of("timeout", "page_changed", "invalid_login_request")) {
+            sends.clear();
+            code.set(refused);
+            assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), List.of(), agreed::addAll, SimpleAuthScreensTest::paymentValues)).as(refused)
+                .isEqualTo(PaymentIdentityOutcome.UNSURE);
+            assertThat(sends).as(refused).hasSize(1);
+        }
+    }
+
+
+    /** 사람이 「직접 할게요」 로 가져간다. */
+    private void takeOver() {
+        when(owners.human(OWNER)).thenReturn(true);
+        List.copyOf(watching).forEach(Runnable::run);
+    }
+
+
+    @Test
+    @DisplayName("화면을 읽는 동안 사람이 브라우저를 가져갔으면 저장한 값을 꺼내지 않고 결제 창에 아무것도 보내지 않는다")
+    void doesNotOpenValuesAfterHumanTookBrowser() {
+        elements = paymentElements();
+        var opened = new ArrayList<String>();
+        var sends = countSends(() -> {
+        });
+        var answering = service.handler;
+        service.handler = (action, request) -> {
+            takeOver();
+            return answering.apply(action, request);
+        };
+
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), List.of(), agreed::addAll, () -> {
+            opened.add("opened");
+            return paymentValues();
+        })).isEqualTo(PaymentIdentityOutcome.TAKEN);
+        assertThat(opened).isEmpty();
+        assertThat(sends).isEmpty();
+        assertThat(watching).as("끝나면 감시를 뺀다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("필수 약관이 있는 결제 창에서 사람이 가져갔으면 약관을 기록하지도 켜지도 않고, 기록하는 동안 가져가도 값을 꺼내지 않으며, 보낼 때는 약관과 멈춤 번호를 함께 보낸다")
+    void doesNotAgreeToTermsAfterHumanTookBrowser() {
+        elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), button(2, "결제 요청"), input(3, "checkbox", "[필수] 결제 이용약관", 0));
+        var requests = new ArrayList<Map<String, Object>>();
+        service.handler = (action, request) -> {
+            if (action != BrowserLoginLink.Action.AUTH) {
+                return answer(action, request);
+            }
+            requests.add(new HashMap<>(request));
+            return Map.of("submitted", true);
+        };
+        Supplier<Optional<SimpleAuthValues>> unopened = () -> {
+            throw new AssertionError("값을 꺼내지 않는다");
+        };
+
+        when(owners.human(OWNER)).thenReturn(true);
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), List.of("e4"), agreed::addAll, unopened))
+            .isEqualTo(PaymentIdentityOutcome.TAKEN);
+        assertThat(agreed).as("이미 가져갔으면 켜겠다고 기록하지 않는다").isEmpty();
+        when(owners.human(OWNER)).thenReturn(false);
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), List.of("e4"), names -> takeOver(), unopened))
+            .as("기록하는 동안 가져갔다").isEqualTo(PaymentIdentityOutcome.TAKEN);
+        assertThat(requests).isEmpty();
+
+        when(owners.human(OWNER)).thenReturn(false);
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), List.of("e4"), agreed::addAll, SimpleAuthScreensTest::paymentValues))
+            .isEqualTo(PaymentIdentityOutcome.REQUESTED);
+        assertThat(requests).singleElement().satisfies(request -> assertThat(request).containsKeys("agree", "actId"));
+        // 약관과 요청 단추로 이어지는 화면은 결제의 다음 단계라 비서가 옮긴 것으로 세지 않는다
+        verify(tabs, never()).led(any());
+        verify(tabs, never()).ledInto(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("값을 꺼낸 뒤 보내기 직전에 사람이 가져갔거나, 가져갔다 이미 돌려줬으면 보내지 않고 꺼낸 값을 지운다")
+    void doesNotSendWhenHumanTookBrowserBeforeSending() {
+        elements = paymentElements();
+        var sends = countSends(() -> {
+        });
+        for (Runnable taking : List.<Runnable>of(this::takeOver,
+            () -> when(tabs.screenSince(browser(OWNER))).thenReturn(Optional.of(SINCE.plusSeconds(5))))) {
+            when(owners.human(OWNER)).thenReturn(false);
+            when(tabs.screenSince(browser(OWNER))).thenReturn(Optional.of(SINCE));
+            byte[] phone = PHONE.getBytes(StandardCharsets.UTF_8);
+
+            assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), List.of(), agreed::addAll, () -> {
+                taking.run();
+                return Optional.of(new SimpleAuthValues(Map.of("phone", phone, "birth", "900101".getBytes(StandardCharsets.UTF_8))));
+            })).isEqualTo(PaymentIdentityOutcome.TAKEN);
+            assertThat(phone).containsOnly((byte)0);
+        }
+        assertThat(sends).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("보낸 뒤 사람이 가져가면 그 요청의 번호로 멈춤을 보내고, 서비스가 눌렀다고 답해도 요청됐는지 모르는 것으로 본다")
+    void stopsAndIsUnsureWhenHumanTakesBrowserWhileSending() {
+        elements = paymentElements();
+        var sends = countSends(this::takeOver);
+
+        assertThat(screens.requestPayment(browser(OWNER), TAB, String.valueOf(origin), SINCE, paymentRequest(), List.of(), agreed::addAll, SimpleAuthScreensTest::paymentValues))
+            .isEqualTo(PaymentIdentityOutcome.UNSURE);
+        assertThat(sends).singleElement().satisfies(actId -> verify(screenLink).stop(any(), eq(actId)));
+    }
+
+
+    private static List<LoginScreenDigest.Element> paymentElements() {
+        return List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), button(2, "결제 요청"));
+    }
+
+
+    /** 결제 창에 보낸 요청마다 그 번호를 모은다. 서비스는 눌렀다고 답한다. */
+    private List<String> countSends(Runnable whileSending) {
+        var sends = new ArrayList<String>();
+        service.handler = (action, request) -> {
+            if (action != BrowserLoginLink.Action.AUTH) {
+                return answer(action, request);
+            }
+            sends.add(String.valueOf(request.get("actId")));
+            whileSending.run();
+            return Map.of("submitted", true);
+        };
+        return sends;
     }
 }

@@ -131,6 +131,21 @@ test("사이트가 요청을 받지 않은 카드는 마쳤다고 하지 않고 
   assert.doesNotMatch(done.title + done.sub, /마쳤어요|휴대폰/);
 });
 
+test("저장만 하는 카드가 끝나면 간편인증을 마쳤다고 하지 않고 본인 정보를 저장했다고 한다", () => {
+  /** 인증을 요청하지 않은 카드가 인증을 마친 것처럼 보이면 깨진다. */
+  const state = safeSimpleAuthCardState({
+    ...FORM,
+    step: "DONE",
+    notice: "saved",
+    savesOnly: true,
+  });
+  assert.ok(state);
+  const done = simpleAuthDoneLine(state, "예매 사이트");
+  assert.match(done.title, /본인 정보를 저장했어요/);
+  assert.match(done.sub, /결제/);
+  assert.doesNotMatch(done.title + done.sub, /인증/);
+});
+
 test("칸 이름표가 비면 칸 종류의 이름을 쓰고, 끝난 안내와 오류 문구는 코드로 정한다", () => {
   /** 이름표 없는 칸이 빈 이름으로 그려지거나 저장 결과 안내가 틀리면 깨진다. */
   const state = safeSimpleAuthCardState(FORM);

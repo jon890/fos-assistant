@@ -31,6 +31,8 @@ type ToolRequest =
   | { type: "sync" }
   | { type: "dismiss"; tabId: string; id: number }
   | { type: "reply" | "leave"; tabId: string; id: number; accept: boolean };
+/** 창에 답을 전한 결과다. false 는 보내지 않은 것이고, unsure 는 보냈지만 끝을 보지 못해 답이 됐는지 모르는 것이다. */
+export type Settled = boolean | "unsure";
 type Notice = Selection &
   (
     | { type: "dialog"; dialog?: Dialog }
@@ -41,7 +43,7 @@ type ToolNotice =
   | { type: "moving"; tabId: string; moving: boolean }
   | { type: "waiting"; tabId: string; id?: number }
   | { type: "sending"; tabId: string; sending: boolean }
-  | { type: "dismissed" | "replied"; id: number; ok: boolean };
+  | { type: "dismissed" | "replied"; id: number; ok: Settled };
 
 /** 서버의 응답을 기다리는 이동으로 보는 상한이다. 화면 동작 한 단계의 상한과 같다. */
 const MOVING_MS = 10_000;
@@ -361,7 +363,7 @@ export class Dialogs {
   ) {
     const child = this.child;
     const type = kind === "alert" ? "dismissed" : "replied";
-    const reply = (ok: boolean) => {
+    const reply = (ok: Settled) => {
       if (child === this.child) this.send({ type, id, ok });
     };
     const page = this.pages.get(tabId);
@@ -375,7 +377,7 @@ export class Dialogs {
       return reply(false);
     void page.send("Page.handleJavaScriptDialog", { accept }).then(
       () => reply(true),
-      () => reply(false),
+      () => reply("unsure"),
     );
   }
 }
@@ -395,8 +397,8 @@ export interface OpenDialogs {
   watch(changed: () => void): () => void;
   /** alert 를 확인으로 닫는다. 시작 프로세스가 거절하면 false 다. */
   dismiss(tabId: string, dialog: Dialog): Promise<boolean>;
-  /** 비서가 고른 답을 confirm 이나 beforeunload 에 전한다. 시작 프로세스가 거절하면 false 다. */
-  reply(tabId: string, dialog: Dialog, accept: boolean): Promise<boolean>;
+  /** 비서가 고른 답을 confirm 이나 beforeunload 에 전한다. 시작 프로세스가 보내지 않고 거절하면 false 다. */
+  reply(tabId: string, dialog: Dialog, accept: boolean): Promise<Settled>;
 }
 
 /**
@@ -431,7 +433,7 @@ export function openDialogs(): OpenDialogs {
   const waits = new Map<string, number>();
   const sends = new Set<string>();
   const listeners = new Set<() => void>();
-  const waiting = new Map<number, (ok: boolean) => void>();
+  const waiting = new Map<number, (ok: Settled) => void>();
   const send = (m: ToolRequest) => {
     if (process.connected) process.send?.(m, () => {});
   };
@@ -458,7 +460,7 @@ export function openDialogs(): OpenDialogs {
     send({ type: "sync" });
   }
   const ask = (m: Exclude<ToolRequest, { type: "sync" }>) => {
-    const job = Promise.withResolvers<boolean>();
+    const job = Promise.withResolvers<Settled>();
     waiting.set(m.id, job.resolve);
     send(m);
     return job.promise;
@@ -473,7 +475,8 @@ export function openDialogs(): OpenDialogs {
       listeners.add(changed);
       return () => void listeners.delete(changed);
     },
-    dismiss: (tabId, { id }) => ask({ type: "dismiss", tabId, id }),
+    dismiss: async (tabId, { id }) =>
+      (await ask({ type: "dismiss", tabId, id })) === true,
     reply: (tabId, { id, kind }, accept) =>
       ask({
         type: kind === "beforeunload" ? "leave" : "reply",

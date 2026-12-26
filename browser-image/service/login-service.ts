@@ -247,8 +247,14 @@ export class LoginService {
   readonly windows: BrowserWindows;
   readonly watching = new Map<string, { tab: string; stop: () => void }>();
   readonly keeping = new Set<string>();
-  constructor(windows: BrowserWindows) {
+  private readonly taken: (actId: string) => boolean;
+  /** taken 은 그 번호의 조작에 멈춤(screen.stop)이 왔는지 답한다. */
+  constructor(
+    windows: BrowserWindows,
+    taken: (actId: string) => boolean = () => false,
+  ) {
     this.windows = windows;
+    this.taken = taken;
   }
 
   // 기존 창 변경 대기열 안에서만 연다. 대기와 중단 때문에 평문을 보관하지 않는다.
@@ -389,8 +395,13 @@ export class LoginService {
     const active = await w.session(tab.id, signal);
     check(active);
     return withSession(active, signal, async (session) => {
-      const page = new LoginPage(session, signal, r, this.keeping, () =>
-        active.drop(),
+      const page = new LoginPage(
+        session,
+        signal,
+        r,
+        this.keeping,
+        () => active.drop(),
+        () => r.actId !== undefined && this.taken(r.actId),
       );
       switch (op) {
         case "login.release": {

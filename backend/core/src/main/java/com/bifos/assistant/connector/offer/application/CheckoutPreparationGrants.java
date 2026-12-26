@@ -60,6 +60,12 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
 
 
     @Override
+    public boolean assigned(AgentExecution caller, String tab, Instant since) {
+        return choices.assigned(caller, tab, since);
+    }
+
+
+    @Override
     public void moving(AgentExecution caller, Bound bound) {
         choices.move(caller, bound, null);
     }

@@ -83,7 +83,7 @@ class DelegateToolContractTest {
         List<String> names = DelegateToolCalls.catalog(true, Duration.ZERO).tools().stream().map(tool -> (String)tool.get("name")).toList();
 
         assertThat(names).containsSequence("artifact_write", "agent_list", "agent_delegate", "agent_delegate_steps", "agent_status", "agent_stop",
-            "purchase_candidates");
+            "browser_payment_identity", "browser_dialog_answer", "purchase_candidates");
         assertThat(names).containsSequence("ask_user", "agent_ask_answer");
         assertThat(names).doesNotHaveDuplicates();
     }

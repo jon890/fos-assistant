@@ -13,6 +13,7 @@ import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
@@ -74,6 +75,9 @@ public class McpCallerResolver {
             throw reject(toolName, "인증 주체가 MCP 토큰이 아니다");
         }
         McpCallContext context = McpCallContext.verify(toolName, fosCtx, principal.tokenHash());
+        if (LoginJudgeExecutions.toolless(context.rootSessionId(), context.sessionId())) {
+            throw reject(toolName, "도구를 쓰지 않는 판단 실행이다");
+        }
         AgentExecution origin = topLevel
             ? parents.resolve(principal.profileName(), context.rootSessionId())
             : owners.resolve(principal.profileName(), context.rootSessionId(), context.sessionId());

@@ -12,6 +12,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
@@ -524,6 +526,27 @@ class BrowserLoginDriverTest {
 
         assertThat(driver.resumeWork(browser(OWNER), loginTab)).isTrue();
         assertThat(navigations).filteredOn(each -> each.startsWith("STUCK ")).containsExactly("STUCK " + workUrl);
+    }
+
+
+    @Test
+    @DisplayName("로그인 뒤 기억한 작업 주소로 돌리면 비서가 옮긴 화면으로 적고, 지금 주소를 새로 고치기만 하면 적지 않는다")
+    void marksOnlyReturnToOtherAddressAsLedMove() {
+        String workUrl = "https://shopping.naver.com/item/1";
+        BrowserTabControl tabs = runningTabs();
+        BrowserLoginDriver own = driver(tabs, loginHold, workPages);
+        own.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(2));
+
+        assertThat(own.reload(browser(OWNER), "STUCK")).isTrue();
+        verify(tabs, never()).led(any());
+
+        worked(workUrl);
+        onNavigate = url -> workUrl.equals(url) ? page(workUrl) : page(LOGIN, "username", "password");
+        LoginTab loginTab = own.open(browser(OWNER), "STUCK").orElseThrow();
+        verify(tabs, never()).led(any());
+        assertThat(own.resumeWork(browser(OWNER), loginTab)).isTrue();
+        verify(tabs).led(browser(OWNER));
+        verify(tabs).ledInto(browser(OWNER), "STUCK", Set.of());
     }
 
 

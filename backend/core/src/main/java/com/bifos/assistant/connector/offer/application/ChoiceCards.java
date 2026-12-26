@@ -36,6 +36,16 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 class ChoiceCards {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 구매 승인은 이미 받았으므로 결제 수단만 묻는다. */
+    private static final String ASK_METHOD = "ask_user 로 결제 수단만 묻는다. 구매와 금액은 이미 승인받았으므로 다시 묻지 않는다. ";
+    private static final String METHOD_CHOSEN = "결제 수단은 card 로 고른다. 화면에 그 수단이 없으면 다른 수단으로 바꾸지 말고 " + ASK_METHOD;
+    private static final String METHOD_LATER = "사람은 결제 수단을 결제 화면에서 정하기로 했다. 결제 화면에 나온 수단을 읽고 이번 요청이나 기억에서 사용자가 정한 수단이 있으면 그것을 고른다. "
+        + "없으면 사이트가 미리 골라 둔 수단을 쓰지 말고 " + ASK_METHOD + "submission 의 card 에는 실제로 고른 수단을 적는다. ";
+    private static final String PAY_APP = "간편결제 앱으로 결제하면 제출하기 전에 browser_payment_identity 를 인자 없이 불러 본인 정보를 준비한다. "
+        + "제출로 열린 결제 창이 휴대폰 번호나 생년월일을 물으면 그 도구에 칸과 요청 단추를 적어 부르고, 그 창의 필수 약관은 agree 에 함께 적는다. 다른 인증이 있으면 handoff=true 로 넘긴다. ";
+    /** 결제하려면 어차피 필요한 약관은 구매 승인에 들어 있다(사용자 결정 2026-12-24). 무엇이 필수인지는 모델이 화면을 보고 판단한다. */
+    private static final String TERMS = "이 주문을 결제하는 데 꼭 필요한 필수 약관은 묻지 않고 체크 칸을 켜고 이어 간다. 마케팅과 소식 받기, 혜택을 위한 제3자 제공 같은 선택 동의, "
+        + "새 가입, 구독, 자동 결제 등록, 금액이 늘어나는 동의는 켜지 않는다. 전체 동의에 그런 것이 섞여 있으면 필수 항목만 하나씩 켠다. 켠 약관 이름은 결과에 적어 사용자에게 알린다. ";
     private final TextCipher cipher;
     private final ApplicationEventPublisher events;
 
@@ -229,14 +239,21 @@ class ChoiceCards {
                     + "카드와 포인트마다 다른 할인과 합계는 도구 설명대로 combinations로 보낸다. 입력에 card가 있거나 pointsKrw가 0보다 크면 사람이 그 조합의 합계를 물은 것이니 그 카드와 포인트로 읽은 줄을 꼭 넣는다." : "");
         } else {
             data.put("intent", choice.intent()).put("orderTotalKrw", choice.price().orderTotalKrw()).put("chargeKrw", choice.price().chargeKrw());
-            choice.terms().cards().stream().filter(card -> card.id().equals(item.cardId())).findFirst().ifPresent(card -> data.put("card", card.label()));
+            var card = choice.terms().cards().stream().filter(method -> method.id().equals(item.cardId())).findFirst();
+            card.ifPresent(method -> data.put("card", method.label()));
             data.put("destination", choice.terms().destination());
             instruction = purchaseChosen(row, choice)
                 ? "사람이 마지막 선택을 마쳤다. 상품과 판매처, 옵션, 수량, 배송지, 카드와 포인트를 주문서와 비교한다. "
                     + "표기가 달라도 같은 주문이면 진행한다. 명백히 다른 상품이나 옵션이면 제출하지 말고 사람에게 다시 묻는다. "
                     + "submission의 quantity는 실제 주문 수량, options는 화면 표기, matchedOptions는 실제 확인한 옵션을 받은 options 이름에 대응시킨 목록이다. "
                     + "선택한 조건에 맞추고 포인트는 새 합계까지만 쓴다. 금액이 바뀌면 알린다. 주문 합계나 청구액이 고른 금액보다 오르면 서버가 제출하지 않고 사람에게 다시 묻는다. 그때는 다시 누르지 않고 답을 기다린다. "
-                    + "browser_page_act에 purchase=true와 방금 읽은 submission을 넣어 한 번만 누른다. "
+                    + (card.filter(LastChoice.Card::undecided).isPresent() ? METHOD_LATER : METHOD_CHOSEN)
+                    + (card.filter(method -> method.lastFour() != null).isPresent() ? "" : PAY_APP)
+                    + "결제 수단을 고르는 화면으로 넘어가는 단추는 이름이 결제하기여도 아직 제출이 아니므로 submission 없이 purchase=true, confirms_payment=false 로 누른다. "
+                    + "결제 수단이 아직 보이지 않는 화면의 결제하기는 금액이 보여도 그런 단추다. 누르면 바로 결제된다고 쓰여 있으면 제출이다. "
+                    + "결제 수단과 최종 금액이 정해진 화면에서 결제가 나가거나 결제 앱과 인증 화면을 여는 마지막 단추만 제출이다. 어느 쪽인지 분명하지 않으면 제출로 다룬다. "
+                    + "제출은 browser_page_act에 purchase=true, confirms_payment=true와 방금 읽은 submission을 넣어 한 번만 누른다. "
+                    + "제출 뒤 결제 비밀번호, 인증번호, 결제 앱 승인은 사람이 한다. " + TERMS
                     + "화면에서 인증 없는 즉시 결제로 판단할 때만 humanConfirms=false로 보낸다. 인증에서 확정하면 true, 모르면 생략한다. 일반 준비 동작으로는 결제를 제출하지 않는다."
                 : "사람이 마지막 선택을 마쳤다. 같은 주문서만 준비한다. 주문하거나 결제를 제출하지 않는다.";
         }

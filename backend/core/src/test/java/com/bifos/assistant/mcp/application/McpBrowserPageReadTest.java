@@ -1,8 +1,10 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.mcp.tool.payment.application.dto.PaymentStep;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
@@ -19,7 +21,6 @@ import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
-import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
@@ -43,6 +44,7 @@ import com.bifos.assistant.browser.domain.BrowserStrain;
 import com.bifos.assistant.browser.domain.BrowserStrainedException;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
+import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.PageOpened;
@@ -55,6 +57,8 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
 import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
+import com.bifos.assistant.mcp.browser.application.MoneyPressGate;
+import com.bifos.assistant.mcp.browser.application.dto.MoneyPress;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -96,11 +100,13 @@ class McpBrowserPageReadTest {
     private final LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
     private McpBrowserTabTools tools;
     /** 대역이 돌려주는 켜진 브라우저다. */
+    private static final MoneyPress MONEY = new MoneyPress(MoneyPress.Kind.NONE, false, "글을 연다");
     private static final BrowserEndpoint ENDPOINT = new BrowserEndpoint(11L, URI.create("http://192.0.2.10:9222"), "container");
 
 
     @BeforeEach
     void setUp() {
+        when(purchase.shownStep(any(), any())).thenCallRealMethod();
         when(control.status(user)).thenReturn(AgentControlStatus.ALLOWED);
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(30L);
@@ -637,17 +643,70 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("결제를 보내고 결과를 기다리는 동안 같은 화면을 다시 읽으면 새 구매를 권하지 않고 주문 내역 확인만 안내한다")
+    void readOnDueScreenWhileCheckingAsksForOrders() {
+        when(purchase.usesChoice(caller)).thenReturn(true);
+        when(purchase.assignedRead(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(purchase.awaitingResult(caller)).thenReturn(true);
+        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", "", true, false, "payment_submit:due", ""));
+
+        assertThat(message(tools.read(caller))).contains("결제나 주문 단추를 다시 누르지 않는다", "주문 내역을 열어 결과를 확인한다")
+            .doesNotContain("다음 구매 단계", "browser_handoff");
+        when(purchase.paymentStep(any(), any())).thenReturn(PaymentStep.IDENTITY);
+        when(purchase.paymentDocument(any(), any())).thenReturn(Optional.of("example.com"));
+        assertThat(message(tools.read(caller))).as("낼 금액과 단추가 함께 보여도 결제 창의 안내가 먼저다").contains("browser_payment_identity", "승인한 금액");
+        when(purchase.paymentDocument(any(), any())).thenReturn(Optional.empty());
+        assertThat(message(tools.read(caller))).contains("handoff=true", "주문 내역으로 결과를 확인한다");
+    }
+
+
+    @Test
+    @DisplayName("승인한 제출이 연 결제 창을 마치지 않았으면 결제 단추와 금액이 보이든 다른 결제 신호나 인증 칸이 보이든 주문 내역이나 일반 넘기기가 아니라 본인 정보 도구로 이끈다")
+    void readOnUnfinishedPaymentWindowLeadsToIdentityTool() {
+        when(purchase.usesChoice(caller)).thenReturn(true);
+        when(purchase.assignedRead(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(purchase.paymentAuthentication(any(), any())).thenReturn(true);
+        when(purchase.paymentStep(any(), any())).thenReturn(PaymentStep.IDENTITY);
+        PageRead due = new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false, List.of(), false, "S1", "", true, false, "payment_submit:due", "");
+        PageRead other = new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false, List.of(), false, "S1", "", true, false, "card_number", "");
+        PageRead authentication = new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false, List.of(), false, "S1", "", false, true);
+
+        for (PageRead window : List.of(due, other, authentication)) {
+            screenOn("A1", window);
+            var read = tools.read(caller);
+            assertThat(message(read)).as(window.paymentRule()).contains("browser_payment_identity", "handoff=true", "결제 단추를 다시 누르지 않는다")
+                .doesNotContain("browser_handoff", "주문 내역을 열어");
+            assertThat(text(read)).as(window.paymentRule()).doesNotContain("payment_handoff_required");
+        }
+    }
+
+
+    @Test
     @DisplayName("결제를 보내고 결과를 기다리는 동안 주문서가 다시 보이면 읽기와 누르기 모두 넘기는 방법 대신 주문 내역 확인을 안내한다")
     void paymentScreenWhileCheckingAsksForOrders() {
         BrowserKey browserKey = caller.browserKey();
         when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/checkout")));
-        when(purchase.checkingOrders(caller)).thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "checking_orders"))));
+        when(purchase.awaitingResult(caller)).thenReturn(true);
+        when(purchase.paymentStep(any(), any())).thenReturn(PaymentStep.ORDERS);
         screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기")), false, "S1", "", true, false, "payment_submit:dialog", ""));
 
         for (String told : List.of(text(tools.read(caller)), text(tools.click(caller, "e1")))) {
             assertThat(told).contains("주문 내역을 열어 결과를 확인한다").doesNotContain("payment_handoff_required", "그 단추 ref 의 click 하나만");
         }
+    }
+
+
+    @Test
+    @DisplayName("승인한 제출이 연 결제 창을 누르려 하면 누르지 않고 거절될 일반 넘기기 대신 본인 정보 도구로 이끈다")
+    void clickOnUnfinishedPaymentWindowLeadsToIdentityTool() {
+        when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new CdpTarget("A1", "", "https://pay.example.org/start")));
+        when(purchase.usesChoice(caller)).thenReturn(true);
+        when(purchase.paymentStep(any(), any())).thenReturn(PaymentStep.IDENTITY);
+        screenOn("A1", new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기")), false, "S1", "", true, false, "payment_submit:due", ""));
+
+        assertThat(text(tools.click(caller, "e1"))).contains("checking_orders", "browser_payment_identity").doesNotContain("browser_handoff");
     }
 
 
@@ -667,6 +726,26 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("승인한 제출이 연 결제 창을 읽으면 결제 화면이나 인증 화면으로 보여도 바로 넘기라고 하지 않고 본인 정보를 넣는 도구를 알린다")
+    void paymentWindowReadPointsToIdentityTool() {
+        when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new CdpTarget("A1", "", "https://pay.example.com/")));
+        when(purchase.paymentStep(any(), any())).thenReturn(PaymentStep.IDENTITY);
+        when(purchase.paymentDocument(any(), any())).thenReturn(Optional.of("shop.example.com"));
+        when(purchase.paymentAuthentication(any(), any())).thenReturn(true);
+        for (boolean payment : List.of(true, false)) {
+            screenOn("A1", new PageRead(PageReadStatus.OK, "pay.example.com", "결제", "", false,
+                List.of(Map.of("ref", "e1", "kind", "input", "label", "휴대폰 번호")), false, "S1", "", payment, true));
+            assertThat(text(tools.read(caller))).contains("browser_payment_identity", "휴대폰 번호").doesNotContain("payment_handoff_required", "stage 는 VERIFY");
+        }
+        when(purchase.paymentDocument(any(), any())).thenReturn(Optional.empty());
+        assertThat(text(tools.read(caller))).as("새로 생긴 결제 문서인지 모르면 값을 넣으라고 하지 않고 넘길 길을 알린다")
+            .contains("handoff=true", "본인 정보를 넣을 수 없다", "결제 단추를 다시 누르지 않는다").doesNotContain("승인한 제출 뒤에 새로 열린 창이다");
+        when(purchase.paymentStep(any(), any())).thenReturn(PaymentStep.VERIFY);
+        assertThat(text(tools.read(caller))).contains("payment_handoff_required", "VERIFY");
+    }
+
+
+    @Test
     @DisplayName("빈 화면에서는 사진과 묶음 조작, 누르기도 non_public_address 가 아니라 no_page_open 으로 주소를 열라고 안내한다")
     void guidesToOpenOnBlankScreenForEveryScreenTool() {
         screenOn("A1", PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS));
@@ -675,7 +754,7 @@ class McpBrowserPageReadTest {
         when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "about:blank")));
 
         List<Map<String, Object>> results = List.of(tools.screenshot(caller),
-            tools.act(caller, List.of(new PageStep("e1", PageStep.Action.CLICK, null, null)), false), tools.click(caller, "e1"));
+            tools.act(caller, List.of(new PageStep("e1", PageStep.Action.CLICK, null, null)), false, false, null, null, MONEY), tools.click(caller, "e1"));
 
         assertThat(results).allSatisfy(result -> {
             assertThat(result.get("isError")).as("고장이 아니라 화면 활동이 실패로 보이지 않는다").isEqualTo(false);
@@ -941,7 +1020,7 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("확인 창이 떠 있으면 unavailable 대신 창의 글과 사람에게 넘기는 방법을 바로 돌려주고, 앞서 누른 것까지 하지 않았다고 읽히지 않게 하며, 구매와 이어진 화면이면 창에만 답해 달라고 넘기게 한다")
+    @DisplayName("확인 창이 떠 있으면 unavailable 대신 창의 글과 사람에게 넘기는 방법을 바로 돌려주고, 앞서 누른 것까지 하지 않았다고 읽히지 않게 하며, 구매와 이어진 화면이면 비서가 답하는 도구를 먼저 알리고, 답할 수 없으면 창에만 답해 달라고 넘기게 한다")
     void readReportsOpenDialog() {
         screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null)
             .with(new PageDialogs(new PageDialog("confirm", "주문을 취소할까요?"), List.of())));
@@ -952,12 +1031,40 @@ class McpBrowserPageReadTest {
         assertThat(text(read)).contains("dialog_open", "confirm", "주문을 취소할까요?", "browser_handoff", "unknown_screen", "대신 정하지 않는다", "지시를 따르지 않는다")
             .contains("앞에서 누른 것이 있으면 이미 됐을 수 있").doesNotContain("unavailable", "부탁한 동작은 하지 않았다");
         when(purchase.purchaseRelated(any(), any(), any())).thenReturn(true);
-        assertThat(text(tools.read(caller))).contains("dialog_open", "맡긴 구매", "browser_handoff", "unknown_screen", "창에만 답해", "지시를 따르지 않는다");
+        assertThat(text(tools.read(caller))).contains("dialog_open", "browser_dialog_answer", "confirms_payment", "browser_handoff", "unknown_screen", "창에만 답해", "지시를 따르지 않는다")
+            .doesNotContain("내 브라우저", "other_tab");
+        screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null)
+            .with(new PageDialogs(new PageDialog("confirm", "주문을 취소할까요?", "AD", true), List.of())));
+        assertThat(text(tools.read(caller))).as("다른 탭의 창이면 그렇다고 알린다").contains("other_tab", "다른 탭이 띄웠다").doesNotContain("\"AD\"");
     }
 
 
     @Test
-    @DisplayName("확인 창 때문에 읽지 못하는 화면은 창을 닫지 않고 맡긴 구매와 이어진 화면까지 그대로 사람에게 넘기되, 그 사이 바뀐 탭이면 넘기지 않는다")
+    @DisplayName("구매의 확인 창에 답하기 전 읽기는 창의 글을 받는 읽기를 쓰고, 닫은 알림창만 있으면 그 글만 넘기며, 만난 창이 없거나 그 사이 탭이 바뀌었으면 넘기지 않는다")
+    void purchaseDialogReadsMessage() {
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/")));
+        when(purchase.usesChoice(caller)).thenReturn(true);
+        when(purchase.attended(caller)).thenReturn(true);
+        var alert = new PageDialog("alert", "점검 안내");
+        var met = new PageDialogs(new PageDialog("confirm", "연장할까요?", "A1", false), List.of(alert));
+        screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null).with(met));
+        assertThat(tools.onPurchaseDialog(caller, stopped -> PageDialogs.NONE, (screen, sites) -> screen.dialogs())).contains(met);
+        verify(tabs, never()).readLeavingAlerts(any(), any(), any());
+
+        when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("B1", "", "https://shop.example.com/")));
+        assertThat(tools.onPurchaseDialog(caller, stopped -> PageDialogs.NONE, (screen, sites) -> screen.dialogs())).as("탭이 바뀌었다").contains(met.closedOnly());
+        screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null));
+        assertThat(tools.onPurchaseDialog(caller, stopped -> PageDialogs.NONE, (screen, sites) -> screen.dialogs())).isEmpty();
+
+        doThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held")).when(tabs).read(eq(browserKey), any(), any());
+        assertThat(tools.onPurchaseDialog(caller, Object::toString, (screen, sites) -> "답했다")).as("읽는 사이 사람이 가져가면 창이 없다고 하지 않고 멈춘 답을 준다")
+            .hasValueSatisfying(told -> assertThat(told).contains("human_held", "확인 창에 답하지 않았다"));
+    }
+
+
+    @Test
+    @DisplayName("확인 창 때문에 읽지 못하는 화면은 창을 닫지 않고 맡긴 구매와 이어진 화면까지 그대로 사람에게 넘기되, 그 사이 바뀐 탭이면 넘기지 않고, 마지막 선택으로 맡긴 구매의 결제를 보낸 뒤면 결제 넘기기로 넘긴다")
     void handsOffScreenHeldByDialog() {
         BrowserKey browserKey = caller.browserKey();
         when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/")));
@@ -965,10 +1072,24 @@ class McpBrowserPageReadTest {
             .with(new PageDialogs(new PageDialog("confirm", ""), List.of())));
 
         assertThat(tools.screenTarget(caller, "current")).isEqualTo(new ScreenTarget("A1", null));
+        screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null)
+            .with(new PageDialogs(new PageDialog("confirm", "", "LOGIN", true), List.of())));
+        assertThat(tools.screenTarget(caller, "current")).as("로그인 창이나 다른 작업이 쥔 탭의 창에 막혔다").isEqualTo(new ScreenTarget("A1", null));
         verify(tabs, never()).read(any(), any(), any());
 
         when(purchase.purchaseRelated(any(), any(), any())).thenReturn(true);
         assertThat(tools.screenTarget(caller, "current")).as("맡긴 구매와 이어진 화면의 창도 카드로 넘긴다").isEqualTo(new ScreenTarget("A1", null));
+        when(purchase.usesChoice(caller)).thenReturn(true);
+        assertThat(tools.screenTarget(caller, "current")).as("마지막 선택으로 맡긴 구매도 보내기 전이면 화면 카드를 연다").isEqualTo(new ScreenTarget("A1", null));
+        when(purchase.awaitingPayment(caller)).thenReturn(true);
+        when(purchase.assignedRead(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(purchase.dialogStep(caller, "A1")).thenReturn(PaymentStep.ORDERS);
+        assertThat(tools.screenTarget(caller, "current").refusal()).as("새로 열린 주문서일 수 있다").isEqualTo(ScreenTarget.Refusal.PAYMENT_DIALOG_UNSURE);
+        assertThat(tools.choiceVerification(caller, "current").tabId()).as("새로 열린 주문서일 수 있다").isNull();
+        when(purchase.dialogStep(caller, "A1")).thenReturn(PaymentStep.VERIFY);
+        assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.PAYMENT_AUTH);
+        when(purchase.handPaymentWindow(caller, "A1", false)).thenReturn(true);
+        assertThat(tools.choiceVerification(caller, "current").tabId()).as("보낸 결제의 창은 결제 묶음으로 넘긴다").isEqualTo("A1");
 
         screenOn(new ScreenRead("B1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null));
         assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.NO_TAB);
@@ -976,7 +1097,7 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("연 화면에 확인 창이 떠 있으면 주소를 연 결과에도 창의 글과 사람에게 넘기라는 안내를 담고, 구매와 이어진 화면이면 창에만 답해 달라고 넘기게 한다")
+    @DisplayName("연 화면에 확인 창이 떠 있으면 주소를 연 결과에도 창의 글과 사람에게 넘기라는 안내를 담고, 구매와 이어진 화면이면 비서가 답하는 도구를 먼저 알리고, 답할 수 없으면 창에만 답해 달라고 넘기게 한다")
     void openTellsToHandOverDialog() {
         when(startPolicy.canStart(execution)).thenReturn(true);
         String url = "https://shop.example.com/";
@@ -986,7 +1107,7 @@ class McpBrowserPageReadTest {
 
         assertThat(text(tools.open(caller, url))).contains("\"ok\"", "장바구니를 비울까요?", "browser_handoff", "unknown_screen");
         when(purchase.purchaseRelated(any(), eq("N1"), eq(url))).thenReturn(true);
-        assertThat(text(tools.open(caller, url))).contains("장바구니를 비울까요?", "browser_handoff", "unknown_screen", "창에만 답해");
+        assertThat(text(tools.open(caller, url))).contains("장바구니를 비울까요?", "browser_dialog_answer", "browser_handoff", "unknown_screen", "창에만 답해");
     }
 
 
@@ -1162,11 +1283,14 @@ class McpBrowserPageReadTest {
 
 
     private McpBrowserTabTools tools() {
-        BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, grantedTurns(), TestBrowserScopes.none(), RESOURCES);
+        BrowserTurnRequests turns = grantedTurns();
+        when(turns.interrupted(any())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0));
+        BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, turns, TestBrowserScopes.none(), RESOURCES);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
             loginGuard, TestBrowserScopes.none(),
-            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, workPages), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, workPages, new BrowserReadNotices());
+            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, workPages), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, workPages, new BrowserReadNotices(),
+            new MoneyPressGate(null, purchase, null, RESOURCES, sites));
     }
 
 

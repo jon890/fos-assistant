@@ -109,6 +109,11 @@ public class McpPaymentTools {
         if (unattended(caller)) {
             return refused(UNATTENDED);
         }
+        // 읽기만 하는 일의 거절은 구매 방식을 보기 전에 한다. 뒤에 두면 구매를 이어 가라는 안내가 나간다
+        Optional<Map<String, Object>> readOnly = browser.screenHandoffScope(caller);
+        if (readOnly.isPresent()) {
+            return readOnly.get();
+        }
         if (stage == PaymentHandoffs.Stage.VERIFY) {
             // 보낸 결제 뒤의 인증은 그 결제 묶음의 인증 넘기기로 넘긴다
             var verified = browser.choiceVerification(caller, tab);
@@ -117,6 +122,17 @@ public class McpPaymentTools {
             }
             return verified.opened() ? McpToolService.success(CHOICE_VERIFY_HANDED + checkPhone(unconfirmed(caller, verified.tabId())))
                 : refused(verified.refusal());
+        }
+        if (browser.usesChoice(caller)) {
+            var shown = browser.screenTarget(caller, tab);
+            if (shown.stopped() != null) {
+                return shown.stopped();
+            }
+            // 결제를 보낸 뒤의 화면은 그 단계의 할 일을 알린다. 보내기 전이면 아래에서 주문서를 넘기는 방법을 알린다
+            var next = browser.afterSubmitNext(shown.refusal());
+            if (next.isPresent()) {
+                return refused(next.get());
+            }
         }
         var sheet = browser.paymentTab(caller);
         return sheet.stopped() != null ? sheet.stopped() : refused(sheet.refusal());
@@ -148,7 +164,8 @@ public class McpPaymentTools {
                 case NO_TAB -> "지금 화면을 확인하지 못해 넘기지 않았다. browser_page_read 로 화면을 다시 읽고 tab 을 current 로 다시 부른다.";
                 case PAYMENT_HELD -> "결제 화면을 이미 사람에게 넘겼다. 다른 종류로 다시 넘기지 않는다. 사람이 결제 화면을 마칠 때까지 기다린다.";
                 case PAYMENT_SCREEN -> "지금 화면은 결제 화면이라 이 도구로 넘기지 않는다. " + browser.paymentNext(caller) + NOT_PAYMENT_SCREEN;
-                case PAYMENT_AUTH -> "지금 화면은 맡긴 구매의 결제 인증 화면이다. type 을 payment 로, stage 를 VERIFY 로 주어 다시 부른다.";
+                case PAYMENT_AUTH -> "지금 화면은 맡긴 구매의 결제 인증이나 진행 중인 결제 화면이다. type 을 payment 로, stage 를 VERIFY 로 주어 다시 부른다.";
+                case PAYMENT_WINDOW, PAYMENT_CHECKING, PAYMENT_SHEET, PAYMENT_DIALOG_UNSURE -> browser.afterSubmitNext(target.refusal()).orElse("");
                 case OTHER_TURN -> "다른 일이 브라우저를 쓰는 차례라 넘기지 않았다. browser_turn_wait 로 차례를 기다린 뒤 다시 부른다.";
             });
         }

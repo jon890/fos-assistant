@@ -14,7 +14,9 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
+import com.bifos.assistant.mcp.tool.payment.application.McpPaymentIdentityTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
+import com.bifos.assistant.mcp.tool.payment.application.McpPurchaseDialogTool;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,9 +46,11 @@ public class McpToolCatalog {
     static final Map<String, String> ENGLISH_LEADS = Map.ofEntries(
         Map.entry("service_connect", "Start connecting a service by showing a connect or login card."),
         Map.entry("browser_login_needed", "Report a login screen so the server can log in or ask the user."),
+        Map.entry("browser_payment_identity", "Fill the buyer's phone and birth date in an approved payment window."),
+        Map.entry("browser_dialog_answer", "Answer the browser dialog blocking an order (message, accept, confirms_payment)."),
         Map.entry("browser_simple_auth_request", "Request a simple auth card for an identity check screen in the browser."),
         Map.entry("browser_turn_wait", "Wait for the browser turn when a browser tool was blocked by another task."),
-        Map.entry(PurchaseCandidates.OFFER, "Present purchase candidates and options for the user to choose."),
+        Map.entry(PurchaseCandidates.OFFER, "Open the last choice card where the user picks and approves a purchase."),
         Map.entry(PurchaseCandidates.REPORT, "Report purchase preview conditions before the user commits."),
         Map.entry(McpPaymentTools.HANDOFF, McpPaymentTools.HANDOFF_LEAD),
         Map.entry(McpPaymentTools.REPORT, McpPaymentTools.REPORT_LEAD));
@@ -105,7 +109,9 @@ public class McpToolCatalog {
 
     /** 아직 등록부로 옮기지 않은 도구다. 등록부의 도구가 사이에 들어가는 곳에서 묶음을 나눈다. */
     private List<KeptBlock> declarations() {
-        return List.of(new KeptBlock(35, keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of())),
+        return List.of(new KeptBlock(35, joined(
+            keptHere(AgentExecution.LAST_CHOICE_INTAKE ? List.of(McpPaymentIdentityTool.definition(), McpPurchaseDialogTool.definition()) : List.of()),
+            keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of()))),
             new KeptBlock(110, List.of(McpAskTool.declaration())),
             new KeptBlock(112, keptHere(List.of(McpPaymentTools.handoffDefinition(), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE)))),
             new KeptBlock(190, List.of(approvalResume.declaration())),
@@ -174,7 +180,7 @@ public class McpToolCatalog {
                 Map.entry("priceKrw", number), Map.entry("available", flag), Map.entry("imageUrl", text), Map.entry("compareUrl", text),
                 Map.entry("shippingKrw", number), Map.entry("noShipping", flag), Map.entry("arrival", text), Map.entry("lastPriceKrw", number), Map.entry("lastPaidAt", text),
                 Map.entry("options", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", option))));
-        var card = Map.of("type", "object", "additionalProperties", false, "required", List.of("issuer", "lastFour"),
+        var card = Map.of("type", "object", "additionalProperties", false, "required", List.of("issuer"),
             "properties", Map.of("issuer", Map.of("type", "string", "pattern", "^[가-힣A-Za-z .&-]{1,40}$"), "lastFour", Map.of("type", "string", "pattern", "^[0-9]{4}$")));
         var recommendation = Map.of("type", "object", "additionalProperties", false, "required", List.of("candidateId", "optionIds", "reason"),
             "properties", Map.of("candidateId", text, "optionIds", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", text),
@@ -194,12 +200,14 @@ public class McpToolCatalog {
         var consent = Map.of("type", "object", "additionalProperties", false, "required", List.of("state"), "properties", Map.of("consentId", text, "coupon", line,
             "state", Map.of("type", "string", "enum", List.of("TRYING", "RECEIVED", "NOT_RECEIVED", "ALREADY"))));
         return List.of(
-            Map.of("name", PurchaseCandidates.OFFER, "description", "사람이 직접 고를 구매 후보와 옵션을 제시한다. 이 도구는 주문하지 않는다. "
+            Map.of("name", PurchaseCandidates.OFFER, "description", "마지막 선택 카드를 띄워 사람이 구매 후보와 옵션을 직접 고르고 결제를 승인하게 한다. 이 도구는 주문하지 않는다. "
+                + "맡은 구매와 예매의 승인은 이 카드로만 받는다. ask_user 나 대화의 답은 결제 승인이 아니다. purchase_preview_report 에 넣을 offerId 와 lookupId 는 이 카드에서 사람이 고른 뒤 온다. "
                 + "후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않는다. 구매하기처럼 주문서로 가거나 주문을 넣는 단추와 링크를 누르지 않고(같은 화면에서 옵션 창만 여는 것이 확인된 단추는 제외한다), 후보에 넣을 값은 상품 화면에서 읽는다. 거기서 읽지 못한 값은 비운다. "
                 + "구매 범위가 LOOKUP(조회와 비교)이면 부르지 않고 비교 결과만 알린다. "
                 + "후보가 하나이거나 직접 링크여도, 고르기를 맡겼어도 부른다. 비서가 후보를 확정하지 않는다. "
-                + "예매는 좌석이나 자리를 잡기 전에 부른다. 사이트에서 빈자리만 보고 회차를 후보로, 좌석과 표 종류를 옵션으로, 인원을 quantity 로 넣는다. 고른 뒤에 자리를 잡는다. "
+                + "예매는 좌석이나 자리를 잡기 전에 부른다. 사이트에서 빈자리만 보고 작품과 장소, 회차를 후보로, 좌석과 표 종류를 옵션으로, 인원을 quantity 로 넣는다. 고른 뒤에 자리를 잡는다. "
                 + "두 명 이상이면 함께 앉을 자리를 좌석 옵션 값 하나로 묶는다(예: C4·C5). 좌석을 고르는 예매에서는 좌석 옵션을 빼지 않는다. "
+                + "사용자가 회차와 좌석을 이미 정했으면 그 후보 하나와 그 옵션만 넣고, priceKrw 는 한 사람 값이다. "
                 + "후보마다 상품 사진, 판매처, 상품 값, 배송비, 비교 링크와 아는 지난 구매가를 넣는다. 상품 url 과 compareUrl 에는 화면이나 도구에서 읽었거나 사용자가 준 주소만 넣고 지어내지 않는다. 사용자가 준 상품 링크는 화면이 주소를 주지 않아도(url_withheld) 받은 그대로 넣는다. 두 주소 가운데 비워도 되는 것은 compareUrl 뿐이다. 상품 url 을 읽지도 받지도 못한 상품은 candidates 에서 빼고 comparisons 에만 넣어 excludedReason 에 주소를 읽지 못했다고 적는다. 주소가 있는 상품이 하나도 없으면 이 도구를 부르지 않고 비교 결과와 까닭을 글로 알린다. 바로 살 수 없는 판매처는 available=false 로 넣는다. "
                 + "영화 예매나 모바일 이용권처럼 배송이 없는 상품이면 noShipping=true 로 넣고 shippingKrw 를 비운다. 무료배송이면 shippingKrw 에 0 을 넣는다. 배송이 있는데 배송비를 읽지 못했거나 배송이 있는지 모르면 두 칸을 모두 비운다. "
                 + "priceKrw 와 extraKrw 는 한 개나 한 명의 금액이다. 카드가 수량을 곱하므로 quantity 를 곱하지 않는다. 화면에 여러 명의 합계만 보이면 한 명 값으로 나눠 넣는다. 예: 2명 60,000원이면 priceKrw 는 30000, quantity 는 2, expectedTotalKrw 는 60000 이다. "
@@ -222,13 +230,15 @@ public class McpToolCatalog {
                     "properties", Map.of("candidates", Map.of("type", "array", "maxItems", CANDIDATES_MAX, "items", candidate),
                         "quantity", number, "budgetKrw", number, "recommendation", recommendation, "differentOrder", flag,
                         "comparisons", Map.of("type", "array", "minItems", 1, "maxItems", CANDIDATES_MAX, "items", comparison)))),
-            Map.of("name", PurchaseCandidates.REPORT, "description", "결제 없이 읽은 조건을 보고한다. 등록 카드는 발급사(issuer)와 끝 네 자리(lastFour)만 보낸다. issuer 에는 상품 이름이 아니라 발급사 이름을 적고 글자, 공백, `.`, `&`, `-` 만 40자까지 쓴다. rewards, combinations, preferred 의 카드도 cards 와 똑같이 적는다. "
+            Map.of("name", PurchaseCandidates.REPORT, "description", "결제 없이 읽은 조건을 보고한다. 등록 카드는 발급사(issuer)와 끝 네 자리(lastFour)만 보낸다. 토스페이 같은 간편결제는 issuer 에 이름만 적고 lastFour 를 뺀다. issuer 에는 상품 이름이 아니라 발급사 이름을 적고 글자, 공백, `.`, `&`, `-` 만 40자까지 쓴다. rewards, combinations, preferred 의 카드도 cards 와 똑같이 적는다. "
                 + "받은 offerId, revision, lookupId 를 그대로 넣고 그 구성의 배송비, 할인, 기본 배송지 이름, 포인트 잔액과 사용 가능액, 등록 카드를 읽는다. "
                 + "실제 주문 수량은 quantity, 확인한 옵션은 받은 options 이름에 대응시킨 목록으로 options 에 보고한다. 선택과 일치할 때만 ready=true 로 보고한다. 옵션 없는 상품이면 빈 배열이다. "
                 + "주문서 화면을 실제로 열어 이 조건을 읽었으면 orderSheet=true, 상품 화면이나 장바구니, 결제수단 관리 화면에서만 읽었으면 false 다. "
                 + "할인 전 실제 상품 합계(orderSubtotalKrw), 배송비(shippingKrw), 그 합계에 적용되는 할인(discountKrw), 포인트 차감 전 실제 주문 합계(orderTotalKrw)를 각각 읽는다. "
                 + "이미 할인된 후보 가격에서 주문서 할인을 다시 빼지 않는다. 네 값을 모두 읽고 합계가 맞아야 ready=true 로 보고한다. "
-                + "noShipping=true 로 보고한 후보면 shippingKrw 에 0 을 넣는다. 주문서에 배송비가 붙어 있으면 그 금액을 그대로 넣는다. "
+                + "noShipping=true 로 보고한 후보면 shippingKrw 에 0 을 넣고 destination 을 비운다. 주문서에 배송비가 붙어 있으면 그 금액을 그대로 넣는다. "
+                + "결제 수단이 결제하기를 누른 뒤에만 보여 미리 읽을 수 없으면 paymentMethodsLater=true 로 보낸다. 카드에 결제 화면에서 고르는 선택지가 생긴다. "
+                + "이때 이번 요청이나 기억에서 사용자가 정한 결제 수단이 있으면 화면에서 보지 못했어도 cards 와 preferred 에 넣는다. 결제 수단을 모른다는 이유만으로 ready=false 로 보고하지 않는다. "
                 + "조건을 미리 읽는 화면 조작은 purchase 없이 부른다. 마지막 선택 승인 뒤 지금 화면에 purchase_available 이 참일 때만 purchase 를 쓴다. "
                 + "주문서를 미리 열면 주문이 확정될 수 있는 사이트는 상품 화면과 결제수단 관리 화면에서 읽는다. "
                 + "누르는 것만으로 주문이 확정될 수 있거나(원클릭 구매, 저장한 결제수단으로 바로 주문) 그런지 구분할 수 없는 단추와 링크는 누르지 않는다. 주문서로 가거나 주문을 넣을 수 있는 링크는 free_click 이 아니면 누르지 않는다. 이때도 상품 화면과 결제수단 관리 화면에서 읽는다. 같은 화면에서 사람이 고른 옵션과 수량을 맞추기만 하는 단추와 링크에는 이 제한이 걸리지 않는다. free_click 이 아니어도 purchase 없이 browser_page_act 로 누른다. "
@@ -243,7 +253,7 @@ public class McpToolCatalog {
                         Map.entry("discountKrw", number), Map.entry("orderSubtotalKrw", number), Map.entry("orderTotalKrw", number), Map.entry("destination", text),
                         Map.entry("quantity", number), Map.entry("options", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", Map.of("type", "string", "maxLength", 401))),
                         Map.entry("pointsSupported", flag), Map.entry("balanceKrw", number),
-                        Map.entry("usableKrw", number), Map.entry("cardsSupported", flag),
+                        Map.entry("usableKrw", number), Map.entry("cardsSupported", flag), Map.entry("paymentMethodsLater", flag),
                         Map.entry("cards", Map.of("type", "array", "maxItems", CARDS_MAX, "items", card)),
                         Map.entry("rewards", Map.of("type", "array", "maxItems", REWARDS_MAX, "items", reward)),
                         Map.entry("combinations", Map.of("type", "array", "maxItems", COMBINATIONS_MAX, "items", combination)), Map.entry("preferred", preferred), Map.entry("consent", consent),
@@ -269,11 +279,13 @@ public class McpToolCatalog {
         ((Map<?, ?>)schema.get("properties")).forEach((key, value) -> properties.put(key.toString(), value));
         properties.put("submission", Map.of("type", "object", "additionalProperties", false, "properties", order,
             "required", List.of("offerId", "revision", "product", "store", "options", "matchedOptions", "quantity", "pointsKrw", "orderTotalKrw", "chargeKrw")));
+        properties.put(McpBrowserTabTools.CONFIRMS_PAYMENT, Map.of("type", "boolean", "description", "purchase=true 거나 결제를 보낸 뒤 결과를 기다리는 동안의 누르기에 늘 적는다. " + McpBrowserTabTools.CONFIRMS_RULE));
         schema.put("properties", properties);
         var next = new LinkedHashMap<>(tool);
         next.put("inputSchema", schema);
         next.put("description", tool.get("description") + " "
-            + "맡긴 구매의 제출은 purchase=true와 클릭 하나, 방금 읽은 submission으로만 한다. "
+            + "purchase=true 면 confirms_payment 를 늘 적는다. 맡긴 구매의 제출은 purchase=true, confirms_payment=true와 클릭 하나, 방금 읽은 submission으로만 한다. "
+            + "제출한 뒤 뜬 창이 결제 실패나 지연, 재시도를 알리면 단추 이름이 확인이어도 누르지 않고 주문 내역을 확인한다. "
             + "마지막 선택과 주문서를 비교하고 명백히 다른 상품이나 옵션이면 제출하지 말고 사람에게 다시 묻는다. 상품명은 product, 카드 표시는 card다. "
             + "quantity는 실제 주문 수량, options는 화면에서 확인한 표기, matchedOptions는 확인한 실제 옵션을 받은 options 이름에 대응시킨 목록으로 보낸다. "
             + "화면에서 인증 없는 즉시 결제로 판단할 때만 humanConfirms=false로 보낸다. 인증에서 확정하면 true, 모르면 생략한다. 인증 화면을 직접 조작하지 않는다.");

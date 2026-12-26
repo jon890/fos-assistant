@@ -255,6 +255,9 @@ public class SimpleAuths {
                 if (entry.step != Step.FORM) {
                     return state(entry);
                 }
+                if (plan.savesOnly()) {
+                    return saveOnly(entry, values);
+                }
                 entry.originExecutionId = originExecutionId;
                 entry.child = executionId != null;
                 return request(key, entry, stuckTab, values, executionId);
@@ -295,6 +298,21 @@ public class SimpleAuths {
             log.warn("saved identity auto request failed kind={}", ex.getClass().getSimpleName());
             return SimpleAuthAuto.NOT_SENT;
         }
+    }
+
+
+    /** 결제 창에 넣을 값을 화면에 넣지 않고 본인 정보 한 벌에 저장만 한다. 저장하지 못하면 카드를 닫지 않고 오류로 알린다. */
+    private SimpleAuthCardState saveOnly(Entry entry, SimpleAuthValues given) {
+        SimpleAuthValues digits = PaymentIdentityValues.checked(given)
+            .orElseThrow(() -> new ApiException(ErrorCode.VALIDATION_FAILED, "the phone or birth is not valid"));
+        SaveOutcome outcome = identities.save(entry.userId, entry.site, digits, Set.of(), clock.instant());
+        // 이미 같은 값이 저장돼 있어도 결제 창에 넣을 수 있다
+        if (!outcome.stored() && outcome != SaveOutcome.UNCHANGED) {
+            throw new ApiException(ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE, "the identity could not be saved");
+        }
+        entry.step = Step.DONE;
+        entry.notice = outcome.notice().orElse(null);
+        return state(entry);
     }
 
 
@@ -921,6 +939,7 @@ public class SimpleAuths {
                 entry.notice);
         }
         return new SimpleAuthCardState(entry.site, LoginSites.name(entry.site), entry.step, List.of(), List.of(), entry.app, entry.usedSaved, false, entry.notice,
+            entry.plan.savesOnly() ? true : null,
             entry.step == Step.SCREEN ? entry.stuckTab : null);
     }
 

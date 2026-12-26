@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.domain.BrowserNavigationException;
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.application.dto.DialogAnswer;
 import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
@@ -18,10 +19,12 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.domain.CrashedTabException;
+import com.bifos.assistant.browser.domain.LedActs;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
+import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
@@ -32,8 +35,11 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -55,6 +61,8 @@ import tools.jackson.databind.JsonNode;
 @Service
 @RequiredArgsConstructor
 public class BrowserTabControl {
+    /** 확인 창에 답을 보내기 전에 끝난 것이 확실한 원인 code 다. 이 밖의 실패는 답했는지 모른다. */
+    private static final Set<String> DIALOG_NOT_SENT = Set.of("page_changed", "unknown_operation");
 
     /** 연 탭을 따라 올라가는 깊이의 상한이다. */
     static final int MAX_LOGIN_OPENER_DEPTH = 5;
@@ -72,6 +80,23 @@ public class BrowserTabControl {
     private final BrowserCurrentScreen screens;
     private final UserBrowserRevival revival;
     private final BrowserScreenLink service;
+    /** 브라우저 번호마다 비서가 화면을 다른 곳으로 옮긴 횟수다. */
+    private final Map<Long, LedMoves> ledMoves = new ConcurrentHashMap<>();
+
+    /** 화면을 옮기기 전에 거절한 답이다. 떠나려던 문서가 그대로 남는다. */
+    private static final Set<String> NOT_MOVED = Set.of("blocked_site", "owned_site");
+
+
+    /** 시작한 이동의 수와 그 가운데 아직 끝나지 않은 수, 탭마다 화면을 바꿀 수 있는 조작의 기록이다. */
+    private record LedMoves(long started, int running, LedActs acts) {
+
+
+        static final LedMoves NONE = new LedMoves(0, 0, LedActs.NONE);
+
+        LedMoves acts(UnaryOperator<LedActs> change) {
+            return new LedMoves(started, running, change.apply(acts));
+        }
+    }
 
 
     /** 렌더러가 죽은 창만 정리한다. 복구 실패가 원래 도구의 결과를 가리지 않는다. */
@@ -81,6 +106,78 @@ public class BrowserTabControl {
         } catch (RuntimeException ex) {
             log.warn("browser crashed window cleanup failed kind={}", ex.getClass().getSimpleName());
         }
+    }
+
+
+    /**
+     * 비서가 이 브라우저의 화면을 다른 곳으로 옮기기 시작한다고 적는다. 도구가 아니라 브라우저 서비스에 이동을 보내는 코드가 보내기 직전에 부르고, 답을 받거나 실패하면
+     * 닫는다. 응답을 잃어도 옮겨 갔을 수 있어 시작한 것은 모두 센다. 결제 창처럼 사이트가 스스로 연 화면인지 가려야 하는 쪽이 {@link #ledMoves} 로 본다.
+     */
+    public BrowserUsageHandle led(BrowserKey browserKey) {
+        Optional<Long> id = browserId(browserKey);
+        id.ifPresent(each -> ledMoves.merge(each, new LedMoves(1, 1, LedActs.NONE), (now, one) -> new LedMoves(now.started() + 1, now.running() + 1, now.acts())));
+        AtomicBoolean closed = new AtomicBoolean();
+        return () -> {
+            if (closed.compareAndSet(false, true)) {
+                id.ifPresent(each -> ledMoves.computeIfPresent(each, (key, now) -> new LedMoves(now.started(), now.running() - 1, now.acts())));
+            }
+        };
+    }
+
+
+    /**
+     * 비서가 이 브라우저의 화면을 옮긴 횟수다. 같은 브라우저를 쓰는 다른 일이 옮긴 것도 센다. 아직 끝나지 않은 이동이 있으면 화면이 언제 옮겨 갈지 몰라 빈 값이다. 두
+     * 시점의 값이 모두 있고 같으면 그 사이 화면은 사이트가 스스로 옮긴 것이다.
+     */
+    public Optional<Long> ledMoves(BrowserKey browserKey) {
+        LedMoves now = browserId(browserKey).map(ledMoves::get).orElse(LedMoves.NONE);
+        return now.running() > 0 ? Optional.empty() : Optional.of(now.started());
+    }
+
+
+    /** 주소를 열어 그 탭의 문서를 바꿨다고 적는다. 어느 탭인지 모르면 {@link LedActs#ANY_TAB} 이다. */
+    public void ledInto(BrowserKey browserKey, String tab, Set<String> openBefore) {
+        change(browserKey, acts -> acts.with(tab, null, openBefore));
+    }
+
+
+    /** 비서가 그 화면에서 무엇을 눌렀거나 넣었다고 적는다. 그 뒤 문서가 바뀌었는지는 화면을 볼 때 가린다. 보내지 않았거나 거절된 조작은 적지 않는다. */
+    void acted(BrowserKey browserKey, ScreenRead seen, Set<String> openBefore) {
+        change(browserKey, acts -> acts.with(seen.tabId(), Objects.requireNonNullElse(seen.read().document(), ""), openBefore));
+    }
+
+
+    /** 그 화면에서 마지막으로 누른 것이 승인한 결제를 보내거나 확정하는 단추였다고 적는다. 거기서 이어지는 화면은 비서가 옮긴 것이 아니라 결제의 다음 단계다. */
+    public void paymentPressed(BrowserKey browserKey, ScreenRead seen) {
+        change(browserKey, acts -> acts.without(seen.tabId(), Objects.requireNonNullElse(seen.read().document(), "")));
+    }
+
+
+    /** 조작하기 전에 열려 있는 탭이다. 결제를 제출한 적이 없는 브라우저면 조작을 적지 않으므로 읽지 않는다. 읽지 못했으면 null 이다. */
+    public Set<String> openBefore(BrowserKey browserKey) {
+        return ledActs(browserKey).watched() ? tabIds(browserKey).orElse(null) : null;
+    }
+
+
+    /** 결제를 제출하기 직전에 부른다. 이때부터 비서의 조작을 적고, 지금까지의 마지막 번호를 돌려준다. */
+    public long watchActs(BrowserKey browserKey) {
+        change(browserKey, LedActs::watch);
+        return ledActs(browserKey).last();
+    }
+
+
+    public LedActs ledActs(BrowserKey browserKey) {
+        return browserId(browserKey).map(ledMoves::get).orElse(LedMoves.NONE).acts();
+    }
+
+
+    private void change(BrowserKey browserKey, UnaryOperator<LedActs> change) {
+        browserId(browserKey).ifPresent(id -> ledMoves.compute(id, (key, now) -> (now == null ? LedMoves.NONE : now).acts(change)));
+    }
+
+
+    private Optional<Long> browserId(BrowserKey browserKey) {
+        return repository.findByUserId(browserKey.userId()).map(UserBrowser::id);
     }
 
 
@@ -200,6 +297,28 @@ public class BrowserTabControl {
     }
 
 
+    /** 주소로 가기가 옮겼거나 옮겼을 수 있는 탭이다. 가기 전에 거절했으면 빈 값이다. 답에 탭이 없으면 주소로 가기가 고르는 지금 화면의 탭으로 본다. */
+    private Optional<String> movedTab(RunningBrowser browser, BrowserScreenLink.Reply<BrowserScreenLink.Navigated> reply) {
+        if (reply instanceof BrowserScreenLink.Done<BrowserScreenLink.Navigated> done) {
+            return Optional.of(done.value().tabId());
+        }
+        if (reply instanceof BrowserScreenLink.Refused<BrowserScreenLink.Navigated> refused) {
+            if (NOT_MOVED.contains(refused.code())) {
+                return Optional.empty();
+            }
+            if (refused.tabId() != null && !refused.tabId().isEmpty()) {
+                return Optional.of(refused.tabId());
+            }
+        }
+        try {
+            return screens.forTool(browser).map(CdpTarget::id).or(() -> Optional.of(LedActs.ANY_TAB));
+        } catch (RuntimeException ex) {
+            log.info("led tab unknown kind={}", ex.getClass().getSimpleName());
+            return Optional.of(LedActs.ANY_TAB);
+        }
+    }
+
+
     private Optional<PageOpened> navigateCurrent(BrowserKey browserKey, String url, boolean start, List<OwnedSite> ownedSites,
         Function<RunningBrowser, Set<String>> excluded) {
         requireWebAddress(url);
@@ -210,8 +329,10 @@ public class BrowserTabControl {
         return running(browserKey).map(browser -> {
             BrowserScreenLink.Target target = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
             BrowserScreenLink.Reply<BrowserScreenLink.Navigated> reply;
-            try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
+            Set<String> openBefore = openBefore(browserKey);
+            try (BrowserUsageHandle ignored = usage.open(browser.browser().id()); BrowserUsageHandle moving = led(browserKey)) {
                 reply = service.navigate(target, url, List.copyOf(ownedSites), excluded == null ? null : excluded.apply(browser));
+                movedTab(browser, reply).ifPresent(tab -> ledInto(browserKey, tab, openBefore));
             }
             // 여는 사이 사람이 카드로 넘겨받았으면 성공이든 실패든 도착한 화면을 비서에게 주지 않고 멈춘 일로 답하게 한다
             requireNotHeld(browserKey);
@@ -310,15 +431,47 @@ public class BrowserTabControl {
     }
 
 
-    /** 실패에 붙은 창의 글도 화면 글이다. 읽는 사이 지킬 창이 됐으면 버린다. */
+    /**
+     * 지금 화면을 막은 확인 창에 답한다. 답해도 되는 창인지와 무엇을 고를지는 부르는 쪽이 정한다. 사람이 쥐었거나 지킬 창을 모르면 보내지 않는다.
+     * 답한 뒤 화면이 넘어가도 단추를 누른 것처럼 사이트가 옮긴 것이라 {@link #led} 로 세지 않는다. 세면 결제 확인을 수락한 뒤의 결제 창을 결제 문서로 보지 못한다.
+     *
+     * @param tab 지금 탭
+     * @param dialog 방금 읽은 창. 서비스는 이 창이 그 탭에 지금도 떠 있을 때만 답한다
+     */
+    public DialogAnswer answerDialog(BrowserKey browserKey, BrowserTabScope scope, List<OwnedSite> ownedSites, String tab, BrowserScreenLink.PageDialog dialog, boolean accept) {
+        requireNotHeld(browserKey);
+        RunningBrowser browser = running(browserKey).orElse(null);
+        BrowserScreenLink.Rules rules = browser == null ? null : rules(browserKey, browser, scope, ownedSites).orElse(null);
+        if (rules == null || dialog.tabId() == null || rules.excludedTabIds().contains(tab) || rules.excludedTabIds().contains(dialog.tabId())) {
+            return DialogAnswer.NOT_ANSWERED;
+        }
+        BrowserScreenLink.Target target = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
+        try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
+            return switch (service.answer(target, tab, dialog, accept, rules.closingAlerts())) {
+                case BrowserScreenLink.Done<Void> done -> DialogAnswer.ANSWERED;
+                case BrowserScreenLink.Refused<Void> refused -> DIALOG_NOT_SENT.contains(refused.code()) ? DialogAnswer.NOT_ANSWERED : DialogAnswer.UNSURE;
+                case BrowserScreenLink.Unreachable<Void> unreachable -> DialogAnswer.UNSURE;
+            };
+        }
+    }
+
+
+    /**
+     * 실패에 붙은 창의 글도 화면 글이다. 읽는 사이 지금 탭이 지킬 창이 됐으면 버린다. 창이 뜬 탭만 지킬 탭이면(로그인 창, 다른 작업이 쥔 탭) 그 글만 비운다. 지금 탭이
+     * 그 창에 막힌 것은 그대로라, 막혔다는 사실과 탭을 남겨야 사람에게 넘길 수 있다.
+     */
     private ScreenRead refused(BrowserKey browserKey, RunningBrowser browser, BrowserTabScope scope, List<OwnedSite> ownedSites,
         BrowserScreenLink.Refused<BrowserScreenLink.Screen> refused) {
         ScreenRead read = BrowserScreenReplies.refused(refused);
         if (PageDialogs.NONE.equals(read.dialogs())) {
             return read;
         }
-        boolean allowed = rules(browserKey, browser, scope, ownedSites).filter(latest -> !latest.excludedTabIds().contains(refused.tabId())).isPresent();
-        return allowed ? read : ScreenRead.failed(PageReadStatus.UNKNOWN_TAB);
+        Set<String> excluded = rules(browserKey, browser, scope, ownedSites).map(BrowserScreenLink.Rules::excludedTabIds).orElse(null);
+        if (excluded == null || excluded.contains(refused.tabId())) {
+            return ScreenRead.failed(PageReadStatus.UNKNOWN_TAB);
+        }
+        BrowserScreenLink.PageDialog open = read.dialogs().open();
+        return open == null || open.tabId() == null || !excluded.contains(open.tabId()) ? read : read.with(read.dialogs().withoutText());
     }
 
 
@@ -373,6 +526,66 @@ public class BrowserTabControl {
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null)
             .filter(browser -> !startupCookies.pending(browserKey.userId()))
             .flatMap(browser -> runtime.cdpAddress(browser.containerId()).map(cdp -> new RunningBrowser(browser, cdp))));
+    }
+
+
+    /** 요청한 탭이 부모 탭에서 직접 열린 자식인지 확인한다. 연결을 읽지 못하면 허락하지 않는다. */
+    public boolean directlyOpenedBy(BrowserKey browserKey, String tabId, String parentTabId) {
+        return running(browserKey).map(browser -> {
+            try {
+                return targets.windows(browser.target()).stream().anyMatch(tab -> tab.id().equals(tabId) && !tab.openerTabId().isEmpty() && parentTabId.equals(tab.openerTabId()));
+            } catch (RuntimeException ex) {
+                log.debug("browser opener lookup failed kind={}", ex.getClass().getSimpleName());
+                return false;
+            }
+        }).orElse(false);
+    }
+
+
+    /** 그 탭이 직접 연, 지금 열린 탭의 번호다. 읽지 못하면 빈 값이다. */
+    public Optional<Set<String>> openedBy(BrowserKey browserKey, String parentTabId) {
+        return running(browserKey).flatMap(browser -> {
+            try {
+                return Optional.of(targets.windows(browser.target()).stream().filter(tab -> parentTabId.equals(tab.openerTabId())).map(CdpTarget::id)
+                    .collect(Collectors.toUnmodifiableSet()));
+            } catch (RuntimeException ex) {
+                log.debug("browser opened tabs lookup failed kind={}", ex.getClass().getSimpleName());
+                return Optional.empty();
+            }
+        });
+    }
+
+
+    /** 탭마다 그 탭을 연 탭의 번호다. 연 탭이 없으면 빠진다. 읽지 못하면 비어 있다. */
+    public Map<String, String> openers(BrowserKey browserKey) {
+        return running(browserKey).map(browser -> {
+            try {
+                return targets.windows(browser.target()).stream().filter(tab -> !tab.openerTabId().isEmpty())
+                    .collect(Collectors.toUnmodifiableMap(CdpTarget::id, CdpTarget::openerTabId, (one, other) -> one));
+            } catch (RuntimeException ex) {
+                log.debug("browser openers lookup failed kind={}", ex.getClass().getSimpleName());
+                return Map.<String, String>of();
+            }
+        }).orElse(Map.of());
+    }
+
+
+    /** 지금 열린 모든 탭의 번호다. 읽지 못하면 빈 값이다. */
+    public Optional<Set<String>> tabIds(BrowserKey browserKey) {
+        return windows(browserKey).map(pages -> pages.stream().map(CdpTarget::id).collect(Collectors.toUnmodifiableSet()));
+    }
+
+
+    /** 지금 열린 모든 탭의 번호와 주소, 연 탭이다. 비서에게 보일 목록이 아니라 서버의 판정에만 쓴다. 읽지 못하면 빈 값이다. */
+    public Optional<List<CdpTarget>> windows(BrowserKey browserKey) {
+        return running(browserKey).flatMap(browser -> {
+            try {
+                return Optional.of(List.copyOf(targets.windows(browser.target())));
+            } catch (RuntimeException ex) {
+                log.debug("browser windows lookup failed kind={}", ex.getClass().getSimpleName());
+                return Optional.empty();
+            }
+        });
     }
 
 

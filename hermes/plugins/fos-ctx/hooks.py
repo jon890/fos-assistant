@@ -50,6 +50,10 @@ SKILL_MANAGE_TOOL = "skill_manage"
 SKILL_MANAGE_MESSAGE = ask_user("이 환경에서는 스킬을 대화로 만들거나 고칠 수 없다. 에이전트 관리 화면에서 올린다")
 DELEGATE_IMAGE_MESSAGE = alternative("하위 에이전트에는 로컬 사진 경로를 넘길 수 없다", "HTTP(S) 주소나 이미지 data URL 로 바꿔 넘긴다")
 
+# 도구를 쓰지 않는 판단 실행의 session 앞붙임이다. Control Plane 의 `LoginJudgeExecutions.TOOLLESS_PREFIX` 와 같아야 한다.
+TOOLLESS_SESSION_PREFIX = "money-judge-"
+TOOLLESS_MESSAGE = alternative("이번 판단 실행은 도구를 쓸 수 없다. 다시 부르지 않는다", "입력에 있는 글만 보고 판단 결과만 JSON 으로 답한다")
+
 BLOCK_MESSAGE = ask_user(
     "fos-ctx: 이 호출의 run 맥락을 서명하지 못해 막았다. "
     "profile 의 MCP 토큰이나 session 정보가 없다."
@@ -151,6 +155,9 @@ def _image_generate(args, session_id: str, tool_call_id: str):
 
 
 def _pre_tool_call(tool_name, args, session_id, tool_call_id, task_id):
+    # 도구 종류를 나누기 전에 본다. Control Plane 에 묻지 않으므로 서버가 답하지 않아도 막힌다.
+    if isinstance(session_id, str) and session_id.startswith(TOOLLESS_SESSION_PREFIX):
+        return _block(TOOLLESS_MESSAGE)
     if tool_name == SKILL_MANAGE_TOOL:
         return {"action": "block", "message": SKILL_MANAGE_MESSAGE}
     if not isinstance(tool_name, str):

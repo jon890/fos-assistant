@@ -247,16 +247,19 @@ test("비서가 닫아 달라고 해도 시작 프로세스는 alert 가 아닌 
   dialogs.close();
 });
 
-test("맡긴 구매의 답은 시작 프로세스가 지금 뜬 confirm 에만 전하고, 다른 종류나 지난 창, 사람이 보는 탭에는 전하지 않는다", async () => {
+test("맡긴 구매의 답은 시작 프로세스가 지금 뜬 confirm 에만 전하고, 다른 종류나 지난 창, 사람이 보는 탭에는 전하지 않으며, 보낸 뒤의 실패는 모르는 결과로 알린다", async () => {
   const dialogs = new Dialogs();
   const answers: unknown[] = [];
+  let lost = false;
   const page = {
     send: async (method: string, params: unknown) => {
-      if (method === "Page.handleJavaScriptDialog") answers.push(params);
+      if (method !== "Page.handleJavaScriptDialog") return;
+      answers.push(params);
+      if (lost) throw new Error("closed");
     },
   } as unknown as ScreenCdp;
   dialogs.track("A", page);
-  const sent: { type?: string; ok?: boolean; dialog?: Dialog | null }[] = [];
+  const sent: { type?: string; ok?: unknown; dialog?: Dialog | null }[] = [];
   const child = Object.assign(new EventEmitter(), {
     connected: true,
     send: (m: (typeof sent)[number]) => sent.push(m),
@@ -284,6 +287,12 @@ test("맡긴 구매의 답은 시작 프로세스가 지금 뜬 confirm 에만 �
   assert.equal(await reply(confirm, true), true);
   assert.equal(await reply(open("confirm"), false), true);
   assert.deepEqual(answers, [{ accept: true }, { accept: false }]);
+  lost = true;
+  assert.equal(
+    await reply(open("confirm"), true),
+    "unsure",
+    "보낸 뒤 연결이 끊기면 답했는지 모른다",
+  );
   dialogs.close();
 });
 
@@ -389,7 +398,7 @@ test("창 목록을 다시 받아 같은 창이 새 객체로 와도 한 번만 
     const view = { kind: "alert", message: "점검 안내" };
     assert.deepEqual(
       guard.report(),
-      ok ? { dialogs: [view] } : { dialog: view },
+      ok ? { dialogs: [view] } : { dialog: view, dialogTabId: "A" },
     );
     assert.equal(error?.code, ok ? undefined : "dialog_open");
   }
@@ -438,7 +447,11 @@ test("동작이 끝나는 순간에 만난 알림창은 닫기의 답을 기다�
     const view = { kind: "alert", message: "점검 안내" };
     assert.deepEqual(
       guard.report(),
-      reply ? { dialogs: [view] } : gone ? {} : { dialog: view },
+      reply
+        ? { dialogs: [view] }
+        : gone
+          ? {}
+          : { dialog: view, dialogTabId: "A" },
       how,
     );
   }
@@ -758,6 +771,7 @@ test("맡지 않은 탭의 창은 글 없이 떠 있다고만 알리고, 되풀�
   assert.deepEqual(other?.detail, {
     tabId: "A",
     dialog: { kind: "alert", message: "" },
+    dialogTabId: "A",
   });
   assert.deepEqual(dismissed, []);
 
@@ -840,6 +854,8 @@ test(
           const reply = (more: object = {}) =>
             timed("screen.dialog", {
               tabId: tab,
+              dialogTabId: tab,
+              kind: "confirm",
               message: PRIVATE,
               accept,
               ...RULES,
@@ -847,7 +863,9 @@ test(
             });
           for (const wrong of [
             { message: "다른 글" },
+            { kind: "beforeunload" },
             { tabId: "OTHER" },
+            { dialogTabId: "OTHER" },
             { excludedTabIds: [tab] },
           ]) {
             const refused = await reply(wrong);

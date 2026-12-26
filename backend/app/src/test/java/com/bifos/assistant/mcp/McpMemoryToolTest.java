@@ -167,13 +167,16 @@ class McpMemoryToolTest {
             .map(tool -> tool.path("name").asString())
             .toList();
         var purchaseTools = List.of("purchase_candidates", "purchase_preview_report");
+        var paymentWindowTools = List.of("browser_payment_identity", "browser_dialog_answer");
         assertThat(names).doesNotHaveDuplicates();
         if (AgentExecution.LAST_CHOICE_INTAKE) {
-            assertThat(names).containsSequence("agent_stop", purchaseTools.getFirst(), purchaseTools.getLast(), "agent_report");
+            assertThat(names).containsSequence("agent_stop", paymentWindowTools.getFirst(), paymentWindowTools.getLast(), purchaseTools.getFirst(), purchaseTools.getLast(), "agent_report");
         } else {
             assertThat(names).doesNotContainAnyElementsOf(purchaseTools);
         }
-        assertThat(names.stream().filter(name -> !purchaseTools.contains(name)))
+        // 결제 창에 본인 정보를 넣고 사이트의 확인 창에 답하는 도구는 구매 도구처럼 마지막 선택으로 접수할 때만 있다
+        assertThat(names.containsAll(paymentWindowTools)).isEqualTo(AgentExecution.LAST_CHOICE_INTAKE);
+        assertThat(names.stream().filter(name -> !purchaseTools.contains(name) && !paymentWindowTools.contains(name)))
             .containsExactly(
                 "memory_read",
                 "artifact_write",

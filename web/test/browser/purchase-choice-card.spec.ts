@@ -521,6 +521,9 @@ test(`포인트 일부와 카드를 고르면 단추가 청구액을 적고 누�
   await expect(card.getByTestId("purchase-choice-notice")).toContainText(
     "추가 인증 없이 바로 결제될 수 있어요",
   );
+  await expect(card.getByTestId("purchase-choice-notice")).toContainText(
+    "결제에 필요한 필수 약관에 동의하고 진행해요",
+  );
   const commit = card.getByTestId("purchase-choice-commit");
   await expect(commit).toHaveText("18,900원 구매 진행");
   await expect(commit).toBeDisabled();

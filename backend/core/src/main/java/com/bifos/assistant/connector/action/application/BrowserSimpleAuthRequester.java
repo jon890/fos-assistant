@@ -139,6 +139,21 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
 
 
     @Override
+    public String saveForPayment(CurrentUser user, Long originExecutionId, String tabId, String host) {
+        AgentExecution origin = executions.findById(originExecutionId).orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
+        if (origin.conversationId() == null) {
+            return NO_CONVERSATION;
+        }
+        String key = dedupeKey(user, originExecutionId, "payment-identity");
+        return actions.findByDedupeKey(key).map(this::existing).orElseGet(() -> {
+            transactions.execute(status -> write(user, origin, key, tabId, SimpleAuthPlan.savedForPayment(host),
+                "결제 창에 넣을 휴대폰 번호와 생년월일을 알려 주세요."));
+            return REQUESTED;
+        });
+    }
+
+
+    @Override
     public Optional<String> entryCard(CurrentUser user, Long originExecutionId, String tabId) {
         return Optional.ofNullable(slot(user, originExecutionId, tabId).existing());
     }

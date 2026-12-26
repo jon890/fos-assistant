@@ -177,6 +177,20 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
 
     @Override
+    public Reply<Void> answer(Target target, String tabId, PageDialog dialog, boolean accept, Rules rules) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("tabId", tabId);
+        body.put("dialogTabId", dialog.tabId());
+        body.put("kind", dialog.kind());
+        body.put("message", dialog.message());
+        body.put("accept", accept);
+        judged(body, rules);
+        return reply(ServiceOperation.SCREEN_DIALOG, client.call(
+            ServiceOperation.SCREEN_DIALOG, target.containerId(), target.cdp(), DEADLINE, false, TOOL, json(body)), rules.ownedSites(), result -> Optional.empty());
+    }
+
+
+    @Override
     public Reply<Void> stop(Target target, String actId) {
         byte[] body = json(Map.of("actId", actId));
         return reply(ServiceOperation.SCREEN_STOP, client.call(
@@ -217,7 +231,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
             }
             case ServiceReply.Ok ok -> {
                 boolean empty = operation == ServiceOperation.SCREEN_TRIM || operation == ServiceOperation.SCREEN_RECOVER
-                    || operation == ServiceOperation.SCREEN_STOP;
+                    || operation == ServiceOperation.SCREEN_STOP || operation == ServiceOperation.SCREEN_DIALOG;
                 Optional<T> value = empty ? Optional.empty() : read.apply(ok.result());
                 if (!empty && value.isEmpty()) {
                     log.warn("browser service reply has an unexpected shape op={}", operation.operationName());
@@ -404,7 +418,11 @@ public class BrowserServiceScreens implements BrowserScreenLink {
                 readDialog(each).ifPresent(closed::add);
             }
         }
-        return new PageDialogs(readDialog(node.path("dialog")).orElse(null), List.copyOf(closed));
+        String current = tabId(node.path("tabId")).orElse(null);
+        String asking = tabId(node.path("dialogTabId")).orElse(null);
+        PageDialog open = readDialog(node.path("dialog"))
+            .map(each -> new PageDialog(each.kind(), each.message(), asking, asking != null && !asking.equals(current))).orElse(null);
+        return new PageDialogs(open, List.copyOf(closed));
     }
 
 
@@ -482,6 +500,9 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         }
         if (step.wide()) {
             row.put("wide", true);
+        }
+        if (step.moment() != null) {
+            row.put("moment", step.moment());
         }
         return row;
     }

@@ -10,7 +10,9 @@ import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
+import com.bifos.assistant.mcp.tool.payment.application.McpPaymentIdentityTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
+import com.bifos.assistant.mcp.tool.payment.application.McpPurchaseDialogTool;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.application.port.TaskRequests;
@@ -257,7 +259,8 @@ class McpToolCatalogTest {
         var plain = catalog.tools();
         when(properties.current()).thenReturn(on);
         var nameWords = Pattern.compile("[a-z][a-z0-9]*(_[a-z0-9]+)+");
-        var englishLead = Pattern.compile("([A-Za-z0-9 ,'()/-]+)\\.(\\s|$)");
+        // 밑줄은 confirms_payment 처럼 필수 인자의 이름을 그대로 적을 때 쓴다
+        var englishLead = Pattern.compile("([A-Za-z0-9_ ,'()/-]+)\\.(\\s|$)");
         var word = Pattern.compile("[A-Za-z]{3,}");
 
         var names = new HashSet<Object>();
@@ -292,7 +295,7 @@ class McpToolCatalogTest {
     void keepsOnlyBrowserAndPaymentLeadsInCatalog() {
         assertThat(McpToolCatalog.ENGLISH_LEADS).containsOnlyKeys(McpServiceConnectTool.NAME, McpBrowserLoginNeededTool.NAME,
             McpBrowserSimpleAuthRequestTool.NAME, McpBrowserTurnWaitTool.NAME, PurchaseCandidates.OFFER, PurchaseCandidates.REPORT,
-            McpPaymentTools.HANDOFF, McpPaymentTools.REPORT);
+            McpPaymentTools.HANDOFF, McpPaymentTools.REPORT, McpPaymentIdentityTool.NAME, McpPurchaseDialogTool.NAME);
     }
 
 
@@ -373,6 +376,22 @@ class McpToolCatalogTest {
         var report = schema(TestToolCatalogs.catalog(settings).tools(), PurchaseCandidates.REPORT);
         assertThat((Map<String, Object>)report.get("properties")).containsKeys("rewards", "combinations", "preferred", "consent");
         assertThat(report.get("required")).isEqualTo(List.of("offerId", "revision", "lookupId"));
+    }
+
+
+    @Test
+    @DisplayName("후보 도구는 마지막 선택 카드를 띄우는 도구라고 알리고, 조건 보고 도구는 이름만 있는 간편결제와 나중에 고르는 결제 수단을 받는다")
+    @SuppressWarnings("unchecked")
+    void lastChoiceToolsCoverBookings() {
+        LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
+        when(settings.current()).thenReturn(settings(20));
+        var tools = TestToolCatalogs.catalog(settings).tools();
+        assertThat(description(tools, PurchaseCandidates.OFFER)).contains("마지막 선택 카드", "예매는", "ask_user 나 대화의 답은 결제 승인이 아니다");
+        assertThat(description(tools, PurchaseCandidates.REPORT)).contains("noShipping=true 로 보고한 후보면 shippingKrw 에 0 을 넣고 destination 을 비운다", "토스페이");
+        var properties = (Map<String, Object>)schema(tools, PurchaseCandidates.REPORT).get("properties");
+        assertThat(properties).containsKey("paymentMethodsLater");
+        var card = (Map<String, Object>)((Map<String, Object>)properties.get("cards")).get("items");
+        assertThat(card.get("required")).isEqualTo(List.of("issuer"));
     }
 
 

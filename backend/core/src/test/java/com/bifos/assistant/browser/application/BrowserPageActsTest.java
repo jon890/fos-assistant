@@ -42,6 +42,7 @@ import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Act;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.ActStep;
@@ -1156,9 +1157,9 @@ class BrowserPageActsTest {
         var view = PageActScreen.seen(tabs.read(browser(OWNER), null, List.of()), List.of());
         var steps = List.of(PageStep.click("e1"));
         service.acting = act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.CHANGED));
-        assertThat(acts.assigned(browser(OWNER), view, screen(elements, steps), steps, LOG, NOW).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        assertThat(acts.assigned(browser(OWNER), view, screen(elements, steps), steps, LOG, NOW, null).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
         service.acting = act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.FAILED));
-        assertThat(acts.assigned(browser(OWNER), view, screen(elements, steps), steps, LOG, NOW).status()).isEqualTo(PageActStatus.STOPPED);
+        assertThat(acts.assigned(browser(OWNER), view, screen(elements, steps), steps, LOG, NOW, null).status()).isEqualTo(PageActStatus.STOPPED);
         verify(workLogResults).settle(102L, WorkLogResult.UNKNOWN);
     }
 
@@ -1337,6 +1338,64 @@ class BrowserPageActsTest {
 
     private void allowPurchaseTab() {
         when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.PURCHASE);
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트로 가는 링크는 누르기, 조작, 승인한 조작 가운데 어느 길로 눌러도 비서가 화면을 옮긴 것으로 세고, 같은 사이트의 링크와 단추는 옮기는 중인 이동으로 세지 않는다")
+    void countsOnlyLinksToOtherSitesAsLedMoves() {
+        String links = """
+            [{"ref":"e1","kind":"link","effect":"link:test","label":"다음 단계","href":"https://pay.example.com/next","free_click":true},
+            {"ref":"e2","kind":"button","effect":"expand:test","label":"펼치기","free_click":true},
+            {"ref":"e3","kind":"link","effect":"link:test","label":"다른 사이트","href":"https://other.example.net/","free_click":true}]""";
+        show(links);
+        BrowserKey key = browser(OWNER);
+        // 링크를 누르면 대역이 탭의 주소를 옮긴다. 다시 누르려고 읽던 화면으로 되돌린다
+        Runnable back = () -> cdp.pages.set(0, new CdpTarget("T1", "신청서", URL));
+
+        assertThat(click("e1").status()).isEqualTo(PageClick.Status.CLICKED);
+        back.run();
+        assertThat(click("e2").status()).isEqualTo(PageClick.Status.CLICKED);
+        assertThat(act(links, List.of(PageStep.click("e1"), PageStep.click("e2")), false).status()).isEqualTo(PageActStatus.DONE);
+        assertThat(tabs.ledMoves(key)).contains(0L);
+        back.run();
+
+        List<PageStep> steps = List.of(PageStep.click("e3"));
+        assertThat(click("e3").status()).isEqualTo(PageClick.Status.CLICKED);
+        assertThat(tabs.ledMoves(key)).contains(1L);
+        back.run();
+        assertThat(acts.act(key, unread(), screen(links, steps), steps, false, LOG).status()).isEqualTo(PageActStatus.DONE);
+        assertThat(tabs.ledMoves(key)).contains(2L);
+        back.run();
+        assertThat(act(links, steps, false).status()).isEqualTo(PageActStatus.DONE);
+        assertThat(tabs.ledMoves(key)).contains(3L);
+        assertThat(tabs.ledActs(key).acts()).as("결제를 제출한 적이 없으면 적지 않는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("결제를 제출한 뒤에는 단추와 링크를 누른 문서를 적고, 거절됐거나 덮여서 누르지 못한 것은 적지 않으며, 답을 잃은 것은 적는다")
+    void recordsOnlyActsThatMayHaveTouchedThePage() {
+        show(ELEMENTS);
+        BrowserKey key = browser(OWNER);
+        tabs.watchActs(key);
+        List<PageStep> steps = List.of(PageStep.click("e2"));
+
+        service.acting = act -> new BrowserScreenLink.Refused<>("page_changed", "", "", "");
+        act(ELEMENTS, steps, false);
+        service.acting = act -> covered(act, 0, new Cover("dialog", "오늘의 광고", List.of()));
+        act(ELEMENTS, steps, false);
+        assertThat(tabs.ledActs(key).acts()).isEmpty();
+
+        service.acting = FakeBrowserScreens::allDone;
+        act(ELEMENTS, steps, false);
+        service.acting = act -> new BrowserScreenLink.Unreachable<>();
+        assertThatThrownBy(() -> act(ELEMENTS, steps, false)).isInstanceOf(IllegalStateException.class);
+        assertThat(tabs.ledActs(key).acts()).hasSize(2).allSatisfy(act -> {
+            assertThat(act.tab()).isEqualTo("T1");
+            assertThat(act.document()).isEqualTo(tabs.read(key, null, List.of()).read().document()).isNotBlank();
+            assertThat(act.open()).containsExactly("T1");
+        });
     }
 
 

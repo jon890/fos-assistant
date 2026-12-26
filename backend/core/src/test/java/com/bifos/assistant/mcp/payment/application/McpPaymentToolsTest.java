@@ -294,7 +294,9 @@ class McpPaymentToolsTest {
 
         assertThat(tools.screen(caller, "captcha", "current", null, null)).isSameAs(stopped);
         assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.ORDER_SHEET)).isSameAs(stopped);
+        when(browser.usesChoice(caller)).thenReturn(true);
         assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY)).isSameAs(stopped);
+        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.ORDER_SHEET)).as("마지막 선택 방식의 주문서 넘기기").isSameAs(stopped);
 
         verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean());
         verify(handoffs, never()).open(any(), any(), any(), any(), any());
@@ -309,6 +311,11 @@ class McpPaymentToolsTest {
         when(browser.screenHandoffScope(caller)).thenReturn(Optional.of(readOnly));
 
         assertThat(tools.screen(caller, "identity", "current", null, null)).isSameAs(readOnly);
+        when(browser.usesChoice(caller)).thenReturn(true);
+        for (var stage : PaymentHandoffs.Stage.values()) {
+            assertThat(tools.handoff(caller, "current", stage)).as("구매 방식보다 먼저 거절한다: " + stage).isSameAs(readOnly);
+        }
+        verify(browser, never()).choiceVerification(any(), any());
         verify(browser, never()).screenTarget(any(), any());
         verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean());
     }

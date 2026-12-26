@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.application.dto.DialogAnswer;
 import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
@@ -23,6 +24,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
+import com.bifos.assistant.browser.domain.LedActs;
 import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import java.util.HashMap;
@@ -190,6 +192,55 @@ class BrowserTabControlTest {
         assertThat(control.list(browser(OWNER)).tabs()).isEmpty();
         verify(revival, never()).ensureUsable(anyLong(), any());
         assertThat(called).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("주소로 가기는 도구의 열기와 서비스 연결의 이동 모두 비서가 옮긴 것으로 세고, 응답을 잃어도 센다. 읽기와 보내지 않은 이동, 다른 사용자의 이동은 세지 않는다")
+    void countsEveryNavigationAsLedMove() {
+        control.read(browser(OWNER), null, List.of());
+        assertThatThrownBy(() -> control.navigate(browser(OWNER), "file:///etc/passwd", false)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(control.ledMoves(browser(OWNER))).contains(0L);
+
+        assertThat(control.watchActs(browser(OWNER))).isZero();
+        control.navigate(browser(OWNER), "https://example.com/", false);
+        assertThat(control.ledMoves(browser(OWNER))).contains(1L);
+        control.open(browser(OWNER), null, "https://example.com/", false, List.of());
+        assertThat(control.ledMoves(browser(OWNER))).contains(2L);
+        String current = control.current(browser(OWNER)).orElseThrow().id();
+        assertThat(control.ledActs(browser(OWNER)).acts()).as("옮긴 탭과 그 전에 열려 있던 탭을 적는다").hasSize(2)
+            .allSatisfy(act -> {
+                assertThat(act.tab()).isEqualTo(current);
+                assertThat(act.document()).isNull();
+                assertThat(act.open()).contains(current);
+            });
+        screens.navigateAnswer = new BrowserScreenLink.Unreachable<>();
+        assertThatThrownBy(() -> control.navigate(browser(OWNER), "https://example.com/", false)).isInstanceOf(IllegalStateException.class);
+        assertThat(control.ledMoves(browser(OWNER))).contains(3L);
+        assertThat(control.ledActs(browser(OWNER)).acts()).as("답을 잃어도 지금 화면의 탭에 적는다").hasSize(3).extracting(LedActs.Act::tab).containsOnly(current);
+        assertThat(control.ledMoves(browser(OTHER))).contains(0L);
+        assertThat(control.ledActs(browser(OTHER)).acts()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("이동을 보내고 답을 받기 전에는 옮긴 횟수를 알 수 없다고 하고, 겹친 이동이 모두 끝나야 알려 준다")
+    void ledMovesIsUnknownWhileMoving() {
+        List<Optional<Long>> during = new ArrayList<>();
+        screens.moved = (tab, url) -> {
+            during.add(control.ledMoves(browser(OWNER)));
+            return url;
+        };
+        control.navigate(browser(OWNER), "https://example.com/", false);
+        assertThat(during).containsExactly(Optional.empty());
+
+        BrowserUsageHandle first = control.led(browser(OWNER));
+        BrowserUsageHandle second = control.led(browser(OWNER));
+        first.close();
+        first.close();
+        assertThat(control.ledMoves(browser(OWNER))).isEmpty();
+        second.close();
+        assertThat(control.ledMoves(browser(OWNER))).contains(3L);
     }
 
 
@@ -523,6 +574,27 @@ class BrowserTabControlTest {
 
 
     @Test
+    @DisplayName("확인 창의 답은 보내기 전에 거절된 것이 확실할 때만 답하지 않았다고 보고, 그 밖의 실패는 답했는지 모르는 것으로 보며, 어느 탭의 창인지 모르면 보내지 않는다")
+    void unknownDialogAnswerIsUnsure() {
+        var dialog = new PageDialog("confirm", "연장할까요?", "A2", true);
+        assertThat(control.answerDialog(browser(OWNER), null, List.of(), "A1", new PageDialog("confirm", "연장할까요?"), true)).isEqualTo(DialogAnswer.NOT_ANSWERED);
+        assertThat(screens.calls).isEmpty();
+        assertThat(control.answerDialog(browser(OWNER), null, List.of(), "A1", dialog, true)).isEqualTo(DialogAnswer.ANSWERED);
+        assertThat(screens.calls).containsExactly("screen.dialog:A2:true");
+        for (String code : List.of("page_changed", "unknown_operation")) {
+            screens.dialogAnswer = new BrowserScreenLink.Refused<>(code, "", "", "");
+            assertThat(control.answerDialog(browser(OWNER), null, List.of(), "A1", dialog, true)).as(code).isEqualTo(DialogAnswer.NOT_ANSWERED);
+        }
+        for (String code : List.of("timeout", "chromium_unreachable", "internal")) {
+            screens.dialogAnswer = new BrowserScreenLink.Refused<>(code, "", "", "");
+            assertThat(control.answerDialog(browser(OWNER), null, List.of(), "A1", dialog, true)).as(code).isEqualTo(DialogAnswer.UNSURE);
+        }
+        screens.unreachable = true;
+        assertThat(control.answerDialog(browser(OWNER), null, List.of(), "A1", dialog, true)).isEqualTo(DialogAnswer.UNSURE);
+    }
+
+
+    @Test
     @DisplayName("비서의 읽기와 열기는 알림창을 닫고 글을 받지만, 서버의 확인과 연결 흐름의 열기는 닫지 않고, 떠 있는 확인 창은 그 상태로 알린다")
     void closesAlertsOnlyForTheAssistant() {
         control.read(browser(OWNER), null, List.of());
@@ -552,6 +624,40 @@ class BrowserTabControlTest {
         ScreenRead kept = control.read(browser(OWNER), null, List.of());
         assertThat(kept.read().status()).as("읽는 사이 지킬 창이 됐으면 글을 버린다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
         assertThat(kept.dialogs()).isEqualTo(PageDialogs.NONE);
+    }
+
+
+    @Test
+    @DisplayName("확인 창의 수락과 취소는 답을 잃어도 비서가 화면을 옮긴 것으로 세지 않아, 결제 확인을 수락한 뒤 스스로 넘어간 결제 창을 이어서 쓴다")
+    void answeringDialogIsNotLedMove() {
+        var dialog = new PageDialog("confirm", "결제하시겠습니까?", "A1", false);
+        for (boolean accept : List.of(true, false)) {
+            assertThat(control.answerDialog(browser(OWNER), null, List.of(), "A1", dialog, accept)).isEqualTo(DialogAnswer.ANSWERED);
+        }
+        screens.unreachable = true;
+        assertThat(control.answerDialog(browser(OWNER), null, List.of(), "A1", dialog, true)).isEqualTo(DialogAnswer.UNSURE);
+        assertThat(control.ledMoves(browser(OWNER))).contains(0L);
+    }
+
+
+    @Test
+    @DisplayName("지금 탭이 로그인 창이나 다른 작업이 쥔 탭의 창에 막히면 그 글만 비우고, 막혔다는 사실과 지금 탭은 남겨 사람에게 넘길 수 있게 한다")
+    void keepsBlockedTabWhenProtectedTabAsks() {
+        kept.add("A2");
+        var alert = new PageDialog("alert", "점검 안내");
+        for (String text : List.of("", "보내던 메일을 지울까요?")) {
+            var met = new PageDialogs(new PageDialog("confirm", text, "A2", true), List.of(alert));
+            screens.answer = new BrowserScreenLink.Refused<>("dialog_open", "", "", "A1", met);
+            for (ScreenRead read : List.of(control.read(browser(OWNER), null, List.of()), control.readLeavingAlerts(browser(OWNER), null, List.of()))) {
+                assertThat(read.read().status()).isEqualTo(PageReadStatus.DIALOG_OPEN);
+                assertThat(read.tabId()).isEqualTo("A1");
+                assertThat(read.dialogs().open()).isEqualTo(new PageDialog("confirm", "", "A2", true));
+                assertThat(read.dialogs().closed()).extracting(PageDialog::message)
+                    .as("서비스가 글을 주었으면 읽는 사이 지킬 탭이 된 것이라 닫은 글도 비운다").containsExactly(text.isEmpty() ? "점검 안내" : "");
+            }
+        }
+        kept.add("A1");
+        assertThat(control.read(browser(OWNER), null, List.of()).read().status()).as("지금 탭도 지킬 탭이다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
     }
 
 

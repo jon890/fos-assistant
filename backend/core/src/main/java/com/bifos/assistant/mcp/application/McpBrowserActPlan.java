@@ -30,6 +30,7 @@ import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.tool.payment.application.dto.PaymentStep;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -77,6 +78,12 @@ public class McpBrowserActPlan {
     /** {@link #withDialogs} 가 결과에 넣는 칸이다. */
     /** 결제를 이미 보내고 주문 내역으로 결과를 확인하는 중이라는 상태다. */
     public static final String CHECKING_ORDERS = "checking_orders";
+    /** 결제 화면을 사람에게 넘겨야 한다는 상태다. */
+    public static final String PAYMENT_HANDOFF = "payment_handoff_required";
+    /** 보낸 결제가 연 결제 창을 아직 마치지 않았다는 결과의 칸이다. */
+    public static final String PAYMENT_WINDOW = "payment_window";
+    /** 결제를 보낸 주문서가 그대로 보인다는 표시다. 비서가 끼워진 결제 창이 떠 있는지 먼저 본다. */
+    public static final String ORDER_SHEET = "order_sheet";
     /** 마지막 승인보다 나중에 주문서를 돌려받아 그 승인으로 이어 가지 않았다. */
     public static final String PURCHASE_HANDED_OVER = "purchase_handed_over";
     /** 승인한 뒤 넘긴 화면을 아직 돌려받지 않아 누르지 않았다. */
@@ -85,7 +92,7 @@ public class McpBrowserActPlan {
     public static final String PURCHASE_ORDERS_UNCHECKED = "purchase_orders_unchecked";
     private static final String NO_CARD = "handoff_card_unavailable";
     /** 화면을 다시 읽고 이어서 조작하라고 답하는 거절의 상태다. */
-    private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "unknown_element", TAKEN_OVER,
+    private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "purchase_recheck_unsure", "unknown_element", TAKEN_OVER,
         BrowserToolAccess.HUMAN_HELD, BrowserToolAccess.NOT_YOUR_TURN, BrowserToolAccess.GIVEN_BACK);
     private static final List<String> DIALOG_FIELDS = List.of("open_dialog", "open_dialog_notice", "closed_alerts", "closed_alerts_notice");
     private static final Map<PageReadStatus, BrowserToolText> READ_FAILURES = Map.of(
@@ -202,8 +209,8 @@ public class McpBrowserActPlan {
 
 
     public static Map<String, Object> verificationRequired(McpBrowserTabDefinitions resources) {
-        return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "추가 인증은 사용자가 직접 한다."),
-            ToolFailureText.alternative("payment_handoff_required", resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE)));
+        return McpToolService.jsonFailure(Map.of("status", PAYMENT_HANDOFF, "message", "추가 인증은 사용자가 직접 한다."),
+            ToolFailureText.alternative(PAYMENT_HANDOFF, resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE)));
     }
 
 
@@ -249,9 +256,24 @@ public class McpBrowserActPlan {
      * @param choiceNext 마지막 선택 방식이면 지금 단계에서 할 일. 비어 있으면 단계를 모르는 실행이다
      */
     public static Map<String, Object> paymentRequired(McpBrowserTabDefinitions resources, Optional<String> choiceNext, boolean checkingOrders) {
-        String status = checkingOrders ? CHECKING_ORDERS : choiceNext.isPresent() ? PAYMENT_SCREEN : "payment_handoff_required";
+        String status = checkingOrders ? CHECKING_ORDERS : choiceNext.isPresent() ? PAYMENT_SCREEN : PAYMENT_HANDOFF;
         return McpToolService.jsonFailure(Map.of("status", status, "message", "결제 화면은 직접 조작하지 않는다."),
             ToolFailureText.alternative(status, choiceNext.orElseGet(() -> paymentNext(resources, checkingOrders))));
+    }
+
+
+    /** 승인한 제출이 연 결제 창이다. 일반 화면 넘기기는 이 구매에서 거절되므로 본인 정보 도구로 이끈다. */
+    public static Map<String, Object> windowToFinish(McpBrowserTabDefinitions resources) {
+        return McpToolService.jsonFailure(Map.of("status", CHECKING_ORDERS, PAYMENT_WINDOW, true, "message", resources.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE)),
+            ToolFailureText.alternative(CHECKING_ORDERS, resources.text(BrowserToolText.PURCHASE_WINDOW_READ)));
+    }
+
+
+    /** 결제를 보내고 결과를 기다리는데 제출한 주문서이거나 비서의 조작으로 바뀐 화면이다. 주문서 넘기기는 이 구매에서 거절되므로 주문 내역으로 이끈다. */
+    public static Map<String, Object> ordersToCheck(McpBrowserTabDefinitions resources, PaymentStep step) {
+        return McpToolService.jsonFailure(Map.of("status", CHECKING_ORDERS, "message", resources.text(BrowserToolText.PURCHASE_CHECKING_MESSAGE)),
+            ToolFailureText.alternative(CHECKING_ORDERS,
+                resources.text(step == PaymentStep.SHEET ? BrowserToolText.PURCHASE_SHEET_NEXT : BrowserToolText.PURCHASE_CHECKING_NEXT)));
     }
 
 
@@ -328,6 +350,13 @@ public class McpBrowserActPlan {
     }
 
 
+    /** 결제를 보낸 뒤 확인 창에 막혔는데 이 결제의 화면인지 알 수 없는 결과다. 답하지도 넘기지도 않고 주문 내역을 확인하게 한다. */
+    Map<String, Object> dialogUnsure(PageDialogs dialogs) {
+        return McpToolService.jsonFailure(withDialogs(Map.of("status", DIALOG_OPEN, "message", resources.text(BrowserToolText.DIALOG_OPEN_MESSAGE)), dialogs),
+            ToolFailureText.alternative(DIALOG_OPEN, resources.text(BrowserToolText.PURCHASE_DIALOG_UNSURE_NEXT)));
+    }
+
+
     /** 조작이 만난 확인 창의 결과다. 시작했으면 끝낸 단계 수를 함께 담는다. */
     private Map<String, Object> dialogOpen(PageActResult result, boolean purchase) {
         boolean acted = result.status() != PageActStatus.SCREEN_CHANGED && result.status() != PageActStatus.PAGE_CHANGED
@@ -361,8 +390,11 @@ public class McpBrowserActPlan {
         }
         Map<String, Object> result = new LinkedHashMap<>(body);
         if (dialogs.open() != null) {
-            result.put("open_dialog", Map.of("kind", dialogs.open().kind(), "text", dialogs.open().message()));
-            result.put("open_dialog_notice", resources.text(BrowserToolText.NOTICE_OPEN_DIALOG));
+            PageDialog open = dialogs.open();
+            String notice = resources.text(BrowserToolText.NOTICE_OPEN_DIALOG);
+            result.put("open_dialog", open.otherTab() ? Map.of("kind", open.kind(), "text", open.message(), "other_tab", true)
+                : Map.of("kind", open.kind(), "text", open.message()));
+            result.put("open_dialog_notice", open.otherTab() ? notice + " " + resources.text(BrowserToolText.NOTICE_OPEN_DIALOG_OTHER_TAB) : notice);
         }
         if (!dialogs.closed().isEmpty()) {
             List<Object> alerts = new ArrayList<>(body.get("closed_alerts") instanceof List<?> earlier ? earlier : List.of());
@@ -702,7 +734,10 @@ public class McpBrowserActPlan {
             case DIALOG_OPEN -> BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT;
             case PAGE_WAITING -> BrowserToolText.PAGE_WAITING_NEXT;
             case COVERED -> BrowserToolText.COVERED_PURCHASE_NEXT;
-            case CHECKING_ORDERS, PURCHASE_HANDED_OVER, PURCHASE_ORDERS_UNCHECKED -> BrowserToolText.PURCHASE_CHECKING_NEXT;
+            case CHECKING_ORDERS -> outcome.body().containsKey(PAYMENT_WINDOW) ? BrowserToolText.PURCHASE_WINDOW_NEXT
+                : outcome.body().containsKey(ORDER_SHEET) ? BrowserToolText.PURCHASE_SHEET_NEXT : BrowserToolText.PURCHASE_CHECKING_NEXT;
+            case PAYMENT_HANDOFF -> BrowserToolText.PURCHASE_VERIFY_MESSAGE;
+            case PURCHASE_HANDED_OVER, PURCHASE_ORDERS_UNCHECKED -> BrowserToolText.PURCHASE_CHECKING_NEXT;
             case PURCHASE_WAITING_RETURN -> BrowserToolText.PURCHASE_WAITING_RETURN_NEXT;
             default -> BrowserToolText.PURCHASE_REFUSED_NEXT;
         }));

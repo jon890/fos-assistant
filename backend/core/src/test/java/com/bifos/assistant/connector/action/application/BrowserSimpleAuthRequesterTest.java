@@ -252,6 +252,18 @@ class BrowserSimpleAuthRequesterTest {
 
 
     @Test
+    @DisplayName("결제에 넣을 정보를 받는 카드는 화면을 읽지 않고 띄우며, 같은 실행에서 이미 닫힌 카드는 다시 띄우지 않는다")
+    void showsPaymentIdentityCardOnce() {
+        assertThat(requester.saveForPayment(USER, 99L, TAB, "www.example.com")).isEqualTo(SimpleAuthRequests.REQUESTED);
+        verify(screens, never()).judge(any(), any(), any());
+        verify(auths, never()).auto(any(), any(), any(), any(), any(), any());
+
+        when(actions.findByDedupeKey(anyString())).thenReturn(Optional.of(mock(ConnectorAction.class)));
+        assertThat(requester.saveForPayment(USER, 99L, TAB, "www.example.com")).isEqualTo(SimpleAuthRequests.CLOSED);
+    }
+
+
+    @Test
     @DisplayName("열린 카드로 도구를 다시 부르면 카드의 지금 단계로 답해, 이미 요청한 카드에 본인 정보를 넣어 달라고 하지 않는다")
     void answersWithCurrentCardStep() {
         ConnectorAction existing = mock(ConnectorAction.class);
@@ -332,13 +344,13 @@ class BrowserSimpleAuthRequesterTest {
 
 
     private static SimpleAuthCardState waiting(String notice) {
-        return new SimpleAuthCardState("example.com", "예시", Step.APPROVAL, List.of(), List.of(), "가짜톡", true, false, notice, null);
+        return new SimpleAuthCardState("example.com", "예시", Step.APPROVAL, List.of(), List.of(), "가짜톡", true, false, notice, null, null);
     }
 
 
     private String statusAt(Step step, String notice) {
         when(auths.known(7L, handoff)).thenReturn(Optional.of(
-            new SimpleAuthCardState("example.com", "예시", step, List.of(), List.of(), null, false, false, notice, null)));
+            new SimpleAuthCardState("example.com", "예시", step, List.of(), List.of(), null, false, false, notice, null, null)));
         return requester.request(USER, 99L, TAB, REQUEST, null, false).status();
     }
 

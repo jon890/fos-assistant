@@ -61,6 +61,32 @@ class LastChoiceTest {
 
 
     @Test
+    @DisplayName("간편결제는 이름만으로 고르고, 배송지가 없고 결제 수단을 아직 모르는 예매도 결제 화면에서 고르기로 승인할 수 있다")
+    void simplePayAndLaterMethod() {
+        var toss = new Card(UUID.randomUUID(), "토스페이", null);
+        var later = Card.later();
+        assertThat(toss.label()).isEqualTo("토스페이");
+        assertThat(toss.undecided()).isFalse();
+        assertThat(later.undecided()).isTrue();
+        for (String wrong : List.of("", "12", "12345", "12a4")) {
+            assertThatThrownBy(() -> new Card(UUID.randomUUID(), "토스페이", wrong)).isInstanceOf(LastChoice.CardNameMismatch.class);
+        }
+        var seat = new Candidate("show", "영화", "극장", "https://example.com/show", null, null, 7000L, null, true, null, null, null, true, List.of());
+        var listing = new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 2, List.of(seat), null, List.of());
+        var selection = new Selection("show", List.of(), 2, 0, null);
+        var waiting = LastChoice.open(NOW.plusSeconds(1800)).preview(listing, selection, NOW);
+        var terms = new Terms(0L, 0L, null, false, null, null, true, List.of(toss, later), true, 14000L, 14000L, 2, List.of(), null, null, null,
+            List.of(new Combination(null, 0L, 0L, 14000L, null)));
+        var ready = waiting.report(listing, waiting.lookupId(), terms, NOW);
+        assertThat(ready.selectable(listing)).isTrue();
+        for (var card : List.of(toss, later)) {
+            assertThat(ready.choose(listing, new Selection("show", List.of(), 2, 0, card.id()), "BUY", NOW).price()).isEqualTo(new Price(14000, 14000));
+        }
+        assertThatThrownBy(() -> ready.choose(listing, selection, "BUY", NOW)).as("고르지 않고 승인할 수 없다").isInstanceOf(IllegalArgumentException.class);
+    }
+
+
+    @Test
     @DisplayName("옵션이 여러 개이면 후보만 펼쳐서는 미리 읽거나 주문을 확정할 수 없다")
     void options() {
         var open = LastChoice.open(NOW.plusSeconds(1800));

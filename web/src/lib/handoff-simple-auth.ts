@@ -59,6 +59,8 @@ export type SimpleAuthCardState = {
   /** 이 카드에 넣은 값을 마친 뒤 저장하는가. FORM 에서만 뜻이 있다. */
   saving: boolean;
   notice: SimpleAuthNotice | null;
+  /** 결제 창에 넣을 본인 정보를 받아 저장만 하는 카드인가. 인증을 요청하지 않는다. */
+  savesOnly: boolean;
   tab: string | null;
 };
 
@@ -149,6 +151,7 @@ export function safeSimpleAuthCardState(
     saved: row.saved,
     saving: row.saving,
     notice: notice as SimpleAuthNotice | null,
+    savesOnly: row.savesOnly === true,
     tab: tab as string | null,
   };
 }
@@ -198,11 +201,16 @@ export function simpleAuthApprovalLine(
   };
 }
 
-/** 끝난 카드의 한 줄이다. 요청이 갔는지 몰랐으면 화면이 넘어간 것만 알므로 마쳤다고 하지 않는다. */
+/** 끝난 카드의 한 줄이다. 요청이 갔는지 몰랐으면 화면이 넘어간 것만 알므로 마쳤다고 하지 않는다. 저장만 하는 카드는 인증을 요청하지 않았으므로 저장했다고만 한다. */
 export function simpleAuthDoneLine(
   state: SimpleAuthCardState,
   name: string,
 ): SimpleAuthLineText {
+  if (state.savesOnly)
+    return {
+      title: "본인 정보를 저장했어요",
+      sub: "결제 창에 넣을 정보예요. 이어서 결제를 진행해요.",
+    };
   if (state.notice === "unsure")
     return {
       title: `${name} 화면이 바뀌었어요`,

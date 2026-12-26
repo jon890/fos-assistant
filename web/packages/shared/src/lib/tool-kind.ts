@@ -139,6 +139,8 @@ const KINDS: Record<
       "browser_login_needed",
       "browser_simple_auth_request",
       "browser_handoff",
+      "browser_payment_identity",
+      "browser_dialog_answer",
       "payment_orders_report",
     ],
   },

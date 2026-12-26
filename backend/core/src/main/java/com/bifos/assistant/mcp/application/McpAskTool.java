@@ -61,6 +61,7 @@ public class McpAskTool {
         + "header(짧은 이름표, 선택)를 넣는다. 고를 것이 있으면 options(1~" + AskContent.MAX_OPTIONS + "개, label 과 선택 description, emoji)를 주고, "
         + "권장 선택지 하나에 recommended 를 true 로 두며(multiple 이면 권장 조합 여럿) reason 에 권장 이유를 쓴다. 선택지가 없으면 직접 입력 칸만 보이고 reason 을 넣지 않는다. "
         + RECOMMENDED_IS_SUGGESTION
+        + "맡은 구매나 예매의 결제 승인은 이 도구로 받지 않고 purchase_candidates 의 마지막 선택 카드로 받는다. "
         + SAVE
         + "사람이 고를 카드를 띄웠으면 고르기와 진행 확인은 그 카드가 받는다. 카드에 보인 것을 이 도구로 또 묻지 않고, 카드에 없는 것만 묻는다. "
         + "묻기 전에 관련된 개인 맥락 주제 문서를 읽는다. 기억한 선호가 이번 일에도 맞으면 묻지 않고 따르고 결과 글에 기억한 대로 했다고 적는다. "

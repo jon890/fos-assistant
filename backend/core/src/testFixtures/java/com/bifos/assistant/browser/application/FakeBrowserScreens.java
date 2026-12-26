@@ -61,6 +61,8 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     public volatile Reply<?> answer;
     /** 창 동작(목록, 빈 화면, 맞추기, 복구, 임시 탭)이 닿지 못한다. */
     public volatile boolean unreachable;
+    /** 확인 창에 답하기의 결과다. */
+    public volatile Reply<Void> dialogAnswer = new Done<>(null);
     /** 읽기 식이 돈 직후 부른다. 읽는 사이 일어나는 일을 흉내 낸다. */
     public volatile Runnable onRead = () -> {
     };
@@ -122,6 +124,7 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
         entering = entry -> new Done<>(entered(entry, true, null, 0, 0, entry.documentUrl()));
         navigateAnswer = null;
         actAnswer = null;
+        dialogAnswer = new Done<>(null);
         acting = FakeBrowserScreens::allDone;
         rules.clear();
         documents.clear();
@@ -343,6 +346,13 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
         ActTarget sent = entry.target();
         return new Entered(entry.tabId(), clicked, stopped, cut, closed, entry.documentUrl(), entry.document(),
             new ActTarget(sent.ref(), sent.kind(), sent.label(), sent.human(), sent.state(), null), afterUrl);
+    }
+
+
+    @Override
+    public Reply<Void> answer(Target target, String tabId, PageDialog dialog, boolean accept, Rules rules) {
+        calls.add("screen.dialog:" + dialog.tabId() + ":" + accept);
+        return unreachable ? new Unreachable<>() : dialogAnswer;
     }
 
 

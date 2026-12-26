@@ -22,6 +22,8 @@ export type LoginRequest = {
   frameId: string;
   fields: Field[];
   values: Record<string, string>;
+  // 결제 창에 넣는 동안 사람이 브라우저를 가져가면 screen.stop 이 이 번호로 멈춘다.
+  actId?: string;
   mode: "basic" | "judged";
   submitted: boolean;
   submit: Picked | null;
@@ -54,6 +56,8 @@ const authKinds = [
   "carrier",
 ];
 const paymentKinds = ["phone", "birth"];
+const actId = (s: unknown) =>
+  typeof s === "string" && /^[a-z0-9_-]{1,64}$/i.test(s);
 const domain = (s: unknown) =>
   typeof s === "string" &&
   s.length <= 253 &&
@@ -206,6 +210,7 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
     return;
   }
   const auth = op === "login.auth";
+  requireLogin(r.actId === undefined || (payment && actId(r.actId)));
   requireLogin(
     auth
       ? (payment

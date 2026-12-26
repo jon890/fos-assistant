@@ -29,6 +29,7 @@ import com.bifos.assistant.browser.domain.CrashedTabException;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
@@ -45,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
@@ -130,15 +132,24 @@ public class BrowserPageActs {
     }
 
 
-    public PageActResult assigned(BrowserKey browserKey, PageActScreen view, String screen, List<PageStep> steps, PageActLog log, Instant since) {
-        return act(browserKey, view, new Approved(screen, steps, false, Authority.SHOPPING, log, List.of()), view.seen().documentUrl(), null, since);
+    /**
+     * 마지막 선택으로 맡긴 구매의 조작이다.
+     *
+     * @param moment 결제를 제출하는 누르기면 {@link BrowserScreenLink#SUBMIT}, 제출한 뒤 새로 뜬 창의 확인이면 {@link BrowserScreenLink#FOLLOW} 다. 다른 조작에서는 null 이다
+     */
+    public PageActResult assigned(BrowserKey browserKey, PageActScreen view, String screen, List<PageStep> steps, PageActLog log, Instant since, String moment) {
+        return act(browserKey, view, new Approved(screen, steps, false, Authority.SHOPPING, log, List.of(), moment), view.seen().documentUrl(), null, since);
     }
 
 
     /** 결제 묶음이 승인 조건을 대조하고 일회 확정 권한을 소비한 뒤 그 탭의 단추 하나만 누른다. */
     public PageActResult confirmPayment(BrowserKey browserKey, ScreenRead seen, String ref, String screen, PageActLog actLog, BrowserTabScope scope) {
         var command = new Approved(screen, List.of(PageStep.click(ref)), false, Authority.PAYMENT_CONFIRM, actLog, List.of());
-        return act(browserKey, PageActScreen.seen(seen, List.of()), command, seen.documentUrl(), Objects.requireNonNull(scope));
+        PageActResult result = act(browserKey, PageActScreen.seen(seen, List.of()), command, seen.documentUrl(), Objects.requireNonNull(scope));
+        if (result.done() > 0) {
+            tabs.paymentPressed(browserKey, seen);
+        }
+        return result;
     }
 
 
@@ -229,7 +240,7 @@ public class BrowserPageActs {
         }
         Predicate<String> checkout = approved.authority() == Authority.SHOPPING ? url -> false : checkoutGuard();
         List<ActStep> sendable = sendable(read, approved, ordinary).stream()
-            .map(step -> checked(seen, step, approved.authority(), checkout)).takeWhile(Objects::nonNull).toList();
+            .map(step -> checked(seen, step, approved.authority(), approved.moment(), checkout)).takeWhile(Objects::nonNull).toList();
         // 본문이 서비스의 상한을 넘으면 담기는 앞 단계까지만 보낸다. 남은 단계는 멈춘 것으로 알려 화면을 다시 읽고 하게 한다
         List<ActStep> sending = sendable.subList(0,
             service.fitting(new Act(UUID.randomUUID().toString(), tabId, seen.documentUrl(), seen.documentOpened(), sendable), rules));
@@ -306,7 +317,7 @@ public class BrowserPageActs {
 
 
     /** 카드와 별도 클릭이 같은 검사를 지난다. 허락은 선택한 옵션과 수량, 확인한 주문서 이동에만 쓴다. */
-    private static ActStep checked(ScreenRead seen, ActStep step, Authority authority, Predicate<String> checkout) {
+    private static ActStep checked(ScreenRead seen, ActStep step, Authority authority, String moment, Predicate<String> checkout) {
         var row = seen.read().element(step.target().ref()).orElseThrow();
         if (authority == Authority.PAYMENT_CONFIRM || authority == Authority.PAYMENT_DISMISS) {
             boolean confirm = authority == Authority.PAYMENT_CONFIRM;
@@ -321,7 +332,7 @@ public class BrowserPageActs {
             if (seen.read().paymentScreen() || seen.read().authenticationRequired() || !PageRead.delegatable(row)) {
                 return null;
             }
-            return new ActStep(step.action(), step.target(), step.text(), step.option(), null, false, false, false, "delegated");
+            return new ActStep(step.action(), step.target(), step.text(), step.option(), null, false, false, false, "delegated", moment);
         }
         if (checkout.test(seen.documentUrl()) || !(row.get("effect") instanceof String effect) || "locked".equals(effect)) {
             return null;
@@ -513,9 +524,36 @@ public class BrowserPageActs {
             if (taken.get() || owners.human(browserKey.userId())) {
                 return new Sent(new BrowserScreenLink.Refused<>("taken", "", "", ""), true);
             }
-            BrowserScreenLink.Reply<Acted> reply = service.act(target, new Act(actId, seen.tabId(), seen.documentUrl(), seen.documentOpened(), steps), rules);
-            return new Sent(reply, taken.get());
+            boolean leaves = leavesSite(seen, steps.stream().map(step -> step.target().ref()).toList());
+            Set<String> openBefore = tabs.openBefore(browserKey);
+            BrowserScreenLink.Reply<Acted> reply = null;
+            try (BrowserUsageHandle moving = leaves ? tabs.led(browserKey) : null) {
+                reply = service.act(target, new Act(actId, seen.tabId(), seen.documentUrl(), seen.documentOpened(), steps), rules);
+                return new Sent(reply, taken.get());
+            } finally {
+                if (!untouched(reply)) {
+                    tabs.acted(browserKey, seen, openBefore);
+                }
+            }
         }
+    }
+
+
+    /** 서비스가 화면을 건드리지 않은 것이 확실한 답인가. 거절했거나 첫 단계부터 시작하지 않았다. 답이 없으면 거짓이다. */
+    private static boolean untouched(BrowserScreenLink.Reply<Acted> reply) {
+        return switch (reply) {
+            case BrowserScreenLink.Refused<Acted> refused -> BrowserScreenReplies.NOTHING_DONE.contains(refused.code());
+            case BrowserScreenLink.Done<Acted> done -> done.value().done() == 0 && (done.value().steps().isEmpty() || done.value().cover() != null);
+            case null, default -> false;
+        };
+    }
+
+
+    /** 다른 사이트로 가는 링크가 있는가. 그 링크를 누르면 주소를 연 것과 같아, 누르는 동안 화면이 언제 옮겨 갈지 모르는 이동({@link BrowserTabControl#led})으로 센다. */
+    public static boolean leavesSite(ScreenRead seen, List<String> refs) {
+        String here = LoginSites.site(seen.read().site()).orElse("");
+        return refs.stream().flatMap(ref -> seen.read().element(ref).stream()).map(row -> row.get(PageRead.DESTINATION))
+            .anyMatch(href -> href != null && !LoginSites.site(WebHosts.host(href.toString())).orElse("").equals(here));
     }
 
 
@@ -630,7 +668,7 @@ public class BrowserPageActs {
             if (rules.isEmpty() || BrowserScreenReplies.inUse(rules.get(), seen.tabId())) {
                 return new PageClick(PageClick.Status.UNKNOWN_TAB, site);
             }
-            step = checked(seen, step, Authority.TOOL, checkoutGuard());
+            step = checked(seen, step, Authority.TOOL, null, checkoutGuard());
             if (step == null) {
                 return new PageClick(PageClick.Status.WRITE_REQUIRED, site);
             }
@@ -660,7 +698,10 @@ public class BrowserPageActs {
     }
 
     private record Approved(String screen, List<PageStep> steps, boolean stop, Authority authority, PageActLog actLog,
-        List<String> checkoutPages) {
+        List<String> checkoutPages, String moment) {
+        private Approved(String screen, List<PageStep> steps, boolean stop, Authority authority, PageActLog actLog, List<String> checkoutPages) {
+            this(screen, steps, stop, authority, actLog, checkoutPages, null);
+        }
     }
 
 

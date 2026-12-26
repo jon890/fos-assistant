@@ -232,8 +232,92 @@ test(
     // 원격 화면이 보여 줄 탭을 다시 고르는 2초를 넘긴다
     const settle = () => pause(2600);
 
+    /** 고른 탭과 창이 뜬 탭을 따로 적어 답한다. */
+    const reply = async (tabId: string, dialogTabId: string) =>
+      (
+        await timed("screen.dialog", {
+          tabId,
+          dialogTabId,
+          kind: "confirm",
+          message: PRIVATE,
+          accept: true,
+          ...RULES,
+        })
+      ).answer;
+    /** 사이트가 받은 답이다. 답하지 않았으면 null 이다. */
+    const received = (tabId: string) =>
+      live.evaluate(tabId, "window.answer ?? null");
+
     await t.test(
-      "지금 탭을 연 탭의 confirm 에 막혔으면 지금 탭을 가리킨 답이 그 창에 가고, 서로 열지 않은 탭의 창에는 가지 않는다",
+      "광고 탭이 연 주문서가 광고의 confirm 에 막히면 창이 뜬 탭을 따로 알리고, 글이 같아도 가리킨 탭의 창에만 답한다",
+      async () => {
+        const ad = await fresh();
+        await go("");
+        await live.inject(ad, "window.open('/pay','_blank')");
+        await loaded("주문서");
+        const sheet = (await live.tabs()).find(({ id }) => id !== ad)!.id;
+        await ask(ad);
+        const stuck = (await read()).answer as unknown as {
+          code: string;
+          tabId: string;
+          dialogTabId: string;
+        };
+        assert.deepEqual(
+          [stuck.code, stuck.tabId, stuck.dialogTabId],
+          ["dialog_open", sheet, ad],
+        );
+        assert.equal(
+          (await reply(sheet, sheet)).code,
+          "page_changed",
+          "주문서에는 창이 없다. 글이 같은 광고의 창에 답하지 않는다",
+        );
+        await blocked();
+        await live.answer(ad, false);
+        assert.equal(await received(ad), false, "사람의 답만 갔다");
+
+        // 이번에는 주문서가 같은 글의 창을 띄운다
+        await live.inject(ad, "delete window.answer");
+        await ask(sheet);
+        const own = (await read()).answer as unknown as { dialogTabId: string };
+        assert.equal(own.dialogTabId, sheet);
+        assert.equal((await reply(sheet, ad)).code, "page_changed");
+        assert.equal((await reply(sheet, sheet)).ok, true);
+        assert.equal(await received(sheet), true);
+        assert.equal(await received(ad), null);
+      },
+    );
+
+    await t.test(
+      "주문서의 confirm 에 답하자마자 광고 탭이 글이 같은 창을 띄워도 광고의 창에는 답하지 않는다",
+      async () => {
+        const ad = await fresh();
+        await go("");
+        await live.inject(ad, "window.open('/pay','_blank')");
+        await loaded("주문서");
+        const sheet = (await live.tabs()).find(({ id }) => id !== ad)!.id;
+        // 같은 렌더러라 광고의 창은 주문서의 창에 답한 직후에 뜬다
+        await ask(
+          sheet,
+          `opener.setTimeout("${ways.confirm.replaceAll("'", "\\'")}",0);${ways.confirm}`,
+        );
+        const seen = (await read()).answer as unknown as {
+          dialogTabId: string;
+        };
+        assert.equal(seen.dialogTabId, sheet, "지금 탭의 창을 먼저 알린다");
+        assert.equal((await reply(sheet, sheet)).ok, true);
+        await live.shown(ad);
+        await live.answer(ad, false);
+        assert.equal(await received(sheet), true);
+        assert.equal(
+          await received(ad),
+          false,
+          "광고의 창에는 비서의 답이 가지 않았다",
+        );
+      },
+    );
+
+    await t.test(
+      "지금 탭을 연 탭의 창도 그 탭을 가리키면 답하고, 서로 열지 않은 탭의 창에는 가지 않는다",
       async () => {
         const tab = await fresh();
         await go("");
@@ -242,28 +326,15 @@ test(
         const current = (await live.tabs()).find(({ id }) => id !== tab)!.id;
         await ask(tab);
         await blocked();
-        const reply = () =>
-          timed("screen.dialog", {
-            tabId: current,
-            message: PRIVATE,
-            accept: true,
-            ...RULES,
-          });
-        assert.equal((await reply()).answer.ok, true);
+        assert.equal((await reply(current, tab)).ok, true);
         assert.equal((await read()).answer.result?.tabId, current);
-        assert.equal(await live.evaluate(tab, "window.answer"), true);
+        assert.equal(await received(tab), true);
         const alone = await fresh();
         await go("");
         await ask(alone);
         const other = await live.create(SHOP);
         await until(async () => (await read()).answer.result?.tabId === other);
-        const refused = await timed("screen.dialog", {
-          tabId: other,
-          message: PRIVATE,
-          accept: true,
-          ...RULES,
-        });
-        assert.equal(refused.answer.code, "page_changed");
+        assert.equal((await reply(other, alone)).code, "page_changed");
       },
     );
 

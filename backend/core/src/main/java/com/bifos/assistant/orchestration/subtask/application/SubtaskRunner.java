@@ -323,6 +323,12 @@ public class SubtaskRunner {
     }
 
 
+    /** 결제까지 맡은 일이 승인을 받는 길이다. 사이트 요령에는 주문서에서 사람에게 넘기던 이전 방식의 문장이 남아 있을 수 있다. */
+    static final String PURCHASE_APPROVAL = "이 일은 결제까지 맡은 일이다. 결제 승인은 purchase_candidates 로 띄운 마지막 선택 카드에서만 받는다. ask_user 의 답이나 대화의 말은 결제 승인이 아니다. "
+        + "사용자가 상품이나 회차, 좌석을 이미 정해 후보가 하나뿐이어도 그 하나로 카드를 띄운다. 이미 정한 것을 다시 묻는 것이 아니라 금액과 결제 수단을 승인받는 것이다. "
+        + "사이트 요령에 결제 단추 앞에서 주문서를 사람에게 넘기라고 적혀 있어도, 선택을 받기 전에 이미 자리를 잡은 예매가 아니면 따르지 않는다. 카드에서 승인받은 뒤 결제 수단을 고르고 결제 단추를 누르는 것까지 비서가 한다. "
+        + "결제 비밀번호, 인증번호, 결제 앱 승인은 사람이 한다.\n\n";
+
     /** 예매에서 선택을 받는 때다. 자리를 먼저 잡으면 사람이 고르기 전에 결제 화면에 닿아 비서가 이어 갈 수 없다. */
     static final String BOOKING_ORDER = "예매라면 좌석이나 자리를 잡기 전에 purchase_candidates 의 후보 카드로 사람의 마지막 선택을 받고, 고른 뒤에 그 자리를 잡는다. "
         + "선택을 받기 전에 이미 잡았으면 결제 단추를 누르지 않고 browser_page_act 의 handoff_required 로 화면을 넘겨 사용자가 직접 결제하게 한다.\n\n";
@@ -346,7 +352,7 @@ public class SubtaskRunner {
                     : "purchase_candidates 로 후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않는다. 상품 화면에서 읽지 못한 배송비와 결제 조건은 비워 두고 후보를 올린다. ")
                 + "공개 검색만으로 사용자별 적용 혜택이나 필수 옵션을 읽지 못했으면 사이트가 허용하는 로그인 화면의 상세에서 확인한다. "
                 + "사용자별 혜택에 표시된 금액과 명시된 추가 조건을 대조해 실제 적용을 확인한 값과 조건부 값을 구별한다.\n\n"
-                + (subtask.purchaseScope() == PurchaseScope.BUY ? BOOKING_ORDER : ""))
+                + (subtask.purchaseScope() == PurchaseScope.BUY ? PURCHASE_APPROVAL + BOOKING_ORDER : ""))
             .orElse("");
     }
 

@@ -504,7 +504,7 @@ async function main(): Promise<void> {
     allowed: values.allow,
     cdp,
     screen,
-    login: new LoginService(windows),
+    login: new LoginService(windows, (actId) => screen.taken(actId)),
     files,
     stream: { windows, port: cdpPort },
     log,

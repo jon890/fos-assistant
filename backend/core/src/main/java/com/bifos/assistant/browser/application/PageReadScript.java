@@ -196,6 +196,9 @@ final class PageReadScript {
             }
             if (row.path("delegatable").asBoolean(false) && (href.isEmpty() || allowed.test(href))) {
                 element.put("delegatable", true);
+                if (row.path(PageRead.FOLLOWS_SUBMIT).asBoolean(false)) {
+                    element.put(PageRead.FOLLOWS_SUBMIT, true);
+                }
             }
             // 눌리지 않는 요소에만 붙인다. 요소마다 참을 붙이면 읽을 때마다 모델 입력이 커진다
             if (!row.path(PageRead.PRESSABLE).asBoolean(true)) {

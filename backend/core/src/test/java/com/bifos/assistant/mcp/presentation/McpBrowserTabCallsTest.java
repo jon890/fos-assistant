@@ -7,6 +7,9 @@ import com.bifos.assistant.mcp.application.port.SyntheticBrowser;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.UUID;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import java.util.Map;
+import java.util.Optional;
 import java.util.HashSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -36,7 +40,7 @@ class McpBrowserTabCallsTest {
         when(caller.originExecution()).thenReturn(run);
         when(run.hermesSessionId()).thenReturn(RunSession.syntheticSession(RunSession.newQualitySessionId(UUID.randomUUID())));
         var request = json.readTree("""
-            {"steps":[{"action":"click","ref":"e1"}],"purchase":true,
+            {"steps":[{"action":"click","ref":"e1"}],"purchase":true,"confirms_payment":true,
             "submission":{"offerId":"00000000-0000-4000-8000-000000000010","revision":4,"product":"컵",
             "store":"가게","options":["흰색"],"matchedOptions":["색 흰색"],"quantity":1,"pointsKrw":0,"orderTotalKrw":18900,"chargeKrw":18900}}
             """);
@@ -47,7 +51,34 @@ class McpBrowserTabCallsTest {
 
         assertThat(calls.act(caller, json.valueToTree(1), request)).containsEntry("result", answer);
         verify(synthetic).submit(caller, click, order);
+        verify(real, never()).submit(any(), any(), any(), any(), any());
+        when(real.confirmationRefusal(caller, List.of(click), true, true)).thenReturn(Optional.of(Map.of("status", "refused")));
+        assertThat(calls.act(caller, json.valueToTree(1), request).toString()).as("격리 문항도 같은 기준으로 거절한다").contains("refused");
+        verify(synthetic, times(1)).submit(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("결제를 확정하는지 적은 값과 빠진 것을 구매 조작과 일반 조작 모두 그대로 도구에 넘기고, 참과 거짓이 아니면 거절한다")
+    void passesConfirmation() {
+        var json = JsonMapper.builder().build();
+        var real = mock(McpBrowserTabTools.class);
+        var calls = new McpBrowserTabCalls(real, null, null, null, null, null, new McpBrowserTabDefinitions(), mock(SyntheticBrowser.class));
+        var caller = mock(McpCaller.class);
+        when(caller.originExecution()).thenReturn(mock(AgentExecution.class));
+        var steps = "{\"steps\":[{\"action\":\"click\",\"ref\":\"e1\"}]";
+        for (String wrong : List.of(",\"confirms_payment\":1}", ",\"purchase\":true,\"confirms_payment\":\"true\"}")) {
+            assertThat(calls.act(caller, json.valueToTree(1), json.readTree(steps + wrong)).toString()).as(wrong).contains("error");
+        }
         verifyNoInteractions(real);
+        calls.act(caller, json.valueToTree(1), json.readTree(steps + ",\"purchase\":true}"));
+        verify(real).purchase(caller, List.of(PageStep.click("e1")), null, null);
+        calls.act(caller, json.valueToTree(1), json.readTree(steps + ",\"purchase\":true,\"confirms_payment\":false}"));
+        verify(real).purchase(caller, List.of(PageStep.click("e1")), false, null);
+        calls.act(caller, json.valueToTree(1), json.readTree(steps + ",\"confirms_payment\":true}"));
+        verify(real).act(caller, List.of(PageStep.click("e1")), false, false, true, null, null);
+        calls.act(caller, json.valueToTree(1), json.readTree(steps + ",\"handoff_required\":true,\"handoff_reason\":\"payment\"}"));
+        verify(real).act(caller, List.of(PageStep.click("e1")), true, true, null, null, null);
     }
 
 

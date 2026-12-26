@@ -6123,6 +6123,9 @@ components:
         notice:
           type: string
           description: saved 는 저장함, save_unavailable 은 저장하지 못함, expired 는 승인을 받지 못함, unsure 는 인증 요청이 갔는지 확인하지 못함이다. unsure 는 APPROVAL 부터 DONE 이나 EXPIRED 까지 남는다. refused 는 사이트가 인증 요청을 받지 않아 카드를 닫으면 비서가 까닭을 보고 이어 간다는 뜻이고 DONE 에서만 온다. 안내가 없으면 없다
+        savesOnly:
+          type: boolean
+          description: 참이면 결제 창에 넣을 본인 정보를 받아 저장만 하는 카드다. 인증을 요청하지 않는다. 아니면 없다
         tab:
           type: string
           description: 오지 않는다. 웹은 탭 번호 없이 지금 화면을 연다

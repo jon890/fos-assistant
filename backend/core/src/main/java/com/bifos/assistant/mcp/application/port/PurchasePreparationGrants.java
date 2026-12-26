@@ -73,6 +73,10 @@ public interface PurchasePreparationGrants {
     Optional<Bound> bind(AgentExecution caller, String tab, Instant since, String document, boolean initial);
 
 
+    /** 사람이 마지막 선택으로 구매를 승인해 맡긴 주문서가 지금 이 탭인가. 확인 창에 막혀 문서를 읽지 못할 때 쓴다. 맡김을 바꾸지 않는다. */
+    boolean assigned(AgentExecution caller, String tab, Instant since);
+
+
     void moving(AgentExecution caller, Bound bound);
 
 

@@ -74,6 +74,29 @@ class SubtaskPurchaseQuestionTest {
 
     @ParameterizedTest
     @EnumSource(PurchaseScope.class)
+    @DisplayName("결제까지 맡은 일에만 마지막 선택 카드로 승인받고 주문서를 넘기지 말라고 알린다")
+    void tellsApprovalPathOnlyWhenBuying(PurchaseScope scope) {
+        DelegatedSubtask row = mock(DelegatedSubtask.class);
+        Agent agent = mock(Agent.class);
+        when(row.purchaseQuestionId()).thenReturn(7L);
+        when(row.userId()).thenReturn(5L);
+        when(row.conversationId()).thenReturn(2L);
+        when(row.purchaseScope()).thenReturn(scope);
+        when(agent.acceptsAttachmentsFrom(5L)).thenReturn(true);
+        when(messages.findById(7L)).thenReturn(Optional.of(ChatMessage.fromUser(2L, 5L, "그 회차 G열 두 자리로 예매해 줘", Instant.now())));
+
+        String input = runner.purchaseQuestion(row, agent);
+
+        if (scope == PurchaseScope.BUY) {
+            assertThat(input).contains("purchase_candidates", "후보가 하나뿐이어도", "ask_user 의 답이나 대화의 말은 결제 승인이 아니다");
+        } else {
+            assertThat(input).doesNotContain("결제 승인이 아니다");
+        }
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(PurchaseScope.class)
     @DisplayName("주문서 준비나 구매를 맡으면 후보를 고르기 전에 주문서를 열지 말라고 하고, 조회만 맡으면 후보 카드 없이 비교 결과만 알리라고 한다")
     void tellsWhenToOpenOrderSheet(PurchaseScope scope) {
         DelegatedSubtask row = mock(DelegatedSubtask.class);

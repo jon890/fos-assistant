@@ -1026,4 +1026,35 @@ class SimpleAuthsTest {
 
         verify(events).publishEvent(new SimpleAuthAgreed(key, List.of("이름 없는 칸"), List.of()));
     }
+
+
+    @Test
+    @DisplayName("결제에 넣을 정보를 받는 카드는 인증 탭을 열지 않고 숫자만 한 벌에 저장한 뒤 끝나며, 모양이 틀리거나 저장하지 못하면 끝내지 않는다")
+    void savesPaymentIdentityWithoutOpeningTab() {
+        var saving = SimpleAuthPlan.parse(SimpleAuthPlan.savedForPayment(HOST).json()).orElseThrow();
+        var form = auths.view(browser(OWNER), key, SITE, saving);
+        assertThat(form.savesOnly()).isTrue();
+        assertThat(form.fields()).extracting(SimpleAuthCardState.Field::kind).containsExactly("phone", "birth");
+        List<String> kept = new ArrayList<>();
+        when(identities.save(eq(OWNER), eq(SITE), any(), any(), any())).thenAnswer(call -> {
+            SimpleAuthValues given = call.getArgument(2);
+            kept.add(new String(given.get("phone").orElseThrow(), StandardCharsets.UTF_8) + "/" + new String(given.get("birth").orElseThrow(), StandardCharsets.UTF_8));
+            return kept.size() == 1 ? SaveOutcome.UNAVAILABLE : SaveOutcome.SAVED;
+        });
+
+        assertThatThrownBy(() -> auths.submit(browser(OWNER), key, SITE, saving, STUCK, values("phone", "01000001234", "birth", "900101"), null, null))
+            .as("여섯 자리 생년월일").isInstanceOf(ApiException.class);
+        assertThat(kept).isEmpty();
+        assertThatThrownBy(() -> auths.submit(browser(OWNER), key, SITE, saving, STUCK, values("phone", "010-0000-1234", "birth", "1990-01-01"), null, null))
+            .isInstanceOf(ApiException.class);
+        assertThat(auths.view(browser(OWNER), key, SITE, saving).step()).isEqualTo(Step.FORM);
+
+        var done = auths.submit(browser(OWNER), key, SITE, saving, STUCK, values("phone", "010-0000-1234", "birth", "1990-01-01"), null, null);
+
+        assertThat(done.step()).isEqualTo(Step.DONE);
+        assertThat(kept).containsExactly("01000001234/19900101", "01000001234/19900101");
+        assertThat(JSON.writeValueAsString(done)).doesNotContain("01000001234", "19900101");
+        verify(driver, never()).open(any(), any());
+        verify(screens, never()).request(any(), any(), any(), any(), any());
+    }
 }

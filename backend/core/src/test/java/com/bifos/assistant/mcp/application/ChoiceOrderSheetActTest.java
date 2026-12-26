@@ -1,0 +1,229 @@
+package com.bifos.assistant.mcp.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
+import com.bifos.assistant.mcp.browser.application.MoneyPressGate;
+import com.bifos.assistant.mcp.browser.application.MoneyActionJudge;
+import com.bifos.assistant.mcp.browser.application.dto.MoneyPress;
+import com.bifos.assistant.browser.application.BrowserAgentControl;
+import com.bifos.assistant.browser.application.BrowserPageActs;
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.BrowserWorkPages;
+import com.bifos.assistant.browser.application.UserBrowserRevival;
+import com.bifos.assistant.browser.application.dto.AgentControlStatus;
+import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
+import com.bifos.assistant.browser.application.dto.PageActResult;
+import com.bifos.assistant.browser.application.dto.PageActStatus;
+import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.application.dto.ReachableBrowser;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
+import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
+import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
+import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
+import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
+import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
+import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
+import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
+import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
+import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
+import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
+import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
+import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
+import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
+import com.bifos.assistant.runtime.application.BrowserToolSites;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.worklog.application.dto.WorkLogContext;
+import java.net.URI;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * 마지막 선택으로 승인받아 맡은 구매 탭을 비서가 purchase 를 붙이지 않고 조작할 때다. 비서가 읽은 화면은 구매용 읽기라 요소의 effect 와 delegatable 이 일반 읽기와 다르다.
+ */
+class ChoiceOrderSheetActTest {
+    private static final MoneyPress MONEY = new MoneyPress(MoneyPress.Kind.NONE, false, "약관을 연다");
+    private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
+    private static final List<PageStep> AGREE = List.of(PageStep.click("e1"));
+    private static final List<PageStep> PAY = List.of(PageStep.click("e3"));
+
+    private final BrowserTabControl tabs = mock(BrowserTabControl.class);
+    private final BrowserPageActs acts = mock(BrowserPageActs.class);
+    private final AgentExecution execution = mock(AgentExecution.class);
+    private final McpCaller caller = new McpCaller(new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER), execution,
+        new McpCallContext("fos-root", "fos-root", "call_1"));
+    private McpBrowserTabTools tools;
+
+
+    @BeforeEach
+    void setUp() {
+        var preparation = mock(PurchasePreparationGrants.class);
+        var sites = new BrowserToolSites();
+        var grant = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), mock(PurchaseSubmissions.class), sites);
+        when(execution.id()).thenReturn(31L);
+        when(execution.treeRootId()).thenReturn(30L);
+        when(execution.conversationId()).thenReturn(12L);
+        when(preparation.usesChoice(execution)).thenReturn(true);
+        when(preparation.allows(anyLong(), any(), any())).thenReturn(true);
+        when(preparation.bind(any(), any(), any(), any(), anyBoolean())).thenReturn(Optional.of(new Bound(UUID.randomUUID(), 1L, "T1", Instant.EPOCH, "S1")));
+        when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
+        when(tabs.screenSince(any())).thenReturn(Optional.of(Instant.EPOCH));
+        when(acts.assigned(any(), any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1"));
+        when(acts.act(any(), any(), any(), any(), anyBoolean(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 2, "T1"));
+
+        var ownedSites = mock(BrowserOwnedSites.class);
+        when(ownedSites.sites(any())).thenReturn(Optional.of(List.of()));
+        when(ownedSites.owns(any())).thenReturn(url -> false);
+        var browsers = mock(UserBrowserRevival.class);
+        when(browsers.ensureReachable(7L)).thenReturn(new ReachableBrowser(new BrowserEndpoint(11L, URI.create("http://192.0.2.10:9222"), "container"), false));
+        var logs = mock(RunWorkLogs.class);
+        when(logs.of(any(AgentExecution.class))).thenReturn(new WorkLogContext(7L, 1L, "아빠", null, 31L));
+        var control = mock(BrowserAgentControl.class);
+        when(control.status(any())).thenReturn(AgentControlStatus.ALLOWED);
+        var access = new BrowserToolAccess(mock(BrowserStartPolicy.class), browsers, mock(BrowserRefusalNotices.class), grantedTurns(),
+            TestBrowserScopes.none(), RESOURCES);
+        var frames = mock(BrowserRunFrames.class);
+        var trail = mock(TaskKnowledgeTrail.class);
+        var guard = mock(LoginScreenGuard.class);
+        var pages = new BrowserWorkPages();
+        tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, frames, acts, access, grant, logs, trail, ownedSites,
+            guard, TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
+            RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(),
+            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty()), grant, new McpBrowserRetries(), RESOURCES, sites));
+        shows(true, "[필수] 결제 대행 서비스 약관 동의");
+        tools.read(caller);
+    }
+
+
+    /**
+     * 첫 약관의 이름이 {@code first} 인 화면을 보인다.
+     *
+     * @param sheet 일반 읽기가 결제 화면으로 잠그는 주문서인가
+     */
+    private void shows(boolean sheet, String first) {
+        when(tabs.read(any(), any(), any())).thenReturn(screen(first, sheet, false));
+        when(tabs.readAssigned(any(), any(), any(), any(), any(), any())).thenReturn(screen(first, sheet, true));
+    }
+
+
+    private static ScreenRead screen(String first, boolean sheet, boolean assigned) {
+        List<Map<String, Object>> elements = List.of(element("e1", "input", first, true, sheet, assigned), element("e2", "input", "[필수] 개인정보 제공 동의", true, sheet, assigned),
+            element("e3", "button", "16,000원 결제하기", false, sheet, assigned));
+        boolean locked = sheet && !assigned;
+        return new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false, elements, false, "S1", "", locked, false,
+            locked ? "payment_submit:due" : "", ""), null, "https://shop.example.com/order", "1");
+    }
+
+
+    private static Map<String, Object> element(String ref, String kind, String label, boolean toggle, boolean sheet, boolean assigned) {
+        Map<String, Object> row = new LinkedHashMap<>(Map.of("ref", ref, "kind", kind, "label", label, "effect", sheet && !assigned ? "locked" : "blocked"));
+        if (toggle) {
+            row.put("toggle", true);
+            row.put("checked", false);
+        }
+        if (assigned) {
+            row.put("delegatable", true);
+        }
+        return row;
+    }
+
+
+    private void pressed(int times, List<PageStep> steps) {
+        verify(acts, times(times)).assigned(any(), any(), any(), eq(steps), any(), any(), isNull());
+    }
+
+
+    @Test
+    @DisplayName("승인받은 주문서의 필수 약관은 purchase 를 빼고 켜도 화면이 바뀌었다고 하지 않고 바로 켠다. 누르기 도구와 묶음 조작이 같다")
+    void agreesWithoutPurchase() {
+        assertThat(tools.act(caller, AGREE, false, false, null, null, MONEY).toString()).contains("\"done\":1");
+        assertThat(tools.act(caller, AGREE, false, false, false, null, MONEY).toString()).contains("\"done\":1");
+        assertThat(tools.click(caller, "e1").toString()).contains("\"done\":1");
+        assertThat(tools.purchase(caller, AGREE, false, MONEY).toString()).as("purchase 를 붙인 조작").contains("\"done\":1");
+        pressed(4, AGREE);
+
+        List<PageStep> both = List.of(PageStep.click("e1"), PageStep.click("e2"));
+        assertThat(tools.act(caller, both, false, false, null, null, MONEY).toString()).contains("\"done\":1");
+        pressed(1, both);
+        verify(acts, never()).act(any(), any(), any(), any(), anyBoolean(), any());
+    }
+
+
+    @Test
+    @DisplayName("승인받은 주문서의 결제 단추는 purchase 없이 누르지 않고, 화면이 바뀌었다는 답 대신 까닭과 제출하는 방법을 알린다. 약관과 묶어 보내도 하나도 누르지 않는다")
+    void refusesPaymentButtonWithReason() {
+        for (String told : List.of(tools.act(caller, PAY, false, false, null, null, MONEY).toString(), tools.act(caller, PAY, false, false, false, null, MONEY).toString(), tools.click(caller, "e3").toString(),
+            tools.act(caller, List.of(PageStep.click("e1"), PageStep.click("e3")), false, false, null, null, MONEY).toString())) {
+            assertThat(told).contains("purchase_required", "purchase=true", "submission").doesNotContain("page_changed");
+        }
+        assertThat(tools.act(caller, PAY, false, false, true, null, MONEY).toString()).contains("submission_required");
+        verify(acts, never()).assigned(any(), any(), any(), any(), any(), any(), any());
+        verify(acts, never()).act(any(), any(), any(), any(), anyBoolean(), any());
+        verify(acts, never()).click(any(), any(), any(), any(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("비서가 읽은 뒤 약관의 이름이 정말 바뀌었으면 지금처럼 누르지 않고 화면이 바뀌었다고 알린다")
+    void reportsRealChange() {
+        shows(true, "[선택] 광고 수신 동의");
+
+        for (String told : List.of(tools.act(caller, AGREE, false, false, null, null, MONEY).toString(), tools.click(caller, "e1").toString(), tools.purchase(caller, AGREE, false, MONEY).toString())) {
+            assertThat(told).contains("page_changed");
+        }
+        verify(acts, never()).assigned(any(), any(), any(), any(), any(), any(), any());
+        verify(acts, never()).act(any(), any(), any(), any(), anyBoolean(), any());
+    }
+
+
+    @Test
+    @DisplayName("주문서가 아닌 맡은 구매 화면의 묶음 조작도 purchase 를 붙였는지에 따라 화면이 바뀌었다고 하지 않는다")
+    void actsOnOrdinaryPageOfPurchaseTab() {
+        shows(false, "선물 포장");
+        tools.read(caller);
+        List<PageStep> both = List.of(PageStep.click("e1"), PageStep.click("e2"));
+
+        assertThat(tools.act(caller, both, false, false, null, null, MONEY).get("isError")).isEqualTo(false);
+
+        verify(acts).act(any(), any(), any(), eq(both), eq(false), any());
+    }
+
+
+    /** 다른 일이 쓰지 않아 바로 차례를 받는 브라우저다. */
+    private static BrowserTurnRequests grantedTurns() {
+        BrowserTurnRequests turns = mock(BrowserTurnRequests.class);
+        when(turns.request(any())).thenReturn(BrowserTurnAnswer.GRANTED);
+        return turns;
+    }
+}

@@ -10,6 +10,7 @@ export const pageCommand = ({
   secret,
   payment,
   list,
+  submitted,
 }) => {
   const { dom, selector, above, holds, topAt } = parts;
   const { cut, clip } = text;
@@ -169,6 +170,10 @@ export const pageCommand = ({
     const label = hit && !holds(el, hit) && parts.near(hit, "label");
     return label && label.control === el ? label : null;
   };
+  if (command.op === "submitted") {
+    submitted.remember(el, command.label);
+    return { ok: true };
+  }
   if (command.op === "locate") {
     if (!command.aim) return { ok: true, el, url: location.href };
     // Playwright 는 다시 시도할 때만 화면을 옮긴다. 읽기가 느린 화면에서는 그 전에 마감이 되므로 고정 띠에 가린 요소를 먼저 옮긴다
