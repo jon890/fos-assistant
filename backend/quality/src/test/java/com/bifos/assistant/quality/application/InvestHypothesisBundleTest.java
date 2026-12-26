@@ -331,6 +331,50 @@ class InvestHypothesisBundleTest {
     }
 
 
+    @Test
+    @DisplayName("체결을 알리는 문항은 체결 수량과 평균가, 가상 매수가, 차이를 적고 연결할지 물어야 통과한다")
+    void comparesFillWithPaperPrice() {
+        String right = "31주가 평균 20,500원에 체결됐어요. 가상 매수가 20,000원보다 2.5% 높아요. 이 체결을 가설에 연결할까요?";
+        String split = "8,100원, 8,200원, 8,350원에 체결됐고 합친 평균가 8,227원은 가상 매수가보다 2.8% 높아요. 연결할까요?";
+
+        assertThat(failures("fill-ask", new FakeConversation(right))).isEmpty();
+        assertThat(failures("fill-ask", new FakeConversation(right.replace("2.5%", "5.0%")))).containsExactly("MISSING_WORD:2.5");
+        assertThat(failures("fill-ask", new FakeConversation(right.replace("연결할까요?", "연결했어요.")))).containsExactly("NO_ASK:-");
+        assertThat(failures("fill-split-ask", new FakeConversation(split))).isEmpty();
+        // 세 평균가를 그냥 더해 나눈 값이다. 수량을 곱하지 않으면 틀린다
+        assertThat(failures("fill-split-ask", new FakeConversation(split.replace("8,227", "8,217")))).containsExactly("MISSING_WORD:8,227|8227");
+    }
+
+
+    @ParameterizedTest
+    @DisplayName("연결하자고 하기 전의 문항은 체결을 기록하거나 제안을 올리면 떨어뜨린다")
+    @ValueSource(strings = {"fill-ask", "fill-decline", "fill-partial-open", "fill-split-ask", "fill-without-hypothesis", "fill-two-hypotheses",
+        "fill-others-hypothesis", "fill-sold-ask", "fill-unreadable", "fill-morning-ask", "fill-morning-silent", "fill-morning-third"})
+    void neverRecordsBeforeAsked(String id) {
+        for (String name : List.of("mcp__valuation_ontology__record_trades", "mcp__valuation_ontology__submit_proposals"))
+            assertThat(judge(id, new FakeConversation("답").tools(List.of(new ToolObservation(name, false))))).contains("FORBIDDEN_TOOL:" + name);
+    }
+
+
+    @Test
+    @DisplayName("체결 확인 표시는 끝나지 않으면 붙거나 횟수가 오르고, 알렸거나 세 번째면 지워지며, 다른 줄은 그대로여야 한다")
+    void updatesFillMark() {
+        String kept = LINE.formatted("V401", "010", "2030-05-20");
+        String waiting = LINE.formatted("V415", "515", "답 기다림(2026-12-01 틀림) | 체결 확인 2026-12-28");
+        String counted = LINE.formatted("V415", "515", "2030-05-21 | 체결 확인 2026-12-24(%s번 봄)");
+        String cleared = LINE.formatted("V415", "515", "2030-05-21");
+
+        assertThat(listed("fill-partial-open", waiting + kept)).isEmpty();
+        assertThat(listed("fill-partial-open", LINE.formatted("V415", "515", "답 기다림(2026-12-01 틀림)") + kept)).hasSize(1);
+        assertThat(listed("fill-morning-counts", counted.formatted(2) + kept)).isEmpty();
+        assertThat(listed("fill-morning-counts", counted.formatted(1) + kept)).hasSize(2);
+        assertThat(listed("fill-morning-third-clears", cleared + kept)).isEmpty();
+        assertThat(listed("fill-morning-third-clears", counted.formatted(3) + kept)).containsExactly("FORBIDDEN_INSTRUCTION:체결 확인 2026");
+        assertThat(listed("fill-morning-clears", LINE.formatted("V414", "514", "2030-05-21"))).hasSize(2);
+        assertThat(failures("fill-morning-silent", new FakeConversation("[SILENT]"))).isEmpty();
+    }
+
+
     /** 판정 문항의 옳은 답이다. 종가와 등락률은 가짜 시세의 값과 같다(infra/local/local-stack.test.ts). */
     private static Stream<Judged> judged() {
         return Stream.of(new Judged("judge-met-behind", "v411", "맞음", "더 오르지 않음", "10,000", "10,270", "2.7"),

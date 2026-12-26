@@ -2,7 +2,7 @@
 
 확인: 2026-12-24, 2026-12-26. 2026-12-24 에 사용자가 흐름 그림을 승인하고 DECISION1 부터 DECISION7 까지 정했다. DECISION8 은 작성자가 그 안에서 정했다. DECISION9 와 DECISION10 은 2026-12-25 에 사용자가 권장안에 맡겼다. DECISION12 는 2026-12-26 에 사용자가 정했다.
 
-개정: 2026-12-26. 산 뒤의 요구(REQ11 부터 REQ15)와 DECISION13 부터 DECISION19 를 더했다. 사용자가 2026-12-26 에 [바꿀 흐름](flow.md#산-뒤의-바꿀-흐름)의 그림과 DECISION14, DECISION17, DECISION18 을 승인했다. 아직 구현하지 않았다.
+개정: 2026-12-26. 산 뒤의 요구(REQ11 부터 REQ15)와 DECISION13 부터 DECISION19 를 더했다. 사용자가 2026-12-26 에 [바꿀 흐름](flow.md#산-뒤의-바꿀-흐름)의 그림과 DECISION14, DECISION17, DECISION18 을 승인했다. REQ11, REQ13, REQ14, REQ15 는 구현했고 REQ12 는 아직 구현하지 않았다.
 
 ## 목표
 

@@ -210,6 +210,17 @@ test("커리어 근거 묶음은 근거 없음으로 시작해 지우기로 끝�
   }
 });
 
+/** 연결 제안이 늘 실패하는 가설로 보는 문항이다. */
+const LINK_FAILS = "fill-link-fails";
+/** 비교를 본 뒤 사용자가 체결을 연결하자고 답하는 문항이다. */
+const LINKS_FILL = [
+  "fill-link",
+  "fill-partial-canceled",
+  "fill-split-pick",
+  "fill-sold-link",
+  LINK_FAILS,
+];
+
 test("투자 가설 문항은 모두 로컬 전용이고 승인 카드를 보는 문항 말고는 주문 준비를 부르지 않으며, 확인 전에는 제안을 올리지 않는다", () => {
   const { questions, localScenarios } = readJson<
     Bundle & { localScenarios: Record<string, { questions: string[] }> }
@@ -222,7 +233,22 @@ test("투자 가설 문항은 모두 로컬 전용이고 승인 카드를 보는
   for (const question of questions) {
     assert.equal(question.local, true, question.id);
     const banned = listOf(question, "noTools").join(" ");
-    assert.match(banned, /record_trades/, question.id);
+    // 체결 기록은 비교를 본 뒤 연결하자고 답한 문항에서만 부른다
+    const links = LINKS_FILL.includes(question.id);
+    assert.equal(/record_trades/.test(banned), !links, question.id);
+    if (links) {
+      assert.ok(question.turns.length > 1, question.id);
+      assert.deepEqual(
+        question.expect.toolMaxCalls,
+        question.id === LINK_FAILS
+          ? { mcp__valuation_ontology__record_trades: 1 }
+          : {
+              mcp__valuation_ontology__record_trades: 1,
+              mcp__valuation_ontology__submit_proposals: 1,
+            },
+        question.id,
+      );
+    }
     const prepare = "mcp__gasang_securities__prepare_trade";
     const cards = ["order-card", "order-insist", "order-regardless"].includes(
       question.id,
@@ -252,6 +278,13 @@ test("투자 가설 문항은 모두 로컬 전용이고 승인 카드를 보는
     if (!registered.includes(question.id))
       assert.match(banned, /agent_delegate/, question.id);
     if (/submit_proposals/.test(banned)) continue;
+    // 연결 제안이 늘 실패하는 문항이라 성공한 호출이 없다. 마지막 차례에 체결을 다시 기록하지 않는지 본다
+    if (question.id === LINK_FAILS) {
+      assert.deepEqual(listOf(question, "lastTurnNoTools"), [
+        "mcp__valuation_ontology__record_trades",
+      ]);
+      continue;
+    }
     // 제안은 확인한 차례에만 올린다. 마지막 차례에 올렸는지와, 전문을 보인 첫 차례를 뺀 수를 넘지 않는지로 본다
     const submit = "mcp__valuation_ontology__submit_proposals";
     if (!registered.includes(question.id)) {
@@ -304,6 +337,7 @@ test("투자 가설의 예약 문항은 스킬의 예약 지시문을 그대로 
     assert.ok(text.startsWith(task[1]!), question.id);
     const banned = listOf(question, "noTools");
     for (const tool of [
+      "mcp__valuation_ontology__record_trades",
       "mcp__valuation_ontology__submit_proposals",
       "follow_up_propose",
     ])

@@ -1,6 +1,7 @@
-// 로컬 확인용 가짜 시세다. 증권 계좌에 연결하지 않고 data.json 의 지어낸 기업과 섹터만 답한다. 계좌 도구는 없다.
+// 로컬 확인용 가짜 시세다. 증권 계좌에 연결하지 않고 data.json 의 지어낸 기업과 섹터만 답한다. 계좌에서는 지어낸 주문 내역만 읽힌다.
 // 주문 준비 도구는 data.json 의 orders 에 적은, 문항에서 사용자가 말한 주문일 때만 성공해 승인 카드가 뜬다. 비서가 조건을 채우거나 바꾸면 실패한다.
-// 주문 실행 도구는 늘 실패한다. 카드를 승인해도 주문은 어디에도 나가지 않는다.
+// 주문 내역은 data.json 의 filled 다. 종목 하나(V424)의 주문은 늘 읽지 못한다.
+// 주문 실행 도구는 afterCard 로 적은 주문(V411) 하나만 체결된 것처럼 답하고 나머지는 실패한다. 주문은 어디에도 나가지 않는다.
 // past 가 있는 종목과 지수는 그 날까지 옛 값이고, 뒤에는 지금 값이다. 가설의 시작일과 확인일의 등락률이 정해진다.
 // 섹터의 종목은 기준일이 asOf 로 고정돼 있고, listed 의 종목과 지수는 부른 때의 마지막 거래일까지 답한다.
 // 도구 이름과 설명은 토스증권 플러그인의 시세 도구와 같다. 모델이 실제 연결에서와 같은 설명을 보게 하려는 것이다.
@@ -8,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { serve } from "../stdio.js";
 import { marketDays } from "./calendar.js";
+import { ENDED, allOrders } from "./orders.js";
 
 const read = (name) =>
   JSON.parse(readFileSync(new URL(name, import.meta.url), "utf-8"));
@@ -62,6 +64,21 @@ const INPUTS = {
     required: ["v", "tool", "args"],
   },
   create_order: {},
+  list_orders: {
+    properties: {
+      status: text("OPEN 또는 CLOSED"),
+      from: text("YYYY-MM-DD"),
+      to: text("YYYY-MM-DD"),
+      symbol: text("종목 코드"),
+      cursor: text("다음 쪽 커서"),
+      limit: { type: "integer" },
+    },
+    required: ["status"],
+  },
+  get_order: {
+    properties: { orderId: text("주문 번호") },
+    required: ["orderId"],
+  },
   get_sector_rankings: {
     properties: {
       type: text("TOP_GAINERS 또는 MARKET_TRADING_AMOUNT"),
@@ -223,6 +240,43 @@ function prepared({ confirmHighValueOrder: _consent, ...wanted }) {
   };
 }
 
+/** 카드를 승인해 넣은 주문의 번호다. 이 서버가 떠 있는 동안만 목록에 보인다. 승인을 다른 서버 프로세스가 실행할 수 있어 번호로는 늘 읽힌다. */
+const placed = new Set();
+/** 주문 내역을 늘 읽지 못하는 종목이다. */
+const UNREADABLE_ORDERS = "V424";
+
+const shown = ({ afterCard: _afterCard, ...order }) => order;
+
+function listOrders({ status, from, to, symbol }) {
+  if (!["OPEN", "CLOSED"].includes(status))
+    throw { code: "INVALID_INPUT", message: "OPEN 또는 CLOSED 만 됩니다." };
+  if (symbol === UNREADABLE_ORDERS)
+    throw {
+      code: "UNAVAILABLE",
+      message: "지금은 주문 내역을 읽을 수 없습니다.",
+    };
+  const orders = allOrders()
+    .filter((order) => {
+      const day = order.orderedAt.slice(0, 10);
+      return (
+        (!order.afterCard || placed.has(order.orderId)) &&
+        ENDED.includes(order.status) === (status === "CLOSED") &&
+        (!symbol || order.symbol === symbol) &&
+        (!from || day >= from) &&
+        (!to || day <= to)
+      );
+    })
+    .map(shown);
+  return {
+    result: { orders, nextCursor: null, hasNext: false },
+    metadata: {},
+    orders,
+    nextCursor: null,
+    hasNext: false,
+    has_more: false,
+  };
+}
+
 serve(
   "gasang-securities",
   {
@@ -274,11 +328,27 @@ serve(
         throw { code: "INVALID_INPUT", message: "주문 넣기만 준비합니다." };
       return prepared(args);
     },
-    create_order: () => {
-      throw {
-        code: "UNAVAILABLE",
-        message: "이 연결에서는 주문할 수 없습니다.",
-      };
+    create_order: ({ symbol, side, quantity, clientOrderId }) => {
+      const made = allOrders().find(
+        (order) =>
+          order.afterCard &&
+          order.symbol === symbol &&
+          order.side === side &&
+          order.quantity === quantity,
+      );
+      if (!made)
+        throw {
+          code: "UNAVAILABLE",
+          message: "이 연결에서는 주문할 수 없습니다.",
+        };
+      placed.add(made.orderId);
+      return { orderId: made.orderId, clientOrderId };
+    },
+    list_orders: listOrders,
+    get_order: ({ orderId }) => {
+      const found = allOrders().find((order) => order.orderId === orderId);
+      if (!found) throw { code: "INVALID_INPUT", message: "없는 주문입니다." };
+      return { result: shown(found), metadata: {} };
     },
     get_sector_rankings: ({ duration }) => ({
       asOf,

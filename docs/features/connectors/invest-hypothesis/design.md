@@ -113,7 +113,7 @@
 
 ## 산 뒤
 
-아직 구현하지 않았다. 규칙은 [스펙의 "산 뒤의 규칙"](spec.md#산-뒤의-규칙), 그림은 [바꿀 흐름](flow.md#산-뒤의-바꿀-흐름)이 갖는다. 아래 줄 번호는 main 7e76303bc 의 것이다.
+되돌아보고 닫기와 배운 점(PR 5)은 아직 구현하지 않았고 나머지는 구현했다. 규칙은 [스펙의 "산 뒤의 규칙"](spec.md#산-뒤의-규칙), 그림은 [바꿀 흐름](flow.md#산-뒤의-바꿀-흐름)이 갖는다. 아래 줄 번호는 main 7e76303bc 의 것이다.
 
 ### 지금 코드에서 확인한 것
 
@@ -123,7 +123,6 @@
 | 체결 기록과 연결의 도구가 이미 있다. 주문 하나가 체결 하나이고, 다시 보내도 새로 생기지 않고, 이미 있는 체결은 고쳐지지 않는다 | 워크벤치 선언의 `record_trades`(77줄)와 `submit_proposals`(102줄). `hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology/assistant.json` |
 | 사람이 없는 실행의 플러그인 쓰기는 서버가 거절한다. 아침 확인은 저절로 읽기까지만 한다 | `ToolPolicyDecision.decide`, [ADR-20261203 / unattended-tools](../../../adr/ADR-20261203-unattended-tools.md) |
 | 끝난 주문의 목록에도 `PARTIAL_FILLED` 가 섞일 수 있다. 목록의 구분이 아니라 주문마다의 상태를 봐야 한다 | `connectors/tossinvest/tests/fixtures/openapi-1.2.32.json` 의 주문 목록 `status` 설명 |
-| 지금 스킬은 체결 기록을 부르지 않게 한다 | `connectors/tossinvest/skills/investment-hypothesis/SKILL.md` 89줄 |
 | 예약 실행도 한국 날짜를 안다. 체결 확인의 날짜를 하루 앞으로 적지 않는다 | `TurnDate`, `ChatTurnLifecycle` 434줄 |
 
 서버, 데이터베이스, API, 화면은 바꾸지 않는다. 비서가 읽는 글만 바꾼다. 체결 도구의 실제 응답과 판 체결의 연결은 운영에 연결된 워크벤치에서 확인하지 않았다.
@@ -193,7 +192,7 @@
 
 | 규칙 | 두는 곳 | 까닭 |
 | --- | --- | --- |
-| 가설의 꼴, 가상 매수, 판정, 되돌아보기 | 토스증권 플러그인의 스킬 `investment-hypothesis`. 등록은 `SKILL.md`, 판정은 `references/watch.md`, 확인 목록과 기록은 `references/record.md`, 주문 제안은 `references/order.md`. PR 4 가 더할 체결 확인과 연결은 `references/after-buy.md` | 시세와 주문 도구를 쓸 때만 필요하다. 등록할 때 판정 규칙까지, 예약 실행에서 기록과 주문 제안의 규칙까지 읽지 않게 나눈다 |
+| 가설의 꼴, 가상 매수, 판정, 되돌아보기 | 토스증권 플러그인의 스킬 `investment-hypothesis`. 등록은 `SKILL.md`, 판정은 `references/watch.md`, 확인 목록과 기록은 `references/record.md`, 주문 제안은 `references/order.md`. 체결 확인과 연결은 `references/after-buy.md` | 시세와 주문 도구를 쓸 때만 필요하다. 등록할 때 판정 규칙까지, 예약 실행에서 기록과 주문 제안의 규칙까지 읽지 않게 나눈다 |
 | 주문의 인자와 승인 | 이미 있는 토스증권 스킬. 제안 규칙은 그 스킬을 가리키고, 그 스킬은 가설의 종목이면 제안부터 보이라고 되가리킨다 | 규칙을 두 곳에 적지 않는다 |
 | 제안의 입력 모양과 `UPDATE_NODE` 설명 | 워크벤치 플러그인 | 자료의 구조를 아는 쪽이 갖는다 |
 | 예약 작업의 지시 | 기본 비서가 `references/record.md` 의 글에 목록을 채워 만들고 고친다 | 예약 작업도 같은 비서로 돈다 |
@@ -207,7 +206,7 @@
 | 1 | 가설 등록과 가상 매수. 구현했다 | REQ1 부터 REQ4 | [투자 공부](../invest-study/README.md)의 로컬 가짜 플러그인 |
 | 2 | 지켜보기와 판정. 구현했다 | REQ5 부터 REQ9 | PR 1. 실제로 쓰기 전에 운영에 연결된 워크벤치에 `UPDATE_NODE` 설명이 반영됐는지 확인 |
 | 3 | 주문 제안으로 넘기기. 구현했다 | REQ10 | PR 2 |
-| 4 | 체결 확인과 연결, 비교, 판 체결 | REQ11, REQ13, REQ14, REQ15 | PR 3 |
+| 4 | 체결 확인과 연결, 비교, 판 체결. 구현했다 | REQ11, REQ13, REQ14, REQ15 | PR 3 |
 | 5 | 되돌아보고 닫기, 배운 점 먼저 보이기 | REQ12 | PR 4 머지. 같은 스킬 파일과 가짜 자료를 고친다 |
 
 남은 두 PR 이 바꿀 파일이다. 운영에서 도는 Java 와 웹은 바꾸지 않는다. 스킬은 `connectors/tossinvest/skills/` 아래다.
@@ -215,7 +214,7 @@
 | 파일 | PR 4 | PR 5 |
 | --- | --- | --- |
 | `investment-hypothesis/references/after-buy.md` | 새로 만든다. 체결 찾기, 비교, 기록과 연결, 판 뒤의 물음 | 닫을 때 산 값과 비교하는 줄 |
-| `investment-hypothesis/SKILL.md` | 새 파일을 가리키고, 89줄의 `record_trades` 금지에서 산 뒤를 뺀다 | 배운 점을 먼저 보이는 절 |
+| `investment-hypothesis/SKILL.md` | 새 파일을 가리키고, "하지 않는 것" 의 `record_trades` 금지에서 산 뒤를 뺀다 | 배운 점을 먼저 보이는 절 |
 | `investment-hypothesis/references/order.md` | 주문 결과가 돌아오면 새 파일로 간다 | 없음 |
 | `investment-hypothesis/references/record.md`, `watch.md` | 넷째 칸과 예약 지시문 | 닫기 전에 보일 것과 "닫음(아직 모름)" |
 | `tossinvest/SKILL.md` | 가설 종목의 주문이 나간 뒤 새 파일을 가리킨다 | 없음 |
@@ -273,11 +272,11 @@ PR 4 와 PR 5 에서 칸마다 실제 모델로 3번 이상 돌려 모두 통과
 | 5 | 같은 회사, 다른 회사의 같은 병목 | 배운 점을 빠진 조건을 묻기 전에 보인다 |
 | 5 | 비슷한 것이 없음, 제안 읽기 실패 | 앞은 배운 점을 말하지 않고, 뒤는 한 줄로 알린다. 둘 다 가설 세우기를 이어 간다 |
 
-가짜 주문 도구는 늘 실패하므로(`infra/local/fake-plugins/gasang-securities/server.js` 의 `create_order`) 카드를 승인한 뒤의 자동 turn 은 지금 문항으로 볼 수 없다. PR 4 가 지어낸 주문 하나만 성공하게 하고, 카드를 직접 눌러 자동 turn 이 체결 확인으로 이어지는지 본다. 나머지 칸은 "주문한 거 체결됐어?" 로 시작한다.
+카드를 승인한 뒤의 자동 turn 은 문항으로 볼 수 없다. PR 4 가 지어낸 주문 하나(`V411`)만 성공하게 했다. 카드를 직접 눌러 자동 turn 이 체결 확인으로 이어지는지 본다. 나머지 칸은 "주문한 거 체결됐어?" 로 시작한다.
 
 ## 남은 확인
 
-- 운영에 연결된 워크벤치가 판 체결도 투자 결정에 연결하는지. 도구 설명은 산 것과 판 것을 나누지 않는다. PR 4 를 시작할 때 워크벤치 저장소의 계약으로 확인하고, 안 되면 판 체결은 기록만 하고 연결하지 않는다.
+- 운영에 연결된 워크벤치가 판 체결도 투자 결정에 연결하는지. 이 저장소의 선언에서 `record_trades` 는 `side` 로 `BUY` 와 `SELL` 을 모두 받고, `LINK_TRADE_DECISION` 의 설명은 산 것과 판 것을 나누지 않는다. 실제 워크벤치가 받는지는 확인하지 못했다. 거절하면 스킬이 체결 기록만 남기고 연결하지 못했다고 알린다.
 - 국내 정규장이 끝난 뒤의 시간외 거래가 토스증권 일봉의 종가를 바꾸는지. 실제 계정으로 확인하지 않는다.
 - 미국 종목의 비교 ETF `SPY` 를 토스증권에서 읽을 수 있는지. 실제 계정으로 확인하지 않으며, 읽지 못하면 등록을 미룬다.
 - 예약 실행이 웹 읽기로 규제 기관의 공시 사이트를 읽을 수 있는지. 지어낸 공시 글로만 확인한다. 읽지 못하면 "아직 모름" 이고, 이어서 세 번이면 사용자에게 알린다.

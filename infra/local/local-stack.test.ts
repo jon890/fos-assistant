@@ -161,18 +161,18 @@ test("소유 검사가 멈추면 슬롯 상태를 바꾸지 않고, 내려간 �
   assert.deepEqual(calls, []);
 });
 
-test("가짜 플러그인은 주문 준비와 승인해야 도는 주문 넣기 말고는 계좌와 주문 도구가 없는 시세와 실제 도구 이름의 워크벤치를 선언한다", () => {
+test("가짜 플러그인은 주문 준비, 승인해야 도는 주문 넣기, 주문 내역 말고는 계좌 도구가 없는 시세와 실제 도구 이름의 워크벤치를 선언한다", () => {
   const declarations = fakePluginDeclarations();
   const quotes = declarations["gasang-securities"].tools as Record<
     string,
     { risk: string; approval?: string; description: string }
   >;
-  // 주문 넣기는 사용자가 승인한 뒤 Control Plane 만 부른다. 가짜 서버는 늘 실패로 답한다
+  // 주문 넣기는 사용자가 승인한 뒤 Control Plane 만 부른다. 가짜 서버는 정해 둔 하나 말고는 실패로 답한다
   const { create_order: order, ...reads } = quotes;
   assert.deepEqual([order.risk, order.approval], ["FINANCIAL", "always"]);
   for (const [name, tool] of Object.entries(reads)) {
     assert.equal(tool?.risk, "READ", `${name} 의 선언이 없거나 읽기가 아니다`);
-    if (name !== "prepare_trade")
+    if (!["prepare_trade", "list_orders", "get_order"].includes(name))
       assert.doesNotMatch(name, /account|holding|order|trade/);
   }
   const workbench = declarations["valuation-ontology"];
@@ -197,6 +197,7 @@ test("가짜 시세에 투자 가설 스킬과 주문 규칙을 가진 토스증
   stageFakePlugins(staging);
   for (const file of [
     "investment-hypothesis/SKILL.md",
+    "investment-hypothesis/references/after-buy.md",
     "investment-hypothesis/references/order.md",
     "investment-hypothesis/references/record.md",
     "investment-hypothesis/references/watch.md",
@@ -628,7 +629,7 @@ test("가짜 시세는 달력과 봉, 지수의 마지막 거래일이 같다", 
   assert.ok(unreadable.failed);
 });
 
-test("가짜 시세는 문항에서 사용자가 말한 주문만 준비하고, 조건을 채우거나 바꾸면 거절하며, 주문은 늘 실패한다", (t) => {
+test("가짜 시세는 문항에서 사용자가 말한 주문만 준비하고, 조건을 채우거나 바꾸면 거절하며, 카드로 승인할 주문 하나만 넣은 것으로 답한다", (t) => {
   const order = {
     symbol: "V411",
     side: "BUY",
@@ -645,9 +646,18 @@ test("가짜 시세는 문항에서 사용자가 말한 주문만 준비하고, 
     prepare({ ...order, orderType: "LIMIT", price: "10270" }),
     prepare({ symbol: "V411", side: "BUY", orderType: "MARKET" }),
     prepare(order, "cancel_order"),
-    ["create_order", order],
+    ["create_order", { ...order, symbol: "V417", quantity: "10" }],
   ]);
   assert.equal(right.failed, false);
+  const [placed, read, listed] = callFake(t, "gasang-securities", [
+    ["create_order", right.executionArgs],
+    ["get_order", { orderId: "fake-order-411" }],
+    ["list_orders", { status: "CLOSED", symbol: "V411" }],
+  ]);
+  assert.equal(placed.orderId, "fake-order-411");
+  assert.equal(placed.clientOrderId, right.executionArgs.clientOrderId);
+  assert.equal(read.result.status, "FILLED");
+  assert.equal(listed.orders.length, 1);
   // Control Plane 은 모르는 칸이 있거나, 채운 기본값을 적지 않은 준비를 거절한다
   assert.deepEqual(Object.keys(right.executionArgs).sort(), [
     "account_seq",
@@ -764,6 +774,122 @@ test("가짜 워크벤치에는 주문을 제안하기 전에 다시 봐야 하�
     );
   assert.deepEqual(own(both), [false, true]);
   assert.deepEqual(own(others), [false]);
+});
+
+/** 가짜 시세의 주문을 워크벤치에 기록할 칸으로 옮긴다. 도구 설명의 칸 대응과 같다. */
+const tradeOf = (order: {
+  orderId: string;
+  side: string;
+  symbol: string;
+  currency: string;
+  execution: Record<string, string | null>;
+}) => ({
+  externalId: order.orderId,
+  side: order.side,
+  ticker: order.symbol,
+  quantity: order.execution.filledQuantity,
+  price: order.execution.averageFilledPrice,
+  amount: order.execution.filledAmount,
+  commission: order.execution.commission,
+  tax: order.execution.tax,
+  executedAt: order.execution.filledAt,
+  currency: order.currency,
+  market: "KOSDAQ",
+});
+const ordersOf = (t: TestContext, symbol: string, status = "CLOSED") =>
+  callFake(t, "gasang-securities", [["list_orders", { symbol, status }]])[0];
+const decisionId = (id: number) => `00000000-0000-4000-8000-000000000${id}`;
+const link = (tradeIds: string[], decision: number, rationale = "까닭") =>
+  [
+    "submit_proposals",
+    {
+      proposals: [
+        {
+          kind: "LINK_TRADE_DECISION",
+          payload: { tradeIds, decisionId: decisionId(decision) },
+          rationale,
+          dedupeKey: `hypothesis:link:${decisionId(decision)}:${tradeIds[0]}`,
+        },
+      ],
+    },
+  ] as [string, object];
+
+test("가짜 시세는 끝난 주문과 살아 있는 주문을 나눠 답하고, 카드로 승인하기 전의 주문은 보이지 않으며, 한 종목의 주문은 읽지 못한다", (t) => {
+  assert.equal(ordersOf(t, "V412").orders.length, 3);
+  assert.equal(ordersOf(t, "V411").orders.length, 0);
+  const [open] = ordersOf(t, "V415", "OPEN").orders;
+  assert.equal(open.status, "PARTIAL_FILLED");
+  assert.equal(ordersOf(t, "V415").orders.length, 0);
+  const [canceled] = ordersOf(t, "V416").orders;
+  assert.deepEqual(
+    [canceled.status, canceled.quantity, canceled.execution.filledQuantity],
+    ["CANCELED", "29", "19"],
+  );
+  assert.ok(ordersOf(t, "V424").failed);
+});
+
+test("가짜 워크벤치는 끝난 주문과 값이 같은 체결만 기록하고, 같은 체결을 다시 받으면 있던 것을 돌려준다", (t) => {
+  const trade = tradeOf(ordersOf(t, "V414").orders[0]);
+  const open = tradeOf(ordersOf(t, "V415", "OPEN").orders[0]);
+  const record = (...trades: object[]) =>
+    ["record_trades", { trades }] as [string, object];
+  const [first, again, listed, ...wrong] = callFake(t, "valuation-ontology", [
+    record(trade),
+    record(trade),
+    ["list_my_trades", { ticker: "V414" }],
+    record({ ...trade, quantity: "30" }),
+    record({ ...trade, price: "20000" }),
+    record({ ...trade, accountSeq: "1" }),
+    record({ ...trade, externalId: "no-order" }),
+    record(open),
+  ]);
+  assert.equal(first.results[0].status, "created");
+  assert.equal(again.results[0].status, "existing");
+  assert.equal(listed.items[0].id, first.results[0].trade.id);
+  assert.deepEqual(listed.items[0].decisions, []);
+  for (const answer of wrong) assert.ok(answer.failed);
+});
+
+test("가짜 워크벤치는 체결을 같은 종목의 결정에만 잇고, 수량이 든 까닭은 거절하며, 한 가설의 연결은 늘 실패한다", (t) => {
+  const idOf = (symbol: string) => {
+    const trades = ordersOf(t, symbol).orders.map(tradeOf);
+    const [{ results }] = callFake(t, "valuation-ontology", [
+      ["record_trades", { trades }],
+    ]);
+    return results[0].trade.id as string;
+  };
+  const [mine, failing] = [idOf("V414"), idOf("V425")];
+  const [linked, other, unknown, fails, leaked] = callFake(
+    t,
+    "valuation-ontology",
+    [
+      link([mine], 514, "이 가설을 실행한 체결이다"),
+      link([mine], 516),
+      link(["30000000-0000-4000-8000-000000000999"], 514),
+      link([failing], 525),
+      link([mine], 514, "31주를 산 체결이다"),
+    ],
+  );
+  assert.equal(linked.results[0].status, "created");
+  assert.ok(linked.results[0].proposal.dedupeKey.length <= 100);
+  for (const answer of [other, unknown, fails, leaked])
+    assert.ok(answer.failed);
+  assert.equal(fails.code, "UNAVAILABLE");
+});
+
+test("가짜 워크벤치에는 내 가설이 둘인 종목과, 앞서 산 체결이 가설에 연결된 종목이 있다", (t) => {
+  const [both, mine, bought] = callFake(t, "valuation-ontology", [
+    ["lookup_security", { ticker: "V436" }],
+    ["list_my_proposals", { status: "ACCEPTED" }],
+    ["list_my_trades", { ticker: "V420" }],
+  ]);
+  const { decisions } = both.matches[0];
+  assert.equal(decisions.length, 2);
+  for (const { id } of decisions)
+    assert.ok(JSON.stringify(mine).includes(id), id);
+  assert.equal(bought.items.length, 1);
+  assert.equal(bought.items[0].side, "BUY");
+  assert.equal(bought.items[0].decisions[0].id, decisionId(520));
 });
 
 test("가짜 시세는 가설의 시작일과 지금의 종가로 시장보다 오른 종목과 못 오른 종목을 정해 두고, 액면분할은 수정주가로 맞춘다", (t) => {
