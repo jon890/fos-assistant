@@ -29,6 +29,7 @@ from .connector_policy import (
     _canonical_server_name,
     _connector_errors,
     _connector_event_watch,
+    _connector_file_send,
     _connector_fields,
     _connector_tools,
     _default_tool_policy,
@@ -313,6 +314,7 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         "default_tool_policy": default_tool_policy,
         "snapshot": snapshot,
         "event_watch": None if standard else _connector_event_watch(declared, tools),
+        "file_send": None if standard else _connector_file_send(declared, tools, transport),
         "tool_descriptions": _tool_descriptions(declared),
         "tool_summaries": _tool_summaries(declared),
         "tool_arg_labels": {name: _tool_arg_labels(tool) for name, tool in declared.get("tools", {}).items()},
@@ -382,6 +384,7 @@ def _connector_catalog_response():
           **{key: manifest[key] for key in RELEASE_FIELDS if manifest.get(key) is not None},
           **({"snapshot": manifest["snapshot"]} if manifest.get("snapshot") is not None else {}),
           **({"event_watch": {key: manifest["event_watch"][key] for key in ("tool", "noun", "link")}} if manifest.get("event_watch") else {}),
+          **({"file_send": {key: manifest["file_send"][key] for key in ("label", "max_bytes", "address")}} if manifest.get("file_send") else {}),
           **{key: manifest[key] for key in ("execution_guard", "execution_guard_manifest_sha256") if manifest[key] is not None},
           # 사람 말 제목과 요약이 없는 도구는 `title` 과 `summary` 를 내지 않는다. 화면은 도구 이름 대신 대체 문구를 보인다.
           "tools": {name: {key: value for key, value in {**policy, "description": manifest["tool_descriptions"].get(name),
