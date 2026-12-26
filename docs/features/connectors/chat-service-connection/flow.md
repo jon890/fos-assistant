@@ -21,6 +21,7 @@ flowchart TD
   open[내 브라우저에 탭을 열고 자리를 잡는다]:::cp
   login{로그인 화면인가}:::cp
   logincard[저장한 로그인을 먼저 써 보고 안 되면 로그인 카드를 띄운다]:::cp
+  unjudged[screen_unjudged 와 코드를 돌려 비서가 화면을 읽고 browser_login_needed 를 부른다]:::hermes
   notlogin[not_login_page 와 탭 번호를 돌려 비서가 로그인 주소로 다시 부른다]:::hermes
   done[사용자가 카드에서 다 했어요 를 누른다]:::web
   thenq{연결만 부탁했고 끝을 확인했는가}:::cp
@@ -37,6 +38,7 @@ flowchart TD
   owned -- 아니오 --> open --> login
   login -- 예 --> logincard --> done
   login -- 아니오 --> notlogin --> call
+  login -- 판단 실패 --> unjudged --> logincard
   done --> thenq
   thenq -- 예 --> notice
   thenq -- 아니오 --> cont
@@ -85,6 +87,7 @@ flowchart TD
 | 같은 대화에 같은 사이트(등록 도메인)의 연결 카드가 열려 있다. 다른 대화의 카드는 다시 쓰지 않는다. 비서는 하위 작업의 카드도 다시 쓴다. 하위 작업은 자기 카드만 다시 쓰고, 비서나 다른 하위 작업의 카드는 로그인 화면이 확인되면 새 카드가 대신한다 | 새 탭 없이 그 카드를 다시 펼친다. 넘긴 시각을 새로 적어 웹이 다시 펼칠 카드로 보고, `then` 은 참으로만 바뀐다 |
 | 그 실행의 탭으로 열어 자리를 잡은 화면이 로그인 화면이다 | Control Plane 동작 `service_connect` 줄에 `LOGIN` 넘기기를 적고 로그인 카드를 띄운다. 인자 `{site, then}` 은 암호문 칸에 둔다. 적기 전에 저장한 로그인으로 다시 로그인해 보고, 마치면 줄 없이 알림 줄을 남긴다 |
 | 로그인 화면이 아니다 | `not_login_page` 와 탭 번호. 비서가 그 탭을 읽어 로그인 주소로 다시 부른다. 그 탭에서 비서가 `browser_login_needed` 로 로그인 화면을 알리면 그 연결의 `then` 을 이어받은 연결 카드가 된다 |
+| 로그인 화면인지 판단하지 못했다(시간 초과, 오류, 판단 상한) | `screen_unjudged` 와 탭 번호, 화면에 뜬 코드. 서버가 짐작해 카드를 띄우지 않는다. 비서가 그 탭을 읽고 로그인 화면이면 `browser_login_needed` 를 바로 불러 카드와 코드를 함께 보인다 |
 | 옮겨 간 주소가 공개 웹이 아니거나, 막혔다 | 그 탭을 닫고 그 까닭 |
 | 옮겨 간 주소를 플러그인이 맡는다 | 그 탭을 닫고 그 플러그인의 연결 칸 카드 |
 

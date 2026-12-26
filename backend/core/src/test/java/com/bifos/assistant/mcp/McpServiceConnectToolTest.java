@@ -284,6 +284,20 @@ class McpServiceConnectToolTest {
 
 
     @Test
+    @DisplayName("로그인 화면인지 판단하지 못했으면 화면을 읽고 로그인 화면일 때 로그인 알림 도구를 바로 부르라고 알리고, 화면의 코드를 함께 준다")
+    void unjudgedScreenPointsToLoginTool() {
+        when(requests.connect(eq(OWNER), eq(31L), eq("https://timetreeapp.com/"), eq(false), eq(true), any())).thenReturn(new LinkedHashMap<>(
+            Map.of("status", ServiceConnectRequests.SCREEN_UNJUDGED, "tab_id", "T1", "site", "timetreeapp.com", "code", "1364319")));
+
+        Map<String, Object> result = tool.connect(caller, new ServiceConnectRequest("https://timetreeapp.com/", false));
+
+        assertThat(text(result)).contains("screen_unjudged", "판단하지 못했다", "browser_page_read", "browser_login_needed 를 바로", "1364319", "첫 줄에 code 를 굵게")
+            .doesNotContain("tab_id", "T1", "로그인 화면이 아니다");
+        assertThat(result.get("isError")).isEqualTo(false);
+    }
+
+
+    @Test
     @DisplayName("로그인 화면이 아니면 현재 화면을 읽어 로그인 주소를 찾으라고 안내한다")
     void notLoginPagePointsToCurrentScreen() {
         when(requests.connect(eq(OWNER), eq(31L), eq("https://timetreeapp.com/"), eq(false), eq(true), any()))
