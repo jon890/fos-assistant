@@ -350,7 +350,7 @@ components:
           description: 금액을 모르는 후보를 화면에서 묶는 이름이다. 예매면 장소와 날짜다. priceKrw를 생략한 후보에는 늘 있다
         slotLabel:
           type: string
-          description: slotGroup 안에서 단추에 쓰는 글이다. 예매면 시각이다. priceKrw를 생략한 후보에는 늘 있다
+          description: slotGroup 안에서 단추에 쓰는 글이다. 예매면 시각이고, 상영관이 둘 이상이면 상영관도 넣는다. priceKrw를 생략한 후보에는 늘 있고 같은 slotGroup 안에서 겹치지 않는다
         shippingKrw:
           type: integer
           format: int64

@@ -220,6 +220,22 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
 
 
+        /** 금액을 모르는 회차의 단추가 한 묶음에서 똑같아 보이지 않게 한다. 새 보고만 확인하고 저장한 카드를 읽을 때는 보지 않는다. */
+        public void requireDistinctSlots() {
+            Set<List<String>> seen = new HashSet<>();
+            for (int i = 0; i < candidates.size(); i++) {
+                Candidate row = candidates.get(i);
+                field(row.priced() || seen.add(List.of(oneSpaced(row.slotGroup()), oneSpaced(row.slotLabel()))), "candidates[" + i + "].slotLabel",
+                    "같은 slotGroup 안에서 서로 다른 글. 시각이 같으면 시각 뒤에 상영관을 넣고(예: 14:30 2관), 상영관도 같거나 읽지 못했으면 영화 이름을 넣는다. 같은 회차를 두 번 넣었으면 하나만 남긴다");
+            }
+        }
+
+
+        private static String oneSpaced(String value) {
+            return value.strip().replaceAll("\\s+", " ");
+        }
+
+
         /** 카드가 후보 값에 수량을 곱하므로 후보 값은 한 개나 한 명의 금액이어야 한다. 새 보고만 확인하고 저장한 카드를 읽을 때는 보지 않는다. */
         public void requireUnitPrices() {
             for (Comparison row : comparisons) {

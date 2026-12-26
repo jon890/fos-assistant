@@ -184,6 +184,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
             task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons,
             sheets.getObject().closedNote(caller).orElse(null));
         listing.requireUnitPrices();
+        listing.requireDistinctSlots();
         if (answered != null) {
             // 고른 회차의 금액이 적힌 새 카드가 앞 카드를 대신한다. 앞 카드의 선택은 새 카드로 옮기지 않아 새 카드에서 처음부터 승인받는다
             answered.foldIfOpen(clock.instant());

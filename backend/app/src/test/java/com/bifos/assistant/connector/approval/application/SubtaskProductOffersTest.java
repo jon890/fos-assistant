@@ -730,6 +730,20 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("같은 묶음에 같은 시각의 회차가 둘이면 상영관을 넣어 고치라고 거절하고, 상영관을 넣으면 받는다")
+    void refusesShowtimesThatLookTheSame() {
+        var caller = withChoice("BUY");
+        var report = showtimes();
+        var second = (ObjectNode)report.path("candidates").path(1);
+        second.put("slotLabel", " 09:20");
+        assertThat(candidates.receive(caller, report)).contains("candidates[1].slotLabel", "상영관을 넣고", "영화 이름을 넣는다");
+        assertThat(offers.list(user, conversationId())).isEmpty();
+        second.put("slotLabel", "09:20 2관");
+        assertThat(candidates.receive(caller, report)).contains("사람이 고를 카드");
+    }
+
+
+    @Test
     @DisplayName("이어 가는 사이 사람이 다른 회차를 고르면 앞 실행의 새 카드로 새 선택을 덮지 않는다")
     void laterPickSurvivesOlderRun() {
         var caller = withChoice("BUY");
