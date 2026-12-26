@@ -1156,6 +1156,29 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("구매를 맡은 하위 작업이 대화의 답이 띄운 카드에 밀려도 자리를 잃지 않고, 카드를 마친 뒤 그 답이 끝나면 차례를 돌려받는다")
+    void purchaseWorkGetsTurnBackAfterAnswersCard() throws Exception {
+        startPurchasePlan();
+        var buying = owners.resolve(PROFILE, root, root);
+        choosePurchaseInCurrentTask(buying);
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
+        readBeforeAction();
+        openHandoff(run);
+        browserTurns.refresh(dad.id());
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).as("사람이 화면을 쓰는 동안").contains("not_your_turn");
+
+        closeHandoffs();
+        browserTurns.refresh(dad.id());
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).as("카드를 띄운 답이 먼저다").contains("not_your_turn");
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", run.id());
+        browserTurns.refresh(dad.id());
+
+        assertThat(browserTurns.request(dad.id(), BrowserTurnKeys.of(buying), conversation.id(), true).granted()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("승인 없이 글자를 넣고 사람 몫 단추 앞에서 멈춰, 넘기기 카드와 알림을 내고 그 탭을 지키며 「다 했어요」 로 이어 가고 알림을 읽음으로 바꾼다")
     void actTypesAndHandsOff() throws Exception {
         turnOn(dad);
