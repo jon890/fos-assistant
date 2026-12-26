@@ -638,7 +638,7 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("화면 단추 동작 문항은 카드 끝냄과 끝내지 않기, 권장 아닌 답, 블로그 문체 답을 마지막 차례 뒤 동작으로 읽고 채워도 동작과 판정 칸이 남는다")
+    @DisplayName("화면 단추 동작 문항은 카드의 「다 했어요」 와 「아직이에요」, 권장 아닌 답, 블로그 문체 답을 마지막 차례 뒤 동작으로 읽고 채워도 동작과 판정 칸이 남는다")
     void readsScreenActionQuestions() {
         EvalBundles bundles = load("classpath:quality/bundles/");
         EvalQuestion keepThenDone = question(bundles, "follow-up-confirm-card", "confirm-card-done-after-keep");
