@@ -220,6 +220,16 @@ class MemorySecretsTest {
 
 
     @Test
+    @DisplayName("공백으로 네 자리씩 나눠 쓴 회원번호가 다른 칸에 있으면 통째로 남긴다")
+    void keepsNamedNumberSplitBySpaces() {
+        assertThat(MemorySecrets.redactFields("우체국 2026-12-26 10:30 방문", "회원번호 1234 5678 9012 3456", null))
+            .containsExactly("우체국 [지움] 방문", "회원번호 1234 5678 9012 3456", null);
+        assertThat(MemorySecrets.redactFields("우체국 2026-12-26 10:30 방문", "회원번호 1234 1101-23-456789", null)).isEmpty();
+        assertThat(MemorySecrets.redact("농협 주문번호 4545 8147 7708 - 2020.02.07 09:49, 041898138544")).doesNotContain("041898138544");
+    }
+
+
+    @Test
     @DisplayName("제목의 은행 이름과 본문의 날짜를 이어야 걸리면 본문의 날짜만 지우고 회원번호를 남긴다")
     void keepsNamedNumberWhenBankIsInTitle() {
         assertThat(MemorySecrets.redactFields("우체국 방문", "2026-12-26 10:30 접수, 회원번호 1234567890", null))

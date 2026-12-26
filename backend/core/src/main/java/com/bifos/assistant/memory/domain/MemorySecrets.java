@@ -356,7 +356,7 @@ public final class MemorySecrets {
     }
 
 
-    /** 덩어리에서 「회원번호」 처럼 계좌가 아닌 이름을 붙인 번호 하나를 뺀 나머지다. 이름은 하이픈이나 점으로 바로 이어진 묶음까지만 미친다. */
+    /** 덩어리에서 「회원번호」 처럼 계좌가 아닌 이름을 붙인 번호 하나를 뺀 나머지다. 이름은 하이픈이나 점으로 바로 이어진 묶음이나, 공백으로 고르게 나눠 쓴 묶음까지만 미친다. */
     private static List<MatchResult> unnamed(String text, List<MatchResult> run) {
         if (!OTHER_NUMBER_NAME.matcher(text.substring(0, run.getFirst().start())).find()) {
             return run;
@@ -365,10 +365,31 @@ public final class MemorySecrets {
         while (last < run.size() && run.get(last).start() - run.get(last - 1).end() == 1 && ".-".indexOf(text.charAt(run.get(last).start() - 1)) >= 0) {
             last++;
         }
+        if (last == 1) {
+            last = evenGroups(text, run);
+        }
         int named = length(run.subList(0, last));
         List<MatchResult> rest = withoutLeadingDate(text, run.subList(last, run.size()));
         boolean joined = named > NAMED_DIGITS_MAX || length(rest) < ACCOUNT_DIGITS_MIN && named + length(rest) > NAMED_DIGITS_MAX;
         return joined ? run : rest;
+    }
+
+
+    /** `1234 5678 9012` 처럼 한 번호를 공백 한 칸으로 고르게 나눠 쓴 묶음의 수다. 첫 묶음만으로 번호가 되거나, 다음 묶음에 하이픈이나 점이 붙어 다른 번호의 앞자리면 거기서 멈춘다. */
+    private static int evenGroups(String text, List<MatchResult> run) {
+        int width = run.getFirst().group().length();
+        int count = 1;
+        while (width < ACCOUNT_DIGITS_MIN && count < run.size() && run.get(count).group().length() == width) {
+            int start = run.get(count).start();
+            int end = run.get(count).end();
+            boolean oneSpace = start - run.get(count - 1).end() == 1 && Character.isWhitespace(text.charAt(start - 1));
+            boolean continues = count + 1 < run.size() && !Character.isWhitespace(text.charAt(end));
+            if (!oneSpace || continues) {
+                break;
+            }
+            count++;
+        }
+        return count;
     }
 
 
