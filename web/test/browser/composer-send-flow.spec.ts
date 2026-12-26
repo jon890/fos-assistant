@@ -1,5 +1,6 @@
 // 코드 규칙: rule-61. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 import { expect, test } from "./fixtures.ts";
+import { settingsButton } from "./helpers.ts";
 import { messagePages } from "./message-pages.ts";
 import { startNextCondition } from "./next-condition.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
@@ -226,9 +227,7 @@ test("올리는 중 페이지를 떠나려 하면 경고하고 취소하면 사�
   await send(page).click();
   await expect(page.getByTestId("outgoing-uploading")).toHaveCount(1);
   const currentUrl = page.url();
-  const leave = page
-    .getByRole("navigation", { name: "주요 화면" })
-    .getByRole("link", { name: "설정" });
+  const leave = settingsButton(page);
   const dialog = page.waitForEvent("dialog");
   const click = leave.click();
   const warning = await dialog;
@@ -359,9 +358,7 @@ test("떠나기를 확인하면 아직 묶이지 않은 사진과 늦게 끝난 
   await input(page).fill("떠나기 전에 보낸 사진");
   await send(page).click();
   await expect(page.getByTestId("outgoing-uploading")).toHaveCount(1);
-  const leave = page
-    .getByRole("navigation", { name: "주요 화면" })
-    .getByRole("link", { name: "설정" });
+  const leave = settingsButton(page);
   const dialog = page.waitForEvent("dialog");
   const click = leave.click();
   await (await dialog).accept();

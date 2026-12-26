@@ -143,7 +143,13 @@ test("다른 화면도 끝까지 내리면 마지막 내용이 떠 있는 메뉴
 }, testInfo) => {
   if (testInfo.project.name === "mobile")
     await page.setViewportSize({ width: 360, height: 780 });
-  for (const path of ["/connections", "/settings/profile", "/todo"]) {
+  for (const path of [
+    "/connections",
+    "/settings/profile",
+    "/todo",
+    "/files",
+    "/memory",
+  ]) {
     await test.step(path, async () => {
       await page.goto(path);
       const main = page.getByRole("main").first();

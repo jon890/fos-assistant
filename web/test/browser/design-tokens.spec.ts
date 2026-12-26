@@ -253,7 +253,8 @@ test("흐린 글자와 바탕, 대화 입력창 테두리, 보내기 단추의 �
 }) => {
   await test.step("설정 묶음 목록의 바탕은 muted, 글자는 muted-foreground 다", async () => {
     await page.addInitScript(() => localStorage.setItem("theme", "light"));
-    await page.goto("/settings");
+    // 목록만 보이는 `/settings` 는 면을 칠하지 않는다. 옆 기둥이 있는 화면에서 본다.
+    await page.goto("/settings/appearance");
 
     const sidebar = page.getByRole("navigation", { name: "설정 메뉴" });
     const displayName = sidebar.getByText("계정", { exact: true });

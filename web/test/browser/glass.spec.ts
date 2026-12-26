@@ -1,5 +1,6 @@
 import { SCRIPT_PAUSE_EVENT } from "../../../test/e2e/fake-hermes.ts";
 import { expect, test } from "./fixtures.ts";
+import { settingsButton } from "./helpers.ts";
 import { exchange, script, send } from "./new-person.ts";
 import type {
   Page,
@@ -121,13 +122,14 @@ async function blurredSurfaces(page: Page) {
   });
 }
 
-test("투명도를 줄이면 떠 있는 메뉴와 입력창이 불투명해져 뒤의 대화가 비치지 않는다 @both", async ({
+test("투명도를 줄이면 떠 있는 메뉴와 이름 단추, 입력창이 불투명해져 뒤의 대화가 비치지 않는다 @both", async ({
   page,
 }) => {
   await page.goto("/");
   await usePack(page, "water-glass");
   const surfaces = [
     page.getByRole("navigation", { name: "주요 화면" }),
+    settingsButton(page),
     page.getByTestId("composer-shell"),
   ];
   for (const surface of surfaces)
@@ -179,14 +181,14 @@ test("360px 대화 화면에서 뒤를 흐리는 면이 네 개를 넘지 않고
     await expect.poll(() => blurredSurfaces(page)).toEqual([]);
 
     await usePack(page, "water-glass");
-    // 메뉴와 입력창, 비서 이름표까지 세어지는지 먼저 본다. 세지 못하면 상한을 늘 통과한다. 움직임 줄이기의 짧은 전환이 끝날 때까지 기다린다.
+    // 메뉴와 입력창, 비서 이름표, 이름 단추까지 세어지는지 먼저 본다. 세지 못하면 상한을 늘 통과한다. 움직임 줄이기의 짧은 전환이 끝날 때까지 기다린다.
     await expect
       .poll(async () =>
         (await blurredSurfaces(page)).filter(({ name }) =>
           name.endsWith(".glass"),
         ),
       )
-      .toHaveLength(3);
+      .toHaveLength(4);
     const chat = await blurredSurfaces(page);
     expect(chat.length).toBeLessThanOrEqual(MOBILE_BLUR_LIMIT);
     expect(chat.filter(({ inside }) => inside)).toEqual([]);
