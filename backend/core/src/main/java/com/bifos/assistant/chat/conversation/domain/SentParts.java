@@ -18,7 +18,8 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 대기 줄에서 합쳐 저장한 사용자 메시지의 글마다 경계다({@code chat_message.sent_parts}, instant-bubble 설계).
+ * 사용자 메시지에 든 글마다 경계다({@code chat_message.sent_parts}, instant-bubble 설계). 대기 줄에서 합쳐 저장한 메시지와, 바로 보냈어도 단추가 만들었거나 서버가 남긴 글에
+ * 있다. 사용자가 쓴 글 하나를 바로 보낸 메시지에는 없다.
  *
  * <p>본문은 글을 {@link PendingMessages#SEPARATOR} 로 이은 것이라 길이로 다시 자를 수 있다. 글 내용은 담지 않는다. 화면이
  * 보낸 대로 말풍선을 나누고, 대기 말풍선과 행 말풍선을 대기 번호로 같은 글로 알아본다.
@@ -84,9 +85,10 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
      * 「다음 차례의 질문 행 조각」)
      * @param card 카드 단추가 만든 이어 가기 글이면 참, 아니면 null 이다. 화면이 이 조각을 그리지 않는다. 실행 입력과 저장한 본문은 다른 글과 같다
      * @param button 제안의 「시작하기」 나 승인 카드의 「다시 시도」 처럼 단추가 대신 넣은 글이면 참, 아니면 null 이다. 화면은 다른 글처럼 그린다. 사용자가 직접 쓴 글로 세지
-     * 않는 데만 쓴다
+     * 않고, {@code originExecutionId} 를 어떻게 확인할지 정하는 데 쓴다
      * @param originExecutionId 카드 글이면 그 카드를, 승인 카드의 「다시 시도」 면 그 승인을 띄운 실행이다. 모르거나 다른 글이면 null 이다. 화면이 보낸 값일 수 있어 읽는 쪽이 확인한다.
-     * 카드 글은 주인과 대화를 본다. 「다시 시도」 는 다른 대화의 실행일 수 있어 주인만 본다. 화면에는 보내지 않는다
+     * 카드 글은 주인과 대화를 본다. 「다시 시도」 는 다른 대화의 실행일 수 있어 주인만 본다. 번호가 있는데 저장된 실행이 없거나 남의
+     * 실행이면 이어 간 답은 바깥 서비스를 보기만 한다. 번호가 없으면 카드 글은 보기만 하고, 단추 글은 새 일로 보아 쓸 수 있다. 화면에는 보내지 않는다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume, SteerState line, Boolean card,

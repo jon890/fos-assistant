@@ -51,6 +51,18 @@ connectors/<id>/
 "check:bundle": "bun run build && bun run ../plugin-check-bundle.ts"
 ```
 
+MCP 서버의 시작 코드와 오류 처리도 복사하지 않고 아래 공통 파일을 상대 경로로 import 한다. 빌드가 플러그인마다의 묶음 파일에 넣으므로 설치본은 지금처럼 따로 돈다.
+
+| 공통 파일 | 맡는 것 | 플러그인이 넘기는 것 |
+| --- | --- | --- |
+| [`mcp-runtime.ts`](mcp-runtime.ts) | Bun 실행 하한 확인, 프록시 없이 다시 시작, 시작 실패의 종료 코드 | 오류 코드의 접두어, `MINIMUM_BUN_VERSION`, 서버를 여는 함수 |
+| [`mcp-errors.ts`](mcp-errors.ts) | 도구 결과와 오류의 모양, 진단 줄, 연결 칸 넘기기 결과 | 오류 코드의 접두어, 예외 클래스, 오류에 붙일 칸, 연결 넘기기의 코드와 문장 |
+| [`retry.ts`](retry.ts) | GET 의 일시 실패를 한 번 더 읽기 | 요청과 제한 시간 |
+
+- 서비스마다 다른 것은 인자로 넘긴다. 공통 파일에 서비스 이름으로 나뉘는 조건을 넣지 않는다
+- `connectors/` 바로 아래에는 `node_modules` 가 없다. 공통 파일은 npm 패키지를 import 하지 않고, SDK 와 zod 의 타입을 쓰는 도구 등록(`tool-registration.ts`)은 플러그인이 갖는다
+- 공통 파일을 고치면 그것을 쓰는 플러그인이 모두 바뀐다. `node scripts/checks/check-connectors.ts` 로 바로 아래 플러그인을 모두 검사하고, `retry.ts` 는 커리어의 검사도 돌린다
+
 `connectors/career/` 는 범용 플러그인이 아니라 서비스 전용 모듈이다. 설치 단위는 그 안의 `plugin/` 이고, 노트북 실행기 소스(`scripts/`)와 설정, 공개 자료를 함께 둔다. 까닭은 [플러그인 연결](../docs/features/connectors/connector/flow.md) 의 "커리어 플러그인 이전 설계" 가 갖는다. 아래 "공통 검사" 와 바로 아래 플러그인을 도는 검사는 이 모듈을 뺀다.
 
 ## 갖출 것
@@ -82,6 +94,10 @@ connectors/<id>/
 - **고쳐 다시 제안하는 값을 저장하는 도구는 `"pending": "replace"` 를 적는다.** 그 도구의 새 승인 카드가 생기면 Control Plane 이 같은 사용자의 같은 연결, 같은 도구에서 아직 답을 기다리는 앞 카드를 거절(`replaced`)로 닫는다. 늦게 누른 앞 카드가 고치기 전 값을 저장하지 않게 하려는 것이다. 이미 실행 중인 카드와 다른 사용자의 카드는 닫지 않으므로, 그 사이 값이 바뀌었는지는 서버가 버전으로 따로 확인한다. 같은 도구를 여러 번 부르는 것이 정상인 도구(지출 기록 같은 것)에는 적지 않는다. `approval` 이 `required` 인 도구에만 적는다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다([플러그인 도구 정책](../docs/features/connectors/connector-policy/flow.md)의 "승인이 필요한 호출")
 - **사람이 그 자리에서 보는 대화에서만 써야 하는 도구는 `"attended_only": true` 를 적는다.** 예약 작업과 먼저 살펴보기처럼 사람이 없는 실행이 부르면 Control Plane 이 거절한다. 위험도와 상관없이 적을 수 있고 확인 도구에도 적을 수 있다. 연결 확인은 판정 없이 돈다. 사용자 브라우저로 화면을 여는 도구처럼 사람이 없을 때 반복해 돌면 안 되는 도구가 쓴다([ADR-20261110 / naver-shopping-connector](../docs/adr/ADR-20261110-naver-shopping-connector.md))
 - **기록에 남기면 안 되는 값을 받는 인자는 `"secret_arguments": ["approvalNumber"]` 처럼 이름을 적는다.** Control Plane 이 그 도구의 작업 기록, 실행 기록에 남는 실패한 호출의 인자, 그 실패의 WARN 로그에 모든 값을 `[가림]` 으로 바꾸고 칸 이름과 배열의 모양만 남긴다. 모델이 칸 이름을 틀려도 값이 남지 않게 하려는 것이라, 선언하지 않은 다른 인자의 값도 함께 가려진다. 승인번호처럼 짧고 평범해 모양으로 알아볼 수 없는 값에 쓴다. 경로가 아니라 칸 이름만 적는다. 배열과 객체 안의 칸도 적을 수 있다. 같은 플러그인의 다른 도구도 그 이름을 받으면 그 도구에도 적는다. 위험도와 상관없이 적을 수 있고 `identifiers` 와 같은 이름은 적을 수 없다. 이름 형식은 `identifiers` 와 같다. 승인 카드와 Hermes session 의 인자는 가리지 않는다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다([ADR-20261225 / plugin-secret-arguments](../docs/adr/ADR-20261225-plugin-secret-arguments.md))
+- **사람이 허용하면 예약 작업에 열어도 되는, 되돌릴 수 있는 쓰기는 `scheduled_write` 를 적는다.** 적지 않으면 닫힌다. 지금은 선언을 읽기만 하고, 선언이 있어도 예약 작업의 쓰기는 거절한다. 칸의 뜻과 조건은 [예약 작업의 쓰기 허용 설계](../docs/features/proactive/scheduled-write-permission/design.md#도구-선언) 가 갖는다
+  - `risk` 가 `WRITE` 이고 `outbound` 를 `false` 로 적은 도구에만 적는다. 결제와 주문, 영구 삭제, 다른 사람에게 보내기는 선언할 수 없다. `attended_only`, `secret_arguments` 와 함께 적을 수 없다
+  - 예: `"scheduled_write": {"ask": "메모 {count}개를 휴지통으로 옮기려고 해요", "items": "subjects", "ids": "note_ids", "undone_by": "restore_notes"}`
+  - 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다
 - **도구 이름은 영어 낱말 둘 이상의 snake_case 로 짓고, `description` 은 도구 이름의 낱말을 담은 영어 요지 한 문장으로 시작한다.** Hermes 의 도구 검색이 한국어를 색인하지 않는다. 다른 플러그인과 같은 도구 이름을 쓰지 않는다. `hermes/tests/connectors/test_connectors_contract.py` 가 본다
 - 필터처럼 다시 만들 수 있는 설정을 지우는 도구는 `WRITE`, `"grant": false`, `"outbound": false` 로 선언하고 `conversation_grant` 는 적지 않는다. 지울 설정을 조회한 뒤 부른다. 승인 카드 없이 실행하고 작업 기록에 남긴다
 - **캘린더 일정 하나를 지우는 도구는 사용자 데이터 지우기 금지의 예외다**([일정 연동 스펙](../docs/features/connectors/calendar-link/spec.md)의 DECISION3). `WRITE`, `"grant": false`, `"outbound": false`, `"attended_only": true` 로 선언하고 아래를 지킨다. 되살릴 수 있는 범위는 그 스펙의 "되살릴 수 있는 범위" 가 갖는다

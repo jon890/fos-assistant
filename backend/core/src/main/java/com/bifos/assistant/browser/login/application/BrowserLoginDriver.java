@@ -834,6 +834,16 @@ public class BrowserLoginDriver {
     }
 
 
+    /**
+     * 브라우저를 관리하는 proxy 에 닿는지 본다. {@link #onService} 는 닿지 못한 것도 빈 값으로 바꿔, 까닭을 나눠 알릴 자리가 이것을 부른다. 꺼진 브라우저는 던지지 않는다.
+     *
+     * @throws com.bifos.assistant.shared.error.ApiException 닿지 못했으면 {@code BROWSER_UNAVAILABLE}
+     */
+    void requireReachable(BrowserKey browserKey) {
+        tabs.running(browserKey);
+    }
+
+
     /** 그 사용자 브라우저의 서비스에 일을 맡긴다. 브라우저가 꺼졌거나 일이 실패하면 빈 값이다. 화면 글과 주소는 로그에 넣지 않는다. */
     <T> Optional<T> onService(BrowserKey browserKey, Function<Target, T> work) {
         try {
