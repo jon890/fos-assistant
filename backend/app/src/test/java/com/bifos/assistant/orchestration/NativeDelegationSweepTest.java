@@ -85,7 +85,7 @@ class NativeDelegationSweepTest {
 
     @BeforeEach
     void setUp() {
-        Fixture fixture = Fixture.create(jdbc, users, agents, conversations, executions, NOW);
+        Fixture fixture = Fixture.create(users, agents, conversations, executions, NOW);
         clock.set(NOW);
         dad = fixture.dad();
         conversation = fixture.conversation();
@@ -240,24 +240,15 @@ class NativeDelegationSweepTest {
     }
 
 
-    /** 이 검사의 사용자, 대화 에이전트, 대화, origin 실행이다. 같은 H2 를 다른 검사와 함께 쓰므로 이 사용자의 줄만 지운다. */
+    /** 이 검사의 사용자, 대화 에이전트, 대화, origin 실행이다. */
     record Fixture(AppUser dad, Agent chief, Conversation conversation, AgentExecutionRepository executions, Instant now) {
 
         static Fixture create(
-            JdbcTemplate jdbc,
             AppUserRepository users,
             AgentRepository agents,
             ConversationRepository conversations,
             AgentExecutionRepository executions,
             Instant now) {
-            NativeResultFixtures.clear(jdbc, PROFILE);
-            users.findByEmail(EMAIL).ifPresent(user -> {
-                jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", user.id());
-                jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", user.id());
-                jdbc.update("DELETE FROM conversation WHERE user_id = ?", user.id());
-                jdbc.update("DELETE FROM agent WHERE owner_user_id = ?", user.id());
-                users.delete(user);
-            });
             AppUser dad = users.save(AppUser.of(EMAIL, "아빠", 1L, UserRole.MEMBER));
             Agent chief = agents.save(Agent.of(
                 PROFILE, "비서", PROFILE, "http://agent-runtime.test/p/" + PROFILE, CostMode.SUBSCRIPTION,
