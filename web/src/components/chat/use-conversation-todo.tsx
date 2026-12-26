@@ -77,7 +77,6 @@ export function useConversationTodo({
   conversationId,
   refreshKey,
   setPanelTarget,
-  submit,
   turns,
   selectedVersions,
   sending,
@@ -97,7 +96,6 @@ export function useConversationTodo({
   refreshKey: number;
   /** 맡긴 일 카드의 「진행 내역 보기」 가 작업 과정 패널을 연다 */
   setPanelTarget: Dispatch<SetStateAction<SidePanelTarget | null>>;
-  submit: (text: string, originExecutionId?: number) => void;
   turns: Turn[];
   selectedVersions: Record<number, number>;
   sending: boolean;
@@ -286,7 +284,6 @@ export function useConversationTodo({
   const handoffs = useConversationHandoffs({
     conversationId,
     refreshKey: `${refreshKey}:${changes.revision}`,
-    submit,
     attached: attachedHandoffs,
     shownAnswers,
     placesReady: !messagesLoading && tasks.answered,
