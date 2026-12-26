@@ -509,7 +509,13 @@ test("가짜 시세의 종가와 등락률, 시장과 비교한 결과는 투자
       change > indexRise ? "더 올랐음" : "더 오르지 않음",
       ...[from, to].map((close) => `${close.toLocaleString("en-US")}|${close}`),
     ])
-      assert.ok(expect.includesAll?.includes(value), `${id} ${value}`);
+      // 문항은 "더 올랐음|더 올랐습니다" 처럼 같은 뜻의 다른 표현도 받으므로, 첫 표현이 계산한 결과와 같은지 본다
+      assert.ok(
+        expect.includesAll?.some(
+          (words) => words === value || words.startsWith(`${value}|`),
+        ),
+        `${id} ${value}`,
+      );
     assert.ok(!"2026-09-30 2026-11-13 20% 5.3% 5.26%".includes(rise), id);
   }
 });
