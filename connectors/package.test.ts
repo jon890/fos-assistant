@@ -274,6 +274,18 @@ test("플러그인 root 의 docs/ 는 추적해도 묶지 않고 verify 도 통�
   expect(manifest.connectors).toEqual(earlier.connectors);
 });
 
+test("플러그인들과 나란한 docs/ 는 플러그인으로 읽지 않는다", async () => {
+  const f = await fixture();
+  await mkdir(join(f.root, "docs/adr"), { recursive: true });
+  await writeFile(join(f.root, "docs/adr/INDEX.md"), "# 목록\n");
+  await buildPackage(f.root, f.output, f.commit);
+  await verifyPackage(f.root, f.output, f.commit);
+  const manifest = JSON.parse(
+    await readFile(join(f.output, "manifest.json"), "utf8"),
+  );
+  expect(Object.keys(manifest.connectors)).toEqual(["sample"]);
+});
+
 test("추적하지 않는 오래된 entry를 무시하고 source와 index를 바꾸지 않는다", async () => {
   const f = await fixture();
   const entry = join(f.connector, "dist/sample-mcp.js");

@@ -155,7 +155,7 @@ public class EvalOverviewService {
         ItemSum sum = ItemSum.of(results);
         String bundle = last.item().bundle();
         return new StuckQuestion(bundle, title(bundle), last.item().question(), sum.ran(), sum.ran() - sum.passed(), streak.size(),
-            counts(ItemSum.of(streak)), last.item().reasonCode(), last.rule(), null, last.startedAt(), lastPassedAt, sum.elapsedMs(), sum.costMicros(),
+            counts(ItemSum.of(streak)), last.item().reasonCode(), last.rule(), last.item().stoppedTurn(), last.startedAt(), lastPassedAt, sum.elapsedMs(), sum.costMicros(),
             sum.currency(), sum.costUnknown(), last.run().publicId());
     }
 
@@ -198,7 +198,7 @@ public class EvalOverviewService {
                 return now == null
                     ? new RunningEval(run.publicId(), run.startedAt(), run.itemCount(), finished, null, null, null, null, null)
                     : new RunningEval(run.publicId(), run.startedAt(), run.itemCount(), finished, now.bundle(), title(now.bundle()), now.question(),
-                        now.startedAt(), null);
+                        now.startedAt(), now.runningTurn());
             })
             .orElse(null);
     }

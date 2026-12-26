@@ -233,7 +233,7 @@ public class RecoveredRunRecorder {
 
     /**
      * 대화에 적을 session 이다. {@code @} 맡김 turn(에이전트가 대화의 에이전트와 다른 루트 실행)은 새 session 으로 돌았으므로
-     * 대화의 session 을 바꾸지 않게 null 이다(ADR-20261112 / mention-delegation).
+     * 대화의 session 을 바꾸지 않게 null 이다.
      */
     private static String sessionOf(AgentExecution row, Conversation conversation, RunResult result) {
         if (row.agentId() != null && !row.agentId().equals(conversation.agentId())) {

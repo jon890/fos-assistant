@@ -5,7 +5,6 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.CyclePhase;
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -28,6 +27,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
  * 에이전트 하나에 연결 하나를 붙인 것이다(ADR-20261204 / connector-binding). 에이전트와 연결은 다대다다.
@@ -156,9 +157,9 @@ public class ConnectorBinding extends CreatedAtEntity {
      * {@link SkippedSkill} 가 갖고, 목록은 {@link #skippedSkills()} 로 읽는다.
      */
     @Getter(AccessLevel.NONE)
-    @Convert(converter = SkippedSkillsConverter.class)
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "skipped_skills", columnDefinition = "TEXT")
-    private SkippedSkills skippedSkills = SkippedSkills.NONE;
+    private List<SkippedSkill> skippedSkills;
 
 
     private ConnectorBinding(Agent agent, ConnectorConnection connection, String mcpServer, Instant now) {
@@ -264,13 +265,13 @@ public class ConnectorBinding extends CreatedAtEntity {
 
     /** 성공한 설치가 답한 빠진 스킬로 덮어쓴다. 실패한 설치는 부르지 않아 옛 기록이 남는다. */
     public void recordSkippedSkills(List<SkippedSkill> skipped) {
-        this.skippedSkills = SkippedSkills.of(skipped);
+        this.skippedSkills = skipped == null || skipped.isEmpty() ? null : List.copyOf(skipped);
     }
 
 
     /** 빠진 에이전트용 스킬이다. 기록이 없으면 빈 목록이다. */
     public List<SkippedSkill> skippedSkills() {
-        return skippedSkills.skills();
+        return skippedSkills == null ? List.of() : skippedSkills;
     }
 
 

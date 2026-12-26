@@ -140,7 +140,7 @@ sequenceDiagram
 | 요청자 혼자 쓰는 에이전트의 대화, 예약 작업 | 읽는다 | REQ4 |
 | 그 실행이 맡긴 실행, Hermes 하위 에이전트 | 그 실행의 에이전트로 같은 판정을 한다. 맡은 쪽이 요청자 혼자 쓰는 에이전트면 읽는다 | 스펙 DECISION3. 판정 기준은 `McpCaller.originExecution` 의 에이전트로 찾기와 같다 |
 | 그룹 공개 에이전트, 주인이 다른 에이전트, 에이전트 없는 실행 | `NOT_ALLOWED` | 스펙 DECISION6 |
-| 먼저 살펴보기 트리 | 읽는다. | 스펙 DECISION17. 사람이 없는 실행에서 읽은 글이 밖으로 나가는 위험도 ADR 이 감수한다(사용자 2026-12-09) |
+| 먼저 살펴보기 트리 | 읽는다. | 스펙 DECISION17. 사람이 없는 실행에서 읽은 글이 밖으로 나가는 위험도 감수한다(사용자 2026-12-09) |
 | 비서 제안 및 일반 기억 정리 트리 | 읽는다 | 권한 밖 기억을 읽는 정리와 프로필 처음 나누기는 격리한다 |
 
 판정은 호출마다 한다. 실행 도중 에이전트를 그룹에 공개하면 그 뒤 호출부터 거절된다.
@@ -206,7 +206,7 @@ sequenceDiagram
 | 문서 | 고칠 것 | 언제 |
 | --- | --- | --- |
 | [`connector-policy/flow.md`](../../connectors/connector-policy/flow.md) 의 "흐름 판정 표" | RF-23 줄과 표 머리 문장. "내 파일" 글이 읽은 실행(비서, 맡은 에이전트, 예약 작업, 먼저 살펴보기)의 셸, `web`, `browser` 로 가는 흐름을 통제 없음으로 감수한다 | 이 설계 PR |
-| [`ADR-20261209 / delegated-file-read`](../../../../backend/docs/adr/ADR-20261209-delegated-file-read.md) | 맡은 에이전트의 읽기를 막는 장치 없이 감수하는 까닭(스펙 DECISION12) | 이 설계 PR |
+| 기능 문서의 [정한 규칙](README.md#정한-규칙) | 맡은 에이전트의 읽기를 막는 장치 없이 감수하는 까닭(스펙 DECISION12) | 이 설계 PR |
 | [`hermes/docs/contract/sandbox.md`](../../../../hermes/docs/contract/sandbox.md) 의 "큰 도구 결과의 저장" | 재는 글이 `{"result": ...}` 로 감싼 JSON 이라는 것, 200,000자 합이 한 응답의 도구 묶음마다라는 것, 문맥 창에 따라 기준이 작아진다는 것 | 이 설계 PR |
 | [`platform/mcp/flow.md`](../../platform/mcp/flow.md) | 도구 목록, 먼저 살펴보기가 받는 읽기 도구, 도구 절 | 구현 PR |
 | [`workspace/design.md`](../workspace/design.md) 의 "`file_space_search` 도구(PR3a)" | 결과 문장이 읽기 도구를 가리킨다는 것 | 구현 PR |
@@ -215,7 +215,7 @@ sequenceDiagram
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 맡은 에이전트와 사람이 없는 실행의 읽기를 막지 않고 감수한다 | domain-policy | [ADR-20261209 / delegated-file-read](../../../../backend/docs/adr/ADR-20261209-delegated-file-read.md). 여러 기능의 반출 판단에 다시 쓰이고 기각한 대안이 있다 | 이 설계의 "쓸 수 있는 실행", 흐름 판정 표 RF-23 |
+| 맡은 에이전트와 사람이 없는 실행의 읽기를 막지 않고 감수한다 | domain-policy | 필요 없음. 제품 규칙이라 [정한 규칙](README.md#정한-규칙) 이 갖는다 | 이 설계의 "쓸 수 있는 실행", 흐름 판정 표 RF-23 |
 | 크기 셈과 상한 | architecture | 필요 없음. 값과 셈 규칙은 이 설계와 코드 상수가 갖고, Hermes 동작은 계약 문서가 갖는다 | 이 설계의 "한 번에 읽는 양" |
 
 | ID | 결정 | 답 | 누가 | 근거 |
