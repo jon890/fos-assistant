@@ -1253,7 +1253,7 @@ components:
             type: string
     ItemView:
       type: object
-      required: [bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationPublicId, executionIds, keep, answer, tag, usage, turns, usageByModel]
+      required: [bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationPublicId, executionIds, keep, answer, tag, usage, turns, usageByModel, cause]
       properties:
         bundle:
           type: string
@@ -1304,6 +1304,17 @@ components:
           description: 문항이 쓴 실행을 모델마다 나눈 합. judge 가 거짓인 줄을 모두 더하면 usage 의 실행 수와 토큰, 금액이다. 이 칸이 생기기 전의 기록은 빈 목록이다
           items:
             $ref: '#/components/schemas/ModelUsage'
+        cause:
+          description: 통과했거나 건너뛰었거나 도는 중이면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/EvalCause'
+          - type: string
+            nullable: true
+            enum: [null]
+    EvalCause:
+      type: string
+      description: 통과하지 못한 까닭의 나눔이다. ANSWER 는 비서의 답, ENVIRONMENT 는 정한 조건으로 답을 재지 못한 평가 환경, TIMED_OUT 은 시간 초과, UNKNOWN 은 코드만으로 모르는 것이다
+      enum: [ANSWER, ENVIRONMENT, TIMED_OUT, UNKNOWN]
     EvalTurnState:
       type: string
       description: RUNNING 은 도는 중, DONE 은 마친 차례, STOPPED 는 문항이 통과하지 못하고 멈춘 차례다. 한 문항에 STOPPED 는 하나뿐이다
@@ -1361,13 +1372,17 @@ components:
           description: 답의 뜻을 채점한 모델인가. 참이면 usage 에 넣지 않은 실행이다
     ServedModel:
       type: object
+      required: [provider, model, reasoningEffort]
       properties:
         provider:
           type: string
+          nullable: true
         model:
           type: string
+          nullable: true
         reasoningEffort:
           type: string
+          nullable: true
     History:
       type: object
       required:

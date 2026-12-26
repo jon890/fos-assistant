@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.domain;
 
+import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.EvalTurnState;
 import com.bifos.assistant.quality.domain.type.EvalTurnStep;
@@ -9,6 +10,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -321,6 +324,10 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         List<TurnTrace> turns,
         List<ModelUsage> usageByModel) {
 
+
+        private static final String RULES = "RULES";
+        private static final Pattern NAMED_RULE = Pattern.compile("([A-Z][A-Z0-9_]*)(?::.*)?", Pattern.DOTALL);
+
         public ItemResult {
             failures = failures == null ? List.of() : List.copyOf(failures);
             executionIds = executionIds == null ? List.of() : List.copyOf(executionIds);
@@ -380,6 +387,40 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
                 ids.add(conversationId);
             }
             return ids;
+        }
+
+
+        /** 통과하지 못한 까닭의 나눔이다. 통과했거나 건너뛰었거나 도는 중이면 null 이다. */
+        public EvalCause cause() {
+            boolean notPassed = status == EvalItemStatus.FAILED || status == EvalItemStatus.TIMED_OUT;
+            return notPassed ? EvalCause.of(reasonCode, !failures.isEmpty()) : null;
+        }
+
+
+        /** 처음 어긴 규칙의 이름이다. 규칙 미달이 아니거나 처음 까닭이 {@code 이름} 이나 {@code 이름:대상} 꼴이 아니라 문장이면 null 이다. */
+        public String rule() {
+            if (!RULES.equals(reasonCode) || failures.isEmpty()) {
+                return null;
+            }
+            Matcher named = NAMED_RULE.matcher(failures.getFirst());
+            return named.matches() ? named.group(1) : null;
+        }
+
+
+        /** 멈춘 차례의 번호다. 멈춘 차례가 없거나 차례를 적기 전의 기록이면 null 이다. */
+        public Integer stoppedTurn() {
+            return turnIn(EvalTurnState.STOPPED);
+        }
+
+
+        /** 지금 도는 차례의 번호다. 도는 차례가 없으면 null 이다. */
+        public Integer runningTurn() {
+            return turnIn(EvalTurnState.RUNNING);
+        }
+
+
+        private Integer turnIn(EvalTurnState state) {
+            return turns.stream().filter(turn -> turn.state() == state).map(TurnTrace::index).findFirst().orElse(null);
         }
 
 

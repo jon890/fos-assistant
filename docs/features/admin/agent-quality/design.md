@@ -494,11 +494,11 @@ PR1 의 표를 그대로 쓴다. 새 칸은 없다.
 | `GET /api/v1/admin/quality/eval-bundles` | 묶음 목록(`id`, `title`, 문항 수, 상한) |
 | `GET /api/v1/admin/quality/eval-bundles/{bundleId}/questions` | 묶음 파일의 문항과 90일 안의 마지막 결과 |
 | `GET /api/v1/admin/quality/eval-bundles/{bundleId}/questions/{questionId}?days=90` | 문항 하나의 차례, 기대, 상한과 기간 안의 결과. 묶음 파일에서 빠진 옛 문항도 결과가 있으면 글 없이 준다 |
-| `GET /api/v1/admin/quality/evals/overview?days=14` | 고른 기간의 합계와 바로 앞 기간, 까닭, 두 번 이상 이어서 막힌 문항, 묶음, 정한 모델마다의 시간과 토큰, 비용, 도는 중인 평가. `days` 는 1 부터 90 까지고 벗어나면 400 이다. 까닭 코드의 나눔은 `EvalCause` 한 곳이 정한다 |
+| `GET /api/v1/admin/quality/evals/overview?days=14` | 고른 기간의 합계와 바로 앞 기간, 까닭, 두 번 이상 이어서 막힌 문항, 묶음, 정한 모델마다의 시간과 토큰, 비용, 도는 중인 평가와 지금 차례. 막힌 문항에는 마지막 결과가 멈춘 차례의 번호가 있다. `days` 는 1 부터 90 까지고 벗어나면 400 이다. 까닭 코드의 나눔은 `EvalCause` 한 곳이 정한다 |
 | `GET /api/v1/admin/quality/evals/{publicId}/comparison` | 문항마다 같은 문항을 같은 모델(단계로 돌았으면 같은 단계)로 돌린 바로 앞 결과. 없으면 null |
 | `POST /api/v1/admin/quality/evals` | 본문 `{bundles: [id...], tier, model}`. `model`(`{provider, model, reasoningEffort}`)은 아래 "모델을 고정한 평가" 이고 `tier` 와 함께 주면 400 이다. `bundles` 가 비면 전체, `tier` 가 없으면 평가 사용자에게 걸리는 기본 단계(스펙 DECISION41). 202 와 새 줄. 같은 그룹의 도는 평가가 있으면 새로 만들지 않고 200 과 그 줄(PR1 의 확인 시작과 같다). 화면과 스크립트는 200 이면 "평가가 돌고 있다" 를 보인다. 다른 그룹의 평가나 시나리오, 비우기를 마치지 못한 지난 줄이 실행 슬롯을 쥐었으면 그 줄 없이 409 `QUALITY_RUN_BUSY`. 평가 전용 사용자가 없으면 409 `EVALUATION_USER_MISSING`, 기본 에이전트가 없어 준비가 덜 됐으면 409 `EVALUATION_USER_NOT_READY`. 없는 묶음 id 는 400 `QUALITY_EVAL_BUNDLE_UNKNOWN`, 모르는 단계는 400 |
 | `GET /api/v1/admin/quality/evals?cursor=` | 최근 순 목록. 품질 화면 둘째 칸 |
-| `GET /api/v1/admin/quality/evals/{publicId}` | 한 줄과 묶음 결과, 문항 결과. `environmentError` 는 PR1 의 확인과 같은 뜻이다(「평가 환경 오류」) |
+| `GET /api/v1/admin/quality/evals/{publicId}` | 한 줄과 묶음 결과, 문항 결과. 문항 결과의 `cause` 는 까닭 코드를 `EvalCause` 로 나눈 값이다. `environmentError` 는 PR1 의 확인과 같은 뜻이다(「평가 환경 오류」) |
 | `GET /api/v1/admin/quality/conversations/{publicId}/messages` | 평가 사용자의 대화만 연다. 남겨 둔 실패 대화와 사람 비교 문항의 답을 관리자가 읽는다. 다른 사용자의 대화는 404 다(PR1 의 트리 조회와 같은 이유, 이 문서 DECISION8) |
 
 ### 화면

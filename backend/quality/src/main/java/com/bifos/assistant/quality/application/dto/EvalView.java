@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.application.dto;
 
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.QualityRun;
+import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import java.time.Instant;
 import java.util.List;
@@ -102,6 +103,7 @@ public record EvalView(
      * @param usage 문항이 쓴 실행의 합(실제로 돈 모델, 도구 호출, 토큰, 금액, 실패 코드). 옛 기록과 돌지 않은 문항은 null
      * @param turns 시작한 차례들과 하던 일. 도는 문항이면 지금 자리다. 옛 기록은 빈 목록
      * @param usageByModel 모델마다의 합. 채점 모델은 {@code judge} 가 참인 줄로 따로 있다. 옛 기록은 빈 목록
+     * @param cause 통과하지 못한 까닭의 나눔. 통과했거나 건너뛰었거나 도는 중이면 null
      */
     public record ItemView(
         String bundle,
@@ -118,12 +120,13 @@ public record EvalView(
         String tag,
         EvalResult.ItemUsage usage,
         List<EvalResult.TurnTrace> turns,
-        List<EvalResult.ModelUsage> usageByModel) {
+        List<EvalResult.ModelUsage> usageByModel,
+        EvalCause cause) {
 
         static ItemView of(EvalResult.ItemResult item) {
             return new ItemView(item.bundle(), item.question(), item.status().name(), item.reasonCode(), item.failures(), item.elapsedMs(),
                 item.startedAt(), item.conversationPublicId(), item.executionIds(), item.keep(), item.answer(), item.tag(), item.usage(),
-                item.turns(), item.usageByModel());
+                item.turns(), item.usageByModel(), item.cause());
         }
     }
 }

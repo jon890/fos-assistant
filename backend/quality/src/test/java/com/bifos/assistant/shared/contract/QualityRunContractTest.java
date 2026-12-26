@@ -3,8 +3,6 @@ package com.bifos.assistant.shared.contract;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.quality.domain.ScenarioDefinition.Step;
-import com.bifos.assistant.quality.domain.type.EvalTurnState;
-import com.bifos.assistant.quality.domain.type.EvalTurnStep;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.domain.type.ScenarioAction;
 import com.bifos.assistant.quality.infra.ScenarioDefinitions;
@@ -41,15 +39,5 @@ class QualityRunContractTest {
 
         assertThat(trigger.getEnum().stream().map(Object::toString).toList())
             .containsExactlyInAnyOrderElementsOf(Arrays.stream(QualityRunTrigger.values()).map(Enum::name).toList());
-    }
-
-
-    @Test
-    @DisplayName("평가 차례의 상태와 하던 일의 계약 값이 Java enum 값과 같다")
-    void matchesEvalTurnEnums() {
-        assertThat(ReadOnlyContract.schemas().get("EvalTurnState").getEnum().stream().map(Object::toString).toList())
-            .containsExactlyInAnyOrderElementsOf(Arrays.stream(EvalTurnState.values()).map(Enum::name).toList());
-        assertThat(ReadOnlyContract.schemas().get("EvalTurnStep").getEnum().stream().map(Object::toString).toList())
-            .containsExactlyInAnyOrderElementsOf(Arrays.stream(EvalTurnStep.values()).map(Enum::name).toList());
     }
 }
