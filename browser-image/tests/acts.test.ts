@@ -2901,6 +2901,36 @@ test(
             ],
           ] as const;
         }),
+        ...["1", "", null].flatMap((alt) => {
+          const keys = [1, 2, 3]
+            .map(
+              (n) =>
+                `<input type="image" style="width:20px;height:20px"${alt === null ? "" : ` alt="${alt && n}"`}>`,
+            )
+            .join("");
+          return [
+            [
+              `양식 안의 그림 입력 키패드 alt=${alt}`,
+              `<form>${password}<div>${keys}</div>${buttons}</form>`,
+              null,
+            ],
+            [
+              `양식 옆의 그림 입력 키패드 alt=${alt}`,
+              `<form>${password}</form><div>${keys}</div>`,
+              null,
+            ],
+            [
+              `따로 뜬 그림 입력 키패드 alt=${alt}`,
+              `<form>${password}</form><p>안내</p><div style="position:fixed;top:200px">${keys}</div>`,
+              null,
+            ],
+          ] as const;
+        }),
+        [
+          "그림 제출 단추 하나만 있는 신청서",
+          `<form>${password}<label>이름<input></label><input type="image" alt="신청하기" style="width:20px;height:20px"></form>`,
+          [false, false],
+        ],
         [
           "양식 안의 숫자 키패드",
           `<form>${password}<div>${[1, 2, 3].map((n) => `<button type="button">${n}</button>`).join("")}</div>${buttons}</form>`,
