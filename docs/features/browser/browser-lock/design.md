@@ -482,7 +482,7 @@ PR1 은 모델 도구 안내를 바꾸므로 구현 PR 에 `검사:전체` 라�
 
 ## 쥔 일을 알리고 오래 기다리는 일은 놓기
 
-[스펙](spec.md) 의 "고침 2026-12-26"(REQ12~REQ19)의 설계다. 아직 구현하지 않았다. 줄 번호는 main 7e76303bc 의 것이다. 구현은 [PR #2799](https://github.com/jon890/fos-assistant/pull/2799) 와 로그인 PR 이 머지된 뒤 시작하므로, 계획 단계에서 그때의 main 으로 클래스와 줄을 다시 맞춘다.
+[스펙](spec.md) 의 "고침 2026-12-26"(REQ12~REQ19)의 설계다. 아직 구현하지 않았다. 줄 번호는 main 7e76303bc 의 것이다. 그 뒤 [PR #2799](https://github.com/jon890/fos-assistant/pull/2799) 가 머지됐고 구현은 로그인 PR 까지 정리된 뒤 시작하므로, 계획 단계에서 그때의 main 으로 클래스와 줄을 다시 맞춘다.
 
 ### 지금 코드가 하는 것
 
@@ -620,7 +620,7 @@ API 하나를 더한다. `POST /api/v1/browser/turn/{seatId}/release`, 본문은
 
 ### PR 나눔과 시작 조건
 
-**시작 조건.** PR #2799 와 로그인 PR([#2804](https://github.com/jon890/fos-assistant/pull/2804), [#2807](https://github.com/jon890/fos-assistant/pull/2807), [#2812](https://github.com/jon890/fos-assistant/pull/2812), [#2832](https://github.com/jon890/fos-assistant/pull/2832))이 머지되거나 닫힌 뒤, 사용자가 바꿀 흐름의 그림을 승인하면 시작한다. 아래 번호 순서로 머지한다.
+**시작 조건.** PR #2799 는 머지됐고 로그인 PR [#2804](https://github.com/jon890/fos-assistant/pull/2804) 와 [#2832](https://github.com/jon890/fos-assistant/pull/2832) 는 닫혔다. 남은 [#2807](https://github.com/jon890/fos-assistant/pull/2807) 과 [#2812](https://github.com/jon890/fos-assistant/pull/2812) 가 머지되거나 닫힌 뒤, 사용자가 바꿀 흐름의 그림을 승인하면 시작한다. 아래 번호 순서로 머지한다.
 
 | 번호 | 이름 | 맡는 요구사항 | 앞 PR | 검증 |
 | --- | --- | --- | --- | --- |
