@@ -85,7 +85,7 @@ Control Plane 이 실행마다 넣는 공통 답변 지침에 「최신 정보�
 
 **"정리된 결과" 절은 범위와 관계없이 모든 실행에 든다.** "답변 형식" 바로 뒤에 두고, 가져온 기록을 세고 더하는 답(결제, 지출 내역)과 아침 브리핑이 표 대신 결론 문장 뒤에 정리된 결과 블록(`<result>`)을 두게 한다. 답변 형식의 표 줄에도 이 예외가 있다. 살펴보기가 답 끝에 두는 JSON 결과 블록(`<fos-check-result>`)과 다른 것임을 함께 적는다. 글의 원본은 `ResultBlockInstructions` 이고 요구와 결정은 [따뜻한 동반자 스펙](../warm-companion/spec.md) 의 REQ7, DECISION19 와 [ADR-20261203 / result-block](../../../adr/ADR-20261203-result-block.md) 이 갖는다.
 
-**"도구가 실패했을 때" 절은 범위와 관계없이 모든 실행에 든다.** "도구 호출" 과 "승인 카드" 사이에 두고, 도구 한 번이 실패했을 때 더 해 볼 만한 방법이 없을 때만 묻게 한다. 글의 원본은 `ToolFailureInstructions` 이고 요구와 결정은 [도구 실패 뒤 다른 방법 스펙](../../agent/tool-fallback/spec.md) 이 갖는다.
+**"도구가 실패했을 때" 절은 범위와 관계없이 모든 실행에 든다.** "도구 호출" 과 "승인 카드" 사이에 두고, 도구 한 번이 실패했을 때 더 해 볼 만한 방법이 없을 때만 묻게 한다. 글의 원본은 DB 이고(선언은 `InstructionCatalog.TOOL_FAILURE`) 요구와 결정은 [도구 실패 뒤 다른 방법 스펙](../../agent/tool-fallback/spec.md) 이 갖는다.
 
 **서비스 개념 목록은 범위와 관계없이 모든 실행에 든다.** 답변 형식, 정리된 결과, 도구 호출, 도구가 실패했을 때, 승인 카드 지침 바로 뒤, 범위마다 다른 절 앞에 둔다. 글의 원본은 `ServiceConceptsInstructions` 이고 요구와 결정은 [서비스 개념 스펙](../../agent/service-concepts/spec.md) 이 갖는다.
 
