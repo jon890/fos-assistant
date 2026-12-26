@@ -119,7 +119,8 @@ class InstructionDocumentsTest {
         assertThat(sets.current().body(InstructionCatalog.CONNECTED_FACTS)).isEqualTo(first);
         // 판 번호 문서의 이력이 있어 지난 판이 어떤 버전들이었는지 다시 만들 수 있다
         assertThat(jdbc.queryForList("SELECT content FROM memory_revision WHERE document_key = 'instruction/_edition' ORDER BY revision", String.class))
-            .hasSize(23).startsWith("connected-facts@1 r1", "connected-facts@1 r2").endsWith("connected-facts@1 r23");
+            .map(content -> content.lines().filter(line -> line.startsWith("connected-facts@")).findFirst().orElseThrow())
+            .hasSize(edition + 22).endsWith("connected-facts@1 r23").containsSubsequence("connected-facts@1 r1", "connected-facts@1 r2", "connected-facts@1 r23");
     }
 
 

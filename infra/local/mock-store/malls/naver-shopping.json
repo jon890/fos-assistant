@@ -96,6 +96,16 @@
       ]
     },
     {
+      "id": "order",
+      "evidence": "일부 확인",
+      "sources": [
+        {
+          "section": "naver-shopping#browser-history",
+          "sha": "9bffc0341f3e"
+        }
+      ]
+    },
+    {
       "id": "payments",
       "evidence": "일부 확인",
       "sources": [

@@ -79,4 +79,4 @@ flowchart TD
 
 ## 이력의 상자
 
-이력의 사용자 메시지에 `reply: {messageId, role, excerpt, available, images}` 가 붙는다. `excerpt` 는 그림 경로를 가린 원래 글의 빈 줄이 아닌 앞 두 줄이다. `images` 는 집은 한 장, 또는 메시지 전체를 집었으면 그 메시지의 사진과 그림이고 지워진 것은 `deleted` 다.
+이력의 사용자 메시지에 `reply: {messageId, role, excerpt, available, images}` 가 붙는다. `excerpt` 는 그림 경로를 가린 원래 글의 빈 줄이 아닌 앞 두 줄이다. [비서의 제안으로 시작한 글](../../agent/task-catalog/flow.md)은 머리 `비서의 제안` 과 근거 줄을 떼고 목표 글부터 두 줄이다. 입력창 위의 인용 상자도 같은 글이다. 비서에게 넘기는 글은 머리와 근거까지 든 원문이다. `images` 는 집은 한 장, 또는 메시지 전체를 집었으면 그 메시지의 사진과 그림이고 지워진 것은 `deleted` 다.

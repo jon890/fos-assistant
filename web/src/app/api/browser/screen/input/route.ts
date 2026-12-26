@@ -32,7 +32,7 @@ async function readLimited(request: Request): Promise<Uint8Array[] | null> {
 }
 
 /**
- * 같은 카드 번호 `handoffId` 로 연 화면에 입력 하나를 보낸다. 카드 없이 연 화면이면 번호가 없다. 출처와 세션을 먼저 보고, 본문은 크기만 확인해 받은 바이트 그대로 넘긴다.
+ * 카드 번호 `handoffId` 로 연 화면에 입력 하나를 보낸다. 출처와 세션을 먼저 보고, 본문은 크기만 확인해 받은 바이트 그대로 넘긴다.
  * 성공하면 본문 없이 204 다.
  */
 export async function POST(request: Request) {
@@ -44,9 +44,8 @@ export async function POST(request: Request) {
     return errorResponse("UNAUTHENTICATED", "로그인이 필요해요.", 401);
   }
   const handoffId = new URL(request.url).searchParams.get("handoffId");
-  if (handoffId !== null && !isActionId(handoffId))
+  if (handoffId === null || !isActionId(handoffId))
     return errorResponse("VALIDATION_FAILED", "열 카드를 찾지 못했어요.", 400);
-  const query = handoffId === null ? "" : `?handoffId=${handoffId}`;
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) {
     return tooLarge();
   }
@@ -54,7 +53,7 @@ export async function POST(request: Request) {
   if (chunks === null) return tooLarge();
 
   const opened = await forwardControlPlane(
-    `/api/v1/browser/screen/input${query}`,
+    `/api/v1/browser/screen/input?handoffId=${handoffId}`,
     {
       method: "POST",
       body: new Blob(chunks as BlobPart[]).stream(),

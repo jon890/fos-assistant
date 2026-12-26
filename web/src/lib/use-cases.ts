@@ -152,14 +152,57 @@ function texts(value: unknown): string[] {
     .map((item) => item.trim());
 }
 
+/** 근거가 있는 비서의 제안으로 시작한 글의 첫 줄이다. Control Plane 의 `SuggestionStartText.HEAD` 와 같다 */
+export const SUGGESTION_HEAD = "비서의 제안";
+/** 목표 글과 번호 단계 사이의 줄이다 */
+const STEPS_LEAD = "\n\n이렇게 해 줘\n";
+
 /**
  * 「시작하기」 가 보내는 글이다(task-catalog design 「시작 글과 비서의 지시」). 목표 글 아래 번호 단계를 붙여 사용자 메시지 그대로가
- * 된다. 단계가 없으면 목표 글만 보낸다. 템플릿과 비서의 제안이 같은 함수를 쓴다.
+ * 된다. 단계가 없으면 목표 글만 보낸다. 템플릿과 비서의 제안이 같은 함수를 쓴다. 근거가 있는 제안은 머리와 근거 한 줄을 앞에 붙인다.
  */
-export function startText(goal: string, steps: readonly string[]): string {
-  if (steps.length === 0) return goal;
+export function startText(
+  goal: string,
+  steps: readonly string[],
+  evidence: string | null = null,
+): string {
   const lines = steps.map((step, index) => `${index + 1}) ${step}`);
-  return `${goal}\n\n이렇게 해 줘\n${lines.join("\n")}`;
+  const body =
+    lines.length === 0 ? goal : `${goal}${STEPS_LEAD}${lines.join("\n")}`;
+  // 근거는 둘째 줄 하나여야 말풍선이 같은 글에서 다시 알아본다.
+  const line = evidence?.replace(/\s+/g, " ").trim();
+  return line ? `${SUGGESTION_HEAD}\n${line}\n\n${body}` : body;
+}
+
+/** 근거가 있는 비서의 제안으로 시작한 글을 나눈 것이다 */
+export type SuggestionStart = {
+  evidence: string;
+  goal: string;
+  steps: string[];
+};
+
+/**
+ * `startText` 가 만든 비서의 제안 글을 다시 나눈다(task-catalog design DECISION19). 첫 줄이 머리, 둘째 줄이 근거, 셋째 줄이 빈 줄이
+ * 아니면 null 이다. 번호 단계로 읽히지 않는 글은 버리지 않고 목표 글에 남긴다.
+ */
+export function readSuggestionStart(content: string): SuggestionStart | null {
+  const [head, evidence, blank, ...rest] = content.split("\n");
+  const body = rest.join("\n");
+  if (head !== SUGGESTION_HEAD || !evidence?.trim() || blank !== "")
+    return null;
+  if (body.trim() === "") return null;
+  const at = body.lastIndexOf(STEPS_LEAD);
+  const lines = at > 0 ? body.slice(at + STEPS_LEAD.length).split("\n") : [];
+  const numbered = lines.every((line, index) =>
+    line.startsWith(`${index + 1}) `),
+  );
+  if (lines.length === 0 || !numbered)
+    return { evidence, goal: body, steps: [] };
+  return {
+    evidence,
+    goal: body.slice(0, at),
+    steps: lines.map((line) => line.slice(line.indexOf(" ") + 1)),
+  };
 }
 
 function safeCard(value: unknown): UseCaseCard | null {

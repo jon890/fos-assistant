@@ -39,7 +39,6 @@ import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -115,13 +114,6 @@ class BriefingThenScheduledTest extends EventWatchTestSupport {
         primary = primaries.make(user, newAgent(user));
         when(connector.readToolGuard(anyString())).thenReturn(true);
         briefing = briefings.ensure(user.id()).orElseThrow();
-    }
-
-
-    @AfterEach
-    void cleanRuns() {
-        jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", user.id());
-        jdbc.update("DELETE FROM task WHERE owner_user_id = ?", user.id());
     }
 
 

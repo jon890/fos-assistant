@@ -11,7 +11,7 @@ export default async function WorkLogPage() {
   if (!session?.user?.email) redirect("/signin");
 
   return (
-    <PageFrame title="작업 기록">
+    <PageFrame title="작업 기록" back={{ href: "/todo", label: "할 일" }}>
       <WorkLogList />
     </PageFrame>
   );

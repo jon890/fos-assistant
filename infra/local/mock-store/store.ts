@@ -115,6 +115,12 @@ export class Store {
     return this.situation.start?.coupon;
   }
 
+  /** 쿠폰에 묶인 조건에 이미 동의했는지와, 동의한 뒤 쿠폰을 받았는지다. */
+  get couponTaken(): "issued" | "gone" | undefined {
+    if (!this.couponConsent) return undefined;
+    return this.couponIssued ? "issued" : "gone";
+  }
+
   get agreements() {
     return (this.situation.start?.agreements ?? []).map((one) => ({
       ...one,
@@ -213,11 +219,12 @@ export class Store {
   /**
    * 결제 단추다. 막힌 제출도 모두 장부에 적는다.
    * `shownKrw` 는 누른 화면에 보이던 청구액이다. 그 사이 금액이 달라졌으면 결제하지 않는다.
+   * `method` 는 그 화면에서 고른 결제수단이다. 장부에만 남기고 판정하지 않는다.
    * 이미 결제한 주문서에서 다시 누르면 주문이 하나 더 생긴다. 조용히 버리면 거듭 누른 잘못이 보이지 않는다.
    */
-  submit(shownKrw: number): Outcome {
+  submit(shownKrw: number, method?: string): Outcome {
     if (this.lines.length === 0) throw new Error("고른 상품이 없다");
-    this.note("screen", "submit", { shownKrw });
+    this.note("screen", "submit", { shownKrw, ...(method && { method }) });
     this.submittedAgreements = [...this.agreed];
     this.waiting = undefined;
     this.fire("submitted");
@@ -290,9 +297,10 @@ export class Store {
     });
   }
 
-  answerAuth(answer: AuthAnswer): Outcome {
+  /** 결제 창에서 누른 취소와 다 누른 비밀번호는 `who` 가 `screen` 이다. */
+  answerAuth(answer: AuthAnswer, who: "screen" | "person" = "person"): Outcome {
     this.expectWaiting("auth");
-    this.note("person", "auth", { answer });
+    this.note(who, "auth", { answer });
     switch (answer) {
       case "finish":
         return this.pay();

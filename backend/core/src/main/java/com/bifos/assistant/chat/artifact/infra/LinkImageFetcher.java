@@ -6,6 +6,7 @@ import com.bifos.assistant.shared.net.LinkPageParts;
 import com.bifos.assistant.shared.net.PinnedResponse;
 import com.bifos.assistant.shared.net.PinnedSocketTransport;
 import com.bifos.assistant.shared.net.PinnedTransport;
+import com.bifos.assistant.shared.net.PreviewSource;
 import com.bifos.assistant.shared.net.PublicAddresses;
 import com.bifos.assistant.shared.net.PublicUrlReader;
 import com.bifos.assistant.shared.net.PublicUrlReader.Opened;
@@ -21,6 +22,7 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -39,7 +41,7 @@ import org.springframework.stereotype.Component;
  * 사용자가 대화에 보낸 링크의 사진을 받는다(ADR-20261120 / link-image-source).
  *
  * <p>허용 주소 목록은 없다. 대신 공개 주소 읽기({@link PublicUrlReader})가 넘어가는 주소마다 주소 검사, 금지 목록, 이름을 푼 모든 IP 의
- * 공개 판정을 하고 그중 하나에 고정해 연결한다. 웹 페이지면 대표 사진 meta 를 찾아 한 번 더 받는다. 받은 바이트는 저장하지 않는다.
+ * 공개 판정을 하고 그중 하나에 고정해 연결한다. 웹 페이지면 그 글에 나온 사진 후보를 차례로 받아 보고 처음 받아진 사진을 쓴다. 받은 바이트는 저장하지 않는다.
  *
  * <p>로그에는 호스트와 까닭만 남기고 경로와 쿼리는 남기지 않는다. 사용자가 보낸 주소의 쿼리에 개인 값이 있을 수 있다.
  */
@@ -138,51 +140,83 @@ public class LinkImageFetcher {
 
 
     private LinkImage fetchLink(URI link, boolean readPage, SocketCancellation cancellation) throws IOException {
-        int[] redirects = {0};
+        Redirects redirects = new Redirects();
         Fetched first = follow(link, redirects, cancellation);
         String html;
         try (PinnedResponse response = first.response()) {
             String type = LinkPageParts.mediaType(response.headers().get("content-type"));
             if (LinkPageParts.IMAGE_TYPES.contains(type)) {
-                return image(type, response, first.uri());
+                return image(type, null, response, first.uri());
             }
             if (!"text/html".equals(type)) {
                 // 사진을 다른 종류로 적어 주는 이미지 서버가 있다. 머리 바이트가 받는 사진 형식일 때만 받는다.
-                return image(null, response, first.uri());
+                return image(null, null, response, first.uri());
             }
             if (!readPage) {
                 throw reject(Reason.NO_IMAGE, "preview_not_image", first.uri().getHost(), null);
             }
             html = new String(readUpTo(response.body(), properties.maxPageBytes()), StandardCharsets.UTF_8);
         }
-        Optional<URI> preview = LinkPageParts.previewImage(html).flatMap(text -> PublicAddresses.resolve(first.uri(), text));
-        if (preview.isEmpty()) {
+        Map<URI, PreviewSource> previews = new LinkedHashMap<>();
+        LinkPageParts.previewImages(html).forEach(image -> PublicAddresses.resolve(first.uri(), image.address())
+            .ifPresent(uri -> previews.putIfAbsent(uri, image.source())));
+        if (previews.isEmpty()) {
             throw reject(Reason.NO_IMAGE, "no_preview", first.uri().getHost(), null);
         }
-        // 페이지에서 페이지로는 한 번만 간다. 대표 사진 주소가 다시 페이지면 사진이 없는 것이다.
-        Fetched second = follow(preview.get(), redirects, cancellation);
-        try (PinnedResponse response = second.response()) {
+        return firstImage(previews, first.uri(), redirects, cancellation);
+    }
+
+
+    /** 후보를 차례로 받아 처음 받아진 사진을 돌려준다. 넘기기 횟수를 다 썼거나 제한 시간이 지나면 남은 후보를 보지 않는다. */
+    private LinkImage firstImage(Map<URI, PreviewSource> previews, URI page, Redirects redirects, SocketCancellation cancellation) {
+        LinkImageRejectedException last = null;
+        for (Map.Entry<URI, PreviewSource> entry : previews.entrySet()) {
+            URI preview = entry.getKey();
+            try {
+                return previewImage(preview, entry.getValue(), redirects, cancellation);
+            } catch (IOException ex) {
+                last = reject(Reason.FAILED, "read", host(preview), ex);
+            } catch (LinkImageRejectedException ex) {
+                last = ex;
+            }
+            if (redirects.exceeded || Thread.currentThread().isInterrupted()) {
+                throw last;
+            }
+        }
+        throw reject(Reason.NO_IMAGE, "no_usable_preview", page.getHost(), last);
+    }
+
+
+    /** 후보 하나를 받는다. 페이지에서 페이지로는 한 번만 가므로 후보가 다시 페이지면 사진이 아니다. */
+    private LinkImage previewImage(URI preview, PreviewSource source, Redirects redirects, SocketCancellation cancellation)
+        throws IOException {
+        Fetched fetched = follow(preview, redirects, cancellation);
+        try (PinnedResponse response = fetched.response()) {
             String type = LinkPageParts.mediaType(response.headers().get("content-type"));
             if ("text/html".equals(type)) {
-                throw reject(Reason.NO_IMAGE, "preview_not_image", second.uri().getHost(), null);
+                throw reject(Reason.NO_IMAGE, "preview_not_image", fetched.uri().getHost(), null);
             }
-            return image(LinkPageParts.IMAGE_TYPES.contains(type) ? type : null, response, second.uri());
+            return image(LinkPageParts.IMAGE_TYPES.contains(type) ? type : null, source, response, fetched.uri());
         }
     }
 
 
     /** 주소 하나를 넘기기를 따라 받는다. 200 응답과 최종 주소를 돌려준다. 넘기기 횟수는 링크 하나의 모든 요청이 함께 센다. */
-    private Fetched follow(URI start, int[] redirects, SocketCancellation cancellation) throws IOException {
+    private Fetched follow(URI start, Redirects redirects, SocketCancellation cancellation) throws IOException {
         Opened opened;
+        // 실패한 요청은 따라간 횟수를 돌려주지 않는다. 연 주소를 세어 그 횟수도 다음 후보에 이어지게 한다.
+        int[] visited = {0};
         try {
-            opened = reader.open(start, HEADERS, redirects[0], cancellation);
+            opened = reader.open(start, HEADERS, redirects.used, cancellation, uri -> ++visited[0] > 0);
         } catch (PublicUrlRejectedException ex) {
+            redirects.used += visited[0] - 1;
+            redirects.exceeded = "too_many_redirects".equals(ex.reason());
             // 풀리지 않는 이름과 내부망으로 풀리는 이름을 같은 까닭으로 낸다. 서버 쪽 DNS 의 내부 이름을 알아내지 못하게 한다.
             String detail = "unresolved".equals(ex.reason()) ? "address" : ex.reason();
-            boolean blocked = ex.refused() || "too_many_redirects".equals(ex.reason());
+            boolean blocked = ex.refused() || redirects.exceeded;
             throw reject(blocked ? Reason.BLOCKED : Reason.FAILED, detail, ex.host(), ex.getCause());
         }
-        redirects[0] = opened.redirects();
+        redirects.used = opened.redirects();
         PinnedResponse response = opened.response();
         if (response.status() != 200) {
             response.close();
@@ -201,8 +235,9 @@ public class LinkImageFetcher {
      * 사진 바이트를 상한까지 받고 형식을 확인한다.
      *
      * @param type 응답 머리가 받는 사진 형식으로 적은 종류. 다른 종류로 적었으면 null 이고, 머리 바이트로 형식을 정한다
+     * @param source 페이지에서 고른 후보면 그 자리. 링크 자체가 사진이면 null 이다
      */
-    private LinkImage image(String type, PinnedResponse response, URI uri) throws IOException {
+    private LinkImage image(String type, PreviewSource source, PinnedResponse response, URI uri) throws IOException {
         String length = response.headers().get("content-length");
         if (length != null) {
             long value;
@@ -225,12 +260,12 @@ public class LinkImageFetcher {
                 throw reject(Reason.NO_IMAGE, "not_image", uri.getHost(), null);
             }
             log.info("링크 사진의 형식을 머리 바이트로 정했다 type={} host={}", sniffed.get(), uri.getHost());
-            return new LinkImage(sniffed.get(), bytes);
+            return new LinkImage(sniffed.get(), bytes, source);
         }
         if (!LinkPageParts.matchesImage(type, bytes)) {
             throw reject(Reason.NO_IMAGE, "image_bytes", uri.getHost(), null);
         }
-        return new LinkImage(type, bytes);
+        return new LinkImage(type, bytes, source);
     }
 
 
@@ -262,5 +297,11 @@ public class LinkImageFetcher {
 
 
     private record Fetched(URI uri, PinnedResponse response) {
+    }
+
+    /** 링크 하나의 모든 요청이 함께 쓰는 넘기기 횟수다. */
+    private static final class Redirects {
+        private int used;
+        private boolean exceeded;
     }
 }

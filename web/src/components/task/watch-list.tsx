@@ -51,9 +51,9 @@ export function WatchList({
 
   return (
     <section aria-labelledby="watch-list-title" className="mb-6">
-      <h2 id="watch-list-title" className="mb-2 text-base font-semibold">
+      <h3 id="watch-list-title" className="mb-2 text-sm font-semibold">
         지켜보는 일
-      </h2>
+      </h3>
       {error ? (
         <Notice variant="error" role="alert" className="mb-2">
           {error}

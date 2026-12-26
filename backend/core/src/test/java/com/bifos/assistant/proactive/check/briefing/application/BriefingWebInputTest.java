@@ -2,6 +2,8 @@ package com.bifos.assistant.proactive.check.briefing.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Line;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.PluginLines;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.Test;
 /** 켜진 웹 서비스가 브리핑 입력의 구역과 지시 줄로 들어가는지 본다(briefing-personalization 스펙 REQ6). 주소와 이름은 지어낸 값이다. */
 class BriefingWebInputTest {
 
+    private static final InstructionSet SET = InstructionTestSupport.sets().current();
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final Web CALENDAR = new Web("w1a2b3c4d", "example.com", "https://calendar.example.com/home", "example.com",
         "가족 달력의 오늘과\n내일 일정");
@@ -37,7 +40,7 @@ class BriefingWebInputTest {
     @Test
     @DisplayName("읽을 웹 서비스가 있으면 일반 도구 사용 안내와 서비스 읽기 경계, web 속성, 로그인 알림 줄을 함께 준다")
     void addsWebRulesWhenWebExists() {
-        String rules = BriefingInstructions.briefing(new BriefingContext(List.of(MEMO), List.of(), List.of())
+        String rules = BriefingInstructions.briefing(SET, new BriefingContext(List.of(MEMO), List.of(), List.of())
             .withWeb(List.of(CALENDAR), List.of(), null));
 
         assertThat(rules).doesNotContain("브라우저 조작 도구는 이 실행에서 거절되니")
@@ -56,7 +59,7 @@ class BriefingWebInputTest {
 
         for (BriefingContext context : List.of(none, off)) {
             assertThat(BriefingInput.sections(context, LocalDate.of(2026, 11, 2), SEOUL, "Asia/Seoul")).doesNotContain("웹 서비스");
-            assertThat(BriefingInstructions.briefing(context))
+            assertThat(BriefingInstructions.briefing(SET, context))
                 .contains("필요하면 웹 검색, 셸, 파일, 코드 실행, 브라우저 읽기와 그림 만들기를 쓴다.").doesNotContain("웹 서비스");
         }
         assertThat(off.allWeb()).containsExactly(CALENDAR);

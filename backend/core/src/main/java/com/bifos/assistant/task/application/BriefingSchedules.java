@@ -70,8 +70,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>평가 시나리오의 작업 단계도 여기서 평가 사용자의 예약 작업 하나를 즉시 발화한다(같은 설계의 「사람 없는 실행의 셸 알림과 조용한 시간」). 작업 만들기와 발화 줄
  * 만들기를 나눠, 그 사이에 품질 모듈이 그 작업 번호에 넣을 시각을 등록한다. 발화 줄이 없으면 정기 시작기({@link TaskRunStarter#startQueued})가 고를 것이
- * 없으므로, 등록 전에 turn 이 돌아 실제 시각으로 보낼 시각이 정해지는 일이 없다. 시작과 상태 읽기는 브리핑 평가 발화와 같은 {@link TaskRunStarter#advanceOne}
- * 과 {@link #pollEvaluation} 이다.
+ * 없으므로, 등록 전에 turn 이 돌아 실제 시각으로 보낼 시각이 정해지는 일이 없다. 시작은 브리핑 평가 발화와 화면의 「지금 실행」 과 같은 {@link TaskFiring#fireChosen} 이고, 상태
+ * 읽기는 {@link #pollEvaluation} 이다.
  */
 @Slf4j
 @Service
@@ -88,6 +88,7 @@ public class BriefingSchedules implements FirstSignInListener {
     private final TaskRepository tasks;
     private final TaskRunRepository taskRuns;
     private final TaskRunStarter starter;
+    private final TaskFiring firing;
     private final AppUserRepository users;
     private final SignInRevocation revocation;
     private final PrimaryAgents primaryAgents;
@@ -273,19 +274,18 @@ public class BriefingSchedules implements FirstSignInListener {
      * @throws IllegalArgumentException 평가 전용 사용자가 아니다
      */
     public Long fireEvaluationNow(Long userId) {
-        Instant now = clock.instant();
-        Long runId = transactions.execute(status -> queueEvaluation(userId, now));
-        starter.advanceOne(runId, now);
-        return runId;
+        return firing.fireChosen(now -> prepareEvaluation(userId, now));
     }
 
 
-    private Long queueEvaluation(Long userId, Instant now) {
+    private Task prepareEvaluation(Long userId, Instant now) {
         AppUser user = users.findById(userId).filter(AppUser::evaluation)
             .orElseThrow(() -> new IllegalArgumentException("only the evaluation user can fire a briefing now"));
         // 잠금은 발화 줄 다음 작업 줄 순서다(TaskRunStarter). 앞 실행이 남긴 기다림 줄이 이번 가상 소식을 읽고 브리핑을 하나 더 남기지 않게 먼저 닫는다
-        tasks.findFirstByOwnerUserIdAndKind(userId, TaskKind.BRIEFING).ifPresent(found -> skipQueued(found.id(), now));
-        Task task = tasks.findByOwnerUserIdAndKindForUpdate(userId, TaskKind.BRIEFING).orElse(null);
+        Optional<Task> existing = tasks.findFirstByOwnerUserIdAndKind(userId, TaskKind.BRIEFING);
+        existing.ifPresent(found -> skipQueued(found.id(), now));
+        // 줄이 있을 때만 잠근다. 없는 줄을 잠그면 MySQL 이 빈 자리를 잠가, 첫 작업을 만드는 다른 사용자와 교착한다.
+        Task task = existing.isPresent() ? tasks.findByOwnerUserIdAndKindForUpdate(userId, TaskKind.BRIEFING).orElse(null) : null;
         if (task == null) {
             Agent primary = primaryAgents.of(owner(user)).orElseThrow(BriefingSchedules::unavailable);
             task = Task.briefing(userId, primary.id(), TITLE);
@@ -296,7 +296,7 @@ public class BriefingSchedules implements FirstSignInListener {
         task.changeCheckEnabled(true);
         Task saved = tasks.saveAndFlush(task);
         tasks.markEvaluation(saved.id());
-        return taskRuns.saveAndFlush(TaskRun.queued(saved.id(), userId, now, now)).id();
+        return saved;
     }
 
 
@@ -364,15 +364,12 @@ public class BriefingSchedules implements FirstSignInListener {
      * @throws IllegalArgumentException 평가 전용 사용자의 보관하지 않은 {@code TURN} 작업이 아니다
      */
     public Long fireEvaluationTurn(Long taskId) {
-        Instant now = clock.instant();
-        Long runId = transactions.execute(status -> {
+        return firing.fireChosen(now -> {
             Task task = tasks.findById(taskId).filter(found -> found.kind() == TaskKind.TURN && !found.archived())
                 .orElseThrow(() -> new IllegalArgumentException("no evaluation task to fire"));
             evaluationTaskOwner(task.ownerUserId());
-            return taskRuns.saveAndFlush(TaskRun.queued(task.id(), task.ownerUserId(), now, now)).id();
+            return task;
         });
-        starter.advanceOne(runId, now);
-        return runId;
     }
 
 

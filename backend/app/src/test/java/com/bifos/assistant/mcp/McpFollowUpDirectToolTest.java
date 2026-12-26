@@ -18,8 +18,10 @@ import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.ProposalText;
+import com.bifos.assistant.followup.domain.StartDetail;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
+import com.bifos.assistant.followup.infra.FollowUpStartDetails;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
@@ -84,7 +86,7 @@ class McpFollowUpDirectToolTest {
     private static final String DONE = "follow_up_done";
     private static final String TITLE = "병원 예약 4471";
     private static final String OTHER_TITLE = "약 타기 2290";
-    private static final String OPENED = "할 일로 적었다. 바로 챙긴다. 답에 /now 링크를 붙인다.";
+    private static final String OPENED = "할 일로 적었다. 바로 챙긴다. 답에 /todo 링크를 붙인다.";
     private static final String HABIT_CHECK = "공통 지침의 이어서 할 일 절에 비춰 본다";
 
     @LocalServerPort
@@ -119,6 +121,9 @@ class McpFollowUpDirectToolTest {
 
     @Autowired
     FollowUpRepository followUps;
+
+    @Autowired
+    FollowUpStartDetails startDetails;
 
     @Autowired
     FollowUpService followUpService;
@@ -478,7 +483,7 @@ class McpFollowUpDirectToolTest {
         JsonNode result = callDoneAndCheckRecordedStatus("병원 예약", "done");
 
         assertThat(isError(result)).as(text(result)).isFalse();
-        assertThat(text(result)).contains("\"status\":\"done\"", "/now", TITLE, "다시 적는다").doesNotContain("되돌릴 수 있다");
+        assertThat(text(result)).contains("\"status\":\"done\"", "/todo", TITLE, "다시 적는다").doesNotContain("되돌릴 수 있다");
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
         assertThat(followUpService.list(current(dad))).isEmpty();
         assertThat(text(call("follow_up_list", json.createObjectNode()))).doesNotContain(TITLE);
@@ -587,6 +592,59 @@ class McpFollowUpDirectToolTest {
         assertThat(jdbc.queryForObject(
             "SELECT origin_execution_id FROM decision_feedback_event WHERE user_id = ? AND subject_type = 'FOLLOW_UP_CONFIRM'",
             Long.class, dad.id())).isEqualTo(run.id());
+    }
+
+
+    @Test
+    @DisplayName("대화에서 부탁해 비서가 시작한 일은 웹 글을 읽은 뒤에도 사용자에게 다 했는지 묻는 카드 없이 끝낸다")
+    void finishesWorkStartedInChatAfterWebRead() throws Exception {
+        askedByHuman();
+        call(PROPOSE, suggested(TITLE));
+        String key = "follow-up:" + onlyRow().publicId();
+        call(DONE, startedInChat(key));
+        toolStarted(run.id(), "web_search");
+
+        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", key));
+
+        assertThat(text(result)).contains("\"status\":\"done\"");
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
+        assertThat(cardEvents()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("「지금 바로 진행하기」 로 비서가 시작한 일은 웹 글을 읽고 다음 메시지에서 마쳐도 카드 없이 끝내고, 시작하지 않은 할 일은 확인 카드를 만든다")
+    void finishesPressedWorkAfterWebRead() throws Exception {
+        askedByHuman();
+        call(PROPOSE, suggested(TITLE));
+        FollowUp pressed = onlyRow();
+        pressed.accept(Instant.now());
+        startDetails.write(pressed, startDetails.read(pressed).orElseThrow().startedAt(new StartDetail.Started(conversation.id(), 0)));
+        followUps.saveAndFlush(pressed);
+        followUpService.create(current(dad), new NewFollowUp(OTHER_TITLE, null, false, null));
+        toolStarted(run.id(), "web_search");
+
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", TITLE)))).contains("\"status\":\"done\"");
+        assertThat(cardEvents()).isZero();
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", OTHER_TITLE)))).contains("\"status\":\"confirm\"");
+
+        assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.DONE, FollowUpStatus.OPEN);
+        assertThat(cardEvents()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("비서의 제안을 받아들이기만 하고 시작하지 않은 할 일은 웹 글을 읽은 대화에서 끝내지 않고 확인 카드를 만든다")
+    void confirmsAcceptedButNotStartedSuggestionAfterWebRead() throws Exception {
+        askedByHuman();
+        call(PROPOSE, suggested(TITLE));
+        FollowUp accepted = onlyRow();
+        accepted.accept(Instant.now());
+        followUps.saveAndFlush(accepted);
+        assertThat(startDetails.read(accepted).orElseThrow().started()).isNull();
+        toolStarted(run.id(), "web_search");
+
+        assertConfirmedOnly(call(DONE, json.createObjectNode().put("follow_up", TITLE)));
     }
 
 

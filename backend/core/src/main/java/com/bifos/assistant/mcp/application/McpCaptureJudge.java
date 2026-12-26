@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.config.AttachmentProperties;
@@ -56,29 +57,29 @@ public class McpCaptureJudge {
      * 작업의 지시문을 돌려주는 {@code task_read} 도 넣지 않는다. 바깥 글을 읽은 실행이 그 글을 지시문에 옮겨 두었을 수 있다.
      */
     public static final Set<String> INTERNAL_TOOLS = Set.of(
-        "mcp__fos_assistant__memory_read",
-        "mcp__fos_assistant__memory_search",
-        "mcp__fos_assistant__user_profile_read",
-        "mcp__fos_assistant__user_profile_update",
-        "mcp__fos_assistant__memory_remember",
-        "mcp__fos_assistant__memory_set_kinds",
-        "mcp__fos_assistant__follow_up_propose",
-        "mcp__fos_assistant__memory_forget",
-        "mcp__fos_assistant__knowledge_write",
-        "mcp__fos_assistant__task_knowledge_write",
-        "mcp__fos_assistant__task_knowledge_result",
-        "mcp__fos_assistant__knowledge_archive",
-        "mcp__fos_assistant__agent_list",
-        "mcp__fos_assistant__connector_list",
-        "mcp__fos_assistant__task_list",
-        "mcp__fos_assistant__task_create",
-        "mcp__fos_assistant__task_update",
-        "mcp__fos_assistant__task_set_state",
-        "mcp__fos_assistant__task_delete",
-        "mcp__fos_assistant__agent_delegate",
-        "mcp__fos_assistant__agent_report",
-        "mcp__fos_assistant__artifact_write",
-        "mcp__fos_assistant__file_space_put",
+        McpToolName.MEMORY_READ.runName(),
+        McpToolName.MEMORY_SEARCH.runName(),
+        McpToolName.USER_PROFILE_READ.runName(),
+        McpToolName.USER_PROFILE_UPDATE.runName(),
+        McpToolName.MEMORY_REMEMBER.runName(),
+        McpToolName.MEMORY_SET_KINDS.runName(),
+        McpToolName.FOLLOW_UP_PROPOSE.runName(),
+        McpToolName.MEMORY_FORGET.runName(),
+        McpToolName.KNOWLEDGE_WRITE.runName(),
+        McpToolName.TASK_KNOWLEDGE_WRITE.runName(),
+        McpToolName.TASK_KNOWLEDGE_RESULT.runName(),
+        McpToolName.KNOWLEDGE_ARCHIVE.runName(),
+        McpToolName.AGENT_LIST.runName(),
+        McpToolName.CONNECTOR_LIST.runName(),
+        McpToolName.TASK_LIST.runName(),
+        McpToolName.TASK_CREATE.runName(),
+        McpToolName.TASK_UPDATE.runName(),
+        McpToolName.TASK_SET_STATE.runName(),
+        McpToolName.TASK_DELETE.runName(),
+        McpToolName.AGENT_DELEGATE.runName(),
+        McpToolName.AGENT_REPORT.runName(),
+        McpToolName.ARTIFACT_WRITE.runName(),
+        McpToolName.FILE_SPACE_PUT.runName(),
         "todo",
         "skills_list",
         "tool_search",
@@ -268,7 +269,7 @@ public class McpCaptureJudge {
 
 
     /** 그 대화에서 {@code since} 뒤에 시작한 실행 가운데 사건을 다 받지 못한 것이 있는가. null 이면 대화 전체다. */
-    public boolean missedEvents(Long conversationId, Instant since) {
+    private boolean missedEvents(Long conversationId, Instant since) {
         return executionEvents.existsMissedEventsInConversation(conversationId, since == null ? Instant.EPOCH : since);
     }
 

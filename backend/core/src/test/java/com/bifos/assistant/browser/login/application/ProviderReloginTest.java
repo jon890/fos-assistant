@@ -152,6 +152,53 @@ class ProviderReloginTest {
 
 
     @Test
+    @DisplayName("사람이 카드의 화면을 열어 간편 로그인 단추를 누르지 않았으면, 사이트의 로그인 실패로 적지 않고 다음 방식도 해 보지 않는다")
+    void openedScreenIsNotMissingButton() {
+        when(steps.press(any(), eq(GOOGLE), any(), anyBoolean(), anyBoolean())).thenAnswer(call -> {
+            entry.taken = () -> true;
+            return Optional.empty();
+        });
+
+        Relogin result = attempt();
+
+        assertThat(result.done()).isFalse();
+        assertThat(result.next()).isFalse();
+        assertThat(result.tab()).isNull();
+        verify(logins).discard(entry);
+        assertThat(result.reason()).as("카드로 넘기는 까닭").isEqualTo(SavedLoginReason.NEEDS_HUMAN);
+        verify(fill, never()).record(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("단추를 누른 뒤 사람이 카드의 화면을 열어 멈췄으면 실패로 적지 않고, 인증번호 화면까지 갔으면 사람이 할 단계라고 적는다")
+    void openedScreenAfterPressIsNotFailure() {
+        entry.taken = () -> true;
+        pressed(LoginStep.CREDENTIALS, false);
+
+        assertThat(attempt().reason()).isEqualTo(SavedLoginReason.NEEDS_HUMAN);
+        verify(fill, never()).record(any(), any(), any(), any());
+
+        pressed(LoginStep.CODE, false);
+        attempt();
+        verify(fill).record(OWNER, "linkedin.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인의 계정 화면에 비밀번호를 이미 제출한 뒤 사람이 화면을 열었으면 전처럼 실패로 적는다")
+    void openedScreenAfterAccountSubmitIsRecorded() {
+        entry.taken = () -> true;
+        entry.savedPasswordSent = true;
+        pressed(LoginStep.UNKNOWN, false);
+
+        attempt();
+
+        verify(fill).record(OWNER, "linkedin.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
+    }
+
+
+    @Test
     @DisplayName("끝나면 사이트 줄의 제공자 방식과 사용 기록을 갱신하고 켠 사이트를 적은 뒤 탭을 닫는다")
     void doneRemembersProvider() {
         pressed(LoginStep.DONE, false);

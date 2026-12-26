@@ -34,8 +34,8 @@ public class SimpleAuthJudge {
         texts 는 보이는 글이고, dialog 가 true 인 글은 사이트가 띄운 창의 글이다. elements 는 보이는 칸과 단추다. [입력한 값] 은 넣은 값을 가린 자리다.
         {"outcome":"sent","text":null} 모양의 JSON 객체 하나만 답한다. outcome 은 아래 셋 가운데 하나다.
         - sent: 요청 뒤에만 나오는 것이 보인다. 앱에서 승인하라는 안내, 요청을 보냈다는 글, 줄어드는 남은 시간, 승인한 뒤 누르는 "인증 완료" 단추가 그 예다. 인증이나 로그인을 이미 마친 화면도 sent 다.
-        - refused: 사이트가 요청을 받지 않은 까닭을 알리는 글이 보인다. 필수 항목에 동의하라거나, 칸을 채우거나 고치라거나, 가입하지 않은 인증서라거나, 오류가 났다는 글이 그 예다. text 에 그 글의 n 을 적는다.
-        - unknown: 위 어느 쪽인지 화면에 근거가 없다. 앱 선택지와 본인 정보 칸, 요청 단추가 그대로이고 새 안내가 없으면 unknown 이다.
+        - refused: 사이트가 요청을 받지 않은 까닭을 알리는 글이 보인다. 필수 항목에 동의하라거나, 칸을 채우거나 고치라거나, 가입하지 않은 인증서나 가입되지 않은 번호라거나, 요청을 보내지 않았거나 오류가 났다는 글이 그 예다. 거절된 화면에는 앱 선택지와 본인 정보 칸, 요청 단추가 대개 그대로 남는다. 칸과 단추가 그대로여도 이런 글이 보이면 refused 다. text 에 그 글의 n 을 숫자로 적는다.
+        - unknown: 위 어느 쪽인지 화면에 근거가 없다. 앱 선택지와 본인 정보 칸, 요청 단추가 그대로이고 요청을 보냈거나 받지 않았다는 글이 없으면 unknown 이다.
         단추를 눌렀다는 사실만으로 sent 로 답하지 않는다. 약관 이름, "(필수)" 표시, 칸 옆에 늘 있는 도움말과 이용 순서 설명은 sent 나 refused 의 근거가 아니다.
         refused 와 unknown 의 text 가 없으면 null 로 둔다. 글을 지어내지 않는다.
         """;
@@ -55,25 +55,44 @@ public class SimpleAuthJudge {
         long started = System.nanoTime();
         SimpleAuthJudged judged = SimpleAuthJudged.UNKNOWN;
         String failure = "";
+        String unknown = "";
         try {
             Optional<String> answer = runs.run(new LoginJudgeRun(userId, originExecutionId, child, INSTRUCTIONS, input(digest.masked(held::shown))));
             failure = answer.isEmpty() ? "run" : "";
-            judged = answer.map(text -> read(text, digest, held)).orElse(SimpleAuthJudged.UNKNOWN);
+            if (answer.isPresent()) {
+                JsonNode result = parse(answer.get());
+                judged = read(result, digest, held);
+                unknown = judged.outcome() == Outcome.UNKNOWN ? whyUnknown(result) : "";
+            }
         } catch (RuntimeException ex) {
             // 라이브러리 예외 본문에 화면 글이 섞일 수 있어 던진 자리만 남긴다
             failure = FailureCause.trace(ex);
         }
-        log.info("간편인증 요청 뒤 판단: site={}, outcome={}, failure={}, ms={}", site, judged.outcome(), failure, (System.nanoTime() - started) / 1_000_000);
+        log.info("간편인증 요청 뒤 판단: site={}, outcome={}, unknown={}, failure={}, ms={}", site, judged.outcome(), unknown, failure, (System.nanoTime() - started) / 1_000_000);
         return judged;
     }
 
 
-    private static SimpleAuthJudged read(String answer, LoginScreenDigest digest, HeldIdentity held) {
+    private static JsonNode parse(String answer) {
         String text = answer.strip();
         if (text.startsWith("```") && text.endsWith("```") && text.indexOf('\n') > 0) {
             text = text.substring(text.indexOf('\n'), text.length() - 3).strip();
         }
-        JsonNode result = JSON.readTree(text);
+        return JSON.readTree(text);
+    }
+
+
+    /** 모름으로 둔 까닭이다. 모델이 모름이라고 답한 것과 서버가 근거 없는 답을 모름으로 둔 것을 로그에서 가린다. 화면 글과 답의 원문은 넣지 않는다. */
+    private static String whyUnknown(JsonNode result) {
+        return switch (result.path("outcome").asString("")) {
+            case "unknown" -> "model";
+            case "refused" -> result.path("text").isInt() ? "text-not-shown" : "no-text";
+            default -> "shape";
+        };
+    }
+
+
+    private static SimpleAuthJudged read(JsonNode result, LoginScreenDigest digest, HeldIdentity held) {
         return switch (result.path("outcome").asString("")) {
             case "sent" -> new SimpleAuthJudged(Outcome.SENT, "");
             // 화면에 있는 글을 짚지 못한 거절은 근거가 없다. 나간 요청을 거절로 보면 한 번 더 요청하게 된다

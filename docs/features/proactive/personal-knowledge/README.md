@@ -23,10 +23,9 @@ covers: `docs/features/proactive/personal-knowledge/spec.md`, `docs/features/pro
 
 문서를 고치고 합치는 구조는 [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md) 가 갖는다.
 
-### 아직 만들지 않은 규칙
+### 먼저 말을 거는 때
 
-아래 세 규칙은 정했지만 아직 구현하지 않았다. 요구는 [스펙](spec.md) 의 REQ11, REQ12, REQ13 이, 만들 방법은 [설계](design.md) 가 갖는다.
-지금 동작은 [먼저 살펴보기 흐름](../proactive/flow.md) 의 "매일 깨우기" 와 "사건 감지" 를 본다.
+비서가 말할 거리가 늘어도 귀찮지 않게 하는 세 규칙이다. 도는 방식은 [먼저 살펴보기 흐름](../proactive/flow.md) 의 "먼저 알리는 횟수와 때" 가, 만든 구조는 [설계](design.md) 가 갖는다.
 
 - **매일 깨우기와 사건 감지는 하루에 3번 알리면 그날 멈춘다**(사용자 결정 2026-12-03). 말할 거리가 늘어도 귀찮지 않게 하는 안전망이다. 단추와 아침 브리핑은 세지 않는다. 그날 본 적 없는 새 항목은 버리지 않고 다음 날 함께 본다.
 - **조용한 시간에 생긴 결과는 다음 아침 브리핑이 받는다**(사용자 결정 2026-12-03). 밤사이 알림을 따로 내지 않고 아침에 하나로 모은다. 브리핑을 끈 사용자에게는 알리지 않는다.
@@ -36,6 +35,8 @@ covers: `docs/features/proactive/personal-knowledge/spec.md`, `docs/features/pro
 
 - 지식 문서 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/McpKnowledgeTools.java`
 - 처음 채우기(멈춤): `backend/core/src/main/java/com/bifos/assistant/proactive/seed/application/KnowledgeSeedRunner.java`
+- 먼저 알릴지 정하는 곳: `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/CheckAnnouncements.java`
+- 아침 브리핑에 넘기는 곳: `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/HeldChecks.java`
 - 화면의 문서 읽기: `web/src/lib/memory-document.ts`
 
 ## 진행 상태
@@ -48,3 +49,10 @@ covers: `docs/features/proactive/personal-knowledge/spec.md`, `docs/features/pro
 | 가 | `knowledge` collection, 모든 에이전트가 받기, 모델의 지식 문서 쓰기와 보관, 고치기 제안의 key 옮기기, 답 아래 카드 문구 | 구현됨 |
 | 나 | `/memory` 의 `[[key]]` 링크, 보관과 되살리기 화면, 지식 제안 검토, `?memory=` 로 문서 열기, 먼저 살펴보기 트리에서 지식 도구 받기 | 구현됨. 먼저 살펴보기 트리의 지식 도구는 기억 저장 기준 PR1a 가 막았다 |
 | 다 | 처음 채우기(`KNOWLEDGE_SEED`) | 구현했고 기억 저장 기준 PR1a 가 예약을 멈췄다 |
+
+스펙의 PR2 는 둘로 나눴다.
+
+| 나눈 PR | 내용 | 상태 |
+| --- | --- | --- |
+| 말을 거는 때 | 하루 3번, 조용한 시간의 결과를 아침 브리핑에 넘기기, 대화 중 미루기(REQ11, REQ12, REQ13) | 구현됨. 실제 모델로 돌려 보지 않았다 |
+| 지식을 읽고 근거 보이기 | 살펴보기와 브리핑이 지식 문서와 최근 반응을 읽고, 결과에 근거 지식 문서를 보이기(REQ8, REQ9, REQ10) | 아직 만들지 않았다 |

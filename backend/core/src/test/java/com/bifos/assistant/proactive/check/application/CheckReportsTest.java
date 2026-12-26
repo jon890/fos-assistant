@@ -14,6 +14,7 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.testsupport.LogCapture;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -27,7 +28,7 @@ class CheckReportsTest {
     private final ProactiveCheckRepository checks = mock(ProactiveCheckRepository.class);
     private final TextCipher cipher = mock(TextCipher.class);
     private final CheckReports reports = new CheckReports(
-        checks, mock(ConversationRepository.class), cipher, mock(TransactionTemplate.class));
+        checks, mock(ConversationRepository.class), cipher, mock(TransactionTemplate.class), Clock.systemUTC());
 
 
     @Test

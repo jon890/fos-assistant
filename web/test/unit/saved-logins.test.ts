@@ -3,9 +3,7 @@ import { test } from "node:test";
 import {
   providerMethod,
   savedLoginHistoryText,
-  savedLoginKey,
   savedLoginStatusView,
-  savedLoginTitle,
   withGuide,
   type SavedLoginItem,
 } from "../../src/lib/saved-logins.ts";
@@ -153,41 +151,20 @@ test("간편 로그인 방식만 화면의 방식 줄로 보이고 사이트 아
   assert.equal(providerMethod(item({})), null);
 });
 
-test("간편인증 줄은 「○○ 간편인증」 이름과 로그인 줄과 다른 열쇠를 갖고, 쓴 기록은 간편인증 요청으로 읽힌다", () => {
-  /** 같은 사이트의 로그인 줄과 간편인증 줄이 한 열쇠로 섞이거나 간편인증 줄에 「다시 로그인에 썼어요」 가 보이면 깨진다(설계 「PR8 본인 정보 저장」). */
-  const login = { site: "gov.kr", siteName: "정부24", kind: "LOGIN" as const };
-  const auth = { ...login, kind: "SIMPLE_AUTH" as const };
-  assert.equal(savedLoginTitle(login), "정부24");
-  assert.equal(savedLoginTitle(auth), "정부24 간편인증");
-  assert.notEqual(savedLoginKey(login), savedLoginKey(auth));
-  const used = {
-    day: "2026-12-10",
-    kind: "USED",
-    result: null,
-    count: 2,
-    lastAt: "2026-12-10T00:00:00Z",
-  };
-  assert.equal(
-    savedLoginHistoryText(used, "SIMPLE_AUTH"),
-    "간편인증 요청에 썼어요 2번",
-  );
-  assert.equal(savedLoginHistoryText(used), "다시 로그인에 썼어요 2번");
-});
-
-test("펼친 줄의 설명만 바꾸고 같은 사이트의 간편인증 줄과 다른 칸은 그대로 둔다", () => {
+test("펼친 줄의 설명만 바꾸고 다른 줄과 다른 칸은 그대로 둔다", () => {
   const guide = { abilities: [], notices: [], safety: [] };
   const fresh = {
     abilities: [{ name: null, text: "새 글" }],
     notices: [],
     safety: [],
   };
-  const login = item({ kind: "LOGIN", guide, enabled: false });
-  const auth = item({ kind: "SIMPLE_AUTH", guide });
+  const login = item({ guide, enabled: false });
+  const other = item({ site: "shop.example", guide });
   const next = withGuide(
-    { available: true, items: [login, auth], deleted: [] },
-    savedLoginKey(login),
+    { available: true, items: [login, other], deleted: [] },
+    login.site,
     fresh,
   );
   assert.deepEqual(next.items[0], { ...login, guide: fresh });
-  assert.equal(next.items[1], auth);
+  assert.equal(next.items[1], other);
 });

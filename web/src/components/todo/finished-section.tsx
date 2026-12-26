@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useState } from "react";
+import { WORK_LOG_PATH } from "@/components/shell/place-of";
 import { Button } from "@/components/ui/button";
 import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
 import {
@@ -50,7 +52,7 @@ export function useFinishedPages() {
 
 /**
  * 보드의 완료 열이다. 범위마다 끝난 일을 날짜 머리로 묶어 최근 날짜부터 보이고, 끝에 거슬러 볼 기록이 있으면(`earlier`) 「이전 7일 더 보기」 를
- * 둔다. 무엇이 줄이 되는지는 서버가 정한다.
+ * 둔다. 머리 오른쪽에서 작업 기록을 연다. 무엇이 줄이 되는지는 서버가 정한다.
  */
 export function FinishedColumn({
   loaded,
@@ -78,15 +80,22 @@ export function FinishedColumn({
       data-testid="todo-finished"
       className="flex min-w-0 flex-col gap-3 lg:max-h-[calc(100dvh-12rem-var(--menu-top))] lg:overflow-y-auto"
     >
-      <h2
-        id="todo-finished-heading"
-        className="text-base font-semibold lg:flex lg:min-h-11 lg:items-center lg:gap-1"
-      >
-        완료{" "}
-        <span className="text-muted-foreground" data-testid="column-count">
-          {loaded.status === "ready" ? count : ""}
-        </span>
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2 lg:min-h-11">
+        <h2 id="todo-finished-heading" className="text-base font-semibold">
+          완료{" "}
+          <span className="text-muted-foreground" data-testid="column-count">
+            {loaded.status === "ready" ? count : ""}
+          </span>
+        </h2>
+        {/* 비서가 한 일의 자세한 기록이다(open-agent-tools spec REQ14). 완료한 일을 읽지 못해도 열 수 있다. */}
+        <Link
+          href={WORK_LOG_PATH}
+          prefetch={false}
+          className="touch-area text-sm underline underline-offset-4"
+        >
+          작업 기록
+        </Link>
+      </div>
       {loaded.status === "loading" ? <ListSkeleton rows={3} /> : null}
       {loaded.status === "failed" ? (
         <LoadFailure message={loaded.message} onRetry={retry} />

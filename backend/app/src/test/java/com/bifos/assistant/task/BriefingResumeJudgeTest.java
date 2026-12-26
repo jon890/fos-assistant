@@ -232,6 +232,29 @@ class BriefingResumeJudgeTest {
 
 
     @Test
+    @DisplayName("시간이 지나 닫힌 로그인 카드는 다시 시킬 멈춤이고, 그 카드를 다시 열었거나 다음 글로 이어 갔으면 이어 가는 중이다")
+    void expiredLoginResends() {
+        AgentExecution expired = turn(archive(), "두유 주문해 줘");
+        String key = "action:" + fixture.expiredLogin(expired, expired.startedAt(), expired.startedAt().plusSeconds(30));
+        AgentExecution reopened = turn(archive(), "우유 주문해 줘");
+        UUID reopenedLogin = fixture.expiredLogin(reopened, reopened.startedAt(), reopened.startedAt().plusSeconds(30));
+        fixture.loginDispatch(reopenedLogin, "REOPENED");
+        Conversation conversation = archive();
+        AgentExecution continued = turn(conversation, "빵 주문해 줘");
+        UUID continuedLogin = fixture.expiredLogin(continued, continued.startedAt(), continued.startedAt().plusSeconds(30));
+        AgentExecution reply = turn(conversation, "로그인했어 이어서 해 줘");
+        fixture.action(reply, "naver-shopping", "search_products", "READ", "SUCCEEDED", reply.startedAt().plusSeconds(61), null);
+
+        ResumeVerdict verdict = judge(item(expired, key));
+
+        assertThat(verdict.resends()).isTrue();
+        assertThat(verdict.resend()).containsExactly(key);
+        assertThat(judge(item(reopened, "action:" + reopenedLogin)).outcome()).isEqualTo(ResumeOutcome.ALREADY_RUNNING);
+        assertThat(judge(item(continued, "action:" + continuedLogin)).outcome()).isEqualTo(ResumeOutcome.ALREADY_RUNNING);
+    }
+
+
+    @Test
     @DisplayName("이어 하려고 그만둔 넘기기는 다시 시킬 멈춤이고, 이미 누른 항목은 이어 가는 중이다")
     void releasedAndResumed() {
         AgentExecution turn = turn(room, "두유 주문해 줘");

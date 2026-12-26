@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "example": {
+      "command": "bun",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/example-mcp.js"],
+      "env": { "EXAMPLE_API_TOKEN": "${EXAMPLE_API_TOKEN}" }
+    }
+  }
+}

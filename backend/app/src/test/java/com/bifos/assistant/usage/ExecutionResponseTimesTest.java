@@ -49,8 +49,6 @@ class ExecutionResponseTimesTest {
     @BeforeEach
     void setUp() {
         rows = new ResponseTimeRows(jdbc, PROFILE);
-        rows.clear();
-        jdbc.update("DELETE FROM app_user WHERE email IN (?, ?)", "rt-detail@example.com", "rt-detail-other@example.com");
         userId = users.save(AppUser.of("rt-detail@example.com", "상세", 1L, UserRole.ADMIN)).id();
         otherId = users.save(AppUser.of("rt-detail-other@example.com", "다른 사람", 1L, UserRole.ADMIN)).id();
         base = Instant.now().minusSeconds(600);

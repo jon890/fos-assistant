@@ -4,6 +4,7 @@ import { ASK_CLOSE, ASK_OPEN } from "./ask.ts";
 import { readAttributes, unescape } from "./block-text.ts";
 import { RESULT_CLOSE, RESULT_OPEN } from "./result-block.ts";
 import { roomResultText, roomTransferOf } from "./room.ts";
+import { readSuggestionStart, startText } from "./use-cases.ts";
 import type { PlanEdit } from "./work-plan.ts";
 
 /** 답장 상자의 작은 그림 하나다. `ChatDtos.ReplyImageView` 를 그대로 받는다 */
@@ -115,6 +116,16 @@ function questionOf(line: string): string | null {
 }
 
 /**
+ * 상자의 앞부분을 만들 글이다. 결과 메시지는 JSON 대신 읽을 수 있는 글이고, 비서의 제안으로 시작한 내 글은 머리와 근거를 뗀 목표 글부터다.
+ * 서버의 `ReplyViews` 와 같다. 비서에게 넘기는 글은 서버가 원문에서 만들어 여기서 바뀌지 않는다.
+ */
+function quotedText({ role, content }: PickableMessage): string {
+  if (role === "SYSTEM") return roomResultText(content) ?? content;
+  const start = role === "USER" ? readSuggestionStart(content) : null;
+  return start === null ? content : startText(start.goal, start.steps);
+}
+
+/**
  * 메시지에서 집은 것을 만든다. `pick` 이 없으면 메시지 전체(그 안의 사진과 그림 포함)다. 저장되지 않은 줄, 알림 줄, steer 말풍선은
  * 집지 않는다(스펙 DECISION14). 알림 줄 가운데 기본 대화의 옮긴 줄과 결과 메시지만 집는다(single-chat-ui 설계 DECISION3).
  */
@@ -155,11 +166,7 @@ export function replyTargetOf(
   return {
     messageId: message.id,
     role: message.role,
-    // 결과 메시지는 JSON 대신 읽을 수 있는 글로 앞부분을 만든다. 서버의 ReplyViews 와 같다
-    excerpt: excerptOf(
-      (message.role === "SYSTEM" ? roomResultText(message.content) : null) ??
-        message.content,
-    ),
+    excerpt: excerptOf(quotedText(message)),
     available: true,
     images: [...photos, ...images],
     attachmentId: pick?.attachmentId ?? null,

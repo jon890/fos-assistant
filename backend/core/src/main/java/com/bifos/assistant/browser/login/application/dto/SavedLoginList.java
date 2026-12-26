@@ -2,7 +2,6 @@ package com.bifos.assistant.browser.login.application.dto;
 
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
-import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginSafety;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import java.time.Instant;
@@ -21,16 +20,13 @@ public record SavedLoginList(boolean available, List<Item> items, List<Deleted> 
     /**
      * 값이나 로그인 방식이 있는 줄 하나다.
      *
-     * @param kind 줄의 종류. 스위치와 끊기 요청에 그대로 돌려보낸다
-     * @param username 아이디. 풀지 못했거나 방식만 있는 줄, 간편인증 줄이면 빈 글이다
+     * @param username 아이디. 풀지 못했거나 방식만 있는 줄이면 빈 글이다
      * @param method 기록한 로그인 방식. 없으면 null 이다. 스위치가 꺼진 줄의 방식은 쓰지 않지만 보인다
-     * @param identity 간편인증 줄에 보일 본인 정보. 로그인 줄이거나 풀지 못했으면 null 이다
      * @param guide 펼쳤을 때 보일 설명. 목록을 다 합친 뒤 붙이므로 그 전에는 null 이다
      */
     public record Item(
         String site,
         String siteName,
-        SavedLoginKind kind,
         String username,
         Instant savedAt,
         Instant lastUsedAt,
@@ -38,25 +34,17 @@ public record SavedLoginList(boolean available, List<Item> items, List<Deleted> 
         boolean enabled,
         List<History> history,
         LoginMethod method,
-        Identity identity,
         Guide guide) {
 
         /** 설명을 붙이기 전의 줄이다. */
-        public Item(String site, String siteName, SavedLoginKind kind, String username, Instant savedAt, Instant lastUsedAt, SavedLoginStatus status,
-            boolean enabled, List<History> history, LoginMethod method, Identity identity) {
-            this(site, siteName, kind, username, savedAt, lastUsedAt, status, enabled, history, method, identity, null);
-        }
-
-
-        /** 설명을 붙이기 전의 로그인 줄이다. */
         public Item(String site, String siteName, String username, Instant savedAt, Instant lastUsedAt, SavedLoginStatus status, boolean enabled,
             List<History> history, LoginMethod method) {
-            this(site, siteName, SavedLoginKind.LOGIN, username, savedAt, lastUsedAt, status, enabled, history, method, null);
+            this(site, siteName, username, savedAt, lastUsedAt, status, enabled, history, method, null);
         }
 
 
         public Item withGuide(Guide value) {
-            return new Item(site, siteName, kind, username, savedAt, lastUsedAt, status, enabled, history, method, identity, value);
+            return new Item(site, siteName, username, savedAt, lastUsedAt, status, enabled, history, method, value);
         }
     }
 
@@ -90,26 +78,11 @@ public record SavedLoginList(boolean available, List<Item> items, List<Deleted> 
     }
 
     /**
-     * 간편인증 줄에 보이는 본인 정보다. 주민등록번호 뒷자리, 생년월일, 성별 숫자는 어느 응답에도 없다(chat-service-connection 설계 「PR8 본인 정보 저장」).
-     *
-     * @param name 이름. 저장하지 않았으면 빈 글이다
-     * @param phoneLast4 휴대폰 번호의 뒤 네 자리. 저장하지 않았으면 빈 글이다
-     * @param app 고른 인증 앱의 화면 이름
-     */
-    public record Identity(String name, String phoneLast4, String app) {
-    }
-
-    /**
      * 지운 줄 하나다.
      *
      * @param cookieClearPending 브라우저 쿠키 삭제가 아직 끝나지 않았는가. 참이면 화면이 다시 지우기를 보인다
      */
-    public record Deleted(String site, String siteName, SavedLoginKind kind, boolean enabled, List<History> history, boolean cookieClearPending) {
-
-        /** 로그인 줄이다. */
-        public Deleted(String site, String siteName, boolean enabled, List<History> history, boolean cookieClearPending) {
-            this(site, siteName, SavedLoginKind.LOGIN, enabled, history, cookieClearPending);
-        }
+    public record Deleted(String site, String siteName, boolean enabled, List<History> history, boolean cookieClearPending) {
     }
 
     /**

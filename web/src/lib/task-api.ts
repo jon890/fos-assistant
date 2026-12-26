@@ -45,6 +45,11 @@ export function resumeTask(id: string): Promise<Response> {
   return fetch(`${taskPath(id)}/resume`, { method: "POST" });
 }
 
+/** 예정 시각을 기다리지 않고 한 번 돌린다. */
+export function runTaskNow(id: string): Promise<Response> {
+  return fetch(`${taskPath(id)}/runs`, { method: "POST" });
+}
+
 export function deleteTask(id: string): Promise<Response> {
   return fetch(taskPath(id), { method: "DELETE" });
 }

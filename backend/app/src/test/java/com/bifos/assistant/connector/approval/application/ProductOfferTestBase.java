@@ -389,7 +389,8 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
 
     ConnectorAction approveAndWait(OfferView ready) throws InterruptedException {
         var approved = offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval()));
-        background.awaitIdle(Duration.ofSeconds(10));
+        // 끝나면 바로 돌아온다. 여러 검사가 함께 도는 컴퓨터에서 느려졌다고 실패하지 않게 상한만 넉넉히 둔다
+        background.awaitIdle(Duration.ofSeconds(60));
         return actions.findByPublicId(approved.actionId()).orElseThrow();
     }
 

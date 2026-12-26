@@ -2,6 +2,10 @@ package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.task.domain.TaskSchedule;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.task.application.dto.RunNowResult;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.task.config.TaskProperties;
@@ -16,10 +20,17 @@ import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.support.CronExpression;
@@ -33,6 +44,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 트랜잭션 밖에서 연다. 작업마다 트랜잭션 하나에서 줄을 잠그고 다시 읽는다. 한 작업의 실패는 그 작업만
  * 되돌리고 다음 tick 에 다시 시도된다. 같은 {@code (task_id, scheduled_for)} 줄은 먼저 보고 거르며, 유일 제약이 마지막
  * 방어선이다.
+ *
+ * <p>「지금 실행」({@link #fireNow}, {@link #fireBriefingNow})과 품질 평가의 즉시 발화({@link BriefingSchedules})도 여기서 만든다. 발화 줄만 지금 시각으로
+ * 만들고 시작은 정해 둔 발화와 같은 {@link TaskRunStarter} 가 맡아 권한과 도구 판정이 예약 때와 같다. 작업의 다음 예정 시각과 반복 설정은 건드리지 않는다.
  */
 @Slf4j
 @Component
@@ -41,6 +55,7 @@ public class TaskFiring {
 
     /** 하루 발화 수를 세는 기간이다. */
     private static final Duration DAY = Duration.ofHours(24);
+    private static final Set<TaskRunStatus> OPEN = Set.of(TaskRunStatus.QUEUED, TaskRunStatus.RUNNING);
 
     private final ServiceTimeProperties serviceTime;
     private final TaskRepository tasks;
@@ -50,6 +65,8 @@ public class TaskFiring {
     private final TaskNotices notices;
     private final TaskProperties properties;
     private final TransactionTemplate transactions;
+    private final TaskRunStarter starter;
+    private final Clock clock;
 
 
     /**
@@ -113,8 +130,7 @@ public class TaskFiring {
         if (runs.existsByTaskIdAndScheduledFor(task.id(), scheduled)) {
             return false;
         }
-        // 아침 브리핑은 하루 발화 상한을 받지 않는다.
-        if (outcome == TaskRunStatus.QUEUED && task.kind() != TaskKind.BRIEFING && reachedDailyLimit(task, now)) {
+        if (outcome == TaskRunStatus.QUEUED && reachedDailyLimit(task, now)) {
             outcome = TaskRunStatus.SKIPPED;
             reason = TaskRunReason.DAILY_LIMIT;
         }
@@ -135,12 +151,74 @@ public class TaskFiring {
 
     /**
      * 그 주인이 24시간 안에 건너뛰지 않은 발화와 모델을 부른 사건 실행(ADR-20261105 / event-watch)을 합쳐 상한만큼 만들었는가. 모델 없이 끝난
-     * 사건 감지 확인은 줄을 남기지 않아 세지 않는다. 아침 브리핑의 발화도 세지 않는다.
+     * 사건 감지 확인은 줄을 남기지 않아 세지 않는다. 아침 브리핑은 상한을 받지 않고 그 발화도 세지 않는다.
      */
     private boolean reachedDailyLimit(Task task, Instant now) {
+        if (task.kind() == TaskKind.BRIEFING) {
+            return false;
+        }
         long recent = runs.countRecentExcludingKind(
             task.ownerUserId(), now.minus(DAY), TaskRunStatus.SKIPPED, TaskKind.BRIEFING)
             + checks.countByUserIdAndTriggerAndStartedAtAfter(task.ownerUserId(), CheckTrigger.EVENT, now.minus(DAY));
         return recent >= properties.maxRunsPerDay();
+    }
+
+
+    /** 요청자의 예약 작업이나 지켜보기를 한 번 돌린다. 남의 작업, 없는 작업, 지운 작업은 같은 {@code TASK_NOT_FOUND} 다. */
+    public RunNowResult fireNow(CurrentUser user, UUID taskId) {
+        return press(user, () -> tasks.findByPublicIdAndOwnerUserIdAndKindInForUpdate(taskId, user.id(), TaskKind.USER_KINDS));
+    }
+
+
+    /** 요청자의 아침 브리핑을 한 번 돌린다. 브리핑 줄은 부르는 쪽이 먼저 만든다. */
+    public RunNowResult fireBriefingNow(CurrentUser user) {
+        return press(user, () -> tasks.findByOwnerUserIdAndKindForUpdate(user.id(), TaskKind.BRIEFING));
+    }
+
+
+    private RunNowResult press(CurrentUser user, Supplier<Optional<Task>> lockTask) {
+        // 끝난 살펴보기의 발화 줄은 다음 간격까지 RUNNING 으로 남는다. 그 줄을 진행 중으로 세지 않게 잠그기 전에 닫는다
+        starter.closeEndedChecks(clock.instant());
+        AtomicReference<RunNowResult> refused = new AtomicReference<>();
+        Long runId = fireChosen(now -> {
+            // 사용자 줄, 작업 줄 순서로 잠근 뒤에 센다. 두 번 누른 요청은 여기서 기다렸다가 앞 요청의 발화 줄을 본다
+            users.findByIdForUpdate(user.id());
+            Task task = lockTask.get().filter(found -> !found.archived())
+                .orElseThrow(() -> new ApiException(ErrorCode.TASK_NOT_FOUND, "this task does not exist"));
+            refused.set(refusal(task, now));
+            return refused.get() == null ? task : null;
+        });
+        return runId == null ? refused.get() : RunNowResult.of(runs.findById(runId).orElseThrow());
+    }
+
+
+    /** 새 발화를 만들지 않을 까닭이다. 만들어도 되면 null 이다. 놓친 발화와 읽지 않은 보고는 사람이 누른 실행을 막지 않는다. */
+    private RunNowResult refusal(Task task, Instant now) {
+        if (task.state() != TaskState.ACTIVE) {
+            return RunNowResult.skipped(TaskRunReason.PAUSED);
+        }
+        if (runs.existsByTaskIdAndStatusIn(task.id(), OPEN)) {
+            return RunNowResult.alreadyRunning();
+        }
+        return reachedDailyLimit(task, now) ? RunNowResult.skipped(TaskRunReason.DAILY_LIMIT) : null;
+    }
+
+
+    /**
+     * 고른 작업의 발화 줄을 지금 시각으로 만들고 정해 둔 발화와 같은 시작으로 연다. 바쁘거나 배포 중이면 줄이 기다림으로 남아 다음 간격이 다시 연다.
+     *
+     * @param choose 발화 줄과 같은 트랜잭션에서 작업을 고른다. null 이면 발화하지 않는다
+     * @return 만든 발화 줄 번호. 발화하지 않았으면 null
+     */
+    Long fireChosen(Function<Instant, Task> choose) {
+        Instant now = clock.instant();
+        Long runId = transactions.execute(status -> {
+            Task task = choose.apply(now);
+            return task == null ? null : runs.saveAndFlush(TaskRun.queued(task.id(), task.ownerUserId(), now, now)).id();
+        });
+        if (runId != null) {
+            starter.advanceOne(runId, now);
+        }
+        return runId;
     }
 }

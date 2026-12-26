@@ -38,6 +38,8 @@ class OpensRunCoverageTest {
         "WorkTreeController#retry",
         "SkillDelegationController#delegate",
         "ProactiveCheckController#start",
+        "TaskController#runNow",
+        "BriefingController#runNow",
         "QualityAdminController#startCheck",
         "QualityAdminController#retryCheck",
         "QualityAdminController#startEval",

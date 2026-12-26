@@ -80,11 +80,12 @@ test("설정의 작업 기록에서 내역을 이어 보고 에이전트와 종�
     });
   });
 
-  await page.goto("/settings");
+  await page.goto("/todo");
   await page
-    .getByRole("navigation", { name: "설정 메뉴" })
+    .getByTestId("todo-finished")
     .getByRole("link", { name: "작업 기록" })
     .click();
+  await expect(page).toHaveURL(/\/settings\/work-log$/);
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "작업 기록" })).toBeVisible();
   const rows = main.getByRole("article");

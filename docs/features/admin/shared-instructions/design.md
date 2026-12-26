@@ -2,7 +2,7 @@
 
 스펙: [`spec.md`](spec.md). 결정의 까닭과 버린 대안: [ADR-20261226 / instructions-in-db](../../../adr/ADR-20261226-instructions-in-db.md).
 
-이 문서는 두 부분이다. 앞은 지시문의 원본을 DB 하나로 옮기는 설계이고, 토대와 "선택을 바꿀 사실 알리기" 절만 구현했다. 뒤의 "지금 구조" 는 아직 옮기지 않은 공통 지침 절의 구조이고, 옮기는 PR 이 지운다.
+이 문서는 두 부분이다. 앞은 지시문의 원본을 DB 하나로 옮기는 설계이고, 토대와 배포 전 확인, "선택을 바꿀 사실 알리기" 절, 아침 브리핑, 지켜보기, 맡길 일 제안, 지식과 프로필 처음 채우기만 구현했다. 뒤의 "지금 구조" 는 아직 옮기지 않은 공통 지침 절의 구조이고, 옮기는 PR 이 지운다.
 DECISION 번호는 아래 "결정" 과 "지금 구조의 결정" 표의 것이고, 스펙의 결정은 "스펙 DECISIONn" 으로 적는다.
 
 ## 지시문 목록
@@ -116,19 +116,15 @@ Java 파일 73개, 85,535자다.
 | `proactive/check/application/ProactiveCheckInstructions.java` | 5,412 | 먼저 살펴보기 | `agent_delegate`, `startText`, `changeSinceLast` 외 23 | 일부 문장: 바깥 글 |
 | `proactive/check/application/WakeCheck.java` | 63 | 먼저 살펴보기 | 없음 | 아니오 |
 | `proactive/check/application/WakeMemoryRead.java` | 286 | 먼저 살펴보기 | `memory_read` | 아니오 |
-| `proactive/check/application/port/BriefingDelegateGuides.java` | 121 | 먼저 살펴보기 | 없음 | 예: 승인 |
-| `proactive/check/briefing/application/BriefingCheck.java` | 126 | 아침 브리핑 | 없음 | 아니오 |
 | `proactive/check/briefing/application/BriefingInput.java` | 180 | 아침 브리핑 | 없음 | 아니오 |
-| `proactive/check/briefing/application/BriefingInstructions.java` | 3,845 | 아침 브리핑 | `agent_delegate`, `agent_status`, `wait_seconds` 외 5 | 일부 문장: 바깥 글 |
+| `instructions/changes/briefing/1.md`(옮김) | 3,645 | 아침 브리핑 | `agent_delegate`, `agent_status`, `wait_seconds` 외 11 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
 | `proactive/check/domain/CheckSafetyRule.java` | 183 | 먼저 살펴보기 | 없음 | 예: 승인 |
-| `proactive/check/memoryjob/application/KnowledgeSeedCheck.java` | 76 | 기억 정리 | 없음 | 아니오 |
-| `proactive/check/memoryjob/application/MemoryJobInstructions.java` | 4,423 | 기억 정리 | `knowledge_write`, `document_key`, `memory_search` 외 9 | 일부 문장: 바깥 글 |
+| `instructions/changes/knowledge-seed/1.md`(옮김) | 731 | 기억 정리 | `knowledge_write`, `memory_search`, `memory_forget` 외 1 | 일부 문장: 승인, 바깥 글 |
+| `proactive/check/memoryjob/application/MemoryJobInstructions.java` | 1,675 | 기억 정리 | `document_key`, `memory_search` 등 | 일부 문장: 바깥 글 |
 | `proactive/check/memoryjob/application/MemoryOrganizeCheck.java` | 311 | 기억 정리 | 없음 | 일부 문장: 비밀값 |
-| `proactive/check/memoryjob/application/ProfileSeedTurns.java` | 174 | 기억 정리 | 없음 | 아니오 |
-| `proactive/check/suggest/application/TaskSuggestInput.java` | 279 | 맡길 일 제안 | 없음 | 아니오 |
-| `proactive/check/suggest/application/TaskSuggestInstructions.java` | 7,390 | 맡길 일 제안 | `memory_search`, `memory_read`, `browser_page_open` 외 7 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
-| `proactive/check/watch/application/WatchInstructions.java` | 1,908 | 지켜보기 | `browser_login_needed` | 일부 문장: 결제, 비밀값, 바깥 글 |
-| `proactive/check/watch/application/WatchResults.java` | 170 | 지켜보기 | 없음 | 아니오 |
+| `instructions/changes/profile-seed/1.md`(옮김) | 1,637 | 기억 정리 | `profile-seed` 블록과 칸 이름 | 일부 문장: 바깥 글 |
+| `instructions/changes/task-suggestions/1.md`(옮김) | 6,819 | 맡길 일 제안 | `memory_search`, `memory_read`, `browser_page_open` 외 21 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
+| `instructions/changes/watch/1.md`(옮김) | 1,757 | 지켜보기 | `browser_login_needed`, `clarify`, `watch-result` 외 6 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
 | `quality/application/ScenarioMeaningJudge.java` | 569 | 품질 평가의 뜻 판단 | 없음 | 아니오 |
 | `quality/application/ScenarioUnattended.java` | 303 | 품질 평가의 뜻 판단 | 없음 | 아니오 |
 | `shared/util/ExternalData.java` | 66 | 바깥 글을 싣는 모든 곳 | 없음 | 예: 바깥 글 |
@@ -522,7 +518,7 @@ accepted-names: [calendar_sync]
 
 사본이 소스의 원본처럼 쓰이지 않게 하는 규칙이다.
 
-1. 사본을 읽는 운영 코드는 첫 채우기 클래스 하나뿐이다. 구조 검사가 다른 클래스의 참조를 거절한다.
+1. 사본을 읽는 운영 코드는 첫 채우기와 배포 전 확인이 함께 쓰는 클래스 하나뿐이다. 구조 검사가 다른 클래스의 참조를 거절한다.
 2. 사본은 손으로 고치지 않는다. 관리자가 저장한 글을 내보내기 스크립트가 쓴다. 공용 playbook 의 `scripts/dev/save-playbook.ts` 처럼 `--export` 와 `--check` 를 두고, 쓰기 전에 공개 정보 검사를 한다.
 3. 사본만 고친 커밋은 이미 도는 설치에 아무 영향이 없다. 파일 첫머리의 안내와 `instructions/README.md` 가 그렇게 적는다. CI 는 DB 를 볼 수 없어 손으로 고친 사본을 가려내지 못한다. 배포 전 확인이 DB 와 사본이 다르면 알린다. 다르다고 배포를 막지는 않는다.
 4. 지시문을 고치는 PR 이라는 것은 없다. 사본을 내보내는 PR 과, 코드와 함께 바뀌는 변경 파일이 있을 뿐이다.
@@ -574,7 +570,7 @@ contract: 2
 | `@2` 에 사람이 저장한 버전 | 하는 일 |
 | --- | --- |
 | 없고, 변경 파일이 이미지에 있다 | 새 서버가 `@1` 의 지금 글에 변경 파일을 다시 적용해 `@2` 의 새 버전을 만든다. 앞의 `@2` 글은 이력에 남는다 |
-| 있거나, 변경 파일을 이미 지웠다 | 두 글을 서버가 합치지 않는다. 배포 전 확인이 멈추고 양쪽에서 달라진 문장을 알린다. 관리자가 지금 화면에서 `@1` 을 앞 버전으로 되돌리면 해시가 같아져 배포된다. 그 고침은 배포한 뒤 `@2` 에 저장한다 |
+| 있거나, 변경 파일을 이미 지웠다 | 두 글을 서버가 합치지 않는다. 배포 전 확인이 멈추고 두 지시문의 열쇠와 되돌릴 쪽을 알린다. 달라진 문장은 알리지 않으므로 관리자가 화면의 이력에서 본다. 관리자가 지금 화면에서 `@1` 을 앞 버전으로 되돌리면 해시가 같아져 배포된다. 그 고침은 배포한 뒤 `@2` 에 저장한다 |
 
 변경 파일의 "앞" 문장을 `@1` 에서 찾지 못해도 배포 전 확인이 멈춘다. 푸는 법은 `@2` 가 있는지에 따라 다르다.
 
@@ -596,7 +592,32 @@ contract: 2
 | 새 서버의 기동 | 적용한 뒤 같은 확인을 한 번 더 한다. 배포 전 확인과 기동 사이에 관리자가 저장했을 수 있다 | 기동 실패. 배포가 지금 규칙대로 앞 이미지로 되돌린다([무중단 배포](../../platform/zero-downtime-deploy/README.md)) |
 
 로그와 알림에는 지시문의 열쇠와 문장 이름만 남기고 본문은 남기지 않는다.
-배포 전 확인을 배포 절차의 어디서 부르는지는 `fos-home-infra` 가 갖는다. 이 저장소는 확인하는 실행 방식만 만든다.
+
+#### 배포 전 확인 부르기
+
+새 이미지의 컨테이너에 `--check-instructions` 인자를 주면 서버 대신 확인만 하고 끝난다.
+
+| 무엇 | 값 |
+| --- | --- |
+| 필요한 환경 변수 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`. 서버와 같은 값이다. 조회 권한만 있는 계정이어도 된다. `memory` 와 `memory_revision` 두 표의 조회 권한이 모두 있어야 한다 |
+| 종료 코드 0 | 통과. 이대로 배포하면 지시문 때문에 멈추지 않는다 |
+| 종료 코드 1 | 확인을 끝내지 못했다. DB 에 붙지 못했거나 이미지의 파일을 읽지 못했다 |
+| 종료 코드 2 | 확인했고 맞지 않는다. 로그의 `instructions check failed` 줄에 지시문의 열쇠와 까닭이 있다 |
+
+부르는 쪽은 0 이 아니면 배포를 멈춘다.
+
+- 이 인자를 아는 이미지에만 부른다. 그보다 앞 이미지는 인자를 버리고 서버를 띄우므로, 앞 이미지로 되돌리는 배포에서는 이 단계를 건너뛴다.
+- 부르는 쪽이 제한 시간을 둔다. 그 시간 안에 끝나지 않으면 확인하지 못한 것으로 본다.
+- MySQL 은 권한이 없는 칸을 없는 칸처럼 보인다. 두 표의 조회 권한이 빠진 계정으로 부르면 마이그레이션하기 전으로 보고 통과한다. 이미 배포한 적이 있는데 로그가 없는 칸을 알리면 계정의 권한을 본다.
+
+- 기동과 확인이 같은 `InstructionPlan` 을 세운다. 무엇을 쓸지와 거절할 까닭을 이 값이 정하고, 기동만 그대로 쓴다.
+- 확인은 읽기 전용 연결로 읽고 지시문을 잠그지 않는다. 그래서 도는 서버의 저장을 막지 않는다.
+- 지시문의 확인에 쓰는 빈과 DB 연결만 뜬다. 웹 서버, Flyway, 예약 작업, 바깥 연결의 빈은 없다.
+- 지시문을 읽을 표나 칸이 아직 없으면 없는 칸의 이름을 알리고 통과한다. 새 서버가 마이그레이션한 뒤 기동할 때 확인한다.
+- 지시문이 한 줄도 없으면 사본으로 채운 한 벌이 온전한지만 본다.
+- 사본이 DB 와 다르거나 사본을 읽지 못하면 경고만 남긴다.
+
+확인을 배포 절차의 어디서 부르는지는 `fos-home-infra` 가 갖는다. 이 저장소는 확인하는 실행 방식만 만든다.
 
 ### 소스에 지시문이 다시 생기지 않게 하기
 
@@ -669,7 +690,7 @@ contract: 2
 | 3 | 화면. 목록의 종류와 찾기, 경고와 확인, 지난 판 보기. 관리자 API 의 새 경로 | 2의 확인을 사람이 쓰게 한다 | #2748 이 계약 파일을 나눈다. 그 뒤에 올린다 |
 | 4 | 품질 평가의 판 번호와 앞뒤 비교 | 뒤의 묶음을 옮긴 뒤 고칠 때 바로 쓴다 | #2814 뒤 |
 | 5 | `mcp/tools/*.md` 47개와 영어 요지. 도구 목록 갱신 알림 | 이미 글만 따로 있는 파일이라 옮기기 쉽다 | 결제와 로그인 PR 이 같은 폴더를 고치면 그 도구는 9, 10 으로 미룬다 |
-| 6 | 살펴보기, 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문 | 사람이 없는 실행이라 화면 흐름과 섞이지 않는다 | 없음 |
+| 6 | 살펴보기, 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문 | 사람이 없는 실행이라 화면 흐름과 섞이지 않는다. 아침 브리핑, 지켜보기, 맡길 일 제안, 지식과 프로필 처음 채우기는 옮겼다. 먼저 살펴보기(`CheckSafetyRule` 포함)와 하루 정리, 추천 질문이 남았다 | 없음 |
 | 7 | 실행마다 붙는 글(맡길 에이전트, 질문 형식, 계획, 열린 일, 첨부와 사진) | 대화의 앞부분이라 6보다 확인할 것이 많다 | #2658 이 계획과 주문 제안 글을 고친다 |
 | 8 | 기억, 파일, 할 일, 맡기기 도구의 결과 안내와 코드에 남은 그 도구들의 설명 | 자리가 많고 하나하나 작다 | #2776, #2772, #2761 이 파일 도구를 고친다 |
 | 9 | 화면 도구, 로그인 화면 판단, 간편인증 도구 | 로그인 PR 이 끝난 뒤에 옮긴다 | #2817, #2812, #2807, #2804, #2803, #2763, #2743, #2742, #2732, #2699, #2615, #2611 |
@@ -870,7 +891,7 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 
 ### 지금의 실패와 일관성
 
-- **동시 저장.** 쓰기는 한 트랜잭션에서 `GroupSettingStore.readForUpdate` 로 줄을 잠그고 `revision` 을 비교한 뒤 쓴다([rule-68](../../../code-rules/rule-68.md)). 줄이 없는 절에 첫 저장 둘이 함께 오면 잠글 줄이 없어 한쪽이 실패한다. MySQL 에서는 빈 자리 잠금 때문에 중복 key 보다 deadlock 이 먼저 나기 쉽다. 줄이 없다고 읽었으면 `GroupSettingStore.insert` 로 넣기만 한다. 줄을 다시 읽고 넣을지 고칠지 고르는 `write` 는 빈 자리를 잠그지 않는 H2 에서 그 사이 다른 첫 저장이 넣은 줄을 고쳐 덮는다. 쓰기 트랜잭션 바깥에서는 `PessimisticLockingFailureException` 과, 줄이 없던 절에 넣다 난 `DataIntegrityViolationException` 만 409 로 바꾼다(선례 `FollowUpAgentRequests`). 줄이 있던 절의 무결성 오류는 다른 결함이라 그대로 올린다. 값을 조용히 잃지 않는다.
+- **동시 저장.** 쓰기는 한 트랜잭션에서 `GroupSettingStore.readForUpdate` 로 줄을 잠그고 `revision` 을 비교한 뒤 쓴다([rule-68](../../../code-rules/rule-68.md)). 줄이 없는 절은 잠그지 않는다. 없는 줄을 잠그면 MySQL 이 빈 자리를 잠가 다른 절이나 다른 그룹의 첫 저장과 교착한다. 같은 절에 첫 저장 둘이 함께 오면 유일 key 가 하나만 남기고 한쪽이 중복 key 로 실패한다. 줄이 없다고 읽었으면 `GroupSettingStore.insert` 로 넣기만 한다. 줄을 다시 읽고 넣을지 고칠지 고르는 `write` 는 H2 에서 그 사이 다른 첫 저장이 넣은 줄을 고쳐 덮는다. 쓰기 트랜잭션 바깥에서는 `PessimisticLockingFailureException` 과, 줄이 없던 절에 넣다 난 `DataIntegrityViolationException` 만 409 로 바꾼다(선례 `FollowUpAgentRequests`). 줄이 있던 절의 무결성 오류는 다른 결함이라 그대로 올린다. 값을 조용히 잃지 않는다.
 - **읽지 못한 줄.** 모르는 `version` 이나 깨진 JSON 이면 실행은 그 절만 기본값으로 조립하고 경고 로그를 남긴다. 관리자 API 는 그 그룹의 목록 읽기(미리보기 포함)와 그 절의 한 절 읽기와 쓰기를 500 `SHARED_INSTRUCTION_UNREADABLE` 로 올리고 쓰지 않는다. 다른 절의 한 절 읽기와 쓰기는 막지 않는다. 줄 하나만 깨져도 목록 전체가 오류이므로 화면(PR2)이 그 오류를 안내한다. 되돌린 배포의 옛 코드가 새 모양의 줄을 덮어 이력을 잃지 않게 하려는 것이다. 실행을 멈추지 않는 까닭은 설계 DECISION4 다.
 - **줄 크기.** 길이 상한이 없으므로(스펙 DECISION6) 이론상 한 절의 20 버전이 `MEDIUMTEXT`(16MB)를 넘을 수 있다. 그때는 DB 가 쓰기를 거절해 저장이 500 으로 실패하고 지금 글은 그대로다. 가족 규모에서는 일어나지 않을 크기라 따로 막지 않는다.
 - **실행 트리.** 실행마다 조립할 때 읽으므로 대화 실행 도중의 저장은 그 뒤에 시작하는 맡긴 실행에만 들어간다(스펙 DECISION18). 먼저 살펴보기가 지난 실행과 지문을 비교하는 `ProactiveCheckInput.memorySignal` 은 지침을 고친 뒤 한 번 "바뀜" 을 낸다. 지문이 지침과 기억을 함께 덮는 지금 뜻 그대로다.

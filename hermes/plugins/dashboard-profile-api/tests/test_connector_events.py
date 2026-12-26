@@ -7,6 +7,7 @@ import json
 import sys
 import types
 import unittest
+from unittest import mock
 
 import test_connector_call as call_base
 import test_connector_manifest as base
@@ -16,8 +17,10 @@ PROFILE = "alice"
 SINCE = 1700000000
 
 # 조회 도구다. 검색식의 `after:` 값을 첫 항목 식별자에 넣어 `{since}` 가 바뀐 것을 보인다.
-# 토큰이 `demo_many_` 면 늘 다음 쪽을 내고, `demo_bad_` 면 인증 오류를 낸다.
+# 토큰이 `demo_many_` 나 `demo_slow_` 면 늘 다음 쪽을 내고(뒤엣것은 셋째 쪽부터 답하지 않는다), `demo_bad_` 면 인증 오류를 낸다.
 LIST_MAIL = '''
+
+import asyncio
 
 def mail_result(body):
     return CallToolResult(content=[TextContent(type="text", text=json.dumps(body, ensure_ascii=False))])
@@ -30,7 +33,9 @@ async def list_mail(query: str = "", max_results: int = 25, page_token: str = ""
     if token.startswith("demo_bad_"):
         return failure("DEMO_UNAUTHORIZED")
     since = query.rsplit("after:", 1)[-1]
-    if token.startswith("demo_many_"):
+    if token.startswith("demo_slow_") and len(page_token) >= 2:
+        await asyncio.sleep(60)
+    if token.startswith(("demo_many_", "demo_slow_")):
         return mail_result({"messages": [{"id": "m" + page_token, "subject": "비밀 제목"}],
                             "next_page_token": page_token + "x"})
     if page_token == "":
@@ -123,7 +128,7 @@ class ConnectorEventsTest(base.ConnectorGateCase):
     def events(self, body=None, **request):
         """Control Plane 처럼 칸 값을 본문 `values` 에 넣어 부른다. `body` 를 주면 그대로 보낸다."""
         if body is None:
-            body = {"profile": PROFILE, "since": SINCE, "values": {"token": getattr(self, "token", call_base.OK_TOKEN)}}
+            body = {"profile": PROFILE, "since": SINCE, "known": [], "values": {"token": getattr(self, "token", call_base.OK_TOKEN)}}
         return self.request(EVENTS, "POST", body, **request)
 
     def test_returns_only_identifier_received_time_and_labels(self):
@@ -132,7 +137,7 @@ class ConnectorEventsTest(base.ConnectorGateCase):
         with call_base.collected_logs() as logs:
             status, body = self.events()
         self.assertEqual(status, 200, body)
-        self.assertEqual(body, {"ok": True, "truncated": False, "items": [
+        self.assertEqual(body, {"ok": True, "truncated": False, "timed_out": False, "items": [
             {"id": "m%d" % SINCE, "received_at": "2023-11-14T22:13:20Z", "labels": ["INBOX"]},
             {"id": "m2", "received_at": None, "labels": []},
         ]})
@@ -147,6 +152,45 @@ class ConnectorEventsTest(base.ConnectorGateCase):
         self.assertTrue(body["truncated"])
         self.assertEqual([item["id"] for item in body["items"]], ["m", "mx", "mxx", "mxxx"])
 
+    def test_known_items_are_left_out_and_do_not_use_up_the_page_limit(self):
+        """이미 본 항목은 답에서 빼고, 그런 항목만 든 쪽은 쪽 상한에 세지 않아 더 오래된 쪽까지 읽는다."""
+        self.install(token="demo_many_0123456789")
+        body = {"profile": PROFILE, "since": SINCE, "known": ["m", "mx", "mxx", "mxxx"], "values": {"token": self.token}}
+        status, answer = self.events(body)
+        self.assertEqual(status, 200, answer)
+        self.assertTrue(answer["truncated"])
+        self.assertEqual([item["id"] for item in answer["items"]], ["m" + "x" * count for count in range(4, 8)])
+
+    def test_pages_of_known_items_still_end(self):
+        """이미 본 항목만 이어져도 전체 쪽 상한에서 멈춘다."""
+        self.install(token="demo_many_0123456789")
+        known = ["m" + "x" * count for count in range(100)]
+        body = {"profile": PROFILE, "since": SINCE, "known": known, "values": {"token": self.token}}
+        self.assertEqual(self.events(body), (200, {"ok": True, "items": [], "truncated": True, "timed_out": False}))
+
+    def test_slow_pages_return_what_was_read_as_truncated(self):
+        """뒤쪽이 늦으면 전체 시간 제한 전에 멈추고 그때까지 모은 항목을 `truncated` 로 돌려준다. 다음 조회가 이어서 진행한다."""
+        self.install(token="demo_slow_0123456789")
+        events = sys.modules[self.plugin.__name__ + ".connector_events"]
+        # 시작, 둘째 쪽, 셋째 쪽에서 읽는 시각이다. 셋째 쪽은 0.2초만 기다린다.
+        with mock.patch.object(events, "_event_clock", side_effect=[0, 1, events.EVENT_READ_SECONDS - 0.2]):
+            status, body = self.events()
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body["ok"], body)
+        self.assertTrue(body["truncated"] and body["timed_out"])
+        self.assertEqual([item["id"] for item in body["items"]], ["m", "mx"])
+
+    def test_time_runs_out_while_reading_known_pages(self):
+        """이미 본 쪽만 읽다가 시간이 다 되면 실패가 아니라 빈 목록과 `timed_out` 으로 답한다."""
+        self.install(token="demo_many_0123456789")
+        events = sys.modules[self.plugin.__name__ + ".connector_events"]
+        known = ["m" + "x" * count for count in range(100)]
+        body = {"profile": PROFILE, "since": SINCE, "known": known, "values": {"token": self.token}}
+        with mock.patch.object(events, "_event_clock", side_effect=[0, 6, 12, 18, 24]) as clock:
+            answer = self.events(body)
+        self.assertEqual(answer, (200, {"ok": True, "items": [], "truncated": True, "timed_out": True}))
+        self.assertEqual(clock.call_count, 5)
+
     def test_tool_error_becomes_the_declared_word(self):
         """조회 도구의 오류 코드는 `errors` 표의 공통 어휘로만 돌려준다."""
         self.install(token="demo_bad_0123456789")
@@ -156,23 +200,25 @@ class ConnectorEventsTest(base.ConnectorGateCase):
         """본문 `values` 로만 조회한다. 값은 응답과 로그에 없다. 본문에 값이 없으면 `.env` 의 옛 사본을 읽지 않고 `unavailable` 이다."""
         self.install()
         with call_base.collected_logs() as logs:
-            status, body = self.events({"profile": PROFILE, "since": SINCE, "values": {"token": call_base.OK_TOKEN}})
+            status, body = self.events({"profile": PROFILE, "since": SINCE, "known": [], "values": {"token": call_base.OK_TOKEN}})
         self.assertEqual(status, 200, body)
         self.assertTrue(body["ok"], body)
         self.assertFalse([line for line in logs if call_base.OK_TOKEN in line])
-        self.assertEqual(self.events({"profile": PROFILE, "since": SINCE}), (200, {"ok": False, "error": "unavailable"}))
-        bad = {"profile": PROFILE, "since": SINCE, "values": {"token": "a\nb"}}
+        self.assertEqual(self.events({"profile": PROFILE, "since": SINCE, "known": []}), (200, {"ok": False, "error": "unavailable"}))
+        bad = {"profile": PROFILE, "since": SINCE, "known": [], "values": {"token": "a\nb"}}
         self.assertEqual(self.events(bad), (200, {"ok": False, "error": "unavailable"}))
-        self.assertEqual(self.events({"profile": PROFILE, "since": SINCE, "oauth_token_url": "https://a"}),
+        self.assertEqual(self.events({"profile": PROFILE, "since": SINCE, "known": [], "oauth_token_url": "https://a"}),
                          (200, {"ok": False, "error": "unavailable"}))
 
     def test_rejects_requests_outside_the_contract(self):
         """선언이 없거나, 본문이 계약 밖이거나, 설치하지 않은 profile 이거나, 토큰이 없으면 도구를 부르지 않는다."""
         self.install()
-        self.assertEqual(self.events({"profile": PROFILE, "since": True})[0], 400)
-        self.assertEqual(self.events({"profile": PROFILE, "since": -1})[0], 400)
-        self.assertEqual(self.events({"profile": PROFILE, "since": SINCE, "query": "x"})[0], 400)
-        self.assertEqual(self.events({"profile": "bob", "since": SINCE})[0], 404)
+        self.assertEqual(self.events({"profile": PROFILE, "since": True, "known": []})[0], 400)
+        self.assertEqual(self.events({"profile": PROFILE, "since": -1, "known": []})[0], 400)
+        self.assertEqual(self.events({"profile": PROFILE, "since": SINCE, "known": [], "query": "x"})[0], 400)
+        self.assertEqual(self.events({"profile": PROFILE, "since": SINCE, "known": ["bad id!"]})[0], 400)
+        self.assertEqual(self.events({"profile": PROFILE, "since": SINCE, "known": "m1"})[0], 400)
+        self.assertEqual(self.events({"profile": "bob", "since": SINCE, "known": []})[0], 404)
         self.assertEqual(self.events(token="wrong")[0], 401)
         self.declare(None)
         self.assertEqual(self.events()[0], 404)

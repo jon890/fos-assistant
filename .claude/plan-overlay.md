@@ -1,11 +1,12 @@
 # 계획 검사
 
-패키지 클래스 상한은 `PackageLayoutRules.APPLICATION_SIZE_LIMIT`(application 바로 아래 클래스 수) 와 같은 값이어야 한다. `test/repo/plan-overlay.test.ts` 가 두 값을 대조한다.
+패키지 클래스 상한은 `PackageLayoutRules.APPLICATION_SIZE_LIMIT`(`application` 직하와 `service`, `support` 를 더한 클래스 수) 와 같은 값이어야 한다. `test/repo/plan-overlay.test.ts` 가 두 값을 대조한다.
+계획 검사는 폴더마다 따로 세어 미리 알리고, 세 폴더를 더한 수는 구조 검사가 막는다.
 
 | 값 | 값 |
 | --- | --- |
 | 패키지 클래스 상한 | `30` |
-| 패키지 클래스 대상 | `backend/shared/src/main/java/**/application/*.java`, `backend/user/src/main/java/**/application/*.java`, `backend/core/src/main/java/**/application/*.java`, `backend/quality/src/main/java/**/application/*.java`, `backend/admin/src/main/java/**/application/*.java`, `backend/app/src/main/java/**/application/*.java` |
+| 패키지 클래스 대상 | `backend/shared/src/main/java/**/application/*.java`, `backend/shared/src/main/java/**/application/service/*.java`, `backend/shared/src/main/java/**/application/support/*.java`, `backend/user/src/main/java/**/application/*.java`, `backend/user/src/main/java/**/application/service/*.java`, `backend/user/src/main/java/**/application/support/*.java`, `backend/core/src/main/java/**/application/*.java`, `backend/core/src/main/java/**/application/service/*.java`, `backend/core/src/main/java/**/application/support/*.java`, `backend/quality/src/main/java/**/application/*.java`, `backend/quality/src/main/java/**/application/service/*.java`, `backend/quality/src/main/java/**/application/support/*.java`, `backend/admin/src/main/java/**/application/*.java`, `backend/admin/src/main/java/**/application/service/*.java`, `backend/admin/src/main/java/**/application/support/*.java`, `backend/app/src/main/java/**/application/*.java`, `backend/app/src/main/java/**/application/service/*.java`, `backend/app/src/main/java/**/application/support/*.java` |
 | 느린 e2e | `web/test/browser/**/*.spec.ts` |
 
 ## 저장소 배치

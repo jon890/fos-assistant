@@ -11,7 +11,6 @@ import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.delivery.application.dto.ResultOrigin;
 import com.bifos.assistant.chat.delivery.application.port.AutoTurnResultSource;
 import com.bifos.assistant.chat.reply.application.OpenAsks;
-import com.bifos.assistant.chat.turn.application.dto.FinishableStarts;
 import com.bifos.assistant.chat.turn.application.dto.StartedMessage;
 import com.bifos.assistant.chat.turn.application.port.OpenFollowUps;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
@@ -19,7 +18,6 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -67,16 +65,16 @@ public class DeliveredStarts {
     /**
      * 그 실행이 끝낼 수 있는 할 일들이다. 결과를 전하는 실행이면 성공한 결과의 할 일이고, 로그인이나 결제 카드를 마치고 질문 없이 이어 간 실행이면 처음 시작한 할 일이다. 이어 간
      * 실행은 남은 일을 스스로 하므로 앞 결과의 성공을 보지 않는다. 카드를 그만둔 뒤의 마무리 답은 끝낼 수 있는 할 일이 없다. 이미 끝났거나 지워진 할 일도 들어 있다.
+     *
+     * @return 할 일의 공개 식별자
      */
     @Transactional(readOnly = true)
-    public FinishableStarts finishableBy(Long userId, Long conversationId, Long executionId) {
+    public Set<String> finishableBy(Long userId, Long conversationId, Long executionId) {
         Walk walk = new Walk(new Scope(userId, conversationId));
         List<DeliveryItemRef> items = deliveries.itemsDeliveredBy(conversationId, executionId);
         List<StartedMessage> found = !items.isEmpty() ? finishable(walk, items)
             : questions.continuedFrom(executionId).isEmpty() ? List.of() : walk.fromRun(executionId).stream().toList();
-        return found.isEmpty() ? FinishableStarts.NONE : new FinishableStarts(
-            found.stream().flatMap(started -> started.followUps().stream()).collect(Collectors.toUnmodifiableSet()),
-            found.stream().map(StartedMessage::sentAt).min(Comparator.naturalOrder()).orElseThrow());
+        return found.stream().flatMap(started -> started.followUps().stream()).collect(Collectors.toUnmodifiableSet());
     }
 
 
@@ -174,7 +172,7 @@ public class DeliveredStarts {
             // 하나라도 나누지 못했으면 합친 글을 어느 할 일의 글처럼 보이지 않게 모두 key 만 준다
             texts.replaceAll((id, text) -> "");
         }
-        return Optional.of(new StartedMessage(message.id(), message.createdAt(), texts, merged));
+        return Optional.of(new StartedMessage(message.id(), texts, merged));
     }
 
 
@@ -194,7 +192,7 @@ public class DeliveredStarts {
         boolean joined = message.sentParts() != null && message.sentParts().parts().size() > 1;
         Map<String, String> texts = new LinkedHashMap<>();
         inChat.stream().sorted().forEach(id -> texts.put(id, joined ? "" : message.content()));
-        StartedMessage here = new StartedMessage(message.id(), message.createdAt(), texts, joined);
+        StartedMessage here = new StartedMessage(message.id(), texts, joined);
         return Optional.of(before.map(started -> started.with(here, joined || !started.messageId().equals(message.id()))).orElse(here));
     }
 

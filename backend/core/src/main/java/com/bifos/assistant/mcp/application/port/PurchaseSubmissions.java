@@ -27,6 +27,39 @@ public interface PurchaseSubmissions {
     final class ConfigurationMismatch extends RuntimeException {
     }
 
+    /** 승인한 뒤 사람에게 넘긴 화면 때문에 아직 이어 가거나 제출할 수 없다. */
+    abstract sealed class NotReady extends RuntimeException permits HandedAfterApproval, HandoffOpen, OrdersUnchecked {
+    }
+
+    /** 카드를 만든 뒤에 주문서를 돌려받았다. 사람이 거기서 이미 결제했을 수 있어 그 승인으로는 보내지 않는다. */
+    final class HandedAfterApproval extends NotReady {
+    }
+
+    /** 승인한 뒤 넘긴 화면을 사람이 아직 돌려주지 않았다. */
+    final class HandoffOpen extends NotReady {
+    }
+
+    /** 구매를 맡긴 뒤 넘긴 화면을 돌려받고 제출하려는 금액으로 주문 내역을 아직 확인하지 않았다. {@link #checkOrders} 로 확인을 시작한다. */
+    final class OrdersUnchecked extends NotReady {
+        private final Order order;
+
+
+        public OrdersUnchecked(Order order) {
+            this.order = order;
+        }
+
+
+        /** 제출하려던 주문이다. 제출 표시 없는 조작이면 null 이다. */
+        public Order order() {
+            return order;
+        }
+    }
+
+
+    /** 승인한 구매의 화면을 제출 표시 없이 조작해도 되는지 본다. 누르는 단추가 결제 단추인지 서버는 모르므로 {@link #claim} 과 같은 기록을 본다. */
+    void requireReady(AgentExecution caller) throws NotReady, SheetHanded;
+
+
     /** 같은 사용자의 다른 구매가 제출 중이다. 이번 시도는 기록하지 않았다. */
     final class AnotherSubmitting extends RuntimeException {
     }
@@ -47,6 +80,14 @@ public interface PurchaseSubmissions {
      * @throws SheetHanded 넘긴 주문서로 같은 주문을 이미 결제했을 수 있으면
      */
     Optional<Claim> claim(AgentExecution caller, Bound bound, Order order);
+
+
+    /**
+     * 결제 전 내역 확인을 시작한다. 비서가 내역을 읽어 보고하라는 글을 돌려준다.
+     *
+     * @param order 제출하려던 주문. 이 금액의 주문이 내역에 있는지 본다. 제출 표시 없는 조작이면 null 이다
+     */
+    String checkOrders(AgentExecution caller, Order order);
 
 
     /**
@@ -80,6 +121,10 @@ public interface PurchaseSubmissions {
 
     /** 보낸 결제의 주문이 내역에 없다고 확인돼 새 후보 카드로 다시 고르는 중인가. 시간이 지나 결과 모름으로 닫혔으면 아니다. */
     boolean reapproving(AgentExecution caller);
+
+
+    /** 읽은 주문이 이번 주문인지 애매해 승인을 거뒀고 아직 새 카드를 열지 않았으면, 사람에게 먼저 물으라는 글이다. 아니면 비어 있다. */
+    Optional<String> maybeOrdered(AgentExecution caller);
 
 
     /**

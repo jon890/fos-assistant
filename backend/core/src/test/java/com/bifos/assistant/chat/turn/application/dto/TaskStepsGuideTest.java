@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.turn.application.dto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.conversation.domain.SuggestionStartText;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -20,7 +21,7 @@ class TaskStepsGuideTest {
     @Test
     @DisplayName("단계 안내는 비서 제안으로 시작한 글의 머리 글을 담는다")
     void guideReadsSuggestionHead() {
-        assertThat(TaskStepsGuide.GUIDE).contains(TaskStepsGuide.SUGGESTION_HEAD);
+        assertThat(TaskStepsGuide.GUIDE).contains(SuggestionStartText.HEAD);
     }
 
 

@@ -57,38 +57,15 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
     List<UserBrowser> findAllByOrderByIdAsc();
 
 
-    /** 사람이 쥔 줄이다. 점검이 화면이 닫힌 지 오래된 잠금을 푼다. */
-    List<UserBrowser> findByStatusAndHumanHeldAtIsNotNull(UserBrowserStatus status);
-
-
-    /**
-     * 켜져 있고 아직 쥐지 않은 줄에만 사람이 쥔 시각을 적는다. 버전은 올리지 않는다. 엔티티가 이 칸을 쓰지 않아 저장과 겹쳐도 되돌아가지 않는다.
-     *
-     * @return 적은 줄 수. 이미 쥐었거나 켜져 있지 않으면 0
-     */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("""
-            update UserBrowser b set b.humanHeldAt = :now
-            where b.userId = :userId and b.status = :running and b.humanHeldAt is null
-            """)
-    int holdByHuman(@Param("userId") Long userId, @Param("running") UserBrowserStatus running, @Param("now") Instant now);
-
-
     /** 같은 브라우저가 켜진 동안 더 나중의 인계 시각만 반영한다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update UserBrowser b set b.screenPassedAt = :passedAt
-            where b.userId = :userId and b.status = :running and b.startedAt = :startedAt and b.humanHeldAt is null
+            where b.userId = :userId and b.status = :running and b.startedAt = :startedAt
               and (b.screenPassedAt is null or b.screenPassedAt < :passedAt)
             """)
     int passScreen(@Param("userId") Long userId, @Param("running") UserBrowserStatus running,
         @Param("startedAt") Instant startedAt, @Param("passedAt") Instant passedAt);
-
-
-    /** 사람이 쥔 것을 푼다. 풀 것이 없으면 0 이다. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("update UserBrowser b set b.humanHeldAt = null where b.id = :id and b.humanHeldAt is not null")
-    int releaseHumanHold(@Param("id") Long id);
 
 
     /**
@@ -99,10 +76,4 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update UserBrowser b set b.serviceContainerId = null where b.serviceContainerId is not null")
     int clearServiceContainers();
-
-
-    /** 읽은 쥔 시각과 같을 때만 사람이 쥔 것을 푼다. 그 사이 다시 가져온 잠금은 지우지 않는다(rule-68). 풀 것이 없으면 0 이다. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("update UserBrowser b set b.humanHeldAt = null where b.id = :id and b.humanHeldAt = :heldAt")
-    int releaseHumanHoldAt(@Param("id") Long id, @Param("heldAt") Instant heldAt);
 }

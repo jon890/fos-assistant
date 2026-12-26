@@ -82,6 +82,7 @@ public class ControlPlaneApprovals {
     private final StoppedSubtaskActions stoppedSubtasks;
     private final ConnectorApprovalBrowser approvalBrowser;
     private final HandoffOpenings openings;
+    private final BrowserHandoffCards handoffCards;
 
 
     /**
@@ -129,7 +130,11 @@ public class ControlPlaneApprovals {
     }
 
 
-    /** 사용자가 누를 단추 앞에서 멈춘 탭을 승인 대기 없이 대화에 넘긴다. */
+    /**
+     * 사용자가 누를 단추 앞에서 멈춘 탭을 승인 대기 없이 대화에 넘긴다. 같은 실행과 탭의 카드가 열려 있으면 그 카드를 쓰고, 앞 카드가 닫혔으면 새로 연다.
+     *
+     * @return 사람이 누를 열린 카드가 있는가. 카드를 보일 대화가 없는 실행이면 거짓이다
+     */
     @Transactional
     public boolean handOffBrowser(CurrentUser user, Long originExecutionId, String tabId) {
         var origin = executions.findById(originExecutionId)
@@ -138,12 +143,12 @@ public class ControlPlaneApprovals {
             return false;
         }
         String tool = ControlPlaneActions.BROWSER_PAGE_ACT;
-        String dedupeKey = Sha256.hex("fos-browser-handoff:" + user.id() + ":" + originExecutionId + ":" + tabId);
         users.findByIdForUpdate(user.id()).orElseThrow(ConnectorActionDetails::notFound);
-        var previous = actions.findByDedupeKey(dedupeKey);
-        if (previous.isPresent()) {
-            return previous.get().handoff().closedAt() == null;
+        var cards = handoffCards.all(user.id(), originExecutionId, tabId);
+        if (BrowserHandoffCards.open(cards).isPresent()) {
+            return true;
         }
+        String dedupeKey = BrowserHandoffCards.key(user.id(), originExecutionId, tabId, cards);
         Instant now = clock.instant();
         var decision = new ToolPolicyDecision(
             ActionDecision.ALLOWED, null,

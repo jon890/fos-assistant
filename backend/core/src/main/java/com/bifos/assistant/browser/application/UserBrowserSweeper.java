@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import com.bifos.assistant.browser.application.port.BrowserWaitDemand;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
@@ -60,7 +62,7 @@ public class UserBrowserSweeper {
     private final BrowserUsage usage;
     private final UserAccessPolicy access;
     private final BrowserWaitDemand waits;
-    private final BrowserHumanHold holds;
+    private final ApplicationEventPublisher events;
     private final LiveProperties<BrowserProperties> properties;
     private final Clock clock;
     private final BrowserServiceLink serviceLink;
@@ -126,7 +128,6 @@ public class UserBrowserSweeper {
             return;
         }
         try {
-            releaseStaleHolds();
             stopIdle();
             stopRevoked();
             retryFailedStops();
@@ -195,28 +196,8 @@ public class UserBrowserSweeper {
     }
 
 
-    /**
-     * 끄기가 실패해 남은 지난 켜기의 사람 잠금을 푼다. 화면을 닫은 뒤 저절로 풀리던 규칙은 없앴다. 사람 차지는 돌려주기와 넘기기 카드의 끝, 브라우저
-     * 끄기로만 풀린다(docs/features/browser/browser-lock/spec.md 의 DECISION30).
-     */
-    void releaseStaleHolds() {
-        for (UserBrowser browser : browsers.findByStatusAndHumanHeldAtIsNotNull(UserBrowserStatus.RUNNING)) {
-            try {
-                if (!browser.heldByHuman()) {
-                    holds.release(browser.id(), browser.userId());
-                }
-            } catch (RuntimeException ex) {
-                log.warn("user browser hold release failed id={} error={}", browser.id(), name(ex));
-            }
-        }
-    }
-
-
-    /** 그 사용자가 사람을 기다리는가. 사람이 쥐고 있으면 기다린다(spec REQ1). 이번에 켜진 시각을 모르면 처음부터 본다. */
+    /** 그 사용자가 사람을 기다리는가. 이번에 켜진 시각을 모르면 처음부터 본다. */
     private boolean waiting(UserBrowser browser) {
-        if (browser.heldByHuman()) {
-            return true;
-        }
         Instant since = browser.startedAt() != null ? browser.startedAt() : Instant.EPOCH;
         return waits.waiting(browser.userId(), since);
     }
@@ -327,7 +308,7 @@ public class UserBrowserSweeper {
         browser.resetStopped(clock.instant());
         try {
             browsers.saveAndFlush(browser);
-            holds.release(browser.id(), browser.userId());
+            ownerChanged(browser.userId());
             log.info("user browser reset to stopped id={} reason={}", browser.id(), reason);
         } catch (OptimisticLockingFailureException ex) {
             log.debug("user browser reconcile skipped id={}: changed concurrently", browser.id());
@@ -361,5 +342,15 @@ public class UserBrowserSweeper {
 
     private static String name(RuntimeException ex) {
         return ex.getClass().getSimpleName();
+    }
+
+
+    /** 꺼져서 주인이 바뀌었다고 알린다. 실패해도 다음 탭 확인과 훑기가 다시 읽는다. */
+    private void ownerChanged(Long userId) {
+        try {
+            events.publishEvent(new BrowserOwnerChanged(userId));
+        } catch (RuntimeException ex) {
+            log.warn("browser owner changed event failed userId={} kind={}", userId, ex.getClass().getSimpleName());
+        }
     }
 }

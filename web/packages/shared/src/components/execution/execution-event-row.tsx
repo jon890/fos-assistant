@@ -48,6 +48,12 @@ function failureText(detail: string | null, isAdmin: boolean): string {
     : `실행 실패: ${described} (${detail})`;
 }
 
+/** 도구 줄의 걸린 시간이다. 모르는 시간을 0ms 로 보이지 않는다(스펙 run-trace REQ1). */
+function finishedText(row: Extract<MergedEventRow, { kind: "tool" }>): string {
+  if (!row.finished) return "끝나지 않음";
+  return row.durationMs === null ? "모름" : formatDuration(row.durationMs);
+}
+
 export function ExecutionEventRow({
   row,
   isAdmin,
@@ -114,7 +120,7 @@ export function ExecutionEventRow({
     <li data-testid="execution-event-row" data-tool={row.toolName ?? "도구"}>
       <p className="truncate text-sm text-muted-foreground">
         {toolLabel(row.toolName, false, row.connector, row.delegatedAgentName)}{" "}
-        · {row.finished ? formatDuration(row.durationMs ?? 0) : "끝나지 않음"}
+        · {finishedText(row)}
         {row.finished && row.detail && readable ? ` · ${row.detail}` : ""}
       </p>
       {isAdmin && row.detail && !readable ? (

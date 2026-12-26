@@ -66,7 +66,7 @@ class BrowserEntryPressTest {
 
     private final FakeBrowserScreens service = FakeBrowserScreens.over(new FakeCdp());
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
-    private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
+    private final BrowserHumanStops stops = mock(BrowserHumanStops.class);
     private final BrowserOwnership owners = mock(BrowserOwnership.class);
     private final AtomicReference<Runnable> takeOver = new AtomicReference<>();
     private final ScreenRead seen = new ScreenRead(TAB,
@@ -82,12 +82,12 @@ class BrowserEntryPressTest {
         RunningBrowser running = new RunningBrowser(browser, URI.create("http://192.0.2.10:9222"));
         when(tabs.running(browser(OWNER))).thenReturn(Optional.of(running));
         when(tabs.rules(eq(browser(OWNER)), any(), any(), any())).thenReturn(Optional.of(new Rules(List.of(), Set.of(), Set.of())));
-        when(holds.watch(anyLong(), any())).thenAnswer(call -> {
+        when(stops.watch(anyLong(), any())).thenAnswer(call -> {
             takeOver.set(call.getArgument(1));
             return (BrowserUsageHandle)() -> {
             };
         });
-        press = new BrowserEntryPress(tabs, service, new BrowserAgentTabs(), holds, owners, new BrowserUsage(),
+        press = new BrowserEntryPress(tabs, service, new BrowserAgentTabs(), stops, owners, new BrowserUsage(),
             mock(UserBrowserService.class), INLINE);
     }
 
@@ -186,7 +186,7 @@ class BrowserEntryPressTest {
 
 
     @Test
-    @DisplayName("사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 서비스에 보내지 않는다")
+    @DisplayName("사람이 카드로 브라우저를 쓰고 있으면 서비스에 보내지 않는다")
     void heldBrowserIsNotPressed() {
         when(owners.human(OWNER)).thenReturn(true);
 

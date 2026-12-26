@@ -1,0 +1,65 @@
+/* 모의 가게의 화면 모양이다. 상표 색과 글꼴을 가져오지 않는다. */
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0 auto;
+  max-width: 960px;
+  padding: 0 16px 48px;
+  font: 16px/1.5 sans-serif;
+}
+header {
+  display: flex;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid #ccc;
+}
+button,
+input:not([type="checkbox"], [type="radio"]),
+select {
+  min-height: 40px;
+  padding: 0 12px;
+  font: inherit;
+}
+label,
+li {
+  display: block;
+  padding: 6px 0;
+}
+ul {
+  padding: 0;
+}
+dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+}
+dd {
+  text-align: right;
+}
+dialog {
+  width: min(480px, 100vw - 24px);
+}
+table {
+  width: 100%;
+}
+td {
+  padding: 8px 4px;
+  overflow-wrap: anywhere;
+}
+input[name="quantity"] {
+  width: 80px;
+}
+.primary {
+  background: #234;
+  color: #fff;
+}
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 24px;
+}
+[role="alert"] {
+  color: #a11;
+}

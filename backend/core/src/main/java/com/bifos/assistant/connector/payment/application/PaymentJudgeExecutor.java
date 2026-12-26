@@ -29,12 +29,18 @@ public class PaymentJudgeExecutor {
     }
 
 
-    /** 판단을 맡긴다. 종료 단계라 받지 않으면 상태를 그대로 두고 기동 정리에 넘긴다. */
-    public void submit(Runnable task) {
+    /**
+     * 판단을 맡긴다. 종료 단계이거나 대기열이 가득 차 받지 않으면 상태를 그대로 둔다. 남은 확인은 시간 제한이나 기동 정리가 닫는다.
+     *
+     * @return 맡았는가. 거짓이면 그 일은 돌지 않는다
+     */
+    public boolean submit(Runnable task) {
         try {
             executor.execute(task);
+            return true;
         } catch (TaskRejectedException ex) {
-            log.warn("종료 중이라 결제 판단을 시작하지 않았다. 남은 확인은 기동 정리가 닫는다");
+            log.warn("종료 중이거나 대기열이 가득 차 결제 판단을 시작하지 않았다");
+            return false;
         }
     }
 

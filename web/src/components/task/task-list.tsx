@@ -1,13 +1,12 @@
 "use client";
 
 import { SERVICE_TIME_ZONE } from "@/lib/service-time";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { describeFailure } from "@/components/error-message";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PageFrame } from "@/components/ui/page-frame";
 import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
 import { agentLabel } from "@/lib/format";
 import { PAGE_HEADS } from "@/lib/page-head";
@@ -37,8 +36,19 @@ async function readTasks(): Promise<TaskOverview | string> {
   }
 }
 
-/** 내 예약 작업 목록이다. 목록은 화면이 열린 뒤 브라우저가 읽는다. */
-export function TaskList() {
+/**
+ * 할 일 화면의 예약 묶음이다(docs/features/platform/ui-redesign/spec.md 의 REQ8). 목록은 화면이 열린 뒤 브라우저가 읽는다.
+ *
+ * <p>예약 목록의 주소로 열었으면(`opened`) 이 묶음을 다 읽고 위의 보드도 다 읽은 뒤(`ready`) 한 번 이 자리로 옮긴다. 읽는 동안
+ * 보드가 길어져 자리가 밀리기 때문이다.
+ */
+export function TaskList({
+  opened,
+  ready,
+}: {
+  opened: boolean;
+  ready: boolean;
+}) {
   const [overview, setOverview] = useState<TaskOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,6 +66,15 @@ export function TaskList() {
     void load();
   }, [load]);
 
+  const sectionRef = useRef<HTMLElement>(null);
+  const moved = useRef(false);
+  const settled = ready && (overview !== null || error !== null);
+  useEffect(() => {
+    if (!opened || !settled || moved.current) return;
+    moved.current = true;
+    sectionRef.current?.scrollIntoView({ block: "start" });
+  }, [opened, settled]);
+
   /** 다시 읽는 동안 뼈대를 보여 눌린 것이 보이게 한다. */
   function retry() {
     setError(null);
@@ -67,14 +86,19 @@ export function TaskList() {
   const tasks = overview?.tasks.filter((task) => task.kind !== "WATCH") ?? [];
 
   return (
-    <PageFrame
-      {...PAGE_HEADS.tasks}
-      action={
+    <section
+      ref={sectionRef}
+      aria-labelledby="task-list-heading"
+      data-testid="todo-tasks"
+    >
+      <div className="mb-3 flex min-h-11 flex-wrap items-center justify-between gap-2">
+        <h2 id="task-list-heading" className="text-base font-semibold">
+          {PAGE_HEADS.tasks.title}
+        </h2>
         <Link href="/tasks/new" className={buttonVariants({ size: "sm" })}>
           새 작업
         </Link>
-      }
-    >
+      </div>
       {error ? (
         <LoadFailure message={error} onRetry={retry} />
       ) : overview === null ? (
@@ -97,7 +121,9 @@ export function TaskList() {
             <WatchList watches={watches} onChanged={load} />
           ) : null}
           {watches.length > 0 && tasks.length > 0 ? (
-            <h2 className="mb-2 text-base font-semibold">예약 작업</h2>
+            <h3 className="mb-2 text-sm font-semibold">
+              {PAGE_HEADS.tasks.title}
+            </h3>
           ) : null}
           <ul className="flex flex-col gap-2">
             {tasks.map((task) => (
@@ -132,6 +158,6 @@ export function TaskList() {
           </ul>
         </>
       )}
-    </PageFrame>
+    </section>
   );
 }

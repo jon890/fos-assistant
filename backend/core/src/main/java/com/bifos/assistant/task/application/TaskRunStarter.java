@@ -336,6 +336,11 @@ public class TaskRunStarter {
 
 
     /** 끝난 살펴보기의 루트 실행과 결과를 {@code task_run} 에 회복한다. 재기동 뒤에도 다음 tick 이 다시 맞춘다. */
+    synchronized void closeEndedChecks(Instant now) {
+        recoverChecks(now);
+    }
+
+
     private void recoverChecks(Instant now) {
         for (TaskRun run : runs.findByStatusAndProactiveCheckIdIsNotNull(TaskRunStatus.RUNNING)) {
             try {

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.memory.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
@@ -17,13 +18,12 @@ import lombok.RequiredArgsConstructor;
 @McpToolBean
 @RequiredArgsConstructor
 public class McpMemoryKindsTool {
-    public static final String NAME = "memory_set_kinds";
 
     private final MemoryCaptureService memoryCaptures;
     private final MemoryService memories;
 
 
-    @McpTool(name = NAME, order = 300, lead = "Set the career document kinds of a saved memory without changing its text.",
+    @McpTool(name = McpToolName.MEMORY_SET_KINDS, order = 300, lead = "Set the career document kinds of a saved memory without changing its text.",
         rules = {McpToolRule.WRITES_MEMORY, McpToolRule.REPORTS_SAVE})
     public McpToolResult set(McpCaller caller, MemorySetKindsArguments arguments) {
         return McpMemoryRemember.kindsResult(memoryCaptures.setKinds(

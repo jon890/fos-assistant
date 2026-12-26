@@ -50,7 +50,6 @@ import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import java.time.Instant;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -130,13 +129,6 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         task = briefings.ensure(owner.id()).orElseThrow();
         browserControl.setUser(owner, true);
         stub().willAnswer(command -> answer(BRIEFING));
-    }
-
-
-    @AfterEach
-    void cleanRuns() {
-        jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", owner.id());
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", owner.id());
     }
 
 
@@ -419,7 +411,7 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         assertThat(String.valueOf(toolAccess.readOnlyScope(caller(next.id()), "넘기지 않았다").orElseThrow())).contains("read_only");
         // 읽기만 하는 이어 가기는 화면 넘기기로 사람에게 조작을 부탁하지 않는다
         assertThat(String.valueOf(paymentTools.screen(caller(next.id()), "identity", "current", null, null))).contains("read_only");
-        assertThat(String.valueOf(paymentTools.handoff(caller(next.id()), "current", PaymentHandoffs.Stage.ORDER_SHEET, null))).contains("읽기만 하는 일이라");
+        assertThat(String.valueOf(paymentTools.handoff(caller(next.id()), "current", PaymentHandoffs.Stage.ORDER_SHEET))).contains("읽기만 하는 일이라");
 
         // 보통 turn 에서 이어 가는 turn 은 범위가 없다
         AgentExecution plain = continuedRun(read);

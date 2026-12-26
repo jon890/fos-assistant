@@ -369,7 +369,7 @@ UUID 모양이 아닌 대화 식별자는 `/` 로 넘긴다. 번호로 된 옛 �
 조회 주기와 연속 실패 한도는 `use-conversation-observation.ts` 가 갖고, 창이 가려져 있으면 쉰다.
 조회가 이어 실패하면 기다리는 표시를 거두고 입력창을 풀지만, 그 답은 서버에서 이어 돌 수 있다. 그래서 끊긴 스트림과 같은 횟수와 간격으로 다시 묻고, 닿았을 때 돌고 있으면 다시 본다. 그보다 오래 닿지 않으면 대화 단위 SSE 가 다시 붙을 때 묻는다.
 
-도는 turn 이 없을 때, 다른 창에서 중지할 때, 조회가 이어 실패할 때, 보는 동안 대화가 지워지거나 다른 대화로 옮길 때의 분기는 `web/test/browser/observe-running.spec.ts` 가 확인한다.
+도는 turn 이 없을 때, 다른 창에서 중지할 때, 조회가 이어 실패할 때, 보는 동안 대화가 지워지거나 다른 대화로 옮길 때의 분기는 `web/test/browser/observe-running.spec.ts` 와 `web/test/node/running-turn.test.ts` 가 확인한다. 두 창과 실제 실행이 걸린 흐름은 앞의 파일이, 다시 묻는 횟수와 그만두는 조건은 뒤의 파일이 본다.
 실행 번호가 아직 없으면 기다리는 표시만 보이고 중지 단추는 다음 조회에서 번호를 받을 때까지 눌리지 않는다.
 
 **보낸 창도 스트림이 끊기면 보는 창이 된다.**
@@ -575,7 +575,7 @@ Hermes 에 보낼 때 모델은 늘 적고 비어 있는 effort 는 `/v1/runs` �
 | `GET /api/v1/usage/monthly-cost` | `currency`, `estimatedCostMicros`, `actualCostMicros`, `pricedExecutions`, `unpricedExecutions`, `subscriptionExecutions`, `pricedSubagents`, `pendingSubagents`, `unconfirmedSubagents`, `unpricedSubagents`. 실행 건수 `totalExecutions` 는 모두에게 싣는다 |
 | `GET /api/v1/usage/breakdown` | 응답 전체. `MEMBER` 역할이 부르면 `FORBIDDEN` 이다 |
 | `GET /api/v1/usage/skills` 의 한 줄 | `agentCode` |
-| `GET /api/v1/usage/executions/{id}/tree` 의 실행 노드 | `agentCode`, `provider`, `model`, `reasoningEffort`, `reasoningEffortSource`, `inputTokens`, `cachedInputTokens`, `outputTokens`, `totalTokens`, `estimatedCostMicros`, `requestReceivedAt`, `submittedAt`, `firstDeltaAt`, `finishedAt`, `contextSources` |
+| `GET /api/v1/usage/executions/{id}/tree` 의 실행 노드 | `agentCode`, `provider`, `model`, `reasoningEffort`, `reasoningEffortSource`, `inputTokens`, `cachedInputTokens`, `outputTokens`, `totalTokens`, `estimatedCostMicros`, `requestReceivedAt`, `submittedAt`, `firstDeltaAt`, `finishedAt`, `contextSources`, `modelCalls`, `modelCallsMissing` |
 | 같은 응답의 사건 | `model`, `inputTokens`, `outputTokens`, 실패한 도구의 `errorType`, `errorSummary`([실행 추적](../../agent/run-trace/spec.md) REQ3). `PROVIDER_SWITCHED` 사건은 사건째 뺀다 |
 | `GET /api/v1/chat/conversations/{id}/messages/page` 의 `messages` 메시지([대화 기록 나눠 불러오기](../chat-paging/design.md)) | `switchedTo` |
 | 대화 스트림과 대화 단위 SSE 의 `subagent` 사건 | `model`, `inputTokens`, `outputTokens` |
@@ -614,7 +614,7 @@ turn 이 도는지 먼저 보고 저장할지 정하면, 보는 순간과 저장
 
 **대기 줄은 대화 줄의 `conversation.pending_messages` JSON 칸 하나에 두고, 멈춤도 그 줄의 `held` 하나로 DB 에 적는다.**
 멈춘 줄은 통째로 보내지 않고, 멈춰 있을 때 더한 글도 멈춘 채로 들어간다. 글을 모두 빼면 칸을 비우고 멈춤도 사라진다.
-서버가 넣은 마침 글은 예외로 멈춘 줄에서도 혼자 먼저 나가고, 개수와 길이 상한에 세지 않는다. 사용자가 중지하거나 그 글을 보내다 실패하면 다른 멈춘 글처럼 기다린다. 아직 이 글을 넣는 자리가 없다([하루 한도 설계](../../admin/usage-daily-quota/design.md#시작-종류)).
+서버가 넣은 마침 글은 예외로 멈춘 줄에서도 혼자 먼저 나가고, 개수와 길이 상한에 세지 않는다. "그만해" 글로 멈췄거나 그 글을 보내다 실패하면 다른 멈춘 글처럼 기다린다. 중지 단추로 멈추면 다른 대기 글처럼 바로 나간다. 아직 이 글을 넣는 자리가 없다([하루 한도 설계](../../admin/usage-daily-quota/design.md#시작-종류)).
 더하기, 취소, 멈춤, 보낸 글 빼기는 모두 `PendingMessageStore.change` 가 대화 줄을 잠근 뒤 읽고 쓰므로 같은 대화에서 차례로 돈다. 상한 확인도 그 잠금 안에서 한다.
 메모리에만 두면 서버가 다시 뜬 뒤 기동 확인이 사용자가 멈춘 글을 보내 버린다.
 

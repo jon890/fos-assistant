@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.payment.application.dto;
 
 import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch;
+import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 
 /**
  * 결제 내역 판정 모델의 답이다(docs/features/connectors/payment-handoff/design.md 의 「내역 대조와 날짜만 보이는 주문」). 판정이 실패하거나 답의 모양이
@@ -13,6 +14,12 @@ import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch;
  * @param reason 고른 까닭 한 문장. 내역 글로 만든 글이라 비서에게 돌려줄 때는 외부 글로 감싼다. 없으면 빈 글이다
  */
 public record PaymentOrderVerdict(PaymentOrderMatch.Result result, Integer matchedLine, Integer matchedOrder, String matchedSite, String reason) {
+
+    /** 모델이 이 주문으로 고른 내역 줄이다. 고르지 않았거나 번호가 벗어나면 null 이다. */
+    public PaymentOrderReport.Line line(PaymentOrderReport report) {
+        return matchedLine == null || matchedLine < 1 || matchedLine > report.orders().size() ? null : report.orders().get(matchedLine - 1);
+    }
+
 
     /** 판정 없이 정해진 결과다. */
     public static PaymentOrderVerdict settled(PaymentOrderMatch.Result result) {

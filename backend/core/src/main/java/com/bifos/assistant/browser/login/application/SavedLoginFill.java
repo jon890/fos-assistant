@@ -93,7 +93,7 @@ public class SavedLoginFill {
         }
         Optional<Judged> last = forPerson(entry, humanRetry);
         last.ifPresent(judged -> {
-            SavedLoginReason reason = result(userId, site, judged);
+            SavedLoginReason reason = result(entry, site, judged);
             confirmed(entry, site, reason, judged);
         });
         return last;
@@ -197,7 +197,7 @@ public class SavedLoginFill {
         try {
             Judged last = fillLogged(entry, entry.site, executionId, workLog, humanRetry);
             // 끝은 판단이 정했다. 기억한 작업 주소로 돌아가고 다시 판정하지 않는다. 돌아간 화면에 로그인이 다시 보이면 비서가 고리를 처음부터 다시 연다.
-            // 비서의 다시 로그인 동안 사람이 가져갔으면 작업 탭을 되돌리지 않는다. 사람이 쓰는 화면을 다시 열면 넣던 값을 잃는다
+            // 그동안 사람이 카드의 화면을 열었으면 작업 탭을 되돌리지 않는다. 사람이 쓰는 화면을 다시 열면 넣던 값을 잃는다
             if (last.step() == LoginStep.DONE && !entry.taken.getAsBoolean() && !driver.resumeWork(entry.browserKey, entry.tab)) {
                 log.info("saved login could not return to the work page site={}", entry.site);
             }
@@ -227,7 +227,7 @@ public class SavedLoginFill {
             List<String> fields = shown.map(JudgeSlot.Result::judgment).filter(found -> found.login() && found.captcha() == null
                 && (found.stage() == JudgeStage.CREDENTIALS || (first && found.stage() == JudgeStage.WRONG))).map(SavedLoginFill::fields).orElse(List.of());
             boolean fillable = !fields.isEmpty() && (fields.contains("username") || usernameFilled) && !(passwordFilled && fields.contains("password"));
-            // 비서의 다시 로그인이면 넣기마다 사람이 가져갔는지 다시 본다. 가져갔으면 사람 차지가 된 브라우저에 더 넣지 않는다
+            // 비서의 다시 로그인이면 넣기마다 사람이 카드의 화면을 열었는지 다시 본다. 열었으면 저장한 값을 더 꺼내지 않는다
             if (!fillable || entry.taken.getAsBoolean()) {
                 break;
             }
@@ -265,6 +265,7 @@ public class SavedLoginFill {
             if (fields.contains("password")) {
                 // 이 흐름이 그 사이트 줄의 비밀번호를 넣고 제출했다. 카드가 이어받아 추가 인증 뒤 끝나도 그 줄의 값이 확인된 것이다
                 entry.savedFilledOn(site);
+                entry.savedPasswordSent = true;
             }
             if (entry.provider != null && judged.step() == LoginStep.LEFT) {
                 // 간편 로그인의 계정 탭이 계정 호스트를 떠났다. 계정 단계의 끝은 ProviderSteps 가 본다
@@ -483,7 +484,8 @@ public class SavedLoginFill {
 
 
     /** 넣은 결과를 기록하고 까닭을 돌려준다. 끝났으면 {@code USED} 이고 까닭은 null 이다. 제출한 뒤 판단이 틀렸다고 보면 {@code wrong_password} 다. */
-    SavedLoginReason result(Long userId, String site, Judged last) {
+    SavedLoginReason result(LoginEntry entry, String site, Judged last) {
+        Long userId = entry.userId;
         if (last.step() == LoginStep.DONE) {
             try {
                 // 저장값을 넣고 제출해 끝났으니 그 값의 로그인이 확인됐다
@@ -501,7 +503,9 @@ public class SavedLoginFill {
             case REJECTED -> SavedLoginReason.SITE_REJECTED;
             default -> SavedLoginReason.NEEDS_HUMAN;
         };
-        record(userId, site, SavedLoginEvent.FAILED, reason);
+        if (reason != SavedLoginReason.NEEDS_HUMAN || !entry.stoppedByOpenedScreen(last.step())) {
+            record(userId, site, SavedLoginEvent.FAILED, reason);
+        }
         return reason;
     }
 

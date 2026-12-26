@@ -45,6 +45,7 @@ import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.task.presentation.BriefingController;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.BriefingWebReads;
+import com.bifos.assistant.task.application.TaskFiring;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import java.util.Map;
@@ -65,7 +66,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -103,6 +103,9 @@ class BriefingRunTest extends EventWatchTestSupport {
     BriefingWebReads webSettings;
 
     @Autowired
+    TaskFiring firing;
+
+    @Autowired
     TaskRunStarter starter;
 
     @Autowired
@@ -135,12 +138,6 @@ class BriefingRunTest extends EventWatchTestSupport {
         primary = primaries.make(user, newAgent(user));
         when(connector.readToolGuard(anyString())).thenReturn(true);
         task = briefings.ensure(user.id()).orElseThrow();
-    }
-
-
-    @AfterEach
-    void cleanRuns() {
-        jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", user.id());
     }
 
 
@@ -364,7 +361,7 @@ class BriefingRunTest extends EventWatchTestSupport {
         briefings.update(user, false, "07:00");
         var currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenReturn(user);
-        var mvc = MockMvcBuilders.standaloneSetup(new BriefingController(currentUser, briefings, webSettings))
+        var mvc = MockMvcBuilders.standaloneSetup(new BriefingController(currentUser, briefings, webSettings, firing))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(matchesContract("proactive"))
             .build();

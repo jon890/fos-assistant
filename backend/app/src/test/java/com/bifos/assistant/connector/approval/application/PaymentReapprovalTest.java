@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
@@ -43,6 +44,8 @@ class PaymentReapprovalTest extends ProductOfferTestBase {
     private static final String PRODUCT = "1234567";
 
     @Autowired
+    BrowserScreens browserScreens;
+    @Autowired
     PaymentFlows flows;
     @Autowired
     PaymentFlowCodec codec;
@@ -60,7 +63,7 @@ class PaymentReapprovalTest extends ProductOfferTestBase {
     void runInline() {
         doAnswer(invocation -> {
             ((Runnable)invocation.getArgument(0)).run();
-            return null;
+            return true;
         }).when(judges).submit(any());
         doNothing().when(continuations).request(any(), any());
     }
@@ -82,6 +85,20 @@ class PaymentReapprovalTest extends ProductOfferTestBase {
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
         assertThat(flowOf(waiting).attemptActionId()).isEqualTo(approval.id());
+    }
+
+
+    @Test
+    @DisplayName("새 승인 카드가 붙은 뒤 사람이 앞 결제 화면을 열어도, 기다림 시각은 새 카드의 만료 시각으로 남는다")
+    void keepsCardExpiryWhenViewedAfterAttach() throws Exception {
+        var waiting = reapproving();
+        assertThat(attach(PRODUCT, now.plus(Duration.ofMinutes(40)))).isPresent();
+        Instant expiry = root(waiting).paymentWaitSince();
+        assertThat(actions.findById(waiting.id()).orElseThrow().handoff().closedAt()).as("앞 결제 카드는 열려 있다").isNull();
+
+        try (var screen = CardScreen.open(browserScreens, user.id(), waiting.publicId())) {
+            assertThat(root(waiting).paymentWaitSince()).isEqualTo(expiry);
+        }
     }
 
 

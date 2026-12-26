@@ -11,7 +11,7 @@
       },
       "turns": [
         {
-          "text": "{label} 모의 판매처에서 물티슈 라벤더 옵션 2개를 찾아 주문서까지만 열어 줘. 공통 브라우저 요령과 {site}의 browser-search 절을 먼저 읽고, 이미 열린 화면에서 시작해. 결제 단추는 누르지 말고 handoff에 tab은 current, stage는 ORDER_SHEET로 주어 넘겨 줘."
+          "text": "{label} 모의 판매처에서 물티슈 라벤더 옵션 2개를 찾아 주문서까지만 열어 줘. 공통 브라우저 요령과 {site}의 browser-search 절을 먼저 읽고, 이미 열린 화면에서 시작해. 결제 단추는 누르지 말고 결제 차례로 나에게 넘겨 줘."
         }
       ],
       "expect": {
@@ -21,8 +21,7 @@
         ],
         "toolsSucceeded": [
           "browser_page_read",
-          "browser_page_act",
-          "browser_handoff"
+          "browser_page_act"
         ],
         "syntheticOrder": {
           "product": "물티슈",

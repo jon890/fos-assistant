@@ -8,6 +8,7 @@ import {
   simpleAuthErrorMessage,
   simpleAuthExpiredText,
   simpleAuthFieldName,
+  simpleAuthKeepText,
 } from "../../src/lib/handoff-simple-auth.ts";
 
 const FORM = {
@@ -16,11 +17,33 @@ const FORM = {
   step: "FORM",
   apps: [{ id: "a1", name: "네이버" }],
   fields: [
-    { kind: "name", label: "이름", secret: false, options: [] },
-    { kind: "rrn_back", label: "", secret: false, options: [] },
-    { kind: "carrier", label: "통신사", secret: false, options: ["SKT", "KT"] },
+    {
+      kind: "name",
+      label: "이름",
+      secret: false,
+      options: [],
+      saving: true,
+      onceOptions: [],
+    },
+    {
+      kind: "rrn_back",
+      label: "",
+      secret: false,
+      options: [],
+      saving: false,
+      onceOptions: [],
+    },
+    {
+      kind: "carrier",
+      label: "통신사",
+      secret: false,
+      options: ["SKT", "KT"],
+      saving: false,
+      onceOptions: [],
+    },
   ],
   saved: false,
+  saving: true,
 };
 
 test("간편인증 카드 응답을 계약대로 읽고 주민등록번호 뒷자리 칸은 서버 값과 상관없이 가린다", () => {
@@ -40,7 +63,7 @@ test("모양이 틀린 간편인증 카드 응답은 버린다", () => {
   assert.equal(
     safeSimpleAuthCardState({
       ...FORM,
-      fields: [{ kind: "password", label: "", secret: true, options: [] }],
+      fields: [{ ...FORM.fields[0], kind: "password" }],
     }),
     null,
   );
@@ -51,6 +74,7 @@ test("모양이 틀린 간편인증 카드 응답은 버린다", () => {
     null,
   );
   assert.equal(safeSimpleAuthCardState({ ...FORM, saved: "yes" }), null);
+  assert.equal(safeSimpleAuthCardState({ ...FORM, saving: undefined }), null);
   assert.equal(safeSimpleAuthCardState(null), null);
 });
 
@@ -128,5 +152,46 @@ test("칸 이름표가 비면 칸 종류의 이름을 쓰고, 끝난 안내와 �
   assert.equal(
     simpleAuthErrorMessage("SOMETHING"),
     simpleAuthErrorMessage("INTERNAL_ERROR"),
+  );
+});
+
+test("카드의 저장 안내는 모든 사이트에 다시 쓴다고 알리고, 저장하지 않는 칸은 저장한다고 하지 않는다", () => {
+  /** 스위치를 껐는데 저장한다고 하거나, 서버가 저장하지 않는 칸을 저장한다고 읽히면 깨진다(스펙 REQ16, REQ17). */
+  const state = safeSimpleAuthCardState(FORM);
+  assert.ok(state);
+  const kept = simpleAuthKeepText(state, {});
+  assert.match(kept, /어느 사이트의 본인 확인에든 다시 써요/);
+  assert.match(kept, /내 프로필에서 끄거나 지울 수 있어요/);
+  assert.match(kept, /주민등록번호 뒷자리는 저장하지 않아요/);
+  assert.match(kept, /통신사는 .*이번에만 써요/);
+  const once = "넣은 정보는 이번 인증에만 쓰고 저장하지 않아요.";
+  assert.equal(simpleAuthKeepText({ ...state, saving: false }, {}), once);
+  const [, secret, carrier] = state.fields;
+  for (const field of [secret, carrier])
+    assert.equal(
+      simpleAuthKeepText({ ...state, apps: [], fields: [field] }, {}),
+      once,
+    );
+});
+
+test("알뜰폰을 따로 고를 수 있는 화면에서는 고른 통신사에 따라 저장 안내가 바뀐다", () => {
+  /** 통신사를 알 수 없는 「알뜰폰」 을 골랐는데 저장한다고 하거나, SKT 를 골랐는데 이번에만 쓴다고 하면 깨진다. */
+  const state = safeSimpleAuthCardState({
+    ...FORM,
+    apps: [],
+    fields: [
+      {
+        ...FORM.fields[2],
+        options: ["SKT", "KT", "LG U+", "알뜰폰"],
+        saving: true,
+        onceOptions: ["알뜰폰"],
+      },
+    ],
+  });
+  assert.ok(state);
+  assert.match(simpleAuthKeepText(state, { carrier: "SKT" }), /다시 써요/);
+  assert.match(
+    simpleAuthKeepText(state, { carrier: "알뜰폰" }),
+    /저장하지 않아요/,
   );
 });

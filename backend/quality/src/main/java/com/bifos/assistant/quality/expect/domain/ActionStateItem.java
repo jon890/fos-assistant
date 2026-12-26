@@ -46,12 +46,6 @@ public final class ActionStateItem extends ExpectItem<String> {
     }
 
 
-    public static ActionStateItem browserOwner(Set<String> names) {
-        return new ActionStateItem(ExpectKeys.BROWSER_OWNER, "BROWSER_OWNER", "browser owner", names, EvalActionObservation::browserOwner,
-            EvalActionType.BROWSER_TAKEOVER);
-    }
-
-
     @Override
     public String problem(String expected) {
         return names.contains(expected) ? null : "expects an unknown " + label + " " + expected;

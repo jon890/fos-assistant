@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Archive,
   ListTodo,
   MessageSquare,
   Plug,
-  Settings,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "cn";
@@ -16,15 +16,16 @@ import type { PlaceKey } from "./place-of";
 type Place = { key: PlaceKey; href: string; label: string; icon: LucideIcon };
 
 /**
- * 떠 있는 메뉴의 네 곳이다. 순서는 single-chat-ui spec DECISION4 에 todo-screen spec DECISION3 의 「할 일」 을 둘째로 넣고
- * task-catalog spec DECISION38 로 「맡길 일」 을 뺀 것이다.
+ * 떠 있는 메뉴의 네 곳이다. 이름과 순서는 docs/features/platform/ui-redesign/spec.md 의 REQ8 이 정한다. 설정은 이름 단추
+ * (`settings-button.tsx`)로 연다.
  * 어느 곳이 골라졌는지는 `place-of.ts` 가 정한다.
  */
 export const PLACES: readonly Place[] = [
   { key: "chat", href: "/", label: "대화", icon: MessageSquare },
   { key: "todo", href: "/todo", label: "할 일", icon: ListTodo },
+  // 보관함은 파일이 먼저 열리고 옆의 탭으로 기억을 연다(`archive-tabs.tsx`).
+  { key: "archive", href: "/files", label: "보관함", icon: Archive },
   { key: "connections", href: "/connections", label: "연결", icon: Plug },
-  { key: "settings", href: "/settings", label: "설정", icon: Settings },
 ];
 
 /**

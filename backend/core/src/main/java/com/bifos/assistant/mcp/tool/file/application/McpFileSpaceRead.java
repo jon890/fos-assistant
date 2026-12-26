@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.file.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import tools.jackson.databind.json.JsonMapper;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -40,7 +41,6 @@ import lombok.extern.slf4j.Slf4j;
 public class McpFileSpaceRead {
     private final RunRetryBudget retries = new RunRetryBudget();
 
-    public static final String NAME = "file_space_read";
     /** 한 번에 주는 본문의 최대 글자 수(코드 포인트)다(스펙 DECISION2). */
     static final int BODY_MAX = 40_000;
     /** 자르는 자리의 앞 이만큼 안에 줄바꿈이 있으면 그 줄 끝에서 자른다. CSV 한 줄이 두 결과로 갈리지 않게 한다. */
@@ -63,7 +63,7 @@ public class McpFileSpaceRead {
     private final AgentService agents;
 
 
-    @McpTool(name = NAME, order = 260, lead = "Read the text of one file in the user file space (my files) by its link.", rules = McpToolRule.RETRYABLE)
+    @McpTool(name = McpToolName.FILE_SPACE_READ, order = 260, lead = "Read the text of one file in the user file space (my files) by its link.", rules = McpToolRule.RETRYABLE)
     public McpToolResult read(McpCaller caller, FileSpaceReadArguments arguments) {
         OptionalLong item = itemOf(arguments.link());
         if (item.isEmpty()) {
@@ -84,7 +84,7 @@ public class McpFileSpaceRead {
                 "file space read failed executionId={} itemId={} exceptionClass={}", caller.executionId(), itemId,
                 ex.getClass().getSimpleName());
             if (RetryFailure.temporary(ex)) {
-                return RetryFailure.server(retries, caller, NAME, RetryFailure.Status.FILE_UNAVAILABLE);
+                return RetryFailure.server(retries, caller, McpToolName.FILE_SPACE_READ, RetryFailure.Status.FILE_UNAVAILABLE);
             }
             return unavailable();
         }

@@ -230,7 +230,7 @@ class WorkTaskCards {
                 return;
             }
             String key = BrowserTurnKeys.subtask(subtaskId);
-            // 다른 일이 확인을 기다리며 화면을 붙잡았으면 「돌려주기」 가 아니라 그 대화의 링크를 보인다(browser-single-screen 스펙 DECISION24)
+            // 다른 일이 확인을 기다리며 화면을 붙잡았으면 그 대화의 링크를 보인다(browser-single-screen 스펙 DECISION24)
             Optional<BrowserHeldBy> held = seats.heldBy(userId, key);
             if (held.isPresent()) {
                 UUID conversation = Optional.ofNullable(held.get().conversationId())

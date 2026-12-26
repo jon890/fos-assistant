@@ -82,7 +82,7 @@ public class PendingMessageStore {
     }
 
 
-    /** 대화의 대기 줄을 모두 멈추거나 푼다. 멈추면 서버가 넣은 글도 먼저 보내지 않는다. 사용자가 멈춘 직후 그 글이 저절로 돌지 않게 한다. */
+    /** 대화의 대기 줄을 모두 멈추거나 푼다. 멈추면 서버가 넣은 글도 먼저 보내지 않는다. 「그만해」 글로 멈춘 직후 그 글이 저절로 돌지 않게 한다. 중지 단추는 줄을 멈추지 않는다. */
     @Transactional
     public PendingMessages hold(Long conversationId, boolean held) {
         return change(conversationId, queue -> held ? queue.withHeld(true).withoutSendFirst(queue.ids()) : queue.withHeld(false));

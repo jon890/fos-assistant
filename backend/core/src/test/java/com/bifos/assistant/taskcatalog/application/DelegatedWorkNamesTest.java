@@ -75,6 +75,17 @@ class DelegatedWorkNamesTest {
 
 
     @Test
+    @DisplayName("비서의 제안으로 시작한 일은 머리 글이 아니라 목표 글의 첫 줄을 이름으로 쓴다")
+    void namesSuggestedWorkByGoal() {
+        when(texts.name(first)).thenReturn(" ");
+        when(messages.findById(21L)).thenReturn(Optional.of(
+            ChatMessage.fromUser(ROOM, USER, "비서의 제안\n여행이 다음 주예요\n\n제주 숙소 찾아 줘\n\n이렇게 해 줘\n1) 날짜 정하기", NOW)));
+
+        assertThat(names.of(USER, "work:5")).contains("제주 숙소 찾아 줘");
+    }
+
+
+    @Test
     @DisplayName("다른 사용자가 맡긴 일과 지운 대화에서 맡긴 일은 이름을 주지 않는다")
     void hidesOthersAndDeleted() {
         assertThat(names.of(8L, "work:5")).isEmpty();

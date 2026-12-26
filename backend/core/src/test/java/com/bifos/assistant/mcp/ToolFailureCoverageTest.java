@@ -33,7 +33,7 @@ class ToolFailureCoverageTest {
     /** 실패 글을 끝 줄이 붙은 {@code String} 으로 두는 클래스와 그 상수다. 이름 규칙 대신 상수를 하나씩 본다. */
     private static final Map<String, List<String>> STRING_FAILURES = Map.of(
         "com.bifos.assistant.connector.approval.application.ConnectorApprovalResume",
-        List.of("NONE", "NOT_YET", "HELD", "ENDED", "RETRY", "SENT"));
+        List.of("NONE", "NOT_YET", "ENDED", "RETRY", "SENT"));
 
 
     @Test

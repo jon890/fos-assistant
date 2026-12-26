@@ -2,6 +2,7 @@ package com.bifos.assistant.taskcatalog.application;
 
 import com.bifos.assistant.taskcatalog.application.dto.BasisState;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.SuggestionStartText;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.feedback.application.dto.ReactionRecord;
 import com.bifos.assistant.proactive.check.suggest.application.TaskSuggestResults;
@@ -103,9 +104,9 @@ class RepeatAskFacts {
     }
 
 
-    /** 한 줄로 줄이고 {@link #ASK_TEXT_MAX} 자에서 자른다. */
+    /** 한 줄로 줄이고 {@link #ASK_TEXT_MAX} 자에서 자른다. 비서의 제안으로 시작한 글은 근거에 밀려 부탁이 잘리지 않게 목표 글부터 쓴다. */
     static String brief(String content) {
-        String line = content.strip().replaceAll("\\s+", " ");
+        String line = SuggestionStartText.withoutHead(content.strip()).replaceAll("\\s+", " ");
         return line.codePointCount(0, line.length()) <= ASK_TEXT_MAX ? line : line.substring(0, line.offsetByCodePoints(0, ASK_TEXT_MAX));
     }
 
