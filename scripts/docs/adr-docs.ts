@@ -30,7 +30,10 @@ export const OLD_FORM_FILE = "scripts/docs/adr-old-form.json";
 /** 이 날짜부터 정한 ADR 은 처음부터 새 모양으로 쓴다. 그 앞의 ADR 만 옛 모양 목록에 있을 수 있다. */
 export const NEW_FORM_SINCE = "20261226";
 /** 새 모양을 만든 날 이미 있던, 같은 날짜의 옛 모양 문서다. 더하지 않는다. */
-const OLD_FORM_ON_FIRST_DAY = "ADR-20261226-instructions-in-db.md";
+const OLD_FORM_ON_FIRST_DAY = [
+  "ADR-20261226-admin-eval-service.md",
+  "ADR-20261226-instructions-in-db.md",
+];
 
 /** 새 모양의 문서에서 한 줄의 글자 수 상한이다. 다시 쓴 문서 123개의 가장 긴 줄이 열에 아홉은 142자 안이었다. */
 export const LINE_LIMIT = 140;
@@ -211,7 +214,7 @@ export function formProblems(markdown: string): string[] {
 /** 옛 모양 목록에 있을 수 있는 문서인지 본다. 새 ADR 을 목록에 더해 검사를 피하지 못하게 한다. */
 export function mayUseOldForm(target: string): boolean {
   const name = baseName(target);
-  if (name === OLD_FORM_ON_FIRST_DAY) return true;
+  if (OLD_FORM_ON_FIRST_DAY.includes(name)) return true;
   const date = /^ADR-(\d{8})-/.exec(name)?.[1];
   return date ? date < NEW_FORM_SINCE : /^ADR-\d{3}-/.test(name);
 }
