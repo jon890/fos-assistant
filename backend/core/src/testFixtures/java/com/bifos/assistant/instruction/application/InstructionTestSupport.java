@@ -39,6 +39,8 @@ public final class InstructionTestSupport {
             startup.afterSingletonsInstantiated();
             SEEDED.put(context, rows(jdbc));
         }
+        // 줄은 DatabaseCleanupListener 가 이미 되돌렸을 수 있다. 앞 검사가 고친 판을 읽어 둔 메모리 사본도 지금 판으로 맞춘다
+        context.getBean(InstructionSets.class).current();
     }
 
 

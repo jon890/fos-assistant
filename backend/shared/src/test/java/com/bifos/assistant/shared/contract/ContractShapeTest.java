@@ -100,8 +100,8 @@ class ContractShapeTest {
     @Test
     @DisplayName("본문 없이 204 로 끝나는 연산은 200 이 아니라 204 를 적는다")
     void noContentOperationsDeclare204() {
-        for (String key : List.of("POST /api/v1/browser/screen/input", "DELETE /api/v1/browser", "POST /api/v1/browser/takeover",
-            "POST /api/v1/browser/give-back", "DELETE /api/v1/admin/browsers/{id}", "DELETE /api/v1/chat/conversations/{conversationId}", "POST /internal/hermes/attachment-inspect/validate", "DELETE /api/v1/tasks/{taskId}", "POST /internal/hermes/found-links")) {
+        for (String key : List.of("POST /api/v1/browser/screen/input", "DELETE /api/v1/browser",
+            "DELETE /api/v1/admin/browsers/{id}", "DELETE /api/v1/chat/conversations/{conversationId}", "POST /internal/hermes/attachment-inspect/validate", "DELETE /api/v1/tasks/{taskId}", "POST /internal/hermes/found-links")) {
             assertThat(operation(key).getResponses()).as(key).containsKey("204").doesNotContainKey("200");
         }
     }

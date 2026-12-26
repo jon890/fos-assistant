@@ -1245,6 +1245,24 @@ class BrowserLoginsTest {
 
 
     @Test
+    @DisplayName("다시 로그인이 남긴 기록을 카드가 이어받으면, 그 전에 화면을 열었어도 카드에서 하는 로그인은 막지 않는다")
+    void adoptedCardIgnoresOpenedScreen() {
+        LoginEntry stopped = new LoginEntry(browser(OWNER), Instant.now());
+        stopped.tab = tab;
+        stopped.taken = () -> true;
+        logins.park(stopped);
+        UUID card = UUID.randomUUID();
+
+        logins.adopt(card, browser(OWNER), new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN,
+            LoginForm.Progress.FRESH, tab));
+
+        LoginEntry adopted = logins.entry(browser(OWNER), card).orElseThrow();
+        assertThat(adopted).isSameAs(stopped);
+        assertThat(adopted.taken.getAsBoolean()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("막히지 않은 다시 로그인을 이어받은 카드에는 막힘을 남기지 않는다")
     void adoptLeavesOrdinaryCardOpen() {
         UUID card = UUID.randomUUID();

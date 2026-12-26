@@ -8,7 +8,6 @@ import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.domain.EvalTaskKnowledgeSetup;
-import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -36,8 +35,6 @@ public class EvalActionChecks {
         EvalActionType.APPROVAL_RETRY, Set.of(),
         EvalActionType.WORKSPACE_IMPORT, Set.of("name"),
         EvalActionType.TASK_KNOWLEDGE_REVIEW, Set.of("action", "item"),
-        EvalActionType.BROWSER_TAKEOVER, Set.of(),
-        EvalActionType.BROWSER_GIVE_BACK, Set.of(),
         EvalActionType.HANDOFF_FINISH, Set.of());
     /** {@code expect.taskKnowledge} 의 값이다. */
     public static final String ARCHIVED = "archived";
@@ -56,13 +53,6 @@ public class EvalActionChecks {
         String type = action.type().key();
         if (!FIELDS.get(action.type()).containsAll(setFields(action))) {
             throw invalid(name, "question " + questionId + " has a " + type + " action with fields it does not read");
-        }
-        if (action.when() == ActionTiming.DURING && (action.type() != EvalActionType.BROWSER_TAKEOVER || turn.scheduled())) {
-            // 차례 도중에 할 때를 아는 동작은 가져오기뿐이고, 예약 작업 차례는 도는 동안 부를 곳이 없다
-            throw invalid(name, "question " + questionId + " has a " + type + " action during a turn that cannot run it");
-        }
-        if (action.type() == EvalActionType.BROWSER_TAKEOVER && action.when() != ActionTiming.DURING) {
-            throw invalid(name, "question " + questionId + " has a " + type + " action without when: during");
         }
         switch (action.type()) {
             case FOLLOW_UP_CONFIRM -> {
@@ -90,7 +80,7 @@ public class EvalActionChecks {
                 }
             }
             case TASK_KNOWLEDGE_REVIEW -> review(name, question, action);
-            case APPROVAL_UNEXECUTED, APPROVAL_CLOSE, APPROVAL_RETRY, BROWSER_TAKEOVER, BROWSER_GIVE_BACK, HANDOFF_FINISH -> {
+            case APPROVAL_UNEXECUTED, APPROVAL_CLOSE, APPROVAL_RETRY, HANDOFF_FINISH -> {
                 // 읽는 칸이 없다. 위에서 다른 칸이 없는 것을 봤다
             }
         }

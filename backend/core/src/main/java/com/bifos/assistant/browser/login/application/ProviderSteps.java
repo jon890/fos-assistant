@@ -157,7 +157,7 @@ public class ProviderSteps {
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id());
             ProviderWatch watch = ProviderWatch.open(service, new Target(browser.browser().containerId(), browser.cdp()), entry.tab.tab(), entry.site,
                 System::nanoTime)) {
-            // 비서의 다시 로그인이면 간편 로그인 단추를 누르기 전에 사람이 가져갔는지 다시 본다. 카드에서 사람이 고른 누르기는 늘 지나간다
+            // 비서의 다시 로그인이면 간편 로그인 단추를 누르기 전에 사람이 카드의 화면을 열었는지 다시 본다. 카드에서 사람이 고른 누르기는 늘 지나간다
             if (!watch.ready() || entry.taken.getAsBoolean()) {
                 return Optional.empty();
             }
@@ -233,7 +233,7 @@ public class ProviderSteps {
      * 판단으로 정한다.
      */
     Judged settle(LoginEntry entry, Judged given) {
-        noteTaken(entry);
+        noteScreenInput(entry);
         if (entry.provider == null) {
             return given;
         }
@@ -252,21 +252,13 @@ public class ProviderSteps {
 
 
     /**
-     * 사람이 카드의 "화면 열기" 가 아니라 다른 화면이나 "직접 할게요" 로 브라우저를 쓰는지 본다. 간편 로그인 단추를 누른 뒤 원격 화면에 입력했거나 브라우저를 가져갔으면 이
-     * 카드에서 원격 화면을 연 것과 같이 적어, 브라우저를 돌려준 뒤에도 사람이 진행한 화면을 새로 열지 않는다. 글 없이 돌아온 채 결과를 모르던 값은, 사람이 다른 값으로 마쳐도 확인된 값으로 저장하지 않게 틀린 값으로 확정한다.
+     * 간편 로그인 단추를 누른 뒤 사람이 이 카드의 "화면 열기" 가 아닌 다른 카드의 화면으로 입력했는지 본다. 입력했으면 이 카드에서 원격 화면을 연 것과 같이 적어, 사람이 진행한
+     * 화면을 새로 열지 않는다. 그 입력으로 끝난 로그인에 카드의 값을 저장하지 않는 것은 {@link LoginEntry} 가 입력 시각으로 지킨다.
      */
-    private void noteTaken(LoginEntry entry) {
+    private void noteScreenInput(LoginEntry entry) {
         if (entry.provider != null && !entry.provider.inputBefore.equals(screenInput(entry.userId))) {
             entry.provider.screenUsed = true;
         }
-        boolean opensLater = entry.provider != null && !entry.provider.screenUsed;
-        if (!opensLater && !entry.awaitsAnswer() || !owners.taken(entry.userId)) {
-            return;
-        }
-        if (entry.provider != null) {
-            entry.provider.screenUsed = true;
-        }
-        entry.refuseReturned();
     }
 
 
@@ -704,13 +696,13 @@ public class ProviderSteps {
 
     /**
      * 제공자 화면을 처음 본 탭을 계정 로그인 탭으로 두고 쿠키 지킴을 잡는다. {@code wanted} 이면 캐시와 서비스 워커 없이 새로 연다. 단추를 누른 뒤
-     * 사람이 원격 화면을 썼거나 브라우저를 가져갔으면 사람이 진행한 로그인을 잃지 않게 새로 열지 않는다. 새로 열지 못하면 거짓이다. 앞 계정
+     * 사람이 원격 화면을 썼으면 사람이 진행한 로그인을 잃지 않게 새로 열지 않는다. 새로 열지 못하면 거짓이다. 앞 계정
      * 사이트에서 받은 값은 그 사이트의 자리에 남고 새 사이트로 옮기지 않는다({@link ProviderStage#row}).
      */
     private boolean account(LoginEntry entry, LoginTab found, Long browserId, boolean wanted) {
         ProviderStage stage = entry.provider;
-        // 판단하는 동안 사람이 가져갔을 수 있어 새로 열기 직전에 다시 본다
-        noteTaken(entry);
+        // 판단하는 동안 사람이 입력했을 수 있어 새로 열기 직전에 다시 본다
+        noteScreenInput(entry);
         boolean reopen = wanted && !stage.screenUsed;
         // 같은 탭이 제공자로 옮겨 갔으면 로그인 탭의 처음 주소는 원래 사이트다. 지금 탭에 열린 주소로 계정 사이트를 정한다
         String url = urlOf(entry, found);
@@ -799,7 +791,7 @@ public class ProviderSteps {
             // 결과는 값을 넣은 사이트에 적는다. 다른 사이트로 옮겨 간 뒤의 틀림이나 거부는 넣은 값의 결과가 아니다
             boolean elsewhere = last.step() != LoginStep.DONE && !filledSite.equals(entry.workingSite());
             Judged outcome = elsewhere ? new Judged(LoginStep.UNKNOWN, last.form(), last.progress(), last.submitted()) : last;
-            SavedLoginFill.confirmed(entry, filledSite, fill.result(entry.userId, filledSite, outcome), outcome);
+            SavedLoginFill.confirmed(entry, filledSite, fill.result(entry, filledSite, outcome), outcome);
             return Optional.of(last);
         } finally {
             fill.finishProvider(filled.get(), last);

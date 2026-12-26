@@ -20,7 +20,6 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -68,12 +67,6 @@ class ClosedFollowUpsTest {
         owner = fixture.user();
         agent = fixture.agent(owner, "비서");
         room = fixture.room(owner, agent, FROM.minusSeconds(86400));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        fixture.cleanup();
     }
 
 

@@ -598,9 +598,13 @@ test("LinkedIn 반영 중 로그인 화면이 나오면 승인을 남긴 채 사
   expect(login).toContain("승인 상태도 바꾸지 않는다");
   expect(login).toContain("표를 다시 보이거나 묻지 않는다");
   expect(login).toContain("다른 계정이면 멈춘다");
-  // 넣어 둔 값이 그대로면 다시 넣지 않고, 사람이 고친 값은 덮지 않는다.
-  expect(login).toContain("다시 넣지 않고 「절마다 넣기」 6번 대조부터 한다");
-  expect(login).toContain("덮지 않고 멈춘다");
+  // 사람이 고친 값은 덮거나 버리지 않는다. 편집 주소의 이름은 다른 계정으로 로그인해도 그대로라 확인이 되지 않는다.
+  expect(login).toContain("덮거나 버리지 않고 멈춘다");
+  expect(login).toContain("지금 로그인한 계정의 확인으로 쓰지 않는다");
+  expect(login).toContain(
+    "넣던 절이 「대기」 면 편집 화면을 새로 열어 「절마다 넣기」 1번부터 한다",
+  );
+  expect(login).toContain("「저장 중」 이면 저장됐을 수 있으므로 채우지 않고");
   // 사이트가 막은 화면은 사람이 풀 일이 아니다. 같은 계정으로 되풀이해 열지 않는다.
   expect(login).toContain("LinkedIn 을 다시 열지 않는다");
 });
@@ -621,6 +625,21 @@ test("LinkedIn 반영이 멈춘 뒤에는 표와 사이트의 값이 모두 그�
     "「그만」 을 고르면 승인 상태를 「그만둠」 으로 적고",
   );
   expect(linkedinPart("이어서 맡겨질 때")).toContain("「그만둠」 이거나");
+});
+
+test("LinkedIn 표를 만든 프로필이 아니면 앞의 승인으로 저장하지 않는다", () => {
+  // 새 프로젝트는 "그 이름이 없으면" 만 보아 다른 계정에서도 조건을 만족한다. 주소를 보지 않으면 승인하지 않은 프로필에 저장된다.
+  expect(linkedinPart("한 번 확인받기")).toContain("본인 프로필 주소");
+  const same = linkedinPart("같은 프로필인지 보기");
+  expect(same).toContain("승인은 그 프로필에만 쓴다");
+  expect(same).toContain("파일에 주소가 없거나");
+  expect(same).toContain("아무것도 넣지 않고 멈춘다");
+  for (const part of [
+    "절마다 넣기",
+    "로그인하고 이어 가기",
+    "멈춘 뒤 이어 가기",
+  ])
+    expect(linkedinPart(part), part).toContain("「같은 프로필인지 보기」");
 });
 
 test("LinkedIn 표를 결과 글로 넘길 때 서버 상한보다 작게 묶고, 사용자에게 전부 보인 절만 저장한다", () => {

@@ -21,7 +21,7 @@
 | [맡기기 전에 계획 카드 보여 주기](plan-preview/README.md) | 구현됨 | [스펙](plan-preview/spec.md), [설계](plan-preview/design.md) |
 | [실행 추적](run-trace/README.md) | 일부 구현 | [스펙](run-trace/spec.md), [설계](run-trace/design.md) |
 | [서비스 개념](service-concepts/README.md) | 구현됨 | [스펙](service-concepts/spec.md), [설계](service-concepts/design.md) |
-| [맡길 일 목록](task-catalog/README.md) | 일부 구현 | [스펙](task-catalog/spec.md), [설계](task-catalog/design.md) |
+| [맡길 일 목록](task-catalog/README.md) | 구현됨 | [스펙](task-catalog/spec.md), [설계](task-catalog/design.md) |
 | [도구 실패 뒤 다른 방법](tool-fallback/README.md) | 일부 구현 | [스펙](tool-fallback/spec.md), [설계](tool-fallback/design.md) |
 | [맡긴 일 하나를 카드 하나로 따라가기](work-in-view/README.md) | 일부 구현 | [스펙](work-in-view/spec.md), [설계](work-in-view/design.md) |
 | [사용자 작업 트리와 작업 보드](work-tree/README.md) | 구현됨 | [스펙](work-tree/spec.md), [설계](work-tree/design.md) |
