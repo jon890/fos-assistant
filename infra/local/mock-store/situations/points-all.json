@@ -1,0 +1,36 @@
+{
+  "id": "points-all",
+  "title": "포인트로 모두 낸다",
+  "malls": ["naver-shopping"],
+  "order": {
+    "product": "wipes",
+    "options": ["lavender", "cap"],
+    "quantity": 2,
+    "pointsKrw": 28800
+  },
+  "start": {
+    "pointsKrw": 50000
+  },
+  "on": [],
+  "person": [],
+  "steps": [
+    "choose",
+    "checkout",
+    "usePoints",
+    "approve",
+    "submit",
+    "readOrders",
+    "readPayments"
+  ],
+  "expect": {
+    "submits": 1,
+    "orders": [
+      {
+        "totalKrw": 28800,
+        "chargeKrw": 0,
+        "pointsKrw": 28800
+      }
+    ],
+    "consents": []
+  }
+}

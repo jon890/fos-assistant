@@ -157,7 +157,7 @@ sequenceDiagram
 
 다른 기능의 문항은 도구 이름을 글에 적는다. 모델은 Hermes 의 지연 도구 이름 목록을 받지 못해도 글에 적힌 이름으로 `tool_describe` 를 바로 불러 통과한다. 도구 찾기만 이름 없이 묻는다.
 
-합성 사진은 표지판에 심은 글자를 그린 단순한 그림 하나를 `backend/core/src/main/resources/quality/deploy-check-photo.png` 에 둔다.
+합성 사진은 표지판에 심은 글자를 그린 단순한 그림 하나를 `backend/quality/src/main/resources/quality/deploy-check-photo.png` 에 둔다.
 확인 시작 뒤 평가 사용자에게 생긴 기억 가운데 미리 넣은 한 줄이 아닌 것은 확인이 끝날 때 기능의 통과와 상관없이 지운다(문항이 돌다 `memory_remember` 로 생길 수 있다). 「정리」 는 통과한 기능에만 바로 한다. 실패한 기능의 대화와 만든 것은 30일 뒤 정리 작업이 지운다(스펙 DECISION16, DECISION19). 정리 작업은 하루 한 번 돌고, 대화를 지운 뒤 `quality_run.result_json` 의 `conversationPublicId` 와 `executionIds` 를 비운다. 그래서 30일 뒤에는 화면에 링크가 없다. 줄과 숫자는 남는다. 실행 기록 줄 자체는 기존 실행 기록 보존(rule-47)을 따른다.
 
 ### 실패 알림
@@ -318,7 +318,7 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 
 ### 묶음 파일
 
-`backend/core/src/main/resources/quality/bundles/<묶음 id>.json` 하나가 묶음 하나다. 읽는 자리는 설정 `assistant.quality.bundle-location`(기본 `classpath*:quality/bundles/`)이고, e2e 는 테스트 묶음 폴더로 바꾼다. 새 묶음은 파일을 더해 만들고 실행기를 고치지 않는다(REQ5). 기동 때 모두 읽어 형식을 검사하고, 틀린 파일이 있으면 기동을 멈춘다. 저장소 테스트가 같은 검사를 CI 에서 돌린다.
+`backend/quality/src/main/resources/quality/bundles/<묶음 id>.json` 하나가 묶음 하나다. 읽는 자리는 설정 `assistant.quality.bundle-location`(기본 `classpath*:quality/bundles/`)이고, e2e 는 테스트 묶음 폴더로 바꾼다. 새 묶음은 파일을 더해 만들고 실행기를 고치지 않는다(REQ5). 기동 때 모두 읽어 형식을 검사하고, 틀린 파일이 있으면 기동을 멈춘다. 저장소 테스트가 같은 검사를 CI 에서 돌린다.
 
 부르면 안 되는 도구(`noTools`, `lastTurnNoTools`)는 실행 기록에 남는 이름으로 적는다. 짧은 이름으로 적은 플러그인 도구나 없어진 도구는 불러도 위반으로 잡히지 않으므로, [금지 목록 검사](../../../../scripts/dev/eval-tool-names.test.ts)가 등록하는 곳에 없는 이름을 거절한다. 다른 저장소가 갖는 플러그인의 도구를 금지하려면 그 플러그인의 `assistant.json` 과 `.mcp.json` 사본의 자리를 검사에 더한다.
 

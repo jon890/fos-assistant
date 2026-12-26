@@ -3,8 +3,6 @@ package com.bifos.assistant.shared.contract;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
-import com.bifos.assistant.quality.domain.type.EvalCause;
-import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import io.swagger.v3.oas.models.media.Schema;
 import java.util.Arrays;
 import java.util.List;
@@ -19,15 +17,12 @@ import org.junit.jupiter.params.provider.MethodSource;
 class AdminEnumContractTest {
 
     static Stream<Arguments> enums() {
-        return Stream.of(
-            Arguments.of("ToolDenialReason", ActionDenyReason.class),
-            Arguments.of("EvalCause", EvalCause.class),
-            Arguments.of("EvalItemStatus", EvalItemStatus.class));
+        return Stream.of(Arguments.of("ToolDenialReason", ActionDenyReason.class));
     }
 
 
     @ParameterizedTest(name = "{0} 스키마의 계약 값이 {1} 와 같다")
-    @DisplayName("관리자 계약의 enum 값이 Java enum 이름과 같다")
+    @DisplayName("도구를 거절한 까닭의 계약 값이 Java enum 이름과 같다")
     @MethodSource("enums")
     void schemaEnumMatchesJava(String schema, Class<? extends Enum<?>> type) {
         Schema<?> found = ReadOnlyContract.schemas().get(schema);
