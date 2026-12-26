@@ -23,6 +23,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -298,6 +300,49 @@ class HermesToolsetRequestTest {
         assertThatThrownBy(() -> client.writeApiServer("kid", List.of("terminal"), "u7"))
             .isInstanceOfSatisfying(
                 ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_UNAVAILABLE));
+    }
+
+
+    @Test
+    @DisplayName("listener 목록은 429 면 붐빔으로, 503 이거나 한도 안에 답이 없으면 닿지 못함으로 끝난다")
+    void listenerListSeparatesBusyFromUnreachable() {
+        status = 429;
+        assertListenerListFailsWith("/p/kid", ErrorCode.HERMES_BUSY);
+        status = 503;
+        assertListenerListFailsWith("/p/kid", ErrorCode.HERMES_UNAVAILABLE);
+
+        CountDownLatch asserted = new CountDownLatch(1);
+        server.createContext("/slow", exchange -> {
+            // 읽기 한도가 없으면 정상 목록을 받아 이 테스트가 실패한다.
+            awaitUpTo(asserted, Duration.ofSeconds(5));
+            byte[] body = "{\"data\":[{\"name\":\"web\",\"enabled\":true}]}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        try {
+            assertListenerListFailsWith("/slow", ErrorCode.HERMES_UNAVAILABLE);
+        } finally {
+            asserted.countDown();
+        }
+    }
+
+
+    private void assertListenerListFailsWith(String path, ErrorCode expected) {
+        assertThatThrownBy(() -> client.readEnabled(baseUrl() + path, "kid"))
+            .isInstanceOf(ApiException.class)
+            .extracting(ex -> ((ApiException)ex).code())
+            .isEqualTo(expected);
+    }
+
+
+    private static void awaitUpTo(CountDownLatch latch, Duration limit) {
+        try {
+            latch.await(limit.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
     }
 
 

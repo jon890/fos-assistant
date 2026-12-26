@@ -1,6 +1,12 @@
-import { expect, hermesBaseUrl, setSession } from "./fixtures.ts";
+import {
+  expect,
+  hermesBaseUrl,
+  setSession,
+  type FakeHermesControl,
+} from "./fixtures.ts";
 import { TEST_EMAIL } from "./settings.ts";
 import type {
+  Locator,
   Page,
   TestInfo,
 } from "../../node_modules/@playwright/test/index.js";
@@ -92,4 +98,27 @@ export async function exchange(page: Page, input: string, answers = 1) {
       .last()
       .getByRole("button", { name: "답 복사", exact: true }),
   ).toBeVisible({ timeout: 30_000 });
+}
+
+/** 기본 비서 이름을 화면을 열지 않고 정한다. 설정 화면에서 저장하는 흐름은 `saveName` 을 쓰는 agent-avatar-name.spec.ts 가 본다 */
+export async function nameAssistant(page: Page, code: string, name: string) {
+  const saved = await page.request.patch(`/api/agents/${code}/introduction`, {
+    data: { name, description: null, icon: null, color: null },
+  });
+  expect(saved.ok(), `이름을 정하지 못했다: ${saved.status()}`).toBeTruthy();
+}
+
+/** 대본의 멈춤에 닿기 전에 풀면 아무 일도 없으므로, `target` 이 `count` 개가 될 때까지 풀기를 되풀이한다 */
+export async function releaseUntil(
+  hermes: FakeHermesControl,
+  target: Locator,
+  count: number,
+) {
+  await expect
+    .poll(async () => {
+      if ((await target.count()) === count) return count;
+      await hermes.releaseLongActivity();
+      return target.count();
+    })
+    .toBe(count);
 }
