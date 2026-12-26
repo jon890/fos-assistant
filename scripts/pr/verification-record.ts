@@ -5,7 +5,7 @@
 //
 // ci.yml 의 quality 가 부른다. 다시 돌린 실행의 이벤트에는 옛 라벨과 본문이 남아 있어 지금 PR 을 조회한다.
 // 본문은 밖에서 온 글이다. 셸에 넘기지 않고, 로그에도 옮기지 않는다.
-// 글의 내용이 맞는지는 사람과 독립 verify 가 본다. 여기서는 자리만 있거나 아직 돌리지 않은 것만 거른다.
+// 글의 뜻은 해석하지 않는다. 통과 횟수나 「해당 없음」 의 까닭이 있는지만 보고, 내용이 맞는지는 사람과 독립 verify 가 본다.
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { githubApi } from "../ci/browser-ci.mjs";
@@ -42,90 +42,22 @@ export function sections(body: string): string[][] {
   return found;
 }
 
-// 앞으로 할 일이거나 아직 하지 않았다는 글이다.
-const PENDING =
-  /아직|남음|미실행|미정|예정|도는 중|진행 ?중|돌리는 중|돌리기 전|TODO|TBD|(?:돌리|실행하|확인하|검증하|끝나)지 (?:않|못)|(?:^|\s)하지 (?:않|못)|(?:머지|배포)(?:한|하고)? ?(?:뒤|전|후)/i;
-// 돌린 결과를 적은 글이다. 앞으로 할 일과 한 줄에 섞여 있으면 결과를 앞세운다.
-const RESULT =
-  /(?<!\d)[1-9]\d*\s*\/\s*[1-9]\d*(?!\d)|(?:(?:통과|성공|실패|확인)했|돌렸)(?!는지|을)|^(?:통과|성공|실패)$/;
-// 돌린 횟수와 통과 횟수를 두 칸에 나눠 적은 표의 칸이다.
-const COUNT = /^\d+\s*(?:번|회)?$/;
-// 0/3 은 아직 돌리지 않은 칸에 미리 적어 두는 꼴이라 빈 칸으로 본다.
-const EMPTY = /^(?:[-–—.…?]*|0\s*\/\s*\d+|없음|\(.*\)|\[.*\]|<.*>)$/;
-
-const letters = (text: string) => (text.match(/[\p{L}\p{N}]/gu) ?? []).length;
-
-/** 목록 표시와 강조를 뗀 한 줄. */
-const bare = (line: string) =>
-  line
-    .replace(/^\s*(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s+)?(?:\[[ xX]\]\s*)?/, "")
-    .replace(/[*_`]/g, "")
-    .trim();
-
-// cells 는 표의 줄일 때만 있다.
-type Entry = { text: string; cells: string[] };
-/** 표의 머리와 구분선, 제목, 작성 표시를 뺀 글. */
-function entries(lines: string[]): Entry[] {
-  const separator = /^\s*\|?(?:\s*:?-+:?\s*\|)+(?:\s*:?-+:?\s*)?$/;
-  return lines.flatMap((line, at) => {
-    if (
-      !line.trim() ||
-      separator.test(line) ||
-      separator.test(lines[at + 1] ?? "") ||
-      /^\s*(?:#{1,6}\s|(?:-{3,}|\*{3,}|_{3,})\s*$)/.test(line) ||
-      /Generated (?:with|by) \[Claude Code\]/.test(line)
-    )
-      return [];
-    const cells = /^\s*\|/.test(line)
-      ? line
-          .trim()
-          .replace(/^\||\|$/g, "")
-          .split("|")
-          .map(bare)
-      : [];
-    return [{ text: cells.length > 0 ? cells.join(" ") : bare(line), cells }];
-  });
-}
+// `3/3` 처럼 적은 통과 횟수다. 0/3 은 통과한 적이 없고, 2026/12/25 같은 날짜는 횟수가 아니다.
+const PASS_COUNT = /(?<![\d/])[1-9]\d*\s*\/\s*[1-9]\d*(?![\d/])/;
+const EXEMPT = /해당\s*없(?:음|다|습니다)/;
+// 절이 본문의 끝이면 작성 표시가 절 안에 들어온다. 까닭으로 세지 않는다.
+const ATTRIBUTION = /^.*Generated (?:with|by) \[Claude Code\].*$/gm;
 
 function judgeSection(lines: string[]): Verdict {
-  const all = entries(lines);
-  const text = all.map((entry) => entry.text).join(" ");
-  const exempt = /^해당\s*(?:없음|없다|없습니다)/.exec(text);
-  if (exempt) {
-    // `해당 없음 (까닭)` 처럼 자리만 남긴 틀은 까닭으로 보지 않는다.
-    const why = text
-      .slice(exempt[0].length)
-      .replace(/까닭|이유|작성|적는다|적기/g, "");
-    return letters(why) >= 5
-      ? { pass: true, reason: "해당 없음과 그 까닭이 있다" }
-      : { pass: false, reason: "「해당 없음」 의 까닭이 없다" };
-  }
-  const isPending = ({ text, cells }: Entry) =>
-    cells.length === 0
-      ? PENDING.test(text)
-      : // 표에서는 짧은 칸만 상태로 읽는다. 긴 칸은 돌린 상황의 설명이다.
-        cells.some((cell) => letters(cell) <= 12 && PENDING.test(cell));
-  const hasResult = (entry: Entry) => {
-    if ([entry.text, ...entry.cells].some((part) => RESULT.test(part)))
-      return true;
-    const counts = entry.cells.slice(1).filter((cell) => COUNT.test(cell));
-    return (
-      counts.length >= 2 && parseInt(counts[0], 10) > 0 && !isPending(entry)
-    );
-  };
-  const filled = all.filter((entry) => {
-    if (hasResult(entry)) return true;
-    if (isPending(entry)) return false;
-    // 결과 칸을 비워 둔 표의 줄은 돌릴 칸의 이름만 적은 것이다.
-    if (entry.cells.slice(1).some((cell) => EMPTY.test(cell))) return false;
-    return !EMPTY.test(entry.text) && letters(entry.text) > 0;
-  });
-  if (filled.length === 0)
-    return { pass: false, reason: "비었거나 아직 돌리지 않은 칸만 있다" };
-  // 「아직 돌리지 않음」 아래에 돌릴 칸만 늘어놓은 글이다.
-  if (all.some(isPending) && !filled.some(hasResult))
-    return { pass: false, reason: "돌릴 칸만 있고 돌린 결과가 없다" };
-  return { pass: true, reason: "돌린 기록이 있다" };
+  const text = lines.join("\n").replace(ATTRIBUTION, "");
+  if (PASS_COUNT.test(text)) return { pass: true, reason: "통과 횟수가 있다" };
+  if (!EXEMPT.test(text))
+    return { pass: false, reason: "통과 횟수도 「해당 없음」 도 없다" };
+  // `해당 없음 (까닭)` 처럼 자리만 남긴 글은 다섯 글자가 안 된다.
+  const why = text.replace(EXEMPT, "").match(/[\p{L}\p{N}]/gu) ?? [];
+  return why.length >= 5
+    ? { pass: true, reason: "해당 없음과 그 까닭이 있다" }
+    : { pass: false, reason: "「해당 없음」 의 까닭이 없다" };
 }
 
 export function judge({ body, draft, labels }: Pull): Verdict {
@@ -157,7 +89,7 @@ async function main(): Promise<void> {
     return;
   }
   console.log(
-    `::error title=${SECTION}::${reason}. 결제나 보안을 바꾸는 PR 은 본문의 「${SECTION}」 절에 돌린 칸, 쓴 모델, 반복 횟수와 통과 횟수를 적는다. 화면이나 모델이 걸리지 않으면 「해당 없음」 과 까닭을 적는다. 본문을 고치면 다시 검사한다.`,
+    `::error title=${SECTION}::${reason}. 본문의 「${SECTION}」 절에 통과 횟수나 「해당 없음」 과 까닭을 적는다. 예: 「결제 승인 3/3 통과」 또는 「해당 없음. 로그 문구만 바꿨다」. 본문을 고치면 다시 검사한다.`,
   );
   process.exitCode = 1;
 }
