@@ -202,16 +202,15 @@ public interface ConnectorBindingRepository extends JpaRepository<ConnectorBindi
     List<ConnectorBinding> lockByConnectionId(@Param("connectionId") Long connectionId);
 
 
-    /** 바인딩 줄을 잠그고 사건 감지 상태만 다시 읽는다. 엔티티의 칸은 고치기에서 빠져 있어 DB 의 값을 직접 읽는다. */
-    @Query(value = "SELECT event_watch_state FROM agent_connector_binding WHERE id = :id AND event_watch_enabled = TRUE FOR UPDATE",
-        nativeQuery = true)
+    /** 바인딩 줄을 잠그고 사건 감지 상태만 다시 읽는다. 먼저 읽어 둔 엔티티는 잠가도 옛 값이라 칸을 고른다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select b.eventWatchState from ConnectorBinding b where b.id = :id and b.eventWatchEnabled = true")
     Optional<String> lockEventWatchState(@Param("id") Long id);
 
 
     /** 사건 감지 상태만 덮어쓴다. 켜져 있는 줄만 바꾸고 {@code updated_at} 은 바꾸지 않는다. 바꾼 줄 수를 돌려준다. */
     @Modifying
-    @Query(value = "UPDATE agent_connector_binding SET event_watch_state = :state WHERE id = :id AND event_watch_enabled = TRUE",
-        nativeQuery = true)
+    @Query("update ConnectorBinding b set b.eventWatchState = :state where b.id = :id and b.eventWatchEnabled = true")
     int writeEventWatchState(@Param("id") Long id, @Param("state") String state);
 
 
@@ -229,8 +228,7 @@ public interface ConnectorBindingRepository extends JpaRepository<ConnectorBindi
 
     /** 사건 감지를 켜거나 끈다. 끌 때는 상태도 비운다. {@code updated_at} 은 바꾸지 않는다. 바꾼 줄 수를 돌려준다. */
     @Modifying
-    @Query(value = "UPDATE agent_connector_binding SET event_watch_enabled = :enabled, event_watch_state = :state WHERE id = :id",
-        nativeQuery = true)
+    @Query("update ConnectorBinding b set b.eventWatchEnabled = :enabled, b.eventWatchState = :state where b.id = :id")
     int switchEventWatch(@Param("id") Long id, @Param("enabled") boolean enabled, @Param("state") String state);
 
 
