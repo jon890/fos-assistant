@@ -4,6 +4,10 @@ import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
+import com.bifos.assistant.chat.modelchoice.application.dto.OfferedTiers;
+import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -11,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -70,10 +75,14 @@ class DelegationTargetsInstructions {
     /** 상한에 걸려 잘렸을 때 구역 끝에 붙인다. */
     static final String TRUNCATED = "목록에 없는 에이전트는 agent_list 로 본다.";
 
+    /** 고를 수 있는 단계가 있을 때만 넣는다. 고르는 기준은 맡기는 도구의 설명({@code agent_delegate_choice.md})이 갖는다. */
+    static final String TIERS = "맡길 때 model_tier 로 고를 수 있는 모델 단계는 낮은 것부터 %s 다. 지금 나는 %s 단계로 돈다.";
+
     private static final String SEPARATOR = "\n\n";
 
     private final AgentService agents;
     private final AgentCapabilitiesReader capabilitiesReader;
+    private final DelegatedModelTiers delegatedTiers;
 
 
     /**
@@ -81,15 +90,21 @@ class DelegationTargetsInstructions {
      *
      * <p>더한 구역도 실행 기록의 문맥 길이에 든다. 공통 지침처럼 이 turn 의 모델이 받는 지시문이기 때문이다.
      */
-    AssembledContext appendTo(AssembledContext context, CurrentUser user, Long agentId) {
-        return appendTo(context, user, agentId, null);
+    AssembledContext appendTo(AssembledContext context, CurrentUser user, Conversation conversation, Agent agent, TurnIntent intent) {
+        return appendTo(context, user, agent.id(), null, () -> offeredTiers(user, conversation, agent, intent));
     }
 
 
-    AssembledContext appendTo(AssembledContext context, CurrentUser user, Long agentId, List<String> codes) {
+    /** 맡길 곳을 {@code codes} 로 좁힌다. 아침 브리핑이 쓴다. */
+    AssembledContext appendTo(AssembledContext context, CurrentUser user, Conversation conversation, Agent agent, TurnIntent intent, List<String> codes) {
+        return appendTo(context, user, agent.id(), codes, () -> offeredTiers(user, conversation, agent, intent));
+    }
+
+
+    private AssembledContext appendTo(AssembledContext context, CurrentUser user, Long agentId, List<String> codes, Supplier<OfferedTiers> tiers) {
         String section;
         try {
-            section = section(user, agentId, codes);
+            section = section(user, agentId, codes, tiers);
         } catch (RuntimeException ex) {
             log.warn("delegation targets skipped agentId={} reason={}", agentId, ex.getClass().getSimpleName());
             return context;
@@ -103,13 +118,24 @@ class DelegationTargetsInstructions {
     }
 
 
-    /** 맡길 곳이 없으면 null 이다. 플러그인이 없어진 에이전트는 맡겨도 할 수 있는 일이 없으므로 뺀다. */
-    String section(CurrentUser user, Long agentId) {
-        return section(user, agentId, null);
+    /** 이 turn 이 맡길 때 고를 수 있는 단계다. 읽지 못하면 비운다. 단계 없이도 맡길 수 있어 맡길 곳은 그대로 넣는다. */
+    private OfferedTiers offeredTiers(CurrentUser user, Conversation conversation, Agent agent, TurnIntent intent) {
+        try {
+            return delegatedTiers.offeredIn(user, conversation, agent, TurnIntent.followsConversationModel(intent), TurnIntent.tierOf(intent));
+        } catch (RuntimeException ex) {
+            log.warn("delegated model tiers skipped agentId={} reason={}", agent.id(), ex.getClass().getSimpleName());
+            return new OfferedTiers(null, List.of());
+        }
     }
 
 
-    String section(CurrentUser user, Long agentId, List<String> codes) {
+    /**
+     * 맡길 곳이 없으면 null 이다. 플러그인이 없어진 에이전트는 맡겨도 할 수 있는 일이 없으므로 뺀다.
+     *
+     * @param codes 맡길 곳을 좁힐 에이전트 코드. 좁히지 않으면 null 이다
+     * @param tiers 맡길 때 고를 수 있는 모델 단계. 맡길 곳이 있을 때만 읽는다
+     */
+    String section(CurrentUser user, Long agentId, List<String> codes, Supplier<OfferedTiers> tiers) {
         List<Agent> readable = agents.readableBy(user).stream()
             .filter(agent -> !Objects.equals(agent.id(), agentId))
             .filter(agent -> codes == null || codes.contains(agent.code()))
@@ -132,6 +158,10 @@ class DelegationTargetsInstructions {
         }
         if (others.stream().anyMatch(agent -> !capabilities.getOrDefault(agent.id(), AgentCapabilities.NONE).preparingConnectors().isEmpty())) {
             text.append(PREPARING_MEANING).append('\n');
+        }
+        OfferedTiers offered = tiers.get();
+        if (!offered.isEmpty()) {
+            text.append(TIERS.formatted(offered.describe(), offered.own())).append('\n');
         }
         for (Agent agent : others) {
             text.append('\n').append(line(agent, capabilities.getOrDefault(agent.id(), AgentCapabilities.NONE)));
