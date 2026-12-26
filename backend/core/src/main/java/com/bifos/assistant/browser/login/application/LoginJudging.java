@@ -1176,7 +1176,7 @@ public class LoginJudging {
     }
 
 
-    /** 유지 질문의 유지 단추는 동의 낱말과 등록 도메인을 보는 유지 길로 누른다. 눌렀으면 누르기 차례를 올린다. */
+    /** 유지 질문의 유지 단추는 등록 도메인을 다시 보는 유지 길로 누른다. 눌렀으면 누르기 차례를 올린다. */
     private boolean pressKeepAsk(LoginEntry entry, LoginTab tab, JudgeSlot.Result result) {
         boolean pressed = press(entry, tab.tab(), result, true) == KeepPress.PRESSED;
         if (pressed) {
