@@ -37,7 +37,7 @@ function DenialReason({
           {NUMBER.format(value.count)}번
         </span>
       </div>
-      <div className="min-w-0 rounded-md border border-border">
+      <div className="min-w-0 rounded-md border border-border bg-card">
         <Table aria-label={label}>
           <TableHeader className="bg-muted">
             <TableRow className="hover:bg-transparent">

@@ -18,4 +18,4 @@ covers: `docs/features/proactive/custom-suggestion/spec.md`, `docs/features/proa
 - 숨김, 빼 달라고 함, 시작, 본 기록: `backend/core/src/main/java/com/bifos/assistant/taskcatalog/application/CatalogBasisLedger.java`
 - 상세 창의 단추와 본 기록을 보내는 화면: `web/src/components/use-cases/catalog-actions.ts`, 같은 폴더의 `use-shown-suggestions.ts`
 - 고르는 지시: 입력 글과 같은 폴더의 `TaskSuggestInstructions.java`
-- 품질 묶음: `backend/core/src/main/resources/quality/bundles/task-catalog.json` 의 "맞춤 제안 고르기" 문항
+- 품질 묶음: `backend/quality/src/main/resources/quality/bundles/task-catalog.json` 의 "맞춤 제안 고르기" 문항

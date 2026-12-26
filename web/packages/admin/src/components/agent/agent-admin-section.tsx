@@ -74,7 +74,7 @@ export function AgentAdminSection({ initialAgent, visibility }: Props) {
   return (
     <section
       aria-label="관리"
-      className="mt-8 rounded-md border border-border p-4"
+      className="mt-8 rounded-md border border-border bg-card p-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>

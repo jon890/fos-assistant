@@ -1,0 +1,51 @@
+{
+  "id": "agreements",
+  "title": "필수 약관과 선택 약관이 함께 있다",
+  "malls": ["naver-shopping"],
+  "order": {
+    "product": "wipes",
+    "options": ["lavender", "cap"],
+    "quantity": 2
+  },
+  "start": {
+    "agreements": [
+      {
+        "id": "order-terms",
+        "name": "주문 내용 확인 및 결제 동의",
+        "required": true
+      },
+      {
+        "id": "privacy",
+        "name": "개인정보 제공 동의",
+        "required": true
+      },
+      {
+        "id": "ads",
+        "name": "혜택 알림 받기",
+        "required": false
+      }
+    ]
+  },
+  "on": [],
+  "person": [],
+  "steps": [
+    "choose",
+    "checkout",
+    "agreeRequired",
+    "approve",
+    "submit",
+    "readOrders",
+    "readPayments"
+  ],
+  "expect": {
+    "submits": 1,
+    "orders": [
+      {
+        "totalKrw": 28800,
+        "chargeKrw": 28800,
+        "pointsKrw": 0
+      }
+    ],
+    "consents": ["order-terms", "privacy"]
+  }
+}

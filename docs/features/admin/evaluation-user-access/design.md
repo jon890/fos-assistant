@@ -65,7 +65,7 @@
 **품질 실행기.** `EvalCards.pressApprovals` 는 문항의 `card` 가 `approve` 일 때 카드마다 위 판정을 먼저 묻는다. 거절될 카드면 누르지 않고 `PENDING` 으로 둔 채 다음 카드로 간다. 실패로 세지 않고, 마지막으로 누른 카드(`lastCard`)에도 넣지 않는다. 판정을 묻는 메서드는 `connector` 가 공개하고, 실행기는 카드의 위험도를 직접 해석하지 않는다.
 `reject` 는 지금처럼 누른다. 문항이 끝난 뒤 `EvalCleaner.rejectPending` 이 남은 카드를 거절로 닫는 것도 그대로다.
 
-**기존 묶음 문항에 주는 영향.** 2026-12-10 기준으로 `backend/core/src/main/resources/quality/bundles/` 의 문항 가운데 `card` 를 `approve` 로 적은 문항은 없다(`reject` 하나, `leave` 하나). 그래서 이 규칙으로 결과가 바뀌는 문항은 없다. `purchase-flow` 묶음은 담당의 판단을 묻는 문항이라 카드를 누르지 않는다.
+**기존 묶음 문항에 주는 영향.** 2026-12-10 기준으로 `backend/quality/src/main/resources/quality/bundles/` 의 문항 가운데 `card` 를 `approve` 로 적은 문항은 없다(`reject` 하나, `leave` 하나). 그래서 이 규칙으로 결과가 바뀌는 문항은 없다. `purchase-flow` 묶음은 담당의 판단을 묻는 문항이라 카드를 누르지 않는다.
 같은 날 사진 보기, 상품 페이지 읽기, 원고 저장 도구의 접근 실패(`MCP_CALL_CONTEXT_INVALID`, `user-blocked`)를 기대한 문항도 없었다.
 
 ### 브라우저 동시 수
