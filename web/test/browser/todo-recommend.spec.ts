@@ -980,9 +980,11 @@ test("근거가 있는 제안은 상세 창 제목 아래에 근거를 보이고
       })
       .toEqual({ oneLine: true, inside: true });
     if (testInfo.project.name === "mobile")
-      expect(
-        await line.evaluate((item) => item.scrollWidth > item.clientWidth),
-      ).toBe(true);
+      await expect
+        .poll(() =>
+          line.evaluate((item) => item.scrollWidth > item.clientWidth),
+        )
+        .toBe(true);
   };
 
   await test.step("시작하면 머리, 근거, 목표 글, 단계의 말풍선이고 대화를 다시 읽어도 같다", async () => {
