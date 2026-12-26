@@ -10,7 +10,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * 넣은 본인 정보를 화면 글에서 찾아 가린다. 사이트가 공백, 구분 기호, 년월일을 끼워 다르게 적은 것도 같은 값으로 본다(010 1234 5678, 1990년 1월 1일, 90.01.01).
+ * 넣은 본인 정보를 화면 글에서 찾아 가린다. 사이트가 공백, 폭 없는 문자, 구분 기호, 년월일(한자 포함)을 끼워 다르게 적은 것도 같은 값으로 본다(010 1234 5678, 1990년 1월 1일, 90.01.01).
  * 앱과 통신사 이름, 한 자리 숫자는 화면의 다른 글까지 가리므로 뺀다. 값이 드러나지 않게 {@code toString} 은 내용을 담지 않는다.
  */
 final class HeldIdentity {
@@ -23,8 +23,8 @@ final class HeldIdentity {
     private static final int CUT = 78;
     private static final int MIN_DIGITS = 3;
     private static final String BIRTH = "birth";
-    private static final String MARK = "[\\s\\p{Z}\\p{P}\\p{S}]";
-    private static final String DATE_MARK = "[\\s\\p{Z}\\p{P}\\p{S}년월일]";
+    private static final String MARK = "[\\s\\p{Z}\\p{Cf}\\p{P}\\p{S}]";
+    private static final String DATE_MARK = "[\\s\\p{Z}\\p{Cf}\\p{P}\\p{S}년월일생年月日]";
     private static final String GAP = MARK + "{0,3}";
     private static final String DATE_GAP = DATE_MARK + "{0,4}";
     private static final String DATE_SPLIT = DATE_MARK + "{1,4}";
