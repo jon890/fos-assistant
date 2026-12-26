@@ -65,6 +65,7 @@ export function HandoffCard({
       <ChatCardFrame
         label="화면 넘기기"
         testId="handoff-card"
+        handoffId={handoff.handoffId}
         title={handoffTitle(handoff, title)}
         status={handoffSiteName(handoff) ?? "브라우저 화면"}
         actions={

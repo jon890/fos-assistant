@@ -9,6 +9,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  SUGGESTION_HEAD,
   USE_CASE_CATEGORIES,
   USE_CASE_ICONS,
 } from "../../web/src/lib/use-cases.ts";
@@ -17,6 +18,9 @@ const ROOT = join(import.meta.dirname, "../..");
 const GENERAL = "backend/core/src/main/resources/use-cases/general.json";
 const SERVER_CATEGORIES =
   "backend/core/src/main/java/com/bifos/assistant/usecase/domain/UseCaseCategories.java";
+
+const SERVER_SUGGESTION =
+  "backend/core/src/main/java/com/bifos/assistant/chat/conversation/domain/SuggestionStartText.java";
 
 type Declared = {
   id: string;
@@ -102,4 +106,11 @@ test("서버의 범주 이름이 화면 범주 표의 이름과 같은 순서로
     server,
     USE_CASE_CATEGORIES.map((category) => category.label),
   );
+});
+
+test("비서의 제안으로 시작한 글의 머리가 서버와 화면에서 같다", () => {
+  const source = readFileSync(join(ROOT, SERVER_SUGGESTION), "utf8");
+  const head = source.match(/String HEAD = "([^"]+)"/);
+  assert.ok(head, `${SERVER_SUGGESTION} 에서 HEAD 를 찾지 못했다`);
+  assert.equal(head[1], SUGGESTION_HEAD);
 });

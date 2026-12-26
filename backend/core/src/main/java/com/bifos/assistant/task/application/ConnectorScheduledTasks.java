@@ -228,7 +228,10 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
         }
         Instant now = clock.instant();
         // 사람의 지움과 고침은 작업 줄만 잠그므로, 다시 켤 줄도 작업 줄 잠금으로 읽어야 그 변경을 오래된 값으로 덮어쓰지 않는다.
-        Optional<Task> existing = tasks.findByConnectorTaskForUpdate(userId, connectorId, declared.id());
+        // 줄이 있을 때만 잠근다. 없는 줄을 잠그면 MySQL 이 빈 자리를 잠가, 첫 작업을 만드는 다른 사용자와 교착한다.
+        Optional<Task> existing = tasks.existsByConnectorTask(userId, connectorId, declared.id())
+            ? tasks.findByConnectorTaskForUpdate(userId, connectorId, declared.id())
+            : Optional.empty();
         if (existing.isPresent()) {
             if (resume) {
                 Task task = existing.get();
