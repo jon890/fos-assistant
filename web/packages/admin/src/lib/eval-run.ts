@@ -90,16 +90,23 @@ export function turnElapsed(turn: TurnTrace): string {
   return turn.state === "RUNNING" ? "아직 도는 중" : "시간 모름";
 }
 
-/** 통과하지 못한 문항이 어느 차례에서 무엇을 하다 멈췄는지다. 막히지 않은 문항이면 null 이다. */
+/**
+ * 통과하지 못한 문항이 어느 차례에서 무엇을 하다 멈췄는지다. 막히지 않은 문항이면 null 이다.
+ *
+ * <p>채점 모델이 답하지 못했거나 판정하다 서버가 다시 뜬 문항도 판정에서 멈춘 것으로 남는다. 그때는 비서의 답이 틀렸다고
+ * 적지 않는다.
+ */
 export function stopText(
-  item: Pick<EvalItem, "status" | "turns">,
+  item: Pick<EvalItem, "status" | "cause" | "turns">,
 ): string | null {
   if (item.status !== "FAILED" && item.status !== "TIMED_OUT") return null;
   const stopped = item.turns.find((turn) => turn.state === "STOPPED");
   if (stopped === undefined) return "멈춘 차례 기록 없음";
-  return stopped.step === "JUDGE"
+  if (stopped.step !== "JUDGE")
+    return `${stopped.index}번째 차례에서 ${STEPS[stopped.step].stopped}`;
+  return item.cause === "ANSWER"
     ? STEPS.JUDGE.stopped
-    : `${stopped.index}번째 차례에서 ${STEPS[stopped.step].stopped}`;
+    : "모든 차례를 마쳤지만 답을 판정하지 못했어요";
 }
 
 /** 도는 문항의 지금 차례와 하는 일이다. */

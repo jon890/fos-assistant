@@ -293,8 +293,8 @@ function useEvalOverview(days: number, version: number) {
     let cancelled = false;
     void readJson<EvalOverview>(fetchEvalOverview(days)).then((next) => {
       if (cancelled) return;
-      if (next === null) setFailed(true);
-      else setOverview(next);
+      setFailed(next === null);
+      if (next !== null) setOverview(next);
     });
     return () => {
       cancelled = true;

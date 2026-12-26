@@ -487,6 +487,27 @@ class ArchitectureRulesTest {
 
 
     @Test
+    @DisplayName("저장소와 그 구현이 infra.repository 밖에 새로 생기지 않는다")
+    void repositoriesInInfraRepository() {
+        FreezingArchRule.freeze(ArchitectureRules.REPOSITORIES_IN_INFRA_REPOSITORY).check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("쿼리 결과를 받는 infra 의 타입이 infra.projection 밖에 새로 생기지 않는다")
+    void projectionsInInfraProjection() {
+        FreezingArchRule.freeze(ArchitectureRules.PROJECTIONS_IN_INFRA_PROJECTION).check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("infra 의 패키지가 상한을 새로 넘거나 넘은 곳에 클래스가 늘지 않는다")
+    void infraPackageSize() {
+        FreezingArchRule.freeze(ArchitectureRules.INFRA_PACKAGE_SIZE).check(mainClasses);
+    }
+
+
+    @Test
     @DisplayName("하위 기능이 위 하위 기능을 새로 쓰지 않는다")
     void subFeaturesFollowOrder() {
         FreezingArchRule.freeze(ArchitectureRules.SUB_FEATURES_FOLLOW_ORDER).check(mainClasses);
