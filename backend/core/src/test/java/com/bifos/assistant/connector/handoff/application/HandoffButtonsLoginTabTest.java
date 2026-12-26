@@ -90,6 +90,7 @@ class HandoffButtonsLoginTabTest {
         when(action.toolName()).thenReturn(ControlPlaneActions.BROWSER_LOGIN);
         when(action.hermesTool()).thenReturn(ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN));
         when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", AT));
+        when(action.loginActivityAt()).thenReturn(AT);
         when(repository.findByPublicId(id)).thenReturn(Optional.of(action));
         when(tabs.gone(browser(7L), "TAB1", AT)).thenReturn(true);
         when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.UNCONFIRMED);
@@ -264,6 +265,57 @@ class HandoffButtonsLoginTabTest {
         verify(handoffs).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.MOVED_ON));
         verify(continuation, never()).resume(any());
         verify(conversations, never()).post(anyLong(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("대화에 글을 쓴 뒤 로그인 카드를 다시 다뤘으면, 로그인이 끝난 뒤 비서가 하던 일을 이어 간다")
+    void handledCardAfterMessageContinues() {
+        ConnectorAction card = repository.findByPublicId(goneLoginCard()).orElseThrow();
+        messageSentAt(AT.plusSeconds(10));
+        when(card.loginActivityAt()).thenReturn(AT.plusSeconds(30));
+        when(continuation.resumeWhenIdle(any(), any())).thenReturn(true);
+
+        assertThat(buttons.closeConfirmed(OWNER, card).result()).isEqualTo(HandoffCloseResult.RESUMED);
+
+        verify(continuation).resumeWhenIdle(any(), any());
+        verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.MOVED_ON));
+    }
+
+
+    @ParameterizedTest(name = "카드를 띄운 뒤 {0}초에 카드를 다룸")
+    @CsvSource({"0", "5"})
+    @DisplayName("대화에 글을 쓴 뒤 로그인 카드를 다시 다루지 않았으면, 로그인이 끝나도 비서를 깨우지 않는다")
+    void untouchedCardAfterMessageStaysMovedOn(long handledAfter) {
+        ConnectorAction card = repository.findByPublicId(goneLoginCard()).orElseThrow();
+        messageSentAt(AT.plusSeconds(10));
+        when(card.loginActivityAt()).thenReturn(AT.plusSeconds(handledAfter));
+
+        assertThat(buttons.closeConfirmed(OWNER, card).result()).isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
+
+        verify(handoffs).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.MOVED_ON));
+        verify(continuation, never()).resumeWhenIdle(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("대화에 글을 쓴 뒤 화면 위 띠의 「다 했어요」 로 로그인 카드를 마치면 비서가 하던 일을 이어 간다")
+    void bandFinishAfterMessageContinues() {
+        ConnectorAction card = repository.findByPublicId(goneLoginCard()).orElseThrow();
+        messageSentAt(AT.plusSeconds(10));
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
+        when(continuation.resumeWhenIdle(any(), any())).thenReturn(true);
+
+        assertThat(buttons.finishFromBand(OWNER, card).result()).isEqualTo(HandoffCloseResult.RESUMED);
+
+        verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.MOVED_ON));
+    }
+
+
+    /** 주인이 그 시각에 대화에 글을 하나 보냈다. */
+    private void messageSentAt(Instant sent) {
+        when(messages.existsByConversationIdAndRoleAndSenderUserIdAndCreatedAtAfter(eq(40L), eq(MessageRole.USER), eq(7L), any()))
+            .thenAnswer(call -> sent.isAfter(call.getArgument(3)));
     }
 
 
