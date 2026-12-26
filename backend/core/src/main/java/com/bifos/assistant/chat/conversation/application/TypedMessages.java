@@ -80,17 +80,6 @@ public class TypedMessages {
     }
 
 
-    /**
-     * 그 시각 뒤에 사용자가 그 대화에 직접 쓴 글이 있는가. 예약 작업의 지시나 카드 단추처럼 서버가 대신 남긴 글은 세지 않는다.
-     *
-     * @param except 세지 않을 메시지 번호. 지금 답하려는 글이 이미 저장돼 있을 때 준다
-     */
-    public boolean writtenAfter(Long userId, Long conversationId, Instant after, Set<Long> except) {
-        return since(userId, conversationId, after).stream()
-            .anyMatch(message -> message.createdAt().isAfter(after) && !except.contains(message.id()));
-    }
-
-
     /** 번호들 가운데 요청자의 것이고 지우지 않은 대화다. */
     private Set<Long> own(Long userId, Set<Long> conversationIds) {
         return conversations.findAllById(conversationIds).stream()

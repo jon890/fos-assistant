@@ -1,11 +1,16 @@
 package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
+import com.bifos.assistant.chat.nextturn.application.SkillDelegationQuestions;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
@@ -66,6 +71,9 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
 
     @Autowired
     TurnCancellation turns;
+
+    @Autowired
+    SkillDelegationQuestions delegationQuestions;
 
     @Autowired
     DeployIntake intake;
@@ -197,6 +205,7 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
         chat.send(dad, origin.conversationId(), "오늘 날씨 알려 줘", CHIEF);
 
         assertThat(stub().received().getLast().input()).contains("# 연결 준비를 기다리던 일", "검사용 메모: 아직 준비 중이라 쓸 수 없다", "오늘 날씨 알려 줘");
+        assertThat(outcomeOf(card)).as("안내받은 답이 끝나면 바로 끝난다").isEqualTo("MOVED_ON");
         change(binding, found -> found.ready(Instant.now()));
         continuations.checkAll();
         idle();
@@ -205,6 +214,45 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
 
         chat.send(dad, origin.conversationId(), "내일은?", CHIEF);
         assertThat(stub().received().getLast().input()).as("한 번 알린 일은 다시 알리지 않는다").doesNotContain("# 연결 준비를 기다리던 일");
+    }
+
+
+    @Test
+    @DisplayName("다른 글의 답이 실패하면 기다림이 남고, 그 글을 다시 시도한 답이 기다리던 일을 안내받은 뒤에 끝난다")
+    void failedAnswerKeepsWaitingUntilRetryIsTold() throws Exception {
+        AgentExecution origin = originTurn();
+        preparingPlugin();
+        UUID card = finishedCard(origin);
+        stub().willFail(new ApiException(ErrorCode.HERMES_RUN_FAILED, "down"));
+        assertThatThrownBy(() -> chat.send(dad, origin.conversationId(), "오늘 날씨 알려 줘", CHIEF)).isInstanceOf(ApiException.class);
+        continuations.checkAll();
+        assertThat(outcomeOf(card)).as("알리지 못했다").isEqualTo("AWAITING_READY");
+
+        answerByMarks();
+        chat.retryQuestion(dad, origin.conversationId(), event -> {
+        });
+
+        assertThat(stub().received().getLast().input()).contains("# 연결 준비를 기다리던 일", "오늘 날씨 알려 줘");
+        assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
+    }
+
+
+    @Test
+    @DisplayName("기다리는 동안 전문 에이전트에게 스킬을 직접 맡겨 비서가 안내받지 못했으면, 준비가 끝난 뒤 그대로 이어 간다")
+    void directDelegationDoesNotEndWaiting() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        delegationQuestions.ask(dad, origin.conversationId(), "/news 오늘 뉴스 정리", TextSource.PERSON);
+
+        continuations.checkAll();
+        assertThat(outcomeOf(card)).isEqualTo("AWAITING_READY");
+        change(binding, found -> found.ready(Instant.now()));
+        continuations.checkAll();
+        idle();
+
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+        assertThat(resumed()).hasSize(1);
     }
 
 

@@ -15,9 +15,6 @@ import com.bifos.assistant.connector.site.application.ConnectedPlugins;
 import com.bifos.assistant.connector.handoff.application.HandoffSiteNames;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
-import com.bifos.assistant.chat.conversation.application.TypedMessages;
-import com.bifos.assistant.chat.turn.application.TurnCancellation;
-import com.bifos.assistant.chat.turn.application.dto.TurnMark;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -40,7 +37,6 @@ import java.time.Instant;
 import java.util.List;
 import java.time.Clock;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -59,12 +55,11 @@ class ReadyContinuationsTest {
     private final ConnectedPlugins plugins = mock(ConnectedPlugins.class);
     private final HandoffLoginContinuation continuation = mock(HandoffLoginContinuation.class);
     private final SubtaskExecutionRepository subtasks = mock(SubtaskExecutionRepository.class);
-    private final TypedMessages typed = mock(TypedMessages.class);
-    private final TurnCancellation turns = mock(TurnCancellation.class);
+    private final ContinuedRuns runs = mock(ContinuedRuns.class);
     private final Clock clock = mock(Clock.class);
     private final ConversationNotices notices = mock(ConversationNotices.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
-    private final ReadyContinuations continuations = new ReadyContinuations(rows, handoffs, plugins, mock(HandoffSiteNames.class), mock(ContinuedRuns.class), continuation, subtasks, typed, turns,
+    private final ReadyContinuations continuations = new ReadyContinuations(rows, handoffs, plugins, mock(HandoffSiteNames.class), runs, continuation, subtasks,
         notices, users, mock(BackgroundTasks.class), clock);
 
 
@@ -75,7 +70,6 @@ class ReadyContinuationsTest {
         when(user.role()).thenReturn(UserRole.MEMBER);
         when(users.findById(7L)).thenReturn(Optional.of(user));
         when(clock.instant()).thenReturn(CLOSED.plusSeconds(60));
-        when(turns.markOf(40L)).thenReturn(TurnMark.NONE);
         when(subtasks.findSubtaskId(any())).thenReturn(null);
         when(notices.publicIdOf(40L)).thenReturn(Optional.of(UUID.randomUUID()));
         when(handoffs.titleOf("gmail")).thenReturn("Gmail");
@@ -105,11 +99,6 @@ class ReadyContinuationsTest {
     }
 
 
-    private void movedOn(Boolean first, Boolean... next) {
-        when(typed.writtenAfter(7L, 40L, CLOSED, Set.of())).thenReturn(first, next);
-    }
-
-
     @Test
     @DisplayName("쓸 수 있게 됐으면 대화의 차례를 잡은 뒤 기다림을 끝내고 이어 간다")
     void usableContinues() {
@@ -123,14 +112,14 @@ class ReadyContinuationsTest {
 
 
     @Test
-    @DisplayName("대화의 차례를 잡는 사이에 다른 글이 왔으면 기다림을 이어 간 것으로 바꾸지 않는다")
-    void messageWhileTakingTurnIsNotResumed() {
-        waiting(ConnectorReadiness.USABLE);
-        movedOn(false, true);
+    @DisplayName("부탁한 글은 카드를 다시 펼친 시각이 아니라 처음 만든 때부터 닫을 때까지 모은다")
+    void collectsRequestsSinceCardWasCreated() {
+        ConnectorAction action = waiting(ConnectorReadiness.USABLE);
+        when(action.createdAt()).thenReturn(CLOSED.minusSeconds(900));
 
         continuations.checkAll();
 
-        verify(handoffs, never()).endWaiting(any(), any());
+        verify(runs).requests(5L, 7L, 40L, CLOSED.minusSeconds(900), CLOSED);
     }
 
 
@@ -200,29 +189,12 @@ class ReadyContinuationsTest {
     }
 
 
-    @Test
-    @DisplayName("다른 글이 왔어도 답이 도는 동안에는 기다림을 끝내지 않아, 그 글이 다음 차례로 넘어가 답할 때 안내를 받는다")
-    void movedOnWaitsForRunningTurn() {
-        ConnectorAction action = waiting(ConnectorReadiness.PREPARING);
-        movedOn(true);
-        when(turns.markOf(40L)).thenReturn(new TurnMark(true, 9L));
-
-        continuations.checkAll();
-        verify(handoffs, never()).endWaiting(any(), any());
-
-        when(turns.markOf(40L)).thenReturn(TurnMark.NONE);
-        continuations.checkAll();
-        verify(handoffs).endWaiting(action, HandoffOutcome.MOVED_ON);
-    }
-
-
     @ParameterizedTest(name = "준비 상태 {0} 이면 {1}")
     @CsvSource({"USABLE,DONE", "FAILED,UNAVAILABLE", "GONE,UNAVAILABLE"})
-    @DisplayName("하위 작업의 기다림은 대화에 새 글이 와도 준비 상태로만 끝내고, 대화의 답을 이어 가거나 실패 알림 줄을 남기지 않는다")
+    @DisplayName("하위 작업의 기다림은 준비 상태로만 끝내고, 대화의 답을 이어 가거나 실패 알림 줄을 남기지 않는다")
     void subtaskEndsByReadiness(ConnectorReadiness readiness, HandoffOutcome outcome) {
         ConnectorAction action = waiting(readiness);
         when(subtasks.findSubtaskId(5L)).thenReturn(3L);
-        movedOn(true);
 
         continuations.checkAll();
 

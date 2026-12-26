@@ -5,17 +5,18 @@ import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.chat.turn.application.port.WaitingConnectionsSource;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.chat.turn.application.dto.WaitingNotice;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** 사용자의 새 글로 기다림이 끝나는 연결 카드를 그 글에 답하는 비서에게 알린다. 하위 작업의 카드는 새 글과 상관없이 이어 가므로 뺀다. */
+/** 준비를 기다리는 연결 카드를 사용자의 새 글에 답하는 비서에게 알리고, 그 답이 끝나면 기다림을 끝낸다. 알리지 못했으면 기다림이 남아 서버가 이어 간다. 하위 작업의 카드는 새 글과 상관없이 이어 가므로 뺀다. */
 @Component
 @RequiredArgsConstructor
 class WaitingConnections implements WaitingConnectionsSource {
@@ -29,20 +30,24 @@ class WaitingConnections implements WaitingConnectionsSource {
     private final SubtaskExecutionRepository subtaskExecutions;
     private final ConnectedPlugins plugins;
     private final ConnectorHandoffs handoffs;
-    private final ReadyContinuations continuations;
 
 
     @Override
-    public Optional<String> section(CurrentUser owner, Long conversationId, Set<Long> current) {
+    public Optional<WaitingNotice> notice(CurrentUser owner, Long conversationId) {
         List<ConnectorAction> waiting = rows.findAwaitingReadyIn(owner.id(), conversationId).stream()
             .filter(action -> subtaskExecutions.findSubtaskId(action.originExecutionId()) == null)
-            // 앞선 글의 답이 이미 알림을 받았다
-            .filter(action -> !continuations.movedOn(action, current))
             .toList();
         if (waiting.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(HEADER + "\n\n" + GUIDE + "\n" + waiting.stream().map(this::line).distinct().collect(Collectors.joining("\n")));
+        String text = HEADER + "\n\n" + GUIDE + "\n" + waiting.stream().map(this::line).distinct().collect(Collectors.joining("\n"));
+        return Optional.of(new WaitingNotice(text, waiting.stream().map(ConnectorAction::publicId).toList()));
+    }
+
+
+    @Override
+    public void told(WaitingNotice notice) {
+        notice.handoffIds().forEach(id -> rows.findByPublicId(id).ifPresent(action -> handoffs.endWaiting(action, HandoffOutcome.MOVED_ON)));
     }
 
 

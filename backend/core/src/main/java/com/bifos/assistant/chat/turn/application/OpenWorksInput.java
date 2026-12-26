@@ -1,10 +1,10 @@
 package com.bifos.assistant.chat.turn.application;
 
 import java.util.Optional;
-import java.util.Set;
 import com.bifos.assistant.chat.turn.application.port.WaitingConnectionsSource;
 import com.bifos.assistant.chat.turn.application.dto.OpenWork;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
+import com.bifos.assistant.chat.turn.application.dto.WaitingNotice;
 import com.bifos.assistant.chat.turn.application.dto.WaitingAsk;
 import com.bifos.assistant.chat.turn.application.port.OpenWorksSource;
 import com.bifos.assistant.chat.turn.application.port.WaitingAsksSource;
@@ -77,28 +77,45 @@ class OpenWorksInput {
 
 
     /**
-     * 연결 준비를 기다리던 일이 있는 대화에 사용자가 글을 보냈으면 그 일을 맨 앞에 알린다. 글을 받으면 서버는 저절로 이어 가지 않으므로, 이어서 할지는 비서가 이번 글을 보고
-     * 정한다. 서버가 대신 남긴 글이나 카드 단추의 글은 기다림을 끝내지 않으므로 알리지 않는다. 맡긴 일 구역과 달리 기능 스위치를 보지 않는다. 알릴 것이 없거나 읽지 못하면 그대로다.
+     * 연결 준비를 기다리던 일이 있는 대화에서 사용자가 직접 쓴 글에 답할 때 비서에게 알릴 글이다. 답하지 못한 글의 다시 시도도 같다. 서버가 대신 남긴 글이나 카드 단추의 글에는
+     * 알리지 않는다. 맡긴 일 구역과 달리 기능 스위치를 보지 않는다. 읽지 못하면 비어 있고 기다림은 그대로 남는다.
      */
-    String prependWaitingConnections(String lead, CurrentUser user, Long conversationId, String text, TurnIntent intent) {
-        if (!(intent instanceof TurnIntent.Fresh fresh) || !typed(fresh, text)) {
-            return lead;
+    Optional<WaitingNotice> waitingConnections(CurrentUser user, Long conversationId, String text, TurnIntent intent) {
+        if (!typed(intent, text)) {
+            return Optional.empty();
         }
-        Optional<String> section;
         try {
             WaitingConnectionsSource source = connections.getIfAvailable();
-            section = source == null ? Optional.empty() : source.section(user, conversationId, Set.copyOf(fresh.carriedMessageIds()));
+            return source == null ? Optional.empty() : source.notice(user, conversationId);
         } catch (RuntimeException ex) {
             log.warn("waiting connections skipped conversationId={} reason={}", conversationId, ex.getClass().getSimpleName());
-            return lead;
+            return Optional.empty();
         }
-        return section.map(told -> told + "\n\n" + (lead.isEmpty() ? MentionInputs.USER_MESSAGE_LABEL : lead)).orElse(lead);
     }
 
 
-    /** 이번 글에 사용자가 직접 쓴 글이 있는가. 먼저 저장해 둔 질문은 상품 고르기 카드가 대신 남긴 글이다. */
-    private static boolean typed(TurnIntent.Fresh fresh, String text) {
-        if (fresh.savedQuestionId() != null) {
+    /** 알릴 글을 다른 단락 앞에 둔다. 뒤에 붙일 단락이 없으면 사용자 메시지 머리를 붙인다. */
+    static String prepend(Optional<WaitingNotice> notice, String lead) {
+        return notice.map(waiting -> waiting.text() + "\n\n" + (lead.isEmpty() ? USER_MESSAGE_LABEL : lead)).orElse(lead);
+    }
+
+
+    /** 알림을 받은 답이 성공으로 끝났다. 이미 저장한 답을 실패로 만들지 않게 오류는 로그만 남긴다. 그때 기다림은 남아 서버가 이어 간다. */
+    void told(Optional<WaitingNotice> notice) {
+        try {
+            notice.ifPresent(waiting -> connections.getObject().told(waiting));
+        } catch (RuntimeException ex) {
+            log.warn("waiting connections not ended reason={}", ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 이 turn 이 답하는 글에 사용자가 직접 쓴 글이 있는가. 먼저 저장해 둔 질문은 상품 고르기 카드가 대신 남긴 글이다. */
+    private static boolean typed(TurnIntent intent, String text) {
+        if (intent instanceof TurnIntent.RetryQuestion retry) {
+            return retry.question() != null && !retry.question().typed().isEmpty();
+        }
+        if (!(intent instanceof TurnIntent.Fresh fresh) || fresh.savedQuestionId() != null) {
             return false;
         }
         if (!fresh.carriedMessageIds().isEmpty()) {

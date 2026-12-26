@@ -1,8 +1,8 @@
 package com.bifos.assistant.chat.turn.application.port;
 
+import com.bifos.assistant.chat.turn.application.dto.WaitingNotice;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * 이 대화에서 플러그인을 쓸 준비가 끝나면 이어 가려고 기다리던 일이다(docs/features/connectors/chat-service-connection/design.md 의 「준비를 기다렸다가 이어 가기」).
@@ -11,11 +11,10 @@ import java.util.Set;
  */
 public interface WaitingConnectionsSource {
 
-    /**
-     * 사용자의 이번 글로 기다림이 끝나는 일을 비서에게 알리는 글이다. 새 질문을 저장하기 전에 부른다.
-     *
-     * @param current 이번 글 가운데 이미 저장된 메시지 번호. 앞선 글로 세지 않는다
-     * @return 기다리던 일이 없거나 앞선 글에서 이미 알렸으면 빈 값
-     */
-    Optional<String> section(CurrentUser owner, Long conversationId, Set<Long> current);
+    /** 이 대화에서 기다리는 일을 비서에게 알리는 글이다. 기다리는 일이 없으면 빈 값이다. 읽기만 하고 기다림을 끝내지 않는다. */
+    Optional<WaitingNotice> notice(CurrentUser owner, Long conversationId);
+
+
+    /** 그 글을 받은 비서의 답이 끝났다. 이어서 할지는 그 답에서 정했으므로 서버의 기다림을 끝낸다. 이미 끝난 것은 그대로 둔다. */
+    void told(WaitingNotice notice);
 }

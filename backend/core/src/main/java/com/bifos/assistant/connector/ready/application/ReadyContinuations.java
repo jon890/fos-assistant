@@ -7,8 +7,6 @@ import com.bifos.assistant.connector.handoff.application.dto.ConnectionAwaitingR
 import com.bifos.assistant.connector.handoff.application.HandoffSiteNames;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
-import com.bifos.assistant.chat.conversation.application.TypedMessages;
-import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
@@ -38,7 +36,7 @@ import org.springframework.stereotype.Component;
  * (docs/features/connectors/chat-service-connection/design.md 의 「준비를 기다렸다가 이어 가기」).
  *
  * <p>준비가 끝났다는 사건, 카드를 닫은 직후의 확인, 30초마다 도는 확인이 모두 {@link #check} 를 부른다. 기다림은 DB 에만 있어 서버가 다시 떠도 남고, 줄을
- * 바꾸는 조건부 갱신이 하나만 통과시켜 두 번 이어 가지 않는다. 기다리는 동안 실행을 열지 않으므로 실행이 비기를 기다리는 껐다 켜기를 막지 않는다.
+ * 바꾸는 조건부 갱신이 하나만 통과시켜 두 번 이어 가지 않는다. 사용자가 다른 글을 보내 비서가 기다리던 일을 안내받으면 {@link WaitingConnections} 가 기다림을 끝낸다. 기다리는 동안 실행을 열지 않으므로 실행이 비기를 기다리는 껐다 켜기를 막지 않는다.
  */
 @Slf4j
 @Component
@@ -58,8 +56,6 @@ public class ReadyContinuations {
     private final ContinuedRuns runs;
     private final HandoffLoginContinuation continuation;
     private final SubtaskExecutionRepository subtaskExecutions;
-    private final TypedMessages typed;
-    private final TurnCancellation turns;
     private final ConversationNotices notices;
     private final AppUserRepository users;
     private final BackgroundTasks tasks;
@@ -117,15 +113,6 @@ public class ReadyContinuations {
             return;
         }
         boolean subtask = subtaskExecutions.findSubtaskId(action.originExecutionId()) != null;
-        if (!subtask && movedOn(action, Set.of())) {
-            if (turns.markOf(action.conversationId()).running()) {
-                // 도는 답에 끼운 글이 다음 차례로 넘어가면 그 답이 안내를 받는다. 먼저 끝내면 안내할 것이 없어진다
-                return;
-            }
-            // 그 글에 답하는 비서가 기다리던 일을 이미 안내받았다(WaitingConnections)
-            handoffs.endWaiting(action, HandoffOutcome.MOVED_ON);
-            return;
-        }
         switch (plugins.readinessOf(action.userId(), ServiceConnectArgs.connectorOf(action), action.agentId())) {
             case PREPARING -> {
             }
@@ -166,10 +153,10 @@ public class ReadyContinuations {
         CurrentUser owner = users.findById(action.userId())
             .map(user -> new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role())).orElseThrow();
         try {
-            // 대화의 차례를 잡은 뒤에 다시 본다. 그사이 사용자가 글을 보냈으면 이어 가지 않고 다음 확인이 끝낸다
+            // 대화의 차례를 잡은 뒤에 끝낸다. 그사이 다른 글의 답이 기다림을 끝냈으면(WaitingConnections) 이어 가지 않는다
             continuation.resume(new LoginContinuationRequest(owner, action.conversationId(), action.originExecutionId(), ConnectedTexts.resume(action, siteNames.reference(action),
-                runs.requests(action.originExecutionId(), action.userId(), action.conversationId(), action.handoff().at(), action.handoff().closedAt())),
-                () -> !movedOn(action, Set.of()) && handoffs.endWaiting(action, HandoffOutcome.DONE)));
+                runs.requests(action.originExecutionId(), action.userId(), action.conversationId(), action.createdAt(), action.handoff().closedAt())),
+                () -> handoffs.endWaiting(action, HandoffOutcome.DONE)));
         } catch (ApiException ex) {
             if (LATER.contains(ex.code())) {
                 // 미루지 않고 기다림으로 둔다. 미룬 것은 메모리에만 있어 서버가 내려가면 사라진다
@@ -180,15 +167,5 @@ public class ReadyContinuations {
                 notices.post(action.conversationId(), ConnectedTexts.notContinued(titleOf(action)));
             }
         }
-    }
-
-
-    /**
-     * 카드를 마친 뒤 주인이 그 대화에 직접 글을 썼는가. 예약 작업의 지시나 상품 고르기 카드의 글처럼 서버가 대신 남긴 글은 세지 않는다.
-     *
-     * @param except 세지 않을 메시지 번호. 지금 답하려는 글이 이미 저장돼 있을 때 준다
-     */
-    boolean movedOn(ConnectorAction action, Set<Long> except) {
-        return typed.writtenAfter(action.userId(), action.conversationId(), action.handoff().closedAt(), except);
     }
 }

@@ -20,6 +20,7 @@ import com.bifos.assistant.chat.reply.application.dto.ReplySection;
 import com.bifos.assistant.chat.turn.application.dto.Routed;
 import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
+import com.bifos.assistant.chat.turn.application.dto.WaitingNotice;
 import com.bifos.assistant.chat.artifact.application.WorkFolderNotice;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.application.dto.AgentInput;
@@ -60,6 +61,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -194,7 +196,8 @@ public class ChatTurnRunner {
             // 중지한 답이 맡긴 하위 작업처럼 자동 turn 을 열지 않은 결과를 사용자가 보낸 turn 입력 앞에 넣는다(스펙 agent-team DECISION34)
             CarriedResults carried = deliveryInput.carriedInput(conversation.id(), intent);
             lead = openWorks.prependTo(carried.prependTo(lead), user, conversation.id(), intent);
-            lead = openWorks.prependWaitingConnections(lead, user, conversation.id(), text, intent);
+            Optional<WaitingNotice> waiting = openWorks.waitingConnections(user, conversation.id(), text, intent);
+            lead = OpenWorksInput.prepend(waiting, lead);
             Long questionId = timing.measure(PrepPart.SAVE, () -> chatTurnRouting.saveQuestion(user, conversation, text, attachmentIds, routed.reply(), intent, onEvent));
             // 폴더를 만들기 전에 잡는다. 이 시각 뒤에 바뀐 HTML 이 이 turn 의 결과물이다.
             Instant startedAt = clock.instant();
@@ -353,6 +356,8 @@ public class ChatTurnRunner {
             if (result.succeeded()) {
                 ChatTurn completed = chatTurnLifecycle.finish(pending, result, choice);
                 turns.markFinished(handle);
+                // 답이 끝난 뒤에 알린 것으로 본다. 실패하거나 멈춘 답은 기다림을 끝내지 않아 다시 시도나 서버의 이어 가기가 남는다
+                openWorks.told(waiting);
                 return chatTurnLifecycle.recorded(completed, startedAt);
             }
             if (result.providerBlocked()) {

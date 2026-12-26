@@ -46,7 +46,7 @@ public class ContinuedRuns {
      * <p>처음 글에서 비서가 쓴 시작 글은 뺀다. 처음 글을 하나로 정하지 못하거나 다른 대화에 있으면 카드가 열린 뒤의 글만 함께 준다.
      *
      * @param executionId 카드를 띄운 실행. 맡긴 실행이면 그 트리의 루트부터 본다
-     * @param opened 카드를 띄운 시각
+     * @param opened 카드를 처음 만든 시각. 다시 펼치면 넘긴 시각은 바뀌므로 그것을 주지 않는다. 다시 펼치게 한 부탁이 빠진다
      * @param until 카드를 닫은 시각. 지금 닫는 중이면 null 이고 지금까지의 글을 모두 준다
      */
     @Transactional(readOnly = true)

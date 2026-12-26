@@ -264,7 +264,7 @@ public class HandoffButtons {
             String text = screenNote.map(note -> notDone != null ? notDone + " " + note + " 사용자에게 그 까닭도 알려 주세요."
                 : "[" + siteReference + "] 사용자가 확인 카드를 마쳤어요. " + note + " 지금 화면을 다시 읽고 할 수 있는 데부터 이어 가세요. 사용자에게 그 까닭도 알려 주세요.")
                 .orElseGet(() -> notDone != null ? notDone : handoffs.simpleAuthRefusal(action).map(refused -> named(siteReference, refused))
-                    .orElseGet(() -> ConnectedTexts.resume(action, siteReference, runs.requests(action.originExecutionId(), action.userId(), conversationId, action.handoff().at(), null))));
+                    .orElseGet(() -> ConnectedTexts.resume(action, siteReference, runs.requests(action.originExecutionId(), action.userId(), conversationId, action.createdAt(), null))));
             LoginContinuationRequest request = new LoginContinuationRequest(user, conversationId, action.originExecutionId(), text, () -> {
                 boolean didClose = handoffs.close(action, false, closed);
                 if (didClose) {
