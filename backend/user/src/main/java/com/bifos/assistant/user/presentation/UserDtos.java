@@ -16,21 +16,27 @@ import lombok.NoArgsConstructor;
 public final class UserDtos {
 
     /** 저장하는 팩 이름의 꼴이다. 목록에 있는 이름인지는 웹이 확인한다. */
-    private static final String THEME_PACK = "[a-z0-9-]{1,32}";
+    private static final String PACK_NAME = "[a-z0-9-]{1,32}";
 
 
-    /** {@code themePack} 은 고른 적이 없으면 null 이다. */
-    public record MeView(Long id, String email, String displayName, String role, String themePack) {
-        static MeView from(CurrentUser user, String themePack) {
+    /** {@code themePack} 과 {@code avatarPack} 은 고른 적이 없으면 null 이다. */
+    public record MeView(Long id, String email, String displayName, String role, String themePack, String avatarPack) {
+        static MeView from(CurrentUser user, String themePack, String avatarPack) {
             return new MeView(
-                user.id(), user.email(), user.displayName(), user.role().name(), themePack);
+                user.id(), user.email(), user.displayName(), user.role().name(), themePack, avatarPack);
         }
     }
 
     /** {@code onlyIfUnset} 이 참이면 고른 적이 없을 때만 저장한다. 없으면 거짓이다. */
-    public record ThemePackRequest(@NotNull @Pattern(regexp = THEME_PACK) String themePack, Boolean onlyIfUnset) {
+    public record ThemePackRequest(@NotNull @Pattern(regexp = PACK_NAME) String themePack, Boolean onlyIfUnset) {
     }
 
     public record ThemePackView(String themePack) {
+    }
+
+    public record AvatarPackRequest(@NotNull @Pattern(regexp = PACK_NAME) String avatarPack) {
+    }
+
+    public record AvatarPackView(String avatarPack) {
     }
 }
