@@ -62,6 +62,15 @@ public interface BrowserLoginLink {
     }
 
 
+    /**
+     * 비서가 고른 칸에 저장한 값을 넣는 요청을 봉인해 보낸다. 값은 {@code values} 와 {@code account} 의 문자 배열이고 부르는 쪽이 지운다.
+     *
+     * @throws Refused 서비스가 서명한 거절로 답했다
+     * @throws IllegalStateException 닿지 못했거나 응답을 확인하지 못했다. 값을 냈는지 모른다
+     */
+    JsonNode fillPicked(Target target, Map<String, ?> request);
+
+
     /** 수락된 구독만 돌려준다. 닫은 뒤에는 이 구독의 사건을 넘기지 않는다. */
     Runnable watch(Target target, String tabId, String mode, String host, Consumer<JsonNode> receive, Runnable lost);
 

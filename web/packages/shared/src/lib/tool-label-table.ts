@@ -331,6 +331,11 @@ export const LABELS: Record<string, Label> = {
     running: "간편인증 화면을 확인하고 있어요",
     done: "간편인증 카드를 요청했어요",
   },
+  // 비서가 고른 칸에 저장한 아이디와 비밀번호를 서버가 넣는다(assistant-login 의 "값 넣기 도구").
+  browser_secret_fill: {
+    running: "저장한 로그인을 쓰고 있어요",
+    done: "저장한 로그인을 썼어요",
+  },
   // 브라우저가 받은 파일을 「내 파일」 에 넣는다(browser-files 「비서 도구」).
   browser_file_save: {
     running: "받은 파일을 저장하고 있어요",

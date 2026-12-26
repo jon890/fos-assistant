@@ -1,5 +1,10 @@
 package com.bifos.assistant.mcp.application;
 
+import tools.jackson.databind.JsonNode;
+import java.util.function.Consumer;
+import com.bifos.assistant.browser.login.domain.type.ValueFillStatus;
+import com.bifos.assistant.browser.login.application.LoginPages;
+import com.bifos.assistant.mcp.browser.application.McpLoginResults;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.dto.PageOpened;
@@ -29,6 +34,7 @@ import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.dto.ValueFilled;
 import com.bifos.assistant.mcp.application.port.BrowserClickReplies;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
@@ -114,6 +120,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         + "이 화면만 보고 로그인이 필요하다고 판단하거나 browser_login_needed 를 부르지 않는다. browser_page_open 으로 하던 일의 주소를 다시 열고 browser_page_read 로 읽은 뒤 판단한다.";
     /** 다른 결제 신호 없이 결제 단추와 낼 금액만 보여 잠근 화면의 규칙 코드다. 브라우저 서비스가 정한다. */
     private static final String DUE_ONLY = "payment_submit:due";
+    /** 값을 넣은 도구의 결과가 읽은 화면 앞뒤에 더하는 글의 여유다. */
+    private static final int FILL_RESERVE = 1_000;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final BrowserAgentControl control;
     private final BrowserTabControl tabs;
@@ -134,6 +142,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final BrowserSiteTerms siteTerms;
     private final BrowserWorkPages workPages;
     private final BrowserReadNotices readNotices;
+    private final McpLoginResults loginResults;
+    private final LoginPages loginPages;
 
 
     /**
@@ -189,8 +199,14 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /** 화면을 읽을 때 비서가 함께 준 것이다. 둘 다 없거나 하나만 있다. */
-    private record Asked(String find, String textFrom) {
+    private record Asked(String find, String textFrom, int reserve) {
+
+
         private static final Asked NONE = new Asked(null, null);
+
+        private Asked(String find, String textFrom) {
+            this(find, textFrom, 0);
+        }
     }
 
 
@@ -404,6 +420,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         siteTerms.forHost(caller, read.site()).ifPresent(terms -> body.put("site_terms", terms));
         body.put("title", read.title());
         noteLeftOnLogin(caller, screen, body);
+        loginResults.hint(caller, screen.documentUrl()).ifPresent(login -> body.put("login", login));
         body.put("page_text", read.text());
         body.put("page_text_truncated", read.textTruncated());
         ScreenRead.TextRest rest = screen.textRest();
@@ -450,7 +467,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         boolean received = readNotices.received(caller);
         body.put("notice", resources.text(received ? BrowserToolText.NOTICE_PAGE_AGAIN : BrowserToolText.NOTICE_PAGE));
-        String result = fitted(body, links, screen);
+        String result = fitted(body, links, screen, asked.reserve());
         // 상한보다 긴 결과는 Hermes 가 미리보기로 바꿔 끝의 안내문이 모델에 닿지 않을 수 있다
         if (!received && ToolResultSize.overLimit(result) <= 0) {
             readNotices.gave(caller);
@@ -460,9 +477,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /** 읽기 결과를 글로 만든다. Hermes 가 미리보기로 바꿀 만큼 길면 주소부터 뺀다. */
-    private String fitted(Map<String, Object> body, PageLinks links, ScreenRead screen) {
+    private String fitted(Map<String, Object> body, PageLinks links, ScreenRead screen, int reserve) {
         String result = JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, screen.dialogs()));
-        int over = ToolResultSize.overLimit(result);
+        int over = ToolResultSize.overLimit(result) + reserve;
         if (over <= 0) {
             return result;
         }
@@ -489,6 +506,43 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         return "결제 단추와 낼 금액이 함께 보여 이 화면은 누르지 않는다. 화면이 잠긴 것이지 실패가 아니다. " + purchase.paymentScreenNext(caller)
             .orElse("읽은 조건과 금액으로 맡은 지시의 다음 구매 단계를 이어 간다. "
                 + "사용자가 결제 화면을 넘겨 달라고 했으면 notice 에 적힌 돈이 나가는 단추를 넘기는 방법을 따른다. 조회만 맡았으면 읽은 내용으로 답한다.");
+    }
+
+
+    /**
+     * 읽기 도구와 같은 범위, 차례를 지난 뒤 지금 화면의 칸에 저장한 값을 넣고 바뀐 화면을 읽는다. 브리핑도 저장한 값으로 로그인하므로 쓰기 도구의 거절을 따르지
+     * 않는다.
+     *
+     * @param refs 비서가 고른 요소 번호. 비서가 읽은 뒤 달라졌으면 넣지 않는다
+     * @param fill 지금 화면에 값을 넣는 일
+     * @return 넣기 전에 멈췄으면 {@code stopped} 에 그 도구 결과를 담고 비어 있다
+     */
+    public Optional<ValueFilled> fill(McpCaller caller, List<String> refs, Function<ScreenRead, ValueFillStatus> fill, Consumer<Map<String, Object>> stopped) {
+        AtomicReference<ValueFilled> filled = new AtomicReference<>();
+        Map<String, Object> result = actPlan.paymentHeld(caller).orElseGet(() -> afterRetryWait(caller,
+            () -> scoped(caller, true, root -> onScreen(caller, resources.text(BrowserToolText.DONE_NOT_DONE), () -> {
+                Map<String, Object> failure = new LinkedHashMap<>();
+                ScreenRead screen = readPage(caller, null, failure, false, root, Asked.NONE);
+                if (screen == null) {
+                    return failure;
+                }
+                ValueFillStatus status = purchase.stale(caller, screen, refs) ? ValueFillStatus.PAGE_CHANGED : fill.apply(screen);
+                if (status.entered()) {
+                    loginPages.settle(caller.browserKey(), screen.tabId());
+                }
+                Map<String, Object> after = readPage(caller, null, root, new Asked(null, null, FILL_RESERVE));
+                filled.set(new ValueFilled(status, body(after)));
+                return after;
+            }))));
+        if (filled.get() == null) {
+            stopped.accept(result);
+        }
+        return Optional.ofNullable(filled.get());
+    }
+
+
+    private static JsonNode body(Map<String, Object> result) {
+        return JSON.readTree(JSON.valueToTree(result.get("content")).path(0).path("text").asString("{}"));
     }
 
 

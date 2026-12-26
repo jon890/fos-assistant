@@ -47,6 +47,12 @@ public class BrowserServiceLogins implements BrowserLoginLink {
 
 
     @Override
+    public JsonNode fillPicked(Target target, Map<String, ?> request) {
+        return invoke(target, ServiceOperation.SECRET_FILL, BrowserScreenLink.LOGIN, request);
+    }
+
+
+    @Override
     public Runnable watch(Target target, String tabId, String mode, String host, Consumer<JsonNode> receive, Runnable lost) {
         String subscription = UUID.randomUUID().toString();
         Map<String, Object> open = new HashMap<>(Map.of("type", "open", "tabId", tabId, "mode", mode,

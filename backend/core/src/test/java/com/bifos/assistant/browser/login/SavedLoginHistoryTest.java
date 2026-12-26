@@ -32,6 +32,39 @@ class SavedLoginHistoryTest {
 
 
     @Test
+    @DisplayName("한 일은 저장한 비밀번호를 24시간 안에 세 번까지 넣고, 다른 일은 따로 센다")
+    void countsAttemptsPerWork() {
+        SavedLoginHistory history = SavedLoginHistory.empty().attemptOf("turn:1", NOW).attemptOf("turn:1", NOW.plus(Duration.ofHours(2)))
+            .attemptOf("turn:1", NOW.plus(Duration.ofHours(4)));
+        SavedLoginHistory stored = SavedLoginHistory.parse(history.toJson());
+
+        assertThat(stored.allows("turn:1", NOW.plus(Duration.ofHours(5)))).isFalse();
+        assertThat(stored.attemptsLeft("turn:2", NOW.plus(Duration.ofHours(5)))).isEqualTo(3);
+        assertThat(stored.allows("turn:1", NOW.plus(Duration.ofHours(25)))).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("값을 넣지 않고 끝난 시도는 저장했다 읽은 뒤에도 되돌린다")
+    void undoesAttempt() {
+        Instant at = NOW.plusNanos(123_456_789);
+        SavedLoginHistory stored = SavedLoginHistory.parse(SavedLoginHistory.empty().attemptOf("turn:1", at).toJson());
+
+        assertThat(stored.withoutAttempt("turn:1", at).attemptsLeft("turn:1", at)).isEqualTo(3);
+    }
+
+
+    @Test
+    @DisplayName("로그인을 마친 뒤 풀리면 같은 일에서 한 번만 더 넣는다")
+    void allowsOneMoreAfterSignIn() {
+        SavedLoginHistory done = SavedLoginHistory.parse(SavedLoginHistory.empty().attemptOf("turn:1", NOW).signedIn("turn:1").toJson());
+
+        assertThat(done.attemptsLeft("turn:1", NOW)).isEqualTo(1);
+        assertThat(done.attemptOf("turn:1", NOW).signedIn("turn:1").allows("turn:1", NOW)).isFalse();
+    }
+
+
+    @Test
     @DisplayName("같은 날 같은 종류와 까닭의 사건은 한 항목의 수로 묶고, 까닭이 다르면 따로 둔다")
     void groupsByDayKindAndReason() {
         SavedLoginHistory history = SavedLoginHistory.empty()

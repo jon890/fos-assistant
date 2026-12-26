@@ -57,6 +57,7 @@ public class HandoffLoginTurns {
     private final ConnectorCatalogCache catalog;
     private final CardBrowserKeys keys;
     private final CardLoginFinish loginFinish;
+    private final LoginWorks works;
 
 
     /** 카드에서 확인한 로그인이 그 카드의 사이트인가. 진행 기록으로 보므로 기록을 끝내기 전에 부른다. */
@@ -159,6 +160,7 @@ public class HandoffLoginTurns {
             if (origin.isPresent() && next.isPresent()) {
                 // 브리핑 웹 서비스의 읽기 turn 이 띄운 카드면 이어 가는 turn 도 같은 브라우저 범위다
                 continuedRoots.continued(userId, origin.get().treeRootId(), next.get().treeRootId());
+                works.continued(next.get().treeRootId());
                 judged = true;
                 turns.handOver(userId, BrowserTurnKeys.of(origin.get()), BrowserTurnKeys.of(next.get()));
             } else {

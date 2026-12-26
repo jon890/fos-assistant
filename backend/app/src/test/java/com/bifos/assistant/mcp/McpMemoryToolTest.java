@@ -229,6 +229,7 @@ class McpMemoryToolTest {
                 // 간편인증 카드 도구가 기본으로 켜져 있어 목록에 있다.
                 "browser_simple_auth_request",
                 "browser_file_save",
+                "browser_secret_fill",
                 "knowledge_write",
                 "knowledge_archive",
                 "task_knowledge_read",

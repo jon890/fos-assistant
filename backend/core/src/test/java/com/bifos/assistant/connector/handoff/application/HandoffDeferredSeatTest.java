@@ -128,7 +128,7 @@ class HandoffDeferredSeatTest {
         }).when(chat).runContinuation(any(), anyLong(), any(), anyString(), anyLong(), any());
         HandoffLoginTurns loginTurns = new HandoffLoginTurns(executions, turns, mock(ConnectorHandoffRepository.class),
             mock(ApplicationEventPublisher.class), mock(ContinuedRoots.class), clock, mock(BrowserHumanCharge.class), mock(BrowserLoginHold.class),
-            mock(ConnectorHandoffs.class), mock(BrowserLeftTabs.class), mock(ConnectorCatalogCache.class), cardKeys(), mock(CardLoginFinish.class));
+            mock(ConnectorHandoffs.class), mock(BrowserLeftTabs.class), mock(ConnectorCatalogCache.class), cardKeys(), mock(CardLoginFinish.class), mock(LoginWorks.class));
         return new HandoffLoginContinuation(access, mock(ConversationEntry.class), agents, chatTurns, chat, mock(ConversationEventHub.class), mock(ConversationNotices.class), tasks,
             intake, loginTurns);
     }

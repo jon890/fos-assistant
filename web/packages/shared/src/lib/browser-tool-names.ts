@@ -11,4 +11,5 @@ export const BROWSER_TOOLS: readonly string[] = [
   "service_connect",
   "browser_turn_wait",
   "browser_login_needed",
+  "browser_secret_fill",
 ];

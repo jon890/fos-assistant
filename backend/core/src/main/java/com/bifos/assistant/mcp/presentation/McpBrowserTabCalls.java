@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.browser.application.McpLoginResults;
+import com.bifos.assistant.mcp.browser.domain.LoginResult;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.port.SyntheticBrowser;
@@ -78,6 +80,7 @@ public class McpBrowserTabCalls {
     private final ToolPurposes purposes;
     private final McpBrowserTabDefinitions definitions;
     private final SyntheticBrowser synthetic;
+    private final McpLoginResults loginResults;
     private Map<String, ToolHandler> screenHandlers;
 
 
@@ -167,7 +170,7 @@ public class McpBrowserTabCalls {
 
 
     Map<String, Object> read(McpCaller caller, JsonNode id, JsonNode arguments) {
-        return withoutPurpose(caller, arguments).filter(args -> args.isEmpty() || args.size() == 1 && (findable(args.get("find")) || continuable(args.get("text_from"))))
+        return withoutPurpose(caller, arguments).flatMap(args -> withoutLoginResult(caller, args)).filter(args -> args.isEmpty() || args.size() == 1 && (findable(args.get("find")) || continuable(args.get("text_from"))))
             .map(args -> response(id, isolated(caller) ? synthetic.invoke(caller, List.of(), false)
                 : args.isEmpty() ? tools.read(caller)
                     : args.has("find") ? tools.find(caller, args.get("find").asString().strip()) : tools.readOn(caller, args.get("text_from").asString())))
@@ -205,7 +208,7 @@ public class McpBrowserTabCalls {
 
 
     Map<String, Object> act(McpCaller caller, JsonNode id, JsonNode given) {
-        Optional<JsonNode> rest = withoutPurpose(caller, given);
+        Optional<JsonNode> rest = withoutPurpose(caller, given).flatMap(args -> withoutLoginResult(caller, args));
         if (rest.isEmpty()) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
@@ -316,6 +319,22 @@ public class McpBrowserTabCalls {
         ObjectNode rest = object.deepCopy();
         rest.remove(McpBrowserTabTools.PURPOSE);
         purposes.record(caller.executionId(), caller.context() == null ? null : caller.context().toolCallId(), purpose.asString());
+        return Optional.of(rest);
+    }
+
+
+    /** 선택 인자 {@code login_result} 를 떼어 앞 로그인의 결과로 적고 나머지를 돌려준다. 정한 두 값이 아니면 빈 값이고 인자 오류다. */
+    private Optional<JsonNode> withoutLoginResult(McpCaller caller, JsonNode arguments) {
+        JsonNode result = arguments.get(LoginResult.ARGUMENT);
+        if (result == null) {
+            return Optional.of(arguments);
+        }
+        if (!result.isString() || !LoginResult.known(result.asString())) {
+            return Optional.empty();
+        }
+        loginResults.report(caller, result.asString());
+        ObjectNode rest = ((ObjectNode)arguments).deepCopy();
+        rest.remove(LoginResult.ARGUMENT);
         return Optional.of(rest);
     }
 

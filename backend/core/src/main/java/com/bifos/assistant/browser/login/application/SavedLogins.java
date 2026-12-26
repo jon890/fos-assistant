@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.SavedLoginHint;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.UserBrowserService;
@@ -339,6 +340,51 @@ public class SavedLogins implements BrowserStartupCookies {
     public void markAttempt(Long userId, String site) {
         Instant now = clock.instant();
         edit(userId, site, row -> row.replaceHistory(row.readHistory().attempt(now)));
+    }
+
+
+    /**
+     * 그 일이 저장한 비밀번호를 넣기 직전에 시도를 센다. 요청 둘이 겹쳐도 상한을 넘지 않게 확인과 기록을 한 트랜잭션에서 한다.
+     *
+     * @return 되돌릴 때 쓰는 시도의 시각. 상한을 넘었거나 줄이 없으면 비어 있다
+     */
+    public Optional<Instant> attempt(Long userId, String site, String work) {
+        Instant now = clock.instant();
+        return retrying(() -> transactions.execute(status -> repository.findByUserIdAndSite(userId, LoginSites.key(site))
+            .filter(row -> row.readHistory().allows(work, now))
+            .map(row -> {
+                row.replaceHistory(row.readHistory().attemptOf(work, now));
+                return now;
+            })));
+    }
+
+
+    /** 값을 넣지 않고 끝난 시도를 되돌린다. */
+    public void undoAttempt(Long userId, String site, String work, Instant at) {
+        edit(userId, site, row -> row.replaceHistory(row.readHistory().withoutAttempt(work, at)));
+    }
+
+
+    /** 그 일이 넣은 값으로 로그인을 마쳤다. 값을 확인됨으로 바꾸고, 그 일에서는 한 번만 더 넣게 한다. */
+    public void signedIn(Long userId, String site, String work) {
+        recordValuesUsed(userId, site);
+        edit(userId, site, row -> row.replaceHistory(row.readHistory().signedIn(work)));
+    }
+
+
+    /** 화면 읽기에 붙일 그 사이트의 저장한 로그인이다. 쓸 값이 없으면 비어 있다. 값과 아이디는 없다. */
+    public Optional<SavedLoginHint> hint(Long userId, String site, String work) {
+        return !available() ? Optional.empty() : repository.findByUserIdAndSite(userId, LoginSites.key(site))
+            .filter(row -> row.hasValues() && row.enabled())
+            .map(row -> new SavedLoginHint(row.status(), work == null ? 0 : row.readHistory().attemptsLeft(work, clock.instant()),
+                row.readHistory().lastNeededHuman()));
+    }
+
+
+    /** 그 사이트에 저장한 값의 상태다. 값이 없거나 사용자가 스위치를 껐으면 비어 있다. */
+    public Optional<SavedLoginStatus> valueStatus(Long userId, String site) {
+        return !available() ? Optional.empty() : repository.findByUserIdAndSite(userId, LoginSites.key(site))
+            .filter(row -> row.hasValues() && row.enabled()).map(BrowserSavedLogin::status);
     }
 
 

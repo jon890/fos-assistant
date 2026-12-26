@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.browser.application.McpLoginResults;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
@@ -7,6 +8,7 @@ import com.bifos.assistant.mcp.application.port.SyntheticBrowser;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.UUID;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,13 +26,34 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class McpBrowserTabCallsTest {
+    private final McpLoginResults results = mock(McpLoginResults.class);
+
+
+    @Test
+    @DisplayName("읽기와 조작은 앞 로그인의 결과를 함께 받아 적고, 정한 두 값이 아니면 인자 오류다")
+    void reportsLoginResult() {
+        var tools = mock(McpBrowserTabTools.class);
+        var calls = new McpBrowserTabCalls(tools, null, null, null, null, null, new McpBrowserTabDefinitions(), null, results);
+        var caller = mock(McpCaller.class);
+        when(caller.originExecution()).thenReturn(mock(AgentExecution.class));
+        when(tools.read(caller)).thenReturn(Map.of("isError", false));
+        var mapper = JsonMapper.builder().build();
+        var id = mapper.readTree("1");
+
+        assertThat(calls.read(caller, id, mapper.readTree("{\"login_result\":\"signed_in\"}"))).containsKey("result");
+        verify(results).report(caller, "signed_in");
+        assertThat(calls.read(caller, id, mapper.readTree("{\"login_result\":\"maybe\"}"))).containsKey("error");
+        verify(results, never()).report(caller, "maybe");
+    }
+
+
     @Test
     @DisplayName("격리 문항의 제출은 모의 탭만 사용하고 실제 제출 도구에는 전달하지 않는다")
     void submitsOnlyToSyntheticBrowser() {
         var json = JsonMapper.builder().build();
         var real = mock(McpBrowserTabTools.class);
         var synthetic = mock(SyntheticBrowser.class);
-        var calls = new McpBrowserTabCalls(real, null, null, null, null, null, new McpBrowserTabDefinitions(), synthetic);
+        var calls = new McpBrowserTabCalls(real, null, null, null, null, null, new McpBrowserTabDefinitions(), synthetic, null);
         var caller = mock(McpCaller.class);
         var run = mock(AgentExecution.class);
         when(caller.originExecution()).thenReturn(run);
@@ -56,7 +79,7 @@ class McpBrowserTabCallsTest {
     void readTakesFindAsText() {
         var json = JsonMapper.builder().build();
         var tools = mock(McpBrowserTabTools.class);
-        var calls = new McpBrowserTabCalls(tools, null, null, null, null, null, new McpBrowserTabDefinitions(), null);
+        var calls = new McpBrowserTabCalls(tools, null, null, null, null, null, new McpBrowserTabDefinitions(), null, results);
         var caller = mock(McpCaller.class);
         when(caller.originExecution()).thenReturn(mock(AgentExecution.class));
         var answer = Map.<String, Object>of("isError", false);
@@ -153,7 +176,7 @@ class McpBrowserTabCallsTest {
     void loginNeededAccountNeedsUrl() {
         var json = JsonMapper.builder().build();
         var tool = mock(McpBrowserLoginNeededTool.class);
-        var calls = new McpBrowserTabCalls(null, null, null, tool, null, null, new McpBrowserTabDefinitions(), null);
+        var calls = new McpBrowserTabCalls(null, null, null, tool, null, null, new McpBrowserTabDefinitions(), null, results);
         var caller = mock(McpCaller.class);
         when(tool.notify(caller, null, "https://member.example-shop.com/login", "https://www.example-shop.com/my/orders")).thenReturn(Map.of("isError", false));
 
@@ -170,7 +193,7 @@ class McpBrowserTabCallsTest {
 
 
     private static McpBrowserTabCalls calls(McpBrowserTabDefinitions definitions) {
-        var calls = new McpBrowserTabCalls(null, null, null, null, null, null, definitions, null);
+        var calls = new McpBrowserTabCalls(null, null, null, null, null, null, definitions, null, null);
         calls.registerScreenHandlers();
         return calls;
     }

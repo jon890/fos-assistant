@@ -143,6 +143,14 @@ const PURPOSE_SCHEMA = {
     "비밀값과 이메일, 전화번호 같은 개인 정보는 넣지 않는다.",
 } as const;
 
+const LOGIN_RESULT_SCHEMA = {
+  type: "string",
+  enum: ["signed_in", "rejected"],
+  description:
+    "바로 앞에 한 로그인의 결과를 화면에서 읽었을 때만 준다. 로그인된 화면이면 signed_in, 아이디나 비밀번호가 틀렸다는 글이 있으면 rejected. " +
+    "인증번호나 승인을 기다리는 화면이면 주지 않는다.",
+} as const;
+
 /** 도구 하나의 정의다. */
 export type AgentTool = {
   /** 도구 이름 */
@@ -184,6 +192,7 @@ export const tools: readonly AgentTool[] = [
       additionalProperties: false,
       properties: {
         purpose: PURPOSE_SCHEMA,
+        login_result: LOGIN_RESULT_SCHEMA,
         find: {
           type: "string",
           minLength: 1,
@@ -312,6 +321,7 @@ export const tools: readonly AgentTool[] = [
           },
         },
         purpose: PURPOSE_SCHEMA,
+        login_result: LOGIN_RESULT_SCHEMA,
         steps: {
           type: "array",
           minItems: 1,

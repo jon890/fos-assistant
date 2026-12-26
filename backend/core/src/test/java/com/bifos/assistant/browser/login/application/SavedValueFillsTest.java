@@ -1,0 +1,225 @@
+package com.bifos.assistant.browser.login.application;
+
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.domain.BrowserLoginLink;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
+import com.bifos.assistant.browser.login.application.dto.ValueFillRequest;
+import com.bifos.assistant.browser.login.application.dto.ValueFillRequest.Field;
+import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
+import com.bifos.assistant.browser.login.domain.type.ValueFillStatus;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 비서가 고른 칸에 저장한 값을 넣는 경계와 결과의 기록이다. 브라우저 서비스와 저장소는 대역이고 값은 합성이다. */
+@DisplayName("비서가 고른 칸에 저장한 로그인 넣기")
+class SavedValueFillsTest {
+
+    private static final Long OWNER = 7L;
+    private static final String WORK = "turn:1";
+    private static final String SITE = "example.com";
+    private static final Instant AT = Instant.parse("2026-12-26T00:00:00Z");
+    private static final Field USERNAME = new Field("e1", "username");
+    private static final Field PASSWORD = new Field("e2", "password");
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final SavedLogins saved = mock(SavedLogins.class);
+    private final SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
+    private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+    private final BrowserLoginLink service = mock(BrowserLoginLink.class);
+    private final LoginKeepRecords keeps = mock(LoginKeepRecords.class);
+    private final SavedValueFills fills = new SavedValueFills(saved, workLogs, driver, service, keeps);
+    /** 서비스가 받은 요청의 사본이다. 보낸 뒤 값을 지우므로 받은 때 옮겨 둔다. */
+    private final List<JsonNode> sent = new ArrayList<>();
+    private final List<char[]> given = new ArrayList<>();
+    private String answer = "{\"status\":\"submitted\"}";
+
+
+    @BeforeEach
+    void setUp() {
+        when(saved.valueStatus(OWNER, SITE)).thenReturn(Optional.of(SavedLoginStatus.READY));
+        when(saved.attempt(OWNER, SITE, WORK)).thenReturn(Optional.of(AT));
+        when(saved.open(eq(OWNER), eq(SITE), anySet())).thenAnswer(ignored -> Optional.of(new LoginCredentials(
+            "synthetic-user".getBytes(StandardCharsets.UTF_8), "synthetic-value".getBytes(StandardCharsets.UTF_8))));
+        when(workLogs.opening(any(), any(), anyString())).thenReturn(1L, 2L, 3L);
+        when(driver.agentHold(any(), any())).thenReturn(() -> {
+        });
+        doAnswer(call -> Optional.ofNullable(call.<Function<Target, Object>>getArgument(1).apply(new Target("c", URI.create("http://localhost")))))
+            .when(driver).onService(any(), any());
+        when(service.fillPicked(any(), any())).thenAnswer(call -> {
+            Map<String, Object> request = call.getArgument(1);
+            sent.add(JSON.valueToTree(request));
+            given.add((char[])request.get("account"));
+            return JSON.readTree(answer);
+        });
+    }
+
+
+    private static ValueFillRequest request(String url, String work, Field... fields) {
+        List<Map<String, Object>> elements = List.of(Map.of("ref", "e1", "kind", "text", "label", "아이디"),
+            Map.of("ref", "e2", "kind", "password", "label", "비밀번호"), Map.of("ref", "e3", "kind", "button", "label", "로그인"));
+        PageRead read = new PageRead(PageReadStatus.OK, SITE, "", "", false, elements, false, "D1");
+        return new ValueFillRequest(browser(OWNER), work, 11L, new ScreenRead("T1", read, null, url, ""), List.of(fields), "e3", null);
+    }
+
+
+    private ValueFillStatus fill(Field... fields) {
+        return fills.fill(request("https://login.example.com/", WORK, fields));
+    }
+
+
+    @Test
+    @DisplayName("고른 칸과 단추를 저장한 값과 함께 서비스에 보내고, 보낸 뒤 값을 지운다")
+    void sendsPickedFields() {
+        assertThat(fill(USERNAME, PASSWORD)).isEqualTo(ValueFillStatus.SUBMITTED);
+
+        JsonNode request = sent.getFirst();
+        assertThat(request.path("site").asString()).isEqualTo(SITE);
+        assertThat(request.path("work").asString()).isEqualTo(WORK);
+        assertThat(request.path("document").asString()).isEqualTo("D1");
+        assertThat(request.path("fields").valueStream().map(field -> field.path("ref").asString() + "=" + field.path("secret").asString()))
+            .containsExactly("e1=username", "e2=password");
+        assertThat(request.path("submit").path("label").asString()).isEqualTo("로그인");
+        assertThat(request.path("values").size()).isEqualTo(2);
+        assertThat(given.getFirst()).containsOnly('\0');
+        verify(saved, never()).undoAttempt(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("비밀번호만 넣어도 화면의 계정과 비교할 아이디를 함께 보내고, 칸에 넣을 값에는 아이디가 없다")
+    void sendsAccountForPasswordOnly() {
+        fill(PASSWORD);
+
+        assertThat(sent.getFirst().path("account").asString()).isEqualTo("synthetic-user");
+        assertThat(sent.getFirst().path("values").has("username")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("https 가 아닌 화면, 저장한 값이 없는 사이트, 사이트가 거절한 값이면 작업 기록과 값을 열지 않는다")
+    void refusesBeforeOpening() {
+        assertThat(fills.fill(request("http://login.example.com/", WORK, PASSWORD))).isEqualTo(ValueFillStatus.NOT_ALLOWED_PAGE);
+        when(saved.valueStatus(OWNER, SITE)).thenReturn(Optional.empty());
+        assertThat(fill(PASSWORD)).isEqualTo(ValueFillStatus.NO_SAVED_VALUE);
+        when(saved.valueStatus(OWNER, SITE)).thenReturn(Optional.of(SavedLoginStatus.RECHECK));
+        assertThat(fill(PASSWORD)).isEqualTo(ValueFillStatus.ALREADY_REJECTED);
+
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
+        verifyNoInteractions(workLogs, service);
+    }
+
+
+    @Test
+    @DisplayName("횟수를 다 썼거나 앞 실행을 모르는 이어 가기면 넣지 않는다")
+    void refusesWhenAttemptsUsed() {
+        assertThat(fills.fill(request("https://example.com/", null, PASSWORD))).isEqualTo(ValueFillStatus.ATTEMPTS_USED);
+        when(saved.attempt(OWNER, SITE, WORK)).thenReturn(Optional.empty());
+        assertThat(fill(PASSWORD)).isEqualTo(ValueFillStatus.ATTEMPTS_USED);
+
+        verifyNoInteractions(service);
+    }
+
+
+    @Test
+    @DisplayName("화면에 없는 번호를 고르면 넣지 않고 시도로 세지 않는다")
+    void refusesUnknownRef() {
+        assertThat(fill(new Field("e9", "password"))).isEqualTo(ValueFillStatus.PAGE_CHANGED);
+
+        verify(saved, never()).attempt(any(), any(), any());
+        verifyNoInteractions(service);
+    }
+
+
+    @Test
+    @DisplayName("서비스가 넣지 않은 까닭을 그대로 돌려주고 시도를 되돌린다")
+    void undoesAttemptWhenNotEntered() {
+        for (String reason : List.of("reopened", "other_account", "new_password_page", "covered")) {
+            answer = "{\"status\":\"" + reason + "\"}";
+            assertThat(fill(PASSWORD).code()).isEqualTo(reason);
+        }
+
+        verify(saved, times(4)).undoAttempt(OWNER, SITE, WORK, AT);
+        assertThat(fills.signedIn(OWNER, WORK)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("서비스의 답을 잃으면 냈는지 모른다고 알리고 시도로 센다")
+    void countsLostAnswer() {
+        doThrow(new IllegalStateException("lost")).when(service).fillPicked(any(), any());
+
+        assertThat(fill(PASSWORD)).isEqualTo(ValueFillStatus.SUBMITTED_UNKNOWN);
+        verify(saved, never()).undoAttempt(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("아이디 화면과 비밀번호 화면에 나눠 넣어도 시도와 작업 기록은 하나이고, 로그인된 화면이라고 알리면 값을 확인됨으로 바꾼다")
+    void twoScreensAreOneLogin() {
+        fill(USERNAME);
+        fill(PASSWORD);
+
+        assertThat(fills.signedIn(OWNER, WORK)).containsExactly(SITE);
+        verify(saved, times(1)).attempt(OWNER, SITE, WORK);
+        verify(saved).signedIn(OWNER, SITE, WORK);
+        verify(workLogs, times(1)).opening(OWNER, 11L, SITE);
+        verify(workLogs).finished(1L, WorkLogResult.DONE);
+    }
+
+
+    @Test
+    @DisplayName("사이트가 값을 받지 않았다고 알리면 그 값을 다시 쓰지 않게 하고, 넣은 값이 없는 일의 알림은 기록을 바꾸지 않는다")
+    void rejectedValueIsNotReused() {
+        fill(USERNAME, PASSWORD);
+
+        fills.rejected(OWNER, "turn:2");
+        verify(saved, never()).record(any(), any(), any(), any());
+        fills.rejected(OWNER, WORK);
+        verify(saved).record(OWNER, SITE, SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD);
+        assertThat(fills.signedIn(OWNER, WORK)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("로그인 상태 유지를 켰으면 그 사이트를 부른 실행에 남긴다")
+    void recordsKeep() {
+        answer = "{\"status\":\"submitted\",\"kept\":true}";
+        fill(USERNAME, PASSWORD);
+
+        verify(keeps).kept(OWNER, 11L, List.of(SITE));
+    }
+}

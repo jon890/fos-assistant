@@ -32,12 +32,18 @@ public final class SavedLoginHistory {
 
     /** 시도 시각을 남기는 기간이다. */
     public static final Duration ATTEMPT_WINDOW = Duration.ofHours(1);
+    /** 일마다의 비밀번호 시도를 남기는 기간이다. */
+    private static final Duration WORK_WINDOW = Duration.ofHours(24);
+    /** 한 일이 한 사이트에 저장한 비밀번호를 넣는 상한이다. */
+    public static final int WORK_ATTEMPTS = 3;
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final List<Day> days;
     private final List<Instant> attempts;
     /** 여러 사이트에 쓰는 줄(본인 정보)의 시도다. 상한을 사이트마다 센다. */
     private final List<SiteAttempt> siteAttempts;
+    /** 한 일에서 저장한 비밀번호를 넣은 시도다. 상한을 일마다 센다. */
+    private final List<WorkAttempt> workAttempts;
     /** 사용자가 직접 고친 본인 정보 칸과 때다. 그 전에 카드로 받은 값의 늦은 저장이 덮지 않게 한다. 값은 없다. */
     private final List<FieldEdit> fieldEdits;
 
@@ -69,12 +75,20 @@ public final class SavedLoginHistory {
     private record SiteAttempt(String site, Instant at) {
     }
 
+    /** 한 일에서 저장한 비밀번호를 넣은 시도다. {@code signedIn} 은 그 뒤 로그인을 마쳤는가다. */
+    private record WorkAttempt(String work, Instant at, boolean signedIn) {
+    }
+
     /** 사용자가 칸 하나를 고친 때다. */
     private record FieldEdit(String field, Instant at) {
     }
 
     /** 저장하는 JSON 의 모양이다. 칸 이름이 저장되므로 바꾸지 않는다. */
-    private record Stored(List<StoredDay> days, List<String> attempts, List<StoredSiteAttempt> siteAttempts, List<StoredFieldEdit> fieldEdits) {
+    private record Stored(List<StoredDay> days, List<String> attempts, List<StoredSiteAttempt> siteAttempts, List<StoredWorkAttempt> workAttempts,
+        List<StoredFieldEdit> fieldEdits) {
+    }
+
+    private record StoredWorkAttempt(String work, String at, boolean signedIn) {
     }
 
     private record StoredFieldEdit(String field, String at) {
@@ -87,16 +101,18 @@ public final class SavedLoginHistory {
     }
 
 
-    private SavedLoginHistory(List<Day> days, List<Instant> attempts, List<SiteAttempt> siteAttempts, List<FieldEdit> fieldEdits) {
+    private SavedLoginHistory(List<Day> days, List<Instant> attempts, List<SiteAttempt> siteAttempts, List<WorkAttempt> workAttempts,
+        List<FieldEdit> fieldEdits) {
         this.days = List.copyOf(days);
         this.attempts = List.copyOf(attempts);
         this.siteAttempts = List.copyOf(siteAttempts);
+        this.workAttempts = List.copyOf(workAttempts);
         this.fieldEdits = List.copyOf(fieldEdits);
     }
 
 
     public static SavedLoginHistory empty() {
-        return new SavedLoginHistory(List.of(), List.of(), List.of(), List.of());
+        return new SavedLoginHistory(List.of(), List.of(), List.of(), List.of(), List.of());
     }
 
 
@@ -125,13 +141,19 @@ public final class SavedLoginHistory {
                 readInstant(item.at()).ifPresent(at -> siteAttempts.add(new SiteAttempt(item.site(), at)));
             }
         }
+        List<WorkAttempt> workAttempts = new ArrayList<>();
+        for (StoredWorkAttempt item : Optional.ofNullable(stored.workAttempts()).orElse(List.of())) {
+            if (item != null && item.work() != null) {
+                readInstant(item.at()).ifPresent(at -> workAttempts.add(new WorkAttempt(item.work(), at, item.signedIn())));
+            }
+        }
         List<FieldEdit> fieldEdits = new ArrayList<>();
         for (StoredFieldEdit item : Optional.ofNullable(stored.fieldEdits()).orElse(List.of())) {
             if (item != null && item.field() != null) {
                 readInstant(item.at()).ifPresent(at -> fieldEdits.add(new FieldEdit(item.field(), at)));
             }
         }
-        return new SavedLoginHistory(days, attempts, siteAttempts, fieldEdits);
+        return new SavedLoginHistory(days, attempts, siteAttempts, workAttempts, fieldEdits);
     }
 
 
@@ -152,7 +174,7 @@ public final class SavedLoginHistory {
         if (!merged) {
             next.add(new Day(day, kind, result, 1, now));
         }
-        return new SavedLoginHistory(next, attempts, siteAttempts, fieldEdits).pruned(now);
+        return new SavedLoginHistory(next, attempts, siteAttempts, workAttempts, fieldEdits).pruned(now);
     }
 
 
@@ -160,7 +182,7 @@ public final class SavedLoginHistory {
     public SavedLoginHistory attempt(Instant now) {
         List<Instant> next = new ArrayList<>(attempts);
         next.add(now);
-        return new SavedLoginHistory(days, next, siteAttempts, fieldEdits).pruned(now);
+        return new SavedLoginHistory(days, next, siteAttempts, workAttempts, fieldEdits).pruned(now);
     }
 
 
@@ -168,7 +190,56 @@ public final class SavedLoginHistory {
     public SavedLoginHistory attempt(String site, Instant now) {
         List<SiteAttempt> next = new ArrayList<>(siteAttempts);
         next.add(new SiteAttempt(site, now));
-        return new SavedLoginHistory(days, attempts, next, fieldEdits).pruned(now);
+        return new SavedLoginHistory(days, attempts, next, workAttempts, fieldEdits).pruned(now);
+    }
+
+
+    /** 그 일이 저장한 비밀번호를 더 넣어도 되는가. 세 번까지이고, 그 일에서 로그인을 마친 뒤에는 한 번만 더다. */
+    public boolean allows(String work, Instant now) {
+        return attemptsLeft(work, now) > 0;
+    }
+
+
+    /** 그 일이 저장한 비밀번호를 더 넣을 수 있는 횟수다. */
+    public int attemptsLeft(String work, Instant now) {
+        List<WorkAttempt> mine = pruned(now).workAttempts.stream().filter(attempt -> attempt.work().equals(work)).toList();
+        int left = WORK_ATTEMPTS - mine.size();
+        long afterSignIn = mine.stream().dropWhile(attempt -> !attempt.signedIn()).skip(1).count();
+        return mine.stream().anyMatch(WorkAttempt::signedIn) ? (int)Math.min(left, 1 - afterSignIn) : left;
+    }
+
+
+    /** 그 일이 저장한 비밀번호를 넣기 직전에 시도를 더한다. */
+    public SavedLoginHistory attemptOf(String work, Instant at) {
+        List<WorkAttempt> next = new ArrayList<>(workAttempts);
+        next.add(new WorkAttempt(work, at, false));
+        return withWork(next).pruned(at);
+    }
+
+
+    /** 값을 넣지 않고 끝난 시도를 되돌린다. */
+    public SavedLoginHistory withoutAttempt(String work, Instant at) {
+        List<WorkAttempt> next = new ArrayList<>(workAttempts);
+        next.remove(new WorkAttempt(work, at, false));
+        return withWork(next);
+    }
+
+
+    /** 그 일의 마지막 시도로 로그인을 마쳤다고 적는다. */
+    public SavedLoginHistory signedIn(String work) {
+        List<WorkAttempt> next = new ArrayList<>(workAttempts);
+        for (int i = next.size() - 1; i >= 0; i--) {
+            if (next.get(i).work().equals(work)) {
+                next.set(i, new WorkAttempt(work, next.get(i).at(), true));
+                break;
+            }
+        }
+        return withWork(next);
+    }
+
+
+    private SavedLoginHistory withWork(List<WorkAttempt> next) {
+        return new SavedLoginHistory(days, attempts, siteAttempts, next, fieldEdits);
     }
 
 
@@ -176,7 +247,7 @@ public final class SavedLoginHistory {
     public SavedLoginHistory edited(Set<String> fields, Instant now) {
         List<FieldEdit> next = new ArrayList<>(fieldEdits);
         fields.forEach(field -> next.add(new FieldEdit(field, now)));
-        return new SavedLoginHistory(days, attempts, siteAttempts, next).pruned(now);
+        return new SavedLoginHistory(days, attempts, siteAttempts, workAttempts, next).pruned(now);
     }
 
 
@@ -203,12 +274,13 @@ public final class SavedLoginHistory {
         Instant attemptFrom = now.minus(ATTEMPT_WINDOW);
         List<Instant> keptAttempts = attempts.stream().filter(at -> at.isAfter(attemptFrom)).toList();
         List<SiteAttempt> keptSiteAttempts = siteAttempts.stream().filter(attempt -> attempt.at().isAfter(attemptFrom)).toList();
-        return new SavedLoginHistory(days, keptAttempts, keptSiteAttempts, fieldEdits.stream().filter(edit -> edit.at().isAfter(attemptFrom)).toList());
+        List<WorkAttempt> keptWorkAttempts = workAttempts.stream().filter(attempt -> attempt.at().isAfter(now.minus(WORK_WINDOW))).toList();
+        return new SavedLoginHistory(days, keptAttempts, keptSiteAttempts, keptWorkAttempts, fieldEdits.stream().filter(edit -> edit.at().isAfter(attemptFrom)).toList());
     }
 
 
     public boolean isEmpty() {
-        return days.isEmpty() && attempts.isEmpty() && siteAttempts.isEmpty() && fieldEdits.isEmpty();
+        return days.isEmpty() && attempts.isEmpty() && siteAttempts.isEmpty() && workAttempts.isEmpty() && fieldEdits.isEmpty();
     }
 
 
@@ -243,6 +315,7 @@ public final class SavedLoginHistory {
         List<String> storedAttempts = attempts.stream().map(Instant::toString).toList();
         return JSON.writeValueAsString(new Stored(storedDays, storedAttempts,
             siteAttempts.stream().map(attempt -> new StoredSiteAttempt(attempt.site(), attempt.at().toString())).toList(),
+            workAttempts.stream().map(attempt -> new StoredWorkAttempt(attempt.work(), attempt.at().toString(), attempt.signedIn())).toList(),
             fieldEdits.stream().map(edit -> new StoredFieldEdit(edit.field(), edit.at().toString())).toList()));
     }
 

@@ -47,7 +47,7 @@ class HandoffLoginTurnsSiteTest {
     private final ConnectorCatalogCache catalog = mock(ConnectorCatalogCache.class);
     private final HandoffLoginTurns turns = new HandoffLoginTurns(mock(AgentExecutionRepository.class), mock(BrowserTurns.class),
         handoffs, mock(ApplicationEventPublisher.class), mock(ContinuedRoots.class),
-        Clock.systemUTC(), mock(BrowserHumanCharge.class), mock(BrowserLoginHold.class), closer, tabs, catalog, cardKeys(), finish);
+        Clock.systemUTC(), mock(BrowserHumanCharge.class), mock(BrowserLoginHold.class), closer, tabs, catalog, cardKeys(), finish, mock(LoginWorks.class));
 
 
     private static ConnectorAction card(String connectorId, String tab) {
