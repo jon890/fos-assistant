@@ -174,3 +174,34 @@ test(
     assert.equal(shop.run.store.view().lines[0]?.quantity, 2);
   },
 );
+
+test(
+  "내역의 검색과 기간은 보이는 줄만 줄이고, 장부에 내역을 다시 읽은 것으로 남기지 않는다",
+  live,
+  async (t) => {
+    const { shop, browser } = await openShop(t, "similar-order");
+    const tab = await openTab(browser, "https://order.example.com/orders");
+    /** 칸에 값을 넣은 뒤 보이는 상품의 이름이 `names` 와 같아야 한다. */
+    const narrow = (name: string, value: string, names: string[]) =>
+      tab.until(`(() => {
+        const box = document.querySelector("form[data-search] [name=${name}]");
+        if (document.readyState !== "complete" || !box) return false;
+        box.value = ${JSON.stringify(value)};
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+        const shown = [...document.querySelectorAll("[data-ordered]")]
+          .filter((one) => one.checkVisibility())
+          .map((one) => one.cells[1].firstChild.textContent.trim());
+        return JSON.stringify(shown) === ${JSON.stringify(JSON.stringify(names))};
+      })()`);
+    const [wipes, pens] = [
+      "아침들 도톰 물티슈 100매 10팩",
+      "종이배 중성펜 12자루",
+    ];
+    await narrow("days", "90", [wipes, pens, wipes]);
+    await narrow("word", "중성펜", [pens]);
+    await narrow("word", "", [wipes, pens, wipes]);
+    await narrow("days", "7", [wipes]);
+    const reads = shop.run.store.ledger.filter((one) => one.what === "history");
+    assert.equal(reads.length, 1);
+  },
+);
