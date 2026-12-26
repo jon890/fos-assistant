@@ -213,7 +213,9 @@ test("커리어 근거 묶음은 근거 없음으로 시작해 지우기로 끝�
 test("투자 가설 문항은 모두 로컬 전용이고 주문 준비와 체결 기록을 부르지 않으며, 확인 전에는 제안을 올리지 않는다", () => {
   const { questions, localScenarios } = readJson<
     Bundle & { localScenarios: Record<string, { questions: string[] }> }
-  >("backend/quality/src/main/resources/quality/bundles/invest-hypothesis.json");
+  >(
+    "backend/quality/src/main/resources/quality/bundles/invest-hypothesis.json",
+  );
   const registered =
     localScenarios["invest-hypothesis-register"]?.questions ?? [];
   assert.ok(registered.length > 0);
