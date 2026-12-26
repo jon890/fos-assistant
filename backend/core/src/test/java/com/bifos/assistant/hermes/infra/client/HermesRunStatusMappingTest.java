@@ -1,10 +1,11 @@
-package com.bifos.assistant.hermes.infra;
+package com.bifos.assistant.hermes.infra.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.hermes.application.dto.HermesRunLookup;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.dto.HermesRunStatus;
+import com.bifos.assistant.hermes.infra.HermesRunOutcomes;
 import com.bifos.assistant.runtime.application.dto.RunLookup;
 import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.runtime.application.dto.RunResult;

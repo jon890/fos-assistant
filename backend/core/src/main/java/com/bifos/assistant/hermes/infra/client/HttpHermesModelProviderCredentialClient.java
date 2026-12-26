@@ -1,4 +1,4 @@
-package com.bifos.assistant.hermes.infra;
+package com.bifos.assistant.hermes.infra.client;
 
 import com.bifos.assistant.hermes.application.dto.ModelProviderCredentialWrite;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;

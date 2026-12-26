@@ -1,7 +1,8 @@
-package com.bifos.assistant.hermes.infra;
+package com.bifos.assistant.hermes.infra.client;
 
 import com.bifos.assistant.hermes.application.dto.HermesRunEventType;
 import com.bifos.assistant.hermes.config.HermesProperties;
+import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
