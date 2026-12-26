@@ -3,7 +3,6 @@
 - **Date**: 2026-12-04
 - **status**: `accepted`
 - **decision-type**: `architecture`
-- 이전 기록: [ADR-007](archive/ADR-007-에이전트가-모델과-도구를-함께-정한다.md)
 
 ### 결정
 

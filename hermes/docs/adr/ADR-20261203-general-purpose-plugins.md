@@ -3,7 +3,6 @@
 - **Date**: 2026-12-03
 - **status**: `accepted`
 - **decision-type**: `architecture`
-- 이전 기록: [ADR-064](archive/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md)
 
 ### 결정
 

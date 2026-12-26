@@ -2,7 +2,6 @@
 
 - **status**: `accepted`
 - Date: 2026-10-07
-- [ADR-20261007 / naver-blog-connector](ADR-20261007-naver-blog-connector.md) 의 「사용자가 CDP 주소를 연결 칸에 넣는다」 를 바꾼다.
   [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 실행 공간과 같은 방식(본문을 검사하는 Docker socket proxy)으로 컨테이너를 만들되, 정책과 proxy 는 따로 둔다.
 - 이미지와 Chromium 실행 인자를 두는 곳과 headless 여부는 [ADR-20261207 / browser-image-headful](ADR-20261207-browser-image-headful.md) 이 바꾼다(2026-12-07 개정). 이미지는 이 저장소의 `browser-image/` 가 갖고, 우리 환경 값만 운영 저장소에 남는다. Chromium 은 가상 디스플레이에서 headless 없이 뜬다
 - 아래 「대안 기각」 에서 「나중에 따로 정한다」 로 미룬 「모델이 로그인된 세션으로 사이트를 다니는 길」 은 [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md) 가 정한다. Hermes 내장 browser 도구는 그대로 붙이지 않고, Control Plane 내장 도구가 요청자의 브라우저를 쓴다
@@ -46,7 +45,7 @@
 
 중계는 Control Plane 안에서 돈다. Hermes 가 닿는 내부 주소에서만 받는다.
 
-- 경로는 `/internal/browser-gateway/<접근 표식>/` 아래다. 접근 표식은 바인딩마다 다르고, 바인딩을 떼면 쓸 수 없다. 표식을 만드는 방법은 [ADR-20261008 / browser-gateway-token](../../backend/docs/adr/archive/ADR-20261008-browser-gateway-token.md) 이 바꿨다(처음에는 무작위 값과 해시 표였다)
+- 경로는 `/internal/browser-gateway/<접근 표식>/` 아래다. 접근 표식은 바인딩마다 다르고, 바인딩을 떼면 쓸 수 없다. 지금 플러그인은 이 중계를 쓰지 않는다([ADR-20261209 / browser-service](ADR-20261209-browser-service.md))
 - `/json/version` 과 `/json/list`, `/json/new`, `/json/close`, `/json/activate` 와 `/devtools/` 의 WebSocket 만 넘긴다. 응답의 WebSocket 주소는 중계 주소로 바꿔 쓴다
 - 브라우저가 멈춰 있으면 켠 뒤 넘긴다. 동시 수가 차 있으면 503 이다
 - Chrome 에는 컨테이너 IP 주소로 보낸다. Chrome 의 Host 검사를 중계가 지나므로 커넥터가 IP 주소만 받던 제약이 사라진다

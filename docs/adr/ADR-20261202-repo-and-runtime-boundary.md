@@ -5,7 +5,6 @@
 - Date: 2026-12-02
 - **현재 규칙의 원본**: 모듈 경계는 [`docs/code-architecture.md`](../code-architecture.md), 의존성은 `backend/build.gradle.kts` 와 `web/package.json` 이 갖는다
 - **결정**: 저장소는 하나로 두고 안에서 `backend/` 와 `web/` 으로 나눈다. Control Plane 은 Python 이 아니라 Java 로 만들고 Hermes 는 HTTP 로만 쓴다. Redis, 메시지 큐, vector 데이터베이스를 두지 않는다
-- **옮겨 온 곳**: [ADR-005](archive/ADR-005-기존-개인-저장소의-스택을-그대로-쓴다.md) 의 결정 가운데 오래 남길 것만 옮겼다. 원본의 당시 맥락과 작업 기록은 원본에 남는다
 
 ### 맥락
 
