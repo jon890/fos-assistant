@@ -33,7 +33,6 @@
     "@fos/shared": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.4.0",
-    "github-slugger": "^2.0.0",
     "jose": "^6.1.0",
     "lucide-react": "^1.48.0",
     "mermaid": "^12.3.0",

@@ -22,9 +22,9 @@ public enum MemoryRememberOutcome {
     ARCHIVED_COPY,
     /** 고칠 번호가 이 도구가 아니라 {@code knowledge_write} 로 고칠 문서다. */
     WRONG_TOOL,
-    /** 그 에이전트가 받지 않는 영역에 같은 글이 있다. 있다는 사실과 번호를 알리지 않는다. */
+    /** 그 실행이 받지 않는 영역에 같은 글이 있다. 있다는 사실과 번호를 알리지 않는다. */
     NOT_ALLOWED,
-    /** 그 에이전트가 받지 않는 collection 이다. */
+    /** 그 실행이 받지 않는 collection 이다. */
     COLLECTION_NOT_ALLOWED,
     /** 고칠 항목을 찾지 못했다. 없거나, 남의 것이거나, 이 에이전트가 받지 않거나, 승인 전이다. */
     UPDATE_TARGET_NOT_FOUND,

@@ -19,7 +19,7 @@
 
 ### 실행 방식
 
-`ConnectorToolPolicies.actionSummary` 가 manifest 하나에서 정한다. 도구 호출의 판정([돈이 나가는 일만 승인하는 결정](../../../adr/ADR-20261203-money-only-approval.md))과 같은 구분이다.
+`ConnectorToolPolicies.actionSummary` 가 manifest 하나에서 정한다. 도구 호출의 판정([돈이 나가는 일만 승인하는 규칙](../connector-policy/README.md#돈이-나가는-일만-승인한다))과 같은 구분이다.
 
 1. 도구를 선언하지 않은 판이면 `UNDECLARED` 다
 2. `WRITE`, `DESTRUCTIVE` 도구가 있으면 바로 하는 일이 있다. 선언하지 않은 도구도 받는 플러그인(`default_tool_policy: ask`)은 그 도구가 무엇을 바꿀지 알 수 없어 바로 하는 일이 있다고 본다. 정책을 읽지 못한 도구도 같다

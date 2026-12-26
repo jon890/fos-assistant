@@ -61,7 +61,6 @@ const seconds = new Map([
   ["briefing-web-services.spec.ts", 8],
   ["answer-versions.spec.ts", 8],
   ["skill-command.spec.ts", 8],
-  ["dev-docs.spec.ts", 7],
   ["message-list-follow.spec.ts", 7],
 ]);
 
