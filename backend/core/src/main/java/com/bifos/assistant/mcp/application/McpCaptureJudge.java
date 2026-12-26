@@ -268,7 +268,7 @@ public class McpCaptureJudge {
 
 
     /** 그 대화에서 {@code since} 뒤에 시작한 실행 가운데 사건을 다 받지 못한 것이 있는가. null 이면 대화 전체다. */
-    public boolean missedEvents(Long conversationId, Instant since) {
+    private boolean missedEvents(Long conversationId, Instant since) {
         return executionEvents.existsMissedEventsInConversation(conversationId, since == null ? Instant.EPOCH : since);
     }
 

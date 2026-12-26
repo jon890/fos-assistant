@@ -86,12 +86,10 @@ const OUTSIDE_DOCS = [
   /^README\.en\.md$/,
   /^(?:.+\/)?(?:AGENTS|CLAUDE)\.md$/,
   /\/skills\/(?:.+\/)?SKILL\.md$/,
-  /^connectors\/[^/]+\/ICON-SOURCE\.md$/,
   // 범용 플러그인의 스킬도 설치할 때 references, templates 를 함께 복사한다(connectors/README.md 의 「스킬」).
   /^connectors\/[^/]+\/skills\/[a-z0-9-]+\/(?:references|templates)\/[^/]+\.md$/,
   // 서비스 전용 플러그인의 에이전트 스킬은 대시보드 plugin 이 SKILL.md 와 references, templates 를 복사해 스킬이 읽는다.
   /^connectors\/[^/]+\/plugin\/agent-skills\/[a-z0-9-]+\/(?:SKILL\.md|(?:references|templates)\/[^/]+\.md)$/,
-  /^connectors\/[^/]+\/plugin\/ICON-SOURCE\.md$/,
   // 플러그인의 바뀐 점이다. 대시보드 plugin 이 읽어 연결 화면에 보인다(docs/features/connectors/plugin-version/spec.md).
   /^connectors\/[^/]+\/CHANGELOG\.md$/,
   /^connectors\/[^/]+\/plugin\/CHANGELOG\.md$/,
