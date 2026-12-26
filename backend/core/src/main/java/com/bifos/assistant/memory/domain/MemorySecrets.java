@@ -368,28 +368,35 @@ public final class MemorySecrets {
         if (last == 1) {
             last = evenGroups(text, run);
         }
-        int named = length(run.subList(0, last));
-        List<MatchResult> rest = withoutLeadingDate(text, run.subList(last, run.size()));
-        boolean joined = named > NAMED_DIGITS_MAX || length(rest) < ACCOUNT_DIGITS_MIN && named + length(rest) > NAMED_DIGITS_MAX;
-        return joined ? run : rest;
+        return length(run.subList(0, last)) > NAMED_DIGITS_MAX ? run : withoutLeadingDate(text, run.subList(last, run.size()));
     }
 
 
-    /** `1234 5678 9012` 처럼 한 번호를 공백 한 칸으로 고르게 나눠 쓴 묶음의 수다. 첫 묶음만으로 번호가 되거나, 다음 묶음에 하이픈이나 점이 붙어 다른 번호의 앞자리면 거기서 멈춘다. */
+    /**
+     * `1234 5678 9012` 처럼 한 번호를 공백 한 칸으로 고르게 나눠 쓴 묶음의 수다. 첫 묶음만으로 번호가 되거나, 다음 묶음에 하이픈이나 점이 붙어 다른 번호의 앞자리면 거기서 멈춘다. 멈춘
+     * 자리 뒤에 날짜가 아닌 짧은 묶음이 공백 한 칸으로 이어지면 계좌의 앞 묶음을 넣었을 수 있어 첫 묶음만 센다.
+     */
     private static int evenGroups(String text, List<MatchResult> run) {
         int width = run.getFirst().group().length();
         int count = 1;
-        while (width < ACCOUNT_DIGITS_MIN && count < run.size() && run.get(count).group().length() == width) {
-            int start = run.get(count).start();
-            int end = run.get(count).end();
-            boolean oneSpace = start - run.get(count - 1).end() == 1 && Character.isWhitespace(text.charAt(start - 1));
-            boolean continues = count + 1 < run.size() && !Character.isWhitespace(text.charAt(end));
-            if (!oneSpace || continues) {
+        while (width < ACCOUNT_DIGITS_MIN && count < run.size() && run.get(count).group().length() == width && afterOneSpace(text, run, count)) {
+            if (count + 1 < run.size() && !Character.isWhitespace(text.charAt(run.get(count).end()))) {
                 break;
             }
             count++;
         }
-        return count;
+        if (count == run.size() || !afterOneSpace(text, run, count)) {
+            return count;
+        }
+        List<MatchResult> next = run.subList(count, run.size());
+        boolean date = withoutLeadingDate(text, next).size() < next.size();
+        return !date && length(next) < ACCOUNT_DIGITS_MIN ? 1 : count;
+    }
+
+
+    private static boolean afterOneSpace(String text, List<MatchResult> run, int index) {
+        int start = run.get(index).start();
+        return start - run.get(index - 1).end() == 1 && text.charAt(start - 1) == ' ';
     }
 
 
