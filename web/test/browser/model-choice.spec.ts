@@ -207,9 +207,10 @@ async function expectNoHorizontalScroll(page: Page): Promise<void> {
   expect(overflow, "페이지가 가로로 밀린 폭(px)").toBeLessThanOrEqual(0);
 }
 
-// 답이 끝나면 오늘 공용 사용량을 다시 읽는다. 그 요청의 대역이 끝난 테스트에 걸리지 않게 푼다.
+// 답이 끝나면 화면이 칸 목록을 다시 읽는다. 그 요청의 대역이 도는 중에 검사가 끝나면 페이지가 닫혀 응답 본문을 읽지 못하고
+// 「Response has been disposed」 로 실패한다. 페이지를 닫기 전에 도는 대역이 끝나기를 기다린다. 대역의 오류는 가리지 않는다.
 test.afterEach(async ({ page }) => {
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭에서 이름이 잘리지 않는다 @both", async ({
