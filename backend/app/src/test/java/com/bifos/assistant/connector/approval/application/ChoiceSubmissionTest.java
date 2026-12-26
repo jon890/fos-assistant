@@ -658,6 +658,48 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("오른 금액을 거절한 뒤 카드 기한이 지나도 거절을 비서에게 한 번 알리고, 시간 지남으로 멈추거나 다시 찾기를 주지 않는다")
+    void declinedPriceOutlivesDeadline() {
+        choose(0);
+        assertThat(click(order("컵", 0, 18901, true), true)).isFalse();
+        Instant asked = clock.instant();
+        clock.advance(Duration.ofMinutes(1));
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), false);
+        clock.advance(Duration.ofMinutes(31));
+
+        assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.DECLINED);
+        assertThat(onlyCard().lastChoice().canRetry()).as("다시 찾기").isFalse();
+        var told = waits.of(subtaskId, asked);
+        assertThat(told.timedOut()).isFalse();
+        assertThat(told.inputs()).singleElement().asString().contains("결제하지 않고 이 구매를 마친다");
+        var after = waits.of(subtaskId, clock.instant());
+        assertThat(after.timedOut()).as("거절을 전한 실행이 끝난 뒤").isFalse();
+        assertThat(after.inputs()).isEmpty();
+        assertThat(click(order("컵", 0, 18900, true), true)).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @ParameterizedTest(name = "수락한 뒤 지남={0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("오른 금액에 답하지 않았거나 수락만 하고 기한이 지나면 지금처럼 시간 지남이고 제출하지 않는다")
+    void unansweredOrAcceptedPriceStillExpires(boolean accepted) {
+        choose(0);
+        assertThat(click(order("컵", 0, 18901, true), true)).isFalse();
+        if (accepted) {
+            offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+            nextRun();
+        }
+        clock.advance(Duration.ofMinutes(31));
+
+        assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.EXPIRED);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).timedOut()).isTrue();
+        assertThat(click(order("컵", 0, 18901, true), true)).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
     /** 답을 받고 이어 가는 새 실행이 부르게 한다. */
     private void nextRun() {
         jdbc.update("update agent_execution set started_at = ? where id = ?", Timestamp.from(clock.instant().plusMillis(1)), caller.id());
