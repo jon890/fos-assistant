@@ -102,7 +102,7 @@ public class TaskAgentRequests implements TaskRequests {
         try {
             ScheduleInput schedule = schedule(input.cron(), input.fireAt(), serviceTime.zone());
             if (input.watch()) {
-                List<Long> request = requested(user, origin.get(), input);
+                List<Long> request = requested(user, origin.get(), input, true);
                 return request.isEmpty() ? unquoted("만들지")
                     : done("created", user, tasks.createWatch(user, input.title(), input.instruction(), schedule, request).task().publicId());
             }
@@ -151,7 +151,7 @@ public class TaskAgentRequests implements TaskRequests {
                 return TaskToolResult.failed("request_ids", "drop_request_ids 에 이 작업에 저장하지 않은 번호가 있어 고치지 않았다.");
             }
             List<Long> added = watch && changes.instruction() != null
-                ? executions.findById(originExecutionId).map(origin -> requested(user, origin, changes)).orElse(List.of())
+                ? executions.findById(originExecutionId).map(origin -> requested(user, origin, changes, false)).orElse(List.of())
                 : List.of();
             // 인용은 새 글을 하나는 담아야 한다. 서버가 붙인 이번 글은 같은 turn 에서 두 번 고치면 이미 저장돼 있을 수 있다
             if (watch && changes.instruction() != null && (added.isEmpty() || !changes.requestQuotes().isEmpty() && stored.containsAll(added))) {
@@ -249,13 +249,20 @@ public class TaskAgentRequests implements TaskRequests {
 
 
     /**
-     * 이번 부탁이 담긴 메시지다. 인용을 주지 않으면 이 turn 을 연 사용자의 글과 답이 도는 중에 끼워 넣은 글이다. 인용을 주면 그 글들만이고, 하나라도 찾지 못하면 빈 목록이다. 단추가 대신 넣은 글은
-     * 어느 쪽으로도 들지 않는다.
+     * 이번 부탁이 담긴 메시지다. 인용을 주지 않으면 이 turn 에서 사용자가 직접 쓴 글 전부다({@link TypedMessages#ofTurn}). 인용을 주면 그 글들만이고, 하나라도 찾지
+     * 못하면 빈 목록이다.
+     *
+     * @param first 처음 부탁을 받는가. 그때는 turn 을 연 글이 없거나 단추가 넣은 글이면 끼워 넣은 글이 있어도 빈 목록이다. 끼운 글만으로는 처음 부탁을 알 수 없다
      */
-    private List<Long> requested(CurrentUser user, AgentExecution origin, TaskToolInput input) {
-        return input.requestQuotes().isEmpty()
-            ? typed.ofTurn(user.id(), questions.messageIdOf(origin.treeRootId()).orElse(null), origin.treeRootId())
-            : typed.quoted(user.id(), origin.conversationId(), input.requestQuotes());
+    private List<Long> requested(CurrentUser user, AgentExecution origin, TaskToolInput input, boolean first) {
+        if (!input.requestQuotes().isEmpty()) {
+            return typed.quoted(user.id(), origin.conversationId(), input.requestQuotes());
+        }
+        Optional<Long> question = questions.messageIdOf(origin.treeRootId());
+        List<Long> runs = question.map(id -> questions.runsOf(origin.conversationId(), id)).orElse(List.of(origin.treeRootId()));
+        List<Long> opening = Stream.concat(question.stream(), questions.carriedInto(runs).stream()).toList();
+        List<Long> found = typed.ofTurn(user.id(), opening, runs);
+        return first && question.filter(found::contains).isEmpty() ? List.of() : found;
     }
 
 

@@ -696,6 +696,44 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("단추가 넣은 글로 열었거나 질문이 없는 turn 은 끼워 넣은 글만으로 만들지 않고 인용을 받는다. 고칠 때는 끼워 넣은 글을 더한다")
+    void asksForQuotesWhenOnlySteeredTextIsTyped() {
+        Long pressed = messages.save(ChatMessage.fromUser(room(), user.id(), "시작할게요", clock.instant())
+            .withSentParts(SentParts.of(TextSource.BUTTON, "시작할게요", clock.instant()))).id();
+        Long turn = originOf(pressed);
+        Long steered = steer(turn, "오전만", SteerState.DELIVERED);
+        Long unasked = origin();
+        steer(unasked, "오전만", SteerState.DELIVERED);
+
+        for (Long execution : List.of(turn, unasked)) {
+            assertThat(requests.create(user, execution, watchInput()).body()).containsEntry("status", "request_quotes");
+        }
+        assertThat(tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(user.id(), TaskKind.WATCH, TaskState.ARCHIVED)).isEmpty();
+
+        Long ask = say(ASK);
+        assertThat(requests.create(user, originOf(ask), watchInput()).body()).containsEntry("status", "created");
+        assertThat(requests.update(user, turn, TITLE, based(changed("오전만 본다", List.of(), List.of()), TITLE), false).body())
+            .containsEntry("status", "updated");
+        assertThat(onlyWatch().requestMessageIds()).containsExactlyInAnyOrder(ask, steered);
+    }
+
+
+    @Test
+    @DisplayName("앞 turn 에서 넘어와 함께 연 말풍선과, 같은 질문을 이어 간 앞 실행에 끼운 글도 부탁으로 붙인다")
+    void attachesCarriedMessagesAndEarlierRunsOfTheQuestion() {
+        Long ask = say(ASK);
+        Long carried = say("토요일만");
+        Long first = originOf(ask);
+        questions.carry(first, List.of(carried));
+        Long steered = steer(first, "세 자리로", SteerState.DELIVERED);
+        Long continued = originOf(ask);
+
+        assertThat(requests.create(user, continued, watchInput()).body()).containsEntry("status", "created");
+        assertThat(onlyWatch().requestMessageIds()).containsExactly(ask, carried, steered);
+    }
+
+
+    @Test
     @DisplayName("다른 사용자의 대화나 다른 대화의 글은 인용으로 인정하지 않는다")
     void refusesQuotesFromElsewhere() {
         say("이 대화의 말");
