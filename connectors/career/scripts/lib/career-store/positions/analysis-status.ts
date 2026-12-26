@@ -1,4 +1,4 @@
-import type { PositionAnalysisRow } from "./repository.ts";
+import type { PositionAnalysisRow } from "./analysis-repository.ts";
 import type { PendingAnalysisStatus } from "./schema.ts";
 
 type AnalysisStatus = "fresh" | "new" | "changed" | "stale";

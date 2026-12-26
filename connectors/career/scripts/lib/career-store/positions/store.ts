@@ -4,7 +4,6 @@ import type { CareerDatabase } from "../database.ts";
 import { CareerStoreError } from "../errors.ts";
 import { runWithReceipt } from "../receipts.ts";
 import { parseRequest } from "../validate.ts";
-import { PositionsRepository } from "./repository.ts";
 import {
   analysisPolicySchema,
   analysisQueueResponseSchema,
@@ -48,7 +47,7 @@ export class PositionStore {
   private readonly service: PositionsService;
 
   constructor(private readonly db: CareerDatabase) {
-    this.service = new PositionsService(new PositionsRepository(db));
+    this.service = new PositionsService(db);
   }
 
   /** 이번 기준으로 새로 분석할 수 있는 공고의 후보 id 다. 저장하지 않고 읽기만 한다. */

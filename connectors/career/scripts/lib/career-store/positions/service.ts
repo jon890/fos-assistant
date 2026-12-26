@@ -1,4 +1,5 @@
 import type { PostingCandidate } from "./posting-candidate.ts";
+import type { CareerDatabase } from "../database.ts";
 import { CareerStoreError as ApiError } from "../errors.ts";
 import {
   companyKey,
@@ -7,25 +8,40 @@ import {
   stableUuid,
 } from "./hash.ts";
 import { todaySeoulIsoDate } from "./seoul-date.ts";
+import { inWriteTransaction, type DbClient } from "./client.ts";
+import { PolicyRepository } from "./policy-repository.ts";
+import { PreferenceRepository } from "./preference-repository.ts";
+import { ExclusionRepository } from "./exclusion-repository.ts";
 import {
-  PositionsRepository,
-  type DbClient,
+  CompanyEvidenceRepository,
+  type CompanyEvidenceRow,
+} from "./company-evidence-repository.ts";
+import {
+  CollectionRepository,
   type CollectionPositionRow,
+  type RecommendationPositionRow,
+  type UpsertedPosition,
+} from "./collection-repository.ts";
+import {
+  CompanyTierRepository,
   type CompanyTierRunRow,
   type CompanyTierRunItemRow,
   type CompanyTierRunItemUpdate,
+} from "./company-tier-repository.ts";
+import {
+  AnalysisRepository,
+  type PositionAnalysisRow,
   type AnalysisRunRow,
   type AnalysisRunItemRow,
   type AnalysisRunItemUpdate,
   type NewAnalysisRow,
-  type RecommendationPositionRow,
   type RecommendationAnalysisRow,
-  type RecommendationInputs,
+} from "./analysis-repository.ts";
+import {
+  RecommendationRepository,
   type RecommendationItemRow,
   type StoredRecommendation,
-  type CompanyEvidenceRow,
-  type UpsertedPosition,
-} from "./repository.ts";
+} from "./recommendation-repository.ts";
 import {
   type AnalysisPolicy,
   type AnalysisQueueResponse,
@@ -38,7 +54,6 @@ import {
   type CompanyTierQueueResponse,
   type CompanyTierResultsRequest,
   type CompanyTierResultsResponse,
-  DEFAULT_ANALYSIS_POLICY,
   type ExclusionsRequest,
   type PendingReason,
   type PositionExclusion,
@@ -46,7 +61,6 @@ import {
   type PublicCompanyAssessment,
   type RecommendationResponse,
   type StoredCompanyEvidence,
-  analysisPolicySchema,
   analysisQueueResponseSchema,
   analysisResultsResponseSchema,
   companyPreferenceSchema,
@@ -72,6 +86,23 @@ import {
   groupAnalyses,
   pendingAnalysisStatusOf,
 } from "./analysis-status.ts";
+
+/** 추천 하나를 조립하는 데 필요한 읽기 전부. 도메인 판단은 담지 않는다. */
+type RecommendationInputs = {
+  run: AnalysisRunRow;
+  positions: RecommendationPositionRow[];
+  freshAnalyses: Map<string, RecommendationAnalysisRow>;
+  analyses: PositionAnalysisRow[];
+  /** 이번 수집이 담은 version 이 본문 부족으로 보류된 공고. */
+  bodyMissingPositionIds: Set<string>;
+  /** 이번 분석 실행의 큐에 들었지만 분석이 실패한 공고. */
+  failedPositionIds: Set<string>;
+  preferences: Map<string, CompanyPreference>;
+  validAssessments: Map<string, StoredCompanyTierAssessment>;
+  diagnostics: Array<{ source: string; status: string; failedCount: number }>;
+  personalExcludedCount: number;
+  assessmentFailedCount: number;
+};
 
 /** 회사 tier 실행이 없는 옛 수집의 회사 tier 계약 버전. 요청 schema 의 기본값과 같다. */
 const DEFAULT_COMPANY_TIER_CONTRACT_VERSION = 1;
@@ -169,45 +200,47 @@ function tierSourceSummary(
  * 쓰기는 하나의 transaction 안에서 자기 실행 행을 먼저 잠근 뒤에 진행한다.
  */
 export class PositionsService {
-  constructor(private readonly repository: PositionsRepository) {}
+  private readonly policies = new PolicyRepository();
+  private readonly preferences = new PreferenceRepository();
+  private readonly exclusions = new ExclusionRepository();
+  private readonly evidence = new CompanyEvidenceRepository();
+  private readonly collections = new CollectionRepository();
+  private readonly companyTiers = new CompanyTierRepository();
+  private readonly analyses = new AnalysisRepository();
+  private readonly recommendations = new RecommendationRepository();
+
+  constructor(private readonly db: CareerDatabase) {}
 
   async configurePolicy(
     policy: AnalysisPolicy,
     now = new Date().toISOString(),
   ): Promise<AnalysisPolicy> {
-    await this.repository.transaction(async (tx) => {
-      await this.repository.lockPolicy(tx);
-      await this.repository.upsertPolicy(policy, now, tx);
+    await inWriteTransaction(this.db, async (tx) => {
+      await this.policies.lockPolicy(tx);
+      await this.policies.upsertPolicy(policy, now, tx);
     });
     return policy;
   }
 
   /** 실행이 쓰는 정책을 돌려준다. 정한 적이 없으면 기본값이고, 저장된 줄이 깨졌으면 409 다. */
   getPolicy(): Promise<AnalysisPolicy> {
-    return this.requirePolicy(this.repository.reader());
+    return this.policies.requirePolicy(this.db);
   }
 
   /** 사용자가 정책을 정한 적이 있는지 알려 준다. 줄이 깨졌어도 정한 것이다. */
   async hasPolicy(): Promise<boolean> {
-    return (
-      (await this.repository.findPolicy(this.repository.reader())) !== undefined
-    );
+    return (await this.policies.findPolicy(this.db)) !== undefined;
   }
 
   async listCompanyPreferences(): Promise<CompanyPreference[]> {
-    const preferences = await this.repository.listPreferences(
-      this.repository.reader(),
-    );
+    const preferences = await this.preferences.listPreferences(this.db);
     return preferences.sort((left, right) =>
       left.companyKey.localeCompare(right.companyKey),
     );
   }
 
   async listActiveCompanyPostings(companyKey: string) {
-    return this.repository.listActiveCompanyPostings(
-      companyKey,
-      this.repository.reader(),
-    );
+    return this.collections.listActiveCompanyPostings(companyKey, this.db);
   }
 
   async updateCompanyPreference(
@@ -226,8 +259,8 @@ export class PositionsService {
       ...value,
       updatedAt: now,
     });
-    await this.repository.transaction((tx) =>
-      this.repository.upsertPreference(preference, tx),
+    await inWriteTransaction(this.db, (tx) =>
+      this.preferences.upsertPreference(preference, tx),
     );
     return preference;
   }
@@ -238,10 +271,7 @@ export class PositionsService {
    * 판정 기준 날짜는 Seoul 기준이다. `expiresAt` 이 오늘이면 아직 적용하고 다음 날부터 뺀다.
    */
   async listExclusions(now = new Date()): Promise<PositionExclusion[]> {
-    return this.repository.listExclusions(
-      todaySeoulIsoDate(now),
-      this.repository.reader(),
-    );
+    return this.exclusions.listExclusions(todaySeoulIsoDate(now), this.db);
   }
 
   /**
@@ -255,10 +285,10 @@ export class PositionsService {
     now = new Date(),
   ): Promise<PositionExclusion[]> {
     const today = todaySeoulIsoDate(now);
-    return this.repository.transaction(async (tx) => {
-      await this.repository.lockExclusions(tx);
-      await this.repository.replaceExclusions(request.exclusions, tx);
-      return this.repository.listExclusions(today, tx);
+    return inWriteTransaction(this.db, async (tx) => {
+      await this.exclusions.lockExclusions(tx);
+      await this.exclusions.replaceExclusions(request.exclusions, tx);
+      return this.exclusions.listExclusions(today, tx);
     });
   }
 
@@ -275,8 +305,8 @@ export class PositionsService {
     companyTierRunId: string,
     request: CompanyEvidenceRequest,
   ): Promise<CompanyEvidenceSaveResponse> {
-    return this.repository.transaction(async (tx) => {
-      const run = await this.repository.lockCompanyTierRun(
+    return inWriteTransaction(this.db, async (tx) => {
+      const run = await this.companyTiers.lockCompanyTierRun(
         companyTierRunId,
         tx,
       );
@@ -300,7 +330,7 @@ export class PositionsService {
           companyKey: company.companyKey,
         })),
       );
-      const saved = await this.repository.saveCompanyEvidence(rows, tx);
+      const saved = await this.evidence.saveCompanyEvidence(rows, tx);
       // 요청 배열 길이가 아니라 이 요청이 다룬 서로 다른 출처 수를 센다.
       // 같은 출처가 한 요청에 두 번 들어오면 하나로 센다.
       // 실제로 바뀐 칸이 있는지는 세지 않는다. 더 오래된 관측을 보내 아무 칸도 바뀌지 않아도
@@ -334,10 +364,10 @@ export class PositionsService {
     company: string,
     now = new Date(),
   ): Promise<StoredCompanyEvidence[]> {
-    return this.repository.listValidCompanyEvidence(
+    return this.evidence.listValidCompanyEvidence(
       company,
       todaySeoulIsoDate(now),
-      this.repository.reader(),
+      this.db,
     );
   }
 
@@ -352,8 +382,8 @@ export class PositionsService {
     candidateContextVersion: string,
     now = new Date().toISOString(),
   ): Promise<string[]> {
-    return this.repository.transaction(async (tx) => {
-      const settled = await this.repository.listSettledVersionKeys(
+    return inWriteTransaction(this.db, async (tx) => {
+      const settled = await this.analyses.listSettledVersionKeys(
         {
           candidateContextVersion,
           analysisContractVersion: DEFAULT_ANALYSIS_CONTRACT_VERSION,
@@ -361,7 +391,7 @@ export class PositionsService {
         },
         tx,
       );
-      const preferences = await this.repository.findPreferencesFor(
+      const preferences = await this.preferences.findPreferencesFor(
         [...new Set(postings.map((posting) => companyKey(posting.company)))],
         tx,
       );
@@ -383,11 +413,15 @@ export class PositionsService {
   ): Promise<PositionPreparationResponse> {
     const collectionRunId = request.pool.collectionRunId;
     const collectedAt = request.pool.collectedAt;
-    return this.repository.transaction(async (tx) => {
-      const policy = await this.requirePolicy(tx);
-      await this.repository.lockCollectionRun(collectionRunId, collectedAt, tx);
+    return inWriteTransaction(this.db, async (tx) => {
+      const policy = await this.policies.requirePolicy(tx);
+      await this.collections.lockCollectionRun(
+        collectionRunId,
+        collectedAt,
+        tx,
+      );
       const existingRun =
-        await this.repository.findCompanyTierRunByCollectionRun(
+        await this.companyTiers.findCompanyTierRunByCollectionRun(
           collectionRunId,
           tx,
         );
@@ -403,17 +437,17 @@ export class PositionsService {
       const contextVersion = request.candidateContextVersion;
 
       const upserted = await this.storeCandidates(request, tx);
-      await this.repository.upsertDiagnostics(
+      await this.collections.upsertDiagnostics(
         collectionRunId,
         request.pool.sourceDiagnostics,
         tx,
       );
-      await this.repository.insertCollectionItems(
+      await this.collections.insertCollectionItems(
         collectionRunId,
         upserted,
         tx,
       );
-      await this.repository.completeCollectionRun(
+      await this.collections.completeCollectionRun(
         collectionRunId,
         collectedAt,
         upserted.length,
@@ -437,9 +471,9 @@ export class PositionsService {
     request: CompanyTierResultsRequest,
     now = new Date().toISOString(),
   ): Promise<CompanyTierResultsResponse> {
-    return this.repository.transaction(async (tx) => {
-      const policy = await this.requirePolicy(tx);
-      const run = await this.repository.lockCompanyTierRun(
+    return inWriteTransaction(this.db, async (tx) => {
+      const policy = await this.policies.requirePolicy(tx);
+      const run = await this.companyTiers.lockCompanyTierRun(
         companyTierRunId,
         tx,
       );
@@ -450,7 +484,7 @@ export class PositionsService {
           "회사 tier 실행과 수집 실행이 일치하지 않습니다.",
         );
       }
-      const items = await this.repository.listCompanyTierRunItems(
+      const items = await this.companyTiers.listCompanyTierRunItems(
         companyTierRunId,
         tx,
       );
@@ -522,7 +556,7 @@ export class PositionsService {
       const assessedNowCount = applied.filter(
         (item) => item.resultStatus === "created",
       ).length;
-      await this.repository.closeCompanyTierRun(
+      await this.companyTiers.closeCompanyTierRun(
         run.companyTierRunId,
         status,
         assessedNowCount,
@@ -550,38 +584,38 @@ export class PositionsService {
     candidateOrder: string[],
     now = new Date().toISOString(),
   ): Promise<AnalysisQueueResponse> {
-    return this.repository.transaction(async (tx) => {
-      const policy = await this.requirePolicy(tx);
-      const collection = await this.repository.findCollectionRun(
+    return inWriteTransaction(this.db, async (tx) => {
+      const policy = await this.policies.requirePolicy(tx);
+      const collection = await this.collections.findCollectionRun(
         collectionRunId,
         tx,
       );
       if (!collection)
         throw new ApiError(404, "NOT_FOUND", "수집 실행을 찾을 수 없습니다.");
-      await this.repository.lockCollectionRun(
+      await this.collections.lockCollectionRun(
         collectionRunId,
         collection.collectedAt,
         tx,
       );
 
-      const existing = await this.repository.findAnalysisRunByCollection(
+      const existing = await this.analyses.findAnalysisRunByCollection(
         collectionRunId,
         tx,
       );
       if (existing) {
-        const stored = await this.repository.findAnalysisRunWithItems(
+        const stored = await this.analyses.findAnalysisRunWithItems(
           existing.analysisRunId,
           tx,
         );
         return this.queueResponse(tx, stored!.run, stored!.items, now);
       }
 
-      await this.repository.reclaimExpiredCompanyTierLeases(
+      await this.companyTiers.reclaimExpiredCompanyTierLeases(
         new Date(Date.parse(now) - COMPANY_TIER_LEASE_MS).toISOString(),
         now,
         tx,
       );
-      const tierRun = await this.repository.findCompanyTierRunByCollectionRun(
+      const tierRun = await this.companyTiers.findCompanyTierRunByCollectionRun(
         collectionRunId,
         tx,
       );
@@ -603,7 +637,7 @@ export class PositionsService {
       // 문서를 다시 읽지 않고 같은 수집의 tier 실행 기준 버전을 이어 쓴다.
       // 사이에 다른 기준으로 수집해도 회사 평가를 같은 버전으로 찾는다.
       const contextVersion = tierRun.candidateContextVersion;
-      const selected = await this.repository.selectAnalysisQueue(
+      const selected = await this.analyses.selectAnalysisQueue(
         {
           collectionRunId,
           candidateContextVersion: contextVersion,
@@ -625,13 +659,13 @@ export class PositionsService {
         analyzedNowCount: 0,
         createdAt: now,
       };
-      await this.repository.insertAnalysisRun(
+      await this.analyses.insertAnalysisRun(
         run,
         selected.length === 0 ? now : null,
         selected,
         tx,
       );
-      const stored = await this.repository.findAnalysisRunWithItems(
+      const stored = await this.analyses.findAnalysisRunWithItems(
         run.analysisRunId,
         tx,
       );
@@ -650,8 +684,8 @@ export class PositionsService {
     request: AnalysisResultsRequest,
     now = new Date().toISOString(),
   ): Promise<AnalysisResultsResponse> {
-    return this.repository.transaction(async (tx) => {
-      const run = await this.repository.lockAnalysisRun(analysisRunId, tx);
+    return inWriteTransaction(this.db, async (tx) => {
+      const run = await this.analyses.lockAnalysisRun(analysisRunId, tx);
       if (!run || run.collectionRunId !== request.collectionRunId) {
         throw new ApiError(
           409,
@@ -659,7 +693,7 @@ export class PositionsService {
           "분석 실행과 수집 실행이 일치하지 않습니다.",
         );
       }
-      const items = (await this.repository.findAnalysisRunWithItems(
+      const items = (await this.analyses.findAnalysisRunWithItems(
         analysisRunId,
         tx,
       ))!.items;
@@ -707,7 +741,7 @@ export class PositionsService {
       const analyzedNowCount = applied.filter(
         (item) => item.resultStatus === "created",
       ).length;
-      await this.repository.updateAnalysisRunStatus(
+      await this.analyses.updateAnalysisRunStatus(
         run.analysisRunId,
         status,
         analyzedNowCount,
@@ -727,14 +761,13 @@ export class PositionsService {
     analysisRunId: string,
     now = new Date().toISOString(),
   ): Promise<RecommendationResponse> {
-    return this.repository.transaction(async (tx) => {
-      const run = await this.repository.lockRecommendationRun(
-        analysisRunId,
-        tx,
-      );
+    return inWriteTransaction(this.db, async (tx) => {
+      // 추천 실행 행은 아직 없으므로 그 근거인 분석 실행 행을 잠근다.
+      // 이 잠금이 없으면 두 요청이 「추천이 아직 없다」를 함께 읽고 각자 같은 추천을 만들려 한다.
+      const run = await this.analyses.lockAnalysisRun(analysisRunId, tx);
       if (!run)
         throw new ApiError(404, "NOT_FOUND", "분석 실행을 찾을 수 없습니다.");
-      const stored = await this.repository.findStoredRecommendation(
+      const stored = await this.recommendations.findStoredRecommendation(
         { analysisRunId },
         tx,
       );
@@ -746,14 +779,9 @@ export class PositionsService {
           "분석 실행이 끝나지 않았습니다.",
         );
       }
-      const policy = await this.requirePolicy(tx);
-      const inputs = await this.repository.findRecommendationInputs(
-        analysisRunId,
-        now.slice(0, 10),
-        DEFAULT_COMPANY_TIER_CONTRACT_VERSION,
-        tx,
-      );
-      return this.buildRecommendation(inputs!, policy, now, tx);
+      const policy = await this.policies.requirePolicy(tx);
+      const inputs = await this.recommendationInputs(run, now.slice(0, 10), tx);
+      return this.buildRecommendation(inputs, policy, now, tx);
     });
   }
 
@@ -767,18 +795,15 @@ export class PositionsService {
   async getRun(
     id: string,
   ): Promise<AnalysisQueueResponse | RecommendationResponse> {
-    const found = await this.repository.findRunById(
-      id,
-      this.repository.reader(),
-    );
+    const found = await this.recommendations.findRunById(id, this.db);
     if (!found)
       throw new ApiError(404, "NOT_FOUND", "실행을 찾을 수 없습니다.");
     if (found.kind === "recommendation-missing") {
       return this.createRecommendation(found.analysisRunId);
     }
-    return this.repository.transaction(async (tx) => {
+    return inWriteTransaction(this.db, async (tx) => {
       if (found.kind === "recommendation") {
-        const stored = await this.repository.findStoredRecommendation(
+        const stored = await this.recommendations.findStoredRecommendation(
           { recommendationRunId: found.recommendationRunId },
           tx,
         );
@@ -786,7 +811,7 @@ export class PositionsService {
       }
       // 실행 조회는 정책을 읽지 않는다. 집계에 필요한 두 버전이 실행 행에 있다.
       // 정책이 깨져 있어도 지난 실행은 조회할 수 있어야 한다.
-      const stored = await this.repository.findAnalysisRunWithItems(
+      const stored = await this.analyses.findAnalysisRunWithItems(
         found.analysisRunId,
         tx,
       );
@@ -800,29 +825,13 @@ export class PositionsService {
   }
 
   // ------------------------------------------------------------------ 내부 흐름
-
-  private async requirePolicy(tx: DbClient): Promise<AnalysisPolicy> {
-    const stored = await this.repository.findPolicy(tx);
-    // 줄이 없을 때만 기본값을 쓴다. 깨진 줄은 사용자가 정한 값이므로 조용히 무시하지 않는다.
-    if (stored === undefined) return DEFAULT_ANALYSIS_POLICY;
-    const parsed = analysisPolicySchema.safeParse(stored);
-    if (!parsed.success) {
-      throw new ApiError(
-        409,
-        "POLICY_NOT_CONFIGURED",
-        "저장된 포지션 분석 정책을 읽지 못했습니다. configure-policy 로 다시 저장합니다.",
-      );
-    }
-    return parsed.data;
-  }
-
   /** 제외 회사를 뺀 공고를 저장하고, 이번 수집에서 보이지 않은 공고를 내린다. */
   private async storeCandidates(
     request: CollectionRequest,
     tx: DbClient,
   ): Promise<UpsertedPosition[]> {
     const candidates = request.pool.candidates;
-    const preferences = await this.repository.findPreferencesFor(
+    const preferences = await this.preferences.findPreferencesFor(
       [...new Set(candidates.map((posting) => companyKey(posting.company)))],
       tx,
     );
@@ -832,7 +841,7 @@ export class PositionsService {
       accepted.set(positionIdentity(posting), posting);
     }
     const postings = [...accepted.values()];
-    await this.repository.ensureSources(
+    await this.collections.ensureSources(
       [
         ...postings.map((posting) => posting.source),
         ...request.pool.sourceDiagnostics.map(
@@ -841,12 +850,12 @@ export class PositionsService {
       ],
       tx,
     );
-    const upserted = await this.repository.upsertPositions(
+    const upserted = await this.collections.upsertPositions(
       postings,
       request.pool.collectedAt,
       tx,
     );
-    await this.repository.markMissingPositionsNotSeen(
+    await this.collections.markMissingPositionsNotSeen(
       request.pool.sourceDiagnostics
         .filter((diagnostic) => diagnostic.status === "ok")
         .map((diagnostic) => diagnostic.source),
@@ -863,13 +872,13 @@ export class PositionsService {
     now: string,
     tx: DbClient,
   ): Promise<CompanyTierRunRow> {
-    await this.repository.reclaimExpiredCompanyTierLeases(
+    await this.companyTiers.reclaimExpiredCompanyTierLeases(
       new Date(Date.parse(now) - COMPANY_TIER_LEASE_MS).toISOString(),
       now,
       tx,
     );
     // 분석한 공고는 다시 고를 수 없다. 그 회사를 뒤에 더하지 않으면 상한에 걸려 못 한 판정을 할 기회가 없다.
-    const analyzedCompanies = await this.repository.listAnalyzedCompanyKeys(
+    const analyzedCompanies = await this.analyses.listAnalyzedCompanyKeys(
       request.pool.collectionRunId,
       {
         candidateContextVersion: contextVersion,
@@ -878,7 +887,7 @@ export class PositionsService {
       },
       tx,
     );
-    const selected = await this.repository.selectCompanyTierQueue(
+    const selected = await this.companyTiers.selectCompanyTierQueue(
       request.pool.collectionRunId,
       contextVersion,
       request.companyTierContractVersion,
@@ -898,7 +907,7 @@ export class PositionsService {
       assessedNowCount: 0,
       createdAt: now,
     };
-    await this.repository.insertCompanyTierRun(
+    await this.companyTiers.insertCompanyTierRun(
       run,
       selected.length === 0 ? now : null,
       selected,
@@ -922,7 +931,7 @@ export class PositionsService {
     tx: DbClient,
   ): Promise<CompanyTierRunItemRow[]> {
     const byKey = new Map(items.map((item) => [item.companyKey, item]));
-    const reusable = await this.repository.findValidAssessments(
+    const reusable = await this.companyTiers.findValidAssessments(
       request.results.map((result) => result.companyKey),
       run.candidateContextVersion,
       run.contractVersion,
@@ -1005,8 +1014,8 @@ export class PositionsService {
       target.attemptCount += 1;
     }
 
-    await this.repository.insertCompanyTierAssessments(created, tx);
-    await this.repository.updateCompanyTierRunItems(updates, tx);
+    await this.companyTiers.insertCompanyTierAssessments(created, tx);
+    await this.companyTiers.updateCompanyTierRunItems(updates, tx);
     return applied;
   }
 
@@ -1026,7 +1035,7 @@ export class PositionsService {
     tx: DbClient,
   ): Promise<AnalysisRunItemRow[]> {
     const byId = new Map(items.map((item) => [item.positionId, item]));
-    const reusable = await this.repository.findAnalysesForVersions(
+    const reusable = await this.analyses.findAnalysesForVersions(
       request.results.map(
         (result) => byId.get(result.positionId)!.positionVersionId,
       ),
@@ -1043,7 +1052,7 @@ export class PositionsService {
     const staleAfterDays =
       request.results.length === 0
         ? 0
-        : (await this.requirePolicy(tx)).staleAfterDays;
+        : (await this.policies.requirePolicy(tx)).staleAfterDays;
     for (const result of request.results) {
       const item = byId.get(result.positionId)!;
       const existingId = reusable.get(item.positionVersionId);
@@ -1095,8 +1104,8 @@ export class PositionsService {
       target.attemptCount += 1;
     }
 
-    await this.repository.insertAnalyses(created, tx);
-    await this.repository.updateAnalysisRunItems(updates, tx);
+    await this.analyses.insertAnalyses(created, tx);
+    await this.analyses.updateAnalysisRunItems(updates, tx);
     return applied;
   }
 
@@ -1106,7 +1115,7 @@ export class PositionsService {
     items: AnalysisRunItemRow[],
     generatedAt: string,
   ): Promise<AnalysisQueueResponse> {
-    const positions = await this.repository.listCollectionPositions(
+    const positions = await this.collections.listCollectionPositions(
       run.collectionRunId,
       tx,
     );
@@ -1185,12 +1194,12 @@ export class PositionsService {
     today: string,
     tx: DbClient,
   ): Promise<PublicCompanyAssessment[]> {
-    const benchmarks = (await this.repository.listPreferences(tx)).filter(
+    const benchmarks = (await this.preferences.listPreferences(tx)).filter(
       (preference) => preference.disposition === "benchmark",
     );
     for (const benchmark of benchmarks)
       names.set(benchmark.companyKey, benchmark.companyName);
-    const assessments = await this.repository.findValidAssessments(
+    const assessments = await this.companyTiers.findValidAssessments(
       [...names.keys()],
       contextVersion,
       contractVersion,
@@ -1337,7 +1346,7 @@ export class PositionsService {
         ),
         run.candidateContextVersion,
         (
-          await this.repository.findCompanyTierRunByCollectionRun(
+          await this.companyTiers.findCompanyTierRunByCollectionRun(
             run.collectionRunId,
             tx,
           )
@@ -1363,7 +1372,7 @@ export class PositionsService {
         warningSources: publicDiagnostics(inputs.diagnostics),
       },
     });
-    await this.repository.insertRecommendationRun(
+    await this.recommendations.insertRecommendationRun(
       {
         recommendationRunId: parsed.recommendationRunId,
         analysisRunId: run.analysisRunId,
@@ -1401,7 +1410,7 @@ export class PositionsService {
     stored: StoredRecommendation,
     tx: DbClient,
   ): Promise<RecommendationResponse> {
-    const assessments = await this.repository.findAssessmentsByIds(
+    const assessments = await this.companyTiers.findAssessmentsByIds(
       stored.items.flatMap((item) =>
         item.companyTierAssessmentId ? [item.companyTierAssessmentId] : [],
       ),
@@ -1439,15 +1448,15 @@ export class PositionsService {
         entry.companyTierSource ?? "default",
       );
     }
-    const diagnostics = await this.repository.listCollectionDiagnostics(
+    const diagnostics = await this.collections.listCollectionDiagnostics(
       stored.collectionRunId,
       tx,
     );
-    const tierRun = await this.repository.findCompanyTierRunByCollectionRun(
+    const tierRun = await this.companyTiers.findCompanyTierRunByCollectionRun(
       stored.collectionRunId,
       tx,
     );
-    const analysisRun = await this.repository.findAnalysisRunWithItems(
+    const analysisRun = await this.analyses.findAnalysisRunWithItems(
       stored.analysisRunId,
       tx,
     );
@@ -1483,7 +1492,7 @@ export class PositionsService {
       companyTierSummary: tierSourceSummary(
         [...sourceByCompany.values()],
         tierRun
-          ? await this.repository.countFailedCompanyTierItems(
+          ? await this.companyTiers.countFailedCompanyTierItems(
               tierRun.companyTierRunId,
               tx,
             )
@@ -1512,7 +1521,7 @@ export class PositionsService {
     run: CompanyTierRunRow,
     generatedAt: string,
   ): Promise<PositionPreparationResponse> {
-    const positions = await this.repository.listCollectionPositions(
+    const positions = await this.collections.listCollectionPositions(
       run.collectionRunId,
       tx,
     );
@@ -1552,16 +1561,16 @@ export class PositionsService {
     analysisContractVersion: number,
     generatedAt: string,
   ) {
-    const collection = await this.repository.findCollectionRun(
+    const collection = await this.collections.findCollectionRun(
       collectionRunId,
       tx,
     );
-    const diagnostics = await this.repository.listCollectionDiagnostics(
+    const diagnostics = await this.collections.listCollectionDiagnostics(
       collectionRunId,
       tx,
     );
     const analyses = groupAnalyses(
-      await this.repository.listAnalysesForCollection(collectionRunId, tx),
+      await this.analyses.listAnalysesForCollection(collectionRunId, tx),
     );
     const statuses = positions.map((position) =>
       analysisStatusOf(
@@ -1572,7 +1581,7 @@ export class PositionsService {
         generatedAt,
       ),
     );
-    const analysisRun = await this.repository.findAnalysisRunByCollection(
+    const analysisRun = await this.analyses.findAnalysisRunByCollection(
       collectionRunId,
       tx,
     );
@@ -1600,25 +1609,25 @@ export class PositionsService {
     positions: CollectionPositionRow[],
     generatedAt: string,
   ): Promise<CompanyTierQueueResponse> {
-    const items = await this.repository.listCompanyTierRunItems(
+    const items = await this.companyTiers.listCompanyTierRunItems(
       run.companyTierRunId,
       tx,
     );
     const companyKeys = [
       ...new Set(positions.map((position) => position.companyKey)),
     ];
-    const preferences = await this.repository.findPreferencesFor(
+    const preferences = await this.preferences.findPreferencesFor(
       [...new Set([...companyKeys, ...items.map((item) => item.companyKey)])],
       tx,
     );
-    const valid = await this.repository.findValidAssessments(
+    const valid = await this.companyTiers.findValidAssessments(
       companyKeys,
       run.candidateContextVersion,
       run.contractVersion,
       generatedAt.slice(0, 10),
       tx,
     );
-    const latest = await this.repository.findLatestAssessments(
+    const latest = await this.companyTiers.findLatestAssessments(
       items.map((item) => item.companyKey),
       run.candidateContextVersion,
       run.contractVersion,
@@ -1702,5 +1711,74 @@ export class PositionsService {
       remainingCount: count("pending") + count("failed"),
       applied,
     });
+  }
+
+  /**
+   * 추천 하나를 조립하는 데 필요한 읽기를 모은다.
+   *
+   * 회사 tier 실행이 없는 수집은 회사 tier 평가를 도입하기 전에 저장된 것이라 그때의 계약 버전을 쓴다.
+   */
+  private async recommendationInputs(
+    run: AnalysisRunRow,
+    today: string,
+    tx: DbClient,
+  ): Promise<RecommendationInputs> {
+    const tierRun = await this.companyTiers.findCompanyTierRunByCollectionRun(
+      run.collectionRunId,
+      tx,
+    );
+    const positions = await this.collections.listRecommendationPositions(
+      run.collectionRunId,
+      tx,
+    );
+    const companyKeys = [
+      ...new Set(positions.map((position) => position.companyKey)),
+    ];
+    const collection = await this.collections.findCollectionRun(
+      run.collectionRunId,
+      tx,
+    );
+    return {
+      run,
+      positions,
+      freshAnalyses: await this.analyses.findFreshAnalyses(
+        run.collectionRunId,
+        run.candidateContextVersion,
+        run.contractVersion,
+        today,
+        tx,
+      ),
+      analyses: await this.analyses.listAnalysesForCollection(
+        run.collectionRunId,
+        tx,
+      ),
+      bodyMissingPositionIds: await this.analyses.listBodyMissingPositionIds(
+        run.collectionRunId,
+        tx,
+      ),
+      failedPositionIds: await this.analyses.listFailedPositionIds(
+        run.analysisRunId,
+        tx,
+      ),
+      preferences: await this.preferences.findPreferencesFor(companyKeys, tx),
+      validAssessments: await this.companyTiers.findValidAssessments(
+        companyKeys,
+        run.candidateContextVersion,
+        tierRun?.contractVersion ?? DEFAULT_COMPANY_TIER_CONTRACT_VERSION,
+        today,
+        tx,
+      ),
+      diagnostics: await this.collections.listCollectionDiagnostics(
+        run.collectionRunId,
+        tx,
+      ),
+      personalExcludedCount: collection?.personalExcludedCount ?? 0,
+      assessmentFailedCount: tierRun
+        ? await this.companyTiers.countFailedCompanyTierItems(
+            tierRun.companyTierRunId,
+            tx,
+          )
+        : 0,
+    };
   }
 }
