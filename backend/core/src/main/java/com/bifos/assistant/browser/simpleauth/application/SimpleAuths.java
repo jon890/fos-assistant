@@ -463,6 +463,7 @@ public class SimpleAuths {
         entry.requested = null;
         entry.notice = REFUSED;
         entry.step = Step.DONE;
+        moved(entry, false);
         entry.wipe();
         if (entry.usedSaved) {
             try {

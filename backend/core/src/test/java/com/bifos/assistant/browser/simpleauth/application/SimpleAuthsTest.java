@@ -222,6 +222,19 @@ class SimpleAuthsTest {
 
 
     @Test
+    @DisplayName("사이트가 간편인증 요청을 받지 않아 끝나도 승인 기다림이 끝났다고 로그인 카드에 알린다")
+    void tellsLoginCardsWhenRequestIsRefused() {
+        judged(SimpleAuthJudged.Outcome.REFUSED, "필수항목 동의 하여야 합니다");
+        submit(full());
+
+        view();
+
+        verify(events).publishEvent(new SimpleAuthMoved(OWNER, SITE, true));
+        verify(events).publishEvent(new SimpleAuthMoved(OWNER, SITE, false));
+    }
+
+
+    @Test
     @DisplayName("끝 판정이면 본인 정보를 저장하고 인증 탭을 닫지 않은 채 잠금만 놓는다")
     void savesAndKeepsTabWhenDone() {
         submit(full());
