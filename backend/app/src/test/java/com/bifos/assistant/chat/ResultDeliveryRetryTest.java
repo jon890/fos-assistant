@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -297,6 +298,7 @@ class ResultDeliveryRetryTest {
         Long retryExecutionId = messagesOf(MessageRole.ASSISTANT).getLast().executionId();
         assertThat(contextSources.findByIdExecutionIdOrderByIdPositionAsc(retryExecutionId))
             .as("다시 전달 turn 의 실행 %s 에 남은 문맥 참조", retryExecutionId)
+            .filteredOn(row -> !row.source().equals(AssembledContext.INSTRUCTION_SET))
             .extracting(
                 ExecutionContextSource::source,
                 ExecutionContextSource::sourceRef,

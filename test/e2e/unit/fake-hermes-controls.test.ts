@@ -56,8 +56,9 @@ const REPORTED_PROBLEM = new URL(
   "../../../backend/core/src/main/java/com/bifos/assistant/context/application/ReportedProblemInstructions.java",
   import.meta.url,
 );
-const CONNECTED_FACTS = new URL(
-  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/ConnectedFactsInstructions.java",
+/** DB 로 옮긴 절의 선언이다. 제목 줄은 선언의 이름으로 만든다. */
+const INSTRUCTION_CATALOG = new URL(
+  "../../../backend/core/src/main/java/com/bifos/assistant/instruction/domain/InstructionCatalog.java",
   import.meta.url,
 );
 const MEMORY_INSTRUCTIONS = new URL(
@@ -113,7 +114,7 @@ test("대역이 빼는 지침 제목은 Control Plane 이 붙이는 지침 상�
     [CONTEXT_ASSEMBLER, "SEARCH_INSTRUCTIONS"],
     [VERIFY_BEFORE_ANSWER, "SECTION"],
     [REPORTED_PROBLEM, "SECTION"],
-    [CONNECTED_FACTS, "SECTION"],
+    [INSTRUCTION_CATALOG, "CONNECTED_FACTS"],
     [MEMORY_INSTRUCTIONS, "SECTION"],
     [MEMORY_INSTRUCTIONS, "PERSONAL_KNOWLEDGE"],
     [CALENDAR, "SECTION"],
@@ -122,6 +123,13 @@ test("대역이 빼는 지침 제목은 Control Plane 이 붙이는 지침 상�
     [MEMORY_INSTRUCTIONS, "WORK_WRAPUP"],
   ];
   const headers = parts.flatMap(([file, name]) => {
+    if (file === INSTRUCTION_CATALOG) {
+      const declared = new RegExp(
+        `${name} = new InstructionDeclaration\\(\\s*new InstructionId\\([^)]*\\),\\s*"([^"]+)"`,
+      ).exec(readFileSync(file, "utf8"));
+      assert.ok(declared, `${name} 선언을 찾지 못했다`);
+      return [`# ${declared[1]!}`];
+    }
     const block = new RegExp(`${name} = """([\\s\\S]*?)"""`).exec(
       readFileSync(file, "utf8"),
     );

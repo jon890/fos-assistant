@@ -53,8 +53,13 @@ public final class SucceededToolItem extends TextsItem {
 
     @Override
     public List<String> misses(List<String> expected, ExpectSource source) {
-        Set<String> succeeded = ToolNames.succeeded(tools.apply(source.conversation()));
-        return expected.stream().filter(item -> alternatives(item).noneMatch(succeeded::contains))
-            .map(item -> "TOOL_NOT_SUCCEEDED:" + target + item).toList();
+        return missing(expected, tools.apply(source.conversation())).stream().map(item -> "TOOL_NOT_SUCCEEDED:" + target + item).toList();
+    }
+
+
+    /** 끝난 도구 가운데 성공한 호출이 없는 항목이다. 시나리오의 예약 작업 단계도 이 규칙으로 본다. */
+    public static List<String> missing(List<String> expected, List<ToolObservation> tools) {
+        Set<String> succeeded = ToolNames.succeeded(tools);
+        return expected.stream().filter(item -> alternatives(item).noneMatch(succeeded::contains)).toList();
     }
 }
