@@ -683,6 +683,19 @@ class LoginJudgmentReaderTest {
 
 
     @Test
+    @DisplayName("2차 비밀번호를 묻는 화면이면 판단이 아이디 방법이나 아이디 칸을 골랐어도 아이디로 하는 방법은 권하지 않는다")
+    void dropsIdWayBesideSecondPassword() {
+        String answer = "{\"login\": true, \"paymentScreen\": false, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, "
+            + "\"secondPasswordScreen\": %s, \"ways\": [{\"kind\": \"code\", \"n\": null}, {\"kind\": \"id\", \"n\": null}], "
+            + "\"appCode\": {\"texts\": [7], \"refresh\": null}}";
+
+        assertThat(read(answer.formatted(true)).orElseThrow().ways().options()).extracting(JudgedWays.Option::kind).containsExactly(WayKind.CODE);
+        assertThat(read(answer.formatted(false)).orElseThrow().ways().options()).extracting(JudgedWays.Option::kind)
+            .containsExactly(WayKind.CODE, WayKind.ID);
+    }
+
+
+    @Test
     @DisplayName("인증번호 칸이 읽기 전용이면 고르지 않는다. 번호를 보내 달라는 단추가 있으면 인증번호 단계 그대로이고, 없으면 앱에서 이어 가는 단계다")
     void dropsReadOnlyCodeField() {
         LoginScreenDigest digest = new LoginScreenDigest(List.of(),

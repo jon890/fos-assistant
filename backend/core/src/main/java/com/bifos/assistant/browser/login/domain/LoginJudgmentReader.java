@@ -212,7 +212,7 @@ public final class LoginJudgmentReader {
             screen.optionalText(root.path("question"), "question"), screen.optionalElement(root.path("answer"), Use.CODE, "answer"), picture,
             screen.keep(root.path("keep"), stage), line(root.path("method")), line(root.path("message")), screen.shownText(root.path("title")),
             flow(root, buttons, stage), ways(root, screen, cut(providers, MAX_PROVIDERS),
-                username != null || password != null));
+                !secondPassword && (username != null || password != null), secondPassword));
     }
 
 
@@ -220,7 +220,7 @@ public final class LoginJudgmentReader {
      * 고를 로그인 방법과 앱에 옮길 코드, QR 이다. 모양이나 번호가 틀린 칸은 판단을 버리지 않고 그 칸만 뺀다. 판단이 방법을 골랐거나 코드나 QR 을 찾았으면
      * 화면에 있는데 목록에서 빠진 방법(찾은 코드와 QR, 고른 아이디 칸, 간편 로그인 단추)을 뒤에 채운다. 둘 다 아니면 방법을 묻지 않는 화면이다.
      */
-    private static JudgedWays ways(JsonNode root, Screen screen, List<LoginJudgment.Provider> providers, boolean fields) {
+    private static JudgedWays ways(JsonNode root, Screen screen, List<LoginJudgment.Provider> providers, boolean fields, boolean secondPassword) {
         JsonNode appCode = root.path("appCode");
         List<Integer> code = appCode.path("texts").isArray() ? screen.shownTexts(appCode.path("texts"), "appCode.texts", MAX_CODE_TEXTS) : List.of();
         Integer refresh = screen.optionalCandidate(appCode.path("refresh"), "appCode.refresh");
@@ -228,7 +228,8 @@ public final class LoginJudgmentReader {
         JudgedWays.Confirm confirm = confirm(root, screen);
         List<JudgedWays.Option> options = new ArrayList<>();
         for (JsonNode row : root.path("ways")) {
-            way(row, screen, providers).filter(way -> options.stream().noneMatch(seen -> sameWay(seen, way))).ifPresent(options::add);
+            // 비밀번호 칸을 카드로 받을 수 없는 화면이라 아이디로 하는 방법은 권하지 않는다. 사람은 "화면 열기" 로 직접 넣는다
+            way(row, screen, providers).filter(way -> !secondPassword || way.kind() != WayKind.ID).filter(way -> options.stream().noneMatch(seen -> sameWay(seen, way))).ifPresent(options::add);
         }
         if (options.isEmpty() && code.isEmpty() && refresh == null && qr == null) {
             // 앱에서 마치면 코드와 QR 이 사라지고 이 단추만 남는 화면도 있다
