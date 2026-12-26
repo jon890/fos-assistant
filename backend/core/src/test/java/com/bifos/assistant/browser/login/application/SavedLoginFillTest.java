@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+import static org.mockito.Mockito.doAnswer;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -152,6 +154,16 @@ class SavedLoginFillTest {
 
 
     @Test
+    @DisplayName("비서의 다시 로그인 중 사람이 카드의 화면을 열면 자체 로그인 단추를 누르거나 다시 판단하지 않는다")
+    void stopsSiteLoginWhenTaken() {
+        siteButton();
+        entry.taken = () -> true;
+
+        verifySiteLoginStopped();
+    }
+
+
+    @Test
     @DisplayName("사람이 원격 화면을 열었으면 자체 로그인 단추를 누르거나 다시 판단하지 않는다")
     void stopsSiteLoginWhenScreenHeld() {
         siteButton();
@@ -287,6 +299,41 @@ class SavedLoginFillTest {
 
 
     @Test
+    @DisplayName("비서의 다시 로그인이 아이디를 넣은 뒤 사람이 카드의 화면을 열면 비밀번호를 넣지 않고 멈춘다")
+    void stopsWhenTakenBetweenSteps() {
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, null), screen(true, JudgeStage.CREDENTIALS, null, 5), screen(true, JudgeStage.CODE, null, null));
+        AtomicBoolean taken = new AtomicBoolean();
+        entry.taken = taken::get;
+        doAnswer(call -> {
+            LoginValues values = call.getArgument(1);
+            values.fields().stream().sorted().forEach(field -> filled.add(field));
+            // 아이디를 제출하고 다음 화면을 보는 동안 사람이 카드의 화면을 열었다
+            taken.set(true);
+            return Optional.of(new Judged(LoginStep.UNKNOWN, null, SUBMITTED, true));
+        }).when(loginFill).fill(any(), any());
+
+        fill.fillAll(entry, 11L);
+
+        assertThat(filled).containsExactly("username");
+    }
+
+
+    @Test
+    @DisplayName("비서의 다시 로그인이 끝났어도 그사이 사람이 카드의 화면을 열었으면 작업 탭을 되돌리지 않는다")
+    void takenAfterDoneSkipsResume() {
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 5), screen(true, JudgeStage.DONE, null, null));
+        doAnswer(call -> {
+            entry.taken = () -> true;
+            return Optional.of(new Judged(LoginStep.UNKNOWN, null, SUBMITTED, true));
+        }).when(loginFill).fill(any(), any());
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
+
+        verify(driver, never()).resumeWork(any(), any());
+    }
+
+
+    @Test
     @DisplayName("제출 뒤 판단이 제공자의 동의 화면이면 CONSENT, 계정 고르기 화면이면 ACCOUNT 로 끝나 다른 방식으로 넘어가지 않고 카드가 묻는다")
     void consentAndAccountStop() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.CONSENT, null, null));
@@ -313,7 +360,7 @@ class SavedLoginFillTest {
 
         assertThat(last.step()).isEqualTo(LoginStep.WRONG);
         assertThat(filled).hasSize(3);
-        assertThat(fill.result(OWNER, "naver.com", last)).isEqualTo(SavedLoginReason.WRONG_PASSWORD);
+        assertThat(fill.result(entry, "naver.com", last)).isEqualTo(SavedLoginReason.WRONG_PASSWORD);
         verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD);
     }
 
@@ -334,9 +381,57 @@ class SavedLoginFillTest {
 
         assertThat(returned.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(rejected.step()).isEqualTo(LoginStep.REJECTED);
-        assertThat(fill.result(OWNER, "naver.com", rejected)).isEqualTo(SavedLoginReason.SITE_REJECTED);
+        assertThat(fill.result(other, "naver.com", rejected)).isEqualTo(SavedLoginReason.SITE_REJECTED);
         verify(saved, never()).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.SILENT_RETURN);
         verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.SITE_REJECTED);
+    }
+
+
+    @Test
+    @DisplayName("사람이 카드의 화면을 열어 값을 넣지 않고 멈췄으면 사이트의 로그인 실패로 적지 않고, 인증번호 화면이면 사람이 할 단계라고 적는다")
+    void openedScreenIsNotRecordedAsFailure() {
+        entry.taken = () -> true;
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4));
+
+        Judged last = fill.fillAll(entry, 11L);
+
+        assertThat(filled).isEmpty();
+        assertThat(fill.result(entry, "naver.com", last)).isEqualTo(SavedLoginReason.NEEDS_HUMAN);
+        verify(saved, never()).record(any(), any(), any(), any());
+
+        fill.result(entry, "naver.com", new Judged(LoginStep.CODE, null, null));
+        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
+    }
+
+
+    @Test
+    @DisplayName("아이디만 낸 뒤 비밀번호 화면에서 사람이 화면을 열었으면 적지 않아, 다음 브리핑이 저장한 방식으로 다시 해 본다")
+    void openedScreenAfterUsernameOnlyIsNotRecorded() {
+        // 아이디를 낸 뒤, 비밀번호를 넣기 전에 화면을 열었다
+        entry.taken = () -> !filled.isEmpty();
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, null), screen(true, JudgeStage.CREDENTIALS, null, 4));
+
+        Judged last = fill.fillAll(entry, 11L);
+
+        assertThat(entry.submits).as("아이디는 냈다").isEqualTo(1);
+        assertThat(entry.savedPasswordSent).isFalse();
+        assertThat(fill.result(entry, "naver.com", last)).isEqualTo(SavedLoginReason.NEEDS_HUMAN);
+        verify(saved, never()).record(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("비밀번호를 이미 제출한 뒤 결과를 모르는 채 사람이 화면을 열었으면 전처럼 실패로 적어, 다음 브리핑이 같은 비밀번호를 또 내지 않는다")
+    void openedScreenAfterSubmitIsRecorded() {
+        // 넣기 전에는 열지 않았고, 제출한 뒤에 화면을 열었다
+        entry.taken = () -> !filled.isEmpty();
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.CREDENTIALS, 3, 4));
+
+        Judged last = fill.fillAll(entry, 11L);
+
+        assertThat(entry.savedPasswordSent).isTrue();
+        assertThat(fill.result(entry, "naver.com", last)).isEqualTo(SavedLoginReason.NEEDS_HUMAN);
+        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
     }
 
 
@@ -349,7 +444,7 @@ class SavedLoginFillTest {
 
         assertThat(last.step()).isEqualTo(LoginStep.WRONG);
         assertThat(filled).isEmpty();
-        assertThat(fill.result(OWNER, "naver.com", last)).isEqualTo(SavedLoginReason.NEEDS_HUMAN);
+        assertThat(fill.result(entry, "naver.com", last)).isEqualTo(SavedLoginReason.NEEDS_HUMAN);
         verify(saved, never()).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD);
         verify(saved, never()).open(anyLong(), anyString(), anySet());
     }

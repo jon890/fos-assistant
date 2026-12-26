@@ -157,7 +157,8 @@ public class ProviderSteps {
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id());
             ProviderWatch watch = ProviderWatch.open(service, new Target(browser.browser().containerId(), browser.cdp()), entry.tab.tab(), entry.site,
                 System::nanoTime)) {
-            if (!watch.ready()) {
+            // 비서의 다시 로그인이면 간편 로그인 단추를 누르기 전에 사람이 카드의 화면을 열었는지 다시 본다. 카드에서 사람이 고른 누르기는 늘 지나간다
+            if (!watch.ready() || entry.taken.getAsBoolean()) {
                 return Optional.empty();
             }
             Optional<Instant> inputBefore = screenInput(entry.userId);
@@ -790,7 +791,7 @@ public class ProviderSteps {
             // 결과는 값을 넣은 사이트에 적는다. 다른 사이트로 옮겨 간 뒤의 틀림이나 거부는 넣은 값의 결과가 아니다
             boolean elsewhere = last.step() != LoginStep.DONE && !filledSite.equals(entry.workingSite());
             Judged outcome = elsewhere ? new Judged(LoginStep.UNKNOWN, last.form(), last.progress(), last.submitted()) : last;
-            SavedLoginFill.confirmed(entry, filledSite, fill.result(entry.userId, filledSite, outcome), outcome);
+            SavedLoginFill.confirmed(entry, filledSite, fill.result(entry, filledSite, outcome), outcome);
             return Optional.of(last);
         } finally {
             fill.finishProvider(filled.get(), last);

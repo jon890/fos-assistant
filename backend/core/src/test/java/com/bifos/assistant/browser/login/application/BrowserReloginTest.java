@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -72,6 +73,7 @@ class BrowserReloginTest {
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final SavedLogins saved = mock(SavedLogins.class);
     private final BrowserLoginHold loginHold = mock(BrowserLoginHold.class);
+    private final BrowserOwnership humans = mock(BrowserOwnership.class);
     private final ReloginGate gate = spy(new ReloginGate());
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final SavedLoginFill fill = mock(SavedLoginFill.class);
@@ -130,7 +132,7 @@ class BrowserReloginTest {
 
     @BeforeEach
     void setUp() {
-        relogin = new BrowserRelogin(saved, driver, loginHold, gate, logins, fill, providers,
+        relogin = new BrowserRelogin(saved, driver, loginHold, humans, gate, logins, fill, providers,
             Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC));
         tab = new LoginTab("LOGIN", "nid.naver.com", () -> {
         });
@@ -152,7 +154,7 @@ class BrowserReloginTest {
         when(driver.open(browser(OWNER), STUCK)).thenReturn(Optional.of(tab));
         when(driver.progress(eq(browser(OWNER)), anyString(), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
         stuckJudged(screen(true, JudgeStage.CREDENTIALS, 3, 4));
-        when(fill.result(eq(OWNER), eq("naver.com"), any())).thenAnswer(call -> {
+        when(fill.result(any(), eq("naver.com"), any())).thenAnswer(call -> {
             Judged last = call.getArgument(2);
             return last.step() == LoginStep.DONE ? null : last.step() == LoginStep.WRONG ? SavedLoginReason.WRONG_PASSWORD : SavedLoginReason.NEEDS_HUMAN;
         });
@@ -322,7 +324,7 @@ class BrowserReloginTest {
         assertThat(result.outcome()).isEqualTo(ReloginOutcome.DONE);
         assertThat(result.tab()).isNull();
         verify(saved).markAttempt(OWNER, "naver.com");
-        verify(fill).result(eq(OWNER), eq("naver.com"), any());
+        verify(fill).result(any(), eq("naver.com"), any());
         verify(logins).discard(any());
         verify(logins, never()).park(any());
         assertThat(judgedEntries).singleElement().satisfies(entry -> {
@@ -702,7 +704,7 @@ class BrowserReloginTest {
     @DisplayName("사이트가 자체 아이디를 거부하면 기억하지 않은 제공자는 누르지 않는다")
     void rejectedDoesNotTryUnchosenProvider() {
         stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
-        when(fill.result(eq(OWNER), eq("naver.com"), any())).thenAnswer(call -> switch (call.<Judged>getArgument(2).step()) {
+        when(fill.result(any(), eq("naver.com"), any())).thenAnswer(call -> switch (call.<Judged>getArgument(2).step()) {
             case REJECTED -> SavedLoginReason.SITE_REJECTED;
             default -> SavedLoginReason.NEEDS_HUMAN;
         });
@@ -754,6 +756,49 @@ class BrowserReloginTest {
         verify(providers).attempt(any(), any(), any(), any());
         verify(driver, never()).open(any(), anyString());
         verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
+    }
+
+
+    @Test
+    @DisplayName("다시 로그인을 시작한 뒤 사람이 카드의 화면을 열면, 값을 넣는 쪽이 그 사실을 알고 멈출 수 있다")
+    void openedScreenReachesFill() {
+        fillReturns(LoginStep.DONE);
+        when(humans.screenOpens(OWNER)).thenReturn(3L);
+        List<Boolean> taken = new ArrayList<>();
+        when(fill.judgeNow(any(), eq(STUCK))).thenAnswer(call -> {
+            LoginEntry entry = call.getArgument(0);
+            taken.add(entry.taken.getAsBoolean());
+            when(humans.screenOpens(OWNER)).thenReturn(4L);
+            taken.add(entry.taken.getAsBoolean());
+            return Optional.of(screen(true, JudgeStage.CREDENTIALS, 3, 4));
+        });
+
+        relogin.attempt(browser(OWNER), STUCK, 11L);
+
+        assertThat(taken).as("시작하기 전에 연 화면은 세지 않는다").containsExactly(false, true);
+        verify(fill, never()).fillAll(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("방식 사이에 사람이 카드의 화면을 열면 남은 방식을 하지 않고, 그때까지의 시도가 남은 결과를 돌려준다")
+    void personOpensScreenBetweenWays() {
+        rows.put("naver.com", new ReloginOrder.Row(true, true, LoginMethod.provider("Google로 계속", "Google", "google.com", List.of()).confirmedByUser(), 0));
+        rows.put("google.com", new ReloginOrder.Row(true, true, LoginMethod.site(), 0));
+        stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
+        providerReturns(ReloginTry.Result.NEXT, LoginStep.WRONG);
+        // 앞 방식의 로그인 탭을 닫는 동안 사람이 카드의 화면을 열었다
+        doAnswer(call -> {
+            when(humans.screenOpens(OWNER)).thenReturn(1L);
+            return null;
+        }).when(logins).dispose(browser(OWNER), tab);
+
+        Relogin result = relogin.attempt(browser(OWNER), STUCK, 11L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(result.tab()).isNull();
+        assertThat(result.tries()).singleElement().extracting(ReloginTry::result).isEqualTo(ReloginTry.Result.NEXT);
+        verify(fill, never()).fillAll(any(), any());
     }
 
 

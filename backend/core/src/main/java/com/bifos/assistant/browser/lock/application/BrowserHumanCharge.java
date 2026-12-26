@@ -44,6 +44,8 @@ public class BrowserHumanCharge {
     private final Map<Long, Judged> last = new ConcurrentHashMap<>();
     /** 사람이 원격 화면을 열었거나 사람 차지 동안 마지막으로 입력한 시각이다. 로그인 카드의 10분을 이 시각부터도 센다. */
     private final Map<Long, Instant> humanInputs = new ConcurrentHashMap<>();
+    /** 사람이 카드에서 원격 화면을 연 횟수다. 비서의 다시 로그인이 시작한 뒤 사람이 화면을 열었는지 견준다. */
+    private final Map<Long, Long> screenOpens = new ConcurrentHashMap<>();
 
 
     /** 지금 사람이 브라우저를 쥐었는가. DB 를 읽는다. 읽지 못하면 런타임 예외다. 중계와 Control Plane 브라우저 도구의 거절이 쓴다. */
@@ -104,9 +106,16 @@ public class BrowserHumanCharge {
     /** 사람이 카드에서 원격 화면을 열었다. 승인한 실행이 도는 동안은 시각을 남기지 않는다. 오래된 카드의 화면을 열었다고 그 실행이 끊기면 결과를 모르게 된다(browser-cowork 스펙 REQ6). */
     void screenOpened(Long userId) {
         if (!approvedRuns.running(userId)) {
+            screenOpens.merge(userId, 1L, Long::sum);
             humanInput(userId);
         }
         refresh(userId);
+    }
+
+
+    /** 사람이 카드에서 원격 화면을 연 횟수다. 승인한 실행이 도는 동안 보기 전용으로 연 것은 세지 않는다. 서버가 켜진 뒤만 센다. */
+    long screenOpens(Long userId) {
+        return screenOpens.getOrDefault(userId, 0L);
     }
 
 

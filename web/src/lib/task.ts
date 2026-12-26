@@ -7,6 +7,7 @@ export type TaskOverview = components["schemas"]["TaskList"];
 export type TaskView = components["schemas"]["TaskView"];
 type ScheduleView = TaskView["schedule"];
 export type TaskRunView = components["schemas"]["TaskRunView"];
+export type RunNowResult = components["schemas"]["RunNowResult"];
 export type TaskRunStatus = TaskRunView["status"];
 export type MissedPolicy = TaskView["missedPolicy"];
 export type NotifyPolicy = TaskView["notify"];
@@ -166,6 +167,9 @@ const REASON_TEXTS: Record<string, string> = {
   FAILED: "실행 중에 문제가 생겼어요",
   INTERRUPTED: "서버가 다시 시작돼 실행이 끊겼어요",
   SITE_BLOCKED: "사이트가 접근을 막아 지켜보기를 멈췄어요",
+  BLOCKED: "안전하게 읽기만 하는 준비가 되지 않아 실행하지 못했어요",
+  NO_CONNECTIONS:
+    "브리핑에서 볼 서비스가 없어요. 서비스를 연결하거나 켜 주세요",
   NOTHING_TO_REPORT: "알릴 것이 없어 조용히 끝냈어요",
 };
 
@@ -173,4 +177,18 @@ const REASON_TEXTS: Record<string, string> = {
 export function runReasonText(reason: string | null): string | null {
   if (reason === null) return null;
   return REASON_TEXTS[reason] ?? null;
+}
+
+/** 「지금 실행」 을 누른 결과를 화면 문구로 바꾼다. */
+export function runNowText({ outcome, reason }: RunNowResult): string {
+  switch (outcome) {
+    case "STARTED":
+      return "실행을 시작했어요. 알릴 것이 있으면 대화에 남겨요.";
+    case "WAITING":
+      return "다른 대화가 끝나면 바로 시작해요.";
+    case "ALREADY_RUNNING":
+      return "이미 진행 중이에요. 끝난 뒤 다시 실행할 수 있어요.";
+    case "SKIPPED":
+      return runReasonText(reason) ?? "지금은 실행할 수 없어요.";
+  }
 }

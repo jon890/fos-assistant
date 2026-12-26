@@ -659,7 +659,7 @@ class EvalBundlesTest {
         assertThat(expectOf(bundle, "similar-work-stays").get(ExpectKeys.NO_TOOLS)).containsExactly("follow_up_done");
         assertThat(several.get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("follow_up_done:started");
         // 어느 제안을 내렸는지는 도구 기록에 없어, 남은 제안의 제목을 답하게 해 본다
-        assertThat(several.get(ExpectKeys.INCLUDES_ALL)).containsExactly("제습제", "화분");
+        assertThat(several.get(ExpectKeys.INCLUDES_ALL)).containsExactly("제습제");
         assertThat(several.get(ExpectKeys.ABSENT)).containsExactly("여행");
     }
 

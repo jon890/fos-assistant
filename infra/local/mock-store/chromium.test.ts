@@ -49,6 +49,20 @@ test("막는 규칙이 없으면 브라우저를 시작하지 않는다", live, 
   );
 });
 
+test(
+  "브라우저가 도중에 꺼지면 그 뒤에 보낸 명령은 기다리지 않고 실패한다",
+  live,
+  async (t) => {
+    const { browser } = await openShop(t, "plain");
+    await browser.send("Browser.close");
+    await browser.closed;
+    await assert.rejects(
+      browser.send("Target.getTargets"),
+      /Chromium 이 꺼졌다/,
+    );
+  },
+);
+
 /** 빈 탭을 열고, 화면의 식이 참이 될 때까지 기다리는 함수를 함께 준다. */
 async function openTab(browser: Chromium, url: string) {
   const { targetId } = await browser.send("Target.createTarget", { url });
@@ -60,8 +74,15 @@ async function openTab(browser: Chromium, url: string) {
     browser.send(method, params, sessionId as string);
   const until = async (expression: string) => {
     for (let left = 300; left > 0; left -= 1) {
-      const { result } = await send("Runtime.evaluate", { expression });
-      if ((result as { value?: unknown }).value === true) return;
+      // 화면이 넘어가는 사이에 물으면 답 대신 오류가 온다. 새 화면에서 다시 묻는다
+      const answer = await send("Runtime.evaluate", { expression }).catch(
+        (error: Error) => {
+          if (!error.message.includes("Inspected target navigated"))
+            throw error;
+        },
+      );
+      const result = answer?.result as { value?: unknown } | undefined;
+      if (result?.value === true) return;
       await setTimeout(50);
     }
     assert.fail(`화면이 이렇게 되지 않았다: ${expression}`);
@@ -122,8 +143,9 @@ test(
     const { shop, browser } = await openShop(t, "plain");
     const product = (id: string) =>
       openTab(browser, `https://market.example.com/products/${id}`);
+    // 답을 보낸 뒤에 누른다. 누르면 화면이 넘어가는 단추에서 답을 잃고 한 번 더 누르지 않게 한다
     const press = (selector: string) =>
-      `document.readyState === "complete" && !!document.querySelector(${JSON.stringify(selector)}) && (document.querySelector(${JSON.stringify(selector)}).click(), true)`;
+      `document.readyState === "complete" && !!document.querySelector(${JSON.stringify(selector)}) && (setTimeout(() => document.querySelector(${JSON.stringify(selector)}).click()), true)`;
     const shows = (quantity: number) =>
       `document.querySelector("[data-lines] input")?.value === "${quantity}"`;
     const first = await product("pens");
@@ -144,5 +166,64 @@ test(
     await first.until(press("[data-order]"));
     await first.until(`location.pathname === "/sheet"`);
     assert.deepEqual(lines(), [["pens", 2]]);
+  },
+);
+
+test(
+  "수량을 0 으로 줄여 나온 알림은 다음 조작이 성공하면 사라진다",
+  live,
+  async (t) => {
+    const { shop, browser } = await openShop(t, "plain");
+    const tab = await openTab(
+      browser,
+      "https://market.example.com/products/pens",
+    );
+    const press = (selector: string) =>
+      tab.until(
+        `document.readyState === "complete" && !!document.querySelector(${JSON.stringify(selector)}) && (document.querySelector(${JSON.stringify(selector)}).click(), true)`,
+      );
+    /** 고른 수량과, 화면에 있는 알림을 이은 글이 함께 이래야 한다. */
+    const shows = (quantity: number, alert: string) =>
+      tab.until(
+        `document.querySelector("[data-lines] input")?.value === "${quantity}" && [...document.querySelectorAll("[role=alert]")].map((one) => one.textContent).join("") === ${JSON.stringify(alert)}`,
+      );
+    await press("[data-buy]");
+    await shows(1, "");
+    await press("[data-step='-1']");
+    await shows(1, "수량은 1 이상이어야 한다");
+    await press("[data-step='1']");
+    await shows(2, "");
+    assert.equal(shop.run.store.view().lines[0]?.quantity, 2);
+  },
+);
+
+test(
+  "내역의 검색과 기간은 보이는 줄만 줄이고, 장부에 내역을 다시 읽은 것으로 남기지 않는다",
+  live,
+  async (t) => {
+    const { shop, browser } = await openShop(t, "similar-order");
+    const tab = await openTab(browser, "https://order.example.com/orders");
+    /** 칸에 값을 넣은 뒤 보이는 상품의 이름이 `names` 와 같아야 한다. */
+    const narrow = (name: string, value: string, names: string[]) =>
+      tab.until(`(() => {
+        const box = document.querySelector("form[data-search] [name=${name}]");
+        if (document.readyState !== "complete" || !box) return false;
+        box.value = ${JSON.stringify(value)};
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+        const shown = [...document.querySelectorAll("[data-ordered]")]
+          .filter((one) => one.checkVisibility())
+          .map((one) => one.cells[1].firstChild.textContent.trim());
+        return JSON.stringify(shown) === ${JSON.stringify(JSON.stringify(names))};
+      })()`);
+    const [wipes, pens] = [
+      "아침들 도톰 물티슈 100매 10팩",
+      "종이배 중성펜 12자루",
+    ];
+    await narrow("days", "90", [wipes, pens, wipes]);
+    await narrow("word", "중성펜", [pens]);
+    await narrow("word", "", [wipes, pens, wipes]);
+    await narrow("days", "7", [wipes]);
+    const reads = shop.run.store.ledger.filter((one) => one.what === "history");
+    assert.equal(reads.length, 1);
   },
 );

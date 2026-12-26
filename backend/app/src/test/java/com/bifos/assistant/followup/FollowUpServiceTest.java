@@ -35,7 +35,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -72,7 +71,6 @@ class FollowUpServiceTest {
     @Autowired
     JdbcTemplate jdbc;
 
-    private final List<Long> createdUsers = new ArrayList<>();
     private CurrentUser dad;
     private CurrentUser kid;
 
@@ -81,17 +79,6 @@ class FollowUpServiceTest {
     void setUp() {
         dad = member();
         kid = member();
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        for (Long userId : createdUsers) {
-            jdbc.update("DELETE FROM follow_up WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM conversation WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM agent WHERE owner_user_id = ?", userId);
-        }
-        createdUsers.clear();
     }
 
 
@@ -332,7 +319,6 @@ class FollowUpServiceTest {
     private CurrentUser member() {
         String email = "follow-up-" + UUID.randomUUID() + "@example.com";
         AppUser user = users.save(AppUser.of(email, email, 1L, UserRole.MEMBER));
-        createdUsers.add(user.id());
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
     }
 

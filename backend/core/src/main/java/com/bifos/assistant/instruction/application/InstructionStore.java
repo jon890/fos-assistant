@@ -72,12 +72,6 @@ class InstructionStore {
     }
 
 
-    /** 그 줄에 사람이 저장하거나 되돌린 버전이 한 번이라도 있는가. */
-    boolean savedByPerson(Memory row) {
-        return revisions.findByIdMemoryIdOrderByIdRevisionAsc(row.id()).stream().anyMatch(revision -> InstructionReason.byPerson(revision.reason()));
-    }
-
-
     private Memory insert(String documentKey, String title, String content) {
         return memories.saveAndFlush(Memory.accepted(MemoryScope.SERVICE, null, null, title, content,
             new MemoryPlacement(MemoryCollection.INSTRUCTIONS, MemoryRetrieval.SEARCH), null, now()).asDocument(documentKey));
