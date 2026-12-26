@@ -421,6 +421,43 @@ export async function openAdminMenu(
   return menu;
 }
 
+/** 관리자 메뉴의 줄을 누르고, 탭을 주면 그 줄의 화면 위 탭까지 누른다. */
+export async function openAdminScreen(
+  page: Page,
+  testInfo: TestInfo,
+  row: string,
+  tab?: string,
+): Promise<void> {
+  const menu = await openAdminMenu(page, testInfo);
+  await menu.getByRole("link", { name: row, exact: true }).click();
+  if (tab === undefined) return;
+  await page
+    .getByRole("navigation", { name: `${row} 탭`, exact: true })
+    .getByRole("link", { name: tab, exact: true })
+    .click();
+}
+
+/** 골라진 관리자 메뉴의 줄과 탭이 각각 하나이고 그 이름인지 본다. 휴대폰에서 연 서랍은 닫아 둔다. */
+export async function expectAdminPlace(
+  page: Page,
+  testInfo: TestInfo,
+  row: string,
+  tab?: string,
+): Promise<void> {
+  const menu = await openAdminMenu(page, testInfo);
+  await expect(menu.locator('[aria-current="page"]')).toHaveText([row]);
+  if (testInfo.project.name === "mobile") {
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+  }
+  const tabs = page.getByRole("navigation", {
+    name: `${row} 탭`,
+    exact: true,
+  });
+  if (tab === undefined) await expect(tabs).toHaveCount(0);
+  else await expect(tabs.locator('[aria-current="page"]')).toHaveText([tab]);
+}
+
 /** 대화 단위 SSE 가 끝난 뒤 화면이 다시 연결하기까지의 시간이다. 화면의 `EVENTS_RECONNECT_MS` 와 같다. */
 const EVENTS_RECONNECT_MS = 5_000;
 
