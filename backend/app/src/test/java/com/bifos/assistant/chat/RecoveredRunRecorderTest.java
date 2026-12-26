@@ -14,7 +14,7 @@ import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
-import com.bifos.assistant.chat.recovery.application.RecoveredRunRecorder;
+import com.bifos.assistant.chat.recovery.application.service.RecoveredRunRecorder;
 import com.bifos.assistant.chat.recovery.application.dto.RecoveredRunKind;
 import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
