@@ -173,6 +173,19 @@ class McpBrowserFileToolTest {
 
 
     @Test
+    @DisplayName("저장하면 결과가 보내기 단추와 메일 서비스 연결을 메일로 보내 달라고 했을 때만 알리라고 하고, 저장하지 못하면 단추를 말하지 않는다")
+    void tellsSendButtonOnlyAfterSaving() throws Exception {
+        openBrowser();
+
+        assertThat(text(save("등본"))).contains("NO_FILE").doesNotContain("보내기 단추");
+
+        files.receive("주민등록표 등본.pdf", PDF);
+        assertThat(json.readTree(text(save("등본"))).path("message").asString())
+            .contains("메일로 보내 달라고 했을 때만", "보내기 단추를 누르면", "메일 서비스를 연결하면", "메일 이야기가 없었으면");
+    }
+
+
+    @Test
     @DisplayName("앞서 받은 파일뿐이면 저장하지 않고 이름과 받은 때를 알려 주며, 비서가 그 이름을 고르면 그때 저장한다")
     void asksBeforeSavingEarlierFile() throws Exception {
         openBrowser();
