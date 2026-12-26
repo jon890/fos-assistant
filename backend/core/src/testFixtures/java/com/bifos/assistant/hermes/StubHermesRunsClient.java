@@ -1,5 +1,6 @@
 package com.bifos.assistant.hermes;
 
+import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import java.util.Set;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
@@ -340,7 +341,8 @@ public class StubHermesRunsClient implements HermesRunsClient {
 
     @Override
     public String submit(HermesRunCommand command) {
-        if (command.sessionId() != null && command.sessionId().startsWith("mid-turn-judge-")) {
+        if (command.sessionId() != null && (command.sessionId().startsWith("mid-turn-judge-")
+            || RunSession.withoutTools(command.sessionId()))) {
             judged.add(command);
             String runId = "judge-run-" + judgeRunSeq.incrementAndGet();
             judgeRuns.add(runId);
