@@ -19,6 +19,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
 
 /** 화면을 넘기기 전에 앱에 넣을 코드가 있으면 로그인 카드로 바꾸는지 본다. */
 class HandoffShownCodesTest {
@@ -46,6 +47,35 @@ class HandoffShownCodesTest {
         when(logins.notify(caller, "앱에 넣어 주세요", null)).thenReturn(login);
 
         assertThat(codes.before(caller, "T1", "앱에 넣어 주세요", false).login()).containsSame(login);
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"login_required", "site_change_pending"})
+    @DisplayName("로그인 알림의 답에 코드가 없으면 먼저 읽은 코드와 알리는 글을 더하고 나머지 칸은 그대로 둔다")
+    void addsMissingCode(String status) {
+        when(shownCodes.read(caller, "T1")).thenReturn(Optional.of("1234567"));
+        when(logins.notify(caller, null, null))
+            .thenReturn(McpToolService.success("{\"status\":\"" + status + "\",\"cardId\":\"c1\",\"message\":\"카드에서 고른다.\"}"));
+
+        JsonNode body = McpBrowserLoginNeededTool.body(codes.before(caller, "T1", null, false).login().orElseThrow());
+
+        assertThat(body.path("status").asString()).isEqualTo(status);
+        assertThat(body.path("cardId").asString()).isEqualTo("c1");
+        assertThat(body.path("code").asString()).isEqualTo("1234567");
+        assertThat(body.path("message").asString()).startsWith(BrowserShownCodes.TELL).endsWith("카드에서 고른다.");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"relogged", "refreshed"})
+    @DisplayName("저장한 로그인으로 들어갔거나 화면을 새로 고쳤으면 쓸모없어진 코드를 답에 더하지 않는다")
+    void dropsCodeAfterRelogin(String status) {
+        Map<String, Object> login = McpToolService.success("{\"status\":\"" + status + "\"}");
+        when(shownCodes.read(caller, "T1")).thenReturn(Optional.of("1234567"));
+        when(logins.notify(caller, null, null)).thenReturn(login);
+
+        assertThat(codes.before(caller, "T1", null, false).login()).containsSame(login);
     }
 
 

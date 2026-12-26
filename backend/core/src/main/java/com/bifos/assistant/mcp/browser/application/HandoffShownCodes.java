@@ -1,7 +1,8 @@
 package com.bifos.assistant.mcp.browser.application;
 
-import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.browser.application.dto.ShownCode;
 import com.bifos.assistant.shared.error.ApiException;
 import java.util.Map;
@@ -9,6 +10,8 @@ import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 화면을 사람에게 넘기기 전에 사이트가 앱에 넣으라고 띄운 코드가 있는지 본다. 비서가 로그인 알림 대신 화면 넘기기를 골라도 사용자가 코드를 받게 한다. 코드가 있으면 넘기는
@@ -21,6 +24,9 @@ public class HandoffShownCodes {
     private static final Set<String> NOT_TAKEN = Set.of("not_login", BrowserLoginRequests.NOT_OPENED);
     /** 사람이나 다른 일 때문에 멈췄다는 답이다. 화면을 넘기지 않고 그 답을 그대로 준다. */
     private static final Set<String> STOPPED = Set.of(BrowserToolAccess.HUMAN_HELD, BrowserToolAccess.NOT_YOUR_TURN, BrowserToolAccess.GIVEN_BACK, "login_busy");
+    /** 저장한 로그인으로 들어갔거나 화면을 새로 고쳐, 앞서 읽은 코드가 쓸모없어진 답이다. */
+    private static final Set<String> CODE_GONE = Set.of("relogged", "refreshed");
+    private static final JsonMapper JSON = JsonMapper.shared();
     private final BrowserShownCodes shownCodes;
     private final McpBrowserLoginNeededTool logins;
 
@@ -38,8 +44,25 @@ public class HandoffShownCodes {
         }
         Map<String, Object> login = logins.notify(caller, message, null);
         String status = McpBrowserLoginNeededTool.status(login);
-        boolean taken = Boolean.TRUE.equals(login.get("isError")) ? STOPPED.contains(status) : !NOT_TAKEN.contains(status);
-        return new ShownCode(code, taken ? Optional.of(login) : Optional.empty());
+        if (Boolean.TRUE.equals(login.get("isError"))) {
+            return new ShownCode(code, STOPPED.contains(status) ? Optional.of(login) : Optional.empty());
+        }
+        if (NOT_TAKEN.contains(status)) {
+            return new ShownCode(code, Optional.empty());
+        }
+        return new ShownCode(code, Optional.of(CODE_GONE.contains(status) ? login : withCode(login, code.get())));
+    }
+
+
+    /** 이미 띄운 카드를 가리키거나 다른 사이트의 카드를 먼저 고르게 하는 답에는 코드가 없다. 먼저 읽은 코드를 더해 사용자가 코드를 받게 한다. */
+    private static Map<String, Object> withCode(Map<String, Object> login, String code) {
+        ObjectNode body = (ObjectNode)McpBrowserLoginNeededTool.body(login);
+        if (body.hasNonNull("code")) {
+            return login;
+        }
+        body.put("code", code);
+        body.put("message", BrowserShownCodes.TELL + body.path("message").asString(""));
+        return McpToolService.success(JSON.writeValueAsString(body));
     }
 
 

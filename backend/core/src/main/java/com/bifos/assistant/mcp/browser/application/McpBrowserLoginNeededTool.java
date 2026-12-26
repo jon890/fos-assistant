@@ -32,6 +32,7 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -225,8 +226,13 @@ public class McpBrowserLoginNeededTool {
 
 
     static String status(Map<String, Object> result) {
-        String text = JSON.valueToTree(result.get("content")).path(0).path("text").asString("{}");
-        return JSON.readTree(text).path("status").asString("");
+        return body(result).path("status").asString("");
+    }
+
+
+    /** 도구가 돌려준 답의 본문이다. */
+    static JsonNode body(Map<String, Object> result) {
+        return JSON.readTree(JSON.valueToTree(result.get("content")).path(0).path("text").asString("{}"));
     }
 
 
