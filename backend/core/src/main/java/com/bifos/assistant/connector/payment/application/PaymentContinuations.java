@@ -36,6 +36,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -124,11 +125,47 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             return;
         }
         Instant since = first.paymentWaitSince();
-        if (since != null && !since.equals(resumedAfterView.put(rootId, since))) {
+        if (since != null && claim(rootId, since).filter(asked -> !asked.isBefore(since)).isEmpty()) {
             resume(rootId);
         } else {
             readOwnerAgain(first);
         }
+    }
+
+
+    /**
+     * 만료된 결제 화면의 내역을 읽을 차례에 사람이 카드를 마쳤다. 사람이 화면을 보느라 미룬 읽기가 있으면 지금 시킨다. 카드가 닫힌 뒤에 온 화면 닫힘은 아무 일도 시키지
+     * 않기 때문이다. 이미 시킨 읽기는 다시 시키지 않는다.
+     *
+     * @param before 마치기 전의 기다림 시각. 마침은 기다림 시각을 새로 적는다
+     */
+    public void finishedWhileReading(Long rootId, Instant before) {
+        ConnectorAction first = actions.findById(rootId).orElse(null);
+        Instant since = first == null ? null : first.paymentWaitSince();
+        if (since == null) {
+            return;
+        }
+        Optional<Instant> asked = claim(rootId, since);
+        if (asked.isEmpty() || asked.get().isBefore(since) && !asked.get().equals(before)) {
+            resume(rootId);
+        } else {
+            readOwnerAgain(first);
+        }
+    }
+
+
+    /**
+     * 그 기다림의 일을 시켰다고 적는다. 화면 닫힘과 마침이 함께 와도 앞선 기다림이 뒤의 것을 덮지 않는다.
+     *
+     * @return 그 전에 적어 둔 기다림 시각. 없으면 빈 값이다
+     */
+    private Optional<Instant> claim(Long rootId, Instant since) {
+        AtomicReference<Instant> asked = new AtomicReference<>();
+        resumedAfterView.compute(rootId, (id, before) -> {
+            asked.set(before);
+            return before == null || before.isBefore(since) ? since : before;
+        });
+        return Optional.ofNullable(asked.get());
     }
 
 
