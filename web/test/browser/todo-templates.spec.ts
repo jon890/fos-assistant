@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { advanceClockUntil } from "./helpers.ts";
+import { openStart, advanceClockUntil } from "./helpers.ts";
 
 /**
  * 할 일 화면 「추천」 탭의 템플릿 카드다. 범주 칩과 카드 아이콘(docs/features/chat/single-chat-ui/spec.md REQ5, DECISION55), 상세 창과
@@ -306,7 +306,7 @@ test("답이 도는 중에 시작하기를 누르면 목표 글과 단계가 대
   );
   // 앞 검사가 답을 기다리지 않고 끝나 그 실행이 늦게 올 수 있다. 이 검사가 보낸 질문의 실행만 붙잡는다.
   await hermes.holdNextRun("먼저 보낸 질문");
-  await page.goto("/");
+  await openStart(page);
   await page.getByRole("textbox", { name: "메시지" }).fill("먼저 보낸 질문");
   await page
     .getByTestId("composer-shell")

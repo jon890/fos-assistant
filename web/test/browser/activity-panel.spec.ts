@@ -1,6 +1,6 @@
 import { CONVERSATION_ID, conversationIdOf, expect, test } from "./fixtures.ts";
 import { startNextCondition } from "./next-condition.ts";
-import { waitForStartComposer } from "./helpers.ts";
+import { openStart, waitForStartComposer } from "./helpers.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { asPage } from "./message-pages.ts";
 
@@ -10,7 +10,7 @@ const PNG_1X1 = Buffer.from(
 );
 
 async function send(page: Page, text: string) {
-  await page.goto("/");
+  await openStart(page);
   await waitForStartComposer(page);
   await page.getByRole("textbox", { name: "메시지" }).fill(text);
   await page.getByRole("button", { name: "보내기" }).click();

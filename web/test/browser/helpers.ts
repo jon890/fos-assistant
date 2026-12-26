@@ -319,6 +319,14 @@ export async function openRoom(email: string): Promise<string> {
   return ((await response.json()) as { id: string }).id;
 }
 
+/**
+ * 공용 검사 사용자의 기본 대화를 그 주소로 바로 연다. `/` 는 기본 대화를 만든 뒤 문서를 한 번 더 읽어 두 배 넘게 걸린다. 첫 주소에서 넘어가는
+ * 것을 보지 않는 검사의 준비에 쓴다. 다른 사용자로 로그인했으면 `/` 를 연다.
+ */
+export async function openStart(page: Page): Promise<void> {
+  await page.goto(`/chat/${await openRoom(TEST_EMAIL)}`);
+}
+
 /** 가짜 Hermes 가 남긴 개인 요령을 실제 기억 화면에서 읽을 수 있게 준비한다. */
 export async function seedTaskKnowledge(
   email: string,

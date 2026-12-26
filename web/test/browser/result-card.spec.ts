@@ -15,6 +15,7 @@ import {
 } from "../../../test/e2e/fake-hermes.ts";
 import { contrast, readDrawnPair } from "./color.ts";
 import { expect, test } from "./fixtures.ts";
+import { openStart } from "./helpers.ts";
 
 // 답 안의 정리된 결과 블록을 카드로 그리는지 본다(docs/features/chat/warm-companion/spec.md REQ7, REQ8).
 
@@ -28,7 +29,7 @@ async function ask(
   { next = false } = {},
 ): Promise<Locator> {
   const answers = page.getByTestId("assistant-message");
-  if (!next) await page.goto("/");
+  if (!next) await openStart(page);
   else
     await expect(
       page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
@@ -155,7 +156,7 @@ test("브리핑과 상품 후보 답은 줄 목록과 사진 카드로 보이고
   page,
 }, testInfo) => {
   await test.step("아침 브리핑 줄의 긴 주소는 잘리지 않고 항목 이름이 그 주소로 가는 링크로 보인다", async () => {
-    await page.goto("/");
+    await openStart(page);
     await page.getByRole("textbox", { name: "메시지" }).fill(RESULT_LINK_PROBE);
     await page.getByRole("button", { name: "보내기", exact: true }).click();
     const answer = page.getByTestId("assistant-message").last();

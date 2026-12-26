@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { advanceClockUntil } from "./helpers.ts";
+import { openStart, advanceClockUntil } from "./helpers.ts";
 import { FRAME, fakeScreen, type Input } from "./fake-screen.ts";
 import {
   HANDOFF as LOGIN_HANDOFF,
@@ -181,7 +181,7 @@ test("원격 화면은 데스크톱은 오른쪽, 휴대폰은 전체에 열리�
     await fakeScreen(page);
     await routeLiveHandoff(page);
     await hermes.holdNextRun();
-    await page.goto("/");
+    await openStart(page);
     await page.getByRole("textbox", { name: "메시지" }).fill("방금 도착한 답");
     await page.getByRole("button", { name: "보내기" }).click();
     await hermes.waitForHeldRun();
@@ -222,7 +222,7 @@ test("답이 끝나 원격 화면 카드가 자리를 옮겨도 펼친 상태와
     await fakeScreen(page);
     await routeLiveHandoff(page);
     await hermes.holdNextRun();
-    await page.goto("/");
+    await openStart(page);
     await page
       .getByRole("textbox", { name: "메시지" })
       .fill("자리를 옮기는 카드");
@@ -244,7 +244,7 @@ test("답이 끝나 원격 화면 카드가 자리를 옮겨도 펼친 상태와
     await fakeScreen(page);
     await routeLiveHandoff(page);
     await hermes.holdNextRun();
-    await page.goto("/");
+    await openStart(page);
     const input = page.getByRole("textbox", { name: "메시지" });
     await input.fill("글을 쓰는 중");
     await page.getByRole("button", { name: "보내기" }).click();
@@ -264,7 +264,7 @@ test("답이 끝나 원격 화면 카드가 자리를 옮겨도 펼친 상태와
     await fakeScreen(page);
     await routeLiveHandoff(page);
     await hermes.holdNextRun();
-    await page.goto("/");
+    await openStart(page);
     await page
       .getByRole("textbox", { name: "메시지" })
       .fill("단추에 가 있는 중");
