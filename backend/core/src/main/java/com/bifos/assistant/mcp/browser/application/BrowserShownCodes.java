@@ -10,6 +10,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +22,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class BrowserShownCodes {
     /** 코드를 함께 줄 때 비서에게 알리는 글이다. */
-    static final String TELL = "code 는 사이트가 휴대폰 앱에 넣으라고 띄운 숫자다. 답의 첫 줄에 code 를 굵게 그대로 적고, 어느 앱의 어느 메뉴에 넣는지 알린다. "
+    public static final String TELL = "code 는 사이트가 휴대폰 앱에 넣으라고 띄운 숫자다. 답의 첫 줄에 code 를 굵게 그대로 적고, 어느 앱의 어느 메뉴에 넣는지 알린다. "
         + "코드를 읽지 못했다거나 카드에서 확인하라고 하지 않는다. 코드를 기억이나 다른 도구에 적지 않는다. ";
     /** 앱에 넣을 코드나 인증번호를 말하는 글이다. 이 글이 있는데 코드가 없으면 사이트가 아직 불러오는 중일 수 있다. */
     private static final Pattern CODE_NAME = Pattern.compile("인증\\s*코드|인증\\s*번호|숫자\\s*코드|verification code", Pattern.CASE_INSENSITIVE);
@@ -38,11 +39,26 @@ public class BrowserShownCodes {
      * @throws ApiException 그 사이 사람이 화면을 가져갔으면 {@code BROWSER_HUMAN_HELD}. 카드를 띄우지 않고 차례를 기다린다
      */
     public Optional<String> read(McpCaller caller, String tabId, String site) {
+        return read(caller, tabId, site::equals);
+    }
+
+
+    /**
+     * {@link #read(McpCaller, String, String)} 와 같고 사이트를 정하지 않는다. 화면을 사람에게 넘기기 전처럼 어느 사이트인지 따로 판단하지 않은 탭에 쓴다.
+     *
+     * @throws ApiException 그 사이 사람이 화면을 가져갔으면 {@code BROWSER_HUMAN_HELD}
+     */
+    public Optional<String> read(McpCaller caller, String tabId) {
+        return read(caller, tabId, site -> true);
+    }
+
+
+    private Optional<String> read(McpCaller caller, String tabId, Predicate<String> onSite) {
         try {
             for (int left = CODE_READS; left > 0; left--) {
                 Optional<PageRead> read = ownedSites.sites(caller).map(sites -> tabs.readLeavingAlerts(caller.browserKey(), caller.browserTabScope(), sites))
                     .filter(seen -> seen.connectorId() == null && tabId.equals(seen.tabId()) && seen.read().status() == PageReadStatus.OK
-                        && LoginSites.site(seen.read().site()).filter(site::equals).isPresent())
+                        && LoginSites.site(seen.read().site()).filter(onSite).isPresent())
                     .map(ScreenRead::read);
                 Optional<String> code = read.flatMap(PageRead::codeForApp);
                 if (code.isPresent() || left == 1 || read.filter(seen -> CODE_NAME.matcher(seen.text()).find()).isEmpty()) {
