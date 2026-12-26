@@ -66,11 +66,12 @@ async function loadRoutes(answer?: () => Response) {
   dependencies["@/lib/api-response"] = await load(`${lib}api-response.ts`);
   dependencies["./api-response.ts"] = dependencies["@/lib/api-response"];
   dependencies["@/lib/same-origin"] = await load(`${lib}same-origin.ts`);
-  dependencies["@/lib/control-plane-result"] = await load(
-    "../../packages/shared/src/lib/control-plane-result.ts",
-  );
   dependencies["@/lib/handoff-login-route"] = await load(
     `${lib}handoff-login-route.ts`,
+  );
+  dependencies["@/lib/my-identity"] = { IDENTITY_BODY_LIMIT: 8 * 1024 };
+  dependencies["@/lib/forward-secret-body"] = await load(
+    `${lib}forward-secret-body.ts`,
   );
   dependencies["@/lib/saved-accounts-route"] = await load(
     `${lib}saved-accounts-route.ts`,
@@ -79,6 +80,7 @@ async function loadRoutes(answer?: () => Response) {
   return {
     calls,
     printed,
+    identity: await load("../../src/app/api/me/identity/route.ts"),
     list: await load(`${base}route.ts`),
     one: await load(`${base}[id]/route.ts`),
     number: await load(`${base}[id]/number/route.ts`),
@@ -169,4 +171,46 @@ test("번호 응답은 저장하지 말라고 알리고, 모양이 틀린 id 는
   assert.deepEqual(routes.calls, [
     { method: "post", path: `/api/v1/me/accounts/${ID}/number` },
   ]);
+});
+
+test("본인 정보 고치기는 함께 쓰는 도우미를 거쳐도 서버의 코드만 옮기고 글은 정한 것만 쓴다", async () => {
+  const message = "본인 정보를 저장하지 못했습니다";
+  const cases: [Response, number, string][] = [
+    [
+      Response.json(
+        { code: "MEMORY_ENCRYPTION_UNAVAILABLE", message: "서버의 글" },
+        { status: 409 },
+      ),
+      409,
+      "MEMORY_ENCRYPTION_UNAVAILABLE",
+    ],
+    [
+      Response.json({ code: "OTHER", message: "서버의 글" }, { status: 400 }),
+      400,
+      "VALIDATION_FAILED",
+    ],
+    [new Response("<html>", { status: 503 }), 503, "INTERNAL_ERROR"],
+    [new Response("<html>"), 502, "INTERNAL_ERROR"],
+  ];
+  for (const [answer, status, code] of cases) {
+    const routes = await loadRoutes(() => answer);
+    const response = await routes.identity.PATCH(
+      request("PATCH", '{"name":"김합성"}'),
+      context(),
+    );
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), { code, message });
+  }
+  const routes = await loadRoutes(() => Response.json({ name: "김합성" }));
+  const large = await routes.identity.PATCH(
+    request("PATCH", "a".repeat(8 * 1024 + 1)),
+    context(),
+  );
+  assert.equal(large.status, 400);
+  assert.deepEqual(routes.calls, []);
+  const saved = await routes.identity.PATCH(
+    request("PATCH", '{"name":"김합성"}'),
+    context(),
+  );
+  assert.deepEqual(await saved.json(), { name: "김합성" });
 });
