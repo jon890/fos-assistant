@@ -11,6 +11,7 @@ import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityTarget;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthMoved;
 import com.bifos.assistant.browser.simpleauth.domain.type.IdentityCarrier;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
@@ -212,6 +213,32 @@ class SimpleAuthsTest {
 
 
     @Test
+    @DisplayName("승인을 기다리기 시작한 때와 승인을 받거나 카드가 닫혀 기다림이 끝난 때를 로그인 카드에 알린다")
+    void tellsLoginCardsWhenWaitingStartsAndEnds() {
+        submit(full());
+        verify(events).publishEvent(new SimpleAuthMoved(OWNER, SITE, true));
+        verify(events, never()).publishEvent(new SimpleAuthMoved(OWNER, SITE, false));
+
+        auths.end(key, false);
+
+        verify(events).publishEvent(new SimpleAuthMoved(OWNER, SITE, false));
+    }
+
+
+    @Test
+    @DisplayName("사이트가 간편인증 요청을 받지 않아 끝나도 승인 기다림이 끝났다고 로그인 카드에 알린다")
+    void tellsLoginCardsWhenRequestIsRefused() {
+        judged(SimpleAuthJudged.Outcome.REFUSED, "필수항목 동의 하여야 합니다");
+        submit(full());
+
+        view();
+
+        verify(events).publishEvent(new SimpleAuthMoved(OWNER, SITE, true));
+        verify(events).publishEvent(new SimpleAuthMoved(OWNER, SITE, false));
+    }
+
+
+    @Test
     @DisplayName("끝 판정이면 주민등록번호 뒷자리를 뺀 본인 정보를 받은 때와 함께 저장하고 인증 탭을 닫지 않은 채 잠금만 놓는다")
     void savesAndKeepsTabWhenDone() {
         Instant received = now;
@@ -292,7 +319,7 @@ class SimpleAuthsTest {
         verify(screens, never()).clearAndClose(any(), any());
         assertThat(released.get()).as("비서가 읽게 잠금을 놓는다").isEqualTo(1);
         verify(screens).request(any(), any(), any(), any(), any());
-        verify(events, never()).publishEvent(any(Object.class));
+        verify(events, never()).publishEvent(any(SimpleAuthUnconfirmed.class));
     }
 
 
@@ -382,7 +409,7 @@ class SimpleAuthsTest {
         when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any())).thenReturn(Optional.empty());
         assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, full(), null, 40L).step()).as("보내지 못함").isEqualTo(Step.SCREEN);
 
-        verify(events, never()).publishEvent(any(Object.class));
+        verify(events, never()).publishEvent(any(SimpleAuthUnconfirmed.class));
     }
 
 
@@ -394,7 +421,7 @@ class SimpleAuthsTest {
         auths.end(key, false);
 
         verify(screens).clearAndClose(eq(browser(OWNER)), any());
-        verify(events, never()).publishEvent(any(Object.class));
+        verify(events, never()).publishEvent(any(SimpleAuthUnconfirmed.class));
     }
 
 

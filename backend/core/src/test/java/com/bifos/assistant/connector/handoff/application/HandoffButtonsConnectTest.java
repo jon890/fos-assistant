@@ -108,6 +108,7 @@ class HandoffButtonsConnectTest {
         when(action.argsJson()).thenReturn(args.json());
         when(action.handoff()).thenReturn(ActionHandoff.open(need, tab, Instant.parse("2026-12-03T00:00:00Z")));
         when(plugins.readinessOf(any(), any(), any())).thenReturn(ConnectorReadiness.USABLE);
+        when(action.loginActivityAt()).thenReturn(Instant.parse("2026-12-03T00:00:00Z"));
         when(siteNames.shown(action)).thenReturn(args.forPlugin() ? "Gmail" : LoginSites.name("timetreeapp.com"));
         when(repository.findByPublicId(id)).thenReturn(Optional.of(action));
         when(handoffs.close(eq(action), anyBoolean(), any(HandoffOutcome.class))).thenReturn(true);
