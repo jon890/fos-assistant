@@ -282,8 +282,10 @@ public class BriefingSchedules implements FirstSignInListener {
         AppUser user = users.findById(userId).filter(AppUser::evaluation)
             .orElseThrow(() -> new IllegalArgumentException("only the evaluation user can fire a briefing now"));
         // 잠금은 발화 줄 다음 작업 줄 순서다(TaskRunStarter). 앞 실행이 남긴 기다림 줄이 이번 가상 소식을 읽고 브리핑을 하나 더 남기지 않게 먼저 닫는다
-        tasks.findFirstByOwnerUserIdAndKind(userId, TaskKind.BRIEFING).ifPresent(found -> skipQueued(found.id(), now));
-        Task task = tasks.findByOwnerUserIdAndKindForUpdate(userId, TaskKind.BRIEFING).orElse(null);
+        Optional<Task> existing = tasks.findFirstByOwnerUserIdAndKind(userId, TaskKind.BRIEFING);
+        existing.ifPresent(found -> skipQueued(found.id(), now));
+        // 줄이 있을 때만 잠근다. 없는 줄을 잠그면 MySQL 이 빈 자리를 잠가, 첫 작업을 만드는 다른 사용자와 교착한다.
+        Task task = existing.isPresent() ? tasks.findByOwnerUserIdAndKindForUpdate(userId, TaskKind.BRIEFING).orElse(null) : null;
         if (task == null) {
             Agent primary = primaryAgents.of(owner(user)).orElseThrow(BriefingSchedules::unavailable);
             task = Task.briefing(userId, primary.id(), TITLE);
