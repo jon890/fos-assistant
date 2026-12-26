@@ -16,6 +16,16 @@ import com.bifos.assistant.hermes.application.port.HermesToolsetClient.ToolsetCa
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import com.bifos.assistant.agent.application.HermesProfileProvisioner;
 import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.quality.domain.EvalResult;
+import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
+import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
+import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
+import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
+import com.bifos.assistant.quality.domain.QualityRun;
+import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.QualityRunStatus;
+import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
+import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
@@ -53,6 +63,8 @@ class QualityAdminControllerTest {
 
     private static final String PROFILE = "eval-check";
 
+    private static final String QUALITY = "/api/v1/admin/quality";
+
     private static final String PATH = "/api/v1/admin/quality/evaluation-user";
 
     @LocalServerPort
@@ -79,6 +91,9 @@ class QualityAdminControllerTest {
     @Autowired
     TrackingBackgroundTasks backgroundTasks;
 
+    @Autowired
+    QualityRunRepository runs;
+
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
     /** 대역이 기억하는 profile 마다 켜진 도구다. 실행 공간 쓰기만 그림·사진 도구를 켠다. */
@@ -90,6 +105,7 @@ class QualityAdminControllerTest {
 
     @BeforeEach
     void setUp() {
+        runs.deleteAll();
         agents.deleteAll();
         users.deleteAll();
         people.deleteAll();
@@ -201,6 +217,99 @@ class QualityAdminControllerTest {
         HttpResponse<String> response = api("GET", path, token(admin), null);
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(json.readTree(response.body()).isArray()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("평가를 모아 읽는 네 경로는 관리자가 아니면 403 이다")
+    void evalReadsAreAdminOnly() throws Exception {
+        QualityRun run = saveEval(1L, 1);
+
+        for (String path : List.of("/evals/overview", "/evals/" + run.publicId() + "/comparison", "/eval-bundles/service-concepts/questions",
+            "/eval-bundles/demo/questions/q")) {
+            assertThat(api("GET", QUALITY + path, token(member), null).statusCode()).as(path).isEqualTo(403);
+            assertThat(api("GET", QUALITY + path, token(admin), null).statusCode()).as(path).isEqualTo(200);
+        }
+    }
+
+
+    @Test
+    @DisplayName("다른 그룹의 평가는 견줄 때 404 이고 모아 셀 때도 들지 않는다")
+    void otherGroupEvalIsHidden() throws Exception {
+        QualityRun other = saveEval(2L, 1);
+
+        assertThat(api("GET", QUALITY + "/evals/" + other.publicId() + "/comparison", token(admin), null).statusCode()).isEqualTo(404);
+        assertThat(api("GET", QUALITY + "/eval-bundles/demo/questions/q", token(admin), null).statusCode()).isEqualTo(404);
+        JsonNode overview = json.readTree(api("GET", QUALITY + "/evals/overview", token(admin), null).body());
+        assertThat(overview.path("current").path("items").asInt()).isZero();
+        assertThat(overview.path("running").isNull()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("days 가 0 이나 91 이면 400 이고 1 과 90 은 받는다")
+    void rejectsDaysOutsideRange() throws Exception {
+        saveEval(1L, 0);
+
+        for (String path : List.of("/evals/overview", "/eval-bundles/demo/questions/q")) {
+            for (int days : List.of(0, 91)) {
+                HttpResponse<String> rejected = api("GET", QUALITY + path + "?days=" + days, token(admin), null);
+                assertThat(rejected.statusCode()).as(path + " " + days).isEqualTo(400);
+                assertThat(rejected.body()).contains("VALIDATION_FAILED");
+            }
+            for (int days : List.of(1, 90)) {
+                assertThat(api("GET", QUALITY + path + "?days=" + days, token(admin), null).statusCode()).as(path + " " + days).isEqualTo(200);
+            }
+        }
+    }
+
+
+    @Test
+    @DisplayName("저장된 평가에서 막힌 문항, 앞 기간, 앞 결과, 문항의 결과를 읽는다")
+    void readsStoredEvals() throws Exception {
+        saveEval(1L, 20);
+        QualityRun earlier = saveEval(1L, 2);
+        QualityRun last = saveEval(1L, 1);
+
+        JsonNode overview = json.readTree(api("GET", QUALITY + "/evals/overview", token(admin), null).body());
+        JsonNode comparison = json.readTree(api("GET", QUALITY + "/evals/" + last.publicId() + "/comparison", token(admin), null).body());
+        JsonNode question = json.readTree(api("GET", QUALITY + "/eval-bundles/demo/questions/q", token(admin), null).body());
+
+        assertThat(overview.path("stuck").get(0).path("streak").asInt()).isEqualTo(2);
+        assertThat(overview.path("stuck").get(0).path("lastStoppedTurn").isNull()).isTrue();
+        assertThat(overview.path("previous").path("items").asInt()).isEqualTo(1);
+        assertThat(overview.path("models").get(0).path("mismatched").asInt()).isEqualTo(2);
+        assertThat(comparison.path("items").get(0).path("previous").path("runPublicId").asString()).isEqualTo(earlier.publicId().toString());
+        assertThat(question.path("results").size()).isEqualTo(3);
+        assertThat(question.path("results").get(0).path("runPublicId").asString()).isEqualTo(last.publicId().toString());
+    }
+
+
+    @Test
+    @DisplayName("묶음 파일의 문항 글을 읽고, 모르는 묶음은 400, 없는 문항은 404 다")
+    void readsBundleQuestions() throws Exception {
+        String base = QUALITY + "/eval-bundles/service-concepts/questions";
+        JsonNode listed = json.readTree(api("GET", base, token(admin), null).body());
+        JsonNode question = json.readTree(api("GET", base + "/" + listed.get(0).path("question").asString(), token(admin), null).body());
+
+        assertThat(listed.get(0).path("lastResult").isNull()).isTrue();
+        assertThat(question.path("text").path("turns").get(0).path("text").asString()).isNotBlank();
+        assertThat(question.path("text").path("expect").isEmpty()).isFalse();
+        assertThat(api("GET", QUALITY + "/eval-bundles/no-such-bundle/questions", token(admin), null).statusCode()).isEqualTo(400);
+        assertThat(api("GET", base + "/no-such-question", token(admin), null).statusCode()).isEqualTo(404);
+    }
+
+
+    /** 묶음 파일에 없는 문항 하나가 다른 모델의 답으로 실패한 끝난 평가다. */
+    private QualityRun saveEval(Long groupId, int daysAgo) {
+        Instant startedAt = Instant.now().minus(Duration.ofDays(daysAgo));
+        ItemUsage usage = new ItemUsage(1, 0, 100, 10, 5L, "USD", List.of(new ServedModel("provider-b", "model-b", null)), List.of());
+        ItemResult item = new ItemResult("demo", "q", EvalItemStatus.FAILED, "MODEL_MISMATCH", List.of(), 1000, startedAt, null, null, List.of(),
+            false, List.of(), null, "tag", usage);
+        QualityRun run = QualityRun.startEval(groupId, QualityRunTrigger.ADMIN, admin.id(), 1,
+            new EvalResult(null, List.of(), List.of(item), true, null, new PinnedModel("provider-a", "model-a", null)), startedAt);
+        run.finish(QualityRunStatus.FAILED, Instant.now());
+        return runs.save(run);
     }
 
 

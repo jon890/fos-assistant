@@ -19,6 +19,7 @@ COPY app ./app
 # 이 Dockerfile 은 저장소 root 를 repo 문맥으로 주어야 빌드된다(build-contexts: repo=.).
 COPY --from=repo contracts /contracts
 COPY --from=repo browser-image/service/synthetic-stores.json /browser-image/service/synthetic-stores.json
+COPY --from=repo instructions /instructions
 RUN gradle :app:bootJar --no-daemon
 
 # Stage 2: runtime
