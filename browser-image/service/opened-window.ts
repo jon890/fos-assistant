@@ -4,7 +4,8 @@
 // 그래서 브라우저 전체의 자동 붙이기로 새 창을 멈춘 채 받아 검사를 건 뒤에 푼다. 누른 탭의 세션에 건 자동 붙이기는 새 창을 잡지
 // 못한다(2026-12-26 macOS 와 이미지의 Chromium 실측). 창을 멈춘 채로 두면 window.open 을 부른 탭도 함께 멈춰 누르기가 끝나지
 // 않는다. 그래서 창은 바로 풀고 문서 요청을 붙잡아 둔다. 누르기가 성공했고 창이 하나일 때만 요청을 판정해 보낸다.
-// 검사를 걸지 못했거나 남기지 않을 창은 요청을 보내지 않은 채로 닫는다.
+// 검사를 걸지 못했거나 남기지 않을 창은 요청을 보내지 않은 채로 닫는다. 푼 창은 첫 요청을 붙잡은 뒤에 닫는다. 그 전에 닫으면
+// 이미지의 Chromium 은 닫는 사이에 그 요청을 보낸다(2026-12-27 실측).
 
 import type { CDPSession } from "playwright-core";
 import { setTimeout as pause } from "node:timers/promises";
@@ -24,6 +25,10 @@ const LOAD_MS = 3000;
 const QUIET_MS = 500;
 /** 검사를 거는 명령의 답을 기다리는 상한이다. */
 const GUARD_MS = 2000;
+/** 푼 창이 첫 요청을 보내기를 기다리는 상한이다. 빈 창은 요청 없이 남는다. */
+const FIRST_MS = 2000;
+/** 닫는 사이에 새로 열린 창을 다시 찾는 횟수다. */
+const CLOSE_ROUNDS = 5;
 /** 검사를 끈 뒤 연결을 두는 시간이다. 끄기 직전에 멈춘 요청에 답해야 그 화면이 열린다. */
 const LEAVE_MS = 1000;
 const TICK_MS = 50;
@@ -56,6 +61,9 @@ class Child {
   // 양식으로 연 창은 첫 요청이 POST 다. 그 뒤에 문서가 스스로 보내는 양식은 누르기가 보낸 것이 아니라 막는다
   private first = true;
   private readonly written = new Set<string>();
+  private starting?: Promise<void>;
+  /** 창을 푼 때다. 풀지 않았으면 없다. */
+  private ran?: number;
 
   constructor(
     id: string,
@@ -68,7 +76,23 @@ class Child {
   }
 
   /** 검사를 걸고 창을 푼다. 걸지 못하면 풀지 않고 닫는다. */
-  async start(): Promise<void> {
+  start(): Promise<void> {
+    return (this.starting ??= this.guardAndRun());
+  }
+
+  /** 닫아도 요청이 나가지 않을 때까지 기다린다. 이미 요청을 보내기로 한 창이면 바로 끝난다. */
+  async caught(): Promise<void> {
+    await this.starting;
+    while (
+      this.ran !== undefined &&
+      !this.gone &&
+      this.held?.length === 0 &&
+      performance.now() - this.ran < FIRST_MS
+    )
+      await pause(TICK_MS);
+  }
+
+  private async guardAndRun(): Promise<void> {
     const session = {
       on: (method: string, handler: (event: never) => void) =>
         void this.handlers.set(method, handler),
@@ -89,6 +113,7 @@ class Child {
       return;
     }
     // 멈춘 창에서는 렌더러가 답할 명령이 끝나지 않는다. 보낸 차례대로 처리되므로 기다리지 않는다
+    this.ran = performance.now();
     void this.send("Page.enable").catch(() => {});
     void this.send("Runtime.runIfWaitingForDebugger").catch(() => {});
   }
@@ -287,12 +312,22 @@ export class OpenedWindows {
    * @param shut 창 하나를 닫는다
    */
   async close(shut: (tabId: string) => Promise<void>): Promise<void> {
-    await this.sync();
-    await Promise.all(
-      [...this.children.values()].map((child) =>
-        child === this.kept || child.gone ? null : shut(child.id),
-      ),
-    );
+    const seen = new Set<Child>();
+    for (let round = 0; round < CLOSE_ROUNDS; round++) {
+      await this.sync();
+      const fresh = [...this.children.values()].filter(
+        (child) => !seen.has(child),
+      );
+      if (!fresh.length) break;
+      await Promise.all(
+        fresh.map(async (child) => {
+          seen.add(child);
+          if (child === this.kept) return;
+          await child.caught();
+          if (!child.gone) await shut(child.id);
+        }),
+      );
+    }
     this.done = true;
     if (this.kept) setTimeout(() => this.cdp.close(), LEAVE_MS).unref();
     else this.cdp.close();

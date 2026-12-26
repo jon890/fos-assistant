@@ -30,13 +30,15 @@ async function faked(refuse?: string) {
     "A",
     () => press,
   );
-  const open = async (id: string, openerId: string) => {
+  const attach = async (id: string, openerId: string) => {
     cdp.event("Target.attachedToTarget", {
       sessionId: "s" + id,
       waitingForDebugger: true,
       targetInfo: { targetId: id, openerId },
     });
     await pause(10);
+  };
+  const request = (id: string) =>
     cdp.event(
       "Fetch.requestPaused",
       {
@@ -46,6 +48,9 @@ async function faked(refuse?: string) {
       },
       "s" + id,
     );
+  const open = async (id: string, openerId: string) => {
+    await attach(id, openerId);
+    request(id);
   };
   const settle = () =>
     opened.settle({
@@ -53,18 +58,55 @@ async function faked(refuse?: string) {
       stopped: () => false,
       remaining: () => 5000,
     });
-  const close = () => opened.close(async (id) => void sent.push("닫기 " + id));
-  return { sent, open, settle, close };
+  const close = (closing?: (id: string) => Promise<void>) =>
+    opened.close(async (id) => {
+      sent.push("닫기 " + id);
+      await closing?.(id);
+    });
+  const closed = () => sent.filter((each) => /^(닫기|연결)/.test(each));
+  return { sent, attach, request, open, settle, close, closed };
 }
 
 test("누르기가 끝났을 때 창이 둘이면 어느 창의 요청도 보내지 않고 둘 다 닫은 뒤에 연결을 끊는다", async () => {
-  const { sent, open, settle, close } = await faked();
+  const { sent, open, settle, close, closed } = await faked();
   await open("B", "A");
   await open("C", "A");
   assert.equal(await settle(), false);
   await close();
   assert.ok(!sent.some((each) => each.endsWith("Fetch.continueRequest")));
-  assert.deepEqual(sent.slice(-3), ["닫기 B", "닫기 C", "연결 끊기"]);
+  assert.deepEqual(closed(), ["닫기 B", "닫기 C", "연결 끊기"]);
+});
+
+test("버릴 창이 아직 첫 요청을 보내지 않았으면 그 요청을 붙잡은 뒤에 닫는다", async () => {
+  const { sent, open, attach, request, settle, close } = await faked();
+  await open("B", "A");
+  await attach("C", "A");
+  assert.equal(await settle(), false);
+  const closing = close();
+  await pause(300);
+  assert.ok(!sent.includes("닫기 C"), "요청을 붙잡기 전에 닫았다");
+  request("C");
+  await closing;
+  assert.ok(sent.includes("닫기 C"));
+  assert.ok(!sent.some((each) => each.endsWith("Fetch.continueRequest")));
+});
+
+test("요청을 보내지 않는 빈 창은 상한까지만 기다리고 닫는다", async () => {
+  const { attach, close, closed } = await faked();
+  await attach("B", "A");
+  const began = performance.now();
+  await close();
+  assert.ok(performance.now() - began < 4000);
+  assert.deepEqual(closed(), ["닫기 B", "연결 끊기"]);
+});
+
+test("창을 닫는 사이에 열린 창도 닫은 뒤에 연결을 끊는다", async () => {
+  const { open, close, closed } = await faked();
+  await open("B", "A");
+  await close(async (id) => {
+    if (id === "B") await open("C", "A");
+  });
+  assert.deepEqual(closed(), ["닫기 B", "닫기 C", "연결 끊기"]);
 });
 
 test("검사를 걸지 못한 새 창은 풀지 않고 닫는다", async () => {
