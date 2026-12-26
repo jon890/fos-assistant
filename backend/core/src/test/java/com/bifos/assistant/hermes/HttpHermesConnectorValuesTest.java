@@ -45,7 +45,7 @@ class HttpHermesConnectorValuesTest {
     private static final String SECRET = "synthetic-secret-01";
     private static final HermesProperties PROPERTIES = TestHermesProperties.of("unused", BASE, "test-dashboard-token", BASE);
     private static final ConnectorRequestValuesSource SOURCE = (profile, connectorId) -> PROFILE.equals(profile)
-        ? Optional.of(new ConnectorRequestValues(Map.of("token", SECRET), "https://cp.example.test/internal/connector-token/k1"))
+        ? Optional.of(new ConnectorRequestValues(Map.of("token", SECRET), "https://cp.example.test/internal/connector-token/k1", null))
         : Optional.empty();
 
     private HttpHermesConnectorClient client;
