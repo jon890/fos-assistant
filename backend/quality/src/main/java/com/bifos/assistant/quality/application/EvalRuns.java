@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -53,6 +54,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class EvalRuns {
 
     static final String INTERRUPTED = "INTERRUPTED";
+    /** 규칙 미달의 첫 줄이 갖춰야 하는 고정 코드다. 뒤에 콜론과 대상이 올 수 있다. */
+    private static final Pattern RULE_NAME = Pattern.compile("[A-Z][A-Z0-9_]*(:.*)?", Pattern.DOTALL);
 
     private final QualityRunRepository runs;
     private final AppUserRepository users;
@@ -146,6 +149,10 @@ public class EvalRuns {
      * 끝났으면 {@code IllegalStateException} 이고 실행기가 멈춘다. 끝난 문항이면 첫 차례의 응답 시간을 붙여 적는다(응답 시간 추이 스펙 REQ11).
      */
     public void record(Long runId, ItemResult item) {
+        if (EvalRunner.RULES.equals(item.reasonCode()) && (item.failures().isEmpty() || !RULE_NAME.matcher(item.failures().getFirst()).matches())) {
+            // 이름이 없으면 비서의 답이 틀린 것인지 화면이 나누지 못한다. 실패 문구에는 답의 일부가 들 수 있어 적지 않는다
+            log.warn("어긴 규칙의 이름 없이 규칙 미달을 적는다 runId={} bundle={} question={}", runId, item.bundle(), item.question());
+        }
         ItemResult recorded = item.status() == EvalItemStatus.RUNNING ? item : responseTimes.attach(item);
         slot.underLock(() -> {
             QualityRun run = runs.findById(runId).orElseThrow();

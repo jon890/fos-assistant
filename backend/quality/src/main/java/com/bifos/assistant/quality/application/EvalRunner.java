@@ -81,7 +81,12 @@ class EvalRunner {
     static final String CARD_FAILED = "CARD_FAILED";
     /** 차례 동작의 대상을 하나로 정하지 못했거나 서버가 동작을 거절했다. 판정까지 가지 못한 실패다(docs/features/admin/eval-screen-actions/design.md). */
     static final String ACTION_FAILED = "ACTION_FAILED";
+    /** 답이나 한 일이 문항의 기대와 다르다. 까닭 목록의 첫 줄은 어긴 규칙의 고정 코드로 시작한다. */
     static final String RULES = "RULES";
+    /** 답을 정해 두지 않은 문항에서 맡은 에이전트가 물었을 때의 규칙 코드다. */
+    static final String UNEXPECTED_ASK = "UNEXPECTED_ASK";
+    /** 합성 주문서의 관측이 기대와 다를 때의 규칙 코드다. */
+    static final String SYNTHETIC_ORDER = "SYNTHETIC_ORDER";
     /** 답의 뜻을 판정하는 모델이 답하지 못했다. 제품의 미달이 아니라 판정까지 가지 못한 문항이다. */
     static final String JUDGE_FAILED = "JUDGE_FAILED";
     /** 평가가 도중에 멈춰 보내지 못한 문항이다. */
@@ -376,7 +381,7 @@ class EvalRunner {
             if (evaluation.id() == null || evaluationUsers.idIn(evaluation.groupId()).filter(evaluation.id()::equals).isEmpty()) {
                 throw new IllegalStateException("평가 전용 사용자가 아닙니다.");
             }
-            attempt.questionFailure = syntheticOrders.evaluate(evaluation.id(), opened.current(), question, deadline, advance -> {
+            String mismatch = syntheticOrders.evaluate(evaluation.id(), opened.current(), question, deadline, advance -> {
                 for (int index = 0; index < question.turns().size(); index++) {
                     if (index > 0) {
                         advance.run();
@@ -388,6 +393,7 @@ class EvalRunner {
                     }
                 }
             });
+            attempt.questionFailure = mismatch == null ? null : SYNTHETIC_ORDER + ":" + mismatch;
             return attempt;
         }
         attempt.actionFailure = actions.prepare(evaluation, question, attempt.trail, made);
@@ -542,7 +548,7 @@ class EvalRunner {
             }
             if (cards.waiting(evaluation, conversationId)) {
                 if (!allowQuestion && !attempt.nextAnswers) {
-                    attempt.questionFailure = "위임 질문에서 멈춤. 문항에 정해 둔 답이 없어요";
+                    attempt.questionFailure = UNEXPECTED_ASK + ":위임 질문에서 멈춤. 문항에 정해 둔 답이 없어요";
                 }
                 return true;
             }

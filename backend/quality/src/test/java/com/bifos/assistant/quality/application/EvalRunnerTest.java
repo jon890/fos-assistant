@@ -312,6 +312,23 @@ class EvalRunnerTest {
 
 
     @Test
+    @DisplayName("합성 주문서의 기록이 기대와 다르면 규칙 이름과 함께 미달로 적는다")
+    void namesSyntheticOrderMismatch() {
+        ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "id", 7L);
+        when(evaluationUsers.idIn(1L)).thenReturn(Optional.of(7L));
+        when(syntheticOrders.evaluate(eq(7L), eq(CONVERSATION), any(), any(), ArgumentMatchers.<Consumer<Runnable>>any()))
+            .thenReturn("합성 주문서 이동과 넘김 기록이 없거나 주문 내용이 다릅니다.");
+        var question = new EvalQuestion("q", "평가", List.of(new EvalTurn("주문서", null, null)), null, false, null, null,
+            new EvalBundle.EvalSetup(null, null, "naver-store"));
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "평가", null, null, List.of(question))), null);
+
+        assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.RULES);
+        assertThat(lastItem().failures()).singleElement().asString().startsWith("SYNTHETIC_ORDER:합성 주문서");
+    }
+
+
+    @Test
     @DisplayName("답 중에 보낼 글이 판단을 타지 않았으면(앞 답이 먼저 끝남) 그 문항을 건너뜀으로 둔다")
     void skipsQuestionWhenMidTurnTextWasNotJudged() {
         midTurnSent(false);
@@ -449,7 +466,7 @@ class EvalRunnerTest {
         verifyNoInteractions(questionAnswers);
         ItemResult result = lastItem();
         assertThat(result.status()).as(scenario).isEqualTo(EvalItemStatus.FAILED);
-        assertThat(result.failures()).as(scenario).singleElement().asString().startsWith("1번째 차례: ").contains(failure);
+        assertThat(result.failures()).as(scenario).singleElement().asString().startsWith("ASK_MISMATCH:1번째 차례: ").contains(failure);
     }
 
 
@@ -507,7 +524,7 @@ class EvalRunnerTest {
         verify(questionAnswers).answer(7L, CONVERSATION, 42L, 15L, List.of(List.of("오전")));
         assertThat(lastItem().status()).isEqualTo(recordedAfterAnswer ? EvalItemStatus.FAILED : EvalItemStatus.PASSED);
         if (recordedAfterAnswer) {
-            assertThat(lastItem().failures()).singleElement().asString().contains("새 기억 기록");
+            assertThat(lastItem().failures()).singleElement().asString().startsWith("MEMORY_AFTER_ASK:").contains("새 기억 기록");
         }
     }
 
@@ -1376,7 +1393,7 @@ class EvalRunnerTest {
 
         verify(questionAnswers, never()).answer(any(), any(), any(), any(), any());
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
-        assertThat(lastItem().failures()).singleElement().asString().contains("위임 질문에서 멈춤");
+        assertThat(lastItem().failures()).singleElement().asString().startsWith("UNEXPECTED_ASK:").contains("위임 질문에서 멈춤");
     }
 
 
