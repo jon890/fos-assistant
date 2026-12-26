@@ -621,9 +621,8 @@ public class BrowserLogins {
         if (judged.submitted()) {
             if (credentials) {
                 // 앞서 원격 화면에서 받은 값은 이번에 넣은 값보다 오래됐다. 뒤에 끝을 볼 때 이번 값을 덮지 않게 먼저 거둔다
-                boolean known = entry.trustsCaptured();
-                Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(got -> {
-                    if (hold && known) {
+                entry.takeTrusted().ifPresent(got -> {
+                    if (hold) {
                         cards.holdCaptured(entry, got);
                     } else {
                         got.wipe();

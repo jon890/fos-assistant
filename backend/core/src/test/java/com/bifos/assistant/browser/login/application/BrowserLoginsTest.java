@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doReturn;
@@ -2089,17 +2090,32 @@ class BrowserLoginsTest {
     }
 
 
-    @Test
-    @DisplayName("원격 화면을 열 때 다른 판단이 돌고 있으면 새로 판단하지 않는다")
-    void openedPageIsNotJudgedWhileJudging() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("원격 화면을 열 때 다른 판단이 돌고 있거나 확인 창이 떠 있으면 화면 요약도 읽지 않고, 그것이 끝난 뒤 다시 열면 한 번 판단한다")
+    void openedPageIsNotJudgedWhileJudging(boolean dialog) {
         UUID key = UUID.randomUUID();
         screenWatch(key);
-        logins.entry(browser(OWNER), key).orElseThrow().judges.begin("running", now, false);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        if (dialog) {
+            entry.dialogOpen = true;
+        } else {
+            entry.judges.begin("running", now, false);
+        }
+        clearInvocations(elements);
         when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(LOGIN_PAGE));
+        clearInvocations(elements);
 
         logins.screen(browser(OWNER), key, STUCK, ORIGIN);
-
+        verify(elements, never()).digest(any(), anyString());
         assertThat(judge.runs).isEmpty();
+
+        entry.dialogOpen = false;
+        if (!dialog) {
+            entry.judges.end("running", new JudgeSlot.Result(null, LOGIN_PAGE, now));
+        }
+        logins.screen(browser(OWNER), key, STUCK, ORIGIN);
+        assertThat(judge.runs).hasSize(1);
     }
 
 
@@ -2123,10 +2139,12 @@ class BrowserLoginsTest {
         });
 
         entry.settleCaptured();
+        assertThat(entry.judges.running()).as("도는 판단이 끝나기 전에 돌아왔다").isFalse();
+        assertThat(entry.captured.get()).as("늦게 온 판단을 기다리지 않고 값을 버렸다").isNotNull();
         late.join();
 
         assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo("saved");
-        assertSaved("늦게 온 판단을 기다리지 않았다");
+        assertSaved("늦게 온 판단으로 확인한 값을 저장하지 않았다");
     }
 
 

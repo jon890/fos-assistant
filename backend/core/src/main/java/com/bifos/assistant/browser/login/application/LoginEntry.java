@@ -1170,6 +1170,18 @@ final class LoginEntry {
     }
 
 
+    /**
+     * 사람이 카드로 새 값을 낸 뒤 앞서 원격 화면에서 받은 값을 꺼낸다. 로그인 비밀번호인지 확인하지 못한 값은 지우고 빈 값이다. 새 값이 있으므로 {@link #takeCaptured} 와 달리
+     * 다시 묻게 하지 않는다.
+     */
+    synchronized Optional<ReceivedLogin> takeTrusted() {
+        if (!trustsCaptured()) {
+            dropCaptured(captured.get());
+        }
+        return Optional.ofNullable(captured.getAndSet(null));
+    }
+
+
     /** 원격 화면에서 받은 값이 없거나, 받은 비밀번호가 로그인 비밀번호인 것을 아는가. */
     synchronized boolean trustsCaptured() {
         return captured.get() == null || capturedScreens.isEmpty() || capturedScreens.stream().anyMatch(this::loginPasswordScreen);

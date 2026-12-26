@@ -519,7 +519,8 @@ public class LoginJudging {
      */
     void judgeOpened(LoginEntry entry) {
         String tab = entry.working().tab();
-        if (!judgeable(entry) || entry.judges.running()) {
+        // 닫지 않은 확인 창이 떠 있으면 요약을 읽지 못한다
+        if (!judgeable(entry) || entry.dialogOpen || entry.judges.running()) {
             return;
         }
         elements.digest(entry.browserKey, tab).map(entry::withDialog).filter(entry::needsJudging).ifPresent(digest -> {
