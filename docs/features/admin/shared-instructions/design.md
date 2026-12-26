@@ -15,7 +15,7 @@
 | REQ5 | `POST .../{절}/restore` 가 고른 버전의 본문이나 기본값 표시를 새 버전으로 더하고 `baseDefault` 를 지금 기본값으로 옮긴다. 기본값으로 되돌린 버전은 본문이 없어 그 절은 기본값을 따른다. 세부는 아래 "쓰기 규칙" |
 | REQ6 | 줄에 마지막 저장 때의 기본값 글(`baseDefault`)을 둔다. 읽을 때 지금 기본값과 다르면 상태 `DEFAULT_CHANGED` 다. `POST .../{절}/default-change` 의 `ADOPT` 는 기본값으로 되돌리기, `KEEP` 은 `baseDefault` 만 지금 기본값으로 옮긴다. 배포로 고친 글이 새 기본값과 같아진 절은 기동 때 기본값 상태로 바꾼다(아래 "기본값을 따라잡은 절") |
 | REQ7 | 저장과 되돌리기, 기본값 바뀜 처리는 화면이 읽은 `revision` 을 함께 보낸다. 줄을 잠그고 읽어 지금 `revision` 과 다르면 409 `SHARED_INSTRUCTION_CONFLICT` 다(설계 DECISION5) |
-| REQ8 | 관리자 메뉴 "비서 설정" 의 마지막에 "공통 지침"(`/admin/instructions`)을 더한다. 목록은 REQ1 의 읽기 결과로 그린다. MEMBER 는 지금 관리자 영역의 문(`web/src/app/admin/layout.tsx`)이 막는다 |
+| REQ8 | 관리자 메뉴 "비서" 의 마지막 탭에 "공통 지침"(`/admin/instructions`)을 둔다. 목록은 REQ1 의 읽기 결과로 그린다. MEMBER 는 지금 관리자 영역의 문(`web/src/app/admin/layout.tsx`)이 막는다 |
 | REQ9 | 절 화면이 지금 글자 수와 기본값 대비 차이를 화면에서 센다. 경고는 읽기 결과의 `warning` 을 편집 영역 위에 그린다 |
 | REQ10 | `GET .../{절}` 이 버전 목록을 함께 준다. 줄 단위 비교는 화면의 작은 비교 함수(설계 DECISION11)가 한다. 409 를 받으면 쓰던 글을 상태에 둔 채 절을 다시 읽어 지금 글과 비교한다 |
 | REQ11 | 읽기 결과의 `baseDefault`, 지금 기본값, 지금 글로 세 글을 비교해 보이고 두 단추가 REQ6 의 `ADOPT`, `KEEP` 을 부른다 |
@@ -211,7 +211,7 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 | `docs/features/chat/warm-companion/README.md` | 결과 블록 안내 글의 원본이 기본값이라는 것 |
 | `test/e2e/fake-hermes/scenario-fixtures.ts` 의 머리 주석 | 승인 카드 상수가 셋으로 나뉜 것 |
 | `backend/docs/code-architecture.md` 의 `context` 줄 | 그룹의 공통 지침 저장을 맡는다는 것 |
-| PR2: `docs/features/admin/admin-area/spec.md` 의 REQ1 메뉴 줄과 `docs/features/platform/users/flow.md` 의 메뉴 표 | "비서 설정" 에 "공통 지침" 줄. `admin-shell.tsx` 의 주석이 그 REQ1 을 순서의 원본으로 가리킨다 |
+| PR2: `docs/features/admin/admin-area/spec.md` 의 REQ1 메뉴 줄과 `docs/features/platform/users/flow.md` 의 메뉴 표 | "비서" 에 "공통 지침" 탭 |
 | 이 기능의 `README.md` | PR1 이 상태 줄과 저장, 실행 반영, 관리자 API 의 지금 동작을, PR2 가 화면을 적는다 |
 
 ## PR 나눔
@@ -238,7 +238,7 @@ PR2 의 어림이 상한(`scripts/pr/pr-size.mjs`)에 가깝다. plan 의 어림
 | DECISION9 | 전체 미리보기를 만드는 자리 | Control Plane 이 실행 조립과 같은 함수로 만든다 | 작성자 | 화면이 따로 이어 붙이면 절 순서와 구분이 실행과 어긋날 수 있다. 같은 함수면 미리보기가 실제 실행과 같다는 것을 테스트 하나로 지킨다 |
 | DECISION10 | 절과 품질 묶음의 짝(스펙 DECISION20) | 위 "절 목록" 표의 짝 묶음 칸. 문항이 그 절을 직접 보는 묶음만 짝으로 둔다 | 작성자 | 묶음 파일의 문항과 태그를 보고 정했다. "연결 카드" 는 `in-chat-login` 의 문항이 `# 연결 카드` 를 지침에서 찾는다. "도구가 실패했을 때" 는 `answer-quality` 의 사진 요청 문항(`photo-request` 판정)이 그 절의 마지막 문장을 본다. "도구 호출", "다시 로그인", "기억" 은 그 절을 보는 문항이 없어 링크만 둔다 |
 | DECISION11 | 줄 단위 비교 | web 에 작은 줄 비교 함수(최장 공통 부분열)를 둔다. 의존성을 더하지 않는다 | 작성자 | 글이 수천 자라 단순한 방법으로 충분하다. 지금 web 에 비교 라이브러리가 없다 |
-| DECISION12 | 메뉴 줄의 자리 | "비서 설정" 의 지금 마지막(도구) 뒤. 기억 줄을 만드는 PR 이 그 줄을 공통 지침 앞에 넣는다 | 작성자 | 스펙 REQ8 은 기억 다음이다. 기억 줄은 아직 없고 `admin-shell.tsx` 의 주석이 그 줄을 마지막에 더한다고 적었으므로 그 주석을 "공통 지침 앞" 으로 고친다 |
+| DECISION12 | 메뉴의 자리 | "비서" 의 마지막 탭. 기억 화면을 만드는 PR 이 그 탭을 공통 지침 앞에 넣는다 | 작성자 | 스펙 REQ8 은 기억 다음이다. 기억 화면은 아직 없다 |
 | DECISION13 | 관리자 API 의 패키지 | 새 하위 기능 `admin.instruction` | 작성자 | 관리자 전용 API 는 `admin.<하위 기능>` 에 모은다(code-architecture "패키지 배치 규칙"). 기억 예산 API(`admin.memory`)와 섞으면 기억 화면과 수명이 다른 것이 한 곳에 모인다 |
 | DECISION14 | 배포로 고친 글이 새 기본값과 같아진 절 | 기동 때 한 번 그 절에 기본값 표시 버전을 더해 기본값 상태로 바꾼다 | 작성자(위임) | 2026-12-04 코디네이터가 verify 에서 스펙 쪽으로 맞추라고 정했다. 스펙 DECISION17 이 실제로 다른 글만 고친 절로 남긴다고 정했다. 읽을 때만 기본값으로 보이면 다음 배포에서 옛 글이 다시 고친 글로 돌아온다. 실행 경로에서 쓰지 않으려고 기동 때 맞춘다 |
 
