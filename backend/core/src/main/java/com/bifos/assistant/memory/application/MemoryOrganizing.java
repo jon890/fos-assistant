@@ -57,7 +57,7 @@ public class MemoryOrganizing {
     private final MemoryRevisionRepository revisions;
     private final MemoryCaptureRepository captures;
     private final MemoryRevisionWriter revisionWriter;
-    private final MemoryMerges merges;
+    private final MemoryOrganizeProposals organizeProposals;
     private final KnowledgeDocuments knowledge;
     private final MemoryExecutionReads executionReads;
     private final MemoryService memoryService;
@@ -204,7 +204,7 @@ public class MemoryOrganizing {
         int erased = 0;
         for (String collection : collections) {
             // 번호만 읽고 상태는 eraseProposals 가 잠근 뒤 본다. 엔티티를 먼저 읽으면 그 사이 받아들인 줄을 옛 상태로 보고 지운다(rule-68)
-            erased += merges.eraseProposals(memories.findPersonalProposalIdsInBefore(userId, collection, startedAt), DROPPED);
+            erased += organizeProposals.eraseProposals(memories.findPersonalProposalIdsInBefore(userId, collection, startedAt), DROPPED);
         }
         return erased;
     }
