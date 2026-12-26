@@ -5,6 +5,7 @@ import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import java.util.HashSet;
 import java.util.Optional;
@@ -208,7 +209,19 @@ public final class ConnectorToolPolicies {
             tool.attendedOnly(),
             tool.paymentContext(),
             required && tool.replacesPending(),
-            Set.copyOf(tool.secretArguments()));
+            Set.copyOf(tool.secretArguments()),
+            scheduledWrite(tool, risk));
+    }
+
+
+    /**
+     * 예약 작업에 열어도 되는 쓰기의 선언이다. 닫힌 도구면 null 이다.
+     *
+     * <p>위험도가 {@code WRITE} 이고 {@code outbound} 를 거짓으로 적은 도구만 연다. 돈이 움직이는 도구, 되돌리기 어려운 도구, 다른
+     * 사람에게 보내는 도구, 사람이 연 대화에서만 쓰는 도구의 선언은 버린다. 대시보드 plugin 이 같은 조건을 먼저 검사한다.
+     */
+    private static ConnectorScheduledWrite scheduledWrite(ConnectorTool tool, ToolRisk risk) {
+        return risk == ToolRisk.WRITE && Boolean.FALSE.equals(tool.outbound()) && !tool.attendedOnly() ? tool.scheduledWrite() : null;
     }
 
 

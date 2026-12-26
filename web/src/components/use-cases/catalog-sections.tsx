@@ -105,7 +105,7 @@ export function SuggestionSection({
 }
 
 /**
- * 숨긴 직후 화면 아래 「숨겼어요」 와 「되돌리기」 다(task-catalog spec REQ14, DECISION15). 목록 스크롤 칸 아래에 붙어 탭 바를 덮지 않는다.
+ * 숨긴 직후 화면 아래 「숨겼어요」 와 「되돌리기」 다(task-catalog spec REQ14, DECISION15). 떠 있는 메뉴 바로 위에 붙어 메뉴를 덮지 않는다.
  * 몇 초 뒤 사라지면 되돌릴 수 없다.
  */
 export function HiddenNotice({
