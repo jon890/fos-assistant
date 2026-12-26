@@ -1114,7 +1114,8 @@ public class PaymentFlows implements PaymentFlowHooks {
             String text = lookupId == null ? searchAgain(locked, result, now)
                 : lookedUp(locked, result, target.sites().paidAttempt(result, verdict.matchedOrder(), verdict.matchedSite()),
                     result == PaymentOrderMatch.Result.AMBIGUOUS
-                        ? PaymentOrderMatch.toAsk(locked.flow(), target.approvals(), target.report(), verdict.result(), serviceTime.zone()) : List.of(), now, after);
+                        ? PaymentOrderMatch.toAsk(locked.flow(), target.approvals(), target.report(), verdict.result(), serviceTime.zone()) : List.of(),
+                    now, after);
             if (limited) {
                 return text + "\n" + REPORT_OVER_APPROVED;
             }
