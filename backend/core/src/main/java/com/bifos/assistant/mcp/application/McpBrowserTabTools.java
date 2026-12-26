@@ -625,8 +625,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 || !BrowserPurchaseGrant.sameTargets(observed.read(), screen.read(), McpBrowserActPlan.refs(requested))) {
                 return actPlan.readFailure(PageReadStatus.PAGE_CHANGED, observed.dialogs());
             }
-            // 결제 단추 하나를 사람에게 넘기는 것은 누르지 않으므로 아래의 넘기기가 맡는다
-            if (screen.read().paymentScreen() && !(handoff && requested.size() == 1)) {
+            // 결제 단추 하나를 사람에게 넘기는 것은 누르지 않으므로 아래의 넘기기가 맡는다. 구매용으로 읽어도 결제 화면이면 승인으로 누를 수 없는 화면이라 아래의 안내를 준다
+            if (screen.read().paymentScreen() && !observed.read().paymentScreen() && !(handoff && requested.size() == 1)) {
                 return orderSheet(caller, observed, requested, handoff);
             }
         }

@@ -112,7 +112,8 @@ public class McpBrowserClicks {
                     || !BrowserPurchaseGrant.sameTargets(observed.read(), seen.read(), List.of(ref)))) {
                     return replies.readFailure(PageReadStatus.PAGE_CHANGED, observed.dialogs());
                 }
-                if (observed != seen && seen.read().paymentScreen()) {
+                // 구매용으로 읽어도 결제 화면이면 승인으로 누를 수 없는 화면이라 아래의 안내를 준다
+                if (observed != seen && seen.read().paymentScreen() && !observed.read().paymentScreen()) {
                     return replies.orderSheet(caller, observed, List.of(PageStep.click(ref)), false);
                 }
                 if (!seen.read().paymentScreen() && !seen.read().authenticationRequired()
