@@ -65,7 +65,7 @@
 | --- | --- |
 | `McpBrowserTabTools`, `McpBrowserActPlan` | 읽기의 `payment_handoff_required`, 조작 전 거절과 조작 뒤 `unexpectedOrder`가 주문서라는 이유로 작업을 넘기지 않게 한다. 화면을 다시 읽어 주문서 작성 또는 인증 대기를 안내한다. 단순 주문서에는 `ORDER_SHEET`를 열지 않는다 |
 | `BrowserPurchaseGrant.delegated`, `BrowserPageActs.shop` | 맡긴 탭에서 `paymentScreen`만으로 막지 않는다. 마지막으로 읽은 문서와 요소가 같은지 전송 직전에 대조한다. [제출 기록](../purchase-flow/design.md#주문서-작성과-제출)은 같은 조작 경로에서 남긴다. 일반 클릭, 승인 재개나 여러 단계 조작으로 다른 탭 또는 인증 화면의 보호가 풀리지 않는다 |
-| 브라우저 이미지 | `page-read.ts`와 서버에 포함한 읽기 식을 함께 갱신한다. 주문서의 비밀이 아닌 입력과 조작을 표시하고 실행 시 다시 확인한다. `screen-service.ts`는 맡긴 동작의 다른 출처 이동을 유지한다. 인증 양식이 나타나면 같은 요청의 나머지 조작도 멈춘다 |
+| 브라우저 이미지 | `page-read.ts`와 서버에 포함한 읽기 식을 함께 갱신한다. 주문서의 비밀이 아닌 입력과 조작을 표시하고 실행 시 다시 확인한다. `screen-service.ts`는 맡긴 동작의 다른 출처 이동을 유지한다. |
 | `PaymentHandoffService` | 결제 인증이면 현재 제출 기록에 `VERIFY`를 한 번 연결한다. 사람이 이미 그 탭을 잡았어도 입력 요청은 보인다. 이전 주문서 넘기기나 다른 작업의 묶음에 붙이지 않는다 |
 
 ### 맡긴 탭에서 단추를 다루는 기준
