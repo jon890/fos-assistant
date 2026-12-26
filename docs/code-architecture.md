@@ -125,7 +125,7 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
 ## 사용자별 실행 경계
 
 사용자 요청이 Hermes 를 거쳐 실행 공간, 플러그인, 「내 브라우저」 에 닿을 때 구간마다 누가 인증하고 무엇이 막는지를 적는다.
-**profile 을 나눈 것은 Hermes 안의 논리 경계다. OS 권한 경계가 아니다.** 공유 gateway 는 모든 profile 을 한 프로세스, 한 OS 계정으로 돌리고, 플러그인 MCP 서버는 그 프로세스의 자식이다([`concurrency.md`](../hermes/docs/contract/concurrency.md#공유-listener-가-바꾸는-경계) 의 "공유 listener 가 바꾸는 경계" 와 "무엇이 실행 공간 안에서 도는가", [ADR-20261008 / browser-gateway-token](../backend/docs/adr/archive/ADR-20261008-browser-gateway-token.md) 의 "맥락").
+**profile 을 나눈 것은 Hermes 안의 논리 경계다. OS 권한 경계가 아니다.** 공유 gateway 는 모든 profile 을 한 프로세스, 한 OS 계정으로 돌리고, 플러그인 MCP 서버는 그 프로세스의 자식이다([`concurrency.md`](../hermes/docs/contract/concurrency.md#공유-listener-가-바꾸는-경계) 의 "공유 listener 가 바꾸는 경계" 와 "무엇이 실행 공간 안에서 도는가").
 그래서 아래 표는 OS 권한과 서버의 권한 판정을 따로 적는다.
 
 확인 수준은 셋이다.
@@ -159,7 +159,7 @@ Hermes 가 Control Plane 을 부르는 반대 방향도 있고 토큰이 서로 
    profile `.env` 에는 그 profile 의 `API_SERVER_KEY`, AI provider key, Control Plane MCP 토큰도 있다.
    영향은 플러그인 하나의 코드나 의존이 뚫리면 모든 사용자의 플러그인 자격증명과 「내 브라우저」 로그인에 닿고, 다른 profile 로 실행을 띄우거나 그 profile 의 이름으로 Control Plane MCP 를 부를 수 있다는 것이다.
    그 이름으로 부르는 Control Plane MCP 에는 「내 브라우저」 도구도 든다. 그 profile 에서 도는 실행이 있고 스위치를 켠 사용자의 탭 목록과 화면 내용(글과 사진)에 닿고, 닫기, 열기, 화면 조작은 그 사용자의 승인을 거친다.
-   지금 막는 것은 이 저장소가 검토한 플러그인 코드뿐이다([ADR-20261008 / browser-gateway-token](../backend/docs/adr/archive/ADR-20261008-browser-gateway-token.md) 의 "맥락").
+   지금 막는 것은 이 저장소가 검토한 플러그인 코드뿐이다.
    호출 판정(연결 주인과 실행 사용자 비교)은 모델이 부르는 도구만 막고 프로세스 자체를 막지 않는다.
    설계 중인 개인 Claude 구독([Claude 구독 스펙](features/admin/claude-subscription/spec.md) DECISION8)은 사용자의 구독 토큰을 profile 환경 파일에 두어 이 범위에 든다.
    저장한 사이트 로그인과 간편인증의 설계는 Control Plane 데이터베이스에 두어 이 범위 밖이다. 멈춘 탭에 남을 수 있는 플러그인 스크립트는 [로그인 설계](features/browser/in-chat-login/design.md) DECISION5 가 다룬다.
@@ -237,7 +237,7 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 | Hermes 대시보드를 부를 토큰 | Control Plane 의 환경 변수와 그 plugin 의 환경 변수 |
 | 운영 정기 작업이 재시작 조회를 부를 토큰 | Control Plane 의 환경 변수(`CONNECTOR_OPS_TOKEN`)와 운영 정기 작업 쪽([ADR-20261204 / connector-apply](adr/ADR-20261204-connector-apply.md)) |
 | 웹과 Control Plane 이 나눠 가지는 HMAC 비밀값 | 두 서비스의 환경 변수 |
-| 사용자 본문을 감싸는 KEK | 운영 서버의 파일. 데이터베이스 백업과 다른 자리에 둔다([ADR-20261008 / data-encryption](../backend/docs/adr/ADR-20261008-data-encryption.md)) |
+| 사용자 본문을 감싸는 KEK | 운영 서버의 파일. 데이터베이스 백업과 다른 자리에 둔다([ADR-20261008 / data-encryption](../backend/docs/adr/ADR-20261008-data-encryption.md)). Hermes 에는 주지 않는다. 주면 Hermes 의 플러그인과 셸이 대화와 기억까지 풀 수 있다 |
 | 사용자별·그룹별 데이터 key | `user_data_key` 에 KEK 로 감싼 채로 둔다. 그룹 key 는 그룹 기억을 암호화한다([ADR-20261103 / memory-encryption](../backend/docs/adr/ADR-20261103-memory-encryption.md)). 푼 key 는 Control Plane 메모리에만 있다 |
 | 사용자의 개인 구독 토큰(Claude 구독) | `app_user.provider_credentials` 에 주인의 데이터 key 로 감싼 암호문으로 둔다. KEK 나 데이터 key 를 쓸 수 없으면 저장하지 않는다([Claude 구독 설계](features/admin/claude-subscription/design.md) "토큰 보관") |
 | 웹 푸시 VAPID 키와 연락처 | 서버 비밀값 `server_secret` 의 `vapid`. 비밀 키를 KEK 로 감싼 채로 두고 관리자 화면 「서버 비밀값」 에서 서버가 새로 만든다. 바꾸면 등록 기기를 모두 비운다 |

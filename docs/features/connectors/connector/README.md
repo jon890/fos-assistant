@@ -2,11 +2,13 @@
 
 상태: 구현됨
 
-covers: `connectors/`, `backend/core/src/main/java/com/bifos/assistant/connector/`, `web/src/components/connector/`, `web/src/app/connections/`, `web/src/app/admin/connections/`, `hermes/plugins/dashboard-profile-api/`
+covers: `connectors/`, `backend/core/src/main/resources/connector/removed.txt`, `backend/core/src/main/java/com/bifos/assistant/connector/`, `web/src/components/connector/`, `web/src/app/connections/`, `web/src/app/admin/connections/`, `hermes/plugins/dashboard-profile-api/`
 
 사용자가 플러그인에 계정을 연결하고 그 연결을 에이전트에 붙이는 기능이다.
 플러그인은 따로 도는 실행 주체가 아니라 에이전트가 쓰는 외부 서비스의 MCP 도구 묶음이다. 사용자와 플러그인마다 하나인 것이 **연결**이고, 그 연결을 에이전트에 붙인 것이 **바인딩**이다([ADR-20261204 / connector-binding](../../../adr/ADR-20261204-connector-binding.md)).
 등록과 확인, 기본 비서나 독립 기능 에이전트에 저절로 붙이기, 바인딩 설치와 반영, 떼기, 실패 처리의 실제 흐름과 화면, 대시보드 plugin 계약, API 는 [흐름 문서](flow.md) 가 그림과 함께 갖는다. 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md) 가 갖는다.
+
+제거한 플러그인의 이름은 `removed.txt` 가 갖는다. 예전에 만든 연결은 연결 화면에서 사용할 수 없는 항목으로 표시된다.
 
 처음 볼 곳은 이렇다.
 

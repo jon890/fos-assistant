@@ -199,7 +199,7 @@ metadata 없는 선언을 읽는 옛 plugin과 옛 Control Plane 응답은 원�
 | `WRITE` | 되돌릴 수 있는 쓰기 | `required` | `none` |
 | `DESTRUCTIVE` | 되돌리기 어려운 쓰기 | `always` | `always` |
 | `FINANCIAL` | 돈이 움직인다 | `always` | `always` |
-| `PURCHASE` | 새 구매는 [ADR-20261214 / purchase-last-choice](../../../adr/ADR-20261214-purchase-last-choice.md)를 따른다. 아래는 2026-12-14 이전 플러그인 경로다. 최종 결제 조건 카드에서 승인한 뒤 보호된 결제 실행기가 결제 단추를 한 번 누르고, 그 카드를 쓰지 않는 고르기는 사람이 결제한다. 최종 결제 승인은 2026-12-10 부터 끄는 설정 없이 늘 켜져 있다([ADR-20261208 / purchase-approval-boundary](../../../adr/archive/ADR-20261208-purchase-approval-boundary.md)). 위험도 `PURCHASE`, 주문서 종류 `CHECKOUT`, 사람이 연 대화에서만 시작하는 규칙은 [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)가 그대로다 | `always` | `always` |
+| `PURCHASE` | 새 구매는 [ADR-20261214 / purchase-last-choice](../../../adr/ADR-20261214-purchase-last-choice.md)를 따른다. 아래는 2026-12-14 이전 플러그인 경로다. 최종 결제 조건 카드에서 승인한 뒤 보호된 결제 실행기가 결제 단추를 한 번 누르고, 그 카드를 쓰지 않는 고르기는 사람이 결제한다. 최종 결제 승인은 2026-12-10 부터 끄는 설정 없이 늘 켜져 있다. 위험도 `PURCHASE`, 주문서 종류 `CHECKOUT`, 사람이 연 대화에서만 시작하는 규칙은 [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)가 그대로다 | `always` | `always` |
 
 | `approval` | 뜻 |
 | --- | --- |
@@ -268,7 +268,7 @@ manifest 와 맞는 서버가 금융 준비 도구(`execution_guard.prepare_tool
 - 같은 플러그인을 같은 서버 이름으로 다시 붙이면 기록에서 지운다. 같은 서버 이름을 지금 붙은 플러그인이 쓰면 붙은 쪽의 도구를 싣는다
 - 기록에는 만료가 없다. gateway 를 재시작한 뒤에는 떼기 전에 시작한 실행이 남지 않으므로 운영자가 지워도 된다
 - 운영자가 뗀 서버와 같은 이름의 MCP 서버를 직접 등록하려면 먼저 기록에서 그 항목을 지운다. 남겨 두면 그 서버의 도구가 모두 판정에서 막힌다
-- 실행 공간을 적용하지 않은 profile 에서는 터미널이나 파일 도구가 이 파일을 고칠 수 있다. 실행 공간을 적용한 profile 의 컨테이너에는 이 파일이 없다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)). 이 위험은 ADR-083 의 「감당할 것」 에 있다
+- 실행 공간을 적용하지 않은 profile 에서는 터미널이나 파일 도구가 이 파일을 고칠 수 있다. 실행 공간을 적용한 profile 의 컨테이너에는 이 파일이 없다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)). 지금은 정책 밖 profile 의 셸을 켜지 않는다([ADR-20261120 / no-local-shell](../../../adr/ADR-20261120-no-local-shell.md))
 
 #### 도구 호출 판정
 
@@ -301,14 +301,14 @@ manifest 와 맞는 서버가 금융 준비 도구(`execution_guard.prepare_tool
 - 상품 고르기 카드를 쓰는 구매는 사람이 판매처 단추를 눌러 승인한다. Control Plane 이 그 카드의 예상 합계 안에서 준비와 실행을 연다.
 - `PURCHASE` 도구는 `FINANCIAL` 과 같이 직접 호출을 `RISK_NOT_OPEN` 으로 거절하고 상시 허락과 대화 허락을 만들지 않는다. 금융 보호 선언의 `operations` 에 든 도구만 연다(선언 검사가 본다).
 - 금융 준비 도구가 `attended_only` 이고 호출한 실행이 사람이 없는 실행이면 금융 준비로 넘기지 않고 아래 판정이 `ATTENDED_ONLY` 로 거절한다. 같은 키의 금융 줄이 이미 있는 다시 오기는 지금처럼 금융 준비가 맡는다([ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md))
-- `attended_only` 를 선언한 도구를 사람이 없는 실행이 부르면 위험도와 상관없이 `ATTENDED_ONLY` 로 거절하고 승인 줄을 만들지 않는다. 사람이 없는 실행은 호출한 실행의 트리 루트 줄의 `agent_execution.unattended` 가 참인 것이다. 예약 작업 turn, 먼저 살펴보기 turn(매일 깨우기와 사건 감지 포함), 그 트리가 맡긴 일의 결과를 전하는 turn 이 참이다. 순서는 `RISK_NOT_OPEN` 뒤, 아래 살펴보기 읽기 경계 앞이다. Control Plane 은 boolean 이 아닌 값을 참으로 읽는다([ADR-20261110 / naver-shopping-connector](../../../adr/ADR-20261110-naver-shopping-connector.md))
+- `attended_only` 를 선언한 도구를 사람이 없는 실행이 부르면 위험도와 상관없이 `ATTENDED_ONLY` 로 거절하고 승인 줄을 만들지 않는다. 사람이 없는 실행은 호출한 실행의 트리 루트 줄의 `agent_execution.unattended` 가 참인 것이다. 예약 작업 turn, 먼저 살펴보기 turn(매일 깨우기와 사건 감지 포함), 그 트리가 맡긴 일의 결과를 전하는 turn 이 참이다. 사람이 누른 결과 다시 전달은 거짓이다. 트리 루트 줄을 찾지 못하면 참으로 본다. 순서는 `RISK_NOT_OPEN` 뒤, 아래 살펴보기 읽기 경계 앞이다. Control Plane 은 boolean 이 아닌 값을 참으로 읽는다([ADR-20261110 / naver-shopping-connector](../../../adr/ADR-20261110-naver-shopping-connector.md))
 - 사람이 시작하지 않은 실행과 그것이 맡긴 실행은 위험도가 `READ` 인 도구만 허용한다. 실행 줄의 `view_only` 로 판정한다. 승인 방식이 `none` 인 쓰기도 거절하고 카드로 제안하라고 알리며, 승인 줄을 만들지 않는다. 플러그인이 선언하지 않은 도구는 읽기인지 알 수 없어 거절한다. 질문 카드에 답하거나 계획 카드에서 시작한 뒤의 실행도 이 경계를 받는다. 할 일 카드나 제안 카드를 눌러 사람이 시작한 실행은 받지 않는다. 실행 종류와 까닭은 [기본 열린 도구 설계](../../agent/open-agent-tools/design.md)의 "제안만 하는 실행" 이 갖는다.
 - 살펴보기 트리에서는 거기에 더해 승인 방식이 `none` 이 아닌 도구를 읽기도 거절한다. 사용자가 단추로 연 살펴보기는 승인 방식이 `none` 인 쓰기를 허용한다. 계정 안에서 되돌릴 수 있는 일반 쓰기는 명시적으로 `none` 을 선언할 수 있다. 하루 정리(계기 `MEMORY_ORGANIZE`) 트리의 호출이 로그인 화면에서 멈춰도 넘기기를 남기지 않는다. 로그인 뒤 이어 가는 실행이 새 루트로 열려 이 트리를 벗어나기 때문이다. 예약 작업은 살펴보기 트리가 아니라 승인 방식이 `none` 이 아닌 읽기 도구도 허용한다([ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md))
 - 허용한 호출의 플러그인이 `owner_browser_env` 를 선언했으면(사용자의 브라우저를 쓴다) 줄을 남기기 전에 브라우저 차례를 청한다(`BrowserTurnRequests`). 사용자마다 브라우저가 하나라 한 건씩 쓴다. 차례가 아니면 줄 없이 막고 작업 과정에 막은 줄을 남긴다. 막는 글은 사유마다 다르다. 다른 일이 쓰거나 사람이 쓰는 중이면 하위 작업에는 지금 단계에서 멈추라는 글을, 그 밖의 실행에는 `browser_turn_wait` 로 기다린 뒤 다시 부르라는 글을 준다. 사람이 가져갔으면(`TAKEN`) 브라우저를 다시 부르지 않고 짧게 끝내라는 글이고, 사람에게 넘긴 카드가 열렸으면(`HANDED`) 카드를 마칠 때까지 기다리라는 글이며, 너무 오래 기다렸으면(`GAVE_UP`) 포기했다고 알리라는 글이다. 승인한 실행은 판정이 아니라 승인 길에서 줄에 선다. 줄과 사유는 [브라우저 잠금 설계](../../browser/browser-lock/design.md) 의 "차례 줄의 바뀜", "승인한 실행의 줄 서기" 가 갖는다
 - 같은 호출이 다시 오면 처음 판정을 그대로 돌려준다. 같은 호출인지는 profile, 루트 session, session, `tool_call_id` 로 만든 `dedupe_key` 로 안다
 - `dedupe_key` 가 같아도 `hermes_tool` 이나 인자의 해시가 처음 줄과 다르면 막고 새 줄을 남기지 않는다. 앞의 허용이 다른 도구나 다른 인자에 나가지 않게 한다
 - 허용한 호출이 다시 왔을 때 그 연결과 바인딩이 이제 `READY` 가 아니면 막는다. 해제하거나 뗀 연결에 앞의 허용이 나가지 않게 한다
-- `payment_context` 를 선언한 도구를 허용할 때는 응답에 `payment_context`(`{v: 1, handed_off_at_ms, final_amount_krw, expected_total_krw, url}`)를 싣는다. 호출한 실행의 대화와 사용자, 그 플러그인이 같은 승인 줄 가운데 결제 넘기기(`payment`)를 적은 `SUCCEEDED` 줄을 넘긴 시각이 늦은 것부터 하나 고른다(`ConnectorPaymentContexts`). 찾지 못하면 칸 없이 허용한다. 같은 호출의 다시 오기는 맥락을 다시 찾지 않는다. hook 은 그 맥락을 도구 인자 `_fos_payment` 로 덮어 넣고, 칸이 없는데 모델이 그 인자를 보냈으면 `null` 로 덮는다. 모양과 까닭은 [네이버 쇼핑 설계](../naver-shopping/design.md)의 「PR4 주문 확인(REQ14)」 이 갖는다
+- `payment_context` 를 선언한 도구를 허용할 때는 응답에 `payment_context`(`{v: 1, handed_off_at_ms, final_amount_krw, expected_total_krw, url}`)를 싣는다. 호출한 실행의 대화와 사용자, 그 플러그인이 같은 승인 줄 가운데 결제 넘기기(`payment`)를 적은 `SUCCEEDED` 줄을 넘긴 시각이 늦은 것부터 하나 고른다(`ConnectorPaymentContexts`). 찾지 못하면 칸 없이 허용한다. 같은 호출의 다시 오기는 맥락을 다시 찾지 않는다. hook 은 그 맥락을 도구 인자 `_fos_payment` 로 덮어 넣고, 칸이 없는데 모델이 그 인자를 보냈으면 `null` 로 덮는다. 시각과 금액을 모델 인자로 받지 않는 까닭은 모델이 앞선 주문의 값을 넣으면 예전 주문을 이번 구매로 확인하기 때문이다
 - 더 최근의 최종 결제 시도가 있으면 예전 수동 결제 넘기기의 맥락을 건네지 않는다. Control Plane 이 해당 시도의 주문서 참조로 결과를 확인하고, 같은 주문이 확인돼야 결제 완료를 기록한다
 - 허용하는 호출의 플러그인이 칸이나 단추 연결을 선언했고 그 연결 값이 암호문 칸에 있으면 응답에 `credential`(일회용 값 표식)을 넣는다(`ConnectorPolicyCredentials`). 표식은 그 판정 줄, 연결, profile, session, `tool_call_id` 에 묶이고 5분 뒤나 한 번 쓰면 끝난다. 같은 호출의 다시 오기에도 새 표식을 준다. hook 은 이름 대응에 `credential: true` 인 서버의 호출에만 그 표식을 인자 `_fos_credential` 로 넣고, 실행기가 그 인자를 떼어 `POST /internal/connector-values` 로 값을 받는다. 판정 조건과 순서는 바뀌지 않는다. 모양과 확인 순서는 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 의 "값 표식", "값 받기 경로" 가 갖는다
 
@@ -522,7 +522,7 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 
 이 표 밖의 쓰기는 Gmail 열과 같은 일반 승인 줄 경로를 탄다.
 네이버의 자유 형식 `save_draft`, `overwrite_draft`, `read_draft` 와 Gmail 의 초안, 라벨, 필터 도구가 그렇다.
-상시 허락과 대화 허락을 받는지는 도구마다 다르고 [네이버 블로그 플러그인](../naver-blog-connector/flow.md#도구와-정책) 와 [Gmail 플러그인](../gmail-connector/flow.md#도구와-정책) 가 갖는다.
+상시 허락과 대화 허락을 받는지는 도구마다 다르고 [Gmail 플러그인](../gmail-connector/flow.md#도구와-정책) 가 갖는다.
 
 ### Go/No-Go 체크리스트
 
@@ -531,7 +531,6 @@ Hermes 는 막은 호출의 글도 `{"error": "<글>"}` 로 만들어 `mcp_` 도
 - [ ] snapshot capability 의 `start`, `status` 를 켠 assistant.json 이 배포됐다. 저장소의 선언은 둘 다 참이다
 - [ ] 사용자가 실제 계정으로 지정 테스트 글을 저장하는 것과 쓸 사진 수를 명시적으로 승인했다
 - [ ] [배포 뒤 원격 확인](../../chat/content-draft/flow.md#배포-뒤-원격-확인) 표를 그 테스트 글로 돌았다. start 는 1회, 재접속과 재시작 뒤 추가 start 와 저장 클릭은 0회, claim 뒤의 불확실한 결과는 `UNKNOWN` 이다
-- [ ] [읽기 부작용 확인](../naver-blog-connector/README.md#읽기-부작용-확인) 을 같은 자리에서 돌아 `read_draft` 를 `WRITE` 로 둘지 정했다
 - [x] `UNKNOWN` 뒤 새 snapshot 재저장을 감수할지 정했다. 감수(2026-10-13 사용자 결정)했고, 그 뒤 결과를 기다리는 `UNKNOWN` 은 #526 이 막았다([승인 요청과 조회 port](../../chat/content-draft/flow.md#승인-요청과-조회-port) 의 `CONTENT_DRAFT_RESULT_UNKNOWN`)
 - 당시 확인 기준은 [ADR-20261204 / naver-blog-draft-reading](https://github.com/jon890/fos-assistant/blob/42619094de/connectors/naver-blog/docs/adr/ADR-20261204-naver-blog-draft-reading.md) 와 [원고 문서](../../chat/content-draft/README.md) 에 있다
 
@@ -667,11 +666,11 @@ snapshot의 세 원문을 실제 복호화하고 저장 원문 해시와 표시 
 발급 함수를 운영 승인이나 controller에서 호출하지 않으며 금융 위험도 판정을 바꾸지 않는다.
 
 카탈로그의 nullable `execution_guard`는 누락되면 미지원이다.
-정확한 키는 `protocol,prepare_tool,scope_fields,operations`이고 선택 키 `kinds`, `navigation`, `offer_tool` 만 더 받는다. protocol은 `approval-claim-v2`이다.
+정확한 키는 `protocol,prepare_tool,scope_fields,operations`이고 선택 키 `kinds`, `navigation`, `offer_tool`, `purchase_prepare_tool`, `consent_args` 만 더 받는다. protocol은 `approval-claim-v2`이다.
 prepare_tool은 실제 선언된 `READ/NONE`, operations의 1~8개 도구는 `FINANCIAL/ALWAYS`이어야 한다. 주문서 준비 선언만 예외로 `PURCHASE/ALWAYS` 다(아래).
 operations 값은 `CREATE/MODIFY/CANCEL`이며 저장 summary의 operation과 같다.
-kinds 는 비지 않은 객체이고, 키는 operations 의 도구, 값은 `ORDER/CONDITIONAL/CHECKOUT` 이다. 선언하지 않은 도구는 `ORDER` 이며 저장 summary 의 종류와 같아야 한다.
-주문서 준비(`CHECKOUT`)를 선언한 보호 선언은 모든 operations 도구가 `CHECKOUT` 이고 `PURCHASE/ALWAYS` 의 `CREATE` 이며 scope_fields 가 빈 배열이다. 한 선언에 `FINANCIAL` 과 `PURCHASE` 를 섞지 않는다([ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)).
+kinds 는 비지 않은 객체이고, 키는 operations 의 도구, 값은 `ORDER/CONDITIONAL/CHECKOUT/PAYMENT` 이다. 선언하지 않은 도구는 `ORDER` 이며 저장 summary 의 종류와 같아야 한다.
+주문서 준비(`CHECKOUT`)를 선언한 보호 선언은 모든 operations 도구가 `CHECKOUT` 이나 `PAYMENT` 이고 `PURCHASE/ALWAYS` 의 `CREATE` 이며 scope_fields 가 빈 배열이다. 한 선언에 `FINANCIAL` 과 `PURCHASE` 를 섞지 않는다([ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)). `PAYMENT` 도구를 하나 선언하면 `purchase_prepare_tool` 과 `navigation` 이 필요하고, `PAYMENT` 가 없으면 `purchase_prepare_tool` 을 두지 못한다. `PAYMENT` 도구와 `purchase_prepare_tool` 은 모두 `control_plane_only` 다.
 scope_fields는 위의 예약 이름과 공개 칸 검증을 그대로 사용한다. 주문서 준비가 아니면 1~8개다.
 2026-12-14 이전 플러그인의 navigation 은 주문서 준비 선언에만 두는 구매 탭 허락의 선언 `{checkout_pages, avoid_labels}` 다. `checkout_pages` 는 허락을 두지 않을 주문서 주소의 `https://` 앞부분 1~8개, `avoid_labels` 는 허락 안에서도 누르지 않을 단추 이름 낱말 0~16개(1~40자)다. 대시보드와 Control Plane 은 모양만 보고, 보호 계약(승인 줄 snapshot 비교)에는 넣지 않는다. 판정은 [구매 흐름 설계](../purchase-flow/design.md) 의 "PR1 구매 탭 허락" 이 갖는다.
 offer_tool 은 주문서 준비 선언에만 두는 상품 고르기 카드 도구의 이름이다. 그 도구는 `READ/NONE` 이고 `attended_only` 이며 prepare_tool, operations 와 다른 이름이다. 모델이 부르면 정책 판정이 Control Plane 의 상품 고르기 카드 경로로 넘기고, Control Plane 이 대시보드 준비 경로로 그 도구를 한 번 불러 결과를 카드 줄로 남긴다. 보호 계약(승인 줄 snapshot 비교)에는 넣지 않는다. 결과 모양과 카드는 [구매 흐름 설계](../purchase-flow/design.md) 의 "PR3 상품 고르기 카드" 가 갖는다. 카드 도구는 모델 입력에 선택 칸 `pick: {seller_url, options, quantity, reason}` 을 선언할 수 있다. 쇼핑 담당이 고른 값이고 Control Plane 만 읽어 대시보드 준비에는 빼고 넘긴다. 규칙은 같은 설계의 "담당이 고를 때" 가 갖는다.
@@ -799,7 +798,7 @@ key 파일이 운영에서 금융을 여는 마지막 잠금이다. key를 쓰�
 준비는 플러그인을 부르기 전에 key 파일과 계좌 허용 목록을 보고, 저장 잠금 아래에서 key 파일과 열린 옛 줄을 다시 확인한다.
 허용 목록은 계좌와 그 계좌를 쓰는 사용자의 메일을 묶은 항목이다. 세 단계 모두 그 계좌의 항목이 있고 그 메일이 줄 주인의 메일인지 본다. 형식은 [토스증권 플러그인](../tossinvest-connector/README.md)의 「매매 개방 조건」이 갖는다.
 승인은 잠금 아래에서 key 파일과 저장 scope의 계좌와 그 주인을 다시 보고, claim은 ticket 소비 직전에 key 파일과 저장 scope의 계좌와 그 주인을 본다.
-주문서 준비(`CHECKOUT`)에는 key 파일과 같은 의도 검사를 적용한다. 주문서의 최종 금액은 승인한 예상 합계와 비교한다. [네이버 쇼핑 설계](../naver-shopping/design.md)의 「결과 판정(REQ12, PR3b)」 이 규칙을 갖는다.
+주문서 준비(`CHECKOUT`)에는 key 파일과 같은 의도 검사를 적용한다. 주문서의 최종 금액은 승인한 예상 합계와 비교한다. 결과마다의 규칙은 아래 「주문서 채우기의 결과 판정」 이 갖는다.
 
 `ConnectorFinancialConflicts`는 준비·승인·claim이 함께 쓰는 같은 의도 검사다.
 사용자 잠금 아래 동일 request_key의 PENDING·EXECUTING·UNKNOWN을 차단하며 자기 action은 제외한다.
@@ -830,6 +829,25 @@ request_key는 연결 번호 대신 플러그인 이름을 넣는다. 계좌는 
 금융은 암호화가 필수이며 일반 쓰기만 암호화가 꺼져 있을 때 평문 호환을 허용한다.
 인자와 결과 key는 따로 저장하고, 다른 줄이나 사용자로 옮긴 암호문은 풀지 못한다.
 이미 저장한 평문 본문을 읽는 규칙과 읽기 실패, 실행 차단 규칙은 [저장 모델](../../../../backend/docs/data-schema.md)의 「connector_action」이 갖는다.
+
+### 주문서 채우기의 결과 판정
+
+금융 승인이 결과를 저장하는 잠금 안에서 `CHECKOUT` 결과를 판정한다. 코드는 `ConnectorCheckoutOutcome` 이 갖는다. 플러그인 결과는 정확한 키와 타입으로 읽고, 저장하는 글은 Control Plane 이 정한 JSON 이며 플러그인의 글을 싣지 않는다.
+
+| 플러그인 결과 | claim | 승인 줄 | 넘기기 |
+| --- | --- | --- | --- |
+| 실패나 응답 잃음 | 소비 여부로 가른다 | 소비 전 `FAILED`, 소비 뒤 `UNKNOWN` | `UNKNOWN` 이면 탭 없는 `tab_check` |
+| `HUMAN_ACTION_REQUIRED` 와 `handoff`, `resume` 있음 | 소비 전 | `WAITING`. 쓰지 않은 ticket 을 거둔다 | 그 단계와 탭 |
+| `HUMAN_ACTION_REQUIRED` 와 `handoff`, `resume` 없음 | 소비 전 | `FAILED`(`human_action_required`) | 그 단계와 탭 |
+| 그 밖의 성공 | 소비 전 | `UNKNOWN` | `tab_check` |
+| `NAVIGATE`, `NOT_SHEET` 와 탭 | 소비 뒤 | `WAITING`. 비서가 그 탭에서 이어 간다 | 없음 |
+| `SHEET_MISMATCH` 와 탭 | 소비 뒤 | `FAILED`(`purchase_sheet_mismatch`) | 없음 |
+| `ORDER_SHEET_READY`, 최종 금액이 예상 합계 이하 | 소비 뒤 | `SUCCEEDED` | `payment` 와 그 탭 |
+| `ORDER_SHEET_READY`, 최종 금액이 예상 합계보다 1원이라도 큼 | 소비 뒤 | `FAILED`(`purchase_amount_changed`). 두 금액을 오류 세부에 넣는다 | 없음 |
+| 모르는 상태나 틀린 모양 | 소비 뒤 | `UNKNOWN` | `tab_check`. 결과에 탭이 있으면 그 탭 |
+
+`UNKNOWN` 은 다시 보내지 않는다. 사람이 열린 탭을 확인한다.
+지금 이 위험도를 선언한 플러그인은 없다. 기본 비서의 구매는 [구매 흐름](../purchase-flow/flow.md)을 따른다.
 
 ### 대화 삭제 뒤 승인 본문 정리
 
@@ -958,7 +976,7 @@ RF-21의 근거는 Hermes v1.0.8의 소스다.
 | 번호 | 흐름 | 판정 | 코드 | 판정하는 곳 | 합성 시험 |
 | --- | --- | --- | --- | --- | --- |
 | RC-01 | 실행 공간을 적용한 profile 의 셸이 `.env` 나 보관 파일로 | 거절 | `CREDENTIAL_ABSENT` | 실행 공간에 그 경로가 없다 | 운영과 같은 이미지의 측정. [`hermes/docs/contract/sandbox.md`](../../../../hermes/docs/contract/sandbox.md#측정-결과) 의 "측정 결과" |
-| RC-02 | 실행 공간을 적용하지 않은 profile 의 셸이 `.env` 나 보관 파일로 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. ADR-083 이 감수한다 | 해당 없음 |
+| RC-02 | 실행 공간을 적용하지 않은 profile 의 셸이 `.env` 나 보관 파일로 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 이런 profile 의 셸은 켜지 않는다([ADR-20261120 / no-local-shell](../../../adr/ADR-20261120-no-local-shell.md)) | 해당 없음 |
 | RC-03 | 스킬 앞머리가 값을 실행 공간에 넣게 하는 길 | 거절 | `CREDENTIAL_ABSENT` | Control Plane 의 스킬 저장과 도구 저장(`AGENT_SKILL_REQUESTS_SECRETS`), 대시보드 plugin 의 manifest 검증 | `SkillFrontmatterTest`, `AgentToolServiceTest`, `test_connectors_contract` |
 | RC-04 | 실행 기록, 승인 카드, 응답으로 | 허용(가림) | `REDACTED_RECORD` | `ToolDetailRedactor`. 비밀 모양과 비밀 키 이름의 값을 가린다 | `ToolDetailRedactorTest` |
 | RC-05 | 상시 허락을 닫은 쓰기의 인자로 | 거절 | `HIDDEN_ARGS` | 가려지는 글이 있는 승인 줄은 승인하지 못한다 | `ConnectorActionServiceTest` |
