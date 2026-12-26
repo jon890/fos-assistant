@@ -42,6 +42,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 public class SavedValueFills {
 
     private static final String USERNAME = "username";
+    private static final String TIMEOUT = "timeout";
     private static final String PASSWORD = "password";
     /** 결과를 기다리는 넣기를 기억하는 상한이다. */
     private static final int MAX_WAITING = 512;
@@ -188,8 +189,13 @@ public class SavedValueFills {
         try {
             return service.fillPicked(target, body);
         } catch (BrowserLoginLink.Refused refused) {
-            // 서비스가 값을 내기 전에 거절했다. 코드는 서비스가 정한 이름이라 화면 글이나 값이 없다
+            // 코드는 서비스가 정한 이름이라 화면 글이나 값이 없다
             log.info("saved value fill refused code={}", refused.code());
+            if (TIMEOUT.equals(refused.code())) {
+                // 시한은 단추를 누른 뒤에도 끝난다. 넣지 않았다고 답하면 비서가 같은 값을 다시 낸다
+                return JsonNodeFactory.instance.objectNode();
+            }
+            // 그 밖의 거절은 값을 내기 전이다
             return JsonNodeFactory.instance.objectNode().put("status", ValueFillStatus.PAGE_CHANGED.code());
         } catch (RuntimeException ex) {
             log.warn("saved value fill answer lost cause={}", FailureCause.trace(ex));

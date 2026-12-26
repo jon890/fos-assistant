@@ -204,6 +204,16 @@ class SavedValueFillsTest {
 
 
     @Test
+    @DisplayName("서비스가 시한을 넘겼다고 답하면 이미 냈을 수 있으므로 냈는지 모른다고 알리고 시도로 센다")
+    void countsLostAnswerAfterTimeout() {
+        doThrow(new BrowserLoginLink.Refused("timeout")).when(service).fillPicked(any(), any());
+
+        assertThat(fill(PASSWORD)).isEqualTo(ValueFillStatus.SUBMITTED_UNKNOWN);
+        verify(saved, never()).undoAttempt(any(), any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("아이디 화면과 비밀번호 화면에 나눠 넣어도 시도와 작업 기록은 하나이고, 로그인된 화면이라고 알리면 값을 확인됨으로 바꾼다")
     void twoScreensAreOneLogin() {
         fill(USERNAME);
