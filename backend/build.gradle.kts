@@ -778,6 +778,8 @@ project(":core") {
         "implementation"(catalog.mcp.core) {
             exclude(group = "io.projectreactor")
         }
+        // 개수 상한이 있는 메모리 기억을 키마다 원자적으로 고친다. 엄격하게 오래된 순서로 버리지 않으므로, 하나가 먼저 사라지면 틀리는 곳에는 쓰지 않는다.
+        add("implementation", catalog.caffeine)
     }
     exportTestClasses()
     tasks.named("rewriteRun").configure {

@@ -8,6 +8,9 @@ import java.util.ArrayList;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.BrowserShownCodes;
+import com.bifos.assistant.mcp.browser.application.HandoffShownCodes;
+import com.bifos.assistant.mcp.browser.application.dto.ShownCode;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -42,6 +45,7 @@ public class McpPaymentTools {
         "user_asked", "unexpected_page");
     /** 사용자가 넘기라고 한 type 이다. 횟수를 세지 않고 카드가 "말씀하신 대로" 로 알린다. */
     static final String USER_ASKED = "user_asked";
+    private static final ShownCode NO_CODE = new ShownCode(Optional.empty(), Optional.empty());
     /** 맡긴 구매의 결제 인증을 넘긴 결과 글이다. */
     static final String CHOICE_VERIFY_HANDED = "결제 인증 화면을 사람에게 넘겼다. 사람이 인증을 마치고 '다 했어요' 를 누를 때까지 그 화면을 누르거나 입력하지 않는다. "
         + "사용자에게 대화의 결제 카드에서 화면을 열어 인증을 마쳐 달라고 한 문장으로 알린다.";
@@ -84,6 +88,7 @@ public class McpPaymentTools {
     private final PaymentHandoffs handoffs;
     private final BrowserTabRequests requests;
     private final AgentExecutionRepository executions;
+    private final HandoffShownCodes shownCodes;
 
 
     public Map<String, Object> handoff(McpCaller caller, String tab, PaymentHandoffs.Stage stage, PaymentHandoffs.Order order) {
@@ -141,20 +146,37 @@ public class McpPaymentTools {
                 case OTHER_TURN -> "다른 일이 브라우저를 쓰는 차례라 넘기지 않았다. browser_turn_wait 로 차례를 기다린 뒤 다시 부른다.";
             });
         }
+        boolean userAsked = USER_ASKED.equals(type);
+        // 이미 넘긴 탭은 사람이 쥐고 있어 다시 읽지 않는다
+        ShownCode shown = requests.handedOff(caller.user(), target.tab()) ? NO_CODE : shownCodes.before(caller, target.tab(), message, userAsked);
+        if (shown.login().isPresent()) {
+            return shown.login().get();
+        }
         if (("unknown_screen".equals(type) || "no_progress".equals(type))
             && (message == null || message.isBlank() || reason == null || reason.isBlank())) {
             return refused("넘기기 전에 무엇이 막혔고 어느 조작이 실패했는지 reason 에, 사람이 해야 할 일을 message 에 각각 적는다.");
         }
         var result = requests.handOffScreen(caller.user(), caller.originExecution().id(), target.tab(), SCREEN_TYPES.get(type), message, reason,
-            USER_ASKED.equals(type));
+            userAsked);
         return switch (result) {
-            case OPENED, ALREADY_OPEN -> McpToolService.success(JSON.writeValueAsString(Map.of("status", "handed_off", "type", type, "message",
-                "사람에게 화면을 넘겼다. 사람이 마치고 '다 했어요' 를 누르면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 누르거나 다시 읽지 않는다. "
-                    + "사용자에게 대화의 카드에서 화면을 열어 할 일을 마쳐 달라고 한 문장으로 알린다.")));
+            case OPENED, ALREADY_OPEN -> handedOff(type, shown.code());
             case NO_CONVERSATION -> refused(UNATTENDED_SCREEN);
             case LIMIT -> refused("같은 화면을 이미 두 번 넘겼다. 더 넘기지 않는다. 사용자에게 그 일을 멈췄다고 알린다. 사이트의 확인 창이 떠 있어 멈췄으면 "
                 + "「내 브라우저」 화면에서 「직접 할게요」 를 누르고 창에 답해 달라고 함께 알린다.");
         };
+    }
+
+
+    /** 화면을 넘긴 답이다. 화면에 앱에 넣을 코드가 있었으면 코드도 함께 준다. */
+    private static Map<String, Object> handedOff(String type, Optional<String> code) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", "handed_off");
+        body.put("type", type);
+        code.ifPresent(value -> body.put("code", value));
+        body.put("message", "사람에게 화면을 넘겼다. " + code.map(value -> BrowserShownCodes.TELL).orElse("")
+            + "사람이 마치고 '다 했어요' 를 누르면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 누르거나 다시 읽지 않는다. "
+            + "사용자에게 대화의 카드에서 화면을 열어 할 일을 마쳐 달라고 한 문장으로 알린다.");
+        return McpToolService.success(JSON.writeValueAsString(body));
     }
 
 

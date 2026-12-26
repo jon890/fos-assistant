@@ -62,6 +62,9 @@ commons-compress = { module = "org.apache.commons:commons-compress", version.ref
 
 mcp-core = { module = "io.modelcontextprotocol.sdk:mcp-core", version.ref = "mcp-sdk" }
 
+# 버전은 Spring Boot BOM 이 정한다
+caffeine = { module = "com.github.ben-manes.caffeine:caffeine" }
+
 jsvg = { module = "com.github.weisj:jsvg", version.ref = "jsvg" }
 
 lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }

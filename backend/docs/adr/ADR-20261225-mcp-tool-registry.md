@@ -4,6 +4,7 @@
 - Date: 2026-12-25 (2026-12-26 에 등록 방식을 애노테이션에서 생성자 주입으로 바꿨다. 사용자 결정)
 - **decision-type**: `architecture`
 - **현재 규칙의 원본**: 코드는 `mcp/registry`, 패키지와 도구를 더하는 법은 [`backend/AGENTS.md`](../../AGENTS.md) 의 "`mcp` 의 패키지"
+- 도구 설명의 글을 저장소 파일에 두는 부분은 도구 설명을 옮기는 PR 부터 [ADR-20261226 / instructions-in-db](../../../docs/adr/ADR-20261226-instructions-in-db.md) 가 대신한다. 그때까지는 이 결정을 따른다.
 - 화면 도구의 원본을 TypeScript 에 두는 [ADR-20261209 / browser-service](../../../docs/adr/ADR-20261209-browser-service.md) 는 바꾸지 않는다.
 
 ### 결정
