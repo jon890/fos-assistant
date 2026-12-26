@@ -90,12 +90,17 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
 
     @Override
     public void beforeEach(ExtensionContext context) {
-        ApplicationContext applicationContext = SpringExtension.getApplicationContext(context);
-        reset(applicationContext);
-        nameProfileDefault(applicationContext);
-        apply(applicationContext, overridesOf(context.getRequiredTestClass()));
-        ServerSecretsTestSupport.seed(applicationContext);
-        InstructionTestSupport.restore(applicationContext);
+        beforeTest(SpringExtension.getApplicationContext(context), context.getRequiredTestClass());
+    }
+
+
+    /** 대역과 시계, 설정을 되돌리고 검사가 정한 설정을 적용한다. 지시문은 메모리 사본만 맞추고 줄은 고치지 않는다. */
+    static void beforeTest(ApplicationContext context, Class<?> testClass) {
+        reset(context);
+        nameProfileDefault(context);
+        apply(context, overridesOf(testClass));
+        ServerSecretsTestSupport.seed(context);
+        InstructionTestSupport.refresh(context);
     }
 
 
