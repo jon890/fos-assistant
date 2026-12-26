@@ -156,7 +156,11 @@ describe("Gmail 휴지통 도구", () => {
   );
 
   test("휴지통 도구는 grant 를 닫은 WRITE 로 선언하고 안내에 승인한다고 적지 않는다", () => {
-    for (const name of ["trash_messages", "restore_messages"]) {
+    for (const name of [
+      "trash_messages",
+      "trash_messages_by_query",
+      "restore_messages",
+    ]) {
       const declared = manifest.tools[name];
       // 카드 없이 실행된다(2026-12-22). grant false 는 작업 기록 종류를 SEND 로 남기는 지금 동작을 지킨다.
       expect(declared.risk).toBe("WRITE");
@@ -164,6 +168,8 @@ describe("Gmail 휴지통 도구", () => {
       expect(declared.outbound).toBe(false);
       expect(declared.conversation_grant).toBeUndefined();
       expect(declared.approval).toBeUndefined();
+      // 예약 작업에 여는 선언이 없으면 닫힌다.
+      expect(declared.scheduled_write).toBeUndefined();
       expect(declared.summary).not.toContain("승인");
     }
   });
