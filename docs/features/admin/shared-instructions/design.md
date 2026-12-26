@@ -165,7 +165,6 @@ Java 파일 51개, 51,732자다.
 | `mcp/browser/application/McpBrowserSimpleAuthRequestTool.java` | 3,521 | 도구 설명과 결과 | `browser_handoff`, `browser_page_read`, `previous_requested_at` 외 12 | 예: 승인 |
 | `mcp/browser/application/McpBrowserTurnWaitTool.java` | 695 | 도구 설명과 결과 | `gave_up` | 아니오 |
 | `mcp/browser/application/McpServiceConnectTool.java` | 2,246 | 도구 설명과 결과 | `browser_page_read`, `browser_login_needed`, `connector_list` 외 7 | 일부 문장: 비밀값 |
-| `mcp/browser/application/SimpleAuthEntryCheck.java` | 267 | 도구 설명과 결과 | `browser_login_needed` | 일부 문장: 승인, 결제, 비밀값 |
 | `mcp/payment/application/McpPaymentTools.java` | 3,133 | 도구 설명과 결과 | `human_check`, `browser_simple_auth_request`, `unknown_screen` 외 14 | 예: 승인, 결제, 비밀값 |
 | `mcp/presentation/McpController.java` | 223 | 도구 설명과 결과 | `memory_search` | 아니오 |
 | `mcp/presentation/McpPaymentCalls.java` | 147 | 도구 설명과 결과 | `payment_handoff`, `browser_handoff` | 아니오 |
