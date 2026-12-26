@@ -44,6 +44,8 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import org.mockito.ArgumentCaptor;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -74,9 +76,10 @@ class HandoffLoginsTest {
     private final HandoffLoginTurns turns = mock(HandoffLoginTurns.class);
     private final ConversationNotices notices = mock(ConversationNotices.class);
     private final ProviderLogins providers = mock(ProviderLogins.class);
+    private final BackgroundTasks tasks = mock(BackgroundTasks.class);
     private final HandoffLogins api = new HandoffLogins(actions, logins, gate, relogins, approvals, providers,
         turns, simpleAuths, mock(LoginCardFollow.class), mock(HandoffButtons.class), mock(HandoffOpenings.class),
-        notices, mock(AppUserRepository.class), mock(TransactionTemplate.class), mock(BackgroundTasks.class),
+        notices, mock(AppUserRepository.class), mock(TransactionTemplate.class), tasks,
         cardKeys(), mock(HandoffLoginDisplays.class));
 
 
@@ -330,5 +333,91 @@ class HandoffLoginsTest {
             .thenReturn(wayCard(LoginStep.METHOD, null).withUnpressed("일회용 번호"));
 
         assertThat(api.choose(OWNER, CONVERSATION, HANDOFF, WayKind.CODE).status()).isEqualTo(LoginMethodRequests.NOT_SHOWN);
+    }
+
+
+    private static LoginCardState phoneCard(LoginApproval approval) {
+        return new LoginCardState("naver.com", "네이버", LoginStep.HUMAN, List.of(), null, "TAB1", approval);
+    }
+
+
+    @Test
+    @DisplayName("방법이 코드 하나뿐인 카드에서 코드를 보내 달라고 하면, 방법 목록이 없어도 누르지 않고 지금 코드를 주고 카드를 다룬 때를 남긴다. 화면에 없는 QR 은 없다고 한다")
+    void givesCodeOfSingleWayCard() {
+        openLoginCard();
+        when(logins.view(browser(OWNER.id()), HANDOFF, "TAB1", ORIGIN))
+            .thenReturn(phoneCard(new LoginApproval(List.of(), 100, false, List.of()).withCode("1234 5678")));
+
+        LoginMethodResult result = api.choose(OWNER, CONVERSATION, HANDOFF, WayKind.CODE);
+
+        assertThat(result.status()).isEqualTo(LoginMethodRequests.CHANGED);
+        assertThat(result.code()).isEqualTo("1234 5678");
+        verify(turns).touched(any());
+        assertThat(api.choose(OWNER, CONVERSATION, HANDOFF, WayKind.QR).status()).isEqualTo(LoginMethodRequests.NOT_OFFERED);
+        verifyNoInteractions(providers);
+    }
+
+
+    @Test
+    @DisplayName("시간이 지난 코드 카드에서 코드를 다시 달라고 하면 새 코드를 받아 준다")
+    void refreshesExpiredCodeFromChat() {
+        openLoginCard();
+        when(logins.view(browser(OWNER.id()), HANDOFF, "TAB1", ORIGIN))
+            .thenReturn(phoneCard(new LoginApproval(List.of(), null, true, List.of(), null, null, "refresh", null)));
+        when(providers.method(browser(OWNER.id()), HANDOFF, "TAB1", "refresh"))
+            .thenReturn(phoneCard(new LoginApproval(List.of(), 180, false, List.of()).withCode("350 118")));
+
+        LoginMethodResult result = api.choose(OWNER, CONVERSATION, HANDOFF, WayKind.CODE);
+
+        assertThat(result.status()).isEqualTo(LoginMethodRequests.CHANGED);
+        assertThat(result.code()).isEqualTo("350 118");
+    }
+
+
+    /** 화면을 읽는 중인 카드에서 코드로 하겠다고 말하고, 읽기가 끝나면 고르려고 뒤에서 기다리는 일을 돌려준다. */
+    private Runnable wishCodeWhileReading(LoginCardState read) {
+        openLoginCard();
+        api.methodWait = Duration.ZERO;
+        when(logins.view(browser(OWNER.id()), HANDOFF, "TAB1", ORIGIN)).thenReturn(wayCard(LoginStep.JUDGING, null), read);
+
+        LoginMethodResult result = api.choose(OWNER, CONVERSATION, HANDOFF, WayKind.CODE);
+
+        assertThat(result.status()).as("없는 방법이라고 하지 않는다").isEqualTo(LoginMethodRequests.READING);
+        verifyNoInteractions(providers);
+        ArgumentCaptor<Runnable> later = ArgumentCaptor.forClass(Runnable.class);
+        verify(tasks).start(anyString(), later.capture());
+        return later.getValue();
+    }
+
+
+    private static LoginWays codeAndId() {
+        return new LoginWays(List.of(new LoginWays.Option(LoginWays.choiceId(WayKind.CODE), WayKind.CODE, null, null),
+            new LoginWays.Option(LoginWays.choiceId(WayKind.ID), WayKind.ID, null, null)), null, null);
+    }
+
+
+    @Test
+    @DisplayName("화면 읽기가 기다리는 시간을 넘기면 아직 읽는 중이라고 답하고, 말한 방법은 읽기가 끝난 뒤 카드에서 고른다")
+    void appliesWishAfterReading() {
+        Runnable later = wishCodeWhileReading(wayCard(LoginStep.METHOD, codeAndId()));
+        when(providers.method(any(), any(), anyString(), anyString()))
+            .thenReturn(phoneCard(new LoginApproval(List.of(), 100, false, List.of()).withCode("1234 5678")));
+
+        later.run();
+
+        verify(providers).method(browser(OWNER.id()), HANDOFF, "TAB1", LoginWays.choiceId(WayKind.CODE));
+    }
+
+
+    @Test
+    @DisplayName("읽는 동안 코드를 말했어도 그사이 사람이 카드에서 다른 방법을 골랐으면 뒤에서 바꾸지 않는다")
+    void personOverridesWish() {
+        Runnable later = wishCodeWhileReading(wayCard(LoginStep.METHOD, codeAndId()));
+        when(providers.method(any(), any(), anyString(), anyString())).thenReturn(wayCard(LoginStep.CREDENTIALS, null));
+        api.method(OWNER, CONVERSATION, HANDOFF, LoginWays.choiceId(WayKind.ID));
+
+        later.run();
+
+        verify(providers, never()).method(any(), any(), anyString(), org.mockito.ArgumentMatchers.eq(LoginWays.choiceId(WayKind.CODE)));
     }
 }

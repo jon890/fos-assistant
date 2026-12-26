@@ -9,6 +9,8 @@ import com.bifos.assistant.browser.login.application.LoginApprovals;
 import com.bifos.assistant.browser.login.application.LoginCardFollow;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.login.application.dto.LoginApproval;
+import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
@@ -70,9 +72,11 @@ public class HandoffLogins implements LoginCardSignals, LoginMethodRequests {
 
     /** 끝난 접힌 카드를 서버가 닫기 전에 기다리는 시간이다. 웹이 보고 있으면 1.5초 뒤 웹이 먼저 닫는다(설계 DECISION73). */
     static final Duration CLOSE_DELAY = Duration.ofSeconds(5);
-    /** 대화에서 고른 방법이 카드에 나오기를 기다리는 상한과 다시 읽는 간격이다. 보통 판단(6초에서 10초)은 이 안에 끝난다. */
-    static final Duration METHOD_WAIT = Duration.ofSeconds(20);
+    /** 대화에서 고른 방법이 카드에 나오기를 기다리는 상한과 다시 읽는 간격이다. 판단 한 번의 상한(30초)보다 조금 길다. */
+    static final Duration METHOD_WAIT = Duration.ofSeconds(32);
     static final Duration METHOD_POLL = Duration.ofMillis(700);
+    /** 읽는 동안 말한 방법을 고르려고 다시 기다리는 횟수다. 같은 화면의 판단은 세 번까지 다시 돈다. */
+    private static final int WISH_ROUNDS = 3;
     static final String SIMPLE_AUTH_UNCONFIRMED = "간편인증 요청이 갔는지 확인하지 못했어요. 다시 부탁하기 전에 휴대폰에 온 인증 요청이 있는지 확인해 주세요";
 
     private final ConnectorHandoffRepository actions;
@@ -94,6 +98,10 @@ public class HandoffLogins implements LoginCardSignals, LoginMethodRequests {
     private final HandoffLoginDisplays displays;
     /** 원격 화면의 「다 했어요」 가 도는 자리다. */
     private final LoginFinishes finishes = new LoginFinishes();
+    /** 화면을 읽는 동안 대화에서 말한 방법이다. 고르거나 버리면 빠지고, 다시 뜨면 없어진다. */
+    private final Map<UUID, WayKind> wished = new ConcurrentHashMap<>();
+    /** 테스트가 줄여 쓴다. */
+    Duration methodWait = METHOD_WAIT;
 
 
     /** 카드의 지금 상태다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
@@ -177,31 +185,108 @@ public class HandoffLogins implements LoginCardSignals, LoginMethodRequests {
     /** 카드에서 고른 간편 로그인 단추를 누른다(설계 「PR7 고른 단추와 새 탭, 팝업」). 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     public LoginCardState method(CurrentUser user, Long conversationId, UUID handoffId, String choiceId) {
         ConnectorAction opened = open(user, conversationId, handoffId);
+        wished.remove(handoffId);
         return followed(opened, card(user, handoffId, opened, () -> providers.method(keys.of(opened), handoffId, opened.handoff().tab(), choiceId)));
     }
 
 
-    /** 대화에서 말한 방법으로 카드를 바꾼다. 지금 카드가 그 방법을 낼 때만 고르고, 간편 로그인을 따라가던 중처럼 목록이 접힌 카드에서는 첫 화면으로 돌아가 찾는다. */
+    /**
+     * 대화에서 말한 방법으로 카드를 바꾼다. 카드가 이미 그 방법을 보이면 아무것도 누르지 않고 지금 코드를 준다. 방법이 하나뿐인 카드에는 목록이 없으므로 목록보다 먼저
+     * 본다. 간편 로그인을 따라가던 중처럼 목록이 접힌 카드에서는 첫 화면으로 돌아가 찾는다. 화면을 아직 읽는 중이면 말한 방법을 기억했다가 읽기가 끝나면 고른다.
+     */
     @Override
     public LoginMethodResult choose(CurrentUser user, Long conversationId, UUID handoffId, WayKind kind) {
-        LoginWays ways = settled(user, conversationId, handoffId, view(user, conversationId, handoffId)).ways();
+        // 앞서 말한 방법은 새로 말한 방법으로 바뀐다
+        wished.remove(handoffId);
+        LoginMethodResult result = chosen(user, conversationId, handoffId, kind);
+        if (result.status().equals(LoginMethodRequests.READING)) {
+            wished.put(handoffId, kind);
+            tasks.start("login-method-wish", () -> grant(user, conversationId, handoffId, kind));
+        }
+        return result;
+    }
+
+
+    private LoginMethodResult chosen(CurrentUser user, Long conversationId, UUID handoffId, WayKind kind) {
+        LoginCardState card = settled(user, conversationId, handoffId, view(user, conversationId, handoffId));
+        if (reading(card)) {
+            return LoginMethodResult.of(LoginMethodRequests.READING);
+        }
+        LoginApproval approval = card.approval();
+        if (kind.onPhone() && !shows(card, kind) && approval != null && approval.expired() && approval.refresh() != null) {
+            // 시간이 지난 카드는 무엇을 보이던 것인지 알 수 없어 새로 받아 본 뒤, 말한 방법이 아니면 아래에서 목록으로 찾는다
+            card = settled(user, conversationId, handoffId, method(user, conversationId, handoffId, approval.refresh()));
+            if (reading(card)) {
+                return LoginMethodResult.of(LoginMethodRequests.READING);
+            }
+        }
+        if (shows(card, kind)) {
+            // 사람이 이 로그인을 이어 하고 있다. 로그인이 끝나면 비서가 이어 가게 카드를 다룬 때를 남긴다
+            touch(open(user, conversationId, handoffId));
+            return new LoginMethodResult(LoginMethodRequests.CHANGED, List.of(), code(card, kind));
+        }
+        LoginWays ways = card.ways();
         List<WayKind> offered = ways == null ? List.of() : ways.options().stream().map(LoginWays.Option::kind).distinct().toList();
         if (ways == null || !offered.contains(kind) && (!offered.isEmpty() || ways.back() == null)) {
             return new LoginMethodResult(LoginMethodRequests.NOT_OFFERED, offered, null);
         }
         LoginCardState shown = settled(user, conversationId, handoffId, method(user, conversationId, handoffId, LoginWays.choiceId(kind)));
+        if (reading(shown)) {
+            return new LoginMethodResult(LoginMethodRequests.READING, offered, null);
+        }
         if (shown.unpressed() != null || shown.step() == LoginStep.METHOD) {
             return new LoginMethodResult(LoginMethodRequests.NOT_SHOWN, offered, null);
         }
-        String code = kind == WayKind.CODE && shown.approval() != null ? shown.approval().code() : null;
-        return new LoginMethodResult(LoginMethodRequests.CHANGED, offered, code);
+        return new LoginMethodResult(LoginMethodRequests.CHANGED, offered, code(shown, kind));
+    }
+
+
+    private static boolean reading(LoginCardState card) {
+        return card.step() == LoginStep.JUDGING || card.step() == LoginStep.WORKING;
+    }
+
+
+    /** 카드가 이미 그 방법의 코드나 QR, 아이디 칸을 보이는가. */
+    private static boolean shows(LoginCardState card, WayKind kind) {
+        LoginApproval approval = card.approval();
+        return switch (kind) {
+            case CODE -> approval != null && approval.code() != null;
+            case QR -> approval != null && approval.qr() != null;
+            case ID -> card.fields().contains("username");
+            case PROVIDER -> false;
+        };
+    }
+
+
+    private static String code(LoginCardState card, WayKind kind) {
+        return kind == WayKind.CODE && card.approval() != null ? card.approval().code() : null;
+    }
+
+
+    /** 화면을 읽는 동안 말한 방법을 읽기가 끝난 뒤 고른다. 그사이 사람이 카드에서 고르거나 다른 방법을 말했거나 카드가 닫혔으면 아무것도 하지 않는다. */
+    private void grant(CurrentUser user, Long conversationId, UUID handoffId, WayKind kind) {
+        try {
+            for (int i = 0; i < WISH_ROUNDS && wished.get(handoffId) == kind; i++) {
+                if (!reading(settled(user, conversationId, handoffId, view(user, conversationId, handoffId)))) {
+                    if (wished.remove(handoffId, kind)) {
+                        log.info("login method wish granted kind={} status={}", kind.wire(), chosen(user, conversationId, handoffId, kind).status());
+                    }
+                    return;
+                }
+            }
+        } catch (RuntimeException ex) {
+            log.info("login method wish dropped kind={} cause={}", kind.wire(), FailureCause.trace(ex));
+        } finally {
+            wished.remove(handoffId, kind);
+        }
     }
 
 
     /** 화면을 읽는 중인 카드면 읽기가 끝나거나 {@link #METHOD_WAIT} 이 지날 때까지 다시 읽는다. */
     private LoginCardState settled(CurrentUser user, Long conversationId, UUID handoffId, LoginCardState first) {
         LoginCardState card = first;
-        for (long left = METHOD_WAIT.dividedBy(METHOD_POLL); left > 0 && (card.step() == LoginStep.JUDGING || card.step() == LoginStep.WORKING); left--) {
+        long started = System.nanoTime();
+        while (reading(card) && System.nanoTime() - started < methodWait.toNanos()) {
             try {
                 Thread.sleep(METHOD_POLL.toMillis());
             } catch (InterruptedException ex) {
