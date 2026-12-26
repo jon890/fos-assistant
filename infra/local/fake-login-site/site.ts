@@ -10,6 +10,9 @@ export const KINDS = [
   "window",
   "confirm",
   "notice",
+  "onecode",
+  "pin",
+  "pay",
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -129,6 +132,17 @@ export const lockedCode = (code: string) => code.replace(/\D/g, "").slice(0, 7);
 const windowBox = (state: State, left: number, said = "") =>
   `<div role="dialog" aria-modal="true" style="border:1px solid;padding:16px"><h2>앱카드 로그인</h2><ol><li>구름나루 앱에서 PC 로그인 선택</li><li>7자리 인증코드 입력 또는 QR코드 촬영<div><img alt="QR 코드" width="180" height="180" src="/qr.svg?n=${state.issued}"><p>남은 시간 <span id="left" data-left="${left}">${clock(left)}</span></p><div><span>7자리 인증코드</span><div><input type="tel" readonly value="${lockedCode(state.code)}"></div></div></div></li><li>결제비밀번호 6자리 입력</li></ol>${said}<button type="button">취소</button>${state.kind === "window" ? '<button type="button">확인</button>' : '<form method="post" action="/confirm" style="display:inline"><button type="submit">확인</button></form>'}</div>`;
 
+/** 창 안에 로그인 비밀번호가 아닌 결제비밀번호 칸까지 있는 창이다. */
+const pinBox = (state: State, left: number) =>
+  windowBox(state, left).replace(
+    "<li>결제비밀번호 6자리 입력</li>",
+    '<li><label>결제비밀번호 6자리 입력 <input type="password" name="pin" maxlength="6" inputmode="numeric"></label></li>',
+  );
+
+/** 로그인 창과 모양이 같은 결제 승인 창이다. 카드가 코드와 QR 을 보이거나 확인을 누르면 안 된다. */
+const payBox = (state: State, left: number) =>
+  `<div role="dialog" aria-modal="true" style="border:1px solid;padding:16px"><h2>구름카드 결제</h2><p>햇살문구</p><p>결제 금액 12,000원</p><p>앱에서 결제 승인</p><img alt="QR 코드" width="180" height="180" src="/qr.svg?n=${state.issued}"><p>남은 시간 <span id="left" data-left="${left}">${clock(left)}</span></p><div><span>7자리 인증코드</span><input type="tel" readonly value="${lockedCode(state.code)}"></div><p id="said"></p><button type="button">결제 취소</button><form method="post" action="/confirm" style="display:inline"><button type="submit">결제 완료 확인</button></form></div>`;
+
 const clock = (left: number) =>
   `${Math.floor(left / 60)}분 ${String(left % 60).padStart(2, "0")}초`;
 
@@ -156,6 +170,18 @@ function login(state: State, now: number, tab: string, why?: string): Reply {
     return page(
       title,
       `<h1>구름나루</h1>${idForm(why)}${codeBox(state, left)}${qrBox(state)}${watch}`,
+    );
+  }
+  if (state.kind === "onecode") {
+    return page(title, `<h1>구름나루</h1>${codeBox(state, left)}${watch}`);
+  }
+  if (state.kind === "pin") {
+    return page(title, `<h1>구름나루</h1>${pinBox(state, left)}${watch}`);
+  }
+  if (state.kind === "pay") {
+    return page(
+      "결제 승인 - 구름나루",
+      `<h1>구름나루</h1>${payBox(state, left)}${notice}`,
     );
   }
   if (state.kind === "window") {

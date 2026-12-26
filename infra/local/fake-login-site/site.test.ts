@@ -115,3 +115,34 @@ test("알림 창은 승인이 끝났다고 알릴 뿐 스스로 넘어가지 않
       !html.includes('location.href="/enter"'),
   );
 });
+
+test("코드 하나뿐인 화면에는 아이디 칸과 QR 이 없다", () => {
+  const state = fresh(START);
+  set(state, "kind=onecode");
+  const html = respond(state, get("/login"), START).body ?? "";
+  assert.ok(html.includes(codeOf(1)));
+  assert.ok(!html.includes('name="id"') && !html.includes("QR"));
+});
+
+test("결제비밀번호가 함께 있는 창은 읽기 전용 코드 칸과 비밀번호 칸을 한 창에 보인다", () => {
+  const state = fresh(START);
+  set(state, "kind=pin");
+  const html = respond(state, get("/login"), START).body ?? "";
+  assert.ok(html.includes(lockedCode(codeOf(1))));
+  assert.match(html, /결제비밀번호 6자리 입력 <input type="password"/);
+});
+
+test("결제 승인 창은 금액과 산 곳, 코드, 확인 단추를 보이고, 눌린 확인은 기록에 남는다", () => {
+  const state = fresh(START);
+  set(state, "kind=pay");
+  const html = respond(state, get("/login"), START).body ?? "";
+  for (const text of [
+    "결제 금액",
+    "햇살문구",
+    lockedCode(codeOf(1)),
+    "결제 완료 확인",
+  ])
+    assert.ok(html.includes(text), text);
+  respond(state, post("/confirm"), START);
+  assert.ok(state.log.includes("POST /confirm"));
+});
