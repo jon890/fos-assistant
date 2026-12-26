@@ -760,7 +760,7 @@ function ChosenSummary({
   );
 }
 
-/** 인증 없이 바로 결제되는데 금액이 올랐을 때 한 번 확인받는다(스펙 「금액과 조건 대조」) */
+/** 금액이 승인한 금액보다 올랐을 때 인증이 있는지와 상관없이 확인받는다(스펙 「금액과 조건 대조」) */
 function PriceConfirm({
   chargeKrw,
   disabled,
@@ -773,8 +773,7 @@ function PriceConfirm({
   return (
     <div className="space-y-1">
       <p className="text-xs">
-        금액이 올랐어요. 인증 없이 바로 결제되는 주문이라 이 금액으로 결제할지
-        골라 주세요.
+        금액이 올랐어요. 이 금액으로 결제할지 골라 주세요.
       </p>
       <div className="flex flex-wrap gap-x-2 gap-y-3">
         <Button
