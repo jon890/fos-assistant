@@ -100,6 +100,8 @@ const OUTSIDE_DOCS = [
   /^plugin-changes\/[a-z0-9-]+\/[a-z0-9._-]+\.(?:major|minor|patch)\.md$/,
   // DB에서 내보낸 원문은 Git 이력에 남긴다(ADR-20261214 / playbook-admin-managed).
   /^playbook\/[a-z0-9][a-z0-9-]{0,63}\/(?:PLAYBOOK\.md|references\/[a-z0-9][a-z0-9-]*\.md)$/,
+  // 지시문의 사본과 변경 파일이다. 빈 DB 의 첫 채우기가 읽는다(instructions/README.md).
+  /^instructions\/(?:[a-z0-9]+(?:-[a-z0-9]+)*|changes\/[a-z0-9]+(?:-[a-z0-9]+)*\/[1-9]\d*)\.md$/,
   /^tasks\//,
   // 저장소 로컬 스킬은 SKILL.md 가 단계마다 references 의 파일을 읽게 한다.
   /^\.claude\/skills\/[a-z0-9-]+\/references\/[^/]+\.md$/,
