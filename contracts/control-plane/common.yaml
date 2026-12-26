@@ -757,6 +757,25 @@ components:
       enum:
       - STARTED
       - ALREADY_STARTED
+    FollowUpChatStartView:
+      x-log-fields: [followUpId, answerExecutionId]
+      type: object
+      description: 사용자가 대화에서 부탁해 비서가 내린 제안 하나다. 그 답 아래 한 줄과 되돌리는 단추로 보인다
+      required:
+      - followUpId
+      - answerExecutionId
+      - title
+      properties:
+        followUpId:
+          type: string
+          format: uuid
+        answerExecutionId:
+          type: integer
+          format: int64
+          description: 제안을 내린 답의 루트 실행 번호
+        title:
+          type: string
+          description: 읽는 때의 할 일 제목이다. 모델이 쓴 글일 수 있어 평문으로 그린다
     FollowUpConfirmView:
       x-log-fields: [followUpId, answerExecutionId, state]
       type: object

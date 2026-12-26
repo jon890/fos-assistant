@@ -4,12 +4,11 @@
 - Date: 2026-10-08
 - 2026-12-07 개정: 프로필로 옮기는 중인 기억은 요약 구역과 항상 층에 원문 대신 그 칸 내용을 뺀 글로 들어가고, 그 칸 내용뿐이면 빠진다. 결정은 [ADR-20261207 / user-profile-source](ADR-20261207-user-profile-source.md) 가 갖는다
 - 2026-12-04 개정: 요약 구역의 대상을 쓰는 중인 모든 개인 맥락 주제 문서(기억과 지식 문서)로 넓히고, 요약이 빈 문서는 제목을 넣는다. 결정은 [ADR-20261204 / memory-topic-document](ADR-20261204-memory-topic-document.md) 가 갖는다(아직 구현하지 않았다)
-- [ADR-20261007 / memory-remember](archive/ADR-20261007-memory-remember.md) 의 "꺼내는 방식은 `SEARCH` 로 둔다. 다음 실행의 색인에 제목을 넣고 본문은 `memory_read` 로 읽는다" 를 개정한다.
-  `memory_remember` 가 남기는 항목의 `retrieval` 은 그대로 `SEARCH` 다. 그 가운데 짧은 항목은 본문까지 실린다.
+- `memory_remember` 가 남기는 항목의 `retrieval` 은 그대로 `SEARCH` 다. 그 가운데 짧은 항목은 본문까지 실린다.
   [ADR-015](../../backend/docs/adr/ADR-015-memory-는-항상-넣는-층과-제목만-넣는-층으로-나눠-실행에-주입한다.md) 의 "`SEARCH` 는 제목만 넣는다" 에 예외를 둔다. 층을 나눠 넣고 나머지는 도구로 읽는다는 결정은 그대로다.
   [ADR-071](../../backend/docs/adr/ADR-071-여러-출처의-문맥은-항목마다-출처와-권한과-신선도를-지닌-묶음으로-조립한다.md) 의 `source` 목록에 `MEMORY_FACTS` 와 `MEMORY_READ` 를 더한다.
 - 2026-11-20 갱신: 개인 사실 구역은 "요약 구역" 이 됐다. 대상은 본문 200자 이하 항목이 아니라 요약 줄(`memory.summary`)이 있는 개인 항목이고, 본문 대신 요약을 넣는다. 예산 2,000자와 전체 상한 8,000자는 그룹 설정(`group_setting` 의 `MEMORY_CONTEXT`, 기본 4,000자와 10,000자)으로 옮겨 관리자가 바꾼다. 요약 구역에 든 항목도 질문 관련 구역의 후보다. "LLM 이 기억을 한 장으로 요약한 프로필" 의 기각은 그대로다. 요약은 기억마다 한 줄이고 고친 이력에 남는다. 스펙은 [기억 요약과 상세 두 층](../features/memory/memory/spec.md), 지금 규칙은 [`docs/features/memory/memory/flow.md`](../features/memory/memory/flow.md) 의 "요약 구역" 이 갖는다.
-- "감당할 것" 의 "같은 사실의 옛 값과 새 값이 함께 실릴 수 있다" 는 [ADR-20261015 / memory-link](archive/ADR-20261015-memory-link.md) 의 "대체함" 링크가 풀었다. 그 링크는 지금 `memory.superseded_by_memory_id` 컬럼 하나로 줄었다.
+- "감당할 것" 의 "같은 사실의 옛 값과 새 값이 함께 실릴 수 있다" 는 `memory.superseded_by_memory_id` 의 대체 표시가 풀었다([ADR-20261202 / memory-supersede](ADR-20261202-memory-supersede.md)).
 
 ### 결정
 
@@ -42,11 +41,11 @@
 ### 맥락
 
 2026-10-08 사용자는 「자동으로 나를 기억하고 다음 대화에서 알고 있어 대화를 이어 가기 편해야 한다」 고 요구했다(#310).
-[ADR-20261007 / memory-remember](archive/ADR-20261007-memory-remember.md) 로 대화에서 바로 저장하는 길은 열렸지만, 남긴 항목은 `SEARCH` 라 다음 대화에 **제목만** 들어갔다.
+대화에서 바로 저장하는 길은 열렸지만, 남긴 항목은 `SEARCH` 라 다음 대화에 **제목만** 들어갔다.
 "딸 이름" 이라는 제목만 보고는 이름을 모른다. 모델이 `memory_read` 를 부르면 알지만, 부르지 않는 경우가 있고 부르면 API 콜이 늘어 입력 비용과 지연이 커진다([`docs/features/platform/mcp/flow.md`](../features/platform/mcp/flow.md) 의 "입력 비용은 API 콜 수가 정한다").
 본문을 매번 싣게 하려면 사용자가 `/memory` 에서 항상 싣기를 켜야 했다. 사용자가 원한 「화면에 가지 않고 대화에서 끝나는 흐름」 과 어긋난다.
 
-[ADR-20261007 / memory-remember](archive/ADR-20261007-memory-remember.md) 가 `SEARCH` 로 고정한 까닭은 에이전트가 많이 남겨도 실행마다 넣는 양이 늘지 않게 하는 것이었다.
+바로 저장한 기억을 `SEARCH` 로 고정한 까닭은 에이전트가 많이 남겨도 실행마다 넣는 양이 늘지 않게 하는 것이었다.
 개인 사실 구역은 예산이 고정이라 그 의도를 지킨다. 항목이 아무리 늘어도 실리는 양은 2,000자를 넘지 않는다.
 
 상용 서비스(ChatGPT 의 저장된 기억, Claude 메모리)도 짧은 사실 목록을 매 대화에 싣는다.

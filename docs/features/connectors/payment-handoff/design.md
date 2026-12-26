@@ -599,10 +599,10 @@ PR1 의 backend 확인을 맡은 테스트는 아래와 같다. 모두 `backend/
 | 문서 | 고칠 것 | PR |
 | --- | --- | --- |
 | [쇼핑 구매 흐름 스펙](../purchase-flow/spec.md) 과 [설계](../purchase-flow/design.md) | REQ12 의 "다시 누르지 않는다" 에 이 기능 REQ2 의 예외 한 줄, 인증 뒤 확인 절에 완료 페이지 우선, 확정 단추와 팝업, "다시 찾기" 의 내역 먼저 읽기, 준비값의 `paymentRootId` | PR1 |
-| [ADR-20261208 / purchase-approval-boundary](../../../adr/archive/ADR-20261208-purchase-approval-boundary.md) | 개정 줄. 같은 승인의 두 번째 claim(다시 누르기의 상태 전이, `resubmit_evidence`, `resubmit_claimed_at`)과 확정 claim 의 조건 | PR1 |
+| [ADR-20261214 / purchase-last-choice](../../../adr/ADR-20261214-purchase-last-choice.md) 전의 승인 경계 | 개정 줄. 같은 승인의 두 번째 claim(다시 누르기의 상태 전이, `resubmit_evidence`, `resubmit_claimed_at`)과 확정 claim 의 조건 | PR1 |
 | [넘겨받은 브라우저 화면 스펙](../../browser/handoff-screen/spec.md) 과 [설계](../../browser/handoff-screen/design.md) | 결제 넘기기의 마침 단추 뒤 판단, 열기 API, 한 줄 우선순위 | PR1(서버와 열기), PR3(한 줄) |
 | [에이전트 브라우저 설계](../../browser/agent-browser/design.md) | 화면 조작 도구의 거절 상태 `payment_handoff_open`, 결제 팝업의 카드 없는 거절 단추 누르기 | PR1 |
-| [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) | 개정 줄. 결제 넘기기의 카드가 열 때 남는 경우와 다시 알림 | PR1, PR2 |
+| [ADR-20261111 / connector-handoff](../../../../browser-image/docs/adr/ADR-20261111-connector-handoff.md) | 개정 줄. 결제 넘기기의 카드가 열 때 남는 경우와 다시 알림 | PR1, PR2 |
 | [무중단 배포 설계](../../platform/zero-downtime-deploy/design.md) | "끊길 일" 표에 결제 확인, 갈래 표에 결제의 열기 신호와 마침 단추 | PR1 |
 | [작업 트리 설계](../../agent/work-tree/design.md) | 미룬 카드를 작업으로 만들지 않음 | PR2 |
 | [할 일 화면 스펙](../../chat/todo-screen/spec.md) 과 [설계](../../chat/todo-screen/design.md) | 결제 할 일의 "지금 하기" | PR2(응답 칸), PR3(단추) |

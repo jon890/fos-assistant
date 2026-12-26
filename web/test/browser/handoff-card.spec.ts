@@ -718,11 +718,7 @@ test("만료된 인증 화면을 접어 두거나 펼쳐 둔 사이 새 인증 �
     `**/api/chat/conversations/${conversationId}/handoffs/*/view`,
     (route: Route) => route.fulfill({ status: 204 }),
   );
-  // 두 번째 사건 연결은 화면이 다시 잇는 5초를 가상 시계로 앞당긴다.
-  await page.clock.install();
-  const events = await routeHandoffEvents(page, conversationId, {
-    clock: true,
-  });
+  const events = await routeHandoffEvents(page, conversationId);
   await page.goto(`/chat/${conversationId}`);
   const card = page.getByTestId("handoff-card");
   const opener = card.getByRole("button", { name: "화면 열기" });
@@ -792,11 +788,7 @@ test("새 넘기기가 생겨도 화면을 저절로 펼치거나 작업 과정 
   const conversationId = await createConversation(page);
   let open: unknown[] = [];
   await routeHandoffs(page, conversationId, () => open);
-  // 두 번째 사건 연결은 화면이 다시 잇는 5초를 가상 시계로 앞당긴다.
-  await page.clock.install();
-  const events = await routeHandoffEvents(page, conversationId, {
-    clock: true,
-  });
+  const events = await routeHandoffEvents(page, conversationId);
   await page.goto(`/chat/${conversationId}`);
   const screen = page.getByTestId("handoff-screen");
   const activity = page.getByTestId("activity-panel");
