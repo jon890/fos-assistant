@@ -10,18 +10,27 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
-import test, { type TestContext } from "node:test";
+import nodeTest, { describe, type TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const COMMIT = "c".repeat(40);
+
+/** 띄우는 실행기가 함께 쓰는 Node 의 컴파일 캐시다. 실행마다 TypeScript 를 다시 풀지 않는다. */
+const compileCache = mkdtempSync(join(tmpdir(), "regress-run-cache-"));
+nodeTest.after(() => rmSync(compileCache, { recursive: true, force: true }));
+
+/** 테스트마다 임시 폴더, 가짜 서버, 가짜 명령을 따로 두므로 모아 두었다가 파일 끝에서 함께 돌린다. */
+const cases: [string, (t: TestContext) => Promise<void>][] = [];
+const test = (...one: (typeof cases)[number]) => void cases.push(one);
 
 const ask = (id: string, more: object = {}) => ({
   bundle: { id: `local-${id}`, questions: [] },
@@ -132,7 +141,7 @@ async function setUp(
     writeFileSync(join(bin, name), text);
     chmodSync(join(bin, name), 0o755);
   }
-  // 모델 계정을 맞추는 일과 묶음 파일만 가짜로 바꾸고, 잠금과 MCP 읽기는 실제 것을 쓴다. 기다림은 짧게 줄인다
+  // 모델 계정을 맞추는 일과 묶음 파일만 가짜로 바꾸고, 잠금과 MCP 읽기는 실제 것을 쓴다. 평가를 다시 읽는 0.5초부터의 기다림은 짧게 줄인다
   const real = (path: string) => pathToFileURL(join(ROOT, path)).href;
   const stubs = {
     [real("infra/local/local-stack.ts")]: `
@@ -166,7 +175,7 @@ async function setUp(
        return swap && context.parentURL !== swap ? { ...found, url: swap, format: "module" } : found;
      } });
      const later = globalThis.setTimeout;
-     globalThis.setTimeout = (run, ms, ...rest) => later(run, ms >= 1000 ? 10 : ms, ...rest);`,
+     globalThis.setTimeout = (run, ms, ...rest) => later(run, ms >= 500 ? 10 : ms, ...rest);`,
   );
 
   const requests: Request[] = [];
@@ -215,6 +224,7 @@ async function setUp(
             ...inherited,
             PATH: `${bin}${delimiter}${process.env.PATH}`,
             HOME: home,
+            NODE_COMPILE_CACHE: compileCache,
             FOS_LOCAL_SLOT: "default",
             FOS_LOCAL_STACK_HOME: stack,
             FOS_LOCAL_ENV: join(home, "env"),
@@ -656,3 +666,11 @@ test("밤 실행 예약은 원래 checkout 에서만 하고, 걸면 예약 파�
     "launchctl unload",
   ]);
 });
+
+describe(
+  "회귀 실행기",
+  { concurrency: Math.min(4, availableParallelism()) },
+  () => {
+    for (const [name, run] of cases) nodeTest(name, run);
+  },
+);
