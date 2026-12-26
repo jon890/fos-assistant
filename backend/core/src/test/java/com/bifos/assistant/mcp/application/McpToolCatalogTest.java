@@ -320,11 +320,11 @@ class McpToolCatalogTest {
 
 
     @Test
-    @DisplayName("후보 보고 도구는 금액을 모르는 회차에 0 을 넣지 않고 priceKrw 를 비우라고 안내한다")
+    @DisplayName("후보 보고 도구는 자리를 잡지 않고 볼 수 있는 금액은 읽어 넣고, 아니면 0 을 넣지 않고 priceKrw 를 비우라고 안내한다")
     void offerLeavesUnknownPriceEmpty() {
         LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
         when(settings.current()).thenReturn(settings(20));
-        assertThat(description(TestToolCatalogs.catalog(settings).tools(), PurchaseCandidates.OFFER)).contains("0 을 넣지 않고 priceKrw 를 비운다", "slotGroup", "slotLabel");
+        assertThat(description(TestToolCatalogs.catalog(settings).tools(), PurchaseCandidates.OFFER)).contains("자리를 잡지 않고 금액을 볼 수 있으면 읽어 넣고", "누르면 자리가 잡힐 것 같으면", "0 을 넣지 않고 priceKrw 를 비운다", "slotGroup", "slotLabel");
     }
 
 
