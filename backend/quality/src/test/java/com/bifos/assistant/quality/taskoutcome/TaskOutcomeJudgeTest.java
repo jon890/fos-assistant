@@ -48,6 +48,19 @@ class TaskOutcomeJudgeTest {
 
 
     @Test
+    @DisplayName("비서가 화면 조작으로 주문서를 넘겼으면 승인 줄이 없거나 실패했어도 결제에 닿은 일이고, 사지 않기로 하면 그만둠이다. 끝은 앞서 실패한 승인 줄이 아니라 넘기기의 닫기다")
+    void countsHandedSheet() {
+        assertThat(judge(null, null, HandoffNeed.HUMAN_STEP, false, HandoffOutcome.DONE, false, false)).isEqualTo(TaskOutcomeKind.ONE_SHOT);
+        assertThat(judge(PurchaseTaskStatus.FAILED, "x", HandoffNeed.HUMAN_STEP, false, HandoffOutcome.DONE, false, false)).isEqualTo(TaskOutcomeKind.ONE_SHOT);
+        assertThat(judge(null, null, HandoffNeed.HUMAN_STEP, false, HandoffOutcome.DONE, true, false)).isEqualTo(TaskOutcomeKind.RETRIED);
+        assertThat(judge(null, null, HandoffNeed.HUMAN_STEP, false, HandoffOutcome.STOPPED, true, false)).isEqualTo(TaskOutcomeKind.ABANDONED);
+        Instant closed = T.plusSeconds(600);
+        assertThat(TaskOutcomeJudge.endEvent(signals(PurchaseTaskStatus.FAILED, HandoffNeed.HUMAN_STEP), closed, T.plusSeconds(60), null)).contains(closed);
+        assertThat(TaskOutcomeJudge.endEvent(signals(PurchaseTaskStatus.FAILED, HandoffNeed.HUMAN_STEP), null, T.plusSeconds(60), null)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("비서가 주문서에 닿지 못해 한 줄을 남기고 넘긴 일은 다시 맡겨도 사람에게 넘김이다")
     void handsOffBeforeRetry() {
         assertThat(judge(PurchaseTaskStatus.WAITING, null, HandoffNeed.UNEXPECTED_PAGE, true, null, true, false)).isEqualTo(TaskOutcomeKind.HANDED_OFF);

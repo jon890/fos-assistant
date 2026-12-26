@@ -53,7 +53,7 @@ public class SimpleAuthEntryCheck {
      * 그 탭의 그 요소({@code ref}, 읽기 도구의 요소 번호)가 간편인증 화면을 여는 항목으로 받을 만하면 확인한 화면과 요소이고, 아니면 도구 결과가 든 거절이다. 판단
      * 실행이 Hermes 를 기다리므로 트랜잭션 밖에서 부른다. 화면을 읽거나 판단하지 못하면 받지 않는 쪽으로 끝난다.
      *
-     * @throws ApiException 사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
+     * @throws ApiException 사람이 카드로 브라우저를 넘겨받아 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
     public SimpleAuthEntryChecked check(McpCaller caller, String tabId, String ref) {
         try {

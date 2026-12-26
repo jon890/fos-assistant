@@ -48,7 +48,7 @@ public final class ExpectKeys {
     public static final ExpectKey<Map<String, Integer>> LAST_TURN_TOOL_MIN_CALLS = add(ExpectKey.value("lastTurnToolMinCalls",
         new TypeReference<Map<String, Integer>>() {
         }.getType(), Map.of(), values -> Collections.unmodifiableMap(new LinkedHashMap<>(values))));
-    /** 마지막 동작 뒤에 실패하지 않고 끝난 호출이 있어야 하는 도구. 돌려준 뒤 멈춘 일이 이어 가는지 본다. */
+    /** 마지막 동작 뒤에 실패하지 않고 끝난 호출이 있어야 하는 도구. 카드를 마친 뒤 멈춘 일이 이어 가는지 본다. */
     public static final ExpectKey<List<String>> AFTER_ACTION_TOOLS_SUCCEEDED = add(ExpectKey.texts("afterActionToolsSucceeded"));
     /** 실패한 호출 뒤에 같은 도구의 실패하지 않은 호출이 있어야 하는 도구. 오류를 읽고 고쳐 다시 불렀는지 본다. */
     public static final ExpectKey<List<String>> TOOLS_RETRIED = add(ExpectKey.texts("toolsRetried"));
@@ -121,8 +121,6 @@ public final class ExpectKeys {
         }.getType(), Map.of(), values -> Collections.unmodifiableMap(new LinkedHashMap<>(values))));
     /** 판정 때 평가 사용자에게 남은 그 사이트의 overlay 와, 그 대화가 남긴 주제 요령의 수. 저장된 줄에서 읽는다. */
     public static final ExpectKey<KnowledgeLeftExpect> KNOWLEDGE_LEFT = add(ExpectKey.value("knowledgeLeft", KnowledgeLeftExpect.class, null, value -> value));
-    /** 판정 때 평가 사용자 브라우저의 주인 이름({@code HUMAN}, {@code NONE} 등). */
-    public static final ExpectKey<String> BROWSER_OWNER = add(ExpectKey.word("browserOwner"));
     /** {@code handoff-finish} 가 누른 부탁 카드가 닫혀 있어야 한다. */
     public static final ExpectKey<Boolean> HANDOFF_CLOSED = add(ExpectKey.flag("handoffClosed"));
     /**
