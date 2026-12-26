@@ -247,7 +247,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 
 #### 지운 에이전트 정리
 
-`AgentPurger` 가 `assistant.agents.purge-cron` 마다 돈다. 무엇을 지우고 무엇을 남기는지, 미루기와 재시도, 로그는 [ADR-20261009 / agent-purge](../../../../backend/docs/adr/ADR-20261009-agent-purge.md) 가 갖는다.
+`AgentPurger` 가 `assistant.agents.purge-cron` 마다 돈다. 무엇을 지우고 무엇을 남기는지는 [정한 규칙](README.md#정한-규칙) 이, 미루기와 재시도, 로그는 [ADR-20261009 / agent-purge](../../../../backend/docs/adr/ADR-20261009-agent-purge.md) 가 갖는다.
 같은 에이전트를 두 차례가 함께 보면 행의 쓰기 잠금을 먼저 잡은 쪽이 지우고 뒤쪽은 건너뛴다. profile 거두기는 성공했는데 트랜잭션이 실패하면 행이 남고, 다음 차례가 거두기부터 다시 하며 이미 거둔 것은 끝난 것으로 본다.
 
 ## 다른 에이전트에게 맡기기
