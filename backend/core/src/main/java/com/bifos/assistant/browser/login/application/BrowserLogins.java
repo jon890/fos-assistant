@@ -974,6 +974,8 @@ public class BrowserLogins {
         }
         LoginEntry entry = taken(browserKey, result.tab());
         entry.card = key;
+        // 이제 사람이 이 카드에서 이어 간다. 화면을 열었다고 카드의 값 넣기를 막지 않는다
+        entry.taken = () -> false;
         if (result.siteBlocked()) {
             entry.siteBlocked.set(true);
         }

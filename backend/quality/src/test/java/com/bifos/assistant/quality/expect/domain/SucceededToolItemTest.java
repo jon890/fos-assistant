@@ -64,7 +64,7 @@ class SucceededToolItemTest {
 
         assertThat(SucceededToolItem.afterAction().misplaced(expected, ExpectSamples.plain(EvalExpect.NONE), ExpectSamples.RATIO))
             .isEqualTo("expects afterActionToolsSucceeded without any action");
-        assertThat(SucceededToolItem.afterAction().misplaced(expected, ExpectSamples.acting("browser-give-back"), ExpectSamples.RATIO)).isNull();
+        assertThat(SucceededToolItem.afterAction().misplaced(expected, ExpectSamples.acting("handoff-finish"), ExpectSamples.RATIO)).isNull();
         assertThat(SucceededToolItem.anywhere().misplaced(expected, ExpectSamples.plain(EvalExpect.NONE), ExpectSamples.RATIO)).isNull();
     }
 

@@ -12,7 +12,7 @@ import java.util.UUID;
  * @param text 마지막 중간 안내 한 줄. 없으면 null
  * @param toolName {@code text} 가 없을 때 마지막으로 시작한 도구의 등록 이름. 없으면 null
  * @param connector 그 도구가 플러그인 도구면 서비스 이름과 도구 제목. 아니면 null
- * @param browserWait 브라우저 대기 줄이면 기다리는 까닭과 앞에 선 수. 화면이 사람이 쥐었으면 「돌려주기」 단추를, 붙잡힌 화면이면 그 대화의 링크를 붙인다(browser-single-screen 설계 「PR2 화면과 API」).
+ * @param browserWait 브라우저 대기 줄이면 기다리는 까닭과 앞에 선 수. 붙잡힌 화면이면 웹이 그 대화의 링크를 붙인다(browser-single-screen 설계 「PR2 화면과 API」).
  * 아니면 null
  */
 public record TaskCardProgress(String text, String toolName, ConnectorToolName connector, BrowserWait browserWait) {

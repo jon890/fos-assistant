@@ -62,7 +62,7 @@ export const RULES = [
   [/^plugin-changes\//, NONE],
   // 공용 playbook 사본은 서버와 빌드가 읽지 않는다. 공개 정보와 문서 자리 검사는 언제나 돈다.
   [/^playbook\//, NONE],
-  [/(^|\/)(README(?:\.[^/.]+)?|AGENTS|CLAUDE|ICON-SOURCE)\.md$/, NONE],
+  [/(^|\/)(README(?:\.[^/.]+)?|AGENTS|CLAUDE)\.md$/, NONE],
   [/^(LICENSE|\.gitignore)$/, NONE],
   [/^(backend|web|hermes|browser-image|connectors)\/docs\//, NONE],
   // 다른 workflow 와 리뷰 지시문은 CI job 이 읽지 않는다. 이것을 검사하는 테스트는 저장소 단위 검사에 있다.
@@ -87,6 +87,8 @@ export const RULES = [
   [/^scripts\/ci\/wait-ci\.ts$/, NONE],
   // 사용자 브라우저 이미지는 browser-image workflow 가 빌드하고 띄워 본다. 그 단위 테스트는 언제나 도는 저장소 단위 검사가 돌린다.
   [/^\.github\/workflows\/browser-image\.yml$/, NONE],
+  // 모의 가게를 고친 PR 에서만 모든 상황을 사 보는 별도 workflow 다. CI job 이 읽지 않는다.
+  [/^\.github\/workflows\/mock-store\.yml$/, NONE],
   // 브라우저 서비스의 응답과 서명 견본은 Control Plane 의 서비스 대역 테스트도 읽는다. 아래 넓은 규칙보다 위에 둔다.
   [/^browser-image\/tests\/fixtures\//, ["backend"]],
   [/^browser-image\/service\/synthetic-stores\.json$/, ["backend"]],

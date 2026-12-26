@@ -15,6 +15,9 @@ import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoCon
 public class AssistantApplication {
 
     public static void main(String[] args) {
+        if (InstructionCheckApplication.requested(args)) {
+            System.exit(InstructionCheckApplication.run(args));
+        }
         SpringApplication.run(AssistantApplication.class, args);
     }
 }

@@ -1,0 +1,14 @@
+/* 말랑 두부 두부의 본래 색이다. 표정과 소품, 상태마다의 움직임은 공용 스타일(../../plush/plush.css)이 갖는다. */
+:root {
+  --dubu-light: #fff6da;
+  --dubu-fill: #ffe3a0;
+  --dubu-deep: #dba443;
+  --dubu-stem: #4fa35c;
+}
+
+.dark {
+  --dubu-light: #fff6da;
+  --dubu-fill: #ffe3a0;
+  --dubu-deep: #dba443;
+  --dubu-stem: #4fa35c;
+}
