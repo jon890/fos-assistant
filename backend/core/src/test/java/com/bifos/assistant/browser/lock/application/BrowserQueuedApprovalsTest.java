@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
@@ -22,6 +23,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -51,6 +53,8 @@ class BrowserQueuedApprovalsTest {
             Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5)));
     private BrowserTurns turns;
     private BrowserQueuedApprovals approvals;
+    /** 승인 카드를 띄운 일의 열쇠다 */
+    private String origin;
 
 
     @BeforeEach
@@ -67,6 +71,7 @@ class BrowserQueuedApprovalsTest {
             }
             return states.getOrDefault(key, HolderState.ACTIVE);
         });
+        when(holders.approvalOrigin(USER, ACTION)).thenAnswer(call -> Optional.ofNullable(origin));
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
         Mockito.doAnswer(call -> granted.add(call.getArgument(0))).when(events).publishEvent(any(Object.class));
         turns = new BrowserTurns(charge, holders, events, properties, clock, screens);
@@ -84,6 +89,27 @@ class BrowserQueuedApprovalsTest {
         Mockito.verify(screens).trim(USER, true);
         assertThat(turns.holder(USER)).isEmpty();
         assertThat(approvals.state(USER, ACTION)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("승인을 기다리던 일이 승인 실행 뒤 브라우저를 다시 받아 일을 끝내면, 기다리던 다른 일이 바로 차례를 받는다")
+    void originReleasesTurnAfterApproval() {
+        origin = "subtask:1";
+        turns.request(USER, origin, 3L, true);
+        states.put(origin, HolderState.HOLDING);
+        turns.refresh(USER);
+        assertThat(turns.request(USER, "turn:2", 4L, false).granted()).as("승인을 기다리는 동안").isFalse();
+        assertThat(approvals.enter(USER, ACTION, () -> "실행함", () -> {
+        })).contains("실행함");
+
+        states.put(origin, HolderState.ACTIVE);
+        assertThat(turns.request(USER, "turn:2", 4L, false).granted()).as("이어 받기 전").isFalse();
+        assertThat(turns.request(USER, origin, 3L, true).granted()).as("승인을 기다리던 일").isTrue();
+        states.put(origin, HolderState.GONE);
+        turns.refresh(USER);
+
+        assertThat(turns.request(USER, "turn:2", 4L, false).granted()).as("그 일이 끝났다").isTrue();
     }
 
 
@@ -322,9 +348,9 @@ class BrowserQueuedApprovalsTest {
 
 
     @Test
-    @DisplayName("사람이 브라우저를 쥔 동안에도 승인은 줄에 남고 시계는 가며, 돌려주면 차례가 온다")
+    @DisplayName("사람이 브라우저를 쥔 동안에도 승인은 줄에 남고 시계는 가며, 카드를 마치면 차례가 온다")
     void staysQueuedWhileHuman() {
-        human.set(new HumanCharge(true, false, clock.instant(), clock.instant(), null));
+        human.set(new HumanCharge(true, false, clock.instant(), null, Set.of(new HumanCard("turn:1", 99L))));
         approvals.enter(USER, ACTION, () -> true, () -> {
         });
         assertThat(approvals.state(USER, ACTION)).isPresent();

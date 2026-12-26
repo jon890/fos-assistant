@@ -21,7 +21,6 @@ import java.util.UUID;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -42,7 +41,7 @@ final class BrowserScreenSession {
     private final Long browserId;
     @Getter(AccessLevel.PACKAGE)
     private final Long userId;
-    /** 이 화면을 연 넘기기 카드의 공개 번호다. 카드 없이 연 화면이면 null 이다. */
+    /** 이 화면을 연 넘기기 카드의 공개 번호다. */
     @Getter(AccessLevel.PACKAGE)
     private final UUID card;
     private final BrowserRemoteScreen remote;
@@ -53,7 +52,6 @@ final class BrowserScreenSession {
     private final Consumer<BrowserScreenSession> ended;
     private final BrowserScreenHold hold;
     private final BackgroundTasks background;
-    private final BooleanSupplier returning;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final List<ScheduledFuture<?>> tasks = new ArrayList<>();
     private final CompletableFuture<Void> attached = new CompletableFuture<>();
@@ -304,7 +302,7 @@ final class BrowserScreenSession {
                 restoreSize();
                 return;
             }
-            if (returning.getAsBoolean() || claimed) {
+            if (claimed) {
                 return;
             }
             boolean answer = input.kind() == BrowserScreenInput.Kind.DIALOG;
@@ -363,7 +361,7 @@ final class BrowserScreenSession {
 
     /** 서비스는 차지 중인 탭의 크기를 기억하지 않는다. 놓은 뒤 마지막 크기만 현재 세대에 적용한다. */
     private void restoreSize() {
-        if (deferredSize != null && !claimed && transitions == 0 && !returning.getAsBoolean()) {
+        if (deferredSize != null && !claimed && transitions == 0) {
             BrowserScreenInput size = deferredSize;
             deferredSize = null;
             submit(size.message(), false);
@@ -372,7 +370,7 @@ final class BrowserScreenSession {
 
 
     /** 확인 창 응답이 앞 입력보다 먼저 끝날 수 있어, 마지막 순번 하나로 완료를 판정하지 않는다. */
-    synchronized void awaitInputs(boolean givingBack) {
+    synchronized void awaitInputs() {
         transitions++;
         try {
             updateClaim(false);
@@ -382,7 +380,7 @@ final class BrowserScreenSession {
                 require(!BrowserLoginHold.inScreenAccess(userId));
                 long left = deadline - System.nanoTime();
                 if (left <= 0) {
-                    throw givingBack ? giveBackTimeout() : unavailable();
+                    throw unavailable();
                 }
                 TimeUnit.NANOSECONDS.timedWait(this, left);
             }
@@ -393,14 +391,6 @@ final class BrowserScreenSession {
         } finally {
             transitions--;
         }
-    }
-
-
-    private ApiException giveBackTimeout() {
-        if (canAnswerDialog()) {
-            return new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "사이트 확인 창에 먼저 답한 뒤 다시 돌려주세요.");
-        }
-        return new ApiException(ErrorCode.BROWSER_BUSY, "화면 입력이 아직 끝나지 않았어요. 잠시 뒤 다시 시도해 주세요.");
     }
 
 

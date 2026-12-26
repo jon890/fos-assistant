@@ -2,7 +2,6 @@ package com.bifos.assistant.browser.login;
 
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
-import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
@@ -12,7 +11,6 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
@@ -75,8 +73,6 @@ class SavedLoginCookieClearTest {
     @Autowired
     AppUserRepository users;
     @Autowired
-    BrowserHumanHold humans;
-    @Autowired
     BrowserAgentTabs agentTabs;
     @Autowired
     BrowserLoginHold loginHold;
@@ -125,7 +121,7 @@ class SavedLoginCookieClearTest {
         saved = new SavedLogins(new SavedLoginProperties(true, false), cipher, rows, clock, new TransactionTemplate(transactions),
             workLogs, browsers, loginHold, new BrowserSiteCookies(service, runtime), services.getBeanProvider(UserBrowserService.class), new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)));
         browserService = UserBrowserServiceTestFactory.create(browsers, runtime, mock(BrowserProfileStore.class), endpoint -> true,
-            properties, clock, mock(BrowserScreens.class), humans, loginHold, saved);
+            properties, clock, mock(BrowserScreens.class), loginHold, saved);
         services.addBean("userBrowserService", browserService);
         browserService.create(owner);
         browserService.create(other);
@@ -148,7 +144,7 @@ class SavedLoginCookieClearTest {
         browserService.start(owner);
         browserService.start(other);
         try (BrowserUsageHandle ignored = agentTabs.hold(browser(owner).id(), "ACTIVE")) {
-            saved.delete(owner, SavedLoginKind.LOGIN, SITE);
+            saved.delete(owner, SITE);
         }
 
         assertThat(cleared).extracting(Target::containerId).containsExactly(browser(owner).containerId());
@@ -163,7 +159,7 @@ class SavedLoginCookieClearTest {
     @Test
     @DisplayName("꺼진 브라우저는 대기 기록을 남기고 다음에 사용 가능한 상태가 되기 전에 쿠키를 지운다")
     void clearsPendingBeforePublishingBrowser() {
-        saved.delete(owner, SavedLoginKind.LOGIN, SITE);
+        saved.delete(owner, SITE);
         assertThat(cleared).isEmpty();
         assertThat(row(owner).cookieClearPending()).isTrue();
 
@@ -177,17 +173,14 @@ class SavedLoginCookieClearTest {
 
 
     @Test
-    @DisplayName("사람이나 같은 사이트 로그인 카드가 브라우저를 쓰면 끊기를 거절하고 저장한 값을 그대로 둔다")
-    void rejectsBeforeDeletingWhenHumanOrLoginCardIsActive() {
+    @DisplayName("같은 사이트 로그인 카드가 브라우저를 쓰면 끊기를 거절하고 저장한 값을 그대로 둔다")
+    void rejectsBeforeDeletingWhenLoginCardIsActive() {
         browserService.start(owner);
-        humans.takeOver(owner, null);
-        assertBusy();
-        humans.giveBack(owner);
         try (BrowserUsageHandle ignored = loginHold.hold(owner, browser(owner).id(), site -> LoginSites.cookieDomain(site, "id.wanted.jobs"))) {
             assertBusy();
         }
         try (BrowserUsageHandle ignored = loginHold.hold(owner, browser(owner).id(), "example.com"::equals)) {
-            saved.delete(owner, SavedLoginKind.LOGIN, SITE);
+            saved.delete(owner, SITE);
         }
         assertThat(row(owner).hasMethod()).isFalse();
     }
@@ -200,7 +193,7 @@ class SavedLoginCookieClearTest {
         fail = true;
         AtomicBoolean relayClosed = new AtomicBoolean();
         try (BrowserUsageHandle ignored = loginHold.watch(browser(owner).id(), () -> relayClosed.set(true))) {
-            assertThatThrownBy(() -> saved.delete(owner, SavedLoginKind.LOGIN, SITE)).isInstanceOfSatisfying(ApiException.class,
+            assertThatThrownBy(() -> saved.delete(owner, SITE)).isInstanceOfSatisfying(ApiException.class,
                 error -> {
                     assertThat(error.code()).isEqualTo(ErrorCode.INTERNAL_ERROR);
                     assertThat(error.getMessage()).isEqualTo("쿠키를 지금 지우지 못했어요. 잠시 뒤 다시 해 주세요.");
@@ -213,7 +206,7 @@ class SavedLoginCookieClearTest {
             assertThat(deleted.site()).isEqualTo(SITE);
             assertThat(deleted.cookieClearPending()).isTrue();
         });
-        saved.delete(owner, SavedLoginKind.LOGIN, SITE);
+        saved.delete(owner, SITE);
         assertThat(row(owner).cookieClearPending()).isTrue();
         assertThatThrownBy(() -> browserService.ensureRunning(owner)).isInstanceOfSatisfying(ApiException.class,
             error -> assertThat(error.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
@@ -253,8 +246,8 @@ class SavedLoginCookieClearTest {
         String second = "example.com";
         saved.save(owner, second, "id." + second, new LoginCredentials(
             "synthetic-id".getBytes(StandardCharsets.UTF_8), "synthetic-password".getBytes(StandardCharsets.UTF_8)));
-        saved.delete(owner, SavedLoginKind.LOGIN, SITE);
-        saved.delete(owner, SavedLoginKind.LOGIN, second);
+        saved.delete(owner, SITE);
+        saved.delete(owner, second);
         failedAfter = 1;
         assertThatThrownBy(() -> browserService.start(owner)).isInstanceOf(ApiException.class);
         assertThat(rows.findByUserIdAndCookieClearPendingTrue(owner)).singleElement()
@@ -270,7 +263,7 @@ class SavedLoginCookieClearTest {
 
     private void assertBusy() {
         String before = row(owner).history();
-        assertThatThrownBy(() -> saved.delete(owner, SavedLoginKind.LOGIN, SITE)).isInstanceOfSatisfying(ApiException.class,
+        assertThatThrownBy(() -> saved.delete(owner, SITE)).isInstanceOfSatisfying(ApiException.class,
             error -> assertThat(error.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
         assertThat(row(owner).hasValues()).isTrue();
         assertThat(row(owner).hasMethod()).isTrue();

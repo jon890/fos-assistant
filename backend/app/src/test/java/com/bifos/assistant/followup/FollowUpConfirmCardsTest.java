@@ -66,7 +66,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -126,7 +125,6 @@ class FollowUpConfirmCardsTest {
     @Autowired
     JdbcTemplate jdbc;
 
-    private final List<Long> createdUsers = new ArrayList<>();
     private final AtomicReference<CurrentUser> requester = new AtomicReference<>();
     private CurrentUser owner;
     private Agent agent;
@@ -149,19 +147,6 @@ class FollowUpConfirmCardsTest {
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(ChatResponseContract.matches())
             .build();
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        for (Long userId : createdUsers) {
-            jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM follow_up WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM conversation WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM agent WHERE owner_user_id = ?", userId);
-        }
-        createdUsers.clear();
     }
 
 
@@ -528,7 +513,6 @@ class FollowUpConfirmCardsTest {
     private CurrentUser member() {
         String email = "confirm-card-" + UUID.randomUUID() + "@example.com";
         AppUser user = users.save(AppUser.of(email, email, 1L, UserRole.MEMBER));
-        createdUsers.add(user.id());
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
     }
 

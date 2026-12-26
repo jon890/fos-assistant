@@ -12,6 +12,9 @@ function send(path, data = {}) {
     });
     const text = await answer.text();
     if (!answer.ok) throw new Error(text);
+    // 앞서 실패한 까닭이 남으면 이번에 성공한 조작도 실패로 읽힌다
+    for (const place of document.querySelectorAll("[role=alert]"))
+      place.textContent = "";
     return text;
   });
   sending = sent.catch((error) => tell(error.message));
@@ -247,4 +250,23 @@ if (finish) {
     window.opener.location.href = finish.href;
     window.close();
   } else location.replace(finish.href);
+}
+
+// ── 내역. 이미 읽은 줄에서만 찾으므로 내역을 다시 읽지 않는다
+
+const search = find("form[data-search]");
+if (search) {
+  const narrow = () => {
+    const word = search.elements.word.value.trim();
+    const from = Date.now() - Number(search.elements.days.value) * 86_400_000;
+    for (const row of document.querySelectorAll("[data-ordered]"))
+      row.hidden =
+        !row.textContent.includes(word) ||
+        Date.parse(row.dataset.ordered) < from;
+  };
+  search.addEventListener("input", narrow);
+  search.addEventListener("submit", (event) => {
+    event.preventDefault();
+    narrow();
+  });
 }
