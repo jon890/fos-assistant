@@ -1,5 +1,7 @@
-package com.bifos.assistant.feedback.domain;
+package com.bifos.assistant.feedback.domain.entity;
 
+import com.bifos.assistant.feedback.domain.MaintenanceDetail;
+import com.bifos.assistant.feedback.domain.MaintenanceDetailConverter;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
