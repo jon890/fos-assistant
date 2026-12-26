@@ -46,12 +46,15 @@ const PLACE_SETTLE_MS = 600;
 /** 화면 맨 위에 걸친 메시지와 스크롤 상자 위쪽에서 그 메시지까지의 거리다. */
 type Anchor = { id: string; offset: number };
 
-/** 칸이 스크롤 상자 밖에 있는가. 위쪽은 떠 있는 비서 얼굴에 가리는 만큼(위 여백) 뺀다. */
+/** 칸이 스크롤 상자 밖에 있는가. 떠 있는 비서와 입력창에 가리는 만큼(위아래 안쪽 여백) 뺀다. */
 function outOfView(field: HTMLElement, scroll: HTMLElement): boolean {
   const at = field.getBoundingClientRect();
   const box = scroll.getBoundingClientRect();
-  const inset = Number.parseFloat(getComputedStyle(scroll).paddingTop) || 0;
-  return at.top < box.top + inset || at.bottom > box.bottom;
+  const { paddingTop, paddingBottom } = getComputedStyle(scroll);
+  return (
+    at.top < box.top + (Number.parseFloat(paddingTop) || 0) ||
+    at.bottom > box.bottom - (Number.parseFloat(paddingBottom) || 0)
+  );
 }
 
 /** 목록 안의 글 칸(로그인 카드 등)에 글을 넣는 중인가. 선택 카드의 라디오와 체크 칸은 눌러도 초점만 남으므로 세지 않는다. */
@@ -258,18 +261,23 @@ export function usePageAnchors({
     observer.observe(element);
     return () => observer.disconnect();
   }, [loading, sending, streamedAnswer]);
-  // 답이 끝난 뒤에도 입력창 위에 안내가 뜨거나 입력창이 커지면 목록 칸이 줄어 마지막 답의 끝이 가려진다. 줄기 직전에 맨 아래였을 때만 다시 맨 아래에 둔다.
+  // 떠 있는 입력창 위에 안내가 뜨거나 입력창이 커지면 아래 안쪽 여백(`--composer-inset`)이 늘고, 키보드가 올라오면 목록 칸이 줄어 마지막 답의 끝이
+  // 가려진다. 보이는 높이가 바뀌기 직전에 맨 아래였을 때만 다시 맨 아래에 둔다. 위로 올려 읽는 중이면 화면을 움직이지 않는다.
   // 끝난 답의 작업 과정을 펼치면 스크롤 사건이 없어 `shouldFollow` 가 켜진 채라 직전 위치를 함께 본다. 목록 안의 칸에 넣는 중이면 키보드가 올라와
   // 줄어도 그 칸을 화면 밖으로 밀지 않게 그대로 둔다.
   useLayoutEffect(() => {
     const element = scrollRef.current;
     if (!element || loading) return;
-    let height = element.clientHeight;
+    const covered = () =>
+      Number.parseFloat(getComputedStyle(element).paddingBottom) || 0;
+    let visible = element.clientHeight - covered();
     const observer = new ResizeObserver(() => {
-      const before = height;
-      height = element.clientHeight;
-      if (height === before || !shouldFollow.current) return;
-      if (nearBottom(element, before) && !typingInside(element))
+      const before = visible;
+      const inset = covered();
+      visible = element.clientHeight - inset;
+      if (visible === before || !shouldFollow.current) return;
+      // 늘어난 여백은 목록의 전체 높이에도 들어 있어, 바뀌기 전 높이에 지금 여백을 더해 견준다.
+      if (nearBottom(element, before + inset) && !typingInside(element))
         element.scrollTop = element.scrollHeight;
     });
     observer.observe(element);

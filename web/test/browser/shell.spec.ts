@@ -33,14 +33,18 @@ test("네 곳을 오가거나 조회를 다시 시도해도 고른 곳과 열린
     const box = (await nav.boundingBox())!;
     const viewport = page.viewportSize()!;
     if (testInfo.project.name === "mobile") {
-      // 휴대폰은 아래 탭 바다.
-      expect(box.y + box.height).toBeGreaterThan(viewport.height - 2);
-      expect(box.width).toBeGreaterThan(viewport.width - 2);
+      // 휴대폰은 화면 아래에 떠 있는 메뉴다. 화면 끝에서 조금 떨어져 있다.
+      expect(box.y).toBeGreaterThan(viewport.height * 0.8);
+      expect(box.y + box.height).toBeLessThan(viewport.height);
     } else {
-      // 넓은 화면은 왼쪽 옆 막대다.
-      expect(box.x).toBeLessThan(2);
-      expect(box.height).toBeGreaterThan(viewport.height / 2);
+      // 넓은 화면은 화면 위쪽에 떠 있는 메뉴다.
+      expect(box.y).toBeGreaterThan(0);
+      expect(box.y + box.height).toBeLessThan(viewport.height * 0.1);
     }
+    // 두 폭 모두 좌우 가운데다(ui-redesign 스펙의 REQ7).
+    expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(
+      2,
+    );
     await expect(
       page.getByRole("navigation", { name: "대화 목록" }),
     ).toHaveCount(0);
@@ -140,9 +144,12 @@ test("네 곳을 오가거나 조회를 다시 시도해도 고른 곳과 열린
   });
 });
 
-test.describe("휴대폰 탭 바의 자리와 숨기는 곳", () => {
+test.describe("휴대폰 메뉴의 자리", () => {
   test.beforeEach(({}, testInfo) => {
-    test.skip(testInfo.project.name !== "mobile", "탭 바는 휴대폰에만 있다");
+    test.skip(
+      testInfo.project.name !== "mobile",
+      "화면 키보드는 휴대폰에만 있다",
+    );
   });
 
   test("입력창을 눌러 키보드가 올라오면 탭 바가 키보드 바로 위에, 입력창이 그 위에 붙고 내리면 돌아온다 @both", async ({
@@ -169,7 +176,9 @@ test.describe("휴대폰 탭 바의 자리와 숨기는 곳", () => {
       window.visualViewport!.dispatchEvent(new Event("resize")),
     );
     await expect(page.locator("html")).toHaveAttribute("data-keyboard", "open");
-    const visibleBottom = page.viewportSize()!.height - KEYBOARD;
+    // 메뉴는 화면 아래 끝에서 떨어져 떠 있다. 키보드가 올라와도 그 틈은 그대로다.
+    const MENU_GAP = 8;
+    const visibleBottom = page.viewportSize()!.height - KEYBOARD - MENU_GAP;
     await expect(places(page)).toBeVisible();
     // 동작 줄이기 설정의 검사 브라우저는 모든 속성을 100ms 동안 옮기므로 자리가 맞을 때까지 기다린다.
     const tabBottom = async () => {
@@ -196,8 +205,10 @@ test.describe("휴대폰 탭 바의 자리와 숨기는 곳", () => {
       "open",
     );
     await expect
-      .poll(tabBottom)
-      .toBeGreaterThan(page.viewportSize()!.height - 2);
+      .poll(async () =>
+        Math.abs((await tabBottom()) + MENU_GAP - page.viewportSize()!.height),
+      )
+      .toBeLessThan(2);
   });
 });
 
