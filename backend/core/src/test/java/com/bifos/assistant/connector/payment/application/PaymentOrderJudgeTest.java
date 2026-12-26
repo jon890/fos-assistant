@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -152,6 +153,64 @@ class PaymentOrderJudgeTest {
             throw new IllegalStateException("boom");
         }).judge(1L, 2L, EXPECTED, new PaymentOrderReport(true, List.of(LINE)), ZONE);
         assertThat(thrown.result()).isEqualTo(Result.AMBIGUOUS);
+    }
+
+
+    @ParameterizedTest(name = "첫 물음이 예외={0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("시간 초과나 실행 실패로 답을 받지 못하면 같은 물음을 한 번만 다시 묻고 둘째 답을 쓴다")
+    void asksOnceMoreWithoutAnswer(boolean thrown) {
+        var asked = new ArrayList<LoginJudgeRun>();
+
+        var verdict = new PaymentOrderJudge(run -> {
+            asked.add(run);
+            if (asked.size() > 1) {
+                return Optional.of("{\"verdict\":\"NONE\",\"reason\":\"다른 상품만 있다\"}");
+            }
+            if (thrown) {
+                throw new IllegalStateException("boom");
+            }
+            return Optional.empty();
+        }).judge(1L, 2L, EXPECTED, new PaymentOrderReport(true, List.of(LINE)), ZONE);
+
+        assertThat(verdict.result()).isEqualTo(Result.NONE);
+        assertThat(asked).hasSize(2);
+        assertThat(asked.getLast()).isEqualTo(asked.getFirst());
+    }
+
+
+    @ParameterizedTest(name = "실패가 예외={0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("두 번째도 답을 받지 못하면 더 묻지 않고 애매다")
+    void givesUpAfterSecondFailure(boolean thrown) {
+        var asked = new AtomicInteger();
+
+        var verdict = new PaymentOrderJudge(run -> {
+            asked.incrementAndGet();
+            if (thrown) {
+                throw new IllegalStateException("boom");
+            }
+            return Optional.empty();
+        }).judge(1L, 2L, EXPECTED, new PaymentOrderReport(true, List.of(LINE)), ZONE);
+
+        assertThat(verdict.result()).isEqualTo(Result.AMBIGUOUS);
+        assertThat(asked).hasValue(2);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"verdict\":\"UNSURE\",\"reason\":\"같은 날 날짜만 보인다\"}", "{\"verdict\":\"YES\"}", "{\"verdict\":", "있음", ""})
+    @DisplayName("답을 받았으면 애매하거나 모양이 틀렸어도 다시 묻지 않는다")
+    void neverAsksAgainAfterAnswer(String answer) {
+        var asked = new AtomicInteger();
+
+        var verdict = new PaymentOrderJudge(run -> {
+            asked.incrementAndGet();
+            return Optional.of(answer);
+        }).judge(1L, 2L, EXPECTED, new PaymentOrderReport(true, List.of(LINE)), ZONE);
+
+        assertThat(verdict.result()).isEqualTo(Result.AMBIGUOUS);
+        assertThat(asked).hasValue(1);
     }
 
 

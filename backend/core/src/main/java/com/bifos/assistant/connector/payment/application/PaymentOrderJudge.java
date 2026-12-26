@@ -20,11 +20,12 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 비서가 보고한 내역 줄에 이 결제의 주문이 있는지 판정 모델에게 한 번 묻는다(docs/features/connectors/payment-handoff/design.md 의 「내역 대조와 날짜만
+ * 비서가 보고한 내역 줄에 이 결제의 주문이 있는지 판정 모델에게 묻는다(docs/features/connectors/payment-handoff/design.md 의 「내역 대조와 날짜만
  * 보이는 주문」). 상품 이름의 표기, 금액의 할인, 시각의 앞뒤를 모델이 함께 본다. 서버는 답을 다시 판정하지 않고, 판정이 실패하거나 답의 모양이 틀리면
  * 다시 누르지 않는 쪽인 애매로 본다.
  *
- * <p>판정 실행은 로그인 판단과 같은 짧은 실행이라 도구를 부르지 못하고 20초 상한을 받는다. 내역 줄과 답은 로그와 예외에 넣지 않는다. 트랜잭션 밖에서 부른다.
+ * <p>답을 받지 못했으면(시간 초과, 실행 실패) 한 번만 다시 묻는다. 받은 답이 애매하거나 모양이 틀렸으면 다시 묻지 않는다. 답이 나올 때까지 되물으면 애매한 줄이 우연히 없음이
+ * 될 수 있기 때문이다. 판정 실행은 로그인 판단과 같은 짧은 실행이라 도구를 부르지 못하고 20초 상한을 받는다. 두 번 물어도 보고 도구의 제한 시간(300초) 안이다. 내역 줄과 답은 로그와 예외에 넣지 않는다. 트랜잭션 밖에서 부른다.
  */
 @Slf4j
 @Service
@@ -33,6 +34,8 @@ public class PaymentOrderJudge {
 
     /** 보내는 입력의 바이트 상한이다. 넘으면 줄을 덜어 내지 않고 애매로 본다. 덜어 낸 줄에 이 주문이 있으면 다시 누를 수 있기 때문이다. */
     static final int MAX_INPUT = 32 * 1024;
+    /** 묻는 횟수의 상한이다. 둘째는 답을 받지 못했을 때만 묻는다. */
+    private static final int ASKS = 2;
     /** 근거 글의 길이 상한이다. 비서에게 돌려주는 도구 결과에 붙는다. */
     static final int REASON_MAX = 200;
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -93,29 +96,51 @@ public class PaymentOrderJudge {
 
 
     /**
-     * 판정 모델에게 한 번 묻는다. 실패하면 애매다.
+     * 판정 모델에게 묻는다. 두 번 물어도 답을 받지 못하면 애매다.
      *
      * @param executionId 그 보고를 한 실행. 그 실행의 에이전트 profile 로 판단하고 사용자 한도의 자식 자리로 센다
      * @param expected {@link PaymentOrderMatch#expected} 가 만든 기대값
      */
     public PaymentOrderVerdict judge(Long userId, Long executionId, Map<String, Object> expected, PaymentOrderReport report, ZoneId zone) {
         long started = System.nanoTime();
-        PaymentOrderVerdict verdict;
+        PaymentOrderVerdict verdict = question(expected, report, zone).flatMap(input -> answer(new LoginJudgeRun(userId, executionId, true, INSTRUCTIONS, input)))
+            .map(PaymentOrderJudge::parse).orElseGet(PaymentOrderVerdict::unsure);
+        log.info("결제 내역 판정: verdict={}, ms={}", verdict.result(), (System.nanoTime() - started) / 1_000_000);
+        return verdict;
+    }
+
+
+    /** 보낼 입력이다. 너무 길거나 만들지 못하면 비어 있고, 다시 물어도 같으므로 묻지 않는다. */
+    private static Optional<String> question(Map<String, Object> expected, PaymentOrderReport report, ZoneId zone) {
         try {
             Optional<String> input = input(expected, report, zone);
             if (input.isEmpty()) {
                 log.warn("결제 내역 판정 실패: failure=too_large");
-                return PaymentOrderVerdict.unsure();
             }
-            verdict = runs.run(new LoginJudgeRun(userId, executionId, true, INSTRUCTIONS, input.get())).map(PaymentOrderJudge::parse)
-                .orElseGet(PaymentOrderVerdict::unsure);
+            return input;
         } catch (RuntimeException ex) {
-            // 예외 글에는 내역 글이 들 수 있어 종류만 남긴다
             log.warn("결제 내역 판정 실패: failure={}", ex.getClass().getSimpleName());
-            verdict = PaymentOrderVerdict.unsure();
+            return Optional.empty();
         }
-        log.info("결제 내역 판정: verdict={}, ms={}", verdict.result(), (System.nanoTime() - started) / 1_000_000);
-        return verdict;
+    }
+
+
+    /** 판정 모델의 답 글이다. 답을 받으면 내용과 상관없이 그 답을 쓰고, 받지 못했을 때만 한 번 더 묻는다. */
+    private Optional<String> answer(LoginJudgeRun run) {
+        for (int ask = 1; ask <= ASKS; ask++) {
+            String failure = "no_answer";
+            try {
+                Optional<String> answer = runs.run(run);
+                if (answer.isPresent()) {
+                    return answer;
+                }
+            } catch (RuntimeException ex) {
+                // 예외 글에는 내역 글이 들 수 있어 종류만 남긴다
+                failure = ex.getClass().getSimpleName();
+            }
+            log.warn("결제 내역 판정 실패: failure={}, ask={}", failure, ask);
+        }
+        return Optional.empty();
     }
 
 
