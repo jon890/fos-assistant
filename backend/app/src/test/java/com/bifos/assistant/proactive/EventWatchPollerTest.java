@@ -40,6 +40,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -79,7 +80,7 @@ class EventWatchPollerTest extends EventWatchTestSupport {
         assertThat(state.checkpoint()).isEqualTo(clock.instant());
         assertThat(state.runs()).as("모델 없이 끝난 확인은 하루 실행 수에 들지 않는다").isZero();
         // 겹쳐 받더라도 켠 시각 앞은 받지 않는다. 켜기 전에 온 메일로 깨우지 않는다.
-        verify(feed).listEvents(eq(CONNECTOR), eq(agent.hermesProfile()), eq(BASE));
+        verify(feed).listEvents(eq(CONNECTOR), eq(agent.hermesProfile()), eq(BASE), any());
     }
 
 
@@ -105,7 +106,7 @@ class EventWatchPollerTest extends EventWatchTestSupport {
     @Test
     @DisplayName("사건 조회 중 감지를 끄면 이미 가져온 새 항목으로 실행을 열지 않는다")
     void disableDuringListingPreventsEventRun() throws InterruptedException {
-        when(feed.listEvents(anyString(), anyString(), any())).thenAnswer(invocation -> {
+        when(feed.listEvents(anyString(), anyString(), any(), any())).thenAnswer(invocation -> {
             watches.disable(user.id(), agent.id(), CONNECTOR);
             return ConnectorEventListing.success(List.of(new ConnectorEventListing.Item("m1", null, List.of("INBOX"))), false);
         });
@@ -126,7 +127,7 @@ class EventWatchPollerTest extends EventWatchTestSupport {
     void disableDuringListingPreservesExistingConversation() throws InterruptedException {
         listing("m1");
         ProactiveCheck previous = wakeOnce();
-        when(feed.listEvents(anyString(), anyString(), any())).thenAnswer(invocation -> {
+        when(feed.listEvents(anyString(), anyString(), any(), any())).thenAnswer(invocation -> {
             watches.disable(user.id(), agent.id(), CONNECTOR);
             return ConnectorEventListing.success(List.of(new ConnectorEventListing.Item("m2", null, List.of("INBOX"))), false);
         });
@@ -160,6 +161,47 @@ class EventWatchPollerTest extends EventWatchTestSupport {
         awaitIdle();
         assertThat(count("SELECT COUNT(*) FROM proactive_check WHERE user_id = ?")).isEqualTo(2);
         assertThat(stub().received().getLast().input()).contains("late · ").doesNotContain("m1 · ");
+    }
+
+
+    @Test
+    @DisplayName("한 번에 싣는 수를 넘은 항목은 본 것으로 적지 않고 지점을 두어, 시간이 지난 다음 확인이 나머지만 이어서 받는다")
+    void overflowIsLeftForTheNextCheck() throws InterruptedException {
+        String[] ids = IntStream.rangeClosed(101, 125).mapToObj(number -> "n" + number).toArray(String[]::new);
+        Instant checkpoint = state().checkpoint();
+        listing(ids);
+
+        wakeOnce();
+        assertThat(stub().received().getLast().input()).contains("n101 · ", "n120 · ").doesNotContain("n121 · ");
+        assertThat(state().checkpoint()).isEqualTo(checkpoint);
+        assertThat(state().seen()).hasSize(20);
+
+        clock.set(clock.instant().plus(Duration.ofHours(3)));
+        wakeOnce();
+        assertThat(stub().received().getLast().input()).contains("n121 · ", "n125 · ").doesNotContain("n101 · ", "n120 · ");
+        assertThat(state().checkpoint()).isEqualTo(clock.instant());
+        int submitted = stub().received().size();
+
+        listing();
+        wakeOnce();
+        assertThat(stub().received()).hasSize(submitted);
+    }
+
+
+    @Test
+    @DisplayName("목록이 쪽 상한에 걸리면 받은 항목만 본 것으로 적고 지점을 두며, 다음 조회에 이미 본 식별자를 넘겨 나머지를 받는다")
+    void truncatedListingKeepsCheckpoint() throws InterruptedException {
+        Instant checkpoint = state().checkpoint();
+        when(feed.listEvents(anyString(), anyString(), any(), any())).thenReturn(ConnectorEventListing.success(
+            List.of(new ConnectorEventListing.Item("new1", null, List.of("INBOX"))), true));
+        wakeOnce();
+        assertThat(state().checkpoint()).isEqualTo(checkpoint);
+
+        listing("old1");
+        wakeOnce();
+        verify(feed).listEvents(eq(CONNECTOR), anyString(), eq(BASE), eq(List.of("new1")));
+        assertThat(stub().received().getLast().input()).contains("old1 · ");
+        assertThat(state().checkpoint()).isEqualTo(clock.instant());
     }
 
 
@@ -199,21 +241,21 @@ class EventWatchPollerTest extends EventWatchTestSupport {
         poller.checkAll();
         awaitIdle();
 
-        verify(feed, never()).listEvents(anyString(), anyString(), any());
+        verify(feed, never()).listEvents(anyString(), anyString(), any(), any());
         assertThat(state().lastResult()).isEqualTo(EventWatchResult.DAILY_LIMIT);
         assertThat(state().checkpoint()).isEqualTo(BASE);
         assertThat(count("SELECT COUNT(*) FROM proactive_check WHERE user_id = ?")).isZero();
 
         clock.set(BASE.plus(Duration.ofDays(1)));
         wakeOnce();
-        verify(feed).listEvents(eq(CONNECTOR), anyString(), eq(BASE));
+        verify(feed).listEvents(eq(CONNECTOR), anyString(), eq(BASE), any());
     }
 
 
     @Test
     @DisplayName("연결 문제의 실패만 연속 실패로 세고 지점을 두며, 성공하면 풀린다 (REQ11)")
     void connectionFailuresAreCountedAndCleared() throws InterruptedException {
-        when(feed.listEvents(anyString(), anyString(), any()))
+        when(feed.listEvents(anyString(), anyString(), any(), any()))
             .thenReturn(ConnectorEventListing.failure(ConnectorCallError.CREDENTIAL_REJECTED))
             .thenReturn(ConnectorEventListing.failure(ConnectorCallError.UNAVAILABLE))
             .thenReturn(ConnectorEventListing.success(List.of(), false));

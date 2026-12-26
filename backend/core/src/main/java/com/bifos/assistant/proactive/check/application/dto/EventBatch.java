@@ -10,7 +10,7 @@ import java.util.List;
  * @param sourceTitle 원천의 이름. 예: 플러그인 제목
  * @param noun 항목 이름. 예: 「메일」
  * @param link 원문 링크 틀. {@code {id}} 를 식별자로 바꾼다
- * @param newCount 새 항목 수. 입력에 싣지 못한 것도 센다
+ * @param newCount 이번에 살펴볼 새 항목 수. 싣지 못한 것은 다음 확인이 받으므로 세지 않는다
  * @param ids 입력에 싣는 새 항목 식별자. 알린 항목은 이 안의 것만 센다
  */
 public record EventBatch(Long sourceId, String connectorId, String sourceTitle, String noun, String link, int newCount, List<String> ids) {

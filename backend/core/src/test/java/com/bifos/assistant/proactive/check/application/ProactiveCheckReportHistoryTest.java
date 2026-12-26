@@ -166,7 +166,7 @@ class ProactiveCheckReportHistoryTest {
 
     /** 봉인하지 않은 보고를 읽는다. */
     private static CheckReports plainReports() {
-        return new CheckReports(null, null, null, null);
+        return new CheckReports(null, null, null, null, null);
     }
 
 

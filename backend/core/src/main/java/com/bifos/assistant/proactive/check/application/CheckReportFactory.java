@@ -82,13 +82,6 @@ public class CheckReportFactory {
             .filter(key -> !key.isEmpty())
             .distinct()
             .toList();
-        List<String> titles = accepted.stream()
-            .map(JudgedFinding::finding)
-            .filter(Objects::nonNull)
-            .map(CheckResultBlock.Finding::title)
-            .filter(Objects::nonNull)
-            .toList();
-        CheckNews news = new CheckNews(titles, block.questions(), block.sourceFailures());
-        return new CheckReport(changed, done, evidence, pending, next, announced, acceptedProblemKeys, news);
+        return new CheckReport(changed, done, evidence, pending, next, announced, acceptedProblemKeys, CheckNews.EMPTY);
     }
 }

@@ -71,14 +71,14 @@ public class HttpHermesEventFeedClient implements HermesEventFeedClient {
 
 
     @Override
-    public ConnectorEventListing listEvents(String connectorId, String profile, Instant since) {
+    public ConnectorEventListing listEvents(String connectorId, String profile, Instant since, List<String> known) {
         final JsonNode body;
         try {
             body = client.post()
                 .uri(baseUrl + "/api/connectors/{id}/events", connectorId)
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(request(connectorId, profile, since))
+                .body(request(connectorId, profile, since, known))
                 .retrieve()
                 .body(JsonNode.class);
         } catch (RestClientException ex) {
@@ -95,9 +95,10 @@ public class HttpHermesEventFeedClient implements HermesEventFeedClient {
 
 
     /** 요청 본문이다. 그 바인딩의 연결 값이 있으면 함께 넣는다(docs/features/platform/user-secret-store/design.md). */
-    private ObjectNode request(String connectorId, String profile, Instant since) {
+    private ObjectNode request(String connectorId, String profile, Instant since, List<String> known) {
         ObjectNode body = JSON.createObjectNode()
             .put("profile", profile).put("since", Math.max(0, since.getEpochSecond()));
+        known.forEach(body.putArray("known")::add);
         HermesConnectorBodies.putValues(body, HermesConnectorBodies.lookup(requestValues, profile, connectorId));
         return body;
     }

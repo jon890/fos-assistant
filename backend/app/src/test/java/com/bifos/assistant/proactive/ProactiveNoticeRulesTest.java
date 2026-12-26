@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -18,6 +19,12 @@ import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.connector.connection.domain.type.EventWatchResult;
+import com.bifos.assistant.hermes.infra.HermesRunEventStream;
+import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
+import com.bifos.assistant.runtime.domain.ToolDetailScope;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
+import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
 import com.bifos.assistant.notification.application.QuietHoursService;
 import com.bifos.assistant.proactive.check.application.CheckAnnouncements;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -43,6 +50,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -67,6 +75,9 @@ class ProactiveNoticeRulesTest extends EventWatchTestSupport {
     private static final Instant SEVEN = Instant.parse("2026-11-02T22:00:00Z");
     private static final String HELD = "미뤄 둔 살펴보기";
     private static final String BRIEFING = "좋은 아침이에요. 밤사이 메모 하나가 왔어요.";
+
+    @Autowired
+    HermesRunEventStream eventStream;
 
     @Autowired
     CheckAnnouncements announcements;
@@ -116,7 +127,7 @@ class ProactiveNoticeRulesTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("사건 감지는 하루에 세 번 알리면 조회하지 않고 지점을 두며, 다음 날 첫 확인이 그사이 온 항목을 받아 알린다 (REQ11)")
+    @DisplayName("사건 감지는 하루에 세 번 알리면 조회하지 않고 지점을 두며, 다음 날 00시대의 첫 확인이 그사이 온 항목을 받는다. 조용한 시간이라 알림 없이 아침 브리핑이 받는다 (REQ11, REQ12)")
     void eventWatchStopsAfterThreeNoticesAndResumesTomorrow() throws InterruptedException {
         announceThreeTimes();
         Instant checkpoint = state().checkpoint();
@@ -127,18 +138,20 @@ class ProactiveNoticeRulesTest extends EventWatchTestSupport {
         poller.checkAll();
         awaitIdle();
 
-        verify(feed, never()).listEvents(anyString(), anyString(), any());
+        verify(feed, never()).listEvents(anyString(), anyString(), any(), any());
         assertThat(state().lastResult()).isEqualTo(EventWatchResult.DAILY_LIMIT);
         assertThat(state().checkpoint()).isEqualTo(checkpoint);
         assertThat(eventNotices()).isEqualTo(3);
 
-        clock.set(BASE.plus(Duration.ofDays(1)));
+        clock.set(MIDNIGHT);
         stub().willAnswer(command -> answer(eventFinding("m4")));
         wakeOnce();
 
-        verify(feed).listEvents(eq(CONNECTOR), anyString(), any());
+        verify(feed).listEvents(eq(CONNECTOR), anyString(), any(), any());
         assertThat(stub().received().getLast().input()).contains("m4 · ");
-        assertThat(eventNotices()).isEqualTo(4);
+        assertThat(eventNotices()).isEqualTo(3);
+        assertThat(held()).isEqualTo(1);
+        assertThat(briefingInput(SEVEN)).contains(HELD, FINDING_TITLE);
     }
 
 
@@ -244,6 +257,30 @@ class ProactiveNoticeRulesTest extends EventWatchTestSupport {
 
 
     @Test
+    @DisplayName("조용한 시간에 플러그인 도구만 실패하고 모델이 새 소식이 없다고 답해도 확인하지 못한 출처가 다음 브리핑에 들어가고, 다음 깨우기를 막지 않는다 (REQ12)")
+    void toolFailureWithoutReportReachesBriefing() throws InterruptedException {
+        when(connector.readCatalog()).thenReturn(List.of(manifest("none"), new ConnectorManifest(
+            "sample-shopping", "예시 쇼핑", "", List.of(), "orders", "sample_shopping", 2,
+            List.of(new ConnectorTool("orders", "READ", "none", null, null)))));
+        ConnectorCatalogTimes.expire();
+        clock.set(NIGHT.plus(Duration.ofMinutes(15)));
+        streams(
+            new HermesRunEvent("tool.started", null, "mcp__sample_shopping__orders", null, null, null),
+            new HermesRunEvent("tool.completed", null, "mcp__sample_shopping__orders", null, 50L, true));
+        wake(user, agent, nothingNewOutput());
+        streams();
+
+        assertThat(roomResults()).isZero();
+        assertThat(held()).isEqualTo(1);
+        assertThat(briefingInput(SEVEN)).contains(HELD, "예시 쇼핑을 확인하지 못했어요");
+
+        clock.set(SEVEN.plus(Duration.ofHours(2)));
+        wake(user, agent, nothingNewOutput());
+        assertThat(checks.findFirstByUserIdAndAgentIdOrderByIdDesc(user.id(), agent.id()).orElseThrow().status()).isEqualTo(CheckStatus.SUCCEEDED);
+    }
+
+
+    @Test
     @DisplayName("브리핑이 실패하면 받았던 밤의 결과를 다음 날 브리핑이 다시 받고, 그 뒤로는 받지 않는다 (REQ12)")
     void failedBriefingDoesNotLoseHeldResults() throws InterruptedException {
         holdOneAtNight();
@@ -268,6 +305,20 @@ class ProactiveNoticeRulesTest extends EventWatchTestSupport {
         assertThat(briefingInput(SEVEN.plus(Duration.ofDays(1)))).doesNotContain(HELD);
         assertThat(eventNotices()).isZero();
         assertThat(roomResults()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("브리핑이 받지 않은 미뤄 둔 소식은 다음 살펴보기 입력에 이미 알린 것으로 실리지 않고, 받은 뒤에는 실린다 (REQ12)")
+    void heldResultIsNotReportedAsAnnounced() throws InterruptedException {
+        holdOneAtNight();
+        clock.set(SEVEN.plus(Duration.ofHours(-1)));
+        startManual(user, agent, nothingNewOutput());
+        assertThat(stub().received().getLast().input()).doesNotContain("m1 · " + FINDING_TITLE);
+
+        briefingInput(SEVEN);
+        startManual(user, agent, nothingNewOutput());
+        assertThat(stub().received().getLast().input()).contains("m1 · " + FINDING_TITLE);
     }
 
 
@@ -398,6 +449,15 @@ class ProactiveNoticeRulesTest extends EventWatchTestSupport {
         awaitIdle();
         starter.startQueued(at.plusSeconds(1));
         return runs.findById(run.id()).orElseThrow();
+    }
+
+
+    private void streams(HermesRunEvent... events) {
+        doAnswer(invocation -> {
+            Consumer<HermesRunEvent> onEvent = invocation.getArgument(3);
+            List.of(events).forEach(onEvent);
+            return null;
+        }).when(eventStream).open(any(), any(), any(), any(), any(), any(ToolDetailScope.class));
     }
 
 

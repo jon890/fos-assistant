@@ -189,7 +189,7 @@ class EventWatchNoticesTest extends EventWatchTestSupport {
 
 
     private void failing() {
-        when(feed.listEvents(anyString(), anyString(), any()))
+        when(feed.listEvents(anyString(), anyString(), any(), any()))
             .thenReturn(ConnectorEventListing.failure(ConnectorCallError.CREDENTIAL_REJECTED));
     }
 

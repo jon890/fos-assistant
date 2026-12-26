@@ -14,8 +14,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 매일 깨우기와 사건 감지가 끝낸 결과를 지금 알릴지, 아침 브리핑에 넘길지 정한다(docs/features/proactive/personal-knowledge/design.md 의 「하루 3번」,
- * 「조용한 시간」). 알림과 결과 메시지가 이 판정 하나를 함께 쓴다.
+ * 매일 깨우기와 사건 감지가 끝낸 결과를 지금 알릴지, 아침 브리핑에 넘길지 정한다(docs/features/proactive/personal-knowledge/design.md 의 「하루 3번(PR2)」,
+ * 「조용한 시간(PR2)」). 알림과 결과 메시지가 이 판정 하나를 함께 쓴다.
  */
 @Component
 @RequiredArgsConstructor

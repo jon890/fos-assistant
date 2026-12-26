@@ -235,7 +235,7 @@ public class ProactiveCheckService {
             launch(user, agent, kind, evaluation, beforeRun, rooms.findOrCreate(user));
             return;
         }
-        if (kind.trigger().speaksFirst() && checkConversations.talking(turns.conversationsOf(user.id()))) {
+        if (kind.trigger().speaksFirst() && !evaluation && checkConversations.talking(turns.conversationsOf(user.id()))) {
             // 사용자의 대화가 도는 동안에는 먼저 살펴보지 않는다. 매일 깨우기는 다음 tick 에, 사건 감지는 다음 확인에 다시 본다
             throw new ApiException(ErrorCode.CONVERSATION_BUSY, "a conversation of this user is running");
         }

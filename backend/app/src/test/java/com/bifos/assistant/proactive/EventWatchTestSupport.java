@@ -137,7 +137,7 @@ abstract class EventWatchTestSupport extends ProactiveTestSupport {
         List<ConnectorEventListing.Item> items = Arrays.stream(ids)
             .map(id -> new ConnectorEventListing.Item(id, null, List.of("INBOX")))
             .toList();
-        when(feed.listEvents(anyString(), anyString(), any())).thenReturn(ConnectorEventListing.success(items, false));
+        when(feed.listEvents(anyString(), anyString(), any(), any())).thenReturn(ConnectorEventListing.success(items, false));
     }
 
 

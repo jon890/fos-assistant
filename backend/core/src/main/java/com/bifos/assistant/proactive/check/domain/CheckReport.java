@@ -10,7 +10,7 @@ import java.util.List;
  *
  * @param announced 「새로 알릴 것」 으로 알린 발견 가운데 주제 키가 있는 것
  * @param acceptedProblemKeys 받아들인 문제 후보의 정규화한 문제 키
- * @param news 알리지 않고 아침 브리핑에 넘길 때 브리핑이 읽을 글. 이 칸이 없는 보고는 빈 값으로 읽는다
+ * @param news 알리지 않고 아침 브리핑에 넘긴 살펴보기만 채운다. 브리핑이 읽을 글이다. 이 칸이 없는 보고는 빈 값으로 읽는다
  */
 public record CheckReport(
     List<String> changed,
@@ -26,6 +26,12 @@ public record CheckReport(
         news = news == null ? CheckNews.EMPTY : news;
         announced = List.copyOf(announced);
         acceptedProblemKeys = List.copyOf(acceptedProblemKeys);
+    }
+
+
+    /** 브리핑이 읽을 글을 채운 보고다. */
+    public CheckReport withNews(CheckNews news) {
+        return new CheckReport(changed, done, evidence, needsApproval, next, announced, acceptedProblemKeys, news);
     }
 
 

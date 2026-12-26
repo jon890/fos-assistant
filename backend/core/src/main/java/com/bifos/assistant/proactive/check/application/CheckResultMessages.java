@@ -13,6 +13,7 @@ import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.application.dto.EventCheckEnded;
 import com.bifos.assistant.proactive.check.application.port.CheckReportApprovalSource;
+import com.bifos.assistant.proactive.check.domain.CheckNews;
 import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
 import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
 import com.bifos.assistant.usage.execution.application.dto.ToolOutcome;
@@ -20,6 +21,7 @@ import com.bifos.assistant.usage.execution.application.port.ConnectorToolNames;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -52,6 +54,7 @@ public class CheckResultMessages {
     private final AgentService agents;
     private final RoomNotices roomNotices;
     private final CheckAnnouncements announcements;
+    private final CheckReports reports;
     private final ApplicationEventPublisher events;
 
 
@@ -67,7 +70,11 @@ public class CheckResultMessages {
         Long rootId = run.rootExecutionId();
         CheckResultFacts facts = facts(run.event(), conversationId, rootId, material.get());
         Optional<RoomResult> result = result(run.check().agentId(), rootId, material.get(), facts);
-        if (result.isEmpty() || !announcements.claim(run.check(), run.evaluation())) {
+        if (result.isEmpty()) {
+            return;
+        }
+        if (!announcements.claim(run.check(), run.evaluation())) {
+            reports.recordNews(run.check(), news(material.get(), facts));
             return;
         }
         roomNotices.result(run.check().userId(), result.get());
@@ -75,6 +82,13 @@ public class CheckResultMessages {
             events.publishEvent(new EventCheckEnded(run.check().userId(), conversationId, run.event(),
                 ProactiveCheckResults.notifiable(material.get().newFindings(), run.event())));
         }
+    }
+
+
+    /** 아침 브리핑이 읽을 글이다. 결과 메시지가 보였을 발견, 질문, 확인하지 못한 출처와 같다. */
+    private static CheckNews news(CheckResultMaterial material, CheckResultFacts facts) {
+        List<String> titles = material.newFindings().stream().map(each -> each.finding().title()).filter(Objects::nonNull).toList();
+        return new CheckNews(titles, material.questions(), CheckResultLines.failureTexts(material, facts));
     }
 
 

@@ -16,7 +16,7 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** 알리지 않고 남겨 둔 살펴보기 결과를 아침 브리핑에 한 번만 넘긴다(docs/features/proactive/personal-knowledge/design.md 의 「조용한 시간」). */
+/** 알리지 않고 남겨 둔 살펴보기 결과를 아침 브리핑에 한 번만 넘긴다(docs/features/proactive/personal-knowledge/design.md 의 「조용한 시간(PR2)」). */
 @Component
 @RequiredArgsConstructor
 public class HeldChecks {

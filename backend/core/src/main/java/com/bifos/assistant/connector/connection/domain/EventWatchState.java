@@ -108,15 +108,15 @@ public record EventWatchState(
 
 
     /**
-     * 그 조회의 결과를 다 썼다. 지점을 옮기고 이미 본 식별자를 바꾼다.
+     * 그 조회의 결과를 썼다. 지점과 이미 본 식별자를 바꾼다.
      *
-     * @param queriedAt 조회를 시작한 시각. 새 지점이다
+     * @param nextCheckpoint 새 지점. 다 썼으면 조회를 시작한 시각이고, 남은 항목이 있으면 앞 지점 그대로다
      * @param nowSeen 겹침 구간 안에 남길 이미 본 식별자
      * @param woke 이번에 사건 실행을 열었으면 참. 그날의 실행 수를 하나 늘린다
      */
-    public EventWatchState consumed(Instant queriedAt, List<Seen> nowSeen, boolean woke, LocalDate today) {
+    public EventWatchState consumed(Instant nextCheckpoint, List<Seen> nowSeen, boolean woke, LocalDate today) {
         int todayRuns = runsOn(today) + (woke ? 1 : 0);
-        return new EventWatchState(micros(queriedAt), nowSeen, lastCheckedAt, lastResult, lastNewCount, failures,
+        return new EventWatchState(micros(nextCheckpoint), nowSeen, lastCheckedAt, lastResult, lastNewCount, failures,
             today, todayRuns, enabledAt, failureNotified);
     }
 

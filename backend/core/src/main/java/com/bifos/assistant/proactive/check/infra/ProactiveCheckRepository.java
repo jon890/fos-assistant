@@ -187,6 +187,12 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
     int recordReport(@Param("id") Long id, @Param("text") String text, @Param("keyId") Long keyId);
 
 
+    /** 이미 적은 보고를 바꿔 적는다. 그사이 지운 보고는 되살리지 않는다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ProactiveCheck c set c.reportText = :text, c.reportKeyId = :keyId where c.id = :id and c.reportText is not null")
+    int replaceReport(@Param("id") Long id, @Param("text") String text, @Param("keyId") Long keyId);
+
+
     /** 그 사용자에게 그 시각부터 먼저 알린 살펴보기 수. 하루에 알리는 횟수의 상한이 읽는다. */
     long countByUserIdAndAnnouncedAtGreaterThanEqual(Long userId, Instant since);
 
