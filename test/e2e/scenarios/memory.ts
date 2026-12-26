@@ -434,7 +434,7 @@ export const memoryScenario: Scenario = {
     }
 
     step(
-      "실제 색인 예산에서 빠진 항목도 서명 검색으로 찾고 읽으며 권한 철회 뒤에는 읽지 못한다",
+      "실제 색인 예산에서 빠진 신원 항목도 서명 검색으로 찾고 읽으며 다른 사람의 항목은 읽지 못한다",
     );
     const created: MemoryView[] = [];
     const issued = expectStatus(
@@ -449,17 +449,6 @@ export const memoryScenario: Scenario = {
       200,
       "제목 검색 MCP 토큰 발급",
     ).json<AgentToken>();
-    const settingsPath = "/admin/agents/dad/memory-collections";
-    const settings = expectStatus(
-      await call(context, settingsPath, { token: context.tokens.dad }),
-      200,
-      "기존 Memory 허용 읽기",
-    ).json<{
-      collections: { key: string; granted: boolean }[];
-    }>();
-    const previousGrants = settings.collections
-      .filter((item) => item.granted)
-      .map((item) => ({ collection: item.key }));
     let completed: Promise<void> | undefined;
     try {
       // 제목만으로도 조립 상한을 넘는 합성 자료를 만든다. 본문이 요약 상한(200자)보다 길어 주제 한 줄로만 든다.
@@ -481,18 +470,7 @@ export const memoryScenario: Scenario = {
           ).json<MemoryView>(),
         );
       }
-      // 기본 비서는 신원 밖의 영역을 늘 받아 관리자가 떼지 못한다. 뗄 수 있는 신원 영역에 검색할 항목을 두고 그 영역을 켰다가 끈다
-      expectStatus(
-        await call(context, settingsPath, {
-          method: "PUT",
-          token: context.tokens.dad,
-          body: {
-            collections: [...previousGrants, { collection: "identity" }],
-          },
-        }),
-        200,
-        "검색할 항목의 신원 영역 허용",
-      );
+      // 어느 에이전트든 요청한 사람의 신원 영역까지 읽는다(ADR-053)
       const target = expectStatus(
         await call(context, "/memory-documents", {
           method: "POST",
@@ -623,34 +601,49 @@ export const memoryScenario: Scenario = {
         !read.result.isError && read.result.content[0]?.text === target.content,
         "검색한 항목 본문을 읽지 못했다",
       );
-      expectStatus(
-        await call(context, settingsPath, {
-          method: "PUT",
-          token: context.tokens.dad,
-          body: { collections: [] },
+      const kidIdentity = expectStatus(
+        await call(context, "/memory-documents", {
+          method: "POST",
+          token: context.tokens.kid,
+          body: {
+            collection: "identity",
+            documentKey: "missing-search-marker",
+            title: "누락 검색 표식 다른 사람",
+            content: "다른 사람의 합성 본문",
+          },
         }),
         200,
-        "검색 뒤 Memory 허용 철회",
-      );
-      const denied = await mcp("memory_read", { id: target.id });
-      expect(
-        denied.result.isError &&
-          denied.result.content[0]?.text ===
-            "Memory 항목을 읽을 수 없습니다.\n다음 방법: memory_search 로 다른 항목을 찾는다",
-        "권한 철회 뒤에도 본문을 읽었다",
-      );
+        "다른 사람의 신원 항목 생성",
+      ).json<MemoryView>();
+      try {
+        const searched = await mcp("memory_search", {
+          query: "누락 검색 표식",
+        });
+        expect(
+          !searched.result.isError &&
+            !searched.result.content[0]!.text.includes(kidIdentity.title),
+          "검색에 다른 사람의 신원 항목이 나왔다",
+        );
+        const denied = await mcp("memory_read", { id: kidIdentity.id });
+        expect(
+          denied.result.isError &&
+            denied.result.content[0]?.text ===
+              "Memory 항목을 읽을 수 없습니다.\n다음 방법: memory_search 로 다른 항목을 찾는다",
+          "다른 사람의 신원 본문을 읽었다",
+        );
+      } finally {
+        expectStatus(
+          await call(context, `/memories/${kidIdentity.id}`, {
+            method: "DELETE",
+            token: context.tokens.kid,
+          }),
+          200,
+          "다른 사람의 신원 항목 정리",
+        );
+      }
     } finally {
       context.hermes.releaseHeldRun();
       if (completed !== undefined) await completed;
-      expectStatus(
-        await call(context, settingsPath, {
-          method: "PUT",
-          token: context.tokens.dad,
-          body: { collections: previousGrants },
-        }),
-        200,
-        "Memory 허용 원상 복구",
-      );
       for (const memory of created) {
         expectStatus(
           await call(context, `/memories/${memory.id}`, {

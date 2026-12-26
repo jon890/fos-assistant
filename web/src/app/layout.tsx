@@ -8,6 +8,7 @@ import { connection } from "next/server";
 import { appName } from "@/lib/app-name";
 import { readMe } from "@/lib/me";
 import { auth } from "@/auth";
+import { shownAvatarPack } from "@/avatars/avatar-choice";
 import { readAppearance } from "@/themes/appearance";
 import "./globals.css";
 
@@ -63,7 +64,10 @@ export default async function RootLayout({
     >
       <body className="flex h-dvh overflow-hidden bg-background backdrop-waves pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-foreground">
         <ThemeProvider>
-          <AppearanceProvider initial={appearance}>
+          <AppearanceProvider
+            initial={appearance}
+            initialAvatar={shownAvatarPack(me?.avatarPack)}
+          >
             <AppShell
               role={me?.role ?? null}
               displayName={me?.displayName}

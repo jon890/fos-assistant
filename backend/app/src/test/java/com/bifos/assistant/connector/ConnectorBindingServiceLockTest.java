@@ -142,8 +142,6 @@ class ConnectorBindingServiceLockTest {
         actions.deleteAll();
         bindings.deleteAll();
         connections.deleteAll();
-        // 에이전트 생성 사건이 만든 기본 Memory 허락이 실제 MySQL 스키마의 FK 로 에이전트 삭제를 막는다.
-        jdbc.update("DELETE FROM agent_memory_collection");
         agents.deleteAll();
         users.deleteAll();
     }

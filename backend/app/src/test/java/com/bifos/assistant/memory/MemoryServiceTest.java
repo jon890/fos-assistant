@@ -390,8 +390,8 @@ class MemoryServiceTest {
 
 
     @Test
-    @DisplayName("에이전트가 받지 않는 collection 의 항목은 주입과 색인에 없고 본문은 없는 항목과 같다")
-    void itemsOutsideTheAgentsCollectionsAreAbsentEverywhere() {
+    @DisplayName("그 실행이 받지 않는 collection 의 항목은 주입과 색인에 없고 본문은 없는 항목과 같다")
+    void itemsOutsideReceivedCollectionsAreAbsentEverywhere() {
         Memory core = memories.create(ADMIN, MemoryScope.USER, "기본", "기본 본문", false);
         Memory career = memories.create(
             ADMIN, MemoryScope.USER, "커리어", "커리어 본문", "career", MemoryRetrieval.SEARCH);
