@@ -40,10 +40,10 @@ class DelegationLineFinishOrderTest {
         when(execution.id()).thenReturn(20L);
         when(execution.subtaskId()).thenReturn(5L);
         when(execution.userId()).thenReturn(1L);
-        Subtasks subtasks = mock(Subtasks.class);
+        SubtaskAttempts attempts = mock(SubtaskAttempts.class);
         DelegationLines lines = mock(DelegationLines.class);
         when(lines.settledSubtaskDelegation(20L)).thenAnswer(invocation -> {
-            verify(subtasks).settleRunning(1L, 5L, null);
+            verify(attempts).settleRunning(1L, 5L, null);
             return Optional.of(new DelegationLine(20L, 10L, DelegationLineStatus.WAITING, AgentLabel.of(null), 20L));
         });
         Conversation conversation = mock(Conversation.class);
@@ -55,8 +55,8 @@ class DelegationLineFinishOrderTest {
 
         try (var context = new AnnotationConfigApplicationContext()) {
             context.registerBean(DelegationLineNotifier.class, () -> notifier);
-            context.registerBean(SubtaskScheduler.class, () -> new SubtaskScheduler(mock(DelegatedSubtaskRepository.class), subtasks,
-                null, null, null, null, null, null, executions, null, mock(TurnCancellation.class), null, null, mock(BrowserTurns.class),
+            context.registerBean(SubtaskScheduler.class, () -> new SubtaskScheduler(mock(DelegatedSubtaskRepository.class), null, null, attempts,
+                null, null, null, null, null, null, null, executions, null, mock(TurnCancellation.class), null, null, mock(BrowserTurns.class),
                 null, null, context));
             context.refresh();
             context.publishEvent(new DelegationFinished(2L, 20L));

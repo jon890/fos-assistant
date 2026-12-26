@@ -66,7 +66,7 @@ import com.bifos.assistant.skill.library.application.SkillService;
 import com.bifos.assistant.skill.library.application.dto.SkillList;
 import com.bifos.assistant.skill.library.application.dto.SkillListItem;
 import com.bifos.assistant.skill.library.application.dto.SkillSource;
-import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskOutcome;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
@@ -166,7 +166,7 @@ class TaskRunStarterTest {
     TaskRunStarter starter;
 
     @Autowired
-    DelegatedAsks asks;
+    DelegatedAskOpening askOpening;
 
     @Autowired
     DelegatedSubtaskRepository subtasks;
@@ -444,7 +444,7 @@ class TaskRunStarterTest {
                 .findFirst().orElseThrow();
             AskContent question = AskContent.of(List.of(new AskContent.Question(
                 "근무 지역", "어느 지역 공고를 볼까요?", "공고를 볼 지역이 없어요", false, List.of(), null)));
-            assertThat(asks.ask(running.userId(), running.id(), question)).isEqualTo(AskOutcome.OPENED);
+            assertThat(askOpening.ask(running.userId(), running.id(), question)).isEqualTo(AskOutcome.OPENED);
             return HermesRunResult.of("run-career-ask", "compressed-scheduled-skill", "completed", "질문의 중간 결과", "model", "provider", TokenUsage.empty());
         });
         TaskRun queued = queued(fixture, SCHEDULED, NOW);

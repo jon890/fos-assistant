@@ -5,7 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.github.weisj.jsvg.parser.LoaderContext;
 import com.github.weisj.jsvg.parser.SVGLoader;
+import com.github.weisj.jsvg.renderer.NullPlatformSupport;
+import com.github.weisj.jsvg.renderer.output.Output;
+import com.github.weisj.jsvg.view.ViewBox;
 import com.sun.net.httpserver.HttpServer;
+import java.awt.Color;
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -466,6 +471,7 @@ class SiteIconSvgTest {
     static Stream<Arguments> limits() {
         String coordinates = "<path d='M0 0H%sV2500H0z'/>";
         String numbers = "<path d='M0 0C" + "1 9 9 1 9 9 ".repeat(4_999) + "'/>";
+        String stroke = "<path d='M0 0h16' stroke='red' stroke-width='%s'/>";
         String document = svg(RED);
         return Stream.of(
             Arguments.of("뿌리까지 센 요소 500개", svg(RED.repeat(499)), svg(RED.repeat(500))),
@@ -478,6 +484,10 @@ class SiteIconSvgTest {
             Arguments.of("path 명령 10000개", svg("<path d='M0 0h9v9H0" + "h1h-1".repeat(4_998) + "'/>"),
                 svg("<path d='M0 0h9v9H0" + "h1h-1".repeat(4_998) + "z'/>")),
             Arguments.of("문서 전체의 숫자 30000개", svg(numbers), svg(numbers + "<g opacity='1'/>")),
+            Arguments.of("숫자 하나의 길이 32자", svg(RED + "<g opacity='0." + "5".repeat(30) + "'/>"), svg(RED + "<g opacity='0." + "5".repeat(31) + "'/>")),
+            Arguments.of("숫자 하나의 크기 1000000", svg(RED + "<defs><rect x='1000000'/></defs>"), svg(RED + "<defs><rect x='1000001'/></defs>")),
+            Arguments.of("이름 128자", svg(RED + "<g id='" + "a".repeat(128) + "'/>"), svg(RED + "<g id='" + "a".repeat(129) + "'/>")),
+            Arguments.of("네 배로 그리는 획의 굵기 1250", svg(stroke.formatted("1250")), svg(stroke.formatted("1251"))),
             Arguments.of("입력 128 KiB", document + " ".repeat(SiteIconPng.MAX_INPUT_BYTES - document.length()),
                 document + " ".repeat(SiteIconPng.MAX_INPUT_BYTES - document.length() + 1)));
     }
@@ -558,6 +568,82 @@ class SiteIconSvgTest {
     }
 
 
+    static Stream<Arguments> spacedValues() {
+        String box = "<rect width='9' height='9' fill='red' ";
+        String line = "<path d='M3 3h9v9' fill='none' stroke='red' stroke-width='4' ";
+        String gradient = "<linearGradient id='g' x2='8'%s><stop stop-color='red'/><stop stop-color='blue' offset='%s'/></linearGradient>"
+            + "<rect width='9' height='9' fill='url(#g)'/>";
+        return Stream.of(
+            Arguments.of("칠", "<rect width='9' height='9' fill='%s'/>", "red"),
+            Arguments.of("십육진수 색", "<rect width='9' height='9' fill='%s'/>", "#ff0000"),
+            Arguments.of("그러데이션을 가리키는 칠", gradient.formatted("", "1").replace("url(#g)", "%s"), "url(#g)"),
+            Arguments.of("불투명도", box + "opacity='%s'/>", ".5"),
+            Arguments.of("보임", box + "display='%s'/>" + "<circle r='3'/>", "none"),
+            Arguments.of("너비", "<rect height='9' fill='red' width='%s'/>", "9"),
+            Arguments.of("반지름", "<circle cx='8' cy='8' fill='red' r='%s'/>", "5"),
+            Arguments.of("획의 굵기", "<path d='M3 3h9' stroke='red' stroke-width='%s'/>", "4"),
+            Arguments.of("획의 끝", line + "stroke-linecap='%s'/>", "round"),
+            Arguments.of("획의 이음새", line + "stroke-linejoin='%s'/>", "round"),
+            Arguments.of("칠하는 규칙", "<path d='M1 1h9v9H1zM2 2h5v5H2z' fill='red' fill-rule='%s'/>", "evenodd"),
+            Arguments.of("다시 쓰기", "<defs><rect id='a' width='9' height='9' fill='red'/></defs><circle r='3'/><use href='%s'/>", "#a"),
+            Arguments.of("그러데이션의 자리", gradient.formatted("", "%s"), ".5"),
+            Arguments.of("그러데이션의 단위", gradient.formatted(" gradientUnits='%s'", "1"), "userSpaceOnUse"));
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("spacedValues")
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    @DisplayName("속성 값의 앞뒤에 전각 공백이 있으면 라이브러리는 다른 그림을 그리므로 넘기지 않고 버린다")
+    void rejectsWideSpaceReadDifferently(String name, String element, String value) {
+        String plain = svg(element.formatted(value));
+        assertThat(convert(plain)).isPresent();
+
+        for (String spaced : List.of("\u3000" + value, value + "\u3000")) {
+            String document = svg(element.formatted(spaced));
+            assertThat(drawnByLibrary(document)).as(spaced).isNotEqualTo(drawnByLibrary(plain));
+            rejectsBeforeLibrary(document);
+            assertThat(convert(document)).isEmpty();
+        }
+    }
+
+
+    static Stream<Arguments> spacedLists() {
+        return Stream.of(
+            Arguments.of("d", "M1 1h9v9H1z"), Arguments.of("points", "1 1 9 1 9 9"), Arguments.of("transform", "translate(1 0) scale(1,.5)"),
+            Arguments.of("fill", "rgb(1, 200, 3)"), Arguments.of("viewBox", "0 0 16 16"), Arguments.of("preserveAspectRatio", "xMidYMid meet"),
+            Arguments.of("enable-background", "new 0 0 16 16"));
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("spacedLists")
+    @DisplayName("여러 값을 이어 적는 속성은 전각 공백을 어디에 끼우거나 빈칸 대신 써도 라이브러리에 넘기지 않고 버린다")
+    void rejectsWideSpaceInLists(String name, String value) throws Exception {
+        String document = svg(RED + "<g " + name + "='%s'/>");
+        SiteIconSvg.checked(document.formatted(value).getBytes(StandardCharsets.UTF_8), new SiteIconSvg.Deadline(() -> 0, 1));
+
+        for (int at = 0; at <= value.length(); at++) {
+            rejectsBeforeLibrary(document.formatted(value.substring(0, at) + "\u3000" + value.substring(at)));
+            if (at < value.length() && value.charAt(at) == ' ') {
+                rejectsBeforeLibrary(document.formatted(value.substring(0, at) + "\u3000" + value.substring(at + 1)));
+            }
+        }
+    }
+
+
+    @Test
+    @DisplayName("style 선언의 이름 앞뒤와 값 앞에 있는 전각 공백은 라이브러리도 지우므로 없는 것과 똑같이 그린다")
+    void drawsWideSpaceAroundDeclarationName() {
+        String element = "<rect width='9' height='9' style='%s'/>";
+        String plain = svg(element.formatted("fill:red;opacity:.5"));
+        String spaced = svg(element.formatted("\u3000fill\u3000:\u3000red;\u3000opacity\u3000:\u3000.5"));
+
+        assertThat(drawnByLibrary(spaced)).isEqualTo(drawnByLibrary(plain));
+        assertThat(convert(spaced).orElseThrow()).isEqualTo(convert(plain).orElseThrow());
+    }
+
+
     @Test
     @DisplayName("전각 공백이나 BOM 을 어디에 끼워도 버리거나 끼우지 않은 것과 똑같이 그린다")
     void neverDrawsSpacesDifferently() {
@@ -631,7 +717,22 @@ class SiteIconSvgTest {
     }
 
 
-    private static String svg(String content) {
+    /** 우리 확인을 거치지 않고 라이브러리가 원문을 읽어 그린 픽셀이다. */
+    private static int[] drawnByLibrary(String svg) {
+        var document = new SVGLoader().load(new ByteArrayInputStream(svg.getBytes(StandardCharsets.UTF_8)), null, LoaderContext.createDefault());
+        var image = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            graphics.setColor(Color.BLACK);
+            document.renderWithPlatform(NullPlatformSupport.INSTANCE, Output.createForGraphics(graphics), new ViewBox(64, 64));
+        } finally {
+            graphics.dispose();
+        }
+        return image.getRGB(0, 0, 64, 64, null, 0, 64);
+    }
+
+
+    static String svg(String content) {
         return "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' viewBox='0 0 16 16'>" + content + "</svg>";
     }
 

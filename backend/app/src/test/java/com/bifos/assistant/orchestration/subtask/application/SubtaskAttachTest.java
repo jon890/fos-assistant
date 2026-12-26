@@ -26,7 +26,7 @@ class SubtaskAttachTest {
     private static final AtomicLong NEXT_ID = new AtomicLong(97_400_000L);
 
     @Autowired
-    Subtasks store;
+    SubtaskAttempts attempts;
 
     @Autowired
     DelegatedSubtaskRepository subtasks;
@@ -57,7 +57,7 @@ class SubtaskAttachTest {
         Long late = execution();
 
         Instant firstAttempt = row.updatedAt();
-        assertThat(store.attach(userId, row.id(), late, firstAttempt)).as("다시 줄 선 줄").isFalse();
+        assertThat(attempts.attach(userId, row.id(), late, firstAttempt)).as("다시 줄 선 줄").isFalse();
         assertThat(subtaskExecutions.findSubtaskId(late)).isNull();
         assertThat(subtasks.findById(row.id()).orElseThrow().currentExecutionId()).isNull();
 
@@ -65,16 +65,16 @@ class SubtaskAttachTest {
         Instant secondAttempt = firstAttempt.plusSeconds(60);
         jdbc.update("update delegated_subtask set status = 'RUNNING', updated_at = ? where id = ?",
             Timestamp.from(secondAttempt), row.id());
-        assertThat(store.attach(userId, row.id(), late, firstAttempt)).as("앞 시도의 늦은 실행").isFalse();
+        assertThat(attempts.attach(userId, row.id(), late, firstAttempt)).as("앞 시도의 늦은 실행").isFalse();
         assertThat(subtaskExecutions.findSubtaskId(late)).isNull();
 
         // 앞 시도가 실행 줄을 만들지 못하고 끝나도 새 시도를 실패로 바꾸거나 다시 줄 세우지 않는다.
-        store.endBeforeRun(userId, row.id(), SubtaskStatus.FAILED, firstAttempt);
-        store.requeue(userId, row.id(), firstAttempt);
+        attempts.endBeforeRun(userId, row.id(), SubtaskStatus.FAILED, firstAttempt);
+        attempts.requeue(userId, row.id(), firstAttempt);
         assertThat(subtasks.findById(row.id()).orElseThrow().status()).as("앞 시도가 끝난 뒤").isEqualTo(SubtaskStatus.RUNNING);
 
         Long current = execution();
-        assertThat(store.attach(userId, row.id(), current, secondAttempt)).as("지금 시도의 실행").isTrue();
+        assertThat(attempts.attach(userId, row.id(), current, secondAttempt)).as("지금 시도의 실행").isTrue();
         assertThat(subtaskExecutions.findSubtaskId(current)).isEqualTo(row.id());
         assertThat(subtasks.findById(row.id()).orElseThrow().currentExecutionId()).isEqualTo(current);
     }

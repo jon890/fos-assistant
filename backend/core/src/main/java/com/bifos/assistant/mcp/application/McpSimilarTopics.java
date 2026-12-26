@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.MemorySaveStatus;
 import com.bifos.assistant.memory.application.MemoryTopicSimilarity;
@@ -14,7 +15,6 @@ import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWri
 import com.bifos.assistant.usage.execution.application.ExecutionMemoryRefs;
 import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -47,12 +47,12 @@ public class McpSimilarTopics {
     /**
      * 새 문서를 만들기 전에 부른다. 비슷한 문서가 새로 걸렸으면 돌려보낼 도구 결과를 내고, 아니면 비어 있다. 비밀값이 든 글은 저장 쪽이 거절하므로 보지 않는다.
      */
-    public Optional<Map<String, Object>> refuse(
+    public Optional<McpToolResult> refuse(
         McpCaller caller, MemoryAccess access, String documentKey, String title, String summary, String content) {
         if (MemorySecrets.present(title, content, summary)) {
             return Optional.empty();
         }
-        Optional<Map<String, Object>> field = refuseProfileField(caller, title, summary, content);
+        Optional<McpToolResult> field = refuseProfileField(caller, title, summary, content);
         if (field.isPresent()) {
             return field;
         }
@@ -68,7 +68,7 @@ public class McpSimilarTopics {
         fresh.forEach(topic -> contextSources.appendOnce(originId,
             new ContextSourceRef(ExecutionMemoryRefs.SIMILAR_SOURCE, "memory:" + topic.id(), "TITLE_ONLY", "UNKNOWN")));
         log.info("memory similar found userId={} executionId={} count={}", caller.user().id(), originId, fresh.size());
-        return Optional.of(McpToolService.saveResult(MemorySaveStatus.SIMILAR_FOUND, McpToolService.success(textOf(fresh))));
+        return Optional.of(new McpToolResult(textOf(fresh), false).after(MemorySaveStatus.SIMILAR_FOUND.line()));
     }
 
 
@@ -76,7 +76,7 @@ public class McpSimilarTopics {
      * 새 글이나 고친 글이 사용자 프로필 칸과 비슷하면 저장하지 않고 돌려보낼 결과를 낸다. 프로필이 꺼진 사용자는 보지 않는다. 같은 답에서 이미 돌려보낸 칸은
      * 다시 걸리지 않는다(docs/features/memory/user-profile/design.md 의 「기억 저장 기준의 변경(PR1)」).
      */
-    public Optional<Map<String, Object>> refuseProfileField(McpCaller caller, String title, String summary, String content) {
+    public Optional<McpToolResult> refuseProfileField(McpCaller caller, String title, String summary, String content) {
         if (MemorySecrets.present(title, content, summary) || !userProfiles.active(caller.user().id())) {
             return Optional.empty();
         }
@@ -96,8 +96,8 @@ public class McpSimilarTopics {
         String labels = fresh.stream()
             .map(key -> UserProfileField.ofKey(key).map(UserProfileField::label).orElse(key))
             .collect(Collectors.joining(", "));
-        return Optional.of(McpToolService.saveResult(MemorySaveStatus.PROFILE_FIELD, McpToolService.success("이 내용은 프로필 칸(" + labels + ")이다. 저장하지 않았다. "
-            + "user_profile_update 로 쓴다. 칸이 아니면(가족의 생일, 보고 싶은 회사, 옛 회사 경력) 같은 호출을 다시 부른다.")));
+        return Optional.of(new McpToolResult("이 내용은 프로필 칸(" + labels + ")이다. 저장하지 않았다. "
+            + "user_profile_update 로 쓴다. 칸이 아니면(가족의 생일, 보고 싶은 회사, 옛 회사 경력) 같은 호출을 다시 부른다.", false).after(MemorySaveStatus.PROFILE_FIELD.line()));
     }
 
 

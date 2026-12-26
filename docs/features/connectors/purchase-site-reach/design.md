@@ -130,7 +130,7 @@ flowchart TD
 ```
 
 - `stage` 는 `LOGIN`, `ITEM`, `ORDER_SHEET`, `PAY_CARD`, `PAID` 이고 적은 순서가 곧 앞뒤다. 지금보다 뒤 단계일 때만 단계와 시각을 함께 바꾼다.
-- 쓰는 법은 [`SiteNotices`](../../../../backend/core/src/main/java/com/bifos/assistant/user/application/SiteNotices.java)와 같다. 부르는 쪽 트랜잭션에서 사용자 줄을 잠그고 다시 읽은 뒤 고친다. `AppUser` 의 넣기와 고치기에서는 뺀다.
+- 쓰는 법은 [`SiteNotices`](../../../../backend/user/src/main/java/com/bifos/assistant/user/application/SiteNotices.java)와 같다. 부르는 쪽 트랜잭션에서 사용자 줄을 잠그고 다시 읽은 뒤 고친다. `AppUser` 의 넣기와 고치기에서는 뺀다.
 - 사용자마다 사이트 몇십 개뿐이고 사용자와 수명이 같아 [테이블을 늘리지 않는다](../../../../backend/docs/data-schema.md#테이블을-추가하는-기준). 사용자 정리가 줄과 함께 지운다.
 - `site_notices` 에 섞지 않는다. 그 칸은 안내를 보인 사이트의 목록이고, 이 칸은 구매가 어디까지 갔는지를 담는다. 상품과 금액이 없어 암호화하지 않는다. 그룹의 단계를 읽을 때마다 다른 사용자의 키를 여는 구조를 만들지 않으려는 것이다. 운영 조회 계정에서 가리지 않는다.
 

@@ -23,6 +23,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
+import com.bifos.assistant.orchestration.delegation.application.DelegationRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRuns;
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
@@ -113,6 +114,8 @@ class AgentDelegationServiceRaceTest {
     @SuppressWarnings("unchecked")
     private AgentDelegationService service(BackgroundTasks backgroundTasks) {
         AgentService agents = mock(AgentService.class);
+        TurnCancellation turns = mock(TurnCancellation.class);
+        DelegationRuns runs = new DelegationRuns(turns, TestAgentRuntimes.hermes(mock(HermesRunsClient.class)), agents);
         return new AgentDelegationService(
             agents,
             executions,
@@ -135,7 +138,8 @@ class AgentDelegationServiceRaceTest {
             Clock.systemUTC(),
             backgroundTasks,
             mock(SubtaskExecutionRepository.class), mock(UserExecutionLimiter.class),
-            new DelegationRuns(children, mock(TurnCancellation.class), TestAgentRuntimes.hermes(mock(HermesRunsClient.class)), events, checkGuard, agents),
+            runs,
+            new DelegationRunner(children, turns, events, checkGuard, runs),
             mock(ObjectProvider.class));
     }
 

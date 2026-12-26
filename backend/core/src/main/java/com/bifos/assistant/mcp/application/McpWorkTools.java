@@ -7,6 +7,7 @@ import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.plan.application.McpPlanTools;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
@@ -101,6 +102,7 @@ public class McpWorkTools {
     private final LiveProperties<DelegationProperties> properties;
     private final Clock clock;
     private final DelegatedAsks asks;
+    private final WorkMembership membership;
     private final SubtaskWaits waits;
     private final PurchaseReachNotices reachNotices;
 
@@ -200,8 +202,8 @@ public class McpWorkTools {
 
     private String askNote(McpCaller caller, Long executionId, AskState state) {
         return switch (state) {
-            case OPEN -> asks.inWork(caller.executionId()) ? ASK_OPEN_IN_SUBTASK
-                : asks.inPromotedWork(executionId) ? SCHEDULED_ASK_NOTE : ASK_OPEN_IN_ANSWER;
+            case OPEN -> membership.inWork(caller.executionId()) ? ASK_OPEN_IN_SUBTASK
+                : membership.inPromotedWork(executionId) ? SCHEDULED_ASK_NOTE : ASK_OPEN_IN_ANSWER;
             case ANSWERED -> ASK_ANSWERED;
             case CLOSED -> ASK_CLOSED;
         };

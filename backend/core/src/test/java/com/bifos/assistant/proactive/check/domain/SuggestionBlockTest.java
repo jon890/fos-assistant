@@ -251,8 +251,8 @@ class SuggestionBlockTest {
 
         assertThat(read.cards()).extracting(SuggestionBlock.Card::title).containsExactly("부탁", "날짜", "달");
         assertThat(read.dropped()).containsOnly(Map.entry("BASIS", 3));
-        assertThat(SuggestionBlock.askNumber(read.cards().getFirst().basis())).contains("a3");
-        assertThat(SuggestionBlock.askNumber(read.cards().get(1).basis())).isEmpty();
+        assertThat(SuggestionBasis.askNumber(read.cards().getFirst().basis())).contains("a3");
+        assertThat(SuggestionBasis.askNumber(read.cards().get(1).basis())).isEmpty();
     }
 
 

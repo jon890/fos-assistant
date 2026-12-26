@@ -37,7 +37,7 @@ class SettingDefaultRulesTest {
     @DisplayName("운영 소스의 설정 기본값은 아직 옮기지 않은 타입에만 정한 수 이하로 남아 있다")
     void productionKeepsDefaultsInApplicationYml() throws Exception {
         var sources = new ArrayList<Path>();
-        for (String root : List.of("shared/src/main/java", "crypto/src/main/java", "core/src/main/java", "admin/src/main/java",
+        for (String root : List.of("shared/src/main/java", "crypto/src/main/java", "user/src/main/java", "core/src/main/java", "admin/src/main/java",
             "app/src/main/java")) {
             try (var files = Files.walk(Path.of(root))) {
                 files.filter(file -> file.toString().endsWith(".java")).forEach(sources::add);

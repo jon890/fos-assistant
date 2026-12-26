@@ -8,12 +8,11 @@ import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
+import com.bifos.assistant.proactive.check.application.dto.CheckNow;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,8 +52,6 @@ class WakeMemoryRead {
     static final String NOT_PLACED = " · 본문은 싣지 못함";
     static final String NONE = "지난 살펴보기 뒤에 바뀐 기억이 없다.";
 
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ISO_LOCAL_DATE.withZone(ZoneOffset.UTC);
-
     private final MemoryService memories;
     private final ContextAssembler contextAssembler;
 
@@ -65,15 +62,15 @@ class WakeMemoryRead {
      *
      * @param since 이 시각 뒤에 바뀐 항목을 싣는다. 마지막으로 성공한 살펴보기의 시작 시각이다. null 이면 {@code now} 에서 {@link #FIRST_WINDOW} 앞이다
      */
-    String section(CurrentUser owner, Long agentId, Instant since, Instant now) {
-        List<Memory> changed = changed(owner, agentId, since == null ? now.minus(FIRST_WINDOW) : since);
+    String section(CurrentUser owner, Long agentId, Instant since, CheckNow now) {
+        List<Memory> changed = changed(owner, agentId, since == null ? now.instant().minus(FIRST_WINDOW) : since);
         if (changed.isEmpty()) {
             return HEADER + "\n" + NONE;
         }
         Set<String> placed = placedAlways(owner, agentId, changed);
         String lines = changed.stream()
             .map(memory -> "- [" + memory.id() + "] " + oneLine(memory.title())
-                + " · 바뀜 " + DATE.format(changedAt(memory)) + bodyMark(memory, placed))
+                + " · 바뀜 " + now.dateOf(changedAt(memory)) + bodyMark(memory, placed))
             .collect(Collectors.joining("\n"));
         return HEADER + "\n" + GUIDE + "\n" + ExternalData.wrap(lines);
     }
