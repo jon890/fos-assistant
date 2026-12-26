@@ -67,6 +67,10 @@ public interface TaskRunRepository extends JpaRepository<TaskRun, Long> {
     boolean existsByTaskIdAndScheduledFor(Long taskId, Instant scheduledFor);
 
 
+    /** 그 작업에 그 상태들의 발화가 있는가. 「지금 실행」 이 기다리거나 도는 회차 위에 새 회차를 만들지 않게 본다. */
+    boolean existsByTaskIdAndStatusIn(Long taskId, Collection<TaskRunStatus> statuses);
+
+
     /**
      * 그 사용자가 {@code after} 뒤에 만든 발화 가운데 그 상태가 아닌 것의 수다. 하루 발화 수를 셀 때 {@code SKIPPED} 를
      * 넘긴다.

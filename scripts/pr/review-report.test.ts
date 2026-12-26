@@ -8,6 +8,7 @@ import {
   plain,
   steps,
 } from "./review-markdown.ts";
+import { classify } from "./pr-size.mjs";
 import { parseDiff } from "./review-range.ts";
 import {
   RESULT_SCHEMA,
@@ -15,6 +16,7 @@ import {
   mergeResults,
   parseResult,
   readMark,
+  sizeSection,
   type Finding,
   type Result,
   type Thread,
@@ -66,6 +68,7 @@ const review = (result: Partial<Result>, threads: Thread[] = []) =>
     scope: "PR 전체",
     model: "모델",
     requested: "claude-sonnet-5-6",
+    size: "",
   });
 
 test("막는 지적은 줄 댓글로 달고 P3 은 머지를 막지 않게 본문에만 적는다", () => {
@@ -652,4 +655,54 @@ test("지운 파일의 위치는 그 커밋에 없으므로 링크하지 않는�
     requested: "",
   });
   assert.match(body, /\| <code>gone\.ts<\/code> \|/);
+});
+
+test("크기가 D 면 넘은 기준과 먼저 머지할 PR, 나눌 경계 후보를 보이고 그 밖에는 한 줄만 쓴다", () => {
+  const verdict = (production: number) => {
+    const size = { production, total: production, files: 2 };
+    return {
+      ...classify(size),
+      size,
+      merge_first: [7],
+      split_candidates: [{ kind: "area", name: "web", files: ["a"], size }],
+    } as unknown as Parameters<typeof sizeSection>[0];
+  };
+  assert.equal(
+    sizeSection(verdict(10)),
+    "PR 크기: A (운영 코드 10줄, 전체 10줄, 파일 2개)",
+  );
+  assert.equal(
+    sizeSection(verdict(1601)),
+    [
+      "PR 크기: D (운영 코드 1601줄, 전체 1601줄, 파일 2개). 넘은 기준: 운영 코드 1601줄(기준 1600줄)",
+      "먼저 머지할 PR: #7",
+      "<details>\n<summary>나눌 경계 후보</summary>\n\n- web (운영 코드 1601줄, 전체 1601줄, 파일 2개)\n\n</details>",
+    ].join("\n\n"),
+  );
+});
+
+test("경계 후보가 많으면 폴더를 먼저 보이고 나머지는 개수와 보는 명령을 적는다", () => {
+  const size = { production: 1601, total: 1601, files: 2 };
+  const candidate = (kind: string, name: string) => ({
+    kind,
+    name,
+    files: ["a"],
+    size,
+  });
+  const section = sizeSection({
+    ...classify(size),
+    size,
+    merge_first: [],
+    split_candidates: [
+      ...Array.from({ length: 9 }, (_, n) => candidate("phase", `phase-${n}`)),
+      candidate("area", "web"),
+    ],
+  } as unknown as Parameters<typeof sizeSection>[0]);
+  const lines = section.split("\n").filter((line) => line.startsWith("- "));
+  assert.equal(lines.length, 9);
+  assert.match(lines[0], /^- web /);
+  assert.match(
+    lines[8],
+    /^- 그 밖의 후보 2개는 `node scripts\/pr\/pr-size\.mjs /,
+  );
 });

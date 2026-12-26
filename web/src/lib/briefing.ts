@@ -40,6 +40,11 @@ export function fetchBriefing(): Promise<Response> {
   return fetch("/api/briefing", { cache: "no-store" });
 }
 
+/** 예정 시각을 기다리지 않고 한 번 돌린다. */
+export function runBriefingNow(): Promise<Response> {
+  return fetch("/api/briefing/runs", { method: "POST" });
+}
+
 export function saveBriefing(
   input: Pick<BriefingSetting, "enabled" | "time">,
 ): Promise<Response> {

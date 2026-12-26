@@ -26,6 +26,7 @@ import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.BriefingWebReads;
+import com.bifos.assistant.task.application.TaskFiring;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.infra.BriefingItems;
 import com.bifos.assistant.task.presentation.BriefingController;
@@ -75,6 +76,9 @@ class BriefingWebServiceTest extends EventWatchTestSupport {
     BriefingWebReads webSettings;
 
     @Autowired
+    TaskFiring firing;
+
+    @Autowired
     SavedLogins savedLogins;
 
     @Autowired
@@ -101,7 +105,7 @@ class BriefingWebServiceTest extends EventWatchTestSupport {
         task = briefings.ensure(user.id()).orElseThrow();
         currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenReturn(user);
-        mvc = MockMvcBuilders.standaloneSetup(new BriefingController(currentUser, briefings, webSettings))
+        mvc = MockMvcBuilders.standaloneSetup(new BriefingController(currentUser, briefings, webSettings, firing))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(matchesContract("proactive"))
             .build();
@@ -222,7 +226,7 @@ class BriefingWebServiceTest extends EventWatchTestSupport {
         ConnectorSiteOwners owners = mock(ConnectorSiteOwners.class);
         when(owners.owner(user, CALENDAR)).thenReturn(Optional.of(new SiteOwner("event-notes", "메모", true, "/connectors/event-notes")));
         mvc = MockMvcBuilders
-            .standaloneSetup(new BriefingController(currentUser, briefings, new BriefingWebReads(taskRows, items, checkRows, webLimits, transactions, savedLogins, owners, clock)))
+            .standaloneSetup(new BriefingController(currentUser, briefings, new BriefingWebReads(taskRows, items, checkRows, webLimits, transactions, savedLogins, owners, clock), firing))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(matchesContract("proactive"))
             .build();
