@@ -2878,6 +2878,29 @@ test(
           `<form ${pay}>${password}<label>이름<input></label></form>`,
           [true],
         ],
+        // 비밀번호 칸마다 이름 없는 보기 아이콘이 붙은 가입 양식이다. 아이콘이 한데 모이면 키패드일 수 있어 잠근다
+        ...["button type='button'", "a href='#'"].flatMap((tag) => {
+          const icon = `<${tag} style="display:inline-block;width:20px;height:20px"></${tag.split(" ")[0]}>`;
+          const field = (label: string, icons: string) =>
+            `<div><label>${label}<input type="password" autocomplete="new-password"></label>${icons}</div>`;
+          return [
+            [
+              `칸마다 보기 아이콘이 있는 양식 ${tag}`,
+              `<form>${field("비밀번호", icon)}${field("비밀번호 확인", icon)}<label>이름<input></label>${buttons}</form>`,
+              "open",
+            ],
+            [
+              `이름 없는 단추가 한 칸에 모인 양식 ${tag}`,
+              `<form>${field("비밀번호", icon.repeat(3))}${buttons}</form>`,
+              null,
+            ],
+            [
+              `이름 없는 단추가 칸 밖에 하나씩 나뉜 양식 ${tag}`,
+              `<form>${field("비밀번호", "")}<div>${`<span>${icon}</span>`.repeat(3)}</div>${buttons}</form>`,
+              null,
+            ],
+          ] as const;
+        }),
         [
           "양식 안의 숫자 키패드",
           `<form>${password}<div>${[1, 2, 3].map((n) => `<button type="button">${n}</button>`).join("")}</div>${buttons}</form>`,

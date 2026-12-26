@@ -16,6 +16,35 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
 
   // 로그인 양식이 있어도 그 옆의 본문은 그대로 쓴다. form 속성으로 연결된 바깥 단추도 같은 양식으로 본다.
   const protectedGroups = new Set();
+  const linkedKeys = "a,area,[role=link],[onclick],[tabindex]";
+  // 비밀번호 칸 하나에 혼자 붙은 단추인가. 칸마다 있는 보기 아이콘이다. 여럿이 모인 이름 없는 단추는 키패드일 수 있어 여기에 들지 않는다
+  const besideField = (key) => {
+    for (
+      let wrap = dom.parent(key);
+      wrap && !dom.matches(wrap, "form,fieldset,[role=form],body");
+      wrap = dom.parent(wrap)
+    ) {
+      const fields = Array.from(dom.all(wrap, "input")).filter(visible);
+      if (!fields.length) continue;
+      const keys = Array.from(
+        dom.all(wrap, `${keySelector},${linkedKeys}`),
+      ).filter((each) => !dom.matches(each, "input") && visible(each));
+      return (
+        fields.length === 1 &&
+        (fields[0].type === "password" || parts.wasPassword(fields[0])) &&
+        keys.every((each) => each === key || dom.contains(key, each))
+      );
+    }
+    return false;
+  };
+  // 숫자 단추가 있거나 이름 없는 단추가 둘 이상이면 키패드로 본다
+  const keypadKeys = (keys) => {
+    const names = keys.map((key) => labelOf(key, "button"));
+    return (
+      names.some((name) => /^[0-9]$/.test(name)) ||
+      keys.filter((key, at) => !names[at] && !besideField(key)).length > 1
+    );
+  };
   // 비밀 칸이나 양식 옆에 별도로 뜬 키패드는 숫자와 확인 단추를 한 묶음으로 잠근다.
   const protectKeypad = (area) => {
     if (!area || dom.matches(area, "main,nav,article,aside,[role=navigation]"))
@@ -25,14 +54,7 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
       : Array.from(dom.all(area, keySelector)).filter(
           (key) => !dom.closest(key, "nav,[role=navigation]") && visible(key),
         );
-    // 이름 없는 단추 하나만으로는 키패드로 보지 않는다.
-    const names = keys.map((key) => labelOf(key, "button"));
-    if (
-      names.some((name) => /^[0-9]$/.test(name)) ||
-      names.filter((name) => !name).length > 1
-    ) {
-      for (const key of keys) protectedGroups.add(key);
-    }
+    if (keypadKeys(keys)) for (const key of keys) protectedGroups.add(key);
   };
   // 비밀 칸이 모두 보통 비밀번호 칸인 양식만 참이다. 뜻이 분명하지 않은 칸이 하나라도 있으면 돈이나 본인 확인으로 이어질 수 있어 열지 않는다
   const passwordOnly = new Map();
@@ -98,22 +120,15 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     );
   };
   // 링크나 누르기를 받는 다른 요소로 만든 키패드가 양식 안에 있는가. 단추로 만든 것은 protectKeypad 가 잠근다
-  const linkedKeypad = (form) => {
-    const names = Array.from(
-      dom.all(form, "a,area,[role=link],[onclick],[tabindex]"),
-    )
-      .filter(
+  const linkedKeypad = (form) =>
+    keypadKeys(
+      Array.from(dom.all(form, linkedKeys)).filter(
         (key) =>
           !dom.matches(key, "input,select,textarea") &&
           !dom.closest(key, "nav,[role=navigation]") &&
           visible(key),
-      )
-      .map((key) => labelOf(key, "button"));
-    return (
-      names.some((name) => /^[0-9]$/.test(name)) ||
-      names.filter((name) => !name).length > 1
+      ),
     );
-  };
   let hasSecret = false;
   for (const field of document.querySelectorAll("input,select,textarea")) {
     const kind = kindOf(field);
