@@ -1,5 +1,7 @@
 package com.bifos.assistant.orchestration.work.application;
 
+import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
+import com.bifos.assistant.chat.modelchoice.application.dto.PickedTier;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
@@ -61,6 +63,7 @@ public class WorkPlanDrafts {
     private final WorkPlans plans;
     private final SentTextAttachments sentTexts;
     private final UnattendedOrigins origins;
+    private final DelegatedModelTiers delegatedTiers;
 
 
     /**
@@ -97,6 +100,16 @@ public class WorkPlanDrafts {
         List<NewSubtask> news;
         try {
             news = subtasksOf(user, origin, ordered);
+            // 고치는 계획은 이 turn 이 아니라 그 계획을 만든 실행의 범주로 돈다
+            Long from = draft.workId() == null ? origin.id() : planOrigin(user, origin, draft.workId()).orElse(origin.id());
+            for (int index = 0; index < news.size(); index++) {
+                Agent agent = agents.requireById(news.get(index).agentId());
+                PickedTier picked = delegatedTiers.pick(user, origin.conversationId(), from, agent, ordered.get(index).modelTier());
+                if (!picked.accepted()) {
+                    return WorkCreated.refused(Refusal.MODEL_TIER_UNAVAILABLE, picked.problem());
+                }
+                news.set(index, news.get(index).onTier(picked.tier()));
+            }
         } catch (ApiException ex) {
             return refusedAgent(ex);
         }
@@ -190,6 +203,7 @@ public class WorkPlanDrafts {
             for (int seq = 0; seq < keep; seq++) {
                 DelegatedSubtask row = subtasks.findById(ids.get(seq)).orElseThrow();
                 row.narrowPurchase(Objects.equals(rows.get(seq).agentId(), news.get(seq).agentId()) ? news.get(seq).purchaseScope() : null);
+                row.onTier(news.get(seq).modelTier());
                 row.rewrite(news.get(seq).name(), news.get(seq).task(), workTitle, json, news.get(seq).after().stream().map(ids::get).toList(),
                     createKey + ":" + seq);
                 texts.seal(row);
@@ -207,7 +221,7 @@ public class WorkPlanDrafts {
         for (NewSubtask step : news.subList(keep, news.size())) {
             List<Integer> after = step.after().stream().filter(index -> index >= keep).map(index -> index - keep).toList();
             List<Long> afterExisting = step.after().stream().filter(index -> index < keep).map(kept::get).toList();
-            extra.add(new NewSubtask(step.name(), step.agentId(), step.task(), after, afterExisting));
+            extra.add(new NewSubtask(step.name(), step.agentId(), step.task(), after, afterExisting).onTier(step.modelTier()));
         }
         int firstSeq = subtasks.findById(kept.getLast()).map(DelegatedSubtask::seq).orElse(keep - 1) + 1;
         return creation.insertRows(first.workId(), firstSeq, user.id(), first.conversationId(), first.originExecutionId(), first.questionMessageId(),
@@ -226,9 +240,18 @@ public class WorkPlanDrafts {
         for (PlanStep step : ordered) {
             String code = WorkStepOrder.blank(step.agentCode()) ? agents.requireById(origin.agentId()).code() : step.agentCode();
             Agent agent = resolved.computeIfAbsent(code, it -> children.startableAgent(user, it));
-            news.add(new NewSubtask(step.name().strip(), agent.id(), step.task(), step.afterKeys().stream().map(position::get).toList(), List.of(), step.purchaseScope()));
+            news.add(new NewSubtask(step.name().strip(), agent.id(), step.task(), step.afterKeys().stream().map(position::get).toList(), List.of(),
+                step.purchaseScope(), null));
         }
         return news;
+    }
+
+
+    /** 고칠 계획을 만든 실행이다. 요청자의 그 대화의 일이 아니면 비었고, 그 거절은 잠금 안에서 한다. */
+    private Optional<Long> planOrigin(CurrentUser user, AgentExecution origin, Long workId) {
+        return subtasks.findByWorkIdOrderBySeqAsc(workId).stream().findFirst()
+            .filter(row -> Objects.equals(row.userId(), user.id()) && Objects.equals(row.conversationId(), origin.conversationId()))
+            .map(DelegatedSubtask::categoryExecutionId);
     }
 
 
