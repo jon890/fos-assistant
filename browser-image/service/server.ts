@@ -89,11 +89,7 @@ export class RejectLog {
 }
 
 /** 파일을 받게 할 수 있는 조작이다. 받은 파일이 이 조작 뒤의 것인지 가릴 때 쓴다. */
-const OPENS_FILE = new Set<Operation>([
-  "screen.navigate",
-  "screen.act",
-  "screen.entry",
-]);
+const OPENS_FILE = new Set<Operation>(["screen.navigate", "screen.act"]);
 
 export interface ServiceOptions {
   key: Buffer | null;
@@ -389,18 +385,10 @@ export function createService(options: ServiceOptions): Server {
         code: outcome.code,
         kind: outcome.kind,
         // 조작은 실제로 한 단계 수만 남긴다. 대상과 넣은 글은 남기지 않는다
-        // 여는 항목 누르기는 눌렀으면 한 단계다
-        ...((operation === "screen.act" || operation === "screen.entry") &&
-        outcome.status === 200
+        ...(operation === "screen.act" && outcome.status === 200
           ? {
               steps:
-                operation === "screen.entry"
-                  ? Number(
-                      (outcome.body.result as { clicked?: unknown }).clicked ===
-                        true,
-                    )
-                  : Number((outcome.body.result as { done?: unknown }).done) ||
-                    0,
+                Number((outcome.body.result as { done?: unknown }).done) || 0,
             }
           : {}),
       });

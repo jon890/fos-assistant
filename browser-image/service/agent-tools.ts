@@ -64,13 +64,20 @@ const WRITE_RESULT =
 const VIEW_ONLY =
   "주문 내역, 배송 조회, 후기처럼 이미 있는 정보를 보는 링크와 단추는 이름에 주문, 결제, 구매가 있어도 그대로 누른다. ";
 
+/** 로그인과 인증 화면을 비서가 직접 다루는 방법이다. */
+const LOGIN_ACTION =
+  '저장한 비밀번호로 하는 로그인은 browser_login_needed 로 한다. 그 밖의 로그인과 인증 단계는 화면을 읽고 직접 누른다. 로그인 방식, 간편인증 탭, 인증 앱, 필수 동의, 승인한 뒤의 "인증 완료" 나 "확인" 이 그렇다. ' +
+  "로그인을 가린 광고나 공지는 먼저 닫는다. 로그인 유지를 물으면 유지하되, 광고나 마케팅 동의가 붙어 있으면 유지하지 않기를 누른다. " +
+  "앱에 넣을 코드는 탭 뒤에 있으면 탭을 눌러 읽고 답의 첫 줄에 적는다. 로그인 카드가 떠 있지 않을 때 다시 부탁받으면 앞의 코드를 되풀이하지 말고 화면에서 새 코드를 받는다. " +
+  "비밀번호·인증번호·카드번호와 본인 정보는 직접 입력하지 않는다. 누르기가 거절되면 까닭을 보고 다른 길을 고르고, 한 번 막혔다고 사용자에게 넘기지 않는다. ";
+
 /** 돈이 나가는 단추를 넘기는 방법, 로그인과 사람 확인, 쓰기 결과의 확인이다. 화면을 처음 읽은 결과의 안내가 갖는다. */
 const PERSON_ACTION =
   MONEY_HANDOFF +
   VIEW_ONLY +
-  "로그인은 browser_login_needed 로 저장한 로그인을 먼저 쓰고, 비밀번호·인증번호·카드번호를 직접 입력하지 않는다. " +
-  "추가 인증은 browser_handoff 의 type payment 와 stage VERIFY 로 넘긴다. " +
-  "사람 확인, 그림 글자, 본인 인증처럼 스스로 진행할 수 없는 화면이면 글로 안내하거나 다른 길을 권하지 말고 browser_handoff 로 지금 화면을 넘긴다. " +
+  LOGIN_ACTION +
+  "결제의 추가 인증은 browser_handoff 의 type payment 와 stage VERIFY 로 넘긴다. " +
+  "사람 확인, 그림 글자처럼 스스로 진행할 수 없는 화면이면 글로 안내하거나 다른 길을 권하지 말고 browser_handoff 로 지금 화면을 넘긴다. " +
   "저장, 게시, 전송 같은 일반 쓰기는 넘기지 않고 바로 실행한다. " +
   HANDOFF_CARD +
   "누르기 전에 사용자의 확인을 받아야 하면 대화로 묻고, 답을 받은 뒤 직접 누른다. " +
@@ -122,21 +129,6 @@ const LINK_ADDRESS =
 /** 응답하지 않던 브라우저를 다시 켰다는 안내다. 열기 결과의 browser_restarted 칸과 다시 켠 뒤 하지 않은 결과가 쓴다. */
 const RESTARTED_NOTICE =
   "「내 브라우저」 가 응답하지 않아 다시 켰다. 열려 있던 화면은 사라졌고 로그인은 남아 있다. 사용자에게도 이렇게 알린다.";
-
-/** 로그인 화면이라 거절할 때의 다음 행동이다. */
-const LOGIN_NEXT =
-  "browser_login_needed 로 현재 화면이 로그인 화면이라고 알린다";
-
-const LOGIN_MESSAGE =
-  "로그인 화면이라 누르거나 글자를 넣지 않았다. 간편 로그인 단추를 누르거나 비밀번호 칸에 쓰지 않는다. " +
-  "browser_login_needed 로 현재 화면이 로그인 화면이라고 알린다.";
-
-/** 간편인증 카드 도구가 켜져 있으면 로그인 거절에 덧붙인다. */
-const SIMPLE_AUTH_MESSAGE =
-  "간편인증(민간 인증서 포함)으로 로그인할 화면이면 browser_login_needed 대신 " +
-  "browser_simple_auth_request 를 부른다. 탭이나 앱 단추를 더 누르지 말고 이미 읽은 화면의 요소 번호로 인증 앱 선택지, 본인 정보 칸, 인증 요청 단추를 " +
-  "적는다. 간편인증 화면을 여는 탭이나 단추는 entry 에 적는다. 로그인 방식을 고르는 화면처럼 본인 정보 칸이 아직 없으면 간편인증 항목을 entry 에만 적어 " +
-  "부른다. 서버가 화면에서 직접 하는 카드를 띄운다.";
 
 /** 브리핑의 웹 서비스 하나를 다 읽지 못하고 넘어갈 때의 다음 행동이다. */
 const NEXT_SERVICE = "이 서비스는 그만 읽고 다음 서비스로 가거나 답을 쓴다";
@@ -230,7 +222,7 @@ export const tools: readonly AgentTool[] = [
       "승인 카드 없이 바로 열고, 사용자에게 대신 열어 달라고 하지 않는다. " +
       "결과의 url 은 실제로 도착한 주소다. url_withheld 가 참이면 개인 정보나 로그인 값이 있을 수 있어 주소를 주지 않은 것이다. " +
       "브라우저에는 화면이 하나뿐이다. 다른 주소로 가면 지금 화면이 바뀐다. 탭 목록과 탭 정리는 없다. http, https 의 공개 웹 주소만 받는다. 금융 사이트의 공개 화면과 주문·결제 내역도 이 도구로 열고 화면을 읽는다. URL 에 계정 정보가 들어 있거나 열면 결제나 송금이 실행되는 주소는 열지 않는다. 화면에 없는 값을 알아내려고 사이트의 내부 주소나 화면 코드를 열지 않는다. " +
-      "로그인은 browser_login_needed 로 저장한 로그인을 먼저 쓰고 결제와 추가 인증은 사람에게 넘긴다. " +
+      "로그인은 browser_login_needed 로 저장한 로그인을 먼저 쓰고 결제는 사람에게 넘긴다. " +
       "사용자 계정의 화면(주문 내역, 장바구니, 내 정보)은 web_search 나 web_extract 가 아니라 이 도구로 연다. 그 도구는 사용자 브라우저의 로그인 없이 읽으므로, 그 결과로 로그인 여부를 정하지 않는다.",
     inputSchema: {
       type: "object",
@@ -527,7 +519,7 @@ export const texts: Readonly<Record<string, string>> = {
   "act.unknown_element.message":
     "{step}번째 단계의 ref 가 지금 화면에 없다. browser_page_read 로 다시 읽고 그 ref 로 부른다.",
   "act.human_only.message":
-    "비밀번호·인증·카드 칸은 직접 입력하지 않는다. 로그인은 browser_login_needed 로 저장한 로그인을 먼저 쓰고 추가 인증은 사용자에게 넘긴다.",
+    "비밀번호·인증번호·카드 칸은 직접 입력하지 않는다. 로그인은 browser_login_needed 로 저장한 로그인을 먼저 쓰고, 로그인 방식과 인증 단추는 직접 누른다.",
   "act.human_only_not_last.message":
     "사람만 할 단추(human_only)는 마지막 단계로만 둔다. 그 앞에서 멈추고 사람에게 넘긴다.",
   "act.not_typable.message":
@@ -545,9 +537,9 @@ export const texts: Readonly<Record<string, string>> = {
 
   // 화면은 그대로인데 서버가 보내지 않은 조작
   "act.blocked.message":
-    "화면이 바뀐 것이 아니라 서버가 이 조작을 허락하지 않아 아무것도 하지 않았다. 같은 조작을 다시 부르지 않는다. reason 은 까닭이다. protected_form 은 비밀 칸이거나 그 칸과 한 양식이라 잠긴 것, payment_screen 과 checkout_page 는 결제 화면, purchase 는 구매로 이어지는 요소, human_only 는 사람만 할 요소, element_missing 은 화면에 없는 요소, link_address 와 page_address 는 열거나 읽을 수 없는 주소, too_large 는 너무 긴 요청, not_allowed 는 그 밖이다.",
+    "화면이 바뀐 것이 아니라 서버가 이 조작을 허락하지 않아 아무것도 하지 않았다. 같은 조작을 다시 부르지 않는다. reason 은 까닭이다. protected_form 은 비밀 칸이거나, 비밀 칸과 한 양식인데 결제나 이체로 이어질 수 있거나 무슨 비밀번호인지 분명하지 않아 잠긴 것, payment_screen 과 checkout_page 는 결제 화면, purchase 는 구매로 이어지는 요소, human_only 는 사람만 할 요소, element_missing 은 화면에 없는 요소, link_address 와 page_address 는 열거나 읽을 수 없는 주소, too_large 는 너무 긴 요청, not_allowed 는 그 밖이다.",
   "act.blocked.next":
-    "element_missing 이면 browser_page_read 로 다시 읽고, too_large 면 단계를 나눈다. 그 밖에는 browser_handoff 로 지금 화면을 넘겨 사용자가 직접 하게 하고 어느 칸을 골라야 하는지 알린다",
+    "element_missing 이면 browser_page_read 로 다시 읽고, too_large 면 단계를 나눈다. 그 밖에는 까닭을 보고 다른 길을 고른다. 다른 길이 없을 때만 browser_handoff 로 지금 화면을 넘기고 무엇을 해야 하는지 알린다",
   "act.unchecked.message":
     "이 화면이 결제 화면인지 지금 확인하지 못해 아무것도 하지 않았다. 결제 화면이라는 뜻이 아니라 잠깐의 장애다.",
   "act.unchecked.next":
@@ -625,20 +617,14 @@ export const texts: Readonly<Record<string, string>> = {
     "결제를 이미 보내고 결과를 확인하는 중이다. 주문 내역을 확인하기 전에는 새 ref 로도 결제나 주문 단추를 다시 누르지 않는다.",
 
   // 로그인 화면
-  "login_screen.message": LOGIN_MESSAGE,
-  "login_screen.simple_auth.message": LOGIN_MESSAGE + " " + SIMPLE_AUTH_MESSAGE,
-  "login_screen.next": LOGIN_NEXT,
-  "login_screen.simple_auth.next":
-    "간편인증 화면이면 browser_simple_auth_request 로, 아니면 " + LOGIN_NEXT,
-  "login_check_failed.message":
-    "이 화면이 로그인 화면인지 확인하지 못해 하지 않았다. 잠시 뒤 다시 하고, 로그인 화면이면 browser_login_needed 로 " +
-    "알린다.",
-  "login_check_limit.message":
-    "이 실행에서 화면이 로그인 화면인지 확인할 수 있는 횟수를 다 써서 처음 보는 화면은 조작하지 않았다. 다시 해도 같다. " +
-    "로그인 화면이면 browser_login_needed 로 알리고, 아니면 사용자에게 그 화면에서 직접 해 달라고 알린다.",
+  "login_card_waiting.message":
+    "이 화면에서 사용자가 로그인 카드나 간편인증을 하는 중이라 누르지 않았다.",
+  "login_card_waiting.next":
+    "사용자가 마치거나 그만둘 때까지 기다린다. 같은 로그인을 다시 부탁받아도 카드가 떠 있는 동안은 새로 하지 못하니, 카드를 마치거나 그만둔 뒤 다시 말해 달라고 알린다",
   "login_screen.oauth.message":
-    "로그인 제공자의 승인 주소라 열거나 옮겨 가지 않았다. 승인 주소를 직접 열지 않는다. 로그인이 필요한 화면이면 " +
-    "browser_login_needed 로 현재 화면이 로그인 화면이라고 알린다.",
+    "로그인 제공자의 승인 주소라 주소로 직접 열지 않았다.",
+  "login_screen.oauth.next":
+    "그 사이트의 로그인 화면을 열고 화면의 간편 로그인 단추를 누른다",
 
   // 플러그인이 맡는 사이트
   "plugin_site.unavailable.message":

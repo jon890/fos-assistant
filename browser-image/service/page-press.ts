@@ -2,6 +2,8 @@
 // 글자로 바뀌어 화면의 격리된 실행 공간에서 돈다. 바깥 모듈의 이름을 쓰지 않고 page-read.ts 가 넘긴 값만 쓴다.
 export const pagePress = ({
   authentication,
+  purchaseAssigned,
+  keypad,
   locked,
   readableAddress,
   parts,
@@ -84,9 +86,11 @@ export const pagePress = ({
     /결제|송금|이체|매수|매도|주식|매매|충전|주문\s*(확정|제출)|\bpay(?:ment|now)?\b|place\s*order|\bsell\b|\btrade\b/i;
   const effectOf = (el, row) => {
     const guarded = protectedTarget(el);
+    // 로그인의 인증 화면에서는 비서가 단추를 누른다. 구매를 맡긴 탭의 인증 화면과 보안 키패드가 뜬 화면은 사람이 한다.
     // 구매를 맡긴 탭에서는 locked 가 주문서와 결제 화면을 치지 않으므로 풀기 전에 다시 본다
+    const human = authentication && (purchaseAssigned || keypad.size > 0);
     const opened = () =>
-      (choosable(el) || (!authentication && usable(el))) && !orderScreen();
+      (choosable(el) || (!human && usable(el))) && !orderScreen();
     if (locked || (guarded && !opened())) return "locked";
     // 비밀번호 칸과 한 양식인 칸과 단추는 모양과 상관없이 쓰기다. 읽기만 하는 범위에서는 누르지 않는다
     if (guarded) return "blocked";

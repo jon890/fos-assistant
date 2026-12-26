@@ -26,7 +26,7 @@ import {
   runAct,
   untilExpired,
 } from "./acts.ts";
-import { type EntryGuard, fetchGuard, parseEntry, runEntry } from "./entry.ts";
+import { type NavigationGuard, fetchGuard } from "./document-guard.ts";
 import { DialogGuard, guardedDriver, type OtherTabs } from "./dialog-guard.ts";
 import {
   crashesOnClose,
@@ -48,7 +48,6 @@ const RENDERER: ReadonlySet<Operation> = new Set([
   "screen.read",
   "screen.screenshot",
   "screen.act",
-  "screen.entry",
 ]);
 /** 이동을 만들지 않는 동작이다. 다른 탭에 창이 떠 있으면 고른 탭이 답하는지 먼저 본다. */
 const READING: ReadonlySet<Operation> = new Set([
@@ -66,7 +65,6 @@ const USING: ReadonlySet<Operation> = new Set([
   "screen.read",
   "screen.screenshot",
   "screen.act",
-  "screen.entry",
 ]);
 /** 마감 이만큼 전에 다른 탭의 창에 막혔는지 본다. 창 때문이면 시간 초과 대신 창을 알릴 시간이다. */
 const JUDGE_MARGIN_MS = 500;
@@ -297,7 +295,7 @@ export class ScreenService {
     begin: () => void,
   ): Promise<Record<string, unknown>> {
     const windows = this.windows;
-    if (op === "screen.act" || op === "screen.entry") {
+    if (op === "screen.act") {
       if (
         !isString(body.actId) ||
         !ACT_ID.test(body.actId) ||
@@ -305,7 +303,7 @@ export class ScreenService {
       )
         invalid();
       // 멈춤이 먼저 닿은 조작은 브라우저에 닿기 전에 끝낸다
-      if (this.taken(body.actId) && op === "screen.act")
+      if (this.taken(body.actId))
         return { tabId: body.tabId, done: 0, stopped: "taken", steps: [] };
     }
     let snapshot = await windows.snapshot(signal, caller !== "screen");
@@ -662,7 +660,7 @@ export class ScreenService {
         const detach = () => void selected.drop();
         ended.addEventListener("abort", detach, { once: true });
         let redirected = false;
-        let guard: EntryGuard | null = null;
+        let guard: NavigationGuard | null = null;
         const watching =
           caller !== "tool"
             ? null
@@ -734,12 +732,9 @@ export class ScreenService {
       }
       case "screen.read":
       case "screen.screenshot":
-      case "screen.act":
-      case "screen.entry": {
+      case "screen.act": {
         const act = op === "screen.act" ? (parseAct(body) ?? invalid()) : null;
-        const entry =
-          op === "screen.entry" ? (parseEntry(body) ?? invalid()) : null;
-        const changing = act !== null || entry !== null;
+        const changing = act !== null;
         // 읽을 때 찾을 이름이다. 글자 그대로 비교에만 쓴다
         const find = op === "screen.read" ? body.find : undefined;
         if (
@@ -785,12 +780,12 @@ export class ScreenService {
         const selected = await dialogs.race(windows.session(id, signal));
         if (!selected) throw new ScreenFailure("page_changed");
         const { session } = selected;
-        if (changing) {
+        if (act) {
           // 렌더러가 답하지 않으면 읽기나 명령이 끝나지 않는다. 마감이 오면 세션을 떼고 기다리지 않고 끝내 다음 요청의 줄을 푼다
           const expired = Promise.withResolvers<never>();
           void expired.promise.catch(() => {});
-          // 여는 항목이 켠 장치다. 마감에 끝나도 새 창 감시가 남지 않게 끈다
-          const guards: EntryGuard[] = [];
+          // 조작이 켠 장치다. 마감에 끝나도 새 창 감시가 남지 않게 끈다
+          const guards: NavigationGuard[] = [];
           // 일반 쓰기의 누르기가 연 창이다. 첫 요청부터 검사하고 하나만 남긴다.
           // 응답에 번호를 넣지 않으므로 맡긴 구매의 허락이 이 창으로 옮겨 가지 않는다
           let opened: OpenedWindows | undefined;
@@ -809,7 +804,7 @@ export class ScreenService {
             let openedTabId: string | undefined;
             // 마지막으로 한 쓰기 누르기다. 누르지 못했으면 그동안 열린 창은 이 누르기가 연 것이 아니다
             let press: Press | undefined;
-            const delegated = act?.steps.every(
+            const delegated = act.steps.every(
               (step) => step.effect === "delegated",
             );
             const driver = untilExpired(
@@ -931,38 +926,15 @@ export class ScreenService {
                 opened = await windows.watchOpened(id, () => press, signal);
               signal.throwIfAborted();
             }
-            const running: Promise<object> = act
-              ? runAct(
-                  guardedDriver(driver, dialogs),
-                  act,
-                  siteRules,
-                  () => this.taken(actId),
-                  remaining,
-                  // 새 창이 앞에 왔다. 남은 단계는 가려진 탭에서 하지 않고 화면을 다시 읽게 한다
-                  () => openedTabId !== undefined || opened?.any === true,
-                )
-              : runEntry(
-                  guardedDriver(driver, dialogs),
-                  async (allowed) => {
-                    signal.throwIfAborted();
-                    const guard = await fetchGuard(
-                      session,
-                      () => windows.closeOpened(id),
-                      allowed,
-                    );
-                    guards.push(guard);
-                    if (signal.aborted) await guard.stop();
-                    signal.throwIfAborted();
-                    return guard;
-                  },
-                  entry!,
-                  siteRules,
-                  () => this.taken(actId),
-                  remaining,
-                ).then((result) => ({
-                  ...result,
-                  afterUrl: selected.page.url(),
-                }));
+            const running: Promise<object> = runAct(
+              guardedDriver(driver, dialogs),
+              act,
+              siteRules,
+              () => this.taken(actId),
+              remaining,
+              // 새 창이 앞에 왔다. 남은 단계는 가려진 탭에서 하지 않고 화면을 다시 읽게 한다
+              () => openedTabId !== undefined || opened?.any === true,
+            );
             void running.catch(() => {});
             const result = await Promise.race([running, expired.promise]);
             // 감시를 끌 때 사건을 놓친 창도 다시 대조한다. 모델이 탭 번호를 고를 수 없다.

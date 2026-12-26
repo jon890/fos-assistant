@@ -230,6 +230,13 @@ public class BrowserLoginDriver {
     }
 
 
+    /** 비서의 작업 창에 새 창을 열지 않고 로그인 잠금과 지키기만 잡는다. 브라우저가 없으면 빈 값이다. */
+    Optional<LoginTab> adopt(BrowserKey browserKey, String tab, String host) {
+        return tabs.running(browserKey).map(browser -> new LoginTab(tab, host, releasing(
+            loginHold.hold(browserKey.userId(), browser.browser().id(), each -> LoginSites.cookieDomain(each, host)), loginHold.guard(browserKey.userId(), tab))));
+    }
+
+
     /**
      * 기존 판단이 로그인 화면으로 본 탭의 공개 표시를 예약한다. 전용 로그인 창이 아니어도 그 판단이 본 탭이면 읽는다. 로그인 화면이 아니거나 호스트가 사이트의
      * 것이 아니면 빈 값이다. 같은 호스트의 진행 중 확인이 있으면 그 확인을 돌려준다.
@@ -630,6 +637,12 @@ public class BrowserLoginDriver {
     }
 
 
+    /** 간편인증을 그만둔 작업 창과 그 창이 연 팝업을 닫는다. 닫힌 것을 확인하지 못했으면 거짓이다. */
+    boolean closeWork(BrowserKey browserKey, String tab) {
+        return tabs.running(browserKey).isEmpty() || onService(browserKey, target -> closeOn(target, tab, "auth")).orElse(false);
+    }
+
+
     /**
      * Control Plane 이 다시 뜬 뒤 지킬 진행 기록 없이 남은 로그인 창을 닫는다(설계 「실패와 일관성」). 지금 로그인 잠금이 지키는 탭은 건너뛰고, 우리가 칸에 넣은
      * 표시가 남은 창({@code login.marked})과 나머지 탭마다 {@code login.close} 를 보낸다. 서비스가 전용 로그인 창과 그 창이 연 팝업만 닫고 보통 탭은 거절하므로,
@@ -687,8 +700,13 @@ public class BrowserLoginDriver {
 
     /** 전용 로그인 창과 그 창이 연 팝업을 닫고 사라졌는지 돌려준다. 넣은 값은 창과 함께 버려진다. 던지지 않는다. */
     private boolean closeOn(Target target, String tab) {
+        return closeOn(target, tab, "login");
+    }
+
+
+    private boolean closeOn(Target target, String tab, String purpose) {
         try {
-            return service.call(target, BrowserLoginLink.Action.CLOSE, Map.of("tabId", tab, "purpose", "login")).path("closed").asBoolean(false);
+            return service.call(target, BrowserLoginLink.Action.CLOSE, Map.of("tabId", tab, "purpose", purpose)).path("closed").asBoolean(false);
         } catch (RuntimeException ex) {
             log.warn("login tab close failed cause={}", FailureCause.trace(ex));
             return false;

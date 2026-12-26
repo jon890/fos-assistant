@@ -327,6 +327,8 @@ test(
         await press(viewer);
         await loaded("발급한 문서");
         assert.equal((await trim()).answer.ok, true);
+        // Chromium 은 창이 사라지기 전에 닫기에 답한다
+        await until(async () => (await live.tabs()).length === 1);
         assert.deepEqual(
           (await live.tabs()).map(({ url }) => url),
           [SHOP + "viewer"],

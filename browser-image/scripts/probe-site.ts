@@ -5,25 +5,8 @@ import { QUIET, docker, envArgs } from "./probe-docker.ts";
 import type { Stage } from "./probe-stage.ts";
 
 // 서로 다른 사이트의 탭을 만들 작은 웹 서버다. 호스트 이름마다 다른 사이트가 된다. /set-cookie 는 합성 쿠키를 남긴다.
-// /entry- 로 시작하는 주소는 여는 항목 검사(tests/entry-image.mjs)가 쓴다. 받은 주소를 기억해 끊은 이동의 요청이 오지 않았는지 보게 한다.
 const WEB = String.raw`
-const entrySeen = [];
 require("http").createServer((request, response) => {
-  if (request.url === "/entry-seen") {
-    response.writeHead(200, { "content-type": "application/json" });
-    return response.end(JSON.stringify(entrySeen));
-  }
-  if (request.url.startsWith("/entry-")) entrySeen.push(request.url);
-  if (request.url === "/entry-hop") {
-    response.writeHead(302, { location: "/entry-oauth?client_id=probe&response_type=code" });
-    return response.end();
-  }
-  if (request.url === "/entry-slow") {
-    return void setTimeout(() => {
-      response.writeHead(302, { location: "http://site2.test:8080/entry-far" });
-      response.end();
-    }, 1500);
-  }
   if (["/probe-before.txt", "/probe-after.txt"].includes(request.url)) {
     response.writeHead(200, { "content-type": "text/plain", "content-disposition": "attachment; filename=" + request.url.slice(1) });
     return response.end("probe-download");

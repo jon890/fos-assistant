@@ -30,9 +30,9 @@ class BrowserToolSitesTest {
     @Test
     @DisplayName("간편인증 판정은 같은 실행의 직접 호출과 중계 호출 끝에만 붙고 사이트 이름에 섞이지 않는다")
     void attachesSimpleAuthDecision() {
-        sites.recordSimpleAuth(31L, "call_1", "remote_screen entry_unsure");
+        sites.recordSimpleAuth(31L, "call_1", "unsupported_screen split_frames");
         for (String tool : List.of("mcp__fos_assistant__browser_simple_auth_request", "tool_call")) {
-            assertThat(sites.withSite(31L, event(RunEventKind.TOOL_COMPLETED, tool, "call_1")).detail()).isEqualTo("remote_screen entry_unsure");
+            assertThat(sites.withSite(31L, event(RunEventKind.TOOL_COMPLETED, tool, "call_1")).detail()).isEqualTo("unsupported_screen split_frames");
         }
         assertThat(sites.site(31L, "call_1")).isEmpty();
         assertThat(sites.withSite(32L, event(RunEventKind.TOOL_COMPLETED, "tool_call", "call_1")).detail()).isEqualTo("원래");

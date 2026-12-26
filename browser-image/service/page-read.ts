@@ -59,6 +59,8 @@ const readPage = (command, functions) => {
   const authentication = authenticationRules.size > 0;
   const press = functions.pagePress({
     authentication,
+    purchaseAssigned,
+    keypad,
     locked,
     readableAddress,
     parts,

@@ -44,7 +44,7 @@ class BrowserServiceGateTest {
     private static final String COMMIT = "c".repeat(40);
     private static final String OPERATIONS = "[\"ready\",\"startup.trim\",\"screen.tabs\",\"screen.windows\",\"screen.blank\",\"screen.frame\",\"screen.close\",\"screen.read\",\"screen.screenshot\","
         + "\"document.read\",\"screen.trim\",\"screen.recover\",\"screen.navigate\","
-        + "\"screen.act\",\"screen.stop\",\"screen.entry\",\"login.open\",\"login.reopen\",\"login.read\",\"login.picture\",\"login.press\",\"login.keep\",\"login.fill\",\"login.auth\",\"login.watch\",\"login.tabs\",\"login.resume\",\"login.clear\",\"login.close\",\"login.marked\",\"cookies.clear\"]";
+        + "\"screen.act\",\"screen.stop\",\"login.open\",\"login.reopen\",\"login.read\",\"login.picture\",\"login.press\",\"login.keep\",\"login.fill\",\"login.auth\",\"login.watch\",\"login.tabs\",\"login.resume\",\"login.clear\",\"login.close\",\"login.marked\",\"cookies.clear\"]";
     private BrowserServiceTransport transport = request -> Optional.of(service.answer(request));
     private boolean deleteFails;
     /** 설정의 기대 commit 이다. 비어 있으면 비교하지 않는다. */

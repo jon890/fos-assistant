@@ -143,8 +143,8 @@ const GUARDED: [string, string][] = [
     ],
   ),
   [
-    "비밀 칸과 같은 묶음",
-    `<fieldset><input type="password" aria-label="비밀번호">${option("top")}</fieldset>`,
+    "비밀 칸이 든 결제 묶음",
+    `<fieldset><input type="password" aria-label="비밀번호">${option("top")}</fieldset><button>결제하기</button>`,
   ],
 ];
 
