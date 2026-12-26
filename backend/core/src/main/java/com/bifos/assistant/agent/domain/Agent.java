@@ -92,7 +92,7 @@ public class Agent extends AuditedEntity {
      * 참이면 Control Plane 이 이 에이전트의 profile 을 만들었다.
      *
      * <p>지울 때 Hermes profile 까지 거두는 것은 이 값이 참일 때뿐이다. 관리자가 운영에서 만든 profile 과
-     * 사용자의 기본 profile 을 가리키는 에이전트는 거짓이다(ADR-033).
+     * 사용자의 기본 profile 을 가리키는 에이전트는 거짓이다.
      */
     @Column(name = "profile_managed", nullable = false)
     @Getter
@@ -125,7 +125,7 @@ public class Agent extends AuditedEntity {
     private AgentColor color;
 
     /**
-     * Control Plane 이 스스로 켜려고 기다리는 기본 도구 이름을 쉼표로 이은 글이다(ADR-20261119 / image-gen-defaults).
+     * Control Plane 이 스스로 켜려고 기다리는 기본 도구 이름을 쉼표로 이은 글이다.
      *
      * <p>엔티티 저장이 이 칸을 쓰지 않는다. 먼저 읽어 둔 에이전트를 나중에 저장해도 그 사이 비운 값을 되살리지 않게 하려는 것이다.
      * 쓰기는 {@code AgentRepository} 의 전용 쿼리만 한다.
@@ -135,7 +135,7 @@ public class Agent extends AuditedEntity {
     private String pendingDefaultToolsets;
 
     /**
-     * 기동 작업이 local 로 켜졌을 수 있는 셸을 한 번 점검해야 하는가(ADR-20261120 / no-local-shell).
+     * 기동 작업이 local 로 켜졌을 수 있는 셸을 한 번 점검해야 하는가.
      *
      * <p>배포 전에 있던 에이전트만 마이그레이션이 참으로 둔다. 점검을 끝내면 거짓이 되고, 그 뒤로는 정책 밖이어도 셸을 끄지 않는다.
      * 쓰기는 {@code AgentRepository} 의 전용 쿼리만 한다.
@@ -229,7 +229,7 @@ public class Agent extends AuditedEntity {
 
 
     /**
-     * Hermes 가 셸·파일·사진 도구를 돌릴 격리 실행 공간의 주인 키다(ADR-091, ADR-20261203 / open-tool-tiers).
+     * Hermes 가 셸·파일·사진 도구를 돌릴 격리 실행 공간의 주인 키다(ADR-091).
      *
      * <p>주인이 있는 비공개 에이전트는 {@code u<사용자 번호>} 로 그 사용자의 에이전트들이 한 공간을 나눠 쓴다. 그룹 공개 에이전트와
      * 주인이 없는 에이전트는 {@code a<에이전트 번호>} 로 그 에이전트만의 공간을 쓴다. 여러 사용자가 함께 쓰므로 주인의 파일이 보이면
@@ -246,7 +246,7 @@ public class Agent extends AuditedEntity {
     }
 
 
-    /** 기동 작업이 local 셸을 한 번 점검해야 하는 에이전트인가(ADR-20261120 / no-local-shell). */
+    /** 기동 작업이 local 셸을 한 번 점검해야 하는 에이전트인가. */
     public boolean sandboxCheckPending() {
         // 저장 직후 다시 읽기 전에는 값이 없다. 새 에이전트는 점검 대상이 아니다.
         return Boolean.TRUE.equals(sandboxCheckPending);

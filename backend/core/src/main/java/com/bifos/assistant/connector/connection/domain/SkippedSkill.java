@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.List;
 
 /**
- * 바인딩 설치가 그 에이전트에 설치하지 못한 에이전트용 스킬 하나다(ADR-20261120 / plugin-agent-skills).
+ * 바인딩 설치가 그 에이전트에 설치하지 못한 에이전트용 스킬 하나다.
  *
  * <p>목록을 {@code agent_connector_binding.skipped_skills} 에 JSON 글로 둔다. 칸의 뜻은 {@code backend/docs/data-schema.md} 의
  * 「agent_connector_binding」 이 갖는다.
