@@ -50,6 +50,12 @@ export const RULES = [
   [/^connectors\/(?!career\/)[^/]+\/README\.md$/, ["hermes"]],
   [/^\.github\/CODEOWNERS$/, ["hermes"]],
 
+  // 지시문의 사본과 변경 파일은 서버 이미지에 들어가 빈 DB 를 채운다. README 는 빼므로 아래의 README 규칙보다 위에 두되 이름으로 가른다.
+  [
+    /^instructions\/(?!README\.md$).+\.md$/,
+    ["backend", "browser", "e2e", "quality"],
+  ],
+
   // 어느 job 의 입력도 아닌 문서다. 문서를 읽는 테스트는 언제나 도는 저장소 단위 검사에 있다.
   [/^(docs|tasks|\.claude)\//, NONE],
   // 플러그인 바뀐 점 조각은 언제나 도는 플러그인 버전 조각 검사만 읽는다.
