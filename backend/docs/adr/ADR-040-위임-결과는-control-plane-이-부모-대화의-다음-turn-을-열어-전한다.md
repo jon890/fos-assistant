@@ -2,7 +2,6 @@
 
 - **status**: `accepted`
 - Date: 2026-09-30
-- [ADR-017](../../../docs/adr/archive/ADR-017-무엇을-할지는-hermes-가-정하고-control-plane-은-경계만-갖는다.md) 의 "결과는 모델이 `agent_status` 로 다시 묻는다" 를 대체한다. 조율 주체와 경계에 대한 ADR-017 의 결정은 그대로 둔다.
 - **대체된 부분**: 결정 표 「연속 상한」 행의 「사용자가 다시 질문하면 새로 센다」 에 [ADR-20261201 / browser-approval-wake](ADR-20261201-browser-approval-wake.md) 가 「사람이 이어 가는 범용 브라우저 승인 카드를 승인하면 새로 센다」 를 더한다. 상한 값은 그대로다(2026-12-01)
 - **부분 대체**: 하위 작업 실행의 결과는 실행이 끝날 때마다가 아니라 일이 모두 끝났을 때 알림 줄 없는 결과 답 하나로 전한다([ADR-20261204 / work-result-answer](ADR-20261204-work-result-answer.md), 2026-12-04)
 
@@ -22,7 +21,7 @@
 
 ### 맥락
 
-ADR-017 은 `agent_delegate` 가 기다리지 않고 실행 번호를 돌려주게 했다.
+처음에는 `agent_delegate` 가 기다리지 않고 실행 번호를 돌려주게 했다.
 Hermes 의 MCP 도구 호출에는 제한 시간(기본 300초)이 있고, 기다리는 도구는 실제로 끊겼기 때문이다([`hermes/docs/contract/delegation.md`](../../../hermes/docs/contract/delegation.md#기다리는-도구는-실제로-끊긴다) 의 "기다리는 도구는 실제로 끊긴다").
 결과를 언제 다시 물을지는 모델에게 맡겼다.
 

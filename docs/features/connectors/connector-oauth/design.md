@@ -47,7 +47,7 @@ Control Plane 이 아는 것은 이름과 그 이름의 앱 줄 이름 규칙(Gi
 
 **토큰은 Control Plane DB 와 서버 정의에 들어가지 않는다.** refresh token 과 통로 주소는 OAuth 파일에만 있고, refresh token 은 Control Plane 을 지나지 않는다. access token 은 Control Plane 메모리와 토큰 통로 응답에만 있다. client secret 은 서버 비밀값에서 꺼내 교환·갱신·취소 요청마다 대시보드에 보내고 대시보드는 저장하지 않는다.
 
-플러그인 프로세스에서 Control Plane에 연결하는 방식은 이전 브라우저 중계에서도 썼다([ADR-20261008 / browser-gateway-token](../../../../backend/docs/adr/archive/ADR-20261008-browser-gateway-token.md)). 대시보드는 서비스 토큰으로 오는 Control Plane 요청만 받고 플러그인 프로세스가 부르는 길이 없다.
+대시보드는 서비스 토큰으로 오는 Control Plane 요청만 받고 플러그인 프로세스가 부르는 길이 없다.
 
 ## 인터페이스와 데이터
 
@@ -165,7 +165,7 @@ begin 이 단추 밖 칸을 담은 대기 보관 파일 `<보관 파일 id>.pend
 | `d<연결 번호>.<만료 epoch 초>.<HMAC>` | 실행 밖 호출 본문. 요청마다 만들고 5분 산다(PR2) | `k` 와 같되 값 받기를 보지 않는다. 만료 뒤 401 |
 
 표식이 틀리면 401, 연결이 없거나 해제됐으면 404, 갱신이 `unavailable` 이면 503 이다.
-표식은 가진 쪽이 곧 권한이다. 통로가 막는 것은 번호를 바꾸거나 위조한 표식이고, 커넥터 코드 자체를 막는 경계는 아니다(browser-gateway-token 과 같음). 표식이 서버 정의와 `config.yaml` 에 없고 실행기가 띄운 프로세스 env 에만 들어가, 지금 붙여 넣은 토큰과 같은 자리에 있다.
+표식은 가진 쪽이 곧 권한이다. 통로가 막는 것은 번호를 바꾸거나 위조한 표식이고, 커넥터 코드 자체를 막는 경계는 아니다. 표식이 서버 정의와 `config.yaml` 에 없고 실행기가 띄운 프로세스 env 에만 들어가, 지금 붙여 넣은 토큰과 같은 자리에 있다.
 
 통로 주소의 호스트는 브라우저 중계 설정 `assistant.browser.gateway-base-url` 의 호스트를 쓰고 경로를 `/internal/connector-token/` 로 바꾼다. 플러그인 프로세스에서 Control Plane 에 닿는 주소가 하나이기 때문이다. 비어 있으면 OAuth 플러그인의 `ready` 를 거짓으로 둔다.
 

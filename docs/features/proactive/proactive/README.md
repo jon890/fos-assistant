@@ -31,4 +31,4 @@ Control Plane 은 권한, 쓰기 차단, 승인 카드, 실행 상한과 기록�
 - `task.loop_enabled`, `task.snoozed_until` 컬럼. 매일 루프 설정이 쓰던 값이고 읽는 곳이 없다
 - 저장된 enum 값 `FeedbackSubjectType.AUTONOMY_DECISION`. 옛 `AUTONOMY` 계기의 살펴보기 줄과 그 enum 값은 지웠다
 
-옛 결정은 [ADR-20261008 / daily-loop](../../../adr/archive/ADR-20261008-daily-loop.md)에 이력으로 남아 있고, 대체한 결정은 [ADR-20261101 / proactive-suggestion](../../../adr/ADR-20261101-proactive-suggestion.md)이다.
+지금 결정은 [ADR-20261101 / proactive-suggestion](../../../adr/ADR-20261101-proactive-suggestion.md) 이 갖는다.

@@ -189,7 +189,7 @@ N은 카드에 담긴 전체 항목 수이고 M은 아직 펼치지 않은 항�
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | DECISION4, DECISION27, DECISION28 | 결과 카드의 표시 기준 | [ADR-20261203 / result-block](../../../adr/ADR-20261203-result-block.md)에서 항목 수로만 모양을 고르던 결정을 부분 대체한다. 기술 설계 단계에서 이 결정 기록과 [결과 블록 설계](design.md#결과-블록pr3)를 함께 개정한다 | 이 스펙의 [정리된 결과의 고르는 기준](#정리된-결과의-고르는-기준) |
-| DECISION10, DECISION17, DECISION26 | 화면 색 | 화면 색을 새벽 보라로 정한 web 의 ADR-051 을 대체하는 새 ADR 이 필요하다. 대상 경로는 기술 설계가 정한다 | `web/docs/code-architecture.md` 의 색 토큰 표와 [rule-56](../../../code-rules/rule-56.md) |
+| DECISION10, DECISION17, DECISION26 | 화면 색 | 화면 색을 새 ADR 이 필요하다(지금은 [ADR-20261203 / warm-palette](../../../../web/docs/adr/ADR-20261203-warm-palette.md)) | `web/docs/code-architecture.md` 의 색 토큰 표와 [rule-56](../../../code-rules/rule-56.md) |
 | DECISION6, DECISION20, DECISION23 | 대화 화면 구조 | 새 ADR 은 필요 없다. 화면 구조 규칙(비서가 답한 줄은 배경과 테두리가 없다, 비서 얼굴은 낮은 표면 색 바탕)을 고친다 | `web/docs/code-architecture.md` 의 대화 화면 구조 표 |
 
 ## 도메인 규칙 변경

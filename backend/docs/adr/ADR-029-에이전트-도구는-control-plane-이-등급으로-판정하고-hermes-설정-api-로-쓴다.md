@@ -11,16 +11,11 @@
 
 ### 대체된 부분
 
-연결용 에이전트에는 이 결정의 도구 등급과 「항상 켬」 이 그대로 적용되지 않는다.
-
-- 연결용 에이전트의 도구 목록은 등급 표가 아니라 커넥터 manifest 가 선언한 읽기 전용 이미지 도구가 정한다. [ADR-044](archive/ADR-044-커넥터-manifest-는-읽기-전용-이미지-도구만-열-수-있다.md)
-- 연결용 에이전트에는 Control Plane MCP 를 두지 않는다. [ADR-045](archive/ADR-045-커넥터-에이전트는-자기-mcp-서버만-받고-memory-와-control-plane-도구를-받지-않는다.md)
-
-위 "연결용 에이전트의 도구 목록" 예외는 [ADR-20261204 / connector-binding](../../../docs/adr/ADR-20261204-connector-binding.md) 이 대체한다. 연결을 붙인 에이전트의 도구 목록은 이 결정의 등급 표를 그대로 따르고, 커넥터 서버 이름은 바인딩 설치가 더한다. 옛 커넥터 에이전트가 지워질 때까지 그 에이전트에는 위 예외가 그대로 걸린다.
+연결을 붙인 에이전트의 도구 목록은 이 결정의 등급 표를 그대로 따르고, 커넥터 서버 이름은 바인딩 설치가 더한다([ADR-20261204 / connector-binding](../../../docs/adr/ADR-20261204-connector-binding.md)).
 
 ### 맥락
 
-[ADR-007](archive/ADR-007-에이전트가-모델과-도구를-함께-정한다.md) 은 도구를 profile 이 갖는다고 정했다. 그동안 도구는 운영 스크립트가 profile 설정을 고쳐 바꿨다.
+도구는 profile 이 갖는다([ADR-20261204 / agent-profile-binding](ADR-20261204-agent-profile-binding.md)). 그동안 도구는 운영 스크립트가 profile 설정을 고쳐 바꿨다.
 사용자가 자기 에이전트를 만들고 스킬을 올려 쓰게 하려면 도구도 화면에서 골라야 한다.
 
 Hermes 의 `PUT /api/config` 는 쓸 수 있는 키를 제한하지 않는다. 본문의 `profile` 이 query 보다 먼저 선택되고, 요청자가 그 profile 의 주인인지 보지 않는다.

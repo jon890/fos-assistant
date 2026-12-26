@@ -4,7 +4,6 @@
 - **status**: `accepted`
 - **decision-type**: `domain-policy`
 - 개정 2026-12-22(사용자 결정): 휴지통으로 옮기기와 되살리기에 승인 카드를 띄우지 않는다. 휴지통의 메일은 되살릴 수 있고 영구 삭제는 막혀 있기 때문이다. 부탁하면 바로 실행하고 대상 메일의 제목을 답한다. 아래 "결정" 과 "이유" 의 매번 승인과 승인 카드 서술은 이 개정 전의 규칙이다. `grant: false` 선언은 작업 기록 종류에 쓰이므로 그대로 둔다.
-- 대체: [ADR-20261203 / gmail-mail-deletion](archive/ADR-20261203-gmail-mail-deletion.md)
 
 ### 결정
 
