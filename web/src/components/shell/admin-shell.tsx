@@ -46,11 +46,13 @@ const ROWS: readonly AdminRow[] = [
     label: "품질",
     icon: ShieldCheck,
     tabs: [
+      { href: "/admin/quality", label: "막힌 곳" },
       {
         href: "/admin/quality/runs",
         label: "실행 기록",
         details: ["/admin/quality/conversations", "/admin/quality/executions"],
       },
+      { href: "/admin/quality/questions", label: "문항" },
       { href: "/admin/quality/deploy-checks", label: "배포 뒤 확인" },
       { href: "/admin/quality/operations", label: "운영 지표" },
     ],
