@@ -44,7 +44,6 @@ import java.util.List;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.function.Consumer;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -95,20 +94,9 @@ class KnowledgeSeedRunnerTest extends ProactiveTestSupport {
 
     @BeforeEach
     void prepareSeed() {
-        jdbc.update("DELETE FROM knowledge_seed");
         when(connector.readToolGuard(anyString())).thenReturn(true);
         user = newUser();
         primary = primaries.make(user, newAgent(user));
-    }
-
-
-    @AfterEach
-    void cleanSeed() {
-        jdbc.update("DELETE FROM knowledge_seed");
-        jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", user.id());
-        jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", user.id());
-        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", user.id());
-        jdbc.update("DELETE FROM follow_up WHERE user_id = ?", user.id());
     }
 
 

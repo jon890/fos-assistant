@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector;
 
 import org.springframework.test.util.ReflectionTestUtils;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.domain.ConnectorTransport;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.ApiException;
@@ -12,6 +13,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
@@ -29,9 +31,11 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.secret.application.ConnectorBindingValues;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.RelayTools;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
@@ -64,8 +68,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -83,6 +90,7 @@ class ConnectorSecretsRegistrationTest {
     private static final String LEGACY = "legacy-notes";
     private static final String BARE_REMOTE = "bare-remote";
     private static final String UNDECLARED_REMOTE = "undeclared-remote";
+    private static final String GUARDED_REMOTE = "guarded-remote";
     private static final String SNAPSHOT = "{\"v\":1,\"initialize\":{},\"tools\":{\"tools\":[]}}";
     private static final ConnectorRemote REMOTE_SERVER = new ConnectorRemote("https://remote.example.test/mcp",
         List.of(new ConnectorRemote.Header("Authorization", "Bearer ", "token")));
@@ -120,6 +128,9 @@ class ConnectorSecretsRegistrationTest {
     ConnectorRelayProbe relayProbe;
 
     @Autowired
+    ConnectorManifests manifests;
+
+    @Autowired
     ConnectorBindingService bindingService;
 
 
@@ -131,9 +142,15 @@ class ConnectorSecretsRegistrationTest {
             new ConnectorManifest(UNDECLARED_REMOTE, "검사용", "", List.of(new ConnectorField("token", "DEMO_TOKEN", "토큰", "", true, true, null,
                 null)), "list_scopes", "undeclared", 1, List.of(), List.of(), null, false, false, null, null, null, null, null, null, null,
                 null, List.of(), List.of(), null, null, false, ConnectorTransport.REMOTE),
+            new ConnectorManifest(GUARDED_REMOTE, "검사용", "", List.of(new ConnectorField("token", "DEMO_TOKEN", "토큰", "", true, true, null,
+                null)), "read", "guarded", 2, List.of(new ConnectorTool("search", "READ", "none", null, null),
+                    new ConnectorTool("read", "READ", "none", null, null)),
+                List.of(), null, false, false, null, null, null, null, null, null,
+                null, null, List.of(), List.of(), null, null, false, ConnectorTransport.REMOTE, REMOTE_SERVER),
             manifest(LEGACY, "legacy", null)));
         reset(relayProbe);
-        when(relayProbe.snapshot(eq(REMOTE), eq(REMOTE_SERVER), anyMap())).thenReturn(Optional.of(SNAPSHOT));
+        when(relayProbe.snapshot(manifestOf(REMOTE), anyMap())).thenReturn(Optional.of(SNAPSHOT));
+        when(relayProbe.snapshot(manifestOf(GUARDED_REMOTE), anyMap())).thenReturn(Optional.of(SNAPSHOT));
         when(connector.call(anyString(), anyString(), anyMap())).thenReturn(CallResult.success(MAPPER.readTree("{}")));
         when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
             .thenReturn(CallResult.success(MAPPER.readTree("{}")));
@@ -280,7 +297,7 @@ class ConnectorSecretsRegistrationTest {
         service.register(user, REMOTE, Map.of("token", NEW_TOKEN));
 
         assertThat(stored(user, REMOTE).relayTools()).isEqualTo(SNAPSHOT);
-        verify(relayProbe).snapshot(REMOTE, REMOTE_SERVER, Map.of("token", NEW_TOKEN));
+        verify(relayProbe).snapshot(manifestOf(REMOTE), eq(Map.of("token", NEW_TOKEN)));
         ArgumentCaptor<BindValues> bound = ArgumentCaptor.forClass(BindValues.class);
         verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(REMOTE), anyString(), anyString(), isNull(),
             eq(false), bound.capture());
@@ -315,7 +332,7 @@ class ConnectorSecretsRegistrationTest {
         service.register(user, BARE_REMOTE, Map.of());
 
         assertThat(stored(user, BARE_REMOTE).relayTools()).isNull();
-        verify(relayProbe, never()).snapshot(eq(BARE_REMOTE), any(), anyMap());
+        verify(relayProbe, never()).snapshot(manifestOf(BARE_REMOTE), anyMap());
         verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(BARE_REMOTE), anyString(), anyString(),
             isNull(), eq(false), eq(new BindValues(null, Map.of())));
     }
@@ -333,7 +350,7 @@ class ConnectorSecretsRegistrationTest {
 
         assertThat(stored(user, UNDECLARED_REMOTE).status()).isEqualTo(ConnectionStatus.READY);
         assertThat(stored(user, UNDECLARED_REMOTE).relayTools()).isNull();
-        verify(relayProbe, never()).snapshot(eq(UNDECLARED_REMOTE), any(), anyMap());
+        verify(relayProbe, never()).snapshot(manifestOf(UNDECLARED_REMOTE), anyMap());
         verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(UNDECLARED_REMOTE), anyString(), anyString(), isNull(), eq(false), eq(new BindValues(null, Map.of("token", TOKEN))));
     }
 
@@ -342,7 +359,7 @@ class ConnectorSecretsRegistrationTest {
     @DisplayName("원격 서버에 값과 함께 붙지 못하면 등록이 실패하고 암호문을 쓰지 않는다")
     void remoteRegistrationFailsWithoutSnapshot() {
         CurrentUser user = user();
-        when(relayProbe.snapshot(eq(REMOTE), eq(REMOTE_SERVER), anyMap())).thenReturn(Optional.empty());
+        when(relayProbe.snapshot(manifestOf(REMOTE), anyMap())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.register(user, REMOTE, Map.of("token", TOKEN))).isInstanceOfSatisfying(
             ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONNECTOR_UNAVAILABLE));
@@ -357,14 +374,69 @@ class ConnectorSecretsRegistrationTest {
         CurrentUser user = user();
         service.register(user, REMOTE, Map.of("token", TOKEN));
         String refreshed = "{\"v\":1,\"initialize\":{},\"tools\":{\"tools\":[{\"name\":\"search\"}]}}";
-        when(relayProbe.snapshot(eq(REMOTE), eq(REMOTE_SERVER), anyMap())).thenReturn(Optional.of(refreshed));
+        when(relayProbe.snapshot(manifestOf(REMOTE), anyMap())).thenReturn(Optional.of(refreshed));
 
         service.check(user, REMOTE);
 
         assertThat(stored(user, REMOTE).relayTools()).isEqualTo(refreshed);
-        when(relayProbe.snapshot(eq(REMOTE), eq(REMOTE_SERVER), anyMap())).thenReturn(Optional.empty());
+        when(relayProbe.snapshot(manifestOf(REMOTE), anyMap())).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.check(user, REMOTE)).isInstanceOf(ApiException.class);
         assertThat(stored(user, REMOTE).relayTools()).isEqualTo(refreshed);
+    }
+
+
+    @Test
+    @DisplayName("마지막 목록이 비어 있는 연결도 확인하면 받은 목록을 처음 쓴다")
+    void checkStoresTheFirstList() {
+        CurrentUser user = user();
+        service.register(user, REMOTE, Map.of("token", TOKEN));
+        jdbc.update("UPDATE connector_connection SET relay_tools = NULL WHERE id = ?", stored(user, REMOTE).id());
+
+        service.check(user, REMOTE);
+
+        assertThat(stored(user, REMOTE).relayTools()).isEqualTo(SNAPSHOT);
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"true,true", "true,false", "false,true", "false,false"})
+    @DisplayName("연결 확인이나 다시 등록이 목록을 받는 사이 중계가 저장했으면, 어느 쪽 목록이 새것이든 두 목록에서 모두 열린 도구만 남는다")
+    void overlappingRelayListKeepsWhatBothOpen(boolean again, boolean relayIsOlder) {
+        CurrentUser user = user();
+        service.register(user, GUARDED_REMOTE, Map.of("token", TOKEN));
+        long id = stored(user, GUARDED_REMOTE).id();
+        String older = relayTools(true);
+        String newer = relayTools(false);
+        when(relayProbe.snapshot(manifestOf(GUARDED_REMOTE), anyMap())).thenAnswer(call -> {
+            jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE id = ?", relayIsOlder ? older : newer, id);
+            return Optional.of(relayIsOlder ? newer : older);
+        }).thenReturn(Optional.of(older));
+
+        if (again) {
+            service.register(user, GUARDED_REMOTE, Map.of("token", NEW_TOKEN));
+        } else {
+            service.check(user, GUARDED_REMOTE);
+        }
+
+        assertThat(stored(user, GUARDED_REMOTE).status()).isEqualTo(ConnectionStatus.READY);
+        assertThat(openTools(stored(user, GUARDED_REMOTE))).containsExactly("read");
+        service.check(user, GUARDED_REMOTE);
+        assertThat(openTools(stored(user, GUARDED_REMOTE))).containsExactly("search", "read");
+        service.disconnect(user, GUARDED_REMOTE);
+        assertThat(stored(user, GUARDED_REMOTE).relayTools()).isNull();
+    }
+
+
+    private static String relayTools(boolean searchMarked) {
+        return "{\"v\":1,\"initialize\":{},\"tools\":{\"tools\":[{\"name\":\"search\",\"annotations\":{\"readOnlyHint\":" + searchMarked
+            + "}},{\"name\":\"read\",\"annotations\":{\"readOnlyHint\":true}}]}}";
+    }
+
+
+    private List<String> openTools(ConnectorConnection connection) {
+        ConnectorManifest manifest = manifests.find(GUARDED_REMOTE).orElseThrow();
+        JsonNode tools = MAPPER.readTree(connection.relayTools()).path("tools");
+        return manifest.tools().stream().map(ConnectorTool::name).filter(name -> RelayTools.callable(manifest, tools, name)).toList();
     }
 
 
@@ -481,6 +553,11 @@ class ConnectorSecretsRegistrationTest {
         return new ConnectorManifest(
             id, "검사용", "", List.of(new ConnectorField("token", "DEMO_TOKEN", "토큰", "", true, true, null, null)), "list_scopes", server, 1,
             List.of(), List.of(), null, false, false, null, null, null, null, null, null, null, null, List.of(), List.of(), null, null, false, transport);
+    }
+
+
+    private static ConnectorManifest manifestOf(String id) {
+        return argThat(manifest -> manifest != null && id.equals(manifest.id()));
     }
 
 

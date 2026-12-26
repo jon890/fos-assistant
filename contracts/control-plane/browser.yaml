@@ -252,9 +252,6 @@ components:
       type: object
       required:
       - enabled
-      - lastError
-      - startedAt
-      - lastActiveAt
       properties:
         enabled:
           type: boolean
@@ -262,24 +259,8 @@ components:
           type: boolean
         status:
           $ref: '#/components/schemas/UserBrowserStatus'
-        lastError:
-          type: string
-          nullable: true
-        startedAt:
-          type: string
-          nullable: true
-          format: date-time
-        lastActiveAt:
-          type: string
-          nullable: true
-          format: date-time
-        idleTimeoutSeconds:
-          type: integer
-          format: int64
         agentControl:
           $ref: '#/components/schemas/AgentControlView'
-        owner:
-          $ref: '#/components/schemas/BrowserOwnerView'
     BrowserOwnerView:
       type: object
       description: 브라우저를 지금 누가 조작하는지다. 화면 위 띠가 그린다(docs/features/browser/browser-lock/design.md 의 "PR2 화면과 API")

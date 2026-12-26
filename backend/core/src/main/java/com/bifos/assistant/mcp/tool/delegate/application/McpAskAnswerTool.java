@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.delegate.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.domain.McpTool;
@@ -27,7 +28,6 @@ import lombok.RequiredArgsConstructor;
 @McpToolBean
 @RequiredArgsConstructor
 public class McpAskAnswerTool {
-    public static final String ANSWER = "agent_ask_answer";
     private static final String ANSWERED = "답을 넘겼다. 그 에이전트가 멈춘 곳부터 이어 가고 결과는 이 대화에 따로 온다. 무엇으로 전했는지 한 줄로 알리고 답을 마친다. "
         + "답하지 않은 질문이 있었어도 사용자에게 다시 묻지 않는다. 그것은 맡은 에이전트가 정하거나 결과와 함께 알린다.";
     private static final String NOT_ALLOWED = "질문이 올라온 뒤 사용자가 보낸 글에 답하는 중에만 쓴다.";
@@ -37,7 +37,7 @@ public class McpAskAnswerTool {
 
 
     /** 사용자가 말한 답을 그 질문에 넘긴다. */
-    @McpTool(name = ANSWER, order = 111, lead = "Pass the user chat answer to a question a delegated agent is waiting on.")
+    @McpTool(name = McpToolName.AGENT_ASK_ANSWER, order = 111, lead = "Pass the user chat answer to a question a delegated agent is waiting on.")
     public McpToolResult answer(McpCaller caller, AgentAskAnswerArguments arguments) {
         AgentExecution origin = caller.originExecution();
         if (works.kindOf(origin) != WorkOrigin.WORK || origin.questionMessageId() == null) {

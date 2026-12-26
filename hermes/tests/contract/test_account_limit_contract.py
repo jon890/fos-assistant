@@ -8,7 +8,7 @@
 - 한도에 걸린 계정의 `last_status` 는 "exhausted", 다시 로그인해야 하는 계정은 "dead" 다
 - 한도를 적을 때 그 상태와 적은 시각, 풀리는 시각을 함께 두고, 시각은 초 단위 숫자다
 
-Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/check-hermes-contract.ts` 가 이 값을 준다.
+Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/hermes/check-hermes-contract.ts` 가 이 값을 준다.
 """
 
 import ast

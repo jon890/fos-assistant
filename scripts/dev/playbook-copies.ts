@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { publicDenylistPath } from "../checks/check-public-safe.ts";
+import { publicDenylistPath } from "../checks/repo/check-public-safe.ts";
 
 const siteName = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const referenceName = /^[a-z0-9][a-z0-9-]*\.md$/;

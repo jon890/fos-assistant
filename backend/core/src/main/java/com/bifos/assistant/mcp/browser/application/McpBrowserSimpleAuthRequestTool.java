@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthCall;
 
@@ -45,7 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class McpBrowserSimpleAuthRequestTool {
     private final RunRetryBudget retries = new RunRetryBudget();
-    public static final String NAME = "browser_simple_auth_request";
+    public static final String NAME = McpToolName.BROWSER_SIMPLE_AUTH_REQUEST.wire();
     private static final Pattern REF = Pattern.compile("^(?:f[1-9][0-9]{0,5})?e[1-9][0-9]{0,3}$");
     private static final Set<String> ARGUMENTS = Set.of("apps", "fields", "submit", "app", "agree", "message", "previous_settled");
     private static final int MAX_APPS = 20;

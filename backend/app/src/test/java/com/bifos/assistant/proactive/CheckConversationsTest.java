@@ -30,12 +30,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 점검 자리를 만드는 동작과 겹친 시작 판정을 실제 저장소로 본다.
@@ -59,11 +57,7 @@ class CheckConversationsTest {
     @Autowired
     UserExecutionLimiter limiter;
 
-    @Autowired
-    TransactionTemplate transactions;
-
     private final CurrentUser user = new CurrentUser(931_001L, "check@example.com", "점검", 1L, UserRole.MEMBER);
-    private final List<Long> createdAgents = new ArrayList<>();
     private Agent agent;
 
 
@@ -78,14 +72,6 @@ class CheckConversationsTest {
             CredentialScope.SHARED_HOUSEHOLD,
             AgentVisibility.PRIVATE,
             user.id()));
-        createdAgents.add(agent.id());
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        transactions.executeWithoutResult(status -> conversations.deleteAll(checkConversationsOf(true)));
-        agents.deleteAllById(createdAgents);
     }
 
 
