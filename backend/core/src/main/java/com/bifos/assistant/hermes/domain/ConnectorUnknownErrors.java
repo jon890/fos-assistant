@@ -23,6 +23,9 @@ public record ConnectorUnknownErrors(Map<String, String> retryKeys, Set<String> 
 
     private static final Pattern CODE = Pattern.compile("[A-Z][A-Z0-9_]{0,63}");
 
+    /** 도구가 돌기 전에 인자를 거절한 실패에 hook 이 붙이는 종류다. */
+    private static final String INVALID_PARAMS = "invalid_params";
+
     private static final Pattern RETRY_KEY = Pattern.compile("[A-Za-z][A-Za-z0-9_]{0,31}");
 
 
@@ -53,6 +56,18 @@ public record ConnectorUnknownErrors(Map<String, String> retryKeys, Set<String> 
             keys.put(entry.getKey(), key.isNull() ? "" : key.asString());
         }
         return new ConnectorUnknownErrors(keys);
+    }
+
+
+    /**
+     * 실행 기록 hook 이 고른 오류 종류로 보아 쓰기가 되지 않은 것이 분명한가. 플러그인이 선언한 코드 가운데 결과 모름이 아닌 것과 인자 거절({@code
+     * invalid_params})만 그렇다. 시간이 지났거나 연결이 끊긴 호출은 {@code tool_error} 나 예외 이름으로 오므로 그 둘은 됐는지 알 수 없다.
+     */
+    public boolean certainFailure(String errorType) {
+        if (errorType == null) {
+            return false;
+        }
+        return INVALID_PARAMS.equals(errorType) || CODE.matcher(errorType).matches() && !retryKeys.containsKey(errorType);
     }
 
 
