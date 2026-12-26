@@ -3074,6 +3074,42 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"{\"payment_set\": \"yes\", \"reason\": \"\", \"verdict\": \"may_charge\"}", "{\"payment_set\": \"unknown\", \"reason\": \"\", \"verdict\": \"none\"}",
+        "{\"reason\": \"\", \"verdict\": \"none\"}"})
+    @DisplayName("이름 없는 그림 단추도 비서가 구매 단추로 적으면 판단하고, 분명히 주문되지 않는다는 답이 아니면 누르지 않는다")
+    void refusesNamelessPurchaseButton(String answer) throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> answer);
+        cdp.pageRead = PRODUCT_ON_SALE.replace("바로구매", "");
+        readBeforeAction();
+
+        assertThat(isError(call("browser_page_act", buy()))).isTrue();
+
+        assertThat(asked).singleElement().satisfies(run -> assertThat(run.input()).contains("\"label\":\"\""));
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("이름이 같은 구매 단추 둘은 따로 판단해, 주문서를 여는 단추를 누른 뒤에도 바로 주문되는 단추는 누르지 않는다")
+    void judgesSameNamedButtonsApart() throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> run.input().contains("\"after\":[\"구매하기\"]") ? PRESSABLE : "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+        cdp.pageRead = page("https://shop.example.com/product", """
+            {"ref":"e3","kind":"button","label":"구매하기","effect":"buy:test"},
+            {"ref":"e4","kind":"button","label":"구매하기","effect":"buy:test"}""");
+        readBeforeAction();
+
+        JsonNode pressed = call("browser_page_act", buy());
+        assertThat(isError(pressed)).as(text(pressed)).isFalse();
+        readBeforeAction();
+        assertThat(text(call("browser_page_act", money(act("e4", "click", null), "none", true)))).contains("purchase_approval_required");
+
+        assertThat(asked).hasSize(2);
+        assertThat(service.acts).singleElement().satisfies(sent -> assertThat(sent.steps()).singleElement()
+            .satisfies(step -> assertThat(step.target().ref()).isEqualTo("e3")));
+    }
+
+
     @Test
     @DisplayName("주문서로 넘어가는 구매 단추는 누른다")
     void pressesButtonThatOpensOrderSheet() throws Exception {
