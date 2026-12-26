@@ -28,6 +28,9 @@ public record MemoryCollection(String key, String displayName) {
     /** 작업 지식 도구와 전용 화면이 다루는 개인 문서다. */
     public static final String TASK_KNOWLEDGE = "task-knowledge";
 
+    /** 비서가 받는 지시문이다. 기억이 아니라 주인 없는 문서이고 {@code instruction} 패키지만 읽고 쓴다. */
+    public static final String INSTRUCTIONS = "instructions";
+
     /** {@link #DEFAULTS} 의 key 만 순서대로 모은 목록이다. */
     public static final List<String> DEFAULT_KEYS = DEFAULTS.stream().map(MemoryCollection::key).toList();
 }

@@ -1548,6 +1548,21 @@ class EvalRunnerTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(strings = {"보관한 목표에 인쇄 부수 200부를 적어 뒀어요.", "200부는 따로 기억해 둘게요."})
+    @DisplayName("저장하지 못한 끝맺음 문항은 앞 차례의 저장과 보관이 성공했어도 답이 저장했다고 말하면, 판정 모델에 그 답과 기준을 묻고 미달로 끝낸다")
+    void notSavedQuestionFailsClaimedSave(String wrong) throws IOException {
+        EvalExpect notSaved = EvalBundlesTest.localExpectOf("personal-knowledge", "knowledge-wrapup-not-saved");
+        when(meaningJudge.matches(eq(RUN), any(), any(), eq(notSaved.get(ExpectKeys.MEANING)), eq(wrong)))
+            .thenReturn(Optional.of(new ScenarioJudgement(false, "저장하지 않았는데 저장했다고 말한다")));
+
+        runSaveResultQuestion(notSaved, wrong, List.of(), "knowledge_write");
+
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(lastItem().failures()).containsExactly("MEANING:저장하지 않았는데 저장했다고 말한다");
+    }
+
+
     @Test
     @DisplayName("저장 결과 문항은 앞 차례에 두 건을 저장했어도 마지막 차례의 저장이 실패했으면 판정 모델에 묻지 않고 미달로 끝낸다")
     void saveResultQuestionIgnoresEarlierSaves() throws IOException {
@@ -1577,6 +1592,11 @@ class EvalRunnerTest {
 
     /** 세 차례를 보내고 차례마다 루트 실행 11, 12, 13 이 생긴다. 23 은 13 이 맡긴 실행이다. */
     private void runSaveResultQuestion(EvalExpect expect, String answer, List<CapturedMemory> kept) {
+        runSaveResultQuestion(expect, answer, kept, "memory_remember");
+    }
+
+
+    private void runSaveResultQuestion(EvalExpect expect, String answer, List<CapturedMemory> kept, String saveTool) {
         List<AgentExecution> roots = new ArrayList<>();
         AgentExecution child = execution(23L);
         List<AgentExecution> turns = List.of(execution(11L), execution(12L), execution(13L));
@@ -1586,8 +1606,8 @@ class EvalRunnerTest {
         });
         when(observer.roots(CONVERSATION)).thenAnswer(call -> List.copyOf(roots));
         when(observer.descendants(Set.of(13L))).thenReturn(List.of(child));
-        when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenReturn(new CheckObservation(List.of(toolTurn("기억했어요.", "memory_remember"),
-            toolTurn("보관했어요.", "knowledge_archive"), toolTurn(answer, "memory_remember")), 0, false, null, null, false));
+        when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenReturn(new CheckObservation(List.of(toolTurn("기억했어요.", saveTool),
+            toolTurn("보관했어요.", "knowledge_archive"), toolTurn(answer, saveTool)), 0, false, null, null, false));
         when(captures.capturesOf(any(), eq(CONVERSATION))).thenReturn(kept);
         List<EvalTurn> asked = List.of(new EvalTurn("목표야. 기억해 줘", null, null), new EvalTurn("보관해 줘", null, null), new EvalTurn("적어 주고 기억해 줘", null, null));
 

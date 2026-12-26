@@ -82,6 +82,15 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     @Column(name = "document_key", length = 128)
     private String documentKey;
 
+    /**
+     * {@code SERVICE} 줄의 {@link #documentKey} 이고 다른 범위면 null 이다. DB 가 만드는 칸이라 새로 넣은 객체에는 비어 있다.
+     *
+     * <p>서비스 문서를 유일 색인으로 찾는 조회 조건에만 쓴다. {@code document_key} 만으로 찾으면 색인이 없어 잠그는 조회가 표 전체를 잠근다.
+     */
+    @Column(name = "service_document_key", length = 128, insertable = false, updatable = false,
+        columnDefinition = "varchar(128) generated always as (case when scope = 'SERVICE' then document_key else null end)")
+    private String serviceDocumentKey;
+
     /** 풀지 못한 줄의 제목 자리에 내는 글이다. */
     public static final String UNREADABLE_TITLE = "읽지 못함";
 

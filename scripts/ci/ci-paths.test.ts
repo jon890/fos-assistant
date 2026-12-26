@@ -144,6 +144,15 @@ test("브라우저 이미지와 그 workflow 는 CI 의 무거운 job 을 돌리
   );
 });
 
+test("지시문의 사본과 변경 파일은 서버의 입력이고 그 README 는 아니다", () => {
+  for (const file of [
+    "instructions/connected-facts.md",
+    "instructions/changes/connected-facts/2.md",
+  ])
+    assert.deepEqual(running([file]), ["backend", "browser", "e2e", "quality"]);
+  assert.deepEqual(running(["instructions/README.md"]), []);
+});
+
 test("합성 판매처 자료만 바꿔도 같은 파일을 읽는 서버 검사가 돈다", () => {
   assert.deepEqual(running(["browser-image/service/synthetic-stores.json"]), [
     "backend",
