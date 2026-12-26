@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { ADDRESS } from "./constants.ts";
 import { GmailError, id, logFailure, strings } from "./errors.ts";
@@ -33,6 +34,26 @@ const schema = {
   message_ids: z.string().default(""),
   subjects: z.string().default(""),
 };
+
+/**
+ * 번호 묶음의 짧은 해시다. 모델이 많은 번호를 옮겨 적다 하나라도 틀리면 값이 달라진다. 순서는 보지 않는다.
+ * 옮겨 적기의 실수를 잡는 값이고 권한을 확인하는 값이 아니다.
+ */
+function batchHash(ids: string[]) {
+  if (!ids.length) return "";
+  return createHash("sha256")
+    .update([...ids].sort().join(","))
+    .digest("hex")
+    .slice(0, 12);
+}
+
+/** Gmail 이 요청을 거절해 아무것도 바뀌지 않은 것이 확실한 실패인가. 시간 초과, 5xx, 읽지 못한 성공 응답은 결과를 모른다. */
+function refused(error: unknown) {
+  if (!(error instanceof GmailError)) return false;
+  if (error.code !== "GMAIL_UNAVAILABLE") return true;
+  const status = Number(error.diagnostic?.status);
+  return status >= 300 && status < 500;
+}
 
 /** 줄바꿈과 이어진 공백을 공백 하나로 바꾸고 앞뒤 공백을 뗀다. */
 function oneLine(text: string) {
@@ -78,7 +99,7 @@ async function confirmedTargets(
 
 /**
  * 메일을 묶음으로 나눠 옮기고 처음 실패한 묶음에서 멈춘다.
- * 답을 받지 못한 묶음은 Gmail 이 이미 옮겼을 수 있어 `unconfirmed` 로 가른다. Gmail 이 거절한 묶음은 옮겨지지 않았으므로 `untouched` 다.
+ * 답을 받지 못한 묶음은 Gmail 이 이미 옮겼을 수 있어 `unconfirmed` 로 가른다. Gmail 이 거절한 묶음(한도 초과 포함)은 옮겨지지 않았으므로 `untouched` 다.
  * 옮긴 것이 하나도 없고 거절이 확실하면 그 오류를 그대로 던진다.
  */
 async function moveInBatches(
@@ -99,8 +120,7 @@ async function moveInBatches(
         accessToken,
       );
     } catch (error) {
-      const unknown =
-        !(error instanceof GmailError) || error.code === "GMAIL_UNAVAILABLE";
+      const unknown = !refused(error);
       if (start === 0 && !unknown) throw error;
       logFailure(tool, error);
       return {
@@ -135,7 +155,8 @@ async function keptMessages(
 
 /**
  * 옮길 메일의 보낸 사람과 앞쪽 제목을 읽는다.
- * 보낸 사람마다 메일 한 통만 읽고 나머지는 `from:` 목록 조회로 찾는다. 보낸 사람이 상한을 넘으면 남은 메일은 가리지 않는다.
+ * 보낸 사람마다 메일 한 통만 읽고 나머지는 `from:` 목록 조회로 찾는다. 보낸 사람이 상한을 넘거나 주소를 읽지 못한 메일은 가리지 않는다.
+ * 같은 주소가 메일마다 다른 표시 이름을 쓸 수 있어 주소만 갖는다.
  */
 async function describeTargets(
   gmail: Gmail,
@@ -174,16 +195,17 @@ async function describeTargets(
     if (senders.has(messageId)) continue;
     if (count++ >= SENDERS_MAX) break;
     const { from } = samples.get(messageId) ?? (await read(messageId));
-    senders.set(messageId, from);
-    const address = /<([^<>]+)>$/.exec(from)?.[1] ?? from;
+    const address = (/<([^<>]+)>$/.exec(from)?.[1] ?? from).toLowerCase();
     if (!ADDRESS.test(address)) continue;
+    senders.set(messageId, address);
     const same = await listMessageIds(
       gmail,
       `(${query}) from:${address}`,
       accessToken,
     );
     for (const other of same)
-      if (targets.has(other) && !senders.has(other)) senders.set(other, from);
+      if (targets.has(other) && !senders.has(other))
+        senders.set(other, address);
   }
   return { samples, senders };
 }
@@ -192,11 +214,12 @@ async function describeTargets(
 function senderCounts(moved: string[], senders: Map<string, string>) {
   const counts = new Map<string, number>();
   for (const messageId of moved) {
-    const from = senders.get(messageId);
-    if (from !== undefined) counts.set(from, (counts.get(from) ?? 0) + 1);
+    const address = senders.get(messageId);
+    if (address !== undefined)
+      counts.set(address, (counts.get(address) ?? 0) + 1);
   }
   return [...counts]
-    .map(([from, count]) => ({ from, count }))
+    .map(([address, count]) => ({ address, count }))
     .sort((left, right) => right.count - left.count);
 }
 
@@ -240,11 +263,13 @@ async function trashByQuery(
       .slice(0, SAMPLE_SUBJECTS)
       .map((messageId) => samples.get(messageId)?.subject ?? ""),
     message_ids: moved.join(","),
+    batch_hash: batchHash(moved),
     ...(moved.length === ids.length
       ? {}
       : {
           unconfirmed_count: unconfirmed.length,
           unconfirmed_message_ids: unconfirmed.join(","),
+          unconfirmed_batch_hash: batchHash(unconfirmed),
           not_moved_count: untouched.length,
         }),
     notice:
@@ -252,17 +277,17 @@ async function trashByQuery(
   };
 }
 
-/** `trash_messages_by_query` 가 돌려준 번호 묶음을 제목 없이 되살린다. 번호가 빠지거나 더해지지 않았는지는 수로 본다. */
+/** `trash_messages_by_query` 가 돌려준 번호 묶음을 제목 없이 되살린다. 번호를 잘못 옮겨 적었으면 해시가 달라 아무것도 바꾸지 않는다. */
 async function restoreBatch(
   gmail: Gmail,
-  input: { message_ids: string; expected_count: string },
+  input: { message_ids: string; batch_hash: string },
 ) {
   const ids = strings(input.message_ids).map(id);
   if (
     !ids.length ||
     ids.length > QUERY_MAX_MESSAGES ||
     new Set(ids).size !== ids.length ||
-    input.expected_count !== String(ids.length)
+    input.batch_hash !== batchHash(ids)
   )
     throw new GmailError("GMAIL_INVALID_INPUT");
   const { moved, unconfirmed, untouched } = await moveInBatches(
@@ -281,6 +306,7 @@ async function restoreBatch(
           unconfirmed_count: unconfirmed.length,
           remaining_count: remaining.length,
           remaining_message_ids: remaining.join(","),
+          remaining_batch_hash: batchHash(remaining),
         }
       : {}),
   };
@@ -324,10 +350,10 @@ export function registerTrashTools(register: RegisterTool, gmail: Gmail) {
   );
   register(
     "restore_messages",
-    { ...schema, expected_count: z.string().default("") },
+    { ...schema, batch_hash: z.string().default("") },
     { readOnlyHint: false, destructiveHint: false },
     (input) => {
-      if (!input.expected_count) return move(FROM_TRASH)(input);
+      if (!input.batch_hash) return move(FROM_TRASH)(input);
       if (input.subjects) throw new GmailError("GMAIL_INVALID_INPUT");
       return restoreBatch(gmail, input);
     },

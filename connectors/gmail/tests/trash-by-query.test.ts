@@ -41,7 +41,7 @@ function setup(mailbox: Mail[], pageSize = 500) {
     const found = mailbox.filter(
       (mail) =>
         (!label || mail.labels?.includes(label)) &&
-        (!sender || mail.from.includes(sender)),
+        (!sender || mail.from.toLowerCase().includes(sender)),
     );
     const start = Number(request.query.get("pageToken") ?? 0);
     const end = start + pageSize;
@@ -102,12 +102,13 @@ describe("검색식으로 휴지통에 옮기기", () => {
           skipped_count: 0,
           skipped_by_label: {},
           senders: [
-            { from: "가게 <shop@example.com>", count: 6 },
-            { from: "news@example.net", count: 1 },
+            { address: "shop@example.com", count: 6 },
+            { address: "news@example.net", count: 1 },
           ],
           other_senders_count: 0,
           sample_subjects: ["광고 0", "광고 1", "광고 2", "광고 3", "광고 4"],
           message_ids: "m0,m1,m2,m3,m4,m5,n1",
+          batch_hash: expect.stringMatching(/^[0-9a-f]{12}$/),
           notice: expect.any(String),
         });
       });
@@ -156,7 +157,7 @@ describe("검색식으로 휴지통에 옮기기", () => {
         expect(body.complete).toBe(true);
         expect(body.count).toBe(500);
         expect(body.senders).toEqual([
-          { from: "가게 <shop@example.com>", count: 500 },
+          { address: "shop@example.com", count: 500 },
         ]);
       });
       expect(batches(exact.fake).flatMap((batch) => batch.ids)).toEqual(
@@ -214,7 +215,7 @@ describe("검색식으로 휴지통에 옮기기", () => {
             TRASH: 1,
             SPAM: 1,
           },
-          senders: [{ from: "가게 <shop@example.com>", count: 2 }],
+          senders: [{ address: "shop@example.com", count: 2 }],
           message_ids: "m0,m7",
         });
       });
@@ -240,6 +241,28 @@ describe("검색식으로 휴지통에 옮기기", () => {
         });
       });
       expect(batches(fake)).toHaveLength(0);
+    } finally {
+      fake.stop();
+    }
+  });
+
+  test("주소가 같고 표시 이름이 다른 메일은 이름 없이 주소 하나로 센다", async () => {
+    const { fake, server } = setup([
+      { id: "a1", from: "영화 소식 <Info@example.com>", subject: "하나" },
+      { id: "a2", from: "도서 소식 <info@example.com>", subject: "둘" },
+      { id: "a3", from: "주소 없는 머리", subject: "셋" },
+    ]);
+    try {
+      await withMcp(server, async (client) => {
+        const { body } = await tool(client, NAME, {
+          query: QUERY,
+          expected_count: "3",
+        });
+        expect(body.senders).toEqual([
+          { address: "info@example.com", count: 2 },
+        ]);
+        expect(body.other_senders_count).toBe(1);
+      });
     } finally {
       fake.stop();
     }
@@ -271,6 +294,7 @@ describe("검색식으로 휴지통에 옮기기", () => {
   test.each([
     ["답을 모르면", 503, 100, 50],
     ["거절이 확실하면", 401, 0, 150],
+    ["한도 초과로 거절되면", 429, 0, 150],
   ])(
     "둘째 묶음이 실패하고 %s 옮긴 수와 모르는 수를 사실대로 돌려주고 멈춘다",
     async (_, status, unconfirmed, untouched) => {
@@ -286,7 +310,7 @@ describe("검색식으로 휴지통에 옮기기", () => {
           expect(body).toMatchObject({
             complete: false,
             count: 100,
-            senders: [{ from: "가게 <shop@example.com>", count: 100 }],
+            senders: [{ address: "shop@example.com", count: 100 }],
             unconfirmed_count: unconfirmed,
             not_moved_count: untouched,
           });
@@ -311,6 +335,18 @@ describe("검색식으로 휴지통에 옮기기", () => {
       );
     } finally {
       refused.fake.stop();
+    }
+    const limited = setup(mails(3));
+    failBatch(limited.fake, 1, 429);
+    try {
+      await withMcp(limited.server, (client) =>
+        expectFailure(client, "GMAIL_UNAVAILABLE", NAME, {
+          query: QUERY,
+          expected_count: "3",
+        }),
+      );
+    } finally {
+      limited.fake.stop();
     }
     const unknown = setup(mails(3));
     failBatch(unknown.fake, 1, 500);
@@ -368,7 +404,7 @@ describe("검색식으로 휴지통에 옮기기", () => {
 });
 
 describe("검색식으로 옮긴 묶음 되살리기", () => {
-  test("옮긴 결과의 번호와 수를 그대로 넣으면 제목 없이 같은 메일만 되살린다", async () => {
+  test("옮긴 결과의 번호와 해시를 그대로 넣으면 제목 없이 같은 메일만 되살린다", async () => {
     const { fake, server } = setup(mails(250));
     try {
       await withMcp(server, async (client) => {
@@ -378,7 +414,7 @@ describe("검색식으로 옮긴 묶음 되살리기", () => {
         });
         const { body } = await tool(client, "restore_messages", {
           message_ids: moved.body.message_ids,
-          expected_count: String(moved.body.count),
+          batch_hash: moved.body.batch_hash,
         });
         expect(body).toEqual({ complete: true, count: 250 });
       });
@@ -397,23 +433,82 @@ describe("검색식으로 옮긴 묶음 되살리기", () => {
     }
   });
 
-  test("중간 묶음이 실패하면 남은 번호를 돌려준다", async () => {
-    const ids = mails(150).map((mail) => mail.id);
-    const { fake, server } = setup([]);
+  test("번호 하나를 바꾸거나 빼면 아무것도 바꾸지 않고 거절하고, 순서만 다르면 되살린다", async () => {
+    const { fake, server } = setup(mails(30));
+    try {
+      await withMcp(server, async (client) => {
+        const { body } = await tool(client, NAME, {
+          query: QUERY,
+          expected_count: "30",
+        });
+        const ids = String(body.message_ids).split(",");
+        const restore = (message_ids: string[]) => ({
+          message_ids: message_ids.join(","),
+          batch_hash: body.batch_hash,
+        });
+        const before = batches(fake).length;
+        // 개수는 같고 번호 하나만 다르다.
+        for (const wrong of [ids.with(7, "m999"), ids.slice(1)])
+          await expectFailure(
+            client,
+            "GMAIL_INVALID_INPUT",
+            "restore_messages",
+            restore(wrong),
+          );
+        expect(batches(fake)).toHaveLength(before);
+        const again = await tool(
+          client,
+          "restore_messages",
+          restore(ids.toReversed()),
+        );
+        expect(again.body).toEqual({ complete: true, count: 30 });
+      });
+    } finally {
+      fake.stop();
+    }
+  });
+
+  test("옮기기와 되살리기가 중간에 실패해도 돌려준 번호와 해시로 이어서 되살린다", async () => {
+    const { fake, server } = setup(mails(250));
     failBatch(fake, 2, 503);
     try {
       await withMcp(server, async (client) => {
-        const { body } = await tool(client, "restore_messages", {
-          message_ids: ids.join(","),
-          expected_count: "150",
+        const { body: moved } = await tool(client, NAME, {
+          query: QUERY,
+          expected_count: "250",
         });
-        expect(body).toEqual({
+        const unconfirmed = await tool(client, "restore_messages", {
+          message_ids: moved.unconfirmed_message_ids,
+          batch_hash: moved.unconfirmed_batch_hash,
+        });
+        expect(unconfirmed.body).toEqual({ complete: true, count: 100 });
+
+        fake.on("POST", BATCH, {});
+        const all = await tool(client, NAME, {
+          query: QUERY,
+          expected_count: "250",
+        });
+        failBatch(fake, 2, 503);
+        const { body: partial } = await tool(client, "restore_messages", {
+          message_ids: all.body.message_ids,
+          batch_hash: all.body.batch_hash,
+        });
+        expect(partial).toEqual({
           complete: false,
           count: 100,
-          unconfirmed_count: 50,
-          remaining_count: 50,
-          remaining_message_ids: ids.slice(100).join(","),
+          unconfirmed_count: 100,
+          remaining_count: 150,
+          remaining_message_ids: mails(250)
+            .slice(100)
+            .map((mail) => mail.id)
+            .join(","),
+          remaining_batch_hash: expect.any(String),
         });
+        const rest = await tool(client, "restore_messages", {
+          message_ids: partial.remaining_message_ids,
+          batch_hash: partial.remaining_batch_hash,
+        });
+        expect(rest.body).toEqual({ complete: true, count: 150 });
       });
     } finally {
       fake.stop();
@@ -421,21 +516,12 @@ describe("검색식으로 옮긴 묶음 되살리기", () => {
   });
 
   test.each([
-    ["번호가 빠졌다", { message_ids: "m1", expected_count: "2" }],
-    ["번호가 겹친다", { message_ids: "m1,m1", expected_count: "2" }],
-    ["번호가 없다", { message_ids: "", expected_count: "0" }],
-    [
-      "501통이다",
-      {
-        message_ids: mails(501)
-          .map((mail) => mail.id)
-          .join(","),
-        expected_count: "501",
-      },
-    ],
+    ["해시가 틀렸다", { message_ids: "m1", batch_hash: "000000000000" }],
+    ["번호가 겹친다", { message_ids: "m1,m1", batch_hash: "000000000000" }],
+    ["번호가 없다", { message_ids: "", batch_hash: "000000000000" }],
     [
       "제목을 함께 넣었다",
-      { message_ids: "m1", expected_count: "1", subjects: "광고" },
+      { message_ids: "m1", batch_hash: "000000000000", subjects: "광고" },
     ],
   ])("묶음이 온전하지 않으면(%s) 요청 없이 거절한다", async (_, args) => {
     const { fake, server } = setup([]);
