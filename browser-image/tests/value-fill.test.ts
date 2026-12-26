@@ -45,6 +45,8 @@ async function site(t: TestContext, browser: Browser) {
   t.after(() => context.close());
   const page: Page = await context.newPage();
   const html = new Map<string, string>();
+  /** 제출을 받은 주소가 보일 화면이다. 없으면 html 이다. */
+  const posting = new Map<string, string>();
   const requests: { line: string; body: string }[] = [];
   await context.route("**/*", (route) => {
     const request = route.request();
@@ -55,7 +57,9 @@ async function site(t: TestContext, browser: Browser) {
     });
     return route.fulfill({
       contentType: "text/html; charset=utf-8",
-      body: html.get(pathname) ?? `<p>${pathname}</p>`,
+      body:
+        (request.method() === "POST" && posting.get(pathname)) ||
+        (html.get(pathname) ?? `<p>${pathname}</p>`),
     });
   });
   const probe = await context.newCDPSession(page);
@@ -141,6 +145,7 @@ async function site(t: TestContext, browser: Browser) {
   return {
     page,
     html,
+    posting,
     requests,
     read,
     fill,
@@ -730,58 +735,142 @@ test(
     );
 
     await t.test(
-      "방문 기록이 가득 찬 탭에서도 바로 다음 화면에만 비밀번호를 넣고, 기록을 남기지 않고 옮기는 사이트에도 넣는다",
+      "아이디를 내고 간 바로 다음 화면에는 사이트가 어떻게 옮기든 비밀번호를 넣고, 뒤로 가거나 다른 화면을 거쳤으면 넣지 않는다",
+      { timeout: 120_000 },
       async (t) => {
-        for (const [how, status] of [
-          ["next", "submitted"],
-          ["replaced", "submitted"],
-          ["other_link", "other_account"],
-          ["back_and_link", "other_account"],
-          ["back", "other_account"],
-        ]) {
-          const s = await site(t, browser);
-          s.html.set("/", firstStep);
-          s.html.set("/next", secondStep(""));
-          s.html.set("/later", secondStep(""));
-          for (let i = 0; i < 52; i++) await s.page.goto(at("/p" + i));
-          if (how === "back") {
-            // 아이디를 내도 화면을 옮기지 않는 사이트에서 앞의 비밀번호 화면으로 돌아간다
-            await s.page.goto(at("/later"));
-            s.html.set(
-              "/",
-              firstStep.replace(
-                "<form",
-                '<form onsubmit="event.preventDefault()"',
-              ),
-            );
-          }
-          if (how === "replaced")
-            s.html.set(
-              "/",
-              firstStep.replace(
-                "<form",
-                "<form onsubmit=\"event.preventDefault();location.replace('/next')\"",
-              ),
-            );
-          await s.page.goto(at("/"));
-          await s.fill({ username: "아이디", submit: "다음" });
-          if (how === "back") await s.page.goBack();
-          else await s.page.waitForURL(at("/next"));
-          if (how === "other_link") {
-            await s.page.goto(at("/middle"));
-            await s.page.goto(at("/later"));
-          }
-          if (how === "back_and_link") {
-            await s.page.evaluate(() => history.go(-2));
-            await s.page.waitForURL(at("/p51"));
-            await s.page.goto(at("/later"));
-          }
-          assert.equal(
-            (await s.fill({ password: "비밀번호", submit: "다음" })).status,
-            status,
-            how,
+        const js = (code: string) =>
+          firstStep.replace(
+            "<form",
+            `<form onsubmit="event.preventDefault();${code}"`,
           );
-        }
+        const drawn = (code: string) =>
+          js(
+            `${code};document.body.innerHTML=document.querySelector('template').innerHTML`,
+          ) + `<template>${secondStep("")}</template>`;
+        const later = (code: string) =>
+          `<script>onload=()=>setTimeout(()=>{${code}},100)</script>`;
+        // 끼워진 화면이 스스로 주소를 옮긴다. 이 이동도 탭의 방문 기록에 남는다
+        const framed = (times: number) =>
+          `<iframe src="/in0"></iframe>` +
+          later(
+            `let i=0;const f=document.querySelector('iframe');(f.onload=()=>{if(i++<${times})setTimeout(()=>f.contentWindow.location.href='/in'+i,50)})()`,
+          );
+        type Case = {
+          first?: string;
+          next?: string;
+          /** 값을 넣기 전에 사람이나 비서가 하는 일이다. */
+          then?: (page: Page) => Promise<unknown>;
+          /** 끼워진 화면이 옮기는 횟수다. */
+          inside?: number;
+          /** 비밀번호를 묻는 화면의 주소다. */
+          shown?: string;
+          refused?: true;
+        };
+        const back = (page: Page) => page.goBack();
+        const cases: Record<string, Case> = {
+          보통: {},
+          "새로 고침": { then: (page) => page.reload() },
+          "새로 고침 두 번": {
+            then: (page) => page.reload().then(() => page.reload()),
+          },
+          "같은 주소로 제출": {
+            first: firstStep.replace("/next", "/"),
+            shown: "/",
+          },
+          pushState: { first: drawn("history.pushState(1,'','/next')") },
+          replaceState: { first: drawn("history.replaceState(1,'','/next')") },
+          "location.replace": { first: js("location.replace('/next')") },
+          "중간 화면이 스스로 옮김": {
+            next: "<script>location.replace('/pw')</script>",
+            shown: "/pw",
+          },
+          "끼워진 화면이 한 번 옮김": { inside: 1 },
+          "끼워진 화면이 두 번 옮김": { inside: 2 },
+          "location.replace 뒤 끼워진 화면이 옮김": {
+            first: js("location.replace('/next')"),
+            inside: 2,
+          },
+          "뒤로 갔다가 앞으로": {
+            then: (page) => back(page).then(() => page.goForward()),
+          },
+          // 다른 화면을 거친 것과 구분하지 못한다. 넣지 않고 사람에게 맡긴다
+          "늦게 옮기는 중간 화면": {
+            next: later("location.href='/pw'"),
+            shown: "/pw",
+            refused: true,
+          },
+          "# 만 바뀜": {
+            next: secondStep("") + later("location.hash='x'"),
+            shown: "/next#x",
+            refused: true,
+          },
+          "뒤로 감": { first: js(""), then: back, shown: "/", refused: true },
+          "뒤로 간 화면의 끼워진 화면이 옮김": {
+            first: js(""),
+            then: back,
+            shown: "/",
+            inside: 1,
+            refused: true,
+          },
+          "뒤로 갔다가 다른 화면으로": {
+            first: js(""),
+            then: (page) => back(page).then(() => page.goto(at("/other"))),
+            shown: "/",
+            refused: true,
+          },
+          "두 화면 뒤로 갔다가 다른 화면으로": {
+            then: async (page) => {
+              await page.evaluate(() => history.go(-2));
+              await page.waitForURL(at("/before"));
+              await page.goto(at("/other"));
+            },
+            refused: true,
+          },
+          "다른 화면을 거침": {
+            then: (page) =>
+              page.goto(at("/middle")).then(() => page.goto(at("/other"))),
+            refused: true,
+          },
+        };
+        const check = async (full: boolean, name: string) => {
+          const { first, next, then, inside, shown, refused } = cases[name];
+          const s = await site(t, browser);
+          const asks = secondStep("") + (inside ? framed(inside) : "");
+          s.html.set("/", first ?? firstStep);
+          s.html.set("/next", next ?? asks);
+          for (const path of ["/pw", "/before", "/other"])
+            s.html.set(path, asks);
+          if (full)
+            for (let i = 0; i < 52; i++) await s.page.goto(at("/p" + i));
+          await s.page.goto(at("/before"));
+          await s.page.goto(at("/"));
+          const now = await s.read();
+          if (name === "같은 주소로 제출") s.posting.set("/", asks);
+          await s.fill({ username: "아이디", submit: "다음" }, {}, now);
+          await s.page.waitForURL(at(shown ?? "/next"));
+          await then?.(s.page);
+          await s.page.waitForSelector("[type=password]");
+          if (inside)
+            await until(async () =>
+              s.page.frames().some((each) => each.url() === at("/in" + inside)),
+            );
+          return s.fill({ password: "비밀번호", submit: "다음" });
+        };
+        const all = [false, true].flatMap((full) =>
+          Object.keys(cases).map((name) => ({ full, name })),
+        );
+        const work = async () => {
+          for (let each = all.shift(); each; each = all.shift()) {
+            const { full, name } = each;
+            const { status } = await check(full, name);
+            assert.equal(
+              status,
+              cases[name].refused ? "other_account" : "submitted",
+              `${full ? "가득 찬 기록" : "빈 기록"}, ${name}`,
+            );
+          }
+        };
+        await Promise.all([work(), work(), work(), work()]);
       },
     );
 

@@ -165,24 +165,51 @@ type Active = { page: Page; session: CDPSession; drop: () => Promise<void> };
 type Picks = { fields: Picked[]; submit?: Picked; keep?: Picked };
 type Navigate = (page: LoginPage, url: string) => Promise<unknown>;
 /** 저장한 아이디를 넣어 제출한 화면이다. 바로 다음 화면이 비밀번호만 물을 때 같은 계정으로 본다. */
-type Entered = { account: string; entry: number; moves: number };
-/** moves 는 다시 연 뒤 최상위 화면이 옮겨 간 수다. */
+type Entered = {
+  account: string;
+  /** 제출한 화면의 방문 기록 번호다. */
+  entry: number;
+  /** 제출한 뒤 처음 옮겨 간 화면의 번호다. 처음부터 뒤로 갔으면 null 이고, 아직 옮기지 않았으면 없다. */
+  next?: number | null;
+  /** 최상위 화면이 지금 제출한 화면이거나 바로 다음 화면인가. */
+  near: boolean;
+};
 type Fresh = {
   tab: string;
   end: () => void;
-  moves: number;
   entered?: Entered;
+  /** 최상위 화면이 옮겨 간 것을 모두 살핀 때다. */
+  followed: Promise<void>;
 };
 
-/** 탭의 방문 기록에서 지금 화면과 바로 앞 화면의 번호다. 기록이 차면 자리는 그대로여서 자리로 비교하지 않는다. */
+/** 탭의 방문 기록에서 지금 화면과 바로 앞 화면, 앞으로 가면 나올 화면의 번호다. 기록이 차면 자리는 그대로여서 자리로 비교하지 않는다. */
 async function entriesOf(session: CDPSession) {
   const { currentIndex, entries } = await session.send(
     "Page.getNavigationHistory",
   );
+  const ids = entries.map((each) => each.id);
   return {
-    next: [entries[currentIndex].id, entries[currentIndex - 1]?.id],
-    all: entries.map((each) => each.id),
+    now: ids[currentIndex],
+    last: ids[currentIndex - 1],
+    ahead: ids.slice(currentIndex + 1),
   };
+}
+
+/**
+ * 최상위 화면이 옮겨 간 바로 그때의 기록으로 바로 다음 화면인지 정한다. 끼워진 화면의 이동도 기록에 번호를 더하고 앞으로 갈 화면을 지우므로,
+ * 값을 넣을 때의 기록으로는 알 수 없다. 기록을 읽지 못했으면 아니라고 본다.
+ */
+function follow(
+  entered: Entered,
+  at: Awaited<ReturnType<typeof entriesOf>> | null,
+) {
+  if (entered.next === undefined)
+    entered.next = !at || at.ahead.includes(entered.entry) ? null : at.now;
+  entered.near =
+    !!at &&
+    (at.now === entered.entry ||
+      at.last === entered.entry ||
+      at.now === entered.next);
 }
 
 export class ValueFills {
@@ -251,17 +278,10 @@ export class ValueFills {
     }
     const { page, picks } = now;
     const fresh = this.fresh.get(key);
-    const { next, all } = await entriesOf(session);
+    const { now: entry } = await entriesOf(session);
+    await fresh?.followed;
     const before = fresh?.entered;
-    const moves = fresh?.moves ?? 0;
-    await allowedScreen(
-      page,
-      r,
-      before?.account === r.account &&
-        // 기록을 남기지 않고 옮기는 사이트는 제출한 화면의 번호가 기록에서 없어진다. 번호가 남아 있으면 뒤로 갔을 수도 있다
-        (next.includes(before.entry) ||
-          (!all.includes(before.entry) && moves === before.moves + 1)),
-    );
+    await allowedScreen(page, r, before?.account === r.account && before.near);
     Object.assign(page.request, {
       documents: page.documents,
       mode: "judged",
@@ -281,15 +301,23 @@ export class ValueFills {
             throw new Refused("covered");
           throw error;
         });
-    const result = await fill(page, values);
-    // 제출하면 바로 앞 화면이 바뀐다. 아이디를 넣어 제출한 화면만 기억한다
+    // 제출하는 동안 이미 옮겨 가므로 누르기 전에 적는다. 아이디를 넣어 제출한 화면만 기억한다
+    const username = r.fields.some((field) => field.secret === "username");
     if (fresh && r.submit)
-      fresh.entered =
-        !("unknown" in result) &&
-        r.fields.some((field) => field.secret === "username")
-          ? { account: r.account, entry: next[0], moves }
-          : undefined;
-    if ("unknown" in result) return { status: "submitted_unknown" };
+      fresh.entered = username
+        ? { account: r.account, entry, near: true }
+        : undefined;
+    const forget = () => {
+      if (fresh && r.submit) fresh.entered = undefined;
+    };
+    const result = await fill(page, values).catch((error) => {
+      forget();
+      throw error;
+    });
+    if ("unknown" in result) {
+      forget();
+      return { status: "submitted_unknown" };
+    }
     return {
       status: r.submit ? "submitted" : "filled",
       ...("kept" in result && result.kept
@@ -314,14 +342,17 @@ export class ValueFills {
     const guard = await active.page.context().newCDPSession(active.page);
     const fresh: Fresh = {
       tab: r.tabId,
-      moves: 0,
+      followed: Promise.resolve(),
       end: () => {
         active.page.off("framenavigated", moved);
         void guard.detach().catch(() => {});
       },
     };
     const moved = (frame: Frame) => {
-      if (frame === active.page.mainFrame()) fresh.moves++;
+      const { entered, followed } = fresh;
+      if (!entered || frame !== active.page.mainFrame()) return;
+      const at = entriesOf(guard).catch(() => null);
+      fresh.followed = followed.then(async () => follow(entered, await at));
     };
     active.page.on("framenavigated", moved);
     try {
