@@ -131,6 +131,17 @@ test("사이트가 요청을 받지 않은 카드는 마쳤다고 하지 않고 
   assert.doesNotMatch(done.title + done.sub, /마쳤어요|휴대폰/);
 });
 
+test("화면이 바뀌어 닫히는 카드는 저장 결과와 상관없이 마쳤다고 하지 않고 비서가 이어서 본다고 한다", () => {
+  /** 서버가 끝났는지 판정하지 않는데 카드가 마쳤다고 보이면 깨진다. */
+  const state = safeSimpleAuthCardState({ ...FORM, step: "DONE" });
+  assert.ok(state);
+  for (const notice of [null, "saved", "save_unavailable"] as const) {
+    const done = simpleAuthDoneLine({ ...state, notice }, "정부24");
+    assert.match(done.title, /비서가/);
+    assert.doesNotMatch(done.title + done.sub, /마쳤어요/);
+  }
+});
+
 test("칸 이름표가 비면 칸 종류의 이름을 쓰고, 끝난 안내와 오류 문구는 코드로 정한다", () => {
   /** 이름표 없는 칸이 빈 이름으로 그려지거나 저장 결과 안내가 틀리면 깨진다. */
   const state = safeSimpleAuthCardState(FORM);

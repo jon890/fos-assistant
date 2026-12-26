@@ -133,10 +133,10 @@ export const HANDOFF_TEXT: Record<
     title: "서비스 연결이 필요해요",
     done: "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
   },
-  // 간편인증을 마친 화면은 새로 연 인증 탭에 남아 비서가 지금 화면을 다시 읽게 한다. Control Plane 의 `HandoffLoginContinuation` 과 같은 글이다
+  // 서버는 간편인증이 끝났는지 판정하지 않는다. 비서가 지금 화면을 읽고 남은 단추를 누른다. Control Plane 의 `HandoffLoginContinuation` 과 같은 글이다
   SIMPLE_AUTH: {
     title: "간편인증이 필요해요",
-    done: "간편인증 카드를 마쳤어요. 지금 화면을 다시 읽고 끝났는지 확인해 주세요. 안 끝났으면 다시 요청하지 말고 알려 주고, 끝났으면 멈춘 단계부터 이어서 해 주세요.",
+    done: '간편인증 화면이 바뀌었거나 사용자가 승인을 마쳤다고 했어요. 끝난 것은 아닐 수 있어요. 지금 화면을 다시 읽고, 아직 승인을 기다리는 화면이면 인증을 새로 요청하지 말고 browser_handoff 에 type identity 로 다시 부탁해 주세요. "인증 완료" 나 "확인" 단추가 있으면 직접 눌러 마친 뒤 멈춘 단계부터 이어서 해 주세요.',
   },
   PAYMENT: {
     title: "결제 차례예요",
