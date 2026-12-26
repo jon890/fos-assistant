@@ -41,7 +41,7 @@ export function VapidSecretRow({
   return (
     <section
       data-testid="secret-vapid"
-      className="space-y-3 rounded-md border border-border p-3"
+      className="space-y-3 rounded-md border border-border bg-card p-3"
     >
       <div className="min-w-0 space-y-1 text-sm">
         <div className="flex flex-wrap items-center gap-2">

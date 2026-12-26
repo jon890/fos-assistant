@@ -219,6 +219,11 @@ assistant:
       cron: "0 5 0 * * *"
       # 이 기간 동안 실리지도 읽히지도 않은 문서만 보관 규칙에 걸린다
       archive-idle-days: 90
+  mcp-tool-list:
+    # Hermes 연결에 도구 목록이 바뀌었다고 알린 뒤 이 안에 목록을 다시 읽지 않으면 다시 알린다. Hermes 의 keepalive 기본 간격 180초보다 짧아야 한다
+    refresh-wait: 60s
+    # 알린 기록을 메모리에 두는 연결 수의 상한. 넘쳐 잊은 연결에는 한 번 더 알린다
+    max-remembered: 1000
   delegation:
     # 새 자식이 가질 수 있는 가장 깊은 깊이. 사용자가 부른 실행이 0 이다
     max-depth: 2

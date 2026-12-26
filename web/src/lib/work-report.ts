@@ -1,5 +1,5 @@
 /**
- * 일 카드 결과 보기의 값과 셈이다. 맡은 에이전트가 `agent_report` 로 남긴 줄의 보고로만 그린다(docs/features/agent/multi-task-card/spec.md 의
+ * 일 카드 결과 보기의 값이다. 맡은 에이전트가 `agent_report` 로 남긴 줄의 보고로만 그린다(docs/features/agent/multi-task-card/spec.md 의
  * REQ11, REQ12, DECISION40). 보고의 모양은 같은 기능 design.md 의 「카드 응답에 더하는 칸」 이 갖는다.
  * Node 테스트가 읽는 런타임 모듈이라 상대 import 를 쓴다(rule-59).
  */
@@ -199,15 +199,6 @@ export function safeSubtaskSteps(value: unknown): SubtaskSteps | null {
     ];
   });
   return { steps, truncated: row.truncated === true };
-}
-
-/** 부제의 칸 셈이다. 바꾼 칸이 없으면 null 이다(spec DECISION52) */
-export function reportFieldCountText(report: WorkReport): string | null {
-  if (report.fields.length === 0) return null;
-  const applied = report.fields.filter(
-    (field) => field.state === "applied",
-  ).length;
-  return `${report.fields.length}칸 가운데 ${applied}칸 반영`;
 }
 
 /** 칸의 알약이다. 기다림은 맡은 에이전트가 적은 글, 없으면 「기다림」 이다(spec DECISION47) */
