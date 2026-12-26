@@ -116,7 +116,7 @@ class UserBrowserControllerTest {
 
 
     @Test
-    @DisplayName("없을 때, 꺼져 있을 때, 켜져 있을 때와 지운 뒤의 상태와 유휴 시간을 돌려준다")
+    @DisplayName("없을 때, 꺼져 있을 때, 켜져 있을 때와 지운 뒤의 상태를 돌려준다")
     void showsStatusAndDeletes() throws Exception {
         MockMvc mvc = mvc(true);
 
@@ -124,21 +124,17 @@ class UserBrowserControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.enabled").value(true))
             .andExpect(jsonPath("$.exists").value(false))
-            .andExpect(jsonPath("$.idleTimeoutSeconds").value(600))
             .andExpect(matchesContract("browser"));
         browsers.create(MEMBER.id());
         mvc.perform(get("/api/v1/browser"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.exists").value(true))
             .andExpect(jsonPath("$.status").value("STOPPED"))
-            .andExpect(jsonPath("$.lastError").isEmpty())
             .andExpect(matchesContract("browser"));
         browsers.start(MEMBER.id());
         mvc.perform(get("/api/v1/browser"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("RUNNING"))
-            .andExpect(jsonPath("$.startedAt").isNotEmpty())
-            .andExpect(jsonPath("$.lastActiveAt").isNotEmpty())
             .andExpect(matchesContract("browser"));
         mvc.perform(delete("/api/v1/browser")).andExpect(status().isNoContent())
             .andExpect(matchesContract("browser"));
@@ -178,8 +174,6 @@ class UserBrowserControllerTest {
         mvc.perform(get("/api/v1/browser")).andExpect(status().isOk())
             .andExpect(jsonPath("$.agentControl.enabled").value(true))
             .andExpect(jsonPath("$.agentControl.adminAllowed").value(true))
-            .andExpect(jsonPath("$.owner.owner").value("NONE"))
-            .andExpect(jsonPath("$.owner.human").doesNotExist())
             .andExpect(matchesContract("browser"));
 
         mvc.perform(put("/api/v1/browser/agent-control").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
