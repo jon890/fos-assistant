@@ -63,7 +63,6 @@ jobs:
       browser-pure: ${{ steps.paths.outputs.browser-pure }}
       js-quality: ${{ steps.paths.outputs.js-quality }}
       gradle-quality: ${{ steps.paths.outputs.gradle-quality }}
-      light: ${{ steps.paths.outputs.light }}
       draft: ${{ steps.pr-label.outputs.draft }}
       already-passed: ${{ steps.paths.outputs.already-passed }}
       browser-related: ${{ steps.related.outputs.run || 'false' }}

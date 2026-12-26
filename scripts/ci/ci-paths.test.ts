@@ -868,7 +868,6 @@ test("CI 는 최초 이벤트의 값 대신 각 시도에서 조회한 라벨과
     ),
   );
   assert.ok(changes.includes("PR_DRAFT: ${{ steps.pr-label.outputs.draft }}"));
-  assert.match(changes, /light: \$\{\{ steps\.paths\.outputs\.light \}\}/);
   assert.match(changes, /draft: \$\{\{ steps\.pr-label\.outputs\.draft \}\}/);
   assert.ok(changes.includes("FULL_LABEL: ${{ steps.pr-label.outputs.full }}"));
   assert.doesNotMatch(

@@ -25,7 +25,7 @@ export const PURE_OUTPUT = "browser-pure";
 // quality job 에서 Gradle 없이 lint 와 포맷을 돌릴지 내는 출력 이름.
 export const JS_QUALITY_OUTPUT = "js-quality";
 export const GRADLE_QUALITY_OUTPUT = "gradle-quality";
-// Draft 라 가벼운 검사만 도는 실행인지 내는 출력 이름. true 면 판정 job 이 필수 체크 이름을 쓰지 않는다.
+// Draft 라 가벼운 검사만 도는 실행인지 내는 출력 이름. true 면 관련 브라우저 테스트를 고르지 않는다.
 export const LIGHT_OUTPUT = "light";
 // 같은 main 커밋이 전체 검사를 이미 통과해 아무 검사도 돌리지 않는 정기 실행인지 내는 출력 이름.
 export const ALREADY_PASSED_OUTPUT = "already-passed";
