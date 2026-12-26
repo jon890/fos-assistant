@@ -390,7 +390,7 @@ class PaymentToolContractTest {
             var time = new ServiceTimeProperties("Asia/Seoul");
             HandoffShownCodes shownCodes = mock(HandoffShownCodes.class);
             when(shownCodes.before(any(), any(), any(), anyBoolean())).thenReturn(new ShownCode(Optional.empty(), Optional.empty()));
-            var tools = new McpPaymentTools(browser, handoffs, requests, executions, shownCodes, simpleAuths, time);
+            var tools = new McpPaymentTools(browser, handoffs, requests, executions, simpleAuths, time, shownCodes);
             var callers = mock(McpCallerResolver.class);
             when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(user, origin, new McpCallContext("fos-root", "fos-root", "call_1"), false));
             var controller = new McpController(new McpToolService(catalog()), mock(WorkMembership.class), callers, mock(McpApprovalResumeTool.class),

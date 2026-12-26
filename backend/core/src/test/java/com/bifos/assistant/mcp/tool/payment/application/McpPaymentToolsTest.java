@@ -58,7 +58,8 @@ class McpPaymentToolsTest {
     private final BrowserTabRequests requests = mock(BrowserTabRequests.class);
     private final SimpleAuthRequests simpleAuths = mock(SimpleAuthRequests.class);
     private final HandoffShownCodes shownCodes = mock(HandoffShownCodes.class);
-    private final McpPaymentTools tools = new McpPaymentTools(browser, handoffs, requests, executions, shownCodes, simpleAuths, new ServiceTimeProperties("Asia/Seoul"));
+    private final McpPaymentTools tools = new McpPaymentTools(browser, handoffs, requests, executions, simpleAuths, new ServiceTimeProperties("Asia/Seoul"),
+        shownCodes);
 
 
     @Test

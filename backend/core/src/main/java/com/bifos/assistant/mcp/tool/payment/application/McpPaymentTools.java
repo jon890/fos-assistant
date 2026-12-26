@@ -59,9 +59,9 @@ public class McpPaymentTools {
     private final PaymentHandoffs handoffs;
     private final BrowserTabRequests requests;
     private final AgentExecutionRepository executions;
-    private final HandoffShownCodes shownCodes;
     private final SimpleAuthRequests simpleAuths;
     private final ServiceTimeProperties serviceTime;
+    private final HandoffShownCodes shownCodes;
 
 
     /** 지금 화면을 사람에게 넘긴다. 결제 단추 앞의 주문서는 화면 조작 도구가 넘기므로 여기서는 결제 뒤의 인증 화면만 넘긴다(purchase-flow 스펙 REQ12). */

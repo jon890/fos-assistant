@@ -292,6 +292,8 @@ flowchart TD
 
 ### 세 번째 PR LinkedIn 반영 지침
 
+> 2026-12-26 사용자 결정으로 확인은 모든 절의 표를 보인 뒤 처음 한 번만 받는다. 지금 순서와 `runs/linkedin-sync.json` 의 상태는 [LinkedIn 흐름](flow.md#linkedin)이 갖는다. 절마다 카드를 띄우는 아래 내용은 구현 당시의 기록이다.
+
 `career-connector` 에 「LinkedIn 프로필 반영」 절을 더한다(DECISION19). 칸 규칙과 멈춤 규칙도 이 절이 갖는다(스펙 DECISION11). 절이 시키는 흐름이다.
 
 ```mermaid

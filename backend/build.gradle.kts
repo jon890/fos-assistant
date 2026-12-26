@@ -773,6 +773,8 @@ project(":core") {
         add("testFixturesApi", testFixtures(project(":shared")))
         // 로그인 사이트의 SVG 아이콘을 PNG 로 그린다. 다른 라이브러리를 끌어오지 않는다(docs/features/browser/in-chat-login/design.md 의 "그림 처리").
         add("implementation", catalog.jsvg)
+        // 개수 상한이 있는 메모리 기억을 키마다 원자적으로 고친다. 엄격하게 오래된 순서로 버리지 않으므로, 하나가 먼저 사라지면 틀리는 곳에는 쓰지 않는다.
+        add("implementation", catalog.caffeine)
     }
     exportTestClasses()
     tasks.named("rewriteRun").configure {
