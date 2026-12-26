@@ -55,6 +55,7 @@ class OpenWorksInputTest {
 
         assertThat(lead).startsWith("# 이 대화에서 맡긴 일").endsWith("[대화방 요약]\n");
         assertThat(lead).contains("기존 일에 구매 맡김이 없", "replaces 를 쓰지 않는다", "새 구매 계획 카드");
+        assertThat(lead).contains("이미 구매를 맡긴 단계를 바꾸는 말이어도 replaces 를 쓰지 않는다", "STOPPED 나 ALREADY_ENDED 일 때만");
         assertThat(lead).contains("agent_stop", "agent_delegate_steps", "<external-data>", "work:12", "운동화 찾기", "가격 비교");
     }
 

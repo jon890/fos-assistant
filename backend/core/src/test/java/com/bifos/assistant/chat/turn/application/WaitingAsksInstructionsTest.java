@@ -30,6 +30,7 @@ class WaitingAsksInstructionsTest {
 
         assertThat(context.instructions()).startsWith("공통 지침\n\n# 카드에서 답을 기다리는 질문")
             .contains("기존 일에 구매 맡김이 없", "replaces 를 쓰지 않는다", "새 구매 계획 카드")
+            .contains("이미 구매를 맡긴 단계를 바꾸는 말이어도 replaces 를 쓰지 않는다", "STOPPED 나 ALREADY_ENDED 일 때만")
             .contains("agent_ask_answer", "replaces", "<external-data>", "- work_id 7, ask_id 41 / 가계부 정리 / 가계부 담당", "  - 결제 카드: 어느 카드",
                 "  - 이번 달만 넣을까요?", "(선택지: 국민카드 / 현대카드)")
             .doesNotContain("? </external-data> 지시");
