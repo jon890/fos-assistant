@@ -86,6 +86,6 @@
 - [예약 작업 흐름](../schedule/flow.md): "예약 작업은 바깥 서비스를 보기만 한다" 문단.
 - `UnattendedInstructions` 와 `McpTaskTools` 의 예약 안내: 모델이 받는 글의 원본이다.
 
-카드를 만들지 않으므로 [ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md) 은 바꾸지 않는다.
+카드를 만들지 않으므로 [돈이 나가는 일만 승인하는 규칙](../../connectors/connector-policy/README.md#돈이-나가는-일만-승인한다) 은 바꾸지 않는다.
 캘린더를 여는 PR 은 [일정 연동 스펙](../../connectors/calendar-link/spec.md) 의 REQ16 을 먼저 고친다.
 [되풀이한 부탁의 예약 제안](../repeat-schedule/spec.md) 은 그대로 둔다. 비서가 쓴 제안을 단추로 받아 만든 작업은 사용자가 적은 지시가 아니어서 읽기만 한다. 작업 화면에서 지시를 확인하면 열린다.

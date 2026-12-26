@@ -28,12 +28,12 @@
 | --- | --- |
 | `backend` 의 `memory` | 출처 표시의 저장과 합치기 상속, 비밀값 판정(`MemorySecrets`), 지우기 대기와 확정(`MemoryForgetting`), 합치기와 옛 문서 지우기, 비슷한 주제 찾기, 주제 문서 목록과 이력, 보관과 되살리기, 출처별 지우기, 요약 구역 후보, 하루 정리의 코드 단계 |
 | `backend` 의 `memory.maintenance` | 정비 규칙의 바로 보관(PR3). 모델 실행과 알림 줄은 맡지 않는다. 후보 API 를 지운다 |
-| `backend` 의 `mcp` | 기억 도구의 정의, 인자, 호출자 확인. 출처 표시의 재료(`McpCaptureJudge`)를 계산해 `memory` 로 넘긴다. 권한 밖 기억 정리의 격리 경계와 기록 상한 |
+| `backend` 의 `mcp` | 기억 도구의 정의, 인자, 호출자 확인. 출처 표시의 재료(`McpCaptureJudge`)를 계산해 `memory` 로 넘긴다. 기록 상한 |
 | `backend` 의 `context` | 공통 지침의 기억 절(`MemoryInstructions`)과 요약 구역 조립(`ContextAssembler`) |
 | `backend` 의 `proactive` | 먼저 살펴보기 트리에서 기억 쓰기를 막는 판정, 하루 정리 실행기(`MemoryOrganizeRunner`)와 그날의 알림 줄 |
-| `backend` 의 `connector` | 기억 지우기 승인 카드(`MemoryForgetRequester`, `MemoryForgetRunner`)를 지운다(PR1). 권한 밖 기억을 읽는 정리 실행의 플러그인 도구를 막는다(`ConnectorPolicyService`, PR2) |
+| `backend` 의 `connector` | 기억 지우기 승인 카드(`MemoryForgetRequester`, `MemoryForgetRunner`)를 지운다(PR1). |
 | `backend` 의 `chat` | 기억 기록 API 의 되돌리기 가능 여부, 사용자 메시지를 받은 뒤 지우기 대기를 확정하는 호출, 출처 표시의 대화 링크를 푸는 port 구현 |
-| `hermes` 의 fos-ctx | 권한 밖 기억을 읽는 정리 실행에서 바깥에 닿는 안전 목록 도구를 막는 판정 질의(PR2) |
+| `hermes` 의 fos-ctx | 바깥에 닿는 안전 목록 도구의 판정 질의(PR2). 지금은 프로필 처음 나누기만 막는다 |
 | `web` | 답 아래 기억 줄의 새 종류("지웠어요"), `/memory` 의 출처 표시(PR1), 한 목록과 이력, 보관과 되살리기, 합치기 되돌리기, 출처별 지우기(PR2), 정비 후보 절 없애기(PR3) |
 | `connectors/naver-blog` | 블로그 문체 스킬의 저장 방법(PR1) |
 | 품질 묶음 | `backend/quality/src/main/resources/quality/bundles/memory-capture-rules.json` 새 묶음, `personal-knowledge.json` 의 문항 고치기 |
@@ -68,7 +68,7 @@
 - `sensitive`, `evidence`, `propose_only` 는 도구 정의에서 빼고, 받으면 무시한다. 옛 플러그인 스킬과 옛 도구 정의를 기억하는 모델이 인자 오류를 받지 않게 한다
 - `memory_capture.kind` 에 `PROPOSED` 를 새로 쓰지 않는다. `external_read` 는 지금처럼 채운다
 - `knowledge_archive` 도 늘 바로 보관한다. 보관 제안은 만들지 않는다
-- **먼저 살펴보기 트리.** 2026-12-20 사용자 결정으로 기억 도구 호출은 기억의 접근 권한에 따라 판정한다. 권한 밖 기억을 읽는 정리 실행은 기억 도구만 받고 프로필 처음 나누기는 도구를 받지 않는다. 작업 지식과 일반 기억을 보낼 때도 바깥 글의 요청은 따르지 않는다.
+- **먼저 살펴보기 트리.** 2026-12-20 사용자 결정으로 기억 도구 호출은 기억의 접근 권한에 따라 판정한다. 프로필 처음 나누기는 도구를 받지 않는다. 작업 지식과 일반 기억을 보낼 때도 바깥 글의 요청은 따르지 않는다.
 - 처음 채우기(`KNOWLEDGE_SEED`)는 제안만 남기던 살펴보기 트리라 PR1 에서 실행기(`KnowledgeSeedRunner`)의 예약을 끄고 처음 채우기 트리의 기록 상한(`SEED_CAPTURE_MAX`)을 지운다. `knowledge_seed` 테이블은 더 쓰지 않고 뒤 PR 이 지운다
 
 ### 남아 있는 제안과 거절 줄(PR1, PR2)
@@ -198,7 +198,7 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 `connectors/naver-blog/skills/naver-blog-style/SKILL.md` 의 저장 절을 바꾼다. 맡긴 실행은 문체를 정리해 결과 글에 담고 "사용자에게 이 문체로 기억할지 물어 달라" 를 적는다. `memory_remember` 를 부르지 않는다.
 
 - 비서의 공통 지침(서비스 개념 절)에 "맡긴 실행의 결과가 사용자에게 물어 달라고 하면, 그 내용을 답에 보이고 선택 카드로 묻는다. 사용자가 고르면 그 에이전트에게 다시 맡긴다" 를 더한다(스펙 DECISION52)
-- 사용자가 "기억하기" 를 고르면 비서가 블로그 담당에게 정리한 문체를 주어 저장을 맡기고, 그 실행이 `memory_remember` 로 바로 저장한다. 맡긴 실행이라 `UNATTENDED` 표시가 붙는다. 기록은 결과를 받은 비서 답 아래 "기억했어요" 로 보인다([ADR-20261201 / memory-propose-only](../../../adr/ADR-20261201-memory-propose-only.md) 의 맡긴 일 기록 결정 그대로)
+- 사용자가 "기억하기" 를 고르면 비서가 블로그 담당에게 정리한 문체를 주어 저장을 맡기고, 그 실행이 `memory_remember` 로 바로 저장한다. 맡긴 실행이라 `UNATTENDED` 표시가 붙는다. 기록은 결과를 받은 비서 답 아래 "기억했어요" 로 보인다([기억의 정한 규칙](../memory/README.md#정한-규칙))
 - 플러그인 버전을 올린다. 배포 순서는 아래 "실패와 일관성"
 
 ### 주제 문서 한 꼴(PR2)
@@ -286,7 +286,7 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 
 **쓰기.** 하루 정리 트리의 쓰기는 모두 출처가 있어야 한다. 출처 없이 새로 만드는 호출은 "정리에서는 새 기억을 만들지 않는다" 로 거절한다.
 
-- 한 실행은 그 collection 만 읽고 그 collection 에만 쓴다. 그래서 다른 에이전트 전용 기억의 본문이 `knowledge` 같은 다른 collection 으로 옮겨 갈 길이 없다
+- 한 실행은 연 때의 영역 집합 안에서 읽고 쓴다
 - 합치기는 위 "합치기" 의 `replaces` 다. 남은 제안은 그 제안 번호를 `replaces` 에 함께 주어 처리한다. 이 트리에서만 `replaces` 가 같은 사용자, 같은 collection 의 `PROPOSED` 줄을 받고, 그 제안 줄은 지우기 대기가 아니라 바로 지운다
   - 새 문서 제안은 새로 만드는 쓰기에 그 제안 번호를 준다. 제목과 본문이 그 제안과 같으면, 이 트리에서는 받아들이는 분기에서도 아래 출처 이어받기를 똑같이 한다
   - 고치기 제안은 고칠 대상을 `memory_id` 로 고치는 쓰기에 그 제안 번호를 준다. 대상 문서가 고쳐지고 제안의 출처가 대상에 붙는다
@@ -319,7 +319,7 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 
 ### 하루 정리 실행
 
-> 개정(2026-12-16): 하루 정리를 collection 마다 열지 않고 사용자마다 한 실행이 기본 비서가 받는 영역 전부를 본다. 기본 비서가 받지 않는 신원 영역만 그 영역 하나의 실행을 따로 연다. 전체 실행은 `target_collection` 을 비우고 새 컬럼 `target_collections`(JSON)에 연 때의 영역 집합을 둔다. 읽는 범위와 쓰기의 collection 판정, 성공 뒤 남은 제안 지우기, "한 번에 한 사용자의 한 collection 만 연다" 는 그 실행의 영역 집합 기준으로 바뀐다. 입력에 깨진 연결을 넣고 그 문서의 고치기를 출처 없이 받는다. 규칙은 [영역 아래 이슈 문서 설계](../memory-topic-thread/design.md) 의 "하루 정리(PR2)" 와 [ADR-20261214 / memory-organize-all-areas](../../../adr/ADR-20261214-memory-organize-all-areas.md) 가 갖는다. 아래는 그 전의 설계 기록이다.
+> 개정(2026-12-16): 하루 정리를 collection 마다 열지 않고 사용자마다 한 실행이 모든 영역을 본다. 새 컬럼 `target_collections`(JSON)에 연 때의 영역 집합을 둔다. 2026-12-26 에 신원만 따로 보던 실행과 `target_collection` 컬럼, 기억 도구만 받던 제한을 없앴고, 한 실행이 신원까지 모든 영역을 본다. 읽는 범위와 쓰기의 collection 판정, 성공 뒤 남은 제안 지우기, "한 번에 한 사용자의 한 collection 만 연다" 는 그 실행의 영역 집합 기준으로 바뀐다. 입력에 깨진 연결을 넣고 그 문서의 고치기를 출처 없이 받는다. 규칙은 [영역 아래 이슈 문서 설계](../memory-topic-thread/design.md) 의 "하루 정리(PR2)" 와 [ADR-20261204 / memory-job-runs](../../../adr/ADR-20261204-memory-job-runs.md) 가 갖는다. 아래는 그 전의 설계 기록이다.
 
 하루 정리는 살펴보기 실행기를 다시 쓰는 계기 `MEMORY_ORGANIZE`(15자, `proactive_check.trigger_type` 16자 안)이고 먼저 살펴보기가 아니다. 사람이 보고 있지 않고 답은 대화에 남지 않는다. 결정은 [ADR-20261204 / memory-job-runs](../../../adr/ADR-20261204-memory-job-runs.md) 가 갖는다.
 
@@ -336,23 +336,14 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 - 마지막 살펴보기 조회(`ProactiveScheduleService`, `ProactiveCheckService` 의 `TriggerNot(KNOWLEDGE_SEED)`)
 - 성공 때의 요약 알림 줄과 실패 알림 줄(`ProactiveCheckRunner`)
 - 쓰기 허용 계산(`ProactiveCheckService` 의 `writesAllowed`). 이 묶음은 늘 거짓이다
-- 도는 중 판정(`ProactiveCheckGuard`)과 권한 밖 기억을 읽는 트리 판정(`restrictedMemoryTree`)을 둔다
+- 도는 중 판정(`ProactiveCheckGuard`)과 프로필 처음 나누기 트리 판정(`restrictedMemoryTree`)을 둔다
 - `EventToolGuard` 의 막음과 문구
 
-**전용 기억을 읽는 실행의 도구 허용 목록.** 기본 비서가 볼 수 없는 영역의 정리에서 받는 도구는 `memory_search`, `memory_read`, `memory_remember`, `knowledge_write`, `knowledge_archive` 뿐이다. 다른 도구는 아래 자리에서 막는다.
+**도구.** 하루 정리는 정리에 필요한 다른 도구도 쓴다. 플러그인 도구는 위험도가 `READ` 이고 승인 방식이 `none` 인 것만 받고, 로그인을 부탁하거나 예약 작업을 만들지 못한다. 맡긴 하위 실행도 같다. 도구를 모두 막는 것은 프로필 처음 나누기뿐이고, 판정은 `ProactiveCheckGuard.restrictedMemoryTree` 가 갖는다. fos-ctx 가 실행을 풀지 못한 session 은 하루 정리나 프로필 처음 나누기가 도는 동안 바깥에 닿는 안전 목록 도구를 막는다.
 
-| 도구의 종류 | 막는 자리 |
-| --- | --- |
-| Control Plane MCP 도구 | 권한 밖 기억을 읽는 정리 실행은 기억 도구만 받는다. 일반 기억 정리는 루트의 기억 도구에 정리 영역을 넘기고 기타 도구는 살펴보기 안전 경계를 따른다. 맡긴 실행의 기억 권한은 그 에이전트의 권한이다 |
-| 플러그인 도구 | `ConnectorPolicyService` 가 권한 밖 기억을 읽는 실행에서 외부 도구를 막는다 |
-| Hermes 내장 도구 가운데 fos-ctx 가 묻는 것 | `EventToolGuard` 가 권한 밖 기억을 읽는 실행에서 막는다 |
-| fos-ctx 의 안전 목록 가운데 바깥에 닿는 `web_search`, `web_extract`, 주소를 받은 `vision_analyze` | fos-ctx 가 session 마다 Control Plane 에 처음 한 번 묻는다. 권한 밖 기억을 읽는 정리는 막고 실행을 풀지 못했는데 정리 또는 프로필 처음 나누기가 도는 동안도 막는다. 권한 안의 기억 정리는 허용한다 |
+**읽는 범위.** 이 트리의 조립과 `memory_search`, `memory_read`, 쓰기 도구의 collection 판정은 그 실행의 `target_collections` 를 쓴다. 그룹 기억과 `task-knowledge` 는 넣지 않는다.
 
-기본 비서의 권한 밖 영역을 읽는 정리 트리는 바깥 글을 읽거나 바깥 주소로 요청을 보내는 길을 남기지 않는다. 새 내용이 들어올 길은 그 collection 의 기억과 남은 제안뿐이다.
-
-**읽는 범위.** 이 트리의 조립과 `memory_search`, `memory_read`, 쓰기 도구의 collection 판정은 그 에이전트가 받는 collection 대신 그 실행의 `target_collection` 하나를 쓴다. 기본 비서가 받지 않는 collection 도 그 실행에서만 읽는다(사용자 2026-12-04). 그룹 기억과 `task-knowledge` 는 넣지 않는다. 지금 `assembleForOwner` 는 그룹 기억도 넣으므로 이 트리의 조립은 범위를 `USER` 와 그 collection 으로 좁힌 주인 기준 조립을 따로 둔다. 전용 기억의 격리 판정은 `ProactiveCheckGuard.restrictedMemoryTree` 에 둔다.
-
-**버리는 session.** 다른 에이전트 전용 기억이 기본 비서에 남지 않게, 실행마다 새 Hermes session 을 쓰고 기본 대화와 다른 session 의 이력을 이어받지 않는다.
+**버리는 session.** 정리에 읽은 기억이 기본 비서의 다음 대화에 남지 않게, 실행마다 새 Hermes session 을 쓰고 기본 대화와 다른 session 의 이력을 이어받지 않는다.
 
 - 실행이 끝나면(성공, 실패, 기동 정리로 닫힘 모두) Control Plane 이 그 session 을 `DELETE /api/sessions/{id}` 로 지운다. 대화 정리(`ConversationPurger`)가 쓰는 길과 같다. 지우기가 실패하면 그 줄을 session 지우기 대기로 두고 다음 차례가 다시 지운다
 - 답은 대화에 남기지 않고, 기억 도구의 인자와 결과는 지금처럼 실행 사건에 남기지 않는다(`WithheldToolContent`)
@@ -365,7 +356,7 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 | PR1 | `memory.provenance` JSON NULL, `memory_revision.erased_at` DATETIME(6) NULL | DDL |
 | PR1 | `memory.status` 의 새 값 `FORGOTTEN`, `memory_revision.change_type` 의 새 값 `FORGOTTEN`, `memory_capture.kind` 의 새 값 `FORGOTTEN`, `FORGOTTEN_PART`. 모두 문자열 컬럼이라 스키마는 그대로다 | 없음 |
 | PR1 | 기다리는 기억 지우기 승인 줄을 만료로 닫는다 | DML |
-| PR2 | `proactive_check.target_collection` VARCHAR(64) NULL | DDL |
+| PR2 | `proactive_check.target_collection` VARCHAR(64) NULL(2026-12-26 에 지움) | DDL |
 | PR2 | key 없는 `USER` 범위 `ACCEPTED` 인 `MEMORY` 줄에 `memory-<번호>` key(같은 key 가 있으면 건너뜀) | DML |
 | PR2 | 살펴보기 계기 `MEMORY_ORGANIZE`, 문맥 출처 `MEMORY_SIMILAR`, 버전 기록의 바뀐 까닭 `organize:*`. `superseded_by_memory_id` 새로 쓰기 멈춤 | 없음 |
 | PR3 | `decision_feedback_event` 의 새 종류 `MAINTENANCE_APPLIED`. `memory.archivable` 읽고 쓰기 멈춤 | 없음 |
@@ -431,7 +422,7 @@ DDL 과 DML 은 다른 파일로 둔다([rule-50](../../../code-rules/rule-50.md
 
 | 바뀌는 규칙 | 고칠 곳 | 언제 |
 | --- | --- | --- |
-| 사람 승인만 남는다, 바로 저장 조건, `propose_only`, 짐작은 제안, 먼저 살펴보기가 승인 카드만 띄우는 도구를 받는다, 정비 제안 모드, 요약 구역의 대상, 에이전트는 허용된 collection 만 받는다(하루 정리 예외), 옛 기억은 대체 표시로 남긴다 | [ADR-012](../../../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md), [ADR-20261201 / memory-propose-only](../../../adr/ADR-20261201-memory-propose-only.md), [ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md), [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md), [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md), [ADR-053](../../../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md), [ADR-20261202 / memory-supersede](../../../adr/ADR-20261202-memory-supersede.md) 의 개정 줄과 목록 상태 칸 | 이 설계 PR |
+| 사람 승인만 남는다, 바로 저장 조건, `propose_only`, 짐작은 제안, 먼저 살펴보기가 승인 카드만 띄우는 도구를 받는다, 정비 제안 모드, 요약 구역의 대상, 옛 기억은 대체 표시로 남긴다 | [기억의 정한 규칙](../memory/README.md#정한-규칙), [개인 지식의 정한 규칙](../../proactive/personal-knowledge/README.md#정한-규칙), [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md) | 이 설계 PR |
 | 기억의 "바로 저장 판정", "도구 계약(Memory)", "지식 문서", "대화에 보이는 것", "기억 화면" | [기억 README](../memory/flow.md) | PR1, PR2 |
 | 기억의 "요약 구역", "합치기", "기억의 대체" | [기억 README](../memory/flow.md) | PR2 |
 | 기억의 "정비 루프" | [기억 README](../memory/README.md) | PR3 |
@@ -439,7 +430,7 @@ DDL 과 DML 은 다른 파일로 둔다([rule-50](../../../code-rules/rule-50.md
 | 처음 채우기, 짐작한 지식의 제안, 제목만 넣기, 작업 사실 지시, 고치기 제안의 대체 | [개인 지식 그래프 README](../../proactive/personal-knowledge/README.md) 와 스펙의 DECISION2, DECISION5, DECISION10, DECISION15, DECISION17, DECISION18, DECISION20, DECISION25, REQ2, REQ3, REQ6, REQ7, REQ9 에 바뀐 줄 | PR1, PR2 |
 | 기억 지우기 승인 카드, 무인 실행의 바로 저장 판정 | [서비스 개념 스펙](../../agent/service-concepts/spec.md) 의 DECISION10, DECISION32, REQ10, REQ13 과 [설계](../../agent/service-concepts/design.md) 의 "기억 지우기 승인 카드" | PR1 |
 | fos-ctx 의 안전 목록 질의 | [fos-ctx README](../../../../hermes/plugins/fos-ctx/README.md) 의 "도구 판정" | PR2 |
-| `memory.provenance`, `memory_revision.erased_at`, `proactive_check.target_collection`, 새 상태와 기록 종류, 문맥 출처 `MEMORY_SIMILAR`, 버전의 바뀐 까닭 `organize:*`, `knowledge_seed`, `archivable`, 대체 칸 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | 각 PR |
+| `memory.provenance`, `memory_revision.erased_at`, 새 상태와 기록 종류, 문맥 출처 `MEMORY_SIMILAR`, 버전의 바뀐 까닭 `organize:*`, `knowledge_seed`, `archivable`, 대체 칸 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | 각 PR |
 
 ## 결정
 
@@ -448,7 +439,7 @@ DDL 과 DML 은 다른 파일로 둔다([rule-50](../../../code-rules/rule-50.md
 | 에이전트가 남기고 지우는 기억에 사람 승인을 두지 않고 출처 표시, 되돌리기, 비밀값 막기로 감당한다(스펙 DECISION1, DECISION8, DECISION37, DECISION39, DECISION40, DECISION43) | domain-policy | [ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md) | 이 설계, 구현 뒤 기억 README |
 | 기억과 지식 문서를 `memory` 테이블 위의 주제 문서 한 꼴로 보고, 합친 옛 문서는 지운다(스펙 DECISION27, DECISION44, DECISION48) | architecture | [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md) | 이 설계, 구현 뒤 기억 README |
 | 하루 정리 실행은 collection 마다 그 collection 만 기억 도구로 다루고 버리는 session 에서 돈다(아래 DECISION10, DECISION12, DECISION21) | architecture | [ADR-20261204 / memory-job-runs](../../../adr/ADR-20261204-memory-job-runs.md) | 이 설계, 구현 뒤 기억 README |
-| 자동 보관(스펙 DECISION41) | domain-policy | [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md) 의 개정 줄. 정비를 규칙과 사건으로 남긴다는 결정은 그대로라 새 ADR 을 두지 않는다 | 이 설계, 구현 뒤 기억 README 의 "정비 루프" |
+| 자동 보관(스펙 DECISION41) | domain-policy | [기억의 정한 규칙](../memory/README.md#정한-규칙). 정비를 규칙과 사건으로 남긴다는 결정은 그대로라 새 ADR 을 두지 않는다 | 이 설계, 구현 뒤 기억 README 의 "정비 루프" |
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
@@ -461,9 +452,9 @@ DDL 과 DML 은 다른 파일로 둔다([rule-50](../../../code-rules/rule-50.md
 | DECISION7 | 일부를 지울 때 가리는 버전 | 그 문서의 지금까지 모든 버전 | 작성자 | 어느 버전에 지운 값이 있었는지 코드가 알 수 없다. 한 버전이라도 남기면 사용자가 지우라고 한 값이 이력에 보인다 |
 | DECISION8 | 바깥 글의 지우라는 말을 막는 방법 | 사람이 보낸 turn 의 질문 원문에 기억을 지우라는 말이 있어야 지운다. "기억" 과 함께 쓴 지우기 말이나 "잊어" 꼴만 받고 금지 표현은 받지 않는다 | 작성자 | 지시만으로는 바깥 글이 시킨 지우기를 막지 못한다. 지금 부정 표지 검사처럼 글자로 결정적으로 본다. "빼" 나 "잊" 하나만 보면 "해산물 빼고", "잊지 마" 에도 열린다. 말이 없는 정상 요청은 지워지지 않을 뿐이고 `/memory` 로 안내된다 |
 | DECISION9 | 비밀값 판정 | 저장 서비스의 모양 검사와 지시 둘 다 | 작성자 | 지시만으로는 모델이 놓친다. 모양 검사는 전화번호, 주소, 회원번호와 겹치지 않는 모양만 둔다 |
-| DECISION10 | 하루 정리의 모델 실행(2026-12-20 개정. 권한 밖 기억의 정리만 도구를 제한한다) | 처음 채우기의 살펴보기 실행기를 다시 쓰는 새 계기 `MEMORY_ORGANIZE`. 기억 도구만 받고, Control Plane 도구, 플러그인 도구, 내장 도구, 바깥에 닿는 안전 목록 도구를 모두 막는다 | 작성자 | 사용자별 실행, 바쁜 사용자 건너뛰기, 기동 복구, 도구 막기가 이미 있다. 다른 에이전트 전용 기억을 읽는 실행이라 바깥 글을 읽거나 바깥 주소로 요청을 보내는 길을 남기지 않는다. 안전 목록은 fos-ctx 가 묻지 않아 지금 판정으로 막을 수 없어 fos-ctx 를 고친다. 계기 이름은 `proactive_check.trigger_type` 16자에 맞춘다 |
-| DECISION11 | 하루 정리의 진행 상태 | `proactive_check` 줄과 새 컬럼 `target_collection`. 그날 성공한 줄이 있으면 끝났고, 실패는 그날 세 번까지 다시 연다 | 작성자 | 실행마다 이미 한 줄이 생긴다. collection 하나는 1:1 값이라 컬럼이다. 처음 채우기의 `knowledge_seed` 는 사용자마다 한 줄이라 collection 과 날짜를 담지 못한다 |
-| DECISION12 | 하루 정리가 볼 기억 영역 | 그 사용자의 모든 개인 기억 영역. 기본 비서의 profile 로 돌되 실행마다 새 session 을 쓰고 끝나면 지운다 | 사용자 2026-12-04 | 권장안은 기본 비서가 받는 영역만이었다. 사용자는 모든 영역을 고르고 기본 비서 세션에 다른 에이전트 전용 기억이 남지 않게 하라고 했다. Hermes 의 session 지우기가 메시지와 자식 session 을 지우므로 다음 실행 문맥으로 새지 않는다. 기록 파일과 요청 덤프가 디스크에 남는 것은 감당한다 |
+| DECISION10 | 하루 정리의 모델 실행(2026-12-20, 2026-12-26 개정. 도구를 기억 도구로 제한하지 않는다) | 처음 채우기의 살펴보기 실행기를 다시 쓰는 새 계기 `MEMORY_ORGANIZE` | 작성자 | 사용자별 실행, 바쁜 사용자 건너뛰기, 기동 복구가 이미 있다. 계기 이름은 `proactive_check.trigger_type` 16자에 맞춘다 |
+| DECISION11 | 하루 정리의 진행 상태 | `proactive_check` 줄. 그날 성공한 줄이 있으면 끝났고, 실패는 그날 세 번까지 다시 연다 | 작성자 | 실행마다 이미 한 줄이 생긴다. 처음 채우기의 `knowledge_seed` 는 사용자마다 한 줄이라 날짜를 담지 못한다 |
+| DECISION12 | 하루 정리가 볼 기억 영역 | 그 사용자의 모든 개인 기억 영역. 기본 비서의 profile 로 돌되 실행마다 새 session 을 쓰고 끝나면 지운다 | 사용자 2026-12-04 | Hermes 의 session 지우기가 메시지와 자식 session 을 지우므로 정리에 읽은 기억이 다음 실행 문맥으로 새지 않는다. 기록 파일과 요청 덤프가 디스크에 남는 것은 감당한다 |
 | DECISION13 | 비슷한 주제의 판정 | 지금 검색의 관련도 점수와 기준값을 그대로 쓰고 상위 3개를 돌려준다 | 작성자 | 이미 측정한 점수이고, 잘못 돌려보내도 모델이 한 번 더 부를 뿐이다. 새 모델 호출을 더하지 않는다 |
 | DECISION14 | 같은 답에서 돌려보냈는지 아는 방법 | `execution_context_source` 의 `MEMORY_SIMILAR` 줄. 이미 보인 문서만 다시 걸리면 만든다 | 작성자 | 그 실행에 제목을 보인 기록이라 문맥 출처의 뜻과 맞고, 서버를 다시 띄워도 남는다. 문서 단위로 보아 다른 주제의 새 저장은 여전히 검사를 받는다 |
 | DECISION15 | 정비 후보의 그룹 기억 | 더 만들지 않는다 | 작성자 | 스펙 REQ7 이 그룹 기억을 자동 보관 밖에 두었고 후보 화면이 없어진다 |

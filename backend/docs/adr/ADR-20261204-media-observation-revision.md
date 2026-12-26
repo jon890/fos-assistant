@@ -1,27 +1,36 @@
-# ADR-20261204 / media-observation-revision: 사진 관찰은 고칠 때마다 새 버전 한 줄로 쌓는다
+## ADR-20261204 / media-observation-revision: 사진 관찰은 고칠 때마다 새 버전 한 줄로 쌓는다
 
 **관찰을 저장할 때마다 이전 줄을 덮지 않고 새 버전을 한 줄 더한다.**
 요청 번호와 내용의 해시도 같은 줄에 적어, 다시 보낸 요청인지 그 줄만 보고 안다.
 
 ## 왜
 
-사진 관찰은 모델도 쓰고 사용자도 고친다. 최신 한 줄만 두면 모델이 다시 분석한 결과가 사용자가 바로잡은 내용을 덮어 버린다.
+사진 관찰은 모델도 쓰고 사용자도 고친다.
+최신 한 줄만 두면, 사용자가 잘못 읽은 금액을 바로잡은 뒤 모델이 다시 분석한 결과가 그 줄을 덮어 버린다.
+
 응답을 받지 못해 같은 요청을 다시 보냈을 때 처음 결과를 돌려줄 수도 없다.
 
 ## 정한 것
 
 - **새 요청**: 요청자가 본 버전이 지금 버전과 같을 때만 새 버전을 만든다. 분석 결과가 같아도 새로 만든다.
-- **사용자의 정정**: 모델이 덮지 못한다.
+- **사용자의 정정**: 최신 버전이 사용자의 정정이면 모델의 새 요청은 충돌로 거절한다.
 - **같은 요청 번호**: 내용이 같으면 처음 만든 버전을 돌려주고, 다르면 충돌로 거절한다.
 - **해시에서 빼는 값**: 서버가 적는 관측 시각은 넣지 않는다. 넣으면 같은 요청도 매번 달라진다.
 
 ## 고르지 않은 방법
 
-- **최신 한 줄을 덮는다**: 사용자의 정정과 앞선 요청의 응답이 사라진다.
-- **요청을 담는 표를 따로 둔다**: 쓰지 않는 저장 길과 동시 저장 검사가 하나 더 생긴다.
+- **최신 한 줄을 덮기**: 사용자의 정정과 앞선 요청의 응답이 사라진다.
+- **요청을 담는 테이블을 따로 두기**: 쓰지 않는 저장 경로와 동시 저장 검사가 하나 더 생긴다.
+
+## 감수하는 점
+
+- **줄이 는다**: 같은 사진을 같은 조건으로 다시 분석해도 결과를 재사용하지 않고 한 줄을 더한다.
+- **오래된 버전을 본 요청은 실패한다**: 부른 쪽이 지금 버전을 다시 읽고 새로 보내야 한다.
+
+---
 
 - **status**: `accepted`
-- 날짜: 2026-12-04
-- 정한 사람: 기록 없음
-- 코드: [관찰 저장](../../core/src/main/java/com/bifos/assistant/chat/attachment/application/MediaObservationService.java), [유일 제약](../../core/src/main/java/com/bifos/assistant/chat/attachment/domain/MediaObservation.java)
-- 스펙과 흐름: [관찰 저장과 사용자 정정](../../../docs/features/chat/attachment/flow.md#관찰-저장과-사용자-정정)
+- **날짜**: 2026-12-04
+- **정한 사람**: 기록 없음
+- **관련 코드**: [`MediaObservationService`](../../core/src/main/java/com/bifos/assistant/chat/attachment/application/MediaObservationService.java), 유일 제약을 갖는 [`MediaObservation`](../../core/src/main/java/com/bifos/assistant/chat/attachment/domain/MediaObservation.java)
+- **관련 문서**: [관찰 저장과 사용자 정정](../../../docs/features/chat/attachment/flow.md#관찰-저장과-사용자-정정), [사용자의 정정을 앞세우는 규칙](../../../docs/features/chat/attachment/README.md#정한-규칙)

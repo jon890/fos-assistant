@@ -21,6 +21,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { renderReport, report } from "./pr-size.mjs";
 import {
   git,
   readDiff,
@@ -39,6 +40,7 @@ import {
   type Part,
   type Thread,
 } from "./review-report.ts";
+import { exceptionReason, sizeNote } from "./review-size.ts";
 
 export const DEFAULT_MODEL = "claude-sonnet-5-6";
 export const RISK_MODEL = "claude-opus-5-6";
@@ -156,13 +158,19 @@ export function outputsOf(records: Recorded[], key: string) {
   };
 }
 
-/** 우리 봇이 남긴 가장 최근 기록. 누구나 리뷰를 달 수 있어 작성자를 먼저 본다. */
-export function lastMark(
-  reviews: { user: { login: string } | null; body: string | null }[],
-): Mark | null {
+type PostedReview = { user: { login: string } | null; body: string | null };
+
+/** 우리 봇이 단 리뷰의 본문. 누구나 리뷰를 달 수 있어 작성자를 먼저 본다. */
+export function ourBodies(reviews: PostedReview[]): string[] {
   return reviews
     .filter(({ user }) => user?.login === BOT)
-    .map(({ body }) => readMark(body ?? ""))
+    .map(({ body }) => body ?? "");
+}
+
+/** 우리 봇이 남긴 가장 최근 기록 */
+export function lastMark(reviews: PostedReview[]): Mark | null {
+  return ourBodies(reviews)
+    .map((body) => readMark(body))
     .reduce((last, mark) => mark ?? last, null);
 }
 
@@ -284,6 +292,17 @@ function loadThreads(repo: string, number: string, settled: number[]) {
   );
 }
 
+/** PR 크기. 재지 못해도 리뷰는 계속한다. */
+export function measureSize(base: string, head: string, measure = report) {
+  try {
+    const size = measure(base, head, ".");
+    return { large: size.large, text: renderReport(size) };
+  } catch (error) {
+    console.error(error);
+    return null;
+  }
+}
+
 function prepare(directory: string): void {
   const { repo, number } = target();
   const pull = JSON.parse(gh(["api", `repos/${repo}/pulls/${number}`])) as Pull;
@@ -292,9 +311,10 @@ function prepare(directory: string): void {
   const labels = pull.labels.map(({ name }) => name);
   const model = modelFor(labels);
   const head = git(".", ["rev-parse", "HEAD"]).trim();
-  const last = lastMark(
-    pages(`repos/${repo}/pulls/${number}/reviews?per_page=100`),
+  const reviews = pages<PostedReview>(
+    `repos/${repo}/pulls/${number}/reviews?per_page=100`,
   );
+  const last = lastMark(reviews);
   const again =
     process.env.REVIEW_FULL === "true" ? null : continuesFrom(last, model);
   // 강제 push 로 브랜치에서 빠진 커밋도 GitHub 가 갖고 있으면 받는다. 없으면 전체를 본다.
@@ -307,6 +327,7 @@ function prepare(directory: string): void {
   const scope =
     range.mode === "full" ? "PR 전체" : `${again!.slice(0, 7)} 뒤의 변경`;
 
+  const size = measureSize(pull.base.sha, head);
   const inputs = partInputs(changes, threads);
   for (const part of inputs) {
     const folder = join(directory, String(part.number));
@@ -318,6 +339,16 @@ function prepare(directory: string): void {
     write("files.txt", part.index);
     write("previous.json", JSON.stringify(mine, null, 2) + "\n");
     write("pr.md", `# ${pull.title}\n\n${pull.body ?? ""}\n`);
+    write(
+      "size.md",
+      sizeNote({
+        size,
+        reason: exceptionReason(pull.body ?? ""),
+        first: part.number === 1,
+        full: range.mode === "full",
+        said: ourBodies(reviews),
+      }),
+    );
   }
   const prompt = reviewPrompt().replaceAll(
     "{{RISK_LABELS}}",

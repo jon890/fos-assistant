@@ -87,7 +87,7 @@ class McpSaveRefusalTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"memory_remember", "knowledge_write", "memory_set_kinds"})
-    @DisplayName("요청자 확인 실패, 읽기만 하는 실행, 살펴보기와 하루 정리의 거절은 저장하기 전에 끝나 saved=false 다")
+    @DisplayName("요청자 확인 실패, 읽기만 하는 실행, 프로필 처음 나누기의 거절은 저장하기 전에 끝나 saved=false 다")
     void refusalsBeforeSaving(String tool) {
         when(workMembership.memoryReadOnly(any(), any())).thenReturn(true);
         assertThat(text(call(tool))).startsWith("saved=false status=not_allowed\n").contains("기억을 읽기만 한다");
@@ -95,7 +95,7 @@ class McpSaveRefusalTest {
         ProactiveCheck seed = mock(ProactiveCheck.class);
         when(seed.trigger()).thenReturn(CheckTrigger.PROFILE_SEED);
         when(checks.checkOf(any())).thenReturn(Optional.of(seed));
-        assertThat(text(call(tool))).startsWith("saved=false status=not_allowed\n기억 정리는");
+        assertThat(text(call(tool))).startsWith("saved=false status=not_allowed\n프로필을 나누는 실행에서는");
 
         when(callers.resolve(any(), any(), any())).thenThrow(new ApiException(ErrorCode.MCP_CALL_CONTEXT_INVALID, "bad"));
         assertThat(text(call(tool))).startsWith("saved=false status=not_allowed\n");

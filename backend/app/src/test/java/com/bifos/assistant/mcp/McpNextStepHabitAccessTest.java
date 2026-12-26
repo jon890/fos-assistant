@@ -199,7 +199,7 @@ class McpNextStepHabitAccessTest {
         origin(false);
         ProactiveCheck check = ProactiveCheck.started(
             dad.id(), run.agentId(), conversation.id(), CheckTrigger.MEMORY_ORGANIZE, false, clock.instant());
-        check.recordTargetCollection("core");
+        check.recordTargetCollections(List.of("core"));
         check.attachRoot(run.id(), null);
         checks.save(check);
 

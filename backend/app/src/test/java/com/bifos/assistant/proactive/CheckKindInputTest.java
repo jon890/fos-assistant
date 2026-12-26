@@ -5,8 +5,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.AgentMemoryCollection;
-import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.chat.artifact.application.ArtifactService;
 import com.bifos.assistant.chat.artifact.application.WorkFolderNotice;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -72,9 +70,6 @@ class CheckKindInputTest extends ProactiveTestSupport {
     MemoryService memories;
 
     @Autowired
-    AgentMemoryCollectionRepository grants;
-
-    @Autowired
     ArtifactService artifacts;
 
     @Autowired
@@ -103,7 +98,6 @@ class CheckKindInputTest extends ProactiveTestSupport {
 
     @AfterEach
     void cleanMemory() {
-        jdbc.update("DELETE FROM agent_memory_collection WHERE agent_id = ?", primary.id());
         jdbc.update("DELETE FROM notification WHERE user_id = ?", user.id());
         jdbc.update("DELETE FROM follow_up WHERE user_id = ?", user.id());
         jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", user.id());
@@ -118,8 +112,7 @@ class CheckKindInputTest extends ProactiveTestSupport {
         event          | true  | 이번 실행은 새 사건 살펴보기다.
         briefing       | true  | 이번 실행은 사용자의 질문 없이 Control Plane 이 연 아침 브리핑이다.
         knowledge-seed | true  | Control Plane 이 한 번 연 개인 지식 처음 채우기다.
-        organize-all   | false | 정리에 필요하면 다른 도구도 쓸 수 있다.
-        organize-one   | false | 전용 기억의 유출을 막으려고 이 실행은 기억 도구만 쓴다.
+        organize       | false | 정리에 필요하면 다른 도구도 쓸 수 있다.
         profile-seed   | false | Control Plane 이 연 사용자 프로필 처음 나누기다.
         task-suggest   | false | Control Plane 이 하루 한 번 연 맡길 일 제안 고르기다.
         watch          | false | Control Plane 이 정한 간격으로 다시 확인하는 지켜보기다.
@@ -154,7 +147,6 @@ class CheckKindInputTest extends ProactiveTestSupport {
     @ValueSource(strings = {"manual", "scheduled", "event"})
     @DisplayName("한국 시간 아침 8시에 연 살펴보기는 지금 시각과 지난 살펴보기, 바뀐 기억, 알린 날을 모두 한국의 오늘로 적는다")
     void writesKoreanTimesInTheMorning(String kind) throws Exception {
-        grants.save(AgentMemoryCollection.of(primary.id(), "core"));
         clock.set(Instant.parse("2026-11-02T22:30:00Z"));
         startManual(user, primary, candidateOutput());
         jdbc.update("UPDATE proactive_check SET report_opened_at = finished_at WHERE user_id = ?", user.id());
@@ -196,8 +188,7 @@ class CheckKindInputTest extends ProactiveTestSupport {
             case "event" -> checkService.startEvent(user, code, event(), nothing);
             case "briefing" -> checkService.startBriefing(user, code, List.of(new BriefingContext.Delegate(990_001L, "helper-a")), briefing(), false, nothing);
             case "knowledge-seed" -> checkService.startMemoryJob(user, code, CheckTrigger.KNOWLEDGE_SEED, nothing);
-            case "organize-all" -> checkService.startMemoryOrganize(user, code, null, Set.of("core", "knowledge"), nothing);
-            case "organize-one" -> checkService.startMemoryOrganize(user, code, "identity", Set.of("identity"), nothing);
+            case "organize" -> checkService.startMemoryOrganize(user, code, Set.of("core", "identity", "knowledge"), nothing);
             case "profile-seed" -> checkService.startMemoryJob(user, code, CheckTrigger.PROFILE_SEED, check -> profileSeeds.prepare(check.id(), seed()));
             case "task-suggest" -> checkService.startTaskSuggest(user, code, List.of(), suggest(), false);
             case "watch" -> checkService.startWatch(user, code, watch(), false, nothing);

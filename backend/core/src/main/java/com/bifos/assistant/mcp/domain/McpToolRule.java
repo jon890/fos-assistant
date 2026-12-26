@@ -6,7 +6,7 @@ public enum McpToolRule {
     RETRYABLE,
     /** 기억을 쓴다. 사람에게 넘긴 실행을 다시 이을 때는 기억을 읽기만 하므로 받지 않는다. */
     WRITES_MEMORY,
-    /** 권한 밖 기억을 정리하는 실행이 받는 기억 도구다. */
+    /** 하루 정리가 그 실행의 영역 집합으로 쓰는 기억 도구다. */
     MEMORY_JOB,
     /** 결과가 저장 여부와 상태를 갖는다(docs/features/memory/career-doc-types/design.md 의 「저장 결과」). */
     REPORTS_SAVE,
