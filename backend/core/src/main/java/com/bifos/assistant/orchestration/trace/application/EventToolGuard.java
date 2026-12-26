@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 실행 맥락에 따라 도구 호출의 안전 경계를 판정한다.
  *
- * <p>사람이 없는 실행은 되묻기를 받지 않는다. 일반 도구는 허용하며 다른 에이전트 전용 기억을 읽는 정리 실행은 외부로 기억을 보내지 못하도록 격리한다.
+ * <p>사람이 없는 실행은 되묻기를 받지 않고, 맡은 실행의 되묻기는 질문 카드 도구로 돌린다. 일반 도구는 허용하며 다른 에이전트 전용 기억을 읽는 정리 실행은 외부로 기억을 보내지 못하도록 격리한다.
  *
  * <p>순서는 {@code docs/features/proactive/proactive/design.md} 의 「사건 실행의 도구 판정」 이 갖는다. 자식 등록, 루트 session 에서 도는 실행,
  * 점검 대화, 그 profile 에서 도는 기억 정리와 프로필 처음 나누기를 차례로 본다. 도는 실행으로 풀린 호출은 그 실행의 판정을 따른다.
@@ -52,6 +52,10 @@ public class EventToolGuard {
     /** 사람이 없는 실행은 답을 받을 수 없다. */
     static final ToolFailureText UNATTENDED_MESSAGE = ToolFailureText.alternative(
         "이번 실행은 사람이 없는 실행이라 되물을 수 없다. 다시 부르지 않는다.", "사용자에게 물을 것은 결과에 적는다");
+    /** 맡은 실행의 되묻기 카드는 사용자에게 가지 않는다. 질문 카드 도구가 받지 않는 실행도 있어 그때의 자리를 함께 알린다. */
+    static final ToolFailureText DELEGATED_MESSAGE = ToolFailureText.alternative(
+        "맡은 일에서는 이 도구의 질문이 사용자에게 가지 않는다. 다시 부르지 않는다.",
+        "ask_user(mcp__fos_assistant__ask_user)로 묻는다. 그 도구도 쓸 수 없으면 물을 것을 결과에 적는다");
     /** 끝난 판단 실행의 도구 호출을 막을 때의 글이다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」, 설계 DECISION32). */
     static final ToolFailureText JUDGE_MESSAGE = ToolFailureText.alternative(
         "이번 판단 실행은 이미 끝나거나 원래 실행이 중지되어 도구를 쓸 수 없다. 다시 부르지 않는다.", "최종 판단 결과만 JSON 으로 답한다");
@@ -198,6 +202,9 @@ public class EventToolGuard {
     private ToolGuardAnswer judge(String profileName, AgentExecution execution, String hermesTool, String via) {
         if (checks.restrictedMemoryTree(execution)) {
             return blocked(profileName, MEMORY_JOB_MESSAGE, via + "가 전용 기억을 읽는 정리 트리다");
+        }
+        if ("clarify".equals(hermesTool) && (execution.subtaskId() != null || execution.delegationKey() != null)) {
+            return blocked(profileName, DELEGATED_MESSAGE, via + "가 맡은 실행인데 내장 도구로 되물으려 했다");
         }
         if ("clarify".equals(hermesTool) && owners.unattendedTree(execution)) {
             return blocked(profileName, UNATTENDED_MESSAGE, via + "가 사람이 없는 실행인데 되물으려 했다");
