@@ -195,7 +195,7 @@ class MysqlMigrationTest {
     @Test
     @DisplayName("DB 로 옮긴 절의 그룹 설정 줄을 지우는 파일이 실제 MySQL 에서도 다른 줄을 남긴다")
     void dropsOnlyMovedInstructionSetting() {
-        ConnectedFactsSettingDropCheck.verify(jdbc);
+        MovedInstructionSettingDropCheck.verify(jdbc);
     }
 
 

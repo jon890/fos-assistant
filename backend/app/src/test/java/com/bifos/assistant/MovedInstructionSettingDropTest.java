@@ -7,11 +7,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 @BackendIntegrationTest
-class ConnectedFactsSettingDropTest {
+class MovedInstructionSettingDropTest {
 
     @Test
     @DisplayName("DB 로 옮긴 절의 그룹 설정 줄만 지우고 다른 절과 다른 설정은 남긴다")
     void dropsOnlyMovedSection(@Autowired JdbcTemplate jdbc) {
-        ConnectedFactsSettingDropCheck.verify(jdbc);
+        MovedInstructionSettingDropCheck.verify(jdbc);
     }
 }
