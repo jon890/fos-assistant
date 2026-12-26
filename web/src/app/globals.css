@@ -260,7 +260,7 @@ html[data-keyboard="open"] body {
  * 넘겨받은 화면과 보기 화면은 1024px 이상에서 창 오른쪽에 붙는다. 폭은 창의 절반을 넘고, 대화는 그만큼 왼쪽으로 비켜
  * 입력창을 계속 쓴다(components/browser/screen-stage.tsx). 메뉴도 남은 대화 자리의 가운데로 비킨다. 그 자리는 메뉴와 비서를
  * 나란히 둘 만큼 넓지 않아 비서를 메뉴 아래로 내린다(`--presence-drop`, components/shell/assistant-presence.tsx).
- * 이름 단추도 메뉴 옆에 들어가지 않아 첫 글자만 두고 메뉴 아래로 내린다(components/shell/settings-button.tsx).
+ * 이름 단추도 메뉴 옆에 들어가지 않아 아이콘만 두고 메뉴 아래로 내린다(components/shell/settings-button.tsx).
  */
 :root {
   --screen-side-width: 55vw;
@@ -283,7 +283,7 @@ html[data-keyboard="open"] body {
     padding-inline: 0;
   }
 
-  body:has([data-screen-side]) [data-name-initial] {
+  body:has([data-screen-side]) [data-name-icon] {
     display: inline;
   }
 

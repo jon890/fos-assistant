@@ -148,7 +148,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | 보관함 | `/files` | `/files` 와 `/memory` 아래. 본문 위의 탭(`components/shell/archive-tabs.tsx`)으로 파일과 기억을 오간다 |
 | 연결 | `/connections` | `/connections` 와 `/agents` 아래 |
 
-설정과 실행 상세, 알림 화면에서는 고른 곳이 없다. 설정에서는 이름 단추가 골라진다. 이름 단추(`components/shell/settings-button.tsx`)는 휴대폰에서 이름의 첫 글자만, 넓은 화면에서 이름을 보인다.
+설정과 실행 상세, 알림 화면에서는 고른 곳이 없다. 설정에서는 이름 단추가 골라진다. 이름 단추(`components/shell/settings-button.tsx`)는 휴대폰에서 사람 아이콘만, 넓은 화면에서 이름을 보인다.
 
 판정은 `components/shell/place-of.ts` 가 한다. 기본 대화에서 「대화」 를 다시 누르면 옮기지 않고 메시지를 맨 아래로 내린다(spec DECISION20). `/` 로 옮기면 서버가 같은 대화로 다시 넘겨 화면을 새로 읽기 때문이다.
 
