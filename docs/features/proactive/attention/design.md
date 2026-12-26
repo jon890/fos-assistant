@@ -119,15 +119,13 @@ Hermes 는 이 기능에 닿지 않는다.
 | 아래 넷을 뺀 모든 알림 | `NotificationService.notify` | 목록에 바로 남고, `PushDispatcher` 가 보내기 직전에 멈춘다. 나중에 보내지 않는다 |
 | 아침 브리핑 | `notifyAfterQuiet` | 알림 줄을 `deliver_after` 로 미룬다. 낼 때까지 목록에도 없다 |
 | 브리핑이 맡긴 일의 질문 | `DeferredAskNotices` | 질문의 `ask_notified_at` 을 비워 두고 끝난 뒤 한 알림으로 묶는다. 조용한 시간이 아닐 때 올라온 질문은 `notifyAfterQuiet` 로 바로 낸다 |
-| 새 항목 | `EventWatchNotices` | 바인딩 상태의 `deferred` 에 수를 더하고 끝난 뒤 첫 확인에서 한 알림으로 묶는다 |
+| 매일 깨우기와 새 항목의 살펴보기 결과 | `CheckAnnouncements` | 알림과 결과 메시지를 만들지 않고 다음 아침 브리핑에 넘긴다([먼저 살펴보기 흐름](../proactive/flow.md#먼저-알리는-횟수와-때)) |
 | 새 항목 서비스의 연결 끊김 | `EventWatchNotices` | 만들지 않는다. 끝난 뒤에도 실패하면 그때 만든다 |
 
 - **미룬 알림은 적어 둔 시각이 아니라 내는 순간의 설정으로 낸다.** `deliver_after` 는 미룬 줄이라는 표시이고, 적힌 시각은 미룰 때의 예정이다. `NotificationReleaser` 는 1분마다 미룬 줄이 있는 사용자를 찾아 지금 조용한 시간이 아니면 낸다. 그래서 끝 시각을 바꾸면 새 시각에 나간다
-- **설정을 저장하면 바로 다시 본다.** 커밋한 뒤 `QuietHoursChanged` 를 `NotificationReleaser`, `DeferredAskNotices`, `EventWatchNotices` 가 받아 백그라운드에서 미룬 것을 본다. 껐거나 지금이 조용한 시간이 아니게 됐으면 그때 나간다
-- **한 번만 낸다.** 정기 확인과 설정 변경이 겹쳐도 알림 줄과 바인딩 줄은 잠근 뒤 다시 보고, 질문은 `ask_notified_at is null` 조건부 update 로 차지한다
+- **설정을 저장하면 바로 다시 본다.** 커밋한 뒤 `QuietHoursChanged` 를 `NotificationReleaser`, `DeferredAskNotices` 가 받아 백그라운드에서 미룬 것을 본다. 껐거나 지금이 조용한 시간이 아니게 됐으면 그때 나간다
+- **한 번만 낸다.** 정기 확인과 설정 변경이 겹쳐도 알림 줄은 잠근 뒤 다시 보고, 질문은 `ask_notified_at is null` 조건부 update 로 차지한다
 - 미룬 알림을 내거나 `notifyAfterQuiet` 가 바로 낸 알림은 보내기 직전에 다시 보지 않는다(`NotificationCreated.quietChecked`). 확인한 직후 조용한 시간이 시작되면 푸시가 사라지기 때문이다
-- 조용한 시간에 사건 감지를 끄면 미룬 묶음을 알림 줄로 옮기고, 그 줄이 끝 시각을 기다린다
-- 묶음 글은 조용한 시간이 자정을 넘으면 "밤사이", 넘지 않으면 "조용한 시간에" 로 시작한다
 - 미룬 사이에 원인이 끝나 읽음이 된 줄은 목록에만 남기고 보내지 않는다
 
 ### 설정

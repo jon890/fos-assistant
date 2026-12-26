@@ -336,7 +336,7 @@ v0.23.2 소스를 읽어 확인한 것이다. 스펙 「Hermes 와 플러그인�
 이 조건이 깨지지 않게 세 가지를 둔다.
 
 - 틀 검사(`hermes/tests/`)가 `fallback_providers` 가 비었고 `auxiliary.*.provider`, `auxiliary.*.fallback_chain`, `delegation.provider`, `delegation.model` 이 없음을 본다. api_server 도구 목록에 vision 도구가 없는 것도 본다.
-- Hermes 계약 검사(`scripts/checks/check-hermes-contract.ts`)가 위 표의 함수와 상수가 그대로인지 본다. Hermes 를 올리면 이 검사가 먼저 실패한다.
+- Hermes 계약 검사(`scripts/checks/hermes/check-hermes-contract.ts`)가 위 표의 함수와 상수가 그대로인지 본다. Hermes 를 올리면 이 검사가 먼저 실패한다.
 - 공용 범주의 그룹 목록에서는 개인 구독 provider(`hermesProvider`)만 뺀다. Anthropic 직접 호출은 지금처럼 목록에 남고, 토큰을 읽을 수 있는 profile 의 실행만 위 표가 막는다.
 
 Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져 설계 단계에서 사용자에게 물을 것은 없다. 위 「남은 위험」 이 실측에서 드러날 때만 묻는다.

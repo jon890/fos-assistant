@@ -80,7 +80,7 @@ function apply(repo: Repo, branch: "contract-version" | "plugin-version") {
   const script =
     branch === "contract-version"
       ? "changes.ts"
-      : "../checks/plugin-changes.ts";
+      : "../checks/plugins/plugin-changes.ts";
   execFileSync("node", [join(import.meta.dirname, script), "apply"], {
     cwd: repo.cwd,
     stdio: "pipe",

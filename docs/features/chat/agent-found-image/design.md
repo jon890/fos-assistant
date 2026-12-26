@@ -168,7 +168,7 @@ fos-ctx 는 받은 링크와 함께 이 머리를 호출마다 기억하고, 그
 
 ### 상품 페이지에서 대표 사진 고르기
 
-`web_extract`의 기본 경로는 마크다운만 넘기므로 `fos-ctx`가 상품 사진용 읽기 도구 `product_page_read`를 자기 toolset `fos-product-page`에 등록한다. 이 toolset은 웹 검색(`web`)이 켜진 profile에서만 켜진다([Hermes 계약](../../../../hermes/docs/contract/settings-api.md#plugin-toolset-이름)의 "plugin toolset 이름"). 그림 지침은 검색 결과가 상품 페이지일 때 이 도구로 한 번 읽은 뒤 같은 페이지 주소를 가리키게 한다. 모델은 사진 후보만 받는다.
+`web_extract`의 기본 경로는 마크다운만 넘기므로 `fos-ctx`가 상품 사진용 읽기 도구 `product_page_read`를 자기 toolset `fos-product-page`에 등록한다. 이 toolset은 웹 검색(`web`)이 켜진 profile에서만 켜진다([Hermes 계약](../../../../hermes/docs/contract/settings-api.md#plugin-toolset-이름)의 "plugin toolset 이름"). 그림 지침은 검색 결과가 상품 페이지일 때 이 도구로 한 번 읽은 뒤 같은 페이지 주소를 가리키게 한다. 사용자가 뒷면이나 다른 색처럼 특정 사진을 달라고 한 때만 그 사진의 주소를 가리키고, 도구 설명도 같은 예외를 적는다. 모델은 사진 후보만 받는다.
 
 원본 HTML은 기본 순서인 무료 Firecrawl, Jina Reader에서 받는다. 공급자 한도나 시간 초과로 읽지 못하면 다음 공급자로 이어가고, 원본 페이지가 4xx로 답하거나 이동한 주소가 검사에서 막히면 멈춘다. 공개 웹 주소와 Hermes 웹사이트 정책을 공급자 요청 전과 공급자가 알려 준 최종 주소에 적용한다. 유료 경로로 넘어가지 않는다. 공급자 설정과 조회 방법은 [상품 페이지 읽기](flow.md#상품-페이지-읽기)에 있다.
 
