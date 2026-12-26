@@ -166,7 +166,10 @@ class MemorySecretsTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {
         "국민은행 123456-78-901234 2026-12-26 10:30 개설, 도서관 회원번호 1234567890",
-        "우체국 2026-12-26 10:30 123456-78-901234, 회원번호 1234567890"})
+        "우체국 2026-12-26 10:30 123456-78-901234, 회원번호 1234567890",
+        "국민은행 123456-78-901234 개설 2026-12-26 10:30, 회원번호 1234567890",
+        "국민은행 2026-12-26 10:30에 123456-78-901234, 회원번호 1234567890",
+        "국민은행 123456-78-901234, 회원번호 1234567890\n123456-78-901234"})
     @DisplayName("계좌번호를 지운 글은 다시 비밀값으로 걸리지 않고, 떨어진 회원번호는 남는다")
     void redactedTextIsNoLongerSecret(String text) {
         String redacted = MemorySecrets.redact(text);
@@ -180,6 +183,7 @@ class MemorySecretsTest {
         "국민은행 123456-78-901234, 110-123-456789",
         "국민은행 123456-78-901234, 계좌번호 110-123-456789",
         "국민은행 123456-78-901234, 이체번호 110-123-456789",
+        "국민은행 123456-78-901234 개설하고 한참 뒤에 다른 곳에서 새로 만든 것은 110-123-456789",
         "우체국 2026-12-26 10:30:15 010-1234-5678 - 2026-12-28 09:00:10 123456-78-901234",
         "국민은행 2026-12-26 10:30에 123456-78-901234, 110-123-456789"})
     @DisplayName("나란히 쓴 두 번째 계좌번호도 지운다")
@@ -195,6 +199,8 @@ class MemorySecretsTest {
     void givesUpWhenUnknownNumberIsInAnotherField() {
         assertThat(MemorySecrets.redactFields("카카오뱅크 2026. 09. 04 10:30 - 2026-12-28 자동이체 등록", "2026-08-21 10:30 - 2026-12-28, 41439779664264 메모", null))
             .isEmpty();
+        assertThat(MemorySecrets.redactFields("국민은행 2026-12-20 10:30 상담", "고객번호 1234567890\n123456-78-901234 메모", null)).isEmpty();
+        assertThat(MemorySecrets.redactFields("국민은행 2026-12-20 10:30 상담", "고객번호 1234567890-123456-78-901234 메모", null)).isEmpty();
         assertThat(MemorySecrets.redactFields("비밀번호", "abcd1234!", "우체국 2026-12-26 10:30")).isEmpty();
     }
 
@@ -206,6 +212,10 @@ class MemorySecretsTest {
             .containsExactly("우체국 [지움] 방문", "회원번호 1234567890, 문의 010-1234-5678", null);
         assertThat(MemorySecrets.redactFields("우체국 2026-12-26", "등기번호 1234567890 메모", null))
             .containsExactly("우체국 [지움]", "등기번호 1234567890 메모", null);
+        assertThat(MemorySecrets.redactFields("우체국 방문", "2026-12-26 10:30 접수, 회원번호 1234567890", null))
+            .containsExactly("우체국 방문", "[지움] 접수, 회원번호 1234567890", null);
+        assertThat(MemorySecrets.redactFields("국민은행 123456-78-901234", "주문번호 2361-4729-7552-58 배송 메모", null))
+            .containsExactly("국민은행 [지움]", "주문번호 2361-4729-7552-58 배송 메모", null);
     }
 
 

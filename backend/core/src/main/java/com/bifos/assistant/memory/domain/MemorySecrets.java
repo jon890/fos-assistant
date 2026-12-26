@@ -62,6 +62,8 @@ public final class MemorySecrets {
         Pattern.compile("(?i)\\b(?:password|passcode|pin)\\b\\s*(?:[:=]|is|는|은|이|가|을|를)?\\s*(?=[^\\s가-힣]*[^\\sA-Za-z가-힣])[^\\s가-힣]{4,}"));
     /** 번호 바로 앞에 붙은, 계좌가 아닌 것이 분명한 이름이다. 모르는 이름은 계좌로 본다. */
     private static final Pattern OTHER_NUMBER_NAME = Pattern.compile("(?:(?:회원|고객|등기|접수|주문|예약|송장)\\s?번호|송장)(?:는|은|이|가)?\\s*[:=]?\\s*$");
+    /** 이름이 미치는 번호의 가장 긴 자릿수다. 덩어리가 더 길면 두 번호를 이어 쓴 것으로 본다. */
+    private static final int NAMED_DIGITS_MAX = 16;
     private static final int ACCOUNT_DIGITS_MIN = 10;
     private static final int ACCOUNT_WINDOW = 15;
     private static final int PHONE_GROUPS_MAX = 3;
@@ -102,23 +104,19 @@ public final class MemorySecrets {
 
     /**
      * 비밀값 자리를 {@link #REDACTED} 로 바꾼 글을 낸다. 하루 정리의 코드 단계가 이미 저장된 비밀값을 지운다(스펙 DECISION53). 글은 NFKC 로 바꾼 꼴로 낸다.
-     * 비밀번호는 값만, 번호는 이어진 숫자 덩어리를 통째로 바꾸되 앞뒤에 붙은 날짜와 시각은 남긴다. 지운 글이 다시 비밀값으로 보이면
-     * 날짜와 가까워진 번호까지 바꾼다. null 은 null 이다.
+     * 비밀번호는 값만, 번호는 이어진 숫자 덩어리를 통째로 바꾸되 앞뒤에 붙은 날짜와 시각은 남긴다. 글이 줄면 다른 번호가 계좌 낱말에 가까워지므로 걸리지 않을 때까지
+     * 되풀이한다. null 은 null 이다.
      */
     public static String redact(String text) {
         if (text == null) {
             return null;
         }
-        String before = Normalizer.normalize(text, Normalizer.Form.NFKC);
-        String redacted = redact(before, true);
-        if (!present(redacted)) {
-            return redacted;
-        }
-        redacted = redact(before, false);
-        while (present(redacted) && !redacted.equals(before)) {
+        String before;
+        String redacted = Normalizer.normalize(text, Normalizer.Form.NFKC);
+        do {
             before = redacted;
-            redacted = redact(before, false);
-        }
+            redacted = redactOnce(before);
+        } while (present(redacted) && !redacted.equals(before));
         return redacted;
     }
 
@@ -132,54 +130,68 @@ public final class MemorySecrets {
         if (!present(redacted.toArray(String[]::new))) {
             return redacted;
         }
-        List<String> dateless = redacted.stream().map(MemorySecrets::withoutDatesNearAccountWord).toList();
-        String joined = dateless.stream().filter(Objects::nonNull).collect(Collectors.joining(" "));
-        return present(joined) || unnamedNumber(joined) ? List.of() : dateless;
+        List<String> before;
+        do {
+            before = redacted;
+            redacted = withoutDatesNearAccountWord(before);
+        } while (present(redacted.toArray(String[]::new)) && !redacted.equals(before));
+        String joined = redacted.stream().filter(Objects::nonNull).collect(Collectors.joining(" "));
+        List<MatchResult> dates = dates(joined);
+        boolean unknown = present(joined) || numberRuns(joined, dates).stream().anyMatch(run -> numberOutsideDates(joined, unnamed(joined, run), dates));
+        return unknown ? List.of() : redacted;
     }
 
 
-    private static String withoutDatesNearAccountWord(String text) {
-        if (text == null) {
-            return null;
+    /** 칸을 이은 글에서 계좌 낱말 가까이에 오는 날짜를 지운다. */
+    private static List<String> withoutDatesNearAccountWord(List<String> fields) {
+        List<String> dateless = new ArrayList<>();
+        String joined = "";
+        for (String field : fields) {
+            if (field == null) {
+                dateless.add(null);
+                continue;
+            }
+            int offset = joined.length();
+            String text = joined + field;
+            dateless.add(replace(field, dates(field).stream().filter(date -> nearAccountWord(text, offset + date.start())).map(date -> new int[] {date.start(), date.end()})
+                .toList()));
+            joined = text + " ";
         }
-        return replace(text, dates(text).stream().filter(date -> nearAccountWord(text, date.start())).map(date -> new int[] {date.start(), date.end()}).toList());
+        return dateless;
     }
 
 
-    /** 날짜와 전화번호, 이름을 붙인 번호를 빼고도 긴 번호가 있는가. */
-    private static boolean unnamedNumber(String text) {
-        List<MatchResult> dates = dates(text);
-        return numberRuns(text, dates).stream()
-            .anyMatch(run -> numberOutsideDates(text, run, dates) && !OTHER_NUMBER_NAME.matcher(text.substring(0, run.getFirst().start())).find());
-    }
-
-
-    private static int[] span(List<MatchResult> run) {
-        return new int[] {run.getFirst().start(), run.getLast().end()};
-    }
-
-
-    private static String redact(String normalized, boolean keepEdgeDates) {
+    private static String redactOnce(String text) {
         List<int[]> spans = new ArrayList<>();
         for (Pattern pattern : List.of(DRIVER, PASSPORT)) {
-            Matcher found = pattern.matcher(normalized);
+            Matcher found = pattern.matcher(text);
             while (found.find()) {
                 spans.add(new int[] {found.start(), found.end()});
             }
         }
         for (Pattern pattern : PASSWORDS) {
-            Matcher found = pattern.matcher(normalized);
+            Matcher found = pattern.matcher(text);
             while (found.find()) {
                 Matcher value = PASSWORD_VALUE.matcher(found.group());
                 int start = value.find() ? found.start() + value.start() : found.start();
                 spans.add(new int[] {start, found.end()});
             }
         }
-        List<MatchResult> dates = dates(normalized);
-        List<List<MatchResult>> numbers = new ArrayList<>(accountRuns(normalized, dates));
-        numberRuns(normalized, dates).stream().filter(MemorySecrets::cardOrResident).forEach(numbers::add);
-        numbers.stream().map(run -> keepEdgeDates ? withoutEdgeDates(run, dates) : run).map(MemorySecrets::span).forEach(spans::add);
-        return replace(normalized, spans);
+        List<MatchResult> dates = dates(text);
+        List<List<MatchResult>> numbers = new ArrayList<>(accountRuns(text, dates));
+        numberRuns(text, dates).stream().filter(MemorySecrets::cardOrResident).forEach(numbers::add);
+        for (List<MatchResult> number : numbers) {
+            List<MatchResult> secret = withoutEdgeDates(number, dates);
+            spans.add(span(secret));
+        }
+        if (spans.isEmpty() && present(text)) {
+            String dateless = withoutDatesNearAccountWord(List.of(text)).getFirst();
+            if (!dateless.equals(text)) {
+                return dateless;
+            }
+            numberRuns(text, dates).stream().filter(run -> numberOutsideDates(text, run, dates)).map(MemorySecrets::span).forEach(spans::add);
+        }
+        return replace(text, spans);
     }
 
 
@@ -213,7 +225,8 @@ public final class MemorySecrets {
             return true;
         }
         List<MatchResult> dates = dates(text);
-        return !accountRuns(text, dates).isEmpty() || numberRuns(text, dates).stream().anyMatch(MemorySecrets::cardOrResident);
+        return !suspects(text, dates).isEmpty() && numberRuns(text, dates).stream().anyMatch(run -> numberOutsideDates(text, run, dates))
+            || numberRuns(text, dates).stream().anyMatch(MemorySecrets::cardOrResident);
     }
 
 
@@ -303,24 +316,58 @@ public final class MemorySecrets {
 
 
     /**
-     * 계좌 번호가 든 덩어리다. 날짜의 숫자까지 세어 계좌로 의심한 글은, 날짜 밖에 {@link #numberOutsideDates 번호}가 하나도 남지 않을 때만 풀어 준다. 의심한 자리에
-     * 번호가 있으면 그 덩어리를 내고, 날짜만 있으면 어느 번호가 계좌인지 알 수 없어 글 속 번호를 모두 낸다.
+     * 지울 계좌 번호다. 계좌로 의심한 자리가 있으면 글 속에서 이름을 붙이지 않은 긴 번호를 모두 낸다. 의심한 자리에서 멀어도 무엇인지 모르는 번호는 계좌로 본다. 이름을 붙인 번호는
+     * 의심한 자리에 있을 때만 낸다.
      */
     private static List<List<MatchResult>> accountRuns(String text, List<MatchResult> dates) {
-        List<List<MatchResult>> suspects = suspects(text);
+        List<List<MatchResult>> suspects = suspects(text, dates);
         if (suspects.isEmpty()) {
             return List.of();
         }
-        List<List<MatchResult>> numbers = numberRuns(text, dates).stream().filter(run -> numberOutsideDates(text, run, dates)).toList();
-        if (suspects.stream().anyMatch(suspect -> numbers.stream().noneMatch(number -> overlaps(suspect, number)))) {
-            return numbers;
+        List<List<MatchResult>> accounts = new ArrayList<>();
+        for (List<MatchResult> run : numberRuns(text, dates)) {
+            List<MatchResult> unnamed = unnamed(text, run);
+            if (numberOutsideDates(text, unnamed, dates)) {
+                accounts.add(unnamed);
+            } else if (numberOutsideDates(text, run, dates) && suspects.stream().anyMatch(suspect -> overlaps(suspect, run))) {
+                accounts.add(run);
+            }
         }
-        return numbers.stream().filter(number -> suspects.stream().anyMatch(suspect -> overlaps(suspect, number))).toList();
+        return accounts;
     }
 
 
-    private static List<List<MatchResult>> suspects(String text) {
-        return numberRuns(text, List.of()).stream().filter(run -> suspectedAccount(text, run)).toList();
+    /** 계좌로 의심한 자리다. 이미 지운 자리 뒤에서 이름을 붙인 번호는 지운 자리 앞의 계좌 낱말과 묶지 않는다. */
+    private static List<List<MatchResult>> suspects(String text, List<MatchResult> dates) {
+        return numberRuns(text, List.of()).stream()
+            .filter(run -> suspectedAccount(text, run))
+            .filter(run -> numberOutsideDates(text, unnamed(text, run), dates) || unnamed(text, run).size() == run.size() || !afterRedacted(text, run.getFirst().start()))
+            .toList();
+    }
+
+
+    /** 덩어리에서 「회원번호」 처럼 계좌가 아닌 이름을 붙인 번호 하나를 뺀 나머지다. 이름은 하이픈이나 점으로 바로 이어진 묶음까지만 미친다. */
+    private static List<MatchResult> unnamed(String text, List<MatchResult> run) {
+        if (!OTHER_NUMBER_NAME.matcher(text.substring(0, run.getFirst().start())).find()) {
+            return run;
+        }
+        int last = 1;
+        while (last < run.size() && run.get(last).start() - run.get(last - 1).end() == 1 && ".-".indexOf(text.charAt(run.get(last).start() - 1)) >= 0) {
+            last++;
+        }
+        List<MatchResult> rest = run.subList(last, run.size());
+        boolean joined = length(run.subList(0, last)) > NAMED_DIGITS_MAX || length(rest) < ACCOUNT_DIGITS_MIN && length(run) > NAMED_DIGITS_MAX;
+        return joined ? run : rest;
+    }
+
+
+    private static int length(List<MatchResult> run) {
+        return run.stream().mapToInt(group -> group.group().length()).sum();
+    }
+
+
+    private static int[] span(List<MatchResult> run) {
+        return new int[] {run.getFirst().start(), run.getLast().end()};
     }
 
 
@@ -362,7 +409,7 @@ public final class MemorySecrets {
 
 
     private static int digitsExceptPhones(String text, List<MatchResult> part) {
-        return onlyPhones(text, part) ? 0 : part.stream().mapToInt(group -> group.group().length()).sum();
+        return onlyPhones(text, part) ? 0 : length(part);
     }
 
 
@@ -399,14 +446,22 @@ public final class MemorySecrets {
     }
 
 
-    /** 번호 후보 앞 15자 안에 계좌 낱말이 있다. 이미 지운 자리 뒤에서 「회원번호」 처럼 계좌가 아닌 이름을 붙인 번호는 지운 자리 앞의 계좌 낱말과 묶지 않는다. */
+    /** 번호 후보 앞 15자 안에 계좌 낱말이 있다. */
     private static boolean nearAccountWord(String text, int start) {
-        String before = text.substring(Math.max(0, start - ACCOUNT_WINDOW - 5), start);
+        return ACCOUNT_WORD.matcher(beforeNumber(text, start)).find();
+    }
+
+
+    /** 번호 후보 앞 15자 안에 이미 지운 자리가 있고 그 뒤에는 계좌 낱말이 없다. */
+    private static boolean afterRedacted(String text, int start) {
+        String before = beforeNumber(text, start);
         int removed = before.lastIndexOf(REDACTED);
-        if (removed >= 0 && OTHER_NUMBER_NAME.matcher(before.substring(removed)).find()) {
-            before = before.substring(removed);
-        }
-        return ACCOUNT_WORD.matcher(before).find();
+        return removed >= 0 && !ACCOUNT_WORD.matcher(before.substring(removed)).find();
+    }
+
+
+    private static String beforeNumber(String text, int start) {
+        return text.substring(Math.max(0, start - ACCOUNT_WINDOW - 5), start);
     }
 
 
