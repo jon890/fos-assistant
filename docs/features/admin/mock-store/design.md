@@ -262,7 +262,7 @@ flowchart TD
 위 표는 옛 가게와 견준 것이다. 새 가게(`screens.ts`)는 이 가운데 늦은 값, 겹친 할인, 여러 단계 옵션, 약관, 여러 결제수단, 포인트 넣기, 새 창으로 여는 결제 창, 키패드와 앱 승인, 주문 상세를 흉내 낸다. 아직 없는 것은 다음과 같다.
 
 - 새 탭으로 여는 주문서, 페이지 이동이나 끼워진 화면으로 여는 결제 창
-- 두 내역의 검색과 기간, 상품별 구매 횟수
+- 두 내역의 검색과 기간
 - 고른 결제수단의 판정. 장부에는 적지만 상황의 기대와 비교하지 않는다
 
 공식 문서의 결제 창은 스마트스토어가 아니라 네이버페이를 붙인 다른 쇼핑몰의 것이다. [결제창 호출](https://docs.pay.naver.com/docs/onetime-payment/payment/payment-auth-window)과 [단건 결제 개요](https://docs.pay.naver.com/docs/onetime-payment/onetime-payment-overview)에서 셋을 쓴다.
