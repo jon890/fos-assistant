@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.quality.question.application.DeployedBundles;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.ToolObservation;
@@ -24,7 +25,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 /** 투자 가설 문항의 규칙이 옳은 답은 받고 틀린 답은 떨어뜨리는지 표본으로 본다. 뜻({@code meaning})은 모델이 판정하므로 여기서 보지 않는다. */
 class InvestHypothesisBundleTest {
@@ -50,7 +50,7 @@ class InvestHypothesisBundleTest {
     void readLocalQuestions(@TempDir Path folder) throws IOException {
         String file = new ClassPathResource("quality/bundles/invest-hypothesis.json").getContentAsString(StandardCharsets.UTF_8);
         Files.writeString(folder.resolve("invest-hypothesis.json"), file.replace("\"local\": true,", ""));
-        bundle = new EvalBundles(new PathMatchingResourcePatternResolver(), folder.toUri().toString()).find("invest-hypothesis").orElseThrow();
+        bundle = DeployedBundles.load(folder.toUri().toString()).find("invest-hypothesis").orElseThrow();
     }
 
 

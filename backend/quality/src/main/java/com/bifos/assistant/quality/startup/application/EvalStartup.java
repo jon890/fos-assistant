@@ -5,6 +5,7 @@ import com.bifos.assistant.quality.application.DeployCheckRuns;
 import com.bifos.assistant.quality.application.EvalCleaner;
 import com.bifos.assistant.quality.application.EvalRuns;
 import com.bifos.assistant.quality.application.QualityModelCalls;
+import com.bifos.assistant.quality.question.application.EvalDefinitionDeploy;
 import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -16,7 +17,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 평가 DB 에 접속하고, 접속될 때마다 끊긴 평가를 닫은 뒤 평가를 받기 시작한다(docs/features/admin/admin-eval-service/design.md 의 「평가 DB」).
+ * 평가 DB 에 접속하고, 접속될 때마다 배포한 문항을 반영하고 끊긴 평가를 닫은 뒤 평가를 받기 시작한다(docs/features/admin/admin-eval-service/design.md 의 「평가 DB」).
  *
  * <p>모두 요청과 기동 밖에서 한다. 평가 DB 가 없거나 느려도 비서 서버의 기동과 상태 검사는 기다리지 않는다. 쓰다가 연결을 잃으면 {@link EvalDatabase} 가 닫히고,
  * 같은 순서를 다시 밟는다. 그때 도는 평가는 멈춰 비우기만 했으므로 끊긴 평가로 닫는다.
@@ -27,6 +28,7 @@ import org.springframework.stereotype.Component;
 public class EvalStartup {
 
     private final EvalDatabase database;
+    private final EvalDefinitionDeploy definitions;
     private final DeployCheckCleaner deployCheckCleaner;
     private final DeployCheckRuns deployChecks;
     private final EvalRuns evals;
@@ -83,8 +85,9 @@ public class EvalStartup {
     }
 
 
-    /** 평가를 받기 전에 끊긴 실행을 모두 닫는다. 도는 평가가 없는 때라 남은 호출 순번도 비운다. */
+    /** 평가를 받기 전에 배포한 문항을 반영하고 끊긴 실행을 모두 닫는다. 도는 평가가 없는 때라 남은 호출 순번도 비운다. */
     private void prepare() {
+        definitions.apply();
         deployCheckCleaner.cleanInterrupted();
         deployChecks.interruptRunning();
         evals.interruptRunning();

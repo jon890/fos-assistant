@@ -74,7 +74,7 @@ public class EvalQuestionHistory {
 
 
     /**
-     * 묶음 파일의 문항을 파일 순서로 낸다.
+     * 평가가 도는 문항을 도는 순서로 낸다.
      *
      * @throws ApiException 모르는 묶음이면 {@code QUALITY_EVAL_BUNDLE_UNKNOWN}
      */
@@ -92,7 +92,7 @@ public class EvalQuestionHistory {
 
 
     /**
-     * 문항 하나의 글과 기간 안의 결과다. 묶음 파일에서 빠진 옛 문항도 결과가 있으면 낸다.
+     * 문항 하나의 글과 기간 안의 결과다. 쉬거나 빠진 옛 문항도 결과가 있으면 낸다.
      *
      * @throws ApiException {@code days} 가 1 부터 90 밖이면 {@code VALIDATION_FAILED}, 글도 결과도 없으면 {@code QUALITY_EVAL_NOT_FOUND}
      */

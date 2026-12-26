@@ -104,7 +104,8 @@ class EvalApiTest {
 
             assertThat(refused.statusCode()).isEqualTo(503);
             assertThat(refused.body()).contains("QUALITY_STORE_UNAVAILABLE");
-            assertThat(api("GET", "/api/v1/admin/quality/eval-bundles", admin, null).statusCode()).isEqualTo(200);
+            assertThat(api("GET", "/api/v1/admin/quality/eval-bundles", admin, null).statusCode()).as("문항도 평가 DB 에 있다").isEqualTo(503);
+            assertThat(api("GET", "/api/v1/admin/quality/scenarios", admin, null).statusCode()).isEqualTo(200);
         } finally {
             ReflectionTestUtils.setField(evalDatabase, "open", true);
         }

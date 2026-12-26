@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.quality.question.application.DeployedBundles;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.expect.application.ExpectItems;
@@ -16,7 +17,6 @@ import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 /** 첨부 묶음의 사진 문항이 사진을 읽은 답만 통과시키는지 본다(docs/features/chat/attachment/flow.md 의 「사진 이해 평가」). */
 class PhotoReadingBundleTest {
@@ -110,7 +110,7 @@ class PhotoReadingBundleTest {
 
 
     private static List<EvalQuestion> questions() {
-        return new EvalBundles(new PathMatchingResourcePatternResolver(), "classpath:quality/bundles/").find("attachment").orElseThrow()
+        return DeployedBundles.repository().find("attachment").orElseThrow()
             .questions().stream().filter(question -> question.id().startsWith("photo-")).toList();
     }
 }

@@ -64,7 +64,7 @@ final class QuestionConversations {
     private void recordRunning(Conversation opened) {
         runs.record(runId, new ItemResult(bundleId, question.id(), EvalItemStatus.RUNNING, null, List.of(), 0, startedAt,
             opened == null ? null : opened.id(), opened == null ? null : opened.publicId(), List.of(),
-            question.keepConversation(), setupIds, null, question.tag(), null));
+            question.keepConversation(), setupIds, null, question.tag(), null).withDefinitionVersion(question.definitionVersion()));
     }
 
 

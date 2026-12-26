@@ -186,7 +186,7 @@ class EvalRunner {
                         .anyMatch(item -> item.bundle().equals(bundle.id()) && item.question().equals(question.id()));
                     if (!recorded) {
                         runs.record(runId, new ItemResult(bundle.id(), question.id(), EvalItemStatus.FAILED, unrunReason, List.of(), 0, null, null, null,
-                            List.of(), question.keepConversation(), List.of(), null, question.tag(), null));
+                            List.of(), question.keepConversation(), List.of(), null, question.tag(), null).withDefinitionVersion(question.definitionVersion()));
                     }
                 }
             }
@@ -207,7 +207,7 @@ class EvalRunner {
         Optional<EvalQuestion> filled = EvalBundles.fill(original, slots);
         if (filled.isEmpty()) {
             runs.record(runId, new ItemResult(bundleId, original.id(), EvalItemStatus.SKIPPED, null, List.of(), 0, null, null, null, List.of(),
-                original.keepConversation(), List.of(), null, original.tag(), null));
+                original.keepConversation(), List.of(), null, original.tag(), null).withDefinitionVersion(original.definitionVersion()));
             return new QuestionEnd(EvalCleanupOutcome.CLEANED, false);
         }
         EvalQuestion question = filled.get();
@@ -348,7 +348,8 @@ class EvalRunner {
         }
         runs.record(runId, new ItemResult(bundleId, question.id(), status, reason, failures, elapsedMs, startedAt, conversationId,
             dropped ? null : opened.currentPublicId(), dropped ? List.of() : executionIds, question.keepConversation(), opened.setupIds(),
-            answerScore, question.tag(), usage.usage()).withTurns(turns.close(status)).withUsageByModel(usage.byModel()));
+            answerScore, question.tag(), usage.usage()).withTurns(turns.close(status)).withUsageByModel(usage.byModel())
+                .withDefinitionVersion(question.definitionVersion()));
         return new QuestionEnd(cleanup, environment);
     }
 

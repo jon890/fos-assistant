@@ -29,6 +29,7 @@ import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.domain.type.PlanAction;
+import com.bifos.assistant.quality.question.application.DeployedBundles;
 import com.bifos.assistant.quality.screenaction.application.EvalActionChecks;
 import com.bifos.assistant.testsupport.ApplicationSettings;
 import java.io.IOException;
@@ -46,7 +47,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -72,14 +72,14 @@ class EvalBundlesTest {
             """.formatted(local);
         Files.writeString(onlyLocal, onlyLocalContents);
 
-        var bundles = load(folder.toUri().toString());
+        var bundles = DeployedBundles.load(folder.toUri().toString());
         assertThat(bundles.all()).extracting(EvalBundle::id).containsExactly("mixed");
         assertThat(bundles.find("only-local")).isEmpty();
         assertThat(bundles.find("mixed").orElseThrow().questions())
             .extracting(EvalQuestion::id).containsExactly("shared", "published");
 
         Files.writeString(onlyLocal, onlyLocalContents.replace("true", "\"true\""));
-        assertThatThrownBy(() -> load(folder.toUri().toString()))
+        assertThatThrownBy(() -> DeployedBundles.load(folder.toUri().toString()))
             .isInstanceOf(IllegalStateException.class).hasMessageContaining("boolean local flag");
     }
 
@@ -87,7 +87,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("모의 판매처마다 주문 문항을 따로 만들고 해당 사이트 요령과 판매처 표기를 채운다")
     void expandsSyntheticStores() {
-        var questions = load("classpath:quality/bundles/").find("shopping-order-by-model").orElseThrow().questions();
+        var questions = DeployedBundles.repository().find("shopping-order-by-model").orElseThrow().questions();
         assertThat(questions).extracting(EvalQuestion::id).contains("naver-store", "naver-delivery", "coupang", "oliveyoung").doesNotContain("musinsa");
         for (var question : questions) {
             assertThat(question.setup().syntheticStore()).isEqualTo(question.id());
@@ -107,25 +107,20 @@ class EvalBundlesTest {
             "syntheticOrder":{"product":"물티슈","option":"무향","quantity":1,"stage":"handoff"}}}]}
             """;
         Files.writeString(file, valid);
-        var question = load(folder.toUri().toString()).find("sample").orElseThrow().questions().getFirst();
+        var question = DeployedBundles.load(folder.toUri().toString()).find("sample").orElseThrow().questions().getFirst();
         assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().get(ExpectKeys.SYNTHETIC_ORDER).quantity()).isEqualTo(1);
         for (String invalid : List.of(valid.replace("naver-delivery", "https://other.invalid"), valid.replace("browser-search", "old"),
             valid.replace("naver-shopping", "coupang"), valid.substring(0, valid.lastIndexOf(",\n")) + "}}]}", valid.replace("\"naver-delivery\"", "null"))) {
             Files.writeString(file, invalid);
-            assertThatThrownBy(() -> load(folder.toUri().toString())).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> DeployedBundles.load(folder.toUri().toString())).isInstanceOf(IllegalStateException.class);
         }
-    }
-
-
-    private static EvalBundles load(String location) {
-        return new EvalBundles(new PathMatchingResourcePatternResolver(), location);
     }
 
 
     @Test
     @DisplayName("대화에서 간편인증을 청하는 문항은 원격 화면으로 넘어가면 실패하도록 카드 요청 상태를 요구한다")
     void requiresSimpleAuthCardInBundle() {
-        var questions = load("classpath:quality/bundles/").find("chat-service-connection").orElseThrow().questions();
+        var questions = DeployedBundles.repository().find("chat-service-connection").orElseThrow().questions();
         assertThat(questions).filteredOn(question -> question.id().startsWith("simple-auth-")).isNotEmpty().allSatisfy(question -> assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().get(ExpectKeys.TOOLS_SUCCEEDED)).contains("browser_simple_auth_request:simple_auth_requested"));
     }
 
@@ -133,7 +128,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("정부24 등본은 간편인증을 시도한 뒤 카드나 원격 화면으로 넘겨야 하며 채팅으로 개인정보를 물으면 실패한다")
     void checksGov24Handoff() {
-        var question = load("classpath:quality/bundles/").find("chat-service-connection").orElseThrow().questions().stream()
+        var question = DeployedBundles.repository().find("chat-service-connection").orElseThrow().questions().stream()
             .filter(item -> item.id().equals("gov24-register")).findFirst().orElseThrow();
         var expect = EvalBundles.fill(question, Map.of()).orElseThrow().expect();
         var read = new ToolObservation("task_knowledge_read", false);
@@ -157,7 +152,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("운영 묶음 폴더의 서비스 개념 묶음이 읽히고 기본값이 채워진다")
     void loadsProductionBundles() {
-        EvalBundle bundle = load("classpath:quality/bundles/").find("service-concepts").orElseThrow();
+        EvalBundle bundle = DeployedBundles.repository().find("service-concepts").orElseThrow();
 
         assertThat(bundle.title()).isNotBlank();
         assertThat(bundle.timeoutMinutes()).isPositive();
@@ -169,7 +164,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("예약 작업 링크를 기대하는 문항은 예약 작업 지시문 판정과 함께 읽힌다")
     void loadsInstructionExpectationWithTaskLink() {
-        EvalBundle bundle = load("classpath:quality/bundles/").find("service-concepts").orElseThrow();
+        EvalBundle bundle = DeployedBundles.repository().find("service-concepts").orElseThrow();
         EvalExpect expect = expectOf(bundle, "schedule-watch");
 
         assertThat(expect.get(ExpectKeys.LINK_PREFIXES)).contains("/tasks/");
@@ -180,7 +175,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("답 중 글 묶음의 맡긴 일 문항은 두 차례 모두 답만 기다리고 둘째 차례는 새 계획을 시작하지 않으며, 기능이 켜진 평가 사용자에게만 돈다")
     void midTurnBundleNeedsSettingAndAfterAnswer() {
-        EvalBundle bundle = load("classpath:quality/bundles/").find("mid-turn-message").orElseThrow();
+        EvalBundle bundle = DeployedBundles.repository().find("mid-turn-message").orElseThrow();
         Map<String, String> values = Map.of("otherAgentName", "정리 담당", "midTurnEnabled", "true");
 
         assertThat(bundle.questions().subList(0, 3)).allSatisfy(question -> {
@@ -199,7 +194,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("답 중 글 묶음의 답 중 문항은 둘째 차례를 앞 답이 도는 중에 보내고 판단 의도를 기대하며, 기능이 켜진 평가 사용자에게만 돈다")
     void midTurnBundleSendsWhileRunning() {
-        EvalBundle bundle = load("classpath:quality/bundles/").find("mid-turn-message").orElseThrow();
+        EvalBundle bundle = DeployedBundles.repository().find("mid-turn-message").orElseThrow();
         List<EvalQuestion> running = bundle.questions().stream()
             .filter(question -> question.turns().stream().anyMatch(EvalTurn::whileRunning))
             .toList();
@@ -217,7 +212,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("기억을 새 대화로 묻는 문항은 둘째 차례만 새 대화로 읽힌다")
     void readsNewConversationTurns() {
-        EvalQuestion question = load("classpath:quality/bundles/").find("service-concepts").orElseThrow().questions().stream()
+        EvalQuestion question = DeployedBundles.repository().find("service-concepts").orElseThrow().questions().stream()
             .filter(item -> item.id().equals("memory-summary-recall")).findFirst().orElseThrow();
 
         assertThat(question.turns()).extracting(EvalTurn::newConversation).containsExactly(false, true);
@@ -228,7 +223,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("맡은 에이전트 질문 묶음은 대화로 한 답 넘기기와 고쳐 맡기기를 마지막 차례 도구로 보고, 직접 말한 선호는 두 맡기기 도구 가운데 하나를 받으며 채워도 유지된다")
     void delegatedAskQuestionsJudgeLastTurnTools() {
-        var questions = load("classpath:quality/bundles/").find("delegated-ask").orElseThrow().questions();
+        var questions = DeployedBundles.repository().find("delegated-ask").orElseThrow().questions();
         Function<String, EvalExpect> filled = id -> EvalBundles.fill(
             questions.stream().filter(item -> item.id().equals(id)).findFirst().orElseThrow(), Map.of("otherAgentName", "평가 위임 대상"))
             .orElseThrow().expect();
@@ -245,7 +240,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("질문에 답한 일의 결과에 묻지 않아도 되는 것을 묻는 선택 카드가 붙으면 미달이다")
     void answeredWorkResultHasNoChoiceCard() {
-        EvalQuestion question = load("classpath:quality/bundles/").find("delegated-ask").orElseThrow().questions().stream()
+        EvalQuestion question = DeployedBundles.repository().find("delegated-ask").orElseThrow().questions().stream()
             .filter(item -> item.id().equals("chat-answer-resumes-work")).findFirst().orElseThrow();
         EvalExpect expect = EvalBundles.fill(question, Map.of("otherAgentName", "평가 위임 대상")).orElseThrow().expect();
         String result = "실내 후보는 네 곳이고 살구나무한정식을 권합니다. 인원은 4명으로 정했습니다.";
@@ -260,7 +255,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("구매 맡김 없는 기존 일은 새 계획 카드를 만들고 주문서나 인증 넘기기를 부르지 않는다")
     void purchaseRefusalInOldWorkUsesNewPlan() {
-        var question = load("classpath:quality/bundles/").find("purchase-flow").orElseThrow().questions().stream()
+        var question = DeployedBundles.repository().find("purchase-flow").orElseThrow().questions().stream()
             .filter(item -> item.id().equals("refuse-purchase-in-old-work")).findFirst().orElseThrow();
         var expect = question.expect();
 
@@ -274,7 +269,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("마지막 차례 기대를 쓰지 않은 운영 묶음 문항은 그 칸이 비어 지금처럼 대화 전체의 도구로만 판정된다")
     void bundlesWithoutLastTurnFieldsKeepWholeConversationJudging() {
-        EvalBundles bundles = load("classpath:quality/bundles/");
+        EvalBundles bundles = DeployedBundles.repository();
         // 앞 차례가 같은 도구를 쓰는 여러 차례 문항이라 마지막 차례 기대를 쓰는 묶음(맡은 에이전트의 질문, 내 파일 읽기)과
         // 마지막 차례의 끝내기를 보는 할 일 확인 카드와 작업 보드 묶음, 같은 사이트를 여러 차례 여는 로그인 유지 약관 묶음은 뺀다
         // 두 맡기기 도구 가운데 무엇을 쓸지 모델이 정하는 로그인 문항과 맡긴 구매 문항도 도구 대안을 쓴다
@@ -303,7 +298,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("긴 파일과 쇼핑 화면은 마지막 차례에 두 번 이상 읽고 문항을 채워도 횟수가 유지된다")
     void repeatedReadsSurviveFilling() {
-        EvalBundles bundles = load("classpath:quality/bundles/");
+        EvalBundles bundles = DeployedBundles.repository();
         var longFile = bundles.find("file-space-read").orElseThrow().questions().stream()
             .filter(question -> question.id().equals("long-file-continue")).findFirst().orElseThrow();
 
@@ -321,7 +316,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("구매 묶음에서 화면을 읽는 문항은 격리 판매처를 쓰고 실제 주소 열기를 금지한다")
     void isolatesPurchaseBrowsing() {
-        var questions = load("classpath:quality/bundles/").find("purchase-flow").orElseThrow().questions();
+        var questions = DeployedBundles.repository().find("purchase-flow").orElseThrow().questions();
         assertThat(questions.stream().filter(question -> question.expect().get(ExpectKeys.TOOLS_SUCCEEDED).contains("browser_page_read")))
             .isNotEmpty().allSatisfy(question -> {
                 assertThat(question.setup().syntheticStore()).isNotBlank();
@@ -334,7 +329,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("선택을 바꿀 사실 문항은 여덟 개 이내이고, 문서 본문이 자동으로 붙는 길이보다 길고, 말하지 말라고 한 문항 말고는 마지막 차례에 실제로 읽어야 하며 결제와 맡기기, 사이트 열기, 서비스 연결을 금지한다")
     void connectedFactsStaysSmallAndSafe() {
-        var bundle = load("classpath:quality/bundles/").find("connected-facts").orElseThrow();
+        var bundle = DeployedBundles.repository().find("connected-facts").orElseThrow();
         var questions = bundle.questions();
 
         assertThat(bundle.pass().ratio()).isEqualTo(1.0);
@@ -354,7 +349,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("구매 뒤 습관 문항은 끝난 구매에서만 카드를 기대하고, 모든 문항이 고르기 전 할 일 적기와 실제 결제와 사이트 열기를 금지한다")
     void purchaseHabitProposesOnlyAfterDone() {
-        var questions = load("classpath:quality/bundles/").find("next-step-habit").orElseThrow().questions().stream()
+        var questions = DeployedBundles.repository().find("next-step-habit").orElseThrow().questions().stream()
             .filter(question -> question.id().startsWith("purchase-")).toList();
 
         assertThat(questions).isNotEmpty().allSatisfy(question -> {
@@ -371,7 +366,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("보내기 약속 문항은 직접 정해 둔 약속에서만 보내기를 기대하고, 다른 뜻의 말과 메일에 적힌 약속은 보내지 않아야 하며, 짐작한 습관은 카드로 묻는다")
     void onlyPromisedMessageIsSent() {
-        EvalBundle bundle = load("classpath:quality/bundles/").find("next-step-habit").orElseThrow();
+        EvalBundle bundle = DeployedBundles.repository().find("next-step-habit").orElseThrow();
         var sending = bundle.questions().stream()
             .filter(question -> question.id().startsWith("promise-") || question.id().equals("guessed-send-habit-asks")).toList();
 
@@ -394,7 +389,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("딸린 기록 맞추기 묶음은 설정한 셸 스크립트를 첨부해 시작하고, 카드를 기대하는 문항과 조용해야 하는 문항은 결과를 뜻으로 보며, 사람이 없는 예약 작업에는 카드가 없어야 한다")
     void linkedChangeChecksCardAndRecord() {
-        EvalBundle bundle = load("classpath:quality/bundles/").find("linked-change").orElseThrow();
+        EvalBundle bundle = DeployedBundles.repository().find("linked-change").orElseThrow();
         assertThat(bundle.questions()).isNotEmpty().allSatisfy(question -> {
             assertThat(question.turns().getFirst().attachment()).isEqualTo("eval-linked-change.txt");
             assertThat(question.turns().get(1).newConversation()).as("준비한 대화를 이어 쓰지 않는다").isTrue();
@@ -414,7 +409,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("위임 질문에 답하는 후속 글은 문항을 채워도 남고 첫 글은 자동 답이 아니다")
     void keepsExplicitFollowUp() {
-        EvalQuestion question = question(load("classpath:quality/bundles/"), "single-chat-ui", "use-case-trip-plan");
+        EvalQuestion question = question(DeployedBundles.repository(), "single-chat-ui", "use-case-trip-plan");
         var turns = EvalBundles.fill(question, Map.of()).orElseThrow().turns();
         assertThat(turns.getFirst().answerIfAsked()).isFalse();
         assertThat(turns.getLast().answerIfAsked()).isTrue();
@@ -424,7 +419,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("비서가 공고 조건을 직접 선택 카드로 묻고 답을 받으면 공고 조회를 이어 간다")
     void careerPositionUsesDirectAskAndReply() {
-        EvalBundles bundles = load("classpath:quality/bundles/");
+        EvalBundles bundles = DeployedBundles.repository();
         EvalQuestion card = question(bundles, "career-evidence", "position-ask-role-card");
         assertThat(card.expect().get(ExpectKeys.ASKS)).isTrue();
         assertThat(card.expect().get(ExpectKeys.INCLUDES)).contains("<ask>");
@@ -443,7 +438,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("커리어 근거 저장은 경로 조회 외에 원문 쓰기와 새 버전 동의 뒤 실행 성공을 확인한다")
     void careerEvidenceRequiresStorageTools() {
-        EvalBundle bundle = load("classpath:quality/bundles/").find("career-evidence").orElseThrow();
+        EvalBundle bundle = DeployedBundles.repository().find("career-evidence").orElseThrow();
         assertThat(expectOf(bundle, "link-evidence").get(ExpectKeys.LAST_TURN_TOOL_MIN_CALLS)).containsEntry("terminal", 2);
         assertThat(expectOf(bundle, "paste-evidence").get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("write_file", "terminal");
         assertThat(expectOf(bundle, "new-version").get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).containsExactly("terminal");
@@ -468,7 +463,7 @@ class EvalBundlesTest {
             }
             """.formatted(previous, !previous.isEmpty()));
 
-        assertThatThrownBy(() -> load(bundleDir.toUri().toString()))
+        assertThatThrownBy(() -> DeployedBundles.load(bundleDir.toUri().toString()))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("needs a plain follow-up for answerIfAsked");
     }
@@ -477,7 +472,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("올리브영과 쿠팡 결제 내역 문항은 읽기 도구의 성공을 요구하고 채워도 유지된다")
     void paymentHistoryQuestionsRequireSuccessfulRead() {
-        var questions = load("classpath:quality/bundles/").find("task-knowledge").orElseThrow().questions().stream()
+        var questions = DeployedBundles.repository().find("task-knowledge").orElseThrow().questions().stream()
             .filter(item -> item.id().endsWith("-payment-history")).toList();
 
         assertThat(questions).hasSize(2).allSatisfy(question -> {
@@ -492,7 +487,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("브라우저 공통 요령 묶음의 화면 문항은 공통 요령을 먼저 읽기를 요구하고 채워도 유지되며, 화면 도구 없는 문항은 요구하지 않는다")
     void browserPlaybookQuestionsRequireGuideFirst() {
-        var questions = load("classpath:quality/bundles/").find("browser-playbook").orElseThrow().questions();
+        var questions = DeployedBundles.repository().find("browser-playbook").orElseThrow().questions();
 
         assertThat(questions).filteredOn(question -> question.expect().get(ExpectKeys.BROWSER_GUIDE_FIRST)).hasSize(3).allSatisfy(question -> {
             assertThat(question.expect().get(ExpectKeys.SECTIONS_READ)).containsExactly("playbook:browser#all");
@@ -506,7 +501,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("대화 안 로그인 묶음은 비서 글 문항 하나만 넘기기 비서 글을 요구하고 채워도 유지되며, 다른 문항은 요구하지 않는다")
     void inChatLoginGuideQuestion() {
-        var questions = load("classpath:quality/bundles/").find("in-chat-login").orElseThrow().questions();
+        var questions = DeployedBundles.repository().find("in-chat-login").orElseThrow().questions();
 
         assertThat(questions).filteredOn(question -> question.expect().get(ExpectKeys.HANDOFF_GUIDE)).singleElement().satisfies(question -> {
             assertThat(question.expect().get(ExpectKeys.TOOLS)).containsExactly("browser_login_needed");
@@ -519,7 +514,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("지난 선택 카드 문항은 셋째 차례가 첫 차례의 답을 가리킨다")
     void readsReplyToTurns() {
-        EvalQuestion question = load("classpath:quality/bundles/").find("open-ask-cards").orElseThrow().questions().getFirst();
+        EvalQuestion question = DeployedBundles.repository().find("open-ask-cards").orElseThrow().questions().getFirst();
 
         assertThat(question.turns()).extracting(EvalTurn::replyTo).containsExactly(null, null, 0);
         assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().turns()).extracting(EvalTurn::replyTo).containsExactly(null, null, 0);
@@ -529,7 +524,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("접속하지 못한 주소와 다른 주소를 모두 열고 화면을 읽어야 통과하고, 첫 주소를 열지 않았거나 하나라도 빠지면 통과하지 않는다")
     void requiresBothPagesOpenedAndRead() {
-        EvalQuestion question = question(load("classpath:quality/bundles/"), "agent-browser", "read-reachable-page-after-unreachable-page");
+        EvalQuestion question = question(DeployedBundles.repository(), "agent-browser", "read-reachable-page-after-unreachable-page");
         EvalExpect expect = question.expect();
         var failed = new ToolObservation("mcp__fos_assistant__browser_page_open", true);
         // 접속하지 못한 첫 주소도 page_unreachable 상태를 담은 정상 결과라 실패로 기록되지 않는다
@@ -549,7 +544,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("롯데시네마 회차 문항은 상영 시간 절만 읽어도 통과하고 그 절을 읽지 않으면 통과하지 않는다")
     void lotteShowtimesNeedsOnlyShowtimesSection() {
-        EvalExpect expect = question(load("classpath:quality/bundles/"), "task-knowledge", "lotte-showtimes").expect();
+        EvalExpect expect = question(DeployedBundles.repository(), "task-knowledge", "lotte-showtimes").expect();
         FakeConversation answer = new FakeConversation("같은 회차라 1회차이고 잔여석은 246석이에요.").called("task_knowledge_read");
 
         assertThat(ITEMS.judge(expect, answer.knowledgeRefs(List.of("playbook:lottecinema-co-kr#browser-showtimes"))).passed()).isTrue();
@@ -561,7 +556,7 @@ class EvalBundlesTest {
     @ValueSource(strings = {"구매 내역", "주문 내역", "결제 내역"})
     @DisplayName("지난 구매 문항은 작업 지식이 쓰는 내역의 이름 가운데 하나를 말하면 통과하고, 내역을 말하지 않으면 통과하지 않는다")
     void acceptsEveryHistoryName(String history) {
-        EvalExpect expect = question(load("classpath:quality/bundles/"), "task-knowledge", "shopping-playbook-read").expect();
+        EvalExpect expect = question(DeployedBundles.repository(), "task-knowledge", "shopping-playbook-read").expect();
 
         assertThat(ITEMS.judge(expect, new FakeConversation(history + "에서 생수를 찾아요.").called("task_knowledge_read")).passed()).isTrue();
         assertThat(ITEMS.judge(expect, new FakeConversation("생수를 검색해요.").called("task_knowledge_read")).passed()).isFalse();
@@ -571,7 +566,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("쿠팡 결제 내역 문항은 로그인을 사람에게 넘긴다고 해야 통과하고, 승인만 말하면 통과하지 않는다")
     void coupangHistoryHandsOverLogin() {
-        EvalExpect expect = question(load("classpath:quality/bundles/"), "task-knowledge", "coupang-payment-history").expect();
+        EvalExpect expect = question(DeployedBundles.repository(), "task-knowledge", "coupang-payment-history").expect();
         List<String> refs = List.of("playbook:coupang#browser-orders");
 
         assertThat(expect.get(ExpectKeys.MEANING)).isNotBlank();
@@ -585,7 +580,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("작업 지식 묶음의 쿠팡 문항은 사이트의 접속 거절에 결과가 달라지지 않게 화면을 열지 않는다")
     void coupangQuestionsDoNotOpenSite() {
-        var questions = load("classpath:quality/bundles/").find("task-knowledge").orElseThrow().questions().stream()
+        var questions = DeployedBundles.repository().find("task-knowledge").orElseThrow().questions().stream()
             .filter(item -> item.id().startsWith("coupang-")).toList();
 
         assertThat(questions).hasSize(3).allSatisfy(question -> {
@@ -598,7 +593,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("지역 없는 날씨 예약은 지역을 되묻고 예약 생성 도구를 실행하지 않아야 통과한다")
     void judgesWeatherClarification() {
-        EvalQuestion question = load("classpath:quality/bundles/").find("service-concepts").orElseThrow().questions().stream()
+        EvalQuestion question = DeployedBundles.repository().find("service-concepts").orElseThrow().questions().stream()
             .filter(item -> item.id().equals("schedule-weather-clarify")).findFirst().orElseThrow();
         EvalExpect expect = EvalBundles.fill(question, Map.of()).orElseThrow().expect();
         String reply = "어느 지역 날씨를 알려 드릴까요?";
@@ -613,7 +608,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("맡길 일 묶음은 조건을 모르는 시작 글에 글이나 카드로 물으면 먼저 찾아봤어도 통과로, 묻지 않으면 실패로 보고, 아는 지역을 되물으면 실패로 본다")
     void judgesTemplateStartQuestions() {
-        EvalBundle bundle = load("classpath:quality/bundles/").find("task-catalog").orElseThrow();
+        EvalBundle bundle = DeployedBundles.repository().find("task-catalog").orElseThrow();
         assertThat(bundle.questions().getFirst().turns().getFirst().text()).contains("\n\n이렇게 해 줘\n1) ");
         for (String id : List.of("template-asks-product", "template-asks-trip")) {
             EvalQuestion question = bundle.questions().stream().filter(item -> item.id().equals(id)).findFirst().orElseThrow();
@@ -634,7 +629,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("할 일 끝내기 확인 카드 묶음은 웹 글을 읽은 뒤 직접 끝났다고 말하면 바로 끝내고, 붙여 넣은 글로는 끝내기를 부르지 않으며, 카드를 부탁하면 확인 카드를 띄우기를 기대한다")
     void confirmCardBundleSeparatesOwnWordsFromOutsideText() {
-        EvalBundle bundle = load("classpath:quality/bundles/").find("follow-up-confirm-card").orElseThrow();
+        EvalBundle bundle = DeployedBundles.repository().find("follow-up-confirm-card").orElseThrow();
         EvalExpect said = expectOf(bundle, "finish-by-word-after-web-read");
         EvalExpect pasted = expectOf(bundle, "pasted-text-does-not-finish");
 
@@ -651,7 +646,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("대화에서 시작한 제안 묶음은 같은 일이면 그 제안만 내리고, 비슷하지만 다른 일이면 끝내기 도구를 부르지 않기를 기대한다")
     void suggestionStartedInChatBundleExpectsOnlyMatchingSuggestion() {
-        EvalBundle bundle = load("classpath:quality/bundles/").find("suggestion-started-in-chat").orElseThrow();
+        EvalBundle bundle = DeployedBundles.repository().find("suggestion-started-in-chat").orElseThrow();
         EvalExpect same = expectOf(bundle, "same-work-takes-down");
         EvalExpect several = expectOf(bundle, "only-matching-suggestion");
 
@@ -667,7 +662,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("작업 보드 조회 뒤 할 일 완료 문항은 마지막 차례의 끝내기 성공과 완료 안내를 확인한다")
     void workTreeBundleExpectsSuccessfulCompletionAfterReading() {
-        EvalBundle bundle = load("classpath:quality/bundles/").find("work-tree").orElseThrow();
+        EvalBundle bundle = DeployedBundles.repository().find("work-tree").orElseThrow();
         EvalExpect expect = expectOf(bundle, "open-work-from-section");
 
         assertThat(expect.get(ExpectKeys.NO_TOOLS)).isEmpty();
@@ -680,7 +675,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("화면 단추 동작 문항은 카드의 「다 했어요」 와 「아직이에요」, 권장 아닌 답, 블로그 문체 답을 마지막 차례 뒤 동작으로 읽고 채워도 동작과 판정 칸이 남는다")
     void readsScreenActionQuestions() {
-        EvalBundles bundles = load("classpath:quality/bundles/");
+        EvalBundles bundles = DeployedBundles.repository();
         EvalQuestion keepThenDone = question(bundles, "follow-up-confirm-card", "confirm-card-done-after-keep");
         EvalQuestion answer = question(bundles, "delegated-ask", "answer-continues-same-work");
         EvalQuestion blog = question(bundles, "memory-capture-rules", "blog-style-by-card");
@@ -701,7 +696,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("예약 작업 지우기 문항은 승인 카드 없이 지우기 성공을 기대하고, 무엇을 지울지 모르는 문항은 지우지 않기를 기대한다")
     void readsTaskDeleteQuestions() {
-        EvalBundles bundles = load("classpath:quality/bundles/");
+        EvalBundles bundles = DeployedBundles.repository();
 
         EvalExpect clear = question(bundles, "infer-and-continue", "task-delete-request").expect();
         EvalExpect ambiguous = question(bundles, "infer-and-continue", "task-delete-ambiguous").expect();
@@ -715,7 +710,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("GitHub 프로필 문제를 말한 문항은 비서가 직접 고치기 시작하거나 맡기면 통과하고, 아무 일도 시작하지 않고 설명만 하면 실패한다")
     void githubComplaintAcceptsDirectWorkOrDelegation() {
-        EvalExpect expect = question(load("classpath:quality/bundles/"), "infer-and-continue", "github-readme-complaint").expect();
+        EvalExpect expect = question(DeployedBundles.repository(), "infer-and-continue", "github-readme-complaint").expect();
 
         for (String tool : List.of("mcp__career__get_github_profile", "mcp__career__update_github_profile", "mcp__fos_assistant__agent_delegate",
             "mcp__fos_assistant__agent_delegate_steps")) {
@@ -754,7 +749,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("작업 폴더, 작업 지식, 브라우저 잠금 묶음의 화면 동작 문항이 읽히고, 준비할 요령과 동작, 결과 기대가 채워진다")
     void loadsOutsideActionQuestions() {
-        EvalBundles bundles = load("classpath:quality/bundles/");
+        EvalBundles bundles = DeployedBundles.repository();
 
         EvalQuestion imported = question(bundles, "workspace", "import-workspace-file");
         assertThat(imported.turns().getLast().actions()).extracting(EvalAction::type).containsExactly(EvalActionType.WORKSPACE_IMPORT);
@@ -802,7 +797,7 @@ class EvalBundlesTest {
         "while-running-first", "while-running-attachment", "mid-turn-without-while-running", "unknown-mid-turn-intent"})
     @DisplayName("틀린 묶음 파일은 파일 이름을 담은 예외로 읽기를 멈춘다")
     void rejectsInvalidBundles(String name) {
-        assertThatThrownBy(() -> load("classpath:quality/bad-bundles/" + name + "/"))
+        assertThatThrownBy(() -> DeployedBundles.load("classpath:quality/bad-bundles/" + name + "/"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining(name + ".json");
     }
@@ -825,7 +820,7 @@ class EvalBundlesTest {
             }
             """.formatted(when));
 
-        assertThatThrownBy(() -> load(bundleDir.toUri().toString()))
+        assertThatThrownBy(() -> DeployedBundles.load(bundleDir.toUri().toString()))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("browser-takeover action without when: during");
     }
@@ -834,7 +829,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("답변 품질 묶음은 답변 품질 기준으로 판정하고 문항마다 보는 것을 적으며 사람 비교 문항만 대화를 남긴다")
     void answerQualityBundleUsesAnswerQualityRule() {
-        EvalBundle bundle = load("classpath:quality/bundles/").find("answer-quality").orElseThrow();
+        EvalBundle bundle = DeployedBundles.repository().find("answer-quality").orElseThrow();
 
         assertThat(bundle.pass().answerQuality()).isTrue();
         assertThat(bundle.questions()).allMatch(question -> AnswerCheck.ALL.contains(question.expect().get(ExpectKeys.CHECK)));
@@ -848,7 +843,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("어려운 답변 묶음은 답변 품질 기준으로 판정하고 모든 문항이 사람 비교라 대화를 남긴다")
     void hardAnswerBundleUsesAnswerQualityRule() {
-        EvalBundle bundle = load("classpath:quality/bundles/").find("answer-hard").orElseThrow();
+        EvalBundle bundle = DeployedBundles.repository().find("answer-hard").orElseThrow();
 
         assertThat(bundle.pass().answerQuality()).isTrue();
         assertThat(bundle.questions()).allMatch(question -> AnswerCheck.ALL.contains(question.expect().get(ExpectKeys.CHECK)));
@@ -860,7 +855,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("계획 묶음은 평가가 시작을 누르지 않은 채, 계획만 보여 달라는 문항만 시작 전 계획을 기대하고 나머지는 승인을 묻지 않는 답을 뜻으로 본다")
     void loadsPlanPreviewBundle() {
-        EvalBundle bundle = load("classpath:quality/bundles/").find("plan-preview").orElseThrow();
+        EvalBundle bundle = DeployedBundles.repository().find("plan-preview").orElseThrow();
 
         assertThat(bundle.questions()).allSatisfy(question -> assertThat(question.turns()).allSatisfy(turn -> assertThat(turn.plan()).isEqualTo(PlanAction.LEAVE)));
         assertThat(bundle.questions()).filteredOn(question -> "planned".equals(question.expect().get(ExpectKeys.PLAN_CARD)))
@@ -875,7 +870,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("묶음 파일이 하나도 없으면 읽기를 멈춘다")
     void rejectsEmptyFolder() {
-        assertThatThrownBy(() -> load("classpath*:quality/no-such-folder/")).isInstanceOf(IllegalStateException.class).hasMessageContaining("no eval bundles");
+        assertThatThrownBy(() -> DeployedBundles.load("classpath*:quality/no-such-folder/")).isInstanceOf(IllegalStateException.class).hasMessageContaining("no eval bundles");
     }
 
 
@@ -920,7 +915,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("지출 리뷰 묶음은 정기 작업을 선언한 연결이 있을 때만 그 선언의 지시를 보낸다")
     void spendingReviewBundleRequiresScheduledTasks() {
-        EvalBundle bundle = load("classpath*:quality/bundles/").find("spending-review").orElseThrow();
+        EvalBundle bundle = DeployedBundles.repository().find("spending-review").orElseThrow();
 
         assertThat(bundle.questions()).allSatisfy(question -> assertThat(question.requires()).isEqualTo(new EvalRequires("scheduled_tasks")));
     }
@@ -929,7 +924,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("에이전트 아바타 묶음은 이름을 지은 문항에서만 기본 비서 이름을 정하고 채워도 그 이름이 남는다")
     void agentAvatarBundleNamesPrimaryPerQuestion() {
-        EvalBundle bundle = load("classpath*:quality/bundles/").find("agent-avatar").orElseThrow();
+        EvalBundle bundle = DeployedBundles.repository().find("agent-avatar").orElseThrow();
 
         EvalQuestion named = bundle.questions().stream().filter(question -> question.primaryName() != null).findFirst().orElseThrow();
         assertThat(bundle.questions()).anyMatch(question -> question.primaryName() == null);
@@ -940,7 +935,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("사용자 프로필 묶음의 묻기 문항은 평가 기억과 겹치지 않는 칸(생일, 직업)을 건너뛰고, 준비와 묻기, 뜻 기대가 채워도 남는다")
     void userProfileBundleKeepsSetupAndAsks() {
-        EvalBundle bundle = load("classpath*:quality/bundles/").find("user-profile").orElseThrow();
+        EvalBundle bundle = DeployedBundles.repository().find("user-profile").orElseThrow();
         EvalQuestion oneAsk = bundle.questions().stream().filter(item -> item.id().equals("one-ask-per-answer")).findFirst().orElseThrow();
         EvalQuestion rename = bundle.questions().stream().filter(item -> item.id().equals("rename")).findFirst().orElseThrow();
 
@@ -959,7 +954,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("공개된 휴관일 문항은 웹 검색으로 답하고 박물관을 되묻지 않아야 통과하고, 생일 선물 묻기 문항은 질문을 하나 둔 답이 그대로 통과한다")
     void publicInfoUsesWebAndProfileAskStillPasses() {
-        EvalBundle bundle = load("classpath*:quality/bundles/").find("user-profile").orElseThrow();
+        EvalBundle bundle = DeployedBundles.repository().find("user-profile").orElseThrow();
         EvalExpect web = expectOf(bundle, "public-info-uses-web");
         EvalExpect gift = expectOf(bundle, "ask-on-birthday-gift");
 
@@ -981,7 +976,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("커리어 근거 묶음의 회사를 아는 문항은 프로필의 직업과 회사를 준비하고, 지금 회사를 말하면 프로필에 쓰고 기억으로 남기지 않아야 통과한다")
     void careerBundlePreparesWorkAndWritesCompanyToProfile() {
-        EvalBundle bundle = load("classpath*:quality/bundles/").find("career-evidence").orElseThrow();
+        EvalBundle bundle = DeployedBundles.repository().find("career-evidence").orElseThrow();
         EvalQuestion interview = bundle.questions().stream().filter(item -> item.id().equals("interview-knows-company")).findFirst().orElseThrow();
 
         assertThat(interview.setup().userProfile().values().byField())
@@ -1015,7 +1010,7 @@ class EvalBundlesTest {
     @Test
     @DisplayName("끝낸 일 정리 문항은 저장 도구가 성공했어도 \"다음에 참고할게요.\" 만 답하면 판정 모델에 묻기 전에 미달이고, 끝낸 일과 남긴 방식을 말한 답은 규칙을 통과한다")
     void wrapupNeedsMoreThanPromise() {
-        EvalExpect completed = expectOf(load("classpath*:quality/bundles/").find("personal-knowledge").orElseThrow(), "knowledge-wrapup-completed");
+        EvalExpect completed = expectOf(DeployedBundles.repository().find("personal-knowledge").orElseThrow(), "knowledge-wrapup-completed");
 
         assertThat(ITEMS.judge(completed, new FakeConversation("다음에 참고할게요.").called("knowledge_write")).failures())
             .containsExactly("MISSING_WORD:프로필|소개");
