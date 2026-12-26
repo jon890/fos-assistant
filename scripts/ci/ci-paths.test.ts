@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  existsSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
@@ -12,6 +13,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { REQUIRED, SHARDS, judge } from "./ci-required.ts";
+import { WEB_CHECK, checksFor } from "./quality-checks.ts";
 import {
   FULL_LABEL,
   GRADLE_QUALITY_OUTPUT,
@@ -71,7 +73,6 @@ test("문서와 계획서만 바꾸면 무거운 job 을 모두 건너뛴다", (
     ".github/prompts/architecture-audit.md",
     ".github/workflows/claude-review.yml",
     ".github/prompts/claude-review.md",
-    ".github/workflows/pr-size.yml",
     "scripts/pr/pr-size.mjs",
     "scripts/dev/check-local.ts",
     "test/repo/doc-files.test.ts",
@@ -188,11 +189,11 @@ test("계약만 바뀌어도 backend, web, quality 가 돈다", () => {
   );
 });
 
-test("플러그인 바뀐 점 조각만 바뀌면 언제나 도는 unit 검사 밖의 job 은 돌지 않는다", () => {
+test("플러그인 바뀐 점 조각만 바뀌면 언제나 도는 저장소 단위 검사 밖의 검사는 돌지 않는다", () => {
   assert.deepEqual(running(["plugin-changes/gmail/search.minor.md"]), []);
 });
 
-test("공용 playbook 사본만 바뀌면 언제나 도는 unit 검사 밖의 job 은 돌지 않는다", () => {
+test("공용 playbook 사본만 바뀌면 언제나 도는 저장소 단위 검사 밖의 검사는 돌지 않는다", () => {
   assert.deepEqual(
     running([
       "playbook/browser/PLAYBOOK.md",
@@ -757,7 +758,7 @@ test("CI 는 최초 이벤트의 값 대신 각 시도에서 조회한 라벨과
   );
   assert.ok(
     changes.includes(
-      `--jq '"full=\\(any(.labels[]; .name == "${FULL_LABEL}"))", "draft=\\(.draft)"'`,
+      `--jq '"full=\\(any(.labels[]; .name == "${FULL_LABEL}"))", "draft=\\(.draft)", "large=\\(any(.labels[]; .name == "규모:큼"))"'`,
     ),
   );
   assert.ok(changes.includes("PR_DRAFT: ${{ steps.pr-label.outputs.draft }}"));
@@ -1145,7 +1146,10 @@ test("required 는 PR 의 모든 검사 job 을 기다려 판정하고, 무거�
   // 새 검사 job 을 더하고 판정에 빠뜨리면 여기서 실패한다.
   assert.deepEqual(
     needs.toSorted(),
-    [...jobs.keys()].filter((id) => id !== "required").toSorted(),
+    // size-label 은 라벨만 바꾸고 검사하지 않아 판정이 기다리지 않는다.
+    [...jobs.keys()]
+      .filter((id) => !["required", "size-label"].includes(id))
+      .toSorted(),
   );
   assert.deepEqual(
     needs.toSorted(),
@@ -1242,9 +1246,95 @@ test("quality 는 판정 job 이 실패해도 생략되지 않고, 무거운 단
   );
   const steps = body.split(/^ {6}- /m).slice(1);
   const always = steps.filter((step) => !/^ {8}if:/m.test(step));
-  // 언제나 도는 단계는 판정 확인, checkout, 문서 길이 알림뿐이다.
-  assert.equal(always.length, 3, always.join("\n---\n"));
+  // 조건 없이 도는 단계는 판정 확인과 문서 길이 알림뿐이다.
+  assert.equal(always.length, 2, always.join("\n---\n"));
   assert.ok(always.some((step) => step.includes("check-doc-length.mjs")));
+});
+
+test("저장소 단위 검사는 경로 판정이 실패하거나 의존을 설치하지 않아도 돌고, 그때 품질과 웹 검사는 시작하지 않는다", () => {
+  const body = workflowJobs().get("quality")!;
+  const steps = body.split(/^ {6}- /m);
+  // 단위 검사에 필요한 단계는 앞 단계의 실패와 경로를 보지 않는다.
+  for (const text of [
+    "uses: actions/checkout@",
+    "uses: actions/setup-node@",
+    "name: 마이그레이션 비교 기준\n",
+    "run: node scripts/ci/quality-checks.ts\n",
+  ]) {
+    const step =
+      steps.find((candidate) => candidate.includes(text)) ?? assert.fail(text);
+    assert.match(step, /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m, text);
+    assert.doesNotMatch(step, /continue-on-error/, text);
+  }
+  const value = (name: string, install: string, flag: string) =>
+    new Function(
+      "needs",
+      "steps",
+      `return ${new RegExp(`^ {10}${name}: \\$\\{\\{ (.+) \\}\\}$`, "m").exec(body)![1].replace("outputs.js-quality", "outputs['js-quality']")};`,
+    )(
+      {
+        changes: { outputs: { quality: flag, "js-quality": flag, web: flag } },
+      },
+      { install: { outcome: install } },
+    );
+  for (const name of ["RUN_QUALITY", "RUN_JS_QUALITY", "RUN_WEB"])
+    for (const install of ["success", "failure", "cancelled", "skipped"])
+      for (const flag of ["true", "false", ""])
+        assert.equal(
+          value(name, install, flag),
+          install === "success" && flag === "true",
+          `${name} ${install} ${flag}`,
+        );
+});
+
+test("PR 크기는 경로 판정 job 이 재고, 라벨이 달라질 때만 PR 코드를 받지 않는 쓰기 job 이 돈다", () => {
+  const jobs = workflowJobs();
+  const changes = jobs.get("changes")!;
+  const size =
+    changes.split(/^ {6}- /m).find((step) => step.includes("id: size\n")) ??
+    assert.fail("크기를 재는 단계가 없다");
+  // 깊이 2 로 받은 merge 커밋에서 이력을 더 받지 않고 비교한다. 재지 못해도 다른 job 을 막지 않는다.
+  assert.match(size, /run: node scripts\/pr\/pr-size\.mjs HEAD\^1 HEAD\n/);
+  assert.match(size, /continue-on-error: true/);
+  assert.match(size, /if: .*github\.event_name == 'pull_request'/);
+  assert.doesNotMatch(changes, /: write$/m);
+  const label = jobs.get("size-label") ?? assert.fail("size-label job 이 없다");
+  assert.doesNotMatch(label, /checkout|secrets\.|^ {8}run:/m);
+  assert.match(label, /pull-requests: write\n {6}issues: write\n/);
+  // 라벨 API 가 한 번 실패해도 CI 실행의 결론은 실패가 되지 않는다.
+  assert.match(label, /^ {8}continue-on-error: true$/m);
+  const condition = /^ {4}if: >-\n {6}\$\{\{ ([\s\S]+?) \}\}\n/m.exec(
+    label,
+  )![1];
+  const runs = (large: string, labeled: string, fork = false) =>
+    new Function(
+      "outputs",
+      "github",
+      "cancelled",
+      `return ${condition
+        .replaceAll("needs.changes.outputs.pr-large-label", "outputs.labeled")
+        .replaceAll("needs.changes.outputs.pr-large", "outputs.large")};`,
+    )(
+      { large, labeled },
+      {
+        repository: "o/r",
+        event: {
+          pull_request: {
+            head: { repo: { full_name: fork ? "f/r" : "o/r" } },
+          },
+        },
+      },
+      () => false,
+    );
+  assert.equal(runs("true", "false"), true);
+  assert.equal(runs("false", "true"), true);
+  assert.equal(runs("true", "true"), false);
+  assert.equal(runs("false", "false"), false);
+  // 라벨을 조회하지 못했으면 job 이 직접 확인한다. 크기를 재지 못했거나 포크, PR 밖이면 돌지 않는다.
+  assert.equal(runs("false", ""), true);
+  assert.equal(runs("", "true"), false);
+  assert.equal(runs("true", "false", true), false);
+  assert.equal(existsSync(".github/workflows/pr-size.yml"), false);
 });
 
 test("Gradle을 뺄 때만 Java 준비와 포맷 회귀를 함께 빼고 계약과 웹 품질 검사는 유지한다", () => {
@@ -1254,33 +1344,31 @@ test("Gradle을 뺄 때만 Java 준비와 포맷 회귀를 함께 빼고 계약�
     /gradle-quality: \$\{\{ steps\.paths\.outputs\.gradle-quality \}\}/,
   );
   const steps = jobs.get("quality")!.split(/^ {6}- /m);
-  for (const command of [
-    "setup-java@",
-    "setup-gradle@",
-    "spotless-jdt.test.ts",
-  ])
+  for (const command of ["setup-java@", "setup-gradle@"])
     assert.match(
       steps.find((step) => step.includes(command)) ?? "",
       /if: needs\.changes\.outputs\.quality == 'true' && needs\.changes\.outputs\.gradle-quality != 'false'/,
       command,
     );
-  const check =
-    steps.find((step) =>
-      step.includes("run: node scripts/checks/quality.ts check"),
-    ) ?? "";
-  assert.match(check, /gradle-quality == 'false' && '--skip-backend' \|\| ''/);
-  for (const step of [
-    check,
-    steps.find((step) => step.includes("pnpm contracts:lint")) ?? "",
-  ])
-    assert.match(step, /if: needs\.changes\.outputs\.quality == 'true'$/m);
+  assert.ok(
+    jobs
+      .get("quality")!
+      .includes("RUN_GRADLE: ${{ needs.changes.outputs.gradle-quality }}\n"),
+  );
+  const names = (gradle: string) =>
+    checksFor({ RUN_QUALITY: "true", RUN_WEB: "true", RUN_GRADLE: gradle }).map(
+      ({ name }) => name,
+    );
+  assert.deepEqual(
+    names("true").filter((name) => !names("false").includes(name)),
+    ["포맷 회귀 테스트"],
+  );
+  for (const name of ["계약 lint", "품질 검사", WEB_CHECK])
+    assert.ok(names("false").includes(name), name);
 });
 
-test("unit 과 경로 판정에 합친 public-safe 는 경로와 무관하게 항상 돈다", () => {
-  for (const job of ["unit", "changes"]) {
-    const body = workflowJobs().get(job) ?? assert.fail(`${job} job 이 없다`);
-    assert.doesNotMatch(body, /^ {4}needs:/m, job);
-  }
+test("경로 판정에 합친 public-safe 는 경로와 무관하게 항상 돈다", () => {
+  assert.doesNotMatch(workflowJobs().get("changes")!, /^ {4}(needs|if):/m);
   const changes = workflowJobs().get("changes")!;
   assert.match(changes, /^ {4}name: public-safe$/m);
   assert.match(changes, /run: node scripts\/ci\/ci-paths.mjs changes/);
@@ -1344,55 +1432,33 @@ test("웹 검사는 quality와 설치를 공유하되 변경 여부와 실제 �
   const jobs = workflowJobs();
   const quality = jobs.get("quality")!;
   assert.equal(jobs.has("web-build"), false);
-  assert.match(quality, /web-result: \$\{\{ steps\.web-tests\.outcome \}\}/);
-  const webStep = quality.split("        id: web-tests\n")[1];
+  // 웹 검사를 고르지 않았으면 결과가 비어 건너뜀으로 판정한다.
   assert.match(
-    webStep,
-    /^ {8}if: \$\{\{ !cancelled\(\) && needs.changes.outputs.web == 'true' && steps.install.outcome == 'success' \}\}\n/,
+    quality,
+    /web-result: \$\{\{ steps\.checks\.outputs\.web \|\| 'skipped' \}\}/,
   );
   assert.match(
     quality,
     /run: cd web && pnpm install --frozen-lockfile\n {8}id: install/,
   );
-  const condition = /^ {8}if: \$\{\{ (.*) \}\}/.exec(webStep)![1];
-  const runWeb = new Function(
-    "needs",
-    "steps",
-    "cancelled",
-    `return ${condition};`,
-  );
-  for (const cancelled of [false, true]) {
-    for (const web of ["true", "false"]) {
-      for (const install of ["success", "failure", "cancelled", "skipped"]) {
-        // 앞의 quality 검사 실패는 조건에 넣지 않아 설치가 성공했으면 웹도 검사한다.
-        assert.equal(
-          runWeb(
-            { changes: { outputs: { web } } },
-            { install: { outcome: install } },
-            () => cancelled,
-          ),
-          !cancelled && web === "true" && install === "success",
-        );
-      }
-    }
-  }
+  const web = checksFor({ RUN_WEB: "true" }).find(
+    ({ name }) => name === WEB_CHECK,
+  )!;
   for (const command of ["pnpm test:node", "pnpm typecheck"])
-    assert.ok(webStep.includes(command));
+    assert.ok(web.commands.some(({ args }) => args.join(" ") === command));
   const shared = quality
     .split(/^ {6}- /m)
     .filter((step) =>
-      /uses: (pnpm\/action-setup|actions\/setup-node)|run: cd web && pnpm install/.test(
-        step,
-      ),
+      /uses: pnpm\/action-setup|run: cd web && pnpm install/.test(step),
     );
-  assert.equal(shared.length, 3);
+  assert.equal(shared.length, 2);
   for (const step of shared)
     assert.match(
       step,
       /if: needs.changes.outputs.quality == 'true' \|\| needs.changes.outputs.web == 'true'/,
     );
-  const web =
-    REQUIRED.find((entry) => entry.name === "web") ??
+  const verdictName =
+    REQUIRED.find((entry) => entry.name === "web")?.name ??
     assert.fail("web 판정이 없다");
   for (const changes of ["success", "failure", "cancelled", "skipped"]) {
     for (const quality of ["success", "failure", "cancelled", "skipped"]) {
@@ -1409,7 +1475,7 @@ test("웹 검사는 quality와 설치를 공유하되 변경 여부와 실제 �
             quality: { result: quality, outputs: { "web-result": result } },
           };
           const actual = judge(needs).find(
-            (verdict) => verdict.name === web.name,
+            (verdict) => verdict.name === verdictName,
           )!.pass;
           assert.equal(
             actual,
@@ -1451,13 +1517,14 @@ test("웹 빌드는 같은 입력의 캐시를 쓰고 캐시가 비면 각 검�
     /BROWSER_REUSE_SHARD_BUILD: \$\{\{ steps\.web-build\.outputs\.cache-hit == 'true' && '1' \|\| '0' \}\}/,
   );
   assert.doesNotMatch(browser, /uses: actions\/cache\/save@/);
-  assert.match(
-    quality,
-    /if \[ "\$WEB_BUILD_CACHED" != true \]; then\n +node test\/browser\/web-server\.ts --build-only/,
+  assert.ok(
+    quality.includes(
+      "WEB_BUILD_CACHED: ${{ steps.web-build.outputs.cache-hit }}\n",
+    ),
   );
   assert.match(
     quality,
-    /steps\.web-tests\.outcome == 'success' && steps\.web-build\.outputs\.cache-hit != 'true'\n +&& github\.event_name == 'schedule'\n +uses: actions\/cache\/save@/,
+    /steps\.checks\.outputs\.web == 'success' && steps\.web-build\.outputs\.cache-hit != 'true'\n +&& github\.event_name == 'schedule'\n +uses: actions\/cache\/save@/,
   );
 });
 
@@ -1500,7 +1567,7 @@ test("브랜치 보호의 나머지 필수 검사 이름은 식을 풀지 않아
     (body) => /^ {4}name: (.+)$/m.exec(body)?.[1],
   );
   // 브랜치 보호의 필수 검사 목록을 바꾸면 이 목록도 바꾼다.
-  for (const name of ["unit", "quality", "public-safe"]) {
+  for (const name of ["quality", "public-safe"]) {
     assert.equal(
       names.filter((candidate) => candidate === name).length,
       1,
@@ -1681,15 +1748,18 @@ test("main 의 Gradle 캐시를 저장하는 job 은 저장 전에 서버 job �
 
 // 실패한 Gradle 빌드가 하나라도 있으면 setup-gradle 이 저장 전 청소를 건너뛰어 쓰지 않는 빌드 결과가 push 마다 쌓인다.
 test("일부러 실패하는 포맷 회귀 테스트의 Gradle 결과는 캐시 청소 판단에 넣지 않는다", () => {
-  const ci = readFileSync(".github/workflows/ci.yml", "utf8");
-  const step =
-    /- run: node test\/spotless-jdt\.test\.ts\n((?: {8}.*\n)+)/.exec(ci)?.[1] ??
-    assert.fail("포맷 회귀 테스트 단계가 없다");
-  assert.match(step, /GRADLE_ACTIONS_SKIP_BUILD_RESULT_CAPTURE: "true"/);
-  // 다른 단계까지 빼면 실제 빌드가 실패해도 청소가 돌아 라이브러리 캐시가 빠진 채 저장될 수 있다.
-  assert.equal(
-    ci.match(/GRADLE_ACTIONS_SKIP_BUILD_RESULT_CAPTURE/g)?.length,
-    1,
+  // 다른 검사까지 빼면 실제 빌드가 실패해도 청소가 돌아 라이브러리 캐시가 빠진 채 저장될 수 있다.
+  const skipping = checksFor({ RUN_QUALITY: "true", RUN_WEB: "true" }).filter(
+    ({ commands }) =>
+      commands.some(({ env }) => env?.GRADLE_ACTIONS_SKIP_BUILD_RESULT_CAPTURE),
+  );
+  assert.deepEqual(
+    skipping.map(({ commands }) => commands[0].args),
+    [["node", "test/spotless-jdt.test.ts"]],
+  );
+  assert.doesNotMatch(
+    readFileSync(".github/workflows/ci.yml", "utf8"),
+    /GRADLE_ACTIONS_SKIP_BUILD_RESULT_CAPTURE/,
   );
   for (const file of [
     "ci.yml",

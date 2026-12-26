@@ -12,7 +12,7 @@
 | REQ4 | 웹 `pnpm contracts` 가 `openapi-typescript` 로 진입 파일에서 타입을 만든다. 서버 쪽 호출은 경로 틀로 응답 타입을 고르는 새 호출 함수를 쓰고, 중계된 응답을 읽는 브라우저 코드는 생성된 스키마 타입을 쓴다. 영역 PR 이 그 영역의 `unknown` 과 직접 쓴 응답 타입을 바꾼다 |
 | REQ5 | 백엔드 테스트 `ContractPathsTest` 가 Spring 의 요청 매핑 목록과 계약의 경로, 메서드 목록이 같은지 본다. PR1 에 넣는다 |
 | REQ6 | 모든 영역의 1단계가 끝난 뒤 OpenAPI Generator Gradle 플러그인이 영역 폴더마다 record 를 만든다. 패키지와 이름은 "인터페이스와 데이터" 의 2단계 절이 정한다 |
-| REQ7 | PR 은 `contracts/changes/<이름>.<등급>.md` 조각을 더한다. CI 의 `unit` 잡이 조각 누락과 버전 직접 수정을 막는다. main 에 조각이 들어오면 `version-contract` workflow 가 GitHub App 토큰으로 버전 PR 을 열거나 고친다 |
+| REQ7 | PR 은 `contracts/changes/<이름>.<등급>.md` 조각을 더한다. CI 의 `quality` 잡이 조각 누락과 버전 직접 수정을 막는다. main 에 조각이 들어오면 `version-contract` workflow 가 GitHub App 토큰으로 버전 PR 을 열거나 고친다 |
 
 ## 책임과 경계
 
@@ -60,7 +60,7 @@ contracts/
 ### 도구를 두는 곳
 
 - 저장소 루트에는 `package.json` 이 없다. Redocly CLI 와 `openapi-typescript` 는 `web/package.json` 의 devDependencies 에 버전을 고정해 넣고, `pnpm --dir web contracts:lint` 와 `pnpm --dir web contracts` 로 부른다. CI 의 `quality` 잡은 이미 web 의존성을 설치한다.
-- 조각 검사 `scripts/contracts/changes.ts` 와 그 테스트는 의존성 없는 Node 로 돈다. `unit` 잡이 의존성을 설치하지 않고 `scripts/**/*.test.ts` 를 돌리기 때문이다. 진입 파일의 `info.version` 줄과 기록 줄은 이 스크립트가 줄 단위로 읽고 쓸 수 있는 고정된 모양으로 둔다.
+- 조각 검사 `scripts/contracts/changes.ts` 와 그 테스트는 의존성 없는 Node 로 돈다. CI 의 `quality` 잡이 문서만 바꾼 PR 에서는 의존성을 설치하지 않고 이 검사를 돌리기 때문이다. 진입 파일의 `info.version` 줄과 기록 줄은 이 스크립트가 줄 단위로 읽고 쓸 수 있는 고정된 모양으로 둔다.
 
 ### 오류 응답과 오류 code (스펙 DECISION7)
 
@@ -162,7 +162,7 @@ contracts/
 - 진입 파일 `info.version` 은 1.0.0 에서 시작한다. `info.description` 맨 위에 `X.Y.Z 은 …` 기록 줄을 새것이 위로 쌓는다.
 - PR 은 `contracts/changes/<이름>.<등급>.md` 를 더한다. 이름은 브랜치 이름에서 `jon890/` 을 뺀 슬러그다. 본문은 기록 줄 문장이다.
 - `test/repo/doc-files.test.ts` 는 `docs/` 밖의 Markdown 을 정해진 자리만 허용한다. PR1 이 `OUTSIDE_DOCS` 에 `^contracts/changes/[a-z0-9._-]+\.(major|minor|patch)\.md$` 를 더하고, 까닭(계약 변경 조각은 버전 PR 이 읽고 지우는 입력이다)을 주석으로 남긴다. 맞는 이름과 틀린 이름(등급 없음, 하위 폴더)의 테스트도 함께 더한다. `contracts/README.md` 는 이미 README 규칙이 허용한다.
-- `scripts/contracts/changes.ts check --base <SHA> --head <SHA>` 가 아래를 본다. CI 의 `unit` 잡에서 PR 이벤트일 때만 돌고, base 는 체크아웃한 merge 커밋의 첫째 부모(`HEAD^1`, CI 가 합친 main)로 고정한다. 이벤트의 `pull_request.base.sha` 는 그 뒤 main 에 들어온 커밋을 빠뜨려 그 변경을 이 PR 의 변경으로 잡을 수 있어 쓰지 않는다(2026-12-10 개정, 마이그레이션과 플러그인 버전 검사도 같은 기준을 쓴다). `unit` 은 필수 검사 이름이고 의존성 없이 도는 잡이다. 필수 검사 목록을 늘리지 않으려고 새 잡을 만들지 않는다.
+- `scripts/contracts/changes.ts check --base <SHA> --head <SHA>` 가 아래를 본다. CI 의 `quality` 잡에서 PR 이벤트일 때만 돌고, base 는 체크아웃한 merge 커밋의 첫째 부모(`HEAD^1`, CI 가 합친 main)로 고정한다. 이벤트의 `pull_request.base.sha` 는 그 뒤 main 에 들어온 커밋을 빠뜨려 그 변경을 이 PR 의 변경으로 잡을 수 있어 쓰지 않는다(2026-12-10 개정, 마이그레이션과 플러그인 버전 검사도 같은 기준을 쓴다). 필수 검사 목록을 늘리지 않으려고 새 잡을 만들지 않는다.
 - 일반 PR 은 아래를 지킨다.
   - `contracts/control-plane/` 의 yaml 을 바꿨으면 새 조각이 있다. 영역 폴더의 README 는 계약이 아니라 조각이 필요 없다. 새 조각이 있으면 계약을 바꿨다.
   - 조각은 더하기만 한다. base 에 있던 조각을 지우거나 고치면 실패다.
@@ -170,7 +170,7 @@ contracts/
   - `info.version` 과 기록 줄이 base 와 같다.
   - 조각 이름과 등급 형식. 본문은 앞뒤 공백을 뺀 한 줄이다. 비었거나 여러 줄이면 실패다.
   - 진입 파일 `info.description` 은 `description: |` 자리를 유지한다. 이 줄이 아니면 `apply` 가 기록 줄을 넣지 못하므로 실패다.
-- 버전 PR 은 아래를 지킨다. 버전 PR 인지는 head 브랜치가 `contract-version` 이고 PR 작성자가 저장소에 설치한 App 의 봇 계정인지로 정한다. 둘 중 하나만 맞으면 실패다. 예외로 같은 봇이 `plugin-version` 브랜치로 연 플러그인 버전 PR 은 일반 PR 규칙으로 본다(2026-12-09 개정, [`connectors/README.md`](../../../../connectors/README.md) 의 "버전과 바뀐 점"). CI 의 `unit` 잡은 작성자 로그인을 저장소 변수 `CONTRACT_BOT_LOGIN` 과 비교한다. 변수가 비어 있으면 그 브랜치는 통과하지 못한다.
+- 버전 PR 은 아래를 지킨다. 버전 PR 인지는 head 브랜치가 `contract-version` 이고 PR 작성자가 저장소에 설치한 App 의 봇 계정인지로 정한다. 둘 중 하나만 맞으면 실패다. 예외로 같은 봇이 `plugin-version` 브랜치로 연 플러그인 버전 PR 은 일반 PR 규칙으로 본다(2026-12-09 개정, [`connectors/README.md`](../../../../connectors/README.md) 의 "버전과 바뀐 점"). CI 의 `quality` 잡은 작성자 로그인을 저장소 변수 `CONTRACT_BOT_LOGIN` 과 비교한다. 변수가 비어 있으면 그 브랜치는 통과하지 못한다.
   - 같은 base 에서 `apply` 를 다시 돌린 결과와 PR 의 전체 변경이 같아야 한다. 계약 본문이나 다른 파일을 함께 바꾸면 실패다.
   - CI 는 `pull_request` 이벤트가 checkout 하는 GitHub 임시 머지 결과에서 돌고, 기대 결과는 그 머지 결과의 첫째 부모(`HEAD^1`)에서 `apply` 를 돌려 만든다. 그 사이 main 에 새 조각이 들어와 기대 결과가 달라지면 실패한다. main push 로 다시 도는 workflow 가 브랜치를 새로 만들어 고친다.
   - 버전 PR 의 CI 가 통과한 뒤 다른 계약 PR 이 머지되면, 봇이 브랜치를 다시 만들기 전에 머지 큐가 이전 CI 결과로 버전 PR 을 머지할 수 있다. 이것을 막으려고 orch 머지 큐의 설정 `queue.shared_groups` 에 `contracts: "^contracts/"` 묶음을 둔다. PR 과 main 이 둘 다 `contracts/` 를 바꿨으면 이전 CI 결과를 믿지 않고 다시 합쳐 검사하게 된다. worker 는 큐 설정을 고치지 않으므로 코디네이터가 넣는다. 설정은 반영됐다(2026-12-04). 머지 판정을 저장소 스크립트에서 orch 로 옮긴 뒤(2026-12-15) 이 묶음은 orch 설정에만 있다.
@@ -257,11 +257,11 @@ PR 나누기는 스펙이 정한 순서를 바꾸지 않는다. 스펙의 PR2(�
 | DECISION3 | 경로 목록 대조의 계약 읽기 | swagger-parser 로 진입 파일을 직접 읽는다 | 작성자 | Gradle 테스트가 Node 묶기 단계에 기대지 않는다 |
 | DECISION4 | 응답에 계약 밖 칸이 더 붙은 경우 | 경고로 남기고 실패시키지 않는다 | 작성자 | 칸 추가는 소비자에게 호환되는 변경으로 둔다(스펙 DECISION16 이 설계에 맡김) |
 | DECISION5 | 누락과 null | 다르게 본다. 늘 오는 칸은 `required`, null 일 수 있으면 `nullable`, `NON_NULL` 칸은 `required` 밖 | 작성자 | 지금 응답은 기본으로 null 칸을 내고, 일부 칸만 `@JsonInclude(NON_NULL)` 로 뺀다 |
-| DECISION6 | 조각 검사의 자리 | 기존 필수 잡 `unit` 안. lint 는 `quality` 안 | 작성자 | 필수 검사 목록과 브랜치 보호를 바꾸지 않는다. 조각 검사는 의존성이 필요 없고 lint 는 web 의존성이 필요하다 |
+| DECISION6 | 조각 검사의 자리 | 필수 잡 `quality` 안. lint 도 같은 잡에 있다 | 작성자 | 필수 검사 목록과 브랜치 보호를 바꾸지 않는다. 조각 검사는 의존성이 필요 없고 lint 는 web 의존성이 필요하다 |
 | DECISION7 | 버전 봇을 넣는 PR | PR1 뒤, 응답 검사 첫 적용 앞의 독립 PR | 작성자 | 조각을 만드는 첫 계약 변경 전에 봇이 있어야 하고, PR1 은 이미 크다 |
 | DECISION8 | 2단계 생성 패키지 | `shared.contract.<영역 폴더 이름>`. 이름이 겹치면 직접 쓴 클래스를 지우거나 스키마에 `View` 를 붙인다 | 작성자 | 계약 영역과 Java 기능이 1:1 이 아니고 admin 패키지 모양이 정해져 있다(rule-79). 단순 이름은 전체에서 하나여야 한다(rule-45) |
 | DECISION9 | PR1 의 크기 | 나누지 않고, 크기 경고가 나면 PR 본문에 까닭을 적는다 | 작성자 | 계약을 나눠 넣으면 경로 목록 대조가 처음부터 전체를 보지 못한다 |
 | DECISION10 | 첫 적용 영역 | 기억 영역 | 작성자 | 기능 수가 가장 적고 SSE 가 없어 도구 연결만 확인하기 좋다 |
 | DECISION11 | 웹의 경로별 타입 호출 | 경로 틀과 인자를 받는 새 함수 `callContract`. 중계 경로는 브라우저 쪽에서 스키마 타입을 쓴다 | 작성자 | 값이 채워진 경로 문자열로는 계약의 경로 키를 고를 수 없다 |
-| DECISION12 | 계약 도구를 두는 곳 | Redocly 와 `openapi-typescript` 는 `web` devDependencies, 조각 스크립트는 의존성 없는 Node | 작성자 | 루트에 `package.json` 이 없고 `unit` 잡은 의존성을 설치하지 않는다 |
+| DECISION12 | 계약 도구를 두는 곳 | Redocly 와 `openapi-typescript` 는 `web` devDependencies, 조각 스크립트는 의존성 없는 Node | 작성자 | 루트에 `package.json` 이 없고 조각 검사는 의존성을 설치하지 않은 PR 에서도 돈다 |
 | DECISION13 | 계약 파일을 나누는 단위 | 영역마다 폴더, 그 안은 도메인마다 파일 하나. 경로와 스키마를 같은 파일에 둔다 | 사용자 2026-12-26 | 영역 파일 하나가 6천 줄을 넘어 고칠 곳을 찾기 어렵고, 같은 영역의 PR 끼리 한 파일에서 부딪힌다 |
