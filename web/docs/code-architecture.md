@@ -31,7 +31,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 화면 머리 틀을 쓰는 화면은 같은 틀을 `busy` 로 그려 폭과 제목 자리를 맞추고, 본문은 화면과 상관없이 같은 `ListSkeleton` 을 둔다. 읽는 중의 모양을 화면마다 같게 하려는 것이라 줄 높이는 맞추지 않는다.
 `/` 에는 두지 않는다. 로그인 확인 말고는 서버에서 읽는 데이터가 없다.
 
-**`components/ui/` 를 shadcn/ui 에서 복사한 부품으로 채우기로 했다.** 근거는
+**`components/ui/` 를 shadcn/ui 에서 복사한 부품으로 채운다.** 근거는
 [ADR-023](adr/ADR-023-화면-컴포넌트는-shadcn-ui-를-저장소에-복사해-쓴다.md) 에 있다.
 대화상자, 메뉴, 서랍, 알림 풍선을 직접 만들지 않는다.
 
@@ -75,19 +75,17 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | `/agents/{code}` | 에이전트 하나의 설정. 성격, 도구, 스킬, 먼저 살펴보기와 매일 깨우기. 주인과 `ADMIN` 에게 공개와 삭제 |
 | `/agents/{code}/skills/new` | 새 스킬. 주인과 `ADMIN` |
 | `/agents/{code}/skills/{name}` | 올린 스킬 편집. 주인과 `ADMIN` |
-| `/connections` | "연결" 곳의 "외부 서비스 연결". 플러그인 카드와 저장한 로그인을 한 목록으로 보고 끊는다. 위의 "전체", "연결함", "연결 안 함" 필터는 주소의 `filter` 에 남고, "연결하기" 는 대화로 간다([`docs/features/connectors/chat-service-connection/design.md`](../../docs/features/connectors/chat-service-connection/design.md) 의 "PR3 연결 관리 화면"). [`docs/features/connectors/connector/flow.md`](../../docs/features/connectors/connector/flow.md) 의 "연결 뒤 붙이기" 를 따른다. 카드마다 아이콘, 이름, 연결 상태, 설명, 링크, 도구 수와 위험도별 수, 붙인 에이전트 수를 보인다([ADR-20261008 / connector-card](../../docs/adr/ADR-20261008-connector-card.md)) 맨 아래 "브라우저" 칸(`#browser`)에 "에이전트가 이 브라우저를 쓰게 하기" 스위치와 "모든 사이트에서 로그아웃" 만 둔다. 없앤 `/browser` 는 이 칸으로 보낸다([`docs/features/browser/handoff-screen/spec.md`](../../docs/features/browser/handoff-screen/spec.md) REQ9, REQ10) |
+| `/connections` | "연결" 곳의 "외부 서비스 연결". 플러그인 카드와 저장한 로그인을 한 목록으로 보고 끊는다. 위의 "전체", "연결함", "연결 안 함" 필터는 주소의 `filter` 에 남고, "연결하기" 는 대화로 간다([`docs/features/connectors/chat-service-connection/design.md`](../../docs/features/connectors/chat-service-connection/design.md) 의 "PR3 연결 관리 화면"). [`docs/features/connectors/connector/flow.md`](../../docs/features/connectors/connector/flow.md) 의 "연결 뒤 붙이기" 를 따른다. 카드마다 아이콘, 이름, 연결 상태, 설명, 링크, 도구 수와 위험도별 수, 붙인 에이전트 수를 보인다([ADR-20261008 / connector-card](../../connectors/docs/adr/ADR-20261008-connector-card.md)) 맨 아래 "브라우저" 칸(`#browser`)에 "에이전트가 이 브라우저를 쓰게 하기" 스위치와 "모든 사이트에서 로그아웃" 만 둔다. 없앤 `/browser` 는 이 칸으로 보낸다([`docs/features/browser/handoff-screen/spec.md`](../../docs/features/browser/handoff-screen/spec.md) REQ9, REQ10) |
 | `/connections/{id}` | 플러그인 하나의 외부 서비스 연결 화면. 머리에 아이콘, 이름, 설명, 링크를 보이고, 계정을 연결하고, 이 연결을 붙인 에이전트를 보인다 |
 | `/connections/oauth/callback` | 단추 연결의 서비스 화면에서 돌아오는 주소. 결과를 그 연결 화면으로 넘긴다([`docs/features/connectors/connector-oauth/design.md`](../../docs/features/connectors/connector-oauth/design.md) 의 「웹 화면」) |
 | `/connections/accountbook` | 옛 주소. `/connections/{id}` 로 넘긴다 |
 | `/files` | 파일 공간. "내 파일" 목록을 먼저 보이고 "에이전트 작업 폴더" 는 링크로 들어간다. 옛 실행 공간 주소(`?path=`, `?file=`)는 `/files/workspace` 의 같은 자리로 넘긴다. 설정의 "내 데이터" 묶음에서 간다. [`docs/features/agent/workspace/flow.md`](../../docs/features/agent/workspace/flow.md) 의 "파일 공간" |
 | `/files/workspace` | 에이전트 작업 폴더. 내 에이전트들이 함께 쓰는 실행 공간의 목록, 미리보기, 내려받기, 지우기. `?path=` 는 연 디렉터리이고 `?file=` 은 미리 보는 파일이다 |
-| `/dev-docs` | 개발 문서. `ADMIN` 만 열고 관리자 틀에서 보인다. 배포 커밋의 로드맵(`docs/prd.md` 의 「로드맵」)과 문서 목록. `/admin` 의 「개발 문서」 링크로 간다([`docs/features/admin/dev-overview/README.md`](../../docs/features/admin/dev-overview/README.md)) |
-| `/dev-docs/{저장소 경로}` | 개발 문서 하나. `ADMIN` 만 연다. 목록에 든 문서만 열고 나머지는 404 다 |
 | `/tasks` | 내 예약 작업 목록과 "새 작업"([`docs/features/proactive/schedule/flow.md`](../../docs/features/proactive/schedule/flow.md) 의 "화면(예약 작업)") |
 | `/tasks/new` | 예약 작업 만들기 |
 | `/tasks/{id}` | 예약 작업 하나. 고치기, 멈추기와 다시 켜기, 지우기, 최근 실행 |
 | `/notifications` | 지난 알림. 기본 대화의 이름 옆 종 단추와 갈 곳 없는 푸시가 연다([`docs/features/chat/notifications/README.md`](../../docs/features/chat/notifications/README.md)) |
-| `/admin` | 관리자 영역의 첫 화면(요약). 그룹 전체의 최근 7일 실패와 이번 달 사용량 카드 둘, 그 아래 「개발 문서」 링크. 카드마다 따로 읽는다([`docs/features/admin/admin-area/README.md`](../../docs/features/admin/admin-area/README.md)). 평가 전용 사용자는 두 카드의 합계에서 빠지고 사용량 카드에 「평가」 한 줄로 따로 보인다 |
+| `/admin` | 관리자 영역의 첫 화면(요약). 그룹 전체의 최근 7일 실패와 이번 달 사용량 카드 둘. 카드마다 따로 읽는다([`docs/features/admin/admin-area/README.md`](../../docs/features/admin/admin-area/README.md)). 평가 전용 사용자는 두 카드의 합계에서 빠지고 사용량 카드에 「평가」 한 줄로 따로 보인다 |
 | `/admin/quality` | 품질. 첫 칸은 배포 뒤 확인 기록이다. 시각, 계기, 결과, 걸린 시간을 한 줄로, 펼치면 기능별 결과와 까닭을 보인다. 실패 기능은 남겨 둔 평가 대화의 실행 트리(`/admin/quality/executions/{id}`)로 잇는다. "확인 시작", "다시 확인". 둘째 칸은 평가 기록이다. 시각, 고른 묶음, 모델 단계, 결과, 걸린 시간을 한 줄로, 펼치면 묶음 결과와 문항 결과를 보이고, 남긴 대화(`/admin/quality/conversations/{publicId}`, 읽기 전용)와 실행 트리로 잇는다. "지금 돌리기" 는 묶음과 모델 단계를 고르는 작은 창이고, 도는 평가가 있으면 막힌다. 셋째 칸은 시나리오다. 목록에서 시나리오 하나를 골라 "시나리오 시작" 으로 돌리고, 실행을 최근 순으로 보인다. 펼치면 단계마다 상태와 까닭, 기대와 관측 요약을 보이고 남긴 대화로 잇는다. 제품 실패("실패")와 서버 재시작으로 끊긴 실행("끊김"), 판정이나 실행기 오류("실행 오류")를 나눠 보인다([`docs/features/admin/scenario-checks/README.md`](../../docs/features/admin/scenario-checks/README.md)). 평가 사용자가 없거나 덜 준비됐으면 "평가 사용자 준비" 칸을 보인다([`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md)) |
 | `/admin/people` | 사용자 관리. 사람마다 오늘 쓴 금액과 하루 한도, 한도 변경([`docs/features/admin/usage-daily-quota/README.md`](../../docs/features/admin/usage-daily-quota/README.md)) |
 | `/admin/agents` | 그룹의 모든 에이전트와 운영 profile 등록 |
@@ -103,7 +101,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | `/admin/secrets` | 서버 비밀값. 웹 푸시 VAPID 키의 입력됨 여부, 공개 키, 마지막으로 바꾼 사람과 시각, 새로 만들기와 지우기. 값이 있을 때 바꾸거나 지우면 기기 해제 확인 창을 거친다. KEK 가 없으면 단추를 끄고 안내한다. 단추 연결의 OAuth 앱 줄과 서명 비밀 줄도 둔다. 원문은 그리지 않는다([`docs/features/platform/secret-store/README.md`](../../docs/features/platform/secret-store/README.md), [`docs/features/connectors/connector-oauth/design.md`](../../docs/features/connectors/connector-oauth/design.md)) |
 | `/admin/workspaces` | 실행 공간마다 주인, 용량, 항목 수와 일부만 셌는지. 주인은 사용자 이름이거나 「에이전트 · <이름>」 이고 이름이 없으면 「알 수 없음」 이다. 일부만 센 공간에 「일부만 셈」 배지. 루트가 없으면 「파일 공간을 쓸 수 없어요」, 공간이 없으면 「아직 실행 공간이 없어요」, 실패는 「불러오지 못했어요」 와 다시 읽기. 관리자 영역이지만 오류 코드와 파일 이름은 그리지 않는다 |
 
-`/admin` 아래와 `/dev-docs` 는 `ADMIN` 만 연다.
+`/admin` 아래는 `ADMIN` 만 연다.
 
 ## 화면 틀
 
@@ -158,7 +156,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 
 위 표는 일반 화면의 것이다.
 
-**메뉴를 숨기는 곳.** 작업 과정이나 결과물 패널의 시트가 휴대폰 화면을 덮는 동안, 카드 자리의 원격 화면(넘기기, 브라우저 카드, 로그인 카드)이 1024px 미만에서 전체 화면으로 덮는 동안 숨긴다(spec DECISION19 개정). 주소로 숨기는 곳은 없다. 시트는 `globals.css` 의 `body:has([data-slot="sheet-content"])` 규칙이, 원격 화면은 그 상자의 `data-card-screen` 표시와 `body:has([data-card-screen])` 규칙이 갖는다. 대화 옆 할 일 패널은 없다([ADR-20261204 / no-side-panel](adr/ADR-20261204-no-side-panel.md)).
+**메뉴를 숨기는 곳.** 작업 과정이나 결과물 패널의 시트가 휴대폰 화면을 덮는 동안, 카드 자리의 원격 화면(넘기기, 브라우저 카드, 로그인 카드)이 1024px 미만에서 전체 화면으로 덮는 동안 숨긴다(spec DECISION19 개정). 주소로 숨기는 곳은 없다. 시트는 `globals.css` 의 `body:has([data-slot="sheet-content"])` 규칙이, 원격 화면은 그 상자의 `data-card-screen` 표시와 `body:has([data-card-screen])` 규칙이 갖는다. 대화 옆 할 일 패널은 없다([할 일 화면 규칙](../../docs/features/chat/todo-screen/README.md#정한-규칙)).
 
 **키보드가 올라온 동안.** 글 칸에 초점이 있고 보이는 화면(`visualViewport`)이 창보다 120px 넘게 줄었으면 body 를 보이는 화면의 높이와 위치에 고정한다. 아이폰 Safari 는 키보드가 올라와도 창이 줄지 않아, 이렇게 해야 메뉴가 키보드 바로 위에, 입력창이 그 위에 온다. 창이 함께 주는 안드로이드 Chrome 은 조건이 맞지 않아 `interactive-widget=resizes-content` 로 같은 배치가 된다. 판정과 값은 `use-keyboard-viewport.ts`, 고정은 `globals.css` 의 `html[data-keyboard="open"]` 규칙이 갖는다.
 
@@ -217,7 +215,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 
 ### 관리자 영역의 틀
 
-`/admin` 과 `/dev-docs` 아래의 화면은 메뉴를 그리지 않고 자기 틀을 쓴다. 대화 목록도 읽지 않는다.
+`/admin` 아래의 화면은 메뉴를 그리지 않고 자기 틀을 쓴다. 대화 목록도 읽지 않는다.
 
 ```
 넓은 화면
@@ -247,7 +245,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 
 **「사용 화면으로 돌아가기」 는 기본 대화(`/`)로 간다.**
 
-`MEMBER` 역할 사용자가 `/admin` 이나 `/dev-docs` 아래의 주소를 열면 `/` 로 넘긴다. 역할을 읽지 못했으면 넘기지 않고 읽지 못했다는 안내를 보인다.
+`MEMBER` 역할 사용자가 `/admin` 아래의 주소를 열면 `/` 로 넘긴다. 역할을 읽지 못했으면 넘기지 않고 읽지 못했다는 안내를 보인다.
 화면 목록과 일반 화면에서 옮겨 온 것은 [`docs/features/platform/users/flow.md`](../../docs/features/platform/users/flow.md) 의 "관리자 영역" 절이 갖는다.
 
 **입력창은 대화가 바뀔 때만 새로 만든다.**
@@ -272,14 +270,21 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 레이아웃이 내 정보의 팩과 쿠키를 읽어 `<html>` 에 `data-theme-pack` 과 `data-transparency` 를 붙이고, 사용자가 고르면 `AppearanceProvider` 가 바로 바꾼다. 팩은 `/api/appearance/` 의 라우트가 계정에 저장한 뒤 쿠키에도 쓰고, 투명도는 쿠키에만 쓴다. 쿠키가 계정과 다르면 화면이 뜬 뒤 한 번 맞춘다. 밝기는 `dark` 클래스가 정한다. 속성은 레이아웃과 `AppearanceProvider`, "화면 모양" 의 미리보기만 쓴다. 다른 화면 코드는 팩의 이름과 속성을 쓰지 않는다.
 개발 서버를 띄운 채 팩을 고쳤으면 `pnpm theme-packs` 로 다시 만든다. 근거는 [ADR-20261224 / theme-packs](adr/ADR-20261224-theme-packs.md) 가 갖는다.
 
-토큰 이름은 shadcn 의 이름 체계를 쓴다. 옛 이름과의 대응표와 근거는 [ADR-023](adr/ADR-023-화면-컴포넌트는-shadcn-ui-를-저장소에-복사해-쓴다.md) 이 갖는다.
-살구 팩의 색을 고른 근거와 주색을 쓰는 곳은 [ADR-20261203 / warm-palette](adr/ADR-20261203-warm-palette.md) 가, 움직임 토큰은 [ADR-20261204 / motion-tokens](adr/ADR-20261204-motion-tokens.md) 가, 의미 색과 아이콘은 [ADR-20261204 / semantic-colors](adr/ADR-20261204-semantic-colors.md) 가 갖는다.
+토큰 이름은 shadcn 의 이름 체계를 쓴다. 근거는 [ADR-023](adr/ADR-023-화면-컴포넌트는-shadcn-ui-를-저장소에-복사해-쓴다.md) 이 갖는다.
+주색을 쓰는 곳, 상태의 색과 아이콘, 글자의 대비처럼 모든 팩이 지키는 규칙은 [화면 테마 기능의 "정한 규칙"](../../docs/features/platform/ui-redesign/README.md#정한-규칙) 이 갖는다.
+
+### 움직임
+
+- 길이와 곡선은 `web/src/app/globals.css` 의 토큰을 쓰고 부품에 값을 직접 적지 않는다.
+- 줄인 움직임 설정도 `globals.css` 한곳에서 따른다. 부품은 끝없이 도는 표시와 뼈대의 깜빡임만 끈다.
+- 모션 라이브러리는 더하지 않는다. 지금 필요한 등장, 흐려짐, 펼침은 CSS 로 된다.
+- 화면 전환은 Next 의 실험 기능이라 `NEXT_PUBLIC_VIEW_TRANSITION` 으로 끌 수 있게 둔다. 답이 오는 중에 입력창이 다시 만들어지지 않게 대화 화면은 전환에서 뺀다.
 
 ## 우리 화면의 정체성
 
 가족이 쓰는 개인형 비서다. 대화가 중심이고 관리 도구처럼 보이지 않게 한다.
 색은 사용자가 고른 테마 팩이 정하고 기본은 물유리다. 어느 팩이든 토큰을 쓰는 자리는 같다.
-값은 팩 파일이 갖는다. 살구 팩의 근거는 [ADR-20261203 / warm-palette](adr/ADR-20261203-warm-palette.md) 에 있다.
+값은 팩 파일이 갖는다.
 
 | 토큰 | 쓰는 곳 |
 | --- | --- |

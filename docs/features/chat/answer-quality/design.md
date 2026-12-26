@@ -168,7 +168,7 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 | REQ16 | `AnswerFormatInstructions.RESPONSE_INSTRUCTIONS`(모든 실행 공통)에 답 모양 규칙을 더한다. 표 구분 줄 규칙과 예시는 그대로 둔다. `ContextAssembler` 가 파일 길이 상한을 넘어 이 글을 따로 뗐다 |
 | REQ17 | 채팅 마크다운 부품에 글 안의 줄바꿈 한 번을 `br` 로 바꾸는 작은 rehype 플러그인을 더한다. 코드 안과 블록 사이는 건드리지 않는다. 흐림 플러그인이 글자의 원문 위치로 구간을 찾으므로 그 뒤에 돈다 |
 | REQ18 | 채팅 마크다운 부품에 제목, 인용, 구분선, 굵은 글자 요소와 본문 글자 토큰을 더한다. 작업 과정 블록은 `density="compact"` 로 지금 크기와 간격을 쓴다. 출처 절은 rehype 플러그인이 최상위의 글이 「출처」 인 제목부터 다음 제목 앞까지를 `section` 하나로 감싸고 그 `section` 에 모양을 준다 |
-| REQ19 | 개발 문서의 `MermaidBlock` 과 `mermaidRenderId` 를 공용 자리로 옮겨 두 마크다운 부품이 함께 쓴다. remark 플러그인이 닫는 줄이 없는 코드 블록에 `data-open` 을 달고, 채팅 부품은 `streaming` 이면서 그 표시가 있으면 코드로 둔다. 부품 묶음은 `density` 와 `streaming` 으로 고정해 흐르는 동안 그림이 다시 붙지 않게 한다 |
+| REQ19 | `MermaidBlock` 과 `mermaidRenderId` 를 공용 자리에 두고 채팅 마크다운 부품이 쓴다. remark 플러그인이 닫는 줄이 없는 코드 블록에 `data-open` 을 달고, 채팅 부품은 `streaming` 이면서 그 표시가 있으면 코드로 둔다. 부품 묶음은 `density` 와 `streaming` 으로 고정해 흐르는 동안 그림이 다시 붙지 않게 한다 |
 | REQ20 | `score.ts` 에 형식 판정 순수 함수를 더하고 `QuestionScore` 에 선택 칸으로 둔다. 보고서 표와 요약에 낸다. 통과 판정(`scoreSet` 의 `outcome`)은 이 칸을 읽지 않는다 |
 
 ### 책임과 경계
@@ -177,7 +177,7 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 | --- | --- |
 | `context/application/AnswerFormatInstructions` | 「답변 형식」 절 글 |
 | `context/application/ContextAssembler` | 「최신 정보와 출처」 절 글과 범위마다 절을 잇는 순서 |
-| `web/packages/shared/src/components/ui/mermaid-block.tsx`, `web/packages/shared/src/lib/mermaid.ts` | 옮긴 Mermaid 그리기와 id 만들기. 개발 문서와 채팅이 함께 쓴다 |
+| `web/packages/shared/src/components/ui/mermaid-block.tsx`, `web/packages/shared/src/lib/mermaid.ts` | Mermaid 그리기와 id 만들기 |
 | `web/packages/shared/src/components/chat/markdown.tsx` | 채팅 마크다운 부품, 플러그인 순서 |
 | `web/packages/shared/src/components/chat/markdown-components.tsx` | 요소마다의 모양과 `density` 묶음, mermaid 와 코드 블록 고르기 |
 | `web/packages/shared/src/components/chat/code-block.tsx` | 코드 블록 칠하기. 파일 길이 기준을 지키려고 옮겼다 |
@@ -191,7 +191,7 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 
 ### 실패와 일관성
 
-- Mermaid 원문이 틀리면 원문 코드와 「그림을 그리지 못했어요」 가 보인다(지금 개발 문서와 같다). `securityLevel: "strict"` 와 react-markdown 의 HTML 불신 기본값(rule-55)은 그대로다
+- Mermaid 원문이 틀리면 원문 코드와 「그림을 그리지 못했어요」 가 보인다. `securityLevel: "strict"` 와 react-markdown 의 HTML 불신 기본값(rule-55)은 그대로다
 - 흐르는 중에 닫히지 않은 블록을 그리려 하면 매 글자마다 실패한다. 그래서 닫는 줄이 없으면 그리지 않는다. 답이 끝나면 닫는 줄이 없어도 그려 본다(스펙 REQ19)
 - 지침 글이 바뀌어 `instructions_hash` 가 한 번 바뀐다. 같은 날 같은 기억이면 다시 같아진다
 - 줄바꿈 한 번을 살리면 이전 답에서 문단 안에서 줄을 감은 곳도 줄이 바뀐다. 스펙 DECISION21 이 감수했다
