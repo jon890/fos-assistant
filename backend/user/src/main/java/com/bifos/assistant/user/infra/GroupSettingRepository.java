@@ -25,10 +25,10 @@ public interface GroupSettingRepository extends JpaRepository<GroupSetting, Grou
      * 읽어 줄이 없다고 본 쓰기가 그 사이 다른 트랜잭션이 넣은 줄을 덮을 수 있다.
      */
     @Modifying(flushAutomatically = true)
-    @Query(
-        value = "insert into group_setting (group_id, setting_key, setting_value, updated_at)"
-            + " values (:groupId, :settingKey, :settingValue, :updatedAt)",
-        nativeQuery = true)
+    @Query("""
+            insert into GroupSetting (id.groupId, id.settingKey, settingValue, updatedAt)
+            values (:groupId, :settingKey, :settingValue, :updatedAt)
+            """)
     int insert(
         @Param("groupId") Long groupId,
         @Param("settingKey") String settingKey,

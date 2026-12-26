@@ -23,8 +23,8 @@ class ChildAskInstructionTest {
 
 
     @Test
-    @DisplayName("맡은 일을 하는 실행은 개인 지식의 이어서 할 일을 제안하지도 하지도 않고 결과만 돌려주게 안내한다")
-    void neverProposesNextStepHabit() {
-        assertThat(ChildExecutionRunner.ASK_INSTRUCTION).contains("이어서 할 일은 맡긴 지시에 없으면 제안하지도 하지도 않고 맡은 일의 결과만 돌려준다");
+    @DisplayName("맡은 일을 하는 실행은 이어서 할 일과 딸린 기록 맞추기를 제안하지도 하지도 않고 결과만 돌려주게 안내한다")
+    void neverProposesPersonalFollowUps() {
+        assertThat(ChildExecutionRunner.ASK_INSTRUCTION).contains("이어서 할 일과 딸린 기록 맞추기는 맡긴 지시에 없으면 제안하지도 하지도 않고 맡은 일의 결과만 돌려준다");
     }
 }
