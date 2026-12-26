@@ -939,7 +939,7 @@ test("글을 쓸 수 없는 예약 작업 대화의 카드도 화면을 열어 �
   page.on("request", (request) => {
     if (
       request.method() === "POST" &&
-      /\/api\/chat(\/conversations\/[^/]+\/(pending|messages))?$/.test(
+      /\/api\/chat(\/stream|\/conversations\/[^/]+\/(pending|messages))?$/.test(
         new URL(request.url()).pathname,
       )
     )
