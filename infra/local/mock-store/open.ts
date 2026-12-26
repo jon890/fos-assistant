@@ -18,21 +18,26 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
-const shop = await MockStore.start(data, situation);
+let stopping = false;
 let browser: Chromium | undefined;
-const stop = async () => {
-  await browser?.stop();
-  shop.stop();
-};
-for (const signal of ["SIGINT", "SIGTERM"] as const)
-  process.once(signal, () => void stop());
+// 터미널을 닫으면 SIGHUP 이 온다. 브라우저가 뜨는 중에 와도 다 뜬 뒤에 끈다
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+  process.on(signal, () => {
+    stopping = true;
+    void browser?.stop();
+  });
+const shop = await MockStore.start(data, situation);
 try {
   browser = await Chromium.start(shop);
+  if (stopping) throw new Error("뜨는 중에 멈췄다");
   await browser.send("Target.createTarget", { url: at("market", "/") });
   console.log(`상황: ${situation}`);
   console.log(`조종 입구: http://127.0.0.1:${shop.controlPort}`);
   console.log("Ctrl+C 를 누르면 끝난다.");
   await browser.closed;
+} catch (error) {
+  if (!stopping) throw error;
 } finally {
-  await stop();
+  await browser?.stop();
+  shop.stop();
 }

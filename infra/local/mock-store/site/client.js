@@ -36,11 +36,32 @@ if (choices) {
   const picked = [];
   let lastTitle = "";
 
-  const show = (text) => {
+  /** 이 탭에 보이는 줄이다. 다른 탭에서 고른 것과 섞이지 않게 바꿀 때마다 모두 보낸다. */
+  const shown = () =>
+    [...lines.querySelectorAll("li")].map((line) => ({
+      options: JSON.parse(line.dataset.line),
+      quantity: Number(find("input", line).defaultValue),
+    }));
+  let chosen = shown();
+  const put = async (next) => {
+    chosen = next;
+    const text = await send("/choose", { product, lines: next });
     if (text !== undefined) lines.innerHTML = text;
+    else
+      for (const one of lines.querySelectorAll("input"))
+        one.value = one.defaultValue;
+    if (chosen === next) chosen = shown();
+    return text !== undefined;
   };
-  const choose = async (options, quantity) =>
-    show(await send("/choose", { product, options, quantity }));
+  const same = (options) => (one) => String(one.options) === String(options);
+  const choose = (options, quantity) => {
+    const at = chosen.findIndex(same(options));
+    return put(
+      at < 0
+        ? [...chosen, { options, quantity }]
+        : chosen.with(at, { options, quantity }),
+    );
+  };
 
   /** 앞에서 고른 값으로 살 수 있는 값만 다음 묶음에 보인다. */
   const draw = () => {
@@ -115,17 +136,16 @@ if (choices) {
     const { options, quantity } = lineOf(target);
     void choose(options, quantity);
   });
-  lines.addEventListener("click", async ({ target }) => {
+  lines.addEventListener("click", ({ target }) => {
     if (!target.matches("button")) return;
     const { options, quantity } = lineOf(target);
     if (target.dataset.step)
       void choose(options, quantity + Number(target.dataset.step));
-    else show(await send("/remove", { product, options }));
+    else void put(chosen.filter((one) => !same(options)(one)));
   });
   find("[data-order]").addEventListener("click", async ({ target }) => {
-    await sending;
-    if (find("li", lines)) location.href = target.dataset.order;
-    else tell("옵션을 먼저 골라 주세요");
+    if (chosen.length === 0) tell("옵션을 먼저 골라 주세요");
+    else if (await put(chosen)) location.href = target.dataset.order;
   });
   draw();
 }
@@ -169,6 +189,12 @@ if (sheet) {
   find("[data-points]").addEventListener("click", () => {
     const krw = find("[name=points]").valueAsNumber;
     void send("/points", { krw });
+  });
+  // 양식의 칸에서 Enter 를 누르면 브라우저가 결제 단추를 대신 누른다. 단추를 눌렀을 때만 결제한다
+  sheet.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || !event.target.matches("input")) return;
+    event.preventDefault();
+    if (event.target.name === "points") find("[data-points]").click();
   });
   sheet.addEventListener("submit", async (event) => {
     event.preventDefault();
