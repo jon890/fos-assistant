@@ -11,8 +11,7 @@ const PROXY_ENVIRONMENT_KEYS = [
 
 export type Env = Record<string, string | undefined>;
 
-/** 프록시가 상속된 Bun은 시작 시 연결 대상을 캐시하므로 깨끗한 자식으로 다시 시작한다. */
-export function hasProxyEnvironment(env: Env) {
+function hasProxyEnvironment(env: Env) {
   return PROXY_ENVIRONMENT_KEYS.some((key) => Boolean(env[key]));
 }
 
@@ -46,4 +45,56 @@ export function isSupportedBunVersion(
   if (minor !== minimum[1]) return minor > minimum[1];
   if (patch !== minimum[2]) return patch > minimum[2];
   return !prerelease;
+}
+
+/**
+ * 서버를 프록시 없는 프로세스에서 연다. 프록시가 상속된 Bun은 시작 시 연결 대상을 캐시하므로,
+ * 프록시가 있으면 같은 Bun과 인자로 다시 시작한 뒤 표준 입출력을 그대로 연결한다.
+ */
+export async function serveWithoutProxy(serve: () => Promise<void>) {
+  if (!hasProxyEnvironment(process.env)) return serve();
+
+  const child = Bun.spawn([process.execPath, ...process.argv.slice(1)], {
+    cwd: process.cwd(),
+    env: proxyFreeEnvironment(process.env),
+    stdin: "inherit",
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  const forwardSigterm = () => child.kill("SIGTERM");
+  const forwardSigint = () => child.kill("SIGINT");
+  process.once("SIGTERM", forwardSigterm);
+  process.once("SIGINT", forwardSigint);
+  try {
+    process.exitCode = await child.exited;
+  } finally {
+    process.off("SIGTERM", forwardSigterm);
+    process.off("SIGINT", forwardSigint);
+  }
+}
+
+/**
+ * 묶음 파일의 진입점이다. Bun 이 실행 하한보다 낮으면 종료 코드 1, 시작하지 못하면 2 로 끝낸다.
+ * `service` 는 오류 코드의 접두어다(`GMAIL` 처럼 대문자와 밑줄).
+ */
+export async function startServer(options: {
+  service: string;
+  minimumBunVersion: readonly [number, number, number];
+  run: () => Promise<void>;
+  logStartFailure: (error: unknown) => void;
+}) {
+  const { service, minimumBunVersion } = options;
+  if (!isSupportedBunVersion(Bun.version, minimumBunVersion)) {
+    process.stderr.write(
+      `${service}_MCP_UNSUPPORTED_BUN_VERSION: expected Bun ${minimumBunVersion.join(".")} or later, got ${Bun.version}\n`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+  try {
+    await options.run();
+  } catch (error) {
+    options.logStartFailure(error);
+    process.exitCode = 2;
+  }
 }
