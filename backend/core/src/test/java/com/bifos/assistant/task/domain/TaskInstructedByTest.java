@@ -1,0 +1,90 @@
+package com.bifos.assistant.task.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.task.domain.type.ConversationMode;
+import com.bifos.assistant.task.domain.type.InstructionSource;
+import com.bifos.assistant.task.domain.type.NotifyPolicy;
+import java.time.Instant;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 지시를 저장한 쪽마다 사용자가 정한 때가 어떻게 남는지 본다(docs/features/proactive/scheduled-write-permission/design.md 의 「사용자가 정한 지시」). */
+class TaskInstructedByTest {
+
+    private static final Instant FIRST = Instant.parse("2026-12-26T00:00:00Z");
+    private static final Instant LATER = Instant.parse("2026-12-27T00:00:00Z");
+
+
+    @Test
+    @DisplayName("화면은 지시를 바꿨거나 때가 비어 있으면 지금을 적고, 이미 정한 지시를 그대로 저장하면 앞의 때를 둔다")
+    void screenFillsWhenChangedOrEmpty() {
+        Task task = task();
+        task.instructedBy(InstructionSource.SCREEN, false, FIRST);
+        assertThat(task.userInstructedAt()).isEqualTo(FIRST);
+        task.instructedBy(InstructionSource.SCREEN, false, LATER);
+        assertThat(task.userInstructedAt()).isEqualTo(FIRST);
+        task.instructedBy(InstructionSource.SCREEN, true, LATER);
+        assertThat(task.userInstructedAt()).isEqualTo(LATER);
+    }
+
+
+    @Test
+    @DisplayName("사람의 메시지는 지시를 만들거나 바꿨을 때만 적고, 이름만 바꾸면 비어 있던 것을 채우지 않는다")
+    void messageFillsOnlyWhenChanged() {
+        Task task = task();
+        task.instructedBy(InstructionSource.MESSAGE, false, FIRST);
+        assertThat(task.userInstructedAt()).isNull();
+        task.instructedBy(InstructionSource.MESSAGE, true, FIRST);
+        assertThat(task.userInstructedAt()).isEqualTo(FIRST);
+    }
+
+
+    @Test
+    @DisplayName("비서가 지시를 바꾸면 비우고, 이름만 바꾸면 그대로 둔다")
+    void assistantClearsWhenChanged() {
+        Task task = task();
+        task.instructedBy(InstructionSource.SCREEN, true, FIRST);
+        task.instructedBy(InstructionSource.ASSISTANT, false, LATER);
+        assertThat(task.userInstructedAt()).isEqualTo(FIRST);
+        task.instructedBy(InstructionSource.ASSISTANT, true, LATER);
+        assertThat(task.userInstructedAt()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("비서가 적은 지시는 화면에서 시각만 고친 저장이나 대화의 고치기로 열리지 않고, 화면에서 확인하거나 지시를 고칠 때만 열린다")
+    void assistantInstructionOpensOnlyOnScreen() {
+        Task confirmed = task();
+        confirmed.instructedBy(InstructionSource.ASSISTANT, true, FIRST);
+        assertThat(confirmed.instructionUnconfirmed()).isTrue();
+        confirmed.instructedBy(InstructionSource.SCREEN, false, LATER);
+        confirmed.instructedBy(InstructionSource.MESSAGE, true, LATER);
+        assertThat(confirmed.userInstructedAt()).isNull();
+        assertThat(confirmed.instructionUnconfirmed()).isTrue();
+        confirmed.instructionConfirmed(LATER);
+        assertThat(confirmed.userInstructedAt()).isEqualTo(LATER);
+        assertThat(confirmed.instructionUnconfirmed()).isFalse();
+
+        Task edited = task();
+        edited.instructedBy(InstructionSource.ASSISTANT, true, FIRST);
+        edited.instructedBy(InstructionSource.SCREEN, true, LATER);
+        assertThat(edited.userInstructedAt()).isEqualTo(LATER);
+        assertThat(edited.instructionUnconfirmed()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("이미 사용자가 정한 지시를 확인하면 앞의 때를 둔다")
+    void confirmingKnownInstructionKeepsTime() {
+        Task task = task();
+        task.instructedBy(InstructionSource.SCREEN, true, FIRST);
+        task.instructionConfirmed(LATER);
+        assertThat(task.userInstructedAt()).isEqualTo(FIRST);
+    }
+
+
+    private static Task task() {
+        return Task.create(1L, 2L, "메일 정리", "광고 메일을 보관해 줘", ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
+    }
+}
