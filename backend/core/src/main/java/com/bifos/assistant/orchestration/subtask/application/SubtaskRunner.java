@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.subtask.application;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRuns;
@@ -168,16 +169,18 @@ public class SubtaskRunner {
                 : next -> attempts.replaceRuntimeSession(subtaskId, subtask.runtimeSessionId(), next);
             RunOrigin known = new RunOrigin(
                 subtask.startedFromUnattendedWork(origins::fromUnattendedWork), subtask.viewOnly(origins::viewOnly), subtask.evaluation());
+            AgentExecution current = subtask.currentExecutionId() == null ? null : executions.findById(subtask.currentExecutionId()).orElse(null);
+            StartKind kind = startKind(subtask, current, unparented, grandchild.isPresent());
             handedOff = true;
             if (unparented) {
                 runner.runUnparented(
                     user, conversation.get(), agent, input, keyOf(subtask), null, false, session, onRowCreated, onSession, handoff,
                     subtask.promoted(), subtask.promoted() && grandchild.isPresent() ? subtask.id() : null,
-                    known);
+                    known, kind);
             } else {
                 runner.run(
                     user, conversation.get(), origin, agent, input, keyOf(subtask), false, session, onRowCreated, onSession, handoff,
-                    known);
+                    known, kind);
             }
             if (!handoff.rowCreated()) {
                 afterNoRow(userId, subtaskId, startedAt, handoff.failure());
@@ -192,6 +195,21 @@ public class SubtaskRunner {
                 runs.release();
             }
         }
+    }
+
+
+    /**
+     * 이 시도의 시작 종류다. 사람의 고침으로 다시 줄 세운 줄은 지금 실행 번호가 남아 있어도 고친 turn 이 새로 맡긴 일이라, 지금 실행이 마지막으로 줄 선 뒤에 시작했을 때만 앞 실행을
+     * 잇는다(docs/features/admin/usage-daily-quota/design.md 의 "시작 종류").
+     *
+     * @param current 줄의 지금 실행. 아직 돈 적이 없으면 null
+     * @param unparented 맡긴 답 없이 도는 일. 사람이 맡길 때 이미 판정했다
+     * @param grandchild 답을 받은 손자 질문을 잇는 시도
+     */
+    static StartKind startKind(DelegatedSubtask subtask, AgentExecution current, boolean unparented, boolean grandchild) {
+        boolean accepted = unparented && subtask.currentExecutionId() == null;
+        boolean ranSinceQueued = current != null && !current.startedAt().isBefore(subtask.queuedAt());
+        return grandchild || accepted || ranSinceQueued ? StartKind.CONTINUATION : StartKind.PART_OF_RUN;
     }
 
 

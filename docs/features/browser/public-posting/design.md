@@ -99,7 +99,7 @@ API 와 도구의 입력은 바뀌지 않는다.
 | `playbook/naver-com/PLAYBOOK.md:13` 의 `{#save-draft}` | 발행 단추를 누르지 않는다 | 임시저장만 부탁받은 때의 절로 좁히고 `{#publish}` 를 더한다 |
 | `playbook/naver-com/references/handoff.md:3` | 브라우저를 돌려받고, 발행은 사용자가 직접 한다 | 카드의 "다 했어요" 뒤 이어 가게 하고 발행 문장을 지운다 |
 | `playbook/naver-com/references/flow.md`, `blocks.md` | 임시저장 결과만 다룬다 | 발행 설정과 발행 뒤 확인을 더한다 |
-| `connectors/career/plugin/agent-skills/career-connector/SKILL.md` | 구현했다. 로그인 화면이면 승인을 남긴 채 넘기고 남은 절부터 잇는다. 멈춘 뒤에는 표와 사이트의 값이 모두 그대로일 때만 다시 묻지 않는다. "그만" 은 "그만둠" 으로 적어 멈춘 것과 나눈다 | 없다 |
+| `connectors/career/agent-skills/career-connector/SKILL.md` | 구현했다. 로그인 화면이면 승인을 남긴 채 넘기고 남은 절부터 잇는다. 멈춘 뒤에는 표와 사이트의 값이 모두 그대로일 때만 다시 묻지 않는다. "그만" 은 "그만둠" 으로 적어 멈춘 것과 나눈다 | 없다 |
 
 바꿀 Java 클래스는 없다. `ApprovalCardInstructions` 는 PR #2799 뒤에 글이 달라졌는지만 보고, 위 첫 줄과 어긋날 때만 고친다.
 

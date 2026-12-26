@@ -2,7 +2,7 @@
 
 상태: 일부 구현
 
-covers: `connectors/career/plugin/agent-skills/career-evidence/SKILL.md`, `connectors/career/plugin/src/github.ts`, `connectors/career/scripts/position-recommender/live-postings/policy/role.ts`, `connectors/career/scripts/evidence/extract.ts`, `connectors/career/scripts/plugin-local/workspace.ts`
+covers: `connectors/career/agent-skills/career-evidence/SKILL.md`, `connectors/career/src/github.ts`, `connectors/career/runner/position-recommender/live-postings/policy/role.ts`, `connectors/career/runner/evidence/extract.ts`, `connectors/career/runner/plugin-local/workspace.ts`
 
 비서가 커리어 스킬에 따라 사용자마다 그 사람이 직접 준 경력 근거(이력서, 경력기술서 같은 문서)를 받아 그 사용자의 커리어 작업 폴더에 두고, 지원 준비와 이력서, 공고 추천이 그 근거로 판단하게 하는 기능이다.
 연결 뒤 시작 단계, 근거 받기와 사본 만들기, 스킬이 근거를 읽는 흐름과 규칙은 [흐름 문서](flow.md) 가 그림과 함께 갖는다. 합의한 변경과 단계는 [스펙](spec.md), 구조와 PR 나눔은 [설계](design.md) 가 갖는다.
@@ -11,10 +11,10 @@ covers: `connectors/career/plugin/agent-skills/career-evidence/SKILL.md`, `conne
 
 처음 볼 곳은 이렇다.
 
-- 근거 스킬: `connectors/career/plugin/agent-skills/career-evidence/SKILL.md`
-- 문서를 읽을 사본으로 바꾸기: `connectors/career/scripts/evidence/extract.ts`, 작업 폴더 경로는 `connectors/career/scripts/plugin-local/workspace.ts`
-- GitHub 프로필 도구: `connectors/career/plugin/src/github.ts`
-- 공고 직무 필터: `connectors/career/scripts/position-recommender/live-postings/policy/role.ts`
+- 근거 스킬: `connectors/career/agent-skills/career-evidence/SKILL.md`
+- 문서를 읽을 사본으로 바꾸기: `connectors/career/runner/evidence/extract.ts`, 작업 폴더 경로는 `connectors/career/runner/plugin-local/workspace.ts`
+- GitHub 프로필 도구: `connectors/career/src/github.ts`
+- 공고 직무 필터: `connectors/career/runner/position-recommender/live-postings/policy/role.ts`
 
 ## 정한 규칙
 
@@ -26,7 +26,7 @@ covers: `connectors/career/plugin/agent-skills/career-evidence/SKILL.md`, `conne
 - **맥락을 어디서 읽을지는 `CAREER_MEMORY` 로 명시한다.** 작업 폴더의 맥락 문서(`context`)와 사용자가 채운 파일(`file`) 가운데 하나이고, 값이 없으면 실패한다. 자동으로 고르면 다른 맥락으로 연습해도 알 수 없기 때문이다. (2026-12-04)
 - **맥락 본문은 모델이 읽는다.** 실행기는 본문을 해석하지 않으므로 `context` 를 쓰면 칸의 값까지 검사하지 못한다. (2026-12-04)
 
-판정 코드는 `connectors/career/scripts/position-recommender/check_exclusions.ts`, 맥락 읽기는 `connectors/career/scripts/interview-drill/memory.ts` 다. 저장 자리와 기준 버전의 까닭은 [커리어 플러그인 ADR 목록](../../../../connectors/career/docs/adr/INDEX.md) 이 갖는다.
+판정 코드는 `connectors/career/runner/position-recommender/check_exclusions.ts`, 맥락 읽기는 `connectors/career/runner/interview-drill/memory.ts` 다. 저장 자리와 기준 버전의 까닭은 [커리어 플러그인 ADR 목록](../../../../connectors/career/docs/adr/INDEX.md) 이 갖는다.
 
 ## 배포 뒤 확인
 

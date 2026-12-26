@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.contentdraft.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.domain.McpTool;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
@@ -36,9 +37,6 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class McpContentDraftTools {
     private final RunRetryBudget retries = new RunRetryBudget();
-    public static final String WRITE = "content_draft_write";
-    public static final String READ = "content_draft_read";
-    public static final String IMAGE = "content_draft_image";
     static final String IMAGE_UNKNOWN_MESSAGE = "이 대화에서 만든 그림 가운데 그 제목이 없습니다. 실행 입력의 「이 대화에서 만든 그림」 제목을 글자 그대로 쓰고, 없으면 사용자에게 어느 그림인지 묻습니다.";
     static final String IMAGE_GONE_MESSAGE = "그 그림은 보관 기간이 지나 대화에서 지워져 원고에 넣을 수 없습니다. 원고를 바꾸지 말고 사용자에게 그 까닭을 알립니다.";
     private final ContentDraftService drafts;
@@ -48,10 +46,10 @@ public class McpContentDraftTools {
     private final ServiceTimeJson json;
 
 
-    @McpTool(name = WRITE, order = 140, lead = "Write or revise the content draft of this conversation.")
+    @McpTool(name = McpToolName.CONTENT_DRAFT_WRITE, order = 140, lead = "Write or revise the content draft of this conversation.")
     public McpToolResult write(McpCaller caller, ContentDraftWriteArguments arguments) {
         UUID draftId = arguments.draftId();
-        return guarded(caller, draftId == null ? WRITE : null, () -> {
+        return guarded(caller, draftId == null ? McpToolName.CONTENT_DRAFT_WRITE : null, () -> {
             var input = reader.read(arguments.draft());
             var origin = caller.originExecution();
             if (draftId != null) {
@@ -67,15 +65,15 @@ public class McpContentDraftTools {
 
 
     /** 그 대화에서 만든 그림을 원고에 넣을 수 있게 사진 첨부 사본으로 꺼낸다(ADR-20261120 / generated-image-draft). */
-    @McpTool(name = IMAGE, order = 160, lead = "Turn an image made in this conversation into a draft photo.")
+    @McpTool(name = McpToolName.CONTENT_DRAFT_IMAGE, order = 160, lead = "Turn an image made in this conversation into a draft photo.")
     public McpToolResult image(McpCaller caller, ContentDraftImageArguments arguments) {
         return guarded(caller, () -> images.attach(caller.user(), caller.originExecution().conversationId(), arguments.title()));
     }
 
 
-    @McpTool(name = READ, order = 150, lead = "Read the content draft of this conversation, optionally at a revision.", rules = McpToolRule.RETRYABLE)
+    @McpTool(name = McpToolName.CONTENT_DRAFT_READ, order = 150, lead = "Read the content draft of this conversation, optionally at a revision.", rules = McpToolRule.RETRYABLE)
     public McpToolResult read(McpCaller caller, ContentDraftReadArguments arguments) {
-        return guarded(caller, READ, () -> drafts.read(
+        return guarded(caller, McpToolName.CONTENT_DRAFT_READ, () -> drafts.read(
             caller.user(), caller.originExecution().conversationId(), arguments.draftId(), arguments.revision()));
     }
 
@@ -90,7 +88,7 @@ public class McpContentDraftTools {
      * @param retryTool 같은 인자로 다시 불러도 되는 도구의 이름. 아니면 null
      * @throws McpArgumentsRejected 원고 본문을 받지 않을 때
      */
-    McpToolResult guarded(McpCaller caller, @Nullable String retryTool, Supplier<? extends Record> work) {
+    McpToolResult guarded(McpCaller caller, @Nullable McpToolName retryTool, Supplier<? extends Record> work) {
         try {
             guard.requireCurrent(caller);
             Record result = null;

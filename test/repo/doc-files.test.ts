@@ -88,11 +88,10 @@ const OUTSIDE_DOCS = [
   /\/skills\/(?:.+\/)?SKILL\.md$/,
   // 범용 플러그인의 스킬도 설치할 때 references, templates 를 함께 복사한다(connectors/README.md 의 「스킬」).
   /^connectors\/[^/]+\/skills\/[a-z0-9-]+\/(?:references|templates)\/[^/]+\.md$/,
-  // 서비스 전용 플러그인의 에이전트 스킬은 대시보드 plugin 이 SKILL.md 와 references, templates 를 복사해 스킬이 읽는다.
-  /^connectors\/[^/]+\/plugin\/agent-skills\/[a-z0-9-]+\/(?:SKILL\.md|(?:references|templates)\/[^/]+\.md)$/,
+  // 에이전트 스킬은 대시보드 plugin 이 SKILL.md 와 references, templates 를 복사해 스킬이 읽는다.
+  /^connectors\/[^/]+\/agent-skills\/[a-z0-9-]+\/(?:SKILL\.md|(?:references|templates)\/[^/]+\.md)$/,
   // 플러그인의 바뀐 점이다. 대시보드 plugin 이 읽어 연결 화면에 보인다(docs/features/connectors/plugin-version/spec.md).
   /^connectors\/[^/]+\/CHANGELOG\.md$/,
-  /^connectors\/[^/]+\/plugin\/CHANGELOG\.md$/,
   // 계약 변경 조각은 버전 PR 이 읽고 지우는 입력이다(docs/features/platform/api-contracts/design.md 의 「버전과 변경 기록」).
   /^contracts\/changes\/[a-z0-9._-]+\.(?:major|minor|patch)\.md$/,
   // 플러그인 바뀐 점 조각은 플러그인 버전 PR 이 읽고 지우는 입력이다(connectors/README.md 의 「버전과 바뀐 점」).
@@ -230,6 +229,7 @@ test("모듈 docs 의 정해진 이름과 예외는 통과하고 새 주제 파�
     "hermes/docs/contract/INDEX.md",
     "hermes/docs/contract/runs-api.md",
     "connectors/x/skills/y/references/z.md",
+    "connectors/x/agent-skills/y/references/z.md",
   ]) {
     assert.equal(problemOf(file), undefined, file);
   }

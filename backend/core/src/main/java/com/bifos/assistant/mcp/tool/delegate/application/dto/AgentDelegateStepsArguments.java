@@ -12,7 +12,7 @@ import tools.jackson.databind.JsonNode;
  * {@code agent_delegate_steps} 의 인자다. 계획과 바로 맡기기는 받는 칸이 다르고 선택 칸의 {@code null} 도 칸마다 뜻이 달라 인자 전체를 받는다. 비서가 {@code preview} 를 자주
  * 빠뜨려, 값이 있는 계획 칸으로도 계획을 알아본다(docs/features/agent/multi-task-card/design.md 의 「맡기는 도구」).
  */
-@ToolBody("agent_delegate_steps")
+@ToolBody
 public record AgentDelegateStepsArguments(JsonNode body) {
     /** 계획 카드를 켰을 때 알리는 스키마 파일이다. */
     public static final String SCHEMA_WITH_PLAN = "agent_delegate_steps_plan";

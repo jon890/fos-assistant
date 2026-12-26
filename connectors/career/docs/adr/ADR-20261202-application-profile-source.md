@@ -34,5 +34,5 @@
 - **날짜**: 2026-12-02
 - **status**: `accepted`
 - **정한 사람**: 기록 없음
-- **관련 코드**: [`application-package-writer` 스킬](../../plugin/agent-skills/application-package-writer/SKILL.md) 의 "지원서 공통 프로필"
+- **관련 코드**: [`application-package-writer` 스킬](../../agent-skills/application-package-writer/SKILL.md) 의 "지원서 공통 프로필"
 - **관련 결정**: [지원 준비를 하는 곳](ADR-148-지원-준비는-비서의-셸-실행-공간에서-하고-작업본-동기화와-노트북-전용-스킬을-두지-않는다.md)
