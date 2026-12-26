@@ -7,21 +7,21 @@
 | `backend/` | Control Plane. Gradle 모듈 `shared`, `user`, `core`, `quality`, `admin`, `app` 과 그 문서 | 서비스마다의 기능 |
 | `web/` | Next.js 화면과 서버 라우트, 공용과 관리자 패키지, 웹 테스트 | 서비스마다의 기능 |
 | `hermes/` | Hermes 에 설치하는 plugin 과 profile 틀, 모델 provider 선언 | 플러그인, Hermes core 의 수정 |
-| `connectors/` | 플러그인과 그 배포 묶음 | 공통 장치 |
+| `connectors/` | 플러그인과 그 배포 묶음. 여러 플러그인이 함께 쓰는 코드는 `core/` 에 둔다 | Control Plane 과 웹, Hermes plugin 의 공통 장치 |
 | `browser-image/` | 사용자마다 하나씩 띄우는 브라우저의 이미지와 그 안의 서비스 | |
 | `contracts/` | Control Plane API 의 OpenAPI 계약 | 구현 |
 | `docs/` | 여러 모듈에 걸친 문서와 기능 문서. 모듈 하나의 문서는 그 모듈의 `docs/` 에 둔다 | 운영 절차와 운영 값 |
 | `infra/local/` | 로컬 검증 스택 | 운영 설정 |
 | `instructions/` | DB 가 원본인 비서 지시문의 사본과, 코드와 함께 바뀌는 글의 변경 파일. 서버가 빈 DB 를 처음 채울 때만 사본을 읽는다 | 문구를 고치려고 바꾼 글 |
 | `playbook/` | 공용 작업 지식의 Git 이력 사본. 실행은 데이터베이스의 원문을 읽는다 | 직접 고친 내용 |
-| `scripts/` | 검사, CI, 문서, 개발 도구 스크립트와 그 테스트 | 운영 코드 |
+| `scripts/` | 검사, CI, 문서, 개발 도구 스크립트와 그 테스트. 하위 폴더는 [`scripts/README.md`](../scripts/README.md) 의 「새 파일의 자리」 가 갖는다 | 운영 코드 |
 | `test/` | 여러 모듈에 걸친 테스트와 함께 쓰는 자료 | 모듈 하나만 보는 테스트 |
 
 모듈 안의 폴더는 하위 문서가 갖는다: [Control Plane](../backend/docs/code-architecture.md), [웹](../web/docs/code-architecture.md), [Hermes](../hermes/docs/code-architecture.md), [플러그인](../connectors/README.md).
 
 ## 새 파일을 둘 자리
 
-1. 서비스 하나에만 쓰는 도구, 스킬, 선언은 `connectors/` 의 그 플러그인에 둔다. 공통 장치는 `backend/`, `web/`, `hermes/plugins/` 에 둔다. 가르는 기준은 아래 「Control Plane 과 플러그인이 맡는 것」 이다.
+1. 서비스 하나에만 쓰는 도구, 스킬, 선언은 `connectors/` 의 그 플러그인에 둔다. 여러 플러그인이 함께 쓰는 코드는 `connectors/core/` 에 두고, 실행 파일에 묶이면 `runtime/`, 빌드와 검사에만 쓰면 `bundle/` 로 나눈다. 공통 장치는 `backend/`, `web/`, `hermes/plugins/` 에 둔다. 가르는 기준은 아래 「Control Plane 과 플러그인이 맡는 것」 이다.
 2. 한 모듈만 쓰는 파일은 그 모듈에 둔다. 모듈 안의 자리는 위 하위 문서가 정한다.
 3. 테스트는 확인하는 대상의 모듈에 두고, 여러 모듈의 파일을 읽으면 `test/repo/` 에 둔다. 아래 「화면을 검증하는 방법」 의 표를 본다.
 4. 문서는 아래 「문서를 둘 자리」 를 따른다.

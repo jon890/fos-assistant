@@ -243,6 +243,7 @@ class ImageSourceEndpointTest {
         assertThat(response.headers().firstValue("content-type")).contains("image/png");
         assertThat(response.headers().firstValue("x-image-source-link")).contains("https://shop.example.com/goods/1");
         assertThat(response.headers().firstValue("x-image-source-found")).as("사용자가 보낸 링크에는 표시가 없다").isEmpty();
+        assertThat(response.headers().firstValue("x-image-source-preview")).contains("og");
         assertThat(response.body()).containsExactly(png);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_attachment WHERE conversation_id = ?", Long.class, conversation.id()))
             .as("받은 사진은 첨부로 남지 않는다").isZero();
@@ -253,6 +254,29 @@ class ImageSourceEndpointTest {
         assertThat(send("link:https://shop.example.com/goods/1").statusCode()).isEqualTo(200);
         assertThat(web.requested()).as("같은 링크를 다시 쓰면 다시 받는다")
             .containsExactly("shop.example.com/goods/1", "img.example.com/p.png", "shop.example.com/goods/1", "img.example.com/p.png");
+    }
+
+
+    @Test
+    @DisplayName("대표 사진을 받지 못해 다른 후보로 받으면 그 후보의 이름을 머리로 알린다")
+    void namesFallbackCandidate() throws Exception {
+        byte[] png = png(46);
+        messages.save(ChatMessage.fromUser(
+            conversation.id(), user.id(), "shop.example.com/twitter shop.example.com/product", Instant.now()));
+        String broken = "<meta property=\"og:image\" content=\"https://img.example.com/gone.png\">";
+        web.status("https://img.example.com/gone.png", 404);
+        web.image("https://img.example.com/other.png", "image/png", png);
+        web.html("https://shop.example.com/twitter", broken + "<meta name=\"twitter:image\" content=\"https://img.example.com/other.png\">");
+        web.html("https://shop.example.com/product", broken
+            + "<script type=\"application/ld+json\">{\"@type\":\"Product\",\"image\":\"https://img.example.com/other.png\"}</script>");
+
+        HttpResponse<byte[]> twitter = send("link:shop.example.com/twitter");
+        HttpResponse<byte[]> product = send("link:shop.example.com/product");
+
+        assertThat(twitter.body()).containsExactly(png);
+        assertThat(twitter.headers().firstValue("x-image-source-preview")).contains("twitter");
+        assertThat(product.body()).containsExactly(png);
+        assertThat(product.headers().firstValue("x-image-source-preview")).contains("json-ld");
     }
 
 
@@ -273,6 +297,7 @@ class ImageSourceEndpointTest {
         assertThat(again.statusCode()).as("스펙 generated-image REQ25").isEqualTo(200);
         assertThat(again.headers().firstValue("x-image-source-link")).contains(stored);
         assertThat(again.body()).containsExactly(png);
+        assertThat(again.headers().firstValue("x-image-source-preview")).as("링크가 사진 주소면 후보 이름이 없다").isEmpty();
         assertThat(web.requested()).hasSize(2);
     }
 

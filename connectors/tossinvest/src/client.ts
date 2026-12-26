@@ -16,14 +16,17 @@ import {
   TOKEN_MARGIN_MS,
   TOKEN_MIN_TTL_MS,
 } from "./constants.ts";
-import { errorClass } from "../../mcp-errors.ts";
+import { errorClass } from "../../core/runtime/mcp-errors.ts";
 import { TossinvestError } from "./errors.ts";
 import { isObject, type JsonObject } from "./values.ts";
 import {
   executeFinancial,
   type FinancialAuthorization,
 } from "./financial-transport.ts";
-import { clearProxyEnvironment, type Env } from "../../mcp-runtime.ts";
+import {
+  clearProxyEnvironment,
+  type Env,
+} from "../../core/runtime/mcp-runtime.ts";
 import {
   operationFor,
   parseApiResponse,

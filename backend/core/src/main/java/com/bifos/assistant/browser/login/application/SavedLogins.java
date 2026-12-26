@@ -182,8 +182,18 @@ public class SavedLogins implements BrowserStartupCookies {
 
     /** {@code since} 뒤에 그 사이트의 저장한 로그인으로 로그인을 마쳤는가. 값을 풀지 않고 사이트 기록의 마지막 시각만 본다. */
     public boolean usedSince(Long userId, String site, Instant since) {
-        return repository.findByUserIdAndSite(userId, LoginSites.key(site)).stream().flatMap(row -> row.readHistory().days().stream())
-            .anyMatch(day -> day.kind() == SavedLoginEvent.USED && day.lastAt().isAfter(since));
+        return repository.findByUserIdAndSite(userId, LoginSites.key(site)).stream().anyMatch(row -> usedSince(row, since));
+    }
+
+
+    /** {@code since} 뒤에 어느 사이트든 저장한 로그인으로 로그인을 마쳤는가. */
+    public boolean usedSince(Long userId, Instant since) {
+        return repository.findByUserIdOrderBySiteAsc(userId).stream().anyMatch(row -> usedSince(row, since));
+    }
+
+
+    private static boolean usedSince(BrowserSavedLogin row, Instant since) {
+        return row.readHistory().days().stream().anyMatch(day -> day.kind() == SavedLoginEvent.USED && day.lastAt().isAfter(since));
     }
 
 
