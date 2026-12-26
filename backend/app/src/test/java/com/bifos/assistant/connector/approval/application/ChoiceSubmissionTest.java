@@ -1413,7 +1413,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     /** 결제를 보낸 뒤의 내역 확인에서 그 주문을 찾는다. */
     private void foundOrder(PaymentHandoffs.Line line) {
         judgeRuns.answer(FOUND_FIRST);
-        paymentHandoffs.report(user.id(), caller.id(), flow().lookup().lookupId(), true, List.of(line));
+        paymentHandoffs.report(user.id(), caller.id(), flow().lookup().lookupId(), true, List.of(line), true, true);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
     }
 
