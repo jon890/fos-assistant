@@ -1,0 +1,52 @@
+package com.bifos.assistant.chat.reply.application;
+
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
+import com.bifos.assistant.chat.conversation.domain.PendingMessage;
+import com.bifos.assistant.chat.reply.domain.AnswerBlocks;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+/**
+ * 화면이 질문 카드의 답이라고 표시한 글이 정말 열린 카드의 답인지 보고, 카드를 띄운 실행을 찾는다
+ * (docs/features/admin/usage-daily-quota/design.md 의 "시작 종류"). 표시만 믿으면 새 요청에 표시를 붙여 하루 한도를 지날 수 있다.
+ */
+@Service
+@RequiredArgsConstructor
+public class CardAnswerOrigins {
+
+    /** 화면이 카드를 닫는 기한과 같다(open-ask-cards 스펙 REQ1). */
+    static final Duration OPEN = Duration.ofHours(24);
+
+    private final OpenAsks openAsks;
+    private final PendingMessageStore pendingMessages;
+    private final Clock clock;
+
+
+    /**
+     * 카드가 이 대화의 것이고, 기한이 지나지 않았고, 아직 답하지 않았고, 글이 그 카드의 답 꼴일 때만 그 실행이다. 대기 줄에서 기다리는 답도 답한 것으로 본다.
+     *
+     * @param askMessageId 카드가 든 답의 번호. 카드의 답이 아니면 null 이다
+     * @return 하나라도 어긋나면 비어 있다. 부르는 쪽은 그 글을 새 요청으로 다룬다
+     */
+    public Optional<Long> executionOf(Long conversationId, Long askMessageId, String text) {
+        if (conversationId == null || askMessageId == null) {
+            return Optional.empty();
+        }
+        return openAsks.unanswered(conversationId, askMessageId, clock.instant().minus(OPEN))
+            .filter(found -> {
+                List<String> waiting = pendingMessages.read(conversationId).items().stream()
+                    .filter(item -> Objects.equals(item.followed().executionId(), found.executionId()))
+                    .map(PendingMessage::content)
+                    .toList();
+                return found.asks().stream()
+                    .filter(ask -> waiting.stream().noneMatch(answer -> AnswerBlocks.answers(ask, answer).isPresent()))
+                    .anyMatch(ask -> AnswerBlocks.answers(ask, text).isPresent());
+            })
+            .map(found -> found.executionId());
+    }
+}
