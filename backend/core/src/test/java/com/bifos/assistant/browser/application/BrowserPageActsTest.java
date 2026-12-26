@@ -156,7 +156,7 @@ class BrowserPageActsTest {
         agentTabs = new BrowserAgentTabs();
         tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, agentTabs,
             keptTabs, owners, new BrowserUsage(), new BrowserLoginHold(),
-            mock(BrowserStartupCookies.class), new BrowserCurrentScreen(service), mock(UserBrowserRevival.class), service);
+            mock(BrowserStartupCookies.class), new BrowserCurrentScreen(service), mock(UserBrowserRevival.class), service, key -> Optional.of(77L));
         acts = new BrowserPageActs(tabs, cdp, service, agentTabs, stops, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs,
             workLogResults, INLINE, checkoutPages);
         service.acting = act -> {

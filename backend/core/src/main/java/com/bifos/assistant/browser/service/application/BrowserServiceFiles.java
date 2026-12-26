@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.service.application.dto.ServiceReply;
 import com.bifos.assistant.browser.service.domain.ServiceOperation;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -42,9 +43,12 @@ public class BrowserServiceFiles implements BrowserFileLink {
         JsonNode result = call(target, ServiceOperation.FILE_LATEST, LATEST_DEADLINE, body);
         JsonNode file = result.path("file");
         JsonNode remaining = result.path("remaining");
-        require(result.path("downloading").isBoolean() && remaining.isIntegralNumber() && remaining.canConvertToInt() && remaining.asInt() >= 0);
+        JsonNode others = result.path("others");
+        // 대화를 가리지 않는 앞 이미지의 답을 이 대화의 파일로 쓰지 않는다
+        require(String.valueOf(target.conversationId()).equals(result.path("conversation").asString("")));
+        require(result.path("downloading").isBoolean() && count(remaining) && count(others));
         if (file.isNull()) {
-            return new Latest(Optional.empty(), result.path("downloading").asBoolean(), remaining.asInt());
+            return new Latest(Optional.empty(), result.path("downloading").asBoolean(), remaining.asInt(), others.asInt());
         }
         String id = file.path("id").asString("");
         String name = file.path("name").asString("");
@@ -52,7 +56,12 @@ public class BrowserServiceFiles implements BrowserFileLink {
             && file.path("secondsAgo").isIntegralNumber() && file.path("secondsAgo").asLong() >= 0 && file.path("earlier").isBoolean());
         ReceivedFile received = new ReceivedFile(
             id, name, file.path("size").asLong(), file.path("secondsAgo").asLong(), file.path("earlier").asBoolean());
-        return new Latest(Optional.of(received), result.path("downloading").asBoolean(), remaining.asInt());
+        return new Latest(Optional.of(received), result.path("downloading").asBoolean(), remaining.asInt(), others.asInt());
+    }
+
+
+    private static boolean count(JsonNode value) {
+        return value.isIntegralNumber() && value.canConvertToInt() && value.asInt() >= 0;
     }
 
 
@@ -79,7 +88,10 @@ public class BrowserServiceFiles implements BrowserFileLink {
 
 
     private JsonNode call(Target target, ServiceOperation operation, Duration deadline, Map<String, Object> body) {
-        ServiceReply reply = client.call(operation, target.containerId(), target.cdp(), deadline, true, BrowserScreenLink.TOOL, JSON.writeValueAsBytes(body));
+        require(target.conversationId() != null);
+        Map<String, Object> asked = new LinkedHashMap<>(body);
+        asked.put(BrowserServiceScreens.CONVERSATION, String.valueOf(target.conversationId()));
+        ServiceReply reply = client.call(operation, target.containerId(), target.cdp(), deadline, true, BrowserScreenLink.TOOL, JSON.writeValueAsBytes(asked));
         if (reply instanceof ServiceReply.Ok ok && ok.result().isObject()) {
             return ok.result();
         }

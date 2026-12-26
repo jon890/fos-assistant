@@ -86,8 +86,12 @@ function MessageBubbleRow({
   userVersion?: VersionSlot;
   answerVersion?: VersionSlot;
   onVersionChange?(slotId: number, index: number): void;
-  /** 선택 카드 값이다(`useListAskCards`). 답할 수 있을 때만 `onAnswer` 를 주고 `answerReplyTo`(지난 카드면 이 답 번호)와 부른다 */
-  onAnswer?(text: string, replyTo: number | null): void;
+  /** 선택 카드 값이다(`useListAskCards`). 답할 수 있을 때만 `onAnswer` 를 주고 `answerReplyTo`(지난 카드면 이 답 번호), 이 답 번호와 부른다 */
+  onAnswer?(
+    text: string,
+    replyTo: number | null,
+    askMessageId: number | null,
+  ): void;
   answerReplyTo?: number | null;
   askReplies?: string[];
   askOpenUntil?: number | null;
@@ -248,7 +252,12 @@ function MessageBubbleRow({
           onAnswer={
             streaming || !onAnswer
               ? undefined
-              : (text) => onAnswer(text, answerReplyTo)
+              : (text) =>
+                  onAnswer(
+                    text,
+                    answerReplyTo,
+                    typeof turn.id === "number" ? turn.id : null,
+                  )
           }
         />
       </div>
