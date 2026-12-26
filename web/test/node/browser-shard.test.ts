@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { SHARDS } from "../../../scripts/ci/ci-required.ts";
+import { SHARDS } from "../../../scripts/ci/run/ci-required.ts";
 import { PURE_SPECS, shardFiles } from "../browser/shard-files.ts";
 
 function tempDir(t: { after: (fn: () => void) => void }) {
