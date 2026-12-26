@@ -405,7 +405,7 @@ PR1 과 PR2 는 지시문과 Hermes 도구 목록을 바꾸므로 `검사:전체
 | 같은 내용의 스킬 | [커리어 근거 문서 설계](../../connectors/career-evidence/design.md) 의 "시작 단계의 답이 추천에 반영되는 길" 에 개정 줄과 career 플러그인 스킬 | PR2 |
 | "늘 아는 것" 에서 옮기는 중인 기억을 뺀다, 실행에 들어가는 기억 글이 가린 글이다 | [기억 스펙](../memory/spec.md) 의 고침 줄 | 이 설계 PR |
 | 같은 내용의 조립 규칙 | [기억 흐름](../memory/flow.md) 의 "범위와 조립", "요약 구역", "기억 화면" | PR2 |
-| 요약 구역과 항상 층이 가린 글을 읽는다 | [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md) 의 개정 줄 | 이 설계 PR |
+| 요약 구역과 항상 층이 가린 글을 읽는다 | [ADR-20261207 / user-profile-source](../../../adr/ADR-20261207-user-profile-source.md) | 이 설계 PR |
 | 질문 관련 구역과 `memory_search` 가 가린 글을 읽는다 | [ADR-20261015 / memory-hybrid-selection](../../../../backend/docs/adr/ADR-20261015-memory-hybrid-selection.md) 의 개정 줄 | PR2 |
 | 지시문 조립 순서에 프로필 구역 | [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 "`instructions` 를 조립하는 순서" | PR1 |
 | `app_user` 세 칸, `memory.profile_hold`, 계기 `PROFILE_SEED`, 바뀐 까닭 `profile:moved` | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | PR1, PR2 |

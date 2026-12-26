@@ -77,14 +77,24 @@ public interface ConnectorConnectionRepository extends JpaRepository<ConnectorCo
 
 
     /**
+     * 다른 계정의 값을 저장했다. 앞 계정의 마지막 사용 시각을 비우고 새 계정이 시작한 개정을 적는다. 부르는 쪽이 주인 행을 잠갔다.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("update ConnectorConnection c set c.lastUsedAt = null, c.accountSince = :since where c.id = :id")
+    int startAccount(@Param("id") Long id, @Param("since") Instant since);
+
+
+    /**
      * 마지막 사용 시각만 쓴다. 앞 시각이 {@code before} 이전이거나 비어 있을 때만 바꿔 잦은 호출이 쓰기로 이어지지 않는다. 해제한 연결에는 쓰지 않는다.
+     * 지금 계정이 {@code asOf} 뒤에 시작했으면 앞 계정의 늦은 성공이라 쓰지 않는다. {@code asOf} 를 모르면 계정의 시작을 모르는 연결에만 쓴다.
      * {@code updated_at} 은 바꾸지 않는다. 바꾼 줄 수를 돌려준다. 문자열 안의 전체 이름은 Checkstyle 의 {@code fullyQualifiedName} 대상이 아니다.
      */
     @Modifying
     @Query("update ConnectorConnection c set c.lastUsedAt = :usedAt"
         + " where c.id = :id and c.status <> com.bifos.assistant.connector.connection.domain.type.ConnectionStatus.DISCONNECTED"
-        + " and (c.lastUsedAt is null or c.lastUsedAt <= :before)")
-    int recordUse(@Param("id") Long id, @Param("usedAt") Instant usedAt, @Param("before") Instant before);
+        + " and (c.lastUsedAt is null or c.lastUsedAt <= :before)"
+        + " and (c.accountSince is null or c.accountSince <= :asOf)")
+    int recordUse(@Param("id") Long id, @Param("usedAt") Instant usedAt, @Param("before") Instant before, @Param("asOf") Instant asOf);
 
 
     /** 해제할 때 연결 값과 마지막 결제 카드의 암호문, 마지막 사용 시각을 함께 비운다. */

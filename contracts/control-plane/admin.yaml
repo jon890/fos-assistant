@@ -178,61 +178,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/admin/agents/{code}/connections/{connectorId}/confirm
-  /api/v1/admin/agents/{code}/memory-collections:
-    get:
-      tags:
-      - admin
-      operationId: get_6
-      parameters:
-      - name: code
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AgentMemorySettingView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: GET /api/v1/admin/agents/{code}/memory-collections
-    put:
-      tags:
-      - admin
-      operationId: replace_1
-      parameters:
-      - name: code
-        in: path
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ReplaceAgentMemoryRequest'
-        required: true
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AgentMemorySettingView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: PUT /api/v1/admin/agents/{code}/memory-collections
   /api/v1/admin/agents/{code}/skills:
     get:
       tags:
@@ -3333,77 +3278,6 @@ components:
       properties:
         enabled:
           type: boolean
-    AgentMemoryGrantBody:
-      type: object
-      properties:
-        collection:
-          type: string
-          maxLength: 64
-          minLength: 0
-      required:
-      - collection
-    ReplaceAgentMemoryRequest:
-      type: object
-      properties:
-        collections:
-          type: array
-          items:
-            $ref: '#/components/schemas/AgentMemoryGrantBody'
-          maxItems: 64
-          minItems: 0
-      required:
-      - collections
-    AgentMemoryChangeView:
-      type: object
-      required: [collection, changeType, changedByName, changedAt]
-      properties:
-        collection:
-          type: string
-        changeType:
-          type: string
-          enum: [GRANTED, REVOKED]
-        changedByName:
-          type: string
-          nullable: true
-        changedAt:
-          type: string
-          format: date-time
-    AgentMemoryCollectionView:
-      type: object
-      required: [key, displayName, listed, granted, fixed, entryCount]
-      properties:
-        key:
-          type: string
-        displayName:
-          type: string
-        listed:
-          type: boolean
-        granted:
-          type: boolean
-        fixed:
-          type: boolean
-          description: 참이면 관리자가 떼지 못하는 영역이다. 개인 지식 영역과 기본 비서가 받는 신원 밖 영역이다. 저장은 이 영역을 무시한다
-        entryCount:
-          type: integer
-          format: int64
-    AgentMemorySettingView:
-      type: object
-      required: [countedFor, ownerName, collections, changes]
-      properties:
-        countedFor:
-          type: string
-          enum: [OWNER, GROUP]
-        ownerName:
-          type: string
-          nullable: true
-        collections:
-          type: array
-          items:
-            $ref: '#/components/schemas/AgentMemoryCollectionView'
-        changes:
-          type: array
-          items:
-            $ref: '#/components/schemas/AgentMemoryChangeView'
     DefaultChangeRequest:
       type: object
       properties:
@@ -5058,10 +4932,6 @@ components:
         nextCursor:
           type: string
           nullable: true
-    EvalCause:
-      type: string
-      description: 통과하지 못한 까닭의 나눔이다. ANSWER 는 비서의 답, ENVIRONMENT 는 정한 조건으로 답을 재지 못한 평가 환경, TIMED_OUT 은 시간 초과, UNKNOWN 은 코드만으로 모르는 것이다
-      enum: [ANSWER, ENVIRONMENT, TIMED_OUT, UNKNOWN]
     EvalItemStatus:
       type: string
       enum: [RUNNING, PASSED, FAILED, TIMED_OUT, SKIPPED]
@@ -5153,7 +5023,7 @@ components:
       - costUnknown
       properties:
         cause:
-          $ref: '#/components/schemas/EvalCause'
+          $ref: common.yaml#/components/schemas/EvalCause
         reasonCode:
           type: string
           nullable: true
@@ -5230,7 +5100,7 @@ components:
           type: integer
           nullable: true
           format: int32
-          description: 멈춘 차례의 번호. 아직 저장하지 않아 늘 null 이다
+          description: 마지막 결과가 멈춘 차례의 번호. 1 부터다. 차례를 적기 전의 기록이거나 차례를 시작하지 못했으면 null 이다
         lastStartedAt:
           type: string
           format: date-time
@@ -5398,7 +5268,7 @@ components:
           type: integer
           nullable: true
           format: int32
-          description: 지금 차례의 번호. 아직 저장하지 않아 늘 null 이다
+          description: 지금 차례의 번호. 1 부터다. 첫 차례를 시작하기 전이면 null 이다
     EvalOverview:
       type: object
       description: 고른 기간의 평가를 모아 센 값이다
@@ -5554,7 +5424,7 @@ components:
         cause:
           description: 통과했거나 건너뛰었으면 null 이다
           oneOf:
-          - $ref: '#/components/schemas/EvalCause'
+          - $ref: common.yaml#/components/schemas/EvalCause
           - type: string
             nullable: true
             enum: [null]
@@ -5572,7 +5442,7 @@ components:
           type: integer
           nullable: true
           format: int32
-          description: 멈춘 차례의 번호. 아직 저장하지 않아 늘 null 이다
+          description: 멈춘 차례의 번호. 1 부터다. 멈춘 차례가 없거나 차례를 적기 전의 기록이면 null 이다
         tier:
           type: string
           nullable: true

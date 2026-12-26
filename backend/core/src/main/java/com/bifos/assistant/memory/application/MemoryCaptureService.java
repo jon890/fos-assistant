@@ -67,6 +67,7 @@ public class MemoryCaptureService {
     private final MemoryCaptureRepository captures;
     private final MemoryCaptureLimit limit;
     private final MemoryMerges merges;
+    private final MemoryOrganizeProposals organizeProposals;
     private final MemoryForgetting forgetting;
     private final MemorySaveTargets targets;
     private final DecisionFeedbackRecorder feedback;
@@ -135,7 +136,7 @@ public class MemoryCaptureService {
             if (fit != MemorySaveFit.WRITABLE) {
                 return refused(fit, same.get(), request, MemoryRememberOutcome.NOT_ALLOWED);
             }
-            merges.eraseProposals(proposals, ORGANIZE_PROPOSAL);
+            organizeProposals.eraseProposals(proposals, ORGANIZE_PROPOSAL);
             addKinds(same.get(), request.kinds());
             return new MemoryRememberResult(MemoryRememberOutcome.ALREADY_KNOWN, same.get().id(), List.of(), notReplaced(request.replaces(), List.of()),
                 same.get().kinds());
@@ -146,7 +147,7 @@ public class MemoryCaptureService {
             Long accepted = proposal.get().id();
             MemoryRememberResult result = acceptProposal(user, proposal.get(), request);
             // 하루 정리가 같은 글의 제안을 받아들였으면 그 줄은 남기고 나머지 제안만 지운다
-            merges.eraseProposals(proposals.stream().filter(id -> !id.equals(accepted)).toList(), ORGANIZE_PROPOSAL);
+            organizeProposals.eraseProposals(proposals.stream().filter(id -> !id.equals(accepted)).toList(), ORGANIZE_PROPOSAL);
             return result;
         }
         settle(user, unsettled);
@@ -159,7 +160,7 @@ public class MemoryCaptureService {
         // 합친 옛 기억은 지우기 대기가 되고 새 기억이 그 출처 표시를 이어받는다(스펙 DECISION27, DECISION35). 하루 정리가 옮긴 제안은 대기 없이 지운다
         List<Long> replaced = new ArrayList<>(merges.merge(user, access, saved,
             request.replaces().stream().filter(id -> !proposals.contains(id)).toList(), List.of()));
-        merges.eraseProposals(proposals, ORGANIZE_PROPOSAL);
+        organizeProposals.eraseProposals(proposals, ORGANIZE_PROPOSAL);
         MemoryStatus previous = replaced.isEmpty() && !proposals.isEmpty() ? MemoryStatus.PROPOSED : null;
         replaced.addAll(proposals);
         record(saved.id(), user, request, MemoryCaptureKind.CREATED, saved.revision(), previous, replaced);
@@ -424,7 +425,7 @@ public class MemoryCaptureService {
     }
 
 
-    /** 고칠 항목은 요청자가 쓰는 중인 개인 MEMORY 항목이고 이 에이전트가 받는 collection 에 있다. 고친 항목에 이번 호출의 출처 표시를 더한다. */
+    /** 고칠 항목은 요청자가 쓰는 중인 개인 MEMORY 항목이고 이 실행이 받는 collection 에 있다. 고친 항목에 이번 호출의 출처 표시를 더한다. */
     private MemoryRememberResult update(
         CurrentUser user, MemoryAccess access, MemoryRememberRequest request, List<Long> proposals, boolean organizing) {
         Optional<Memory> found = memories.findByIdForUpdate(request.memoryId());
@@ -469,7 +470,7 @@ public class MemoryCaptureService {
         // 마이그레이션이 겹쳐 건너뛴 줄은 고칠 때 key 를 받는다
         MemoryTopicKeys.ensure(memories, memory);
         // 하루 정리가 고치기 제안을 옮긴 쓰기면 그 제안을 지우고 기록에 제안을 옮겼다고 적는다. 하루 상한에 세지 않는다
-        merges.eraseProposals(proposals, ORGANIZE_PROPOSAL);
+        organizeProposals.eraseProposals(proposals, ORGANIZE_PROPOSAL);
         record(memory.id(), user, request, MemoryCaptureKind.UPDATED, base, proposals.isEmpty() ? null : MemoryStatus.PROPOSED, proposals);
         if (request.kinds() != null) {
             targets.replaceKinds(memory, request.kinds());

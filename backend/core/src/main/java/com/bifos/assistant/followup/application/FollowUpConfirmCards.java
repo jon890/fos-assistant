@@ -146,7 +146,7 @@ public class FollowUpConfirmCards {
 
 
     /**
-     * 카드에서 「끝내지 않기」 를 누른다. 할 일은 바꾸지 않는다. 할 일 줄을 잠가 같은 할 일의 끝냄과 차례로 돈다. 두 번 눌러도 한 줄이다.
+     * 카드에서 「아직이에요」 를 누른다. 할 일은 바꾸지 않는다. 할 일 줄을 잠가 같은 할 일의 끝냄과 차례로 돈다. 두 번 눌러도 한 줄이다.
      *
      * @throws ApiException 요청자의 그 카드나 할 일이 없으면 {@code FOLLOW_UP_NOT_FOUND}, 할 일이 챙기는 상태가 아니면
      * {@code FOLLOW_UP_STATE_CONFLICT}

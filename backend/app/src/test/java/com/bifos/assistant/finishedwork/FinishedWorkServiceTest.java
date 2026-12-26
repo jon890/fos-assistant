@@ -11,9 +11,13 @@ import com.bifos.assistant.shared.contract.common.MessageFileType;
 import com.bifos.assistant.chat.conversation.application.AnswerTexts;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.finishedwork.application.FinishedWorkService;
+import com.bifos.assistant.memory.userprofile.application.UserProfileService;
+import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.shared.contract.chat.FinishedItem;
 import com.bifos.assistant.shared.contract.chat.FinishedKindView;
 import com.bifos.assistant.shared.contract.chat.FinishedLine;
@@ -80,6 +84,9 @@ class FinishedWorkServiceTest {
     @Autowired
     AnswerTexts answers;
 
+    @Autowired
+    UserProfileService profiles;
+
     private FinishedWorkFixture fixture;
     private CurrentUser owner;
     private Agent agent;
@@ -134,14 +141,14 @@ class FinishedWorkServiceTest {
         UUID unknownAction = fixture.action(answer, "calendar", "add_event", "WRITE", "UNKNOWN", t.plusSeconds(310), t.plusSeconds(320));
         // 결과 모름은 주인이 확인해야 완료한 일에 든다(work-tree 설계 「대기와 완료의 경계」)
         fixture.acknowledge(unknownAction, t.plusSeconds(320));
-        UUID wrote = fixture.workLog(answer, room.publicId(), "SEND", "hook:a", "Gmail 에서 메일 보내기를 했다", "DONE", t.plusSeconds(400));
-        UUID wroteFailed = fixture.workLog(answer, room.publicId(), "WRITE", "hook:b", "Notion 에 쓰기를 했다", "FAILED", t.plusSeconds(410));
-        UUID wroteUnknown = fixture.workLog(answer, room.publicId(), "BROWSER", "hook:c", "화면을 눌렀다", "UNKNOWN", t.plusSeconds(420));
+        UUID wrote = fixture.workLog(answer, room.publicId(), "SEND", "hook:a", "Gmail에서 메일 보내기를 했다", "DONE", t.plusSeconds(400));
+        fixture.workLog(answer, room.publicId(), "WRITE", "hook:b", "Notion 에 쓰기를 했다", "FAILED", t.plusSeconds(410));
+        fixture.workLog(answer, room.publicId(), "BROWSER", "hook:c", "화면을 눌렀다", "UNKNOWN", t.plusSeconds(420));
 
         Map<String, FinishedItem> items = byKey(service.list(owner, null));
 
         assertThat(service.list(owner, null).items()).extracting(FinishedItem::key).containsExactly(
-            "log:" + wroteUnknown, "log:" + wroteFailed, "log:" + wrote, "approval:" + unknownAction, "approval:" + failedAction,
+            "logs:" + wrote, "approval:" + unknownAction, "approval:" + failedAction,
             "approval:" + sent, "follow-up:" + dropped, "follow-up:" + kept, "task:" + stopped.id(), "task:" + failed.id(),
             "task:" + done.id());
         assertState(items.get("task:" + done.id()), FinishedKindView.TASK, FinishedStateView.DONE);
@@ -166,11 +173,85 @@ class FinishedWorkServiceTest {
         assertThat(items.get("approval:" + unknownAction).detail().acknowledgeNotice()).isEqualTo("ACTION");
         assertThat(items.get("approval:" + sent).detail().acknowledgeNotice()).isNull();
         assertThat(items.get("approval:" + sent).chat().executionId()).isEqualTo(answer.id());
-        assertState(items.get("log:" + wrote), FinishedKindView.AGENT, FinishedStateView.DONE);
-        assertThat(items.get("log:" + wrote).title()).isEqualTo("Gmail 에서 메일 보내기를 했다");
-        assertThat(items.get("log:" + wrote).detail().target()).isEqualTo("Gmail");
-        assertState(items.get("log:" + wroteFailed), FinishedKindView.AGENT, FinishedStateView.FAILED);
-        assertState(items.get("log:" + wroteUnknown), FinishedKindView.AGENT, FinishedStateView.UNKNOWN);
+        // 한 답에서 한 쓰기 셋은 한 줄이고, 실패가 섞이면 줄도 실패다(todo-screen 스펙 DECISION25).
+        FinishedItem writes = items.get("logs:" + wrote);
+        assertState(writes, FinishedKindView.AGENT, FinishedStateView.FAILED);
+        assertThat(writes.title()).isEqualTo("운동화 세 켤레를 찾았어요.");
+        assertThat(writes.finishedAt()).isEqualTo(t.plusSeconds(420));
+        assertThat(writes.detail().target()).isNull();
+        assertThat(writes.detail().ask()).isNull();
+        assertThat(writes.chat().executionId()).isEqualTo(answer.id());
+        assertThat(writes.detail().lines()).extracting(FinishedLine::title, FinishedLine::target, FinishedLine::state).containsExactly(
+            tuple("메일 보내기", "Gmail", FinishedStateView.DONE),
+            tuple("Notion 에 쓰기", "Gmail", FinishedStateView.FAILED),
+            tuple("화면을 눌렀다", "Gmail", FinishedStateView.UNKNOWN));
+    }
+
+
+    @Test
+    @DisplayName("비서가 한 일의 제목은 부른 이름과 대답 말을 뗀 답의 첫 문장이고, 펼치면 그 답을 시작한 사람의 부탁과 쓰기 줄이 있다")
+    void writeTitleAndAsk() {
+        profiles.resetForEvaluation(owner.id(), List.of(), List.of(), Map.of(UserProfileField.NAME, "지수"));
+        Instant t = FROM.plusSeconds(86400);
+        AgentExecution answer = fixture.root(owner, agent, room, t, t.plusSeconds(50), ExecutionStatus.SUCCEEDED);
+        ask(answer, fixture.said(room, owner, "허니플로는 케이크 전문점이야.\n분류 좀 해줘", t));
+        fixture.answer(room, answer, "응, 지수야! 허니플로 36,000원을 카페 & 간식으로 바꿨어. 더 바꿀 게 있어?", t.plusSeconds(49));
+        UUID write = fixture.workLog(answer, room.publicId(), "WRITE", "hook:t1", "Gmail에서 지출 기록 수정을 했다", "DONE", t.plusSeconds(30));
+
+        assertThat(service.list(owner, null).items()).singleElement().satisfies(item -> {
+            assertThat(item.key()).isEqualTo("log:" + write);
+            assertThat(item.title()).isEqualTo("허니플로 36,000원을 카페 & 간식으로 바꿨어.");
+            assertThat(item.detail().ask()).isEqualTo("허니플로는 케이크 전문점이야. 분류 좀 해줘");
+            assertThat(item.detail().lines()).extracting(FinishedLine::title, FinishedLine::target)
+                .containsExactly(tuple("지출 기록 수정", "Gmail"));
+        });
+    }
+
+
+    @Test
+    @DisplayName("답이 없거나 실패했거나 풀 수 없으면 쓰기는 묶지 않고 작업 기록 요약이 제목이다. 단추가 넣은 글은 부탁한 말로 보이지 않는다")
+    void writeWithoutSentence() {
+        Instant t = FROM.plusSeconds(86400);
+        AgentExecution failed = fixture.root(owner, agent, room, t, t.plusSeconds(50), ExecutionStatus.SUCCEEDED);
+        fixture.failWith(failed, "HERMES_TIMEOUT");
+        ask(failed, fixture.said(room, owner, "메일 두 통 보내줘", t));
+        fixture.answer(room, failed, "보내다가 멈췄어요.", t.plusSeconds(49));
+        fixture.workLog(failed, room.publicId(), "SEND", "hook:f1", "첫 메일을 보냈다", "DONE", t.plusSeconds(10));
+        fixture.workLog(failed, room.publicId(), "SEND", "hook:f2", "둘째 메일을 보냈다", "UNKNOWN", t.plusSeconds(20));
+        AgentExecution broken = fixture.root(owner, agent, room, t.plusSeconds(100), t.plusSeconds(150), ExecutionStatus.SUCCEEDED);
+        ChatMessage brokenAsk = fixture.said(room, owner, "못 읽는 부탁", t.plusSeconds(100));
+        ask(broken, brokenAsk);
+        ChatMessage brokenAnswer = fixture.answer(room, broken, "못 읽는 답", t.plusSeconds(149));
+        jdbc.update("UPDATE chat_message SET content = ? WHERE id IN (?, ?)", "v1.깨진.암호문", brokenAsk.id(), brokenAnswer.id());
+        fixture.workLog(broken, room.publicId(), "SEND", "hook:b1", "셋째 메일을 보냈다", "DONE", t.plusSeconds(120));
+        AgentExecution pressed = fixture.root(owner, agent, room, t.plusSeconds(200), t.plusSeconds(250), ExecutionStatus.SUCCEEDED);
+        ChatMessage button = fixture.said(room, owner, "이어서 해 줘", t.plusSeconds(200));
+        jdbc.update("UPDATE chat_message SET sent_parts = ? WHERE id = ?",
+            SentParts.of(TextSource.BUTTON, "이어서 해 줘", t.plusSeconds(200)).encode(), button.id());
+        ask(pressed, button);
+        fixture.workLog(pressed, room.publicId(), "SEND", "hook:p1", "넷째 메일을 보냈다", "DONE", t.plusSeconds(220));
+
+        assertThat(service.list(owner, null).items()).extracting(FinishedItem::title, FinishedItem::state, item -> item.detail().ask())
+            .containsExactly(
+                tuple("넷째 메일을 보냈다", FinishedStateView.DONE, null),
+                tuple("셋째 메일을 보냈다", FinishedStateView.DONE, null),
+                tuple("둘째 메일을 보냈다", FinishedStateView.UNKNOWN, "메일 두 통 보내줘"),
+                tuple("첫 메일을 보냈다", FinishedStateView.DONE, "메일 두 통 보내줘"));
+    }
+
+
+    @Test
+    @DisplayName("자정을 넘긴 한 답의 쓰기는 날짜마다 한 줄이다")
+    void writesSplitByDay() {
+        Instant midnight = FROM.plusSeconds(2 * 86400);
+        AgentExecution answer = fixture.root(owner, agent, room, midnight.minusSeconds(60), midnight.plusSeconds(60),
+            ExecutionStatus.SUCCEEDED);
+        fixture.answer(room, answer, "정리했어요.", midnight.plusSeconds(59));
+        UUID early = fixture.workLog(answer, room.publicId(), "WRITE", "hook:n1", "썼다", "DONE", midnight.minusSeconds(1));
+        UUID late = fixture.workLog(answer, room.publicId(), "WRITE", "hook:n2", "썼다", "DONE", midnight);
+
+        assertThat(service.list(owner, null).items()).extracting(FinishedItem::key, FinishedItem::title)
+            .containsExactly(tuple("log:" + late, "정리했어요."), tuple("log:" + early, "정리했어요."));
     }
 
 
@@ -206,7 +287,7 @@ class FinishedWorkServiceTest {
         Instant t = FROM.plusSeconds(3 * 86400);
         AgentExecution answer = fixture.root(owner, agent, room, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
         UUID first = fixture.action(answer, "gmail", "send_mail", "WRITE", "SUCCEEDED", t.plusSeconds(10), t.plusSeconds(20));
-        fixture.workLog(answer, room.publicId(), "SEND", "connector-card:" + first, "Gmail 에서 메일 보내기를 했다", "DONE",
+        fixture.workLog(answer, room.publicId(), "SEND", "connector-card:" + first, "Gmail에서 메일 보내기를 했다", "DONE",
             t.plusSeconds(20));
         UUID second = fixture.action(answer, "gmail", "send_mail", "WRITE", "FAILED", t.plusSeconds(25), t.plusSeconds(30));
         UUID other = fixture.action(answer, "gmail", "archive_mail", "WRITE", "SUCCEEDED", t.plusSeconds(35), t.plusSeconds(40));
@@ -229,7 +310,7 @@ class FinishedWorkServiceTest {
         Instant t = FROM.plusSeconds(4 * 86400);
         AgentExecution answer = fixture.root(owner, agent, room, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
         AgentExecution finished = fixture.delegation(answer, agent, t.plusSeconds(1), t.plusSeconds(100), ExecutionStatus.SUCCEEDED);
-        fixture.workLog(finished, room.publicId(), "SEND", "hook:in1", "Gmail 에서 메일 보내기를 했다", "DONE", t.plusSeconds(50));
+        fixture.workLog(finished, room.publicId(), "SEND", "hook:in1", "Gmail에서 메일 보내기를 했다", "DONE", t.plusSeconds(50));
         fixture.action(finished, "notion", "write_page", "WRITE", "SUCCEEDED", t.plusSeconds(60), t.plusSeconds(70));
         AgentExecution running = fixture.delegation(answer, agent, t.plusSeconds(2), null, ExecutionStatus.RUNNING);
         fixture.workLog(running, room.publicId(), "WRITE", "hook:in2", "진행 중에 썼다", "DONE", t.plusSeconds(60));
@@ -252,7 +333,7 @@ class FinishedWorkServiceTest {
         AgentExecution answer = fixture.root(owner, agent, room, before, before.plusSeconds(5), ExecutionStatus.SUCCEEDED);
         AgentExecution delegated = fixture.delegation(answer, agent, before.plusSeconds(1), FROM.plusSeconds(3600),
             ExecutionStatus.SUCCEEDED);
-        fixture.workLog(delegated, room.publicId(), "SEND", "hook:early", "Gmail 에서 메일 보내기를 했다", "DONE", before.plusSeconds(60));
+        fixture.workLog(delegated, room.publicId(), "SEND", "hook:early", "Gmail에서 메일 보내기를 했다", "DONE", before.plusSeconds(60));
         fixture.action(delegated, "notion", "write_page", "WRITE", "SUCCEEDED", before.plusSeconds(100), before.plusSeconds(120));
         fixture.workLog(answer, room.publicId(), "SEND", "hook:old", "범위 앞에 보냈다", "DONE", before.plusSeconds(4));
 
@@ -271,7 +352,7 @@ class FinishedWorkServiceTest {
         AgentExecution answer = fixture.root(owner, agent, room, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
         AgentExecution delegated = fixture.delegation(answer, agent, t.plusSeconds(1), t.plusSeconds(100), ExecutionStatus.SUCCEEDED);
         AgentExecution resultTurn = fixture.root(owner, agent, room, t.plusSeconds(110), t.plusSeconds(130), ExecutionStatus.SUCCEEDED);
-        UUID write = fixture.workLog(resultTurn, room.publicId(), "SEND", "hook:r1", "Gmail 에서 메일 보내기를 했다", "DONE",
+        UUID write = fixture.workLog(resultTurn, room.publicId(), "SEND", "hook:r1", "Gmail에서 메일 보내기를 했다", "DONE",
             t.plusSeconds(120));
 
         assertThat(service.list(owner, null).items()).extracting(FinishedItem::key)
@@ -287,6 +368,8 @@ class FinishedWorkServiceTest {
         AgentExecution old = fixture.root(owner, agent, archived, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
         UUID followUp = fixture.followUp(owner, archived, old, "지운 대화의 할 일", "DONE", t.plusSeconds(10));
         UUID write = fixture.workLog(old, archived.publicId(), "SEND", "hook:d1", "보냈다", "DONE", t.plusSeconds(20));
+        ask(old, fixture.said(archived, owner, "지운 대화의 부탁", t));
+        fixture.answer(archived, old, "지운 대화의 답이에요.", t.plusSeconds(4));
         fixture.delete(archived, t.plusSeconds(30));
         CurrentUser stranger = fixture.user();
         Agent strangerAgent = fixture.agent(stranger, "남의 비서");
@@ -301,6 +384,9 @@ class FinishedWorkServiceTest {
 
         assertThat(view.items()).extracting(FinishedItem::key).containsExactly("log:" + write, "follow-up:" + followUp);
         assertThat(view.items()).allSatisfy(item -> assertThat(item.chat()).isNull());
+        // 지운 대화의 답과 부탁은 읽지 않는다(todo-screen 스펙 DECISION25).
+        assertThat(view.items().getFirst().title()).isEqualTo("보냈다");
+        assertThat(view.items().getFirst().detail().ask()).isNull();
     }
 
 
@@ -483,6 +569,12 @@ class FinishedWorkServiceTest {
         fixture.answer(room, later, "그 뒤 답", t.plusSeconds(39));
 
         assertThat(answers.firstAnswerIdsAfter(room.id(), List.of(notice.id()))).containsExactly(Map.entry(notice.id(), first.id()));
+    }
+
+
+    /** 그 실행이 답한 질문을 적는다. */
+    private void ask(AgentExecution execution, ChatMessage question) {
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), execution.id());
     }
 
 
