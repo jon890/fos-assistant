@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.bankaccount.presentation;
 
-import com.bifos.assistant.browser.bankaccount.application.BankAccounts;
+import com.bifos.assistant.browser.bankaccount.application.service.BankAccounts;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountInput;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountView;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountsView;

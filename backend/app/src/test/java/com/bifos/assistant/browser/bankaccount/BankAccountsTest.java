@@ -22,8 +22,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import com.bifos.assistant.browser.bankaccount.application.BankAccountWorkLogs;
-import com.bifos.assistant.browser.bankaccount.application.BankAccounts;
+import com.bifos.assistant.browser.bankaccount.application.support.BankAccountWorkLogs;
+import com.bifos.assistant.browser.bankaccount.application.service.BankAccounts;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountInput;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountView;
 import com.bifos.assistant.browser.bankaccount.presentation.BankAccountController;

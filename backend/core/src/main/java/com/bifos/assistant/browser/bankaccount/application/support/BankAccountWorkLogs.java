@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.bankaccount.application;
+package com.bifos.assistant.browser.bankaccount.application.support;
 
 import com.bifos.assistant.browser.login.application.port.LoginWorkLogContexts;
 import com.bifos.assistant.shared.error.FailureCause;
