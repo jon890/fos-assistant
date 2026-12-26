@@ -90,7 +90,7 @@ PR2 전의 코드는 한 실행이 영역 하나라는 가정을 여러 곳에 �
 | --- | --- | --- |
 | `OrganizeScope` | `collection` 하나 | `collections`(그 실행이 받는 영역 집합). 신원까지 그 사용자의 모든 개인 영역이다. 실행의 `MemoryAccess.collections()` 도 같은 집합이다 |
 | 새 문서의 영역(`MemoryCaptureService.remember`, `KnowledgeDocuments`) | 서버가 `organize.collection()` 으로 정한다 | 모델이 준 `collection` 을 쓴다. 집합 밖이면 `COLLECTION_NOT_ALLOWED`, 비어 있으면 같은 거절로 "받는 영역 가운데 골라 다시 부른다" 를 돌려준다. 정리의 새 문서는 늘 합치기라 비운 것을 기본 영역으로 채우면 옛 영역에서 말없이 옮겨지기 때문이다. 보통 실행에서 비우면 기본 영역인 것은 그대로다 |
-| 출처 판정(`MemoryMerges.lockedSourcesAmong`, `MemoryCaptureLimit.organizeGate`) | `replaces` 가운데 그 collection 의 남은 제안과 옛 문서 | 집합 안 어느 영역의 남은 제안과 옛 문서든 출처다. 집합 밖 번호는 지금처럼 출처가 아니다 |
+| 출처 판정(`MemoryOrganizeProposals.lockedSourcesAmong`, `MemoryCaptureLimit.organizeGate`) | `replaces` 가운데 그 collection 의 남은 제안과 옛 문서 | 집합 안 어느 영역의 남은 제안과 옛 문서든 출처다. 집합 밖 번호는 지금처럼 출처가 아니다 |
 | 하루 상한 | 사용자 하루 10개 | 그대로다. 셈은 이미 사용자 단위다 |
 | 러너의 고르기(`MemoryOrganizeRunner.needed`) | 사용자의 collection 목록에서 열 것 하나 | 사용자마다 한 실행이다. 집합의 영역 가운데 하나라도 지금 조건(남은 제안, 쓰는 중 주제 문서, 마지막 성공 뒤 바뀜)에 맞으면 연다 |
 | 하루 셈(`openToday`) | 영역이 같은 그날 줄 | 그 사용자의 그날 하루 정리 줄로 센다. 성공 하나면 그날 닫고 실패 세 번이면 그날 닫는다 |
