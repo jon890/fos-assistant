@@ -799,10 +799,11 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
+    /** 수락하면 앞 실행의 화면 묶음을 비워, 이어 가는 실행이 주문서를 처음 읽을 때 다시 묶게 한다. 거절하면 묶음을 그대로 둔다. */
     public LastChoice confirm(boolean accept, Instant now) {
         require(change != null && change.pending() && now.isBefore(expiresAt));
         return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, accept ? change.after() : price, intent,
-            new Change(change.before(), change.after(), false, !accept), accept ? now : null, tab, reopening, consents, null, accept, chosenAt);
+            new Change(change.before(), change.after(), false, !accept), accept ? now : null, accept ? null : tab, reopening, consents, null, accept, chosenAt);
     }
 
 

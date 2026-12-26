@@ -587,6 +587,79 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    /** 확인 카드가 뜨면 실행이 끝나, 답을 받은 새 실행은 화면을 맡은 때를 새로 받는다. */
+    private void nextScreenTurn() {
+        clock.advance(Duration.ofMinutes(1));
+        now = clock.instant();
+    }
+
+
+    @Test
+    @DisplayName("첫 제출에서 오른 금액을 수락한 뒤 화면을 새로 맡아도 수락한 금액으로 한 번만 제출한다")
+    void acceptedPriceBindsNextScreen() {
+        choose(0);
+        assertThat(click(order("컵", 0, 18901, true), true)).isFalse();
+        nextScreenTurn();
+        assertThat(click(order("컵", 0, 18901, true), true)).as("수락하기 전").isFalse();
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+
+        long accepted = onlyCard().lastChoice().revision();
+        var wrongQuantity = new Order(id, accepted, "컵", "가게", List.of(), List.of(), 2, 0, CARD, "집", 18901, 18901, true);
+        assertThat(click(wrongQuantity, true)).as("수량이 다른 주문서").isFalse();
+        assertThat(clicks).hasValue(0);
+        assertThat(click(order("컵", 0, 18901, true), true)).isTrue();
+
+        nextScreenTurn();
+        assertThat(click(order("컵", 0, 18901, true), true)).as("제출한 뒤 다시 맡은 화면").isFalse();
+        assertThat(flow().choice().current().orderTotalKrw()).isEqualTo(18901);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("오른 금액을 수락하고 새로 맡은 화면에서 더 오르면 제출하지 않고 다시 묻는다")
+    void acceptedPriceStaysBaselineOnNextScreen() {
+        choose(0);
+        assertThat(click(order("컵", 0, 18901, true), true)).isFalse();
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+        nextScreenTurn();
+        assertThat(click(order("컵", 0, 18902, true), true)).isFalse();
+        assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.PRICE);
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("오른 금액을 거절하면 화면을 새로 맡아도 제출하지 않는다")
+    void declinedPriceDoesNotBindNextScreen() {
+        choose(0);
+        assertThat(click(order("컵", 0, 18901, true), true)).isFalse();
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), false);
+        nextScreenTurn();
+        assertThat(click(order("컵", 0, 18901, true), true)).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("인증 만료 뒤 다시 준비하다 오른 금액을 수락하고 화면을 새로 맡아도 한 번만 다시 제출한다")
+    void acceptedRetryPriceBindsNextScreen() {
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        empty(expired());
+        nextScreenTurn();
+        assertThat(click(order("컵", 0, 18901, true), true)).isFalse();
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+
+        nextScreenTurn();
+        assertThat(click(order("컵", 0, 18901, true), true)).isTrue();
+        nextScreenTurn();
+        assertThat(click(order("컵", 0, 18901, true), true)).as("다시 제출한 뒤 다시 맡은 화면").isFalse();
+        assertThat(flow().choice().attempts()).extracting(a -> a.orderTotalKrw()).containsExactly(18900L, 18901L);
+        assertThat(clicks).hasValue(2);
+    }
+
+
     @Test
     @DisplayName("클릭 직전 화면이 바뀌면 누르지 않은 시도를 남기고 새 개정에서만 한 번 제출한다")
     void changedBeforeFirstSend() {
