@@ -54,6 +54,7 @@ async function conversationWithLaterTurns(page: Page) {
   return {
     conversationId,
     delegatedBy: answers[0].executionId as number,
+    lastAnsweredBy: answers[2].executionId as number,
     lastMessageId: messages.at(-1)?.id as number,
     lastQuestion: `일정 알려 줘 ${stamp}`,
   };
@@ -125,11 +126,16 @@ async function rereadTasks(page: Page) {
   );
 }
 
-test("사람 차례가 된 일 카드는 그때의 마지막 메시지 아래로 옮겨 오고 원래 자리에 한 줄이 남으며, 새로 고쳐도 사람 차례가 끝나도 그 자리에 있다 @both", async ({
+test("사람 차례가 된 일 카드는 그때의 마지막 메시지 아래로 옮겨 오고 원래 자리에 한 줄이 남으며, 새로 고쳐도 사람 차례가 끝나도 그 자리에 있고, 이미 맨 아래면 옮기지 않는다 @both", async ({
   page,
 }) => {
-  const { conversationId, delegatedBy, lastMessageId, lastQuestion } =
-    await conversationWithLaterTurns(page);
+  const {
+    conversationId,
+    delegatedBy,
+    lastAnsweredBy,
+    lastMessageId,
+    lastQuestion,
+  } = await conversationWithLaterTurns(page);
   const movedAt = new Date().toISOString();
   let cards: unknown[] = [workCard(delegatedBy, "RUNNING")];
   await routeTasks(page, conversationId, () => cards);
@@ -196,6 +202,22 @@ test("사람 차례가 된 일 카드는 그때의 마지막 메시지 아래로
   await expect(card.getByTestId("task-card-state")).toHaveText("진행 중");
   await expect(movedLine).toHaveCount(1);
   await placedBelow();
+
+  // 사람 차례가 된 때의 마지막 메시지가 맡긴 답이면 이미 맨 아래라 옮기지 않는다. 카드는 그 답 아래에 한 장뿐이다.
+  cards = [
+    workCard(lastAnsweredBy, "NEEDS_ACTION", {
+      movedAt,
+      movedAfterMessageId: lastMessageId,
+    }),
+  ];
+  await rereadTasks(page);
+  await expect(movedLine).toHaveCount(0);
+  await expect(card).toHaveCount(1);
+  await expect(card.getByTestId("task-card-state")).toHaveText("확인 필요");
+  await expect(page.locator("[data-moved-card]")).toHaveCount(0);
+  expect((await card.boundingBox())!.y).toBeGreaterThan(
+    (await question.boundingBox())!.y,
+  );
 });
 
 test("진행 중인 일 카드는 맡은 에이전트의 최근 동작 세 줄을 보이고, 새 동작이 오면 바꾸며, 끝나면 세 줄을 접는다", async ({

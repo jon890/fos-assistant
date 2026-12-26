@@ -44,6 +44,8 @@ async function ask(
 test("내역 답은 앞 5건과 합계부터 보이고 긴 내역은 접히며 카드마다 따로 펼쳐진다 @both", async ({
   page,
 }, testInfo) => {
+  if (testInfo.project.name === "mobile")
+    await page.setViewportSize({ width: 360, height: 780 });
   await test.step("내역 카드는 앞 5건과 전체 합계부터 보여 주고 옆 카드와 따로 펼쳐진다", async () => {
     const cards = await ask(page, RESULT_FOCUS_PROBE);
     const list = cards.filter({
@@ -89,6 +91,8 @@ test("내역 답은 앞 5건과 합계부터 보이고 긴 내역은 접히며 �
     const card = await ask(page, RESULT_FOLDED_PROBE, { next: true });
 
     const toggle = card.getByTestId("result-toggle");
+    // 접힌 동안에도 결론 금액은 보인다.
+    await expect(card.getByTestId("result-total")).toBeVisible();
     await expect(card.getByTestId("result-item").first()).toBeHidden();
     const box = await toggle.boundingBox();
     expect(box!.height, "내역 단추 높이").toBeGreaterThanOrEqual(44);
@@ -100,6 +104,12 @@ test("내역 답은 앞 5건과 합계부터 보이고 긴 내역은 접히며 �
     for (const item of await card.getByTestId("result-item").all())
       await expect(item).toBeVisible();
     await expect(card.getByTestId("result-total")).toBeVisible();
+    // 영수증과 같은 제목, 차이, 날짜 부품이라 두 폭의 대비를 여기서 본다.
+    await expectReadable(page, [
+      card.getByRole("heading"),
+      card.getByTestId("result-delta"),
+      card.getByText("11월 2일"),
+    ]);
   });
 });
 
