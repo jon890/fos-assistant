@@ -118,12 +118,12 @@ public class ConnectorBrowserTurnHolders implements BrowserTurnHolders {
     }
 
 
-    /** 그 일의 열린 카드로 정한다. 사람 차지를 만드는 카드가 있으면 {@code HANDED}, 카드만 있으면 {@code PARKED}, 없으면 {@code none} 이다. */
+    /** 그 일의 열린 카드로 정한다. 사람 차지를 만드는 카드가 있으면 {@code HANDED}, 답을 기다리거나 카드가 없으면 {@code none}, 옛 카드만 있으면 {@code PARKED} 다. */
     private HolderState cardState(List<ConnectorAction> cards, HumanCharge charge, HolderState none) {
-        if (cards.isEmpty()) {
-            return none;
+        if (cards.stream().anyMatch(card -> handed(card, charge))) {
+            return HolderState.HANDED;
         }
-        return cards.stream().anyMatch(card -> handed(card, charge)) ? HolderState.HANDED : HolderState.PARKED;
+        return cards.isEmpty() || none == HolderState.HOLDING ? none : HolderState.PARKED;
     }
 
 
