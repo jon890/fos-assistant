@@ -38,8 +38,7 @@ Control Plane(`backend/`)의 코드가 지키는 결정이다.
 | [ADR-071](ADR-071-여러-출처의-문맥은-항목마다-출처와-권한과-신선도를-지닌-묶음으로-조립한다.md) | 여러 출처의 문맥은 항목마다 출처와 권한과 신선도를 지닌 묶음으로 조립한다 | - | Accepted |
 | [ADR-076](ADR-076-예약-작업은-control-plane-이-갖고-발화한-실행은-대화-turn-경로로-돈다.md) | 예약 작업은 Control Plane 이 갖고, 시각이 오면 사람이 보낸 질문과 같은 대화 turn 으로 돌린다 | 작업과 시각은 Control Plane 의 표에 둔다. | Accepted |
 | [ADR-077](ADR-077-발화는-trigger-와-예정-시각의-유일-제약으로-한-번만-만들고-놓친-발화는-작업마다-정한다.md) | 같은 예정 시각의 발화는 DB 유일 제약으로 한 번만 만들고, 놓친 발화는 작업마다 정한다 | 발화 줄을 만드는 일과 다음 시각으로 옮기는 일을 한 트랜잭션에서 끝내고, turn 은 그 밖에서 연다. | Accepted |
-| [ADR-081](ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md) | 살펴보기 결과는 답 끝의 구조화 블록으로 받고 Control Plane 이 검사해 그린다 | - | Accepted |
-| [ADR-093](ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md) | 문제 찾기는 살펴보기 결과의 문제 후보로 받고 Control Plane 이 근거와 중복을 결정적으로 검사한다 | - | Accepted |
+| [ADR-081](ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md) | 살펴보기 결과는 답 끝의 JSON 블록으로 받고, 대화에 보일 글은 서버가 다시 그린다 | 모델은 답 끝에 `<fos-check-result>` 블록 하나를 둔다. | Accepted |
 | [ADR-20261007 / background-tasks](ADR-20261007-background-tasks.md) | 요청 밖에서 도는 작업은 `BackgroundTasks` 하나로 띄운다 | Control Plane 이 HTTP 요청 밖에서 돌리는 작업은 모두 `BackgroundTasks` 빈으로 띄운다. | Accepted |
 | [ADR-20261007 / decision-feedback](ADR-20261007-decision-feedback.md) | 제안에 대한 사용자 반응은 고치지 않는 사건으로 덧붙이고, 원문은 복제하지 않는다 | 반응은 `decision_feedback_event` 표에 사건 하나씩 쌓는다. | Accepted |
 | [ADR-20261007 / live-properties](ADR-20261007-live-properties.md) | 실행 중에 쓰는 설정은 `LiveProperties` 로 그때그때 읽는다 | 요청을 처리하면서 읽는 설정은 설정 객체를 직접 주입받지 않고 `LiveProperties<T>` 의 `current()` 로 읽는다. | Accepted |
@@ -63,13 +62,13 @@ Control Plane(`backend/`)의 코드가 지키는 결정이다.
 | [ADR-20261204 / finished-work](ADR-20261204-finished-work.md) | 완료한 일은 따로 저장하지 않고, 이미 있는 네 기록을 읽을 때마다 모은다 | 닫은 할 일, 맡긴 일 카드, 끝난 승인, 비서의 쓰기 기록을 요청마다 읽어 한 목록으로 만든다. | Accepted |
 | [ADR-20261204 / media-observation-body-encryption](ADR-20261204-media-observation-body-encryption.md) | 사진 관찰 본문은 암호화에 성공했을 때만 저장한다 | 사진 관찰 본문은 사용자별 데이터 key 로 암호화하고, 암호화하지 못하면 저장 전체를 되돌린다. | Accepted |
 | [ADR-20261204 / media-observation-revision](ADR-20261204-media-observation-revision.md) | 사진 관찰은 고칠 때마다 새 버전 한 줄로 쌓는다 | 관찰을 저장할 때마다 이전 줄을 덮지 않고 새 버전을 한 줄 더한다. | Accepted |
-| [ADR-20261204 / subtask-scheduling](ADR-20261204-subtask-scheduling.md) | Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | - | Accepted |
-| [ADR-20261205 / delegated-ask](ADR-20261205-delegated-ask.md) | 맡은 실행은 MCP 도구로 질문을 올리고 실행을 끝내며, 답은 같은 session 의 다시 실행으로 받는다 | - | Accepted |
+| [ADR-20261204 / subtask-scheduling](ADR-20261204-subtask-scheduling.md) | 비서가 정한 하위 작업의 순서를 서버가 저장하고 차례대로 시작한다 | 비서는 일을 하위 작업 목록과 앞뒤 순서로 한 번에 넘긴다. | Accepted |
+| [ADR-20261205 / delegated-ask](ADR-20261205-delegated-ask.md) | 맡은 에이전트는 도구로 묻고 실행을 끝내며, 답을 받으면 같은 session 으로 이어 간다 | 맡은 에이전트는 `ask_user` 도구로 질문을 올리고 그 실행을 끝낸다. | Accepted |
 | [ADR-20261207 / work-tree](ADR-20261207-work-tree.md) | 작업 트리는 저장하지 않고 새 최상위 패키지 worktree 가 읽을 때마다 지금 기록에서 조립한다 | - | Accepted |
-| [ADR-20261208 / task-suggestions](ADR-20261208-task-suggestions.md) | 맡길 일 탭의 비서 제안은 살펴보기 계기 하나의 읽기 실행이 만들어 그 줄의 봉인 칸에 두고, 숨김과 시작은 근거 해시의 판단 피드백 사건으로 둔다 | - | Accepted |
+| [ADR-20261208 / task-suggestions](ADR-20261208-task-suggestions.md) | 비서 제안은 살펴보기 줄에 암호화해 두고, 숨긴 기록에는 근거 글을 남기지 않는다 | 하루 한 번 도는 살펴보기가 제안 카드를 만들고, 서버는 카드를 그 살펴보기 줄에 사용자 데이터 key 로 암호화해 둔다. | Accepted |
 | [ADR-20261216 / migration-baseline](ADR-20261216-migration-baseline.md) | 옛 마이그레이션은 기준 스냅샷 두 파일로 합치고 그 앞 버전은 쓰지 않는다 | 처음부터 쌓인 마이그레이션을 스키마 한 파일과 공용 playbook 한 파일로 합쳤다. | Accepted |
 | [ADR-20261224 / cost-settlement](ADR-20261224-cost-settlement.md) | 실행의 금액은 모델 호출마다 계산하고, 늦게 온 호출 기록이 있으면 다시 정산한다 | 금액은 모델 호출마다 단가를 골라 환산해 더하고, 결과를 실행 줄에 저장한다. | Accepted |
 | [ADR-20261225 / mcp-tool-registry](ADR-20261225-mcp-tool-registry.md) | 비서 도구는 애노테이션을 붙인 메서드 하나로 등록하고 입력과 결과를 타입으로 만든다 | - | Accepted |
-| [ADR-20261225 / shared-crypto-modules](ADR-20261225-shared-crypto-modules.md) | 공통 코드 `shared` 와 `crypto` 를 Gradle 모듈로 떼고, 다음 기능은 부르는 패키지가 모두 아래 모듈에 있을 때 나눈다 | - | Accepted |
+| [ADR-20261225 / shared-crypto-modules](ADR-20261225-shared-crypto-modules.md) | 공통 코드를 Gradle 모듈로 먼저 떼고, 다음 기능은 의존이 풀린 뒤에 뗀다 | 최상위 패키지 `shared` 와 `crypto` 를 `core` 에서 떼어 `shared` 모듈 하나에 둔다. | Accepted |
 
 <!-- adr-list end -->

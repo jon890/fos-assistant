@@ -144,7 +144,7 @@ node scripts/docs/adr-index.ts
 | [ADR-20261202 / ci-job-selection](ADR-20261202-ci-job-selection.md) | PR CI 는 바뀐 경로로 돌릴 job 을 고르고, 판정 job 하나가 모든 검사의 결과와 건너뛴 까닭을 본다 | - | Accepted |
 | [ADR-20261202 / memory-supersede](ADR-20261202-memory-supersede.md) | 옛 기억은 지우지 않고 대체 표시 하나로 주입과 검색에서 빼며, 저장할 때 LLM 이 이웃 기억을 덮어쓰지 않는다 | - | Accepted |
 | [ADR-20261202 / repo-and-runtime-boundary](ADR-20261202-repo-and-runtime-boundary.md) | 저장소 하나에 백엔드와 웹을 두고 백엔드는 Java 로 만든다 | 저장소 하나를 `backend/` 와 `web/` 으로 나눠 쓴다. | Accepted |
-| [ADR-20261203 / check-run-spot](ADR-20261203-check-run-spot.md) | 먼저 살펴보기는 한 번 쓰고 지우는 점검 자리에서 돌고 결과는 기본 대화의 요약 알림 줄로만 남긴다 | - | Accepted |
+| [ADR-20261203 / check-run-spot](ADR-20261203-check-run-spot.md) | 살펴보기는 한 번 쓰고 지우는 자리에서 돌고, 결과만 기본 대화에 남긴다 | 살펴보기마다 새 점검 자리(`CHECK_RUN` 대화)를 만들어 실행 하나를 돌린다. | Accepted |
 | [ADR-20261203 / personal-knowledge](ADR-20261203-personal-knowledge.md) | 개인 지식 그래프는 기억 문서와 링크로 만들어 모든 에이전트가 받고, 모델이 쓰는 유일한 문서이며, 고치기는 새 문서의 대체로 받는다 | - | Accepted |
 | [ADR-20261203 / result-block](ADR-20261203-result-block.md) | 결제 내역처럼 정리된 결과는 답 안의 태그로 받고, 화면이 카드로 그린다 | 세고 더한 결과와 아침 브리핑은 결론 문장 뒤에 `<result>` 블록을 둔다. | Accepted |
 | [ADR-20261203 / unattended-tools](ADR-20261203-unattended-tools.md) | 사용자가 없을 때 도는 실행은 바깥 서비스를 보기만 하고, 하려던 일은 할 일로 남긴다 | 대화와 같은 도구를 주되 바깥 서비스를 바꾸지 않는다. | Accepted |
@@ -161,7 +161,7 @@ node scripts/docs/adr-index.ts
 | [ADR-20261207 / user-profile-source](ADR-20261207-user-profile-source.md) | 프로필 칸의 사실은 사용자 프로필 하나에서만 실행에 들어간다 | - | Accepted |
 | [ADR-20261208 / browser-owner](ADR-20261208-browser-owner.md) | 브라우저는 사람 차지와 차례 줄의 쥔 쪽으로 정한 주인 하나만 조작한다 | - | Accepted |
 | [ADR-20261214 / memory-organize-all-areas](ADR-20261214-memory-organize-all-areas.md) | 하루 기억 정리는 사용자마다 한 실행이 기본 비서가 받는 모든 개인 영역을 본다 | - | Accepted |
-| [ADR-20261214 / playbook-admin-managed](ADR-20261214-playbook-admin-managed.md) | 공용 playbook은 관리자 기능으로만 만들고 고친다 | - | Accepted |
+| [ADR-20261214 / playbook-admin-managed](ADR-20261214-playbook-admin-managed.md) | 공용 playbook 은 DB 를 원본으로 두고 관리자 기능으로만 고친다 | 사이트 요령을 담은 공용 playbook 은 관리자 화면이나 API 로만 만들고 고친다. | Accepted |
 | [ADR-20261214 / purchase-last-choice](ADR-20261214-purchase-last-choice.md) | 구매의 마지막 선택을 한 주문의 결제 권한으로 쓴다 | - | Accepted |
 | [ADR-20261225 / career-document-kinds](ADR-20261225-career-document-kinds.md) | 커리어 문서의 종류는 Control Plane 이 정한 여섯 가지만 쓰고 기억 줄에 평문으로 적는다 | 경력, 역할 선호, 지원 이력, 이력서, 공부, 면접 준비의 여섯 종류를 Control Plane 코드가 갖는다. | Accepted |
 | [ADR-20261226 / admin-eval-service](ADR-20261226-admin-eval-service.md) | 어드민과 평가를 비서와 따로 배포하는 한 서비스로 떼어 낸다 | 어드민 화면과 평가 서버를 비서와 따로 배포하는 한 서비스로 만들고, 평가의 문항과 결과는 비서와 다른 DB 에 둔다. | Accepted |
