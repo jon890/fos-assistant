@@ -6,13 +6,13 @@ import {
   selectedSettingsHref,
 } from "../../src/components/shell/settings-area.ts";
 
-test("설정 묶음에 작업 기록, 예약 작업, 기억이 들고 외부 서비스 연결과 없앤 「내 브라우저」 는 들지 않는다", () => {
+test("설정 묶음에 작업 기록, 예약 작업, 기억이 들고 외부 서비스 연결, 없앤 「내 브라우저」, 관리자만 여는 「개발 문서」 는 들지 않는다", () => {
   const hrefs = SETTINGS_GROUPS.flatMap((group) =>
     group.links.map((link) => link.href),
   );
   for (const href of ["/settings/work-log", "/tasks", "/memory"])
     assert.ok(hrefs.includes(href), `${href} 가 설정 묶음에 없다`);
-  for (const href of ["/connections", "/browser"])
+  for (const href of ["/connections", "/browser", "/dev-docs"])
     assert.ok(!hrefs.includes(href), `${href} 가 설정 묶음에 남았다`);
   assert.ok(SETTINGS_GROUPS.every((group) => group.label.trim().length > 0));
 });
@@ -26,7 +26,6 @@ test("설정 화면만 설정 틀이며 실행 상세와 사용량 주소는 들
     "/agents/browser/skills/new",
     "/files",
     "/files/workspace",
-    "/dev-docs/docs/prd.md",
     "/tasks",
     "/tasks/1",
     "/memory",
@@ -43,6 +42,8 @@ test("설정 화면만 설정 틀이며 실행 상세와 사용량 주소는 들
     "/browser",
     "/use-cases",
     "/admin/usage",
+    "/dev-docs",
+    "/dev-docs/docs/prd.md",
     "/agentsx",
   ])
     assert.equal(isSettingsArea(pathname, true), false, pathname);

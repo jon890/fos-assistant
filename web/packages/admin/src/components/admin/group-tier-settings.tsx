@@ -114,7 +114,7 @@ function TierFields({ item, catalog, readsToken, onChange }: TierFieldsProps) {
   }
 
   return (
-    <fieldset className="grid min-w-0 grid-cols-1 gap-2 rounded-md border border-border p-3">
+    <fieldset className="grid min-w-0 grid-cols-1 gap-2 rounded-md border border-border bg-card p-3">
       <legend className="px-1 text-sm font-medium">{item.label}</legend>
       <div className="grid grid-cols-1 gap-1">
         <label className="grid grid-cols-1 gap-1 text-sm">
