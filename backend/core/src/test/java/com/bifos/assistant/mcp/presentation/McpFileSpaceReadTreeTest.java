@@ -51,7 +51,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * {@code file_space_read} 를 받는 트리를 확인한다(file-space-read 설계의 「쓸 수 있는 실행」, 스펙 DECISION17). 먼저 살펴보기 트리는 쓰기 도구를
- * 허용하지 않아도 읽기 도구로 넘기고, 비서 제안과 일반 기억 정리도 받고, 권한 밖 기억을 읽는 실행만 격리한다.
+ * 허용하지 않아도 읽기 도구로 넘기고, 비서 제안과 하루 정리도 받고, 프로필 처음 나누기만 격리한다.
  */
 class McpFileSpaceReadTreeTest {
     private static final CurrentUser OWNER = new CurrentUser(7L, "owner@example.com", "주인", 1L, UserRole.MEMBER);
@@ -82,7 +82,7 @@ class McpFileSpaceReadTreeTest {
         when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1")));
         when(checks.checkOf(any())).thenReturn(Optional.of(check));
         when(tools.notAllowedInCheck()).thenReturn(result("살펴보기 막힘"));
-        when(tools.notAllowedInOrganize()).thenReturn(result("정리 막힘"));
+        when(tools.notAllowedInProfileSeed()).thenReturn(result("프로필 막힘"));
         when(fileSpace.call(any(), any())).thenReturn(new McpToolResult("읽음", false));
     }
 
@@ -108,24 +108,19 @@ class McpFileSpaceReadTreeTest {
 
 
     @Test
-    @DisplayName("권한 밖 기억을 읽는 정리 및 프로필 처음 나누기 트리는 file_space_read 를 거절한다")
-    void organizeTreesRefuse() {
-        when(check.trigger()).thenReturn(CheckTrigger.MEMORY_ORGANIZE);
-        when(check.organizesMemory()).thenReturn(true);
-        assertThat(text(call())).isEqualTo("정리 막힘");
+    @DisplayName("프로필 처음 나누기 트리는 file_space_read 를 거절한다")
+    void profileSeedTreeRefuses() {
         when(check.trigger()).thenReturn(CheckTrigger.PROFILE_SEED);
-        when(check.organizesMemory()).thenReturn(false);
-        assertThat(text(call())).isEqualTo("정리 막힘");
+        assertThat(text(call())).isEqualTo("프로필 막힘");
         verify(fileSpace, never()).call(any(), any());
     }
 
 
     @Test
-    @DisplayName("기본 비서가 읽을 수 있는 영역만 정리하는 실행은 file_space_read 를 받는다")
+    @DisplayName("하루 정리 실행은 file_space_read 를 받는다")
     void ordinaryOrganizeTreeReads() {
         when(check.trigger()).thenReturn(CheckTrigger.MEMORY_ORGANIZE);
         when(check.organizesMemory()).thenReturn(true);
-        when(check.organizesAllAreas()).thenReturn(true);
 
         assertThat(text(call())).isEqualTo("읽음");
         verify(fileSpace).call(any(), any());
@@ -133,11 +128,10 @@ class McpFileSpaceReadTreeTest {
 
 
     @Test
-    @DisplayName("전체 영역 정리의 루트만 정리 범위를 받고 맡긴 실행은 자신의 기억 권한을 쓴다")
+    @DisplayName("하루 정리의 루트만 정리 범위를 받고 맡긴 실행은 자신의 기억 권한을 쓴다")
     void ordinaryOrganizeRootOnlyReceivesOrganizeScope() {
         when(check.trigger()).thenReturn(CheckTrigger.MEMORY_ORGANIZE);
         when(check.organizesMemory()).thenReturn(true);
-        when(check.organizesAllAreas()).thenReturn(true);
         when(check.organizeCollections()).thenReturn(Set.of("core", "knowledge"));
         when(origin.treeRootId()).thenReturn(31L);
         when(memoryRead.call(any(), any())).thenReturn(new McpToolResult("기억", false));

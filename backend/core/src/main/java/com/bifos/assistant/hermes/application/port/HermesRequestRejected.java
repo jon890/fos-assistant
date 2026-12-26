@@ -26,7 +26,7 @@ public class HermesRequestRejected extends ApiException {
     /**
      * 대시보드가 거절했고, 그 까닭이 실행 공간 정책에 없는 profile 인지를 함께 담는다.
      *
-     * @param profileUnlisted plugin 이 본문에 {@code reason: unlisted} 를 넣었다(ADR-20261120 / no-local-shell)
+     * @param profileUnlisted plugin 이 본문에 {@code reason: unlisted} 를 넣었다
      */
     public HermesRequestRejected(
         ErrorCode code, String message, RestClientResponseException cause, boolean profileUnlisted) {
@@ -76,7 +76,7 @@ public class HermesRequestRejected extends ApiException {
      * plugin 이 실행 공간 정책에 없는 profile 이라 거절했다.
      *
      * <p>정책이 없거나 틀린 거절과 구분한다. 참일 때만 그 에이전트의 실행 공간 도구를 꺼도 된다. 정책이 잠깐 틀린 거절을 정책
-     * 밖으로 오해하면 모든 에이전트의 셸을 끄게 된다(ADR-20261120 / no-local-shell).
+     * 밖으로 오해하면 모든 에이전트의 셸을 끄게 된다.
      */
     public boolean profileUnlisted() {
         return profileUnlisted;

@@ -125,10 +125,6 @@ RETRY_KEY_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,31}")
 RETRY_VALUE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
 
-# `assistant.json` 의 `toolsets` 가 열 수 있는 내장 toolset 이다. 읽기 전용 이미지 도구만 둔다(ADR-044).
-# 셸, 파일, 기억, 스킬, 위임 도구는 manifest 로 열리지 않는다.
-
-
 # `assistant.json` 의 `schema: 2` 가 도구마다 선언하는 위험도와 승인 방식이다(ADR-049).
 # 표는 `docs/features/connectors/connector-policy/flow.md` 의 「도구 정책」 과 같다.
 # `PURCHASE` 는 결제 직전까지 가는 구매 도구다(ADR-20261113 / purchase-checkout). `FINANCIAL` 처럼 모델 목록에서 빼고 일반 실행을 받지 않는다.
@@ -151,9 +147,6 @@ TOOL_RISK_DEFAULTS = {"READ": ("none", "none"), "SENSITIVE": ("required", "requi
 
 
 TOOL_TITLE_MAX_CHARS = 80
-
-# `tools.<이름>.scheduled_write.ask` 의 상한이다. 카드 한 줄에 보일 문장이다. Control Plane 의 `ConnectorScheduledWrite` 와 같다.
-SCHEDULED_WRITE_ASK_MAX_CHARS = 120
 
 # 승인 인자 표시 이름의 공통 상한이다. 정책과 실행 인자에는 쓰지 않는다.
 TOOL_ARG_LABELS_MAX = 64

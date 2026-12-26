@@ -267,7 +267,7 @@ public class McpBrowserLoginNeededTool {
         }
         Map<String, Object> opened = pageTools.openAccount(caller, account);
         if (STOPPED.contains(status(opened))) {
-            // 사람이 가져가 멈춘 답이다. 버리고 로그인 주소로 가면 멈춘 일을 적고도 비서가 계속 돈다
+            // 사람이 카드로 화면을 써 멈춘 답이다. 버리고 로그인 주소로 가면 멈추라는 답을 비서가 받지 못한다
             return Optional.of(opened);
         }
         if (Boolean.TRUE.equals(opened.get("isError"))) {

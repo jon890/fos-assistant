@@ -251,10 +251,8 @@ public class McpController {
                 && (toolName == McpToolName.MEMORY_SET_KINDS || MemoryKindArguments.given(arguments))) {
                 return refused(id, toolName, tools.noKindsInOrganize(toolName == McpToolName.MEMORY_SET_KINDS));
             }
-            if (ProactiveCheckGuard.restrictedMemory(run)
-                && (!run.organizesMemory() || !rules.contains(McpToolRule.MEMORY_JOB)
-                    || !Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId()))) {
-                return refused(id, toolName, tools.notAllowedInOrganize());
+            if (ProactiveCheckGuard.restrictedMemory(run)) {
+                return refused(id, toolName, tools.notAllowedInProfileSeed());
             }
             if (run.organizesMemory()
                 && Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId())

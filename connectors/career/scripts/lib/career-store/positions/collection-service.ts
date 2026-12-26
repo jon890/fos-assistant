@@ -263,7 +263,7 @@ export class CollectionService {
    *
    * 분석 계약 버전은 언제나 `DEFAULT_ANALYSIS_CONTRACT_VERSION` 이다.
    * `position_collection_runs` 에 요청이 보낸 값을 담는 열이 없어 되읽을 수 없고,
-   * 첫 호출과 재호출이 다른 값을 쓰면 같은 본문이 다른 응답을 낸다. ADR-20261202 / career-query-unit-writes 가 그렇게 정했다.
+   * 첫 호출과 재호출이 다른 값을 쓰면 같은 본문이 다른 응답을 낸다.
    */
   private async preparationResponse(
     tx: DbClient,

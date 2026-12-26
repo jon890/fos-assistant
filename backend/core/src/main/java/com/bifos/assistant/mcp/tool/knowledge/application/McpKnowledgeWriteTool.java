@@ -34,7 +34,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 모델이 개인 지식 문서를 쓰고 고치는 도구다
- * (ADR-20261203 / personal-knowledge). 계약은 {@code docs/features/memory/memory/flow.md} 의 「지식 문서」 가 갖는다.
+ * (docs/features/proactive/personal-knowledge/README.md 의 「정한 규칙」). 계약은 {@code docs/features/memory/memory/flow.md} 의 「지식 문서」 가 갖는다.
  *
  * <p>주인과 범위를 인자로 받지 않는다. 주인은 origin 실행의 사용자, 범위는 {@code USER} 다. 그래서 모델이 그룹 문서를 쓰는 길이 없다. 새 문서의 collection 은
  * 모델이 고르고 주지 않으면 {@code knowledge} 다. 그 실행이 받지 않는 collection 은 거절한다

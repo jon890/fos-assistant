@@ -50,7 +50,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 대화 turn 의 {@code agent_delegate} 가 정한 시간까지 결과를 기다려 같은 도구 결과로 돌려주는 것을 실제 {@code /mcp} 경계에서
- * 고정한다(ADR-20261121 / delegate-wait, 스펙 assistant-hub REQ1, REQ2).
+ * 고정한다(스펙 assistant-hub REQ1, REQ2).
  *
  * <p>상한은 이 검사만 짧게 켠다. 다른 검사는 {@code application-test.yml} 의 0 으로 지금처럼 바로 {@code RUNNING} 을 받는다.
  * 상한 안에 받아 간 결과는 전했다고 적혀 깨우기가 다시 열지 않는다. 그 판정은 {@code DelegationWakeServiceTest} 가 본다.

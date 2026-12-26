@@ -121,10 +121,10 @@ PR3 은 `format.ts`, `attention.ts`, 기한과 허락 목록의 `timeZone: "Asia
 | 파일 | 고칠 것 | PR |
 | --- | --- | --- |
 | [ADR-20261201 / service-timezone](../../../adr/ADR-20261201-service-timezone.md) | 새로 만든다 | 설계 |
-| [ADR-085](../../../adr/ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md) | "시각과 IANA 시간대를 고른다" 와 "사용자가 고른 시간대의 22시" 를 대체했다는 개정 줄 | 설계 |
+| [매일 깨우기 규칙](../../proactive/proactive/README.md#매일-깨우기-규칙) | "시각과 IANA 시간대를 고른다" 와 "사용자가 고른 시간대의 22시" 를 대체했다는 개정 줄 | 설계 |
 | [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) | 켤 때 시간대를 받지 않는다는 개정 줄 | 설계 |
-| [ADR-20261016 / task-schedule-columns](../../../../backend/docs/adr/ADR-20261016-task-schedule-columns.md) | 시간대는 작업이 갖지 않는다는 개정 줄 | 설계 |
-| [ADR-079](../../../../backend/docs/adr/ADR-079-예약-작업은-사용자당-10개-최소-간격-15분-하루-48번으로-제한한다.md) | 달력 하루를 기각한 까닭 가운데 「작업마다 시간대가 달라」 는 더는 맞지 않고, 24시간 창은 그대로라는 개정 줄 | 설계 |
+| 예약 작업 일정 칸의 결정(지금은 [ADR-077](../../../../backend/docs/adr/ADR-077-발화는-trigger-와-예정-시각의-유일-제약으로-한-번만-만들고-놓친-발화는-작업마다-정한다.md)) | 시간대는 작업이 갖지 않는다는 개정 줄 | 설계 |
+| [예약 작업의 상한](../../proactive/schedule/README.md#정한-규칙) | 달력 하루를 기각한 까닭 가운데 「작업마다 시간대가 달라」 는 더는 맞지 않고, 24시간 창은 그대로라는 개정 줄 | 설계 |
 | [먼저 살펴보기 스펙](../../proactive/proactive/spec.md) | REQ6 과 DECISION7 의 시간대가 서비스 시간대로 바뀌었다는 줄 | 설계 |
 | [지금 화면의 판정 스펙](../../proactive/attention/spec.md) | REQ12 와 DECISION15 가 서비스 시간대로 바뀌었다는 줄 | 설계 |
 | [`attention/design.md`](../../proactive/attention/design.md) | REQ12 행과 `push_settings` 의 `quiet.timeZone` 을 지운다. 알림 조용한 시간은 아직 만들지 않았다 | 설계 |

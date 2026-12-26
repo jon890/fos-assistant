@@ -73,6 +73,7 @@ public class KnowledgeDocuments {
     private final MemoryForgetting forgetting;
     private final MemoryArchiving archiving;
     private final MemoryMerges merges;
+    private final MemoryOrganizeProposals organizeProposals;
     private final MemorySaveTargets targets;
     private final MemoryExecutionReads executionReads;
     private final MemoryHeldRevisions heldRevisions;
@@ -243,7 +244,7 @@ public class KnowledgeDocuments {
             if (fit != MemorySaveFit.WRITABLE) {
                 return refused(fit, same.get(), request, Outcome.NOT_ALLOWED);
             }
-            merges.eraseProposals(proposals, MemoryCaptureService.ORGANIZE_PROPOSAL);
+            organizeProposals.eraseProposals(proposals, MemoryCaptureService.ORGANIZE_PROPOSAL);
             addKinds(same.get(), request.kinds());
             return new KnowledgeResult(Outcome.ALREADY_KNOWN, same.get().id(), List.of(), request.replaces().stream().distinct().toList(), null,
                 same.get().kinds());
@@ -288,7 +289,7 @@ public class KnowledgeDocuments {
                 Long accepted = sameKey.get().id();
                 KnowledgeResult result = acceptProposal(user, request, accepted);
                 // 하루 정리가 같은 글의 제안을 받아들였으면 그 줄은 남기고 나머지 제안만 지운다
-                merges.eraseProposals(proposals.stream().filter(id -> !id.equals(accepted)).toList(), MemoryCaptureService.ORGANIZE_PROPOSAL);
+                organizeProposals.eraseProposals(proposals.stream().filter(id -> !id.equals(accepted)).toList(), MemoryCaptureService.ORGANIZE_PROPOSAL);
                 return result;
             }
             memoryService.delete(user, sameKey.get().id());
@@ -306,7 +307,7 @@ public class KnowledgeDocuments {
         // 합친 옛 문서는 지우기 대기가 되고 새 문서가 그 출처 표시를 이어받는다(스펙 DECISION27, DECISION35). 하루 정리가 옮긴 제안은 대기 없이 지운다
         List<Long> replaced = new ArrayList<>(merges.merge(user, access, saved,
             request.replaces().stream().filter(id -> !proposals.contains(id)).toList(), keyHolders));
-        merges.eraseProposals(proposals, MemoryCaptureService.ORGANIZE_PROPOSAL);
+        organizeProposals.eraseProposals(proposals, MemoryCaptureService.ORGANIZE_PROPOSAL);
         MemoryStatus previous = replaced.isEmpty() && !proposals.isEmpty() ? MemoryStatus.PROPOSED : null;
         replaced.addAll(proposals);
         captures.save(MemoryCapture.of(saved.id(), user.id(), request.conversationId(), request.executionId(), MemoryCaptureKind.CREATED,
@@ -389,7 +390,7 @@ public class KnowledgeDocuments {
             content -> memoryService.revise(user, target, content, summary, target.retrieval()));
         target.provenance(target.provenance().with(request.provenance()));
         // 하루 정리가 고치기 제안을 옮긴 쓰기면 그 제안을 지우고 기록에 제안을 옮겼다고 적는다. 하루 상한에 세지 않는다
-        merges.eraseProposals(proposals, MemoryCaptureService.ORGANIZE_PROPOSAL);
+        organizeProposals.eraseProposals(proposals, MemoryCaptureService.ORGANIZE_PROPOSAL);
         captures.save(MemoryCapture.of(target.id(), user.id(), request.conversationId(), request.executionId(), MemoryCaptureKind.UPDATED, base,
             proposals.isEmpty() ? null : MemoryStatus.PROPOSED, request.externalRead()).replacing(proposals));
         if (request.kinds() != null) {

@@ -1,6 +1,5 @@
 package com.bifos.assistant.proactive.check.memoryjob.application;
 
-import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.memory.application.MemoryOrganizing;
 import com.bifos.assistant.memory.application.dto.OrganizeProposal;
 import com.bifos.assistant.proactive.check.application.dto.CheckKindAnswer;
@@ -37,8 +36,7 @@ class MemoryOrganizeCheck implements CheckKind {
     @Override
     public String instructions(ProactiveCheck check) {
         return MemoryJobInstructions.MEMORY_ORGANIZE_RULES
-            + (ProactiveCheckGuard.restrictedMemory(check) ? "\n- 전용 기억의 유출을 막으려고 이 실행은 기억 도구만 쓴다."
-                : "\n- 정리에 필요하면 다른 도구도 쓸 수 있다. 바깥 서비스에는 쓰지 않는다. 기억 본문, 비밀값과 다른 사용자 자료를 외부로 보내지 않는다. clarify 는 부르지 않는다.");
+            + "\n- 정리에 필요하면 다른 도구도 쓸 수 있다. 바깥 서비스에는 쓰지 않는다. 기억 본문, 비밀값과 다른 사용자 자료를 외부로 보내지 않는다. clarify 는 부르지 않는다.";
     }
 
 

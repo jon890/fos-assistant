@@ -586,7 +586,7 @@ class ConnectorOwnerOutputTest(ConnectorGateCase):
 
 
 class ConnectorOwnerBrowserTest(ConnectorGateCase):
-    """사용자 브라우저를 쓰는 플러그인이 `owner_browser_env` 와 로그인 안내 주소를 선언하는 규칙을 검사한다(ADR-20261008 browser-gateway-token)."""
+    """사용자 브라우저를 쓰는 플러그인이 `owner_browser_env` 와 로그인 안내 주소를 선언하는 규칙을 검사한다."""
 
     NAME = "DEMO_BROWSER_URL"
     LOGIN = "https://login.example.test/sign-in"
@@ -1213,8 +1213,8 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
 
     def test_scheduled_write_reaches_the_catalog_only_where_declared(self):
         """`scheduled_write` 는 되돌릴 수 있는 쓰기에서 받아 적은 칸만 싣고, 선언하지 않은 도구는 칸을 내지 않는다."""
-        trash = {"ask": "메모 {count}개를 휴지통으로 옮기려고 해요", "items": "subjects", "ids": "note_ids", "undone_by": "restore_notes"}
-        create = {"ask": "메모를 만들려고 해요", "items": "title"}
+        trash = {"items": "subjects", "ids": "note_ids", "undone_by": "restore_notes"}
+        create = {"items": "title"}
         self.declare(lambda tools: tools.update(
             trash_notes={"risk": "WRITE", "grant": False, "outbound": False, "scheduled_write": trash},
             restore_notes={"risk": "WRITE", "outbound": False},
@@ -1244,25 +1244,19 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
                 self.declare(lambda tools: tools.update(probe_note=tool))
                 self.assertEqual([entry["id"] for entry in self.catalog()], [DEMO])
                 self.declare(lambda tools: tools.update(
-                    probe_note={**tool, "scheduled_write": {"ask": "메모를 쓰려고 해요", "items": "titles"}}))
+                    probe_note={**tool, "scheduled_write": {"items": "titles"}}))
                 self.assertEqual(self.catalog(), [])
 
     def test_invalid_scheduled_write_leaves_the_connector_out(self):
         """모양이 틀리거나 모르는 칸이 있는 `scheduled_write` 는 고쳐 읽지 않고 그 플러그인을 카탈로그에서 뺀다."""
-        valid = {"ask": "메모 {count}개를 옮기려고 해요", "items": "subjects", "ids": "note_ids", "undone_by": "restore_notes"}
+        valid = {"items": "subjects", "ids": "note_ids", "undone_by": "restore_notes"}
         cases = (
             ("참", True),
             ("null", None),
             ("빈 객체", {}),
             ("모르는 칸", {**valid, "money": True}),
-            ("ask 없음", {"items": "subjects"}),
-            ("items 없음", {"ask": "메모를 쓰려고 해요"}),
-            ("빈 ask", {**valid, "ask": " "}),
-            ("글이 아닌 ask", {**valid, "ask": 1}),
-            ("긴 ask", {**valid, "ask": "가" * 121}),
-            ("두 줄 ask", {**valid, "ask": "메모를\n옮기려고 해요"}),
-            ("모르는 자리", {**valid, "ask": "{name} 을 옮기려고 해요"}),
-            ("자리 둘", {**valid, "ask": "{count}개 {count}개"}),
+            ("카드 문장", {**valid, "ask": "메모를 옮기려고 해요"}),
+            ("items 없음", {key: value for key, value in valid.items() if key != "items"}),
             ("이름이 아닌 items", {**valid, "items": "notes[].subject"}),
             ("목록 items", {**valid, "items": ["subjects"]}),
             ("비밀로 읽히는 items", {**valid, "items": "access_token"}),

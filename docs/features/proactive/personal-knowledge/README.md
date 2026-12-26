@@ -11,7 +11,28 @@ covers: `docs/features/proactive/personal-knowledge/spec.md`, `docs/features/pro
 품질 묶음 `personal-knowledge` 의 문항 `knowledge-doc-format` 은 기준이 여러 개인 글을 지식으로 남기라고 하면 `knowledge_write` 가 성공하고 주제 문서가 하나 이상 생기는지를 본다. 묶음은 저장한 본문의 절 제목과 항목 모양을 읽지 않는다. 그 모양은 도구 설명과 지시문이 맡는다.
 받기와 쓰기, 화면, 멈춘 처음 채우기의 실제 흐름은 [흐름 문서](flow.md) 가 그림과 함께 갖는다.
 
-처음 볼 곳은 이렇다.
+## 정한 규칙
+
+- **담는 것**: 목표, 마감, 반복하는 일, 관심사, 작업 선호다. 일의 절차와 작업에 관한 사실은 [작업 지식](../../memory/task-knowledge/README.md) 에 남긴다. 같은 내용이 두 곳에 쌓이지 않게 한다(2026-12-04 사용자 결정).
+- **두는 곳**: 새 저장소를 만들지 않고 기억의 개인 문서로 두고, 문서끼리는 본문의 `[[key]]` 로 가리킨다. 지금 규모에서는 문서와 링크로 충분해 그래프 DB 를 두지 않는다(2026-12-03 사용자 결정).
+- **모든 에이전트가 읽는다**: 읽지 못하는 에이전트는 사용자의 목표를 모른 채 답한다(2026-12-03 사용자 결정).
+- **승인 없이 쓴다**: 사용자가 말한 것도, 비서가 짐작한 것도 바로 쓰고 출처를 표시한다([ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md), 2026-12-04 사용자 결정).
+- **남의 것과 그룹 것은 쓰지 못한다**: 모델은 영역만 고르고 주인과 범위는 인자로 주지 못한다. 도구가 그 인자를 받지 않으면 잘못 고를 길도 없다(2026-12-03, 영역 고르기는 2026-12-14).
+- **`knowledge` 영역은 늘 있다**: 그룹의 영역 목록에서 뺄 수 없고, 개인 문서만 둔다(2026-12-03).
+- **제목을 바꿔도 링크가 이어진다**: key 는 제목과 따로 두고 고쳐도 그대로다(2026-12-03).
+
+문서를 고치고 합치는 구조는 [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md) 가 갖는다.
+
+### 아직 만들지 않은 규칙
+
+아래 세 규칙은 정했지만 아직 구현하지 않았다. 요구는 [스펙](spec.md) 의 REQ11, REQ12, REQ13 이, 만들 방법은 [설계](design.md) 가 갖는다.
+지금 동작은 [먼저 살펴보기 흐름](../proactive/flow.md) 의 "매일 깨우기" 와 "사건 감지" 를 본다.
+
+- **매일 깨우기와 사건 감지는 하루에 3번 알리면 그날 멈춘다**(사용자 결정 2026-12-03). 말할 거리가 늘어도 귀찮지 않게 하는 안전망이다. 단추와 아침 브리핑은 세지 않는다. 그날 본 적 없는 새 항목은 버리지 않고 다음 날 함께 본다.
+- **조용한 시간에 생긴 결과는 다음 아침 브리핑이 받는다**(사용자 결정 2026-12-03). 밤사이 알림을 따로 내지 않고 아침에 하나로 모은다. 브리핑을 끈 사용자에게는 알리지 않는다.
+- **사용자의 대화가 도는 동안에는 시작하지 않는다**(사용자 결정 2026-12-03). 새 대기열을 만들지 않고 다음 확인에서 다시 본다.
+
+## 처음 볼 곳
 
 - 지식 문서 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/McpKnowledgeWriteTool.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/McpKnowledgeArchiveTool.java`
 - 처음 채우기(멈춤): `backend/core/src/main/java/com/bifos/assistant/proactive/seed/application/KnowledgeSeedRunner.java`
@@ -25,5 +46,5 @@ covers: `docs/features/proactive/personal-knowledge/spec.md`, `docs/features/pro
 | 나눈 PR | 내용 | 상태 |
 | --- | --- | --- |
 | 가 | `knowledge` collection, 모든 에이전트가 받기, 모델의 지식 문서 쓰기와 보관, 고치기 제안의 key 옮기기, 답 아래 카드 문구 | 구현됨 |
-| 나 | `/memory` 의 `[[key]]` 링크, 보관과 되살리기 화면, 지식 제안 검토, `?memory=` 로 문서 열기, 관리자 화면의 끌 수 없는 줄, 먼저 살펴보기 트리에서 지식 도구 받기 | 구현됨. 먼저 살펴보기 트리의 지식 도구는 기억 저장 기준 PR1a 가 막았다 |
+| 나 | `/memory` 의 `[[key]]` 링크, 보관과 되살리기 화면, 지식 제안 검토, `?memory=` 로 문서 열기, 먼저 살펴보기 트리에서 지식 도구 받기 | 구현됨. 먼저 살펴보기 트리의 지식 도구는 기억 저장 기준 PR1a 가 막았다 |
 | 다 | 처음 채우기(`KNOWLEDGE_SEED`) | 구현했고 기억 저장 기준 PR1a 가 예약을 멈췄다 |

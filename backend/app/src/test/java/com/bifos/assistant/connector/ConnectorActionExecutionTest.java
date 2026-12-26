@@ -768,9 +768,6 @@ class ConnectorActionExecutionTest {
         jdbc.update(
             "DELETE FROM connector_connection WHERE id = ?",
             fixture.binding().connection().id());
-        jdbc.update(
-            "DELETE FROM agent_memory_collection WHERE agent_id = ?",
-            fixture.binding().agent().id());
         jdbc.update("DELETE FROM agent WHERE id = ?", fixture.binding().agent().id());
         jdbc.update(
             "DELETE FROM user_data_key WHERE user_id = ?", fixture.action().userId());

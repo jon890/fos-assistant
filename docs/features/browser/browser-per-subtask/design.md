@@ -11,7 +11,7 @@
 | REQ3 | Control Plane이 사용자별 최대 4개와 서버의 기존 몫을 같은 잠금 안에서 검사한다. |
 | REQ4 | 배정 가능한 요청을 도착순으로 깨운다. 하위 작업은 실행 자리를 놓고 기다린다. 최초 요청 후 5분이 지나면 대기에서 뺀다. |
 | REQ5 | 저장한 로그인만 사용자와 사이트별로 읽는다. 인증이 더 필요하면 그 브라우저에 연결한 카드로 받는다. |
-| REQ6 | 화면을 열고 입력할 때마다 입력 요청 카드와 배정을 대조한다. 웹에서 평소 보기와 가져오기를 없앤다. |
+| REQ6 | 화면을 열고 입력할 때마다 입력 요청 카드와 배정을 대조한다. 웹에서 평소 보기와 가져오기를 없앤다. 글을 쓸 수 없는 대화의 카드도 화면을 열고 마칠 수 있다. |
 | REQ7 | 작업 종료와 카드 만료 때 접근을 먼저 끊고 해당 컨테이너를 회수한다. |
 | REQ8 | 계획 시작 확인 뒤 하위 작업을 바로 시작한다. 로그인 판단과 요청은 그 작업이 맡는다. |
 | REQ9 | 같은 사이트라도 로그인 시도와 화면 제어권은 배정별로 나눈다. 제공자도 작업별 재로그인 규칙을 따른다. |
@@ -30,7 +30,7 @@
 
 2026-12-22 로컬에서 외부 연결을 끄고 같은 제목과 문단 1,000개를 넣은 화면으로 쟀다. 마지막 화면을 채운 뒤 cgroup `memory.current`를 합산한 중앙값이고 파일 캐시를 포함한다. 같은 날 정적인 실제 사이트로 잰 값도 네 문맥 674.3 MiB, 네 컨테이너 1,546.4 MiB로 비슷했다. 로그인이나 결제 화면의 부하는 포함하지 않으므로 운영 용량으로 환산하지 않는다.
 
-**컨테이너를 나눈다.** 네 화면에서 약 895 MiB를 더 쓰지만 [화면 하나](../../../adr/ADR-20261210-browser-single-screen.md)와 [서비스가 유일한 조작 입구인 원칙](../../../adr/ADR-20261209-browser-service.md)을 유지할 수 있다. 문맥을 나누면 서비스의 모든 요청과 비동기 응답에 문맥 식별과 종료 검사를 새로 넣어야 한다. 자리 배정 코드가 서버 상한을 자동으로 올리지 않는다. 한 사람이 여러 자리를 쓰면 다른 사람이 기다릴 수 있다.
+**컨테이너를 나눈다.** 네 화면에서 약 895 MiB를 더 쓰지만 [화면 하나](../../../../browser-image/docs/adr/ADR-20261210-browser-single-screen.md)와 [서비스가 유일한 조작 입구인 원칙](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md)을 유지할 수 있다. 문맥을 나누면 서비스의 모든 요청과 비동기 응답에 문맥 식별과 종료 검사를 새로 넣어야 한다. 자리 배정 코드가 서버 상한을 자동으로 올리지 않는다. 한 사람이 여러 자리를 쓰면 다른 사람이 기다릴 수 있다.
 
 가족 상한은 [기본 설정](../../../../backend/core/src/main/resources/application.yml)의 `assistant.browser.max-running`이고 로컬 기본값을 4로 올린다. 운영 값은 동시 상한에 컨테이너별 메모리 한도를 곱한 값이 서버의 가용 메모리 안에 드는지 보고 비공개 운영 저장소에서 정한다.
 
@@ -105,7 +105,7 @@
 
 ### 함께 바뀌는 문서
 
-[데이터 스키마](../../../../backend/docs/data-schema.md), [사용자 브라우저](../user-browser/README.md), [잠금](../browser-lock/README.md), [로그인](../in-chat-login/README.md), [로그인 유지](../login-keep/spec.md), [넘겨받은 화면](../handoff-screen/README.md), [함께 보기](../browser-cowork/README.md), [큰 작업 카드](../../agent/multi-task-card/README.md), [계획 미리 보기](../../agent/plan-preview/README.md)를 새 동작으로 바로 고친다. 옛 동작을 함께 적지 않는다. [사용자 브라우저 결정](../../../adr/ADR-20261007-user-browser.md)의 사용자당 하나와 프로필 재사용, [잠금 결정](../../../adr/ADR-20261116-browser-lock.md)과 [주인 결정](../../../adr/ADR-20261208-browser-owner.md)의 가져오기, [화면 하나 결정](../../../adr/ADR-20261210-browser-single-screen.md)의 브라우저 수와 화면 넘기기, [서비스 결정](../../../adr/ADR-20261209-browser-service.md)의 동작 기록 위치는 새 ADR이 부분 대체한다.
+[데이터 스키마](../../../../backend/docs/data-schema.md), [사용자 브라우저](../user-browser/README.md), [잠금](../browser-lock/README.md), [로그인](../in-chat-login/README.md), [로그인 유지](../login-keep/spec.md), [넘겨받은 화면](../handoff-screen/README.md), [함께 보기](../browser-cowork/README.md), [큰 작업 카드](../../agent/multi-task-card/README.md), [계획 미리 보기](../../agent/plan-preview/README.md)를 새 동작으로 바로 고친다. 옛 동작을 함께 적지 않는다. [사용자 브라우저 결정](../../../../browser-image/docs/adr/ADR-20261007-user-browser.md)의 사용자당 하나와 프로필 재사용, [잠금 결정](../../../adr/ADR-20261116-browser-lock.md)과 [주인 결정](../../../adr/ADR-20261208-browser-owner.md)의 가져오기, [화면 하나 결정](../../../../browser-image/docs/adr/ADR-20261210-browser-single-screen.md)의 브라우저 수와 화면 넘기기, [서비스 결정](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md)의 동작 기록 위치는 새 ADR이 부분 대체한다.
 
 ## 검증 전략
 

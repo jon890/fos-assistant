@@ -1,1 +1,0 @@
-완료한 일(`GET /api/v1/finished-work`)의 비서가 한 일 줄은 그 쓰기를 한 답의 첫 문장을 제목으로 주고, 한 답의 쓰기 여럿을 한 줄로 묶는다. 펼친 내용(`FinishedDetail`)에 부탁한 말 `ask` 를 더하고, 쓰기마다 `lines` 한 줄로 준다. 비서가 한 일의 `target` 은 비고 줄의 `target` 이 대신한다.

@@ -369,19 +369,15 @@ class LoginJudgingTest {
 
 
     @Test
-    @DisplayName("비서의 다시 로그인을 사람이 가져갔거나, 사람이 원격 화면을 쥐었거나, 쓸 수 없는 단추이거나, 다른 호스트로 가는 링크면 판단이 골라도 누르지 않는다")
+    @DisplayName("사람이 원격 화면을 쥐었거나, 쓸 수 없는 단추이거나, 다른 호스트로 가는 링크면 판단이 골라도 누르지 않는다")
     void autoPressBoundaries() {
         String answer = "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
-        LoginEntry taken = entry(true);
-        taken.taken = () -> true;
         LoginEntry screen = entry(true);
         screen.screenHeld = true;
-        for (LoginEntry entry : List.of(taken, screen)) {
-            LoginScreens elements = JudgeDoubles.screens();
-            when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true)));
-            judging(elements, answer).card(entry, "T1", form(), true);
-            verify(elements, never()).attempt(any(), any(), any(), any());
-        }
+        LoginScreens held = JudgeDoubles.screens();
+        when(held.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true)));
+        judging(held, answer).card(screen, "T1", form(), true);
+        verify(held, never()).attempt(any(), any(), any(), any());
         LoginScreenDigest.Element disabled = new LoginScreenDigest.Element(2, "button", "", "", "계속", "", "", "", -1, "", true, 0);
         LoginScreenDigest.Element away = new LoginScreenDigest.Element(2, "a", "", "", "계속", "", "", "", -1, "ads.other.net", false, 0);
         for (LoginScreenDigest.Element element : List.of(disabled, away)) {

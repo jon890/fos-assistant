@@ -101,7 +101,7 @@ class McpWorkTreeCheckTreeTest {
     void checkTreeRefusesPastConversationTools() {
         for (CheckTrigger trigger : CheckTrigger.values()) {
             when(check.trigger()).thenReturn(trigger);
-            when(tools.notAllowedInOrganize()).thenReturn(Map.of("isError", true, "content", List.of(Map.of("type", "text", "text", "막힘"))));
+            when(tools.notAllowedInProfileSeed()).thenReturn(Map.of("isError", true, "content", List.of(Map.of("type", "text", "text", "막힘"))));
 
             JsonNode searched = call(McpToolName.CONVERSATION_SEARCH.wire(), json.createObjectNode().put("query", "식당"));
             JsonNode read = call(McpToolName.CONVERSATION_READ.wire(), json.createObjectNode().put("message", 1));

@@ -60,7 +60,7 @@ class McpMemoryReadToolTest {
     @BeforeEach
     void captureLogs() {
         when(parent.id()).thenReturn(42L);
-        when(memories.accessOf(any())).thenReturn(MemoryAccess.none());
+        when(memories.accessOf(any(), any())).thenReturn(MemoryAccess.none());
         caller = new McpCaller(user, parent, new McpCallContext("fos-root", "fos-root", "call_1"));
         logs = new ListAppender<>();
         logs.start();

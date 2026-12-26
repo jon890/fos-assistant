@@ -3,8 +3,8 @@ package com.bifos.assistant.notification;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.notification.config.PushProperties;
-import com.bifos.assistant.notification.infra.HttpWebPushClient;
-import com.bifos.assistant.notification.infra.PushResponse;
+import com.bifos.assistant.notification.infra.client.HttpWebPushClient;
+import com.bifos.assistant.notification.infra.client.PushResponse;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;

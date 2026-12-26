@@ -34,7 +34,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 커넥터 에이전트의 실행에서 온 Control Plane 도구 호출을 요청자 판정에서 거절하는 것을 고정한다(ADR-045).
+ * 서명이 맞아도 요청자 판정이 거절하는 Control Plane 도구 호출을 고정한다.
  *
  * <p>서명이 맞고 origin 실행도 찾았는데 거절하는 경우라, 서명이 틀린 호출과 같은 코드로 답하는지를 함께 본다.
  */
@@ -172,5 +172,18 @@ class McpCallerResolverTest {
             CredentialScope.DEDICATED,
             AgentVisibility.PRIVATE,
             USER_ID);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 시킨 쓰기를 읽는 판단의 session 은 어떤 도구도 부르지 못한다")
+    void directedWriteJudgeCannotCallTools() {
+        String root = RunSession.newDirectedWriteJudgeSession();
+        when(owners.resolve(PROFILE, root, root)).thenReturn(origin);
+        when(origin.hermesSessionId()).thenReturn(root);
+
+        for (String name : List.of(TOOL, "task_create", "browser_page_open")) {
+            assertThatThrownBy(() -> resolver.resolve(principal, name, McpCallSigner.context(TOKEN, name, root))).isInstanceOf(ApiException.class);
+        }
     }
 }

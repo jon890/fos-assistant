@@ -1,17 +1,16 @@
 package com.bifos.assistant.context.eval;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.AgentMemoryCollection;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
-import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.context.eval.MemoryEvalDataset.Case;
 import com.bifos.assistant.context.eval.MemoryEvalDataset.Filler;
 import com.bifos.assistant.context.eval.MemoryEvalDataset.MemorySeed;
 import com.bifos.assistant.memory.MemorySupersedeRows;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
+import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
@@ -50,7 +49,6 @@ final class MemoryEvalFixture {
     private final MemoryEvalDataset dataset;
     private final MemoryRepository memories;
     private final AgentRepository agents;
-    private final AgentMemoryCollectionRepository grants;
     private final JdbcTemplate jdbc;
     private final TestClock clock;
     private final List<Long> createdAgentIds = new ArrayList<>();
@@ -62,7 +60,6 @@ final class MemoryEvalFixture {
         MemoryEvalDataset dataset,
         MemoryRepository memories,
         AgentRepository agents,
-        AgentMemoryCollectionRepository grants,
         JdbcTemplate jdbc,
         TestClock clock,
         MemoryTexts texts,
@@ -72,7 +69,6 @@ final class MemoryEvalFixture {
         this.dataset = dataset;
         this.memories = memories;
         this.agents = agents;
-        this.grants = grants;
         this.jdbc = jdbc;
         this.clock = clock;
     }
@@ -82,7 +78,6 @@ final class MemoryEvalFixture {
     void tearDown() {
         memories.deleteAll();
         for (Long agentId : createdAgentIds) {
-            jdbc.update("DELETE FROM agent_memory_collection WHERE agent_id = ?", agentId);
             agents.deleteById(agentId);
         }
         createdAgentIds.clear();
@@ -97,7 +92,7 @@ final class MemoryEvalFixture {
 
     /**
      * 사례의 Memory 를 새로 넣는다. {@code supersedes} 가 참이면 {@code supersedes} 마다 옛 항목의 {@code superseded_by_memory_id} 에 새 항목을
-     * 적는다. 거짓이면 대체가 없는 구조다(ADR-20261202 / table-drop-steps).
+     * 적는다. 거짓이면 대체가 없는 구조다.
      */
     Map<String, Long> seed(Case each, boolean supersedes) {
         memories.deleteAll();
@@ -179,13 +174,14 @@ final class MemoryEvalFixture {
 
 
     /**
-     * 사례가 적은 요약을 적는다. 적지 않았으면 운영의 요약 규칙(설계 「요약 규칙」)과 같이, 꺼내는 방식이 {@code SEARCH} 인 개인 사실의
+     * 사례가 적은 요약을 적는다. 적지 않았으면 운영의 요약 규칙(설계 「요약 규칙」)과 같이, 작업 지식이 아니고 꺼내는 방식이 {@code SEARCH} 인 개인 사실의
      * 본문이 200자 이하일 때 요약 = 본문으로 둔다. 넣을 때 본문과 함께 암호화한다.
      */
     private static Memory withSummary(Memory memory, String summary) {
         if (summary != null) {
             memory.fillSummary(summary);
         } else if (memory.scope() == MemoryScope.USER
+            && MemoryTopics.topicEntry(memory.entryType(), memory.collection())
             && memory.entryType() == MemoryEntryType.MEMORY
             && memory.retrieval() == MemoryRetrieval.SEARCH
             && memory.content().length() <= Memory.SUMMARY_MAX) {
@@ -195,7 +191,7 @@ final class MemoryEvalFixture {
     }
 
 
-    /** 에이전트를 저장하고 사례 묶음이 적은 collection 만 받게 한다. 저장하면 딸려 오는 core 줄은 지우고 다시 넣는다. */
+    /** 사례 묶음이 적은 에이전트를 저장한다. */
     Map<String, Long> createAgents() {
         Map<String, Long> agentIds = new LinkedHashMap<>();
         for (MemoryEvalDataset.Agent each : dataset.agents()) {
@@ -212,10 +208,6 @@ final class MemoryEvalFixture {
                     null)))
                 .id();
             createdAgentIds.add(agentId);
-            jdbc.update("DELETE FROM agent_memory_collection WHERE agent_id = ?", agentId);
-            each.collections()
-                .forEach(grant -> grants.save(
-                    AgentMemoryCollection.of(agentId, grant.collection())));
             agentIds.put(each.key(), agentId);
         }
         return agentIds;

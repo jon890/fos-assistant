@@ -18,7 +18,7 @@ import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
-/** 개인 지식 문서나 기억 하나를 보관하는 도구다. 주인은 origin 실행의 사용자다(ADR-20261203 / personal-knowledge). */
+/** 개인 지식 문서나 기억 하나를 보관하는 도구다. 주인은 origin 실행의 사용자다(docs/features/proactive/personal-knowledge/README.md 의 「정한 규칙」). */
 @Component
 @Slf4j
 @RequiredArgsConstructor
