@@ -2,24 +2,48 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { placeOf } from "../../src/components/shell/place-of.ts";
 
-test("기본 대화와 아직 목적을 모르는 대화는 「대화」 다", () => {
-  assert.equal(placeOf("/", false), "chat");
-  assert.equal(placeOf("/chat/abc", false), "chat");
-  assert.equal(placeOf("/chat/abc", false), "chat");
+test("대화 주소는 「대화」 다", () => {
+  assert.equal(placeOf("/"), "chat");
+  assert.equal(placeOf("/chat/abc"), "chat");
 });
 
-test("할 일과 연결은 그 아래 주소까지 자기 곳이고, 없앤 맡길 일 주소는 어느 곳도 아니다", () => {
-  assert.equal(placeOf("/todo", false), "todo");
-  assert.equal(placeOf("/todo/x", false), "todo");
-  assert.equal(placeOf("/todos", false), null);
-  assert.equal(placeOf("/use-cases", false), null);
-  assert.equal(placeOf("/connections", false), "connections");
-  assert.equal(placeOf("/connections/12", false), "connections");
-  assert.equal(placeOf("/connectionsx", false), null);
+test("메뉴에서 여는 화면은 주소가 전과 같아도 새 자리의 곳이다", () => {
+  for (const [place, pathnames] of [
+    [
+      "todo",
+      [
+        "/todo",
+        "/todo/x",
+        "/tasks",
+        "/tasks/new",
+        "/tasks/1",
+        "/settings/work-log",
+      ],
+    ],
+    ["archive", ["/files", "/files/workspace", "/memory"]],
+    [
+      "connections",
+      [
+        "/connections",
+        "/connections/12",
+        "/agents",
+        "/agents/browser/skills/new",
+      ],
+    ],
+  ] as const)
+    for (const pathname of pathnames)
+      assert.equal(placeOf(pathname), place, pathname);
 });
 
-test("설정 틀의 주소는 「설정」 이고 실행 상세는 어느 곳도 아니다", () => {
-  assert.equal(placeOf("/tasks/1", true), "settings");
-  assert.equal(placeOf("/settings/history", true), "settings");
-  assert.equal(placeOf("/executions/12", false), null);
+test("설정과 실행 상세, 없앤 화면은 어느 곳도 아니다", () => {
+  for (const pathname of [
+    "/settings",
+    "/settings/notifications",
+    "/privacy",
+    "/executions/12",
+    "/use-cases",
+    "/todos",
+    "/connectionsx",
+  ])
+    assert.equal(placeOf(pathname), null, pathname);
 });
