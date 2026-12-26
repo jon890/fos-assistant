@@ -71,7 +71,7 @@ public class SharedInstructionEditor {
         Map<Long, String> people = names.namesInGroup(admin.groupId());
         return InstructionSections.all().stream()
             .map(section -> section.stored()
-                ? storedSections.view(section, people, false)
+                ? storedSections.view(section, false)
                 : view(section, decode(admin.groupId(), section, rows.get(section.key().settingKey())), people, false))
             .toList();
     }
@@ -102,7 +102,7 @@ public class SharedInstructionEditor {
         requireAdmin(admin);
         InstructionSections.Section section = InstructionSections.of(key);
         if (section.stored()) {
-            return storedSections.view(section, names.namesInGroup(admin.groupId()), true);
+            return storedSections.view(section, true);
         }
         Row row = settings.read(admin.groupId(), key.settingKey())
             .map(raw -> decode(admin.groupId(), section, raw))

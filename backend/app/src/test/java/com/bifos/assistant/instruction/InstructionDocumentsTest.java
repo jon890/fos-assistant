@@ -124,6 +124,23 @@ class InstructionDocumentsTest {
 
 
     @Test
+    @DisplayName("다른 그룹의 관리자가 저장한 글도 저장한 사람의 이름을 보이고, 관리자가 아니면 읽지 못한다")
+    void showsNameOfAdminInAnotherGroup() {
+        editor.save(admin, KEY, "다른 그룹이 고친 글" + NAMES, 1);
+        CurrentUser other = new CurrentUser(second.id(), second.email(), second.displayName(), groupId + 500_000, UserRole.ADMIN);
+
+        SharedInstructionSection section = editor.section(other, KEY);
+
+        assertThat(section.versions().getFirst().savedByName()).isEqualTo("관리자 가");
+        assertThat(editor.list(other)).filteredOn(listed -> listed.key() == KEY)
+            .singleElement().extracting(SharedInstructionSection::lastSavedByName).isEqualTo("관리자 가");
+        CurrentUser member = new CurrentUser(second.id(), second.email(), second.displayName(), groupId, UserRole.MEMBER);
+        assertCode(() -> editor.section(member, KEY), ErrorCode.FORBIDDEN);
+        assertCode(() -> editor.list(member), ErrorCode.FORBIDDEN);
+    }
+
+
+    @Test
     @DisplayName("같은 글은 새 버전을 만들지 않고, 오래된 버전으로 온 저장은 충돌이며, 없는 버전으로는 되돌리지 못한다")
     void rejectsStaleAndUnknownVersions() {
         String body = editor.section(admin, KEY).body();

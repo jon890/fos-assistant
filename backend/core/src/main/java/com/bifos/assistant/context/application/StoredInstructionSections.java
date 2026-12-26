@@ -7,8 +7,10 @@ import com.bifos.assistant.context.application.dto.SharedInstructionVersion;
 import com.bifos.assistant.instruction.application.InstructionDocuments;
 import com.bifos.assistant.instruction.application.dto.InstructionVersion;
 import com.bifos.assistant.instruction.domain.InstructionReason;
+import com.bifos.assistant.user.application.UserDisplayNameService;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -22,10 +24,13 @@ import org.springframework.stereotype.Component;
 class StoredInstructionSections {
 
     private final InstructionDocuments documents;
+    private final UserDisplayNameService names;
 
 
-    SharedInstructionSection view(InstructionSections.Section section, Map<Long, String> people, boolean withVersions) {
+    SharedInstructionSection view(InstructionSections.Section section, boolean withVersions) {
         List<InstructionVersion> versions = documents.versions(section.declaration());
+        // 설치 전체에 하나인 글이라 다른 그룹의 관리자가 저장했을 수 있다. 이름만 꺼낸다
+        Map<Long, String> people = names.namesOf(versions.stream().map(InstructionVersion::savedBy).filter(Objects::nonNull).distinct().toList());
         InstructionVersion now = versions.getFirst();
         String first = versions.getLast().body();
         return new SharedInstructionSection(
