@@ -1,4 +1,4 @@
-package com.bifos.assistant.followup.application;
+package com.bifos.assistant.followup.application.support;
 
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.room.application.RoomConversations;

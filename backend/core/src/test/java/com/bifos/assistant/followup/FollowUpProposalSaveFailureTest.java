@@ -14,7 +14,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.followup.application.service.FollowUpService;
 import com.bifos.assistant.followup.application.service.FollowUpSuggestions;
-import com.bifos.assistant.followup.application.ProposalHomes;
+import com.bifos.assistant.followup.application.support.ProposalHomes;
 import com.bifos.assistant.followup.application.dto.ProposalHome;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
 import com.bifos.assistant.followup.domain.FollowUp;

@@ -623,7 +623,6 @@ ProfileKeyFactory
 ProfileSeedRunner
 ProfileSeedTurns
 ProfileSkillFilesAdapter
-ProposalHomes
 ProviderCredentialExpiryNotice
 ProviderCredentialFailures
 ProviderCredentialNotices
