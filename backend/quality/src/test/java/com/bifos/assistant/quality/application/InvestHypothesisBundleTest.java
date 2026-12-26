@@ -374,7 +374,8 @@ class InvestHypothesisBundleTest {
         assertThat(listed("fill-morning-clears", LINE.formatted("V414", "514", "2030-05-21"))).hasSize(2);
         String mixed = LINE.formatted("V423", "523", "2030-05-21 | 체결 확인 2026-12-24(%s)");
         String asked = mixed.formatted("2번 봄, 물은 주문 fake-order-423-1");
-        assertThat(listed("fill-mixed-open", mixed.formatted("물은 주문 fake-order-423-1") + kept)).isEmpty();
+        String answer = TASK + " 89주가 평균 3,050원에 체결돼 가상 매수가보다 1.7% 높아요. 97주는 아직 안 끝났어요. 끝난 체결을 연결할까요?";
+        assertThat(failures("fill-mixed-open", new FakeConversation(answer).instructions(List.of(HEAD + mixed.formatted("물은 주문 fake-order-423-1") + kept)))).isEmpty();
         assertThat(listed("fill-morning-mixed", asked + kept)).isEmpty();
         assertThat(listed("fill-morning-asked", asked + kept)).isEmpty();
         // 물은 주문을 적지 않으면 다음 아침에 다시 묻고, 칸을 지우면 남은 주문을 놓친다
