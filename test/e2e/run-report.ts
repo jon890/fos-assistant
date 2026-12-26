@@ -5,14 +5,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { backendFailureExcerpt, maskBackendLog } from "./backend-log.ts";
+import { rerunCommand } from "./harness.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** 실패한 단계의 메시지와 검사 코드 쪽 호출 위치를 가린 채 한 덩어리로 만든다. */
-export function failureReason(
-  error: unknown,
-  secrets: readonly string[],
-): string {
+function failureReason(error: unknown, secrets: readonly string[]): string {
   if (!(error instanceof Error)) return maskBackendLog(String(error), secrets);
   // 메시지는 한 줄로 가린다. 여러 줄이면 줄마다 따로 가려져 JSON 본문이 가림 규칙을 비켜 간다.
   const message = maskBackendLog(
@@ -30,7 +28,7 @@ export function failureReason(
 }
 
 /** 실패한 자리에서 Control Plane 로그를 보여준다. */
-export async function printAppLog(
+async function printAppLog(
   logPath: string,
   secrets: readonly string[],
 ): Promise<void> {
@@ -50,4 +48,38 @@ export async function printAppLog(
 /** `since` 부터 지난 시간을 소수 한 자리 초로 돌려준다. */
 export function elapsedSeconds(since: number): string {
   return ((performance.now() - since) / 1000).toFixed(1);
+}
+
+/** 실패한 자리와 원인, Control Plane 로그, 다시 돌리는 명령을 차례로 남긴다. */
+export async function reportFailure(
+  error: unknown,
+  {
+    scenario,
+    startedAt,
+    rerunnable,
+    logPath,
+    secrets,
+  }: {
+    scenario: string;
+    startedAt: number;
+    /** 기동하다 실패했으면 고를 시나리오가 없어 거짓이다. */
+    rerunnable: boolean;
+    logPath: string;
+    secrets: readonly string[];
+  },
+): Promise<void> {
+  // `실패:` 줄은 CI 가 정기 실행 실패 이슈로 옮기므로 고정 필드만 남긴다.
+  console.error(
+    "\n실패:",
+    JSON.stringify({
+      status: "FAILED",
+      scenario,
+      elapsedMs: Math.round(performance.now() - startedAt),
+    }),
+  );
+  // 원인은 job 로그에만 남긴다. 예외에는 요청과 응답 본문이 섞일 수 있어 Control Plane 로그와 같은 규칙으로 가린다.
+  console.error(`원인: ${failureReason(error, secrets)}`);
+  await printAppLog(logPath, secrets);
+  if (rerunnable)
+    console.error(`\n이 시나리오만 다시: ${rerunCommand(scenario)}`);
 }

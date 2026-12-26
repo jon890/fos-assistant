@@ -7,18 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { ScenarioFailure } from "./harness.ts";
 import { FAKE_DASHBOARD_TOKEN } from "./fake-hermes.ts";
-import { DAD_BINDING } from "./scenarios/binding.ts";
 import { E2E_STREAM_HEARTBEAT } from "./scenarios/stream-heartbeat.ts";
-import { AGENT_TOOLS_PROFILE } from "./scenarios/agent-tools.ts";
-import { MCP_PRINCIPAL_PROFILE } from "./scenarios/mcp-principal.ts";
-import { FOLLOW_UP_MCP_PROFILE } from "./scenarios/follow-up-mcp.ts";
-import { FILE_SPACE_READ_PROFILE } from "./scenarios/file-space-read-mcp.ts";
-import { MEMORY_REMEMBER_MCP_PROFILE } from "./scenarios/memory-remember-mcp.ts";
-import { NATIVE_DELEGATION_PROFILE } from "./scenarios/native-delegation-mcp.ts";
-import { CONTENT_DRAFT_PROFILE } from "./scenarios/content-draft-mcp.ts";
-import { MEDIA_OBSERVATION_PROFILE } from "./scenarios/media-observation-mcp.ts";
-import { DELEGATION_PROFILE } from "./scenarios/delegation.ts";
-import { CHAT_QUEUE_PROFILE } from "./scenarios/chat-queue.ts";
 import { E2E_QUALITY_FEATURE_TIMEOUT } from "./scenarios/deploy-check.ts";
 import { E2E_QUALITY_EVAL_TIMEOUT } from "./scenarios/eval-run.ts";
 import { smokeBundleCommand } from "./smoke-bundle.ts";
@@ -52,7 +41,7 @@ const SMOKE_BUNDLE_DIR = join(ROOT, "backend", "app", "build", "smoke-bundle");
  * <p>기동과 재기동은 이 묶음을 java 로 바로 띄워 Gradle 을 다시 거치지 않는다. 처음 띄울 때 컴파일이 `HEALTH_TIMEOUT_MS`
  * 안에 들어가면 느린 러너에서 기동 한도를 넘기므로(#993), 기동 한도는 JVM 기동만 재고 컴파일은 job 의 시간 한도에 맡긴다.
  */
-export async function buildSmokeBundle(logPath: string): Promise<void> {
+async function buildSmokeBundle(logPath: string): Promise<void> {
   const log = createWriteStream(logPath, { flags: "a" });
   const gradle = gradleInvocation(ROOT, [
     "--no-daemon",
@@ -78,10 +67,7 @@ export async function buildSmokeBundle(logPath: string): Promise<void> {
   }
 }
 
-export async function waitForHealth(
-  url: string,
-  logPath: string,
-): Promise<void> {
+async function waitForHealth(url: string, logPath: string): Promise<void> {
   const deadline = Date.now() + HEALTH_TIMEOUT_MS;
   while (Date.now() < deadline) {
     try {
@@ -103,7 +89,7 @@ export async function waitForHealth(
  *
  * <p>Control Plane 이 보는 경로와 에이전트가 보는 경로가 같은 기계의 같은 디렉터리다. 대역이 입력에 적힌 폴더에 곧바로 쓴다.
  */
-export async function makeArtifactRoot(work: string): Promise<string> {
+async function makeArtifactRoot(work: string): Promise<string> {
   const artifactRoot = join(work, "artifacts");
   await mkdir(artifactRoot, { recursive: true });
   return artifactRoot;
@@ -115,7 +101,7 @@ export async function makeArtifactRoot(work: string): Promise<string> {
  * <p>운영에서는 붙여 둔 디렉터리다. Control Plane 은 Hermes 에 도구 설정을 보내기 전에 이 아래에 주인의 디렉터리를 만들고,
  * 루트가 없으면 설정 쓰기를 409 로 멈춘다(ADR-091).
  */
-export async function makeAttachmentRoot(work: string): Promise<string> {
+async function makeAttachmentRoot(work: string): Promise<string> {
   const attachmentRoot = join(work, "attachments");
   await mkdir(attachmentRoot, { recursive: true });
   return attachmentRoot;
@@ -133,22 +119,13 @@ export async function makeSkillRoot(work: string): Promise<string> {
 }
 
 /** profile 이름을 파일 이름으로 쓰는 mode 600 key 디렉터리를 만든다. 운영과 같은 모양이다. */
-export async function writeProfileKeys(work: string): Promise<string> {
+async function writeProfileKeys(
+  work: string,
+  profiles: readonly string[],
+): Promise<string> {
   const keyDir = join(work, "keys");
   await mkdir(keyDir, { recursive: true });
-  for (const profileName of [
-    DAD_BINDING.profileName,
-    AGENT_TOOLS_PROFILE,
-    MCP_PRINCIPAL_PROFILE,
-    FOLLOW_UP_MCP_PROFILE,
-    FILE_SPACE_READ_PROFILE,
-    MEMORY_REMEMBER_MCP_PROFILE,
-    NATIVE_DELEGATION_PROFILE,
-    MEDIA_OBSERVATION_PROFILE,
-    CONTENT_DRAFT_PROFILE,
-    DELEGATION_PROFILE,
-    CHAT_QUEUE_PROFILE,
-  ]) {
+  for (const profileName of profiles) {
     const keyFile = join(keyDir, profileName);
     await writeFile(keyFile, PROFILE_KEY);
     await chmod(keyFile, 0o600);
@@ -156,7 +133,7 @@ export async function writeProfileKeys(work: string): Promise<string> {
   return keyDir;
 }
 
-export function startControlPlane(
+function startControlPlane(
   appPort: number,
   keyDir: string,
   dashboardBaseUrl: string,
@@ -290,7 +267,7 @@ function alive(pid: number): boolean {
 }
 
 /** 프로세스 그룹과 그 자손 모두에 SIGKILL 을 보내고 전부 끝날 때까지 기다린다. */
-export async function killControlPlane(app: ChildProcess): Promise<void> {
+async function killControlPlane(app: ChildProcess): Promise<void> {
   if (app.pid === undefined) return;
   const victims = processTree(app.pid);
   try {
@@ -312,3 +289,70 @@ export async function killControlPlane(app: ChildProcess): Promise<void> {
     await new Promise((done) => setTimeout(done, 100));
   }
 }
+
+/**
+ * 검사할 Control Plane 하나를 준비한다. 다시 띄워도 같은 폴더와 데이터를 쓴다.
+ *
+ * @param work 이 실행의 임시 폴더. key 와 결과물, 첨부, 데이터베이스 파일을 이 아래에 둔다
+ */
+export async function prepareControlPlane({
+  work,
+  logPath,
+  appPort,
+  hermesBaseUrl,
+  skillRoot,
+  profiles,
+}: {
+  work: string;
+  logPath: string;
+  appPort: number;
+  hermesBaseUrl: string;
+  skillRoot: string;
+  profiles: readonly string[];
+}): Promise<ControlPlane> {
+  const keyDir = await writeProfileKeys(work, profiles);
+  const artifactRoot = await makeArtifactRoot(work);
+  const attachmentRoot = await makeAttachmentRoot(work);
+  const baseUrl = `http://127.0.0.1:${appPort}`;
+  let app: ChildProcess | undefined;
+
+  const launch = async (): Promise<void> => {
+    app = startControlPlane(
+      appPort,
+      keyDir,
+      hermesBaseUrl,
+      logPath,
+      attachmentRoot,
+      artifactRoot,
+      skillRoot,
+      join(work, "smoke"),
+    );
+    await waitForHealth(`${baseUrl}/actuator/health`, logPath);
+  };
+  const stop = async (): Promise<void> => {
+    if (app !== undefined) await killControlPlane(app);
+  };
+
+  return {
+    baseUrl,
+    start: async () => {
+      await buildSmokeBundle(logPath);
+      await launch();
+    },
+    restart: async () => {
+      await stop();
+      await launch();
+    },
+    stop,
+  };
+}
+
+export type ControlPlane = {
+  readonly baseUrl: string;
+  /** 컴파일을 끝내고 처음 띄운다. 요청을 받을 수 있을 때까지 기다린다. */
+  start(): Promise<void>;
+  /** 강제로 내리고 같은 데이터로 다시 띄운다. */
+  restart(): Promise<void>;
+  /** 내린다. 띄운 적이 없으면 아무것도 하지 않는다. */
+  stop(): Promise<void>;
+};

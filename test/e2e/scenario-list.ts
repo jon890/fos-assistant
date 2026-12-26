@@ -8,7 +8,7 @@ import { authScenario } from "./scenarios/auth.ts";
 import { signInScenario } from "./scenarios/signin.ts";
 import { peopleScenario } from "./scenarios/people.ts";
 import { meScenario } from "./scenarios/me.ts";
-import { bindingScenario } from "./scenarios/binding.ts";
+import { bindingScenario, DAD_BINDING } from "./scenarios/binding.ts";
 import { agentsScenario } from "./scenarios/agents.ts";
 import { agentAddressScenario } from "./scenarios/agent-address.ts";
 import { personaScenario } from "./scenarios/persona.ts";
@@ -30,16 +30,43 @@ import { modelSelectionScenario } from "./scenarios/model-selection.ts";
 import { busyScenario } from "./scenarios/busy.ts";
 import { chatAttachmentScenario } from "./scenarios/chat-attachment.ts";
 import { artifactScenario } from "./scenarios/artifact.ts";
-import { agentToolsScenario } from "./scenarios/agent-tools.ts";
-import { mcpPrincipalScenario } from "./scenarios/mcp-principal.ts";
-import { followUpMcpScenario } from "./scenarios/follow-up-mcp.ts";
-import { fileSpaceReadMcpScenario } from "./scenarios/file-space-read-mcp.ts";
-import { memoryRememberMcpScenario } from "./scenarios/memory-remember-mcp.ts";
+import {
+  AGENT_TOOLS_PROFILE,
+  agentToolsScenario,
+} from "./scenarios/agent-tools.ts";
+import {
+  MCP_PRINCIPAL_PROFILE,
+  mcpPrincipalScenario,
+} from "./scenarios/mcp-principal.ts";
+import {
+  FOLLOW_UP_MCP_PROFILE,
+  followUpMcpScenario,
+} from "./scenarios/follow-up-mcp.ts";
+import {
+  FILE_SPACE_READ_PROFILE,
+  fileSpaceReadMcpScenario,
+} from "./scenarios/file-space-read-mcp.ts";
+import {
+  MEMORY_REMEMBER_MCP_PROFILE,
+  memoryRememberMcpScenario,
+} from "./scenarios/memory-remember-mcp.ts";
 import { agentLifecycleScenario } from "./scenarios/agent-lifecycle.ts";
-import { nativeDelegationScenario } from "./scenarios/native-delegation-mcp.ts";
-import { contentDraftMcpScenario } from "./scenarios/content-draft-mcp.ts";
-import { mediaObservationMcpScenario } from "./scenarios/media-observation-mcp.ts";
-import { delegationScenario } from "./scenarios/delegation.ts";
+import {
+  NATIVE_DELEGATION_PROFILE,
+  nativeDelegationScenario,
+} from "./scenarios/native-delegation-mcp.ts";
+import {
+  CONTENT_DRAFT_PROFILE,
+  contentDraftMcpScenario,
+} from "./scenarios/content-draft-mcp.ts";
+import {
+  MEDIA_OBSERVATION_PROFILE,
+  mediaObservationMcpScenario,
+} from "./scenarios/media-observation-mcp.ts";
+import {
+  DELEGATION_PROFILE,
+  delegationScenario,
+} from "./scenarios/delegation.ts";
 import { connectorScenario } from "./scenarios/connector.ts";
 import { connectorBindingScenario } from "./scenarios/connector-binding.ts";
 import { connectorPolicyScenario } from "./scenarios/connector-policy.ts";
@@ -49,6 +76,7 @@ import { deliveryRetryScenario } from "./scenarios/delivery-retry.ts";
 import { scheduledTaskScenario } from "./scenarios/scheduled-task.ts";
 import { proactiveCheckScenario } from "./scenarios/proactive-check.ts";
 import {
+  CHAT_QUEUE_PROFILE,
   chatQueueRestartScenario,
   chatQueueScenario,
 } from "./scenarios/chat-queue.ts";
@@ -138,4 +166,23 @@ export const BASE_SCENARIOS: readonly Scenario[] = [
   authScenario,
   peopleScenario,
   bindingScenario,
+];
+
+/**
+ * 시나리오가 쓰는 미리 만든 profile 이다. 대역의 key, 운영과 같은 key 파일, 켜 둔 도구가 모두 이 목록에서 나온다.
+ *
+ * <p>기본 toolset 에는 shell 과 file 이 있어 GROUP 에이전트로 등록되지 않는다. 그래서 모두 MCP 서버만 켠 profile 로 둔다.
+ */
+export const SCENARIO_PROFILES: readonly string[] = [
+  DAD_BINDING.profileName,
+  AGENT_TOOLS_PROFILE,
+  MCP_PRINCIPAL_PROFILE,
+  FOLLOW_UP_MCP_PROFILE,
+  FILE_SPACE_READ_PROFILE,
+  MEMORY_REMEMBER_MCP_PROFILE,
+  NATIVE_DELEGATION_PROFILE,
+  MEDIA_OBSERVATION_PROFILE,
+  CONTENT_DRAFT_PROFILE,
+  DELEGATION_PROFILE,
+  CHAT_QUEUE_PROFILE,
 ];
