@@ -26,6 +26,7 @@ import com.bifos.assistant.browser.login.application.LoginApprovals;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAgreed;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthUnconfirmed;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
@@ -246,6 +247,19 @@ class HandoffLoginsTest {
 
         verify(simpleAuths).submit(browser(OWNER.id()), HANDOFF, "example.com", PLAN, "TAB1", values, null, ORIGIN);
         verify(gate).leaveCard(OWNER.id());
+    }
+
+
+    @Test
+    @DisplayName("켠 동의와 사이트가 고른 대로 둔 칸을 한 알림에 나눠 적고, 둔 칸만 있으면 동의했다고 하지 않는다")
+    void tellsAgreedTermsAndKeptRadios() {
+        simpleAuthAction(OWNER.id(), HandoffNeed.SIMPLE_AUTH);
+
+        api.onSimpleAuthAgreed(new SimpleAuthAgreed(HANDOFF, List.of("[필수] 개인정보 수집"), List.of("성별 → 여")));
+        verify(notices).post(CONVERSATION, "간편인증에 필요한 항목에 동의했어요: [필수] 개인정보 수집\n간편인증에서 사이트가 고른 대로 둔 칸이에요: 성별 → 여");
+
+        api.onSimpleAuthAgreed(new SimpleAuthAgreed(HANDOFF, List.of(), List.of("성별 → 여")));
+        verify(notices).post(CONVERSATION, "간편인증에서 사이트가 고른 대로 둔 칸이에요: 성별 → 여");
     }
 
 

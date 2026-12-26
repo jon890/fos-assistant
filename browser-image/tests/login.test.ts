@@ -2869,7 +2869,19 @@ test(
         const request = await authPlan(body);
         const response = await call("auth", { ...request, radios: [id] });
         assert.equal(response.submitted, true, response.code);
+        assert.deepEqual(response.kept_radios, [id]);
         assert.deepEqual(await radioState(), ["sexf", true]);
+
+        const unused = await authPlan(radioForm(gender, "input", "[value=m]"));
+        const other = await call("auth", {
+          ...unused,
+          radios: [id, "r000000000000"],
+        });
+        assert.equal(other.submitted, false, "적은 것과 다른 값이 골라짐");
+        const still = await authPlan(iconForm);
+        const none = await call("auth", { ...still, radios: [id] });
+        assert.equal(none.submitted, true, none.code);
+        assert.equal(none.kept_radios, undefined, "골라지지 않은 라디오");
       },
     );
     await t.test(
@@ -2920,19 +2932,82 @@ test(
       },
     );
     await t.test(
-      "묻는 글을 읽지 못한 라디오와 이름표가 같은 라디오가 다른 묶음에 있으면, 비서가 무엇인지 알 수 없으므로 번호를 주지 않고 멈춘다",
+      "감싸는 요소가 없는 양식이라 라디오가 무엇을 묻는지 읽지 못하면, 선택 동의일 수 있어 번호를 주지 않고 멈춘다",
       async () => {
-        const same =
-          '<div><label><input type="radio" name="ads" value="y">예</label><label><input type="radio" name="ads" value="n">아니오</label><label><input type="radio" name="foreign" value="y">예</label><label><input type="radio" name="foreign" value="n">아니오</label></div>';
-        const response = await call(
-          "auth",
-          await authPlan(radioForm(same, "input", "[name=ads][value=y]")),
+        const bare =
+          '[선택] 혜택 소식 받기 <label><input type="radio" name="news" value="y">예</label><label><input type="radio" name="news" value="n">아니오</label>';
+        for (const on of ["#apps a", "input"]) {
+          const response = await call(
+            "auth",
+            await authPlan(radioForm(bare, on, "[name=news][value=y]")),
+          );
+          assert.equal(response.submitted, false, response.code);
+          assert.deepEqual(response.agree_changed, ["예"]);
+          assert.equal(response.changed_radios, undefined);
+          assert.equal(await typedName(), "");
+          assert.deepEqual(await radioState(), ["newsy", false]);
+        }
+      },
+    );
+    const pair = (between: string, yes = "동의함", no = "동의안함") =>
+      `<label><input type="radio" name="news" value="y">${yes}</label>${between}<label><input type="radio" name="news" value="n">${no}</label>`;
+    // 선택 동의를 사이트가 켰는데 라디오 가까이에는 무엇을 묻는지가 없는 모양이다
+    const changed = async (rows: string) => {
+      const response = await call(
+        "auth",
+        await authPlan(radioForm(rows, "#apps a", "[name=news][value=y]")),
+      );
+      assert.equal(response.submitted, false, response.code);
+      assert.deepEqual(await radioState(), ["newsy", false]);
+      return response.changed_radios;
+    };
+    await t.test(
+      "표의 옆 칸에 묻는 글이 있고 라디오 사이에 구분 기호만 있으면, 기호를 묻는 글로 보지 않고 옆 칸의 글을 준다",
+      async () => {
+        for (const rows of [
+          pair(" / "),
+          pair(" | "),
+          pair(" ", "동의", "미동의"),
+          pair(" ", "미동의", "동의"),
+        ]) {
+          const radios = await changed(
+            `<table><tr><th>[필수] 이용 약관</th><td>아래를 보세요</td></tr><tr><th>[선택] 마케팅 수신 동의</th><td>${rows}</td></tr></table>`,
+          );
+          assert.equal(radios?.length, 1, rows);
+          assert.match(radios[0].label, /^\[선택\] 마케팅 수신 동의 /);
+          assert.doesNotMatch(radios[0].label, /이용 약관/);
+        }
+      },
+    );
+    await t.test(
+      "라디오 둘레에 구분 기호만 있고 더 올라가면 다른 라디오나 입력 칸까지 품거나, 글이 길어 잘리면 묻는 글을 읽지 못한 것으로 보고 번호를 주지 않는다",
+      async () => {
+        const row = (cells: string) => `<tr>${cells}</tr>`;
+        const own = row(`<td>${pair(" / ")}</td>`);
+        for (const rows of [
+          `<table>${row('<th>성별</th><td><label><input type="radio" name="sex">남</label><label><input type="radio" name="sex">여</label></td>')}${own}</table>`,
+          `<table>${row('<th>아이디 저장</th><td><input type="checkbox" name="save"></td>')}${own}</table>`,
+          `<div>${"약관의 긴 설명입니다. ".repeat(12)}[선택] 소식 받기 ${pair(" / ")}</div>`,
+          `<p>[선택] 혜택 소식 받기</p><p>${pair(" / ", "예", "아니오")}</p>`,
+          `<p>[선택] 혜택 소식 받기</p><p>${pair(" ", "예", "아니오")} *</p>`,
+          `<p>[선택] 혜택 소식 받기</p><p>${pair(" ", "예", "아니오").replaceAll("<input", '<input aria-label="선택지"')}</p>`,
+          `<p>[선택] 혜택 소식 받기</p><p>${pair(" ", "예", "아니오")
+            .replaceAll(/<\/?label>/g, "")
+            .replaceAll("<input", '<input aria-label="선택지"')}</p>`,
+        ])
+          assert.equal(await changed(rows), undefined, rows.slice(0, 60));
+      },
+    );
+    await t.test(
+      "라디오 옆에 '선택해 주세요' 만 있으면 서버가 낱말로 가리지 않고 그 글을 그대로 주어, 무엇을 묻는지 없다는 것을 비서가 볼 수 있게 한다",
+      async () => {
+        const radios = await changed(
+          `<p>[선택] 혜택 소식 받기</p><p>${pair(" ", "예", "아니오")} 선택해 주세요</p>`,
         );
-        assert.equal(response.submitted, false, response.code);
-        assert.deepEqual(response.agree_changed, ["예"]);
-        assert.equal(response.changed_radios, undefined);
-        assert.equal(await typedName(), "");
-        assert.deepEqual(await radioState(), ["adsy", false]);
+        assert.deepEqual(
+          radios.map((radio: { label: string }) => radio.label),
+          ["예 아니오 선택해 주세요 → 예"],
+        );
       },
     );
     await t.test(

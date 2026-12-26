@@ -392,6 +392,13 @@ class BrowserSimpleAuthRequesterTest {
         assertThat(changed.status()).isEqualTo(SimpleAuthRequests.AGREE_CHANGED);
         assertThat(changed.reason()).isEqualTo("[선택] 소식 받기");
         assertThat(changed.toggles()).isEqualTo(radios);
+
+        SimpleAuthPlan.Radio gender = new SimpleAuthPlan.Radio("r0123456789ab", "성별 남 여 → 여");
+        when(auths.offered(7L, "example.com", List.of("r0123456789ab"))).thenReturn(List.of(gender));
+        SimpleAuthRequest accepted = new SimpleAuthRequest(REQUEST.apps(), REQUEST.fields(), REQUEST.submit(), REQUEST.entry(), List.of(), List.of("r0123456789ab"));
+        when(screens.judge(any(), eq(TAB), eq(accepted))).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, PLAN, "example.com", null));
+        requester.request(USER, 99L, TAB, accepted, null, false);
+        verify(auths).auto(browser(7L), handoff, "example.com", PLAN.withRadios(List.of(gender)), TAB, 99L);
         verify(conversations, never()).post(any(), contains("요청했어요"));
     }
 

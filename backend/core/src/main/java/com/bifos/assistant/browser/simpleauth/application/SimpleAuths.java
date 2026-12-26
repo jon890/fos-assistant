@@ -88,6 +88,11 @@ public class SimpleAuths {
     /** 요청 뒤의 화면을 판단하는 횟수다. 그래도 모르면 요청이 갔는지 모르는 것으로 둔다. */
     private static final int MAX_CONFIRMS = 2;
     private static final int MAX_TERM = 40;
+    private static final String NAMELESS = "이름 없는 칸";
+    /** 브라우저 서비스가 라디오의 묻는 글과 고른 값 사이에 두는 글이다. */
+    private static final String RADIO_VALUE = " → ";
+    /** 브라우저 서비스가 주는 묻는 글의 길이 상한이다. */
+    private static final int MAX_QUESTION = 120;
 
     private final BrowserLoginDriver driver;
     private final SimpleAuthScreens screens;
@@ -109,7 +114,7 @@ public class SimpleAuths {
     private record Target(Long userId, String site) {
     }
 
-    private record Refusal(String reason, boolean agreeChanged, List<SimpleAuthToggle> radios, Instant at) {
+    private record Refusal(Target target, String reason, boolean agreeChanged, List<SimpleAuthToggle> radios, Instant at) {
     }
 
     /** 진행 기록 하나다. 잠금을 쥔 쪽만 칸을 바꾼다. */
@@ -354,7 +359,7 @@ public class SimpleAuths {
             if (!requested.get().agreeChanged().isEmpty()) {
                 // 본인 정보를 넣지 않았거나 비웠고 요청도 하지 않았다. 앞서 보낸 요청이 갔는지 모르는 기억은 그대로 둔다
                 release(entry.browserKey, tab.get(), true);
-                refusals.put(key, new Refusal(names(requested.get().agreeChanged(), HeldIdentity.of(merged)), true,
+                refusals.put(key, new Refusal(new Target(entry.userId, entry.site), names(requested.get().agreeChanged(), HeldIdentity.of(merged)), true,
                     radios(requested.get().changedRadios(), HeldIdentity.of(merged)), clock.instant()));
                 entry.notice = REFUSED;
                 entry.step = Step.DONE;
@@ -433,20 +438,38 @@ public class SimpleAuths {
     }
 
 
-    /** 켠 동의를 대화에 한 번만 알린다. 화면을 확인하지 못하고 끝나도 이미 켠 것이므로, 거절이 아닌 모든 끝에서 부른다. */
+    /** 켠 동의와 켜진 채 보낸 라디오를 대화에 한 번만 알린다. 화면을 확인하지 못하고 끝나도 이미 켠 것이므로, 거절이 아닌 모든 끝에서 부른다. */
     private void tellAgreed(UUID key, Entry entry) {
-        if (entry.agreedTold || entry.plan.agree().isEmpty()) {
+        List<String> radios = entry.requested.keptRadios().stream().map(radio -> brief(radio.label())).toList();
+        if (entry.agreedTold || entry.plan.agree().isEmpty() && radios.isEmpty()) {
             return;
         }
         entry.agreedTold = true;
         publish(new SimpleAuthAgreed(key, entry.plan.agree().stream().map(term -> LoginScreenDigest.shownText(term.label(), List.of(), MAX_TERM))
-            .flatMap(Optional::stream).toList()));
+            .map(name -> name.orElse(NAMELESS)).toList(), radios));
+    }
+
+
+    /**
+     * 알림에 적을 라디오의 이름이다. 끝의 고른 값이 잘려 나가지 않게 묻는 글과 따로 자른다. 묻는 글은 뒤쪽의 "[선택]" 이 사라지지 않게 브라우저 서비스가 주는 만큼 남긴다. 본인 정보는
+     * 멈출 때 이미 가렸다.
+     */
+    private static String brief(String label) {
+        int value = label.lastIndexOf(RADIO_VALUE);
+        return value < 0 ? cut(label, MAX_QUESTION)
+            : cut(label.substring(0, value), MAX_QUESTION) + RADIO_VALUE + cut(label.substring(value + RADIO_VALUE.length()), MAX_TERM);
+    }
+
+
+    private static String cut(String text, int max) {
+        // 두 글자로 된 문자(이모지 등)의 가운데에서 자르지 않는다
+        return text.length() <= max ? text : text.substring(0, Character.isLowSurrogate(text.charAt(max)) ? max - 1 : max);
     }
 
 
     /** 사이트가 요청을 받지 않았다. 넣은 칸을 비우고 인증 탭을 닫은 뒤, 까닭을 비서가 읽게 남긴다. 휴대폰에 온 것이 없으므로 확인하라고 하지 않는다. */
     private void refuse(UUID key, Entry entry, String reason) {
-        refusals.put(key, new Refusal(reason, false, List.of(), clock.instant()));
+        refusals.put(key, new Refusal(new Target(entry.userId, entry.site), reason, false, List.of(), clock.instant()));
         unconfirmed.remove(new Target(entry.userId, entry.site));
         entry.unclosed = entry.tab;
         entry.requested = null;
@@ -484,6 +507,18 @@ public class SimpleAuths {
     /** 사이트가 스스로 골라 멈춘 라디오다. 비서가 켜진 채 보내도 된다고 판단하면 그 번호를 적어 다시 청한다. 이름은 사이트가 쓴 글이다. */
     public List<SimpleAuthToggle> changedRadios(UUID key) {
         return Optional.ofNullable(refusals.get(key)).map(Refusal::radios).orElse(List.of());
+    }
+
+
+    /**
+     * 비서가 적은 번호 가운데 이 사이트에서 멈추며 알려 준 라디오다. 알려 준 적이 없거나 오래돼 잊은 번호는 뺀다. 그러면 다시 멈추며 이름과 함께 알려 주므로, 이름을 모르는
+     * 라디오가 켜진 채 나가지 않는다.
+     */
+    public List<SimpleAuthPlan.Radio> offered(Long userId, String site, List<String> ids) {
+        Target target = new Target(userId, site);
+        Map<String, String> labels = refusals.values().stream().filter(refusal -> refusal.target().equals(target))
+            .flatMap(refusal -> refusal.radios().stream()).collect(Collectors.toMap(SimpleAuthToggle::id, SimpleAuthToggle::label, (first, second) -> first));
+        return ids.stream().distinct().filter(labels::containsKey).map(id -> new SimpleAuthPlan.Radio(id, labels.get(id))).toList();
     }
 
 

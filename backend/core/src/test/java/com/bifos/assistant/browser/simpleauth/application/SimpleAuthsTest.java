@@ -58,6 +58,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -890,6 +891,10 @@ class SimpleAuthsTest {
             assertThat(radio.id()).isEqualTo("r0123456789ab");
             assertThat(radio.label()).as("사이트가 되풀이한 이름은 가린다").contains("성별 남 여 → 여").doesNotContain("가짜이름");
         });
+        assertThat(auths.offered(OWNER, SITE, List.of("r0123456789ab", "r999999999999"))).as("알려 준 번호만 이름과 함께 준다").singleElement()
+            .satisfies(radio -> assertThat(radio.label()).contains("성별 남 여 → 여").doesNotContain("가짜이름"));
+        assertThat(auths.offered(8L, SITE, List.of("r0123456789ab"))).as("다른 사용자").isEmpty();
+        assertThat(auths.offered(OWNER, "other.example", List.of("r0123456789ab"))).as("다른 사이트").isEmpty();
         assertThat(view().step()).isEqualTo(Step.DONE);
         assertThat(released.get()).isEqualTo(1);
         verify(events).publishEvent(new SimpleAuthRefused(key));
@@ -920,7 +925,7 @@ class SimpleAuthsTest {
         auths.expire();
         auths.expire();
 
-        verify(events).publishEvent(new SimpleAuthAgreed(key, List.of("[필수] 개인정보 수집")));
+        verify(events).publishEvent(new SimpleAuthAgreed(key, List.of("[필수] 개인정보 수집"), List.of()));
         verify(events).publishEvent(new SimpleAuthUnconfirmed(key));
         assertThat(auths.known(OWNER, key)).get().satisfies(state -> {
             assertThat(state.step()).isEqualTo(Step.EXPIRED);
@@ -959,7 +964,7 @@ class SimpleAuthsTest {
 
         auths.end(key, false);
 
-        verify(events).publishEvent(new SimpleAuthAgreed(key, List.of("[필수] 개인정보 수집")));
+        verify(events).publishEvent(new SimpleAuthAgreed(key, List.of("[필수] 개인정보 수집"), List.of()));
         verify(events, never()).publishEvent(new SimpleAuthUnconfirmed(key));
     }
 
@@ -972,13 +977,53 @@ class SimpleAuthsTest {
         auths.view(browser(OWNER), key, SITE, agreed);
         now = now.plus(Duration.ofMinutes(6));
         auths.expire();
-        verify(events).publishEvent(new SimpleAuthAgreed(key, List.of("[필수] 개인정보 수집")));
+        verify(events).publishEvent(new SimpleAuthAgreed(key, List.of("[필수] 개인정보 수집"), List.of()));
 
         judged(SimpleAuthJudged.Outcome.REFUSED, "까닭");
         UUID refused = UUID.randomUUID();
         auths.submit(browser(OWNER), refused, SITE, agreed, STUCK, full(), null, 40L);
         auths.view(browser(OWNER), refused, SITE, agreed);
         auths.end(refused, true);
-        verify(events, never()).publishEvent(new SimpleAuthAgreed(refused, List.of("[필수] 개인정보 수집")));
+        verify(events, never()).publishEvent(new SimpleAuthAgreed(refused, List.of("[필수] 개인정보 수집"), List.of()));
+    }
+
+
+    @Test
+    @DisplayName("켤 동의가 없고 켜진 채 보낸 라디오만 있어도 그 칸을 한 번 알리고, 받아들였지만 켜지지 않은 라디오는 알리지 않으며, 긴 이름은 고른 값을 남기고 자른다")
+    void tellsKeptRadiosWithoutTerms() {
+        SimpleAuthPlan.Radio gender = new SimpleAuthPlan.Radio("r0123456789ab", "성별 남 여 → 여");
+        List<SimpleAuthPlan.Radio> kept = new ArrayList<>(List.of(gender));
+        SimpleAuthPlan radios = plan.withRadios(List.of(gender, new SimpleAuthPlan.Radio("r999999999999", "내외국인 → 내국인")));
+        when(screens.request(eq(browser(OWNER)), any(), eq(radios), anyString(), any()))
+            .thenAnswer(call -> Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", false).withKeptRadios(kept)));
+        when(screens.watch(eq(browser(OWNER)), any(), eq(radios), any())).thenReturn(SimpleAuthWatch.WAITING);
+        auths.submit(browser(OWNER), key, SITE, radios, STUCK, full(), null, 40L);
+
+        auths.view(browser(OWNER), key, SITE, radios);
+        now = now.plus(Duration.ofMinutes(6));
+        auths.expire();
+        verify(events).publishEvent(new SimpleAuthAgreed(key, List.of(), List.of("성별 남 여 → 여")));
+
+        UUID unchecked = UUID.randomUUID();
+        auths.submit(browser(OWNER), unchecked, SITE, radios, STUCK, full(), null, 40L);
+        auths.end(unchecked, false);
+        verify(events).publishEvent(new SimpleAuthAgreed(unchecked, List.of(), List.of("성별 남 여 → 여")));
+
+        kept.set(0, new SimpleAuthPlan.Radio("r0123456789ab", "가".repeat(110) + " [선택]" + "나".repeat(20) + " → 여"));
+        UUID longName = UUID.randomUUID();
+        auths.submit(browser(OWNER), longName, SITE, radios, STUCK, full(), null, 40L);
+        auths.end(longName, false);
+        verify(events).publishEvent(new SimpleAuthAgreed(longName, List.of(), List.of("가".repeat(110) + " [선택]" + "나".repeat(5) + " → 여")));
+    }
+
+
+    @Test
+    @DisplayName("켠 동의의 이름을 화면에서 읽지 못했어도 알림을 빠뜨리지 않고 이름 없는 칸이라고 적는다")
+    void tellsNamelessTerm() {
+        submitAgreed(new SimpleAuthPlan(HOST, plan.apps(), plan.fields(), plan.submit(), null, null, List.of(new SimpleAuthPlan.Target("sig-term", ""))));
+
+        auths.end(key, false);
+
+        verify(events).publishEvent(new SimpleAuthAgreed(key, List.of("이름 없는 칸"), List.of()));
     }
 }

@@ -109,7 +109,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
                 return new SimpleAuthResult(PREVIOUS_UNCONFIRMED, null, previous.get());
             }
         }
-        SimpleAuthPlan plan = verdict.plan();
+        SimpleAuthPlan plan = request.radios().isEmpty() ? verdict.plan() : verdict.plan().withRadios(auths.offered(user.id(), verdict.site(), request.radios()));
         String cleaned = HandoffGuides.clean(guide).orElse(null);
         ConnectorAction written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, plan, cleaned));
         if (unattended) {

@@ -376,6 +376,7 @@ export const loginScreen = (command, parts) => {
         return false;
       };
       // 라디오가 무엇을 묻는지 알 수 있는 둘레의 글이다. 라디오의 이름표는 "예" 나 "여" 뿐일 때가 많다. 다른 칸까지 품은 자리의 글은 쓰지 않는다
+      // 이름표를 빼고 "/" 나 "|" 만 남으면 아직 묻는 글이 아니다. 표의 옆 칸에 있을 수 있어 더 올라가 본다. 너무 길면 잘린 뒤에 "[선택]" 이 있을 수 있어 읽지 못한 것으로 둔다
       const question = (el) => {
         if (!radio(el)) return "";
         const name = dom.attr(el, "name");
@@ -395,6 +396,17 @@ export const loginScreen = (command, parts) => {
               "input:not([type=hidden]), select, textarea, [role=checkbox], [role=switch], [role=radio]",
             ),
         );
+        // aria-label 은 보이는 이름표와 다를 수 있어 둘 다 뺀다
+        const names = group.map((each) =>
+          [
+            labelOf(each),
+            ...Array.from(each.labels || [], (label) => clean(dom.text(label))),
+          ].filter(Boolean),
+        );
+        // "동의" 를 먼저 빼면 "미동의" 의 앞 글자가 남아 묻는 글로 보인다
+        const labels = [...new Set(names.flat())].sort(
+          (a, b) => b.length - a.length,
+        );
         for (
           let wrap = dom.parent(el);
           wrap && wrap !== document.body;
@@ -403,11 +415,14 @@ export const loginScreen = (command, parts) => {
           if (others.some((each) => holds(wrap, each))) return "";
           if (!group.every((each) => holds(wrap, each))) continue;
           const text = clean(dom.text(wrap));
-          const rest = group.reduce(
-            (left, each) => left.replace(labelOf(each), ""),
+          // 보이는 이름표를 모르면 남은 글이 묻는 글인지 선택지인지 나누지 못한다
+          if (!names.every((own) => own.some((label) => text.includes(label))))
+            return "";
+          const rest = labels.reduce(
+            (left, label) => left.replace(label, ""),
             text,
           );
-          if (clean(rest)) return text.slice(0, 120);
+          if (/[\p{L}\p{N}]/u.test(rest)) return text.length > 120 ? "" : text;
         }
         return "";
       };

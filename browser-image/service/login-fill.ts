@@ -88,15 +88,11 @@ type Toggle = {
 };
 
 /**
- * 라디오의 번호다. 새로 연 문서에서도 같도록 이름과 둘레의 글로 만든다. 같은 것이 둘이거나, 묻는 글 없이 이름표가 같은 라디오가 또 있으면 비서가 고른 것을 하나로 정하지 못해 번호를 주지 않는다.
+ * 라디오의 번호다. 새로 연 문서에서도 같도록 이름과 둘레의 글로 만든다. 같은 것이 둘이면 비서가 고른 것을 하나로 정하지 못해 번호를 주지 않는다.
+ * 묻는 글을 읽지 못한 것도 번호를 주지 않는다. "예" 만 보고는 선택 동의인지 알 수 없어 사람이 화면에서 본다.
  */
 function radioId(radio: Toggle, all: Toggle[]) {
-  // 무엇을 묻는지 모르면 이름표가 같은 다른 묶음의 라디오와 비서가 나누어 볼 수 없다
-  if (
-    !radio.question &&
-    all.some((t) => t !== radio && t.radio && t.label === radio.label)
-  )
-    return undefined;
+  if (!radio.question || !radio.label) return undefined;
   const key = (t: Toggle) => JSON.stringify([t.name, t.label, t.question]);
   const own = key(radio);
   return all.filter((t) => t.radio && key(t) === own).length === 1
@@ -174,9 +170,9 @@ async function undoUnpicked(
     .filter((t) => t.radio && t.checked)
     .map((t) => ({
       id: radioId(t, now),
-      label: t.question ? `${t.question} → ${t.label}` : t.label,
+      label: `${t.question} → ${t.label}`,
     }))
-    .filter((t) => t.id && t.label);
+    .filter((t) => t.id);
   return {
     agree_changed: [...new Set(names)].slice(0, 10),
     ...(radios.length ? { changed_radios: radios.slice(0, 10) } : {}),
@@ -573,6 +569,13 @@ async function fillSteps(
     // 값을 넣는 사이 사이트가 뒤늦게 켠 동의가 있을 수 있어 누르기 직전에 한 번 더 본다. 멈추면 넣은 칸은 아래에서 비운다
     const late = await unpicked();
     if (late) return late;
+    // 비서가 받아들인 라디오 가운데 정말 켜진 채 보내는 것이다. 받는 쪽이 대화에 남긴다
+    const accepted = r.radios ?? [];
+    const now = accepted.length ? await toggles(page) : [];
+    const on = now
+      .filter((t) => t.radio && t.checked)
+      .map((t) => radioId(t, now) ?? "")
+      .filter((id) => accepted.includes(id));
     at.step = "press";
     at.target = "submit";
     await refresh(page, true);
@@ -623,6 +626,7 @@ async function fillSteps(
       timeOrigin: document.timeOrigin,
       ...(auth ? { url: document.url } : {}),
       ...(alert ? { alert } : {}),
+      ...(on.length ? { kept_radios: on } : {}),
       kept,
       ...(passwordField ? { passwordField } : {}),
     };
