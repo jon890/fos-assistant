@@ -114,12 +114,34 @@ async function blurredSurfaces(page: Page) {
         element.closest('[data-testid="message-scroll"]') !== null ||
         element.parentElement?.closest(".glass") != null;
       return surfaces.map((pseudo) => ({
-        name: `${element.tagName.toLowerCase()}.${element.classList[0]}${pseudo ?? ""}`,
+        name: `${element.tagName.toLowerCase()}.${element.classList.contains("glass") ? "glass" : element.classList[0]}${pseudo ?? ""}`,
         inside,
       }));
     });
   });
 }
+
+test("투명도를 줄이면 떠 있는 메뉴와 입력창이 불투명해져 뒤의 대화가 비치지 않는다 @both", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await usePack(page, "water-glass");
+  const surfaces = [
+    page.getByRole("navigation", { name: "주요 화면" }),
+    page.getByTestId("composer-shell"),
+  ];
+  for (const surface of surfaces)
+    await expect(surface).toHaveCSS("backdrop-filter", "blur(22px)");
+
+  await page.evaluate(() => {
+    document.documentElement.dataset.transparency = "reduced";
+  });
+  for (const surface of surfaces) {
+    await expect(surface).toHaveCSS("backdrop-filter", "none");
+    // 불투명한 색은 rgb() 로, 비치는 색은 투명도를 붙여 읽힌다.
+    await expect(surface).toHaveCSS("background-color", /^(?!.*(rgba|\/)).+$/);
+  }
+});
 
 /** 비서의 이름과 지금 하는 일이 함께 떠 있는, 유리가 가장 많은 대화 화면을 만든다. */
 async function openWorkingChat(page: Page, testInfo: TestInfo) {
@@ -150,21 +172,21 @@ test("360px 대화 화면에서 뒤를 흐리는 면이 네 개를 넘지 않고
   await page.setViewportSize({ width: 360, height: 780 });
   await openWorkingChat(page, testInfo);
   try {
-    // 살구 팩의 알약은 비치지 않고, 비서 얼굴 뒤와 화면 맨 위는 바탕색만 깔아 흐리는 면이 없다.
+    // 살구 팩의 유리는 비치지 않고, 비서 얼굴 뒤와 화면 맨 위는 바탕색만 깔아 흐리는 면이 없다.
     await usePack(page, "apricot");
     for (const name of [".presence-veil", ".presence-halo"])
       await expect(page.locator(name).filter({ visible: true })).toHaveCount(1);
     await expect.poll(() => blurredSurfaces(page)).toEqual([]);
 
     await usePack(page, "water-glass");
-    // 두 알약까지 세어지는지 먼저 본다. 세지 못하면 상한을 늘 통과한다. 움직임 줄이기의 짧은 전환이 끝날 때까지 기다린다.
+    // 메뉴와 입력창, 비서 이름표까지 세어지는지 먼저 본다. 세지 못하면 상한을 늘 통과한다. 움직임 줄이기의 짧은 전환이 끝날 때까지 기다린다.
     await expect
       .poll(async () =>
         (await blurredSurfaces(page)).filter(({ name }) =>
           name.endsWith(".glass"),
         ),
       )
-      .toHaveLength(2);
+      .toHaveLength(3);
     const chat = await blurredSurfaces(page);
     expect(chat.length).toBeLessThanOrEqual(MOBILE_BLUR_LIMIT);
     expect(chat.filter(({ inside }) => inside)).toEqual([]);

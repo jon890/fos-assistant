@@ -17,6 +17,7 @@ import {
   openAccountMenu,
   openAdminMenu,
   openAdminScreen,
+  openModelList,
 } from "./helpers.ts";
 
 /** 설정의 「계정」 묶음에서 「관리자 화면」 을 눌러 관리자 영역으로 들어간다. */
@@ -255,7 +256,31 @@ const ADMIN_PLACES: readonly {
   path: string;
   heading: string;
 }[] = [
-  { row: "품질", path: "/admin/quality", heading: "품질" },
+  { row: "품질", tab: "막힌 곳", path: "/admin/quality", heading: "막힌 곳" },
+  {
+    row: "품질",
+    tab: "실행 기록",
+    path: "/admin/quality/runs",
+    heading: "실행 기록",
+  },
+  {
+    row: "품질",
+    tab: "문항",
+    path: "/admin/quality/questions",
+    heading: "문항",
+  },
+  {
+    row: "품질",
+    tab: "배포 뒤 확인",
+    path: "/admin/quality/deploy-checks",
+    heading: "배포 뒤 확인",
+  },
+  {
+    row: "품질",
+    tab: "운영 지표",
+    path: "/admin/quality/operations",
+    heading: "운영 지표",
+  },
   { row: "비용", path: "/admin/usage", heading: "사용량과 비용" },
   {
     row: "비서",
@@ -471,8 +496,7 @@ test("관리자 요약, 에이전트, 연결, 모델 화면은 관리자 영역�
       },
     );
     await page.goto("/");
-    await page.getByTestId("model-tier-picker").click();
-    const slider = page.getByTestId("model-tier-list");
+    const slider = await openModelList(page);
     await expect(slider.getByRole("radio", { name: "High" })).toBeVisible();
     await expect(
       page.getByRole("button", { name: "그룹 모델 설정" }),

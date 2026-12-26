@@ -12,12 +12,13 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** 자동으로 온 결과가 끝낼 수 있는 할 일 가운데 아직 챙기는 것만 고른다(docs/features/proactive/attention/flow.md). */
+/** 자동으로 온 결과가 끝낼 수 있는 할 일 가운데 아직 챙기는 것과, 대화의 답이 시작한 것을 고른다(docs/features/proactive/attention/flow.md). */
 @Component
 @RequiredArgsConstructor
 public class OpenFollowUpReads implements OpenFollowUps {
 
     private final FollowUpRepository followUps;
+    private final FollowUpChatStarts chatStarts;
 
 
     @Override
@@ -27,5 +28,11 @@ public class OpenFollowUpReads implements OpenFollowUps {
             .filter(row -> row.status() == FollowUpStatus.OPEN)
             .map(FollowUp::publicId).map(UUID::toString)
             .collect(Collectors.toUnmodifiableSet());
+    }
+
+
+    @Override
+    public Set<String> startedInChat(Long userId, Long conversationId, Collection<Long> rootExecutionIds) {
+        return chatStarts.startedBy(userId, conversationId, rootExecutionIds);
     }
 }

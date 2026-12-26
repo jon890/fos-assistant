@@ -9,7 +9,7 @@
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | `context` 모듈에 개념 목록 지침 `ServiceConceptsInstructions.SECTION` 을 두고 `ContextAssembler.withResponseInstructions` 가 모든 범위(`CONVERSATION`, `SCHEDULED`, `PROACTIVE`)의 지시문에 넣는다. 대화 turn, 예약 작업, 먼저 살펴보기, 맡긴 실행이 모두 이 메서드를 지난다. 지금의 파일 공간 단락(`ArtifactService.FILE_SPACE_RULES`)은 그대로 둔다 |
-| REQ2 | 개념 목록의 모델 단계 줄이 「바꾸지 않고 입력창의 단추를 안내한다」 를 말한다. 모델 단계를 바꾸는 도구는 만들지 않는다 |
+| REQ2 | 개념 목록의 모델 단계 줄이 「바꾸지 않고 입력창의 더하기 메뉴를 안내한다」 를 말한다. 모델 단계를 바꾸는 도구는 만들지 않는다 |
 | REQ3 | 개념 목록에서 아직 도구가 없는 개념(예약 작업, 할 일 만들기·끝내기, 기억 지우기)의 줄이 「했다고 말하지 않고 그 화면 링크를 붙인다」 를 말한다. PR2 부터 PR4 가 그 줄을 직접 처리의 말로 바꾼다 |
 | REQ4 | 대화 turn 에는 이미 맡길 수 있는 에이전트 구역(`DelegationTargetsInstructions`)이 `[code] 이름` 을 넣는다. 개념 목록의 에이전트 고르기 줄이 그 code 로 `/new?agent=<code>` 를 만들라고 하고, 구역이 없는 실행은 `agent_list` 로 찾으라고 한다. 두 목록 모두 요청자가 쓸 수 있는 에이전트만 담는다 |
 | REQ5 | Control Plane MCP 에 읽기 도구 `connector_list` 를 더한다. 요청자가 볼 수 있는 플러그인마다 id, 이름, 내 연결 상태, 지금 에이전트에 붙은 상태, 화면 링크를 돌려준다. `mcp` 는 `connector` 를 import 하지 않으므로 `mcp.application.port.ConnectorListing` 을 두고 `connector.connection` 이 구현한다(DECISION5). 링크의 `?agent=` 는 Control Plane 이 DECISION22 대로 정한다. 개념 목록의 연결 줄이 이 도구를 부르라고 한다 |
@@ -63,7 +63,7 @@
 | 기억(기억해, 잊어 줘) | `/memory` | 남기는 것은 기억 지침을 따른다. 지우기와 보기는 `/memory` 링크를 붙인다 |
 | 할 일과 지금 볼 것(할 일로 적어 둬, 끝냈어) | `/now` | 할 일 제안 도구가 있으면 제안하고, 받아들이기와 끝내기는 `/now` 에서 한다고 알린다 |
 | 외부 서비스 연결(구글 캘린더 연결해 줘) | `/connections` | `connector_list` 를 불러 목록에 있고 아직 연결하지 않았으면 플러그인 번호로 `service_connect` 를 불러 연결 카드를 띄운다. 이미 연결했다면 그 상태를 알린다. 없어도 없다고 끝내지 않고, 사이트를 특정하면 작업 지식에 적힌 로그인 길을 끝까지 간 뒤 `browser_login_needed` 를 부른다. 적힌 길이 없으면 공식 웹 주소로 `service_connect` 를 부르며(함께 부탁한 일이 있거나 앞 대화와 기억, 작업 지식에서 하려는 일을 찾았으면 `then`), 로그인 화면이 아니면 반환된 탭을 읽고 공식 로그인 주소로 다시 부른다. 주소를 모르면 묻고, 브라우저를 쓸 수 없으면 결과의 까닭과 링크, 링크가 없으면 `/connections` 를 붙인다. 연결했다고 말하지 않는다([서비스 연결](../../connectors/chat-service-connection/README.md)) |
-| 모델 단계(더 좋은 모델로, 빠르게) | 없음 | 바꾸지 않는다. 입력창의 모델 단계 단추에서 고르면 다음 답부터 그 단계라고 알린다 |
+| 모델 단계(더 좋은 모델로, 빠르게) | 없음 | 바꾸지 않는다. 입력창의 더하기 메뉴에 있는 「모델」 에서 고르면 다음 답부터 그 단계라고 알린다. 맡길 일의 모델을 말하면 맡기는 도구의 `model_tier` 로 고른다 |
 | 에이전트 고르기(○○ 비서로 바꿔 줘) | 없음 | 대화의 에이전트는 바뀌지 않는다. `@` 로 부르거나 `/new?agent=<code>` 에서 고르라고 알린다 |
 
 마지막 줄에 「사용자가 서비스의 기능을 부탁했는데 그 기능의 도구가 없으면 했다고 말하지 않는다」 를 둔다.
@@ -173,7 +173,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | --- | --- | --- |
 | `follow_up_propose` | `title`, `due_at`(선택), `waiting`(선택), `requested`(선택), 스스로 낸 제안이면 `reason`, `source`, `offer`, `start_text` | 할 일을 남긴다. `requested` 가 참이고 아래 "바로 바꾸는 실행" 이면 바로 챙기는 줄(`OPEN`)이고, 아니면 지금처럼 제안(`PROPOSED`)이다. 결과 글이 어느 쪽인지 알린다 |
 | `follow_up_list` | 없음 | 요청자가 챙기는 할 일(`OPEN`)마다 `id`, `title`, `due_at`, `waiting` 을 준다. 받아들이지 않은 제안은 주지 않는다 |
-| `follow_up_done` | `follow_up`, `user_said`(선택) | 챙기는 할 일 하나를 끝낸다. 결과에 끝낸 줄의 `title` 과 `due_at` 을 준다. 화면에는 끝낸 할 일을 되돌리는 동작이 없어, 잘못 끝냈다고 하면 에이전트가 그 값으로 다시 적는다(스펙 DECISION34). 바깥 글을 읽은 대화의 사람 메시지 실행에서는 `user_said` 가 이번 메시지에 그대로 있을 때만 바로 끝내고, 아니면 답 아래 확인 카드를 만든다(`confirm`, `confirm_exists`, `too_many`). 결과 글과 상한은 [확인 카드 설계](../../proactive/follow-up-confirm-card/design.md) 의 "도구 결과" 가 갖는다 |
+| `follow_up_done` | `follow_up`, `started`(선택), `user_said`(선택) | 챙기는 할 일 하나를 끝낸다. 결과에 끝낸 줄의 `title` 과 `due_at` 을 준다. 화면에는 끝낸 할 일을 되돌리는 동작이 없어, 잘못 끝냈다고 하면 에이전트가 그 값으로 다시 적는다(스펙 DECISION34). 바깥 글을 읽은 대화의 사람 메시지 실행에서는 `user_said` 가 이번 메시지에 그대로 있을 때만 바로 끝내고, 아니면 답 아래 확인 카드를 만든다(`confirm`, `confirm_exists`, `too_many`). 결과 글과 상한은 [확인 카드 설계](../../proactive/follow-up-confirm-card/design.md) 의 "도구 결과" 가 갖는다. `started` 가 참이면 끝내지 않고 열린 제안을 대화에서 시작한 것으로 내린다(`started`). 규칙은 [할 일 흐름](../../proactive/attention/flow.md#대화에서-시작한-제안) 이 갖는다 |
 
 `requested` 는 모델이 「사용자가 이번 메시지에서, 또는 예약 작업의 지시문이 적어 두라고 시켰다」 고 알리는 값이다. 모델의 말만으로 바로 만들지 않고 실행의 출처가 함께 맞아야 한다. 스스로 판단한 후속 작업은 `requested` 없이 불러 제안으로 남긴다(스펙 DECISION5). 시킨 할 일이 제안으로 남을 때 쓰는 억제 규칙은 [할 일 흐름](../../proactive/attention/flow.md#제안-억제) 의 "제안 억제" 가 갖는다.
 

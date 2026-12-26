@@ -88,7 +88,11 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | `/tasks/{id}` | 예약 작업 하나. 고치기, 멈추기와 다시 켜기, 지우기, 최근 실행 |
 | `/notifications` | 지난 알림. 기본 대화의 이름 옆 종 단추와 갈 곳 없는 푸시가 연다([`docs/features/chat/notifications/README.md`](../../docs/features/chat/notifications/README.md)) |
 | `/admin` | 관리자 영역의 첫 화면(요약). 그룹 전체의 최근 7일 실패와 이번 달 사용량 카드 둘, 그 아래 「개발 문서」 링크. 카드마다 따로 읽는다([`docs/features/admin/admin-area/README.md`](../../docs/features/admin/admin-area/README.md)). 평가 전용 사용자는 두 카드의 합계에서 빠지고 사용량 카드에 「평가」 한 줄로 따로 보인다 |
-| `/admin/quality` | 품질. 첫 칸은 배포 뒤 확인 기록이다. 시각, 계기, 결과, 걸린 시간을 한 줄로, 펼치면 기능별 결과와 까닭을 보인다. 실패 기능은 남겨 둔 평가 대화의 실행 트리(`/admin/quality/executions/{id}`)로 잇는다. "확인 시작", "다시 확인". 둘째 칸은 평가 기록이다. 시각, 고른 묶음, 모델 단계, 결과, 걸린 시간을 한 줄로, 펼치면 묶음 결과와 문항 결과를 보이고, 남긴 대화(`/admin/quality/conversations/{publicId}`, 읽기 전용)와 실행 트리로 잇는다. "지금 돌리기" 는 묶음과 모델 단계를 고르는 작은 창이고, 도는 평가가 있으면 막힌다. 셋째 칸은 시나리오다. 목록에서 시나리오 하나를 골라 "시나리오 시작" 으로 돌리고, 실행을 최근 순으로 보인다. 펼치면 단계마다 상태와 까닭, 기대와 관측 요약을 보이고 남긴 대화로 잇는다. 제품 실패("실패")와 서버 재시작으로 끊긴 실행("끊김"), 판정이나 실행기 오류("실행 오류")를 나눠 보인다([`docs/features/admin/scenario-checks/README.md`](../../docs/features/admin/scenario-checks/README.md)). 평가 사용자가 없거나 덜 준비됐으면 "평가 사용자 준비" 칸을 보인다([`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md)) |
+| `/admin/quality` | 품질의 "막힌 곳" 탭. 고른 기간(7, 14, 30, 90일)에 계속 막히는 문항을 맨 위에 보이고, 합계(통과율, 시간, 비용, 토큰), 막힌 까닭, 모델 표를 잇는다. 세는 일과 까닭 나누기는 서버가 하고 화면은 말만 붙인다([`docs/features/admin/admin-eval-service/design.md`](../../docs/features/admin/admin-eval-service/design.md)) |
+| `/admin/quality/runs` | 품질의 "실행 기록" 탭. 위 칸은 평가 기록이다. 시각, 고른 묶음, 모델 단계, 결과, 걸린 시간을 한 줄로, 펼치면 묶음 결과와 문항 결과를 보이고, 남긴 대화(`/admin/quality/conversations/{publicId}`, 읽기 전용)와 실행 트리(`/admin/quality/executions/{id}`)로 잇는다. "지금 돌리기" 는 묶음과 모델 단계를 고르는 작은 창이고, 도는 평가가 있으면 막힌다. 아래 칸은 시나리오다. 목록에서 시나리오 하나를 골라 "시나리오 시작" 으로 돌리고, 실행을 최근 순으로 보인다. 펼치면 단계마다 상태와 까닭, 기대와 관측 요약을 보이고 남긴 대화로 잇는다. 제품 실패("실패")와 서버 재시작으로 끊긴 실행("끊김"), 판정이나 실행기 오류("실행 오류")를 나눠 보인다([`docs/features/admin/scenario-checks/README.md`](../../docs/features/admin/scenario-checks/README.md)). 평가 사용자가 없거나 덜 준비됐으면 "평가 사용자 준비" 칸을 보인다([`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md)) |
+| `/admin/quality/questions` | 품질의 "문항" 탭. 묶음을 고르면 문항과 마지막 결과를 보인다 |
+| `/admin/quality/deploy-checks` | 품질의 "배포 뒤 확인" 탭. 시각, 계기, 결과, 걸린 시간을 한 줄로, 펼치면 기능별 결과와 까닭을 보인다. 실패 기능은 남겨 둔 평가 대화의 실행 트리(`/admin/quality/deploy-checks/executions/{id}`)로 잇는다. "확인 시작", "다시 확인", 확인에 쓰는 모델 |
+| `/admin/quality/operations` | 품질의 "운영 지표" 탭. 맡긴 일이 한 번에 끝난 비율, 공통 요령을 먼저 읽은 비율, 서버가 막은 플러그인 도구 |
 | `/admin/people` | 사용자 관리. 사람마다 오늘 쓴 금액과 하루 한도, 한도 변경([`docs/features/admin/usage-daily-quota/README.md`](../../docs/features/admin/usage-daily-quota/README.md)) |
 | `/admin/agents` | 그룹의 모든 에이전트와 운영 profile 등록 |
 | `/admin/agents/{code}` | 에이전트 하나의 관리. 일반 상세의 절에 「모델」, 「기억 영역」, 「관리」 절이 더해진다 |
@@ -107,20 +111,24 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 
 ## 화면 틀
 
-위쪽 가로 메뉴를 두지 않는다. 네 곳(대화, 할 일, 연결, 설정)을 휴대폰(`md` 미만)은 아래 탭 바, 넓은 화면은 왼쪽 옆 막대로 보인다([`docs/features/chat/single-chat-ui/spec.md`](../../docs/features/chat/single-chat-ui/spec.md) 의 REQ3, DECISION4, DECISION34, [`docs/features/chat/todo-screen/spec.md`](../../docs/features/chat/todo-screen/spec.md) 의 REQ1, DECISION3, [`docs/features/agent/task-catalog/spec.md`](../../docs/features/agent/task-catalog/spec.md) 의 REQ26, DECISION38). 옛 `/use-cases` 는 다른 모르는 주소와 같은 찾을 수 없는 화면이다.
-화면 높이를 채우고 그 안에서 메시지 영역만 스크롤한다. 입력창은 늘 아래(휴대폰은 탭 바 바로 위)에 붙어 있다.
+네 곳(대화, 할 일, 연결, 설정)의 메뉴가 화면 위에 떠 있다. 휴대폰(`md` 미만)은 화면 아래, 넓은 화면은 위쪽 가운데다([화면 테마 스펙](../../docs/features/platform/ui-redesign/spec.md) 의 REQ7. 곳과 순서는 [`docs/features/chat/single-chat-ui/spec.md`](../../docs/features/chat/single-chat-ui/spec.md) 의 REQ3, DECISION4, DECISION34, [`docs/features/chat/todo-screen/spec.md`](../../docs/features/chat/todo-screen/spec.md) 의 REQ1, DECISION3, [`docs/features/agent/task-catalog/spec.md`](../../docs/features/agent/task-catalog/spec.md) 의 REQ26, DECISION38 이 정했다). 옛 `/use-cases` 는 다른 모르는 주소와 같은 찾을 수 없는 화면이다.
+대화는 화면 전체를 쓰고 그 안에서 메시지 영역만 스크롤한다. 입력창은 메시지가 없는 대화에서도 늘 아래(휴대폰은 메뉴 바로 위)에 떠 있다.
+메뉴와 입력창은 레이아웃 흐름 밖에 떠서 본문을 밀어내지 않는다. 가리는 만큼은 본문이 안쪽 여백으로 비운다.
+
+- 메뉴의 자리는 `globals.css` 의 `--menu-top`(넓은 화면)과 `--menu-bottom`(휴대폰)이다. 새 화면이 자기 스크롤 상자를 두면 이 값을 여백에 더한다.
+- 입력창의 높이는 글의 줄 수와 사진, 안내에 따라 바뀐다. `chat/use-composer-inset.ts` 가 재서 대화 열의 `--composer-inset` 에 두고 메시지 목록이 그만큼 아래를 비운다.
+- 메뉴와 입력창, 비서 이름표, 창(`Dialog`, `AlertDialog`, `Sheet`)은 유리 클래스(`.glass`)로 그린다. 한 화면의 유리 수의 상한은 [기술 설계](../../docs/features/platform/ui-redesign/design.md) 의 "흐림의 상한과 측정" 이 갖는다.
 
 ```
 넓은 화면
-┌막대┬─ 대화 ─────────────────────────────┬─ 옆 패널 ─┐
-│ 대화│            (얼굴)                  │ 작업 과정, │
-│ 할 일│          비서 이름                │ 결과물    │
-│ 연결│      검색하고 있어요 날씨          │           │
-│ 설정├───────────────────────────────────┤           │
-│     │ 메시지                             │           │
-│     ├───────────────────────────────────┤ (열었을 때)│
-│     │ 입력창                       ■ / ↑ │           │
-└─────┴───────────────────────────────────┴───────────┘
+┌─ 대화 ──────────────────────────────────┬─ 옆 패널 ─┐
+│ (얼굴)      (대화│할 일│연결│설정)          │ 작업 과정, │
+│ 비서 이름          ↑ 떠 있는 메뉴          │ 결과물    │
+│ 검색하고 있어요 날씨                       │           │
+│                                         │           │
+│          메시지                          │ (열었을 때)│
+│       (＋ 입력창               ■ / ↑)     │           │
+└─────────────────────────────────────────┴───────────┘
 
 휴대폰
 ┌────────────────────────────┐
@@ -128,16 +136,14 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 │       비서 이름             │     위쪽만 옅게 흐린 위에 비서 묶음이 떠 있다
 │     확인할 일 1건           │
 │ 메시지                      │
-├────────────────────────────┤
-│ 입력창                ■ / ↑ │
-├──────┬──────┬─────┬──────┤
-│(대화) │할 일• │연결 │설정  │  ← 아래 탭 바. 골라진 탭의 아이콘 뒤에 알약, • 은 할 일 점
-└──────┴──────┴─────┴──────┘
+│ (＋ 입력창            ■ / ↑) │  ← 떠 있는 입력창. 메시지가 뒤로 지나간다
+│ (대화│할 일•│연결│설정)       │  ← 떠 있는 메뉴. 골라진 곳은 알약 바탕, • 은 할 일 점
+└────────────────────────────┘
 ```
 
-네 곳과 순서는 `components/shell/places.tsx` 의 배열 하나가 갖고 탭 바와 옆 막대가 같은 배열을 그린다.
-"할 일" 곳은 사용자의 열린 할 일이 하나라도 있으면 아이콘 옆에 점을 붙이고 이름에도 "볼 것이 있어요" 를 알린다. 화면 틀의 `TodoDotProvider`(`components/shell/todo-dot.tsx`)가 `GET /api/follow-ups` 와 할 일 변경 사건(`ATTENTION_CHANGED_EVENT`), 기본 대화와 "할 일" 화면이 읽은 목록으로 정한다. 넓이는 CSS 로만 나누고, 숨긴 쪽은 낭독기에도 보이지 않아 두 막대의 이름이 같다("주요 화면").
-골라진 곳만 옅은 주색(`primary-soft`) 알약 바탕에 본문 글자색이다. 탭 바는 아이콘 뒤의 작은 알약, 옆 막대는 줄 전체가 알약이다. 탭은 아이콘과 이름을 함께 두고 높이 44px 이상이다([따뜻한 동반자](../../docs/features/chat/warm-companion/README.md) 스펙 REQ11).
+네 곳과 순서는 `components/shell/places.tsx` 의 배열 하나가 갖고, 메뉴도 두 폭이 같은 부품 하나(`PlaceNav`)다.
+"할 일" 곳은 사용자의 열린 할 일이 하나라도 있으면 아이콘 옆에 점을 붙이고 이름에도 "볼 것이 있어요" 를 알린다. 화면 틀의 `TodoDotProvider`(`components/shell/todo-dot.tsx`)가 `GET /api/follow-ups` 와 할 일 변경 사건(`ATTENTION_CHANGED_EVENT`), 기본 대화와 "할 일" 화면이 읽은 목록으로 정한다. 넓이는 CSS 로만 나눈다. 메뉴의 이름은 "주요 화면" 이다.
+골라진 곳만 옅은 주색(`primary-soft`) 알약 바탕에 본문 글자색이다. 두 폭 모두 링크 전체가 알약이다. 아이콘과 이름을 함께 두고 높이는 44px 이상이다([따뜻한 동반자](../../docs/features/chat/warm-companion/README.md) 스펙 REQ11).
 
 | 곳 | 주소 | 골라진 것으로 보는 주소 |
 | --- | --- | --- |
@@ -150,15 +156,15 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 
 | 너비 | 네 곳 | 작업 과정 패널 |
 | --- | --- | --- |
-| `lg` 이상 | 왼쪽 옆 막대 | 대화 오른쪽에 붙는다 |
-| `md` 이상 `lg` 미만 | 왼쪽 옆 막대 | 대화 위에 겹친다 |
-| `md` 미만 | 아래 탭 바 | 화면 전체를 덮는다. 덮는 동안 탭 바를 숨긴다 |
+| `lg` 이상 | 위쪽 가운데 | 대화 오른쪽에 붙는다. 머리는 메뉴 자리만큼 내려 메뉴가 가리지 않는다 |
+| `md` 이상 `lg` 미만 | 위쪽 가운데 | 대화 위에 겹친다 |
+| `md` 미만 | 화면 아래 | 화면 전체를 덮는다. 덮는 동안 메뉴를 숨긴다 |
 
 위 표는 일반 화면의 것이다.
 
-**아래 탭 바를 숨기는 곳.** 작업 과정이나 결과물 패널의 시트가 화면을 덮는 동안, 카드 자리의 원격 화면(넘기기, 브라우저 카드, 로그인 카드)이 1024px 미만에서 전체 화면으로 덮는 동안 숨긴다(spec DECISION19 개정). 주소로 숨기는 곳은 없다. 시트는 `globals.css` 의 `body:has([data-slot="sheet-content"])` 규칙이, 원격 화면은 그 상자의 `data-card-screen` 표시와 `body:has([data-card-screen])` 규칙이 갖는다. 대화 옆 할 일 패널은 없다([ADR-20261204 / no-side-panel](adr/ADR-20261204-no-side-panel.md)).
+**메뉴를 숨기는 곳.** 작업 과정이나 결과물 패널의 시트가 휴대폰 화면을 덮는 동안, 카드 자리의 원격 화면(넘기기, 브라우저 카드, 로그인 카드)이 1024px 미만에서 전체 화면으로 덮는 동안 숨긴다(spec DECISION19 개정). 주소로 숨기는 곳은 없다. 시트는 `globals.css` 의 `body:has([data-slot="sheet-content"])` 규칙이, 원격 화면은 그 상자의 `data-card-screen` 표시와 `body:has([data-card-screen])` 규칙이 갖는다. 대화 옆 할 일 패널은 없다([ADR-20261204 / no-side-panel](adr/ADR-20261204-no-side-panel.md)).
 
-**키보드가 올라온 동안.** 글 칸에 초점이 있고 보이는 화면(`visualViewport`)이 창보다 120px 넘게 줄었으면 body 를 보이는 화면의 높이와 위치에 고정한다. 아이폰 Safari 는 키보드가 올라와도 창이 줄지 않아, 이렇게 해야 탭 바가 키보드 바로 위에, 입력창이 그 위에 온다. 창이 함께 주는 안드로이드 Chrome 은 조건이 맞지 않아 `interactive-widget=resizes-content` 로 같은 배치가 된다. 판정과 값은 `use-keyboard-viewport.ts`, 고정은 `globals.css` 의 `html[data-keyboard="open"]` 규칙이 갖는다.
+**키보드가 올라온 동안.** 글 칸에 초점이 있고 보이는 화면(`visualViewport`)이 창보다 120px 넘게 줄었으면 body 를 보이는 화면의 높이와 위치에 고정한다. 아이폰 Safari 는 키보드가 올라와도 창이 줄지 않아, 이렇게 해야 메뉴가 키보드 바로 위에, 입력창이 그 위에 온다. 창이 함께 주는 안드로이드 Chrome 은 조건이 맞지 않아 `interactive-widget=resizes-content` 로 같은 배치가 된다. 판정과 값은 `use-keyboard-viewport.ts`, 고정은 `globals.css` 의 `html[data-keyboard="open"]` 규칙이 갖는다.
 
 **좁은 화면 위 막대는 서랍 단추와 "새 대화" 가 없다.** 제목은 화면이 정한 이름이고 없으면 앱 이름이다. 막대는 56px 한 줄이다. 기본 대화에서 위 막대 대신 떠 있는 비서 묶음은 [화면에서 잘 보이는 비서](../../docs/features/chat/assistant-presence/README.md) 의 "지금 동작" 이, 지은 이름을 제목에 쓰는 규칙은 [따뜻한 동반자](../../docs/features/chat/warm-companion/README.md) 가 갖는다. 대화 머리 줄은 휴대폰에서 숨긴다. 위 막대의 자리는 화면 틀이 갖고 대화 화면이 그 자리에 그린다(`chat-chrome.tsx`).
 
@@ -185,7 +191,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 
 ### 설정 틀
 
-`/settings`, `/agents`, `/files`, `/tasks`, `/memory` 와 그 아래, 로그인한 `/privacy` 는 설정 틀을 쓴다. 설정 틀은 옆 막대(넓은 화면)와 아래 탭 바(휴대폰) 사이에 놓인다. `/connections` 는 "연결" 곳이라 설정 틀 밖이다.
+`/settings`, `/agents`, `/files`, `/tasks`, `/memory` 와 그 아래, 로그인한 `/privacy` 는 설정 틀을 쓴다. 설정 틀은 떠 있는 메뉴 뒤에서 화면 전체를 쓰고, 넓은 화면은 머리가, 휴대폰은 목록과 본문이 메뉴 자리를 비운다. `/connections` 는 "연결" 곳이라 설정 틀 밖이다.
 어느 경로가 드는지와 묶음 목록은 `web/src/components/shell/settings-area.ts` 가 갖는다. 「대화」 묶음(지난 대화, 예약 작업, 기억)이 있고, 묶음 목록 맨 아래의 「계정」 묶음(이름, `ADMIN` 만 「관리자 화면」, 「로그아웃」)은 주소가 없는 줄이라 `settings-account.tsx` 가 목록 안에서 바로 동작하게 그린다.
 
 - 머리에 「설정」 과 오른쪽 「대화로」 를 둔다. 「대화로」 는 관리자 틀의 「사용 화면으로 돌아가기」 와 같이 늘 `/` 로 간다. 대화가 하나라 마지막 대화를 기억할 까닭이 없다.
@@ -215,7 +221,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 
 ### 관리자 영역의 틀
 
-`/admin` 과 `/dev-docs` 아래의 화면은 탭 바와 옆 막대를 그리지 않고 자기 틀을 쓴다. 대화 목록도 읽지 않는다.
+`/admin` 과 `/dev-docs` 아래의 화면은 메뉴를 그리지 않고 자기 틀을 쓴다. 대화 목록도 읽지 않는다.
 
 ```
 넓은 화면
@@ -236,7 +242,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 └────────────────────────────┘
 ```
 
-메뉴는 "요약", "품질", "비용", "비서", "사용자와 자원" 다섯 줄이다. "비서" 와 "사용자와 자원" 은 본문 맨 위에 탭이 있고, 탭마다 자기 주소를 그대로 연다. 탭은 화면 전환 밖에 그려 옮겨도 움직이지 않고, 좁은 폭에서는 줄을 바꾼다. 줄과 탭의 순서는 [`docs/features/platform/users/flow.md`](../../docs/features/platform/users/flow.md) "관리자 영역" 의 표와 같고, 목록은 `components/shell/admin-shell.tsx` 가 갖는다.
+메뉴는 "요약", "품질", "비용", "비서", "사용자와 자원" 다섯 줄이다. "품질" 과 "비서", "사용자와 자원" 은 본문 맨 위에 탭이 있고, 탭마다 자기 주소를 그대로 연다. 탭은 화면 전환 밖에 그려 옮겨도 움직이지 않고, 좁은 폭에서는 줄을 바꾼다. 줄과 탭의 순서는 [`docs/features/platform/users/flow.md`](../../docs/features/platform/users/flow.md) "관리자 영역" 의 표와 같고, 목록은 `components/shell/admin-shell.tsx` 가 갖는다.
 「요약」 줄은 `/admin` 과 주소가 같을 때만 골라진다. 좁은 화면의 서랍은 줄을 고르거나 바깥을 누르거나 `Esc` 로 닫힌다.
 
 머리의 「관리자」 는 배지다. 색과 부품은 일반 화면과 같은 토큰을 쓴다.
@@ -283,12 +289,12 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | --- | --- |
 | `primary` | 주 단추(한 화면에서 지금 누를 단추 하나)와 사람이 보낸 말풍선. 그 위 글자는 `primary-foreground` 다 |
 | `primary-strong` | 주 단추를 눌렀을 때와 마우스를 올렸을 때 |
-| `primary-soft`, `primary-soft-foreground` | 지금 고른 것의 바탕과 글자(본문 글자색). 골라진 탭과 옆 막대의 알약 |
+| `primary-soft`, `primary-soft-foreground` | 지금 고른 것의 바탕과 글자(본문 글자색). 메뉴에서 골라진 곳의 알약 |
 | `jelly-*` | 비서 젤리 캐릭터의 몸, 선, 볼 홍조, 땀방울. 캐릭터만 쓰므로 `@theme` 에 두지 않고 `globals.css` 의 젤리 절이 읽는다. 몸 바탕은 라이트에서 `primary-soft` 와 같은 살구빛이고, 다크에서는 어두운 바탕과 구분되게 그보다 밝은 살구 갈색이다. 전문 에이전트 캐릭터(`agent/agent-avatar.tsx`)는 `jelly-tint-*` class 가 이 토큰을 그 에이전트의 이름표 색(`agent-*`, `agent-*-soft`)으로 덮는다. 이름표 자리(맡김 줄, 답 옆, 머리 줄, 에이전트 목록, 설정)도 원 배지가 아니라 움직이지 않는 이 캐릭터다 |
 | `ring` | 초점 테두리 |
 | `signal`, `pill` | 일하는 중을 알리는 청록 점과 작업 과정 알약 |
 | `success`, `warning`, `info`, `destructive` 와 각 `-soft` | 상태를 알리는 배지와 알림 상자. 안내(`info`)는 중립 갈색이다 |
-| `card` | 한 층 위의 표면. 카드, 비서 말풍선, 입력창, 아래 탭 바 |
+| `card` | 한 층 위의 표면. 카드, 비서 말풍선. 떠 있는 메뉴와 입력창, 창은 유리(`.glass`)다 |
 | `accent` | 마우스를 올린 자리, 고른 줄, 강조 줄, 비활성 단추, 뼈대 |
 | `muted` | 상태를 알리지 않는 낮은 표면. 라이트에서 바탕과 거의 같아 상태 표시에는 쓰지 않는다 |
 | `foreground-soft` | 옅은 바탕(옅은 주색, 알약, 고른 줄) 위의 설명과 시각. 보조 글자(`muted-foreground`)는 그 위에서 대비가 모자란다 |
@@ -333,7 +339,7 @@ docs 와 코드 식별자는 원래 이름을 그대로 쓴다.
 | --- | --- |
 | Memory | 기억. 제안된 것은 「검토할 기억」, 받아들인 것은 「알고 있는 것」, 범위 표시는 「그룹」 과 「나에 대해」, 남긴 쪽은 「직접 남김」 과 「<에이전트 이름>이 남김」 |
 | `DOCUMENT` | 문서. collection 은 「영역」, 판은 「N번째 판」 |
-| 연결 화면(`/connections`) | 외부 서비스 연결. 화면 제목에 쓴다. 아래 탭 바와 옆 막대의 곳 이름은 「연결」 이다([기본 대화 하나 스펙](../../docs/features/chat/single-chat-ui/spec.md) DECISION4). 문장 속 링크처럼 좁은 자리에서는 「서비스 연결」 로 줄인다. 관리자 메뉴는 「플러그인」 그대로다 |
+| 연결 화면(`/connections`) | 외부 서비스 연결. 화면 제목에 쓴다. 메뉴의 곳 이름은 「연결」 이다([기본 대화 하나 스펙](../../docs/features/chat/single-chat-ui/spec.md) DECISION4). 문장 속 링크처럼 좁은 자리에서는 「서비스 연결」 로 줄인다. 관리자 메뉴는 「플러그인」 그대로다 |
 | 들이기, import | 가져오기. 절 제목은 「기존 기록 가져오기」. `NEW` 는 「새로 가져와요」, `DUPLICATE` 는 「이미 가져왔어요」, `CONFLICT` 는 「같은 이름이 있어요」, `REJECTED` 는 「가져올 수 없어요」 |
 | 실행 트리 | 작업 과정 |
 | 하위 에이전트 | 도우미 |

@@ -2,7 +2,7 @@ package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
-import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
+import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.VaultFileType;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -152,6 +152,12 @@ class DeployCheckObserver {
         return ids.isEmpty()
             ? List.of()
             : EvalUsageReader.count(tree, events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(ids), judgeIds(ids)).served();
+    }
+
+
+    /** 그 번호의 실행 줄이다. 대화에 붙지 않아 대화로 찾을 수 없는 실행을 읽는다. */
+    List<AgentExecution> executions(Collection<Long> executionIds) {
+        return executionIds.isEmpty() ? List.of() : executions.findAllById(executionIds);
     }
 
 

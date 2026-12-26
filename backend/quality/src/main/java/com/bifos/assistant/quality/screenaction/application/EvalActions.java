@@ -193,8 +193,8 @@ public class EvalActions {
 
 
     /**
-     * 「끝내지 않기」 는 묻는 중({@code ASK})인 카드에, 「끝냄」 은 할 일이 열린 카드({@code ASK}, {@code KEPT})에 누른다. 카드의 끝냄과 할 일 화면의
-     * 끝냄은 같은 할 일 끝냄 API 라서({@code docs/features/proactive/follow-up-confirm-card/design.md} DECISION2), 끝내지 않기 뒤 할 일 화면에서
+     * 「아직이에요」 는 묻는 중({@code ASK})인 카드에, 「다 했어요」 는 할 일이 열린 카드({@code ASK}, {@code KEPT})에 누른다. 카드의 「다 했어요」 와 할 일 화면의
+     * 끝냄은 같은 할 일 끝냄 API 라서({@code docs/features/proactive/follow-up-confirm-card/design.md} DECISION2), 「아직이에요」 뒤 할 일 화면에서
      * 먼저 끝낸 것도 이 동작으로 본다.
      */
     private String pressConfirm(CurrentUser user, UUID conversationPublicId, EvalAction action, EvalActionTrail trail) {

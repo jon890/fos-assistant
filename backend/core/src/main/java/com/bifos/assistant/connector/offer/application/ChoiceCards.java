@@ -93,7 +93,7 @@ class ChoiceCards {
         var terms = choice.terms();
         // 이전 코드가 확인하지 못한 금액을 계산해 저장한 미승인 카드도 금액을 숨긴다.
         var price = choice.intent() == null && terms != null
-            && (!terms.completeTotal() || !choice.matchesConfiguration(listing, terms.quantity(), terms.options())) ? null : choice.price();
+            && (!terms.completeTotal() || !choice.matchesConfiguration(listing, terms.quantity(), terms.options())) ? null : choice.current();
         var change = choice.change();
         boolean open = row.openAt(now);
         boolean confirm = stage == ChoiceStage.PRICE;
@@ -156,11 +156,12 @@ class ChoiceCards {
         if (row.status() != OfferStatus.OPEN && !row.awaitingCheckout() && !choice.reopening()) {
             return ChoiceStage.CLOSED;
         }
-        if (!now.isBefore(choice.expiresAt())) {
-            return ChoiceStage.EXPIRED;
-        }
+        // 이미 받은 거절은 기한이 지나도 남는다. 기한을 먼저 보면 이어 가는 비서에게 거절이 전해지지 않는다
         if (choice.change() != null && choice.change().declined()) {
             return ChoiceStage.DECLINED;
+        }
+        if (!now.isBefore(choice.expiresAt())) {
+            return ChoiceStage.EXPIRED;
         }
         if (choice.change() != null && choice.change().pending()) {
             return ChoiceStage.PRICE;
@@ -175,6 +176,12 @@ class ChoiceCards {
             return ChoiceStage.READY;
         }
         return choice.selection() == null ? ChoiceStage.CANDIDATES : ChoiceStage.OPTIONS;
+    }
+
+
+    /** 사람이 오른 금액을 거절한 카드인가. 거절해도 카드는 고른 상태로 남으며, 기한이 지난 뒤에도 거절한 카드다. */
+    static boolean priceDeclined(ProductOffer row, LastChoice choice) {
+        return row.status() == OfferStatus.CHOSEN && choice.change() != null && choice.change().declined();
     }
 
 
@@ -228,7 +235,7 @@ class ChoiceCards {
                 ? "사람이 마지막 선택을 마쳤다. 상품과 판매처, 옵션, 수량, 배송지, 카드와 포인트를 주문서와 비교한다. "
                     + "표기가 달라도 같은 주문이면 진행한다. 명백히 다른 상품이나 옵션이면 제출하지 말고 사람에게 다시 묻는다. "
                     + "submission의 quantity는 실제 주문 수량, options는 화면 표기, matchedOptions는 실제 확인한 옵션을 받은 options 이름에 대응시킨 목록이다. "
-                    + "선택한 조건에 맞추고 포인트는 새 합계까지만 쓴다. 금액이 바뀌면 알린다. "
+                    + "선택한 조건에 맞추고 포인트는 새 합계까지만 쓴다. 금액이 바뀌면 알린다. 주문 합계나 청구액이 고른 금액보다 오르면 서버가 제출하지 않고 사람에게 다시 묻는다. 그때는 다시 누르지 않고 답을 기다린다. "
                     + "browser_page_act에 purchase=true와 방금 읽은 submission을 넣어 한 번만 누른다. "
                     + "화면에서 인증 없는 즉시 결제로 판단할 때만 humanConfirms=false로 보낸다. 인증에서 확정하면 true, 모르면 생략한다. 일반 준비 동작으로는 결제를 제출하지 않는다."
                 : "사람이 마지막 선택을 마쳤다. 같은 주문서만 준비한다. 주문하거나 결제를 제출하지 않는다.";

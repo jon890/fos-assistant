@@ -1,6 +1,7 @@
 package com.bifos.assistant.hermes.infra;
 
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
+import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import java.util.ArrayList;
 import java.util.List;
@@ -72,7 +73,8 @@ final class ConnectorCatalogTools {
                 paymentContext(policy),
                 replacesPending(policy),
                 policy.has("control_plane_only") && !Boolean.FALSE.equals(policy.path("control_plane_only").booleanValue()),
-                secretArguments(policy)));
+                secretArguments(policy),
+                ConnectorScheduledWrite.read(policy.get("scheduled_write"))));
         }
         return List.copyOf(tools);
     }

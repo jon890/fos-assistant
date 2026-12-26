@@ -28,7 +28,7 @@ const MESSAGES: Record<string, string> = {
   // 다시 물어도 답이 비었다. 질문 아래 「다시 시도」 가 같은 질문을 새로 돌린다(answer-quality 스펙 REQ21).
   EMPTY_ANSWER: "답을 만들지 못했어요. 질문 아래 「다시 시도」 를 눌러 주세요.",
   MODEL_HIDDEN:
-    "이 모델은 지금 쓸 수 없어요. 입력창의 설정에서 다른 모델을 골라 주세요.",
+    "이 모델은 지금 쓸 수 없어요. 입력창의 더하기 메뉴에서 다른 모델을 골라 주세요.",
   // 공용 단계표가 비어 고를 다른 모델이 없다. 관리자가 채워야 풀린다.
   MODEL_NOT_CONFIGURED:
     "쓸 수 있는 모델이 아직 없어요. 관리자가 모델 설정에서 단계를 채우면 쓸 수 있어요.",
@@ -123,6 +123,8 @@ const MESSAGES: Record<string, string> = {
     "지금은 켤 수 있는 브라우저가 다 찼어요. 잠시 뒤 다시 켜 주세요.",
   BROWSER_BUSY: "브라우저 상태가 바뀌는 중이에요. 잠시 뒤 다시 해 주세요.",
   BROWSER_START_FAILED: "브라우저를 켜지 못했어요. 잠시 뒤 다시 켜 주세요.",
+  BROWSER_UNAVAILABLE:
+    "지금은 브라우저를 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.",
   BROWSER_STOP_FAILED: "브라우저를 끄지 못했어요. 잠시 뒤 다시 꺼 주세요.",
   BROWSER_EXISTS: "이미 브라우저가 있어요. 화면을 다시 열어 주세요.",
   BROWSER_SCREEN_CLOSED: "화면이 닫혔어요. 다시 열어 주세요.",
@@ -189,7 +191,7 @@ const ADMIN_MESSAGES: Record<string, string> = {
   QUALITY_RUN_BUSY:
     "다른 평가가 돌고 있거나 지난 평가를 정리하는 중이에요. 끝난 뒤 다시 시작해 주세요.",
   SHARED_INSTRUCTION_UNREADABLE:
-    "저장된 공통 지침 가운데 읽지 못한 절이 있어 화면을 열 수 없어요. 실행은 그 절을 기본값으로 쓰고 있어요. 개발자에게 알려 주세요.",
+    "저장된 공통 지침 가운데 읽지 못한 절이 있어 화면을 열 수 없어요. 비서가 그 절을 저장한 글과 다른 글로 쓰고 있을 수 있어요. 개발자에게 알려 주세요.",
   SHARED_INSTRUCTION_CONFLICT:
     "다른 관리자가 먼저 이 절을 고쳤어요. 쓰던 글은 그대로 두었으니 지금 글과 비교한 뒤 다시 저장해 주세요.",
   SHARED_INSTRUCTION_BLANK: "빈 글은 저장할 수 없어요. 본문을 써 주세요.",

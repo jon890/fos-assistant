@@ -211,7 +211,7 @@ class EntrustedWorksTest {
     private static FinishedItem item(String key, FinishedKindView kind, FinishedStateView state, String title, UUID... members) {
         List<FinishedMember> inside = Stream.of(members).map(id -> new FinishedMember(id, state, null)).toList();
         return new FinishedItem(key, kind, state, NOW.minusSeconds(86400), LocalDate.of(2026, 11, 1), title, null,
-            new FinishedDetail(null, null, null, null, null, List.of(), inside), null, List.of());
+            new FinishedDetail(null, null, null, null, null, null, List.of(), inside), null, List.of());
     }
 
 

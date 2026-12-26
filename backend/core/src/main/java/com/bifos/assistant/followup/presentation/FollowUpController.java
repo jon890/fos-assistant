@@ -1,5 +1,6 @@
 package com.bifos.assistant.followup.presentation;
 
+import com.bifos.assistant.followup.application.service.FollowUpChatStarts;
 import com.bifos.assistant.followup.application.service.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.service.FollowUpService;
 import com.bifos.assistant.followup.application.service.FollowUpStarts;
@@ -39,6 +40,7 @@ public class FollowUpController {
     private final FollowUpService followUps;
     private final FollowUpConfirmCards confirmCards;
     private final FollowUpStarts starts;
+    private final FollowUpChatStarts chatStarts;
     private final CurrentUserProvider currentUser;
 
 
@@ -129,10 +131,17 @@ public class FollowUpController {
     }
 
 
-    /** 확인 카드에서 「끝내지 않기」 를 누른다. 할 일은 바꾸지 않는다. */
+    /** 확인 카드에서 「아직이에요」 를 누른다. 할 일은 바꾸지 않는다. */
     @PostMapping("/{id}/confirms/{answerExecutionId}/keep")
     public FollowUpConfirmView keep(@PathVariable UUID id, @PathVariable long answerExecutionId) {
         return FollowUpDtos.from(confirmCards.keep(currentUser.require(), id, answerExecutionId));
+    }
+
+
+    /** 답이 대화에서 시작한 것으로 잘못 내린 제안을 다시 띄운다. 이미 시작한 일은 멈추지 않는다. */
+    @PostMapping("/{id}/chat-starts/{answerExecutionId}/undo")
+    public FollowUpView undoChatStart(@PathVariable UUID id, @PathVariable long answerExecutionId) {
+        return FollowUpDtos.from(chatStarts.undo(currentUser.require(), id, answerExecutionId));
     }
 
 

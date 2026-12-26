@@ -101,7 +101,10 @@ export function PurchaseChoiceCard({
   const now = useOfferNow(offer);
   const expired =
     choice.stage === "EXPIRED" ||
-    (choice.stage !== "CLOSED" && Date.parse(choice.expiresAt) <= now);
+    // 닫힌 카드와 이미 거절한 카드는 기한이 지나도 서버가 준 단계로 남는다
+    (choice.stage !== "CLOSED" &&
+      choice.stage !== "DECLINED" &&
+      Date.parse(choice.expiresAt) <= now);
   const stage = expired ? "EXPIRED" : choice.stage;
   // 화면 시각으로 만료되면 결제 조건을 그리지 않으므로 할인 아래에 두던 동의도 카드 아래에 보인다.
   const inDiscount = stage === "READY" ? discountConsents(choice, pick) : [];
@@ -602,6 +605,8 @@ function OptionPicker({
         <Button
           type="button"
           size="sm"
+          // 글자를 키우면 단추 이름이 카드보다 길어진다. 넘치지 않고 줄을 바꾼다.
+          className="max-w-full whitespace-normal"
           disabled={disabled || missing !== null}
           data-testid="purchase-choice-options-done"
           onClick={onSubmit}
@@ -739,9 +744,7 @@ function ChosenSummary({
         : "주문서 준비를 맡겼어요. 결제하지 않아요.",
     );
   if (stage === "DECLINED")
-    lines.push(
-      "바뀐 금액으로는 결제하지 않았어요. 이 구매를 끝내려면 그만두기를 눌러 주세요.",
-    );
+    lines.push("바뀐 금액으로는 결제하지 않았어요. 비서가 이 구매를 마쳐요.");
   const change = choice.change;
   if (change && (handed || stage === "PRICE" || stage === "DECLINED"))
     lines.push(
@@ -762,7 +765,7 @@ function ChosenSummary({
   );
 }
 
-/** 인증 없이 바로 결제되는데 금액이 올랐을 때 한 번 확인받는다(스펙 「금액과 조건 대조」) */
+/** 금액이 승인한 금액보다 올랐을 때 인증이 있는지와 상관없이 확인받는다(스펙 「금액과 조건 대조」) */
 function PriceConfirm({
   chargeKrw,
   disabled,
@@ -775,8 +778,7 @@ function PriceConfirm({
   return (
     <div className="space-y-1">
       <p className="text-xs">
-        금액이 올랐어요. 인증 없이 바로 결제되는 주문이라 이 금액으로 결제할지
-        골라 주세요.
+        금액이 올랐어요. 이 금액으로 결제할지 골라 주세요.
       </p>
       <div className="flex flex-wrap gap-x-2 gap-y-3">
         <Button

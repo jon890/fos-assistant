@@ -42,7 +42,7 @@ class McpRetryLoggingTest {
         when(caller.executionId()).thenReturn(31L);
         var requests = mock(FollowUpAgentRequests.class);
         when(requests.openOf(caller.user())).thenThrow(new IllegalStateException("private-data"));
-        var tools = new McpFollowUpTools(null, requests, null, null, null, null);
+        var tools = new McpFollowUpTools(null, requests, null, null, null, null, null);
 
         try (var logs = LogCapture.of(McpFollowUpTools.class)) {
             assertThat(tools.list(caller).toString()).contains("\"remaining_attempts\":1");

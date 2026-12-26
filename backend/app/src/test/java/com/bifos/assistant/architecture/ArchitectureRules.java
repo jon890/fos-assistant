@@ -398,6 +398,19 @@ public final class ArchitectureRules {
         .should(notReadHermesTimeoutsFromInjectedProperties())
         .as("hermes 의 runTimeout 과 pollInterval 은 LiveProperties 로 읽는다");
 
+    /** 기능마다 소유한 저장 타입과 표다. 표가 빈 값이면 영속 ID 다. 규칙 상수가 초기화할 때 읽으므로 그보다 위에 둔다. */
+    private static final Map<String, Map<String, String>> OWNED_PERSISTENT_TYPES = Map.of(
+        "chat.artifact", Map.of("ChatArtifact", "chat_artifact"),
+        "crypto", Map.of("UserDataKey", "user_data_key"),
+        "deploy", Map.of("DeployPause", "deploy_pause"),
+        "feedback", Map.of("FeedbackEvent", "decision_feedback_event"),
+        "memory", Map.of(
+            "Memory", "memory", "MemoryCapture", "memory_capture", "MemoryRevision", "memory_revision",
+            "MemoryRevisionId", ""),
+        "orchestration.trace", Map.of("HermesSessionBinding", "hermes_session_binding"),
+        "proactive.seed", Map.of("KnowledgeSeed", "knowledge_seed"),
+        "skill.usage", Map.of("ExecutionSkillUse", "execution_skill_use"));
+
     /** rule-26: 까닭과 예외는 docs/code-rules/rule-26.md를 본다. */
     public static final ArchRule ENTITIES_IN_OWNED_ENTITY_PACKAGE = entitiesInOwnedEntityPackage("com.bifos.assistant");
 
@@ -472,16 +485,10 @@ public final class ArchitectureRules {
     /** rule-79: 까닭과 예외는 docs/code-rules/rule-79.md를 본다. */
     public static final ArchRule REQUIRE_ADMIN_ONLY_IN_ADMIN = PackageLayoutRules.requireAdminOnlyInAdmin(PackageLayoutRules.PRODUCTION_ROOT);
 
-    private static final Map<String, Map<String, String>> OWNED_PERSISTENT_TYPES = Map.of(
-        "crypto", Map.of("UserDataKey", "user_data_key"),
-        "memory", Map.of(
-            "Memory", "memory", "MemoryCapture", "memory_capture", "MemoryRevision", "memory_revision",
-            "MemoryRevisionId", ""));
-
 
     /** fixture 도 운영 소유 목록과 선택 조건을 쓰며 루트와 검사할 기능만 지정한다. */
     static ArchRule entitiesInOwnedEntityPackage(String root, String... features) {
-        List<String> owners = features.length == 0 ? List.of("crypto", "memory") : List.of(features);
+        List<String> owners = features.length == 0 ? OWNED_PERSISTENT_TYPES.keySet().stream().sorted().toList() : List.of(features);
         return classes().that().resideInAPackage(root + "..")
             .should(new ArchCondition<JavaClass>("소유 저장 타입을 정확히 하나의 domain.entity 에 둔다") {
                 private final Map<String, Integer> counts = new HashMap<>();
@@ -547,7 +554,7 @@ public final class ArchitectureRules {
 
     /** 이동한 기능의 실제 ID 연결과 entity 패키지 역할만 검사한다. */
     static ArchRule embeddedIdsWithEntities(String root, String... features) {
-        List<String> owners = features.length == 0 ? List.of("crypto", "memory") : List.of(features);
+        List<String> owners = features.length == 0 ? OWNED_PERSISTENT_TYPES.keySet().stream().sorted().toList() : List.of(features);
         return classes().that().resideInAPackage(root + "..")
             .should(new ArchCondition<JavaClass>("영속 ID 를 소유 엔티티와 같은 패키지에 둔다") {
                 private final Set<JavaClass> idClasses = new HashSet<>();

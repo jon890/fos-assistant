@@ -515,6 +515,7 @@ class ScenarioRunner {
             step.task() != null && expect.equals(ScenarioDefinition.Expect.NONE) ? "shellNotice=없음" : null,
             expect.writes() == null ? null : "writes=" + expect.writes(),
             expect.newFollowUps() == null ? null : "newFollowUps=" + expect.newFollowUps(),
+            expect.toolsSucceeded().isEmpty() ? null : "toolsSucceeded=" + String.join(",", expect.toolsSucceeded()),
             expect.card() == null ? null : "card=" + expect.card(),
             expect.cardStatus() == null ? null : "status=" + expect.cardStatus(),
             expect.meaning() == null ? null : "meaning=" + expect.meaning()).filter(Objects::nonNull).toList();
