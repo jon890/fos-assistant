@@ -17,6 +17,7 @@ import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.browserfile.application.dto.BrowserFileEarlier;
 import com.bifos.assistant.mcp.tool.browserfile.application.dto.BrowserFileSaveArguments;
 import com.bifos.assistant.mcp.tool.browserfile.application.dto.BrowserFileSaved;
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
@@ -36,7 +37,6 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class McpBrowserFileTool {
 
-    public static final String NAME = "browser_file_save";
     /** 앞서 받은 파일만 있을 때의 까닭이다. 파일의 이름과 받은 때를 함께 알려야 해 {@link Reason} 과 따로 둔다. */
     private static final String EARLIER_FILE = "EARLIER_FILE";
     /** 파일 이름은 사이트가 정한다. 이름에 적힌 글이 서버의 안내처럼 읽히지 않게 늘 함께 알린다. */
@@ -71,7 +71,7 @@ public class McpBrowserFileTool {
 
 
     /** 가장 최근에 받은 파일을 요청자의 「내 파일」 에 넣는다. */
-    @McpTool(name = NAME, order = 575, lead = "Give the user the file just downloaded or printed in the browser.", rules = McpToolRule.NOT_IN_CHECK)
+    @McpTool(name = McpToolName.BROWSER_FILE_SAVE, order = 575, lead = "Give the user the file just downloaded or printed in the browser.", rules = McpToolRule.NOT_IN_CHECK)
     public McpToolResult save(McpCaller caller, BrowserFileSaveArguments arguments) {
         Long conversationId = caller.originExecution().conversationId();
         if (conversationId == null) {
