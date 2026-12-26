@@ -51,9 +51,10 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
       )
     );
   };
+  // 가입과 게시판에서 늘 쓰는 말만 앞뒤에 붙을 수 있다
   const plainKey = (key) =>
-    /^(?:new|current|old|confirm|re)?(?:password|passwd|pwd|pw)(?:confirm|confirmation|check|re|\d)?$/i.test(
-      key.replace(/[-_]/g, ""),
+    /^(?:user|member|login|signup|register|wr|new|current|old|confirm|check|re|\d)*(?:password|passwd|pwd|pw)(?:user|member|login|signup|register|wr|new|confirmation|confirm|check|re|\d)*$/i.test(
+      key.replace(/[-_[\].]/g, ""),
     );
   const written = (texts) =>
     texts.map((text) => (text || "").trim()).filter(Boolean);

@@ -2817,6 +2817,9 @@ test(
           '<label>모임 비밀번호<input type="password"></label>',
           '<label>비밀번호<input type="password" placeholder="숫자 4자리"></label>',
           '<label>비밀번호<input type="password" name="accountPin"></label>',
+          '<label>비밀번호<input type="password" name="transferPw"></label>',
+          '<label>비밀번호<input type="password" name="user_card_pw"></label>',
+          '<input type="password" name="user[password]">',
           '<input type="password">',
           '<input type="password" name="password" autocomplete="current-password">',
           '<p>핀 번호 입력</p><div><div><input type="password" name="pw"></div></div>',
@@ -2847,6 +2850,15 @@ test(
           `<h1>회원 가입</h1><label>새 비밀번호 (필수)<input type="password" autocomplete="new-password"></label>
             <label>비밀번호 확인<input type="password" name="password_confirm" placeholder="비밀번호를 다시 입력해 주세요"></label>`,
           '<label>Password<input type="password" placeholder="Enter your password"></label>',
+          ...[
+            "user[password]",
+            "wr_password",
+            "member_pw2",
+            "signupPwdCheck",
+          ].map(
+            (key) =>
+              `<label>비밀번호<input type="password" name="${key}"></label>`,
+          ),
         ].map(
           (field) =>
             [
