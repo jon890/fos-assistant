@@ -282,7 +282,8 @@ class SubtaskRetryTest extends SubtaskTestSupport {
         assertThat(row(work, 0).status()).isEqualTo(FAILED);
         assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER))
             .singleElement().satisfies(command -> assertThat(command.input())
-                .contains("결제 내역: 15:22 19,900원 결제완료", "주문 상세 접근이 막혔다.", "구매나 결제가 실패했다고 답하지 않는다"));
+                .contains("결제 내역: 15:22 19,900원 결제완료", "주문 상세 접근이 막혔다.", "구매나 결제가 실패했다고 답하지 않는다",
+                    "서버가 적은 결제 결과가 없으면 맡은 에이전트가 확인한 금액과 결제완료 사실을 먼저 말하고"));
     }
 
 
