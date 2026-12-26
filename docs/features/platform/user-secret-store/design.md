@@ -261,9 +261,9 @@ enabled: true
 | 중계 경로 | `/internal/connector-relay/{표식}`. Streamable HTTP 의 `POST`, `GET`, `DELETE` 를 받는다. JWT 없이 받고 표식이 바인딩을 정한다 |
 | 표식 | `r<바인딩 번호>.<HMAC>`. 같은 바인딩이면 늘 같다. 무작위 값이면 다시 설치할 때마다 서버 정의가 바뀌어 반영을 다시 기다린다. 서명 비밀은 서버 비밀값의 새 줄 `connector_relay_signing` 이고 처음 쓸 때 만든다. 표식은 서버 정의에 있어 같은 계정이 읽는다(스펙 DECISION16) |
 | 원격 주소와 헤더 틀 | 카탈로그가 원격 플러그인의 주소와 헤더 틀을 `remote: {url, headers: [{name, prefix, field}]}` 로 낸다(PR3a). 지금 대시보드가 설치에 쓰는 같은 값이고, `field` 는 칸 key 다 |
-| `initialize`, `ping`, `tools/list`, 알림 | 헤더 값 없이 원격 서버에 넘긴다. `tools/list` 결과의 루트 `additionalProperties: false` 를 지운다. 원격 서버가 401 이나 403 으로 답하면 아래 "마지막 목록" 으로 답한다 |
+| `initialize`, `ping`, `tools/list`, 알림 | 헤더 값 없이 원격 서버에 넘긴다. `tools/list` 결과의 루트 `additionalProperties: false` 를 지운다. 원격 서버가 401 이나 403 으로 답하면 아래 "마지막 목록" 으로 답한다. 선언한 도구만 받는 플러그인의 목록은 [선언으로 거른다](../../connectors/google-drive/design.md#도구-목록-거르기) |
 | 마지막 목록 | 등록과 "연결 다시 확인"(실행 밖 호출이라 값을 넣는다)에서 받은 `initialize` 결과와 `tools/list` 결과를 연결 줄의 새 칸 `relay_tools`(`TEXT NULL`, 비밀 아님)에 둔다. 값 없는 요청이 거절되면 중계가 이 칸으로 `initialize`, `tools/list` 에 답하고 `ping` 에는 빈 결과로 답한다. 칸이 비었으면 원격 서버의 거절을 그대로 넘긴다. 해제하면 비운다 |
-| `tools/call` | 인자의 `_fos_credential` 을 떼고 값 받기 경로와 같은 확인을 한다. 통과하면 헤더 틀에 값을 넣어 넘기고, 아니면 원격 서버에 보내지 않고 오류 결과를 답한다 |
+| `tools/call` | 선언한 도구만 받는 플러그인이면 거른 목록에 없는 도구를 값을 꺼내기 전에 거절한다. 인자의 `_fos_credential` 을 떼고 값 받기 경로와 같은 확인을 한다. 통과하면 헤더 틀에 값을 넣어 넘기고, 아니면 원격 서버에 보내지 않고 오류 결과를 답한다 |
 | 응답 | SSE 를 그대로 흘려보낸다. `Mcp-Session-Id` 는 그대로 오간다. redirect 는 따라가지 않는다 |
 | 마지막 목록으로 답한 연결의 session | 중계가 `initialize` 를 대신 답했으면 원격 서버에 session 이 없다. 그 연결의 `tools/call` 은 중계가 헤더 값을 넣은 `initialize` 와 `notifications/initialized` 를 먼저 보내 원격 session 을 따로 열고, 그 session 으로 호출을 보낸 뒤 `DELETE` 로 닫는다. 이 연결의 `GET`(서버 알림 스트림)에는 405 로 답한다 |
 | 바인딩 설치 | Control Plane 이 `bind: {vault, relay_url}` 을 보내면 대시보드가 정의의 `url` 을 중계 주소로, 헤더를 비우고 `strict_redirect_headers` 를 참으로 두며 이름 대응에 `credential: true` 를 쓴다. `.env` 에 사본을 쓰지 않고 남은 사본 줄을 지운다. 칸이 없는 원격 플러그인은 중계하지 않는다 |

@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.connection.application.port;
 
-import com.bifos.assistant.hermes.domain.ConnectorRemote;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import java.util.Map;
 import java.util.Optional;
 
@@ -13,7 +13,8 @@ public interface ConnectorRelayProbe {
     /**
      * 헤더 틀에 값을 넣어 {@code initialize} 와 {@code tools/list} 를 받는다.
      *
+     * @param manifest 원격 주소와 헤더 틀, 도구 선언을 읽는다
      * @return {@code relay_tools} 칸에 쓸 JSON. 닿지 못했거나 거절됐거나 너무 크면 빈 값이다
      */
-    Optional<String> snapshot(String connectorId, ConnectorRemote remote, Map<String, String> values);
+    Optional<String> snapshot(ConnectorManifest manifest, Map<String, String> values);
 }
