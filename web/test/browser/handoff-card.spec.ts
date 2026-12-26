@@ -995,8 +995,21 @@ test("글을 쓸 수 없는 예약 작업 대화의 카드도 화면을 열어 �
   await expect(screen).toHaveCount(0);
   await expect(card.getByRole("alert")).toHaveText(refusal);
 
+  const closed = page.waitForResponse(
+    (response) =>
+      /\/handoffs\/[^/]+\/close$/.test(new URL(response.url()).pathname) &&
+      response.ok(),
+  );
   await card.getByRole("button", { name: "다 했어요" }).click();
   await expect(card).toHaveCount(0);
+  // 카드는 닫기 응답 전에 감춰지고 글은 응답 뒤에 보낸다. 응답을 받고 화면이 두 번 그려진 뒤에 본다
+  await (await closed).finished();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
   expect(closes).toEqual([{ outcome: "DONE" }, { outcome: "DONE" }]);
   expect(sent).toEqual([]);
 });
