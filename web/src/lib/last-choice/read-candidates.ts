@@ -49,6 +49,8 @@ function safePrice(
   if (item.priceKrw != null)
     return {
       priceKrw: need(amount(item.priceKrw) ? (item.priceKrw as number) : null),
+      ...soft("slotGroup", item.slotGroup, line(200)),
+      ...soft("slotLabel", item.slotLabel, line(200)),
     };
   if (item.noShipping !== true || options.length > 0) throw new Error();
   return {

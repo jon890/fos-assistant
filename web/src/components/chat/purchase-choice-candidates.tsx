@@ -15,7 +15,9 @@ import {
 import {
   candidateShipping,
   hasSelectableOptions,
+  nameBesideShowtime,
   needsOptionStep,
+  showtimeText,
   unpriced,
   won,
   type ChoiceCandidate,
@@ -189,7 +191,7 @@ function CandidateFacts({
     discount > 0 ? `할인 ${won(discount)} 적용` : null,
     candidateShipping(candidate),
   ].filter((note) => note !== null);
-  const showtime = unpriced(candidate);
+  const showtime = showtimeText(candidate);
   const quantityText =
     configuration.quantity > 1 ? `${configuration.quantity}개 ` : "";
   const name = comparison && comparedName(candidate, comparison);
@@ -204,7 +206,9 @@ function CandidateFacts({
           추천
         </span>
       ) : null}
-      <p className="text-sm break-words text-foreground">{candidate.title}</p>
+      <p className="text-sm break-words text-foreground">
+        {nameBesideShowtime(candidate)}
+      </p>
       <p>
         <a
           href={candidate.url}
@@ -220,8 +224,11 @@ function CandidateFacts({
         <p data-testid="purchase-choice-compared-name">{name} 기준</p>
       ) : null}
       {showtime ? (
-        <p data-testid="purchase-choice-slot">
-          {candidate.slotGroup} {candidate.slotLabel}
+        <p
+          className="break-words text-foreground"
+          data-testid="purchase-choice-slot"
+        >
+          {showtime}
         </p>
       ) : null}
       {benefit && totalKrw !== undefined ? (
@@ -255,7 +262,7 @@ function CandidateFacts({
           </span>
         </p>
       ) : null}
-      {benefit && !showtime && !unlinkedComparisons(choice) ? (
+      {benefit && !unpriced(candidate) && !unlinkedComparisons(choice) ? (
         <RewardLines
           totalKrw={comparison?.expectedTotalKrw}
           rewardKrw={comparison?.expectedRewardKrw}

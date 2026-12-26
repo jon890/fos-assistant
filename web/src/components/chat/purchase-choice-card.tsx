@@ -20,6 +20,7 @@ import {
   prefilledOptions,
   selectableOption,
   shownTotal,
+  showtimeTitle,
   unpriced,
   unread,
   variantGroups,
@@ -156,7 +157,11 @@ export function PurchaseChoiceCard({
 
   return (
     <ChatCardFrame
-      title={candidate?.title ?? offer.snapshot.title}
+      title={
+        candidate?.title ??
+        showtimeTitle(choice.candidates) ??
+        offer.snapshot.title
+      }
       status={stageText(stage, candidate)}
       label="구매 선택"
       testId="purchase-choice-card"

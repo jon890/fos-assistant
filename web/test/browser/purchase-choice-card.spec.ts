@@ -2344,3 +2344,121 @@ test("금액을 모르는 회차는 묶음마다 시간 단추로 보이고, 골
   );
   expect(sent[1]).toMatchObject({ revision: 3, candidateId: candidates[1].id });
 });
+
+test("영화 두 편의 회차를 고르기 전에는 카드 제목이 한 편의 이름이 아니라 물음이고, 고르면 그 회차의 이름이다 @both", async ({
+  page,
+}) => {
+  const group = "극장 A, 화요일";
+  const same = [showtime(group, "09:20"), showtime(group, "11:50")];
+  const two = [same[0], { ...same[1], title: "다른 영화 11:50" }];
+  const snapshot = { snapshot: { title: same[0].title } };
+  // 카드의 글은 제목으로 시작하고 상태가 뒤따른다
+  const title = (card: Locator, head: RegExp) => expect(card).toHaveText(head);
+  await checkEach(page, [
+    {
+      name: "영화가 둘이면 묻는다",
+      offers: [offer(choice({ candidates: two }), snapshot)],
+      check: async (card) => {
+        await title(card, /^어느 회차로 볼까요\?후보를 골라 주세요/);
+      },
+    },
+    {
+      name: "영화가 하나면 공통인 이름이다",
+      offers: [offer(choice({ candidates: same }), snapshot)],
+      check: async (card) => {
+        await title(card, /^합성 영화후보를 골라 주세요/);
+      },
+    },
+    {
+      name: "고른 뒤에는 고른 회차의 이름이다",
+      offers: [
+        offer(
+          choice({
+            candidates: two,
+            candidateId: two[1].id,
+            stage: "READING",
+            loading: true,
+          }),
+          snapshot,
+        ),
+      ],
+      check: (card) => title(card, /^다른 영화 11:50/),
+    },
+  ]);
+});
+
+for (const width of [360, 1280])
+  test(`금액이 적힌 회차 카드는 ${width}px 폭에서 승인 단추 위와 맡긴 뒤에 극장, 날짜, 시각, 상영관을 한 번만 보인다`, async ({
+    page,
+  }) => {
+    const slot = "합성극장 별관, 12월 29일 화요일 14:30 2관";
+    const movie = {
+      ...showtime("합성극장 별관, 12월 29일 화요일", "14:30 2관"),
+      title: "합성 영화 14:30 2관",
+      store: "합성예매",
+      priceKrw: 15000,
+    };
+    const last = {
+      candidates: [movie],
+      candidateId: movie.id,
+      optionIds: [],
+      quantity: 2,
+      budgetKrw: undefined,
+      conditions: { ...conditions, shippingKrw: 0 },
+      orderTotalKrw: 30000,
+      chargeKrw: 30000,
+    };
+    // 연 뒤에 폭을 바꾸면 자리 잡기 전의 화면을 잴 수 있어 먼저 정한다
+    await page.setViewportSize({ width, height: 800 });
+    const shown = async (card: Locator) => {
+      const line = card.getByTestId("purchase-choice-slot");
+      await expect(line).toHaveText(slot);
+      await expect(line).toBeVisible();
+      await expect(card.getByText("합성 영화", { exact: true })).toBeVisible();
+      expect(
+        await card.evaluate(
+          (element) =>
+            element.scrollWidth > element.clientWidth ||
+            document.documentElement.scrollWidth > window.innerWidth,
+        ),
+      ).toBe(false);
+      return (await line.boundingBox())!;
+    };
+    await checkEach(page, [
+      {
+        name: "고르기 전",
+        offers: [
+          offer(choice({ candidates: [movie], quantity: 2 }), {
+            snapshot: { title: movie.title },
+          }),
+        ],
+        check: async (card) => void (await shown(card)),
+      },
+      {
+        name: "승인하기 전",
+        offers: [offer(ready(last))],
+        check: async (card) => {
+          const line = await shown(card);
+          const commit = card.getByTestId("purchase-choice-commit").first();
+          await expect(commit).toBeVisible();
+          expect(line.y + line.height).toBeLessThanOrEqual(
+            (await commit.boundingBox())!.y,
+          );
+        },
+      },
+      {
+        name: "맡긴 뒤",
+        offers: [
+          offer(
+            ready({
+              ...last,
+              stage: "CHOSEN",
+              canCommit: false,
+              committed: true,
+            }),
+          ),
+        ],
+        check: async (card) => void (await shown(card)),
+      },
+    ]);
+  });

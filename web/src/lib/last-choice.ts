@@ -49,7 +49,10 @@ export {
 } from "./last-choice/commit.ts";
 export {
   showtimeGroups,
+  nameBesideShowtime,
   showtimeNames,
+  showtimeText,
+  showtimeTitle,
   unpriced,
 } from "./last-choice/showtimes.ts";
 export { won } from "./last-choice/won.ts";

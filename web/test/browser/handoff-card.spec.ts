@@ -90,6 +90,7 @@ test("카드는 열기 전에도 멈춘 까닭과 다음 행동을, 결제는 �
 }, testInfo) => {
   await narrowToPhone(page, testInfo.project.name);
   const conversationId = await createConversation(page);
+  const SHOWTIME = "합성극장 별관, 12월 29일 화요일 14:30 2관";
   const payment = {
     ...HANDOFF,
     need: "PAYMENT",
@@ -108,6 +109,7 @@ test("카드는 열기 전에도 멈춘 까닭과 다음 행동을, 결제는 �
       ...payment,
       handoffId: id("c1"),
       note: "추가 인증은 직접 진행해 주세요.",
+      showtime: SHOWTIME,
     },
     { ...payment, handoffId: id("c2") },
     {
@@ -139,6 +141,12 @@ test("카드는 열기 전에도 멈춘 까닭과 다음 행동을, 결제는 �
     await expect(card).toContainText("비밀번호나 휴대폰 인증을 직접 해 주세요");
     await expect(card).not.toContainText("결제 차례예요");
     await expect(card).toContainText("추가 인증은 직접 진행해 주세요");
+    await expect(card.getByTestId("handoff-showtime")).toHaveText(
+      `고른 회차: ${SHOWTIME}`,
+    );
+    await expect(cardOf(id("c2")).getByTestId("handoff-showtime")).toHaveCount(
+      0,
+    );
     await expect(card).not.toContainText("주문서까지 채웠고");
   });
 

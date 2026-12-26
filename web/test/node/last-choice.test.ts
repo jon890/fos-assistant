@@ -20,7 +20,10 @@ import {
   safePreviewBody,
   selectableOption,
   showtimeGroups,
+  nameBesideShowtime,
   showtimeNames,
+  showtimeText,
+  showtimeTitle,
   type ChoiceCandidate,
   type LastChoice,
 } from "../../src/lib/last-choice.ts";
@@ -648,5 +651,34 @@ test("금액이 없는 쇼핑 후보와 묶음이나 시각이 없는 회차는 
     { priceKrw: -1 },
   ])
     assert.throws(() => read(showtime(wrong)));
-  assert.equal(read(showtime({ priceKrw: 0 })).candidates[0].priceKrw, 0);
+  const priced = read(showtime({ priceKrw: 0 })).candidates[0];
+  assert.equal(priced.priceKrw, 0);
+  assert.equal(showtimeText(priced), "극장 A, 화요일 09:20");
+  const bare = read(showtime({ priceKrw: 9000, slotGroup: undefined }))
+    .candidates[0];
+  assert.equal(showtimeText(bare), undefined);
+  assert.equal(nameBesideShowtime(bare), "합성 영화 09:20");
+});
+
+test("회차 줄에 있는 말을 후보 이름에서 빼고, 고르기 전 카드 제목은 공통인 이름이나 물음이다", () => {
+  const row = (overrides: Record<string, unknown> = {}) =>
+    showtime(overrides) as unknown as ChoiceCandidate;
+  assert.equal(nameBesideShowtime(row()), "합성 영화");
+  assert.equal(
+    nameBesideShowtime(row({ title: "합성 영화 (극장 A 화요일 09:20)" })),
+    "합성 영화",
+  );
+  // 날짜와 같은 낱말이 영화 이름에 있으면 지우지 않는다
+  assert.equal(
+    nameBesideShowtime(row({ title: "화요일 밤 09:20" })),
+    "화요일 밤",
+  );
+  assert.equal(nameBesideShowtime(row({ title: "09:20" })), "09:20");
+  const later = { title: "합성 영화 11:50", slotLabel: "11:50" };
+  assert.equal(showtimeTitle([row(), row(later)]), "합성 영화");
+  assert.equal(
+    showtimeTitle([row(), row({ ...later, title: "다른 영화 11:50" })]),
+    "어느 회차로 볼까요?",
+  );
+  assert.equal(showtimeTitle([row({ priceKrw: 9000 })]), undefined);
 });
