@@ -3,7 +3,6 @@
 - **Date**: 2026-12-04
 - **status**: `accepted`
 - **decision-type**: `architecture`
-- 이전 기록: [ADR-138](archive/ADR-138-plugin-로컬-실행기는-scripts-원본을-번들해-부르고-작업본-위치는-설정으로-받는다.md)
 
 ### 결정
 

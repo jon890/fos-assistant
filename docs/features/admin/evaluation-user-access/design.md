@@ -50,7 +50,7 @@
 | 진입점 | 지금 하는 일 | 평가 사용자일 때 |
 | --- | --- | --- |
 | 승인 카드 승인(`ConnectorActionService.approve`, 저장 위험도 `FINANCIAL` 과 `PURCHASE`) | 금융 주문 실행, 주문서 준비 같은 구매 앞 단계 승인 | 거절. 카드는 `PENDING` 으로 남고 실행하지 않는다 |
-| 판매처 고르기(`ProductOffers.choose`) | 사람이 판매처 단추를 누르면 주문서 채우기의 사람 승인이 된다([구매 승인 경계 ADR](../../../adr/archive/ADR-20261208-purchase-approval-boundary.md)) | 거절. 카드는 고르기 전 상태로 남는다 |
+| 판매처 고르기(`ProductOffers.choose`) | 사람이 판매처 단추를 누르면 주문서 채우기의 사람 승인이 된다([ADR-20261214 / purchase-last-choice](../../../adr/ADR-20261214-purchase-last-choice.md)) | 거절. 카드는 고르기 전 상태로 남는다 |
 | 최종 결제 승인(`ProductOffers.decidePurchase` 의 `APPROVE`) | 일회성 결제 권한을 열고 결제 실행기가 결제 단추를 누른다 | 거절. 승인 아닌 결정 `STOP`(그만두기)과 `MANUAL`(사람이 직접 결제하는 넘기기)은 그대로 받는다 |
 
 - `connector.financial.application.EvaluationSpendGuard` 가 사용자 번호로 `app_user.evaluation` 을 읽어 참이면 403 `EVALUATION_SPEND_FORBIDDEN` 을 돌려준다. 승인 카드와 구매 제안 양쪽에서 이 판정을 부른다.

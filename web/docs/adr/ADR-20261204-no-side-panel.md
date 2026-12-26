@@ -3,7 +3,6 @@
 - **Date**: 2026-12-04
 - **status**: `accepted`
 - **decision-type**: `architecture`
-- 이전 기록: [ADR-20261204 / side-panel-tasks](archive/ADR-20261204-side-panel-tasks.md)
 
 ### 결정
 

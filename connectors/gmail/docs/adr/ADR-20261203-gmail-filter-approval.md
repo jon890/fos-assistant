@@ -4,7 +4,6 @@
 - **status**: `accepted`
 - **decision-type**: `domain-policy`
 - 개정 2026-12-22: [ADR-20261203 / money-only-approval](../../../../docs/adr/ADR-20261203-money-only-approval.md) 에 따라 호출마다 승인받지 않는다. 부탁하면 바로 실행하고 작업 기록에 남긴다. 일괄 변경의 대상 수 대조는 그대로다. 아래 "결정" 과 "이유" 의 승인 서술은 이 개정 전의 규칙이다.
-- 이전 기록: [ADR-084](archive/ADR-084-gmail-typescript-filters.md)
 
 ### 결정
 

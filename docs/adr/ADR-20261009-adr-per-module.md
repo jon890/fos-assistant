@@ -3,6 +3,7 @@
 - **status**: `accepted`
 - Date: 2026-10-09
 - [ADR-20261007 / numbering-scheme](ADR-20261007-numbering-scheme.md) 의 ADR 제목 머리와 「기존 파일을 다시 이름 붙이지 않는다」 를 개정한다. 파일 이름과 식별자는 그대로 두고 자리만 옮긴다.
+- 개정 2026-12-26: 끝난 ADR 을 보관하지 않고 지운다. 규칙은 [ADR-20261226 / remove-retired-adr](ADR-20261226-remove-retired-adr.md) 이 갖는다.
 - 개정 2026-12-03: 플러그인 하나의 코드만 지키는 결정은 그 플러그인의 `docs/adr/` 에 둔다. Gmail, 토스증권, 네이버 블로그, 커리어의 ADR 을 `hermes/docs/adr/` 에서 옮겼다. 근거는 [ADR-20261201 / connectors-root](ADR-20261201-connectors-root.md) 의 개정 줄이 갖는다.
 
 ### 결정
@@ -12,11 +13,6 @@ ADR 은 그 결정을 지키는 코드가 있는 모듈의 `docs/adr/` 에 둔�
 층이 둘 이상이거나 `공통` 이면 루트 `docs/adr/` 에 둔다.
 루트 `docs/adr/INDEX.md` 가 둘 곳과 작성 규칙, 여러 모듈에 걸친 결정의 목록을 갖는다. 모듈 목록에는 층 칸을 두지 않는다.
 
-결정 전체가 대체되거나 퇴역한 ADR 은 같은 디렉터리의 `archive/` 로 옮기고 목록의 「보관」 표에 둔다.
-일부만 대체된 ADR 은 옮기지 않는다.
-코드 주석이 옮길 ADR 을 지금의 근거로 가리키면 그 주석을 대체한 ADR 로 먼저 바꾼다.
-이 결정으로 ADR-006 과 ADR-016 을 `backend/docs/adr/archive/` 로, ADR-058 을 `docs/adr/archive/` 로 옮겼다.
-
 파일을 옮겨도 파일 이름과 식별자는 바꾸지 않는다.
 날짜 ADR 의 제목 머리는 날짜만이 아니라 `## ADR-YYYYMMDD / <슬러그>: <제목>` 으로 쓴다. 같은 날의 ADR 이 제목 머리에서도 구분된다.
 
@@ -24,7 +20,7 @@ ADR 은 그 결정을 지키는 코드가 있는 모듈의 `docs/adr/` 에 둔�
 
 - 파일 집합과 목록의 링크 집합이 같다.
 - 파일의 status 와 상태 칸의 첫 낱말이 같다.
-- `superseded` 와 `retired` 는 `archive/` 에 있고 나머지는 없다.
+- `superseded` 와 `retired` 인 ADR 이 없다.
 - 목록이 정렬 규칙을 따른다.
 - 파일 이름의 식별자와 제목 머리의 식별자가 같다.
 - 루트 목록의 층 칸은 둘 이상이거나 `공통` 이다.

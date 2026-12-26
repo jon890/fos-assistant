@@ -7,7 +7,7 @@
 
 ### 이전 결정
 
-당시 [ADR-084](../../../connectors/gmail/docs/adr/archive/ADR-084-gmail-typescript-filters.md) 가 정한 실행 파일 커밋과 커밋 파일 대조를 대체했다. Gmail 서버의 현행 구현 결정은 [ADR-20261203 / gmail-mcp-server](../../../connectors/gmail/docs/adr/ADR-20261203-gmail-mcp-server.md) 에 있다.
+실행 파일을 커밋하고 대조하던 방식을 없앴다. Gmail 서버의 현행 구현 결정은 [ADR-20261203 / gmail-mcp-server](../../../connectors/gmail/docs/adr/ADR-20261203-gmail-mcp-server.md) 에 있다.
 
 ### 검사와 배포 계약
 

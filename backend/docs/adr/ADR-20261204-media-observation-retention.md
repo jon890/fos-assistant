@@ -3,7 +3,6 @@
 - **Date**: 2026-12-04
 - **status**: `accepted`
 - **decision-type**: `domain-policy`
-- 이전 기록: [ADR-20261010 / media-observation-storage](archive/ADR-20261010-media-observation-storage.md)
 
 ### 결정
 
