@@ -118,8 +118,11 @@ test("앞 지적은 우리 봇의 스레드만 보고(이름이 같은 사용자
       ],
     },
   });
+  const advice = node(6, "github-actions", true);
+  advice.comments.nodes[0].body = "**🟡 P3 - 반영해 주세요 (반영 후 머지)**";
   const threads = openThreads(
     [
+      advice,
       node(1, "github-actions", true),
       node(2, "github-actions", true),
       node(3, "github-actions", false),
@@ -183,7 +186,7 @@ test("나눈 부분은 자기 파일의 diff 와 지적만 받고 나머지 파�
     parts.map(({ threads }) => threads),
     [[1, 3], [2]],
   );
-  assert.match(parts[1].name, /^2\/2 부분\(b\.ts 부터 b\.ts 까지 1개\)$/);
+  assert.deepEqual(parts[1].files, ["b.ts"]);
   assert.match(parts[1].diff, /^=== b\.ts\n/);
   assert.doesNotMatch(parts[1].diff, /a\.ts/);
   assert.match(
@@ -193,12 +196,15 @@ test("나눈 부분은 자기 파일의 diff 와 지적만 받고 나머지 파�
   assert.match(parts[1].index, /pnpm-lock\.yaml: 도구가 만든 파일/);
 });
 
-test("작은 PR 과 볼 파일이 없는 PR 은 부분 이름 없이 한 번만 부른다", () => {
-  for (const files of [[changed("a.ts", 1), changed("b.ts", 1)], []]) {
-    const parts = partInputs(files, []);
+test("작은 PR 과 볼 파일이 없는 PR 은 한 번만 부른다", () => {
+  for (const paths of [["a.ts", "b.ts"], []]) {
+    const parts = partInputs(
+      paths.map((path) => changed(path, 1)),
+      [],
+    );
     assert.deepEqual(
-      parts.map(({ number, name }) => ({ number, name })),
-      [{ number: 1, name: "" }],
+      parts.map(({ files }) => files),
+      [paths],
     );
   }
 });
@@ -208,6 +214,7 @@ test("다시 돌린 실행은 앞 준비에서 나온 부분의 결과를 쓰지
     key,
     number,
     result: `${key}${number}`,
+    files: [],
     used,
   });
   const records = [
@@ -217,7 +224,7 @@ test("다시 돌린 실행은 앞 준비에서 나온 부분의 결과를 쓰지
   ];
   const { results, used } = outputsOf(records, "새");
   assert.deepEqual(
-    [...results],
+    [...results].map(([number, { result }]) => [number, result]),
     [
       [1, "새1"],
       [2, "새2"],
@@ -339,7 +346,7 @@ test("워크플로가 받는 도구와 지시문의 기준 문서가 저장소�
   assert.ok(listed.includes(guide), guide);
 });
 
-test("크기를 재지 못해도 리뷰 준비를 멈추지 않는다", (t) => {
+test("크기를 재지 못해도 리뷰 게시를 멈추지 않는다", (t) => {
   t.mock.method(console, "error", () => {});
   assert.equal(
     measureSize("main", "HEAD", () => {
