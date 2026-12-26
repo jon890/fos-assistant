@@ -18,7 +18,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/context/application/Cont
 
 ## 답변 품질 평가
 
-정해진 질문을 운영 Control Plane, Hermes, 모델을 그대로 거쳐 돌리고 규칙으로 센다. 틀과 근거는 블로그 사진 평가와 같다([ADR-20261020 / blog-photo-eval](../../../adr/ADR-20261020-blog-photo-eval.md)).
+정해진 질문을 운영 Control Plane, Hermes, 모델을 그대로 거쳐 돌리고 규칙으로 센다. 모델을 직접 부르면 Hermes 의 지시와 도구 루프를 재현하지 못하고, 판정 모델은 실행마다 결과가 흔들리기 때문이다.
 CI 와 배포에서는 돌지 않는다. 지침이나 검색 서비스를 바꾸기 전과 바꾼 뒤에 돌린다.
 Control Plane 의 평가 실행기가 평가 전용 사용자로 돌리고 판정한다. 실행기와 묶음 형식은 [`agent-quality/design.md`](../../admin/agent-quality/design.md) 의 「PR2a: 평가 사용자로 묶음 문항 돌리기」 가 갖는다.
 

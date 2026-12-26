@@ -125,7 +125,7 @@ PR1 은 운영 코드 상한 때문에 backend(기기 저장과 보내기)와 we
 
 도메인 규칙 변경 없음: 알림을 만드는 규칙(ADR-070)과 먼저 알리기의 판정(ADR-072)은 바꾸지 않는다. 이미 생기는 알림을 밖으로도 보낼 뿐이다.
 
-DECISION25(2026-12-11)는 사람 없는 실행이 만드는 알림의 종류와 본문을 바꾼다. 셸 사용 알림을 만들지 않는 것은 [ADR-20261206 / proactive-shell-notice](../../../../backend/docs/adr/archive/ADR-20261206-proactive-shell-notice.md) 를 대체하고, 브리핑 알림의 본문과 07시 발송은 [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 의 개정 줄이 가리킨다.
+DECISION25(2026-12-11)는 사람 없는 실행이 만드는 알림의 종류와 본문을 바꾼다. 셸 사용 알림을 만들지 않고, 브리핑 알림의 본문과 07시 발송은 [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 의 개정 줄이 가리킨다.
 
 DECISION26(2026-12-23)은 조용한 시간을 사용자 설정 하나로 합친다. 매일 깨우기와 브리핑의 승인 알림을 조용한 시간에 만들지 않던 규칙을 없앤다. [ADR-085](../../../adr/ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md) 와 [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 의 개정 줄이 이 결정을 가리킨다.
 
@@ -133,6 +133,6 @@ DECISION26(2026-12-23)은 조용한 시간을 사용자 설정 하나로 합친�
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION25 | 알림 정책 | [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 의 개정 줄, [ADR-20261206 / proactive-shell-notice](../../../../backend/docs/adr/archive/ADR-20261206-proactive-shell-notice.md) 의 대체 표시 | 이 스펙과 [`flow.md`](flow.md) 의 "알림 종류" |
+| DECISION25 | 알림 정책 | [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 의 개정 줄 | 이 스펙과 [`flow.md`](flow.md) 의 "알림 종류" |
 | DECISION26 | 알림 정책 | ADR-085 와 ADR-20261130 의 개정 줄 | 이 스펙과 [설계](design.md) 의 "조용한 시간" |
 | DECISION4, DECISION5, DECISION16 | 외부 채널 정책 | 기술 설계가 새 ADR 로 남긴다. ADR-072 의 열린 질문 셋(credential 자리, 실을 내용, 외부로 나가는 글의 승인)에 답한다 | 이 스펙과, 구현 뒤 [`attention.md`](flow.md) 의 "알림" |

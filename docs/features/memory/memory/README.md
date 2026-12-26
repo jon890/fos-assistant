@@ -24,7 +24,6 @@ covers: `backend/core/src/main/java/com/bifos/assistant/memory/`, `web/src/compo
 
 아래는 아직 만들지 않았다. 스키마와 판정은 이미 받을 수 있게 되어 있다.
 
-- 신원 항목의 들이기. 암호화와 문서 읽기 경계와 `identity` 권한을 운영에서 확인한 뒤에 연다. 조건은 [ADR-058](../../../adr/archive/ADR-058-기존-개인-지식-저장소는-주인이-검토한-묶음을-화면에서-올려-들여온다.md) 이 정했다
 - `always_inject` 칸 제거
 
 ### 자동 기억 2단계

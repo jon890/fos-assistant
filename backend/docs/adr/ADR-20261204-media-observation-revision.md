@@ -3,7 +3,6 @@
 - **Date**: 2026-12-04
 - **status**: `accepted`
 - **decision-type**: `architecture`
-- 이전 기록: [ADR-20261011 / media-observation-cache](archive/ADR-20261011-media-observation-cache.md), [ADR-20261010 / media-observation-storage](archive/ADR-20261010-media-observation-storage.md), [ADR-20261102 / media-observation-request-merge](archive/ADR-20261102-media-observation-request-merge.md)
 
 ### 결정
 

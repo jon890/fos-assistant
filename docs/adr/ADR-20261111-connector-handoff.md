@@ -4,7 +4,7 @@
 - Date: 2026-11-11
 - **decision-type**: `architecture`
 - **areas**: `security, operations`
-- **현재 규칙의 원본**: 설계 [`docs/features/connectors/naver-shopping/design.md`](../features/connectors/naver-shopping/design.md) 의 「PR2 화면 넘기기(REQ7, REQ8)」, 스펙 [`spec.md`](../features/connectors/naver-shopping/spec.md) 의 REQ7, REQ8(사용자 확인 2026-11-10)
+- **현재 규칙의 원본**: 아래 결정의 결과 모양과 알리는 곳, [휴대폰 기본 대화 설계](../features/chat/mobile-default-chat/design.md) 의 「넘기기의 상태」, [사용자 브라우저](../features/browser/user-browser/flow.md)(사용자 확인 2026-11-10)
 - [ADR-026](ADR-026-에이전트가-물을-것은-답-끝의-태그로-두고-화면이-카드로-그린다.md) 의 묻는 카드처럼 실행은 기다리지 않고, 카드는 다음 메시지를 보내는 단추다. [ADR-070](ADR-070-알림은-control-plane-의-notification-테이블이-원장이고-웹은-사용자-단위-sse-로-받는다.md) 의 `notification` 에 종류 하나를 더한다
 - 2026-12-13 개정(다시 알림): [결제 넘기기 설계](../features/connectors/payment-handoff/design.md) 의 "다시 알림 시계와 할 일로 내리기" 가 결제 넘기기를 펼치지 않은 동안 3분, 10분, 25분에 다시 알리고, 주문서 넘기기는 30분, 한 번도 열지 않은 인증 넘기기는 승인이 만료될 때 넘기기를 새 닫힘 까닭 `DEFERRED` 로 닫고 결제 할 일로 내린다. 할 일의 "지금 하기" 는 주문 내역 읽기부터 다시 시작한다
 - 2026-12-13 개정: [결제 넘기기 설계](../features/connectors/payment-handoff/design.md) 가 결제 넘기기(`PAYMENT`, `PAYMENT_AUTH`)의 카드를 결제 묶음으로 묶는다. 사람이 넘긴 화면을 열면 서버가 화면 만료를 판단하고, 만료면 다시 누르기 전에 주문 내역부터 확인한다. 마침 단추를 누르면 카드를 닫고 서버가 화면을 판단해 완료, 확정 단추, 팝업 정리, 내역 읽기로 이어 간다. 넘긴 동안 그 실행 트리의 화면 조작은 거절된다. 다시 알림은 같은 기능의 다음 PR 이 더한다
@@ -28,7 +28,7 @@
 - **대체된 부분**: "닫기" 행과 "감당할 것" 의 "카드를 닫는 기준이 "사람이 보낸 다음 turn" 이라" 는 [휴대폰 기본 대화 설계](../features/chat/mobile-default-chat/design.md) 의 "넘기기의 상태" 가 대체했다(2026-11-28). 카드는 그 카드의 단추나 같은 플러그인의 다음 호출이 닫고, 사람이 보낸 turn 은 닫지 않는다. "카드" 행의 ""다 했어요" 는 정해 둔 글을 다음 메시지로 보낸다" 도 닫기 API 가 처음 닫은 때만 보내는 것으로 바뀌었다. 2026-12-05 부터 비서 답의 로그인과 연결 카드는 글을 보내지 않고, Control Plane 이 내 메시지 없이 같은 답을 이어 간다([큰 작업 카드 설계](../features/agent/multi-task-card/design.md) 의 "비서의 먼저 로그인(PR4)").
 - **대체된 부분**: "결과 모양" 행의 `need` 에 탭 없는 `connection` 을 더했다(2026-12-03, [대화 안 로그인 설계](../features/browser/in-chat-login/design.md) 의 "PR5 연결 칸을 대화에서 받기", 스펙 DECISION45, DECISION46). 플러그인 연결 칸(token 같은 비밀값)이 비었거나 서비스가 그 값을 거절해 멈춘 호출이고, "내 브라우저" 를 쓰지 않는 플러그인도 낸다. 카드는 옆 패널 대신 답 아래 연결 카드이고, 지금 연결 저장 경로로 저장한 뒤 정해 둔 글로 이어 간다. 연결 카드는 같은 도구가 성공해야 닫힌다. 연결 칸을 쓰지 않는 다른 도구는 연결 없이도 성공해 저장 없이 카드가 사라지기 때문이다.
 - **대체된 부분**: "알리는 곳" 행은 로그인 넘기기에서 응답이 바뀌었다(2026-12-02, [대화 안 로그인 설계](../features/browser/in-chat-login/design.md) 의 "PR3 같은 실행 안에서 이어 가기", 설계 DECISION10). fos-ctx 는 `need` 가 `login` 이면 서명하지 않는 `relogin: true` 를 더해 25초까지 기다리고, Control Plane 이 저장한 로그인으로 20초 안에 다시 로그인하면 `{"relogged": true}` 로 답해 fos-ctx 가 결과를 `[다시 로그인]` 글로 바꾼다. 그동안 알림과 카드는 미룬다. 넘으면 이 ADR 의 길(카드와 다음 turn)로 간다. 2026-12-06 개정(설계 "PR3 같은 실행 안에서 이어 가기" 의 PR8a3 개정): 다시 로그인하지 못해 대화에 로그인 카드가 떠 있으면 `{"login_card": true}` 로 답하고, fos-ctx 가 결과를 `[로그인 카드]` 글로 바꿔 비서가 "내 브라우저" 대신 대화의 로그인 카드로 안내한다.
-- **대체된 부분**: "카드" 행의 "'내 브라우저 열기' 는 그 탭을 고른 채 새 창을 열고" 는 [ADR-20261210 / handoff-stage](../../web/docs/adr/ADR-20261210-handoff-stage.md) 가 대체했다(앞서 [ADR-20261204 / handoff-panel](../../web/docs/adr/archive/ADR-20261204-handoff-panel.md) 의 옆 패널과 [ADR-20261204 / handoff-in-card](../../web/docs/adr/archive/ADR-20261204-handoff-in-card.md) 의 카드 자리 화면을 거쳤다). 카드는 그 탭의 원격 화면을 카드 자리(좁은 화면은 전체 화면)에 펼친다.
+- **대체된 부분**: "카드" 행의 "'내 브라우저 열기' 는 그 탭을 고른 채 새 창을 열고" 는 [ADR-20261210 / handoff-stage](../../web/docs/adr/ADR-20261210-handoff-stage.md) 가 대체했다. 카드는 그 탭의 원격 화면을 카드 자리(좁은 화면은 전체 화면)에 펼친다.
 
 **「내 브라우저」 화면은 사이트의 확인 창을 보이고 사람이 고르게 한다(#702).** 플러그인이 읽는 탭의 창은 지금처럼 플러그인이 닫기로 넘긴다.
 

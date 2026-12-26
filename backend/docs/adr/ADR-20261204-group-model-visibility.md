@@ -3,7 +3,6 @@
 - **Date**: 2026-12-04
 - **status**: `accepted`
 - **decision-type**: `domain-policy`
-- 이전 기록: [ADR-054](archive/ADR-054-에이전트-기본-모델과-모델-숨김은-control-plane-db-가-갖는다.md)
 
 ### 결정
 

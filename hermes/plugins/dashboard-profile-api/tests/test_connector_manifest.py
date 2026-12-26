@@ -586,7 +586,7 @@ class ConnectorOwnerOutputTest(ConnectorGateCase):
 
 
 class ConnectorOwnerBrowserTest(ConnectorGateCase):
-    """사용자 브라우저를 쓰는 플러그인이 `owner_browser_env` 와 로그인 안내 주소를 선언하는 규칙을 검사한다(ADR-20261008 browser-gateway-token)."""
+    """사용자 브라우저를 쓰는 플러그인이 `owner_browser_env` 와 로그인 안내 주소를 선언하는 규칙을 검사한다."""
 
     NAME = "DEMO_BROWSER_URL"
     LOGIN = "https://login.example.test/sign-in"
