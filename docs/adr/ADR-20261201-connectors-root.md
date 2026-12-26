@@ -6,8 +6,7 @@
 - **areas**: `connector`, `docs`
 - **현재 규칙의 원본**: [`connectors/README.md`](../../connectors/README.md) 의 「디렉터리」 와 「배포 묶음」, [`docs/code-architecture.md`](../code-architecture.md) 의 「Control Plane 과 플러그인이 맡는 것」
 - [ADR-064](../../hermes/docs/adr/archive/ADR-064-범용-커넥터는-이-저장소의-hermes-connectors-에-두고-저장소가-유지보수한다.md) 가 정한 범용 플러그인의 자리 `hermes/connectors/` 를 옮겼다. 범용 플러그인의 유지보수 기준은 [ADR-20261203 / general-purpose-plugins](../../hermes/docs/adr/ADR-20261203-general-purpose-plugins.md) 에 있다.
-- [ADR-20261009 / docs-per-module](ADR-20261009-docs-per-module.md) 의 모듈에 `connectors/` 를 더한다. 이 모듈은 `docs/` 를 두지 않는다.
-- 개정 2026-12-03: 플러그인 하나에만 속한 ADR 은 그 플러그인의 `docs/adr/` 에 둔다(사용자 결정 2026-12-03). 플러그인 root 의 `docs/` 는 설치 묶음과 버전 올림 검사에서 뺀다. "대안 기각" 의 `docs/` 를 두지 않는다는 줄은 ADR 밖의 개발 문서에만 그대로 남는다. 둘 곳은 [`docs/adr/INDEX.md`](INDEX.md) 의 "둘 곳" 이 갖는다.
+- 개정 2026-12-03: 플러그인 하나에만 속한 ADR 은 그 플러그인의 `docs/adr/` 에 둔다(사용자 결정 2026-12-03). 플러그인 root 의 `docs/` 는 설치 묶음과 버전 올림 검사에서 뺀다. "대안 기각" 의 `docs/` 를 두지 않는다는 줄은 ADR 밖의 개발 문서에만 그대로 남는다. 여러 플러그인에 걸친 ADR 은 `connectors/docs/adr/` 에 둔다. 둘 곳은 [`docs/adr/INDEX.md`](INDEX.md) 의 "둘 곳" 이 갖는다.
 - 개정 2026-12-24: 쓰지 않던 스킬 묶음 원본(`hermes/skill-packages/`)을 지웠다. 아래 표의 "`hermes/` 에 남는 것" 에 적힌 스킬 묶음 원본은 옛 기록이다.
 
 ### 결정

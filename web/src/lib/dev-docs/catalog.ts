@@ -143,7 +143,7 @@ async function directoryNames(dir: string): Promise<string[]> {
 }
 
 /**
- * 기능 문서는 영역 폴더마다 한 나눔이다(docs/adr/ADR-20261201-feature-areas.md).
+ * 기능 문서는 영역 폴더마다 한 나눔이다.
  * 나눔 이름은 영역 README 의 제목이고, 기능 폴더의 README 를 줄로, 스펙과 설계를 그 아래에 둔다.
  */
 async function featureSections(root: string): Promise<DocSection[]> {
