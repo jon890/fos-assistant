@@ -440,7 +440,7 @@ class McpBrowserSimpleAuthRequestToolTest {
             .doesNotContain("changed_radios");
         when(call.requests.request(call.user, 99L, "T1", again.request(), null, false)).thenReturn(
             new SimpleAuthResult(SimpleAuthRequests.AGREE_CHANGED, "여", null, List.of(new SimpleAuthToggle("r0123456789ab", "성별 남 여 → 여"))));
-        assertThat(call.tool.request(call.caller, again).toString()).contains("changed_radios", "r0123456789ab", "성별 남 여 → 여", "그 id 를 더해 다시 부른다", "무엇을 묻는지가 없으면", "적지 않고 browser_handoff").doesNotContain("같은 요청을 되풀이하지 말고");
+        assertThat(call.tool.request(call.caller, again).toString()).contains("changed_radios", "r0123456789ab", "성별 남 여 → 여", "그 id 를 더해 다시 부른다", "무엇을 묻는지가 없으면", "번호를 적지 않고 화면을 넘길 때는 사이트가 스스로 켠 칸의 이름을 사용자에게 알린다", "적지 않고 browser_handoff").doesNotContain("같은 요청을 되풀이하지 말고");
         SimpleAuthRequest accepted = call(json.formatted(", \"agree\": [\"c0123456789ab\", \"r0123456789ab\"]")).orElseThrow().request();
         assertThat(accepted.agree()).as("누를 칸").containsExactly("c0123456789ab");
         assertThat(accepted.radios()).as("켜진 채 둘 라디오").containsExactly("r0123456789ab");
