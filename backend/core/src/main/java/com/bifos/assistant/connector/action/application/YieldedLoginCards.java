@@ -3,8 +3,10 @@ package com.bifos.assistant.connector.action.application;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -22,15 +24,19 @@ public class YieldedLoginCards {
     private final Map<UUID, Taker> takers = new ConcurrentHashMap<>();
 
 
-    /** 자리를 넘겨받은 turn 이다. */
-    private record Taker(Long userId, Long treeRootId) {
+    /** 자리를 넘겨받은 turn 이다. {@code replaced} 는 그 turn 이 카드의 탭을 새 문서로 보냈는가다. */
+    private record Taker(Long cardId, Long userId, Long conversationId, String tab, Long treeRootId, boolean replaced) {
+
+        private Taker replacing() {
+            return new Taker(cardId, userId, conversationId, tab, treeRootId, true);
+        }
     }
 
 
     /** 그 카드의 자리를 그 turn 에 내준다. */
     public void yieldTo(ConnectorAction card, Long treeRootId) {
         takers.values().removeIf(taker -> !running(taker));
-        takers.put(card.publicId(), new Taker(card.userId(), treeRootId));
+        takers.put(card.publicId(), new Taker(card.id(), card.userId(), card.conversationId(), card.handoff().tab(), treeRootId, false));
     }
 
 
@@ -45,6 +51,23 @@ public class YieldedLoginCards {
         }
         takers.remove(card.publicId(), taker);
         return false;
+    }
+
+
+    /** 그 탭이 새 문서로 바뀌었다. 사람이 앞 화면에 적어 둔 값은 앞 문서와 함께 없어졌다. */
+    void replaced(Long userId, String tab) {
+        takers.replaceAll((card, taker) -> taker.userId().equals(userId) && tab.equals(taker.tab()) ? taker.replacing() : taker);
+    }
+
+
+    /**
+     * 그 대화의 답이 탭을 읽어도 되는 카드 번호다. 자리를 내줬고, 넘겨받은 turn 이 그 탭을 새 문서로 보낸 뒤에만 든다. 그 전의 화면에는 사람이 적어 둔 아이디가 남아 있을
+     * 수 있다. turn 이 끝난 카드는 빠진다.
+     */
+    Set<Long> readable(Long userId, Long conversationId) {
+        return takers.values().stream()
+            .filter(taker -> taker.replaced() && taker.userId().equals(userId) && taker.conversationId().equals(conversationId) && running(taker))
+            .map(Taker::cardId).collect(Collectors.toSet());
     }
 
 

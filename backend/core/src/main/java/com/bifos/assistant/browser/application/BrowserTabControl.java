@@ -221,10 +221,20 @@ public class BrowserTabControl {
                     ? new CrashedTabException(refused.tabId()) : new BrowserNavigationException(refused.code(), refused.connectorId(), refused.dialogs());
                 case BrowserScreenLink.Done<BrowserScreenLink.Navigated> done -> {
                     browsers.touch(browserKey.userId());
+                    if (newDocument(done.value().beforeUrl(), url)) {
+                        keptTabs.replaced(browserKey.userId(), done.value().tabId());
+                    }
                     yield new PageOpened(new CdpTarget(done.value().tabId(), "", done.value().arrivedUrl()), done.value().dialogs());
                 }
             };
         });
+    }
+
+
+    /** 그 이동이 문서를 바꾸는가. {@code #} 뒤만 다른 주소로 가면 문서와 거기 적힌 값이 그대로 남는다. */
+    private static boolean newDocument(String before, String url) {
+        int hash = url.indexOf('#');
+        return hash < 0 || before != null && !before.split("#", 2)[0].equals(url.substring(0, hash));
     }
 
 

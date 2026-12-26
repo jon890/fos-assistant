@@ -94,6 +94,7 @@ class BrowserTabControlTest {
     private final FakeBrowserScreens screens = FakeBrowserScreens.over(ownerCdp);
     /** 그 범위에 구매를 이어 가도록 넘긴 탭이다. */
     private final Map<String, BrowserTabScope> purchase = new HashMap<>();
+    private final List<String> replaced = new ArrayList<>();
     private RuntimeException keptFailure;
     private BrowserAgentTabs agentTabs;
     private BrowserTabControl control;
@@ -190,6 +191,19 @@ class BrowserTabControlTest {
         assertThat(control.list(browser(OWNER)).tabs()).isEmpty();
         verify(revival, never()).ensureUsable(anyLong(), any());
         assertThat(called).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("주소로 가서 문서가 바뀐 탭만 새 문서로 알리고, # 뒤만 바뀌어 적어 둔 값이 남는 이동은 알리지 않는다")
+    void tellsReplacedDocumentOnly() {
+        String login = "https://example.com/login";
+        screens.navigateAnswer = new BrowserScreenLink.Done<>(new BrowserScreenLink.Navigated("A1", login, login + "#pc"));
+        control.navigate(browser(OWNER), login + "#pc", true);
+        assertThat(replaced).isEmpty();
+
+        control.navigate(browser(OWNER), login, true);
+        assertThat(replaced).containsExactly("A1");
     }
 
 
@@ -594,6 +608,12 @@ class BrowserTabControlTest {
                     return BrowserTabProtection.PURCHASE;
                 }
                 return kept(userId, tab, since) ? BrowserTabProtection.KEPT : BrowserTabProtection.FREE;
+            }
+
+
+            @Override
+            public void replaced(long userId, String tab) {
+                replaced.add(tab);
             }
 
 

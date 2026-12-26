@@ -11,6 +11,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.application.port.PaymentWrappingTabs;
 import com.bifos.assistant.connector.action.application.port.UnfinishedPayments;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
+import com.bifos.assistant.connector.action.application.YieldedLoginCards;
 import com.bifos.assistant.connector.browserlock.application.ConnectorBrowserWaitDemand;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorTabProtectionRepository;
@@ -61,6 +62,9 @@ class ConnectorBrowserWaitDemandTest {
     private static final String PROFILE = "browser-wait-test";
     private static final Instant NOW = Instant.parse("2026-11-16T03:00:00Z");
     private static final Instant STARTED = NOW.minus(Duration.ofHours(1));
+
+    @Autowired
+    YieldedLoginCards yields;
 
     @Autowired
     ConnectorActionRepository actions;
@@ -188,7 +192,7 @@ class ConnectorBrowserWaitDemandTest {
     @DisplayName("중계가 닫지 않을 탭은 이번 켜기 뒤의 열린 넘기기와 살아 있는 사람 기다림의 탭뿐이다")
     void keptTabsAreOpenHandoffsAndLiveWaits() {
         var kept = new ConnectorBrowserKeptTabs(tabProtections, Clock.fixed(NOW, ZoneOffset.UTC),
-            new StaticListableBeanFactory().getBeanProvider(PaymentWrappingTabs.class));
+            new StaticListableBeanFactory().getBeanProvider(PaymentWrappingTabs.class), yields);
         handoff(owner, conversation.id(), NOW.minus(Duration.ofMinutes(5)), null);
         assertThat(kept.kept(owner.id(), "TAB1", STARTED)).isTrue();
         assertThat(kept.kept(owner.id(), "TAB2", STARTED)).isFalse();

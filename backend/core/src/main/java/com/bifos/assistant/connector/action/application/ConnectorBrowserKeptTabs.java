@@ -27,6 +27,7 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
     private final ConnectorTabProtectionRepository actions;
     private final Clock clock;
     private final ObjectProvider<PaymentWrappingTabs> paymentWrapping;
+    private final YieldedLoginCards yields;
 
 
     @Override
@@ -39,7 +40,8 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
     public BrowserTabProtection protection(long userId, String tab, Instant since, BrowserTabScope scope) {
         Long conversationId = scope == null ? null : scope.conversationId();
         Long subtaskId = scope == null ? null : scope.subtaskId();
-        return switch (actions.tabProtection(userId, tab, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, conversationId, subtaskId)) {
+        return switch (actions.tabProtection(userId, tab, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, conversationId, subtaskId,
+            yielded(userId, scope))) {
             case 0 -> BrowserTabProtection.FREE;
             case 1 -> BrowserTabProtection.PURCHASE;
             default -> wrapping(userId, conversationId, subtaskId).contains(tab) ? BrowserTabProtection.PURCHASE : BrowserTabProtection.KEPT;
@@ -51,7 +53,8 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
     public Set<String> keptTabs(long userId, Instant since, BrowserTabScope scope) {
         Long conversationId = scope == null ? null : scope.conversationId();
         Long subtaskId = scope == null ? null : scope.subtaskId();
-        Set<String> kept = actions.tabProtections(userId, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, conversationId, subtaskId)
+        Set<String> kept = actions.tabProtections(userId, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, conversationId, subtaskId,
+            yielded(userId, scope))
             .stream()
             .filter(row -> ((Number)row[1]).intValue() != 1)
             .map(row -> (String)row[0])
@@ -60,6 +63,20 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
             kept.removeAll(wrapping(userId, conversationId, subtaskId));
         }
         return kept;
+    }
+
+
+    @Override
+    public void replaced(long userId, String tab) {
+        yields.replaced(userId, tab);
+    }
+
+
+    /**
+     * 새 카드에 자리를 내줘 탭을 지키지 않는 로그인 카드다. 넘겨받은 답이 같은 탭에 연 새 로그인 화면에서 코드를 읽는다. 하위 작업과 탭 닫기(범위 없음)에는 그대로 지킨다.
+     */
+    private Set<Long> yielded(long userId, BrowserTabScope scope) {
+        return scope == null || scope.conversationId() == null || scope.subtaskId() != null ? Set.of() : yields.readable(userId, scope.conversationId());
     }
 
 

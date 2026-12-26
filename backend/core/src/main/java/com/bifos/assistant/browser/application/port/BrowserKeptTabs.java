@@ -35,4 +35,9 @@ public interface BrowserKeptTabs {
      * @throws RuntimeException 읽지 못했다. 부르는 쪽은 서비스에 보내지 않고 접근을 막는다
      */
     Set<String> keptTabs(long userId, Instant since, BrowserTabScope scope);
+
+
+    /** 비서나 서버가 그 탭을 주소로 보내 새 문서로 바뀌었다. 앞 화면을 지키던 까닭이 문서와 함께 없어졌을 수 있다. */
+    default void replaced(long userId, String tab) {
+    }
 }

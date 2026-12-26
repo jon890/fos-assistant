@@ -3,6 +3,9 @@ package com.bifos.assistant.orchestration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
+import com.bifos.assistant.browser.application.dto.BrowserTabScope;
+import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
@@ -94,6 +97,9 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
     LoginCardExpirySweep expiry;
 
     @Autowired
+    BrowserKeptTabs keptTabs;
+
+    @Autowired
     ReloginGate gate;
 
     @Autowired
@@ -134,8 +140,19 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
         assertThat(outcomeOf(card)).as("새 카드가 뜨기 전에는 앞 카드를 닫지 않는다").isNull();
         assertThat(turns.holder(dad.id())).contains(BrowserTurnKeys.of(again));
 
-        Map<String, Object> connected = ServiceConnectFixture.loginScreen(beans, "NEW-TAB", "https://example.org/login", SITE)
-            .connect(dad, again.id(), "https://example.org/login", false, true, (tab, site) -> Optional.of("7654321"));
+        // 실제 브라우저처럼 앞 카드와 같은 탭에서 새 로그인 화면을 연다. 코드를 읽을 때 앞 카드가 그 탭을 막으면 새 코드를 놓친다
+        BrowserTabScope scope = new BrowserTabScope(again.conversationId(), null);
+        Map<String, Object> connected = ServiceConnectFixture.loginScreen(beans, "LOGIN-TAB", "https://example.org/login", SITE)
+            .connect(dad, again.id(), "https://example.org/login", false, true, (tab, site) -> {
+                assertThat(guards(scope)).as("새 화면을 열기 전에는 사람이 적어 둔 값을 읽지 못한다").isTrue();
+                keptTabs.replaced(dad.id(), tab);
+                assertThat(guards(scope)).as("넘겨받은 답이 새 화면을 읽는다").isFalse();
+                assertThat(guards(new BrowserTabScope(again.conversationId() + 1, null))).as("다른 대화와 예약 작업은 읽지 못한다").isTrue();
+                assertThat(guards(new BrowserTabScope(again.conversationId(), 1L))).as("맡긴 일은 읽지 못한다").isTrue();
+                assertThat(keptTabs.kept(dad.id(), tab, minutesAgo(30))).as("탭 닫기는 그 탭을 닫지 않는다").isTrue();
+                return Optional.of("7654321");
+            });
+        assertThat(guards(scope)).as("새 카드가 뜨면 다시 지킨다").isTrue();
 
         assertThat(connected).containsEntry("status", "login_requested").containsEntry("code", "7654321").doesNotContainKey("reused");
         assertThat(outcomeOf(card)).isEqualTo("SUPERSEDED");
@@ -328,6 +345,9 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
         AgentExecution again = askAgain(earlier);
         assertThat(state(again)).isEqualTo(State.REPLACED);
         assertThat(charge.read(dad.id()).human()).isFalse();
+        BrowserTabScope scope = new BrowserTabScope(earlier.conversationId(), null);
+        keptTabs.replaced(dad.id(), "LOGIN-TAB");
+        assertThat(guards(scope)).isFalse();
 
         release(MARK);
         answer.join();
@@ -336,6 +356,7 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
 
         assertThat(outcomeOf(card)).isNull();
         assertThat(charge.read(dad.id()).human()).isTrue();
+        assertThat(guards(scope)).as("앞 카드가 탭을 다시 지킨다").isTrue();
         // 닫힌 표시가 남았으면 새 기록을 만들지 못하고 "닫힌 카드" 로 거절된다
         assertThat(logins.screen(dad, earlier.conversationId(), card).step()).as("다시 붙잡은 카드에서 로그인 화면을 연다").isEqualTo(LoginStep.UNKNOWN);
     }
@@ -390,6 +411,19 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("새 로그인 화면을 연 사이에도 같은 대화의 예약 작업은 브라우저 차례에서 막혀 그 화면을 읽지 못한다")
+    void otherRunCannotReadReplacedScreen() {
+        AgentExecution earlier = earlierTurn();
+        insertCard(earlier, "LOGIN", minutesAgo(3));
+        assertThat(text(turnWait.await(caller(askAgain(earlier)), true))).contains("\"status\":\"granted\"");
+        keptTabs.replaced(dad.id(), "LOGIN-TAB");
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", earlier.id());
+
+        assertThat(requests.refusal(executions.findById(earlier.id()).orElseThrow())).isPresent();
+    }
+
+
+    @Test
     @DisplayName("카드를 바꾸는 동안에도 「그만할래요」 는 받는다")
     void acceptsStopWhileReplacing() {
         AgentExecution earlier = earlierTurn();
@@ -399,6 +433,14 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
         buttons.close(dad, earlier.conversationId(), card, HandoffCloseOutcome.STOP);
 
         assertThat(outcomeOf(card)).isEqualTo("STOPPED");
+    }
+
+
+    /** 로그인 카드의 탭을 그 범위의 비서가 읽지 못하게 지키는가. 읽기와 조작이 같은 답을 받는다. */
+    private boolean guards(BrowserTabScope scope) {
+        boolean kept = keptTabs.keptTabs(dad.id(), minutesAgo(30), scope).contains("LOGIN-TAB");
+        assertThat(keptTabs.protection(dad.id(), "LOGIN-TAB", minutesAgo(30), scope) != BrowserTabProtection.FREE).isEqualTo(kept);
+        return kept;
     }
 
 
