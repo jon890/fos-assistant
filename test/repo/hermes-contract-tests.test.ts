@@ -5,8 +5,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { hermesTestDirs } from "../../scripts/checks/hermes-test-dirs.ts";
-import { CONTRACT_TESTS } from "../../scripts/checks/check-hermes-contract.ts";
+import { hermesTestDirs } from "../../scripts/checks/hermes/hermes-test-dirs.ts";
+import { CONTRACT_TESTS } from "../../scripts/checks/hermes/check-hermes-contract.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const CONTRACT_DIR = "hermes/tests/contract";
@@ -29,6 +29,6 @@ test("HERMES_SOURCE 를 읽는 테스트는 모두 hermes/tests/contract/ 에 �
   assert.deepEqual(
     readers.sort(),
     CONTRACT_TESTS.map((name) => `${CONTRACT_DIR}/${name}`).sort(),
-    "Hermes 소스를 읽는 테스트는 hermes/tests/contract/ 에 두고 scripts/checks/check-hermes-contract.ts 의 CONTRACT_TESTS 에 넣는다. 빠지면 CI 에서 늘 건너뛴다",
+    "Hermes 소스를 읽는 테스트는 hermes/tests/contract/ 에 두고 scripts/checks/hermes/check-hermes-contract.ts 의 CONTRACT_TESTS 에 넣는다. 빠지면 CI 에서 늘 건너뛴다",
   );
 });
