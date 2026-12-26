@@ -7,7 +7,7 @@
 //
 // PR 은 계약(contracts/control-plane/)을 바꿀 때 조각 contracts/changes/<이름>.<major|minor|patch>.md 를 더한다.
 // 버전 줄(info.version)과 기록 줄은 버전 PR 만 바꾼다. apply 는 조각을 들어온 순서대로 반영하고 지운다.
-// unit job 이 의존을 설치하지 않고 돌리므로 Node 내장 모듈만 쓴다.
+// CI 의 quality job 이 의존을 설치하지 않고도 돌리므로 Node 내장 모듈만 쓴다.
 import { git, fragmentOrder, readTree } from "./changes-git.ts";
 export { fragmentOrder, readTree } from "./changes-git.ts";
 import { rmSync, writeFileSync } from "node:fs";

@@ -1,34 +1,12 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
-import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.MemorySaveStatus;
-import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
-import com.bifos.assistant.agent.application.dto.AgentCapabilities;
-import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
-import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
-import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
-import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
-import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
-import com.bifos.assistant.orchestration.work.application.dto.DelegationWait;
-import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
-import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult.Failure;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.shared.util.ToolFailureText;
-import com.bifos.assistant.usage.execution.application.ExecutionProgress;
-import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
-import com.bifos.assistant.orchestration.subtask.domain.DelegationFailureText;
-import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
-import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.domain.DelegationKey;
-import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
-import java.time.Clock;
-import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,34 +20,15 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 @RequiredArgsConstructor
 public class McpToolService {
-    public static final String AGENT_LIST = "agent_list";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     public static final ToolFailureText INVALID_CONTEXT = ToolFailureText.askUser("호출 맥락을 확인할 수 없습니다. 새 대화에서 다시 시도해 주세요.");
     /** 서버 쪽 실패의 다음 방법이다. 같은 호출을 다시 부르지 않는다(docs/features/agent/tool-fallback/spec.md 의 DECISION10). */
     public static final String SERVER_FAILURE_NEXT = "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다";
-    /** 맡긴 실행이 실패했을 때의 다음 방법이다. 다시 맡기기는 한 번이다(multi-task-card 설계 「실패한 하위 작업 다시 하기」). */
-    static final String FAILED_NEXT = "까닭을 보고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. 또 실패하면 못 한 것과 까닭을 사용자에게 말한다. "
-        + "브라우저로 열었을 때 사이트가 막아 멈춘 일은 그 사이트를 다시 열거나 다시 맡기지 않는다";
-    private static final String EXECUTION_NOT_FOUND = "실행을 찾을 수 없습니다.";
     private static final ToolFailureText NOT_ALLOWED_IN_CHECK = ToolFailureText.askUser("먼저 살펴보기에서는 쓸 수 없는 도구입니다.");
     /** 비밀값을 담은 기억 쓰기의 결과 글이다. 실패가 아니라 모델이 사용자에게 까닭을 알리게 한다(ADR-20261204 / memory-auto-save). */
     public static final String SECRET_REFUSED = "status=secret_refused. 비밀값(신분번호, 계좌와 카드 번호, 비밀번호와 PIN)은 기억하지 않는다. 저장하지 않았다. "
         + "답에서 까닭을 말하고, 로그인 정보는 외부 서비스 연결이나 브라우저의 로그인 저장에 두라고 안내한다.";
-    /** {@code agent_delegate} 의 {@code task} 길이 상한. 대화 메시지 상한과 같다. */
-    public static final int TASK_MAX_CHARS = 8000;
-
-    private final AgentDelegationService delegations;
-    private final SentTextAttachments sentTexts;
-    private final DelegationWaiter waiter;
-    private final AgentCapabilitiesReader capabilitiesReader;
-    private final ExecutionDeliveryWriter deliveryWriter;
-    private final ExecutionOutputs executionOutputs;
-
-    private final AgentRepository agents;
-    private final AgentConnectorBindings bindings;
     private final McpToolCatalog catalog;
-    private final Clock clock;
-    private final ExecutionProgress executionProgress;
 
 
     public List<Map<String, Object>> tools() {
@@ -135,220 +94,6 @@ public class McpToolService {
         return failure(ToolFailureText.alternative(
             "맡긴 일의 결과를 전하는 답에서는 딸린 기록 묶음만 knowledge_write 로 새로 쓰거나 고칠 수 있다. 보관하거나 옛 문서를 대신하지 못하고, 다른 문서와 기억은 쓰지 못한다.",
             "묶음이면 replaces 없이 knowledge_write 로 쓴다. 그 밖의 것은 쓰지 않고, 일의 결과에 카드에서 저장했다고 적힌 것 밖에는 저장하거나 고치거나 지우지 않았다고 답에 적는다"));
-    }
-
-
-    static McpToolDeclaration agentListDeclaration() {
-        return new McpToolDeclaration(AGENT_LIST, "List agents the user can delegate work to, with their connectors and skills.",
-            "지금 묻는 사람이 일을 맡길 수 있는 에이전트의 code, 이름, 한 줄 소개(description), 붙은 서비스(connectors), 스킬(skills)을 읽는다. 소개와 서비스, 스킬을 보고 맡길 에이전트를 고른다. 시킨 일의 서비스 도구가 내 도구에 없으면 다른 도구로 대신 하기 전에 이것을 불러 그 서비스가 붙은 에이전트가 있는지 본다. detached_connectors 는 사용자가 그 에이전트에서 직접 떼어 지금 쓸 수 없는 서비스다. 비어 있는 칸은 빠진다.",
-            Map.of("type", "object", "additionalProperties", false, "properties", Map.of()),
-            McpToolRule.RETRYABLE);
-    }
-
-
-    /**
-     * 요청자가 쓸 수 있는 에이전트를 JSON 배열로 돌려준다. {@code code}, {@code name} 에 더해 소개와 할 수 있는 일을 비어 있지 않을 때만
-     * 싣는다(docs/features/agent/agent-team/spec.md 의 REQ2). 매 위임 판단에 실리므로 빈 칸을 빼 글을 줄인다. profile, 주소, 모델, 공개
-     * 범위는 싣지 않는다. 플러그인이 없어진 에이전트는 맡겨도 할 수 있는 일이 없으므로 뺀다(docs/features/agent/agent-team/README.md
-     * 「플러그인이 없어진 에이전트」).
-     */
-    public Map<String, Object> listAgents(McpCaller caller) {
-        List<Agent> listable = delegations.list(caller.user());
-        Map<Long, AgentCapabilities> capabilities = capabilitiesReader.read(listable);
-        List<Map<String, Object>> listed = listable.stream()
-            .map(agent -> Map.entry(agent, capabilities.getOrDefault(agent.id(), AgentCapabilities.NONE)))
-            .filter(entry -> !entry.getValue().connectorRemoved())
-            .map(entry -> agentSummary(entry.getKey(), entry.getValue()))
-            .toList();
-        return success(JSON.writeValueAsString(listed));
-    }
-
-
-    /**
-     * 맡긴 실행 하나의 상태를 JSON 글로 돌려준다.
-     * <p>{@code SUCCEEDED} 는 답을, {@code FAILED} 는 오류 코드와 뜻, 멈춘 답 일부와 다음 방법을, {@code CANCELLED} 는 답이 있으면 답을 싣는다.
-     * run 번호, profile, 토큰 수, 금액, 예외 문구는 싣지 않는다. 물을 수 없는 실행은 없는 실행과 같은 결과다.
-     * <p>끝난 결과를 돌려주면 호출한 실행이 받은 것으로 적는다. 그 결과를 부모 대화에 다시 전하지 않기 위해서다.
-     * <p>연결용 에이전트의 답은 외부 서비스의 글을 담으므로 부모 대화에 전할 때와 같이 {@code <external-data>} 로
-     * 감싼다. 에이전트 행이 없는 실행도 출처를 모르므로 감싼다(ADR-049).
-     * @param wait 그 실행이 끝나기를 기다릴 시간. 0 이면 곧바로 답한다. 먼저 살펴보기 트리가 아니면 기다리지 않고 상한은
-     * {@link AgentDelegationService} 가 줄인다
-     */
-    public Map<String, Object> agentStatus(McpCaller caller, Long executionId, Duration wait) {
-        return delegations
-            .status(caller.user(), caller.originExecution(), executionId, wait)
-            .map(execution -> {
-                markDeliveredIfFinished(execution, caller.originExecution());
-                return success(JSON.writeValueAsString(statusOf(execution)));
-            })
-            .orElseGet(() -> jsonFailure(failureBody("NOT_FOUND", EXECUTION_NOT_FOUND), ToolFailureText.askUser(EXECUTION_NOT_FOUND)));
-    }
-
-
-    /**
-     * 맡긴 실행 하나를 멈추고 그 뒤의 상태를 {@link #agentStatus} 와 같은 모양의 JSON 글로 돌려준다.
-     * <p>짧게 기다려도 아직 {@code RUNNING} 이고 이번 호출이 실제로 중지 표시를 켰거나 Hermes 에 중지를 보냈으면
-     * {@code stop_requested: true} 를 더한다. run 번호가 없어 아무것도 보내지 못한 끊긴 실행은 {@code RUNNING} 만 준다.
-     * 이미 끝난 실행은 멈추지 않고 끝난 상태를 준다. 물을 수 없는 실행은 없는 실행과 같은 결과다.
-     */
-    public Map<String, Object> agentStop(McpCaller caller, Long executionId) {
-        return delegations
-            .stop(caller.user(), caller.originExecution(), executionId)
-            .map(stop -> {
-                AgentExecution execution = stop.execution();
-                markDeliveredIfFinished(execution, caller.originExecution());
-                Map<String, Object> status = statusOf(execution);
-                if (execution.status() == ExecutionStatus.RUNNING && stop.stopRequested()) {
-                    status.put("stop_requested", true);
-                }
-                return success(JSON.writeValueAsString(status));
-            })
-            .orElseGet(() -> jsonFailure(failureBody("NOT_FOUND", EXECUTION_NOT_FOUND), ToolFailureText.askUser(EXECUTION_NOT_FOUND)));
-    }
-
-
-    /**
-     * 다른 에이전트의 실행을 시작하고 번호를 JSON 글로 돌려준다. 대화 turn 의 루트가 맡기면 {@link DelegationWaiter} 가 상한까지 결과를 기다려 끝난 결과를 함께 돌려준다(ADR-20261121 / delegate-wait). 부모는 요청자를 정한 origin 실행이다. 같은 호출을 알아보는 키는 그 실행의 profile 과 서명한 {@code _fos_ctx} 의 세 값으로 만든다(ADR-032 「{@code delegation_key}」). 거절하면 정해 둔 코드와 한국어 한 줄만 싣는다. {@code withUserMessage} 의 판정과 거절은 {@link SentTextAttachments#handOver} 가 갖는다.
-     */
-    public Map<String, Object> delegate(
-        McpCaller caller, String agentCode, String task, boolean withUserMessage, boolean wait, String title) {
-        AgentExecution origin = caller.originExecution();
-        SentTextHandover sent = withUserMessage
-            ? sentTexts.handOver(caller.user().id(), origin.conversationId(), origin.treeRootId(), agentCode, SERVER_FAILURE_NEXT)
-            : SentTextHandover.passed("");
-        if (!sent.accepted()) {
-            return jsonFailure(failureBody(sent.code(), sent.message()), ToolFailureText.alternative(sent.message(), sent.next()));
-        }
-        DelegationKey key = DelegationKey.of(origin.profileName(), caller.context().rootSessionId(), caller.context().sessionId(), caller.context().toolCallId());
-        DelegationResult delegated = delegations.delegate(caller.user(), origin, key, agentCode, sent.prefix() + task);
-        if (!delegated.accepted()) {
-            Failure failure = delegated.failure();
-            return jsonFailure(failureBody(failure.name(), delegationFailureMessage(failure)), delegationFailure(failure));
-        }
-        executionProgress.recordTitle(delegated.executionId(), caller.user().id(), title);
-        DelegationWait waited = wait ? waiter.await(origin, delegated.executionId()) : DelegationWait.NOT_WAITED;
-        if (waited.deliverable()) {
-            markDeliveredIfFinished(waited.execution(), origin);
-            return success(JSON.writeValueAsString(statusOf(waited.execution())));
-        }
-        return McpWorkTools.pendingExecution(delegated, waited, origin.unattended());
-    }
-
-
-    /** 위임 실패마다 모델이 해 볼 다음 방법이다. 글의 앞부분은 {@link #delegationFailureMessage} 다. */
-    private static ToolFailureText delegationFailure(Failure failure) {
-        String message = delegationFailureMessage(failure);
-        return switch (failure) {
-            case AGENT_UNAVAILABLE, AGENT_DISABLED -> ToolFailureText.alternative(message, "맡기지 않고 직접 처리하거나 다른 에이전트에 맡긴다");
-            case DEPTH_EXCEEDED, CHECK_LIMIT -> ToolFailureText.alternative(message, "맡기지 않고 직접 처리한다");
-            case TOO_MANY_CHILDREN -> ToolFailureText.alternative(message, "맡긴 일이 끝나기를 기다리거나 멈춘 뒤 다시 맡긴다");
-            case BUSY -> ToolFailureText.alternative(message, "직접 처리하거나 앞의 작업이 끝난 뒤 다시 맡긴다");
-            case SUBMIT_FAILED -> ToolFailureText.alternative(message, SERVER_FAILURE_NEXT);
-            case SUBMIT_TIMEOUT -> ToolFailureText.alternative(message, "같은 일을 한 번만 다시 맡긴다. 또 실패하면 직접 처리하거나 잠시 뒤 다시 해 달라고 알린다");
-            case CHECK_TARGET -> ToolFailureText.alternative(message, "맡기지 않고 필요한 도구를 직접 부른다");
-        };
-    }
-
-
-    private static String delegationFailureMessage(Failure failure) {
-        return switch (failure) {
-            case AGENT_UNAVAILABLE -> "맡길 수 없는 에이전트입니다.";
-            case AGENT_DISABLED -> "꺼진 에이전트입니다.";
-            case DEPTH_EXCEEDED -> "더 깊이 맡길 수 없습니다.";
-            case TOO_MANY_CHILDREN -> "이미 맡긴 일이 많습니다. 앞의 일이 끝난 뒤 다시 맡겨 주세요.";
-            case BUSY -> "지금은 맡길 수 없습니다. 직접 처리하거나 앞의 작업이 끝난 뒤 다시 맡겨 주세요.";
-            case SUBMIT_FAILED -> "실행을 시작하지 못했습니다.";
-            case SUBMIT_TIMEOUT -> "제한 시간 안에 실행을 시작하지 못했습니다. 잠깐 바빴을 수 있습니다.";
-            case CHECK_TARGET -> "이번 살펴보기에서는 이 에이전트에 맡길 수 없습니다. 판정 plugin 이 없는 에이전트이거나 사건 실행입니다.";
-            case CHECK_LIMIT -> "이번 살펴보기에서는 더 맡길 수 없습니다.";
-        };
-    }
-
-
-    /**
-     * 끝난 실행이면 결과를 전했다고 적는다. {@code RUNNING} 은 결과가 아직 없으므로 적지 않는다. 하위 작업의 실행은 적지 않는다. 그 결과는 일의 결과 답이
-     * 전하고, 적으면 결과 답이 열리지 않는다(docs/features/agent/multi-task-card/design.md 의 「일 하나의 결과 답」).
-     */
-    private void markDeliveredIfFinished(AgentExecution execution, AgentExecution receiver) {
-        if (execution.status() != ExecutionStatus.RUNNING && execution.subtaskId() == null) {
-            deliveryWriter.markResultReceived(execution.id(), receiver.id(), clock.instant());
-        }
-    }
-
-
-    private static Map<String, Object> agentSummary(Agent agent, AgentCapabilities capabilities) {
-        Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("code", agent.code());
-        summary.put("name", agent.name());
-        if (agent.description() != null) {
-            summary.put("description", agent.description());
-        }
-        if (!capabilities.connectors().isEmpty()) {
-            summary.put("connectors", capabilities.connectors());
-        }
-        if (!capabilities.skills().isEmpty()) {
-            summary.put("skills", capabilities.skills());
-        }
-        if (!capabilities.detachedConnectors().isEmpty()) {
-            summary.put("detached_connectors", capabilities.detachedConnectors());
-        }
-        if (!capabilities.preparingConnectors().isEmpty()) {
-            summary.put("preparing_connectors", capabilities.preparingConnectors().stream().map(preparing -> {
-                Map<String, Object> item = new LinkedHashMap<>();
-                item.put("name", preparing.name());
-                if (preparing.readyInMinutes() != null) {
-                    item.put("ready_in_minutes", preparing.readyInMinutes());
-                }
-                return item;
-            }).toList());
-        }
-        return summary;
-    }
-
-
-    private Map<String, Object> statusOf(AgentExecution execution) {
-        Map<String, Object> status = new LinkedHashMap<>();
-        status.put("execution_id", execution.id());
-        status.put("status", execution.status().name());
-        ExecutionStatus value = execution.status();
-        if (value == ExecutionStatus.SUCCEEDED || value == ExecutionStatus.CANCELLED) {
-            String output = executionOutputs.open(execution);
-            if (output != null) {
-                status.put("output", isExternalResult(execution) ? ExternalData.wrap(output) : output);
-            }
-        }
-        if (value == ExecutionStatus.FAILED) {
-            // 코드만 주면 모델이 다시 할지 정하지 못한다. 뜻과 멈추기 전까지 쓴 답, 다음 방법을 함께 준다(multi-task-card 설계 「실패한 하위 작업 다시 하기」)
-            if (execution.errorCode() != null) {
-                status.put("error_code", execution.errorCode());
-            }
-            status.put("error", DelegationFailureText.of(execution.errorCode()));
-            String partial = executionOutputs.open(execution);
-            if (partial != null && !partial.isBlank()) {
-                status.put("partial_output", ExternalData.wrap(partial));
-            }
-            status.put("next", FAILED_NEXT);
-        }
-        return status;
-    }
-
-
-    /** 연결이 붙은 에이전트의 실행이거나, 에이전트를 찾지 못한 실행이다(ADR-20261008 / read-data-flow). */
-    private boolean isExternalResult(AgentExecution execution) {
-        if (execution.agentId() == null) {
-            return true;
-        }
-        return agents.findById(execution.agentId())
-            .map(agent -> bindings.hasBindings(agent.id()))
-            .orElse(true);
-    }
-
-
-    private static Map<String, Object> failureBody(String code, String message) {
-        Map<String, Object> failure = new LinkedHashMap<>();
-        failure.put("code", code);
-        failure.put("message", message);
-        return failure;
     }
 
 

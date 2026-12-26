@@ -42,7 +42,7 @@
 | `usage.execution` | 실행 줄의 `subtask_id` 칸. 사용자 실행 한도 값을 5로 올리고, 하위 작업 안의 위임(손자)이 대화 한 자리를 남기는 판정 종류를 더한다 |
 | `chat.nextturn` | 자동 turn 을 여는 자리(`DelegationWakeService`). 일 하나의 결과는 다른 결과와 섞지 않고 혼자 한 turn 으로 연다. 위임 결과 직접 조회는 `subtask_id` 가 빈 줄만 본다 |
 | `chat.delivery` | 결과 전달 묶음(`result_delivery`)에 `work_id` 를 적는다. 일의 묶음은 알림 줄을 만들지 않는다. 자동 turn 을 열 수 없는 일은 실행 없는 `FAILED` 묶음으로 남긴다 |
-| `mcp` | 도구 정의와 인자 검사. `McpToolService` 가 500줄이라 맡기기 도구는 새 클래스로 나눈다. `approval_resume` 은 부른 실행이 하위 작업이면 그 하위 작업의 승인 줄만 고른다 |
+| `mcp` | 도구 정의와 인자 검사. 맡기기 도구는 `mcp.tool.delegate` 에 둔다. `approval_resume` 은 부른 실행이 하위 작업이면 그 하위 작업의 승인 줄만 고른다 |
 | `browser`(PR3) | 사용자마다의 브라우저 차례 줄(`BrowserTurns`). 차례를 쥔 쪽은 뜻을 모르는 열쇠 글로만 받고, 차례를 넘기면 Spring 사건을 낸다. 로그인 잠금(`BrowserLoginHold`)이 남은 동안은 받은 차례를 쓰지 못한 것으로 본다 |
 | `chat`, `connector`(PR4) | 비서 답의 넘기기가 닫힌 뒤 사용자 메시지 없이 이어 가는 turn(지금 읽기 전용 대화의 `HandoffLoginContinuation` 을 넓힌다)과, 그 답을 앞 답에 이어 보이는 표시 |
 | `mcp`(PR2-1, PR2-1b) | `agent_report` 도구의 인자 검사와 부른 실행이 하위 작업 자신인지 확인(PR2-1), Control Plane 브라우저 도구의 `purpose` 인자(PR2-1b). 저장은 `orchestration` 에 맡긴다 |

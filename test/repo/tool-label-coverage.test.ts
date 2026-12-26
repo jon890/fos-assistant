@@ -129,7 +129,7 @@ function definedNames(body: string, source: string): string[] {
 }
 
 /** `McpToolCatalog` 필드 가운데 도구 정의를 내지 않는 것이다. 이 밖의 필드 호출은 정의를 읽지 못하면 실패한다. */
-const CATALOG_NON_TOOL_FIELDS = new Set(["delegationProperties", "registry"]);
+const CATALOG_NON_TOOL_FIELDS = new Set(["registry"]);
 
 function controlPlaneTools(): string[] {
   const catalog = read(join(MCP_DIR, "McpToolCatalog.java"));
@@ -174,7 +174,7 @@ function controlPlaneTools(): string[] {
     assert.ok(defined.length > 0, `${call} 에서 도구 이름을 읽지 못했다`);
     names.push(...defined);
   }
-  // 빈 생성 순환을 피하려고 정적 메서드로 낸 정의다(예: `McpWorkTools.declarations(delegation)`). 인자는 설정 값이다
+  // 빈 생성 순환을 피하려고 정적 메서드로 낸 정의다(예: `McpAskTool.declaration()`)
   for (const [call, type, method] of body.matchAll(
     /\b(Mcp\w+)\.(\w+)\([^)]*\)/g,
   )) {
