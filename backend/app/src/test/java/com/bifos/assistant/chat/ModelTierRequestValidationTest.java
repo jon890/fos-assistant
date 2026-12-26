@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.turn.application.port.ScheduledRunIds;
 import com.bifos.assistant.testsupport.ChatResponseContract;
 import com.bifos.assistant.chat.conversation.application.MessagePages;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
@@ -36,7 +37,7 @@ class ModelTierRequestValidationTest {
     private final ChatService chat = mock(ChatService.class);
     private final GroupModelSettingService groupSettings = mock(GroupModelSettingService.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ChatController(
-        chat, null, null, null, null, List.of(), mock(ConversationEntry.class), new MessageHistoryViews(chat, null, mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), mock(ResultDeliveryRecorder.class), mock(MessagePages.class))),
+        chat, null, null, null, null, List.of(), mock(ConversationEntry.class), new MessageHistoryViews(chat, null, mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), mock(ResultDeliveryRecorder.class), mock(MessagePages.class), mock(ScheduledRunIds.class))),
         new GroupModelTierController(null, groupSettings))
         .setControllerAdvice(new GlobalExceptionHandler())
         .alwaysExpect(ChatResponseContract.matches())
