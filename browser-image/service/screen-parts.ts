@@ -4,7 +4,21 @@
 export const screenParts = () => {
   // 화면 안에서 자른 글과 그 뒤까지의 글이다. 서비스가 넣은 값을 기억할 때만 모으고, 자른 자리에 걸친 값을 가리는 데만 쓴다(filled-values.ts).
   const cuts = { tail: 0, found: new Map() };
-  const shorten = (whole, short) => {
+  // 화면 안에서 글을 자르는 곳은 여기뿐이다(tests/cut-text.test.ts). 이모지 같은 서로게이트 쌍이 상한에 걸리면 그 쌍 앞에서 자르고, 짝 없는
+  // 서로게이트는 U+FFFD 로 바꾼다. 짝 없는 서로게이트가 도구 답 JSON 에 들어가면 Hermes 가 해석하지 못한다. 서버(PageReadScript.clip)도
+  // 같은 규칙으로 자른다
+  const LONE_SURROGATE =
+    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+  const shorten = (value, max) => {
+    const whole = String(value);
+    // 상한 뒤는 버리므로 먼저 줄여 긴 본문 전체를 훑지 않는다. 그 자리에서 갈린 반쪽은 max 칸에 남아 함께 버려진다
+    const text = whole.slice(0, max + 1).replace(LONE_SURROGATE, "\uFFFD");
+    if (text.length <= max) return text;
+    const code = text.charCodeAt(max - 1);
+    const short = text.slice(
+      0,
+      code >= 0xd800 && code <= 0xdbff ? max - 1 : max,
+    );
     if (cuts.tail && short && whole.length > short.length) {
       const long = whole.slice(0, short.length + cuts.tail);
       cuts.found.set(JSON.stringify([long, short]), [long, short]);

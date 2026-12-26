@@ -36,6 +36,7 @@ const TEXTS = new Set([
   "title",
   "siteName",
   "name",
+  "autocomplete",
   "message",
   ...URLS,
 ]);
@@ -107,11 +108,9 @@ export class FilledValues {
     delete page.cuts;
     return answer;
   }
-  /** 글을 자르면서, 자른 자리에 걸친 값을 나중에 가리게 기억한다. */
+  /** 화면에서 읽은 글을 가린 뒤 자른다. 서비스에서 화면의 글을 자르는 곳은 여기뿐이다(tests/cut-text.test.ts). */
   shorten(text: string, max: number) {
-    const short = clip(text, max);
-    if (short.length < text.length) this.noteCut(text, short);
-    return short;
+    return clip(this.mask({ text }).text, max);
   }
   private noteCut(long: string, short: string) {
     let from = short.length;
@@ -151,7 +150,11 @@ export class FilledValues {
       if (Array.isArray(each)) return each.map((item) => visit(item, key));
       if (!each || typeof each !== "object") return each;
       return Object.fromEntries(
-        Object.entries(each).map(([key, value]) => [key, visit(value, key)]),
+        Object.entries(each).map(([key, value]) => [
+          key,
+          // 요소의 id 는 사이트가 정한 글이고, 탭과 문서의 id 는 서비스가 쓰는 번호다
+          visit(value, key === "id" && "tag" in each ? "name" : key),
+        ]),
       );
     };
     return visit(answer, "") as T;

@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { EventEmitter } from "node:events";
 import test, { type TestContext } from "node:test";
 import { chromium, type Browser, type Page } from "playwright-core";
 import {
@@ -11,6 +12,8 @@ import {
 } from "../service/filled-values.ts";
 import { openLogin, sealLogin } from "../service/login-codec.ts";
 import { LoginService } from "../service/login-service.ts";
+import { loginWatch } from "../service/login-watch.ts";
+import { StreamCodec } from "../service/stream-codec.ts";
 import { pageExpression } from "../service/page-read.ts";
 import type { Operation } from "../service/protocol.ts";
 import { typedCodes } from "../service/typed-codes.ts";
@@ -18,6 +21,7 @@ import { otherAccount, validateFill } from "../service/value-fill.ts";
 import fixture from "./fixtures/service/fill.json" with { type: "json" };
 import { desk, RULES } from "./dialog-desk.ts";
 import { idleOpenings } from "./idle-openings.ts";
+import { until } from "./live-browser.ts";
 
 const key = randomBytes(32);
 const password = "synthetic-pw-8xY";
@@ -264,22 +268,105 @@ test("자른 글의 끝에 비밀번호가 걸려도 앞부분을 남기지 않�
   filled.note(password);
   const long = "가".repeat(72) + password + " 단추";
   const short = long.slice(0, 80);
-  const row = { label: short, message: filled.shorten(long, 75) };
+  const row = { label: short };
   const page = { cuts: [[long, short]] as [string, string][], row };
   const masked = filled.mask(filled.whole(page));
   assert.deepEqual(masked, {
-    row: {
-      label: "가".repeat(72) + "[가린 값]",
-      message: "가".repeat(72) + "[가린 값]",
-    },
+    row: { label: "가".repeat(72) + "[가린 값]" },
   });
   assert.equal(filled.restore({ label: masked.row.label }).label, short);
+  assert.equal(filled.shorten(long, 74), "가".repeat(72) + "[가");
   // 끝이 비밀번호의 앞부분과 같아도 뒤가 다르면 비밀번호가 아니다
   const other = "나".repeat(74) + "synthetic 안내";
   const kept = { label: other.slice(0, 80) };
   filled.whole({ cuts: [[other, kept.label]] });
   assert.deepEqual(filled.mask(kept), kept);
 });
+
+test(
+  "사이트가 띄운 창의 글이 잘리는 자리에 넣은 비밀번호가 걸려도 비서, 원격 화면, 로그인 판단으로 조각이 가지 않는다",
+  { skip: !executablePath, timeout: 60_000 },
+  async (t) => {
+    const { live, go, read, act, fresh } = await desk(t);
+    await fresh();
+    await live.remember(password);
+    for (const kind of ["alert", "confirm"])
+      for (const before of [0, 492, 495]) {
+        live.pages.set(
+          "/p",
+          `<p>글</p><button onclick="${kind}('${"가".repeat(before)}${password} 는 틀렸습니다')">확인</button>`,
+        );
+        await go("p");
+        const { answer } = await act(
+          (await read()).answer,
+          ["확인"],
+          {},
+          "write",
+          6000,
+        );
+        const told = JSON.stringify(answer);
+        const where = `${kind} ${before}: ${told.slice(-200)}`;
+        assert.ok(told.includes("[가린"), where);
+        assert.ok(!told.includes("synth"), where);
+        if (kind === "confirm") await fresh();
+      }
+
+    const long = "가".repeat(492) + password;
+    live.pages.set(
+      "/late",
+      `<script>setTimeout(() => alert("${long}"), 300)</script>`,
+    );
+    const screen = await live.screen();
+    await go("late");
+    await screen.asks("가".repeat(492) + "[가린 값]");
+    await screen.close();
+
+    // 로그인 카드가 지켜보는 창이다. 이 글은 로그인 화면을 판단하는 모델의 입력이 된다
+    filledValues.note(password);
+    const tabId = await fresh();
+    const nonce = randomBytes(12).toString("base64url");
+    const sender = new StreamCodec(key, nonce, "request", "login.watch");
+    const receiver = new StreamCodec(key, nonce, "response", "login.watch");
+    const events: Record<string, unknown>[] = [];
+    const socket = Object.assign(new EventEmitter(), {
+      bufferedAmount: 0,
+      terminate: () => socket.emit("close"),
+      send: (bytes: Buffer, sent: () => void) => {
+        events.push(receiver.open(bytes) as Record<string, unknown>);
+        sent();
+      },
+    });
+    const windows = {
+      openings: idleOpenings,
+      exclusive: (_: unknown, work: () => unknown) => work(),
+      isLogin: () => true,
+      snapshot: async () => ({ tabs: [{ id: tabId, url: "about:blank" }] }),
+    };
+    const stream = { windows, port: live.cdpPort };
+    const login = new LoginService(windows);
+    loginWatch(
+      socket,
+      { key, login, stream, log: { write: () => {} } },
+      nonce,
+      20_000,
+    );
+    t.after(() => socket.terminate());
+    const open = {
+      type: "open",
+      tabId,
+      subscription: "alert",
+      mode: "card",
+      deadlineMs: 20_000,
+    };
+    socket.emit("message", sender.seal(open), true);
+    await until(async () => events.some(({ type }) => type === "accepted"));
+    await go("late");
+    const alert = await until(async () =>
+      events.find(({ type }) => type === "alert"),
+    );
+    assert.equal(alert.message, "가".repeat(492) + "[가린 값]");
+  },
+);
 
 test("가린 주소를 되돌릴 사이트인지는 지금 화면의 등록 도메인으로 본다", () => {
   const now = "https://id.example.co.kr/a";

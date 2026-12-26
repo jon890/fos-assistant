@@ -230,21 +230,18 @@ export const loginScreen = (command, parts) => {
               fileName(image.getAttribute("src")))) ||
           "",
       );
-      return parts.shorten(whole, whole.slice(0, 80).trim());
+      return parts.shorten(whole, 80);
     };
     // 결제 창의 칸은 넣기 전에 autocomplete 를 끈다. 우리가 바꾼 것을 사이트가 바꾼 칸으로 보지 않게 원래 값으로 비교한다
     const autocompletes = (globalThis.__fosAutocompletes ??= new WeakMap());
     const attrs = (el) => ({
       type: (dom.attr(el, "type") || "").toLowerCase(),
-      name: parts.shorten(
-        dom.attr(el, "name") || "",
-        (dom.attr(el, "name") || "").slice(0, 40),
+      name: parts.shorten(dom.attr(el, "name") || "", 40),
+      id: parts.shorten(dom.id(el) || "", 40),
+      autocomplete: parts.shorten(
+        autocompletes.get(el) ?? (dom.attr(el, "autocomplete") || ""),
+        40,
       ),
-      id: (dom.id(el) || "").slice(0, 40),
-      autocomplete: (
-        autocompletes.get(el) ??
-        (dom.attr(el, "autocomplete") || "")
-      ).slice(0, 40),
     });
     // 링크가 가는 호스트다. 갈 곳 없이 스크립트로만 움직이는 링크(#none)는 비워 단추처럼 쓰는 것을 알 수 있게 한다
     const host = (href) => {
@@ -314,7 +311,7 @@ export const loginScreen = (command, parts) => {
             .slice(0, 30)
             .map((option) => {
               const whole = clean(option.text);
-              return parts.shorten(whole, whole.slice(0, 40));
+              return parts.shorten(whole, 40);
             });
       }
       return { top: window === window.top, ok: true, options };
@@ -654,7 +651,7 @@ export const loginScreen = (command, parts) => {
           .map((node) => node.textContent)
           .join(" "),
       );
-      return parts.shorten(whole, whole.slice(0, 200).trim());
+      return parts.shorten(whole, 200);
     };
     // 사이트가 띄운 창(대화 상자)의 글은 문서 전체에서 먼저 30개까지 모아 맨 앞에 dialog 로 둔다. 문서 끝에 붙는 오류 창이 150개 상한이나
     // 크기 상한에 밀려 빠지지 않게 하려는 것이다(docs/features/browser/in-chat-login/design.md 의 「오류 창의 글을 모은다」)
@@ -709,10 +706,7 @@ export const loginScreen = (command, parts) => {
     return {
       top: window === window.top,
       url: location.origin + location.pathname,
-      title: parts.shorten(
-        clean(document.title),
-        clean(document.title).slice(0, 200).trim(),
-      ),
+      title: parts.shorten(clean(document.title), 200),
       timeOrigin: performance.timeOrigin,
       texts,
       elements,

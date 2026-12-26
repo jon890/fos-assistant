@@ -1,3 +1,4 @@
+import { filledValues } from "./filled-values.ts";
 import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
 import type { ServiceOptions } from "./server.ts";
@@ -178,7 +179,7 @@ export function loginWatch(
         }
         send({
           type: "alert",
-          message: String(p.message).slice(0, STREAM.dialogChars),
+          message: filledValues.shorten(String(p.message), STREAM.dialogChars),
         });
         void page
           .send("Page.handleJavaScriptDialog", { accept: true })
