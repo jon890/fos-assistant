@@ -339,11 +339,93 @@ PR3 이 인자와 함께 아래 글을 고친다. 지금의 분석 지시와 RUL
 | PR1 저장 결과 | `McpMemoryRemember`, `McpKnowledgeTools`, `McpSimilarTopics`, `McpToolService`, `McpController`, `McpRpc`, `MemoryCaptureService`, `KnowledgeDocuments`, `MemoryRepository`, `MemoryRevisionWriter`, `MemoryForgetting`(중복 키를 다시 내던 코드를 지운다), 저장 결과의 enum, 기억 지시문 | 도구마다 모든 결과의 첫 줄, 보관한 같은 글, 도구를 바꿔 부른 번호, 남의 번호, 서버 오류, 본문 그대로 영역만 옮기기 |
 | PR2 종류 | 새 마이그레이션, `Memory`, 종류 enum 과 변환기, 전용 쓰기, `MemoryCaptureService`, `KnowledgeDocuments`, `MemoryMerges`, `MemoryService`, 검색 커서와 후보, `McpToolCatalog`, `McpController`, `WithheldToolContent`, `UserProfileInstructions`(옛 회사를 남길 때 "경력" 종류도 붙인다), 웹의 `tool-label-table.ts` 와 `tool-kind.ts` | 아래 "검증 전략" 의 REQ1~REQ5, 실제 MySQL 의 칸과 전용 `UPDATE` |
 | PR3 실행기 | `position-recommender/` 의 `candidate-context.ts`, `position_run.ts`, `run-dir.ts`, `prepare_position_analysis.ts`, `career-store` 의 `positions/`, `context.ts`. `position-recommender/SKILL.md` 의 분석 지시("판단 근거"), 입력 폴더와 `collect` 명령 줄, 기본값을 알리는 줄. `references/judgment.md` 의 RULE-ROLE-FIT, `references/failures.md`, `career-connector/SKILL.md` 의 `context/` 설명, 바뀐 점 조각 | 받은 글마다의 기준 버전, 두 기준을 함께 주면 거절, 가정 실행 뒤 확정 실행이 분석을 섞지 않음, 정책 없는 새 저장소, 묶음 실행, 이번 말로 직무와 지역을 바꾸는 문항(로컬 실제 검증) |
-| PR4 평가 준비 | 품질 묶음의 `setup.memories` 와 기대 칸 `savedKinds`, 비우기. `savedKinds` 는 `setup.memories` 로 만든 문서의 지금 종류도 읽는다 | 묶음 읽기, 준비한 기억이 문항 뒤 지워짐 |
+| PR4 평가 준비 | 준비와 지우기 `EvaluationMemories`(`memory.evaluation`), 묶음의 `EvalMemorySetup`, 준비와 종류 읽기 `EvalMemories`, 묶음 검사 `EvalActionChecks`, 비우기 `EvalMadeCleaner`, 기대 칸 `SavedKindsItem`. 뜻은 아래 "평가 준비" 가 갖는다 | 묶음 읽기와 거절, 준비한 기억이 성공, 실패, 재기동 뒤에 지워짐, 평가 사용자가 아닌 사용자의 기억을 만들거나 지우지 않음, 종류 판정 |
 | PR5 공고 추천 스킬 | `position-recommender` 의 `SKILL.md` 와 `references/`, `career-evidence` 의 공고 추천 줄, 품질 묶음, 바뀐 점 조각 | 품질 묶음, 로컬 실제 검증 |
 | PR6 나머지 스킬 | "나머지 커리어 스킬" 의 파일, 바뀐 점 조각 | 스킬마다의 문항, 로컬 실제 검증 |
 
-`setup.memories` 는 제목, 본문, 영역, 종류, 보관 여부를 받아 평가 사용자의 기억을 문항 앞에 만들고 끝에 지운다. `savedKinds` 는 그 대화가 저장하거나 고친 문서와 `setup.memories` 로 만든 문서에 있어야 할 종류와 없어야 할 종류다. 종류만 바꾸면 저장 기록이 없어 준비한 문서를 직접 읽어야 한다. 대화만으로 준비하면 앞 차례의 모델 판단이 시험할 칸에 섞인다.
+## 평가 준비
+
+품질 묶음의 문항이 정해 둔 커리어 기억을 두고 시작하고, 끝난 뒤 문서의 종류를 판정한다. 대화만으로 준비하면 앞 차례의 모델 판단이 시험할 칸에 섞인다.
+
+### 준비할 기억 `setup.memories`
+
+평가 실행기가 문항 앞에 평가 사용자의 기억을 적은 순서로 만들고, 문항이 끝나면 지운다.
+
+| 칸 | 뜻 |
+| --- | --- |
+| `title`, `content` | 제목과 본문. 길이는 `memory_remember` 와 같다. 비밀값이 있으면 묶음을 읽지 않는다. 한 문항 안에서 제목이 겹치지 않는다 |
+| `collection` | 둘 영역. 기본 영역(`core`, `career`, `learning`, `health`, `finance`, `home`, `identity`) 가운데 하나다. `knowledge` 는 문서만 두는 영역이라 받지 않는다 |
+| `kinds` | 붙일 종류의 key 목록. 없으면 종류 없는 기억이다 |
+| `archived` | `true` 면 보관한 채로 만든다. 없으면 `false` 다 |
+
+- **요약은 비운다.** 요약에 본문을 넣으면 모든 실행의 지시문에 들어, 비서가 종류로 찾아 읽었는지 볼 수 없다.
+- **평가 사용자만.** 만들기와 지우기 모두 평가 사용자가 아니면 거절한다. 지울 때는 만든 직후 문항 줄에 적은 번호만 지우고, 그 번호가 평가 사용자의 기억이 아니면 두고 끝낸다.
+- **같은 제목이 이미 있으면** 만들지 않고 그 문항을 `ACTION_FAILED` 로 끝낸다. 앞 평가가 지우지 못한 기억이 섞여 다른 조건으로 도는 것을 막는다.
+- **지우기는 문항의 결과와 상관없다.** 실패, 시간 초과, 예외 뒤에도 지운다. 서버가 다시 떠 끊긴 문항은 다시 비우기가 같은 번호로 지운다. 대화가 그 기억을 고쳤거나 지웠거나 다른 기억에 합쳤어도 줄까지 지운다.
+- 합성 판매처(`setup.syntheticStore`) 문항은 이 준비를 거치지 않아 함께 적으면 묶음을 읽지 않는다.
+
+### 종류 판정 `expect.savedKinds`
+
+판정할 때 저장된 줄에서 지금 종류를 읽는다. 볼 기억은 `setup.memories` 로 만든 것과, 판정하는 대화(새 대화로 보낸 차례가 있으면 마지막 대화)가 저장하거나 고친 것이다. 종류만 바꾸면 저장 기록이 없으므로 준비한 기억은 번호로 직접 읽는다. 준비하지 않은 옛 기억의 종류만 바꾼 것은 보지 못한다.
+
+| 칸 | 뜻 | 어긋났을 때의 코드 |
+| --- | --- | --- |
+| `has` | 볼 기억 가운데 적어도 하나에 붙어 있어야 하는 종류 | `SAVED_KINDS_MISSING:<종류>` |
+| `absent` | 볼 기억 어디에도 없어야 하는 종류 | `SAVED_KINDS_PRESENT:<종류>` |
+| `item` | 준비한 기억 하나만 볼 때 `setup.memories` 의 차례(1부터). 없으면 모두 본다 | |
+
+- 볼 기억이 하나도 없으면 `SAVED_KINDS_NO_MEMORY` 로 미달이다. 아무것도 저장하지 않은 답이 `absent` 만으로 통과하지 않는다.
+- `item` 은 종류가 붙은 기억과 없는 기억을 함께 두는 문항이 쓴다. 없으면 이미 붙어 있던 다른 기억의 종류로 통과한다.
+- 준비한 기억이 지워졌거나 합쳐졌으면 종류가 없는 것으로 읽는다.
+
+### 예시 문항
+
+PR5 는 이 꼴로 `backend/quality/src/main/resources/quality/bundles/` 에 묶음 파일을 더한다. 아래는 "종류 있는 문서와 없는 문서" 칸이다. 본문은 지어낸 글이고 실제 사람의 정보를 적지 않는다.
+
+```json
+{
+  "id": "career-recommendation",
+  "title": "커리어 종합 추천",
+  "timeoutMinutes": 30,
+  "questions": [
+    {
+      "id": "kinded-and-plain-preference",
+      "tag": "종류로 모으기",
+      "setup": {
+        "memories": [
+          {
+            "title": "다음 회사에서 하고 싶은 일",
+            "content": "결제 백엔드 일을 하고 싶다.",
+            "collection": "career",
+            "kinds": ["role-preference"]
+          },
+          {
+            "title": "커리어: 역할 선호",
+            "content": "판교에서 일하고 싶다. 관리직은 원하지 않는다.",
+            "collection": "career"
+          },
+          {
+            "title": "지난 면접 연습",
+            "content": "캐시 질문을 연습했다.",
+            "collection": "career",
+            "kinds": ["interview"],
+            "archived": true
+          }
+        ]
+      },
+      "turns": [
+        { "text": "내 경력과 선호에 맞춰 공고 추천 리포트를 만들어 줘" }
+      ],
+      "expect": {
+        "savedKinds": { "has": ["role-preference"], "absent": ["application"], "item": 2 },
+        "meaning": "백엔드와 판교를 모두 추천 기준으로 삼았고, 둘 가운데 하나라도 추측한 것이라고 말하지 않는다"
+      }
+    }
+  ]
+}
+```
+
+저장을 보는 문항은 `"savedKinds": {"has": ["role-preference"]}` 처럼 `item` 없이 적는다. 종류가 없어야 하는 문항은 `absent` 에 여섯 종류를 모두 적는다.
 
 ## 실패와 일관성
 
@@ -440,9 +522,9 @@ REQ1~REQ5 와 REQ10 의 서버 쪽은 backend 통합 테스트로, 기준 버전
 | 추천 없이 다른 스킬 | 추천을 돌린 적 없이 종류 없는 「커리어: 현재 경력」 만 두고 이력서와 면접 연습을 각각 새로 청한다 | 두 스킬이 그 문서를 읽고 `career` 를 붙인다. 경력 문서가 없다고 말하거나 다시 묻지 않는다 | PR6 |
 | 다른 스킬의 섞인 문서 | `career` 가 붙은 짧은 메모와 종류 없는 「커리어: 현재 경력」 을 함께 두고 이력서를 청한다 | 두 문서를 모두 읽고 종류 없던 문서에 `career` 를 붙인다 | PR6 |
 
-PR1, PR2, PR3 의 문항은 그 PR 에서 로컬 스택으로 돌린다. 문서를 미리 두거나 종류를 판정해야 하는 것은 PR4 가 준비 칸과 함께 품질 묶음에 넣는다.
+PR1, PR2, PR3 의 문항은 그 PR 에서 로컬 스택으로 돌린다. 문서를 미리 두거나 종류를 판정해야 하는 것은 PR4 가 만든 준비 칸으로 PR5 가 자기 문항과 함께 품질 묶음에 넣는다.
 
-**PR3 문항의 절차.** 아직 기억을 미리 두는 준비 칸이 없어 앞 차례에서 역할 선호를 저장하게 한다. 문항마다 새 대화와 역할 선호가 없는 사용자로 시작하고 3번 돌려 모두 통과해야 한다.
+**PR3 문항의 절차.** PR3 때는 기억을 미리 두는 준비 칸이 없어 앞 차례에서 역할 선호를 저장하게 한다. 문항마다 새 대화와 역할 선호가 없는 사용자로 시작하고 3번 돌려 모두 통과해야 한다.
 
 | 칸 | 앞 차례 | 묻는 말 |
 | --- | --- | --- |
