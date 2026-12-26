@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.browser.domain.BrowserEffects;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserHtmlRead;
@@ -18,8 +19,6 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class McpProductPageBrowser {
 
-    private static final String TOOL = "product_page_read";
-
     private final McpCallerResolver callers;
     private final McpCurrentCallerGuard guard;
     private final BrowserAgentControl control;
@@ -30,7 +29,7 @@ public class McpProductPageBrowser {
 
 
     public BrowserHtmlResponse read(McpPrincipal principal, JsonNode body) {
-        McpCaller caller = callers.resolve(principal, TOOL, body == null ? null : body.get("_fos_ctx"));
+        McpCaller caller = callers.resolve(principal, McpToolName.PRODUCT_PAGE_READ, body == null ? null : body.get("_fos_ctx"));
         guard.requireCurrent(caller);
         if (!control.status(caller.user()).allowed() || tabs.running(caller.browserKey()).isEmpty()) {
             return BrowserHtmlResponse.unavailable();

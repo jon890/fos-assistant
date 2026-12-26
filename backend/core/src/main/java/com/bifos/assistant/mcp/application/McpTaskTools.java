@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.tool.followup.application.FollowUpRights;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.domain.McpToolRule;
@@ -33,12 +34,12 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class McpTaskTools {
     private final RunRetryBudget retries = new RunRetryBudget();
-    public static final String LIST = "task_list";
-    public static final String READ = "task_read";
-    public static final String CREATE = "task_create";
-    public static final String UPDATE = "task_update";
-    public static final String SET_STATE = "task_set_state";
-    public static final String DELETE = "task_delete";
+    public static final String LIST = McpToolName.TASK_LIST.wire();
+    public static final String READ = McpToolName.TASK_READ.wire();
+    public static final String CREATE = McpToolName.TASK_CREATE.wire();
+    public static final String UPDATE = McpToolName.TASK_UPDATE.wire();
+    public static final String SET_STATE = McpToolName.TASK_SET_STATE.wire();
+    public static final String DELETE = McpToolName.TASK_DELETE.wire();
     public static final List<String> NOTIFY = List.of("always", "on_failure", "never");
     public static final List<String> STATES = List.of("paused", "active");
     /** 이름 글자 수 상한이다. 화면의 작업 이름과 같다. */

@@ -18,7 +18,7 @@ import tools.jackson.databind.JsonNode;
  *
  * <p>모르는 인자는 무시한다. 쓰기에 쓰이지 않아 거절하면 모델이 고칠 곳을 모른다.
  */
-@ToolBody("artifact_write")
+@ToolBody
 public record ArtifactWriteArguments(JsonNode body) {
     private static final Pattern UUID_TEXT = Pattern.compile(
         "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");

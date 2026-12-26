@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.memory.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
 
@@ -34,7 +35,6 @@ import lombok.extern.slf4j.Slf4j;
 @McpToolBean
 @RequiredArgsConstructor
 public class McpMemoryForgetTool {
-    public static final String NAME = "memory_forget";
     /** 남길 본문의 길이 상한이다. {@code memory_remember} 의 본문 상한과 같다. */
     public static final int REMAINING_CONTENT_MAX = McpMemoryRemember.MEMORY_CONTENT_MAX;
     static final String NOT_ASKED = "사용자가 이번 메시지에서 직접 기억을 지우라고 한 요청에서만 지운다. 지우지 않았다.";
@@ -47,7 +47,7 @@ public class McpMemoryForgetTool {
 
 
     /** 요청자의 기억 하나를 지운다. 남길 본문이 없으면 통째로, 있으면 그 본문만 남기고 지운다. */
-    @McpTool(name = NAME, order = 420, lead = "Forget (delete) a memory the user explicitly asked to remove.",
+    @McpTool(name = McpToolName.MEMORY_FORGET, order = 420, lead = "Forget (delete) a memory the user explicitly asked to remove.",
         rules = {McpToolRule.WRITES_MEMORY, McpToolRule.NOT_IN_CHECK})
     public McpToolResult forget(McpCaller caller, MemoryForgetArguments arguments) {
         try {

@@ -9,7 +9,8 @@ const REPO_ROOT = join(import.meta.dirname, "../../");
 const CONCEPTS =
   "backend/core/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java";
 const APP = "web/src/app";
-const MCP = "backend/core/src/main/java/com/bifos/assistant/mcp";
+const MCP_TOOL_LIST =
+  "backend/core/src/test/resources/mcp/tool-list.json";
 
 function read(relative: string): string {
   return readFileSync(join(REPO_ROOT, relative), "utf8");
@@ -49,30 +50,10 @@ export function routeExists(appRoot: string, path: string): boolean {
   return existsSync(join(dir, "page.tsx"));
 }
 
-/** Control Plane MCP 가 여는 도구 이름이다. `mcp` 아래 `application` 직하의 클래스에서 목록 정의의 이름과 이름 상수를 모은다. */
+/** 비서가 받는 Control Plane 도구 이름이다. 이 기준값이 실제 목록과 같은지는 backend 의 `McpToolListTest` 가 본다. */
 function mcpToolNames(): Set<string> {
-  const names = new Set<string>();
-  for (const file of readdirSync(join(REPO_ROOT, MCP), {
-    recursive: true,
-    encoding: "utf8",
-  }).filter((name) => /(?:^|\/)application\/[^/]+\.java$/.test(name))) {
-    const source = read(`${MCP}/${file}`);
-    for (const match of source.matchAll(/"name",\s*"([a-z_]+)"/g))
-      names.add(match[1]);
-    for (const match of source.matchAll(
-      /\n\s*"([a-z]+_[a-z_]+)",\n\s*"description"/g,
-    ))
-      names.add(match[1]);
-    for (const match of source.matchAll(
-      /static final String [A-Z_]+ = "([a-z]+_[a-z_]+)";/g,
-    ))
-      names.add(match[1]);
-    for (const match of source.matchAll(
-      /@McpTool\(\s*name = "([a-z]+_[a-z_]+)"/g,
-    ))
-      names.add(match[1]);
-  }
-  return names;
+  const listed = JSON.parse(read(MCP_TOOL_LIST)) as { name: string }[];
+  return new Set(listed.map(({ name }) => name));
 }
 
 test("개념 목록의 화면 주소는 모두 web/src/app 의 화면이다", () => {

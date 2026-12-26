@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.payment.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import java.util.TreeSet;
@@ -26,9 +27,9 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class McpPaymentTools {
 
-    public static final String HANDOFF = "browser_handoff";
+    public static final String HANDOFF = McpToolName.BROWSER_HANDOFF.wire();
     /** 옛 결제 넘기기 도구 이름이다. 부르면 {@link #HANDOFF} 를 쓰라고 거절한다(2026-12-16 하나로 합침). */
-    public static final String OLD_HANDOFF = "payment_handoff";
+    public static final String OLD_HANDOFF = McpToolName.PAYMENT_HANDOFF.wire();
     /** {@code type} 의 결제 값이다. */
     public static final String PAYMENT = "payment";
     /** {@code type} 가운데 화면 넘기기 값과 그 넘기기 종류다. */
@@ -44,7 +45,7 @@ public class McpPaymentTools {
     /** 맡긴 구매의 결제 인증을 넘긴 결과 글이다. */
     static final String CHOICE_VERIFY_HANDED = "결제 인증 화면을 사람에게 넘겼다. 사람이 인증을 마치고 '다 했어요' 를 누를 때까지 그 화면을 누르거나 입력하지 않는다. "
         + "사용자에게 대화의 결제 카드에서 화면을 열어 인증을 마쳐 달라고 한 문장으로 알린다.";
-    public static final String REPORT = "payment_orders_report";
+    public static final String REPORT = McpToolName.PAYMENT_ORDERS_REPORT.wire();
     public static final String HANDOFF_LEAD = "Browser handoff of the screen to the user when stuck or before paying.";
     public static final String REPORT_LEAD = "Report the order and payment history you read to check a payment result.";
     /** 모델이 화면에서 읽은 글의 길이 상한이다. */

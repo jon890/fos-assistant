@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.report.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -95,7 +96,7 @@ class McpReportToolTest {
     @Test
     @DisplayName("모델에게 알리는 칸의 상태와 실패한 보고의 글자 수가 보고 규칙과 같다")
     void announcesReportRules() {
-        McpToolDefinition definition = registry.find(McpReportTool.NAME).orElseThrow();
+        McpToolDefinition definition = registry.find(McpToolName.AGENT_REPORT).orElseThrow();
 
         assertThat(definition.inputSchema().properties().get("fields").items().properties().get("state").values()).isEqualTo(SubtaskReport.STATES);
         assertThat(definition.inputSchema().required()).containsExactly("summary");
@@ -106,6 +107,6 @@ class McpReportToolTest {
     private McpToolResult report(String arguments) {
         when(caller.context().sessionId()).thenReturn("root");
         when(caller.context().rootSessionId()).thenReturn("root");
-        return registry.call(McpReportTool.NAME, caller, JSON.readTree(arguments));
+        return registry.call(McpToolName.AGENT_REPORT, caller, JSON.readTree(arguments));
     }
 }

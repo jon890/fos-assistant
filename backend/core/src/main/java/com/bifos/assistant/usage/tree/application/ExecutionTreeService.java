@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.tree.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.usage.tree.application.dto.SubagentUsageMark;
 import com.bifos.assistant.usage.subagent.domain.type.SubagentUsageStatus;
 import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
@@ -61,8 +62,6 @@ public class ExecutionTreeService {
      * 않는 깊이에 {@code truncated} 가 실려, 잘렸다는 것이 아무 데도 보이지 않게 된다. 함께 바꾼다.
      */
     static final int MAX_DEPTH = 8;
-
-    private static final String DELEGATE_TOOL = "agent_delegate";
 
     private final AgentExecutionRepository executions;
     private final ExecutionEventRepository events;
@@ -368,7 +367,7 @@ public class ExecutionTreeService {
 
     /** Control Plane 의 맡기기 도구다. MCP 도구는 {@code mcp__<서버>__agent_delegate} 로 온다. */
     private static boolean isDelegateTool(String toolName) {
-        return toolName != null && (toolName.equals(DELEGATE_TOOL) || toolName.endsWith("__" + DELEGATE_TOOL));
+        return McpToolName.AGENT_DELEGATE.recordedAs(toolName);
     }
 
 

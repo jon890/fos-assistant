@@ -29,10 +29,25 @@ test("커밋한 비서 브라우저 도구 리소스가 원본에서 다시 만�
 
 test("안전 표와 원본의 화면 도구 이름이 일치하고 읽기 도구는 화면을 바꾸지 않는 서비스 동작만 쓴다", () => {
   const table = java("mcp/domain/BrowserScreenTools.java");
+  const toolNames = readFileSync(
+    new URL(
+      "../../backend/shared/src/main/java/com/bifos/assistant/shared/domain/type/McpToolName.java",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const wires = new Map(
+    Array.from(
+      toolNames.matchAll(/^\s+(\w+)\("([^"]+)"\)[,;]/gm),
+      ([, constant, name]) => [constant, name],
+    ),
+  );
   const names = new Map(
     Array.from(
-      table.matchAll(/static final String (\w+) = "([^"]+)";/g),
-      ([, constant, name]) => [constant, name],
+      table.matchAll(
+        /static final String (\w+) = McpToolName\.(\w+)\.wire\(\);/g,
+      ),
+      ([, constant, value]) => [constant, wires.get(value)],
     ),
   );
   const rules = new Map(

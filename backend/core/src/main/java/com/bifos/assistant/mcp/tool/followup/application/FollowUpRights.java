@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.followup.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -30,7 +31,7 @@ public class FollowUpRights {
      */
     private static final Set<String> INTERNAL_TOOLS = Stream.concat(
         McpCaptureJudge.INTERNAL_TOOLS.stream(),
-        Stream.of("mcp__fos_assistant__" + McpFollowUpTools.LIST, "mcp__fos_assistant__" + McpFollowUpTools.DONE)).collect(Collectors.toUnmodifiableSet());
+        Stream.of(McpToolName.FOLLOW_UP_LIST.runName(), McpToolName.FOLLOW_UP_DONE.runName())).collect(Collectors.toUnmodifiableSet());
     private final TurnQuestions turnQuestions;
     private final McpCaptureJudge captureJudge;
     private final AgentExecutionRepository executions;

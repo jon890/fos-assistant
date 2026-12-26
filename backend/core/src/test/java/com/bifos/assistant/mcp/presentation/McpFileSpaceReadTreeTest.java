@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.tool.artifact.application.McpArtifactTool;
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryReadTool;
 import com.bifos.assistant.mcp.tool.knowledge.application.LinkedRecordWrites;
@@ -161,13 +162,13 @@ class McpFileSpaceReadTreeTest {
         when(check.conversationId()).thenReturn(null);
         when(origin.conversationId()).thenReturn(null);
 
-        assertThat(text(call(McpFileSpacePut.PUT, arguments.deepCopy()))).isEqualTo("살펴보기 막힘");
+        assertThat(text(call(McpToolName.FILE_SPACE_PUT.wire(), arguments.deepCopy()))).isEqualTo("살펴보기 막힘");
         when(check.conversationId()).thenReturn(5L);
         when(origin.conversationId()).thenReturn(6L);
-        assertThat(text(call(McpFileSpacePut.PUT, arguments.deepCopy()))).isEqualTo("살펴보기 막힘");
+        assertThat(text(call(McpToolName.FILE_SPACE_PUT.wire(), arguments.deepCopy()))).isEqualTo("살펴보기 막힘");
         verify(fileSpacePut, never()).put(any(), any());
         when(origin.conversationId()).thenReturn(5L);
-        assertThat(text(call(McpFileSpacePut.PUT, arguments.deepCopy()))).isEqualTo("넣음");
+        assertThat(text(call(McpToolName.FILE_SPACE_PUT.wire(), arguments.deepCopy()))).isEqualTo("넣음");
     }
 
 
@@ -183,7 +184,7 @@ class McpFileSpaceReadTreeTest {
 
     private JsonNode call() {
         ObjectNode arguments = json.createObjectNode().put("link", "/files?item=1");
-        return call(McpFileSpaceRead.NAME, arguments);
+        return call(McpToolName.FILE_SPACE_READ.wire(), arguments);
     }
 
 

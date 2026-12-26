@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.UUID;
 import java.util.List;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
@@ -42,7 +43,7 @@ class McpCallerResolverTest {
     private static final String TOKEN = "test-mcp-token-0001";
     private static final String PROFILE = "connector-profile";
     private static final String ROOT_SESSION_ID = "fos-00000000-0000-4000-8000-000000000001";
-    private static final String TOOL = "memory_read";
+    private static final McpToolName TOOL = McpToolName.MEMORY_READ;
     private static final Long AGENT_ID = 7L;
     private static final Long USER_ID = 11L;
 
@@ -75,16 +76,16 @@ class McpCallerResolverTest {
         String root = RunSession.syntheticSession(RunSession.newQualitySessionId(UUID.randomUUID()));
         when(owners.resolve(PROFILE, root, root)).thenReturn(origin);
         when(origin.hermesSessionId()).thenReturn(root);
-        String read = "browser_page_read";
-        assertThatThrownBy(() -> resolver.resolve(principal, read, McpCallSigner.context(TOKEN, read, root)))
+        McpToolName read = McpToolName.BROWSER_PAGE_READ;
+        assertThatThrownBy(() -> resolver.resolve(principal, read, McpCallSigner.context(TOKEN, read.wire(), root)))
             .isInstanceOf(ApiException.class);
         var evaluation = users.findById(USER_ID).orElseThrow();
         when(evaluation.evaluation()).thenReturn(true);
-        assertThat(resolver.resolve(principal, read, McpCallSigner.context(TOKEN, read, root)).originExecution()).isSameAs(origin);
-        String handoff = "browser_handoff";
-        assertThat(resolver.resolve(principal, handoff, McpCallSigner.context(TOKEN, handoff, root)).originExecution()).isSameAs(origin);
-        for (String name : List.of("payment_handoff", "payment_orders_report", "browser_page_open", "browser_screenshot", "approval_resume", "agent_delegate", "memory_read")) {
-            assertThatThrownBy(() -> resolver.resolve(principal, name, McpCallSigner.context(TOKEN, name, root))).isInstanceOf(ApiException.class);
+        assertThat(resolver.resolve(principal, read, McpCallSigner.context(TOKEN, read.wire(), root)).originExecution()).isSameAs(origin);
+        McpToolName handoff = McpToolName.BROWSER_HANDOFF;
+        assertThat(resolver.resolve(principal, handoff, McpCallSigner.context(TOKEN, handoff.wire(), root)).originExecution()).isSameAs(origin);
+        for (McpToolName name : List.of(McpToolName.PAYMENT_HANDOFF, McpToolName.PAYMENT_ORDERS_REPORT, McpToolName.BROWSER_PAGE_OPEN, McpToolName.BROWSER_PAGE_SCREENSHOT, McpToolName.APPROVAL_RESUME, McpToolName.AGENT_DELEGATE, McpToolName.MEMORY_READ)) {
+            assertThatThrownBy(() -> resolver.resolve(principal, name, McpCallSigner.context(TOKEN, name.wire(), root))).isInstanceOf(ApiException.class);
         }
     }
 
@@ -157,7 +158,7 @@ class McpCallerResolverTest {
 
 
     private static JsonNode signedContext() {
-        return McpCallSigner.context(TOKEN, TOOL, ROOT_SESSION_ID);
+        return McpCallSigner.context(TOKEN, TOOL.wire(), ROOT_SESSION_ID);
     }
 
 

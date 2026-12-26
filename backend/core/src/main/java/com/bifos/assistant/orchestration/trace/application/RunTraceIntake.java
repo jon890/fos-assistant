@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.trace.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.orchestration.trace.application.dto.ModelTraceRecord;
 import com.bifos.assistant.orchestration.trace.application.dto.PluginCallEnded;
@@ -79,7 +80,7 @@ public class RunTraceIntake {
     private static final String MCP_PREFIX = "mcp__";
 
     /** Control Plane 자신의 MCP 도구가 갖는 등록 이름의 앞부분이다. 플러그인 도구가 아니다. */
-    private static final String CONTROL_PLANE_PREFIX = "mcp__fos_assistant__";
+    private static final String CONTROL_PLANE_PREFIX = McpToolName.RUN_PREFIX;
 
     private static final Pattern LINE_BREAK = Pattern.compile("\\R");
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.followup.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpDoneArguments;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpFailure;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpItem;
@@ -44,9 +45,6 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class McpFollowUpTools {
     private final RunRetryBudget retries = new RunRetryBudget();
-    public static final String PROPOSE = "follow_up_propose";
-    public static final String LIST = "follow_up_list";
-    public static final String DONE = "follow_up_done";
     /** 작업 보드 구역과 조회 도구가 할 일 줄에 붙이는 key 의 앞머리다. 뒤가 할 일의 공개 번호다(WorkTreeItem 의 key). */
     static final String WORK_TREE_KEY = "follow-up:";
     static final String NOT_DIRECTED = "이 실행은 할 일을 끝내지 못한다. 바꾸지 않았다. 끝냈다고 말하지 않고, 사용자에게 끝났는지 묻고 /now 에서 끝낼 수 있다고 안내한다.";
@@ -87,7 +85,7 @@ public class McpFollowUpTools {
      * @param requested 모델이 사용자가 직접 시킨 할 일이라고 했는가
      * @param text 스스로 낸 제안의 카드 글과 시작 글. 사용자가 시킨 할 일이면 보지 않는다
      */
-    @McpTool(name = PROPOSE, order = 115, lead = "Record a requested follow-up or propose an inferred follow-up.")
+    @McpTool(name = McpToolName.FOLLOW_UP_PROPOSE, order = 115, lead = "Record a requested follow-up or propose an inferred follow-up.")
     public McpToolResult propose(McpCaller caller, FollowUpProposeArguments arguments) {
         boolean requested = Boolean.TRUE.equals(arguments.requested());
         boolean waiting = Boolean.TRUE.equals(arguments.waiting());
@@ -159,18 +157,18 @@ public class McpFollowUpTools {
     }
 
 
-    @McpTool(name = LIST, order = 360, lead = "List the follow-ups currently tracked for the user.", rules = McpToolRule.RETRYABLE)
+    @McpTool(name = McpToolName.FOLLOW_UP_LIST, order = 360, lead = "List the follow-ups currently tracked for the user.", rules = McpToolRule.RETRYABLE)
     public McpToolResult list(McpCaller caller) {
         try {
             return McpToolResult.external(requests.openOf(caller.user()).stream().map(this::item).toList());
         } catch (RuntimeException ex) {
             warn(caller, ex);
-            return RetryFailure.temporary(ex) ? RetryFailure.server(retries, caller, LIST) : unavailable();
+            return RetryFailure.temporary(ex) ? RetryFailure.server(retries, caller, McpToolName.FOLLOW_UP_LIST) : unavailable();
         }
     }
 
 
-    @McpTool(name = DONE, order = 370, lead = "Mark a tracked follow-up as done.")
+    @McpTool(name = McpToolName.FOLLOW_UP_DONE, order = 370, lead = "Mark a tracked follow-up as done.")
     public McpToolResult done(McpCaller caller, FollowUpDoneArguments arguments) {
         String ref = arguments.followUp();
         try {

@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.expect.domain;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.quality.domain.ToolObservation;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -11,7 +12,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ToolNames {
 
-    private static final String CONTROL_PLANE = "mcp__fos_assistant__";
+    private static final String CONTROL_PLANE = McpToolName.RUN_PREFIX;
 
 
     /** Control Plane 도구는 서버 접두사를 뗀다. */

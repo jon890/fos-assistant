@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
@@ -26,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class McpBrowserTurnWaitTool {
 
-    public static final String NAME = "browser_turn_wait";
+    public static final String NAME = McpToolName.BROWSER_TURN_WAIT.wire();
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final BrowserTurnRequests turns;

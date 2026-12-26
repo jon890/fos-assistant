@@ -1,10 +1,8 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.Set;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
-import com.bifos.assistant.mcp.domain.BrowserScreenTools;
-import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
-import com.bifos.assistant.mcp.tool.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
@@ -38,6 +36,9 @@ import tools.jackson.databind.JsonNode;
 @Slf4j
 @RequiredArgsConstructor
 public class McpCallerResolver {
+    /** 합성 평가 세션에서 받는 도구다. */
+    private static final Set<McpToolName> SYNTHETIC_TOOLS = Set.of(McpToolName.TASK_KNOWLEDGE_READ, McpToolName.BROWSER_PAGE_READ, McpToolName.BROWSER_PAGE_CLICK,
+        McpToolName.BROWSER_PAGE_ACT, McpToolName.BROWSER_HANDOFF);
 
     private final SessionOwnerResolver owners;
     private final AppUserRepository users;
@@ -57,7 +58,7 @@ public class McpCallerResolver {
      * @throws ApiException {@link ErrorCode#MCP_CALL_CONTEXT_INVALID}. 요청자를 정하지 못했을 때
      */
     @Transactional(readOnly = true)
-    public McpCaller resolve(McpPrincipal principal, String toolName, JsonNode fosCtx) {
+    public McpCaller resolve(McpPrincipal principal, McpToolName toolName, JsonNode fosCtx) {
         return resolve(principal, toolName, fosCtx, false);
     }
 
@@ -65,11 +66,12 @@ public class McpCallerResolver {
     /** 원본 조회 전용이다. hook이 추가 서명한 최상위 사슬만 현재 루트 실행으로 해석한다. */
     @Transactional(readOnly = true)
     public McpCaller resolveAttachmentInspection(McpPrincipal principal, JsonNode fosCtx, boolean topLevel) {
-        return resolve(principal, "attachment_inspect", fosCtx, topLevel);
+        return resolve(principal, McpToolName.ATTACHMENT_INSPECT, fosCtx, topLevel);
     }
 
 
-    private McpCaller resolve(McpPrincipal principal, String toolName, JsonNode fosCtx, boolean topLevel) {
+    private McpCaller resolve(McpPrincipal principal, McpToolName tool, JsonNode fosCtx, boolean topLevel) {
+        String toolName = tool.wire();
         if (principal == null) {
             throw reject(toolName, "인증 주체가 MCP 토큰이 아니다");
         }
@@ -84,7 +86,7 @@ public class McpCallerResolver {
         if (RunSession.synthetic(context.rootSessionId()) || RunSession.synthetic(context.sessionId())
             || RunSession.synthetic(origin.hermesSessionId())) {
             if (!user.evaluation() || !RunSession.synthetic(context.rootSessionId()) || !RunSession.synthetic(origin.hermesSessionId())
-                || !Set.of(McpTaskKnowledgeRead.NAME, BrowserScreenTools.READ, BrowserScreenTools.CLICK, BrowserScreenTools.ACT, McpPaymentTools.HANDOFF).contains(toolName)) {
+                || !SYNTHETIC_TOOLS.contains(tool)) {
                 throw reject(toolName, "합성 평가 세션에서 허용하지 않는 호출이다");
             }
         }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthCall;
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthEntryChecked;
@@ -47,7 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class McpBrowserSimpleAuthRequestTool {
     private final RunRetryBudget retries = new RunRetryBudget();
-    public static final String NAME = "browser_simple_auth_request";
+    public static final String NAME = McpToolName.BROWSER_SIMPLE_AUTH_REQUEST.wire();
     /** 서버가 여는 항목을 대신 눌러 같은 사이트의 화면이 열렸다. 비서가 화면을 다시 읽는다. */
     public static final String ENTRY_OPENED = "entry_opened";
     private static final Pattern REF = Pattern.compile("^(?:f[1-9][0-9]{0,5})?e[1-9][0-9]{0,3}$");

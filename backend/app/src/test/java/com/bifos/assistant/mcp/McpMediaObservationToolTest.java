@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.chat.attachment.domain.type.ObservationCoverageMode;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.testsupport.McpInvalidParams;
@@ -31,12 +32,10 @@ import com.bifos.assistant.chat.attachment.infra.MediaObservationRepository;
 import com.bifos.assistant.crypto.domain.KeyEncryptionKeys;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.mcp.application.AgentTokenService;
-import com.bifos.assistant.mcp.tool.mediaobservation.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.presentation.McpBrowserTabCalls;
 import com.bifos.assistant.mcp.presentation.McpController;
 import com.bifos.assistant.mcp.tool.mediaobservation.application.dto.MediaObservationRecordArguments;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
-import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -236,15 +235,15 @@ class McpMediaObservationToolTest {
                 "agent_status",
                 "agent_stop",
                 "follow_up_propose",
-                McpMediaObservationTools.LIST,
-                McpMediaObservationTools.RECORD,
+                McpToolName.LIST_MEDIA_OBSERVATIONS.wire(),
+                McpToolName.RECORD_MEDIA_OBSERVATION.wire(),
                 "content_draft_write", "content_draft_read", "content_draft_image", "content_draft_preview", "content_draft_save",
                 "memory_remember");
         var handlers = (Map<?, ?>)ReflectionTestUtils.getField(controller, "handlers");
         var screenHandlers = (Map<?, ?>)ReflectionTestUtils.getField(browserTabs, "screenHandlers");
         // 등록부의 도구는 정의와 호출이 한 곳에서 나온다. 아직 옮기지 않은 도구만 컨트롤러와 화면 도구의 호출 표에서 이름을 읽는다.
         // 겹친 이름을 지우지 않고 모아, 한 도구가 두 곳에 있으면 실패한다.
-        var registeredNames = Stream.of(registry.definitions().stream().map(McpToolDefinition::name),
+        var registeredNames = Stream.of(registry.definitions().stream().map(tool -> tool.name().wire()),
             handlers.keySet().stream().map(Object::toString), screenHandlers.keySet().stream().map(Object::toString))
             .flatMap(names -> names)
             .filter(name -> !McpPaymentTools.OLD_HANDOFF.equals(name)).toList();
@@ -255,7 +254,7 @@ class McpMediaObservationToolTest {
         for (JsonNode tool : list) {
             assertThat(tool.path("inputSchema").path("type").asString()).isEqualTo("object");
             assertThat(tool.path("inputSchema").path("properties").isObject()).isTrue();
-            if (McpMediaObservationTools.RECORD.equals(tool.path("name").asString())) {
+            if (McpToolName.RECORD_MEDIA_OBSERVATION.wire().equals(tool.path("name").asString())) {
                 var schema = tool.path("inputSchema");
                 assertThat(schema.has("additionalProperties")).isFalse();
                 assertThat(schema.path("required"))
@@ -279,7 +278,7 @@ class McpMediaObservationToolTest {
     @Test
     @DisplayName("서명한 HTTP 관찰 저장 재시도와 뒤 실행 조회는 UNKNOWN 출처를 보존한다")
     void roundTripsAndCreatesNewUnknownRevisionForAnotherExecution() throws Exception {
-        assertThat(data(call(McpMediaObservationTools.LIST, json.createObjectNode()))
+        assertThat(data(call(McpToolName.LIST_MEDIA_OBSERVATIONS.wire(), json.createObjectNode()))
             .path("items")
             .get(0)
             .path("revision")
@@ -287,26 +286,26 @@ class McpMediaObservationToolTest {
                 .isZero();
         UUID id = UUID.randomUUID();
         var args = recording(photo.id(), 0, id, "첫 관찰");
-        var first = data(call(McpMediaObservationTools.RECORD, args));
+        var first = data(call(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), args));
         assertThat(first.path("sourceAssurance").asString()).isEqualTo("MODEL_UNVERIFIED");
         assertThat(first.path("provenance").path("provider").asString()).isEqualTo("UNKNOWN");
         assertThat(first.path("provenance").path("model").asString()).isEqualTo("UNKNOWN");
         assertThat(first.path("provenance").path("providerVersion").isNull()).isTrue();
         assertThat(first.path("provenance").path("modelVersion").isNull()).isTrue();
         clock.advance(Duration.ofSeconds(5));
-        assertThat(data(call(McpMediaObservationTools.RECORD, args))).isEqualTo(first);
-        assertThat(call(McpMediaObservationTools.RECORD, recording(photo.id(), 0, id, "다른 본문"))
+        assertThat(data(call(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), args))).isEqualTo(first);
+        assertThat(call(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), recording(photo.id(), 0, id, "다른 본문"))
             .toString())
                 .contains("MEDIA_OBSERVATION_CONFLICT", "currentRevision", "next", "다음 방법: currentRevision 으로 다시 읽고 고쳐 부른다")
                 .doesNotContain("첫 관찰");
         jdbc.update("update agent_execution set status='SUCCEEDED' where id=?", origin.id());
         root = McpCallSigner.newRoot();
         var secondOrigin = McpCallSigner.running(executions, agents, user.id(), conversation.id(), PROFILE, root);
-        var second = data(call(McpMediaObservationTools.RECORD, recording(photo.id(), 1, UUID.randomUUID(), "둘째 관찰")));
+        var second = data(call(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), recording(photo.id(), 1, UUID.randomUUID(), "둘째 관찰")));
         assertThat(second.path("revision").asLong()).isEqualTo(2);
         assertThat(second.path("observation").path("summary").asString()).isEqualTo("둘째 관찰");
         assertThat(second.path("provenance").path("executionId").asLong()).isEqualTo(secondOrigin.id());
-        assertThat(data(call(McpMediaObservationTools.LIST, json.createObjectNode()))
+        assertThat(data(call(McpToolName.LIST_MEDIA_OBSERVATIONS.wire(), json.createObjectNode()))
             .path("items")
             .get(0))
                 .isEqualTo(second);
@@ -323,7 +322,7 @@ class McpMediaObservationToolTest {
         logger.addAppender(logs);
         try {
             for (String method : List.of("tools/call", "initialize", "tools/list")) {
-                for (String tool : List.of(McpMediaObservationTools.RECORD, "memory_remember", "agent_list")) {
+                for (String tool : List.of(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), "memory_remember", "agent_list")) {
                     for (String end : List.of("", " invalid}")) {
                         String body = "{\"id\":37,\"method\":\"" + method + "\",\"params\":{\"name\":\"" + tool
                             + "\",\"arguments\":{\"observation\":\"" + SECRET + "\"" + end;
@@ -373,7 +372,7 @@ class McpMediaObservationToolTest {
         for (String field : List.of("provider", "executionId", "provenance", "evidence")) {
             var args = valid.deepCopy();
             ((ObjectNode)args.path("observation")).put(field, SECRET);
-            invalidArguments(call(McpMediaObservationTools.RECORD, args));
+            invalidArguments(call(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), args));
         }
         for (JsonNode invalid : List.of(
             json.readTree("1.0"),
@@ -382,14 +381,14 @@ class McpMediaObservationToolTest {
             json.readTree("9223372036854775808"))) {
             var args = valid.deepCopy();
             args.set("expectedRevision", invalid);
-            invalidArguments(call(McpMediaObservationTools.RECORD, args));
+            invalidArguments(call(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), args));
         }
         var args = valid.deepCopy();
         args.put("requestId", "1-1-1-1-1");
-        invalidArguments(call(McpMediaObservationTools.RECORD, args));
+        invalidArguments(call(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), args));
         args = valid.deepCopy();
         args.put("assetId", "9223372036854775808");
-        invalidArguments(call(McpMediaObservationTools.RECORD, args));
+        invalidArguments(call(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), args));
         args = valid.deepCopy();
         ((ObjectNode)args.path("observation"))
             .putArray("claims")
@@ -399,13 +398,13 @@ class McpMediaObservationToolTest {
             .put("confidence", "CONFIRMED")
             .putArray("evidence")
             .add("사용자 선언");
-        invalidArguments(call(McpMediaObservationTools.RECORD, args));
+        invalidArguments(call(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), args));
         invalidArguments(
-            call(McpMediaObservationTools.LIST, json.createObjectNode().put("limit", 30.0)));
+            call(McpToolName.LIST_MEDIA_OBSERVATIONS.wire(), json.createObjectNode().put("limit", 30.0)));
         invalidArguments(
-            call(McpMediaObservationTools.LIST, json.createObjectNode().put("conversationId", conversation.id())));
+            call(McpToolName.LIST_MEDIA_OBSERVATIONS.wire(), json.createObjectNode().put("conversationId", conversation.id())));
         var optionalNull = json.createObjectNode().putNull("limit").putNull("afterAssetId");
-        assertThat(call(McpMediaObservationTools.LIST, optionalNull)
+        assertThat(call(McpToolName.LIST_MEDIA_OBSERVATIONS.wire(), optionalNull)
             .path("result")
             .path("isError")
             .asBoolean())
@@ -418,12 +417,12 @@ class McpMediaObservationToolTest {
     @DisplayName("서명 맥락과 현재 허용 사용자 에이전트 profile 권한은 같은 오류로 차단한다")
     void rejectsMissingTamperedSignatureAndCurrentRevocations() throws Exception {
         var args = json.createObjectNode();
-        var request = rpc(McpMediaObservationTools.LIST, args);
+        var request = rpc(McpToolName.LIST_MEDIA_OBSERVATIONS.wire(), args);
         assertInvalid(json.readTree(
             send("/mcp", token, json.writeValueAsString(request), false).body()));
-        args.set("_fos_ctx", McpCallSigner.context(token, McpMediaObservationTools.RECORD, root));
+        args.set("_fos_ctx", McpCallSigner.context(token, McpToolName.RECORD_MEDIA_OBSERVATION.wire(), root));
         assertInvalid(json.readTree(
-            send("/mcp", token, json.writeValueAsString(rpc(McpMediaObservationTools.LIST, args)), false)
+            send("/mcp", token, json.writeValueAsString(rpc(McpToolName.LIST_MEDIA_OBSERVATIONS.wire(), args)), false)
                 .body()));
         for (String change : List.of(
             "enabled=false",
@@ -431,16 +430,16 @@ class McpMediaObservationToolTest {
             "hermes_profile='different-profile'",
             "visibility='PRIVATE',owner_user_id=999999")) {
             jdbc.update("update agent set " + change + " where id=?", agent.id());
-            assertInvalid(call(McpMediaObservationTools.LIST, json.createObjectNode()));
-            assertInvalid(call(McpMediaObservationTools.RECORD, recording(photo.id(), 0, UUID.randomUUID(), SECRET)));
+            assertInvalid(call(McpToolName.LIST_MEDIA_OBSERVATIONS.wire(), json.createObjectNode()));
+            assertInvalid(call(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), recording(photo.id(), 0, UUID.randomUUID(), SECRET)));
             jdbc.update(
                 "update agent set enabled=true,deleted_at=null,hermes_profile=?,visibility='GROUP',owner_user_id=null where id=?",
                 PROFILE,
                 agent.id());
         }
         jdbc.update("update allowed_person set enabled=false where email=?", user.email());
-        assertInvalid(call(McpMediaObservationTools.LIST, json.createObjectNode()));
-        assertInvalid(call(McpMediaObservationTools.RECORD, recording(photo.id(), 0, UUID.randomUUID(), SECRET)));
+        assertInvalid(call(McpToolName.LIST_MEDIA_OBSERVATIONS.wire(), json.createObjectNode()));
+        assertInvalid(call(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), recording(photo.id(), 0, UUID.randomUUID(), SECRET)));
         assertThat(observations.count()).isZero();
     }
 
@@ -450,7 +449,7 @@ class McpMediaObservationToolTest {
     void preservesFinishedNativeOriginWithoutPretendingRequestedModelIsActual() throws Exception {
         String child = "native-" + UUID.randomUUID();
         var args = recording(photo.id(), 0, UUID.randomUUID(), "native 관찰");
-        assertInvalid(callAt(McpMediaObservationTools.RECORD, args, child));
+        assertInvalid(callAt(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), args, child));
         var registered = send(
             "/internal/hermes/session-bindings/subagent",
             token,
@@ -458,20 +457,20 @@ class McpMediaObservationToolTest {
             false);
         assertThat(registered.statusCode()).as(registered.body()).isEqualTo(201);
         jdbc.update("update agent_execution set status='SUCCEEDED' where id=?", origin.id());
-        var result = data(callAt(McpMediaObservationTools.RECORD, args, child));
+        var result = data(callAt(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), args, child));
         assertThat(result.path("provenance").path("executionId").asLong()).isEqualTo(origin.id());
         assertThat(result.path("provenance").path("model").asString()).isEqualTo("UNKNOWN");
         assertThat(result.path("sourceAssurance").asString()).isEqualTo("MODEL_UNVERIFIED");
         jdbc.update("update agent_execution set status='FAILED' where id=?", origin.id());
-        assertThat(data(callAt(McpMediaObservationTools.LIST, json.createObjectNode(), child))
+        assertThat(data(callAt(McpToolName.LIST_MEDIA_OBSERVATIONS.wire(), json.createObjectNode(), child))
             .path("items")
             .get(0))
                 .isEqualTo(result);
         jdbc.update("update agent_execution set status='CANCELLED' where id=?", origin.id());
-        assertInvalid(callAt(McpMediaObservationTools.LIST, json.createObjectNode(), child));
+        assertInvalid(callAt(McpToolName.LIST_MEDIA_OBSERVATIONS.wire(), json.createObjectNode(), child));
         jdbc.update("update agent_execution set status='SUCCEEDED' where id=?", origin.id());
         jdbc.update("delete from hermes_session_binding where profile_name=? and session_id=?", PROFILE, child);
-        assertInvalid(callAt(McpMediaObservationTools.LIST, json.createObjectNode(), child));
+        assertInvalid(callAt(McpToolName.LIST_MEDIA_OBSERVATIONS.wire(), json.createObjectNode(), child));
         assertThat(observations.count()).isEqualTo(1);
     }
 
@@ -498,15 +497,15 @@ class McpMediaObservationToolTest {
             new MediaObservationInput.Evidence(source.kind(), "USER_CORRECTION"),
             null);
         service.record(current(), conversation.id(), photo.id(), 0, UUID.randomUUID(), input, source);
-        var denied = call(McpMediaObservationTools.RECORD, recording(photo.id(), 1, UUID.randomUUID(), SECRET));
+        var denied = call(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), recording(photo.id(), 1, UUID.randomUUID(), SECRET));
         assertThat(denied.toString())
             .contains("MEDIA_OBSERVATION_CONFLICT", "currentRevision")
             .doesNotContain(SECRET, "사용자 정정");
         attachmentService.deleteByUser(current(), conversation.id(), photo.id());
-        assertThat(call(McpMediaObservationTools.RECORD, recording(photo.id(), 1, UUID.randomUUID(), SECRET))
+        assertThat(call(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), recording(photo.id(), 1, UUID.randomUUID(), SECRET))
             .toString())
                 .contains("ATTACHMENT_GONE");
-        assertThat(data(call(McpMediaObservationTools.LIST, json.createObjectNode()))
+        assertThat(data(call(McpToolName.LIST_MEDIA_OBSERVATIONS.wire(), json.createObjectNode()))
             .path("items")
             .get(0)
             .path("sourceAssurance")
@@ -534,7 +533,7 @@ class McpMediaObservationToolTest {
             .findById(eq(agent.id()));
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
             var pending = pool.submit(
-                () -> call(McpMediaObservationTools.RECORD, recording(photo.id(), 0, UUID.randomUUID(), SECRET)));
+                () -> call(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), recording(photo.id(), 0, UUID.randomUUID(), SECRET)));
             try {
                 assertThat(checked.await(5, TimeUnit.SECONDS)).isTrue();
                 jdbc.update("update agent set enabled=false where id=?", agent.id());
@@ -583,7 +582,7 @@ class McpMediaObservationToolTest {
                 null);
             service.record(current(), conversation.id(), photo.id(), 0, UUID.randomUUID(), input, source);
             clock.advance(Duration.ofMinutes(15));
-            var stale = data(call(McpMediaObservationTools.LIST, json.createObjectNode()))
+            var stale = data(call(McpToolName.LIST_MEDIA_OBSERVATIONS.wire(), json.createObjectNode()))
                 .path("items")
                 .get(0);
             assertThat(stale.path("errorCode").asString()).isEqualTo("ANALYSIS_STALE");
@@ -602,12 +601,12 @@ class McpMediaObservationToolTest {
                     sealed.content(),
                     sealed.keyId(),
                     row.id());
-                unavailable(data(call(McpMediaObservationTools.LIST, json.createObjectNode()))
+                unavailable(data(call(McpToolName.LIST_MEDIA_OBSERVATIONS.wire(), json.createObjectNode()))
                     .path("items")
                     .get(0));
             }
             jdbc.update("update media_observation set body=? where id=?", "v1.corrupted", row.id());
-            unavailable(data(call(McpMediaObservationTools.LIST, json.createObjectNode()))
+            unavailable(data(call(McpToolName.LIST_MEDIA_OBSERVATIONS.wire(), json.createObjectNode()))
                 .path("items")
                 .get(0));
             bodies.seal(row, json.writeValueAsString(input));
@@ -615,7 +614,7 @@ class McpMediaObservationToolTest {
             byte[] changed = IMAGE.clone();
             changed[changed.length - 1]++;
             Files.write(file(photo), changed);
-            unavailable(data(call(McpMediaObservationTools.LIST, json.createObjectNode()))
+            unavailable(data(call(McpToolName.LIST_MEDIA_OBSERVATIONS.wire(), json.createObjectNode()))
                 .path("items")
                 .get(0));
         }
@@ -628,7 +627,7 @@ class McpMediaObservationToolTest {
         Object active = ReflectionTestUtils.getField(keks, "activeKeyId");
         try {
             ReflectionTestUtils.setField(keks, "activeKeyId", "");
-            assertThat(call(McpMediaObservationTools.RECORD, recording(photo.id(), 0, UUID.randomUUID(), SECRET))
+            assertThat(call(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), recording(photo.id(), 0, UUID.randomUUID(), SECRET))
                 .toString())
                     .contains("MEDIA_ENCRYPTION_UNAVAILABLE")
                     .doesNotContain(SECRET);
@@ -639,12 +638,12 @@ class McpMediaObservationToolTest {
             user.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, false, clock.instant());
         check.attachRoot(origin.id(), root);
         checks.saveAndFlush(check);
-        assertThat(call(McpMediaObservationTools.LIST, json.createObjectNode())
+        assertThat(call(McpToolName.LIST_MEDIA_OBSERVATIONS.wire(), json.createObjectNode())
             .path("result")
             .path("isError")
             .asBoolean())
                 .isFalse();
-        assertThat(data(call(McpMediaObservationTools.RECORD, recording(photo.id(), 0, UUID.randomUUID(), SECRET)))
+        assertThat(data(call(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), recording(photo.id(), 0, UUID.randomUUID(), SECRET)))
             .path("revision").asLong()).isEqualTo(1L);
         assertThat(observations.count()).isEqualTo(1L);
     }

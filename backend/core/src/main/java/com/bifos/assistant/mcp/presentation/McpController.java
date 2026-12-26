@@ -1,9 +1,8 @@
 package com.bifos.assistant.mcp.presentation;
 
-import com.bifos.assistant.mcp.tool.artifact.application.McpArtifactTool;
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.tool.artifact.application.dto.ArtifactWriteArguments;
 import com.bifos.assistant.mcp.tool.knowledge.application.LinkedRecordWrites;
-import com.bifos.assistant.mcp.tool.memory.application.McpMemoryKindsTool;
 import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
@@ -23,8 +22,6 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
-import com.bifos.assistant.mcp.application.McpTaskTools;
-import com.bifos.assistant.mcp.application.McpAskTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
@@ -89,49 +86,49 @@ public class McpController {
     private final BuildProperties buildProperties;
     private final McpToolListSessions sessions;
     private final JsonMapper json;
-    private final Map<String, ToolHandler> handlers = handlers();
+    private final Map<McpToolName, ToolHandler> handlers = handlers();
 
 
     /** 아직 등록부로 옮기지 않은 도구의 이름과 그 처리다. 새 도구를 여기에 더하지 않는다(ADR-20261225 / mcp-tool-registry). */
-    private Map<String, ToolHandler> handlers() {
-        Map<String, ToolHandler> common = Map.ofEntries(
-            Map.entry(McpAskTool.NAME, (caller, id, args) -> askCalls.ask(caller, id, args)),
-            Map.entry(McpPaymentTools.HANDOFF, (caller, id, args) -> paymentCalls.handoff(caller, id, args)),
-            Map.entry(McpPaymentTools.OLD_HANDOFF, (caller, id, args) -> paymentCalls.oldHandoff(id)),
-            Map.entry(McpPaymentTools.REPORT, (caller, id, args) -> paymentCalls.report(caller, id, args)),
-            Map.entry(McpApprovalResumeTool.NAME, (caller, id, args) -> validated(id, args,
+    private Map<McpToolName, ToolHandler> handlers() {
+        Map<McpToolName, ToolHandler> common = Map.ofEntries(
+            Map.entry(McpToolName.ASK_USER, (caller, id, args) -> askCalls.ask(caller, id, args)),
+            Map.entry(McpToolName.BROWSER_HANDOFF, (caller, id, args) -> paymentCalls.handoff(caller, id, args)),
+            Map.entry(McpToolName.PAYMENT_HANDOFF, (caller, id, args) -> paymentCalls.oldHandoff(id)),
+            Map.entry(McpToolName.PAYMENT_ORDERS_REPORT, (caller, id, args) -> paymentCalls.report(caller, id, args)),
+            Map.entry(McpToolName.APPROVAL_RESUME, (caller, id, args) -> validated(id, args,
                 McpDtos.ApprovalResumeArguments::from, value -> value.pointsMode() != null || value.cardId() != null
                     ? this.approvalResume.suggestPurchase(caller, value.offer(), value.pointsMode(), value.cardId())
                     : this.approvalResume.resume(caller, value.stuck(), value.end(), value.offer()))),
-            Map.entry(McpTaskTools.LIST, (caller, id, args) -> taskCalls.list(caller, id, args)),
-            Map.entry(McpTaskTools.READ, (caller, id, args) -> taskCalls.read(caller, id, args)),
-            Map.entry(McpTaskTools.CREATE, (caller, id, args) -> taskCalls.create(caller, id, args)),
-            Map.entry(McpTaskTools.UPDATE, (caller, id, args) -> taskCalls.update(caller, id, args)),
-            Map.entry(McpTaskTools.SET_STATE, (caller, id, args) -> taskCalls.setState(caller, id, args)),
-            Map.entry(McpTaskTools.DELETE, (caller, id, args) -> taskCalls.delete(caller, id, args)),
-            Map.entry(McpBrowserTabCalls.CONNECT, (caller, id, args) -> browserTabs.connect(caller, id, args)),
-            Map.entry(McpBrowserTabCalls.TURN_WAIT, (caller, id, args) -> browserTabs.turnWait(caller, id, args)), Map.entry(McpBrowserTabCalls.LOGIN_NEEDED, (caller, id, args) -> browserTabs.loginNeeded(caller, id, args)), Map.entry(McpBrowserTabCalls.SIMPLE_AUTH, (caller, id, args) -> browserTabs.simpleAuth(caller, id, args)));
+            Map.entry(McpToolName.TASK_LIST, (caller, id, args) -> taskCalls.list(caller, id, args)),
+            Map.entry(McpToolName.TASK_READ, (caller, id, args) -> taskCalls.read(caller, id, args)),
+            Map.entry(McpToolName.TASK_CREATE, (caller, id, args) -> taskCalls.create(caller, id, args)),
+            Map.entry(McpToolName.TASK_UPDATE, (caller, id, args) -> taskCalls.update(caller, id, args)),
+            Map.entry(McpToolName.TASK_SET_STATE, (caller, id, args) -> taskCalls.setState(caller, id, args)),
+            Map.entry(McpToolName.TASK_DELETE, (caller, id, args) -> taskCalls.delete(caller, id, args)),
+            Map.entry(McpToolName.SERVICE_CONNECT, (caller, id, args) -> browserTabs.connect(caller, id, args)),
+            Map.entry(McpToolName.BROWSER_TURN_WAIT, (caller, id, args) -> browserTabs.turnWait(caller, id, args)), Map.entry(McpToolName.BROWSER_LOGIN_NEEDED, (caller, id, args) -> browserTabs.loginNeeded(caller, id, args)), Map.entry(McpToolName.BROWSER_SIMPLE_AUTH_REQUEST, (caller, id, args) -> browserTabs.simpleAuth(caller, id, args)));
         if (!AgentExecution.LAST_CHOICE_INTAKE) {
             return common;
         }
         var enabled = new HashMap<>(common);
-        enabled.put(PurchaseCandidates.OFFER, (caller, id, args) -> response(id, McpToolService.success(candidates.receive(caller.originExecution(), args))));
-        enabled.put(PurchaseCandidates.REPORT, (caller, id, args) -> response(id, McpToolService.success(candidates.report(caller.originExecution(), args))));
+        enabled.put(McpToolName.PURCHASE_CANDIDATES, (caller, id, args) -> response(id, McpToolService.success(candidates.receive(caller.originExecution(), args))));
+        enabled.put(McpToolName.PURCHASE_PREVIEW_REPORT, (caller, id, args) -> response(id, McpToolService.success(candidates.report(caller.originExecution(), args))));
         return Map.copyOf(enabled);
     }
 
 
-    private ToolHandler handlerFor(String name) {
+    private ToolHandler handlerFor(McpToolName name) {
         if (registry.find(name).isPresent()) {
             return (caller, id, args) -> registered(name, caller, id, args);
         }
         ToolHandler handler = handlers.get(name);
-        return handler == null ? browserTabs.screenHandler(name) : handler;
+        return handler == null ? browserTabs.screenHandler(name.wire()) : handler;
     }
 
 
     /** 등록부의 도구를 부른다. 받지 않은 인자는 다른 도구와 같은 인자 오류로 답한다. */
-    private Map<String, Object> registered(String name, McpCaller caller, JsonNode id, JsonNode arguments) {
+    private Map<String, Object> registered(McpToolName name, McpCaller caller, JsonNode id, JsonNode arguments) {
         try {
             return response(id, registry.call(name, caller, arguments));
         } catch (McpArgumentsRejected ex) {
@@ -215,10 +212,10 @@ public class McpController {
             body = dispatch(principal, id, params);
         } catch (RuntimeException ex) {
             McpCallLog.failed(params, ex);
-            return serverFailure(id, params.path("name").asString(""), ex);
+            return serverFailure(id, McpToolName.find(params.path("name").asString("")).orElse(null), ex);
         }
         McpCallLog.rejected(params, body);
-        return McpRpc.asToolResult(body, savesMemory(params.path("name").asString("")) ? MemorySaveStatus.INVALID_ARGUMENTS.fields() : Map.of());
+        return McpRpc.asToolResult(body, savesMemory(McpToolName.find(params.path("name").asString("")).orElse(null)) ? MemorySaveStatus.INVALID_ARGUMENTS.fields() : Map.of());
     }
 
 
@@ -229,8 +226,8 @@ public class McpController {
         if (name == null || !name.isTextual() || arguments == null || !arguments.isObject()) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        String toolName = name.asString();
-        ToolHandler handler = handlerFor(toolName);
+        McpToolName toolName = McpToolName.find(name.asString()).orElse(null);
+        ToolHandler handler = toolName == null ? null : handlerFor(toolName);
         if (handler == null) {
             return error(id, -32601, ToolFailureText.alternative("Method not found", "tools/list 에 있는 도구 이름으로 다시 부른다"));
         }
@@ -251,8 +248,8 @@ public class McpController {
             ProactiveCheck run = check.get();
             // 종류는 비서나 사용자가 바꿀 때만 바뀐다. 하루 정리는 합치기의 상속만 한다(docs/features/memory/career-doc-types/spec.md 의 DECISION8)
             if (run.organizesMemory() && savesMemory(toolName)
-                && (McpMemoryKindsTool.NAME.equals(toolName) || MemoryKindArguments.given(arguments))) {
-                return refused(id, toolName, tools.noKindsInOrganize(McpMemoryKindsTool.NAME.equals(toolName)));
+                && (toolName == McpToolName.MEMORY_SET_KINDS || MemoryKindArguments.given(arguments))) {
+                return refused(id, toolName, tools.noKindsInOrganize(toolName == McpToolName.MEMORY_SET_KINDS));
             }
             if (ProactiveCheckGuard.restrictedMemory(run)
                 && (!run.organizesMemory() || !rules.contains(McpToolRule.MEMORY_JOB)
@@ -264,12 +261,12 @@ public class McpController {
                 && rules.contains(McpToolRule.MEMORY_JOB)) {
                 caller = caller.organizing(run.organizeCollections());
             }
-            if (run.organizesMemory() && (rules.contains(McpToolRule.OPENS_NEW_RUN) || McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName))) {
+            if (run.organizesMemory() && (rules.contains(McpToolRule.OPENS_NEW_RUN) || toolName == McpToolName.BROWSER_LOGIN_NEEDED)) {
                 return response(id, tools.opensNoRunInOrganize());
             }
             boolean askingUser = (run.trigger() == CheckTrigger.TASK_SUGGEST || run.trigger() == CheckTrigger.WATCH)
-                && (rules.contains(McpToolRule.ASKS_USER) || McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName));
-            if (askingUser || rules.contains(McpToolRule.NOT_IN_CHECK) || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || !artifactAllowedInCheck(toolName, rules, run, caller, arguments)) {
+                && (rules.contains(McpToolRule.ASKS_USER) || toolName == McpToolName.BROWSER_LOGIN_NEEDED);
+            if (askingUser || rules.contains(McpToolRule.NOT_IN_CHECK) || CHECK_USER_REQUIRED_TOOLS.contains(toolName.wire()) || !artifactAllowedInCheck(toolName, rules, run, caller, arguments)) {
                 return refused(id, toolName, tools.notAllowedInCheck());
             }
         }
@@ -288,8 +285,8 @@ public class McpController {
                 return refused(id, toolName, tools.onlyLinkedRecordInResultAnswer());
             }
         }
-        if (McpBrowserTabCalls.NAMES.contains(toolName) && !McpBrowserTabCalls.TURN_WAIT.equals(toolName)
-            && !McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName)) {
+        if (McpBrowserTabCalls.NAMES.contains(toolName.wire()) && toolName != McpToolName.BROWSER_TURN_WAIT
+            && toolName != McpToolName.BROWSER_LOGIN_NEEDED) {
             purchases.beforeRead(caller.originExecution());
         }
         try {
@@ -297,27 +294,27 @@ public class McpController {
         } catch (RuntimeException ex) {
             McpCallLog.failed(params, ex);
             if (McpToolService.temporaryFailure(ex) && rules.contains(McpToolRule.RETRYABLE)) {
-                return response(id, McpToolService.retryServerFailure(retries, caller, toolName));
+                return response(id, McpToolService.retryServerFailure(retries, caller, toolName.wire()));
             }
             return serverFailure(id, toolName, ex);
         }
     }
 
 
-    /** 결과가 저장 여부와 상태를 갖는 도구인가. */
-    private boolean savesMemory(String toolName) {
-        return tools.rulesOf(toolName).contains(McpToolRule.REPORTS_SAVE);
+    /** 결과가 저장 여부와 상태를 갖는 도구인가. 모르는 이름({@code null})은 아니다. */
+    private boolean savesMemory(McpToolName toolName) {
+        return toolName != null && tools.rulesOf(toolName).contains(McpToolRule.REPORTS_SAVE);
     }
 
 
     /** 도구를 부르기 전에 거절한 답이다. 저장 도구면 저장하기 전에 끝났으므로 저장하지 않았다고 적는다. */
-    private Map<String, Object> refused(JsonNode id, String toolName, Map<String, Object> result) {
+    private Map<String, Object> refused(JsonNode id, McpToolName toolName, Map<String, Object> result) {
         return response(id, savesMemory(toolName) ? McpToolService.saveResult(MemorySaveStatus.NOT_ALLOWED, result) : result);
     }
 
 
     /** 저장 도구면 저장됐는지 확인되지 않았다는 두 칸을 더하고, 찾아 확인하게 한다. */
-    private Map<String, Object> serverFailure(JsonNode id, String toolName, RuntimeException ex) {
+    private Map<String, Object> serverFailure(JsonNode id, McpToolName toolName, RuntimeException ex) {
         if (ex instanceof ApiException api && api.code() == ErrorCode.MCP_CALL_CONTEXT_INVALID) {
             return refused(id, toolName, tools.invalidContext());
         }
@@ -341,12 +338,12 @@ public class McpController {
 
 
     /** 살펴보기의 결과물은 해당 점검 대화에만 쓴다. 다른 사용자나 대화의 파일을 바꾸지 못한다. */
-    private boolean artifactAllowedInCheck(String toolName, Set<McpToolRule> rules, ProactiveCheck check, McpCaller caller, JsonNode arguments) {
+    private boolean artifactAllowedInCheck(McpToolName toolName, Set<McpToolRule> rules, ProactiveCheck check, McpCaller caller, JsonNode arguments) {
         if (rules.contains(McpToolRule.CHECK_CONVERSATION_ONLY)) {
             return check.conversationId() != null
                 && check.conversationId().equals(caller.originExecution().conversationId());
         }
-        return !McpArtifactTool.NAME.equals(toolName) || ArtifactWriteArguments.allowedOnCheckConversation(
+        return toolName != McpToolName.ARTIFACT_WRITE || ArtifactWriteArguments.allowedOnCheckConversation(
             check.conversationId(), caller.originExecution().conversationId(), arguments,
             id -> checkGuard.isCheckConversation(check, id));
     }

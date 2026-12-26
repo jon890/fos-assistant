@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.registry.application.dto;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -53,13 +54,13 @@ public record RetryFailure(ErrorCode code, Status status, String reason, String 
 
 
     /** 까닭을 밝히지 않는 서버 오류다. 횟수는 도구마다 센다. */
-    public static McpToolResult server(RunRetryBudget budget, McpCaller caller, String tool) {
+    public static McpToolResult server(RunRetryBudget budget, McpCaller caller, McpToolName tool) {
         return server(budget, caller, tool, Status.UNAVAILABLE);
     }
 
 
-    public static McpToolResult server(RunRetryBudget budget, McpCaller caller, String tool, Status status) {
-        return result(budget.take(caller.executionId(), tool + "/" + SERVER_ERROR), ErrorCode.INTERNAL_ERROR, status, SERVER_ERROR, SERVER_MESSAGE, SERVER_NEXT);
+    public static McpToolResult server(RunRetryBudget budget, McpCaller caller, McpToolName tool, Status status) {
+        return result(budget.take(caller.executionId(), tool.wire() + "/" + SERVER_ERROR), ErrorCode.INTERNAL_ERROR, status, SERVER_ERROR, SERVER_MESSAGE, SERVER_NEXT);
     }
 
 

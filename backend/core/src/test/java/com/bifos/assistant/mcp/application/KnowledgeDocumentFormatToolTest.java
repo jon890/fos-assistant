@@ -1,10 +1,8 @@
 package com.bifos.assistant.mcp.application;
 
-import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
-import com.bifos.assistant.mcp.tool.knowledge.application.McpKnowledgeTools;
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.mcp.tool.taskknowledge.application.McpTaskKnowledgeWrites;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -14,8 +12,8 @@ class KnowledgeDocumentFormatToolTest {
     @Test
     @DisplayName("지식 문서와 작업 지식 쓰기 설명은 짧은 Markdown 본문 형식과 예시를 말한다")
     void writeDescriptionsStateMarkdownShape() {
-        String knowledge = TestToolCatalogs.registry().find(McpKnowledgeTools.WRITE).orElseThrow().description();
-        String taskKnowledge = TestToolCatalogs.registry().find(McpTaskKnowledgeWrites.WRITE).orElseThrow().description();
+        String knowledge = TestToolCatalogs.registry().find(McpToolName.KNOWLEDGE_WRITE).orElseThrow().description();
+        String taskKnowledge = TestToolCatalogs.registry().find(McpToolName.TASK_KNOWLEDGE_WRITE).orElseThrow().description();
 
         assertThat(knowledge)
             .contains("content 는 Markdown 문서다", "문서 안 요약", "summary 칸의 매 대화 요약과 다르다", "## 일정", "1월 15일에 이사한다")
@@ -30,8 +28,8 @@ class KnowledgeDocumentFormatToolTest {
     @Test
     @DisplayName("지식 문서 쓰기 지시문은 기억 저장 도구와 같은 종류 규칙과 저장 결과 규칙을 담는다")
     void knowledgeSharesRulesWithMemoryRemember() {
-        String knowledge = TestToolCatalogs.registry().find(McpKnowledgeTools.WRITE).orElseThrow().description();
-        String memory = TestToolCatalogs.registry().find(McpMemoryRemember.NAME).orElseThrow().description();
+        String knowledge = TestToolCatalogs.registry().find(McpToolName.KNOWLEDGE_WRITE).orElseThrow().description();
+        String memory = TestToolCatalogs.registry().find(McpToolName.MEMORY_REMEMBER).orElseThrow().description();
 
         assertThat(knowledge)
             .contains(between(memory, "커리어(경력, 역할 선호", "내용을 저장했다고 하지 않는다."))
@@ -42,7 +40,7 @@ class KnowledgeDocumentFormatToolTest {
     @Test
     @DisplayName("기억 한 줄 요약 설명에는 지식 문서 본문 형식을 넣지 않는다")
     void rememberSummarySkipsDocumentShape() {
-        assertThat(TestToolCatalogs.registry().find(McpMemoryRemember.NAME).orElseThrow().description())
+        assertThat(TestToolCatalogs.registry().find(McpToolName.MEMORY_REMEMBER).orElseThrow().description())
             .doesNotContain("항목 하나에 정보 하나", "## 일정", "## 짧은 절");
     }
 

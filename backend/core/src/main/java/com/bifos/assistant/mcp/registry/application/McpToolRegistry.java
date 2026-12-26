@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.registry.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
@@ -8,7 +9,7 @@ import com.bifos.assistant.mcp.registry.domain.McpTool;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import java.lang.reflect.Method;
 import java.util.Comparator;
-import java.util.HashMap;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,18 +31,18 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class McpToolRegistry implements SmartInitializingSingleton {
     private final ListableBeanFactory beans;
-    private Map<String, BoundTool> tools = Map.of();
+    private Map<McpToolName, BoundTool> tools = Map.of();
 
 
     @Override
     public void afterSingletonsInstantiated() {
-        Map<String, BoundTool> found = new HashMap<>();
+        Map<McpToolName, BoundTool> found = new EnumMap<>(McpToolName.class);
         for (Object bean : beans.getBeansWithAnnotation(McpToolBean.class).values()) {
             Map<Method, McpTool> methods = MethodIntrospector.selectMethods(AopUtils.getTargetClass(bean),
                 (MethodIntrospector.MetadataLookup<McpTool>)method -> AnnotatedElementUtils.findMergedAnnotation(method, McpTool.class));
             methods.forEach((method, tool) -> {
                 if (found.put(tool.name(), BoundTool.of(bean, method, tool)) != null) {
-                    throw new IllegalStateException("도구 이름이 겹친다: " + tool.name());
+                    throw new IllegalStateException("도구 이름이 겹친다: " + tool.name().wire());
                 }
             });
         }
@@ -51,11 +52,11 @@ public class McpToolRegistry implements SmartInitializingSingleton {
 
     /** 모델이 받는 순서다. */
     public List<McpToolDefinition> definitions() {
-        return tools.values().stream().map(BoundTool::definition).sorted(Comparator.comparingInt(McpToolDefinition::order).thenComparing(McpToolDefinition::name)).toList();
+        return tools.values().stream().map(BoundTool::definition).sorted(Comparator.comparingInt(McpToolDefinition::order).thenComparing(tool -> tool.name().wire())).toList();
     }
 
 
-    public Optional<McpToolDefinition> find(String name) {
+    public Optional<McpToolDefinition> find(McpToolName name) {
         return Optional.ofNullable(tools.get(name)).map(BoundTool::definition);
     }
 
@@ -66,7 +67,7 @@ public class McpToolRegistry implements SmartInitializingSingleton {
      * @param arguments {@code _fos_ctx} 를 뗀 인자
      * @throws McpArgumentsRejected 인자를 받지 않을 때
      */
-    public McpToolResult call(String name, McpCaller caller, JsonNode arguments) {
+    public McpToolResult call(McpToolName name, McpCaller caller, JsonNode arguments) {
         return tools.get(name).call(caller, arguments);
     }
 }

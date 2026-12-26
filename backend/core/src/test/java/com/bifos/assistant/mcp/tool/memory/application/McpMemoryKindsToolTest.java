@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.memory.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -27,7 +28,7 @@ class McpMemoryKindsToolTest {
     @Test
     @DisplayName("모델이 받는 종류의 목록과 설명, 개수 한도가 종류 enum 과 같다. 종류를 더하고 상수를 빠뜨리면 이 테스트가 막는다")
     void definitionFollowsKinds() {
-        var kinds = registry.find(McpMemoryKindsTool.NAME).orElseThrow().inputSchema().properties().get(MemoryKindArguments.FIELD);
+        var kinds = registry.find(McpToolName.MEMORY_SET_KINDS).orElseThrow().inputSchema().properties().get(MemoryKindArguments.FIELD);
 
         assertThat(kinds.items().values()).containsExactlyElementsOf(Arrays.stream(MemoryKind.values()).map(MemoryKind::key).toList());
         assertThat(kinds.maxItems()).isEqualTo(MemoryKind.values().length);
@@ -41,7 +42,7 @@ class McpMemoryKindsToolTest {
         "{\"memory_id\":\"3\",\"kinds\":[]}", "{\"memory_id\":3,\"kinds\":[],\"title\":\"제목\"}"})
     @DisplayName("종류를 빠뜨리거나 겹쳐 적거나 모르는 종류, 다른 칸을 주면 아무것도 바꾸지 않고 인자 오류로 거절한다")
     void rejectsMalformedArguments(String arguments) {
-        assertThatThrownBy(() -> registry.call(McpMemoryKindsTool.NAME, mock(McpCaller.class), json.readTree(arguments)))
+        assertThatThrownBy(() -> registry.call(McpToolName.MEMORY_SET_KINDS, mock(McpCaller.class), json.readTree(arguments)))
             .isInstanceOf(McpArgumentsRejected.class);
     }
 }

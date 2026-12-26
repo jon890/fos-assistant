@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.application.port.AnsweredStuckCards;
@@ -23,7 +24,7 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class McpApprovalResumeTool {
-    public static final String NAME = "approval_resume";
+    public static final String NAME = McpToolName.APPROVAL_RESUME.wire();
     /** 비서가 멈춘 단계를 적는 한 줄의 글자 수 상한이다. */
     public static final int MAX_STUCK = 200;
     private final ApprovalResumes resumes;

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.tool.knowledge.application.LinkedRecordWrites;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -82,8 +83,8 @@ class McpWorkTreeCheckTreeTest {
     @Test
     @DisplayName("쓰기 도구를 허용하지 않은 살펴보기 트리에서도 work_tree_list 와 work_tree_read 는 막히지 않고 도구로 넘어간다")
     void checkTreeAcceptsWorkTreeTools() {
-        JsonNode listed = call(McpWorkTreeTools.LIST, json.createObjectNode());
-        JsonNode read = call(McpWorkTreeTools.READ, json.createObjectNode().put("key", "task:1"));
+        JsonNode listed = call(McpToolName.WORK_TREE_LIST.wire(), json.createObjectNode());
+        JsonNode read = call(McpToolName.WORK_TREE_READ.wire(), json.createObjectNode().put("key", "task:1"));
 
         assertThat(listed.path("result").path("content").path(0).path("text").stringValue()).isEqualTo("목록");
         assertThat(read.path("result").path("content").path(0).path("text").stringValue()).isEqualTo("읽음");
@@ -98,8 +99,8 @@ class McpWorkTreeCheckTreeTest {
             when(check.trigger()).thenReturn(trigger);
             when(tools.notAllowedInOrganize()).thenReturn(Map.of("isError", true, "content", List.of(Map.of("type", "text", "text", "막힘"))));
 
-            JsonNode searched = call(McpConversationTools.SEARCH, json.createObjectNode().put("query", "식당"));
-            JsonNode read = call(McpConversationTools.READ, json.createObjectNode().put("message", 1));
+            JsonNode searched = call(McpToolName.CONVERSATION_SEARCH.wire(), json.createObjectNode().put("query", "식당"));
+            JsonNode read = call(McpToolName.CONVERSATION_READ.wire(), json.createObjectNode().put("message", 1));
 
             assertThat(searched.path("result").path("content").path(0).path("text").stringValue()).as(trigger.name()).isEqualTo("막힘");
             assertThat(read.path("result").path("content").path(0).path("text").stringValue()).as(trigger.name()).isEqualTo("막힘");

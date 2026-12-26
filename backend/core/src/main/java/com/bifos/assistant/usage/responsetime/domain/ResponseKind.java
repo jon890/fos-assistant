@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.responsetime.domain;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.Collection;
 import java.util.Set;
 
@@ -15,7 +16,7 @@ public enum ResponseKind {
 
 
     /** 페이지를 다루지 않는 브라우저 도구다. 탭 목록, 탭 닫기, 브라우저 차례 기다리기는 웹 페이지를 열거나 읽지 않는다. */
-    private static final Set<String> NOT_PAGE = Set.of("browser_tabs", "browser_tab_close", "browser_turn_wait");
+    private static final Set<String> NOT_PAGE = Set.of("browser_tabs", "browser_tab_close", McpToolName.BROWSER_TURN_WAIT.wire());
 
 
     /**

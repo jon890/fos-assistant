@@ -11,7 +11,7 @@ import tools.jackson.databind.JsonNode;
  *
  * @param body {@code _fos_ctx} 를 뗀 인자 전체
  */
-@ToolBody("user_profile_update")
+@ToolBody
 public record UserProfileUpdateArguments(JsonNode body) {
 
     /** @throws McpArgumentsRejected 칸 키 밖의 인자가 있거나 타입이 다를 때. 값이 맞는지는 프로필이 보고 도구가 까닭을 알린다 */

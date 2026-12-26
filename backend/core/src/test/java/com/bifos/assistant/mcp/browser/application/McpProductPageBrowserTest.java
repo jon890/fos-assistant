@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -36,7 +37,7 @@ import tools.jackson.databind.node.ObjectNode;
 class McpProductPageBrowserTest {
 
     private static final String URL = "https://shop.example.com/item";
-    private static final String TOOL = "product_page_read";
+    private static final McpToolName TOOL = McpToolName.PRODUCT_PAGE_READ;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final CurrentUser USER = new CurrentUser(7L, "reader@example.com", "사용자", 1L, UserRole.MEMBER);
 

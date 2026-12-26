@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.trace.domain;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import java.util.List;
 import java.util.Locale;
@@ -18,7 +19,7 @@ import tools.jackson.databind.node.ObjectNode;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TaskTextArguments {
 
-    private static final List<String> TOOLS = List.of("task_create", "task_update");
+    private static final List<McpToolName> TOOLS = List.of(McpToolName.TASK_CREATE, McpToolName.TASK_UPDATE);
     /** 밑줄과 하이픈, 대소문자를 뺀 칸 이름이다. 모델이 칸 이름을 틀리게 적어 실패한 호출도 가린다. */
     private static final List<String> FIELDS = List.of("instruction", "requestquote", "starttext");
     private static final String HIDDEN = "[가림]";
@@ -42,9 +43,9 @@ public final class TaskTextArguments {
 
     private static boolean taskTool(String argsJson, String toolName) {
         if (ExecutionEvent.BRIDGE_TOOL.equals(toolName)) {
-            return TOOLS.stream().anyMatch(argsJson::contains);
+            return TOOLS.stream().anyMatch(tool -> argsJson.contains(tool.wire()));
         }
-        return toolName != null && TOOLS.stream().anyMatch(tool -> toolName.equals(tool) || toolName.endsWith("__" + tool));
+        return TOOLS.stream().anyMatch(tool -> tool.recordedAs(toolName));
     }
 
 
