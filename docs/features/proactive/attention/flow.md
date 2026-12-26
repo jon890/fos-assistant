@@ -23,7 +23,7 @@ flowchart TD
   decide{사람이 고른다}:::web
   start[지금 바로 진행하기. OPEN 이 되고 시작 글을 기본 대화에 한 번 보낸다]:::cp
   run[보통 사용자 메시지처럼 비서가 일한다. 쓰기와 결제는 지금의 확인을 거친다]:::hermes
-  finish[follow_up_done 이 확인 카드를 띄우고 사람이 끝냄을 누른다]:::web
+  finish[follow_up_done 이 확인 카드를 띄우고 사람이 다 했어요를 누른다]:::web
   accept[시킨 일인데 제안으로 남은 줄은 받아들이면 OPEN 이 된다]:::web
   closed[REJECTED 가 되거나 기한이 지나 만료된다]:::cp
   done[끝냄과 그만둠으로 DONE, DROPPED]:::web
