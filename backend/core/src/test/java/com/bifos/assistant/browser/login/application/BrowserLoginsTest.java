@@ -1875,6 +1875,25 @@ class BrowserLoginsTest {
     }
 
 
+    @ParameterizedTest
+    @CsvSource({"false, saved", "true, reenter"})
+    @DisplayName("보안 키패드를 비워 둔 채 아이디 로그인으로 옮겨 가면 서비스가 아무 사건도 보내지 않아 다시 묻지 않고 저장하고, 키패드를 채워 낸 사건이 왔으면 다시 묻는다")
+    void loginAfterEmptyKeypadIsSaved(boolean keypadFilled, String notice) {
+        UUID key = UUID.randomUUID();
+        when(saved.available()).thenReturn(true);
+        Consumer<JsonNode> screen = screenWatch(key);
+        if (keypadFilled) {
+            screen.accept(JsonMapper.builder().build().valueToTree(Map.of("type", "unread", "host", tab.loginHost())));
+        }
+        loginPageJudged(key);
+
+        screen.accept(submittedEvent(USER, SECRET, "login-field", null));
+
+        assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo(notice);
+        assertThat(savedValues.size()).as("저장한 값의 수가 다르다").isEqualTo(keypadFilled ? 0 : 1);
+    }
+
+
     /** 원격 화면에서 글자 칸 하나와 비밀번호 칸 하나를 함께 제출했다. 글자 칸의 값은 아이디로 온다. */
     private void typedBothOnScreen(UUID key, String username, String password, String field) {
         logins.entry(browser(OWNER), key).orElseThrow()
