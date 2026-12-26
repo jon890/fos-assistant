@@ -104,29 +104,34 @@ public final class MemorySecrets {
 
     /**
      * 비밀값 자리를 {@link #REDACTED} 로 바꾼 글을 낸다. 하루 정리의 코드 단계가 이미 저장된 비밀값을 지운다(스펙 DECISION53). 글은 NFKC 로 바꾼 꼴로 낸다.
-     * 비밀번호는 값만, 번호는 이어진 숫자 덩어리를 통째로 바꾸되 앞뒤에 붙은 날짜와 시각은 남긴다. 글이 줄면 다른 번호가 계좌 낱말에 가까워지므로 걸리지 않을 때까지
-     * 되풀이한다. null 은 null 이다.
+     * 비밀번호는 값만, 번호는 이어진 숫자 덩어리를 통째로 바꾸되 앞뒤에 붙은 날짜와 시각은 남긴다. 지운 글은 다시 비밀값으로 걸리지 않는다. null 은 null 이다.
      */
     public static String redact(String text) {
         if (text == null) {
             return null;
         }
+        List<String> kept = redactFields(text);
+        if (!kept.isEmpty()) {
+            return kept.getFirst();
+        }
         String before;
-        String redacted = Normalizer.normalize(text, Normalizer.Form.NFKC);
+        String redacted = redactNumbers(text);
         do {
             before = redacted;
-            redacted = redactOnce(before);
+            String now = before;
+            List<MatchResult> dates = dates(now);
+            redacted = replace(now, numberRuns(now, dates).stream().filter(run -> numberOutsideDates(now, run, dates)).map(MemorySecrets::span).toList());
         } while (present(redacted) && !redacted.equals(before));
         return redacted;
     }
 
 
     /**
-     * 문서 한 줄의 칸마다 {@link #redact} 한 글을 낸다. 칸을 이어 보면 다시 걸릴 때는 계좌 낱말 가까이의 날짜까지 지운다. 그래도 걸리거나 무엇인지 모르는 긴 번호가 남으면 어느 칸을
-     * 지워야 할지 알 수 없어 빈 목록을 낸다. 부르는 쪽은 줄을 통째로 지운다. null 인 칸은 null 이다.
+     * 문서 한 줄의 칸마다 비밀값 자리를 바꾼 글을 낸다. 칸을 이어 보면 남긴 날짜 때문에 다시 걸릴 때는 계좌 낱말 가까이의 날짜까지 바꾼다. 그래도 걸리거나 무엇인지 모르는 긴 번호가
+     * 남으면 어느 칸을 지워야 할지 알 수 없어 빈 목록을 낸다. 부르는 쪽은 줄을 통째로 지운다. null 인 칸은 null 이다.
      */
     public static List<String> redactFields(String... fields) {
-        List<String> redacted = Arrays.stream(fields).map(MemorySecrets::redact).toList();
+        List<String> redacted = Arrays.stream(fields).map(MemorySecrets::redactNumbers).toList();
         if (!present(redacted.toArray(String[]::new))) {
             return redacted;
         }
@@ -134,7 +139,7 @@ public final class MemorySecrets {
         do {
             before = redacted;
             redacted = withoutDatesNearAccountWord(before);
-        } while (present(redacted.toArray(String[]::new)) && !redacted.equals(before));
+        } while (!redacted.equals(before));
         String joined = redacted.stream().filter(Objects::nonNull).collect(Collectors.joining(" "));
         List<MatchResult> dates = dates(joined);
         boolean unknown = present(joined) || numberRuns(joined, dates).stream().anyMatch(run -> numberOutsideDates(joined, unnamed(joined, run), dates));
@@ -142,7 +147,7 @@ public final class MemorySecrets {
     }
 
 
-    /** 칸을 이은 글에서 계좌 낱말 가까이에 오는 날짜를 지운다. */
+    /** 칸을 이은 글에서 계좌 낱말 가까이에 오는 날짜를 바꾼다. 글이 짧아져 다음 날짜가 가까워질 수 있어 부르는 쪽이 되풀이한다. */
     private static List<String> withoutDatesNearAccountWord(List<String> fields) {
         List<String> dateless = new ArrayList<>();
         String joined = "";
@@ -158,6 +163,21 @@ public final class MemorySecrets {
             joined = text + " ";
         }
         return dateless;
+    }
+
+
+    /** 비밀번호와 번호만 바꾼다. 글이 짧아지면 다른 번호가 계좌 낱말에 가까워지므로 바뀌지 않을 때까지 되풀이한다. */
+    private static String redactNumbers(String text) {
+        if (text == null) {
+            return null;
+        }
+        String before;
+        String redacted = Normalizer.normalize(text, Normalizer.Form.NFKC);
+        do {
+            before = redacted;
+            redacted = redactOnce(before);
+        } while (!redacted.equals(before));
+        return redacted;
     }
 
 
@@ -180,17 +200,7 @@ public final class MemorySecrets {
         List<MatchResult> dates = dates(text);
         List<List<MatchResult>> numbers = new ArrayList<>(accountRuns(text, dates));
         numberRuns(text, dates).stream().filter(MemorySecrets::cardOrResident).forEach(numbers::add);
-        for (List<MatchResult> number : numbers) {
-            List<MatchResult> secret = withoutEdgeDates(number, dates);
-            spans.add(span(secret));
-        }
-        if (spans.isEmpty() && present(text)) {
-            String dateless = withoutDatesNearAccountWord(List.of(text)).getFirst();
-            if (!dateless.equals(text)) {
-                return dateless;
-            }
-            numberRuns(text, dates).stream().filter(run -> numberOutsideDates(text, run, dates)).map(MemorySecrets::span).forEach(spans::add);
-        }
+        numbers.stream().map(run -> withoutEdgeDates(run, dates)).map(MemorySecrets::span).forEach(spans::add);
         return replace(text, spans);
     }
 
@@ -355,9 +365,21 @@ public final class MemorySecrets {
         while (last < run.size() && run.get(last).start() - run.get(last - 1).end() == 1 && ".-".indexOf(text.charAt(run.get(last).start() - 1)) >= 0) {
             last++;
         }
-        List<MatchResult> rest = run.subList(last, run.size());
-        boolean joined = length(run.subList(0, last)) > NAMED_DIGITS_MAX || length(rest) < ACCOUNT_DIGITS_MIN && length(run) > NAMED_DIGITS_MAX;
+        int named = length(run.subList(0, last));
+        List<MatchResult> rest = withoutLeadingDate(text, run.subList(last, run.size()));
+        boolean joined = named > NAMED_DIGITS_MAX || length(rest) < ACCOUNT_DIGITS_MIN && named + length(rest) > NAMED_DIGITS_MAX;
         return joined ? run : rest;
+    }
+
+
+    /** 이름을 붙인 번호 뒤에 띄어 쓴 하이픈으로 이은 날짜는 {@link #DATE} 가 번호의 일부로 본다. 번호가 끝난 자리부터 다시 읽어 뺀다. */
+    private static List<MatchResult> withoutLeadingDate(String text, List<MatchResult> rest) {
+        if (rest.isEmpty()) {
+            return rest;
+        }
+        int start = rest.getFirst().start();
+        int end = dates(text.substring(start, rest.getLast().end())).stream().filter(date -> date.start() == 0).mapToInt(date -> start + date.end()).findFirst().orElse(start);
+        return rest.stream().filter(group -> group.start() >= end).toList();
     }
 
 

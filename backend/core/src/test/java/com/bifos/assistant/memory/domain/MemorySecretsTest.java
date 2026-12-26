@@ -219,6 +219,37 @@ class MemorySecretsTest {
     }
 
 
+    @Test
+    @DisplayName("제목의 은행 이름과 본문의 날짜를 이어야 걸리면 본문의 날짜만 지우고 회원번호를 남긴다")
+    void keepsNamedNumberWhenBankIsInTitle() {
+        assertThat(MemorySecrets.redactFields("우체국 방문", "2026-12-26 10:30 접수, 회원번호 1234567890", null))
+            .containsExactly("우체국 방문", "[지움] 접수, 회원번호 1234567890", null);
+        assertThat(MemorySecrets.redactFields("우체국 방문", "2026-12-26 10:30 접수, 1234567890", null)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("회원번호 옆이나 다른 칸에 모르는 번호가 있으면 회원번호를 남기려고 그 번호를 살려 두지 않는다")
+    void givesUpWhenUnknownNumberIsNextToNamedNumber() {
+        assertThat(MemorySecrets.redactFields("123456-78-901234", "우체국 2026-12-26 10:30, 회원번호 1234567890", null)).isEmpty();
+        assertThat(MemorySecrets.redactFields("우체국 2026-12-26 10:30, 회원번호 1234567890", "12345678901234", null)).isEmpty();
+        assertThat(MemorySecrets.redact("우체국 2026-12-26 10:30, 회원번호 1234567890 123456789012")).doesNotContain("123456789012");
+    }
+
+
+    @ParameterizedTest(name = "{0} → {1}")
+    @CsvSource(delimiter = '|', value = {
+        "국민은행 123456-78-901234 개설 2026-12-26 10:30, 회원번호 1234567890|국민은행 [지움] 개설 [지움], 회원번호 1234567890",
+        "우체국 2026-12-26 10:30, 회원번호 1234567890|우체국 [지움], 회원번호 1234567890",
+        "우체국 2026-12-26 10:30, 주문번호 1234567890 - 2026-12-28 15:03|우체국 [지움], 주문번호 1234567890 - 2026-12-28 15:03",
+        "우체국 2026-12-26 10:30, 이체번호 110-123-456789, 회원번호 1234567890|우체국 [지움], 이체번호 [지움], 회원번호 1234567890"})
+    @DisplayName("날짜 때문에 계좌로 의심한 글은 날짜와 모르는 번호만 지우고 회원번호를 남긴다")
+    void keepsNamedNumberWhenOnlyDateIsSuspected(String text, String redacted) {
+        assertThat(MemorySecrets.redact(text)).isEqualTo(redacted);
+        assertThat(MemorySecrets.present(redacted)).isFalse();
+    }
+
+
     @ParameterizedTest(name = "{0} → {1}")
     @CsvSource({
         "우체국 2026-12-26 10:30 123456-78-901234, 우체국 2026-12-26 10:30 [지움]",
