@@ -54,7 +54,7 @@ connectors/<id>/
 
 서비스의 HTTP API 를 부르는 새 플러그인은 [`core/connector/example/`](core/connector/example/) 을 본보기로 삼는다. 도구 하나짜리 플러그인이고, 테스트가 `connectors/example/` 자리에 펼쳐 타입 검사와 테스트, 묶음 검사, 아래 "공통 검사" 를 그대로 돌린다.
 
-1. 폴더를 `connectors/<id>/` 로 복사하고 `example` 과 `EXAMPLE` 을 `<id>` 와 그 대문자(`-` 는 `_`)로 바꾼다. 파일 이름(`tests/example.test.ts`, `skills/example/`)도 바꾼다. import 경로는 이미 그 자리에 맞춰 두었다
+1. 폴더를 `connectors/<id>/` 로 복사하고 `example` 과 `EXAMPLE` 을 `<id>` 와 그 대문자(`-` 는 `_`)로 바꾼다. 도구 이름(`list_example_notes`)에서는 `<id>` 의 `-` 도 `_` 로 바꾼다. 공통 검사가 snake_case 만 받는다. 파일 이름(`tests/example.test.ts`, `skills/example/`)도 바꾼다. import 경로는 이미 그 자리에 맞춰 두었다
 2. `connectors/<id>/` 에서 `bun install` 로 `bun.lock` 을 만들고, 루트 `.gitignore` 에 `dist/<id>-mcp.js` 의 경로를, `.github/CODEOWNERS` 에 소유자를 더한다
 3. 버전 `0.1.0` 과 같은 첫 항목으로 `CHANGELOG.md` 를 쓴다
 4. 아래 표의 칸을 서비스에 맞게 채운다. 파일을 여러 개로 나누는 모양은 GitHub 와 구글 캘린더 플러그인을 본다
@@ -63,7 +63,7 @@ connectors/<id>/
 | --- | --- | --- |
 | 도구의 설명과 위험도, 연결 칸, 오류 코드 | `assistant.json` | 선언의 설명으로 도구를 등록하고 `READ` 도구에 읽기 표시를 붙인다. 선언에 없는 도구를 등록하면 서버가 뜨지 않는다 |
 | 도구의 이름과 입력 스키마, 할 일 | `defineConnector` 의 `tools` | 입력 타입을 스키마에서 얻고, 예외를 정해진 결과와 진단 줄로 바꾼다 |
-| 도구 호출마다 새로 만들 클라이언트 | `defineConnector` 의 `openClient` | 호출마다 한 번 부른다. 토큰과 전체 시간 상한이 다른 호출과 섞이지 않는다 |
+| 도구 호출마다 새로 만들 클라이언트 | `defineConnector` 의 `openClient` | 호출마다 한 번 부른다. 토큰과 전체 시간 상한이 다른 호출과 섞이지 않는다. 도구에는 허용 목록을 거치는 `api` 나 그것을 감싼 클라이언트만 준다 |
 | 허용할 `메서드 경로`, 토큰 읽기, 시간과 크기의 상한 | `createServiceCall` | 목록 밖 요청을 막고, 토큰을 호출마다 한 번 읽고, 조회의 일시 실패만 한 번 더 보내고, 결과를 모르는 쓰기에 `outcomeUnknown` 을 붙인다 |
 | 오류 코드 목록과 연결이 필요할 때의 문장 | `createConnectorReport` | 연결을 다시 해야 풀리는 코드이면 연결 카드로 넘긴다 |
 | 상태 숫자를 오류 코드로 바꾸기 | 도구나 클라이언트 | 없음. 같은 403 도 서비스마다 뜻이 다르다 |

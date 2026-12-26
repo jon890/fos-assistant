@@ -27,7 +27,7 @@ const report = createConnectorReport<ExampleErrorCode>(manifest, {
 
 type ExampleOptions = { apiBase?: string; env?: Env };
 
-/** 도구를 부를 때마다 새 요청 묶음을 만든다. 토큰은 그때 env 에서 읽는다. */
+/** 도구를 부를 때마다 새 요청 묶음을 만들고, 허용 목록을 거치는 `api` 만 도구에 준다. 토큰은 그때 env 에서 읽는다. */
 function openClient(options: ExampleOptions = {}) {
   const env = options.env ?? process.env;
   return () =>
@@ -45,15 +45,15 @@ function openClient(options: ExampleOptions = {}) {
         if (!token) throw new ExampleError("EXAMPLE_UNAUTHORIZED");
         return token;
       },
-    });
+    }).api;
 }
 
-function registerTools(register: RegisterTool<ServiceCall>) {
+function registerTools(register: RegisterTool<ServiceCall["api"]>) {
   register(
     "list_example_notes",
     { query: z.string().max(100).default("") },
-    async ({ query }, call) => {
-      const response = await call.api("GET", "/notes", { query: { query } });
+    async ({ query }, api) => {
+      const response = await api("GET", "/notes", { query: { query } });
       if (!response.ok)
         throw new ExampleError(
           response.status === 401

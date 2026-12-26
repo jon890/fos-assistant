@@ -186,7 +186,8 @@ export function createServiceCall(options: ServiceCallOptions) {
     );
   }
 
-  return { timeout, token, fetchJson, api };
+  // `timeout` 과 `fetchJson` 은 `readToken` 이 토큰을 받을 때 쓴다. 허용 목록을 거치지 않으므로 도구에는 `api` 만 넘긴다.
+  return { timeout, fetchJson, api };
 }
 
 export type ServiceCall = ReturnType<typeof createServiceCall>;
