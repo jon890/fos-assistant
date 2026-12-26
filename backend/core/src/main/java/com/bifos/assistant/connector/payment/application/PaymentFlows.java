@@ -862,11 +862,18 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return FinishResult.CHECKING;
             }
             PaymentFlow switched = flow.finishedWhileChecking();
+            Instant waited = first.paymentWaitSince();
             if (switched != flow) {
                 seal(first, switched, now);
             }
-            // 카드를 열 때 시작한 판단이 아직 돌면 그 판단이 이 마침을 처리한다. 그때까지 자리를 지킨다
-            after[0] = () -> judging[0] = held.filter(seat -> judgeSeats.join(handoff.paymentRootId(), seat)).isPresent();
+            boolean reading = flow.phase() == PaymentPhase.LOOKUP && flow.lookup() != null && flow.lookup().entry() == PaymentEntry.OPEN;
+            after[0] = () -> {
+                // 카드를 열 때 시작한 판단이 아직 돌면 그 판단이 이 마침을 처리한다. 그때까지 자리를 지킨다
+                judging[0] = held.filter(seat -> judgeSeats.join(handoff.paymentRootId(), seat)).isPresent();
+                if (reading) {
+                    continuations.finishedWhileReading(handoff.paymentRootId(), waited);
+                }
+            };
             return FinishResult.CHECKING;
         }));
         if (after[0] != null) {

@@ -434,10 +434,11 @@ public class UserBrowserService {
     boolean failService(UserBrowser browser) {
         screens.close(browser.id());
         activity.clear(browser.userId());
-        ownerChanged(browser.userId());
         try {
             browser.markServiceFailed(BrowserFailureCode.SERVICE_FAILED, clock.instant());
             browsers.saveAndFlush(browser);
+            // 저장하기 전에 알리면 듣는 쪽이 아직 켜진 줄을 읽어 앞 판정을 그대로 둔다
+            ownerChanged(browser.userId());
             return true;
         } catch (OptimisticLockingFailureException ex) {
             return false;
