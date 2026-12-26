@@ -489,5 +489,5 @@ Control Plane 은 지운 대화를 정리할 때 이 경로를 부른다. 근거
 
 운영 Hermes 는 모델 호출이 오류로 끝나면 요청 전체를 `request_dump_*.json` 진단 파일로 남긴다. 본문과 첨부가 남을 수 있다.
 비밀값은 [기본 writer](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/agent_runtime_helpers.py#L1074) 가 파일에 쓰기 전에 가린다. 전체 dump 를 끄는 공식 설정은 아직 없다.
-이 writer 를 본문 없는 writer 로 바꿔 끼우던 addon 은 운영에 연결하지 않은 채 2026-12-02 에 지웠다. 까닭은 [ADR-20261012 / bodyless-request-diagnostics](../adr/archive/ADR-20261012-bodyless-request-diagnostics.md) 가 갖는다.
+이 writer 를 본문 없는 writer 로 바꿔 끼우던 addon 은 운영에 연결하지 않은 채 2026-12-02 에 지웠다. 그 addon 의 설정은 기동할 때 profile 하나를 정하는데 gateway 는 한 프로세스가 모든 profile 을 처리해, 그대로 연결하면 default 가 아닌 profile 의 turn 이 실패한다. 그래서 진단 파일에 본문이 남는 위험을 감수한다.
 공식 설정이 생기는지는 [#518](https://github.com/jon890/fos-assistant/issues/518) 이 추적하고, 생기면 운영 profile 에 적용한다.

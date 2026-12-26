@@ -4,7 +4,6 @@
 - **status**: `accepted`
 - **decision-type**: `architecture`
 - **개정(2026-12-24)**: 연결은 기본 비서에 저절로 붙고, 독립 기능 플러그인만 그 기능의 에이전트에 붙는다([ADR-20261224 / primary-uses-connections](ADR-20261224-primary-uses-connections.md)). 사용자가 붙이고 떼는 것은 그 밖의 에이전트다. 맨 아래의 "기본 비서에 연결이 없어" 는 이 개정 전의 전제다.
-- 이전 기록: [ADR-083](archive/ADR-083-커넥터는-사용자가-한-번-연결하고-자기-에이전트에-여럿-붙여-그-에이전트가-도구를-직접-부른다.md). 그 ADR 의 바인딩 계약 가운데 지금 코드에 남은 것만 옮겼다.
 - 연결을 등록하고 확인하는 공통 흐름은 [ADR-20261204 / connector-generic-connection](../../backend/docs/adr/ADR-20261204-connector-generic-connection.md), 연결 값을 두는 곳과 실행에 내주는 길은 [ADR-20261202 / connector-secrets](ADR-20261202-connector-secrets.md), 붙인 설치가 gateway 에 반영되는 규칙은 [ADR-20261204 / connector-apply](ADR-20261204-connector-apply.md) 가 갖는다.
 - 플러그인이 고르는 바인딩 예외(`single_binding`, `sandbox_required`)는 [ADR-20261008 / connector-binding-guards](ADR-20261008-connector-binding-guards.md), 정의 어긋남의 다시 설치는 [ADR-20261009 / connector-install-drift](ADR-20261009-connector-install-drift.md), 읽은 글이 가는 곳마다의 판정은 [ADR-20261008 / read-data-flow](ADR-20261008-read-data-flow.md) 가 갖는다.
 
@@ -46,7 +45,7 @@
 사용자는 커리어 에이전트에 커리어와 Gmail 플러그인을, 기본 에이전트에 가계부와 Gmail 을 함께 붙여 쓰기를 원했다.
 "커리어와 커리어 커넥터를 나누는 것은 의미가 없고, 격리를 너무 많이 해서 불필요한 토큰을 쓰지 않게 한다" 는 원칙이다.
 
-그 전에는 플러그인마다 전용 profile 과 전용 에이전트를 만들고, 일반 에이전트가 `agent_delegate` 로 맡겼다([ADR-039](../../backend/docs/adr/archive/ADR-039-외부-서비스-연결은-사용자별-전용-에이전트로-실행한다.md), [ADR-045](../../backend/docs/adr/archive/ADR-045-커넥터-에이전트는-자기-mcp-서버만-받고-memory-와-control-plane-도구를-받지-않는다.md)).
+그 전에는 플러그인마다 전용 profile 과 전용 에이전트를 만들고, 일반 에이전트가 `agent_delegate` 로 맡겼다.
 위임받은 실행은 Memory 를 받지 않아 부르는 쪽이 맥락을 `task` 에 담아야 했고, 결과는 다음 turn 으로 늦게 왔다.
 2026-10-15 에 운영 연결이 모두 새 경로로 옮겨진 것을 확인하고, 사용자 결정으로 옛 전용 에이전트와 그 호환 경로를 지웠다.
 
@@ -69,7 +68,7 @@
 
 - 얻는 것:
   - 한 에이전트가 Memory 와 대화 맥락을 가진 채 플러그인 도구를 바로 부른다. 계정은 한 번 연결하고 여러 에이전트가 쓴다.
-  - **플러그인을 한 번 쓸 때 위임 자식 실행 하나와 부모의 자동 turn 하나가 없어진다.** [ADR-016](../../backend/docs/adr/archive/ADR-016-다중-에이전트-조율은-control-plane이-맡는다.md) 의 실측에서 도구 없이 짧게 답한 위임 자식 하나가 6,544 토큰, 자식이 없는 부모 실행이 8,033 토큰이었다. 그래서 줄어드는 입력은 최소 약 14,000 토큰으로 추정한다.
+  - **플러그인을 한 번 쓸 때 위임 자식 실행 하나와 부모의 자동 turn 하나가 없어진다.** 옛 위임 방식의 실측에서 도구 없이 짧게 답한 위임 자식 하나가 6,544 토큰, 자식이 없는 부모 실행이 8,033 토큰이었다. 그래서 줄어드는 입력은 최소 약 14,000 토큰으로 추정한다.
   - 쓰기의 승인, 밖으로 나가는 도구의 호출마다 승인, 가려진 인자 차단이 그대로다.
 - 감당할 것:
   - **붙인 플러그인의 도구 정의가 그 에이전트의 모든 turn 에 들어간다.** 플러그인을 쓰지 않는 turn 에도 든다. 많이 붙일수록 커지므로 화면은 도구 수를 보이고 쓰지 않는 연결을 떼도록 안내한다.

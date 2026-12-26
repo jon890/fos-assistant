@@ -56,7 +56,7 @@
 | 웹 | 저장 거절 문구와 직접 입력 연결의 "다시 연결 필요" 표시 |
 
 **Hermes core 는 바뀌지 않는다.** 쓰는 자리는 plugin hook(`pre_tool_call` 의 `modify`), MCP 서버 정의(command, args, env, url), 대시보드 plugin 경로뿐이다.
-`modify` 로 넣은 인자가 MCP 서버까지 가는 것은 결제 맥락 `_fos_payment` 가 이미 쓰는 길이다([네이버 쇼핑 설계](../../connectors/naver-shopping/design.md) 의 "PR4 주문 확인").
+`modify` 로 넣은 인자가 MCP 서버까지 가는 것은 결제 맥락 `_fos_payment` 가 이미 쓰는 길이다([플러그인 도구 정책](../../connectors/connector-policy/flow.md)).
 
 **확인 방식은 Control Plane MCP 와 같다.** Control Plane MCP 는 profile 토큰과 루트 session 서명으로 실행을 찾는다([MCP 요청자](../mcp/flow.md#mcp-요청자)). 도구 판정도 같은 서명과 판정을 쓴다. 값 표식은 그 판정을 통과한 도구 호출 하나에만 나가므로, 값을 받는 조건이 Control Plane MCP 도구를 부르는 조건과 같다(스펙 DECISION1).
 
@@ -109,7 +109,7 @@
 | 모양 | 무작위 32바이트의 base64url. Control Plane 메모리에 SHA-256 을 key 로 둔다 |
 | 묶이는 것 | 판정 줄 번호(`connector_action`), 연결 번호, profile, 루트 session, session, `tool_call_id` |
 | 수명 | 발급 뒤 5분, 한 번. 쓰거나 만료되면 지운다. 판정과 호출 사이는 보통 밀리초이고, 5분은 다른 hook 이나 Hermes 내장 승인이 끼어도 만료되지 않게 둔 여유다 |
-| 발급 조건 | 판정이 `allow` 이고, 바인딩의 연결이 칸이나 OAuth 선언을 가진 플러그인의 것이고, 그 연결에 암호문이 있다. 칸 없는 플러그인(네이버 쇼핑)은 표식 없이 지금처럼 통과한다 |
+| 발급 조건 | 판정이 `allow` 이고, 바인딩의 연결이 칸이나 OAuth 선언을 가진 플러그인의 것이고, 그 연결에 암호문이 있다. 칸 없는 플러그인은 표식 없이 지금처럼 통과한다 |
 | 다시 온 판정 | 같은 `dedupe_key` 로 다시 온 허용에도 새 표식을 준다. 앞 표식은 그대로 만료된다 |
 | 저장 | 메모리만. 서버 한 대 전제다(단추 연결의 상태 값과 같다). Control Plane 이 그 사이 다시 뜨면 그 호출은 실패한다 |
 
@@ -259,7 +259,7 @@ enabled: true
 | 자리 | 하는 일 |
 | --- | --- |
 | 중계 경로 | `/internal/connector-relay/{표식}`. Streamable HTTP 의 `POST`, `GET`, `DELETE` 를 받는다. JWT 없이 받고 표식이 바인딩을 정한다 |
-| 표식 | `r<바인딩 번호>.<HMAC>`. 서명 비밀은 서버 비밀값의 새 줄 `connector_relay_signing` 이고 처음 쓸 때 만든다. 표식은 서버 정의에 있어 같은 계정이 읽는다(스펙 DECISION16) |
+| 표식 | `r<바인딩 번호>.<HMAC>`. 같은 바인딩이면 늘 같다. 무작위 값이면 다시 설치할 때마다 서버 정의가 바뀌어 반영을 다시 기다린다. 서명 비밀은 서버 비밀값의 새 줄 `connector_relay_signing` 이고 처음 쓸 때 만든다. 표식은 서버 정의에 있어 같은 계정이 읽는다(스펙 DECISION16) |
 | 원격 주소와 헤더 틀 | 카탈로그가 원격 플러그인의 주소와 헤더 틀을 `remote: {url, headers: [{name, prefix, field}]}` 로 낸다(PR3a). 지금 대시보드가 설치에 쓰는 같은 값이고, `field` 는 칸 key 다 |
 | `initialize`, `ping`, `tools/list`, 알림 | 헤더 값 없이 원격 서버에 넘긴다. `tools/list` 결과의 루트 `additionalProperties: false` 를 지운다. 원격 서버가 401 이나 403 으로 답하면 아래 "마지막 목록" 으로 답한다 |
 | 마지막 목록 | 등록과 "연결 다시 확인"(실행 밖 호출이라 값을 넣는다)에서 받은 `initialize` 결과와 `tools/list` 결과를 연결 줄의 새 칸 `relay_tools`(`TEXT NULL`, 비밀 아님)에 둔다. 값 없는 요청이 거절되면 중계가 이 칸으로 `initialize`, `tools/list` 에 답하고 `ping` 에는 빈 결과로 답한다. 칸이 비었으면 원격 서버의 거절을 그대로 넘긴다. 해제하면 비운다 |
@@ -316,7 +316,6 @@ Hermes 를 올릴 때 첫 두 줄을 다시 본다. `modify` 가 MCP 인자까�
 
 | 대상 | 고칠 것 | PR |
 | --- | --- | --- |
-| [ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/archive/ADR-20261103-connector-vault-key.md) | 대체된 부분 줄(이 PR). PR3 이 보관 key 를 없애면 `superseded` 로 바꿔 `archive/` 로 옮긴다 | 이 PR, PR3 |
 | [ADR-20261120 / connector-oauth](../../../adr/ADR-20261120-connector-oauth.md) | refresh token 자리의 대체된 부분 줄(이 PR) | 이 PR |
 | [`code-architecture.md`](../../../code-architecture.md) | "사용자별 실행 경계" 의 로컬과 원격 플러그인 줄, "비밀값을 두는 곳", "플러그인 비밀값을 두는 곳", "경계 없음" 1번 | PR1, PR2, PR3 이 각자 바뀐 것만 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `connector_connection` | 두 칸과 `vault_stored` 의 뜻(PR1), `relay_tools`(PR3) | PR1, PR3 |
@@ -357,7 +356,7 @@ Hermes 를 올릴 때 첫 두 줄을 다시 본다. `modify` 가 MCP 인자까�
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 스펙 DECISION1, DECISION2, DECISION8, DECISION12, DECISION13, 이 설계 DECISION1, DECISION2, DECISION4 | architecture(security) | [ADR-20261202 / connector-secrets](../../../adr/ADR-20261202-connector-secrets.md). [ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/archive/ADR-20261103-connector-vault-key.md) 에 대체된 부분 줄을 단다 | 이 설계의 "값 보관", "값 표식", "실행기", 구현 뒤 `code-architecture.md` |
+| 스펙 DECISION1, DECISION2, DECISION8, DECISION12, DECISION13, 이 설계 DECISION1, DECISION2, DECISION4 | architecture(security) | [ADR-20261202 / connector-secrets](../../../adr/ADR-20261202-connector-secrets.md) | 이 설계의 "값 보관", "값 표식", "실행기", 구현 뒤 `code-architecture.md` |
 | 스펙 DECISION17, 이 설계 DECISION9, DECISION10 | architecture | 같은 ADR. [ADR-20261120 / connector-oauth](../../../adr/ADR-20261120-connector-oauth.md) 에 대체된 부분 줄을 단다 | 이 설계의 "PR2 단추 연결" |
 | 이 설계의 "구현하며 정한 것"(카탈로그의 원격 주소와 헤더 틀) | architecture | [ADR-20261204 / connector-generic-connection](../../../../backend/docs/adr/ADR-20261204-connector-generic-connection.md) 에 카탈로그의 책임을 기록한다 | 이 설계의 "PR3 원격 중계", 대시보드 plugin README 의 "카탈로그 응답" |
 | 이 설계 DECISION3, DECISION5 부터 DECISION8, DECISION12 부터 DECISION14 | architecture | 필요 없음. 기존 관례(서버 한 대 메모리, 저장한 로그인의 감싸기, 배포 순서)를 따르는 내부 선택이다 | 이 설계 |
