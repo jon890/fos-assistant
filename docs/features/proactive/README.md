@@ -22,4 +22,3 @@
 | [예약 작업 기능](schedule/README.md) | 구현됨 | 없음 |
 | [예약 작업의 쓰기 허용](scheduled-write-permission/README.md) | 일부 구현 | [스펙](scheduled-write-permission/spec.md), [설계](scheduled-write-permission/design.md) |
 | [월말 지출 리뷰와 절감 목표](spending-review/README.md) | 구현됨 | [스펙](spending-review/spec.md), [설계](spending-review/design.md) |
-| [정해 둔 메시지를 확인 없이 보내기](standing-messages/README.md) | 설계까지 | [스펙](standing-messages/spec.md), [설계](standing-messages/design.md) |
