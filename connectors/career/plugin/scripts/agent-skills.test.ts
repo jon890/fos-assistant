@@ -981,6 +981,16 @@ test("지원 준비 스킬이 적은 package, resume, workspace 하위 명령은
     expect([...seen], command).toContain(command);
 });
 
+test("프로필 스킬의 설명은 비서의 목록에 보이는 앞부분에 LinkedIn 이 나온다", () => {
+  const skill = readFileSync(
+    join(agentRoot, "career-connector", "SKILL.md"),
+    "utf8",
+  );
+  const description = skill.match(/^description: (.+)$/m)?.[1] ?? "";
+  // 비서의 스킬 목록은 description 을 약 50자에서 자른다. 뒤에 적으면 LinkedIn 을 물어도 이 스킬을 읽지 않는다.
+  expect(description.slice(0, 50)).toContain("LinkedIn");
+});
+
 test("본문이 가리키는 references 파일이 모두 있고, 다른 스킬의 문서를 가리키면 skill_view 로 읽으라고 적는다", () => {
   for (const name of agentSkillNames) {
     const skill = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
