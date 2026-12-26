@@ -6,6 +6,7 @@ import static com.bifos.assistant.quality.overview.application.EvalSamples.MODEL
 import static com.bifos.assistant.quality.overview.application.EvalSamples.NOW;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.cost;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.failed;
+import static com.bifos.assistant.quality.overview.application.EvalSamples.interrupted;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.item;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.passed;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.run;
@@ -79,13 +80,14 @@ class EvalQuestionHistoryTest {
 
 
     @Test
-    @DisplayName("단계로 돈 평가는 같은 단계끼리 견주고, 건너뛰었거나 보내지 못했거나 도는 결과는 지나친다")
+    @DisplayName("단계로 돈 평가는 같은 단계끼리 견주고, 건너뛰었거나 보내지 못했거나 도는 중이거나 끊긴 결과는 지나친다")
     void comparesSameTierAndSkipsUnsent() {
         QualityRun run = run(9, 1, passed("q", null));
         ItemResult notRun = new ItemResult("demo", "q", EvalItemStatus.FAILED, "NOT_RUN", List.of(), 0, null, null, null, List.of(), false);
         earlier(run,
             run(8, 2, skipped("q")),
             run(7, 3, notRun),
+            run(3, 3, interrupted("q")),
             run(6, 4, item("q", EvalItemStatus.RUNNING, null, List.of(), null)),
             run(5, 5, "HIGH", null, passed("q", null)),
             run(4, 6, passed("q", null)));

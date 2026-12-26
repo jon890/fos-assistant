@@ -58,6 +58,12 @@ final class EvalSamples {
     }
 
 
+    /** 도는 중에 서버가 다시 떠 실패로 닫힌 문항이다. 걸린 시간이 0 으로 남는다. */
+    static ItemResult interrupted(String question) {
+        return new ItemResult("demo", question, EvalItemStatus.RUNNING, null, List.of(), 0, NOW, null, null, List.of(), false).closedAs("INTERRUPTED");
+    }
+
+
     static ItemResult item(String question, EvalItemStatus status, String reason, List<String> failures, ItemUsage usage) {
         return new ItemResult("demo", question, status, reason, failures, 1000, NOW, null, null, List.of(), false, List.of(), null, "tag", usage);
     }

@@ -5160,7 +5160,7 @@ components:
         rule:
           type: string
           nullable: true
-          description: RULES 일 때 처음 어긴 규칙의 이름. 남지 않았으면 null 이다
+          description: RULES 일 때 처음 어긴 규칙의 이름. 이름 없이 문장만 남았거나 까닭이 없으면 null 이다
         count:
           type: integer
           format: int32
@@ -5332,7 +5332,7 @@ components:
           type: integer
           nullable: true
           format: int64
-          description: 보낸 문항의 평균 시간. 보낸 문항이 없으면 null 이다
+          description: 보내서 시간을 잰 문항의 평균 시간. 그런 문항이 없으면 null 이다
         inputTokens:
           type: integer
           format: int64

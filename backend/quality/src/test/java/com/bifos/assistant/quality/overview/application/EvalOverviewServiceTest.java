@@ -6,6 +6,7 @@ import static com.bifos.assistant.quality.overview.application.EvalSamples.MODEL
 import static com.bifos.assistant.quality.overview.application.EvalSamples.NOW;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.cost;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.failed;
+import static com.bifos.assistant.quality.overview.application.EvalSamples.interrupted;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.item;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.passed;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.run;
@@ -178,6 +179,24 @@ class EvalOverviewServiceTest {
             new EvalCauseRow(EvalCause.UNKNOWN, "ACTION_FAILED", null, 1, 1, null, null, 1));
         assertThat(overview.causes().getFirst().rule()).as("횟수가 많은 것부터다").isEqualTo("MISSING_WORD");
         assertThat(overview.current().causes()).isEqualTo(new EvalCauseCounts(2, 1, 0, 2));
+    }
+
+
+    @Test
+    @DisplayName("규칙 이름 없이 문장으로 남은 실패는 몇 번째 차례인지를 규칙 이름으로 삼지 않고, 비서의 답이 다른 것으로 센다")
+    void sentenceFailureHasNoRule() {
+        EvalOverview overview = overview(run(1, 1, failed("a", "RULES", null, "1번째 차례: 질문 카드가 없다")));
+
+        assertThat(overview.causes()).containsExactly(new EvalCauseRow(EvalCause.ANSWER, "RULES", null, 1, 1, null, null, 1));
+    }
+
+
+    @Test
+    @DisplayName("도는 중에 서버가 다시 떠 끊긴 문항은 걸린 시간을 재지 못했으므로 평균 시간에서 뺀다")
+    void averageSkipsInterrupted() {
+        EvalOverview overview = overview(run(1, 1, null, MODEL_A, passed("a", null), interrupted("b")));
+
+        assertThat(overview.models().getFirst().averageElapsedMs()).isEqualTo(1000L);
     }
 
 

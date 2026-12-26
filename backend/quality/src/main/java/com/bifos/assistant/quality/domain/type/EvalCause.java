@@ -16,11 +16,11 @@ public enum EvalCause {
 
     /**
      * @param reasonCode 문항 결과의 까닭 코드. 없으면 null
-     * @param ruleNamed 어긴 규칙의 이름이 결과에 남았는가
+     * @param failuresLeft 기대와 어긋난 까닭의 글이 결과에 남았는가
      */
-    public static EvalCause of(String reasonCode, boolean ruleNamed) {
+    public static EvalCause of(String reasonCode, boolean failuresLeft) {
         return switch (reasonCode) {
-            case "RULES" -> ruleNamed ? ANSWER : UNKNOWN;
+            case "RULES" -> failuresLeft ? ANSWER : UNKNOWN;
             case "NO_ANSWER" -> ANSWER;
             case "MODEL_MISMATCH", "RUN_FAILED", "JUDGE_FAILED", "BUSY", "ENVIRONMENT", "INTERRUPTED", "NOT_RUN" -> ENVIRONMENT;
             case "TIMED_OUT" -> TIMED_OUT;
