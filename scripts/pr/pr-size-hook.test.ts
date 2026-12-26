@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { LAYER_MIX_LINES, MAX_FILES, MAX_LINES, classify } from "./pr-size.mjs";
+import { GRADES, LAYER_MIX_LINES, classify } from "./pr-size.mjs";
 import {
   WARN_RATIO,
   advice,
@@ -13,6 +13,7 @@ import {
   shouldSkip,
 } from "./pr-size-hook.mjs";
 
+const { production: MAX_LINES, files: MAX_FILES } = GRADES.D;
 const SCRIPT = fileURLToPath(new URL("./pr-size-hook.mjs", import.meta.url));
 const WARN_AT = Math.ceil(MAX_LINES * WARN_RATIO);
 // 테스트 자식이 CI 출력이나 다른 저장소의 PR 을 보지 않게 한다.
@@ -33,7 +34,7 @@ const size = (
   const measured = { production, total: production, files };
   return {
     size: measured,
-    limits: { production: MAX_LINES, total: 3000, files: MAX_FILES },
+    limits: GRADES,
     layers,
     ...classify(measured, layers),
   };

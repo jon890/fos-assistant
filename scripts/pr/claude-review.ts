@@ -21,7 +21,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { renderReport, report } from "./pr-size.mjs";
+import { report } from "./pr-size.mjs";
 import {
   git,
   readDiff,
@@ -36,11 +36,11 @@ import {
   buildReview,
   mergeResults,
   readMark,
+  sizeSection,
   type Mark,
   type Part,
   type Thread,
 } from "./review-report.ts";
-import { exceptionReason, sizeNote } from "./review-size.ts";
 
 export const DEFAULT_MODEL = "claude-sonnet-5-6";
 export const RISK_MODEL = "claude-opus-5-6";
@@ -160,17 +160,11 @@ export function outputsOf(records: Recorded[], key: string) {
 
 type PostedReview = { user: { login: string } | null; body: string | null };
 
-/** 우리 봇이 단 리뷰의 본문. 누구나 리뷰를 달 수 있어 작성자를 먼저 본다. */
-export function ourBodies(reviews: PostedReview[]): string[] {
+/** 우리 봇이 남긴 가장 최근 기록. 누구나 리뷰를 달 수 있어 작성자를 먼저 본다. */
+export function lastMark(reviews: PostedReview[]): Mark | null {
   return reviews
     .filter(({ user }) => user?.login === BOT)
-    .map(({ body }) => body ?? "");
-}
-
-/** 우리 봇이 남긴 가장 최근 기록 */
-export function lastMark(reviews: PostedReview[]): Mark | null {
-  return ourBodies(reviews)
-    .map((body) => readMark(body))
+    .map(({ body }) => readMark(body ?? ""))
     .reduce((last, mark) => mark ?? last, null);
 }
 
@@ -292,14 +286,17 @@ function loadThreads(repo: string, number: string, settled: number[]) {
   );
 }
 
-/** PR 크기. 재지 못해도 리뷰는 계속한다. */
-export function measureSize(base: string, head: string, measure = report) {
+/** PR 크기를 알리는 글. 재지 못해도 리뷰는 게시한다. */
+export function measureSize(
+  base: string,
+  head: string,
+  measure: typeof report = report,
+): string {
   try {
-    const size = measure(base, head, ".");
-    return { large: size.large, text: renderReport(size) };
+    return sizeSection(measure(base, head, "."));
   } catch (error) {
     console.error(error);
-    return null;
+    return "";
   }
 }
 
@@ -327,7 +324,6 @@ function prepare(directory: string): void {
   const scope =
     range.mode === "full" ? "PR 전체" : `${again!.slice(0, 7)} 뒤의 변경`;
 
-  const size = measureSize(pull.base.sha, head);
   const inputs = partInputs(changes, threads);
   for (const part of inputs) {
     const folder = join(directory, String(part.number));
@@ -339,16 +335,6 @@ function prepare(directory: string): void {
     write("files.txt", part.index);
     write("previous.json", JSON.stringify(mine, null, 2) + "\n");
     write("pr.md", `# ${pull.title}\n\n${pull.body ?? ""}\n`);
-    write(
-      "size.md",
-      sizeNote({
-        size,
-        reason: exceptionReason(pull.body ?? ""),
-        first: part.number === 1,
-        full: range.mode === "full",
-        said: ourBodies(reviews),
-      }),
-    );
   }
   const prompt = reviewPrompt().replaceAll(
     "{{RISK_LABELS}}",
@@ -475,6 +461,7 @@ function publish(directory: string): void {
     scope: env.REVIEW_SCOPE ?? "",
     model: used,
     requested: env.REVIEW_REQUESTED ?? "",
+    size: measureSize(pull.base.sha, head),
   });
   const posted = JSON.parse(
     gh(

@@ -1,24 +1,26 @@
 #!/usr/bin/env node
-// PR의 base와 head의 공통 조상부터 추가·삭제 줄을 세고, 크면 나눌 경계 후보를 보인다.
+// PR의 base와 head의 공통 조상부터 추가·삭제 줄을 세어 A 부터 D 까지 등급을 매기고, D 면 나눌 경계 후보를 보인다.
 // PR 은 층(backend 기능, web 연동)으로 나눈다. 이 스크립트는 막지 않고 알리기만 한다.
 // 판정 결과와 상관없이 0 으로 끝난다. git 이나 입력이 잘못됐을 때만 실패한다.
 //
 //   node scripts/pr/pr-size.mjs origin/main HEAD [--json] [--offline]
 //
-// --offline 은 열린 PR 을 조회하지 않아 다른 PR 의 커밋을 담았는지 보지 않는다.
+// --offline 은 열린 PR 을 조회하지 않아 먼저 머지할 PR 을 알리지 않는다.
 import { appendFileSync } from "node:fs";
 import { matchesGlob } from "node:path";
 import { pathToFileURL } from "node:url";
 import { generated } from "./generated-files.ts";
 import { movedFiles } from "./pr-size-moves.ts";
-import { findOverlap, isShallow, openPulls } from "./pr-size-overlap.ts";
+import { firstToMerge, openPulls } from "./pr-size-overlap.ts";
 import { git as runGit } from "./review-range.ts";
 
 // 수치와 제외 규칙은 이 파일에서 관리한다.
-// 셋 가운데 하나라도 넘으면 등급이 "큼" 이다. 운영 코드 줄, 전체 줄(시험과 문서 포함), 파일 수.
-export const MAX_LINES = 1600;
-export const MAX_TOTAL_LINES = 3000;
-export const MAX_FILES = 100;
+// 운영 코드 줄, 전체 줄(시험과 문서 포함), 파일 수. 하나라도 D 를 넘으면 D, B 를 넘으면 C, A 를 넘으면 B, 모두 A 이하면 A 다.
+export const GRADES = {
+  A: { production: 400, files: 20 },
+  B: { production: 800, total: 1600, files: 40 },
+  D: { production: 1600, total: 3000, files: 100 },
+};
 // 서버 쪽(backend, hermes, connectors)과 web 의 운영 코드가 둘 다 이 값을 넘으면 층이 섞인 것으로 본다.
 // 타입이나 라우트 하나 같은 작은 연결은 이 값 아래에 든다.
 export const LAYER_MIX_LINES = 300;
@@ -143,31 +145,39 @@ function sumLayers(changes) {
   return layers;
 }
 
-const LIMITS = [
-  { key: "production", name: "운영 코드", unit: "줄", max: MAX_LINES },
-  { key: "total", name: "전체", unit: "줄", max: MAX_TOTAL_LINES },
-  { key: "files", name: "파일", unit: "개", max: MAX_FILES },
-];
+export const METRICS = {
+  production: ["운영 코드", "줄"],
+  total: ["전체", "줄"],
+  files: ["파일", "개"],
+};
 
-// 등급과 경고를 돌려준다. 어느 경고도 머지를 막지 않는다.
+const exceeded = (size, limits) =>
+  Object.keys(limits).filter((key) => size[key] > limits[key]);
+
+function gradeOf(size) {
+  if (exceeded(size, GRADES.D).length) return "D";
+  if (exceeded(size, GRADES.B).length) return "C";
+  return exceeded(size, GRADES.A).length ? "B" : "A";
+}
+
+// 등급과 경고를 돌려준다. 어느 경고도 머지를 막지 않는다. over 는 넘은 D 기준이다.
 export function classify(size, layers = { server: 0, web: 0 }) {
-  const over = LIMITS.filter(({ key, max }) => size[key] > max);
+  const over = exceeded(size, GRADES.D).map((key) => {
+    const [name, unit] = METRICS[key];
+    return `${name} ${size[key]}${unit}(기준 ${GRADES.D[key]}${unit})`;
+  });
   const warnings = [];
   if (over.length)
     warnings.push({
       code: "over_limit",
-      message: `PR 이 큽니다: ${over.map(({ key, name, unit, max }) => `${name} ${size[key]}${unit}(기준 ${max}${unit})`).join(", ")}. 다음 단계로 가기 전에 나누세요. 나누지 않으면 PR 본문에 "크기 예외: <까닭>" 줄을 적으세요.`,
+      message: `PR 크기가 D 입니다: ${over.join(", ")}. 다음 단계로 가기 전에 나누세요. 나누지 않으면 PR 본문에 "크기 예외: <까닭>" 줄을 적으세요. 예외를 적어도 등급은 D 로 남습니다.`,
     });
   if (Math.min(layers.server, layers.web) > LAYER_MIX_LINES)
     warnings.push({
       code: "layer_mix",
       message: `서버 쪽(backend, hermes, connectors) 운영 코드 ${layers.server}줄과 web 운영 코드 ${layers.web}줄을 함께 바꿨습니다(둘 다 ${LAYER_MIX_LINES}줄 초과). backend 기능 PR 과 web 연동 PR 로 나누거나, 나누지 않으면 PR 본문에 까닭을 적으세요.`,
     });
-  return {
-    grade: over.length ? "큼" : "보통",
-    large: over.length > 0,
-    warnings,
-  };
+  return { grade: gradeOf(size), over, warnings };
 }
 
 const git = (args, cwd = ".") => runGit(cwd, args);
@@ -260,7 +270,9 @@ function splitCandidates(from, head, changes, cwd) {
   }
   const moved = changes.filter((change) => change.moved);
   if (moved.length)
-    candidates.push(candidate("move", "옮기기만 한 파일", moved));
+    candidates.push(
+      candidate("move", `옮기기만 한 파일 ${moved.length}개`, moved),
+    );
   const areas = Map.groupBy(
     changes.filter((change) => isCounted(change) && change.kind !== "ignored"),
     (change) => area(change.files.at(-1)),
@@ -278,41 +290,31 @@ function splitCandidates(from, head, changes, cwd) {
   ];
 }
 
-// CI 는 커밋 두 개만 받아 온다. 겹친 PR 을 빼면 등급이 바뀔 수 있는 큰 PR 만 이력을 더 받는다.
-function lookUpOverlap(base, head, cwd, large, list) {
-  const deepen = process.env.GITHUB_ACTIONS === "true" && isShallow(cwd);
-  if (deepen && !large) return { status: "skipped" };
-  return findOverlap(base, head, { cwd, deepen, list });
-}
-
 /**
+ * 다른 열린 PR 의 커밋을 담고 있어도 크기에서 빼지 않는다. PR 화면에 보이는 변경이 모두 리뷰할 양이다.
  * @param {string} base
  * @param {string} head
  * @param {string} [cwd]
- * @param {typeof openPulls | null} [pulls] 열린 PR 목록을 읽는 함수. null 이면 다른 PR 과 겹치는지 보지 않는다.
+ * @param {typeof openPulls | null} [pulls] 열린 PR 목록을 읽는 함수. null 이면 먼저 머지할 PR 을 찾지 않는다.
  */
 export function report(base, head, cwd, pulls = openPulls) {
-  const ancestor = ancestorOf(base, head, cwd);
-  let from = ancestor;
-  let changes = changesBetween(from, head, cwd);
-  const full = measure(changes);
-  const found = pulls
-    ? lookUpOverlap(base, head, cwd, classify(full).large, pulls)
-    : { status: "skipped" };
-  const { from: without, ...overlap } = found;
-  if (without) {
-    from = without;
-    changes = changesBetween(from, head, cwd);
-  }
+  const from = ancestorOf(base, head, cwd);
+  const changes = changesBetween(from, head, cwd);
   const size = measure(changes);
   const layers = sumLayers(changes);
+  const verdict = classify(size, layers);
   return {
-    schema_version: 3,
-    ...classify(size, layers),
+    schema_version: 4,
+    ...verdict,
     size,
-    limits: Object.fromEntries(LIMITS.map(({ key, max }) => [key, max])),
-    // size 와 아래 값은 겹친 PR 을 뺀 것이고, overlap.full 만 PR 전체다.
-    overlap: { ...overlap, full },
+    limits: GRADES,
+    merge_first: pulls
+      ? firstToMerge(base, head, {
+          cwd,
+          list: pulls,
+          big: verdict.grade === "D",
+        })
+      : [],
     counts: sumChanges(changes),
     layers,
     layer_mix_lines: LAYER_MIX_LINES,
@@ -325,31 +327,33 @@ export function report(base, head, cwd, pulls = openPulls) {
 const describe = ({ production, total, files }) =>
   `운영 코드 ${production}줄, 전체 ${total}줄, 파일 ${files}개`;
 
-function overlapLine({ status, pulls, reason, full }) {
-  if (status === "found")
-    return `다른 열린 PR 의 커밋을 담고 있어 뺀 크기로 판정했다: ${pulls.map((number) => `#${number}`).join(", ")}. 빼기 전에는 ${describe(full)}`;
-  if (status === "unknown")
-    return `다른 열린 PR 과 겹치는지 알 수 없어 전체 크기로 판정했다(${reason})`;
-  if (status === "skipped") return "다른 열린 PR 과 겹치는지는 보지 않았다";
-  return null;
-}
+/** 등급 한 줄. 리뷰 본문도 쓴다. */
+export const gradeLine = ({ grade, size }) =>
+  `PR 크기: ${grade} (${describe(size)})`;
 
-// 사람과 리뷰 모델이 함께 읽는 글이다.
+export const mergeFirstLine = ({ merge_first: pulls }) =>
+  pulls.length
+    ? `먼저 머지할 PR: ${pulls.map((number) => `#${number}`).join(", ")}`
+    : null;
+
+/** 나눌 경계 후보 목록 */
+export const candidateLines = ({ split_candidates: candidates }) =>
+  candidates.map(({ kind, name, files, size }) => {
+    if (kind === "move") return `- ${name}`;
+    return `- ${name} (${kind === "area" ? describe(size) : `운영 코드 ${size.production}줄, 파일 ${files.length}개`})`;
+  });
+
 export function renderReport(verdict) {
-  const { counts, layers, limits } = verdict;
+  const { counts, layers } = verdict;
   return [
-    `PR 크기: ${verdict.grade} (${describe(verdict.size)}. 기준은 ${describe(limits)})`,
+    gradeLine(verdict),
     `운영 코드 ${counts.production}줄(서버 쪽 ${layers.server}줄, web ${layers.web}줄), 시험 ${counts.tests}줄, 문서 ${counts.docs}줄. 세지 않은 것: 생성 파일 ${counts.ignored}줄, 파일째 삭제 ${verdict.deleted_lines}줄, 옮기기만 한 파일 ${verdict.moved_files}개`,
-    overlapLine(verdict.overlap),
+    mergeFirstLine(verdict),
     ...verdict.warnings.map((warning) => `경고: ${warning.message}`),
     ...(verdict.warnings.length
       ? [
           "나눌 경계 후보 (큰 폴더부터, 묶음끼리 겹칠 수 있음):",
-          ...verdict.split_candidates.map(({ kind, name, files, size }) =>
-            kind === "move"
-              ? `- move: ${name} ${verdict.moved_files}개`
-              : `- ${kind}: ${name} (${kind === "area" ? describe(size) : `운영 코드 ${size.production}줄, 파일 ${files.length}개`})`,
-          ),
+          ...candidateLines(verdict),
         ]
       : []),
   ]
@@ -376,7 +380,7 @@ if (
   const detail = renderReport(verdict);
   console.log(args.includes("--json") ? JSON.stringify(verdict) : detail);
   if (process.env.GITHUB_OUTPUT)
-    appendFileSync(process.env.GITHUB_OUTPUT, `large=${verdict.large}\n`);
+    appendFileSync(process.env.GITHUB_OUTPUT, `grade=${verdict.grade}\n`);
   if (process.env.GITHUB_STEP_SUMMARY)
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${detail}\n`);
   // CI 에서는 경고를 주석으로 남긴다. 실패시키지 않는다.
