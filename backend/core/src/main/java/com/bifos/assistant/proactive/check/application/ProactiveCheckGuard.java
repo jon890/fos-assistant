@@ -48,7 +48,7 @@ public class ProactiveCheckGuard {
     }
 
 
-    /** 그 실행의 트리 루트가 아침 브리핑 turn 인가(ADR-20261130 / morning-briefing). 브리핑 지침도 맡긴다. */
+    /** 그 실행의 트리 루트가 아침 브리핑 turn 인가. 브리핑 지침도 맡긴다. */
     public boolean isBriefingTree(AgentExecution execution) {
         return checks.existsByRootExecutionIdAndTrigger(execution.treeRootId(), CheckTrigger.BRIEFING);
     }
@@ -71,15 +71,14 @@ public class ProactiveCheckGuard {
     }
 
 
-    /** 기본 비서의 권한 밖 기억을 읽는 실행은 기억을 외부에 보낼 수 없도록 격리한다. */
+    /** 프로필 처음 나누기의 트리인가. 도구를 받지 않고 바깥에 닿지 못하게 격리한다. */
     public boolean restrictedMemoryTree(AgentExecution execution) {
         return checkOf(execution).map(ProactiveCheckGuard::restrictedMemory).orElse(false);
     }
 
 
     public static boolean restrictedMemory(ProactiveCheck check) {
-        return check.trigger() == CheckTrigger.PROFILE_SEED
-            || (check.trigger() == CheckTrigger.MEMORY_ORGANIZE && !check.organizesAllAreas());
+        return check.trigger() == CheckTrigger.PROFILE_SEED;
     }
 
 
@@ -133,7 +132,7 @@ public class ProactiveCheckGuard {
 
 
     /**
-     * 살펴보기 트리에서 그 에이전트에게 맡겨도 되는가. 권한 밖 기억을 읽는 실행은 격리한다. 아침 브리핑과 비서 제안은 {@link
+     * 살펴보기 트리에서 그 에이전트에게 맡겨도 되는가. 프로필 처음 나누기는 격리한다. 아침 브리핑과 비서 제안은 {@link
      * #briefingDelegateAllowed} 를 따른다. 나머지 트리는 그 에이전트의 profile 에 도구 판정 plugin 이 있을 때만 맡긴다. 맡은
      * 실행의 셸 기록과 되묻기 막기를 지키는 장치가 그 plugin 하나이기 때문이다. 설치 상태를 읽지 못하면 맡기지 않는다.
      */
@@ -163,7 +162,7 @@ public class ProactiveCheckGuard {
     }
 
 
-    /** 그 대화가 그 살펴보기의 점검 대화인가. 쓰기 도구를 허용한 살펴보기의 결과물 쓰기를 그 대화로 묶는다(ADR-082). */
+    /** 그 대화가 그 살펴보기의 점검 대화인가. 쓰기 도구를 허용한 살펴보기의 결과물 쓰기를 그 대화로 묶는다. */
     public boolean isCheckConversation(ProactiveCheck check, UUID conversationPublicId) {
         return conversations
             .findById(check.conversationId())

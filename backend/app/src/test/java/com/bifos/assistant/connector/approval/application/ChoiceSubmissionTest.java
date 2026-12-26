@@ -2857,6 +2857,28 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("결제를 두 번 제출하고 결과를 모르면 하위 작업과 비서가 받는 글에 두 번 제출했다고 적고, 한 번 제출했으면 횟수를 적지 않는다")
+    void tellsHowManyTimesSubmitted() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        var first = expired();
+        assertThat(waits.failureResultReason(subtaskId, null).orElseThrow()).as("한 번 제출했을 때").contains("결제를 제출했고").doesNotContain("번 제출했다");
+        empty(first);
+        clock.advance(Duration.ofMinutes(1));
+        click(order("컵", 0, 18900, true), true);
+        var second = expired();
+
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), second, new PaymentOrderReport(true, List.of(), true, true)))
+            .as("내역을 보고한 하위 작업이 받는 글").startsWith("결제를 2번 제출했다. ").contains("결제가 됐는지 확인하지 못했다");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), second, new PaymentOrderReport(true, List.of(), true, true)))
+            .as("닫힌 뒤 늦게 보고한 쪽이 받는 글").contains("결제를 2번 제출했다. 이 결제는 결과를 확인하지 못한 채 닫혔다");
+        assertThat(failedResult()).as("결과를 전하는 비서가 받는 글").contains("결제를 2번 제출했다. 이미 결제 제출을 시도했다");
+        assertThat(clicks).hasValue(2);
+    }
+
+
+    @Test
     @DisplayName("인증 만료 뒤 결제 내역을 읽지 못하면 다시 누르지 않고 결과 모름으로 둔다")
     void unreadableDoesNotRetry() {
         choose(0);

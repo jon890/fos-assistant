@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@fos/shared/components/ui/button.tsx";
 import { EmptyState } from "@fos/shared/components/ui/empty-state.tsx";
@@ -10,14 +11,8 @@ import {
   LoadFailure,
 } from "@fos/shared/components/ui/page-state.tsx";
 import { describeAdminError } from "@fos/shared/components/error-message.ts";
-import { EvaluationUserPanel } from "./evaluation-user-panel.tsx";
 import { QualityCheckModel } from "./quality-check-model.tsx";
 import { QualityCheckRow } from "./quality-check-row.tsx";
-import { QualityEvals } from "./quality-evals.tsx";
-import { QualityScenarios } from "./quality/quality-scenarios.tsx";
-import { QualityBrowserGuide } from "./quality-browser-guide.tsx";
-import { QualityTaskOutcomes } from "./quality-task-outcomes.tsx";
-import { QualityToolDenials } from "./quality-tool-denials.tsx";
 import {
   fetchEvaluationUser,
   fetchQualityChecks,
@@ -27,6 +22,7 @@ import {
   type QualityCheck,
   type QualityCheckPage,
 } from "../../lib/quality-api.ts";
+import { readJson } from "../../lib/read-json.ts";
 
 /** 도는 확인이 있을 때 목록을 다시 읽는 간격이다. 기능 하나가 보통 1~3분이라 10초면 충분하다. */
 const POLL_MS = 10_000;
@@ -38,15 +34,6 @@ type Loaded = {
 };
 
 type Message = { error: boolean; text: string };
-
-async function readJson<T>(response: Promise<Response>): Promise<T | null> {
-  try {
-    const resolved = await response;
-    return resolved.ok ? ((await resolved.json()) as T) : null;
-  } catch {
-    return null;
-  }
-}
 
 /** 처음 쪽과 평가 사용자 상태를 함께 읽는다. 둘 중 하나라도 읽지 못하면 `null` 이다. */
 async function readFirst(): Promise<Loaded | null> {
@@ -112,7 +99,7 @@ async function startOutcome(request: Promise<Response>): Promise<Message> {
 }
 
 /**
- * 품질 화면의 읽기와 다시 읽기다. 도는 확인이 있으면 끝날 때까지 확인 목록만 다시 읽는다.
+ * 배포 뒤 확인의 읽기와 다시 읽기다. 도는 확인이 있으면 끝날 때까지 확인 목록만 다시 읽는다.
  *
  * <p>다시 읽기가 실패해도 지금 그림을 그대로 두고 다음 차례를 건다. 한 번 실패로 줄이 「확인 중」 에 멈추지 않게 한다.
  */
@@ -174,22 +161,16 @@ function useQualityChecks() {
     return true;
   }
 
-  function setEvaluation(evaluation: EvaluationUserStatus) {
-    setLoaded((current) =>
-      current === null ? current : { ...current, evaluation },
-    );
-  }
-
-  return { loaded, failed, running, loadingMore, reload, more, setEvaluation };
+  return { loaded, failed, running, loadingMore, reload, more };
 }
 
 /**
- * 관리자 「품질」 화면이다. 첫 칸은 배포 뒤 확인 기록(docs/features/admin/agent-quality/spec.md 의 REQ4), 둘째 칸은 평가 기록(REQ9), 셋째 칸은 시나리오 실행 기록(docs/features/admin/scenario-checks/spec.md 의 REQ5, REQ6)이다.
+ * 품질의 「배포 뒤 확인」 탭이다. 지금까지의 확인 기록과 확인 모델을 보인다(docs/features/admin/agent-quality/spec.md 의 REQ4).
  *
- * <p>평가 사용자가 없으면 기록 대신 준비 칸만 보인다.
+ * <p>평가 사용자는 「실행 기록」 탭에서 준비한다. 사용자가 없으면 기록 대신 그 탭으로 가는 길만 보인다.
  */
 export function QualityChecks() {
-  const { loaded, failed, running, loadingMore, reload, more, setEvaluation } =
+  const { loaded, failed, running, loadingMore, reload, more } =
     useQualityChecks();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
@@ -211,8 +192,8 @@ export function QualityChecks() {
 
   return (
     <PageFrame
-      title="품질"
-      description="배포가 끝날 때마다 비서의 기능이 실제로 동작하는지 확인한 기록과, 평가 묶음을 돌린 기록이에요."
+      title="배포 뒤 확인"
+      description="배포가 끝날 때마다 비서의 기능이 실제로 동작하는지 확인한 기록이에요."
       action={
         hasUser ? (
           <Button
@@ -225,76 +206,71 @@ export function QualityChecks() {
         ) : undefined
       }
     >
-      <div className="space-y-6">
-        {failed ? (
-          <LoadFailure message="불러오지 못했어요" onRetry={reload} />
-        ) : loaded === null ? (
-          <ListSkeleton />
-        ) : (
-          <div className="space-y-4">
-            {loaded.evaluation.ready ? null : (
-              <EvaluationUserPanel
-                key={loaded.evaluation.missing.join(",")}
-                status={loaded.evaluation}
-                onPrepared={setEvaluation}
-              />
-            )}
-            {hasUser ? (
-              <section aria-labelledby="deploy-checks" className="space-y-3">
-                <h2 id="deploy-checks" className="text-base font-semibold">
-                  배포 뒤 확인
-                </h2>
-                <QualityCheckModel />
-                {message ? (
-                  <Notice
-                    variant={message.error ? "error" : "info"}
-                    role={message.error ? "alert" : "status"}
-                  >
-                    {message.text}
-                  </Notice>
-                ) : null}
-                {loaded.checks.length === 0 ? (
-                  <EmptyState
-                    title="아직 확인 기록이 없어요"
-                    description="배포가 끝나면 파이프라인이 확인을 시작하고, 여기서도 시작할 수 있어요."
-                  />
-                ) : (
-                  <ul className="space-y-2">
-                    {loaded.checks.map((check) => (
-                      <QualityCheckRow
-                        key={check.publicId}
-                        check={check}
-                        busy={busy || running}
-                        onRetry={(publicId) =>
-                          void start(retryQualityCheck(publicId))
-                        }
-                      />
-                    ))}
-                  </ul>
-                )}
-                {loaded.nextCursor ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    loading={loadingMore}
-                    loadingText="불러오는 중…"
-                    onClick={() => void readMore(loaded.nextCursor!)}
-                  >
-                    더 보기
-                  </Button>
-                ) : null}
-              </section>
-            ) : null}
-            {hasUser ? <QualityEvals /> : null}
-            {hasUser ? (
-              <QualityScenarios ready={loaded.evaluation.ready} />
-            ) : null}
-          </div>
-        )}
-        <QualityTaskOutcomes />
-        <QualityBrowserGuide />
-        <QualityToolDenials />
-      </div>
+      {failed ? (
+        <LoadFailure message="불러오지 못했어요" onRetry={reload} />
+      ) : loaded === null ? (
+        <ListSkeleton />
+      ) : (
+        <div className="space-y-3">
+          {loaded.evaluation.ready ? null : (
+            <Notice variant="warning">
+              {hasUser
+                ? "평가 사용자 준비가 덜 끝났어요. "
+                : "배포 뒤 확인은 평가 전용 사용자로 돌아요. 평가 사용자가 아직 없어요. "}
+              <Link
+                href="/admin/quality/runs"
+                prefetch={false}
+                className="underline underline-offset-4"
+              >
+                실행 기록에서 준비하기
+              </Link>
+            </Notice>
+          )}
+          {hasUser ? (
+            <>
+              <QualityCheckModel />
+              {message ? (
+                <Notice
+                  variant={message.error ? "error" : "info"}
+                  role={message.error ? "alert" : "status"}
+                >
+                  {message.text}
+                </Notice>
+              ) : null}
+              {loaded.checks.length === 0 ? (
+                <EmptyState
+                  title="아직 확인 기록이 없어요"
+                  description="배포가 끝나면 파이프라인이 확인을 시작하고, 여기서도 시작할 수 있어요."
+                />
+              ) : (
+                <ul className="space-y-2">
+                  {loaded.checks.map((check) => (
+                    <QualityCheckRow
+                      key={check.publicId}
+                      check={check}
+                      busy={busy || running}
+                      onRetry={(publicId) =>
+                        void start(retryQualityCheck(publicId))
+                      }
+                    />
+                  ))}
+                </ul>
+              )}
+              {loaded.nextCursor ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  loading={loadingMore}
+                  loadingText="불러오는 중…"
+                  onClick={() => void readMore(loaded.nextCursor!)}
+                >
+                  더 보기
+                </Button>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      )}
     </PageFrame>
   );
 }

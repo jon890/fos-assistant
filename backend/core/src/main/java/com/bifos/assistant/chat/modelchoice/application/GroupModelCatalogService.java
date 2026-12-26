@@ -191,7 +191,7 @@ public class GroupModelCatalogService {
     }
 
 
-    /** profile 마다 밝힌 지원이 다르면 그 칸은 모른다고 둔다. 확인한 것만 보인다(ADR-060). */
+    /** profile 마다 밝힌 지원이 다르면 그 칸은 모른다고 둔다. 확인한 것만 보인다. */
     private static ReasoningCapability agreed(List<ReasoningCapability> capabilities) {
         ReasoningCapability first = capabilities.getFirst();
         boolean sameSupport = capabilities.stream().allMatch(it -> Objects.equals(it.support(), first.support()));

@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -58,19 +59,22 @@ class EvalObservations {
     private final ScenarioMeaningJudge judge;
 
 
-    /** 마지막 답이 문항의 {@code meaning} 과 같은 뜻인가. 판정 모델이 답하지 못했으면 비어 있다. */
-    Optional<ScenarioJudgement> meaning(Long runId, CurrentUser evaluation, Agent primary, EvalQuestion question, EvalObservation observation) {
-        return judge.matches(runId, evaluation, primary, question.expect().get(ExpectKeys.MEANING), observation.answer());
+    /** 마지막 답이 문항의 {@code meaning} 과 같은 뜻인가. 판정 모델이 답하지 못했으면 비어 있다. {@code judgeRuns} 는 판정한 실행의 번호를 받는다. */
+    Optional<ScenarioJudgement> meaning(Long runId, CurrentUser evaluation, Agent primary, EvalQuestion question, EvalObservation observation,
+        Consumer<Long> judgeRuns) {
+        return judge.matches(runId, evaluation, primary, question.expect().get(ExpectKeys.MEANING), observation.answer(), judgeRuns);
     }
 
 
-    /** 답변 품질 문항에서 규칙으로 셀 수 없는 뜻이다. 물을 것이 없으면 모델을 부르지 않는다. 판정 모델이 답하지 못했으면 비어 있다. */
-    Optional<AnswerMeaning> answerMeaning(Long runId, CurrentUser evaluation, Agent primary, EvalQuestion question, EvalObservation observation) {
+    /** 답변 품질 문항에서 규칙으로 셀 수 없는 뜻이다. 물을 것이 없으면 모델을 부르지 않는다. 판정 모델이 답하지 못했으면 비어 있다. {@code judgeRuns} 는 판정한 실행의 번호를 받는다. */
+    Optional<AnswerMeaning> answerMeaning(Long runId, CurrentUser evaluation, Agent primary, EvalQuestion question, EvalObservation observation,
+        Consumer<Long> judgeRuns) {
         List<String> answers = observation.answers();
         boolean asksPhoto = false;
         if (!answers.isEmpty() && AnswerCheck.PHOTO_REQUEST.equals(AnswerQualityJudge.checkOf(question))
             && !AnswerQualityJudge.drewImage(observation.tools())) {
-            Optional<ScenarioJudgement> judged = judge.matches(runId, evaluation, primary, AnswerQualityJudge.PHOTO_MEANING, String.join("\n\n", answers));
+            Optional<ScenarioJudgement> judged = judge.matches(runId, evaluation, primary, AnswerQualityJudge.PHOTO_MEANING, String.join("\n\n", answers),
+                judgeRuns);
             if (judged.isEmpty()) {
                 return Optional.empty();
             }
@@ -79,7 +83,7 @@ class EvalObservations {
         boolean supplement = false;
         if (answers.size() > 1) {
             Optional<ScenarioJudgement> judged = judge.matches(runId, evaluation, primary,
-                AnswerQualityJudge.WHOLE_MEANING + question.turns().getLast().text(), answers.getLast());
+                AnswerQualityJudge.WHOLE_MEANING + question.turns().getLast().text(), answers.getLast(), judgeRuns);
             if (judged.isEmpty()) {
                 return Optional.empty();
             }

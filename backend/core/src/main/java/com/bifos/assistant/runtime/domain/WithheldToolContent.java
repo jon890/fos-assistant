@@ -92,7 +92,7 @@ public final class WithheldToolContent {
     }
 
 
-    /** 할 일 본문 대신 서버가 정한 완료 상태만 남기는 도구다. */
+    /** 할 일 본문 대신 서버가 정한 완료와 시작 상태만 남기는 도구다. */
     public static boolean followUpDone(String toolName) {
         return named(toolName, List.of("follow_up_done"));
     }
@@ -100,7 +100,7 @@ public final class WithheldToolContent {
 
     /** 끝내기 도구의 성공 결과에 있는 상태만 기록하고 평가할 수 있다. */
     public static boolean followUpDoneStatus(String status) {
-        return "done".equals(status) || "confirm".equals(status) || "confirm_exists".equals(status);
+        return "done".equals(status) || "started".equals(status) || "confirm".equals(status) || "confirm_exists".equals(status);
     }
 
 

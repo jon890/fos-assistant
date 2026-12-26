@@ -1,7 +1,7 @@
 name: Gradle 캐시 정리
 
 # main 의 CI 가 저장할 때마다 새 이름으로 쌓이는 Gradle 캐시를 최근 것만 남긴다. 저장소 한도 10GB 를 넘으면 GitHub 이
-# 라이브러리 캐시까지 지워 Maven Central 의 429 를 부른다. 까닭과 크기는 ADR-20261202 의 "Gradle 캐시의 크기" 가 갖는다.
+# 라이브러리 캐시까지 지워 Maven Central 의 429 를 부른다. 까닭과 크기는 ADR-20261202 / ci-job-selection 의 "Gradle 캐시의 크기" 가 갖는다.
 # CI 안에 두면 이 실행을 기다리는 이미지 게시가 늦어지고 검사 job 이 쓰기 권한을 갖게 되어, CI 가 끝난 뒤 따로 돈다.
 on:
   workflow_run:

@@ -155,6 +155,12 @@ class DeployCheckObserver {
     }
 
 
+    /** 그 번호의 실행 줄이다. 대화에 붙지 않아 대화로 찾을 수 없는 실행을 읽는다. */
+    List<AgentExecution> executions(Collection<Long> executionIds) {
+        return executionIds.isEmpty() ? List.of() : executions.findAllById(executionIds);
+    }
+
+
     /** 그 실행들 가운데 Control Plane 이 부른 화면 판단(로그인, 결제, 주문)과 답 중 글 판단 실행의 번호다. 고정한 모델과 상관없이 판단 단계로 돈다. */
     Set<Long> judgeIds(Collection<Long> executionIds) {
         return judges.judgeIds(executionIds);
@@ -223,7 +229,7 @@ class DeployCheckObserver {
      * 없는지는 부르는 쪽이 본다.
      *
      * <p>결과는 두 길로 전해진다. 맡긴 답의 {@code agent_delegate} 가 상한 안에 받아 간 결과는 그 도구 응답으로 전하고 전했다고만 적는다.
-     * 묶음을 만들지 않는다(ADR-20261121 / delegate-wait). 상한을 넘긴 결과는 자동 답이 묶음으로 전한다(ADR-040). 그래서 묶음이 끝나기를
+     * 묶음을 만들지 않는다. 상한을 넘긴 결과는 자동 답이 묶음으로 전한다(ADR-040). 그래서 묶음이 끝나기를
      * 기다리지 않고 전할 결과마다 전했다는 표시를 본다. 묶음을 만들 때 그 표시도 함께 적으므로 자동 답의 길은 묶음이 도는 동안만 더 기다린다.
      *
      * @return 위임 자식이 없으면 참. 바로 판정해 {@code NO_CHILD} 로 끝낸다

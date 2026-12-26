@@ -392,12 +392,12 @@ test("여섯 상태는 흑백의 28px 와 20px, 전문 에이전트 20px 에서 
               });
             clone.setAttribute("data-mood", mood);
             clone.setAttribute("data-motion", "still");
-            clone.setAttribute("class", "agent-jelly");
+            clone.setAttribute("class", "avatar-figure");
             const row = size === 28 ? 1 : size === 20 ? 2 : 3;
             const px = Math.abs(size);
             if (row === 3) {
               const box = document.createElement("span");
-              box.className = "agent-avatar jelly-tint-rose";
+              box.className = "agent-avatar avatar-tint-rose";
               box.style.cssText = `width:${px}px;height:${px}px;grid-row:3;grid-column:${index + 1}`;
               clone.style.cssText = "width:100%;height:100%";
               const badge = document.createElement("span");

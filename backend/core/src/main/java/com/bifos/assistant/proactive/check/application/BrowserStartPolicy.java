@@ -6,7 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 살펴보기에서도 브라우저를 켜고 읽을 수 있다. 권한 밖 기억을 읽는 실행은 격리한다.
+ * 살펴보기에서도 브라우저를 켜고 읽을 수 있다. 프로필 처음 나누기는 격리한다.
  */
 @Component
 @RequiredArgsConstructor

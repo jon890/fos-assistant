@@ -183,9 +183,9 @@ class BrowserPageActsTest {
         assertThat(actsBeforeLog).as("줄을 남길 때는 조작 요청이 아직 가지 않았다").containsExactly(0, 0);
         assertThat(logged).extracting(WorkLogEntry::sourceKey).containsExactly("browser-card:test:0", "browser-card:test:1");
         assertThat(logged).extracting(WorkLogEntry::kind).containsOnly(WorkLogKind.BROWSER);
-        assertThat(logged.getFirst().summary()).isEqualTo("booking.example.com 에서 글자를 넣었다").doesNotContain("홍길동");
+        assertThat(logged.getFirst().summary()).isEqualTo("booking.example.com에서 글자를 넣었다").doesNotContain("홍길동");
         assertThat(logged.getFirst().raw()).contains("홍길동");
-        assertThat(logged.get(1).summary()).isEqualTo("booking.example.com 에서 누르기를 했다");
+        assertThat(logged.get(1).summary()).isEqualTo("booking.example.com에서 누르기를 했다");
         verify(workLogResults).settle(101L, WorkLogResult.DONE);
         verify(workLogResults).settle(102L, WorkLogResult.DONE);
     }

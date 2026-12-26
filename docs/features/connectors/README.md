@@ -2,7 +2,7 @@
 
 <!-- scripts/docs/area-index.ts 가 만든다. 고치지 말고 기능 README 를 고친 뒤 그 스크립트를 돌린다. -->
 
-상태 칸은 기능 README 맨 위 `상태:` 줄을 옮긴 것이다. 값의 뜻은 [ADR-20261201 / feature-areas](../../adr/ADR-20261201-feature-areas.md) 가 갖는다.
+상태 칸은 기능 README 맨 위 `상태:` 줄을 옮긴 것이다. 값의 뜻은 [기능 README 의 양식](../README.md#기능-readme-의-양식) 이 갖는다.
 
 | 기능 | 상태 | 스펙과 설계 |
 | --- | --- | --- |
@@ -23,8 +23,6 @@
 | [투자 가설을 가상으로 실험하고 주문 제안으로 넘기기](invest-hypothesis/README.md) | 일부 구현 | [스펙](invest-hypothesis/spec.md), [설계](invest-hypothesis/design.md) |
 | [투자 자료를 찾아 온톨로지에 제안으로 남기고 새 후보 찾기](invest-study/README.md) | 일부 구현 | [스펙](invest-study/spec.md), [설계](invest-study/design.md) |
 | [결제 화면은 비서가 판단하기](money-screen-judgment/README.md) | 일부 구현 | [스펙](money-screen-judgment/spec.md), [설계](money-screen-judgment/design.md) |
-| [네이버 블로그 플러그인](naver-blog-connector/README.md) | 종료 | [스펙](naver-blog-connector/spec.md), [설계](naver-blog-connector/design.md) |
-| [네이버 쇼핑 플러그인](naver-shopping/README.md) | 종료 | [스펙](naver-shopping/spec.md), [설계](naver-shopping/design.md) |
 | [결제 넘기기: 사람이 결제 확인을 마칠 때까지 놓치지 않고, 만료되면 다시 띄운다](payment-handoff/README.md) | 구현됨 | [스펙](payment-handoff/spec.md), [설계](payment-handoff/design.md) |
 | [플러그인 버전과 바뀐 점](plugin-version/README.md) | 구현됨 | [스펙](plugin-version/spec.md), [설계](plugin-version/design.md) |
 | [연결한 서비스를 기본 비서가 직접 쓰기](primary-connections/README.md) | 구현됨 | [스펙](primary-connections/spec.md), [설계](primary-connections/design.md) |

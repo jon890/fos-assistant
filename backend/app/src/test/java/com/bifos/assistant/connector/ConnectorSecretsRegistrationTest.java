@@ -409,6 +409,7 @@ class ConnectorSecretsRegistrationTest {
         assertThat(found).hasValueSatisfying(values -> {
             assertThat(values.values()).isEqualTo(Map.of("token", TOKEN));
             assertThat(values.oauthTokenUrl()).isNull();
+            assertThat(values.revision()).as("값을 푼 연결의 개정").isEqualTo(stored(user, DEMO).updatedAt());
             assertThat(values.toString()).doesNotContain(TOKEN);
         });
         // 값을 풀기 전에 값 없는 작업 기록이 남는다(ADR-20261203 / work-log)

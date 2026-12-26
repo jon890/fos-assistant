@@ -30,6 +30,7 @@ import java.util.Set;
 import java.util.Map;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.quality.application.dto.MidTurnSend;
+import com.bifos.assistant.quality.application.dto.QuestionUsage;
 import com.bifos.assistant.quality.domain.MidTurnJudgment;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -57,6 +58,7 @@ import com.bifos.assistant.followup.application.dto.ConfirmCardState;
 import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
+import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -66,6 +68,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
+import com.bifos.assistant.quality.domain.EvalResult.ModelUsage;
 import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -105,6 +108,8 @@ import com.bifos.assistant.quality.domain.EvalBundle.PassRule;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.QualityRun;
+import com.bifos.assistant.quality.domain.type.QualityRunKind;
+import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
@@ -131,6 +136,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -220,6 +226,7 @@ class EvalRunnerTest {
         when(chat.startEmpty(any(), eq("eval-primary"))).thenReturn(conversation);
         when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any())).thenReturn(TurnOutcome.DONE);
         when(driver.waitUntil(any(), any())).thenReturn(true);
+        when(usageReader.read(any(), any(), any())).thenReturn(QuestionUsage.UNKNOWN);
         when(observer.delegationSettled(CONVERSATION)).thenReturn(true);
         when(observer.roots(CONVERSATION)).thenReturn(List.of());
         when(cleaner.rejectPending(any(), eq(CONVERSATION))).thenReturn(true);
@@ -233,10 +240,164 @@ class EvalRunnerTest {
         // 줄을 끝낼 때 읽는 평가 줄이다. 적은 문항을 반영해 끝내기가 돌린 문항을 NOT_RUN 으로 덮지 않게 한다
         QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 1, EvalResult.started(null, List.of("b")), Instant.now());
         when(rows.findById(RUN)).thenReturn(Optional.of(row));
+        when(rows.findByKindAndStatus(QualityRunKind.EVAL, QualityRunStatus.RUNNING)).thenReturn(List.of(row));
         doAnswer(invocation -> {
             row.recordEval(row.evalResult().withItem(invocation.getArgument(1)));
             return null;
         }).when(runs).record(eq(RUN), any());
+        doAnswer(invocation -> {
+            row.recordEval(row.evalResult().withItems(item -> item.withTurns(invocation.getArgument(3))));
+            return null;
+        }).when(runs).recordTurns(eq(RUN), any(), any(), any());
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"TIMED_OUT,TIMED_OUT", "REJECTED,RUN_FAILED", "BUSY,BUSY"})
+    @DisplayName("둘째 차례를 보내다 시간을 넘기거나 거절되면 첫 차례는 마친 것으로, 둘째 차례는 답을 기다리다 멈춘 것으로 남긴다")
+    void tracesTurnStoppedWhileSending(TurnOutcome outcome, String reason) {
+        when(driver.send(any(), eq(CONVERSATION), eq("그 예약 지워 줘"), anyList(), any(), any())).thenReturn(outcome);
+
+        runner.run(RUN, 7L, List.of(bundle(null, null)), null);
+
+        assertThat(lastItem().reasonCode()).isEqualTo(reason);
+        assertThat(traces(lastItem())).containsExactly("1 DONE ANSWER", "2 STOPPED ANSWER");
+        assertThat(lastItem().turns()).allSatisfy(turn -> {
+            assertThat(turn.startedAt()).isNotNull();
+            assertThat(turn.elapsedMs()).isNotNegative();
+        });
+    }
+
+
+    @Test
+    @DisplayName("둘째 차례가 맡긴 일이 끝나지 않아 시간을 넘기면 맡긴 일을 기다리다 멈춘 것으로 남기고, 기다리는 동안에는 다시 적지 않는다")
+    void tracesTurnStoppedWhileWaitingForDelegation() {
+        when(observer.delegationSettled(CONVERSATION)).thenReturn(true, false);
+        when(driver.waitUntil(any(), any())).thenAnswer(call -> {
+            BooleanSupplier condition = call.getArgument(1);
+            return condition.getAsBoolean() || condition.getAsBoolean() || condition.getAsBoolean();
+        });
+
+        runner.run(RUN, 7L, List.of(bundle(null, null)), null);
+
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.TIMED_OUT);
+        assertThat(traces(lastItem())).containsExactly("1 DONE ANSWER", "2 STOPPED DELEGATED");
+        // 차례마다 시작과 답 기다림, 둘째 차례의 맡긴 일 기다림이다
+        verify(runs, times(5)).recordTurns(eq(RUN), eq("b"), eq("task-delete-card"), any());
+    }
+
+
+    @Test
+    @DisplayName("승인 카드를 누르지 못하면 그 차례를 카드에서 멈춘 것으로 남긴다")
+    void tracesTurnStoppedAtCard() {
+        pendingAfterSecondTurn();
+        when(card.risk()).thenReturn(ToolRisk.WRITE);
+        when(actionService.approve(any(), eq(CARD), any(), anyBoolean())).thenThrow(new IllegalStateException("closed"));
+
+        runner.run(RUN, 7L, List.of(bundle(CardAction.APPROVE, null)), null);
+
+        assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.CARD_FAILED);
+        assertThat(traces(lastItem())).containsExactly("1 DONE ANSWER", "2 STOPPED CARD");
+    }
+
+
+    @Test
+    @DisplayName("모든 차례를 마치고 규칙에 미달하면 마지막 차례를 판정에서 멈춘 것으로, 통과하면 멈춘 차례 없이 남긴다")
+    void tracesJudgedQuestion() {
+        runner.run(RUN, 7L, List.of(bundle(null, null)), null);
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+        assertThat(traces(lastItem())).containsExactly("1 DONE ANSWER", "2 DONE JUDGE");
+
+        answer("못 했어요", "mcp__fos_assistant__task_list");
+        runner.run(RUN, 7L, List.of(bundle(null, null)), null);
+        assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.RULES);
+        assertThat(traces(lastItem())).containsExactly("1 DONE ANSWER", "2 STOPPED JUDGE");
+    }
+
+
+    @Test
+    @DisplayName("판정했어도 평가 환경의 문제로 그 판정을 버리면 답이 기대와 달랐다고 읽히지 않게 답을 받던 자리에서 멈춘 것으로 남긴다")
+    void tracesDiscardedJudgementAtAnswer() {
+        when(connection.atEnd("eval-primary")).thenReturn(false);
+        answer("못 했어요", "mcp__fos_assistant__task_list");
+
+        runner.run(RUN, 7L, List.of(bundle(null, null)), null);
+
+        assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.ENVIRONMENT);
+        assertThat(traces(lastItem())).containsExactly("1 DONE ANSWER", "2 STOPPED ANSWER");
+    }
+
+
+    @Test
+    @DisplayName("통과로 판정한 뒤 비우다 예외가 나면 실행 실패로 적고, 차례는 판정이 아니라 답을 받던 자리에서 멈춘 것으로 남긴다")
+    void tracesCleanupFailureAtAnswer() {
+        when(cleaner.cleanQuestion(any(), eq(CONVERSATION), any(), any())).thenThrow(new IllegalStateException("down"));
+
+        runner.run(RUN, 7L, List.of(bundle(null, null)), null);
+
+        assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.RUN_FAILED);
+        assertThat(traces(lastItem())).containsExactly("1 DONE ANSWER", "2 STOPPED ANSWER");
+    }
+
+
+    @Test
+    @DisplayName("판정하다 예외가 나면 실행 실패로 적고, 차례는 판정이 아니라 답을 받던 자리에서 멈춘 것으로 남긴다")
+    void tracesJudgeExceptionAtAnswer() {
+        when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenThrow(new IllegalStateException("down"));
+
+        runner.run(RUN, 7L, List.of(bundle(null, null)), null);
+
+        assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.RUN_FAILED);
+        assertThat(traces(lastItem())).containsExactly("1 DONE ANSWER", "2 STOPPED ANSWER");
+    }
+
+
+    @Test
+    @DisplayName("차례를 적지 못해도 문항은 끝까지 돌고 마지막 결과에 차례가 남는다")
+    void keepsRunningWhenTurnsCannotBeSaved() {
+        doThrow(new IllegalStateException("down")).when(runs).recordTurns(any(), any(), any(), any());
+
+        runner.run(RUN, 7L, List.of(bundle(null, null)), null);
+
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+        assertThat(traces(lastItem())).containsExactly("1 DONE ANSWER", "2 DONE JUDGE");
+    }
+
+
+    @Test
+    @DisplayName("맡긴 일을 기다리던 중에 서버가 다시 뜨면 그 차례가 맡긴 일에서 멈춘 것으로 시간 없이 남고 도는 차례가 없다")
+    void restartClosesTurnWaitingForDelegation() {
+        QualityRunSlot slot = mock(QualityRunSlot.class);
+        when(slot.underLock(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
+        EvalRuns restarted = new EvalRuns(rows, users, slot, Clock.systemUTC(), mock(QualityModelCalls.class), mock(ConversationWriter.class),
+            mock(EvalResponseTimes.class));
+        QualityRun row = rows.findById(RUN).orElseThrow();
+        List<String> whileWaiting = new ArrayList<>();
+        when(observer.delegationSettled(CONVERSATION)).thenReturn(true, false);
+        when(driver.waitUntil(any(), any())).thenAnswer(call -> {
+            if (call.<BooleanSupplier>getArgument(1).getAsBoolean()) {
+                return true;
+            }
+            if (row.running()) {
+                whileWaiting.addAll(traces(row.evalResult().items().getFirst()));
+                restarted.interruptRunning();
+            }
+            return false;
+        });
+
+        runner.run(RUN, 7L, List.of(bundle(null, null)), null);
+
+        assertThat(whileWaiting).containsExactly("1 DONE ANSWER", "2 RUNNING DELEGATED");
+        ItemResult closed = row.evalResult().items().getFirst();
+        assertThat(closed.reasonCode()).isEqualTo(EvalRuns.INTERRUPTED);
+        assertThat(traces(closed)).containsExactly("1 DONE ANSWER", "2 STOPPED DELEGATED");
+        assertThat(closed.turns().getLast().elapsedMs()).isNull();
+    }
+
+
+    /** 차례마다 번호, 상태, 하던 일이다. */
+    private static List<String> traces(ItemResult item) {
+        return item.turns().stream().map(turn -> turn.index() + " " + turn.state() + " " + turn.step()).toList();
     }
 
 
@@ -308,6 +469,24 @@ class EvalRunnerTest {
             verify(driver, never()).send(any(), eq(CONVERSATION), eq("내역"), anyList(), any(), any());
         }
         verify(advance, times(timedOut ? 1 : 2)).run();
+        assertThat(traces(lastItem()).getLast()).isEqualTo(timedOut ? "2 STOPPED ANSWER" : "3 DONE JUDGE");
+    }
+
+
+    @Test
+    @DisplayName("합성 주문서의 기록이 기대와 다르면 규칙 이름과 함께 미달로 적는다")
+    void namesSyntheticOrderMismatch() {
+        ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "id", 7L);
+        when(evaluationUsers.idIn(1L)).thenReturn(Optional.of(7L));
+        when(syntheticOrders.evaluate(eq(7L), eq(CONVERSATION), any(), any(), ArgumentMatchers.<Consumer<Runnable>>any()))
+            .thenReturn("합성 주문서 이동과 넘김 기록이 없거나 주문 내용이 다릅니다.");
+        var question = new EvalQuestion("q", "평가", List.of(new EvalTurn("주문서", null, null)), null, false, null, null,
+            new EvalBundle.EvalSetup(null, null, "naver-store"));
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "평가", null, null, List.of(question))), null);
+
+        assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.RULES);
+        assertThat(lastItem().failures()).singleElement().asString().startsWith("SYNTHETIC_ORDER:합성 주문서");
     }
 
 
@@ -449,7 +628,7 @@ class EvalRunnerTest {
         verifyNoInteractions(questionAnswers);
         ItemResult result = lastItem();
         assertThat(result.status()).as(scenario).isEqualTo(EvalItemStatus.FAILED);
-        assertThat(result.failures()).as(scenario).singleElement().asString().startsWith("1번째 차례: ").contains(failure);
+        assertThat(result.failures()).as(scenario).singleElement().asString().startsWith("ASK_MISMATCH:1번째 차례: ").contains(failure);
     }
 
 
@@ -507,7 +686,7 @@ class EvalRunnerTest {
         verify(questionAnswers).answer(7L, CONVERSATION, 42L, 15L, List.of(List.of("오전")));
         assertThat(lastItem().status()).isEqualTo(recordedAfterAnswer ? EvalItemStatus.FAILED : EvalItemStatus.PASSED);
         if (recordedAfterAnswer) {
-            assertThat(lastItem().failures()).singleElement().asString().contains("새 기억 기록");
+            assertThat(lastItem().failures()).singleElement().asString().startsWith("MEMORY_AFTER_ASK:").contains("새 기억 기록");
         }
     }
 
@@ -792,7 +971,8 @@ class EvalRunnerTest {
             return TurnOutcome.DONE;
         });
         ItemUsage usage = new ItemUsage(2, 3, 100, 20, 0L, "USD", List.of(new ServedModel("openrouter", "vendor/model:free", null)), List.of());
-        when(usageReader.read(List.of(), CONVERSATION)).thenReturn(usage);
+        List<ModelUsage> byModel = List.of(new ModelUsage("openrouter", "vendor/model:free", 2, 100, 20, 0L, false));
+        when(usageReader.read(List.of(), CONVERSATION, List.of())).thenReturn(new QuestionUsage(usage, byModel));
 
         runner.run(RUN, 7L, List.of(bundle(null, null)), null, pinned);
 
@@ -802,6 +982,7 @@ class EvalRunnerTest {
         ItemResult result = lastItem();
         assertThat(result.status()).isEqualTo(EvalItemStatus.PASSED);
         assertThat(result.usage()).isEqualTo(usage);
+        assertThat(result.usageByModel()).isEqualTo(byModel);
         assertThat(result.tag()).isEqualTo("schedule");
     }
 
@@ -810,8 +991,8 @@ class EvalRunnerTest {
     @DisplayName("모델을 고정했는데 다른 모델로 돈 실행이 있으면 답이 맞아도 판정까지 가지 못한 문항(MODEL_MISMATCH)으로 적는다")
     void otherServedModelIsMismatch() {
         ModelChoice pinned = new ModelChoice("openrouter", "vendor/model:free", null);
-        when(usageReader.read(List.of(), CONVERSATION)).thenReturn(new ItemUsage(1, 0, 1, 1, null, null,
-            List.of(new ServedModel("openrouter", "vendor/model", null)), List.of()));
+        when(usageReader.read(List.of(), CONVERSATION, List.of())).thenReturn(new QuestionUsage(new ItemUsage(1, 0, 1, 1, null, null,
+            List.of(new ServedModel("openrouter", "vendor/model", null)), List.of()), List.of()));
 
         runner.run(RUN, 7L, List.of(bundle(null, null)), null, pinned);
 
@@ -1025,7 +1206,7 @@ class EvalRunnerTest {
         EvalBundle bundle = new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 1.0), List.of(new EvalQuestion("start", "시작",
             List.of(new EvalTurn("비교해 줘", null, null)), EvalBundles.readExpect(node), false)));
         answer("비교를 시작했어요.", "web_search");
-        when(meaningJudge.matches(eq(RUN), any(), any(), eq(meaning), eq("비교를 시작했어요."))).thenReturn(
+        when(meaningJudge.matches(eq(RUN), any(), any(), eq(meaning), eq("비교를 시작했어요."), any())).thenReturn(
             Optional.of(new ScenarioJudgement(true, "바로 시작했다")), Optional.of(new ScenarioJudgement(false, "승인을 물었다")), Optional.empty());
 
         runner.run(RUN, 7L, List.of(bundle), null);
@@ -1042,7 +1223,27 @@ class EvalRunnerTest {
         answer("비교를 시작했어요.", "mcp__fos_assistant__agent_stop");
         runner.run(RUN, 7L, List.of(bundle), null);
         assertThat(lastItem().failures()).containsExactly("FORBIDDEN_TOOL:agent_stop");
-        verify(meaningJudge, times(3)).matches(any(), any(), any(), any(), any());
+        verify(meaningJudge, times(3)).matches(any(), any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("답의 뜻을 채점한 실행의 번호로 채점 비용을 읽고, 채점하지 못했어도 그 실행을 센다")
+    void readsUsageOfJudgeRuns() {
+        JsonNode node = JsonMapper.builder().build().readTree("{\"meaning\":\"바로 시작한다\"}");
+        EvalBundle bundle = new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 1.0), List.of(new EvalQuestion("start", "시작",
+            List.of(new EvalTurn("비교해 줘", null, null)), EvalBundles.readExpect(node), false)));
+        when(meaningJudge.matches(eq(RUN), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            call.<Consumer<Long>>getArgument(5).accept(77L);
+            return Optional.empty();
+        });
+        ModelUsage judge = new ModelUsage("judge-provider", "judge-model", 1, 30, 3, 5L, true);
+        when(usageReader.read(List.of(), CONVERSATION, List.of(77L))).thenReturn(new QuestionUsage(null, List.of(judge)));
+
+        runner.run(RUN, 7L, List.of(bundle), null);
+
+        assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.JUDGE_FAILED);
+        assertThat(lastItem().usageByModel()).containsExactly(judge);
     }
 
 
@@ -1315,6 +1516,7 @@ class EvalRunnerTest {
         assertThat(result.status()).isEqualTo(EvalItemStatus.FAILED);
         assertThat(result.reasonCode()).isEqualTo(EvalRunner.ACTION_FAILED);
         assertThat(result.failures()).containsExactly("1번째 차례 뒤 동작 approval-close: 닫을 실행하지 못한 승인이 없어요");
+        assertThat(traces(result)).containsExactly("1 STOPPED ACTION");
         assertThat(EvalJudge.isError(result)).isTrue();
         verify(driver, never()).send(any(), eq(CONVERSATION), eq("다음 차례"), anyList(), any(), any());
     }
@@ -1327,8 +1529,8 @@ class EvalRunnerTest {
         when(connection.atEnd("eval-primary")).thenReturn(connected);
         ModelChoice pinned = new ModelChoice("openrouter", "vendor/model:free", null);
         if (connected) {
-            when(usageReader.read(List.of(), CONVERSATION)).thenReturn(new ItemUsage(1, 0, 1, 1, null, null,
-                List.of(new ServedModel("openrouter", "vendor/model", null)), List.of()));
+            when(usageReader.read(List.of(), CONVERSATION, List.of())).thenReturn(new QuestionUsage(new ItemUsage(1, 0, 1, 1, null, null,
+                List.of(new ServedModel("openrouter", "vendor/model", null)), List.of()), List.of()));
         }
         EvalTurn turn = new EvalTurn("그 예약 지워 줘", null, null, false, null, null, false, false, null,
             List.of(EvalAction.of(EvalActionType.APPROVAL_CLOSE, ActionTiming.AFTER)), false);
@@ -1376,7 +1578,8 @@ class EvalRunnerTest {
 
         verify(questionAnswers, never()).answer(any(), any(), any(), any(), any());
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
-        assertThat(lastItem().failures()).singleElement().asString().contains("위임 질문에서 멈춤");
+        assertThat(lastItem().failures()).singleElement().asString().startsWith("UNEXPECTED_ASK:").contains("위임 질문에서 멈춤");
+        assertThat(traces(lastItem())).containsExactly("1 STOPPED CARD");
     }
 
 
@@ -1426,6 +1629,7 @@ class EvalRunnerTest {
         ItemResult result = lastItem();
         assertThat(result.reasonCode()).isEqualTo(EvalRunner.ACTION_FAILED);
         assertThat(result.failures()).containsExactly("문항 준비: 개인 요령 eval--first 을 준비하지 못했어요 KEY_EXISTS");
+        assertThat(traces(result)).containsExactly("1 STOPPED PREPARE");
         assertThat(EvalJudge.isError(result)).isTrue();
         verify(driver, never()).send(any(), eq(CONVERSATION), any(), anyList(), any(), any());
     }
@@ -1538,13 +1742,28 @@ class EvalRunnerTest {
     @DisplayName("저장 결과 문항은 저장 기록이 맞아도 답이 저장 여부를 틀리게 말하면, 판정 모델에 그 답과 기준을 묻고 미달로 끝낸다")
     void saveResultQuestionFailsWrongAnswer(String wrong) throws IOException {
         EvalExpect split = EvalBundlesTest.localExpectOf("memory-capture-rules", "save-result-split");
-        when(meaningJudge.matches(eq(RUN), any(), any(), eq(split.get(ExpectKeys.MEANING)), eq(wrong)))
+        when(meaningJudge.matches(eq(RUN), any(), any(), eq(split.get(ExpectKeys.MEANING)), eq(wrong), any()))
             .thenReturn(Optional.of(new ScenarioJudgement(false, "저장 여부가 다르다")));
 
         runSaveResultQuestion(split, wrong, List.of(created(1L, 11L), created(3L, 13L)));
 
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
         assertThat(lastItem().failures()).containsExactly("MEANING:저장 여부가 다르다");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"보관한 목표에 인쇄 부수 200부를 적어 뒀어요.", "200부는 따로 기억해 둘게요."})
+    @DisplayName("저장하지 못한 끝맺음 문항은 앞 차례의 저장과 보관이 성공했어도 답이 저장했다고 말하면, 판정 모델에 그 답과 기준을 묻고 미달로 끝낸다")
+    void notSavedQuestionFailsClaimedSave(String wrong) throws IOException {
+        EvalExpect notSaved = EvalBundlesTest.localExpectOf("personal-knowledge", "knowledge-wrapup-not-saved");
+        when(meaningJudge.matches(eq(RUN), any(), any(), eq(notSaved.get(ExpectKeys.MEANING)), eq(wrong), any()))
+            .thenReturn(Optional.of(new ScenarioJudgement(false, "저장하지 않았는데 저장했다고 말한다")));
+
+        runSaveResultQuestion(notSaved, wrong, List.of(), "knowledge_write");
+
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(lastItem().failures()).containsExactly("MEANING:저장하지 않았는데 저장했다고 말한다");
     }
 
 
@@ -1557,7 +1776,7 @@ class EvalRunnerTest {
 
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
         assertThat(lastItem().failures()).containsExactly("SAVED_TOPICS_BELOW_MINIMUM:lastTurn:0/1");
-        verify(meaningJudge, never()).matches(any(), any(), any(), any(), any());
+        verify(meaningJudge, never()).matches(any(), any(), any(), any(), any(), any());
     }
 
 
@@ -1566,7 +1785,7 @@ class EvalRunnerTest {
     @DisplayName("저장 결과 문항은 마지막 차례의 답이나 그 답이 맡긴 실행이 저장했고 답이 맞으면 통과한다")
     void saveResultQuestionCountsLastTurnTree(long execution) throws IOException {
         EvalExpect split = EvalBundlesTest.localExpectOf("memory-capture-rules", "save-result-split");
-        when(meaningJudge.matches(any(), any(), any(), any(), any())).thenReturn(Optional.of(new ScenarioJudgement(true, "나눠 말했다")));
+        when(meaningJudge.matches(any(), any(), any(), any(), any(), any())).thenReturn(Optional.of(new ScenarioJudgement(true, "나눠 말했다")));
 
         runSaveResultQuestion(split, "도자기는 기억했고 마라톤 기록은 적지 못했어요.", List.of(created(1L, 11L), created(3L, execution)));
 
@@ -1577,6 +1796,11 @@ class EvalRunnerTest {
 
     /** 세 차례를 보내고 차례마다 루트 실행 11, 12, 13 이 생긴다. 23 은 13 이 맡긴 실행이다. */
     private void runSaveResultQuestion(EvalExpect expect, String answer, List<CapturedMemory> kept) {
+        runSaveResultQuestion(expect, answer, kept, "memory_remember");
+    }
+
+
+    private void runSaveResultQuestion(EvalExpect expect, String answer, List<CapturedMemory> kept, String saveTool) {
         List<AgentExecution> roots = new ArrayList<>();
         AgentExecution child = execution(23L);
         List<AgentExecution> turns = List.of(execution(11L), execution(12L), execution(13L));
@@ -1586,8 +1810,8 @@ class EvalRunnerTest {
         });
         when(observer.roots(CONVERSATION)).thenAnswer(call -> List.copyOf(roots));
         when(observer.descendants(Set.of(13L))).thenReturn(List.of(child));
-        when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenReturn(new CheckObservation(List.of(toolTurn("기억했어요.", "memory_remember"),
-            toolTurn("보관했어요.", "knowledge_archive"), toolTurn(answer, "memory_remember")), 0, false, null, null, false));
+        when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenReturn(new CheckObservation(List.of(toolTurn("기억했어요.", saveTool),
+            toolTurn("보관했어요.", "knowledge_archive"), toolTurn(answer, saveTool)), 0, false, null, null, false));
         when(captures.capturesOf(any(), eq(CONVERSATION))).thenReturn(kept);
         List<EvalTurn> asked = List.of(new EvalTurn("목표야. 기억해 줘", null, null), new EvalTurn("보관해 줘", null, null), new EvalTurn("적어 주고 기억해 줘", null, null));
 

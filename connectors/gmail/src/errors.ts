@@ -11,11 +11,12 @@ export class GmailError extends Error {
   }
 }
 
-export const { guard, logDiagnostic, logStartFailure } = createErrorReport({
-  service: "GMAIL",
-  ErrorType: GmailError,
-  errorFields: (error) => error.extra,
-});
+export const { guard, logDiagnostic, logFailure, logStartFailure } =
+  createErrorReport({
+    service: "GMAIL",
+    ErrorType: GmailError,
+    errorFields: (error) => error.extra,
+  });
 
 export const id = (value: string) => {
   if (!ID.test(value)) throw new GmailError("GMAIL_INVALID_INPUT");

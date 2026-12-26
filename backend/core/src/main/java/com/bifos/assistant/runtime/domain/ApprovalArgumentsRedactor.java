@@ -11,13 +11,13 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 사용자가 승인하기 전에 읽는 도구 인자를 가린다. 공통 규칙에, 커넥터가 식별자로 선언한 칸을 길이 규칙에서 빼는 예외(ADR-089)를 더한다. UUID 는 바꾸지 않는다.
+ * 사용자가 승인하기 전에 읽는 도구 인자를 가린다. 공통 규칙에, 커넥터가 식별자로 선언한 칸을 길이 규칙에서 빼는 예외를 더한다. UUID 는 바꾸지 않는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ApprovalArgumentsRedactor {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
-    /** 식별자로 선언한 칸에서 길이 규칙을 면제받는 값의 모양이다(ADR-089). */
+    /** 식별자로 선언한 칸에서 길이 규칙을 면제받는 값의 모양이다. */
     private static final Pattern IDENTIFIER_VALUE = Pattern.compile("[A-Za-z0-9_-]{1,256}");
 
 

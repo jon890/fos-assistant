@@ -333,7 +333,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             default -> null;
         };
         // 주문서 넘기기는 사람이 단추를 누른다. 나머지 종류는 비서가 제출한 뒤에만 묶음이 할 일로 내려간다
-        return fact == null ? null : (flow.kind() == PaymentKind.ORDER_SHEET ? "" : SUBMITTED) + fact + ENDED_RULE;
+        return fact == null ? null : (flow.kind() == PaymentKind.ORDER_SHEET ? "" : flow.submitCountFact() + SUBMITTED) + fact + ENDED_RULE;
     }
 
 
@@ -456,9 +456,9 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         Instant at = flow.stoppedAt() == null ? flow.choice().current().sentAt() : flow.stoppedAt();
         return Reason.of(at, flow, switch (flow.phase()) {
             case DONE, PAYMENT_CONFIRMED -> confirmedText(flow);
-            case UNKNOWN -> SUBMITTED_UNKNOWN;
+            case UNKNOWN -> flow.submitCountFact() + SUBMITTED_UNKNOWN;
             case TODO_DONE, STOPPED -> endedText(flow);
-            case LOOKUP -> includeLookup ? "결제를 제출했고 결과를 확인하지 못했다. 다시 구매하지 않는다." : null;
+            case LOOKUP -> includeLookup ? flow.submitCountFact() + "결제를 제출했고 결과를 확인하지 못했다. 다시 구매하지 않는다." : null;
             default -> null;
         });
     }
