@@ -68,6 +68,9 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     /** 비서가 결제를 제출한 뒤 닫힌 묶음에 앞세운다. */
     private static final String SUBMITTED = "비서가 이 결제를 제출한 적이 있고 결제가 됐는지는 확인하지 못했다. ";
 
+    /** 브라우저 작업 지식은 처음 제출한 뒤의 내역만 읽으라고 적는다. 비서가 두 글을 함께 받으면 하루 앞선 줄을 뺄 수 있어 어느 쪽을 따를지 적는다. */
+    static final String PERIOD_FIRST = "작업 지식에 적힌 기간과 다르면 이 기간을 따른다. ";
+
     private final ConnectorActionRepository actions;
     private final PaymentFlowCodec codec;
     private final LastChoiceOffers choices;
@@ -527,7 +530,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
     private static String lookupText(PaymentFlow flow, ZoneId zone, String screenOver) {
         if (flow.kind() == PaymentKind.LAST_CHOICE) {
-            return "[주문 확인] " + flow.orderSince().atZone(zone).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS) + "에 보낸 결제를 결제와 주문 두 내역에서 찾는다. " + screenOver + "browser_page_open 으로 그 사이트의 두 내역을 직접 열어 읽고, 열어 보지 않은 내역을 읽지 못했다고 보고하지 않는다. 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다. 새 주문이나 결제는 하지 않는다. "
+            return "[주문 확인] " + flow.orderSince().atZone(zone).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS) + "에 보낸 결제를 결제와 주문 두 내역에서 찾는다. " + screenOver + "browser_page_open 으로 그 사이트의 두 내역을 직접 열어 읽고, 열어 보지 않은 내역을 읽지 못했다고 보고하지 않는다. 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다. " + PERIOD_FIRST + "새 주문이나 결제는 하지 않는다. "
                 + "payment_orders_report에 lookupId=" + flow.lookup().lookupId() + ", ordersReadable, paymentsReadable과 둘 다 읽었는지 readable을 적는다. "
                 + "각 줄에 source, orderKey(주문 구별 표식), product, options(옵션이 없는 상품이면 빈 배열, 보이지 않으면 뺀다), quantity, orderedAt, status(주문 성립 또는 결제 내역의 결제완료가 확인된 줄만 CONFIRMED, 취소·대기·불확실하면 보이는 상태), "
                 + "amountKrw와 amountKind(주문 합계 ORDER_TOTAL, 청구액 CHARGE)를 보이는 대로 적는다. 읽지 못한 내역은 빈 내역으로 보고하지 않는다. 한쪽 내역의 조회가 막혀도 이미 읽은 줄을 빠뜨리지 말고 payment_orders_report를 반드시 부른다. "
@@ -536,7 +539,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         String where = flow.kind() == PaymentKind.AUTH ? "결제 내역과 주문 내역" : "주문 내역";
         String since = flow.orderSince().atZone(zone).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS).toString();
         return "[결제 확인] " + since + (flow.kind() == PaymentKind.AUTH ? "에 보낸" : "에 넘긴") + " 결제의 결과를 확인해야 한다. " + screenOver + "browser_page_open 으로 그 사이트의 " + where + "을 읽는다. "
-            + "읽은 주문 후보를 payment_orders_report 로 lookupId=" + flow.lookup().lookupId() + " 와 함께 보고한다. 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다. "
+            + "읽은 주문 후보를 payment_orders_report 로 lookupId=" + flow.lookup().lookupId() + " 와 함께 보고한다. 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다. " + PERIOD_FIRST
             + "보이는 상품, options(옵션이 없는 상품이면 빈 배열, 보이지 않으면 뺀다), 금액, 수량, 주문 시각(시각이 보이면 orderedAt, 날짜만 보이면 orderedOn)만 적고, 읽지 못한 내역이 있으면 readable 을 false 로 둔다. 결제 단추와 주문 단추는 누르지 않는다.";
     }
 }

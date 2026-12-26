@@ -926,7 +926,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         approvedOnTab();
         plainReturned(HandoffNeed.LOGIN);
         assertThat(pay()).as("확인하기 전").isFalse();
-        assertThat(refusal).contains("+09:00 이고, 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다", "하루 앞선 때부터 지금까지 줄이 없는 것을 본 때만");
+        assertThat(refusal).contains("+09:00 이고, 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다. 작업 지식에 적힌 기간과 다르면 이 기간을 따른다", "하루 앞선 때부터 지금까지 줄이 없는 것을 본 때만");
         judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"일치하는 주문이 없다\"}");
         var earlier = new PaymentHandoffs.Line("컵", 18900L, 1, clock.instant().minus(Duration.ofHours(9)), null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL");
 
@@ -1804,7 +1804,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         choose(0);
         click(order("컵", 0, 18900, true), true);
         expired();
-        assertThat(lookupInput()).contains("넘겼던 결제 화면은 만료됐고", LEAVE_SCREEN).doesNotContain("차례를 돌려줬다");
+        assertThat(lookupInput()).contains("넘겼던 결제 화면은 만료됐고", LEAVE_SCREEN, "그보다 하루 앞선 줄부터 지금까지의 줄", "작업 지식에 적힌 기간과 다르면 이 기간을 따른다").doesNotContain("차례를 돌려줬다");
     }
 
 
