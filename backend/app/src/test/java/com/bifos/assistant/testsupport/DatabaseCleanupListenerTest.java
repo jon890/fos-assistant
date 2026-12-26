@@ -79,8 +79,9 @@ class DatabaseCleanupListenerTest {
     @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
     @DisplayName("앞 검사가 남긴 줄과 요청 밖 작업이 늦게 쓴 줄은 없고, 기동이 넣은 줄은 고치기 전 그대로 있다")
     void seesNoLeftRowsAndSeededRowsAsBefore() {
-        assumeTrue(LEFT.size() == 2, "앞 순서의 검사와 함께 돌아야 한다");
+        assumeTrue(!LEFT.isEmpty(), "앞 순서의 검사와 함께 돌아야 한다");
 
+        assertThat(LEFT).as("앞 검사가 두 줄을 모두 써야 이 검사가 뜻이 있다").hasSize(2);
         assertThat(LEFT).noneMatch(email -> users.findByEmail(email).isPresent());
         assertThat(instructionRows()).isEqualTo(instructions);
     }
@@ -105,8 +106,9 @@ class DatabaseCleanupListenerTest {
     @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
     @DisplayName("트랜잭션 검사가 되돌린 줄과 따로 커밋한 줄이 모두 없다")
     void seesNoRowsOfTransactionalTest() {
-        assumeTrue(LEFT.size() == 2, "앞 순서의 검사와 함께 돌아야 한다");
+        assumeTrue(!LEFT.isEmpty(), "앞 순서의 검사와 함께 돌아야 한다");
 
+        assertThat(LEFT).as("앞 검사가 두 줄을 모두 써야 이 검사가 뜻이 있다").hasSize(2);
         assertThat(LEFT).noneMatch(email -> users.findByEmail(email).isPresent());
     }
 
