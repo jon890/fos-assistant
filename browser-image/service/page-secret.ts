@@ -33,6 +33,12 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
       for (const key of keys) protectedGroups.add(key);
     }
   };
+  // 비밀 칸이 비밀번호 칸뿐인 양식만 참이다. 카드와 인증번호 칸이 든 양식의 단추는 돈이나 본인 확인으로 이어져 열지 않는다
+  const passwordOnly = new Map();
+  const passwordField = (field, name) =>
+    field.type === "password" &&
+    !/cc-|one-time-code/i.test(dom.attr(field, "autocomplete") || "") &&
+    !parts.secretName(name.replace(/비밀번호|password|passcode/gi, ""));
   let hasSecret = false;
   for (const field of document.querySelectorAll("input,select,textarea")) {
     const kind = kindOf(field);
@@ -46,7 +52,16 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     if (!lockReasonOf(field, kind, labelOf(field, kind))) continue;
     const form = field.form || field.closest("[role=form],fieldset");
     protectedGroups.add(field);
-    if (form) protectedGroups.add(form);
+    if (form) {
+      protectedGroups.add(form);
+      passwordOnly.set(
+        form,
+        passwordOnly.get(form) !== false &&
+          passwordField(field, labelOf(field, kind)),
+      );
+      // 양식 안의 키패드는 양식의 단추를 열어도 따로 잠근다
+      protectKeypad(form);
+    }
     // 비밀 칸이나 양식 하나를 감싼 껍데기를 지나 이웃한 묶음까지만 본다.
     let anchor = form || field;
     for (
@@ -120,8 +135,27 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
   // 비밀 칸, 키패드의 단추, 제출 단추와 그 안의 요소, 보낼 곳이 막힌 양식은 여기에 들지 않는다
   const choosable = (el) =>
     toggleOf(el, kindOf(el)) && !submitterOf(el) && !sealed(el);
+  // 비밀번호 칸과 한 양식이라는 까닭만으로 잠긴 단추인가. 제출 단추도 비서가 누를 수 있다(사용자 결정 2026-12-26).
+  // 결제와 주문서, 인증 화면인지는 부르는 쪽(page-press.ts)이 본다
+  const pressable = (el) => {
+    const submitter = submitterOf(el);
+    return (
+      kindOf(el) === "button" &&
+      // 켜고 끄는 칸처럼 꾸민 제출 단추는 고르려다 제출하게 되므로 열지 않는다
+      !toggleOf(el, "button") &&
+      passwordOnly.get(
+        formOf(el) || dom.closest(el, "[role=form],fieldset"),
+      ) === true &&
+      !sealed(el) &&
+      !(
+        submitter &&
+        dom.has(submitter, "formaction") &&
+        protectedAction(submitter.formAction)
+      )
+    );
+  };
 
-  return { hasSecret, protectedTarget, choosable };
+  return { hasSecret, protectedTarget, choosable, pressable };
 };
 
 export const pageAuthentication = ({ parts, traits }) => {

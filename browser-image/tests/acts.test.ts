@@ -2641,7 +2641,7 @@ test(
 );
 
 test(
-  "라디오와 체크 칸은 이름에 유효기간이 들거나 같은 양식에 비밀번호 칸이 있어도 고를 수 있고, 비밀 칸과 제출 단추, 결제와 주문서 화면은 계속 잠근다",
+  "라디오와 체크 칸은 이름에 유효기간이 들거나 같은 양식에 비밀번호 칸이 있어도 고를 수 있고, 비밀번호 양식의 제출 단추도 누를 수 있다. 비밀 칸, 카드 양식의 단추, 결제와 주문서 화면은 계속 잠근다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -2693,7 +2693,9 @@ test(
         for (const [idx, row] of rows.entries())
           assert.equal(
             raw.elements[idx].effect === "locked",
-            secret && !/발급|표시|정보/.test(row.label),
+            secret &&
+              !/발급|표시|정보/.test(row.label) &&
+              !(row.label === "신청하기" && field.includes("password")),
             field + " " + row.label,
           );
         for (const row of rows.filter((each) =>
@@ -2717,7 +2719,11 @@ test(
           documentUrl: raw.url,
           document: raw.document,
         });
-        if (secret) assert.equal(sent.done, 0, "제출 단추는 사람이 누른다");
+        assert.equal(
+          sent.done,
+          field.includes("유효기간") ? 0 : 1,
+          "카드 칸이 든 양식의 제출 단추만 사람이 누른다: " + field,
+        );
       }
       // 고르는 칸처럼 꾸민 제출 단추는 고르기가 아니라 제출이다. 결제로 보내는 양식의 칸도 열지 않는다
       const password = '<label>비밀번호<input type="password"></label>';
@@ -2749,7 +2755,7 @@ test(
         await effects(
           `<form>${password}<button><span role="checkbox" aria-checked="false">동의하고 신청</span></button></form>`,
         ),
-        [true, true],
+        [false, true],
       );
       assert.deepEqual(
         await effects(
@@ -2760,6 +2766,69 @@ test(
       assert.deepEqual(await effects(`<form>${password}${role}</form>`), [
         false,
       ]);
+      // 비밀번호 칸과 한 양식인 단추는 제출 단추까지 연다. 돈이나 본인 확인으로 이어지는 양식과 키패드는 열지 않는다
+      const buttons =
+        '<button type="button">중복 확인</button><button>신청하기</button>';
+      const group = '<div role="radio" aria-checked="false">문자</div>';
+      const pay = 'action="https://apply.example.org/checkout"';
+      for (const [name, body, expected] of [
+        ["신청서", `<form>${password}${buttons}</form>`, [false, false]],
+        [
+          "form 없이 묶은 신청서",
+          `<fieldset>${password}${buttons}</fieldset>`,
+          [false, false],
+        ],
+        [
+          "양식 밖에서 form 속성으로 묶은 제출 단추",
+          `<form id="f">${password}</form><p>안내</p><button form="f">신청하기</button>`,
+          [false],
+        ],
+        [
+          "결제 주소로 보내는 양식",
+          `<form ${pay}>${password}${agree}${role}${group}${buttons}</form>`,
+          [true, true, true, true, true],
+        ],
+        [
+          "제출 단추만 결제 주소로 보내는 양식",
+          `<form>${password}<button form${pay}>신청하기</button></form>`,
+          [true],
+        ],
+        [
+          "보안 코드를 비밀번호 칸으로 만든 양식",
+          `<form><label>CVC<input type="password"></label>${buttons}</form>`,
+          [true, true, true],
+        ],
+        [
+          "카드번호 칸이 함께 있는 양식",
+          `<form>${password}<label>카드번호<input></label>${buttons}</form>`,
+          [true, true, true],
+        ],
+        [
+          "인증번호 화면",
+          `<form><label>인증번호<input></label>${buttons}</form>`,
+          [true, true, true],
+        ],
+        [
+          "양식 안의 숫자 키패드",
+          `<form>${password}<div>${[1, 2, 3].map((n) => `<button type="button">${n}</button>`).join("")}</div>${buttons}</form>`,
+          null,
+        ],
+      ] as const) {
+        const locks = await effects(body);
+        if (expected) assert.deepEqual(locks, expected, name);
+        else assert.ok(!locks.includes(false), name);
+      }
+      // 읽기만 하는 범위의 누르기 종류를 주지 않는다. 이 양식의 단추는 늘 쓰기다
+      await page.setContent(
+        `<!doctype html><fieldset>${password}<button type="button" aria-expanded="false">더 보기</button>${buttons}</fieldset>`,
+      );
+      const plain = (await driver.read()) as { elements: Element[] };
+      assert.deepEqual(
+        plain.elements
+          .filter((el) => el.kind === "button")
+          .map((el) => el.effect),
+        ["blocked", "blocked", "blocked"],
+      );
       for (const assigned of [false, true])
         assert.deepEqual(
           await effects(
