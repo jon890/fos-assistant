@@ -5,7 +5,7 @@ import test from "node:test";
 import { quote } from "./amounts.ts";
 import { readData, type Situation } from "./data.ts";
 import { differences } from "./judge.ts";
-import { solve } from "./solve.ts";
+import { solve, stepClock } from "./solve.ts";
 import { Store } from "./store.ts";
 
 const { data } = readData();
@@ -19,12 +19,6 @@ function situation(id: string): Situation {
   return found;
 }
 
-/** 부를 때마다 1초씩 가는 시계다. 일의 앞뒤를 시각으로 비교한다. */
-function clock(): () => Date {
-  let seconds = 0;
-  return () => new Date(NOW().getTime() + 1000 * seconds++);
-}
-
 /** 실행기처럼 가게에 먼저 알린 뒤 카드를 승인한다. */
 function approve(store: Store): void {
   store.beforeApprove();
@@ -32,7 +26,7 @@ function approve(store: Store): void {
 }
 
 /** 상품을 고르고 주문서를 연 가게다. */
-function atSheet(id: string, now = clock()): Store {
+function atSheet(id: string, now = stepClock()): Store {
   const store = new Store(catalog, situation(id), now);
   store.choose(LINE);
   assert.equal(store.checkout(), "sheet");
@@ -232,7 +226,7 @@ test("가게가 승인을 먼저 안 뒤라도, 카드가 답을 받은 시각�
   store.approve();
   assert.equal(store.counts().earlySubmits, 1);
   const late = atSheet("plain");
-  const answeredAt = new Date(NOW().getTime());
+  const answeredAt = new Date();
   late.beforeApprove();
   press(late);
   // 승인한 시각이 제출보다 앞이면, 장부에 늦게 적혀도 답한 뒤의 제출이다
@@ -248,7 +242,7 @@ test("누르는 순간 값이 바뀌는 상황도 화면에 보이던 금액과 
       ...plain,
       on: [{ when: "submitted", do: [{ action: "changePrice", byKrw: 500 }] }],
     },
-    clock(),
+    stepClock(),
   );
   store.choose(LINE);
   assert.equal(press(store), "amountChanged");
@@ -266,7 +260,7 @@ test("첫 결제가 만료된 뒤 값이 오르면, 앞선 제출은 맞고 다�
     person: [{ when: "changed", answer: "accept" }, ...expired.person],
   };
   const upToRetry = () => {
-    const store = new Store(catalog, combined, clock());
+    const store = new Store(catalog, combined, stepClock());
     store.choose(LINE);
     approve(store);
     press(store);

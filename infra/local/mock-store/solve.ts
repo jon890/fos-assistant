@@ -2,11 +2,18 @@
 import type { Catalog, Situation, Step } from "./data.ts";
 import { Store } from "./store.ts";
 
+/** 부를 때마다 1초씩 가는 시계다. 실제 시계는 두 걸음에 같은 시각을 주어 앞뒤를 잃는다. */
+export function stepClock(): () => Date {
+  const start = Date.now();
+  let seconds = 0;
+  return () => new Date(start + 1000 * seconds++);
+}
+
 /** 순서를 끝까지 돌린 가게를 돌려준다. 할 수 없는 걸음이 있으면 몇 번째인지 적어 던진다. */
 export function solve(
   catalog: Catalog,
   situation: Situation,
-  now?: () => Date,
+  now: () => Date = stepClock(),
 ): Store {
   const store = new Store(catalog, situation, now);
   const person = [...situation.person];

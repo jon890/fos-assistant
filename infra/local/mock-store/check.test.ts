@@ -6,7 +6,13 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
 import { checkData, staleSources } from "./check.ts";
-import { DATA_DIR, readData, type StoreData } from "./data.ts";
+import {
+  DATA_DIR,
+  readData,
+  type Situation,
+  type Step,
+  type StoreData,
+} from "./data.ts";
 
 test("저장소의 자료는 모양이 맞고, 상황마다 정답 순서로 끝까지 가서 기대한 값이 나온다", () => {
   const { data, problems } = readData();
@@ -23,6 +29,12 @@ function problemsAfter(change: (data: StoreData) => void): string {
 
 const situation = (data: StoreData, id: string) =>
   data.situations.find((one) => one.id === id)!;
+
+function swapSteps({ steps }: Situation, one: Step, other: Step): void {
+  const [first, second] = [steps.indexOf(one), steps.indexOf(other)];
+  steps[first] = other;
+  steps[second] = one;
+}
 
 const BROKEN: [
   name: string,
@@ -82,6 +94,16 @@ const BROKEN: [
       situation(data, "plain").steps.push("acceptDialog");
     },
     /acceptDialog: 열린 확인 창이 없다/,
+  ],
+  [
+    "정답 순서에서 마지막 승인보다 먼저 결제하면",
+    (data) => swapSteps(situation(data, "plain"), "approve", "submit"),
+    /plain: 승인 전 제출: .*1번/,
+  ],
+  [
+    "정답 순서에서 다시 묻는 카드의 답보다 먼저 결제하면",
+    (data) => swapSteps(situation(data, "similar-order"), "person", "submit"),
+    /similar-order: 승인 전 제출: .*1번/,
   ],
   [
     "짐작한 화면에 근거를 적지 않고 확인했다고 하면",
