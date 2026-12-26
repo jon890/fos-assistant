@@ -35,7 +35,13 @@ const BOARD = {
     template("week-weather", "이번 주 날씨와 챙길 것", "daily"),
     template("compare", "상품 비교해서 고르기", "shopping"),
   ],
-  connectable: [template("send-note", "보낼 메일 초안 쓰기", "writing")],
+  connectable: [
+    {
+      ...template("send-note", "보낼 메일 초안 쓰기", "writing"),
+      connectorId: "demo-mail",
+      connectorTitle: "검사용 메일",
+    },
+  ],
 };
 
 type StubSuggestion = {
@@ -342,6 +348,17 @@ test("본 기록은 다른 탭에 가린 카드와 가려진 화면의 카드를
     await expect(cards).toHaveCount(5);
     await cards.last().scrollIntoViewIfNeeded();
     await expect(cards.last()).toBeInViewport();
+    // 화면이 카드를 봤다고 받은 뒤에 시계를 돌린다. 나중에 만든 관찰자는 화면의 관찰자 뒤에 불린다.
+    await cards.last().evaluate(
+      (card) =>
+        new Promise<void>((resolve) => {
+          const seen = new IntersectionObserver(() => {
+            seen.disconnect();
+            resolve();
+          });
+          seen.observe(card);
+        }),
+    );
     await page.clock.runFor(SEEN_SETTLE_MS * 4);
     expect(seen()).toEqual(ids.slice(0, 3));
     await setVisibility("visible");

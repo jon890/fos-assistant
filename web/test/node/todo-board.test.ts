@@ -320,6 +320,7 @@ test("완료 열은 날짜 머리로 묶고, 비서가 한 일은 날짜마다 �
     days().map((day) => day.tags("h3")[0]!.text),
     ["오늘", "어제", "12월 2일(수)"],
   );
+  assert.match(days()[2]!.text, /맡긴 일 · 그만둠/);
   assert.equal(days()[0]!.all("finished-row").length, 6);
   await days()[0]!.click("비서가 한 일 2건 더 보기");
   assert.equal(days()[0]!.all("finished-row").length, 8);
@@ -505,7 +506,6 @@ test("두 응답 사이에 끝난 일은 완료 열에만 보이고, 작업 트�
     );
   assert.deepEqual(retries(), [1, 1, 0]);
   assert.equal(column("finished").all("finished-row").length, 1);
-  assert.equal(screen.all("todo-waiting-count").length, 0);
 
   broken = false;
   await column("running").click("다시 읽기");

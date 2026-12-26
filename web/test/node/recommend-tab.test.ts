@@ -45,7 +45,13 @@ const BOARD = {
     template("week-weather", "이번 주 날씨와 챙길 것", "daily"),
     template("compare", "상품 비교해서 고르기", "shopping"),
   ],
-  connectable: [template("send-note", "보낼 메일 초안 쓰기", "writing")],
+  connectable: [
+    {
+      ...template("send-note", "보낼 메일 초안 쓰기", "writing"),
+      connectorId: "demo-mail",
+      connectorTitle: "검사용 메일",
+    },
+  ],
 };
 
 const suggestion = (
