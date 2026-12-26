@@ -46,7 +46,7 @@ flowchart TD
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | 비서가 `agent_delegate_steps` 에 `preview: true` 를 주면 일을 저장하되 줄 상태를 `PLANNED` 로 둔다. 차례 정하기는 `WAITING` 만 고르므로 하위 작업이 돌지 않고, 사용자 실행 한도와 브라우저 차례도 차지하지 않는다. 카드 응답의 일 카드가 `plan` 칸으로 계획을 보인다. 아래 "계획 만들기" |
-| REQ2 | 계획을 보일지는 비서가 도구 설명과 turn 지시를 따라 판단한다(스펙 DECISION28). `preview` 없이 부르면 지금 그대로다. 품질 묶음 `plan-preview` 가 본다 |
+| REQ2 | 계획을 보일지는 비서가 도구 설명과 turn 지시를 따라 판단한다(스펙 DECISION28). `preview` 와 계획 칸이 모두 없으면 바로 맡긴다. 품질 묶음 `plan-preview` 가 본다 |
 | REQ3 | 단계마다 `name` 과 새 칸 `summary`(무엇을 하는지 한 줄)를 받는다. 단계 하나가 줄 하나라 시작한 뒤 큰 작업 카드의 줄과 이름, 순서가 같다. 조건 단계는 줄이 아니라 계획 JSON 의 `questions` 이고 화면이 1번 단계로 그린다. 아래 "계획 저장" |
 | REQ4 | `questions` 는 0~3개, 질문마다 `key`, `label`, `chips`(1~6개)다. 4개 이상이면 도구가 거절한다. 직접 입력은 늘 열린다 |
 | REQ5 | `questions` 가 비면 조건 단계가 없고 "진행하기" 한 번으로 시작 API 를 부른다 |

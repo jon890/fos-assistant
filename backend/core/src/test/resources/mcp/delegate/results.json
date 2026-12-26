@@ -586,7 +586,7 @@
   },
   "plan: 거절 PLAN_CLOSED": {
     "isError": true,
-    "text": "{\"code\":\"PLAN_CLOSED\",\"message\":\"거절한 까닭\",\"next\":\"다음 방법: work_id 없이 다시 부르거나 preview 없이 맡긴다\"}",
+    "text": "{\"code\":\"PLAN_CLOSED\",\"message\":\"거절한 까닭\",\"next\":\"다음 방법: 표시된 까닭과 고칠 방법을 따른다\"}",
     "handed": [
       "claim[origin, []]",
       "save[user, origin, tool:a6cf638a7bc04d2c9d88b1d2dc0b4303d2e090b4f31f3fc5b089ef5e3602191d, PlanDraft[steps=[PlanStep[key=a, name=찾기, summary=찾기만, agentCode=null, task=찾는다, afterKeys=[], purchaseScope=null, purchaseSites=[], modelTier=null]], questions=[], known=[], workId=null, title=null, withUserMessage=false]]"
