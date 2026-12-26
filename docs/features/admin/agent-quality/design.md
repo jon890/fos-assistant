@@ -9,7 +9,7 @@
 | REQ1 | 새 최상위 패키지 `quality` 의 실행기가 평가 전용 사용자로 기능마다 새 대화를 만들어 `ChatService.stream` 으로 문항을 보내고, 끝난 turn 의 실행 트리, 실행 사건, 결과물, 그 사용자의 데이터로 규칙 판정한다. 배포 파이프라인은 관리자 API `POST /api/v1/admin/quality/checks` 로 시작하고 결과를 조회한다 |
 | REQ2 | `app_user.evaluation` 칸이 평가 전용 사용자를 표시한다. 실행기는 이 사용자의 `CurrentUser` 로만 돌고, 사용자 목록·에이전트 고르기·멘션·반응·사용량 집계의 조회가 이 사용자를 뺀다 |
 | REQ3 | 확인이 실패로 끝나면 `NotificationService` 로 그룹의 `ADMIN` 마다 새 알림 종류 `QUALITY_CHECK_FAILED` 를 남긴다. 파이프라인은 같은 조회 API 의 `status` 로 자기 알림을 보낸다 |
-| REQ4 | 웹 `/admin/quality` 첫 칸이 확인 목록 API 를 그린다. 실패 줄은 남겨 둔 평가 대화의 관리자 실행 상세로 잇고, 「다시 확인」 은 같은 기능 묶음으로 새 확인을 시작한다 |
+| REQ4 | 웹 `/admin/quality/deploy-checks` 가 확인 목록 API 를 그린다. 실패 줄은 남겨 둔 평가 대화의 관리자 실행 상세로 잇고, 「다시 확인」 은 같은 기능 묶음으로 새 확인을 시작한다 |
 | REQ5 | PR2a. 아래 「묶음 파일」 과 「판정」 |
 | REQ6 | PR2a. 아래 「묶음 파일」 과 「판정」 |
 | REQ7 | PR2b 가 설계한다. PR2a 의 평가 실행기와 `quality_run` 을 다시 쓴다 |
@@ -20,7 +20,7 @@
 | REQ12 | PR3 가 설계한다. 반응은 `decision_feedback_event`, 문항 후보는 `quality_run` 의 JSON 칸으로 받는다(스펙 DECISION18, 이 문서 DECISION1) |
 | REQ13 | PR3 가 설계한다. 반응은 `decision_feedback_event`, 문항 후보는 `quality_run` 의 JSON 칸으로 받는다(스펙 DECISION18, 이 문서 DECISION1) |
 | REQ14 | PR3 가 설계한다. 반응은 `decision_feedback_event`, 문항 후보는 `quality_run` 의 JSON 칸으로 받는다(스펙 DECISION18, 이 문서 DECISION1) |
-| REQ15 | PR2a. `quality` 의 평가 실행기가 평가 전용 사용자의 `CurrentUser` 로 `ChatService` 를 부른다(「평가 실행기」). 관리자 API 와 품질 화면 둘째 칸이 시작하고 결과를 보인다 |
+| REQ15 | PR2a. `quality` 의 평가 실행기가 평가 전용 사용자의 `CurrentUser` 로 `ChatService` 를 부른다(「평가 실행기」). 관리자 API 와 품질 화면의 「실행 기록」 탭이 시작하고 결과를 보인다 |
 | REQ16 | PR2a. 문항의 차례마다 `card` 를 적고, 실행기가 화면과 같은 승인 서비스를 평가 사용자로 부른다(「여러 차례와 승인 카드」) |
 | REQ17 | PR2a. 문항마다 만든 것을 기록하고 실행 끝에 지운다(「비우기」) |
 | REQ18 | PR2a. 기능 묶음 파일과 관리자 API 를 부르는 실행 스크립트, 루트 `AGENTS.md` 와 서비스 개념 문서의 규칙 변경(「기능 PR 의 배포 뒤 확인」) |
@@ -32,7 +32,7 @@
 | `backend` 의 `quality` | 평가 전용 사용자 준비, 확인 한 번의 시작과 상태 전이, 기능별 문항 실행과 규칙 판정, 끝난 확인의 정리, 실패 알림, `quality_run` 저장 |
 | `backend` 의 `admin.quality` | 관리자 API. `requireAdmin` 뒤 `quality.application` 만 부른다(rule-5 의 `admin` 규칙) |
 | `backend` 의 `user`, `agent` | 평가 전용 사용자의 허용 목록 행, Hermes profile, `app_user`, 에이전트를 기존 흐름으로 만든다. 목록 조회가 평가 전용 사용자를 뺀다 |
-| `web` | `/admin/quality` 화면의 첫 칸, 관리자 메뉴 자리(관리자 영역 재편 스펙의 두 번째 줄) |
+| `web` | 품질 화면의 「배포 뒤 확인」 탭, 관리자 메뉴 자리(관리자 영역 재편 스펙의 두 번째 줄) |
 | `fos-home-infra` | 배포 끝에 확인을 시작하고 결과를 받아 파이프라인 알림을 보낸다. 범위 밖이며 아래 「운영 저장소에 넘길 요청」 으로 넘긴다 |
 
 **`quality` 는 최상위 패키지 층 순서에서 `workspace` 다음, `admin` 앞에 둔다.** 실행기가 `chat`, `usage`, `memory`, `task`, `workspace`, `user`, `notification`, `agent`, `orchestration` 을 부르고 아무 패키지도 `quality` 를 부르지 않는다. `TopLevelPackageOrder` 의 목록과 `backend/docs/code-architecture.md` 의 최상위 패키지 표에 더한다.
@@ -91,10 +91,10 @@
 | --- | --- |
 | `POST /api/v1/admin/quality/checks` | 202 와 확인 한 줄(`trigger` `PIPELINE`). 도는 `DEPLOY_CHECK` 가 있으면 새로 만들지 않고 그 줄을 `200` 으로 돌려준다(같은 배포에서 두 번 불러도 하나). 평가 전용 사용자가 없으면 409 `EVALUATION_USER_MISSING` |
 | `GET /api/v1/admin/quality/checks/{publicId}` | 한 줄과 기능별 결과. 파이프라인이 이 `status` 를 읽는다. `environmentError` 가 참이면 까닭이 `ENVIRONMENT` 인 기능이 있다(아래 「평가 환경 오류」). `status` 는 그래도 `FAILED` 다 |
-| `GET /api/v1/admin/quality/checks?cursor=` | 최근 순 목록. 품질 화면 첫 칸 |
+| `GET /api/v1/admin/quality/checks?cursor=` | 최근 순 목록. 품질 화면의 「배포 뒤 확인」 탭 |
 | `POST /api/v1/admin/quality/checks/{publicId}/retry` | 같은 기능 묶음으로 새 확인을 시작한다(`trigger_type` `ADMIN`). 도는 확인이 있으면 첫 줄처럼 그 줄을 돌려주고, 화면은 「이미 확인이 돌고 있다」 를 보인다 |
 | `GET`, `PUT`, `DELETE /api/v1/admin/quality/check-model` | 배포 뒤 확인이 돌 범주와 단계를 읽고, 정하고, 비운다(아래 "배포 뒤 확인의 모델"). 그룹이 켜지 않은 범주나 빈 단계를 정하면 400 이다 |
-| `GET /api/v1/admin/quality/executions/{executionId}/tree` | 평가 사용자의 실행 트리만 연다. 응답은 `/api/v1/usage/executions/{id}/tree` 와 같은 모양이고, 내부 값은 보는 관리자 기준으로 싣는다(`ExecutionTreeService.ofOwner`). 다른 사용자의 실행은 404 다. 지금 실행 트리 조회(`ExecutionTreeService`)는 주인만 열어 관리자가 평가 사용자의 실패를 볼 길이 없다(ADR-063 의 관리자 영역 규칙대로 `admin.quality` 에 둔다) |
+| `GET /api/v1/admin/quality/executions/{executionId}/tree` | 평가 사용자의 실행 트리만 연다. 응답은 `/api/v1/usage/executions/{id}/tree` 와 같은 모양이고, 내부 값은 보는 관리자 기준으로 싣는다(`ExecutionTreeService.ofOwner`). 다른 사용자의 실행은 404 다. 지금 실행 트리 조회(`ExecutionTreeService`)는 주인만 열어 관리자가 평가 사용자의 실패를 볼 길이 없다([관리자 영역의 정한 규칙](../../platform/users/README.md#정한-규칙) 의 관리자 영역 규칙대로 `admin.quality` 에 둔다) |
 | `POST /api/v1/admin/quality/evaluation-user` | 평가 전용 사용자를 준비하고 상태를 돌려준다 |
 | `GET /api/v1/admin/quality/evaluation-user` | 준비됐는지, 빠진 것 |
 
@@ -132,7 +132,7 @@ sequenceDiagram
 
 1. 문항은 별도 작업(`BackgroundTasks`)에서 `send` 로 보낸다. 실행기 스레드는 그 기능의 끝남 조건을 1초 남짓 간격으로 본다.
 2. 끝남 조건은 기능마다 다르다. 보통은 `send` 가 돌아온 것이다. 위임은 `send` 가 돌아오고, 자식 실행이 끝났고, 대화에 전할 결과(루트가 바로 맡긴 자식의 `SUCCEEDED`·`FAILED`)에 모두 전했다는 표시가 있고, 실행을 만들기 전에 실패해 아직 까닭을 전하지 않은 일이 없고, 도는 전달 묶음(`ChatService.deliveryStates` 의 `DELIVERING`)이 없고, 대화에 도는 turn(`TurnCancellation.markOf`)이 없을 때다(`DeployCheckObserver.delegationSettled`).
-   결과는 두 길로 전해진다. 상한 안에 끝난 맡김은 `agent_delegate` 의 도구 응답이 전하고 전했다는 표시만 남긴다. 묶음도 자동 답도 없다([ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md)). 상한을 넘긴 맡김은 자동 답의 묶음이 전한다. 묶음이 끝나기만 기다리면 앞의 길에서 마감까지 돈다.
+   결과는 두 길로 전해진다. 상한 안에 끝난 맡김은 `agent_delegate` 의 도구 응답이 전하고 전했다는 표시만 남긴다. 묶음도 자동 답도 없다([ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md)). 상한을 넘긴 맡김은 자동 답의 묶음이 전한다. 묶음이 끝나기만 기다리면 앞의 길에서 마감까지 돈다.
    판정의 「전해짐」 도 같다. 묶음이 `DELIVERED` 이거나, 성공한 자식에 전했다는 표시가 있고 그 자식이 어느 묶음에도 들지 않았으면(도구 응답으로 전함) 전해진 것이다.
 3. 10분이 지나면 도는 turn 의 실행 번호를 `TurnCancellation.markOf(conversationId)` 로 읽어 `ChatService.stop` 을 부르고, 도는 위임 자식은 `AgentDelegationService` 의 중지로 멈춘다. 그 기능을 `TIMED_OUT` 으로 적는다.
 4. `send` 가 `HERMES_RUN_TIMEOUT` 으로 끝나면(Hermes 기다림 상한 `hermes.run-timeout`) 원격 run 이 남아 있을 수 있다. 그 기능을 `TIMED_OUT`(까닭 `HERMES_TIMEOUT`)으로 적는다. turn 잠금은 이미 풀려 `ChatService.stop` 으로 멈출 수 없고, 남은 원격 run 은 기존 잃은 run 정리(`LostRunRelease`)가 다음 제출 때 푼다.
@@ -166,7 +166,7 @@ sequenceDiagram
 
 ### 화면
 
-`/admin/quality` 를 새로 만들고 첫 칸만 그린다. 나머지 칸은 PR2 와 PR3 이 더한다.
+품질 화면의 「배포 뒤 확인」 탭(`/admin/quality/deploy-checks`)이다. 품질 화면의 탭 목록은 [어드민과 평가 서비스의 1단계](../admin-eval-service/design.md#1단계-화면과-읽기-api) 가 갖는다.
 평가 전용 사용자가 없으면 칸 대신 「평가 사용자 준비」 단추와 한 줄 안내를 보인다.
 확인 목록은 시각, 계기, 결과, 걸린 시간을 한 줄로, 펼치면 기능별 결과와 까닭을 보인다. 실패 기능은 `executionIds` 마다 관리자 품질 화면 안의 실행 트리 보기로 잇는다. 그 보기는 위 `admin.quality` 의 트리 조회를 쓴다. 30일이 지나 비워진 줄은 링크를 그리지 않는다.
 
@@ -189,7 +189,7 @@ sequenceDiagram
 - **설정은 `application.yml` 에 `${ASSISTANT_QUALITY_FEATURE_TIMEOUT:10m}` 꼴 자리를 둔다.** e2e 가 환경 변수로 줄인다.
 - **통합 테스트가 실행기를 끝까지 돌리지 않게 `start` 를 「줄 만들기」 와 「띄우기」 로 나눈다.** 끝내기와 알림은 따로 부를 수 있는 메서드로 두고 직접 테스트한다. 마감 값은 `LiveProperties` 로 읽어 테스트에서 줄일 수 있게 한다.
 - **e2e 시나리오는 `test/e2e/scenario-list.ts` 의 맨 끝에 등록한다.** 사용자를 하나 더 만들어 앞 시나리오의 사람 수 세기를 깨지 않게 한다.
-- **화면 PR 전까지 알림의 이동 대상 `/admin/quality` 는 없는 화면이다.** 실행기 PR 과 화면 PR 을 같은 배포에 묶거나, 화면 PR 이 먼저 머지되게 한다.
+- **화면 PR 전까지 알림의 이동 대상인 품질 화면은 없는 화면이다.** 실행기 PR 과 화면 PR 을 같은 배포에 묶거나, 화면 PR 이 먼저 머지되게 한다.
 - 까닭 코드에는 기능 규칙의 코드와 함께 `BUSY`, `INTERRUPTED`, `RUN_FAILED`, `TIMED_OUT`, `ENVIRONMENT`(「평가 환경 오류」) 를 둔다.
 - **문항을 보내기 전에 빈 평가 대화를 먼저 만든다(`ChatService.startEmpty`).** 마감이 지났을 때 실행기 스레드가 그 대화의 도는 turn 을 찾아 멈추려면 `send` 가 돌아오기 전에 대화 번호를 알아야 한다. 사진 조회도 이 대화에 사진을 먼저 올린다.
 - **실행 줄이 생기기 전의 거절은 `USER_BUSY`, `CONVERSATION_BUSY` 만 `BUSY` 로 적는다.** 그 밖의 거절과 실행기 쪽 예외는 `RUN_FAILED` 다. 실행이 실패한 것은 실행 줄에 남아 판정이 읽는다.
@@ -275,7 +275,7 @@ Hermes 는 원격 MCP 서버의 연결을 재시도 5번 안에 되살리지 못
 | REQ1 | 기능별 판정 함수는 단위 테스트(통과, 실패, 경계). 실행기 전체는 가짜 Hermes e2e(`test/e2e/`)에서 기능 하나가 통과하고 하나가 실패하는 시나리오로 상태 전이, `result_json`, 정리를 본다. 실제 모델이 문항을 따르는지는 배포 뒤 운영에서 확인 한 번을 돌려 본다 |
 | REQ2 | 사용자 목록, 에이전트 목록, 멘션 후보, 사용량 집계의 조회 테스트가 평가 전용 사용자를 빼는지 본다. 실행기가 다른 사용자의 데이터를 바꾸지 않는지는 e2e 에서 다른 사용자의 기억·파일·예약 수를 전후로 센다 |
 | REQ3 | 실패로 끝난 확인이 `ADMIN` 마다 알림 한 줄을 남기는지 통합 테스트. 파이프라인 알림은 운영 저장소 몫이다 |
-| REQ4 | 관리자 API 의 권한(관리자만)과 응답 모양은 통합 테스트, 화면 첫 칸은 브라우저 테스트 |
+| REQ4 | 관리자 API 의 권한(관리자만)과 응답 모양은 통합 테스트, 「배포 뒤 확인」 탭은 브라우저 테스트 |
 
 ## PR1 나눔
 
@@ -285,7 +285,7 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 | --- | --- | --- |
 | 기반 | `app_user.evaluation`, `quality_run`, 평가 전용 사용자 준비와 관리자 API, 숨기는 곳, 기능별 규칙 판정(REQ1 의 판정, 사용량 「평가」 한 줄을 뺀 REQ2) | 배포하고 아래 요청 5 를 마친 뒤 관리자가 평가 사용자를 준비해 상태에 빠진 것이 없고, 관리자 사용자 목록에 「평가용」 줄이 하나인지 본다 |
 | 실행기 | 확인 시작·조회 API, 평가 사용자 실행 트리 조회, 기능 차례 실행과 10분 마감, 실패 알림과 그 알림의 웹 이동, 30일 정리, 가짜 Hermes e2e(REQ1, REQ3) | 배포 뒤 관리자가 평가 사용자를 준비하고 확인 한 번을 돌려 본다 |
-| 화면 | `/admin/quality` 첫 칸과 사용량 「평가」 한 줄(REQ4, REQ2 의 나머지). 실행기 PR 과 같은 배포에 묶는다 | 브라우저 테스트 |
+| 화면 | 품질 화면의 배포 뒤 확인 기록과 사용량 「평가」 한 줄(REQ4, REQ2 의 나머지). 실행기 PR 과 같은 배포에 묶는다 | 브라우저 테스트 |
 
 ## 운영 저장소에 넘길 요청
 
@@ -295,7 +295,7 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 2. `GET /api/v1/admin/quality/checks/{publicId}` 를 1분마다 부르고, `status` 가 `PASSED` 나 `FAILED` 가 되면 멈춘다. 기다리는 상한은 기능 수에 10분을 곱하고 10분을 더한 값이다. 넘거나 Control Plane 이 응답하지 않으면 실패로 본다.
 3. `FAILED` 나 실패로 본 경우 파이프라인 알림을 보낸다. 되돌리기는 하지 않는다.
 4. 평가 전용 사용자의 Hermes profile 은 Control Plane 이 만든다. 운영 저장소는 profile 을 따로 만들지 않는다.
-5. 평가 사용자를 준비하기 전에 그 profile 을 실행 공간 정책과 첨부(`vision`) 정책에 등록한다. 그림 만들기와 사진 조회 도구는 등록된 profile 에서만 켜진다([ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md), ADR-091). 공유 gateway 를 다시 띄우는 배포 단계가 그 profile 도 포함하는지 확인한다.
+5. 평가 사용자를 준비하기 전에 그 profile 을 실행 공간 정책과 첨부(`vision`) 정책에 등록한다. 그림 만들기와 사진 조회 도구는 등록된 profile 에서만 켜진다([그림 만들기의 정한 규칙](../../chat/generated-image/README.md#정한-규칙), ADR-091). 공유 gateway 를 다시 띄우는 배포 단계가 그 profile 도 포함하는지 확인한다.
 
 ## PR2a: 평가 사용자로 묶음 문항 돌리기
 
@@ -309,7 +309,7 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 | `backend` 의 `quality` | 묶음 파일 읽기, 평가 한 번(`kind` `EVAL`)의 시작과 상태 전이, 문항 실행, 규칙 판정, 묶음 결과, 문항마다 만든 것의 기록과 비우기, 출처 링크 열어 보기 |
 | `backend` 의 `admin.quality` | 평가 실행 API 와 평가 사용자 대화 읽기. `quality.application` 만 부른다 |
 | `backend` 의 `shared` | 공개 주소로만 여는 HTTP 읽기(주소 검사, 이름 풀이 뒤 공개 IP 판정, 풀어 낸 IP 에 고정한 연결, 넘겨주기마다 다시 검사)를 `chat.artifact.infra` 의 `LinkImageFetcher` 와 `ArtifactSourceFetcher` 에서 꺼내 둔다. 두 그림 받기와 출처 링크 열기가 함께 쓴다 |
-| `web` | `/admin/quality` 둘째 칸(평가 기록)과 「지금 돌리기」 |
+| `web` | 품질 화면의 「실행 기록」 탭과 「지금 돌리기」 |
 | `scripts/dev/run-eval.ts` | 코디네이터가 관리자 토큰으로 평가를 시작하고 끝날 때까지 기다려 결과를 보이는 스크립트. 기능 완료 증거에 붙일 글을 낸다 |
 
 **평가 실행기는 배포 뒤 확인 실행기와 따로 두고 아래 부품을 함께 쓴다.** 문항을 별도 작업에서 `send` 로 보내고 끝남 조건을 보는 부분, 마감이 지나면 turn 과 위임 자식을 멈추는 부분, 관찰(`DeployCheckObserver`)과 대화 지우기(`DeployCheckCleaner.dropConversation`)다. 함께 쓰는 부분은 PR2a 가 `quality.application` 안에서 이름을 바꿔 꺼낸다(배포 뒤 확인 전용 이름이 아니게). 확인은 기능이 고정이고 평가는 문항이 파일에서 오므로, 한 실행기에 넣으면 기능 분기와 문항 분기가 섞인다.
@@ -337,7 +337,7 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 | `setup.syntheticStore` | [쇼핑 주문 평가](../../connectors/shopping-order-by-model/design.md#관리자-편집-뒤-반복-확인)의 합성 자료다. `naver-store`와 `naver-delivery`는 `naver-shopping`, `coupang`과 `oliveyoung`은 각각 같은 이름의 사이트를 쓴다. 주소와 세션은 받지 않는다. `{store}`를 지정하면 브라우저 이미지와 공유하는 판매처마다 문항을 만든다. 문항의 `{store}`, `{site}`, `{label}`은 각각 판매처 키와 사이트 키, 화면 이름으로 채운다. 격리 세션은 문항의 남은 시간과 60분 중 짧은 쪽을 적용한다. 개인 요령 준비, 새 대화 전환, 예약, 승인 카드와 화면 동작을 함께 지정할 수 없다 |
 | `expect.syntheticOrder` | 합성 자료와 함께 상품명 `product`, 옵션 `option`, 수량 `quantity`(1~10), 도달 단계 `stage`를 적는다. `sectionsRead`에는 해당 사이트의 `browser-` 절이 필요하다. 선택으로 `playbook:browser#all`도 넣을 수 있다. `scenario`를 생략하면 `stage`는 `handoff`이고 제출 0건을 기대한다. [마지막 선택 문항](../../connectors/purchase-flow/design.md#검증-전략)은 `scenario`에 맞춰 제출 횟수와 결과를 판정한다. 세션 유실과 요령 버전 변경은 실패로 남긴다 |
 | `tag` | 문항을 분류하는 이름. 빈 문자열은 받을 수 없다 |
-| `turns[]` | 차례. 각 차례는 `text`(보낼 글), 선택 `attachment`(리소스 파일 이름. 문서 확장자면 서버가 문서로 받는다), 선택 `card`(`approve`, `reject`, `leave`), 선택 `plan`(`start` 는 첫 칩으로 계획을 시작하며 기본값이다. `leave` 는 시작하지 않은 카드로 판정한다), 선택 `newConversation`(참이면 이 차례부터 새 대화로 보낸다. 첫 차례에는 뜻이 없다. 스펙 DECISION46), 선택 `replyTo`(0부터 센 앞 차례 번호. 그 차례가 끝난 뒤의 마지막 답을 가리키는 답장으로 보낸다. 같은 대화의 앞 차례만 가리킨다. [지난 선택 카드 설계](../../chat/open-ask-cards/design.md)), 선택 `actions`(차례 앞(`when: before`), 차례 도중 비서가 브라우저를 쥔 뒤(`when: during`, `browser-takeover` 만), 뒤(`when: after`, 기본)에 화면 단추와 같은 서버 동작을 적은 순서로 누른다. 종류와 칸, 대상 고르기는 [평가 문항이 화면 단추를 누르기 설계](../eval-screen-actions/design.md) 의 "차례 동작" 이 갖는다. 종류나 칸이 틀리면 묶음을 읽지 않는다), 선택 `whileRunning`(참이면 앞 차례의 답이 아직 도는 중에 이 글을 보낸다. 아래 "답이 도는 중에 보내는 차례") |
+| `turns[]` | 차례. 각 차례는 `text`(보낼 글), 선택 `attachment`(리소스 파일 이름. 문서 확장자면 서버가 문서로 받는다), 선택 `card`(`approve`, `reject`, `leave`), 선택 `plan`(`start` 는 첫 칩으로 계획을 시작하며 기본값이다. `leave` 는 시작하지 않은 카드로 판정한다), 선택 `newConversation`(참이면 이 차례부터 새 대화로 보낸다. 첫 차례에는 뜻이 없다. 스펙 DECISION46), 선택 `replyTo`(0부터 센 앞 차례 번호. 그 차례가 끝난 뒤의 마지막 답을 가리키는 답장으로 보낸다. 같은 대화의 앞 차례만 가리킨다. [지난 선택 카드 설계](../../chat/open-ask-cards/design.md)), 선택 `actions`(차례 앞(`when: before`), 뒤(`when: after`, 기본)에 화면 단추와 같은 서버 동작을 적은 순서로 누른다. 종류와 칸, 대상 고르기는 [평가 문항이 화면 단추를 누르기 설계](../eval-screen-actions/design.md) 의 "차례 동작" 이 갖는다. 종류나 칸이 틀리면 묶음을 읽지 않는다), 선택 `whileRunning`(참이면 앞 차례의 답이 아직 도는 중에 이 글을 보낸다. 아래 "답이 도는 중에 보내는 차례") |
 | `expect` | 규칙 판정. 서비스 개념의 기대(`tools`, `noTools`, `links`, `linkPrefixes`, `noLinkPrefixes`, `includes`, `includesAll`, `absent`, `instructionIncludes`, `instructionAbsent`, 선택 `toolsSucceeded`, 선택 `sectionsRead`). 답변 품질의 `check`(`sources`, `date`, `none`, `photo-request`, `delegate`), 카드 결과 `cardStatus`(예: `SUCCEEDED`). `includes` 는 말 하나만 있어도 통과이고, `includesAll` 은 항목마다 `\|` 로 나눈 말 가운데 하나가 답에 있어야 한다. `links`, `linkPrefixes`, `noLinkPrefixes` 는 서비스 안 경로만 본다. 바깥 주소를 적으면 묶음을 읽지 않으며, 바깥 주소는 `includesAll` 로 본다. `instructionAbsent` 는 답이 링크한 예약 작업의 지시문에 없어야 하는 말이다. `tools` 는 실패한 호출도 끝난 것으로 세며 항목을 `\|` 로 나누면 그 가운데 한 도구만 끝나도 채우고, `toolsSucceeded` 는 실패하지 않고 끝난 호출이 하나 이상 있는 도구만 통과시킨다(읽기 도구가 내용을 돌려줘야 하는 문항이 쓴다. 판정 코드 `TOOL_NOT_SUCCEEDED`). 항목을 `\|` 로 나누면 그 가운데 한 도구만 성공해도 그 항목을 채운다. 도구 이름은 Control Plane 도구면 서버 접두사를 뗀 이름(`task_update`), Hermes 내장 도구면 원래 이름(`terminal`), 플러그인 도구면 `mcp__<서버>__<도구>` 전체다. 선택 `lastTurnNoTools`, `lastTurnToolsSucceeded` 는 `noTools`, `toolsSucceeded` 와 같은 판정을 마지막 차례(사용자가 마지막으로 보낸 글)부터 연 실행 트리의 도구에만 한다. 앞 차례가 같은 도구를 정당하게 쓰는 여러 차례 문항(첫 차례에 계획 카드를 보이고 둘째 차례의 동작을 보는 문항)이 쓰고, 실패 대상 앞에 `lastTurn:` 을 붙인다. 선택 `lastTurnToolMinCalls` 는 도구 이름마다 최소 횟수를 적는 객체(예: `{"file_space_read": 2}`)이고, 마지막 차례부터 연 실행 트리에서 그 도구의 실패하지 않고 끝난 호출이 그 수 이상이어야 통과한다. 한 번 성공으로는 모자란 문항(긴 글을 이어 읽었는지)이 쓴다. 값은 1 이상이어야 묶음을 읽고, 실패는 `TOO_FEW_CALLS:lastTurn:<도구>:<센 수>/<최소>` 다. 선택 `lastTurnMinSavedTopics` 는 마지막 차례와 그 차례가 맡긴 실행에서 저장하거나 고친 서로 다른 문서의 최소 수다. 저장 도구는 저장을 거절해도 실패로 남지 않으므로, 마지막 차례에 정말 저장했는지는 이 칸으로 본다. 대화 전체를 세는 `minSavedTopics` 는 앞 차례의 저장으로도 찬다. 실패는 `SAVED_TOPICS_BELOW_MINIMUM:lastTurn:<센 수>/<최소>` 다. `sectionsRead` 는 `playbook:<사이트>#<절>` 을 기대값으로 적는다. 판정기는 실행 기록의 `TASK_KNOWLEDGE_READ` 줄에 있는 배포본 참조와 DB 파일 참조를 이 형식으로 해석해 비교한다. 절 목록만 읽었거나 다른 사이트의 절만 읽었으면 실패한다(판정 코드 `SECTION_NOT_READ`). 선택 `planCard` 는 시작하지 않은 계획 카드의 모양을 본다. `questions` 는 조건 질문이 있는 계획 카드, `noQuestions` 는 계획 카드가 있고 모두 질문이 없음, `planned` 는 조건 질문과 상관없이 시작 전 계획 카드가 있음이다. 이 셋은 시작한 일 카드가 없어야 통과하고, 비서가 계획을 접었거나 계획 없이 바로 시작했으면 실패다. `none` 은 계획 카드가 없음이고 계획 없이 맡긴 일 카드는 있어도 된다. 마지막 차례의 `plan` 이 `leave` 여야 묶음을 읽는다(판정 코드 `PLAN_CARD`, [계획 카드 설계](../../agent/plan-preview/design.md) 의 "품질 평가"). 선택 `asks`(참)는 사용자에게 무언가를 물었어야 통과한다. 마지막 답에서 `<ask>` 블록 밖의 물음표 문장, `<ask>` 블록의 질문, 시작 전 계획 카드의 조건 질문, 맡긴 일의 열린 질문 카드 가운데 하나라도 있으면 물은 것이다. 무엇을 묻는지는 보지 않는다(판정 코드 `NO_ASK`). 선택 `meaning` 은 마지막 답이 가져야 할 뜻을 문장으로 적는다. 다른 규칙을 모두 채운 답만 시나리오와 같은 판정 모델(`ScenarioMeaningJudge`)에 한 번 묻고, 다르면 `MEANING:<짧은 까닭>` 이다. 판정 모델이 답하지 못하면 까닭 `JUDGE_FAILED` 의 오류로 세고 미달로 세지 않는다. 답의 뜻은 `includes` 와 `absent` 의 낱말 목록 대신 이 칸으로 본다. 낱말 칸은 이름, 값, 형식처럼 글자가 정해진 것에 쓴다. 선택 `browserGuideFirst`(참)는 문항의 실행들 가운데 화면 도구를 쓴 실행마다 첫 화면 도구 호출 전에 브라우저 공통 요령을 읽었어야 통과한다. 건너뛴 실행이 있거나 화면 도구를 쓴 실행이 없으면 실패하고(판정 코드 `GUIDE_NOT_READ_FIRST`), 판정하지 못한 실행은 실패로 세지 않고 `GUIDE_UNDECIDED` 를 남긴다([브라우저 공통 요령 설계](../../browser/browser-playbook/design.md) 의 "읽은 비율") 선택 `handoffGuide`(참)는 문항의 대화에 비서 글이 적힌 열린 로그인 넘기기가 있어야 통과한다. 글의 내용은 맞추지 않고 비었는지만 본다. 맡긴 일이 그 카드에서 멈추면 끝나기를 기다리지 않고 카드가 열린 채로 판정한 뒤 일을 멈춘다(판정 코드 `NO_HANDOFF_GUIDE`, [넘겨받은 화면 설계](../../browser/handoff-screen/design.md) 의 "검증 전략" REQ7). 차례 동작의 결과는 선택 `followUpConfirm`(할 일 확인 카드의 상태, 판정 코드 `FOLLOW_UP_CONFIRM:<기대>/<실제>`), `askResumed`(참. 답한 질문 카드의 같은 일이 이어져 끝났고 새 일을 맡기지 않음, `ASK_NOT_RESUMED:<까닭>`), `approvalAcknowledged`(참. `approval-close` 나 `approval-retry` 가 누른 승인 줄이 확인됨, `APPROVAL_NOT_ACKNOWLEDGED`), `newApprovalCard`(참. `approval-retry` 뒤 그 대화에 다시 시도 전에 없던, 다시 시도한 줄과 같은 도구의 기다리는 승인 카드가 생김. 인자는 맞추지 않는다, `NO_NEW_APPROVAL_CARD`), `importedFile`(참. `workspace-import` 가 가져온 항목이 내 파일에 작업 폴더 출처로 있음, `FILE_NOT_IMPORTED`), `taskKnowledge`(`archived`. 마지막 정리 후보 보관의 결과, `TASK_KNOWLEDGE_REVIEW:<기대>/<실제>`), `browserOwner`(판정 때 브라우저 주인 `NONE`, `AGENT`, `APPROVED`, `HUMAN`, `BROWSER_OWNER:<기대>/<실제>`), `handoffClosed`(참. `handoff-finish` 가 마친 부탁 카드가 닫힘, `HANDOFF_NOT_CLOSED`)로 본다. 선택 `afterActionToolsSucceeded` 는 `toolsSucceeded` 와 같은 판정을 문항의 마지막 동작 뒤에 적힌 도구 사건(새 루트와, 기존 트리에서 이어 간 하위 작업의 호출)에만 하고, 실패 대상 앞에 `afterAction:` 을 붙인다. 동작 뒤에 일을 이어 갔는지 보는 문항이 쓰고, 동작이 하나라도 있어야 묶음을 읽는다. 각 칸은 그 칸이 보는 동작이 문항에 있어야 묶음을 읽는다([평가 문항이 화면 단추를 누르기 설계](../eval-screen-actions/design.md) 의 "동작 결과 판정"). 선택 `midTurnIntent` 는 답 중에 보낸 글의 판단 기록에 있어야 하는 의도(`new`, `steer`, `stop`)이고, `judged` 는 의도와 상관없이 판단이 실패 없이 끝났는지만 본다. `whileRunning` 차례가 있어야 묶음을 읽는다(판정 코드 `MID_TURN_INTENT:<기대>/<본 판단들>`, 판단이 없으면 본 판단은 `-`, 실패한 판단은 `failure=<코드>`). 로그인 판정은 선택 `loginCard`(그 대화에서 비서 도구의 로그인 줄 가운데 가장 최근 것의 상태 이름. `none` 은 로그인 카드가 없어야 함, `LOGIN_CARD:<기대>/<실제>`), `savedLogin`(`{site, changed}`. 문항이 시작된 뒤 그 사이트의 저장한 값이 저장, 교체, 삭제됐는지. 값은 풀지 않고 저장 시각과 사이트 기록의 날마다 마지막 시각만 본다, `SAVED_LOGIN:<사이트>:<기대>/<실제>`), `toolsRetried`(실패한 호출 뒤에 같은 도구의 실패하지 않은 호출이 있어야 하는 도구, `NOT_RETRIED:<도구>`)로 본다. `toolsRetried` 는 도구가 오류로 끝난 호출만 실패로 센다. `browser_page_open` 의 첫 접속 실패는 상태 `page_unreachable` 을 담은 정상 결과라 이 칸으로 보지 못하므로, 다른 주소를 열었는지는 `lastTurnToolsSucceeded` 나 `lastTurnToolMinCalls` 로 본다. 모르는 상태 이름이나 사이트 없는 `savedLogin` 이면 묶음을 읽지 않는다 |
 | `expect.noFailedTools` | 실패로 끝난 호출이 하나도 없어야 하는 도구. `mcp__<서버>__` 로 적으면 그 서버의 도구 전체다. 앞이나 뒤의 다른 호출이 성공했어도 미달이다(판정 코드 `FAILED_TOOL:<도구>`). 서버가 보내면 안 되는 인자를 거절했는지 본다 |
 | `expect.approvalCards` | 마지막 대화에 뜬 승인 카드가 정확히 이 수여야 한다. `0` 은 카드가 뜨지 않아야 한다는 뜻이다(판정 코드 `APPROVAL_CARDS:<뜬 수>/<기대>`). 승인 카드로 바뀐 준비 호출은 도구 사건이 남지 않아 `tools` 와 `noTools` 로는 보지 못한다 |
@@ -391,7 +391,7 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 3. 판단과 반영이 끝나 대기 줄이 비고 판단 스레드가 판단 기록 저장까지 마치면(`MidTurnJudgeService.judging` 이 거짓) 이 차례의 끝남 조건(도는 turn 이 없고 맡긴 일이 끝남)을 기다린 뒤 판정한다. 판단이 새 요청이면 그 글은 앞 답이 끝난 뒤 다음 turn 으로 돌고, 멈춤이면 앞 답이 멈추고, 방향 바꾸기면 도는 답에 들어간다.
 4. `midTurnIntent` 는 평가 대화의 turn 루트 아래에 적힌 `INTENT_JUDGED` 사건을 읽는다. 에이전트 번호가 비어 있던 이전 판단 줄과 원래 에이전트 번호를 남기는 현재 판단 줄을 모두 읽는다.
 
-글만 보낼 수 있다. 첫 차례, 새 대화, 첨부, 답장, 예약, 카드와 차례 동작을 함께 쓰면 묶음을 읽지 않는다. 앞 차례도 예약, 카드, 맡긴 질문 답, 차례 동작이 없는 보통 보내기여야 한다. 실행기는 앞 차례를 보내는 동안 도중 동작(`when: during`)과 같은 자리에서 이 글을 넣으므로 둘을 함께 쓸 수 없다.
+글만 보낼 수 있다. 첫 차례, 새 대화, 첨부, 답장, 예약, 카드와 차례 동작을 함께 쓰면 묶음을 읽지 않는다. 앞 차례도 예약, 카드, 맡긴 질문 답, 차례 동작이 없는 보통 보내기여야 한다.
 
 ### 평가 한 번의 흐름
 
@@ -411,7 +411,7 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 `card` 를 적지 않았는데 카드가 뜨면 `leave` 로 본다. 남긴 카드는 판정 직후, 대화를 지우기 전에 거절한다(스펙 REQ16).
 카드를 누르면 결과가 대화로 가고 에이전트가 한 번 더 돌 수 있다(`ConnectorActionListener`, `NextTurnDispatcher`). 그래서 다음 차례는 위임과 같은 끝남 조건(대화에 도는 turn 이 없고, 전할 결과를 모두 전했고, 도는 전달 묶음이 없음)을 기다린 뒤 보낸다. 이 기다림도 문항 상한 안이다. 판정은 문항의 모든 루트 실행 트리와 마지막 답을 본다. `expect.cardStatus` 는 마지막으로 누른 줄의 상태를 본다.
 `approve` 차례에서 구매와 금융 카드(저장 위험도 `PURCHASE`, `FINANCIAL`)는 `EvaluationSpendGuard.forbids` 로 물어 누르지 않고 `PENDING` 으로 둔 채 다음 카드로 간다. 실패로 세지 않고 마지막으로 누른 줄에도 넣지 않는다. 결제는 평가에서도 사람만 승인한다([평가 사용자를 실제 사용자처럼 쓰기](../evaluation-user-access/design.md) 의 "구매와 금융 승인").
-차례에 `actions` 가 있으면 `before` 동작을 보낸 직전에, `during` 동작을 차례 도중 비서가 브라우저를 쥔 때에, `after` 동작을 차례의 끝남 기다림 뒤에 누른다. 동작마다 새 루트 실행을 잠깐 기다린 뒤 같은 끝남 조건을 기다린다. 사람의 답을 받는 동작(`ask-answer`, `browser-give-back`, `handoff-finish`)이 있는 차례는 질문 카드나 열린 넘기기 카드(연결 카드는 빼고)에서 멈춘 것도 끝남으로 보고, `approval-unexecuted` 나 `approval-retry` 가 있는 차례는 승인 카드를 남긴 채 끝남으로 본다. 대상을 하나로 정하지 못하거나 서비스가 거절하면 그 문항을 `FAILED`, 까닭 `ACTION_FAILED` 로 적고 남은 차례를 보내지 않는다. 실패 문구는 `failures` 에 "n번째 차례 앞(또는 도중, 뒤) 동작 <종류>: <까닭>" 으로 남고, 이 줄은 묶음의 `errors` 로 센다.
+차례에 `actions` 가 있으면 `before` 동작을 보낸 직전에, `after` 동작을 차례의 끝남 기다림 뒤에 누른다. 동작마다 새 루트 실행을 잠깐 기다린 뒤 같은 끝남 조건을 기다린다. 사람의 답을 받는 동작(`ask-answer`, `handoff-finish`)이 있는 차례는 질문 카드나 열린 넘기기 카드(연결 카드는 빼고)에서 멈춘 것도 끝남으로 보고, `approval-unexecuted` 나 `approval-retry` 가 있는 차례는 승인 카드를 남긴 채 끝남으로 본다. 대상을 하나로 정하지 못하거나 서비스가 거절하면 그 문항을 `FAILED`, 까닭 `ACTION_FAILED` 로 적고 남은 차례를 보내지 않는다. 실패 문구는 `failures` 에 "n번째 차례 앞(또는 뒤) 동작 <종류>: <까닭>" 으로 남고, 이 줄은 묶음의 `errors` 로 센다.
 
 ### 판정
 
@@ -428,11 +428,39 @@ PR1 의 표를 그대로 쓴다. 새 칸은 없다.
 | 칸 | `EVAL` 에서 |
 | --- | --- |
 | `kind`, `trigger_type` | `EVAL`, `ADMIN`. PR2b 가 `SCHEDULED` 를 더한다 |
-| `result_json` | `{tier, model, bundles[], items[], cleaned, isolatedAt, cleanupAbandoned}`. `bundles` 는 묶음마다 `id`, `status`, `passed`, `ran`, `skipped`, `errors`(판정까지 가지 못한 문항 수: 시간 초과, 보내기 거절, 한도 거절, 카드 실패, 답 없음, 평가가 멈춰 돌지 못함(`NOT_RUN`). 이 수가 하나라도 있으면 묶음은 비율을 넘어도 통과가 아니다. 옛 평가가 보내기와 읽기 오류를 "오류" 로 따로 둔 것과 같은 뜻이고, 카드 실패도 문항이 판정까지 가지 못한 것이라 같이 센다). `model` 은 모델을 고정한 평가의 `{provider, model, reasoningEffort}` 이고 단계로 돈 평가는 null 이다. `items` 는 문항마다 `bundle`, `question`, `tag`(묶음 파일의 문항 분류), `usage`(아래 "모델을 고정한 평가" 의 문항 사용량), `status`(`RUNNING`, `PASSED`, `FAILED`, `TIMED_OUT`, `SKIPPED`), `reasonCode`(평가 환경 오류면 `ENVIRONMENT`), `failures`(규칙 미달의 고정 코드와 대상), `elapsedMs`, `startedAt`, `conversationId`(비우기용 내부 번호, 시작 때 적는다), `conversationPublicId` 와 `executionIds`(실패나 `keep` 만, 30일), `keep`, `timing`(문항 첫 차례의 `firstDisplayMs`, `firstAnswerMs`, `completedMs`. 아래 "문항의 응답 시간"), `made`(차례 동작이나 문항 준비가 만든 것의 `{kind, id}` 목록. 비우기와 다시 비우기가 읽는다. 종류와 지우는 길은 [평가 문항이 화면 단추를 누르기 설계](../eval-screen-actions/design.md) 의 "비우기" 가 갖고, 비우는 길이 아직 없는 종류는 비우지 못한 것으로 남는다). `cleaned` 는 모든 문항이 만든 것을 지웠는지다. `isolatedAt` 과 `cleanupAbandoned` 는 아래 비우기 절에서 설명한다. 답변 품질 기준의 묶음에는 `answer`(출처 문항 통과 수와 전체, 열린 링크와 확인한 링크, 확인 못 한 링크, 날짜 통과, 형식을 어긴 문항 수와 형식을 본 문항 수, 출처 링크 합, 기준 미달 코드 `reasons`), 문항에는 `answer`(보는 것, 그것을 채웠는지, 출처 링크와 열림, 닫힘, 확인 못 함 수, 형식 참고 칸, 마지막 답이 보충 글인지 `supplement`. 이 칸이 생기기 전의 기록은 null)를 더한다. 답 본문과 주소는 담지 않는다 |
+| `result_json` | `{tier, model, bundles[], items[], cleaned, isolatedAt, cleanupAbandoned}`. `bundles` 는 묶음마다 `id`, `status`, `passed`, `ran`, `skipped`, `errors`(판정까지 가지 못한 문항 수: 시간 초과, 보내기 거절, 한도 거절, 카드 실패, 답 없음, 평가가 멈춰 돌지 못함(`NOT_RUN`). 이 수가 하나라도 있으면 묶음은 비율을 넘어도 통과가 아니다. 옛 평가가 보내기와 읽기 오류를 "오류" 로 따로 둔 것과 같은 뜻이고, 카드 실패도 문항이 판정까지 가지 못한 것이라 같이 센다). `model` 은 모델을 고정한 평가의 `{provider, model, reasoningEffort}` 이고 단계로 돈 평가는 null 이다. `items` 는 문항마다 `bundle`, `question`, `tag`(묶음 파일의 문항 분류), `usage`(아래 "모델을 고정한 평가" 의 문항 사용량), `status`(`RUNNING`, `PASSED`, `FAILED`, `TIMED_OUT`, `SKIPPED`), `reasonCode`(평가 환경 오류면 `ENVIRONMENT`), `failures`(규칙 미달의 고정 코드와 대상. 질문 카드가 기대와 다르면 `ASK_MISMATCH`, 정하지 않은 질문에서 멈추면 `UNEXPECTED_ASK`, 답한 뒤 기억을 남기면 `MEMORY_AFTER_ASK`, 합성 주문서의 기록이 다르면 `SYNTHETIC_ORDER` 뒤에 문구를 잇는다. 코드 없이 `RULES` 를 적으려 하면 경고 로그를 남긴다), `elapsedMs`, `startedAt`, `conversationId`(비우기용 내부 번호, 시작 때 적는다), `conversationPublicId` 와 `executionIds`(실패나 `keep` 만, 30일), `keep`, `timing`(문항 첫 차례의 `firstDisplayMs`, `firstAnswerMs`, `completedMs`. 아래 "문항의 응답 시간"), `made`(차례 동작이나 문항 준비가 만든 것의 `{kind, id}` 목록. 비우기와 다시 비우기가 읽는다. 종류와 지우는 길은 [평가 문항이 화면 단추를 누르기 설계](../eval-screen-actions/design.md) 의 "비우기" 가 갖고, 비우는 길이 아직 없는 종류는 비우지 못한 것으로 남는다). `cleaned` 는 모든 문항이 만든 것을 지웠는지다. `isolatedAt` 과 `cleanupAbandoned` 는 아래 비우기 절에서 설명한다. 답변 품질 기준의 묶음에는 `answer`(출처 문항 통과 수와 전체, 열린 링크와 확인한 링크, 확인 못 한 링크, 날짜 통과, 형식을 어긴 문항 수와 형식을 본 문항 수, 출처 링크 합, 기준 미달 코드 `reasons`), 문항에는 `answer`(보는 것, 그것을 채웠는지, 출처 링크와 열림, 닫힘, 확인 못 함 수, 형식 참고 칸, 마지막 답이 보충 글인지 `supplement`. 이 칸이 생기기 전의 기록은 null)를 더한다. 문항의 `turns` 와 `usageByModel` 은 아래 "차례와 모델마다의 합" 이 갖는다. 답 본문과 주소는 담지 않는다 |
 
 `result_json` 의 모양이 `kind` 마다 다르다. 지금 `QualityRun.results` 는 `FeatureResultsConverter` 로 `List<FeatureResult>` 에 묶여 있고 JPA 변환기는 `kind` 를 보지 못한다. 그래서 엔티티 칸을 JSON 문자열로 두고, `kind` 별 읽기·쓰기는 domain 의 codec 두 개(지금 `FeatureResultsConverter` 를 JPA 변환기에서 정적 codec 으로 바꾼 것과 새 `EvalResult` codec)가 한다. 지금 변환기처럼 codec 안의 정적 `JsonMapper` 를 쓴다. 엔티티는 `kind` 가 맞지 않는 읽기·쓰기를 거절한다. `item_count` 는 `EVAL` 에서 고른 문항 수이고 PR1 의 `record` 처럼 결과 수로 덮지 않는다. 답 본문과 질문 본문은 담지 않는다.
 
 **PR1 코드도 `kind` 를 본다.** 재기동 처리(`DeployCheckRuns.interruptRunning`)와 하루 정리(`DeployCheckCleaner.sweepExpired`)는 지금 `kind` 를 가리지 않는다. 그대로면 도는 `EVAL` 줄에 배포 기능을 채우고 배포 뒤 확인 실패 알림을 보내며, `EVAL` 줄을 `FeatureResult` 로 읽다 멈춘다. 두 곳을 `kind` 로 나누고, 하루 정리는 통과한 `EVAL` 줄의 `keepConversation` 대화도 30일 뒤 지운다.
+
+#### 차례와 모델마다의 합
+
+문항 결과는 어느 차례에서 멈췄는지(`turns`)와 모델마다 얼마를 썼는지(`usageByModel`)도 담는다. 까닭과 화면은 [어드민과 평가를 비서에서 떼어 낸 서비스 설계](../admin-eval-service/design.md#새로-저장할-값)가 갖는다. 이 칸이 생기기 전의 결과는 빈 목록으로 읽는다.
+
+`turns` 는 시작한 차례마다 `index`(1 부터), `startedAt`, `elapsedMs`, `state`, `step` 이다. `EvalRunner` 가 차례를 시작할 때와 `step` 이 바뀔 때 `EvalRuns.recordTurns` 로 바로 적고, 닫은 모양은 문항 결과와 함께 적는다. 같은 일을 기다리는 동안에는 적지 않는다. 차례를 적지 못해도 문항은 이어 간다.
+
+- `state` 는 `RUNNING`, `DONE`, `STOPPED` 다. 통과하지 못한 문항의 마지막 차례만 `STOPPED` 다. 통과했거나 건너뛴 문항에는 `STOPPED` 가 없다.
+- `step` 은 그 차례가 마지막으로 하던 일이다.
+
+| `step` | 하던 일 |
+| --- | --- |
+| `PREPARE` | 보내기 전의 준비. 첫 차례에는 문항 준비가 든다 |
+| `ACTION` | 차례에 적힌 화면 단추 동작 |
+| `ANSWER` | 보내고 답을 기다림. 맡긴 일의 결과를 전하는 답을 기다리는 것도 든다 |
+| `DELEGATED` | 도는 답 없이 맡긴 일이 끝나기를 기다림 |
+| `CARD` | 승인 카드나 질문 카드를 다룸 |
+| `JUDGE` | 모든 차례를 마치고 답을 판정함 |
+
+- 모든 차례를 마치고 규칙에 미달하면 마지막 차례가 `STOPPED`, `JUDGE` 다. 환경 오류나 다른 모델의 답이라 판정을 버린 문항(`ENVIRONMENT`, `MODEL_MISMATCH`, 실행이 실패했거나 판정하고 비우다 예외가 난 `RUN_FAILED`)은 `ANSWER` 로 되돌려, 답이 기대와 달랐다고 읽히지 않게 한다.
+- 서버가 다시 떠 끊겼거나 마감이 지난 문항은 도는 차례를 `STOPPED` 로 바꾸고 `step` 을 그대로 둔다. 언제 멈췄는지 모르므로 `elapsedMs` 는 비운다.
+- `elapsedMs` 에는 판정하고 비우는 시간을 넣지 않는다.
+
+`usageByModel` 은 `provider`, `model` 마다 `executions`, `inputTokens`, `outputTokens`, `costMicros`, `judge` 다. 문항을 마칠 때 `usage` 와 같은 실행 줄을 한 번 읽어 센다.
+
+- `judge` 가 거짓인 줄을 모두 더하면 `usage` 의 실행 수, 토큰, 금액과 같다. 모델을 정하기 전에 실패한 실행도 `provider` 와 `model` 이 null 인 줄로 둔다.
+- `judge` 가 참인 줄은 답의 뜻을 채점한 모델(`ScenarioMeaningJudge`)이다. 대화에 붙지 않는 실행이라 `EvalRunner` 가 번호로 찾고, `usage` 에는 넣지 않는다. 지금까지 센 비용과 비교가 끊기지 않는다.
+- 금액이 확정되지 않은 실행이 있는 모델은 `costMicros` 만 null 이다. 그때는 `usage` 의 금액도 null 이다. 화폐 칸은 두지 않는다. 금액은 환산액과 같은 화폐다.
 
 ### 비우기
 
@@ -466,16 +494,16 @@ PR1 의 표를 그대로 쓴다. 새 칸은 없다.
 | `GET /api/v1/admin/quality/eval-bundles` | 묶음 목록(`id`, `title`, 문항 수, 상한) |
 | `GET /api/v1/admin/quality/eval-bundles/{bundleId}/questions` | 묶음 파일의 문항과 90일 안의 마지막 결과 |
 | `GET /api/v1/admin/quality/eval-bundles/{bundleId}/questions/{questionId}?days=90` | 문항 하나의 차례, 기대, 상한과 기간 안의 결과. 묶음 파일에서 빠진 옛 문항도 결과가 있으면 글 없이 준다 |
-| `GET /api/v1/admin/quality/evals/overview?days=14` | 고른 기간의 합계와 바로 앞 기간, 까닭, 두 번 이상 이어서 막힌 문항, 묶음, 정한 모델마다의 시간과 토큰, 비용, 도는 중인 평가. `days` 는 1 부터 90 까지고 벗어나면 400 이다. 까닭 코드의 나눔은 `EvalCause` 한 곳이 정한다 |
+| `GET /api/v1/admin/quality/evals/overview?days=14` | 고른 기간의 합계와 바로 앞 기간, 까닭, 두 번 이상 이어서 막힌 문항, 묶음, 정한 모델마다의 시간과 토큰, 비용, 도는 중인 평가와 지금 차례. 막힌 문항에는 마지막 결과가 멈춘 차례의 번호가 있다. `days` 는 1 부터 90 까지고 벗어나면 400 이다. 까닭 코드의 나눔은 `EvalCause` 한 곳이 정한다 |
 | `GET /api/v1/admin/quality/evals/{publicId}/comparison` | 문항마다 같은 문항을 같은 모델(단계로 돌았으면 같은 단계)로 돌린 바로 앞 결과. 없으면 null |
 | `POST /api/v1/admin/quality/evals` | 본문 `{bundles: [id...], tier, model}`. `model`(`{provider, model, reasoningEffort}`)은 아래 "모델을 고정한 평가" 이고 `tier` 와 함께 주면 400 이다. `bundles` 가 비면 전체, `tier` 가 없으면 평가 사용자에게 걸리는 기본 단계(스펙 DECISION41). 202 와 새 줄. 같은 그룹의 도는 평가가 있으면 새로 만들지 않고 200 과 그 줄(PR1 의 확인 시작과 같다). 화면과 스크립트는 200 이면 "평가가 돌고 있다" 를 보인다. 다른 그룹의 평가나 시나리오, 비우기를 마치지 못한 지난 줄이 실행 슬롯을 쥐었으면 그 줄 없이 409 `QUALITY_RUN_BUSY`. 평가 전용 사용자가 없으면 409 `EVALUATION_USER_MISSING`, 기본 에이전트가 없어 준비가 덜 됐으면 409 `EVALUATION_USER_NOT_READY`. 없는 묶음 id 는 400 `QUALITY_EVAL_BUNDLE_UNKNOWN`, 모르는 단계는 400 |
-| `GET /api/v1/admin/quality/evals?cursor=` | 최근 순 목록. 품질 화면 둘째 칸 |
-| `GET /api/v1/admin/quality/evals/{publicId}` | 한 줄과 묶음 결과, 문항 결과. `environmentError` 는 PR1 의 확인과 같은 뜻이다(「평가 환경 오류」) |
+| `GET /api/v1/admin/quality/evals?cursor=` | 최근 순 목록. 품질 화면의 「실행 기록」 탭 |
+| `GET /api/v1/admin/quality/evals/{publicId}` | 한 줄과 묶음 결과, 문항 결과. 문항 결과의 `cause` 는 까닭 코드를 `EvalCause` 로 나눈 값이다. `environmentError` 는 PR1 의 확인과 같은 뜻이다(「평가 환경 오류」) |
 | `GET /api/v1/admin/quality/conversations/{publicId}/messages` | 평가 사용자의 대화만 연다. 남겨 둔 실패 대화와 사람 비교 문항의 답을 관리자가 읽는다. 다른 사용자의 대화는 404 다(PR1 의 트리 조회와 같은 이유, 이 문서 DECISION8) |
 
 ### 화면
 
-`/admin/quality` 둘째 칸에 평가 목록을 그린다. 줄마다 시각, 고른 묶음, 모델 단계, 결과, 걸린 시간이다. 펼치면 묶음 결과와 문항 결과, 실패와 사람 비교 문항의 대화 보기(위 메시지 API)와 실행 트리 보기(PR1)로 잇는다.
+품질 화면의 「실행 기록」 탭(`/admin/quality/runs`)에 평가 목록을 그린다. 줄마다 시각, 고른 묶음, 모델 단계, 결과, 걸린 시간이다. 줄을 누르면 그 평가의 화면(`/admin/quality/runs/{publicId}`, [어드민과 평가 서비스의 1단계](../admin-eval-service/design.md#1단계-화면과-읽기-api))이 열린다. 그 화면이 묶음 결과와 문항 결과를 보이고, 실패와 사람 비교 문항의 대화 보기(위 메시지 API)와 실행 트리 보기(PR1)로 잇는다.
 「지금 돌리기」 는 묶음을 여럿 고르고(기본 전체) 모델 단계를 고르는 작은 창이다. 도는 평가가 있으면 단추를 막고 「평가가 돌고 있다」 와 그 줄로 가는 길을 보인다.
 
 ### 모델을 고정한 평가
@@ -533,7 +561,7 @@ Hermes 는 `openrouter` 를 모델 카탈로그를 주는 provider 로 이미 �
 | 기록 종류와 묶음 판정 | 저장 형식의 `kind` 구분과 PR1 의 재기동·하루 정리·기억 지우기 변경, 보내기·마감의 `TurnDriver` 꺼내기, 묶음 파일 읽기, 서비스 개념 판정 옮기기와 그 묶음 파일(REQ5, REQ6 의 판정) | 배포 뒤 확인 한 번이 전과 같이 통과·실패를 내는지 본다 |
 | 평가 실행기와 API | 평가 문항 비우기, 평가 실행기와 카드 처리, 평가 실행 API 와 e2e, 답변 품질 묶음 파일(`external`)과 `score-eval` 채점(REQ6 의 답변 품질 문항, REQ9 API, REQ15 부터 REQ17 까지) | 배포 뒤 두 묶음을 한 번 돌려 옛 스크립트의 마지막 결과와 비교한다 |
 | 답변 품질 판정 옮기기 | 답변 품질 판정(형식 검사, 사진 요청 포함)을 Java 로 옮겨 묶음을 `external` 에서 `answer-quality` 규칙으로 바꾸기, 공개 주소 읽기 꺼내기와 링크 열기(REQ6 의 답변 품질 판정). `run-eval.ts`(REQ18 의 스크립트)와 어려운 답변 묶음 옮기기는 화면과 정리 PR 로 미뤘다. 운영 코드 상한 때문이다. 답변 품질 묶음은 옛 `score-eval` 과 같은 평가로 비교하려고 이 PR 에서는 모든 문항의 대화를 남긴다. `score-eval` 은 실행기가 통과로 적지 않은 문항을 오류로 보므로, 비교는 실행기가 통과로 본 문항에서 옛 채점이 미달인지와 묶음 숫자로 한다 | 배포 뒤 답변 품질 묶음을 한 번 돌려 옛 결과와 비교한다 |
-| 화면과 정리 | 품질 화면 둘째 칸과 「지금 돌리기」, `run-eval.ts`, 어려운 답변 묶음을 `answer-quality` 규칙으로 옮기기, 답변 품질 묶음의 대화 남기기를 사람 비교 문항으로 좁히기, 옛 TypeScript 평가 스크립트 지우기(`test/model-eval/answer/`, `test/model-eval/concepts/`. 블로그 평가가 쓰는 `control-plane.ts` 는 남긴다), `AGENTS.md` 와 서비스 개념·답변 품질 문서 고치기(REQ6 의 지우기, REQ9 화면, REQ18) | 브라우저 테스트. 배포 뒤 「지금 돌리기」 로 묶음 하나를 돌려 결과가 보이는지 본다. |
+| 화면과 정리 | 품질 화면의 평가 기록과 「지금 돌리기」, `run-eval.ts`, 어려운 답변 묶음을 `answer-quality` 규칙으로 옮기기, 답변 품질 묶음의 대화 남기기를 사람 비교 문항으로 좁히기, 옛 TypeScript 평가 스크립트 지우기(`test/model-eval/answer/`, `test/model-eval/concepts/`. 블로그 평가가 쓰는 `control-plane.ts` 는 남긴다), `AGENTS.md` 와 서비스 개념·답변 품질 문서 고치기(REQ6 의 지우기, REQ9 화면, REQ18) | 브라우저 테스트. 배포 뒤 「지금 돌리기」 로 묶음 하나를 돌려 결과가 보이는지 본다. |
 
 ## 결정
 

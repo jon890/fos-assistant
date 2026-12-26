@@ -1,6 +1,8 @@
 // 코드 규칙: rule-68. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
+import com.bifos.assistant.chat.modelchoice.application.dto.PickedTier;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
@@ -87,6 +89,8 @@ class AgentDelegationServiceRaceTest {
     /** 서비스가 위임마다 읽는 설정이다. 서버 전체 한도를 바꾸는 검사만 새 값을 넣는다. */
     private final AtomicReference<DelegationProperties> settings = new AtomicReference<>(withMaxActive(1));
 
+    private final DelegatedModelTiers delegatedTiers = mock(DelegatedModelTiers.class);
+
     private AgentDelegationService delegations;
 
 
@@ -106,6 +110,7 @@ class AgentDelegationServiceRaceTest {
         when(children.startableAgent(user, WORKER)).thenReturn(agent);
         // 보통 turn 의 위임을 본다. 살펴보기 트리를 보는 검사만 참으로 바꾼다.
         when(checkGuard.isCheckTree(any())).thenReturn(false);
+        when(delegatedTiers.pick(any(), any(), any(), any(), any())).thenReturn(PickedTier.NONE);
         delegations = service(new VirtualThreadBackgroundTasks());
     }
 
@@ -140,6 +145,7 @@ class AgentDelegationServiceRaceTest {
             mock(SubtaskExecutionRepository.class), mock(UserExecutionLimiter.class),
             runs,
             new DelegationRunner(children, turns, events, checkGuard, runs),
+            delegatedTiers,
             mock(ObjectProvider.class));
     }
 
@@ -161,12 +167,12 @@ class AgentDelegationServiceRaceTest {
         DelegationResult holdingResult;
         DelegationResult waitingResult;
         try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
-            Future<DelegationResult> first = pool.submit(() -> delegations.delegate(user, origin, holding, WORKER, "앞 요청"));
+            Future<DelegationResult> first = pool.submit(() -> delegations.delegate(user, origin, holding, WORKER, "앞 요청", null));
             assertThat(holdingEntered.await(10, TimeUnit.SECONDS))
                 .as("앞 요청이 잠금을 쥐었다")
                 .isTrue();
 
-            waitingResult = delegations.delegate(user, origin, waiting, WORKER, "잠금을 기다리는 요청");
+            waitingResult = delegations.delegate(user, origin, waiting, WORKER, "잠금을 기다리는 요청", null);
 
             releaseHolding.countDown();
             holdingResult = first.get(10, TimeUnit.SECONDS);
@@ -181,7 +187,7 @@ class AgentDelegationServiceRaceTest {
         verify(children, never()).delegate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
 
         startsWithRow(77L);
-        DelegationResult retried = delegations.delegate(user, origin, waiting, WORKER, "같은 키로 다시 부른다");
+        DelegationResult retried = delegations.delegate(user, origin, waiting, WORKER, "같은 키로 다시 부른다", null);
         assertThat(retried.executionId())
             .as("거절한 요청이 줄과 자리를 남기지 않아 같은 키로 새로 시작한다: %s", retried)
             .isEqualTo(77L);
@@ -212,13 +218,13 @@ class AgentDelegationServiceRaceTest {
         };
         delegations = service(failingOnce);
 
-        DelegationResult failed = delegations.delegate(user, origin, key("call_start_failed"), WORKER, "시작이 실패한다");
+        DelegationResult failed = delegations.delegate(user, origin, key("call_start_failed"), WORKER, "시작이 실패한다", null);
 
         assertThat(failed.failure()).as("시작이 실패한 요청: %s", failed).isEqualTo(DelegationResult.Failure.SUBMIT_FAILED);
         verify(children, never()).delegate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
 
         startsWithRow(78L);
-        DelegationResult next = delegations.delegate(user, origin, key("call_after_failure"), WORKER, "다음 요청");
+        DelegationResult next = delegations.delegate(user, origin, key("call_after_failure"), WORKER, "다음 요청", null);
         assertThat(next.failure())
             .as("서버 한도가 1 이라 자리를 돌려주지 않았으면 BUSY 다: %s", next)
             .isNull();
@@ -235,15 +241,15 @@ class AgentDelegationServiceRaceTest {
             .thenThrow(new ApiException(ErrorCode.USER_BUSY, "사용자 한도"))
             .thenThrow(new IllegalStateException("실행 줄 저장 실패"));
 
-        DelegationResult busy = delegations.delegate(user, origin, key("call_user_busy"), WORKER, "사용자 한도");
-        DelegationResult failed = delegations.delegate(user, origin, key("call_row_failed"), WORKER, "줄 저장 실패");
+        DelegationResult busy = delegations.delegate(user, origin, key("call_user_busy"), WORKER, "사용자 한도", null);
+        DelegationResult failed = delegations.delegate(user, origin, key("call_row_failed"), WORKER, "줄 저장 실패", null);
 
         assertThat(busy.failure()).isEqualTo(DelegationResult.Failure.BUSY);
         assertThat(busy.executionId()).isNull();
         assertThat(failed.failure()).isEqualTo(DelegationResult.Failure.SUBMIT_FAILED);
         assertThat(failed.executionId()).isNull();
         startsWithRow(79L);
-        assertThat(delegations.delegate(user, origin, key("call_after_row_failure"), WORKER, "다음 요청").executionId())
+        assertThat(delegations.delegate(user, origin, key("call_after_row_failure"), WORKER, "다음 요청", null).executionId())
             .isEqualTo(79L);
     }
 
@@ -255,9 +261,9 @@ class AgentDelegationServiceRaceTest {
         doThrow(new IllegalStateException("종료 사건 발행 실패")).when(events).publishEvent(any(Object.class));
         startsWithRow(80L);
 
-        DelegationResult first = delegations.delegate(user, origin, key("call_event_failed"), WORKER, "첫 요청");
+        DelegationResult first = delegations.delegate(user, origin, key("call_event_failed"), WORKER, "첫 요청", null);
         startsWithRow(81L);
-        DelegationResult next = delegations.delegate(user, origin, key("call_after_event_failure"), WORKER, "다음 요청");
+        DelegationResult next = delegations.delegate(user, origin, key("call_after_event_failure"), WORKER, "다음 요청", null);
 
         assertThat(first.executionId()).isEqualTo(80L);
         assertThat(next.executionId()).isEqualTo(81L);
@@ -292,7 +298,7 @@ class AgentDelegationServiceRaceTest {
         when(children.delegate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
             .thenThrow(new DataIntegrityViolationException("같은 delegation_key"));
 
-        DelegationResult result = delegations.delegate(user, origin, raced, WORKER, "같은 호출");
+        DelegationResult result = delegations.delegate(user, origin, raced, WORKER, "같은 호출", null);
 
         assertThat(result.accepted()).as("결과: %s", result).isTrue();
         assertThat(result.executionId()).isEqualTo(55L);
@@ -314,7 +320,7 @@ class AgentDelegationServiceRaceTest {
         when(children.delegate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
             .thenThrow(new DataIntegrityViolationException("같은 delegation_key"));
 
-        DelegationResult result = delegations.delegate(user, origin, raced, WORKER, "같은 호출");
+        DelegationResult result = delegations.delegate(user, origin, raced, WORKER, "같은 호출", null);
 
         assertThat(result.failure()).as("결과: %s", result).isEqualTo(DelegationResult.Failure.SUBMIT_FAILED);
         assertThat(result.executionId()).isNull();
@@ -373,11 +379,11 @@ class AgentDelegationServiceRaceTest {
                 return ChildResult.succeeded(id, "답");
             });
 
-        DelegationResult first = delegations.delegate(user, origin, key("call_limit_first"), WORKER, "첫 요청");
-        DelegationResult refused = delegations.delegate(user, origin, key("call_limit_second"), WORKER, "한도 1 의 둘째");
+        DelegationResult first = delegations.delegate(user, origin, key("call_limit_first"), WORKER, "첫 요청", null);
+        DelegationResult refused = delegations.delegate(user, origin, key("call_limit_second"), WORKER, "한도 1 의 둘째", null);
 
         settings.set(withMaxActive(2));
-        DelegationResult second = delegations.delegate(user, origin, key("call_limit_third"), WORKER, "한도 2 의 둘째");
+        DelegationResult second = delegations.delegate(user, origin, key("call_limit_third"), WORKER, "한도 2 의 둘째", null);
 
         finish.countDown();
         for (Thread thread : started) {
@@ -386,7 +392,7 @@ class AgentDelegationServiceRaceTest {
                 .isTrue();
         }
         settings.set(withMaxActive(1));
-        DelegationResult afterReturn = delegations.delegate(user, origin, key("call_limit_after"), WORKER, "돌려준 뒤");
+        DelegationResult afterReturn = delegations.delegate(user, origin, key("call_limit_after"), WORKER, "돌려준 뒤", null);
 
         assertThat(first.failure()).as("한도 1 의 첫 요청: %s", first).isNull();
         assertThat(refused.failure()).as("한도 1 에서 자리를 쥔 동안의 둘째: %s", refused).isEqualTo(DelegationResult.Failure.BUSY);

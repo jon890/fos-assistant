@@ -6,7 +6,7 @@
 // 무엇을 돌릴지는 checksFor 가 정한다. 저장소 단위 검사는 바뀐 경로와 상관없이 언제나 돈다.
 // 검사마다 출력을 따로 모아, 끝난 순서대로 접어서 내고 실패한 것은 맨 끝에 펼쳐서 낸다.
 // 웹 검사의 결과는 web=<결과> 로 GITHUB_OUTPUT 에 쓰고, ci-required.ts 가 그 값으로 web 을 판정한다.
-// 문서만 바꾼 PR 은 의존을 설치하지 않으므로 Node 내장 모듈만 쓴다. 까닭은 ADR-20261202 의 「작은 검사를 두 job 으로 합친 까닭」 이 갖는다.
+// 문서만 바꾼 PR 은 의존을 설치하지 않으므로 Node 내장 모듈만 쓴다. 까닭은 ADR-20261202 / ci-job-selection 의 「작은 검사를 두 job 으로 합친 까닭」 이 갖는다.
 import { spawn, type ChildProcess } from "node:child_process";
 import {
   appendFileSync,

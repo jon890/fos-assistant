@@ -36,6 +36,7 @@ import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.BriefingWebReads;
+import com.bifos.assistant.task.application.TaskFiring;
 import com.bifos.assistant.task.application.TaskRunStarter;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
@@ -84,6 +85,9 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
 
     @Autowired
     BriefingWebReads webSettings;
+
+    @Autowired
+    TaskFiring firing;
 
     @Autowired
     TaskRunStarter starter;
@@ -321,7 +325,7 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
 
 
     private MockMvc mvc(CurrentUserProvider currentUser) {
-        return MockMvcBuilders.standaloneSetup(new BriefingController(currentUser, briefings, webSettings))
+        return MockMvcBuilders.standaloneSetup(new BriefingController(currentUser, briefings, webSettings, firing))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(matchesContract("proactive"))
             .build();
@@ -357,7 +361,7 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
     private DelegationResult delegate(AgentExecution origin, Agent target, String text) {
         String session = origin.hermesSessionId();
         return delegations.delegate(user, origin, DelegationKey.of(origin.profileName(), session, session, "call_" + UUID.randomUUID()),
-            target.code(), text);
+            target.code(), text, null);
     }
 
 

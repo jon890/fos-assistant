@@ -252,15 +252,26 @@ public class ModelTierService {
         if (pinned != null) {
             return pinned;
         }
+        CategoryChoice running = turnChoice(user, conversation, agent);
+        return running.category() == null
+            ? shared(user, agent, running.tier())
+            : personal(settings.read(user.groupId()), running);
+    }
+
+
+    /**
+     * 사용자가 보낸 turn 이 도는 범주와 고른 단계다. 쓸 수 없는 범주는 {@link #resolve} 와 같이 공용 범주로 바꾸거나 거절한다. 단계는 고른 값 그대로라 그 칸이
+     * 비었거나 null 일 수 있다.
+     */
+    @Transactional(readOnly = true)
+    public CategoryChoice turnChoice(CurrentUser user, Conversation conversation, Agent agent) {
         boolean chosen = conversation.modelSelectionMode() == ModelSelectionMode.TIER;
-        CategoryChoice selected = chosen
-            ? new CategoryChoice(conversation.modelCategory(), conversation.modelTier())
-            : startingChoice(user);
+        CategoryChoice selected = selectedChoice(user, conversation);
         if (selected.category() != null) {
             ModelSetting setting = settings.read(user.groupId());
             CategoryUse use = availability.judge(user, agent, setting, selected.category());
             if (use == CategoryUse.USABLE || (chosen && use == CategoryUse.NOT_AUTHENTICATED)) {
-                return personal(setting, selected);
+                return selected;
             }
             if (chosen && use == CategoryUse.UNREADABLE) {
                 throw new ApiException(ErrorCode.MODEL_PROVIDER_UNREADABLE, "the model provider declarations are unreadable");
@@ -269,7 +280,25 @@ public class ModelTierService {
                 throw new ApiException(ErrorCode.MODEL_CATEGORY_UNAVAILABLE, "the selected model category has no credential");
             }
         }
-        return shared(user, agent, selected.tier());
+        return new CategoryChoice(null, selected.tier());
+    }
+
+
+    /** 대화가 고른 범주와 단계다. 고른 적이 없으면 {@link #startingChoice} 다. 그 범주를 쓸 수 있는지는 보지 않는다. */
+    @Transactional(readOnly = true)
+    public CategoryChoice selectedChoice(CurrentUser user, Conversation conversation) {
+        return conversation.modelSelectionMode() == ModelSelectionMode.TIER
+            ? new CategoryChoice(conversation.modelCategory(), conversation.modelTier())
+            : startingChoice(user);
+    }
+
+
+    /** {@link #resolveAutomatic} 이 도는 범주와 고른 단계다. */
+    @Transactional(readOnly = true)
+    public CategoryChoice automaticChoice(CurrentUser user, Conversation conversation, Agent agent, ModelTier tier) {
+        return ownDefault(user, agent, tier)
+            .map(own -> new CategoryChoice(own.category(), own.tier()))
+            .orElseGet(() -> new CategoryChoice(null, tier != null ? tier : tierOf(user, conversation)));
     }
 
 
@@ -289,7 +318,7 @@ public class ModelTierService {
 
 
     /**
-     * 공용 범주로 돌 값이다. 부모가 공용 범주로 돈 맡긴 실행도 이 값을 쓴다. 단계는 {@code tier}, 대화의 단계, 사용자 기본 단계, 그룹 기본
+     * 공용 범주로 돌 값이다. 부모가 공용 범주로 돈 맡긴 실행은 부모의 단계를 {@code tier} 로 넘긴다. 단계는 {@code tier}, 대화의 단계, 사용자 기본 단계, 그룹 기본
      * 단계 차례다.
      */
     @Transactional(readOnly = true)
@@ -303,8 +332,8 @@ public class ModelTierService {
 
 
     /**
-     * 맡긴 실행이 돌 값이다. 부모의 범주와 단계를 따르고 맡은 에이전트에서 그 범주를 쓸 수 없으면 공용 범주다(스펙 REQ18). 공용
-     * 범주의 단계는 {@link #resolveShared} 와 같다. {@code parent} 가 null 이면 대화에 저장된 값, 없으면 {@link #startingChoice} 를 따른다.
+     * 맡긴 실행이 돌 값이다. 부모의 범주와 단계를 따르고 맡은 에이전트에서 그 범주를 쓸 수 없으면 공용 범주의 같은 단계다(스펙 REQ18).
+     * {@code parent} 가 null 이면 {@link #selectedChoice} 를 따른다. 맡기며 고른 단계는 {@link DelegatedModelTiers} 가 확인한 뒤 부모의 범주와 함께 넘긴다.
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolveDelegated(CurrentUser user, Conversation conversation, Agent agent, CategoryChoice parent) {
@@ -312,17 +341,14 @@ public class ModelTierService {
         if (pinned != null) {
             return pinned;
         }
-        CategoryChoice inherited = parent != null ? parent
-            : conversation.modelSelectionMode() == ModelSelectionMode.TIER
-                ? new CategoryChoice(conversation.modelCategory(), conversation.modelTier())
-                : startingChoice(user);
+        CategoryChoice inherited = parent != null ? parent : selectedChoice(user, conversation);
         if (inherited.category() != null) {
             ModelSetting setting = settings.read(user.groupId());
             if (availability.judge(user, agent, setting, inherited.category()) == CategoryUse.USABLE) {
                 return personal(setting, inherited);
             }
         }
-        return resolveShared(user, conversation, agent, null);
+        return resolveShared(user, conversation, agent, inherited.tier());
     }
 
 
@@ -348,6 +374,13 @@ public class ModelTierService {
     @Transactional(readOnly = true)
     public ResolvedModelTier ownerDetachedChoice(CurrentUser user, Agent agent) {
         return ownDefault(user, agent, null).orElseGet(() -> detachedChoice(user, agent));
+    }
+
+
+    /** {@link #ownerDetachedChoice(CurrentUser, Agent)} 와 같되 단계를 정해 둔 실행이다. 예약 작업이 시킨 쓰기를 읽는 판단이 쓴다. */
+    @Transactional(readOnly = true)
+    public ResolvedModelTier ownerDetachedChoice(CurrentUser user, Agent agent, ModelTier tier) {
+        return ownDefault(user, agent, tier).orElseGet(() -> detachedChoice(user, agent, tier));
     }
 
 

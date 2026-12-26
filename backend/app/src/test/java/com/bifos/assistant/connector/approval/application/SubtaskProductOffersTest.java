@@ -251,7 +251,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     @DisplayName("결제까지 맡긴 일이 후보를 올리면 결제가 확인되지 않은 사이트를 한 번만 알리고, 후보를 다시 올려도 되풀이하지 않는다")
     void tellsUnpaidSiteWithCandidates() {
         // 같은 그룹의 다른 검사 사용자가 남긴 실제 결제가 이 안내를 끄지 않게 한다
-        jdbc.update("update app_user set purchase_reach = null");
+        jdbc.update("delete from user_purchase_reach");
         var caller = withChoice("BUY");
 
         assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드", "\"purchase_reach\"", "\"site\":\"example.com\"");
@@ -262,7 +262,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     @Test
     @DisplayName("알릴 사이트를 저장하지 못해도 후보 카드는 안내 없이 그대로 열린다")
     void opensCardWhenNoticeIsNotSaved() {
-        jdbc.update("update app_user set purchase_reach = null");
+        jdbc.update("delete from user_purchase_reach");
         var caller = withChoice("BUY");
         jdbc.execute("alter table execution_context_source add constraint offer_notice_failure check (execution_id <> " + caller.id() + ")");
         try {
@@ -288,18 +288,6 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         UUID id = openChoice(caller);
         assertThat(candidates.report(caller, preview(id, 1).put("orderSheet", true))).contains("조건을 카드에");
         assertThat(reached("example.com")).isEqualTo("ORDER_SHEET");
-    }
-
-
-    @Test
-    @DisplayName("구매 단계 기록이 깨져 있어도 상품을 고르고 조건을 받는 일은 그대로 된다")
-    void brokenReachDoesNotStopPurchase() {
-        jdbc.update("update app_user set purchase_reach = '{' where id = ?", user.id());
-        var caller = withChoice("BUY");
-        UUID id = openChoice(caller);
-        assertThat(candidates.report(caller, preview(id, 1).put("orderSheet", true))).contains("조건을 카드에");
-        assertThat(onlyCard().lastChoice().conditions()).isNotNull();
-        assertThat(jdbc.queryForObject("select purchase_reach from app_user where id = ?", String.class, user.id())).isEqualTo("{");
     }
 
 
@@ -379,8 +367,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
     /** 구매 단계 기록에 남은 그 사이트의 단계다. 없으면 빈 글이다. */
     private String reached(String site) {
-        String json = jdbc.queryForObject("select purchase_reach from app_user where id = ?", String.class, user.id());
-        return json == null ? "" : JSON.readTree(json).path(site).path("stage").asString("");
+        return jdbc.queryForList("select stage from user_purchase_reach where user_id = ? and site = ?", String.class, user.id(), site).stream()
+            .findFirst().orElse("");
     }
 
 
@@ -1921,7 +1909,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(chosen.choice().path("by").stringValue()).isEqualTo("DELEGATED");
         resumeChosenWork();
         var next = resumes.resume(user, owners.resolve(profile, session, session), null, false, chosen.offerId());
-        assertThat(next).contains("browser_page_open", "browser_handoff", chosen.choice().path("url").stringValue());
+        assertThat(next).contains("browser_page_open", "browser_page_act 의 handoff_required", chosen.choice().path("url").stringValue());
         assertThat(approvalRows()).isZero();
     }
 

@@ -19,6 +19,7 @@ COPY app ./app
 # 이 Dockerfile 은 저장소 root 를 repo 문맥으로 주어야 빌드된다(build-contexts: repo=.).
 COPY --from=repo contracts /contracts
 COPY --from=repo browser-image/service/synthetic-stores.json /browser-image/service/synthetic-stores.json
+COPY --from=repo instructions /instructions
 RUN gradle :app:bootJar --no-daemon
 
 # Stage 2: runtime
@@ -51,4 +52,6 @@ ENV SPRING_PROFILES_ACTIVE=prod
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
   CMD curl -fsS http://127.0.0.1:8080/actuator/health || exit 1
 
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
+# 컨테이너에 준 인자를 앱에 넘긴다. --check-instructions 를 주면 서버 대신 지시문만 확인하고 끝난다
+# (docs/features/admin/shared-instructions/design.md 의 「배포 전 확인 부르기」). 마지막 원소는 sh 의 $0 자리다
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar \"$@\"", "app"]

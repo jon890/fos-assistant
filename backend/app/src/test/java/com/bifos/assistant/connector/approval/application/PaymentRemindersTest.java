@@ -49,7 +49,7 @@ import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
-import com.bifos.assistant.notification.infra.NotificationRepository;
+import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Duration;
@@ -109,7 +109,7 @@ class PaymentRemindersTest extends ProductOfferTestBase {
     void runInline() {
         doAnswer(invocation -> {
             ((Runnable)invocation.getArgument(0)).run();
-            return null;
+            return true;
         }).when(judges).submit(any());
         doNothing().when(continuations).request(any(), any());
         doReturn(PaymentJudgement.of(PaymentJudgement.Screen.ACTIVE)).when(paymentScreens).judge(any(), any(), any(), any(), any());

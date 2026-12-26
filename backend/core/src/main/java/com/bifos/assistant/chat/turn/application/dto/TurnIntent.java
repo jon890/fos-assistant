@@ -113,6 +113,12 @@ public sealed interface TurnIntent {
         + NOTICE_LINE_RULE;
 
 
+    /** 예약 turn 이 이 turn 에만 쓸 모델 단계다. 다른 turn 과 단계를 고르지 않은 작업은 null 이다. */
+    static ModelTier tierOf(TurnIntent intent) {
+        return intent instanceof Scheduled scheduled ? scheduled.tier() : null;
+    }
+
+
     /**
      * 대화가 고른 범주와 단계로 도는 turn 인가. 사용자가 보낸 질문, 다시 시도, 사람이 연 트리의 결과를 전하는 turn 이다. 예약 작업과 먼저
      * 살펴보기, 사람이 없는 트리의 결과를 전하는 turn 은 대화 대신 사용자 기본 범주로 돈다(Claude 구독 설계 DECISION15).
@@ -249,8 +255,21 @@ public sealed interface TurnIntent {
      * @param inputSuffix Hermes 입력 끝에만 붙이는 글. 질문으로 저장하지 않는다. 연결이 만든 작업의 실행 시각 두 줄이다. 없으면 null
      * @param userTask 사용자가 만든 예약 작업이면 결과 답에 셸 사용을 표시한다
      * @param evaluation 품질 평가가 연 예약 turn 이다
+     * @param directedWrites 사용자의 지시가 시켜 묻지 않고 할 쓰기 도구의 등록 이름. 비면 바깥 서비스를 보기만 한다
      */
-    record Scheduled(String notice, ModelTier tier, String inputSuffix, boolean userTask, boolean evaluation) implements TurnIntent {
+    record Scheduled(String notice, ModelTier tier, String inputSuffix, boolean userTask, boolean evaluation, List<String> directedWrites)
+        implements
+            TurnIntent {
+        public Scheduled {
+            directedWrites = List.copyOf(directedWrites);
+        }
+
+
+        public Scheduled(String notice, ModelTier tier, String inputSuffix, boolean userTask, boolean evaluation) {
+            this(notice, tier, inputSuffix, userTask, evaluation, List.of());
+        }
+
+
         public Scheduled(String notice, ModelTier tier) {
             this(notice, tier, null, false, false);
         }

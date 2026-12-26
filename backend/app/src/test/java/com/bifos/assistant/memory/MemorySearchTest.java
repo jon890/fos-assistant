@@ -45,7 +45,11 @@ import tools.jackson.databind.json.JsonMapper;
 @BackendIntegrationTest
 @MysqlCase(MysqlCase.Reason.COLLATION)
 public class MemorySearchTest {
-    static final CurrentUser USER = new CurrentUser(811L, "search@example.test", "검색 검사", 10L, UserRole.ADMIN);
+
+    /** 읽은 후보의 가림을 찾는 질의의 앞부분이다. 후보를 읽지 못하면 돌지 않는다. */
+    private static final String HOLD_SELECT = "select m1_0.id,m1_0.profile_hold from memory ";
+    /** 자동으로 매기는 사용자 번호가 닿지 않게 큰 번호를 쓴다. 닿으면 같은 DB 를 쓰는 다른 테스트의 새 사용자와 겹친다. */
+    static final CurrentUser USER = new CurrentUser(930_811L, "search@example.test", "검색 검사", 10L, UserRole.ADMIN);
     static final MemoryAccess CORE = MemoryAccess.of(Set.of("core"));
     static final Instant NOW = Instant.parse("2026-10-11T00:00:00Z");
 
@@ -99,7 +103,7 @@ public class MemorySearchTest {
             "core",
             MemoryRetrieval.SEARCH);
         List<Memory> hidden = List.of(
-            save("다른 사용자 경계", MemoryScope.USER, 812L, null, "core", MemoryRetrieval.SEARCH),
+            save("다른 사용자 경계", MemoryScope.USER, 930_812L, null, "core", MemoryRetrieval.SEARCH),
             save("다른 그룹 경계", MemoryScope.GROUP, null, 20L, "core", MemoryRetrieval.SEARCH),
             save(
                 "다른 collection 경계",
@@ -219,7 +223,7 @@ public class MemorySearchTest {
 
 
     @Test
-    @DisplayName("검색은 후보를 질의 하나로 읽고 푼 본문을 점수에 넘기며 외부 timeout을 물려받지 않는다")
+    @DisplayName("검색은 후보와 가림을 질의 하나씩으로 읽고 푼 본문을 점수에 넘기며 외부 timeout을 물려받지 않는다")
     void selectsOnlySearchFieldsWithinIndependentTimeout() {
         Memory plain = repository.save(Memory.accepted(
             MemoryScope.USER,
@@ -242,6 +246,7 @@ public class MemorySearchTest {
         assertThat(page.nextCursor()).isNotNull();
         assertThat(MemorySearchCursor.parse(page.nextCursor())).hasValue(new MemorySearchCursor(MemorySearchCursor.fingerprintOf("합성"), 1));
         assertProjectionAndTimeout();
+        assertThat(MemorySearchSqlProbe.selects()).hasSize(2).last().asString().startsWith(HOLD_SELECT);
         MemorySearchSqlProbe.reset();
         MemorySearchSqlProbe.capture();
         assertThat(search(USER, MemoryAccess.of(Set.of("core")), "합성", 1, page.nextCursor()).items())
@@ -406,11 +411,11 @@ public class MemorySearchTest {
 
 
     /**
-     * 후보는 질의 하나로 읽는다. 제목과 본문은 암호문이라 엔티티를 읽어 앱에서 푼다
+     * 후보는 질의 하나로 읽고, 그 후보의 가림을 질의 하나로 더 읽는다. 제목과 본문은 암호문이라 엔티티를 읽어 앱에서 푼다
      * (ADR-20261103 / memory-encryption).
      */
     static void assertProjectionAndTimeout() {
-        assertThat(MemorySearchSqlProbe.selects()).hasSize(1);
+        assertThat(MemorySearchSqlProbe.selects().stream().filter(sql -> !sql.startsWith(HOLD_SELECT))).hasSize(1);
         String select = MemorySearchSqlProbe.selects().getFirst();
         assertThat(select)
             .contains("order by")

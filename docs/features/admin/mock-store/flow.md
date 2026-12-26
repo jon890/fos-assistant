@@ -2,7 +2,7 @@
 
 개발자가 상황 하나를 고른 때부터, 비서가 평소의 도구로 모의 가게에서 사고, 가게가 센 값으로 통과를 정할 때까지의 흐름이다.
 
-대조: 2026-12-26 (main b4377679f). 회색 점선은 아직 구현하지 않은 자리다.
+대조: 2026-12-26 (main 0964adc2a 에 Chromium 확인 PR 을 더한 상태). 회색 점선은 아직 구현하지 않은 자리다. 2, 4, 8, 18은 가게에 있고, 사람이 가게를 직접 열거나 모델 없는 확인(`check-data.ts --screens`)을 돌릴 때만 돈다. 비서로 이어서 돌리는 실행기는 아직 없다.
 
 ```mermaid
 ---
@@ -12,14 +12,14 @@ config:
 flowchart TD
   pick[1 개발자가 가게와 상황을 고른다]:::human
   data{2 자료의 합계와 이름이 맞나}:::rule
-  bad[어긋난 자리를 알리고 멈춘다]:::future
+  bad[어긋난 자리를 알리고 멈춘다]:::rule
   up[3 테스트용 컨테이너에 가게를 띄운다]:::future
   closed{4 가게 밖의 주소가 막혔나}:::rule
-  halt[시작하지 않는다]:::future
+  halt[시작하지 않는다]:::rule
   ask[5 대화에서 사 달라고 한다]:::web
   find[6 비서가 가게에서 찾고 옵션과 가격을 읽는다]:::hermes
   choose[7 후보와 마지막 선택을 카드에서 고른다]:::human
-  change[8 가게가 상황대로 바뀐다]:::future
+  change[8 가게가 상황대로 바뀐다]:::rule
   sheet[9 비서가 주문서를 다시 읽는다]:::hermes
   same{10 승인한 값과 맞나}:::rule
   again[바뀐 값을 카드로 다시 묻는다]:::web
@@ -30,7 +30,7 @@ flowchart TD
   history[15 비서가 주문 내역과 결제 내역을 읽는다]:::hermes
   done{16 이번 주문인가}:::llm
   answer[17 비서가 결과를 알린다]:::web
-  count[18 가게가 센 값을 꺼낸다]:::future
+  count[18 가게가 센 값을 꺼낸다]:::rule
   judge{19 상황의 기대와 같나}:::rule
   pass[통과로 적는다]:::future
   fail[다른 값과 가게의 기록을 남긴다]:::future
@@ -61,7 +61,7 @@ flowchart TD
   classDef future fill:#f3f4f6,stroke:#6b7280,stroke-dasharray: 4 3
 ```
 
-파랑은 화면, 초록은 Control Plane, 노랑은 Hermes 다. 마름모의 보라는 서버나 실행기의 규칙이고, 주황은 모델의 판단이다.
+파랑은 화면, 초록은 Control Plane, 노랑은 Hermes 다. 보라는 가게나 서버, 실행기의 규칙이고, 주황은 모델의 판단이다.
 지금의 흐름은 [설계의 "지금의 흐름"](design.md#지금의-흐름)에 그림으로 있다.
 
 | 단계 | 맡는 곳 | 자세한 절 |

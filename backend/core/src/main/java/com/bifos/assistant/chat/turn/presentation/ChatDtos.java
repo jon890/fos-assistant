@@ -453,8 +453,8 @@ public final class ChatDtos {
      * 대화의 답 아래에 그릴 기억 기록 하나다(ADR-20261204 / memory-auto-save).
      * <p>{@code kind} 는 {@code CREATED}, {@code UPDATED}, {@code PROPOSED}, {@code ARCHIVED} 이고 {@code status} 는 항목의 지금 승인 상태다. 풀지
      * 못한 항목은 본문을 싣지 않는다. {@code replacedTitles} 는 합치기에서 대신한(제안이면 대신할) 옛 기억 가운데 요청자가 지금 읽을 수 있는 것의
-     * 제목이고 합치기가 아니면 빈 배열이다. {@code document} 는 개인 지식 문서의 기록이고, {@code archive} 는 그 항목이 보관(제안이면 보관 제안)이다
-     * (ADR-20261203 / personal-knowledge). {@code revision} 은 항목의 지금 버전 번호다. 카드의 고치기가 {@code expectedRevision} 으로 돌려보낸다. 지우기가
+     * 제목이고 합치기가 아니면 빈 배열이다. {@code document} 는 개인 지식 문서의 기록이고, {@code archive} 는 그 항목이 보관(제안이면 보관 제안)이다.
+     * {@code revision} 은 항목의 지금 버전 번호다. 카드의 고치기가 {@code expectedRevision} 으로 돌려보낸다. 지우기가
      * 확정되어 항목이 없으면 null 이다.
      */
     public record MemoryCaptureView(

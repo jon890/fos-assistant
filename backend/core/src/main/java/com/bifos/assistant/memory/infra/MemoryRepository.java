@@ -1,7 +1,6 @@
 package com.bifos.assistant.memory.infra;
 
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.domain.MemoryCollectionCount;
 import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.StoredMemoryText;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
@@ -85,24 +84,16 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
 
 
     /**
-     * 한 사용자와 그 그룹의 실릴 수 있는 항목을 collection 마다 센다.
+     * 그 사용자가 볼 수 있는 줄이 있는 collection 이다. 그 사용자의 {@code USER} 줄과 그 그룹의 {@code GROUP} 줄을 보고 작업 지식은 뺀다. 에이전트 실행이 받는 영역에
+     * 그룹 목록에서 빠진 영역을 더할 때 쓴다.
      *
-     * <p>실릴 수 있는 항목은 {@code ACCEPTED} 이고 {@code SOURCE} 도 {@code ARCHIVE} 도 아니며 대체되지 않은({@code superseded_by_memory_id} 가 빈) 줄이다. collection 은
-     * 거르지 않는다. 범위는 그 사용자의 {@code USER} 항목과 그 그룹의 {@code GROUP} 항목이다.
-     *
-     * @param userId 항목 주인이다. null 이면 {@code USER} 조건이 참이 되지 않아 그룹 항목만 센다
-     * @param groupId 셀 그룹이다
+     * @param groupId 그 사용자의 그룹. null 이면 {@code GROUP} 조건이 참이 되지 않는다
      */
-    @Query("select new com.bifos.assistant.memory.domain.MemoryCollectionCount(m.collection, count(m))"
-        + " from Memory m"
-        + " where m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.ACCEPTED"
-        + " and m.entryType <> com.bifos.assistant.memory.domain.type.MemoryEntryType.SOURCE"
-        + " and m.retrieval <> com.bifos.assistant.memory.domain.type.MemoryRetrieval.ARCHIVE"
-        + " and m.supersededByMemoryId is null"
-        + " and ((m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER and m.ownerUserId = :userId)"
+    @Query("select distinct m.collection from Memory m"
+        + " where ((m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER and m.ownerUserId = :userId)"
         + " or (m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.GROUP and m.groupId = :groupId))"
-        + MemoryQueries.NOT_TASK_KNOWLEDGE + " group by m.collection")
-    List<MemoryCollectionCount> countLoadableByCollection(@Param("userId") Long userId, @Param("groupId") Long groupId);
+        + MemoryQueries.NOT_TASK_KNOWLEDGE)
+    List<String> findReadableCollections(@Param("userId") Long userId, @Param("groupId") Long groupId);
 
 
     /** 그 사용자의 개인 줄이 있는 collection 이다. 하루 정리가 정리할 collection 을 고른다. */
@@ -146,7 +137,7 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
 
 
     /** 그 항목을 대신한 것으로 적힌 옛 항목의 번호다. 대화의 기억 지우기가 옛 대체 줄을 함께 지우기 대기로 바꿀 때 쓴다. */
-    @Query(value = "select id from memory where superseded_by_memory_id = :newerId order by id", nativeQuery = true)
+    @Query("select m.id from Memory m where m.supersededByMemoryId = :newerId order by m.id")
     List<Long> findIdsSupersededByMemory(@Param("newerId") Long newerId);
 
 
@@ -162,13 +153,12 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
 
 
     /**
-     * 그 항목을 대신한 것으로 적힌 옛 항목의 칸을 비운다. 이 기능 전에 대체 칸으로 합친 기록을 되돌릴 때 옛 항목이 다시 실리게 한다. 칸은 엔티티가
-     * 쓰지 않아 native 쿼리로 바꾼다.
+     * 그 항목을 대신한 것으로 적힌 옛 항목의 칸을 비운다. 이 기능 전에 대체 칸으로 합친 기록을 되돌릴 때 옛 항목이 다시 실리게 한다.
      *
      * @return 비운 줄 수
      */
     @Modifying(flushAutomatically = true)
-    @Query(value = "update memory set superseded_by_memory_id = null where superseded_by_memory_id = :newerId", nativeQuery = true)
+    @Query("update Memory m set m.supersededByMemoryId = null where m.supersededByMemoryId = :newerId")
     int clearSupersededBy(@Param("newerId") Long newerId);
 
 
@@ -180,13 +170,13 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
 
     /** key 가 빈 문서에 key 를 준다. 합치기를 되돌릴 때 옛 문서에 key 를 돌려준다. */
     @Modifying(flushAutomatically = true)
-    @Query(value = "update memory set document_key = :documentKey where id = :id and document_key is null", nativeQuery = true)
+    @Query("update Memory m set m.documentKey = :documentKey where m.id = :id and m.documentKey is null")
     int assignDocumentKey(@Param("id") Long id, @Param("documentKey") String documentKey);
 
 
     /** 그 새 문서가 대신한 옛 문서에 key 를 돌려준다. */
     @Modifying(flushAutomatically = true)
-    @Query(value = "update memory set document_key = :documentKey"
-        + " where superseded_by_memory_id = :newerId and entry_type = 'DOCUMENT' and document_key is null", nativeQuery = true)
+    @Query("update Memory m set m.documentKey = :documentKey where m.supersededByMemoryId = :newerId"
+        + " and m.entryType = com.bifos.assistant.memory.domain.type.MemoryEntryType.DOCUMENT and m.documentKey is null")
     int restoreDocumentKey(@Param("newerId") Long newerId, @Param("documentKey") String documentKey);
 }

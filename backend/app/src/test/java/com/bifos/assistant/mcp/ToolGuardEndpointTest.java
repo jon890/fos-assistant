@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -177,30 +178,30 @@ class ToolGuardEndpointTest {
 
 
     @Test
-    @DisplayName("권한 밖 기억의 정리 turn 은 셸, 내장 도구와 웹 검색 등 외부 도구를 모두 막는다")
-    void memoryOrganizeTurnIsBlocked() throws Exception {
+    @DisplayName("프로필 처음 나누기 turn 은 셸, 내장 도구와 웹 검색 등 외부 도구를 모두 막는다")
+    void profileSeedTurnIsBlocked() throws Exception {
         String root = "fos-" + UUID.randomUUID();
         Conversation check = checkConversation(root);
         AgentExecution turn = running(root, check.id(), null);
-        checkRow(check.id(), CheckTrigger.MEMORY_ORGANIZE, turn.id());
+        checkRow(check.id(), CheckTrigger.PROFILE_SEED, turn.id());
 
         for (String tool : List.of("terminal", "browser_click", "vision_analyze")) {
-            assertBlocked(ask(tool, root, root), "기억 정리");
+            assertBlocked(ask(tool, root, root), "프로필을 나누는 실행");
         }
         for (String tool : List.of("web_search", "web_extract", "vision_analyze")) {
-            assertBlocked(askOutward(tool, root, root), "기억 정리");
+            assertBlocked(askOutward(tool, root, root), "프로필을 나누는 실행");
         }
     }
 
 
     @Test
-    @DisplayName("기본 비서가 읽을 수 있는 기억 영역을 정리하는 실행은 셸과 웹 검색을 허용한다")
-    void ordinaryMemoryOrganizeAllowsTools() throws Exception {
+    @DisplayName("신원까지 정리하는 하루 정리 실행은 셸과 웹 검색을 허용한다")
+    void memoryOrganizeAllowsTools() throws Exception {
         String root = "fos-" + UUID.randomUUID();
         Conversation room = checkConversation(root);
         AgentExecution turn = running(root, room.id(), null);
         ProactiveCheck check = ProactiveCheck.started(owner.id(), agent.id(), room.id(), CheckTrigger.MEMORY_ORGANIZE, false, NOW);
-        check.recordTargetCollections(List.of("knowledge"));
+        check.recordTargetCollections(List.of("identity", "knowledge"));
         check.attachRoot(turn.id(), root);
         checks.save(check);
 
@@ -711,5 +712,19 @@ class ToolGuardEndpointTest {
         } catch (Exception ex) {
             throw new IllegalStateException(ex);
         }
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 시킨 쓰기를 읽는 판단은 도는 동안에도 웹 검색을 포함한 모든 도구가 막힌다")
+    void directedWriteJudgeCannotUseTools() throws Exception {
+        String session = RunSession.newDirectedWriteJudgeSession();
+        AgentExecution judgment = running(session, null, null);
+        judges.markJudge(judgment.id());
+
+        for (String tool : List.of("browser_navigate", "delegate_task", "web_search")) {
+            assertBlocked(ask(tool, session, session), "도구를 쓸 수 없다");
+        }
+        assertBlocked(ask("browser_navigate", session, "child-" + UUID.randomUUID()), "도구를 쓸 수 없다");
     }
 }

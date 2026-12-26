@@ -79,12 +79,12 @@ flowchart TD
 
 가계부를 연결한 사용자에게 말일 저녁마다 그 달 지출 리뷰를 남기는 길은 아래 "연결이 만든 작업" 이 갖는다([월말 지출 리뷰 스펙](../spending-review/spec.md) DECISION1, DECISION11, DECISION12, 사용자 2026-11-30). 가계부 플러그인이 "말일 지출 리뷰"(`0 20 L * *`)를 선언해, 가계부를 연결한 사용자에게 그 작업이 생긴다.
 
-예약 작업은 작업의 대화 방식과 상관없이 기본 대화에서 돌고 결과를 거기에 남긴다. 실행마다 새 대화를 열지 않는다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION44, [ADR-20261130 / room-results](../../../adr/ADR-20261130-room-results.md), 사용자 2026-11-30). 대화 방식 칸(`conversation_mode`, `task.conversation_id`, `conversation.task_id`)은 옛 작업 대화의 목록 묶음이 읽으므로 남기고 새로 쓰지 않는다.
+예약 작업은 작업의 대화 방식과 상관없이 기본 대화에서 돌고 결과를 거기에 남긴다. 실행마다 새 대화를 열지 않는다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION44, [기본 대화 규칙](../../chat/single-chat-ui/README.md#정한-규칙), 사용자 2026-11-30). 대화 방식 칸(`conversation_mode`, `task.conversation_id`, `conversation.task_id`)은 옛 작업 대화의 목록 묶음이 읽으므로 남기고 새로 쓰지 않는다.
 
-근거는 [ADR-076](../../../../backend/docs/adr/ADR-076-예약-작업은-control-plane-이-갖고-발화한-실행은-대화-turn-경로로-돈다.md), [ADR-077](../../../../backend/docs/adr/ADR-077-발화는-trigger-와-예정-시각의-유일-제약으로-한-번만-만들고-놓친-발화는-작업마다-정한다.md), [ADR-20261130 / room-results](../../../adr/ADR-20261130-room-results.md)(대체된 [ADR-078](../../../adr/archive/ADR-078-예약-작업의-결과는-실행마다-새-대화가-기본이고-목록은-작업으로-묶는다.md)), [ADR-079](../../../../backend/docs/adr/ADR-079-예약-작업은-사용자당-10개-최소-간격-15분-하루-48번으로-제한한다.md) 이다.
-Hermes cron 을 대신하며 모델 단계와 「보고할 것 없음」 을 더한 근거는 [ADR-20261008 / cron-to-task](../../../adr/ADR-20261008-cron-to-task.md) 다.
-일정의 본체 컬럼 저장과 작업 기준 발화 잠금은 [ADR-20261016 / task-schedule-columns](../../../../backend/docs/adr/ADR-20261016-task-schedule-columns.md)가 정한다.
-칸은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 가 갖는다.
+근거는 [ADR-076](../../../../backend/docs/adr/ADR-076-예약-작업은-control-plane-이-갖고-발화한-실행은-대화-turn-경로로-돈다.md), [ADR-077](../../../../backend/docs/adr/ADR-077-발화는-trigger-와-예정-시각의-유일-제약으로-한-번만-만들고-놓친-발화는-작업마다-정한다.md), [기본 대화 규칙](../../chat/single-chat-ui/README.md#정한-규칙), [예약 작업의 상한](README.md#정한-규칙) 이다.
+Hermes cron 을 대신하며 모델 단계와 「보고할 것 없음」 을 더한 근거는 [ADR-076](../../../../backend/docs/adr/ADR-076-예약-작업은-control-plane-이-갖고-발화한-실행은-대화-turn-경로로-돈다.md) 과 [정한 규칙](README.md#정한-규칙) 이다.
+일정의 본체 컬럼 저장과 작업 기준 발화 잠금은 [ADR-077](../../../../backend/docs/adr/ADR-077-발화는-trigger-와-예정-시각의-유일-제약으로-한-번만-만들고-놓친-발화는-작업마다-정한다.md)가 정한다.
+칸은 [`Task`](../../../../backend/core/src/main/java/com/bifos/assistant/task/domain/Task.java) 가 갖는다.
 
 **이 문서의 일반 예약 작업은 `task.kind = TURN` 이다.**
 매일 깨우기는 같은 발화 표를 쓰는 `CHECK` 이고, 사용자당 작업 수 상한과 일반 목록에서 뺀다.
@@ -94,14 +94,15 @@ Hermes cron 을 대신하며 모델 단계와 「보고할 것 없음」 을 더
 
 ### 화면(예약 작업)
 
-`/tasks` 는 내 작업 목록, `/tasks/new` 는 만들기, `/tasks/{id}` 는 고치기와 멈추기, 다시 켜기, 지우기, 최근 실행 목록이다. 실행 줄을 누르면 그 대화로 간다.
-설정의 「대화」 묶음에 「예약 작업」 이 있고, `/tasks` 는 설정 틀 안에서 열린다.
+`/tasks` 는 할 일 화면의 "예약 작업" 묶음, `/tasks/new` 는 만들기, `/tasks/{id}` 는 고치기와 멈추기, 다시 켜기, 지우기, 최근 실행 목록이다. 실행 줄을 누르면 그 대화로 간다.
+묶음은 할 일의 "진행 상황" 탭에서 작업 보드 아래에 있다. `/todo` 로 열면 보드부터 보이고, `/tasks` 로 열면 같은 화면을 묶음의 자리로 내려 연다.
 
 - 시각 고르기의 「매일」, 「매주」, 「매달」, 「한 번」 은 화면이 5필드 cron 이나 `ONCE` 로 바꿔 보낸다. 서버는 cron 만 안다
 - 에이전트를 고르는 칸이 없다. 작업은 기본 비서로 돈다([비서 중심 대화](../../chat/assistant-hub/flow.md) 의 "입구를 비서로 모으기")
-- 목록 응답(`TaskList`)은 작업과 함께 켜진 작업의 하루 합계(`dailyUsed`)와 한도(`dailyLimit`)를 준다. 화면은 합계를 맨 위에 보이고, 지켜보는 일을 보통 작업 위에 따로 보인다
+- 목록 응답(`TaskList`)은 작업과 함께 켜진 작업의 하루 합계(`dailyUsed`)와 한도(`dailyLimit`)를 준다. 묶음은 합계를 맨 위에 보이고, 지켜보는 일을 보통 작업 위에 따로 보인다
 - `/tasks/{id}` 는 저장한 지시를 「지금 지시」 에 마크다운으로 보인다. 그 아래 폼의 지시 칸은 원문 그대로이고, 저장해야 위의 글이 바뀐다
 - 실행 줄의 까닭이 `NOTHING_TO_REPORT` 면 조용히 끝냈다는 문구를 보인다
+- `/tasks/{id}` 와 설정의 「아침 브리핑」 에 「지금 실행」 단추가 있다. 저장된 상태가 멈춤이면 단추를 잠그고 켜면 실행할 수 있다고 알린다. 규칙은 아래 「지금 실행」 이 갖는다
 
 설정의 「지난 대화」 보관함은 `taskId` 가 있는 옛 작업 대화를 날짜 묶음에서 빼고, 맨 위 「예약 작업」 묶음 아래 작업 이름마다 접힌 줄 하나로 모은다. 새 발화는 작업 대화를 만들지 않는다.
 제목 찾기는 작업 대화의 제목도 보고, 걸린 대화가 있는 작업 줄은 사용자가 앞서 접어 두었어도 검색어가 바뀌면 다시 펼친다.
@@ -141,7 +142,7 @@ Hermes cron 을 대신하며 모델 단계와 「보고할 것 없음」 을 더
 
 #### 연결이 만든 작업
 
-플러그인이 `assistant.json` 의 `scheduled_tasks` 로 정기 작업을 선언하면(선언 형식은 [`connectors/README.md`](../../../../connectors/README.md) 의 「정기 작업 선언」), 사용자가 그 플러그인을 연결할 때 이 작업이 저절로 생긴다. 사용자는 보통 작업처럼 보고 고치고 멈추고 지운다. 규칙의 원본은 [월말 지출 리뷰 설계](../spending-review/design.md) 의 「연결이 만든 작업의 수명」 과 「발화」 이고, 결정은 [ADR-20261130 / plugin-routines](../../../adr/ADR-20261130-plugin-routines.md) 가 갖는다.
+플러그인이 `assistant.json` 의 `scheduled_tasks` 로 정기 작업을 선언하면(선언 형식은 [`connectors/README.md`](../../../../connectors/README.md) 의 「정기 작업 선언」), 사용자가 그 플러그인을 연결할 때 이 작업이 저절로 생긴다. 사용자는 보통 작업처럼 보고 고치고 멈추고 지운다. 규칙의 원본은 [월말 지출 리뷰 설계](../spending-review/design.md) 의 「연결이 만든 작업의 수명」 과 「발화」 이고, 결정은 [ADR-20261130 / plugin-routines](../../../../connectors/docs/adr/ADR-20261130-plugin-routines.md) 가 갖는다.
 
 - 연결이 `READY` 가 되면 선언마다 줄을 하나 만든다(서비스 시간대, `SKIP`, 늘 알림). 작업 수 상한에 닿으면 만들지 않고 연결 화면이 「예약 작업이 가득 차 「<제목>」 을 켜지 못했어요」 를 보인다. 이 작업도 상한에 센다
 - 연결을 해제하면 켜진 줄을 멈추고, 다시 연결하면 지금 뒤 다음 시각으로 다시 켠다. 사람이 멈추거나 지운 줄은 건드리지 않는다. 지운 선언은 다시 만들지 않는다. 늦게 온 해제나 준비 알림은 사용자 행을 잠근 뒤 지금 연결 상태를 다시 보고, 그 상태와 맞을 때만 멈추거나 만들거나 켠다. 반복 간격이 최소 간격보다 짧은 선언은 만들지 않는다
@@ -209,12 +210,13 @@ Hermes cron 을 대신하며 모델 단계와 「보고할 것 없음」 을 더
 **멈추기와 지우기는 시작과 작업 줄 잠금으로 순서를 정한다.** 멈추기, 다시 켜기, 지우기, 고치기는 작업 줄을 잠그고 읽고, 시작 단계는 `RUNNING` 을 적기 직전에 같은 줄을 잠그고 상태를 다시 본다.
 그래서 멈추기가 먼저 커밋되면 그 발화는 Hermes 에 보내지 않고 `SKIPPED`(`PAUSED`)로 닫힌다. `RUNNING` 이 먼저 커밋됐으면 그 발화는 끝까지 돈다. 멈추기는 이미 도는 발화를 멈추지 않는다.
 잠그는 순서는 늘 `task_run`, `app_user`, `task` 다. 교착을 막기 위해서다. 발화와 알림의 외래 키가 사용자 줄을 잠그므로, 발화 만들기와 살펴보기 닫기는 고치기와 다시 켜기처럼 작업 줄보다 사용자 줄을 먼저 잠근다. 필요 없는 줄은 건너뛴다.
+줄이 없으면 만드는 길(매일 살펴보기 설정, 연결이 만든 작업, 평가 브리핑)은 작업 줄이 있는지 먼저 보고 있을 때만 잠근다. 없는 줄을 잠그면 MySQL 이 빈 자리를 잠가, 동시에 첫 작업을 만드는 다른 사용자와 교착한다. 같은 줄이 동시에 두 번 오면 유일 색인이 하나만 남긴다. 매일 살펴보기 설정에서 진 요청은 409 `AGENT_BUSY` 를 받는다.
 
 turn 은 위임 결과를 전하는 자동 turn 과 같은 모양으로 돈다(`DelegationWakeService.runAutoTurn`).
 먼저 기본 대화의 "날이 바뀐 첫 메시지" 판정을 받는다([에이전트 팀](../../agent/agent-team/flow.md) 의 "대화방"). 날을 넘었으면 앞 이야기를 요약하고 session 을 바꾼 뒤, 그 turn 입력 앞에도 요약 단락을 붙인다. 새 session 의 첫 성공이 예약 turn 이어도 요약이 Hermes 에 들어가게 하려는 것이다.
 그다음 `예약 작업 「이름」 을 시작했어요` 알림 줄(`SYSTEM`)을 남기고 지시를 사용자 메시지로 저장하고, 대화의 자동 turn 수를 0 으로 돌린다. 루트 실행 줄을 만들면 Hermes 로 보내기 전에 그 번호를 도는 발화에 적어, 이 실행이 만든 할 일에 작업의 시작 글을 붙일 수 있게 한다. 지시문에는 사용자가 없을 때 도는 일의 기준을 붙인다.
 
-**예약 작업은 바깥 서비스를 보기만 한다(사용자 결정 2026-12-23).** 플러그인 쓰기는 서버도 거절한다([플러그인 도구 정책](../../connectors/connector-policy/flow.md)). 메일을 읽고 정리하는 일은 결과로 남긴다. "매일 아침 광고 메일을 휴지통으로 옮겨 줘" 처럼 바깥 서비스를 바꾸는 일은 사용자가 예약에 직접 적었어도 하지 않고 할 일로 남긴다. 답장과 댓글은 초안을 결과에 쓴다. 맡긴 하위 실행도 같은 기준을 받는다. 대화에서 이런 일을 예약하면 비서가 때가 되면 할 일로 남긴다고 미리 알린다. 기준과 까닭은 [ADR-20261203 / unattended-tools](../../../adr/ADR-20261203-unattended-tools.md) 가 갖는다.
+**예약 작업은 바깥 서비스를 보기만 한다(사용자 결정 2026-12-23).** 사용자가 지시에서 직접 시킨, 플러그인이 되돌릴 수 있다고 선언한 쓰기만 묻지 않고 한다(사용자 결정 2026-12-26, [예약 작업의 쓰기 허용](../scheduled-write-permission/README.md)). 선언한 플러그인은 아직 없다. 그 밖의 플러그인 쓰기는 서버도 거절한다([플러그인 도구 정책](../../connectors/connector-policy/flow.md)). 메일을 읽고 정리하는 일은 결과로 남긴다. "매일 아침 광고 메일을 휴지통으로 옮겨 줘" 처럼 바깥 서비스를 바꾸는 일은 선언한 도구가 없으면 사용자가 예약에 직접 적었어도 하지 않고 할 일로 남긴다. 답장과 댓글은 초안을 결과에 쓴다. 맡긴 하위 실행도 같은 기준을 받는다. 대화에서 이런 일을 예약하면 비서가 도구 결과의 `outside_access` 값대로 묻지 않고 할지 할 일로 남길지를 미리 알린다. 지시에 화면에 보이지 않는 문자가 있으면 저장하지 않는다. 기준과 까닭은 [ADR-20261203 / unattended-tools](../../../adr/ADR-20261203-unattended-tools.md) 가 갖는다.
 
 **맡긴 에이전트가 질문하면 기본 대화에 별도 일이 생긴다.** 예약 turn 은 나머지 내용으로 답을 마친다. 스킬 맡기기는 발화를 끝남으로 닫고 ‘맡긴 일이 질문을 남겼어요’를 대화에 남긴다. 질문 알림을 보내고 발화의 완료 알림은 생략한다. 답하면 사람이 맡긴 일의 도구 경계로 이어 가며 이어 가는 실행과 그 결과를 전하는 비서 답은 기억을 읽기만 한다. 사용자가 카드에서 직접 고른 저장은 서버가 카드에 보인 그대로 남긴다([맡은 에이전트의 질문 카드](../../agent/delegated-ask/README.md)).
 
@@ -234,6 +236,60 @@ turn 은 위임 결과를 전하는 자동 turn 과 같은 모양으로 돈다(`
 | 예외로 끝났다 | `FAILED`(`FAILED`). 실행 줄을 만든 뒤면 그 루트 실행 번호도 적는다 | `NEVER` 가 아니면 `TASK_FAILED` |
 
 주문 준비 도구를 불러 승인을 기다리는 turn 도 답을 마치면 `SUCCEEDED` 다. 승인은 [플러그인 도구 정책](../../connectors/connector-policy/flow.md) 의 "승인이 필요한 호출" 그대로 따로 살고, [알림](../attention/README.md) 의 `APPROVAL_REQUESTED` 가 사람을 부른다.
+
+#### 지금 실행
+
+예약 작업과 조건 지켜보기, 아침 브리핑을 예정 시각을 기다리지 않고 사람이 한 번 돌린다(`TaskFiring.fireNow`, `fireBriefingNow`).
+발화 줄만 지금 시각으로 만들고, 시작부터는 정해 둔 발화와 같은 길을 간다. 그래서 바깥 서비스에 쓸 수 있는 범위도 예약 때와 같다. 지시가 직접 시킨 쓰기의 판단도 같은 시작 코드가 한다.
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  press["「지금 실행」 을 누른다"]
+  lock["사용자 줄과 작업 줄을 잠근다"]
+  mine{"내 작업이고 지우지 않았나"}
+  active{"켜져 있나"}
+  open{"기다리거나 도는 회차가 있나"}
+  limit{"하루 상한이 남았나<br/>(브리핑은 상한이 없다)"}
+  queue["지금 시각의 발화 줄을 만든다<br/>다음 예정 시각은 그대로다"]
+  start["정해 둔 발화와 같은 시작<br/>TaskRunStarter"]
+  hermes["Hermes 가 예약 때와 같은 권한으로 돈다"]
+  notFound["찾을 수 없다고 답한다"]
+  skipped["돌리지 않은 까닭을 화면에 보인다"]
+  running["이미 진행 중이라고 보인다"]
+  started["시작했거나 차례를 기다린다고 보인다"]
+
+  press --> lock --> mine
+  mine -->|아니다| notFound
+  mine -->|맞다| active
+  active -->|꺼졌다| skipped
+  active -->|켜졌다| open
+  open -->|있다| running
+  open -->|없다| limit
+  limit -->|다 썼다| skipped
+  limit -->|남았다| queue --> start
+  start -->|시작하지 못할 까닭이 있다| skipped
+  start -->|열었거나 다른 대화를 기다린다| started
+  start --> hermes
+
+  classDef web fill:#dbeafe,stroke:#1d4ed8
+  classDef cp fill:#dcfce7,stroke:#15803d
+  classDef hermes fill:#fef3c7,stroke:#b45309
+  classDef rule fill:#e0e7ff,stroke:#4338ca
+  class press,notFound,skipped,running,started web
+  class lock,queue,start cp
+  class hermes hermes
+  class mine,active,open,limit rule
+```
+
+- 끝난 살펴보기의 발화 줄은 다음 간격까지 도는 중으로 남는다. 그래서 잠그기 전에 그런 줄을 먼저 닫아, 브리핑이 끝나면 바로 다시 누를 수 있다
+- 두 번 누른 요청은 잠금에서 기다렸다가 앞 요청이 만든 줄을 본다. 그래서 한 번만 돈다
+- 놓친 발화를 건너뛰는 설정(`MISSED`)과 읽지 않은 앞 보고(`UNREAD_REPORT`)는 이 실행을 막지 않는다. 앞의 것은 정해 둔 발화를 만들 때만, 뒤의 것은 매일 깨우기에만 본다
+- 꺼짐과 하루 상한으로 돌리지 않은 요청은 발화 줄과 알림을 남기지 않는다. 화면에 까닭을 바로 보이기 때문이다. 시작 단계가 건너뛴 발화는 정해 둔 발화처럼 줄이 남는다
+- 품질 평가의 즉시 발화(`BriefingSchedules.fireEvaluationNow`, `fireEvaluationTurn`)도 같은 `TaskFiring.fireChosen` 을 쓴다. 위의 판정은 받지 않는다
 
 #### 보고할 것 없음
 

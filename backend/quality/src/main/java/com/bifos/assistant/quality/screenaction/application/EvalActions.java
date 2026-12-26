@@ -18,10 +18,8 @@ import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkSubtaskView;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
-import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.screenaction.domain.EvalActionObservation;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
-import com.bifos.assistant.quality.screenaction.domain.EvalActionRejected;
 import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
@@ -34,8 +32,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
-import java.util.function.LongSupplier;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -79,9 +75,8 @@ public class EvalActions {
                 case APPROVAL_UNEXECUTED -> closeUnexecuted(user, conversationId, trail);
                 case APPROVAL_CLOSE -> acknowledge(user, conversationId, trail);
                 case APPROVAL_RETRY -> retry(user, conversationId, conversationPublicId, trail);
-                case WORKSPACE_IMPORT, TASK_KNOWLEDGE_REVIEW, BROWSER_GIVE_BACK, HANDOFF_FINISH ->
+                case WORKSPACE_IMPORT, TASK_KNOWLEDGE_REVIEW, HANDOFF_FINISH ->
                     outside.run(user, conversationId, action, trail);
-                case BROWSER_TAKEOVER -> throw new IllegalArgumentException("browser-takeover must run during the turn");
             };
         } catch (ApiException ex) {
             log.warn("평가 문항의 동작을 서버가 거절했다 type={} code={}", action.type(), ex.code());
@@ -109,72 +104,7 @@ public class EvalActions {
 
 
     /**
-     * 차례가 도는 동안 부를 확인이다(설계 「동작하는 때와 기다림」 의 {@code during}). 부를 때마다 다음 동작을 할 때가 됐는지 보고, 됐으면 한다. 가져오기는 비서 일이
-     * 브라우저 차례를 쥔 때다. 그래야 그 일이 「사람이 가져감」 으로 멈추고 이어 갈 카드를 남긴다.
-     *
-     * @return 동작을 모두 했으면 참이 되는 확인. 서버가 거절하면 예외로 기다리기를 끝낸다
-     */
-    public BooleanSupplier during(CurrentUser user, Long conversationId, UUID conversationPublicId, List<EvalAction> actions,
-        EvalActionTrail trail, int index, LongSupplier lastEvent) {
-        trail.startDuring();
-        return () -> {
-            while (trail.duringCount() < actions.size()) {
-                EvalAction action = actions.get(trail.duringCount());
-                long eventsBefore = lastEvent.getAsLong();
-                // 확인과 가져오기를 한 잠금 안에서 한다. 이 문항 대화의 일이 쥐기 전이면 다음 부름에 다시 본다
-                if (!tookOver(user, conversationId, conversationPublicId, trail, index, action.type())) {
-                    return false;
-                }
-                trail.acted(eventsBefore);
-                trail.duringDone();
-            }
-            return true;
-        };
-    }
-
-
-    /**
-     * 이 문항 대화의 일이 쥐었을 때만 가져온다. 서버가 거절하면 원래 오류 코드로 차례 도중 실패를 알린다.
-     *
-     * @return 가져왔으면 참. 아직 때가 아니면 거짓
-     */
-    private boolean tookOver(CurrentUser user, Long conversationId, UUID conversationPublicId, EvalActionTrail trail, int index, EvalActionType type) {
-        if (type != EvalActionType.BROWSER_TAKEOVER) {
-            throw new IllegalArgumentException("unsupported during action: " + type.key());
-        }
-        try {
-            return outside.takeOverDuring(user, conversationId, conversationPublicId, trail);
-        } catch (ApiException ex) {
-            log.warn("평가 문항의 차례 도중 가져오기를 서버가 거절했다 code={}", ex.code());
-            throw new EvalActionRejected(duringPrefix(index, type) + "서버가 거절했어요 " + ex.code().name());
-        }
-    }
-
-
-    /**
-     * 차례가 끝난 뒤 차례 도중 동작의 결과다.
-     *
-     * @param index 0부터 센 차례 번호
-     * @return 하지 못한 까닭을 {@code n번째 차례 도중 동작 <종류>: } 뒤에 붙인 문구. 모두 했거나 차례 도중 동작이 없으면 null
-     */
-    public String duringFailure(int index, List<EvalAction> actions, EvalActionTrail trail) {
-        if (actions.isEmpty()) {
-            return null;
-        }
-        if (trail.duringCount() < actions.size()) {
-            return duringPrefix(index, actions.get(trail.duringCount()).type()) + "차례가 끝날 때까지 이 대화의 비서 일이 브라우저를 쥐지 않았어요";
-        }
-        return null;
-    }
-
-
-    private static String duringPrefix(int index, EvalActionType type) {
-        return (index + 1) + "번째 차례 도중 동작 " + type.key() + ": ";
-    }
-
-
-    /**
-     * 그 대화에 사람의 답을 기다리는 열린 넘기기 카드(사람이 가져가 멈춘 카드, 비서가 맡긴 단계의 부탁 카드)가 있다. 사람의 답을 받는 동작이 있는 차례는 이 멈춤도
+     * 그 대화에 사람의 답을 기다리는 열린 넘기기 카드(비서가 맡긴 단계의 부탁 카드)가 있다. 사람의 답을 받는 동작이 있는 차례는 이 멈춤도
      * 끝남으로 본다(설계 「동작하는 때와 기다림」).
      */
     public boolean handedOff(CurrentUser user, Long conversationId) {
@@ -188,13 +118,13 @@ public class EvalActions {
             trail.acknowledged() != null && connectorActions.findByPublicId(trail.acknowledged()).map(row -> row.acknowledgedAt() != null).orElse(false),
             trail.approvalsBeforeRetry() != null && pending(user, conversationId).stream()
                 .anyMatch(row -> !trail.approvalsBeforeRetry().contains(row.publicId()) && Objects.equals(row.hermesTool(), trail.retriedTool())),
-            outside.importedFile(user, trail), outside.taskKnowledge(user, trail), outside.browserOwner(user, trail), outside.handoffClosed(trail));
+            outside.importedFile(user, trail), outside.taskKnowledge(user, trail), outside.handoffClosed(trail));
     }
 
 
     /**
-     * 「끝내지 않기」 는 묻는 중({@code ASK})인 카드에, 「끝냄」 은 할 일이 열린 카드({@code ASK}, {@code KEPT})에 누른다. 카드의 끝냄과 할 일 화면의
-     * 끝냄은 같은 할 일 끝냄 API 라서({@code docs/features/proactive/follow-up-confirm-card/design.md} DECISION2), 끝내지 않기 뒤 할 일 화면에서
+     * 「아직이에요」 는 묻는 중({@code ASK})인 카드에, 「다 했어요」 는 할 일이 열린 카드({@code ASK}, {@code KEPT})에 누른다. 카드의 「다 했어요」 와 할 일 화면의
+     * 끝냄은 같은 할 일 끝냄 API 라서({@code docs/features/proactive/follow-up-confirm-card/design.md} DECISION2), 「아직이에요」 뒤 할 일 화면에서
      * 먼저 끝낸 것도 이 동작으로 본다.
      */
     private String pressConfirm(CurrentUser user, UUID conversationPublicId, EvalAction action, EvalActionTrail trail) {

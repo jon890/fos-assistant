@@ -18,6 +18,7 @@ import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.followup.application.FollowUpAgentRequests;
+import com.bifos.assistant.followup.application.FollowUpChatStarts;
 import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpFinish;
@@ -31,6 +32,7 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -49,19 +51,23 @@ public class McpFollowUpTools {
     public static final String DONE = "follow_up_done";
     /** 작업 보드 구역과 조회 도구가 할 일 줄에 붙이는 key 의 앞머리다. 뒤가 할 일의 공개 번호다(WorkTreeItem 의 key). */
     static final String WORK_TREE_KEY = "follow-up:";
-    static final String NOT_DIRECTED = "이 실행은 할 일을 끝내지 못한다. 바꾸지 않았다. 끝냈다고 말하지 않고, 사용자에게 끝났는지 묻고 /now 에서 끝낼 수 있다고 안내한다.";
+    static final String NOT_DIRECTED = "이 실행은 할 일을 끝내지 못한다. 바꾸지 않았다. 끝냈다고 말하지 않고, 사용자에게 끝났는지 묻고 /todo 에서 끝낼 수 있다고 안내한다.";
     static final String ALREADY_CLOSED = "이 결과가 나온 할 일은 이미 끝났거나 지워졌다. 더 바꿀 것이 없다. 끝났는지 되묻거나 다시 부르지 않고 결과만 답한다.";
     static final String FINISHED = "할 일을 끝냈다. 화면에는 끝낸 할 일을 되돌리는 단추가 없다. 사용자가 잘못 끝냈다고 하면 "
         + "follow_up_propose 에 이 title 과 due_at 을 그대로, requested 를 true 로 주어 다시 적는다.";
-    static final String UNAVAILABLE = "할 일을 지금 다루지 못했다. 했다고 말하지 않고, 잠시 뒤 다시 부탁하거나 /now 화면에서 하라고 안내한다.";
+    static final String UNAVAILABLE = "할 일을 지금 다루지 못했다. 했다고 말하지 않고, 잠시 뒤 다시 부탁하거나 /todo 화면에서 하라고 안내한다.";
     /** 끝났는지 물을 때 읽는 길이다. 카드 결과와 도구 설명에만 둔다(follow-up-confirm-card 설계 DECISION7). */
     static final String CHECK_FINISHED = "카드를 띄운 할 일이 끝났는지 물으면 work_tree_list 를 column finished, query 에 그 title 로 불러 "
         + "완료 열에서 보고, 결과의 state 로 끝남과 그만둠을 구분해 답한다.";
     static final String CONFIRM = "끝내지 않았다. 이 대화는 바깥 글을 읽어 할 일을 바로 끝내지 못하고, 답 아래에 이 할 일의 확인 카드를 띄웠다. "
-        + "끝냈다고 말하지 않고, 답 아래 카드에서 「끝냄」 을 눌러 달라고 안내한다. " + CHECK_FINISHED;
+        + "끝냈다고 말하지 않고, 답 아래 카드에서 「다 했어요」 를 눌러 달라고 안내한다. " + CHECK_FINISHED;
     static final String CONFIRM_EXISTS = "끝내지 않았고 새 카드도 만들지 않았다. 이 대화에 이 할 일의 누르지 않은 확인 카드가 이미 있다. "
-        + "끝냈다고 말하지 않고, 앞의 카드에서 「끝냄」 을 눌러 달라고 안내한다. " + CHECK_FINISHED;
-    private static final String FOLLOW_UP_OPENED = "할 일로 적었다. 바로 챙긴다. 답에 /now 링크를 붙인다.";
+        + "끝냈다고 말하지 않고, 앞의 카드에서 「다 했어요」 를 눌러 달라고 안내한다. " + CHECK_FINISHED;
+    static final String STARTED = "이 제안을 대화에서 시작한 것으로 내렸다. 답 아래에 내린 제안과 되돌리는 단추가 보이니 답에 따로 적지 않고, 사용자가 부탁한 일을 이어서 한다. "
+        + "그 일을 모두 마치면 같은 follow_up 으로 started 없이 다시 불러 끝낸다.";
+    static final String NOT_STARTED = "이 실행은 제안을 대화에서 시작한 것으로 내리지 못한다. 바꾸지 않았다. 제안 이야기는 하지 않고 하던 일을 계속한다.";
+    static final String NO_SUGGESTION = "열린 제안 가운데 그런 key 가 없다. 바꾸지 않았다. 제안 이야기는 하지 않고 하던 일을 계속한다.";
+    private static final String FOLLOW_UP_OPENED = "할 일로 적었다. 바로 챙긴다. 답에 /todo 링크를 붙인다.";
     /** 이 도구의 결과를 보고 바로 답을 끝내느라 습관을 남기지 않는 일이 있어, 절을 받은 실행에만 붙인다. 남기라는 지시가 아니라 절에 맞는지 보라는 말이다. */
     private static final String NEXT_STEP_HABIT_CHECK = " 답을 쓰기 전에, 이 할 일이 앞 답에서 끝낸 일에 이어 시킨 것인지 공통 지침의 이어서 할 일 절에 비춰 본다. "
         + "해당하고 아직 남기지 않았으면 그 절대로 하고, 해당하지 않으면 그대로 답한다.";
@@ -74,6 +80,7 @@ public class McpFollowUpTools {
     private final FollowUpService followUps;
     private final ServiceTimeProperties serviceTime;
     private final BrowserToolSites toolDetails;
+    private final FollowUpChatStarts chatStarts;
 
 
     /**
@@ -170,10 +177,13 @@ public class McpFollowUpTools {
     }
 
 
-    @McpTool(name = DONE, order = 370, lead = "Mark a tracked follow-up as done.")
+    @McpTool(name = DONE, order = 370, lead = "Mark a tracked follow-up as done, or an open suggestion as started in chat.")
     public McpToolResult done(McpCaller caller, FollowUpDoneArguments arguments) {
         String ref = arguments.followUp();
         try {
+            if (Boolean.TRUE.equals(arguments.started())) {
+                return startInChat(caller, ref);
+            }
             FollowUpRight right = rights.rightOf(caller, arguments.userSaid());
             String target = ref;
             if (right.only() != null) {
@@ -203,10 +213,42 @@ public class McpFollowUpTools {
     }
 
 
+    /**
+     * 사용자가 대화에서 부탁한 일이 열린 제안과 같은 일이라 그 제안을 내린다. 같은 일인지는 모델이 정하고 key 로 가리킨다. 여기서는 사람이 보낸 글로 시작한 실행인지와
+     * 요청자의 열린 제안인지만 본다. 제목으로 찾지 않는다.
+     */
+    private McpToolResult startInChat(McpCaller caller, String ref) {
+        if (!rights.fromPerson(caller)) {
+            return notStarted(FollowUpReplyStatus.NOT_DIRECTED, NOT_STARTED);
+        }
+        AgentExecution origin = caller.originExecution();
+        return publicId(ref)
+            .flatMap(id -> chatStarts.start(caller.user(), origin.conversationId(), origin.id(), id))
+            .map(row -> completed(caller, new FollowUpReply(FollowUpReplyStatus.STARTED, STARTED, item(row), null)))
+            .orElseGet(() -> notStarted(FollowUpReplyStatus.NOT_FOUND, NO_SUGGESTION));
+    }
+
+
+    /** 제안을 내리지 못한 것은 부탁한 일을 막지 않는다. 끝내기의 실패처럼 되묻거나 할 일 목록을 다시 보게 하지 않는다. */
+    private static McpToolResult notStarted(FollowUpReplyStatus status, String message) {
+        return McpToolResult.failed(new FollowUpFailure(status, message, List.of()),
+            ToolFailureText.alternative(status.wire(), "제안은 그대로 두고 사용자가 부탁한 일을 계속한다"));
+    }
+
+
+    private static Optional<UUID> publicId(String ref) {
+        try {
+            return Optional.of(UUID.fromString(withoutWorkTreeKey(ref).strip()));
+        } catch (IllegalArgumentException ex) {
+            return Optional.empty();
+        }
+    }
+
+
     private McpToolResult finish(McpCaller caller, String ref) {
         FollowUpFinish finished = requests.finish(caller.user(), withoutWorkTreeKey(ref));
         return switch (finished.status()) {
-            case DONE -> completed(caller, new FollowUpReply(FollowUpReplyStatus.DONE, FINISHED, item(finished.matches().getFirst()), "/now"));
+            case DONE -> completed(caller, new FollowUpReply(FollowUpReplyStatus.DONE, FINISHED, item(finished.matches().getFirst()), "/todo"));
             case AMBIGUOUS -> ambiguous(finished.matches());
             case NOT_ACCEPTED -> notAccepted();
             case NOT_FOUND -> notFound();
@@ -224,6 +266,10 @@ public class McpFollowUpTools {
             case ONE -> {
                 FollowUpSnapshot target = found.matches().getFirst();
                 AgentExecution origin = caller.originExecution();
+                if (requests.startedByAssistant(caller.user(), origin.conversationId(), target.publicId())) {
+                    // 사용자가 비서에게 맡긴 일이다. 비서가 마쳤으니 사용자에게 다 했는지 묻지 않는다
+                    yield finish(caller, target.publicId().toString());
+                }
                 yield switch (confirmCards.show(caller.user(), origin.conversationId(), origin.id(), target.publicId())) {
                     case SHOWN -> confirmed(caller, FollowUpReplyStatus.CONFIRM, CONFIRM, target);
                     case EXISTS -> confirmed(caller, FollowUpReplyStatus.CONFIRM_EXISTS, CONFIRM_EXISTS, target);
@@ -299,7 +345,7 @@ public class McpFollowUpTools {
         return switch (status) {
             case NOT_FOUND -> ToolFailureText.alternative(status.wire(), "follow_up_list 로 확인해 다시 부르고, 없으면 사용자에게 되묻는다");
             case ALREADY_CLOSED -> ToolFailureText.alternative(status.wire(), "할 일은 그대로 두고 결과만 답한다");
-            case UNAVAILABLE -> ToolFailureText.alternative(status.wire(), "다른 방법이 없으니 /now 화면에서 하라고 안내하고 잠시 뒤 다시 해 달라고 알린다");
+            case UNAVAILABLE -> ToolFailureText.alternative(status.wire(), "다른 방법이 없으니 /todo 화면에서 하라고 안내하고 잠시 뒤 다시 해 달라고 알린다");
             default -> ToolFailureText.askUser(status.wire());
         };
     }

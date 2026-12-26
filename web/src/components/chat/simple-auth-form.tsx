@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
   simpleAuthFieldName,
+  simpleAuthKeepText,
   type SimpleAuthField,
 } from "@/lib/handoff-simple-auth";
 import { cn } from "@/lib/utils";
@@ -101,9 +102,11 @@ export function SimpleAuthForm({
         </div>
       ))}
       {state.fields.length > 0 ? (
-        <p className="text-xs text-muted-foreground">
-          넣은 정보는 암호화해 이 사이트에만 저장하고, 주민등록번호 뒷자리는
-          다시 보이지 않아요.
+        <p
+          data-testid="simple-auth-keep"
+          className="text-xs text-muted-foreground"
+        >
+          {simpleAuthKeepText(state, values)}
         </p>
       ) : null}
       {sending ? (

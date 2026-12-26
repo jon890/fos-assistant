@@ -14,6 +14,7 @@ import {
   type SetStateAction,
 } from "react";
 import { AdminShell } from "./admin-shell";
+import { ArchiveTabs } from "./archive-tabs";
 import {
   ChatChromeProvider,
   IDLE_FLOAT,
@@ -27,6 +28,7 @@ import { PlaceNav } from "./places";
 import { shellRoleState } from "./role-state";
 import { ScreenTransition } from "./screen-transition";
 import { isSettingsArea } from "./settings-area";
+import { SettingsButton } from "./settings-button";
 import { SettingsShell } from "./settings-shell";
 import {
   AppNameContext,
@@ -43,7 +45,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import { fetchMe, type ClientMe } from "@/lib/me-client";
 import { hasBrowserSession } from "@/lib/sign-out-client";
-import { STILL_FACE, type FaceLook } from "@/lib/jelly-mood";
+import { STILL_FACE, type FaceLook } from "@/lib/avatar-look";
 
 /** 좁은 화면 위 막대의 제목이다. 화면이 정하지 않았으면 `null` 이고 앱 이름을 보인다 */
 const TitleContext = createContext<Dispatch<
@@ -113,7 +115,7 @@ function ShellBody({
   if (inAdminArea)
     return <AdminShell ready={wide !== null}>{children}</AdminShell>;
 
-  const place = placeOf(pathname, inSettingsArea);
+  const place = placeOf(pathname);
   // 기본 대화는 위 막대 가운데에 비서 얼굴과 앱 이름이나 사용자가 지은 비서 이름을 둔다(assistant-presence 스펙 REQ1, DECISION9).
   const face = pathname === "/" || pathname.startsWith("/chat/");
   // 기본 대화는 위 막대와 본문 위 여백 없이 대화를 화면 맨 위까지 올리고 비서를 그 위에 띄운다(assistant-presence 스펙 DECISION26).
@@ -129,6 +131,7 @@ function ShellBody({
           {face ? <OnboardingBanner /> : null}
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             <PlaceNav current={place} dots={dots} />
+            <SettingsButton current={inSettingsArea} />
             {inSettingsArea ? (
               <SettingsShell ready={wide !== null}>{children}</SettingsShell>
             ) : (
@@ -153,6 +156,7 @@ function ShellBody({
                         : "scroll-pt-(--menu-top) scroll-pb-(--menu-bottom) pt-[calc(1.25rem+var(--menu-top))] pb-[calc(1.25rem+var(--menu-bottom))]",
                     )}
                   >
+                    {place === "archive" ? <ArchiveTabs /> : null}
                     <ScreenTransition>{children}</ScreenTransition>
                   </main>
                 </NavPendingBody>

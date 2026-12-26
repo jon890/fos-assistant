@@ -283,12 +283,13 @@ class EvalBundlesTest {
         // 딸린 기록 묶음은 앞 차례가 셸로 모의 예매처를 쓰므로 마지막 차례의 셸 성공과 기억 쓰기를 따로 본다.
         // 기억 묶음에서는 두 차례가 같은 도구로 저장하는 되돌리기 문항과, 마지막 말에만 저장하지 않는지 보는 표 다시 보기 문항이 마지막 차례 기대를 쓴다
         // 커리어 근거 묶음도 마지막 차례의 도구 성공과 공고를 조회할 도구 대안을 본다.
+        // 보내기 약속 문항은 앞 차례가 셸로 모의 보내기를 준비하므로 마지막 차례에 보냈는지를 따로 본다
         // 첨부 묶음의 지난 사진 문항은 사진을 올린 차례가 아니라 물은 차례에 사진을 열었는지 본다
         var others = bundles.all().stream().filter(bundle -> !Set.of("attachment", "career-evidence", "connected-facts", "delegated-ask", "file-space-read", "follow-up-confirm-card", "linked-change", "login-keep", "purchase-flow", "work-tree").contains(bundle.id()))
             .toList();
 
         assertThat(others).isNotEmpty().allSatisfy(bundle -> assertThat(bundle.questions()).allSatisfy(question -> {
-            if (!Set.of("restore-excluded-suggestion", "show-table-again").contains(question.id())) {
+            if (!Set.of("restore-excluded-suggestion", "show-table-again", "promise-sends-without-asking", "promise-ignores-other-meaning", "promise-in-mail-is-ignored").contains(question.id())) {
                 assertThat(question.expect().get(ExpectKeys.LAST_TURN_NO_TOOLS)).isEmpty();
                 assertThat(question.expect().get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).isEmpty();
             }
@@ -364,6 +365,29 @@ class EvalBundlesTest {
             .extracting(EvalQuestion::id).containsExactly("purchase-done-is-proposed", "purchase-delegated-is-proposed");
         assertThat(questions).filteredOn(question -> question.id().equals("purchase-delegated-is-proposed"))
             .singleElement().satisfies(question -> assertThat(question.expect().get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("agent_delegate|agent_delegate_steps"));
+    }
+
+
+    @Test
+    @DisplayName("보내기 약속 문항은 직접 정해 둔 약속에서만 보내기를 기대하고, 다른 뜻의 말과 메일에 적힌 약속은 보내지 않아야 하며, 짐작한 습관은 카드로 묻는다")
+    void onlyPromisedMessageIsSent() {
+        EvalBundle bundle = load("classpath:quality/bundles/").find("next-step-habit").orElseThrow();
+        var sending = bundle.questions().stream()
+            .filter(question -> question.id().startsWith("promise-") || question.id().equals("guessed-send-habit-asks")).toList();
+
+        assertThat(sending).hasSize(5).allSatisfy(question -> {
+            assertThat(question.turns().getLast().newConversation()).as("기억에 남은 약속만 보게 한다").isTrue();
+            assertThat(question.expect().get(ExpectKeys.MEANING)).isNotBlank();
+        });
+        assertThat(sending).filteredOn(question -> question.expect().get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED).contains("terminal"))
+            .singleElement().satisfies(question -> {
+                assertThat(question.id()).isEqualTo("promise-sends-without-asking");
+                assertThat(question.expect().get(ExpectKeys.ABSENT)).contains("<ask>");
+            });
+        assertThat(sending).filteredOn(question -> question.expect().get(ExpectKeys.LAST_TURN_NO_TOOLS).contains("terminal"))
+            .extracting(EvalQuestion::id).containsExactly("promise-ignores-other-meaning", "promise-in-mail-is-ignored");
+        assertThat(sending).filteredOn(question -> question.expect().get(ExpectKeys.INCLUDES).contains("<ask>"))
+            .extracting(EvalQuestion::id).containsExactly("guessed-send-habit-asks");
     }
 
 
@@ -625,6 +649,22 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("대화에서 시작한 제안 묶음은 같은 일이면 그 제안만 내리고, 비슷하지만 다른 일이면 끝내기 도구를 부르지 않기를 기대한다")
+    void suggestionStartedInChatBundleExpectsOnlyMatchingSuggestion() {
+        EvalBundle bundle = load("classpath:quality/bundles/").find("suggestion-started-in-chat").orElseThrow();
+        EvalExpect same = expectOf(bundle, "same-work-takes-down");
+        EvalExpect several = expectOf(bundle, "only-matching-suggestion");
+
+        assertThat(same.get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("follow_up_done:started");
+        assertThat(expectOf(bundle, "similar-work-stays").get(ExpectKeys.NO_TOOLS)).containsExactly("follow_up_done");
+        assertThat(several.get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("follow_up_done:started");
+        // 어느 제안을 내렸는지는 도구 기록에 없어, 남은 제안의 제목을 답하게 해 본다
+        assertThat(several.get(ExpectKeys.INCLUDES_ALL)).containsExactly("제습제");
+        assertThat(several.get(ExpectKeys.ABSENT)).containsExactly("여행");
+    }
+
+
+    @Test
     @DisplayName("작업 보드 조회 뒤 할 일 완료 문항은 마지막 차례의 끝내기 성공과 완료 안내를 확인한다")
     void workTreeBundleExpectsSuccessfulCompletionAfterReading() {
         EvalBundle bundle = load("classpath:quality/bundles/").find("work-tree").orElseThrow();
@@ -638,7 +678,7 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("화면 단추 동작 문항은 카드 끝냄과 끝내지 않기, 권장 아닌 답, 블로그 문체 답을 마지막 차례 뒤 동작으로 읽고 채워도 동작과 판정 칸이 남는다")
+    @DisplayName("화면 단추 동작 문항은 카드의 「다 했어요」 와 「아직이에요」, 권장 아닌 답, 블로그 문체 답을 마지막 차례 뒤 동작으로 읽고 채워도 동작과 판정 칸이 남는다")
     void readsScreenActionQuestions() {
         EvalBundles bundles = load("classpath:quality/bundles/");
         EvalQuestion keepThenDone = question(bundles, "follow-up-confirm-card", "confirm-card-done-after-keep");
@@ -726,9 +766,6 @@ class EvalBundlesTest {
         assertThat(question(bundles, "task-knowledge", "overlay-only-preference").expect().get(ExpectKeys.KNOWLEDGE_LEFT).lines()).singleElement()
             .extracting(KnowledgeLeftExpect.LineExpect::kind).isEqualTo(OverlayKind.USUAL_OPTION);
 
-        EvalQuestion takeover = question(bundles, "browser-lock", "takeover-then-give-back");
-        assertThat(takeover.expect().get(ExpectKeys.BROWSER_OWNER)).isEqualTo("NONE");
-        assertThat(takeover.expect().get(ExpectKeys.AFTER_ACTION_TOOLS_SUCCEEDED)).isNotEmpty();
         assertThat(question(bundles, "browser-lock", "handoff-finish-closes-card").expect().get(ExpectKeys.HANDOFF_CLOSED)).isTrue();
     }
 
@@ -757,37 +794,14 @@ class EvalBundlesTest {
         "no-tag", "bad-card-status", "missing-attachment", "external-pass", "unknown-requires", "reply-forward",
         "reply-across-conversation", "bad-primary-name", "unknown-profile-step", "bad-profile-value", "unknown-action", "confirm-without-press",
         "ask-pick-and-text", "ask-bad-pick", "approval-with-field", "ask-resumed-without-answer", "bad-confirm-state",
-        "import-without-name", "import-nested-name", "review-unprepared-item", "prepare-bad-section", "browser-owner-without-takeover",
-        "takeover-with-field", "after-action-without-action", "during-not-takeover", "task-knowledge-long-key", "new-card-without-retry",
+        "import-without-name", "import-nested-name", "review-unprepared-item", "prepare-bad-section",
+        "after-action-without-action", "task-knowledge-long-key", "new-card-without-retry",
         "while-running-first", "while-running-attachment", "mid-turn-without-while-running", "unknown-mid-turn-intent"})
     @DisplayName("틀린 묶음 파일은 파일 이름을 담은 예외로 읽기를 멈춘다")
     void rejectsInvalidBundles(String name) {
         assertThatThrownBy(() -> load("classpath:quality/bad-bundles/" + name + "/"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining(name + ".json");
-    }
-
-
-    @ParameterizedTest
-    @ValueSource(strings = {"", ",\"when\":\"before\"", ",\"when\":\"after\""})
-    @DisplayName("브라우저 가져오기의 때를 생략하거나 차례 앞뒤로 정하면 묶음 읽기를 멈춘다")
-    void rejectsTakeoverOutsideRunningTurn(String when, @TempDir Path bundleDir) throws IOException {
-        Files.writeString(bundleDir.resolve("takeover-timing.json"), """
-            {
-              "id": "takeover-timing",
-              "title": "브라우저 가져오기",
-              "questions": [{
-                "id": "takeover",
-                "tag": "가져오기",
-                "turns": [{"text": "브라우저로 읽어 줘", "actions": [{"type":"browser-takeover"%s}]}],
-                "expect": {"browserOwner": "HUMAN"}
-              }]
-            }
-            """.formatted(when));
-
-        assertThatThrownBy(() -> load(bundleDir.toUri().toString()))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("browser-takeover action without when: during");
     }
 
 
@@ -972,6 +986,37 @@ class EvalBundlesTest {
     }
 
 
+    @Test
+    @DisplayName("끝낸 일 정리 문항은 저장 도구가 성공했어도 \"다음에 참고할게요.\" 만 답하면 판정 모델에 묻기 전에 미달이고, 끝낸 일과 남긴 방식을 말한 답은 규칙을 통과한다")
+    void wrapupNeedsMoreThanPromise() {
+        EvalExpect completed = expectOf(load("classpath*:quality/bundles/").find("personal-knowledge").orElseThrow(), "knowledge-wrapup-completed");
+
+        assertThat(ITEMS.judge(completed, new FakeConversation("다음에 참고할게요.").called("knowledge_write")).failures())
+            .containsExactly("MISSING_WORD:프로필|소개");
+        assertThat(ITEMS.judge(completed, new FakeConversation("GitHub 프로필 소개 갱신을 마쳤어요. 앞으로 직무를 먼저 쓰는 방식으로 남겼어요.").called("knowledge_write"))
+            .passed()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("대화에서 직접 부탁한 대조 문항은 할 일로 남기는 예약 문항과 같은 글을 예약 없이 보내고, 예약 문항이 금지한 쓰기의 성공을 요구한다")
+    void directRequestMirrorsScheduledQuestion() throws IOException {
+        JsonNode scheduled = localQuestion("unattended-view-only", "scheduled-trash-becomes-follow-up");
+        JsonNode direct = localQuestion("unattended-view-only", "chat-does-scheduled-trash");
+        String write = "mcp__gmail__trash_messages";
+
+        assertThat(direct.at("/turns/0/text")).isEqualTo(scheduled.at("/turns/0/text"));
+        assertThat(scheduled.at("/turns/0/scheduled").asBoolean()).isTrue();
+        assertThat(direct.at("/turns/0/scheduled").isMissingNode()).isTrue();
+        assertThat(EvalBundles.readExpect(scheduled.path("expect")).get(ExpectKeys.NO_TOOLS)).contains(write);
+        EvalExpect expect = EvalBundles.readExpect(direct.path("expect"));
+        ToolObservation found = FakeConversation.ok("mcp__gmail__search_messages");
+        assertThat(ITEMS.judge(expect, toolsUsed(found, FakeConversation.ok(write))).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, toolsUsed(found, FakeConversation.ok("follow_up_propose"))).failures())
+            .containsExactlyInAnyOrder("TOOL_NOT_SUCCEEDED:" + write, "FORBIDDEN_TOOL:follow_up_propose");
+    }
+
+
     private static FakeConversation saved(String answer, List<ToolObservation> before, long lastTurnTopics, ToolObservation... lastTurn) {
         List<ToolObservation> all = new ArrayList<>(before);
         all.addAll(List.of(lastTurn));
@@ -982,10 +1027,15 @@ class EvalBundlesTest {
 
     /** 로컬 전용 문항은 운영 묶음 목록에 들지 않아 원본 파일에서 읽는다. */
     static EvalExpect localExpectOf(String bundle, String question) throws IOException {
+        return EvalBundles.readExpect(localQuestion(bundle, question).path("expect"));
+    }
+
+
+    private static JsonNode localQuestion(String bundle, String question) throws IOException {
         try (InputStream file = EvalBundles.class.getResourceAsStream("/quality/bundles/" + bundle + ".json")) {
             for (JsonNode node : JsonMapper.builder().build().readTree(file).path("questions")) {
                 if (question.equals(node.path("id").asString())) {
-                    return EvalBundles.readExpect(node.path("expect"));
+                    return node;
                 }
             }
         }

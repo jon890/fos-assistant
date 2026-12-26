@@ -91,6 +91,10 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskWrites<Ta
     Optional<Task> findByOwnerUserIdAndAgentIdAndKind(Long ownerUserId, Long agentId, TaskKind kind);
 
 
+    /** 위와 같은 한 줄이 있는지만 본다. */
+    boolean existsByOwnerUserIdAndAgentIdAndKind(Long ownerUserId, Long agentId, TaskKind kind);
+
+
     /** 그 사용자의 그 종류 작업 하나다. 사용자마다 하나뿐인 아침 브리핑을 읽는다. */
     Optional<Task> findFirstByOwnerUserIdAndKind(Long ownerUserId, TaskKind kind);
 
@@ -99,7 +103,10 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskWrites<Ta
     List<Task> findByOwnerUserIdAndKindAndConversationId(Long ownerUserId, TaskKind kind, Long conversationId);
 
 
-    /** 사용자의 아침 브리핑 줄을 잠그고 다시 읽는다. 시각 바꾸기와 발화가 작업 줄 잠금으로 순서를 정한다. */
+    /**
+     * 사용자의 아침 브리핑 줄을 잠그고 다시 읽는다. 시각 바꾸기와 발화가 작업 줄 잠금으로 순서를 정한다. 줄을 만들 트랜잭션은 줄이 있는 것을
+     * 본 뒤에만 부른다. 없는 줄로 부르면 MySQL 이 빈 자리를 잠가 다른 사용자의 저장과 교착한다.
+     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Task t where t.ownerUserId = :ownerUserId and t.kind = :kind")
     Optional<Task> findByOwnerUserIdAndKindForUpdate(@Param("ownerUserId") Long ownerUserId, @Param("kind") TaskKind kind);
@@ -122,6 +129,10 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskWrites<Ta
     List<Long> findOwnerIdsByKind(@Param("kind") TaskKind kind);
 
 
+    /**
+     * 사용자와 에이전트의 그 종류 작업 한 줄을 잠그고 읽는다. {@link #existsByOwnerUserIdAndAgentIdAndKind} 로 줄이 있는 것을 본 뒤에만
+     * 부른다. 없는 줄로 부르면 MySQL 이 빈 자리를 잠가 다른 사용자의 저장과 교착한다.
+     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Task t where t.ownerUserId = :ownerUserId and t.agentId = :agentId and t.kind = :kind")
     Optional<Task> findByOwnerUserIdAndAgentIdAndKindForUpdate(
@@ -154,7 +165,19 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskWrites<Ta
         @Param("ownerUserId") Long ownerUserId, @Param("connectorId") String connectorId, @Param("taskKey") String taskKey);
 
 
-    /** 위와 같은 한 줄을 잠그고 읽는다. 다시 연결이 켜기 전에 사람의 지움과 고침이 먼저 커밋되면 그 값을 본다(rule-68). */
+    /** 위와 같은 한 줄이 있는지만 본다. 엔티티를 읽어 두지 않아, 뒤이어 잠그고 읽을 때 옛 값이 남지 않는다. */
+    @Query("select count(t) > 0 from Task t where t.ownerUserId = :ownerUserId and t.connectorOrigin.connectorId = :connectorId"
+        + " and t.connectorOrigin.taskKey = :taskKey")
+    boolean existsByConnectorTask(
+        @Param("ownerUserId") Long ownerUserId, @Param("connectorId") String connectorId, @Param("taskKey") String taskKey);
+
+
+    /**
+     * 위와 같은 한 줄을 잠그고 읽는다. 다시 연결이 켜기 전에 사람의 지움과 고침이 먼저 커밋되면 그 값을 본다(rule-68).
+     *
+     * <p>{@link #existsByConnectorTask} 로 줄이 있는 것을 본 뒤에만 부른다. 없는 줄로 부르면 MySQL 이 빈 자리를 잠가 다른 사용자의 저장과
+     * 교착한다.
+     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Task t where t.ownerUserId = :ownerUserId and t.connectorOrigin.connectorId = :connectorId"
         + " and t.connectorOrigin.taskKey = :taskKey")

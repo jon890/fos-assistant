@@ -43,7 +43,6 @@ import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
-import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -213,7 +212,7 @@ public class ChatTurnRunner {
                 conversation.id(), routed.attached(), embedded -> stoppedQuestion + reply.text().apply(embedded) + asking, reply.extras(), reply.labels(),
                 runtimes.maxImages(routed.agent().runtimeTarget()));
             // 사용자가 보낸 글만 질문으로 넘긴다. 자동 turn 의 글은 Control Plane 이 정한 것이라 기억을 고르는 데 쓰지 않는다
-            // 하루 정리 실행은 그 에이전트가 받는 collection 대신 그 실행의 collection 집합의 개인 기억만 받는다(ADR-20261214 / memory-organize-all-areas)
+            // 하루 정리 실행은 그룹 기억을 빼고 그 실행의 collection 집합의 개인 기억만 받는다(ADR-20261214 / memory-organize-all-areas)
             Set<String> organizeCollections = intent instanceof TurnIntent.ProactiveCheck check ? check.check().memoryCollections() : null;
             timing.start(PrepPart.CONTEXT);
             // 문맥 조립과 도구 호출이 같은 값을 보게 한 번만 정해 실행 줄에 함께 적는다
@@ -225,21 +224,22 @@ public class ChatTurnRunner {
             // 셸·파일 도구가 실행 공간에서 돌면 넣을 파일을 /workspace/ 에 만들게 하고, 혼자 쓰는 에이전트에게는 작업 폴더 읽는 법을 알린다(file-space-read REQ8)
             boolean noWorkFolder = organizeCollections != null || intent instanceof TurnIntent.ProactiveCheck turn && !turn.check().readsWorkFolder();
             String input = workFolder.preamble(conversation, user.id(), routed.agent(), noWorkFolder) + questionInput(context, lead, agentInput.text());
-            // 먼저 살펴보기는 memory_remember 를 받지 않으므로 기억 지침도 싣지 않는다(ADR-080, ADR-20261204 / memory-auto-save)
+            // 먼저 살펴보기는 기억을 저장할 수 있고 지우기만 받지 않는다. 기억 지침은 싣지 않는다
             boolean proactiveCheck = intent instanceof TurnIntent.ProactiveCheck;
             context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent), !fromUnattendedWork);
             // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions). 아침 브리핑은 맡긴다
             if (!proactiveCheck) {
                 context = planPreview.appendTo(context, TurnIntent.scope(intent));
-                context = delegationTargets.appendTo(context, user, routed.agent().id());
+                context = delegationTargets.appendTo(context, user, conversation, routed.agent(), intent);
                 // 답을 기다리는 맡은 에이전트의 질문이 있으면 입력창 글이 그 답인지 비서가 판단하게 한다(delegated-ask 스펙 DECISION12)
                 // 답 중 글 판단이 켜진 사용자는 이 질문을 입력 앞의 맡긴 일 구역에서 받는다(mid-turn-message 설계 DECISION10)
                 context = openWorks.replacesWaitingAsks(user) ? context : waitingAsks.appendTo(context, user.id(), conversation.id());
             } else if (intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().delegates()) {
-                context = delegationTargets.appendTo(context, user, routed.agent().id(), proactive.check().delegateCodes());
+                context = delegationTargets.appendTo(context, user, conversation, routed.agent(), intent, proactive.check().delegateCodes());
             }
             boolean viewOnly = viewOnly(user, conversation, intent);
-            context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), viewOnly));
+            context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), viewOnly,
+                intent instanceof TurnIntent.Scheduled scheduled ? scheduled.directedWrites() : List.of()));
             // 예약 작업, 그 결과 답과 다시 전하는 답, 로그인 뒤 이어 가는 답이 모두 여기를 지난다. 먼저 살펴보기는 빼서 하루 정리가 묶음을 읽고 보관하게 둔다
             if (fromUnattendedWork && !proactiveCheck) {
                 context = context.withInstructions(context.instructions() + "\n\n" + UnattendedInstructions.NO_LINKED_RECORDS);
@@ -264,7 +264,7 @@ public class ChatTurnRunner {
                     user, routed.agent(),
                     current -> timing.measure(PrepPart.TIER, () -> TurnIntent.followsConversationModel(intent)
                         ? modelTiers.resolve(user, conversation, current)
-                        : modelTiers.resolveAutomatic(user, conversation, current, tierOf(intent))),
+                        : modelTiers.resolveAutomatic(user, conversation, current, TurnIntent.tierOf(intent))),
                     (current, resolved) -> chatTurnLifecycle.begin(
                         user, routed.withAgent(current), input, agentInput.images(), launchContext,
                         snapshot.withQuotaScope(resolved.quotaScope(evaluation)),
@@ -451,12 +451,6 @@ public class ChatTurnRunner {
     }
 
 
-    /** 예약 turn 이 이 turn 에만 쓸 모델 단계다. 다른 turn 과 단계를 고르지 않은 작업은 null 이다. */
-    private static ModelTier tierOf(TurnIntent intent) {
-        return intent instanceof TurnIntent.Scheduled scheduled ? scheduled.tier() : null;
-    }
-
-
     /** 연결이 만든 예약 작업이 Hermes 입력 끝에만 붙이는 글이다. 없으면 빈 글이다. */
     private static String inputSuffixOf(TurnIntent intent) {
         if (intent instanceof TurnIntent.Fresh fresh) {
@@ -554,7 +548,7 @@ public class ChatTurnRunner {
     /**
      * 실행에 남길 문맥 항목의 참조다. 결과를 전하는 turn 이면 Memory 항목 뒤로 입력에 실은 결과 항목을 잇는다(ADR-071).
      *
-     * <p>커넥터 에이전트의 turn 은 Memory 항목이 없어 결과 항목만 남는다.
+     * <p>Memory 항목이 없는 turn 은 결과 항목만 남는다.
      */
     static List<ContextSourceRef> sourceRefs(AssembledContext context, TurnIntent intent) {
         if (!(intent instanceof TurnIntent.DelegationResults results)

@@ -12,7 +12,7 @@ const SUGGESTION_POLL_MS = 5_000;
 const SEEN_SETTLE_MS = 300;
 
 /**
- * 할 일 화면의 두 탭과 「추천」 탭의 비서의 제안(docs/features/agent/task-catalog/spec.md REQ13, REQ14, REQ15, REQ30, REQ31, REQ32), 대기
+ * 할 일 화면의 두 탭과 「추천」 탭의 비서의 제안(docs/features/agent/task-catalog/spec.md REQ13, REQ14, REQ15, REQ23, REQ24, REQ30, REQ31, REQ32), 대기
  * 카드의 「이어 하기」(REQ33)를 본다. 제안 만들기와 이어 하기 판정은 Control Plane 테스트가 보므로 여기서는 응답을 정해 두고 화면과 보내는
  * 요청만 본다. 템플릿 카드와 상세 창은 `todo-templates.spec.ts` 가 본다.
  */
@@ -39,7 +39,21 @@ const BOARD = {
   connectable: [template("send-note", "보낼 메일 초안 쓰기", "writing")],
 };
 
-const suggestion = (n: number, title: string, category: string) => ({
+type StubSuggestion = {
+  id: string;
+  title: string;
+  description: string;
+  evidence?: string;
+  goal: string;
+  steps: string[];
+  category: string;
+};
+
+const suggestion = (
+  n: number,
+  title: string,
+  category: string,
+): StubSuggestion => ({
   id: String(n).repeat(32).slice(0, 32),
   title,
   description: `${title} 설명`,
@@ -60,6 +74,15 @@ const FIVE = [
   suggestion(4, "휴지 다시 찾아 드릴게요", "shopping"),
   suggestion(5, "생수 다시 찾아 드릴게요", "shopping"),
 ];
+
+/** 근거 한 줄이 말풍선 폭보다 긴 제안이다. 설명은 서버처럼 근거로 시작하는 한 덩이다 */
+const EVIDENCE =
+  "12월 8일 네이버에서 산 무선 이어폰의 교환 기한이 이번 주 금요일이라 그 전에 상태를 살펴보고 바꿀지 정해야 해요";
+const GROUNDED: StubSuggestion = {
+  ...suggestion(6, "무선 이어폰 교환 기한 챙겨 드릴게요", "shopping"),
+  evidence: EVIDENCE,
+  description: `${EVIDENCE}. 기한이 지나면 교환을 받지 못해요. 문제가 있으면 신청서를 채워 둘게요.`,
+};
 
 type Calls = {
   hide: unknown[];
@@ -162,8 +185,11 @@ async function stub(
         status: startStatus,
         json: { code: "TASK_SUGGESTION_NOT_FOUND", message: "" },
       });
-    const card = FIVE.find((item) => route.request().url().includes(item.id))!;
-    return route.fulfill({ json: { goal: card.goal, steps: card.steps } });
+    const card = [...FIVE, GROUNDED].find((item) =>
+      route.request().url().includes(item.id),
+    )!;
+    const { goal, steps, evidence } = card;
+    return route.fulfill({ json: { goal, steps, evidence } });
   });
   return calls;
 }
@@ -865,7 +891,7 @@ test("이런 건 빼 줘는 카드를 빼고 제목이 든 말을 기본 대화�
   });
 });
 
-test("시작하기는 시작한 뒤 기본 대화로 넘어가기 전에 단추를 다시 켜지 않는다 @both", async ({
+test("시작하기는 시작한 뒤 기본 대화로 넘어가기 전에 단추를 다시 켜지 않는다", async ({
   page,
 }) => {
   await routeBoard(page);
@@ -880,4 +906,109 @@ test("시작하기는 시작한 뒤 기본 대화로 넘어가기 전에 단추�
   release();
   await expect(page.getByTestId("user-message")).toHaveCount(1);
   expect(calls.start).toHaveLength(1);
+});
+
+test("근거가 있는 제안은 상세 창 제목 아래에 근거를 보이고 시작하면 비서의 제안 말풍선이 다시 읽어도 같으며, 근거가 없는 옛 제안은 근거 줄과 머리가 없다 @both", async ({
+  page,
+}, testInfo) => {
+  await routeBoard(page);
+  await stub(page, {
+    prepare: { state: "READY", cards: [GROUNDED, SUGGESTIONS[0]] },
+  });
+  const cards = page.getByTestId("task-suggestion");
+  const detail = page.getByRole("dialog");
+  const evidence = detail.getByTestId("suggestion-evidence");
+  const shoot = async (name: string) => {
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.screenshot({
+        path: testInfo.outputPath(
+          `${name}-${page.viewportSize()!.width}-${colorScheme}.png`,
+        ),
+        animations: "disabled",
+      });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+  };
+
+  await test.step("상세 창은 제목, 근거, 설명 순서이고 카드 목록에는 근거 줄이 따로 없다", async () => {
+    await page.goto(RECOMMEND);
+    await expect(cards).toHaveCount(2);
+    await expect(page.getByTestId("suggestion-evidence")).toHaveCount(0);
+    await cards.first().getByRole("button").click();
+    await expect(evidence).toHaveText(`근거${EVIDENCE}`);
+    const tops = await Promise.all(
+      [
+        detail.getByRole("heading", { name: GROUNDED.title }),
+        evidence,
+        detail.getByText(GROUNDED.description),
+      ].map(async (item) => (await item.boundingBox())!.y),
+    );
+    expect([...tops].sort((a, b) => a - b)).toEqual(tops);
+    expect(
+      await detail.evaluate((item) => item.scrollWidth - item.clientWidth),
+    ).toBeLessThanOrEqual(0);
+    await shoot("suggestion-evidence");
+  });
+
+  const start = page.getByTestId("suggestion-start");
+  const expectStart = async () => {
+    await expect(start).toHaveCount(1);
+    await expect(start).toContainText("비서의 제안");
+    await expect(start.getByTestId("suggestion-start-goal")).toHaveText(
+      GROUNDED.goal,
+    );
+    await expect(start.getByTestId("suggestion-start-step")).toHaveText([
+      "1)조건 정하기",
+      "2)찾기",
+      "3)정리",
+    ]);
+    const line = start.getByTestId("suggestion-start-evidence");
+    await expect(line).toHaveText(EVIDENCE);
+    // 긴 근거는 한 줄에서 말줄임하고 말풍선이 화면을 넘지 않는다.
+    // 저장된 행으로 바뀌며 다시 그려지는 사이에는 자리가 없어, 자리가 생길 때까지 다시 잰다.
+    await expect
+      .poll(async () => {
+        const box = await line.boundingBox();
+        return (
+          box && {
+            oneLine: box.height <= 24,
+            inside:
+              box.x >= 0 && box.x + box.width <= page.viewportSize()!.width,
+          }
+        );
+      })
+      .toEqual({ oneLine: true, inside: true });
+    if (testInfo.project.name === "mobile")
+      await expect
+        .poll(() =>
+          line.evaluate((item) => item.scrollWidth > item.clientWidth),
+        )
+        .toBe(true);
+  };
+
+  await test.step("시작하면 머리, 근거, 목표 글, 단계의 말풍선이고 대화를 다시 읽어도 같다", async () => {
+    await detail.getByRole("button", { name: "시작하기" }).click();
+    await expectStart();
+    // 답이 저장될 때까지 기다려, 다시 읽은 대화의 말풍선이 저장된 행이게 한다.
+    await expect(page.getByTestId("assistant-message").last()).toBeVisible();
+    await page.reload();
+    await expectStart();
+    await start.evaluate((item) => item.scrollIntoView({ block: "center" }));
+    await shoot("suggestion-start");
+  });
+
+  await test.step("근거가 없는 옛 제안은 근거 줄이 없고, 시작한 말풍선도 목표 글과 단계뿐이다", async () => {
+    await page.goto(RECOMMEND);
+    await cards.last().getByRole("button").click();
+    await expect(detail.getByText(SUGGESTIONS[0].description)).toBeVisible();
+    await expect(evidence).toHaveCount(0);
+    await detail.getByRole("button", { name: "시작하기" }).click();
+    const plain = page
+      .getByTestId("user-message")
+      .filter({ hasText: SUGGESTIONS[0].goal });
+    await expect(plain).toContainText("이렇게 해 줘");
+    await expect(plain).not.toContainText("비서의 제안");
+    await expect(start).toHaveCount(1);
+  });
 });

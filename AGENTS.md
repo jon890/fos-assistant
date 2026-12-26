@@ -12,7 +12,7 @@ Hermes Agent 를 Agent Runtime 으로 두고 이 저장소는 Control Plane 과 
 | [`docs/features/`](docs/features/README.md) | 영역별 기능 목록과 진행 상태, 기능마다 요구와 화면, Control Plane, Hermes 를 가로지르는 흐름 |
 | [`docs/flows/INDEX.md`](docs/flows/INDEX.md) | 여러 기능을 거치는 사용자 여정을 그림 한 장으로 볼 때. 단계마다 기능 문서로 링크한다 |
 | [`contracts/README.md`](contracts/README.md) | Control Plane API 의 계약. API 의 경로와 요청, 응답을 바꿀 때 코드보다 먼저 고친다 |
-| [`docs/adr/INDEX.md`](docs/adr/INDEX.md) | 되돌리기 어려운 결정과 그 근거 |
+| [`docs/adr/INDEX.md`](docs/adr/INDEX.md) | 되돌리기 어려운 기술 결정의 까닭 |
 | [`docs/code-rules/INDEX.md`](docs/code-rules/INDEX.md) | 코드 규칙의 고정 번호, 까닭과 예외, 연결한 검사 |
 | [`docs/code-review.md`](docs/code-review.md) | PR 을 리뷰하거나 리뷰 지적의 등급을 정할 때 |
 | [`docs/glossary.md`](docs/glossary.md) | 쓰는 말과 쓰지 않는 말을 고를 때 |
@@ -22,7 +22,7 @@ Hermes Agent 를 Agent Runtime 으로 두고 이 저장소는 Control Plane 과 
 | [Hermes 계약 목록](hermes/docs/contract/INDEX.md) | Hermes API, profile, 도구의 실제 동작을 확인할 때 |
 | [`connectors/AGENTS.md`](connectors/AGENTS.md) | 플러그인과 그 선언 `assistant.json`, 배포 묶음을 고칠 때 |
 
-문서 자리는 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md), [ADR-20261201 / feature-areas](docs/adr/ADR-20261201-feature-areas.md), [ADR-20261206 / flow-docs](docs/adr/ADR-20261206-flow-docs.md) 가 정하고 [문서 배치 검사](test/repo/doc-files.test.ts) 가 지킨다. 영역 목록은 `node scripts/docs/area-index.ts` 가 만든다.
+문서 자리는 [`docs/code-architecture.md`](docs/code-architecture.md#문서를-둘-자리) 가 정하고 [문서 배치 검사](test/repo/doc-files.test.ts) 가 지킨다. 목록은 `scripts/docs/area-index.ts`(기능)와 `adr-index.ts`(ADR)가 만든다.
 
 ## 용어
 
@@ -73,13 +73,13 @@ Hermes Agent 를 Agent Runtime 으로 두고 이 저장소는 Control Plane 과 
 
 ### 주제가 아니라 내용으로 나눈다
 
-Hermes 의 동작 계약은 [Hermes 계약 목록](hermes/docs/contract/INDEX.md) 이 갖고, 우리 환경의 값만 비공개 운영 저장소로 보낸다.
+Hermes 의 동작 계약은 여기 두고, 우리 환경의 값만 비공개 운영 저장소로 보낸다.
 
 ## 확인
 
 ### 마이그레이션 버전과 ADR 식별자
 
-새 ADR 을 둘 모듈과 이름, 제목, 링크, 목록 정렬은 [`docs/adr/INDEX.md`](docs/adr/INDEX.md) 의 규칙을 따른다.
+ADR 의 기준과 모양, 자리는 [`docs/adr/INDEX.md`](docs/adr/INDEX.md) 를 따른다.
 
 ### 로컬 검사와 PR
 
@@ -92,7 +92,7 @@ JavaScript 와 TypeScript 의 lint 와 포맷 범위, 고치는 명령은 [`web/
 3. push 하고 Ready PR 을 연다. 백엔드와 Hermes 를 포함한 전체 CI 가 바뀐 경로대로 돌고 자동 리뷰가 함께 시작된다. 필수 체크 `required` 는 Ready 의 실행에서만 나온다. 스펙과 설계처럼 문서만 바꾼 PR 은 문서 테스트만 돈다.
    - 아래 "동작을 바꾸는 개발의 순서" 에서 머지 전에 검증하는 PR(결제와 주문, 로그인 비밀번호와 그 저장, 삭제, 권한)은 Draft 로 열고 `검사:전체` 라벨을 붙여 전체 CI 를 미리 돌린다. 로컬 실제 검증을 마치면 Ready 로 바꾼다.
    - 라벨이 없는 Draft 의 CI 는 `public-safe`(공개 정보, PR 크기 경고)와 `quality`(저장소 단위 테스트, 코드 규칙, lint, 포맷, 웹 타입과 테스트)만 돈다.
-4. 독립 verify 대상이면 PR 을 연 직후 코디네이터가 검증을 시작한다. CI 와 리뷰, 검증의 지적은 모아서 한 번에 고쳐 push 한다.
+4. 확인받은 스펙이 있거나 [위험 라벨](docs/code-review.md#위험-라벨마다-더-볼-것)이 붙은 PR 은 열자마자 독립 verify 를 받는다. 그 밖은 구현한 세션이 검증하고 본문에 「같은 세션 검증」 이라고 적는다. 지적은 모아 한 번에 고치고, P1, P2 를 고쳤으면 바뀐 범위만 다시 받는다.
 5. `위험:금융`, `위험:보안` 라벨이 붙은 Ready PR 은 본문의 `로컬 실제 검증` 절에 `3/3 통과` 같은 통과 횟수가 없으면(표의 칸이면 `3/3`) `quality` 가 실패한다. 화면이나 모델이 걸리지 않으면 절의 첫 줄에 "해당 없음" 과 까닭을 적는다. 라벨이나 본문을 고치면 다시 검사한다.
 6. 전체 CI 와 자동 리뷰, 필요한 독립 verify 를 모두 통과하면 머지한다. 코디네이터는 검증을 기다리는 PR 을 머지 큐에 넣지 않는다.
 
@@ -124,7 +124,7 @@ pnpm --dir web test:browser chat.spec.ts
 맥에서 기다리지 않으려면 고른 테스트를 push 한 브랜치의 코드로 GitHub 에서 여러 번 돌린다. 결과는 머지 조건이 아니다.
 `gh workflow run pick-tests.yml --ref <브랜치> -f kind=backend -f module=app -f filters='*ChatServiceTest' -f repeat=10` (`kind` 는 `browser-service`, `web` 도 받고 `filters` 에 테스트 파일 이름을 준다)
 
-규칙과 까닭은 [ADR-20261202 / ci-job-selection](docs/adr/ADR-20261202-ci-job-selection.md) 가 갖는다.
+까닭은 [ADR-20261202 / ci-job-selection](docs/adr/ADR-20261202-ci-job-selection.md) 가 갖는다.
 
 공개 정보 검사의 값 목록은 repository secret `PUBLIC_REPO_DENYLIST` 다. `fos-home-infra` 의 목록이 바뀌면 secret 도 다시 넣는다.
 
@@ -148,7 +148,11 @@ pnpm --dir web test:browser chat.spec.ts
 
 ## 머지는 PR 로 한다
 
-PR 은 관심사 하나만 담고 층(backend 다음 web 연동)으로 나눈다. 리팩터링은 이동만 하는 커밋과 동작을 바꾸는 커밋을 나눈다. PR 을 여는 순서, 독립 verify 대상, 리뷰 반영은 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md#결정) 4~6절이 갖는다.
+PR 은 관심사 하나만 담고 층(backend 다음 web 연동)으로 나눈다. Hermes 변경은 backend PR 에 붙여도 되고, 타입이나 라우트 하나는 섞어도 된다. 리팩터링은 이동과 동작 변경의 커밋을 나눈다.
+
+- 단계를 커밋할 때마다 `node scripts/pr/pr-size.mjs origin/main HEAD` 로 크기 등급(A 부터 D)을 잰다. 기준값은 그 스크립트가 갖는다. D 면 다음 단계로 가기 전에 나누고, 나누지 않으면 PR 본문에 `크기 예외: <까닭>` 줄을 쓴다. 예외를 적어도 등급과 `size/D` 라벨은 그대로다. CI 는 크기로 실패하지 않는다.
+- 다른 PR 의 브랜치 위에 PR 을 쌓지 않고 main 에서만 연다. 앞 PR 이 필요하면 그 PR 이 머지된 뒤 연다(사용자 결정 2026-12-27).
+- 서로 다른 기능을 한 PR 로 합치지 않는다. 머지를 기다리는 동안 생긴 후속 고침은 그 PR 이 만든 결함이 아니면 다음 PR 로 보낸다.
 
 ## Code Review Rules
 

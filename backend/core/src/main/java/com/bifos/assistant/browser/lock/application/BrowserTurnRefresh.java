@@ -38,7 +38,8 @@ final class BrowserTurnRefresh {
         } else {
             line.heldSince.clear();
         }
-        line.resuming.values().removeIf(at -> !at.plus(resumeHold).isAfter(now));
+        line.keepHeldWhileActive(states, now);
+        line.resuming.values().removeIf(mark -> !mark.at().plus(resumeHold).isAfter(now));
         states.keySet().removeIf(line.resuming::containsKey);
         if (line.holder != null) {
             states.remove(line.approvalOrigins.get(line.holder.key));
@@ -51,21 +52,21 @@ final class BrowserTurnRefresh {
         boolean finishedSeat = line.reserved.keySet().stream().anyMatch(key -> states.get(key) == HolderState.GONE);
         line.reserved.keySet().removeIf(key -> states.containsKey(key) && states.get(key) != HolderState.HANDED
             && states.get(key) != HolderState.ACTIVE && states.get(key) != HolderState.HOLDING);
-        boolean finished = line.holder != null && line.holder.used && states.get(line.holder.key) == HolderState.GONE;
+        boolean finished = line.holder != null && (line.holder.used || line.holder.seat) && states.get(line.holder.key) == HolderState.GONE;
         if (line.holder != null) {
             settleHolder(line, states.get(line.holder.key), now, properties);
         }
+        if (humanHolds(human)) {
+            holdForHuman(line, human);
+        }
         handoff.ifPresent(card -> {
-            if (!line.passing && line.holder == null && line.reserved.isEmpty()) {
-                line.reserved.put(card.key(), BrowserSeatCause.HANDED);
-                line.remember(card.key(), card.conversationId());
-            }
+            line.reserveCard(card.key(), card.conversationId());
             if (!line.reserved.isEmpty()) {
                 line.reservedSince.put(line.reserved.firstEntry().getKey(), card.at());
             }
         });
         line.reserved.keySet().forEach(key -> line.reservedSince.putIfAbsent(key, now));
-        String expired = line.expiredSeat(now, properties.cardHold(), human.isEmpty() || human.filter(HumanCharge::taken).isPresent(), remoteOpen);
+        String expired = line.expiredSeat(now, properties.cardHold(), human.isEmpty(), remoteOpen);
         if (!line.reserved.isEmpty() || humanHolds(human)) {
             line.cleanupPending = false;
         } else if ((finished || finishedSeat) && line.holder == null) {
@@ -77,9 +78,7 @@ final class BrowserTurnRefresh {
             line.cleanupPending = false;
         }
         Optional<String> granted = Optional.empty();
-        if (humanHolds(human)) {
-            line.reserveHolder(reasonOf(human));
-        } else {
+        if (!humanHolds(human)) {
             granted = line.promote(now);
         }
         line.wake();
@@ -89,11 +88,28 @@ final class BrowserTurnRefresh {
     }
 
 
+    /**
+     * 사람 차지 동안 쥔 쪽을 맡아 둔 자리로 옮기고, 자리마다 자기 카드(같은 대화의 앞 답이 띄운 카드도 든다)인지 남의 카드인지 적는다. 사람 차지를 읽지 못했으면 어느 일의 카드인지 모르므로 남의 카드로
+     * 보고 기다리게 한다. 읽게 되면 바로잡는다.
+     */
+    static void holdForHuman(BrowserTurnLine line, Optional<HumanCharge> human) {
+        line.reserveHolder(BrowserSeatCause.DISPLACED);
+        human.ifPresent(charge -> line.settleCauses(charge.cards()));
+    }
+
+
     private static void settleHolder(BrowserTurnLine line, HolderState state, Instant now, BrowserTurnProperties current) {
         BrowserTurnHolder holder = line.holder;
         if (holder.seat) {
+            if (line.resuming.containsKey(holder.key)) {
+                // 이어 갈 실행을 기다리는 표시가 있으면 그 표시의 시간으로 센다. 앞 답이 3분 넘게 돌아도 끝난 뒤부터 센다
+                return;
+            }
             if (!holder.grantedAt.plus(current.resumeHold()).isAfter(now)) {
                 log.info("browser turn resume seat lapsed");
+                line.holder = null;
+            } else if (state == HolderState.GONE || state == HolderState.PARKED || state == HolderState.IDLE) {
+                // 표시가 없으면 카드가 어떤 까닭으로 닫혔든 받을 실행이 없다
                 line.holder = null;
             }
             return;
@@ -135,8 +151,8 @@ final class BrowserTurnRefresh {
 
 
     /**
-     * {@link BrowserHumanCharge#known} 으로 읽은 쪽이 줄의 잠금 안에서 쓸 사람 차지다. 그 값은 앞서 본 마지막 판정이므로, 잠금을 기다리는 사이 사람이 가져갔든
-     * 돌려줬든 지금 마지막 판정이 앞선다. 옛 사람 차지로 방금 받은 차례를 맡아 둔 자리로 옮기지 않게 한다. 마지막 판정이 없으면 읽은 값이다.
+     * {@link BrowserHumanCharge#known} 으로 읽은 쪽이 줄의 잠금 안에서 쓸 사람 차지다. 그 값은 앞서 본 마지막 판정이므로, 잠금을 기다리는 사이 카드가 열렸든
+     * 끝났든 지금 마지막 판정이 앞선다. 옛 사람 차지로 방금 받은 차례를 맡아 둔 자리로 옮기지 않게 한다. 마지막 판정이 없으면 읽은 값이다.
      */
     static Optional<HumanCharge> current(Optional<HumanCharge> read, Optional<HumanCharge> last) {
         return last.or(() -> read);
@@ -144,7 +160,7 @@ final class BrowserTurnRefresh {
 
 
     /**
-     * DB 를 직접 읽은 훑기가 줄의 잠금 안에서 쓸 사람 차지다. 잠금 밖에서 읽은 뒤 잠금을 기다리는 사이 가져오기가 사람 차지를 적었으면 그 마지막 판정이 앞선다.
+     * DB 를 직접 읽은 훑기가 줄의 잠금 안에서 쓸 사람 차지다. 잠금 밖에서 읽은 뒤 잠금을 기다리는 사이 카드가 열려 사람 차지를 적었으면 그 마지막 판정이 앞선다.
      * 사람 차지로만 바꾸므로 차례를 더 주는 쪽으로는 바뀌지 않는다(docs/features/admin/eval-screen-actions/design.md 의 「동작하는 때와 기다림」).
      */
     static Optional<HumanCharge> latest(Optional<HumanCharge> read, Optional<HumanCharge> last) {
@@ -164,16 +180,5 @@ final class BrowserTurnRefresh {
     /** 사람 차지인가. 읽지 못했으면 사람 차지로 보고 차례를 주지 않는다. */
     static boolean humanHolds(Optional<HumanCharge> human) {
         return human.map(HumanCharge::human).orElse(true);
-    }
-
-
-    /** 그 사람 차지가 가져오기 때문인가. 읽지 못했으면 가져온 것으로 본다. */
-    static boolean takenNow(Optional<HumanCharge> human) {
-        return human.map(HumanCharge::taken).orElse(true);
-    }
-
-
-    static BrowserSeatCause reasonOf(Optional<HumanCharge> human) {
-        return human.filter(HumanCharge::taken).isPresent() ? BrowserSeatCause.TAKEN : BrowserSeatCause.HANDED;
     }
 }

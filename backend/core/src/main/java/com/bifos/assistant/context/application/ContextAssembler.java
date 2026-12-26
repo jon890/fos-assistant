@@ -2,6 +2,7 @@ package com.bifos.assistant.context.application;
 
 import com.bifos.assistant.context.domain.ResultHeader;
 import com.bifos.assistant.context.application.dto.AssembledContext;
+import com.bifos.assistant.context.application.dto.ComposedInstructions;
 import com.bifos.assistant.context.application.dto.ContextBodyMode;
 import com.bifos.assistant.context.application.dto.ContextBundle;
 import com.bifos.assistant.context.domain.ContextFreshness;
@@ -103,7 +104,7 @@ public class ContextAssembler implements OmittedMemories {
             """.stripTrailing();
 
     /**
-     * 받는 기억 영역 목록의 머리 줄과 안내 글이다. 그룹이 고칠 수 있는 기억 절과 따로 둔다. 목록은 실행마다 그 에이전트가 받는 영역으로 만든다
+     * 받는 기억 영역 목록의 머리 줄과 안내 글이다. 그룹이 고칠 수 있는 기억 절과 따로 둔다. 목록은 실행마다 그 실행이 받는 영역으로 만든다
      * ({@code docs/features/memory/memory-topic-thread/design.md} 의 「모델이 영역을 고르는 길(PR1)」).
      */
     static final String AREAS_HEADER = """
@@ -154,11 +155,12 @@ public class ContextAssembler implements OmittedMemories {
      */
     public AssembledContext withResponseInstructions(AssembledContext context, CurrentUser user, InstructionScope scope, boolean personStartedAnswer) {
         // 범위마다 다른 절과 기억 글을 뒤에 두어 실행마다 같은 앞부분을 길게 한다
-        String instructions = sharedInstructions.compose(user.groupId(), scope, personStartedAnswer) + profileInstructions.sectionFor(user.id(), scope);
+        ComposedInstructions shared = sharedInstructions.compose(user.groupId(), scope, personStartedAnswer);
+        String instructions = shared.text() + profileInstructions.sectionFor(user.id(), scope);
         if (context.instructions() != null && !context.instructions().isBlank()) {
             instructions += ContextBudgetWriter.SEPARATOR + context.instructions();
         }
-        return context.withInstructions(instructions);
+        return context.withInstructions(instructions).withInstructionSet(shared.instructionSetRef());
     }
 
 
@@ -170,8 +172,8 @@ public class ContextAssembler implements OmittedMemories {
      * 나머지 Memory 에 닿을 길이 없어진다. 요약 구역은 떼어 둔 자리를 쓰지 않으므로, 색인 전체가 몫(상한의 1/4) 안에 들 때는
      * 색인을 밀어내지 못한다. 몫보다 긴 색인은 몫까지만 떼어 두므로 남는 줄이 빠질 수 있다.
      *
-     * <p>싣는 것은 요청자가 볼 수 있고 그 에이전트가 받는 collection 의 항목뿐이다(ADR-053). 커넥터 에이전트와
-     * 찾지 못한 에이전트는 아무것도 받지 않는다.
+     * <p>싣는 것은 요청자가 볼 수 있는 모든 영역의 항목이고 어느 에이전트든 같다(ADR-053). 찾지 못한 에이전트는
+     * 아무것도 받지 않는다.
      *
      * @param agentId 이 실행을 도는 에이전트의 번호
      */
@@ -196,7 +198,7 @@ public class ContextAssembler implements OmittedMemories {
      * @param fromUnattendedWork 사람이 시작하지 않은 일에서 나온 실행인가. 실행 줄에도 같은 값을 적는다
      */
     public AssembledContext assemble(CurrentUser user, Long agentId, String question, boolean fromUnattendedWork) {
-        return assembleIn(user, memories.accessOf(agentId).startedBy(fromUnattendedWork), question);
+        return assembleIn(user, memories.accessOf(user, agentId).startedBy(fromUnattendedWork), question);
     }
 
 
@@ -216,7 +218,7 @@ public class ContextAssembler implements OmittedMemories {
     }
 
 
-    /** 정한 범위의 조립이다. 하루 정리 실행은 {@code MemoryAccess.organize} 로 그 collection 하나의 개인 기억만 받는다(ADR-20261204 / memory-job-runs). */
+    /** 정한 범위의 조립이다. 하루 정리 실행은 {@code MemoryAccess.organize} 로 모든 영역의 개인 기억만 받는다(ADR-20261214 / memory-organize-all-areas). */
     public AssembledContext assembleIn(CurrentUser user, MemoryAccess access, String question) {
         Instant now = clock.instant();
         List<Memory> always = memories.alwaysInjectedFor(user, access);

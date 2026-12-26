@@ -852,6 +852,7 @@ class ChatServiceTest {
 
         assertThat(contextSources.findByIdExecutionIdOrderByIdPositionAsc(turn.executionId()))
             .as("실행 %s 에 남은 문맥 참조", turn.executionId())
+            .filteredOn(row -> !row.source().equals(AssembledContext.INSTRUCTION_SET))
             .extracting(
                 ExecutionContextSource::position,
                 ExecutionContextSource::source,
@@ -863,7 +864,7 @@ class ChatServiceTest {
                 tuple(2, "MEMORY_INDEX", "memory:" + indexed.id(), "TITLE_ONLY"));
         // 표의 모든 칸을 읽어 어느 칸에도 제목과 본문이 없는지 본다.
         List<Map<String, Object>> rows = jdbc.queryForList("select * from execution_context_source where execution_id = ?", turn.executionId());
-        assertThat(rows).hasSize(3);
+        assertThat(rows).as("기억 셋과 지시문의 판 한 줄").hasSize(4);
         assertThat(rows.stream().flatMap(row -> row.values().stream()).map(String::valueOf))
             .as("실행 %s 의 문맥 참조 줄의 칸 값", turn.executionId())
             .noneSatisfy(value -> assertThat(value)
@@ -1836,8 +1837,9 @@ class ChatServiceTest {
     @Test
     @DisplayName("켜진 스킬 목록은 에이전트마다 캐시하고 SkillsChanged 를 받으면 다시 읽는다")
     void cachesEnabledSkillListPerAgentAndRereadsOnSkillsChanged() {
-        // 캐시가 읽은 시각부터 재도록 시계를 멈춘다. 흐르는 시계에서는 아래 29초가 보관 시간을 넘길 수 있다
-        clock.set(Instant.now());
+        // 캐시가 읽은 시각부터 재도록 시계를 멈춘다. 흐르는 시계에서는 아래 29초가 보관 시간을 넘길 수 있다.
+        // 한국 시각 정오에 멈춘다. 자정 직전이면 아래 29초가 날을 넘겨 어제 대화를 요약하는 실행이 하나 더 간다
+        clock.set(Instant.parse("2026-11-18T03:00:00Z"));
         CurrentUser dad = member("dad@example.com", "dad");
         Long agentId = agents.findByCode("dad").orElseThrow().id();
         skillsOf("dad", true, "shopping");

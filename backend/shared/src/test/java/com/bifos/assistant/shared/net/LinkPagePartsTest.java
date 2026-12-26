@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class LinkPagePartsTest {
 
@@ -27,6 +29,85 @@ class LinkPagePartsTest {
 
         assertThat(head.name()).isEqualTo("공개 이름");
         assertThat(head.icons()).containsExactly("/real.png");
+    }
+
+
+    @Test
+    @DisplayName("사진 후보는 페이지에 적힌 순서와 상관없이 og:image, secure_url, twitter:image, 상품 정보의 차례이고 이름마다 첫 값 하나다")
+    void ordersPreviewCandidates() {
+        String html = jsonLd("{\"@type\":\"Product\",\"image\":\"https://img.example.com/ld.png\"}")
+            + jsonLd("{\"@type\":\"Product\",\"image\":\"https://img.example.com/other-product.png\"}")
+            + "<meta name='twitter:image' content='https://img.example.com/tw.png?a=1&amp;b=2'>"
+            + "<meta property='og:image:secure_url' content='https://img.example.com/secure.png'>"
+            + "<meta property='og:image' content=' '>"
+            + "<meta property='og:image' content='https://img.example.com/og.png'>"
+            + "<meta property='og:image' content='https://img.example.com/og2.png'>";
+
+        assertThat(LinkPageParts.previewImages(html)).containsExactly(
+            "https://img.example.com/og.png",
+            "https://img.example.com/secure.png",
+            "https://img.example.com/tw.png?a=1&b=2",
+            "https://img.example.com/ld.png");
+    }
+
+
+    @Test
+    @DisplayName("같은 주소를 여러 자리에 적은 페이지의 후보는 하나다")
+    void keepsSameCandidateOnce() {
+        String html = "<meta property='og:image' content='/a.png'><meta name='twitter:image' content='/a.png'>"
+            + jsonLd("{\"@type\":\"Product\",\"image\":\"/a.png\"}");
+
+        assertThat(LinkPageParts.previewImages(html)).containsExactly("/a.png");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"@type\":\"Product\",\"image\":\"/p.png\"}",
+        "{\"@type\":\"Product\",\"image\":[\"/p.png\",\"/q.png\"]}",
+        "{\"@type\":\"Product\",\"image\":{\"@type\":\"ImageObject\",\"url\":\"/p.png\"}}",
+        "{\"@type\":\"Product\",\"image\":[{\"url\":\"/p.png\"}]}",
+        "{\"@type\":\"Product\",\"image\":{\"@type\":\"ImageObject\",\"contentUrl\":\"/p.png\",\"url\":\"/page\"}}",
+        "[{\"@type\":\"Product\",\"image\":{\"contentUrl\":\"/p.png\"}},{\"@type\":\"Product\",\"image\":\"/related.png\"}]",
+        "{\"@type\":\"https://schema.org/Product\",\"image\":\"/p.png\"}",
+        "{\"@type\":\"http://schema.org/Product\",\"image\":\"/p.png\"}",
+        "{\"@type\":[\"Thing\",\"Product\"],\"image\":\"/p.png\"}",
+        "[{\"@type\":\"BreadcrumbList\",\"image\":\"/x.png\"},{\"@type\":\"Product\",\"image\":\"/p.png\"}]",
+        "{\"@graph\":[{\"@type\":\"Organization\",\"image\":\"/x.png\"},{\"@type\":\"Product\",\"image\":\"/p.png\"}]}"
+    })
+    @DisplayName("상품 사진은 글, 배열의 첫 항목, 객체의 contentUrl 이나 url 에서 읽고 상품은 맨 위, 배열, @graph 에서 찾는다")
+    void readsProductImageShapes(String json) {
+        assertThat(LinkPageParts.previewImages(jsonLd(json))).containsExactly("/p.png");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "", "null", "3", "{\"@type\":\"Product\"", "{\"@type\":\"Product\"}", "{\"@type\":\"Product\",\"image\":[]}",
+        "{\"@type\":\"Product\",\"image\":{\"url\":3}}", "{\"@type\":\"Article\",\"image\":\"/x.png\"}"
+    })
+    @DisplayName("깨졌거나 상품 사진이 없는 JSON-LD 는 그것만 건너뛰고 다음 상품 정보를 읽는다")
+    void skipsUnusableJsonLd(String json) {
+        assertThat(LinkPageParts.previewImages(jsonLd(json))).isEmpty();
+        assertThat(LinkPageParts.previewImages(jsonLd(json) + jsonLd("{\"@type\":\"Product\",\"image\":\"/p.png\"}")))
+            .containsExactly("/p.png");
+    }
+
+
+    @Test
+    @DisplayName("JSON-LD 가 아닌 스크립트 속의 글은 상품 정보로 읽지 않고, 상한보다 긴 script 태그 뒤의 상품 정보는 읽는다")
+    void readsOnlyJsonLdScripts() {
+        String product = "{\"@type\":\"Product\",\"image\":\"/p.png\"}";
+        assertThat(LinkPageParts.previewImages("<script>var a = '<script type=\"application/ld+json\">" + product + "';</script>")).isEmpty();
+
+        String longTag = "<script src=\"data:text/javascript;base64," + "A".repeat(LinkPageParts.MAX_TAG_CHARS) + "\"></script>";
+        assertThat(LinkPageParts.previewImages(longTag + "<SCRIPT data-x TYPE='application/LD+JSON; charset=utf-8'>" + product + "</SCRIPT >"))
+            .containsExactly("/p.png");
+    }
+
+
+    private static String jsonLd(String json) {
+        return "<script type=\"application/ld+json\">" + json + "</script>";
     }
 
 

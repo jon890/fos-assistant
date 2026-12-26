@@ -3,16 +3,16 @@
 import { useEffect, useState } from "react";
 import { isPublicId } from "@/lib/conversation-id";
 import { TODO_ENTRY_PARAM } from "@/lib/notification";
-import { Notice } from "@/components/ui/notice";
 import {
-  inChatHandoff,
   type Handoff,
+  type HandoffAction,
   type HandoffOutcome,
 } from "@/lib/handoff";
 import { closeHandoff, readHandoffs } from "@/lib/handoff-api";
 import type { ElsewhereWaiting } from "@/lib/task-card";
 import { useApprovalList } from "./approval-list";
 import { HandoffCard } from "./handoff-list";
+import { HandoffScreen, useHandoffWatches } from "./handoff-screen";
 import { ConnectionCard } from "./connection-card";
 import { LoginCard } from "./login-card";
 import { SimpleAuthCard } from "./simple-auth-card";
@@ -90,7 +90,9 @@ function ElsewhereConversation({
     message: string;
     code?: string;
   } | null>(null);
+  /** 원격 화면을 펼친 카드의 번호다. 한 번에 하나만 펼친다 */
   const [loginScreen, setLoginScreen] = useState<string | null>(null);
+  const watches = useHandoffWatches();
   const [closing, setClosing] = useState(false);
 
   useEffect(() => {
@@ -131,6 +133,41 @@ function ElsewhereConversation({
     setReloads((count) => count + 1);
     onChanged();
   }
+
+  function foldScreen(handoff: Handoff) {
+    watches.fold(handoff);
+    setLoginScreen((current) =>
+      current === handoff.handoffId ? null : current,
+    );
+  }
+
+  function toggleScreen(handoff: Handoff) {
+    if (loginScreen === handoff.handoffId) return foldScreen(handoff);
+    const opened = handoffs.find((item) => item.handoffId === loginScreen);
+    if (opened) watches.fold(opened);
+    watches.reset(handoff);
+    setLoginScreen(handoff.handoffId);
+  }
+
+  // 거절된 까닭이 카드에 보이게 화면을 먼저 접는다
+  function finish(handoff: Handoff, action: HandoffAction) {
+    foldScreen(handoff);
+    void close(handoff, action.outcome);
+  }
+
+  const screenFor = (handoff: Handoff) =>
+    loginScreen === handoff.handoffId ? (
+      <HandoffScreen
+        handoff={handoff}
+        conversationId={line.conversationId}
+        changed={watches.changed(handoff)}
+        folded={watches.folded(handoff)}
+        onScreen={(view) => watches.onScreen(handoff, view)}
+        onReset={() => watches.reset(handoff)}
+        onClose={() => foldScreen(handoff)}
+        onDone={(action) => finish(handoff, action)}
+      />
+    ) : null;
 
   return (
     <div
@@ -183,17 +220,13 @@ function ElsewhereConversation({
           <HandoffCard
             key={handoff.handoffId}
             handoff={handoff}
-            onStop={() => void close(handoff, "STOP")}
+            screen={screenFor(handoff)}
+            error={error?.id === handoff.handoffId ? error.message : null}
+            onOpen={() => toggleScreen(handoff)}
+            onDone={(action) => finish(handoff, action)}
           />
         ),
       )}
-      {error &&
-      handoffs.some(
-        (handoff) =>
-          handoff.handoffId === error.id && !inChatHandoff(handoff.need),
-      ) ? (
-        <Notice variant="error">{error.message}</Notice>
-      ) : null}
     </div>
   );
 }

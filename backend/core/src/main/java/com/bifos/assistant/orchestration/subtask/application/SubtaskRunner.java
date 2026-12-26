@@ -3,6 +3,9 @@ package com.bifos.assistant.orchestration.subtask.application;
 import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRuns;
+import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
+import com.bifos.assistant.model.domain.type.ModelTier;
+import com.bifos.assistant.orchestration.delegation.application.dto.PickedModel;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
@@ -151,6 +154,7 @@ public class SubtaskRunner {
                     input = input.prefixed(original.prefix());
                 }
             }
+            input = input.on(grandchild.map(row -> grandchildModel(row, origin)).orElseGet(() -> modelOf(subtask)));
             Handoff handoff = new Handoff();
             RunSession session = grandchild
                 .map(row -> new RunSession(Objects.requireNonNullElse(row.getRuntimeSessionId(), row.getHermesSessionId()), row.getHermesSessionId()))
@@ -188,6 +192,24 @@ public class SubtaskRunner {
                 runs.release();
             }
         }
+    }
+
+
+    /** 이 줄에 적힌 고른 단계다. 없으면 null 이고 부모를 따른다. 부모 없이 도는 일은 그 일을 맡긴 실행의 범주에서 그 단계를 찾는다. 맡길 때 확인한 범주와 같다. */
+    private PickedModel modelOf(DelegatedSubtask subtask) {
+        return subtask.modelTier() == null ? null
+            : new PickedModel(subtask.modelTier(), DelegatedSubtask.categoryExecutionIdOf(subtasks.findByWorkIdOrderBySeqAsc(subtask.workId())));
+    }
+
+
+    /**
+     * 손자를 이어 갈 단계다. 손자는 줄이 없어 고른 단계가 앞 실행에만 남아 있다. 앞 실행의 단계가 부모와 다르면 맡기며 고른 것이라 그 단계로 잇고, 같으면 부모를
+     * 따른다.
+     */
+    private PickedModel grandchildModel(DelegatedAskRow row, AgentExecution parent) {
+        String asked = executions.findById(row.getExecutionId()).map(AgentExecution::modelTier).orElse(null);
+        ModelTier tier = DelegatedModelTiers.tierOf(asked);
+        return tier == null || parent == null || asked.equals(parent.modelTier()) ? null : new PickedModel(tier, parent.id());
     }
 
 
@@ -325,7 +347,7 @@ public class SubtaskRunner {
 
     /** 예매에서 선택을 받는 때다. 자리를 먼저 잡으면 사람이 고르기 전에 결제 화면에 닿아 비서가 이어 갈 수 없다. */
     static final String BOOKING_ORDER = "예매라면 좌석이나 자리를 잡기 전에 purchase_candidates 의 후보 카드로 사람의 마지막 선택을 받고, 고른 뒤에 그 자리를 잡는다. "
-        + "선택을 받기 전에 이미 잡았으면 결제 단추를 누르지 않고 browser_handoff 의 payment, ORDER_SHEET 로 화면을 넘겨 사용자가 직접 결제하게 한다.\n\n";
+        + "선택을 받기 전에 이미 잡았으면 결제 단추를 누르지 않고 browser_page_act 의 handoff_required 로 화면을 넘겨 사용자가 직접 결제하게 한다.\n\n";
 
 
     /** 같은 사용자의 비공개 구매 담당에게 이번 구매 요청의 원문을 직접 전한다. */

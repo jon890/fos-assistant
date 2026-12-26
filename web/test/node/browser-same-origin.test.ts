@@ -8,7 +8,7 @@ import { ACTION_ID_PATTERN } from "../../src/lib/connector-action.ts";
 
 const HOST = "assistant.example.test";
 const CARD = "0190f5b4-0000-7000-8000-0000000000ab";
-const INPUT_URL = `https://${HOST}/api/browser/screen/input`;
+const INPUT_URL = `https://${HOST}/api/browser/screen/input?handoffId=${CARD}`;
 
 type Handler = (request: Request) => Promise<Response>;
 type SiteHandler = (
@@ -83,6 +83,12 @@ async function loadRoutes() {
   dependencies["@/lib/same-origin"] = await load(
     "../../src/lib/same-origin.ts",
   );
+  dependencies["@/lib/my-identity"] = { IDENTITY_BODY_LIMIT: 8 * 1024 };
+  dependencies["./api-response.ts"] = dependencies["@/lib/api-response"];
+  dependencies["./handoff-login.ts"] = {};
+  dependencies["@/lib/handoff-login-route"] = await load(
+    "../../src/lib/handoff-login-route.ts",
+  );
   const base = "../../src/app/api/browser/";
   return {
     calls,
@@ -92,8 +98,11 @@ async function loadRoutes() {
     browser: await load(`${base}route.ts`),
     screen: await load(`${base}screen/route.ts`),
     input: await load(`${base}screen/input/route.ts`),
-    giveBack: await load(`${base}give-back/route.ts`),
     savedLogin: await load(`${base}saved-logins/[site]/route.ts`),
+    identity: await load("../../src/app/api/me/identity/route.ts"),
+    identityEnabled: await load(
+      "../../src/app/api/me/identity/enabled/route.ts",
+    ),
     adminDelete: await load("../../src/app/api/admin/browsers/[id]/route.ts"),
     adminStop: await load(
       "../../src/app/api/admin/browsers/[id]/stop/route.ts",
@@ -115,7 +124,26 @@ test("같은 출처의 입력은 Control Plane 으로 넘긴다", async () => {
     inputRequest({ origin: `https://${HOST}` }),
   );
   assert.equal(response.status, 204);
-  assert.deepEqual(routes.calls, ["/api/v1/browser/screen/input"]);
+  assert.deepEqual(routes.calls, [
+    `/api/v1/browser/screen/input?handoffId=${CARD}`,
+  ]);
+});
+
+test("화면을 여는 요청은 웹이 스스로 다시 잇는 것인지를 Control Plane 에 함께 알린다", async () => {
+  const routes = await loadRoutes();
+  for (const query of ["", "&reconnect=true"]) {
+    const response = await routes.screen.GET(
+      new Request(
+        `https://${HOST}/api/browser/screen?handoffId=${CARD}${query}`,
+        { headers: { host: HOST } },
+      ),
+    );
+    assert.equal(response.status, 200);
+  }
+  assert.deepEqual(routes.calls, [
+    `/api/v1/browser/screen?handoffId=${CARD}`,
+    `/api/v1/browser/screen?handoffId=${CARD}&reconnect=true`,
+  ]);
 });
 
 test("다른 출처의 입력은 Control Plane 을 부르지 않고 403 이다", async () => {
@@ -235,6 +263,16 @@ test("상태를 바꾸는 브라우저 라우트는 모두 다른 출처를 막�
         ),
       cross("DELETE", `https://${HOST}/api/browser/saved-logins/naver.com`),
     ],
+    [routes.identity.GET, cross("GET", `https://${HOST}/api/me/identity`)],
+    [routes.identity.PATCH, cross("PATCH", `https://${HOST}/api/me/identity`)],
+    [
+      routes.identity.DELETE,
+      cross("DELETE", `https://${HOST}/api/me/identity`),
+    ],
+    [
+      routes.identityEnabled.PUT,
+      cross("PUT", `https://${HOST}/api/me/identity/enabled`),
+    ],
     [routes.browser.DELETE, cross("DELETE", `https://${HOST}/api/browser`)],
     [
       routes.screen.GET,
@@ -261,65 +299,31 @@ test("상태를 바꾸는 브라우저 라우트는 모두 다른 출처를 막�
 test("같은 출처에서 연 화면 GET 은 Origin 없이도 Control Plane 으로 간다", async () => {
   const routes = await loadRoutes();
   const response = await routes.screen.GET(
-    new Request(`https://${HOST}/api/browser/screen`, {
+    new Request(`https://${HOST}/api/browser/screen?handoffId=${CARD}`, {
       headers: { host: HOST, "sec-fetch-site": "same-origin" },
     }),
   );
   assert.equal(response.status, 200);
-  assert.deepEqual(routes.calls, ["/api/v1/browser/screen"]);
+  assert.deepEqual(routes.calls, [`/api/v1/browser/screen?handoffId=${CARD}`]);
 });
 
-test("화면 열기와 입력은 카드 번호를 그대로 넘기고 모양이 틀린 번호는 400 이다", async () => {
+test("카드 번호가 없거나 모양이 틀리면 화면을 열거나 입력하지 않고 400 이다", async () => {
   const routes = await loadRoutes();
-  const open = (query: string) =>
-    routes.screen.GET(
+  for (const query of ["", "?handoffId=", "?handoffId=../admin"]) {
+    const opened = await routes.screen.GET(
       new Request(`https://${HOST}/api/browser/screen${query}`, {
         headers: { host: HOST },
       }),
     );
-  const type = (query: string) =>
-    routes.input.POST(
-      new Request(`${INPUT_URL}${query}`, {
+    assert.equal(opened.status, 400, query);
+    const typed = await routes.input.POST(
+      new Request(`https://${HOST}/api/browser/screen/input${query}`, {
         method: "POST",
         headers: { host: HOST },
         body: "{}",
       }),
     );
-
-  for (const query of ["?handoffId=", "?handoffId=../admin"]) {
-    assert.equal((await open(query)).status, 400, query);
-    assert.equal((await type(query)).status, 400, query);
+    assert.equal(typed.status, 400, query);
   }
   assert.deepEqual(routes.calls, []);
-
-  assert.equal((await open(`?handoffId=${CARD}`)).status, 200);
-  assert.equal((await type(`?handoffId=${CARD}`)).status, 204);
-  assert.deepEqual(routes.calls, [
-    `/api/v1/browser/screen?handoffId=${CARD}`,
-    `/api/v1/browser/screen/input?handoffId=${CARD}`,
-  ]);
-});
-
-test("돌려주기는 카드 번호가 든 본문만 넘기고, 빈 본문과 JSON 이 아닌 본문은 400 이다", async () => {
-  const routes = await loadRoutes();
-  const giveBack = (body?: string) =>
-    routes.giveBack.POST(
-      new Request(`https://${HOST}/api/browser/give-back`, {
-        method: "POST",
-        headers: { host: HOST, "content-type": "application/json" },
-        body,
-      }),
-    );
-
-  assert.equal((await giveBack()).status, 400);
-  assert.equal(
-    (
-      await giveBack(
-        JSON.stringify({ handoffId: "0190f5b4-0000-7000-8000-0000000000ab" }),
-      )
-    ).status,
-    204,
-  );
-  assert.equal((await giveBack("돌려줘")).status, 400);
-  assert.deepEqual(routes.calls, ["/api/v1/browser/give-back"]);
 });

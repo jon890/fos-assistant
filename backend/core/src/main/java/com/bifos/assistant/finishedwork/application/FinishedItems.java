@@ -7,7 +7,9 @@ import com.bifos.assistant.connector.action.domain.ApprovalGroupKey;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.approval.application.dto.FinishedApproval;
 import com.bifos.assistant.connector.handoff.application.dto.FinishedTaskCard;
+import com.bifos.assistant.finishedwork.application.dto.WriteTurn;
 import com.bifos.assistant.finishedwork.domain.FirstSentence;
+import com.bifos.assistant.finishedwork.domain.WriteAction;
 import com.bifos.assistant.finishedwork.domain.type.FinishedKind;
 import com.bifos.assistant.finishedwork.domain.type.FinishedState;
 import com.bifos.assistant.shared.contract.chat.ChatPlace;
@@ -33,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * 원본 기록을 완료한 일 줄로 바꾼다. 규칙은 docs/features/chat/todo-screen/design.md 의 「줄이 되는 것과 되지 않는 것(PR1)」 과 「펼친 내용(PR1)」 이
@@ -43,6 +46,7 @@ import java.util.UUID;
  * <li>사람이 없는 카드 안의 승인은 따로 승인한 일 줄이고, 그 안의 쓰기는 보이지 않는다(todo-screen 스펙 DECISION21, DECISION24).
  * <li>승인과 쓰기는 범위 첫 순간보다 앞의 것까지 받는다. 범위 안에 끝난 맡긴 일의 안 줄은 범위 앞의 것도 보이고, 따로 줄은 범위 안에 끝난 것만이다.
  * <li>승인 카드를 거친 쓰기는 승인한 일 쪽만 줄이다. 작업 기록의 승인 카드 줄은 키 앞붙임으로 뺀다.
+ * <li>따로 줄이 되는 쓰기의 제목은 그 쓰기를 한 답의 첫 문장이고, 같은 답의 같은 날 쓰기는 한 줄이다(todo-screen 스펙 DECISION25).
  * </ul>
  */
 final class FinishedItems {
@@ -57,6 +61,7 @@ final class FinishedItems {
     private final Map<UUID, ConversationFact> conversationsByPublicId;
     private final Map<String, String> results;
     private final Map<String, List<MessageFile>> files;
+    private final Map<Long, WriteTurn> turns;
 
 
     /**
@@ -64,9 +69,11 @@ final class FinishedItems {
      * @param attendedRoots 사람이 있는 루트 번호
      * @param results 끝난 맡긴 일 카드 열쇠마다 결과 답 본문
      * @param files 끝난 맡긴 일 카드 열쇠마다 결과를 전한 답의 결과물 파일
+     * @param turns 쓰기를 한 트리 루트 번호마다 그 답
      */
     FinishedItems(ZoneId zone, Instant from, Instant to, Map<Long, Long> roots, Set<Long> attendedRoots, Map<Long, ConversationFact> conversations,
-        Map<UUID, ConversationFact> conversationsByPublicId, Map<String, String> results, Map<String, List<MessageFile>> files) {
+        Map<UUID, ConversationFact> conversationsByPublicId, Map<String, String> results, Map<String, List<MessageFile>> files,
+        Map<Long, WriteTurn> turns) {
         this.zone = zone;
         this.from = from;
         this.to = to;
@@ -77,6 +84,7 @@ final class FinishedItems {
         this.conversationsByPublicId = new HashMap<>(conversationsByPublicId);
         this.results = results;
         this.files = files;
+        this.turns = turns;
     }
 
 
@@ -103,26 +111,33 @@ final class FinishedItems {
                     approval.title(), approval.pluginName(), stateView(stateOf(approval)), approval.endedAt()));
             }
         }
+        List<SettledWorkLog> own = new ArrayList<>();
         for (SettledWorkLog write : writes) {
-            if (CARD_PREFIXES.stream().anyMatch(write.sourceKey()::startsWith)) {
+            if (throughCard(write)) {
                 continue;
             }
             FinishedTaskCard card = write.executionId() == null ? null : cardOfExecution.get(write.executionId());
             if (card != null) {
                 if (shown(card)) {
-                    lines.computeIfAbsent(card.key(), key -> new ArrayList<>()).add(new FinishedLine(kindOf(FinishedKind.AGENT),
-                        write.summary(), write.target(), stateView(FinishedState.valueOf(write.result().name())), write.resultAt()));
+                    lines.computeIfAbsent(card.key(), key -> new ArrayList<>()).add(line(write));
                 }
             } else if (!write.resultAt().isBefore(from)
                 && attended(write.executionId(), conversationsByPublicId.get(write.conversationPublicId()))) {
-                items.add(agent(write));
+                own.add(write);
             }
         }
+        turnGroups(own).forEach(group -> items.add(agent(group)));
         cards.stream().filter(this::shown).forEach(card -> items.add(task(card, lines.getOrDefault(card.key(), List.of()))));
         followUps.forEach(followUp -> items.add(followUp(followUp)));
         groups(standalone).forEach(group -> items.add(group.size() == 1 ? approval(group.getFirst()) : approvals(group)));
         items.sort(Comparator.comparing(FinishedItem::finishedAt).reversed().thenComparing(FinishedItem::key));
         return items;
+    }
+
+
+    /** 승인 카드를 거친 쓰기인가. 승인한 일 쪽이 줄이 된다. */
+    static boolean throughCard(SettledWorkLog write) {
+        return CARD_PREFIXES.stream().anyMatch(write.sourceKey()::startsWith);
     }
 
 
@@ -187,10 +202,7 @@ final class FinishedItems {
      */
     private FinishedItem approvals(List<FinishedApproval> group) {
         FinishedApproval first = group.stream().min(Comparator.comparing(FinishedApproval::rowId)).orElseThrow();
-        List<FinishedState> states = group.stream().map(FinishedItems::stateOf).toList();
-        FinishedState state = states.contains(FinishedState.FAILED) ? FinishedState.FAILED
-            : states.contains(FinishedState.UNKNOWN) ? FinishedState.UNKNOWN
-                : states.contains(FinishedState.DROPPED) ? FinishedState.DROPPED : FinishedState.DONE;
+        FinishedState state = worst(group.stream().map(FinishedItems::stateOf).toList());
         Instant finishedAt = group.stream().map(FinishedApproval::endedAt).max(Comparator.naturalOrder()).orElseThrow();
         List<FinishedMember> members = group.stream()
             .map(approval -> new FinishedMember(approval.publicId(), stateView(stateOf(approval)), approval.label()))
@@ -202,10 +214,54 @@ final class FinishedItems {
     }
 
 
-    private FinishedItem agent(SettledWorkLog write) {
-        return item("log:" + write.publicId(), FinishedKind.AGENT, FinishedState.valueOf(write.result().name()), write.resultAt(),
-            write.summary(), null, FinishedDetails.agent(write.target()),
-            place(conversationsByPublicId.get(write.conversationPublicId()), write.executionId()));
+    /** 한 답에서 한 쓰기들이다. 결과가 찬 순서로 받는다. 열쇠는 가장 먼저 끝난 줄의 공개 번호다. */
+    private FinishedItem agent(List<SettledWorkLog> group) {
+        SettledWorkLog first = group.getFirst();
+        WriteTurn turn = turnOf(first);
+        return item((group.size() == 1 ? "log:" : "logs:") + first.publicId(), FinishedKind.AGENT,
+            worst(group.stream().map(FinishedItems::stateOf).toList()), group.getLast().resultAt(),
+            turn.sentence() == null ? first.summary() : turn.sentence(), null,
+            FinishedDetails.agent(turn.ask(), group.stream().map(FinishedItems::line).toList()),
+            place(conversationsByPublicId.get(first.conversationPublicId()), first.executionId()));
+    }
+
+
+    /**
+     * 제목으로 쓸 문장이 있는 답마다 같은 날의 쓰기를 묶는다. 날을 함께 보아 읽는 범위가 달라져도 같은 줄이 같은 열쇠를 갖는다. 문장이 없으면 한 건씩이다.
+     */
+    private List<List<SettledWorkLog>> turnGroups(List<SettledWorkLog> writes) {
+        Map<String, List<SettledWorkLog>> grouped = new LinkedHashMap<>();
+        writes.stream().sorted(Comparator.comparing(SettledWorkLog::resultAt).thenComparing(SettledWorkLog::publicId)).forEach(write -> {
+            String key = turnOf(write).sentence() == null ? write.publicId().toString()
+                : roots.get(write.executionId()) + ":" + LocalDate.ofInstant(write.resultAt(), zone);
+            grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(write);
+        });
+        return List.copyOf(grouped.values());
+    }
+
+
+    private WriteTurn turnOf(SettledWorkLog write) {
+        Long root = write.executionId() == null ? null : roots.get(write.executionId());
+        return root == null ? WriteTurn.NONE : turns.getOrDefault(root, WriteTurn.NONE);
+    }
+
+
+    /** 쓰기 한 건의 줄이다. */
+    private static FinishedLine line(SettledWorkLog write) {
+        return new FinishedLine(kindOf(FinishedKind.AGENT), WriteAction.of(write.target(), write.summary()), write.target(),
+            stateView(stateOf(write)), write.resultAt());
+    }
+
+
+    private static FinishedState stateOf(SettledWorkLog write) {
+        return FinishedState.valueOf(write.result().name());
+    }
+
+
+    /** 묶음의 상태다. 실패와 결과 모름이 끝남에 가려지지 않게 한다. */
+    private static FinishedState worst(List<FinishedState> states) {
+        return Stream.of(FinishedState.FAILED, FinishedState.UNKNOWN, FinishedState.DROPPED).filter(states::contains).findFirst()
+            .orElse(FinishedState.DONE);
     }
 
 

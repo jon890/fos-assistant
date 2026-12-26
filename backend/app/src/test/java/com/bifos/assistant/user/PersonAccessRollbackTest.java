@@ -16,7 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-/** 끄는 저장과 토큰 폐기가 한 트랜잭션이라, 폐기가 실패하면 끄기도 되돌아가는지 확인한다(ADR-056). */
+/** 끄는 저장과 토큰 폐기가 한 트랜잭션이라, 폐기가 실패하면 끄기도 되돌아가는지 확인한다. */
 @BackendIntegrationTest
 class PersonAccessRollbackTest {
 

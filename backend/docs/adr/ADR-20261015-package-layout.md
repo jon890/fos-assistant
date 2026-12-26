@@ -74,7 +74,7 @@
 | `connector.handoff` | 플러그인이 사람에게 화면을 넘긴 호출의 기록, 알림과 대화의 카드, 다음 turn 에서 닫기 |
 | `connector.workloop` | 로그인 카드 만료, 새 로그인 시도로의 대기 이동과 사이트 변경 선택 |
 | `connector.plan` | 대화의 계획 카드 시작 API 와 로그인 확인 turn. 카드 조회와 넘기기는 `connector.handoff` 를 쓴다 |
-| `connector.browserlock` | 브라우저 잠금의 넘기기 쪽 일. 사람 차지를 만드는 카드 읽기, 차례 줄 열쇠의 상태, 가져간 일의 넘기기 적기, 돌려주기 이어 가기(2026-12-08 브라우저 잠금 PR1 에서 더함. `connector.handoff.application` 이 클래스 상한에 닿아 있었다) |
+| `connector.browserlock` | 브라우저 잠금의 넘기기 쪽 일. 사람 차지를 만드는 카드 읽기, 차례 줄 열쇠의 상태, 카드를 마친 뒤 이어 가기(2026-12-08 브라우저 잠금 PR1 에서 더함. `connector.handoff.application` 이 클래스 상한에 닿아 있었다) |
 | `connector.payment` | 결제 넘기기의 결제 묶음 상태와 전이, 화면 판단, 주문 대조, 다시 누르기와 확정 단추의 지금 구현, 시간 제한과 기동 정리. 승인, 주문서, 넘기기를 쓰므로 맨 위에 두고, 그 아래 하위 기능은 `connector.approval.application.port` 의 포트로 묶음 전이를 부른다(2026-12-13 결제 넘기기 PR1 에서 더함, [결제 넘기기 설계](../../../docs/features/connectors/payment-handoff/design.md)) |
 | `orchestration.trace` | plugin 이 보낸 도구와 모델 기록 받기, Hermes session 을 실행으로 풀기, Hermes 내장 하위 에이전트의 session 등록과 끝난 결과, 도구를 부르기 전 확인. 다른 세 하위 기능과 서로 부르지 않는다 |
 | `orchestration.delegation` | 다른 에이전트의 실행 하나를 돌리고 기록하기, `agent_*` 도구로 맡기기와 조회, 중지, 서버 전체 실행 자리 |
@@ -172,7 +172,7 @@
 
 ### 대안 기각
 
-- **역할을 위에 두는 구조**(`application/chat`, `domain/chat` 처럼 층이 최상위): 기능 하나를 고칠 때 파일이 일곱 군데로 흩어지고, 기능 단위 순서를 정한 ADR-068 과 어긋난다.
+- **역할을 위에 두는 구조**(`application/chat`, `domain/chat` 처럼 층이 최상위): 기능 하나를 고칠 때 파일이 일곱 군데로 흩어지고, 기능 단위 순서를 정한 [ADR-20261202 / package-layer-direction](ADR-20261202-package-layer-direction.md) 과 어긋난다.
 - **패키지는 그대로 두고 클래스 이름 접두사로 구분**: `ChatTurn*` 같은 약속은 검사할 수 없고, 한 패키지의 크기가 줄지 않는다.
 - **하위 기능을 Gradle 모듈로 분리**: 하위 기능 사이의 역방향 의존 9건과 엔티티 스캔, 테스트 구성이 정리되기 전에는 빌드만 무거워진다. 패키지 경계를 먼저 굳히고, `admin` 처럼 떼어 낼 수 있는 곳부터 나중에 모듈로 뺀다.
 - **`admin` 을 기능마다 `presentation.admin` 으로 둔다**: 기능이 admin 을 모르게 할 수 없고 `requireAdmin` 이 기능 안에서 불린다. 떼어 낼 때 흩어진 것을 다시 모아야 한다.

@@ -60,7 +60,7 @@ test("Gmail 서버 소스에는 메일 삭제와 messages.trash endpoint가 없�
     }));
   const source = files.map((file) => file.text).join("\n");
   expect(source).not.toContain("batchDelete");
-  // 휴지통 이동은 trash_messages 가 batchModify 로 한다. messages.trash 와 untrash endpoint 는 부르지 않는다.
+  // 휴지통 이동은 trash-tools.ts 의 도구가 batchModify 로 한다. messages.trash 와 untrash endpoint 는 부르지 않는다.
   expect(source).not.toMatch(/\/messages\/[^\n]*\/(?:un)?trash\b/);
   expect(source).not.toMatch(/\/messages[^\n]*"DELETE"/);
   // 메일을 읽는 도구가 이름 있는 첨부를 받지 않는지는 body-parts.test.ts 가, read_attachment 가 고른 첨부만 받는지는 attachment.test.ts 가 본다.
@@ -98,6 +98,7 @@ test("도구를 나누어도 MCP 목록의 등록 순서를 유지한다", async
       "delete_filter",
       "apply_labels_to_query",
       "trash_messages",
+      "trash_messages_by_query",
       "restore_messages",
       "send_file_to_self",
     ]);

@@ -43,6 +43,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     private final LastChoiceOffers offers;
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
+    private final OrderChecks checks;
     private final HandoffOpenings openings;
     private final ConnectorActionBodies bodies;
     private final Clock clock;
@@ -58,36 +59,55 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<Claim> claim(AgentExecution caller, Bound bound, Order order) {
+        var scope = scope(caller);
         users.findByIdForUpdate(caller.userId()).orElseThrow();
         if (!submitting.free(caller.userId(), null)) {
             throw new AnotherSubmitting();
         }
         // 카드를 받을 때와 같은 기준을 누르기 직전에도 본다
-        refusal(caller, offers.toldClosedPayment(caller.userId(), bound.offerId())).ifPresent(reason -> {
-            throw new SheetHanded(reason);
-        });
-        var offer = offers.submitting(caller, bound, order);
+        requireSettledSheet(caller, bound.offerId());
+        var offer = offers.submitting(caller, bound, order, (choice, createdAt) -> checks.require(caller, choice, createdAt, order));
         if (offer.isEmpty()) {
             return Optional.empty();
         }
         Instant now = clock.instant();
-        var attempt = new ChoicePayment.Attempt(UUID.randomUUID(), order.offerId(), order.revision(), now, order.product(),
-            order.store(), order.options(), order.quantity(), order.pointsKrw(), order.card(), order.destination(), order.orderTotalKrw(), order.chargeKrw());
+        var attempt = attempt(order, now);
         var previous = offers.previousPayment(caller);
         if (previous.isPresent()) {
             var rootId = previous.get();
             if (offer.get().actionId() == null) {
                 offer.get().attach(rootId);
             }
-            flows.sendAgain(caller.userId(), new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId()), rootId, attempt, now);
+            flows.sendAgain(caller.userId(), scope, rootId, attempt, now);
             return Optional.of(new Claim(rootId, attempt.id()));
         }
         String key = "last-choice:" + bound.offerId() + ":" + bound.revision();
         var first = actions.saveAndFlush(action(caller, key, bound.tab(), now));
         first.joinPayment(null);
         offer.get().attach(first.id());
-        flows.seal(first, PaymentFlow.submitting(new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId()), attempt), now);
+        flows.seal(first, PaymentFlow.submitting(scope, attempt), now);
         return Optional.of(new Claim(first.id(), attempt.id()));
+    }
+
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void requireReady(AgentExecution caller) {
+        offers.approved(caller).ifPresent(approved -> {
+            checks.require(caller, approved.choice(), approved.row().createdAt(), null);
+            // 제출 표시 없이 누르는 단추가 결제 단추인지 서버는 모른다. 제출과 같은 기준을 본다
+            requireSettledSheet(caller, approved.row().publicId());
+        });
+    }
+
+
+    private void requireSettledSheet(AgentExecution caller, UUID offerId) {
+        // 카드를 받은 뒤에 닫은 결제는 그 카드가 알리지 못했다
+        boolean told = flows.closedPayments(caller).stream().findFirst().map(PaymentFlow::stoppedAt)
+            .filter(closedAt -> offers.toldClosedPayment(caller.userId(), offerId, closedAt)).isPresent();
+        refusal(caller, told).ifPresent(reason -> {
+            throw new SheetHanded(reason);
+        });
     }
 
 
@@ -98,12 +118,29 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
 
     @Override
-    public Optional<String> closedNote(AgentExecution caller) {
-        return PaymentHandoffService.closedNote(flows.closedPayments(caller));
+    public String checkOrders(AgentExecution caller, Order order) {
+        return checks.request(caller, order);
     }
 
 
-    private static ConnectorAction action(AgentExecution caller, String key, String tab, Instant now) {
+    static PaymentFlow.Scope scope(AgentExecution caller) {
+        return new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId());
+    }
+
+
+    static ChoicePayment.Attempt attempt(Order order, Instant at) {
+        return new ChoicePayment.Attempt(UUID.randomUUID(), order.offerId(), order.revision(), at, order.product(), order.store(), order.options(),
+            order.quantity(), order.pointsKrw(), order.card(), order.destination(), order.orderTotalKrw(), order.chargeKrw());
+    }
+
+
+    @Override
+    public Optional<String> closedNote(AgentExecution caller) {
+        return PaymentHandoffService.closedNote(flows.paymentsToTell(caller));
+    }
+
+
+    static ConnectorAction action(AgentExecution caller, String key, String tab, Instant now) {
         var policy = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.NONE);
         String tool = ControlPlaneActions.BROWSER_PAGE_ACT;
         return ConnectorAction.decided(caller.userId(), ControlPlaneActions.CONNECTOR_ID, caller.agentId(), caller,
@@ -142,6 +179,13 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     @Transactional(readOnly = true)
     public boolean reapproving(AgentExecution caller) {
         return sentPhase(caller).filter(phase -> phase == PaymentPhase.REAPPROVING).isPresent();
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> maybeOrdered(AgentExecution caller) {
+        return offers.maybeOrdered(caller.subtaskId()) ? Optional.of(OrderChecks.MAYBE_ORDERED_NEXT) : Optional.empty();
     }
 
 

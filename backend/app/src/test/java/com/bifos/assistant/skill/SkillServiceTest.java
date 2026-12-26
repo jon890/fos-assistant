@@ -466,7 +466,7 @@ class SkillServiceTest {
 
         skills.delete(OWNER, GROUP, "cooking");
 
-        // 그룹 공개 에이전트는 에이전트 전용 실행 공간 키로 게시한다(ADR-20261203 / open-tool-tiers).
+        // 그룹 공개 에이전트는 에이전트 전용 실행 공간 키로 게시한다.
         verify(skillClient).publish(GROUP_PROFILE, List.of(), null, "a" + agents.findByCode(GROUP).orElseThrow().id());
         assertThat(skillRoot().resolve(GROUP_PROFILE))
             .as("실행 공간이 붙이는 profile 디렉터리는 비운 채 남긴다")
