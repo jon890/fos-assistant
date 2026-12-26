@@ -44,7 +44,7 @@ class AutoTurnResultTest {
 
         assertThat(text)
             .isEqualTo("AutoTurnResult[key=result-key, noticeChars=" + NOTICE.length() + ", inputChars="
-                + INPUT.length() + ", item=CONNECTOR_RESULT:connector_action:41, unattended=false, noticeStatus=null, fromUnattendedWork=true, viewOnly=false, evaluation=false]")
+                + INPUT.length() + ", item=CONNECTOR_RESULT:connector_action:41, unattended=false, noticeStatus=null, fromUnattendedWork=true, viewOnly=false, evaluation=false, scheduledRunId=null]")
             .doesNotContain(NOTICE)
             .doesNotContain(INPUT);
     }
