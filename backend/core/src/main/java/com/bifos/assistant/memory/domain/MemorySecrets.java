@@ -111,7 +111,8 @@ public final class MemorySecrets {
         String redacted = Normalizer.normalize(text, Normalizer.Form.NFKC);
         do {
             before = redacted;
-            List<int[]> spans = namedSecrets(before);
+            List<int[]> spans = passwordValues(before);
+            spans.addAll(documentNumbers(before));
             spans.addAll(secretNumbers(before));
             redacted = replace(before, spans);
         } while (!redacted.equals(before));
@@ -129,10 +130,11 @@ public final class MemorySecrets {
         do {
             before = redacted;
             String joined = before.stream().filter(Objects::nonNull).collect(Collectors.joining(" "));
-            if (!namedSecrets(joined).isEmpty()) {
+            if (!passwordValues(joined).isEmpty()) {
                 return List.of();
             }
-            redacted = replaceJoined(before, secretNumbers(joined));
+            List<int[]> numbers = secretNumbers(joined);
+            redacted = replaceJoined(before, numbers.isEmpty() ? documentNumbers(joined) : numbers);
         } while (!redacted.equals(before));
         return redacted;
     }
@@ -157,15 +159,19 @@ public final class MemorySecrets {
     }
 
 
-    /** 면허와 여권 번호, 비밀번호 값의 자리다. */
-    private static List<int[]> namedSecrets(String text) {
+    /** 면허와 여권 번호의 자리다. */
+    private static List<int[]> documentNumbers(String text) {
         List<int[]> spans = new ArrayList<>();
         for (Pattern pattern : List.of(DRIVER, PASSPORT)) {
-            Matcher found = pattern.matcher(text);
-            while (found.find()) {
-                spans.add(new int[] {found.start(), found.end()});
-            }
+            pattern.matcher(text).results().map(found -> new int[] {found.start(), found.end()}).forEach(spans::add);
         }
+        return spans;
+    }
+
+
+    /** 비밀번호 값의 자리다. */
+    private static List<int[]> passwordValues(String text) {
+        List<int[]> spans = new ArrayList<>();
         for (Pattern pattern : PASSWORDS) {
             Matcher found = pattern.matcher(text);
             while (found.find()) {
