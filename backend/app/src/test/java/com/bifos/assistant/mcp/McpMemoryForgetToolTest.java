@@ -145,7 +145,7 @@ class McpMemoryForgetToolTest {
         assertThat(actions.findAll()).isEmpty();
         assertThat(memoryRepository.findById(memory.id()).orElseThrow().status()).isEqualTo(MemoryStatus.FORGOTTEN);
         assertThat(memories.readableBy(current(dad))).isEmpty();
-        assertThat(memories.alwaysInjectedFor(current(dad), memories.accessOf(agent.id()))).isEmpty();
+        assertThat(memories.alwaysInjectedFor(current(dad), memories.accessOf(current(dad), agent.id()))).isEmpty();
         assertThat(captures.findAll()).singleElement().satisfies(capture -> {
             assertThat(capture.kind()).isEqualTo(MemoryCaptureKind.FORGOTTEN);
             assertThat(capture.conversationId()).isEqualTo(conversation.id());

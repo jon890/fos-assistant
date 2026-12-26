@@ -20,7 +20,7 @@ import java.util.List;
  * 카탈로그에서 빠진 커넥터는 거짓
  * @param useCases 그 플러그인이 선언한 사용 사례 카드. 선언하지 않았거나 카탈로그에서 빠진 커넥터는 빈 목록
  * @param startUseCase 연결 완료 안내의 시작 단추가 쓰는 사례. 고르지 않았거나 카탈로그에서 빠진 커넥터는 null
- * @param needsShell 셸이 필요한 플러그인인가(ADR-20261201 / specialist-sandbox). 연결 완료 안내가 전문 에이전트의 셸 상태를 읽을지 정한다.
+ * @param needsShell 셸이 필요한 플러그인인가. 연결 완료 안내가 전문 에이전트의 셸 상태를 읽을지 정한다.
  * 카탈로그에서 빠진 커넥터는 거짓
  */
 public record ConnectorSummary(

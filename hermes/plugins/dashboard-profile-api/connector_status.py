@@ -33,7 +33,7 @@ def _bind_skills_installed(profile_dir: pathlib.Path, manifest: dict, entry: dic
     """소유 기록의 스킬이 지금 설치해야 할 스킬과 같고, 설치한 파일이 plugin 의 본문과 같은지 본다. 읽다가 예외가 나면 거짓이다.
 
     설치해야 할 스킬은 플러그인 스킬 전부와, `_agent_skill_plan` 이 지금 profile 설정으로 고른 에이전트용 스킬이다.
-    셸 조건이나 이름 겹침이 바뀌면 거짓이 되어 정의 어긋남 점검이 다시 설치한다(ADR-20261120 plugin-agent-skills).
+    셸 조건이나 이름 겹침이 바뀌면 거짓이 되어 정의 어긋남 점검이 다시 설치한다.
     """
     try:
         agent_skills = manifest.get("agent_skills") or {}
@@ -89,7 +89,7 @@ def _tool_map_drift(profile_dir: pathlib.Path, state: dict) -> set[str] | None:
     모양은 `v`, `isolated`, 서버 이름 목록, 서버마다의 `connector` 와 `prefix` 다. 하나라도 다르거나,
     대응 파일이나 뗀 서버 기록이 링크이거나, 읽다가 예외가 나면 `None` 이다.
     서버별 `tools` 가 낡아도 hook 은 접두사로 서버를 잡아 묻는다. 서버가 빠지거나 접두사가 다르면 판정 없이 나가므로
-    모양만 profile 단위로 본다(ADR-20261009 connector-install-drift).
+    모양만 profile 단위로 본다.
 
     대응 파일이 없을 때는 계산한 대응에 서버가 없으면 빈 집합이다. 연결을 한 번도 붙이지 않았거나 모두 뗀 profile 이다.
     hook 은 파일이 없으면 플러그인이 없는 profile 로 읽는데, 판정할 플러그인 서버가 없으니 거치지 않는 도구도 없다.

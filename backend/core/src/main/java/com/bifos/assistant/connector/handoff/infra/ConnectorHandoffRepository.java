@@ -118,28 +118,6 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
         @Param("rootId") Long rootId, @Param("since") Instant since);
 
 
-    /** 그 하위 작업의 실행이 띄운 그 단계의 열린 넘기기가 있는가. 브라우저 차례 줄이 로그인을 기다리는 하위 작업의 차례를 쥘지 본다. */
-    @Query("""
-            select count(a) > 0 from ConnectorAction a
-            where a.handoff.need = :need and a.handoff.closedAt is null
-              and exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId)
-            """)
-    boolean existsOpenOfSubtask(@Param("subtaskId") Long subtaskId, @Param("need") HandoffNeed need);
-
-
-    /** 그 루트 실행 트리의 하위 작업이 아닌 실행이 띄운 그 단계의 열린 넘기기가 있는가. 닫힌 turn 이 로그인을 기다리며 차례를 쥘지 본다. */
-    @Query("""
-            select count(a) > 0 from ConnectorAction a
-            where a.handoff.need = :need and a.handoff.closedAt is null
-              and exists (
-                select e.id from AgentExecution e
-                where e.id = a.originExecutionId and e.userId = a.userId and e.subtaskId is null
-                  and (e.id = :rootId or e.rootExecutionId = :rootId)
-              )
-            """)
-    boolean existsOpenInTree(@Param("rootId") Long rootId, @Param("need") HandoffNeed need);
-
-
     /** 같은 작업의 이전 시도와 현재 시도가 다시 위임한 실행을 구분한다. 부모는 자식보다 먼저 저장된다. */
     default boolean inCurrentAttempt(Long subtaskId, Long originId) {
         Long current = currentRun(subtaskId);

@@ -169,7 +169,7 @@ export function QualityScenarioRow({ run }: { run: ScenarioRun }) {
     <li
       id={`scenario-run-${run.publicId}`}
       data-testid="quality-scenario-run"
-      className="scroll-mt-4 rounded-md border border-border"
+      className="scroll-mt-4 rounded-md border border-border bg-card"
     >
       <details className="group" open={needsLook ? true : undefined}>
         <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 p-3 text-sm">

@@ -16,7 +16,7 @@ import com.bifos.assistant.chat.artifact.application.WorkFolderNotice;
 import com.bifos.assistant.chat.artifact.application.ChatArtifactWriter;
 import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
 import com.bifos.assistant.chat.artifact.config.ArtifactProperties;
-import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
+import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.artifact.infra.ArtifactFoundFile;
 import com.bifos.assistant.chat.artifact.infra.ArtifactRemoved;
 import com.bifos.assistant.chat.artifact.infra.ArtifactStore;

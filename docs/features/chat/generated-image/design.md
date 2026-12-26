@@ -25,7 +25,7 @@
 | REQ17 | 실행 입력의 그림 규칙에 고치기 규칙과 그 대화의 그림 제목 목록을 더한다 |
 | REQ18 | 모델이 `content_draft_image` 에 그림 제목을 주면 Control Plane 이 그 그림의 사진 첨부 사본을 같은 대화에 만들고 첨부 번호와 파일 이름을 돌려준다. 모델은 그 값을 원고의 사진 자리에 쓰고, 미리보기와 원고 저장, 네이버 임시저장은 사진과 같은 길로 그 사본을 쓴다 |
 | REQ19 | 그림 파일이 보관 기간 정리로 지워졌으면 사본을 만들지 않고 `IMAGE_SOURCE_GONE` 과 고정 안내를 돌려준다. 이미 만든 사본은 사진 첨부라 사진의 보관 기간과 삭제 규칙을 그대로 따른다 |
-| REQ20 | 모델이 바탕이나 참고에 `link:<사용자가 보낸 주소>` 를 적는다. fos-ctx 는 PR3 의 받기 경로로 같은 가리킴을 보내고, Control Plane 이 주소를 열어 사진이면 그대로, 웹 페이지면 대표 사진(`og:image`)을 받아 원본 바이트로 돌려준다 |
+| REQ20 | 모델이 바탕이나 참고에 `link:<사용자가 보낸 주소>` 를 적는다. fos-ctx 는 PR3 의 받기 경로로 같은 가리킴을 보내고, Control Plane 이 주소를 열어 사진이면 그대로, 웹 페이지면 그 페이지의 사진 후보(아래 받기 표) 가운데 처음 받아진 사진을 원본 바이트로 돌려준다 |
 | REQ21 | Control Plane 이 origin 실행의 대화에서 요청자가 보낸 사용자 메시지에 그 주소가 있는지 먼저 본다. 받을 때는 넘어가는 주소마다 https, 공개 IP, 사진 형식, 20MiB 를 검사하고 까닭마다 다른 오류 코드를 낸다. fos-ctx 가 그 코드를 가리킴별 까닭 글로 바꿔 호출을 막는다 |
 | REQ22 | fos-ctx 가 그 호출에 쓴 링크를 기억했다가 그림 올리기에 함께 보낸다. Control Plane 은 그림 행의 새 칸에 지시문과 같은 방식으로 암호화해 두고 메시지 응답으로 내보낸다. 화면이 「그림 지시문 보기」 안에 링크로 그린다 |
 | REQ23 | Control Plane 은 받은 바이트를 저장하지 않고 응답으로만 준다. fos-ctx 의 사본은 PR3 과 같이 결과 hook 이 지운다 |
@@ -156,7 +156,7 @@ fos-ctx 가 결과를 바꾸기 전에 저장된 답과 hook 이 건너뛰어진
 
 ## PR2: 기본 비서에 켜기와 자동 설정, 사람이 없는 실행
 
-근거와 기각한 대안은 [ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md) 가 갖는다.
+지금 규칙과 까닭은 기능 문서의 [정한 규칙](README.md#정한-규칙) 이 갖는다.
 
 ### 책임
 
@@ -166,7 +166,7 @@ fos-ctx 가 결과를 바꾸기 전에 저장된 답과 hook 이 건너뛰어진
 | `backend` 의 `hermes` | `image_gen` 이 든 도구 저장에 그 칸을 넣어 보낸다 |
 | `backend` 의 `agent` | 기다리는 목록(`agent.pending_default_toolsets`)의 쓰기, 요청 밖에서 다시 켜기, 관리자 알림, 사람의 저장 뒤 정리 |
 | `backend` 의 `agent` | 새 기본 비서를 만들 때 기다리는 목록에 적고, 기본 도구를 켠 뒤 한 번 켜 본다 |
-| `backend` 의 `orchestration` | 사람이 없는 실행도 그림 만들기를 허용하고 전용 기억을 읽는 실행은 격리한다 |
+| `backend` 의 `orchestration` | 사람이 없는 실행도 그림 만들기를 허용하고 프로필 처음 나누기는 격리한다 |
 | `web` | 알림 종류 하나를 더 안다. 화면은 바꾸지 않는다 |
 
 ### 실행 공간 준비 가운데 Control Plane 이 하는 범위
@@ -224,7 +224,7 @@ Control Plane 이 스스로 하는 일은 앞의 둘을 일으키는 도구 저�
 
 ### 사람이 없는 실행
 
-`EventToolGuard` 는 도구를 부른 실행의 맥락과 권한을 확인한다. 2026-12-20 사용자 결정으로 예약 작업과 살펴보기, 브리핑과 비서 제안 및 그 하위 실행의 `image_generate` 를 허용한다. 전용 기억을 읽는 정리 실행의 격리 경계는 유지한다.
+`EventToolGuard` 는 도구를 부른 실행의 맥락과 권한을 확인한다. 2026-12-20 사용자 결정으로 예약 작업과 살펴보기, 브리핑과 비서 제안 및 그 하위 실행의 `image_generate` 를 허용한다. 프로필 처음 나누기의 격리 경계는 유지한다.
 
 ### 실패와 일관성
 
@@ -438,7 +438,7 @@ origin 실행의 대화에서 역할이 사용자이고 보낸 사람이 요청�
 | 주소 검사 | https, 포트 443, 사용자 정보와 조각 없음, 호스트 형식(IP 글자 금지). 기존 `validate` 와 같다 |
 | 이름 풀기 | 모든 주소가 공개 IP 여야 하고 금지 목록에 없어야 한다(`isPublic` 과 아래 금지 목록). 그중 하나에 그 IP 를 고정해 연결하고 SNI 와 `Host` 는 원래 이름이다. DNS 를 다시 풀어 내부망으로 바꾸는 틈을 막는다. 이름이 풀리지 않는 것과 내부망으로 풀리는 것은 같은 오류 코드다 |
 | 넘기기 | 301, 302, 303, 307, 308 의 `Location` 을 현재 주소 기준으로 풀어 위 두 단계를 다시 한다. 5번까지다 |
-| 페이지 | `text/html` 이면 앞 2MiB 만 읽어 대표 사진 meta 를 찾는다. 정규식으로 태그를 찾지 않고 `<meta` 를 직접 훑으며, 닫는 `>` 는 태그 길이 상한(4,096자) 안에서만 찾고 이미 훑은 구간은 다시 훑지 않는다. 닫히지 않은 `<meta` 가 많은 페이지에서 정규식이 길이의 제곱으로 느려지고 제한 시간이 지나도 스레드를 붙잡기 때문이다. 순서는 `og:image`, `og:image:secure_url`, `twitter:image` 이고 `property` 와 `name` 을 모두 받으며 속성 순서와 따옴표 종류를 따지지 않는다. `content` 값의 HTML 엔티티(`&amp;` 등)를 푼다. 상대 주소는 최종 페이지 주소로 풀고 `//` 는 https 로 푼다. 사진 주소를 같은 단계로 받는다. 페이지에서 페이지로는 한 번만 간다 |
+| 페이지 | `text/html` 이면 앞 2MiB 만 읽어 대표 사진 meta 를 찾는다. 정규식으로 태그를 찾지 않고 `<meta` 를 직접 훑으며, 닫는 `>` 는 태그 길이 상한(4,096자) 안에서만 찾고 이미 훑은 구간은 다시 훑지 않는다. 닫히지 않은 `<meta` 가 많은 페이지에서 정규식이 길이의 제곱으로 느려지고 제한 시간이 지나도 스레드를 붙잡기 때문이다. 순서는 `og:image`, `og:image:secure_url`, `twitter:image`, 상품 정보(JSON-LD `Product` 의 `image`)이고 이름마다 첫 값 하나라 후보는 많아야 넷이다([도구 실패 설계](../../agent/tool-fallback/design.md#링크-사진-후보pr2)). meta 는 `property` 와 `name` 을 모두 받으며 속성 순서와 따옴표 종류를 따지지 않는다. `content` 값의 HTML 엔티티(`&amp;` 등)를 푼다. 상대 주소는 최종 페이지 주소로 풀고 `//` 는 https 로 푼다. 후보를 차례로 같은 단계로 받아 처음 받아진 사진을 쓴다. 넘기기 횟수와 전체 제한 시간은 모든 후보가 함께 쓰고, 넘기기 상한을 넘으면 남은 후보를 보지 않는다. 페이지에서 페이지로는 한 번만 간다 |
 | 사진 | `image/png`, `image/jpeg`, `image/webp`, `image/gif` 이고 머리 바이트가 그 형식이어야 한다. 20MiB 를 넘으면 읽기를 멈춘다 |
 
 - 요청 머리에 `Accept`(사진 네 형식과 `text/html`), 일반 브라우저 꼴의 `User-Agent`, `Accept-Encoding: identity` 를 둔다. 쿠키와 인증 머리는 보내지 않는다. 전송 인터페이스에 머리를 넘기는 칸을 더한다
@@ -455,9 +455,9 @@ PR3 의 `POST /internal/hermes/image-source` 에 오류 코드를 더한다. 200
 | --- | --- | --- |
 | 대화의 사용자 메시지에 없는 주소 | 422 `IMAGE_SOURCE_UNKNOWN` | 이 대화에 보낸 사진, 링크나 이 대화에서 만든 그림이 아니다 |
 | https 가 아니거나 이름이 풀리지 않거나 내부망 주소, 금지 목록, 금지 목록이 비어 있음, 넘기기 5번 초과, 받을 주소가 상한을 넘음 | 422 `IMAGE_SOURCE_LINK_BLOCKED` | 열 수 없는 주소다 |
-| 사진 형식이 아니고 대표 사진도 없다. 대표 사진이 네 형식이 아니다(AVIF, SVG 등) | 422 `IMAGE_SOURCE_LINK_NO_IMAGE` | 이 링크에서 쓸 수 있는 사진을 찾지 못했다. 다음 방법: 다른 방법이 없으니 해 본 것을 알리고 사진을 직접 올려 달라고 묻는다 |
+| 사진 형식이 아니고 페이지에 사진 후보도 없다. 후보를 모두 받지 못했다(네 형식이 아님, 크기 초과, 막힌 주소, 403 등) | 422 `IMAGE_SOURCE_LINK_NO_IMAGE` | 이 링크에서 쓸 수 있는 사진을 찾지 못했다. 다음 방법: 다른 방법이 없으니 해 본 것을 알리고 사진을 직접 올려 달라고 묻는다 |
 | 20MiB 초과 | 422 `IMAGE_SOURCE_LINK_TOO_LARGE` | 사진이 너무 크다 |
-| 연결 실패, 200 이 아닌 답(대표 사진 주소의 403 포함), 제한 시간, 동시 받기 초과 | 502 `IMAGE_SOURCE_LINK_FAILED` | 링크를 열지 못했다. 쇼핑몰이 막았을 수 있다. 다음 방법: 다른 방법이 없으니 해 본 것을 알리고 사진을 직접 올려 달라고 묻는다 |
+| 연결 실패, 200 이 아닌 답(후보의 답은 위 줄), 제한 시간, 동시 받기 초과 | 502 `IMAGE_SOURCE_LINK_FAILED` | 링크를 열지 못했다. 쇼핑몰이 막았을 수 있다. 다음 방법: 다른 방법이 없으니 해 본 것을 알리고 사진을 직접 올려 달라고 묻는다 |
 
 막는 글의 줄마다 끝 줄(다음 방법이나 바로 알림)이 붙는다([도구 실패 뒤 다른 방법 스펙](../../agent/tool-fallback/spec.md) 의 REQ3). 로그에는 호스트와 까닭만 남기고 경로와 쿼리는 남기지 않는다.
 
@@ -631,7 +631,7 @@ PR1 의 배포 순서는 자유다. Control Plane 을 먼저 올리면 새 경�
 | DECISION4 | 그림 지침을 주는 자리 | 매 turn 붙이는 결과물 폴더 단락 | 작성자 | 그 단락이 이미 「이미지는 `source_url`」 을 안내해 함께 고쳐야 한다. Control Plane 은 그 에이전트에 `image_gen` 이 켜졌는지 저장하지 않아 켜진 에이전트에만 붙일 수 없다 |
 | DECISION5 | 올리기 상한 | 20MiB, 설정 값 | 작성자 | 보관함 상한(당시 5MiB)보다 큰 원본도 대화에는 보여야 한다. 측정한 한 장은 약 2.4MiB 였다(「검증 전략」) |
 | DECISION6 | 답 글에 남은 Hermes 쪽 경로 | 저장된 답은 고치지 않고, 내보낼 때 `MEDIA:` 태그와 Hermes 이미지 캐시 경로를 뺀다. 메시지 응답과 화면의 흐르는 답 모두에 적용한다. 이 PR 배포 전에 저장된 옛 답에도 같다 | 사용자 2026-11-19 | 운영 중 답에 서버 내부 경로가 보였고 가려 달라는 요청이 있었다. 경로는 먼저 모델에게 가는 결과에서 빼고, 이 가리기는 그 뒤에 남는 경우를 막는다 |
-| DECISION7 | 실행 공간 준비 가운데 Control Plane 이 하는 범위 | 도구 저장을 되풀이해 디렉터리와 `terminal:` 쓰기를 일으키는 데까지다. 정책 등록은 운영에 남기고 관리자 알림으로 알린다 | 작성자 | [ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md). 정책은 대시보드 프로세스의 환경 값이다 |
+| DECISION7 | 실행 공간 준비 가운데 Control Plane 이 하는 범위 | 도구 저장을 되풀이해 디렉터리와 `terminal:` 쓰기를 일으키는 데까지다. 정책 등록은 운영에 남기고 관리자 알림으로 알린다 | 작성자 | [정한 규칙](README.md#정한-규칙). 정책은 대시보드 프로세스의 환경 값이다 |
 | DECISION8 | 기다리는 상태를 두는 곳 | `agent` 의 새 칸 하나 | 작성자 | 새 표를 만들지 않는다(사용자 결정 2026-11-01). 재시작 뒤에도 남아야 한다 |
 | DECISION9 | 이미지 서비스 값을 갖는 곳 | 대시보드 plugin. Control Plane 은 넣으라는 표시만 보낸다 | 작성자 | 서비스가 하나다(스펙 DECISION5). 값이 두 곳에 생기지 않는다 |
 | DECISION10 | 사람이 없는 실행을 막는 자리 | 이미 있는 도구 판정 경로 | 작성자 | fos-ctx 가 `image_generate` 를 이미 묻고 요청에 도구 이름이 있다. plugin 을 바꾸지 않는다 |
@@ -644,7 +644,7 @@ PR1 의 배포 순서는 자유다. Control Plane 을 먼저 올리면 새 경�
 | DECISION17 | 사본을 사진 목록에서 빼는 방법 | `chat_attachment` 의 새 칸 `source_artifact_id` 하나와 비운 `message_id` | 작성자 | 새 표를 만들지 않는다(사용자 결정 2026-11-01). 메시지에 묶지 않으면 사진 순번과 화면, 사진 참조 목록이 이미 빼므로 고칠 곳이 적다 |
 | DECISION18 | 링크 사진을 넘기는 길 | PR3 의 받기 경로에 `link:` 가리킴을 더하고 Control Plane 이 받는다 | 작성자 | [ADR-20261120 / link-image-source](../../../adr/ADR-20261120-link-image-source.md). 링크가 대화에 있는지는 메시지를 가진 Control Plane 만 판정한다 |
 | DECISION19 | 바깥 주소의 받기 | 기존 `ArtifactSourceFetcher` 의 DNS 고정 전송과 공개 IP 판정을 같이 쓰고 허용 주소 목록만 뺀 새 받기 객체. 실행기와 상한은 따로 갖는다 | 작성자 | 내부망 차단을 두 벌로 만들지 않는다. 허용 목록은 스티커 받기의 규칙으로 남긴다 |
-| DECISION20 | 대표 사진을 찾는 방법 | HTML 앞 2MiB 에서 `og:image`, `og:image:secure_url`, `twitter:image` 의 meta 만 찾는다. HTML 파서 의존성을 더하지 않는다 | 작성자 | 공유용 대표 사진(스펙 DECISION35)은 meta 하나다. 페이지 전체를 해석할 까닭이 없다 |
+| DECISION20 | 대표 사진을 찾는 방법 | HTML 앞 2MiB 에서 `og:image`, `og:image:secure_url`, `twitter:image` 의 meta 와 상품 정보(JSON-LD)만 찾는다. HTML 파서 의존성을 더하지 않는다 | 작성자. 상품 정보는 사용자 2026-11-20([도구 실패 스펙](../../agent/tool-fallback/spec.md) DECISION1) | 사진 후보는 meta 와 `script` 태그에만 있다. 페이지 전체를 해석할 까닭이 없다 |
 | DECISION21 | 쓴 링크를 두는 곳 | `chat_artifact` 의 새 칸 둘(링크와 그 key 번호), 지시문과 같은 방식으로 암호화 | 작성자 | 새 표를 만들지 않는다(사용자 결정 2026-11-01). 링크는 사용자 메시지에서 온 글이라 메시지와 같이 암호화한다. 지시문 글에 섞으면 REQ5 의 「이미지 도구에 넘긴 지시문과 같은 글」 이 깨진다 |
 | DECISION22 | 링크 하나의 제한 시간 | 10초, 설정 값 | 작성자 | fos-ctx 한 호출의 받기 예산 15초 안에서 도구 판정과 다른 가리킴이 함께 끝나야 한다 |
 | DECISION23 | 운영 서버로 되돌아오는 요청 | 설정 값 금지 목록(호스트 이름과 IP 대역)을 넘어가는 주소마다 검사한다. 값은 운영 저장소가 갖는다 | 작성자 | 허용 목록을 빼면 공개 IP 판정만 남아, 운영 서버의 공개 주소로 풀리는 링크가 공유기를 돌아 내부 서비스에 닿는다 |
@@ -663,7 +663,7 @@ PR1 의 배포 순서는 자유다. Control Plane 을 먼저 올리면 새 경�
 | --- | --- | --- | --- |
 | DECISION1, DECISION2 | architecture | [ADR-20261119 / generated-image](../../../adr/ADR-20261119-generated-image.md) | 이 설계, [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) |
 | DECISION3, DECISION4, DECISION5, DECISION6 | architecture | 필요 없음. 기존 결정(ADR-027, 새 표 금지)을 따르는 선택이다 | 이 설계 |
-| DECISION7, DECISION8, DECISION9, DECISION10 | architecture | [ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md) | 이 설계의 "PR2", [`agent-skill.md`](../../agent/agent-skill/flow.md) 의 "에이전트 도구" |
+| DECISION7, DECISION8, DECISION9, DECISION10 | architecture | ADR 없음. 규칙은 [정한 규칙](README.md#정한-규칙) | 이 설계의 "PR2", [`agent-skill.md`](../../agent/agent-skill/flow.md) 의 "에이전트 도구" |
 | DECISION11, DECISION12, DECISION14 | architecture | [ADR-20261120 / image-source](../../../adr/ADR-20261120-image-source.md) | 이 설계의 「PR3」, [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) |
 | DECISION18, DECISION19, DECISION23 | architecture | [ADR-20261120 / link-image-source](../../../adr/ADR-20261120-link-image-source.md) | 이 설계의 「PR5」, [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) |
 | DECISION20, DECISION21, DECISION22, DECISION24, DECISION25 | architecture | 필요 없음. 기존 결정(새 표 금지, 데이터 암호화)을 따르는 선택이다 | 이 설계의 「PR5」 |

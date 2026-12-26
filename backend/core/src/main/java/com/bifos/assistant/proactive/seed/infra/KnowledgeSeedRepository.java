@@ -1,6 +1,6 @@
 package com.bifos.assistant.proactive.seed.infra;
 
-import com.bifos.assistant.proactive.seed.domain.KnowledgeSeed;
+import com.bifos.assistant.proactive.seed.domain.entity.KnowledgeSeed;
 import com.bifos.assistant.proactive.seed.domain.type.KnowledgeSeedState;
 import java.time.Instant;
 import java.util.List;

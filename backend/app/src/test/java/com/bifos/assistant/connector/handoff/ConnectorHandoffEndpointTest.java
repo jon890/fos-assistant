@@ -43,7 +43,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.application.dto.LeftTabUrls;
 import com.bifos.assistant.browser.login.application.LoginScreens;
@@ -84,7 +83,7 @@ import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.notification.domain.Notification;
-import com.bifos.assistant.notification.infra.NotificationRepository;
+import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.orchestration.trace.application.dto.PluginCallEnded;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -143,7 +142,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 실제 HTTP 경계에서 화면 넘기기 알림의 인증과 판정 줄 대조, 한 번만 적기, 알림, 대화의 카드 목록을 보고, 카드의 단추와 같은 플러그인의 다음
  * 호출로 닫기를 본다(docs/features/chat/mobile-default-chat/design.md).
  *
- * <p>계약은 {@code docs/adr/ADR-20261111-connector-handoff.md} 의 「결정」 이다. 판정 줄은 판정 경로가 남긴 모양으로 직접 넣는다.
+ * <p>계약은 {@code browser-image/docs/adr/ADR-20261111-connector-handoff.md} 의 「정한 것」 이다. 판정 줄은 판정 경로가 남긴 모양으로 직접 넣는다.
  */
 @BackendIntegrationTest
 class ConnectorHandoffEndpointTest {
@@ -193,9 +192,6 @@ class ConnectorHandoffEndpointTest {
 
     @Autowired
     JdbcTemplate jdbc;
-
-    @Autowired
-    BrowserHumanHold holds;
 
     @Autowired
     HermesConnectorClient connector;
@@ -575,12 +571,11 @@ class ConnectorHandoffEndpointTest {
 
 
     @Test
-    @DisplayName("탭 없는 human_browser 를 적고, 그 대화의 패널에서 넘겨받았으면 알림 없이 카드만 내고 다른 대화면 알린다")
-    void recordsTablessHumanBrowserAndSkipsNoticeForWatchedConversation() throws Exception {
+    @DisplayName("탭 없는 human_browser 를 적어 대화마다 카드와 알림을 하나씩 낸다")
+    void recordsTablessHumanBrowserWithNotice() throws Exception {
         jdbc.update("INSERT INTO user_browser (user_id, status, profile_key, last_active_at, started_at, created_at, updated_at, version)"
             + " VALUES (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", owner.id(), "a".repeat(64), Timestamp.from(NOW), Timestamp.from(NOW),
             Timestamp.from(NOW), Timestamp.from(NOW));
-        holds.takeOver(owner.id(), conversation.publicId().toString());
         insertAction("root-20", "call-20", true, conversation.id());
         insertAction("root-21", "call-21", true, other.id());
 
@@ -595,9 +590,8 @@ class ConnectorHandoffEndpointTest {
             assertThat(card.need()).isEqualTo(HandoffNeed.HUMAN_BROWSER);
             assertThat(card.tab()).isNull();
         });
-        assertThat(notifications.findAll()).singleElement()
-            .satisfies(notification -> assertThat(notification.targetPublicId()).isEqualTo(other.publicId()));
-        holds.giveBack(owner.id());
+        assertThat(notifications.findAll()).extracting(Notification::targetPublicId)
+            .containsExactlyInAnyOrder(conversation.publicId(), other.publicId());
     }
 
 

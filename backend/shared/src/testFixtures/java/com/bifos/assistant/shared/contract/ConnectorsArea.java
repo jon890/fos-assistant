@@ -13,7 +13,7 @@ import lombok.NoArgsConstructor;
 public final class ConnectorsArea {
 
     private static final List<String> PREFIXES = List.of("/api/v1/connections", "/api/v1/connector-actions",
-        "/api/v1/connector-grants", "/api/v1/connectors", "/api/v1/product-offers");
+        "/api/v1/connector-grants", "/api/v1/connectors", "/api/v1/file-sends", "/api/v1/product-offers");
 
 
     public static boolean contains(String uri) {

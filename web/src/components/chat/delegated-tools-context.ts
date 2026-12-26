@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { DelegatedTools } from "@/lib/jelly-mood";
+import type { DelegatedTools } from "@/lib/avatar-look";
 
 const EMPTY: DelegatedTools = new Map();
 

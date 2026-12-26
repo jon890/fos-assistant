@@ -15,7 +15,7 @@ import { executionStatusLabel } from "../../packages/shared/src/lib/execution-st
 export type FinishedKind = "TASK" | "FOLLOW_UP" | "APPROVAL" | "AGENT";
 export type FinishedState = "DONE" | "FAILED" | "DROPPED" | "UNKNOWN";
 
-/** 맡긴 일 안에서 한 쓰기(`AGENT`)나 승인한 일(`APPROVAL`) 한 줄이다 */
+/** 비서가 한 쓰기(`AGENT`)나 맡긴 일 안에서 승인한 일(`APPROVAL`) 한 줄이다 */
 export type FinishedLine = {
   kind: FinishedKind;
   title: string | null;
@@ -37,6 +37,8 @@ export type FinishedDetail = {
   dueAt: string | null;
   target: string | null;
   acknowledgeNotice: "CONTENT_DRAFT" | "ACTION" | null;
+  /** 비서가 한 일을 부탁한 사람의 말이다. 사람이 쓴 글이 없거나 읽을 수 없으면 null 이다 */
+  ask: string | null;
   lines: FinishedLine[];
   members: FinishedMember[];
 };
@@ -100,7 +102,7 @@ const STATE_TEXT: Record<FinishedState, string> = {
   UNKNOWN: "결과 모름",
 };
 
-/** 실행 결과를 사람 말로 적은 글이다. 승인한 일과 비서가 한 일이 쓴다 */
+/** 실행 결과를 사람 말로 적은 글이다. 승인한 일과 비서가 한 쓰기 줄이 쓴다 */
 const OUTCOME_TEXT: Record<FinishedState, string> = {
   DONE: "했어요",
   FAILED: "실패했어요",
@@ -221,10 +223,7 @@ export function resultLines(
           : OUTCOME_TEXT[item.state],
       ];
     case "AGENT":
-      return [
-        ...(detail.target ? [detail.target] : []),
-        OUTCOME_TEXT[item.state],
-      ];
+      return detail.ask ? [`부탁한 말: ${detail.ask}`] : [];
   }
 }
 
@@ -232,13 +231,28 @@ function joined(title: string | null, target: string | null): string {
   return [title, target].filter((part) => part).join(", ");
 }
 
-/** 맡긴 일 안의 한 줄 글이다. 쓰기는 작업 기록 요약, 승인은 「제목, 대상」 이고 뒤에 결과를 붙인다 */
+/** 쓰기나 승인한 일 한 줄의 글이다. 쓰기는 「대상 · 동작」, 승인은 「제목, 대상」 이고 뒤에 결과를 붙인다 */
 export function lineText(line: FinishedLine): string {
   const head =
     line.kind === "APPROVAL"
       ? joined(line.title, line.target)
-      : (line.title ?? "");
+      : [line.target, line.title].filter((part) => part).join(" · ");
   return `${head} · ${OUTCOME_TEXT[line.state]}`;
+}
+
+/**
+ * 줄을 펼치면 안에 보일 줄이다. 맡긴 일과 비서가 한 일은 쓰기와 승인, 승인 묶음은 건이다. 비서가 한 일은 다섯 줄 뒤로 접힐 때 실패와 결과 모름이 가려지지 않게
+ * 끝나지 않은 줄을 앞에 둔다(todo-screen 스펙 DECISION25).
+ */
+export function innerTexts(item: FinishedItem): string[] {
+  const { lines, members } = item.detail;
+  if (item.kind === "TASK") return lines.map(lineText);
+  if (item.kind === "AGENT")
+    return [
+      ...lines.filter((line) => line.state !== "DONE"),
+      ...lines.filter((line) => line.state === "DONE"),
+    ].map(lineText);
+  return members.map(memberText);
 }
 
 /** 승인 묶음 한 건의 글이다. 대상 이름이 없으면 「N번째」 다 */

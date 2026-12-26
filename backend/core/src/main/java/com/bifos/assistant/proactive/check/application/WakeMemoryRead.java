@@ -31,7 +31,7 @@ import org.springframework.stereotype.Component;
  * 말라고 안내하므로 본문이 문맥에 있는지, 예산이 모자라 빠졌는지를 표시한다. 무엇이 목표인지는 모델이 제목을 보고 정한다. 종류를 칸이나 enum 으로 나누지 않는다.
  *
  * <p>후보는 {@link MemoryService#alwaysInjectedFor} 와 {@link MemoryService#indexedFor} 가 낸 항목뿐이다. 그 목록은 이미 요청자의 읽기
- * 권한, 에이전트가 받는 collection 과 민감도, 승인, 대체되지 않음을 지났다. 본문은 싣지 않는다. 모델은 색인 항목을 번호로 {@code memory_read} 를 불러 읽고, 그 도구가 같은 권한을 다시 본다.
+ * 권한, 그 실행이 받는 collection, 승인, 대체되지 않음을 지났다. 본문은 싣지 않는다. 모델은 색인 항목을 번호로 {@code memory_read} 를 불러 읽고, 그 도구가 같은 권한을 다시 본다.
  */
 @Component
 @RequiredArgsConstructor
@@ -76,10 +76,10 @@ class WakeMemoryRead {
     }
 
 
-    /** 지난 살펴보기 뒤에 바뀐 항목이다. 그 에이전트가 받는 항목뿐이다. */
+    /** 지난 살펴보기 뒤에 바뀐 항목이다. 그 실행이 받는 항목뿐이다. */
     private List<Memory> changed(CurrentUser owner, Long agentId, Instant since) {
         // 살펴보기 실행이 받지 않는 습관 문서와 묶음은 바뀐 항목으로도 알리지 않는다
-        MemoryAccess access = memories.accessOf(agentId).startedBy(true);
+        MemoryAccess access = memories.accessOf(owner, agentId).startedBy(true);
         Map<Long, Memory> visible = Stream
             .concat(memories.alwaysInjectedFor(owner, access).stream(), memories.indexedFor(owner, access).stream())
             .collect(Collectors.toMap(Memory::id, Function.identity(), (left, right) -> left, LinkedHashMap::new));

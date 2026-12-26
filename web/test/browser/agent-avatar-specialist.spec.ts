@@ -240,7 +240,7 @@ test.describe("움직임을 켠 브라우저", () => {
     // 도는 도구를 모르면 생각 중이다. 이모지 없는 에이전트는 배지 없는 색 젤리다(assistant-presence spec DECISION5).
     await expectLook(jelly, "thinking", "loop");
     await expect(inline.getByTestId("agent-avatar-badge")).toHaveCount(0);
-    await expect(inline.locator(".agent-avatar")).toHaveClass(/jelly-tint-/);
+    await expect(inline.locator(".agent-avatar")).toHaveClass(/avatar-tint-/);
 
     started.open();
     await expectLook(jelly, "browser", "loop");

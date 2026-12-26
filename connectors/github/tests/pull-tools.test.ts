@@ -1,5 +1,5 @@
 /**
- * PR 읽기와 리뷰 쓰기를 본다(design.md 의 검증 전략 REQ8, REQ9).
+ * PR 읽기와 리뷰 쓰기를 본다(design.md 의 검증 전략 REQ8, REQ9, REQ11).
  * 리뷰 종류가 늘 댓글인지, 읽은 뒤 PR 에 새 커밋이 올라오면 아무것도 올리지 않는지, patch 자르기와 diff 밖 줄, 빈 리뷰를 본다.
  */
 import { describe, expect, test } from "bun:test";
@@ -678,5 +678,113 @@ describe("리뷰 달기", () => {
         expect(fake.seen("POST", REVIEWS)).toHaveLength(1);
       },
     );
+  });
+});
+
+describe("리뷰 줄 댓글과 답글", () => {
+  const COMMENTS = `${PULL}/comments`;
+  const REPLIES = `${COMMENTS}/31/replies`;
+  const REPLY_URL = `https://github.com/${REPO}/pull/7#discussion_r33`;
+  const args = { repo: REPO, number: 7, thread_id: 31, body: "고쳤습니다" };
+
+  test("답글이면 스레드 첫 댓글의 번호를 thread_id 로 준다", async () => {
+    await run(
+      tokenServer,
+      (fake) =>
+        fake.on("GET", COMMENTS, [
+          {
+            id: 31,
+            path: "src/a.ts",
+            line: 4,
+            body: "이름을 바꿔 주세요",
+            user: { login: "reviewer" },
+            html_url: REVIEW_URL,
+          },
+          { id: 32, in_reply_to_id: 31, path: "src/a.ts", body: "네" },
+        ]),
+      async (client) => {
+        const { body } = await tool(
+          client,
+          "list_github_pull_request_review_comments",
+          { repo: REPO, number: 7 },
+        );
+        const comments = rows<Record<string, unknown>>(body.comments);
+        expect(comments[0]).toMatchObject({
+          thread_id: 31,
+          is_reply: false,
+          author: "reviewer",
+          path: "src/a.ts",
+          line: 4,
+        });
+        expect(comments[1]).toMatchObject({
+          thread_id: 31,
+          is_reply: true,
+          line: null,
+        });
+      },
+    );
+  });
+
+  test("그 스레드에 답글을 달고 다시 읽어 링크와 verified 를 답한다", async () => {
+    await run(
+      tokenServer,
+      (fake) => {
+        fake.on("POST", REPLIES, { id: 33, html_url: REPLY_URL }, 201);
+        fake.on("GET", `/repos/${REPO}/pulls/comments/33`, { id: 33 });
+      },
+      async (client, fake) => {
+        const { body } = await tool(
+          client,
+          "reply_github_pull_request_review_comment",
+          args,
+        );
+        expect(body).toEqual({ url: REPLY_URL, verified: true });
+        expect(JSON.parse(fake.seen("POST", REPLIES)[0]!.body)).toEqual({
+          body: "고쳤습니다",
+        });
+      },
+    );
+  });
+
+  test("답을 받지 못하면 다시 보내지 않고 그 스레드에 방금 단 내 답글만 성공으로 본다", async () => {
+    for (const thread of [31, 99]) {
+      await run(
+        tokenServer,
+        (fake) => {
+          fake.on("GET", "/user", { login: "me" });
+          fake.on("POST", REPLIES, {}, 502);
+          fake.on("GET", COMMENTS, [
+            {
+              id: 33,
+              in_reply_to_id: thread,
+              user: { login: "me" },
+              body: "고쳤습니다",
+              created_at: new Date().toISOString(),
+              html_url: REPLY_URL,
+            },
+          ]);
+        },
+        async (client, fake) => {
+          if (thread === 31)
+            expect(
+              (
+                await tool(
+                  client,
+                  "reply_github_pull_request_review_comment",
+                  args,
+                )
+              ).body,
+            ).toEqual({ url: REPLY_URL, verified: true });
+          else
+            await expectFailure(
+              client,
+              "GITHUB_WRITE_UNKNOWN",
+              "reply_github_pull_request_review_comment",
+              args,
+            );
+          expect(fake.writes()).toHaveLength(1);
+        },
+      );
+    }
   });
 });

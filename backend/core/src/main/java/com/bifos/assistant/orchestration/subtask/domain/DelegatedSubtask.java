@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.subtask.domain;
 
+import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
@@ -164,6 +165,11 @@ public class DelegatedSubtask extends CreatedAtEntity {
     @Column(name = "quota_scope", length = 16, updatable = false)
     private QuotaScope quotaScope;
 
+    /** 비서가 이 줄을 맡기며 고른 모델 단계다. 다시 시도하거나 이어 갈 때도 이 단계로 돈다. 비어 있으면 부모 실행의 단계를 따른다. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "model_tier", length = 16)
+    private ModelTier modelTier;
+
     /** 로그인 넘기기의 「그만할래요」 로 이 줄만 그만뒀다. 참이면 뒤 줄이 이 줄을 끝난 앞 작업으로 보고 시작한다({@link #statusForDependents()}). */
     @ColumnDefault("false")
     @Column(name = "continue_dependents", nullable = false, updatable = false)
@@ -270,6 +276,29 @@ public class DelegatedSubtask extends CreatedAtEntity {
         }
         quotaScope = evaluation ? QuotaScope.EVALUATION : null;
         return this;
+    }
+
+
+    /** 비서가 고른 모델 단계를 적는다. null 이면 부모 실행을 따른다. */
+    public DelegatedSubtask onTier(ModelTier tier) {
+        modelTier = tier;
+        return this;
+    }
+
+
+    /** 이 줄의 모델 범주를 정하는 실행이다. 맡긴 실행이고, 질문을 계기로 올라온 일이면 질문을 올린 실행이다. 사람이 스킬로 맡긴 일은 null 이고 대화의 범주를 따른다. */
+    public Long categoryExecutionId() {
+        return originExecutionId != null ? originExecutionId : askedExecutionId();
+    }
+
+
+    /**
+     * 그 일의 모델 범주를 정하는 실행이다. 첫 줄의 것을 모든 줄이 따른다. 질문으로 올라온 일에 나중에 더한 줄에는 질문을 올린 실행이 남지 않는다.
+     *
+     * @param rows 한 일의 줄. 순번 차례
+     */
+    public static Long categoryExecutionIdOf(List<DelegatedSubtask> rows) {
+        return rows.getFirst().categoryExecutionId();
     }
 
 

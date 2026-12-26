@@ -74,6 +74,8 @@ public class RunTraceIntake {
      * Hermes 와 Control Plane 의 시계 차이를 감안하는 폭이다. turn 경계에 걸린 기록은 후보가 둘이 되어 버려진다.
      */
     static final Duration CLOCK_TOLERANCE = Duration.ofSeconds(1);
+    /** 걸린 시간을 모르는 도구가 돌았을 수 있는 가장 긴 시간으로 본다. */
+    static final Duration UNKNOWN_DURATION = Duration.ofHours(1);
 
     /** Hermes 가 MCP 도구의 등록 이름에 붙이는 앞부분이다. */
     private static final String MCP_PREFIX = "mcp__";
@@ -221,10 +223,19 @@ public class RunTraceIntake {
             return;
         }
         try {
-            events.publishEvent(new ToolCallSucceeded(profileName, record.toolName()));
+            events.publishEvent(new ToolCallSucceeded(profileName, record.toolName(), startedAfter(record)));
         } catch (RuntimeException ex) {
             log.warn("도구 호출의 성공을 알리지 못했다 profile={} reason={}", profileName, ex.getClass().getSimpleName());
         }
+    }
+
+
+    /** 두 서버의 시계 차이만큼 앞당긴 시작 시각이다. 걸린 시간을 모르는 기록의 시작 시각은 사실 끝난 시각이라 더 넉넉히 앞당긴다. */
+    private static Instant startedAfter(ToolTraceRecord record) {
+        if (record.startedAt() == null) {
+            return null;
+        }
+        return record.startedAt().minus(record.durationMs() == null ? UNKNOWN_DURATION : CLOCK_TOLERANCE);
     }
 
 

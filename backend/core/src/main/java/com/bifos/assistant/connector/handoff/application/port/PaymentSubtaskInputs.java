@@ -30,8 +30,8 @@ public interface PaymentSubtaskInputs {
     Optional<String> endedPayment(Long subtaskId, Instant since);
 
 
-    /** {@code since} 뒤에 넘기거나 제출한 결제 가운데 서버가 완료를 확인한 결제의 사실이다. 결과를 전하는 답이 받는다. */
-    Optional<String> confirmedPayment(Long subtaskId, Instant since);
+    /** {@code since} 뒤의 결제마다 지금 정해진 결과다. 완료를 확인했거나, 결과를 모른 채 닫혔거나, 사용자가 닫은 결제다. 결과를 전하는 답이 받는다. */
+    Optional<String> paymentFacts(Long subtaskId, Instant since);
 
 
     /**

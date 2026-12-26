@@ -38,7 +38,7 @@ PR 마다 그 PR 의 절만 구현 근거로 삼는다. 뒤 PR 의 절은 그 PR
 
 - **프로필 코드는 `memory` 아래 하위 패키지에 둔다.** 확인할 때 기억을 고쳐야 하므로 `memory` 보다 아래인 `user` 에는 둘 수 없다. 기능 문서도 기억 영역(`docs/features/memory/`)에 있다. 새 최상위 패키지를 만들지 않는다. `context` 와 `mcp` 는 `memory` 보다 위라 그대로 부른다.
 - **코드 이름은 `user_profile`, `UserProfile` 이다.** 저장소에서 영문 profile 은 Hermes 격리 단위다([docs/glossary.md](../../../glossary.md)). 코드에서는 늘 `user_` 를 붙이고, 사람이 읽는 글은 "사용자 프로필" 또는 화면 이름 "내 프로필" 로 쓴다. 지금 `people.infra.UserProfileRow` 는 Hermes profile 의 projection 이라 PR1 이 `UserHermesProfileRow` 로 이름을 바꾸고, [docs/glossary.md](../../../glossary.md) 에 한 줄을 더한다.
-- `app_user` 의 칸은 `push_devices` 와 같은 방식으로 `memory.userprofile.infra` 의 전용 저장소가 네이티브 쿼리로만 읽고 쓴다. `AppUser` 엔티티는 넣기와 고치기에서 빼는 매핑만 둔다.
+- `app_user` 의 칸은 `push_devices` 와 같은 방식으로 `memory.userprofile.infra` 의 전용 저장소가 전용 쿼리로만 읽고 쓴다. `AppUser` 엔티티는 넣기와 고치기에서 빼는 매핑만 둔다.
 
 ## 인터페이스와 데이터
 
@@ -139,7 +139,7 @@ PR1 만 배포된 동안에는 처음 나누기가 없어 아무도 켜지지 �
 5. 아니면 `banner=true` 다
 
 - "중간에 나감" 을 따로 적지 않는다. 앱을 닫았는지는 서버가 알 수 없고, 띄웠는데 남은 단계가 있으면 그 사용자는 중간에 나간 것이다. 그래서 띄운 횟수만 센다
-- "접속" 은 웹이 정한다. 로그인하거나 앱을 새로 열 때 `sessionStorage` 에 표시가 없으면 `visit` 을 부르고 표시를 남긴다. 같은 탭의 새로 고침은 표시가 남아 부르지 않는다(스펙 DECISION24). 띠를 누르면 `visit` 없이 남은 단계부터 연다
+- "접속" 은 웹이 정한다. 로그인하거나 앱을 새로 열 때 `sessionStorage` 에 표시가 없으면 `visit` 을 부르고 표시를 남긴다. 같은 탭의 새로 고침은 표시가 남아 부르지 않는다(스펙 DECISION24). 첫 주소(`/`)는 보통 기본 대화 주소로 문서째 넘어가므로 넘어간 뒤에 센다. 기본 비서가 없어 `/` 에 머무는 사용자는 그 화면이 머문다고 알린 뒤에 센다. 띠를 누르면 `visit` 없이 남은 단계부터 연다
 - 미리 채운 값이 있는 단계는 그 값을 채워 보인다(스펙 DECISION18). "확인" 은 `confirm` 다음 `steps/{step}` `DONE`, 값을 고치면 `PATCH` 다음 `DONE`, "건너뛰기" 는 `SKIPPED` 만 부른다. 건너뛰어도 `PENDING` 칸은 그대로다(스펙 DECISION31)
 - 두 호출 사이에 실패하면 단계가 끝나지 않은 채 남아 다음에 다시 보인다. 값은 이미 저장돼 채워진 채 보인다
 
@@ -311,7 +311,7 @@ PR1 만 배포된 동안에는 처음 나누기가 없어 아무도 켜지지 �
 ### 화면(PR3)
 
 - "내 프로필": `/settings/profile`. 다섯 칸의 양식, `PENDING` 칸의 "기억에서 가져온 값, 확인 전" 표시와 확인 단추, 칸마다 비우기. `reason` 으로 까닭을 보인다
-- 온보딩: 앱 셸이 접속 때 `visit` 을 부르고 `autoOpen` 이면 단계 창을 띄운다. 단계마다 확인, 고쳐 저장, 건너뛰기, 닫기
+- 온보딩: 앱 셸이 접속 때 `visit` 을 부르고 `autoOpen` 이면 단계 창을 띄운다. 창은 화면 위쪽에 뜨고 모달이 아니다. 뒤의 입력창을 가리지 않고, 글 칸에 둔 초점을 가져가지 않으며, 창 밖을 누르면 닫힌다. 단계마다 확인, 고쳐 저장, 건너뛰기, 닫기
 - 띠: 대화 화면 위 "프로필 채우기 이어 하기". `GET /api/v1/me/onboarding` 의 `banner` 로 보인다
 - 기억 화면: `profileMoving` 표시와 링크(위 표)
 - 화면 고정 문구에는 호칭을 넣지 않는다(스펙 DECISION8)
@@ -405,7 +405,7 @@ PR1 과 PR2 는 지시문과 Hermes 도구 목록을 바꾸므로 `검사:전체
 | 같은 내용의 스킬 | [커리어 근거 문서 설계](../../connectors/career-evidence/design.md) 의 "시작 단계의 답이 추천에 반영되는 길" 에 개정 줄과 career 플러그인 스킬 | PR2 |
 | "늘 아는 것" 에서 옮기는 중인 기억을 뺀다, 실행에 들어가는 기억 글이 가린 글이다 | [기억 스펙](../memory/spec.md) 의 고침 줄 | 이 설계 PR |
 | 같은 내용의 조립 규칙 | [기억 흐름](../memory/flow.md) 의 "범위와 조립", "요약 구역", "기억 화면" | PR2 |
-| 요약 구역과 항상 층이 가린 글을 읽는다 | [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md) 의 개정 줄 | 이 설계 PR |
+| 요약 구역과 항상 층이 가린 글을 읽는다 | [ADR-20261207 / user-profile-source](../../../adr/ADR-20261207-user-profile-source.md) | 이 설계 PR |
 | 질문 관련 구역과 `memory_search` 가 가린 글을 읽는다 | [ADR-20261015 / memory-hybrid-selection](../../../../backend/docs/adr/ADR-20261015-memory-hybrid-selection.md) 의 개정 줄 | PR2 |
 | 지시문 조립 순서에 프로필 구역 | [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 "`instructions` 를 조립하는 순서" | PR1 |
 | `app_user` 세 칸, `memory.profile_hold`, 계기 `PROFILE_SEED`, 바뀐 까닭 `profile:moved` | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | PR1, PR2 |

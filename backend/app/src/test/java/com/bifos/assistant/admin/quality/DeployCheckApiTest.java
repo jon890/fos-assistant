@@ -9,7 +9,7 @@ import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
-import com.bifos.assistant.notification.infra.NotificationRepository;
+import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.quality.application.DeployCheckRuns;
 import com.bifos.assistant.quality.application.dto.OpenedDeployCheck;
 import com.bifos.assistant.quality.domain.EvalResult;

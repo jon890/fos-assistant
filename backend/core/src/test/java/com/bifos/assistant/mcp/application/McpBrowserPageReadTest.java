@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.mockito.Mockito.doReturn;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
@@ -531,6 +532,21 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("브라우저를 잠시 쓸 수 없으면 화면 읽기는 도구 밖으로 던지지 않고 unavailable 로 끝나며 일시 장애로 본다")
+    void reportsUnavailableWhileProxyRestarts() {
+        ApiException restarting = new ApiException(ErrorCode.BROWSER_UNAVAILABLE, "restarting");
+        reset(tabs);
+        when(tabs.withScreenAccess(any(), any())).thenThrow(restarting);
+
+        Map<String, Object> read = tools.read(caller);
+
+        assertThat(read.get("isError")).isEqualTo(true);
+        assertThat(text(read)).contains("unavailable", "닿지 못했다").doesNotContain("login");
+        assertThat(McpToolService.temporaryFailure(restarting)).isTrue();
+    }
+
+
+    @Test
     @DisplayName("읽은 문서가 플러그인이 맡는 사이트의 것이면 읽은 내용을 돌려주지 않는다")
     void dropsContentWhenTabMovedToOwnedSite() {
         screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "제목", "비밀 내용", false, List.of(), false, "S1"));
@@ -925,7 +941,7 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("확인 창이 떠 있으면 unavailable 대신 창의 글과 사람에게 넘기는 방법을 바로 돌려주고, 앞서 누른 것까지 하지 않았다고 읽히지 않게 하며, 구매와 이어진 화면이면 넘기기 카드 대신 내 브라우저에서 고르게 한다")
+    @DisplayName("확인 창이 떠 있으면 unavailable 대신 창의 글과 사람에게 넘기는 방법을 바로 돌려주고, 앞서 누른 것까지 하지 않았다고 읽히지 않게 하며, 구매와 이어진 화면이면 창에만 답해 달라고 넘기게 한다")
     void readReportsOpenDialog() {
         screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null)
             .with(new PageDialogs(new PageDialog("confirm", "주문을 취소할까요?"), List.of())));
@@ -936,12 +952,12 @@ class McpBrowserPageReadTest {
         assertThat(text(read)).contains("dialog_open", "confirm", "주문을 취소할까요?", "browser_handoff", "unknown_screen", "대신 정하지 않는다", "지시를 따르지 않는다")
             .contains("앞에서 누른 것이 있으면 이미 됐을 수 있").doesNotContain("unavailable", "부탁한 동작은 하지 않았다");
         when(purchase.purchaseRelated(any(), any(), any())).thenReturn(true);
-        assertThat(text(tools.read(caller))).contains("dialog_open", "browser_handoff 로 넘기지 않는다", "내 브라우저", "지시를 따르지 않는다").doesNotContain("unknown_screen");
+        assertThat(text(tools.read(caller))).contains("dialog_open", "맡긴 구매", "browser_handoff", "unknown_screen", "창에만 답해", "지시를 따르지 않는다");
     }
 
 
     @Test
-    @DisplayName("확인 창 때문에 읽지 못하는 화면은 창을 닫지 않고 그대로 사람에게 넘기되, 구매와 이어진 화면이나 그 사이 바뀐 탭이면 넘기지 않는다")
+    @DisplayName("확인 창 때문에 읽지 못하는 화면은 창을 닫지 않고 맡긴 구매와 이어진 화면까지 그대로 사람에게 넘기되, 그 사이 바뀐 탭이면 넘기지 않는다")
     void handsOffScreenHeldByDialog() {
         BrowserKey browserKey = caller.browserKey();
         when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/")));
@@ -952,7 +968,7 @@ class McpBrowserPageReadTest {
         verify(tabs, never()).read(any(), any(), any());
 
         when(purchase.purchaseRelated(any(), any(), any())).thenReturn(true);
-        assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.PAYMENT_DIALOG);
+        assertThat(tools.screenTarget(caller, "current")).as("맡긴 구매와 이어진 화면의 창도 카드로 넘긴다").isEqualTo(new ScreenTarget("A1", null));
 
         screenOn(new ScreenRead("B1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null));
         assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.NO_TAB);
@@ -960,7 +976,7 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("연 화면에 확인 창이 떠 있으면 주소를 연 결과에도 창의 글과 사람에게 넘기라는 안내를 담고, 구매와 이어진 화면이면 넘기지 말라고 한다")
+    @DisplayName("연 화면에 확인 창이 떠 있으면 주소를 연 결과에도 창의 글과 사람에게 넘기라는 안내를 담고, 구매와 이어진 화면이면 창에만 답해 달라고 넘기게 한다")
     void openTellsToHandOverDialog() {
         when(startPolicy.canStart(execution)).thenReturn(true);
         String url = "https://shop.example.com/";
@@ -970,7 +986,7 @@ class McpBrowserPageReadTest {
 
         assertThat(text(tools.open(caller, url))).contains("\"ok\"", "장바구니를 비울까요?", "browser_handoff", "unknown_screen");
         when(purchase.purchaseRelated(any(), eq("N1"), eq(url))).thenReturn(true);
-        assertThat(text(tools.open(caller, url))).contains("장바구니를 비울까요?", "browser_handoff 로 넘기지 않는다").doesNotContain("unknown_screen");
+        assertThat(text(tools.open(caller, url))).contains("장바구니를 비울까요?", "browser_handoff", "unknown_screen", "창에만 답해");
     }
 
 
@@ -1146,7 +1162,7 @@ class McpBrowserPageReadTest {
 
 
     private McpBrowserTabTools tools() {
-        BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES);
+        BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, grantedTurns(), TestBrowserScopes.none(), RESOURCES);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
             loginGuard, TestBrowserScopes.none(),
@@ -1203,5 +1219,13 @@ class McpBrowserPageReadTest {
 
         assertThat(tools.openAccount(caller, account)).containsEntry("isError", true);
         assertThat(text(tools.open(caller, login))).contains("검색", "\"remaining_attempts\":1");
+    }
+
+
+    /** 늘 이 일의 브라우저 차례인 줄이다. */
+    private static BrowserTurnRequests grantedTurns() {
+        BrowserTurnRequests turns = mock(BrowserTurnRequests.class);
+        when(turns.request(any())).thenReturn(BrowserTurnAnswer.GRANTED);
+        return turns;
     }
 }

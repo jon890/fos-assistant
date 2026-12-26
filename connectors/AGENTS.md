@@ -8,6 +8,7 @@ Control Plane 과 Hermes plugin 은 서비스 이름을 모르고, 서비스별 
 | `<id>/` | 범용 플러그인 하나. 디렉터리 이름이 `assistant.json` 의 `id` 다 |
 | `career/` | 서비스 전용 모듈. 설치 단위는 `plugin/` 이고 노트북 실행기 소스와 설정을 함께 둔다 |
 | `retry.ts` | GitHub, Gmail, 구글 캘린더, 커리어가 GET의 일시 실패를 한 번 더 시도할 때 쓰는 공통 모듈 |
+| `mcp-runtime.ts`, `mcp-errors.ts` | 바로 아래 플러그인의 MCP 서버가 함께 쓰는 시작 코드와 도구 결과, 오류, 진단 줄 |
 | `package.ts`, `Dockerfile` | 플러그인을 모아 Hermes 에 설치할 배포 묶음을 만든다 |
 | `plugin-build.ts`, `plugin-check-bundle.ts` | 바로 아래 플러그인이 함께 쓰는 빌드와 묶음 검사. 플러그인마다 복사하지 않는다 |
 
@@ -17,7 +18,7 @@ Control Plane 과 Hermes plugin 은 서비스 이름을 모르고, 서비스별 
 | [`docs/features/connectors/connector/flow.md`](../docs/features/connectors/connector/flow.md) | 연결과 붙이기 흐름, 커리어 모듈의 배치 |
 | [`docs/features/connectors/`](../docs/features/connectors/README.md) 아래 | 플러그인 하나의 개발 내용 |
 | `<id>/docs/adr/INDEX.md`, [`career/docs/adr/INDEX.md`](career/docs/adr/INDEX.md) | 플러그인 하나에만 속한 결정. 둘 곳은 [`docs/adr/INDEX.md`](../docs/adr/INDEX.md) 의 「둘 곳」 이 갖는다 |
-| [ADR-20261201 / connectors-root](../docs/adr/ADR-20261201-connectors-root.md) | 플러그인을 이 자리에 모은 까닭과 묶음 안 자리를 바꾸지 않는 까닭 |
+| [ADR-20261201 / connectors-root](docs/adr/ADR-20261201-connectors-root.md) | 플러그인을 이 자리에 모은 까닭과 묶음 안 자리를 바꾸지 않는 까닭 |
 
 ## 변경 전에 고를 규칙
 

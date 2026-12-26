@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { createGmailServer, isSupportedBunVersion } from "../src/server.ts";
+import { isSupportedBunVersion } from "../../mcp-runtime.ts";
+import { MINIMUM_BUN_VERSION } from "../src/constants.ts";
+import { createGmailServer } from "../src/server.ts";
 import { withMcp } from "./support.ts";
 
 const root = join(import.meta.dir, "..");
@@ -58,7 +60,7 @@ test("Gmail 서버 소스에는 메일 삭제와 messages.trash endpoint가 없�
     }));
   const source = files.map((file) => file.text).join("\n");
   expect(source).not.toContain("batchDelete");
-  // 휴지통 이동은 trash_messages 가 batchModify 로 한다. messages.trash 와 untrash endpoint 는 부르지 않는다.
+  // 휴지통 이동은 trash-tools.ts 의 도구가 batchModify 로 한다. messages.trash 와 untrash endpoint 는 부르지 않는다.
   expect(source).not.toMatch(/\/messages\/[^\n]*\/(?:un)?trash\b/);
   expect(source).not.toMatch(/\/messages[^\n]*"DELETE"/);
   // 메일을 읽는 도구가 이름 있는 첨부를 받지 않는지는 body-parts.test.ts 가, read_attachment 가 고른 첨부만 받는지는 attachment.test.ts 가 본다.
@@ -96,7 +98,9 @@ test("도구를 나누어도 MCP 목록의 등록 순서를 유지한다", async
       "delete_filter",
       "apply_labels_to_query",
       "trash_messages",
+      "trash_messages_by_query",
       "restore_messages",
+      "send_file_to_self",
     ]);
   });
 });
@@ -109,7 +113,7 @@ test.each([
   ["1.5.0", true],
   ["2.0.0", true],
 ])("Bun %s의 최소 1.4.5 지원 여부를 숫자로 비교한다", (version, expected) => {
-  expect(isSupportedBunVersion(version)).toBe(expected);
+  expect(isSupportedBunVersion(version, MINIMUM_BUN_VERSION)).toBe(expected);
 });
 
 test("Google 단추 선언의 토큰 env 는 서버 env 에 있고 단추가 세 칸을 대신한다", () => {

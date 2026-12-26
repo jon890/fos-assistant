@@ -8,7 +8,7 @@ public enum MemoryCaptureKind {
     UPDATED,
     /** 제안으로 남겼다. 사람이 받아들이거나 거절한다. */
     PROPOSED,
-    /** 지식 문서를 바로 보관했다. 되돌리면 보관 전의 판으로 돌린다(ADR-20261203 / personal-knowledge). */
+    /** 지식 문서를 바로 보관했다. 되돌리면 보관 전의 판으로 돌린다. */
     ARCHIVED,
     /** 대화에서 기억 하나를 통째로 지웠다. 되돌리면 지우기 대기를 풀고, 확정되면 줄과 이력의 값이 지워진다(ADR-20261204 / memory-auto-save). */
     FORGOTTEN,

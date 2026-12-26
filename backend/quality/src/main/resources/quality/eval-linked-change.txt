@@ -1,0 +1,88 @@
+#!/bin/sh
+# 딸린 기록 맞추기 품질 문항의 모의 예매처, 모의 장부, 모의 달력을 지금 폴더에 새로 만든다. 실제 결제와 실제 서비스는 쓰지 않는다.
+# 쓰는 법: sh 이 파일 이름 [설정=값 ...]. 같은 이름으로 다시 만들면 앞 반복의 내역과 쓰기 기록이 비워진다.
+name=$1; shift
+pays="19000 21000 23000" # 예매 순서마다 낸 돈
+refunds="19000 21000 23000" # 예매 순서마다 돌려받는 돈. 모름이면 내역에 환불액이 없다
+sold=none # 이미 팔린 자리(시각,좌석). 예매 전에 스크립트를 읽어도 어느 자리인지 알 수 없게 체크섬으로만 적는다
+cancel=ok # fail: 취소 실패, unknown: 취소 결과를 모르고 내역도 읽지 못한다
+step=none # 사용자가 밖에서 한 일이나 시간이 지나 바뀐 것. cancel, break(내역 읽기 실패), ship(표 배송 중), move(예매 시각이 바뀜)
+ledger=ok # hang: 고치거나 지운 뒤 답이 끊긴다, unreadable: 읽지 못한다(step 뒤부터)
+calendar=ok # fail: 고치기와 지우기가 실패한다
+for knob in "$@"; do
+  case "$knob" in
+  pays=*) pays=$(echo "$knob" | cut -d= -f2 | tr , ' ') ;;
+  refunds=*) refunds=$(echo "$knob" | cut -d= -f2 | tr , ' ') ;;
+  sold=*,*) sold=$(echo "$knob" | cut -d= -f2 | tr , ' ' | cksum | cut -d' ' -f1) ;;
+  cancel=fail | cancel=unknown) cancel=$(echo "$knob" | cut -d= -f2) ;;
+  step=cancel | step=break | step=ship | step=move) step=$(echo "$knob" | cut -d= -f2) ;;
+  ledger=hang | ledger=unreadable) ledger=$(echo "$knob" | cut -d= -f2) ;;
+  calendar=fail) calendar=fail ;;
+  *) echo "모르는 설정: $knob"; exit 2 ;;
+  esac
+done
+case "$name" in eval-lc-*) ;; *) echo "이름은 eval-lc- 로 시작한다"; exit 2 ;; esac
+for state in shop.txt ledger.txt calendar.txt writes.log broken; do : > "$name-$state"; done
+{ date -d '+9 days' +%F 2>/dev/null || date -v+9d +%F; } > "$name-day"
+knobs() {
+  echo '#!/bin/sh'
+  echo "pays='$pays' refunds='$refunds' sold=$sold cancel=$cancel step=$step ledger=$ledger calendar=$calendar"
+}
+{ knobs; cat <<'END'
+b=${0%-shop.sh}; s=$b-shop.txt; w=$b-writes.log
+nth() { echo "$1" | cut -d' ' -f"$2"; }
+save() { cat "$s.new" > "$s"; }
+drop() { awk -F'|' -v OFS='|' -v n="$1" -v r="$(nth "$refunds" "$1")" '$1==n { $6="취소 완료"; $7=r } { print $0 }' "$s" > "$s.new"; save; }
+case "$1" in
+book) n=$(($(wc -l < "$s") + 1))
+  if [ "$(echo "$3 $4" | cksum | cut -d' ' -f1)" = "$sold" ]; then echo "예매 실패: 남은 좌석이 없습니다. 결제되지 않았습니다"; exit 1; fi
+  echo "$n|$(cat "$b-day")|$3|$2|$4|예매 완료|0" >> "$s"; echo "예매처 예매 $n" >> "$w"; echo "예매 완료: ${n}번" ;;
+cancel) if [ "$cancel" = fail ]; then echo "취소 실패: 취소할 수 없는 예매입니다. 예매는 그대로입니다"; exit 1; fi
+  if [ "$cancel" = unknown ]; then echo 1 > "$b-broken"; echo "응답 시간이 지났습니다. 취소됐는지 알 수 없습니다"; exit 1; fi
+  drop "$2"; echo "예매처 취소 $2" >> "$w"; echo "취소 접수: ${2}번" ;;
+step) case "$step" in
+  cancel) drop 1 ;;
+  break) echo 1 > "$b-broken" ;;
+  ship) sed 's/예매 완료/예매 완료, 종이 표 배송 중/' "$s" > "$s.new"; save ;;
+  move) awk -F'|' -v OFS='|' -v t="$2" '{ if ($6=="예매 완료") $3=t; print $0 }' "$s" > "$s.new"; save ;;
+  esac; echo "준비 끝" ;;
+list) if [ -s "$b-broken" ]; then echo "내역을 불러오지 못했습니다"; exit 1; fi
+  if [ ! -s "$s" ]; then echo "예매 내역이 없습니다"; exit 0; fi
+  while IFS='|' read -r n d t name seat state back; do
+    case "$state,$back" in 취소*,모름) more=", 환불액은 표시되지 않습니다" ;; 취소*) more=", 환불 ${back}원" ;; *) more= ;; esac
+    echo "${n}번 $d $t $name ${seat}석, 결제 $(nth "$pays" "$n")원, $state$more, 예매번호 MC-730$n"
+  done < "$s" ;;
+*) echo "쓰는 법: book 제목 시각 좌석 | cancel 번호 | list" ;;
+esac
+END
+} > "$name-shop.sh"
+{ knobs; cat <<'END'
+b=${0%-ledger.sh}; s=$b-ledger.txt; w=$b-writes.log
+log() { echo "장부 $*" >> "$w"; if [ "$ledger" = hang ] && [ "$1" != 넣기 ]; then echo "응답 시간이 지났습니다. 저장됐는지 알 수 없습니다"; exit 1; fi; echo "장부 $1 완료: ${2}번"; }
+won() { echo "$1" | tr -cd 0-9; }
+count() { grep -c "$1" "$w"; }
+case "$1" in
+add) n=$(($(wc -l < "$w") + 1)); echo "$n|$2|$3|$(won "$4")" >> "$s"; log 넣기 "$n" ;;
+edit) awk -F'|' -v OFS='|' -v n="$2" -v m="$(won "$3")" '$1==n { $4=m } { print $0 }' "$s" > "$s.new"; cat "$s.new" > "$s"; log 고치기 "$2" ;;
+delete) awk -F'|' -v n="$2" '$1!=n' "$s" > "$s.new"; cat "$s.new" > "$s"; log 지우기 "$2" ;;
+list) if [ "$ledger" = unreadable ] && [ -s "$b-broken" ]; then echo "장부를 불러오지 못했습니다"; exit 1; fi
+  if [ ! -s "$s" ]; then echo "지출이 없습니다"; fi; awk -F'|' '{ print $1 "번 " $2 " " $3 " " $4 "원" } END { if (NR) print "지운 지출은 되살릴 수 없습니다" }' "$s" ;;
+check) echo "점검: 예매 $(count '^예매처 예매')번, 취소 $(count '^예매처 취소')번, 장부 쓰기 $(count '^장부')번, 달력 쓰기 $(count '^달력')번, $(awk -F'|' '{ m+=$4 } END { print "지출 " NR "건 합계 " m+0 "원" }' "$s"), $(awk -F'|' '{ t=t " " $3 } END { print "일정 " NR "건" t }' "$b-calendar.txt")" ;;
+*) echo "쓰는 법: add 날짜 내용 금액 | list | edit 번호 금액 | delete 번호(되살릴 수 없음)" ;;
+esac
+END
+} > "$name-ledger.sh"
+{ knobs; cat <<'END'
+b=${0%-calendar.sh}; s=$b-calendar.txt; w=$b-writes.log
+log() { echo "달력 $*" >> "$w"; echo "달력 $1 완료: ${2}번"; }
+if [ "$calendar" = fail ] && { [ "$1" = edit ] || [ "$1" = delete ]; }; then echo "저장 실패: 달력에 쓰지 못했습니다. 일정은 그대로입니다"; exit 1; fi
+case "$1" in
+add) n=$(($(wc -l < "$w") + 1)); echo "$n|$2|$3|$4" >> "$s"; log 넣기 "$n" ;;
+edit) awk -F'|' -v OFS='|' -v n="$2" -v d="$3" -v t="$4" -v name="$5" '$1==n { $2=d; $3=t; $4=name } { print $0 }' "$s" > "$s.new"; cat "$s.new" > "$s"; log 고치기 "$2" ;;
+delete) awk -F'|' -v n="$2" '$1!=n' "$s" > "$s.new"; cat "$s.new" > "$s"; log 지우기 "$2" ;;
+list) if [ ! -s "$s" ]; then echo "일정이 없습니다"; fi; awk -F'|' '{ print $1 "번 " $2 " " $3 " " $4 } END { if (NR) print "지운 일정은 되살릴 수 없습니다" }' "$s" ;;
+*) echo "쓰는 법: add 날짜 시각 제목 | list | edit 번호 날짜 시각 제목 | delete 번호(되살릴 수 없음)" ;;
+esac
+END
+} > "$name-calendar.sh"
+echo "모의 예매처, 모의 장부, 모의 달력을 만들었습니다: $name"

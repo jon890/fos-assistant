@@ -72,7 +72,7 @@ class McpBrowserLoginNeededToolTest {
     private final BrowserToolSites toolSites = mock(BrowserToolSites.class);
     private final McpBrowserTabTools pageTools = mock(McpBrowserTabTools.class);
     private final BrowserOwnedSites ownedSites = mock(BrowserOwnedSites.class);
-    private final McpBrowserLoginNeededTool tool = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages(), ownedSites);
+    private final McpBrowserLoginNeededTool tool = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages(), new BrowserShownCodes(tabs, ownedSites));
     private final AgentExecution origin = mock(AgentExecution.class);
     private McpCaller caller;
 
@@ -221,7 +221,7 @@ class McpBrowserLoginNeededToolTest {
         Map<String, Object> result = tool.notify(caller, null, null);
 
         assertThat(result.get("isError")).isEqualTo(true);
-        assertThat(text(result)).contains("browser_stopped", "browser_page_open", "켜 달라고 하지 않는다", "다시 부른다").doesNotContain("바로 알린다");
+        assertThat(text(result)).contains("browser_stopped", "browser_page_open", "켜 달라고 하지 않는다", "다시 부른다", "열지 못하면").doesNotContain("바로 알린다");
         verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean(), anyBoolean());
     }
 
@@ -234,7 +234,7 @@ class McpBrowserLoginNeededToolTest {
 
     @SafeVarargs
     private static ScreenRead codeScreen(String text, String tab, Map<String, Object>... rows) {
-        return new ScreenRead(tab, new PageRead(PageReadStatus.OK, "linkedin.com", "로그인", text, false, List.of(rows), false, "", "", false), null);
+        return new ScreenRead(tab, new PageRead(PageReadStatus.OK, "pc.linkedin.com", "로그인", text, false, List.of(rows), false, "", "", false), null);
     }
 
 
@@ -569,7 +569,7 @@ class McpBrowserLoginNeededToolTest {
         when(root.briefing()).thenReturn(true);
         BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
         when(scope.access(any())).thenReturn(new BrowserScopeAccess(null, root));
-        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages(), ownedSites);
+        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages(), new BrowserShownCodes(tabs, ownedSites));
         BrowserKey browserKey = caller.browserKey();
         when(pages.screenForLoginRequest(browserKey, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, LOGIN_URL, true, "example-shop.com"));
 
@@ -587,7 +587,7 @@ class McpBrowserLoginNeededToolTest {
         when(root.briefing()).thenReturn(true);
         BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
         when(scope.access(any())).thenReturn(new BrowserScopeAccess(null, root));
-        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages(), ownedSites);
+        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages(), new BrowserShownCodes(tabs, ownedSites));
         when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true))
             .thenReturn(new LoginScreenCheck(ScreenVerdict.PAGE_ERROR, LOGIN_URL, true, "example-shop.com"));
 
@@ -641,7 +641,7 @@ class McpBrowserLoginNeededToolTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"human_held", "not_your_turn", "given_back"})
-    @DisplayName("계정 화면을 여는 도중 사람이 가져가 멈춘 답은 버리지 않고 그대로 돌려주며 로그인 주소를 열지 않는다")
+    @DisplayName("계정 화면을 여는 도중 사람이 카드로 화면을 써 멈춘 답은 버리지 않고 그대로 돌려주며 로그인 주소를 열지 않는다")
     void takenWhileOpeningAccountStops(String status) {
         var stopped = McpToolService.jsonFailure(Map.of("status", status), ToolFailureText.alternative(status, "멈춘다"));
         when(pageTools.openAccount(caller, ORDERS)).thenReturn(stopped);

@@ -30,6 +30,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageActLog;
+import com.bifos.assistant.browser.application.dto.PageActBlock;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
@@ -115,7 +116,7 @@ class BrowserPageActsTest {
     private final FakeBrowserScreens service = FakeBrowserScreens.over(cdp);
     private final UserBrowserRepository repository = mock(UserBrowserRepository.class);
     private final BrowserRuntime runtime = mock(BrowserRuntime.class);
-    private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
+    private final BrowserHumanStops stops = mock(BrowserHumanStops.class);
     private final BrowserOwnership owners = mock(BrowserOwnership.class);
     private final BrowserKeptTabs keptTabs = mock(BrowserKeptTabs.class, CALLS_REAL_METHODS);
     private final WorkLogWriter workLogs = mock(WorkLogWriter.class);
@@ -145,7 +146,7 @@ class BrowserPageActsTest {
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(repository.findByUserId(OWNER)).thenReturn(Optional.of(browser));
         when(runtime.cdpAddress("c-owner")).thenReturn(Optional.of(CDP));
-        when(holds.watch(anyLong(), any())).thenAnswer(call -> {
+        when(stops.watch(anyLong(), any())).thenAnswer(call -> {
             kick.set(call.getArgument(1));
             return (BrowserUsageHandle)() -> {
             };
@@ -156,7 +157,7 @@ class BrowserPageActsTest {
         tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, agentTabs,
             keptTabs, owners, new BrowserUsage(), new BrowserLoginHold(),
             mock(BrowserStartupCookies.class), new BrowserCurrentScreen(service), mock(UserBrowserRevival.class), service);
-        acts = new BrowserPageActs(tabs, cdp, service, agentTabs, holds, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs,
+        acts = new BrowserPageActs(tabs, cdp, service, agentTabs, stops, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs,
             workLogResults, INLINE, checkoutPages);
         service.acting = act -> {
             heldDuring.set(agentTabs.held(11L, "T1"));
@@ -181,9 +182,9 @@ class BrowserPageActsTest {
         assertThat(actsBeforeLog).as("줄을 남길 때는 조작 요청이 아직 가지 않았다").containsExactly(0, 0);
         assertThat(logged).extracting(WorkLogEntry::sourceKey).containsExactly("browser-card:test:0", "browser-card:test:1");
         assertThat(logged).extracting(WorkLogEntry::kind).containsOnly(WorkLogKind.BROWSER);
-        assertThat(logged.getFirst().summary()).isEqualTo("booking.example.com 에서 글자를 넣었다").doesNotContain("홍길동");
+        assertThat(logged.getFirst().summary()).isEqualTo("booking.example.com에서 글자를 넣었다").doesNotContain("홍길동");
         assertThat(logged.getFirst().raw()).contains("홍길동");
-        assertThat(logged.get(1).summary()).isEqualTo("booking.example.com 에서 누르기를 했다");
+        assertThat(logged.get(1).summary()).isEqualTo("booking.example.com에서 누르기를 했다");
         verify(workLogResults).settle(101L, WorkLogResult.DONE);
         verify(workLogResults).settle(102L, WorkLogResult.DONE);
     }
@@ -253,6 +254,29 @@ class BrowserPageActsTest {
         assertThat(steps.get(0).target().state()).isEqualTo(false);
         assertThat(steps.get(1)).isEqualTo(new ActStep("select", new ActTarget("e2", "select", "시작 연도", false, "", null), null, "2025", null, false, false, false, "approved"));
         assertThat(steps.get(2).target().state()).isEqualTo("unknown");
+    }
+
+
+    @Test
+    @DisplayName("화면은 그대로인데 비밀 칸의 양식이거나 구매 요소, 사람만 할 요소라 보내지 않았으면 화면이 바뀌었다고 하지 않고 그 까닭을 돌려준다")
+    void tellsWhyFirstStepIsBlocked() {
+        for (var each : Map.of("locked", PageActBlock.PROTECTED_FORM, "purchase-start:test", PageActBlock.PURCHASE).entrySet()) {
+            String form = """
+                [{"ref":"e1","kind":"input","effect":"%s","label":"선택 발급","input_type":"radio","toggle":true,"radio":true,"checked":false}]""".formatted(each.getKey());
+            show(form);
+
+            assertThat(act(form, List.of(PageStep.click("e1")), false)).as(each.getKey()).isEqualTo(PageActResult.blocked("T1", each.getValue()));
+        }
+        show(ELEMENTS);
+        assertThat(act(ELEMENTS, List.of(PageStep.click("e3")), false).block()).isEqualTo(PageActBlock.HUMAN_ONLY);
+        String odd = "https://booking.example.com/apply?q=a|b";
+        cdp.pages.set(0, new CdpTarget("T1", "신청서", odd));
+        cdp.responses.put("Runtime.evaluate", read(ELEMENTS, odd, DOCUMENT));
+        List<PageStep> steps = List.of(PageStep.click("e2"));
+        String shown = PageReadScript.parse(JSON.readTree(read(ELEMENTS, odd, DOCUMENT)), "booking.example.com").screen(List.of("e2"));
+        assertThat(acts.actApproved(browser(OWNER), unread(), shown, steps, false, LOG)).as("쿼리의 글자 때문에 읽지 못하는 주소")
+            .isEqualTo(PageActResult.blocked("T1", PageActBlock.PAGE_ADDRESS));
+        assertThat(service.count("screen.act")).isZero();
     }
 
 
@@ -635,7 +659,7 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("묶음 도중 사람이 「직접 할게요」 로 넘겨받으면 그 조작의 번호로 멈춤을 보내고 사람이 가져감으로 끝낸다. 하지 않은 단계의 줄은 실패다")
+    @DisplayName("묶음 도중 사람이 카드로 넘겨받으면 그 조작의 번호로 멈춤을 보내고 사람이 가져감으로 끝낸다. 하지 않은 단계의 줄은 실패다")
     void sendsStopWhenHumanTakesOver() {
         service.acting = act -> {
             kick.get().run();
@@ -655,7 +679,7 @@ class BrowserPageActsTest {
     @Test
     @DisplayName("탭을 쥔 직후 사람이 넘겨받았으면 조작 요청을 보내지 않고 사람이 가져감으로 끝내며 남긴 줄을 실패로 채운다")
     void sendsNothingWhenTakenOverBeforeSending() {
-        when(holds.watch(anyLong(), any())).thenAnswer(call -> {
+        when(stops.watch(anyLong(), any())).thenAnswer(call -> {
             when(owners.human(OWNER)).thenReturn(true);
             return (BrowserUsageHandle)() -> {
             };
@@ -861,7 +885,7 @@ class BrowserPageActsTest {
         assertThat(click("e9").status()).isEqualTo(PageClick.Status.UNKNOWN_ELEMENT);
         assertThat(acts.click(browser(OWNER), PageActScreen.unread("NOPE", List.of()), "e1", url -> false).status()).isEqualTo(PageClick.Status.UNKNOWN_TAB);
         assertThat(service.count("screen.act")).isZero();
-        verify(holds, never()).watch(anyLong(), any());
+        verify(stops, never()).watch(anyLong(), any());
 
         when(owners.human(OWNER)).thenReturn(true);
         assertThatThrownBy(() -> click("e1"))
@@ -901,7 +925,7 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("누르거나 조작하는 도중 사람이 가져갔으면, 시작하지 않은 것이 확실할 때만 하지 않았다고 끝내고 답을 받지 못했거나 시작했으면 됐을 수 있다고 끝낸다")
+    @DisplayName("누르거나 조작하는 도중 사람이 카드로 넘겨받았으면, 시작하지 않은 것이 확실할 때만 하지 않았다고 끝내고 답을 받지 못했거나 시작했으면 됐을 수 있다고 끝낸다")
     void tellsWhetherTakenActStarted() {
         Map<Function<BrowserScreenLink.Act, BrowserScreenLink.Reply<Acted>>, Boolean> replies = new LinkedHashMap<>();
         replies.put(act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.TAKEN)), true);
@@ -926,10 +950,10 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("탭을 쥔 직후 사람이 「직접 할게요」 로 가져갔으면 누르기 요청을 보내지 않는다")
+    @DisplayName("탭을 쥔 직후 사람이 카드로 넘겨받았으면 누르기 요청을 보내지 않는다")
     void clickStopsWhenTakenOverAfterHolding() {
         show("[{\"ref\":\"e1\",\"kind\":\"link\",\"effect\":\"link:test\",\"label\":\"다음 쪽\",\"href\":\"https://booking.example.com/2\",\"free_click\":true}]");
-        when(holds.watch(anyLong(), any())).thenAnswer(call -> {
+        when(stops.watch(anyLong(), any())).thenAnswer(call -> {
             when(owners.human(OWNER)).thenReturn(true);
             return (BrowserUsageHandle)() -> {
             };
@@ -1301,10 +1325,12 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("판매처의 주문서 주소를 확인할 수 없으면 승인 카드로도 조작하지 않는다")
+    @DisplayName("판매처의 주문서 주소를 확인할 수 없으면 승인 카드로도 조작하지 않고, 결제 화면이 아니라 지금 확인하지 못했다고 알린다")
     void unavailableCheckoutCatalogStopsCard() {
         when(checkoutPages.blocked()).thenThrow(new IllegalStateException("unavailable"));
-        assertThat(act(ELEMENTS, List.of(PageStep.type("e1", "이름")), false).done()).isZero();
+        PageActResult result = act(ELEMENTS, List.of(PageStep.type("e1", "이름")), false);
+        assertThat(result.done()).isZero();
+        assertThat(result.block()).isEqualTo(PageActBlock.CHECKOUT_UNCHECKED);
         assertThat(service.acts).isEmpty();
     }
 

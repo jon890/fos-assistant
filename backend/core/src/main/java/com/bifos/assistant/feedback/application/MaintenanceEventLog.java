@@ -1,6 +1,6 @@
 package com.bifos.assistant.feedback.application;
 
-import com.bifos.assistant.feedback.domain.FeedbackEvent;
+import com.bifos.assistant.feedback.domain.entity.FeedbackEvent;
 import com.bifos.assistant.feedback.domain.MaintenanceDetail;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 기억 정비 사건을 남기고 읽는다(ADR-20261015 / memory-maintenance).
+ * 기억 정비 사건을 남기고 읽는다.
  *
  * <p>{@link DecisionFeedbackRecorder} 와 달리 부르는 쪽의 트랜잭션 안에서 바로 저장한다. 보관과 사건이 함께 남거나 함께 빠져야 하고, 이 사건은
  * 관측용이 아니라 정비 규칙과 하루 정리 알림이 읽는 상태이기 때문이다. 제목과 본문은 받지 않는다.

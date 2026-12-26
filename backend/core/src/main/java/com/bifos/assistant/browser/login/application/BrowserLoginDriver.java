@@ -103,17 +103,13 @@ public class BrowserLoginDriver {
     /**
      * 판단이 고른 유지 선택이나 유지 질문 단추를 경계를 모두 지날 때만 누른다(login-keep 설계 「켜고 누르는 경계」, 「유지 누르기의 확인 창」 의 서버 길).
      * 값을 넣는 탭({@link LoginEntry#working()})을 브라우저 서비스로 읽고 {@code login.keep} 을 보낸다. 흐름 조건(그 단계에서 누를 때인지)은 부르는 쪽이 본다.
-     * 한 문서의 한 요소는 한 번만 누른다. 서비스가 누르기 직전 요소와 동의 문구를 다시 보고, 이미 켜져 있으면 누르지 않으며, 켠 선택에는 원격 화면의 제출 감지가
+     * 한 문서의 한 요소는 한 번만 누른다. 서비스가 누르기 직전 요소를 다시 보고, 이미 켜져 있으면 누르지 않으며, 켠 선택에는 원격 화면의 제출 감지가
      * 읽을 표시를 남긴다. 누르는 동안은 진행 기록에 누르는 중 표시를 둔다. 카드 흐름의 창 받기가 그 사이 뜬 창을 사이트 거부 글로 적지 않게 하려는 것이다.
      * 서비스가 거절하거나 읽기가 실패하면 켜지 않은 것이다.
      *
-     * @param dialog 유지 질문({@code keep_ask}) 단추면 참이다. 서비스가 그 대화 상자의 글 전체로 동의 낱말을 함께 본다
+     * @param dialog 유지 질문({@code keep_ask}) 단추면 참이다. 체크 상자가 아니라 단추로 찾아 누른다
      */
     KeepPress keep(LoginEntry entry, JudgeSlot.Result judged, boolean dialog) {
-        if (!entry.saving.allowed(entry.workingSite())) {
-            // 값을 저장하지 않는 사이트는 로그인 상태도 남기지 않는다(docs/features/connectors/card-statement/design.md 의 「지키는 규칙」)
-            return KeepPress.NONE;
-        }
         String tab = entry.working().tab();
         return onService(entry.browserKey, target -> {
             LoginServiceScreen screen = reads.read(target, tab, reads.purpose(entry.browserKey, tab, BrowserScreenLink.LOGIN), List.of(),
@@ -446,9 +442,13 @@ public class BrowserLoginDriver {
             }
             request.put("fields", picked);
             request.put("values", sent);
+            JsonNode answer;
             try {
-                if (!loginHold.guarded(browserKey.userId()).contains(tab.tab())
-                    || !service.call(target, BrowserLoginLink.Action.FILL, request).path("submitted").asBoolean(false)) {
+                if (!loginHold.guarded(browserKey.userId()).contains(tab.tab())) {
+                    return new Judged(step, form, progress);
+                }
+                answer = service.call(target, BrowserLoginLink.Action.FILL, request);
+                if (!answer.path("submitted").asBoolean(false)) {
                     return new Judged(step, form, progress);
                 }
             } catch (BrowserLoginLink.Refused refusal) {
@@ -467,7 +467,7 @@ public class BrowserLoginDriver {
             if (judged.step() != LoginStep.LEFT && judged.form() != null && judged.form().timeOrigin() == form.timeOrigin()) {
                 clear(browserKey, target, tab.tab(), site);
             }
-            return new Judged(judged.step(), judged.form(), judged.progress(), true);
+            return new Judged(judged.step(), judged.form(), judged.progress(), true, Judged.passwordField(answer));
         }).orElseGet(() -> new Judged(LoginStep.UNKNOWN, null, before));
     }
 
@@ -831,6 +831,16 @@ public class BrowserLoginDriver {
             }
         }
         return new Judged(LoginStep.UNKNOWN, Double.isNaN(staleOrigin) ? seen : null, progress);
+    }
+
+
+    /**
+     * 브라우저를 관리하는 proxy 에 닿는지 본다. {@link #onService} 는 닿지 못한 것도 빈 값으로 바꿔, 까닭을 나눠 알릴 자리가 이것을 부른다. 꺼진 브라우저는 던지지 않는다.
+     *
+     * @throws com.bifos.assistant.shared.error.ApiException 닿지 못했으면 {@code BROWSER_UNAVAILABLE}
+     */
+    void requireReachable(BrowserKey browserKey) {
+        tabs.running(browserKey);
     }
 
 

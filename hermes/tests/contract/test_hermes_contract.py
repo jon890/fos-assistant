@@ -14,8 +14,11 @@ node scripts/checks/check-hermes-contract.ts v2026.10.1
 ```
 """
 
+import __future__
 import ast
+import dataclasses
 import enum
+import hashlib
 import json
 import os
 import pathlib
@@ -26,7 +29,7 @@ import typing
 from contextlib import suppress
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 import warnings
 import yaml
 
@@ -439,6 +442,32 @@ class HermesSourceTest(unittest.TestCase):
                       if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "STABLE_SECONDS")
         self.assertGreater(stable, tick / 1e9 + ttl, "Hermes 가 다시 훑기를 그만두기 전에 등록됐다고 답한다")
 
+    def assert_identity_follows_definition(self, identity, revisit):
+        """기준 버전의 실제 코드로 만든 비교 값이 args, env, url 하나만 달라도 다르고, 같은 정의면 같은지 본다."""
+        relative, spec, helpers = contract.LIVE_RELOAD["reconcile_identity"]
+        wanted = {spec, *helpers}
+
+        def names(node):
+            targets = node.targets if isinstance(node, ast.Assign) else [getattr(node, "target", None)]
+            return {getattr(node, "name", None), *(target.id for target in targets if isinstance(target, ast.Name))}
+
+        nodes = [node for node in self.tree(self.root / relative).body if names(node) & wanted]
+        self.assertEqual(wanted, set().union(*map(names, nodes)) & wanted, "%s 의 비교 값 코드가 옮겨졌다. %s" % (relative, revisit))
+        # 연결을 두고 바꾸는 노출 정책은 이 검사가 보지 않으므로 빈 자리로 둔다.
+        unused = {name: MagicMock() for name in ("ViewPolicy", "ToolFilterPolicy", "mcp_server_enabled", "_resolve_tool_timeout",
+                                                       "_normalize_trust_tier", "_parse_boolish")}
+        namespace = {"__name__": __name__, "dataclass": dataclasses.dataclass, "Any": typing.Any, "Literal": typing.Literal,
+                     "Mapping": typing.Mapping, "json": json, "hashlib": hashlib, **unused}
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), relative, "exec",
+                     flags=__future__.annotations.compiler_flag, dont_inherit=True), namespace)
+        value = lambda server: getattr(namespace[spec].from_config("demo", server), identity)
+        local = {"command": "python", "args": ["-I", "run.py"], "env": {"MARK": "1"}, "enabled": True}
+        remote = {"url": "https://example.com/mcp/1", "enabled": True}
+        self.assertEqual(value(local), value(dict(local)))
+        for changed in ({**local, "args": ["-I", "other.py"]}, {**local, "env": {"MARK": "2"}}):
+            self.assertNotEqual(value(local), value(changed), "정의가 달라도 비교 값이 같다. %s" % revisit)
+        self.assertNotEqual(value(remote), value({**remote, "url": "https://example.com/mcp/2"}), "주소가 달라도 비교 값이 같다. %s" % revisit)
+
     def test_read_file_preview_keeps_file_name_and_line_range(self):
         """read_file 시작 기록이 경로 대신 파일 이름과 줄 범위 표시만 남기는지 기준 버전의 실제 함수로 본다."""
         file, name, helpers = contract.READ_FILE_PREVIEW
@@ -795,6 +824,14 @@ class HermesSourceTest(unittest.TestCase):
         relative, reconciler, reconcile = contract.LIVE_RELOAD["reconciler"]
         node = function(self.tree(self.root / relative), reconciler)
         self.assertTrue(calls(node, reconcile), "%s 가 %s 를 부르지 않는다. %s" % (reconciler, reconcile, revisit))
+
+        relative, reconcile, identity = contract.LIVE_RELOAD["reconcile_changed"]
+        node = function(self.tree(self.root / relative), reconcile)
+        self.assertTrue(any(isinstance(compare, ast.Compare) and any(
+            isinstance(part, ast.Attribute) and part.attr == identity for part in ast.walk(compare))
+            for compare in ast.walk(node)),
+            "%s 가 %s 를 견주지 않는다. 뗀 플러그인을 다시 붙여도 옛 연결이 남는다. %s" % (reconcile, identity, revisit))
+        self.assert_identity_follows_definition(identity, revisit)
 
         relative, builder, reader, result, key = contract.LIVE_RELOAD["skill_index_key"]
         node = function(self.tree(self.root / relative), builder)

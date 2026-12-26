@@ -10,7 +10,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /**
- * 실행 줄의 {@code question_message_id} 만 다루는 저장소다(ADR-20261202 / table-drop-steps).
+ * 실행 줄의 {@code question_message_id} 만 다루는 저장소다.
  *
  * <p>엔티티는 이 칸을 {@code updatable = false} 로만 매핑해 엔티티 저장이 덮지 못하고, 아래 조건부 UPDATE 만 채우고 비운다.
  * 읽기도 영속성 컨텍스트에 남은 옛 값을 피하려고 여기 쿼리로 한다. {@code AgentExecution} 과 그 저장소가 파일 길이 상한에
@@ -33,6 +33,13 @@ public interface ExecutionQuestionRepository extends Repository<AgentExecution, 
     /** 그 실행의 질문 메시지 번호만 읽는다. 질문이 없는 실행이나 없는 실행은 비어 있다. */
     @Query(value = "select question_message_id from agent_execution where id = :id", nativeQuery = true)
     Optional<Long> findMessageId(@Param("id") Long id);
+
+
+    /** 그 대화에서 그 질문을 이은 실행의 번호다. 다시 시도와 로그인 뒤 이어 간 실행은 원래 실행과 질문이 같다. */
+    @Query(
+        value = "select id from agent_execution where conversation_id = :conversationId and question_message_id = :messageId",
+        nativeQuery = true)
+    List<Long> findIdsByQuestion(@Param("conversationId") Long conversationId, @Param("messageId") Long messageId);
 
 
     /**

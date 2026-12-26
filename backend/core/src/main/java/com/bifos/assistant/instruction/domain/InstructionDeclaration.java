@@ -1,0 +1,67 @@
+package com.bifos.assistant.instruction.domain;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * 코드가 지시문 하나와 맞물리는 자리다. 글은 없다. 글은 DB 가 갖는다
+ * (ADR-20261226 / instructions-in-db).
+ *
+ * <p>{@code title}, {@code parts}, {@code slots}, {@code names} 가 바뀌면 모양 번호를 1 올리고 변경 파일을 함께 싣는다({@code instructions/README.md}).
+ * 넣는 실행과 순서, 짝인 품질 묶음은 그 지시문을 쓰는 기능의 목록이 갖는다. 실행의 종류를 아는 패키지가 이 패키지보다 위에 있기 때문이다.
+ *
+ * @param title 화면의 이름. 공통 지침이면 실행에 넣는 제목 줄이다
+ * @param parts 꼭 있어야 하는 문장의 이름. 글에는 {@code ## 이름} 으로 적는다. 비면 {@code ##} 줄을 그냥 소제목으로 본다
+ * @param slots 코드가 값을 채우는 자리. 글에는 {@code {{이름}}} 으로 적는다
+ * @param names 글이 꼭 말해야 하는 도구, 칸, 상태의 이름
+ */
+public record InstructionDeclaration(InstructionId id, String title, Set<String> parts, Set<String> slots, Set<String> names) {
+
+
+    private static final Pattern PART = Pattern.compile("(?m)^## (.+?)[ \\t]*$");
+
+    private static final Pattern SLOT = Pattern.compile("\\{\\{([^{}\\n]+)}}");
+
+    public InstructionDeclaration {
+        parts = Set.copyOf(parts);
+        slots = Set.copyOf(slots);
+        names = Set.copyOf(names);
+    }
+
+
+    /** 글이 이 선언과 어긋난 점이다. 문장과 자리, 이름만 적고 본문은 적지 않는다. 맞으면 빈 목록이다. */
+    public List<String> problems(String body) {
+        if (body.isBlank()) {
+            return List.of("글이 비었다");
+        }
+        List<String> problems = new ArrayList<>();
+        if (!parts.isEmpty()) {
+            compare(problems, "문장", parts, found(PART, body));
+        }
+        compare(problems, "자리", slots, found(SLOT, body));
+        new TreeSet<>(names).stream()
+            .filter(name -> !Pattern.compile("(?<![A-Za-z0-9_])" + Pattern.quote(name) + "(?![A-Za-z0-9_])").matcher(body).find())
+            .forEach(name -> problems.add("코드가 쓰는 이름이 없다: " + name));
+        return List.copyOf(problems);
+    }
+
+
+    private static void compare(List<String> problems, String kind, Set<String> declared, Set<String> found) {
+        new TreeSet<>(declared).stream().filter(name -> !found.contains(name)).forEach(name -> problems.add("없는 " + kind + ": " + name));
+        found.stream().filter(name -> !declared.contains(name)).forEach(name -> problems.add("모르는 " + kind + ": " + name));
+    }
+
+
+    private static Set<String> found(Pattern pattern, String body) {
+        Set<String> names = new TreeSet<>();
+        Matcher matcher = pattern.matcher(body);
+        while (matcher.find()) {
+            names.add(matcher.group(1));
+        }
+        return names;
+    }
+}

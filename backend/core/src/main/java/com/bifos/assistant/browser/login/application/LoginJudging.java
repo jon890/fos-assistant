@@ -420,7 +420,6 @@ public class LoginJudging {
         try {
             judged = judge(entry, ask, digest);
         } finally {
-            noteSaving(entry, digest, judged);
             entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
         }
         return entry.judges.result(print);
@@ -462,7 +461,6 @@ public class LoginJudging {
         try {
             judged = judge(entry, ask, digest);
         } finally {
-            noteSaving(entry, digest, judged);
             entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
         }
         return entry.judges.result(print).filter(result -> result.judgment() != null);
@@ -471,20 +469,13 @@ public class LoginJudging {
 
     /** 모델에게 묻는다. 카드의 모든 판단이 여기를 지난다. 화면이 그사이 바뀌어 카드에 보이지 않을 답이라도 사이트가 막았다는 판단은 남긴다. */
     private Optional<LoginJudgment> judge(LoginEntry entry, LoginJudgeAsk ask, LoginScreenDigest digest) {
+        Instant asked = clock.instant();
         Optional<LoginJudgment> judged = judge.judge(ask, digest);
+        judged.ifPresent(judgment -> entry.judgedPassword(judgment, digest, asked));
         if (judged.filter(judgment -> judgment.login() && judgment.blocked()).isPresent()) {
             cards.siteBlocked(entry);
         }
         return judged;
-    }
-
-
-    /** 이 화면의 값을 저장해도 되는지의 답을 적는다. 판단을 끝냈다고 알리기 전에 적어, 그 판단으로 이어 가는 쪽이 앞 답을 보지 않게 한다. */
-    private void noteSaving(LoginEntry entry, LoginScreenDigest digest, Optional<LoginJudgment> judged) {
-        judged.ifPresent(found -> {
-            entry.noteValueSaving(digest.host(), found);
-            cards.markSaving(entry, digest.host());
-        });
     }
 
 
@@ -522,6 +513,28 @@ public class LoginJudging {
     }
 
 
+    /**
+     * 사람이 원격 화면을 연 탭을 뒤에서 한 번 판단한다. 화면을 연 동안에는 카드를 읽지 않아 다른 판단이 돌지 않으므로, 사람이 거기서 낸 비밀번호가 로그인 비밀번호인지 이
+     * 답으로 안다. 화면 요약만 읽고 판단은 기다리지 않는다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+     *
+     * @param first 이 로그인에서 원격 화면을 처음 여는가. 화면을 열면 확인 창 받기를 멈춰 사람이 창을 닫아도 {@link LoginEntry#dialogOpen} 이 남으므로, 처음 열 때만
+     * 그 표시를 믿는다
+     */
+    void judgeOpened(LoginEntry entry, boolean first) {
+        String tab = entry.working().tab();
+        // 닫지 않은 확인 창이 떠 있으면 요약을 읽지 못한다
+        if (!judgeable(entry) || (first && entry.dialogOpen) || entry.judges.running()) {
+            return;
+        }
+        elements.digest(entry.browserKey, tab).map(entry::withDialog).filter(entry::needsJudging).ifPresent(digest -> {
+            String print = printOf(entry, digest);
+            if (entry.judges.begin(print, clock.instant(), false) == JudgeSlot.Start.STARTED) {
+                startJudging(entry, tab, digest, print);
+            }
+        });
+    }
+
+
     /** 판단을 뒤에서 시작한다. 띄우지 못하면 그 지문을 판단 실패로 끝내 진행 중 표시가 남지 않게 한다. 카드는 {@code UNKNOWN} 이 된다. */
     private void startJudging(LoginEntry entry, String tab, LoginScreenDigest digest, String print) {
         JudgeSlot slot = entry.judges;
@@ -533,7 +546,6 @@ public class LoginJudging {
                 try {
                     judged = judge(entry, ask, digest);
                 } finally {
-                    noteSaving(entry, digest, judged);
                     slot.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
                     judged.ifPresent(found -> note(entry, tab, digest, found));
                 }
@@ -708,6 +720,8 @@ public class LoginJudging {
         if (judgment == null) {
             return onScreen(entry, failed(entry, formState));
         }
+        // 전에 판단해 둔 답을 다시 쓰는 화면도 지금 보이는 화면이다. 그 뒤에 받은 값은 다른 화면의 것일 수 있어 지우지 않는다
+        entry.judgedPassword(judgment, result.digest(), Instant.MAX);
         JudgeStatus status = LoginJudgment.statusOf(judgment, mayEnd(entry));
         if (status != JudgeStatus.MOVING) {
             entry.movingSince = null;
@@ -782,6 +796,9 @@ public class LoginJudging {
             keep(entry, tab, result);
             approval = entry.approval(tab, result, clock.instant());
         }
+        // 로그인 비밀번호를 낸 뒤 다른 비밀번호를 묻는 화면이면 사이트가 낸 값을 받아들였다
+        entry.secondPasswordSeen |= judgment.flow() != null && judgment.flow().secondPassword()
+            && (entry.hasPassword() || entry.savedValuesSite != null);
         String message = siteMessage(entry, result, judgment.message());
         // 제목은 판단이 고른 화면 글을 넣은 값으로 가려 그대로 보인다. 서버와 웹은 단계 문구를 짓지 않는다(flow.md 「로그인 고리」)
         String title = result.masked().text(judgment.title()).map(LoginScreenDigest.Text::text)
@@ -810,8 +827,8 @@ public class LoginJudging {
      * 「켜고 누르는 경계」 5). 서버가 눌러 켰으면 켠 사이트에 넣은 화면의 등록 도메인을 더한다. 던지지 않는다.
      */
     KeepPress keep(LoginEntry entry, String tab, JudgeSlot.Result result) {
-        // 사람이 원격 화면을 쥔 동안에는 서버가 아무것도 누르지 않는다(login-keep 스펙 REQ4)
-        if (!entry.submittedInFlow() || entry.screenHeld) {
+        // 사람이 원격 화면을 쥔 동안에는 서버가 아무것도 누르지 않는다(login-keep 스펙 REQ4). 다시 로그인하는 사이 사람이 카드의 화면을 열었을 때도 같다
+        if (!entry.submittedInFlow() || entry.screenHeld || entry.taken.getAsBoolean()) {
             return KeepPress.NONE;
         }
         return press(entry, tab, result, false);
@@ -948,7 +965,7 @@ public class LoginJudging {
      * DECISION80)</li>
      * <li>쓸 수 있는 단추이거나 같은 호스트로 가는 링크이고, 그 문서에서 같은 단추를 처음 누른다</li>
      * <li>사람이 브라우저를 가져갔거나 원격 화면을 쥔 동안이 아니다(login-keep 스펙 REQ4)</li>
-     * <li>유지 질문이면 판단이 고른 유지 단추이고, 이 흐름에서 우리가 값을 제출한 뒤이거나 「다 했어요」 뒤다. 유지 길이 대화 상자의 글도 본다(REQ7)</li>
+     * <li>유지 질문이면 판단이 고른 유지 단추이고, 이 흐름에서 우리가 값을 제출한 뒤이거나 「다 했어요」 뒤다.</li>
      * <li>계정 고르기면 사용자가 전에 고른 계정이고, 판단한 뒤 글이 바뀌지 않았다(스펙 DECISION81)</li>
      * <li>판단이 간편 로그인 단추로도 고른 번호가 아니다. 기억하지 않은 제공자의 단추를 사람 없이 누르지 않는다(스펙 REQ30)</li>
      * <li>인증번호 화면이면 {@link #requestBlock} 에 걸리지 않는다. 문자가 거듭 가지 않게 한다</li>
@@ -1159,7 +1176,7 @@ public class LoginJudging {
     }
 
 
-    /** 유지 질문의 유지 단추는 동의 낱말과 등록 도메인을 보는 유지 길로 누른다. 눌렀으면 누르기 차례를 올린다. */
+    /** 유지 질문의 유지 단추는 등록 도메인을 다시 보는 유지 길로 누른다. 눌렀으면 누르기 차례를 올린다. */
     private boolean pressKeepAsk(LoginEntry entry, LoginTab tab, JudgeSlot.Result result) {
         boolean pressed = press(entry, tab.tab(), result, true) == KeepPress.PRESSED;
         if (pressed) {

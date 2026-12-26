@@ -28,6 +28,7 @@ import { constants as osConstants } from "node:os";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { Dialogs } from "./service/dialogs.ts";
+import { PRINT_FLAG, prepareFiles } from "./service/files.ts";
 
 // Chrome은 정상 종료에서도 이 잠금을 남긴다. 잠금에는 앞 컨테이너의 호스트 이름이 적혀 있어,
 // 지우지 않으면 다음 컨테이너의 Chrome이 다른 컴퓨터가 쓰는 프로필로 보고 종료 코드 21로 끝난다.
@@ -365,6 +366,7 @@ export function chromiumCommand(profile: string, port: number): string[] {
     // 가족이 쓰는 브라우저라 사이트가 한국어 화면과 보안문자 물음을 보이게 한다. 이미지의 기본 언어(영어)면 네이버가 영어 물음을 냈다(2026-12-15 로컬 실측)
     "--lang=ko-KR",
     `--accept-lang=${KOREAN_LANGUAGES}`,
+    PRINT_FLAG,
     "about:blank",
   ];
 }
@@ -705,6 +707,8 @@ export async function main(host: EntrypointHost = nodeHost): Promise<number> {
     return PROFILE_BUSY;
   }
   clearSingletons(profile);
+  // 새 프로필에도 설정 파일을 만들므로, 언어를 정하는 preferKorean 보다 먼저 부른다
+  prepareFiles(profile);
   preferKorean(profile);
   // 열쇠 파일은 Chromium 이 뜨기 전에 지운다. 그 뒤 열쇠는 이 프로세스와 서비스의 메모리에만 있다
   const serviceKey = readServiceKey(profile);

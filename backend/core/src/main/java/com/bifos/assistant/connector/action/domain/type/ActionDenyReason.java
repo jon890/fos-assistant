@@ -14,7 +14,7 @@ public enum ActionDenyReason {
     UNDECLARED,
     /**
      * 위험도가 {@code FINANCIAL} 이나 {@code PURCHASE} 다. 돈이 나가는 도구라 직접 호출로는 열지 않는다. {@code DESTRUCTIVE} 는 이 까닭으로
-     * 거절하지 않고 일반 쓰기처럼 승인 카드 없이 실행한다(ADR-20261203 / money-only-approval)
+     * 거절하지 않고 일반 쓰기처럼 승인 카드 없이 실행한다
      */
     RISK_NOT_OPEN,
     /** 사람이 연 대화에서만 부르라고 선언한 도구를 사람이 없는 실행(먼저 살펴보기, 예약 작업)이 불렀다 */

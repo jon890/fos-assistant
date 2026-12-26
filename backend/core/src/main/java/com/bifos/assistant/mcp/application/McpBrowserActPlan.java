@@ -25,6 +25,7 @@ import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.dto.PageActLog;
+import com.bifos.assistant.browser.application.dto.PageActBlock;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
@@ -59,6 +60,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class McpBrowserActPlan {
 
+    private static final String ACT_BLOCKED = "act_blocked";
+    private static final String ACT_UNCHECKED = "act_unchecked";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final TypeReference<LinkedHashMap<String, Object>> RESULT_BODY = new TypeReference<>() {
     };
@@ -67,7 +70,7 @@ public class McpBrowserActPlan {
     static final String PAGE_WAITING = "page_waiting";
     /** 다른 요소가 대상을 덮어 누르지 못한 상태 값이다. */
     static final String COVERED = "covered";
-    /** 조작하는 도중 사람이 브라우저를 가져가 멈춘 상태 값이다. */
+    /** 조작하는 도중 사람이 카드로 브라우저를 넘겨받아 멈춘 상태 값이다. */
     private static final String TAKEN_OVER = "taken_over";
     /** 첫 단계를 시작하기 전에 사람이 가져간 상태 값이다. {@link #takenOver} 가 글만 나누고 {@link #TAKEN_OVER} 로 답한다. */
     private static final String TAKEN_BEFORE = "taken_before";
@@ -446,8 +449,8 @@ public class McpBrowserActPlan {
 
 
     /**
-     * 조작하는 도중 사람이 가져가 멈춘 결과면 안내와 다음 방법을 {@code held} 의 것으로 바꾼다. 끝낸 단계 수와 만난 창의 글은 그대로 둔다. 일반 조작, 맡긴 구매,
-     * 결제 뒤 팝업이 모두 같은 상태 값으로 끝나므로 여기 한 곳에서 본다. 시작하기 전에 가져갔으면 하지 않았다고, 도중이었으면 됐는지 확실하지 않다고 알린다.
+     * 조작하는 도중 사람이 넘겨받아 멈춘 결과면 안내와 다음 방법을 {@code held} 의 것으로 바꾼다. 끝낸 단계 수와 만난 창의 글은 그대로 둔다. 일반 조작, 맡긴 구매,
+     * 결제 뒤 팝업이 모두 같은 상태 값으로 끝나므로 여기 한 곳에서 본다. 시작하기 전에 넘겨받았으면 하지 않았다고, 도중이었으면 됐는지 확실하지 않다고 알린다.
      */
     Map<String, Object> takenOver(Map<String, Object> result, Function<String, Map<String, Object>> held) {
         String status = failedStatus(result);
@@ -658,6 +661,16 @@ public class McpBrowserActPlan {
         if (result.status() == PageActStatus.COVERED) {
             return covered(resources, Map.of("done", result.done(), "site", request.site()), shown.apply(result.cover()),
                 result.toldDialogs(), false);
+        }
+        if (result.block() == PageActBlock.CHECKOUT_UNCHECKED) {
+            return McpToolService.jsonFailure(withDialogs(Map.of("status", ACT_UNCHECKED, "done", 0, "site", request.site(), "message",
+                resources.text(BrowserToolText.ACT_UNCHECKED_MESSAGE)), result.toldDialogs()),
+                ToolFailureText.alternative(ACT_UNCHECKED, resources.text(BrowserToolText.ACT_UNCHECKED_NEXT)));
+        }
+        if (result.block() != null) {
+            return McpToolService.jsonFailure(withDialogs(Map.of("status", ACT_BLOCKED, "reason", result.block().name().toLowerCase(Locale.ROOT), "done", 0, "site",
+                request.site(), "message", resources.text(BrowserToolText.ACT_BLOCKED_MESSAGE)), result.toldDialogs()),
+                ToolFailureText.alternative(ACT_BLOCKED, resources.text(BrowserToolText.ACT_BLOCKED_NEXT)));
         }
         Map<String, Object> body = withDialogs(Map.of("status", status, "done", result.done(), "site", request.site(), "message",
             resources.text(BrowserToolText.ACT_RESULT_MESSAGE)), result.toldDialogs());

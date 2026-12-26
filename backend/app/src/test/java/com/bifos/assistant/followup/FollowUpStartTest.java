@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 
+import com.bifos.assistant.task.domain.type.InstructionSource;
 import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.agent.domain.Agent;
@@ -179,7 +180,6 @@ class FollowUpStartTest {
     @BeforeEach
     void setUp() {
         clock.set(Instant.now());
-        PendingQueueFixtures.clearAll(jdbc);
         stub().reset();
         stub().willReturn(HermesRunResult.of("run", "session", "completed", "답", "model", "provider", TokenUsage.empty()));
         fixture = new FinishedWorkFixture(jdbc, users, agents, conversations, executions, messages);
@@ -192,15 +192,6 @@ class FollowUpStartTest {
     @AfterEach
     void tearDown() {
         stub().releaseSubmits();
-        awaitIdle();
-        PendingQueueFixtures.clearAll(jdbc);
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE user_id = ?)", owner.id());
-        jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", owner.id());
-        jdbc.update("DELETE FROM task WHERE owner_user_id = ?", owner.id());
-        jdbc.update("DELETE FROM agent_memory_collection WHERE agent_id IN (SELECT id FROM agent WHERE owner_user_id = ?)", owner.id());
-        fixture.cleanup();
-        dataKeys.forgetCachedKeys();
     }
 
 
@@ -879,7 +870,7 @@ class FollowUpStartTest {
 
     private Task task(String startText) {
         return tasks.createWithStartText(owner, new TaskInput("명세서 알림", "명세서를 확인할 때가 되면 할 일을 남긴다",
-            new ScheduleInput(TriggerType.CRON, "0 9 1 * *", null, null), null, null, null, null), startText).task();
+            new ScheduleInput(TriggerType.CRON, "0 9 1 * *", null, null), null, null, null, null), startText, InstructionSource.ASSISTANT).task();
     }
 
 

@@ -35,7 +35,7 @@ const STATE = {
   working: null,
   siteMessage: null,
   saved: null,
-  valueSaving: null,
+  savesLogin: false,
   humanMethod: null,
   humanTitle: null,
   choices: [],

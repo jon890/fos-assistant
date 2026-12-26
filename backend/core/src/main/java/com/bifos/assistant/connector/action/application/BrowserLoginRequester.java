@@ -155,11 +155,12 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         }
         // 카드를 내기 전의 판단 가운데 하나라도 막힘이면, 아래의 어느 길로 낸 카드든 막힘을 남긴다
         boolean blocked = siteBlocked;
-        Relogin before = Relogin.skipped(site);
+        long opens = relogin.screenOpens(user.id());
         boolean worthTrying = relogin.worthTrying(user.id(), site);
         LoginScreenCheck unsaved = worthTrying ? LoginScreenCheck.UNREADABLE : judged(origin, tabId);
         blocked |= unsaved.siteBlocked();
-        Relogin tried = worthTrying ? relogin.attemptAtLoginUrl(BrowserTurnKeys.browser(origin), tabId, origin.id()) : before;
+        Relogin tried = worthTrying ? relogin.attemptAtLoginUrl(BrowserTurnKeys.browser(origin), tabId, origin.id())
+            : Relogin.skipped(site);
         // 로그인 저장을 끈 사이트는 다시 로그인이 화면을 보지 않는다. 그래도 로그인 입구만 있는 화면이면 들어간 뒤 카드를 띄운다
         Relogin result = entered(origin, tabId, site, tried, unsaved::entrance);
         if (worthTrying || result != tried) {
@@ -172,11 +173,9 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             boolean untried = result.outcome() == ReloginOutcome.SKIPPED && result.tries().isEmpty() && result.tab() == null;
             if (!untried || relogin.siteSaved(user.id(), site)) {
                 return markBlocked(origin, tabId, site, blocked,
-                    markRequested(origin, settle(user, origin, tabId, dedupeKey, ControlPlaneActions.BROWSER_LOGIN, null, cleaned, site, result)));
+                    markRequested(origin, settle(user, origin, tabId, dedupeKey, ControlPlaneActions.BROWSER_LOGIN, null, cleaned, site, result, opens)));
             }
-            // 다른 사이트의 저장 줄만 있어 이 사이트에서 저장한 로그인으로 해 보지 못했다. 저장한 로그인이 없을 때처럼 정보부터 받는다.
-            // 이미 화면을 판단했으므로 저장해도 되는지의 답은 카드가 이어받는다
-            before = result;
+            // 다른 사이트의 저장 줄만 있어 이 사이트에서 저장한 로그인으로 해 보지 못했다. 저장한 로그인이 없을 때처럼 정보부터 받는다
         }
         if (unsaved.verdict() == ScreenVerdict.NOT_OPENED && !blocked) {
             // 넣을 칸도 누를 입구도 없는 화면이다. 카드를 띄우지 않고 비서가 로그인 화면을 연 뒤 다시 알리게 한다
@@ -189,14 +188,14 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         Optional<ConnectorAction> open = openCard(user, origin, tabId, site);
         if (open.isPresent()) {
             var next = replaceSameSite(user, origin, tabId, dedupeKey, cleaned, open.get(), site, null);
-            logins.unjudged(next.publicId(), BrowserTurnKeys.browser(origin), site, before);
+            logins.unjudged(next.publicId(), BrowserTurnKeys.browser(origin), site);
             logins.loginRequested(next.publicId(), BrowserTurnKeys.browser(origin));
             return markBlocked(origin, tabId, site, blocked, new LoginCardResult(REQUESTED, next.publicId()));
         }
         ServiceConnectArgs args = screenArgs(loginArgs(site), BrowserTurnKeys.browser(origin), tabId, site);
         ConnectorAction written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, ControlPlaneActions.BROWSER_LOGIN, args, cleaned));
         // 카드가 판단 없이 아이디와 비밀번호 칸을 먼저 받는다(설계 「PR10 저장한 로그인 먼저」 의 기본 칸 카드)
-        logins.unjudged(written.publicId(), BrowserTurnKeys.browser(origin), site, before);
+        logins.unjudged(written.publicId(), BrowserTurnKeys.browser(origin), site);
         logins.loginRequested(written.publicId(), BrowserTurnKeys.browser(origin));
         return markBlocked(origin, tabId, site, blocked, new LoginCardResult(REQUESTED, written.publicId()));
     }
@@ -207,15 +206,16 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         try {
             BrowserKey browserKey = keys.ofExecution(user.id(), originExecutionId)
                 .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
+            long opens = relogin.screenOpens(user.id());
             Relogin result = relogin.attemptUnattended(browserKey, tabId, originExecutionId);
             if (result.done()) {
-                relogin.reload(browserKey, tabId);
+                reload(browserKey, tabId, opens);
                 return RELOGGED;
             }
             // 카드가 이어받지 않는다. 사람 단계에서 멈춘 로그인 탭을 닫고 잠금을 놓는다
             relogin.discard(browserKey, result);
             if (result.outcome() == ReloginOutcome.NO_LOGIN_SCREEN) {
-                relogin.reload(browserKey, tabId);
+                reload(browserKey, tabId, opens);
                 return REFRESHED;
             }
             alerts.blocked(user.id(), result);
@@ -350,10 +350,11 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         if (choice.isPresent()) {
             return new LoginCardResult(SITE_CHANGE_PENDING, choice.get());
         }
+        long opens = relogin.screenOpens(user.id());
         Relogin result = loginRequested ? entered(origin, tabId, requestedSite, relogin.attemptRequested(BrowserTurnKeys.browser(origin), tabId, origin.id()),
             entranceSeen) : relogin.attempt(BrowserTurnKeys.browser(origin), tabId, origin.id());
         LoginCardResult requested = markBlocked(origin, tabId, null, siteBlocked || result.siteBlocked(),
-            settle(user, origin, tabId, dedupeKey, toolName, connect, guide, requestedSite, result));
+            settle(user, origin, tabId, dedupeKey, toolName, connect, guide, requestedSite, result, opens));
         return loginRequested ? markRequested(origin, requested) : requested;
     }
 
@@ -375,7 +376,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         if (result.outcome() != ReloginOutcome.LOGIN_ENTRANCE && !(skipped && entranceSeen.getAsBoolean())) {
             return result;
         }
-        return entrance.enter(browserKey, tabId, site, origin.id(), result);
+        return entrance.enter(browserKey, tabId, site, origin.id());
     }
 
 
@@ -403,20 +404,29 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
     }
 
 
+    /** 다시 로그인하는 사이 사람이 카드의 화면을 열지 않았을 때만 멈춘 탭을 새로 고친다. 사람이 쓰는 화면을 새로 고치면 넣던 값을 잃는다. */
+    private void reload(BrowserKey browserKey, String tabId, long opens) {
+        if (relogin.screenOpens(browserKey.userId()) == opens) {
+            relogin.reload(browserKey, tabId);
+        }
+    }
+
+
     /**
      * 다시 로그인의 결과로 끝낸다. 마쳤으면 탭을 새로 고치고, 새로 연 탭에 로그인 칸이 없었으면 탭만 새로 고치며, 그 밖에는 같은 사이트의
      * 열린 카드를 새 카드로 바꾸거나 새 줄을 적는다. 다시 로그인이 남긴 로그인 탭은 그 카드가 이어받는다.
      *
      * @param requestedSite 다시 로그인을 해 보기 전에 정한 사이트. 다시 로그인이 사이트를 알리지 않아도 카드에 사이트가 남게 한다
+     * @param opens 다시 로그인을 부르기 전에 사람이 화면을 연 횟수
      */
     private LoginCardResult settle(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String toolName, ServiceConnectArgs connect,
-        String guide, String requestedSite, Relogin result) {
+        String guide, String requestedSite, Relogin result, long opens) {
         if (result.done()) {
             siteChanges.loggedIn(user, result.site());
             if (connect != null && !connect.then()) {
                 notice(origin, ServiceConnectArgs.connectedNoticeOf(LoginSites.withAddress(LoginSites.name(connect.site()), connect.site())));
             }
-            relogin.reload(BrowserTurnKeys.browser(origin), tabId);
+            reload(BrowserTurnKeys.browser(origin), tabId, opens);
             if (!result.site().isBlank()) {
                 events.publishEvent(new SiteLoggedIn(user.id(), origin.id(), List.of(), result.site()));
             }
@@ -432,7 +442,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         if (result.outcome() == ReloginOutcome.NO_LOGIN_SCREEN) {
             // 같은 주소로 새로 연 탭에 로그인 칸이 없었다. 멈춘 탭을 새로 고쳐 다시 읽게 하고, 로그인됐는지는 모델이 그 화면으로 판단한다
             relogin.discard(BrowserTurnKeys.browser(origin), result);
-            relogin.reload(BrowserTurnKeys.browser(origin), tabId);
+            reload(BrowserTurnKeys.browser(origin), tabId, opens);
             if (connect != null) {
                 connectTabs.remember(user.id(), origin.id(), tabId, connect.site(), connect.then());
                 return new LoginCardResult(ServiceConnectRequests.NOT_LOGIN_PAGE, null);

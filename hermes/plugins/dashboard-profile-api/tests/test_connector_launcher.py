@@ -81,6 +81,7 @@ class ConnectorLauncherTest(ProfileApiRouteTest):
         self.assertFalse(matches(moved(FOS_ASSISTANT_CONNECTOR_VAULT_DIR="/elsewhere/vault")))
         self.assertFalse(matches(moved(FOS_ASSISTANT_CONNECTOR_VALUES_URL="not a url")))
         self.assertFalse(matches(moved(DEMO_TOKEN="literal")))
+        self.assertFalse(matches(moved(FOS_ASSISTANT_CONNECTOR_ATTACH_MARK="운영자 값")))
         args = list(definition["args"])
         args[args.index("token=DEMO_TOKEN")] = "token=DEMO_OTHER"
         self.assertFalse(matches({**definition, "args": args}))

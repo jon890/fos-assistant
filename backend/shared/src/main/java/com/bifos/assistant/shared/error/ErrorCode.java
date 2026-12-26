@@ -212,7 +212,7 @@ public enum ErrorCode {
      * (ADR-20261120 / link-image-source). 풀리지 않는 이름과 막힌 주소를 가르지 않는다. 가르면 서버 쪽 DNS 의 내부 이름을 알아낼 수 있다.
      */
     IMAGE_SOURCE_LINK_BLOCKED(HttpStatus.UNPROCESSABLE_ENTITY),
-    /** 링크가 받는 사진 형식이 아니고 페이지에 대표 사진도 없거나, 대표 사진이 받는 형식이 아니다. */
+    /** 링크가 받는 사진 형식이 아니고 페이지에 사진 후보도 없거나, 후보를 모두 받지 못했다. */
     IMAGE_SOURCE_LINK_NO_IMAGE(HttpStatus.UNPROCESSABLE_ENTITY),
     /** 링크의 사진이 받기 상한을 넘는다. */
     IMAGE_SOURCE_LINK_TOO_LARGE(HttpStatus.UNPROCESSABLE_ENTITY),
@@ -329,6 +329,10 @@ public enum ErrorCode {
     CONNECTOR_OPERATION_FAILED(HttpStatus.BAD_GATEWAY),
     /** 선택지 조회, 등록, 연결 확인이 사용자별 호출 제한을 넘었다. 외부를 부르지 않고 거절한다. */
     CONNECTOR_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS),
+    /** 파일이 그 연결로 보낼 수 있는 크기를 넘는다. 보내기 전에 거절한다. */
+    FILE_SEND_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),
+    /** 파일 보내기의 확인 표가 만료했거나 이미 썼거나, 확인한 뒤 연결한 계정이 바뀌었다. 보내지 않았다. */
+    FILE_SEND_EXPIRED(HttpStatus.GONE),
     /** 없는 승인 줄과 남의 승인 줄과 남의 상시 허락을 같은 응답으로 숨긴다. 관리자에게도 같다(ADR-050). */
     CONNECTOR_ACTION_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 그 승인 줄은 이미 승인, 거절, 만료 가운데 하나로 끝났다. 같은 승인을 두 번 눌러도 실행은 한 번이다. */
@@ -347,7 +351,7 @@ public enum ErrorCode {
     EVALUATION_SPEND_FORBIDDEN(HttpStatus.FORBIDDEN),
     /** 「내 브라우저」 를 쓰는 플러그인의 승인 줄인데 그 사용자의 브라우저를 켜지 못했다. 줄은 기다림 그대로라 다시 승인할 수 있다. */
     CONNECTOR_BROWSER_UNAVAILABLE(HttpStatus.CONFLICT),
-    /** 「내 브라우저」 를 쓰는 플러그인의 승인 줄인데 사람이 그 브라우저를 쥐고 있다. 줄은 기다림 그대로라 돌려준 뒤 다시 승인할 수 있다. */
+    /** 「내 브라우저」 를 쓰는 플러그인의 승인 줄인데 사람이 그 브라우저를 쥐고 있다. 줄은 기다림 그대로라 사람이 카드를 마친 뒤 다시 승인할 수 있다. */
     CONNECTOR_BROWSER_HELD(HttpStatus.CONFLICT),
     /** 그 연결에 승인해 실행을 보낸 호출이 아직 끝나지 않았다. 끝난 뒤에 다시 등록하거나 해제한다(ADR-050). */
     CONNECTOR_ACTION_EXECUTING(HttpStatus.CONFLICT),
@@ -397,6 +401,8 @@ public enum ErrorCode {
     TASK_WATCH_BLOCKED(HttpStatus.CONFLICT),
     /** 지켜보기의 지시문은 대화에서만 바꾼다. */
     TASK_WATCH_INSTRUCTION_LOCKED(HttpStatus.CONFLICT),
+    /** 예약 작업의 지시에 화면에 보이지 않는 문자가 있다. 사용자가 보지 못한 글을 확인하게 되므로 저장하지 않는다. */
+    TASK_INSTRUCTION_HIDDEN_CHARACTERS(HttpStatus.BAD_REQUEST),
     /** 예약 작업의 시각을 읽지 못했거나, 다음 시각이 없거나, 최소 간격보다 짧거나, 이미 지났다(ADR-079). */
     TASK_SCHEDULE_INVALID(HttpStatus.BAD_REQUEST),
     /** 아침 브리핑 줄의 서비스 지침 칸을 풀지 못해 고칠 수 없다(briefing-personalization 설계 「저장」). */
@@ -427,13 +433,15 @@ public enum ErrorCode {
     BROWSER_BUSY(HttpStatus.CONFLICT),
     /** 컨테이너를 만들거나 켰지만 CDP 가 답하지 않았다. 남은 컨테이너는 지우고 {@code FAILED} 로 둔다. */
     BROWSER_START_FAILED(HttpStatus.BAD_GATEWAY),
+    /** 브라우저를 관리하는 proxy 에 닿지 못했거나 답을 받지 못했다. 배포로 proxy 가 다시 만들어지는 동안이 그렇다. 조금 뒤 다시 시도할 수 있다. */
+    BROWSER_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE),
     /** 요청자에게 브라우저가 이미 있다. 사용자 하나에 브라우저 하나다. */
     BROWSER_EXISTS(HttpStatus.CONFLICT),
     /** proxy 가 컨테이너를 멈추거나 지우지 못했다. 줄은 {@code FAILED} 로 두고 다시 끌 수 있다. */
     BROWSER_STOP_FAILED(HttpStatus.BAD_GATEWAY),
     /** 요청자의 브라우저에 열린 로그인 화면이 없다. 입력을 보내기 전에 화면을 연다. */
     BROWSER_SCREEN_CLOSED(HttpStatus.CONFLICT),
-    /** 사람이 브라우저를 쥐고 있어 비서가 쓰지 못하거나, 사이트 확인 창에 답해야 돌려줄 수 있다(ADR-20261116 / browser-lock). */
+    /** 사람이 브라우저를 쥐고 있어 비서가 쓰지 못한다(ADR-20261116 / browser-lock). */
     BROWSER_HUMAN_HELD(HttpStatus.LOCKED),
     /**
      * Control Plane 이 그 브라우저의 로그인 칸에 넣는 중이거나, 그 로그인 카드에 다른 요청이 진행 중이다(docs/features/browser/in-chat-login/design.md 의

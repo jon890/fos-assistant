@@ -68,7 +68,7 @@ fun gitLines(vararg args: String): List<String> {
 }
 
 /** rewriteChanged 가 이 순서로 모듈을 돌린다. settings.gradle.kts 의 모듈을 모두 적는다. */
-val rewriteTaskPaths = listOf(":shared", ":crypto", ":user", ":core", ":admin", ":app").map { "$it:rewriteRun" }
+val rewriteTaskPaths = listOf(":shared", ":user", ":core", ":quality", ":admin", ":app").map { "$it:rewriteRun" }
 
 val rewriteChangedPrepare = tasks.register("rewriteChangedPrepare") {
     description = "rewriteChanged 가 레시피 실행 전 파일을 떠 둔다."
@@ -267,7 +267,7 @@ subprojects {
     // CI 가 app 테스트를 runner 여러 대에 나눌 때의 묶음이다(-PtestShard=<이름>). 항목은 패키지이고, `*` 로 끝나면 클래스 이름의 앞부분이다.
     // 한 클래스가 여러 묶음에 걸리면 가장 긴 항목의 묶음에 든다. 새 패키지는 rest 에 든다. 한 묶음이 크게 길어지면 여기를 고친다.
     // 2026-12-14 CI 측정(C1 컴파일러, JVM 2개)의 테스트 구간: connector 203초, rest 171초, chat 122초, admin 과 mcp 66초.
-    // admin 묶음은 CI 에서 shared, crypto, user, core 와 한 job 에서 돈다. connector 의 금융 왕복 테스트 셋(JUnit 합 약 98초)은 chat 묶음으로 옮겨 균형을 맞춘다.
+    // admin 묶음은 CI 에서 shared, user, core, quality 와 한 job 에서 돈다. connector 의 금융 왕복 테스트 셋(JUnit 합 약 98초)은 chat 묶음으로 옮겨 균형을 맞춘다.
     val testShardPackages = mapOf(
         "connector" to listOf("connector"),
         "admin" to listOf("admin", "mcp"),
@@ -292,9 +292,9 @@ subprojects {
             excludeTags("mysql", "model-eval", "embedding-eval", "link-race")
         }
         // 전체 검사가 함께 보존하는 Spring 문맥은 기본 512MB 힙에 들어가지 않는다.
-        // 2026-12-10 측정: 1g 에서 두 JVM 모두 Full GC 뒤 970~1013MB 가 살아 있었고 CI 가 OutOfMemoryError 로 떨어졌다. 가장 큰 덩어리는 구조 규칙
-        // 검사가 static 으로 쥔 ArchUnit 클래스 그래프다. 그것을 고칠 때까지 임시로 올려 두고, 고친 뒤 다시 측정해 1g 로 되돌린다.
-        // https://github.com/jon890/fos-assistant/issues/1700
+        // 가장 많이 쓰는 때는 ArchitectureRulesTest 가 운영과 테스트 클래스 그래프를 읽어 쥔 동안이고, 그 클래스가 끝나면 그래프를 놓는다.
+        // 2026-12-26 측정: 묶음을 나누지 않은 :app:test 에서 그동안 Full GC 뒤에도 최대 1026MB 가 살아 있었다. Spring 문맥 등이 약 250MB, 그래프가 나머지다.
+        // 1g 는 한도에 닿고 1280m 는 80% 를 넘어 1536m 로 둔다. 낮추려면 그래프를 읽는 동안의 힙부터 줄이고 다시 잰다.
         maxHeapSize = "1536m"
         // Spring 이 띄운 검사 컨텍스트를 몇 개까지 메모리에 남겨 둘지다. 넘으면 가장 오래 쓰지 않은 것을 닫는다.
         // 2026-10-07 측정: 전체 검사가 띄우는 컨텍스트는 1개이고(HikariPool-N 의 최댓값이 1, Full GC 0번) 3번 연속 같았다.
@@ -347,7 +347,7 @@ subprojects {
         // 묶음은 바깥 클래스 이름의 hash 로 정한다. 중첩 클래스는 바깥 클래스와 같은 묶음에 든다.
         // -PtestShard=<이름> 이면 testShardPackages 의 패키지 묶음만 돌고, rest 는 어느 묶음에도 들지 않은 나머지를 돈다.
         // hash 로 나누면 무거운 클래스가 한 묶음에 몰렸고 구조 규칙 테스트가 묶음마다 운영 클래스 전체를 다시 읽었다.
-        // 이름 묶음은 app 과 admin 만 나눈다. shared, crypto, user, core 는 CI 에서 admin 묶음과 한 job 에서 통째로 돈다.
+        // 이름 묶음은 app 과 admin 만 나눈다. shared, user, core, quality 는 CI 에서 admin 묶음과 한 job 에서 통째로 돈다.
         // 그래서 로컬에서 루트에 -PtestShard=<이름> 을 주면(./gradlew test -PtestShard=chat) 그 네 모듈의 테스트는 거르지 않고 모두 돈다. app 묶음만 보려면 :app:test :admin:test 에 준다.
         providers.gradleProperty("testShard").orNull?.takeIf { '/' in it || project.name in listOf("app", "admin") }?.let { shard ->
             val inShard = testShardFilter(shard, testShardPackages)
@@ -646,7 +646,7 @@ fun contractResponseModels(contract: File): List<String> {
 }
 
 /**
- * 공통 모듈의 순서는 shared, crypto, user, core 다. 아래 모듈은 위 모듈을 모른다.
+ * 모듈의 순서는 shared, user, core, quality, admin, app 이다. 아래 모듈은 위 모듈을 모른다.
  * 다음에 나눌 기능과 조건은 backend/docs/adr/ADR-20261225-shared-crypto-modules.md 가 갖는다.
  */
 project(":shared") {
@@ -666,7 +666,7 @@ project(":shared") {
         "PurchaseApprovalView", "PurchasePointsMode", "PurchaseApprovalStatus", "PurchaseFact",
         "PurchaseChoiceGroup", "PurchaseChoiceOption", "PurchasePointChoice", "PurchaseCardChoice",
         "MessageFile", "MessageFileType",
-        "FollowUpProposalView", "FollowUpView", "FollowUpStatusView", "FollowUpConfirmView", "FollowUpConfirmState",
+        "FollowUpProposalView", "FollowUpView", "FollowUpStatusView", "FollowUpConfirmView", "FollowUpConfirmState", "FollowUpChatStartView",
         "FollowUpStartView", "FollowUpStartOutcome",
         "ToolsetView", "ToolsetsView", "ToolsetTier",
     )
@@ -736,10 +736,9 @@ project(":shared") {
     exportTestClasses()
 }
 
-project(":crypto") {
+project(":user") {
     dependencies {
         add("implementation", project(":shared"))
-        add("testImplementation", testFixtures(project(":shared")))
     }
     exportTestClasses()
     tasks.named("rewriteRun").configure {
@@ -747,32 +746,24 @@ project(":crypto") {
     }
 }
 
-project(":user") {
-    dependencies {
-        add("implementation", project(":shared"))
-    }
-    exportTestClasses()
-    tasks.named("rewriteRun").configure {
-        mustRunAfter(":crypto:rewriteRun")
-    }
-}
-
 project(":core") {
-    // 합성 판매처 이름과 사이트 키는 브라우저 이미지와 한 파일을 쓴다.
+    // 빈 DB 의 첫 채우기가 읽는 지시문의 사본과 변경 파일이다(instructions/README.md).
     tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") {
-        from(rootProject.file("../browser-image/service/synthetic-stores.json")) {
-            into("quality")
+        from(rootProject.file("../instructions")) {
+            exclude("README.md")
+            into("instructions")
         }
     }
     sharedTestFixtures()
     dependencies {
         add("implementation", project(":shared"))
-        add("implementation", project(":crypto"))
         add("implementation", project(":user"))
         // 계약 검사 도구와 로그 대역은 shared 의 fixtures 에 있다. core 의 fixtures 를 받는 모듈도 그대로 쓴다.
         add("testFixturesApi", testFixtures(project(":shared")))
         // 로그인 사이트의 SVG 아이콘을 PNG 로 그린다. 다른 라이브러리를 끌어오지 않는다(docs/features/browser/in-chat-login/design.md 의 "그림 처리").
         add("implementation", catalog.jsvg)
+        // 개수 상한이 있는 메모리 기억을 키마다 원자적으로 고친다. 엄격하게 오래된 순서로 버리지 않으므로, 하나가 먼저 사라지면 틀리는 곳에는 쓰지 않는다.
+        add("implementation", catalog.caffeine)
     }
     exportTestClasses()
     tasks.named("rewriteRun").configure {
@@ -780,12 +771,32 @@ project(":core") {
     }
 }
 
+/** 품질 평가다. core 는 이 모듈을 모른다. core 가 quality 를 부르면 컴파일이 실패한다. */
+project(":quality") {
+    // 합성 판매처 이름과 사이트 키는 브라우저 이미지와 한 파일을 쓴다.
+    tasks.named<ProcessResources>("processResources") {
+        from(rootProject.file("../browser-image/service/synthetic-stores.json")) {
+            into("quality")
+        }
+    }
+    dependencies {
+        add("implementation", project(":shared"))
+        add("implementation", project(":user"))
+        add("implementation", project(":core"))
+        add("testImplementation", testFixtures(project(":core")))
+    }
+    exportTestClasses()
+    tasks.named("rewriteRun").configure {
+        mustRunAfter(":core:rewriteRun")
+    }
+}
+
 project(":admin") {
     dependencies {
         add("implementation", project(":shared"))
-        add("implementation", project(":crypto"))
         add("implementation", project(":user"))
         add("implementation", project(":core"))
+        add("implementation", project(":quality"))
         add("testImplementation", testFixtures(project(":core")))
     }
     exportTestClasses()
@@ -794,7 +805,7 @@ project(":admin") {
         filter.isFailOnNoMatchingTests = false
     }
     tasks.named("rewriteRun").configure {
-        mustRunAfter(":core:rewriteRun")
+        mustRunAfter(":quality:rewriteRun")
     }
 }
 
@@ -802,23 +813,23 @@ project(":app") {
     apply(plugin = "org.springframework.boot")
     // dependencies 블록 안의 project() 는 의존 표기라 프로젝트 객체가 아니다.
     val sharedTestClasses = project(":shared").extensions.getByType(SourceSetContainer::class.java).getByName("test").output
-    val cryptoTestClasses = project(":crypto").extensions.getByType(SourceSetContainer::class.java).getByName("test").output
     val userTestClasses = project(":user").extensions.getByType(SourceSetContainer::class.java).getByName("test").output
     val coreTestClasses = project(":core").extensions.getByType(SourceSetContainer::class.java).getByName("test").output
+    val qualityTestClasses = project(":quality").extensions.getByType(SourceSetContainer::class.java).getByName("test").output
     val adminTestClasses = project(":admin").extensions.getByType(SourceSetContainer::class.java).getByName("test").output
     dependencies {
         add("implementation", project(":shared"))
-        add("implementation", project(":crypto"))
         add("implementation", project(":user"))
         add("implementation", project(":core"))
+        add("implementation", project(":quality"))
         add("implementation", project(":admin"))
         add("testImplementation", testFixtures(project(":core")))
         // 같은 프로젝트의 본 산출물과 부가 산출물을 함께 고르면 capability 가 충돌한다.
         // 클래스 디렉터리를 파일로 넣으면 app 테스트가 core 테스트의 기반 클래스를 상속하고 ArchUnit 이 클래스 파일을 읽는다.
         add("testImplementation", coreTestClasses)
         add("testRuntimeOnly", sharedTestClasses)
-        add("testRuntimeOnly", cryptoTestClasses)
         add("testRuntimeOnly", userTestClasses)
+        add("testRuntimeOnly", qualityTestClasses)
         add("testRuntimeOnly", adminTestClasses)
         add("testImplementation", catalog.archunit)
     }

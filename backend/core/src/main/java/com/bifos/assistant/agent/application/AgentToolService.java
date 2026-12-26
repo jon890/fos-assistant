@@ -180,7 +180,7 @@ public class AgentToolService {
         }
         List<String> desired = AgentToolPolicy.requestedForWrite(user, agent, requested, current, connectorServers);
         // 셸 도구가 켜지면 Hermes 가 스킬이 요청한 profile 의 환경 값과 파일을 실행 공간에 넣는다(ADR-086). 그 값에 닿는 것은
-        // 셸 계열이라 사진과 그림, 동영상 도구는 스킬과 상관없이 켠다(ADR-20261203 / open-tool-tiers).
+        // 셸 계열이라 사진과 그림, 동영상 도구는 스킬과 상관없이 켠다.
         if (desired.stream().anyMatch(AgentToolPolicy::isShellToolset)) {
             List<String> requesting = skillFiles.uploadedRequestingSecrets(agent.hermesProfile());
             if (!requesting.isEmpty()) {
@@ -206,7 +206,7 @@ public class AgentToolService {
             throw new ApiException(
                 ErrorCode.AGENT_TOOLS_NOT_APPLIED, "Hermes did not apply the requested toolsets", missing);
         }
-        // 기다리던 기본 도구를 사람이 켰거나 관리자가 껐으면 더 기다리지 않는다(ADR-20261119 / image-gen-defaults).
+        // 기다리던 기본 도구를 사람이 켰거나 관리자가 껐으면 더 기다리지 않는다.
         pendingToolsets.settle(agent, current, applied);
         return response(user, agent, catalog, applied, connectorServers, adminView);
     }

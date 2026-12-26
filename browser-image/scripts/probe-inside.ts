@@ -75,9 +75,12 @@ else if (action === "listeners") {
   out = ["tcp", "tcp6"].flatMap(file => fs.readFileSync("/proc/net/" + file, "utf8").trim().split("\n").slice(1)
     .map(row => row.trim().split(/\s+/)).filter(row => row[3] === "0A").map(row => row[1])).sort();
 } else if (action === "downloads") {
-  const folder = path.join(require("os").homedir(), "Downloads");
+  // 받는 폴더는 service/files.ts 의 filesDirectory 다. 홈의 Downloads 에는 남지 않아야 한다
+  const folder = path.join(require("os").tmpdir(), "fos-browser-files");
+  const home = path.join(require("os").homedir(), "Downloads");
   out = ["probe-before.txt", "probe-after.txt"].every(name => fs.existsSync(path.join(folder, name))
-    && fs.readFileSync(path.join(folder, name), "utf8") === "probe-download");
+    && fs.readFileSync(path.join(folder, name), "utf8") === "probe-download"
+    && !fs.existsSync(path.join(home, name)));
 } else if (action === "processes") out = processes().length;
 else if (action === "renderer_limit") {
   const main = processes().find(item => item.cmdline[0]?.endsWith("chromium") && item.cmdline.some(arg => arg.startsWith("--user-data-dir=")) && !item.cmdline.some(arg => arg.startsWith("--type=")));

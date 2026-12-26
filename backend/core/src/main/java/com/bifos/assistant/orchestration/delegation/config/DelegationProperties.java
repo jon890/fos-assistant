@@ -17,7 +17,6 @@ import org.springframework.validation.annotation.Validated;
  * @param outputMaxChars 실행 줄에 적는 답의 길이 상한. 넘으면 자르고 잘렸다는 한 줄을 붙인다
  * @param statusWaitMax {@code agent_status} 의 {@code wait_seconds} 로 기다리는 시간의 상한. 더 긴 값은 이 값으로 줄인다
  * @param delegateWaitMax 대화 turn 의 {@code agent_delegate} 가 결과를 기다리는 한 답 안의 상한. 0 이면 기다리지 않는다
- * (ADR-20261121 / delegate-wait)
  * @param cardAfter 맡긴 일이 이 시간을 넘기면 대화의 답 아래에 맡긴 일 카드가 생긴다. 답 안 기다림 상한과 따로 정한다
  * (docs/features/chat/mobile-default-chat/spec.md 의 DECISION24)
  * @param maxRunningSubtasks 한 사용자의 하위 작업이 동시에 쓰는 자리 수. 하위 작업 자신과 그 안에서 맡긴 실행을 함께 센다

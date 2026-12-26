@@ -23,7 +23,6 @@ import {
 } from "@/lib/handoff";
 import {
   hintText,
-  doneSavingText,
   loginCardText,
   refusedText,
   rejectedText,
@@ -53,8 +52,6 @@ import { LoginRefused } from "./login-refused";
 import { LoginSheet, sheetField } from "./login-sheet";
 import { useLoginCard } from "./use-login-card";
 import type { LoginShared } from "./use-login-share";
-
-const noop = () => {};
 
 /** 서버가 로그인됐는지 확인하지 못했을 때 사람이 고르는 이어 가기다. 연결됐다고 보이거나 저장하지 않는다(design 「마침 단추의 화면 확인」). */
 const CONTINUE_UNCONFIRMED: HandoffAction = {
@@ -182,7 +179,7 @@ export function LoginCard({
         <LoginDone
           shownSite={shownSite}
           title={doneTitle(siteName, Boolean(shown))}
-          sub={state ? doneSavingText(state) : null}
+          sub={state ? doneNotice(state) : null}
           error={shown}
           doneLabel={done.label}
           stopLabel={stop.label}
@@ -274,7 +271,6 @@ export function LoginCard({
           <LoginScreen
             handoffId={handoff.handoffId}
             screenKey={screenKey}
-            conversationId={conversationId}
             line={head.title}
             guide={stageGuide(handoff.guide, false)}
             kind={stageKind(handoff.need)}
@@ -458,7 +454,6 @@ function formText(state: LoginCardState | null, reenter: boolean): FormText {
 export function LoginScreen({
   handoffId,
   screenKey,
-  conversationId,
   line,
   guide,
   kind,
@@ -475,7 +470,6 @@ export function LoginScreen({
    * 새 껍데기가 받아 화면이 접힌다
    */
   screenKey: number;
-  conversationId: string;
   /** 카드 머리의 제목이다 */
   line: string;
   /** 비서가 로그인 알림에 쓴 한 줄이다. 있으면 얇은 줄의 한 줄을 이 글로 바꾼다(handoff-screen 스펙 REQ7) */
@@ -500,8 +494,6 @@ export function LoginScreen({
       <BrowserScreen
         key={screenKey}
         handoffId={handoffId}
-        conversationId={conversationId}
-        onOpen={noop}
         onReopen={onReopen}
         fill
         bar={(ctx) => (
@@ -510,7 +502,6 @@ export function LoginScreen({
             line={line}
             guide={guide}
             kind={kind}
-            tools
             notice={error ? <Notice variant="error">{error}</Notice> : null}
             left={{
               label: left.label,
@@ -592,6 +583,13 @@ function sheetNotice(
 ): string | null {
   const text = formText(state, reenter);
   return text?.tone === "error" ? text.text : null;
+}
+
+/** 끝난 줄 아래 한 줄로 보일 저장 안내다. 저장 결과가 없으면 없다. */
+function doneNotice(state: LoginCardState): string | null {
+  if (state.notice !== "saved" && state.notice !== "save_unavailable")
+    return null;
+  return loginCardText(state);
 }
 
 /** 처음 상태 읽기가 계속 실패했을 때의 오류와 「다시 읽기」 다. 접힌 카드에서도 보인다. */

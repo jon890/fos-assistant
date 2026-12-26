@@ -2,7 +2,6 @@ package com.bifos.assistant.chat.contentdraft.domain.entity;
 
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftRevisionStatus;
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -16,6 +15,8 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /** 원고의 식별자와 불변 revision 참조를 저장한다. 본문은 암호문만 받는다. */
 @Entity
@@ -51,7 +52,7 @@ public class ContentDraftRevision {
     private Long bodyKeyId;
 
     /** 본문의 사진 블록이 가리키는 첨부다. position 순서이고 사진이 없으면 빈 목록이다. */
-    @Convert(converter = ContentDraftAssetsConverter.class)
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "assets_json", nullable = false, columnDefinition = "LONGTEXT")
     private List<ContentDraftAsset> assets;
 

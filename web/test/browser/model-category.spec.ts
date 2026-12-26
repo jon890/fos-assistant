@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { expectModel, openAddMenu, openModelList } from "./helpers.ts";
 import type {
   Locator,
   Page,
@@ -61,10 +62,6 @@ const SHARED_CATEGORY = {
   defaultTier: "MEDIUM",
   tiers: SHARED_TIERS,
 };
-
-function trigger(page: Page): Locator {
-  return page.getByTestId("model-tier-picker");
-}
 
 function categories(page: Page): Locator {
   return page.getByTestId("model-category-list");
@@ -149,17 +146,6 @@ async function createConversation(page: Page): Promise<string> {
   return ((await created.json()) as { conversationId: string }).conversationId;
 }
 
-async function openList(page: Page): Promise<void> {
-  await expect(trigger(page)).toBeEnabled();
-  // 목록을 열면 오늘 공용 사용량을 다시 읽는다. 다음 이동이 그 요청의 대역을 끊지 않게 끝까지 기다린다.
-  const refreshed = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === "/api/chat/model-tiers",
-  );
-  await trigger(page).click();
-  await refreshed;
-  await expect(page.getByTestId("model-tier-list")).toBeVisible();
-}
-
 test("범주가 둘이면 범주를 먼저 고르고 고른 범주의 단계가 읽기 쉬운 모델 이름으로 보인다", async ({
   page,
 }) => {
@@ -184,8 +170,8 @@ test("범주가 둘이면 범주를 먼저 고르고 고른 범주의 단계가 
   const conversationId = await createConversation(page);
   await page.goto(`/chat/${conversationId}`);
 
-  await expect(trigger(page)).toHaveText("OpenAI · Medium");
-  await openList(page);
+  await expectModel(page, "OpenAI · Medium");
+  await openModelList(page);
   await expect(category(page, "OpenAI")).toBeChecked();
   await expect(tierList(page).getByRole("radio")).toHaveCount(3);
 
@@ -205,12 +191,12 @@ test("범주가 둘이면 범주를 먼저 고르고 고른 범주의 단계가 
   await expect(
     tierList(page).getByRole("radio", { name: "Medium", exact: true }),
   ).toBeChecked();
-  await expect(trigger(page)).toHaveText("구독 · Medium");
   // 서버가 보낸 이름과 강도를 보이고, 강도를 받지 않는 모델은 이름만 보인다. 모델 id 는 보이지 않는다.
   await expect(tierList(page).getByTestId("model-tier-model")).toHaveText([
     "Mid 5.6 · high",
     "Top 5.6",
   ]);
+  await expectModel(page, "구독 · Medium");
 });
 
 test("모델을 고른 적 없는 사용자의 입력창은 그룹 기본 범주와 단계를 고르기 전부터 보인다 @both", async ({
@@ -236,12 +222,42 @@ test("모델을 고른 적 없는 사용자의 입력창은 그룹 기본 범주
   const conversationId = await createConversation(page);
   await page.goto(`/chat/${conversationId}`);
 
-  await expect(trigger(page)).toHaveText("Claude · Medium");
-  await openList(page);
+  await expectModel(page, "Claude · Medium");
+  await openModelList(page);
   await expect(category(page, "Claude")).toBeChecked();
   await expect(
     tierList(page).getByRole("radio", { name: "Medium", exact: true }),
   ).toBeChecked();
+});
+
+test("범주 이름이 길어도 더하기 메뉴의 모델 줄에서 단계 이름까지 잘리지 않고 보인다 @both", async ({
+  page,
+}, testInfo) => {
+  if (testInfo.project.name === "mobile")
+    await page.setViewportSize({ width: 360, height: 780 });
+  await serveCategories(
+    page,
+    [
+      { ...SHARED_CATEGORY, name: "ChatGPT 구독" },
+      {
+        id: PERSONAL,
+        name: "Claude",
+        nameSource: null,
+        kind: "PERSONAL",
+        available: true,
+        defaultTier: "MEDIUM",
+        tiers: PERSONAL_TIERS,
+      },
+    ],
+    null,
+  );
+  await page.goto(`/chat/${await createConversation(page)}`);
+  const current = (await openAddMenu(page)).getByTestId("model-tier-current");
+  await expect(current).toHaveText("ChatGPT 구독 · Medium");
+  expect(
+    await current.evaluate((value) => value.scrollWidth - value.clientWidth),
+    "잘린 폭(px)",
+  ).toBeLessThanOrEqual(0);
 });
 
 test("그룹 기본이 개인 구독의 단계인데 그 범주를 쓸 수 없는 사용자는 공용에서 실제로 돌 단계를 본다 @both", async ({
@@ -257,8 +273,8 @@ test("그룹 기본이 개인 구독의 단계인데 그 범주를 쓸 수 없�
   const conversationId = await createConversation(page);
   await page.goto(`/chat/${conversationId}`);
 
-  await expect(trigger(page)).toHaveText("Instant");
-  await openList(page);
+  await expectModel(page, "Instant");
+  await openModelList(page);
   await expect(
     tierList(page).getByRole("radio", { name: "Instant", exact: true }),
   ).toBeChecked();
@@ -288,7 +304,7 @@ test("토큰을 지운 대화는 쓸 수 없는 범주가 고른 상태로 보�
   const conversationId = await createConversation(page);
   await page.goto(`/chat/${conversationId}`);
 
-  await openList(page);
+  await openModelList(page);
   const unavailable = category(page, "구독(쓸 수 없음)");
   await expect(unavailable).toBeChecked();
   await expect(unavailable).toBeDisabled();
@@ -306,5 +322,5 @@ test("토큰을 지운 대화는 쓸 수 없는 범주가 고른 상태로 보�
   expect(bodies).toEqual([{ mode: "TIER", tier: null, category: "" }]);
   // 범주가 하나만 남으면 범주 고르기를 그리지 않고 지금처럼 단계만 보인다.
   await expect(categories(page)).toHaveCount(0);
-  await expect(trigger(page)).toHaveText("Instant");
+  await expectModel(page, "Instant");
 });

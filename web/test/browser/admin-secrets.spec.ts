@@ -1,6 +1,6 @@
 import type { Route } from "../../node_modules/@playwright/test/index.js";
 import { expect, HOME_URL, setSession, test } from "./fixtures.ts";
-import { clickAndWaitForResponse, openAdminMenu } from "./helpers.ts";
+import { clickAndWaitForResponse, expectAdminPlace } from "./helpers.ts";
 
 /** 관리자 「서버 비밀값」 화면(서버 비밀값 스펙 REQ1-REQ4, REQ6). Control Plane 응답은 고정한다. */
 
@@ -43,18 +43,12 @@ test("서버 비밀값은 KEK 가 없거나 상태를 읽지 못하면 까닭을
     ["새 Control Plane", OVERVIEW],
     ["옛 Control Plane", OLD_OVERVIEW],
   ] as const)
-    await test.step(`${name} 의 응답을 받아도 서버 비밀값 메뉴에 VAPID 줄이 보이고 쓰지 않는 중계 서명 비밀은 없다`, async () => {
+    await test.step(`${name} 의 응답을 받아도 서버 비밀값 탭에 VAPID 줄이 보이고 쓰지 않는 중계 서명 비밀은 없다`, async () => {
       await page.unrouteAll({ behavior: "ignoreErrors" });
       await page.route("**/api/admin/secrets", (route) => json(route, body));
       await page.goto("/admin/secrets");
 
-      await expect(
-        (await openAdminMenu(page, testInfo)).getByRole("link", {
-          name: "서버 비밀값",
-        }),
-      ).toHaveAttribute("aria-current", "page");
-      if (testInfo.project.name === "mobile")
-        await page.keyboard.press("Escape");
+      await expectAdminPlace(page, testInfo, "사용자와 자원", "서버 비밀값");
       const row = page.getByTestId("secret-vapid");
       await expect(row.getByText("비어 있음")).toBeVisible();
       await expect(

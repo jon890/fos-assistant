@@ -33,7 +33,7 @@ function tokens(week: TaskOutcomeWeek): string {
 }
 
 /**
- * 관리자 「품질」 화면의 맡긴 일 칸이다(docs/features/memory/task-knowledge/spec.md 의 REQ9).
+ * 품질의 「운영 지표」 탭의 맡긴 일 칸이다(docs/features/memory/task-knowledge/spec.md 의 REQ9).
  * 플러그인마다 주별 일 수, 한 번에 끝난 비율, 일당 token 과 아직 판정하지 않은 일 수를 보인다.
  * 모든 그룹을 합친 값이라 사용자와 대화는 그리지 않는다.
  */
@@ -100,7 +100,7 @@ export function QualityTaskOutcomes() {
                 판정 대기 {NUMBER.format(connector.pending)}건
               </span>
             </div>
-            <div className="min-w-0 rounded-md border border-border">
+            <div className="min-w-0 rounded-md border border-border bg-card">
               <Table aria-label={`${connector.title} 주별 판정`}>
                 <TableHeader className="bg-muted">
                   <TableRow className="hover:bg-transparent">

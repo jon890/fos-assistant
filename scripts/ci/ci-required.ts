@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 모든 검사 job 의 결과를 이름마다 판정한다. 하나라도 틀리면 종료 코드가 1 이다. Draft 의 가벼운 실행은 판정을 요약에만 쓰고 0 으로 끝난다.
+// 모든 검사 job 의 결과를 이름마다 판정한다. 하나라도 틀리면 종료 코드가 1 이다. Draft 실행은 판정을 요약에만 쓰고 0 으로 끝난다.
 //
 //   node scripts/ci/ci-required.ts   NEEDS(toJSON(needs)) 와 GitHub Actions 기본 환경값, GH_TOKEN 을 읽는다
 //
@@ -25,9 +25,9 @@ type Required = {
   flag?: string;
   // 함께 실행하거나 함께 건너뛰는 ci.yml 의 job. 재사용 workflow 를 부르는 job 은 안의 job 을 모은 결과를 갖는다.
   works: string[];
-  // works 의 job 결과 대신 쓰는 값. web 은 quality job 안의 웹 단계 결과로 판정한다.
+  // works 의 job 결과 대신 쓰는 값. web 은 quality job 안의 웹 검사 결과로 판정한다.
   result?: (needs: Needs) => string | undefined;
-  // job 자체가 성공해야 하는 앞 job. web 은 단계를 품은 quality job 이 성공해야 한다.
+  // job 자체가 성공해야 하는 앞 job. web 은 웹 검사를 품은 quality job 이 성공해야 한다.
   requires?: string;
   // 판정 값이 true 일 때 폭별 shard 결과까지 본다.
   shards?: string;
@@ -37,7 +37,6 @@ type Required = {
 export const SHARDS: Record<string, number> = { desktop: 2, mobile: 1 };
 
 export const REQUIRED: Required[] = [
-  { name: "unit", works: ["unit"] },
   { name: "quality", works: ["quality"] },
   { name: "backend", flag: "backend", works: ["backend"] },
   {
@@ -218,10 +217,10 @@ async function main(): Promise<void> {
     );
   for (const verdict of verdicts)
     console.log(`${label(verdict)} ${verdict.name}: ${verdict.reason}`);
-  // Draft 의 가벼운 실행은 필수 체크를 만들지 않는다(ci.yml 의 required 이름 식). 여기서 실패로 끝내면 같은 커밋을
+  // Draft 실행은 필수 체크를 만들지 않는다(ci.yml 의 required 이름 식). 여기서 실패로 끝내면 같은 커밋을
   // Ready 로 바꿔 모두 통과해도 draft-checks 의 실패가 남아 머지 큐가 막는다. 실패는 검사 job 이 자기 이름으로 드러낸다.
-  const light = needs.changes?.outputs?.light === "true";
-  if (!light && verdicts.some((verdict) => !verdict.pass)) process.exitCode = 1;
+  const draft = needs.changes?.outputs?.draft === "true";
+  if (!draft && verdicts.some((verdict) => !verdict.pass)) process.exitCode = 1;
 }
 
 if (

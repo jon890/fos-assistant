@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.task.directedwrite.application.DirectedWriteReader;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
@@ -46,6 +47,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -60,8 +62,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>규칙은 {@code docs/features/proactive/schedule/flow.md} 의 「시작」 이 갖는다. 상태 판정과 건너뛰기와 대화 준비는 줄을 잠그고 다시 읽는 짧은
  * 트랜잭션이다. turn 은 그 밖에서 가상 스레드로 돌고, 위임 결과를 전하는 자동 turn 과 같은 모양이다
- * ({@code DelegationWakeService}). 예약 turn 을 위한 판정이나 허락을 따로 두지 않는다. 쓰기 도구는 사람이 보낸 turn 과 같은
- * 승인 경로를 탄다.
+ * ({@code DelegationWakeService}). 예약 turn 은 바깥 서비스를 보기만 하고, 사용자가 정한 지시가 시킨
+ * 되돌릴 수 있는 쓰기만 묻지 않고 한다({@link DirectedWriteReader}).
  *
  * <p>잠금은 {@link TurnCancellation} 의 메모리 맵처럼 서버 하나를 전제로 한다. DB 줄은 {@code task_run} 다음 {@code task} 순서로 잠근다.
  */
@@ -96,6 +98,7 @@ public class TaskRunStarter {
     private final TaskRunFinisher finisher;
     private final ConnectorScheduledTasks routes;
     private final DeployIntake intake;
+    private final DirectedWriteReader directedWrites;
 
 
     /**
@@ -333,6 +336,11 @@ public class TaskRunStarter {
 
 
     /** 끝난 살펴보기의 루트 실행과 결과를 {@code task_run} 에 회복한다. 재기동 뒤에도 다음 tick 이 다시 맞춘다. */
+    synchronized void closeEndedChecks(Instant now) {
+        recoverChecks(now);
+    }
+
+
     private void recoverChecks(Instant now) {
         for (TaskRun run : runs.findByStatusAndProactiveCheckIdIsNotNull(TaskRunStatus.RUNNING)) {
             try {
@@ -451,9 +459,13 @@ public class TaskRunStarter {
             }
             // 기본 비서에만 붙은 배포 전 연결은 사람이 보낸 스킬 커맨드와 같은 길로 선언한 스킬을 부른다
             String question = route == null ? prepared.instruction() : "/" + route.skill() + " " + prepared.instruction();
+            // 시킨 쓰기는 바깥 글을 읽기 전에 정한다. 연결이 만든 작업은 사용자가 적은 지시가 아니다
+            List<String> writes = prepared.connector() == null
+                ? directedWrites.read(prepared.owner(), runId, prepared.instruction(), prepared.evaluation())
+                : List.of();
             ChatTurn turn = chat.runScheduledTurn(
                 prepared.owner(), conversationId, handle, question,
-                new TurnIntent.Scheduled(notice, prepared.tier(), suffix, prepared.connector() == null, prepared.evaluation()), onEvent);
+                new TurnIntent.Scheduled(notice, prepared.tier(), suffix, prepared.connector() == null, prepared.evaluation(), writes), onEvent);
             finisher.finishSafely(runId, turn.executionId(), turn.assistantText(), turn.noticeSummary(), turn.cancelled(), false, false);
         } catch (ApiException ex) {
             log.warn("예약 작업의 turn 이 실패했다 taskRunId={} code={}", runId, ex.code(), ex);

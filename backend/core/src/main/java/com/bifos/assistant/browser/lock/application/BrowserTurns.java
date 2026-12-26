@@ -39,8 +39,8 @@ import org.springframework.stereotype.Component;
  * {@link BrowserTurnGranted} 를 낸다. 열쇠의 일이 끝났는지는 {@link BrowserTurnHolders} 에 묻는다. 서버가 다시 뜨면 줄이 사라지고, 하위 작업 쪽은
  * {@code orchestration} 이 브라우저 대기 줄로 다시 세운다.
  *
- * <p>사람 차지 동안은 차례를 주지 않는다. 쥔 쪽은 맡아 둔 자리로 옮기고(가져오기면 {@code TAKEN}, 넘기기 카드면 {@code HANDED}), 청한 다른 일은
- * {@code HUMAN} 으로 줄에 선다. 사람 차지를 읽지 못하면 사람 차지로 본다. 잠금 순서는 사용자 잠금이 먼저이고 이 줄의 잠금은 그 안에서만 잡는다.
+ * <p>사람 차지 동안은 차례를 주지 않는다. 쥔 쪽은 맡아 둔 자리로 옮긴다. 그 일이 띄운 카드({@code HANDED})나 같은 대화의 앞 카드({@code EARLIER_CARD})면 짧게 끝내고, 남의 카드면
+ * {@code HUMAN} 으로 기다렸다가 자리를 돌려받는다. 청한 다른 일은 {@code HUMAN} 으로 줄에 선다. 사람 차지를 읽지 못하면 사람 차지로 본다. 잠금 순서는 사용자 잠금이 먼저이고 이 줄의 잠금은 그 안에서만 잡는다.
  */
 @Slf4j
 @Component
@@ -80,8 +80,8 @@ public class BrowserTurns {
             }
             granted = Optional.empty();
             if (BrowserTurnRefresh.humanHolds(human)) {
-                line.reserveHolder(BrowserTurnRefresh.reasonOf(human));
-                answer = line.whileHuman(key, BrowserTurnRefresh.takenNow(human), clock.instant());
+                BrowserTurnRefresh.holdForHuman(line, human);
+                answer = line.whileHuman(key, clock.instant());
             } else {
                 granted = line.promote(clock.instant());
                 answer = line.peek(key, conversationId, clock.instant());
@@ -142,7 +142,7 @@ public class BrowserTurns {
         BrowserTurnLine line = line(userId);
         long seen = signals(line);
         BrowserTurnAnswer answer = peekWaiting(userId, line, key, conversationId);
-        while (!answer.granted() && answer.reason() != BrowserTurnReason.TAKEN && answer.reason() != BrowserTurnReason.HANDED) {
+        while (!answer.granted() && answer.reason() != BrowserTurnReason.HANDED && answer.reason() != BrowserTurnReason.EARLIER_CARD) {
             long left = (deadline - System.nanoTime()) / 1_000_000;
             if (left <= 0) {
                 return answer;
@@ -336,7 +336,7 @@ public class BrowserTurns {
 
 
     /**
-     * 카드를 닫기 전에 그 일의 자리를 "돌려주는 중" 으로 표시하고 붙잡은 표를 준다. 표시한 자리는 카드가 닫혀도 {@link #refresh} 가 빼지 않는다. 이어 가는 turn 이
+     * 카드를 닫기 전에 그 일의 자리를 이어 가기를 기다리는 자리로 표시하고 붙잡은 표를 준다. 표시한 자리는 카드가 닫혀도 {@link #refresh} 가 빼지 않는다. 이어 가는 turn 이
      * {@link #handOver} 나 같은 대화로 받으면 풀리고, 여러 길이 함께 붙잡았으면 모두 {@link #release} 로 놓아야 풀린다. 처리가 죽어도 {@code resume-hold} 가 지나면
      * 풀린다. 그 일이 아직 도는 동안은 이 시간을 세지 않고, 그 일이 브라우저를 다시 받아도 표는 남는다(설계의 「카드를 닫기 전의 표시」).
      *
@@ -407,7 +407,7 @@ public class BrowserTurns {
         Map<String, HolderState> states = new HashMap<>();
         HumanCharge known = human.orElseThrow();
         keys.forEach(key -> states.put(key, stateOf(userId, key, known)));
-        var handoff = known.human() && !known.taken() ? holders.handoffSeat(userId, known) : Optional.<BrowserTurnHolders.HandoffSeat>empty();
+        var handoff = known.human() ? holders.handoffSeat(userId, known) : Optional.<BrowserTurnHolders.HandoffSeat>empty();
         boolean remoteOpen = screens.remoteOpen(userId);
         String expired;
         Optional<String> granted = Optional.empty();
@@ -483,7 +483,7 @@ public class BrowserTurns {
     }
 
 
-    /** 가져오기, 돌려주기, 넘기기 카드의 열고 닫힘 뒤에 줄을 다시 본다. 사람 차지가 끝났으면 맡아 둔 자리부터 차례를 준다. */
+    /** 브라우저 끄기, 넘기기 카드의 열고 닫힘 뒤에 줄을 다시 본다. 사람 차지가 끝났으면 맡아 둔 자리부터 차례를 준다. */
     @EventListener
     public void onOwnerChanged(BrowserOwnerChanged event) {
         if (lines.containsKey(event.userId())) {
@@ -509,8 +509,8 @@ public class BrowserTurns {
             line.touch(key);
             line.remember(key, conversationId);
             if (BrowserTurnRefresh.humanHolds(human)) {
-                line.reserveHolder(BrowserTurnRefresh.reasonOf(human));
-                answer = line.whileHuman(key, BrowserTurnRefresh.takenNow(human), clock.instant());
+                BrowserTurnRefresh.holdForHuman(line, human);
+                answer = line.whileHuman(key, clock.instant());
             } else {
                 granted = line.promote(clock.instant());
                 answer = line.peek(key, conversationId, clock.instant());

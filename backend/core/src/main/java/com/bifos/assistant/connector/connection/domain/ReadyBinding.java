@@ -3,7 +3,7 @@ package com.bifos.assistant.connector.connection.domain;
 import java.time.Instant;
 
 /**
- * 정의 어긋남 점검이 설치 상태를 읽고 잠글 {@code READY} 바인딩이다(ADR-20261009 / connector-install-drift).
+ * 정의 어긋남 점검이 설치 상태를 읽고 잠글 {@code READY} 바인딩이다.
  *
  * <p>트랜잭션 밖에서 읽고, 설치 상태도 트랜잭션 밖에서 읽는다. 어긋났을 때만 바인딩마다 잠근 뒤 다시 읽는다. 엔티티를 들고 다니면
  * 잠그기 전의 값을 보게 되므로 번호와 설치 상태를 읽는 데 필요한 값만 둔다.

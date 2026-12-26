@@ -475,14 +475,16 @@ function answerPaused(
  * CDP 로 켜는 장치다. Fetch 로 그 창의 문서 요청을 요청 단계와 응답 단계에서 멈춰 세운다. 리다이렉트는 단계마다 새 요청으로
  * 멈추므로 중간에 승인 주소로 꺾여도 끊는다. 판정이 던지면 끊는다. 다른 출처의 끼워진 화면은 다른 프로세스라 여기서 보지 못한다.
  * 켜 둔 동안 보낸 이동은 끈 뒤에 응답이 와도 끝날 때까지 리다이렉트를 같은 판정으로 본다.
+ *
+ * @param top 맨 위 프레임의 번호다. 아직 멈춰 있는 새 창은 렌더러에 물을 수 없어 부른 쪽이 준다
  */
 export async function fetchGuard(
   session: CDPSession,
   opened: WatchOpened,
   allowed: (request: NavigationRequest) => boolean,
+  top?: string,
 ): Promise<EntryGuard> {
-  const { frameTree } = await session.send("Page.getFrameTree");
-  const top = frameTree.frame.id;
+  top ??= (await session.send("Page.getFrameTree")).frameTree.frame.id;
   const rule: Rule = { top, allowed, cut: 0, flying: new Set() };
   // 멈춘 요청은 감시 세션이 다룬다. 창의 문서는 동작의 세션으로 물어, 답이 없을 때 마감이 끊게 한다
   const fetching = guardSession(session);

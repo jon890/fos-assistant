@@ -29,7 +29,7 @@ import org.hibernate.type.SqlTypes;
 /**
  * 사용자에게 대화 밖에서 알리는 줄 하나다(ADR-070).
  *
- * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 가 갖는다. 받는 사람은 번호로만 둔다. 갈 곳은 지워져도 이 줄을
+ * <p>받는 사람은 번호로만 둔다. 갈 곳은 지워져도 이 줄을
  * 남기므로 갈 곳에는 외래 키를 걸지 않는다.
  *
  * <p>제목과 본문은 받는 사람의 데이터 key 로 암호화해 저장한다(ADR-20261008 / data-encryption). 옛 줄 배치가 다른 트랜잭션에서
@@ -144,7 +144,7 @@ public class Notification extends CreatedAtEntity {
     @Column(name = "deliver_after")
     private Instant deliverAfter;
 
-    /** 만든 때가 그때의 설정으로 받는 사람의 조용한 시간이었는가. 뒤에 조용한 시간을 바꿔도 고치지 않는다. */
+    /** 만든 때가 그때의 설정으로 받는 사람의 조용한 시간이었는가. 뒤에 조용한 시간을 바꿔도 고치지 않는다. 이 칸이 생기기 전의 줄은 거짓이다. */
     @Column(name = "created_in_quiet_hours", nullable = false, updatable = false)
     private boolean createdInQuietHours;
 

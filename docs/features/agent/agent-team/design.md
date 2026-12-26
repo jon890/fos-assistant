@@ -19,7 +19,7 @@
 
 - 에이전트 행(`agent`)은 `code`, `name`, profile, 공개 범위, 주인을 갖는다. 소개, 아이콘, 색 칸이 없다([`data-schema.md`](../../../../backend/docs/data-schema.md) 「agent」). 주인이 이름을 바꾸는 경로도 없다. 관리자 수정(`AgentAdminDtos.UpdateAgentRequest`)도 이름을 받지 않는다.
 - `GET /api/v1/agents` 의 `AgentView` 는 `code`, `name`, `visibility`, `acceptsAttachments`, `editable`, `ownedByMe` 다(`AgentDtos`). 화면 타입은 `web/packages/shared/src/lib/agent.ts` 의 `AgentView` 다.
-- `agent_list` 는 `McpToolService.listAgents` 가 `AgentDelegationService.list` 의 에이전트를 `code`, `name` 으로만 낸다.
+- `agent_list` 는 `McpAgentListTool` 이 `AgentDelegationService.list` 의 에이전트를 `code`, `name` 으로만 낸다.
 - 답 말풍선 `AssistantRow`(`web/src/components/chat/message-bubble.tsx`)가 「비」 머리글자와 「비서」 이름을 고정으로 그린다. 대화 머리의 에이전트 이름은 잠긴 대화의 좁은 화면에서 숨는다(`conversation-session-view.tsx`).
 - 지금은 한 대화의 `ASSISTANT` 답을 모두 그 대화의 에이전트가 쓴다. 대화의 에이전트는 바뀌지 않는다(`docs/features/chat/chat/flow.md` "요구").
 - 첫 로그인의 에이전트는 `FirstAgentCreator` 가 `code` 와 profile 을 사용자의 기본 profile 이름으로, `name` 을 `allowed_person.display_name` 으로 만든다.
@@ -36,7 +36,7 @@
 | REQ4 | (PR2) 위임 결과 알림 줄(`SYSTEM`)에 그 줄이 전한 자식 실행의 에이전트와 상태를 싣는다. 줄과 결과는 전달 묶음(`result_delivery`)의 새 칸 `delegation_notice_message_id` 와 `items_json` 으로 잇는다. 승인 줄(`connector_action.agent_id`)이 대화의 에이전트와 다르면 승인 카드 응답에 그 에이전트를 싣는다 |
 | REQ5 | (PR3) 화면이 연결 완료 뒤 제안을 띄우고, Control Plane 의 한 요청이 에이전트 만들기(소개 포함), 성격 틀 쓰기, 바인딩을 차례로 하고 실패하면 역순으로 거둔다. 순서는 `agent` 위의 패키지(`connector`)가 갖는다. 아래 「PR3 마법사」 |
 | REQ6 | (PR3) 같은 요청이 「떼기」 칸이면 그 연결이 지금 붙은 다른 에이전트(기본 비서 또는 다른 에이전트)의 바인딩을 모두 뗀다. `single_binding` 은 화면이 칸을 잠그고 서버도 떼기 없이 붙이기를 거절한다. 제안은 연결에 바인딩이 하나도 없을 때만 뜨므로 「그 서비스가 붙은 전문 에이전트」 가 있으면 뜨지 않는다 |
-| REQ7 | (PR4) 보내기 요청의 `delegateTo` 로 Control Plane 이 고른 에이전트의 turn 을 새 session 으로 바로 돌린다. 그 실행은 대화의 루트 실행이고 `delegation_key` 가 없어 자동 결과 전달을 타지 않는다. 맡은 에이전트의 입력에는 그 대화의 최근 `USER`, `ASSISTANT` 줄을 출처 머리줄과 함께 싣는다. 답은 그 실행 번호의 `ASSISTANT` 줄이고 이력 API 가 질문 줄에 `delegatedTo`, 답 줄에 `answeredBy` 를 싣는다. 대화 에이전트의 다음 turn 입력 앞에 위임 결과 전달과 같은 머리줄로 그 주고받음을 싣는다. 무엇을 할지 Control Plane 이 정하는 예외라 ADR-017(지금은 [ADR-20261204 / agent-boundary](../../../adr/ADR-20261204-agent-boundary.md))을 고치는 ADR 을 둔다. 스펙의 "위임 실행" 은 사용자 쪽에서 본 말이고 구현은 `agent_delegate` 의 자식이 아닌 루트 실행이다(DECISION18). 아래 "PR4 @ 멘션" |
+| REQ7 | (PR4) 보내기 요청의 `delegateTo` 로 Control Plane 이 고른 에이전트의 turn 을 새 session 으로 바로 돌린다. 그 실행은 대화의 루트 실행이고 `delegation_key` 가 없어 자동 결과 전달을 타지 않는다. 맡은 에이전트의 입력에는 그 대화의 최근 `USER`, `ASSISTANT` 줄을 출처 머리줄과 함께 싣는다. 답은 그 실행 번호의 `ASSISTANT` 줄이고 이력 API 가 질문 줄에 `delegatedTo`, 답 줄에 `answeredBy` 를 싣는다. 대화 에이전트의 다음 turn 입력 앞에 위임 결과 전달과 같은 머리줄로 그 주고받음을 싣는다. 무엇을 할지 Control Plane 이 정하는 예외라 [ADR-20261204 / agent-boundary](../../../adr/ADR-20261204-agent-boundary.md) 를 고치는 ADR 을 둔다. 스펙의 "위임 실행" 은 사용자 쪽에서 본 말이고 구현은 `agent_delegate` 의 자식이 아닌 루트 실행이다(DECISION18). 아래 "PR4 @ 멘션" |
 | REQ8 | (PR5) 대화방은 `conversation.purpose` 의 새 값 `ROOM` 이고 사용자마다 하나다. `/` 가 그 방을 열어(없으면 만들어) `/chat/{id}` 로 넘기고, 새 대화 화면은 `/new` 로 옮긴다. 목록 API 는 대화방을 빼고 사이드바가 맨 위에 따로 그린다. 기본 비서는 「주인이 요청자이고 profile 이 요청자의 기본 profile 인 에이전트」 로 정하고 새 칸을 두지 않는다. 지우기 경로가 기본 profile 을 가리키는 에이전트를 거절한다. 아래 「PR5 대화방」 |
 | REQ9 | (PR5) 대화방에서 사용자가 보낸 turn 이 질문을 저장하기 전에, 대화의 지금 루트 session 으로 돈 첫 실행의 Asia/Seoul 날짜가 오늘보다 앞이면 옛 session 에 요약 실행(대화 밖 실행)을 돌린다. 요약을 알림 줄(`SYSTEM`)로 남기고 두 session 칸을 새 `fos-<uuid>` 로 바꾼다(`ConversationSessions.renew`). 요약은 새 루트 session 에 성공한 실행이 생길 때까지 turn 입력 앞에 싣는다. instructions 는 실행마다 조립하므로 거기에 두지 않는다. 요약이 실패하면 두 칸을 그대로 두고 다음 메시지에서 다시 한다. 아래 「PR5 대화방」 |
 | REQ10 | (PR6, PR7) fos-ctx 의 `subagent_stop` 끝 소식을 Control Plane 이 하위 에이전트 등록 줄에 적고, 새 `AutoTurnResultSource` 가 ADR-040 의 자동 turn 에 넣는다. 아래 「PR6 내장 위임 결과」 |
@@ -60,7 +60,7 @@ PR1 의 책임이다.
 | `agent.application.port.AgentConnectorNames` (새 port) | `readyConnectorNames(Collection<Long> agentIds)`. `connector` 가 연결과 바인딩이 모두 READY 인 줄을 한 번에 읽고 플러그인 이름을 카탈로그 캐시로 찾는다. 대시보드를 부를 수 있어 「대시보드를 부르지 않는다」 가 약속인 `AgentConnectorBindings` 와 나눈다 |
 | `agent.application.port.ProfileSkillFiles` | `uploadedNames(String profile)` 을 더한다. 지금 버전과 표식 없이 남은 더 새 버전의 이름을 합친다(`NewSkillRules.uploadedNames` 와 같은 기준). `SkillStore` 에 번들 본문을 읽지 않고 디렉터리 이름만 읽는 메서드를 더한다 |
 | `agent.presentation.AgentController`, `AgentDtos` | 새 PATCH 경로와 `AgentView` 의 새 칸 |
-| `mcp.application.McpToolService` | `agent_list` 가 `AgentCapabilitiesReader` 로 같은 값을 싣는다. `McpToolCatalog` 의 설명을 고친다 |
+| `mcp.tool.delegate.application.McpAgentListTool` | `agent_list` 가 `AgentCapabilitiesReader` 로 같은 값을 싣는다. `resources/mcp/tools/agent_list.md` 의 설명을 고친다 |
 | `agent.application.FirstAgentCreator` | 새 첫 에이전트를 「비서」 와 고정 소개로 만든다 |
 | `web/src/app/globals.css` | 색 여덟의 밝은 화면·어두운 화면 토큰 쌍([rule-56](../../../code-rules/rule-56.md)) |
 | `web/packages/shared/src/lib/agent-badge.ts` | 색 목록과 토큰 class 대응, 자동 색, 머리글자. 서버 목록과 같은 값을 갖는다 |
@@ -275,7 +275,7 @@ REQ3, REQ4 의 책임이다. 테이블은 늘리지 않고 `result_delivery` 에
 
 ## PR3 마법사
 
-2026-12-25 개정: 이 절의 API 와 화면, 떼기는 없앴다([ADR-20261224 / primary-uses-connections](../../../adr/ADR-20261224-primary-uses-connections.md), 연결한 서비스는 비서가 직접 쓴다는 결정). 독립 기능 플러그인을 연결하면 서버가 만드는 차례만 남았고 [흐름 문서](flow.md#전문-에이전트-만들기)가 갖는다. 아래는 처음 만들 때의 설계다.
+2026-12-25 개정: 이 절의 API 와 화면, 떼기는 없앴다([기본 비서가 직접 쓰는 규칙](../../connectors/primary-connections/README.md#정한-규칙), 연결한 서비스는 비서가 직접 쓴다는 결정). 독립 기능 플러그인을 연결하면 서버가 만드는 차례만 남았고 [흐름 문서](flow.md#전문-에이전트-만들기)가 갖는다. 아래는 처음 만들 때의 설계다.
 
 REQ5, REQ6 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 지금 있는 만들기, 성격 쓰기, 붙이기, 떼기를 한 요청이 차례로 부른다.
 
@@ -294,7 +294,7 @@ REQ5, REQ6 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 지금 
 | `connector.connection.application.SpecialistAgentCreator` (새 빈) | 아래 「순서와 거두기」. 만들기, 성격 틀, 붙이기, 떼기를 부르고 실패하면 역순으로 거둔다. 자기 트랜잭션은 없다. 부르는 단계가 각자 잠그고 커밋한다 |
 | `connector.connection.presentation.SpecialistAgentController` | `POST /api/v1/connections/{connectorId}/specialist` |
 | `ConnectorSummary`, `ConnectionDtos.ConnectorView` | `singleBinding` 칸. 화면이 떼기 칸을 잠그는 데 썼다. 그 화면을 지워 2026-12-25 에 응답(`ConnectorView`)에서 뺐고, 서버 안의 `ConnectorSummary` 에만 남는다 |
-| 화면의 만들기 부품 | 2026-12-24 에 지웠다([ADR-20261224 / primary-uses-connections](../../../adr/ADR-20261224-primary-uses-connections.md)). 아래 「화면」 의 만들기도 없다 |
+| 화면의 만들기 부품 | 2026-12-24 에 지웠다([기본 비서가 직접 쓰는 규칙](../../connectors/primary-connections/README.md#정한-규칙)). 아래 「화면」 의 만들기도 없다 |
 
 ### API
 
@@ -1019,8 +1019,8 @@ PR6 이 운영에 있어야 한다. PR6 전의 서버는 `/stop` 경로가 없�
 
 | 결정 | 종류 | ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1 과 할 수 있는 일을 읽을 때 모으기 | architecture | [ADR-20261110 / agent-introduction](../../../adr/ADR-20261110-agent-introduction.md). ADR-036 의 소개를 없앤 부분을 대체한다 | [에이전트 팀](flow.md) 의 "소개와 할 수 있는 일" |
-| DECISION18, DECISION19, DECISION21 | architecture | [ADR-20261112 / mention-delegation](../../../adr/archive/ADR-20261112-mention-delegation.md). ADR-017(지금은 [ADR-20261204 / agent-boundary](../../../adr/ADR-20261204-agent-boundary.md))의 "무엇을 할지는 Hermes 가 정한다" 에 예외를 둔다 | [에이전트 팀](flow.md) 의 "지난 `@` 맡김" |
+| DECISION1 과 할 수 있는 일을 읽을 때 모으기 | architecture | [에이전트 소개의 정한 규칙](README.md#정한-규칙). 전에 없앤 소개를 다시 둔다 | [에이전트 팀](flow.md) 의 "소개와 할 수 있는 일" |
+| DECISION18, DECISION19, DECISION21 | architecture | 당시 [ADR-20261204 / agent-boundary](../../../adr/ADR-20261204-agent-boundary.md) 의 "무엇을 할지는 Hermes 가 정한다" 에 예외를 뒀다. 지금은 예외가 없다 | [에이전트 팀](flow.md) 의 "지난 `@` 맡김" |
 | DECISION24 부터 DECISION31 | feature | 필요 없음. 대화 목적의 새 값과 실행 줄로 판정하는 규칙이라 기능 파일이 원본이고, 코드 한 곳(`RoomConversations`, `RoomContext`)을 바꾸면 되돌린다 | [에이전트 팀](flow.md) 의 "대화방" |
 | DECISION32 부터 DECISION40, DECISION45, DECISION46 | architecture | [ADR-20261117 / native-delegation-wake](../../../adr/ADR-20261117-native-delegation-wake.md). ADR-040 의 깨우기를 Hermes 내장 위임으로 넓힌다 | 이 문서의 「PR6 내장 위임 결과」. 구현 PR 이 [에이전트 팀](README.md) 에 절을 더한다 |
 | DECISION42 부터 DECISION44 | feature | 필요 없음. 플러그인 한 파일(`subagent.py`)의 보내는 방식이고 그 파일을 되돌리면 된다. 끝 소식 계약은 [ADR-20261117 / native-delegation-wake](../../../adr/ADR-20261117-native-delegation-wake.md) 가 갖는다 | fos-ctx [README](../../../../hermes/plugins/fos-ctx/README.md) 의 「하위 에이전트 끝 소식 계약」 |

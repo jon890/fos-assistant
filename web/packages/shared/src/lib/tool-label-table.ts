@@ -90,10 +90,10 @@ export const LABELS: Record<string, Label> = {
     running: "작업 진행을 자세히 보고 있어요",
     done: "작업 진행을 자세히 봤어요",
   },
-  // 대상이 여럿이거나 사람이 시키지 않은 실행이면 끝내지 않는다. 끝낸 것처럼 읽히지 않게 쓴다.
+  // 제안을 대화에서 시작한 것으로 내릴 때도 쓰고, 대상이 여럿이거나 사람이 시키지 않은 실행이면 끝내지 않는다. 끝낸 것처럼 읽히지 않게 쓴다.
   follow_up_done: {
-    running: "끝낼 할 일을 찾고 있어요",
-    done: "끝낼 할 일을 확인했어요",
+    running: "할 일 상태를 확인하고 있어요",
+    done: "할 일 상태를 확인했어요",
   },
   // 승인 카드 없이 바로 지운다. 거절되면 줄 머리 글이 실패로 바뀐다.
   memory_forget: {
@@ -330,6 +330,11 @@ export const LABELS: Record<string, Label> = {
   browser_simple_auth_request: {
     running: "간편인증 화면을 확인하고 있어요",
     done: "간편인증 카드를 요청했어요",
+  },
+  // 브라우저가 받은 파일을 「내 파일」 에 넣는다(browser-files 「비서 도구」).
+  browser_file_save: {
+    running: "받은 파일을 저장하고 있어요",
+    done: "받은 파일을 저장했어요",
   },
   // 비서가 진행할 수 없는 화면이나 결제 화면을 사람에게 넘긴다(agent-browser 「사람에게 화면 넘기기」). 옛 이름 payment_handoff 는 서버가 받지 않아 이름표를 두지 않는다
   browser_handoff: {

@@ -40,6 +40,7 @@ import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
@@ -158,6 +159,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 return actPlan.loginInProgress();
+            }
+            if (ex.code() == ErrorCode.BROWSER_UNAVAILABLE) {
+                return unavailable();
             }
             throw ex;
         } catch (RuntimeException ex) {
@@ -318,8 +322,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /**
-     * 확인 창이 떠 있어 읽지 못하는 화면이면 넘긴다. 창에 답하는 것이 사람의 일이라 막으면 사람이 이어 갈 길이 없다. 주문서인지는 읽어서 볼 수 없으므로 이 실행의
-     * 구매나 결제와 이어진 탭이면 결제 추적이 없는 이 카드로 넘기지 않는다. 그 밖의 까닭으로 읽지 못했으면 넘기지 않는다.
+     * 확인 창이 떠 있어 읽지 못하는 화면이면 넘긴다. 창에 답하는 것이 사람의 일이라 막으면 사람이 이어 갈 길이 없다. 맡긴 구매와 이어진 탭도 이 카드로
+     * 넘긴다. 그 밖의 까닭으로 읽지 못했으면 넘기지 않는다.
      */
     private ScreenTarget.Refusal checkDialog(McpCaller caller, String tab) {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
@@ -331,7 +335,18 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (screen.read().status() != PageReadStatus.DIALOG_OPEN || !tab.equals(screen.tabId()) || page.isEmpty() || !tab.equals(page.get().id())) {
             return ScreenTarget.Refusal.NO_TAB;
         }
-        return purchase.purchaseRelated(caller, tab, page.get().url()) ? ScreenTarget.Refusal.PAYMENT_DIALOG : null;
+        return null;
+    }
+
+
+    /** 사람에게 넘길 탭의 사이트(등록 도메인)다. 그 탭이 지금 화면이 아니거나 읽지 못하면 비어 있다. 넘기기를 막는 데 쓰지 않는다. */
+    public Optional<String> handoffSite(McpCaller caller, String tab) {
+        try {
+            return tabs.current(caller.browserKey()).filter(page -> tab.equals(page.id())).flatMap(page -> LoginSites.urlSite(page.url()));
+        } catch (RuntimeException ex) {
+            log.warn("넘길 화면의 사이트를 읽지 못했다 kind={}", ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
     }
 
 
@@ -644,7 +659,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         try {
             // 로그인 화면이면 누르거나 넣지 않는다. 승인 카드 없이 도는 길이라 구매 탭 허락보다 먼저 본다(in-chat-login 설계 「PR9 비서 도구 거절」)
             Optional<Map<String, Object>> login = actPlan.oauthLink(read, steps).or(() -> loginGuard.refusal(caller, tabId, McpBrowserActPlan.refs(steps),
-                read.codeClickable(McpBrowserActPlan.refs(steps)) && steps.stream().allMatch(step -> step.action() == PageStep.Action.CLICK)));
+                withoutLoginCheck(read, steps, handoff)));
             if (login.isPresent()) {
                 return login.get();
             }
@@ -693,6 +708,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(read, tabId, steps, handoff, handoff && (paymentHandoff || read.paymentScreen()), sheet), actLog, view,
                 cover -> purchase.shown(caller, cover));
         } catch (ApiException ex) {
+            if (ex.code() == ErrorCode.BROWSER_UNAVAILABLE) {
+                // 조작을 보낸 뒤에도 나올 수 있어 어디까지 했는지 화면에서 확인하게 한다
+                return actUnavailable();
+            }
             return ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld(caller, resources.text(BrowserToolText.DONE_NOT_DONE)) : unavailable();
         } catch (RuntimeException ex) {
             log.warn("browser page act tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
@@ -701,9 +720,25 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 tabs.crashed(caller.browserKey(), ex instanceof CrashedTabException crashed ? crashed.tabId() : tabId);
                 return actPlan.crashed(caller, resources.text(BrowserToolText.DONE_ACT_UNFINISHED), true, repeated);
             }
-            return McpToolService.jsonFailure(Map.of("status", "act_unavailable", "message", resources.text(BrowserToolText.ACT_UNAVAILABLE_MESSAGE)),
-                ToolFailureText.alternative("act_unavailable", resources.text(BrowserToolText.ACT_UNAVAILABLE_NEXT)));
+            return actUnavailable();
         }
+    }
+
+
+    /** 조작이 어디까지 됐는지 모르는 실패다. */
+    private Map<String, Object> actUnavailable() {
+        return McpToolService.jsonFailure(Map.of("status", "act_unavailable", "message", resources.text(BrowserToolText.ACT_UNAVAILABLE_MESSAGE)),
+            ToolFailureText.alternative("act_unavailable", resources.text(BrowserToolText.ACT_UNAVAILABLE_NEXT)));
+    }
+
+
+    /**
+     * 로그인 화면이어도 받는 조작인가. 앱에 넣을 코드가 보이는 화면의 누르기와, 결제 화면에서 아무것도 누르지 않고 사람에게 넘기기만 하는 조작이다. 가게가 비밀번호를 다시 묻는 화면은
+     * 로그인 화면으로도 결제 화면으로도 읽힌다. 넘기기까지 막으면 어느 도구로도 사람에게 넘기지 못한다. 결제 화면이 아니면 로그인 카드로 가야 하므로 받지 않는다.
+     */
+    private static boolean withoutLoginCheck(PageRead read, List<PageStep> steps, boolean handoff) {
+        boolean onlyHands = handoff && steps.size() == 1 && read.paymentScreen();
+        return onlyHands || read.codeClickable(McpBrowserActPlan.refs(steps)) && steps.stream().allMatch(step -> step.action() == PageStep.Action.CLICK);
     }
 
 
@@ -768,7 +803,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /**
-     * 실패를 도구의 답으로 돌려주지 않는 읽기다. 읽는 도중 사람이 가져갔으면 읽지 못한 화면으로만 보고 멈춘 일을 적지 않는다. 비서가 멈추라는 답을 받지 못해 계속
+     * 실패를 도구의 답으로 돌려주지 않는 읽기다. 읽는 도중 사람이 카드로 넘겨받았으면 읽지 못한 화면으로만 보고 차례를 다시 청하지 않는다. 비서가 멈추라는 답을 받지 못해 계속
      * 도는데 카드가 있으면 돌려줄 때 이어 가는 답이 하나 더 열린다. 아직 돌려주지 않았으면 비서의 다음 도구가 차례를 청하며 적는다.
      */
     private static ScreenRead unlessTaken(Supplier<ScreenRead> reading) {

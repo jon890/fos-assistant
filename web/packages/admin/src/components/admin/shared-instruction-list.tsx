@@ -64,7 +64,7 @@ export function SharedInstructionList() {
   return (
     <PageFrame
       title="공통 지침"
-      description="모든 에이전트 실행에 들어가는 공통 지침이에요. 절을 열어 이 그룹의 글을 고치고, 이력이나 기본값으로 되돌려요."
+      description="모든 에이전트 실행에 들어가는 공통 지침이에요. 절을 열어 글을 고치고, 이력이나 기본값으로 되돌려요. 고친 글이 이 그룹에만 적용되는지 모두에게 적용되는지는 절마다 달라 절 화면에 적혀 있어요."
       action={<SharedInstructionPreviewButton />}
     >
       {failure !== null ? (

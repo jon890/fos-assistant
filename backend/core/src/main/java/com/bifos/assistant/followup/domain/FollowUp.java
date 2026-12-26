@@ -25,7 +25,7 @@ import org.hibernate.type.SqlTypes;
 /**
  * 사용자 한 사람의 할 일 한 줄이다(ADR-073).
  *
- * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 의 「follow_up」 이 갖고, 상태 전이는 {@code docs/features/proactive/attention/flow.md} 의
+ * <p>상태 전이는 {@code docs/features/proactive/attention/flow.md} 의
  * 「상태」 가 갖는다. 대화와 실행은 지워져도 이 줄을 남기므로 번호로만 둔다. 비서가 스스로 낸 제안은 예외다. 대화를 지울 때
  * 받아들이지 않았거나 거절한 제안은 줄과 본문({@code detailJson})을 함께 지우고, 받아들인 제안은 줄을 남기고 본문만 비운다. 먼저 살펴보기의
  * 제안({@link #suggested})은 중복 열쇠({@code dedupeKey})로, 대화 중 낸 제안은 본문의 {@code proposal} 로 알아본다(ADR-20261101 / proactive-suggestion).
@@ -89,7 +89,7 @@ public class FollowUp {
     @Column(name = "status", nullable = false, length = 20)
     private FollowUpStatus status;
 
-    /** 열린 줄만 {@link #OPEN_MARKER} 이고 끝난 줄은 비어 있다. 유일 제약에만 쓴다. */
+    /** 열린 줄만 {@link #OPEN_MARKER} 이고 끝난 줄은 비어 있다. 유일 제약에만 쓴다. 유일 제약은 빈 값을 서로 다르다고 보므로 끝난 줄은 걸리지 않는다. */
     @Column(name = "open_marker", columnDefinition = "TINYINT")
     private Integer openMarker;
 
@@ -116,7 +116,10 @@ public class FollowUp {
     @Column(name = "detail_key_id")
     private Long detailKeyId;
 
-    /** 같은 실행의 같은 결과 항목을 다시 받아도 제안이 하나이게 하는 서버 계산 열쇠다. 비어 있으면 열쇠가 없다. */
+    /**
+     * 같은 실행의 같은 결과 항목을 다시 받아도 제안이 하나이게 하는 서버 계산 열쇠다. 비어 있으면 열쇠가 없다. 모델이 정한 주제 값은 넣지 않아 날짜를
+     * 넘는 중복은 막지 않는다.
+     */
     @Column(name = "dedupe_key", length = 64, columnDefinition = "CHAR(64)")
     private String dedupeKey;
 
@@ -124,7 +127,10 @@ public class FollowUp {
     @Column(name = "expires_at")
     private Instant expiresAt;
 
-    /** 결제 할 일이면 그 결제 묶음 첫 줄 번호다(docs/features/connectors/payment-handoff/design.md 의 DECISION9). 그 밖의 할 일은 비어 있다. */
+    /**
+     * 결제 할 일이면 그 결제 묶음 첫 줄 번호다(docs/features/connectors/payment-handoff/design.md 의 DECISION9). 그 밖의 할 일은 비어 있다.
+     * 대화 정리가 승인 줄의 본문만 지우고 줄을 남기므로 외래 키 없이 색인만 둔다.
+     */
     @Column(name = "payment_action_id")
     private Long paymentActionId;
 
@@ -242,6 +248,22 @@ public class FollowUp {
         this.status = FollowUpStatus.OPEN;
         this.expiresAt = null;
         this.acceptedAt = now;
+        this.updatedAt = now;
+    }
+
+
+    /**
+     * 대화에서 시작했다고 잘못 내린 제안을 다시 띄운다. 비서가 이미 끝냈어도 되돌린다. 본문은 그대로 둔다.
+     *
+     * @param expiresAt 다시 띄운 제안이 화면에서 빠질 시각. 만료가 없는 제안이면 null
+     */
+    public void proposeAgain(Instant expiresAt, Instant now) {
+        require(FollowUpStatus.OPEN, FollowUpStatus.DONE);
+        this.status = FollowUpStatus.PROPOSED;
+        this.openMarker = OPEN_MARKER;
+        this.expiresAt = expiresAt == null ? null : expiresAt.truncatedTo(ChronoUnit.MICROS);
+        this.acceptedAt = null;
+        this.closedAt = null;
         this.updatedAt = now;
     }
 

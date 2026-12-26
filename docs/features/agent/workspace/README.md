@@ -15,6 +15,14 @@ covers: `backend/core/src/main/java/com/bifos/assistant/workspace/`, `web/src/co
 - 에이전트가 보관함에 넣고 찾는 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/file/application/McpFileSpacePut.java`, `McpFileSpaceSearch.java`
 - 화면: 작업 폴더는 `web/src/components/workspace/`, 내 파일은 `web/src/components/files/`
 
+## 정한 규칙
+
+- **대화를 지워도 보관본은 남는다**: 사용자가 간직하려고 넣은 파일이라 대화의 수명을 따르지 않는다. (사용자 2026-10-13)
+- **용량이 차면 새 파일만 거절한다**: 이미 넣은 파일을 스스로 지우지 않는다. 한 사람이 쓰는 양의 상한은 `assistant.artifact-vault` 설정이 갖는다. (사용자 2026-10-13)
+- **자동 보관은 늘 켜 둔다**: 끌 수 있으면 대화에는 있고 "내 파일" 에는 없는 파일이 생긴다. (사용자 2026-11-19)
+- **지운 파일은 스스로 되살리지 않는다**: 자동 보관은 사용자가 지운 같은 파일을 다시 넣지 않는다. 사용자가 직접 보관하거나 에이전트에게 넣어 달라고 하면 다시 넣는다. (2026-11-01)
+- **찾기는 혼자 쓰는 에이전트에서만 된다**: 여러 사람이 쓰는 에이전트의 작업 폴더로 파일 제목이 옮겨지지 않게 한다. 찾기는 링크만 주고 본문은 주지 않는다. (2026-12-08)
+
 ## 남은 운영 확인
 
 품질 묶음 `workspace` 는 찾기 도구(넣고 찾기, 없는 파일 찾기)와 "내 파일로 가져오기" 를 본다.

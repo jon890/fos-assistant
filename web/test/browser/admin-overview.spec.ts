@@ -151,7 +151,7 @@ test("요약은 그룹 전체의 7일 실패를 세고 남의 실행은 열지 �
       failures.getByRole("link", {
         name: "배포 뒤 확인 기록은 품질 화면에서 봐요",
       }),
-    ).toHaveAttribute("href", "/admin/quality");
+    ).toHaveAttribute("href", "/admin/quality/deploy-checks");
 
     // 이번 달 실행 수는 두 사람의 합이다. 서버처럼 서울 달력으로 세어 지난달에 든 실행은 뺀다.
     const seoulMonth = (date: Date) =>
@@ -228,7 +228,7 @@ test("실패가 없는 그룹은 안내를 보이고 가격 없는 실행이 있
       failures.getByRole("link", {
         name: "배포 뒤 확인 기록은 품질 화면에서 봐요",
       }),
-    ).toHaveAttribute("href", "/admin/quality");
+    ).toHaveAttribute("href", "/admin/quality/deploy-checks");
     const monthly = page.getByRole("region", { name: "이번 달 사용량" });
     await expect(
       monthly.getByText(

@@ -1,11 +1,9 @@
 import { watchServerGroup } from "./server-group.ts";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
-import { rmSync } from "node:fs";
 import { cp } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { DEV_DOCS_COMMIT, writeDevDocsFixture } from "./dev-docs-fixture.ts";
 
 /**
  * 브라우저 검사가 띄우는 웹 서버다. `playwright.config.ts` 의 `webServer` 가 부른다.
@@ -14,7 +12,7 @@ import { DEV_DOCS_COMMIT, writeDevDocsFixture } from "./dev-docs-fixture.ts";
  * 화면을 고치며 같은 검사를 되풀이할 때 빌드를 기다리지 않으려는 길이다.
  *
  * <p>로컬은 소스 삭제와 브랜치 전환까지 반영하도록 매번 빌드한다. 로컬 전체 검사의 두 폭과 CI의 같은 shard에서
- * 이어지는 반복 검사는 방금 만든 standalone 결과를 쓴다. 실행 프로세스와 임시 문서는 매번 새로 만든다.
+ * 이어지는 반복 검사는 방금 만든 standalone 결과를 쓴다. 실행 프로세스는 매번 새로 만든다.
  *
  * <p>빌드에는 `Dockerfile` 과 같은 자리표시자를 주고, 검사용 값은 서버를 띄울 때만 준다. 운영 이미지도
  * 자리표시자로 빌드하고 실행할 때 값을 받으므로, 빌드 때 값을 읽어 굳히는 코드가 생기면 여기서 드러난다.
@@ -43,23 +41,12 @@ if (port === "--build-only") {
 }
 if (!port) throw new Error("포트를 첫째 인자로 주어야 한다.");
 
-// 「개발 문서」 화면이 읽을 가짜 문서 트리와 커밋이다. 두 모드 모두 같은 값을 받는다.
-const DEV_DOCS_ROOT = await writeDevDocsFixture();
-// 서버가 끝나면 임시 문서 트리를 지운다.
-function removeDocs() {
-  rmSync(DEV_DOCS_ROOT, { recursive: true, force: true });
-}
-process.on("exit", removeDocs);
-
 // Playwright가 강제로 끝내도 자손까지 함께 끝나도록 같은 그룹에 둔다.
 // 직접 실행할 때만 자식이 새 그룹을 만든다.
 function watchChild(pid: number | undefined) {
   if (!pid) throw new Error("브라우저 검사 프로세스를 시작하지 못했다.");
-  return groupLeader
-    ? watchServerGroup(process.pid, removeDocs)
-    : watchServerGroup(pid);
+  return groupLeader ? watchServerGroup(process.pid) : watchServerGroup(pid);
 }
-const DEV_DOCS_ENV = { DEV_DOCS_ROOT, SOURCE_COMMIT: DEV_DOCS_COMMIT };
 
 // 웹 서버가 실제 Google 에 연결하지 않게 대역을 먼저 읽힌다. 까닭은 google-discovery.ts 에 있다.
 const googleDiscovery = pathToFileURL(
@@ -75,7 +62,6 @@ console.error(
 );
 if (mode === "dev") {
   run("pnpm", ["dev", "--hostname", "127.0.0.1", "--port", port], {
-    ...DEV_DOCS_ENV,
     ...GOOGLE_ENV,
   });
 } else if (mode === "build") {
@@ -92,7 +78,6 @@ if (mode === "dev") {
     // macOS 셸은 HOSTNAME 에 기계 이름을 넣어 둔다. 여기서 정하지 않으면 standalone 서버가 그 이름의 주소로 듣는다.
     HOSTNAME: "127.0.0.1",
     PORT: port,
-    ...DEV_DOCS_ENV,
     ...GOOGLE_ENV,
   });
 } else {

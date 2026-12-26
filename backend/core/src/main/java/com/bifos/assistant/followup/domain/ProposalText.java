@@ -26,7 +26,7 @@ public record ProposalText(String reason, String source, String offer, String st
     /** 무엇을 제안할지 모델이 따르는 원칙이다. 제안 도구와 살펴보기의 지시가 같은 글을 쓴다. */
     public static final String PRINCIPLE = "비서가 지금 할 수 있는 일만 제안한다. 사람이 직접 해야 하는 일은 소식이나 답에 적고, "
         + "도움이 되면 다시 알려 주기처럼 비서가 할 일로 바꿔 제안한다.";
-    public static final String TITLE_GUIDE = "할지 묻는 한 줄(예: 목요일 저녁에 책 반납을 다시 알려 드릴까요?)";
+    public static final String TITLE_GUIDE = "묻지 않고 「~하기」 로 적는 할 일 한 줄(예: 목요일 저녁에 책 반납 다시 알리기)";
     public static final String REASON_GUIDE = "왜 지금 제안하는지 한두 문장. " + REASON_MAX + "자까지";
     public static final String SOURCE_GUIDE = "어디서 봤는지 짧은 이름. 「에서 봤어요」 앞에 붙는다(예: 메일, 캘린더). " + SOURCE_MAX + "자까지";
     public static final String OFFER_GUIDE = "누르면 비서가 할 일 한 문장(예: 목요일 저녁 7시에 알림을 보내 드려요). " + OFFER_MAX + "자까지";

@@ -168,8 +168,6 @@ class WakeWriteBoundaryContractTest {
         jdbc.update("DELETE FROM conversation WHERE user_id = ?", owner.id());
         jdbc.update("DELETE FROM agent_token WHERE profile_name = ?", PROFILE);
         if (primary != null) {
-            jdbc.update("DELETE FROM agent_memory_collection WHERE agent_id = ?", primary.id());
-            jdbc.update("DELETE FROM agent_memory_collection_change WHERE agent_id = ?", primary.id());
             agents.deleteById(primary.id());
         }
         users.deleteById(owner.id());

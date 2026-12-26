@@ -40,7 +40,7 @@ import org.springframework.web.client.HttpClientErrorException;
 
 /**
  * 기동할 때 실행 공간 도구가 켜진 에이전트를 다시 저장하고, 정책 밖이라고 답한 profile 만 그 도구를 끄는지 본다
- * (ADR-20261120 / no-local-shell, 스펙 agent-tools REQ1).
+ * (스펙 agent-tools REQ1).
  */
 @BackendIntegrationTest
 class AgentSandboxSweepTest {

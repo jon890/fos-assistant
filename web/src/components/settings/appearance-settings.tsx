@@ -4,6 +4,9 @@ import { useEffect, useId, useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import { Check } from "lucide-react";
 import { cn } from "cn";
+import { AVATAR_FIGURES } from "@/avatars/generated/avatar-figures";
+import { AVATAR_PACKS } from "@/avatars/generated/avatar-packs";
+import { AvatarPicker } from "@/components/settings/avatar-picker";
 import { useAppearance } from "@/components/shell/appearance";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -31,7 +34,8 @@ function subscribeNothing(): () => void {
  * 설정의 "화면 모양" 이다(docs/features/platform/ui-redesign/spec.md 의 REQ3, REQ4). 누르면 저장 단추 없이 바로 바뀐다.
  */
 export function AppearanceSettings() {
-  const { pack, choosePack, dismissFailures } = useAppearance();
+  const { pack, choosePack, avatar, chooseAvatar, dismissFailures } =
+    useAppearance();
   const { previous } = pack;
   // 본 알림은 떠날 때 지운다. 떠난 뒤에 실패한 것은 다음에 이 화면을 열 때 한 번 보인다.
   useEffect(() => dismissFailures, [dismissFailures]);
@@ -53,6 +57,13 @@ export function AppearanceSettings() {
           )}
         </div>
         <div className="space-y-6">
+          <AvatarPicker
+            packs={AVATAR_PACKS}
+            figures={AVATAR_FIGURES}
+            selected={avatar.shown}
+            failed={avatar.failed}
+            onChoose={chooseAvatar}
+          />
           <BrightnessPicker />
           <TransparencySwitch />
         </div>

@@ -1,7 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
@@ -32,8 +32,8 @@ public class LoginEntrance {
     /** 한 번에 누르는 상한이다. 안내 창 닫기, 메뉴 열기, 로그인 누르기에 한 번의 여유를 둔다. */
     static final int MAX_PRESSES = 4;
 
-    private final BrowserLoginDriver driver;
     private final BrowserOwnership owners;
+    private final BrowserLoginDriver driver;
     private final BrowserLogins logins;
     private final LoginJudging judging;
     private final SavedLoginFill fill;
@@ -43,24 +43,23 @@ public class LoginEntrance {
     /**
      * 그 탭의 화면을 로그인 탭으로 열어 로그인 화면까지 들어간다.
      *
-     * @param before 저장한 로그인을 해 본 결과. 사이트와, 이 화면에서 받은 저장 답을 이어받는다
      * @return 로그인 화면이 나왔거나 판단을 받지 못했으면 카드가 이어받을 로그인 탭이 있는 결과다. 새로 연 화면이 이미 로그인돼 있으면
      * {@link ReloginOutcome#NO_LOGIN_SCREEN}, 들어가지 못했으면 {@link ReloginOutcome#NOT_OPENED} 이고 로그인 탭은 닫았다
      * @throws com.bifos.assistant.shared.error.ApiException 로그인 탭을 열 때 사람이 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
-    public Relogin enter(BrowserKey browserKey, String tab, String site, Long originExecutionId, Relogin before) {
+    public Relogin enter(BrowserKey browserKey, String tab, String site, Long originExecutionId) {
+        long opens = owners.screenOpens(browserKey.userId());
         Optional<LoginTab> opened = driver.open(browserKey, tab);
         if (opened.isEmpty()) {
             return notOpened(site, "tab");
         }
         LoginEntry entry = new LoginEntry(browserKey, clock.instant());
+        entry.taken = () -> owners.screenOpens(browserKey.userId()) != opens;
         entry.site = site;
         entry.judgeOrigin = originExecutionId;
         entry.originExecutionId = originExecutionId;
         entry.child = true;
         entry.loginRequested = true;
-        entry.saving = before.saving();
-        entry.taken = () -> owners.taken(browserKey.userId());
         entry.tab = opened.get();
         entry.progress = driver.progress(browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
         try {
@@ -132,7 +131,7 @@ public class LoginEntrance {
         entry.step = SavedLoginFill.stepOf(entry, shown, false);
         logins.park(entry);
         log.info("login entrance entered site={} step={} presses={}", site, entry.step, entry.presses);
-        Relogin result = new Relogin(ReloginOutcome.FAILED, null, false, site, entry.step, entry.progress, entry.tab).withSaving(entry.saving);
+        Relogin result = new Relogin(ReloginOutcome.FAILED, null, false, site, entry.step, entry.progress, entry.tab);
         return entry.siteBlocked.get() ? result.withSiteBlocked() : result;
     }
 

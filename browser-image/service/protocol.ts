@@ -46,8 +46,12 @@ export const OPERATIONS = {
   "login.resume": "POST",
   "login.clear": "POST",
   "login.close": "POST",
+  "login.release": "POST",
   "login.marked": "POST",
   "cookies.clear": "POST",
+  "file.latest": "POST",
+  "file.read": "POST",
+  "file.remove": "POST",
 } as const;
 
 export type Operation = keyof typeof OPERATIONS;
@@ -93,8 +97,14 @@ export const RETRYABLE: Record<Operation, boolean> = {
   "login.resume": false,
   "login.clear": false,
   "login.close": false,
+  // 이미 일반 탭으로 바꾼 뒤 다시 받으면 전용 창이 아니라고 거절한다
+  "login.release": false,
   "login.marked": true,
   "cookies.clear": false,
+  // 받은 파일은 지우기 전까지 그대로라 같은 조각을 다시 읽어도 된다. 지우기도 여러 번 받아도 같다
+  "file.latest": true,
+  "file.read": true,
+  "file.remove": true,
 };
 
 /** 실패 응답의 원인 code 와 HTTP 상태 코드다. */

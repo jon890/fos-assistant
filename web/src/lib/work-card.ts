@@ -61,7 +61,7 @@ export type SubtaskLine = {
   offerIds: string[];
   /** 이 줄의 맡은 에이전트와 그 아래 맡긴 실행이 올린 질문 카드다(delegated-ask design 「카드 응답」) */
   asks: DelegatedAsk[];
-  /** 맡은 에이전트가 남긴 마지막 보고다. 없으면 null 이고 지금처럼 상태 문구와 결과 글만 보인다(spec DECISION45) */
+  /** 맡은 에이전트가 남긴 마지막 보고다. 없거나 이어서 도는 줄에 새 보고가 아직 없으면 null 이고 지금처럼 상태 문구와 결과 글만 보인다(spec DECISION45) */
   report: WorkReport | null;
   /** 이 하위 작업의 모든 실행이 마친 도구 호출 수다. 「작업 과정 보기(조작 N번)」 의 N 이다(spec DECISION58) */
   stepCount: number;
@@ -119,7 +119,7 @@ export function workStateText(card: Pick<TaskCard, "state" | "partial">) {
 
 /**
  * 줄에 보일 상태 문구다(spec 「하위 작업 줄의 상태」 표). 진행 중은 마지막 안내나 도구 문구이고, 둘 다 없으면 「진행 중이에요」 다. 브라우저
- * 대기는 서버가 준 글(`다른 작업이 브라우저를 쓰는 중이에요 · 앞에 N건` 이나 `브라우저를 돌려주시면 이어 할게요`)이고, 없으면 앞에 선 수 없이 보인다.
+ * 대기는 서버가 준 글(`다른 작업이 브라우저를 쓰는 중이에요 · 앞에 N건`)이고, 없으면 앞에 선 수 없이 보인다.
  */
 export function subtaskStateText(
   line: Pick<
@@ -155,19 +155,9 @@ export function subtaskStateText(
   }
 }
 
-/** 사람이 브라우저를 쥐어 기다리는 줄인가. 줄에 「돌려주기」 를 붙인다(browser-lock 스펙 REQ8). */
-export function waitsForGiveBack(
-  line: Pick<SubtaskLine, "state" | "progress">,
-): boolean {
-  return (
-    line.state === "BROWSER_WAIT" &&
-    line.progress?.browserWait?.reason === "HUMAN"
-  );
-}
-
 /**
  * 다른 작업이 확인을 기다리며 브라우저를 붙잡아 기다리는 줄이면 그 작업의 대화를 돌려준다. 그 줄이 아니면 `undefined`, 열 수 없는
- * 대화면 `null` 이다. 줄에 「돌려주기」 대신 그 대화로 가는 링크를 붙인다(browser-single-screen 스펙 REQ6).
+ * 대화면 `null` 이다. 줄에 그 대화로 가는 링크를 붙인다(browser-single-screen 스펙 REQ6).
  */
 export function heldWait(
   line: Pick<SubtaskLine, "state" | "progress">,

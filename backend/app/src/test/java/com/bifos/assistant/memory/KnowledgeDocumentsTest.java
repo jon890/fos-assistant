@@ -7,7 +7,6 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
-import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
@@ -81,9 +80,6 @@ class KnowledgeDocumentsTest {
     AgentRepository agents;
 
     @Autowired
-    AgentMemoryCollectionRepository grants;
-
-    @Autowired
     JdbcTemplate jdbc;
 
     private Long agentId;
@@ -96,7 +92,6 @@ class KnowledgeDocumentsTest {
         agentId = agents.findByCode(AGENT_CODE).orElseGet(() -> agents.save(Agent.of(
             AGENT_CODE, "지식 쓰기 검사", AGENT_CODE, "http://runtime.test/p/" + AGENT_CODE,
             CostMode.API, CredentialScope.DEDICATED, AgentVisibility.GROUP, null))).id();
-        grants.deleteAll(grants.findByIdAgentId(agentId));
     }
 
 
@@ -248,7 +243,7 @@ class KnowledgeDocumentsTest {
         assertThat(archive(id).outcome()).isEqualTo(Outcome.ARCHIVED);
         assertThat(memory(id).retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
         assertThat(context()).doesNotContain("이사 준비");
-        assertCode(() -> memories.bodyFor(DAD, memories.accessOf(agentId), id), ErrorCode.MEMORY_NOT_FOUND);
+        assertCode(() -> memories.bodyFor(DAD, memories.accessOf(DAD, agentId), id), ErrorCode.MEMORY_NOT_FOUND);
         assertThat(archive(id).outcome()).isEqualTo(Outcome.ALREADY_ARCHIVED);
 
         captureService.undo(DAD, captureOf(id, MemoryCaptureKind.ARCHIVED));
@@ -303,9 +298,9 @@ class KnowledgeDocumentsTest {
 
 
     @Test
-    @DisplayName("받지 않는 영역과 작업 지식 영역에는 새 문서를 만들지 않고 영역을 다시 고르라고 답한다")
+    @DisplayName("그룹에 없는 영역과 작업 지식 영역에는 새 문서를 만들지 않고 영역을 다시 고르라고 답한다")
     void refusesAreasNotReceived() {
-        assertThat(writeIn("finance", "budget", "예산", "이번 달 예산", null, null).outcome()).isEqualTo(Outcome.COLLECTION_NOT_ALLOWED);
+        assertThat(writeIn("no-such-area", "budget", "예산", "이번 달 예산", null, null).outcome()).isEqualTo(Outcome.COLLECTION_NOT_ALLOWED);
         assertThat(writeIn("task-knowledge", "site-tip", "요령", "본문", null, null).outcome()).isEqualTo(Outcome.COLLECTION_NOT_ALLOWED);
         assertThat(repository.findAll()).isEmpty();
     }

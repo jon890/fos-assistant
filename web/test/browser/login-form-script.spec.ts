@@ -298,6 +298,7 @@ for (const source of loginFormSources) {
           password: "fos-test-secret-1",
           // 이름, id, 이름표가 없는 칸이라 견줄 정보가 없다
           field: "",
+          screen: "",
         },
         {
           url: "https://login.example.test/again",
@@ -305,6 +306,7 @@ for (const source of loginFormSources) {
           password: "fos-test-secret-2",
           // 이름, id, 이름표가 없는 칸이라 견줄 정보가 없다
           field: "",
+          screen: "",
         },
       ]);
   });

@@ -202,6 +202,7 @@ for (const source of loginFormSources) {
       username: "fos-test-user",
       password: "fos-test-secret-K1",
       field: "",
+      screen: "",
     });
   });
 }

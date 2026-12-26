@@ -246,6 +246,26 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: PUT /api/v1/briefing
+  /api/v1/briefing/runs:
+    post:
+      tags:
+      - proactive
+      operationId: runBriefingNow
+      description: 요청자의 아침 브리핑을 정해진 시각과 같은 시작 코드와 권한으로 지금 한 번 돌린다. 다음 예정 시각은 바뀌지 않는다. 본문은 받지 않는다
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunNowResult'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/briefing/runs
   /api/v1/briefing/resume:
     post:
       tags:
@@ -552,6 +572,39 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/follow-ups/{id}/accept
+  /api/v1/follow-ups/{id}/chat-starts/{answerExecutionId}/undo:
+    post:
+      tags:
+      - proactive
+      operationId: undoFollowUpChatStart
+      description: 답이 대화에서 시작한 것으로 잘못 내린 제안을 다시 띄운다. 할 일은 PROPOSED 로 돌아가고 거절로 적지 않는다. 이미 시작한 일은 멈추지 않는다. 요청자의 할 일이나 그 답의 줄이 없으면 404(FOLLOW_UP_NOT_FOUND), 챙기거나 끝낸 할 일이 아니거나 이미 되돌렸거나 같은 제목의 다른 할 일이 열려 있으면 409(FOLLOW_UP_STATE_CONFLICT)다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: answerExecutionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/FollowUpView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/follow-ups/{id}/chat-starts/{answerExecutionId}/undo
   /api/v1/follow-ups/{id}/confirms/{answerExecutionId}/keep:
     post:
       tags:
@@ -960,6 +1013,32 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/tasks/{taskId}/runs
+    post:
+      tags:
+      - proactive
+      operationId: runTaskNow
+      description: 요청자의 작업을 정해진 시각과 같은 시작 코드와 권한으로 지금 한 번 돌린다. 다음 예정 시각은 바뀌지 않는다. 본문은 받지 않는다
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunNowResult'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/tasks/{taskId}/runs
 components:
   schemas:
     ResumeRequest:
@@ -1126,6 +1205,10 @@ components:
           type: string
           minLength: 1
           description: 고치기 전에 읽은 작업의 contentHash 다. 그사이 작업의 내용이 바뀌었으면 저장하지 않고 TASK_STALE 로 답한다
+        confirmInstruction:
+          type: boolean
+          nullable: true
+          description: 비서가 적은 지시(TaskView 의 instructionUnconfirmed)를 사용자가 보고 맞다고 확인했으면 참으로 보낸다. 비우면 확인하지 않은 것이다
       required:
       - baseHash
       - instruction
@@ -1214,6 +1297,7 @@ components:
       - modelTier
       - createdAt
       - contentHash
+      - instructionUnconfirmed
       properties:
         id:
           type: string
@@ -1283,6 +1367,9 @@ components:
         contentHash:
           type: string
           description: 고칠 수 있는 내용(이름, 지시, 시각, 대화 방식, 놓친 실행, 알림, 모델 단계, 지켜보기에 저장한 부탁 메시지 번호)의 지문이다. 고칠 때 baseHash 로 돌려보낸다. 실행하거나 멈춰도 바뀌지 않는다
+        instructionUnconfirmed:
+          type: boolean
+          description: 비서가 적은 지시를 사용자가 아직 확인하지 않았고, 확인하면 바깥 서비스에 쓸 수 있는 작업이다. 참이면 이 작업은 바깥 서비스를 읽기만 하고, 사용자가 지시를 고치거나 confirmInstruction 으로 확인해야 열린다
     BriefingRequest:
       type: object
       properties:
@@ -1591,6 +1678,26 @@ components:
         started:
           type: boolean
           description: 항상 참이고 결과는 살펴보기를 마친 뒤 기본 대화에 남는다
+    RunNowResult:
+      type: object
+      required:
+      - outcome
+      - reason
+      properties:
+        outcome:
+          $ref: '#/components/schemas/RunNowOutcome'
+        reason:
+          type: string
+          nullable: true
+          description: 돌리지 않은 까닭이다. 값은 TaskRunView 의 reason 과 같다. outcome 이 SKIPPED 가 아니면 null 이다
+    RunNowOutcome:
+      type: string
+      description: STARTED 는 시작했다, WAITING 은 다른 대화가 끝나면 시작한다, ALREADY_RUNNING 은 이미 기다리거나 도는 실행이 있어 새로 만들지 않았다, SKIPPED 는 돌리지 않았다
+      enum:
+      - STARTED
+      - WAITING
+      - ALREADY_RUNNING
+      - SKIPPED
     TaskRunView:
       type: object
       required:

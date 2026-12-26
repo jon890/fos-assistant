@@ -1,0 +1,15 @@
+{
+  "items": {
+    "items": {
+      "maxLength": 400,
+      "minLength": 1,
+      "type": "string"
+    },
+    "maxItems": 6,
+    "minItems": 1,
+    "type": "array"
+  },
+  "maxItems": 4,
+  "minItems": 1,
+  "type": "array"
+}

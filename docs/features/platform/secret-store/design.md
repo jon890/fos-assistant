@@ -6,7 +6,7 @@
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | `admin.secret.presentation` 의 관리자 API 와 `web/src/app/admin/secrets/` 화면. 권한은 기존 관리자 영역의 `requireAdmin` 을 쓴다(ADR-063) |
+| REQ1 | `admin.secret.presentation` 의 관리자 API 와 `web/src/app/admin/secrets/` 화면. 권한은 기존 관리자 영역의 `requireAdmin` 을 쓴다([관리자 영역의 정한 규칙](../users/README.md#정한-규칙)) |
 | REQ2 | 저장할 수 있는지(KEK 유무)는 `crypto.application.ServerSecretService` 가, 값마다의 상태(입력됨 여부, 앞부분, 마지막으로 바꾼 사용자 번호, 시각, 공개 값)는 그 값의 주인 기능의 application(VAPID 는 `VapidKeyService.status()`)이 원문 없는 dto 로 낸다. 앞부분 기준(16자 이상일 때 앞 4자)은 `ConnectorValues` 의 상수를 `crypto.domain` 으로 옮겨 두 곳이 함께 쓴다 |
 | REQ3 | 원문 읽기는 `crypto.domain.ServerSecrets` 인터페이스에만 있다. `admin` 은 규칙상 기능의 `application` 과 dto 만 부를 수 있어(`ADMIN_USES_ONLY_FEATURE_APPLICATION`) 원문에 닿지 못한다 |
 | REQ4 | `crypto.infra.DatabaseServerSecrets` 가 값을 `KeyEncryptionKeys.wrap` 으로 감싸 `server_secret.sealed_value` 에 쓴다. AAD 는 `server_secret:<이름>` 이다. KEK 가 없으면 `SECRET_STORE_UNAVAILABLE`(409)로 거절하고 줄을 만들지 않는다 |
@@ -33,7 +33,7 @@
 | `agent` | provider key 줄, Hermes 로 맞춰 넣기, 상태 읽기, 옛 `.env` 줄 지우기(PR3). `credential_scope` 를 가진 모듈이다 |
 | `admin.secret` | 화면 API 와 값마다 바꾸기 흐름 조율. 기능의 `application` 메서드만 부르고 dto 만 받는다. 기동 작업은 갖지 않는다 |
 | `hermes/plugins/dashboard-profile-api` | Hermes 루트 credential 목록과 방식 설정, profile `.env` 의 provider key 지우기(PR3). Hermes core 는 고치지 않고 Hermes 함수만 부른다 |
-| `web` | `/admin/secrets` 화면과 관리자 메뉴 한 줄 |
+| `web` | `/admin/secrets` 화면과 관리자 메뉴 「사용자와 자원」 의 탭 하나 |
 
 층 순서는 `crypto < hermes < browser < notification < agent < connector < admin` 이라 새 의존은 모두 아래를 향한다(`TopLevelPackageOrder`).
 `infra` 인 `VapidKeys` 와 `HermesProfileKeyStore` 는 `crypto.domain` 의 인터페이스를 부르므로 층 방향(`LAYER_DIRECTION`)을 지킨다.

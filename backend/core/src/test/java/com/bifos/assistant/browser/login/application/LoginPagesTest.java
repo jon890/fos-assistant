@@ -53,7 +53,7 @@ class LoginPagesTest {
     private final LoginScreens elements = mock(LoginScreens.class);
     private final TestClock clock = new TestClock();
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
-    private final LoginPages pages = new LoginPages(driver, elements, JudgeDoubles.judge(judge.port), clock);
+    private final LoginPages pages = new LoginPages(driver, elements, new LoginJudge(judge.port), clock);
 
 
     @Test
@@ -157,7 +157,7 @@ class LoginPagesTest {
         var fields = JsonMapper.builder().build().readTree("""
             [{"ref":"e1","label":"소개"},{"ref":"e2","label":"전화번호"}]
             """);
-        String input = JudgeDoubles.judge(judge.port).fieldInput(digest, fields).orElseThrow();
+        String input = new LoginJudge(judge.port).fieldInput(digest, fields).orElseThrow();
 
         assertThat(input.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(LoginJudge.MAX_INPUT);
         assertThat(input).contains("\"ref\":\"e1\"", "\"ref\":\"e2\"", "전화번호", "\"tag\":\"input\"");
@@ -178,7 +178,7 @@ class LoginPagesTest {
         texts.add(new LoginScreenDigest.Text(111, "주민등록번호", -1));
         var digest = new LoginScreenDigest("https://example.com/", "편집", 100.5, texts, elements, List.of());
         var fields = JsonMapper.builder().build().readTree("[{\"ref\":\"e1\",\"label\":\"뒤 7자리\"}]");
-        String input = JudgeDoubles.judge(judge.port).fieldInput(digest, fields).orElseThrow();
+        String input = new LoginJudge(judge.port).fieldInput(digest, fields).orElseThrow();
 
         assertThat(input.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(LoginJudge.MAX_INPUT);
         assertThat(input).contains("이력서 편집", "주민등록번호", "\"tag\":\"input\"").doesNotContain("긴 이름");
@@ -192,7 +192,7 @@ class LoginPagesTest {
             new LoginScreenDigest.Text(0, "37/500자"), new LoginScreenDigest.Text(1, "현재 41자입니다"), new LoginScreenDigest.Text(2, "1,234 / 2,000"),
             new LoginScreenDigest.Text(3, "2자녀 이상")), List.of(new LoginScreenDigest.Element(0, "input", "text", "", "뒤 7자리")), List.of());
         var fields = JsonMapper.builder().build().readTree("[{\"ref\":\"e1\",\"label\":\"앞 6 자리\"}]");
-        String input = JudgeDoubles.judge(judge.port).fieldInput(digest, fields).orElseThrow();
+        String input = new LoginJudge(judge.port).fieldInput(digest, fields).orElseThrow();
 
         assertThat(input).contains("뒤 7자리", "앞 6 자리", "2자녀 이상", "현재 [글자 수]입니다").doesNotContain("37", "41", "1,234");
     }
@@ -281,6 +281,39 @@ class LoginPagesTest {
 
         assertThat(judge.runs).hasSize(2);
         assertThat(judge.runs.getLast().input()).contains("\"loginRequested\":true");
+    }
+
+
+    @ParameterizedTest(name = "{0} 이면 {1}")
+    @CsvSource(delimiter = '|', value = {"{\"login\": false, \"done\": false} | NOT_LOGIN", "{\"login\": false, \"moving\": true} | LOGIN",
+        "{\"login\": true, \"stage\": \"credentials\"} | LOGIN"})
+    @DisplayName("로그인 화면으로 잘못 보아 조작을 막은 화면도 비서의 로그인 요청에서 아니라고 판단하면 다시 막지 않고, 넘어가는 중이거나 로그인 화면이면 계속 막는다")
+    void requestedJudgmentReplacesRememberedLogin(String requested, ScreenVerdict expected) {
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/apply", "강좌 신청서")));
+        judge.answer.set("{\"login\": true, \"stage\": \"human\"}");
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.LOGIN);
+
+        judge.answer.set(requested);
+        pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", false);
+
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(expected);
+        assertThat(judge.runs).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("비서가 로그인을 먼저 요청해 아니라고 기억한 화면을 그 뒤 로그인 화면으로 잘못 보아도, 로그인을 다시 요청하면 모델을 더 부르지 않고 풀린다")
+    void rememberedRequestAlsoReplacesLaterLogin() {
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/apply", "강좌 신청서")));
+        judge.answer.set("{\"login\": false, \"done\": false}");
+        pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", false);
+        judge.answer.set("{\"login\": true, \"stage\": \"human\"}");
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.LOGIN);
+
+        pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", false);
+
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
+        assertThat(judge.runs).hasSize(2);
     }
 
 
@@ -425,7 +458,7 @@ class LoginPagesTest {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger calls = new AtomicInteger();
-        LoginPages slow = new LoginPages(mock(BrowserLoginDriver.class), elements, JudgeDoubles.judge(run -> {
+        LoginPages slow = new LoginPages(mock(BrowserLoginDriver.class), elements, new LoginJudge(run -> {
             calls.incrementAndGet();
             entered.countDown();
             try {
@@ -497,7 +530,7 @@ class LoginPagesTest {
     @DisplayName("방금 카드 로그인의 끝을 본 화면은 탭을 새로 열어도 다시 판단하지 않고, 글이 바뀌었거나 다른 사이트거나 2분이 지나면 판단한다")
     void justEndedScreenIsNotJudgedAgain() {
         LoginScreens real = spy(new LoginScreens(mock(BrowserLoginDriver.class), mock(LoginReads.class), mock(BrowserLoginLink.class), mock(BrowserLoginHold.class)));
-        LoginPages after = new LoginPages(mock(BrowserLoginDriver.class), real, JudgeDoubles.judge(judge.port), clock);
+        LoginPages after = new LoginPages(mock(BrowserLoginDriver.class), real, new LoginJudge(judge.port), clock);
         LoginScreenDigest ended = screen("https://www.example.com/", "내 정보");
         LoginScreenDigest reopened = new LoginScreenDigest(ended.url(), ended.title(), ended.timeOrigin() + 5000, ended.texts(), ended.elements(), ended.frames(),
             ended.inner());
@@ -527,7 +560,7 @@ class LoginPagesTest {
     @DisplayName("방금 끝을 봤다고 한 화면이라도 비서가 로그인이 필요하다고 직접 알리면 끝 판단이 틀렸을 수 있어 다시 판단한다")
     void requestedLoginIsJudgedEvenRightAfterTheEnd() {
         LoginScreens real = spy(new LoginScreens(mock(BrowserLoginDriver.class), mock(LoginReads.class), mock(BrowserLoginLink.class), mock(BrowserLoginHold.class)));
-        LoginPages after = new LoginPages(mock(BrowserLoginDriver.class), real, JudgeDoubles.judge(judge.port), clock);
+        LoginPages after = new LoginPages(mock(BrowserLoginDriver.class), real, new LoginJudge(judge.port), clock);
         LoginScreenDigest ended = screen("https://www.example.com/", "로그인");
         judge.answer.set("{\"login\": true, \"stage\": \"human\"}");
         real.ended(USER, ended, clock.instant());

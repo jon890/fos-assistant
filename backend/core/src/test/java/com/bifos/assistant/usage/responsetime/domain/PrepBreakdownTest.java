@@ -3,10 +3,12 @@ package com.bifos.assistant.usage.responsetime.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 준비 시간 칸을 모두 더하면 질문을 보낸 때부터 제출까지와 같고, 겹친 구간을 두 번 세지 않는 것을 고정한다(응답 시간 추이 스펙 REQ8). */
 class PrepBreakdownTest {
@@ -43,7 +45,7 @@ class PrepBreakdownTest {
     void jsonListsPartsInOrder() {
         PrepBreakdown breakdown = PrepBreakdown.of(Map.of(PrepPart.WAIT, 5L, PrepPart.MEMORY, 7L), 20);
 
-        assertThat(breakdown.json())
+        assertThat(JsonMapper.shared().writeValueAsString(breakdown))
             .isEqualTo("{\"wait\":5,\"summary\":0,\"save\":0,\"context\":0,\"memory\":7,\"tier\":0,\"other\":8,\"total\":20}");
     }
 
@@ -91,6 +93,6 @@ class PrepBreakdownTest {
 
 
     private static long sum(PrepBreakdown breakdown) {
-        return breakdown.parts().values().stream().mapToLong(Long::longValue).sum() + breakdown.other();
+        return Arrays.stream(PrepPart.values()).mapToLong(breakdown::part).sum() + breakdown.other();
     }
 }

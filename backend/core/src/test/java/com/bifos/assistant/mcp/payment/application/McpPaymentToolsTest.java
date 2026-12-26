@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.payment.application;
 
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -15,15 +16,20 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.PaymentTabResult;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.HandoffShownCodes;
+import com.bifos.assistant.mcp.browser.application.dto.ShownCode;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -46,7 +52,10 @@ class McpPaymentToolsTest {
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final McpBrowserTabTools browser = mock(McpBrowserTabTools.class);
     private final BrowserTabRequests requests = mock(BrowserTabRequests.class);
-    private final McpPaymentTools tools = new McpPaymentTools(browser, handoffs, requests, executions);
+    private final SimpleAuthRequests simpleAuths = mock(SimpleAuthRequests.class);
+    private final HandoffShownCodes shownCodes = mock(HandoffShownCodes.class);
+    private final McpPaymentTools tools = new McpPaymentTools(browser, handoffs, requests, executions, simpleAuths, new ServiceTimeProperties("Asia/Seoul"),
+        shownCodes);
 
 
     @Test
@@ -125,6 +134,81 @@ class McpPaymentToolsTest {
     }
 
 
+    /** 앞서 보낸 인증 요청이 갔는지 모르는 사이트의 화면이다. */
+    private void unconfirmedOnTab(McpCaller caller) {
+        when(browser.handoffSite(caller, "TAB1")).thenReturn(Optional.of("example.com"));
+        when(simpleAuths.unconfirmedAt(OWNER, "example.com")).thenReturn(Optional.of(Instant.parse("2026-12-25T01:02:03.456Z")));
+    }
+
+
+    @Test
+    @DisplayName("앞서 보낸 인증 요청이 갔는지 모르는 사이트의 화면은 막지 않고 넘기되, 보낸 때와 휴대폰을 먼저 확인하라는 말을 결과 글에 함께 준다")
+    void screenHandoffTellsUnconfirmedAuth() {
+        McpCaller caller = caller(false, null);
+        unconfirmedOnTab(caller);
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
+        when(requests.handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean())).thenReturn(BrowserTabRequests.ScreenHandoff.OPENED);
+
+        assertThat(tools.screen(caller, "user_asked", "current", "인증 요청을 눌러 주세요", null).toString())
+            .contains("handed_off", "2026-12-25T10:02:03+09:00", "휴대폰에 인증 요청이 왔는지 먼저 확인");
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트의 화면이거나 앞 인증 요청이 정리된 사이트면 결과 글에 휴대폰 확인을 붙이지 않는다")
+    void screenHandoffStaysQuietForOthers() {
+        McpCaller caller = caller(false, null);
+        unconfirmedOnTab(caller);
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
+        when(requests.handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean())).thenReturn(BrowserTabRequests.ScreenHandoff.OPENED);
+
+        when(browser.handoffSite(caller, "TAB1")).thenReturn(Optional.of("other.com"));
+        assertThat(tools.screen(caller, "identity", "current", null, null).toString()).as("다른 사이트").contains("handed_off").doesNotContain("간편인증 요청");
+        when(browser.handoffSite(caller, "TAB1")).thenReturn(Optional.of("example.com"));
+        when(simpleAuths.unconfirmedAt(OWNER, "example.com")).thenReturn(Optional.empty());
+        assertThat(tools.screen(caller, "identity", "current", null, null).toString()).as("정리된 요청").contains("handed_off").doesNotContain("간편인증 요청");
+    }
+
+
+    @Test
+    @DisplayName("앱에 넣을 코드가 뜬 화면을 넘기려 하면 화면을 넘기지 않고 로그인 카드와 코드를 준 결과를 그대로 돌려준다")
+    void shownCodeBecomesLoginCard() {
+        McpCaller caller = caller(false, null);
+        Map<String, Object> login = Map.of("isError", false, "content", List.of(Map.of("type", "text", "text", "{\"status\":\"login_required\",\"code\":\"1234567\"}")));
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
+        when(shownCodes.before(caller, "TAB1", null, false)).thenReturn(new ShownCode(Optional.of("1234567"), Optional.of(login)));
+
+        assertThat(tools.screen(caller, "identity", "current", null, null)).isSameAs(login);
+        assertThat(tools.screen(caller, "unknown_screen", "current", null, null)).as("막힌 까닭을 적지 않아도 코드를 먼저 준다").isSameAs(login);
+        verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("사용자가 화면을 넘겨 달라고 했거나 로그인 화면이 아니면 화면을 넘기면서 코드도 함께 준다")
+    void handoffTellsShownCode() {
+        McpCaller caller = caller(false, null);
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
+        when(shownCodes.before(caller, "TAB1", null, true)).thenReturn(new ShownCode(Optional.of("1234567"), Optional.empty()));
+        when(requests.handOffScreen(OWNER, 5L, "TAB1", "unexpected_page", null, null, true)).thenReturn(BrowserTabRequests.ScreenHandoff.OPENED);
+
+        assertThat(tools.screen(caller, "user_asked", "current", null, null).toString()).contains("handed_off", "1234567", "답의 첫 줄에 code");
+    }
+
+
+    @Test
+    @DisplayName("이미 사람에게 넘긴 탭은 코드를 다시 읽지 않고 열려 있는 카드를 가리킨다")
+    void handedOffTabIsNotReadAgain() {
+        McpCaller caller = caller(false, null);
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
+        when(requests.handedOff(OWNER, "TAB1")).thenReturn(true);
+        when(requests.handOffScreen(OWNER, 5L, "TAB1", "device_check", null, null, false)).thenReturn(BrowserTabRequests.ScreenHandoff.ALREADY_OPEN);
+
+        assertThat(tools.screen(caller, "identity", "current", null, null).toString()).contains("handed_off").doesNotContain("\"code\"");
+        verify(shownCodes, never()).before(any(), any(), any(), anyBoolean());
+    }
+
+
     @Test
     @DisplayName("예상 밖 화면을 넘길 때 막힌 까닭과 사람의 다음 행동이 없으면 넘기지 않는다")
     void unexpectedScreenNeedsGuide() {
@@ -158,7 +242,6 @@ class McpPaymentToolsTest {
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
         when(requests.handOffScreen(OWNER, 5L, "TAB1", "captcha", null, null, false)).thenReturn(BrowserTabRequests.ScreenHandoff.LIMIT);
         assertThat(tools.screen(caller, "captcha", "current", null, null).toString()).contains("두 번", "멈췄다");
-        assertThat(tools.screen(caller, "captcha", "current", null, null).toString()).as("확인 창에 답할 곳을 알린다").contains("내 브라우저", "직접 할게요");
     }
 
 
@@ -169,14 +252,14 @@ class McpPaymentToolsTest {
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_SCREEN));
         when(browser.paymentNext(caller)).thenReturn("되는 넘기기 방법.");
         assertThat(tools.screen(caller, "human_check", "current", null, null).toString()).contains("결제 화면", "되는 넘기기 방법").doesNotContain("ORDER_SHEET")
-            .as("비밀번호 화면이 결제 화면으로 읽혀 넘길 길이 없을 때").contains("비밀번호 확인", "내 브라우저", "직접 할게요");
+            .as("비밀번호만 다시 묻는 화면이 결제 화면으로 읽혔을 때")
+            .contains("비밀번호만 다시 묻는다면", "맡은 일의 종류와 상관없이", "handoff_required 를 true", "상품과 금액은 비운다", "이 넘기기도 거절됐을 때만")
+            .doesNotContain("직접 할게요", "unknown_screen");
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_AUTH));
         assertThat(tools.screen(caller, "identity", "current", null, null).toString()).contains("type 을 payment", "VERIFY");
 
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_HELD));
         assertThat(tools.screen(caller, "identity", "current", null, null).toString()).contains("결제 화면을 이미 사람에게 넘겼다");
-        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_DIALOG));
-        assertThat(tools.screen(caller, "unknown_screen", "current", null, null).toString()).contains("확인 창", "내 브라우저");
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.OTHER_TURN));
         assertThat(tools.screen(caller, "unknown_screen", "current", null, null).toString()).contains("browser_turn_wait");
         verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean());
@@ -184,11 +267,15 @@ class McpPaymentToolsTest {
 
 
     @Test
-    @DisplayName("마지막 선택으로 맡긴 구매에서 type payment VERIFY 는 주문서 넘기기 대신 보낸 결제 뒤 인증 넘기기로 받고, 아니면 까닭을 돌려준다")
+    @DisplayName("마지막 선택으로 맡긴 구매에서 type payment VERIFY 는 주문서 넘기기 대신 보낸 결제 뒤 인증 넘기기로 받고, 앞 인증 요청이 갔는지 모르면 휴대폰 확인도 알리며, 아니면 까닭을 돌려준다")
     void choiceVerificationHandoff() {
         McpCaller caller = caller(false, null);
         when(browser.choiceVerification(caller, "current")).thenReturn(new PaymentTabResult("TAB1", null));
-        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY).toString()).contains("결제 인증 화면을 사람에게 넘겼다");
+        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY).toString()).contains("결제 인증 화면을 사람에게 넘겼다")
+            .doesNotContain("간편인증 요청");
+        unconfirmedOnTab(caller);
+        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY).toString()).as("앞 인증 요청이 갔는지 모르는 사이트")
+            .contains("결제 인증 화면을 사람에게 넘겼다", "휴대폰에 인증 요청이 왔는지 먼저 확인");
         when(browser.choiceVerification(caller, "current")).thenReturn(new PaymentTabResult(null, "보낸 결제 뒤의 결제 인증 화면이 아니라 넘기지 않았다."));
         assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY).toString()).contains("refused", "넘기지 않았다");
         verify(browser, never()).paymentTab(any());
@@ -197,7 +284,7 @@ class McpPaymentToolsTest {
 
 
     @Test
-    @DisplayName("넘기기 전에 사람이 가져가 멈춘 답을 받으면 다시 부르라고 하지 않고 그 답을 그대로 돌려주며 카드를 열지 않는다")
+    @DisplayName("넘기기 전에 사람이 카드로 화면을 써 멈춘 답을 받으면 다시 부르라고 하지 않고 그 답을 그대로 돌려주며 카드를 열지 않는다")
     void returnsStoppedAnswerAsIs() {
         McpCaller caller = caller(false, null);
         Map<String, Object> stopped = Map.of("isError", true);
@@ -249,6 +336,13 @@ class McpPaymentToolsTest {
         assertThat(schema.get("required")).isEqualTo(List.of("type", "tab"));
         assertThat(definition.get("description").toString()).contains("human_check", "user_asked", "browser_login_needed").doesNotContain("ORDER_SHEET");
         assertThat(schema.get("properties").toString()).as("받지 않는 주문서 넘기기의 칸은 알리지 않는다").contains("VERIFY").doesNotContain("ORDER_SHEET", "amountKrw");
+    }
+
+
+    /** 화면에 앱에 넣을 코드가 없는 보통 화면이다. */
+    @BeforeEach
+    void noCodeOnScreen() {
+        when(shownCodes.before(any(), any(), any(), anyBoolean())).thenReturn(new ShownCode(Optional.empty(), Optional.empty()));
     }
 
 

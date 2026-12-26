@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 /**
@@ -253,6 +254,24 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
     }
 
 
+    /**
+     * 이 화면 주소와 그 비밀번호 칸의 해시다. 브라우저 서비스의 제출 감지({@code login-form.ts} 의 {@code screenOf})가 같은 글로 만든 해시와 비교한다. 제출 감지는
+     * 최상위 문서만 보므로 끼워진 화면의 칸이면 빈 값이다. 이름표와 속성이 모두 빈 칸은 다른 화면의 칸과 구분할 수 없어 빈 값이다.
+     */
+    public Optional<String> passwordScreen(Integer n) {
+        return element(n).filter(element -> element.frame() == 0)
+            .map(element -> String.join("\n", element.label(), element.name(), element.id(), element.autocomplete())).filter(field -> !field.isBlank())
+            .map(field -> Sha256.hex(url + "\n" + field));
+    }
+
+
+    /** 최상위 문서에 있는 모든 비밀번호 칸의 {@link #passwordScreen} 이다. */
+    public Set<String> passwordScreens() {
+        return elements.stream().filter(element -> "password".equals(element.type())).map(element -> passwordScreen(element.n()))
+            .flatMap(Optional::stream).collect(Collectors.toSet());
+    }
+
+
     /** 보이는 비밀번호 칸 수다. */
     public long passwords() {
         return elements.stream().filter(Element::password).count();
@@ -405,15 +424,18 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         // 한 값이 다른 값의 앞부분이면 짧은 값을 먼저 바꿔 긴 값의 나머지가 드러나지 않게 긴 값부터 바꾼다.
         List<String> held = values.stream().filter(value -> value != null && !value.isEmpty())
             .sorted(Comparator.comparingInt(String::length).reversed()).toList();
-        if (held.isEmpty()) {
-            return this;
-        }
-        List<Text> maskedTexts = texts.stream().map(text -> new Text(text.n(), mask(text.text(), held), text.within(), text.frame(), text.dialog())).toList();
+        return held.isEmpty() ? this : masked(text -> mask(text, held));
+    }
+
+
+    /** @param hide 화면 글 하나에서 값을 가리는 것 */
+    public LoginScreenDigest masked(UnaryOperator<String> hide) {
+        List<Text> maskedTexts = texts.stream().map(text -> new Text(text.n(), hide.apply(text.text()), text.within(), text.frame(), text.dialog())).toList();
         List<Element> maskedElements = elements.stream()
-            .map(element -> new Element(element.n(), element.tag(), element.type(), element.role(), mask(element.label(), held), element.autocomplete(),
-                element.name(), element.id(), element.form(), mask(element.href(), held), element.disabled(), element.frame(), element.pressable()))
+            .map(element -> new Element(element.n(), element.tag(), element.type(), element.role(), hide.apply(element.label()), element.autocomplete(),
+                element.name(), element.id(), element.form(), hide.apply(element.href()), element.disabled(), element.frame(), element.pressable()))
             .toList();
-        return new LoginScreenDigest(mask(url, held), mask(title, held), timeOrigin, maskedTexts, maskedElements, frames, inner);
+        return new LoginScreenDigest(hide.apply(url), hide.apply(title), timeOrigin, maskedTexts, maskedElements, frames, inner);
     }
 
 

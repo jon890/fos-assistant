@@ -188,7 +188,7 @@ class WorkLoopLoggedInTest {
 
 
     @ParameterizedTest
-    @CsvSource({"relogged, true, 이미 로그인된 것으로", "relogged, false, ", "not_login_page, true, then=true", "not_login_page, false, then=false", "login_requested, true, "})
+    @CsvSource({"relogged, true, 이미 로그인된 것으로", "relogged, false, ", "not_login_page, true, 맡은 일을 이어 간다", "not_login_page, false, then=false", "login_requested, true, "})
     @DisplayName("서비스를 연결하려고 사이트를 바꾼 뒤 카드 없이 끝나면 비서가 이어 간다. 연결만 부탁했고 이미 연결됐으면 깨우지 않는다")
     void resumeContinuesConnectWithoutCard(String status, boolean then, String expected) {
         AgentExecution origin = mock(AgentExecution.class);

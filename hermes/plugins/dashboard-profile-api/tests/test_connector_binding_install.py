@@ -451,7 +451,7 @@ BROWSER_ADDRESS = "http://cp.example.test/internal/browser-gateway/b1." + "a" * 
 
 
 class ProfileApiConnectorBindingBrowserTest(support.ProfileApiRouteTest):
-    """`owner_browser_env` 를 선언한 플러그인의 바인딩 설치를 검사한다(ADR-20261008 browser-gateway-token)."""
+    """`owner_browser_env` 를 선언한 플러그인의 바인딩 설치를 검사한다."""
 
     def test_binding_ignores_legacy_relay_address(self):
         """앞 서버가 보낸 중계 주소를 서버 정의와 파일에 쓰지 않는다. 다시 설치해도 재시작이 필요 없다."""
@@ -604,6 +604,18 @@ class ProfileApiConnectorBindingBrowserTest(support.ProfileApiRouteTest):
         self.assertNotIn("remote", self.alice_config()["mcp_servers"])
         self.assertNotIn(REMOTE, json.loads((self.root / "alice/.fos-connectors.json").read_text(encoding="utf-8")))
 
+    def test_reattaching_a_remote_plugin_without_relay_still_cycles(self):
+        """중계하지 않는 원격 플러그인은 끊었다 다시 연결하면 그 서버만 껐다 켜야 한다고 답한다."""
+        self.remote_fixture()
+        self.assertEqual(self.bind(REMOTE, "c3").status_code, 200)
+        self.assertEqual(self.bind(REMOTE, enabled=False).status_code, 200)
+
+        reattached = self.bind(REMOTE, "c3")
+
+        self.assertEqual(reattached.status_code, 200, reattached.body)
+        self.assertEqual({key: reattached.body[key] for key in ("restart_required", "cycle_available", "reload_pending")},
+                         {"restart_required": True, "cycle_available": True, "reload_pending": False})
+
     def test_remote_values_with_a_field_no_longer_declared_still_bind(self):
         """원격 바인딩의 값에 지금 manifest 에 없는 칸이 남아 있어도 설치되고 `.env` 에는 지금 칸만 쓴다."""
         self.remote_fixture()
@@ -653,7 +665,7 @@ class ProfileApiConnectorBindingBrowserTest(support.ProfileApiRouteTest):
 
 
 class AgentSkillBindingTest(support.ProfileApiRouteTest):
-    """플러그인의 에이전트용 스킬을 셸 조건과 이름 겹침에 따라 설치하고 맞춘다(ADR-20261120 plugin-agent-skills)."""
+    """플러그인의 에이전트용 스킬을 셸 조건과 이름 겹침에 따라 설치하고 맞춘다."""
 
     def setUp(self):
         super().setUp()

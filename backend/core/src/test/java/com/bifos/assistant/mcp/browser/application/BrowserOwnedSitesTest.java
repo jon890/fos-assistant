@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
@@ -61,6 +62,21 @@ class BrowserOwnedSitesTest {
 
 
     @Test
+    @DisplayName("이 서비스의 화면이면 카드 없이 거절하고, 서비스가 지금 화면을 거절했을 때도 같다")
+    void ownServiceRefusesWithoutCard() {
+        when(owners.owner(OWNER, "https://assistant.example/tasks/1")).thenReturn(Optional.of(SiteOwner.ownService()));
+        when(owners.byId(OWNER, SiteOwner.OWN_SERVICE)).thenReturn(Optional.of(SiteOwner.ownService()));
+
+        for (Map<String, Object> result : List.of(sites.refusal(caller, "https://assistant.example/tasks/1").orElseThrow(),
+            sites.refusalFor(caller, SiteOwner.OWN_SERVICE))) {
+            assertThat(result.toString()).contains("own_service", "이 서비스의 화면").doesNotContain("연결");
+            assertThat(result.get("isError")).isEqualTo(true);
+        }
+        verifyNoInteractions(requests);
+    }
+
+
+    @Test
     @DisplayName("연결된 플러그인이 맡으면 열지 않고 그 플러그인 도구로 하라고 알리며 카드는 띄우지 않는다")
     void connectedOwnerRefuses() {
         when(owners.owner(OWNER, GMAIL)).thenReturn(Optional.of(new SiteOwner("gmail", "Gmail", true, "/connections/gmail")));
@@ -92,7 +108,7 @@ class BrowserOwnedSitesTest {
         when(owners.owner(OWNER, GMAIL)).thenThrow(new IllegalStateException("catalog"));
 
         assertThat(sites.refusal(caller, GMAIL).orElseThrow().toString()).contains("unavailable");
-        verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean());
+        verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean(), any());
     }
 
 

@@ -56,7 +56,7 @@ export function AdminAgentControl() {
   return (
     <section
       aria-label="에이전트의 브라우저 조작"
-      className="mb-4 space-y-1 rounded-md border border-border p-3"
+      className="mb-4 space-y-1 rounded-md border border-border bg-card p-3"
     >
       <div className="flex items-center justify-between gap-4">
         <Label htmlFor="admin-browser-agent-control">

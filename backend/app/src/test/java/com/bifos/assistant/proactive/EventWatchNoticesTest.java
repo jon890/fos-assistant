@@ -19,7 +19,7 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.task.application.EventWatchService;
 import com.bifos.assistant.notification.application.QuietHoursService;
 import com.bifos.assistant.notification.domain.Notification;
-import com.bifos.assistant.notification.infra.NotificationRepository;
+import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import java.time.Duration;

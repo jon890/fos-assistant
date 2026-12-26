@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.responsetime.domain;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -21,6 +22,7 @@ import java.util.List;
  * @param toolTimeUnknownCalls 걸린 시간을 몰라 합에서 뺀 도구 호출 수
  * @param describeRoundTrips 도구 설명 읽기를 부른 왕복 수. 그 수를 알린 왕복이 하나도 없으면 null 이다
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record RoundTripSummary(
     Long perRunMedian, Long durationMedianMs, long cacheReadTokens, long cacheInputTokens, int missingRuns, int cacheUnknownCalls,
     Long toolTimeMedianMs, Integer toolTimeUnknownCalls, Integer describeRoundTrips) {
@@ -73,14 +75,5 @@ public record RoundTripSummary(
     /** 캐시 읽기 비율이다. 캐시 값이 온 왕복의 입력 합이 0 이면 비율을 낼 수 없어 null 이다. */
     public Double cacheReadRatio() {
         return cacheInputTokens == 0 ? null : (double)cacheReadTokens / cacheInputTokens;
-    }
-
-
-    /** 20번째 실행에 적는 글이다. 칸 순서는 바뀌지 않는다. */
-    public String json() {
-        return "{\"perRunMedian\":" + perRunMedian + ",\"durationMedianMs\":" + durationMedianMs + ",\"cacheReadTokens\":" + cacheReadTokens
-            + ",\"cacheInputTokens\":" + cacheInputTokens + ",\"missingRuns\":" + missingRuns + ",\"cacheUnknownCalls\":" + cacheUnknownCalls
-            + ",\"toolTimeMedianMs\":" + toolTimeMedianMs + ",\"toolTimeUnknownCalls\":" + toolTimeUnknownCalls
-            + ",\"describeRoundTrips\":" + describeRoundTrips + "}";
     }
 }

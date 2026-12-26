@@ -150,6 +150,7 @@ public class LoginApprovals {
         String message = entry.message;
         logins.pressing(entry);
         entry.forgetApproval();
+        entry.forgetSecondPassword();
         LoginForm.Progress fresh = driver.progress(entry.browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
         TabReopen reopened = driver.reopen(entry.browserKey, entry.tab);
         if (reopened == TabReopen.NO_RESPONSE) {
@@ -212,6 +213,7 @@ public class LoginApprovals {
         entry.startedOver();
         entry.progress = fresh;
         entry.forgetApproval();
+        entry.forgetSecondPassword();
         LoginEntrance.reenter(entry, judging, driver);
         Optional<LoginCardState> refilled = cards.refillRejected(logins, judging, entry);
         if (refilled.isPresent()) {
@@ -241,6 +243,7 @@ public class LoginApprovals {
         // 다시 연 화면에 단추가 없어 누르지 않고 끝나도 앞 요청의 응답 없음 안내가 남지 않게 한다
         entry.unanswered = false;
         entry.forgetApproval();
+        entry.forgetSecondPassword();
         entry.forgetValues();
         Optional<Judged> again = steps.again(entry);
         log.info("card provider login restarted site={} pressed={}", entry.site, again.isPresent());

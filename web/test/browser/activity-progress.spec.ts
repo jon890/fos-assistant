@@ -1,5 +1,5 @@
 import { expect, hermesBaseUrl, test } from "./fixtures.ts";
-import { waitForStartComposer } from "./helpers.ts";
+import { openStart, waitForStartComposer } from "./helpers.ts";
 import { startNextCondition } from "./next-condition.ts";
 import { SCRIPT_PAUSE_EVENT } from "../../../test/e2e/fake-hermes.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
@@ -26,7 +26,7 @@ async function send(page: Page, text: string) {
   // 휴대폰 폭은 스펙이 정한 360px 로 본다.
   if (test.info().project.name === "mobile")
     await page.setViewportSize({ width: 360, height: 780 });
-  await page.goto("/");
+  await openStart(page);
   await waitForStartComposer(page);
   await page.getByRole("textbox", { name: "메시지" }).fill(text);
   await page.getByRole("button", { name: "보내기", exact: true }).click();

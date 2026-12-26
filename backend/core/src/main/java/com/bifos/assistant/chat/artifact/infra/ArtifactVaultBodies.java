@@ -1,6 +1,6 @@
 package com.bifos.assistant.chat.artifact.infra;
 
-import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
+import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
 import com.bifos.assistant.shared.error.ApiException;

@@ -19,7 +19,15 @@ export const pageList = ({
 }) => {
   const { dom, visible } = parts;
   const { MAX_LABEL, cut, clip } = text;
-  const { kindOf, labelOf, reasonOf, roleOf, toggleOf, checkedOf } = traits;
+  const {
+    kindOf,
+    labelOf,
+    reasonOf,
+    lockReasonOf,
+    roleOf,
+    toggleOf,
+    checkedOf,
+  } = traits;
   const { floating } = cover;
   const { keypad } = keys;
   const { protectedTarget } = secret;
@@ -165,7 +173,7 @@ export const pageList = ({
     // 결제 화면의 확정 단추와 보호하는 메뉴에 까닭 payment 를 붙인다. 값 이름은 앞 버전의 Control Plane 과 맞춘다
     const reason = keypad.has(el)
       ? "secret"
-      : reasonOf(el, kind, label) || (confirms(el) ? "payment" : null);
+      : lockReasonOf(el, kind, label) || (confirms(el) ? "payment" : null);
     const candidate = kind === "button" && remembered.has(label);
     const match = past ? matchOf(label) : -1;
     const sought = match >= 0 && foundRows[match].length < MAX_FOUND;

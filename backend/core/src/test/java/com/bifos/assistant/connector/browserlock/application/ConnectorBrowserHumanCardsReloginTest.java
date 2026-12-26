@@ -64,13 +64,13 @@ class ConnectorBrowserHumanCardsReloginTest {
             mock(ObjectProvider.class), mock(ObjectProvider.class), reloginProvider, queueProvider, mock(ApplicationEventPublisher.class),
             Clock.fixed(NOW, ZoneOffset.UTC), cardKeys(), tasks, mock(ObjectProvider.class));
 
-        assertThat(cards.holding(OWNER, STARTED, null)).isTrue();
+        assertThat(cards.holding(OWNER, STARTED, null)).isNotEmpty();
 
         when(relogins.running(id)).thenReturn(true);
-        assertThat(cards.holding(OWNER, STARTED, null)).as("fos-ctx 알림 길처럼 차례 없이 도는 다시 로그인").isTrue();
+        assertThat(cards.holding(OWNER, STARTED, null)).as("fos-ctx 알림 길처럼 차례 없이 도는 다시 로그인").isNotEmpty();
 
         when(queue.active(OWNER, BrowserTurnKeys.action(id))).thenReturn(true);
-        assertThat(cards.holding(OWNER, STARTED, null)).isFalse();
+        assertThat(cards.holding(OWNER, STARTED, null)).isEmpty();
     }
 
 
@@ -95,10 +95,10 @@ class ConnectorBrowserHumanCardsReloginTest {
             mock(ObjectProvider.class), authProvider, mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ApplicationEventPublisher.class),
             Clock.fixed(NOW, ZoneOffset.UTC), cardKeys(), tasks, mock(ObjectProvider.class));
 
-        assertThat(cards.holding(OWNER, STARTED, null)).as("띄운 지 11분이고 요청이 없는 카드").isFalse();
+        assertThat(cards.holding(OWNER, STARTED, null)).as("띄운 지 11분이고 요청이 없는 카드").isEmpty();
 
         when(auths.humanActivityAt(browser(OWNER), id)).thenReturn(Optional.of(NOW.minus(Duration.ofMinutes(2))));
-        assertThat(cards.holding(OWNER, STARTED, null)).as("2분 전에 카드에서 요청을 보냄").isTrue();
+        assertThat(cards.holding(OWNER, STARTED, null)).as("2분 전에 카드에서 요청을 보냄").isNotEmpty();
     }
 
 
@@ -123,12 +123,12 @@ class ConnectorBrowserHumanCardsReloginTest {
             mock(ObjectProvider.class), authProvider, mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ApplicationEventPublisher.class),
             Clock.fixed(NOW, ZoneOffset.UTC), cardKeys(), tasks, mock(ObjectProvider.class));
 
-        assertThat(cards.holding(OWNER, STARTED, null)).as("아직 승인을 기다리는 카드").isTrue();
+        assertThat(cards.holding(OWNER, STARTED, null)).as("아직 승인을 기다리는 카드").isNotEmpty();
 
         when(auths.endedUnconfirmed(OWNER, id)).thenReturn(true);
-        assertThat(cards.holding(OWNER, STARTED, null)).as("모른 채 끝난 카드").isFalse();
+        assertThat(cards.holding(OWNER, STARTED, null)).as("모른 채 끝난 카드").isEmpty();
         assertThat(cards.charges(card, STARTED, null)).isFalse();
-        assertThat(cards.holding(OWNER, STARTED, NOW.minusSeconds(30))).as("사람이 원격 화면을 쓰는 중").isTrue();
+        assertThat(cards.holding(OWNER, STARTED, NOW.minusSeconds(30))).as("사람이 원격 화면을 쓰는 중").isNotEmpty();
         assertThat(card.handoff().closedAt()).as("카드는 열린 채 안내를 보인다").isNull();
     }
 

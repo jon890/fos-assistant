@@ -7,11 +7,10 @@ import { cn } from "cn";
 import { ReplyPreview } from "./reply-box";
 import { SkillCommandMenu } from "./skill-command-menu";
 import { skillOptionId } from "./skill-command";
-import { ModelTierPicker } from "./model-picker";
 import { SharedQuotaNotice } from "./shared-quota-notice";
 import { useModelTiers } from "./use-model-tiers";
 import { Props } from "./composer-types";
-import { AttachMenu } from "./attach-menu";
+import { AddMenu } from "./add-menu";
 import { AttachmentPreviews } from "./attachment-previews";
 import { useAgentReadsDocuments } from "./use-agent-reads-documents";
 import { useComposerState } from "./use-composer-state";
@@ -127,60 +126,15 @@ export function Composer(props: Props) {
         event.preventDefault();
         void trySend();
       }}
-      className="mx-auto w-full max-w-3xl pt-3"
+      className="mx-auto w-full max-w-3xl"
     >
-      <AttachmentPreviews
-        items={items}
-        removeDisabled={disabled || running}
-        onRemove={removeItem}
-      />
-
-      {reply ? (
-        <div className="mb-2">
-          <ReplyPreview
-            reply={reply.target}
-            conversationId={props.conversationId}
-            onClear={reply.onClear}
-          />
-          {running && reply.target.planEdit === undefined ? (
-            // 대기 줄은 글만 받아 집은 것을 붙일 수 없다(스펙 chat-reference DECISION18). 계획 카드의 「고칠게요」 답장은 대기 줄로 간다
-            <p
-              data-testid="reply-wait"
-              className="mt-1 text-xs text-muted-foreground"
-            >
-              답이 끝나면 보낼 수 있어요
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-
-      {pickNotice ? (
-        <p
-          data-testid="attachment-notice"
-          className="mb-2 text-xs text-muted-foreground"
-        >
-          {pickNotice}
-        </p>
-      ) : null}
-
-      {photosNotice ? (
-        <p
-          data-testid="many-photos-notice"
-          className="mb-2 text-xs text-muted-foreground"
-        >
-          {photosNotice}
-        </p>
-      ) : null}
-
-      <SharedQuotaNotice data={modelTiers.data} />
-
-      {/* 입력창은 두 줄이다. 위 줄은 글 칸, 아래 줄은 왼쪽에 「＋」 와 모델 단계, 오른쪽에 중지와 보내기다
-          (docs/features/chat/app-shell/spec.md 의 REQ8). 입력창 밖에 따로 떠 있는 줄을 두지 않는다. */}
+      {/* 입력창은 두 줄이다. 위 줄은 글 칸, 아래 줄은 왼쪽에 더하기, 오른쪽에 중지와 보내기다(ui-redesign 스펙 REQ12).
+          대화 위에 떠 있어, 붙인 사진과 답장, 안내도 이 면 안에 두어 지나가는 글과 겹쳐 보이지 않게 한다. */}
       <div
         data-testid="composer-shell"
         className={cn(
           "relative flex flex-col gap-1 px-2 pt-1.5 pb-2",
-          "rounded-2xl border border-input bg-card shadow-float has-[textarea:focus-visible]:control-focus focus-within:border-ring",
+          "glass rounded-2xl border border-input focus-within:border-ring has-[textarea:focus-visible]:control-focus",
         )}
       >
         {skillNames && skillMenuOpen && skillQuery !== null ? (
@@ -193,6 +147,52 @@ export function Composer(props: Props) {
             onPick={pickSkill}
           />
         ) : null}
+        <div className="px-2 empty:hidden">
+          <AttachmentPreviews
+            items={items}
+            removeDisabled={disabled || running}
+            onRemove={removeItem}
+          />
+
+          {reply ? (
+            <div className="mb-2">
+              <ReplyPreview
+                reply={reply.target}
+                conversationId={props.conversationId}
+                onClear={reply.onClear}
+              />
+              {running && reply.target.planEdit === undefined ? (
+                // 대기 줄은 글만 받아 집은 것을 붙일 수 없다(스펙 chat-reference DECISION18). 계획 카드의 「고칠게요」 답장은 대기 줄로 간다
+                <p
+                  data-testid="reply-wait"
+                  className="mt-1 text-xs text-muted-foreground"
+                >
+                  답이 끝나면 보낼 수 있어요
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {pickNotice ? (
+            <p
+              data-testid="attachment-notice"
+              className="mb-2 text-xs text-muted-foreground"
+            >
+              {pickNotice}
+            </p>
+          ) : null}
+
+          {photosNotice ? (
+            <p
+              data-testid="many-photos-notice"
+              className="mb-2 text-xs text-muted-foreground"
+            >
+              {photosNotice}
+            </p>
+          ) : null}
+
+          <SharedQuotaNotice data={modelTiers.data} />
+        </div>
         <textarea
           ref={textareaRef}
           rows={1}
@@ -265,29 +265,25 @@ export function Composer(props: Props) {
           data-testid="composer-actions"
           className="flex min-w-0 flex-wrap items-center gap-2"
         >
-          {acceptsAttachments ? (
-            <AttachMenu
-              fileInputRef={fileInputRef}
-              disabled={disabled || running || outgoing !== null}
-              onFiles={(event) => void handleFiles(event)}
-              documentsBlocked={readsDocuments === false}
-            />
-          ) : null}
-          {/* 글자를 크게 하면 단계 이름이 잘리는 대신 오른쪽 단추가 다음 줄로 내려간다. */}
-          <div className="flex max-w-max min-w-0 shrink grow basis-18">
-            <ModelTierPicker
-              data={modelTiers.data}
-              onDataChange={modelTiers.setData}
-              onOpen={() => void modelTiers.refreshQuota()}
-              mode={modelSelectionMode}
-              tier={modelTier}
-              onChange={saveModelTier}
-              onFailedChange={setTierFailed}
-              disabled={
-                disabled || agentCode.length === 0 || modelChoiceUnknown
-              }
-            />
-          </div>
+          <AddMenu
+            fileInputRef={fileInputRef}
+            disabled={disabled}
+            acceptsAttachments={acceptsAttachments}
+            attachmentsBlocked={running || outgoing !== null}
+            onFiles={(event) => void handleFiles(event)}
+            documentsBlocked={readsDocuments === false}
+            model={{
+              data: modelTiers.data,
+              onDataChange: modelTiers.setData,
+              onOpen: () => void modelTiers.refreshQuota(),
+              mode: modelSelectionMode,
+              tier: modelTier,
+              onChange: saveModelTier,
+              onFailedChange: setTierFailed,
+              disabled:
+                disabled || agentCode.length === 0 || modelChoiceUnknown,
+            }}
+          />
           <div className="ml-auto flex shrink-0 items-center gap-2">
             {running ? (
               <TooltipButton
@@ -314,16 +310,16 @@ export function Composer(props: Props) {
             </TooltipButton>
           </div>
         </div>
+        {tierFailed ? (
+          <p
+            role="alert"
+            data-testid="model-picker-error"
+            className="px-2 text-xs text-destructive"
+          >
+            모델 단계를 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.
+          </p>
+        ) : null}
       </div>
-      {tierFailed ? (
-        <p
-          role="alert"
-          data-testid="model-picker-error"
-          className="mt-1 px-2 text-xs text-destructive"
-        >
-          모델 단계를 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.
-        </p>
-      ) : null}
     </form>
   );
 }

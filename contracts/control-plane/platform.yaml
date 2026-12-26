@@ -18,6 +18,96 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/me
+  /api/v1/me/identity:
+    get:
+      tags:
+      - platform
+      operationId: readMyIdentity
+      description: 본인 정보의 보이는 칸과 저장된 종류다. 생년월일, 성별 숫자, 통신사의 값은 주지 않는다
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyIdentityView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/me/identity
+    patch:
+      tags:
+      - platform
+      operationId: changeMyIdentity
+      description: 본문에 있는 칸만 바꾼다. 스위치가 꺼져 있어도 저장한다. 값이 어긋나면 아무 칸도 바꾸지 않고 VALIDATION_FAILED 다. 암호화를 쓸 수 없으면 MEMORY_ENCRYPTION_UNAVAILABLE 이다
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MyIdentityPatch'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyIdentityView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PATCH /api/v1/me/identity
+    delete:
+      tags:
+      - platform
+      operationId: deleteMyIdentity
+      description: 저장한 값을 모두 지운다. 스위치는 남고 사이트의 로그인 상태는 바뀌지 않는다. 저장한 것이 없어도 200 이다
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyIdentityView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: DELETE /api/v1/me/identity
+  /api/v1/me/identity/enabled:
+    put:
+      tags:
+      - platform
+      operationId: switchMyIdentity
+      description: 저장한 본인 정보를 쓸지 정한다. 끄면 값은 남지만 넣지 않고, 카드로 받은 값도 저장하지 않는다
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MyIdentitySwitch'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyIdentityView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/me/identity/enabled
   /api/v1/me/onboarding:
     get:
       tags:
@@ -160,6 +250,32 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/me/profile/{field}/confirm
+  /api/v1/me/avatar-pack:
+    put:
+      tags:
+      - platform
+      operationId: chooseAvatarPack
+      description: 요청자가 고른 비서 아바타 팩의 이름을 저장하고 저장된 이름을 낸다. 서버는 이름의 꼴만 확인하고 목록에 있는지는 보지 않는다
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AvatarPackRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvatarPackView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PUT /api/v1/me/avatar-pack
   /api/v1/me/theme-pack:
     put:
       tags:
@@ -668,6 +784,93 @@ components:
     UserRole:
       type: string
       enum: [ADMIN, MEMBER]
+    IdentityKind:
+      type: string
+      description: 본인 정보로 저장하는 칸의 종류다. 주민등록번호 뒷자리는 저장하지 않으므로 없다
+      enum:
+      - NAME
+      - BIRTH
+      - GENDER_DIGIT
+      - PHONE
+      - CARRIER
+      - APP
+    IdentityCarrier:
+      type: string
+      description: 통신사다. MVNO 로 끝나면 그 통신사의 알뜰폰이다
+      enum:
+      - SKT
+      - KT
+      - LGU
+      - SKT_MVNO
+      - KT_MVNO
+      - LGU_MVNO
+    MyIdentityView:
+      type: object
+      description: 사람마다 한 벌인 본인 정보 가운데 보이는 칸이다. 저장하지 않았거나 풀지 못한 칸은 빈 글이다
+      required:
+      - available
+      - enabled
+      - name
+      - phoneLast4
+      - app
+      - saved
+      - savedAt
+      - lastUsedAt
+      properties:
+        available:
+          type: boolean
+          description: 저장하고 꺼내 쓸 수 있는가. 거짓이어도 끄기와 지우기는 된다
+        enabled:
+          type: boolean
+        name:
+          type: string
+        phoneLast4:
+          type: string
+          description: 휴대폰 번호의 뒤 네 자리다
+        app:
+          type: string
+          description: 마지막으로 쓴 인증 앱의 화면 이름이다
+        saved:
+          type: array
+          description: 값이 저장된 칸의 종류다. 풀지 못했으면 빈 목록이다
+          items:
+            $ref: '#/components/schemas/IdentityKind'
+        savedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: 값을 마지막으로 저장한 때다. 저장한 값이 없으면 null 이고, 풀지 못한 값만 있으면 때가 온다
+        lastUsedAt:
+          type: string
+          nullable: true
+          format: date-time
+    MyIdentityPatch:
+      type: object
+      description: 바꿀 칸만 담는다. 빈 글은 받지 않는다
+      properties:
+        name:
+          type: string
+        birth:
+          type: string
+          description: 생년월일 여덟 자리(YYYYMMDD)다. 붙임표나 점이 있어도 된다
+        gender_digit:
+          type: string
+          description: 주민등록번호 뒷자리의 첫 숫자다
+        phone:
+          type: string
+          description: 휴대폰 번호다. 붙임표가 있어도 된다
+        carrier:
+          $ref: '#/components/schemas/IdentityCarrier'
+        app:
+          type: string
+          description: 인증 화면에 보이는 앱 이름이다
+    MyIdentitySwitch:
+      type: object
+      required:
+      - enabled
+      properties:
+        enabled:
+          type: boolean
     UserProfileView:
       type: object
       required: [active, name, tone, place, dates, work, limits]
@@ -868,7 +1071,7 @@ components:
           $ref: '#/components/schemas/OnboardingStepResult'
     MeView:
       type: object
-      required: [id, email, displayName, role, themePack]
+      required: [id, email, displayName, role, themePack, avatarPack]
       properties:
         id:
           type: integer
@@ -883,6 +1086,10 @@ components:
           type: string
           nullable: true
           description: 고른 테마 팩의 이름이다. 고른 적이 없으면 null 이다
+        avatarPack:
+          type: string
+          nullable: true
+          description: 고른 비서 아바타 팩의 이름이다. 고른 적이 없으면 null 이다
     ThemePackRequest:
       type: object
       required: [themePack]
@@ -898,6 +1105,19 @@ components:
       required: [themePack]
       properties:
         themePack:
+          type: string
+    AvatarPackRequest:
+      type: object
+      required: [avatarPack]
+      properties:
+        avatarPack:
+          type: string
+          pattern: '^[a-z0-9-]{1,32}$'
+    AvatarPackView:
+      type: object
+      required: [avatarPack]
+      properties:
+        avatarPack:
           type: string
     UnregisterCurrentRequest:
       type: object

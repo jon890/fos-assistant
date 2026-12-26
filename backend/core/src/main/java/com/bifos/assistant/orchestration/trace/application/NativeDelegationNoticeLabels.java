@@ -1,7 +1,7 @@
 package com.bifos.assistant.orchestration.trace.application;
 
 import com.bifos.assistant.chat.delivery.application.port.AutoTurnNoticeLabels;
-import com.bifos.assistant.orchestration.trace.domain.HermesSessionBinding;
+import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
 import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
 import java.util.Collection;
 import java.util.HashMap;

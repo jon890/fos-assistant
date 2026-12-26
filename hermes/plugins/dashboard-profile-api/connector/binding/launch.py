@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import os
 import pathlib
+import re
+import secrets
 import sys
 
 from ...connector_schema import VAULT_ID_RE
@@ -25,6 +27,10 @@ LAUNCHER_ARGS_SEPARATOR = "--"
 # 옛 보관 파일 정의의 실행기 칸(`FOS_ASSISTANT_CONNECTOR_VAULT_*`)도 이 앞머리라 펼칠 때 함께 빠진다.
 RELAY_VALUES_URL_ENV = "FOS_ASSISTANT_CONNECTOR_VALUES_URL"
 RELAY_ENV_PREFIX = "FOS_ASSISTANT_CONNECTOR_"
+# 붙일 때마다 새로 만드는 표시의 env 다. 뗀 직후 다시 붙여도 정의가 달라져 gateway 가 쉬게 둔 옛 연결을 버리고 새로 연결한다
+# (docs/features/connectors/connector/flow.md 의 「바인딩의 반영 맞추기」). 실행기는 앞머리로 이 env 도 자식 env 에서 뺀다.
+ATTACH_MARK_ENV = "FOS_ASSISTANT_CONNECTOR_ATTACH_MARK"
+ATTACH_MARK_RE = re.compile(r"[0-9a-f]{16}")
 VALUES_URL_MAX = 2048
 # 단추 연결의 토큰 통로 주소를 받을 env 를 가리키는 머리 인자다. 칸 인자(`<key>=<env>`)와 따로 읽는다
 # (docs/features/connectors/connector-oauth/design.md 의 「실행기와 직접 실행」).
@@ -44,10 +50,34 @@ def _launcher_paths() -> dict:
     return {"command": sys.executable, "script": str(LAUNCHER_SCRIPT)}
 
 
-def _relay_server(manifest: dict, server: dict, vault: str, values_url: str) -> dict:
+def _new_attach_mark() -> str:
+    """새로 붙이는 바인딩의 표시다. 뜻이 없는 무작위 값이다."""
+    return secrets.token_hex(8)
+
+
+def _attach_mark(owned: dict | None, left, plugin: str) -> str | None:
+    """이번 설치의 정의에 넣을 붙이기 표시다. 새로 붙일 때만 새 값을 만든다.
+
+    이미 붙은 바인딩은 소유 기록의 표시를 그대로 쓴다. 표시가 없던 옛 바인딩은 없는 채로 두어 다시 설치가 정의를 바꾸지 않는다.
+    소유 기록을 쓰기 전에 멈춘 붙이기면 설정에 남은 정의(`left`)의 표시를 쓴다. 새 값을 만들면 운영자가 바꾼 서버로 보여 이어 갈 수 없다.
+    """
+    if owned is not None:
+        return _recorded_attach_mark(owned["server"])
+    parts = _launcher_parts(left)
+    if parts is not None and parts["connector"] == plugin:
+        return _recorded_attach_mark(left)
+    return _new_attach_mark()
+
+
+def _recorded_attach_mark(server) -> str | None:
+    """정의에 든 붙이기 표시다. 실행기 정의가 아니거나 표시가 없으면 None 이다."""
+    return server["env"].get(ATTACH_MARK_ENV) if _is_launcher(server) else None
+
+
+def _relay_server(manifest: dict, server: dict, vault: str, values_url: str, mark: str | None = None) -> dict:
     """주인 값까지 채운 옛 모양의 정의(`server`)를 중계 정의로 바꾼다. 칸 env 와 통로 env 는 빈 값이고 값 받기 주소를 둔다.
 
-    값을 바꿔도 정의가 그대로다(설계 DECISION13).
+    값을 바꿔도 정의가 그대로다(설계 DECISION13). `mark` 는 붙이기 표시(`_attach_mark`)이고 없으면 넣지 않는다.
     """
     if not VAULT_ID_RE.match(vault) or not _values_url_ok(values_url):
         raise ValueError("중계 정의의 연결 id 나 값 받기 주소가 올바르지 않다")
@@ -59,6 +89,8 @@ def _relay_server(manifest: dict, server: dict, vault: str, values_url: str) -> 
     if manifest.get("oauth_env") is not None:
         env[manifest["oauth_env"]] = ""
     env[RELAY_VALUES_URL_ENV] = values_url
+    if mark is not None:
+        env[ATTACH_MARK_ENV] = mark
     oauth = manifest.get("oauth")
     args = [LAUNCHER_PYTHON_FLAG, paths["script"], vault, manifest["id"],
             *("%s=%s" % (field["key"], field["env"]) for field in manifest["fields"]),
@@ -142,12 +174,14 @@ def _launcher_current(manifest: dict, server: dict) -> bool:
     paths = _launcher_paths()
     env = server["env"]
     oauth = manifest.get("oauth")
-    # 중계 정의는 칸 env 와 통로 env 가 빈 값이고, 실행기 앞머리의 env 는 값 받기 주소 하나다.
+    # 중계 정의는 칸 env 와 통로 env 가 빈 값이고, 실행기 앞머리의 env 는 값 받기 주소와 붙이기 표시뿐이다. 옛 바인딩은 표시가 없다.
     blanks = [*parts["fields"].values(), *([parts["oauth_env"]] if parts["oauth_env"] else [])]
     return (server.get("command") == paths["command"] and parts["script"] == paths["script"]
             and parts["oauth_env"] == (oauth["token_env"] if oauth else None)
             and all(env.get(name) == "" for name in blanks)
-            and not any(name.startswith(RELAY_ENV_PREFIX) and name != RELAY_VALUES_URL_ENV for name in env)
+            and not any(name.startswith(RELAY_ENV_PREFIX) and name not in (RELAY_VALUES_URL_ENV, ATTACH_MARK_ENV) for name in env)
+            and (ATTACH_MARK_ENV not in env or isinstance(env[ATTACH_MARK_ENV], str)
+                 and ATTACH_MARK_RE.fullmatch(env[ATTACH_MARK_ENV]) is not None)
             and bool(VAULT_ID_RE.match(parts["vault"])) and parts["connector"] == manifest["id"]
             and list(parts["fields"].items()) == [(field["key"], field["env"]) for field in manifest["fields"]]
             and _values_url_ok(env.get(RELAY_VALUES_URL_ENV)))

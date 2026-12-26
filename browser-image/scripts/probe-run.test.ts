@@ -229,7 +229,8 @@ describe(
         ...["inside service", "inside processes", "cgroup"],
         ...["tabs list", "tabs cookies", "inside service"],
         ...["image reconnect-image.mjs", "inside heap", "service ready signed"],
-        ...["inside service", "tabs list", "tabs cookies", "running"],
+        ...["inside service", "tabs list", "tabs cookies"],
+        ...["inside downloads", "running"],
         ...["inside log", "inside stream_leak", "rm"],
         // 3. 같은 프로필로 다시
         "write key",
@@ -330,6 +331,7 @@ describe(
         "service did not come back after it was killed",
         "tabs changed after the service restarted",
         "synthetic cookie changed after the service restarted",
+        "서비스가 다시 뜬 뒤 내려받은 파일이 없어지거나 달라졌다",
         "browser container exited while the service restarted",
         "서비스 출력에 입력이나 확인 창 본문이 남았다",
         "동작 기록에 문서 내용이 남았다",

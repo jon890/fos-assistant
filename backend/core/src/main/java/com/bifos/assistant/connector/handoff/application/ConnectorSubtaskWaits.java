@@ -126,7 +126,8 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         if (!read.delivered().isEmpty()) {
             results.markDelivered(read.delivered(), clock.instant());
         }
-        return String.join("\n\n", Stream.concat(read.state().inputs().stream(), endedPayment(subtaskId, since).stream()).toList());
+        return String.join("\n\n", Stream.of(read.state().inputs().stream(), endedPayment(subtaskId, since).stream())
+            .flatMap(part -> part).toList());
     }
 
 
@@ -166,9 +167,9 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<String> confirmedPayment(Long subtaskId, Instant since) {
+    public Optional<String> paymentFacts(Long subtaskId, Instant since) {
         PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
-        return payments == null ? Optional.empty() : payments.confirmedPayment(subtaskId, since);
+        return payments == null ? Optional.empty() : payments.paymentFacts(subtaskId, since);
     }
 
 

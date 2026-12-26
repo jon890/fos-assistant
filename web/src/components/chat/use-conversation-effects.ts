@@ -6,7 +6,7 @@ import { readEventStream } from "@/lib/stream";
 import { fetchLiveImages, openConversationEvents } from "@/lib/chat-api";
 import type { ChatEvent } from "@/lib/chat-event";
 import { receiveDelegation } from "@/lib/delegation";
-import { withDelegatedTool } from "@/lib/jelly-mood";
+import { withDelegatedTool } from "@/lib/avatar-look";
 import { applySteerEvent } from "./steer";
 import { useTaskPulse } from "./use-conversation-tasks";
 import {

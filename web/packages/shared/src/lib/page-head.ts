@@ -18,7 +18,6 @@ export const PAGE_HEADS = {
     title: "파일 공간",
     description: "대화에서 에이전트가 만든 파일이 모이는 곳이에요.",
   },
-  devDocs: { title: "개발 문서" },
   tasks: {
     title: "예약 작업",
     description: "정한 시각에 에이전트가 맡아서 하는 일이에요.",

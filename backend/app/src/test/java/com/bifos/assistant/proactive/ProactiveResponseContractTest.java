@@ -14,6 +14,7 @@ import com.bifos.assistant.followup.domain.StartDetail;
 import com.bifos.assistant.chat.conversation.application.ConversationPublicIdLookup;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.turn.application.dto.PendingQueue;
+import com.bifos.assistant.followup.application.FollowUpChatStarts;
 import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.FollowUpStarts;
@@ -61,7 +62,7 @@ class ProactiveResponseContractTest {
         CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenReturn(USER);
         mvc = MockMvcBuilders.standaloneSetup(
-            new FollowUpController(followUps, mock(FollowUpConfirmCards.class), starts, currentUser),
+            new FollowUpController(followUps, mock(FollowUpConfirmCards.class), starts, mock(FollowUpChatStarts.class), currentUser),
             new ProactiveScheduleController(currentUser, schedules),
             new BriefingResumeController(currentUser, resumes, mock(ConversationPublicIdLookup.class)))
             .setControllerAdvice(new GlobalExceptionHandler())

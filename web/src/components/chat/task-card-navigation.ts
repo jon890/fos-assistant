@@ -107,10 +107,15 @@ function scrollWhenDrawn(key: string, settle = 10, limit = 30) {
       card.querySelector<HTMLElement>('[data-testid="task-card-name"]') ?? card;
     const box = head.getBoundingClientRect();
     // 대화 목록은 자기 영역 안에서 스크롤해, 창이 아니라 그 영역에 보이는지 본다.
-    const area = (
-      card.closest('[data-testid="message-scroll"]') ?? document.documentElement
-    ).getBoundingClientRect();
-    if (box.bottom <= area.top || box.top >= area.bottom) scrollToTask(key);
+    const scroll =
+      card.closest('[data-testid="message-scroll"]') ??
+      document.documentElement;
+    const area = scroll.getBoundingClientRect();
+    // 떠 있는 입력창에 가리는 만큼(아래 안쪽 여백)은 보이지 않는 자리다.
+    const covered =
+      Number.parseFloat(getComputedStyle(scroll).paddingBottom) || 0;
+    if (box.bottom <= area.top || box.top >= area.bottom - covered)
+      scrollToTask(key);
     if (settle > 0) scrollWhenDrawn(key, settle - 1, limit);
   });
 }

@@ -17,18 +17,26 @@ test("중간 커밋의 CI 가 취소됐으면 그 앞에서 통과한 커밋을 
   assert.match(greenRunsPath("o/r"), /event=push&branch=main&status=success/);
 });
 
-test("main push 의 마이그레이션 검사는 이 기준을 쓰고, unit job 은 실행 목록을 읽을 권한만 더 갖는다", () => {
+test("main push 의 마이그레이션 검사는 이 기준을 쓰고, 토큰은 실행 목록과 PR 을 읽는 두 단계에만 있다", () => {
   const ci = readFileSync(".github/workflows/ci.yml", "utf8");
-  const unit = ci.slice(
-    ci.indexOf("\n  unit:\n"),
+  const quality = ci.slice(
     ci.indexOf("\n  quality:\n"),
+    ci.indexOf("\n  required:\n"),
   );
   assert.match(
-    unit,
-    /^ {4}permissions:\n {6}contents: read\n {6}actions: read\n {4}steps:/m,
+    quality,
+    /^ {4}permissions:\n {6}contents: read\n {6}actions: read\n {4}outputs:/m,
   );
   assert.match(
-    unit,
+    quality,
     /if \[ -n "\$PUSH_BEFORE" \]; then\n +MIGRATION_BASE="\$\(node scripts\/ci\/push-base\.ts "\$PUSH_BEFORE"\)"/,
+  );
+  // 저장소의 테스트와 빌드를 돌리는 단계에는 토큰이나 비밀값을 넘기지 않는다. 뒤의 것은 현재 PR 의 라벨과 본문만 읽는다.
+  const steps = quality.split(/^ {6}- /m);
+  assert.deepEqual(
+    steps
+      .filter((step) => /github\.token|secrets\./.test(step))
+      .map((step) => /^name: (.+)/.exec(step)?.[1]),
+    ["마이그레이션 비교 기준", "실제 검증 기록 확인"],
   );
 });

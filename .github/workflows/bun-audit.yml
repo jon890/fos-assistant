@@ -2,7 +2,7 @@ name: bun audit
 
 # Dependabot 은 bun 의 보안 업데이트를 지원하지 않아, bun.lock 을 쓰는 플러그인 패키지의 취약점은 알려 주는 곳이 없다.
 # bun.lock 이 있는 패키지마다 bun audit 을 돌려 high 이상이 있으면 실패로 표시한다. bun audit 은 node_modules 없이 bun.lock 만 읽는다.
-# PR 에서 돌지 않으므로 CI 와 나눠 PR 의 검사 목록에 나오지 않게 한다. 시각은 CI 의 정기 실행과 같다.
+# PR 에서 돌지 않으므로 CI 와 나눠 PR 의 검사 목록에 나오지 않게 한다. 취약점 자료는 커밋과 상관없이 바뀌고 자주 볼 까닭이 없어 하루 네 번 돈다.
 on:
   workflow_dispatch:
   schedule:

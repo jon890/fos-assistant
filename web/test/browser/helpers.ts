@@ -72,7 +72,7 @@ export async function advanceClockUntil(
         await page.clock.fastForward(intervalMs);
         return ready();
       },
-      { message, timeout: 10_000 },
+      { message, timeout: 10_000, intervals: [100, 250] },
     )
     .toBe(true);
 }
@@ -155,6 +155,11 @@ export function progressLine(page: Page): Locator {
   return page.getByTestId("task-progress").filter({ visible: true });
 }
 
+/** 오른쪽 위에 떠 있는 이름 단추다. 설정을 연다(docs/features/platform/ui-redesign/spec.md 의 REQ8). */
+export function settingsButton(page: Page): Locator {
+  return page.getByRole("link", { name: /설정 열기$/ });
+}
+
 /**
  * 설정의 「계정」 묶음을 연다. 관리자 화면과 로그아웃이 이 묶음에 있다(docs/features/chat/single-chat-ui/spec.md 의 REQ4).
  * 휴대폰은 묶음 목록이 `/settings` 에서만 보인다.
@@ -169,7 +174,7 @@ export async function openAccountMenu(
   return group;
 }
 
-/** 설정의 "화면 모양" 을 열고 본문을 돌려준다. 테마 팩, 화면 밝기, 투명도 줄이기가 있다. */
+/** 설정의 "화면 모양" 을 열고 본문을 돌려준다. 테마 팩, 비서 모습(고를 팩이 둘 이상일 때), 화면 밝기, 투명도 줄이기가 있다. */
 export async function openAppearance(page: Page): Promise<Locator> {
   await page.goto("/settings/appearance");
   const main = page.getByRole("main");
@@ -185,6 +190,14 @@ export async function saveAccountThemePack(email: string, themePack: string) {
     themePack,
   });
   expect(response.status, "계정의 팩을 바꾸지 못했다").toBe(200);
+}
+
+/** 웹을 거치지 않고 계정의 비서 아바타 팩을 바꾼다. 웹이 모르는 이름도 저장할 수 있다. */
+export async function saveAccountAvatarPack(email: string, avatarPack: string) {
+  const response = await controlPlane(email, "PUT", "me/avatar-pack", {
+    avatarPack,
+  });
+  expect(response.status, "계정의 비서 모습을 바꾸지 못했다").toBe(200);
 }
 
 /** 모서리가 지금 팩의 그 크기인지 본다. 값은 팩마다 달라 숫자로 적지 않는다. */
@@ -208,6 +221,65 @@ export async function expectCorner(
 /** 기본 비서 목록을 읽고 새 대화에 글을 쓸 수 있을 때까지 기다린다. */
 export async function waitForStartComposer(page: Page) {
   await expect(page.getByRole("textbox", { name: "메시지" })).toBeEnabled();
+}
+
+/** 입력창의 더하기 단추다. 사진과 파일, 모델이 그 메뉴에 있다. */
+export function addButton(page: Page): Locator {
+  return page
+    .getByTestId("composer-shell")
+    .getByRole("button", { name: "더하기" });
+}
+
+/** 휴대폰에서 아래에 붙는 줄이 떠 있는 메뉴를 덮지도, 메뉴에서 멀리 떨어지지도 않는다. */
+export async function expectJustAboveMenu(
+  page: Page,
+  bar: Locator,
+): Promise<void> {
+  const menu = page.getByRole("navigation", { name: "주요 화면" });
+  await expect
+    .poll(async () => {
+      const box = (await bar.boundingBox())!;
+      const gap = (await menu.boundingBox())!.y - (box.y + box.height);
+      return gap >= 0 && gap <= 48 ? "메뉴 바로 위" : `메뉴와의 간격 ${gap}px`;
+    })
+    .toBe("메뉴 바로 위");
+}
+
+/** 더하기 메뉴를 열고 그 메뉴를 돌려준다. */
+export async function openAddMenu(page: Page): Promise<Locator> {
+  // 첫 화면 주소는 기본 대화 주소로 문서째 넘어간다. 넘어가기 전에 연 메뉴는 그때 사라진다.
+  await expect(page).toHaveURL(/\/chat\/[^/]+$/);
+  await addButton(page).click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** 더하기 메뉴의 「모델」 로 모델 목록을 열고 그 목록을 돌려준다. */
+export async function openModelList(page: Page): Promise<Locator> {
+  await openAddMenu(page);
+  const picker = page.getByTestId("model-tier-picker");
+  await expect(picker).not.toHaveAttribute("data-disabled");
+  // 목록을 열면 오늘 공용 사용량을 다시 읽는다. 다음 이동이 그 요청의 대역을 끊지 않게 끝까지 기다린다.
+  const refreshed = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/chat/model-tiers",
+  );
+  await picker.click();
+  await refreshed;
+  const list = page.getByTestId("model-tier-list");
+  await expect(list).toBeVisible();
+  return list;
+}
+
+/** 더하기 메뉴를 열어 「모델」 줄의 지금 값을 보고 닫는다. 모델 목록이 열려 있으면 먼저 닫는다. */
+export async function expectModel(page: Page, label: string): Promise<void> {
+  const list = page.getByTestId("model-tier-list");
+  if (await list.isVisible()) await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  const menu = await openAddMenu(page);
+  await expect(menu.getByTestId("model-tier-current")).toHaveText(label);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
 }
 
 /** 그 사용자의 메일로 서명한 토큰으로 Control Plane 의 `/api/v1/` 아래 경로를 부른다. */
@@ -251,6 +323,21 @@ export async function readRoom(
   if (response.status === 404) return null;
   expect(response.status, "기본 대화를 읽지 못했다").toBe(200);
   return (await response.json()) as { id: string; agentCode: string };
+}
+
+/** 그 사용자의 기본 대화를 열고 그 id 를 돌려준다. 없으면 만든다. */
+export async function openRoom(email: string): Promise<string> {
+  const response = await controlPlane(email, "POST", "chat/conversations/room");
+  expect(response.status, "기본 대화를 열지 못했다").toBe(200);
+  return ((await response.json()) as { id: string }).id;
+}
+
+/**
+ * 공용 검사 사용자의 기본 대화를 그 주소로 바로 연다. `/` 는 기본 대화를 만든 뒤 문서를 한 번 더 읽어 두 배 넘게 걸린다. 첫 주소에서 넘어가는
+ * 것을 보지 않는 검사의 준비에 쓴다. 다른 사용자로 로그인했으면 `/` 를 연다.
+ */
+export async function openStart(page: Page): Promise<void> {
+  await page.goto(`/chat/${await openRoom(TEST_EMAIL)}`);
 }
 
 /** 가짜 Hermes 가 남긴 개인 요령을 실제 기억 화면에서 읽을 수 있게 준비한다. */
@@ -421,48 +508,96 @@ export async function openAdminMenu(
   return menu;
 }
 
-/** 대화 단위 SSE 가 끝난 뒤 화면이 다시 연결하기까지의 시간이다. 화면의 `EVENTS_RECONNECT_MS` 와 같다. */
-const EVENTS_RECONNECT_MS = 5_000;
+/** 관리자 메뉴의 줄을 누르고, 탭을 주면 그 줄의 화면 위 탭까지 누른다. */
+export async function openAdminScreen(
+  page: Page,
+  testInfo: TestInfo,
+  row: string,
+  tab?: string,
+): Promise<void> {
+  const menu = await openAdminMenu(page, testInfo);
+  await menu.getByRole("link", { name: row, exact: true }).click();
+  if (tab === undefined) return;
+  await page
+    .getByRole("navigation", { name: `${row} 탭`, exact: true })
+    .getByRole("link", { name: tab, exact: true })
+    .click();
+}
+
+/** 골라진 관리자 메뉴의 줄과 탭이 각각 하나이고 그 이름인지 본다. 휴대폰에서 연 서랍은 닫아 둔다. */
+export async function expectAdminPlace(
+  page: Page,
+  testInfo: TestInfo,
+  row: string,
+  tab?: string,
+): Promise<void> {
+  const menu = await openAdminMenu(page, testInfo);
+  await expect(menu.locator('[aria-current="page"]')).toHaveText([row]);
+  if (testInfo.project.name === "mobile") {
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+  }
+  const tabs = page.getByRole("navigation", {
+    name: `${row} 탭`,
+    exact: true,
+  });
+  if (tab === undefined) await expect(tabs).toHaveCount(0);
+  else await expect(tabs.locator('[aria-current="page"]')).toHaveText([tab]);
+}
+
+/** `routeHandoffEvents` 가 화면의 `window` 에 두는 것이다. 대화마다 열어 둔 연결 하나를 갖는다. */
+type HeldEvents = {
+  heldEvents?: Map<string, ReadableStreamDefaultController<Uint8Array>>;
+};
 
 /**
- * 대화 단위 SSE 를 붙잡아 두고, `bump` 를 부르면 기다리던 연결에 승인 사건 하나를 보내 카드 목록을 다시 읽게 한다.
- * 넘기기를 적거나 닫을 때 Control Plane 이 보내는 사건과 같다. 응답이 끝나면 화면이 몇 초 뒤 다시 잇는다.
- * `clock` 을 켜면 호출한 쪽이 `page.clock.install()` 을 해 둔 것으로 보고, 다시 잇기를 기다리는 동안 가상 시계를 앞당긴다.
+ * 대화 단위 SSE 를 실제 서버처럼 끝나지 않는 연결로 열어 두고, `bump` 를 부르면 승인 사건 하나를 보내 카드 목록을 다시 읽게 한다.
+ * 넘기기를 적거나 닫을 때 Control Plane 이 보내는 사건과 같다.
+ *
+ * <p>`route.fulfill` 은 응답을 끝내 사건을 보낼 때마다 화면이 다시 이을 때까지 5초를 기다리게 한다. 그래서 화면의 `fetch` 를 감싼다.
+ * 화면을 열기 전에 부른다.
  */
-export async function routeHandoffEvents(
-  page: Page,
-  conversationId: string,
-  { clock = false }: { clock?: boolean } = {},
-) {
-  const waiting: (() => void)[] = [];
-  await page.route(
-    `**/api/chat/conversations/${conversationId}/events`,
-    async (route: Route) => {
-      await new Promise<void>((resolve) => waiting.push(resolve));
-      await route.fulfill({
-        status: 200,
-        headers: {
-          "Content-Type": "text/event-stream; charset=utf-8",
-          "Cache-Control": "no-cache",
+export async function routeHandoffEvents(page: Page, conversationId: string) {
+  await page.addInitScript((conversationId) => {
+    const original = window.fetch.bind(window);
+    const held = ((window as HeldEvents).heldEvents ??= new Map());
+    window.fetch = async (input, init) => {
+      const { pathname } = new URL(
+        input instanceof Request ? input.url : input,
+        location.href,
+      );
+      if (pathname !== `/api/chat/conversations/${conversationId}/events`)
+        return original(input, init);
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          held.set(conversationId, controller);
+          init?.signal?.addEventListener("abort", () => {
+            if (held.get(conversationId) === controller)
+              held.delete(conversationId);
+            controller.error(new DOMException("끊음", "AbortError"));
+          });
         },
-        body: `data: ${JSON.stringify({ type: "approval", conversationId, detail: "handoff" })}\n\n`,
       });
-    },
-  );
+      return new Response(body, {
+        headers: { "Content-Type": "text/event-stream; charset=utf-8" },
+      });
+    };
+  }, conversationId);
   return {
     bump: async () => {
-      if (clock)
-        await advanceClockUntil(
-          page,
-          EVENTS_RECONNECT_MS,
-          () => waiting.length > 0,
-          "다시 연결한 대화 사건 스트림",
-        );
-      else
-        await expect
-          .poll(() => waiting.length, { timeout: 15_000 })
-          .toBeGreaterThan(0);
-      waiting.shift()!();
+      await page.waitForFunction(
+        (conversationId) =>
+          (window as HeldEvents).heldEvents?.has(conversationId),
+        conversationId,
+      );
+      await page.evaluate((conversationId) => {
+        const event = { type: "approval", conversationId, detail: "handoff" };
+        (window as HeldEvents)
+          .heldEvents!.get(conversationId)!
+          .enqueue(
+            new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`),
+          );
+      }, conversationId);
     },
   };
 }

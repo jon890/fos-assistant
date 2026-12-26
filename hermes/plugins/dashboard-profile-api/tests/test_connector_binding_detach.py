@@ -216,11 +216,11 @@ class ProfileApiConnectorBindingDetachTest(support.ProfileApiRouteTest):
         self.assertEqual(self.connector().status_code, 400)
         self.assertEqual(self.tree("alice"), before)
 
-        # 같은 이름을 다시 붙이면 gateway 가 옛 연결을 쥐고 있을 수 있어 재시작을 기다린다.
+        # 같은 이름을 다시 붙이면 gateway 의 다음 설정 맞추기가 반영하므로 껐다 켜지 않는다.
         rebound = self.bind(DEMO, "c1")
         self.assertEqual(rebound.status_code, 200, rebound.body)
         self.assertEqual({key: rebound.body[key] for key in ("changed", "restart_required", "reload_pending")},
-                         {"changed": True, "restart_required": True, "reload_pending": False})
+                         {"changed": True, "restart_required": False, "reload_pending": True})
         self.assertFalse(detached.exists())
         self.assertEqual(self.tool_map()["servers"]["demo"]["tools"], {"mcp__demo__list_scopes": "list_scopes"})
         self.assertIs(self.status_of()["policy_hook"], True)

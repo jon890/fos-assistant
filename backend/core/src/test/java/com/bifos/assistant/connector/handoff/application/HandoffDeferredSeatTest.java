@@ -21,6 +21,7 @@ import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
@@ -128,7 +129,7 @@ class HandoffDeferredSeatTest {
         HandoffLoginTurns loginTurns = new HandoffLoginTurns(executions, turns, mock(ConnectorHandoffRepository.class),
             mock(ApplicationEventPublisher.class), mock(ContinuedRoots.class), clock, mock(BrowserHumanCharge.class), mock(BrowserLoginHold.class),
             mock(ConnectorHandoffs.class), mock(BrowserLeftTabs.class), mock(ConnectorCatalogCache.class), cardKeys(), mock(CardLoginFinish.class));
-        return new HandoffLoginContinuation(access, agents, chatTurns, chat, mock(ConversationEventHub.class), mock(ConversationNotices.class), tasks,
+        return new HandoffLoginContinuation(access, mock(ConversationEntry.class), agents, chatTurns, chat, mock(ConversationEventHub.class), mock(ConversationNotices.class), tasks,
             intake, loginTurns);
     }
 

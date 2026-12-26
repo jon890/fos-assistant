@@ -1,5 +1,6 @@
 package com.bifos.assistant.testsupport;
 
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.browser.application.FakeBrowserScreens;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
@@ -94,6 +95,7 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
         nameProfileDefault(applicationContext);
         apply(applicationContext, overridesOf(context.getRequiredTestClass()));
         ServerSecretsTestSupport.seed(applicationContext);
+        InstructionTestSupport.restore(applicationContext);
     }
 
 
@@ -228,6 +230,7 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
         // 남은 받지 않기는 다음 검사의 요청을 모두 거절한다. 줄과 메모리 사본을 함께 비운다.
         attempt(failures, () -> DeployIntakeTestSupport.reset(context));
         attempt(failures, () -> context.getBean(FakeCdpTargets.class).reset());
+        attempt(failures, () -> context.getBean(FakeBrowserFiles.class).reset());
         attempt(failures, () -> context.getBean(FakeBrowserScreens.class).reset());
         attempt(failures, () -> context.getBean(SwitchableLoginJudgeRuns.class).reset());
         attempt(failures, () -> context.getBeanProvider(LoginPages.class).ifAvailable(LoginPages::clear));

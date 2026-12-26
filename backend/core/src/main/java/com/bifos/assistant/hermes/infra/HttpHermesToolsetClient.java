@@ -122,7 +122,7 @@ public class HttpHermesToolsetClient implements HermesToolsetClient {
         List<String> toolsets = withProductPage(requested);
         attachmentDirectory.ensure(sandboxOwner);
         // 「그림 만들기」 를 켜는 저장에만 넣는다. plugin 이 같은 쓰기에서 profile 에 이미지 서비스를 넣는다.
-        // 이 칸을 모르는 옛 plugin 은 400 으로 거절해, 서비스 없이 도구만 켜진 채 남지 않는다(ADR-20261119 / image-gen-defaults).
+        // 이 칸을 모르는 옛 plugin 은 400 으로 거절해, 서비스 없이 도구만 켜진 채 남지 않는다.
         boolean ensureImageService = toolsets.contains(IMAGE_TOOLSET);
         ProfileConfigBody body = ProfileConfigBody.toolsets(
             profileName, toolsets, sandboxOwner, requireSandbox, ensureImageService);

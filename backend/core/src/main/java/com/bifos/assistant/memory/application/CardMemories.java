@@ -53,7 +53,7 @@ public class CardMemories {
      */
     @Transactional(readOnly = true)
     public CardMemoryPlace placeOf(CurrentUser user, Long agentId, String title, String collection) {
-        MemoryAccess access = accessOf(agentId);
+        MemoryAccess access = accessOf(user, agentId);
         List<Memory> same = captures.updatableTitled(user, access, title);
         if (same.size() > 1) {
             return CardMemoryPlace.refused(Refusal.SAME_TITLES);
@@ -92,7 +92,7 @@ public class CardMemories {
     public Optional<MemoryRememberOutcome> save(CardMemory card) {
         AppUser owner = users.findByIdForUpdate(card.userId()).orElseThrow();
         CurrentUser user = new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
-        MemoryAccess access = accessOf(card.agentId());
+        MemoryAccess access = accessOf(user, card.agentId());
         if (!asShown(user, access, card)) {
             return Optional.empty();
         }
@@ -121,8 +121,8 @@ public class CardMemories {
     }
 
 
-    private MemoryAccess accessOf(Long agentId) {
-        return memories.accessOf(agentId).startedBy(true);
+    private MemoryAccess accessOf(CurrentUser user, Long agentId) {
+        return memories.accessOf(user, agentId).startedBy(true);
     }
 
 

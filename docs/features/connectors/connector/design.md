@@ -1,8 +1,8 @@
 # 연결 반영 자동화 기술 설계
 
 스펙: [`spec.md`](spec.md).
-되돌리기 어려운 결정과 근거는 [ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md) 가 갖는다.
-지금 동작은 [플러그인 연결](flow.md) 의 "설치와 실패 처리" 와 [ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md) 가 갖는다.
+되돌리기 어려운 결정과 근거는 [ADR-20261204 / connector-apply](../../../../connectors/docs/adr/ADR-20261204-connector-apply.md) 가 갖는다.
+지금 동작은 [플러그인 연결](flow.md) 의 "설치와 실패 처리" 와 [ADR-20261204 / connector-apply](../../../../connectors/docs/adr/ADR-20261204-connector-apply.md) 가 갖는다.
 
 스펙 DECISION9 대로 PR 셋으로 구현한다. 각 PR 이 그 단계의 설계 변경과 구현을 함께 담는다.
 
@@ -15,13 +15,13 @@
 ## 지금 구조
 
 - 바인딩 설치는 대시보드 plugin 의 `bind_connector`(`connector/binding/config.py`)가 profile 의 `config.yaml`, 소유 기록 `.fos-connectors.json`, `.env`, 뗀 서버 기록, 이름 대응, 스킬, `fos-ctx` 파일을 바꾸고 `restart_required`, `plugin_updated`, `reload_pending` 을 답한다.
-  `restart_required` 는 이미 있던 서버의 정의나 `.env` 칸 값이 바뀌었거나 뗀 기록의 이름을 다시 붙였을 때 참이다. 로컬 플러그인의 값 교체는 실행기 정의의 보관 파일 리비전이 바뀌어 정의 변경으로 드러난다.
+  `restart_required` 는 이미 있던 서버의 정의나 `.env` 칸 값이 바뀌었거나, 중계하지 않는 원격 플러그인의 뗀 이름을 다시 붙였을 때 참이다. 로컬 플러그인과 중계하는 원격 플러그인은 값을 바꿔도 정의가 그대로라 해당하지 않는다.
 - 소유 기록의 서버 정의는 모양이 엄격하다. 로컬은 키가 정확히 `command`, `args`, `env`, `enabled`(와 `tools`)이고 `enabled` 가 참이어야 하며, 원격도 `enabled` 가 참이어야 한다(`connector_state.py`, `connector/transport/remote.py`). 한 항목이 어긋나면 그 profile 의 소유 기록 전체를 읽지 못한다. 설정의 서버가 소유 기록과 다르면 설치는 「운영자가 바꾼 서버」 로 거절한다(`connector/binding/config.py`).
 - Control Plane 은 `ConnectorInstallAttempts` 의 시작, 실행, 결과 세 단계로 설치를 보낸다. 결과 단계의 `ConnectorBindingInstalls` 가 `restart_required` 나 `plugin_updated` 가 참이면 `restart_required` 칸을 OR 로 누적하고 `restart_required_since` 를 시작 트랜잭션 시각으로 적는다(PR2 가 결과 트랜잭션 시각으로 바꿨다). 둘 다 거짓이고 `reload_pending` 이면 `apply_due_at` 을 `apply-delay`(150초) 뒤로 적는다.
 - `ConnectorBindingApplier` 가 30초마다 `apply_due_at` 이 지난 바인딩을 반영 맞추기 하고, 10분마다 `READY` 바인딩의 정의 어긋남을 점검한다. 재시작 대기 바인딩은 관리자 반영 완료(`confirmApplied`, `afterRestart=true`)만 `READY` 로 만든다(PR2 의 재시작 감지 전).
 - 진행 중인 실행은 두 곳에 있다. 실행 기록 `agent_execution` 의 `RUNNING` 줄(`profile_name` 을 갖는다)과, `UserExecutionLimiter` 가 메모리에 쥔 turn 자리와 원격 종료 확인 자리다. 원격 종료 확인 자리는 실행 줄을 끝냈지만 Hermes 의 run 이 끝났는지 아직 모를 때다.
 - 대시보드와 공유 gateway 는 같은 컨테이너의 다른 프로세스다. Hermes 의 `gateway.status.get_running_pid(pid_path, cleanup_stale=False)` 가 gateway pid 를 정리 없이 읽고, 대시보드 자신의 gateway 상태 화면이 그렇게 부른다(v1.0.8 의 `hermes_cli/web_server_gateway.py`). 인자 없이 부르면 낡은 pid 파일과 잠금 파일을 지우는 정리를 할 수 있다.
-- gateway 의 MCP 설정 맞추기는 `enabled: false` 인 이름을 그 profile 의 그 서버만 끊는다(v1.0.8 의 `tools/mcp/runtime.py`, [ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md) 의 실측).
+- gateway 의 MCP 설정 맞추기는 `enabled: false` 인 이름을 그 profile 의 그 서버만 끊는다(v1.0.8 의 `tools/mcp/runtime.py`, [ADR-20261204 / connector-apply](../../../../connectors/docs/adr/ADR-20261204-connector-apply.md) 의 실측).
 
 ## 요구사항 연결
 
@@ -56,7 +56,7 @@
 
 | 요청 | plugin 이 하는 것 | 답 |
 | --- | --- | --- |
-| 보통 설치, 서버가 켜져 있다 | 지금처럼 쓴다 | 지금 답. 재시작이 필요한 까닭이 정의나 칸 값 변경, 뗀 이름 다시 붙이기뿐이면 `cycle_available: true` 를 더한다. `plugin_updated` 가 참이면 거짓이다 |
+| 보통 설치, 서버가 켜져 있다 | 지금처럼 쓴다 | 지금 답. 재시작이 필요한 까닭이 정의나 칸 값 변경, 중계하지 않는 원격 플러그인의 다시 붙이기뿐이면 `cycle_available: true` 를 더한다. `plugin_updated` 가 참이면 거짓이다 |
 | `cycle: "off"`, 서버가 켜져 있다 | 지금 설치처럼 새 정의를 소유 기록에 쓰고, 설정에는 같은 정의에 `enabled: false` 를 넣어 쓴다. 끄기 기록에 지금 시각을 적고 뗀 서버 기록에서 그 이름을 지운다 | `cycle_off: true`, `restart_required: false`, `reload_pending: false` |
 | 보통 설치나 `cycle: "off"`, 서버가 꺼져 있고 끄기 기록이 최소 시간보다 새롭다 | 새 정의를 소유 기록에 쓰고 설정은 꺼진 채 새 정의로 쓴다. 끄기 기록의 시각은 바꾸지 않는다 | `cycle_off: true`, `restart_required: false`, `reload_pending: false` |
 | 보통 설치, 서버가 꺼져 있고 끄기 기록이 최소 시간보다 오래됐다 | 설정을 소유 기록과 같은 켜진 정의로 쓰고 끄기 기록에서 지운다. 끈 동안 gateway 가 옛 연결을 끊었으므로 재시작을 요구하지 않는다 | `restart_required: false`, `reload_pending: true` (`plugin_updated` 면 지금처럼 재시작 대기) |
@@ -231,5 +231,5 @@ MySQL 의 새 칸은 PR CI 의 `backend-mysql` 이 확인한다.
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 스펙 DECISION3, 설계 DECISION1 부터 DECISION4 | architecture | [ADR-20261120 / connector-auto-apply](../../../adr/archive/ADR-20261120-connector-auto-apply.md)(지금은 [ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md)). [ADR-20261007 / connector-live-reload](../../../adr/archive/ADR-20261007-connector-live-reload.md) 의 값 교체 재시작 대기와 ADR-083 의 "반영" 행을 개정한다 | 이 설계, [플러그인 연결](flow.md) 의 "바인딩의 반영 맞추기", `hermes/plugins/dashboard-profile-api/README.md` |
+| 스펙 DECISION3, 설계 DECISION1 부터 DECISION4 | architecture | [ADR-20261204 / connector-apply](../../../../connectors/docs/adr/ADR-20261204-connector-apply.md) | 이 설계, [플러그인 연결](flow.md) 의 "바인딩의 반영 맞추기", `hermes/plugins/dashboard-profile-api/README.md` |
 | 스펙 DECISION5, 설계 DECISION6 | architecture, areas: operations | 같은 ADR | 운영 정기 작업은 `fos-home-infra` |

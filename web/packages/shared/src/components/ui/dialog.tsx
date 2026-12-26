@@ -53,8 +53,11 @@ function DialogContent({
   children,
   showCloseButton = true,
   closeLabel = "닫기",
+  surface = "glass",
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
+  /** 고침: 창의 면이다. 기본은 유리이고, `none` 은 부르는 쪽이 `className` 으로 칠한다. 유리 클래스는 유틸리티 클래스로 덮이지 않는다. */
+  surface?: "glass" | "none";
   showCloseButton?: boolean;
   /** 고침: 닫기 단추의 접근성 이름이다. 받은 그대로는 영문 「Close」 였다. 부르는 곳이 무엇을 닫는지 적는다. */
   closeLabel?: string;
@@ -65,7 +68,8 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-base ease-out outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-[0.96] data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-[0.96]",
+          surface === "glass" && "glass",
+          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg p-4 text-sm text-popover-foreground duration-base ease-out outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-[0.96] data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-[0.96]",
           className,
         )}
         {...props}

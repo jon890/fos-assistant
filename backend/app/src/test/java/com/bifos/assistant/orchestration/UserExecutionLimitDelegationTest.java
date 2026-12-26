@@ -190,7 +190,7 @@ class UserExecutionLimitDelegationTest {
     private DelegationResult delegate(AgentExecution origin, String task) {
         String session = "fos-" + UUID.randomUUID();
         DelegationKey key = DelegationKey.of(origin.profileName(), session, session, "call_" + UUID.randomUUID());
-        return delegations.delegate(dad, origin, key, "limit-worker", task);
+        return delegations.delegate(dad, origin, key, "limit-worker", task, null);
     }
 
 

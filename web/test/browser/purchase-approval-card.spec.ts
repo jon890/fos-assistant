@@ -205,7 +205,9 @@ test("다른 결제를 기다리는 카드는 기다린다고 알리고 고르�
 test("다른 결제를 기다리는 사이 주문서의 수명이 지나면 서버를 다시 부르지 않아도 만료로 바뀐다", async ({
   page,
 }) => {
-  const expiresAt = new Date(Date.now() + 8_000).toISOString();
+  const lifeMs = 60_000;
+  await page.clock.install();
+  const expiresAt = new Date(Date.now() + lifeMs).toISOString();
   await openWith(
     page,
     offer(approval({ status: "WAITING", expiresAt })),
@@ -213,9 +215,8 @@ test("다른 결제를 기다리는 사이 주문서의 수명이 지나면 서�
   );
   const section = page.getByTestId("purchase-approval");
   await expect(section).toHaveAttribute("data-status", "WAITING");
-  await expect(section).toHaveAttribute("data-status", "EXPIRED", {
-    timeout: 12_000,
-  });
+  await page.clock.fastForward(lifeMs);
+  await expect(section).toHaveAttribute("data-status", "EXPIRED");
   await expect(section.getByTestId("purchase-approval-status")).toContainText(
     "다시 찾아 달라고 말씀해 주세요",
   );

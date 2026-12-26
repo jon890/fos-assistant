@@ -5,12 +5,7 @@
 //   node claude-review.ts record <폴더>     부분 하나의 모델 출력과 실제로 쓴 모델 id 를 폴더에 쓴다
 //   node claude-review.ts publish <폴더>    부분마다 낸 JSON 을 합쳐 리뷰 한 건으로 게시한다. 실패하면 체크가 실패한다
 //
-//   node claude-review.ts model <실행 기록>  옛 워크플로가 부른다. 실제로 쓴 모델 id 를 출력으로 남긴다
-//
-// 옛 워크플로는 폴더 바로 아래의 입력을 한 번에 읽히고, publish 를 폴더 없이 불러 결과를 환경 변수로 준다.
-// 새 워크플로(PR 2751)가 main 에 들어가면 그 길(model, singleResult, prompt 출력, 폴더 바로 아래의 입력)을 지운다.
-//
-// 새 워크플로는 diff 가 크면 파일 단위로 나눠 부분마다 모델을 따로 부른다. 작으면 부분이 하나라 한 번만 부른다.
+// diff 가 크면 파일 단위로 나눠 부분마다 모델을 따로 부른다. 작으면 부분이 하나라 한 번만 부른다.
 // 모델은 읽기만 하고 게시는 이 스크립트가 한다. 모델을 부르는 job 에는 쓰기 권한이 없다.
 // 의존 설치 없이 돌아 Node 내장 모듈과 gh, git 만 쓴다.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -26,6 +21,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { report } from "./pr-size.mjs";
 import {
   git,
   readDiff,
@@ -40,9 +36,10 @@ import {
   buildReview,
   mergeResults,
   readMark,
+  needsCheck,
   type Mark,
+  type Output,
   type Part,
-  type Result,
   type Thread,
 } from "./review-report.ts";
 
@@ -103,7 +100,10 @@ export function needsModel(files: number, threads: Thread[]): boolean {
   return files > 0 || threads.some(({ resolved }) => resolved);
 }
 
-type PartInput = Part & { diff: string; index: string };
+// 부분이 맡은 파일의 목록. 준비할 때 쓰고 결과를 기록할 때 읽는다.
+const PART_FILES = "paths.json";
+
+type PartInput = Part & { files: string[]; diff: string; index: string };
 
 /**
  * 부분마다 모델이 읽을 입력을 만든다. 앞 지적은 그 파일을 보는 부분이, 어느 부분에도 없는 파일의 지적은 첫 부분이 확인한다.
@@ -130,10 +130,7 @@ export function partInputs(
     );
     return {
       number: at + 1,
-      name:
-        split.length === 1
-          ? ""
-          : `${at + 1}/${split.length} 부분(${files[0].path} 부터 ${files.at(-1)!.path} 까지 ${files.length}개)`,
+      files: files.map(({ path }) => path),
       threads: threads
         .filter(({ path }) => ownerOf(path) === at)
         .map(({ id }) => id),
@@ -147,34 +144,24 @@ export function partInputs(
 export type Recorded = {
   key: string;
   number: number;
-  result: string;
   used: string;
-};
+} & Output;
 
 /** 이번 준비에서 나온 결과만 고른다. */
 export function outputsOf(records: Recorded[], key: string) {
   const mine = records.filter((record) => key !== "" && record.key === key);
   return {
-    results: new Map(mine.map(({ number, result }) => [number, result])),
+    results: new Map(mine.map((record) => [record.number, record])),
     used: [...new Set(mine.flatMap(({ used }) => used.split(", ")))]
       .toSorted()
       .join(", "),
   };
 }
 
-/** 옛 워크플로가 한 번 불러 받은 결과. 앞 지적을 모두 맡은 한 부분으로 읽어 같은 검사를 거친다. */
-export function singleResult(
-  text: string | undefined,
-  threads: Thread[],
-): Result {
-  const part = { number: 1, name: "", threads: threads.map(({ id }) => id) };
-  return mergeResults([part], new Map([[1, text ?? ""]]), threads);
-}
+type PostedReview = { user: { login: string } | null; body: string | null };
 
 /** 우리 봇이 남긴 가장 최근 기록. 누구나 리뷰를 달 수 있어 작성자를 먼저 본다. */
-export function lastMark(
-  reviews: { user: { login: string } | null; body: string | null }[],
-): Mark | null {
+export function lastMark(reviews: PostedReview[]): Mark | null {
   return reviews
     .filter(({ user }) => user?.login === BOT)
     .map(({ body }) => readMark(body ?? ""))
@@ -199,12 +186,13 @@ type ThreadNode = {
 // 공개 저장소라 누구나 답글을 단다. 저장소에 쓸 수 있는 사람과 우리 봇의 답글만 모델에 준다.
 const TRUSTED = ["OWNER", "MEMBER", "COLLABORATOR"];
 
-/** 우리 봇이 연 스레드 가운데 아직 확인이 끝나지 않은 것. 열린 것은 언제나, 닫힌 것은 한 번 확인할 때까지 본다. */
+/** 우리 봇이 연 스레드 가운데 아직 확인이 끝나지 않은 것. 열린 것은 언제나, 닫힌 막는 지적은 한 번 확인할 때까지 본다. */
 export function openThreads(nodes: ThreadNode[], settled: number[]): Thread[] {
   return nodes.flatMap(({ isResolved, path, line, comments }) => {
     const [first, ...replies] = comments.nodes;
     if (!first || !isOurBot(first.author)) return [];
     if (isResolved && settled.includes(first.databaseId)) return [];
+    if (!needsCheck({ body: first.body, resolved: isResolved })) return [];
     return [
       {
         id: first.databaseId,
@@ -299,6 +287,20 @@ function loadThreads(repo: string, number: string, settled: number[]) {
   );
 }
 
+/** 재지 못해도 리뷰는 게시한다. */
+export function measureSize(
+  base: string,
+  head: string,
+  measure: typeof report = report,
+) {
+  try {
+    return measure(base, head, ".");
+  } catch (error) {
+    console.error(error);
+    return null;
+  }
+}
+
 function prepare(directory: string): void {
   const { repo, number } = target();
   const pull = JSON.parse(gh(["api", `repos/${repo}/pulls/${number}`])) as Pull;
@@ -307,9 +309,10 @@ function prepare(directory: string): void {
   const labels = pull.labels.map(({ name }) => name);
   const model = modelFor(labels);
   const head = git(".", ["rev-parse", "HEAD"]).trim();
-  const last = lastMark(
-    pages(`repos/${repo}/pulls/${number}/reviews?per_page=100`),
+  const reviews = pages<PostedReview>(
+    `repos/${repo}/pulls/${number}/reviews?per_page=100`,
   );
+  const last = lastMark(reviews);
   const again =
     process.env.REVIEW_FULL === "true" ? null : continuesFrom(last, model);
   // 강제 push 로 브랜치에서 빠진 커밋도 GitHub 가 갖고 있으면 받는다. 없으면 전체를 본다.
@@ -317,29 +320,24 @@ function prepare(directory: string): void {
     spawnSync("git", ["fetch", "--quiet", "--no-tags", "origin", again]);
   const range = reviewRange(".", pull.base.sha, head, again);
   const changes = readDiff(".", range.from, head);
-  const { diff, index, count } = renderDiff(changes);
+  const { count } = renderDiff(changes);
   const threads = loadThreads(repo, number, last?.settled ?? []);
   const scope =
     range.mode === "full" ? "PR 전체" : `${again!.slice(0, 7)} 뒤의 변경`;
 
   const inputs = partInputs(changes, threads);
-  const writeInput = (
-    folder: string,
-    input: { diff: string; index: string; threads: number[] },
-  ) => {
+  for (const part of inputs) {
+    const folder = join(directory, String(part.number));
     mkdirSync(folder, { recursive: true });
     const write = (name: string, text: string) =>
       writeFileSync(join(folder, name), text);
-    const mine = threads.filter(({ id }) => input.threads.includes(id));
-    write("diff.txt", input.diff);
-    write("files.txt", input.index);
+    const mine = threads.filter(({ id }) => part.threads.includes(id));
+    write("diff.txt", part.diff);
+    write("files.txt", part.index);
+    write(PART_FILES, JSON.stringify(part.files));
     write("previous.json", JSON.stringify(mine, null, 2) + "\n");
     write("pr.md", `# ${pull.title}\n\n${pull.body ?? ""}\n`);
-  };
-  for (const part of inputs)
-    writeInput(join(directory, String(part.number)), part);
-  const all = threads.map(({ id }) => id);
-  writeInput(directory, { diff, index, threads: all });
+  }
   const prompt = reviewPrompt().replaceAll(
     "{{RISK_LABELS}}",
     labels.filter((label) => label.startsWith("위험:")).join(", ") || "없음",
@@ -352,14 +350,11 @@ function prepare(directory: string): void {
     skipped,
     head,
     model,
-    scope,
+    scope: range.mode === "full" ? "" : scope,
     schema: JSON.stringify(RESULT_SCHEMA),
-    prompt: prompt
-      .replaceAll("{{INPUT}}", directory)
-      .replaceAll("{{SCOPE}}", scope),
     key: randomUUID(),
     parts: JSON.stringify(
-      inputs.map(({ number, name, threads }) => ({ number, name, threads })),
+      inputs.map(({ number, threads }) => ({ number, threads })),
     ),
     // 실행 화면의 job 이름과 모델에 줄 지시문이다. 부분마다 job 하나가 돈다.
     matrix: JSON.stringify(
@@ -405,6 +400,12 @@ function record(directory: string): void {
     key: env.REVIEW_KEY ?? "",
     number,
     result: env.REVIEW_RESULT ?? "",
+    files: JSON.parse(
+      readFileSync(
+        join(dirname(directory), "input", String(number), PART_FILES),
+        "utf8",
+      ),
+    ) as string[],
     used: readModels(env.EXECUTION_FILE),
   };
   mkdirSync(directory, { recursive: true });
@@ -438,12 +439,11 @@ function readParts(directory: string, threads: Thread[]) {
   return { result, used };
 }
 
-function publish(directory: string | undefined): void {
+function publish(directory: string): void {
   const { repo, number } = target();
   const env = process.env;
-  const before = directory ? env.REVIEW_PREPARE : env.REVIEW_JOB;
-  if (before !== "success")
-    throw new Error(`리뷰 작업이 성공하지 못했다(${before})`);
+  if (env.REVIEW_PREPARE !== "success")
+    throw new Error(`리뷰 작업이 성공하지 못했다(${env.REVIEW_PREPARE})`);
   const pull = JSON.parse(gh(["api", `repos/${repo}/pulls/${number}`])) as Pull;
   const head = env.REVIEW_HEAD ?? "";
   if (pull.head.sha !== head)
@@ -457,23 +457,19 @@ function publish(directory: string | undefined): void {
     pages(`repos/${repo}/pulls/${number}/reviews?per_page=100`),
   );
   const threads = loadThreads(repo, number, last?.settled ?? []);
-  const { result, used } = directory
-    ? readParts(directory, threads)
-    : {
-        result: singleResult(env.REVIEW_RESULT, threads),
-        used: env.REVIEW_MODEL ?? "",
-      };
+  const { result, used } = readParts(directory, threads);
   const ancestor = git(".", ["merge-base", pull.base.sha, head]).trim();
   const review = buildReview({
     result,
     threads,
     last,
     files: readDiff(".", ancestor, head),
-    repo,
+    title: pull.title,
     head,
     scope: env.REVIEW_SCOPE ?? "",
     model: used,
     requested: env.REVIEW_REQUESTED ?? "",
+    size: measureSize(pull.base.sha, head),
   });
   const posted = JSON.parse(
     gh(
@@ -491,7 +487,7 @@ function publish(directory: string | undefined): void {
   summary(`리뷰를 게시했다: ${posted.html_url}`);
   if (!result.complete)
     throw new Error(
-      `모델이 볼 범위를 끝까지 보지 못했다. 다시 돌린다. ${result.unfinished.join(", ")}`.trim(),
+      `모델이 볼 범위를 끝까지 보지 못했다(파일 ${result.unfinished.length}개, 리뷰를 시작한 뒤 생긴 앞 지적 ${result.late}건). 다시 돌린다.`,
     );
 }
 
@@ -525,11 +521,10 @@ if (
   try {
     if (command === "prepare" && argument) prepare(argument);
     else if (command === "record" && argument) record(argument);
-    else if (command === "model") output({ used: readModels(argument) });
-    else if (command === "publish") publish(argument);
+    else if (command === "publish" && argument) publish(argument);
     else
       throw new Error(
-        "사용법: claude-review.ts prepare <폴더> | record <폴더> | model <실행 기록> | publish [폴더]",
+        "사용법: claude-review.ts prepare <폴더> | record <폴더> | publish <폴더>",
       );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

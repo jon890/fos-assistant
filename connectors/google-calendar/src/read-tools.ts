@@ -14,10 +14,10 @@ import {
 } from "./constants.ts";
 import { dateRange, outsideRange } from "./dates.ts";
 import {
-  describeFailure,
   GoogleCalendarError,
   type GoogleCalendarErrorCode,
   invalid,
+  logFailure,
 } from "./errors.ts";
 import {
   eventDetail,
@@ -178,7 +178,7 @@ export function registerReadTools(register: RegisterTool) {
       // 하나도 읽지 못했으면 빈 목록이 아니라 실패다.
       if (failures.length > 0 && failures.length === targets.length)
         throw failures[0]!;
-      for (const failure of failures) describeFailure(LIST_EVENTS, failure);
+      for (const failure of failures) logFailure(LIST_EVENTS, failure);
 
       events.sort((left, right) => {
         const [a, b] = [sortKey(left), sortKey(right)];

@@ -14,7 +14,7 @@ class LoginWatchEventTest {
 
 
     @ParameterizedTest
-    @CsvSource({"dialog_closed,DIALOG_CLOSED", "choice,CHOICE", "alert,ALERT", "submitted,SUBMITTED", "popup,POPUP", "destroyed,DESTROYED",
+    @CsvSource({"dialog_closed,DIALOG_CLOSED", "choice,CHOICE", "alert,ALERT", "submitted,SUBMITTED", "unread,UNREAD", "popup,POPUP", "destroyed,DESTROYED",
         "navigated,NAVIGATED", "document_request,DOCUMENT_REQUEST", "'',OTHER", "ALERT,OTHER", "new_event,OTHER"})
     @DisplayName("서비스가 보내는 글을 종류로 읽고 모르는 글은 버릴 사건으로 읽는다")
     void readsWireWord(String wire, LoginWatchEvent expected) {

@@ -23,7 +23,7 @@ import org.hibernate.type.SqlTypes;
 /**
  * 에이전트가 실행한 동작 하나의 작업 기록이다(ADR-20261203 / work-log).
  *
- * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 가 갖는다. 이 객체에는 값을 바꾸는 메서드가 없다. 결과 채우기, 원문 지우기, 줄 지우기는
+ * <p>칸의 뜻과 쓰는 자리는 {@code docs/features/agent/open-agent-tools/design.md} 의 「PR5 작업 기록」 이 갖는다. 이 객체에는 값을 바꾸는 메서드가 없다. 결과 채우기, 원문 지우기, 줄 지우기는
  * {@code WorkLogRepository} 의 조건부 질의로만 한다.
  */
 @Entity

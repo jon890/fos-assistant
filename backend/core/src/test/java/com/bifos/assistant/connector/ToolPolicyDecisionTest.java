@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector;
 
+import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary.DIRECTED_WRITE;
 import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary.NOT_CHECK;
 import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary.READ_ONLY;
 import static com.bifos.assistant.connector.action.domain.ToolPolicyDecision.CheckBoundary.READ_RISK_ONLY;
@@ -13,6 +14,7 @@ import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -415,5 +417,66 @@ class ToolPolicyDecisionTest {
             .denyReason()).isEqualTo(ActionDenyReason.ATTENDED_ONLY);
         assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, attendedWrite, false, false, false, tooLarge, NOT_CHECK, true)
             .denyReason()).isEqualTo(ActionDenyReason.ATTENDED_ONLY);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업에 여는 선언이 있어도 사람이 시작하지 않은 실행의 쓰기는 지금처럼 READ_ONLY_RUN 으로 거절한다")
+    void scheduledWriteDeclarationAloneDoesNotOpenWrites() {
+        for (ToolApproval approval : ToolApproval.values()) {
+            Optional<ToolPolicy> declared = Optional.of(scheduledWrite(ToolRisk.WRITE, approval));
+            for (ToolPolicyDecision.CheckBoundary boundary : List.of(VIEW_ONLY, READ_RISK_ONLY)) {
+                assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, declared, true, true, true, 2, boundary, true))
+                    .as("승인 방식 %s, 경계 %s", approval, boundary)
+                    .isEqualTo(new ToolPolicyDecision(
+                        ActionDecision.DENIED, ActionDenyReason.READ_ONLY_RUN, ToolRisk.WRITE, approval));
+            }
+        }
+    }
+
+
+    @Test
+    @DisplayName("결제와 주문 도구는 예약 작업에 여는 선언이 있어도 어느 실행에서나 RISK_NOT_OPEN 으로 거절한다")
+    void scheduledWriteDeclarationDoesNotOpenMoney() {
+        for (ToolRisk risk : List.of(ToolRisk.FINANCIAL, ToolRisk.PURCHASE)) {
+            Optional<ToolPolicy> declared = Optional.of(scheduledWrite(risk, ToolApproval.ALWAYS));
+            for (ToolPolicyDecision.CheckBoundary boundary : ToolPolicyDecision.CheckBoundary.values()) {
+                assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, declared, true, true, true, 2, boundary, true)
+                    .denyReason()).as("위험도 %s, 경계 %s", risk, boundary).isEqualTo(ActionDenyReason.RISK_NOT_OPEN);
+            }
+        }
+    }
+
+
+    private static ToolPolicy scheduledWrite(ToolRisk risk, ToolApproval approval) {
+        return new ToolPolicy(risk, approval, null, true, Set.of(), true, false, false, false, Set.of(),
+            new ConnectorScheduledWrite("subjects", "note_ids", "restore_notes"));
+    }
+
+
+    @Test
+    @DisplayName("지시가 시킨 예약 작업은 되돌릴 수 있다고 선언한 쓰기만 승인 방식과 관계없이 허용하고, 선언이 있어도 위험한 도구와 사람이 있어야 하는 도구는 거절한다")
+    void directedRunAllowsOnlyDeclaredReversibleWrites() {
+        var opened = new ConnectorScheduledWrite("subjects", "ids", "restore");
+        for (ToolApproval approval : ToolApproval.values()) {
+            assertThat(directed(ToolRisk.READ, approval, null, false).decision()).isEqualTo(ActionDecision.ALLOWED);
+            assertThat(directed(ToolRisk.WRITE, approval, opened, false).decision()).as("승인 방식 %s", approval).isEqualTo(ActionDecision.ALLOWED);
+            assertThat(directed(ToolRisk.WRITE, approval, null, false).denyReason()).isEqualTo(ActionDenyReason.READ_ONLY_RUN);
+        }
+        for (ToolRisk risk : List.of(ToolRisk.SENSITIVE, ToolRisk.DESTRUCTIVE)) {
+            assertThat(directed(risk, ToolApproval.NONE, opened, false).denyReason()).as("%s", risk).isEqualTo(ActionDenyReason.READ_ONLY_RUN);
+        }
+        for (ToolRisk risk : List.of(ToolRisk.FINANCIAL, ToolRisk.PURCHASE)) {
+            assertThat(directed(risk, ToolApproval.NONE, opened, false).denyReason()).as("%s", risk).isEqualTo(ActionDenyReason.RISK_NOT_OPEN);
+        }
+        assertThat(directed(ToolRisk.WRITE, ToolApproval.NONE, opened, true).denyReason()).isEqualTo(ActionDenyReason.ATTENDED_ONLY);
+        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, Optional.empty(), false, 2, DIRECTED_WRITE).decision())
+            .isEqualTo(ActionDecision.DENIED);
+    }
+
+
+    private static ToolPolicyDecision directed(ToolRisk risk, ToolApproval approval, ConnectorScheduledWrite opened, boolean attendedOnly) {
+        var policy = new ToolPolicy(risk, approval, null, false, Set.of(), false, attendedOnly, false, false, Set.of(), opened);
+        return ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, Optional.of(policy), false, false, false, 2, DIRECTED_WRITE, true);
     }
 }

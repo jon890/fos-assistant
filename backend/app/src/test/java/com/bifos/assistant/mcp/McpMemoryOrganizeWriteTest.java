@@ -137,7 +137,7 @@ class McpMemoryOrganizeWriteTest {
         root = McpCallSigner.newRoot();
         run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
         check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.MEMORY_ORGANIZE, false, clock.instant());
-        check.recordTargetCollection("core");
+        check.recordTargetCollections(List.of("core"));
         check.attachRoot(run.id(), null);
         check = checks.save(check);
     }
@@ -389,9 +389,9 @@ class McpMemoryOrganizeWriteTest {
 
 
     @Test
-    @DisplayName("영역 칸이 모두 빈 하루 정리 실행은 어느 영역에도 쓰지 못한다")
+    @DisplayName("영역 집합이 빈 하루 정리 실행은 어느 영역에도 쓰지 못한다")
     void emptyScopeRefusesWrites() throws Exception {
-        organizeAreas(null);
+        organizeAreas(List.of());
         Memory first = fact("아침 커피", "아침에는 라떼");
         Memory second = fact("오후 차", "오후에는 녹차");
 
@@ -444,12 +444,9 @@ class McpMemoryOrganizeWriteTest {
     }
 
 
-    /** 이 실행을 주인만 쓰는 기본 비서의 정리로 바꾼다. {@code areas} 가 null 이면 두 영역 칸이 모두 빈 실행이다. */
+    /** 이 실행의 영역 집합을 바꾼다. */
     private void organizeAreas(List<String> areas) {
-        check.recordTargetCollection(null);
-        if (areas != null) {
-            check.recordTargetCollections(areas);
-        }
+        check.recordTargetCollections(areas);
         check = checks.save(check);
     }
 

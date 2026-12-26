@@ -123,6 +123,7 @@ export function prepare(
       "backend",
       "contracts",
       "browser-image/service/synthetic-stores.json",
+      "instructions",
     ]),
     QUALITY_BUNDLES_TAG: writeBundles(),
     HERMES_BUNDLE_TAG: installHermesBundle(),

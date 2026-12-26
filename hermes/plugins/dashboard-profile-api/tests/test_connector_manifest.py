@@ -586,7 +586,7 @@ class ConnectorOwnerOutputTest(ConnectorGateCase):
 
 
 class ConnectorOwnerBrowserTest(ConnectorGateCase):
-    """사용자 브라우저를 쓰는 플러그인이 `owner_browser_env` 와 로그인 안내 주소를 선언하는 규칙을 검사한다(ADR-20261008 browser-gateway-token)."""
+    """사용자 브라우저를 쓰는 플러그인이 `owner_browser_env` 와 로그인 안내 주소를 선언하는 규칙을 검사한다."""
 
     NAME = "DEMO_BROWSER_URL"
     LOGIN = "https://login.example.test/sign-in"
@@ -1209,6 +1209,76 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
                 self.declare(lambda tools: tools.update(write_note={
                     "risk": "WRITE", "outbound": False, "approval": "required", "identifiers": ["note_id"],
                     "secret_arguments": names}))
+                self.assertEqual(self.catalog(), [])
+
+    def test_scheduled_write_reaches_the_catalog_only_where_declared(self):
+        """`scheduled_write` 는 되돌릴 수 있는 쓰기에서 받아 적은 칸만 싣고, 선언하지 않은 도구는 칸을 내지 않는다."""
+        trash = {"items": "subjects", "ids": "note_ids", "undone_by": "restore_notes"}
+        create = {"items": "title"}
+        self.declare(lambda tools: tools.update(
+            trash_notes={"risk": "WRITE", "grant": False, "outbound": False, "scheduled_write": trash},
+            restore_notes={"risk": "WRITE", "outbound": False},
+            create_note={"risk": "WRITE", "approval": "none", "outbound": False, "scheduled_write": create}))
+        tools = self.catalog()[0]["tools"]
+        self.assertEqual(tools["trash_notes"]["scheduled_write"], trash)
+        self.assertEqual(tools["create_note"]["scheduled_write"], create)
+        self.assertNotIn("scheduled_write", tools["restore_notes"])
+        self.assertNotIn("scheduled_write", tools["env_view"])
+
+    def test_scheduled_write_on_closed_tools_leaves_the_connector_out(self):
+        """결제와 주문, 영구 삭제, 다른 사람에게 보내기, 읽기, 사람이 연 대화 전용 도구의 `scheduled_write` 는 그 플러그인을 카탈로그에서 뺀다."""
+        cases = (
+            ("결제", {"risk": "FINANCIAL", "outbound": False}),
+            ("주문", {"risk": "PURCHASE", "outbound": False}),
+            ("영구 삭제", {"risk": "DESTRUCTIVE", "outbound": False}),
+            ("다른 사람에게 보내기", {"risk": "WRITE", "grant": False, "outbound": True}),
+            ("밖으로 나가는지 적지 않음", {"risk": "WRITE", "approval": "always"}),
+            ("읽기", {"risk": "READ", "outbound": False}),
+            ("민감한 조회", {"risk": "SENSITIVE", "outbound": False}),
+            ("사람이 연 대화 전용", {"risk": "WRITE", "outbound": False, "attended_only": True}),
+            ("비밀 인자를 받음", {"risk": "WRITE", "outbound": False, "secret_arguments": ["approvalNumber"]}),
+        )
+        for label, tool in cases:
+            with self.subTest(label):
+                # 같은 도구가 그 칸 때문에만 빠지는지 먼저 본다.
+                self.declare(lambda tools: tools.update(probe_note=tool))
+                self.assertEqual([entry["id"] for entry in self.catalog()], [DEMO])
+                self.declare(lambda tools: tools.update(
+                    probe_note={**tool, "scheduled_write": {"items": "titles"}}))
+                self.assertEqual(self.catalog(), [])
+
+    def test_invalid_scheduled_write_leaves_the_connector_out(self):
+        """모양이 틀리거나 모르는 칸이 있는 `scheduled_write` 는 고쳐 읽지 않고 그 플러그인을 카탈로그에서 뺀다."""
+        valid = {"items": "subjects", "ids": "note_ids", "undone_by": "restore_notes"}
+        cases = (
+            ("참", True),
+            ("null", None),
+            ("빈 객체", {}),
+            ("모르는 칸", {**valid, "money": True}),
+            ("카드 문장", {**valid, "ask": "메모를 옮기려고 해요"}),
+            ("items 없음", {key: value for key, value in valid.items() if key != "items"}),
+            ("이름이 아닌 items", {**valid, "items": "notes[].subject"}),
+            ("목록 items", {**valid, "items": ["subjects"]}),
+            ("비밀로 읽히는 items", {**valid, "items": "access_token"}),
+            ("items 와 같은 ids", {**valid, "ids": "subjects"}),
+            ("ids 만", {key: value for key, value in valid.items() if key != "undone_by"}),
+            ("undone_by 만", {key: value for key, value in valid.items() if key != "ids"}),
+            ("없는 undone_by", {**valid, "undone_by": "revive_notes"}),
+            ("자기 자신인 undone_by", {**valid, "undone_by": "trash_notes"}),
+            ("읽기 도구인 undone_by", {**valid, "undone_by": "env_view"}),
+            ("글이 아닌 undone_by", {**valid, "undone_by": ["restore_notes"]}),
+        )
+
+        def tools_with(value):
+            return lambda tools: tools.update(
+                trash_notes={"risk": "WRITE", "outbound": False, "scheduled_write": value},
+                restore_notes={"risk": "WRITE", "outbound": False})
+
+        self.declare(tools_with(valid))
+        self.assertEqual([entry["id"] for entry in self.catalog()], [DEMO])
+        for label, value in cases:
+            with self.subTest(label):
+                self.declare(tools_with(value))
                 self.assertEqual(self.catalog(), [])
 
     def test_explicit_deny_default_policy_is_accepted(self):

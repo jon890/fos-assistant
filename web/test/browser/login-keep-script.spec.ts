@@ -3,7 +3,7 @@ import { loginScreenSources } from "./login-script-sources.ts";
 
 /**
  * 로그인 유지 선택을 읽고 켜는 두 화면 식을 같은 실제 Chrome 검사로 비교한다.
- * 숨은 체크 상자도 보이는 label 로 요약에 들고, 켜짐과 동의 낱말 확인 재료가 그 요소 범위만 읽히는지 본다
+ * 숨은 체크 상자도 보이는 label 로 요약에 들고, 모델이 고를 때 볼 글이 요약에 그대로 드는지 본다
  * (docs/features/browser/login-keep/design.md 의 「화면 요약」). 서버를 부르지 않는다.
  */
 
@@ -18,14 +18,17 @@ type Element = {
   autocomplete: string;
 };
 
-type Digest = { timeOrigin: number; elements: Element[] };
+type Digest = {
+  timeOrigin: number;
+  elements: Element[];
+  texts: { text: string; dialog?: boolean }[];
+};
 
 type Kept = {
   ok: boolean;
   checked?: boolean;
   x?: number;
   y?: number;
-  consent?: string;
 };
 
 function command(order: Record<string, unknown>) {
@@ -43,13 +46,7 @@ for (const source of loginScreenSources) {
     return found;
   }
 
-  async function keep(
-    page: Page,
-    read: Digest,
-    element: Element,
-    op = "keep",
-    dialog = false,
-  ) {
+  async function keep(page: Page, read: Digest, element: Element, op = "keep") {
     return (await source.evaluate(
       page,
       command({
@@ -62,7 +59,6 @@ for (const source of loginScreenSources) {
         name: element.name,
         id: element.id,
         autocomplete: element.autocomplete,
-        dialog,
       }),
     )) as Kept;
   }
@@ -83,7 +79,6 @@ for (const source of loginScreenSources) {
 
     expect(kept.ok).toBe(true);
     expect(kept.checked).toBe(false);
-    expect(kept.consent).toBe("로그인 상태 유지");
     await page.mouse.click(kept.x!, kept.y!);
     expect(await page.locator("#keep").isChecked()).toBe(true);
     expect((await keep(page, read, box)).checked).toBe(true);
@@ -122,7 +117,7 @@ for (const source of loginScreenSources) {
     ).toBe(false);
   });
 
-  test(`[${source.name}] 아이디 저장과 마케팅 동의 체크 상자는 각자 자기 글만 동의 재료로 읽는다 @both`, async ({
+  test(`[${source.name}] 아이디 저장과 마케팅 동의 체크 상자는 요약에 각자 자기 글로 든다 @both`, async ({
     page,
   }) => {
     await page.setContent(`<form><input aria-label="아이디"><input type="password" aria-label="비밀번호">
@@ -131,20 +126,14 @@ for (const source of loginScreenSources) {
     <label><input type="checkbox"> 마케팅 정보 수신 동의</label><button>로그인</button></form>`);
     const read = await digest(page);
 
-    const save = await keep(page, read, find(read, "아이디 저장"));
-    const stay = await keep(page, read, find(read, "로그인 유지"));
-    const marketing = await keep(
-      page,
-      read,
-      find(read, "마케팅 정보 수신 동의"),
-    );
-
-    expect(save.consent).toBe("아이디 저장");
-    expect(stay.consent).toBe("로그인 유지");
-    expect(marketing.consent).toBe("마케팅 정보 수신 동의");
+    expect(
+      read.elements
+        .filter((each) => each.type === "checkbox")
+        .map((each) => each.label),
+    ).toEqual(["아이디 저장", "로그인 유지", "마케팅 정보 수신 동의"]);
   });
 
-  test(`[${source.name}] 모달 로그인 창의 유지 체크는 대화 상자 글을 읽지 않고, 유지 질문 단추는 대화 상자 글 전체를 읽는다 @both`, async ({
+  test(`[${source.name}] 로그인 창에 적힌 동의 글은 대화 상자의 글로 요약에 들어, 모델이 유지 선택과 함께 본다 @both`, async ({
     page,
   }) => {
     await page.setContent(`<div role="dialog" aria-modal="true">
@@ -154,15 +143,17 @@ for (const source of loginScreenSources) {
     </div>`);
     const read = await digest(page);
 
-    const box = await keep(page, read, find(read, "로그인 상태 유지"));
-    const ask = await keep(page, read, find(read, "확인"), "keep", true);
-
-    expect(box.consent).toBe("로그인 상태 유지");
-    expect(ask.consent).toContain("광고성 정보 수신에 동의합니다");
-    expect(ask.consent).toContain("로그인 상태 유지");
+    expect(find(read, "로그인 상태 유지").type).toBe("checkbox");
+    expect(find(read, "확인").tag.toLowerCase()).toBe("button");
+    expect(
+      read.texts
+        .filter((each) => each.dialog)
+        .map((each) => each.text)
+        .join(" "),
+    ).toContain("광고성 정보 수신에 동의합니다");
   });
 
-  test(`[${source.name}] 유지 질문 단추가 글을 value 에 둔 input 이면 그 value 를 동의 낱말 확인 재료로 읽는다 @both`, async ({
+  test(`[${source.name}] 유지 질문 단추가 글을 value 에 둔 input 이면 그 글이 요약에 이름으로 든다 @both`, async ({
     page,
   }) => {
     await page.setContent(
@@ -174,11 +165,9 @@ for (const source of loginScreenSources) {
       read,
       find(read, "약관에 동의하고 로그인 유지"),
       "keep",
-      true,
     );
 
     expect(ask.ok).toBe(true);
-    expect(ask.consent).toBe("약관에 동의하고 로그인 유지");
   });
 
   test(`[${source.name}] markKeep 은 같은 요소에만 켰다는 표시를 남긴다 @both`, async ({

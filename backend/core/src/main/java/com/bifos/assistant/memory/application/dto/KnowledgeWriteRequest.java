@@ -5,7 +5,7 @@ import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import java.util.List;
 
 /**
- * 모델이 개인 문서 하나를 쓰거나 고치려는 요청이다(ADR-20261203 / personal-knowledge). 주인과 범위는 받지 않는다. 주인은 요청자이고 범위는 {@code USER} 다.
+ * 모델이 개인 문서 하나를 쓰거나 고치려는 요청이다. 주인과 범위는 받지 않는다. 주인은 요청자이고 범위는 {@code USER} 다.
  * 새 문서의 collection 은 모델이 고르고, 주지 않으면 {@code knowledge} 다({@code docs/features/memory/memory-topic-thread/design.md} 의 「모델이 영역을 고르는 길(PR1)」).
  * 값 검사는 부르는 쪽이 마쳤다. 출처와 상관없이 바로 쓴다(ADR-20261204 / memory-auto-save).
  *

@@ -1,6 +1,5 @@
 package com.bifos.assistant.memory.application;
 
-import com.bifos.assistant.agent.application.port.GroupMemoryCollections;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.user.domain.GroupSetting;
@@ -15,16 +14,15 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 그룹이 쓰는 collection 의 목록을 {@code group_setting} 의 {@code MEMORY_COLLECTIONS} 줄에서 읽어 낸다(ADR-052,
- * ADR-20261202 / table-drop-steps).
+ * 그룹이 쓰는 collection 의 목록을 {@code group_setting} 의 {@code MEMORY_COLLECTIONS} 줄에서 읽어 낸다(ADR-052).
  *
  * <p>JSON 은 {@code {"version":1,"collections":[{"key":"core","name":"기본"}, ...]}} 이고 목록 순서가 화면 순서다.
  * 줄이 없는 그룹은 {@link MemoryCollection#DEFAULTS} 를 내고 저장하지 않는다. 읽을 때 모르는 버전이거나 형식이 깨졌으면
- * 기본 목록으로 대신하지 않고 오류로 올린다. 대신하면 그룹이 정한 목록이 화면과 에이전트 접근 설정에서 조용히 바뀐다.
+ * 기본 목록으로 대신하지 않고 오류로 올린다. 대신하면 그룹이 정한 목록이 화면과 에이전트가 받는 영역 목록에서 조용히 바뀐다.
  */
 @Service
 @RequiredArgsConstructor
-public class MemoryCollectionService implements GroupMemoryCollections {
+public class MemoryCollectionService {
 
     /** 지금 쓰는 JSON 의 버전이다. 모양을 바꾸면 올리고, 옛 버전을 읽는 길을 함께 둔다. */
     static final int VERSION = 1;
@@ -46,13 +44,6 @@ public class MemoryCollectionService implements GroupMemoryCollections {
         List<MemoryCollection> withKnowledge = new ArrayList<>(listed);
         withKnowledge.add(MemoryCollection.KNOWLEDGE);
         return List.copyOf(withKnowledge);
-    }
-
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<String> keysOf(Long groupId) {
-        return collectionsOf(groupId).stream().map(MemoryCollection::key).toList();
     }
 
 

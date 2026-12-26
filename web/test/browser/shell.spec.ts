@@ -1,12 +1,17 @@
 import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
-import { waitForStartComposer } from "./helpers.ts";
+import { clippedText } from "./clipped-text.ts";
+import { settingsButton, waitForStartComposer } from "./helpers.ts";
 import { startNextCondition } from "./next-condition.ts";
-import type { Page } from "../../node_modules/@playwright/test/index.js";
+import { horizontalOverflow, openScreen } from "./screens.ts";
+import type {
+  Locator,
+  Page,
+} from "../../node_modules/@playwright/test/index.js";
 
 // 화면 틀의 네 곳을 본다(docs/features/chat/single-chat-ui/spec.md 의 REQ1-REQ4, design 「화면 틀(PR1)」, todo-screen spec REQ1,
 // task-catalog spec REQ26, REQ27).
 
-const PLACE_LABELS = ["대화", "할 일", "연결", "설정"];
+const PLACE_LABELS = ["대화", "할 일", "보관함", "연결"];
 
 function places(page: Page) {
   return page.getByRole("navigation", { name: "주요 화면" });
@@ -33,14 +38,18 @@ test("네 곳을 오가거나 조회를 다시 시도해도 고른 곳과 열린
     const box = (await nav.boundingBox())!;
     const viewport = page.viewportSize()!;
     if (testInfo.project.name === "mobile") {
-      // 휴대폰은 아래 탭 바다.
-      expect(box.y + box.height).toBeGreaterThan(viewport.height - 2);
-      expect(box.width).toBeGreaterThan(viewport.width - 2);
+      // 휴대폰은 화면 아래에 떠 있는 메뉴다. 화면 끝에서 조금 떨어져 있다.
+      expect(box.y).toBeGreaterThan(viewport.height * 0.8);
+      expect(box.y + box.height).toBeLessThan(viewport.height);
     } else {
-      // 넓은 화면은 왼쪽 옆 막대다.
-      expect(box.x).toBeLessThan(2);
-      expect(box.height).toBeGreaterThan(viewport.height / 2);
+      // 넓은 화면은 화면 위쪽에 떠 있는 메뉴다.
+      expect(box.y).toBeGreaterThan(0);
+      expect(box.y + box.height).toBeLessThan(viewport.height * 0.1);
     }
+    // 두 폭 모두 좌우 가운데다(ui-redesign 스펙의 REQ7).
+    expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(
+      2,
+    );
     await expect(
       page.getByRole("navigation", { name: "대화 목록" }),
     ).toHaveCount(0);
@@ -66,11 +75,26 @@ test("네 곳을 오가거나 조회를 다시 시도해도 고른 곳과 열린
     await expect(
       places(page).getByRole("link", { name: "연결" }),
     ).toHaveAttribute("aria-current", "page");
-    await places(page).getByRole("link", { name: "설정" }).click();
+    // 설정은 메뉴에 없고 이름 단추로 연다. 설정에서는 메뉴의 어느 곳도 고르지 않는다.
+    await settingsButton(page).click();
     await expect(page).toHaveURL(/\/settings$/);
-    await expect(
-      places(page).getByRole("link", { name: "설정" }),
-    ).toHaveAttribute("aria-current", "page");
+    await expect(settingsButton(page)).toHaveAttribute("aria-current", "page");
+    await expect(places(page).locator("[aria-current]")).toHaveCount(0);
+    // 보관함은 파일이 먼저 열리고 옆의 탭으로 기억을 연다.
+    await places(page).getByRole("link", { name: "보관함" }).click();
+    await expect(page).toHaveURL(/\/files(\?view=photos)?$/);
+    const tabs = page.getByRole("navigation", { name: "보관함" });
+    await expect(tabs.getByRole("link")).toHaveText(["파일", "기억"]);
+    await expect(tabs.getByRole("link", { name: "파일" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await tabs.getByRole("link", { name: "기억" }).click();
+    await expect(page).toHaveURL(/\/memory$/);
+    await expect(tabs.getByRole("link", { name: "기억" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     await places(page)
       .getByRole("link", { name: /^할 일/ })
       .click();
@@ -140,9 +164,114 @@ test("네 곳을 오가거나 조회를 다시 시도해도 고른 곳과 열린
   });
 });
 
-test.describe("휴대폰 탭 바의 자리와 숨기는 곳", () => {
+/** 전에 저장한 주소마다 여는 화면의 제목과 골라지는 곳이다(docs/features/platform/ui-redesign/spec.md 의 REQ8). */
+const SAVED_ADDRESSES = [
+  { url: "/tasks", place: "할 일", heading: "예약 작업" },
+  { url: "/tasks/new", place: "할 일", heading: "새 예약 작업" },
+  { url: "/settings/work-log", place: "할 일", heading: "작업 기록" },
+  { url: "/files", place: "보관함", heading: "파일 공간" },
+  { url: "/files/workspace", place: "보관함", heading: "에이전트 작업 폴더" },
+  { url: "/memory", place: "보관함", heading: "기억" },
+  { url: "/agents", place: "연결", heading: "에이전트" },
+];
+
+test("전에 저장한 주소는 같은 내용을 열고 새 자리의 메뉴가 골라져 있으며 이름 단추로 설정을 열 수 있다", async ({
+  page,
+}) => {
+  for (const { url, place, heading } of SAVED_ADDRESSES)
+    await test.step(url, async () => {
+      await page.goto(url);
+      await expect(
+        page
+          .getByRole("main")
+          .getByRole("heading", { name: heading, exact: true })
+          .first(),
+      ).toBeInViewport();
+      await expect(
+        places(page).locator('[aria-current="page"]'),
+      ).toHaveAccessibleName(new RegExp(`^${place}`));
+      await expect(settingsButton(page)).toHaveAttribute("href", "/settings");
+    });
+
+  await test.step("연결 화면의 「함께 일하는 비서」 묶음에서 에이전트를 연다", async () => {
+    await page.goto("/connections");
+    const group = page.getByRole("region", { name: "함께 일하는 비서" });
+    await expect(
+      group.getByRole("button", { name: "새 에이전트" }),
+    ).toBeVisible();
+    await group
+      .getByRole("list", { name: "쓸 수 있는 에이전트" })
+      .getByRole("link")
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/agents\/[^/]+$/);
+  });
+});
+
+/** 두 요소가 겹친 넓이가 있는지다. 화면에 없는 요소는 겹치지 않은 것으로 본다. */
+async function overlaps(a: Locator, b: Locator): Promise<boolean> {
+  const [first, second] = [await a.boundingBox(), await b.boundingBox()];
+  if (!first || !second) return false;
+  return (
+    first.x < second.x + second.width &&
+    second.x < first.x + first.width &&
+    first.y < second.y + second.height &&
+    second.y < first.y + first.height
+  );
+}
+
+test("테마 팩 셋에서 메뉴와 이름 단추, 새 자리의 화면이 넘치거나 서로 가리지 않는다 @both", async ({
+  page,
+}) => {
+  test.slow();
+  const button = settingsButton(page);
+  for (const url of ["/", "/todo", "/files", "/connections", "/settings"]) {
+    await openScreen(page, url);
+    for (const pack of ["water-glass", "large-text", "apricot"])
+      await test.step(`${url} ${pack}`, async () => {
+        await page.locator("html").evaluate((html, name) => {
+          html.dataset.themePack = name;
+        }, pack);
+        await expect(button).toBeVisible();
+        // 움직임 줄이기의 짧은 전환이 끝나 자리가 정해질 때까지 다시 잰다.
+        await expect
+          .poll(async () => {
+            const viewport = page.viewportSize()!;
+            const problems: string[] = [];
+            const overflow = await horizontalOverflow(page);
+            if (overflow > 0) problems.push(`가로로 ${overflow}px 넘친다`);
+            for (const floating of [places(page), button]) {
+              const box = (await floating.boundingBox())!;
+              if (box.x < 0 || box.x + box.width > viewport.width)
+                problems.push("떠 있는 것이 화면 밖으로 나간다");
+            }
+            const box = (await button.boundingBox())!;
+            if (Math.min(box.width, box.height) < 44)
+              problems.push("이름 단추가 44px 보다 작다");
+            for (const [name, other] of [
+              ["메뉴", places(page)],
+              ["제목", page.locator("main h1").first()],
+              ["위 막대 제목", page.getByTestId("top-bar-title")],
+              ["대화로", page.getByRole("link", { name: "대화로" })],
+              ["보관함 탭", page.getByRole("navigation", { name: "보관함" })],
+              ["주 단추", page.locator('[data-slot="page-action"]').first()],
+            ] as const)
+              if ((await other.count()) > 0 && (await overlaps(button, other)))
+                problems.push(`이름 단추가 ${name}을 가린다`);
+            problems.push(...(await clippedText(page, "[data-tab-bar]")));
+            return problems;
+          })
+          .toEqual([]);
+      });
+  }
+});
+
+test.describe("휴대폰 메뉴의 자리", () => {
   test.beforeEach(({}, testInfo) => {
-    test.skip(testInfo.project.name !== "mobile", "탭 바는 휴대폰에만 있다");
+    test.skip(
+      testInfo.project.name !== "mobile",
+      "화면 키보드는 휴대폰에만 있다",
+    );
   });
 
   test("입력창을 눌러 키보드가 올라오면 탭 바가 키보드 바로 위에, 입력창이 그 위에 붙고 내리면 돌아온다 @both", async ({
@@ -169,7 +298,9 @@ test.describe("휴대폰 탭 바의 자리와 숨기는 곳", () => {
       window.visualViewport!.dispatchEvent(new Event("resize")),
     );
     await expect(page.locator("html")).toHaveAttribute("data-keyboard", "open");
-    const visibleBottom = page.viewportSize()!.height - KEYBOARD;
+    // 메뉴는 화면 아래 끝에서 떨어져 떠 있다. 키보드가 올라와도 그 틈은 그대로다.
+    const MENU_GAP = 8;
+    const visibleBottom = page.viewportSize()!.height - KEYBOARD - MENU_GAP;
     await expect(places(page)).toBeVisible();
     // 동작 줄이기 설정의 검사 브라우저는 모든 속성을 100ms 동안 옮기므로 자리가 맞을 때까지 기다린다.
     const tabBottom = async () => {
@@ -196,8 +327,10 @@ test.describe("휴대폰 탭 바의 자리와 숨기는 곳", () => {
       "open",
     );
     await expect
-      .poll(tabBottom)
-      .toBeGreaterThan(page.viewportSize()!.height - 2);
+      .poll(async () =>
+        Math.abs((await tabBottom()) + MENU_GAP - page.viewportSize()!.height),
+      )
+      .toBeLessThan(2);
   });
 });
 
@@ -218,7 +351,7 @@ test("기본 대화는 같은 주소에 남고 없앤 주소와 머리의 옛 �
     await page.reload();
     await expect(page.getByTestId("user-message").last()).toContainText(text);
     // 다시 「대화」 로 오면 맨 아래가 보인다.
-    await places(page).getByRole("link", { name: "설정" }).click();
+    await settingsButton(page).click();
     // 설정으로 옮겨 간 뒤에 누른다. 옮기기 전이면 「대화」 가 아직 골라져 있어 맨 아래로 내리기만 하고, 그 뒤 설정이 열린다.
     await expect(page).toHaveURL(/\/settings$/);
     await places(page).getByRole("link", { name: "대화" }).click();

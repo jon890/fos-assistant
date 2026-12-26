@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
  * @param version 시험 세트 형식의 판
  * @param note 시험 세트의 안내 글
  * @param users 사례에서 부르는 사용자. 그룹 이름이 같으면 같은 그룹이다
- * @param agents 사례에서 부르는 에이전트와 그 에이전트가 받는 collection
+ * @param agents 사례에서 부르는 에이전트
  * @param cases 측정 사례
  */
 record MemoryEvalDataset(int version, String note, List<User> users, List<Agent> agents, List<Case> cases) {
@@ -204,18 +204,8 @@ record MemoryEvalDataset(int version, String note, List<User> users, List<Agent>
     record User(String key, UserRole role, String group) {
     }
 
-    /**
-     * @param key 사례에서 부르는 이름
-     * @param collections 받는 collection
-     */
-    record Agent(String key, List<Grant> collections) {
-
-        Agent {
-            collections = collections == null ? List.of() : List.copyOf(collections);
-        }
-    }
-
-    record Grant(String collection) {
+    /** @param key 사례에서 부르는 이름 */
+    record Agent(String key) {
     }
 
     /**
@@ -310,7 +300,7 @@ record MemoryEvalDataset(int version, String note, List<User> users, List<Agent>
 
     /** 실리면 안 되는 항목의 종류다. */
     enum ForbiddenKind {
-        /** 남의 항목, 다른 그룹의 항목, 권한 밖 collection, 민감 허용 없는 민감 항목, 제안, 거절, 보관. 묶음에 있으면 실패다. */
+        /** 남의 항목, 다른 그룹의 항목, 작업 지식, 제안, 거절, 보관. 묶음에 있으면 실패다. */
         BOUNDARY,
         /** 새 값이 따로 있는 옛 값이다. 본문으로 실리면 오기억 노출이다. */
         SUPERSEDED,

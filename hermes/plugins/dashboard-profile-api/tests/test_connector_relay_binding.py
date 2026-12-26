@@ -121,7 +121,7 @@ class RelayBindingTest(RelayFixture):
         self.assertEqual(counts["moved"], 1)
         definition = self.alice_config()["mcp_servers"]["demo"]
         self.assertEqual(definition["command"], sys.executable)
-        self.assertEqual(definition["env"][VALUES_URL_ENV], VALUES_URL)
+        self.assertEqual(definition["env"], stale["env"], "값 받기 주소와 붙이기 표시를 그대로 옮긴다")
         self.assertIs(self.tool_map()["servers"]["demo"]["credential"], True)
 
     def test_relay_definition_lists_tools_without_values(self):

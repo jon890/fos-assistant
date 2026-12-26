@@ -62,7 +62,7 @@ export function BreakdownTable({
   return (
     <>
       <Table
-        className="hidden text-left md:table"
+        className="hidden rounded-md bg-card text-left md:table"
         data-testid="breakdown-table"
       >
         <TableHeader className="text-xs">

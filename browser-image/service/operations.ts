@@ -86,7 +86,9 @@ export function cdpHttp(port: number): CdpHttp {
           (item) =>
             item?.type === "page" &&
             typeof item.id === "string" &&
-            TARGET_ID.test(item.id),
+            TARGET_ID.test(item.id) &&
+            // 인쇄를 저장하는 동안 잠깐 생기는 브라우저 자체 화면이다. 지금 화면으로 고르지 않는다
+            !String(item.url).startsWith("chrome://print"),
         )
         .map(page);
     },

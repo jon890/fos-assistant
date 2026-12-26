@@ -1,8 +1,8 @@
 package com.bifos.assistant.usage.responsetime.application;
 
-import com.bifos.assistant.usage.responsetime.infra.BundleEndRow;
-import com.bifos.assistant.usage.responsetime.infra.ResponseTimeBundleQueries;
-import com.bifos.assistant.usage.responsetime.infra.ResponseTimeQueries;
+import com.bifos.assistant.usage.responsetime.infra.projection.BundleEndRow;
+import com.bifos.assistant.usage.responsetime.infra.repository.ResponseTimeBundleQueries;
+import com.bifos.assistant.usage.responsetime.infra.repository.ResponseTimeQueries;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
