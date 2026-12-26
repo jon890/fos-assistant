@@ -465,6 +465,18 @@ public enum ErrorCode {
     BROWSER_AGENT_CONTROL_OFF(HttpStatus.CONFLICT),
     /** 요청자에게 그 사이트의 저장한 로그인 줄이 없다. 남의 줄도 같은 응답이다(docs/features/browser/in-chat-login/design.md 의 「PR2 목록 API」). */
     SAVED_LOGIN_NOT_FOUND(HttpStatus.NOT_FOUND),
+    /** 요청자에게 그 저장한 계좌가 없다. 남의 계좌도 같은 응답이다(docs/features/memory/account-numbers/design.md 의 「API 와 화면」). */
+    SAVED_ACCOUNT_NOT_FOUND(HttpStatus.NOT_FOUND),
+    /** 저장한 계좌가 이미 상한만큼 있다. 하나를 지워야 더한다. */
+    SAVED_ACCOUNT_LIMIT(HttpStatus.CONFLICT),
+    /** 요청자의 다른 계좌가 같은 별명을 쓴다. */
+    SAVED_ACCOUNT_NICKNAME_TAKEN(HttpStatus.CONFLICT),
+    /** 암호화를 쓸 수 없거나 작업 기록을 남기지 못해 계좌를 열거나 바꾸지 않았다. 평문으로 내려 저장하지 않는다. */
+    SAVED_ACCOUNT_UNAVAILABLE(HttpStatus.CONFLICT),
+    /** 저장한 계좌를 풀지 못했다. 다른 계좌를 잃지 않도록 덮어쓰지 않고, 모두 지워야 다시 넣는다. */
+    SAVED_ACCOUNT_UNREADABLE(HttpStatus.CONFLICT),
+    /** 다른 요청과 거듭 부딪쳐 계좌를 바꾸지 않았다. 다시 하면 된다. */
+    SAVED_ACCOUNT_CONFLICT(HttpStatus.CONFLICT),
     /** 실행 공간 루트가 설정되지 않았거나 디렉터리가 아니다. 상태 조회 말고 모든 파일 공간 경로가 이 코드다. */
     WORKSPACE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE),
     /** 없는 경로, 링크를 지나는 경로, 본문을 줄 수 없는 종류를 같은 응답으로 숨긴다. 남의 공간은 경로로 닿을 수 없다. */

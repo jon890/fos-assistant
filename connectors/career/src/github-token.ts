@@ -1,11 +1,7 @@
+import { errorClass } from "../../core/runtime/mcp-errors.ts";
 import { fetchWithRetry, readFailure } from "../../core/runtime/retry.ts";
 import { z } from "zod";
-import {
-  CareerError,
-  errorClass,
-  type CareerErrorCode,
-  type FetchLike,
-} from "./errors.ts";
+import { CareerError, type CareerErrorCode, type FetchLike } from "./errors.ts";
 
 const tokenSchema = z.object({ access_token: z.string().min(1) });
 
