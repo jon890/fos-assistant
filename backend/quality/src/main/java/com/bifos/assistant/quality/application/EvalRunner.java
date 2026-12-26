@@ -285,6 +285,7 @@ class EvalRunner {
         } catch (RuntimeException ex) {
             log.warn("평가 문항이 예외로 끝났다 bundle={} question={}", bundleId, question.id(), ex);
             turns.answered();
+            turns.discardJudgement();
             driver.stopConversation(evaluation, opened.current());
             status = EvalItemStatus.FAILED;
             reason = RUN_FAILED;
@@ -339,6 +340,7 @@ class EvalRunner {
             log.warn("평가 문항을 마무리하지 못했다 bundle={} question={}", bundleId, question.id(), ex);
             status = EvalItemStatus.FAILED;
             reason = duringRejected ? reason : RUN_FAILED;
+            turns.discardJudgement();
             // 비우다 멈췄으므로 남은 것이 있다. CLEANED 로 두면 다시 비우기가 이 줄을 고르지 않는다
             cleanup = EvalCleanupOutcome.RETRY;
         } finally {

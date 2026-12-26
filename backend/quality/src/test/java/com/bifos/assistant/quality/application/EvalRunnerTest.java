@@ -329,6 +329,30 @@ class EvalRunnerTest {
 
 
     @Test
+    @DisplayName("통과로 판정한 뒤 비우다 예외가 나면 실행 실패로 적고, 차례는 판정이 아니라 답을 받던 자리에서 멈춘 것으로 남긴다")
+    void tracesCleanupFailureAtAnswer() {
+        when(cleaner.cleanQuestion(any(), eq(CONVERSATION), any(), any())).thenThrow(new IllegalStateException("down"));
+
+        runner.run(RUN, 7L, List.of(bundle(null, null)), null);
+
+        assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.RUN_FAILED);
+        assertThat(traces(lastItem())).containsExactly("1 DONE ANSWER", "2 STOPPED ANSWER");
+    }
+
+
+    @Test
+    @DisplayName("판정하다 예외가 나면 실행 실패로 적고, 차례는 판정이 아니라 답을 받던 자리에서 멈춘 것으로 남긴다")
+    void tracesJudgeExceptionAtAnswer() {
+        when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenThrow(new IllegalStateException("down"));
+
+        runner.run(RUN, 7L, List.of(bundle(null, null)), null);
+
+        assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.RUN_FAILED);
+        assertThat(traces(lastItem())).containsExactly("1 DONE ANSWER", "2 STOPPED ANSWER");
+    }
+
+
+    @Test
     @DisplayName("차례를 적지 못해도 문항은 끝까지 돌고 마지막 결과에 차례가 남는다")
     void keepsRunningWhenTurnsCannotBeSaved() {
         doThrow(new IllegalStateException("down")).when(runs).recordTurns(any(), any(), any(), any());
