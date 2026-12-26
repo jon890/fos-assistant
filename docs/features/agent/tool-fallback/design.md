@@ -109,7 +109,7 @@ Control Plane 판정 글은 Control Plane 이 이미 끝 줄을 붙여 보내므
 
 `[승인 대기]` 로 시작하는 판정 글(`ConnectorApprovalReply.APPROVAL_MESSAGE`, `ConnectorFinancialProducer.APPROVAL_PENDING_MESSAGE`, `ConnectorFinancialIntake.INTENT_PENDING_MESSAGE`)은 실패가 아니라 그대로 둔다. 지금 승인 카드 지침이 그 글을 읽는다.
 
-### 링크 사진 후보(PR2)
+### 링크 사진 후보
 
 `LinkPageParts.previewImages(String)` 가 순서 있는 후보 목록을 돌려준다. meta 이름마다 첫 값 하나와 사진이 있는 첫 상품의 사진 하나만 고르므로 후보는 많아야 넷이다.
 
