@@ -13,6 +13,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.domain.PaymentRoot;
+import com.bifos.assistant.connector.payment.domain.PaymentSettlement;
 import com.bifos.assistant.connector.payment.domain.PaymentSites;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.HandedAfterApproval;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.HandoffOpen;
@@ -162,7 +163,7 @@ class OrderChecks {
                     yield NOT_ORDERED;
                 }
                 case FOUND -> {
-                    ordered(caller, approved);
+                    ordered(caller, approved, verdict.line(report));
                     paid(caller, target, target.sites().paidAttempt(result, verdict.matchedOrder(), verdict.matchedSite()));
                     yield ALREADY_ORDERED;
                 }
@@ -227,8 +228,14 @@ class OrderChecks {
 
 
     /** 이미 들어간 주문을 결제 묶음의 완료로 남긴다. 카드가 묶음에 붙어 그 승인으로 다시 제출할 수 없다. */
-    private void ordered(AgentExecution caller, ApprovedPurchase approved) {
+    private void ordered(AgentExecution caller, ApprovedPurchase approved, PaymentOrderReport.Line line) {
         Instant now = clock.instant();
+        // 앞서 비서가 보낸 결제가 있으면 그 주문이 늦게 나타난 것일 수 있어 사람이 냈다고 정하지 않는다
+        boolean submitted = approved.row().actionId() != null || reapproving(caller).isPresent();
+        boolean byPerson = !submitted && line != null && line.orderedAt() != null
+            && handedSince(caller, approved.choice()).stream().anyMatch(screen -> screen.covers(line.orderedAt()));
+        var settlement = new PaymentSettlement(byPerson ? PaymentSettlement.Payer.PERSON : PaymentSettlement.Payer.UNKNOWN, submitted,
+            line == null ? null : line.amountKrw());
         var row = approved.row();
         Long rootId = row.actionId();
         if (rootId == null) {
@@ -242,7 +249,7 @@ class OrderChecks {
             }
             row.attach(rootId);
         }
-        flows.close(flows.lock(rootId).orElseThrow(), true, now);
+        flows.closeFound(flows.lock(rootId).orElseThrow(), settlement, now);
     }
 
 
@@ -269,9 +276,7 @@ class OrderChecks {
 
     /** 구매를 맡긴 뒤에 넘겼거나, 그 전에 넘겼어도 맡긴 뒤에 돌려받은 화면이다. 주문서와 일반 카드를 함께 센다. */
     private List<HandedScreen> handedSince(AgentExecution caller, LastChoice choice) {
-        var plain = actions.findPlainHandoffs(caller.userId(), caller.subtaskId(), PaymentFlows.tabsOf(choice)).stream()
-            .map(row -> new HandedScreen(row.handoff().at(), row.handoff().closedAt(), false));
-        return Stream.concat(plain, flows.sheets(caller.userId(), ChoiceSubmissions.scope(caller), choice).stream())
+        return flows.handedScreens(caller.userId(), ChoiceSubmissions.scope(caller), choice)
             .filter(screen -> screen.returnedAt() == null || screen.returnedSince(choice.chosenAt())).toList();
     }
 

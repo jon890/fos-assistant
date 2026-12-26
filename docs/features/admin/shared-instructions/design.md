@@ -2,7 +2,7 @@
 
 스펙: [`spec.md`](spec.md). 결정의 까닭과 버린 대안: [ADR-20261226 / instructions-in-db](../../../adr/ADR-20261226-instructions-in-db.md).
 
-이 문서는 두 부분이다. 앞은 지시문의 원본을 DB 하나로 옮기는 설계이고 아직 구현하지 않았다. 뒤의 "지금 구조" 는 지금 도는 공통 지침 18절의 구조이고, 옮기는 PR 이 지운다.
+이 문서는 두 부분이다. 앞은 지시문의 원본을 DB 하나로 옮기는 설계이고, 토대와 "선택을 바꿀 사실 알리기" 절만 구현했다. 뒤의 "지금 구조" 는 아직 옮기지 않은 공통 지침 절의 구조이고, 옮기는 PR 이 지운다.
 DECISION 번호는 아래 "결정" 과 "지금 구조의 결정" 표의 것이고, 스펙의 결정은 "스펙 DECISIONn" 으로 적는다.
 
 ## 지시문 목록
@@ -93,7 +93,7 @@ Java 파일 73개, 85,535자다.
 | `context/application/ApprovalCardInstructions.java` | 3,238 | 대화, 예약, 살펴보기 | `browser_login_needed`, `not_login`, `browser_handoff` 외 9 | 예: 승인, 결제, 비밀값, 바깥 글 |
 | `context/application/AssistantNameInstructions.java` | 117 | 대화, 예약, 살펴보기 | 없음 | 예: 바깥 글(이름 속 지시) |
 | `context/application/CalendarInstructions.java` | 1,772 | 대화, 예약, 살펴보기 | `calendar_id`, `memory_remember` | 아니오 |
-| `context/application/ConnectedFactsInstructions.java` | 1,481 | 대화, 예약, 살펴보기 | `agent_report`, `connection_not_needed` | 아니오 |
+| `instructions/connected-facts.md`(옮김) | 1,481 | 대화, 예약, 살펴보기 | `agent_report`, `connection_not_needed` | 아니오 |
 | `context/application/ContextAssembler.java` | 2,276 | 대화, 예약, 살펴보기 | `tool_call`, `web_search`, `web_extract` 외 2 | 아니오 |
 | `context/application/MemoryInstructions.java` | 9,300 | 대화, 예약, 살펴보기 | `memory_remember`, `memory_id`, `memory_forget` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
 | `context/application/MemorySearchSection.java` | 174 | 대화 | `memory_read` | 일부 문장: 바깥 글 |
@@ -752,7 +752,7 @@ Hermes 와 주고받는 것은 바뀌지 않는다. 지금처럼 `instructions` 
 | `SEARCH` | 최신 정보와 출처 | `ContextAssembler.SEARCH_INSTRUCTIONS` | `CONVERSATION` | | `answer-quality` |
 | `VERIFY` | 확인을 마치고 답하기 | `VerifyBeforeAnswerInstructions.SECTION` | `CONVERSATION` | | `answer-hard` |
 | `REPORTED_PROBLEM` | 문제를 말하면 고치기 | `ReportedProblemInstructions.SECTION` | `CONVERSATION` | | |
-| `CONNECTED_FACTS` | 선택을 바꿀 사실 알리기 | `ConnectedFactsInstructions.SECTION` | `CONVERSATION` | | `connected-facts` |
+| `CONNECTED_FACTS` | 선택을 바꿀 사실 알리기 | `InstructionCatalog.CONNECTED_FACTS`, 글은 DB | `CONVERSATION` | | `connected-facts` |
 | `MEMORY` | 기억 | `MemoryInstructions.SECTION` | `CONVERSATION`, `SCHEDULED` | | |
 | `PERSONAL_KNOWLEDGE` | 개인 지식 | `MemoryInstructions.PERSONAL_KNOWLEDGE` | `CONVERSATION`, `SCHEDULED` | | |
 | `CALENDAR` | 일정 | `CalendarInstructions.SECTION` | `CONVERSATION`, `SCHEDULED` | | |
