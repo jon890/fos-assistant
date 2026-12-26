@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserKey;
@@ -73,6 +76,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -81,6 +85,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -137,6 +142,17 @@ public class PaymentFlows implements PaymentFlowHooks {
     static final String REPORT_RESUBMITTING = "주문 내역에 그 주문이 없어 서버가 같은 승인으로 결제 단추를 한 번 다시 누른다. 결제 단추를 직접 누르지 않고 결과를 기다린다.";
     static final String REPORT_CHECK_ORDERS = "주문 내역을 확실히 읽지 못했다. 주문서를 다시 열지 말고 사용자에게 주문 내역을 먼저 확인해 달라고 안내한다. "
         + "결제가 안 됐으면 카드에서 \"사지 않을래요\"(그 단추가 없으면 \"그만할래요\")를 누른 뒤 구매를 새로 요청하면 된다고 함께 알린다. 넘긴 화면은 그대로 둔다.";
+    static final String REPORT_ASKED = "주문 내역에 이번 결제일 수 있는 주문이 있어 서버가 대화에서 사용자에게 그 주문이 방금 결제한 것인지 물었다. 답이 올 때까지 주문서를 다시 열지 않고 "
+        + "넘긴 화면은 그대로 둔다. 같은 질문을 되풀이하지 않고, 답을 기다린다는 말로 짧게 끝낸다.";
+    /** 추가 인증과 마지막 선택은 비서가 누른 결제다. 다른 주문이라는 답을 받아도 앞선 승인으로 다시 누르지 않고 사람이 새로 승인한다. */
+    static final String UNKNOWN_NEW_CARD = REPORT_UNKNOWN + " 사용자가 내역의 주문은 다른 주문이고 새로 사려는 것이라고 답하면, 앞선 승인을 다시 쓰지 않고 새 카드를 열어 다시 승인받는다.";
+    static final String ANSWER_IGNORED = "사용자의 답을 기다리는 결제가 없거나 물은 뒤에 사용자가 보낸 새 메시지가 아니어서 받지 않았다. 답을 짐작해 넣지 않고, 결제됐다거나 안 됐다고 단정하지 않는다.";
+    static final String ANSWER_UNCLEAR = "답을 기다리는 결제가 둘 이상이라 어느 결제의 답인지 정하지 못했다. 사용자에게 결제 카드마다 결제했으면 '결제했어요'(그 단추가 없으면 '다 했어요'), 아니면 '사지 않을래요'(그 단추가 없으면 '그만할래요')를 눌러 달라고 알린다.";
+    static final String ANSWER_REOPENS = "사용자가 다른 주문이라고 해서 맡긴 일이 주문서를 다시 연다. 직접 열지 않고, 곧 새 결제 카드가 뜨면 화면에서 직접 결제해 달라고 알린다.";
+    /** 물을 때 짚는 줄의 상한이다. 짚지 않은 줄은 답을 받은 것으로 보지 않는다. */
+    private static final int ASK_LINES = 3;
+    private static final DateTimeFormatter SEEN_AT = DateTimeFormatter.ofPattern("M월 d일 HH:mm");
+    private static final DateTimeFormatter SEEN_ON = DateTimeFormatter.ofPattern("M월 d일");
     static final String REPORT_EXPIRED_AGAIN = "다시 연 결제 화면도 만료됐다. 다시 열지 말고 사용자에게 결제 화면이 다시 만료됐다고 알린다. 결제는 할 일로 옮겼다.";
     static final String REPORT_RESUME_UNCLEAR = "주문 내역에서 그 주문인지 확실하지 않다. 새 승인 카드를 띄우지 말고, 사용자에게 주문 내역을 직접 확인한 뒤 결제 할 일을 끝냄이나 그만둠으로 "
         + "닫고 결제가 안 됐으면 구매를 새로 요청해 달라고 안내한다.";
@@ -155,6 +171,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         HandoffOutcome.STOPPED, HandoffOutcome.UNAVAILABLE, HandoffOutcome.MOVED_ON);
 
     private final AppUserRepository users;
+    private final ChatMessageRepository messages;
     private final LastChoiceOffers choices;
     private final ConnectorActionRepository actions;
     private final ConnectorActionBodies bodies;
@@ -1049,7 +1066,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             List<PaymentApproval> opened = choice ? List.of() : approvals.of(rootId);
             PaymentSites sites = choice ? sites(userId, locked.flow().choice(), subtaskId, locked.flow().lookup().startedAt()) : PaymentSites.NONE;
             // 주문서 묶음은 주문 내역만 읽으라고 시켰다. 비서가 읽지 않은 결제 내역까지 적어도 찾은 주문을 버리지 않는다
-            PaymentOrderReport read = locked.flow().kind() == PaymentKind.ORDER_SHEET ? report.ordersOnly() : report;
+            PaymentOrderReport read = locked.flow().answers().without(locked.flow().kind() == PaymentKind.ORDER_SHEET ? report.ordersOnly() : report);
             Optional<PaymentOrderMatch.Result> settled = PaymentOrderMatch.settled(locked.flow(), opened, read);
             return new ReportTarget(null, read, rootId, opened, sites, settled.orElse(null), settled.isPresent() ? null
                 : PaymentOrderMatch.expected(locked.flow(), opened, sites, serviceTime.zone()),
@@ -1090,7 +1107,8 @@ public class PaymentFlows implements PaymentFlowHooks {
             log.info("결제 내역 대조 userId={} rootId={} result={} judged={} verdict={} limited={}", userId, target.rootId(), result,
                 target.settled() == null, verdict.result(), limited);
             String text = lookupId == null ? searchAgain(locked, result, now)
-                : lookedUp(locked, result, target.sites().paidAttempt(result, verdict.matchedOrder(), verdict.matchedSite()), now, after);
+                : lookedUp(locked, result, target.sites().paidAttempt(result, verdict.matchedOrder(), verdict.matchedSite()),
+                    result == PaymentOrderMatch.Result.AMBIGUOUS ? PaymentOrderMatch.maybePaid(locked.flow(), target.approvals(), target.report(), serviceTime.zone()) : List.of(), now, after);
             if (limited) {
                 return text + "\n" + REPORT_OVER_APPROVED;
             }
@@ -1153,13 +1171,13 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return REPORT_RESUME_UNCLEAR;
             }
             close(locked, false, now);
-            return REPORT_UNKNOWN;
+            return UNKNOWN_NEW_CARD;
         }
         Instant deadline = handedAt(first.id(), flow).map(at -> at.plus(properties.resubmitWithin())).orElse(null);
         if (lookup.entry() == PaymentEntry.OPEN && answeredAttempt(first.id(), flow)) {
             // 사람이 응답한 뒤 같은 시도의 인증 화면이 또 떴다. 새 화면이 만료됐어도 앞선 응답을 따라 다시 보내지 않고, 30분이 지났어도 새 선택을 저절로 띄우지 않는다
             close(locked, false, now);
-            return REPORT_UNKNOWN;
+            return UNKNOWN_NEW_CARD;
         }
         boolean retry = lookup.entry() == PaymentEntry.OPEN && lookup.withinResubmit() && deadline != null && now.isBefore(deadline)
             && !sheetHanded(locked);
@@ -1259,8 +1277,10 @@ public class PaymentFlows implements PaymentFlowHooks {
      * 기다리던 내역 읽기의 결과를 들어온 길대로 적는다.
      *
      * @param paidAttempt 내역에서 찾은 결제를 낸 시도의 자리. 찾지 못했거나 가릴 수 없으면 빈 값
+     * @param unclear 결과가 애매할 때 이번 결제일 수 있는 내역 줄
      */
-    private String lookedUp(PaymentRoot locked, PaymentOrderMatch.Result result, Optional<Integer> paidAttempt, Instant now, Runnable[] after) {
+    private String lookedUp(PaymentRoot locked, PaymentOrderMatch.Result result, Optional<Integer> paidAttempt, List<PaymentOrderReport.Line> unclear, Instant now,
+        Runnable[] after) {
         PaymentFlow flow = locked.flow();
         Long rootId = locked.first().id();
         if (result == PaymentOrderMatch.Result.FOUND) {
@@ -1289,7 +1309,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         if (flow.kind() == PaymentKind.AUTH) {
             if (!none || flow.retried() || flow.attemptActionId() == null) {
                 close(locked, false, now);
-                return REPORT_UNKNOWN;
+                return UNKNOWN_NEW_CARD;
             }
             if (flow.lookup().withinResubmit()) {
                 seal(locked.first(), flow.retrying(PaymentPhase.RESUBMITTING), now);
@@ -1306,7 +1326,14 @@ public class PaymentFlows implements PaymentFlowHooks {
             return REPORT_UNKNOWN;
         }
         if (!none) {
-            // 애매하면 다시 열지 않고 지금 화면을 그대로 넘긴 채 주문 내역부터 확인하게 한다
+            if (!unclear.isEmpty()) {
+                // 다시 열지 않고 지금 화면을 그대로 넘긴 채, 내역에서 본 줄을 짚어 방금 결제한 것인지 한 번 묻는다. 답은 answered 가 받는다
+                List<PaymentOrderReport.Line> shown = unclear.stream().limit(ASK_LINES).toList();
+                seal(locked.first(), flow.handed(null).asking(shown, now), now);
+                postNotice(locked.first(), askText(shown));
+                return REPORT_ASKED;
+            }
+            // 짚을 줄이 없으면 주문 내역부터 확인하게 한다
             seal(locked.first(), flow.handed(null), now);
             postNotice(locked.first(), CHECK_ORDERS_FIRST);
             return REPORT_CHECK_ORDERS;
@@ -1345,6 +1372,74 @@ public class PaymentFlows implements PaymentFlowHooks {
         PaymentFlow reopening = flow.retrying(PaymentPhase.REOPENING);
         seal(locked.first(), reopening, now);
         return PaymentContinuations.instruction(reopening, serviceTime.zone());
+    }
+
+
+    /** 내역에서 본 줄의 금액과 시각만 짚는다. 상품 이름은 바깥 글이라 서버의 말에 섞지 않는다. */
+    private String askText(List<PaymentOrderReport.Line> lines) {
+        String seen = lines.stream().map(line -> {
+            String at = line.orderedAt() != null ? SEEN_AT.format(line.orderedAt().atZone(serviceTime.zone())) + "에 들어간 "
+                : line.orderedOn() != null ? SEEN_ON.format(line.orderedOn()) + "에 들어간 " : "시각이 보이지 않는 ";
+            return at + (line.amountKrw() == null ? "금액이 보이지 않는 주문" : String.format(Locale.KOREA, "%,d원 주문", line.amountKrw()));
+        }).collect(Collectors.joining(", "));
+        return "결제 화면이 만료됐어요. 주문 내역에 " + seen + "이 보여요. 방금 결제한 주문이 맞나요? 내역의 시각은 한국 시각과 다를 수 있어요. 다른 주문이면 그렇다고 말씀해 주세요. 결제 화면을 다시 열어 드릴게요.";
+    }
+
+
+    /**
+     * 내역의 주문이 방금 결제한 것인지 물은 데에 사용자가 대화에서 답했다. 답의 뜻은 비서가 읽는다. 서버는 물은 뒤에 사용자가 새로 보낸 메시지에서 시작한 답만 받는다. 예약 실행,
+     * 이어 하기, 하위 작업은 사용자의 답을 받은 실행이 아니다.
+     *
+     * @param samePayment 방금 결제한 주문이 맞다는 답인가. 거짓이면 다른 주문이라 같은 결제의 주문서를 다시 연다. 결제 단추는 사람이 누른다
+     * @return 비서가 할 일 하나를 말하는 도구 결과 글
+     */
+    public String answered(Long userId, Long conversationId, Long executionId, boolean samePayment) {
+        Runnable[] after = new Runnable[1];
+        String reply = new TransactionTemplate(transactionManager).execute(status -> {
+            users.findByIdForUpdate(userId).orElseThrow();
+            Instant told = toldAt(conversationId, executionId).orElse(null);
+            List<PaymentRoot> waiting = told == null ? List.of() : roots(userId, conversationId).stream().filter(root -> awaitsAnswer(root.flow(), told)).toList();
+            if (waiting.size() > 1) {
+                return ANSWER_UNCLEAR;
+            }
+            PaymentRoot locked = waiting.stream().findFirst().flatMap(root -> lock(root.first().id())).filter(root -> awaitsAnswer(root.flow(), told)).orElse(null);
+            if (locked == null) {
+                return ANSWER_IGNORED;
+            }
+            Instant now = clock.instant();
+            Long rootId = locked.first().id();
+            log.info("내역의 주문이 이번 결제인지 답을 받았다 userId={} rootId={} same={}", userId, rootId, samePayment);
+            if (samePayment) {
+                close(locked, true, now);
+                return REPORT_DONE;
+            }
+            PaymentFlow reopening = locked.flow().differentOrders().retrying(PaymentPhase.REOPENING);
+            seal(locked.first(), reopening, now);
+            if (reopening.scope().subtaskId() != null) {
+                after[0] = () -> lookups.request(rootId, EnumSet.of(PaymentOrderReport.Source.ORDERS));
+                return ANSWER_REOPENS;
+            }
+            after[0] = () -> continuations.ownerChanged(rootId);
+            return PaymentContinuations.instruction(reopening, serviceTime.zone());
+        });
+        if (after[0] != null) {
+            after[0].run();
+        }
+        return reply;
+    }
+
+
+    private static boolean awaitsAnswer(PaymentFlow flow, Instant told) {
+        return flow.kind() == PaymentKind.ORDER_SHEET && flow.phase() == PaymentPhase.HANDED && flow.answers().askedAt() != null && told.isAfter(flow.answers().askedAt());
+    }
+
+
+    /** 이 실행을 시작한 사용자의 메시지가 온 때다. 사용자가 이 대화에 직접 보낸 질문에 답하는 실행이 아니면 빈 값이다. */
+    private Optional<Instant> toldAt(Long conversationId, Long executionId) {
+        return executions.findById(executionId)
+            .filter(run -> run.subtaskId() == null && run.treeRootId().equals(run.id()) && run.questionMessageId() != null && !run.unattended())
+            .flatMap(run -> messages.findById(run.questionMessageId()))
+            .filter(message -> message.role() == MessageRole.USER && message.conversationId().equals(conversationId)).map(ChatMessage::createdAt);
     }
 
 

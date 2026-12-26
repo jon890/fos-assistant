@@ -137,6 +137,12 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
+    /** 사용자의 답을 받아 지금 실행이 바로 주문서를 다시 연다. 비서에게 새로 시키지 않고 브라우저가 누구 차례인지만 다시 읽는다. */
+    void ownerChanged(Long rootId) {
+        actions.findById(rootId).ifPresent(this::readOwnerAgain);
+    }
+
+
     /** 주문서를 다시 맞춰 넘기거나 새 승인 카드를 준비하게 한다. */
     void reprepare(Long rootId) {
         resume(rootId);

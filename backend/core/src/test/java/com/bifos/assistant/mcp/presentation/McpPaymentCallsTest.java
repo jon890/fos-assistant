@@ -162,6 +162,38 @@ class McpPaymentCallsTest {
     }
 
 
+    @ParameterizedTest
+    @CsvSource({"SAME_PAYMENT,true", "OTHER_ORDER,false"})
+    @DisplayName("내역의 주문이 방금 결제한 것인지 물은 데에 사용자가 답하면 내역 보고가 아니라 답으로 넘긴다")
+    void passesUserAnswer(String answer, boolean samePayment) {
+        var tools = mock(McpPaymentTools.class);
+        var json = JsonMapper.builder().build();
+        var request = json.createObjectNode().put("readable", true).put("userAnswer", answer);
+        request.putArray("orders");
+
+        new McpPaymentCalls(tools, SEOUL).report(null, json.valueToTree(1), request);
+
+        verify(tools).answered(null, samePayment);
+    }
+
+
+    @Test
+    @DisplayName("사용자의 답에 모르는 값을 넣거나 주문 줄을 함께 보내면 받지 않는다")
+    void refusesMixedUserAnswer() {
+        var tools = mock(McpPaymentTools.class);
+        var json = JsonMapper.builder().build();
+        var unknown = json.createObjectNode().put("readable", true).put("userAnswer", "MAYBE");
+        unknown.putArray("orders");
+        var mixed = json.createObjectNode().put("readable", true).put("userAnswer", "OTHER_ORDER");
+        mixed.putArray("orders").addObject().put("source", "ORDERS");
+
+        new McpPaymentCalls(tools, SEOUL).report(null, json.valueToTree(1), unknown);
+        new McpPaymentCalls(tools, SEOUL).report(null, json.valueToTree(1), mixed);
+
+        verifyNoInteractions(tools);
+    }
+
+
     @Test
     @DisplayName("조회 번호 없이 두 내역의 읽기 표시를 보내면 여전히 받지 않고, 무엇을 빼거나 넣을지 답한다. 표시를 뺀 호출은 번호 없는 보고로 넘긴다")
     void tellsHowToFixReportWithoutLookup() {

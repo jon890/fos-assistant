@@ -55,6 +55,15 @@ public interface PaymentHandoffs {
     String report(Long userId, Long originExecutionId, UUID lookupId, boolean readable, List<Line> orders, Boolean ordersReadable, Boolean paymentsReadable);
 
 
+    /**
+     * 내역의 주문이 방금 결제한 것인지 물은 데에 사용자가 대화에서 답한 것을 받는다.
+     *
+     * @param samePayment 방금 결제한 주문이 맞다는 답인가. 거짓이면 다른 주문이고 새로 사려는 것이다
+     * @return 비서가 할 일 하나를 말하는 글
+     */
+    String answered(Long userId, Long originExecutionId, boolean samePayment);
+
+
     /** 넘기는 화면이다. */
     enum Stage {
         /** 결제 단추 앞 주문서다. */

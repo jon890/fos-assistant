@@ -103,7 +103,7 @@ public final class PaymentOrderMatch {
             if (flow.kind() == PaymentKind.LAST_CHOICE && !report.readable()) {
                 return Result.UNREADABLE;
             }
-            return maybePaid(flow, approvals, report, zone) ? Result.AMBIGUOUS : Result.NONE;
+            return maybePaid(flow, approvals, report, zone).isEmpty() ? Result.NONE : Result.AMBIGUOUS;
         }
         return judged;
     }
@@ -127,12 +127,13 @@ public final class PaymentOrderMatch {
 
 
     /**
-     * 판정 모델이 없다고 했지만 이번 결제일 수 있는 줄이 있는가. 두 번 결제를 막는 경계라 금액이 이번 결제의 어느 금액과도 다르거나 보낸 때보다 분명히 앞선 줄만 다른 주문으로 본다.
+     * 이번 결제일 수 있는 줄이다. 하나라도 있으면 판정 모델의 "없다" 를 받지 않고, 사용자에게 물을 때 짚는다. 두 번 결제를 막는 경계라 금액이 이번 결제의 어느 금액과도 다르거나 보낸 때보다 분명히 앞선 줄만 다른 주문으로 본다.
      * 금액이나 시각이 보이지 않으면 이번 결제일 수 있다. 출처, 상태, 상품 이름, 금액 종류로는 빼지 않는다. 취소나 대기 줄도 이번 주문이면 사람이 확인해야 한다.
      */
-    private static boolean maybePaid(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, ZoneId zone) {
+    public static List<PaymentOrderReport.Line> maybePaid(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, ZoneId zone) {
         List<Sent> sent = sent(flow, approvals);
-        return report.orders().stream().anyMatch(line -> sent.stream().anyMatch(payment -> payment.sameAmount(line.amountKrw()) && !before(line, payment.at(), zone)));
+        return report.orders().stream()
+            .filter(line -> sent.stream().anyMatch(payment -> payment.sameAmount(line.amountKrw()) && !before(line, payment.at(), zone))).toList();
     }
 
 

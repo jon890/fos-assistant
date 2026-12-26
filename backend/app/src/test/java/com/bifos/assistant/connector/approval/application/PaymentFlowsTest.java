@@ -629,7 +629,7 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         String reply = openExpiredAndReport(waiting, "NONE", earlier);
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
-        assertThat(reply).contains("결제되지 않았다고 전하지 않는다");
+        assertThat(reply).contains("결제되지 않았다고 전하지 않는다", "앞선 승인을 다시 쓰지 않고 새 카드를 열어 다시 승인받는다");
         assertThat(contents.findById(waiting.id()).orElseThrow().resubmitClaimedAt()).as("다시 누르기를 시작하지 않는다").isNull();
         verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
     }

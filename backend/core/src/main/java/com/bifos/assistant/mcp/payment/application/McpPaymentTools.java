@@ -84,6 +84,11 @@ public class McpPaymentTools {
     private static final String REPORT_CHOICE = "ordersReadable 과 paymentsReadable 은 지시가 두 이름을 적어 달라고 했을 때만 둘 다 넣는다. 그 밖의 지시에는 lookupId, readable, orders 만 보내고 "
         + "readable 은 지시한 내역을 읽었는지로 정한다. 주문 내역만 확인하라는 지시면 주문 내역을 읽었을 때 true 다. lookupId 를 받지 않았으면 lookupId 와 두 표시를 모두 빼고 "
         + "readable 과 orders 만 보낸다. 번호를 지어내지 않는다. 결과 글이 lookupId 를 주면 그 지시대로 다시 보고한다.";
+    /** 물은 줄에 사용자가 한 답이다. 값은 {@link #reportDefinition} 의 {@code userAnswer} 다. */
+    public static final String SAME_PAYMENT = "SAME_PAYMENT";
+    public static final String OTHER_ORDER = "OTHER_ORDER";
+    private static final String ANSWER_DESCRIPTION = "주문 내역의 주문이 방금 결제한 것이 맞는지 대화에 물은 뒤 사용자가 새 메시지로 답했을 때만 넣는다. 그 주문이 맞다고 하면 SAME_PAYMENT, 다른 주문이고 "
+        + "이번 것은 아직 사지 않았다고 하면 OTHER_ORDER 다. 이때는 readable 을 true, orders 를 빈 배열로 두고 다른 칸은 뺀다. 새 주문서를 따로 열거나 일을 새로 맡기지 말고 이 칸으로 먼저 알린다. 답을 짐작해 넣지 않는다.";
     private static final String LOOKUP_ID_DESCRIPTION = "내역을 확인하라는 지시에 적힌 번호 그대로. 받지 않았으면 이 칸을 뺀다.";
     private static final String SOURCE_READABLE_DESCRIPTION = "을 읽었는가. 지시가 ordersReadable 과 paymentsReadable 을 적어 달라고 했을 때만 둘 다 넣고, 그 밖에는 뺀다.";
 
@@ -158,6 +163,14 @@ public class McpPaymentTools {
     }
 
 
+    public Map<String, Object> answered(McpCaller caller, boolean samePayment) {
+        if (unattended(caller)) {
+            return refused(UNATTENDED);
+        }
+        return McpToolService.success(handoffs.answered(caller.user().id(), caller.executionId(), samePayment));
+    }
+
+
     public Map<String, Object> report(McpCaller caller, UUID lookupId, boolean readable, List<PaymentHandoffs.Line> orders) {
         if (unattended(caller)) {
             return refused(UNATTENDED);
@@ -229,6 +242,7 @@ public class McpPaymentTools {
         report.put("lookupId", Map.of("type", "string", "format", "uuid", "description", LOOKUP_ID_DESCRIPTION));
         report.put("readable", Map.of("type", "boolean", "description", "지시한 내역을 모두 읽었을 때만 true. 지시하지 않은 내역은 세지 않는다."));
         report.put("orders", Map.of("type", "array", "maxItems", ORDERS_MAX, "items", line));
+        report.put("userAnswer", Map.of("type", "string", "enum", List.of(SAME_PAYMENT, OTHER_ORDER), "description", ANSWER_DESCRIPTION));
         if (choice) {
             report.put("ordersReadable", Map.of("type", "boolean", "description", "주문 내역" + SOURCE_READABLE_DESCRIPTION));
             report.put("paymentsReadable", Map.of("type", "boolean", "description", "결제 내역" + SOURCE_READABLE_DESCRIPTION));

@@ -930,7 +930,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"일치하는 주문이 없다\"}");
         var earlier = new PaymentHandoffs.Line("컵", 18900L, 1, clock.instant().minus(Duration.ofHours(9)), null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL");
 
-        assertThat(checked(true, List.of(earlier))).contains("결제되지 않았다고 전하지 않는다").doesNotContain("일치하는 주문이 없다", "다시 승인받지 않는다");
+        assertThat(checked(true, List.of(earlier))).contains("화면을 처음 넘기기 하루 전부터의 내역", "이 승인으로는 결제를 보내지 않았다")
+            .doesNotContain("일치하는 주문이 없다", "다시 승인받지 않는다", "결제를 보내기 하루 전");
 
         assertThat(pay()).isFalse();
         assertThat(clicks).hasValue(0);
@@ -1888,6 +1889,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
         String reply = flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(paid), true, true));
         assertThat(reply).contains("이번 결제가 없다고 볼 수 없다").doesNotContain("일치하는 주문이 없다");
+        assertThat(reply).as("다른 주문이라는 답을 받은 뒤의 길").contains("앞선 승인을 다시 쓰지 않고 새 카드를 열어 다시 승인받는다");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         clock.advance(Duration.ofMinutes(1));
         assertThat(click(order("컵", 0, 18900, true), true)).isFalse();
