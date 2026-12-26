@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { createServer as createTcp, type AddressInfo } from "node:net";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Duplex } from "node:stream";
@@ -116,11 +116,7 @@ async function fakeDocker(
   t: TestContext,
   exec?: (stream: Duplex) => void,
 ): Promise<{ socket: string; box: Container; streams: Duplex[] }> {
-  const probe = createTcp().listen(0, "127.0.0.1");
-  await once(probe, "listening");
-  const cdp = (probe.address() as AddressInfo).port;
-  probe.close();
-  const box: Container = { cdp, running: false };
+  const box: Container = { cdp: 0, running: false };
   const streams: Duplex[] = [];
   let command: string[] = [];
   const end = async (signal: NodeJS.Signals) => {
@@ -131,10 +127,12 @@ async function fakeDocker(
     }
     box.running = false;
   };
-  const start = () => {
+  /** CDP 가 열린 뒤에 끝난다. 포트를 미리 골라 넘기면 함께 도는 테스트가 먼저 쓸 수 있어 Chromium 이 고르게 한다. */
+  const start = async () => {
     box.running = true;
     if (exec) return;
-    box.chrome = spawn(
+    const profile = mkdtempSync(join(tmpdir(), "fos-block-profile-"));
+    const chrome = spawn(
       CHROMIUM!,
       [
         "--headless=new",
@@ -143,13 +141,25 @@ async function fakeDocker(
         "--disable-background-networking",
         "--disable-popup-blocking",
         "--site-per-process",
-        `--remote-debugging-port=${cdp}`,
-        `--user-data-dir=${mkdtempSync(join(tmpdir(), "fos-block-profile-"))}`,
+        "--remote-debugging-port=0",
+        `--user-data-dir=${profile}`,
         "about:blank",
       ],
       { stdio: "ignore" },
     );
-    box.chrome.once("exit", () => (box.running = false));
+    box.chrome = chrome;
+    chrome.once("exit", () => (box.running = false));
+    // Chromium 이 고른 포트를 첫 줄에 적는 파일이다. 쓰는 도중이면 비어 있을 수 있다
+    const chosen = join(profile, "DevToolsActivePort");
+    const port = () =>
+      existsSync(chosen)
+        ? Number(readFileSync(chosen, "utf-8").split("\n")[0])
+        : 0;
+    while (port() === 0) {
+      if (!box.running) throw new Error("Chromium 이 CDP 를 열기 전에 끝났다");
+      await pause(50);
+    }
+    box.cdp = port();
   };
   const server = createServer(async (incoming, outgoing) => {
     const body = (await incoming.toArray()).join("");
@@ -161,8 +171,10 @@ async function fakeDocker(
     else if (route === "GET /containers/shop/json")
       reply(200, { NetworkSettings: { Networks: { [NETWORK]: {} } } });
     else if (route === "POST /containers/shop/start") {
-      start();
-      reply(204);
+      await start().then(
+        () => reply(204),
+        (error: Error) => reply(500, { message: error.message }),
+      );
     } else if (route === "POST /containers/shop/exec") {
       command = JSON.parse(body).Cmd;
       reply(201, { Id: "guard" });
@@ -180,7 +192,7 @@ async function fakeDocker(
     );
     if (exec) return exec(stream);
     const guard = spawn(process.execPath, command.slice(1), {
-      env: { ...process.env, BROWSER_CDP_PORT: String(cdp - 1) },
+      env: { ...process.env, BROWSER_CDP_PORT: String(box.cdp - 1) },
       stdio: ["pipe", "pipe", "inherit"],
     });
     guard.stdout.on("data", (chunk: Buffer) => stream.write(frame(chunk)));
@@ -350,22 +362,12 @@ test(
     const ask = await proxyOver(t, docker.socket);
     const add = `fetch("/cart/add", { method: "POST" }).then(() => "보냄", () => "막힘")`;
     const run = () => press(docker.box.cdp, `${shop.origin}/product`, add);
-    await ask("POST", "/containers/shop/start");
-    const ready = async () => {
-      while (
-        !(await fetch(`http://127.0.0.1:${docker.box.cdp}/json/version`).catch(
-          () => null,
-        ))
-      )
-        await pause(50);
-    };
-    await ready();
+    assert.equal((await ask("POST", "/containers/shop/start")).status, 204);
     assert.equal(await run(), "보냄");
     assert.equal((await ask("PUT", "/request-block", PUT)).status, 200);
     assert.equal(await run(), "막힘");
     await ask("DELETE", "/request-block");
-    await ask("POST", "/containers/shop/start");
-    await ready();
+    assert.equal((await ask("POST", "/containers/shop/start")).status, 204);
     assert.equal(await run(), "보냄");
     assert.equal(reached(shop.hits).length, 2);
   },
@@ -378,7 +380,8 @@ test(
     const docker = await fakeDocker(t);
     const ask = await proxyOver(t, docker.socket);
     await ask("PUT", "/request-block", PUT);
-    await ask("POST", "/containers/shop/start");
+    // 켜기가 실패하면 브라우저가 이미 끝나 있어, 종료를 기다리기 전에 확인한다
+    assert.equal((await ask("POST", "/containers/shop/start")).status, 204);
     const exited = once(docker.box.chrome!, "exit");
     docker.streams[0].destroy();
     await exited;
