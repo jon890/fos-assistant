@@ -80,7 +80,7 @@ public class ConnectorApprovalBrowser {
         if (waiting.isEmpty() || !usesBrowser(waiting.get().connectorId())) {
             return false;
         }
-        // 돈이 걸린 승인이 사람의 조작과 엉키지 않게 승인을 쓰지 않는다. 줄은 기다림 그대로라 돌려준 뒤 다시 승인한다
+        // 돈이 걸린 승인이 사람의 조작과 엉키지 않게 승인을 쓰지 않는다. 줄은 기다림 그대로라 사람이 카드를 마친 뒤 다시 승인한다
         if (owners.human(user.id())) {
             throw new ApiException(
                 ErrorCode.CONNECTOR_BROWSER_HELD, "the user browser is held by the person for this approval");
@@ -207,18 +207,9 @@ public class ConnectorApprovalBrowser {
     }
 
 
-    /** 사람이 그 사용자의 브라우저를 쥐고 있는가. 「직접 할게요」 와 열린 넘기기 카드 모두다. */
+    /** 사람이 열린 넘기기 카드로 그 사용자의 브라우저를 쥐고 있는가. */
     public boolean held(Long userId) {
         return owners.human(userId);
-    }
-
-
-    /**
-     * 사람이 「직접 할게요」 로 가져갔는가. 그 승인이 띄운 카드(멈춤 카드, 로그인 카드)를 닫으며 이어 가는 길은 그 카드가 만든 사람 차지로 막지 않는다
-     * (docs/features/browser/browser-lock/design.md 의 「주인 판정」).
-     */
-    public boolean taken(Long userId) {
-        return owners.taken(userId);
     }
 
 

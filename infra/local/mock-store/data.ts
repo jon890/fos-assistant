@@ -28,6 +28,8 @@ export const SCREENS = [
   "auth",
   "done",
   "orders",
+  /** 주문 내역에서 여는 주문 한 건의 상세다. */
+  "order",
   "payments",
 ] as const;
 export type Screen = (typeof SCREENS)[number];
@@ -60,7 +62,13 @@ const product = record({
   rewardKrw: won,
   reviews: count,
   options: list(
-    record({ id, name: text, values: list(record({ id, name: text }), 1) }),
+    record({
+      id,
+      name: text,
+      /** 옵션 창에서 고르는 모양이다. 단추를 늘어놓거나, 눌러야 펼쳐지는 목록이다. */
+      display: oneOf("chips", "list"),
+      values: list(record({ id, name: text }), 1),
+    }),
   ),
   /** 파는 조합이다. `options` 의 순서대로 고른 값의 이름을 적는다. 없는 조합은 팔지 않는다. */
   variants: list(record({ options: list(id), extraKrw: won, stock: count }), 1),

@@ -26,6 +26,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -49,6 +50,8 @@ import java.util.stream.Stream;
 /** {@link BrowserLogins} 의 진행 기록 하나다. {@link #lock} 을 쥔 쪽만 칸을 바꾼다. {@link #toString()} 은 값을 내지 않는다. */
 @Slf4j
 final class LoginEntry {
+    /** 사람이 직접 해야 끝나는 단계다. 화면을 열지 않았어도 다시 로그인이 여기서 멈춘다. */
+    private static final Set<LoginStep> PERSON_STEPS = EnumSet.of(LoginStep.CODE, LoginStep.HUMAN, LoginStep.QUESTION, LoginStep.CAPTCHA, LoginStep.CONSENT);
     private static final SecureRandom RANDOM = new SecureRandom();
     /**
      * 사람의 요청이 잠금을 기다리는 상한이다. 웹이 2초마다 카드를 읽고, 요소가 많은 큰 화면에서는 그 읽기가 잠금을 꽤 쥔다. 바로 거절하면 「로그인을 마쳤어요」 와
@@ -118,13 +121,13 @@ final class LoginEntry {
     boolean child;
     /** 비서가 로그인 카드를 요청해 시작한 저장 로그인 시도인가. */
     volatile boolean loginRequested;
+    /**
+     * 비서가 저장 로그인으로 다시 로그인하는 흐름이면 시작한 뒤 사람이 카드의 원격 화면을 열었는지 묻는다. 참이면 다음 값 넣기와 제출, 누르기를 하지 않는다.
+     * 카드에서 사람이 하는 흐름은 늘 거짓이다.
+     */
+    volatile BooleanSupplier taken = () -> false;
     /** 로그인 입구를 눌러 들어온 로그인 탭이다. 처음 주소로 다시 열면 입구부터 다시 들어간다({@link LoginEntrance#reenter}). */
     boolean entered;
-    /**
-     * 비서가 저장 로그인으로 다시 로그인하는 흐름이면 사람이 「직접 할게요」 로 가져갔는지 묻는다. 참이면 다음 값 넣기와 제출을 하지 않는다. 카드에서 사람이 하는
-     * 흐름은 늘 거짓이다(browser-lock 설계 「카드에서 사람이 하는 로그인」).
-     */
-    BooleanSupplier taken = () -> false;
     /** 사람이 원격 화면에 마지막으로 입력한 시각을 읽는다({@link ProviderSteps#screenInput}). 카드의 진행 기록에만 붙인다. 붙이지 않았으면 알 수 없는 것이라 null 이다. */
     Supplier<Optional<Instant>> screenInput;
     /** 기억한 간편 로그인 단추의 글이다. 다시 로그인이나 접힌 단추를 펼칠 때 판단에 맥락으로 준다. 없으면 null 이다. */
@@ -250,6 +253,8 @@ final class LoginEntry {
     volatile ProviderStage provider;
     /** 카드로 받은 아이디나 비밀번호를 칸에 넣고 제출한 횟수다. 인증번호, 보안 질문의 답, 그림 글자만 넣은 제출은 세지 않는다. */
     int submits;
+    /** 이 흐름이 저장한 비밀번호를 넣고 제출했는가. 아이디만 낸 때는 거짓이고, 원래 사이트로 돌아와 {@link #submits} 가 0 이 돼도 지우지 않는다. */
+    boolean savedPasswordSent;
     /**
      * 2단계 인증 요청 단추를 누른 때의 {@link #submits} 와 그 단추 글이다. 서버는 아이디나 비밀번호 제출 한 번 뒤에 한 번만 누르고(누른 뒤 새 문서가 열리거나
      * 인증번호를 틀려도 다시 누르지 않는다), 사람이 카드에서 누른 요청도 여기 남겨 그 뒤 서버가 누르지 않는다. 서버가 누른 단추는 카드에 "다시 보내기" 로
@@ -1683,5 +1688,14 @@ final class LoginEntry {
     @Override
     public String toString() {
         return "BrowserLogins.LoginEntry[값 숨김]";
+    }
+
+
+    /**
+     * 사람이 카드의 화면을 열어 다시 로그인을 멈췄는가. 사이트의 로그인 실패가 아니라 사이트 줄에 적지 않는다. 적으면 사람 없는 실행이 그 사이트의 자동 로그인을 건너뛴다.
+     * 인증번호처럼 사람이 할 단계까지 갔거나, 저장한 비밀번호를 이미 제출해 결과를 모르면 거짓이다. 적지 않으면 사람 없는 실행이 같은 비밀번호를 또 낸다.
+     */
+    boolean stoppedByOpenedScreen(LoginStep step) {
+        return taken.getAsBoolean() && !savedPasswordSent && !PERSON_STEPS.contains(step);
     }
 }

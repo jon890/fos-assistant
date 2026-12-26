@@ -18,6 +18,8 @@ public enum SaveOutcome {
     DISABLED(null),
     /** 값을 받은 뒤 그 사이트의 저장값이 바뀌어 늦은 저장이 덮지 않았다. */
     CHANGED(null),
+    /** 받은 값에 저장할 새 값이 없어 있던 그대로 두었다. */
+    UNCHANGED(null),
     /** 아이디를 몰라 저장하지 않았다. */
     SKIPPED("save_skipped");
 

@@ -243,6 +243,21 @@ class LoginJudgingTest {
 
 
     @Test
+    @DisplayName("비서가 다시 로그인하는 사이 사람이 카드의 화면을 열었으면 승인 화면의 기기 기억을 켜지 않는다")
+    void openedScreenDoesNotTurnOnRemember() {
+        BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+        LoginEntry entry = keepEntry(true);
+        entry.taken = () -> true;
+
+        keepJudging(JudgeDoubles.screens(), "{\"login\": true, \"stage\": \"approval\", \"guide\": [0], \"keep\": 1}", driver)
+            .card(entry, "T1", form(), true);
+
+        verify(driver, never()).keep(any(), any(), anyBoolean());
+        assertThat(entry.keptSites).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("사람이 원격 화면을 쥔 동안에는 우리가 제출한 뒤라도 승인 화면의 기기 기억과 유지 질문을 누르지 않는다")
     void screenHeldPressesNothing() {
         BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
@@ -369,18 +384,18 @@ class LoginJudgingTest {
 
 
     @Test
-    @DisplayName("비서의 다시 로그인을 사람이 가져갔거나, 사람이 원격 화면을 쥐었거나, 쓸 수 없는 단추이거나, 다른 호스트로 가는 링크면 판단이 골라도 누르지 않는다")
+    @DisplayName("비서의 다시 로그인 중 사람이 카드의 화면을 열었거나, 사람이 원격 화면을 쥐었거나, 쓸 수 없는 단추이거나, 다른 호스트로 가는 링크면 판단이 골라도 누르지 않는다")
     void autoPressBoundaries() {
         String answer = "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
-        LoginEntry taken = entry(true);
-        taken.taken = () -> true;
         LoginEntry screen = entry(true);
         screen.screenHeld = true;
-        for (LoginEntry entry : List.of(taken, screen)) {
-            LoginScreens elements = JudgeDoubles.screens();
-            when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true)));
-            judging(elements, answer).card(entry, "T1", form(), true);
-            verify(elements, never()).attempt(any(), any(), any(), any());
+        LoginEntry opened = entry(true);
+        opened.taken = () -> true;
+        for (LoginEntry entry : List.of(screen, opened)) {
+            LoginScreens held = JudgeDoubles.screens();
+            when(held.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true)));
+            judging(held, answer).card(entry, "T1", form(), true);
+            verify(held, never()).attempt(any(), any(), any(), any());
         }
         LoginScreenDigest.Element disabled = new LoginScreenDigest.Element(2, "button", "", "", "계속", "", "", "", -1, "", true, 0);
         LoginScreenDigest.Element away = new LoginScreenDigest.Element(2, "a", "", "", "계속", "", "", "", -1, "ads.other.net", false, 0);
