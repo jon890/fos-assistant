@@ -2,7 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-10-08
-- 당시 [ADR-043](../../backend/docs/adr/archive/ADR-043-커넥터는-plugin-의-connector-json-으로-선언하고-control-plane-은-범용-흐름만-갖는다.md) 의 `connector.json` 에 화면용 선택 칸을 더했다. 지금은 [ADR-20261026 / plugin-standard-format](../../hermes/docs/adr/ADR-20261026-plugin-standard-format.md) 에 따라 `assistant.json` 에 선언한다.
+- 당시 `connector.json` 에 화면용 선택 칸을 더했다. 지금은 [ADR-20261026 / plugin-standard-format](../../hermes/docs/adr/ADR-20261026-plugin-standard-format.md) 에 따라 `assistant.json` 에 선언한다.
 
 ### 결정
 

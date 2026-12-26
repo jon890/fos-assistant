@@ -18,17 +18,3 @@
 | [ADR-20261210 / handoff-stage](ADR-20261210-handoff-stage.md) | 넘겨받은 화면과 보기 화면은 한 껍데기와 얇은 줄로 열고, 열린 동안 Esc 와 뒤로 가기는 화면만 접는다 | Accepted. [ADR-20261111 / connector-handoff](../../../docs/adr/ADR-20261111-connector-handoff.md) 의 카드가 새 창을 여는 부분을 대체한다. 넓은 화면의 자리와 "전체 화면" 은 [ADR-20261222 / handoff-side-panel](ADR-20261222-handoff-side-panel.md) 이 대체한다 |
 | [ADR-20261222 / handoff-side-panel](ADR-20261222-handoff-side-panel.md) | 넘겨받은 화면과 보기 화면은 문서 맨 위에 그리고, 넓은 화면에서는 창 오른쪽에 열어 "전체 화면" 을 오간다 | Accepted |
 | [ADR-20261224 / theme-packs](ADR-20261224-theme-packs.md) | 화면의 값은 테마 팩 파일에 두고 생성기가 CSS 와 팩 목록을 만든다 | Accepted |
-
-## 보관
-
-결정 전체가 대체되거나 퇴역한 ADR 이다. 파일은 `archive/` 에 있다.
-
-| 식별자 | 제목 | 상태 |
-| --- | --- | --- |
-| [ADR-051](archive/ADR-051-화면-색은-새벽-보라로-바꾸고-강조-색은-누를-것과-고른-것과-초점에만-쓴다.md) | 화면 색은 새벽 보라로 바꾸고 강조 색은 누를 것과 고른 것과 초점에만 쓴다 | Superseded ([ADR-20261203 / warm-palette](ADR-20261203-warm-palette.md), [ADR-20261204 / motion-tokens](ADR-20261204-motion-tokens.md), [ADR-20261204 / semantic-colors](ADR-20261204-semantic-colors.md)) |
-| [ADR-074](archive/ADR-074-지금-화면은-원래-기록을-읽어-만든-view-이고-정해진-카드-넷만-그린다.md) | 지금 화면은 원래 기록을 읽어 만든 view 이고 정해진 카드 다섯을 그린다 | Retired. [기본 대화 하나 스펙](../../../docs/features/chat/single-chat-ui/spec.md) DECISION7, DECISION43 으로 화면을 지웠다. 판정 API 는 관리자 지표가 읽어 남았다 |
-| [ADR-20261112 / handoff-drawer](archive/ADR-20261112-handoff-drawer.md) | 화면 넘기기 카드는 새 창 대신 대화 위 옆 패널에 "내 브라우저" 를 띄운다 | Superseded ([ADR-20261204 / handoff-panel](archive/ADR-20261204-handoff-panel.md)) |
-| [ADR-20261113 / todo-tab](archive/ADR-20261113-todo-tab.md) | 승인 카드와 넘기기 카드는 입력창 위에서 옆 패널의 "할 일" 탭으로 옮기고 입력창 위에는 한 줄만 남긴다 | Superseded ([ADR-20261204 / side-panel-tasks](archive/ADR-20261204-side-panel-tasks.md)) |
-| [ADR-20261204 / handoff-in-card](archive/ADR-20261204-handoff-in-card.md) | 화면 넘기기의 원격 화면은 그 넘기기 카드 자리에서 펼치고, 넘기기 화면은 한 번에 하나만 펼친다 | Superseded ([ADR-20261210 / handoff-stage](ADR-20261210-handoff-stage.md)) |
-| [ADR-20261204 / handoff-panel](archive/ADR-20261204-handoff-panel.md) | 화면 넘기기는 새 창 대신 대화 옆 패널의 "내 브라우저" 탭에서 풀고, 패널은 사람이 열 때만 열린다 | Superseded ([ADR-20261204 / handoff-in-card](archive/ADR-20261204-handoff-in-card.md)) |
-| [ADR-20261204 / side-panel-tasks](archive/ADR-20261204-side-panel-tasks.md) | 대화 옆 패널은 맡긴 일과 지난 작업을 모아 보는 곳이고, 승인은 대화 흐름에서 한다 | Superseded ([ADR-20261204 / no-side-panel](ADR-20261204-no-side-panel.md)) |

@@ -36,7 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 에이전트가 받는 Memory collection 을 읽고, 새 에이전트에 기본 collection 을 주고, 관리자가 고른 목록으로 바꾸고 변경을 기록한다
  * (ADR-053, ADR-20261008 / agent-memory-grants-admin).
  *
- * <p>커넥터 에이전트와 찾지 못한 에이전트는 아무것도 받지 않는다. 커넥터 에이전트는 줄이 있어도 같다(ADR-045).
+ * <p>찾지 못한 에이전트는 아무것도 받지 않는다.
  *
  * <p>찾은 에이전트는 줄과 상관없이 {@link AgentMemoryGrants#KNOWLEDGE} 를 받는다. 그 collection 은 줄로 두지 않고 관리자의 저장도 바꾸지 않는다
  * (ADR-20261203 / personal-knowledge).

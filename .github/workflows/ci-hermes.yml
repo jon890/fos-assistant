@@ -9,7 +9,6 @@ permissions:
 
 jobs:
   # 예전 hermes-tests 를 둘로 나눈 것이다. 두 job 이 서로 입력을 기다리지 않고 동시에 돈다.
-  # 나눈 까닭과 측정은 ADR-20261012 / ci-path-filter 가 갖는다.
   # required job 이 두 결과를 합쳐 `hermes` 로 판정한다.
   hermes-connectors:
     name: hermes-connectors

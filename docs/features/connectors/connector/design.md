@@ -231,5 +231,5 @@ MySQL 의 새 칸은 PR CI 의 `backend-mysql` 이 확인한다.
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 스펙 DECISION3, 설계 DECISION1 부터 DECISION4 | architecture | [ADR-20261120 / connector-auto-apply](../../../adr/archive/ADR-20261120-connector-auto-apply.md)(지금은 [ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md)). [ADR-20261007 / connector-live-reload](../../../adr/archive/ADR-20261007-connector-live-reload.md) 의 값 교체 재시작 대기와 ADR-083 의 "반영" 행을 개정한다 | 이 설계, [플러그인 연결](flow.md) 의 "바인딩의 반영 맞추기", `hermes/plugins/dashboard-profile-api/README.md` |
+| 스펙 DECISION3, 설계 DECISION1 부터 DECISION4 | architecture | [ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md) | 이 설계, [플러그인 연결](flow.md) 의 "바인딩의 반영 맞추기", `hermes/plugins/dashboard-profile-api/README.md` |
 | 스펙 DECISION5, 설계 DECISION6 | architecture, areas: operations | 같은 ADR | 운영 정기 작업은 `fos-home-infra` |
