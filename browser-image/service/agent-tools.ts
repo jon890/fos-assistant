@@ -505,6 +505,10 @@ export const texts: Readonly<Record<string, string>> = {
   "click.human_only.message": "사람만 할 요소라 누르지 않았다.",
   "click.human_only.next":
     "그 ref 를 마지막 단계로 browser_page_act 를 불러 사람에게 넘긴다",
+  "click.purchase_page.message":
+    "구매를 맡은 화면이라 이 도구로는 누르지 않았다. 브라우저 연결에는 문제가 없다.",
+  "click.purchase_page.next":
+    "같은 ref 로 browser_page_act 를 불러 누른다. 주문 내역이나 배송 조회처럼 이미 있는 정보를 보는 링크와 단추는 purchase 를 주지 않고 누른다. 맡은 주문을 준비하는 누르기이고 읽은 결과의 purchase_available 이 참일 때만 purchase 를 true 로 준다. 결제나 주문을 확정하는 단추는 이 안내로 누르지 않는다",
   "click.unknown_element.message":
     "그 요소가 지금 화면에 없거나 읽는 사이 화면이 바뀌어 누르지 않았다.",
   "click.unknown_element.next":

@@ -2283,6 +2283,24 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @Test
+    @DisplayName("구매를 맡은 화면에서 주문 내역 링크의 누르기가 막히면 연결 오류가 아니라 조작 도구로 누르라고 알리고, 안내대로 구매용 값 없이 누르면 한 번 눌린다")
+    void opensOrderHistoryFromPurchasePage() throws Exception {
+        startPurchasePlan();
+        choosePurchaseInCurrentTask(owners.resolve(PROFILE, root, root));
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"link","effect":"link:test","label":"주문 내역","href":"https://mail.example.com/orders","free_click":true,"delegatable":true}""");
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("\"purchase_available\":true");
+
+        assertThat(text(call("browser_page_click", click("e1")))).contains("purchase_page", "browser_page_act").doesNotContain("unavailable");
+        assertThat(service.acts).isEmpty();
+
+        JsonNode acted = call("browser_page_act", act("e1", "click", null));
+        assertThat(isError(acted)).as(text(acted)).isFalse();
+        assertThat(service.acts).hasSize(1);
+    }
+
+
     @ParameterizedTest(name = "좌석 고르기 화면={0}")
     @ValueSource(booleans = {true, false})
     @DisplayName("주문서까지만 맡은 일이 후보 카드를 띄우기 전에 좌석 화면이나 결제 화면을 읽으면 끝내라고만 하지 않고 후보 카드로 선택부터 받으라고 한다")

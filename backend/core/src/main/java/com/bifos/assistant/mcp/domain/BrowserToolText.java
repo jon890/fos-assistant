@@ -88,6 +88,8 @@ public enum BrowserToolText {
     CLICK_WRITE_REQUIRED_READ_ONLY_NEXT("click.write_required.read_only.next"),
     CLICK_HUMAN_ONLY_MESSAGE("click.human_only.message"),
     CLICK_HUMAN_ONLY_NEXT("click.human_only.next"),
+    CLICK_PURCHASE_PAGE_MESSAGE("click.purchase_page.message"),
+    CLICK_PURCHASE_PAGE_NEXT("click.purchase_page.next"),
     CLICK_UNKNOWN_ELEMENT_MESSAGE("click.unknown_element.message"),
     CLICK_UNKNOWN_ELEMENT_NEXT("click.unknown_element.next"),
     ACT_UNKNOWN_ELEMENT_MESSAGE("act.unknown_element.message", "step"),
