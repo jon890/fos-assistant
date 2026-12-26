@@ -102,7 +102,7 @@ public record SiteGuide(String name, String summary, String notice) {}
 
 ### 계약
 
-[`contracts/control-plane/browser.yaml`](../../../../contracts/control-plane/browser.yaml) 의 저장한 로그인 줄(`common.yaml#/components/schemas/Item`)에 필수 칸 `guide` 를 더한다. 경로와 요청은 바뀌지 않는다. `GET` 과 `PATCH`, `DELETE /api/v1/browser/saved-logins/{site}` 가 모두 같은 목록을 돌려주므로 셋 다 이 칸을 준다. `deleted` 줄에는 더하지 않는다. 지운 줄은 기록을 보이는 자리라 설명이 필요 없다.
+[`contracts/control-plane/browser/saved-login.yaml`](../../../../contracts/control-plane/browser/saved-login.yaml) 의 저장한 로그인 줄(`Item`)에 필수 칸 `guide` 를 더한다. 경로와 요청은 바뀌지 않는다. `GET` 과 `PATCH`, `DELETE /api/v1/browser/saved-logins/{site}` 가 모두 같은 목록을 돌려주므로 셋 다 이 칸을 준다. `deleted` 줄에는 더하지 않는다. 지운 줄은 기록을 보이는 자리라 설명이 필요 없다.
 계약을 먼저 고치고 `contracts/changes/<이름>.minor.md` 조각을 더한다([`contracts/README.md`](../../../../contracts/README.md) 의 "API 를 바꾸는 순서").
 
 ```yaml
@@ -139,7 +139,7 @@ SavedLoginSafetyLine:
     text: { type: string }
 ```
 
-새 스키마 넷(`SavedLoginGuide`, `SavedLoginAbility`, `SavedLoginSafetyLine`, `SavedLoginSafetyId`)은 그것을 쓰는 `Item` 과 같은 `common.yaml` 에 둔다. `SavedLoginSafetyId` 는 아래 표의 id 를 값으로 갖는 독립 enum 스키마다. 화면은 `text` 만 그리고 `id` 는 테스트와 순서 유지에 쓴다.
+새 스키마 넷(`SavedLoginGuide`, `SavedLoginAbility`, `SavedLoginSafetyLine`, `SavedLoginSafetyId`)은 그것을 쓰는 `Item` 과 같은 `browser/saved-login.yaml` 에 둔다. `SavedLoginSafetyId` 는 아래 표의 id 를 값으로 갖는 독립 enum 스키마다. 화면은 `text` 만 그리고 `id` 는 테스트와 순서 유지에 쓴다.
 웹은 `name` 이 있는 `text` 를 기존 Markdown 부품으로 그린다([rule-55](../../../code-rules/rule-55.md)). 공통 글과 안전 줄, `notices` 는 글자 그대로 그린다.
 
 ### 공통 글

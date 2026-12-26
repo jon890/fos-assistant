@@ -187,7 +187,10 @@ function checkRegular({ base, head }: CheckInput): string[] {
     return [`${ENTRY_FILE} 를 지울 수 없다.`];
   }
 
-  const contractChanged = changedPaths(base, head, CONTRACT_PREFIX);
+  // 영역 폴더의 README.md 는 계약이 아니라 검사 설명이다. 조각을 요구하지 않는다.
+  const contractChanged = changedPaths(base, head, CONTRACT_PREFIX).filter(
+    (file) => file.endsWith(".yaml"),
+  );
   const changeFilesChanged = changedPaths(base, head, CHANGES_PREFIX);
 
   for (const file of changeFilesChanged) {

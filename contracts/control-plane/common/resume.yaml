@@ -1,0 +1,60 @@
+components:
+  schemas:
+    ResumeView:
+      type: object
+      description: LIVE 만 conversationId, defaultChat, target 이 차고 RESUMED 만 queue 가 찬다. 차지 않는 칸은 빠진다
+      required:
+      - outcome
+      properties:
+        outcome:
+          $ref: '#/components/schemas/ResumeOutcome'
+        conversationId:
+          type: string
+          format: uuid
+        defaultChat:
+          type: boolean
+        target:
+          $ref: '#/components/schemas/ResumeTargetView'
+        queue:
+          $ref: './mid-turn-message.yaml#/components/schemas/PendingQueueView'
+    ResumeTargetView:
+      type: object
+      description: 살아 있는 카드다. 종류에 맞는 칸만 찬다
+      required:
+      - kind
+      - id
+      - messageId
+      - askIndex
+      properties:
+        kind:
+          $ref: '#/components/schemas/ResumeTargetKind'
+        id:
+          type: string
+          nullable: true
+          description: question 에서는 물은 실행 번호다
+        messageId:
+          type: integer
+          format: int64
+          nullable: true
+        askIndex:
+          type: integer
+          format: int32
+          nullable: true
+    ResumeOutcome:
+      type: string
+      description: 브리핑에서 멈춘 일이나 지켜보기 결과를 이어 가려 한 결과다. REQUEST_GONE 은 지켜보기의 처음 부탁이 담긴 메시지가 지워졌거나 읽을 수 없어 시작하지 않은 것이다
+      enum:
+      - LIVE
+      - RESUMED
+      - ALREADY_RUNNING
+      - STOPPED
+      - FINISHED
+      - REQUEST_GONE
+    ResumeTargetKind:
+      type: string
+      description: 대화에서 아직 살아 있는 카드 종류다
+      enum:
+      - approval
+      - handoff
+      - ask
+      - question

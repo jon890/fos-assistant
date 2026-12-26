@@ -1,0 +1,196 @@
+paths:
+  /internal/ops/connector-restart:
+    get:
+      tags:
+      - internal
+      operationId: restart
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RestartResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      security:
+      - serviceBearer: []
+      summary: GET /internal/ops/connector-restart
+  /internal/ops/browser-images:
+    get:
+      tags:
+      - internal
+      operationId: browserImages
+      description: 운영 배포 검사가 켜진 사용자 브라우저의 이미지 태그와 이미지가 알린 commit 을 읽는다. 사용자 키, 이름, 프로필 경로, 주소는 담지 않는다
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrowserImagesResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      security:
+      - serviceBearer: []
+      summary: GET /internal/ops/browser-images
+  /internal/ops/deploy-intake/pause:
+    post:
+      tags:
+      - internal
+      operationId: pause
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PauseRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      security:
+      - serviceBearer: []
+      summary: POST /internal/ops/deploy-intake/pause
+  /internal/ops/deploy-intake/{pauseId}:
+    get:
+      tags:
+      - internal
+      operationId: status
+      parameters:
+      - name: pauseId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      security:
+      - serviceBearer: []
+      summary: GET /internal/ops/deploy-intake/{pauseId}
+  /internal/ops/deploy-intake/{pauseId}/release:
+    post:
+      tags:
+      - internal
+      operationId: release
+      parameters:
+      - name: pauseId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      security:
+      - serviceBearer: []
+      summary: POST /internal/ops/deploy-intake/{pauseId}/release
+components:
+  schemas:
+    StatusResponse:
+      type: object
+      required: [pauseId, state, work, remainingSeconds]
+      properties:
+        pauseId:
+          type: integer
+          format: int64
+        state:
+          $ref: '#/components/schemas/DeployIntakeState'
+        work:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+        remainingSeconds:
+          type: integer
+          nullable: true
+          format: int64
+    DeployIntakeState:
+      type: string
+      enum: [WAITING, DRAINED, ABORTED, RELEASED]
+    PauseRequest:
+      type: object
+      properties:
+        force:
+          type: boolean
+    RestartResponse:
+      type: object
+      required: [restartWaiting, oldestWaitingSince, runningExecutions]
+      properties:
+        restartWaiting:
+          type: integer
+          format: int64
+        oldestWaitingSince:
+          type: string
+          format: date-time
+          nullable: true
+        runningExecutions:
+          type: integer
+          format: int32
+    BrowserImagesResponse:
+      type: object
+      required: [expectedCommit, browsers]
+      properties:
+        expectedCommit:
+          type: string
+          description: Control Plane 이 기대하는 브라우저 이미지 commit(40자리). 설정되지 않았으면 null 이다
+          nullable: true
+        browsers:
+          type: array
+          description: 지금 켜진 브라우저만 담는다
+          items:
+            $ref: '#/components/schemas/BrowserImageView'
+    BrowserImageView:
+      type: object
+      required: [image, commit, reachable]
+      properties:
+        image:
+          type: string
+          description: 그 컨테이너가 쓰는 이미지 태그. 읽지 못했으면 null 이다
+          nullable: true
+        commit:
+          type: string
+          description: 브라우저 서비스의 서명된 준비 응답이 알린 commit(40자리). 닿지 못했거나 알리지 않았으면 null 이다
+          nullable: true
+        reachable:
+          type: boolean
+          description: 브라우저 서비스가 서명된 응답으로 답했는가

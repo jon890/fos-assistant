@@ -1,0 +1,363 @@
+paths:
+  /api/v1/admin/model-catalog:
+    get:
+      tags:
+      - admin
+      operationId: groupModelCatalog
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupModelCatalogView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/model-catalog
+  /api/v1/admin/model-catalog/refresh:
+    post:
+      tags:
+      - admin
+      operationId: refreshModelCatalog
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogRefreshView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/admin/model-catalog/refresh
+  /api/v1/admin/model-hidden:
+    get:
+      tags:
+      - admin
+      operationId: hiddenModels
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HiddenModelsView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/model-hidden
+    put:
+      tags:
+      - admin
+      operationId: updateHiddenModels
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceHiddenModelsRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/admin/model-hidden
+  /api/v1/admin/model-hidden/candidates:
+    get:
+      tags:
+      - admin
+      operationId: hiddenCandidates
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupModelCatalogView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/model-hidden/candidates
+  /api/v1/admin/model-tiers:
+    get:
+      tags:
+      - admin
+      operationId: groupModelTiers
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupModelTiers'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/model-tiers
+  /api/v1/admin/model-tiers/personal/{categoryId}/added-models:
+    patch:
+      tags:
+      - admin
+      operationId: changeAddedModel
+      description: 개인 구독 범주에 모델 이름 하나만 추가하거나 지운다. 단계표와 다른 이름은 그대로 둔다. 이미 있는 이름을 추가하거나 없는 이름을 지우면 바꾸지 않고 204 다
+      parameters:
+      - name: categoryId
+        in: path
+        required: true
+        description: 범주 응답의 id 다
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeAddedModelRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다. 이름의 형식이 틀렸거나 20개를 넘거나 단계가 쓰는 이름을 지우면 VALIDATION_FAILED 다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PATCH /api/v1/admin/model-tiers/personal/{categoryId}/added-models
+components:
+  schemas:
+    HiddenModelEntry:
+      type: object
+      required: [provider, model]
+      properties:
+        provider:
+          type: string
+        model:
+          type: string
+          nullable: true
+          description: null 이면 그 provider 전체를 숨긴다
+    HiddenModelsView:
+      type: object
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/HiddenModelEntry'
+      required:
+      - entries
+    ReplaceHiddenModelsRequest:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/HiddenModelEntryRequest'
+    HiddenModelEntryRequest:
+      type: object
+      required: [provider]
+      properties:
+        provider:
+          type: string
+        model:
+          type: string
+          nullable: true
+          description: 생략하거나 null 을 보내면 그 provider 전체를 숨긴다
+    CatalogRefreshView:
+      type: object
+      required: [status, refreshedAt]
+      properties:
+        status:
+          $ref: '#/components/schemas/CatalogRefreshStatus'
+        refreshedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: 켜진 profile 의 마지막 성공 시각 중 가장 이르다. 성공한 적 없는 profile 이 있거나 물을 profile 이 없으면 null 이다
+    CatalogRefreshStatus:
+      type: string
+      description: REFRESHED 는 모두 다시 읽었을 때, REUSED 는 실패 없이 최소 간격 안이라 새로 묻지 않은 profile 이 있을 때, FAILED 는 다시 읽지 못한 profile 이 있을 때다
+      enum: [REFRESHED, REUSED, FAILED]
+    GroupModelTiers:
+      type: object
+      required: [tiers, groupDefaultTier, groupDefaultCategory, sharedName, nameSource, providersRead, personal]
+      properties:
+        tiers:
+          type: array
+          description: 공용 범주의 그룹 단계 정의다. provider 를 비운 단계는 비운 채 온다
+          items:
+            $ref: '../common/model-tier.yaml#/components/schemas/Tier'
+        groupDefaultTier:
+          $ref: '../common/model-tier.yaml#/components/schemas/NullableModelTier'
+        groupDefaultCategory:
+          type: string
+          nullable: true
+          description: >-
+            저장된 그룹 기본 범주다. null 이면 공용 범주다. 저장한 뒤 그 범주를 끄거나 그 단계를 비워도 값은 그대로 오고,
+            실행은 공용 범주로 돈다
+        sharedName:
+          type: string
+          nullable: true
+          description: 관리자가 정한 공용 범주 이름이다. 정하지 않았으면 null 이다
+        nameSource:
+          type: string
+          nullable: true
+          description: 공용 이름을 정하지 않았을 때 화면에 이름의 기준이 될 provider 다
+        providersRead:
+          type: boolean
+          description: Control Plane 이 시작한 뒤 provider 선언을 한 번이라도 읽었는가
+        personal:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonalCategoryView'
+    Model:
+      type: object
+      description: 개인 구독 범주의 단계에서 고를 수 있는 모델이다
+      required: [id, label, efforts, source]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        efforts:
+          type: array
+          description: >-
+            이 모델에서 고를 수 있는 reasoning 강도다. LISTED 모델이 비었으면 강도를 받지 않아 null 만 저장한다.
+            ADDED 모델은 지원하는 강도를 몰라 아는 강도를 모두 내고 null 도 받는다
+          items:
+            type: string
+        source:
+          $ref: '#/components/schemas/ModelSource'
+    ModelSource:
+      type: string
+      description: LISTED 는 provider 선언의 목록에서 읽은 모델, ADDED 는 관리자가 이름으로 추가했고 목록에 없는 모델이다
+      enum: [LISTED, ADDED]
+    ChangeAddedModelRequest:
+      type: object
+      required: [change, model]
+      properties:
+        change:
+          $ref: '#/components/schemas/AddedModelChange'
+        model:
+          type: string
+          description: 추가하거나 지울 모델 이름 하나다
+    AddedModelChange:
+      type: string
+      description: ADD 는 이름을 추가하고 REMOVE 는 지운다
+      enum: [ADD, REMOVE]
+    PersonalCategoryView:
+      type: object
+      required:
+        [id, categoryName, declared, installable, enabled, tiers, models, tokenReaders, modelsRead, runtimeVersion,
+         addedModels]
+      properties:
+        id:
+          type: string
+        categoryName:
+          type: string
+        declared:
+          type: boolean
+          description: 현재 Hermes 선언에 이 범주가 있는가. 없으면 끄거나 비우기만 할 수 있다
+        installable:
+          type: boolean
+        enabled:
+          type: boolean
+        tiers:
+          type: array
+          items:
+            $ref: '../common/model-tier.yaml#/components/schemas/Tier'
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/Model'
+        tokenReaders:
+          type: array
+          description: 이 범주의 토큰을 읽는 다른 provider 다. 공용 단계 옆 안내에 쓴다
+          items:
+            type: string
+        modelsRead:
+          type: boolean
+          description: 이번에 모델 목록을 읽었는가. 거짓이면 models 의 LISTED 는 마지막으로 읽은 목록이거나 비었다
+        runtimeVersion:
+          type: string
+          nullable: true
+          description: 모델 목록을 읽은 실행 프로그램의 버전이다. 모르면 null 이다
+        addedModels:
+          type: array
+          description: 관리자가 추가한 모델 이름이다. 목록에 나타나 models 에서 LISTED 로 보이는 이름도 남는다
+          items:
+            type: string
+    CatalogView:
+      type: object
+      nullable: true
+      description: 목록을 읽지 못했으면 null 이다
+      required: [providers, reasoningEfforts]
+      properties:
+        providers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProviderView'
+        reasoningEfforts:
+          type: array
+          items:
+            type: string
+    GroupModelCatalogView:
+      type: object
+      description: 그룹의 단계별 모델 목록과 숨길 모델 후보가 같은 모양을 쓴다
+      required: [catalog]
+      properties:
+        catalog:
+          $ref: '#/components/schemas/CatalogView'
+    ProviderView:
+      type: object
+      required: [provider, name, models, reasoning, unpricedModels]
+      properties:
+        provider:
+          type: string
+        name:
+          type: string
+        models:
+          type: array
+          items:
+            type: string
+        reasoning:
+          type: object
+          description: 모델 이름을 열쇠로 한 reasoning 지원과 끄기 지원이다. Hermes 가 밝히지 않은 값은 UNKNOWN 이다
+          additionalProperties:
+            $ref: '#/components/schemas/ReasoningCapability'
+        unpricedModels:
+          type: array
+          nullable: true
+          description: models 가운데 가격을 몰라 하루 한도에서 0원으로 세는 모델이다. 가격표를 읽지 못해 판단할 수 없으면 null 이다
+          items:
+            type: string
+    ReasoningCapability:
+      type: object
+      required: [support, disable]
+      properties:
+        support:
+          $ref: '#/components/schemas/ReasoningSupport'
+        disable:
+          $ref: '#/components/schemas/ReasoningSupport'
+    ReasoningSupport:
+      type: string
+      enum: [SUPPORTED, UNSUPPORTED, UNKNOWN]

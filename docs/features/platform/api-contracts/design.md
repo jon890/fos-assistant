@@ -6,12 +6,12 @@
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | 저장소 최상위 `contracts/control-plane/` 에 진입 파일 `openapi.yaml` 과 영역 파일을 둔다. 첫 계약은 PR1 에서 springdoc 이 낸 문서를 한 번 받아 영역별로 나누고 다듬는다. Redocly CLI lint 가 경고 하나도 실패로 본다 |
+| REQ1 | 저장소 최상위 `contracts/control-plane/` 에 진입 파일 `openapi.yaml` 과 영역 폴더의 도메인 파일을 둔다. 첫 계약은 PR1 에서 springdoc 이 낸 문서를 한 번 받아 영역별로 나누고 다듬는다. Redocly CLI lint 가 경고 하나도 실패로 본다 |
 | REQ2 | PR1 이 springdoc 의존성과 그 버전 줄을 지운다. 문서 경로는 보안 설정에서 따로 열지 않았으므로 의존성만 지우면 로그인한 요청은 404 를 받고, 로그인하지 않은 요청은 지금처럼 인증 단계에서 거절된다 |
 | REQ3 | 백엔드 테스트 도구 `OpenApiResponseContract` 가 MockMvc 응답을 계약의 그 경로, 메서드, 상태 코드 스키마와 대조한다. 영역 PR 이 그 영역의 컨트롤러 테스트에 붙인다 |
 | REQ4 | 웹 `pnpm contracts` 가 `openapi-typescript` 로 진입 파일에서 타입을 만든다. 서버 쪽 호출은 경로 틀로 응답 타입을 고르는 새 호출 함수를 쓰고, 중계된 응답을 읽는 브라우저 코드는 생성된 스키마 타입을 쓴다. 영역 PR 이 그 영역의 `unknown` 과 직접 쓴 응답 타입을 바꾼다 |
 | REQ5 | 백엔드 테스트 `ContractPathsTest` 가 Spring 의 요청 매핑 목록과 계약의 경로, 메서드 목록이 같은지 본다. PR1 에 넣는다 |
-| REQ6 | 모든 영역의 1단계가 끝난 뒤 OpenAPI Generator Gradle 플러그인이 영역 파일마다 record 를 만든다. 패키지와 이름은 "인터페이스와 데이터" 의 2단계 절이 정한다 |
+| REQ6 | 모든 영역의 1단계가 끝난 뒤 OpenAPI Generator Gradle 플러그인이 영역 폴더마다 record 를 만든다. 패키지와 이름은 "인터페이스와 데이터" 의 2단계 절이 정한다 |
 | REQ7 | PR 은 `contracts/changes/<이름>.<등급>.md` 조각을 더한다. CI 의 `quality` 잡이 조각 누락과 버전 직접 수정을 막는다. main 에 조각이 들어오면 `version-contract` workflow 가 GitHub App 토큰으로 버전 PR 을 열거나 고친다 |
 
 ## 책임과 경계
@@ -37,15 +37,21 @@ contracts/
   .redocly.yaml
   .redocly.lint-ignore.yaml
   control-plane/
-    openapi.yaml          # info, servers 없음(no-empty-servers 만 끔), 보안 방식, 영역 파일의 paths 를 $ref 로 묶음
-    common.yaml           # ErrorResponse, ErrorCode enum, 페이지 같은 공용 스키마
-    chat.yaml, agent.yaml, connectors.yaml, browser.yaml, memory.yaml,
-    proactive.yaml, admin.yaml, platform.yaml, internal.yaml
+    openapi.yaml          # info, servers 없음(no-empty-servers 만 끔), 보안 방식, 도메인 파일의 paths 를 $ref 로 묶음
+    common/<도메인>.yaml   # 둘 이상의 영역이 쓰는 스키마. ErrorResponse 와 ErrorCode enum 은 error.yaml
+    <영역>/
+      <도메인>.yaml        # 도메인의 경로와 그 도메인만 쓰는 스키마
+      common.yaml         # 이 영역의 여러 도메인이 쓰는 스키마
+      README.md           # 이 영역만의 응답 검사
+  templates/
   changes/
     <이름>.<major|minor|patch>.md
 ```
 
-- 영역 파일 이름은 `scripts/docs/feature-areas.json` 의 영역 id 를 쓴다. `/internal` 은 호출자가 Hermes 플러그인과 운영 작업이라 기능 영역과 따로 `internal.yaml` 하나에 둔다.
+- 영역 폴더 이름은 `scripts/docs/feature-areas.json` 의 영역 id 를 쓴다. `/internal` 은 호출자가 Hermes 플러그인과 운영 작업이라 기능 영역과 따로 `internal/` 에 둔다.
+- 영역 파일 하나가 수천 줄로 길어져 도메인마다 파일을 나눴다(DECISION13). 도메인 이름은 백엔드 패키지와 `docs/features/<영역>/` 의 기능 이름에 맞춘다. 경로와 스키마를 따로 모으지 않아, API 하나를 고칠 때 대개 파일 하나만 연다.
+- 도메인 파일은 자기 파일과 자기 영역의 `common.yaml`, 공용 폴더 `common/` 만 `$ref` 로 가리킨다. 함께 쓰는 스키마가 가리키는 스키마도 `common` 에 있어야 한다. `test/repo/contract-files.test.ts` 가 파일 자리와 이 규칙을 본다. 새 경로와 스키마의 자리를 고르는 법은 `contracts/README.md` 가 갖는다.
+- 폴더를 나눠도 도구는 진입 파일 하나를 묶어 읽으므로 웹 타입과 응답 검사는 파일 자리를 모른다. Java 생성만 영역 폴더를 직접 읽는다(아래 2단계).
 - OpenAPI 3.0.3 을 쓴다. 참고 저장소의 Java 생성 template 과 응답 검증기가 3.0 을 기준으로 맞춰져 있다. 3.1 은 nullable 표기가 달라 생성기마다 결과가 갈린다.
 - lint 는 Redocly 의 recommended 규칙에 경고도 실패로 본다. 진입 파일은 서버 주소를 적지 않으므로(공개 저장소에 운영 주소를 두지 않는다) `.redocly.yaml` 에서 `no-empty-servers` 하나만 끄고 까닭을 주석으로 남긴다. 응답이 `$ref` 하지 않는 `ErrorCode` 와 `x-sse-events` 로만 가리키는 SSE 이벤트 스키마는 `no-unused-components` 경고가 나므로, 그 스키마 이름만 `.redocly.lint-ignore.yaml` 에 까닭과 함께 둔다. 규칙 자체는 끄지 않는다.
 - 각 경로에 영역 tag 를 단다. 경로 목록 대조와 영역별 응답 검사가 tag 로 영역을 고른다.
@@ -58,7 +64,7 @@ contracts/
 
 ### 오류 응답과 오류 code (스펙 DECISION7)
 
-- `common.yaml` 의 `ErrorResponse` 가 지금 오류 본문의 모양(`code`, `message` 와 선택 칸)을 갖는다. `code` 칸은 `type: string` 이다.
+- `common/error.yaml` 의 `ErrorResponse` 가 지금 오류 본문의 모양(`code`, `message` 와 선택 칸)을 갖는다. `code` 칸은 `type: string` 이다.
 - 같은 파일의 `ErrorCode` 는 오류 code 전체의 문자열 enum 이다. 응답 스키마가 이 enum 을 `$ref` 하지 않는다. 웹이 비교용 값으로만 쓴다.
 - 백엔드 `ErrorCodeContractTest` 가 Java `ErrorCode` 의 이름 목록과 계약 enum 이 같은지 본다.
 - 웹은 `openapi-typescript` 의 `enum: true` 를 쓰지 않고, 생성 스크립트가 `ErrorCode` enum 값을 `as const` 배열로 따로 내보낸다. 응답을 enum 으로 읽지 않으므로 새 code 가 와도 화면이 깨지지 않는다.
@@ -79,9 +85,9 @@ contracts/
 ### 첫 계약 추출 (PR1)
 
 1. springdoc 이 있는 상태에서 일회성 테스트 하나가 MockMvc 로 `/v3/api-docs` 를 받아 파일로 쓴다. 이 테스트는 커밋하지 않는다.
-2. 스크립트가 경로로 영역을 정해 영역 파일로 나눈다. 기능 README 의 `covers:` 는 문서 영향 목록이라 한 경로가 여러 영역에 걸리거나 어디에도 없을 수 있어 쓰지 않는다. 규칙은 아래 순서이고 `contracts/README.md` 에 같은 표를 둔다.
-   - `/internal/` 로 시작하면 무조건 `internal.yaml` 이다.
-   - `/api/v1/admin/` 으로 시작하면 `admin.yaml` 이다.
+2. 스크립트가 경로로 영역을 정해 나눈다(그때는 영역마다 파일 하나였다). 기능 README 의 `covers:` 는 문서 영향 목록이라 한 경로가 여러 영역에 걸리거나 어디에도 없을 수 있어 쓰지 않는다. 규칙은 아래 순서이고 `contracts/README.md` 에 같은 표를 둔다.
+   - `/internal/` 로 시작하면 무조건 `internal` 이다.
+   - `/api/v1/admin/` 으로 시작하면 `admin` 이다.
    - 나머지는 경로 접두를 영역으로 대응한 표로 정하고, 맞는 접두가 여럿이면 가장 긴 것을 고른다. 첫 조각이 같아도 영역이 다를 수 있어서다. 접두는 문자열이 아니라 경로 조각 단위로 비교하고, 경로 변수는 이름을 보지 않고 자리만 본다(`{id}` 와 `{conversationId}` 는 같은 자리다). 경로 목록 대조와 같은 규칙이다.
      - `/api/v1/agents/{code}/proactive-check`, `/api/v1/agents/{code}/event-watches` 는 먼저 살펴보기 영역이고, 나머지 `/api/v1/agents` 는 에이전트 영역이다.
      - `/api/v1/chat/conversations/{id}/memory-uses` 는 기억 영역이고, 나머지 `/api/v1/chat` 은 대화 영역이다.
@@ -94,7 +100,7 @@ contracts/
 ### 경로 목록 대조 (스펙 DECISION8, REQ5)
 
 - `ContractPathsTest` 는 기존 전체 컨텍스트 테스트 기반([ADR-20261007 / test-context-base](../../../../backend/docs/adr/ADR-20261007-test-context-base.md))에서 `RequestMappingHandlerMapping` 의 (메서드, 경로 패턴) 목록을 꺼낸다. 그중 `/api/v1/` 과 `/internal/` 로 시작하는 것만 남긴다(스펙 DECISION6). 그래서 `/mcp` 와 Spring Boot 의 `/error` 는 따로 빼지 않아도 제외된다.
-- 계약은 swagger-parser 로 진입 파일을 읽어 `$ref` 로 묶인 영역 파일까지 푼다. Gradle 안에서 Node 를 부르지 않는다.
+- 계약은 swagger-parser 로 진입 파일을 읽어 `$ref` 로 묶인 도메인 파일까지 푼다. Gradle 안에서 Node 를 부르지 않는다.
 - 경로 변수 이름은 비교하지 않고 자리만 비교한다(`/a/{id}` 와 `/a/{conversationId}` 는 같다).
 - 여러 조각을 받는 경로 변수(`/api/v1/workspace/files/{*path}`)는 OpenAPI 로 그대로 쓸 수 없다. 계약에는 `/api/v1/workspace/files/{path}` 로 적고 그 매개변수에 `x-multi-segment: true` 를 단다. 테스트는 `{*x}` 를 여러 조각 자리로, 일반 `{x}` 와 다른 자리로 본다. 그래서 한쪽에만 `x-multi-segment` 가 있으면 실패한다.
 - 메서드를 적지 않은 매핑은 실패로 본다. 계약은 메서드마다 연산을 적어야 하기 때문이다. 예외는 테스트 안의 허용 목록(매핑 위치와 까닭)에만 둔다. 지금 허용할 것은 브라우저 중계 컨트롤러의 `/internal/browser-gateway/{token}/**` 모든 메서드 처리 하나다. 화면에서 온 요청이면 403, 아니면 404 를 내는 실패 전용 응답이라 외부가 기대고 부르는 연산이 아니고, 계약에 연산으로 적지 않는다.
@@ -137,16 +143,16 @@ contracts/
 
 2단계로 옮기기로 한 응답은 모두 생성 record 다. 남은 범위 칸은 비어 있다.
 
-- OpenAPI Generator Gradle 플러그인이 영역 파일마다 `build/generated/openapi` 에 record 를 만든다. 템플릿은 `contracts/templates/java-record/` 에 둔다. 참고 저장소의 `java-record` 템플릿과 같은 방식이고, 지금 계약이 쓰는 record 와 enum 부분만 이 저장소에서 새로 썼다. 참고 저장소는 공개 저장소가 아니라 원문을 옮기지 않았고, 그 템플릿의 `oneOf` 부모는 해당 스키마를 가진 영역을 옮길 때 더한다. 상품 제안 응답의 `snapshot`과 `choice`는 임의의 JSON 값이므로 `schemaMappings`로 Jackson의 `JsonNode`에 연결한다.
+- OpenAPI Generator Gradle 플러그인이 영역 폴더마다 `build/generated/openapi` 에 record 를 만든다. 템플릿은 `contracts/templates/java-record/` 에 둔다. 참고 저장소의 `java-record` 템플릿과 같은 방식이고, 지금 계약이 쓰는 record 와 enum 부분만 이 저장소에서 새로 썼다. 참고 저장소는 공개 저장소가 아니라 원문을 옮기지 않았고, 그 템플릿의 `oneOf` 부모는 해당 스키마를 가진 영역을 옮길 때 더한다. 상품 제안 응답의 `snapshot`과 `choice`는 임의의 JSON 값이므로 `schemaMappings`로 Jackson의 `JsonNode`에 연결한다.
 - 만드는 것은 응답 record 와 enum 이다. 이름이 `Request` 로 끝나는 스키마는 만들지 않는다. REQ6 이 응답 DTO 를 대상으로 하고 생성 record 에는 검증 annotation 이 없기 때문이다. 요청 record 는 Bean Validation 을 달아 직접 쓰고, 요청 칸의 값이 계약 enum 이면 생성 enum 을 그 칸의 타입으로 쓴다.
-- 패키지는 `com.bifos.assistant.shared.contract.<영역 파일 이름>` 이다. 계약 영역(`connectors`, `platform`, `internal` 등)은 Java 기능 패키지(`connector`, `usage` 등)와 1:1 로 맞지 않고, admin 아래에는 정해진 패키지만 둘 수 있다(rule-79). `shared` 는 층 순서 밖이라 어느 기능이든 쓸 수 있고, 생성 record 는 다른 패키지를 쓰지 않으므로 `shared` 가 도메인 패키지를 쓰지 않는다는 규칙도 지킨다([ADR-20261202 / package-layer-direction](../../../../backend/docs/adr/ADR-20261202-package-layer-direction.md)).
+- 패키지는 `com.bifos.assistant.shared.contract.<영역 폴더 이름>` 이다. 도메인은 패키지에 넣지 않는다. 계약 영역(`connectors`, `platform`, `internal` 등)은 Java 기능 패키지(`connector`, `usage` 등)와 1:1 로 맞지 않고, admin 아래에는 정해진 패키지만 둘 수 있다(rule-79). `shared` 는 층 순서 밖이라 어느 기능이든 쓸 수 있고, 생성 record 는 다른 패키지를 쓰지 않으므로 `shared` 가 도메인 패키지를 쓰지 않는다는 규칙도 지킨다([ADR-20261202 / package-layer-direction](../../../../backend/docs/adr/ADR-20261202-package-layer-direction.md)).
 - 최상위 클래스의 단순 이름은 운영 코드 전체에서 하나여야 한다(rule-45). `*Dtos` 안의 중첩 record 는 이 규칙에 들지 않는다. 같은 이름의 최상위 클래스(`shared.error.ErrorResponse`, `application.dto` 의 record 등)가 같은 응답이면 그 영역 PR 이 직접 쓴 클래스를 지우고 생성 record 로 바꾼다. 다른 뜻의 클래스면 계약의 스키마 이름에 `View` 를 붙여 피한다. 겹침은 rule-45 테스트가 잡는다.
 - 칸 안에 바로 적은 enum 은 템플릿이 타입을 만들지 않는다. 옮기는 영역 PR 이 독립 스키마로 뺀다.
 - 응답을 채우는 코드(엔티티에서 칸을 고르는 정적 메서드)는 그 기능의 presentation 에 직접 쓴다. `GeneratedResponseTypesTest` 가 옮긴 영역의 컨트롤러가 생성 타입만 돌려주는지 본다.
 - 백엔드 이미지는 웹과 같은 방식으로 `repo` build context 를 받아 builder 단계가 `contracts/` 를 `/contracts` 로 복사하고, Gradle 생성 작업이 `../contracts` 를 읽는다(`backend/Dockerfile`, `publish-images.yml`). PR CI 에는 백엔드 이미지를 빌드하는 job 이 없다. 이미지 빌드를 바꾸는 PR 은 머지 전에 Docker 로 한 번 빌드해 확인한다.
-- 생성 작업은 영역 파일마다 하나씩 두고 출력 폴더를 `build/generated/openapi/<영역>` 으로 나눈다. 모든 생성 작업을 main source set 에 넣고 `compileJava` 가 그 작업들에 기대게 한다.
-- 영역 파일은 진입 파일이 묶는 조각이라 `openapi`, `info` 줄이 없어 생성기가 그대로 읽지 못한다. 생성 작업 앞의 복사 작업이 계약 폴더를 `build/contract-specs/<영역>` 에 복사하고 그 영역 파일에 머리 줄을 붙인 사본을 만든다. 다른 파일을 가리키는 상대 `$ref` 는 복사본 옆에서 그대로 풀린다.
-- `common.yaml` 의 공용 스키마는 `common` 작업 하나만 `shared.contract.common` 에 만들고, 다른 영역 작업은 `importMappings` 로 그 클래스를 가리켜 다시 만들지 않는다. 플러그인 연결 영역에서 쓰는 공통 타입과 오류 응답은 `common` 작업이 만든다. 오류의 선택 칸은 값이 없으면 생략하고 연결 응답의 필수 칸은 값이 없어도 남긴다.
+- 생성 작업은 영역 폴더마다 하나씩 두고 출력 폴더를 `build/generated/openapi/<영역>` 으로 나눈다. 모든 생성 작업을 main source set 에 넣고 `compileJava` 가 그 작업들에 기대게 한다.
+- 생성기는 파일 하나를 읽고, 그 파서는 폴더로 나뉜 파일 사이의 배열 항목 `$ref` 를 풀지 못해 `List<Object>` 를 만든다(2026-12-25 확인). 그래서 생성 작업 앞의 작업이 만들 스키마와 그것이 가리키는 같은 영역의 스키마를 `build/contract-specs/<영역>` 에 한 파일로 합치고, 공용 폴더도 그 옆에 `common.yaml` 하나로 합친다.
+- 공용 폴더 `common/` 의 스키마는 `common` 작업 하나만 `shared.contract.common` 에 만들고, 다른 영역 작업은 `importMappings` 로 그 클래스를 가리켜 다시 만들지 않는다. 플러그인 연결 영역에서 쓰는 공통 타입과 오류 응답은 `common` 작업이 만든다. 오류의 선택 칸은 값이 없으면 생략하고 연결 응답의 필수 칸은 값이 없어도 남긴다.
 - 계약의 `ErrorCode` enum 은 웹 비교용이라 Java 로 만들지 않는다. Java 의 `shared.error.ErrorCode` 와 단순 이름이 겹치기 때문이다.
 - 계약 영역은 경로로 나뉘므로 그 영역의 컨트롤러가 다른 Java 패키지에 있을 수 있다. 기억 영역 계약의 `MemoryUseView`(이 답에 쓴 기억)는 컨트롤러가 대화 패키지에 있지만 기억 영역 PR 이 함께 옮긴다.
 - 3단계(컨트롤러 인터페이스 생성)는 2단계를 마친 뒤 따로 정한다. 지금 설계하지 않는다.
@@ -158,7 +164,7 @@ contracts/
 - `test/repo/doc-files.test.ts` 는 `docs/` 밖의 Markdown 을 정해진 자리만 허용한다. PR1 이 `OUTSIDE_DOCS` 에 `^contracts/changes/[a-z0-9._-]+\.(major|minor|patch)\.md$` 를 더하고, 까닭(계약 변경 조각은 버전 PR 이 읽고 지우는 입력이다)을 주석으로 남긴다. 맞는 이름과 틀린 이름(등급 없음, 하위 폴더)의 테스트도 함께 더한다. `contracts/README.md` 는 이미 README 규칙이 허용한다.
 - `scripts/contracts/changes.ts check --base <SHA> --head <SHA>` 가 아래를 본다. CI 의 `quality` 잡에서 PR 이벤트일 때만 돌고, base 는 체크아웃한 merge 커밋의 첫째 부모(`HEAD^1`, CI 가 합친 main)로 고정한다. 이벤트의 `pull_request.base.sha` 는 그 뒤 main 에 들어온 커밋을 빠뜨려 그 변경을 이 PR 의 변경으로 잡을 수 있어 쓰지 않는다(2026-12-10 개정, 마이그레이션과 플러그인 버전 검사도 같은 기준을 쓴다). 필수 검사 목록을 늘리지 않으려고 새 잡을 만들지 않는다.
 - 일반 PR 은 아래를 지킨다.
-  - `contracts/control-plane/` 을 바꿨으면 새 조각이 있다. 새 조각이 있으면 계약을 바꿨다.
+  - `contracts/control-plane/` 의 yaml 을 바꿨으면 새 조각이 있다. 영역 폴더의 README 는 계약이 아니라 조각이 필요 없다. 새 조각이 있으면 계약을 바꿨다.
   - 조각은 더하기만 한다. base 에 있던 조각을 지우거나 고치면 실패다.
   - 조각을 되살리는 길은 두지 않는다. 일반 PR 은 조각을 지울 수 없으므로 조각이 main 에서 사라지는 길은 버전 PR 뿐이고, 버전 PR 은 같은 base 의 `apply` 결과와 같아야 하므로 적용하지 않은 조각을 지울 수 없다. 계약 변경 없이 조각만 더하는 PR 은 늘 실패한다.
   - `info.version` 과 기록 줄이 base 와 같다.
@@ -188,7 +194,7 @@ contracts/
 ## 실패와 일관성
 
 - **PR1 크기**: 첫 계약은 경로 약 300개라 운영 코드 경고 기준(`scripts/pr/pr-size.mjs`)을 넘을 수 있다. 계약을 나눠 넣으면 경로 목록 대조가 처음부터 전체를 볼 수 없다. 그래서 나누지 않고 크기 경고의 까닭을 PR1 본문에 적는다. 그 뒤 계약 변경은 운영 코드로 센다. API 변경이므로 크기도 API 변경의 크기다.
-- **영역 PR 끼리 충돌**: 영역 파일이 나뉘어 있어 다른 영역 PR 은 같은 파일을 고치지 않는다. 공용 `common.yaml` 의 `ErrorCode` 는 줄 하나씩 더하므로 충돌해도 풀기 쉽다.
+- **PR 끼리 충돌**: 도메인 파일이 나뉘어 있어 다른 도메인을 고치는 PR 은 진입 파일 말고는 같은 파일을 고치지 않는다. 공용 `common/error.yaml` 의 `ErrorCode` 는 줄 하나씩 더하므로 충돌해도 풀기 쉽다.
 - **버전 PR 과 배포**: 버전 PR 머지는 `contracts/` 를 바꾸므로 이미지 게시와 배포가 한 번 더 돈다. 계약 PR 이 여럿 몰리면 버전 PR 하나에 모여 한 번만 더 돈다. 이미지 내용은 웹 생성 타입의 설명 주석만 달라진다. 이 비용은 사용자가 받아들였다(스펙 DECISION9). 자동으로 머지하므로 조각이 main 에 들어올 때마다 사람 손을 거치지 않고 배포가 한 번 더 이어진다.
 - **버전 PR 이 낡음**: 버전 PR 이 열린 동안 다른 계약 PR 이 들어오면 workflow 가 브랜치를 main 에서 다시 만든다. 그래서 버전 PR 은 늘 main 의 남은 조각 전부를 담는다.
 - **App 토큰이 없을 때**: workflow 는 실패로 끝나고 조각은 main 에 남는다. 조각이 남아 있어도 계약 PR 검사와 배포는 막히지 않는다. 토큰을 넣은 뒤 workflow 를 다시 돌리면 남은 조각을 한 번에 적용한다.
@@ -253,8 +259,9 @@ PR 나누기는 스펙이 정한 순서를 바꾸지 않는다. 스펙의 PR2(�
 | DECISION5 | 누락과 null | 다르게 본다. 늘 오는 칸은 `required`, null 일 수 있으면 `nullable`, `NON_NULL` 칸은 `required` 밖 | 작성자 | 지금 응답은 기본으로 null 칸을 내고, 일부 칸만 `@JsonInclude(NON_NULL)` 로 뺀다 |
 | DECISION6 | 조각 검사의 자리 | 필수 잡 `quality` 안. lint 도 같은 잡에 있다 | 작성자 | 필수 검사 목록과 브랜치 보호를 바꾸지 않는다. 조각 검사는 의존성이 필요 없고 lint 는 web 의존성이 필요하다 |
 | DECISION7 | 버전 봇을 넣는 PR | PR1 뒤, 응답 검사 첫 적용 앞의 독립 PR | 작성자 | 조각을 만드는 첫 계약 변경 전에 봇이 있어야 하고, PR1 은 이미 크다 |
-| DECISION8 | 2단계 생성 패키지 | `shared.contract.<영역 파일 이름>`. 이름이 겹치면 직접 쓴 클래스를 지우거나 스키마에 `View` 를 붙인다 | 작성자 | 계약 영역과 Java 기능이 1:1 이 아니고 admin 패키지 모양이 정해져 있다(rule-79). 단순 이름은 전체에서 하나여야 한다(rule-45) |
+| DECISION8 | 2단계 생성 패키지 | `shared.contract.<영역 폴더 이름>`. 이름이 겹치면 직접 쓴 클래스를 지우거나 스키마에 `View` 를 붙인다 | 작성자 | 계약 영역과 Java 기능이 1:1 이 아니고 admin 패키지 모양이 정해져 있다(rule-79). 단순 이름은 전체에서 하나여야 한다(rule-45) |
 | DECISION9 | PR1 의 크기 | 나누지 않고, 크기 경고가 나면 PR 본문에 까닭을 적는다 | 작성자 | 계약을 나눠 넣으면 경로 목록 대조가 처음부터 전체를 보지 못한다 |
 | DECISION10 | 첫 적용 영역 | 기억 영역 | 작성자 | 기능 수가 가장 적고 SSE 가 없어 도구 연결만 확인하기 좋다 |
 | DECISION11 | 웹의 경로별 타입 호출 | 경로 틀과 인자를 받는 새 함수 `callContract`. 중계 경로는 브라우저 쪽에서 스키마 타입을 쓴다 | 작성자 | 값이 채워진 경로 문자열로는 계약의 경로 키를 고를 수 없다 |
 | DECISION12 | 계약 도구를 두는 곳 | Redocly 와 `openapi-typescript` 는 `web` devDependencies, 조각 스크립트는 의존성 없는 Node | 작성자 | 루트에 `package.json` 이 없고 조각 검사는 의존성을 설치하지 않은 PR 에서도 돈다 |
+| DECISION13 | 계약 파일을 나누는 단위 | 영역마다 폴더, 그 안은 도메인마다 파일 하나. 경로와 스키마를 같은 파일에 둔다 | 사용자 2026-12-26 | 영역 파일 하나가 6천 줄을 넘어 고칠 곳을 찾기 어렵고, 같은 영역의 PR 끼리 한 파일에서 부딪힌다 |

@@ -2,7 +2,6 @@ package com.bifos.assistant.shared.contract;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.swagger.v3.core.util.Yaml;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.media.Schema;
 import java.util.List;
@@ -109,7 +108,7 @@ class ContractShapeTest {
 
     @Test
     @DisplayName("대화 구독 이벤트 표에 맡긴 실행의 두 이벤트가 있고 DTO 의 null 칸을 받는다")
-    void conversationEventsListDelegationEvents() throws Exception {
+    void conversationEventsListDelegationEvents() {
         Operation events = operation("GET /api/v1/chat/conversations/{conversationId}/events");
         @SuppressWarnings("unchecked")
         Map<String, Object> table = (Map<String, Object>)events.getResponses().get("200").getContent().get("text/event-stream")
@@ -118,9 +117,8 @@ class ContractShapeTest {
         Map<String, Object> schemas = (Map<String, Object>)table.get("schemas");
         assertThat(schemas).containsKeys("delegation_activity", "task_progress", "delta", "done");
 
-        // 이벤트 스키마는 x-sse-events 로만 가리켜 읽은 계약의 components 에 없다. 영역 파일에서 직접 읽는다.
-        var chat = Yaml.mapper().readTree(ContractFiles.CONTRACT_DIR.resolve("chat.yaml").toFile());
-        assertThat(chat.at("/components/schemas/ChatStreamEvent/properties/detail/nullable").asBoolean()).isTrue();
+        var detail = (Schema<?>)ReadOnlyContract.schemas().get("ChatStreamEvent").getProperties().get("detail");
+        assertThat(detail.getNullable()).isTrue();
     }
 
 

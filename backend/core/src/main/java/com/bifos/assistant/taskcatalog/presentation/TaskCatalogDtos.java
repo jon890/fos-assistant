@@ -5,7 +5,7 @@ import jakarta.validation.constraints.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 맡길 일 개인화 API(추천 탭과 보드 대기 카드)의 요청과 응답 모양이다. 계약은 {@code contracts/control-plane/chat.yaml} 의 {@code /api/v1/task-catalog} 경로가 갖는다. */
+/** 맡길 일 개인화 API(추천 탭과 보드 대기 카드)의 요청과 응답 모양이다. 계약은 {@code contracts/control-plane/chat/task-catalog.yaml} 의 {@code /api/v1/task-catalog} 경로가 갖는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TaskCatalogDtos {
 

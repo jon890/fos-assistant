@@ -213,631 +213,631 @@ security:
   - bearerAuth: []
 paths:
   /api/v1/artifact-vault:
-    $ref: './chat.yaml#/paths/~1api~1v1~1artifact-vault'
+    $ref: './chat/artifact.yaml#/paths/~1api~1v1~1artifact-vault'
   /api/v1/artifact-vault/auto/retry:
-    $ref: './chat.yaml#/paths/~1api~1v1~1artifact-vault~1auto~1retry'
+    $ref: './chat/artifact.yaml#/paths/~1api~1v1~1artifact-vault~1auto~1retry'
   /api/v1/artifact-vault/bulk-delete:
-    $ref: './chat.yaml#/paths/~1api~1v1~1artifact-vault~1bulk-delete'
+    $ref: './chat/artifact.yaml#/paths/~1api~1v1~1artifact-vault~1bulk-delete'
   /api/v1/artifact-vault/{id}:
-    $ref: './chat.yaml#/paths/~1api~1v1~1artifact-vault~1{id}'
+    $ref: './chat/artifact.yaml#/paths/~1api~1v1~1artifact-vault~1{id}'
   /api/v1/artifact-vault/{id}/archive:
-    $ref: './chat.yaml#/paths/~1api~1v1~1artifact-vault~1{id}~1archive'
+    $ref: './chat/artifact.yaml#/paths/~1api~1v1~1artifact-vault~1{id}~1archive'
   /api/v1/artifact-vault/{id}/content:
-    $ref: './chat.yaml#/paths/~1api~1v1~1artifact-vault~1{id}~1content'
+    $ref: './chat/artifact.yaml#/paths/~1api~1v1~1artifact-vault~1{id}~1content'
   /api/v1/artifact-vault/{id}/files/{path}:
-    $ref: './chat.yaml#/paths/~1api~1v1~1artifact-vault~1{id}~1files~1{path}'
+    $ref: './chat/artifact.yaml#/paths/~1api~1v1~1artifact-vault~1{id}~1files~1{path}'
   /api/v1/chat/conversations:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations'
+    $ref: './chat/conversation.yaml#/paths/~1api~1v1~1chat~1conversations'
   /api/v1/chat/conversations/room:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1room'
+    $ref: './chat/conversation.yaml#/paths/~1api~1v1~1chat~1conversations~1room'
   /api/v1/chat/conversations/{conversationId}:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}'
+    $ref: './chat/conversation.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}'
   /api/v1/chat/conversations/{conversationId}/attachments:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1attachments'
+    $ref: './chat/attachment.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1attachments'
   /api/v1/chat/conversations/{conversationId}/attachments/{attachmentId}:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1attachments~1{attachmentId}'
+    $ref: './chat/attachment.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1attachments~1{attachmentId}'
   /api/v1/chat/conversations/{conversationId}/connector-actions:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1connector-actions'
+    $ref: './chat/connector-approval.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1connector-actions'
   /api/v1/chat/conversations/{conversationId}/connector-conversation-grants:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1connector-conversation-grants'
+    $ref: './chat/connector-approval.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1connector-conversation-grants'
   /api/v1/chat/conversations/{conversationId}/connector-conversation-grants/{grantId}:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1connector-conversation-grants~1{grantId}'
+    $ref: './chat/connector-approval.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1connector-conversation-grants~1{grantId}'
   /api/v1/chat/conversations/{conversationId}/content-draft-jobs:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1content-draft-jobs'
+    $ref: './chat/content-draft.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1content-draft-jobs'
   /api/v1/chat/conversations/{conversationId}/content-drafts:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1content-drafts'
+    $ref: './chat/content-draft.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1content-drafts'
   /api/v1/chat/conversations/{conversationId}/content-drafts/{draftId}:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1content-drafts~1{draftId}'
+    $ref: './chat/content-draft.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1content-drafts~1{draftId}'
   /api/v1/chat/conversations/{conversationId}/content-drafts/{draftId}/revisions/{revision}:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1content-drafts~1{draftId}~1revisions~1{revision}'
+    $ref: './chat/content-draft.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1content-drafts~1{draftId}~1revisions~1{revision}'
   /api/v1/chat/conversations/{conversationId}/content-drafts/{draftId}/snapshots/{snapshotId}:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1content-drafts~1{draftId}~1snapshots~1{snapshotId}'
+    $ref: './chat/content-draft.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1content-drafts~1{draftId}~1snapshots~1{snapshotId}'
   /api/v1/chat/conversations/{conversationId}/content-drafts/{draftId}/snapshots/{snapshotId}/job:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1content-drafts~1{draftId}~1snapshots~1{snapshotId}~1job'
+    $ref: './chat/content-draft.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1content-drafts~1{draftId}~1snapshots~1{snapshotId}~1job'
   /api/v1/chat/conversations/{conversationId}/deliveries/{deliveryId}/retry/stream:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1deliveries~1{deliveryId}~1retry~1stream'
+    $ref: './chat/turn.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1deliveries~1{deliveryId}~1retry~1stream'
   /api/v1/chat/conversations/{conversationId}/events:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1events'
+    $ref: './chat/turn.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1events'
   /api/v1/chat/conversations/{conversationId}/executions/{executionId}/browser-card:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1executions~1{executionId}~1browser-card'
+    $ref: './chat/browser-card.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1executions~1{executionId}~1browser-card'
   /api/v1/chat/conversations/{conversationId}/executions/{executionId}/browser-frame:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1executions~1{executionId}~1browser-frame'
+    $ref: './chat/browser-card.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1executions~1{executionId}~1browser-frame'
   /api/v1/chat/conversations/{conversationId}/files/{path}:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1files~1{path}'
+    $ref: './chat/attachment.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1files~1{path}'
   /api/v1/chat/conversations/{conversationId}/follow-up-chat-starts:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1follow-up-chat-starts'
+    $ref: './chat/follow-up.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1follow-up-chat-starts'
   /api/v1/chat/conversations/{conversationId}/follow-up-confirms:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1follow-up-confirms'
+    $ref: './chat/follow-up.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1follow-up-confirms'
   /api/v1/chat/conversations/{conversationId}/follow-ups:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1follow-ups'
+    $ref: './chat/follow-up.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1follow-ups'
   /api/v1/chat/conversations/{conversationId}/login/site-changes:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1login~1site-changes'
+    $ref: './chat/site-change.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1login~1site-changes'
   /api/v1/chat/conversations/{conversationId}/login/site-changes/{cardId}:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1login~1site-changes~1{cardId}'
+    $ref: './chat/site-change.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1login~1site-changes~1{cardId}'
   /api/v1/chat/conversations/{conversationId}/handoffs:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs'
+    $ref: './chat/handoff.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/close:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1close'
+    $ref: './chat/handoff.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1close'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/view:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1view'
+    $ref: './chat/handoff.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1view'
   /api/v1/handoffs/{handoffId}/finish:
-    $ref: './chat.yaml#/paths/~1api~1v1~1handoffs~1{handoffId}~1finish'
+    $ref: './chat/handoff.yaml#/paths/~1api~1v1~1handoffs~1{handoffId}~1finish'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/connection:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1connection'
+    $ref: './chat/handoff.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1connection'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/connection/start:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1connection~1start'
+    $ref: './chat/handoff.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1connection~1start'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login'
+    $ref: './chat/login-card.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/simple-auth:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1simple-auth'
+    $ref: './chat/simple-auth.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1simple-auth'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/action:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1action'
+    $ref: './chat/login-card.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1action'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/done:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1done'
+    $ref: './chat/login-card.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1done'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/method:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1method'
+    $ref: './chat/login-card.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1method'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/reopen:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1reopen'
+    $ref: './chat/login-card.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1reopen'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/retry:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1retry'
+    $ref: './chat/login-card.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1retry'
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/screen:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1screen'
+    $ref: './chat/login-card.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1handoffs~1{handoffId}~1login~1screen'
   /api/v1/chat/conversations/{conversationId}/live-images:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1live-images'
+    $ref: './chat/attachment.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1live-images'
   /api/v1/chat/conversations/{conversationId}/media-observations:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1media-observations'
+    $ref: './chat/attachment.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1media-observations'
   /api/v1/chat/conversations/{conversationId}/media-observations/{assetId}:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1media-observations~1{assetId}'
+    $ref: './chat/attachment.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1media-observations~1{assetId}'
   /api/v1/chat/conversations/{conversationId}/memory-captures:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1memory-captures'
+    $ref: './chat/memory-capture.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1memory-captures'
   /api/v1/chat/conversations/{conversationId}/messages/page:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1messages~1page'
+    $ref: './chat/message.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1messages~1page'
   /api/v1/chat/conversations/{conversationId}/messages/{messageId}/photo:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1messages~1{messageId}~1photo'
+    $ref: './chat/attachment.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1messages~1{messageId}~1photo'
   /api/v1/chat/conversations/{conversationId}/model-tier:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1model-tier'
+    $ref: './chat/model-tier.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1model-tier'
   /api/v1/chat/conversations/{conversationId}/pending:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1pending'
+    $ref: './chat/mid-turn-message.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1pending'
   /api/v1/chat/conversations/{conversationId}/pending/send:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1pending~1send'
+    $ref: './chat/mid-turn-message.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1pending~1send'
   /api/v1/chat/conversations/{conversationId}/pending/{pendingId}:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1pending~1{pendingId}'
+    $ref: './chat/mid-turn-message.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1pending~1{pendingId}'
   /api/v1/chat/conversations/{conversationId}/pending/{pendingId}/steer:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1pending~1{pendingId}~1steer'
+    $ref: './chat/mid-turn-message.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1pending~1{pendingId}~1steer'
   /api/v1/chat/conversations/{conversationId}/product-offers:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1product-offers'
+    $ref: './chat/product-offer.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1product-offers'
   /api/v1/chat/conversations/{conversationId}/regenerate/stream:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1regenerate~1stream'
+    $ref: './chat/turn.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1regenerate~1stream'
   /api/v1/chat/conversations/{conversationId}/running:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1running'
+    $ref: './chat/turn.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1running'
   /api/v1/chat/conversations/{conversationId}/tasks:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1tasks'
+    $ref: './chat/delegated-work.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1tasks'
   /api/v1/chat/conversations/{conversationId}/tasks/{taskId}/stop:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1tasks~1{taskId}~1stop'
+    $ref: './chat/delegated-work.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1tasks~1{taskId}~1stop'
   /api/v1/chat/conversations/{conversationId}/works/{workId}/asks/{askId}/answer:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1works~1{workId}~1asks~1{askId}~1answer'
+    $ref: './chat/delegated-ask.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1works~1{workId}~1asks~1{askId}~1answer'
   /api/v1/chat/conversations/{conversationId}/works/{workId}/start:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1works~1{workId}~1start'
+    $ref: './chat/delegated-work.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1works~1{workId}~1start'
   /api/v1/chat/conversations/{conversationId}/works/{workId}/stop:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1works~1{workId}~1stop'
+    $ref: './chat/delegated-work.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1works~1{workId}~1stop'
   /api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/result:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1works~1{workId}~1subtasks~1{subtaskId}~1result'
+    $ref: './chat/subtask.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1works~1{workId}~1subtasks~1{subtaskId}~1result'
   /api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/steps:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1works~1{workId}~1subtasks~1{subtaskId}~1steps'
+    $ref: './chat/subtask.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1works~1{workId}~1subtasks~1{subtaskId}~1steps'
   /api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/stop:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1works~1{workId}~1subtasks~1{subtaskId}~1stop'
+    $ref: './chat/delegated-work.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1works~1{workId}~1subtasks~1{subtaskId}~1stop'
   /api/v1/chat/executions/{executionId}/stop:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1executions~1{executionId}~1stop'
+    $ref: './chat/turn.yaml#/paths/~1api~1v1~1chat~1executions~1{executionId}~1stop'
   /api/v1/chat/messages:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1messages'
+    $ref: './chat/turn.yaml#/paths/~1api~1v1~1chat~1messages'
   /api/v1/chat/messages/stream:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1messages~1stream'
+    $ref: './chat/turn.yaml#/paths/~1api~1v1~1chat~1messages~1stream'
   /api/v1/chat/model-tiers:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1model-tiers'
+    $ref: './chat/model-tier.yaml#/paths/~1api~1v1~1chat~1model-tiers'
   /api/v1/chat/model-tiers/group:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1model-tiers~1group'
+    $ref: './chat/model-tier.yaml#/paths/~1api~1v1~1chat~1model-tiers~1group'
   /api/v1/chat/skill-delegations:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1skill-delegations'
+    $ref: './chat/skill-delegation.yaml#/paths/~1api~1v1~1chat~1skill-delegations'
   /api/v1/chat/skill-delegations/targets:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1skill-delegations~1targets'
+    $ref: './chat/skill-delegation.yaml#/paths/~1api~1v1~1chat~1skill-delegations~1targets'
   /api/v1/finished-work:
-    $ref: './chat.yaml#/paths/~1api~1v1~1finished-work'
+    $ref: './chat/finished-work.yaml#/paths/~1api~1v1~1finished-work'
   /api/v1/use-cases:
-    $ref: './chat.yaml#/paths/~1api~1v1~1use-cases'
+    $ref: './chat/use-case.yaml#/paths/~1api~1v1~1use-cases'
   /api/v1/task-catalog/resume:
-    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1resume'
+    $ref: './chat/task-catalog.yaml#/paths/~1api~1v1~1task-catalog~1resume'
   /api/v1/task-catalog/suggestions:
-    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions'
+    $ref: './chat/task-catalog.yaml#/paths/~1api~1v1~1task-catalog~1suggestions'
   /api/v1/task-catalog/suggestions/prepare:
-    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1prepare'
+    $ref: './chat/task-catalog.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1prepare'
   /api/v1/task-catalog/suggestions/shown:
-    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1shown'
+    $ref: './chat/task-catalog.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1shown'
   /api/v1/task-catalog/suggestions/{id}/start:
-    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1start'
+    $ref: './chat/task-catalog.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1start'
   /api/v1/task-catalog/suggestions/{id}/hide:
-    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1hide'
+    $ref: './chat/task-catalog.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1hide'
   /api/v1/task-catalog/suggestions/{id}/exclude:
-    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1exclude'
+    $ref: './chat/task-catalog.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1exclude'
   /api/v1/task-catalog/suggestions/{id}/restore:
-    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1restore'
+    $ref: './chat/task-catalog.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1restore'
   /api/v1/agents:
-    $ref: './agent.yaml#/paths/~1api~1v1~1agents'
+    $ref: './agent/agent.yaml#/paths/~1api~1v1~1agents'
   /api/v1/agents/{code}:
-    $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}'
+    $ref: './agent/agent.yaml#/paths/~1api~1v1~1agents~1{code}'
   /api/v1/agents/{code}/connections:
-    $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1connections'
+    $ref: './agent/connection.yaml#/paths/~1api~1v1~1agents~1{code}~1connections'
   /api/v1/agents/{code}/connections/{connectorId}:
-    $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1connections~1{connectorId}'
+    $ref: './agent/connection.yaml#/paths/~1api~1v1~1agents~1{code}~1connections~1{connectorId}'
   /api/v1/agents/{code}/introduction:
-    $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1introduction'
+    $ref: './agent/agent.yaml#/paths/~1api~1v1~1agents~1{code}~1introduction'
   /api/v1/agents/{code}/persona:
-    $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1persona'
+    $ref: './agent/agent.yaml#/paths/~1api~1v1~1agents~1{code}~1persona'
   /api/v1/agents/{code}/skill-packages:
-    $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1skill-packages'
+    $ref: './agent/skill.yaml#/paths/~1api~1v1~1agents~1{code}~1skill-packages'
   /api/v1/agents/{code}/skill-packages/preview:
-    $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1skill-packages~1preview'
+    $ref: './agent/skill.yaml#/paths/~1api~1v1~1agents~1{code}~1skill-packages~1preview'
   /api/v1/agents/{code}/skills:
-    $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1skills'
+    $ref: './agent/skill.yaml#/paths/~1api~1v1~1agents~1{code}~1skills'
   /api/v1/agents/{code}/skills/{name}:
-    $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1skills~1{name}'
+    $ref: './agent/skill.yaml#/paths/~1api~1v1~1agents~1{code}~1skills~1{name}'
   /api/v1/agents/{code}/skills/{name}/enabled:
-    $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1skills~1{name}~1enabled'
+    $ref: './agent/skill.yaml#/paths/~1api~1v1~1agents~1{code}~1skills~1{name}~1enabled'
   /api/v1/agents/{code}/skills/{name}/restore-previous:
-    $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1skills~1{name}~1restore-previous'
+    $ref: './agent/skill.yaml#/paths/~1api~1v1~1agents~1{code}~1skills~1{name}~1restore-previous'
   /api/v1/agents/{code}/starters:
-    $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1starters'
+    $ref: './agent/agent.yaml#/paths/~1api~1v1~1agents~1{code}~1starters'
   /api/v1/agents/{code}/tools:
-    $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1tools'
+    $ref: './agent/toolset.yaml#/paths/~1api~1v1~1agents~1{code}~1tools'
   /api/v1/agents/{code}/tools/{name}/enabled:
-    $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1tools~1{name}~1enabled'
+    $ref: './agent/toolset.yaml#/paths/~1api~1v1~1agents~1{code}~1tools~1{name}~1enabled'
   /api/v1/agents/{code}/visibility:
-    $ref: './agent.yaml#/paths/~1api~1v1~1agents~1{code}~1visibility'
+    $ref: './agent/agent.yaml#/paths/~1api~1v1~1agents~1{code}~1visibility'
   /api/v1/work-log:
-    $ref: './agent.yaml#/paths/~1api~1v1~1work-log'
+    $ref: './agent/work-log.yaml#/paths/~1api~1v1~1work-log'
   /api/v1/work-log/{publicId}/raw:
-    $ref: './agent.yaml#/paths/~1api~1v1~1work-log~1{publicId}~1raw'
+    $ref: './agent/work-log.yaml#/paths/~1api~1v1~1work-log~1{publicId}~1raw'
   /api/v1/work-tree:
-    $ref: './agent.yaml#/paths/~1api~1v1~1work-tree'
+    $ref: './agent/work-tree.yaml#/paths/~1api~1v1~1work-tree'
   /api/v1/work-tree/approvals/{actionId}/retry:
-    $ref: './agent.yaml#/paths/~1api~1v1~1work-tree~1approvals~1{actionId}~1retry'
+    $ref: './agent/work-tree.yaml#/paths/~1api~1v1~1work-tree~1approvals~1{actionId}~1retry'
   /api/v1/workspace:
-    $ref: './agent.yaml#/paths/~1api~1v1~1workspace'
+    $ref: './agent/workspace.yaml#/paths/~1api~1v1~1workspace'
   /api/v1/workspace/entries:
-    $ref: './agent.yaml#/paths/~1api~1v1~1workspace~1entries'
+    $ref: './agent/workspace.yaml#/paths/~1api~1v1~1workspace~1entries'
   /api/v1/workspace/import:
-    $ref: './agent.yaml#/paths/~1api~1v1~1workspace~1import'
+    $ref: './agent/workspace.yaml#/paths/~1api~1v1~1workspace~1import'
   /api/v1/workspace/files/{path}:
-    $ref: './agent.yaml#/paths/~1api~1v1~1workspace~1files~1{path}'
+    $ref: './agent/workspace.yaml#/paths/~1api~1v1~1workspace~1files~1{path}'
   /api/v1/connections/oauth/complete:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1connections~1oauth~1complete'
+    $ref: './connectors/connection.yaml#/paths/~1api~1v1~1connections~1oauth~1complete'
   /api/v1/connections/{id}:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1connections~1{id}'
+    $ref: './connectors/connection.yaml#/paths/~1api~1v1~1connections~1{id}'
   /api/v1/connections/{id}/check:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1connections~1{id}~1check'
+    $ref: './connectors/connection.yaml#/paths/~1api~1v1~1connections~1{id}~1check'
   /api/v1/connections/{id}/oauth/start:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1connections~1{id}~1oauth~1start'
+    $ref: './connectors/connection.yaml#/paths/~1api~1v1~1connections~1{id}~1oauth~1start'
   /api/v1/connections/{id}/options/{fieldKey}:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1connections~1{id}~1options~1{fieldKey}'
+    $ref: './connectors/connection.yaml#/paths/~1api~1v1~1connections~1{id}~1options~1{fieldKey}'
   /api/v1/connector-actions/{actionId}/acknowledge:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1connector-actions~1{actionId}~1acknowledge'
+    $ref: './connectors/approval.yaml#/paths/~1api~1v1~1connector-actions~1{actionId}~1acknowledge'
   /api/v1/connector-actions/{actionId}/approve:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1connector-actions~1{actionId}~1approve'
+    $ref: './connectors/approval.yaml#/paths/~1api~1v1~1connector-actions~1{actionId}~1approve'
   /api/v1/connector-actions/{actionId}/reject:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1connector-actions~1{actionId}~1reject'
+    $ref: './connectors/approval.yaml#/paths/~1api~1v1~1connector-actions~1{actionId}~1reject'
   /api/v1/connector-grants:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1connector-grants'
+    $ref: './connectors/approval.yaml#/paths/~1api~1v1~1connector-grants'
   /api/v1/connector-grants/{grantId}:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1connector-grants~1{grantId}'
+    $ref: './connectors/approval.yaml#/paths/~1api~1v1~1connector-grants~1{grantId}'
   /api/v1/connectors:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1connectors'
+    $ref: './connectors/connector.yaml#/paths/~1api~1v1~1connectors'
   /api/v1/connectors/icons:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1connectors~1icons'
+    $ref: './connectors/connector.yaml#/paths/~1api~1v1~1connectors~1icons'
   /api/v1/file-sends:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1file-sends'
+    $ref: './connectors/file-send.yaml#/paths/~1api~1v1~1file-sends'
   /api/v1/file-sends/previews:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1file-sends~1previews'
+    $ref: './connectors/file-send.yaml#/paths/~1api~1v1~1file-sends~1previews'
   /api/v1/file-sends/targets:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1file-sends~1targets'
+    $ref: './connectors/file-send.yaml#/paths/~1api~1v1~1file-sends~1targets'
   /api/v1/product-offers/{offerId}/cancel:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1cancel'
+    $ref: './connectors/product-offer.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1cancel'
   /api/v1/product-offers/{offerId}/choose:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1choose'
+    $ref: './connectors/product-offer.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1choose'
   /api/v1/product-offers/{offerId}/preview:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1preview'
+    $ref: './connectors/product-offer.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1preview'
   /api/v1/product-offers/{offerId}/commit-choice:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1commit-choice'
+    $ref: './connectors/product-offer.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1commit-choice'
   /api/v1/product-offers/{offerId}/confirm-price:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1confirm-price'
+    $ref: './connectors/product-offer.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1confirm-price'
   /api/v1/product-offers/{offerId}/purchase-approval:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1purchase-approval'
+    $ref: './connectors/product-offer.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1purchase-approval'
   /api/v1/product-offers/{offerId}/retry:
-    $ref: './connectors.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1retry'
+    $ref: './connectors/product-offer.yaml#/paths/~1api~1v1~1product-offers~1{offerId}~1retry'
   /api/v1/browser:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser'
+    $ref: './browser/browser.yaml#/paths/~1api~1v1~1browser'
   /api/v1/browser/agent-control:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1agent-control'
+    $ref: './browser/browser.yaml#/paths/~1api~1v1~1browser~1agent-control'
   /api/v1/browser/give-back:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1give-back'
+    $ref: './browser/browser.yaml#/paths/~1api~1v1~1browser~1give-back'
   /api/v1/browser/saved-logins:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1saved-logins'
+    $ref: './browser/saved-login.yaml#/paths/~1api~1v1~1browser~1saved-logins'
   /api/v1/browser/saved-logins/{site}:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1saved-logins~1{site}'
+    $ref: './browser/saved-login.yaml#/paths/~1api~1v1~1browser~1saved-logins~1{site}'
   /api/v1/browser/screen:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1screen'
+    $ref: './browser/browser.yaml#/paths/~1api~1v1~1browser~1screen'
   /api/v1/browser/screen/input:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1screen~1input'
+    $ref: './browser/browser.yaml#/paths/~1api~1v1~1browser~1screen~1input'
   /api/v1/browser/takeover:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1takeover'
+    $ref: './browser/browser.yaml#/paths/~1api~1v1~1browser~1takeover'
   /api/v1/chat/conversations/{conversationId}/memory-uses:
-    $ref: './memory.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1memory-uses'
+    $ref: './memory/memory.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1memory-uses'
   /api/v1/chat/conversations/{conversationId}/memory-uses/reactions:
-    $ref: './memory.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1memory-uses~1reactions'
+    $ref: './memory/memory.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1memory-uses~1reactions'
   /api/v1/memories:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memories'
+    $ref: './memory/memory.yaml#/paths/~1api~1v1~1memories'
   /api/v1/memories/{id}:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}'
+    $ref: './memory/memory.yaml#/paths/~1api~1v1~1memories~1{id}'
   /api/v1/memories/forget-by-provenance:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memories~1forget-by-provenance'
+    $ref: './memory/memory.yaml#/paths/~1api~1v1~1memories~1forget-by-provenance'
   /api/v1/memories/forget-by-provenance/undo:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memories~1forget-by-provenance~1undo'
+    $ref: './memory/memory.yaml#/paths/~1api~1v1~1memories~1forget-by-provenance~1undo'
   /api/v1/memories/{id}/revisions:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}~1revisions'
+    $ref: './memory/memory.yaml#/paths/~1api~1v1~1memories~1{id}~1revisions'
   /api/v1/memories/{id}/archive:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}~1archive'
+    $ref: './memory/memory.yaml#/paths/~1api~1v1~1memories~1{id}~1archive'
   /api/v1/memories/{id}/restore:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memories~1{id}~1restore'
+    $ref: './memory/memory.yaml#/paths/~1api~1v1~1memories~1{id}~1restore'
   /api/v1/memory-captures/{id}/undo:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memory-captures~1{id}~1undo'
+    $ref: './memory/memory.yaml#/paths/~1api~1v1~1memory-captures~1{id}~1undo'
   /api/v1/memory-collections:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memory-collections'
+    $ref: './memory/memory-document.yaml#/paths/~1api~1v1~1memory-collections'
   /api/v1/task-knowledge:
-    $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge'
+    $ref: './memory/task-knowledge.yaml#/paths/~1api~1v1~1task-knowledge'
   /api/v1/task-knowledge/{id}:
-    $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}'
+    $ref: './memory/task-knowledge.yaml#/paths/~1api~1v1~1task-knowledge~1{id}'
   /api/v1/task-knowledge/{id}/review:
-    $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}~1review'
+    $ref: './memory/task-knowledge.yaml#/paths/~1api~1v1~1task-knowledge~1{id}~1review'
   /api/v1/task-knowledge/{id}/revisions:
-    $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1{id}~1revisions'
+    $ref: './memory/task-knowledge.yaml#/paths/~1api~1v1~1task-knowledge~1{id}~1revisions'
   /api/v1/task-knowledge/proposals/{id}:
-    $ref: './memory.yaml#/paths/~1api~1v1~1task-knowledge~1proposals~1{id}'
+    $ref: './memory/task-knowledge.yaml#/paths/~1api~1v1~1task-knowledge~1proposals~1{id}'
   /api/v1/memory-documents:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memory-documents'
+    $ref: './memory/memory-document.yaml#/paths/~1api~1v1~1memory-documents'
   /api/v1/memory-documents/{id}:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memory-documents~1{id}'
+    $ref: './memory/memory-document.yaml#/paths/~1api~1v1~1memory-documents~1{id}'
   /api/v1/memory-documents/{id}/archive:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memory-documents~1{id}~1archive'
+    $ref: './memory/memory-document.yaml#/paths/~1api~1v1~1memory-documents~1{id}~1archive'
   /api/v1/memory-documents/{id}/restore:
-    $ref: './memory.yaml#/paths/~1api~1v1~1memory-documents~1{id}~1restore'
+    $ref: './memory/memory-document.yaml#/paths/~1api~1v1~1memory-documents~1{id}~1restore'
   /api/v1/agents/{code}/event-watches:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1agents~1{code}~1event-watches'
+    $ref: './proactive/event-watch.yaml#/paths/~1api~1v1~1agents~1{code}~1event-watches'
   /api/v1/agents/{code}/event-watches/{connectorId}:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1agents~1{code}~1event-watches~1{connectorId}'
+    $ref: './proactive/event-watch.yaml#/paths/~1api~1v1~1agents~1{code}~1event-watches~1{connectorId}'
   /api/v1/agents/{code}/proactive-check:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1agents~1{code}~1proactive-check'
+    $ref: './proactive/proactive-check.yaml#/paths/~1api~1v1~1agents~1{code}~1proactive-check'
   /api/v1/agents/{code}/proactive-check/runs:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1agents~1{code}~1proactive-check~1runs'
+    $ref: './proactive/proactive-check.yaml#/paths/~1api~1v1~1agents~1{code}~1proactive-check~1runs'
   /api/v1/agents/{code}/proactive-check/schedule:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1agents~1{code}~1proactive-check~1schedule'
+    $ref: './proactive/proactive-check.yaml#/paths/~1api~1v1~1agents~1{code}~1proactive-check~1schedule'
   /api/v1/briefing:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1briefing'
+    $ref: './proactive/briefing.yaml#/paths/~1api~1v1~1briefing'
   /api/v1/briefing/runs:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1briefing~1runs'
+    $ref: './proactive/briefing.yaml#/paths/~1api~1v1~1briefing~1runs'
   /api/v1/briefing/resume:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1briefing~1resume'
+    $ref: './proactive/briefing.yaml#/paths/~1api~1v1~1briefing~1resume'
   /api/v1/briefing/connectors/{connectorId}:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1briefing~1connectors~1{connectorId}'
+    $ref: './proactive/briefing.yaml#/paths/~1api~1v1~1briefing~1connectors~1{connectorId}'
   /api/v1/briefing/instruction:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1briefing~1instruction'
+    $ref: './proactive/briefing.yaml#/paths/~1api~1v1~1briefing~1instruction'
   /api/v1/briefing/connectors/{connectorId}/instruction:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1briefing~1connectors~1{connectorId}~1instruction'
+    $ref: './proactive/briefing.yaml#/paths/~1api~1v1~1briefing~1connectors~1{connectorId}~1instruction'
   /api/v1/briefing/web-services:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1briefing~1web-services'
+    $ref: './proactive/briefing.yaml#/paths/~1api~1v1~1briefing~1web-services'
   /api/v1/briefing/web-services/{id}:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1briefing~1web-services~1{id}'
+    $ref: './proactive/briefing.yaml#/paths/~1api~1v1~1briefing~1web-services~1{id}'
   /api/v1/follow-ups:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups'
+    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups'
   /api/v1/follow-ups/{id}:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}'
+    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}'
   /api/v1/follow-ups/{id}/accept:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1accept'
+    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1accept'
   /api/v1/follow-ups/{id}/chat-starts/{answerExecutionId}/undo:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1chat-starts~1{answerExecutionId}~1undo'
+    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1chat-starts~1{answerExecutionId}~1undo'
   /api/v1/follow-ups/{id}/confirms/{answerExecutionId}/keep:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1confirms~1{answerExecutionId}~1keep'
+    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1confirms~1{answerExecutionId}~1keep'
   /api/v1/follow-ups/{id}/resume-payment:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1resume-payment'
+    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1resume-payment'
   /api/v1/follow-ups/{id}/start:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1start'
+    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1start'
   /api/v1/follow-ups/{id}/done:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1done'
+    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1done'
   /api/v1/follow-ups/{id}/drop:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1drop'
+    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1drop'
   /api/v1/follow-ups/{id}/reject:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1reject'
+    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1reject'
   /api/v1/tasks:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1tasks'
+    $ref: './proactive/schedule.yaml#/paths/~1api~1v1~1tasks'
   /api/v1/tasks/{taskId}:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1tasks~1{taskId}'
+    $ref: './proactive/schedule.yaml#/paths/~1api~1v1~1tasks~1{taskId}'
   /api/v1/tasks/{taskId}/pause:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1tasks~1{taskId}~1pause'
+    $ref: './proactive/schedule.yaml#/paths/~1api~1v1~1tasks~1{taskId}~1pause'
   /api/v1/tasks/{taskId}/resume:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1tasks~1{taskId}~1resume'
+    $ref: './proactive/schedule.yaml#/paths/~1api~1v1~1tasks~1{taskId}~1resume'
   /api/v1/tasks/watch-results/{messageId}/resume:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1tasks~1watch-results~1{messageId}~1resume'
+    $ref: './proactive/schedule.yaml#/paths/~1api~1v1~1tasks~1watch-results~1{messageId}~1resume'
   /api/v1/tasks/{taskId}/runs:
-    $ref: './proactive.yaml#/paths/~1api~1v1~1tasks~1{taskId}~1runs'
+    $ref: './proactive/schedule.yaml#/paths/~1api~1v1~1tasks~1{taskId}~1runs'
   /api/v1/admin/agent-tokens:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agent-tokens'
+    $ref: './admin/agent-token.yaml#/paths/~1api~1v1~1admin~1agent-tokens'
   /api/v1/admin/agent-tokens/{id}:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agent-tokens~1{id}'
+    $ref: './admin/agent-token.yaml#/paths/~1api~1v1~1admin~1agent-tokens~1{id}'
   /api/v1/admin/agents:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents'
+    $ref: './admin/agent.yaml#/paths/~1api~1v1~1admin~1agents'
   /api/v1/admin/agents/{code}:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}'
+    $ref: './admin/agent.yaml#/paths/~1api~1v1~1admin~1agents~1{code}'
   /api/v1/admin/agents/{code}/connections/{connectorId}/confirm:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1connections~1{connectorId}~1confirm'
+    $ref: './admin/connector.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1connections~1{connectorId}~1confirm'
   /api/v1/admin/agents/{code}/skills:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1skills'
+    $ref: './admin/skill.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1skills'
   /api/v1/admin/agents/{code}/skills/{name}/enabled:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1skills~1{name}~1enabled'
+    $ref: './admin/skill.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1skills~1{name}~1enabled'
   /api/v1/admin/agents/{code}/tools:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1tools'
+    $ref: './admin/toolset.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1tools'
   /api/v1/admin/agents/{code}/tools/{name}/enabled:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1tools~1{name}~1enabled'
+    $ref: './admin/toolset.yaml#/paths/~1api~1v1~1admin~1agents~1{code}~1tools~1{name}~1enabled'
   /api/v1/admin/browsers:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1browsers'
+    $ref: './admin/browser.yaml#/paths/~1api~1v1~1admin~1browsers'
   /api/v1/admin/browsers/agent-control:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1browsers~1agent-control'
+    $ref: './admin/browser.yaml#/paths/~1api~1v1~1admin~1browsers~1agent-control'
   /api/v1/admin/browsers/{id}:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1browsers~1{id}'
+    $ref: './admin/browser.yaml#/paths/~1api~1v1~1admin~1browsers~1{id}'
   /api/v1/admin/browsers/{id}/stop:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1browsers~1{id}~1stop'
+    $ref: './admin/browser.yaml#/paths/~1api~1v1~1admin~1browsers~1{id}~1stop'
   /api/v1/admin/connections:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1connections'
+    $ref: './admin/connector.yaml#/paths/~1api~1v1~1admin~1connections'
   /api/v1/admin/memory-settings:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1memory-settings'
+    $ref: './admin/memory.yaml#/paths/~1api~1v1~1admin~1memory-settings'
   /api/v1/admin/model-catalog:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1model-catalog'
+    $ref: './admin/model.yaml#/paths/~1api~1v1~1admin~1model-catalog'
   /api/v1/admin/model-catalog/refresh:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1model-catalog~1refresh'
+    $ref: './admin/model.yaml#/paths/~1api~1v1~1admin~1model-catalog~1refresh'
   /api/v1/admin/model-hidden:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1model-hidden'
+    $ref: './admin/model.yaml#/paths/~1api~1v1~1admin~1model-hidden'
   /api/v1/admin/model-hidden/candidates:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1model-hidden~1candidates'
+    $ref: './admin/model.yaml#/paths/~1api~1v1~1admin~1model-hidden~1candidates'
   /api/v1/admin/model-tiers:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1model-tiers'
+    $ref: './admin/model.yaml#/paths/~1api~1v1~1admin~1model-tiers'
   /api/v1/admin/model-tiers/personal/{categoryId}/added-models:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1model-tiers~1personal~1{categoryId}~1added-models'
+    $ref: './admin/model.yaml#/paths/~1api~1v1~1admin~1model-tiers~1personal~1{categoryId}~1added-models'
   /api/v1/admin/overview/failures:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1overview~1failures'
+    $ref: './admin/overview.yaml#/paths/~1api~1v1~1admin~1overview~1failures'
   /api/v1/admin/overview/monthly:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1overview~1monthly'
+    $ref: './admin/overview.yaml#/paths/~1api~1v1~1admin~1overview~1monthly'
   /api/v1/admin/people:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1people'
+    $ref: './admin/people.yaml#/paths/~1api~1v1~1admin~1people'
   /api/v1/admin/people/{id}:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1people~1{id}'
+    $ref: './admin/people.yaml#/paths/~1api~1v1~1admin~1people~1{id}'
   /api/v1/admin/people/{id}/daily-quota:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1people~1{id}~1daily-quota'
+    $ref: './admin/people.yaml#/paths/~1api~1v1~1admin~1people~1{id}~1daily-quota'
   /api/v1/admin/people/{id}/purge-preview:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1people~1{id}~1purge-preview'
+    $ref: './admin/people.yaml#/paths/~1api~1v1~1admin~1people~1{id}~1purge-preview'
   /api/v1/admin/people/{id}/purge-schedule:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1people~1{id}~1purge-schedule'
+    $ref: './admin/people.yaml#/paths/~1api~1v1~1admin~1people~1{id}~1purge-schedule'
   /api/v1/admin/quality/checks:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1checks'
+    $ref: './admin/quality-check.yaml#/paths/~1api~1v1~1admin~1quality~1checks'
   /api/v1/admin/quality/check-model:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1check-model'
+    $ref: './admin/quality-check.yaml#/paths/~1api~1v1~1admin~1quality~1check-model'
   /api/v1/admin/quality/checks/{publicId}:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1checks~1{publicId}'
+    $ref: './admin/quality-check.yaml#/paths/~1api~1v1~1admin~1quality~1checks~1{publicId}'
   /api/v1/admin/quality/checks/{publicId}/retry:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1checks~1{publicId}~1retry'
+    $ref: './admin/quality-check.yaml#/paths/~1api~1v1~1admin~1quality~1checks~1{publicId}~1retry'
   /api/v1/admin/quality/conversations/{publicId}/messages:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1conversations~1{publicId}~1messages'
+    $ref: './admin/quality-eval.yaml#/paths/~1api~1v1~1admin~1quality~1conversations~1{publicId}~1messages'
   /api/v1/admin/quality/eval-bundles:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles'
+    $ref: './admin/quality-eval.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles'
   /api/v1/admin/quality/eval-bundles/{bundleId}/response-times:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles~1{bundleId}~1response-times'
+    $ref: './admin/quality-eval.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles~1{bundleId}~1response-times'
   /api/v1/admin/quality/eval-bundles/{bundleId}/questions:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles~1{bundleId}~1questions'
+    $ref: './admin/quality-overview.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles~1{bundleId}~1questions'
   /api/v1/admin/quality/eval-bundles/{bundleId}/questions/{questionId}:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles~1{bundleId}~1questions~1{questionId}'
+    $ref: './admin/quality-overview.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles~1{bundleId}~1questions~1{questionId}'
   /api/v1/admin/quality/evals:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1evals'
+    $ref: './admin/quality-eval.yaml#/paths/~1api~1v1~1admin~1quality~1evals'
   /api/v1/admin/quality/evals/{publicId}:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1evals~1{publicId}'
+    $ref: './admin/quality-eval.yaml#/paths/~1api~1v1~1admin~1quality~1evals~1{publicId}'
   /api/v1/admin/quality/evals/{publicId}/comparison:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1evals~1{publicId}~1comparison'
+    $ref: './admin/quality-overview.yaml#/paths/~1api~1v1~1admin~1quality~1evals~1{publicId}~1comparison'
   /api/v1/admin/quality/evals/overview:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1evals~1overview'
+    $ref: './admin/quality-overview.yaml#/paths/~1api~1v1~1admin~1quality~1evals~1overview'
   /api/v1/admin/quality/evaluation-user:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1evaluation-user'
+    $ref: './admin/evaluation-user.yaml#/paths/~1api~1v1~1admin~1quality~1evaluation-user'
   /api/v1/admin/quality/executions/{executionId}/response-time:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1executions~1{executionId}~1response-time'
+    $ref: './admin/quality-eval.yaml#/paths/~1api~1v1~1admin~1quality~1executions~1{executionId}~1response-time'
   /api/v1/admin/quality/executions/{executionId}/tree:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1executions~1{executionId}~1tree'
+    $ref: './admin/quality-eval.yaml#/paths/~1api~1v1~1admin~1quality~1executions~1{executionId}~1tree'
   /api/v1/admin/quality/scenario-runs:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1scenario-runs'
+    $ref: './admin/scenario-check.yaml#/paths/~1api~1v1~1admin~1quality~1scenario-runs'
   /api/v1/admin/quality/scenario-runs/{publicId}:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1scenario-runs~1{publicId}'
+    $ref: './admin/scenario-check.yaml#/paths/~1api~1v1~1admin~1quality~1scenario-runs~1{publicId}'
   /api/v1/admin/quality/scenarios:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1scenarios'
+    $ref: './admin/scenario-check.yaml#/paths/~1api~1v1~1admin~1quality~1scenarios'
   /api/v1/admin/quality/self-judge:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1self-judge'
+    $ref: './admin/quality-check.yaml#/paths/~1api~1v1~1admin~1quality~1self-judge'
   /api/v1/admin/quality/browser-guide:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1browser-guide'
+    $ref: './admin/browser-guide.yaml#/paths/~1api~1v1~1admin~1quality~1browser-guide'
   /api/v1/admin/quality/task-outcomes:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1task-outcomes'
+    $ref: './admin/task-outcome.yaml#/paths/~1api~1v1~1admin~1quality~1task-outcomes'
   /api/v1/admin/quality/tool-denials:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1tool-denials'
+    $ref: './admin/tool-denial.yaml#/paths/~1api~1v1~1admin~1quality~1tool-denials'
   /api/v1/admin/secrets:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1secrets'
+    $ref: './admin/secret.yaml#/paths/~1api~1v1~1admin~1secrets'
   /api/v1/admin/secrets/connector-oauth/apps:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1secrets~1connector-oauth~1apps'
+    $ref: './admin/secret.yaml#/paths/~1api~1v1~1admin~1secrets~1connector-oauth~1apps'
   /api/v1/admin/secrets/connector-oauth/apps/{connectorId}:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1secrets~1connector-oauth~1apps~1{connectorId}'
+    $ref: './admin/secret.yaml#/paths/~1api~1v1~1admin~1secrets~1connector-oauth~1apps~1{connectorId}'
   /api/v1/admin/secrets/connector-oauth/signing:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1secrets~1connector-oauth~1signing'
+    $ref: './admin/secret.yaml#/paths/~1api~1v1~1admin~1secrets~1connector-oauth~1signing'
   /api/v1/admin/secrets/connector-oauth/signing/regenerate:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1secrets~1connector-oauth~1signing~1regenerate'
+    $ref: './admin/secret.yaml#/paths/~1api~1v1~1admin~1secrets~1connector-oauth~1signing~1regenerate'
   /api/v1/admin/secrets/vapid:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1secrets~1vapid'
+    $ref: './admin/secret.yaml#/paths/~1api~1v1~1admin~1secrets~1vapid'
   /api/v1/admin/secrets/vapid/regenerate:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1secrets~1vapid~1regenerate'
+    $ref: './admin/secret.yaml#/paths/~1api~1v1~1admin~1secrets~1vapid~1regenerate'
   /api/v1/admin/shared-instructions:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1shared-instructions'
+    $ref: './admin/shared-instruction.yaml#/paths/~1api~1v1~1admin~1shared-instructions'
   /api/v1/admin/shared-instructions/preview:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1shared-instructions~1preview'
+    $ref: './admin/shared-instruction.yaml#/paths/~1api~1v1~1admin~1shared-instructions~1preview'
   /api/v1/admin/shared-instructions/{key}:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1shared-instructions~1{key}'
+    $ref: './admin/shared-instruction.yaml#/paths/~1api~1v1~1admin~1shared-instructions~1{key}'
   /api/v1/admin/shared-instructions/{key}/default-change:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1shared-instructions~1{key}~1default-change'
+    $ref: './admin/shared-instruction.yaml#/paths/~1api~1v1~1admin~1shared-instructions~1{key}~1default-change'
   /api/v1/admin/shared-instructions/{key}/restore:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1shared-instructions~1{key}~1restore'
+    $ref: './admin/shared-instruction.yaml#/paths/~1api~1v1~1admin~1shared-instructions~1{key}~1restore'
   /api/v1/admin/toolsets:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1toolsets'
+    $ref: './admin/toolset.yaml#/paths/~1api~1v1~1admin~1toolsets'
   /api/v1/admin/task-knowledge/playbooks:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks'
+    $ref: './admin/task-knowledge.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks'
   /api/v1/admin/task-knowledge/playbooks/{site}:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}'
+    $ref: './admin/task-knowledge.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}'
   /api/v1/admin/task-knowledge/playbooks/{site}/review:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}~1review'
+    $ref: './admin/task-knowledge.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}~1review'
   /api/v1/admin/task-knowledge/playbooks/{site}/restore:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}~1restore'
+    $ref: './admin/task-knowledge.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}~1restore'
   /api/v1/admin/task-knowledge/playbooks/{site}/delete:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}~1delete'
+    $ref: './admin/task-knowledge.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1playbooks~1{site}~1delete'
   /api/v1/admin/task-knowledge/proposals:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1proposals'
+    $ref: './admin/task-knowledge.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1proposals'
   /api/v1/admin/task-knowledge/proposals/{id}/accept:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1proposals~1{id}~1accept'
+    $ref: './admin/task-knowledge.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1proposals~1{id}~1accept'
   /api/v1/admin/task-knowledge/proposals/{id}/reject:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1proposals~1{id}~1reject'
+    $ref: './admin/task-knowledge.yaml#/paths/~1api~1v1~1admin~1task-knowledge~1proposals~1{id}~1reject'
   /api/v1/admin/usage/executions/{executionId}/response-time:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1usage~1executions~1{executionId}~1response-time'
+    $ref: './admin/response-time.yaml#/paths/~1api~1v1~1admin~1usage~1executions~1{executionId}~1response-time'
   /api/v1/admin/usage/response-times:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1usage~1response-times'
+    $ref: './admin/response-time.yaml#/paths/~1api~1v1~1admin~1usage~1response-times'
   /api/v1/admin/workspaces:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1workspaces'
+    $ref: './admin/workspace.yaml#/paths/~1api~1v1~1admin~1workspaces'
   /api/v1/ai-subscriptions:
-    $ref: './admin.yaml#/paths/~1api~1v1~1ai-subscriptions'
+    $ref: './admin/subscription.yaml#/paths/~1api~1v1~1ai-subscriptions'
   /api/v1/ai-subscriptions/{provider}:
-    $ref: './admin.yaml#/paths/~1api~1v1~1ai-subscriptions~1{provider}'
+    $ref: './admin/subscription.yaml#/paths/~1api~1v1~1ai-subscriptions~1{provider}'
   /api/v1/usage/breakdown:
-    $ref: './admin.yaml#/paths/~1api~1v1~1usage~1breakdown'
+    $ref: './admin/usage.yaml#/paths/~1api~1v1~1usage~1breakdown'
   /api/v1/usage/executions:
-    $ref: './admin.yaml#/paths/~1api~1v1~1usage~1executions'
+    $ref: './admin/usage.yaml#/paths/~1api~1v1~1usage~1executions'
   /api/v1/usage/executions/page:
-    $ref: './admin.yaml#/paths/~1api~1v1~1usage~1executions~1page'
+    $ref: './admin/usage.yaml#/paths/~1api~1v1~1usage~1executions~1page'
   /api/v1/usage/executions/{id}/tree:
-    $ref: './admin.yaml#/paths/~1api~1v1~1usage~1executions~1{id}~1tree'
+    $ref: './admin/usage.yaml#/paths/~1api~1v1~1usage~1executions~1{id}~1tree'
   /api/v1/usage/monthly-cost:
-    $ref: './admin.yaml#/paths/~1api~1v1~1usage~1monthly-cost'
+    $ref: './admin/usage.yaml#/paths/~1api~1v1~1usage~1monthly-cost'
   /api/v1/usage/skills:
-    $ref: './admin.yaml#/paths/~1api~1v1~1usage~1skills'
+    $ref: './admin/usage.yaml#/paths/~1api~1v1~1usage~1skills'
   /api/v1/me:
-    $ref: './platform.yaml#/paths/~1api~1v1~1me'
+    $ref: './platform/user.yaml#/paths/~1api~1v1~1me'
   /api/v1/me/onboarding:
-    $ref: './platform.yaml#/paths/~1api~1v1~1me~1onboarding'
+    $ref: './platform/user.yaml#/paths/~1api~1v1~1me~1onboarding'
   /api/v1/me/onboarding/steps/{step}:
-    $ref: './platform.yaml#/paths/~1api~1v1~1me~1onboarding~1steps~1{step}'
+    $ref: './platform/user.yaml#/paths/~1api~1v1~1me~1onboarding~1steps~1{step}'
   /api/v1/me/onboarding/visit:
-    $ref: './platform.yaml#/paths/~1api~1v1~1me~1onboarding~1visit'
+    $ref: './platform/user.yaml#/paths/~1api~1v1~1me~1onboarding~1visit'
   /api/v1/me/profile:
-    $ref: './platform.yaml#/paths/~1api~1v1~1me~1profile'
+    $ref: './platform/user-profile.yaml#/paths/~1api~1v1~1me~1profile'
   /api/v1/me/profile/{field}/confirm:
-    $ref: './platform.yaml#/paths/~1api~1v1~1me~1profile~1{field}~1confirm'
+    $ref: './platform/user-profile.yaml#/paths/~1api~1v1~1me~1profile~1{field}~1confirm'
   /api/v1/me/avatar-pack:
-    $ref: './platform.yaml#/paths/~1api~1v1~1me~1avatar-pack'
+    $ref: './platform/user.yaml#/paths/~1api~1v1~1me~1avatar-pack'
   /api/v1/me/theme-pack:
-    $ref: './platform.yaml#/paths/~1api~1v1~1me~1theme-pack'
+    $ref: './platform/user.yaml#/paths/~1api~1v1~1me~1theme-pack'
   /api/v1/notifications:
-    $ref: './platform.yaml#/paths/~1api~1v1~1notifications'
+    $ref: './platform/notification.yaml#/paths/~1api~1v1~1notifications'
   /api/v1/notifications/events:
-    $ref: './platform.yaml#/paths/~1api~1v1~1notifications~1events'
+    $ref: './platform/notification.yaml#/paths/~1api~1v1~1notifications~1events'
   /api/v1/notifications/read-all:
-    $ref: './platform.yaml#/paths/~1api~1v1~1notifications~1read-all'
+    $ref: './platform/notification.yaml#/paths/~1api~1v1~1notifications~1read-all'
   /api/v1/notifications/{notificationId}/read:
-    $ref: './platform.yaml#/paths/~1api~1v1~1notifications~1{notificationId}~1read'
+    $ref: './platform/notification.yaml#/paths/~1api~1v1~1notifications~1{notificationId}~1read'
   /api/v1/push/config:
-    $ref: './platform.yaml#/paths/~1api~1v1~1push~1config'
+    $ref: './platform/push.yaml#/paths/~1api~1v1~1push~1config'
   /api/v1/push/devices:
-    $ref: './platform.yaml#/paths/~1api~1v1~1push~1devices'
+    $ref: './platform/push.yaml#/paths/~1api~1v1~1push~1devices'
   /api/v1/push/devices/current:
-    $ref: './platform.yaml#/paths/~1api~1v1~1push~1devices~1current'
+    $ref: './platform/push.yaml#/paths/~1api~1v1~1push~1devices~1current'
   /api/v1/push/settings:
-    $ref: './platform.yaml#/paths/~1api~1v1~1push~1settings'
+    $ref: './platform/push.yaml#/paths/~1api~1v1~1push~1settings'
   /api/v1/signin/allowed:
-    $ref: './platform.yaml#/paths/~1api~1v1~1signin~1allowed'
+    $ref: './platform/signin.yaml#/paths/~1api~1v1~1signin~1allowed'
   /api/v1/signin/completed:
-    $ref: './platform.yaml#/paths/~1api~1v1~1signin~1completed'
+    $ref: './platform/signin.yaml#/paths/~1api~1v1~1signin~1completed'
   /internal/connector-executions/claim:
-    $ref: './internal.yaml#/paths/~1internal~1connector-executions~1claim'
+    $ref: './internal/connector-execution.yaml#/paths/~1internal~1connector-executions~1claim'
   /internal/connector-executions/support:
-    $ref: './internal.yaml#/paths/~1internal~1connector-executions~1support'
+    $ref: './internal/connector-execution.yaml#/paths/~1internal~1connector-executions~1support'
   /internal/connector-relay/{token}:
-    $ref: './internal.yaml#/paths/~1internal~1connector-relay~1{token}'
+    $ref: './internal/connector-execution.yaml#/paths/~1internal~1connector-relay~1{token}'
   /internal/connector-token/{mark}:
-    $ref: './internal.yaml#/paths/~1internal~1connector-token~1{mark}'
+    $ref: './internal/connector-secret.yaml#/paths/~1internal~1connector-token~1{mark}'
   /internal/connector-values:
-    $ref: './internal.yaml#/paths/~1internal~1connector-values'
+    $ref: './internal/connector-secret.yaml#/paths/~1internal~1connector-values'
   /internal/content-draft-jobs/authorize:
-    $ref: './internal.yaml#/paths/~1internal~1content-draft-jobs~1authorize'
+    $ref: './internal/connector-execution.yaml#/paths/~1internal~1content-draft-jobs~1authorize'
   /internal/hermes/attachment-inspect:
-    $ref: './internal.yaml#/paths/~1internal~1hermes~1attachment-inspect'
+    $ref: './internal/attachment.yaml#/paths/~1internal~1hermes~1attachment-inspect'
   /internal/hermes/attachment-inspect/validate:
-    $ref: './internal.yaml#/paths/~1internal~1hermes~1attachment-inspect~1validate'
+    $ref: './internal/attachment.yaml#/paths/~1internal~1hermes~1attachment-inspect~1validate'
   /internal/hermes/connector-handoff:
-    $ref: './internal.yaml#/paths/~1internal~1hermes~1connector-handoff'
+    $ref: './internal/connector-policy.yaml#/paths/~1internal~1hermes~1connector-handoff'
   /internal/hermes/connector-policy:
-    $ref: './internal.yaml#/paths/~1internal~1hermes~1connector-policy'
+    $ref: './internal/connector-policy.yaml#/paths/~1internal~1hermes~1connector-policy'
   /internal/hermes/found-links:
-    $ref: './internal.yaml#/paths/~1internal~1hermes~1found-links'
+    $ref: './internal/attachment.yaml#/paths/~1internal~1hermes~1found-links'
   /internal/hermes/product-page-browser:
-    $ref: './internal.yaml#/paths/~1internal~1hermes~1product-page-browser'
+    $ref: './internal/attachment.yaml#/paths/~1internal~1hermes~1product-page-browser'
   /internal/hermes/generated-image:
-    $ref: './internal.yaml#/paths/~1internal~1hermes~1generated-image'
+    $ref: './internal/attachment.yaml#/paths/~1internal~1hermes~1generated-image'
   /internal/hermes/image-source:
-    $ref: './internal.yaml#/paths/~1internal~1hermes~1image-source'
+    $ref: './internal/attachment.yaml#/paths/~1internal~1hermes~1image-source'
   /internal/hermes/model-trace:
-    $ref: './internal.yaml#/paths/~1internal~1hermes~1model-trace'
+    $ref: './internal/run-trace.yaml#/paths/~1internal~1hermes~1model-trace'
   /internal/hermes/quality-model-calls:
-    $ref: './internal.yaml#/paths/~1internal~1hermes~1quality-model-calls'
+    $ref: './internal/run-trace.yaml#/paths/~1internal~1hermes~1quality-model-calls'
   /internal/hermes/run-trace:
-    $ref: './internal.yaml#/paths/~1internal~1hermes~1run-trace'
+    $ref: './internal/run-trace.yaml#/paths/~1internal~1hermes~1run-trace'
   /internal/hermes/session-bindings/subagent:
-    $ref: './internal.yaml#/paths/~1internal~1hermes~1session-bindings~1subagent'
+    $ref: './internal/subagent.yaml#/paths/~1internal~1hermes~1session-bindings~1subagent'
   /internal/hermes/session-bindings/subagent/stop:
-    $ref: './internal.yaml#/paths/~1internal~1hermes~1session-bindings~1subagent~1stop'
+    $ref: './internal/subagent.yaml#/paths/~1internal~1hermes~1session-bindings~1subagent~1stop'
   /internal/hermes/tool-guard:
-    $ref: './internal.yaml#/paths/~1internal~1hermes~1tool-guard'
+    $ref: './internal/connector-policy.yaml#/paths/~1internal~1hermes~1tool-guard'
   /internal/ops/connector-restart:
-    $ref: './internal.yaml#/paths/~1internal~1ops~1connector-restart'
+    $ref: './internal/deploy.yaml#/paths/~1internal~1ops~1connector-restart'
   /internal/ops/browser-images:
-    $ref: './internal.yaml#/paths/~1internal~1ops~1browser-images'
+    $ref: './internal/deploy.yaml#/paths/~1internal~1ops~1browser-images'
   /internal/ops/deploy-intake/pause:
-    $ref: './internal.yaml#/paths/~1internal~1ops~1deploy-intake~1pause'
+    $ref: './internal/deploy.yaml#/paths/~1internal~1ops~1deploy-intake~1pause'
   /internal/ops/deploy-intake/{pauseId}:
-    $ref: './internal.yaml#/paths/~1internal~1ops~1deploy-intake~1{pauseId}'
+    $ref: './internal/deploy.yaml#/paths/~1internal~1ops~1deploy-intake~1{pauseId}'
   /internal/ops/deploy-intake/{pauseId}/release:
-    $ref: './internal.yaml#/paths/~1internal~1ops~1deploy-intake~1{pauseId}~1release'
+    $ref: './internal/deploy.yaml#/paths/~1internal~1ops~1deploy-intake~1{pauseId}~1release'
 components:
   securitySchemes:
     bearerAuth:
@@ -859,18 +859,18 @@ components:
       description: 로그인 판정 전용 JWT 다. purpose 클레임이 signin 이어야 하고 사용자 JWT 로는 401 이다.
   schemas:
     ErrorCode:
-      $ref: './common.yaml#/components/schemas/ErrorCode'
+      $ref: './common/error.yaml#/components/schemas/ErrorCode'
     ChatStreamEvent:
-      $ref: './chat.yaml#/components/schemas/ChatStreamEvent'
+      $ref: './chat/turn.yaml#/components/schemas/ChatStreamEvent'
     NotificationCreatedEvent:
-      $ref: './platform.yaml#/components/schemas/NotificationCreatedEvent'
+      $ref: './platform/notification.yaml#/components/schemas/NotificationCreatedEvent'
     NotificationReadEvent:
-      $ref: './platform.yaml#/components/schemas/NotificationReadEvent'
+      $ref: './platform/notification.yaml#/components/schemas/NotificationReadEvent'
     BrowserScreenFrame:
-      $ref: './browser.yaml#/components/schemas/BrowserScreenFrame'
+      $ref: './browser/browser.yaml#/components/schemas/BrowserScreenFrame'
     BrowserScreenView:
-      $ref: './browser.yaml#/components/schemas/BrowserScreenView'
+      $ref: './browser/browser.yaml#/components/schemas/BrowserScreenView'
     BrowserScreenDialog:
-      $ref: './browser.yaml#/components/schemas/BrowserScreenDialog'
+      $ref: './browser/browser.yaml#/components/schemas/BrowserScreenDialog'
     BrowserScreenClosed:
-      $ref: './browser.yaml#/components/schemas/BrowserScreenClosed'
+      $ref: './browser/browser.yaml#/components/schemas/BrowserScreenClosed'

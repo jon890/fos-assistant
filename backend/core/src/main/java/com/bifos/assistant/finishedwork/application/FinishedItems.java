@@ -12,7 +12,7 @@ import com.bifos.assistant.finishedwork.domain.FirstSentence;
 import com.bifos.assistant.finishedwork.domain.WriteAction;
 import com.bifos.assistant.finishedwork.domain.type.FinishedKind;
 import com.bifos.assistant.finishedwork.domain.type.FinishedState;
-import com.bifos.assistant.shared.contract.chat.ChatPlace;
+import com.bifos.assistant.shared.contract.common.ChatPlace;
 import com.bifos.assistant.shared.contract.chat.FinishedDetail;
 import com.bifos.assistant.shared.contract.chat.FinishedItem;
 import com.bifos.assistant.shared.contract.chat.FinishedKindView;

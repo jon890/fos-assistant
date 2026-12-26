@@ -1,0 +1,58 @@
+paths:
+  /api/v1/admin/agents/{code}/skills:
+    get:
+      tags:
+      - admin
+      operationId: list_29
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/skill.yaml#/components/schemas/SkillListView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/agents/{code}/skills
+  /api/v1/admin/agents/{code}/skills/{name}/enabled:
+    put:
+      tags:
+      - admin
+      operationId: toggle_1
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '../common/skill.yaml#/components/schemas/ToggleSkillRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/admin/agents/{code}/skills/{name}/enabled

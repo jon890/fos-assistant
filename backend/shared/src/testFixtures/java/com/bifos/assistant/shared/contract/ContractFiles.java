@@ -49,7 +49,7 @@ public final class ContractFiles {
     }
 
 
-    /** 진입 파일을 읽어 `$ref` 로 묶인 영역 파일까지 푼다. 읽기 오류가 있으면 실패한다. */
+    /** 진입 파일을 읽어 `$ref` 로 묶인 영역 폴더의 도메인 파일까지 푼다. 읽기 오류가 있으면 실패한다. */
     static OpenAPI resolve(Path entry) {
         ParseOptions options = new ParseOptions();
         options.setResolve(true);

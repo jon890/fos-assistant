@@ -108,7 +108,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 
 ### API
 
-계약은 `contracts/control-plane/proactive.yaml` 이 갖고, 각 PR 이 코드보다 먼저 고친다. 응답은 모두 `GET /api/v1/briefing` 의 `BriefingSetting` 이다.
+계약은 `contracts/control-plane/proactive/briefing.yaml` 이 갖고, 각 PR 이 코드보다 먼저 고친다. 응답은 모두 `GET /api/v1/briefing` 의 `BriefingSetting` 이다.
 
 | 요청 | PR | 하는 일 |
 | --- | --- | --- |
@@ -411,7 +411,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 | 먼저 살펴보기의 "아침 브리핑" 동작(요일, 사용자 지침, 웹 서비스, 로그인 줄) | [먼저 살펴보기 흐름](../proactive/flow.md) 의 "아침 브리핑" | 구현 PR 마다(PR1, PR3) |
 | 새 컬럼 `task.briefing_items`, `resume_items` 의 새 칸, 테이블 기준의 예외 | [`data-schema.md`](../../../../backend/docs/data-schema.md) | PR1(컬럼), PR3(`resume_items`) |
 | [이어 하기] 의 웹 갈래 | [어제 멈춘 일 설계](../resume-yesterday/design.md) 의 "이어 하기 API" 개정 줄 | PR3 |
-| API | `contracts/control-plane/proactive.yaml` | PR1, PR3 |
+| API | `contracts/control-plane/proactive/briefing.yaml` | PR1, PR3 |
 
 ## 결정 기록 연결
 

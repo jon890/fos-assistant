@@ -312,7 +312,7 @@
 | [서비스 개념 안내 흐름](../../agent/service-concepts/flow.md), [MCP 흐름](../../platform/mcp/flow.md), [브라우저 공통 요령 설계](../browser-playbook/design.md) | 도구 이름. 공통 요령 설계에는 playbook 의 도구 이름을 바꾸는 마이그레이션도 적는다 | 1 |
 | [브라우저 서비스 스펙](../browser-service/spec.md) | 2단계와 3단계를 시작할 때 탭 번호를 말하는 요구를 이 설계의 도구 모양으로 맞춘다 | 서비스 2단계의 설계 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `user_browser` | `screen_passed_at` | 1 |
-| [`contracts/control-plane/browser.yaml`](../../../../contracts/control-plane/browser.yaml) 과 대화, 카드 계약 | 위 "PR2 화면과 API" | 2 |
+| [`contracts/control-plane/browser/browser.yaml`](../../../../contracts/control-plane/browser/browser.yaml) 과 대화, 카드 계약 | 위 "PR2 화면과 API" | 2 |
 | 이 기능의 README 와 `flow.md` | 지금 동작 | 1, 2 |
 
 ## 결정 기록 연결

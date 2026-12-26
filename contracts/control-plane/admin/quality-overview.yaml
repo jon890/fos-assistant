@@ -1,0 +1,780 @@
+paths:
+  /api/v1/admin/quality/eval-bundles/{bundleId}/questions:
+    get:
+      tags:
+      - admin
+      operationId: evalQuestions
+      description: 묶음 파일의 문항과 90일 안의 마지막 결과를 파일 순서로 돌려준다. 모르는 묶음은 400 QUALITY_EVAL_BUNDLE_UNKNOWN 이다.
+      parameters:
+      - name: bundleId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EvalQuestionRow'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/quality/eval-bundles/{bundleId}/questions
+  /api/v1/admin/quality/eval-bundles/{bundleId}/questions/{questionId}:
+    get:
+      tags:
+      - admin
+      operationId: evalQuestion
+      description: 문항 하나의 글과 기간 안의 결과다. 묶음 파일에 없는 옛 문항도 기간 안에 결과가 있으면 글 없이 돌려준다. 글도 결과도 없으면 404 QUALITY_EVAL_NOT_FOUND 다.
+      parameters:
+      - name: bundleId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: questionId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: days
+        in: query
+        required: false
+        description: 지금부터 거꾸로 센 날 수. 1 부터 90 까지고 벗어나면 400 VALIDATION_FAILED 다
+        schema:
+          type: integer
+          format: int32
+          default: 90
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalQuestionDetail'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/quality/eval-bundles/{bundleId}/questions/{questionId}
+  /api/v1/admin/quality/evals/{publicId}/comparison:
+    get:
+      tags:
+      - admin
+      operationId: evalComparison
+      description: 평가 하나의 문항마다 같은 문항을 같은 정한 모델이나 단계로 돌린, 더 일찍 시작한 가장 가까운 결과를 돌려준다. 건너뛰었거나 보내지 못했거나 도는 결과는 고르지 않는다. 다른 그룹의 평가는 404 다.
+      parameters:
+      - name: publicId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalComparison'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/quality/evals/{publicId}/comparison
+  /api/v1/admin/quality/evals/overview:
+    get:
+      tags:
+      - admin
+      operationId: evalOverview
+      description: 고른 기간에 시작한 평가의 끝난 문항을 모아 센다. 도는 문항은 running 에만 있다. 시간, 토큰, 비용은 문항 대화의 실행만 더한 값이고 채점 모델이 쓴 것은 빠진다.
+      parameters:
+      - name: days
+        in: query
+        required: false
+        description: 지금부터 거꾸로 센 날 수. 1 부터 90 까지고 벗어나면 400 VALIDATION_FAILED 다
+        schema:
+          type: integer
+          format: int32
+          default: 14
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalOverview'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/quality/evals/overview
+components:
+  schemas:
+    EvalItemStatus:
+      type: string
+      enum: [RUNNING, PASSED, FAILED, TIMED_OUT, SKIPPED]
+    EvalCauseCounts:
+      type: object
+      description: 나눔마다의 문항 결과 수다
+      required:
+      - answer
+      - environment
+      - timedOut
+      - unknown
+      properties:
+        answer:
+          type: integer
+          format: int32
+        environment:
+          type: integer
+          format: int32
+        timedOut:
+          type: integer
+          format: int32
+        unknown:
+          type: integer
+          format: int32
+    EvalTotals:
+      type: object
+      description: 한 기간의 합계다
+      required:
+      - runs
+      - items
+      - passed
+      - causes
+      - skipped
+      - elapsedMs
+      - inputTokens
+      - outputTokens
+      - costMicros
+      - currency
+      - costUnknown
+      properties:
+        runs:
+          type: integer
+          format: int32
+          description: 돈 문항이 하나라도 있는 평가 수
+        items:
+          type: integer
+          format: int32
+          description: 돈 문항 수. 건너뛴 문항은 빠지고 평가 환경 때문에 재지 못한 문항은 든다
+        passed:
+          type: integer
+          format: int32
+        causes:
+          $ref: '#/components/schemas/EvalCauseCounts'
+        skipped:
+          type: integer
+          format: int32
+        elapsedMs:
+          type: integer
+          format: int64
+        inputTokens:
+          type: integer
+          format: int64
+        outputTokens:
+          type: integer
+          format: int64
+        costMicros:
+          type: integer
+          nullable: true
+          format: int64
+          description: 비용을 아는 문항의 합. 아는 문항이 없거나 화폐가 섞이면 null 이다
+        currency:
+          type: string
+          nullable: true
+        costUnknown:
+          type: integer
+          format: int32
+          description: 비용을 모르는 문항 수. 화폐가 섞이면 센 문항 모두다
+    EvalCauseRow:
+      type: object
+      description: 까닭 하나의 합계다. 문항 결과 하나는 한 줄에만 든다
+      required:
+      - cause
+      - reasonCode
+      - rule
+      - count
+      - questions
+      - costMicros
+      - currency
+      - costUnknown
+      properties:
+        cause:
+          $ref: './common.yaml#/components/schemas/EvalCause'
+        reasonCode:
+          type: string
+          nullable: true
+        rule:
+          type: string
+          nullable: true
+          description: RULES 일 때 처음 어긴 규칙의 이름. 이름 없이 문장만 남았거나 까닭이 없으면 null 이다
+        count:
+          type: integer
+          format: int32
+        questions:
+          type: integer
+          format: int32
+          description: 서로 다른 문항 수
+        costMicros:
+          type: integer
+          nullable: true
+          format: int64
+          description: 비용을 아는 문항의 합. 아는 문항이 없거나 화폐가 섞이면 null 이다
+        currency:
+          type: string
+          nullable: true
+        costUnknown:
+          type: integer
+          format: int32
+          description: 비용을 모르는 문항 수. 화폐가 섞이면 센 문항 모두다
+    StuckQuestion:
+      type: object
+      description: 마지막 결과까지 두 번 이상 이어서 통과하지 못한 문항이다. 수와 합은 고른 기간의 것이다
+      required:
+      - bundle
+      - bundleTitle
+      - question
+      - ran
+      - notPassed
+      - streak
+      - streakCauses
+      - lastReasonCode
+      - lastRule
+      - lastStoppedTurn
+      - lastStartedAt
+      - lastPassedAt
+      - elapsedMs
+      - costMicros
+      - currency
+      - costUnknown
+      - lastRunPublicId
+      properties:
+        bundle:
+          type: string
+        bundleTitle:
+          type: string
+          description: 묶음 파일에 없는 옛 묶음이면 식별자다
+        question:
+          type: string
+        ran:
+          type: integer
+          format: int32
+        notPassed:
+          type: integer
+          format: int32
+        streak:
+          type: integer
+          format: int32
+        streakCauses:
+          $ref: '#/components/schemas/EvalCauseCounts'
+        lastReasonCode:
+          type: string
+          nullable: true
+        lastRule:
+          type: string
+          nullable: true
+        lastStoppedTurn:
+          type: integer
+          nullable: true
+          format: int32
+          description: 마지막 결과가 멈춘 차례의 번호. 1 부터다. 차례를 적기 전의 기록이거나 차례를 시작하지 못했으면 null 이다
+        lastStartedAt:
+          type: string
+          format: date-time
+        lastPassedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: 고른 기간 안에 통과한 적이 없으면 null 이다
+        elapsedMs:
+          type: integer
+          format: int64
+        costMicros:
+          type: integer
+          nullable: true
+          format: int64
+          description: 비용을 아는 문항의 합. 아는 문항이 없거나 화폐가 섞이면 null 이다
+        currency:
+          type: string
+          nullable: true
+        costUnknown:
+          type: integer
+          format: int32
+          description: 비용을 모르는 문항 수. 화폐가 섞이면 센 문항 모두다
+        lastRunPublicId:
+          type: string
+          format: uuid
+    EvalBundleUsage:
+      type: object
+      description: 묶음 하나의 합계다
+      required:
+      - bundle
+      - bundleTitle
+      - ran
+      - passed
+      - elapsedMs
+      - costMicros
+      - currency
+      - costUnknown
+      properties:
+        bundle:
+          type: string
+        bundleTitle:
+          type: string
+        ran:
+          type: integer
+          format: int32
+        passed:
+          type: integer
+          format: int32
+        elapsedMs:
+          type: integer
+          format: int64
+        costMicros:
+          type: integer
+          nullable: true
+          format: int64
+          description: 비용을 아는 문항의 합. 아는 문항이 없거나 화폐가 섞이면 null 이다
+        currency:
+          type: string
+          nullable: true
+        costUnknown:
+          type: integer
+          format: int32
+          description: 비용을 모르는 문항 수. 화폐가 섞이면 센 문항 모두다
+    EvalModelUsage:
+      type: object
+      description: 정한 모델이나 단계 하나의 합계다. model 과 tier 가 모두 null 이면 정한 것이 없던 평가다
+      required:
+      - tier
+      - model
+      - served
+      - ran
+      - passed
+      - averageElapsedMs
+      - inputTokens
+      - outputTokens
+      - costMicros
+      - currency
+      - costUnknown
+      - mismatched
+      properties:
+        tier:
+          type: string
+          nullable: true
+        model:
+          $ref: './common.yaml#/components/schemas/PinnedModel'
+        served:
+          type: array
+          description: 실제로 답한 모델. 겹치지 않는다
+          items:
+            $ref: './common.yaml#/components/schemas/ServedModel'
+        ran:
+          type: integer
+          format: int32
+        passed:
+          type: integer
+          format: int32
+        averageElapsedMs:
+          type: integer
+          nullable: true
+          format: int64
+          description: 보내서 시간을 잰 문항의 평균 시간. 그런 문항이 없으면 null 이다
+        inputTokens:
+          type: integer
+          format: int64
+        outputTokens:
+          type: integer
+          format: int64
+        costMicros:
+          type: integer
+          nullable: true
+          format: int64
+          description: 비용을 아는 문항의 합. 아는 문항이 없거나 화폐가 섞이면 null 이다
+        currency:
+          type: string
+          nullable: true
+        costUnknown:
+          type: integer
+          format: int32
+          description: 비용을 모르는 문항 수. 화폐가 섞이면 센 문항 모두다
+        mismatched:
+          type: integer
+          format: int32
+          description: 정한 모델과 다른 모델이 답한 문항 수
+    RunningEval:
+      type: object
+      description: 도는 중인 평가의 지금 자리다. 문항과 문항 사이면 bundle, bundleTitle, question, questionStartedAt 이 null 이다
+      required:
+      - publicId
+      - startedAt
+      - itemCount
+      - finishedItems
+      - bundle
+      - bundleTitle
+      - question
+      - questionStartedAt
+      - turn
+      properties:
+        publicId:
+          type: string
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+        itemCount:
+          type: integer
+          format: int32
+        finishedItems:
+          type: integer
+          format: int32
+        bundle:
+          type: string
+          nullable: true
+        bundleTitle:
+          type: string
+          nullable: true
+        question:
+          type: string
+          nullable: true
+        questionStartedAt:
+          type: string
+          nullable: true
+          format: date-time
+        turn:
+          type: integer
+          nullable: true
+          format: int32
+          description: 지금 차례의 번호. 1 부터다. 첫 차례를 시작하기 전이면 null 이다
+    EvalOverview:
+      type: object
+      description: 고른 기간의 평가를 모아 센 값이다
+      required:
+      - from
+      - to
+      - current
+      - previous
+      - causes
+      - stuck
+      - bundles
+      - models
+      - running
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        current:
+          $ref: '#/components/schemas/EvalTotals'
+        previous:
+          description: 바로 앞 같은 길이의 기간이다. 돈 문항이 없으면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/EvalTotals'
+          - type: string
+            nullable: true
+            enum: [null]
+        causes:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvalCauseRow'
+        stuck:
+          type: array
+          description: 이어진 횟수, 통과하지 못한 수, 비용이 큰 순서로 최대 50개
+          items:
+            $ref: '#/components/schemas/StuckQuestion'
+        bundles:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvalBundleUsage'
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvalModelUsage'
+        running:
+          description: 도는 중인 평가가 없으면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/RunningEval'
+          - type: string
+            nullable: true
+            enum: [null]
+    EvalPreviousResult:
+      type: object
+      description: 같은 문항의 앞 결과다
+      required:
+      - runPublicId
+      - status
+      - elapsedMs
+      - inputTokens
+      - outputTokens
+      - costMicros
+      - currency
+      properties:
+        runPublicId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/EvalItemStatus'
+        elapsedMs:
+          type: integer
+          format: int64
+        inputTokens:
+          type: integer
+          nullable: true
+          format: int64
+        outputTokens:
+          type: integer
+          nullable: true
+          format: int64
+        costMicros:
+          type: integer
+          nullable: true
+          format: int64
+          description: 확정되지 않았거나 기록이 없으면 null 이다
+        currency:
+          type: string
+          nullable: true
+    EvalComparisonItem:
+      type: object
+      description: 문항 하나의 앞 결과다
+      required:
+      - bundle
+      - question
+      - previous
+      properties:
+        bundle:
+          type: string
+        question:
+          type: string
+        previous:
+          description: 앞 결과가 없으면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/EvalPreviousResult'
+          - type: string
+            nullable: true
+            enum: [null]
+    EvalComparison:
+      type: object
+      description: 평가 하나의 문항마다 견줄 앞 결과다
+      required:
+      - publicId
+      - items
+      properties:
+        publicId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvalComparisonItem'
+    EvalQuestionResult:
+      type: object
+      description: 문항 하나를 한 번 돌린 결과다
+      required:
+      - runPublicId
+      - startedAt
+      - status
+      - cause
+      - reasonCode
+      - rule
+      - failures
+      - stoppedTurn
+      - tier
+      - model
+      - served
+      - mismatched
+      - elapsedMs
+      - inputTokens
+      - outputTokens
+      - costMicros
+      - currency
+      properties:
+        runPublicId:
+          type: string
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/EvalItemStatus'
+        cause:
+          description: 통과했거나 건너뛰었으면 null 이다
+          oneOf:
+          - $ref: './common.yaml#/components/schemas/EvalCause'
+          - type: string
+            nullable: true
+            enum: [null]
+        reasonCode:
+          type: string
+          nullable: true
+        rule:
+          type: string
+          nullable: true
+        failures:
+          type: array
+          items:
+            type: string
+        stoppedTurn:
+          type: integer
+          nullable: true
+          format: int32
+          description: 멈춘 차례의 번호. 1 부터다. 멈춘 차례가 없거나 차례를 적기 전의 기록이면 null 이다
+        tier:
+          type: string
+          nullable: true
+        model:
+          $ref: './common.yaml#/components/schemas/PinnedModel'
+        served:
+          type: array
+          items:
+            $ref: './common.yaml#/components/schemas/ServedModel'
+        mismatched:
+          type: boolean
+          description: 정한 모델과 다른 모델이 답했는가
+        elapsedMs:
+          type: integer
+          format: int64
+        inputTokens:
+          type: integer
+          nullable: true
+          format: int64
+        outputTokens:
+          type: integer
+          nullable: true
+          format: int64
+        costMicros:
+          type: integer
+          nullable: true
+          format: int64
+          description: 확정되지 않았거나 기록이 없으면 null 이다
+        currency:
+          type: string
+          nullable: true
+    EvalQuestionRow:
+      type: object
+      description: 묶음의 문항 하나와 마지막 결과다
+      required:
+      - question
+      - tag
+      - turnCount
+      - lastResult
+      properties:
+        question:
+          type: string
+        tag:
+          type: string
+        turnCount:
+          type: integer
+          format: int32
+        lastResult:
+          description: 90일 안에 끝난 결과가 없으면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/EvalQuestionResult'
+          - type: string
+            nullable: true
+            enum: [null]
+    EvalTurnView:
+      type: object
+      description: 문항의 한 차례다
+      required:
+      - text
+      - attachment
+      - newConversation
+      - card
+      - actions
+      properties:
+        text:
+          type: string
+        attachment:
+          type: string
+          nullable: true
+        newConversation:
+          type: boolean
+          description: 이 차례부터 새 대화로 보낸다
+        card:
+          type: string
+          nullable: true
+          description: 차례가 띄운 승인 카드를 어떻게 하는지. 정하지 않았으면 null 이다
+        actions:
+          type: array
+          description: 실행기가 누르는 화면 단추 동작의 이름
+          items:
+            type: string
+    EvalExpectEntry:
+      type: object
+      description: 문항에 적은 기대 하나다
+      required:
+      - key
+      - value
+      properties:
+        key:
+          type: string
+        value:
+          type: string
+          description: 글이면 그대로, 목록이나 묶음 값이면 JSON 글이다
+    EvalQuestionText:
+      type: object
+      description: 묶음 파일에 적은 문항의 글이다
+      required:
+      - tag
+      - turns
+      - expect
+      - timeoutMinutes
+      properties:
+        tag:
+          type: string
+        turns:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvalTurnView'
+        expect:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvalExpectEntry'
+        timeoutMinutes:
+          type: integer
+          format: int32
+    EvalQuestionDetail:
+      type: object
+      description: 문항 하나의 글과 결과다
+      required:
+      - bundle
+      - bundleTitle
+      - question
+      - text
+      - results
+      properties:
+        bundle:
+          type: string
+        bundleTitle:
+          type: string
+        question:
+          type: string
+        text:
+          description: 묶음 파일에 없는 옛 문항이면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/EvalQuestionText'
+          - type: string
+            nullable: true
+            enum: [null]
+        results:
+          type: array
+          description: 최근 것부터
+          items:
+            $ref: '#/components/schemas/EvalQuestionResult'

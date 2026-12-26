@@ -1,0 +1,294 @@
+paths:
+  /api/v1/task-catalog/resume:
+    post:
+      tags:
+      - chat
+      operationId: taskCatalogResume
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCatalogStopRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/resume.yaml#/components/schemas/ResumeView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/task-catalog/resume
+  /api/v1/task-catalog/suggestions:
+    get:
+      tags:
+      - chat
+      operationId: taskCatalogSuggestions
+      description: 그날 비서 제안의 상태와 카드다. 실행을 열지 않는다. 화면은 준비 요청이 PREPARING 을 돌려준 뒤 이 경로만 몇 초마다 다시 읽는다
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskCatalogSuggestions'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/task-catalog/suggestions
+  /api/v1/task-catalog/suggestions/prepare:
+    post:
+      tags:
+      - chat
+      operationId: taskCatalogPrepareSuggestions
+      description: 탭을 열 때 한 번 보낸다. 그날 줄이 없거나 실패했으면 비서 제안 실행을 배경에서 열고 PREPARING 을 돌려준다. 빈 결과로 끝난 날은 다시 열지 않고 NONE 이다. 그 밖에는 상태 읽기와 같은 답이다
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskCatalogSuggestions'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/task-catalog/suggestions/prepare
+  /api/v1/task-catalog/suggestions/shown:
+    post:
+      tags:
+      - chat
+      operationId: taskCatalogShownSuggestions
+      description: 화면에 보인 카드의 번호를 적는다. 요청자의 그날 카드가 아닌 번호는 조용히 버리고, 같은 카드를 같은 날 다시 보내도 한 번만 남는다
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCatalogShownSuggestionsRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/task-catalog/suggestions/shown
+  /api/v1/task-catalog/suggestions/{id}/start:
+    post:
+      tags:
+      - chat
+      operationId: taskCatalogStartSuggestion
+      description: 그 제안을 시작했다고 적고 목표 글과 단계를 돌려준다. 그날 카드에 없는 번호(남의 번호 포함)는 TASK_SUGGESTION_NOT_FOUND 이고 아무것도 적지 않는다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '[0-9a-f]{32}'
+        description: 제안 번호(근거 열쇠의 해시)다
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskCatalogSuggestionStart'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/task-catalog/suggestions/{id}/start
+  /api/v1/task-catalog/suggestions/{id}/hide:
+    post:
+      tags:
+      - chat
+      operationId: taskCatalogHideSuggestion
+      description: 그 제안을 숨긴다. 그날 카드에 없는 번호면 아무것도 하지 않고 204 다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '[0-9a-f]{32}'
+        description: 제안 번호(근거 열쇠의 해시)다
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCatalogHideSuggestionRequest'
+        required: false
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/task-catalog/suggestions/{id}/hide
+  /api/v1/task-catalog/suggestions/{id}/exclude:
+    post:
+      tags:
+      - chat
+      operationId: taskCatalogExcludeSuggestion
+      description: 그 제안을 그날 목록에서 빼고 사용자가 빼 달라고 했다고 적는다. 숨기기와 달리 다음 날 제안에서 같은 근거를 막지 않는다. 그날 카드에 없는 번호면 아무것도 하지 않고 204 다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '[0-9a-f]{32}'
+        description: 제안 번호(근거 열쇠의 해시)다
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/task-catalog/suggestions/{id}/exclude
+  /api/v1/task-catalog/suggestions/{id}/restore:
+    post:
+      tags:
+      - chat
+      operationId: taskCatalogRestoreSuggestion
+      description: 숨긴 그 제안을 되돌린다. 요청자가 숨긴 근거만 되돌리고 없으면 아무것도 하지 않는다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '[0-9a-f]{32}'
+        description: 제안 번호(근거 열쇠의 해시)다
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/task-catalog/suggestions/{id}/restore
+components:
+  schemas:
+    TaskCatalogStopRequest:
+      type: object
+      required:
+      - id
+      properties:
+        id:
+          type: string
+          minLength: 1
+          pattern: action:[0-9a-fA-F-]{36}|ask:[0-9]{1,19}|question:[0-9]{1,19}
+          description: 카드의 멈춤 열쇠다. 대화 번호는 받지 않는다
+    TaskCatalogSuggestions:
+      type: object
+      description: 그날 비서 제안이다. NONE 이면 보일 제안이 없고 고르는 중도 아니다. PREPARING 이면 고르는 중이다. READY 면 카드가 있다
+      required:
+      - state
+      - cards
+      properties:
+        state:
+          type: string
+          enum:
+          - NONE
+          - PREPARING
+          - READY
+        cards:
+          type: array
+          description: READY 일 때만 있다. 하루 5장 이하에서 지금 숨기거나 시작한 제안과 그날 빼 달라고 한 제안을 뺀 것이다
+          items:
+            $ref: '#/components/schemas/TaskCatalogSuggestionCard'
+    TaskCatalogSuggestionCard:
+      type: object
+      description: 비서 제안 카드다. 글은 모델이 쓴 값이라 글로만 그린다
+      required:
+      - id
+      - title
+      - description
+      - goal
+      - steps
+      - category
+      properties:
+        id:
+          type: string
+          pattern: '[0-9a-f]{32}'
+          description: 근거 열쇠의 해시다. 그날 안에서 같다
+        title:
+          type: string
+        description:
+          type: string
+          description: 근거 사실, 필요한 까닭, 알려 주면 할 일의 세 칸을 붙인 글이다. 버전 1 로 저장한 카드는 비서가 쓴 한 칸 그대로다
+        evidence:
+          type: string
+          description: 근거 사실 한 줄이다. 버전 1 로 저장한 카드에는 없다
+        goal:
+          type: string
+          description: 시작하면 보낼 목표 글이다
+        steps:
+          type: array
+          description: 번호 없는 단계 2개에서 4개다
+          items:
+            type: string
+        category:
+          type: string
+          description: 범주 이름이다. 화면 범주 표의 이름 가운데 하나다
+    TaskCatalogSuggestionStart:
+      type: object
+      required:
+      - goal
+      - steps
+      properties:
+        goal:
+          type: string
+        evidence:
+          type: string
+          description: 시작한 카드의 근거 한 줄이다. 버전 1 로 저장한 카드에는 없다
+        steps:
+          type: array
+          items:
+            type: string
+    TaskCatalogShownSuggestionsRequest:
+      type: object
+      required:
+      - ids
+      properties:
+        ids:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: 화면에 보인 카드의 번호다. 제목, 근거, 위치, 머문 시간은 받지 않는다
+          items:
+            type: string
+            pattern: '[0-9a-f]{32}'
+    TaskCatalogHideSuggestionRequest:
+      type: object
+      properties:
+        requestKey:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 재전송을 한 사건으로 합치는 열쇠다. 없으면 합치지 않는다. 빈 글과 공백만 있는 글은 400 이다. 화면은 숨기기 동작마다 새 열쇠를 만든다

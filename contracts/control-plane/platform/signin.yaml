@@ -1,0 +1,72 @@
+paths:
+  /api/v1/signin/allowed:
+    post:
+      tags:
+      - platform
+      operationId: allowed
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignInCheckRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignInCheckView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      security:
+      - signInBearer: []
+      summary: POST /api/v1/signin/allowed
+  /api/v1/signin/completed:
+    post:
+      tags:
+      - platform
+      operationId: completed
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignInCheckRequest'
+        required: true
+      responses:
+        '204':
+          description: 본문 없이 처리했다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      security:
+      - signInBearer: []
+      summary: POST /api/v1/signin/completed
+components:
+  schemas:
+    SignInCheckRequest:
+      type: object
+      properties:
+        email:
+          type: string
+    SignInCheckView:
+      type: object
+      required: [allowed, displayName, hermesProfile]
+      properties:
+        allowed:
+          type: boolean
+        displayName:
+          type: string
+          nullable: true
+          description: allowed 가 false 면 null 이다
+        hermesProfile:
+          type: string
+          nullable: true
+          description: allowed 가 false 면 null 이다

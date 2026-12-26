@@ -1,0 +1,210 @@
+components:
+  schemas:
+    ConversationView:
+      type: object
+      required: [id, title, agentCode, agentName, agentIcon, agentColor, updatedAt, modelSelectionMode, modelTier, purpose, taskId, taskTitle, writable]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        agentCode:
+          type: string
+          nullable: true
+        agentName:
+          type: string
+          nullable: true
+        agentIcon:
+          type: string
+          nullable: true
+        agentColor:
+          type: string
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+        modelSelectionMode:
+          type: string
+          nullable: true
+          enum:
+          - TIER
+        modelTier:
+          $ref: '../common/model-tier.yaml#/components/schemas/NullableModelTier'
+        purpose:
+          type: string
+          enum:
+          - CHAT
+          - CHECK
+          - ROOM
+          - CHECK_RUN
+        taskId:
+          type: string
+          nullable: true
+          format: uuid
+        taskTitle:
+          type: string
+          nullable: true
+        writable:
+          type: boolean
+    PlanChoice:
+      type: object
+      required:
+      - label
+      - value
+      properties:
+        label:
+          type: string
+          maxLength: 40
+        value:
+          type: string
+          maxLength: 100
+    DeliveryStatus:
+      type: string
+      description: 결과 전달 묶음의 상태다. DELIVERING 전달 중, DELIVERED 부모 turn 이 답을 남김, FAILED 부모 turn 실패, STOPPED 사용자가 부모 turn 을 중지
+      enum:
+      - DELIVERING
+      - DELIVERED
+      - FAILED
+      - STOPPED
+    AttachmentView:
+      type: object
+      required: [id, originalName, contentType, byteSize, visible, expiresAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        originalName:
+          type: string
+        contentType:
+          type: string
+        byteSize:
+          type: integer
+          format: int64
+        visible:
+          type: boolean
+        expiresAt:
+          type: string
+          format: date-time
+    DelegationLineStatus:
+      type: string
+      description: 하위 작업을 맡긴 답의 줄은 하위 작업 상태를, 그 밖의 맡긴 줄은 실행 상태를 나타낸다
+      enum: [RUNNING, WAITING, BROWSER_WAIT, TIMED_OUT, SUCCEEDED, FAILED, CANCELLED]
+    DelegationLine:
+      type: object
+      required: [executionId, parentExecutionId, status, agent]
+      properties:
+        executionId:
+          type: integer
+          format: int64
+        parentExecutionId:
+          type: integer
+          nullable: true
+          format: int64
+        status:
+          $ref: '#/components/schemas/DelegationLineStatus'
+        statusExecutionId:
+          type: integer
+          format: int64
+          description: 하위 작업 줄의 상태를 읽을 때 마지막으로 확인한 실행 번호다. 줄 번호는 첫 실행 번호를 유지한다
+        agent:
+          $ref: '../common/agent.yaml#/components/schemas/AgentLabelView'
+    NativeResultView:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+    Part:
+      type: object
+      required: [pendingId, length, sentAt]
+      properties:
+        pendingId:
+          type: integer
+          format: int64
+        length:
+          type: integer
+          format: int32
+        sentAt:
+          type: string
+          format: date-time
+        replyMessageId:
+          type: integer
+          format: int64
+        resume:
+          $ref: '#/components/schemas/ResumeRef'
+        line:
+          type: string
+          description: 답 중 글 판단을 거쳐 이 차례로 온 글의 한 줄이다. CARRIED_OVER(답이 끝나서 이어서 할게요)나 STOPPED(멈췄어요), 아니면 없다
+        card:
+          type: boolean
+          description: 카드 단추가 만든 이어 가기 글이다. 화면이 이 조각을 그리지 않는다. 대기 줄을 거치지 않았으면 pendingId 는 0 이다
+        button:
+          type: boolean
+          description: 제안의 「시작하기」 나 승인 카드의 「다시 시도」 처럼 단추가 대신 넣은 글이다. 화면은 다른 글처럼 그린다. 대기 줄을 거치지 않았으면 pendingId 는 0 이다
+    ResumeRef:
+      type: object
+      nullable: true
+      description: '[이어 하기] 로 보낸 글이 어디서 왔는지다. 아침 브리핑 답의 항목이면 messageId 와 itemId 가, 맡길 일 탭의 하다 만 일이면 catalog 가, 할 일의 "지금 하기" 로 보낸 글이면 followUp 이 찬다. 빈 칸은 보내지 않는다. 그런 단추로 보낸 글이 아니면 null 이다'
+      properties:
+        messageId:
+          type: integer
+          format: int64
+        itemId:
+          type: string
+        catalog:
+          $ref: '#/components/schemas/ResumeCatalog'
+        followUp:
+          type: string
+          description: 할 일의 "지금 하기" 로 보낸 글이면 그 할 일의 id 다
+    ResumeCatalog:
+      type: object
+      required: [lead, stops]
+      description: 맡길 일 탭의 하다 만 일이다. lead 는 대표 멈춤 열쇠, stops 는 그 일의 멈춤 열쇠다
+      properties:
+        lead:
+          type: string
+        stops:
+          type: array
+          items:
+            type: string
+    RoomNoticeLink:
+      type: object
+      required: [kind, targetType, targetId]
+      properties:
+        kind:
+          type: string
+          nullable: true
+        targetType:
+          type: string
+          nullable: true
+        targetId:
+          type: string
+          nullable: true
+    SteerView:
+      type: object
+      required: [state, child]
+      properties:
+        state:
+          type: string
+          description: |
+            DELIVERED(지금 답에 반영할게요), CARRIED_OVER(답이 끝나서 이어서 할게요), UNCONFIRMED(전달됐는지 확인 못 함), NOT_DELIVERED(전달 안 됨),
+            RESENT(다음 차례로 넘어감), STOPPED(멈췄어요), ALREADY_DONE(이미 답이 끝났어요). 앞으로 값이 더해질 수 있다(mid-turn-message 설계 「말풍선의 한 줄」)
+        child:
+          type: string
+          nullable: true
+    LoginReopenView:
+      type: string
+      description: AVAILABLE 은 다시 열 수 있고, OPENING 은 눌렀고 대화가 비기를 기다리며, REOPENED 는 다시 열어 이어 갔고, BLOCKED 는 사이트가 로그인을 막아 다시 열지 않는다
+      enum:
+      - AVAILABLE
+      - OPENING
+      - REOPENED
+      - BLOCKED
+    AskState:
+      type: string
+      description: 맡은 실행이 올린 질문의 상태다
+      enum:
+      - OPEN
+      - ANSWERED
+      - CLOSED

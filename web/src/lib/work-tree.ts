@@ -6,7 +6,7 @@ import { taskProgressLine, type TaskProgress } from "./task-progress.ts";
 import { subtaskStateText, type SubtaskLineState } from "./work-card.ts";
 
 /**
- * 「할 일」 보드의 대기와 진행 중 작업이다. 응답 계약은 `contracts/control-plane/agent.yaml` 의 `WorkTreeView`, 칸의 뜻과 화면 글은
+ * 「할 일」 보드의 대기와 진행 중 작업이다. 응답 계약은 `contracts/control-plane/agent/work-tree.yaml` 의 `WorkTreeView`, 칸의 뜻과 화면 글은
  * docs/features/agent/work-tree/design.md 의 「작업 하나의 모양」, 「지금 단계」, 「보드 화면(PR2)」 이 갖는다. 다시 시도 글은 같은 문서의
  * 「실행하지 못한 승인」 이 갖는다.
  *

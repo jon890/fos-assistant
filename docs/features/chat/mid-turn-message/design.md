@@ -338,11 +338,11 @@ API 를 바꾸는 서버 PR 은 계약(`contracts/control-plane/`)을 먼저 고
 
 | 계약 | 바꾸는 것 |
 | --- | --- |
-| `common.yaml` 의 `PendingMessageView` | `judgment`(새 독립 스키마 `PendingJudgment` 의 enum, 없을 수 있음)를 더한다 |
-| `chat.yaml` 의 새 경로 `POST /api/v1/chat/conversations/{conversationId}/pending/{pendingId}/steer` | "지금 반영". 응답은 `PendingQueueView` 다. 아래 표 |
-| `chat.yaml` 의 `SteerView.state` | 지금 `type: string` 이다. 새 값 셋을 설명에 적는다. enum 으로 바꾸지 않는다 |
+| `common/mid-turn-message.yaml` 의 `PendingMessageView` | `judgment`(새 독립 스키마 `PendingJudgment` 의 enum, 없을 수 있음)를 더한다 |
+| `chat/mid-turn-message.yaml` 의 새 경로 `POST /api/v1/chat/conversations/{conversationId}/pending/{pendingId}/steer` | "지금 반영". 응답은 `PendingQueueView` 다. 아래 표 |
+| `chat/common.yaml` 의 `SteerView.state` | 지금 `type: string` 이다. 새 값 셋을 설명에 적는다. enum 으로 바꾸지 않는다 |
 | 행 조각(`parts`) 스키마 | 선택 칸 `line` 을 더한다 |
-| `chat.yaml` 의 `PendingMessageRequest.steer` | 칸은 그대로 두고 설명을 "입력창에 직접 쓴 글이다. 판단 대상을 좁힌다" 로 고친다 |
+| `chat/mid-turn-message.yaml` 의 `PendingMessageRequest.steer` | 칸은 그대로 두고 설명을 "입력창에 직접 쓴 글이다. 판단 대상을 좁힌다" 로 고친다 |
 | `contracts/changes/` | `mid-turn-server.minor.md` 조각 |
 
 | "지금 반영" 의 경우 | 답 |

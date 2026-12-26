@@ -9,7 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.finishedwork.application.FinishedWorkService;
-import com.bifos.assistant.shared.contract.chat.ChatPlace;
+import com.bifos.assistant.shared.contract.common.ChatPlace;
 import com.bifos.assistant.shared.contract.chat.FinishedDetail;
 import com.bifos.assistant.shared.contract.chat.FinishedItem;
 import com.bifos.assistant.shared.contract.chat.FinishedKindView;

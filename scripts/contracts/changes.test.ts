@@ -37,7 +37,7 @@ function tree(files: Record<string, string>): Tree {
 }
 const BASE = tree({
   [ENTRY_FILE]: ENTRY,
-  "contracts/control-plane/chat.yaml": CHAT,
+  "contracts/control-plane/chat/turn.yaml": CHAT,
 });
 
 test("첫 계약은 조각 없이 1.0.0 으로 들어올 수 있다", () => {
@@ -54,7 +54,7 @@ test("첫 계약의 버전이 1.0.0 이 아니면 실패한다", () => {
 test("계약을 바꾸고 조각을 더하면 통과한다", () => {
   const head = tree({
     ...Object.fromEntries(BASE),
-    "contracts/control-plane/chat.yaml": "paths:\n  /x: {}\n",
+    "contracts/control-plane/chat/turn.yaml": "paths:\n  /x: {}\n",
     "contracts/changes/add-x.minor.md": "경로를 더했다.\n",
   });
   assert.deepEqual(check({ base: BASE, head }), []);
@@ -63,9 +63,22 @@ test("계약을 바꾸고 조각을 더하면 통과한다", () => {
 test("조각 없이 계약을 바꾸면 실패한다", () => {
   const head = tree({
     ...Object.fromEntries(BASE),
-    "contracts/control-plane/chat.yaml": "paths:\n  /x: {}\n",
+    "contracts/control-plane/chat/turn.yaml": "paths:\n  /x: {}\n",
   });
   assert.match(check({ base: BASE, head })[0], /조각을 더해야/);
+});
+
+test("영역 폴더의 README 만 바꾸면 조각이 필요 없고, 조각을 더하면 실패한다", () => {
+  const files = {
+    ...Object.fromEntries(BASE),
+    "contracts/control-plane/chat/README.md": "응답 검사 설명\n",
+  };
+  assert.deepEqual(check({ base: BASE, head: tree(files) }), []);
+  const withFragment = tree({
+    ...files,
+    "contracts/changes/add-x.minor.md": "설명\n",
+  });
+  assert.match(check({ base: BASE, head: withFragment })[0], /조각만 더했다/);
 });
 
 test("계약을 바꾸지 않고 조각만 더하면 실패한다", () => {
@@ -123,7 +136,7 @@ test("여러 줄 조각은 검사와 적용이 같이 거절한다", () => {
   const file = "contracts/changes/add-x.minor.md";
   const head = tree({
     ...Object.fromEntries(BASE),
-    "contracts/control-plane/chat.yaml": "paths:\n  /x: {}\n",
+    "contracts/control-plane/chat/turn.yaml": "paths:\n  /x: {}\n",
     [file]: "첫째 문장이다.\n둘째 문장이다.\n",
   });
   assert.ok(check({ base: BASE, head }).some((error) => /한 줄/.test(error)));
@@ -141,7 +154,7 @@ test("description 자리가 바뀌면 검사와 적용이 같이 거절한다", 
   const head = tree({
     ...Object.fromEntries(BASE),
     [ENTRY_FILE]: moved,
-    "contracts/control-plane/chat.yaml": "paths:\n  /x: {}\n",
+    "contracts/control-plane/chat/turn.yaml": "paths:\n  /x: {}\n",
     [file]: "경로를 더했다.\n",
   });
   assert.ok(
@@ -160,7 +173,7 @@ test("조각 이름 형식이 틀리면 실패한다", () => {
   ]) {
     const head = tree({
       ...Object.fromEntries(BASE),
-      "contracts/control-plane/chat.yaml": "paths:\n  /x: {}\n",
+      "contracts/control-plane/chat/turn.yaml": "paths:\n  /x: {}\n",
       [name]: "설명\n",
     });
     assert.ok(
@@ -287,16 +300,16 @@ test("버전 PR 이 계약 본문을 함께 바꾸면 실패한다", () => {
     [file]: "경로를 더했다.\n",
   });
   const head = new Map(applyTree(base, [file]));
-  head.set("contracts/control-plane/chat.yaml", "paths:\n  /x: {}\n");
+  head.set("contracts/control-plane/chat/turn.yaml", "paths:\n  /x: {}\n");
   const errors = check(
     versionInput(
       base,
       head,
       [file],
-      [ENTRY_FILE, file, "contracts/control-plane/chat.yaml"],
+      [ENTRY_FILE, file, "contracts/control-plane/chat/turn.yaml"],
     ),
   );
-  assert.ok(errors.some((error) => /chat\.yaml/.test(error)));
+  assert.ok(errors.some((error) => /turn\.yaml/.test(error)));
 });
 
 test("버전 PR 이 계약 밖 파일을 바꾸면 실패한다", () => {

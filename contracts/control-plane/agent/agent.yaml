@@ -1,0 +1,346 @@
+paths:
+  /api/v1/agents:
+    get:
+      tags:
+      - agent
+      operationId: readable_1
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AgentView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/agents
+    post:
+      tags:
+      - agent
+      operationId: create_8
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOwnAgentRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/agents
+  /api/v1/agents/{code}:
+    delete:
+      tags:
+      - agent
+      operationId: delete_8
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: DELETE /api/v1/agents/{code}
+  /api/v1/agents/{code}/introduction:
+    patch:
+      tags:
+      - agent
+      operationId: changeIntroduction
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeIntroductionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PATCH /api/v1/agents/{code}/introduction
+  /api/v1/agents/{code}/persona:
+    get:
+      tags:
+      - agent
+      operationId: read_3
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonaView'
+        '502':
+          description: Hermes 에서 에이전트 성격을 읽지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/agents/{code}/persona
+    put:
+      tags:
+      - agent
+      operationId: write_2
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WritePersonaRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonaView'
+        '502':
+          description: Hermes 에 에이전트 성격을 저장하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/agents/{code}/persona
+  /api/v1/agents/{code}/starters:
+    get:
+      tags:
+      - agent
+      operationId: read_12
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartersView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/agents/{code}/starters
+  /api/v1/agents/{code}/visibility:
+    patch:
+      tags:
+      - agent
+      operationId: changeVisibility
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeVisibilityRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PATCH /api/v1/agents/{code}/visibility
+components:
+  schemas:
+    WritePersonaRequest:
+      type: object
+      properties:
+        body:
+          type: string
+          maxLength: 8000
+          minLength: 0
+        baseHash:
+          type: string
+      required:
+      - body
+    PersonaView:
+      type: object
+      required: [body, bodyHash, editable, maxChars]
+      properties:
+        body:
+          type: string
+        bodyHash:
+          type: string
+        editable:
+          type: boolean
+        maxChars:
+          type: integer
+          format: int32
+    CreateOwnAgentRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        visibility:
+          $ref: '#/components/schemas/AgentVisibility'
+    AgentView:
+      type: object
+      required: [code, name, visibility, acceptsAttachments, editable, ownedByMe, primary, description, icon, color, capabilities, connectorRemoved]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        visibility:
+          $ref: '#/components/schemas/AgentVisibility'
+        acceptsAttachments:
+          type: boolean
+          description: 이 에이전트와 대화할 때 사진을 붙일 수 있는가
+        editable:
+          type: boolean
+          description: 요청자가 관리할 수 있는가. 주인과 관리자에게 참이다
+        ownedByMe:
+          type: boolean
+          description: 요청자가 이 에이전트의 주인인가
+        primary:
+          type: boolean
+          description: 요청자의 기본 비서인가. 기본 비서는 삭제할 수 없다
+        description:
+          type: string
+          nullable: true
+          description: 한 줄 소개다. 소개가 없으면 null 이다
+        icon:
+          type: string
+          nullable: true
+          description: 에이전트 배지에 쓰는 이모지다. 이모지가 없으면 null 이다
+        color:
+          $ref: '#/components/schemas/AgentColor'
+        capabilities:
+          $ref: '#/components/schemas/CapabilitiesView'
+        connectorRemoved:
+          type: boolean
+          description: 붙은 플러그인이 모두 카탈로그에서 빠져 에이전트를 쓸 수 없으면 참이다
+    CapabilitiesView:
+      type: object
+      description: 에이전트가 할 수 있는 일이다. 각 목록은 이름순이다
+      required: [connectors, skills]
+      properties:
+        connectors:
+          type: array
+          description: 연결과 바인딩이 준비된 플러그인의 이름이다
+          items:
+            type: string
+        skills:
+          type: array
+          description: 올린 스킬의 이름이다
+          items:
+            type: string
+    ChangeVisibilityRequest:
+      type: object
+      properties:
+        visibility:
+          $ref: '#/components/schemas/AgentVisibility'
+      required:
+      - visibility
+    ChangeIntroductionRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        icon:
+          type: string
+        color:
+          $ref: '#/components/schemas/AgentColor'
+    StartersView:
+      type: object
+      required: [prompts, status]
+      properties:
+        prompts:
+          type: array
+          description: 새 대화에서 보여 줄 추천 질문이다. 만드는 중이면 빈 목록이다
+          items:
+            type: string
+        status:
+          $ref: '#/components/schemas/StarterStatus'
+    AgentVisibility:
+      type: string
+      enum: [PRIVATE, GROUP]
+    AgentColor:
+      type: string
+      nullable: true
+      description: 에이전트의 색이다. 응답이 null 이면 화면에서 에이전트 코드로 색을 고른다
+      enum: [VIOLET, BLUE, TEAL, GREEN, AMBER, ORANGE, ROSE, SLATE, null]
+    StarterStatus:
+      type: string
+      enum: [READY, GENERATING, NONE]

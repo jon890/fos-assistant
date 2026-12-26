@@ -52,8 +52,8 @@ PPTX, XLSX, CSV 받기(REQ1 부터 REQ5)는 이미 구현했고 이 문서가 �
 
 `goneAttachmentIds` 는 두 곳에 더한다. 둘 다 선택 칸이고 다른 오류에서는 오지 않는다.
 
-- `ErrorResponse`(`contracts/control-plane/common.yaml`): `POST /api/v1/chat/messages` 의 오류 본문
-- `ChatStreamEvent` 의 `error` 사건(`contracts/control-plane/chat.yaml`): 스트림 보내기는 거절을 `error` 사건으로 보낸다
+- `ErrorResponse`(`contracts/control-plane/common/error.yaml`): `POST /api/v1/chat/messages` 의 오류 본문
+- `ChatStreamEvent` 의 `error` 사건(`contracts/control-plane/chat/turn.yaml`): 스트림 보내기는 거절을 `error` 사건으로 보낸다
 
 `ApiException` 은 `missingToolsets` 처럼 목록 하나를 더 담고, `GlobalExceptionHandler` 와 `ChatEventStreams` 가 그 목록을 응답에 옮긴다.
 
