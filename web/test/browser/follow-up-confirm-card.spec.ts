@@ -54,12 +54,27 @@ async function answerOnce(page: Page, roomId: string): Promise<number> {
   await composer.fill("우산 챙겼어. 그 할 일 끝내 줘.");
   await composer.press("Enter");
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
-  const { messages } = (await (
-    await page.request.get(`/api/chat/conversations/${roomId}/messages/page`)
-  ).json()) as { messages: { role: string; executionId: number | null }[] };
-  const answer = messages.filter((row) => row.role === "ASSISTANT").at(-1);
-  expect(answer?.executionId, "답의 실행 번호가 없다").toBeTruthy();
-  return answer!.executionId!;
+  // 말풍선은 답이 저장되기 전에도 보이므로 저장된 답이 읽힐 때까지 기다린다.
+  let executionId: number | null = null;
+  await expect
+    .poll(
+      async () => {
+        const { messages } = (await (
+          await page.request.get(
+            `/api/chat/conversations/${roomId}/messages/page`,
+          )
+        ).json()) as {
+          messages: { role: string; executionId: number | null }[];
+        };
+        executionId =
+          messages.filter((row) => row.role === "ASSISTANT").at(-1)
+            ?.executionId ?? null;
+        return executionId;
+      },
+      { message: "답의 실행 번호가 없다" },
+    )
+    .toBeTruthy();
+  return executionId!;
 }
 
 /** 카드 목록을 대역한다. `cards` 를 고치면 다음 읽기부터 그 값을 준다. */
