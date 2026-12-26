@@ -29,7 +29,7 @@ const BACKEND_DIR = join(import.meta.dirname, "../../backend");
  * (backend/docs/adr/ADR-20261216-migration-baseline.md).
  *
  * 새 마이그레이션을 운영에 배포한 뒤 그 파일을 이 목록에 더한다. 더하지 않은 새 파일은 검사하지 않는다.
- * SQL 파일은 파일명을, Java 소스는 src/main 기준 경로를 키로 쓴다.
+ * 비서 DB 의 SQL 은 파일명을, Java 소스는 core 의 src/main 기준 경로를, 평가 DB 의 SQL 은 backend 기준 경로를 키로 쓴다.
  */
 const LOCKED: Record<string, string> = JSON.parse(
   readFileSync(join(import.meta.dirname, "migration-checksums.json"), "utf8"),
@@ -235,12 +235,16 @@ test("잠긴 SQL과 설명 주석, 지우기는 허용하고 글을 넣거나 �
 function assertLockedFiles(
   locked: Record<string, string>,
   directory = MAIN_DIR,
+  backend = BACKEND_DIR,
 ): void {
   const changed: string[] = [];
   for (const [file, expected] of Object.entries(locked)) {
-    const path = file.endsWith(".sql")
-      ? join(directory, "resources/db/migration", file)
-      : join(directory, file);
+    // 평가 DB 의 SQL 은 비서 DB 와 폴더가 달라 backend 기준 경로를 키로 쓴다
+    const path = file.startsWith("quality/")
+      ? join(backend, file)
+      : file.endsWith(".sql")
+        ? join(directory, "resources/db/migration", file)
+        : join(directory, file);
     assert.ok(existsSync(path), `적용된 마이그레이션이 사라졌다: ${file}`);
     const actual = createHash("sha256")
       .update(readFileSync(path))
@@ -256,6 +260,22 @@ function assertLockedFiles(
 
 test("적용된 마이그레이션 파일은 내용이 바뀌지 않는다", () => {
   assertLockedFiles(LOCKED);
+});
+
+test("잠근 평가 DB의 SQL이 바뀌면 알린다", (t) => {
+  const backend = mkdtempSync(join(tmpdir(), "migration-immutable-"));
+  t.after(() => rmSync(backend, { recursive: true, force: true }));
+  const file = "quality/src/main/resources/db/eval-migration/V1__fixture.sql";
+  const sql = "CREATE TABLE fixture (id BIGINT);";
+  mkdirSync(dirname(join(backend, file)), { recursive: true });
+  writeFileSync(join(backend, file), sql);
+  const locked = { [file]: createHash("sha256").update(sql).digest("hex") };
+  assertLockedFiles(locked, MAIN_DIR, backend);
+  writeFileSync(join(backend, file), `${sql} `);
+  assert.throws(
+    () => assertLockedFiles(locked, MAIN_DIR, backend),
+    /마이그레이션이 바뀌었다.*V1__fixture.sql/,
+  );
 });
 
 test("잠근 SQL과 Java 마이그레이션의 수정과 삭제를 알린다", (t) => {

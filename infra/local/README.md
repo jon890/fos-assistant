@@ -25,6 +25,8 @@ PyYAML 은 `hermes/bundle.sh` 가 쓴다. 없으면 `up` 이 맨 앞에서 설�
 | Claude 범주의 단계표 | 한 번도 정하지 않았을 때만 켜고 운영과 같은 모델로 채운다. Instant 는 `claude-haiku-5-5` high, Medium 은 `claude-sonnet-5-6` medium, High 는 `claude-sonnet-5-6` high 다. 원본은 [`personal-subscription.ts`](model-account/personal-subscription.ts) 의 `CLAUDE_TIERS` 다(아래 "모델 계정") |
 | 기본 도구 | 실행 공간 정책을 설치하고 Control Plane 의 기본 도구 재시도를 켠다. 기동 점검은 이미 켜진 실행 공간 도구를 현재 정책으로 다시 저장한다. 슬롯의 첫 전체 `up` 은 기존 로컬 에이전트에서 빠진 셸 기본 도구도 한 번 복구한다 |
 
+`up` 은 Control Plane 을 띄우기 전에 같은 MySQL 컨테이너에 평가 DB 와 그 계정을 만들고 접속 값을 넣는다. 새 슬롯도 곧바로 평가를 돌릴 수 있다. 계정에는 운영처럼 표를 지우는 권한을 주지 않아, 평가 DB 의 마이그레이션이 `DROP` 을 쓰면 여기서도 실패한다. `reset-db` 는 평가 DB 도 함께 비운다.
+
 Control Plane 이 뜬 뒤 첫 관리자가 등록될 때까지 기다린다. 관리 API 를 끝내 부르지 못하면 `up` 은 이유를 알리고 멈춘다. 이미 띄운 컨테이너는 계속 실행되며, 실패 원인을 해결한 뒤 `up` 을 다시 돌리면 나머지 준비도 이어진다.
 
 MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클라이언트 기본 비밀번호(`MYSQL_PWD`)는 주지 않는다. 주면 빈 볼륨의 첫 초기화에서 공식 이미지의 초기화 스크립트가 root 접속을 거절당해 사용자를 만들지 못한다. 그렇게 첫 초기화가 멈춘 볼륨은 `down` 뒤 볼륨 `fos-local-mysql` 을 지우고 다시 띄운다.
@@ -96,7 +98,7 @@ node infra/local/local-stack.ts compose build web  # 같은 env 파일로 docker
 node infra/local/local-stack.ts status
 node infra/local/local-stack.ts logs hermes --follow   # mysql, docker-proxy, hermes, backend, web
 node infra/local/local-stack.ts down               # 컨테이너만 내린다. 로컬 데이터는 남는다
-node infra/local/local-stack.ts reset-db           # Control Plane DB 와 그것이 만든 profile, profile 키만 비우고 다시 띄운다
+node infra/local/local-stack.ts reset-db           # Control Plane DB 와 평가 DB, 그것이 만든 profile, profile 키만 비우고 다시 띄운다
 ```
 
 | 서비스 | 만드는 법 | 맥에서 여는 주소 |
