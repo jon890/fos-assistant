@@ -86,9 +86,9 @@ profile 을 사람마다 나누는 근거는 [ADR-002](../../../../backend/docs/
 | 메뉴 | 경로 | 담는 것 | 일반 화면에서 옮겨 온 것 |
 | --- | --- | --- | --- |
 | 요약 | `/admin` | 그룹 전체의 최근 7일 실패(남의 실행은 이름과 오류 코드만, 내 실행만 상세로 이어짐)와 이번 달 실행 수, 예상 추가 사용 요금 | 없음 |
-| 품질의 막힌 곳 | `/admin/quality` | 고른 기간에 계속 막히는 문항과 까닭, 모델, 시간과 비용([평가 화면](../../admin/admin-eval-service/README.md)) | 없음 |
-| 품질의 실행 기록 | `/admin/quality/runs`, `/admin/quality/conversations/{publicId}`, `/admin/quality/executions/{id}` | 평가와 시나리오의 기록, 지금 돌리기, 평가 사용자 준비, 남긴 대화와 실행 트리([품질](../../admin/agent-quality/README.md)) | 없음 |
-| 품질의 문항 | `/admin/quality/questions` | 묶음마다 문항과 마지막 결과 | 없음 |
+| 품질의 막힌 곳 | `/admin/quality` | 고른 기간에 계속 막히는 문항과 까닭, 모델, 시간과 비용, 도는 중인 평가([평가 화면](../../admin/admin-eval-service/README.md)) | 없음 |
+| 품질의 실행 기록 | `/admin/quality/runs`, `/admin/quality/runs/{publicId}`, `/admin/quality/conversations/{publicId}`, `/admin/quality/executions/{id}` | 평가와 시나리오의 기록, 평가 하나의 문항마다 멈춘 차례와 지난번과의 차이, 지금 돌리기, 평가 사용자 준비, 남긴 대화와 실행 트리([품질](../../admin/agent-quality/README.md)) | 없음 |
+| 품질의 문항 | `/admin/quality/questions`, `/admin/quality/questions/{bundle}/{question}` | 묶음마다 문항과 마지막 결과, 문항 하나의 글과 기대와 최근 결과 | 없음 |
 | 품질의 배포 뒤 확인 | `/admin/quality/deploy-checks`, `/admin/quality/deploy-checks/executions/{id}` | 배포 뒤 확인의 기록과 다시 확인, 확인에 쓰는 모델 | 없음 |
 | 품질의 운영 지표 | `/admin/quality/operations` | 맡긴 일이 한 번에 끝난 비율, 공통 요령을 먼저 읽은 비율, 서버가 막은 플러그인 도구 | 없음 |
 | 비용 | `/admin/usage`, `/admin/executions/{id}` | 금액과 모델과 토큰, "사용량 내역", "설정별 사용량" 탭, 실행 상세의 내부 값. 요청한 관리자 자신의 실행만 센다 | 사용량은 관리자 영역에만 둔다. `/executions/{id}` 는 내부 값을 가린 작업 과정만 유지한다 |

@@ -257,6 +257,8 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1executions~1{executionId}~1browser-frame'
   /api/v1/chat/conversations/{conversationId}/files/{path}:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1files~1{path}'
+  /api/v1/chat/conversations/{conversationId}/follow-up-chat-starts:
+    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1follow-up-chat-starts'
   /api/v1/chat/conversations/{conversationId}/follow-up-confirms:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1follow-up-confirms'
   /api/v1/chat/conversations/{conversationId}/follow-ups:
@@ -549,6 +551,8 @@ paths:
     $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}'
   /api/v1/follow-ups/{id}/accept:
     $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1accept'
+  /api/v1/follow-ups/{id}/chat-starts/{answerExecutionId}/undo:
+    $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1chat-starts~1{answerExecutionId}~1undo'
   /api/v1/follow-ups/{id}/confirms/{answerExecutionId}/keep:
     $ref: './proactive.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1confirms~1{answerExecutionId}~1keep'
   /api/v1/follow-ups/{id}/resume-payment:

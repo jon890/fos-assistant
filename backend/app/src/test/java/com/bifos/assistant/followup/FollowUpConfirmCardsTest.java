@@ -25,6 +25,7 @@ import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import com.bifos.assistant.followup.application.ClosedFollowUps;
+import com.bifos.assistant.followup.application.FollowUpChatStarts;
 import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.FollowUpStarts;
@@ -143,8 +144,8 @@ class FollowUpConfirmCardsTest {
         CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenAnswer(invocation -> requester.get());
         mvc = MockMvcBuilders.standaloneSetup(
-            new ConversationFollowUpController(roomFollowUps, cards, currentUser),
-            new FollowUpController(followUps, cards, mock(FollowUpStarts.class), currentUser))
+            new ConversationFollowUpController(roomFollowUps, cards, mock(FollowUpChatStarts.class), currentUser),
+            new FollowUpController(followUps, cards, mock(FollowUpStarts.class), mock(FollowUpChatStarts.class), currentUser))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(ChatResponseContract.matches())
             .build();
