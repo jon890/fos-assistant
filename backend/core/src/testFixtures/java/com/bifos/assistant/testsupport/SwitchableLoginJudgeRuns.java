@@ -1,5 +1,6 @@
 package com.bifos.assistant.testsupport;
 
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeAnswer;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginJudgeRuns;
@@ -44,13 +45,21 @@ public final class SwitchableLoginJudgeRuns implements LoginJudgeRuns {
 
     @Override
     public Optional<String> run(LoginJudgeRun run) {
+        return Optional.ofNullable(ask(run).text());
+    }
+
+
+    /** 정한 답이 null 이면 물었지만 답을 받지 못한 것으로 본다. */
+    @Override
+    public LoginJudgeAnswer ask(LoginJudgeRun run) {
         Function<LoginJudgeRun, String> fixed = answer.get();
         if (fixed != null) {
-            return Optional.of(fixed.apply(run));
+            String text = fixed.apply(run);
+            return text == null ? LoginJudgeAnswer.UNANSWERED : LoginJudgeAnswer.of(text);
         }
         if (PaymentOrderJudge.INSTRUCTIONS.equals(run.instructions())) {
             throw new AssertionError("결제 내역 판정의 답을 정하지 않았다. 내역 줄을 보고하는 테스트는 판정 답을 먼저 정한다");
         }
-        return real.run(run);
+        return real.ask(run);
     }
 }

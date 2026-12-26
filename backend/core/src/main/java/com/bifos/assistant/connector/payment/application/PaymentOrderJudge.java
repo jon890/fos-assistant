@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeAnswer;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
@@ -20,11 +21,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 비서가 보고한 내역 줄에 이 결제의 주문이 있는지 판정 모델에게 한 번 묻는다(docs/features/connectors/payment-handoff/design.md 의 「내역 대조와 날짜만
+ * 비서가 보고한 내역 줄에 이 결제의 주문이 있는지 판정 모델에게 묻는다(docs/features/connectors/payment-handoff/design.md 의 「내역 대조와 날짜만
  * 보이는 주문」). 상품 이름의 표기, 금액의 할인, 시각의 앞뒤를 모델이 함께 본다. 서버는 답을 다시 판정하지 않고, 판정이 실패하거나 답의 모양이 틀리면
  * 다시 누르지 않는 쪽인 애매로 본다.
  *
- * <p>판정 실행은 로그인 판단과 같은 짧은 실행이라 도구를 부르지 못하고 20초 상한을 받는다. 내역 줄과 답은 로그와 예외에 넣지 않는다. 트랜잭션 밖에서 부른다.
+ * <p>판정 실행은 로그인 판단과 같은 짧은 실행이라 도구를 부르지 못하고 20초 상한을 받는다. 답을 받지 못하면 한 번 더 묻는다. 내역 줄과 답은 로그와 예외에 넣지 않는다. 트랜잭션 밖에서 부른다.
  */
 @Slf4j
 @Service
@@ -107,7 +108,7 @@ public class PaymentOrderJudge {
                 log.warn("결제 내역 판정 실패: failure=too_large");
                 return PaymentOrderVerdict.unsure();
             }
-            verdict = runs.run(new LoginJudgeRun(userId, executionId, true, INSTRUCTIONS, input.get())).map(PaymentOrderJudge::parse)
+            verdict = Optional.ofNullable(ask(new LoginJudgeRun(userId, executionId, true, INSTRUCTIONS, input.get())).text()).map(PaymentOrderJudge::parse)
                 .orElseGet(PaymentOrderVerdict::unsure);
         } catch (RuntimeException ex) {
             // 예외 글에는 내역 글이 들 수 있어 종류만 남긴다
@@ -116,6 +117,19 @@ public class PaymentOrderJudge {
         }
         log.info("결제 내역 판정: verdict={}, ms={}", verdict.result(), (System.nanoTime() - started) / 1_000_000);
         return verdict;
+    }
+
+
+    /**
+     * 답을 받지 못한 때만 한 번 더 묻는다. 잠깐 느렸을 뿐인데 사용자가 주문 내역을 직접 확인하지 않게 한다. 받은 답은 애매하거나 모양이 틀려도 다시 묻지 않는다.
+     */
+    private LoginJudgeAnswer ask(LoginJudgeRun run) {
+        LoginJudgeAnswer answer = runs.ask(run);
+        if (!answer.unanswered()) {
+            return answer;
+        }
+        log.info("결제 내역 판정이 답을 받지 못해 한 번 더 묻는다 userId={} executionId={}", run.userId(), run.originExecutionId());
+        return runs.ask(run);
     }
 
 

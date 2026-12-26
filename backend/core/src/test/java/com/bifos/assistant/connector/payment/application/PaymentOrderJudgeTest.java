@@ -2,7 +2,9 @@ package com.bifos.assistant.connector.payment.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeAnswer;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
+import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
 import com.bifos.assistant.connector.payment.domain.PaymentApproval;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
@@ -21,6 +23,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -152,6 +155,60 @@ class PaymentOrderJudgeTest {
             throw new IllegalStateException("boom");
         }).judge(1L, 2L, EXPECTED, new PaymentOrderReport(true, List.of(LINE)), ZONE);
         assertThat(thrown.result()).isEqualTo(Result.AMBIGUOUS);
+    }
+
+
+    /** 차례대로 답하고 물은 횟수를 센다. */
+    private static PaymentOrderVerdict judgeInTurn(AtomicInteger asked, LoginJudgeAnswer... answers) {
+        return new PaymentOrderJudge(new LoginJudgeRuns() {
+            @Override
+            public Optional<String> run(LoginJudgeRun run) {
+                throw new AssertionError("답을 받지 못한 까닭을 알 수 없는 길로 물었다");
+            }
+
+
+            @Override
+            public LoginJudgeAnswer ask(LoginJudgeRun run) {
+                return answers[asked.getAndIncrement()];
+            }
+        }).judge(1L, 2L, EXPECTED, new PaymentOrderReport(true, List.of(LINE)), ZONE);
+    }
+
+
+    @Test
+    @DisplayName("첫 판정이 답을 주지 못하면 한 번 더 묻고 두 번째 답을 쓴다")
+    void asksAgainWhenUnanswered() {
+        var asked = new AtomicInteger();
+
+        var verdict = judgeInTurn(asked, LoginJudgeAnswer.UNANSWERED, LoginJudgeAnswer.of("{\"verdict\":\"FOUND\",\"matchedLine\":1,\"matchedOrder\":1}"));
+
+        assertThat(verdict.result()).isEqualTo(Result.FOUND);
+        assertThat(asked).hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("두 번 모두 답을 받지 못하면 더 묻지 않고 애매다")
+    void stopsAfterSecondUnanswered() {
+        var asked = new AtomicInteger();
+
+        var verdict = judgeInTurn(asked, LoginJudgeAnswer.UNANSWERED, LoginJudgeAnswer.UNANSWERED);
+
+        assertThat(verdict.result()).isEqualTo(Result.AMBIGUOUS);
+        assertThat(asked).hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("애매하다는 답, 모양이 틀린 답, 묻지 못한 판정은 다시 묻지 않는다")
+    void answeredIsAskedOnce() {
+        for (LoginJudgeAnswer answer : List.of(LoginJudgeAnswer.of("{\"verdict\":\"UNSURE\",\"reason\":\"날짜만 보인다\"}"), LoginJudgeAnswer.of("있음"),
+            LoginJudgeAnswer.NONE)) {
+            var asked = new AtomicInteger();
+
+            assertThat(judgeInTurn(asked, answer).result()).as(answer.text()).isEqualTo(Result.AMBIGUOUS);
+            assertThat(asked).as(answer.text()).hasValue(1);
+        }
     }
 
 

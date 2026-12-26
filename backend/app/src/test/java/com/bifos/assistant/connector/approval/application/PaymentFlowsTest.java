@@ -50,6 +50,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -701,6 +702,32 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
         flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of(ordered("무선 마우스 M2", 29000L))));
 
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(contents.findById(waiting.id()).orElseThrow().resubmitClaimedAt()).as("다시 누르기를 시작하지 않는다").isNull();
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("첫 판정이 답을 주지 못해 한 번 더 묻는 사이 사람이 인증을 마쳤어요를 누르면, 두 번째의 없음 답으로 다시 누르지 않고 결과 모름으로 닫는다")
+    void finishWhileAskingJudgeAgainDoesNotResubmit() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        judgeAs(new PaymentJudgement(PaymentJudgement.Screen.EXPIRED, false, null, null));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        var asked = new AtomicInteger();
+        judgeRuns.answer(run -> {
+            if (asked.incrementAndGet() == 1) {
+                return null;
+            }
+            handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+            assertThat(flowOf(waiting).lookup().entry()).isEqualTo(PaymentEntry.FINISH);
+            return orderVerdict("NONE");
+        });
+
+        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of(ordered("무선 마우스 M2", 29000L))));
+
+        assertThat(asked).hasValue(2);
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(contents.findById(waiting.id()).orElseThrow().resubmitClaimedAt()).as("다시 누르기를 시작하지 않는다").isNull();
         verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());

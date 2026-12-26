@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application.port;
 
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeAnswer;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import java.util.Optional;
 
@@ -15,4 +16,13 @@ public interface LoginJudgeRuns {
      * @return 답 글. 사용자 실행 한도, 20초 상한, 실행 실패, Hermes 가 아닌 에이전트, origin 실행을 찾지 못함은 빈 값이다
      */
     Optional<String> run(LoginJudgeRun run);
+
+
+    /**
+     * {@link #run} 과 같은 실행 하나를 돌리고, 답이 없으면 물었는데 받지 못한 것인지도 알린다. 다시 묻지는 않는다. 구분하지 못하는 구현은 받지 못한 것으로 보지
+     * 않는다.
+     */
+    default LoginJudgeAnswer ask(LoginJudgeRun run) {
+        return LoginJudgeAnswer.of(run(run).orElse(null));
+    }
 }

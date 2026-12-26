@@ -25,6 +25,7 @@ import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.application.port.AgentRuntime;
+import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
@@ -48,6 +49,8 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
@@ -168,6 +171,62 @@ class HandoffLoginJudgeRunsTest {
         verify(limiter).holdUntilRemoteEnds(USER, 90L, HERMES, "run-1", false);
         verify(recorder).fail(judge, "HERMES_RUN_TIMEOUT");
         verify(purge, never()).purgeNow(any(), any());
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = ErrorCode.class, names = {"HERMES_RUN_TIMEOUT", "HERMES_UNAVAILABLE", "REMOTE_RUN_LOST", "HERMES_BUSY"})
+    @DisplayName("시간 초과, 연결 실패, 잃은 실행은 답을 받지 못했다고 알리고, 붐벼서 거절당한 것은 다시 물을 일로 알리지 않는다")
+    void tellsUnansweredFromRefused(ErrorCode code) {
+        when(runtime.awaitCompletion(any(), eq("run-1"), eq(RunWait.LOGIN_JUDGMENT))).thenThrow(new ApiException(code, "no answer"));
+
+        assertThat(runs.ask(request(true)).unanswered()).isEqualTo(code != ErrorCode.HERMES_BUSY);
+        verify(runtime).submit(any());
+    }
+
+
+    @Test
+    @DisplayName("Hermes 에 보내지 못한 연결 실패도 답을 받지 못한 것이고, 사용자 실행 한도에 막힌 것은 아니다")
+    void submitFailureIsUnansweredButBusyUserIsNot() {
+        when(runtime.submit(any())).thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
+        assertThat(runs.ask(request(true)).unanswered()).isTrue();
+
+        when(recorder.startJudgment(any(), any(), any(), any(), anyString(), any(ExecutionAdmission.class), eq(origin), any()))
+            .thenThrow(new ApiException(ErrorCode.USER_BUSY, "busy"));
+        assertThat(runs.ask(request(true)).unanswered()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("실패로 끝난 실행은 답을 받지 못한 것이고, 계정이 막힌 실패와 취소, 빈 답은 아니다")
+    void failedRunIsUnanswered() {
+        RunResult result = mock(RunResult.class);
+        when(runtime.awaitCompletion(any(), eq("run-1"), eq(RunWait.LOGIN_JUDGMENT))).thenReturn(result);
+        when(result.outcome()).thenReturn(RunOutcome.FAILED);
+        assertThat(runs.ask(request(true)).unanswered()).isTrue();
+
+        when(result.providerBlocked()).thenReturn(true);
+        assertThat(runs.ask(request(true)).unanswered()).as("계정이 막힘").isFalse();
+
+        when(result.providerBlocked()).thenReturn(false);
+        when(result.outcome()).thenReturn(RunOutcome.CANCELLED);
+        assertThat(runs.ask(request(true)).unanswered()).as("취소").isFalse();
+
+        when(result.outcome()).thenReturn(RunOutcome.SUCCEEDED);
+        when(result.succeeded()).thenReturn(true);
+        assertThat(runs.ask(request(true)).unanswered()).as("빈 답").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("기다리는 동안 사람이 멈춘 판단은 시간 초과로 끝나도 다시 물을 일로 알리지 않는다")
+    void stoppedJudgeIsNotUnanswered() {
+        when(runtime.awaitCompletion(any(), eq("run-1"), eq(RunWait.LOGIN_JUDGMENT))).thenAnswer(invocation -> {
+            runs.stopFor(ORIGIN);
+            throw new ApiException(ErrorCode.HERMES_RUN_TIMEOUT, "timeout");
+        });
+
+        assertThat(runs.ask(request(true)).unanswered()).isFalse();
     }
 
 
