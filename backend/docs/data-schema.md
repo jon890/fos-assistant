@@ -364,6 +364,8 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 
 ### app_user
 
+`scheduled_write_on_at` 은 예약 작업이 열린 도구로 쓰는 것을 사용자가 영구로 켠 시각이다. 비어 있으면 꺼져 있다. 엔티티는 읽기만 하고 `AppUserRepository` 의 전용 갱신으로만 바꾼다. 처음 켠 시각을 그대로 두고 끄면 비운다([설계](../../docs/features/proactive/scheduled-write-permission/design.md#허용의-저장)).
+
 `browser_agent_off_at` 은 사용자가 비서의 브라우저 사용을 끈 시각이다. 비어 있으면 켜져 있다. 브라우저를 지워도 남고 전용 갱신으로만 바뀐다.
 
 실제로 들어온 적이 있는 사용자다. 그룹의 첫 사용자가 `ADMIN` 이 되고 그 뒤로는 `MEMBER` 다. `model_default_tier` 가 비면 그룹 기본값을 따른다. `model_default_category` 는 사용자가 마지막으로 고른 모델 범주의 provider 선언 id 다. 이 칸만 비면 공용 범주를 고른 것이고, 두 칸이 모두 비면 고른 적이 없어(모두 빈 공용 범주를 골라도 칸 이름을 남긴다) 그룹 기본 범주와 칸을 따른다. 두 칸은 대화에서 고를 때 `updateModelDefault` 한 문장으로 짝을 맞춰 바꾼다(근거는 [Claude 구독 설계](../../docs/features/admin/claude-subscription/design.md) 의 "대화와 사용자 기본의 범주").
@@ -765,6 +767,8 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 
 **`view_only` 는 사용자가 없을 때 돌아 바깥 서비스를 보기만 하는 실행인지다.** 예약 작업과 사용자가 없을 때 도는 살펴보기가 참이고, 사용자가 단추로 연 살펴보기(`MANUAL`)와 대화는 거짓이다. 하위 실행, 로그인 뒤 이어 가는 답, 카드를 그만둔 뒤의 마무리 답, 맡긴 일의 결과를 전하는 답은 앞 실행의 값을 물려받는다. 예약 지시를 사용자가 다시 시도한 답은 참이다. 단추로 하던 일을 이어 간 답은 그 일을 연 실행의 값이고, 그 실행을 확인하지 못하면 참이다. 사용자가 단추로 결과를 다시 전하는 답도 같다. 실행 줄을 저장할 때 한 번 적고 바꾸지 않는다(`updatable = false`). 이 칸이 생기기 전의 줄은 비어 있고, 읽는 `UnattendedOrigins.viewOnly` 가 트리 루트의 `unattended` 로 정한다. 지시문에 보기만 하는 기준을 넣을지와, 플러그인 쓰기를 거절할지에 쓴다. 보기만 하는 실행에서 나온 하위 작업은 사람이 질문에 답하거나 계획 카드에서 시작해도 참이다([기본 열린 도구 설계](../../docs/features/agent/open-agent-tools/design.md)의 "제안만 하는 실행", [ADR-20261203 / unattended-tools](../../docs/adr/ADR-20261203-unattended-tools.md)).
 
+**`scheduled_run_id` 는 그 실행이 속한 예약 작업 발화(`task_run.id`)다.** 지시문으로 도는 예약 작업의 기본 비서 실행에 적고, 결과를 전하는 답과 로그인 뒤 이어 가는 답은 앞 실행 트리의 루트 값을 물려받는다. 여러 결과를 한 답이 전하면 모두 같은 발화일 때만 적는다. 맡긴 하위 실행, 브리핑, 살펴보기, 지켜보기, 그만둔 뒤의 마무리 답은 비어 있다. 비어 있으면 어떤 허용이 있어도 플러그인 쓰기를 하지 못한다. 실행 줄을 저장할 때 한 번 적고 바꾸지 않는다(`updatable = false`). 이 칸이 생기기 전의 줄은 비어 있다. 외래 키를 걸지 않고, 판정이 발화를 찾지 못하거나 주인이 다르면 빈 것으로 본다([설계](../../docs/features/proactive/scheduled-write-permission/design.md#실행이-어느-발화의-것인지)).
+
 **`login_judge` 는 Control Plane 이 부르는 판단 실행인지다.** 로그인 화면 판단 실행과 답 중 글 판단 실행이 쓰고 칸 이름은 그대로 둔다. 답 중 글 판단 줄은 `agent_id` 는 원래 에이전트 번호이고 `conversation_id` 는 비며 부모와 루트가 그 글을 보낼 때 돌던 turn 의 루트 실행이며, session 은 `mid-turn-judge-` 로 시작하고 원래 에이전트 profile 에서 돈다. 사용자 실행 한도는 판단 표시가 있고 답 중 글 판단 session 인 줄(실행 전 실패와 이전 버전의 에이전트 없는 판단 줄 포함)을 세지 않는다([답 중 글 판단 설계](../../docs/features/chat/mid-turn-message/design.md) 의 "판단 호출"). 로그인 판단은 Control Plane 이 정한 session(`login-judge-` 로 시작)으로 돌며 원래 실행과 루트를 부모와 루트로 기록한 대화 없는 실행이고, 줄을 만든 뒤 Hermes 에 보내기 전에 참으로 적고 바꾸지 않는다. 도는 판단은 일반 실행과 같은 도구 권한을 갖고, 끝난 판단 session 의 도구 호출은 거절한다. **`judge_purged_at` 은 그 판단 실행의 Hermes session 과 기록 파일, 요청 덤프를 지운 때다.** 비어 있는 끝난 판단 줄은 점검이 다시 지운다. 두 칸 모두 실행 엔티티에 칸이 없고 같은 테이블의 읽기 전용 모양 `LoginJudgeMark` 와 `LoginJudgeExecutionRepository` 의 쿼리로만 읽고 쓴다. 뜻과 흐름은 [in-chat-login 설계](../../docs/features/browser/in-chat-login/design.md) 의 "PR8 판단 호출" 과 "실패와 일관성" 이 갖는다.
 
 **`task_outcome` 과 `task_ended_at` 은 사 달라고 맡긴 구매 일 하나의 판정이다.** 그 일의 첫 turn 루트 실행 줄에만 있다. 판정 작업(`quality.taskoutcome` 의 `TaskOutcomeJob`)이 일이 끝나고 하루가 지난 뒤 두 칸이 비어 있을 때만 조건부 UPDATE 로 한 번 적고 엔티티 저장은 덮지 않는다(`insertable = false, updatable = false`).
@@ -1127,14 +1131,16 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 - `payment_root_id` 는 결제 묶음의 첫 줄 번호다. 첫 줄은 자기 번호를 적고 결제 넘기기가 아닌 줄은 비어 있다. `payment_flow` 와 `payment_flow_key_id` 는 첫 줄에만 있는 묶음 상태의 암호문과 key 번호이고, `payment_wait_since` 는 첫 줄에만 있는, 묶음이 서버나 비서, 새 승인 카드를 기다리기 시작한 시각이다. 결제 할 일로 내린 묶음(`DEFERRED`)은 내린 시각이나 할 일을 마지막으로 다시 본 시각을 적는다. 그 밖의 상태면 비어 있다(마이그레이션의 칸 설명은 기다리는 상태만 적는다). 묶음 상태의 칸과 전이는 [결제 넘기기 설계](../../docs/features/connectors/payment-handoff/design.md) 의 "결제 묶음과 승인값의 보관" 이 갖는다. 두 칸에 색인을 둔다
 - `payment_clock_from` 과 `payment_reminded` 는 첫 줄에만 있는 결제 넘기기의 다시 알림 시계다. `payment_clock_from` 은 묶음이 사람에게 화면을 넘긴 상태(`HANDED`)에서 사람이 화면을 펼치지 않은 동안 세기 시작한 시각이고, 펼치거나 넘김 상태를 벗어나면 비운다. `payment_reminded` 는 그 시계로 몇 번째 다시 알림까지 보냈는지이고 시계를 새로 시작하면 0 이다. 다시 알림 일정이 `payment_clock_from` 의 색인으로 고른다. 뜻은 [결제 넘기기 설계](../../docs/features/connectors/payment-handoff/design.md) 의 "다시 알림 시계와 할 일로 내리기" 가 갖는다
 - `body_erased_at`은 대화 purge가 본문을 지운 시각이다. `args_json`, `result_text`와 두 key 참조를 NULL로 비운다. 조회는 「본문 삭제됨」을 표시하고 실행 인자를 제공하지 않는다
-- `grant_scope`, `grant_expires_at`, `grant_revoked_at` 은 승인하면서 함께 준 허락이다([ADR-20261202 / table-drop-steps](adr/ADR-20261202-table-drop-steps.md)). 아래 "상시 허락과 대화 허락" 이 뜻을 갖는다
+- `grant_scope`, `grant_expires_at`, `grant_revoked_at` 은 승인하면서 함께 준 허락이다([ADR-20261202 / table-drop-steps](adr/ADR-20261202-table-drop-steps.md)). 아래 "상시 허락과 대화 허락, 예약 작업의 허용" 이 뜻을 갖는다
+- `scheduled_run_id` 와 `scheduled_task_id` 는 예약 작업이 허용을 기다리는 승인 줄의 발화(`task_run.id`)와 작업(`task.id`)이다. 한 카드로 묶을 줄과 24시간 허용의 범위를 정한다. 다른 줄과 허용으로 바로 실행한 줄은 비어 있다
 
-#### 상시 허락과 대화 허락
+#### 상시 허락과 대화 허락, 예약 작업의 허용
 
 한 승인은 허락을 하나만 준다. 허락을 주지 않은 줄은 세 칸이 모두 비어 있다. 허락의 번호는 그 승인 줄의 `id` 다.
 
 - `grant_scope` 가 `TOOL` 이면 상시 허락이다([ADR-050](adr/ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md)). 그 줄의 `user_id`, `connector_id`, `tool_name` 이 모두 맞는 호출에 통한다. 승인하면서 기간을 골라 준다
 - `grant_scope` 가 `CONVERSATION` 이면 대화 허락이다([ADR-20261012 / conversation-grant](../../docs/adr/ADR-20261012-conversation-grant.md)). 거기에 더해 그 줄의 `conversation_id`, `agent_id` 가 맞는 호출에만 통한다. 대화가 지워졌거나 지운 에이전트를 정리해 `agent_id` 가 빈 줄은 통하지 않는다. 기간은 승인한 때부터 24시간이다
+- `grant_scope` 가 `SCHEDULED_TASK` 이면 예약 작업의 24시간 허용이다. 그 줄의 `user_id` 와 `scheduled_task_id` 가 맞는 예약 작업 발화의 호출에 통하고, 도구와 플러그인은 가리지 않는다. 승인 줄이 기다리는 동안 적는다. 어느 플러그인이든 연결을 해제하거나 다시 등록하면 그 사용자의 것을 모두 거두고, 선언이 허락을 닫은 도구를 거두는 주기 정리는 건드리지 않는다. 영구 허용은 여기가 아니라 `app_user.scheduled_write_on_at` 이다([설계](../../docs/features/proactive/scheduled-write-permission/design.md#허용의-저장))
 - `grant_expires_at` 은 비지 않는다. 무기한 허락은 없다. `grant_revoked_at` 이 비고 `grant_expires_at` 이 지금보다 뒤인 줄만 유효하다
 - `grant_revoked_at` 은 사용자가 거두었거나, 연결을 해제하거나 다시 등록했거나, 선언이 허락을 닫아 정리가 거둔 시각이다. 상시 허락은 표준 플러그인 도구의 읽기 표시를 연결 확인이나 승인 실행이 거둘 때도 거둔다. 대화 허락은 그 에이전트에서 연결을 뗐거나 함께 준 실행이 실패했거나 결과를 모를 때도 거둔다. 처음 거둔 시각을 그대로 둔다
 - 상시 허락을 닫은 도구에는 주지 않고, 판정할 때도 허락을 보지 않는다. 그 도구에 남은 허락은 주기 정리가 거둔다([ADR-065](../../docs/adr/ADR-065-외부로-보내는-도구는-선언으로-상시-허락을-막을-수-있다.md))
