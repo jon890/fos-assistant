@@ -1,5 +1,7 @@
-package com.bifos.assistant.usage.execution.application;
+package com.bifos.assistant.chat.modelask.application;
 
+import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
+import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -24,12 +26,12 @@ import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TestModelAskRuns;
-import com.bifos.assistant.usage.execution.application.dto.ModelAnswer;
-import com.bifos.assistant.usage.execution.application.dto.ModelAsk;
-import com.bifos.assistant.usage.execution.application.dto.ModelQuestion;
-import com.bifos.assistant.usage.execution.application.dto.UnfinishedRun;
+import com.bifos.assistant.chat.modelask.application.dto.ModelAnswer;
+import com.bifos.assistant.chat.modelask.application.dto.ModelAsk;
+import com.bifos.assistant.chat.modelask.application.dto.ModelQuestion;
+import com.bifos.assistant.chat.modelask.domain.type.UnfinishedRun;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.domain.ModelAskCancelled;
+import com.bifos.assistant.chat.modelask.domain.ModelAskCancelled;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;

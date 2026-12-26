@@ -1,5 +1,6 @@
-package com.bifos.assistant.usage.execution.application.dto;
+package com.bifos.assistant.chat.modelask.application.dto;
 
+import com.bifos.assistant.chat.modelask.domain.type.UnfinishedRun;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.runtime.domain.RunWait;

@@ -1,4 +1,4 @@
-package com.bifos.assistant.usage.execution.domain;
+package com.bifos.assistant.chat.modelask.domain;
 
 import lombok.Getter;
 import lombok.experimental.Accessors;

@@ -1,4 +1,4 @@
-package com.bifos.assistant.usage.execution.application.dto;
+package com.bifos.assistant.chat.modelask.domain.type;
 
 /** 보냈지만 결과를 받지 못한 실행을 어떻게 정리할지다. */
 public enum UnfinishedRun {

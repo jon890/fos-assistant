@@ -2,7 +2,7 @@ package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
-import com.bifos.assistant.usage.execution.application.ModelAskRuns;
+import com.bifos.assistant.chat.modelask.application.ModelAskRuns;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import java.util.Map;
 import lombok.AccessLevel;

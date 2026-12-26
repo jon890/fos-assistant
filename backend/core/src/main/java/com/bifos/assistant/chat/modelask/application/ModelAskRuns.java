@@ -1,5 +1,7 @@
-package com.bifos.assistant.usage.execution.application;
+package com.bifos.assistant.chat.modelask.application;
 
+import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
+import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
@@ -7,12 +9,12 @@ import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.usage.execution.application.dto.ModelAnswer;
-import com.bifos.assistant.usage.execution.application.dto.ModelAsk;
-import com.bifos.assistant.usage.execution.application.dto.ModelQuestion;
-import com.bifos.assistant.usage.execution.application.dto.UnfinishedRun;
+import com.bifos.assistant.chat.modelask.application.dto.ModelAnswer;
+import com.bifos.assistant.chat.modelask.application.dto.ModelAsk;
+import com.bifos.assistant.chat.modelask.application.dto.ModelQuestion;
+import com.bifos.assistant.chat.modelask.domain.type.UnfinishedRun;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.domain.ModelAskCancelled;
+import com.bifos.assistant.chat.modelask.domain.ModelAskCancelled;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;

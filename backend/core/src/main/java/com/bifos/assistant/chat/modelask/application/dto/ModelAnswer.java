@@ -1,4 +1,4 @@
-package com.bifos.assistant.usage.execution.application.dto;
+package com.bifos.assistant.chat.modelask.application.dto;
 
 import com.bifos.assistant.runtime.application.dto.RunResult;
 
