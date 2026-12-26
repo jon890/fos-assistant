@@ -43,7 +43,7 @@
 | `browser-image/` 의 서비스(새 폴더 `service/`) | 요청의 서명 확인, 동작 실행, 동작 기록, 자기가 가진 동작의 목록. Chromium 에는 컨테이너 안 loopback CDP 로만 닿는다 |
 | Control Plane 의 `browser` 모듈, 새 하위 기능 `browser.service` | 열쇠 만들기, 서비스 클라이언트(서명, 다시 보내기), 버전 맞추기와 껐다 켜기의 판정 |
 | Control Plane 의 `browser` 모듈, 지금 부품 | 컨테이너 수명(`UserBrowserService`), 되살리기와 상한(`UserBrowserRevival`, `BrowserStrain`), 상태 맞추기(`UserBrowserSweeper`), 프로필 폴더의 파일(`BrowserProfileStore`). 1단계가 여기에 열쇠 파일 쓰기와 기록 파일 정리를 더한다 |
-| Control Plane 의 `crypto` 모듈 | 서버 비밀값 `browser_service` 의 보관. 지금 `server_secret` 그대로다 |
+| Control Plane 의 `crypto` 패키지 | 서버 비밀값 `browser_service` 의 보관. 지금 `server_secret` 그대로다 |
 | Control Plane 의 `mcp`, `connector` 모듈 | 판정과 실행 기록은 바뀌지 않는다. 브라우저를 켜 두려고 `ensureRunning` 을 직접 부르던 자리(`ConnectorApprovalBrowser`)만 아래 진입점을 부르게 바꾼다 |
 
 - `browser.service` 는 `crypto` 와 `browser` 의 도메인 포트(`BrowserRuntime`, `BrowserProfileStore`)만 쓰고 `mcp`, `connector` 를 모른다. `browser` 루트의 수명 부품(`UserBrowserService`, `UserBrowserRevival`, `UserBrowserSweeper`)이 `browser.service` 를 부른다. 루트가 하위 기능을 쓰는 것은 지금 `BrowserGateway` 가 실행 카드 하위 기능(`browser.runcard`)을 쓰는 것과 같은 방향이다. 껐다 켜기와 미룰 까닭의 판정은 루트의 `UserBrowserRevival` 에 두어 하위 기능이 루트를 거꾸로 부르지 않게 한다.

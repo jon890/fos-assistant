@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const BUNDLE_DIR = "backend/core/src/main/resources/quality/bundles";
+const BUNDLE_DIR = "backend/quality/src/main/resources/quality/bundles";
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 
 type Question = {
