@@ -102,7 +102,7 @@ export interface ServiceOptions {
   evaluations?: SyntheticSessions;
   screen?: Pick<ScreenService, "run">;
   login?: LoginService;
-  files?: Pick<ReceivedFiles, "run" | "acted">;
+  files?: Pick<ReceivedFiles, "run" | "acted" | "touched">;
   stream?: { windows: BrowserWindows; port: number };
   /** Playwright 연결이 붙어 있는지다. ready 가 답한다. */
   attached?: () => boolean;
@@ -162,6 +162,7 @@ async function run(
 ): Promise<Outcome> {
   const controller = new AbortController();
   let dialogs: DialogGuard | undefined;
+  let acted: (() => void) | undefined;
   const disconnect = () => controller.abort();
   response.once("close", disconnect);
   const timer = setTimeout(() => controller.abort(), deadlineMs);
@@ -174,6 +175,7 @@ async function run(
   );
   try {
     if (operation.startsWith("login.") || operation === "cookies.clear") {
+      options.files?.touched();
       const parts = {
         method: request.method!,
         path: request.url!,
@@ -200,7 +202,10 @@ async function run(
       ]);
       return { status: 200, body: { ok: true, result } };
     }
-    if (OPENS_FILE.has(operation)) options.files?.acted();
+    if (OPENS_FILE.has(operation))
+      acted = options.files?.acted(
+        JSON.parse(body.toString("utf8")).conversation,
+      );
     const screen = operation !== "ready" && operation !== "startup.trim";
     const work =
       operation === "evaluation.open" ||
@@ -264,6 +269,7 @@ async function run(
     response.off("close", disconnect);
     clearTimeout(timer);
     controller.abort();
+    acted?.();
   }
 }
 

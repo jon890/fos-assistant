@@ -54,6 +54,10 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     static final int MAX_DOCUMENT_BYTES = 2_000_000;
     /** 서비스가 받는 요청 본문의 바이트 상한이다. 이미지의 {@code server.ts} 가 원본이고, 넘으면 서비스가 읽지 않고 연결을 끊는다. */
     static final int MAX_BODY_BYTES = 1024 * 1024;
+    /** 조작을 시킨 대화의 번호를 넣는 칸이다. 번호가 커도 숫자가 바뀌지 않게 글로 보낸다. */
+    static final String CONVERSATION = "conversation";
+    /** 본문에 {@link #CONVERSATION} 칸이 더하는 바이트의 상한이다. */
+    private static final int CONVERSATION_BYTES = 64;
 
     private static final Pattern TAB_ID = Pattern.compile("^[A-Za-z0-9]{1,128}$");
     private static final Set<String> STOPPED = Set.of(CHANGED, CLEARED, TAKEN, FAILED);
@@ -126,6 +130,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
             request.put("excludedTabIds", List.copyOf(excludedTabIds));
             request.put("closeAlerts", true);
         }
+        by(target, request);
         byte[] body = json(request);
         return reply(ServiceOperation.SCREEN_NAVIGATE, client.call(
             ServiceOperation.SCREEN_NAVIGATE, target.containerId(), target.cdp(), NAVIGATE_DEADLINE, false, TOOL, body), ownedSites,
@@ -136,7 +141,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     @Override
     public int fitting(Act act, Rules rules) {
         // 이름이 겹치는 대상은 단계마다 화면 전체의 요소 줄을 넣어 본문이 단계 수만큼 커진다
-        int size = json(body(act, List.of(), rules)).length;
+        int size = json(body(act, List.of(), rules)).length + CONVERSATION_BYTES;
         int count = 0;
         for (ActStep each : act.steps()) {
             size += JSON.writeValueAsString(step(each)).getBytes(StandardCharsets.UTF_8).length + (count == 0 ? 0 : 1);
@@ -152,6 +157,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     @Override
     public Reply<Acted> act(Target target, Act act, Rules rules) {
         Map<String, Object> body = body(act, act.steps().stream().map(BrowserServiceScreens::step).toList(), rules);
+        by(target, body);
         // 단계마다 요소 하나를 다루는 기다림 상한이 있다. 서비스의 마감 상한을 넘기지 않는다
         Duration deadline = STEP_DEADLINE.multipliedBy(act.steps().size()).plus(ACT_MARGIN);
         return reply(ServiceOperation.SCREEN_ACT, client.call(ServiceOperation.SCREEN_ACT, target.containerId(), target.cdp(),
@@ -170,6 +176,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         body.put("target", target(entry.target()));
         body.put("site", entry.site());
         judged(body, rules);
+        by(target, body);
         // 요소 하나를 누르는 기다림 상한에 누른 뒤 지키는 시간을 더한다
         return reply(ServiceOperation.SCREEN_ENTRY, client.call(ServiceOperation.SCREEN_ENTRY, target.containerId(), target.cdp(),
             STEP_DEADLINE.plus(ENTRY_GUARD).plus(ACT_MARGIN), false, TOOL, json(body)), rules.ownedSites(), BrowserServiceScreens::readEntered);
@@ -424,6 +431,14 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
     private static Optional<String> tabId(JsonNode node) {
         return node.isString() && TAB_ID.matcher(node.asString()).matches() ? Optional.of(node.asString()) : Optional.empty();
+    }
+
+
+    /** 이 조작을 시킨 대화를 본문에 넣는다. 서비스가 그 뒤에 받은 파일을 이 대화의 것으로 적는다. 모르면 넣지 않는다. */
+    private static void by(Target target, Map<String, Object> body) {
+        if (target.conversationId() != null) {
+            body.put(CONVERSATION, String.valueOf(target.conversationId()));
+        }
     }
 
 

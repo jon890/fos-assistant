@@ -185,7 +185,10 @@ export function installStream(
         } else if (!session) return abort();
         if (message.type === "close") finish(message.reason);
         else if (message.type === "nextFrame") output.nextFrame();
-        else session!.receive(message);
+        else {
+          options.files?.touched();
+          session!.receive(message);
+        }
       } catch {
         abort();
       }

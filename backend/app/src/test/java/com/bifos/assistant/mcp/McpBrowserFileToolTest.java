@@ -10,6 +10,7 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.chat.artifact.application.ArtifactPutFiles;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
@@ -22,12 +23,16 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserFiles;
 import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -105,6 +110,12 @@ class McpBrowserFileToolTest {
     FakeBrowserFiles files;
 
     @Autowired
+    DelegatedSubtaskRepository subtasks;
+
+    @Autowired
+    BrowserTurns turns;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     private final HttpClient client = HttpClient.newHttpClient();
@@ -138,6 +149,7 @@ class McpBrowserFileToolTest {
             rows.deleteAll(rows.findAll().stream().filter(row -> conversation.id().equals(row.conversationId())).toList());
         }
         jdbc.update("DELETE FROM user_browser");
+        jdbc.update("DELETE FROM delegated_subtask WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE_OF_CHAT);
         jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE_OF_CHAT);
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE_OF_CHAT);
@@ -301,6 +313,122 @@ class McpBrowserFileToolTest {
         assertThat(isError(result)).isTrue();
         assertThat(text(result)).contains("user_off");
         assertThat(vault.list(dad.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("같은 사람의 다른 대화가 받은 파일은 저장하지 않고 까닭을 알리며, 파일 이름은 알려 주지 않는다. 파일은 남아 받은 대화가 저장한다")
+    void otherConversationCannotSaveFile() throws Exception {
+        openBrowser();
+        files.receive("등본.pdf", PDF);
+        String first = root;
+        Conversation second = startConversation();
+
+        JsonNode refused = save(null);
+        assertRefused(refused, "NOT_THIS_CONVERSATION");
+        assertThat(text(refused)).contains("다른 대화가 받았거나").doesNotContain("등본.pdf");
+        JsonNode named = call("browser_file_save", json.createObjectNode().put("file", "등본.pdf"));
+        assertRefused(named, "NOT_THIS_CONVERSATION");
+        assertThat(vaultFinder.putIdsOf(dad.id(), second.id())).isEmpty();
+        assertThat(files.names()).containsExactly("등본.pdf");
+
+        use(first);
+        JsonNode saved = save(null);
+        assertThat(isError(saved)).as(text(saved)).isFalse();
+        assertThat(vaultFinder.putIdsOf(dad.id(), conversation.id())).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("두 대화가 이어서 파일을 받으면 저마다 자기가 받은 파일만 저장한다")
+    void eachConversationSavesItsOwnFile() throws Exception {
+        openBrowser();
+        files.receive("앞 대화.pdf", PDF);
+        startConversation();
+        openBrowser();
+        files.receive("뒤 대화.pdf", PDF);
+
+        JsonNode saved = save(null);
+
+        assertThat(isError(saved)).as(text(saved)).isFalse();
+        assertThat(json.readTree(text(saved)).path("name").asString()).isEqualTo("뒤 대화.pdf");
+        assertThat(json.readTree(text(saved)).path("remaining").asInt()).as("다른 대화의 파일은 세지 않는다").isZero();
+        assertThat(files.names()).containsExactly("앞 대화.pdf");
+    }
+
+
+    @Test
+    @DisplayName("하위 작업이 받은 파일은 맡긴 대화에 저장하고, 맡긴 대화의 다음 답에서도 저장할 수 있다. 다른 대화는 저장하지 못한다")
+    void subtaskFileBelongsToDelegatingConversation() throws Exception {
+        String asking = root;
+        startSubtask();
+        openBrowser();
+        files.receive("하위 작업.pdf", PDF);
+        files.receive("맡긴 대화.pdf", PDF);
+        String subtask = root;
+
+        startConversation();
+        assertRefused(save(null), "NOT_THIS_CONVERSATION");
+
+        use(asking);
+        JsonNode byAsking = save(null);
+        assertThat(json.readTree(text(byAsking)).path("name").asString()).as(text(byAsking)).isEqualTo("맡긴 대화.pdf");
+        use(subtask);
+        JsonNode bySubtask = save(null);
+        assertThat(json.readTree(text(bySubtask)).path("name").asString()).as(text(bySubtask)).isEqualTo("하위 작업.pdf");
+        assertThat(vaultFinder.putIdsOf(dad.id(), conversation.id())).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("브라우저 서비스가 다시 떠 어느 대화가 받았는지 모르게 된 파일은 받은 대화에도 저장하지 않고, 다시 받으면 저장한다")
+    void refusesFileOfUnknownConversationAfterRestart() throws Exception {
+        openBrowser();
+        files.receive("앞서 받은.pdf", PDF);
+        files.forgetConversations();
+
+        assertRefused(save(null), "NOT_THIS_CONVERSATION");
+        assertThat(files.names()).containsExactly("앞서 받은.pdf");
+
+        files.receive("다시 받은.pdf", PDF);
+        JsonNode saved = save(null);
+        assertThat(isError(saved)).as(text(saved)).isFalse();
+        assertThat(json.readTree(text(saved)).path("name").asString()).isEqualTo("다시 받은.pdf");
+    }
+
+
+    /** 같은 사람이 새 대화를 열고, 이 뒤의 호출이 그 대화의 실행에서 나오게 한다. */
+    private Conversation startConversation() {
+        Conversation started = conversations.save(Conversation.startedBy(dad.id(), TITLE_OF_CHAT, conversation.agentId(), Instant.now()));
+        String session = McpCallSigner.newRoot();
+        McpCallSigner.running(executions, agents, dad.id(), started.id(), PROFILE, session);
+        use(session);
+        return started;
+    }
+
+
+    /** 첫 대화가 하위 작업을 맡기고, 이 뒤의 호출이 그 하위 작업의 실행에서 나오게 한다. */
+    private void startSubtask() {
+        DelegatedSubtask row = subtasks.save(DelegatedSubtask.promoted(dad.id(), conversation.id(), conversation.agentId(), runOf(root).id(),
+            "파일 받기", "파일을 받는다", "file-subtask", Instant.now()));
+        row.joinWork(row.id());
+        subtasks.save(row);
+        String session = McpCallSigner.newRoot();
+        AgentExecution run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, session);
+        jdbc.update("UPDATE agent_execution SET subtask_id = ? WHERE id = ?", row.id(), run.id());
+        use(session);
+    }
+
+
+    /** 이 뒤의 호출이 그 실행에서 나오게 하고, 앞 일이 쥔 브라우저 차례가 있으면 그 실행의 일로 넘긴다. */
+    private void use(String session) {
+        root = session;
+        turns.holder(dad.id()).ifPresent(holder -> turns.handOver(dad.id(), holder, BrowserTurnKeys.of(runOf(session))));
+    }
+
+
+    private AgentExecution runOf(String session) {
+        return executions.findAll().stream().filter(run -> session.equals(run.hermesSessionId())).findFirst().orElseThrow();
     }
 
 
