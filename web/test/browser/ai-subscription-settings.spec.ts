@@ -84,6 +84,9 @@ test("AI 구독 토큰은 형식을 확인해 넣고 지우며 넣을 수 없거
     );
 
     await page.goto("/settings/ai-subscription");
+    await expect(
+      page.getByText("내 구독으로 받은 답은 오늘 공용 사용량에 들지 않아요."),
+    ).toBeVisible();
     const card = page.getByRole("region", { name: "개인 구독" });
     await expect(card.getByText("초과 사용을 꺼 두세요.")).toBeVisible();
     await expect(
