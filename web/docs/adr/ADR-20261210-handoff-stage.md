@@ -4,6 +4,8 @@
 - **status**: `accepted`
 - **decision-type**: `architecture`
 
+[ADR-20261111 / connector-handoff](../../../docs/adr/ADR-20261111-connector-handoff.md) 의 카드가 새 창을 여는 부분을 대체한다.
+
 **부분 대체** (2026-12-22). 1024px 이상에서 화면이 놓이는 자리와 "전체 화면" 단추는 [ADR-20261222 / handoff-side-panel](ADR-20261222-handoff-side-panel.md) 이 대체한다.
 
 ### 결정
