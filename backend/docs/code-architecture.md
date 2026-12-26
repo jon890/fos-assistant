@@ -128,7 +128,8 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 `user_data_key` 표 계약으로 전체 운영 패키지에서 하나를 찾고 정확한 목적 패키지를 검사한다.
 표 계약은 중첩 타입도 포함하므로 다른 기능의 중첩 엔티티가 같은 표를 선언해도 중복이다.
 검사: `ArchitectureRules.ENTITIES_IN_OWNED_ENTITY_PACKAGE`와 `EMBEDDED_IDS_WITH_ENTITIES`.
-두 규칙은 기준 파일 없이 검사하며 다른 기능의 아직 이동하지 않은 엔티티는 제한하지 않는다.
+두 규칙은 기준 파일 없이 `ArchitectureRules`의 `OWNED_PERSISTENT_TYPES`에 적은 기능을 검사하며,
+다른 기능의 아직 이동하지 않은 엔티티는 제한하지 않는다. 엔티티를 옮긴 기능은 이 목록에 더한다.
 `@EmbeddedId` 필드·getter와 영속 상속 선언에 적용되는 `@IdClass`의 실제 타입은
 소유 엔티티와 같은 패키지에 둔다. 참조되지 않은 `@Embeddable`은 영속 ID로 허용하지 않는다.
 entity 하위 패키지는 만들지 않고 정책과 projection, event, DTO, model, enum, config는

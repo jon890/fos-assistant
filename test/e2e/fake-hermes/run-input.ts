@@ -8,6 +8,16 @@ export type SubmittedInput =
         | { type?: string; text?: string; image_url?: { url?: string } }[];
     }[];
 
+/** `POST /v1/runs` 의 본문 가운데 대역이 읽는 칸이다. */
+export type SubmittedRun = {
+  input?: SubmittedInput;
+  instructions?: string;
+  session_id?: string;
+  provider?: string;
+  model?: string;
+  model_options?: { reasoning?: { effort?: string } };
+};
+
 export type SubmittedImage = { label: string; url: string };
 
 /**

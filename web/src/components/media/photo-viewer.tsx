@@ -111,13 +111,14 @@ export function PhotoViewer({
       <DialogContent
         data-testid={testId}
         showCloseButton={false}
+        surface="none"
         onKeyDown={(event) => {
           if (event.key === "ArrowLeft") previous();
           else if (event.key === "ArrowRight") next();
           else return;
           event.preventDefault();
         }}
-        className="dark inset-0 top-0 left-0 flex h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none bg-background p-0 text-foreground ring-0 sm:max-w-none"
+        className="dark inset-0 top-0 left-0 flex h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none bg-background p-0 text-foreground sm:max-w-none"
       >
         <header className="flex min-w-0 items-start gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
           <div className="min-w-0 flex-1">

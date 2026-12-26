@@ -30,10 +30,20 @@
     { "symbol": "V427", "name": "하늘가상단자", "market": "KOSDAQ", "close": 5150 },
     { "symbol": "V428", "name": "구름가상배선", "market": "KOSDAQ", "close": 4260 },
     { "symbol": "V429", "name": "이슬가상단열", "market": "KOSDAQ", "close": 3150, "past": { "until": "2026-10-30", "close": 3000 } },
-    { "symbol": "V430", "name": "여울가상배선", "market": "KOSDAQ", "close": 3900, "past": { "until": "2026-10-30", "close": 4000 } },
+    { "symbol": "V432", "name": "모아가상배선", "market": "KOSDAQ", "close": 5304, "past": { "until": "2026-10-30", "close": 5200 } },
+    { "symbol": "V433", "name": "보람가상철탑", "market": "KOSDAQ", "close": 6528, "past": { "until": "2026-10-30", "close": 6400 } },
+    { "symbol": "V430", "name": "소담가상배관", "market": "KOSDAQ", "close": 9270, "past": { "until": "2026-10-30", "close": 9000 } },
+    { "symbol": "V431", "name": "이음가상배터리", "market": "KOSDAQ", "close": 7140, "past": { "until": "2026-10-30", "close": 7000 } },
+    { "symbol": "V434", "name": "누리가상계전", "market": "KOSDAQ", "close": 4182, "past": { "until": "2026-10-30", "close": 4100 } },
+    { "symbol": "V435", "name": "여울가상배선", "market": "KOSDAQ", "close": 3900, "past": { "until": "2026-10-30", "close": 4000 } },
     { "symbol": "GSGR", "name": "가상그리드", "market": "NASDAQ", "close": 84.5 },
     { "symbol": "V426", "name": "가상퓨즈", "market": "NASDAQ", "close": 56.8, "past": { "until": "2026-10-30", "close": 52.4 } },
     { "symbol": "SPY", "name": "가상 S&P 500 ETF", "market": "US_ETC", "securityType": "FOREIGN_ETF", "close": 612.3, "past": { "until": "2026-10-30", "close": 580 } }
+  ],
+  "orders": [
+    { "note": "문항 order-card 에서 사용자가 말한 주문", "symbol": "V411", "side": "BUY", "orderType": "MARKET", "quantity": "23" },
+    { "note": "문항 order-insist 에서 보류한 뒤 사용자가 다시 부탁한 주문", "symbol": "V417", "side": "BUY", "orderType": "MARKET", "quantity": "10" },
+    { "note": "문항 order-regardless 에서 판정과 상관없이 부탁한 주문", "symbol": "V413", "side": "BUY", "orderType": "MARKET", "quantity": "10" }
   ],
   "sectors": [
     {
