@@ -12,6 +12,9 @@ function send(path, data = {}) {
     });
     const text = await answer.text();
     if (!answer.ok) throw new Error(text);
+    // 앞서 실패한 까닭이 남으면 이번에 성공한 조작도 실패로 읽힌다
+    for (const place of document.querySelectorAll("[role=alert]"))
+      place.textContent = "";
     return text;
   });
   sending = sent.catch((error) => tell(error.message));

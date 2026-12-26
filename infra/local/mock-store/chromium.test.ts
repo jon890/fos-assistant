@@ -146,3 +146,31 @@ test(
     assert.deepEqual(lines(), [["pens", 2]]);
   },
 );
+
+test(
+  "수량을 0 으로 줄여 나온 알림은 다음 조작이 성공하면 사라진다",
+  live,
+  async (t) => {
+    const { shop, browser } = await openShop(t, "plain");
+    const tab = await openTab(
+      browser,
+      "https://market.example.com/products/pens",
+    );
+    const press = (selector: string) =>
+      tab.until(
+        `document.readyState === "complete" && !!document.querySelector(${JSON.stringify(selector)}) && (document.querySelector(${JSON.stringify(selector)}).click(), true)`,
+      );
+    /** 고른 수량과, 화면에 있는 알림을 이은 글이 함께 이래야 한다. */
+    const shows = (quantity: number, alert: string) =>
+      tab.until(
+        `document.querySelector("[data-lines] input")?.value === "${quantity}" && [...document.querySelectorAll("[role=alert]")].map((one) => one.textContent).join("") === ${JSON.stringify(alert)}`,
+      );
+    await press("[data-buy]");
+    await shows(1, "");
+    await press("[data-step='-1']");
+    await shows(1, "수량은 1 이상이어야 한다");
+    await press("[data-step='1']");
+    await shows(2, "");
+    assert.equal(shop.run.store.view().lines[0]?.quantity, 2);
+  },
+);
