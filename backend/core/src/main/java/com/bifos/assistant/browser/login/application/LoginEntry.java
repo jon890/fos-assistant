@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.CardFill;
 import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;

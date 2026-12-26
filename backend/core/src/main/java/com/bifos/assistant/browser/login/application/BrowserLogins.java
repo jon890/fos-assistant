@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.application;
 import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthMoved;
+import com.bifos.assistant.browser.login.domain.OtherLogins;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
@@ -135,7 +136,11 @@ public class BrowserLogins {
     /** 간편인증이 승인을 기다리기 시작했거나 끝났다. */
     @EventListener
     public void simpleAuthMoved(SimpleAuthMoved moved) {
-        others.simpleAuthMoved(moved, clock.instant());
+        if (moved.waiting()) {
+            others.approvalWaits(moved.userId(), moved.site());
+        } else {
+            others.approvalEnded(moved.userId(), moved.site(), clock.instant());
+        }
     }
 
 

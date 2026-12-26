@@ -1176,17 +1176,17 @@ class LoginValueSavingTest {
 
 
     @Test
-    @DisplayName("사이트가 받아들인 앞 값을 지우고 새로 시작하면 받아들였다는 기록도 함께 지워, 새 값의 결과를 모르면 저장하지 않는다")
+    @DisplayName("사이트가 받아들인 앞 값을 지우고 새로 시작한 뒤 저장한 값을 넣고 다른 방법으로 인증하면, 앞 값을 받아들였다는 기록이 남지 않아 저장한 값을 확인된 값으로 적지 않는다")
     void startingOverForgetsAcceptance() {
         LoginEntry entry = sentByCard(UUID.randomUUID(), CODE);
         entry.startedOver();
         entry.step = LoginStep.HUMAN;
-        entry.submittedByCard(JudgeDoubles.sent(SITE, HOST, "a", "other-secret", NOW), NOW);
+        entry.savedFilledOn(SITE);
 
         entry.choseOtherWay();
         logins.finish(entry);
 
-        verifyConfirmed(0, SITE);
+        verify(saved, never()).recordValuesUsed(anyLong(), anyString());
     }
 
 

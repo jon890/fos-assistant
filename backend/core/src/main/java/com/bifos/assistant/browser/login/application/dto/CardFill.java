@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.login.application;
+package com.bifos.assistant.browser.login.application.dto;
 
 import java.time.Instant;
 
@@ -9,14 +9,14 @@ import java.time.Instant;
  * @param namedAt 그 값의 아이디를 낸 때. 비밀번호만 넣어 앞서 낸 아이디를 이어받았으면 {@code at} 보다 앞선다
  * @param accepted 사이트가 값을 받아들인 단계를, 다른 곳의 입력이나 로그인보다 먼저 보았는가. 그 뒤의 인증은 어디에서 마쳐도 그 값으로 끝난 로그인이다
  */
-record CardFill(Instant at, Instant namedAt, boolean accepted) {
+public record CardFill(Instant at, Instant namedAt, boolean accepted) {
 
-    static CardFill of(Instant at, Instant inheritedNameAt) {
+    public static CardFill of(Instant at, Instant inheritedNameAt) {
         return new CardFill(at, inheritedNameAt == null ? at : inheritedNameAt, false);
     }
 
 
-    CardFill acceptedBySite() {
+    public CardFill acceptedBySite() {
         return new CardFill(at, namedAt, true);
     }
 }
