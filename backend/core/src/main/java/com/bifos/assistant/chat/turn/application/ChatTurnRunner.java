@@ -43,7 +43,6 @@ import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
-import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -231,12 +230,12 @@ public class ChatTurnRunner {
             // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions). 아침 브리핑은 맡긴다
             if (!proactiveCheck) {
                 context = planPreview.appendTo(context, TurnIntent.scope(intent));
-                context = delegationTargets.appendTo(context, user, routed.agent().id());
+                context = delegationTargets.appendTo(context, user, conversation, routed.agent(), intent);
                 // 답을 기다리는 맡은 에이전트의 질문이 있으면 입력창 글이 그 답인지 비서가 판단하게 한다(delegated-ask 스펙 DECISION12)
                 // 답 중 글 판단이 켜진 사용자는 이 질문을 입력 앞의 맡긴 일 구역에서 받는다(mid-turn-message 설계 DECISION10)
                 context = openWorks.replacesWaitingAsks(user) ? context : waitingAsks.appendTo(context, user.id(), conversation.id());
             } else if (intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().delegates()) {
-                context = delegationTargets.appendTo(context, user, routed.agent().id(), proactive.check().delegateCodes());
+                context = delegationTargets.appendTo(context, user, conversation, routed.agent(), intent, proactive.check().delegateCodes());
             }
             boolean viewOnly = viewOnly(user, conversation, intent);
             context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), viewOnly));
@@ -264,7 +263,7 @@ public class ChatTurnRunner {
                     user, routed.agent(),
                     current -> timing.measure(PrepPart.TIER, () -> TurnIntent.followsConversationModel(intent)
                         ? modelTiers.resolve(user, conversation, current)
-                        : modelTiers.resolveAutomatic(user, conversation, current, tierOf(intent))),
+                        : modelTiers.resolveAutomatic(user, conversation, current, TurnIntent.tierOf(intent))),
                     (current, resolved) -> chatTurnLifecycle.begin(
                         user, routed.withAgent(current), input, agentInput.images(), launchContext,
                         snapshot.withQuotaScope(resolved.quotaScope(evaluation)),
@@ -448,12 +447,6 @@ public class ChatTurnRunner {
             case TurnIntent.Scheduled scheduled -> scheduled.evaluation();
             case TurnIntent.ProactiveCheck proactive -> proactive.check().evaluation();
         };
-    }
-
-
-    /** 예약 turn 이 이 turn 에만 쓸 모델 단계다. 다른 turn 과 단계를 고르지 않은 작업은 null 이다. */
-    private static ModelTier tierOf(TurnIntent intent) {
-        return intent instanceof TurnIntent.Scheduled scheduled ? scheduled.tier() : null;
     }
 
 

@@ -85,7 +85,7 @@ public class BriefingConnections {
         CallResult result = verifier.briefing(connection, manifest);
         if (result.ok() && !result.handedOff()) {
             try {
-                events.publishEvent(new ConnectionUsed(connection.id()));
+                events.publishEvent(new ConnectionUsed(connection.id(), connection.updatedAt()));
             } catch (RuntimeException ex) {
                 log.warn("브리핑이 연결을 쓴 것을 알리지 못했다 connectionId={} reason={}", connection.id(), ex.getClass().getSimpleName());
             }
