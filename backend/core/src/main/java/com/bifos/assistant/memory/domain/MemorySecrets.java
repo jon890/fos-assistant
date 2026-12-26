@@ -96,7 +96,7 @@ public final class MemorySecrets {
 
     /**
      * 비밀값 자리를 {@link #REDACTED} 로 바꾼 글을 낸다. 하루 정리의 코드 단계가 이미 저장된 비밀값을 지운다(스펙 DECISION53). 글은 NFKC 로 바꾼 꼴로 낸다.
-     * 비밀번호는 값만, 번호는 이어진 숫자 덩어리를 통째로 바꾼다. null 은 null 이다.
+     * 비밀번호는 값만, 번호는 이어진 숫자 덩어리를 통째로 바꾸되 앞뒤에 붙은 날짜와 시각은 남긴다. null 은 null 이다.
      */
     public static String redact(String text) {
         if (text == null) {
@@ -122,7 +122,8 @@ public final class MemorySecrets {
         List<List<MatchResult>> secrets = new ArrayList<>(accountRuns(normalized, dates));
         numberRuns(normalized, dates).stream().filter(MemorySecrets::cardOrResident).forEach(secrets::add);
         for (List<MatchResult> run : secrets) {
-            spans.add(new int[] {run.getFirst().start(), run.getLast().end()});
+            List<MatchResult> secret = withoutEdgeDates(run, dates);
+            spans.add(new int[] {secret.getFirst().start(), secret.getLast().end()});
         }
         if (spans.isEmpty()) {
             return normalized;
@@ -226,6 +227,21 @@ public final class MemorySecrets {
             }
         }
         return false;
+    }
+
+
+    /** 비밀 번호가 든 덩어리에서 앞뒤에 붙은 날짜를 뺀다. 날짜의 연도까지 이어야 카드나 신분번호가 되면 번호의 일부가 남지 않게 그대로 둔다. */
+    private static List<MatchResult> withoutEdgeDates(List<MatchResult> run, List<MatchResult> dates) {
+        int from = 0;
+        int to = run.size();
+        while (from < to && inDate(dates, run.get(from).start(), run.get(from).end())) {
+            from++;
+        }
+        while (to > from && inDate(dates, run.get(to - 1).start(), run.get(to - 1).end())) {
+            to--;
+        }
+        List<MatchResult> trimmed = run.subList(from, to);
+        return trimmed.isEmpty() || cardOrResident(run) && !cardOrResident(trimmed) ? run : trimmed;
     }
 
 
