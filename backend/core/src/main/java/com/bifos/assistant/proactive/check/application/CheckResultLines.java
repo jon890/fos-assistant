@@ -95,6 +95,12 @@ final class CheckResultLines {
     }
 
 
+    /** 확인하지 못한 출처의 글 전부다. 도구 사건으로 찾은 실패도 든다. 아침 브리핑에 넘길 때 쓴다. */
+    static List<String> failureTexts(CheckResultMaterial material, CheckResultFacts facts) {
+        return failures(material.sourceFailures(), facts).stream().map(failure -> failure.line().text()).toList();
+    }
+
+
     /** 확인 줄이다. 사건의 플러그인 줄을 맨 앞에 두고, 실패 줄에 든 플러그인은 뺀다. */
     private static List<Line> checked(CheckResultFacts facts, List<Failure> failures) {
         EventBatch event = facts.event();
