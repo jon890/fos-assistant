@@ -487,7 +487,7 @@ function publish(directory: string): void {
   summary(`리뷰를 게시했다: ${posted.html_url}`);
   if (!result.complete)
     throw new Error(
-      `모델이 볼 범위를 끝까지 보지 못했다(파일 ${result.unfinished.length}개). 다시 돌린다.`,
+      `모델이 볼 범위를 끝까지 보지 못했다(파일 ${result.unfinished.length}개, 리뷰를 시작한 뒤 생긴 앞 지적 ${result.late}건). 다시 돌린다.`,
     );
 }
 
