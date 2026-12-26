@@ -3,9 +3,11 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.handoff.application.dto.ExpiredLogin;
 import com.bifos.assistant.connector.handoff.application.dto.ExpiredLoginState;
 import com.bifos.assistant.connector.handoff.application.dto.ExpiredLoginView;
 import com.bifos.assistant.connector.handoff.application.dto.LoginReopen;
@@ -225,11 +227,17 @@ public class LoginReopens implements LoginCardReopenable {
     }
 
 
-    /** 시간이 지나 닫힌 로그인 카드마다 기다리던 일의 지금 상태를 공개 번호로 찾게 돌려준다. 만료되지 않은 카드는 넣지 않는다. */
-    Map<UUID, ExpiredLoginState> waiting(List<ConnectorAction> cards) {
+    /** 시간이 지나 닫힌 로그인 카드마다 기다리던 일의 지금 상태와 로그인할 곳을 공개 번호로 찾게 돌려준다. 만료되지 않은 카드는 넣지 않는다. */
+    Map<UUID, ExpiredLogin> waiting(List<ConnectorAction> cards) {
         var closed = cards.stream().filter(LoginReopens::expired).toList();
         Map<Long, LoginReopen> reopens = of(closed);
-        return closed.stream().collect(Collectors.toMap(ConnectorAction::publicId, card -> waiting(card, reopens.get(card.id()))));
+        return closed.stream().collect(Collectors.toMap(ConnectorAction::publicId, card -> expiredLogin(card, reopens.get(card.id()))));
+    }
+
+
+    private ExpiredLogin expiredLogin(ConnectorAction card, LoginReopen reopen) {
+        String connectorId = ServiceConnectArgs.connectorOf(card);
+        return new ExpiredLogin(waiting(card, reopen), ControlPlaneActions.CONNECTOR_ID.equals(connectorId) ? null : connectorId, siteOf(card).orElse(null));
     }
 
 

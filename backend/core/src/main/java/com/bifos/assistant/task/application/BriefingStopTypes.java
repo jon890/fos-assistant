@@ -3,7 +3,6 @@ package com.bifos.assistant.task.application;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.conversation.application.AnswerTexts;
 import com.bifos.assistant.chat.conversation.domain.SuggestionStartText;
-import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
@@ -16,7 +15,6 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -63,18 +61,6 @@ final class BriefingStopTypes {
         Set<String> usedSites = roots.stream().flatMap(root -> browserSites.getOrDefault(root, Set.of()).stream()).collect(Collectors.toSet());
         return nextTurns.stream().map(AgentExecution::treeRootId).anyMatch(next -> browserSites.getOrDefault(next, Set.of()).stream().anyMatch(usedSites::contains)
             || plugins.getOrDefault(next, Set.of()).stream().anyMatch(used::contains));
-    }
-
-
-    /**
-     * 만료된 로그인 뒤 바로 다음 내 글로 돈 turn 이 그 일을 이어 갔는가. {@link #continued} 와 같되 비서가 낸 카드의 플러그인 번호는 사이트와 상관없이 같으므로 세지
-     * 않는다.
-     */
-    static boolean loginContinued(Set<Long> roots, List<AgentExecution> nextTurns, Map<Long, Set<String>> plugins, Map<Long, Set<String>> browserSites) {
-        Map<Long, Set<String>> sitePlugins = new HashMap<>();
-        plugins.forEach((root, ids) -> sitePlugins.put(root,
-            ids.stream().filter(id -> !ControlPlaneActions.CONNECTOR_ID.equals(id)).collect(Collectors.toSet())));
-        return continued(roots, nextTurns, sitePlugins, browserSites);
     }
 
 

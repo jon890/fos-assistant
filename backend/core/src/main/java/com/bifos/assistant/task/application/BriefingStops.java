@@ -13,6 +13,7 @@ import com.bifos.assistant.chat.reply.domain.AnswerBlocks;
 import com.bifos.assistant.chat.turn.application.OwnConversations;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
+import com.bifos.assistant.connector.handoff.application.dto.ExpiredLogin;
 import com.bifos.assistant.connector.handoff.application.dto.ExpiredLoginState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
@@ -219,8 +220,8 @@ public class BriefingStops {
         private Set<String> boardKeys = Set.of();
         private List<StopActionRow> rows = List.of();
         private Map<Long, Conversation> active = Map.of();
-        /** 시간이 지나 닫힌 로그인 카드마다 기다리던 일의 지금 상태다. */
-        private Map<UUID, ExpiredLoginState> expiredLogins = Map.of();
+        /** 시간이 지나 닫힌 로그인 카드마다 기다리던 일의 지금 상태와 로그인할 곳이다. */
+        private Map<UUID, ExpiredLogin> expiredLogins = Map.of();
         /** 답하지 않은 채 하위 작업이 끝난 질문의 열쇠와 그 까닭이다. 다시 볼 때 답함과 구분한다. */
         private final Map<String, RevisitState> closedQuestions = new HashMap<>();
 
@@ -402,8 +403,9 @@ public class BriefingStops {
 
 
         private void action(StopActionRow row) {
+            ExpiredLogin login = expiredLogins.get(row.publicId());
             Instant expiredAt = row.expired() ? row.decidedAt()
-                : expiredLogins.get(row.publicId()) == ExpiredLoginState.ANSWER ? row.handoffClosedAt() : null;
+                : login != null && login.state() == ExpiredLoginState.ANSWER ? row.handoffClosedAt() : null;
             Card card = cardOfAction.get(row.publicId());
             Long root = root(row.originExecutionId());
             found.add(new Found(ACTION + row.publicId(), row.stoppedAt(), row.conversationId(), workOf(row), card,
@@ -494,26 +496,26 @@ public class BriefingStops {
          * 더 돌아 새 판정 줄을 남겨도 그 하위 작업이 만료로 끝난 채면 멈춤이다.
          */
         private RevisitState expiredLogin(Found stop) {
-            ExpiredLoginState login = stop.actionId() == null ? null : expiredLogins.get(stop.actionId());
+            ExpiredLogin login = stop.actionId() == null ? null : expiredLogins.get(stop.actionId());
             if (login == null) {
                 return RevisitState.OPEN;
             }
-            return switch (login) {
+            return switch (login.state()) {
                 case CONTINUED -> RevisitState.EXPIRED_CONTINUED;
                 case BLOCKED -> RevisitState.LOGIN_BLOCKED;
                 case STOPPED -> RevisitState.CARD_STOPPED;
                 case UNATTENDED -> RevisitState.UNATTENDED;
-                case ANSWER, SUBTASK -> nextTurnContinued(stop) ? RevisitState.EXPIRED_CONTINUED : RevisitState.OPEN;
+                case ANSWER, SUBTASK -> nextTurnContinued(stop, login) ? RevisitState.EXPIRED_CONTINUED : RevisitState.OPEN;
             };
         }
 
 
-        /** 카드가 만료된 뒤 바로 다음 내 글로 돈 turn 이 같은 플러그인이나 같은 사이트의 일을 했는가. */
-        private boolean nextTurnContinued(Found stop) {
+        /** 카드가 만료된 뒤 바로 다음 내 글로 돈 turn 이 그 카드의 플러그인이나 사이트를 다시 썼는가. */
+        private boolean nextTurnContinued(Found stop, ExpiredLogin login) {
             Instant closedAt = rows.stream().filter(row -> stop.actionId().equals(row.publicId())).map(StopActionRow::handoffClosedAt)
                 .findFirst().orElse(null);
-            return closedAt != null && BriefingStopTypes.loginContinued(stop.roots(),
-                queries.findOwnTurnsSince(stop.conversationId(), closedAt, PageRequest.of(0, 1)), plugins, browserSites);
+            return closedAt != null && queries.findOwnTurnsSince(stop.conversationId(), closedAt, PageRequest.of(0, 1)).stream().map(AgentExecution::treeRootId)
+                .anyMatch(next -> login.usedBy(plugins.getOrDefault(next, Set.of()), browserSites.getOrDefault(next, Set.of())));
         }
 
 

@@ -232,17 +232,38 @@ class BriefingStopsTest {
         Conversation same = archive();
         AgentExecution sameTurn = turn(same, "네이버에서 찾아 줘");
         browserSite(sameTurn, "nid.naver.com");
-        browserLogin(expired(sameTurn));
+        browserLogin(expired(sameTurn), "naver.com");
         browserSite(turn(same, "로그인했어"), "shopping.naver.com");
         Conversation other = archive();
         AgentExecution otherTurn = turn(other, "네이버에서 찾아 줘");
         browserSite(otherTurn, "nid.naver.com");
-        UUID naver = browserLogin(expired(otherTurn));
+        UUID naver = browserLogin(expired(otherTurn), "naver.com");
         AgentExecution eleven = turn(other, "11번가에서 찾아 줘");
         browserSite(eleven, "www.11st.co.kr");
-        UUID elevenLogin = browserLogin(expired(eleven));
+        UUID elevenLogin = browserLogin(expired(eleven), "11st.co.kr");
 
         assertThat(collect()).extracting(Stop::keys).containsExactly(List.of("action:" + naver), List.of("action:" + elevenLogin));
+    }
+
+
+    @Test
+    @DisplayName("다음 내 글의 turn 이 옆 하위 작업의 플러그인이나 같은 답에서 연 다른 사이트만 다시 썼으면 만료된 로그인의 일은 그대로 든다")
+    void expiredLoginIgnoresNeighborTools() {
+        Conversation delegated = archive();
+        AgentExecution answer = turn(delegated, "두유 주문하고 메일 정리해 줘");
+        UUID subtaskLogin = expired(workRun(answer, "두유 주문", "LOGIN_EXPIRED"));
+        AgentExecution sibling = workRun(answer, "메일 정리", "SUCCEEDED");
+        fixture.action(sibling, "gmail", "search_mail", "READ", "SUCCEEDED", sibling.startedAt().plusSeconds(61), null);
+        AgentExecution mail = turn(delegated, "메일만 다시 찾아 줘");
+        fixture.action(mail, "gmail", "search_mail", "READ", "SUCCEEDED", mail.startedAt().plusSeconds(61), null);
+        Conversation browsed = archive();
+        AgentExecution compared = turn(browsed, "네이버와 11번가에서 비교해 줘");
+        browserSite(compared, "www.11st.co.kr");
+        UUID naver = browserLogin(expired(compared), "naver.com");
+        browserSite(turn(browsed, "11번가만 다시 봐 줘"), "www.11st.co.kr");
+
+        assertThat(collect()).extracting(Stop::keys)
+            .containsExactly(List.of("action:" + subtaskLogin), List.of("action:" + naver));
     }
 
 
@@ -540,9 +561,10 @@ class BriefingStopsTest {
     }
 
 
-    /** 그 카드를 비서가 「내 브라우저」 에서 낸 로그인 카드로 바꾼다. 사이트와 상관없이 플러그인 번호가 같다. */
-    private UUID browserLogin(UUID card) {
-        jdbc.update("UPDATE connector_action SET connector_id = 'fos-assistant' WHERE public_id = ?", FinishedWorkFixture.bytes(card));
+    /** 그 카드를 비서가 「내 브라우저」 에서 낸 그 사이트의 로그인 카드로 바꾼다. 사이트와 상관없이 플러그인 번호가 같다. */
+    private UUID browserLogin(UUID card, String site) {
+        jdbc.update("UPDATE connector_action SET connector_id = 'fos-assistant', login_site = ? WHERE public_id = ?", site,
+            FinishedWorkFixture.bytes(card));
         return card;
     }
 

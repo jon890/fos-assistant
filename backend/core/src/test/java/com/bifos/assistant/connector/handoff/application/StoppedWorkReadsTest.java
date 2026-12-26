@@ -13,6 +13,7 @@ import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import java.time.Instant;
 import java.util.Optional;
@@ -51,6 +52,32 @@ class StoppedWorkReadsTest {
 
         assertThat(reads.place(id)).hasValue("example.com 로그인");
         assertThat(reads.modelPlace(id)).hasValue("example.com 로그인");
+    }
+
+
+    @Test
+    @DisplayName("시간이 지나 닫힌 로그인 카드의 자리는 탭이 다른 사이트로 옮겨졌어도 카드의 사이트이고, 카드의 사이트를 모르면 탭 주소를 쓰지 않는다")
+    void expiredLoginKeepsCardSite() {
+        UUID known = expiredAt("naver.com");
+        assertThat(reads.place(known)).hasValue("네이버 (naver.com) 로그인");
+        assertThat(reads.modelPlace(known)).hasValue("naver.com 로그인");
+
+        UUID unknown = expiredAt(null);
+        assertThat(reads.place(unknown)).hasValue("비서 로그인");
+        assertThat(reads.modelPlace(unknown)).hasValue("비서 로그인");
+    }
+
+
+    /** 만료된 뒤 그 탭이 다른 사이트로 옮겨진 비서의 로그인 카드다. */
+    private UUID expiredAt(String site) {
+        UUID id = stoppedAt("https://www.example.com/moved");
+        ConnectorAction action = actions.findByPublicId(id).orElseThrow();
+        ActionHandoff handoff = ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", AT);
+        handoff.close(AT.plusSeconds(600), HandoffOutcome.LOGIN_EXPIRED);
+        when(action.handoff()).thenReturn(handoff);
+        when(action.loginSite()).thenReturn(site);
+        when(handoffs.titleOf(action)).thenReturn("비서");
+        return id;
     }
 
 
