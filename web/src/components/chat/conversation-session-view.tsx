@@ -342,7 +342,7 @@ export function ConversationSessionView({
                 {observing?.sentHere ? (
                   <p
                     data-testid="observing-notice"
-                    className="mb-2 w-fit max-w-full rounded-lg border border-border bg-popover px-3 py-1.5 text-xs text-muted-foreground"
+                    className="mb-2 rounded-lg border border-border bg-popover px-3 py-1.5 text-xs text-muted-foreground"
                   >
                     응답 연결이 끊겨 답을 기다리고 있어요. 답이 완성되면 여기에
                     나타나요.
