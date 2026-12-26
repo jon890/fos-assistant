@@ -47,7 +47,7 @@ flowchart TD
   consent{2 구글 화면에서 드라이브 읽기를 허락하는가}:::human
   notsaved[저장하지 않고 까닭과 다시 시도를 보인다]:::web
   save[3 토큰을 그 사용자의 연결에 암호화해 둔다]:::cp
-  snapshot[4 도구 목록을 받아 선언한 읽기 도구만 남긴다]:::future
+  snapshot[4 도구 목록을 줄여 저장하고 선언한 읽기 도구만 보인다]:::future
   bind[5 연결을 에이전트에 붙인다]:::cp
 
   ask[6 사용자가 대화에서 파일을 묻는다]:::web
