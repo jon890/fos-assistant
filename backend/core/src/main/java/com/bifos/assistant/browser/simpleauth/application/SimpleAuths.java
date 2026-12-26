@@ -805,7 +805,7 @@ public class SimpleAuths {
 
 
     /**
-     * 승인 기다림이 5분을 넘었거나 사람이 브라우저를 가져간 기록을 끝내고, 끝난 지 오래된 기록과 닫힌 표시를 뺀다. 닫지 못한 인증 탭은 카드가 차례를 쥘 수 있는
+     * 승인 기다림이 5분을 넘은 기록을 끝내고, 끝난 지 오래된 기록과 닫힌 표시를 뺀다. 닫지 못한 인증 탭은 카드가 차례를 쥘 수 있는
      * {@link #LIFETIME} 까지 다시 닫고, 닫았으면 브라우저 주인을 다시 읽게 한다. 브라우저 점검 간격으로 돈다.
      */
     @Scheduled(fixedDelayString = "${assistant.browser.sweep-interval}", initialDelayString = "${assistant.browser.sweep-interval}")
