@@ -9,6 +9,7 @@ import {
   UserBubbleBox,
   UserBubbleText,
 } from "./user-bubble";
+import { UserMessageText } from "./user-message-text";
 import { AttachmentGallery } from "./message-media";
 import type { VersionSlot } from "@/lib/message-versions";
 import { VersionSwitcher } from "./version-switcher";
@@ -78,21 +79,19 @@ export function UserMessageRow({
         copyText={bubble.text}
         onReply={replyRow}
       >
-        <UserBubbleText>
-          {index === 0 && command ? (
-            <>
-              <span
-                data-testid="skill-chip"
-                className="mr-1.5 inline-block rounded-full border border-border bg-card px-2 text-xs font-medium leading-5 text-foreground"
-              >
-                /{command.name}
-              </span>
-              {command.rest}
-            </>
-          ) : (
-            bubble.text
-          )}
-        </UserBubbleText>
+        {index === 0 && command ? (
+          <UserBubbleText>
+            <span
+              data-testid="skill-chip"
+              className="mr-1.5 inline-block rounded-full border border-border bg-card px-2 text-xs font-medium leading-5 text-foreground"
+            >
+              /{command.name}
+            </span>
+            {command.rest}
+          </UserBubbleText>
+        ) : (
+          <UserMessageText text={bubble.text} />
+        )}
         {last && userVersion && userVersion.count > 1 && onVersionChange ? (
           <div className="mt-2 flex gap-2">
             <VersionSwitcher
