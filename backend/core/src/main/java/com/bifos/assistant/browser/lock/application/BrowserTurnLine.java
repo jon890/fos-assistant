@@ -370,6 +370,8 @@ final class BrowserTurnLine {
             waiting.clear();
             waiting.addAll(order);
         } else if (reserved.containsKey(from)) {
+            // 받는 쪽이 이미 줄에 서 있을 수 있다. 두 칸에 함께 두지 않는다
+            waiting.remove(to);
             LinkedHashMap<String, BrowserSeatCause> order = new LinkedHashMap<>();
             reserved.forEach((key, reason) -> order.put(Objects.equals(key, from) ? to : key, reason));
             reserved.clear();

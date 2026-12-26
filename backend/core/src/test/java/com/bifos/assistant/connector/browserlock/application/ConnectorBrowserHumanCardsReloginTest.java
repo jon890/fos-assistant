@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.browserlock.application;
 
+import com.bifos.assistant.connector.action.application.YieldedLoginCards;
 import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,7 +63,7 @@ class ConnectorBrowserHumanCardsReloginTest {
         when(queueProvider.getIfAvailable()).thenReturn(queue);
         ConnectorBrowserHumanCards cards = new ConnectorBrowserHumanCards(mock(ConnectorActionRepository.class), handoffs,
             mock(ObjectProvider.class), mock(ObjectProvider.class), reloginProvider, queueProvider, mock(ApplicationEventPublisher.class),
-            Clock.fixed(NOW, ZoneOffset.UTC), cardKeys(), tasks);
+            Clock.fixed(NOW, ZoneOffset.UTC), cardKeys(), tasks, mock(YieldedLoginCards.class));
 
         assertThat(cards.holding(OWNER, STARTED, null)).isTrue();
 
@@ -93,7 +94,7 @@ class ConnectorBrowserHumanCardsReloginTest {
         when(auths.humanActivityAt(browser(OWNER), id)).thenReturn(Optional.empty());
         ConnectorBrowserHumanCards cards = new ConnectorBrowserHumanCards(mock(ConnectorActionRepository.class), handoffs,
             mock(ObjectProvider.class), authProvider, mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ApplicationEventPublisher.class),
-            Clock.fixed(NOW, ZoneOffset.UTC), cardKeys(), tasks);
+            Clock.fixed(NOW, ZoneOffset.UTC), cardKeys(), tasks, mock(YieldedLoginCards.class));
 
         assertThat(cards.holding(OWNER, STARTED, null)).as("띄운 지 11분이고 요청이 없는 카드").isFalse();
 
@@ -121,7 +122,7 @@ class ConnectorBrowserHumanCardsReloginTest {
         when(auths.humanActivityAt(browser(OWNER), id)).thenReturn(Optional.of(handoff.at()));
         ConnectorBrowserHumanCards cards = new ConnectorBrowserHumanCards(mock(ConnectorActionRepository.class), handoffs,
             mock(ObjectProvider.class), authProvider, mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ApplicationEventPublisher.class),
-            Clock.fixed(NOW, ZoneOffset.UTC), cardKeys(), tasks);
+            Clock.fixed(NOW, ZoneOffset.UTC), cardKeys(), tasks, mock(YieldedLoginCards.class));
 
         assertThat(cards.holding(OWNER, STARTED, null)).as("아직 승인을 기다리는 카드").isTrue();
 
@@ -144,7 +145,7 @@ class ConnectorBrowserHumanCardsReloginTest {
         when(actions.findByPublicId(id)).thenReturn(Optional.of(card));
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
         ConnectorBrowserHumanCards cards = new ConnectorBrowserHumanCards(actions, handoffs, mock(ObjectProvider.class), mock(ObjectProvider.class),
-            mock(ObjectProvider.class), mock(ObjectProvider.class), events, Clock.fixed(NOW, ZoneOffset.UTC), cardKeys(), tasks);
+            mock(ObjectProvider.class), mock(ObjectProvider.class), events, Clock.fixed(NOW, ZoneOffset.UTC), cardKeys(), tasks, mock(YieldedLoginCards.class));
 
         cards.onSimpleAuthUnconfirmed(new SimpleAuthUnconfirmed(id));
         tasks.awaitIdle(Duration.ofSeconds(5));

@@ -105,6 +105,12 @@ public class HandoffLogins implements LoginCardSignals {
     }
 
 
+    /** 그 카드의 「다 했어요」 를 처리하거나 저장한 로그인으로 다시 로그인하는 중인가. */
+    public boolean checking(UUID handoffId) {
+        return finishes.running(handoffId) || relogins.running(handoffId);
+    }
+
+
     /** 다시 로그인 중인 카드다. 화면 단추는 작게 둔다. */
     private static LoginCardState relogging() {
         return new LoginCardState("", "", LoginStep.UNKNOWN, List.of(), "relogging", null).withScreen(LoginCardState.SECONDARY);

@@ -147,10 +147,11 @@ public class McpBrowserTabCalls {
 
 
     Map<String, Object> turnWait(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (arguments != null && !arguments.isEmpty()) {
+        JsonNode replace = arguments == null ? null : arguments.get(McpBrowserTurnWaitTool.REPLACE_LOGIN_CARD);
+        if (arguments != null && arguments.size() > (replace == null ? 0 : 1) || replace != null && !replace.isBoolean()) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, turnWait.await(caller));
+        return response(id, turnWait.await(caller, replace != null && replace.asBoolean()));
     }
 
 

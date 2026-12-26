@@ -72,6 +72,7 @@ class ServiceConnects implements ServiceConnectRequests {
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final HandoffOpenings openings;
+    private final YieldedLoginCards yields;
     /** 사용자와 사이트 열쇠를 나눠 거는 고정 잠금이다. 잠금을 지우지 않아 같은 열쇠에 서로 다른 잠금이 함께 쓰이지 않는다. */
     private final ReentrantLock[] locks = IntStream.range(0, LOCK_STRIPES).mapToObj(ignored -> new ReentrantLock()).toArray(ReentrantLock[]::new);
 
@@ -168,13 +169,14 @@ class ServiceConnects implements ServiceConnectRequests {
 
     /**
      * 그 대화에서 이 실행이 다시 쓸 수 있는 같은 대상의 열린 연결 카드다. 다른 대화(예약 작업이 남긴 카드 등)의 카드는 지금 대화에 보이지 않으므로 다시 쓰지
-     * 않는다. 인자가 암호문이라 줄을 읽어 대상으로 맞춘다.
+     * 않는다. 사람이 같은 로그인을 다시 부탁해 자리를 내준 카드도 새 화면과 새 코드로 바꿔야 하므로 다시 쓰지 않는다. 인자가 암호문이라 줄을 읽어 대상으로 맞춘다.
      */
     private Optional<ConnectorAction> openCard(CurrentUser user, AgentExecution origin, Predicate<ServiceConnectArgs> sameTarget,
         Predicate<ConnectorAction> sameOwner) {
         return actions.findOpenHandoffsOfTool(user.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT).stream()
             .filter(action -> Objects.equals(action.conversationId(), origin.conversationId()))
             .filter(sameOwner)
+            .filter(action -> !yields.yielded(action))
             .filter(action -> ServiceConnectArgs.of(action).filter(sameTarget).isPresent())
             .findFirst();
     }

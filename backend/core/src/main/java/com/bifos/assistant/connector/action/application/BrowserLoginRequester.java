@@ -86,6 +86,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
     private final SiteChangeRequests siteChanges;
     private final CardBrowserKeys keys;
     private final LoginCardChoices choices;
+    private final YieldedLoginCards yields;
 
 
     /**
@@ -525,7 +526,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
 
     /** 새 카드를 먼저 저장해 공개 번호를 만든 뒤 앞 카드와 그 카드만 기다리던 작업을 한 트랜잭션에서 옮긴다. */
     private ConnectorAction replaceSameSite(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String guide, ConnectorAction earlier, String site, ServiceConnectArgs connect) {
-        ServiceConnectArgs args = screenArgs(connect == null ? loginArgs(site) : connect, BrowserTurnKeys.browser(origin), tabId, site);
+        ServiceConnectArgs args = screenArgs(connect == null ? loginArgs(site) : inherited(connect, earlier), BrowserTurnKeys.browser(origin), tabId, site);
         return transactions.execute(status -> {
             String tool = connect == null ? ControlPlaneActions.BROWSER_LOGIN : ControlPlaneActions.SERVICE_CONNECT;
             ConnectorAction replacement = write(user, origin, dedupeKey, tabId, tool, args, guide);
@@ -534,6 +535,17 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             }
             return replacement;
         });
+    }
+
+
+    /** 다시 부탁받아 바꾸는 카드에 하던 일이 있었으면 새 카드도 로그인 뒤 그 일을 이어 간다. 하위 작업의 카드는 그 하위 작업이 스스로 이어 가므로 그대로 둔다. */
+    private ServiceConnectArgs inherited(ServiceConnectArgs connect, ConnectorAction earlier) {
+        if (connect.then() || !yields.yielded(earlier) || !ServiceConnectArgs.of(earlier).map(ServiceConnectArgs::then).orElse(true)) {
+            return connect;
+        }
+        boolean delegated = earlier.originExecutionId() != null
+            && executions.findById(earlier.originExecutionId()).filter(origin -> origin.subtaskId() != null).isPresent();
+        return delegated ? connect : connect.withThen();
     }
 
 

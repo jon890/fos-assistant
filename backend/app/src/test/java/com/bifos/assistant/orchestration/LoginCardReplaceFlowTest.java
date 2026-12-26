@@ -1,0 +1,414 @@
+package com.bifos.assistant.orchestration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
+import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
+import com.bifos.assistant.browser.lock.application.BrowserHandovers;
+import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.dto.HeldLogin;
+import com.bifos.assistant.browser.lock.application.dto.HeldLogin.State;
+import com.bifos.assistant.browser.lock.application.port.HeldLoginCards;
+import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.connector.action.application.ServiceConnectFixture;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
+import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.handoff.application.HandoffLogins;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
+import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.nio.ByteBuffer;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/**
+ * 로그인 카드를 둔 채 사람이 새 글을 보냈을 때 그 카드를 새 카드로 바꾸는 흐름을 실제 DB 와 차례 줄로 본다(docs/features/browser/browser-lock/design.md 의
+ * "열린 로그인 카드의 교체").
+ */
+@BackendIntegrationTest
+@OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation.max-running-subtasks=3", "hermes.run-timeout=3m"})
+class LoginCardReplaceFlowTest extends SubtaskTestSupport {
+
+    private static final String SITE = "example.org";
+    private static final String MARK = "다시부탁";
+
+    @Autowired
+    BrowserTurnRequests requests;
+
+    @Autowired
+    BrowserTurns turns;
+
+    @Autowired
+    BrowserTurnHolders holders;
+
+    @Autowired
+    BrowserHumanCharge charge;
+
+    @Autowired
+    BrowserHandovers handovers;
+
+    @Autowired
+    HeldLoginCards heldLogins;
+
+    @Autowired
+    McpBrowserTurnWaitTool turnWait;
+
+    @Autowired
+    HandoffLogins logins;
+
+    @Autowired
+    ReloginGate gate;
+
+    @Autowired
+    ExecutionQuestions questions;
+
+    @Autowired
+    ConnectorActionRepository actions;
+
+    @Autowired
+    ConnectorActionBodies bodies;
+
+    @Autowired
+    BeanFactory beans;
+
+    private CompletableFuture<Void> answer;
+
+
+    @AfterEach
+    void finishAnswer() {
+        if (answer != null) {
+            release(MARK);
+            answer.join();
+            answer = null;
+        }
+        jdbc.update("DELETE FROM notification WHERE user_id = ?", dad.id());
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드를 둔 채 같은 로그인을 다시 부탁하면 앞 카드가 새 카드로 바뀌고 새 코드를 받으며, 하던 일은 새 카드가 이어받는다")
+    void replacesCardWithNewCode() {
+        AgentExecution earlier = earlierTurn();
+        UUID card = insertCard(earlier, "LOGIN", minutesAgo(3));
+        AgentExecution again = askAgain(earlier);
+        assertThat(requests.refusal(again)).as("앞 카드가 브라우저를 붙잡아 막힌다").isPresent();
+
+        assertThat(text(turnWait.await(caller(again), true))).contains("\"status\":\"granted\"", "첫 줄");
+        assertThat(outcomeOf(card)).as("새 카드가 뜨기 전에는 앞 카드를 닫지 않는다").isNull();
+        assertThat(turns.holder(dad.id())).contains(BrowserTurnKeys.of(again));
+
+        Map<String, Object> connected = ServiceConnectFixture.loginScreen(beans, "NEW-TAB", "https://example.org/login", SITE)
+            .connect(dad, again.id(), "https://example.org/login", false, true, (tab, site) -> Optional.of("7654321"));
+
+        assertThat(connected).containsEntry("status", "login_requested").containsEntry("code", "7654321").doesNotContainKey("reused");
+        assertThat(outcomeOf(card)).isEqualTo("SUPERSEDED");
+        assertThat(openCards()).as("열린 카드는 새 카드 하나다").containsExactly(connected.get("handoff_id").toString());
+        ConnectorAction replacement = actions.findByPublicId(UUID.fromString(connected.get("handoff_id").toString())).orElseThrow();
+        replacement.attachOpener(bodies);
+        assertThat(ServiceConnectArgs.of(replacement).orElseThrow().then()).as("앞 카드가 하던 일을 이어받는다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드를 둔 채 다른 일을 부탁하면 기다리지 않고 카드 때문에 못 쓴다는 까닭을 바로 받고, 카드는 그대로다")
+    void tellsReasonWithoutWaiting() {
+        AgentExecution earlier = earlierTurn();
+        UUID card = insertCard(earlier, "LOGIN", minutesAgo(3));
+        AgentExecution other = askAgain(earlier);
+        Instant started = Instant.now();
+
+        String told = text(turnWait.await(caller(other), false));
+
+        assertThat(told).contains("\"status\":\"login_card_open\"", SITE, "\"opened_minutes_ago\":3", "\"replaceable\":true", "되풀이해 부르지 않는다");
+        assertThat(Instant.now()).as("차례를 기다리지 않는다").isBefore(started.plusSeconds(10));
+        assertThat(outcomeOf(card)).isNull();
+        assertThat(cardState(earlier)).isEqualTo(HolderState.HANDED);
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"PAYMENT", "CAPTCHA", "SIMPLE_AUTH"})
+    @DisplayName("결제나 캡차, 간편인증 카드가 붙잡았으면 바꾸지 않고 지금처럼 기다린다")
+    void keepsOtherCards(String need) {
+        AgentExecution earlier = earlierTurn();
+        UUID card = insertCard(earlier, need, minutesAgo(3));
+
+        assertThat(find(askAgain(earlier))).isEmpty();
+        assertThat(outcomeOf(card)).isNull();
+        assertThat(cardState(earlier)).isEqualTo(HolderState.HANDED);
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드와 결제 카드가 함께 열려 있으면 바꾸지 않는다")
+    void keepsLoginBesidePayment() {
+        AgentExecution earlier = earlierTurn();
+        insertCard(earlier, "LOGIN", minutesAgo(3));
+        insertCard(earlier, "PAYMENT", minutesAgo(2));
+
+        assertThat(find(askAgain(earlier))).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사람이 「직접 할게요」 로 가져간 화면이면 바꾸지 않는다")
+    void keepsTakenScreen() {
+        AgentExecution earlier = earlierTurn();
+        insertCard(earlier, "LOGIN", minutesAgo(3));
+        AgentExecution again = askAgain(earlier);
+        handovers.takeOver(dad.id(), null);
+
+        assertThat(find(again)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 대화의 로그인 카드는 바꾸지 않는다")
+    void keepsCardOfOtherConversation() {
+        AgentExecution earlier = earlierTurn();
+        UUID card = insertCard(earlier, "LOGIN", minutesAgo(3));
+        Conversation other = conversations.save(Conversation.startedBy(dad.id(), "다른 대화", earlier.agentId(), Instant.now()));
+        jdbc.update("UPDATE connector_action SET conversation_id = ? WHERE public_id = ?", other.id(), bytes(card));
+
+        assertThat(find(askAgain(earlier))).isEmpty();
+        assertThat(outcomeOf(card)).isNull();
+        assertThat(cardState(earlier)).isEqualTo(HolderState.HANDED);
+    }
+
+
+    @Test
+    @DisplayName("카드보다 먼저 온 글로 시작한 답은 그 카드를 바꾸지 못한다")
+    void keepsCardNewerThanMessage() {
+        AgentExecution earlier = earlierTurn();
+        AgentExecution again = askAgain(earlier);
+        insertCard(earlier, "LOGIN", Instant.now().plusSeconds(5));
+
+        assertThat(find(again)).isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"unattended = TRUE", "parent_execution_id = id", "delegation_key = 'delegated'"})
+    @DisplayName("예약 작업이나 맡긴 실행은 로그인 카드를 바꾸지 못한다")
+    void keepsCardForRunsWithoutPerson(String column) {
+        AgentExecution earlier = earlierTurn();
+        insertCard(earlier, "LOGIN", minutesAgo(3));
+        AgentExecution again = askAgain(earlier);
+        jdbc.update("UPDATE agent_execution SET " + column + " WHERE id = ?", again.id());
+
+        assertThat(find(again)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사람의 새 글 없이 앞 답을 이어 가는 실행은 로그인 카드를 바꾸지 못한다")
+    void keepsCardForContinuedRun() {
+        AgentExecution earlier = earlierTurn();
+        insertCard(earlier, "LOGIN", minutesAgo(3));
+        AgentExecution again = askAgain(earlier);
+        questions.continueFrom(again.id(), earlier.id());
+
+        assertThat(find(again)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("카드에서 값을 내는 중이면 바꾸지 않고 확인하는 중이라고 답한다")
+    void keepsCardWhileSubmitting() {
+        AgentExecution earlier = earlierTurn();
+        UUID card = insertCard(earlier, "LOGIN", minutesAgo(3));
+        AgentExecution again = askAgain(earlier);
+        assertThat(gate.enterCard(dad.id())).isTrue();
+        try {
+            assertThat(state(again)).isEqualTo(State.CHECKING);
+        } finally {
+            gate.leaveCard(dad.id());
+        }
+        assertThat(cardState(earlier)).isEqualTo(HolderState.HANDED);
+        assertThat(outcomeOf(card)).isNull();
+    }
+
+
+    @Test
+    @DisplayName("원격 화면을 조작하는 중이면 바꾸지 않는다")
+    void keepsCardWhileHandsOn() {
+        AgentExecution earlier = earlierTurn();
+        insertCard(earlier, "LOGIN", minutesAgo(3));
+        AgentExecution again = askAgain(earlier);
+        charge.read(dad.id());
+        charge.humanInput(dad.id());
+
+        assertThat(state(again)).isEqualTo(State.CHECKING);
+        assertThat(cardState(earlier)).isEqualTo(HolderState.HANDED);
+    }
+
+
+    @Test
+    @DisplayName("바꾸기 직전에 로그인이 확인됐으면 바꾸지 않는다")
+    void keepsConfirmedLogin() {
+        AgentExecution earlier = earlierTurn();
+        UUID card = insertCard(earlier, "LOGIN", minutesAgo(3));
+        AgentExecution again = askAgain(earlier);
+        jdbc.update("UPDATE connector_action SET login_dispatch = 'CONFIRMED' WHERE public_id = ?", (Object)bytes(card));
+
+        assertThat(state(again)).isEqualTo(State.CHECKING);
+        assertThat(cardState(earlier)).isEqualTo(HolderState.HANDED);
+    }
+
+
+    @Test
+    @DisplayName("사이트가 막은 로그인 카드는 새로 열 수 없다고 알린다")
+    void tellsBlockedCardIsFixed() {
+        AgentExecution earlier = earlierTurn();
+        UUID card = insertCard(earlier, "LOGIN", minutesAgo(3));
+        AgentExecution again = askAgain(earlier);
+        jdbc.update("UPDATE connector_action SET login_dispatch = 'BLOCKED' WHERE public_id = ?", (Object)bytes(card));
+
+        assertThat(state(again)).isEqualTo(State.FIXED);
+        assertThat(text(turnWait.await(caller(again), true))).contains("\"replaceable\":false");
+    }
+
+
+    @Test
+    @DisplayName("카드를 바꾸는 사이에 「다 했어요」 를 누르면 받지 않아, 같은 로그인이 두 번 이어지지 않는다")
+    void refusesDoneWhileReplacing() {
+        AgentExecution earlier = earlierTurn();
+        UUID card = insertCard(earlier, "LOGIN", minutesAgo(3));
+        AgentExecution again = askAgain(earlier);
+        assertThat(state(again)).isEqualTo(State.REPLACED);
+
+        assertThatThrownBy(() -> logins.done(dad, earlier.conversationId(), card)).isInstanceOf(ApiException.class);
+        assertThat(outcomeOf(card)).isNull();
+        assertThat(jdbc.queryForObject("SELECT login_dispatch FROM connector_action WHERE public_id = ?", String.class, bytes(card))).isNull();
+    }
+
+
+    @Test
+    @DisplayName("자리를 받은 답이 새 카드를 띄우지 못하고 끝나면 앞 카드가 다시 브라우저를 붙잡는다")
+    void cardHoldsAgainWhenTurnEnds() {
+        AgentExecution earlier = earlierTurn();
+        UUID card = insertCard(earlier, "LOGIN", minutesAgo(3));
+        AgentExecution again = askAgain(earlier);
+        assertThat(state(again)).isEqualTo(State.REPLACED);
+        assertThat(charge.read(dad.id()).human()).isFalse();
+
+        release(MARK);
+        answer.join();
+        answer = null;
+        eventually(() -> !executions.findById(again.id()).orElseThrow().status().name().equals("RUNNING"), "새 답이 끝난다");
+
+        assertThat(outcomeOf(card)).isNull();
+        assertThat(charge.read(dad.id()).human()).isTrue();
+    }
+
+
+    private AgentExecution earlierTurn() {
+        runningBrowser();
+        AgentExecution earlier = originTurn();
+        assertThat(requests.refusal(earlier)).isEmpty();
+        // 화면이 앞 답에 넘어온 시각을 카드보다 앞으로 둔다. 뒤면 그 카드를 화면이 넘어가기 전의 옛 카드로 본다
+        jdbc.update("UPDATE user_browser SET screen_passed_at = ? WHERE user_id = ?", Timestamp.from(minutesAgo(10)), dad.id());
+        return earlier;
+    }
+
+
+    /** 같은 대화에 사람의 새 글이 와서 답이 도는 중이다. */
+    private AgentExecution askAgain(AgentExecution earlier) {
+        turns.refresh(dad.id());
+        held(MARK);
+        answer = CompletableFuture.runAsync(() -> chat.send(dad, earlier.conversationId(), MARK + " 를 한다", CHIEF));
+        List<AgentExecution> found = new ArrayList<>();
+        eventually(() -> {
+            found.clear();
+            executions.findAll().stream().filter(run -> run.subtaskId() == null && run.status().name().equals("RUNNING")).forEach(found::add);
+            return !found.isEmpty() && questions.messageIdOf(found.getFirst().id()).isPresent();
+        }, "새 글의 답이 돈다");
+        return found.getFirst();
+    }
+
+
+    private Optional<HeldLogin> find(AgentExecution caller) {
+        return heldLogins.find(dad.id(), caller.id(), true);
+    }
+
+
+    private State state(AgentExecution caller) {
+        return find(caller).map(HeldLogin::state).orElseThrow();
+    }
+
+
+    private HolderState cardState(AgentExecution earlier) {
+        return holders.state(dad.id(), BrowserTurnKeys.of(earlier), charge.read(dad.id()));
+    }
+
+
+    private McpCaller caller(AgentExecution run) {
+        return new McpCaller(dad, run, new McpCallContext("root-" + run.id(), "session-" + run.id(), "call_1"));
+    }
+
+
+    @SuppressWarnings("unchecked")
+    private static String text(Map<String, Object> result) {
+        return ((List<Map<String, Object>>)result.get("content")).getFirst().get("text").toString();
+    }
+
+
+    private static Instant minutesAgo(int minutes) {
+        return Instant.now().minusSeconds(minutes * 60L + 5);
+    }
+
+
+    private List<String> openCards() {
+        return jdbc.query("SELECT public_id FROM connector_action WHERE user_id = ? AND handoff_need = 'LOGIN' AND handoff_closed_at IS NULL",
+            (row, index) -> {
+                ByteBuffer id = ByteBuffer.wrap(row.getBytes(1));
+                return new UUID(id.getLong(), id.getLong()).toString();
+            }, dad.id());
+    }
+
+
+    private String outcomeOf(UUID card) {
+        return jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE public_id = ?", String.class, bytes(card));
+    }
+
+
+    private UUID insertCard(AgentExecution origin, String need, Instant at) {
+        UUID publicId = UUID.randomUUID();
+        jdbc.update(
+            "INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision,"
+                + " passed, origin_execution_id, conversation_id, dedupe_key, args_sha256, args_json, created_at, expires_at,"
+                + " handoff_need, handoff_tab, handoff_at)"
+                + " VALUES (?, ?, ?, ?, ?, ?, 'READ', 'ALLOWED', TRUE, ?, ?, ?, ?, ?, ?, ?, ?, 'LOGIN-TAB', ?)",
+            bytes(publicId), dad.id(), origin.agentId(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT,
+            ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), origin.id(), origin.conversationId(),
+            UUID.randomUUID().toString(), "0".repeat(64), new ServiceConnectArgs(SITE, true).json(), Timestamp.from(at),
+            Timestamp.from(at.plusSeconds(600)), need, Timestamp.from(at));
+        return publicId;
+    }
+}

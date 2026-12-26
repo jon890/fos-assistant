@@ -76,10 +76,11 @@ class ServiceConnectsTest {
     private final BrowserLoginRequester requester = mock(BrowserLoginRequester.class);
     private final ConversationNotices conversations = mock(ConversationNotices.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
+    private final YieldedLoginCards yields = mock(YieldedLoginCards.class);
     private final ServiceConnects connects = new ServiceConnects(executions, actions, bodies, tabs, leftTabs, pages, owners, connectTabs, requester,
         mock(ConnectorActionSignals.class), conversations, transactions,
         Clock.fixed(Instant.parse("2026-12-03T00:00:00Z"), ZoneOffset.UTC),
-        new HandoffOpenings(actions, mock(ConnectorActionSignals.class), mock(NotificationService.class), conversations, mock(BrowserHumanHold.class)));
+        new HandoffOpenings(actions, mock(ConnectorActionSignals.class), mock(NotificationService.class), conversations, mock(BrowserHumanHold.class)), yields);
     private AgentExecution origin;
 
 

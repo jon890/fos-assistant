@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.browserlock.application;
 
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.connector.action.application.YieldedLoginCards;
 import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.lock.application.port.BrowserHumanCards;
@@ -57,6 +58,7 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
     private final Clock clock;
     private final CardBrowserKeys keys;
     private final BackgroundTasks tasks;
+    private final YieldedLoginCards yields;
 
 
     @Override
@@ -112,7 +114,8 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
         if (!need.signIn()) {
             return true;
         }
-        if (reloggingInTurn(card)) {
+        // 같은 로그인을 다시 부탁받아 새 카드에 자리를 내준 카드도 세지 않는다
+        if (reloggingInTurn(card) || yields.yielded(card)) {
             return false;
         }
         if (endedUnconfirmed(card)) {

@@ -42,6 +42,6 @@ public final class ServiceConnectFixture {
             beans.getBean(ConnectorActionBodies.class), tabs, beans.getBean(BrowserLeftTabs.class), pages, beans.getBean(ConnectorSiteOwners.class),
             beans.getBean(ServiceConnectTabs.class), beans.getBean(BrowserLoginRequester.class), beans.getBean(ConnectorActionSignals.class),
             beans.getBean(ConversationNotices.class), beans.getBean(TransactionTemplate.class), beans.getBean(Clock.class),
-            beans.getBean(HandoffOpenings.class));
+            beans.getBean(HandoffOpenings.class), beans.getBean(YieldedLoginCards.class));
     }
 }

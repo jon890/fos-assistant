@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.connector.action.application.YieldedLoginCards;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
@@ -55,6 +56,7 @@ public class HandoffLoginTurns {
     private final ConnectorCatalogCache catalog;
     private final CardBrowserKeys keys;
     private final CardLoginFinish loginFinish;
+    private final YieldedLoginCards yields;
 
 
     /** 카드에서 확인한 로그인이 그 카드의 사이트인가. 진행 기록으로 보므로 기록을 끝내기 전에 부른다. */
@@ -121,6 +123,10 @@ public class HandoffLoginTurns {
     @Transactional
     public boolean touched(ConnectorAction handoff) {
         if (handoff.handoff() == null || handoff.handoff().need() != HandoffNeed.LOGIN) {
+            return false;
+        }
+        if (yields.yielded(handoff)) {
+            // 새 카드로 바뀌는 중이다. 곧 닫힐 카드에서 로그인을 시작하지 않는다
             return false;
         }
         try {
