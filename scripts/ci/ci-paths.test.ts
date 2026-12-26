@@ -1247,6 +1247,8 @@ async function simulateRecheck({
   fullDecision = "skipped",
   draft = false,
   noRun = false,
+  // 다시 돌린 앞 실행이 같은 커밋의 새 실행과 함께 돈다.
+  olderRunning = false,
   jobRerunFailures = 0,
 } = {}) {
   const runScript = new Function(
@@ -1283,7 +1285,18 @@ async function simulateRecheck({
           },
         };
       if (route.includes("/workflows/"))
-        return { data: { workflow_runs: noRun ? [] : [{ ...run }] } };
+        return {
+          data: {
+            workflow_runs: noRun
+              ? []
+              : [
+                  { ...run },
+                  ...(olderRunning
+                    ? [{ ...run, id: 41, status: "in_progress" }]
+                    : []),
+                ],
+          },
+        };
       if (route.startsWith("GET") && route.endsWith("/jobs"))
         return {
           data: {
@@ -1318,7 +1331,7 @@ async function simulateRecheck({
         throw new Error("아직 다시 돌릴 수 없다");
       }
       calls.push(`${route.split("/").at(-1)} ${input.job_id ?? input.run_id}`);
-      if (route.endsWith("/cancel")) {
+      if (route.endsWith("/cancel") && input.run_id === run.id) {
         run.status = "completed";
         run.conclusion = "cancelled";
       }
@@ -1395,6 +1408,27 @@ test("위험 PR 의 기록을 고치면 끝난 CI 에서 quality 만 다시 돌�
   assert.deepEqual(
     await simulateRecheck({ fullLabel: true, fullDecision: "success" }),
     done,
+  );
+});
+
+test("기록을 고칠 때 같은 커밋에서 다시 돌린 앞 실행이 함께 돌면 한 번만 취소하고, 끝난 새 실행은 판정을 다시 낸다", async () => {
+  const olderRunning = true;
+  const recheck = async (options: Parameters<typeof simulateRecheck>[0]) =>
+    (await simulateRecheck({ olderRunning, ...options })).calls;
+  const both = ["cancel 41", "rerun 2"];
+  assert.deepEqual(await recheck({}), both);
+  assert.deepEqual(await recheck({ jobRerunFailures: 2 }), both);
+  assert.deepEqual(await recheck({ startedAt: AFTER_EDIT }), both);
+  // 새 실행이 기록을 곧 읽으면 앞 실행만 취소한다.
+  const running = { status: "in_progress" };
+  assert.deepEqual(await recheck({ ...running, record: null }), ["cancel 41"]);
+  assert.deepEqual(await recheck({ ...running, startedAt: AFTER_EDIT }), [
+    "cancel 41",
+  ]);
+  // 판정이 그대로면 앞 실행도 두고, 취소가 새 실행의 성공을 덮지 않게 한다.
+  assert.deepEqual(
+    await recheck({ action: "unlabeled", record: "success" }),
+    [],
   );
 });
 

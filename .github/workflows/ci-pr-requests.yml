@@ -101,13 +101,14 @@ jobs:
                   return;
                 }
               }
+              const cancelled = new Set();
               for (let tries = 0; tries < 80; tries += 1) {
                 const pr = await currentPr();
                 if (!isCurrent(pr) || pr.draft) {
                   core.notice('PR 이 닫혔거나 Draft 로 바뀌었거나 새 커밋이 올라왔다.');
                   return;
                 }
-                const [found] = await runsFor(head.sha);
+                const [found, ...older] = await runsFor(head.sha);
                 const { data: { jobs } } = found
                   ? await github.request('GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs',
                     { ...repo, run_id: found.id, filter: 'latest', per_page: 100 })
@@ -120,12 +121,20 @@ jobs:
                   await pause();
                   continue;
                 }
-                if (!['success', 'failure'].includes(check?.conclusion) || check.started_at > pull_request.updated_at) {
-                  core.notice('CI 가 고친 뒤의 라벨과 본문을 읽었거나 곧 읽는다.');
+                const fresh = !['success', 'failure'].includes(check?.conclusion) || check.started_at > pull_request.updated_at;
+                if (!fresh && ((action === 'labeled' && check.conclusion === 'failure') || (action === 'unlabeled' && check.conclusion === 'success'))) {
+                  core.notice('다시 검사해도 판정이 같다.');
                   return;
                 }
-                if ((action === 'labeled' && check.conclusion === 'failure') || (action === 'unlabeled' && check.conclusion === 'success')) {
-                  core.notice('다시 검사해도 판정이 같다.');
+                // 다시 돌린 앞 실행은 Ready 전환이 만든 새 실행과 함께 돌 수 있다. 옛 라벨과 본문으로 낸 required 가 나중에 남지 않게 취소한다.
+                for (const { id, status } of older) {
+                  if (status === 'completed' || cancelled.has(id)) continue;
+                  cancelled.add(id);
+                  await cancel(id);
+                }
+                // 새 실행이 이미 끝났으면 취소된 앞 실행의 required 실패가 뒤에 남으므로 새 실행의 판정을 다시 낸다.
+                if (fresh && !(cancelled.size > 0 && found.status === 'completed')) {
+                  core.notice('CI 가 고친 뒤의 라벨과 본문을 읽었거나 곧 읽는다.');
                   return;
                 }
                 if (pr.labels.some(({ name }) => name === label) && stepOf('public-safe', '전체 검사 선택')?.conclusion === 'skipped') {
