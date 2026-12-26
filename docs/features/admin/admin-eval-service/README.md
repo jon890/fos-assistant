@@ -1,12 +1,16 @@
 # 어드민과 평가를 비서에서 떼어 낸 서비스
 
-상태: 설계까지
+상태: 일부 구현
 
 평가가 어디서 막히는지, 어떤 모델이 답했는지, 시간과 토큰, 비용이 얼마나 들었는지를 화면에서 보고, 평가의 문항과 결과를 비서와 다른 DB 와 서버로 옮기는 기능이다. 마지막에는 어드민 화면과 평가가 비서와 따로 뜨는 한 서비스가 된다.
 
+<<<<<<< HEAD
 covers: `web/src/app/admin/quality/page.tsx`, `web/packages/admin/src/components/admin/quality-checks.tsx`, `web/packages/admin/src/components/admin/quality-evals.tsx`, `web/packages/admin/src/lib/quality-api.ts`, `contracts/control-plane/admin/quality-check.yaml`, `contracts/control-plane/admin/quality-eval.yaml`, `contracts/control-plane/admin/quality-overview.yaml`
+=======
+covers: `web/src/app/admin/quality/page.tsx`, `web/src/app/admin/quality/questions/page.tsx`, `web/packages/admin/src/components/admin/quality/quality-overview.tsx`, `web/packages/admin/src/components/admin/quality/quality-questions.tsx`, `web/packages/admin/src/lib/eval-overview.ts`, `web/packages/admin/src/components/admin/quality-checks.tsx`, `web/packages/admin/src/components/admin/quality-evals.tsx`, `web/packages/admin/src/lib/quality-api.ts`, `contracts/control-plane/admin.yaml`
+>>>>>>> origin/main
 
-아직 구현하지 않았다. 지금 평가를 돌리고 결과를 읽는 일은 [에이전트 품질](../agent-quality/README.md) 과 [시나리오 검증](../scenario-checks/README.md) 이 갖는다. 관리자 화면의 틀은 [관리자 영역](../admin-area/README.md) 이 갖는다.
+1단계의 읽기 API 와 품질 화면의 탭, 막힌 곳 화면, 문항 목록까지 들어갔다. 차례마다의 기록과 모델마다의 비용 저장, 실행 하나와 문항 하나의 화면, 도는 중인 평가 칸은 아직 없다. 2단계부터는 설계만 있다. 평가를 돌리고 결과를 읽는 일은 [에이전트 품질](../agent-quality/README.md) 과 [시나리오 검증](../scenario-checks/README.md) 이 갖는다. 관리자 화면의 틀은 [관리자 영역](../admin-area/README.md) 이 갖는다.
 
 네 단계로 나눠 만든다. 단계마다 혼자 머지해도 쓸모가 있다.
 

@@ -72,6 +72,7 @@ const CONTEXT_SOURCE_LABELS: Record<string, string> = {
   MEMORY_READ: "기억(찾아 읽음)",
   DELEGATION_RESULT: "맡긴 일 결과",
   CONNECTOR_RESULT: "승인한 동작 결과",
+  INSTRUCTION_SET: "지시문",
 };
 
 const BODY_MODE_LABELS: Record<string, string> = {
