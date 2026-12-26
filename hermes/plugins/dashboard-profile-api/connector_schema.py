@@ -152,6 +152,9 @@ TOOL_RISK_DEFAULTS = {"READ": ("none", "none"), "SENSITIVE": ("required", "requi
 
 TOOL_TITLE_MAX_CHARS = 80
 
+# `tools.<이름>.scheduled_write.ask` 의 상한이다. 카드 한 줄에 보일 문장이다. Control Plane 의 `ConnectorScheduledWrite` 와 같다.
+SCHEDULED_WRITE_ASK_MAX_CHARS = 120
+
 # 승인 인자 표시 이름의 공통 상한이다. 정책과 실행 인자에는 쓰지 않는다.
 TOOL_ARG_LABELS_MAX = 64
 TOOL_ARG_LABEL_MAX_CHARS = 80

@@ -7,7 +7,9 @@ export function useOfferNow(offer: ProductOffer) {
   const approval = offer.purchaseApproval;
   const choice = offer.lastChoice;
   const deadline = choice
-    ? choice.stage === "EXPIRED" || choice.stage === "CLOSED"
+    ? choice.stage === "EXPIRED" ||
+      choice.stage === "CLOSED" ||
+      choice.stage === "DECLINED"
       ? null
       : choice.expiresAt
     : offer.status === "OPEN"

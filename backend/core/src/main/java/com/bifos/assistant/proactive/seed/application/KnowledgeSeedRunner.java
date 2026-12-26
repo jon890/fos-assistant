@@ -7,7 +7,7 @@ import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
-import com.bifos.assistant.proactive.seed.domain.KnowledgeSeed;
+import com.bifos.assistant.proactive.seed.domain.entity.KnowledgeSeed;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
