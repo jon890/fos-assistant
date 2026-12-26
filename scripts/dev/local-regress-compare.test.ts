@@ -6,11 +6,13 @@ import "../../infra/local/shared/test-slot.ts";
 import {
   answerWatcher,
   pickAnswers,
+  readConversation,
   type Message,
   type PassedAnswer,
 } from "./regress/answers.ts";
 import type { Cell } from "./regress/cells.ts";
 import { matchCells, renderCompare } from "./regress/compare.ts";
+import { runEval } from "./regress/evaluation.ts";
 import type { RunRecord } from "./regress/record.ts";
 import type { EvalView } from "./run-eval.ts";
 
@@ -172,13 +174,14 @@ test("도는 동안 읽은 글이 비서의 답으로 끝날 때만 답으로 �
       conversationPublicId: conversation,
     }) as Item;
   const user: Message = { role: "USER", content: "물음" };
+  const notice: Message = { role: "SYSTEM", content: "알림" };
   const said = (content: string): Message => ({ role: "ASSISTANT", content });
   let done = false;
   const watcher = answerWatcher(async (conversation) => {
     if (conversation === "halfway") return [user, said("앞 답"), user];
     if (conversation === "deleted") return done ? null : [user, said("답")];
     if (conversation === "kept")
-      return done ? [user, said("앞 답"), user, said("끝 답")] : [user];
+      return done ? [user, said("앞 답"), user, said("끝 답"), notice] : [user];
     return [user, said("틀린 답")];
   });
   const items = (status: string) => [
@@ -206,7 +209,7 @@ test("도는 동안 읽은 글이 비서의 답으로 끝날 때만 답으로 �
     answers.map((it) => [
       it.question,
       it.round,
-      it.messages.at(-1)!.content,
+      it.messages.findLast(({ role }) => role === "ASSISTANT")!.content,
       it.settled,
     ]),
     [
@@ -214,4 +217,52 @@ test("도는 동안 읽은 글이 비서의 답으로 끝날 때만 답으로 �
       ["kept", 2, "끝 답", true],
     ],
   );
+});
+
+test("답이 저장된 뒤 1초 만에 대화가 지워져도 그 답을 모은다", async (t) => {
+  const started = Date.now();
+  const deleted = () => Date.now() - started > 1_600;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.endsWith("/messages"))
+      return deleted()
+        ? new Response("{}", { status: 404 })
+        : Response.json([
+            { role: "USER", content: "물음" },
+            ...(Date.now() - started > 600
+              ? [{ role: "ASSISTANT", content: "금방 지워질 답" }]
+              : []),
+          ]);
+    return Response.json(
+      {
+        publicId: "e1",
+        status: deleted() ? "PASSED" : "RUNNING",
+        items: [
+          {
+            bundle: "b",
+            question: "q",
+            status: deleted() ? "PASSED" : "RUNNING",
+            conversationPublicId: deleted() ? null : "c1",
+          },
+        ],
+      },
+      { status: 202 },
+    );
+  });
+  const watcher = answerWatcher(readConversation(() => "token"));
+  const view = await runEval("token", "b", {}, watcher.watch);
+  const [found] = await watcher.passed(view, "s", 1);
+  assert.equal(found?.messages.at(-1)?.content, "금방 지워질 답");
+});
+
+test("서버가 대화에 적은 알림은 사람의 질문과 가려 적는다", () => {
+  const messages = [
+    { role: "USER", content: "물음" },
+    { role: "SYSTEM", content: "일이 끝났다" },
+    { role: "ASSISTANT", content: "답" },
+  ];
+  const report = renderCompare(record(cell("q")), record(cell("q")), [
+    answer("q", "", { messages }),
+  ]);
+  assert.match(report, /질문:[^]*물음[^]*알림:[^]*일이 끝났다[^]*답:/);
 });

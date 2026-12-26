@@ -33,7 +33,11 @@ import {
   evaluationToken,
   LocalApiError,
 } from "../../infra/local/shared/api.ts";
-import { SLOT, SOURCE_ROOT as ROOT } from "../../infra/local/shared/config.ts";
+import {
+  SLOT,
+  SOURCE_ROOT as ROOT,
+  withoutSlotArgument,
+} from "../../infra/local/shared/config.ts";
 import {
   answerWatcher,
   readConversation,
@@ -87,7 +91,7 @@ import { bundlesLoaded, resetStack, runStack } from "./regress/stack.ts";
 const USAGE = `사용법: node scripts/dev/local-regress.ts [--slot <이름>] [--scenario <이름>]... [--changed [--base <브랜치>]] [--with-human] [--reset-db] [--repeat <횟수>]
                                         [--provider <provider> --model <모델> | --tier <단계>] [--nightly]
        node scripts/dev/local-regress.ts schedule <install|remove>
-       node scripts/dev/local-regress.ts compare <앞 결과> <뒤 결과>   결과는 결과 자리의 폴더 이름이나 경로다
+       node scripts/dev/local-regress.ts [--slot <이름>] compare <앞 결과> <뒤 결과>   결과는 결과 자리의 폴더 이름이나 경로다
 결과 자리: ${RESULT_ROOT}. 종료 코드: 0 모두 통과, 1 실패한 칸이 있다, 2 사용법이나 환경 오류`;
 
 async function main(argv: string[]): Promise<number> {
@@ -95,8 +99,10 @@ async function main(argv: string[]): Promise<number> {
     schedule(argv[1]);
     return 0;
   }
-  if (argv[0] === "compare") {
-    console.log(compareResults(argv.slice(1)));
+  // 연결된 워크트리에서는 어느 명령이든 --slot 을 적어야 한다. 결과 이름으로 읽지 않게 뺀다
+  const [command, ...names] = withoutSlotArgument(argv);
+  if (command === "compare") {
+    console.log(compareResults(names));
     return 0;
   }
   const { values } = parseArgs({

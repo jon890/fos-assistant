@@ -46,11 +46,11 @@ export const readConversation =
     }
   };
 
-/** 비서의 글로 끝난 대화만 답이 있는 것으로 본다. */
-const answered = (messages: Message[] | null | undefined) =>
-  messages?.at(-1)?.role === "ASSISTANT" && messages.at(-1)!.content
-    ? messages
-    : null;
+/** 비서의 글로 끝난 대화만 답이 있는 것으로 본다. 서버가 답 뒤에 적은 알림은 끝을 가릴 때 세지 않는다. */
+function answered(messages: Message[] | null | undefined): Message[] | null {
+  const last = messages?.findLast(({ role }) => role !== "SYSTEM");
+  return last?.role === "ASSISTANT" && last.content ? messages! : null;
+}
 
 /**
  * 평가 한 번의 답을 모은다. 서버는 통과한 문항의 대화를 판정 뒤 바로 지우므로, 평가를 다시 읽을 때마다 도는 문항의 글을 읽어 둔다.

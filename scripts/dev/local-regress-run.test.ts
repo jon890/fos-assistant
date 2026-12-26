@@ -375,6 +375,14 @@ test("통과한 답은 대화가 지워지기 전에 읽어 answers.json 에만 
   assert.equal(dirname(file), join(at.results, "compare"));
   assert.ok(readFileSync(file, "utf-8").includes(secret));
   assert.equal(statSync(file).mode & 0o077, 0, "다른 사용자가 읽지 못한다");
+  for (const args of [
+    ["compare", name, name, "--slot", "default"],
+    ["--slot=default", "compare", name, name],
+  ]) {
+    const slotted = await at.run(args);
+    assert.equal(slotted.code, 0, slotted.err);
+    assert.equal(slotted.out.trim(), file);
+  }
 });
 
 test("답을 읽지 못해도 평가는 그대로 통과로 끝난다", async (t) => {

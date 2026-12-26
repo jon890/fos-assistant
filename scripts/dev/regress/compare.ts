@@ -86,6 +86,13 @@ function fenced(content: string): string[] {
   return [`${fence}text`, content, fence];
 }
 
+/** `SYSTEM` 은 서버가 대화에 적은 알림이다. 사람이 물은 글로 읽지 않게 가른다. */
+const SPEAKER: Record<string, string> = {
+  USER: "질문",
+  ASSISTANT: "답",
+  SYSTEM: "알림",
+};
+
 function answerSection(answer: PassedAnswer): string[] {
   return [
     `### ${cellKey(answer)} (${answer.round}번째 반복)`,
@@ -97,7 +104,7 @@ function answerSection(answer: PassedAnswer): string[] {
           "",
         ]),
     ...answer.messages.flatMap(({ role, content }) => [
-      role === "ASSISTANT" ? "답:" : "질문:",
+      `${SPEAKER[role] ?? role}:`,
       "",
       ...fenced(content ?? ""),
       "",
