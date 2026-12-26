@@ -548,6 +548,7 @@ public class McpBrowserLoginNeededTool {
                 + "그 밖에는 대화에 로그인 카드를 띄운다(login_required). "
                 + "로그인 화면이 아니면 not_login 이고 카드를 띄우지 않는다. 화면에 로그인 단추나 링크만 있으면 "
                 + "not_login_screen 이고 카드가 없다. message 대로 로그인 입구를 직접 눌러 들어간 뒤 다시 부른다. 카드가 떴으면 사용자가 카드에서 로그인할 때까지 그 화면을 다루지 않는다. "
+                + "그 사이 사용자가 다른 방법으로 로그인하겠다고 하면 browser_page_open 으로 로그인 화면을 새로 열어 그 방법의 화면에서 다시 부른다. 앞 카드는 새 카드로 바뀐다. "
                 + "site_change_pending 이면 다른 사이트에서 멈춘 일을 어떻게 할지 고르는 카드가 열린 것이다. 카드에서 고르기 전에는 이 도구를 다시 부르거나 새 로그인을 요청하지 않는다. "
                 + "browser_simple_auth_request 를 쓸 수 있으면(tool_search 나 tool_describe 로 찾은 도구도 같다), 간편인증(본인 정보를 넣고 인증 앱에서 승인하는 로그인)으로 로그인해 달라는 일과 "
                 + "간편인증 화면에는 부르지 않고, 화면을 열어 읽은 뒤 browser_simple_auth_request 를 쓴다. "
