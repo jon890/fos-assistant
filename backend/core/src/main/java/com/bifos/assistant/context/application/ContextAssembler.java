@@ -2,6 +2,7 @@ package com.bifos.assistant.context.application;
 
 import com.bifos.assistant.context.domain.ResultHeader;
 import com.bifos.assistant.context.application.dto.AssembledContext;
+import com.bifos.assistant.context.application.dto.ComposedInstructions;
 import com.bifos.assistant.context.application.dto.ContextBodyMode;
 import com.bifos.assistant.context.application.dto.ContextBundle;
 import com.bifos.assistant.context.domain.ContextFreshness;
@@ -154,11 +155,12 @@ public class ContextAssembler implements OmittedMemories {
      */
     public AssembledContext withResponseInstructions(AssembledContext context, CurrentUser user, InstructionScope scope, boolean nextStepHabit) {
         // 범위마다 다른 절과 기억 글을 뒤에 두어 실행마다 같은 앞부분을 길게 한다
-        String instructions = sharedInstructions.compose(user.groupId(), scope, nextStepHabit) + profileInstructions.sectionFor(user.id(), scope);
+        ComposedInstructions shared = sharedInstructions.compose(user.groupId(), scope, nextStepHabit);
+        String instructions = shared.text() + profileInstructions.sectionFor(user.id(), scope);
         if (context.instructions() != null && !context.instructions().isBlank()) {
             instructions += ContextBudgetWriter.SEPARATOR + context.instructions();
         }
-        return context.withInstructions(instructions);
+        return context.withInstructions(instructions).withInstructionSet(shared.instructionSetRef());
     }
 
 

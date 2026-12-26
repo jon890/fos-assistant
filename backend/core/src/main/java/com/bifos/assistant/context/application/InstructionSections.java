@@ -2,6 +2,8 @@ package com.bifos.assistant.context.application;
 
 import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.context.application.dto.InstructionSectionKey;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionDeclaration;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -17,6 +19,8 @@ import lombok.NoArgsConstructor;
  *
  * <p>기본값은 지금 상수 파일에 그대로 둔다. 저장소 테스트와 가짜 Hermes 검사가 그 파일의 텍스트 블록을 직접 읽는다. 상수의 글은 {@code # 제목\n\n본문}
  * 이고 첫 빈 줄에서 제목과 본문을 나눈다. 본문 안의 빈 줄과 {@code ##} 하위 제목은 그 절에 남는다.
+ *
+ * <p>글을 DB 로 옮긴 절은 상수 대신 선언({@link InstructionCatalog})을 갖는다. 나머지 절도 차례로 옮긴다(ADR-20261226 / instructions-in-db).
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class InstructionSections {
@@ -35,6 +39,9 @@ final class InstructionSections {
     /**
      * 절 하나다. {@code defaultBody} 는 제목 줄과 빈 줄을 뺀 기본 본문이다. {@code warning} 이 null 이면 경고가 없다. {@code qualityBundles} 는 그 절을 직접
      * 보는 문항이 있는 품질 묶음 id 다(설계 DECISION10). 없으면 빈 목록이다.
+     *
+     * @param defaultBody DB 로 옮긴 절이면 null 이다. 글은 DB 에만 있다
+     * @param declaration DB 로 옮긴 절의 선언. 아직 옮기지 않은 절이면 null 이다
      */
     record Section(
         InstructionSectionKey key,
@@ -42,7 +49,14 @@ final class InstructionSections {
         String defaultBody,
         Set<InstructionScope> scopes,
         String warning,
-        List<String> qualityBundles) {
+        List<String> qualityBundles,
+        InstructionDeclaration declaration) {
+
+        /** 글의 원본이 DB 하나인 절인가. 그룹마다의 글과 코드의 기본값이 없다. */
+        boolean stored() {
+            return declaration != null;
+        }
+
 
         boolean appliesTo(InstructionScope scope) {
             return scopes.contains(scope);
@@ -88,7 +102,7 @@ final class InstructionSections {
         put(sections, InstructionSectionKey.SEARCH, ContextAssembler.SEARCH_INSTRUCTIONS, conversation, null, ANSWER_QUALITY);
         put(sections, InstructionSectionKey.VERIFY, VerifyBeforeAnswerInstructions.SECTION, conversation, null, List.of("answer-hard"));
         put(sections, InstructionSectionKey.REPORTED_PROBLEM, ReportedProblemInstructions.SECTION, conversation, null, List.of());
-        put(sections, InstructionSectionKey.CONNECTED_FACTS, ConnectedFactsInstructions.SECTION, conversation, null, List.of("connected-facts"));
+        putStored(sections, InstructionSectionKey.CONNECTED_FACTS, InstructionCatalog.CONNECTED_FACTS, conversation, List.of("connected-facts"));
         put(sections, InstructionSectionKey.MEMORY, MemoryInstructions.SECTION, remembering, null, List.of());
         put(sections, InstructionSectionKey.PERSONAL_KNOWLEDGE, MemoryInstructions.PERSONAL_KNOWLEDGE, remembering, null, List.of());
         put(sections, InstructionSectionKey.CALENDAR, CalendarInstructions.SECTION, remembering, null, List.of());
@@ -167,6 +181,17 @@ final class InstructionSections {
         }
         String title = text.substring(HEADING.length(), split);
         String body = text.substring(split + ContextBudgetWriter.SEPARATOR.length());
-        sections.put(key, new Section(key, title, body, Set.copyOf(scopes), warning, qualityBundles));
+        sections.put(key, new Section(key, title, body, Set.copyOf(scopes), warning, qualityBundles, null));
+    }
+
+
+    /** 글을 DB 로 옮긴 절이다. 제목은 선언이 갖는다. */
+    private static void putStored(
+        Map<InstructionSectionKey, Section> sections,
+        InstructionSectionKey key,
+        InstructionDeclaration declaration,
+        Set<InstructionScope> scopes,
+        List<String> qualityBundles) {
+        sections.put(key, new Section(key, declaration.title(), null, Set.copyOf(scopes), null, qualityBundles, declaration));
     }
 }

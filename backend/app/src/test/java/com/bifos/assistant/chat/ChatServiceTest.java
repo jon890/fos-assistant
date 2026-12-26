@@ -852,6 +852,7 @@ class ChatServiceTest {
 
         assertThat(contextSources.findByIdExecutionIdOrderByIdPositionAsc(turn.executionId()))
             .as("실행 %s 에 남은 문맥 참조", turn.executionId())
+            .filteredOn(row -> !row.source().equals(AssembledContext.INSTRUCTION_SET))
             .extracting(
                 ExecutionContextSource::position,
                 ExecutionContextSource::source,
@@ -863,7 +864,7 @@ class ChatServiceTest {
                 tuple(2, "MEMORY_INDEX", "memory:" + indexed.id(), "TITLE_ONLY"));
         // 표의 모든 칸을 읽어 어느 칸에도 제목과 본문이 없는지 본다.
         List<Map<String, Object>> rows = jdbc.queryForList("select * from execution_context_source where execution_id = ?", turn.executionId());
-        assertThat(rows).hasSize(3);
+        assertThat(rows).as("기억 셋과 지시문의 판 한 줄").hasSize(4);
         assertThat(rows.stream().flatMap(row -> row.values().stream()).map(String::valueOf))
             .as("실행 %s 의 문맥 참조 줄의 칸 값", turn.executionId())
             .noneSatisfy(value -> assertThat(value)

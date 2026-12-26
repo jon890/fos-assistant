@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -34,6 +35,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 관리자가 자기 그룹의 공통 지침 절을 읽고, 저장하고, 이력의 버전이나 기본값으로 되돌리고, 기본값 바뀜을 처리한다
  * ({@code docs/features/admin/shared-instructions/design.md} 의 「쓰기 규칙」 과 「관리자 API」). 실행 조립은 {@link SharedInstructions} 가 맡는다.
  *
+ * <p>글을 DB 로 옮긴 절은 {@link StoredInstructionSections} 가 읽고 쓴다. 아래는 아직 옮기지 않은 절의 규칙이다.
+ *
  * <p>모든 쓰기는 한 트랜잭션에서 절의 줄을 잠그고 읽어 화면이 읽은 {@code revision} 과 비교한 뒤 쓴다(rule-68). 줄이 없는 절의 첫 저장 둘이 겹치면
  * 잠글 줄이 없어 중복 key 나 deadlock 으로 한쪽이 실패하고, 트랜잭션 바깥에서 충돌로 바꾼다. 저장 로그에는 본문을 남기지 않는다.
  */
@@ -45,6 +48,7 @@ public class SharedInstructionEditor {
     private final GroupSettingStore settings;
     private final SharedInstructions sharedInstructions;
     private final UserDisplayNameService names;
+    private final StoredInstructionSections storedSections;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
@@ -66,7 +70,9 @@ public class SharedInstructionEditor {
         Map<String, String> rows = settings.readByPrefix(admin.groupId(), GroupSetting.INSTRUCTION_PREFIX);
         Map<Long, String> people = names.namesInGroup(admin.groupId());
         return InstructionSections.all().stream()
-            .map(section -> view(section, decode(admin.groupId(), section, rows.get(section.key().settingKey())), people, false))
+            .map(section -> section.stored()
+                ? storedSections.view(section, people, false)
+                : view(section, decode(admin.groupId(), section, rows.get(section.key().settingKey())), people, false))
             .toList();
     }
 
@@ -80,7 +86,7 @@ public class SharedInstructionEditor {
     public String preview(CurrentUser admin, InstructionScope scope) {
         requireAdmin(admin);
         Map<String, String> rows = settings.readByPrefix(admin.groupId(), GroupSetting.INSTRUCTION_PREFIX);
-        for (InstructionSections.Section section : InstructionSections.all()) {
+        for (InstructionSections.Section section : unmoved()) {
             decode(admin.groupId(), section, rows.get(section.key().settingKey()));
         }
         return sharedInstructions.compose(admin.groupId(), rows, scope);
@@ -95,6 +101,9 @@ public class SharedInstructionEditor {
     public SharedInstructionSection section(CurrentUser admin, InstructionSectionKey key) {
         requireAdmin(admin);
         InstructionSections.Section section = InstructionSections.of(key);
+        if (section.stored()) {
+            return storedSections.view(section, names.namesInGroup(admin.groupId()), true);
+        }
         Row row = settings.read(admin.groupId(), key.settingKey())
             .map(raw -> decode(admin.groupId(), section, raw))
             .orElse(null);
@@ -113,6 +122,9 @@ public class SharedInstructionEditor {
         String normalized = normalize(body);
         if (normalized.isBlank()) {
             throw new ApiException(ErrorCode.SHARED_INSTRUCTION_BLANK, "shared instruction body is blank");
+        }
+        if (InstructionSections.of(key).stored()) {
+            return writeStored(admin, key, section -> storedSections.save(section, normalized, revision, admin.id()));
         }
         return write(admin, key, revision, (current, currentDefault, now) -> {
             if (current.modified() && normalized.equals(current.body())) {
@@ -137,6 +149,9 @@ public class SharedInstructionEditor {
         if (toRevision == null) {
             return changeDefault(admin, key, DefaultChangeAction.ADOPT, revision);
         }
+        if (InstructionSections.of(key).stored()) {
+            return writeStored(admin, key, section -> storedSections.restore(section, toRevision, revision, admin.id()));
+        }
         return write(admin, key, revision, (current, currentDefault, now) -> {
             Version target = current.findVersion(toRevision)
                 .orElseThrow(() -> new ApiException(ErrorCode.SHARED_INSTRUCTION_VERSION_NOT_FOUND, "no such version"));
@@ -153,6 +168,9 @@ public class SharedInstructionEditor {
     public SharedInstructionSection changeDefault(
         CurrentUser admin, InstructionSectionKey key, DefaultChangeAction action, long revision) {
         requireAdmin(admin);
+        if (InstructionSections.of(key).stored()) {
+            return writeStored(admin, key, section -> storedSections.changeDefault(section, action, revision, admin.id()));
+        }
         return write(admin, key, revision, (current, currentDefault, now) -> {
             if (!current.modified()) {
                 return current;
@@ -174,7 +192,7 @@ public class SharedInstructionEditor {
         try {
             for (Long groupId : settings.groupsWithPrefix(GroupSetting.INSTRUCTION_PREFIX)) {
                 Map<String, String> rows = settings.readByPrefix(groupId, GroupSetting.INSTRUCTION_PREFIX);
-                for (InstructionSections.Section section : InstructionSections.all()) {
+                for (InstructionSections.Section section : unmoved()) {
                     String raw = rows.get(section.key().settingKey());
                     if (raw != null && InstructionRows.decode(raw).filter(row -> caughtUp(row, section)).isPresent()) {
                         catchUp(groupId, section);
@@ -213,6 +231,22 @@ public class SharedInstructionEditor {
 
     private static boolean caughtUp(Row row, InstructionSections.Section section) {
         return row.modified() && row.body().equals(section.defaultBody());
+    }
+
+
+    /** 글이 아직 코드의 기본값과 그룹 설정 줄에 있는 절이다. */
+    private static List<InstructionSections.Section> unmoved() {
+        return InstructionSections.all().stream().filter(section -> !section.stored()).toList();
+    }
+
+
+    private SharedInstructionSection writeStored(CurrentUser admin, InstructionSectionKey key, Consumer<InstructionSections.Section> change) {
+        try {
+            change.accept(InstructionSections.of(key));
+        } catch (PessimisticLockingFailureException ex) {
+            throw conflict();
+        }
+        return section(admin, key);
     }
 
 
