@@ -189,6 +189,11 @@ function qualityChecks(input: Input): Check[] {
         ? []
         : [
             {
+              // 파일이 많은 패키지를 실행 요약에 알린다. 실패시키지 않는다(rule-70).
+              name: "패키지 크기 알림",
+              commands: [node("scripts/checks/package-size.ts")],
+            },
+            {
               // 포맷 위반을 넣어 Gradle 을 일부러 실패시키는 테스트다. setup-gradle 은 실패한 빌드가 하나라도 있으면 저장 전 청소를 건너뛰어,
               // 쓰지 않는 빌드 결과까지 push 마다 다시 저장했다(2026-12-24, 826MB). 이 테스트의 결과만 집계에서 뺀다.
               // 품질 검사와 겹치면 Gradle 데몬을 하나 더 띄워 10여 초이던 것이 84초가 된다. 뒤에 돌려 같은 데몬을 쓴다.
