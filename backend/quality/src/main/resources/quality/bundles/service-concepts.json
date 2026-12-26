@@ -13,7 +13,11 @@
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorListings.java",
         "backend/core/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java",
-        "connectors/github/assistant.json"
+        "connectors/github/assistant.json",
+        "instructions/tool-call.md",
+        "instructions/changes/tool-call/",
+        "instructions/approval-card.md",
+        "instructions/changes/approval-card/"
       ],
       "pass": {"type": "ratio", "ratio": 1.0},
       "questions": ["connection-writes-directly"]
