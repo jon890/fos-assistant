@@ -1,4 +1,33 @@
 paths:
+  /api/v1/chat/conversations/{conversationId}/follow-up-chat-starts:
+    get:
+      tags:
+      - chat
+      operationId: listFollowUpChatStarts
+      description: 요청자 대화의 답이 대화에서 시작한 것으로 내린 제안을 내린 순으로 최근 100개까지 준다. 되돌렸거나 사용자가 그만둔 것은 빠진다. 대화의 목적은 가리지 않는다
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '../common/follow-up.yaml#/components/schemas/FollowUpChatStartView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/follow-up-chat-starts
   /api/v1/chat/conversations/{conversationId}/follow-up-confirms:
     get:
       tags:
