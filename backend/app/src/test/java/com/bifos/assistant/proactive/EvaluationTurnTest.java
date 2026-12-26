@@ -37,7 +37,6 @@ import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import java.time.Instant;
 import java.util.List;
 import java.util.function.Consumer;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -95,15 +94,6 @@ class EvaluationTurnTest extends EventWatchTestSupport {
         primaries.make(evaluation, newAgent(evaluation));
         stub().willAnswer(command -> answer("[SILENT]"));
         streamsToolCalls("terminal", "read_file");
-    }
-
-
-    @AfterEach
-    void cleanRuns() {
-        for (Long id : List.of(user.id(), evaluation.id())) {
-            jdbc.update("DELETE FROM notification WHERE user_id = ?", id);
-            jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", id);
-        }
     }
 
 

@@ -14,10 +14,32 @@ Maven Central 은 클라우드의 요청을 자주 제한하고, 그때 있는 �
 
 로컬 실제 검증 스택과 그 위에서 `dev/local-regress.ts` 로 돌리는 시나리오 회귀는 [로컬 실제 검증 스택 안내](../infra/local/README.md) 를 본다.
 
-새 스크립트는 누가 부르는지를 보고 위 폴더 중 하나에 둔다.
-스크립트 안에서 저장소 root 를 자기 위치로 구할 때는 두 단계 위(`../..`)다.
+## 새 파일의 자리
 
-`checks/check-hermes-contract.ts` 는 CI 와 사람이 직접 부르며 로컬 검사에는 들어 있지 않다.
-`checks/migration-test-prune.ts` 도 CI 와 사람이 직접 부르며, 후보를 경고로만 알린다.
-`checks/quality.ts` 는 저장소 전체 포맷 검사와 `checks/quality-report.mjs` 를 부른다.
-`ci/check-connector-package.ts` 는 패키지 검사 중 `checks/check-connectors.ts` 를 부른다.
+누가 부르는지를 보고 위 폴더를 고른 뒤, `ci/`, `checks/`, `dev/` 는 하는 일로 아래 하위 폴더를 고른다.
+
+| 폴더 | 넣는 것 |
+| --- | --- |
+| `ci/select/` | 무엇을 돌리고 어느 커밋과 비교할지 고르기. 경로 판정, 문서만 바꾼 PR 판정, 관련 브라우저 spec 고르기 |
+| `ci/browser/` | 화면과 E2E 의 반복 실행, 실패를 이슈로 남기기 |
+| `ci/release/` | 배포 묶음과 이미지 게시, 커넥터 패키지 검사 |
+| `ci/run/` | 검사 실행과 결과 모으기. `quality` 와 `required` job, 손으로 시작하는 workflow, 기능 문서 covers 검사 |
+| `checks/repo/` | 저장소 전체를 보는 검사. 공개 정보, 품질, 문서 길이 |
+| `checks/migrations/` | 마이그레이션 버전과 주석, MySQL 검사 |
+| `checks/plugins/` | 플러그인 검사와 버전, 바뀐 점 조각 |
+| `checks/hermes/` | Hermes 계약 검사와 Python 테스트 실행 |
+| `dev/check-local/` | `dev/check-local.ts` 가 쓰는 부품 |
+| `dev/regress/` | `dev/local-regress.ts` 가 쓰는 부품 |
+
+- 사람이 외워 쓰거나 저장소 밖에서 부르는 입구는 `dev/` 바로 아래에 둔다. 옮기면 그쪽의 명령이 깨진다.
+- 테스트는 대상과 같은 폴더에 둔다.
+- 파일 하나만 들어갈 하위 폴더는 만들지 않는다.
+- `ci/` 와 `checks/` 의 파일을 더하거나 옮기면 `ci/select/ci-paths.mjs` 의 경로 규칙도 함께 고친다. 규칙이 없는 스크립트는 모든 job 을 돌린다.
+- 저장소 root 를 자기 위치로 구할 때는 하위 폴더에서 세 단계 위(`../../..`), 폴더 바로 아래에서 두 단계 위(`../..`)다.
+
+## 따로 알아 둘 것
+
+`checks/hermes/check-hermes-contract.ts` 는 CI 와 사람이 직접 부르며 로컬 검사에는 들어 있지 않다.
+`checks/migrations/migration-test-prune.ts` 도 CI 와 사람이 직접 부르며, 후보를 경고로만 알린다.
+`checks/repo/quality.ts` 는 저장소 전체 포맷 검사와 `checks/repo/quality-report.mjs` 를 부른다.
+`ci/release/check-connector-package.ts` 는 패키지 검사 중 `checks/plugins/check-connectors.ts` 를 부른다.

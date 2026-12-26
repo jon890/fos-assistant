@@ -37,7 +37,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -105,21 +104,6 @@ class MemoryMaintenanceTest {
     }
 
 
-    @AfterEach
-    void tearDown() {
-        List<Long> ids = List.of(dad.id(), mom.id(), kid.id());
-        for (Long id : ids) {
-            jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", id);
-            jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", id);
-            jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", id);
-            jdbc.update("DELETE FROM app_user WHERE id = ?", id);
-        }
-        // 제목은 암호문으로 저장돼 글자로 찾을 수 없다. 남으면 같은 그룹의 다른 검사가 읽는다
-        jdbc.update("DELETE FROM memory_revision WHERE memory_id IN (SELECT id FROM memory WHERE scope = 'GROUP' AND group_id = 1)");
-        jdbc.update("DELETE FROM memory WHERE scope = 'GROUP' AND group_id = 1");
-    }
-
-
     @Test
     @DisplayName("오래 실리지 않고 부정 단추가 눌린 개인 기억은 바로 보관되고, 보관 전 버전과 근거를 담은 MAINTENANCE_APPLIED 사건이 남는다")
     void archivesStaleMemoryAndRecordsEvent() {
@@ -169,9 +153,6 @@ class MemoryMaintenanceTest {
             assertThat(memories.findById(memory.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
             assertThat(appliedOf(dad, memory)).isEmpty();
         }
-        jdbc.update("DELETE FROM execution_context_source WHERE execution_id = ?", run.id());
-        jdbc.update("DELETE FROM agent_execution WHERE id = ?", run.id());
-        jdbc.update("DELETE FROM conversation WHERE id = ?", conversation.id());
     }
 
 
@@ -275,7 +256,6 @@ class MemoryMaintenanceTest {
             .as("제안 사건은 지우고 정비 사건은 남긴다")
             .contains(FeedbackEventType.MAINTENANCE_APPLIED)
             .doesNotContain(FeedbackEventType.ACCEPTED);
-        jdbc.update("DELETE FROM conversation WHERE id = ?", conversation.id());
     }
 
 

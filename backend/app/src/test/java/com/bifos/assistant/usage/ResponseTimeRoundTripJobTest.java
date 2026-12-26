@@ -35,8 +35,6 @@ class ResponseTimeRoundTripJobTest {
     @BeforeEach
     void setUp() {
         rows = new ResponseTimeRows(jdbc, PROFILE);
-        rows.clear();
-        jdbc.update("DELETE FROM app_user WHERE email = ?", "rt-job@example.com");
         userId = users.save(AppUser.of("rt-job@example.com", "작업", 1L, UserRole.ADMIN)).id();
         base = Instant.now().minusSeconds(3600);
     }
