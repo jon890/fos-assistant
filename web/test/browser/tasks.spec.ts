@@ -57,7 +57,7 @@ test("설정의 예약 작업으로 가면 빈 목록 문구가 보인다", asyn
   await expect(page.getByText("아직 예약 작업이 없어요.")).toBeVisible();
 });
 
-test("작업 만들기에 에이전트 칸이 없고 저장한 작업은 기본 비서로 돈다", async ({
+test("작업 만들기에 에이전트 칸이 없고, 저장한 작업은 기본 비서로 돌며 고른 모델 단계가 상세와 API 에 남는다", async ({
   page,
 }) => {
   await page.goto("/tasks/new");
@@ -65,47 +65,6 @@ test("작업 만들기에 에이전트 칸이 없고 저장한 작업은 기본 
   await expect(page.getByLabel("에이전트", { exact: true })).toHaveCount(0);
   await expect(page.getByLabel("시간대", { exact: true })).toHaveCount(0);
   await expect(page.getByText("한국 시간 기준")).toBeVisible();
-  await page.getByLabel("이름", { exact: true }).fill("비서 작업");
-  await page.getByLabel("지시", { exact: true }).fill("오늘 할 일을 정리해 줘");
-  await page.getByLabel("시각(시:분)").fill("09:00");
-  await page.getByRole("button", { name: "저장" }).click();
-  await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]{36}$/);
-
-  const id = page.url().split("/").pop();
-  const fetched = await page.request.get(`/api/tasks/${id}`);
-  expect(fetched.ok()).toBeTruthy();
-  // 검사 사용자의 기본 비서는 공통 fixture 가 둔 「browser」 다.
-  expect(((await fetched.json()) as { agentCode: string }).agentCode).toBe(
-    "browser",
-  );
-});
-
-test("새 작업을 저장하면 상세로 가고 목록에 시각이 사람 말로 보인다 @both", async ({
-  page,
-}) => {
-  await page.goto("/tasks/new");
-  await page.getByLabel("이름", { exact: true }).fill("월간 정리");
-  await page
-    .getByLabel("지시", { exact: true })
-    .fill("이번 달 할 일을 정리해 줘");
-  await page
-    .getByLabel("시각", { exact: true })
-    .selectOption({ label: "매달" });
-  await page.getByLabel("날짜(일)").selectOption("1");
-  await page.getByLabel("시각(시:분)").fill("09:00");
-  await page.getByRole("button", { name: "저장" }).click();
-  await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]{36}$/);
-
-  await page.goto("/tasks");
-  await expect(page.getByTestId("task-item")).toHaveCount(1);
-  await expect(page.getByTestId("task-item")).toContainText("월간 정리");
-  await expect(page.getByTestId("task-item")).toContainText("매달 1일 09:00");
-});
-
-test("모델 단계를 골라 저장하면 상세와 API 에 그 단계가 남는다", async ({
-  page,
-}) => {
-  await page.goto("/tasks/new");
   await page.getByLabel("이름", { exact: true }).fill("깊은 정리");
   await page
     .getByLabel("지시", { exact: true })
@@ -131,9 +90,33 @@ test("모델 단계를 골라 저장하면 상세와 API 에 그 단계가 남�
   const id = page.url().split("/").pop();
   const fetched = await page.request.get(`/api/tasks/${id}`);
   expect(fetched.ok()).toBeTruthy();
-  expect(
-    ((await fetched.json()) as { modelTier: string | null }).modelTier,
-  ).toBe("MEDIUM");
+  // 검사 사용자의 기본 비서는 공통 fixture 가 둔 「browser」 다.
+  expect(await fetched.json()).toMatchObject({
+    agentCode: "browser",
+    modelTier: "MEDIUM",
+  });
+});
+
+test("새 작업을 저장하면 상세로 가고 목록에 시각이 사람 말로 보인다", async ({
+  page,
+}) => {
+  await page.goto("/tasks/new");
+  await page.getByLabel("이름", { exact: true }).fill("월간 정리");
+  await page
+    .getByLabel("지시", { exact: true })
+    .fill("이번 달 할 일을 정리해 줘");
+  await page
+    .getByLabel("시각", { exact: true })
+    .selectOption({ label: "매달" });
+  await page.getByLabel("날짜(일)").selectOption("1");
+  await page.getByLabel("시각(시:분)").fill("09:00");
+  await page.getByRole("button", { name: "저장" }).click();
+  await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]{36}$/);
+
+  await page.goto("/tasks");
+  await expect(page.getByTestId("task-item")).toHaveCount(1);
+  await expect(page.getByTestId("task-item")).toContainText("월간 정리");
+  await expect(page.getByTestId("task-item")).toContainText("매달 1일 09:00");
 });
 
 test("단계 목록을 읽지 못하면 모델 단계 선택지가 단계 이름만 보인다", async ({
@@ -152,16 +135,6 @@ test("단계 목록을 읽지 못하면 모델 단계 선택지가 단계 이름
   await expect(
     page.getByLabel("모델 단계", { exact: true }).locator("option"),
   ).toHaveText(["기본값", "Instant", "Medium", "High", "Extra High", "Pro"]);
-});
-
-test("멈추기와 다시 켜기가 배지를 바꾼다", async ({ page }) => {
-  const id = await createTaskByApi(page, "아침 요약");
-  await page.goto(`/tasks/${id}`);
-  await expect(page.getByText("켜짐", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "멈추기" }).click();
-  await expect(page.getByText("멈춤", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "다시 켜기" }).click();
-  await expect(page.getByText("켜짐", { exact: true })).toBeVisible();
 });
 
 test("화면을 연 뒤 다른 곳에서 시각이 바뀌면 이름만 고친 저장을 거절하고 쓰던 글을 남긴다", async ({
@@ -201,7 +174,7 @@ test("화면을 연 뒤 다른 곳에서 시각이 바뀌면 이름만 고친 �
   expect(stored.schedule.cron).toBe("0 7 * * *");
 });
 
-test("작업 상세는 저장한 지시를 마크다운으로 보이고 고치는 칸에는 원문을 둔다", async ({
+test("작업 상세는 저장한 지시를 마크다운으로 보이고 고치는 칸에는 원문을 두며, 멈추고 켜고 이어서 고치고 지울 수 있다", async ({
   page,
 }) => {
   const id = await createTaskByApi(
@@ -232,33 +205,37 @@ test("작업 상세는 저장한 지시를 마크다운으로 보이고 고치�
     await page.getByRole("button", { name: "저장" }).click();
     await expect(view.getByRole("listitem")).toHaveText(["영수증만 고른다"]);
   });
-});
 
-test("이어서 두 번 고쳐 저장할 수 있다", async ({ page }) => {
-  const id = await createTaskByApi(page, "아침 요약");
-  await page.goto(`/tasks/${id}`);
-  const title = page.getByLabel("이름", { exact: true });
-  for (const next of ["첫 이름", "둘째 이름"]) {
-    await title.fill(next);
-    await page.getByRole("button", { name: "저장" }).click();
-    await expect(
-      page.getByRole("heading", { name: next, exact: true }),
-    ).toBeVisible();
-  }
-});
+  await test.step("멈추기와 다시 켜기가 배지를 바꾼다", async () => {
+    await expect(page.getByText("켜짐", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "멈추기" }).click();
+    await expect(page.getByText("멈춤", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "다시 켜기" }).click();
+    await expect(page.getByText("켜짐", { exact: true })).toBeVisible();
+  });
 
-test("지우기를 확인하면 목록에서 사라진다", async ({ page }) => {
-  const id = await createTaskByApi(page, "지울 작업");
-  await page.goto(`/tasks/${id}`);
-  await expect(page.getByText("켜짐", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "지우기", exact: true }).click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "지우기", exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/tasks$/);
-  await expect(page.getByText("아직 예약 작업이 없어요.")).toBeVisible();
-  await expect(page.getByTestId("task-item")).toHaveCount(0);
+  await test.step("이어서 두 번 고쳐 저장할 수 있다", async () => {
+    const title = page.getByLabel("이름", { exact: true });
+    for (const next of ["첫 이름", "둘째 이름"]) {
+      await title.fill(next);
+      await page.getByRole("button", { name: "저장" }).click();
+      await expect(
+        page.getByRole("heading", { name: next, exact: true }),
+      ).toBeVisible();
+    }
+  });
+
+  await test.step("지우기를 확인하면 목록에서 사라진다", async () => {
+    await expect(page.getByText("켜짐", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "지우기", exact: true }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "지우기", exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/tasks$/);
+    await expect(page.getByText("아직 예약 작업이 없어요.")).toBeVisible();
+    await expect(page.getByTestId("task-item")).toHaveCount(0);
+  });
 });
 
 test("에이전트 행이 사라진 예약 작업은 목록에 지운 에이전트로 보인다", async ({
