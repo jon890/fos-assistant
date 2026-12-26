@@ -13,6 +13,7 @@ import org.springframework.beans.factory.DisposableBean;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.RecoverableDataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.CannotCreateTransactionException;
@@ -53,12 +54,15 @@ public class EvalDatabase implements DisposableBean {
     }
 
 
-    /** 만들 때 접속하지도 주소의 꼴을 보지도 않는다. 주소가 틀려도 비서 서버는 뜨고 {@link #connect} 만 실패한다. */
+    /**
+     * 만들 때 접속하지도 주소의 꼴을 보지도 않는다. 주소가 틀려도 비서 서버는 뜨고 {@link #connect} 만 실패한다.
+     *
+     * <p>풀에 주소를 바로 주지 않는다. 주면 Hikari 가 JVM 에 하나뿐인 {@code DriverManager} 의 접속 상한을 이 풀의 값으로 바꿔 비서 DB 의 새 연결까지
+     * 일찍 끊긴다.
+     */
     private static HikariDataSource source(EvalDbProperties properties) {
         HikariDataSource source = new HikariDataSource();
-        source.setJdbcUrl(properties.url());
-        source.setUsername(properties.username());
-        source.setPassword(properties.password());
+        source.setDataSource(new DriverManagerDataSource(properties.url(), properties.username(), properties.password()));
         source.setPoolName("eval-db");
         source.setMaximumPoolSize(POOL_SIZE);
         source.setMinimumIdle(1);

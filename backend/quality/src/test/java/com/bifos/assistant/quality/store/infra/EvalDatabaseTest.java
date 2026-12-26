@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -44,6 +45,25 @@ class EvalDatabaseTest {
         })).isInstanceOf(RuntimeException.class);
         assertUnavailable(database);
         database.destroy();
+    }
+
+
+    @Test
+    @DisplayName("평가 DB 에 붙어도 비서 DB 와 함께 쓰는 접속 상한은 바뀌지 않는다")
+    void keepsSharedLoginTimeout() {
+        int before = DriverManager.getLoginTimeout();
+        DriverManager.setLoginTimeout(30);
+        try {
+            EvalDatabase database = EvalTestDatabase.at(EvalTestDatabase.newUrl());
+            database.connect(() -> {
+            });
+
+            assertThat(count(database)).isZero();
+            assertThat(DriverManager.getLoginTimeout()).isEqualTo(30);
+            database.destroy();
+        } finally {
+            DriverManager.setLoginTimeout(before);
+        }
     }
 
 

@@ -484,6 +484,8 @@ test("평가 DB 의 SQL 에 DROP 권한이 필요한 문장이 있으면 거절�
     ["TRUNCATE TABLE eval_item;", 1],
     ["RENAME TABLE eval_item TO eval_answer;", 1],
     ["ALTER TABLE eval_item RENAME TO eval_answer;", 1],
+    ["UPDATE eval_run SET kind = '--'; DROP TABLE eval_item;", 1],
+    ["INSERT INTO eval_item (note) VALUES ('it''s DROP');", 0],
     ["ALTER TABLE eval_item RENAME COLUMN rule TO rule_text;", 0],
     ["ALTER TABLE eval_item RENAME  COLUMN rule TO rule_text;", 0],
     ["ALTER TABLE eval_item RENAME\n  INDEX idx_a TO idx_b;", 0],
