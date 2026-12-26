@@ -43,11 +43,11 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 
 | 자리 | 무엇 | 원본 |
 | --- | --- | --- |
-| `<작업 폴더>/evidence/` | 근거 루트. 작업 폴더는 `CAREER_WORKSPACE_ROOT`, 없으면 `/workspace/career` 다 | `scripts/plugin-local/workspace.ts` |
+| `<작업 폴더>/evidence/` | 근거 루트. 작업 폴더는 `CAREER_WORKSPACE_ROOT`, 없으면 `/workspace/career` 다 | `runner/plugin-local/workspace.ts` |
 | 그 아래 원본, 읽을 사본, 목록, 지난 버전 | 이름과 형식은 스킬이 정한다(스펙 DECISION8). 목록은 문서 이름, 받은 날, 출처(붙여 넣음, 링크 주소, 첨부 파일 이름)를 갖는다 | `agent-skills/career-evidence/SKILL.md` |
 
 - 새 스킬 `career-evidence` 가 받기, 목록 보이기, 새 버전 묻기, 지우기, 링크 다시 받기, 시작 단계를 갖는다. 다른 스킬(`application-package-writer`, `resume-preparer`, `position-recommender`, `interview-practice`)은 시작할 때 이 스킬의 「필요한 정보」 표를 `skill_view` 로 읽고, 빠진 것만 묻는다.
-- 실행기에 `evidence extract --input <파일> --out <파일>` 을 더한다. PDF 와 DOCX 를 Markdown 사본으로 바꾼다. 실행 공간 이미지에 변환 도구가 있는지에 기대지 않으려는 것이다. 변환 라이브러리는 `scripts/` 패키지 의존성으로 번들에 넣는다. 별도 worker 파일 없이 한 파일로 번들되는 라이브러리를 고르고, 묶음 검사(`local-bundle.test.ts`)가 저장소 밖에서 PDF 와 DOCX 변환이 도는지 본다. MD 와 TXT 는 복사만 한다.
+- 실행기에 `evidence extract --input <파일> --out <파일>` 을 더한다. PDF 와 DOCX 를 Markdown 사본으로 바꾼다. 실행 공간 이미지에 변환 도구가 있는지에 기대지 않으려는 것이다. 변환 라이브러리는 `runner/` 패키지 의존성으로 번들에 넣는다. 별도 worker 파일 없이 한 파일로 번들되는 라이브러리를 고르고, 묶음 검사(`local-bundle.test.ts`)가 저장소 밖에서 PDF 와 DOCX 변환이 도는지 본다. MD 와 TXT 는 복사만 한다.
 - 링크 근거는 모델이 셸에서 받아 사본을 새로 쓴다. 공개 저장소는 공개 주소로 받는다. 비밀값과 비공개 저장소는 다루지 않는다(스펙 범위 밖).
 - 지운다: `package check-sources` 명령, `check_evidence_sources.ts`, `references/evidence-source-freshness.md` 의 git 검사 절, `CAREER_EVIDENCE_DIR` 을 읽는 코드와 테스트. 그 참고 문서는 「링크 근거 다시 받기」 로 바꾼다.
 

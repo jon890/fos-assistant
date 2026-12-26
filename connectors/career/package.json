@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "bun run scripts/build.ts",
-    "postinstall": "bun install --cwd runner --frozen-lockfile",
+    "postinstall": "[ ! -d runner ] || bun install --cwd runner --frozen-lockfile",
     "typecheck": "tsc --noEmit",
     "test": "bun run build && bun test ./tests",
     "check:bundle": "bun run build && bun run ../core/bundle/plugin-check-bundle.ts"

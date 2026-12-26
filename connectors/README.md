@@ -304,7 +304,7 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 `assistant.json`이 있는 각 플러그인 디렉터리의 git 추적 파일 전체와 생성 파일을 포함한다. 생성 파일은 `.mcp.json`이 선언한 정확한 entry와 `distBuilds`가 정한 `dist/` 파일이다. 커리어는 entry `dist/career-mcp.js`와 로컬 실행기 번들 `dist/career-local.js`를 만든다.
 plugin manifest, `.mcp.json`, 아이콘, 스킬, 전체 source와 테스트도 설치 파일이다.
 플러그인 root 의 `docs/` 는 저장소 문서라 묶지 않는다. `package.ts` 의 `DOCS_DIR` 이 빌드와 검증에서 빼고, `Dockerfile.dockerignore` 도 context 에 넣지 않는다.
-`runner/` 도 소스는 묶지 않고 그것으로 만든 `dist/` 파일만 넣는다. 실행기의 의존성은 플러그인 `package.json` 의 `postinstall` 이 함께 설치한다.
+`runner/` 도 소스는 묶지 않고 그것으로 만든 `dist/` 파일만 넣는다. 실행기의 의존성은 플러그인 `package.json` 의 `postinstall` 이 함께 설치하고, `runner/` 가 없는 설치본에서는 건너뛴다.
 플러그인 밖의 root `Dockerfile`, `Dockerfile.dockerignore`, `README.md`와 `core/`는 포함하지 않는다.
 `node_modules`는 설치 파일이 아니며 추적하면 실패한다. 묶음을 만들고 검증할 때 환경 파일, 연결 보관 디렉터리, key 파일 경로와 링크를 거절한다.
 
