@@ -302,8 +302,9 @@ public class ConnectorRelay {
 
 
     /**
-     * 도구 호출이다. 저장한 목록에서 열린 도구가 아니면 값을 꺼내지 않고 오류 결과를 답한다. 인자의 값 표식을 떼고 값 받기와 같이 확인한다. 통과하면 헤더 틀에 값을 넣어 보내고, 아니면 원격 서버에 보내지 않고 오류 결과를
-     * 답한다. 원격 서버가 값을 거절하면 상태를 넘기지 않고 오류 결과로 답한다.
+     * 도구 호출이다. 저장한 목록에서 열린 도구가 아니면 값을 꺼내지 않고 오류 결과를 답한다. 열린 도구면 인자의 값 표식을 떼고 값 받기와 같이
+     * 확인한다. 통과하면 헤더 틀에 값을 넣어 보내고, 아니면 원격 서버에 보내지 않고 오류 결과를 답한다. 원격 서버가 값을 거절하면 상태를 넘기지
+     * 않고 오류 결과로 답한다.
      */
     private RelayAnswer call(Target target, RelayRequest request, ObjectNode message, boolean relaySession)
         throws IOException, InterruptedException {
