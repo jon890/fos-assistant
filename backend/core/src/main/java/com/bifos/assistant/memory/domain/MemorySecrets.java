@@ -40,8 +40,9 @@ public final class MemorySecrets {
     /** 연월일이다. 연도는 1900년대와 2000년대의 네 자리이고 구분은 `2026-12-26`, `2026.12.26`, `2026. 12. 26` 처럼 한 가지다. */
     private static final String DAY = "(?:19|20)\\d{2}(?:-\\d{1,2}-|\\.\\d{1,2}\\.|\\. \\d{1,2}\\. )\\d{1,2}(?!\\d)";
     private static final String RANGE = "\\s{1,3}-\\s{1,3}";
-    /** 초다. 뒤에 다른 숫자가 이어지면 번호의 앞자리일 수 있어 초로 보지 않는다. 기간의 다음 날짜는 이어져도 된다. */
-    private static final String SECOND = ":[0-5]\\d(?:(?=" + RANGE + DAY + ")|(?!(?:" + JOINER.pattern() + ")\\d))";
+    /** 초다. 뒤에 다른 숫자가 이어지면 번호의 앞자리일 수 있어 초로 보지 않는다. 기간의 다음 날짜와 전화번호는 이어져도 된다. */
+    private static final String SECOND = ":[0-5]\\d(?:(?=" + RANGE + DAY + ")|(?!(?:" + JOINER.pattern() + ")(?!" + PHONE.pattern()
+        + "(?!\\d))\\d))";
     /** 날짜 뒤의 시각이다. `2026. 12. 26. 10:30` 처럼 날짜가 점으로 끝나도 잇는다. */
     private static final String TIME = "\\.?\\s{1,3}(?:[01]?\\d|2[0-3]):[0-5]\\d(?:" + SECOND + ")?(?!\\d)";
     /** 날짜 하나나 띄어 쓴 하이픈으로 두 날짜를 이은 기간. 앞뒤에 하이픈이나 점으로 다른 숫자가 이어지면 번호의 일부일 수 있어 날짜로 보지 않는다. */
@@ -56,6 +57,8 @@ public final class MemorySecrets {
         Pattern.compile("(?:비밀번호|비번|패스워드|핀번호|(?<![가-힣])핀|(?<![가-힣])암호)"
             + "\\s*(?:[:=]|는|은|이|가|을|를|is)?\\s*(?=[^\\s가-힣]*[^\\sA-Za-z가-힣])[^\\s가-힣]{4,}"),
         Pattern.compile("(?i)\\b(?:password|passcode|pin)\\b\\s*(?:[:=]|is|는|은|이|가|을|를)?\\s*(?=[^\\s가-힣]*[^\\sA-Za-z가-힣])[^\\s가-힣]{4,}"));
+    /** 바로 앞에 이름을 붙인 번호다. 「계좌번호」 는 계좌 낱말이 따로 걸린다. */
+    private static final Pattern NAMED_NUMBER = Pattern.compile("[가-힣]{2}번호\\D{0,3}[\\d\\s.\\-]*$");
     private static final int ACCOUNT_DIGITS_MIN = 10;
     private static final int ACCOUNT_WINDOW = 15;
     private static final int PHONE_GROUPS_MAX = 3;
@@ -96,13 +99,29 @@ public final class MemorySecrets {
 
     /**
      * 비밀값 자리를 {@link #REDACTED} 로 바꾼 글을 낸다. 하루 정리의 코드 단계가 이미 저장된 비밀값을 지운다(스펙 DECISION53). 글은 NFKC 로 바꾼 꼴로 낸다.
-     * 비밀번호는 값만, 번호는 이어진 숫자 덩어리를 통째로 바꾸되 앞뒤에 붙은 날짜와 시각은 남긴다. null 은 null 이다.
+     * 비밀번호는 값만, 번호는 이어진 숫자 덩어리를 통째로 바꾸되 앞뒤에 붙은 날짜와 시각은 남긴다. 지운 글이 다시 비밀값으로 보이면
+     * 날짜와 가까워진 번호까지 바꾼다. 하루 정리는 지운 글이 또 걸리면 문서를 통째로 지운다. null 은 null 이다.
      */
     public static String redact(String text) {
         if (text == null) {
             return null;
         }
         String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC);
+        String redacted = redact(normalized, true);
+        if (!present(redacted)) {
+            return redacted;
+        }
+        String before = normalized;
+        redacted = redact(normalized, false);
+        while (present(redacted) && !redacted.equals(before)) {
+            before = redacted;
+            redacted = redact(before, false);
+        }
+        return redacted;
+    }
+
+
+    private static String redact(String normalized, boolean keepEdgeDates) {
         List<int[]> spans = new ArrayList<>();
         for (Pattern pattern : List.of(DRIVER, PASSPORT)) {
             Matcher found = pattern.matcher(normalized);
@@ -122,7 +141,7 @@ public final class MemorySecrets {
         List<List<MatchResult>> secrets = new ArrayList<>(accountRuns(normalized, dates));
         numberRuns(normalized, dates).stream().filter(MemorySecrets::cardOrResident).forEach(secrets::add);
         for (List<MatchResult> run : secrets) {
-            List<MatchResult> secret = withoutEdgeDates(run, dates);
+            List<MatchResult> secret = keepEdgeDates ? withoutEdgeDates(run, dates) : run;
             spans.add(new int[] {secret.getFirst().start(), secret.getLast().end()});
         }
         if (spans.isEmpty()) {
@@ -337,10 +356,14 @@ public final class MemorySecrets {
     }
 
 
-    /** 번호 후보 앞 15자 안에 계좌 낱말이 있다. */
+    /** 번호 후보 앞 15자 안에 계좌 낱말이 있다. 이미 지운 자리 뒤에서 「회원번호」 처럼 이름을 붙인 번호는 지운 자리 앞의 계좌 낱말과 묶지 않는다. */
     private static boolean nearAccountWord(String text, int start) {
-        Matcher word = ACCOUNT_WORD.matcher(text.substring(Math.max(0, start - ACCOUNT_WINDOW - 5), start));
-        return word.find();
+        String before = text.substring(Math.max(0, start - ACCOUNT_WINDOW - 5), start);
+        int removed = before.lastIndexOf(REDACTED);
+        if (removed >= 0 && NAMED_NUMBER.matcher(before.substring(removed)).find()) {
+            before = before.substring(removed);
+        }
+        return ACCOUNT_WORD.matcher(before).find();
     }
 
 
