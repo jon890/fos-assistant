@@ -36,6 +36,10 @@ public interface CheckTurn {
     }
 
 
+    /** 사람이 단추로 연 살펴보기인가. 하루 한도를 다 썼을 때 새 요청으로 볼지 사람 없는 실행으로 볼지를 정한다. */
+    boolean startedByPerson();
+
+
     /** 품질 평가가 연 살펴보기인가. 참이면 하루 한도에서 뺀다. 빠뜨리면 평가가 한도에 들므로 기본값을 두지 않는다. */
     boolean evaluation();
 
