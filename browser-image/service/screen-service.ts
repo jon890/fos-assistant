@@ -9,6 +9,7 @@ import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import { FRAME, readScreen } from "./screenshot.ts";
 import { MAX_WHOLE_TEXT } from "./read-values.ts";
+import { filledValues } from "./filled-values.ts";
 import { isTextPlace, type TextPage, TextPages } from "./text-pages.ts";
 import { firstDocument, checkedDocument } from "./document.ts";
 import {
@@ -513,7 +514,11 @@ export class ScreenService {
             !tab ||
             windows.isLogin(id) ||
             leftOpen(this.dialogs.current(id)) ||
-            hashes[id] !== createHash("sha256").update(tab.url).digest("hex")
+            // 목록에는 가린 주소를 주었을 수 있다
+            ![tab.url, filledValues.mask({ url: tab.url }).url].some(
+              (url) =>
+                hashes[id] === createHash("sha256").update(url).digest("hex"),
+            )
           )
             continue;
           if ((await windows.cdp.close(id, signal)) !== false) closed.add(id);

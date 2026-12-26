@@ -216,7 +216,7 @@ async function run(
         : screen
           ? options.screen!.run(
               operation,
-              JSON.parse(body.toString("utf8")),
+              filledValues.restore(JSON.parse(body.toString("utf8"))),
               caller,
               controller.signal,
               inspected,

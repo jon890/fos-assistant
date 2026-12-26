@@ -9,6 +9,7 @@ import { openLogin, sealLogin } from "../service/login-codec.ts";
 import { LoginService } from "../service/login-service.ts";
 import { pageExpression } from "../service/page-read.ts";
 import type { Operation } from "../service/protocol.ts";
+import { typedCodes } from "../service/typed-codes.ts";
 import { otherAccount, validateFill } from "../service/value-fill.ts";
 import fixture from "./fixtures/service/fill.json" with { type: "json" };
 import { idleOpenings } from "./idle-openings.ts";
@@ -198,6 +199,60 @@ test("넣은 비밀번호는 한 시간 동안 화면 글의 칸에서만 가리
   assert.equal(filled.shown("12345"), false);
 });
 
+test("한 비밀번호가 다른 비밀번호의 앞부분이어도 긴 비밀번호의 나머지가 남지 않는다", () => {
+  const filled = new FilledValues();
+  filled.note("hello");
+  filled.note("hello1234!");
+  assert.deepEqual(filled.mask({ text: "hello1234! 와 hello" }), {
+    text: "[가린 값] 와 [가린 값]",
+  });
+});
+
+test("양식이 주소에 담으며 바꾼 비밀번호도 가린다", () => {
+  const value = "p@s s!~한";
+  const filled = new FilledValues();
+  filled.note(value);
+  const form = new URLSearchParams([["v", value]]).toString();
+  for (const shown of [
+    form.slice(2),
+    form.slice(2).toLowerCase(),
+    encodeURIComponent(value),
+    encodeURI(value),
+  ])
+    assert.deepEqual(
+      filled.mask({ text: `주소 /login?pw=${shown}&n=1` }),
+      { text: "주소 /login?pw=[가린 값]&n=1" },
+      shown,
+    );
+});
+
+test("주소는 웹 주소의 꼴과 사이트 이름을 지켜 가리고, 되돌아온 주소와 이름은 원래 글로 바꾼다", () => {
+  const filled = new FilledValues();
+  filled.note("example1");
+  const url = "https://www.example1.com/a?pw=example1#example1";
+  const label = "example1 " + "가".repeat(90);
+  const masked = filled.mask({ url, elements: [{ ref: "e1", label }] });
+  assert.equal(
+    masked.url,
+    "https://www.example1.com/a?pw=hidden-value#hidden-value",
+  );
+  const back = {
+    documentUrl: masked.url,
+    // Control Plane 은 이름을 80자에서 자른다
+    target: { label: masked.elements[0].label.slice(0, 80) },
+    text: masked.url,
+  };
+  assert.deepEqual(filled.restore(back), {
+    documentUrl: url,
+    target: { label: label.slice(0, 80) },
+    text: masked.url,
+  });
+  assert.equal(
+    filled.mask({ url: "https://a:example1@www.test/" }).url,
+    "https://a:hidden-value@www.test/",
+  );
+});
+
 test("화면에 보이는 계정이 저장한 아이디와 어긋나는지는 메일 주소 전체나 가린 계정의 보이는 앞 글자로 본다", () => {
   for (const [text, mine, other] of [
     ["tester@example.test 님", account, false],
@@ -255,6 +310,28 @@ test(
           stay: "on",
         });
         assert.equal(await s.page.evaluate(() => window.name), "");
+      },
+    );
+
+    await t.test(
+      "번호로 된 아이디와 비밀번호를 넣으면 사이트가 띄운 코드로 내보내지 않게 기억하고, 주소와 이름에 값이 든 화면에도 이어서 넣는다",
+      async (t) => {
+        const s = await site(t, browser);
+        const values = { username: "48291034", password: "59302" };
+        const names = { username: "아이디", password: "비밀번호" };
+        s.html.set("/", form.replace(">로그인<", ">59302 로그인<"));
+        await s.page.goto(at("/?pw=59302"));
+        await s.fill(names, { values, account: values.username });
+        assert.equal(typedCodes.has("48291034"), true);
+        assert.equal(typedCodes.has("59302"), true);
+        const now = filledValues.mask(await s.read());
+        assert.ok(!JSON.stringify(now).includes("59302"));
+        const result = await s.fill(
+          { ...names, submit: "[가린 값] 로그인" },
+          { values, account: values.username },
+          now,
+        );
+        assert.equal(result.status, "submitted");
       },
     );
 

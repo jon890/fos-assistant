@@ -25,7 +25,7 @@ export type LoginRequest = {
   mode: "basic" | "judged";
   submitted: boolean;
   submit: Picked | null;
-  // 비서가 작업 탭의 칸과 단추를 골랐다(secret-fill.ts). 제출 단추가 없으면 넣기만 하고, 로그인 창 표시를 남기지 않는다.
+  // 비서가 작업 탭의 칸과 단추를 골랐다(value-fill.ts). 제출 단추가 없으면 넣기만 하고, 로그인 창 표시를 남기지 않는다.
   assistant?: boolean;
   keep?: Picked;
   app?: Picked;

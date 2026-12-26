@@ -95,7 +95,9 @@ export async function readScreen(
   if (!photo) {
     await mergeFrames(session, frameTree, value, rules, maxText);
     for (const row of value.elements) {
-      if (!row.shown_code || !typedCodes.has(String(row.shown_code))) continue;
+      const code = String(row.shown_code ?? "");
+      if (!code || !(typedCodes.has(code) || filledValues.shown(code)))
+        continue;
       delete row.shown_code;
       row.value_withheld = true;
       row.value_present = true;

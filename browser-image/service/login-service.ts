@@ -263,7 +263,9 @@ export class LoginService {
         !(op === "cookies.clear" && parts.caller === "system")
       )
         invalid();
-      const request = openLogin(key, parts, "request", Buffer.from(parts.body));
+      const request = filledValues.restore(
+        openLogin(key, parts, "request", Buffer.from(parts.body)),
+      );
       try {
         if (op === "secret.fill") validateFill(parts.caller, request);
         else validateLogin(op, parts.caller, request);
@@ -275,11 +277,12 @@ export class LoginService {
       const wipe = () => values?.wipe();
       signal.addEventListener("abort", wipe, { once: true });
       try {
-        if (op === "login.fill" || op === "login.auth") {
+        // 사이트가 넣은 값을 코드처럼 다시 보여도 사이트가 띄운 코드로 내보내지 않는다
+        if (["login.fill", "login.auth", "secret.fill"].includes(op))
           for (const value of Object.values(request.values))
             typedCodes.note(value);
+        if (op === "login.fill" || op === "login.auth")
           values = new LoginBytes(request);
-        }
         if (op === "secret.fill") {
           // 넣기 전에 기억해 그 뒤의 읽기에서 가린다
           if (request.values.password)

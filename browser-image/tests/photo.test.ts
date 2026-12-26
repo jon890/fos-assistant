@@ -351,6 +351,20 @@ test(
     );
 
     await t.test(
+      "서버가 넣은 비밀번호를 사이트가 코드 칸에 다시 보여도 코드로 주지도 찍지도 않는다",
+      async () => {
+        filledValues.note("7391pw");
+        await open(locked("7391PW".toLowerCase()));
+        const { page: read } = await look(false);
+        const [row] = read!.elements;
+        assert.equal(row.shown_code, undefined);
+        assert.equal(row.value_withheld, true);
+        assert.ok(!JSON.stringify(filledValues.mask(read)).includes("7391pw"));
+        assert.equal(await shot(), "secret_visible");
+      },
+    );
+
+    await t.test(
       "서버가 넣은 비밀번호가 화면 어디에든 보이거나 보이는지 확인하지 못하면 찍지 않고, 가려졌거나 보이지 않으면 찍는다",
       async () => {
         const password = "synthetic-pw-8xY";

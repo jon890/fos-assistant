@@ -45,6 +45,7 @@ import {
   signResponse,
   sameSignature,
 } from "../service/protocol.ts";
+import { filledValues } from "../service/filled-values.ts";
 import { DialogGuard } from "../service/dialog-guard.ts";
 import type { ScreenService } from "../service/screen-service.ts";
 import {
@@ -411,6 +412,36 @@ test("SOURCE_COMMIT 은 40자리 소문자 16진수일 때만 ready 가 알릴 �
   assert.equal(sourceCommit("A".repeat(40)), null);
   assert.equal(sourceCommit("a".repeat(39)), null);
   assert.equal(sourceCommit(`${commit}\n`), null);
+});
+
+test("가려서 내보낸 주소와 이름으로 온 조작 요청은 원래 글로 바꿔 화면에 넘기고, 넣을 글은 바꾸지 않는다", async (t) => {
+  filledValues.note("service-pw-1");
+  const url = "https://screen.example/login?pw=service-pw-1";
+  const label = "service-pw-1 다시 넣기";
+  const bodies: Record<string, unknown>[] = [];
+  const service = await startService(t, {
+    screen: {
+      run: async (op, body) => {
+        bodies.push(body as Record<string, unknown>);
+        return op === "screen.read"
+          ? { documentUrl: url, page: { url, elements: [{ label }] } }
+          : responses["screen.act"].body.result;
+      },
+    },
+  });
+  const { result } = (await service.call("screen.read", { body: "{}" })).body;
+  assert.ok(!JSON.stringify(result).includes("service-pw-1"));
+  const shown = result.page.elements[0].label;
+  await service.call("screen.act", {
+    body: JSON.stringify({
+      documentUrl: result.documentUrl,
+      steps: [{ target: { label: shown }, text: shown }],
+    }),
+  });
+  assert.deepEqual(bodies[1], {
+    documentUrl: url,
+    steps: [{ target: { label }, text: shown }],
+  });
 });
 
 test("조작의 기록에는 실제로 한 단계 수만 남고, 멈춤과 주소로 가기는 서명한 견본 모양으로 답한다", async (t) => {
