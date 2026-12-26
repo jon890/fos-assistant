@@ -242,7 +242,7 @@ test("품질의 「배포 뒤 확인」 탭은 확인 기록을 최근 순으로
   await expect(features.nth(0)).toContainText("답에 출처 링크가 없어요");
   await expect(
     features.nth(0).getByRole("link", { name: "실행 #41" }),
-  ).toHaveAttribute("href", "/admin/quality/executions/41");
+  ).toHaveAttribute("href", "/admin/quality/deploy-checks/executions/41");
   await expect(features.nth(1)).toContainText("기억 읽기");
   await expect(features.nth(1).getByRole("link")).toHaveCount(0);
   // 30일이 지나 링크를 비운 실패 줄은 실행 링크를 그리지 않는다.

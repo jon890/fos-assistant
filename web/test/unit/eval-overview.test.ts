@@ -93,6 +93,14 @@ test("앞 기간과의 차이는 늘고 줄고 같은 것을 나누고, 앞 기�
     cannot,
   );
   assert.equal(
+    totalsChange(TOTALS, { ...TOTALS, costMicros: 1, costUnknown: 9 }).cost,
+    cannot,
+  );
+  assert.equal(
+    totalsChange({ ...TOTALS, costUnknown: 1 }, TOTALS).cost,
+    cannot,
+  );
+  assert.equal(
     totalsChange(TOTALS, { ...TOTALS, currency: "KRW" }).cost,
     cannot,
   );

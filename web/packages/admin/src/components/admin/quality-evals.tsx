@@ -18,6 +18,7 @@ import {
   type QualityEval,
   type QualityEvalPage,
 } from "../../lib/quality-api.ts";
+import { readJson } from "../../lib/read-json.ts";
 import {
   startOutcome,
   type QualityEvalMessage,
@@ -31,15 +32,6 @@ type Loaded = {
   evals: readonly QualityEval[];
   nextCursor: string | null;
 };
-
-async function readJson<T>(response: Promise<Response>): Promise<T | null> {
-  try {
-    const resolved = await response;
-    return resolved.ok ? ((await resolved.json()) as T) : null;
-  } catch {
-    return null;
-  }
-}
 
 async function readFirst(): Promise<Loaded | null> {
   const [bundles, page] = await Promise.all([

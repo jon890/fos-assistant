@@ -87,7 +87,11 @@ export type TotalsChange = {
   cost: string;
 };
 
-/** 바로 앞 같은 길이의 기간과의 차이다. 앞 기간에 돈 문항이 없으면 모두 「비교할 기록 없음」 이다. */
+/**
+ * 바로 앞 같은 길이의 기간과의 차이다. 앞 기간에 돈 문항이 없으면 모두 「비교할 기록 없음」 이다.
+ *
+ * <p>비용을 모르는 문항이 한 기간에라도 있으면 비용은 비교하지 않는다. 일부만 더한 값끼리 빼면 늘고 준 것으로 잘못 읽힌다.
+ */
 export function totalsChange(
   current: EvalTotals,
   previous: EvalTotals | null,
@@ -111,6 +115,8 @@ export function totalsChange(
       (size) => size.toLocaleString("ko-KR"),
     ),
     cost:
+      current.costUnknown > 0 ||
+      previous.costUnknown > 0 ||
       current.costMicros === null ||
       previous.costMicros === null ||
       current.currency !== previous.currency

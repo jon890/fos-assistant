@@ -205,7 +205,9 @@ test("품질의 첫 탭은 계속 막히는 문항을 먼저 보이고 까닭의
     await expect(totals).toContainText("9시간 36분");
     await expect(totals).toContainText("앞 기간보다 +30분 0초");
     await expect(totals).toContainText("230.6000 USD");
-    await expect(totals).toContainText("비용을 모르는 5번은 빠졌어요");
+    await expect(totals).toContainText(
+      "비용을 모르는 5번은 빠졌어요 · 앞 기간과 비교할 수 없어요",
+    );
     await expect(totals).toContainText("채점에 쓴 것을 빼고 센 값");
   });
 

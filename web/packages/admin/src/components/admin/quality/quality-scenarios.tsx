@@ -20,6 +20,7 @@ import {
   type ScenarioRun,
   type ScenarioRunPage,
 } from "../../../lib/quality-api.ts";
+import { readJson } from "../../../lib/read-json.ts";
 
 /** 도는 실행이 있을 때 목록을 다시 읽는 간격이다. 단계 하나가 보통 1~5분이라 15초면 충분하다. */
 const POLL_MS = 15_000;
@@ -31,15 +32,6 @@ type Loaded = {
 };
 
 type Message = { error: boolean; text: string };
-
-async function readJson<T>(response: Promise<Response>): Promise<T | null> {
-  try {
-    const resolved = await response;
-    return resolved.ok ? ((await resolved.json()) as T) : null;
-  } catch {
-    return null;
-  }
-}
 
 async function readFirst(): Promise<Loaded | null> {
   const [scenarios, page] = await Promise.all([

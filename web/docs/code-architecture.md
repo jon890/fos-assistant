@@ -91,7 +91,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | `/admin/quality` | 품질의 "막힌 곳" 탭. 고른 기간(7, 14, 30, 90일)에 계속 막히는 문항을 맨 위에 보이고, 합계(통과율, 시간, 비용, 토큰), 막힌 까닭, 모델 표를 잇는다. 세는 일과 까닭 나누기는 서버가 하고 화면은 말만 붙인다([`docs/features/admin/admin-eval-service/design.md`](../../docs/features/admin/admin-eval-service/design.md)) |
 | `/admin/quality/runs` | 품질의 "실행 기록" 탭. 위 칸은 평가 기록이다. 시각, 고른 묶음, 모델 단계, 결과, 걸린 시간을 한 줄로, 펼치면 묶음 결과와 문항 결과를 보이고, 남긴 대화(`/admin/quality/conversations/{publicId}`, 읽기 전용)와 실행 트리(`/admin/quality/executions/{id}`)로 잇는다. "지금 돌리기" 는 묶음과 모델 단계를 고르는 작은 창이고, 도는 평가가 있으면 막힌다. 아래 칸은 시나리오다. 목록에서 시나리오 하나를 골라 "시나리오 시작" 으로 돌리고, 실행을 최근 순으로 보인다. 펼치면 단계마다 상태와 까닭, 기대와 관측 요약을 보이고 남긴 대화로 잇는다. 제품 실패("실패")와 서버 재시작으로 끊긴 실행("끊김"), 판정이나 실행기 오류("실행 오류")를 나눠 보인다([`docs/features/admin/scenario-checks/README.md`](../../docs/features/admin/scenario-checks/README.md)). 평가 사용자가 없거나 덜 준비됐으면 "평가 사용자 준비" 칸을 보인다([`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md)) |
 | `/admin/quality/questions` | 품질의 "문항" 탭. 묶음을 고르면 문항과 마지막 결과를 보인다 |
-| `/admin/quality/deploy-checks` | 품질의 "배포 뒤 확인" 탭. 시각, 계기, 결과, 걸린 시간을 한 줄로, 펼치면 기능별 결과와 까닭을 보인다. 실패 기능은 남겨 둔 평가 대화의 실행 트리로 잇는다. "확인 시작", "다시 확인", 확인에 쓰는 모델 |
+| `/admin/quality/deploy-checks` | 품질의 "배포 뒤 확인" 탭. 시각, 계기, 결과, 걸린 시간을 한 줄로, 펼치면 기능별 결과와 까닭을 보인다. 실패 기능은 남겨 둔 평가 대화의 실행 트리(`/admin/quality/deploy-checks/executions/{id}`)로 잇는다. "확인 시작", "다시 확인", 확인에 쓰는 모델 |
 | `/admin/quality/operations` | 품질의 "운영 지표" 탭. 맡긴 일이 한 번에 끝난 비율, 공통 요령을 먼저 읽은 비율, 서버가 막은 플러그인 도구 |
 | `/admin/people` | 사용자 관리. 사람마다 오늘 쓴 금액과 하루 한도, 한도 변경([`docs/features/admin/usage-daily-quota/README.md`](../../docs/features/admin/usage-daily-quota/README.md)) |
 | `/admin/agents` | 그룹의 모든 에이전트와 운영 profile 등록 |
