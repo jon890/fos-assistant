@@ -1,5 +1,14 @@
 package com.bifos.assistant.task;
 
+import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
+import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.testsupport.ConversationTierChoice;
 
@@ -229,6 +238,12 @@ class TaskRunStarterTest {
 
     @Autowired
     AgentExecutionRepository executions;
+
+    @Autowired
+    ConnectorActionRepository actions;
+
+    @Autowired
+    ConnectorConnectionRepository connections;
 
     @Autowired
     SessionOwnerResolver owners;
@@ -1054,6 +1069,36 @@ class TaskRunStarterTest {
         Conversation conversation = conversations.findById(finished.conversationId()).orElseThrow();
         assertThat(conversation.hiddenAt()).as("목록에서 뺀 시각").isNull();
         assertThat(conversation.deletedAt()).as("지운 시각").isNull();
+    }
+
+
+    @Test
+    @DisplayName("답 전체가 [SILENT] 여도 바깥 서비스에 쓴 것이 있으면 보통 완료로 끝내고 알린다")
+    void silentAnswerWithWritesFinishesNormally() {
+        Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
+        ConnectorConnection connection = connections.save(ConnectorConnection.pending(fixture.owner().id(), "demo-mail", NOW));
+        stub().willAnswer(command -> {
+            AgentExecution root = executions.findAll().stream()
+                .filter(each -> command.sessionId().equals(each.hermesSessionId())).findFirst().orElseThrow();
+            actions.save(ConnectorAction.decided(connection, root.agentId(), root, "mcp__demo_mail__trash", "trash",
+                new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.NONE), true, Sha256.hex("silent-call"),
+                Sha256.hex("{}"), NOW));
+            return HermesRunResult.of("run-task", "session", "completed", "[SILENT]", "model", "provider", TokenUsage.empty());
+        });
+        try {
+            TaskRun run = queued(fixture, SCHEDULED, NOW);
+
+            starter.startQueued(NOW);
+
+            TaskRun finished = awaitFinished(run);
+            assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+            assertThat(finished.reason()).as("조용히 닫지 않는다").isNull();
+            assertThat(notificationsOf(fixture.owner().id())).singleElement()
+                .satisfies(notification -> assertThat(notification.kind()).isEqualTo(NotificationKind.TASK_SUCCEEDED));
+        } finally {
+            actions.deleteAll();
+            connections.delete(connection);
+        }
     }
 
 

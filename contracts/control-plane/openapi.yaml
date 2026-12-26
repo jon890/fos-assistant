@@ -584,6 +584,8 @@ paths:
     $ref: './proactive.yaml#/paths/~1api~1v1~1tasks~1watch-results~1{messageId}~1resume'
   /api/v1/tasks/{taskId}/runs:
     $ref: './proactive.yaml#/paths/~1api~1v1~1tasks~1{taskId}~1runs'
+  /api/v1/tasks/runs/{runId}/writes:
+    $ref: './proactive.yaml#/paths/~1api~1v1~1tasks~1runs~1{runId}~1writes'
   /api/v1/admin/agent-tokens:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1agent-tokens'
   /api/v1/admin/agent-tokens/{id}:

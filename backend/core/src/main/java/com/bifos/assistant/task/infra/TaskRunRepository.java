@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -95,6 +96,14 @@ public interface TaskRunRepository extends JpaRepository<TaskRun, Long> {
     /** 그 번호들 가운데 발화의 루트 실행인 번호를 읽는다. 예약 작업이 연 turn 을 가릴 때 쓴다. */
     @Query("select r.executionId from TaskRun r where r.executionId in :executionIds")
     List<Long> findExecutionIdsIn(@Param("executionIds") Collection<Long> executionIds);
+
+
+    /** 그 사용자의 발화 가운데 그 실행들로 돈 것이다. */
+    List<TaskRun> findByOwnerUserIdAndExecutionIdIn(Long ownerUserId, Collection<Long> executionIds);
+
+
+    /** 그 사용자의 그 공개 번호의 발화다. */
+    Optional<TaskRun> findByPublicIdAndOwnerUserId(UUID publicId, Long ownerUserId);
 
 
     /** 그 루트 실행이 사용자가 만든 그 종류 작업의 발화인가. 플러그인 선언으로 만든 작업과 살펴보기를 연 발화는 뺀다. */

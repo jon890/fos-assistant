@@ -47,6 +47,12 @@ public final class ToolDetailRedactor {
     private static final int INPUT_LIMIT = 65_536;
 
 
+    /** 그 글에 가린 자리가 있는가. 가린 값은 다른 값과 견줄 수 없다. */
+    public static boolean hasHidden(String text) {
+        return text.contains(HIDDEN);
+    }
+
+
     static String redact(String detail, boolean connectorManaged) {
         return redact(detail, connectorManaged, new LinkedHashMap<>());
     }

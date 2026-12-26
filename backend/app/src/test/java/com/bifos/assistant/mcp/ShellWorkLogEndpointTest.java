@@ -154,8 +154,8 @@ class ShellWorkLogEndpointTest {
         assertAllowed(send(v2("terminal", root, root, call, ARGS, null, null)));
         assertThat(rows()).as("같은 호출이 다시 와도 줄은 하나다").hasSize(1);
 
-        events.publishEvent(new PluginCallEnded(PROFILE, root, root, call, false));
-        events.publishEvent(new PluginCallEnded(PROFILE, root, root, call, true));
+        events.publishEvent(new PluginCallEnded(PROFILE, root, root, call, false, null));
+        events.publishEvent(new PluginCallEnded(PROFILE, root, root, call, true, "tool_error"));
         assertThat(rows().getFirst().get("result")).as("먼저 온 결과만 남는다").isEqualTo("DONE");
     }
 
