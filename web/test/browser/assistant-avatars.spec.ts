@@ -1,17 +1,18 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { DEFAULT_AVATAR_PACK } from "../../src/avatars/default-avatar-pack.ts";
 import { AVATAR_PACKS } from "../../src/avatars/generated/avatar-packs.ts";
-import { expect, HOME_URL, setSession, test } from "./fixtures.ts";
+import { expect, HOME_URL, test } from "./fixtures.ts";
 import { openAppearance, saveAccountAvatarPack } from "./helpers.ts";
+import { signInAsNewPerson } from "./new-person.ts";
 
 // 고른 비서 모습이 계정에 남아 모든 자리에 보이는지 본다(docs/features/chat/assistant-avatars/README.md).
 // 팩마다의 그림은 avatar-packs.spec.ts 가 서버 없이 본다. 팩의 수를 적지 않고 목록에 있는 팩을 모두 돈다.
 
 const SAVE = "/api/appearance/avatar-pack";
 
-// 고른 모습은 계정에 남으므로 검사마다 사용자를 나눈다. `page` 가 공용 사용자의 세션을 심으므로 그 뒤에 바꾼다.
-test.beforeEach(async ({ page, isolatedMember }) => {
-  await setSession(page.context(), isolatedMember);
+// 고른 모습은 계정에 남으므로 검사마다 기본 비서가 있는 새 사용자로 들어온다.
+test.beforeEach(async ({ page }, testInfo) => {
+  await signInAsNewPerson(page, testInfo, "pack", "모습 고르는 사람");
 });
 
 /** 화면에 그린 모든 캐릭터가 이 팩인지 본다. */
@@ -24,24 +25,24 @@ async function expectAvatars(page: Page, name: string) {
   expect(new Set(packs)).toEqual(new Set([name]));
 }
 
-async function accountPack(page: Page) {
+async function account(page: Page) {
   const me = await page.request.get("/api/me");
   expect(me.ok()).toBeTruthy();
-  return ((await me.json()) as { avatarPack: string | null }).avatarPack;
+  return (await me.json()) as { email: string; avatarPack: string | null };
 }
 
 test("고른 적이 없거나 계정의 팩이 목록에서 사라졌으면 기본 팩으로 그리고, 계정의 값은 지우지 않는다", async ({
   page,
-  isolatedMember,
 }) => {
-  expect(await accountPack(page)).toBeNull();
-  await page.goto(HOME_URL);
+  const { email, avatarPack } = await account(page);
+  expect(avatarPack).toBeNull();
+  await page.goto("/");
   await expectAvatars(page, DEFAULT_AVATAR_PACK);
 
-  await saveAccountAvatarPack(isolatedMember.email, "gone-pack");
+  await saveAccountAvatarPack(email, "gone-pack");
   await page.reload();
   await expectAvatars(page, DEFAULT_AVATAR_PACK);
-  expect(await accountPack(page)).toBe("gone-pack");
+  expect((await account(page)).avatarPack).toBe("gone-pack");
 });
 
 test("목록의 팩은 계정에 저장돼 새로 연 화면마다 그 팩으로 그리고, 목록에 없는 팩은 저장하지 않는다", async ({
@@ -51,8 +52,8 @@ test("목록의 팩은 계정에 저장돼 새로 연 화면마다 그 팩으로
     const saved = await page.request.put(SAVE, { data: { avatarPack: name } });
     expect(saved.status()).toBe(204);
     expect(saved.headers()["set-cookie"]).toBeUndefined();
-    expect(await accountPack(page)).toBe(name);
-    for (const url of [HOME_URL, "/agents"]) {
+    expect((await account(page)).avatarPack).toBe(name);
+    for (const url of ["/", "/agents"]) {
       await page.goto(url);
       await expectAvatars(page, name);
     }
@@ -61,7 +62,7 @@ test("목록의 팩은 계정에 저장돼 새로 연 화면마다 그 팩으로
       data: { avatarPack: "gone-pack" },
     });
     expect(refused.status()).toBe(400);
-    expect(await accountPack(page)).toBe(name);
+    expect((await account(page)).avatarPack).toBe(name);
   }
 });
 
