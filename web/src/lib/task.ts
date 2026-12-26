@@ -162,6 +162,7 @@ const REASON_TEXTS: Record<string, string> = {
   PAUSED: "작업을 멈춰 건너뛰었어요",
   BUSY: "다른 대화가 오래 돌고 있어 시작하지 못했어요",
   DAILY_LIMIT: "하루 실행 횟수를 다 썼어요",
+  NOTICE_LIMIT: "오늘은 충분히 알려 드려서 쉬었어요",
   AGENT_UNAVAILABLE: "에이전트를 쓸 수 없어요. 작업의 에이전트를 확인해 주세요",
   FAILED: "실행 중에 문제가 생겼어요",
   INTERRUPTED: "서버가 다시 시작돼 실행이 끊겼어요",
