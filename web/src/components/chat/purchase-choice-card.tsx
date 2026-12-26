@@ -739,9 +739,7 @@ function ChosenSummary({
         : "주문서 준비를 맡겼어요. 결제하지 않아요.",
     );
   if (stage === "DECLINED")
-    lines.push(
-      "바뀐 금액으로는 결제하지 않았어요. 이 구매를 끝내려면 그만두기를 눌러 주세요.",
-    );
+    lines.push("바뀐 금액으로는 결제하지 않았어요. 비서가 이 구매를 마쳐요.");
   const change = choice.change;
   if (change && (handed || stage === "PRICE" || stage === "DECLINED"))
     lines.push(
