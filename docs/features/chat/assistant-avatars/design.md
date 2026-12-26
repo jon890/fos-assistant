@@ -68,6 +68,7 @@
 | --- | --- |
 | `web/test/browser/avatar-packs.spec.ts` | 팩마다 실제 부품과 스타일로 그린 그림. 20px 과 28px 의 멈춘 그림에서 일곱 상태가 밝기만으로 서로 다른지, 모든 테마의 두 밝기에서 윤곽이 바탕과 구분되는지, 도는 상태마다 움직이고 움직임 줄이기에서 멈추는지. 기본 색과 여덟 색을 모두 본다. 서버 없이 돈다 |
 | `web/test/unit/avatar-packs.test.ts` | 생성기, 없는 이름의 기본 팩, 팩과 공용 스타일이 자기 그림 밖을 고르지 않는지, 화면 코드가 팩의 이름을 쓰지 않는지 |
-| `web/test/node/avatar-picker.test.ts`, `avatar-save.test.ts` | 고르는 칸의 표시와 하나뿐일 때 숨기기, 저장과 실패 |
-| `web/test/browser/assistant-avatars.spec.ts` | 계정에 저장한 팩이 여러 화면에 보이는지, 목록에서 사라진 이름 |
+| `web/test/node/avatar-picker.test.ts`, `avatar-save.test.ts` | 고르는 칸의 표시와 하나뿐일 때 숨기기, 목록의 모든 팩의 저장과 실패 |
+| `web/test/node/avatar-shown.test.ts` | 팩마다 고른 팩의 그림이 기본 비서와 전문 에이전트에 가는지, 「화면 모양」 이 목록의 팩을 모두 보이고 하나만 고르는지 |
+| `web/test/browser/assistant-avatars.spec.ts` | 화면에서 고른 팩 하나가 계정에 남아 새로 연 화면에도 보이는지, 고른 적이 없거나 목록에서 사라진 이름 |
 | `AvatarPackApiTest` | 저장 API 와 다른 사용자의 격리 |
