@@ -124,6 +124,17 @@ function repositoryChecks(input: Input): Check[] {
       ),
     ],
   });
+  checks.push({
+    // main push 에서도 앞 커밋과 견준다. 두 PR 이 같은 문항을 같은 rev 로 올려 차례로 머지될 수 있다.
+    name: "평가 문항 rev 검사",
+    commands: [
+      node(
+        "scripts/eval/definitions.ts",
+        "--check",
+        input.MIGRATION_BASE ?? "",
+      ),
+    ],
+  });
   if (input.GITHUB_EVENT_NAME !== "pull_request") return checks;
   const pullRequest = [
     "--head-ref",
