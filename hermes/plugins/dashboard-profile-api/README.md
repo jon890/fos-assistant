@@ -281,8 +281,8 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 이미 있던 서버의 정의나 그 서버의 `.env` 값이 바뀌면 붙이기의 `restart_required` 가 참이다. v1.0.8 은 바뀐 정의를 스스로 다시 연결하지만([Hermes 계약](../../docs/contract/mcp-connectors.md)) 도는 답의 호출이 끊기지 않게 이 답은 그대로 두었다. 새 이름과 뗀 이름을 다시 붙이기, 스킬, 이름 대응만 바뀐 붙이기는 `restart_required` 가 거짓이고 `reload_pending` 이 참이다([ADR-20261204 / connector-apply](../../../docs/adr/ADR-20261204-connector-apply.md)).
 바인딩을 떼면 `restart_required` 는 거짓이고, 바뀐 것이 있으면 `reload_pending` 이 참이다. 도구 목록에서 이름을 빼므로 다음 실행부터 막힌다. 떼기 전에 시작한 실행의 호출은 대응에 남은 서버로 판정이 막는다.
 `reload_pending` 은 바뀐 것이 있고 `restart_required` 와 `plugin_updated` 가 모두 거짓일 때 참이다. `plugin_updated` 가 참이면 그것만으로 재시작을 기다린다.
-값을 `.env` 에 복사하는 원격 플러그인은 뗀 이름을 다시 붙여도 `restart_required` 가 참이다. 뗄 때 옛 값을 지워 값이 바뀌었는지 비교할 수 없다.
-재시작이 필요한 까닭이 정의나 칸 값 변경, 이 원격 플러그인의 다시 붙이기뿐이면 붙이기는 `cycle_available: true` 도 답한다. `plugin_updated` 가 참이면 거짓이다.
+중계하지 않는 원격 플러그인은 뗀 이름을 다시 붙여도 `restart_required` 가 참이다. 정의에 붙이기 표시를 넣을 자리가 없어 옛 연결이 그대로 남을 수 있다.
+재시작이 필요한 까닭이 정의나 칸 값 변경, 중계하지 않는 원격 플러그인의 다시 붙이기뿐이면 붙이기는 `cycle_available: true` 도 답한다. `plugin_updated` 가 참이면 거짓이다.
 **그 서버만 껐다 켜서 재시작 없이 반영할 수 있다**([ADR-20261204 / connector-apply](../../../docs/adr/ADR-20261204-connector-apply.md)). `bind.cycle: "off"` 를 받으면 새 정의를 소유 기록에 쓰고, 설정의 그 서버 항목에만 `enabled: false` 를 넣는다. 소유 기록의 정의는 늘 켜진 정의다. 끈 시각은 profile 의 `.fos-connector-cycle.json`(`{"<플러그인 id>": <epoch 초>}`)에 적고 답은 `cycle_off: true`, `reload_pending: false` 다.
 끈 지 120초(gateway 맞추기 주기 둘) 전에 온 설치는 꺼진 채 새 정의를 쓰고 `cycle_off: true` 로 답한다. 지난 뒤의 보통 설치는 켜고 끄기 기록에서 지우며, 끈 동안 gateway 가 옛 연결을 끊었으므로 `restart_required: false`, `reload_pending: true` 로 답한다. 떼기는 꺼진 항목도 지우고 끄기 기록에서 뺀다.
 설정 항목이 소유 기록과 `enabled` 만 다르고 끄기 기록에 그 플러그인이 있을 때만 이 plugin 이 끈 것으로 본다. 끄기 기록이 없으면 지금처럼 운영자가 바꾼 서버로 보고 409 다.

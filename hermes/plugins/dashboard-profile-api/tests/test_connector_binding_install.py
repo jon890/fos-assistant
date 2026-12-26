@@ -604,8 +604,8 @@ class ProfileApiConnectorBindingBrowserTest(support.ProfileApiRouteTest):
         self.assertNotIn("remote", self.alice_config()["mcp_servers"])
         self.assertNotIn(REMOTE, json.loads((self.root / "alice/.fos-connectors.json").read_text(encoding="utf-8")))
 
-    def test_reattaching_a_remote_plugin_with_env_copies_still_cycles(self):
-        """값을 `.env` 에 복사하는 원격 플러그인은 끊었다 다시 연결하면 그 서버만 껐다 켜야 한다고 답한다."""
+    def test_reattaching_a_remote_plugin_without_relay_still_cycles(self):
+        """중계하지 않는 원격 플러그인은 끊었다 다시 연결하면 그 서버만 껐다 켜야 한다고 답한다."""
         self.remote_fixture()
         self.assertEqual(self.bind(REMOTE, "c3").status_code, 200)
         self.assertEqual(self.bind(REMOTE, enabled=False).status_code, 200)

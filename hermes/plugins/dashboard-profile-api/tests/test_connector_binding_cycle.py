@@ -5,7 +5,7 @@ import json
 import sys
 from unittest import mock
 
-from dashboard_profile_api_support import DEMO, OTHER
+from dashboard_profile_api_support import ATTACH_MARK_ENV, DEMO, OTHER
 import dashboard_profile_api_support as support
 
 
@@ -56,6 +56,38 @@ class ProfileApiConnectorBindingCycleTest(support.ProfileApiRouteTest):
         self.assertEqual(reattached.status_code, 200, reattached.body)
         self.assertEqual({key: reattached.body[key] for key in ("restart_required", "reload_pending", "cycle_available")},
                          {"restart_required": False, "reload_pending": True, "cycle_available": False})
+
+    def test_reattaching_always_writes_another_definition(self):
+        """끊자마자 다시 연결해도 정의가 앞의 것과 달라, Hermes 가 쉬게 둔 옛 연결을 버리고 새로 연결한다."""
+        self.bind_fixture()
+        self.assertEqual(self.bind().status_code, 200)
+        first = self.alice_config()["mcp_servers"]["demo"]
+        self.assertIs(self.bind().body["changed"], False)
+        self.assertEqual(self.bind(enabled=False).status_code, 200)
+
+        self.assertEqual(self.bind().status_code, 200)
+
+        second = self.alice_config()["mcp_servers"]["demo"]
+        self.assertNotEqual(first["env"].pop(ATTACH_MARK_ENV), second["env"].pop(ATTACH_MARK_ENV))
+        self.assertEqual(first, second)
+
+    def test_binding_installed_before_the_mark_keeps_its_definition(self):
+        """붙이기 표시가 없던 바인딩은 배포 뒤 다시 설치해도 정의가 그대로라 껐다 켜지 않는다."""
+        self.bind_fixture()
+        self.assertEqual(self.bind().status_code, 200)
+        config, state = self.alice_config(), self.record()
+        for server in (config["mcp_servers"]["demo"], state[DEMO]["server"]):
+            del server["env"][ATTACH_MARK_ENV]
+        self.write_config("alice", config)
+        (self.root / "alice/.fos-connectors.json").write_text(json.dumps(state) + "\n", encoding="utf-8")
+
+        again = self.bind()
+
+        self.assertEqual(again.status_code, 200, again.body)
+        self.assertEqual({key: again.body[key] for key in ("restart_required", "cycle_available")},
+                         {"restart_required": False, "cycle_available": False})
+        self.assertEqual(self.alice_config()["mcp_servers"]["demo"], config["mcp_servers"]["demo"])
+        self.assertIs({item["plugin"]: item for item in self.status_of()["connectors"]}[DEMO]["configured"], True)
 
     def test_reattaching_with_another_definition_waits_only_for_the_reload(self):
         """끊은 사이 플러그인의 실행 정의가 바뀌었어도 다시 연결하면 새 정의를 쓰고 껐다 켜지 않는다."""

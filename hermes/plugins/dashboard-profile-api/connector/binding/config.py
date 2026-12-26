@@ -18,7 +18,7 @@ from ...common import (
 )
 
 from ..declaration.agent_skills import _bind_skill_names
-from .launch import _relay_server
+from .launch import _attach_mark, _relay_server
 from ..transport.remote import _is_remote, _is_remote_relay, _remote_relay_server
 from ...connector_manifest import (
     _connector_manifest,
@@ -125,8 +125,9 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
     이미 붙은 플러그인을 다시 설치하는 것은 hook 이 꺼져 있어도 받는다. 그때 그 바인딩은 hook 상태로 `PENDING` 에 남는다.
     떼기는 그 서버와 이름과 env 와 스킬만 지운다(ADR-20261204 / connector-binding).
     떼기는 서버 이름을 뗀 서버 기록에 남기고 이름 대응에 빈 `tools` 로 남긴다. 대응 파일은 지우지 않는다.
-    뗀 기록에 남은 이름을 다시 붙이는 것도 새 이름처럼 답한다. gateway 가 옛 연결을 아직 쥐었어도 다음 맞추기가 정의를 비교해 다르면 다시 연결한다.
-    값을 `.env` 에 복사하는 원격 플러그인만 예외로 재시작을 기다린다. 뗄 때 옛 값을 지워 값이 바뀌었는지 비교할 수 없다.
+    뗀 기록에 남은 이름을 다시 붙이는 것도 새 이름처럼 답한다. 새로 붙인 정의는 늘 앞의 것과 다르므로(로컬은 붙이기 표시, 중계하는 원격은 바인딩 번호)
+    gateway 가 옛 연결을 아직 쥐었거나 쉬게 두었어도 다음 맞추기가 새로 연결한다.
+    중계하지 않는 원격 플러그인만 예외로 재시작을 기다린다. 정의에 표시를 넣을 자리가 없어 옛 연결이 그대로 남을 수 있다.
     같은 플러그인을 같은 이름으로 다시 붙이면 그 기록을 지운다.
     공유 gateway 는 주기마다 profile 의 `mcp_servers` 와 살아 있는 연결을 맞춘다. 새 이름은 연결하고 빠진 이름은 끊는다.
     그래서 새 서버를 더하거나 스킬, 이름 대응만 바꾼 설치는 재시작 없이 반영되므로 `reload_pending` 을 참으로 답한다.
@@ -253,7 +254,7 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
         if not _is_remote(server):
             if values_url is None:
                 raise ValueError("로컬 플러그인은 값 받기 주소 없이 붙이지 않는다")
-            server = _relay_server(manifest, server, vault, values_url)
+            server = _relay_server(manifest, server, vault, values_url, _attach_mark(owned, servers.get(name), plugin))
         elif relay_url is not None:
             server = _remote_relay_server(server, relay_url)
         previous = servers.get(name)
@@ -269,10 +270,10 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
         allowed = [item for item in allowed if item != "no_mcp"]
         if name not in allowed:
             allowed.append(name)
-        env_copied = _is_remote(server) and not _is_remote_relay(server)
+        direct_remote = _is_remote(server) and not _is_remote_relay(server)
         # 있던 줄은 그 자리에서 바꾸고 새 줄은 뒤에 붙인다. 같은 값으로 다시 붙이면 파일이 그대로다.
         wanted = {field["env"]: _env_line(field["env"], values[field["key"]]) for field in manifest["fields"]
-                  if values.get(field["key"]) and env_copied}
+                  if values.get(field["key"]) and direct_remote}
         kept = []
         for line in env_lines:
             key = _env_line_key(line)
@@ -287,10 +288,10 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
         # 이 플러그인 칸의 값이 바뀌었는지다. 떠 있는 서버 프로세스는 옛 값을 쥐고 있다.
         env_changed = ([line for line in env_lines if _env_line_key(line) in field_env]
                        != [line for line in kept if _env_line_key(line) in field_env])
-        # 뗀 이름은 gateway 가 이미 끊었거나, 아직 쥐었으면 다음 맞추기에서 정의를 비교해 다시 연결한다. 정의가 같으면 옛 연결을 그대로 쓴다.
-        # `.env` 사본을 쓰는 원격 플러그인은 뗄 때 옛 값을 지워 정의만으로 같다고 볼 수 없으므로 재시작을 요구한다.
+        # 뗀 이름은 gateway 가 이미 끊었거나, 아직 쥐었으면 다음 맞추기가 달라진 정의를 보고 새로 연결한다.
+        # 중계하지 않는 원격 플러그인은 정의가 같을 수 있다. 그러면 맞추기가 옛 연결을 두므로 재시작을 요구한다.
         restart = (previous is not None and (previous != server or env_changed
-                   or (owned is not None and previous != owned["server"]))) or (env_copied and name in detached.values())
+                   or (owned is not None and previous != owned["server"]))) or (direct_remote and name in detached.values())
         # 끄기 요청이거나 끈 지 최소 시간 전이면 꺼진 채 새 정의를 쓴다. 지났으면 켠다. 끈 동안 gateway 가 옛 연결을 끊었다.
         keep_off = cycle_off or (off and not _cycle_elapsed(marks, plugin))
         if keep_off:
