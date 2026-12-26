@@ -732,7 +732,8 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
 
     def test_secret_argument_in_the_server_schema_passes(self):
         def mutate(value):
-            for tool in ("search_messages", "create_filter", "apply_labels_to_query"):
+            for tool in ("search_messages", "count_messages", "create_filter", "apply_labels_to_query",
+                         "trash_messages_by_query"):
                 value["tools"][tool]["secret_arguments"] = ["query"]
         self.assertEqual(self.broken_copy(self.edit_declaration(mutate)), [])
 

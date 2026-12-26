@@ -54,6 +54,7 @@ flowchart TD
 
 - 외부 호출은 호출마다 15초 제한이고 어느 호출도 다시 부르지 않는다. 보내기가 시간 안에 답하지 않았을 때 다시 부르면 메일이 두 번 나갈 수 있기 때문이다.
 - 휴지통 이동과 되살리기는 승인 카드 없이 실행하고, 도구가 받은 제목이 실제 메일과 다르면 아무 메일도 바꾸지 않는다. 영구 삭제와 스팸 처리는 서버 코드가 거절한다.
+- 검색식으로 휴지통에 옮기다 답을 받지 못하면 다시 보내지 않는다. 메일마다 지금 상태를 읽어 옮긴 수와 옮기지 못한 수를 돌려주고, 묶음 라벨이 옮겨진 메일을 남긴다.
 - 검색한 메일의 라벨 바꾸기는 다시 센 수가 `expected_count` 와 다르면 아무것도 바꾸지 않고 `GMAIL_TARGET_COUNT_CHANGED` 로 끝난다.
 - 토큰이 죽으면 도구 호출이 자격 증명 거절로 끝나고 연결 확인도 실패한다.
 
@@ -94,6 +95,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `list_labels` | `READ` | 없음 | | | 라벨의 이름과 종류를 읽는다 |
 | `list_filters` | `READ` | 없음 | | | 저장된 자동 분류 필터를 읽는다 |
 | `search_messages` | `READ` | 없음 | | | Gmail 검색 문법으로 메일을 찾는다 |
+| `count_messages` | `READ` | 없음 | | | 검색에 걸린 메일을 500통까지 세고 표본 10통의 제목을 읽는다 |
 | `get_message` | `READ` | 없음 | | | 메일 하나의 머리와 본문을 읽는다 |
 | `get_thread` | `READ` | 없음 | | | 스레드의 메일을 차례로 읽는다 |
 | `read_attachment` | `READ` | 없음 | | | 메일에 붙은 파일 하나의 글을 읽는다 |
@@ -105,14 +107,15 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `delete_filter` | `WRITE` | 필요 | 닫았다 | 필터 지우기 | 자동 분류 설정 하나를 지운다 |
 | `apply_labels_to_query` | `WRITE` | 필요 | 닫았다 | 검색한 메일의 라벨 바꾸기 | 기존 메일 최대 500통에 라벨을 더하고 뗀다 |
 | `trash_messages` | `WRITE` | 필요 | 닫았다 | 메일 휴지통으로 옮기기 | 고른 메일 최대 25통을 휴지통으로 옮긴다 |
-| `restore_messages` | `WRITE` | 필요 | 닫았다 | 휴지통의 메일 되살리기 | 휴지통의 메일 최대 25통을 꺼낸다 |
+| `trash_messages_by_query` | `WRITE` | 필요 | 닫았다 | 검색한 메일 휴지통으로 옮기기 | 검색식에 맞는 메일 최대 500통을 휴지통으로 옮긴다 |
+| `restore_messages` | `WRITE` | 필요 | 닫았다 | 휴지통의 메일 되살리기 | 휴지통의 메일 최대 25통이나, 검색식으로 옮긴 묶음 하나를 꺼낸다 |
 | `send_message` | `WRITE` | 필요 | 닫았다 | 메일 보내기 | 새 메일을 보낸다 |
 | `send_file_to_self` | `WRITE` | 화면에서 확인 | 닫았다 | 내 Gmail 로 파일 보내기 | 비서에게 보이지 않는다. "내 파일" 의 파일을 연결한 계정의 주소로만 보낸다([설계](../../browser/browser-files/design.md#본인에게-보내기)) |
 | `reply_to_message` | `WRITE` | 필요 | 닫았다 | 답장 보내기 | 받은 메일의 스레드에 답장을 보낸다 |
 
 분류의 까닭이다.
 
-- 읽기 일곱은 계정의 상태를 바꾸지 않는다. 메일 본문과 첨부는 민감하지만 이 플러그인을 연결한 뜻이 메일을 읽는 것이라 호출마다 묻지 않는다. 읽은 글은 그 사용자의 대화에만 간다.
+- 읽기 여덟은 계정의 상태를 바꾸지 않는다. 메일 본문과 첨부는 민감하지만 이 플러그인을 연결한 뜻이 메일을 읽는 것이라 호출마다 묻지 않는다. 읽은 글은 그 사용자의 대화에만 간다.
 - 초안은 계정 안에서 되돌릴 수 있는 쓰기다. 밖으로 나가지 않으므로 상시 허락을 줄 수 있다.
 - 라벨 바꾸기도 계정 안의 쓰기지만 상시 허락을 닫았다. 속은 모델이 보안 알림 메일을 보관하거나 읽음 처리해 주인의 눈에서 숨길 수 있기 때문이다.
 - 대화 허락(`conversation_grant`)은 어느 도구에도 선언하지 않는다. 라벨 바꾸기, 필터 만들기와 지우기, 기존 메일 일괄 적용은 한 대화로 범위를 좁혀도 메일 속 숨은 지시가 보안 알림을 숨기는 위험이 줄지 않는다. 승인 카드에 "이 대화에서 계속 허용" 이 없고 매번 묻는다([ADR-20261012 / conversation-grant](../../../adr/ADR-20261012-conversation-grant.md)).
@@ -131,6 +134,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `get_profile` | 없음 | `{email, messages_total, threads_total}` |
 | `list_labels` | 없음 | `{labels: [{id, name, type}]}`. `type` 은 `system` 이나 `user` |
 | `search_messages` | `query`(Gmail 검색 문법, 비우면 최근 메일), `max_results`(1~25, 기본 10), `page_token` | `{messages: [{id, thread_id, from, to, subject, date, snippet, labels}], next_page_token}` |
+| `count_messages` | `query`(비울 수 없다) | `{query, count, more_than_count, samples: [{from, subject, date}]}` |
 | `get_message` | `message_id` | `{id, thread_id, from, to, cc, subject, date, labels, body, body_truncated, attachments: [{index, filename, mime_type, size}]}` |
 | `get_thread` | `thread_id` | `{id, messages: [get_message 와 같은 모양], messages_truncated}` |
 | `read_attachment` | `message_id`, `attachment_index`(기본 1), `start_page`(기본 1), `start_char`(기본 0) | 아래 「첨부 읽기」 |
@@ -143,7 +147,8 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `delete_filter` | `filter_id` | `{deleted, filter_id}` |
 | `apply_labels_to_query` | `query`, `add_labels`, `remove_labels`, `expected_count` | `{count, query, add_label_ids, remove_label_ids}` |
 | `trash_messages` | `message_ids`(쉼표로 나눈 1~25개), `subjects`(같은 순서로 한 줄에 제목 하나) | `{count, message_ids}` |
-| `restore_messages` | `message_ids`, `subjects`(`trash_messages` 와 같은 모양) | `{count, message_ids}` |
+| `trash_messages_by_query` | `query`, `expected_count` | `{count, failed_count, unverified_count, interrupted, batch}` |
+| `restore_messages` | `message_ids`, `subjects`(`trash_messages` 와 같은 모양). 또는 `batch` 하나 | `{count, message_ids}`. `batch` 면 `trash_messages_by_query` 와 같은 모양 |
 | `send_message` | `to`, `subject`, `body`, `cc`, `bcc` | `{id, thread_id}` |
 | `send_file_to_self` | `name`, `type`, `content_base64`, `address`(확인한 주소, 대조용) | `{id, email}` |
 | `reply_to_message` | `message_id`, `to`, `subject`, `body`, `cc` | `{id, thread_id}` |
@@ -156,16 +161,37 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 - `to`, `subject`, `body` 는 비울 수 없다
 - `add_labels` 와 `remove_labels` 는 쉼표로 나눈 라벨 이름이다. 시스템 라벨은 `INBOX`, `UNREAD`, `STARRED`, `IMPORTANT` 처럼 그 이름을 쓰고 사용자 라벨은 화면에 보이는 이름을 쓴다. 서버가 이름을 라벨 번호로 바꾼다. 모르는 이름은 `GMAIL_INVALID_INPUT` 이다. 보관은 `remove_labels: "INBOX"` 다
 - **`add_labels` 나 `remove_labels` 에 `TRASH` 나 `SPAM` 이 있으면 Gmail 을 부르지 않고 `GMAIL_INVALID_INPUT` 으로 거절한다.** 휴지통과 스팸에 넣는 것도 꺼내는 것도 라벨 도구로는 하지 않는다. 대소문자를 구분하지 않고, 이름이 그 라벨 번호로 바뀐 경우도 거절한다
-- **`trash_messages` 와 `restore_messages` 는 `subjects` 의 각 줄을 그 메일의 실제 제목(검색 결과의 `subject` 와 같은 값)과 대조한다.** 줄 수가 메일 수와 다르거나, 같은 메일 ID 가 두 번 있거나, 하나라도 제목이 다르면 아무 메일도 바꾸지 않고 `GMAIL_INVALID_INPUT` 이다. 모델이 말한 제목과 다른 메일이 옮겨지지 않게 한다. 맞으면 `batchModify` 한 요청으로 `TRASH` 라벨만 붙이거나 떼어 일부만 옮겨진 채 끝나지 않는다
+- **`trash_messages` 와 목록을 받은 `restore_messages` 는 `subjects` 의 각 줄을 그 메일의 실제 제목(검색 결과의 `subject` 와 같은 값)과 대조한다.** 줄 수가 메일 수와 다르거나, 같은 메일 ID 가 두 번 있거나, 하나라도 제목이 다르면 아무 메일도 바꾸지 않고 `GMAIL_INVALID_INPUT` 이다. 모델이 말한 제목과 다른 메일이 옮겨지지 않게 한다. 맞으면 `batchModify` 한 요청으로 `TRASH` 라벨만 붙이거나 떼어 일부만 옮겨진 채 끝나지 않는다
+- `trash_messages_by_query` 와 `batch` 는 아래 [검색식으로 휴지통에 옮기기](#검색식으로-휴지통에-옮기기) 가 갖는다
 - `reply_to_message` 는 받는 사람과 제목을 원래 메일에서 채우지 않는다. 인자로 받은 그대로 보낸다. 승인한 것과 보낸 것이 같아야 하기 때문이다. 서버는 원래 메일의 스레드와 `Message-ID` 를 읽어 `In-Reply-To` 와 `References` 머리만 채운다
 - `create_draft` 의 `reply_to_message_id` 를 주면 그 메일의 스레드에 답장 초안을 만든다
 - 본문은 글(`text/plain`)로만 보낸다. 첨부를 붙이는 인자는 없다
 - `get_message` 의 `body` 는 `text/plain` 부분을 먼저 쓰고, 없거나 비었거나 공백뿐이면 `text/html` 에서 태그를 뗀 글을 쓴다. 파일 이름 없는 본문 조각이 내용(`body.data`) 없이 따로 받을 번호(`body.attachmentId`)만 가지고 오면 `users.messages.attachments.get` 으로 그 조각을 받는다. 도구 호출 하나에서 5번까지, 조각 하나는 2MB 까지 받고, 받지 못하면 그 조각은 빈 글이다. 20,000자에서 자르고 잘랐으면 `body_truncated` 가 참이다. HTML 의 `script`, `style`, `head`, `title`, `template`, `noscript` 안의 글은 버린다. `</head>` 를 닫지 않은 메일은 `<body>` 에서 본문이 시작한다고 읽되, 다른 숨김 태그 안의 `<body>` 는 숨김을 풀지 않는다. 머리 값은 1,000자, 첨부 목록은 50개, 첨부 이름은 255자에서 자른다. Gmail 의 응답이 10MB 를 넘으면 `GMAIL_UNAVAILABLE` 이다. `get_thread` 는 메일마다 5,000자, 메일 20개까지다
 - `get_message` 와 `get_thread` 는 첨부의 번호, 이름, 종류, 크기만 내고 파일 이름이 있는 조각을 받지 않는다. 내용은 `read_attachment` 만 받는다
-- 읽기 도구 넷(`search_messages`, `get_message`, `get_thread`, `read_attachment`)의 결과에는 `notice` 칸이 더 붙는다. 아래 「보안」 이 갖는다
+- 읽기 도구 다섯(`search_messages`, `count_messages`, `get_message`, `get_thread`, `read_attachment`)의 결과에는 `notice` 칸이 더 붙는다. 아래 「보안」 이 갖는다
 - 결과의 `labels` 는 Gmail 의 라벨 번호다. 시스템 라벨은 번호가 이름과 같고, 사용자 라벨의 이름은 `list_labels` 로 찾는다
 - `message_id`, `thread_id`, `reply_to_message_id` 는 영문자, 숫자, `_`, `-` 로 된 64자까지의 글만 받는다. 아니면 Gmail 을 부르지 않고 `GMAIL_INVALID_INPUT` 이다
 - 도구는 프로세스 안의 상태에 기대지 않는다. access token 은 그 프로세스가 필요할 때 토큰 통로나 refresh token 으로 받는다
+
+### 검색식으로 휴지통에 옮기기
+
+같은 종류의 메일을 많이 치울 때 쓴다. 몇 통을 고를 때는 `trash_messages` 다.
+
+1. 에이전트가 `count_messages` 로 대상 수와 표본 제목을 읽어 사용자에게 보이고 답을 받는다. 표본은 목록의 처음부터 끝까지 고르게 고른다. 이 순서는 스킬과 도구 설명이 이끌고, 서버는 아래 대조만 강제한다.
+2. `trash_messages_by_query` 가 같은 검색식을 다시 검색한다. 수가 `expected_count` 와 다르거나 500통을 넘으면 하나도 바꾸지 않는다.
+3. 묶음마다 `비서휴지통-<날짜>-<시각>-<임의 글자>` 라벨을 숨김으로 만들고, `batchModify` 한 요청으로 `TRASH` 와 함께 붙인다.
+4. 메일마다 지금 라벨을 읽어 옮긴 수(`count`), 옮기지 못한 수(`failed_count`), 확인하지 못한 수(`unverified_count`)를 센다. 확인은 30초가 지나면 새로 시작하지 않는다.
+
+| 상황 | 처리 |
+| --- | --- |
+| 검색식이 비었다 | `GMAIL_INVALID_INPUT` |
+| 위치(`in:`), 읽음 상태, 제외 조건뿐이다. OR 의 한쪽이라도 그렇다. 휴지통이나 스팸을 포함한다. 괄호나 따옴표가 맞지 않는다 | Gmail 을 부르기 전에 `GMAIL_QUERY_TOO_BROAD` |
+| `larger:1` 처럼 조건은 있지만 대상이 휴지통과 스팸 밖의 메일 전부다 | 옮기기 전에 `GMAIL_QUERY_TOO_BROAD` |
+| Gmail 이 옮기는 요청을 거절했다 | 오류로 끝난다. 옮긴 메일은 없고 빈 라벨만 남는다 |
+| 옮기는 요청의 답을 받지 못했다 | 다시 보내지 않는다. `interrupted` 를 참으로 두고 센 수와 `batch` 를 돌려준다 |
+
+`restore_messages` 에 `batch` 를 넣으면 그 라벨이 붙고 아직 휴지통에 있는 메일만 되살리고 라벨을 뗀다. 사용자가 따로 버린 메일은 건드리지 않는다. 끊기면 같은 `batch` 로 다시 불러 남은 것만 되살린다.
+라벨을 지우는 도구가 없어 다 쓴 라벨은 빈 채로 남는다. 사용자가 Gmail 에서 지울 수 있고, 지우면 그 묶음은 한꺼번에 되살리지 못한다.
 
 ### 첨부 읽기
 
@@ -206,6 +232,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `GMAIL_FORBIDDEN` | `forbidden` | | Gmail API 가 한도 초과가 아닌 403 으로 답했다. scope 가 모자라거나 프로젝트에서 Gmail API 를 켜지 않았다 |
 | `GMAIL_FILTER_SCOPE_REQUIRED` | `forbidden` | `reconnect` | 필터 API 가 한도 초과가 아닌 403 으로 답했다. 두 scope 로 토큰을 다시 받아 연결 값을 바꾼다 |
 | `GMAIL_TARGET_COUNT_CHANGED` | `invalid_input` | `recheck`, 세부 `actual_count` | 승인한 수와 검색한 수가 다르다. 변경하지 않고 `actual_count` 를 알린다 |
+| `GMAIL_QUERY_TOO_BROAD` | `invalid_input` | `fix_input` | 휴지통으로 옮길 검색식이 메일함 전체를 뜻하거나 휴지통이나 스팸을 포함한다. 하나도 옮기지 않았다 |
 | `GMAIL_INVALID_INPUT` | `invalid_input` | `fix_input` | 인자가 비었거나 모양이 틀리다. 막은 라벨을 더하려 했다. Gmail API 가 400 이나 404 로 답했다 |
 | `GMAIL_ACCOUNT_CHANGED` | `forbidden` | `recheck` | 파일을 본인에게 보내기 직전에 읽은 주소가 사용자가 확인한 주소와 다르다. 보내지 않았다 |
 | `GMAIL_SEND_UNKNOWN` | `outcome_unknown` | | 보내기나 답장의 보내는 요청(`messages/send`)을 보낸 뒤 시간 안에 답이 없거나, 연결이 끊겼거나, 응답을 읽지 못했거나, Gmail API 가 5xx 로 답했다. 메일이 나갔는지 모른다. 승인 줄은 실패가 아니라 `UNKNOWN` 으로 남는다 |
@@ -226,7 +253,7 @@ Google 이 준 오류 글과 요청한 주소는 결과와 로그에 싣지 않�
 | 하려는 것 | 이 scope 로 | 막는 곳 |
 | --- | --- | --- |
 | 읽기, 검색, 초안, 보내기, 라벨 바꾸기 | 된다 | |
-| 휴지통으로 옮기기와 되살리기 | 된다 | 승인 카드 없이 실행. `trash_messages` 와 `restore_messages` 만 `TRASH` 를 붙이고 뗀다. 라벨 바꾸기, 필터, 일괄 변경에서 `TRASH` 와 `SPAM` 을 더하는 것도 떼는 것도 거절한다 |
+| 휴지통으로 옮기기와 되살리기 | 된다 | 승인 카드 없이 실행. `trash_messages`, `trash_messages_by_query`, `restore_messages` 만 `TRASH` 를 붙이고 뗀다. 라벨 바꾸기, 필터, 일괄 변경에서 `TRASH` 와 `SPAM` 을 더하는 것도 떼는 것도 거절한다 |
 | 스팸으로 보내기 | **된다** | 서버 코드. 도구가 없고 라벨 도구는 `SPAM` 을 거절한다 |
 | 영구 삭제 | 안 된다 | 서버 코드에 호출이 없다. OAuth 연결도 영구 삭제에 필요한 `https://mail.google.com/` 을 요청하지 않는다 |
 
@@ -250,7 +277,7 @@ Google 이 준 오류 글과 요청한 주소는 결과와 로그에 싣지 않�
 
 1. `list_labels` 로 필요한 라벨을 보고, 없으면 `create_label` 로 만든다.
 2. `create_filter` 로 앞으로 오는 메일의 분류를 저장한다.
-3. 기존 메일도 정리하려면 `search_messages` 의 모든 쪽에서 번호를 모아 대상 수를 센다.
+3. 기존 메일도 정리하려면 `count_messages` 로 대상 수를 센다.
 4. `apply_labels_to_query` 에 같은 검색어와 라벨, 센 수를 글자로 적은 `expected_count` 를 넣는다.
 
 **승인 카드에는 검색어와 대상 수를 함께 보인다.** 서버가 다시 검색한 수가 다르면 아무것도 바꾸지 않고 `GMAIL_TARGET_COUNT_CHANGED` 와 `actual_count` 를 반환한다.

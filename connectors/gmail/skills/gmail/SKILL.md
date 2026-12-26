@@ -21,6 +21,7 @@ description: Gmail 메일을 찾고 읽고, 부탁받은 메일과 라벨, 자�
   - 최근 일주일: `newer_than:7d`
   - 제목: `subject:회의`
   - 여러 조건은 띄어 써서 잇는다: `from:someone@example.com is:unread newer_than:7d`
+- `count_messages`: 검색에 걸린 메일을 500통까지 세고 표본 10통의 제목을 본다. 많은 메일을 한꺼번에 바꾸기 전에 쓴다
 - `get_message`: 검색 결과의 `id` 로 메일 하나의 본문을 읽는다. 검색 결과에는 본문이 없고 미리 보기만 있다
 - `get_thread`: 주고받은 메일을 한 번에 읽는다. 검색 결과의 `thread_id` 를 쓴다
 - `read_attachment`: 첨부 하나의 글을 읽는다. 아래 「첨부 읽기」 를 따른다
@@ -68,15 +69,32 @@ PDF, 텍스트, CSV, HTML, 일정(.ics), 워드(.docx), 엑셀(.xlsx)을 읽는�
 ## 메일 지우기
 
 "이 메일 지워 줘" 는 휴지통으로 옮기라는 뜻으로 받는다. 휴지통의 메일은 30일 뒤 Gmail 이 지우고, 그 전에는 되살릴 수 있다.
+몇 통을 골라 옮길 때는 `trash_messages`, 광고나 알림처럼 같은 종류를 많이 치울 때는 `trash_messages_by_query` 를 쓴다.
+
+### 몇 통 고르기
+
 부탁받으면 승인 카드 없이 바로 옮긴다. 옮긴 뒤에는 어떤 메일을 옮겼는지 제목으로 답하고, 휴지통에서 되살릴 수 있다고 알린다.
 
 1. 지울 메일을 `search_messages` 로 찾는다. 사용자가 가리킨 메일이 어느 것인지 모호하면 먼저 묻는다.
 2. `trash_messages` 에 `message_ids`(쉼표로 나눈 메일 ID, 한 번에 25통까지)와 `subjects`(같은 순서로 검색 결과의 `subject` 를 한 줄에 하나씩 글자 그대로, 제목에 줄바꿈이 있으면 공백 하나로 이어 한 줄로)를 넣는다. 서버가 이 제목을 실제 메일과 대조한다.
 3. 제목이 실제 메일과 하나라도 다르면 `GMAIL_INVALID_INPUT` 으로 아무 메일도 옮기지 않는다. 다시 검색해 제목을 그대로 옮겨 적는다. 제목을 줄이거나 고치지 않는다.
-4. 26통 이상이면 25통씩 나눠 부른다.
 
-잘못 옮긴 메일은 `restore_messages` 로 되살린다. 휴지통의 메일은 `search_messages` 의 `query` 에 `in:trash` 를 넣어 찾고, 인자 모양은 `trash_messages` 와 같다. 되살린 뒤에도 제목으로 답한다.
-휴지통은 이 두 도구로만 다룬다. `modify_labels` 나 필터, `apply_labels_to_query` 에 `TRASH` 를 넣으면 거절된다.
+### 같은 종류를 많이 치우기
+
+1. 치울 종류를 검색식으로 적는다. 보낸 사람, 제목, 기간처럼 종류를 고르는 조건을 넣는다: `from:news@example.com older_than:30d`
+2. `count_messages` 로 센다. 대상 수(`count`)와 `samples` 의 제목을 사용자에게 보이고 옮겨도 되는지 묻는다. 남겨야 할 메일이 표본에 섞였으면 검색식을 좁혀 다시 센다.
+3. 그러라고 하면 같은 `query` 와 센 수를 글자로 적은 `expected_count` 로 `trash_messages_by_query` 를 부른다. `more_than_count` 가 참이면 기간 등으로 나누어 500통 이내로 다시 센다.
+4. 옮긴 수(`count`)와, 있으면 옮기지 못한 수(`failed_count`), 확인하지 못한 수(`unverified_count`)를 알린다. 묶음 이름(`batch`)으로 한꺼번에 되살릴 수 있다고 알린다.
+
+`interrupted` 가 참이면 중간에 끊긴 것이다. 바로 다시 부르지 않고 `in:trash label:<batch>` 로 옮겨진 메일을 확인한 뒤, 남은 메일을 다시 세어 알린다.
+`GMAIL_QUERY_TOO_BROAD` 는 검색식이 메일함 전체를 뜻하거나 휴지통이나 스팸을 포함한다는 뜻이다. 거절을 피하려고 뜻 없는 조건을 붙이지 않는다. 어떤 종류를 치울지 사용자에게 묻는다.
+
+### 되살리기
+
+한꺼번에 옮긴 묶음은 `restore_messages` 에 `batch` 만 넣어 그대로 되살린다. 묶음 이름을 모르면 `list_labels` 에서 `비서휴지통-<날짜>-<시각>-` 으로 시작하는 라벨을 찾는다.
+몇 통만 되살릴 때는 `message_ids` 와 `subjects` 를 넣는다. 휴지통의 메일은 `search_messages` 의 `query` 에 `in:trash` 를 넣어 찾고, 인자 모양은 `trash_messages` 와 같다. 되살린 뒤에도 제목으로 답한다.
+
+휴지통은 위 도구로만 다룬다. `modify_labels` 나 필터, `apply_labels_to_query` 에 `TRASH` 를 넣으면 거절된다.
 
 ## 하지 못하는 것
 
@@ -87,7 +105,7 @@ PDF, 텍스트, CSV, HTML, 일정(.ics), 워드(.docx), 엑셀(.xlsx)을 읽는�
 
 1. `list_labels` 로 라벨을 확인하고, 없으면 `create_label` 을 부른다.
 2. `create_filter` 에 조건과 `add_labels`, `remove_labels` 를 글자로 넣어 앞으로 오는 메일의 분류를 저장한다.
-3. 기존 메일은 `search_messages` 의 모든 쪽에서 번호를 모아 센다. 같은 검색어와 라벨, 센 수를 글자로 적은 `expected_count` 로 `apply_labels_to_query` 를 요청한다.
+3. 기존 메일은 `count_messages` 로 센다. 같은 검색어와 라벨, 센 수를 글자로 적은 `expected_count` 로 `apply_labels_to_query` 를 요청한다.
 
 시스템 라벨은 바꾸지 못한다.
 필터는 새 메일에만 적용된다. 필터를 바꾸려면 `list_filters` 로 원래 설정을 읽고, `delete_filter` 로 지운 뒤 `create_filter` 로 다시 만든다.

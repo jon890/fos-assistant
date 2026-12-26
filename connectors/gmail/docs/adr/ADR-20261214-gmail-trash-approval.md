@@ -4,6 +4,9 @@
 - **status**: `accepted`
 - **decision-type**: `domain-policy`
 - 개정 2026-12-22(사용자 결정): 휴지통으로 옮기기와 되살리기에 승인 카드를 띄우지 않는다. 휴지통의 메일은 되살릴 수 있고 영구 삭제는 막혀 있기 때문이다. 부탁하면 바로 실행하고 대상 메일의 제목을 답한다. 아래 "결정" 과 "이유" 의 매번 승인과 승인 카드 서술은 이 개정 전의 규칙이다. `grant: false` 선언은 작업 기록 종류에 쓰이므로 그대로 둔다.
+- 개정 2026-12-26(사용자 요청): 같은 종류의 메일을 검색식으로 500통까지 옮기는 `trash_messages_by_query` 를 더한다. 아래 "결정" 의 25통 상한과 제목 대조, "위 두 도구로만" 은 `trash_messages` 와 목록으로 되살릴 때의 규칙으로 남는다.
+  - 제목 대조 대신 `count_messages` 로 센 수와 대조하고, 대상 수와 표본 제목을 먼저 사용자에게 보이게 한다. 메일함 전체를 뜻하는 검색식은 거절한다.
+  - 옮길 때 묶음마다 숨긴 사용자 라벨을 `TRASH` 와 한 요청으로 붙인다. 도구는 프로세스에 상태를 두지 않고, 메일 ID 500개를 모델이 옮겨 적으면 느리고 틀리기 쉽기 때문이다. 응답을 잃어도 라벨이 무엇을 옮겼는지 남긴다. 라벨 삭제 도구가 없어 빈 라벨은 남는다.
 - 대체: [ADR-20261203 / gmail-mail-deletion](archive/ADR-20261203-gmail-mail-deletion.md)
 
 ### 결정
@@ -34,6 +37,6 @@ Gmail MCP 서버는 메일을 휴지통으로 옮기는 `trash_messages` 와 휴
 
 ### 결과
 
-현재 원본은 [휴지통 도구](../../src/trash-tools.ts), [라벨 검사](../../src/label-tools.ts), [필터와 일괄 변경](../../src/filter-tools.ts) 에 있다.
-[휴지통 테스트](../../tests/trash.test.ts) 가 옮기기와 되살리기, 제목이 다를 때의 거절, 도구 선언, 라벨 도구로 `TRASH` 붙이기의 거절, 영구 삭제 경로가 없음을 확인한다.
+현재 원본은 [휴지통 도구](../../src/trash-tools.ts), [묶음 옮기기와 되살리기](../../src/trash-batch.ts), [검색식 검사](../../src/query-scope.ts), [라벨 검사](../../src/label-tools.ts), [필터와 일괄 변경](../../src/filter-tools.ts) 에 있다.
+[휴지통 테스트](../../tests/trash.test.ts) 가 옮기기와 되살리기, 제목이 다를 때의 거절, 도구 선언, 라벨 도구로 `TRASH` 붙이기의 거절, 영구 삭제 경로가 없음을 확인한다. [검색식 휴지통 테스트](../../tests/trash-by-query.test.ts) 가 대상 수 대조, 넓은 검색식의 거절, 끊겼을 때의 수, 묶음 되살리기를 확인한다.
 [계약 테스트](../../tests/contracts.test.ts) 는 서버 소스에 `batchDelete` 와 `messages.trash` endpoint, 메일의 `DELETE` 호출이 없는지 본다.

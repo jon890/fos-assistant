@@ -84,6 +84,7 @@ test("도구를 나누어도 MCP 목록의 등록 순서를 유지한다", async
       "get_profile",
       "list_labels",
       "search_messages",
+      "count_messages",
       "get_message",
       "get_thread",
       "read_attachment",
@@ -98,6 +99,7 @@ test("도구를 나누어도 MCP 목록의 등록 순서를 유지한다", async
       "delete_filter",
       "apply_labels_to_query",
       "trash_messages",
+      "trash_messages_by_query",
       "restore_messages",
       "send_file_to_self",
     ]);

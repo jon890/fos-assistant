@@ -56,6 +56,7 @@
           "mcp__gmail__delete_filter",
           "mcp__gmail__apply_labels_to_query",
           "mcp__gmail__trash_messages",
+          "mcp__gmail__trash_messages_by_query",
           "mcp__gmail__restore_messages"
         ]
       }
@@ -89,6 +90,7 @@
           "mcp__gmail__delete_filter",
           "mcp__gmail__apply_labels_to_query",
           "mcp__gmail__trash_messages",
+          "mcp__gmail__trash_messages_by_query",
           "mcp__gmail__restore_messages"
         ]
       }
@@ -123,6 +125,7 @@
           "mcp__gmail__delete_filter",
           "mcp__gmail__apply_labels_to_query",
           "mcp__gmail__trash_messages",
+          "mcp__gmail__trash_messages_by_query",
           "mcp__gmail__restore_messages"
         ]
       }
@@ -180,6 +183,7 @@
           "mcp__gmail__delete_filter",
           "mcp__gmail__apply_labels_to_query",
           "mcp__gmail__trash_messages",
+          "mcp__gmail__trash_messages_by_query",
           "mcp__gmail__restore_messages"
         ]
       }
@@ -212,6 +216,7 @@
           "mcp__gmail__delete_filter",
           "mcp__gmail__apply_labels_to_query",
           "mcp__gmail__trash_messages",
+          "mcp__gmail__trash_messages_by_query",
           "mcp__gmail__restore_messages"
         ]
       }
@@ -243,6 +248,7 @@
           "mcp__gmail__delete_filter",
           "mcp__gmail__apply_labels_to_query",
           "mcp__gmail__trash_messages",
+          "mcp__gmail__trash_messages_by_query",
           "mcp__gmail__restore_messages"
         ]
       }

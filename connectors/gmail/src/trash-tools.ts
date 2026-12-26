@@ -3,6 +3,13 @@ import { GmailError, id, strings } from "./errors.ts";
 import type { Gmail } from "./gmail-client.ts";
 import type { RegisterTool } from "./tool-registration.ts";
 import { header } from "./message.ts";
+import {
+  confirmedQueryIds,
+  expectedCount,
+  QUERY_MAX_MESSAGES,
+} from "./message-ids.ts";
+import { selectsKind } from "./query-scope.ts";
+import { restoreBatch, trashBatch } from "./trash-batch.ts";
 
 /** 한 번에 옮기는 메일 수의 상한이다. 검색 한 쪽(`search_messages` 의 최대 25건)과 같다. */
 export const TRASH_MAX_MESSAGES = 25;
@@ -55,8 +62,29 @@ async function confirmedTargets(
 }
 
 /**
- * 메일을 휴지통으로 옮기고 되살리는 도구다. 둘 다 승인 카드 없이 실행한다. `assistant.json` 의 `grant: false` 는 작업 기록 종류에 쓰인다.
- * 휴지통 라벨은 이 두 도구만 붙이고 뗀다. 라벨 변경, 필터, 일괄 변경은 `TRASH` 를 계속 거절한다.
+ * 대상이 메일함(휴지통과 스팸 제외) 전체인지 본다. `larger:1` 처럼 글자로는 알 수 없는 식을 막는다.
+ * 대상은 상한 안이므로 메일함의 첫 쪽만 읽으면 안다. 쪽이 더 있으면 대상보다 많다.
+ */
+async function coversMailbox(gmail: Gmail, ids: string[], accessToken: string) {
+  const targets = new Set(ids);
+  const mailbox = await gmail.api(
+    "/messages",
+    "GET",
+    new URLSearchParams({ maxResults: String(QUERY_MAX_MESSAGES) }),
+    undefined,
+    accessToken,
+  );
+  return (
+    !mailbox.nextPageToken &&
+    (mailbox.messages ?? []).every(
+      (item) => typeof item?.id === "string" && targets.has(item.id),
+    )
+  );
+}
+
+/**
+ * 메일을 휴지통으로 옮기고 되살리는 도구다. 모두 승인 카드 없이 실행한다. `assistant.json` 의 `grant: false` 는 작업 기록 종류에 쓰인다.
+ * 휴지통 라벨은 이 세 도구만 붙이고 뗀다. 라벨 변경, 필터, 일괄 변경은 `TRASH` 를 계속 거절한다.
  * 영구 삭제와 스팸 처리 도구는 두지 않는다(connectors/gmail/docs/adr/ADR-20261214-gmail-trash-approval.md).
  */
 export function registerTrashTools(register: RegisterTool, gmail: Gmail) {
@@ -82,9 +110,42 @@ export function registerTrashTools(register: RegisterTool, gmail: Gmail) {
     move({ addLabelIds: ["TRASH"], removeLabelIds: [] }),
   );
   register(
-    "restore_messages",
-    schema,
+    "trash_messages_by_query",
+    {
+      query: z.string().default(""),
+      expected_count: z.string().default(""),
+    },
     { readOnlyHint: false, destructiveHint: false },
-    move({ addLabelIds: [], removeLabelIds: ["TRASH"] }),
+    async ({ query, expected_count }) => {
+      if (!query.trim()) throw new GmailError("GMAIL_INVALID_INPUT");
+      const expected = expectedCount(expected_count);
+      if (!selectsKind(query)) throw new GmailError("GMAIL_QUERY_TOO_BROAD");
+      const accessToken = await gmail.token();
+      const ids = await confirmedQueryIds(gmail, query, expected, accessToken);
+      if (!ids.length)
+        return {
+          count: 0,
+          failed_count: 0,
+          unverified_count: 0,
+          interrupted: false,
+          batch: null,
+        };
+      if (await coversMailbox(gmail, ids, accessToken))
+        throw new GmailError("GMAIL_QUERY_TOO_BROAD");
+      return trashBatch(gmail, "trash_messages_by_query", ids, accessToken);
+    },
+  );
+  const restoreListed = move({ addLabelIds: [], removeLabelIds: ["TRASH"] });
+  register(
+    "restore_messages",
+    { ...schema, batch: z.string().default("") },
+    { readOnlyHint: false, destructiveHint: false },
+    async ({ batch, ...listed }) => {
+      if (!batch) return restoreListed(listed);
+      // 묶음과 목록을 함께 주면 무엇을 되살리라는 것인지 알 수 없다.
+      if (listed.message_ids || listed.subjects)
+        throw new GmailError("GMAIL_INVALID_INPUT");
+      return restoreBatch(gmail, "restore_messages", batch);
+    },
   );
 }
