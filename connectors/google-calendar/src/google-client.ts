@@ -7,7 +7,8 @@ import {
   TOKEN_URL,
   TOOL_DEADLINE_MS,
 } from "./constants.ts";
-import { errorClass, GoogleCalendarError } from "./errors.ts";
+import { errorClass } from "../../mcp-errors.ts";
+import { GoogleCalendarError } from "./errors.ts";
 import type { GoogleResponse } from "./resources.ts";
 import { clearProxyEnvironment, type Env } from "../../mcp-runtime.ts";
 

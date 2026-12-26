@@ -5,7 +5,8 @@ import {
   UPLOAD_BASE,
   RESPONSE_MAX_BYTES,
 } from "./constants.ts";
-import { errorClass, GmailError } from "./errors.ts";
+import { errorClass } from "../../mcp-errors.ts";
+import { GmailError } from "./errors.ts";
 import type { GmailResponse, Label } from "./resources.ts";
 import { clearProxyEnvironment, type Env } from "../../mcp-runtime.ts";
 

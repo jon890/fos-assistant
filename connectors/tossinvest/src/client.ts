@@ -16,7 +16,8 @@ import {
   TOKEN_MARGIN_MS,
   TOKEN_MIN_TTL_MS,
 } from "./constants.ts";
-import { errorClass, TossinvestError } from "./errors.ts";
+import { errorClass } from "../../mcp-errors.ts";
+import { TossinvestError } from "./errors.ts";
 import { isObject, type JsonObject } from "./values.ts";
 import {
   executeFinancial,

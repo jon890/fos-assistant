@@ -1,6 +1,7 @@
 import { fetchWithRetry, readFailure } from "../../retry.ts";
 import { RESPONSE_MAX_BYTES, TOKEN_PATTERN } from "./constants.ts";
-import { errorClass, GithubError } from "./errors.ts";
+import { errorClass } from "../../mcp-errors.ts";
+import { GithubError } from "./errors.ts";
 import { clearProxyEnvironment, type Env } from "../../mcp-runtime.ts";
 
 /** 응답 본문을 상한까지만 읽는다. 넘으면 `RangeError` 다. */
