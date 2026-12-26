@@ -17,7 +17,7 @@ export const CONTRACT_PREFIX = "contracts/control-plane/";
 export const CHANGES_PREFIX = "contracts/changes/";
 export const ENTRY_FILE = `${CONTRACT_PREFIX}openapi.yaml`;
 export const VERSION_BRANCH = "contract-version";
-/** 플러그인 버전 PR 의 브랜치. scripts/checks/plugin-changes.ts 가 이 값을 쓴다. */
+/** 플러그인 버전 PR 의 브랜치. scripts/checks/plugins/plugin-changes.ts 가 이 값을 쓴다. */
 export const PLUGIN_VERSION_BRANCH = "plugin-version";
 
 const CHANGE_NAME =

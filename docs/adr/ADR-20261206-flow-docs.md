@@ -20,7 +20,7 @@
 - `test/repo/doc-files.test.ts`: 기능 폴더의 `flow.md` 와 `docs/flows/` 의 `INDEX.md`, 흐름 파일만 허락한다.
 - `test/repo/doc-links.test.ts`: 흐름 문서의 링크와 절 이름을 본다.
 - `test/repo/doc-code-references.test.ts`: `flow.md` 와 `docs/flows/` 의 백틱 코드 이름이 코드에 있는지 본다.
-- `scripts/ci/check-feature-covers.mjs`: covers 경로를 바꾼 PR 이 그 기능의 README 나 `flow.md` 중 하나를 고쳤으면 경고하지 않는다.
+- `scripts/ci/run/check-feature-covers.mjs`: covers 경로를 바꾼 PR 이 그 기능의 README 나 `flow.md` 중 하나를 고쳤으면 경고하지 않는다.
 
 ### 맥락
 

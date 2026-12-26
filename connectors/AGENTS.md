@@ -27,6 +27,6 @@ Control Plane 과 Hermes plugin 은 서비스 이름을 모르고, 서비스별 
 | 서비스별 동작을 둘 곳 | [rule-65](../docs/code-rules/rule-65.md) |
 | 운영 값과 공개 정보 | [rule-46](../docs/code-rules/rule-46.md) |
 
-플러그인 검사는 저장소 root 에서 `node scripts/checks/check-connectors.ts` 로 돌린다. 묶음과 공통 검사는 `README.md` 의 「배포 묶음」 과 「공통 검사」 가 갖는다.
+플러그인 검사는 저장소 root 에서 `node scripts/checks/plugins/check-connectors.ts` 로 돌린다. 묶음과 공통 검사는 `README.md` 의 「배포 묶음」 과 「공통 검사」 가 갖는다.
 
 TypeScript 포맷은 [`web/AGENTS.md`](../web/AGENTS.md) 를 따른다. 설치 파일을 포맷했으면 README 의 「버전과 바뀐 점」에 따라 패치 조각을 더한다.

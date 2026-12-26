@@ -90,7 +90,7 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           VERSION_BRANCH: plugin-version
-          VERSION_APPLY: scripts/checks/plugin-version-apply.ts
+          VERSION_APPLY: scripts/checks/plugins/plugin-version-apply.ts
           VERSION_PATHS: connectors plugin-changes test/resources/connector-argument-catalog.json
           PYTHON: python
           VERSION_TITLE: "docs(docs): 플러그인 바뀐 점 조각을 버전에 반영한다"

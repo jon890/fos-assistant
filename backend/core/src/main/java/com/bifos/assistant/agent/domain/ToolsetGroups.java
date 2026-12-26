@@ -15,7 +15,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 운영 배포와 함께 맞추는 toolset 묶음이다. 원본은 리소스 {@value #RESOURCE} 하나다.
  *
- * <p>배포 묶음의 {@code release.json} 이 같은 파일을 {@code hermes_toolsets} 키로 내보내고(scripts/ci/release-bundle.ts),
+ * <p>배포 묶음의 {@code release.json} 이 같은 파일을 {@code hermes_toolsets} 키로 내보내고(scripts/ci/release/release-bundle.ts),
  * 운영 배포가 운영 정책과 비교한다(docs/adr/ADR-20261201-publish-images.md). 목록을 바꾸려면 이 파일만 고친다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)

@@ -7,7 +7,7 @@
 - MCP 도구 인자를 그대로 서버에 보낸다
 
 Hermes 없이 도는 검사는 fos-ctx 와 실행기가 같은 인자 이름을 쓰는지만 본다.
-Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/check-hermes-contract.ts` 가 이 값을 준다.
+Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/hermes/check-hermes-contract.ts` 가 이 값을 준다.
 """
 
 import ast

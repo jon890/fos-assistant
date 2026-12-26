@@ -18,7 +18,7 @@ covers: `connectors/google-calendar/`, `backend/core/src/main/java/com/bifos/ass
 ## 서버와 검사
 
 TypeScript 서버를 의존성까지 `dist/google-calendar-mcp.js` 하나로 묶는다. 빌드와 묶음 검사는 다른 플러그인과 같이 공용 `connectors/plugin-build.ts` 와 `connectors/plugin-check-bundle.ts` 를 쓴다.
-전용 테스트는 로컬 HTTP 대역으로만 돌고 실제 계정에 접속하지 않는다. 타입 검사와 테스트, 묶음 파일 비교는 `node scripts/checks/check-connectors.ts` 로 실행한다.
+전용 테스트는 로컬 HTTP 대역으로만 돌고 실제 계정에 접속하지 않는다. 타입 검사와 테스트, 묶음 파일 비교는 `node scripts/checks/plugins/check-connectors.ts` 로 실행한다.
 
 | 테스트 파일 | 보는 것 |
 | --- | --- |

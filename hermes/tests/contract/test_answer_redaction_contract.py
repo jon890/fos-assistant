@@ -4,7 +4,7 @@
 Hermes 는 마지막 답의 `"password": 4` 를 `"password": "***"` 로 바꾼다. 로그인 판단의 답이 이렇게 바뀌어 카드에 아이디와
 비밀번호 칸이 나오지 않은 적이 있다. 칸 이름은 백엔드의 지시문과 코드에서 뽑는다.
 
-Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/check-hermes-contract.ts` 가 이 값을 준다.
+Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/hermes/check-hermes-contract.ts` 가 이 값을 준다.
 """
 
 import ast

@@ -32,7 +32,7 @@ env:
   GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: shared
 
 # main push 는 묶음 하나를 쓰고 취소하지 않는다. 도는 실행 하나와 가장 새 실행 하나만 남고 그 사이 것은 GitHub 이 취소한다.
-# 취소된 commit 을 기다리던 이미지 게시는 scripts/ci/wait-ci.ts 가 처리한다. 근거는 ADR-20261201 / publish-images 다.
+# 취소된 commit 을 기다리던 이미지 게시는 scripts/ci/release/wait-ci.ts 가 처리한다. 근거는 ADR-20261201 / publish-images 다.
 # PR 의 첫 시도는 PR 번호로만 묶는다. 새 커밋이 오면 GitHub 이 runner 없이 옛 커밋의 실행을 바로 취소한다.
 # 다시 돌린 실행은 커밋까지 붙여 묶는다. 옛 커밋을 다시 돌려도 새 커밋의 검사를 취소하지 않는다.
 # push 와 Ready 전환이 겹치면 같은 커밋의 실행이 둘 생기고, 둘 다 지금 PR 상태를 읽어 전체 검사를 돌았다(2026-12-24).
@@ -112,14 +112,14 @@ jobs:
           ALREADY_PASSED: ${{ steps.passed.outputs.cache-hit }}
           FULL_LABEL: ${{ steps.pr-label.outputs.full }}
           PR_DRAFT: ${{ steps.pr-label.outputs.draft }}
-        run: node scripts/ci/ci-paths.mjs changes
+        run: node scripts/ci/select/ci-paths.mjs changes
       # Ready PR 이 화면이나 화면이 부르는 API 를 바꿨으면 관련 spec 만 browser-related 가 돌린다. 전체 검사 라벨이 있으면 shard 가 모두 돌리므로 고르지 않는다.
       - name: 관련 브라우저 테스트 고르기
         id: related
         if: >-
           github.event_name == 'pull_request' && steps.paths.outputs.light != 'true' &&
           steps.pr-label.outputs.full != 'true'
-        run: node scripts/ci/browser-select.ts
+        run: node scripts/ci/select/browser-select.ts
       - name: 웹 빌드 입력 키
         id: web-build-key
         if: steps.paths.outputs.web == 'true' || steps.paths.outputs.browser == 'true' || steps.related.outputs.run == 'true'
@@ -150,7 +150,7 @@ jobs:
           fi
           unset DENYLIST_PATTERNS
           # 위반한 줄에도 비공개 값이 있을 수 있어 검사 원문은 로그에 내지 않는다.
-          if PUBLIC_REPO_DENYLIST="$work/denylist" node scripts/checks/check-public-safe.ts > "$work/check.log" 2>&1; then
+          if PUBLIC_REPO_DENYLIST="$work/denylist" node scripts/checks/repo/check-public-safe.ts > "$work/check.log" 2>&1; then
             printf '%s\n' '통과: 공개 저장소에 적으면 안 되는 것을 찾지 못했다.'
           else
             status=$?
@@ -287,7 +287,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # 화면을 바꾼 Ready PR 에서 관련 spec 만 두 폭으로 돌린다. 고르는 규칙과 상한은 scripts/ci/browser-select.ts 가 갖는다.
+  # 화면을 바꾼 Ready PR 에서 관련 spec 만 두 폭으로 돌린다. 고르는 규칙과 상한은 scripts/ci/select/browser-select.ts 가 갖는다.
   # job 을 하나만 쓰려고 Control Plane 묶음도 여기서 빌드한다.
   browser-related:
     name: browser-related
@@ -364,7 +364,7 @@ jobs:
           retention-days: 7
 
   # 저장소 단위 검사는 경로와 상관없이 언제나 돈다. 그래서 이 job 은 건너뛰지 않고, 앞의 판정이 실패해도 그 검사는 돌린다.
-  # 품질과 웹 검사는 바뀐 경로에 따라 함께 돈다. 무엇을 돌리는지는 scripts/ci/quality-checks.ts 가 갖는다.
+  # 품질과 웹 검사는 바뀐 경로에 따라 함께 돈다. 무엇을 돌리는지는 scripts/ci/run/quality-checks.ts 가 갖는다.
   quality:
     name: quality
     needs: changes
@@ -424,7 +424,7 @@ jobs:
           cache: ${{ steps.pnpm.outcome == 'success' && 'pnpm' || '' }}
           cache-dependency-path: web/pnpm-lock.yaml
       - name: 문서 길이 알림
-        run: node scripts/checks/check-doc-length.mjs
+        run: node scripts/checks/repo/check-doc-length.mjs
       - run: cd web && pnpm install --frozen-lockfile
         id: install
         if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.js-quality == 'true'
@@ -440,7 +440,7 @@ jobs:
       - name: 문서만 바꿨는지 보기
         id: docs
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        run: node scripts/ci/docs-only.ts HEAD^1
+        run: node scripts/ci/select/docs-only.ts HEAD^1
       # 토큰은 이 단계와 끝의 실제 검증 기록 확인만 쓴다. 아래 검사는 저장소의 테스트와 빌드를 돌리므로 넘기지 않는다.
       - name: 마이그레이션 비교 기준
         id: migration
@@ -453,7 +453,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ -n "$PUSH_BEFORE" ]; then
-            MIGRATION_BASE="$(node scripts/ci/push-base.ts "$PUSH_BEFORE")"
+            MIGRATION_BASE="$(node scripts/ci/select/push-base.ts "$PUSH_BEFORE")"
           fi
           echo "base=$MIGRATION_BASE" >> "$GITHUB_OUTPUT"
       # 저장소 단위 검사, 품질 검사, 웹 검사를 동시에 돌린다. 차례로 돌리면 옮겨 온 저장소 단위 검사만큼 길어진다.
@@ -476,7 +476,7 @@ jobs:
           RUN_WEB: ${{ steps.install.outcome == 'success' && needs.changes.outputs.web == 'true' }}
           RUN_GRADLE: ${{ needs.changes.outputs.gradle-quality }}
           WEB_BUILD_CACHED: ${{ steps.web-build.outputs.cache-hit }}
-        run: node scripts/ci/quality-checks.ts
+        run: node scripts/ci/run/quality-checks.ts
       # 정기 실행에서만 저장해 push 와 PR 마다 Chromium 등 다른 캐시를 밀어내는 일을 줄인다.
       - name: 웹 standalone 빌드 저장
         if: >-
@@ -515,8 +515,8 @@ jobs:
 
   # 브랜치 보호가 읽는 판정이다. 모든 검사 job 을 기다린 뒤 이름마다 판정하고, 하나라도 틀리면 실패한다.
   # 이름마다 판정 job 을 두었을 때는 0.2분 일하려고 여섯 job 이 따로 runner 를 기다렸다(2026-12-24, 대기 최대 23.8분).
-  # 판정 규칙과 이름 목록은 scripts/ci/ci-required.ts 가 갖는다. 새 검사 job 은 그 목록과 이 needs 에 함께 넣고,
-  # 빠뜨리면 scripts/ci/ci-paths.test.ts 가 실패한다. scripts/ci 만 받아 준비를 줄였다.
+  # 판정 규칙과 이름 목록은 scripts/ci/run/ci-required.ts 가 갖는다. 새 검사 job 은 그 목록과 이 needs 에 함께 넣고,
+  # 빠뜨리면 scripts/ci/select/ci-paths.test.ts 가 실패한다. scripts/ci 만 받아 준비를 줄였다.
   # main push 에서는 돌지 않는다. 브랜치 보호가 읽지 않는 이름이고, 이 실행을 기다리는 이미지 게시가 늦어진다.
   # Draft 실행은 「검사:전체」 라벨이 있어도 이름을 바꿔 필수 체크 `required` 를 만들지 않는다. Draft 에서는 실제 검증 기록을 보지 않는다. 브랜치 보호는 성공과 건너뜀을 통과로 보지만
   # 없는 체크는 기다리므로, Ready 로 바꾼 뒤 새 실행이 판정을 낼 때까지 머지가 막힌다.
@@ -554,7 +554,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/ci-required.ts
+        run: node scripts/ci/run/ci-required.ts
       # 정기 실행과 main 의 수동 실행은 모든 검사를 돌린다. 여기까지 왔으면 모두 통과한 커밋이다.
       - name: 전체 검사를 통과한 커밋 표시 만들기
         if: github.ref == 'refs/heads/main'

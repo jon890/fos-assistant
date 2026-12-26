@@ -18,7 +18,7 @@ GitHub 문서는 merge queue 를 organization 이 소유한 공개 저장소와 
 
 1. CI 의 `changes` job 이 PR 의 바뀐 파일로 job 마다 돌릴지를 정한다.
    이 job은 공개 정보 검사와 checkout을 공유하고 필수 검사 이름 `public-safe`로 보고한다.
-   규칙은 `scripts/ci/ci-paths.mjs` 의 `RULES` 가 갖는다. 위에서부터 처음 맞는 규칙 하나만 쓴다.
+   규칙은 `scripts/ci/select/ci-paths.mjs` 의 `RULES` 가 갖는다. 위에서부터 처음 맞는 규칙 하나만 쓴다.
    바뀐 파일은 PR merge 커밋과 그 첫 부모(base)의 차이다. 이름을 바꾼 파일은 옛 경로와 새 경로를 모두 본다.
 2. 대상은 `backend`, `web`, `browser`, `e2e`, `hermes` 와 quality 의 무거운 단계다.
    `unit`, `public-safe` 와 quality 의 파일 길이 검사는 언제나 돈다. 문서를 읽는 테스트가 unit 에 있어서다.
@@ -40,7 +40,7 @@ GitHub 문서는 merge queue 를 organization 이 소유한 공개 저장소와 
    main push 는 가벼운 검사만 돈다(아래 「main push 는 가벼운 검사만 돈다」).
 5. 필수 검사 이름 `backend`, `web`, `e2e`, `hermes`, `browser-mobile`, `browser-desktop` 은 `required` job 의 matrix 가 이름마다 job 하나로 판정한다. job 결과가 그 이름의 check run 이다(2026-12-02 개정, 아래 "판정 job 을 한 정의로 모으고, 캐시를 main 에서만 저장한다").
    `web`은 quality에 합친 웹 단계의 결과를 받고, quality job 자체도 성공했는지 확인한다.
-   규칙은 `ci-paths.mjs` 의 `gate` 함수가, 이름과 묶는 job 은 `scripts/ci/ci-required.ts` 가 갖는다.
+   규칙은 `ci-paths.mjs` 의 `gate` 함수가, 이름과 묶는 job 은 `scripts/ci/run/ci-required.ts` 가 갖는다.
    `required` job 은 `if: always()` 를 유지한다. 취소 때문에 판정까지 생략해 통과로 보고하지 않기 위해서다.
    - `changes` job 이 성공하지 않았으면 실패다. 판정 job 이 실패하면 뒤 job 이 생략되는데, 그것을 건너뛴 것으로 읽지 않으려는 것이다.
    - 돌려야 했던 job 은 `success` 만 통과다.
@@ -49,7 +49,7 @@ GitHub 문서는 merge queue 를 organization 이 소유한 공개 저장소와 
 6. merge queue 는 쓰지 않는다. main 이 움직였을 때는 `scripts/pr/merge-ready.mjs` 가 판정하는 규칙(AGENTS.md 「머지는 PR 로 한다」)을 쓴다. 처음에는 `pr-merge` 스킬(2026-10-12 삭제)에 있던 규칙이다.
    뒤에 들어온 main 커밋이 PR 과 겹치지 않고, 빌드 설정·공유 계약·마이그레이션·저장소 전체 검사도 바꾸지 않았을 때만 직전 CI 를 쓴다.
 
-`scripts/ci/ci-paths.test.ts` 가 규칙의 대표 경우와 판정의 모든 조합을 확인한다.
+`scripts/ci/select/ci-paths.test.ts` 가 규칙의 대표 경우와 판정의 모든 조합을 확인한다.
 `ci.yml` 의 job 이 부르는 스크립트가 그 job 을 돌리는 규칙에 있는지도 같은 파일이 확인한다.
 실제 Git merge 를 만든 테스트로 첫 부모 기준 비교와 이름 변경을 확인하고, PR 밖 실행이 모든 검사를 고르는지도 확인한다.
 
@@ -191,7 +191,7 @@ main 에 들어오는 커밋은 최신 main 을 포함한 head 로 PR CI 를 통
   E2E 는 2026-11-03 에 더했다(아래 「정기 E2E 실패를 이슈로 남기고, 모델 지시문을 바꾸는 PR 에서 E2E 를 돌린다 (2026-11-03)」).
   `browser-failures` 는 정기 실행과 수동 실행의 main 실패만 모은다. push 는 browser 를 돌리지 않으므로 대상에서 뺐다.
 
-되돌릴 때는 `scripts/ci/ci-paths.mjs` 의 `PUSH_JOBS` 와 `ci.yml` 의 `browser-failures` 조건을 함께 고친다.
+되돌릴 때는 `scripts/ci/select/ci-paths.mjs` 의 `PUSH_JOBS` 와 `ci.yml` 의 `browser-failures` 조건을 함께 고친다.
 
 ### PR 은 브라우저와 E2E 를 정기 실행으로 미룬다
 
@@ -209,7 +209,7 @@ PR 이 여러 개 열리면 동시 job 20개를 이 검사들이 먼저 채워 �
 - 감수할 것: 화면과 E2E 회귀가 PR 에서 바로 드러나지 않고, 늦어도 다음 정기 실행에서 드러난다. 화면 흐름을 크게 바꾸는 PR 은 작성자나 코디네이터가 `검사:전체` 라벨을 붙인다.
 - `labeled` 이벤트로는 CI 를 돌리지 않는다. `pr-size` workflow 가 PR 마다 규모 라벨을 붙여서, 받으면 진행 중인 CI 가 취소되고 처음부터 다시 돈다. 라벨만 붙이고 바로 돌려야 하면 빈 커밋을 push 한다. run 을 다시 실행하면 처음 이벤트의 라벨 목록을 써서 새 라벨이 보이지 않는다.
 - 라벨이 붙어 있는 동안에는 이후 push 마다 브라우저와 E2E 가 돈다. 확인이 끝나면 라벨을 뗀다.
-- 되돌릴 때는 `scripts/ci/ci-paths.mjs` 의 `withoutSlow` 호출을 빼고 `ci.yml` 의 `FULL_LABEL` 을 지운다.
+- 되돌릴 때는 `scripts/ci/select/ci-paths.mjs` 의 `withoutSlow` 호출을 빼고 `ci.yml` 의 `FULL_LABEL` 을 지운다.
 
 ### 경로를 지운 PR 은 라벨 없이도 브라우저와 E2E 를 돌린다 (2026-11-01)
 
@@ -251,7 +251,7 @@ runner 를 하나 더 쓰지만 공개 저장소라 비용이 없고 동시 job 
 job 을 나눈 뒤에도 두 job 은 PR CI 6건에서 `hermes-connectors` 244~269초(중앙값 253초), `hermes-python` 209~317초(중앙값 268초)였다.
 둘 다 CPU 가 아니라 자식 프로세스와 속도 제한 대기를 기다리는 시간이 대부분이라 job 을 더 나누지 않고 job 안에서 줄였다.
 
-- `hermes-python`: `scripts/checks/run-hermes-python-tests.ts` 가 테스트 모듈마다 프로세스를 나눠 4개씩 동시에 돈다. unittest 단계가 약 205초에서 83초가 됐다. 모듈마다 별도 프로세스라 한 모듈이 다른 모듈이 남긴 `sys.path` 에 기대면 드러난다(`test_image_supervisor.py` 에서 하나 고쳤다).
+- `hermes-python`: `scripts/checks/hermes/run-hermes-python-tests.ts` 가 테스트 모듈마다 프로세스를 나눠 4개씩 동시에 돈다. unittest 단계가 약 205초에서 83초가 됐다. 모듈마다 별도 프로세스라 한 모듈이 다른 모듈이 남긴 `sys.path` 에 기대면 드러난다(`test_image_supervisor.py` 에서 하나 고쳤다).
 - `hermes-connectors`: `check-connectors.ts` 가 커넥터마다 타입 검사, 테스트, 묶음 검사를 동시에 돈다. 가장 느린 tossinvest 는 테스트의 속도 제한 대기를 `clock` 이음매로 건너뛰어 테스트 시간이 128초에서 45초(로컬 측정)가 됐다. 운영 코드의 대기 값은 그대로다.
 - 측정(PR 686 의 CI): `hermes-connectors` 112초, `hermes-python` 140초(unittest 83초, 계약 검사 38초).
 - 하지 않은 것: `ArchitectureRulesTest` 전체가 5초 안쪽이라 fixture 컴파일 묶기는 효과가 없다. naver-blog 의 느린 테스트는 대기가 아니라 실제 Chrome 시작이라 대기 주입 대상이 아니다.
@@ -272,7 +272,7 @@ main 의 세 검사가 깨진 것을 고치는 PR(#689)에서 두 빈틈이 드�
 | 입력 | `e2e-tests` 가 `test/e2e/run.ts` 의 출력을 파일에 남기고, 실패하면 run.ts 가 남기는 `실패: {...}` 한 줄만 artifact 로 올린다. 로그 전체는 올리지 않는다 |
 | 공개 | 이슈는 공개된다. 시나리오 이름도 `publicError` 필터를 거쳐 주소, 경로, 인증값, 인용값을 지우고 120자로 줄인다. 줄이 없으면 「시나리오 기록 없음」 으로 연다 |
 
-- 스크립트는 `scripts/ci/e2e-ci.mjs` 이고 browser-ci.mjs 의 `githubApi` 와 `publicError` 를 가져다 쓴다. 이슈를 모으는 방식(marker 와 재발 댓글)은 브라우저 실패와 같다.
+- 스크립트는 `scripts/ci/browser/e2e-ci.mjs` 이고 browser-ci.mjs 의 `githubApi` 와 `publicError` 를 가져다 쓴다. 이슈를 모으는 방식(marker 와 재발 댓글)은 브라우저 실패와 같다.
 - 시나리오를 이름으로 가르는 까닭: 한 시나리오가 깨지면 뒤 시나리오가 이어서 돌지 않는 구조(run.ts 는 첫 실패에서 멈춘다)라 한 실행의 실패는 하나다. 같은 원인의 반복은 한 이슈에 모인다.
 - 감수할 것: 기동 전 실패나 시간 초과는 시나리오 이름이 없어 「시나리오 기록 없음」 한 이슈에 모인다. 원인은 이슈의 CI 결과 링크에서 본다.
 
@@ -322,7 +322,7 @@ PR 이 브라우저 shard 를 건너뛰어, `page.setContent` 만 쓰는 spec(`p
 동시에 돈 job 은 한도 20개를 채웠고, runner 를 기다린 시간이 실행마다 중앙값 6.3분이었다. 판정 job 6개는 마지막 검사 job 뒤 중앙값 0.9분, 최대 16.6분을 더 썼다.
 같은 날 PR 의 Gradle job 13개가 Maven Central 에서 429 로 막혔고, 저장소 캐시는 10.71GB 로 한도 10GB 를 넘었다.
 
-- **판정 job 을 한 정의로 모은다.** 이름마다 따로 쓰던 판정 job 6개를 `required` job 의 matrix 하나로 바꿨다. 판정 규칙과 이름 목록은 `scripts/ci/ci-required.ts` 가 갖고, job 은 `scripts/ci` 만 받아 준비를 줄였다.
+- **판정 job 을 한 정의로 모은다.** 이름마다 따로 쓰던 판정 job 6개를 `required` job 의 matrix 하나로 바꿨다. 판정 규칙과 이름 목록은 `scripts/ci/run/ci-required.ts` 가 갖고, job 은 `scripts/ci` 만 받아 준비를 줄였다.
   하나의 job 이 check run 6개를 API 로 만드는 방식은 버렸다. GitHub 문서("Check runs created with GITHUB_TOKEN stay Expected")대로 GITHUB_TOKEN 으로 만든 check run 은 다른 실행의 check suite 에 붙을 수 있어, 같은 commit 에 새 실행이 생기면 필수 검사가 Expected 로 남는다. Dependabot 과 fork PR 의 읽기 전용 토큰으로는 만들 수도 없다. job 결과는 언제나 자기 실행의 check suite 에 붙는다.
 - **Chromium 캐시는 PR 에서 읽기만 한다.** PR 마다 같은 키(약 280MB)를 따로 저장해 30개 8.5GB 가 쌓였다. 저장은 main(정기 실행, 수동 실행)에서만 한다.
 - **Gradle 을 쓰는 job 이 같은 캐시를 읽는다.** setup-gradle 은 같은 job 이 저장한 것을 먼저 복원한다. main push 에서 Gradle 을 돌리는 job 은 quality 뿐이라 backend 테스트와 브라우저, E2E 는 정기 실행이 저장한 묵은 것을 받았고, 그 뒤 바뀐 의존성을 Maven Central 에서 한꺼번에 받다 막혔다.

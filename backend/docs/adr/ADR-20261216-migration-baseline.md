@@ -4,7 +4,7 @@
 - Date: 2026-12-16
 - **decision-type**: `architecture`
 - **areas**: `data`, `operations`
-- **현재 규칙의 원본**: [`data-schema.md`](../data-schema.md) 의 "기준 스냅샷" 절, `BaselineSnapshotTest`, `BaselineSnapshotMysqlTest`, `BaselineFlywayBehaviorTest`, `scripts/checks/check-migration-versions.mjs`
+- **현재 규칙의 원본**: [`data-schema.md`](../data-schema.md) 의 "기준 스냅샷" 절, `BaselineSnapshotTest`, `BaselineSnapshotMysqlTest`, `BaselineFlywayBehaviorTest`, `scripts/checks/migrations/check-migration-versions.mjs`
 
 ### 결정
 

@@ -8,7 +8,7 @@
 - 저장은 링크를 따라 진짜 파일 자리로 rename 하고 링크를 남긴다
 - 임시 파일은 진짜 파일 옆에 두고 그 자리로 바꿔 넣는다
 
-Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/check-hermes-contract.ts` 가 이 값을 준다.
+Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/hermes/check-hermes-contract.ts` 가 이 값을 준다.
 """
 
 import ast
