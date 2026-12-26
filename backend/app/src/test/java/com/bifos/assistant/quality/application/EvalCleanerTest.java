@@ -812,7 +812,6 @@ class EvalCleanerTest {
 
 
     private void clean() {
-        EvalRunRows.clear(runs);
         captures.deleteAll();
         memories.deleteAll();
         followUps.deleteAll();

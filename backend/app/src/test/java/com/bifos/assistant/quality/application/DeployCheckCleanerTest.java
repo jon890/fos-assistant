@@ -15,7 +15,6 @@ import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
-import com.bifos.assistant.quality.store.infra.repository.EvalRunRows;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -59,7 +58,6 @@ class DeployCheckCleanerTest {
         captures.deleteAll();
         revisions.deleteAll();
         memories.deleteAll();
-        EvalRunRows.clear(runs);
     }
 
 

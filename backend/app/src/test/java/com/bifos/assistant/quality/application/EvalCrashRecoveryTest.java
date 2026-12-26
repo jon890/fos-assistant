@@ -26,7 +26,6 @@ import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.startup.application.EvalStartup;
-import com.bifos.assistant.quality.store.infra.repository.EvalRunRows;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -39,7 +38,6 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -98,18 +96,10 @@ class EvalCrashRecoveryTest {
 
     @BeforeEach
     void setUp() {
-        EvalRunRows.clear(runs);
         group = 1_000L + Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 1_000_000_000L);
         evaluation = user(UserRole.MEMBER);
         transactions.executeWithoutResult(status -> users.markEvaluation(evaluation.id(), Instant.now()));
         agent = agentOf(evaluation);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        EvalRunRows.clear(runs);
-        jdbc.update("DELETE FROM quality_model_call");
     }
 
 

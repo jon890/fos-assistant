@@ -109,7 +109,6 @@ class DeployCheckApiTest {
     @BeforeEach
     void setUp() {
         notifications.deleteAll();
-        EvalRunRows.clear(runs);
         users.deleteAll();
         admin = users.save(AppUser.of("admin@example.com", "관리자", 1L, UserRole.ADMIN));
         member = users.save(AppUser.of("member@example.com", "사용자", 1L, UserRole.MEMBER));

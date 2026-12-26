@@ -386,6 +386,7 @@ class UserExecutionLimitBackgroundTest { ... }
 - **DB 에 남긴 줄은 `DatabaseCleanupListener` 가 지운다.** `@AfterEach` 에서 `DELETE FROM` 을 부르지 않는다.
   `@BackendIntegrationTest` 가 이 리스너를 건다. H2 와 `@MysqlIntegrationTest` 검사에서 모두 돈다.
   컨텍스트가 뜬 직후의 줄을 기준으로, 검사가 더한 줄은 지우고 고치거나 지운 줄은 되돌린다. 새 표를 더해도 고칠 곳이 없다.
+  평가 DB 처럼 비서 DB 가 아닌 것은 `ExtraTestDatabase` 빈으로 두면 함께 되돌린다.
   백그라운드 작업의 join 과 `@Transactional` 검사의 되돌리기가 끝난 뒤에 돈다.
   검사가 붙잡은 대역(`holdSubmits()` 등), 메모리 상태, 파일은 지금처럼 `@AfterEach` 가 정리한다.
 - **검사가 띄운 백그라운드 작업은 그 검사 안에서 끝난다.**
