@@ -320,6 +320,15 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("후보 보고 도구는 금액을 모르는 회차에 0 을 넣지 않고 priceKrw 를 비우라고 안내한다")
+    void offerLeavesUnknownPriceEmpty() {
+        LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
+        when(settings.current()).thenReturn(settings(20));
+        assertThat(description(TestToolCatalogs.catalog(settings).tools(), PurchaseCandidates.OFFER)).contains("0 을 넣지 않고 priceKrw 를 비운다", "slotGroup", "slotLabel");
+    }
+
+
+    @Test
     @DisplayName("후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않고, 고른 뒤의 조건 조회는 화면이나 공용 작업 지식의 본문에서 결제 없이 주문서만 연다고 확인한 단추와 링크만 결제 승인 전에 열고, 검토 전 제안과 overlay 는 그 근거로 쓰지 않고, 주문이 확정될 수 있거나 구분할 수 없는 단추와 링크는 누르지 않되, 옵션과 수량을 맞추는 단추와 링크는 누를 수 있다고 안내한다")
     void previewOpensOrderSheetWithoutOrdering() {
         LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);

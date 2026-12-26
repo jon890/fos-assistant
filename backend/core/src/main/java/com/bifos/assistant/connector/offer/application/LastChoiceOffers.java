@@ -141,15 +141,22 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var task = lockTask(caller.userId(), caller.conversationId(), caller.subtaskId());
         require(current(caller, task) && origins.allows(caller.userId(), caller.id(), caller.conversationId()));
         var existing = offers.findOfSubtask(task.id());
+        ProductOffer answered = null;
         if (!existing.isEmpty()) {
             var previous = existing.getLast();
             require(previous.lastChoice() && previous.bindingId() == null);
-            if (previous.status() != OfferStatus.RETRIED) {
+            var picked = pickedUnpriced(caller, previous, task);
+            if (picked.isPresent()) {
+                if (candidates.stream().anyMatch(row -> row.asksAgain(picked.get()))) {
+                    return "사람이 이미 고른 회차를 금액 없이 다시 보고했다. 그 회차의 자리와 금액을 읽어 priceKrw 와 좌석 옵션을 넣고 다시 보고한다. 읽지 못했으면 purchase_preview_report 에 ready=false 와 까닭을 보고한다.";
+                }
+                answered = previous;
+            } else if (previous.status() != OfferStatus.RETRIED) {
                 require(previous.status() == OfferStatus.OPEN || previous.status() == OfferStatus.CHOSEN);
                 buying.addAll(buyingSites(validate(previous, task)));
                 return ChoiceCards.priceDeclined(previous, cards.read(previous)) ? SubtaskOfferWaits.PRICE_DECLINED : waiting(previous);
             }
-            require(previous.actionId() != null || !previous.originExecutionId().equals(caller.id()));
+            require(answered != null || previous.actionId() != null || !previous.originExecutionId().equals(caller.id()));
         }
         // 넘긴 주문서로 이미 결제됐을 수 있다. 새 카드를 받으면 같은 주문을 두 번 결제할 수 있다
         var refusal = sheets.getObject().refusal(caller, differentOrder);
@@ -164,6 +171,10 @@ public class LastChoiceOffers implements PurchaseCandidates {
             task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons,
             sheets.getObject().closedNote(caller).orElse(null));
         listing.requireUnitPrices();
+        if (answered != null) {
+            // 고른 회차의 금액이 적힌 새 카드가 앞 카드를 대신한다. 앞 카드의 선택은 새 카드로 옮기지 않아 새 카드에서 처음부터 승인받는다
+            answered.foldIfOpen(clock.instant());
+        }
         String key = Sha256.hex("purchase-choice:" + task.purchaseQuestionId() + ":" + task.id() + ":" + existing.size());
         ProductOffer created = ProductOffer.forChoice(caller.userId(), caller.conversationId(), caller.id(),
             "browser", null, key, clock.instant().plus(Duration.ofMinutes(30)));
@@ -171,6 +182,17 @@ public class LastChoiceOffers implements PurchaseCandidates {
         cards.initialize(row, listing, existing.isEmpty() ? List.of() : cards.read(existing.getLast()).consents());
         buying.addAll(buyingSites(listing));
         return waiting(row);
+    }
+
+
+    /** 사람이 금액을 모르는 후보를 골라 두었고, 이 실행이 그 선택을 받아 시작했으면 고른 후보다. 카드를 띄운 실행은 새 카드로 바꾸지 못한다. */
+    private Optional<Candidate> pickedUnpriced(AgentExecution caller, ProductOffer previous, DelegatedSubtask task) {
+        if (!previous.openAt(clock.instant()) || previous.originExecutionId().equals(caller.id())) {
+            return Optional.empty();
+        }
+        var listing = validate(previous, task);
+        var choice = cards.read(previous);
+        return choice.awaitsPricedCard(listing, caller.startedAt()) ? Optional.of(choice.picked(listing)) : Optional.empty();
     }
 
 
@@ -219,6 +241,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
             require(current(caller, state.task()) && state.choice().lookupId() != null && state.choice().lookupId().equals(lookupId));
             if (!terms.ready() && actions.existsOpenLoginOfSubtask(caller.userId(), state.task().id())) {
                 return LOGIN_WAITING;
+            }
+            if (terms.ready() && !state.choice().picked(state.listing()).priced()) {
+                return "금액을 모르는 채 고른 회차라 이 카드에서는 구매를 맡길 수 없다. 읽은 금액을 priceKrw 에, 좌석을 옵션에 넣어 purchase_candidates 로 새 카드를 띄운다.";
             }
             if (terms.ready() && !terms.completeTotal()) {
                 return "실제 주문 합계를 읽어 orderSubtotalKrw (할인 전 상품 합계), shippingKrw, discountKrw, orderTotalKrw (포인트 차감 전 실제 주문 합계)를 다시 보고한다.";
