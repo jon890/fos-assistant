@@ -95,9 +95,9 @@ class McpToolCatalogTest {
     @Test
     @DisplayName("예약 작업을 읽는 도구의 이름이 본문을 가릴 도구 목록과 같다")
     void withholdsTaskReadTool() {
-        assertThat(WithheldToolContent.TASK_READ_TOOLS).containsExactly(McpToolName.TASK_LIST.wire(), McpToolName.TASK_READ.wire());
+        assertThat(WithheldToolContent.TASK_READ_TOOLS).containsExactly(McpToolName.TASK_LIST, McpToolName.TASK_READ);
         assertThat(WithheldToolContent.TASK_READ_TOOLS).allSatisfy(
-            tool -> assertThat(WithheldToolContent.withholdsErrorText(McpToolName.RUN_PREFIX + tool)).isTrue());
+            tool -> assertThat(WithheldToolContent.withholdsErrorText(tool.runName())).isTrue());
     }
 
 

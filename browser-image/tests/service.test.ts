@@ -46,6 +46,7 @@ import {
   sameSignature,
 } from "../service/protocol.ts";
 import { DialogGuard } from "../service/dialog-guard.ts";
+import { FRESH_MS, QUIET_MS, ReceivedFiles } from "../service/files.ts";
 import type { ScreenService } from "../service/screen-service.ts";
 import {
   HEALTH_PATH,
@@ -310,6 +311,8 @@ async function startService(
     allowed = "127.0.0.1",
     cdp = new FakeCdp(),
     screen = undefined as ServiceOptions["screen"],
+    login = undefined as ServiceOptions["login"],
+    files = undefined as ServiceOptions["files"],
     commit = responses.ready.body.result.commit as string | null,
   } = {},
 ) {
@@ -323,6 +326,8 @@ async function startService(
     rejects: { rejected: (reason) => void rejected.push(reason) },
     trimGapMs: 1,
     screen,
+    login,
+    files,
     attached: () => !cdp.down,
     commit,
   });
@@ -394,6 +399,45 @@ test("ready 는 서명한 응답으로 이름표와 동작 목록, Chromium 응�
     (await service.call("ready")).body,
     responses.ready_chromium_down.body,
   );
+});
+
+test("누르기 전의 로그인 화면 확인은 화면을 움직인 일로 적지 않아, 대화 둘이 이어 써도 뒤 대화가 받은 파일을 저장할 수 있다", async (t) => {
+  const directory = tempDir(t);
+  let now = Date.now() - FRESH_MS - 5_000;
+  const files = new ReceivedFiles(directory, () => now);
+  const service = await startService(t, {
+    files,
+    login: { run: async () => ({}) } as unknown as ServiceOptions["login"],
+  });
+  const latest = async () => {
+    const { body } = await service.call("file.latest", {
+      body: JSON.stringify({ conversation: "102" }),
+    });
+    return body.result;
+  };
+  files.acted("101")();
+  now = Date.now() - 20;
+  for (const op of [
+    "login.read",
+    "login.site-display",
+    "login.picture",
+    "login.tabs",
+    "login.marked",
+  ])
+    assert.equal((await service.call(op, { body: "{}" })).status, 200);
+  files.acted("102")();
+  writeFileSync(join(directory, "문서.pdf"), "%PDF-1.4");
+  now = Date.now() + QUIET_MS + 100;
+  assert.equal((await latest()).file?.name, "문서.pdf");
+
+  // 로그인이 화면을 움직인 뒤에 받은 파일은 여전히 누구의 것인지 모른다
+  // 앞 파일이 이 조작보다 먼저 시작한 것이 되게 한다
+  await new Promise((done) => setTimeout(done, 50));
+  now = Date.now() - 5;
+  await service.call("login.press", { body: "{}" });
+  writeFileSync(join(directory, "로그인 뒤.pdf"), "%PDF-1.4");
+  now = Date.now() + QUIET_MS + 100;
+  assert.equal((await latest()).others, 1);
 });
 
 test("이미지의 commit 을 모르면 ready 의 commit 칸은 null 이다", async (t) => {

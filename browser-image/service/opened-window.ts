@@ -23,7 +23,7 @@ const ARRIVE_MS = 8000;
 const LOAD_MS = 3000;
 /** 열린 문서가 스스로 옮겨 가는지 지켜보는 시간이다. */
 const QUIET_MS = 500;
-/** 검사를 거는 명령의 답을 기다리는 상한이다. */
+/** 검사를 거는 명령과, 걸지 못한 창을 닫는 명령의 답을 기다리는 상한이다. */
 const GUARD_MS = 2000;
 /** 푼 창이 첫 요청을 보내기를 기다리는 상한이다. 빈 창은 요청 없이 남는다. */
 const FIRST_MS = 2000;
@@ -110,7 +110,11 @@ class Child {
       pause(GUARD_MS, undefined, { ref: false }),
     ]);
     if (!this.guard) {
-      await this.send("Page.close").catch(() => {});
+      // 답이 없다고 계속 기다리면 이 연결이 끊기지 않아 다음 누르기도 시작하지 못한다
+      await Promise.race([
+        this.send("Page.close").catch(() => {}),
+        pause(GUARD_MS, undefined, { ref: false }),
+      ]);
       return;
     }
     // 멈춘 창에서는 렌더러가 답할 명령이 끝나지 않는다. 보낸 차례대로 처리되므로 기다리지 않는다
@@ -339,7 +343,7 @@ export class OpenedWindows {
 
   /**
    * 남기지 않는 창을 모두 닫고 감시를 끝낸다. 먼저 끊으면 붙잡아 둔 요청이 나가므로 닫은 뒤에 연결을 끊는다.
-   * 닫을 창은 부른 때에 정한다. 그 뒤에 열린 창은 누르기가 연 것이 아니라 건드리지 않는다.
+   * 닫을 창은 부른 때에 정한다. 그 뒤에 열린 창은 건드리지 않는다.
    * 남은 시간이 모자라면 먼저 끝나고 닫기는 뒤에서 마친다. 성공한 누르기를 마감으로 답하지 않게 하려는 것이다.
    */
   async close({ shut, hide, remaining }: Closing): Promise<void> {

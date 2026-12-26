@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 
 import com.bifos.assistant.context.application.SharedInstructionEditor;
+import com.bifos.assistant.context.application.SharedInstructions;
 import com.bifos.assistant.context.application.dto.DefaultChangeAction;
+import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.context.application.dto.InstructionSectionKey;
 import com.bifos.assistant.context.application.dto.SharedInstructionSection;
 import com.bifos.assistant.context.application.dto.SharedInstructionState;
@@ -32,6 +34,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -49,6 +53,9 @@ class InstructionDocumentsTest {
 
     @Autowired
     SharedInstructionEditor editor;
+
+    @Autowired
+    SharedInstructions shared;
 
     @Autowired
     InstructionSets sets;
@@ -163,6 +170,50 @@ class InstructionDocumentsTest {
         assertCode(() -> editor.save(admin, KEY, "{{모르는 자리}}" + NAMES, 1), ErrorCode.VALIDATION_FAILED);
 
         assertThat(editor.section(admin, KEY).versions()).hasSize(1);
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = InstructionSectionKey.class, names = {"TOOL_CALL", "TOOL_FAILURE", "APPROVAL_CARD", "RELOGIN", "CONNECTION_CARD", "TASK_KNOWLEDGE"})
+    @DisplayName("안전을 다루는 옮긴 절도 경고와 함께 첫 버전이 보이고, 저장하면 모든 그룹의 모든 실행에 들며, 되돌리면 첫 글이다")
+    void savesAndRestoresMovedSections(InstructionSectionKey moved) {
+        SharedInstructionSection seeded = editor.section(admin, moved);
+        assertThat(seeded.state()).isEqualTo(SharedInstructionState.DEFAULT);
+        assertThat(seeded.revision()).isEqualTo(1);
+        assertThat(seeded.warning() == null).as("작업 지식 절만 경고가 없다").isEqualTo(moved == InstructionSectionKey.TASK_KNOWLEDGE);
+
+        String edited = seeded.body() + "\n관리자가 더한 줄이다.";
+        SharedInstructionSection saved = editor.save(admin, moved, edited, 1);
+
+        assertThat(saved).extracting(SharedInstructionSection::state, SharedInstructionSection::revision, SharedInstructionSection::body, SharedInstructionSection::defaultBody)
+            .containsExactly(SharedInstructionState.MODIFIED, 2L, edited, seeded.body());
+        for (InstructionScope scope : InstructionScope.values()) {
+            assertThat(shared.compose(groupId + 500_000, scope, false).text()).contains("# " + seeded.title() + "\n\n" + edited);
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM group_setting WHERE setting_key = ?", Integer.class, moved.settingKey())).isZero();
+        assertThat(editor.restore(admin, moved, null, 2).body()).isEqualTo(seeded.body());
+    }
+
+
+    @Test
+    @DisplayName("작업 지식 절을 고쳐도 브라우저 공통 요령을 먼저 읽는 줄이 모든 실행에서 바로 뒤에 붙는다")
+    void browserGuideSurvivesTaskKnowledgeEdit() {
+        String edited = editor.section(admin, InstructionSectionKey.TASK_KNOWLEDGE).body() + "\n관리자가 더한 줄이다.";
+        editor.save(admin, InstructionSectionKey.TASK_KNOWLEDGE, edited, 1);
+
+        for (InstructionScope scope : InstructionScope.values()) {
+            assertThat(shared.compose(groupId, scope, false).text()).contains(edited + "\n" + sets.current().body(InstructionCatalog.BROWSER_GUIDE) + "\n공용 playbook: ");
+        }
+    }
+
+
+    @Test
+    @DisplayName("승인 판정을 가리키는 이름이 빠진 승인 카드 글은 저장되지 않는다")
+    void rejectsApprovalCardWithoutVerdictName() {
+        String broken = editor.section(admin, InstructionSectionKey.APPROVAL_CARD).body().replace("[승인 대기]", "승인 판정");
+
+        assertCode(() -> editor.save(admin, InstructionSectionKey.APPROVAL_CARD, broken, 1), ErrorCode.VALIDATION_FAILED);
+        assertThat(editor.section(admin, InstructionSectionKey.APPROVAL_CARD).versions()).hasSize(1);
     }
 
 
