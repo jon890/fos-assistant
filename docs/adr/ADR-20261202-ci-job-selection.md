@@ -25,6 +25,7 @@
 - 개정 2026-12-26: `unit` 을 `quality` 에, 별도 workflow 이던 `pr-size` 의 크기 재기를 `public-safe` 에 합친다. 브랜치 보호의 필수 체크에서 `unit` 을 뺀다. "문서만 바꾼 PR", "Draft 와 Ready", "Draft 의 판정 이름", 대안 기각의 "quality job 의 웹 단계를 따로 나누기" 가 바뀌고, 까닭은 "작은 검사를 두 job 으로 합친 까닭" 이 갖는다(사용자 결정 2026-12-26).
 - 개정 2026-12-26(매시간 실행): main 의 정기 실행을 6시간마다에서 매시간으로 바꾸고, 전체 검사를 통과한 커밋은 건너뛴다. "매시간 정기 실행" 이 생기고 "실행 종류", 표의 정기 실행 줄, "결과" 가 바뀐다([#2725](https://github.com/jon890/fos-assistant/issues/2725)).
 - 개정 2026-12-26(실제 검증 기록): `위험:금융`, `위험:보안` 라벨이 붙은 Ready PR 은 본문에 로컬 실제 검증 기록이 없으면 `quality` 가 실패한다. "실제 검증 기록 검사" 가 생기고 "라벨 이벤트", "Draft 의 판정 이름", "토큰" 이 바뀐다([#2725](https://github.com/jon890/fos-assistant/issues/2725)).
+- 개정 2026-12-26(짧은 검사): `hermes-connectors` 를 `hermes-python` 에, `backend-login-icon-image` 를 `backend-mysql 1/2` 에 합친다. 도는 검사와 필수 체크 이름은 그대로다. "준비가 같은 짧은 검사를 합친 까닭" 이 생긴다([#2837](https://github.com/jon890/fos-assistant/issues/2837)).
 - **현재 규칙의 원본**: 경로 규칙과 판정은 `scripts/ci/ci-paths.mjs`, 검사 이름별 입력과 판정은 `scripts/ci/ci-required.ts`, `quality` 가 돌리는 검사는 `scripts/ci/quality-checks.ts`, job 구성은 `.github/workflows/ci.yml` 과 그것이 부르는 `ci-*.yml` 이 갖고, 머지 직전 판정은 orch 머지 큐가 한다(규칙은 orch 스킬과 로컬 orch 설정). 규칙의 대표 경우는 `scripts/ci/ci-paths.test.ts` 가 확인한다
 - **결정**: PR 의 바뀐 경로로 job 마다 돌릴지를 고른다. 판정 job `required` 하나가 모든 검사 job 을 기다린 뒤, 돌려야 했던 job 은 `success` 만, 건너뛰기로 한 job 은 `skipped` 만 통과로 본다. 규칙은 보수적으로 두어 모르면 전체를 돌린다. 정기 실행(매시간)과 수동 실행은 전체를, main push 는 가벼운 검사만 돌리고 판정 job 은 돌리지 않는다. PR 은 `검사:전체` 라벨이 없으면 브라우저와 E2E 를 건너뛰고, Draft 면 백엔드와 Hermes 검사도 건너뛴다. GitHub merge queue 와 auto-merge 대신 orch 머지 큐의 판정으로 머지한다
 - **옮겨 온 곳**: [ADR-20261012 / ci-path-filter](archive/ADR-20261012-ci-path-filter.md) 의 결정 가운데 오래 남길 것만 옮겼다. 원본의 당시 맥락과 작업 기록, 측정은 원본에 남는다
@@ -130,6 +131,16 @@ PR 과 main push 는 빠른 검사만 돌아 약 10분 안에 끝내는 것을 �
 - **크기 라벨**: PR 에 라벨을 붙이는 `size-label` 만 쓰기 권한을 갖고, 지금 라벨과 크기가 다를 때만 돈다. PR 코드를 받거나 실행하지 않는다. 크기를 재지 못해도 `public-safe` 는 통과하고, `size-label` 은 `required` 가 기다리지 않는다. 비교 기준은 이벤트의 `base.sha` 대신 CI 가 합친 main 이다. 이력을 더 받지 않고 경로 판정과 같은 변경을 센다.
 - **토큰**: 토큰은 main push 의 비교 기준을 찾는 단계와 실제 검증 기록을 보는 단계에만 넘긴다. 저장소의 테스트와 빌드를 돌리는 단계는 토큰을 받지 않는다.
 - **감당할 것**: 품질과 웹 검사가 없는 PR(문서, Hermes)은 저장소 단위 검사가 `public-safe` 뒤에 시작해, runner 대기가 없을 때는 약 20초 늦게 끝난다. 실패한 job 만 다시 돌려도 `quality` 의 검사가 모두 다시 돈다. `quality` 가 가장 늦게 끝나는 PR(라벨 없는 Draft, 웹만 바꾼 PR)은 runner 대기가 없으면 위의 차이만큼 늦게 끝난다. 백엔드와 Hermes 까지 도는 PR 은 그 검사들이 더 늦게 끝난다.
+
+### 준비가 같은 짧은 검사를 합친 까닭
+
+동시 job 한도가 차면 2분짜리 검사도 runner 를 3분 넘게 기다렸다. 2026-12-26 에 끝난 성공 실행 약 70개의 중앙값은 `hermes-connectors` 2.2분, `backend-login-icon-image` 1.5분이고, 가장 긴 백엔드 갈래(`app rest`)는 7.0분이다.
+
+- **커넥터 검사는 `hermes-python`(4.6분)에**: checkout, Python, Bun, Python 의존성까지 준비가 같다. 합치면 약 6.5분으로 어림해 가장 긴 백엔드 갈래를 넘지 않는다. 배포 묶음 비교는 Python 테스트가 캐시 파일을 남기기 전에 돌린다. 2026-11-03 에 나눌 때는 한 job 이 516초였지만 그 뒤 두 검사가 모두 짧아졌다.
+- **파비콘 검사는 `backend-mysql 1/2`(4.6분)에**: Java 와 Gradle 준비가 같고 백엔드 갈래 가운데 가장 먼저 끝난다. 이 갈래에서만 Node 를 더 준비한다.
+- **결과 보기**: 준비를 마쳤으면 앞 검사가 실패해도 나머지를 돌리고, 검사마다의 결과를 실행 요약에 표로 낸다. 하나라도 실패하면 job 이 실패한다. Python 테스트만 커넥터 entry 를 만들지 못하면 돌지 않는다.
+- **합치지 않은 것**: `size-label` 은 쓰기 권한을 갖는다. `public-safe` 에 넣으면 PR 코드를 실행하는 단계까지 그 권한을 받는다. `browser-pure` 는 "판정 job 을 하나로 합친 까닭" 의 까닭이 그대로다.
+- **감당할 것**: Hermes 만 바꾼 PR 은 runner 대기가 없으면 약 2분 늦게 끝난다. 실패한 job 만 다시 돌려도 합친 검사가 모두 다시 돈다.
 
 ### 백엔드 단위 검사 시간
 
