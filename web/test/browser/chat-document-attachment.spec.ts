@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { openStart } from "./helpers.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
 /** 머리가 맞는 작은 PDF 다. 서버는 확장자로 형식을 정하고 `%PDF-` 머리를 확인한다. */
@@ -36,7 +37,7 @@ test("문서는 칩으로 붙고 파일을 읽을 도구가 없으면 까닭을 
   await test.step("셸이나 파일 도구가 없는 에이전트는 파일 고르기를 막고 까닭을 보인다", async () => {
     if (testInfo.project.name !== "desktop") return;
     await agentTools(page, false);
-    await page.goto("/");
+    await openStart(page);
 
     await page
       .getByTestId("composer-shell")
@@ -68,7 +69,7 @@ test("문서는 칩으로 붙고 파일을 읽을 도구가 없으면 까닭을 
     if (testInfo.project.name !== "desktop") return;
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await agentTools(page, true);
-    await page.goto("/");
+    await openStart(page);
 
     await page
       .getByTestId("composer-shell")
@@ -113,7 +114,7 @@ test("문서는 칩으로 붙고 파일을 읽을 도구가 없으면 까닭을 
     if (testInfo.project.name !== "desktop") return;
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await agentTools(page, true);
-    await page.goto("/");
+    await openStart(page);
 
     await page
       .getByTestId("composer-shell")
@@ -142,7 +143,7 @@ test("문서는 칩으로 붙고 파일을 읽을 도구가 없으면 까닭을 
     if (testInfo.project.name === "mobile")
       await page.setViewportSize({ width: 360, height: 780 });
     await agentTools(page, false);
-    await page.goto("/");
+    await openStart(page);
     await page
       .getByTestId("composer-shell")
       .getByRole("button", { name: "더하기" })
@@ -168,7 +169,7 @@ test("붙여넣은 긴 글은 TXT 첨부가 되고 읽지 못하면 글을 그�
   await test.step("4,000자까지는 입력에 남기고 넘으면 글을 확인하고 지울 수 있는 TXT로 붙인다", async () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await agentTools(page, true);
-    await page.goto("/");
+    await openStart(page);
     const input = page.getByRole("textbox", { name: "메시지" });
     const short = "가".repeat(4_000);
     await paste(page, short);
@@ -192,7 +193,7 @@ test("붙여넣은 긴 글은 TXT 첨부가 되고 읽지 못하면 글을 그�
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await agentTools(page, true);
-    await page.goto("/");
+    await openStart(page);
     const long = "기억할 글\n".repeat(2_000);
     await paste(page, long);
     await expect(page.getByTestId("attachment-document")).toContainText(
@@ -211,7 +212,7 @@ test("붙여넣은 긴 글은 TXT 첨부가 되고 읽지 못하면 글을 그�
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await agentTools(page, false);
-    await page.goto("/");
+    await openStart(page);
     await page.getByRole("button", { name: "더하기" }).click();
     await expect(page.getByTestId("attach-document")).toHaveAttribute(
       "data-disabled",

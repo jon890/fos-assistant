@@ -35,7 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>묶음 줄 하나가 항목({@code items_json})과 마지막 시도({@code last_attempt_*})를 함께 갖는다
  * (ADR-20261202 / table-drop-steps). 묶음과 시도의 상태는 늘 한 update 에서 바꾼다.
  *
- * <p>{@code items_json} 의 모양은 {@code DeliveryItemsConverter} 가 갖는다. 옛 항목 표에서 옮긴 마이그레이션도 같은 모양을 썼다. 그 마이그레이션은 기준 스냅샷으로 합쳐 지워 git 이력에만 있다
+ * <p>{@code items_json} 의 모양은 {@code DeliveryItems} 가 갖는다. 옛 항목 표에서 옮긴 마이그레이션도 같은 모양을 썼다. 그 마이그레이션은 기준 스냅샷으로 합쳐 지워 git 이력에만 있다
  * (backend/docs/adr/ADR-20261216-migration-baseline.md).
  */
 @Slf4j
@@ -145,11 +145,7 @@ public class ResultDeliveryRecorder {
     }
 
 
-    /**
-     * 묶음에 넣은 결과들이다. 넣은 순서다.
-     *
-     * <p>{@code items_json} 을 읽지 못하면 빈 목록이다. 다시 전달은 남은 항목이 없어 거절한다.
-     */
+    /** 묶음에 넣은 결과들이다. 넣은 순서다. */
     public List<DeliveryItemRef> itemsOf(Long deliveryId) {
         return deliveries.findById(deliveryId).map(ResultDelivery::items).orElse(List.of()).stream()
             .map(item -> new DeliveryItemRef(item.source(), item.resultKey()))

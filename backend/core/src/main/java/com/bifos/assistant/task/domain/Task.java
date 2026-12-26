@@ -11,7 +11,6 @@ import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskState;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -208,10 +207,11 @@ public class Task extends AuditedEntity {
     @Column(name = "resumed_at")
     private Instant resumedAt;
 
-    /** 지켜보기의 처음 부탁과 그 뒤에 바꾼 조건이 담긴 사용자 메시지 번호다. 모르면 빈 목록이다. */
-    @Convert(converter = RequestMessageIdsConverter.class)
+    /** 지켜보기의 처음 부탁과 그 뒤에 바꾼 조건이 담긴 사용자 메시지 번호다. 모르면 null 이고 빈 목록은 저장하지 않는다. */
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "request_message_ids", columnDefinition = "TEXT")
-    private List<Long> requestMessageIds = List.of();
+    @Getter(AccessLevel.NONE)
+    private List<Long> requestMessageIds;
 
     /** 플러그인 선언으로 만든 작업이면 그 선언이다. 사람이 만든 작업은 비어 있다. */
     @Embedded
@@ -324,7 +324,7 @@ public class Task extends AuditedEntity {
      */
     public String contentHash() {
         return Sha256.hex16(Stream.of(
-            title(), instruction(), type, cronExpr, fireAt, conversationMode, missedPolicy, notifyPolicy, modelTier, requestMessageIds)
+            title(), instruction(), type, cronExpr, fireAt, conversationMode, missedPolicy, notifyPolicy, modelTier, requestMessageIds())
             .map(value -> value == null ? "-" : value.toString().length() + ":" + value)
             .collect(Collectors.joining()));
     }
@@ -461,15 +461,21 @@ public class Task extends AuditedEntity {
         Task task = create(ownerUserId, agentId, title, instruction, ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
         task.kind = TaskKind.WATCH;
         task.missedPolicy = MissedPolicy.SKIP;
-        task.requestMessageIds = List.copyOf(requestMessageIds);
+        task.requestMessageIds = requestMessageIds.isEmpty() ? null : List.copyOf(requestMessageIds);
         return task;
+    }
+
+
+    /** 부탁이 담긴 사용자 메시지 번호다. 모르면 빈 목록이다. */
+    public List<Long> requestMessageIds() {
+        return requestMessageIds == null ? List.of() : requestMessageIds;
     }
 
 
     /** 지켜보기에 저장한 부탁을 이 목록으로 바꾼다. */
     public void changeRequest(List<Long> messageIds) {
         requireWatch();
-        this.requestMessageIds = List.copyOf(messageIds);
+        this.requestMessageIds = messageIds.isEmpty() ? null : List.copyOf(messageIds);
     }
 
 
