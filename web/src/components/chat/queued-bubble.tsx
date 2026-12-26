@@ -10,7 +10,8 @@ import {
   queuedKey,
   queuedLine,
 } from "./queued-bubbles";
-import { BubbleStatus, UserBubbleBox, UserBubbleText } from "./user-bubble";
+import { BubbleStatus, UserBubbleBox } from "./user-bubble";
+import { UserMessageText } from "./user-message-text";
 import { CardQuote } from "./card-quote";
 import type { ReplyQuote } from "./ask-replies";
 
@@ -113,7 +114,7 @@ export function QueuedBubbles({
                       ]
                 }
               >
-                <UserBubbleText>{item.text}</UserBubbleText>
+                <UserMessageText text={item.text} />
               </UserBubbleBox>
             </div>
             {item.id === readMarkerId ? (
