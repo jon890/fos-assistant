@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.EvalRunSource;
+import com.bifos.assistant.quality.overview.application.dto.EvalOverviewSource;
 import com.bifos.assistant.quality.domain.type.EvalTurnState;
 import com.bifos.assistant.quality.domain.type.EvalTurnStep;
 import com.bifos.assistant.shared.contract.ReadOnlyContract;
@@ -24,6 +26,8 @@ class EvalEnumContractTest {
         return Stream.of(
             Arguments.of("EvalCause", EvalCause.class),
             Arguments.of("EvalItemStatus", EvalItemStatus.class),
+            Arguments.of("EvalRunSource", EvalRunSource.class),
+            Arguments.of("EvalOverviewSource", EvalOverviewSource.class),
             Arguments.of("EvalTurnState", EvalTurnState.class),
             Arguments.of("EvalTurnStep", EvalTurnStep.class));
     }

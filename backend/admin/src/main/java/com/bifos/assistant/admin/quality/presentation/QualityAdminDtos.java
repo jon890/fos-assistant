@@ -28,6 +28,15 @@ public final class QualityAdminDtos {
     public record PrepareEvaluationUserRequest(@NotBlank @Pattern(regexp = "[a-z0-9][a-z0-9-]{0,63}") String hermesProfile) {
     }
 
+    /** 로컬 결과를 올리는 인증값이다. 글로 바꿀 때 값이 나가지 않게 가린다. */
+    public record WriteEvalImportTokenRequest(@NotBlank String token) {
+
+        @Override
+        public String toString() {
+            return "WriteEvalImportTokenRequest[token=***]";
+        }
+    }
+
     /**
      * 평가 전용 사용자의 준비 상태다.
      *

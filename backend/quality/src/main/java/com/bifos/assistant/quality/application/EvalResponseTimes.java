@@ -58,10 +58,10 @@ public class EvalResponseTimes {
     }
 
 
-    /** 그룹의 최근 평가 가운데 그 묶음의 문항 시간이 있는 평가를 최근 것부터 한 줄씩 낸다. */
+    /** 그룹에서 이 서버가 돌린 최근 평가 가운데 그 묶음의 문항 시간이 있는 평가를 최근 것부터 한 줄씩 낸다. */
     public List<EvalResponseTimeRow> compare(CurrentUser admin, String bundleId) {
         List<EvalResponseTimeRow> result = new ArrayList<>();
-        for (QualityRun run : rows.findRecent(admin.groupId(), QualityRunKind.EVAL, RECENT_RUNS)) {
+        for (QualityRun run : rows.findRecentOperations(admin.groupId(), QualityRunKind.EVAL, RECENT_RUNS)) {
             EvalResult eval = run.evalResult();
             if (eval == null) {
                 continue;

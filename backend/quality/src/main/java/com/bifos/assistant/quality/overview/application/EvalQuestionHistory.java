@@ -56,7 +56,7 @@ public class EvalQuestionHistory {
 
     /**
      * 평가의 문항마다 같은 문항을 같은 정한 모델로 돌린, 더 일찍 시작한 가장 가까운 결과를 찾는다. 단계로 돈 평가는 같은 단계끼리 견준다. 건너뛰었거나 보내지 못한 결과는
-     * 견줄 시간과 비용이 없어 고르지 않는다.
+     * 견줄 시간과 비용이 없어 고르지 않는다. 운영 결과와 로컬 결과는 서로 견주지 않는다.
      *
      * @throws ApiException 없거나 다른 그룹의 평가면 {@code QUALITY_EVAL_NOT_FOUND}
      */
@@ -74,7 +74,7 @@ public class EvalQuestionHistory {
 
 
     /**
-     * 묶음 파일의 문항을 파일 순서로 낸다.
+     * 묶음 파일의 문항을 파일 순서로 낸다. 마지막 결과는 이 서버가 돌린 것만 본다.
      *
      * @throws ApiException 모르는 묶음이면 {@code QUALITY_EVAL_BUNDLE_UNKNOWN}
      */
@@ -83,7 +83,7 @@ public class EvalQuestionHistory {
             .orElseThrow(() -> new ApiException(ErrorCode.QUALITY_EVAL_BUNDLE_UNKNOWN, "no such eval bundle"));
         Map<QuestionKey, EndedItem> last = new HashMap<>();
         // 오래된 것부터 읽으므로 뒤에 넣은 것이 마지막 결과다
-        finished(admin, EvalOverviewService.MAX_DAYS).forEach(found -> last.put(found.key(), found));
+        finished(admin, EvalOverviewService.MAX_DAYS).filter(found -> !found.local()).forEach(found -> last.put(found.key(), found));
         return bundle.questions().stream()
             .map(question -> new EvalQuestionRow(question.id(), question.tag(), question.turns().size(),
                 Optional.ofNullable(last.get(new QuestionKey(bundleId, question.id()))).map(EvalQuestionHistory::result).orElse(null)))
@@ -117,7 +117,8 @@ public class EvalQuestionHistory {
         while (found.size() < wanted.size()) {
             List<QualityRun> page = rows.findRecentBefore(run.groupId(), QualityRunKind.EVAL, before,
                 PAGE_SIZE);
-            page.stream().flatMap(EndedItem::of)
+            // 올린 결과는 받은 순서로 번호가 붙어 시작한 때도 함께 본다
+            page.stream().filter(earlier -> earlier.source() == run.source() && !earlier.startedAt().isAfter(run.startedAt())).flatMap(EndedItem::of)
                 .filter(item -> item.sent() && item.planned().equals(planned) && wanted.contains(item.key()))
                 .forEach(item -> found.putIfAbsent(item.key(), previous(item)));
             if (page.size() < PAGE_SIZE) {
@@ -139,7 +140,7 @@ public class EvalQuestionHistory {
 
     private static EvalQuestionResult result(EndedItem found) {
         ItemUsage usage = found.item().usage();
-        return new EvalQuestionResult(found.run().publicId(), found.startedAt(), found.item().status(), found.cause(), found.item().reasonCode(),
+        return new EvalQuestionResult(found.run().publicId(), found.run().source(), found.startedAt(), found.item().status(), found.cause(), found.item().reasonCode(),
             found.rule(), found.item().failures(), found.item().stoppedTurn(), found.planned().tier(), found.planned().model(), found.served(), found.mismatched(),
             found.item().elapsedMs(), usage == null ? null : usage.inputTokens(), usage == null ? null : usage.outputTokens(),
             usage == null ? null : usage.costMicros(), usage == null ? null : usage.currency());

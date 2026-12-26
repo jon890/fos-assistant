@@ -7,6 +7,7 @@ import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.FeatureResultsConverter;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.ScenarioResult;
+import com.bifos.assistant.quality.domain.type.EvalRunSource;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
@@ -44,12 +45,6 @@ public class EvalRunStore {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    /** 이 서버가 돌린 실행이다. 밖에서 올린 결과는 다른 값으로 들어온다. */
-    private static final String OPERATIONS = "OPERATIONS";
-
-    /** 한 실행은 문항마다 한 번 돌린다. */
-    private static final int FIRST_ATTEMPT = 1;
-
     /** {@code eval_item.rule} 의 길이다. */
     private static final int RULE_LENGTH = 100;
 
@@ -81,16 +76,17 @@ public class EvalRunStore {
         GeneratedKeyHolder key = new GeneratedKeyHolder();
         PinnedModel planned = run.kind() == QualityRunKind.EVAL ? run.evalResult().model() : null;
         database.query(jdbc -> state(jdbc.sql("""
-                insert into eval_run (public_id, source, external_key, group_id, kind, trigger_type, status, run_slot, tier, planned_provider,
+                insert into eval_run (public_id, source, external_key, commit_sha, group_id, kind, trigger_type, status, run_slot, tier, planned_provider,
                     planned_model, started_at, finished_at, deadline_at, elapsed_ms, item_count, model_call_count, model_calls_complete, result_json,
                     created_at)
-                values (:publicId, :source, :externalKey, :groupId, :kind, :trigger, :status, :runSlot, :tier, :plannedProvider,
+                values (:publicId, :source, :externalKey, :commitSha, :groupId, :kind, :trigger, :status, :runSlot, :tier, :plannedProvider,
                     :plannedModel, :startedAt, :finishedAt, :deadlineAt, :elapsedMs, :itemCount, :modelCallCount, :modelCallsComplete, :result,
                     :createdAt)
                 """), run)
             .param("publicId", bytes(run.publicId()))
-            .param("source", OPERATIONS)
-            .param("externalKey", run.publicId().toString())
+            .param("source", run.source().name())
+            .param("externalKey", run.externalKey().toString())
+            .param("commitSha", run.commitSha())
             .param("groupId", run.groupId())
             .param("kind", run.kind().name())
             .param("trigger", run.trigger().name())
@@ -135,34 +131,37 @@ public class EvalRunStore {
 
     private void saveItems(Long runId, List<ItemResult> items) {
         List<ItemResult> stored = items(List.of(runId)).getOrDefault(runId, List.of());
+        Map<List<String>, Integer> attempts = new HashMap<>();
         for (ItemResult item : items) {
-            Optional<ItemResult> before = stored.stream().filter(existing -> existing.sameQuestion(item)).findFirst();
+            // 회차는 같은 문항이 나온 순서다. 이 서버의 실행은 문항마다 한 번 돌고, 올린 결과는 여러 번 돌았을 수 있다
+            int attempt = attempts.merge(List.of(item.bundle(), item.question()), 1, Integer::sum);
+            Optional<ItemResult> before = stored.stream().filter(existing -> existing.sameQuestion(item)).skip(attempt - 1L).findFirst();
             if (before.isEmpty()) {
                 database.query(jdbc -> values(jdbc.sql("""
                         insert into eval_item (run_id, bundle_key, question_key, attempt, status, reason_code, cause, rule, stopped_turn, elapsed_ms,
                             input_tokens, output_tokens, cost_micros, currency, detail)
                         values (:runId, :bundle, :question, :attempt, :status, :reasonCode, :cause, :rule, :stoppedTurn, :elapsedMs,
                             :inputTokens, :outputTokens, :costMicros, :currency, :detail)
-                        """), runId, item).update());
+                        """), runId, item, attempt).update());
             } else if (!before.get().equals(item)) {
                 database.query(jdbc -> values(jdbc.sql("""
                         update eval_item set status = :status, reason_code = :reasonCode, cause = :cause, rule = :rule, stopped_turn = :stoppedTurn,
                             elapsed_ms = :elapsedMs, input_tokens = :inputTokens, output_tokens = :outputTokens, cost_micros = :costMicros,
                             currency = :currency, detail = :detail
                         where run_id = :runId and bundle_key = :bundle and question_key = :question and attempt = :attempt
-                        """), runId, item).update());
+                        """), runId, item, attempt).update());
             }
         }
     }
 
 
-    private static JdbcClient.StatementSpec values(JdbcClient.StatementSpec sql, Long runId, ItemResult item) {
+    private static JdbcClient.StatementSpec values(JdbcClient.StatementSpec sql, Long runId, ItemResult item, int attempt) {
         ItemUsage usage = item.usage();
         String rule = item.rule();
         return sql.param("runId", runId)
             .param("bundle", item.bundle())
             .param("question", item.question())
-            .param("attempt", FIRST_ATTEMPT)
+            .param("attempt", attempt)
             .param("status", item.status().name())
             .param("reasonCode", item.reasonCode())
             .param("cause", item.cause() == null ? null : item.cause().name())
@@ -188,6 +187,13 @@ public class EvalRunStore {
     }
 
 
+    /** 온 곳의 번호로 찾는다. 같은 결과가 다시 올라왔는지 본다. */
+    public Optional<QualityRun> findByKey(EvalRunSource source, UUID externalKey) {
+        return find("where source = :source and external_key = :externalKey", Map.of("source", source.name(), "externalKey", externalKey.toString()))
+            .stream().findFirst();
+    }
+
+
     /** 실행 슬롯을 쥔 줄이다. 유일 제약이 한 줄만 허용한다. 공통 시작 잠금 안에서 읽는다. */
     public Optional<QualityRun> findSlotHolder() {
         return find("where run_slot = :slot", Map.of("slot", QualityRun.SLOT)).stream().findFirst();
@@ -207,15 +213,15 @@ public class EvalRunStore {
     }
 
 
-    /** 끝난 그 종류의 줄이다. 비우기가 끝나지 않은 실행을 찾는다. */
+    /** 이 서버가 돌려 끝난 그 종류의 줄이다. 비우기가 끝나지 않은 실행을 찾는다. */
     public List<QualityRun> findEnded(QualityRunKind kind) {
-        return find("where kind = :kind and status <> 'RUNNING' order by id", Map.of("kind", kind.name()));
+        return find("where kind = :kind and source = 'OPERATIONS' and status <> 'RUNNING' order by id", Map.of("kind", kind.name()));
     }
 
 
-    /** 그 시각 전에 시작해 그 상태로 끝난 그 종류의 줄이다. 보관 기간이 지난 대화를 찾는다. */
+    /** 이 서버가 돌린 줄 가운데 그 시각 전에 시작해 그 상태로 끝난 그 종류의 줄이다. 보관 기간이 지난 대화를 찾는다. */
     public List<QualityRun> findStartedBefore(QualityRunKind kind, QualityRunStatus status, Instant before) {
-        return find("where kind = :kind and status = :status and started_at < :before order by id",
+        return find("where kind = :kind and source = 'OPERATIONS' and status = :status and started_at < :before order by id",
             Map.of("kind", kind.name(), "status", status.name(), "before", utc(before)));
     }
 
@@ -234,6 +240,13 @@ public class EvalRunStore {
     }
 
 
+    /** 이 서버가 돌린 그 종류 실행만 최근 순으로 읽는다. 올린 결과가 많아도 읽는 수를 차지하지 않는다. */
+    public List<QualityRun> findRecentOperations(Long groupId, QualityRunKind kind, int limit) {
+        return find("where group_id = :groupId and kind = :kind and source = 'OPERATIONS' order by id desc limit :limit",
+            Map.of("groupId", groupId, "kind", kind.name(), "limit", limit));
+    }
+
+
     /** {@code id} 보다 앞선 실행을 최근 순으로 읽는다. 다음 쪽이다. */
     public List<QualityRun> findRecentBefore(Long groupId, QualityRunKind kind, Long id, int limit) {
         return find("where group_id = :groupId and kind = :kind and id < :id order by id desc limit :limit",
@@ -247,16 +260,16 @@ public class EvalRunStore {
     }
 
 
-    /** 이 DB 의 첫 실행이 시작한 시각이다. 아직 없으면 비어 있다. */
+    /** 이 서버가 돌린 첫 실행이 시작한 시각이다. 아직 없으면 비어 있다. 올린 결과의 시각은 다른 컴퓨터의 것이라 보지 않는다. */
     public Optional<Instant> firstStartedAt() {
-        return database.query(jdbc -> jdbc.sql("select started_at from eval_run order by started_at limit 1")
+        return database.query(jdbc -> jdbc.sql("select started_at from eval_run where source = 'OPERATIONS' order by started_at limit 1")
             .query((row, index) -> instant(row, "started_at")).optional());
     }
 
 
     private List<QualityRun> find(String where, Map<String, ?> params) {
         List<RunRow> rows = database.query(jdbc -> jdbc.sql("""
-                select id, public_id, group_id, kind, trigger_type, status, run_slot, started_at, finished_at, deadline_at, elapsed_ms, item_count,
+                select id, public_id, source, external_key, commit_sha, group_id, kind, trigger_type, status, run_slot, started_at, finished_at, deadline_at, elapsed_ms, item_count,
                     model_call_count, model_calls_complete, result_json
                 from eval_run
                 """ + where).params(params).query((row, index) -> row(row)).list());
@@ -283,6 +296,9 @@ public class EvalRunStore {
         return new RunRow(row.getLong("id"), QualityRunKind.valueOf(row.getString("kind")), json(row, "result_json"), QualityRun.stored()
             .id(row.getLong("id"))
             .publicId(uuid(row.getBytes("public_id")))
+            .source(EvalRunSource.valueOf(row.getString("source")))
+            .externalKey(UUID.fromString(row.getString("external_key")))
+            .commitSha(row.getString("commit_sha"))
             .groupId(row.getLong("group_id"))
             .kind(QualityRunKind.valueOf(row.getString("kind")))
             .trigger(QualityRunTrigger.valueOf(row.getString("trigger_type")))

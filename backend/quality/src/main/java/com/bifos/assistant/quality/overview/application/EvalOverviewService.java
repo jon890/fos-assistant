@@ -16,6 +16,7 @@ import com.bifos.assistant.quality.overview.application.dto.EvalBundleUsage;
 import com.bifos.assistant.quality.overview.application.dto.EvalCauseRow;
 import com.bifos.assistant.quality.overview.application.dto.EvalModelUsage;
 import com.bifos.assistant.quality.overview.application.dto.EvalOverview;
+import com.bifos.assistant.quality.overview.application.dto.EvalOverviewSource;
 import com.bifos.assistant.quality.overview.application.dto.EvalTotals;
 import com.bifos.assistant.quality.overview.application.dto.RunningEval;
 import com.bifos.assistant.quality.overview.application.dto.StuckQuestion;
@@ -57,19 +58,22 @@ public class EvalOverviewService {
 
     /**
      * @param days 지금부터 거꾸로 센 날 수
+     * @param source 로컬 결과도 셀지. 계속 막히는 문항은 어느 쪽이어도 로컬 결과를 세지 않는다. 고치는 중인 코드로 돌아 이어진 횟수가 운영에서 막힌 것을 뜻하지 않는다
      * @throws ApiException {@code days} 가 1 부터 90 밖이면 {@code VALIDATION_FAILED}
      */
-    public EvalOverview overview(CurrentUser admin, int days) {
+    public EvalOverview overview(CurrentUser admin, int days, EvalOverviewSource source) {
         Duration length = days(days);
         Instant to = clock.instant();
         Instant from = to.minus(length);
         List<QualityRun> runs = rows.findStartedSince(
             admin.groupId(), QualityRunKind.EVAL, from.minus(length));
         Map<Boolean, List<EndedItem>> byPeriod = runs.stream().flatMap(EndedItem::of)
+            .filter(found -> source == EvalOverviewSource.ALL || !found.local())
             .collect(Collectors.partitioningBy(found -> !found.run().startedAt().isBefore(from)));
         List<EndedItem> current = byPeriod.get(true);
         EvalTotals previous = totals(byPeriod.get(false));
-        return new EvalOverview(from, to, totals(current), previous.items() == 0 ? null : previous, causes(current), stuck(current),
+        return new EvalOverview(from, to, totals(current), previous.items() == 0 ? null : previous, causes(current),
+            stuck(current.stream().filter(found -> !found.local()).toList()),
             bundleUsages(current), models(current), running(admin));
     }
 

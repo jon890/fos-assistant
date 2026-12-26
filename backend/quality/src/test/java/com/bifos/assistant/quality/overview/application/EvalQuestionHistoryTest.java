@@ -9,6 +9,7 @@ import static com.bifos.assistant.quality.overview.application.EvalSamples.cost;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.failed;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.interrupted;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.item;
+import static com.bifos.assistant.quality.overview.application.EvalSamples.local;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.passed;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.run;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.served;
@@ -42,6 +43,7 @@ import com.bifos.assistant.quality.overview.application.dto.EvalQuestionDetail;
 import com.bifos.assistant.quality.overview.application.dto.EvalQuestionResult;
 import com.bifos.assistant.quality.overview.application.dto.EvalQuestionRow;
 import com.bifos.assistant.quality.overview.application.dto.EvalTurnView;
+import com.bifos.assistant.quality.domain.type.EvalRunSource;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -181,6 +183,36 @@ class EvalQuestionHistoryTest {
         assertThat(detail.results()).hasSize(1);
         assertThatThrownBy(() -> history.question(ADMIN, "demo", "missing", 90))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.QUALITY_EVAL_NOT_FOUND));
+    }
+
+
+    @Test
+    @DisplayName("운영 결과와 로컬 결과는 서로 앞 결과로 고르지 않는다")
+    void comparesSameSourceOnly() {
+        QualityRun run = run(9, 1, passed("q", null));
+        QualityRun operations = run(7, 3, passed("q", cost(2L, "USD")));
+        earlier(run, local(run(8, 2, passed("q", cost(1L, "USD")))), operations);
+
+        assertThat(history.comparison(ADMIN, run.publicId()).items()).singleElement()
+            .satisfies(item -> assertThat(item.previous().runPublicId()).isEqualTo(operations.publicId()));
+
+        QualityRun uploaded = local(run(9, 1, passed("q", null)));
+        earlier(uploaded, operations);
+        assertThat(history.comparison(ADMIN, uploaded.publicId()).items()).singleElement()
+            .satisfies(item -> assertThat(item.previous()).isNull());
+    }
+
+
+    @Test
+    @DisplayName("문항 목록의 마지막 결과는 운영 것만 보고, 문항 하나의 결과에는 로컬 것도 온 곳과 함께 보인다")
+    void marksLocalResults() {
+        bundle();
+        QualityRun operations = run(1, 3, passed("a", null));
+        within(90, operations, local(run(2, 2, failed("a", "RULES", null, "RULE"))));
+
+        assertThat(history.questions(ADMIN, "demo").getFirst().lastResult().runPublicId()).isEqualTo(operations.publicId());
+        assertThat(history.question(ADMIN, "demo", "a", 90).results()).extracting(EvalQuestionResult::source)
+            .containsExactly(EvalRunSource.LOCAL, EvalRunSource.OPERATIONS);
     }
 
 

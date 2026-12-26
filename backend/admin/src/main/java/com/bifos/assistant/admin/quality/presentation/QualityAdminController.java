@@ -37,8 +37,12 @@ import com.bifos.assistant.quality.overview.application.EvalOverviewService;
 import com.bifos.assistant.quality.overview.application.EvalQuestionHistory;
 import com.bifos.assistant.quality.overview.application.dto.EvalComparison;
 import com.bifos.assistant.quality.overview.application.dto.EvalOverview;
+import com.bifos.assistant.quality.overview.application.dto.EvalOverviewSource;
 import com.bifos.assistant.quality.overview.application.dto.EvalQuestionDetail;
 import com.bifos.assistant.quality.overview.application.dto.EvalQuestionRow;
+import com.bifos.assistant.quality.upload.application.EvalImportTokens;
+import com.bifos.assistant.quality.upload.application.dto.EvalImportTokenState;
+import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.WriteEvalImportTokenRequest;
 import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelChoice;
 import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelState;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -88,6 +92,7 @@ public class QualityAdminController {
     private final CheckModelSettings checkModels;
     private final EvalOverviewService evalOverviews;
     private final EvalQuestionHistory evalQuestions;
+    private final EvalImportTokens evalImportTokens;
 
 
     /** 확인을 시작한다. 새로 시작하면 202, 이미 도는 확인을 돌려주면 200 이다. */
@@ -224,11 +229,37 @@ public class QualityAdminController {
     }
 
 
-    /** 고른 기간의 평가를 모아 막힌 문항과 까닭, 모델, 시간, 비용을 센다. {@code days} 가 1 부터 90 밖이면 400 이다. */
+    /** 고른 기간의 평가를 모아 막힌 문항과 까닭, 모델, 시간, 비용을 센다. 기본은 이 서버가 돌린 평가만이다. {@code days} 가 1 부터 90 밖이면 400 이다. */
     @GetMapping("/evals/overview")
-    public EvalOverview evalOverview(@RequestParam(defaultValue = "14") int days) {
+    public EvalOverview evalOverview(@RequestParam(defaultValue = "14") int days,
+        @RequestParam(defaultValue = "OPERATIONS") EvalOverviewSource source) {
         CurrentUser admin = currentUser.requireAdmin();
-        return evalOverviews.overview(admin, days);
+        return evalOverviews.overview(admin, days, source);
+    }
+
+
+    /** 부른 관리자의 그룹에 로컬 결과를 올리는 인증값이 있는가. 값은 돌려주지 않는다. */
+    @GetMapping("/eval-import-token")
+    public EvalImportTokenState evalImportToken() {
+        CurrentUser admin = currentUser.requireAdmin();
+        return evalImportTokens.state(admin);
+    }
+
+
+    /** 인증값을 넣거나 바꾼다. 앞 값은 바로 거절된다. */
+    @PutMapping("/eval-import-token")
+    public EvalImportTokenState writeEvalImportToken(@Valid @RequestBody WriteEvalImportTokenRequest request) {
+        CurrentUser admin = currentUser.requireAdmin();
+        return evalImportTokens.write(admin, request.token());
+    }
+
+
+    /** 인증값을 지운다. 다시 넣을 때까지 결과를 받지 않는다. */
+    @DeleteMapping("/eval-import-token")
+    public ResponseEntity<Void> clearEvalImportToken() {
+        CurrentUser admin = currentUser.requireAdmin();
+        evalImportTokens.clear(admin);
+        return ResponseEntity.noContent().build();
     }
 
 

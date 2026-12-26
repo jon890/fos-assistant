@@ -1,0 +1,196 @@
+package com.bifos.assistant.quality.upload.application;
+
+import static com.bifos.assistant.quality.upload.application.EvalImportSamples.READER;
+import static com.bifos.assistant.quality.upload.application.EvalImportSamples.changed;
+import static com.bifos.assistant.quality.upload.application.EvalImportSamples.item;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.bifos.assistant.quality.domain.EvalResult;
+import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
+import com.bifos.assistant.quality.domain.type.EvalCause;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import java.nio.charset.StandardCharsets;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+class EvalImportReaderTest {
+
+    /** 로컬 결과에 섞일 수 있는 꾸민 글이다. 문장, 폴더 경로, 비밀값 모양이다. */
+    private static final String SENTENCE = "답에 예약한 병원 이름이 없다";
+    private static final String PATH = "/Users/someone/work/fos-assistant";
+    private static final String SECRET = "Bearer abcdefghijklmnopqrstuvwxyz";
+
+
+    @Test
+    @DisplayName("문항의 회차와 규칙 이름, 멈춘 차례를 읽고 묶음은 모두 통과해야 통과로 센다")
+    void readsRun() {
+        EvalResult result = READER.read(changed(body -> {
+        })).result();
+
+        ItemResult failed = result.items().getLast();
+        assertThat(result.items()).extracting(ItemResult::question).containsExactly("a", "a");
+        assertThat(failed.rule()).isEqualTo("MISSING_TOOL");
+        assertThat(failed.stoppedTurn()).isEqualTo(1);
+        assertThat(result.bundles()).singleElement().satisfies(bundle -> {
+            assertThat(bundle.status()).isEqualTo("FAILED");
+            assertThat(bundle.passed()).isEqualTo(1);
+            assertThat(bundle.ran()).isEqualTo(2);
+            assertThat(bundle.errors()).isZero();
+        });
+        assertThat(result.cleaned()).as("이 서버에 비울 것이 없다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("이름을 모르는 규칙 미달도 비서의 답 때문으로 센다")
+    void keepsCauseOfUnnamedRule() {
+        ItemResult failed = READER.read(changed(body -> item(body, 1).putNull("rule"))).result().items().getLast();
+
+        assertThat(failed.cause()).isEqualTo(EvalCause.ANSWER);
+        assertThat(failed.rule()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("모르는 칸에 넣은 질문과 답, 경로, 비밀값은 저장할 결과에 남지 않는다")
+    void dropsUnknownFields() {
+        byte[] body = changed(request -> {
+            request.put("host", PATH).put("branch", SECRET);
+            item(request, 0).put("answer", SENTENCE).put("prompt", SENTENCE).put("conversationPublicId", SECRET);
+            item(request, 1).putArray("failures").add(SENTENCE);
+        });
+
+        assertThat(EvalResult.write(READER.read(body).result())).doesNotContain(SENTENCE, PATH, SECRET);
+    }
+
+
+    static Stream<Arguments> textFields() {
+        return Stream.of(
+            field("commitSha", (body, text) -> body.put("commitSha", text)),
+            field("plannedModel.provider", (body, text) -> body.putNull("tier").putObject("plannedModel").put("provider", text).put("model", "m")),
+            field("plannedModel.model", (body, text) -> body.putNull("tier").putObject("plannedModel").put("provider", "p").put("model", text)),
+            field("bundle", (body, text) -> item(body, 0).put("bundle", text)),
+            field("question", (body, text) -> item(body, 0).put("question", text)),
+            field("reasonCode", (body, text) -> item(body, 0).put("reasonCode", text)),
+            field("rule", (body, text) -> item(body, 1).put("rule", text)),
+            field("usage.currency", (body, text) -> usage(body).put("currency", text)),
+            field("usage.errorCodes", (body, text) -> usage(body).putArray("errorCodes").add(text)),
+            field("usage.served.provider", (body, text) -> served(body).put("provider", text)),
+            field("usage.served.model", (body, text) -> served(body).put("model", text)),
+            field("usage.served.reasoningEffort", (body, text) -> served(body).put("reasoningEffort", text)),
+            field("usageByModel.provider", (body, text) -> byModel(body).put("provider", text)),
+            field("usageByModel.model", (body, text) -> byModel(body).put("model", text)));
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("textFields")
+    @DisplayName("글이 들어갈 수 있는 칸은 문장이나 폴더 경로, 비밀값 모양이면 통째로 거절하고 거절하는 글에 그 값을 넣지 않는다")
+    void rejectsFreeText(String name, TextField field) {
+        for (String text : new String[] {SENTENCE, PATH, SECRET}) {
+            assertThatThrownBy(() -> READER.read(changed(body -> field.put(body, text)))).as(name + " " + text)
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+                    assertThat(ex.getMessage()).doesNotContain(text);
+                    assertThat(ex.getCause()).isNull();
+                });
+        }
+    }
+
+
+    static Stream<Arguments> brokenBodies() {
+        return Stream.of(
+            broken("번호가 없다", body -> body.remove("externalKey")),
+            broken("끝난 때가 시작한 때보다 이르다", body -> body.put("finishedAt", "2026-12-18T00:00:00Z")),
+            broken("끝난 때가 앞날이다", body -> body.put("finishedAt", "2026-12-21T00:00:00Z")),
+            broken("문항이 없다", body -> body.putArray("items")),
+            broken("회차가 1 부터 이어지지 않는다", body -> item(body, 1).put("attempt", 3)),
+            broken("같은 회차가 두 번 있다", body -> item(body, 1).put("attempt", 1)),
+            broken("도는 중인 문항이다", body -> item(body, 0).put("status", "RUNNING")),
+            broken("걸린 시간이 음수다", body -> item(body, 0).put("elapsedMs", -1)),
+            broken("모르는 단계다", body -> body.put("tier", "UNKNOWN")),
+            broken("단계와 모델을 함께 정했다", body -> body.putObject("plannedModel").put("provider", "p").put("model", "m")));
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("brokenBodies")
+    @DisplayName("값이 서로 맞지 않는 결과는 400 이다")
+    void rejectsBroken(String name, Consumer<ObjectNode> change) {
+        assertCode(changed(change), ErrorCode.VALIDATION_FAILED);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "null", "[]", "{", "{\"items\": [null]}"})
+    @DisplayName("읽지 못하는 본문은 400 이다")
+    void rejectsUnreadable(String body) {
+        assertCode(body.getBytes(StandardCharsets.UTF_8), ErrorCode.VALIDATION_FAILED);
+    }
+
+
+    @Test
+    @DisplayName("문항은 1000개까지 받고 하나라도 넘으면 413 이다")
+    void limitsItems() {
+        assertThat(READER.read(withItems(1000)).result().items()).hasSize(1000);
+        assertCode(withItems(1001), ErrorCode.QUALITY_EVAL_IMPORT_TOO_LARGE);
+    }
+
+
+    private static byte[] withItems(int count) {
+        return changed(body -> {
+            ArrayNode items = body.putArray("items");
+            for (int attempt = 1; attempt <= count; attempt++) {
+                items.addObject().put("bundle", "demo").put("question", "a").put("attempt", attempt).put("status", "PASSED").put("elapsedMs", 1);
+            }
+        });
+    }
+
+
+    private static void assertCode(byte[] body, ErrorCode code) {
+        assertThatThrownBy(() -> READER.read(body)).isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(code));
+    }
+
+
+    private static ObjectNode usage(ObjectNode body) {
+        return (ObjectNode)item(body, 0).path("usage");
+    }
+
+
+    private static ObjectNode served(ObjectNode body) {
+        return (ObjectNode)usage(body).path("served").get(0);
+    }
+
+
+    private static ObjectNode byModel(ObjectNode body) {
+        return (ObjectNode)item(body, 0).path("usageByModel").get(0);
+    }
+
+
+    private static Arguments field(String name, TextField field) {
+        return Arguments.of(name, field);
+    }
+
+
+    private static Arguments broken(String name, Consumer<ObjectNode> change) {
+        return Arguments.of(name, change);
+    }
+
+
+    /** 본문의 한 칸에 글을 넣는다. */
+    @FunctionalInterface
+    interface TextField {
+
+        void put(ObjectNode body, String text);
+    }
+}

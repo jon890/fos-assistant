@@ -7,6 +7,7 @@ import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.EvalRunSource;
 import java.time.Instant;
 import java.util.List;
 import java.util.stream.Stream;
@@ -20,6 +21,12 @@ public record EndedItem(QualityRun run, EvalResult eval, ItemResult item) {
         return eval.items().stream()
             .filter(item -> item.status() != EvalItemStatus.RUNNING)
             .map(item -> new EndedItem(run, eval, item));
+    }
+
+
+    /** 개발자가 로컬에서 돌려 올린 결과인가. */
+    public boolean local() {
+        return run.source() == EvalRunSource.LOCAL;
     }
 
 

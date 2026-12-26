@@ -115,6 +115,8 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
             || ("POST".equals(request.getMethod()) && "/internal/content-draft-jobs/authorize".equals(uri))
             // 실행기가 부르는 연결 값 받기다. 본문의 일회용 값 표식이 인증이다(docs/features/platform/user-secret-store/design.md).
             || ("POST".equals(request.getMethod()) && "/internal/connector-values".equals(uri))
+            // 로컬 평가 결과 받기다. controller 가 결과 올리기 전용 인증값을 인증한다(docs/features/admin/admin-eval-service/design.md).
+            || ("POST".equals(request.getMethod()) && "/internal/eval-imports".equals(uri))
             || ("GET".equals(request.getMethod()) && "/internal/ops/connector-restart".equals(uri))
             || ("GET".equals(request.getMethod()) && "/internal/ops/browser-images".equals(uri))
             // 운영 배포의 받지 않기 요청이다. controller 가 서비스 Bearer 를 인증한다(무중단 배포 설계).
