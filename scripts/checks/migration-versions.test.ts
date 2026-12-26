@@ -485,6 +485,8 @@ test("평가 DB 의 SQL 에 DROP 권한이 필요한 문장이 있으면 거절�
     ["RENAME TABLE eval_item TO eval_answer;", 1],
     ["ALTER TABLE eval_item RENAME TO eval_answer;", 1],
     ["ALTER TABLE eval_item RENAME COLUMN rule TO rule_text;", 0],
+    ["ALTER TABLE eval_item RENAME  COLUMN rule TO rule_text;", 0],
+    ["ALTER TABLE eval_item RENAME\n  INDEX idx_a TO idx_b;", 0],
     ["UPDATE eval_item SET score = TRUNCATE(score, 1);", 0],
     ["-- DROP 을 쓰지 않는다\nCREATE TABLE sample (id BIGINT);", 0],
   ] as const) {
