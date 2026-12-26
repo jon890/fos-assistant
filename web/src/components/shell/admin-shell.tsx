@@ -180,7 +180,7 @@ export function AdminShell({
         <SheetContent
           side="left"
           closeLabel="관리자 메뉴 닫기"
-          className="gap-0 bg-muted px-3 py-4 data-[side=left]:w-72 data-[side=left]:sm:max-w-72"
+          className="gap-0 px-3 py-4 data-[side=left]:w-72 data-[side=left]:sm:max-w-72"
         >
           <SheetTitle className="sr-only">관리자 메뉴</SheetTitle>
           <AdminMenu

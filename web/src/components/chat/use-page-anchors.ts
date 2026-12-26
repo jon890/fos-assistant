@@ -46,12 +46,15 @@ const PLACE_SETTLE_MS = 600;
 /** 화면 맨 위에 걸친 메시지와 스크롤 상자 위쪽에서 그 메시지까지의 거리다. */
 type Anchor = { id: string; offset: number };
 
-/** 칸이 스크롤 상자 밖에 있는가. 위쪽은 떠 있는 비서 얼굴에 가리는 만큼(위 여백) 뺀다. */
+/** 칸이 스크롤 상자 밖에 있는가. 떠 있는 비서와 입력창에 가리는 만큼(위아래 안쪽 여백) 뺀다. */
 function outOfView(field: HTMLElement, scroll: HTMLElement): boolean {
   const at = field.getBoundingClientRect();
   const box = scroll.getBoundingClientRect();
-  const inset = Number.parseFloat(getComputedStyle(scroll).paddingTop) || 0;
-  return at.top < box.top + inset || at.bottom > box.bottom;
+  const { paddingTop, paddingBottom } = getComputedStyle(scroll);
+  return (
+    at.top < box.top + (Number.parseFloat(paddingTop) || 0) ||
+    at.bottom > box.bottom - (Number.parseFloat(paddingBottom) || 0)
+  );
 }
 
 /** 직전 위치(`lastTop`)보다 위로 올렸고 맨 아래에서 화면 높이보다 더 위에 있는가. 그러면 「최근 대화로」 단추를 켠다. */
@@ -246,6 +249,17 @@ export function usePageAnchors({
     observer.observe(element);
     return () => observer.disconnect();
   }, [loading, sending, streamedAnswer]);
+  // 떠 있는 입력창의 높이가 바뀌면 아래 안쪽 여백(`--composer-inset`)이 바뀐다. 맨 아래를 보는 중이면 마지막 줄이 가리지 않게 따라간다.
+  // 키보드가 올라와 상자가 줄 때도 같다. 위로 올려 읽는 중이면 화면을 움직이지 않는다.
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    if (!element || loading) return;
+    const observer = new ResizeObserver(() => {
+      if (shouldFollow.current) element.scrollTop = element.scrollHeight;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [scrollRef, loading]);
   // 받지 않은 원문을 연 뒤에도 그 줄을 그린 다음에 옮긴다.
   useLayoutEffect(() => {
     if (jumpTarget === null) return;

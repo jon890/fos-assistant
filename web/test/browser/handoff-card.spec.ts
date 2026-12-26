@@ -232,7 +232,13 @@ test("카드의 「화면 열기」 는 넘겨받은 화면을 휴대폰은 전�
     if (isMobile) expect(box?.width).toBe(full);
     else expect(box?.width).toBeGreaterThan(full / 2);
     expect(box?.height).toBe(page.viewportSize()?.height);
-    await expect(tabBar).toBeHidden();
+    // 화면 전체를 덮는 휴대폰은 메뉴를 숨기고, 넓은 화면은 남은 대화 자리로 메뉴를 옮긴다.
+    if (isMobile) await expect(tabBar).toBeHidden();
+    else {
+      const menu = (await tabBar.boundingBox())!;
+      expect(menu.x).toBeGreaterThanOrEqual(0);
+      expect(menu.x + menu.width).toBeLessThanOrEqual(box!.x);
+    }
     // 원격 화면 칸이 화면 높이의 절반을 넘고, 얇은 줄은 그 아래 화면 안에 남는다.
     if (isMobile) {
       const remote = (await image.locator("..").boundingBox())!;
@@ -281,7 +287,7 @@ test("카드의 「화면 열기」 는 넘겨받은 화면을 휴대폰은 전�
     for (const width of [1024, 1023]) {
       await page.setViewportSize({ width, height: 800 });
       await expect.poll(position, `${width}px`).toBe("fixed");
-      await expect(tabBar).toBeHidden();
+      await expect(tabBar).toBeVisible({ visible: width >= 1024 });
     }
     await page.setViewportSize(wide);
   }

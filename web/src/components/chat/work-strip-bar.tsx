@@ -136,6 +136,8 @@ function useCardHeadsInView(
         : `[data-testid="message-scroll"][data-conversation-id="${conversationId}"]`,
     );
     if (root === null) return;
+    // 떠 있는 입력창에 가리는 만큼(아래 안쪽 여백)도 화면 밖으로 본다.
+    const covered = Number.parseFloat(getComputedStyle(root).paddingBottom);
     const observer = new IntersectionObserver(
       (entries) => {
         setSeen((previous) => {
@@ -147,7 +149,7 @@ function useCardHeadsInView(
           return next;
         });
       },
-      { root },
+      { root, rootMargin: `0px 0px -${covered || 0}px 0px` },
     );
     const heads = root.querySelectorAll(
       '[data-testid="task-card"][data-task-key] [data-testid="task-card-name"]',

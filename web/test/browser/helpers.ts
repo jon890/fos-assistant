@@ -210,6 +210,50 @@ export async function waitForStartComposer(page: Page) {
   await expect(page.getByRole("textbox", { name: "메시지" })).toBeEnabled();
 }
 
+/** 입력창의 더하기 단추다. 사진과 파일, 모델이 그 메뉴에 있다. */
+export function addButton(page: Page): Locator {
+  return page
+    .getByTestId("composer-shell")
+    .getByRole("button", { name: "더하기" });
+}
+
+/** 더하기 메뉴를 열고 그 메뉴를 돌려준다. */
+export async function openAddMenu(page: Page): Promise<Locator> {
+  // 첫 화면 주소는 기본 대화 주소로 문서째 넘어간다. 넘어가기 전에 연 메뉴는 그때 사라진다.
+  await expect(page).toHaveURL(/\/chat\/[^/]+$/);
+  await addButton(page).click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** 더하기 메뉴의 「모델」 로 모델 목록을 열고 그 목록을 돌려준다. */
+export async function openModelList(page: Page): Promise<Locator> {
+  await openAddMenu(page);
+  const picker = page.getByTestId("model-tier-picker");
+  await expect(picker).not.toHaveAttribute("data-disabled");
+  // 목록을 열면 오늘 공용 사용량을 다시 읽는다. 다음 이동이 그 요청의 대역을 끊지 않게 끝까지 기다린다.
+  const refreshed = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/chat/model-tiers",
+  );
+  await picker.click();
+  await refreshed;
+  const list = page.getByTestId("model-tier-list");
+  await expect(list).toBeVisible();
+  return list;
+}
+
+/** 더하기 메뉴를 열어 「모델」 줄의 지금 값을 보고 닫는다. 모델 목록이 열려 있으면 먼저 닫는다. */
+export async function expectModel(page: Page, label: string): Promise<void> {
+  const list = page.getByTestId("model-tier-list");
+  if (await list.isVisible()) await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  const menu = await openAddMenu(page);
+  await expect(menu.getByTestId("model-tier-current")).toHaveText(label);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+}
+
 /** 그 사용자의 메일로 서명한 토큰으로 Control Plane 의 `/api/v1/` 아래 경로를 부른다. */
 async function controlPlane(
   email: string,
@@ -251,6 +295,13 @@ export async function readRoom(
   if (response.status === 404) return null;
   expect(response.status, "기본 대화를 읽지 못했다").toBe(200);
   return (await response.json()) as { id: string; agentCode: string };
+}
+
+/** 그 사용자의 기본 대화를 열고 그 id 를 돌려준다. 없으면 만든다. */
+export async function openRoom(email: string): Promise<string> {
+  const response = await controlPlane(email, "POST", "chat/conversations/room");
+  expect(response.status, "기본 대화를 열지 못했다").toBe(200);
+  return ((await response.json()) as { id: string }).id;
 }
 
 /** 가짜 Hermes 가 남긴 개인 요령을 실제 기억 화면에서 읽을 수 있게 준비한다. */

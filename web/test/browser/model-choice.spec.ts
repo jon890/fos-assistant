@@ -1,6 +1,14 @@
 import { contrast, parseRgb, readDrawnPair } from "./color.ts";
 import { CONVERSATION_URL, expect, setSession, test } from "./fixtures.ts";
-import { clearPrimary, waitForStartComposer, usePrimary } from "./helpers.ts";
+import {
+  addButton,
+  clearPrimary,
+  expectModel,
+  openAddMenu,
+  openModelList,
+  waitForStartComposer,
+  usePrimary,
+} from "./helpers.ts";
 import type {
   Locator,
   Page,
@@ -53,10 +61,6 @@ const FILLED_TIERS: Tier[] = [
 
 function composer(page: Page): Locator {
   return page.getByRole("textbox", { name: "메시지" });
-}
-
-function trigger(page: Page): Locator {
-  return page.getByTestId("model-tier-picker");
 }
 
 function list(page: Page): Locator {
@@ -124,17 +128,6 @@ function row(page: Page, tier: string): Locator {
   return list(page).locator("label", {
     has: page.getByTestId(`model-tier-${tier.toLowerCase()}`),
   });
-}
-
-async function openList(page: Page): Promise<void> {
-  await expect(trigger(page)).toBeEnabled();
-  // 목록을 열면 오늘 공용 사용량을 다시 읽는다. 다음 이동이 그 요청의 대역을 끊지 않게 끝까지 기다린다.
-  const refreshed = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === "/api/chat/model-tiers",
-  );
-  await trigger(page).click();
-  await refreshed;
-  await expect(list(page)).toBeVisible();
 }
 
 /** 칸을 고르고 저장 응답까지 기다린다. */
@@ -214,10 +207,15 @@ async function expectNoHorizontalScroll(page: Page): Promise<void> {
   expect(overflow, "페이지가 가로로 밀린 폭(px)").toBeLessThanOrEqual(0);
 }
 
+// 답이 끝나면 오늘 공용 사용량을 다시 읽는다. 그 요청의 대역이 끝난 테스트에 걸리지 않게 푼다.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭에서 이름이 잘리지 않는다 @both", async ({
   page,
 }, testInfo) => {
-  await test.step("관리자가 칸을 하나도 채우지 않았으면 모델 단추를 그리지 않는다", async () => {
+  await test.step("관리자가 칸을 하나도 채우지 않았으면 더하기 메뉴에 「모델」 이 없다", async () => {
     if (testInfo.project.name !== "desktop") return;
     await serveTiers(page, [], { groupDefaultTier: null });
     const read = page.waitForResponse(
@@ -228,7 +226,9 @@ test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭�
     await read;
 
     await expect(composer(page)).toBeVisible();
-    await expect(trigger(page)).toHaveCount(0);
+    const menu = await openAddMenu(page);
+    await expect(menu.getByRole("menuitem", { name: "사진" })).toBeVisible();
+    await expect(page.getByTestId("model-tier-picker")).toHaveCount(0);
   });
 
   await test.step("목록에는 채운 칸만 모델, effort 와 함께 보이고 고급 직접 선택과 내 기본값 설정이 없다", async () => {
@@ -237,8 +237,8 @@ test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭�
     await serveTiers(page, FILLED_TIERS);
     await page.goto("/");
 
-    await expect(trigger(page)).toHaveText("Medium");
-    await openList(page);
+    await expectModel(page, "Medium");
+    await openModelList(page);
     await expect(list(page).getByRole("radio")).toHaveCount(3);
     for (const label of ["Instant", "Medium", "High"])
       await expect(stop(page, label)).toBeVisible();
@@ -264,8 +264,6 @@ test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭�
     await expect(
       row(page, "HIGH").getByTestId("model-tier-check"),
     ).toBeHidden();
-    // 닫힌 단추는 칸 이름만 보인다.
-    await expect(trigger(page)).not.toContainText("example-");
     await expect(list(page).getByRole("combobox")).toHaveCount(0);
     await expect(page.getByText("고급 직접 선택")).toHaveCount(0);
     await expect(page.getByText("내 기본값")).toHaveCount(0);
@@ -281,7 +279,7 @@ test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭�
     // 고른 줄은 늘 칠해져 있어 보조 글자 대신 foreground-soft 로 쓴다(docs/features/chat/warm-companion/design.md DECISION13).
     await serveTiers(page, FILLED_TIERS);
     await page.goto("/");
-    await openList(page);
+    await openModelList(page);
     await expect(stop(page, "Medium")).toBeChecked();
     const picked = row(page, "MEDIUM");
     const line = picked.getByTestId("model-tier-model");
@@ -324,7 +322,7 @@ test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭�
     ]);
     await page.goto("/");
 
-    await openList(page);
+    await openModelList(page);
     await expect(row(page, "HIGH").getByTestId("model-tier-model")).toHaveText(
       "example-deep · high",
     );
@@ -339,7 +337,7 @@ test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭�
     await serveTiers(page, namesOnly(FILLED_TIERS));
     await page.goto("/");
 
-    await openList(page);
+    await openModelList(page);
     await expect(stop(page, "High")).toBeVisible();
     await expect(list(page).getByTestId("model-tier-model")).toHaveCount(0);
   });
@@ -366,7 +364,7 @@ test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭�
     ]);
     await page.goto("/");
 
-    await openList(page);
+    await openModelList(page);
     const names = list(page).getByTestId("model-tier-name");
     await expect(names).toHaveText([
       "Instant",
@@ -420,21 +418,21 @@ async function expectChosenTierCarriesOver(page: Page): Promise<void> {
   await page.goto("/");
 
   // 고른 적이 없으면 그룹 기본 칸에서 시작한다.
-  await expect(trigger(page)).toHaveText("Medium");
+  await expectModel(page, "Medium");
   const target = "High";
-  await openList(page);
+  await openModelList(page);
   await chooseAndWait(page, target);
   await expect(page).toHaveURL(CONVERSATION_URL);
-  await expect(trigger(page)).toHaveText(target);
+  await expectModel(page, target);
   expect(bodies).toEqual([{ mode: "TIER", tier: "HIGH", category: "" }]);
 
   await page.reload();
-  await expect(trigger(page)).toHaveText(target);
+  await expectModel(page, target);
 
   // 고른 칸은 사용자의 기본 칸이 되어 다음 새 대화의 처음 위치다.
   await page.goto("/");
-  await expect(trigger(page)).toHaveText(target);
-  await openList(page);
+  await expectModel(page, target);
+  await openModelList(page);
   await expect(stop(page, target)).toBeChecked();
 }
 
@@ -452,12 +450,12 @@ test("고른 칸을 저장하는 동안 보내기를 막고 실패하면 되돌�
     await page.goto(`/chat/${conversationId}`);
     await composer(page).fill("저장 중에 보내기");
 
-    await openList(page);
+    await openModelList(page);
     await stop(page, "High").check();
     // 저장이 끝나기 전에 보낸 메시지가 이전 칸으로 돌지 않게 한다.
     await expect(page.getByRole("button", { name: "보내기" })).toBeDisabled();
     release();
-    await expect(trigger(page)).toHaveText("High");
+    await expectModel(page, "High");
     await expect(page.getByRole("button", { name: "보내기" })).toBeEnabled();
   });
 
@@ -467,13 +465,13 @@ test("고른 칸을 저장하는 동안 보내기를 막고 실패하면 되돌�
     await fakeTierSaves(page);
     await page.goto("/");
 
-    await openList(page);
-    // 목록은 모델 단추 바로 위에 열린다. 줄인 움직임 설정도 100ms 동안 자리로 옮겨 가므로 자리를 잡을 때까지 본다.
+    await openModelList(page);
+    // 목록은 더하기 단추 바로 위에 열린다. 줄인 움직임 설정도 100ms 동안 자리로 옮겨 가므로 자리를 잡을 때까지 본다.
     await expect
       .poll(
         async () => {
           const box = await list(page).boundingBox();
-          const anchor = await trigger(page).boundingBox();
+          const anchor = await addButton(page).boundingBox();
           if (box === null || anchor === null) return Number.NaN;
           return anchor.y - (box.y + box.height);
         },
@@ -483,7 +481,7 @@ test("고른 칸을 저장하는 동안 보내기를 막고 실패하면 되돌�
       .toBeLessThan(8);
     const viewport = page.viewportSize();
     const box = await list(page).boundingBox();
-    const anchor = await trigger(page).boundingBox();
+    const anchor = await addButton(page).boundingBox();
     expect(
       anchor!.y - (box!.y + box!.height),
       "단추와의 틈(px)",
@@ -503,7 +501,7 @@ test("고른 칸을 저장하는 동안 보내기를 막고 실패하면 되돌�
     await chooseAndWait(page, "High");
     await page.keyboard.press("Escape");
     await expect(list(page)).toHaveCount(0);
-    await expect(trigger(page)).toHaveText("High");
+    await expectModel(page, "High");
     await expectNoHorizontalScroll(page);
     const textarea = await composer(page).boundingBox();
     expect(textarea?.width ?? 0, "입력칸 폭(px)").toBeGreaterThanOrEqual(
@@ -524,7 +522,7 @@ test("고른 칸을 저장하는 동안 보내기를 막고 실패하면 되돌�
     const conversationId = await createConversation(page);
     await page.goto(`/chat/${conversationId}`);
 
-    await openList(page);
+    await openModelList(page);
     await stop(page, "Medium").focus();
     const saved = page.waitForResponse(
       (response) =>
@@ -540,10 +538,10 @@ test("고른 칸을 저장하는 동안 보내기를 막고 실패하면 되돌�
       category: "",
     });
     await expect(stop(page, "Instant")).toBeChecked();
-    await expect(trigger(page)).toHaveText("Instant");
+    await expectModel(page, "Instant");
   });
 
-  await test.step("저장이 실패하면 단추가 이전 칸으로 돌아가고 알린다", async () => {
+  await test.step("저장이 실패하면 「모델」 의 값이 이전 칸으로 돌아가고 알린다", async () => {
     if (testInfo.project.name !== "desktop") return;
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await serveTiers(page, namesOnly(FILLED_TIERS));
@@ -561,7 +559,7 @@ test("고른 칸을 저장하는 동안 보내기를 막고 실패하면 되돌�
     );
     await page.goto(`/chat/${conversationId}`);
 
-    await openList(page);
+    await openModelList(page);
     // 저장이 실패하면 고른 칸이 곧바로 이전 칸으로 돌아간다. check() 는 바뀐 상태까지 확인하므로 누르기만 한다.
     await stop(page, "High").click();
 
@@ -572,12 +570,12 @@ test("고른 칸을 저장하는 동안 보내기를 막고 실패하면 되돌�
       "role",
       "alert",
     );
-    // 안내는 입력창 테두리 밖에 그린다. 아래 줄 안에 생기면 좁은 폭에서 「＋」 와 보내기가 밀린다(app-shell 스펙의 REQ8).
+    // 안내는 떠 있는 입력창 안에 그린다. 밖에 두면 뒤로 지나가는 대화와 겹쳐 읽기 어렵다.
     await expect(
       page.getByTestId("composer-shell").getByTestId("model-picker-error"),
-    ).toHaveCount(0);
-    await expect(trigger(page)).toHaveText("Medium");
+    ).toBeVisible();
     await expect(stop(page, "Medium")).toBeChecked();
+    await expectModel(page, "Medium");
   });
 });
 
@@ -602,13 +600,13 @@ test("새 대화에서 모델 단계를 먼저 고른 뒤 사진을 올려 보�
   await page.goto("/");
   await waitForStartComposer(page);
 
-  await openList(page);
+  await openModelList(page);
   await chooseAndWait(page, "Instant");
   await page.keyboard.press("Escape");
 
   // 빈 대화가 생겨 에이전트가 정해졌다. 메시지가 없는 동안은 새 대화 화면 모양 그대로다.
   await expect(page).toHaveURL(CONVERSATION_URL);
-  await expect(trigger(page)).toHaveText("Instant");
+  await expectModel(page, "Instant");
   // 새 대화는 늘 기본 비서라 고르는 목록이 없다(스펙 assistant-hub REQ4).
   await waitForStartComposer(page);
   await expect(page.getByRole("menuitemradio")).toHaveCount(0);
@@ -664,10 +662,10 @@ test("새 대화에서 칸을 먼저 고른 뒤 사진 업로드가 실패하면
     });
   });
   await page.goto("/");
-  await openList(page);
+  await openModelList(page);
   await chooseAndWait(page, "Instant");
   await page.keyboard.press("Escape");
-  await expect(trigger(page)).toHaveText("Instant");
+  await expectModel(page, "Instant");
 
   const uploaded = page.waitForResponse(
     (response) =>
@@ -730,7 +728,7 @@ test("대화 한 줄이 오기 전에는 입력창을 열지 않는다", async (
 
   await expect(composer(page)).toHaveCount(0);
   release();
-  await expect(trigger(page)).toBeEnabled();
+  await expect(addButton(page)).toBeEnabled();
   await expect(page.getByTestId("attachment-input")).toBeAttached();
-  await expect(trigger(page)).toHaveText("Medium");
+  await expectModel(page, "Medium");
 });

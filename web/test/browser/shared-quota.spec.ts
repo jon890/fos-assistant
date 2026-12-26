@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { addButton, openModelList } from "./helpers.ts";
 import { LARGE_TEXT_WAYS } from "./large-text.ts";
 import type {
   Locator,
@@ -135,10 +136,10 @@ async function openConversation(page: Page): Promise<void> {
     conversationId: string;
   };
   await page.goto(`/chat/${conversationId}`);
-  await expect(page.getByTestId("model-tier-picker")).toBeEnabled();
+  await expect(addButton(page)).toBeEnabled();
 }
 
-test("모델 단추를 열면 남은 비율과 채워지는 때가 보이고, 얼마 안 남거나 다 쓰면 입력창 위에 안내가 뜬다 @both", async ({
+test("모델 목록을 열면 남은 비율과 채워지는 때가 보이고, 얼마 안 남거나 다 쓰면 입력창에 안내가 뜬다 @both", async ({
   page,
 }, testInfo) => {
   if (testInfo.project.name === "mobile")
@@ -148,7 +149,7 @@ test("모델 단추를 열면 남은 비율과 채워지는 때가 보이고, �
   const list = page.getByTestId("model-tier-list");
 
   await test.step("넉넉히 남았으면 안내 없이 목록에만 보인다", async () => {
-    await page.getByTestId("model-tier-picker").click();
+    await openModelList(page);
     const shown = list.getByTestId("shared-quota");
     await expect(shown).toContainText("62% 남음");
     await expect(shown).toContainText("내일 0시에 다시 채워져요");
@@ -158,9 +159,9 @@ test("모델 단추를 열면 남은 비율과 채워지는 때가 보이고, �
     await expect(list).toHaveCount(0);
   });
 
-  await test.step("80% 를 쓴 뒤 단추를 다시 열면 새 값과 안내가 보인다", async () => {
+  await test.step("80% 를 쓴 뒤 목록을 다시 열면 새 값과 안내가 보인다", async () => {
     served.quota = quota(20, "LOW");
-    await page.getByTestId("model-tier-picker").click();
+    await openModelList(page);
     await expect(list.getByTestId("shared-quota")).toContainText("20% 남음");
     await page.keyboard.press("Escape");
     await expect(notice(page)).toHaveText(
@@ -188,10 +189,14 @@ test("모델 단추를 열면 남은 비율과 채워지는 때가 보이고, �
     await expect(page.getByTestId("assistant-message")).toHaveCount(2);
   });
 
-  await test.step("안내가 입력창보다 위에 있고 화면이 가로로 밀리지 않는다", async () => {
+  await test.step("안내가 떠 있는 입력창 안 글 칸 위에 있고 화면이 가로로 밀리지 않는다", async () => {
     const above = await notice(page).boundingBox();
     const shell = await page.getByTestId("composer-shell").boundingBox();
-    expect(above!.y + above!.height).toBeLessThanOrEqual(shell!.y);
+    const input = await page
+      .getByRole("textbox", { name: "메시지" })
+      .boundingBox();
+    expect(above!.y).toBeGreaterThanOrEqual(shell!.y);
+    expect(above!.y + above!.height).toBeLessThanOrEqual(input!.y);
     const overflow = await page.evaluate(
       () =>
         document.documentElement.scrollWidth -
@@ -201,13 +206,13 @@ test("모델 단추를 열면 남은 비율과 채워지는 때가 보이고, �
   });
 });
 
-test("자기 구독을 고른 대화는 다 썼어도 안내가 없고 모델 단추에는 남은 비율이 보인다", async ({
+test("자기 구독을 고른 대화는 다 썼어도 안내가 없고 모델 목록에는 남은 비율이 보인다", async ({
   page,
 }) => {
   await serveQuota(page, quota(0, "EXHAUSTED"), PERSONAL);
   await openConversation(page);
 
-  await page.getByTestId("model-tier-picker").click();
+  await openModelList(page);
   await expect(page.getByTestId("shared-quota")).toContainText("0% 남음");
   await expect(notice(page)).toHaveCount(0);
 });
@@ -218,7 +223,7 @@ test("사용량을 읽지 못하면 모델은 고를 수 있고 사용량만 보
   await serveQuota(page, null);
   await openConversation(page);
 
-  await page.getByTestId("model-tier-picker").click();
+  await openModelList(page);
   await expect(page.getByRole("radio", { name: "Medium" })).toBeChecked();
   await expect(page.getByTestId("shared-quota")).toHaveCount(0);
   await expect(notice(page)).toHaveCount(0);
@@ -398,7 +403,7 @@ test("좁은 화면에서 글자를 200% 로 키워도 첫 단계와 남은 사�
   await serveQuota(page, quota(62, "AVAILABLE"), PERSONAL, ALL_TIERS);
   await openConversation(page);
   await page.locator("html").evaluate(LARGE_TEXT_WAYS["글자 200%"]);
-  await page.getByTestId("model-tier-picker").click();
+  await openModelList(page);
   const list = page.getByTestId("model-tier-list");
   await expect(list).toBeVisible();
 
