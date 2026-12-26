@@ -446,6 +446,10 @@ test("투자 가설 스킬은 대화의 판정을 오늘 한 것만 쓰고, 대�
   expect(section).toContain('지난 판정은 "맞음" 이어도 쓰지 않는다');
   expect(section).toContain("이 대화에 기록보다 새로운 판정이 있다");
   expect(section).toContain("대화나 제안, 줄, 괄호에 더 새로운 판정이 있어");
+  expect(section).toContain("다시 판정한 결과가 같아도");
+  expect(section).toContain("2의 더 새로운 판정을 알린다");
+  // 판정한 날이 답에 없으면 다음 날의 대화 요약에도 남지 않아 언제 한 판정인지 모른다
+  expect(watchSection("알리기")).toContain("판정한 날(오늘)");
 });
 
 test("투자 가설 스킬은 날이 바뀐 제안에 실행을 부탁받으면 새 제안을 먼저 보이고 주문을 준비하지 않게 한다", () => {
