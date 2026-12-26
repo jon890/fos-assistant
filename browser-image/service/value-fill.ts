@@ -314,21 +314,17 @@ export class ValueFills {
           throw error;
         });
     // 제출하는 동안 이미 옮겨 가므로 누르기 전에 적는다. 아이디를 넣어 제출한 화면만 기억한다
-    this.forget();
-    if (
-      fresh &&
-      r.submit &&
-      r.fields.some((each) => each.secret === "username")
-    )
+    const username = r.fields.some((each) => each.secret === "username");
+    if (username || before?.account !== r.account) this.forget();
+    if (fresh && r.submit && username)
       fresh.entered = { account: r.account, entry, next: entry, near: true };
+    // 던지면 제출을 누르기 전이다. 비밀번호는 같은 화면에 다시 넣을 수 있어 앞서 낸 아이디를 계속 기억한다
     const result = await fill(page, values).catch((error) => {
-      this.forget();
+      if (username) this.forget();
       throw error;
     });
-    if ("unknown" in result) {
-      this.forget();
-      return { status: "submitted_unknown" };
-    }
+    if ("unknown" in result || (r.submit && !username)) this.forget();
+    if ("unknown" in result) return { status: "submitted_unknown" };
     return {
       status: r.submit ? "submitted" : "filled",
       ...("kept" in result && result.kept

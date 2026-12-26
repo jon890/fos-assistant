@@ -49,6 +49,8 @@ async function site(t: TestContext, browser: Browser) {
   const posting = new Map<string, string>();
   /** 화면을 조작했다고 서비스에 알린 대화의 번호다. */
   const actors: unknown[] = [];
+  /** 누르는 명령의 답을 잃는다. 눌렀는지 알 수 없다. */
+  const lost = { press: false };
   const requests: { line: string; body: string }[] = [];
   await context.route("**/*", (route) => {
     const request = route.request();
@@ -77,6 +79,13 @@ async function site(t: TestContext, browser: Browser) {
     }),
     session: async () => {
       const session = await context.newCDPSession(page);
+      const send = session.send.bind(session) as (
+        ...args: unknown[]
+      ) => Promise<unknown>;
+      session.send = ((method: string, params: { type?: string }) =>
+        lost.press && params?.type === "mousePressed"
+          ? Promise.reject(new Error("synthetic"))
+          : send(method, params)) as typeof session.send;
       return { page, session, drop: () => session.detach().catch(() => {}) };
     },
   });
@@ -149,6 +158,7 @@ async function site(t: TestContext, browser: Browser) {
     page,
     html,
     posting,
+    lost,
     /** 사람의 입력이나 비서의 글 넣기가 들어온 것을 알린다. */
     acted: () => service.acted(),
     actors,
@@ -505,7 +515,7 @@ test("화면에 보이는 계정이 저장한 아이디와 어긋나는지는 �
 
 test(
   "비서가 고른 칸에 저장한 값을 넣는다",
-  { skip: !executablePath, timeout: 120_000 },
+  { skip: !executablePath, timeout: 300_000 },
   async (t) => {
     const browser = await chromium.launch({
       executablePath,
@@ -745,7 +755,7 @@ test(
 
     await t.test(
       "아이디를 내고 간 바로 다음 화면에는 사이트가 어떻게 옮기든 비밀번호를 넣고, 뒤로 가거나 다른 화면을 거쳤으면 넣지 않는다",
-      { timeout: 120_000 },
+      { timeout: 240_000 },
       async (t) => {
         const js = (code: string) =>
           firstStep.replace(
@@ -784,6 +794,18 @@ test(
         const again = async (page: Page) => {
           await page.click("button");
           await page.waitForURL(at("/next"));
+        };
+        // 처음 한 번은 글자가 들어오면 칸을 새로 그린다
+        const redrawn = secondStep("").replace(
+          'type="password"',
+          `type="password" oninput="if(!window.n){window.n=1;const c=this.cloneNode();c.value='';this.replaceWith(c)}"`,
+        );
+        const failed = async (
+          s: Awaited<ReturnType<typeof site>>,
+          expected = "page_changed",
+        ) => {
+          const names = { password: "비밀번호", submit: "다음" };
+          assert.equal((await s.fill(names)).status, expected);
         };
         const cases: Record<string, Case> = {
           보통: {},
@@ -869,6 +891,40 @@ test(
               await again(page);
             },
             shown: "/",
+            refused: true,
+          },
+          "비밀번호를 넣기만 하고 다시 넣어 냄": {
+            then: async (_, s) => {
+              const { status } = await s.fill({ password: "비밀번호" });
+              assert.equal(status, "filled");
+            },
+          },
+          "제출하기 전에 실패하고 다시 넣음": {
+            next: redrawn,
+            then: async (_, s) => failed(s),
+          },
+          "제출하기 전에 실패한 사이에 사람이 조작함": {
+            next: redrawn,
+            then: async (_, s) => {
+              await failed(s);
+              s.acted();
+            },
+            refused: true,
+          },
+          "제출하기 전에 실패한 사이에 다른 화면으로 감": {
+            next: redrawn,
+            then: async (page, s) => {
+              await failed(s);
+              await page.goto(at("/other"));
+            },
+            refused: true,
+          },
+          "눌렀는지 모르게 실패하고 다시 넣음": {
+            then: async (_, s) => {
+              s.lost.press = true;
+              await failed(s, "submitted_unknown");
+              s.lost.press = false;
+            },
             refused: true,
           },
           "사람이 보안문자를 풂": {
