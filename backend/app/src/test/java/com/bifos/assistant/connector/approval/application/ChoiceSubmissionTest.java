@@ -803,6 +803,13 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
         assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup, report)).contains("결제가 됐는지 확인하지 못했다").doesNotContain("아직 닫지 않았다");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        var timed = new PaymentOrderReport.Line("컵", 16900L, 1, clock.instant(), null,
+            PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(false, List.of(timed), false, true)))
+            .as("시각을 넣은 늦은 보고는 받지 않고 정해진 결과를 다시 알린다")
+            .contains("받지 않았다", "앞서 받은 확인 결과를 바꾸지 않는다", "이번 결제인지 확정하지 못했다고 먼저 알리고");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(failedResult()).contains("이미 결제 제출을 시도했다", "이번 결제가 완료됐다고도 안 됐다고도 말하지 않는다", "이번 결제인지 확정하지 못했다고 먼저 알리고");
         assertThat(clicks).hasValue(1);
     }
 

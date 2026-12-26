@@ -166,9 +166,9 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<String> confirmedPayment(Long subtaskId, Instant since) {
+    public Optional<String> paymentFacts(Long subtaskId, Instant since) {
         PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
-        return payments == null ? Optional.empty() : payments.confirmedPayment(subtaskId, since);
+        return payments == null ? Optional.empty() : payments.paymentFacts(subtaskId, since);
     }
 
 
