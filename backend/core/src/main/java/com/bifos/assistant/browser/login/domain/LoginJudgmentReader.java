@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.domain;
 
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.shared.util.ModelAnswerJson;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -14,9 +15,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 모델이 답한 로그인 판단을 화면 요약과 맞춰 확인한다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」 의 결과 확인).
@@ -41,7 +40,8 @@ public final class LoginJudgmentReader {
     static final int MAX_SECONDS = 1800;
     /** 판단이 쓴 방식과 안내 한 줄의 글자 수 상한이다. */
     static final int MAX_LINE = 120;
-    private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 화면이 묻는 비밀번호가 로그인 비밀번호인지 가르는 단계다. */
+    private static final Set<JudgeStage> SECOND_PASSWORD_STAGES = Set.of(JudgeStage.CREDENTIALS, JudgeStage.WRONG, JudgeStage.REJECTED, JudgeStage.HUMAN);
     private static final Set<String> TEXT_INPUTS = Set.of("", "text", "email", "tel");
     private static final Set<String> CODE_INPUTS = Set.of("", "text", "number", "tel");
     private static final Set<String> BUTTON_INPUTS = Set.of("submit", "button", "image");
@@ -90,15 +90,8 @@ public final class LoginJudgmentReader {
         if (answer == null || answer.length() > MAX_ANSWER) {
             return Reading.rejected("length");
         }
-        int start = answer.indexOf('{');
-        int end = answer.lastIndexOf('}');
-        if (start < 0 || end < start) {
-            return Reading.rejected("json");
-        }
-        JsonNode root;
-        try {
-            root = JSON.readTree(answer.substring(start, end + 1));
-        } catch (JacksonException ex) {
+        JsonNode root = ModelAnswerJson.object(answer).orElse(null);
+        if (root == null) {
             return Reading.rejected("json");
         }
         try {
@@ -125,7 +118,9 @@ public final class LoginJudgmentReader {
         if (!root.path("login").asBoolean()) {
             return LoginJudgment.notLogin(flow(root, List.of(), null), screen.shownText(root.path("title")), line(root.path("message")));
         }
-        JudgeStage stage = stage(root.path("stage"));
+        boolean secondPassword = secondPassword(root);
+        // 2차 비밀번호 칸은 카드로 받지 않는다. 답이 로그인 칸 단계여도 사람이 화면에서 넣을 단계로 본다
+        JudgeStage stage = secondPassword ? JudgeStage.HUMAN : stage(root.path("stage"));
         List<LoginJudgment.Provider> providers = new ArrayList<>();
         for (JsonNode row : array(root.path("providers"), "providers")) {
             if (screen.candidate(row.path("n"), "providers")) {
@@ -153,7 +148,8 @@ public final class LoginJudgmentReader {
         List<LoginJudgment.Button> buttons = buttons(root.path("buttons"), screen);
         List<Integer> codeRequests = screen.pressables(root.path("codeRequests"), "codeRequests", MAX_CODE_REQUESTS);
         Integer username = screen.optionalElement(root.path("username"), Use.USERNAME, "username");
-        Integer password = screen.optionalElement(root.path("password"), Use.PASSWORD, "password");
+        // Hermes 가 마지막 답의 `password` 값을 비밀값으로 보고 `***` 로 바꾸므로 다른 이름을 쓴다(hermes/docs/contract/runs-api.md)
+        Integer password = secondPassword ? null : screen.optionalElement(root.path("passwordField"), Use.PASSWORD, "passwordField");
         // 입력 전 비활성인 제출 단추는 화면 요약에 없다. 검증한 로그인 칸은 살리고 마지막 칸에서 Enter 로 제출한다.
         boolean credentials = (stage == JudgeStage.CREDENTIALS || stage == JudgeStage.WRONG) && (username != null || password != null);
         Integer submit = credentials ? screen.optionalCandidate(root.path("submit"), "submit")
@@ -172,29 +168,73 @@ public final class LoginJudgmentReader {
 
     /**
      * 고리의 경로를 고르는 답이다. 모양이 틀린 칸은 판단을 버리지 않고 없는 것으로 본다. 스스로 누를 단추는 판단이 고른 단추 가운데 쓰임이
-     * 이어 가기({@code continue})이거나 {@link #loneCodeRequest} 여야 하고, 아니면 비운다.
+     * 이어 가기({@code continue})이거나 {@link #loneCodeRequest} 여야 하고, 아니면 비운다. 답이 어긋나 다시 보내기나 다른 쓰임의 단추일 수 있어도 비운다({@link #clear}).
+     * 간편 로그인 단추로도 고른 번호면 비운다({@link #provider}).
      */
     private static LoginJudgment.Flow flow(JsonNode root, List<LoginJudgment.Button> buttons, JudgeStage stage) {
         JsonNode auto = root.path("auto");
-        Integer pressed = auto.isInt() && (buttons.stream().anyMatch(button -> button.n() == auto.asInt() && button.use() == ButtonUse.CONTINUE)
+        Integer pressed = auto.isInt() && clear(root, auto.asInt()) && !provider(root, auto.asInt()) && (buttons.stream().anyMatch(button -> button.n() == auto.asInt() && button.use() == ButtonUse.CONTINUE)
             || (stage == JudgeStage.CODE && loneCodeRequest(root, auto.asInt()))) ? auto.asInt() : null;
         return new LoginJudgment.Flow(root.path("moving").isBoolean() && root.path("moving").asBoolean(), service(root.path("service")),
-            root.path("done").isBoolean() && root.path("done").asBoolean(), pressed, pressed == null && !auto.isNull() && !auto.isMissingNode());
+            root.path("done").isBoolean() && root.path("done").asBoolean(), pressed, pressed == null && !auto.isNull() && !auto.isMissingNode(),
+            root.path("pageError").isBoolean() && root.path("pageError").asBoolean(), secondPassword(root));
+    }
+
+
+    /** 로그인 비밀번호가 아닌 비밀번호를 묻는 화면이라는 답인가. 비밀번호 칸을 받을 수 있는 단계와 사람이 풀 단계의 답에만 본다. */
+    private static boolean secondPassword(JsonNode root) {
+        return root.path("login").asBoolean(false) && root.path("secondPasswordScreen").isBoolean() && root.path("secondPasswordScreen").asBoolean()
+            && SECOND_PASSWORD_STAGES.contains(stage(root.path("stage")));
+    }
+
+
+    /**
+     * {@code n} 이 이어 가기 말고 다른 쓰임이 아닌 것이 답에서 분명한가. {@code buttons} 의 줄과 {@code codeRequests} 의 번호가 모두 정수이고,
+     * {@code resend} 와 쓰임이 이어 가기가 아닌 줄(탈퇴, 결제, 다시 보내기, 모르는 쓰임)은 다른 번호일 때다. 같은 단추를 이어 가기와 탈퇴로 함께 적은 답은
+     * 어느 쪽이 맞는지 알 수 없어 누르지 않는다. 정수가 아닌 꼴의 번호는 그 단추일 수 있어, 문자가 뜻하지 않게 다시 가지 않도록 누르지 않는 쪽으로 본다.
+     */
+    private static boolean clear(JsonNode root, int n) {
+        JsonNode resend = root.path("resend");
+        if (!empty(resend) && !otherNumber(resend, n)) {
+            return false;
+        }
+        for (JsonNode request : root.path("codeRequests")) {
+            if (!request.isInt()) {
+                return false;
+            }
+        }
+        for (JsonNode row : root.path("buttons")) {
+            JsonNode number = row.isObject() ? row.path("n") : row;
+            if (!number.isInt() || (number.asInt() == n && !empty(row.path("use")) && use(row.path("use")) != ButtonUse.CONTINUE)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+
+    /**
+     * 답이 {@code n} 을 간편 로그인 단추로도 골랐는가. 기억하지 않은 제공자의 단추를 사람 없이 누르지 않게, 등록 도메인이 틀린 줄을 빼고 상한으로 자르기 전의
+     * 답을 본다(스펙 REQ30). 정수가 아닌 꼴의 번호는 그 단추일 수 있어 고른 것으로 본다.
+     */
+    private static boolean provider(JsonNode root, int n) {
+        for (JsonNode row : root.path("providers")) {
+            if (!otherNumber(row.isObject() ? row.path("n") : row, n)) {
+                return true;
+            }
+        }
+        return false;
     }
 
 
     /**
      * {@code n} 이 하나뿐인 인증번호 요청인가. 모델이 그 단추를 {@code buttons} 에 적지 않아도 스스로 누르려는 것이다(스펙 REQ29). 문자가 뜻하지 않게 다시
-     * 가지 않도록, 상한으로 자르기 전의 답을 보고 번호는 정수만 읽는다. {@code codeRequests} 가 그 번호 하나이고, {@code resend} 는 비었거나 다른 번호이며,
-     * {@code buttons} 에서 쓰임이 적힌 줄은 모두 다른 번호일 때만이다. 정수가 아닌 꼴의 번호는 그 단추일 수 있어 받지 않는 쪽으로 본다.
+     * 가지 않도록 상한으로 자르기 전의 답을 본다. {@code codeRequests} 가 그 번호 하나이고 {@code buttons} 에서 쓰임이 적힌 줄은 모두 다른 번호일 때만이다.
+     * 번호가 모두 정수이고 다시 보내기가 아닌 것은 {@link #clear} 가 먼저 본다.
      */
     private static boolean loneCodeRequest(JsonNode root, int n) {
         JsonNode requests = root.path("codeRequests");
-        if (!requests.isArray() || requests.size() != 1 || !requests.get(0).isInt() || requests.get(0).asInt() != n) {
-            return false;
-        }
-        JsonNode resend = root.path("resend");
-        if (!empty(resend) && !otherNumber(resend, n)) {
+        if (!requests.isArray() || requests.size() != 1 || requests.get(0).asInt() != n) {
             return false;
         }
         for (JsonNode row : root.path("buttons")) {

@@ -13,6 +13,8 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -76,17 +78,21 @@ public class BrowserScreens implements AutoCloseable {
     }
 
 
-    /** 지금 탭에 화면을 열고 앞의 화면은 닫는다. 탭에 붙지 못했으면 {@code BROWSER_START_FAILED} 다. */
-    public void open(Long browserId, Long userId, Target target, String url, BrowserScreenSink sink) {
+    /**
+     * 지금 탭에 화면을 열고 앞의 화면은 닫는다. 탭에 붙지 못했으면 {@code BROWSER_START_FAILED} 다.
+     *
+     * @param card 화면을 넘긴 카드의 공개 번호. 답 안의 화면 크게 보기처럼 카드 없이 열면 null 이다
+     */
+    public void open(Long browserId, Long userId, UUID card, Target target, BrowserScreenSink sink) {
         BrowserScreenSession session = new BrowserScreenSession(
-            browserId, userId, remote, usage.open(browserId), sink, agentTabs, scheduler, this::forget,
+            browserId, userId, card, remote, usage.open(browserId), sink, agentTabs, scheduler, this::forget,
             new BrowserScreenHold(owners, userId), background, () -> returning.contains(userId));
         BrowserScreenSession previous = screens.put(browserId, session);
         if (previous != null) {
             previous.close(BrowserScreenSession.REPLACED);
         }
         try {
-            session.start(target, url, timeout.get(), tabInterval, HEARTBEAT);
+            session.start(target, timeout.get(), tabInterval, HEARTBEAT);
         } catch (RuntimeException ex) {
             String error = ex.getClass().getSimpleName();
             log.warn("browser screen could not attach id={} error={}", browserId, error);
@@ -96,10 +102,10 @@ public class BrowserScreens implements AutoCloseable {
     }
 
 
-    /** 요청자의 열린 화면에만 입력을 보낸다. 열린 화면이 없으면 {@code BROWSER_SCREEN_CLOSED} 다. */
-    public void input(Long userId, BrowserScreenInput input) {
+    /** 요청자가 그 카드로 연 화면에만 입력을 보낸다. 다른 카드로 다시 열었거나 열린 화면이 없으면 {@code BROWSER_SCREEN_CLOSED} 다. */
+    public void input(Long userId, UUID card, BrowserScreenInput input) {
         screens.values().stream()
-            .filter(session -> session.userId().equals(userId) && !session.closed())
+            .filter(session -> session.userId().equals(userId) && Objects.equals(session.card(), card) && !session.closed())
             .findFirst()
             .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_SCREEN_CLOSED, "no open browser screen"))
             .input(input);

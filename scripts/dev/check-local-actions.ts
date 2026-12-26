@@ -4,9 +4,9 @@ import { existsSync, readdirSync, readFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
 // CI 의 hermes job 과 같은 버전이어야 한다. 다른 버전이 깔려 있으면 맞춰 설치한 뒤 검사한다.
-export const HERMES_YAML_REQUIREMENT = "PyYAML==6.0.3";
+export const HERMES_YAML_REQUIREMENT = "PyYAML==6.0.4";
 export const HERMES_REQUIREMENTS = [
-  "mcp==2.0.0",
+  "mcp==2.3.0",
   HERMES_YAML_REQUIREMENT,
   "Pillow==12.3.0",
 ];
@@ -59,7 +59,7 @@ export function capture(
 
 /**
  * 무거운 단계의 앞에 붙일 대기열 명령이다. `orch` 가 없는 머신과 CI 에서는 비어 있어 대기열 없이 바로 돈다.
- * local-regress.ts 의 같은 이름 함수는 스택 기동용이라 오래 걸리는 줄(`--long`)에 선다. 이 검사는 기본인 짧은 줄에 선다.
+ * regress/stack.ts 의 같은 이름 함수는 스택 기동용이라 오래 걸리는 줄(`--long`)에 선다. 이 검사는 기본인 짧은 줄에 선다.
  */
 export function heavyPrefix(): string[] {
   const queue = ["slot", "heavy"];
@@ -171,7 +171,7 @@ export function actions(ROOT: string) {
     );
 
   const checkHermes =
-    (requirements: string[], ...args: string[]): Action =>
+    (requirements: string[], tests: string, ...args: string[]): Action =>
     (out) => {
       const probe = spawnSync("python3", ["-", ...requirements], {
         cwd: ROOT,
@@ -201,7 +201,7 @@ export function actions(ROOT: string) {
       }
       return run(
         "python3",
-        ["-m", "unittest", "discover", "-s", "hermes/tests", ...args],
+        ["-m", "unittest", "discover", "-s", tests, ...args],
         { cwd: ROOT },
         out,
       );
@@ -229,6 +229,7 @@ export function actions(ROOT: string) {
       () =>
         checkHermes(
           HERMES_REQUIREMENTS,
+          "hermes/tests/connectors",
           "-p",
           "test_connectors_contract.py",
         )(out),

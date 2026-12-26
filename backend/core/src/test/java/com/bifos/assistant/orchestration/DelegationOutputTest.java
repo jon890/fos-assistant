@@ -2,8 +2,8 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.orchestration.application.DelegationOutput;
-import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;

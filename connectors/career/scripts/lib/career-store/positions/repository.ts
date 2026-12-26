@@ -135,24 +135,30 @@ export type AnalysisCandidateRow = {
   candidateId: string;
   contentHash: string;
   analysisStatus: "new" | "changed" | "stale";
-  selectionReason: "priority" | "aging";
   companyTier: number;
   companyTierSource: CompanyTierSource;
   companyTierAssessmentId: string | null;
   posting: PostingCandidate;
 };
 
+/** 유효한 분석을 고르는 기준이다. */
+export type FreshAnalysisSpec = {
+  candidateContextVersion: string;
+  analysisContractVersion: number;
+  today: string;
+};
+
 /** 분석 대기열을 고를 때 질의가 필요로 하는 값 전부. */
 export type AnalysisQueueSpec = {
   collectionRunId: string;
-  collectedAt: string;
   candidateContextVersion: string;
   analysisContractVersion: number;
   companyTierContractVersion: number;
   defaultCompanyTier: number;
   today: string;
-  prioritySlots: number;
-  agingSlots: number;
+  dailyAnalysisLimit: number;
+  /** 모델이 고른 후보 id 의 순서다. 이 공고만 본다. */
+  candidateOrder: string[];
 };
 
 export type AnalysisRunItemUpdate = {
@@ -203,6 +209,10 @@ export type RecommendationInputs = {
   positions: RecommendationPositionRow[];
   freshAnalyses: Map<string, RecommendationAnalysisRow>;
   analyses: PositionAnalysisRow[];
+  /** 이번 수집이 담은 version 이 본문 부족으로 보류된 공고. */
+  bodyMissingPositionIds: Set<string>;
+  /** 이번 분석 실행의 큐에 들었지만 분석이 실패한 공고. */
+  failedPositionIds: Set<string>;
   preferences: Map<string, CompanyPreference>;
   validAssessments: Map<string, StoredCompanyTierAssessment>;
   diagnostics: Array<{ source: string; status: string; failedCount: number }>;
@@ -395,18 +405,15 @@ export class PositionsRepository {
 
   async findPolicy(client: DbClient): Promise<AnalysisPolicy | undefined> {
     const rows = await client.queryRaw<RawRow[]>`
-      SELECT daily_analysis_limit, priority_slots, aging_slots,
-             stale_after_days, default_company_tier, daily_company_tier_limit,
+      SELECT daily_analysis_limit, stale_after_days, default_company_tier, daily_company_tier_limit,
              company_tier_stale_after_days
       FROM position_analysis_policy WHERE singleton_id = 1
     `;
     const row = rows[0];
     if (!row) return undefined;
     return {
-      schemaVersion: 2,
+      schemaVersion: 3,
       dailyAnalysisLimit: number(row.daily_analysis_limit),
-      prioritySlots: number(row.priority_slots),
-      agingSlots: number(row.aging_slots),
       staleAfterDays: number(row.stale_after_days),
       defaultCompanyTier: number(row.default_company_tier),
       dailyCompanyTierLimit: number(row.daily_company_tier_limit),
@@ -419,6 +426,7 @@ export class PositionsRepository {
     await tx.queryRaw`SELECT singleton_id FROM position_analysis_policy WHERE singleton_id = 1 `;
   }
 
+  /** `priority_slots` 와 `aging_slots` 는 이제 쓰지 않는다. NOT NULL 이라 새 행에만 0 을 넣고, 이미 저장된 값은 건드리지 않는다. */
   async upsertPolicy(
     policy: AnalysisPolicy,
     now: string,
@@ -430,12 +438,11 @@ export class PositionsRepository {
          aging_slots, stale_after_days, default_company_tier, daily_company_tier_limit,
          company_tier_stale_after_days, updated_at)
       VALUES (1, ${policy.dailyAnalysisLimit},
-              ${policy.prioritySlots}, ${policy.agingSlots}, ${policy.staleAfterDays},
+              0, 0, ${policy.staleAfterDays},
               ${policy.defaultCompanyTier}, ${policy.dailyCompanyTierLimit},
               ${policy.companyTierStaleAfterDays}, ${at(now)})
       ON CONFLICT(singleton_id) DO UPDATE SET
         daily_analysis_limit = excluded.daily_analysis_limit,
-        priority_slots = excluded.priority_slots, aging_slots = excluded.aging_slots,
         stale_after_days = excluded.stale_after_days,
         default_company_tier = excluded.default_company_tier,
         daily_company_tier_limit = excluded.daily_company_tier_limit,
@@ -778,10 +785,10 @@ export class PositionsRepository {
       await tx.executeRaw`
         INSERT INTO positions
           (position_id, source_key, identity_hash, normalized_url, company_key, company_name,
-           title, lifecycle, first_seen_at, last_seen_at, pending_since)
+           title, lifecycle, first_seen_at, last_seen_at)
         VALUES (${crypto.randomUUID()}, ${posting.source}, ${identityHash}, ${posting.url},
                 ${companyKey(posting.company)}, ${posting.company}, ${posting.title}, 'active',
-                ${at(collectedAt)}, ${at(collectedAt)}, ${at(collectedAt)})
+                ${at(collectedAt)}, ${at(collectedAt)})
         ON CONFLICT(source_key, identity_hash) DO UPDATE SET normalized_url = excluded.normalized_url,
           company_key = excluded.company_key, company_name = excluded.company_name,
           title = excluded.title, lifecycle = 'active', last_seen_at = excluded.last_seen_at
@@ -837,26 +844,6 @@ export class PositionsRepository {
     await tx.executeRaw`
       UPDATE positions SET lifecycle = 'not_seen'
       WHERE lifecycle = 'active' AND source_key IN (${Sql.join(okSources)}) ${seen}
-    `;
-  }
-
-  async setPendingSince(
-    positionIds: string[],
-    pendingSince: string | null,
-    collectedAt: string,
-    tx: DbClient,
-  ): Promise<void> {
-    if (positionIds.length === 0) return;
-    if (pendingSince === null) {
-      await tx.executeRaw`
-        UPDATE positions SET pending_since = NULL
-        WHERE position_id IN (${Sql.join(positionIds)})
-      `;
-      return;
-    }
-    await tx.executeRaw`
-      UPDATE positions SET pending_since = COALESCE(pending_since, ${at(collectedAt)})
-      WHERE position_id IN (${Sql.join(positionIds)})
     `;
   }
 
@@ -1098,10 +1085,9 @@ export class PositionsRepository {
   /**
    * 회사 tier 대기열을 고른다.
    *
-   * 유효한 평가가 없는 회사를 활성 공고 수가 많은 순으로 먼저 고르고,
-   * 남은 자리를 만료된 이전 Tier 1, 2, 3 순으로 채운다.
+   * 비교 회사를 먼저 넣고, 받은 회사를 받은 순서대로 상한까지 넣는다.
    * 사람 override 가 걸린 회사와 다른 실행이 처리 중인 회사는 제외한다.
-   * 순서는 `ORDER BY` 가 정한다. 여기서 고른 차례가 곧 `selection_order` 다.
+   * 여기서 고른 차례가 곧 `selection_order` 다.
    */
   async selectCompanyTierQueue(
     collectionRunId: string,
@@ -1109,8 +1095,14 @@ export class PositionsRepository {
     contractVersion: number,
     today: string,
     limit: number,
+    /** 고른 공고의 회사와 앞서 공고만 분석한 회사의 순서다. 비교 회사와 이 회사만 이 순서로 고른다. */
+    companyOrder: string[],
     tx: DbClient,
   ): Promise<QueuedCompanyRow[]> {
+    const chosen =
+      companyOrder.length === 0
+        ? Sql.sql`AND g.disposition = 'benchmark'`
+        : Sql.sql`AND (g.disposition = 'benchmark' OR g.company_key IN (${Sql.join(companyOrder)}))`;
     const rows = await tx.queryRaw<RawRow[]>`
       SELECT g.company_key, g.company_name, g.active_position_count, g.first_seen_at,
              g.disposition, prior.company_tier_assessment_id AS prior_assessment_id,
@@ -1157,16 +1149,15 @@ export class PositionsRepository {
             AND va.contract_version = ${contractVersion}
             AND va.valid_until >= ${today}
         )
-      ORDER BY
-        (g.disposition = 'benchmark') DESC,
-        (prior.company_tier_assessment_id IS NOT NULL) ASC,
-        CASE WHEN prior.company_tier_assessment_id IS NULL
-             THEN -g.active_position_count ELSE prior.recommended_tier END ASC,
-        CASE WHEN prior.company_tier_assessment_id IS NULL THEN g.first_seen_at ELSE NULL END ASC,
-        CASE WHEN prior.company_tier_assessment_id IS NULL THEN NULL ELSE prior.valid_until END ASC,
-        g.company_key ASC
-      LIMIT ${Math.trunc(limit)}
+        ${chosen}
+      ORDER BY g.company_key ASC
     `;
+    const rank = (row: RawRow) =>
+      row.disposition === "benchmark"
+        ? -1
+        : companyOrder.indexOf(String(row.company_key));
+    rows.sort((left, right) => rank(left) - rank(right));
+    rows.splice(Math.trunc(limit));
     return rows.map((row) => ({
       companyKey: String(row.company_key),
       companyName: String(row.company_name),
@@ -1427,17 +1418,63 @@ export class PositionsRepository {
   }
 
   /**
+   * 본문 부족으로 보류한 공고 version 을 고르는 조각이다.
+   *
+   * 본문을 판단한 결과(분석 성공이나 본문 부족) 가운데 마지막 것이 본문 부족인 version 이다.
+   * 모델 호출 실패 같은 일시적인 실패는 본문을 판단한 것이 아니므로 보지 않는다.
+   * 본문이나 파서가 바뀌어 읽은 내용이 달라지면 version 이 새로 생겨 저절로 풀린다.
+   */
+  private bodyMissingVersionsSql(): SqlFragment {
+    return Sql.sql`
+      SELECT judged.position_version_id FROM (
+        SELECT position_version_id, failure_code,
+               ROW_NUMBER() OVER (
+                 PARTITION BY position_version_id ORDER BY completed_at DESC, rowid DESC
+               ) AS recency
+        FROM position_analysis_run_items
+        WHERE result_status IN ('created', 'reused')
+           OR (result_status = 'failed' AND failure_code = 'posting_body_missing')
+      ) judged
+      WHERE judged.recency = 1 AND judged.failure_code = 'posting_body_missing'
+    `;
+  }
+
+  /** 이번 수집이 담은 공고 가운데 본문 부족으로 보류한 것을 읽는다. */
+  async listBodyMissingPositionIds(
+    collectionRunId: string,
+    client: DbClient,
+  ): Promise<Set<string>> {
+    const rows = await client.queryRaw<RawRow[]>`
+      SELECT position_id FROM position_collection_items
+      WHERE run_id = ${collectionRunId}
+        AND position_version_id IN (${this.bodyMissingVersionsSql()})
+    `;
+    return new Set(rows.map((row) => String(row.position_id)));
+  }
+
+  /** 분석 실행의 큐에 들었지만 실패로 끝난 공고를 읽는다. */
+  async listFailedPositionIds(
+    analysisRunId: string,
+    client: DbClient,
+  ): Promise<Set<string>> {
+    const rows = await client.queryRaw<RawRow[]>`
+      SELECT position_id FROM position_analysis_run_items
+      WHERE analysis_run_id = ${analysisRunId} AND result_status = 'failed'
+    `;
+    return new Set(rows.map((row) => String(row.position_id)));
+  }
+
+  /**
    * 아직 분석이 필요한 공고를 회사 tier 와 함께 읽는 조각이다.
    *
    * 회사 tier 는 사람 override, 유효한 모델 평가, 정책 기본값 순으로 해결한다.
    * 그 순서를 `COALESCE` 와 `CASE` 로 표현해 애플리케이션이 다시 고르지 않게 한다.
-   * 유효한 분석이 이미 있는 공고는 `NOT EXISTS` 로 여기서 빠진다.
+   * 유효한 분석이 이미 있는 공고는 여기서 빠진다.
+   * 본문 부족으로 보류한 version 도 여기서 빼야 그 자리를 다른 공고가 받는다.
    */
   private analysisCandidatesSql(spec: AnalysisQueueSpec): SqlFragment {
     return Sql.sql`
       SELECT p.position_id, pci.position_version_id, pv.content_hash, pv.snapshot_json,
-             COALESCE(p.pending_since, ${at(spec.collectedAt)}) AS pending_since,
-             pci.close_urgency AS close_urgency,
              CASE
                WHEN NOT EXISTS (
                  SELECT 1 FROM position_analyses a WHERE a.position_id = p.position_id
@@ -1474,64 +1511,89 @@ export class PositionsRepository {
         LIMIT 1
       )
       WHERE pci.run_id = ${spec.collectionRunId}
-        AND NOT EXISTS (
-          SELECT 1 FROM position_analyses fresh
-          WHERE fresh.position_version_id = pci.position_version_id
-            AND fresh.candidate_context_version = ${spec.candidateContextVersion}
-            AND fresh.contract_version = ${spec.analysisContractVersion}
-            AND fresh.valid_until >= ${spec.today}
-        )
+        AND pci.position_version_id NOT IN (${this.freshVersionsSql(spec)})
+        AND pci.position_version_id NOT IN (${this.bodyMissingVersionsSql()})
     `;
+  }
+
+  /** 이 기준과 계약으로 만든 분석이 아직 유효한 공고 version 을 고르는 조각이다. */
+  private freshVersionsSql(spec: FreshAnalysisSpec): SqlFragment {
+    return Sql.sql`
+      SELECT position_version_id FROM position_analyses
+      WHERE candidate_context_version = ${spec.candidateContextVersion}
+        AND contract_version = ${spec.analysisContractVersion}
+        AND valid_until >= ${spec.today}
+    `;
+  }
+
+  /** 이번 수집에 있고 유효한 분석이 있는 공고의 회사를 공고가 많은 순서로 읽는다. */
+  async listAnalyzedCompanyKeys(
+    collectionRunId: string,
+    spec: FreshAnalysisSpec,
+    client: DbClient,
+  ): Promise<string[]> {
+    const rows = await client.queryRaw<RawRow[]>`
+      SELECT p.company_key
+      FROM position_collection_items pci
+      JOIN positions p ON p.position_id = pci.position_id
+      WHERE pci.run_id = ${collectionRunId}
+        AND pci.position_version_id IN (${this.freshVersionsSql(spec)})
+      GROUP BY p.company_key
+      ORDER BY COUNT(*) DESC, p.company_key ASC
+    `;
+    return rows.map((row) => String(row.company_key));
+  }
+
+  /**
+   * 새로 분석하지 않을 공고 version 을 `postingVersionKey` 로 읽는다.
+   *
+   * `analysisCandidatesSql` 이 빼는 것과 같은 두 조각을 쓴다. 수집을 저장하기 전에도 부를 수 있다.
+   */
+  async listSettledVersionKeys(
+    spec: FreshAnalysisSpec,
+    client: DbClient,
+  ): Promise<Set<string>> {
+    const rows = await client.queryRaw<RawRow[]>`
+      SELECT p.source_key, p.identity_hash, pv.content_hash
+      FROM position_versions pv
+      JOIN positions p ON p.position_id = pv.position_id
+      WHERE pv.position_version_id IN (${this.freshVersionsSql(spec)})
+         OR pv.position_version_id IN (${this.bodyMissingVersionsSql()})
+    `;
+    return new Set(
+      rows.map(
+        (row) =>
+          `${String(row.source_key)}:${String(row.identity_hash)}#${String(row.content_hash)}`,
+      ),
+    );
   }
 
   /**
    * 분석 대기열을 고른다.
    *
-   * 우선 슬롯은 회사 tier, 분석 상태, 마감 긴급도, 대기 시작 시각 순으로 고르고
-   * 보장 슬롯은 남은 후보 가운데 가장 오래 기다린 것부터 고른다.
-   * 두 슬롯의 합이 일일 상한과 같도록 정책 schema 가 강제하므로,
-   * 두 조회로 고르지 못한 자리를 다시 채우는 단계는 필요하지 않다.
-   * 순서는 `ORDER BY` 가 정한다. 여기서 고른 차례가 곧 `selection_order` 다.
+   * 모델이 고른 공고만 고른 순서대로 정책의 상한까지 넣는다. 모자라도 다른 공고로 채우지 않는다.
+   * 여기서 고른 차례가 곧 `selection_order` 다.
    */
   async selectAnalysisQueue(
     spec: AnalysisQueueSpec,
     tx: DbClient,
   ): Promise<AnalysisCandidateRow[]> {
-    const candidates = this.analysisCandidatesSql(spec);
-    const priority = await tx.queryRaw<RawRow[]>`
-      SELECT * FROM (${candidates}) c
-      ORDER BY c.company_tier ASC,
-               CASE c.analysis_status WHEN 'new' THEN 1 WHEN 'changed' THEN 2 WHEN 'stale' THEN 3 ELSE 0 END ASC,
-               CASE c.close_urgency WHEN 'urgent' THEN 1 WHEN 'soon' THEN 2 WHEN 'normal' THEN 3 WHEN 'no_deadline' THEN 4 WHEN 'unknown' THEN 5 ELSE 0 END ASC,
-               c.pending_since ASC,
-               c.position_id ASC
-      LIMIT ${Math.trunc(spec.prioritySlots)}
+    const order = spec.candidateOrder;
+    if (order.length === 0) return [];
+    const rows = await tx.queryRaw<RawRow[]>`
+      SELECT * FROM (${this.analysisCandidatesSql(spec)}) c
+      WHERE json_extract(c.snapshot_json, '$.id') IN (${Sql.join(order)})
     `;
-    const taken = priority.map((row) => String(row.position_id));
-    const agingSlots = Math.trunc(spec.agingSlots);
-    const aging =
-      agingSlots === 0
-        ? []
-        : await tx.queryRaw<RawRow[]>`
-            SELECT * FROM (${candidates}) c
-            ${
-              taken.length === 0
-                ? Sql.empty
-                : Sql.sql`WHERE c.position_id NOT IN (${Sql.join(taken)})`
-            }
-            ORDER BY c.pending_since ASC, c.position_id ASC
-            LIMIT ${agingSlots}
-          `;
-    return [
-      ...priority.map((row) => this.toAnalysisCandidate(row, "priority")),
-      ...aging.map((row) => this.toAnalysisCandidate(row, "aging")),
-    ];
+    return rows
+      .map((row) => this.toAnalysisCandidate(row))
+      .sort(
+        (left, right) =>
+          order.indexOf(left.candidateId) - order.indexOf(right.candidateId),
+      )
+      .slice(0, Math.trunc(spec.dailyAnalysisLimit));
   }
 
-  private toAnalysisCandidate(
-    row: RawRow,
-    selectionReason: "priority" | "aging",
-  ): AnalysisCandidateRow {
+  private toAnalysisCandidate(row: RawRow): AnalysisCandidateRow {
     const posting = jsonValue<PostingCandidate>(row.snapshot_json);
     return {
       positionId: String(row.position_id),
@@ -1539,7 +1601,6 @@ export class PositionsRepository {
       candidateId: posting.id,
       contentHash: String(row.content_hash),
       analysisStatus: row.analysis_status as "new" | "changed" | "stale",
-      selectionReason,
       companyTier: number(row.company_tier),
       companyTierSource: row.company_tier_source as CompanyTierSource,
       companyTierAssessmentId:
@@ -1598,7 +1659,7 @@ export class PositionsRepository {
            selection_reason, company_tier, company_tier_source, company_tier_assessment_id,
            result_status, analysis_id, failure_code, attempt_count, completed_at)
         VALUES (${run.analysisRunId}, ${candidate.positionId}, ${candidate.positionVersionId},
-                ${index + 1}, ${candidate.analysisStatus}, ${candidate.selectionReason},
+                ${index + 1}, ${candidate.analysisStatus}, 'priority',
                 ${candidate.companyTier}, ${candidate.companyTierSource},
                 ${candidate.companyTierAssessmentId}, 'pending', NULL, NULL, 0, NULL)
       `;
@@ -1789,6 +1850,14 @@ export class PositionsRepository {
       ),
       analyses: await this.listAnalysesForCollection(
         run.collectionRunId,
+        client,
+      ),
+      bodyMissingPositionIds: await this.listBodyMissingPositionIds(
+        run.collectionRunId,
+        client,
+      ),
+      failedPositionIds: await this.listFailedPositionIds(
+        run.analysisRunId,
         client,
       ),
       preferences: await this.findPreferencesFor(companyKeys, client),

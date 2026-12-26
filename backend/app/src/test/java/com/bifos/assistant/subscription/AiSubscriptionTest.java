@@ -10,32 +10,32 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
-import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
-import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
-import com.bifos.assistant.shared.concurrent.BackgroundTasks;
-import com.bifos.assistant.subscription.application.AgentCredentialLocks;
-import com.bifos.assistant.subscription.application.ProviderCredentialReflector;
-import com.bifos.assistant.subscription.config.SubscriptionProperties;
-import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
-import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentials;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
+import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
-import com.bifos.assistant.people.application.port.UserPurgeParticipant;
+import com.bifos.assistant.notification.domain.NoticeBody;
+import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import com.bifos.assistant.subscription.application.AgentCredentialLocks;
+import com.bifos.assistant.subscription.application.ProviderCredentialReflector;
 import com.bifos.assistant.subscription.application.ProviderCredentialService;
 import com.bifos.assistant.subscription.application.ProviderCredentialStore;
+import com.bifos.assistant.subscription.config.SubscriptionProperties;
+import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
 import com.bifos.assistant.subscription.presentation.AiSubscriptionController;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
@@ -77,6 +77,9 @@ class AiSubscriptionTest {
     private static final String PROVIDER = "personal-sub";
     private static final String TOKEN = "sk-ant-oat01-" + "Zq7SyntheticTokenForTestOnly_xyz";
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-02T01:00:00Z"), ZoneOffset.UTC);
+
+    @Autowired
+    ModelSettingStore modelSettings;
 
     @Autowired
     ProviderCredentialStore store;
@@ -317,7 +320,7 @@ class AiSubscriptionTest {
 
     private MockMvc mvcWith(OwnedTextCipher used) {
         ProviderCredentialReflector reflector = new ProviderCredentialReflector(store, credentialRows, declarations, profileWriter,
-            agents, executions, modelOptions, used, locks, backgroundTasks, new SubscriptionProperties(false));
+            agents, executions, modelOptions, used, locks, backgroundTasks, new SubscriptionProperties(false), users, modelSettings);
         ProviderCredentialService service = new ProviderCredentialService(store, declarations, settings, used, CLOCK, reflector);
         return MockMvcBuilders.standaloneSetup(new AiSubscriptionController(currentUser, service))
             .setControllerAdvice(new GlobalExceptionHandler())

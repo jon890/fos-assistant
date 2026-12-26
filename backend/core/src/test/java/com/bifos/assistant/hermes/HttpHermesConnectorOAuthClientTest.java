@@ -17,8 +17,8 @@ import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Mode;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Outcome;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Token;
 import com.bifos.assistant.hermes.application.port.ConnectorOAuthFlowConflict;
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorOAuthClient;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -54,7 +54,7 @@ class HttpHermesConnectorOAuthClientTest {
         {"vault":"c1","connector":"demo-notes","client_id":"Iv1.example","client_secret":"client-secret-example",
         "refresh_token":"refresh-token-example"}
         """;
-    private static final Path FIXTURES = Path.of("../hermes/tests/fixtures/connector-oauth");
+    private static final Path FIXTURES = Path.of("../hermes/plugins/dashboard-profile-api/tests/fixtures/connector-oauth");
     private HttpHermesConnectorOAuthClient client;
     private MockRestServiceServer server;
 
@@ -64,7 +64,7 @@ class HttpHermesConnectorOAuthClientTest {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         client = new HttpHermesConnectorOAuthClient(
-            new HermesProperties("unused", BASE + "/", "test-dashboard-token", BASE, null, null, null, null));
+            TestHermesProperties.of("unused", BASE + "/", "test-dashboard-token", BASE));
         ReflectionTestUtils.setField(client, "client", builder.build());
     }
 

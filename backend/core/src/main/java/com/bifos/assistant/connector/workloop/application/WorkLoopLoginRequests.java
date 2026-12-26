@@ -1,13 +1,16 @@
 package com.bifos.assistant.connector.workloop.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.workloop.application.dto.SiteChangePlan;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -15,6 +18,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Duration;
 import com.bifos.assistant.connector.action.application.port.SiteChangeRequests;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.application.port.ServiceConnectResumes;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
@@ -22,24 +26,26 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
+import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
+import com.bifos.assistant.connector.handoff.application.LoginReopens;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.handoff.application.dto.SiteChangeTarget;
-import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
-import com.bifos.assistant.shared.config.LiveProperties;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
-import com.bifos.assistant.orchestration.infra.SubtaskTexts;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.time.Clock;
-import com.bifos.assistant.orchestration.application.Subtasks;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.application.Subtasks;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.mcp.application.dto.LoginCardResult;
@@ -54,7 +60,17 @@ import org.springframework.beans.factory.ObjectProvider;
 @RequiredArgsConstructor
 public class WorkLoopLoginRequests implements SiteChangeRequests {
 
-    private final LiveProperties<WorkLoopSettings> settings;
+    /** 카드 없이 로그인된 사이트로 바꿨을 때 비서에게만 보내는 글이다. 사용자 메시지로 저장하지 않는다. */
+    private static final String ALREADY_SIGNED_IN = "사용자가 로그인할 사이트를 %s 로 바꾸기로 골랐다. 이미 로그인된 것으로 보여 로그인 카드는 띄우지 않았다. "
+        + "열어 둔 탭의 화면을 다시 읽고 맡은 일을 이어 간다. 앞에서 읽은 화면과 요소 번호는 오래됐으니 쓰지 않는다. 다시 읽은 화면이 로그인을 요구하면 로그인이 필요하다고 다시 알린다.";
+    /** 연결하려고 바꾼 사이트의 화면에 로그인 칸이 없었을 때 비서에게만 보내는 글이다. 연결 확인은 연결 도구만 하므로 그 도구를 다시 부르게 한다. */
+    private static final String CONNECT_AGAIN = "사용자가 연결할 사이트를 %s 로 바꾸기로 골랐다. 열어 둔 탭에 로그인 칸이 보이지 않아 로그인 카드는 띄우지 않았다. "
+        + "service_connect 를 url=그 사이트의 로그인 주소, then=%s 로 다시 불러 연결을 마친다. 앞에서 읽은 화면과 요소 번호는 오래됐으니 쓰지 않는다. 연결을 확인하기 전에는 연결됐다고 말하지 않는다.";
+    /** 연결한 뒤 할 일이 남았을 때만 {@link #CONNECT_AGAIN} 에 덧붙인다. */
+    private static final String THEN_WORK = " 도구가 이미 로그인됐거나 연결됐다고 답해도 거기서 끝내지 않고 맡은 일을 이어 간다.";
+    /** 로그인 카드 없이 끝난 결과다. 사람이 마칠 카드가 없으므로 서버가 대화를 이어 준다. */
+    private static final Set<String> WITHOUT_CARD = Set.of(BrowserLoginRequests.NOT_LOGIN, BrowserLoginRequests.RELOGGED, BrowserLoginRequests.REFRESHED);
+
     private final Subtasks work;
     private final DelegatedAsks asks;
     private final SubtaskOfferWaits offers;
@@ -65,6 +81,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskTexts texts;
     private final BrowserLogins logins;
+    private final CardLoginFinish loginFinish;
     private final ConnectorActionBodies bodies;
     private final SiteChanges changes;
     private final ConnectorHandoffs handoffs;
@@ -77,11 +94,14 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
     private final BrowserHumanCharge charge;
     private final LoginPages pages;
     private final ConversationNotices notices;
+    private final CardBrowserKeys keys;
+    private final ObjectProvider<HandoffLoginContinuation> continuation;
 
 
     @Override
-    public Optional<UUID> offer(CurrentUser user, AgentExecution origin, String site, String tabId, String guide, ServiceConnectArgs connect) {
-        if (!settings.current().enabled() || origin.conversationId() == null) {
+    public Optional<UUID> offer(CurrentUser user, AgentExecution origin, String site, String tabId, String guide, ServiceConnectArgs connect,
+        boolean siteBlocked) {
+        if (origin.conversationId() == null) {
             return Optional.empty();
         }
         if (!origin.userId().equals(user.id()) || protectedScreen(user.id())) {
@@ -96,7 +116,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
                 var conflicts = conflicts(user, site);
                 var targets = conflicts.stream().flatMap(a -> waiting(a).stream()).toList();
                 if (!targets.isEmpty()) {
-                    return Optional.of(changes.offer(origin, site, tabId, guide, targets, connect));
+                    return Optional.of(changes.offer(origin, site, tabId, guide, targets, connect, siteBlocked));
                 }
                 for (var card : conflicts) {
                     close(card, HandoffOutcome.STOPPED, null, !Objects.equals(tabId, card.handoff().tab()));
@@ -111,7 +131,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
 
     @Override
     public void loggedIn(CurrentUser user, String site) {
-        if (!settings.current().enabled() || site == null || site.isBlank()) {
+        if (site == null || site.isBlank()) {
             return;
         }
         boolean reserved = gate.enterExpiry(user.id());
@@ -125,10 +145,15 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
                         .filter(a -> a.handoff().need() == HandoffNeed.LOGIN && a.status() == null)
                         .filter(a -> loginSite(a).filter(site::equals).isPresent())
                         .forEach(a -> {
-                            if (defer) {
-                                handoffRows.confirmLogin(a.publicId(), user.id());
-                            } else {
+                            // 카드의 로그인 탭이 다른 사이트로 열렸을 수 있다. 성공은 카드의 사이트에 로그인했을 때만 적는다
+                            boolean onCardSite = LoginReopens.loggedInTo(a, site);
+                            if (!defer) {
                                 close(a, HandoffOutcome.DONE, null, false);
+                                if (onCardSite) {
+                                    handoffRows.confirmClosedLogin(a.id(), user.id());
+                                }
+                            } else if (onCardSite) {
+                                handoffRows.confirmLogin(a.publicId(), user.id());
                             }
                         });
                 }
@@ -144,7 +169,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
 
     private Optional<String> loginSite(ConnectorAction card) {
         card.attachOpener(bodies);
-        return logins.site(card.userId(), card.publicId()).or(() -> ServiceConnectArgs.loginSiteOf(card));
+        return logins.site(keys.of(card), card.publicId()).or(() -> ServiceConnectArgs.loginSiteOf(card));
     }
 
 
@@ -230,13 +255,13 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
 
     /** 새 대상이 생기면 앞선 동의를 옮기지 않는다. 이미 끝난 대상은 건너뛴다. */
     public boolean accept(CurrentUser user, AgentExecution origin, SiteChangePlan plan, UUID choiceId) {
-        if (!settings.current().enabled() || !currentAttempt(origin) || protectedScreen(user.id())) {
+        if (!currentAttempt(origin) || protectedScreen(user.id())) {
             return false;
         }
         var conflicts = conflicts(user, plan.site());
         var current = conflicts.stream().flatMap(a -> waiting(a).stream()).toList();
         if (!plan.targets().containsAll(current)) {
-            changes.offer(origin, plan.site(), plan.tabId(), plan.guide(), current, plan.connect());
+            changes.offer(origin, plan.site(), plan.tabId(), plan.guide(), current, plan.connect(), plan.siteBlocked());
             return false;
         }
         if (current.isEmpty()) {
@@ -273,28 +298,42 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
     public void resume(CurrentUser user, AgentExecution origin, SiteChangePlan plan) {
         String site = plan.site();
         String tabId = plan.tabId();
-        if (!settings.current().enabled() || !currentAttempt(origin) || protectedScreen(user.id()) || pages.read(user.id(), tabId)
+        if (!currentAttempt(origin) || protectedScreen(user.id()) || pages.read(BrowserTurnKeys.browser(origin), tabId)
             .filter(page -> site.equals(LoginSites.site(page.host()).orElse(page.host()))).isEmpty()) {
             throw BrowserLogins.busy();
         }
         LoginCardResult result = plan.connect() == null
-            ? loginRequests.getObject().requestLoginAt(user, origin.id(), tabId, site, plan.guide())
-            : connections.getObject().resumeConnect(user, origin, tabId, plan.connect(), plan.guide());
+            ? loginRequests.getObject().requestLoginAt(user, origin.id(), tabId, site, plan.guide(), plan.siteBlocked())
+            : connections.getObject().resumeConnect(user, origin, tabId, plan.connect(), plan.guide(), plan.siteBlocked());
         if (result.is(BrowserLoginRequests.CLOSED) || result.is(BrowserLoginRequests.NO_CONVERSATION)) {
             throw new ApiException(ErrorCode.PLAN_CHANGED, "login request changed");
+        }
+        if (result.is(BrowserLoginRequests.NOT_OPENED)) {
+            // 로그인 화면까지 들어가지 못해 카드가 없다. 실패로 알려야 사용자에게 로그인을 다시 요청하라는 안내가 보인다
+            throw new ApiException(ErrorCode.PLAN_CHANGED, "login screen not opened");
+        }
+        if (origin.subtaskId() == null) {
+            // 하위 작업은 주기 점검이 이어 가지만, 대화의 비서는 선택 카드를 띄우며 답을 마쳤다. 이어 줄 카드가 없으므로 여기서 깨운다
+            withoutCard(plan, result).ifPresent(text -> continuation.getObject().continueQuietly(user, origin.conversationId(), origin.id(), text));
         }
     }
 
 
-    @Override
-    public boolean enabled() {
-        return settings.current().enabled();
+    /** 카드 없이 끝나 비서를 깨워야 하면 비서에게 줄 글이다. 카드를 띄웠거나 더 할 일이 없으면 빈 값이다. */
+    private static Optional<String> withoutCard(SiteChangePlan plan, LoginCardResult result) {
+        ServiceConnectArgs connect = plan.connect();
+        if (connect != null && result.is(ServiceConnectRequests.NOT_LOGIN_PAGE)) {
+            return Optional.of(CONNECT_AGAIN.formatted(plan.site(), connect.then()) + (connect.then() ? THEN_WORK : ""));
+        }
+        // 연결만 부탁했으면 연결됐다는 알림 줄이 이미 남아 더 할 일이 없다
+        boolean connected = connect != null && !connect.then() && result.is(BrowserLoginRequests.RELOGGED);
+        return connected || WITHOUT_CARD.stream().noneMatch(result::is) ? Optional.empty() : Optional.of(ALREADY_SIGNED_IN.formatted(plan.site()));
     }
 
 
     @Override
     public boolean replaceSameSite(CurrentUser user, ConnectorAction earlier, ConnectorAction replacement) {
-        if (!settings.current().enabled() || earlier.handoff() == null || replacement.publicId() == null) {
+        if (earlier.handoff() == null || replacement.publicId() == null) {
             return false;
         }
         if (!user.id().equals(earlier.userId()) || !user.id().equals(replacement.userId()) || !gate.enterExpiry(user.id())) {
@@ -311,7 +350,20 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
         if (protectedScreen(user.id()) || loginWaits.move(user.id(), targets, replacement.publicId(), replacement.originExecutionId()) != targets.size()) {
             return false;
         }
-        return handoffRows.closeLogin(earlier.id(), user.id(), earlier.loginActivityAt(), clock.instant(), HandoffOutcome.SUPERSEDED,
-            replacement.publicId()) == 1 && handoffs.finishClosed(earlier, !Objects.equals(earlier.handoff().tab(), replacement.handoff().tab()), HandoffOutcome.SUPERSEDED);
+        // 진행 기록은 카드를 마무리하며 지워지므로 먼저 읽는다
+        boolean remembered = loginFinish.siteBlocked(keys.of(earlier), earlier.publicId());
+        if (handoffRows.closeLogin(earlier.id(), user.id(), earlier.loginActivityAt(), clock.instant(), HandoffOutcome.SUPERSEDED, replacement.publicId()) != 1) {
+            return false;
+        }
+        keepBlocked(user, earlier, replacement, remembered);
+        return handoffs.finishClosed(earlier, !Objects.equals(earlier.handoff().tab(), replacement.handoff().tab()), HandoffOutcome.SUPERSEDED);
+    }
+
+
+    /** 사이트가 막은 로그인을 새 카드가 대신해도 막힘을 잃지 않는다. 앞 카드를 닫은 뒤에 읽어, 닫기 직전에 적힌 막힘도 본다. */
+    private void keepBlocked(CurrentUser user, ConnectorAction earlier, ConnectorAction replacement, boolean remembered) {
+        if (remembered || LoginCardDispatch.BLOCKED.equals(handoffRows.loginDispatch(earlier.id()))) {
+            handoffRows.blockLogin(replacement.publicId(), user.id());
+        }
     }
 }

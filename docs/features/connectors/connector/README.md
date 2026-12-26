@@ -6,12 +6,12 @@ covers: `connectors/`, `backend/core/src/main/java/com/bifos/assistant/connector
 
 사용자가 플러그인에 계정을 연결하고 그 연결을 에이전트에 붙이는 기능이다.
 플러그인은 따로 도는 실행 주체가 아니라 에이전트가 쓰는 외부 서비스의 MCP 도구 묶음이다. 사용자와 플러그인마다 하나인 것이 **연결**이고, 그 연결을 에이전트에 붙인 것이 **바인딩**이다([ADR-20261204 / connector-binding](../../../adr/ADR-20261204-connector-binding.md)).
-등록과 확인, 전문 에이전트에 붙이기, 바인딩 설치와 반영, 떼기, 실패 처리의 실제 흐름과 화면, 대시보드 plugin 계약, API 는 [흐름 문서](flow.md) 가 그림과 함께 갖는다. 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md) 가 갖는다.
+등록과 확인, 기본 비서나 독립 기능 에이전트에 저절로 붙이기, 바인딩 설치와 반영, 떼기, 실패 처리의 실제 흐름과 화면, 대시보드 plugin 계약, API 는 [흐름 문서](flow.md) 가 그림과 함께 갖는다. 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md) 가 갖는다.
 
 처음 볼 곳은 이렇다.
 
-- 연결과 바인딩: `backend/core/src/main/java/com/bifos/assistant/connector/` 의 `ConnectorConnectionService`, `ConnectorBindingService`, `ConnectorBindingApplier`
-- 연결 뒤 전문 에이전트: `SpecialistAgentCreator`, 화면은 `web/src/components/connector/connector-connected-notice.tsx`
+- 연결과 바인딩: `backend/core/src/main/java/com/bifos/assistant/connector/` 의 `ConnectorConnectionService`, `ConnectorBindingService`, `ConnectorDetachments`, `ConnectorBindingApplier`
+- 연결 뒤 붙이기: `ConnectionAttachments`, 독립 기능의 에이전트는 `SpecialistAgentCreator`, 화면은 `web/src/components/connector/connector-connected-notice.tsx`
 - 화면: `web/src/app/connections/`, `web/src/components/connector/`, 관리자는 `web/src/app/admin/connections/`
 - 대시보드 plugin: `hermes/plugins/dashboard-profile-api/`
 - 플러그인 만드는 방법과 `assistant.json` 칸: [플러그인 만들기](../../../../connectors/README.md). 플러그인 하나의 개발 내용은 [Gmail 플러그인](../gmail-connector/README.md), [토스증권 플러그인](../tossinvest-connector/README.md) 처럼 기능 폴더마다 있다.

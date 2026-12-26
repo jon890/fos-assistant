@@ -22,13 +22,16 @@ import {
   type HandoffAction,
 } from "@/lib/handoff";
 import {
+  hintText,
   loginCardText,
+  refusedText,
   rejectedText,
   unpressedText,
   type LoginCardState,
   type LoginField,
 } from "@/lib/handoff-login";
 import { stageActions, stageGuide, stageKind } from "@/lib/handoff-stage";
+import { loginFace } from "@/lib/login-face";
 import {
   NEUTRAL_MARK,
   serviceMark,
@@ -41,6 +44,7 @@ import {
   LoginBand,
   LoginCollapsed,
   LoginLine,
+  PENDING_DOMAIN,
   focusScreenOpen,
 } from "./login-card-parts";
 import { LoginForm, type FormText } from "./login-form";
@@ -50,6 +54,12 @@ import { useLoginCard } from "./use-login-card";
 import type { LoginShared } from "./use-login-share";
 
 const noop = () => {};
+
+/** 서버가 로그인됐는지 확인하지 못했을 때 사람이 고르는 이어 가기다. 연결됐다고 보이거나 저장하지 않는다(design 「마침 단추의 화면 확인」). */
+const CONTINUE_UNCONFIRMED: HandoffAction = {
+  label: "이대로 이어서 할게요",
+  outcome: "DONE_UNCONFIRMED",
+};
 
 /**
  * 답 아래의 로그인 카드다. 카드의 칸에 넣은 값은 Control Plane 이 사이트 로그인 칸에 넣어 제출하고, 2단계 인증은 같은 카드의 다음 칸으로
@@ -65,6 +75,7 @@ export function LoginCard({
   jumpFromNotice,
   screenOpen,
   error,
+  errorCode,
   onErrorClear,
   shared,
   onScreenChange,
@@ -76,6 +87,8 @@ export function LoginCard({
   jumpFromNotice?: boolean;
   screenOpen: boolean;
   error?: string;
+  /** 닫기가 거절된 오류 코드다. 로그인됐는지 확인하지 못했으면 그대로 이어서 할 단추를 보인다 */
+  errorCode?: string;
   /** 마침이 거절된 뒤 서버가 다시 끝을 알리면 지난 거절 오류를 지우게 부른다 */
   onErrorClear?: () => void;
   /** 위쪽이 넘기기 번호별로 들고 있는 카드 상태다. 카드가 지워졌다 새로 그려져도 이어받는다 */
@@ -124,21 +137,31 @@ export function LoginCard({
   // 마침이 거절된 뒤 카드의 단계가 바뀌면 지난 거절은 낡았다. 그리기 전에 지워 새 단계의 카드나 끝난 카드의 제목에 남지 않게 한다. 화면을
   // 다시 읽거나 누른 일을 하는 동안은 단계가 바뀐 것으로 보지 않는다. 새로 그려진 카드가 이어받은 단계도 바뀐 것이 아니라 지우지 않는다
   const seenStep = useRef(state?.step);
+  const unconfirmed = errorCode === "BROWSER_LOGIN_UNCONFIRMED";
+  const approval = Boolean(state?.approval);
   useLayoutEffect(() => {
     if (state?.step === "JUDGING" || state?.step === "WORKING") return;
     const before = seenStep.current;
     seenStep.current = state?.step;
+    // 새로 확인한 답이 카드의 단계를 바꿔도 로그인됐는지 모르는 단계 사이면 이어서 할 단추를 남긴다
+    if (unconfirmed && UNSURE_STEPS.includes(state?.step ?? "") && !approval)
+      return;
     if (before !== undefined && before !== state?.step && error)
       onErrorClear?.();
-  }, [state?.step, error, onErrorClear]);
+  }, [state?.step, approval, unconfirmed, error, onErrorClear]);
 
-  const siteName = state?.siteName ?? "";
+  // 간편 로그인의 계정 화면이면 제공자의 표시다. 이름, 도메인, 그림, 색이 모두 값을 받는 사이트 하나를 가리킨다
+  const face = loginFace(state);
+  const siteName = face.name;
   // 사이트를 아직 모르면(저장한 값으로 다시 로그인하는 중 등) 플러그인 이름으로 부르고 기본 색을 쓴다.
   // 상태를 읽기 전에는 중립 색으로 두어 테마 색에서 서비스 색으로 번쩍 바뀌지 않게 한다
   const name = siteName || handoff.connectorTitle;
-  const mark = state
-    ? serviceMark(state.markSite ?? state.site, name)
-    : NEUTRAL_MARK;
+  const mark = state ? serviceMark(face.markSite, name) : NEUTRAL_MARK;
+  const shownSite = {
+    mark,
+    favicon: face.favicon,
+    domain: state ? face.domain : PENDING_DOMAIN,
+  };
   const shown = error ?? login.failure;
   const step = state?.step;
   const stopCard = () => onDone(handoff, stop);
@@ -156,7 +179,7 @@ export function LoginCard({
     return (
       <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
         <LoginDone
-          mark={mark}
+          shownSite={shownSite}
           title={doneTitle(siteName, Boolean(shown))}
           sub={state ? doneNotice(state) : null}
           error={shown}
@@ -169,13 +192,14 @@ export function LoginCard({
     );
 
   // 카드에서 누른 뒤와 서버가 누른 일을 하는 동안(WORKING)은 칸을 치우고 누른 종류의 글 한 줄만 보인다. 누를 단추가 없다(스펙 REQ37)
-  // 응답을 기다리는 동안 칸 단계가 그대로면 휴대폰 입력창을 숨긴 채 남겨 응답 뒤 칸으로 돌아와도 새로 만들지 않는다(rule-69)
+  // 응답을 기다리는 동안 칸 단계가 그대로면 휴대폰 입력창을 숨긴 채 남겨 응답 뒤 칸으로 돌아와도 새로 만들지 않는다(rule-61)
   const sheetView = sheet.typing ? (
     <LoginSheet
       open={sheet.open}
       login={login}
       handoffId={handoff.handoffId}
       mark={mark}
+      face={face}
       style={markStyle}
       title={bandText(state, name, siteName, handoff.connectorTitle).title}
       notice={sheetNotice(state, login.reenter)}
@@ -186,7 +210,7 @@ export function LoginCard({
     return (
       <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
         <LoginLine
-          mark={mark}
+          {...shownSite}
           tone="busy"
           testId="login-card-working"
           title={login.workingLine}
@@ -201,7 +225,7 @@ export function LoginCard({
       <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
         {shown ? <Notice variant="error">{shown}</Notice> : null}
         <LoginLine
-          mark={mark}
+          {...shownSite}
           tone="busy"
           title="다시 로그인하는 중이에요"
           sub={loginCardText(state)}
@@ -215,33 +239,13 @@ export function LoginCard({
       </ChatCardFrame>
     );
 
-  // 다른 카드에서 같은 사이트에 로그인하는 중이다. 이 카드로는 로그인하지 않으므로 누를 수 없는 단추는 막아 두고 그만두기만 받는다
-  if (state?.notice === "elsewhere")
-    return (
-      <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
-        {shown ? <Notice variant="error">{shown}</Notice> : null}
-        <LoginLine
-          mark={mark}
-          tone="busy"
-          title={`${name} 로그인하는 중이에요`}
-          sub={loginCardText(state)}
-        />
-        <div className="flex items-center justify-between gap-2">
-          <FootLink disabled className={DISABLED_LINK}>
-            화면 열기
-          </FootLink>
-          <FootLink onClick={stopCard}>{stop.label}</FootLink>
-        </div>
-      </ChatCardFrame>
-    );
-
   if (!expanded && !screenOpen)
     return (
       <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
         {shown ? <Notice variant="error">{shown}</Notice> : null}
         <LoadFailure message={login.loadFailure} onReload={login.reload} />
         <LoginCollapsed
-          mark={mark}
+          {...shownSite}
           title={siteName ? `${siteName} 로그인하기` : "로그인하기"}
           sub={`${handoff.connectorTitle}에서 로그인이 필요해요`}
           stopLabel={stop.label}
@@ -257,8 +261,8 @@ export function LoginCard({
     <ChatCardFrame
       {...frame}
       label={head.title}
-      className="mt-2 space-y-0 overflow-hidden rounded-2xl p-0 shadow-card"
-      head={<LoginBand mark={mark} title={head.title} sub={head.sub} />}
+      className="mt-3 space-y-0 overflow-hidden rounded-2xl p-0 shadow-card"
+      head={<LoginBand {...shownSite} title={head.title} sub={head.sub} />}
     >
       <div className="space-y-3 p-4">
         {!screenOpen && shown ? <Notice variant="error">{shown}</Notice> : null}
@@ -296,6 +300,11 @@ export function LoginCard({
             text={text}
             stopLabel={stop.label}
             onFinished={() => onDone(handoff, done)}
+            onContinue={
+              unconfirmed
+                ? () => onDone(handoff, CONTINUE_UNCONFIRMED)
+                : undefined
+            }
             onScreen={login.openScreen}
             onStop={stopCard}
             onOpenField={sheet.typing ? sheet.openField : undefined}
@@ -355,6 +364,9 @@ function useLoginSheet(
   };
 }
 
+/** 로그인됐는지 알 수 없는 카드의 단계다. 그대로 이어서 할지 사람이 정한다 */
+const UNSURE_STEPS: readonly string[] = ["NOT_LOGIN", "UNKNOWN", "HUMAN"];
+
 /** 사람이 할 것이 정해져 접힌 카드도 펼치는 단계다. */
 const WAITING_STEPS: readonly LoginCardState["step"][] = [
   "HUMAN",
@@ -366,12 +378,8 @@ const WAITING_STEPS: readonly LoginCardState["step"][] = [
   "REJECTED",
 ];
 
-/** 누를 수 없는 작은 글 단추의 모양이다. */
-const DISABLED_LINK =
-  "disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50 disabled:hover:text-muted-foreground";
-
 /** 접힌 카드와 한 줄 카드의 틀이다. 테두리와 바탕은 안쪽 부품이 그린다. */
-const BARE = "mt-2 space-y-2 border-0 bg-transparent p-0";
+const BARE = "mt-3 space-y-2 border-0 bg-transparent p-0";
 
 /** 머리 띠의 제목과 작은 줄이다. 사람이 해야 하는 단계면 그 일을 작은 줄로 쓴다. */
 function bandText(
@@ -390,7 +398,7 @@ function bandText(
       title: state?.humanTitle
         ? `${name}에 "${state.humanTitle}" 화면이 떴어요`
         : state?.humanMethod
-          ? `${name} 화면에 ${state.humanMethod}${subjectParticle(state.humanMethod)} 떴어요`
+          ? `${name} 로그인에 ${state.humanMethod}${subjectParticle(state.humanMethod)} 필요해요`
           : `${name} 로그인`,
       sub:
         state?.siteMessage?.replace(/\.$/, "") ??
@@ -414,17 +422,21 @@ function bandText(
   };
 }
 
-/** 칸 위에 둘 안내다. 틀린 값, 넣지 못한 값, 누르지 못한 간편 로그인, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 둔다. 다른 단계의 안내는 머리 띠와 승인 부분이 보인다. */
+/** 칸 위에 둘 안내다. 다른 사이트라 넣지 않은 값, 틀린 값, 넣지 못한 값, 누르지 못한 간편 로그인, 사이트가 받지 않은 로그인, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 둔다. 다른 단계의 안내는 머리 띠와 승인 부분이 보인다. */
 function formText(state: LoginCardState | null, reenter: boolean): FormText {
   if (!state) return null;
+  const refused = refusedText(state);
+  if (refused) return { text: refused, tone: "error" };
   const unpressed = unpressedText(state);
   if (unpressed) return { text: unpressed, tone: "error" };
   // 저장하지 않은 값의 「다시 해 보기」 는 칸을 다시 보이고 사이트 거부 문구를 칸 위에 그대로 둔다(스펙 DECISION117)
   if (state.siteMessage && state.fields.length > 0 && state.step !== "CAPTCHA")
     return {
-      text: rejectedText(state.siteName, state.siteMessage),
+      text: rejectedText(state, state.siteMessage),
       tone: "error",
     };
+  const hint = hintText(state);
+  if (hint) return { text: hint, tone: "error" };
   const text = loginCardText(state);
   if (!text) return null;
   if (reenter || state.step === "NOT_LOGIN") return { text, tone: "info" };
@@ -486,6 +498,7 @@ export function LoginScreen({
     >
       <BrowserScreen
         key={screenKey}
+        handoffId={handoffId}
         conversationId={conversationId}
         onOpen={noop}
         onReopen={onReopen}
@@ -513,7 +526,7 @@ export function LoginScreen({
 
 /** 끝난 카드의 한 줄이다. 끝난 뒤 저절로 닫기가 실패했을 때만 다시 누를 단추를 둔다. */
 function LoginDone({
-  mark,
+  shownSite,
   title,
   sub,
   error,
@@ -522,7 +535,12 @@ function LoginDone({
   onDone,
   onStop,
 }: {
-  mark: ServiceMark;
+  /** 카드 머리와 같은 사이트 표시다 */
+  shownSite: {
+    mark: ServiceMark;
+    favicon: string | null;
+    domain: string | null;
+  };
   title: string;
   sub: string | null;
   error: string | null | undefined;
@@ -534,7 +552,7 @@ function LoginDone({
   return (
     <>
       <LoginLine
-        mark={mark}
+        {...shownSite}
         tone={error ? "unfinished" : "done"}
         title={title}
         sub={error ? null : sub}
@@ -566,7 +584,7 @@ function doneTitle(siteName: string, failed: boolean): string {
   return siteName ? `${siteName}에 로그인했어요` : "로그인했어요";
 }
 
-/** 휴대폰 입력창의 칸 위에 둘 오류 안내다. 틀린 값과 사이트 거부 문구만 둔다. */
+/** 휴대폰 입력창의 칸 위에 둘 오류 안내다. `formText` 의 오류만 둔다. */
 function sheetNotice(
   state: LoginCardState | null,
   reenter: boolean,

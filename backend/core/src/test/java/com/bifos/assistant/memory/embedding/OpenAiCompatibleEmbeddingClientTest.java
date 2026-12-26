@@ -85,7 +85,7 @@ class OpenAiCompatibleEmbeddingClientTest {
     @DisplayName("글이 없으면 부르지 않고 빈 목록이다")
     void returnsEmptyWithoutCalling() {
         OpenAiCompatibleEmbeddingClient client = new OpenAiCompatibleEmbeddingClient(
-            new MemoryEmbeddingProperties("http://127.0.0.1:1", "test-model", null, null, null, null, null, null));
+            new MemoryEmbeddingProperties("http://127.0.0.1:1", "test-model", Duration.ofMillis(400), Duration.ofSeconds(30), 16, 16, 4_000, Duration.ofSeconds(60)));
 
         assertThat(client.embed(List.of(), Duration.ofSeconds(1))).isEmpty();
     }
@@ -94,13 +94,13 @@ class OpenAiCompatibleEmbeddingClientTest {
     @Test
     @DisplayName("http 나 https 가 아닌 주소는 기동에서 거절하고 빈 주소는 꺼짐이다")
     void rejectsMalformedBaseUrlAtStartup() {
-        assertThatThrownBy(() -> new MemoryEmbeddingProperties("embedding.test:8080", "test-model", null, null, null, null, null, null))
+        assertThatThrownBy(() -> new MemoryEmbeddingProperties("embedding.test:8080", "test-model", Duration.ofMillis(400), Duration.ofSeconds(30), 16, 16, 4_000, Duration.ofSeconds(60)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageNotContaining("embedding.test");
-        assertThatThrownBy(() -> new MemoryEmbeddingProperties("ftp://embedding.test", "test-model", null, null, null, null, null, null))
+        assertThatThrownBy(() -> new MemoryEmbeddingProperties("ftp://embedding.test", "test-model", Duration.ofMillis(400), Duration.ofSeconds(30), 16, 16, 4_000, Duration.ofSeconds(60)))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThat(new MemoryEmbeddingProperties("", "test-model", null, null, null, null, null, null).enabled()).isFalse();
-        assertThat(new MemoryEmbeddingProperties("http://embedding.test", "test-model", null, null, null, null, null, null).enabled()).isTrue();
+        assertThat(new MemoryEmbeddingProperties("", "test-model", Duration.ofMillis(400), Duration.ofSeconds(30), 16, 16, 4_000, Duration.ofSeconds(60)).enabled()).isFalse();
+        assertThat(new MemoryEmbeddingProperties("http://embedding.test", "test-model", Duration.ofMillis(400), Duration.ofSeconds(30), 16, 16, 4_000, Duration.ofSeconds(60)).enabled()).isTrue();
     }
 
 
@@ -134,7 +134,7 @@ class OpenAiCompatibleEmbeddingClientTest {
         server.start();
         String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/";
         return new OpenAiCompatibleEmbeddingClient(
-            new MemoryEmbeddingProperties(baseUrl, "test-model", null, null, null, null, null, null));
+            new MemoryEmbeddingProperties(baseUrl, "test-model", Duration.ofMillis(400), Duration.ofSeconds(30), 16, 16, 4_000, Duration.ofSeconds(60)));
     }
 
 

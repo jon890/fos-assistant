@@ -212,7 +212,7 @@ get_order는 list_orders의 페이지와 별개로 주문 하나를 반환한다
 시장 일정은 API가 반환한 3영업일 정보 그대로다. 모든 응답 시각은 KST(+09:00)이며 날짜를 계산하거나 세션을 합치지 않는다. 국내는 KRX+NXT 통합 세션이고 장전·장후 시간외종가는 제외된다. 미국은 `dayMarket`, `preMarket`, `regularMarket`, `afterMarket`을 각각 보존한다. 휴장과 부분 휴장의 null도 바꾸지 않는다.
 세 조회는 `MARKET_INFO` 그룹의 공용 큐를 사용하며 최소 간격은 334ms다. 두 도구의 metadata는 현재 빈 객체다. 인자 검증은 HTTP 전송 전에 끝나며 같은 통화 쌍, 실제로 없는 날짜, 초를 생략하거나 시간대가 없는 시각과 추가 인자를 거절한다.
 
-`connector_guard.py`는 `execution_guard`가 있을 때만 전체 선언 원문인 `declared`를 재귀 키 정렬, 공백 없는 UTF-8 JSON으로 직렬화해 SHA-256을 계산한다. 도구 추가도 그 SHA를 바꾸므로 보호 선언이 있는 플러그인에서는 이전 SHA에 묶인 승인 ticket이 무효가 된다. 이 플러그인은 `execution_guard`(`protocol` 은 `approval-claim-v2`, `prepare_tool` 은 `prepare_trade`, `operations` 는 `create_order`=`CREATE` 와 `cancel_order`=`CANCEL`, `scope_fields` 는 `account_seq`=`account`)를 선언하므로 해시 값이 있다. 도구 목록이나 선언을 바꾸면 이전 해시에 묶인 승인 ticket 이 무효가 된다. 조회 도구 33개와 브리핑 줄 도구, 준비 도구의 승인 정책은 `none`, 실행 도구 둘은 `always` 다. 도구 목록 반영은 운영 저장소의 절차에 따라 연결을 수동으로 다시 동기화해야 한다. 다시 동기화하지 않으면 바인딩이 새 manifest 의 보호 선언을 받지 못해 준비가 모두 거절된다.
+`connector/guard/core.py`는 `execution_guard`가 있을 때만 전체 선언 원문인 `declared`를 재귀 키 정렬, 공백 없는 UTF-8 JSON으로 직렬화해 SHA-256을 계산한다. 도구 추가도 그 SHA를 바꾸므로 보호 선언이 있는 플러그인에서는 이전 SHA에 묶인 승인 ticket이 무효가 된다. 이 플러그인은 `execution_guard`(`protocol` 은 `approval-claim-v2`, `prepare_tool` 은 `prepare_trade`, `operations` 는 `create_order`=`CREATE` 와 `cancel_order`=`CANCEL`, `scope_fields` 는 `account_seq`=`account`)를 선언하므로 해시 값이 있다. 도구 목록이나 선언을 바꾸면 이전 해시에 묶인 승인 ticket 이 무효가 된다. 조회 도구 33개와 브리핑 줄 도구, 준비 도구의 승인 정책은 `none`, 실행 도구 둘은 `always` 다. 도구 목록 반영은 운영 저장소의 절차에 따라 연결을 수동으로 다시 동기화해야 한다. 다시 동기화하지 않으면 바인딩이 새 manifest 의 보호 선언을 받지 못해 준비가 모두 거절된다.
 
 ### 섹터 조회
 
@@ -564,12 +564,12 @@ claim 뒤 조회·auth·quota 대기와 금융 queue callback에서 만료 및 �
 claimApproval은 검증된 `ClaimedApproval={beforeSend:()=>void, deadlineMs:number}`를 반환한다. deadlineMs는 응답과 ticket expiresAt를 한 번 대조한 직후 `clock.now()+max(0,expiresAt-max(Date.now(),clock.now()))`로 변환한 절대 deadline이며 immutable이다.
 `financial(method,path,body,authorization:(()=>void)|ClaimedApproval)`은 기존 callback 인자를 계속 받는다. 새 일반/조건 호출부는 ClaimedApproval을 넘기며 `min(clock.now()+timeoutMs,deadlineMs)`를 auth·quota·fetch·본문 읽기에 적용한다. 다른 모듈은 ticket을 재파싱하지 않는다.
 큐 안에서 beforeSend와 deadline을 다시 검사한 뒤에만 started=true로 만들고 fetch를 호출한다. 잔여100ms 전송은 같은 deadline에 abort하고 시작 뒤 실패는 UNKNOWN이다. 만료 전에 끝내지 못한 본문 읽기도 abort/cancel하여 UNKNOWN으로 끝내며 추가 전송은 없다.
-Spring의 prepare 응답 읽기 제한2초는 여러 GET 각각의4초와 다르다. 실제 HttpHermesConnectorGuard.prepareClient의 read timeout을 재사용한다.
-cold auth·429 대기로 prepare 응답 읽기가2초를 넘거나1 MiB 초과 응답을 받으면 prepare 실패, snapshot 저장0회·금융0회다. 읽기 제한을 연결 시간을 포함한 전체 처리 deadline이나 모든 준비의2초 내 성공 보장으로 설명하지 않는다.
+Spring의 prepare 응답 읽기 제한17초는 여러 GET 각각의4초와 다르다. 실제 HttpHermesConnectorGuard.prepareClient의 read timeout을 재사용한다.
+cold auth·429 대기로 prepare 응답 읽기가17초를 넘거나1 MiB 초과 응답을 받으면 prepare 실패, snapshot 저장0회·금융0회다. 읽기 제한을 연결 시간을 포함한 전체 처리 deadline이나 모든 준비의17초 내 성공 보장으로 설명하지 않는다.
 
 | 구간 | 논리 호출 상한 | 재시도와 시간 경계 |
 | --- | --- | --- |
-| prepare CREATE | accounts·stocks 각 1, OCO만 prices 1 | READ는 기존 GET 최대 3회 전송 정책, 금융 0회; Spring prepare 읽기 제한 2초 |
+| prepare CREATE | accounts·stocks 각 1, OCO만 prices 1 | READ는 기존 GET 최대 3회 전송 정책, 금융 0회; Spring prepare 읽기 제한 17초 |
 | prepare MODIFY/CANCEL | 상세·accounts·stocks 각 1, MODIFY OCO만 prices 1 | 동일 READ 정책; CANCEL은 prices 0회 |
 | 실행 | claim 1, MODIFY/CANCEL 상세 1, CREATE/MODIFY OCO prices 1 | READ 재시도 예산을 금융 재시도와 분리한다 |
 | 금융 | CREATE/MODIFY POST 1 또는 CANCEL DELETE 1 | retry 0, noAuthRetry; 기존 REQUEST_TIMEOUT_MS와 ticket 남은 시간 중 짧은 deadline |
@@ -768,7 +768,7 @@ ClaimResponse·codec·claims·MVC 테스트와 직접 대조하지만 실제 서
 취소는 본문 없는 DELETE 와 빈 204 만 성공이며 결과는 `{conditionalOrderId, canceled: true}` 다. 공식 JSON 응답이 있었다고 표시하지 않는다.
 전송 뒤 실패는 위 allowlist 의 operation+status+code 와 유효한 ErrorResponse 만 FAILED 이고 나머지는 UNKNOWN 이다.
 
-이 증거는 실제 SDK bundle, 실제 Python 준비·실행 처리기, 합성 claim 대역과 loopback 목적지의 왕복이다(`hermes/tests/test_connector_conditional_sdk.py`).
+이 증거는 실제 SDK bundle, 실제 Python 준비·실행 처리기, 합성 claim 대역과 loopback 목적지의 왕복이다(`hermes/plugins/dashboard-profile-api/tests/test_connector_conditional_sdk.py`).
 합성 ticket 은 실제 서명 인증·DB 일회 소비를 검증하지 않는다. 그 몫은 아래 「실제 DB producer 왕복」 이 갖는다.
 
 ### 실제 DB producer 왕복
@@ -780,12 +780,12 @@ ClaimResponse·codec·claims·MVC 테스트와 직접 대조하지만 실제 서
 | --- | --- |
 | `backend/src/test/.../connector/approval/application/FinancialConditionalProducerRoundTripTest.java` | H2 에서 저장·승인·claim·전송과 실패 주입을 본다 |
 | `FinancialConditionalProducerMysqlRoundTripTest.java` (같은 패키지) | 위 검사 가운데 `@MysqlCase` 를 단 claim 소비, 같은 의도 차단, 동시 승인을 실제 MySQL 에서 다시 돈다 |
-| `hermes/tests/fixtures/conditional_plugin_http.py` | `conditional-entry.ts --generate` 의 설치 원본을 실제 plugin 으로 띄우고, support·claim 은 Spring 으로 보낸다. 금융 목적지와 현재 원주문을 바꾸는 대역도 맡는다 |
+| `hermes/plugins/dashboard-profile-api/tests/fixtures/conditional_plugin_http.py` | `conditional-entry.ts --generate` 의 설치 원본을 실제 plugin 으로 띄우고, support·claim 은 Spring 으로 보낸다. 금융 목적지와 현재 원주문을 바꾸는 대역도 맡는다 |
 
 검사가 지키는 결론이다.
 
 - 준비는 TX 밖에서 한 번 부르고, 사용자 잠금 아래에서 맥락을 다시 본 뒤 PENDING 줄, 암호화한 snapshot, 알림을 같은 TX 로 남긴다. 저장 summary 의 leg 와 단위는 open 한 실행 원문과 같다.
-- 준비 응답이 Spring 의 준비 읽기 제한(2초)을 넘으면 줄·snapshot·알림을 남기지 않고, 늦게 끝난 준비 결과도 저장하지 않는다.
+- 준비 응답이 2초를 넘겨도 읽기 제한 안이면 승인 줄 하나를 만든다. 제한이나 준비 기한을 넘으면 줄·snapshot·알림을 남기지 않고, 늦게 끝난 준비 결과도 저장하지 않는다. 제한과 기한의 값은 [이름 대응](../connector-policy/flow.md#이름-대응) 이 갖는다.
 - 승인은 저장 원문을 그대로 보내고 준비와 UUID 생성을 다시 하지 않는다. 생성·정정은 금융 POST 1회, 취소는 DELETE 1회이고 같은 ticket 의 replay 는 0회다.
 - 같은 의도는 clientOrderId 나 기대 원주문만 달라도 실제 `ConnectorFinancialConflicts` 가 PENDING·EXECUTING·UNKNOWN 으로 막는다. 다른 종목과 다른 대상 ID 는 막지 않는다. `supersedes_unknown_action_id` 는 NULL 이다. 막힌 새 요청도 읽기 전용 준비는 한 번 지난다.
 - 429·5xx·timeout·끊김·불량 2xx·allowlist 밖 code 는 UNKNOWN 이고 공식 거절은 FAILED 다. 생성 응답의 clientOrderId 가 빠지거나 null 이어도 성공이다. UNKNOWN 뒤 ticket 재발급과 추가 전송은 0회다.

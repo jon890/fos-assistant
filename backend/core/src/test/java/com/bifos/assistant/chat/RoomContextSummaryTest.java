@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -24,23 +25,29 @@ import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.application.port.AgentRuntime;
+import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.TestModelAskRuns;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.LostRunRelease;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.ConversationSessionExecutions;
+import com.bifos.assistant.usage.responsetime.domain.PrepPart;
+import com.bifos.assistant.usage.responsetime.domain.PrepTimer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 날짜가 바뀐 기본 대화의 요약을 개인 구독 범주로 돌릴 때의 실패 처리를 확인한다. */
 class RoomContextSummaryTest {
@@ -76,7 +83,7 @@ class RoomContextSummaryTest {
         when(agent.id()).thenReturn(5L);
         AgentExecution execution = mock(AgentExecution.class);
         when(execution.id()).thenReturn(91L);
-        when(executions.startDetached(any(), any(), any(), any())).thenReturn(execution);
+        when(executions.startDetached(any(), any(), any(), any(), any())).thenReturn(execution);
         when(tiers.resolveAutomatic(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(
             ModelChoice.of("personal-provider", "personal-model", "medium"), ModelTier.MEDIUM, "personal-sub"));
         when(starts.start(eq(USER), eq(agent), any(), any())).thenAnswer(call -> {
@@ -87,14 +94,21 @@ class RoomContextSummaryTest {
         });
         when(runtimes.of(any())).thenReturn(runtime);
         when(runtime.submit(any())).thenReturn("run");
-        when(runtime.awaitCompletion(any(), eq("run"))).thenReturn(failed);
         ConversationSessions sessions = mock(ConversationSessions.class);
         RoomContext room = new RoomContext(executionRows, executions, mock(ChatMessageRepository.class), sessions, tiers,
-            starts, failures, runtimes, mock(LostRunRelease.class), mock(UserExecutionLimiter.class), clock, serviceTime,
-            mock(DeployIntake.class));
+            starts, failures, TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions), mock(LostRunRelease.class), clock, serviceTime,
+            mock(DeployIntake.class), mock(TransactionTemplate.class));
 
-        room.rollIfNewDay(USER, agent, conversation, notice -> {
+        AtomicLong nanos = new AtomicLong();
+        when(runtime.awaitCompletion(any(), eq("run"), eq(RunWait.CONVERSATION))).thenAnswer(call -> {
+            nanos.addAndGet(Duration.ofSeconds(4).toNanos());
+            return failed;
         });
+        try (PrepTimer timer = PrepTimer.begin(nanos::get)) {
+            room.rollIfNewDay(USER, agent, conversation, false, notice -> {
+            });
+            assertThat(timer.breakdown(NOW, NOW, NOW.plusSeconds(5)).part(PrepPart.SUMMARY)).as("실패한 요약도 기다린 시간이다").isEqualTo(4000);
+        }
 
         verify(failures).handle(any(), eq(5L), eq(91L), eq(failed));
         verifyNoInteractions(sessions);

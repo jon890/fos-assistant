@@ -14,8 +14,8 @@ import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.mcp.application.AgentTokenService;
@@ -58,7 +58,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 매일 깨우기와 브리핑의 승인 없는 쓰기와 승인 경계를 실제 HTTP 호출로 확인한다. 모든 값은 합성이다.
+ * 매일 깨우기와 브리핑이 바깥 서비스에는 쓰지 못하고 이 서비스 안에는 쓰는 경계를 실제 HTTP 호출로 확인한다. 모든 값은 합성이다.
  */
 @BackendIntegrationTest
 class WakeWriteBoundaryContractTest {
@@ -178,20 +178,21 @@ class WakeWriteBoundaryContractTest {
 
     @ParameterizedTest(name = "쓰기 허용 {0}")
     @ValueSource(booleans = {false, true})
-    @DisplayName("깨우기 트리에서는 쓰기 허용 여부와 관계없이 승인 없는 커넥터 쓰기를 허용한다")
-    void connectorWriteWithoutApprovalAllowedInWakeTree(boolean writesAllowed) throws Exception {
+    @DisplayName("깨우기 트리에서는 쓰기 허용 값과 관계없이 승인 없는 커넥터 쓰기도 거절하고 읽기만 허용한다")
+    void connectorWriteDeniedInWakeTree(boolean writesAllowed) throws Exception {
         startWake(writesAllowed);
 
         JsonNode write = policy("mcp__wakedemo__write_note", "write_note");
         JsonNode read = policy("mcp__wakedemo__list_notes", "list_notes");
 
-        assertThat(write.path("decision").asString()).isEqualTo("allow");
+        assertThat(write.path("decision").asString()).isEqualTo("block");
+        assertThat(write.path("message").asString()).contains("follow_up_propose");
         assertThat(read.path("decision").asString()).isEqualTo("allow");
         List<Map<String, Object>> writeRows = jdbc.queryForList(
             "SELECT decision, passed FROM connector_action WHERE user_id = ? AND tool_name = 'write_note'", owner.id());
         assertThat(writeRows).hasSize(1);
-        assertThat(writeRows.getFirst().get("PASSED")).isEqualTo(true);
-        assertThat(writeRows.getFirst().get("DECISION")).isEqualTo("ALLOWED");
+        assertThat(writeRows.getFirst().get("PASSED")).isEqualTo(false);
+        assertThat(writeRows.getFirst().get("DECISION")).isEqualTo("DENIED");
     }
 
 
@@ -212,8 +213,8 @@ class WakeWriteBoundaryContractTest {
 
 
     @Test
-    @DisplayName("아침 브리핑은 승인 없는 쓰기와 예약 작업 만들기를 허용하고 승인이 필요한 삭제는 거절한다")
-    void briefingTreeAllowsWritesWithoutApproval() throws Exception {
+    @DisplayName("아침 브리핑은 서비스 지침이 시켜도 플러그인 쓰기를 거절하고, 이 서비스 안의 예약 작업 만들기는 허용한다")
+    void briefingTreeDeniesConnectorWrites() throws Exception {
         // 예약 작업은 요청자의 기본 비서로 돈다.
         String primaryCode = "wake-chief-" + UUID.randomUUID().toString().substring(0, 8);
         primary = primaries.make(owner, agents.save(Agent.of(primaryCode, "기본 비서", primaryCode, "http://runtime.test/p/" + primaryCode,
@@ -231,8 +232,9 @@ class WakeWriteBoundaryContractTest {
         check = ProactiveCheck.started(owner.id(), agent.id(), conversation.id(), CheckTrigger.BRIEFING, true, Instant.now());
         check.attachRoot(run.id(), root);
         check = checks.save(check);
+        markViewOnly();
 
-        assertThat(policy("mcp__wakedemo__write_note", "write_note").path("decision").asString()).isEqualTo("allow");
+        assertThat(policy("mcp__wakedemo__write_note", "write_note").path("decision").asString()).isEqualTo("block");
         assertThat(policy("mcp__wakedemo__purge_notes", "purge_notes").path("decision").asString()).isEqualTo("block");
         ObjectNode task = json.createObjectNode()
             .put("title", "합성 작업")
@@ -244,7 +246,7 @@ class WakeWriteBoundaryContractTest {
         assertThat(jdbc.queryForList(
             "SELECT tool_name, decision FROM connector_action WHERE user_id = ? ORDER BY id", owner.id()))
                 .extracting(row -> row.get("TOOL_NAME") + ":" + row.get("DECISION"))
-                .containsExactly("write_note:ALLOWED", "purge_notes:DENIED");
+                .containsExactly("write_note:DENIED", "purge_notes:DENIED");
         assertThat(created.path("isError").asBoolean()).isFalse();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task WHERE owner_user_id = ? AND kind <> 'BRIEFING'", Long.class, owner.id()))
             .isEqualTo(1);
@@ -261,6 +263,13 @@ class WakeWriteBoundaryContractTest {
             owner.id(), agent.id(), conversation.id(), CheckTrigger.SCHEDULED, writesAllowed, Instant.now());
         check.attachRoot(run.id(), root);
         check = checks.save(check);
+        markViewOnly();
+    }
+
+
+    /** 서버가 살펴보기 실행을 시작할 때 적는 표시다. */
+    private void markViewOnly() {
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE, from_unattended_work = TRUE, view_only = TRUE WHERE hermes_session_id = ?", root);
     }
 
 

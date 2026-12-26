@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.handoff.application.dto;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionActionSummary;
+import com.bifos.assistant.hermes.domain.ConnectorField;
 import java.util.List;
 
 /**
@@ -12,10 +13,17 @@ import java.util.List;
  * 닫는다. 연결 칸이 선택이라 카드가 뜰 때 이미 {@code READY} 인 연결이 흔하다
  * @param available 카탈로그에 그 플러그인이 있는가. 거짓이면 칸과 단추 연결이 없다
  * @param oauth 단추 연결을 선언한 플러그인만 있다
+ * @param examples 맡길 수 있는 일의 예시 제목이다. 선언한 순서로 {@link #MAX_EXAMPLES} 개까지이고 없으면 빈 목록이다
+ * @param actionSummary 도구를 실행하는 방식이다. 카탈로그에 없는 플러그인이면 null
+ * @param secretCopied 넣은 값의 사본이 에이전트 설정에도 남는가. 참이면 화면이 암호화해 저장한다는 문장을 보이지 않는다
  */
 public record ConnectionCardView(
     String connectorId, String connectorTitle, String status, boolean saved, boolean available, OAuth oauth,
-    List<Field> fields) {
+    List<Field> fields, List<String> examples, ConnectionActionSummary actionSummary, boolean secretCopied) {
+
+
+    /** 카드에 보일 예시의 상한이다. 대화 안의 카드라 한 줄로 읽히는 수만 둔다. */
+    public static final int MAX_EXAMPLES = 3;
 
     /**
      * 단추 연결 선언이다.

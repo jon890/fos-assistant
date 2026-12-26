@@ -23,11 +23,11 @@ import { OfferImage, offerStatusText, Quantity } from "./product-offer-parts";
 import { PurchaseApprovalSection } from "./purchase-approval-section";
 import { useOfferNow } from "./use-offer-now";
 import {
-  purchaseApprovalOpen,
+  purchaseApprovalStatus,
   type PurchasePick,
 } from "@/lib/purchase-approval";
 
-/** 옵션과 수량의 고른 값이다. 카드가 단계 안과 줄 아래 사이를 옮겨 다시 그려져도 남게 대화 수준이 카드마다 갖는다(rule-69) */
+/** 옵션과 수량의 고른 값이다. 카드가 단계 안과 줄 아래 사이를 옮겨 다시 그려져도 남게 대화 수준이 카드마다 갖는다(rule-61) */
 export type OfferChoiceProps = {
   /** 아직 바꾸지 않았으면 null 이고 카드가 미리 고른 값을 쓴다 */
   value: Choice | null;
@@ -111,8 +111,7 @@ export function ProductOfferCard({
   const approvalExpired =
     !!approval &&
     offer.status === "CHOSEN" &&
-    !purchaseApprovalOpen(approval, now) &&
-    (approval.status === "READY" || approval.status === "EXPIRED");
+    purchaseApprovalStatus(approval, now) === "EXPIRED";
   const canRetry =
     inLine &&
     (expired ||
@@ -167,7 +166,7 @@ export function ProductOfferCard({
               href={snapshot.compare_url}
               target="_blank"
               rel="noreferrer noopener"
-              className="underline underline-offset-2 hover:text-foreground"
+              className="inline-flex min-h-11 items-center underline underline-offset-2 hover:text-foreground"
               data-testid="product-offer-compare"
             >
               가격비교 보기
@@ -207,15 +206,15 @@ export function ProductOfferCard({
           <li
             key={other.url}
             data-testid="product-offer-other"
-            className="flex min-w-0 items-center justify-between gap-2 text-xs"
+            className="flex min-h-10 min-w-0 items-center justify-between gap-2 text-xs"
           >
             <a
               href={other.url}
               target="_blank"
               rel="noreferrer noopener"
-              className="truncate underline underline-offset-2"
+              className="touch-area min-w-0 underline underline-offset-2"
             >
-              {other.store}
+              <span className="block break-words">{other.store}</span>
             </a>
             <span className="shrink-0 text-muted-foreground">
               {won(other.price_krw)}
@@ -338,14 +337,14 @@ function SellerRow({
       data-testid="product-offer-seller"
       className="space-y-1 rounded-md border border-border p-2"
     >
-      <div className="flex min-w-0 items-center justify-between gap-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <a
           href={seller.url}
           target="_blank"
           rel="noreferrer noopener"
-          className="truncate text-sm underline underline-offset-2"
+          className="touch-area min-w-0 text-sm underline underline-offset-2"
         >
-          {seller.store}
+          <span className="block break-words">{seller.store}</span>
         </a>
         {seller.options_unknown ? (
           <span className="shrink-0 text-xs text-muted-foreground">
@@ -355,6 +354,7 @@ function SellerRow({
           <Button
             type="button"
             size="sm"
+            className="max-w-full whitespace-normal"
             disabled={!open || sending || total === null}
             data-testid="product-offer-choose"
             onClick={onChoose}

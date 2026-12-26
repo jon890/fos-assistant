@@ -2,13 +2,11 @@ package com.bifos.assistant.memory.infra;
 
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.entity.MemoryRevisionId;
-import jakarta.persistence.LockModeType;
+import com.bifos.assistant.memory.domain.type.MemoryChangeType;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -19,19 +17,20 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
     List<MemoryRevision> findByIdMemoryIdOrderByIdRevisionAsc(Long memoryId);
 
 
+    /** 지운 공용 문서가 마지막으로 쓴 버전이다. 지운 적이 없으면 0 이다. */
+    @Query("select coalesce(max(r.id.revision), 0) from MemoryRevision r where r.documentKey = :key"
+        + " and r.scope = com.bifos.assistant.memory.domain.type.MemoryScope.SERVICE"
+        + " and r.changeType = com.bifos.assistant.memory.domain.type.MemoryChangeType.DELETED")
+    int lastDeletedServiceRevision(@Param("key") String key);
+
+
     /** 그 사용자의 버전 기록 가운데 그 까닭으로 시작하고 그 시각부터 남은 것의 수다. 하루 정리의 그날 알림이 코드 단계의 바뀜을 센다. */
     long countByOwnerUserIdAndReasonStartingWithAndChangedAtGreaterThanEqual(Long ownerUserId, String reason, Instant since);
 
 
-    /**
-     * 데이터 key 로 옮기지 않은 revision 의 번호다(ADR-20261103 / memory-encryption).
-     *
-     * <p>지운 값을 확정해 제목과 본문을 비운 줄({@code erasedAt} 이 있고 본문이 빈 값)은 옮길 글이 없어 뺀다. 빼지 않으면 이관이 빈 글을 암호화하고,
-     * 지우기 정리가 그 암호문을 다시 비우며 {@code dataKeyId} 를 null 로 돌려 기동마다 같은 줄을 되풀이해 쓴다.
-     */
-    @Query("select r.id from MemoryRevision r where r.dataKeyId is null and r.scope <> com.bifos.assistant.memory.domain.type.MemoryScope.SERVICE"
-        + " and not (r.erasedAt is not null and r.storedContent = '') order by r.id.memoryId, r.id.revision")
-    List<MemoryRevisionId> findIdsWithoutDataKey();
+    /** 그 사용자의 그 종류 버전 가운데 까닭이 그 글로 끝나고 그 시각 뒤에 남은 첫 번째 것이다. 합쳐 지운 옛 key 가 어느 문서로 이어졌는지 지문으로 찾는다. */
+    Optional<MemoryRevision> findFirstByOwnerUserIdAndChangeTypeAndReasonEndingWithAndChangedAtAfterOrderByChangedAtAscIdMemoryIdAsc(
+        Long ownerUserId, MemoryChangeType changeType, String reason, Instant after);
 
 
     /** 공용 파일을 다른 원문으로 교체한 시각이다. 초기화 때는 이전 원문이 없다. */
@@ -39,12 +38,6 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
         + " and r.scope = com.bifos.assistant.memory.domain.type.MemoryScope.SERVICE"
         + " and r.changeType = com.bifos.assistant.memory.domain.type.MemoryChangeType.UPDATED order by r.changedAt")
     List<Instant> serviceChangesSince(@Param("ids") List<Long> ids, @Param("since") Instant since);
-
-
-    /** revision 한 줄을 쓰기 잠금으로 읽는다. 기동할 때의 이관이 저장 모양을 바꾸기 전에 쓴다. */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select r from MemoryRevision r where r.id = :id")
-    Optional<MemoryRevision> findByIdForUpdate(@Param("id") MemoryRevisionId id);
 
 
     /** 그 기억의 아직 지우지 않은 모든 버전에 지운 때를 적는다. 어느 버전에 지운 값이 있었는지 코드가 알 수 없어 모두 가린다(설계 DECISION7). */
@@ -88,11 +81,6 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
     /** 지운 때가 {@code before} 이전인데 값이 아직 남은 버전의 기억 번호다. 시간 정리가 확정한다. */
     @Query("select distinct r.id.memoryId from MemoryRevision r where r.erasedAt <= :before and r.storedContent <> ''")
     List<Long> findErasedPendingMemoryIds(@Param("before") Instant before);
-
-
-    /** 그 사용자들이 주인인 버전 가운데 지운 값이 아직 남은 것의 기억 번호다. 관리자 확정이 쓴다. */
-    @Query("select distinct r.id.memoryId from MemoryRevision r where r.ownerUserId in :userIds and r.erasedAt is not null and r.storedContent <> ''")
-    List<Long> findErasedPendingMemoryIdsOf(@Param("userIds") Collection<Long> userIds);
 
 
     /** 사용자 정리 때 그 사용자가 주인이던 변경 이력을 모두 지운다. 그룹 기억의 이력은 주인이 비어 있어 남는다. */

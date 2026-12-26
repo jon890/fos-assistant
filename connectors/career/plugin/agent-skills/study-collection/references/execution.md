@@ -37,7 +37,7 @@ mktemp -d "${CAREER_WORKSPACE_ROOT:-/workspace/career}/runs/study-topic-recommen
 
 | 실패한 `checks[].name` | 조치 |
 | --- | --- |
-| `store` | 데이터 파일을 열지 못했다. 메시지의 code 를 사용자에게 알리고 멈춘다 |
+| `store` | 데이터 파일을 열지 못했다. 실행기를 더 부르지 않는다. `checks[].message` 의 code 를 최종 답변 첫 줄에 적고, 정식 추천이 아니라고 밝힌 뒤 웹 검색으로 찾은 글을 보인다 |
 | `sources` | 켜진 소스가 없다. 새 저장소는 소스 없이 시작한다. `references/source-management.md` 의 `study-sources add` 로 소스를 먼저 넣는다. 넣을 소스는 사용자에게 받는다 |
 | `learning-interests` | 문서 본문을 `context/learning-interests.md` 에 써야 한다. `SKILL.md` 의 「1. 맥락 문서와 점검」 을 다시 한다 |
 

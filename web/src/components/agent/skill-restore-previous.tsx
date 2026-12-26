@@ -62,7 +62,7 @@ export function SkillRestorePrevious({
   }
 
   return (
-    <div className="mx-auto mb-4 flex w-full max-w-3xl flex-wrap items-center justify-between gap-2">
+    <div className="mx-auto mb-4 flex w-full max-w-3xl flex-wrap items-center justify-between gap-x-2 gap-y-3">
       <p className="text-sm text-muted-foreground">
         이전 버전: {formatWhen(previousSavedAt)}
       </p>

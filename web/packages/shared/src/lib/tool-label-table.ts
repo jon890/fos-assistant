@@ -57,6 +57,10 @@ export const LABELS: Record<string, Label> = {
   memory_read: { running: "기억을 떠올리고 있어요", done: "기억을 떠올렸어요" },
   memory_search: { running: "기억을 찾고 있어요", done: "기억을 찾았어요" },
   memory_remember: { running: "기억해 두고 있어요", done: "기억해 뒀어요" },
+  memory_set_kinds: {
+    running: "기억의 종류를 바꾸고 있어요",
+    done: "기억의 종류를 바꿨어요",
+  },
   // 바로 남기거나 제안으로 남긴다. 둘 다 맞게 읽히도록 쓴다.
   knowledge_write: {
     running: "지식을 정리하고 있어요",
@@ -186,6 +190,10 @@ export const LABELS: Record<string, Label> = {
     done: "예약 실행을 다뤘어요",
   },
   task_list: { running: "예약 작업을 보고 있어요", done: "예약 작업을 봤어요" },
+  task_read: {
+    running: "예약 작업의 내용을 읽고 있어요",
+    done: "예약 작업의 내용을 읽었어요",
+  },
   task_create: {
     running: "예약 작업을 만들고 있어요",
     done: "예약 작업을 만들었어요",
@@ -215,6 +223,15 @@ export const LABELS: Record<string, Label> = {
   session_search: {
     running: "지난 대화를 찾고 있어요",
     done: "지난 대화를 찾았어요",
+  },
+  // 찾지 못했을 수도 있고, 읽기도 찾는 일의 한 걸음이라 두 도구가 한 문장을 쓴다.
+  conversation_search: {
+    running: "지난 대화를 찾아보고 있어요",
+    done: "지난 대화를 찾아봤어요",
+  },
+  conversation_read: {
+    running: "지난 대화를 찾아보고 있어요",
+    done: "지난 대화를 찾아봤어요",
   },
   discord: { running: "Discord 를 쓰고 있어요", done: "Discord 를 썼어요" },
   discord_admin: {
@@ -269,11 +286,6 @@ export const LABELS: Record<string, Label> = {
   connector_list: {
     running: "연결한 서비스를 확인하고 있어요",
     done: "연결한 서비스를 확인했어요",
-  },
-  // 이미 붙어 있거나 붙이지 못해도 끝난다. 붙였다고 단정하지 않는다.
-  connector_attach: {
-    running: "서비스를 맡을 에이전트를 만들어 붙이고 있어요",
-    done: "서비스 붙이기를 마쳤어요",
   },
   browser_tabs: {
     running: "브라우저 탭을 보고 있어요",

@@ -41,6 +41,14 @@ public interface ExpectSource {
     long savedTopics();
 
 
+    /** 마지막 차례와 그 차례가 맡긴 실행에서 저장하거나 고친 서로 다른 주제 문서의 수다. */
+    long lastTurnSavedTopics();
+
+
+    /** 지금 평가 사용자에게 남아 있는 작업 지식이다. */
+    KnowledgeLeft knowledgeLeft();
+
+
     /** 차례 동작 뒤의 상태다. 동작을 하지 않은 대화면 {@link EvalActionObservation#NONE} 이다. */
     EvalActionObservation actions();
 

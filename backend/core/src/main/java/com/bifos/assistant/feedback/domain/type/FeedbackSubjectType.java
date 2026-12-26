@@ -1,7 +1,9 @@
 package com.bifos.assistant.feedback.domain.type;
 
+import java.util.UUID;
+
 /**
- * 사건이 가리키는 제안의 종류와 그 열쇠의 머리다. 열쇠는 지금 화면의 {@code itemKey} 와 같은 모양이다.
+ * 사건이 가리키는 제안의 종류와 그 열쇠의 머리다. 열쇠는 {@code <머리>:<식별자>} 모양이다.
  */
 public enum FeedbackSubjectType {
     /** 에이전트가 제안한 할 일. 열쇠는 {@code follow_up:<공개 식별자>} 다. */
@@ -23,8 +25,8 @@ public enum FeedbackSubjectType {
      */
     AUTONOMY_DECISION("autonomy_decision"),
     /**
-     * 지금 화면의 항목 가운데 제안이 아닌 것(실패한 대화, 맡긴 일, 보고, 최근 대화)과, 어떤 항목이든 지금 화면에서 보이고 열린 기록이다.
-     * 열쇠는 지금 화면의 {@code itemKey} 를 그대로 쓴다. 제안의 흐름이 아니라 replay 읽기 모델에서 뺀다.
+     * 지운 지금 화면의 항목 가운데 제안이 아닌 것(실패한 대화, 맡긴 일, 보고, 최근 대화)과, 그 화면에서 보이고 열린 기록이다. 판정과 쓰는
+     * 코드는 지웠지만, 저장된 사건 줄이 남아 있을 수 있어 이름은 지우지 않는다. 열쇠는 그 화면의 {@code itemKey} 다.
      */
     ATTENTION_ITEM("attention_item"),
     /**
@@ -55,8 +57,18 @@ public enum FeedbackSubjectType {
     }
 
 
-    public String key(Object id) {
+    public String key(String id) {
         return prefix + ":" + id;
+    }
+
+
+    public String key(Long id) {
+        return key(String.valueOf(id));
+    }
+
+
+    public String key(UUID id) {
+        return key(String.valueOf(id));
     }
 
 

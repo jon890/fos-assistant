@@ -15,19 +15,21 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
+import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
-import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
+import com.bifos.assistant.usage.execution.application.ModelAskRuns;
+import com.bifos.assistant.usage.execution.application.dto.ModelAsk;
+import com.bifos.assistant.usage.execution.application.dto.UnfinishedRun;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
 import java.time.Instant;
@@ -80,13 +82,12 @@ public class StarterSuggestionService {
     private final AgentService agents;
     private final ConversationRepository conversations;
     private final ChatMessageRepository messages;
-    private final AgentRuntimes runtimes;
+    private final ModelAskRuns asks;
     private final ExecutionRecorder executions;
     private final ModelTierService modelTiers;
     private final ModelExecutionStart modelExecutionStart;
     private final PersonalRunFailures personalFailures;
     private final ObjectMapper objectMapper;
-    private final UserExecutionLimiter limiter;
     private final Clock clock;
     private final Executor executor;
     private final DeployIntake intake;
@@ -111,13 +112,12 @@ public class StarterSuggestionService {
         AgentService agents,
         ConversationRepository conversations,
         ChatMessageRepository messages,
-        AgentRuntimes runtimes,
+        ModelAskRuns asks,
         ExecutionRecorder executions,
         ModelTierService modelTiers,
         ModelExecutionStart modelExecutionStart,
         PersonalRunFailures personalFailures,
         ObjectMapper objectMapper,
-        UserExecutionLimiter limiter,
         BackgroundTasks backgroundTasks,
         DeployIntake intake) {
         this(
@@ -125,13 +125,12 @@ public class StarterSuggestionService {
             agents,
             conversations,
             messages,
-            runtimes,
+            asks,
             executions,
             modelTiers,
             modelExecutionStart,
             personalFailures,
             objectMapper,
-            limiter,
             Clock.systemUTC(),
             task -> backgroundTasks.start("starter-suggestion", task),
             intake);
@@ -144,13 +143,12 @@ public class StarterSuggestionService {
         AgentService agents,
         ConversationRepository conversations,
         ChatMessageRepository messages,
-        AgentRuntimes runtimes,
+        ModelAskRuns asks,
         ExecutionRecorder executions,
         ModelTierService modelTiers,
         ModelExecutionStart modelExecutionStart,
         PersonalRunFailures personalFailures,
         ObjectMapper objectMapper,
-        UserExecutionLimiter limiter,
         Clock clock,
         Executor executor,
         DeployIntake intake) {
@@ -158,13 +156,12 @@ public class StarterSuggestionService {
         this.agents = agents;
         this.conversations = conversations;
         this.messages = messages;
-        this.runtimes = runtimes;
+        this.asks = asks;
         this.executions = executions;
         this.modelTiers = modelTiers;
         this.modelExecutionStart = modelExecutionStart;
         this.personalFailures = personalFailures;
         this.objectMapper = objectMapper;
-        this.limiter = limiter;
         this.clock = clock;
         this.executor = executor;
         this.intake = intake;
@@ -195,7 +192,7 @@ public class StarterSuggestionService {
         if (recentlyFailed(key)) {
             return none();
         }
-        if (launch(key, user, agent, entry -> entry == null)) {
+        if (launch(key, user, agent, false, entry -> entry == null)) {
             return generating();
         }
         // 확인한 사이에 다른 요청이 만들기를 시작했거나 끝냈다. 지금 상태를 다시 읽는다.
@@ -208,8 +205,10 @@ public class StarterSuggestionService {
      *
      * <p>추천이 없거나 에이전트가 꺼져 있으면 아무것도 하지 않는다. 처음 만드는 것은 화면이 읽을 때다.
      * turn 을 마치는 흐름을 실패시키지 않도록 예외를 밖으로 내지 않는다.
+     *
+     * @param evaluation 마친 turn 이 품질 평가다. 다시 만드는 실행도 평가로 적어 하루 한도에서 뺀다
      */
-    public void refreshIfStale(CurrentUser user, Agent agent) {
+    public void refreshIfStale(CurrentUser user, Agent agent, boolean evaluation) {
         try {
             if (!properties.current().enabled() || !agent.enabled()) {
                 return;
@@ -219,7 +218,7 @@ public class StarterSuggestionService {
             if (cached == null || !isStale(cached) || recentlyFailed(key)) {
                 return;
             }
-            launch(key, user, agent, entry -> entry != null && isStale(entry));
+            launch(key, user, agent, evaluation, entry -> entry != null && isStale(entry));
         } catch (RuntimeException ex) {
             log.warn("추천 질문을 다시 만들기 시작하지 못했다 userId={} agentId={}", user.id(), agent.id(), ex);
         }
@@ -233,7 +232,7 @@ public class StarterSuggestionService {
      *
      * @return 시작했으면 참
      */
-    private boolean launch(Key key, CurrentUser user, Agent agent, Predicate<Entry> shouldGenerate) {
+    private boolean launch(Key key, CurrentUser user, Agent agent, boolean evaluation, Predicate<Entry> shouldGenerate) {
         if (!generating.add(key)) {
             return false;
         }
@@ -252,7 +251,7 @@ public class StarterSuggestionService {
             try {
                 executor.execute(() -> {
                     try (admission) {
-                        generate(key, user, agent);
+                        generate(key, user, agent, evaluation);
                     }
                 });
             } catch (RuntimeException ex) {
@@ -268,10 +267,8 @@ public class StarterSuggestionService {
 
 
     /** 이력을 읽어 Hermes 실행 하나를 돌리고 답을 캐시에 넣는다. 어느 경우든 진행 중 표시를 지운다. */
-    private void generate(Key key, CurrentUser user, Agent agent) {
+    private void generate(Key key, CurrentUser user, Agent agent, boolean evaluation) {
         AgentExecution execution = null;
-        String runId = null;
-        boolean awaited = false;
         try {
             String input = prompt(firstQuestions(user, agent));
             // 칸을 해석하다 실패해도 실행 줄은 남긴다. 모델을 싣지 않은 줄을 먼저 만들고 그 오류 코드로 실패시킨다.
@@ -279,9 +276,9 @@ public class StarterSuggestionService {
             try {
                 started = modelExecutionStart.start(user, agent,
                     current -> modelTiers.ownerDetachedChoice(user, current),
-                    (current, resolved) -> executions.startDetached(user, current, resolved.choice(), resolved.tier()));
+                    (current, resolved) -> executions.startDetached(user, current, resolved.choice(), resolved.tier(), resolved.quotaScope(evaluation)));
             } catch (ModelResolutionFailure failure) {
-                execution = executions.startDetached(user, agent, ModelChoice.defaults(), null);
+                execution = executions.startDetached(user, agent, ModelChoice.defaults(), null, null);
                 throw failure.failure();
             }
             execution = started.execution();
@@ -301,17 +298,15 @@ public class StarterSuggestionService {
                 choice.reasoningEffort());
             // 마지막 그물이다. 끊길 일이 없다고 답한 뒤의 제출은 세 갈래에서 빠진 자리다(무중단 배포 설계).
             intake.checkSubmit("starter-suggestion");
-            runId = runtimes.of(command.target()).submit(command);
-            executions.attachRunId(execution, runId);
-            RunResult result = runtimes.of(command.target()).awaitCompletion(command, runId);
-            awaited = true;
+            // Hermes 에서 끝났는지 모르는 run 은 끝날 때까지 사용자 자리를 쥔다(ADR-069).
+            RunResult result = asks.run(new ModelAsk(execution, command, RunWait.CONVERSATION, UnfinishedRun.HOLD_SLOT));
             if (!result.succeeded()) {
                 executions.fail(
                     execution,
                     agent,
                     result,
                     choice,
-                    result.providerBlocked() ? ErrorCode.PROVIDER_BLOCKED.name() : statusOf(result));
+                    result.providerBlocked() ? ErrorCode.PROVIDER_BLOCKED.name() : ModelAskRuns.failureCode(result));
                 personalFailures.handle(started, agent.id(), execution.id(), result);
                 lastFailures.put(key, clock.instant());
                 return;
@@ -338,13 +333,8 @@ public class StarterSuggestionService {
                 log.info("사용자 실행 한도에 닿아 추천 질문을 건너뛴다 userId={} agentId={}", key.userId(), key.agentId());
                 return;
             }
-            if (runId != null && !awaited) {
-                // Hermes 에서 끝났는지 모르는 run 은 끝날 때까지 사용자 자리를 쥔다(ADR-069).
-                limiter.holdUntilRemoteEnds(
-                    user.id(), execution.id(), agent.runtimeTarget(), runId, false);
-            }
             if (execution != null) {
-                failQuietly(execution, errorCode(ex));
+                asks.failQuietly(execution, errorCode(ex));
             }
             lastFailures.put(key, clock.instant());
             log.warn("추천 질문을 만들지 못했다 userId={} agentId={}", key.userId(), key.agentId(), ex);
@@ -450,15 +440,6 @@ public class StarterSuggestionService {
     }
 
 
-    private void failQuietly(AgentExecution execution, String code) {
-        try {
-            executions.fail(execution, code);
-        } catch (RuntimeException ex) {
-            log.warn("추천 실행을 실패로 남기지 못했다 executionId={}", execution.id(), ex);
-        }
-    }
-
-
     /** 줄바꿈과 겹친 공백을 한 칸으로 줄이고 {@link #MAX_HISTORY_CHARS} 에서 자른다. */
     private static String oneLine(String content) {
         String line = content == null ? "" : content.strip().replaceAll("\\s+", " ");
@@ -481,11 +462,6 @@ public class StarterSuggestionService {
 
     private static StarterSuggestions none() {
         return new StarterSuggestions(List.of(), StarterStatus.NONE);
-    }
-
-
-    private static String statusOf(RunResult result) {
-        return result.statusLabel() == null ? "UNKNOWN" : result.statusLabel().toUpperCase();
     }
 
 

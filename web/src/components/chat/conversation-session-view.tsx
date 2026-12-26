@@ -19,7 +19,11 @@ import { useJellyFace } from "./use-jelly-face";
 import { useChatPlaceEntry } from "./use-chat-place-entry";
 import { useApprovalRetry, useRetryEntry } from "./use-approval-retry";
 import { useConversationTodo } from "./use-conversation-todo";
-import { AnswerRowContexts, useResumeBriefing } from "./briefing-resume";
+import {
+  AnswerRowContexts,
+  useFollowUpStarted,
+  useResumeBriefing,
+} from "./briefing-resume";
 import type { Props } from "./conversation-session-view-types";
 
 export function ConversationSessionView({
@@ -94,7 +98,7 @@ export function ConversationSessionView({
   const readOnly = currentConversation?.writable === false;
   const room = currentConversation?.purpose === "ROOM";
   const assistantName = assistantNameOf(agents);
-  // 이력을 읽기 전에는 입력창을 숨겨 시작 화면의 가운데로 옮겨 가며 흔들리지 않게 한다(rule-69).
+  // 이력을 읽기 전에는 입력창을 숨겨 시작 화면의 가운데로 옮겨 가며 흔들리지 않게 한다(rule-61).
   const settling = conversationId !== null && messagesLoading;
   const changeVersion = (slotId: number, index: number) =>
     setSelectedVersions((previous) => ({ ...previous, [slotId]: index }));
@@ -118,7 +122,12 @@ export function ConversationSessionView({
     conversationId,
     refreshKey: approvalRefresh,
     setPanelTarget,
-    submit: (text) => void submit([], text),
+    // 넘기기 카드의 단추가 만든 이어 가기 글이다. 비서에게는 그대로 보내고 말풍선만 그리지 않는다
+    submit: (text, originExecutionId) =>
+      void submit([], text, undefined, undefined, undefined, {
+        card: true,
+        originExecutionId,
+      }),
     turns,
     selectedVersions,
     sending,
@@ -135,7 +144,10 @@ export function ConversationSessionView({
     setReplyTo,
   });
   // 「할 일」 화면의 「대화에서 보기」 는 메시지와 카드를 처음 읽은 뒤 그 답과 카드로 간다.
-  useChatPlaceEntry({ ready: !messagesLoading && todo.tasksReady, paging });
+  useChatPlaceEntry({
+    ready: !messagesLoading && todo.tasksReady,
+    paging,
+  });
   const retryError = useRetryEntry({
     conversationId,
     room,
@@ -147,6 +159,11 @@ export function ConversationSessionView({
   useSideSlot(panelTarget !== null, () => setPanelTarget(null), panelTarget);
   const face = useJellyFace({ currentAgent, room, sending, activity, todo });
   const resume = useResumeBriefing(room && !readOnly, pending, paging);
+  const startedInChat = useFollowUpStarted(
+    conversationId,
+    pending.reload,
+    followServerTurn,
+  );
   // 빈 기본 대화라도 대화 맨 아래에 볼 카드(다른 대화 줄, 할 일 제안)가 있으면 시작 화면 대신 대화 흐름을 그린다(chat-flow-only spec REQ3).
   const startScreen = emptyStart && !todo.messageCards.looseCards.some(Boolean);
   const { line, header, inset } = useRoomChrome({
@@ -187,7 +204,13 @@ export function ConversationSessionView({
         )}
         {room ? <RoomTopBar line={line} /> : null}
         {startScreen ? null : (
-          <AnswerRowContexts todos={todo.resultTodos} resume={resume}>
+          <AnswerRowContexts
+            todos={todo.resultTodos}
+            resume={resume}
+            startedInChat={startedInChat}
+            conversationId={conversationId}
+            onOpenPlace={(messageId) => void paging.moveTo({ messageId })}
+          >
             <MessageList
               {...todo.messageCards}
               paging={paging}
@@ -374,7 +397,10 @@ export function ConversationSessionView({
               pending={starters.pending}
               disabled={sending || composerBlocking}
               onPrompt={(text) => {
-                void send([], text);
+                // 추천 질문은 사용자가 쓴 글이 아니라 단추가 넣은 글로 표시한다
+                void send([], text, undefined, undefined, undefined, {
+                  button: true,
+                });
               }}
             />
           ) : null}
@@ -399,6 +425,8 @@ export function ConversationSessionView({
           onClose={() => setPanelTarget(null)}
         />
       ) : null}
+      {/* 카드는 여기서 그려 답 아래나 맡긴 일 카드의 자리에 보인다. 조건 없이 두어 자리가 바뀌어도 넣던 값이 남는다 */}
+      {todo.dockedLogins}
     </section>
   );
 }

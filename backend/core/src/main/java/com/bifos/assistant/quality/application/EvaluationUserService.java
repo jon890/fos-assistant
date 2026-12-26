@@ -20,13 +20,13 @@ import com.bifos.assistant.connector.connection.application.ConnectorConnectionS
 import com.bifos.assistant.connector.connection.domain.SpecialistIntroductions;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.userprofile.application.UserProfileService;
-import com.bifos.assistant.people.application.PersonRegistrar;
-import com.bifos.assistant.people.application.SignInPolicy;
+import com.bifos.assistant.user.application.PersonRegistrar;
+import com.bifos.assistant.user.application.SignInPolicy;
 import com.bifos.assistant.quality.application.dto.EvaluationUserStatus;
 import com.bifos.assistant.quality.application.dto.EvaluationUserStatus.Missing;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalProfileSetup;

@@ -3,33 +3,31 @@ package com.bifos.assistant.proactive.check.config;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * 먼저 살펴보기의 설정이다(ADR-080). 기본값은 각 칸의 {@code @DefaultValue} 가, 범위 검사는 생성자가 갖는다.
+ * 먼저 살펴보기의 설정이다(ADR-080). 기본값은 {@code application.yml} 이, 범위 검사는 생성자가 갖는다.
  *
  * @param enabled 꺼 두면 살펴보기를 시작하지 않는다
  * @param maxDuration 살펴보기 turn 하나가 돌 수 있는 시간. {@code hermes.run-timeout} 보다 짧아야 한다
  * @param maxToolCalls 살펴보기 turn 하나가 시작할 수 있는 도구 호출 수
  * @param maxDelegations 살펴보기 트리에서 맡길 수 있는 위임 자식 수. 0 이면 맡기지 않는다
  * @param sessionMaxChecks 점검 대화의 루트 session 하나로 보내는 살펴보기 수. 닿으면 session 을 바꾼다
- * @param digestWindow 최근 제안과 최근 보고로 읽는 기간. 보고가 알린 발견과 받아들인 문제 키의 되풀이 판정도 이 기간 안의 보고로
- * 한다
- * @param digestMaxItems 다음 살펴보기의 입력에 싣는 줄 수. 「최근 제안」 절과 「최근 보고에서 알린 것」 절(발견과 받아들인 문제 키를
- * 합쳐서)을 따로 센다
+ * @param digestWindow 최근 제안과 최근 보고로 읽는 기간. 이 기간 안의 보고가 알린 발견과 받아들인 문제 키를 다음 살펴보기의 입력에 싣는다
+ * @param digestMaxItems 다음 살펴보기의 입력에 싣는 「최근 제안」 줄 수. 「최근 보고에서 알린 것」 의 상한은 {@code ProactiveCheckInput} 이
+ * 따로 갖는다
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.proactive-check")
 public record ProactiveCheckProperties(
-    @DefaultValue("true") boolean enabled,
-    @DefaultValue("4m") Duration maxDuration,
-    @DefaultValue("40") int maxToolCalls,
-    @DefaultValue("3") int maxDelegations,
-    @DefaultValue("14") int sessionMaxChecks,
-    @DefaultValue("30d") Duration digestWindow,
-    @DefaultValue("20") int digestMaxItems) {
+    boolean enabled,
+    Duration maxDuration,
+    int maxToolCalls,
+    int maxDelegations,
+    int sessionMaxChecks,
+    Duration digestWindow,
+    int digestMaxItems) {
 
 
     private static final String PREFIX = "assistant.proactive-check.";

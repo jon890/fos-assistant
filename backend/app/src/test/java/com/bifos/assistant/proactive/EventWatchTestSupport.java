@@ -14,12 +14,12 @@ import com.bifos.assistant.connector.connection.domain.EventWatchState;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
-import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
+import com.bifos.assistant.hermes.domain.ConnectorAppearance;
 import com.bifos.assistant.hermes.application.dto.ConnectorEventListing;
-import com.bifos.assistant.hermes.application.dto.ConnectorEventWatch;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
-import com.bifos.assistant.hermes.application.dto.ConnectorUnknownErrors;
+import com.bifos.assistant.hermes.domain.ConnectorEventWatch;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorUnknownErrors;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesEventFeedClient;
@@ -126,7 +126,7 @@ abstract class EventWatchTestSupport extends ProactiveTestSupport {
         String findings = Arrays.stream(ids)
             .map(id -> "{\"area\":\"mail\",\"topicKey\":\"" + id + "\",\"title\":\"" + FINDING_TITLE + "\","
                 + "\"sourceUrl\":\"https://notes.example.test/n/" + id + "\",\"checkedAt\":\"" + now + "\","
-                + "\"freshness\":\"CURRENT\",\"whyItMatters\":\"마감이 걸렸다\",\"facts\":[\"합성 사실\"],"
+                + "\"whyItMatters\":\"마감이 걸렸다\",\"facts\":[\"합성 사실\"],"
                 + "\"next\":{\"type\":\"ACTION\",\"text\":\"답장한다\"}}")
             .collect(Collectors.joining(","));
         return "<fos-check-result>\n{\"version\":3,\"outcome\":\"FINDINGS\",\"findings\":[" + findings + "]}\n</fos-check-result>";

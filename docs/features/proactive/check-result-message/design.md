@@ -73,15 +73,16 @@ JSON 은 버전 번호 `v` 를 갖는다. 화면과 Control Plane 이 모르는 
 | 칸 | 뜻 |
 | --- | --- |
 | `v` | 1 |
-| `kind` | `CHECK`(살펴보기와 블록이 있는 이어진 답), `CHECK_ANSWER`(점검 자리의 이어진 답에 블록이 없을 때, PR2) |
+| `kind` | `CHECK`(살펴보기와 블록이 있는 이어진 답), `CHECK_ANSWER`(점검 자리의 이어진 답에 블록이 없거나 블록에 요약만 있을 때, PR2), `WATCH`(조건 지켜보기의 새 소식이나 멈춤) |
 | `agent` | 쓸 때의 에이전트 이름표 `{code, name, icon, color}`. 화면의 `AgentIdentity` 와 같은 모양이다. 에이전트를 지워도 이름이 남는다(스펙 DECISION16) |
 | `lines` | 바로 보이는 줄의 차례. 아래 "줄" |
 | `rootExecutionId` | 제안 카드를 붙이는 열쇠. 그 결과를 낸 turn 의 루트 실행 번호다 |
-| `detail` | 자세히 보기의 Markdown. `CHECK` 는 지금 점검 답의 렌더링(`CheckAnswerRenderer.render`), `CHECK_ANSWER` 는 결과 블록 태그 앞까지의 답 글이다(읽지 못한 블록의 JSON 을 보이지 않는다). 그림 경로는 지금처럼 `MediaPathMask.strip` 으로 가린다 |
+| `detail` | 자세히 보기의 Markdown. `CHECK` 는 지금 점검 답의 렌더링(`CheckAnswerRenderer.render`), `CHECK_ANSWER` 는 결과 블록 태그 앞까지의 답 글이나 블록의 요약이다(읽지 못한 블록의 JSON 을 보이지 않는다). 그림 경로는 지금처럼 `MediaPathMask.strip` 으로 가린다 |
+| `watch` | `WATCH` 에만 있다. `{taskId, checkedAt, halted}`. 화면이 이어서 하기와 그만 지켜보기 단추에 쓰고, 지금 멈췄는지는 작업에서 읽는다([조건 지켜보기](../condition-watch/design.md#알리기)) |
 
 줄 하나는 `{type, text, source, link}` 다.
 
-- `type`: `CHECKED`, `CHECKED_MORE`, `FINDING`, `FINDING_MORE`, `QUESTION`, `QUESTION_MORE`, `SOURCE_FAILURE`, `APPROVALS`, `SUGGESTIONS`
+- `type`: `CHECKED`, `CHECKED_MORE`, `FINDING`, `FINDING_MORE`, `QUESTION`, `QUESTION_MORE`, `SOURCE_FAILURE`, `APPROVALS`, `SUGGESTIONS`, `SHELL`, `WATCH_TITLE`, `WATCH_NOTICE`, `WATCH_STATE`
 - `text`: 화면에 보일 문장. 문장은 Control Plane 이 만들고 화면은 평문으로만 그린다. 문구를 한 곳에 두어, 답장으로 집을 때 쓰는 글과 화면의 글이 어긋나지 않게 하려는 것이다
 - `source`: 아이콘 정보. `{kind: PLUGIN, connectorId, title}`, `{kind: WEB}`, `{kind: UNKNOWN}`, `{kind: WARNING}`(플러그인을 모르는 실패) 가운데 하나다. 질문, 승인, 제안 줄은 종류마다 정한 아이콘이라 비어 있다
 - `link`: `{kind: ORIGINAL, url}`, `{kind: CONNECTIONS}`, `{kind: APPROVAL, conversationId}` 가운데 하나이거나 없다. 주소는 화면이 종류로 만든다. `ORIGINAL` 의 `url` 은 판정을 통과한 `http`, `https` 주소이고 화면도 지금 링크 검사를 한 번 더 한다
@@ -94,7 +95,7 @@ JSON 은 버전 번호 `v` 를 갖는다. 화면과 Control Plane 이 모르는 
 
 **결과 블록 판정과 결과 메시지 작성을 나눈다.** 바꾸기 전에는 `ProactiveCheckResults.answer` 가 요약(`CheckRoomSummary`)을 정하고, 무소식과 예약 침묵이면 요약을 만들지 않았다. 지금은 `answer` 가 블록을 읽으면 결과 메시지의 재료(새 발견의 판정 결과, 질문, 확인하지 못한 출처 글, 자세히 보기 Markdown)를 늘 들고, 남길지는 끝날 때 정한다. 점검 자리의 답, 무소식 알림 줄, 보고, 사건 알림 수는 지금 규칙 그대로다.
 
-끝날 때(`ProactiveCheckService.finish` 의 `returned` 갈래) 차례는 이렇다.
+끝날 때(`ProactiveCheckRunner.finish` 의 `returned` 갈래) 차례는 이렇다.
 
 1. 제안을 저장한다(`saveSuggestions`, 지금 그대로).
 2. 살펴보기 줄과 보고를 적는다(`record`, 지금 그대로).
@@ -120,7 +121,7 @@ JSON 은 버전 번호 `v` 를 갖는다. 화면과 Control Plane 이 모르는 
 
 | 경우 | 바꾸기 전 | 지금 |
 | --- | --- | --- |
-| 단추 살펴보기가 이미 알린 발견만 다시 봄 | "새로 알릴 것은 없어요" 요약 줄 | 남기지 않는다 |
+| 단추 살펴보기에서 모델이 새로 알릴 것을 고르지 않음 | "새로 알릴 것은 없어요" 요약 줄 | 남기지 않는다 |
 | 단추 살펴보기가 무소식이고 제안만 냄 | 기본 대화에 남는 것 없음(점검 자리의 무소식 알림 줄뿐) | 결과 메시지와 제안 카드 |
 | 매일 깨우기나 사건 감지가 새 발견 없이 제안만 냄 | 침묵. 제안만 저장 | 결과 메시지와 제안 카드. 보고는 지금처럼 만들지 않아 다음 깨우기를 막지 않는다 |
 | 쓰기를 허용한 살펴보기가 승인만 요청하고 블록은 무소식 | 기본 대화에 남는 것 없음 | 결과 메시지와 승인 줄 |
@@ -201,10 +202,10 @@ JSON 은 버전 번호 `v` 를 갖는다. 화면과 Control Plane 이 모르는 
 **`DelegationWakeService.transferToRoom` 이 점검 자리(`CHECK_RUN`)의 답을 옮긴 줄 대신 결과 메시지로 적는다.** 남기는 때는 지금과 같다(멈추지 않았고 답이 있다). 보관함 대화의 답은 지금 옮긴 줄 그대로다(스펙 DECISION15).
 
 - `chat.nextturn` 에 port 를 두고 `proactive` 가 구현한다. 자리 번호, 이어진 turn 의 루트 실행 번호, 답 글을 받아 결과 메시지를 돌려주거나, 남기지 않을 때 비어 있다. `chat` 은 `proactive` 보다 아래층이라 port 로 묻는다.
-- 이름표는 그 자리의 살펴보기 줄의 에이전트다. 답에 결과 블록이 있으면 PR1 과 같은 규칙의 `CHECK` 이고, 없으면 `CHECK_ANSWER` 다. 그 대화 열기는 없다(스펙 DECISION28).
-- 블록을 판정할 때 "이미 알린 것" 은 PR1 과 같이 최근 보고에서 읽는다. 그래서 처음 살펴보기가 이미 알린 발견은 새 발견 줄에 다시 나오지 않는다. 신선도의 기준 시각은 그 자리의 살펴보기 줄의 시작 시각(`ProactiveCheck.startedAt`)이다. 같은 살펴보기의 이어진 답이라서다. 출처 사실, 제안 수, 승인 수는 그 이어진 turn 의 트리로 센다. 보고는 새로 만들지 않는다. 그래서 이어진 답의 새 발견은 다음 살펴보기의 "이미 알린 것" 에 들지 않는다. 지금 옮긴 줄도 같다.
+- 이름표는 그 자리의 살펴보기 줄의 에이전트다. 답에 결과 블록이 있으면 PR1 과 같은 규칙의 `CHECK` 이고, 없거나 요약만 있으면 `CHECK_ANSWER` 다. 그 대화 열기는 없다(스펙 DECISION28).
+- 무엇을 새로 알릴지는 이어진 답의 모델이 정한다. 같은 session 이라 처음 살펴보기의 입력과 답을 보고 고른다. 이 turn 은 살펴보기 지시를 받지 않으므로 `TurnIntent.CHECK_SPOT_RULE` 이 앞 답의 발견을 다시 적지 말고 새로 나온 발견, 질문, 제안만 블록에 적으라고 알린다. 결과를 전하는 보통 turn 의 "앞 답과 합쳐 처음부터 다시 쓴다"(`FULL_ANSWER_RULE`)는 이 자리에서 쓰지 않는다. 서버는 원문 주소만 검사한다([ADR-081](../../../../backend/docs/adr/ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md) 의 판단 원칙 개정). 출처 사실, 제안 수, 승인 수는 그 이어진 turn 의 트리로 센다. 보고는 새로 만들지 않는다. 그래서 이어진 답의 새 발견은 다음 살펴보기의 "이미 알린 것" 에 들지 않는다. 지금 옮긴 줄도 같다.
 - 블록의 제안은 처음 살펴보기와 같은 길(`FollowUpSuggestions.propose`)로 그 이어진 turn 의 실행 번호로 저장한다. 상한, 중복, 거절 쿨다운도 같다(스펙 DECISION30). 저장한 뒤에 결과 메시지를 만든다. 그래서 제안 수가 맞고, 제안 카드는 PR1 과 같이 `rootExecutionId` 로 결과 메시지 아래에 붙는다.
-- 블록이 있는데 다섯 칸이 모두 비면 PR1 과 같이 남기지 않는다. 블록이 없을 때만 `CHECK_ANSWER` 다.
+- 이어진 답의 `summary` 는 승인한 동작이나 맡긴 일의 결과다. 새 발견이 없어도 자세히 보기 맨 앞에 둔다. 다섯 칸이 모두 비면 `summary` 를 `CHECK_ANSWER` 로 남기고, 그것도 비면 남기지 않는다.
 - 화면은 `CHECK_ANSWER` 의 `detail` 에서 첫 선택 카드나 결과 카드 앞까지를 `AnswerBody` 로 그리고 세 줄 높이(`line-clamp-3`)로 자른다(스펙 DECISION29). 카드로 시작하면 바로 보이는 글이 없고 자세히 보기만 있다.
 
 ### 함께 고친 문서
@@ -236,7 +237,7 @@ JSON 은 버전 번호 `v` 를 갖는다. 화면과 Control Plane 이 모르는 
 
 | 대상 | 경계와 환경 |
 | --- | --- |
-| REQ2, REQ5, REQ6, REQ7, REQ8, REQ9 | Control Plane 통합 테스트(가짜 Hermes). 가짜 Hermes 의 도구 사건과 블록으로 줄의 종류, 글, 아이콘 정보, 링크를 본다. 가짜 Hermes 의 사건 모양은 실제 응답 모양을 따른다(rule-64) |
+| REQ2, REQ5, REQ6, REQ7, REQ8, REQ9 | Control Plane 통합 테스트(가짜 Hermes). 가짜 Hermes 의 도구 사건과 블록으로 줄의 종류, 글, 아이콘 정보, 링크를 본다. 가짜 Hermes 의 사건 모양은 실제 응답 모양을 따른다(rule-63) |
 | 줄 규칙 | `proactive` 단위 테스트. 셋을 넘는 곳, 실패 뒤 성공, 블록 글과 실패 호출의 겹침, 발견 출처 아이콘의 차례 |
 | 머리 글과 읽을 수 있는 글 | `test/repo/room-notice.test.ts` 가 두 쪽의 새 머리를 대조한다. 같은 JSON 표본 하나를 두 쪽이 읽을 수 있는 글로 바꾼 결과도 대조해, 답장 인용(Java)과 화면 답장 상자(TS)가 어긋나지 않게 한다 |
 | 읽을 수 있는 글 | 답장 인용과 답장 상자 앞부분 단위 테스트. JSON 이 인용에 들어가지 않는다 |

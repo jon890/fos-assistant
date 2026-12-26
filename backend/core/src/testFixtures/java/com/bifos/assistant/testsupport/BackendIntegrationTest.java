@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.approval.application.PurchaseOrderScreens;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.login.application.LoginScreens;
 import com.bifos.assistant.connector.payment.application.PaymentContinuations;
 import com.bifos.assistant.connector.payment.application.PaymentJudgeExecutor;
 import com.bifos.assistant.connector.payment.application.PaymentScreens;
@@ -28,7 +29,6 @@ import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.feedback.application.port.FeedbackConversations;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorOAuthClient;
-import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient;
 import com.bifos.assistant.connector.connection.application.port.ConnectorRelayProbe;
 import com.bifos.assistant.hermes.application.port.HermesEventFeedClient;
 import com.bifos.assistant.hermes.application.port.HermesGatewayClient;
@@ -44,8 +44,8 @@ import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.notification.infra.VapidKeys;
-import com.bifos.assistant.orchestration.application.AgentDelegationService;
-import com.bifos.assistant.people.application.HermesProfileProvisioner;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
+import com.bifos.assistant.agent.application.HermesProfileProvisioner;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.skill.library.application.SkillCommandCatalog;
@@ -105,7 +105,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
         HermesToolsetClient.class,
         HermesConnectorClient.class,
         HermesConnectorOAuthClient.class,
-        HermesConnectorSecretsClient.class,
         HermesEventFeedClient.class,
         HermesGatewayClient.class,
         HttpContentDraftSnapshotClient.class,
@@ -139,6 +138,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
         ExecutionSkillUseRepository.class,
         FeedbackConversations.class,
         HermesProfileProvisioner.class,
+        LoginScreens.class,
         MemoryRepository.class,
         MemoryTexts.class,
         PaymentJudgeExecutor.class,

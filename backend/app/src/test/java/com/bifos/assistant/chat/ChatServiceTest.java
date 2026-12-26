@@ -40,10 +40,12 @@ import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.user.domain.GroupSetting;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.user.infra.GroupSettingRepository;
@@ -95,6 +97,7 @@ import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.EventObservation;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
@@ -105,6 +108,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -218,6 +222,9 @@ class ChatServiceTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    ExecutionQuestions executionQuestions;
 
     @Autowired
     MemoryTexts memoryTexts;
@@ -503,6 +510,93 @@ class ChatServiceTest {
 
 
     @Test
+    @DisplayName("카드 단추가 보낸 글은 Hermes 에 그대로 가고 저장한 질문에 카드 표시가 남는다")
+    void keepsCardContinuationMarkOnSavedQuestion() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        String text = "[네이버] 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.";
+
+        chat.stream(dad, null, text, "dad", List.of(), null, null, PlanEdit.NONE, TextSource.CARD, 7L, event -> {
+        });
+
+        assertThat(stub().received().getFirst().input()).endsWith(text);
+        ChatMessage question = messages.findAll().stream()
+            .filter(message -> message.role() == MessageRole.USER)
+            .findFirst()
+            .orElseThrow();
+        assertThat(question.content()).isEqualTo(text);
+        assertThat(question.sentParts().parts()).singleElement()
+            .satisfies(part -> assertThat(part.card()).isTrue());
+        assertThat(question.continuedExecutionIds()).as("그 카드를 띄운 실행").containsExactly(7L);
+    }
+
+
+    @Test
+    @DisplayName("질문 없는 답이 띄운 카드에서 이어 간 실행은 앞 실행을 남기고, 질문이 있으면 그 질문을 잇는다")
+    void continuationKeepsOriginWithoutQuestion() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        ChatTurn asked = chat.send(dad, null, "주문해 줘", "dad");
+        Long question = executions.findById(asked.executionId()).orElseThrow().questionMessageId();
+
+        AgentExecution linked = continueFrom(dad, asked);
+        assertThat(linked.questionMessageId()).isNotNull().isEqualTo(question);
+        assertThat(executionQuestions.continuedFrom(linked.id())).isEmpty();
+
+        jdbc.update("update agent_execution set question_message_id = null where id = ?", asked.executionId());
+        AgentExecution unasked = continueFrom(dad, asked);
+        assertThat(unasked.questionMessageId()).isNull();
+        assertThat(executionQuestions.continuedFrom(unasked.id())).contains(asked.executionId());
+        assertThat(executionQuestions.stopped(unasked.id())).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("카드를 그만둔 뒤의 마무리 답은 질문을 잇지 않고, 그만둔 실행으로 앞 실행을 남긴다")
+    void stopReplyIsMarkedAsStopped() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        ChatTurn asked = chat.send(dad, null, "주문해 줘", "dad");
+
+        assertThat(chat.runStopReply(dad, asked.conversationId(), null, "이 일을 그만뒀어요", asked.executionId(), event -> {
+        })).isTrue();
+
+        AgentExecution closing = executions.findAll().stream().max(Comparator.comparing(AgentExecution::id)).orElseThrow();
+        assertThat(closing.questionMessageId()).isNull();
+        assertThat(executionQuestions.stopped(closing.id())).isTrue();
+        assertThat(executionQuestions.continuedFrom(closing.id())).contains(asked.executionId());
+    }
+
+
+    private AgentExecution continueFrom(CurrentUser user, ChatTurn turn) {
+        chat.runContinuation(user, turn.conversationId(), null, "로그인을 마쳤어요. 이어 가세요", turn.executionId(), event -> {
+        });
+        return executions.findAll().stream().max(Comparator.comparing(AgentExecution::id)).orElseThrow();
+    }
+
+
+    @Test
+    @DisplayName("단추가 대신 넣은 글을 바로 보내면 Hermes 입력은 글 그대로이고, 저장한 질문은 단추 표시를 가져 직접 쓴 글로 세지 않는다")
+    void keepsButtonMarkOnDirectSend() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        String text = "살 물건을 찾아 비교해 줘";
+
+        chat.stream(dad, null, text, "dad", List.of(), null, null, PlanEdit.NONE, TextSource.BUTTON, null, event -> {
+        });
+
+        assertThat(stub().received().getFirst().input()).endsWith(text);
+        ChatMessage question = messages.findAll().stream().filter(message -> message.role() == MessageRole.USER).findFirst().orElseThrow();
+        assertThat(question.content()).isEqualTo(text);
+        assertThat(question.typed()).isEmpty();
+        assertThat(question.sentParts().parts()).singleElement().satisfies(part -> {
+            assertThat(part.button()).isTrue();
+            assertThat(part.card()).isNull();
+        });
+    }
+
+
+    @Test
     @DisplayName("조립한 Memory를 Hermes에 보내고 실행 기록에도 길이를 남긴다")
     void sendsAssembledMemoryToHermesAndRecordsLengthInRunRecord() {
         CurrentUser dad = member("dad@example.com", "dad");
@@ -673,20 +767,32 @@ class ChatServiceTest {
 
 
     @Test
-    @DisplayName("예약 작업 turn 은 보기만 하는 기준을 받고, 최신 정보와 출처 절과 날짜 줄, 단계가 붙은 부탁의 안내는 받지 않는다")
-    void excludesSearchInstructionsAndDateFromScheduledTurn() {
+    @DisplayName("아침 8시의 예약 작업 turn 은 보기만 하는 기준을 받고 지시가 한국 날짜로 끝나며 날짜가 달라도 지문이 같고, 최신 정보와 출처 절과 단계가 붙은 부탁의 안내는 받지 않는다")
+    void endsScheduledTurnWithKoreanDateWithoutSearchInstructions() {
         CurrentUser dad = member("dad@example.com", "dad");
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
         ChatTurn turn = chat.send(dad, null, "안녕", "dad");
 
-        chat.runScheduledTurn(dad, turn.conversationId(), null, "예약 작업", "오늘 원달러 환율이 얼마야?", null, event -> {
+        // 한국 시간 아침 8시는 UTC 로 전날 23시다. Hermes 가 스스로 넣는 날짜는 이때 전날이다
+        clock.set(Instant.parse("2026-11-17T23:00:00Z"));
+        ChatTurn first = chat.runScheduledTurn(dad, turn.conversationId(), null, "예약 작업", "오늘 원달러 환율이 얼마야?", null, event -> {
+        });
+        String morning = stub().received().getLast().instructions();
+        clock.set(Instant.parse("2026-11-18T23:00:00Z"));
+        ChatTurn next = chat.runScheduledTurn(dad, turn.conversationId(), null, "예약 작업", "오늘 원달러 환율이 얼마야?", null, event -> {
         });
 
         assertThat(stub().received().getFirst().instructions()).as("같은 대화에서 사용자가 보낸 turn")
             .doesNotContain(UnattendedInstructions.SECTION);
-        assertThat(stub().received().getLast().instructions())
+        assertThat(morning)
             .contains("GFM", "memory_remember", TurnIntent.SCHEDULED_INSTRUCTION, UnattendedInstructions.SECTION)
-            .doesNotContain("# 최신 정보와 출처", "오늘은 ", TaskStepsGuide.GUIDE);
+            .doesNotContain("# 최신 정보와 출처", TaskStepsGuide.GUIDE)
+            .endsWith("\n\n오늘은 2026년 11월 18일 수요일이다(한국 시간). " + TurnDate.NO_SEARCH);
+        assertThat(stub().received().getLast().instructions())
+            .endsWith("\n\n오늘은 2026년 11월 19일 목요일이다(한국 시간). " + TurnDate.NO_SEARCH);
+        assertThat(executions.findById(next.executionId()).orElseThrow().instructionsHash())
+            .isNotNull()
+            .isEqualTo(executions.findById(first.executionId()).orElseThrow().instructionsHash());
     }
 
 

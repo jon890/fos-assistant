@@ -1,4 +1,4 @@
-// 코드 규칙: rule-53. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+// 코드 규칙: rule-52. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -86,6 +86,8 @@ const OUTSIDE_DOCS = [
   /^(?:.+\/)?(?:AGENTS|CLAUDE)\.md$/,
   /\/skills\/(?:.+\/)?SKILL\.md$/,
   /^connectors\/[^/]+\/ICON-SOURCE\.md$/,
+  // 범용 플러그인의 스킬도 설치할 때 references, templates 를 함께 복사한다(connectors/README.md 의 「스킬」).
+  /^connectors\/[^/]+\/skills\/[a-z0-9-]+\/(?:references|templates)\/[^/]+\.md$/,
   // 서비스 전용 플러그인의 에이전트 스킬은 대시보드 plugin 이 SKILL.md 와 references, templates 를 복사해 스킬이 읽는다.
   /^connectors\/[^/]+\/plugin\/agent-skills\/[a-z0-9-]+\/(?:SKILL\.md|(?:references|templates)\/[^/]+\.md)$/,
   /^connectors\/[^/]+\/plugin\/ICON-SOURCE\.md$/,
@@ -97,7 +99,7 @@ const OUTSIDE_DOCS = [
   // 플러그인 바뀐 점 조각은 플러그인 버전 PR 이 읽고 지우는 입력이다(connectors/README.md 의 「버전과 바뀐 점」).
   /^plugin-changes\/[a-z0-9-]+\/[a-z0-9._-]+\.(?:major|minor|patch)\.md$/,
   // DB에서 내보낸 원문은 Git 이력에 남긴다(ADR-20261214 / playbook-admin-managed).
-  /^playbook-history\/[a-z0-9][a-z0-9-]{0,63}\/(?:PLAYBOOK\.md|references\/[a-z0-9][a-z0-9-]*\.md)$/,
+  /^playbook\/[a-z0-9][a-z0-9-]{0,63}\/(?:PLAYBOOK\.md|references\/[a-z0-9][a-z0-9-]*\.md)$/,
   /^tasks\//,
   // 저장소 로컬 스킬은 SKILL.md 가 단계마다 references 의 파일을 읽게 한다.
   /^\.claude\/skills\/[a-z0-9-]+\/references\/[^/]+\.md$/,
@@ -108,6 +110,10 @@ const OUTSIDE_DOCS = [
   /^\.claude\/verify-overlay\.md$/,
   // docs-audit 스킬은 저장소의 감사 범위와 흐름 문서의 대조 규칙을 이 파일에서 읽는다.
   /^\.claude\/docs-audit-overlay\.md$/,
+  // Claude 를 부르는 workflow 가 그대로 넘기는 지시문이다.
+  /^\.github\/prompts\/[a-z0-9-]+\.md$/,
+  // 비서 도구의 설명이다. 도구 등록부가 도구 이름으로 읽고, 테스트의 견본 도구도 같은 자리를 쓴다(ADR-20261225 / mcp-tool-registry).
+  /^backend\/core\/src\/(?:main|test)\/resources\/mcp\/tools\/[a-z][a-z0-9_]*\.md$/,
 ];
 
 /** 한 파일이 둘 수 있는 자리인지 판정한다. ADR 은 `adr-index.test.ts` 가 따로 본다. */
@@ -117,7 +123,7 @@ export function problemOf(file: string): string | undefined {
   if (inDocs) {
     const rest = inDocs[2];
     if (rest.startsWith("images/")) return undefined;
-    // rule-53: 규칙 번호와 목록의 대응은 rule-index.test.ts가 확인한다.
+    // rule-52: 규칙 번호와 목록의 대응은 rule-index.test.ts가 확인한다.
     if (!inDocs[1] && /^code-rules\/(?:INDEX|rule-[1-9]\d*)\.md$/.test(rest))
       return undefined;
     if (!inDocs[1] && rest.startsWith("features/"))
@@ -222,6 +228,7 @@ test("모듈 docs 의 정해진 이름과 예외는 통과하고 새 주제 파�
     "backend/docs/adr/archive/ADR-006-x.md",
     "hermes/docs/contract/INDEX.md",
     "hermes/docs/contract/runs-api.md",
+    "connectors/x/skills/y/references/z.md",
   ]) {
     assert.equal(problemOf(file), undefined, file);
   }
@@ -239,6 +246,8 @@ test("모듈 docs 의 정해진 이름과 예외는 통과하고 새 주제 파�
     ".claude/notes.md",
     ".claude/skills/x/notes.md",
     ".claude/skills/x/references/sub/y.md",
+    "connectors/x/skills/y/notes.md",
+    "connectors/x/skills/y/references/sub/z.md",
     "hermes/plugins/x/NOTES.md",
     "hermes/docs/contract/sub/runs-api.md",
     "web/docs/contract/runs-api.md",
@@ -264,17 +273,14 @@ test("플러그인 바뀐 점 조각은 등급이 붙은 이름만 plugin-change
   }
 });
 
-test("공용 playbook 이력 사본은 사이트별 원문과 참고 파일의 자리만 허용한다", () => {
-  assert.equal(problemOf("playbook-history/browser/PLAYBOOK.md"), undefined);
+test("공용 playbook 사본은 사이트별 원문과 참고 파일의 자리만 허용한다", () => {
+  assert.equal(problemOf("playbook/browser/PLAYBOOK.md"), undefined);
   assert.equal(
-    problemOf("playbook-history/example-org/references/access.md"),
+    problemOf("playbook/example-org/references/access.md"),
     undefined,
   );
-  assert.notEqual(problemOf("playbook-history/PLAYBOOK.md"), undefined);
-  assert.notEqual(
-    problemOf("backend/playbook-history/browser/PLAYBOOK.md"),
-    undefined,
-  );
+  assert.notEqual(problemOf("playbook/PLAYBOOK.md"), undefined);
+  assert.notEqual(problemOf("backend/playbook/browser/PLAYBOOK.md"), undefined);
 });
 
 test("기능 문서는 영역 폴더 아래 기능 폴더의 README, 흐름, 스펙, 설계, 계획 파일만 허용한다", () => {
@@ -415,7 +421,7 @@ test("규칙 문서는 루트의 INDEX와 양의 정수 번호 파일만 허용�
   for (const file of [
     "docs/code-rules/INDEX.md",
     "docs/code-rules/rule-1.md",
-    "docs/code-rules/rule-120.md",
+    "docs/code-rules/rule-79.md",
   ]) {
     assert.equal(problemOf(file), undefined, file);
   }

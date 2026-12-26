@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -38,7 +40,7 @@ import com.bifos.assistant.connector.approval.application.dto.CheckoutLoginStopp
 import com.bifos.assistant.connector.approval.application.dto.ReloggedResume;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
@@ -87,7 +89,7 @@ class CheckoutReloginTurnTest {
         CountDownLatch relogging = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         List<String> seen = new CopyOnWriteArrayList<>();
-        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenAnswer(call -> {
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenAnswer(call -> {
             relogging.countDown();
             release.await(5, TimeUnit.SECONDS);
             return new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null);
@@ -121,7 +123,7 @@ class CheckoutReloginTurnTest {
         CheckoutRelogins checkout = checkout(turns);
         List<String> attempts = new CopyOnWriteArrayList<>();
         List<String> resumed = new CopyOnWriteArrayList<>();
-        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenAnswer(call -> {
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenAnswer(call -> {
             attempts.add(turns.holder(OWNER).orElse(""));
             return new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null);
         });
@@ -154,7 +156,7 @@ class CheckoutReloginTurnTest {
         BrowserTurns turns = turns();
         CheckoutRelogins checkout = checkout(turns);
         List<String> attempts = new CopyOnWriteArrayList<>();
-        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenAnswer(call -> {
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenAnswer(call -> {
             attempts.add(turns.holder(OWNER).orElse(""));
             return new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null);
         });
@@ -189,7 +191,7 @@ class CheckoutReloginTurnTest {
             return key.startsWith("action:") && !approvals.active(OWNER, key) ? HolderState.GONE : HolderState.ACTIVE;
         });
         var properties = LiveProperties.fixed(BrowserTurnProperties.class, new BrowserTurnProperties(Duration.ofMillis(300),
-            Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15)));
+            Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5)));
         // 차례를 받은 사건은 실제처럼 승인 줄이 듣는다
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
         doAnswer(call -> {
@@ -218,10 +220,10 @@ class CheckoutReloginTurnTest {
         when(subtasks.findSubtaskId(anyLong())).thenReturn(null);
         relogins = new HandoffRelogins(actions, mock(ConnectorHandoffs.class), relogin, mock(BrowserLogins.class),
             mock(SavedLoginAlerts.class), mock(HandoffLoginContinuation.class),
-            mock(AppUserRepository.class), subtasks, tasks, Clock.systemUTC());
+            mock(AppUserRepository.class), subtasks, tasks, Clock.systemUTC(), cardKeys());
         ConnectorApprovalBrowser browser = new ConnectorApprovalBrowser(mock(ConnectorActionRepository.class), mock(ConnectorCatalogCache.class),
             mock(UserBrowserService.class), mock(BrowserOwnership.class), approvals, clock, mock(UserBrowserRevival.class));
         return new CheckoutRelogins(actions, mock(ConnectorHandoffs.class), relogins, relogin, mock(BrowserLogins.class), mock(SavedLoginAlerts.class),
-            resumes, tasks, browser);
+            resumes, tasks, browser, cardKeys());
     }
 }

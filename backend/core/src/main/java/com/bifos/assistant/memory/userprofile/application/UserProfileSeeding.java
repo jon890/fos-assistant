@@ -176,7 +176,7 @@ public class UserProfileSeeding {
     public String receive(SeedBatch batch, String output) {
         UserProfileSeedBlock.Read read = UserProfileSeedBlock.read(output);
         if (read.invalid() != null) {
-            return read.invalid();
+            return read.invalid().name();
         }
         Long userId = batch.userId();
         profiles.lock(userId);
@@ -406,13 +406,13 @@ public class UserProfileSeeding {
 
 
     /**
-     * 가릴 수 있는 기억인가. 그 사용자의 받아들인 USER 범위 기억이고 대체되지 않았고 보관하지 않았으며 풀린다. 이어서 할 일 습관 문서는 아니다. 나누기는 사람이 시작하지
-     * 않은 실행이라 그 문서를 읽지 않고, 가리면 사람이 시작한 실행에서도 멈춘 제안의 기록이 사라진다. 처음 나누기와 다시 나누기의 대상 고르기와 적기가 모두 이 판정을 쓴다.
+     * 가릴 수 있는 기억인가. 그 사용자의 받아들인 USER 범위 기억이고 대체되지 않았고 보관하지 않았으며 풀린다. 이어서 할 일 습관 문서와 예매의 묶음은 아니다. 나누기는 사람이 시작하지
+     * 않은 실행이라 그 문서들을 읽지 않고, 가리면 사람이 시작한 실행에서도 멈춘 제안의 기록이 사라진다. 처음 나누기와 다시 나누기의 대상 고르기와 적기가 모두 이 판정을 쓴다.
      */
     static boolean usable(Memory memory, Long userId) {
         return memory.scope() == MemoryScope.USER && userId.equals(memory.ownerUserId()) && memory.status() == MemoryStatus.ACCEPTED
             && memory.supersededByMemoryId() == null && memory.retrieval() != MemoryRetrieval.ARCHIVE && memory.readable()
-            && !MemoryTopics.nextStepHabit(memory.documentKey());
+            && !MemoryTopics.guarded(memory.documentKey());
     }
 
 

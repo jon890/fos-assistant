@@ -2,12 +2,15 @@ package com.bifos.assistant.followup.presentation;
 
 import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.FollowUpStarts;
 import com.bifos.assistant.followup.application.dto.FollowUpPatch;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.followup.domain.FollowUpDueAt;
 import com.bifos.assistant.followup.presentation.FollowUpDtos.CreateFollowUpRequest;
+import com.bifos.assistant.followup.presentation.FollowUpDtos.StartFollowUpRequest;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.contract.common.FollowUpConfirmView;
+import com.bifos.assistant.shared.contract.common.FollowUpStartView;
 import com.bifos.assistant.shared.contract.common.FollowUpView;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -35,6 +38,7 @@ import tools.jackson.databind.JsonNode;
 public class FollowUpController {
     private final FollowUpService followUps;
     private final FollowUpConfirmCards confirmCards;
+    private final FollowUpStarts starts;
     private final CurrentUserProvider currentUser;
 
 
@@ -112,6 +116,16 @@ public class FollowUpController {
     @PostMapping("/{id}/done")
     public FollowUpView done(@PathVariable UUID id) {
         return FollowUpDtos.from(followUps.done(currentUser.require(), id));
+    }
+
+
+    /** 저장한 시작 글로 기본 대화에서 일을 시작한다. 요청은 무엇으로 보고 눌렀는지만 알리고 글을 정하지 못한다. */
+    @PostMapping("/{id}/start")
+    public FollowUpStartView start(@PathVariable UUID id, @RequestBody StartFollowUpRequest request) {
+        if (request.proposal() == null) {
+            throw invalid("proposal is required");
+        }
+        return FollowUpDtos.from(starts.start(currentUser.require(), id, request.proposal()));
     }
 
 

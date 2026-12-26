@@ -1,7 +1,7 @@
-// 코드 규칙: rule-42, rule-55, rule-59. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+// 코드 규칙: rule-42, rule-55, rule-56, rule-59. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 // 저장소의 JavaScript 와 TypeScript lint 규칙이다. 까닭과 예외는 docs/code-rules가 갖고 실행 조건과 구현 설명은 이 파일이 갖는다.
-// oxlint 는 web/ 에 설치하고 저장소 root 에서 돈다(`pnpm --dir web lint`). root 에서 돌아야 이 파일과
-// 기존 위반 기준 파일 oxlint-suppressions.json 을 읽는다. 기준 파일은 docs/code-rules/rule-45.md 를 따른다.
+// oxlint 는 web/ 에 설치하고 저장소 root 에서 돈다(`pnpm --dir web lint`). root 에서 돌아야 이 파일을 읽는다.
+// 기존 위반 목록은 두지 않는다. 위반과 예외를 다루는 방법은 docs/code-rules/rule-45.md 를 따른다.
 // 저장소 root 에는 node_modules 가 없으므로 이 파일은 패키지를 import 하지 않는다.
 
 // rule-59: Node 테스트의 런타임 의존이 늘면 아래 목록도 함께 늘린다. 경로는 web/ 기준이다.
@@ -39,12 +39,14 @@ const NODE_TEST_READ_FILES = [
   "src/lib/finished-work.ts",
   "src/lib/handoff-connection.ts",
   "src/lib/handoff-login.ts",
+  "src/lib/login-face.ts",
   "src/lib/notification.ts",
   "src/lib/push-device.ts",
   "src/lib/push-open.ts",
-  "src/lib/specialist-agent.ts",
+  "src/lib/sent-bubbles.ts",
   "src/lib/status-line.ts",
   "src/lib/task-catalog.ts",
+  "src/lib/task-request.ts",
   "src/lib/topic-links.ts",
   "src/lib/task-card.ts",
   "src/lib/task-progress.ts",
@@ -55,6 +57,7 @@ const NODE_TEST_READ_FILES = [
   "src/lib/user-profile.ts",
   "src/lib/work-card.ts",
   "src/lib/work-report.ts",
+  "src/themes/appearance.ts",
   "src/themes/default-theme-pack.ts",
   "src/themes/packs/*.ts",
   "src/themes/theme-pack.ts",
@@ -236,6 +239,33 @@ export default {
     {
       files: ["web/src/**/*.{ts,tsx}", "web/packages/*/src/**/*.{ts,tsx}"],
       rules: { "fos/workspace-imports": "error" },
+    },
+
+    {
+      // rule-56: 화면 코드가 직접 적은 색을 검사한다. globals.css 는 토큰의 원본이라 보지 않는다.
+      files: ["web/src/**/*.{ts,tsx}", "web/packages/*/src/**/*.{ts,tsx}"],
+      rules: { "fos/theme-colors": "error" },
+    },
+    {
+      // rule-56: 팩 파일은 토큰 값의 원본이다.
+      files: ["web/src/themes/packs/**"],
+      rules: { "fos/theme-colors": "off" },
+    },
+
+    {
+      // rule-59: 브라우저 테스트와 화면 촬영의 고정 대기를 검사한다.
+      files: ["web/test/browser/**/*.ts", "web/test/screenshots/**/*.ts"],
+      rules: {
+        "fos/no-restricted-syntax": [
+          "error",
+          {
+            selector:
+              "MemberExpression:matches([property.name='waitForTimeout'], [property.value='waitForTimeout'])",
+            message:
+              "고정 시간을 기다리지 않는다. 보이는 상태나 응답을 기다리고, 시간이 흘러야 하는 검사는 `page.clock` 으로 넘긴다.",
+          },
+        ],
+      },
     },
 
     {

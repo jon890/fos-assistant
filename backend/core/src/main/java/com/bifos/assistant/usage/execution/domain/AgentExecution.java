@@ -4,8 +4,10 @@ import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.usage.pricing.domain.ExecutionCost;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.usage.execution.domain.type.CostBasis;
 import com.bifos.assistant.usage.execution.domain.type.EventObservation;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.domain.type.ReasoningEffortSource;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
@@ -146,10 +148,15 @@ public class AgentExecution {
 
     /**
      * 사용자가 없을 때 돌아 바깥 서비스를 보기만 하는 실행인가. 시작할 때 앞 실행의 값을 물려받아 한 번만 적는다. 이 칸이 생기기 전의 실행은 비어 있어, 읽는 곳은
-     * {@code UnattendedOrigins.viewOnly} 를 쓴다. 지시문을 고르는 데만 쓰고 도구를 막는 데는 쓰지 않는다.
+     * {@code UnattendedOrigins.viewOnly} 를 쓴다. 지시문을 고르고, 연결 도구의 쓰기를 막는 데 쓴다.
      */
     @Column(name = "view_only", updatable = false)
     private Boolean viewOnly;
+
+    /** 하루 한도의 어느 쪽에 드는 실행인가. 시작할 때 한 번만 적는다. 이 칸이 생기기 전의 실행은 비어 있고 한도에 세지 않는다. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "quota_scope", length = 16, updatable = false)
+    private QuotaScope quotaScope;
 
     /** 맡긴 실행의 마지막 중간 안내와 그 key. 암호문일 수 있어 {@code ExecutionProgress} 의 쿼리로만 쓰고 읽는다. */
     @Column(name = "progress_line", length = 1024, insertable = false, updatable = false)
@@ -176,16 +183,18 @@ public class AgentExecution {
     @Column(name = "task_ended_at", insertable = false, updatable = false)
     private Instant taskEndedAt;
 
-    @Column(name = "input_tokens")
+    // 토큰, 금액, 통화, 가격표 버전, 정산 근거는 ExecutionCostSettlement 의 전용 UPDATE 로만 바꾼다. 먼저 읽어 둔 엔티티의 저장이 늦게 온
+    // 왕복으로 고친 금액을 옛 값으로 덮지 않게 한다(ADR-20261224 / cost-settlement).
+    @Column(name = "input_tokens", updatable = false)
     private Long inputTokens;
 
-    @Column(name = "cached_input_tokens")
+    @Column(name = "cached_input_tokens", updatable = false)
     private Long cachedInputTokens;
 
-    @Column(name = "output_tokens")
+    @Column(name = "output_tokens", updatable = false)
     private Long outputTokens;
 
-    @Column(name = "total_tokens")
+    @Column(name = "total_tokens", updatable = false)
     private Long totalTokens;
 
     @Column(name = "latency_ms")
@@ -210,18 +219,23 @@ public class AgentExecution {
     private String instructionsHash;
 
     /** 통화 단위의 100만분의 1로 적은 환산 금액. 가격을 찾지 못했으면 null 이다. */
-    @Column(name = "estimated_cost_micros")
+    @Column(name = "estimated_cost_micros", updatable = false)
     private Long estimatedCostMicros;
 
-    @Column(name = "actual_cost_micros")
+    @Column(name = "actual_cost_micros", updatable = false)
     private Long actualCostMicros;
 
-    @Column(name = "cost_currency", length = 3, columnDefinition = "CHAR(3)")
+    @Column(name = "cost_currency", length = 3, columnDefinition = "CHAR(3)", updatable = false)
     private String costCurrency;
 
     /** 계산에 쓴 가격표를 적는다. 나중에 가격이 바뀌어도 지난 기록이 다시 쓰이지 않게 한다. */
-    @Column(name = "pricing_version", length = 32)
+    @Column(name = "pricing_version", length = 32, updatable = false)
     private String pricingVersion;
+
+    /** 금액을 무엇으로 셌는지. 도는 중이거나 이 칸이 생기기 전에 끝난 실행은 비어 있다. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cost_basis", length = 20, updatable = false)
+    private CostBasis costBasis;
 
     @Column(name = "started_at", nullable = false)
     private Instant startedAt;
@@ -307,6 +321,19 @@ public class AgentExecution {
         this.firstDeltaAt = builder.firstDeltaAt;
         this.fromUnattendedWork = builder.fromUnattendedWork;
         this.viewOnly = builder.viewOnly;
+        this.quotaScope = builder.quotaScope;
+    }
+
+
+    /** 실행 줄에 적힌 토큰이다. */
+    public TokenUsage tokens() {
+        return new TokenUsage(inputTokens, cachedInputTokens, outputTokens, totalTokens);
+    }
+
+
+    /** 실행 줄에 적힌 금액이다. */
+    public ExecutionCost cost() {
+        return new ExecutionCost(estimatedCostMicros, actualCostMicros, costCurrency, pricingVersion);
     }
 
 
@@ -326,7 +353,7 @@ public class AgentExecution {
      * 답도 안다. 적어 둔 값이 없으면 무인 표시와 트리 루트로 정하고, 루트 줄이 없으면 참이다
      * ({@code docs/features/proactive/next-step-habit/design.md} 의 「사람이 시작한 일인지 판정하기」).
      *
-     * <p>습관 문서를 다루는 범위에만 쓴다. 결제, 연결 도구, 기억 쓰기 금지는 {@link #unattended} 를 그대로 본다.
+     * <p>습관 문서와 묶음을 다루는 범위, 예약 제안이 세는 부탁, 결과 답에서 묶음 쓰기를 여는 예외에만 쓴다. 결제, 연결 도구, 기억 쓰기 금지는 {@link #unattended} 를 그대로 본다.
      *
      * @param lookup 실행 번호로 실행을 읽는 함수
      */
@@ -378,6 +405,13 @@ public class AgentExecution {
     }
 
 
+    /** 적어 둔 제출 시각을 되돌린다. Hermes 에 보내지 못한 실행이 보낸 것으로 남지 않게 한다. */
+    public void undoSubmitted() {
+        submittedAt = null;
+        eventObservation = EventObservation.UNKNOWN;
+    }
+
+
     /** 첫 assistant delta를 받은 시각만 보존한다. 본문은 실행 기록에 두지 않는다. */
     public boolean markFirstDelta(Instant at) {
         if (firstDeltaAt == null) {
@@ -422,20 +456,19 @@ public class AgentExecution {
     }
 
 
-    /** 끝난 시각과 토큰과 환산액과 실제 청구액을 채우고 SUCCEEDED 로 옮긴다. */
-    public void markSucceeded(String provider, String model, TokenUsage usage, ExecutionCost cost, Instant finishedAt, String sessionId) {
+    /** 실제로 돈 모델과 끝난 시각을 채우고 SUCCEEDED 로 옮긴다. 토큰과 금액은 {@link #settled} 가 채운다. */
+    public void markSucceeded(String provider, String model, Instant finishedAt, String sessionId) {
         if (delegationKey != null && sessionId != null && !sessionId.isBlank() && sessionId.length() <= 128) {
             runtimeSessionId = sessionId;
         }
-        recordUsage(provider, model, usage, cost);
+        recordModel(provider, model);
         finish(finishedAt, ExecutionStatus.SUCCEEDED);
     }
 
 
-    /** 실패 응답에 포함된 모델과 토큰과 금액을 보존하고 FAILED 로 옮긴다. */
-    public void markFailed(
-        String provider, String model, TokenUsage usage, ExecutionCost cost, String errorCode, Instant finishedAt) {
-        recordUsage(provider, model, usage, cost);
+    /** 실패 응답의 모델을 보존하고 FAILED 로 옮긴다. */
+    public void markFailed(String provider, String model, String errorCode, Instant finishedAt) {
+        recordModel(provider, model);
         markFailed(errorCode, finishedAt);
     }
 
@@ -447,9 +480,9 @@ public class AgentExecution {
     }
 
 
-    /** 끝난 시각과 토큰과 금액을 채우고 CANCELLED 로 옮긴다. */
-    public void markCancelled(String provider, String model, TokenUsage usage, ExecutionCost cost, Instant finishedAt) {
-        recordUsage(provider, model, usage, cost);
+    /** 실제로 돈 모델과 끝난 시각을 채우고 CANCELLED 로 옮긴다. */
+    public void markCancelled(String provider, String model, Instant finishedAt) {
+        recordModel(provider, model);
         markCancelled(finishedAt);
     }
 
@@ -474,9 +507,17 @@ public class AgentExecution {
     }
 
 
-    private void recordUsage(String provider, String model, TokenUsage usage, ExecutionCost cost) {
+    private void recordModel(String provider, String model) {
         this.provider = provider;
         this.model = model;
+    }
+
+
+    /**
+     * 정산한 토큰과 금액을 메모리의 값에 맞춘다. 저장은 되지 않는다. DB 에는 {@code AgentExecutionRepository.updateSettlement} 가 적는다.
+     */
+    public void settled(CostBasis basis, TokenUsage usage, ExecutionCost cost) {
+        this.costBasis = basis;
         this.inputTokens = usage.inputTokens();
         this.cachedInputTokens = usage.cachedInputTokens();
         this.outputTokens = usage.outputTokens();
@@ -528,6 +569,7 @@ public class AgentExecution {
         private Instant firstDeltaAt;
         private Boolean fromUnattendedWork;
         private Boolean viewOnly;
+        private QuotaScope quotaScope;
 
 
         public Builder userId(Long userId) {
@@ -717,6 +759,13 @@ public class AgentExecution {
         /** 바깥 서비스를 보기만 하는 실행인가. 모르면 null 이다. */
         public Builder viewOnly(Boolean viewOnly) {
             this.viewOnly = viewOnly;
+            return this;
+        }
+
+
+        /** 하루 한도의 어느 쪽에 드는 실행인가. 모델을 정하지 못했으면 null 이다. */
+        public Builder quotaScope(QuotaScope quotaScope) {
+            this.quotaScope = quotaScope;
             return this;
         }
 

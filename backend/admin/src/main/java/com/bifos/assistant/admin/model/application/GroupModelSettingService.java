@@ -1,11 +1,15 @@
 package com.bifos.assistant.admin.model.application;
 
+import com.bifos.assistant.admin.model.application.dto.AddedModelChange;
 import com.bifos.assistant.admin.model.application.dto.PersonalCategoryInput;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
+import com.bifos.assistant.chat.modelchoice.application.dto.ModelSource;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
+import com.bifos.assistant.chat.modelchoice.application.dto.PersonalModelsChanged;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -15,12 +19,13 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 /**
@@ -31,17 +36,24 @@ import org.springframework.stereotype.Service;
  * 켜는 저장만 선언이 있고 Hermes 에 설치할 수 있을 때 받는다.
  *
  * <p>저장 요청의 공용 이름과 개인 구독 범주는 null 이면 저장된 값을 그대로 둔다. 옛 화면이 보내는 본문이 그 값을
- * 지우지 않게 한다. 범주를 끄고 칸을 모두 비우면 그 범주를 뺀다.
+ * 지우지 않게 한다. 범주를 끄고 칸과 추가한 모델 이름을 모두 비우면 그 범주를 뺀다.
+ *
+ * <p>추가한 모델 이름은 {@link #changeAddedModel} 만 바꾼다. 단계표 저장은 이름을 받지 않으므로 서로의 값을 덮지 않는다.
+ *
+ * <p>목록에 없는 모델은 관리자가 이름으로 추가한다(새 Claude 모델 고르기 스펙 REQ2). 이름의 형식만 보고 그 모델이 실제로 있는지는
+ * 보지 않는다. 없는 모델은 실행이 거절될 때 관리자에게 알린다.
  */
 @Service
 @RequiredArgsConstructor
 public class GroupModelSettingService {
 
     static final int NAME_MAX_LENGTH = 64;
+    static final int ADDED_MODELS_MAX = 20;
 
     private final ModelSettingStore settings;
     private final ModelTierService modelTiers;
     private final ModelProviderDeclarations declarations;
+    private final ApplicationEventPublisher publisher;
 
 
     /**
@@ -62,19 +74,25 @@ public class GroupModelSettingService {
                 true,
                 declaration.installable(),
                 stored != null && stored.enabled(),
-                views(stored == null ? ModelSetting.emptyTiers() : stored.tiers()),
-                declaration.models(),
-                declaration.tokenReaders()));
+                personalViews(stored == null ? ModelSetting.emptyTiers() : stored.tiers(), declaration),
+                candidates(declaration, addedOf(stored)),
+                declaration.tokenReaders(),
+                declaration.modelsRead(),
+                declaration.catalog() == null ? null : declaration.catalog().runtimeVersion(),
+                addedOf(stored)));
         }
         setting.personal().forEach((id, stored) -> {
             if (personal.stream().noneMatch(view -> view.id().equals(id))) {
                 personal.add(new GroupModelTiers.PersonalCategoryView(
-                    id, id, false, false, stored.enabled(), views(stored.tiers()), List.of(), List.of()));
+                    id, id, false, false, stored.enabled(), views(stored.tiers()),
+                    stored.addedModels().stream().map(model -> GroupModelTiers.Model.added(model, model)).toList(), List.of(),
+                    false, null, stored.addedModels()));
             }
         });
         return new GroupModelTiers(
             views(setting.tiers()),
             setting.defaultTier(),
+            setting.defaultCategory(),
             setting.sharedName(),
             nameSource(setting.tiers()),
             known.isPresent(),
@@ -83,76 +101,198 @@ public class GroupModelSettingService {
 
 
     /**
-     * 공용 칸 다섯, 그룹 기본 칸, 공용 이름, 개인 구독 범주를 한 번에 저장한다. 검사는 트랜잭션 밖에서 끝낸다.
+     * 공용 칸 다섯, 그룹 기본 범주와 칸, 공용 이름, 개인 구독 범주를 한 번에 저장한다. 바깥에 묻는 일은 설정을 잠그기 전에 끝낸다.
      *
+     * @param groupDefault 그룹 기본 범주와 칸. null 이거나 칸이 비었으면 그룹 기본을 비운다
      * @param sharedName null 이면 그대로 둔다. 빈 글이면 이름을 지운다
      * @param personal null 이면 모든 범주를 그대로 둔다. 담은 범주만 바꾼다
      * @throws ApiException {@code FORBIDDEN}. 관리자가 아닐 때. {@code VALIDATION_FAILED}. 칸이나 이름이 맞지 않거나, 선언에
-     * 없는 모델이거나, 켤 수 없는 범주를 켤 때. 공용 칸의 예외는 {@link ModelTierService#saveGroup} 과 같다
+     * 없는 모델이거나, 켤 수 없는 범주를 켜거나, 꺼진 범주나 빈 칸을 그룹 기본으로 고를 때. 공용 칸의 예외는 {@link ModelTierService#saveGroup} 과 같다
      */
     public void save(
         CurrentUser user,
         List<ModelTierOptions.Tier> tiers,
-        ModelTier defaultTier,
+        CategoryChoice groupDefault,
         String sharedName,
         Map<String, PersonalCategoryInput> personal) {
         requireAdmin(user);
         List<ModelSetting.Stop> shared = modelTiers.validatedTiers(user, tiers);
         String name = sharedName == null ? null : normalizeName(sharedName);
         ModelSetting stored = settings.read(user.groupId());
-        Map<String, ModelSetting.PersonalCategory> changes = new LinkedHashMap<>();
-        if (personal != null) {
-            personal.forEach((id, input) -> changes.put(id, validated(id, input, stored.personal().get(id))));
-        }
+        Map<String, PersonalCategoryInput> changes = personal == null ? Map.of() : personal;
+        // 선언은 Hermes 에 물을 수 있어 설정을 잠그기 전에 읽어 둔다
+        Map<String, Optional<ModelProviderDeclaration>> declared = new HashMap<>();
+        changes.forEach((id, input) -> {
+            declared.put(id, declarations.find(id));
+            validated(id, input, stored.personal().get(id), declared.get(id));
+        });
         settings.update(user.groupId(), current -> {
-            ModelSetting next = current.withTiers(shared, defaultTier);
+            ModelSetting next = current.withTiers(shared, current.defaultTier());
             if (sharedName != null) {
                 next = next.withSharedName(name);
             }
-            for (Map.Entry<String, ModelSetting.PersonalCategory> change : changes.entrySet()) {
-                next = next.withPersonal(change.getKey(), change.getValue());
+            for (Map.Entry<String, PersonalCategoryInput> change : changes.entrySet()) {
+                String id = change.getKey();
+                // 앞의 검사와 잠금 사이에 다른 저장이 이름을 추가하거나 지웠을 수 있어, 잠그고 읽은 값으로 다시 정한다
+                next = next.withPersonal(id, validated(id, change.getValue(), current.personal().get(id), declared.get(id)));
             }
-            return next;
+            return next.withGroupDefault(validatedDefault(current, next, groupDefault));
         });
+        if (!changes.isEmpty()) {
+            publisher.publishEvent(new PersonalModelsChanged(user.groupId()));
+        }
+    }
+
+
+    /**
+     * 개인 구독 범주에 모델 이름 하나만 추가하거나 지운다. 잠그고 읽은 목록에 더하거나 빼므로, 그사이 저장된 단계표와 다른 이름이
+     * 남는다. 이미 있는 이름을 추가하거나 없는 이름을 지우면 값이 그대로다.
+     *
+     * @throws ApiException {@code FORBIDDEN}. 관리자가 아닐 때. {@code VALIDATION_FAILED}. 이름의 형식이 틀렸거나, 개수 상한을
+     * 넘거나, 단계가 쓰는 이름을 지울 때
+     */
+    public void changeAddedModel(CurrentUser user, String categoryId, AddedModelChange change, String model) {
+        requireAdmin(user);
+        requireCategoryId(categoryId);
+        String name = model.strip();
+        // 선언은 Hermes 에 물을 수 있어 설정을 잠그기 전에 읽어 둔다
+        Optional<ModelProviderDeclaration> declaration = declarations.find(categoryId);
+        settings.update(user.groupId(), current -> {
+            ModelSetting.PersonalCategory stored = current.personal()
+                .getOrDefault(categoryId, new ModelSetting.PersonalCategory(false, ModelSetting.emptyTiers()));
+            List<String> names = switch (change) {
+                case ADD -> withAdded(stored.addedModels(), name, declaration);
+                case REMOVE -> withoutAdded(stored.addedModels(), name, stored.tiers(), declaration);
+            };
+            return current.withPersonal(
+                categoryId, keptOrNull(new ModelSetting.PersonalCategory(stored.enabled(), stored.tiers(), names)));
+        });
+        publisher.publishEvent(new PersonalModelsChanged(user.groupId()));
+    }
+
+
+    /**
+     * 저장할 그룹 기본이다. 새로 고른 쌍은 이번 저장을 마친 설정에서 켜진 범주의 채운 칸이어야 한다. 저장된 쌍을 그대로 보내면 받는다.
+     * 그래야 관리자가 그룹 기본으로 고른 범주를 끌 수 있다. 끈 동안은 {@link ModelSetting#groupDefault()} 가 공용 범주로 돌린다.
+     */
+    private static CategoryChoice validatedDefault(ModelSetting current, ModelSetting next, CategoryChoice requested) {
+        ModelTier tier = requested == null ? null : requested.tier();
+        String category = requested == null ? null : blankToNull(requested.category());
+        if (tier == null) {
+            if (category != null) {
+                throw invalid("a group default category needs a tier");
+            }
+            return new CategoryChoice(null, null);
+        }
+        CategoryChoice choice = new CategoryChoice(category, tier);
+        if (!choice.equals(new CategoryChoice(current.defaultCategory(), current.defaultTier())) && !next.selectable(choice)) {
+            throw invalid("the group default must be a filled tier of an enabled category");
+        }
+        return choice;
+    }
+
+
+    /** 끄고 칸과 추가한 이름을 모두 비운 범주는 null 이다(범주를 뺀다). */
+    private static ModelSetting.PersonalCategory keptOrNull(ModelSetting.PersonalCategory category) {
+        return category.enabled() || category.hasFilledTier() || !category.addedModels().isEmpty() ? category : null;
+    }
+
+
+    private static void requireCategoryId(String id) {
+        if (id == null || id.isBlank() || id.length() > NAME_MAX_LENGTH) {
+            throw invalid("invalid personal model category");
+        }
     }
 
 
     /** 범주 하나를 검사해 저장할 값을 만든다. 끄고 모두 비웠으면 null 이다(범주를 뺀다). */
     private ModelSetting.PersonalCategory validated(
-        String id, PersonalCategoryInput input, ModelSetting.PersonalCategory stored) {
-        if (id == null || id.isBlank() || id.length() > NAME_MAX_LENGTH || input == null || input.tiers() == null) {
+        String id, PersonalCategoryInput input, ModelSetting.PersonalCategory stored, Optional<ModelProviderDeclaration> declaration) {
+        requireCategoryId(id);
+        if (input == null || input.tiers() == null) {
             throw invalid("invalid personal model category");
         }
         List<ModelSetting.Stop> stops = stopsOf(input.tiers());
         List<ModelSetting.Stop> before = stored == null ? ModelSetting.emptyTiers() : stored.tiers();
-        Optional<ModelProviderDeclaration> declaration = declarations.find(id);
+        List<String> added = addedOf(stored);
         for (ModelSetting.Stop stop : stops) {
             ModelSetting.Stop old = before.get(stop.tier().ordinal());
             boolean changed = !Objects.equals(stop.model(), old.model())
                 || !Objects.equals(stop.reasoningEffort(), old.reasoningEffort());
-            if (changed && !stop.isEmpty()) {
-                boolean offered = declaration
-                    .flatMap(it -> it.model(stop.model()))
-                    .map(model -> model.efforts().contains(stop.reasoningEffort()))
-                    .orElse(false);
-                if (!offered) {
-                    throw invalid("the selected model is not in the provider declaration");
-                }
+            if (changed && !stop.isEmpty() && !offered(stop, declaration, added)) {
+                throw invalid("the selected model or effort is not offered in this category");
             }
         }
         boolean turningOn = input.enabled() && (stored == null || !stored.enabled());
         if (turningOn && !declaration.map(ModelProviderDeclaration::installable).orElse(false)) {
             throw invalid("the provider is not installable in Hermes");
         }
-        ModelSetting.PersonalCategory category = new ModelSetting.PersonalCategory(input.enabled(), stops);
+        ModelSetting.PersonalCategory category = new ModelSetting.PersonalCategory(input.enabled(), stops, added);
         if (input.enabled() && !category.hasFilledTier()) {
             throw invalid("an enabled category needs at least one tier");
         }
-        return input.enabled() || category.hasFilledTier() ? category : null;
+        return keptOrNull(category);
     }
 
 
-    /** 칸 다섯을 차례대로 만든다. provider 는 비어야 하고 모델과 강도는 함께 있거나 함께 없다. */
+    /** 고를 수 있는 모델이고 그 모델이 받는 강도인가. 선언을 읽지 못했으면 새 값을 받지 않는다. */
+    private static boolean offered(ModelSetting.Stop stop, Optional<ModelProviderDeclaration> declaration, List<String> added) {
+        return declaration.stream()
+            .flatMap(it -> candidates(it, added).stream())
+            .anyMatch(model -> model.id().equals(stop.model()) && model.accepts(stop.reasoningEffort()));
+    }
+
+
+    /** 이름을 하나 더한 목록이다. 이미 있으면 그대로다. 새 이름만 선언의 형식으로 확인한다. */
+    private static List<String> withAdded(List<String> stored, String name, Optional<ModelProviderDeclaration> declaration) {
+        if (stored.contains(name)) {
+            return stored;
+        }
+        if (stored.size() >= ADDED_MODELS_MAX) {
+            throw invalid("too many added models");
+        }
+        if (name.length() > ModelChoice.MODEL_MAX_LENGTH || !declaration.map(it -> it.acceptsModelId(name)).orElse(false)) {
+            throw invalid("an added model name does not match the provider's format");
+        }
+        List<String> next = new ArrayList<>(stored);
+        next.add(name);
+        return next;
+    }
+
+
+    /** 이름을 하나 뺀 목록이다. 단계가 쓰는 이름은 지우지 못한다. 목록에도 있는 이름은 지워도 후보로 남으므로 막지 않는다. */
+    private static List<String> withoutAdded(
+        List<String> stored, String name, List<ModelSetting.Stop> stops, Optional<ModelProviderDeclaration> declaration) {
+        if (!stored.contains(name)) {
+            return stored;
+        }
+        boolean used = stops.stream().anyMatch(stop -> name.equals(stop.model()));
+        if (used && declaration.flatMap(it -> it.model(name)).isEmpty()) {
+            throw invalid("a model used by a tier cannot be removed");
+        }
+        return stored.stream().filter(model -> !model.equals(name)).toList();
+    }
+
+
+    private static List<String> addedOf(ModelSetting.PersonalCategory stored) {
+        return stored == null ? List.of() : stored.addedModels();
+    }
+
+
+    /** 고를 수 있는 모델이다. 추가한 이름이 목록에도 있으면 목록의 것 하나만 둔다. */
+    private static List<GroupModelTiers.Model> candidates(ModelProviderDeclaration declaration, List<String> added) {
+        List<GroupModelTiers.Model> result = new ArrayList<>();
+        for (ModelProviderDeclaration.Model model : declaration.models()) {
+            result.add(new GroupModelTiers.Model(model.id(), declaration.modelLabel(model.id()), model.efforts(), ModelSource.LISTED));
+        }
+        added.stream()
+            .filter(model -> declaration.model(model).isEmpty())
+            .forEach(model -> result.add(GroupModelTiers.Model.added(model, declaration.modelLabel(model))));
+        return List.copyOf(result);
+    }
+
+
+    /** 칸 다섯을 차례대로 만든다. provider 는 비어야 하고 강도만 있는 칸은 없다. 강도를 비운 모델은 {@link #offered} 가 본다. */
     private static List<ModelSetting.Stop> stopsOf(List<ModelTierOptions.Tier> tiers) {
         if (tiers.size() != ModelTier.values().length || tiers.stream().anyMatch(tier -> tier == null || tier.tier() == null)
             || tiers.stream().map(ModelTierOptions.Tier::tier).distinct().count() != ModelTier.values().length) {
@@ -163,7 +303,7 @@ public class GroupModelSettingService {
             .map(tier -> {
                 String model = blankToNull(tier.model());
                 String effort = blankToNull(tier.reasoningEffort());
-                if (blankToNull(tier.provider()) != null || (model == null) != (effort == null)
+                if (blankToNull(tier.provider()) != null || (model == null && effort != null)
                     || (model != null && model.length() > ModelChoice.MODEL_MAX_LENGTH)) {
                     throw invalid("invalid personal model tier definition");
                 }
@@ -183,6 +323,16 @@ public class GroupModelSettingService {
         return stops.stream()
             .map(stop -> new ModelTierOptions.Tier(
                 stop.tier(), ModelTierService.labelOf(stop.tier()), stop.provider(), stop.model(), stop.reasoningEffort()))
+            .toList();
+    }
+
+
+    private static List<ModelTierOptions.Tier> personalViews(
+        List<ModelSetting.Stop> stops, ModelProviderDeclaration declaration) {
+        return stops.stream()
+            .map(stop -> new ModelTierOptions.Tier(
+                stop.tier(), ModelTierService.labelOf(stop.tier()), stop.provider(), stop.model(),
+                declaration.modelLabel(stop.model()), stop.reasoningEffort()))
             .toList();
     }
 

@@ -7,12 +7,12 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.BindValues;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
 import com.bifos.assistant.testsupport.InternalResponseContract;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -77,11 +77,10 @@ final class ConnectorBindingHttpFixture implements AutoCloseable {
         try {
             bridge.start();
             String base = "http://127.0.0.1:" + bridge.getAddress().getPort();
-            started = new ProcessBuilder("python3", "../hermes/tests/fixtures/guard_plugin_http.py", base, token)
+            started = new ProcessBuilder("python3", "../hermes/plugins/dashboard-profile-api/tests/fixtures/guard_plugin_http.py", base, token)
                 .redirectOutput(startupOutput.toFile()).redirectError(ProcessBuilder.Redirect.INHERIT).start();
             pythonBase = "http://127.0.0.1:" + awaitPort(started, startupOutput);
-            actual = new HttpHermesConnectorClient(new HermesProperties("unused", base, token, base, null, null,
-                Duration.ofSeconds(2), Duration.ofSeconds(90)), new SandboxAttachmentDirectory(System.getProperty("java.io.tmpdir")));
+            actual = new HttpHermesConnectorClient(TestHermesProperties.of("unused", base, token, base, Duration.ofMillis(700), Duration.ofMinutes(5), Duration.ofSeconds(2), Duration.ofSeconds(90)), new SandboxAttachmentDirectory(System.getProperty("java.io.tmpdir")));
             python = started;
         } catch (Exception | AssertionError failure) {
             if (started != null) {

@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -17,8 +18,8 @@ import com.bifos.assistant.agent.application.port.ProfileSkillFiles;
 import com.bifos.assistant.agent.application.AgentDefaultToolsets;
 import com.bifos.assistant.agent.config.PeopleProperties;
 import com.bifos.assistant.agent.domain.Agent;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.transaction.support.TransactionCallback;
 import java.util.Optional;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -31,6 +32,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -47,14 +49,17 @@ class AgentDefaultToolsetsTest {
     private final AgentRepository agents = mock(AgentRepository.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final AgentDefaultToolsets service = new AgentDefaultToolsets(
-        toolsets, skillFiles, connectorBindings, mock(BackgroundTasks.class), new PeopleProperties(null, null, null), agents,
+        toolsets, skillFiles, connectorBindings, mock(BackgroundTasks.class), new PeopleProperties(CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, List.of()), agents,
         transactions);
     private final Agent agent = agent(AgentVisibility.PRIVATE);
 
 
     @BeforeEach
     void setUp() {
-        when(transactions.execute(any())).thenAnswer(call -> call.<TransactionCallback<?>>getArgument(0).doInTransaction(null));
+        doAnswer(call -> {
+            call.<Consumer<TransactionStatus>>getArgument(0).accept(null);
+            return null;
+        }).when(transactions).executeWithoutResult(any());
         when(agents.findByIdForUpdate(any())).thenReturn(Optional.of(agent));
         when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile())).thenReturn(List.of("delegation"));
         when(connectorBindings.connectorServers(any())).thenReturn(Set.of());
@@ -65,10 +70,9 @@ class AgentDefaultToolsetsTest {
     @Test
     @DisplayName("실행 공간이 있으면 내장 위임을 빼고 기본 도구를 더해 실행 공간 쓰기로 쓴다")
     void writesDefaultsInSandboxWhenRegistered() {
-        List<String> written = service.apply(agent, DEFAULTS);
+        service.apply(agent, DEFAULTS);
 
         List<String> expected = List.of("web", "terminal", "file", "code_execution", "fos-assistant");
-        assertThat(written).isEqualTo(expected);
         verify(toolsets).writeApiServerInSandbox(agent.hermesProfile(), expected, "u1");
         verify(toolsets, never()).writeApiServer(anyString(), anyList(), anyString());
     }
@@ -81,10 +85,9 @@ class AgentDefaultToolsetsTest {
             .when(toolsets)
             .writeApiServerInSandbox(anyString(), anyList(), anyString());
 
-        List<String> written = service.apply(agent, DEFAULTS);
+        service.apply(agent, DEFAULTS);
 
-        assertThat(written).containsExactly("web", "fos-assistant");
-        verify(toolsets).writeApiServer(agent.hermesProfile(), written, "u1");
+        verify(toolsets).writeApiServer(agent.hermesProfile(), List.of("web", "fos-assistant"), "u1");
     }
 
 
@@ -101,14 +104,13 @@ class AgentDefaultToolsetsTest {
             .when(toolsets)
             .writeApiServerInSandbox(anyString(), anyList(), anyString());
 
-        List<String> written = service.apply(agent, DEFAULTS);
+        service.apply(agent, DEFAULTS);
 
         verify(toolsets).writeApiServerInSandbox(
             agent.hermesProfile(),
             List.of("web", "terminal", "file", "code_execution", "fos-assistant", "fos-attachments"),
             "u1");
-        assertThat(written).containsExactly("web", "fos-assistant", "fos-attachments");
-        verify(toolsets).writeApiServer(agent.hermesProfile(), written, "u1");
+        verify(toolsets).writeApiServer(agent.hermesProfile(), List.of("web", "fos-assistant", "fos-attachments"), "u1");
     }
 
 
@@ -120,7 +122,7 @@ class AgentDefaultToolsetsTest {
             .when(toolsets)
             .writeApiServerInSandbox(anyString(), anyList(), anyString());
 
-        assertThat(service.apply(agent, DEFAULTS)).isEmpty();
+        service.apply(agent, DEFAULTS);
 
         verify(toolsets, never()).writeApiServer(anyString(), anyList(), anyString());
     }
@@ -133,7 +135,7 @@ class AgentDefaultToolsetsTest {
             .when(toolsets)
             .writeApiServerInSandbox(anyString(), anyList(), anyString());
 
-        assertThat(service.apply(agent, DEFAULTS)).isEmpty();
+        service.apply(agent, DEFAULTS);
 
         verify(toolsets, never()).writeApiServer(anyString(), anyList(), anyString());
     }
@@ -152,7 +154,7 @@ class AgentDefaultToolsetsTest {
     @Test
     @DisplayName("기본값이 비었으면 Hermes 를 부르지 않는다")
     void doesNothingWhenDefaultsAreEmpty() {
-        assertThat(service.apply(agent, List.of())).isEmpty();
+        service.apply(agent, List.of());
 
         verifyNoInteractions(toolsets);
     }
@@ -163,7 +165,7 @@ class AgentDefaultToolsetsTest {
     void skipsWriteWhenAlreadyEnabled() {
         when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile())).thenReturn(DEFAULTS);
 
-        assertThat(service.apply(agent, DEFAULTS)).isEmpty();
+        service.apply(agent, DEFAULTS);
 
         verify(toolsets, never()).writeApiServerInSandbox(anyString(), anyList(), anyString());
         verify(toolsets, never()).writeApiServer(anyString(), anyList(), anyString());
@@ -177,7 +179,7 @@ class AgentDefaultToolsetsTest {
             .when(toolsets)
             .writeApiServerInSandbox(anyString(), anyList(), anyString());
 
-        assertThat(service.apply(agent, DEFAULTS)).isEmpty();
+        service.apply(agent, DEFAULTS);
 
         verify(toolsets, never()).writeApiServer(anyString(), anyList(), anyString());
     }
@@ -279,7 +281,7 @@ class AgentDefaultToolsetsTest {
     void skipsDeletedAgent() {
         when(agents.findByIdForUpdate(any())).thenReturn(Optional.empty());
 
-        assertThat(service.apply(agent, DEFAULTS)).isEmpty();
+        service.apply(agent, DEFAULTS);
 
         verify(toolsets, never()).writeApiServer(anyString(), anyList(), any());
         verify(toolsets, never()).writeApiServerInSandbox(anyString(), anyList(), anyString());

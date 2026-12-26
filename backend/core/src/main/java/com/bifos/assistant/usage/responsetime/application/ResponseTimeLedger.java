@@ -1,5 +1,7 @@
 package com.bifos.assistant.usage.responsetime.application;
 
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.responsetime.domain.type.ResponseScope;
 import com.bifos.assistant.usage.responsetime.domain.ResponseKind;
 import com.bifos.assistant.usage.responsetime.domain.ResultState;
 import com.bifos.assistant.usage.responsetime.domain.ResultState.Outcome;
@@ -25,8 +27,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class ResponseTimeLedger {
 
-    static final String CHAT = "CHAT";
-    private static final String RUNNING = "RUNNING";
     /** 성공으로 끝난 뒤 답 저장 시각을 기다리는 시간이다. 넘으면 답을 저장하지 못한 실행으로 보고 실패로 넣는다. */
     static final Duration ANSWER_GRACE = Duration.ofMinutes(2);
 
@@ -70,7 +70,7 @@ public class ResponseTimeLedger {
         }
         Integer seqAll = null;
         Integer seqTier = null;
-        if (CHAT.equals(row.getScope())) {
+        if (ResponseScope.CHAT.name().equals(row.getScope())) {
             seqAll = queries.maxSeqAll(row.getUserId(), kind) + 1;
             if (row.getModelTier() != null) {
                 seqTier = queries.maxSeqTier(row.getUserId(), kind, row.getModelTier()) + 1;
@@ -81,7 +81,7 @@ public class ResponseTimeLedger {
 
 
     private static boolean open(SettleRow row) {
-        return row != null && row.getScope() != null && row.getDoneAt() == null && !RUNNING.equals(row.getStatus());
+        return row != null && row.getScope() != null && row.getDoneAt() == null && !ExecutionStatus.RUNNING.name().equals(row.getStatus());
     }
 
 
@@ -89,14 +89,14 @@ public class ResponseTimeLedger {
     private Settled settled(Long executionId, SettleRow row, String kind) {
         Instant now = clock.instant();
         Instant finished = row.getFinishedAt() == null ? now : row.getFinishedAt();
-        if ("CANCELLED".equals(row.getStatus())) {
+        if (ExecutionStatus.CANCELLED.name().equals(row.getStatus())) {
             return new Settled(Outcome.CANCELLED, finished);
         }
-        if (!"SUCCEEDED".equals(row.getStatus())) {
+        if (!ExecutionStatus.SUCCEEDED.name().equals(row.getStatus())) {
             return new Settled(Outcome.FAILED, finished);
         }
         if (row.getAnsweredAt() == null) {
-            // 성공을 먼저 커밋한 뒤 답을 저장하므로, 그 사이에 집으면 답 저장 시각이 아직 없다. 유예가 지나도 없을 때만 답 저장 실패로 본다
+            // 보통 turn 은 완료와 답 저장 시각을 함께 커밋한다. 먼저 살펴보기나 서버가 다시 뜬 뒤 이어받은 답처럼 적지 않는 완료도 있어 유예를 두고, 지나도 없으면 실패로 본다
             return now.isBefore(finished.plus(ANSWER_GRACE)) ? null : new Settled(Outcome.FAILED, finished);
         }
         if (!ResponseKind.DELEGATED.name().equals(kind)) {

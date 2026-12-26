@@ -4,6 +4,7 @@ import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.delivery.application.port.AutoTurnResultSource;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
+import com.bifos.assistant.chat.delivery.application.dto.ResultOrigin;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionResult;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -15,9 +16,9 @@ import com.bifos.assistant.context.config.ContextProperties;
 import com.bifos.assistant.context.application.dto.ContextSource;
 import com.bifos.assistant.context.application.dto.ContextTrust;
 import com.bifos.assistant.context.domain.ResultHeader;
-import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
-import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
-import com.bifos.assistant.hermes.application.dto.ConnectorUnknownDetail;
+import com.bifos.assistant.hermes.domain.ConnectorErrorDetail;
+import com.bifos.assistant.hermes.domain.ConnectorRecovery;
+import com.bifos.assistant.hermes.domain.ConnectorUnknownDetail;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemorySensitivity;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -134,6 +135,15 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
     }
 
 
+    @Override
+    public List<ResultOrigin> originsOf(Long conversationId, Long userId, List<String> keys) {
+        List<UUID> actionIds = keys.stream().map(ConnectorActionResultSource::actionIdOf).flatMap(Optional::stream).toList();
+        return actionIds.isEmpty() ? List.of() : rows.findByConversationIdAndUserIdAndPublicIdIn(conversationId, userId, actionIds).stream()
+            .map(action -> new ResultOrigin(action.originExecutionId(), null, action.status() == ActionStatus.SUCCEEDED))
+            .toList();
+    }
+
+
     /** 결과마다 그 승인을 요청한 실행이 사람이 시작하지 않은 일에서 나왔는지를 함께 적는다. 승인 줄을 찾지 못하면 그렇다고 본다. */
     private List<AutoTurnResult> autoTurnResults(Long conversationId, List<ConnectorActionResult> results, Instant now) {
         if (results.isEmpty()) {
@@ -144,8 +154,7 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
             conversationId, results.getFirst().userId(), results.stream().map(ConnectorActionResult::actionId).toList())
             .forEach(action -> requestedBy.put(action.publicId(), action.originExecutionId()));
         return results.stream()
-            .map(result -> autoTurnResult(result, now).withOrigin(
-                origins.fromUnattendedWork(requestedBy.get(result.actionId())), origins.viewOnly(requestedBy.get(result.actionId()))))
+            .map(result -> autoTurnResult(result, now).withOrigin(origins.of(requestedBy.get(result.actionId()))))
             .toList();
     }
 

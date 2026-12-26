@@ -29,7 +29,6 @@ import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.delivery.application.AutoTurnNoticeStatuses;
@@ -47,8 +46,8 @@ import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.notification.infra.NotificationRepository;
-import com.bifos.assistant.people.domain.AllowedPerson;
-import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.domain.AllowedPerson;
+import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -160,7 +159,7 @@ class RoomNoticesTest {
         dad = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
         when(currentUser.require()).thenReturn(dad);
         mvc = MockMvcBuilders.standaloneSetup(new ChatController(
-            chat, currentUser, agentService, access, new ChatEventStreams(Duration.ofSeconds(20)), mock(ModelTierService.class), List.of(), conversationEntry, new MessageHistoryViews(chat, new UserDisplayNameService(users), mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), notificationService, resultDeliveries, messagePages)))
+            chat, currentUser, agentService, access, new ChatEventStreams(Duration.ofSeconds(20)), List.of(), conversationEntry, new MessageHistoryViews(chat, new UserDisplayNameService(users), mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), notificationService, resultDeliveries, messagePages)))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(ChatResponseContract.matches())
             .build();

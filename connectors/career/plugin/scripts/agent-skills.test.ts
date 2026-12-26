@@ -336,13 +336,56 @@ test("필요한 정보가 없으면 실행기를 부르지 않고, 정보를 만
   }
 });
 
-test("공고 추천은 역할 선호 기억이 없어도 요청 조건을 쓰고 부족한 조건만 질문 카드로 묻는다", () => {
+test("공고 추천에서 저장을 고르면 역할 선호를 기억에 먼저 남기고, 남기지 못하면 저장했다고 하지 않는다", () => {
   const skill = readFileSync(
     join(agentRoot, "position-recommender", "SKILL.md"),
     "utf8",
   );
+  const start = skill.indexOf("## 시작 전: 맥락 문서");
+  const prepare = skill.slice(start, skill.indexOf("\n## ", start + 1));
+  // 작업 폴더 파일만 쓰고 기억에 남겼다고 답한 실패(2026-12-24)를 막는다.
+  const remember = prepare.indexOf("`memory_remember`");
+  expect(remember).toBeGreaterThan(-1);
+  expect(remember).toBeLessThan(prepare.indexOf("inputs/position-XXXXXX"));
+  expect(prepare).toContain("파일에 쓴 것은 기억에 저장한 것이 아니다");
+  // 옛 본문을 그대로 다시 저장하면 도구가 이미 안다고 답해, 바꾼 기준이 빠졌는데도 저장했다고 알린다.
+  expect(prepare).toContain(
+    "기존 본문에 그 변경을 반영한 전체 본문을 준비한다",
+  );
+  expect(prepare).toContain("저장을 고르지 않았으면 기억에 남기지 않고");
+  expect(prepare).toContain("`status=similar_found`");
+  expect(prepare).toContain("`status=profile_field`");
+  const answer = skill.slice(skill.indexOf("## 최종 답변"));
+  expect(answer).toContain("역할 선호를 저장하지 못했다");
+});
+
+test("맡은 일과 예약 작업의 공고 추천은 역할 선호를 질문 카드의 save 선택지로 묻고 저장 결과 줄대로만 알린다", () => {
+  const skill = readFileSync(
+    join(agentRoot, "position-recommender", "SKILL.md"),
+    "utf8",
+  );
+  // 예약 작업이 맡긴 일은 기억 쓰기 도구를 쓰지 못해, 저장을 골라도 남지 않았다(2026-12-25).
+  expect(skill).toContain("`ask_user` 의 저장 선택지에 `save` 를 준다");
   expect(skill).toContain(
-    "기억이 없으면 이번 요청에서 이미 정한 조건으로 역할 선호 문서를 쓴다",
+    "`title` 은 「커리어: 역할 선호」, `content` 는 위에서 준비한 전체 본문이다",
+  );
+  expect(skill).toContain("「저장 결과」 줄이 온다. 그 줄대로만");
+});
+
+test("맥락 문서를 남기는 스킬은 기억 도구 결과로 저장됐는지 확인한 뒤 알린다", () => {
+  for (const name of ["career-evidence", "career-connector"]) {
+    const skill = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
+    expect(skill, name).toContain(
+      "도구 결과가 새로 기억했거나 고쳤거나 이미 같은 내용이 있다고 할 때만 저장했다고 알린다",
+    );
+    expect(skill, name).not.toContain("바로 저장되지 않고 제안으로 남으면");
+  }
+});
+
+test("공고 추천은 역할 선호 기억이 없어도 요청 조건을 쓰고 부족한 조건만 질문 카드로 묻는다", () => {
+  const skill = readFileSync(
+    join(agentRoot, "position-recommender", "SKILL.md"),
+    "utf8",
   );
   expect(skill).toContain(
     "`ask_user` 로 질문 카드를 올리고 같은 일에서 답을 받아 계속한다",
@@ -358,16 +401,45 @@ test("공고 추천은 역할 선호 기억이 없어도 요청 조건을 쓰고
     "이 조회는 개인 맞춤 추천의 `collect`·리포트 생성·정책 저장을 하지 않는다",
   );
   expect(skill).toContain(
-    "이미 개인 맞춤 추천을 시작한 실행에서 도구가 실패했을 때는 이 조회로 바꿔 성공으로 처리하지 않는다",
-  );
-  expect(skill).toContain(
-    "이번 한 번의 지역, 통근 시간 같은 조건은 이번 결과를 고르고 설명할 때만 쓰고 역할 선호 문서에는 넣지 않는다",
-  );
-  expect(skill).toContain(
-    "이번 한 번만 적용할 조건이나 가정이 이 기준 버전을 바꾸면 안 된다",
+    "개인 맞춤 추천이 실패해 이 조회로 이어 갈 때는 추천 리포트를 만든 것처럼 말하지 않는다",
   );
   expect(skill).toContain(
     "`web_search` 를 쓸 수 없으면 이미 아는 공개 채용 사이트나 사용자가 준 주소를 다른 읽기 도구(브라우저 등)로 열어 확인한다",
+  );
+});
+
+test("공고 추천 스킬은 기준을 입력 폴더의 파일로 넘기고, 이번에 바꾼 조건은 기준 전체로 합친다", () => {
+  // 커리어 문서의 종류 스펙 REQ6, REQ9
+  const read = (path: string) => readFileSync(join(agentRoot, path), "utf8");
+  const skill = read("position-recommender/SKILL.md");
+  for (const text of [
+    "/inputs/position-XXXXXX",
+    "position collect --preferences ",
+    "position collect --run-basis ",
+    "--application-state",
+    "기억이 없고 이번 요청의 조건만 있을 때도 여기에 든다",
+    "모호하면 넓히는 쪽으로 적는다",
+    "이 글에 적어도 풀리지 않는다",
+    "「이번 기준」 줄",
+    "HTML 에는 그 줄도 넣지 않는다",
+    "분석 기준을 정한 적이 없어 이번에는 공고 5건과 회사 5곳까지 봤어요",
+  ])
+    expect(skill).toContain(text);
+  for (const kind of ["직무", "지역과 통근", "회사", "제외"])
+    expect(skill).toContain(`\n| ${kind} | `);
+  // 옛 자리에 쓰라는 지시가 남으면 기준을 넘기지 않은 채 빈 기준으로 돈다.
+  expect(skill).not.toContain("context/position-preferences.md");
+  expect(skill).not.toContain("context/application-state.md");
+
+  const judgment = read("position-recommender/references/judgment.md");
+  expect(judgment).toContain("모든 조건을 함께 만족하는 공고");
+  expect(judgment).toContain(
+    "공고에 정보가 없어 확인하지 못한 조건은 `hold` 의 까닭이 아니다",
+  );
+  const failures = read("position-recommender/references/failures.md");
+  expect(failures).toContain("저장된 분석 정책의 형식이 깨졌다");
+  expect(read("career-connector/SKILL.md")).toContain(
+    "공고 추천은 `context/` 를 쓰지 않고",
   );
 });
 
@@ -467,9 +539,28 @@ test("LinkedIn 반영은 저장을 넘기기 카드로 넘기지 않고 선택 �
   expect(section).toContain("승인 카드나 넘기기 카드를 띄워 대신하지 않는다");
 });
 
-test("실행기가 실패하면 웹 검색이나 직접 만든 결과로 대신하지 않는다", () => {
-  // 실측(2026-11-23): `collect` 가 죽은 뒤 `finalize` 를 부르고, 그것도 실패하자 웹 검색으로 공고를 찾았다.
-  for (const name of agentSkillNames) {
+// 정식 분석이 아니라고 밝히고 웹 검색으로 이어 가는 스킬이다(코디네이터 대리 2026-12-26, 사용자 확인 전).
+const webFallbackSkills: Record<string, string> = {
+  "position-recommender": "정식 분석이 아니라고 밝히고",
+  "study-collection": "정식 추천이 아니라고 밝힌 뒤",
+  "resume-review": "정식 평가가 아니라고 밝히고",
+};
+
+test("실행기가 실패하면 공고 추천, 읽을거리, 이력서 평가는 정식 결과가 아니라고 밝히고 이어 가고, 나머지는 웹 검색으로 대신하지 않는다", () => {
+  // 실측(2026-11-23): `collect` 가 죽은 뒤 `finalize` 를 불렀다.
+  for (const [name, notice] of Object.entries(webFallbackSkills)) {
+    const skill = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
+    const line = skill
+      .split("\n")
+      .find((text) => text.includes("실행기 명령") && text.includes(notice));
+    expect(line, name).toBeDefined();
+    expect(skill, name).toMatch(
+      /(큐와 리포트|후보풀과 리포트|실행기의 결과)를 직접 만들지 않는다/,
+    );
+  }
+  for (const name of agentSkillNames.filter(
+    (name) => !(name in webFallbackSkills),
+  )) {
     const skill = readFileSync(join(agentRoot, name, "SKILL.md"), "utf8");
     const line = skill
       .split("\n")
@@ -488,7 +579,7 @@ test("실행기가 실패하면 웹 검색이나 직접 만든 결과로 대신�
   const rule = position
     .split("\n")
     .find(
-      (text) => text.includes("대신하지 않") && text.includes("실행기 명령"),
+      (text) => text.includes("정식 분석") && text.includes("실행기 명령"),
     )!;
   for (const command of [
     "collect",
@@ -521,7 +612,29 @@ test("비서용 스킬은 스킬 파일을 고치지 않는다고 적는다", ()
     ).toContain("스킬 파일은 고치지 않는다.");
 });
 
-test("공고 추천 스킬은 description 앞에 요청 문구를 두고, 앞쪽 순서 절과 웹 검색 금지 줄을 갖는다", () => {
+test("공고 추천 스킬은 분석 정책이 있어도 모델이 기준에 맞을 공고를 먼저 고르고, 맞는 공고가 없으면 다른 직무로 채우지 않는다", () => {
+  const skill = readFileSync(
+    join(agentRoot, "position-recommender", "SKILL.md"),
+    "utf8",
+  );
+  const start = skill.indexOf("### 볼 공고 고르기");
+  expect(start).toBeGreaterThan(-1);
+  const choose = skill.slice(start, skill.indexOf("\n## ", start));
+  for (const text of [
+    "`collect` 뒤에 늘 한다",
+    "posting-list.txt",
+    "posting-order.json",
+    "제목의 낱말이 같은지가 아니라 하는 일이 맞는지로 고른다",
+    "다른 직무로 채우지 않고 빈 배열로 둔다",
+  ])
+    expect(choose).toContain(text);
+  expect(skill).toContain("<CAREER_LOCAL> position prepare --run <RUN_DIR>");
+  expect(skill).toContain("고른 공고가 남았으면 더 볼지 묻는다");
+  // 이미 분석한 공고는 목록에 없다. 고른 공고가 0건이어도 순위가 있으면 찾지 못했다고 하지 않는다.
+  expect(skill).toContain("리포트 순위에 앞서 분석한 공고가 있으면");
+  expect(skill).toContain("순위도 비었을 때만 맞는 공고를 찾지 못했다고");
+});
+test("공고 추천 스킬은 description 앞에 요청 문구를 두고, 앞쪽 순서 절과 큐를 먼저 쓰라는 줄을 갖는다", () => {
   // 실측(2026-11-23): 비서가 스킬을 다 읽고도 `collect` 를 건너뛰고 웹 검색으로 공고를 찾았다.
   // 비서의 스킬 목록은 description 을 약 50자에서 자른다.
   const skill = readFileSync(

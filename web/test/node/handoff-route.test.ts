@@ -24,6 +24,8 @@ const ROW = {
   need: "LOGIN",
   tab: "ABCDEF0123456789",
   createdAt: "2026-11-10T00:00:00Z",
+  guide: null,
+  siteName: null,
 };
 
 /** 실제 GET 라우트를 실행한다. 세션이 필요한 Control Plane 호출과 오류 응답 도우미만 바꾼다. */
@@ -277,6 +279,12 @@ test("닫기 라우트는 정한 단추 값만 넘기고 계약 안의 답과 �
   assert.deepEqual(JSON.parse(JSON.stringify(retried))[0].init.body, {
     outcome: "RETRY",
   });
+  // 로그인됐는지 확인하지 못한 카드의 「이대로 이어서 할게요」 도 그대로 넘긴다.
+  assert.equal(
+    (await closeHandoff({ outcome: "DONE_UNCONFIRMED" }, { result: "RESUMED" }))
+      .status,
+    200,
+  );
 });
 
 test("「다시 하기」 는 예상하지 못한 화면 넘기기이고 그 줄의 가장 새 고른 카드에 승인 칸이 아직 없을 때만 그 카드 번호를 준다", () => {

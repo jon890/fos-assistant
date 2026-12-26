@@ -35,18 +35,18 @@ PR 은 넷이다. PR1 은 카드의 저장과 API, PR2 는 대화의 카드 화�
 
 의존 방향은 지금 그대로다. `mcp` 가 `followup` 을 부르고, `followup` 은 이미 `feedback` 을 쓴다(`FollowUpAgentRequests` 의 `DecisionFeedbackRecorder`). 카드 사건은 `ReactionLedger.append` 로 남긴다(아래 "카드 저장"). `followup` 이 `mcp` 나 `worktree` 를 부르지 않는다.
 
-카드는 할 일의 일이라 `followup` 이 갖는다. 새 하위 기능을 만들지 않는다. 새 클래스 하나라 `followup.application` 의 클래스 수 상한(rule-75)에 닿지 않는다.
+카드는 할 일의 일이라 `followup` 이 갖는다. 새 하위 기능을 만들지 않는다. 새 클래스 하나라 `followup.application` 의 클래스 수 상한(rule-70)에 닿지 않는다.
 
 ## 인터페이스와 데이터
 
 ### 실행 나누기
 
-**바깥 글을 읽었는지 보는 범위를 기억 판정과 같게 한다(스펙 DECISION16, 사용자 2026-12-09).** 지금 `McpFollowUpTools.userDirected` 는 대화 전체의 바깥 도구 사건을 본다. 기본 대화는 지우지 않으므로 한 번이라도 바깥 글을 읽으면 그 뒤 끝내기가 늘 막히고 적기가 늘 제안이 된다.
+**바깥 글을 읽었는지 보는 범위를 기억 판정과 같게 한다(스펙 DECISION16, 사용자 2026-12-09).** 지금 `FollowUpRights.userDirected` 는 대화 전체의 바깥 도구 사건을 본다. 기본 대화는 지우지 않으므로 한 번이라도 바깥 글을 읽으면 그 뒤 끝내기가 늘 막히고 적기가 늘 제안이 된다.
 PR4 가 이 조건을 기억 판정의 `McpCaptureJudge.externalRead` 와 같은 꼴로 바꾼다. PR4 전에는 카드 실행도 지금처럼 대화 전체를 본다. 그 판정은 기본 대화를 지금 Hermes session 의 첫 실행부터 보고(`TurnQuestions.externalReadSince`), 옮겨 온 줄에 답장한 대화도 바깥 글로 센다(`repliedToTransfer`). 기본 대화가 아닌 대화는 지금처럼 대화 전체를 본다.
 할 일의 판정은 기억 판정과 두 곳이 다르다.
 
 - **바로 앞 session 까지 본다(스펙 DECISION16 의 두 번째 사용자 확인, 2026-12-09).** 날이 바뀌면 `RoomContext.rollIfNewDay` 가 앞 session 을 모델로 요약하고, `carriedLead` 가 그 요약을 새 session 의 첫 성공 turn 입력 앞에 붙인다. 붙인 입력은 Hermes session 이력에 남아 그날 내내 이어진다. 요약은 바깥 글 표지로 감싸지만 [ADR-20261008 / read-data-flow](../../../adr/ADR-20261008-read-data-flow.md) 는 감싸기를 경계로 세지 않는다. 그래서 할 일 판정의 시작 시각은 지금 session 이 아니라 그 바로 앞 session 의 첫 실행이다. 앞 session 은 지금 session 이 시작하기 직전의 루트 실행이 쓴 루트 session 이고(부모 없는 위임 실행, 곧 `/` 스킬로 맡긴 일과 예약 스킬은 위임 키가 있고 따로 새 session 으로 돌아 뺀다. PR4 의 계획 검토가 찾았다), 그 시작 시각은 `sessionStartedAt` 과 같은 방법(첫 루트 실행과 첫 질문 가운데 이른 것)으로 읽는다. `ConversationSessionExecutions` 에 "그 대화의 루트 실행 가운데 지금 session 시작 앞의 것이 쓴 루트 session" 을 읽는 쿼리를 더하고, `RoomContext` 가 그 session 의 시작 시각을 내며, `TurnQuestions` 를 거쳐 `mcp` 가 읽는다. 앞 session 이 없거나 찾지 못하면 대화 전체를 본다(엄격한 쪽)
-- **바깥 도구 목록.** 할 일의 목록(`McpFollowUpTools` 의 `INTERNAL_TOOLS`, 기억 목록에 할 일 목록과 끝내기를 더한 것)을 그대로 쓴다
+- **바깥 도구 목록.** 할 일의 목록(`FollowUpRights` 의 `INTERNAL_TOOLS`, 기억 목록에 할 일 목록과 끝내기를 더한 것)을 그대로 쓴다
 
 그래서 공용 판정 하나를 `McpCaptureJudge` 에 두고 시작 시각과 도구 목록을 인자로 받는다. 기억은 지금 시작 시각과 기억 목록을, 할 일은 앞 session 의 시작 시각과 할 일 목록을 준다. 답장 조건(`repliedToTransfer`)은 각자의 시작 시각으로 함께 쓴다.
 **기억 쪽은 바꾸지 않는다.** 요약은 기억 실행의 입력에도 똑같이 들어오지만, 기억은 2026-12-04 부터 출처와 상관없이 바로 저장하고 출처 표시만 남긴다([ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md)). 막는 쓰기가 아니므로 표시 범위는 지금(지금 session)대로 두고, 요약에서 온 글은 표시가 붙지 않는 것을 남는 틈으로 적는다. 기억 판정이 따로 보는 "사람 질문 없는 실행이 이력에 들어왔는가"(`hasUnaskedRun`)는 할 일 판정이 지금도 세지 않고 이번에도 세지 않는다. 그 조건은 기억의 출처 표시를 위한 것이고, 할 일에서 사람 질문 없는 실행은 아래 표의 예약 작업과 결과 전달 줄이 따로 다룬다.
@@ -66,6 +66,7 @@ PR4 가 이 조건을 기억 판정의 `McpCaptureJudge.externalRead` 와 같은
 | 위 범위에서 바깥 글을 읽지 않은 대화의 사람 메시지 루트 | 지금처럼 바로 끝낸다(`done`) |
 | 사람 질문이 없고 사람이 없던 실행으로 적힌 루트(점검 대화 제외). 예약 작업의 발화와, 예약 작업처럼 사람이 없던 실행의 결과를 전하는 turn(`ChatDeliveryTurns.fromUnattended`)이다 | 지금처럼 바로 끝낸다(`done`). 예약 작업은 서비스 개념 스펙 DECISION31 이고, 결과 전달 turn 은 지금 `userDirected` 의 두 번째 분기가 같은 표시로 받는 것이다. 이 설계는 바꾸지 않는다 |
 | 위 범위에서 바깥 글을 읽은 대화의 사람 메시지 루트 | 할 일을 바꾸지 않고 카드를 만든다(`confirm`) |
+| 사람 질문이 없고, 할 일의 "지금 하기" 로 시작한 일의 성공한 결과를 전하거나 그 일의 로그인, 결제 카드를 마치고 이어 간 루트(점검 대화 제외) | 그 시작이 가리키는 할 일에만 한다. 바깥 글을 읽지 않았으면 `done`, 읽었으면 `confirm` 이다. 다른 할 일은 `not_directed`, 카드를 그만둔 뒤의 마무리 답도 `not_directed`, 이미 끝났거나 지운 그 할 일은 `already_closed` 다([할 일 흐름](../attention/flow.md)의 "제안 도구") |
 | 맡긴 실행, 살펴보기 트리, 점검 대화, 대화 없는 실행 | 지금처럼 바꾸지 않는다(`not_directed`) |
 
 **이 판정은 바깥 글 판정을 약하게 하지 않는다.** 카드 실행에서 서버가 하는 쓰기는 카드 사건 한 줄뿐이고 할 일 상태는 바꾸지 않는다. 할 일을 끝내는 쓰기는 사람이 카드에서 끝냄을 누른 요청(웹 JWT 의 사용자)만 한다. 그래서 [ADR-20261008 / read-data-flow](../../../adr/ADR-20261008-read-data-flow.md) 의 기준(바깥 글이 간 곳마다 판정을 정한다)으로는 "끝내기 도구로" 가는 흐름의 판정이 사용자 승인이다. 그 흐름은 지금 판정 표에 줄이 없어 PR3 이 줄을 더한다(아래 "다른 기능의 규칙 변경").
@@ -118,7 +119,7 @@ PR4 가 이 조건을 기억 판정의 `McpCaptureJudge.externalRead` 와 같은
 **enum 값은 지우지 않는다.** `subject_type` 은 enum 이름으로 저장되므로(`@Enumerated(STRING)`) 이 값을 지운 코드는 남은 카드 줄을 읽다 실패한다. 기능을 되돌릴 때는 옛 `AUTONOMY_DECISION` 처럼 값을 남기거나, 카드 줄을 먼저 지운 뒤 값을 지운다.
 
 **보관 기간 정리에서 뺀다.** 판단 피드백 사건은 365일 뒤 지우는데(`DecisionFeedbackCleaner`), 마지막 사건이 카드가 생김인 카드를 지우면 누르지 않은 카드가 대화에서 사라진다. 스펙 DECISION4(카드는 계속 남는다)를 지키려 이 종류는 정리하지 않는다. 카드 사건은 대화를 지울 때(`conversation_id` 로 지우는 지금 길)와 사용자를 지울 때(외래 키 `ON DELETE CASCADE`) 지워진다. 기본 대화는 지우지 않으므로(`requireNotRoom`) 기본 대화의 카드 사건은 사용자를 지울 때만 지워진다. 이 규칙은 [ADR-20261007 / decision-feedback](../../../../backend/docs/adr/ADR-20261007-decision-feedback.md) 의 보관 규칙(마지막 사건이 365일보다 오래된 제안은 지운다)의 예외라 PR1 이 그 ADR 에 개정 줄을 단다.
-**제안의 반응 읽기와 섞이지 않는다.** 반응 읽기는 `follow_up:` 같은 제안 열쇠로만 읽으므로 `follow_up_confirm:` 열쇠는 섞이지 않는다. 지금 화면의 판정은 모르는 카드 열쇠를 읽지 않고, 지표 조회는 까닭 코드로 대상을 고르므로 그대로 둠의 `DISMISSED` 도 섞이지 않는다.
+**제안의 반응 읽기와 섞이지 않는다.** 반응 읽기는 `follow_up:` 같은 제안 열쇠로만 읽으므로 `follow_up_confirm:` 열쇠는 섞이지 않는다.
 
 ### 카드 상태
 

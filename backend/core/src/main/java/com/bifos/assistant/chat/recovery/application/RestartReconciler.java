@@ -5,7 +5,6 @@ import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunLookup;
@@ -76,7 +75,6 @@ public class RestartReconciler implements SmartLifecycle {
     private final AgentService agents;
     private final RecoveredRunRecorder recorder;
     private final TurnCancellation turns;
-    private final PendingMessageStore pendingMessages;
     private final Clock clock;
     private final UserExecutionLimiter limiter;
     private final BackgroundTasks backgroundTasks;
@@ -198,7 +196,8 @@ public class RestartReconciler implements SmartLifecycle {
     /**
      * {@code RUNNING} 줄을 읽어 기억하고, 대화 turn 의 루트 줄마다 그 대화의 turn 잠금을 잡는다.
      *
-     * <p>Hermes 를 부르지 않고 실행 줄을 고치지 않는다. 이미 기억했거나 정하고 있는 줄은 건너뛴다. 부른 시각까지
+     * <p>Hermes 를 부르지 않는다. 실행 줄에는 사건을 다 받지 못했다는 표시만 남긴다. 다시 붙은 실행이 계속 도구를 쓰는
+     * 동안에도 그 표시가 보여야 한다. 이미 기억했거나 정하고 있는 줄은 건너뛴다. 부른 시각까지
      * 시작한 줄이 모두 대상이다.
      */
     public void claim() {
@@ -220,6 +219,7 @@ public class RestartReconciler implements SmartLifecycle {
             if (row.startedAt() != null && row.startedAt().isAfter(cutoff)) {
                 continue;
             }
+            recorder.interruptObservation(row.id());
             pending.put(row.id(), new Claimed(row, lockFor(row)));
         }
         claimed = true;
@@ -501,9 +501,8 @@ public class RestartReconciler implements SmartLifecycle {
     /**
      * 그 대화의 남은 줄이 없으면 잠금을 한 번 푼다.
      *
-     * <p>사용자가 중지를 요청했고 이 잠금에 걸린 줄 가운데 취소로 끝난 것이 있으면 풀기 전에 대기 줄을 멈춘다. 풀고
-     * 나서 멈추면 그 사이 닫기 리스너가 아직 멈추지 않은 행으로 turn 을 연다. 대기 줄이 멈췄다는 알림은 닫기
-     * 리스너가 낸다.
+     * <p>루트 실행이 취소로 끝났거나, 중지가 확정됐는데 루트 실행이 성공하지 않았거나, 사용자가 중지를 요청했고 이 잠금에 걸린 줄 가운데 취소로 끝난 것이 있으면 중지로 끝났다고 적는다. 대기하던 글은 닫기 리스너가 다음 차례로
+     * 보낸다.
      */
     private void release(RecoveredConversationLock lock) {
         if (lock == null) {
@@ -521,16 +520,23 @@ public class RestartReconciler implements SmartLifecycle {
         TurnHandle handle = lock.handle;
         try {
             // 중지가 확정됐는지가 아니라 요청됐는지를 본다. 중지를 보낸 뒤 확정하기 전에 취소 결과를 먼저 적을 수 있다.
-            boolean stopped = handle.cancelled().get() && anyCancelled(executionIds);
-            if (stopped) {
+            // 중지 응답을 잃으면 요청 표시도 내려가므로, 루트 실행이 취소로 끝났으면 보통 turn 처럼 표시와 상관없이 멈춘 것으로 본다.
+            boolean rootCancelled = executionIds.contains(lock.executionId) && anyCancelled(List.of(lock.executionId));
+            // 중지를 확정한 run 을 Hermes 가 잊으면 루트 실행이 실패로 적힌다. 그때도 사용자가 멈춘 답이다.
+            boolean confirmedWithoutSuccess = turns.isStopConfirmed(handle) && !succeeded(lock.executionId);
+            if (rootCancelled || confirmedWithoutSuccess || (handle.cancelled().get() && anyCancelled(executionIds))) {
                 turns.markStopped(handle);
-                pendingMessages.hold(lock.conversationId, true);
             }
         } catch (RuntimeException ex) {
-            log.warn("중지한 turn 의 대기 줄을 멈춰 두지 못했다 conversationId={}", lock.conversationId, ex);
+            log.warn("다시 붙은 turn 이 중지로 끝났는지 읽지 못했다 conversationId={}", lock.conversationId, ex);
         }
         turns.markFinished(handle);
         turns.close(handle);
+    }
+
+
+    private boolean succeeded(Long executionId) {
+        return executions.findById(executionId).filter(row -> row.status() == ExecutionStatus.SUCCEEDED).isPresent();
     }
 
 

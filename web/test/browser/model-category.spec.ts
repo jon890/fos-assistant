@@ -18,11 +18,24 @@ type Tier = {
   label: string;
   provider: string | null;
   model: string | null;
+  modelLabel: string | null;
   reasoningEffort: string | null;
 };
 
-function tier(code: string, label: string, model: string): Tier {
-  return { tier: code, label, provider: null, model, reasoningEffort: "high" };
+function tier(
+  code: string,
+  label: string,
+  model: string,
+  modelLabel: string | null = null,
+): Tier {
+  return {
+    tier: code,
+    label,
+    provider: null,
+    model,
+    modelLabel,
+    reasoningEffort: "high",
+  };
 }
 
 const SHARED_TIERS = [
@@ -32,8 +45,11 @@ const SHARED_TIERS = [
 ];
 
 const PERSONAL_TIERS = [
-  tier("MEDIUM", "Medium", "personal-mid"),
-  tier("PRO", "Pro", "personal-top"),
+  tier("MEDIUM", "Medium", "personal-mid-5-6", "Mid 5.6"),
+  {
+    ...tier("PRO", "Pro", "personal-top-5-6", "Top 5.6"),
+    reasoningEffort: null,
+  },
 ];
 
 const SHARED_CATEGORY = {
@@ -71,6 +87,7 @@ async function serveCategories(
   page: Page,
   listed: unknown[],
   selectedCategory: string | null,
+  groupDefaultTier = "MEDIUM",
 ): Promise<void> {
   await page.route(
     (url) => url.pathname === "/api/chat/model-tiers",
@@ -82,7 +99,7 @@ async function serveCategories(
         json: {
           ...body,
           tiers: SHARED_TIERS,
-          groupDefaultTier: "MEDIUM",
+          groupDefaultTier,
           userDefaultTier: null,
           categories: listed,
           selectedCategory,
@@ -134,11 +151,16 @@ async function createConversation(page: Page): Promise<string> {
 
 async function openList(page: Page): Promise<void> {
   await expect(trigger(page)).toBeEnabled();
+  // 목록을 열면 오늘 공용 사용량을 다시 읽는다. 다음 이동이 그 요청의 대역을 끊지 않게 끝까지 기다린다.
+  const refreshed = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/chat/model-tiers",
+  );
   await trigger(page).click();
+  await refreshed;
   await expect(page.getByTestId("model-tier-list")).toBeVisible();
 }
 
-test("범주가 둘이면 범주를 먼저 고르고 고른 범주의 단계가 보인다", async ({
+test("범주가 둘이면 범주를 먼저 고르고 고른 범주의 단계가 읽기 쉬운 모델 이름으로 보인다", async ({
   page,
 }) => {
   await serveCategories(
@@ -184,6 +206,62 @@ test("범주가 둘이면 범주를 먼저 고르고 고른 범주의 단계가 
     tierList(page).getByRole("radio", { name: "Medium", exact: true }),
   ).toBeChecked();
   await expect(trigger(page)).toHaveText("구독 · Medium");
+  // 서버가 보낸 이름과 강도를 보이고, 강도를 받지 않는 모델은 이름만 보인다. 모델 id 는 보이지 않는다.
+  await expect(tierList(page).getByTestId("model-tier-model")).toHaveText([
+    "Mid 5.6 · high",
+    "Top 5.6",
+  ]);
+});
+
+test("모델을 고른 적 없는 사용자의 입력창은 그룹 기본 범주와 단계를 고르기 전부터 보인다 @both", async ({
+  page,
+}) => {
+  await serveCategories(
+    page,
+    [
+      SHARED_CATEGORY,
+      {
+        id: PERSONAL,
+        name: "Claude",
+        nameSource: null,
+        kind: "PERSONAL",
+        available: true,
+        defaultTier: "MEDIUM",
+        tiers: PERSONAL_TIERS,
+      },
+    ],
+    // 고른 적 없는 사용자에게 Control Plane 이 정하는 시작 범주다.
+    PERSONAL,
+  );
+  const conversationId = await createConversation(page);
+  await page.goto(`/chat/${conversationId}`);
+
+  await expect(trigger(page)).toHaveText("Claude · Medium");
+  await openList(page);
+  await expect(category(page, "Claude")).toBeChecked();
+  await expect(
+    tierList(page).getByRole("radio", { name: "Medium", exact: true }),
+  ).toBeChecked();
+});
+
+test("그룹 기본이 개인 구독의 단계인데 그 범주를 쓸 수 없는 사용자는 공용에서 실제로 돌 단계를 본다 @both", async ({
+  page,
+}) => {
+  // 그룹 기본은 「Claude · Pro」 이고 이 사용자는 토큰이 없다. 공용 표의 Pro 는 비어 있어 서버는 채운 첫 단계로 돈다.
+  await serveCategories(
+    page,
+    [{ ...SHARED_CATEGORY, defaultTier: "INSTANT" }],
+    null,
+    "PRO",
+  );
+  const conversationId = await createConversation(page);
+  await page.goto(`/chat/${conversationId}`);
+
+  await expect(trigger(page)).toHaveText("Instant");
+  await openList(page);
+  await expect(
+    tierList(page).getByRole("radio", { name: "Instant", exact: true }),
+  ).toBeChecked();
 });
 
 test("토큰을 지운 대화는 쓸 수 없는 범주가 고른 상태로 보이고 공용으로 바꾸면 사라진다 @both", async ({

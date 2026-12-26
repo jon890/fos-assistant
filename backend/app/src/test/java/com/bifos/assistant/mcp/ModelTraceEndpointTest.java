@@ -8,8 +8,8 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
-import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
-import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
+import com.bifos.assistant.orchestration.trace.domain.HermesSessionBinding;
+import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.InternalResponseContract;
@@ -18,6 +18,7 @@ import com.bifos.assistant.usage.execution.application.dto.ModelRoundTrip;
 import com.bifos.assistant.usage.execution.application.dto.ModelSessionTrace;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.ModelCallExtras;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -59,10 +60,11 @@ class ModelTraceEndpointTest {
     private static final String PROFILE = "model-trace-main";
     private static final String OTHER_PROFILE = "model-trace-other";
     private static final List<String> SIGNED = List.of("kind", "root_session_id", "session_id", "turn_id", "request_id",
-        "sequence", "started_at", "ended_at", "duration_ms", "input_tokens", "output_tokens", "cache_read_tokens", "expected");
-    /** {@code hermes/tests/test_fos_ctx_model_calls.py} 의 확인 값과 같다. */
+        "sequence", "started_at", "ended_at", "duration_ms", "input_tokens", "output_tokens", "cache_read_tokens",
+        "reasoning_tokens", "cache_write_tokens", "describe_calls", "expected");
+    /** {@code hermes/plugins/fos-ctx/tests/test_model_calls.py} 의 확인 값과 같다. */
     static final String VECTOR_KEY = "2ce07fe9da9032a6ba2d14ea44adf290f530110a4b5d2ed67bb72384342abf8b";
-    static final String VECTOR_SIG = "f9ec837ed1ef53a5beec1180c534d2fa1bd59af53ed7a56f0e4a56a2172017db";
+    static final String VECTOR_SIG = "7e58dafa1750ee8d8083f262b6334d0422ec68d26cfb12d92ccd5749905cb3ce";
 
     @LocalServerPort
     int port;
@@ -129,7 +131,7 @@ class ModelTraceEndpointTest {
     @DisplayName("서명 확인 값이 fos-ctx 테스트와 같다")
     void signatureMatchesPluginVector() {
         String message = String.join("\n", "v1-model-trace", "model_call", "fos-root-1", "fos-session-1", "a".repeat(64),
-            "b".repeat(64), "2", "1765000000000", "1765000001500", "1500", "1200", "80", "0", "");
+            "b".repeat(64), "2", "1765000000000", "1765000001500", "1500", "1200", "80", "0", "30", "0", "1", "");
         assertThat(hmac(VECTOR_KEY, message)).isEqualTo(VECTOR_SIG);
     }
 
@@ -164,6 +166,8 @@ class ModelTraceEndpointTest {
         assertThat(trip.inputTokens()).isEqualTo(1_200L);
         assertThat(trip.outputTokens()).isEqualTo(80L);
         assertThat(trip.cacheReadTokens()).isEqualTo(5L);
+        assertThat(trip.extras()).isEqualTo(new ModelCallExtras(30L, null, 2));
+        assertThat(session.calls().get(1).extras().describeCalls()).isZero();
         assertThat(trip.receivedAt()).isNotNull();
     }
 
@@ -348,6 +352,9 @@ class ModelTraceEndpointTest {
         } else {
             node.put("cache_read_tokens", cacheRead);
         }
+        node.put("reasoning_tokens", 30);
+        node.putNull("cache_write_tokens");
+        node.put("describe_calls", sequence == 1 ? 2 : 0);
         node.putNull("expected");
         return signed(bearer, node);
     }
@@ -358,7 +365,8 @@ class ModelTraceEndpointTest {
         node.putNull("request_id");
         node.putNull("sequence");
         node.put("started_at", observedAt.toEpochMilli());
-        for (String empty : List.of("ended_at", "duration_ms", "input_tokens", "output_tokens", "cache_read_tokens")) {
+        for (String empty : List.of("ended_at", "duration_ms", "input_tokens", "output_tokens", "cache_read_tokens",
+            "reasoning_tokens", "cache_write_tokens", "describe_calls")) {
             node.putNull(empty);
         }
         node.put("expected", expected);

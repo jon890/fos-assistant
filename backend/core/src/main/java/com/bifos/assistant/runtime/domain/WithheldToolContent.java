@@ -33,6 +33,9 @@ public final class WithheldToolContent {
     /** 기억을 지우는 Control Plane MCP 도구 이름의 끝이다. 인자에 지우고 남길 본문이 실린다. */
     public static final String MEMORY_FORGET_TOOL_SUFFIX = "memory_forget";
 
+    /** 커리어 문서의 종류만 바꾸는 도구다. 인자와 결과로 그 사람이 무슨 문서를 가졌는지 드러난다(docs/features/memory/career-doc-types/design.md 의 「주인과 접근」). */
+    public static final List<String> MEMORY_KIND_TOOLS = List.of("memory_set_kinds");
+
     /** 지식 문서를 쓰는 도구다. 인자에 사용자의 목표와 선호가 실린다(ADR-20261203 / personal-knowledge). 정확한 이름과 {@code __} 뒤 이름만 가린다. */
     public static final List<String> KNOWLEDGE_TOOLS = List.of("knowledge_write", "knowledge_archive");
 
@@ -59,6 +62,27 @@ public final class WithheldToolContent {
     public static final List<String> BROWSER_TOOLS = List.of("browser_tabs", "browser_page_read", "browser_tab_close", "browser_tab_open", "browser_page_open",
         "browser_page_act", "browser_page_screenshot", "browser_page_click", "service_connect", "browser_turn_wait", "browser_login_needed",
         "browser_simple_auth_request");
+
+    /**
+     * 지난 대화를 찾고 읽는 도구다. 인자에 검색어와 기간이, 결과에 옛 대화의 발췌와 본문, 링크가 실린다(docs/features/chat/conversation-search/design.md 의
+     * 「관리자가 볼 수 없는 것」). 정확한 이름과 {@code __} 뒤 이름만 가린다.
+     */
+    public static final List<String> CONVERSATION_TOOLS = List.of("conversation_search", "conversation_read");
+
+    /** 예약 작업을 읽는 도구다. 인자에 작업 이름이, 결과에 지시문과 시작 글, 저장한 부탁이 실린다. 정확한 이름과 {@code __} 뒤 이름만 가린다. */
+    public static final List<String> TASK_READ_TOOLS = List.of("task_list", "task_read");
+
+
+    /** 예약 작업을 읽는 도구인가. */
+    public static boolean taskRead(String toolName) {
+        return named(toolName, TASK_READ_TOOLS);
+    }
+
+
+    /** 지난 대화를 찾고 읽는 도구인가. */
+    public static boolean conversation(String toolName) {
+        return named(toolName, CONVERSATION_TOOLS);
+    }
 
 
     /** 사이트 이름 대신 관리자용 판정이 남는 간편인증 도구다. */
@@ -104,7 +128,7 @@ public final class WithheldToolContent {
 
 
     /**
-     * 사람에 관한 사실을 인자로 남기는 도구({@code memory_remember}, {@code memory_forget}, 지식 문서 도구, 사용자 프로필 도구, 맡은 에이전트의 보고 {@code agent_report}, 질문 카드 {@code ask_user}, 결제 넘기기 도구)인가.
+     * 사람에 관한 사실을 인자로 남기는 도구({@code memory_remember}, {@code memory_set_kinds}, {@code memory_forget}, 지식 문서 도구, 사용자 프로필 도구, 맡은 에이전트의 보고 {@code agent_report}, 질문 카드 {@code ask_user}, 결제 넘기기 도구)인가.
      * 시작과 끝 사건 모두 내용을 남기지 않는다. {@code memory_forget} 은 남길 본문이 인자에 들어 있고, 보고의 칸 값에는 이메일이나 전화번호가 들어올 수 있다
      * (docs/features/agent/multi-task-card/spec.md 의 DECISION44).
      */
@@ -112,6 +136,7 @@ public final class WithheldToolContent {
         return toolName != null
             && (toolName.endsWith(MEMORY_REMEMBER_TOOL_SUFFIX)
                 || toolName.endsWith(MEMORY_FORGET_TOOL_SUFFIX)
+                || named(toolName, MEMORY_KIND_TOOLS)
                 || named(toolName, KNOWLEDGE_TOOLS)
                 || named(toolName, USER_PROFILE_TOOLS)
                 || named(toolName, List.of("task_knowledge_write"))
@@ -129,6 +154,8 @@ public final class WithheldToolContent {
         return mediaObservation(toolName)
             || contentDraft(toolName)
             || browser(toolName)
+            || conversation(toolName)
+            || taskRead(toolName)
             || taskKnowledgeRead(toolName)
             || toolName.endsWith(MEMORY_READ_TOOL_SUFFIX)
             || toolName.endsWith(MEMORY_SEARCH_TOOL_SUFFIX)

@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 
 const MAIN_DIR = join(import.meta.dirname, "../../backend/core/src/main");
@@ -60,6 +60,11 @@ function checkPlaybookSeeds(directory: string) {
   checkPlaybookSql(join(directory, "resources/db/migration"), LOCKED);
 }
 
+/** 따옴표 안의 세미콜론에서는 나누지 않는다. */
+function sqlStatements(sql: string): string[] {
+  return sql.match(/(?:'(?:[^'\\]|\\.|'')*'|[^;'])+/gs) ?? [];
+}
+
 function checkPlaybookSql(directory: string, locked: Record<string, string>) {
   for (const file of globSync("**/*.sql", { cwd: directory })) {
     // 잠근 기준 스냅샷의 공용 playbook 파일은 옛 시드의 결과를 옮긴 것이라 예외다.
@@ -69,9 +74,15 @@ function checkPlaybookSql(directory: string, locked: Record<string, string>) {
       /^\s*--\s+.*$/gm,
       "",
     );
-    assert.doesNotMatch(
-      sql,
-      /task-knowledge|--file--/i,
+    // 지우기는 시드가 아니다. 글을 넣거나 고치는 문장만 본다.
+    const seeds = sqlStatements(sql).filter(
+      (statement) =>
+        /\b(insert|update|replace)\b/i.test(statement) &&
+        /task-knowledge|--file--/i.test(statement),
+    );
+    assert.deepEqual(
+      seeds,
+      [],
       `새 playbook SQL 시드는 만들지 않는다. 관리자 기능으로 등록한다: ${file}`,
     );
   }
@@ -107,7 +118,19 @@ test("playbook 원문 폴더와 이름에 playbook이 없는 시드도 거절하
   assert.throws(() => checkPlaybookSeeds(directory), /playbook 시드 클래스/);
 });
 
-function checkPlaybookHistoryAccess(backend: string) {
+/**
+ * 저장소 루트의 playbook 폴더를 가리키는 표현이다. playbook 은 서버에서도 흔한 낱말이라 경로로 쓴 꼴만 찾는다.
+ * 차례대로 `playbook/…`, `…/playbook`, 따옴표로 끝나는 이름, 설정 파일의 값이다.
+ * browser-playbook/ 같은 다른 폴더 이름은 걸리지 않는다.
+ */
+const playbookFolderPattern =
+  /(?<![\w-])playbook\/|\/playbook(?![\w-])|(?<![\w-])playbook["'`]|[:=][ \t]*playbook[ \t]*(?:$|[}#])/m;
+/** 구매 일 결과 JSON 의 필드 이름이다. 폴더를 가리키지 않는다. */
+const playbookJsonField = /\.put\("playbook",|\boutcome\.path\("playbook"\)/g;
+/** 빌드 파일에는 `COPY playbook /app` 처럼 따옴표 없이도 쓰므로 홀로 쓴 이름도 찾는다. */
+const playbookWord = /(?<![\w-])playbook(?![\w-])/;
+
+function checkPlaybookCopyAccess(backend: string) {
   const inputs = globSync(
     ["**/src/main/**/*", "**/*.gradle.kts", "Dockerfile"],
     {
@@ -118,37 +141,68 @@ function checkPlaybookHistoryAccess(backend: string) {
   for (const file of inputs) {
     const input = join(backend, file);
     if (!lstatSync(input).isFile()) continue;
+    const text = readFileSync(input, "utf8").replace(playbookJsonField, "");
+    const buildFile = /(?:\.gradle\.kts|Dockerfile)$/.test(file);
     assert.ok(
-      !readFileSync(input, "utf8").includes("playbook-history"),
-      `서버나 빌드에서 이력 사본 폴더를 참조하지 않는다: ${file}`,
+      !playbookFolderPattern.test(text) &&
+        !(buildFile && playbookWord.test(text)),
+      `서버나 빌드에서 playbook 사본 폴더를 참조하지 않는다: ${file}`,
     );
   }
 }
 
-test("서버와 빌드는 공용 playbook 이력 사본 폴더를 참조하지 않는다", () => {
-  checkPlaybookHistoryAccess(BACKEND_DIR);
+test("서버와 빌드는 공용 playbook 사본 폴더를 참조하지 않는다", () => {
+  checkPlaybookCopyAccess(BACKEND_DIR);
 });
 
-test("저장소의 이력 사본은 허용하고 서버 코드에서 그 경로를 참조하면 거절한다", (t) => {
-  const repo = mkdtempSync(join(tmpdir(), "playbook-history-guard-"));
+test("저장소의 사본은 허용하고 서버 코드, 설정, 마이그레이션, 빌드 파일에서 그 경로를 참조하면 거절한다", (t) => {
+  const repo = mkdtempSync(join(tmpdir(), "playbook-copies-guard-"));
   t.after(() => rmSync(repo, { recursive: true, force: true }));
-  const history = join(repo, "playbook-history/example-org");
-  mkdirSync(history, { recursive: true });
-  writeFileSync(join(history, "PLAYBOOK.md"), "# 사본");
-  const java = join(repo, "backend/core/src/main/java");
-  mkdirSync(java, { recursive: true });
-  checkPlaybookHistoryAccess(join(repo, "backend"));
-  writeFileSync(
-    join(java, "Example.java"),
-    'class Example { String path = "playbook-history"; }',
-  );
-  assert.throws(
-    () => checkPlaybookHistoryAccess(join(repo, "backend")),
-    /Example\.java/,
-  );
+  const copies = join(repo, "playbook/example-org");
+  mkdirSync(copies, { recursive: true });
+  writeFileSync(join(copies, "PLAYBOOK.md"), "# 사본");
+  const backend = join(repo, "backend");
+  const java = "core/src/main/java/Example.java";
+  const migration = "core/src/main/java/db/migration/V2__add_site.java";
+  const config = "app/src/main/resources/application.yml";
+  const build = "core/build.gradle.kts";
+  for (const file of [java, migration, config, build, "Dockerfile"])
+    mkdirSync(dirname(join(backend, file)), { recursive: true });
+
+  for (const [file, text] of [
+    [
+      java,
+      "/** 공용 playbook 은 docs/features/browser/browser-playbook/ 을 본다. */",
+    ],
+    [java, 'json.put("playbook", version); outcome.path("playbook");'],
+    [config, "bundle: playbook:browser#all"],
+  ]) {
+    writeFileSync(join(backend, file), text);
+    checkPlaybookCopyAccess(backend);
+    rmSync(join(backend, file));
+  }
+  for (const [file, text] of [
+    [java, 'Path.of("playbook/browser/PLAYBOOK.md")'],
+    [java, 'Path.of("..", "playbook")'],
+    [java, 'root.resolve("../playbook")'],
+    [migration, 'Files.walk(Path.of("../../playbook"))'],
+    [config, "playbook-dir: ../playbook"],
+    [config, "playbook-dir: playbook"],
+    [config, "playbook-dir: ${PLAYBOOK_DIR:playbook}"],
+    [build, 'from(rootProject.file("../playbook"))'],
+    ["Dockerfile", "COPY playbook /app/copies"],
+  ]) {
+    writeFileSync(join(backend, file), text);
+    assert.throws(
+      () => checkPlaybookCopyAccess(backend),
+      /playbook 사본 폴더를 참조하지 않는다/,
+      `${file}: ${text}`,
+    );
+    rmSync(join(backend, file));
+  }
 });
 
-test("잠긴 SQL과 설명 주석은 허용하고 새 작업 지식 SQL 시드는 컬렉션이나 문서 key로 막는다", (t) => {
+test("잠긴 SQL과 설명 주석, 지우기는 허용하고 글을 넣거나 고치는 새 작업 지식 SQL 시드는 컬렉션이나 문서 key로 막는다", (t) => {
   const directory = mkdtempSync(join(tmpdir(), "playbook-sql-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const locked = { "V1__old.sql": "locked" };
@@ -159,12 +213,22 @@ test("잠긴 SQL과 설명 주석은 허용하고 새 작업 지식 SQL 시드�
     "-- docs/features/memory/task-knowledge/design.md\nSELECT 1;",
   );
   checkPlaybookSql(directory, locked);
+  const deletion =
+    "DELETE FROM memory WHERE collection = 'task-knowledge' AND title = 'a;b';";
+  writeFileSync(file, `${deletion}\nUPDATE memory SET revision = 1;`);
+  checkPlaybookSql(directory, locked);
   for (const value of ["task-knowledge", "example-org--file--main"]) {
-    writeFileSync(file, `INSERT INTO memory VALUES ('${value}');`);
-    assert.throws(
-      () => checkPlaybookSql(directory, locked),
-      /새 playbook SQL 시드.*V2__new.sql/,
-    );
+    for (const seed of [
+      `INSERT INTO memory VALUES ('${value}');`,
+      `INSERT INTO memory VALUES ('첫 줄; 둘째 줄', '${value}');`,
+      `update memory set content = '새 글' where document_key = '${value}';`,
+    ]) {
+      writeFileSync(file, `${deletion}\n${seed}`);
+      assert.throws(
+        () => checkPlaybookSql(directory, locked),
+        /새 playbook SQL 시드.*V2__new.sql/,
+      );
+    }
   }
 });
 

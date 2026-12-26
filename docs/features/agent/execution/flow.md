@@ -192,7 +192,7 @@ Control Plane 이 응답에서 빼고, 화면도 받은 것을 그대로 그리�
 
 #### 도구의 걸린 시간과 실패 원인
 
-도구 줄의 걸린 시간은 Hermes 가 완료 사건에 준 `duration` 이다. v0.23.2 처럼 0 을 보내면 같은 `tool_call_id` 의 시작과 완료 사건 `timestamp` 차이로 채우고, 대화 스트림에 흘리는 값과 저장하는 값이 같다. 끝나기 전에 같은 번호가 다시 시작되면 어느 짝인지 몰라 비운다.
+도구 줄의 걸린 시간은 Hermes 가 완료 사건에 준 `duration` 이다. 지금 Hermes 처럼 0 을 보내면 같은 `tool_call_id` 의 시작과 완료 사건 `timestamp` 차이로 채우고, 대화 스트림에 흘리는 값과 저장하는 값이 같다. 끝나기 전에 같은 번호가 다시 시작되면 어느 짝인지 몰라 비운다.
 fos-ctx 가 `post_tool_call` 에서 보낸 도구 기록은 같은 호출의 완료 줄에 옮긴다. 사건 시각으로 시간을 채우지 못한 줄은 그 기록의 시간을 쓴다. 실패 표시가 참인 줄에는 오류 종류(받은 값을 64자까지)와 오류 요약(아래 가림 규칙을 거친 뒤 200자)을 남긴다. 플러그인 도구, 플러그인 호출 뒤 도구, 내용을 남기지 않는 도구는 오류 종류만 남는다.
 오류 종류와 요약은 `ADMIN` 에게만 응답에 넣는다. 걸린 시간과 실패 표시는 모두에게 간다. 기록을 받는 경로와 실행을 고르는 규칙은 [실행 추적 설계](../run-trace/design.md) 가 갖는다.
 
@@ -212,11 +212,13 @@ fos-ctx 가 `post_tool_call` 에서 보낸 도구 기록은 같은 호출의 완
 | `observationComplete` | 답에 연결된 실행과 그 아래의 같은 사용자 자손 실행이 모두 `OBSERVED` 인지. 아니면 기록에 없는 열람을 판정할 수 없다 |
 
 검색, 시작 사건, 실패하거나 성공 여부가 없는 완료 사건, 이름이 비슷한 MCP 도구는 열람으로 세지 않는다.
-Hermes v0.21.5 의 결과는 `results` 배열이며 항목의 `url`, `content`, `error` 로 판정한다. 완료 사건의 실패 값만으로 각 페이지의 성공을 판정하지 않는다.
-근거는 [upstream 결과 정리](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/web_tools_truncate.py#L153-L193)와 [완료 사건](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/gateway/platforms/api_server_runs.py#L91-L108)이다.
+Hermes 의 결과는 `results` 배열이며 항목의 `url`, `content`, `error` 로 판정한다. 완료 사건의 실패 값만으로 각 페이지의 성공을 판정하지 않는다.
+근거는 [upstream 결과 정리](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/web_tools_truncate.py#L155-L200)와 [완료 사건](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/platforms/api_server_runs.py#L179-L196)이다.
 URL 의 인증 정보, query 와 fragment 는 공개하지 않는다. 가려지거나 잘린 주소, 내부 주소(한 단어 host, localhost, IP 리터럴 등)는 넣지 않는다. DNS 는 조회하지 않는다.
 요약은 도구 내용 가리기와 요청자의 대화 소유자 확인을 거친 뒤 만들어 사용자 역할과 관계없이 같은 값이다.
 사용자 메시지와 알림 줄은 `sourceReads` 가 null 이다. 실행 번호가 없거나 그 실행을 찾지 못한 비서 답은 빈 주소와 0건, `observationComplete=false` 를 받는다.
+
+**지금 Hermes 에서는 `urls` 가 늘 비고 `requestedUrls` 만 남는다.** v1.0.8 은 완료 사건의 `preview` 를 빈 문자열로 보내([Hermes 계약](../../../../hermes/docs/contract/runs-api.md)) 성공한 열람이 모두 `unresolvedCount` 로 센다. `urls` 를 쓰는 확인 결과의 출처 판정도 읽은 주소를 받지 못한다. 위 결과 판정은 결과가 온 옛 기록에만 쓰인다.
 
 **요청 주소는 결과를 판정할 수 없을 때만 쓴다.** 긴 원문 결과는 preview 에서 잘리고, JSON 을 읽지 못하면 가리기 과정에서 통째로 가려질 수 있다.
 그때도 관측 상태가 `OBSERVED` 인 실행의 시작과 성공 완료 사건이 하나씩 명확히 짝일 때만 시작 preview 의 첫 URL 로 `requestedUrls` 를 만든다.
@@ -262,7 +264,16 @@ Hermes 가 스트림으로 보내는 사건을 우리 이름으로 옮겨 `execu
 `HermesRunEventStream` 은 도구 설명을 가린 뒤 사건의 `detail` 에 넣고, `HermesAgentRuntime` 이 그 사건을 `RunEvent` 로 옮긴다.
 SSE 와 실행 기록은 같은 가린 값을 쓰며, 대화의 작업 과정도 이 실행 기록을 조회한다.
 근거는 [ADR-047](../../../../backend/docs/adr/ADR-047-도구-내용은-비밀값과-UUID를-가린-뒤-중계하고-저장한다.md) 에 있다.
-비밀 키 이름, 토큰 접두, 글자 상한은 `ToolDetailRedactor` 가 갖는다.
+가리는 입구와 글자 상한, 통째로 가리는 조건은 `ToolDetailRedactor` 가 갖는다.
+무엇을 비밀로 볼지와 한 글에 규칙을 거는 순서는 같은 패키지의 클래스가 나눠 갖는다. JSON 으로 읽지 않는 글(`redactPlain`)에 거는 순서와, 실패한 인자에 마지막 줄의 세 규칙을 거는 순서는 `ToolDetailRedactor` 가 정한다.
+
+- `SecretKeyNames`: 비밀 키 이름
+- `SecretTokenShapes`: 토큰 접두와 길이, UUID, 커밋 해시 예외
+- `SecretContentRedactor`: JSON 의 칸과 일반 글에 토큰 모양, 이름 붙은 값, 인증 헤더 규칙을 차례로 거는 공통 처리
+- `ApprovalArgumentsRedactor`: 승인 카드의 인자
+- `FailedArgumentsRedactor`: 실패한 호출의 인자
+- `UrlSecrets`, `CommandSecrets`, `PersonalDataPatterns`: 실패한 인자 글 속의 주소, 셸 명령, 개인 식별 값
+
 `github.com`, `raw.githubusercontent.com`, `gist.github.com`, `api.github.com` 의 HTTP(S) 주소에서
 경로 한 조각이 40자 또는 64자의 16진수이면 커밋 해시로 보고 길이 검사에서 제외한다.
 쿼리 값, 다른 호스트의 경로, 비밀 키에 대입한 값에는 기존 가림 규칙을 적용한다.

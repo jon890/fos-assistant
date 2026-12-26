@@ -16,8 +16,9 @@ import {
   type HandoffAction,
 } from "@/lib/handoff";
 import {
-  simpleAuthApprovalText,
-  simpleAuthDoneText,
+  simpleAuthApprovalLine,
+  simpleAuthDoneLine,
+  simpleAuthExpiredText,
   type SimpleAuthCardState,
 } from "@/lib/handoff-simple-auth";
 import { stageGuide, stageKind } from "@/lib/handoff-stage";
@@ -40,7 +41,7 @@ import { SimpleAuthForm } from "./simple-auth-form";
 import { useSimpleAuthCard } from "./use-simple-auth-card";
 
 /** 접힌 카드와 한 줄 카드의 틀이다. 로그인 카드와 같다. */
-const BARE = "mt-2 space-y-2 border-0 bg-transparent p-0";
+const BARE = "mt-3 space-y-2 border-0 bg-transparent p-0";
 /** 누를 수 없는 작은 글 단추의 모양이다. 로그인 카드와 같다. */
 const DISABLED_LINK =
   "disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50 disabled:hover:text-muted-foreground";
@@ -145,12 +146,12 @@ export function SimpleAuthCard({
     <ChatCardFrame
       {...frame}
       label={title}
-      className="mt-2 space-y-0 overflow-hidden rounded-2xl p-0 shadow-card"
+      className="mt-3 space-y-0 overflow-hidden rounded-2xl p-0 shadow-card"
       head={
         <LoginBand
           mark={mark}
           title={title}
-          sub={bandSub(step, handoff.connectorTitle)}
+          sub={bandSub(state, handoff.connectorTitle)}
         />
       }
     >
@@ -177,10 +178,8 @@ export function SimpleAuthCard({
           <>
             {errorNotice}
             <LoadFailure message={auth.loadFailure} onReload={auth.reload} />
-            {step === "EXPIRED" ? (
-              <Notice variant="warning">
-                승인을 받지 못했어요. 다시 부탁해 주세요.
-              </Notice>
+            {step === "EXPIRED" && state ? (
+              <Notice variant="warning">{simpleAuthExpiredText(state)}</Notice>
             ) : null}
             {step === "SCREEN" ? (
               <ScreenOnly onOpen={() => onScreenChange(true)} />
@@ -206,7 +205,7 @@ export function SimpleAuthCard({
 
 /**
  * 끝난 카드와 승인 기다림의 한 줄이다. 승인 기다림은 「휴대폰의 ○○ 앱에서 승인해 주세요」 와, 넘어간 것을 알아채지 못할 때 누를 「로그인을
- * 마쳤어요」 를 둔다(스펙 DECISION92).
+ * 마쳤어요」 를 둔다(스펙 DECISION92). 요청이 갔는지 모르면 두 줄 모두 요청했거나 마쳤다고 하지 않는다.
  */
 function SimpleAuthLine({
   state,
@@ -233,8 +232,7 @@ function SimpleAuthLine({
         <LoginLine
           mark={mark}
           tone="done"
-          title={`${name} 간편인증을 마쳤어요`}
-          sub={simpleAuthDoneText(state)}
+          {...simpleAuthDoneLine(state, name)}
         />
         {error ? (
           // 저절로 닫기가 실패했으면 다시 닫을 단추와 그만두기를 둔다. 로그인 카드의 끝난 줄과 같다
@@ -253,12 +251,7 @@ function SimpleAuthLine({
   return (
     <>
       {error}
-      <LoginLine
-        mark={mark}
-        tone="busy"
-        title={simpleAuthApprovalText(state.app)}
-        sub="승인하면 카드가 닫히고 맡긴 일을 이어서 해요."
-      />
+      <LoginLine mark={mark} tone="busy" {...simpleAuthApprovalLine(state)} />
       <Button type="button" className={BRAND_BUTTON} onClick={onFinish}>
         로그인을 마쳤어요
       </Button>
@@ -288,9 +281,15 @@ function ScreenOnly({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-function bandSub(step: string | undefined, connectorTitle: string): string {
-  if (step === "SCREEN") return "화면에서 직접 인증해 주세요";
-  if (step === "EXPIRED") return "승인을 받지 못했어요";
+function bandSub(
+  state: SimpleAuthCardState | null,
+  connectorTitle: string,
+): string {
+  if (state?.step === "SCREEN") return "화면에서 직접 인증해 주세요";
+  if (state?.step === "EXPIRED")
+    return state.notice === "unsure"
+      ? "휴대폰을 먼저 확인해 주세요"
+      : "승인을 받지 못했어요";
   return `${connectorTitle}에서 간편인증이 필요해요`;
 }
 

@@ -24,10 +24,12 @@ import {
 } from "@/components/ui/card";
 import {
   connectorAppearanceLinkHref,
-  toolRiskCounts,
   type ConnectorSummary,
 } from "@/lib/connection";
-import type { ConnectorExample } from "@/lib/connector-examples";
+import {
+  examplesHeading,
+  type ConnectorExample,
+} from "@/lib/connector-examples";
 import { CONNECTOR_REMOVED_MESSAGE } from "@/lib/connector-onboarding";
 
 /** 직접 만든 서비스의 주소다. 목록 카드가 「서비스 열기」 로 바로 연다. 그 밖의 링크는 「자세히」 안에 둔다. */
@@ -42,11 +44,16 @@ function foldLinks(connector: ConnectorSummary): ConnectorSummary {
   return ownServiceHref(connector) ? { ...connector, link: null } : connector;
 }
 
-/** 「자세히」 에 넣을 줄(도구 요약, 링크)이 있는지 본다. */
+/** 「할 수 있는 일 모두 보기」 를 둘 카드인지 본다. 쓸 수 없는 플러그인은 그 화면에 할 수 있는 일이 없다. */
+function hasAbilities(connector: ConnectorSummary): boolean {
+  return connector.available && connector.tools.length > 0;
+}
+
+/** 「자세히」 에 넣을 링크가 있는지 본다. */
 function hasDetails(connector: ConnectorSummary): boolean {
   const links = foldLinks(connector);
   return (
-    (connector.available && connector.tools.length > 0) ||
+    hasAbilities(connector) ||
     connectorAppearanceLinkHref(links.link) !== null ||
     connectorAppearanceLinkHref(links.readmeUrl) !== null
   );
@@ -62,20 +69,12 @@ function hasCardContent(connector: ConnectorSummary): boolean {
   );
 }
 
-/** 「도구 3개 · 조회 1 · 쓰기 2」 처럼 도구 수와 위험도별 수를 한 줄로 만든다. */
-function toolSummary(tools: ConnectorSummary["tools"]): string {
-  const parts = toolRiskCounts(tools).map(
-    ({ label, count }) => `${label} ${count}`,
-  );
-  return [`도구 ${tools.length}개`, ...parts].join(" · ");
-}
-
 /** 연결 하나의 화면 주소다. */
 function connectionHref(id: string): string {
   return `/connections/${id}`;
 }
 
-/** 연결됐는데 쓰는 에이전트가 없는 카드다. 눌러 들어가면 전문 에이전트 만들기를 권한다. */
+/** 연결됐는데 쓰는 에이전트가 없는 카드다. 서버가 다음 주기에 붙이고, 멈췄으면 상세 화면이 까닭을 보인다. */
 function unused(connector: ConnectorSummary): boolean {
   return (
     connector.available &&
@@ -118,7 +117,7 @@ function CardVersion({
       aria-expanded={open}
       aria-controls={changesPanelId(connector.id)}
       onClick={onToggle}
-      className={`${className} relative z-10 cursor-pointer rounded-sm underline decoration-dotted underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring`}
+      className={`${className} touch-area z-10 cursor-pointer rounded-sm underline decoration-dotted underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring`}
     >
       {label}
       <span className="sr-only"> 바뀐 점</span>
@@ -233,18 +232,21 @@ export function ConnectorCard({
           )}
           {unused(connector) ? (
             <p className="line-clamp-2 break-words text-sm text-foreground">
-              아직 쓰는 에이전트가 없어요. 눌러서 전문 에이전트를 만들어 주세요.
+              아직 쓰는 에이전트가 없어요. 눌러서 상태를 확인해 주세요.
             </p>
           ) : null}
           {hasDetails(connector) ? (
             <ConnectorDetailsFold className="relative z-10">
-              {connector.available && connector.tools.length > 0 ? (
-                <p
-                  className="break-words text-muted-foreground"
-                  data-testid="connector-tool-summary"
+              {hasAbilities(connector) ? (
+                <Link
+                  href={connectionHref(connector.id)}
+                  prefetch={false}
+                  data-testid="connector-abilities-link"
+                  className="touch-area block w-fit text-foreground underline underline-offset-4"
                 >
-                  {toolSummary(connector.tools)}
-                </p>
+                  할 수 있는 일 모두 보기
+                  <span className="sr-only"> {connector.title}</span>
+                </Link>
               ) : null}
               <ConnectorLinks
                 connector={foldLinks(connector)}
@@ -258,7 +260,7 @@ export function ConnectorCard({
         <CardContent className="min-w-0">
           <ConnectorExamples
             examples={examples}
-            myStatus={connector.myStatus}
+            heading={examplesHeading(connector.myStatus)}
             onOpen={onOpenExample}
           />
         </CardContent>
@@ -298,7 +300,7 @@ function CardActions({
     <>
       {/* 연결 확인은 카드를 눌러 들어간 연결 화면에서 한다. 카드 아래에는 대화로 가는 연결하기, 끊기, 직접 만든 서비스 열기만 둔다. */}
       {connectable || connected || serviceHref ? (
-        <CardFooter className="mt-auto flex-wrap gap-2">
+        <CardFooter className="mt-auto flex-wrap gap-x-2 gap-y-3">
           {serviceHref ? (
             <Button asChild variant="outline" className="relative z-10 flex-1">
               <a

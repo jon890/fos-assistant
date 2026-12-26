@@ -44,7 +44,7 @@
 
 ### 모델 호출 집계
 
-고정 Hermes v0.23.5의 `agent/turn_response_intake.py`에서 `normalize_model_response`가 공급자 응답을 받을 때마다 `post_api_request`를 부른다. `agent/turn_finalizer.py`의 `_apply_output_hooks`가 부르는 `post_llm_call`은 도구 반복이 끝난 턴당 한 번이다. fos-ctx는 응답마다 불리는 hook으로 호출을 모으고 같은 파일의 `finalize_turn`이 부르는 `on_session_end`로 그 턴의 완료 호출 수를 보낸다. [Hermes 확장 계약](../../../../hermes/docs/contract/extension-points.md#평가의-모델-호출)
+고정 Hermes v1.0.8의 `agent/turn_response_intake.py`에서 `normalize_model_response`가 공급자 응답을 받을 때마다 `post_api_request`를 부른다. `agent/turn_finalizer.py`의 `_apply_output_hooks`가 부르는 `post_llm_call`은 도구 반복이 끝난 턴당 한 번이다. fos-ctx는 응답마다 불리는 hook으로 호출을 모으고 같은 파일의 `finalize_turn`이 부르는 `on_session_end`로 그 턴의 완료 호출 수를 보낸다. [Hermes 확장 계약](../../../../hermes/docs/contract/extension-points.md#평가의-모델-호출)
 
 Control Plane은 시나리오와 묶음 평가가 여는 대화, 별도 의미 판정, 위임 세션에 품질 실행 번호를 붙인다. 대화의 후속 턴은 같은 루트를 재사용하고 Hermes 내장 자식은 등록한 부모 실행을 따라간다. 플러그인은 표시가 있는 실행에서만 호출 순번과 종료 수를 보낸다. Control Plane은 profile 토큰과 서명을 확인하고 그 profile의 평가 전용 실행과 등록된 자식만 받는다. 세션, 턴, 순번이 같은 재전송은 한 번 센다. 배포 뒤 자동 확인의 실행 줄 수는 기존 [관측기](../../../../backend/core/src/main/java/com/bifos/assistant/quality/application/DeployCheckObserver.java)가 갖는다.
 
@@ -102,7 +102,7 @@ Control Plane은 시나리오와 묶음 평가가 여는 대화, 별도 의미 �
 제품 화면을 여는 시나리오는 평가 사용자의 일반 웹 세션으로 제품 화면을 연다. 실행 하나에 묶인 전용 세션, 전용 토큰 분기, 30분 수명 상한, 허용 API 목록은 만들지 않는다. 평가 사용자가 일반 토큰과 웹 세션으로 모든 사용자 API 를 사람처럼 쓰게 되어 좁은 세션이 지키던 것이 없어졌기 때문이다([평가 사용자를 실제 사용자처럼 쓰기 설계](../evaluation-user-access/design.md) 의 "시나리오 확인의 실행 한정 평가 세션"). [Auth.js 로그인](../../../../web/src/auth.ts)의 구글 로그인은 평가 사용자를 계속 거절하고, 평가 실행에 관리자 쿠키를 전달하지 않는다. PR2의 외부 테스트 상점은 별도 가상 계정과 브라우저 컨텍스트를 쓴다.
 
 - 품질 실행기가 웹 세션을 얻는 방법은 PR4 설계 때 정한다. Control Plane 은 웹 세션 key 를 갖지 않으므로 일회용 교환권처럼 웹이 세션을 만드는 길이 남을 수 있다. 그 세션도 일반 웹 세션이고 실행 한정 권한을 두지 않는다.
-- 그 세션으로 부른 요청은 [AllowedUserResolver](../../../../backend/core/src/main/java/com/bifos/assistant/user/application/AllowedUserResolver.java)의 일반 토큰 경로를 사람처럼 지난다. 다른 사용자의 자료와 관리자 API 는 사람과 같이 거절된다. [SignInPolicy](../../../../backend/core/src/main/java/com/bifos/assistant/people/application/SignInPolicy.java)의 구글 로그인 허용과 첫 로그인 처리는 평가 사용자를 계속 거절한다.
+- 그 세션으로 부른 요청은 [AllowedUserResolver](../../../../backend/user/src/main/java/com/bifos/assistant/user/application/AllowedUserResolver.java)의 일반 토큰 경로를 사람처럼 지난다. 다른 사용자의 자료와 관리자 API 는 사람과 같이 거절된다. [SignInPolicy](../../../../backend/user/src/main/java/com/bifos/assistant/user/application/SignInPolicy.java)의 구글 로그인 허용과 첫 로그인 처리는 평가 사용자를 계속 거절한다.
 
 화면 확인은 [기존 모바일 브라우저 검사](../../../../web/test/browser/shell.spec.ts)의 `visualViewport` 재현 방법을 제품 화면에 적용한다. 입력창에 초점을 주고 줄어든 영역에서 탭 바와 입력창의 상대 위치를 본 뒤, 영역과 초점을 되돌려 위치가 복원됐는지 본다. 플러그인 상세의 [버전 표시](../../../../web/packages/shared/src/components/connector/connector-identity.tsx)에 대해 가상 카탈로그 값과 비교한다. 결과에 브라우저와 시뮬레이션 범위를 남긴다.
 

@@ -5,6 +5,267 @@ Control Plane 의 패키지마다 맡는 책임과 패키지 사이의 방향 �
 이 파일은 패키지 배치와 책임, 패키지 사이를 부르는 순서, 검사 실행 및 기준 갱신 절차를 갖는다.
 기능 하나의 동작과 API 는 그 기능 폴더의 `flow.md` 가 갖는다([`docs/features/`](../../docs/features/README.md)).
 
+## 디렉터리 배치
+
+Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈을 모른다.
+
+| 모듈 | 두는 것 | 의존하는 모듈 |
+| --- | --- | --- |
+| `shared` | 최상위 패키지 `shared` 와 계약에서 만든 응답 record(`shared.contract`), 계약 검사 도구 | 없음 |
+| `crypto` | 최상위 패키지 `crypto` | `shared` |
+| `user` | 최상위 패키지 `user` | `shared` |
+| `core` | 나머지 기능 패키지, 설정 파일과 Flyway 파일 | `shared`, `crypto`, `user` |
+| `admin` | 관리자 코드 | `shared`, `crypto`, `user`, `core` |
+| `app` | 실행 파일의 조립, 여러 기능을 함께 띄우는 테스트, 구조 검사 | 모두 |
+
+패키지 이름은 모듈과 상관없이 `com.bifos.assistant.<최상위 패키지>` 다.
+공통 모듈을 나누는 순서와 다음 모듈로 갈 조건은 [ADR-20261225 / shared-crypto-modules](adr/ADR-20261225-shared-crypto-modules.md), 관리자 모듈은 [ADR-20261205 / admin-module-split](../../docs/adr/ADR-20261205-admin-module-split.md) 이 갖는다.
+모듈을 더하면 모듈 이름을 적은 검사 목록도 함께 고친다. 빠진 곳은 `test/repo/backend-modules.test.ts` 가 찾는다.
+단위 테스트는 그 코드의 모듈에 둔다. 다른 기능이나 `core` 의 리소스를 함께 쓰면 `core` 에, Spring 컨텍스트를 띄우면 `app` 에 둔다.
+
+### 패키지 배치 규칙
+
+결정과 근거는 [ADR-20261015 / package-layout](adr/ADR-20261015-package-layout.md) 이 갖는다.
+
+기능 패키지는 `<기능>[.<하위 기능>].<역할>` 로 나눈다. `application` 직하 클래스 수가 [rule-70](../../docs/code-rules/rule-70.md)의 상한에 닿으면 하위 기능으로 나눈다.
+하위 기능의 순서와 책임은 `SubFeatureOrder.ORDER` 와 ADR 의 「하위 기능」 표가 갖는다. 나눈 기능은 루트에 역할 패키지를 두지 않는다.
+
+| 역할 | 패키지 | 두는 것 |
+| --- | --- | --- |
+| presentation | `presentation` | 컨트롤러와 `*Dtos`, 웹 계층의 어댑터 |
+| application | `application` | Spring 빈만. 빈이 소유한 package-private 도우미는 허용한다 |
+| dto | `application.dto` | 서비스가 주고받는 record, enum, 값 클래스 |
+| port | `application.port` | 구현을 바깥에 두는 인터페이스와 그 예외 |
+| config | `config` | `@ConfigurationProperties` 와 그 값 record |
+| domain | `domain` | 엔티티, 영속 ID, 도메인 정책, 저장 enum(`domain.type`) |
+| infra | `infra` | 저장소와 외부 시스템의 어댑터 |
+
+관리자 전용 화면과 API 는 루트 `admin.<하위 기능>` 으로 모은다. `admin` 은 `application`, `application.dto`, `presentation` 만 갖고, 기능의 `application` 과 `application.dto`(와 `domain.type`)만 부른다. 기능은 `admin` 을 모른다.
+`admin` 의 엔드포인트마다 `CurrentUserProvider.requireAdmin` 을 부르고 HTTP 권한 거절 회귀도 함께 검사한다. `requireAdmin` 은 `admin` 안에서만 부른다. 사용자 기능 안에서 권한에 따라 범위만 다른 것은 기능에 남긴다.
+
+| 규칙 | 판정 | 기준 파일 |
+| --- | --- | --- |
+| `LAYER_DIRECTION` | 아래 「의존 방향」 의 표대로만 층이 서로를 쓴다 | 얼림 |
+| `APPLICATION_ROOT_HOLDS_ONLY_BEANS` | `application` 직하의 인터페이스, record, enum, 빈이 아닌 public 클래스 | 얼림 |
+| `APPLICATION_SUBPACKAGES_ARE_DTO_AND_PORT` | `application` 아래 `dto`, `port` 가 아닌 하위 패키지 | 얼림 |
+| `PORT_PACKAGE_HOLDS_ONLY_INTERFACES`, `DTO_PACKAGE_HOLDS_ONLY_VALUES` | `port` 는 인터페이스와 그 예외, `dto` 는 값 | 없음 |
+| `CONFIGURATION_PROPERTIES_IN_CONFIG` | `@ConfigurationProperties` 가 `config` 밖에 있다 | 없음 |
+| `CONFIG_HOLDS_ONLY_CONFIGURATION` | `config` 에 설정과 `@Configuration` 이 아닌 타입이 있다 | 없음 |
+| `CONFIGURATION_PREFIXES_ARE_UNIQUE` | 설정 prefix 하나를 두 타입이 선언한다 | 없음 |
+| `APPLICATION_PACKAGE_SIZE` | `application` 직하가 [rule-70](../../docs/code-rules/rule-70.md)의 상한을 넘는다 | 얼림 |
+| `SUB_FEATURES_FOLLOW_ORDER` | 하위 기능이 위 하위 기능을 쓰거나 순서에 없다 | 얼림 |
+| `SPLIT_FEATURES_HAVE_NO_ROOT_ROLES` | 나눈 기능의 루트에 역할 패키지가 있다 | 얼림 |
+| `SIMPLE_CLASS_NAMES_ARE_UNIQUE` | 운영 클래스의 단순 이름이 겹친다 | 없음 |
+| `ADMIN_PACKAGE_SHAPE` | `admin` 의 패키지 모양 | 없음 |
+| `ADMIN_USES_ONLY_FEATURE_APPLICATION` | `admin` 이 기능의 `application`, `application.dto`, `domain.type` 밖을 쓴다 | 없음 |
+| `ADMIN_ENDPOINTS_REQUIRE_ADMIN` | `admin` 의 엔드포인트가 `requireAdmin` 을 부르지 않는다 | 없음 |
+| `ADMIN_PATHS_ONLY_IN_ADMIN` | 관리자 경로를 `admin` 의 `presentation` 밖에서 선언한다 | 없음 |
+| `REQUIRE_ADMIN_ONLY_IN_ADMIN` | `admin` 밖에서 `requireAdmin` 을 부른다 | 얼림 |
+
+판정 조건과 실패 메시지는 `PackageLayoutRules` 가 갖는다. 메시지는 어디에 두라고 알린다. 까닭과 예외는 [rule-5](../../docs/code-rules/rule-5.md), [rule-24](../../docs/code-rules/rule-24.md), [rule-45](../../docs/code-rules/rule-45.md), [rule-70](../../docs/code-rules/rule-70.md), [rule-76](../../docs/code-rules/rule-76.md), [rule-79](../../docs/code-rules/rule-79.md) 에 있다.
+하위 기능의 경계, 한 서비스의 일이 관리자 전용인지, `dto` 의 타입이 서비스의 입출력인지는 규칙이 판정하지 못하고 리뷰가 본다([rule-79](../../docs/code-rules/rule-79.md)).
+
+### 패키지와 책임
+
+도메인별로 나누고 각 도메인 안의 층 방향은 위 「패키지 배치 규칙」 과 아래 「의존 방향」 이 정한다. `presentation` 은 `infra` 를 바로 쓰지 않는다.
+아래 표는 최상위 패키지의 책임이다. 하위 기능과 `admin` 하위 기능의 책임은 ADR 의 표가 갖는다.
+검사: `ArchitectureRules.LAYER_DIRECTION`
+
+| 패키지 | 책임 |
+| --- | --- |
+| `shared/auth` | 토큰 검사와 현재 사용자, profile 토큰 필터의 타입, 토큰의 주소를 현재 사용자로 바꾸는 port |
+| `shared/error` | 오류 코드와 응답 형태. 돌려준 `ApiException` 은 `ApiExceptionLog` 가 5xx 를 ERROR 와 원인 요약(`FailureCause`: 예외 사슬의 클래스, HTTP 상태, 첫 앱 프레임. 메시지는 넣지 않는다)으로, 4xx 를 INFO 로 남긴다 |
+| `shared/config` | 시계, 서비스 시간대 설정(`ServiceTimeProperties`), 스케줄링, 보안 필터 설정, 실행 중에 쓰는 설정을 읽는 `LiveProperties`([ADR-20261007 / live-properties](adr/ADR-20261007-live-properties.md)). 그 빈을 만드는 `LivePropertiesConfig` 는 기능 패키지의 설정을 가져오므로 루트 패키지에 둔다 |
+| `shared/util` | 외부 서비스의 글을 감싸는 함수와 문자열 지문, 에이전트가 만든 파일에 붙이는 `Content-Security-Policy` 값(`SandboxedContentPolicy`), 도구 실패 글의 끝 줄(`ToolFailureText`), 모델 답 글에서 JSON 객체를 떼어 읽는 함수(`ModelAnswerJson`) |
+| `shared/concurrent` | 요청 밖 작업을 띄우는 `BackgroundTasks`. 띄운 작업은 맡긴 스레드의 로그 맥락(MDC)을 잇고, 밖으로 던진 예외는 스레드 이름과 함께 ERROR 로 남는다. 직접 가상 스레드를 띄우지 않는 까닭은 [ADR-20261007 / background-tasks](adr/ADR-20261007-background-tasks.md) |
+| `shared/domain/type` | 모든 패키지가 권한 판정에 읽는 역할 값 |
+| `shared/net` | 공개 주소만 받는 HTTP 받기. 이름을 푼 IP 를 고정해 연결하는 전송(`PinnedSocketTransport`)과 공개 IP 판정(`PublicAddresses`) |
+| `shared/purge` | 사용자 정리에서 `user` 가 부르고 `crypto` 가 구현하는 port(`UserPurgeKeys`) |
+| `crypto` | 데이터 key 와 KEK, 본문 암호화. 아래 순서 설명을 본다 |
+| `runtime` | 런타임에 묶이지 않는 실행 타입과 실행 port. 아래 순서 설명을 본다 |
+| `acp` | Agent Client Protocol 로 말하는 런타임의 실행 port 구현. 아래 순서 설명을 본다 |
+| `user` | 사용자와 첫 로그인 처리, 로그인 허용 목록과 사람을 더하고 끄는 흐름, 사용자 정리, 그룹 설정(`group_setting`) 줄을 읽고 쓰는 공통 저장소 |
+| `browser` | 사용자마다 하나씩 두는 브라우저의 상태와 전이, 브라우저 proxy 로 컨테이너 켜기와 끄기, 자동 중지와 상태 맞추기, 브라우저 중계의 접근 표식과 HTTP 창구, WebSocket([`docs/features/browser/user-browser/README.md`](../../docs/features/browser/user-browser/README.md)) |
+| `model` | 모델 선택을 담는 값과 모델 단계 값. 서비스는 아직 `chat` 에 있다 |
+| `agent` | 에이전트 등록과 사용자의 만들기·지우기, 첫 로그인에 그 사람의 에이전트 만들기, 공개 범위, Hermes profile 만들기와 거두기, 연결, 페르소나, 도구, 에이전트가 받는 Memory collection |
+| `hermes` | Runs API 호출과 profile key 조회, 대시보드 호출 |
+| `chat` | 대화, 메시지, 한 번의 실행 흐름, 대화의 모델 선택, 추천 질문 생성, 첨부 관찰 revision |
+| `usage` | 실행 기록, 실행 사건, 비용 환산, 사용량 조회, 사용자 실행 한도, 모델에게 한 번 묻는 실행의 제출과 시간 제한, 답 읽기, 실패 구분, 실행 줄 끝내기, 결과를 받지 못한 원격 실행의 정리(`ModelAskRuns`)([`docs/features/agent/execution/README.md`](../../docs/features/agent/execution/README.md)) |
+| `feedback` | 제안에 대한 사용자 반응과 실행 결과의 사건 저장, 대화 삭제와 보관 기간의 정리([`docs/features/proactive/proactive/README.md`](../../docs/features/proactive/proactive/README.md)). 위 패키지가 부르기만 하고 이 패키지는 그 패키지를 모른다 |
+| `memory` | 개인과 그룹 공용 Memory, 제안과 승인, 판 기록, 그룹의 collection 목록, 에이전트의 실행에 보이는 항목 판정, 문서 쓰기와 고치기, 기존 개인 지식의 들이기, 관리자의 에이전트 collection 설정과 빠진 항목 수 |
+| `context` | 실행에 넣을 `instructions` 조립과 문맥 묶음의 항목 모델, 그룹이 고친 공통 지침 절의 저장과 이력 |
+| `mcp` | Memory 본문 조회, 결과물 쓰기와 할 일 제안 도구의 인자 검사, 장기 토큰 인증과 profile 묶기, 요청자 판정 |
+| `orchestration` | 자식 실행, MCP `agent_*` 위임의 시작과 조회와 중지, 하위 작업과 그것을 묶은 일, 시작 전 계획, 하위 에이전트 session 등록과 실행 기록 받기 |
+| `skill` | 올린 스킬의 읽기와 쓰기, 스킬 zip 묶음의 받기와 검사, 미리보기와 올리기, 버전 디렉터리, Hermes 에 게시, 스킬 목록과 호출 이력 조회 |
+| `connector` | 플러그인 카탈로그, 사용자별 연결, 에이전트에 연결을 붙이는 바인딩, 플러그인 도구 호출의 판정과 기록 |
+| `usecase` | 사용 사례 탭의 묶음. 플러그인이 필요 없는 사례 파일과 카탈로그의 사례를 요청자의 연결과 바인딩으로 위·아래로 나눈다. 읽기만 한다([`docs/features/chat/single-chat-ui/design.md`](../../docs/features/chat/single-chat-ui/design.md) 의 「사용 사례(PR1, PR2)」) |
+| `task` | 예약 작업과 시각, 발화 기록, 발화기와 예약 turn 시작([`docs/features/proactive/schedule/README.md`](../../docs/features/proactive/schedule/README.md)) |
+| `notification` | 사용자에게 대화 밖에서 알리는 줄의 저장과 읽음 표시, 사용자 단위 SSE, 오래된 줄 정리([`docs/features/proactive/attention/README.md`](../../docs/features/proactive/attention/README.md)) |
+| `followup` | 할 일의 저장과 상태 전이, 사람이 쓰는 API, 에이전트의 제안 저장([`docs/features/proactive/attention/README.md`](../../docs/features/proactive/attention/README.md)) |
+| `proactive` | 먼저 살펴보기의 시작 전 점검, 점검 대화의 살펴보기 turn, 상한, 결과 계약의 검사와 그리기, 문제 후보의 검사와 저장, 살펴보기 트리 판정([`docs/features/proactive/proactive/README.md`](../../docs/features/proactive/proactive/README.md)) |
+| `finishedwork` | "할 일" 화면의 최근 7일 완료한 일. 다른 패키지의 기록을 모아 읽기만 한다([`docs/features/chat/todo-screen/README.md`](../../docs/features/chat/todo-screen/README.md), [ADR-20261204 / finished-work](adr/ADR-20261204-finished-work.md)) |
+| `worktree` | 작업 보드의 대기와 진행 중 작업 조립과 열 판정, `GET /api/v1/work-tree`. 다른 패키지의 기록을 모아 읽기만 한다([`docs/features/agent/work-tree/README.md`](../../docs/features/agent/work-tree/README.md), [ADR-20261207 / work-tree](adr/ADR-20261207-work-tree.md)) |
+| `taskcatalog` | 할 일 화면의 개인화 API. 보드 대기 카드의 이어 하기 열쇠와 [이어 하기], "추천" 탭의 비서의 제안과 그 시작, 숨기기, 되돌리기. 읽고 고르기만 하고 원본의 쓰기는 각 패키지의 입구로 한다([`docs/features/agent/task-catalog/README.md`](../../docs/features/agent/task-catalog/README.md)) |
+| `workspace` | 사용자 실행 공간의 파일 목록과 본문, 권한 도우미로 지우기, 관리자의 공간별 용량([`docs/features/agent/workspace/flow.md`](../../docs/features/agent/workspace/flow.md) 의 "실행 공간 파일") |
+| `quality` | 배포 뒤 확인과 품질 평가의 평가 전용 사용자, 확인 한 번의 기록(`quality_run`), 기능별 규칙 판정, 기능 묶음 평가([`docs/features/admin/agent-quality/README.md`](../../docs/features/admin/agent-quality/README.md)) |
+
+검사: `ArchitectureRules.SHARED_DOES_NOT_DEPEND_ON_DOMAINS`
+
+## 새 파일을 둘 자리
+
+1. 먼저 기능 패키지를 고른다. 책임은 위 「패키지와 책임」 표가 갖는다. 새 최상위 패키지를 만들면 아래 「최상위 패키지의 층 순서」 의 자리도 정한다.
+2. 그 기능 안에서는 위 「패키지 배치 규칙」 의 역할 표로 자리를 고른다.
+3. 관리자 전용이면 Gradle 모듈 `admin` 의 `admin.<하위 기능>` 에 둔다.
+4. 설정은 그 기능의 `config` 에 둔다([rule-24](../../docs/code-rules/rule-24.md)). 기본값은 `application.yml` 에만 적고, 테스트는 `ApplicationSettings` 로 그 값을 받는다.
+5. Spring 컨텍스트가 필요한 테스트는 아래 「통합 검사」 의 기반을 쓴다.
+
+### 엔티티와 영속 ID 의 자리
+
+`crypto.domain.entity`는 `UserDataKey`와 이후 추가하는 crypto 엔티티, 그 엔티티의 영속 ID를 둔다.
+암호화 정책과 port는 `crypto.domain`에 남긴다. `UserDataKey`의 단순 이름 또는
+`user_data_key` 표 계약으로 전체 운영 패키지에서 하나를 찾고 정확한 목적 패키지를 검사한다.
+표 계약은 중첩 타입도 포함하므로 다른 기능의 중첩 엔티티가 같은 표를 선언해도 중복이다.
+검사: `ArchitectureRules.ENTITIES_IN_OWNED_ENTITY_PACKAGE`와 `EMBEDDED_IDS_WITH_ENTITIES`.
+두 규칙은 기준 파일 없이 검사하며 다른 기능의 아직 이동하지 않은 엔티티는 제한하지 않는다.
+`@EmbeddedId` 필드·getter와 영속 상속 선언에 적용되는 `@IdClass`의 실제 타입은
+소유 엔티티와 같은 패키지에 둔다. 참조되지 않은 `@Embeddable`은 영속 ID로 허용하지 않는다.
+entity 하위 패키지는 만들지 않고 정책과 projection, event, DTO, model, enum, config는
+entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 private 비영속 구현 값뿐이다.
+
+`memory.domain.entity`는 `Memory`, `MemoryCapture`, `MemoryRevision`과 복합 ID 한 타입을 소유한다.
+기존 타입은 운영 루트 전체에서 top-level 이름 또는 표 계약으로 선택하며 각 기대 수는 1이다.
+다른 기능 이동, 표를 유지한 이름 변경, 누락과 중복도 같은 두 규칙으로 거절한다.
+새 memory 엔티티와 실제 영속 ID에도 위 배치 규칙을 적용한다.
+`MemoryPlacement`, `MemoryCollectionCount`와 event는 `memory.domain`에,
+저장 enum은 `memory.domain.type`에 남는다. 표와 JPQL 엔티티 이름, 암호화 결합 값과 시각 계약은 유지한다.
+
+## 의존 방향
+
+기능 안의 층이 서로 쓸 수 있는 방향이다. `application` 은 빈만 가리키고, 빈을 쓸 수 있는 층은 `presentation` 뿐이다.
+
+| 층 | 쓸 수 있는 층 |
+| --- | --- |
+| presentation | application, port, dto, domain, config |
+| application | port, dto, infra, domain, config |
+| port | dto, domain |
+| dto | port, domain |
+| infra | port, dto, domain, config |
+| domain | domain |
+| config | domain, dto, port, infra |
+
+**`mcp` 는 `orchestration` 을 부르고, `orchestration` 은 `mcp` 를 import 하지 않는다.**
+위임 서비스는 `McpCaller` 를 받지 않고 요청자와 origin 실행을 따로 받는다.
+두 패키지가 서로를 import 하면 한쪽을 바꿀 때 다른 쪽의 타입을 함께 바꿔야 하기 때문이다.
+검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER`
+
+### 최상위 패키지의 층 순서
+
+최상위 패키지의 순서는 `TopLevelPackageOrder.ORDER` 가 아래에서 위로 적어 갖는다.
+
+위 패키지는 아래 패키지를 쓰고 아래 패키지는 위 패키지를 import 하지 않는다.
+거꾸로 써야 하면 아래 패키지에 port 를 두고 위 패키지가 구현한다.
+새 최상위 패키지를 만들면 이 순서의 자리를 정하고 `TopLevelPackageOrder.ORDER` 에 넣는다.
+`shared` 는 순서 밖이고 어느 패키지도 쓰지 않는다.
+`runtime` 은 `crypto` 바로 위다. 런타임에 묶이지 않는 실행 타입과 실행 port 를 갖고, `hermes` 와 `acp` 가 그 port 를 구현한다([ADR-20261121 / acp-runtime](../../docs/adr/ADR-20261121-acp-runtime.md)).
+`acp` 는 `runtime` 바로 위다. Agent Client Protocol 로 말하는 런타임의 실행 port 구현이고 `runtime` 과 `shared` 만 쓴다.
+`user` 는 맨 아래다. 거의 모든 기능이 사용자와 허용 목록을 읽으므로 `shared` 밖의 어느 기능도 쓰지 않는다. 위 기능의 일은 `user.application.port` 에 port 를 두고 그 기능이 구현한다. 첫 로그인(`FirstSignInListener`)은 `agent` 와 `task`, 사람을 더할 때의 profile(`PersonProfiles`)은 `agent`, 마지막 대화 시각(`LastUserMessages`)은 `chat` 이 구현한다. 검사: `ArchitectureRules.USER_USES_ONLY_SHARED`
+`crypto` 는 `user` 바로 위지만 `user` 를 쓰지 않고 `shared` 만 쓴다. 사용자 정리의 데이터 key 지우기는 `shared.purge.UserPurgeKeys` 를 구현한다. 사용자별·그룹별 데이터 key 와 KEK 를 갖고, 본문을 저장하는 패키지가 `crypto.domain` 의 `TextCipher` 로 암호화한다. 기억은 주인(사용자나 그룹)을 받는 `OwnedTextCipher` 로 암호화한다([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). 메시지 저장은 `infra` 에서 일어나 port 를 `application` 이 아니라 `domain` 에 둔다([ADR-20261008 / data-encryption](adr/ADR-20261008-data-encryption.md)). 서버 비밀값도 같은 까닭으로 `crypto.domain.ServerSecrets` 뒤에 두고, 값의 주인 기능이 부른다([ADR-20261120 / server-secret](../../docs/adr/ADR-20261120-server-secret.md)).
+
+`usecase` 는 `connector` 바로 위다. 연결과 바인딩, 카탈로그의 사례를 읽으려고 `connector` 를, 기본 비서와 쓸 수 있는 에이전트를 구분하려고 `agent` 를 쓰고 어느 패키지도 `usecase` 를 부르지 않는다.
+`task` 는 `finishedwork` 바로 아래다. 예약 turn 을 열려고 `chat` 을, 에이전트와 주인을 다시 확인하려고 `agent` 와 `user` 를, 결과를 알리려고 `notification` 을 쓴다. 대화 목록이 작업 이름을 보이려고 `chat` 에 port(`ConversationTaskLabels`)를 두고 `task` 가 구현한다.
+`subscription` 은 `mcp` 와 `connector` 사이다. 사용자의 개인 구독 토큰을 감싸 두고, 모델 설정(`chat`), provider 선언(`model`), 데이터 key(`crypto`)를 쓴다. 범주 판정이 토큰 상태를 읽는 port(`PersonalCredentials`)는 `chat` 에, 사용자 정리 port 는 `user` 에 두고 `subscription` 이 구현한다.
+`followup` 은 `chat` 바로 위다. 대화 주인을 확인하고 공개 식별자를 얻으려고 `chat` 을 쓰고, 제안 도구(`mcp`)와 작업 트리(`worktree`)가 `followup` 을 쓴다.
+`browser`는 `worklog` 바로 위다. 관리자 목록의 사용자 이름을 읽으려고 `user`를 쓰고 사용자를 끈 사건(`shared.auth.UserAccessRevoked`)을 받는다. 넘기기와 구매 허락이 지키는 창을 확인하려고 `browser`에 `BrowserKeptTabs`를 두고 `connector`가 구현한다.
+`notification` 은 `browser` 바로 위다. 알림을 만드는 쪽(`connector`, 그 위의 패키지)이 모두 이 패키지를 부르고, 이 패키지는 알림을 받는 사용자 말고 다른 도메인을 모른다.
+`agent` 는 profile 에 묶는 MCP 토큰의 발급과 폐기를 port(`ProfileTokens`)로 부르고 `mcp` 가 구현한다.
+`agent` 는 지운 에이전트의 행을 정리할 때 위 패키지 표의 딸린 줄을 직접 지우지 않는다. `agent.application.port`에 port(`AgentPurgeParticipant`)를 두고 `chat`, `proactive`, `connector` 가 구현해, 기다릴지 답하고 자기 표의 줄을 지우거나 비운다([ADR-20261009 / agent-purge](adr/ADR-20261009-agent-purge.md)).
+`user` 는 사용자 정리 때 다른 기능의 표를 직접 지우지 않는다. 개인 데이터를 가진 기능은 port(`UserPurgeParticipant`)를 구현하고 `@Order` 로 차례를 정한다. 에이전트, 대화, 보관본, 데이터 key 는 단계와 결과가 달라 `UserPurgeAgents`, `UserPurgeConversations`, `UserPurgeVault`, `UserPurgeKeys` 로 나눈다. `UserPurgeKeys` 는 구현하는 `crypto` 모듈이 `user` 를 볼 수 없어 `shared.purge` 에 둔다([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md)).
+`finishedwork` 는 `worktree` 바로 아래다. 끝난 일을 읽으려고 `followup`, `worklog`, `connector`, `usage`, `chat` 의 `application` 을 부르고, `worktree` 만 그 응답 모양(`ChatPlace`)을 쓴다.
+`worktree` 는 `taskcatalog` 바로 아래다. 대기와 진행 중 작업을 읽으려고 `connector`, `followup`, `usage`, `chat` 의 `application` 과 `finishedwork` 의 응답 모양을 부르고, 어느 패키지도 `worktree` 를 import 하지 않는다.
+`taskcatalog` 는 `worktree` 와 `workspace` 사이다. 하다 만 일과 이어 하기를 쓰려고 `task` 를, 제안 숨기기와 다시 시킨 기록을 남기려고 `feedback` 을, 기본 대화와 메시지, 대기 글 취소 사건을 쓰려고 `chat` 을, 브리핑 줄의 짚은 일 기록을 읽으려고 `proactive` 를, 승인과 넘기기 줄의 상태를 읽으려고 `connector` 를, 제목 없이 맡긴 일의 이름을 찾으려고 `orchestration` 을, 질문 열쇠의 실행을 찾으려고 `usage` 를, 사용자 줄을 잠그려고 `user` 를 부른다. 어느 패키지도 `taskcatalog` 를 import 하지 않는다. 브리핑 이어 하기가 탭에서 다시 시킨 멈춤을 묻는 port(`TabResumes`)는 `task` 에 두고 `taskcatalog` 가 구현한다.
+`workspace` 는 `quality` 아래다. 함께 쓰는 에이전트와 관리자 용량의 에이전트 이름을 읽으려고 `agent` 를, 도는 실행 수를 읽으려고 `usage` 를, 관리자 용량의 사용자 이름을 읽으려고 `user` 를 부른다. `admin` 을 뺀 어느 패키지도 `workspace` 를 import 하지 않는다.
+`quality` 는 `workspace` 위다. 사람과 같은 길을 부르므로 그 아래 기능을 쓴다. `admin` 을 뺀 어느 패키지도 `quality` 를 import 하지 않는다.
+`admin` 은 `quality` 위, 맨 위다. 관리자 전용 화면과 API 가 기능의 `application` 을 부르고, 어느 패키지도 `admin` 을 import 하지 않는다.
+검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER`, 근거: [ADR-20261202 / package-layer-direction](adr/ADR-20261202-package-layer-direction.md)
+
+### proactive
+
+하위 기능은 `check`, `seed`, `organize` 다. `check` 는 살펴보기의 종류마다 다른 입력, 지시, 답 받기와 끝처리를 port `CheckKind` 로 나눈다.
+
+| 패키지 | 두는 것 |
+| --- | --- |
+| `proactive.check` | 자리 확인, 줄 저장, 실행 시작과 닫기, 상한. 단추와 매일 깨우기(`WakeCheck`), 사건 실행(`EventCheck`) |
+| `proactive.check.briefing` | 아침 브리핑 |
+| `proactive.check.suggest` | 비서 제안 |
+| `proactive.check.watch` | 조건 지켜보기 |
+| `proactive.check.memoryjob` | 개인 지식 처음 채우기, 하루 정리, 프로필 나누기 |
+
+`ProactiveCheckService` 는 자리를 확인하고 줄을 저장해 시작하고, `ProactiveCheckRunner` 는 turn 을 돌리고 끝을 정리한다. `ProactiveCheckService` 는 종류 패키지의 만드는 빈(`BriefingChecks` 등)에서 `CheckKind` 를 받는다. 새 종류는 구현과 만드는 빈을 더한다.
+
+가치 평가와 행동 정책, 자동 실행 동의, 매일 루프는 지웠다([옛 판단 층의 자료](../../docs/features/proactive/proactive/README.md)).
+
+`proactive` 는 `followup` 바로 위다. 살펴보기 turn 은 `ChatService.runProactiveCheck` 가 돌리고, 살펴보기만의 일은 `chat` 이 가진 port `CheckTurn` 을 `proactive` 가 구현해 넘긴다.
+`chat` 은 `proactive` 를 import 하지 않는다. 기동 정리가 끝낸 살펴보기 turn 의 답을 대화에 남기지 않도록, `chat` 의 port `RecoveredAnswerGuard` 도 `proactive` 가 구현한다. 사용자가 점검 대화를 읽으면 그 대화의 보고를 연 것으로 적도록 `chat` 의 port `CheckReportReads` 도 `proactive` 가 구현한다.
+`orchestration`, `mcp`, `connector` 는 `proactive` 보다 위라 `ProactiveCheckGuard` 로 살펴보기 트리인지 묻는다.
+살펴보기가 끝나 도는 위임 자식을 멈추는 일은 `proactive` 가 낸 `ProactiveCheckEnded` 사건을 `orchestration` 이 받아 한다.
+
+### connector
+
+`connector`는 플러그인 카탈로그와 사용자별 연결의 등록, 확인, 해제와 비밀값을 제외한 상태를 소유한다.
+연결을 에이전트에 붙이고 떼는 바인딩(`agent_connector_binding`)과 관리자 반영 완료도 이 패키지가 갖는다. `ConnectorConnectionService` 가 연결을, `ConnectorBindingService` 가 바인딩을 맡는다([ADR-20261204 / connector-binding](../../docs/adr/ADR-20261204-connector-binding.md)).
+Control Plane 은 서비스별 코드를 갖지 않는다. 연결에 필요한 선언과 원격 서버 주소는 대시보드 카탈로그에서 온다([ADR-20261204 / connector-generic-connection](adr/ADR-20261204-connector-generic-connection.md)).
+OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connector.connection` 의 카탈로그 검사를 재사용한다. Control Plane 은 제공자 이름과 서버 비밀값 줄의 이름 규칙을 안다. 서비스의 로그인·교환·취소 주소는 대시보드가 결정한다([ADR-20261120 / connector-oauth](../../docs/adr/ADR-20261120-connector-oauth.md)).
+카탈로그, 도구 호출, 설치, env, MCP probe 는 `hermes`의 `HermesConnectorClient` 가 HTTP로 호출한다.
+연결 값의 원본은 `connector_connection` 의 암호문 칸이고 `connector.connection.infra.ConnectorSecretStore` 가 감싸고 푼다. 도구 판정의 일회용 값 표식과 실행기의 값 받기(`POST /internal/connector-values`), 실행 밖 호출에 넣을 값 찾기(`hermes.application.port.ConnectorRequestValuesSource` 의 구현)는 `connector.secret` 이 맡는다([사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md)).
+
+`agent` 가 바인딩을 알아야 하는 자리는 `agent.application.port` 에 둔 port 로 부른다. `connector` 가 `agent` 보다 위라서다.
+
+port 마다의 약속은 그 인터페이스의 Javadoc 이 갖는다. 부르는 자리는 이렇다.
+
+- 붙은 연결을 읽는 port 는 공개 범위 변경과 관리자 수정(비공개 유지), 도구 저장과 스킬 게시(붙은 서버 이름을 함께 보낸다), 실행 기록의 도구 내용 가림, 먼저 살펴보기의 시작 전 점검과 지시가 부른다.
+- 연결을 모두 떼는 port 는 에이전트 지우기가 부른다.
+- 플러그인 이름을 읽는 port 는 에이전트 목록과 `agent_list` 의 할 수 있는 일이 부른다.
+- 정리에 참여하는 port 는 지운 에이전트 정리가 부른다. `connector` 의 구현은 바인딩을 지우고 연결과 승인 줄의 `agent_id` 를 비운다.
+
+`connector` 는 플러그인 도구 호출의 판정과 그 기록도 소유한다([ADR-049](adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md)).
+
+승인 줄에 넘기기(사람에게 화면을 넘기는 카드)를 열고 `HANDOFF_REQUESTED` 알림을 내는 일은 `connector.action.application.HandoffOpenings` 로 한다.
+줄 저장, 알림을 낼지와 그 본문, 알림이 데려갈 대화, 카드를 다시 읽게 하는 변경 사건(`ConnectorActionChanged`)을 이 클래스가 맡는다.
+"보고 있는 대화면 알리지 않는다" 와 "미룬 알림은 같은 넘기기에 다시 내지 않는다" 도 이 클래스에서만 판단한다.
+부르는 쪽은 넘기기 종류와 탭, 알림 본문(`HandoffNotice`)만 정한다. 넘기기를 여는 하위 기능(`action`, `approval`, `handoff`, `browserlock`) 가운데 `action` 이 가장 아래라 여기에 둔다.
+알림 없이 넘기기만 적는 곳은 지금처럼 승인 줄에 직접 적는다. 준비 중 예상 밖 화면의 멈춤 카드, 직접 결제와 결제 뒤 탭 확인, 연결 카드를 로그인 카드로 바꾸기가 그렇다.
+
+넘기기 종류마다 다른 글과 규칙(제목, 마침 글, 그만둔 글, 이어 가는 길, 비서가 스스로 넘길 수 있는지, 플러그인 알림의 탭)은 `connector.action.domain.type.HandoffNeed` 한 표가 갖는다. 다른 클래스는 종류의 묶음을 따로 만들지 않고 이 표의 메서드를 부른다.
+결제 묶음이 어느 넘기기를 닫는지는 결제의 안전 규칙이라 표에 넣지 않고 `connector.approval.domain.PaymentBundleHandoffs` 가 갖는다. 마침 단추(`HandoffButtons`)와 묶음의 상태 전이(`PaymentFlows`)가 함께 읽는다.
+
+대화 카드를 그릴 자리는 `chat.conversation.application` 의 `CardPlaceMessages` 가 정한다. 승인, 넘기기, 상품 고르기, 사이트 변경, 할 일 카드 목록은 카드를 띄운 실행만 넘기고, 아래에 그릴 답을 실행 한 번 읽기로 받는다. 카드 종류를 더할 때 실행 트리를 직접 읽어 자리를 셈하지 않는다.
+대화의 주인 확인은 `ConversationAccess` 가 맡는다. 받은 답 아래나 대화 맨 아래에 카드를 놓는 규칙은 웹의 `web/src/lib/card-list.ts` 가 갖는다.
+
+**`attention` 밖의 패키지는 `connector` 를 import 하지 않는다.** `attention` 은 지웠고 지금은 `connector` 보다 아래 층의 패키지 모두에 걸리는 규칙이다. 다른 문서가 이 이름으로 가리켜 이름만 남긴다. `connector` 가 `agent`, `hermes`, `mcp`, `orchestration`, `usage`, `user` 를 부른다. 붙일 때 스킬 이름이 겹치는지 보려고 `skill` 도 부른다. 승인 줄의 대화 권한을 확인하고 알림이 가리킬 대화의 공개 식별자를 찾으려고 `chat` 도 부른다. 승인 요청과 만료의 알림을 같은 트랜잭션에서 만들려고 `notification` 도 부른다. 넘기기 카드가 남긴 창을 확인하려고 `browser`의 `BrowserLeftTabs`도 부른다. `connector` 가 `mcp` 를 쓰므로 `mcp` 가 `connector` 를 부르면 순환이 된다. `chat` 이 승인 결과를 읽어야 할 때는 `chat` 에 port 를 두고 `connector` 가 구현한다. `mcp` 의 도구가 커넥터의 값을 읽거나 바꿔야 할 때도 `mcp.application.port` 에 port 를 두고 `connector` 가 구현한다(예: `ConnectorListing`). `quality.taskoutcome` 은 `connector` 보다 위라 구매 일의 판정 근거(고른 카드, 위험도 `PURCHASE` 승인 줄, 플러그인 도구 판정 줄)를 읽으려고 `connector.offer.application.PurchaseTaskFacts` 를 부른다. 읽기만 하고 판정은 `quality` 가 한다. 예약 작업은 `mcp.application.port.TaskRequests` 를 `task` 가 구현해 직접 지운다. 이 동작은 사람이 없는 실행 트리에서는 거절한다.
+검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER`
+
+### 합계 질의는 다른 도메인의 엔티티를 조인해도 된다
+
+`usage` 의 축별 합계가 에이전트 이름을 얻으려고 `agent` 의 엔티티를 JPQL 로 조인한다.
+줄마다 에이전트를 다시 찾으면 축 하나에 질의가 실행 수만큼 늘어나기 때문이다.
+
+층 흐름 규칙은 한 도메인 **안**의 방향만 정한다. 도메인끼리의 조인을 금지하지 않는다.
+읽기만 하는 합계 질의에 한해 이 결합을 허용한다.
+쓰는 쪽은 그렇지 않다. 다른 도메인의 상태를 바꿀 때는 그 도메인의 서비스를 부른다.
+
+## 이름 규칙
+
+- 운영 클래스의 단순 이름은 저장소 전체에서 겹치지 않는다(`SIMPLE_CLASS_NAMES_ARE_UNIQUE`, [rule-45](../../docs/code-rules/rule-45.md)).
+- 컨트롤러가 주고받는 요청과 응답 record 는 `*Dtos` 에 모은다.
+- 패키지, 타입, 메서드, 변수의 표기는 Checkstyle 이 정한다([rule-35](../../docs/code-rules/rule-35.md)).
+- 테이블과 칸은 `lower_snake_case` 다([rule-50](../../docs/code-rules/rule-50.md)).
+
+## 형식이 틀린 요청의 응답
+
+**경로 변수와 요청 인자의 형식이 틀리면 어느 경로든 400 `VALIDATION_FAILED` 다.**
+처리는 `shared/error` 의 `GlobalExceptionHandler` 가 갖는다.
+요청 본문의 형식 오류는 이 규칙에 걸리지 않고 Control Plane 에서 500 이다. 본문의 대화 식별자는 web 서버 라우트가 먼저 검사해 400 으로 막는다.
+
 ## JPA 생성 시각
 
 순수 저장 시각은 `shared.domain.CreatedAtEntity`와 `AuditedEntity`의 JPA auditing으로 기록한다.
@@ -34,258 +295,6 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 `JpaAuditingTest`가 H2 에서 확인한다. 칸의 정밀도는 `MysqlMigrationTest`가 실제 스키마로 대조한다.
 `JpaAuditingMigrationTest`는 빈 DB 전체 적용에서 감사 칸이 NULL 을 허용하는지 확인한다.
 
-## 패키지 배치 규칙
-
-결정과 근거는 [ADR-20261015 / package-layout](adr/ADR-20261015-package-layout.md) 이 갖는다.
-
-기능 패키지는 `<기능>[.<하위 기능>].<역할>` 로 나눈다. `application` 직하 클래스 수가 [rule-75](../../docs/code-rules/rule-75.md)의 상한에 닿으면 하위 기능으로 나눈다.
-하위 기능의 순서와 책임은 `SubFeatureOrder.ORDER` 와 ADR 의 「하위 기능」 표가 갖는다. 나눈 기능은 루트에 역할 패키지를 두지 않는다.
-
-| 역할 | 패키지 | 두는 것 |
-| --- | --- | --- |
-| presentation | `presentation` | 컨트롤러와 `*Dtos`, 웹 계층의 어댑터 |
-| application | `application` | Spring 빈만. 빈이 소유한 package-private 도우미는 허용한다 |
-| dto | `application.dto` | 서비스가 주고받는 record, enum, 값 클래스 |
-| port | `application.port` | 구현을 바깥에 두는 인터페이스와 그 예외 |
-| config | `config` | `@ConfigurationProperties` 와 그 값 record |
-| domain | `domain` | 엔티티, 영속 ID, 도메인 정책, 저장 enum(`domain.type`) |
-| infra | `infra` | 저장소와 외부 시스템의 어댑터 |
-
-층이 서로 쓸 수 있는 방향이다. `application` 은 빈만 가리키고, 빈을 쓸 수 있는 층은 `presentation` 뿐이다.
-
-| 층 | 쓸 수 있는 층 |
-| --- | --- |
-| presentation | application, port, dto, domain, config |
-| application | port, dto, infra, domain, config |
-| port | dto, domain |
-| dto | port, domain |
-| infra | port, dto, domain, config |
-| domain | domain |
-| config | domain, dto, port, infra |
-
-관리자 전용 화면과 API 는 루트 `admin.<하위 기능>` 으로 모은다. `admin` 은 `application`, `application.dto`, `presentation` 만 갖고, 기능의 `application` 과 `application.dto`(와 `domain.type`)만 부른다. 기능은 `admin` 을 모른다.
-`CurrentUserProvider.requireAdmin` 은 `admin` 안에서만 부른다. 사용자 기능 안에서 권한에 따라 범위만 다른 것은 기능에 남긴다.
-
-| 규칙 | 판정 | 기준 파일 |
-| --- | --- | --- |
-| `LAYER_DIRECTION` | 위 표대로만 층이 서로를 쓴다 | 얼림 |
-| `APPLICATION_ROOT_HOLDS_ONLY_BEANS` | `application` 직하의 인터페이스, record, enum, 빈이 아닌 public 클래스 | 얼림 |
-| `APPLICATION_SUBPACKAGES_ARE_DTO_AND_PORT` | `application` 아래 `dto`, `port` 가 아닌 하위 패키지 | 얼림 |
-| `PORT_PACKAGE_HOLDS_ONLY_INTERFACES`, `DTO_PACKAGE_HOLDS_ONLY_VALUES` | `port` 는 인터페이스와 그 예외, `dto` 는 값 | 없음 |
-| `CONFIGURATION_PROPERTIES_IN_CONFIG` | `@ConfigurationProperties` 가 `config` 밖에 있다 | 얼림 |
-| `APPLICATION_PACKAGE_SIZE` | `application` 직하가 [rule-75](../../docs/code-rules/rule-75.md)의 상한을 넘는다 | 얼림 |
-| `SUB_FEATURES_FOLLOW_ORDER` | 하위 기능이 위 하위 기능을 쓰거나 순서에 없다 | 얼림 |
-| `SPLIT_FEATURES_HAVE_NO_ROOT_ROLES` | 나눈 기능의 루트에 역할 패키지가 있다 | 얼림 |
-| `SIMPLE_CLASS_NAMES_ARE_UNIQUE` | 운영 클래스의 단순 이름이 겹친다 | 없음 |
-| `ADMIN_PACKAGE_SHAPE` | `admin` 의 패키지 모양 | 없음 |
-| `ADMIN_USES_ONLY_FEATURE_APPLICATION` | `admin` 이 기능의 `application`, `application.dto`, `domain.type` 밖을 쓴다 | 없음 |
-| `ADMIN_ENDPOINTS_REQUIRE_ADMIN` | `admin` 의 엔드포인트가 `requireAdmin` 을 부르지 않는다 | 없음 |
-| `REQUIRE_ADMIN_ONLY_IN_ADMIN` | `admin` 밖에서 `requireAdmin` 을 부른다 | 얼림 |
-
-판정 조건과 실패 메시지는 `PackageLayoutRules` 가 갖는다. 메시지는 어디에 두라고 알린다. 까닭과 예외는 [rule-70](../../docs/code-rules/rule-70.md) 부터 [rule-83](../../docs/code-rules/rule-83.md) 에 있다.
-하위 기능의 경계, 한 서비스의 일이 관리자 전용인지, `dto` 의 타입이 서비스의 입출력인지는 규칙이 판정하지 못하고 리뷰가 본다([rule-84](../../docs/code-rules/rule-84.md)).
-
-## 패키지와 책임
-
-도메인별로 나누고 각 도메인 안의 층 방향은 위 「패키지 배치 규칙」 이 정한다. `presentation` 은 `infra` 를 바로 쓰지 않는다.
-아래 표는 최상위 패키지의 책임이다. 하위 기능과 `admin` 하위 기능의 책임은 ADR 의 표가 갖는다.
-검사: `ArchitectureRules.LAYER_DIRECTION`
-
-| 패키지 | 책임 |
-| --- | --- |
-| `shared/auth` | 토큰 검사와 현재 사용자, profile 토큰 필터의 타입, 토큰의 주소를 현재 사용자로 바꾸는 port |
-| `shared/error` | 오류 코드와 응답 형태. 돌려준 `ApiException` 은 `ApiExceptionLog` 가 5xx 를 ERROR 와 원인 요약(`FailureCause`: 예외 사슬의 클래스, HTTP 상태, 첫 앱 프레임. 메시지는 넣지 않는다)으로, 4xx 를 INFO 로 남긴다 |
-| `shared/config` | 시계, 서비스 시간대 설정(`ServiceTimeProperties`), 스케줄링, 보안 필터 설정, 실행 중에 쓰는 설정을 읽는 `LiveProperties`([ADR-20261007 / live-properties](adr/ADR-20261007-live-properties.md)). 그 빈을 만드는 `LivePropertiesConfig` 는 기능 패키지의 설정을 가져오므로 루트 패키지에 둔다 |
-| `shared/util` | 외부 서비스의 글을 감싸는 함수와 문자열 지문, 에이전트가 만든 파일에 붙이는 `Content-Security-Policy` 값(`SandboxedContentPolicy`), 도구 실패 글의 끝 줄(`ToolFailureText`) |
-| `shared/concurrent` | 요청 밖 작업을 띄우는 `BackgroundTasks`. 띄운 작업은 맡긴 스레드의 로그 맥락(MDC)을 잇고, 밖으로 던진 예외는 스레드 이름과 함께 ERROR 로 남는다. 직접 가상 스레드를 띄우지 않는 까닭은 [ADR-20261007 / background-tasks](adr/ADR-20261007-background-tasks.md) |
-| `shared/domain/type` | 모든 패키지가 권한 판정에 읽는 역할 값 |
-| `shared/net` | 공개 주소만 받는 HTTP 받기. 이름을 푼 IP 를 고정해 연결하는 전송(`PinnedSocketTransport`)과 공개 IP 판정(`PublicAddresses`) |
-| `crypto` | 데이터 key 와 KEK, 본문 암호화. 아래 순서 설명을 본다 |
-| `runtime` | 런타임에 묶이지 않는 실행 타입과 실행 port. 아래 순서 설명을 본다 |
-| `acp` | Agent Client Protocol 로 말하는 런타임의 실행 port 구현. 아래 순서 설명을 본다 |
-| `user` | 사용자와 첫 로그인 처리, 그룹 설정(`group_setting`) 줄을 읽고 쓰는 공통 저장소 |
-| `browser` | 사용자마다 하나씩 두는 브라우저의 상태와 전이, 브라우저 proxy 로 컨테이너 켜기와 끄기, 자동 중지와 상태 맞추기, 브라우저 중계의 접근 표식과 HTTP 창구, WebSocket([`docs/features/browser/user-browser/README.md`](../../docs/features/browser/user-browser/README.md)) |
-| `model` | 모델 선택을 담는 값과 모델 단계 값. 서비스는 아직 `chat` 에 있다 |
-| `agent` | 에이전트 등록과 사용자의 만들기·지우기, 공개 범위, Hermes profile 연결, 페르소나, 도구, 에이전트가 받는 Memory collection |
-| `hermes` | Runs API 호출과 profile key 조회, 대시보드 호출 |
-| `chat` | 대화, 메시지, 한 번의 실행 흐름, 대화의 모델 선택, 추천 질문 생성, 첨부 관찰 revision |
-| `usage` | 실행 기록, 실행 사건, 비용 환산, 사용량 조회, 사용자 실행 한도([`docs/features/agent/execution/README.md`](../../docs/features/agent/execution/README.md)) |
-| `feedback` | 제안에 대한 사용자 반응과 실행 결과의 사건 저장, 대화 삭제와 보관 기간의 정리([`docs/features/proactive/proactive/README.md`](../../docs/features/proactive/proactive/README.md)). 위 패키지가 부르기만 하고 이 패키지는 그 패키지를 모른다 |
-| `memory` | 개인과 그룹 공용 Memory, 제안과 승인, 판 기록, 그룹의 collection 목록, 에이전트의 실행에 보이는 항목 판정, 문서 쓰기와 고치기, 기존 개인 지식의 들이기, 관리자의 에이전트 collection 설정과 빠진 항목 수 |
-| `context` | 실행에 넣을 `instructions` 조립과 문맥 묶음의 항목 모델, 그룹이 고친 공통 지침 절의 저장과 이력 |
-| `mcp` | Memory 본문 조회, 결과물 쓰기와 할 일 제안 도구의 인자 검사, 장기 토큰 인증과 profile 묶기, 요청자 판정 |
-| `people` | 로그인 허용 목록과 사람을 더하는 흐름, 첫 로그인에 그 사람의 에이전트 만들기 |
-| `orchestration` | 자식 실행, MCP `agent_*` 위임의 시작과 조회와 중지, 하위 에이전트 session 등록 |
-| `skill` | 올린 스킬의 읽기와 쓰기, 스킬 zip 묶음의 받기와 검사, 미리보기와 올리기, 버전 디렉터리, Hermes 에 게시, 스킬 목록과 호출 이력 조회 |
-| `connector` | 플러그인 카탈로그, 사용자별 연결, 에이전트에 연결을 붙이는 바인딩, 플러그인 도구 호출의 판정과 기록 |
-| `usecase` | 사용 사례 탭의 묶음. 플러그인이 필요 없는 사례 파일과 카탈로그의 사례를 요청자의 연결과 바인딩으로 위·아래로 나눈다. 읽기만 한다([`docs/features/chat/single-chat-ui/design.md`](../../docs/features/chat/single-chat-ui/design.md) 의 「사용 사례(PR1, PR2)」) |
-| `task` | 예약 작업과 시각, 발화 기록, 발화기와 예약 turn 시작([`docs/features/proactive/schedule/README.md`](../../docs/features/proactive/schedule/README.md)) |
-| `notification` | 사용자에게 대화 밖에서 알리는 줄의 저장과 읽음 표시, 사용자 단위 SSE, 오래된 줄 정리([`docs/features/proactive/attention/README.md`](../../docs/features/proactive/attention/README.md)) |
-| `followup` | 할 일의 저장과 상태 전이, 사람이 쓰는 API, 에이전트의 제안 저장([`docs/features/proactive/attention/README.md`](../../docs/features/proactive/attention/README.md)) |
-| `proactive` | 먼저 살펴보기의 시작 전 점검, 점검 대화의 살펴보기 turn, 상한, 결과 계약의 검사와 그리기, 문제 후보의 검사와 저장, 살펴보기 트리 판정([`docs/features/proactive/proactive/README.md`](../../docs/features/proactive/proactive/README.md)) |
-| `finishedwork` | "할 일" 화면의 최근 7일 완료한 일. 다른 패키지의 기록을 모아 읽기만 한다([`docs/features/chat/todo-screen/README.md`](../../docs/features/chat/todo-screen/README.md), [ADR-20261204 / finished-work](adr/ADR-20261204-finished-work.md)) |
-| `worktree` | 작업 보드의 대기와 진행 중 작업 조립과 열 판정, `GET /api/v1/work-tree`. 다른 패키지의 기록을 모아 읽기만 한다([`docs/features/agent/work-tree/README.md`](../../docs/features/agent/work-tree/README.md), [ADR-20261207 / work-tree](adr/ADR-20261207-work-tree.md)) |
-| `attention` | 먼저 알리기의 판정과 지금 화면이 읽는 카드. 다른 패키지의 기록을 읽기만 한다([`docs/features/proactive/attention/README.md`](../../docs/features/proactive/attention/README.md)) |
-| `taskcatalog` | 할 일 화면의 개인화 API. 보드 대기 카드의 이어 하기 열쇠와 [이어 하기], "추천" 탭의 비서의 제안과 그 시작, 숨기기, 되돌리기. 읽고 고르기만 하고 원본의 쓰기는 각 패키지의 입구로 한다([`docs/features/agent/task-catalog/README.md`](../../docs/features/agent/task-catalog/README.md)) |
-| `workspace` | 사용자 실행 공간의 파일 목록과 본문, 권한 도우미로 지우기, 관리자의 공간별 용량([`docs/features/agent/workspace/flow.md`](../../docs/features/agent/workspace/flow.md) 의 "실행 공간 파일") |
-| `quality` | 배포 뒤 확인과 품질 평가의 평가 전용 사용자, 확인 한 번의 기록(`quality_run`), 기능별 규칙 판정, 기능 묶음 평가([`docs/features/admin/agent-quality/README.md`](../../docs/features/admin/agent-quality/README.md)) |
-
-검사: `ArchitectureRules.SHARED_DOES_NOT_DEPEND_ON_DOMAINS`
-
-**`mcp` 는 `orchestration` 을 부르고, `orchestration` 은 `mcp` 를 import 하지 않는다.**
-위임 서비스는 `McpCaller` 를 받지 않고 요청자와 origin 실행을 따로 받는다.
-두 패키지가 서로를 import 하면 한쪽을 바꿀 때 다른 쪽의 타입을 함께 바꿔야 하기 때문이다.
-검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER`
-
-**경로 변수와 요청 인자의 형식이 틀리면 어느 경로든 400 `VALIDATION_FAILED` 다.**
-처리는 `shared/error` 의 `GlobalExceptionHandler` 가 갖는다.
-요청 본문의 형식 오류는 이 규칙에 걸리지 않고 Control Plane 에서 500 이다. 본문의 대화 식별자는 web 서버 라우트가 먼저 검사해 400 으로 막는다.
-
-### 에이전트 설정
-
-`agent.config`는 에이전트 생성 한도와 삭제 유예 기간의 `AgentProperties`,
-첫 에이전트의 비용 방식, 계정 범위, 기본 도구 정책인 `PeopleProperties`를 갖는다.
-`PeopleProperties`의 prefix는 `assistant.people`이지만 소유는 에이전트다.
-`AgentLifecycleService`, `AgentPurger`, `FirstAgentCreator`는 이 설정을 타입으로 주입받는다.
-기본값과 검증, Duration 단위, 도구 정책과 루트 설정 스캔은 유지한다.
-
-`FEATURE_CONFIG_PLACEMENT`는 전체 운영 타입에서 두 top-level 이름과 prefix를 확인해
-정확한 config 소유, 선언 수 1, public record, `@Validated` 계약을 검사한다.
-옛 위치 복귀, 누락과 중복, 정확히 같은 prefix를 다른 이름이나 package에서 선언하는 경우도 실패한다.
-`ConfigurationProperties`의 `prefix`와 `value` 별칭을 함께 읽고, 두 값이 다르면 거절한다.
-새 `agent.config`에는 `ConfigurationProperties`와 `Configuration` 선언,
-두 소유 설정 record 안의 중첩 값 record만 허용한다.
-서비스, 저장소, 컨트롤러, 영속 타입, 일반 값과 enum은 중첩 타입에서도 거절한다.
-`Configuration`의 정상 Component 메타 주석은 허용한다.
-이 검사는 `AgentPropertiesPlacementTest`에서 기준 파일 없이 실행하며 `test`와 `archTest`,
-CI backend 검사에 함께 포함된다. 다른 관심사의 배치는 아직 검사하지 않는다.
-공개 서비스 값과 HTTP DTO, 저장 enum의 배치 원칙은 기존 규칙을 따른다.
-검사는 타입과 클래스에 직접 붙은 주석을 대상으로 한다.
-하위 prefix와 `@Bean` 메서드의 `ConfigurationProperties` 선언은 이 규칙의 검사 범위 밖이다.
-
-### 에이전트 관리자 등록
-
-수동 profile 등록과 변경은 `admin.agent.application.AgentAdminService`가 맡고,
-`AgentCreateCommand`와 `AgentUpdateCommand`는 그 아래 `application.dto`에 둔다.
-관리 등록·목록·수정의 HTTP 경로는 `admin.agent.presentation.AgentAdminController`가,
-두 요청 record와 `AdminAgentView`는 같은 패키지의 `AgentAdminDtos`가 갖는다.
-변환기는 package-private이며 컨트롤러와 함께 둔다.
-
-저장과 실행 공간 키 갱신, 커밋 뒤 기본 도구는 `agent.application.AgentRegistrationService`가 맡는다.
-관리자 서비스는 명령과 평가 사용자 번호만 기능 서비스에 넘긴다.
-기능 서비스의 입력은 `AgentRegistration`, `AgentRevision`이고 반환은 `ManagedAgent`다.
-기본 모델을 맡는 `AgentService`는 기존 `agent.application`에 남는다. 영속 타입은 admin에 두지 않고,
-domain과 infra는 admin을 import하지 않는다.
-각 mapped 메서드는 `CurrentUserProvider.requireAdmin`을 호출하며 HTTP 권한 거절 회귀도 함께 검사한다.
-검사: `ArchitectureRules.AGENT_ADMIN_APPLICATION_PLACEMENT`, `ArchitectureRules.AGENT_ADMIN_HTTP_CONTRACT`
-
-위 검사는 전체 운영 루트에서 소유 타입 8개를 패키지와 독립적인 이름으로 선택한다.
-기대 FQN과 각 대상 수 1을 강제해 원래 위치로 되돌림, 누락·중복·빈 선택도 실패시킨다.
-현재 admin 범위의 Service·공개 application record·HTTP record·설정 선언의 역할과 의존도 검사하며,
-기존 위반 기준 파일로 얼리지 않는다. 목적별 하위 패키지도 기존 층·웹 의존 방향 검사의 대상이다.
-
-### 에이전트 지연 정리
-
-`agent.application`에 `AgentPurger`, `AgentPurgeWriter`를 두고 참여 port `AgentPurgeParticipant`는 `application.port`에 둔다.
-정리 결과 `AgentPurgeOutcome`는 `application.dto`에 둔다.
-설정 `AgentProperties`는 `agent.config`에, profile 회수 port는 `agent.application.port`에 둔다.
-참여 구현은 `chat`, `connector`, `proactive`가 소유하며 정리 실행은 구현 기능을 import하지 않는다.
-
-먼저 읽기 트랜잭션으로 대기 여부를 확인하고, 관리하는 profile을 회수한 뒤,
-쓰기 트랜잭션에서 에이전트 행을 잠그고 다시 확인한다.
-참여 표와 FK 참조를 해제한 뒤 에이전트 행을 지운다.
-`WAITING`, `GONE`, `PURGED`와 실패 시 행 보존·backoff, 주기와 설정 키는 기존 계약을 유지한다.
-
-검사: `ArchitectureRules.AGENT_PURGE_CONTRACT_PLACEMENT`
-전체 운영 루트의 top-level 이름으로 네 타입을 선택하고 기대 FQN과 각 대상 수 1을 강제한다.
-누락·중복·빈 선택과 옛 위치 복귀, purge 하위 기능의 잘못된 역할과 역방향 의존도 raw 검사로 실패한다.
-기존 층·웹 의존 규칙과 공용 fixture를 함께 쓰며 기존 위반 기준 파일을 추가하지 않는다.
-
-### 최상위 패키지의 층 순서
-
-최상위 패키지의 순서는 `TopLevelPackageOrder.ORDER` 가 아래에서 위로 적어 갖는다.
-
-위 패키지는 아래 패키지를 쓰고 아래 패키지는 위 패키지를 import 하지 않는다.
-거꾸로 써야 하면 아래 패키지에 port 를 두고 위 패키지가 구현한다.
-새 최상위 패키지를 만들면 이 순서의 자리를 정하고 `TopLevelPackageOrder.ORDER` 에 넣는다.
-`shared` 는 순서 밖이고 어느 패키지도 쓰지 않는다.
-`runtime` 은 `crypto` 바로 위다. 런타임에 묶이지 않는 실행 타입과 실행 port 를 갖고, `hermes` 와 `acp` 가 그 port 를 구현한다([ADR-20261121 / acp-runtime](../../docs/adr/ADR-20261121-acp-runtime.md)).
-`acp` 는 `runtime` 바로 위다. Agent Client Protocol 로 말하는 런타임의 실행 port 구현이고 `runtime` 과 `shared` 만 쓴다.
-`crypto` 는 맨 아래다. 사용자별·그룹별 데이터 key 와 KEK 를 갖고, 본문을 저장하는 패키지가 `crypto.domain` 의 `TextCipher` 로 암호화한다. 기억은 주인(사용자나 그룹)을 받는 `OwnedTextCipher` 로 암호화한다([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). 메시지 저장은 `infra` 에서 일어나 port 를 `application` 이 아니라 `domain` 에 둔다([ADR-20261008 / data-encryption](adr/ADR-20261008-data-encryption.md)). 서버 비밀값도 같은 까닭으로 `crypto.domain.ServerSecrets` 뒤에 두고, 값의 주인 기능이 부른다([ADR-20261120 / server-secret](../../docs/adr/ADR-20261120-server-secret.md)).
-
-`crypto.domain.entity`는 `UserDataKey`와 이후 추가하는 crypto 엔티티, 그 엔티티의 영속 ID를 둔다.
-암호화 정책과 port는 `crypto.domain`에 남긴다. `UserDataKey`의 단순 이름 또는
-`user_data_key` 표 계약으로 전체 운영 패키지에서 하나를 찾고 정확한 목적 패키지를 검사한다.
-표 계약은 중첩 타입도 포함하므로 다른 기능의 중첩 엔티티가 같은 표를 선언해도 중복이다.
-검사: `ArchitectureRules.ENTITIES_IN_OWNED_ENTITY_PACKAGE`와 `EMBEDDED_IDS_WITH_ENTITIES`.
-두 규칙은 기준 파일 없이 검사하며 다른 기능의 아직 이동하지 않은 엔티티는 제한하지 않는다.
-`@EmbeddedId` 필드·getter와 영속 상속 선언에 적용되는 `@IdClass`의 실제 타입은
-소유 엔티티와 같은 패키지에 둔다. 참조되지 않은 `@Embeddable`은 영속 ID로 허용하지 않는다.
-entity 하위 패키지는 만들지 않고 정책과 projection, event, DTO, model, enum, config는
-entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 private 비영속 구현 값뿐이다.
-
-`memory.domain.entity`는 `Memory`, `MemoryCapture`, `MemoryRevision`과 복합 ID 한 타입을 소유한다.
-기존 타입은 운영 루트 전체에서 top-level 이름 또는 표 계약으로 선택하며 각 기대 수는 1이다.
-다른 기능 이동, 표를 유지한 이름 변경, 누락과 중복도 같은 두 규칙으로 거절한다.
-새 memory 엔티티와 실제 영속 ID에도 위 배치 규칙을 적용한다.
-`MemoryPlacement`, `MemoryCollectionCount`와 event는 `memory.domain`에,
-저장 enum은 `memory.domain.type`에 남는다. 표와 JPQL 엔티티 이름, 암호화 결합 값과 시각 계약은 유지한다.
-
-`usecase` 는 `connector` 바로 위다. 연결과 바인딩, 카탈로그의 사례를 읽으려고 `connector` 를, 기본 비서와 쓸 수 있는 에이전트를 구분하려고 `agent` 를 쓰고 어느 패키지도 `usecase` 를 부르지 않는다.
-`task` 는 `finishedwork` 바로 아래다. 예약 turn 을 열려고 `chat` 을, 에이전트와 주인을 다시 확인하려고 `agent` 와 `user` 를, 결과를 알리려고 `notification` 을 쓴다. 대화 목록이 작업 이름을 보이려고 `chat` 에 port(`ConversationTaskLabels`)를 두고 `task` 가 구현한다.
-`subscription` 은 `people` 과 `connector` 사이다. 사용자의 개인 구독 토큰을 감싸 두고, 모델 설정(`chat`), provider 선언(`model`), 데이터 key(`crypto`)를 쓴다. 범주 판정이 토큰 상태를 읽는 port(`PersonalCredentials`)는 `chat` 에, 사용자 정리 port 는 `people` 에 두고 `subscription` 이 구현한다.
-`followup` 은 `chat` 바로 위다. 대화 주인을 확인하고 공개 식별자를 얻으려고 `chat` 을 쓰고, 제안 도구(`mcp`)와 먼저 알리기(`attention`)가 `followup` 을 쓴다.
-`browser`는 `user` 바로 위다. 관리자 목록의 사용자 이름을 읽으려고 `user`를 쓰고 사용자를 끈 사건(`shared.auth.UserAccessRevoked`)을 받는다. 넘기기와 구매 허락이 지키는 창을 확인하려고 `browser`에 `BrowserKeptTabs`를 두고 `connector`가 구현한다.
-`notification` 은 `user` 바로 위다. 알림을 만드는 쪽(`connector`, 그 위의 패키지)이 모두 이 패키지를 부르고, 이 패키지는 알림을 받는 사용자 말고 다른 도메인을 모른다.
-`agent` 는 지운 에이전트의 행을 정리할 때 위 패키지 표의 딸린 줄을 직접 지우지 않는다. `agent.application.port`에 port(`AgentPurgeParticipant`)를 두고 `chat`, `proactive`, `connector` 가 구현해, 기다릴지 답하고 자기 표의 줄을 지우거나 비운다([ADR-20261009 / agent-purge](adr/ADR-20261009-agent-purge.md)).
-`people` 은 사용자 정리 때 위 패키지 표의 줄을 직접 지우지 않는다. `people.application.port`에 port(`UserPurgeParticipant`)를 두고 `connector`, `task` 가 구현한다. 아래 패키지의 표는 그 패키지의 정리 빈을 부른다([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md)).
-`finishedwork` 는 `worktree` 바로 아래다. 끝난 일을 읽으려고 `followup`, `worklog`, `connector`, `usage`, `chat` 의 `application` 을 부르고, `worktree` 만 그 응답 모양(`ChatPlace`)을 쓴다.
-`worktree` 는 `attention` 바로 아래다. 대기와 진행 중 작업을 읽으려고 `connector`, `followup`, `usage`, `chat` 의 `application` 과 `finishedwork` 의 응답 모양을 부르고, 어느 패키지도 `worktree` 를 import 하지 않는다.
-`taskcatalog` 는 `attention` 과 `workspace` 사이다. 하다 만 일과 이어 하기를 쓰려고 `task` 를, 제안 숨기기와 다시 시킨 기록을 남기려고 `feedback` 을, 기본 대화와 메시지, 대기 글 취소 사건을 쓰려고 `chat` 을, 브리핑 줄의 짚은 일 기록을 읽으려고 `proactive` 를, 승인과 넘기기 줄의 상태를 읽으려고 `connector` 를, 질문 열쇠의 실행을 찾으려고 `usage` 를, 사용자 줄을 잠그려고 `user` 를 부른다. 어느 패키지도 `taskcatalog` 를 import 하지 않는다. 브리핑 이어 하기가 탭에서 다시 시킨 멈춤을 묻는 port(`TabResumes`)는 `task` 에 두고 `taskcatalog` 가 구현한다.
-`attention` 은 `taskcatalog` 바로 아래다. 먼저 알리기의 후보를 읽으려고 `usage`, `chat`, `agent`, `memory`, `connector`, `followup` 의 `application` 을 부르고, 어느 패키지도 `attention` 을 import 하지 않는다.
-`workspace` 는 `quality` 아래다. 함께 쓰는 에이전트와 관리자 용량의 에이전트 이름을 읽으려고 `agent` 를, 도는 실행 수를 읽으려고 `usage` 를, 관리자 용량의 사용자 이름을 읽으려고 `user` 를 부른다. `admin` 을 뺀 어느 패키지도 `workspace` 를 import 하지 않는다.
-`quality` 는 `workspace` 위다. 사람과 같은 길을 부르므로 그 아래 기능을 쓴다. `admin` 을 뺀 어느 패키지도 `quality` 를 import 하지 않는다.
-`admin` 은 `quality` 위, 맨 위다. 관리자 전용 화면과 API 가 기능의 `application` 을 부르고, 어느 패키지도 `admin` 을 import 하지 않는다.
-검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER`, 근거: [ADR-20261202 / package-layer-direction](adr/ADR-20261202-package-layer-direction.md)
-
-### proactive
-
-하위 기능은 `check` 하나다. 가치 평가와 행동 정책, 자동 실행 동의, 매일 루프는 지웠다([옛 판단 층의 자료](../../docs/features/proactive/proactive/README.md)).
-
-`proactive` 는 `followup` 바로 위다. 살펴보기 turn 은 `ChatService.runProactiveCheck` 가 돌리고, 살펴보기만의 일은 `chat` 이 가진 port `CheckTurn` 을 `proactive` 가 구현해 넘긴다.
-`chat` 은 `proactive` 를 import 하지 않는다. 기동 정리가 끝낸 살펴보기 turn 의 답을 대화에 남기지 않도록, `chat` 의 port `RecoveredAnswerGuard` 도 `proactive` 가 구현한다. 사용자가 점검 대화를 읽으면 그 대화의 보고를 연 것으로 적도록 `chat` 의 port `CheckReportReads` 도 `proactive` 가 구현한다.
-`orchestration`, `mcp`, `connector` 는 `proactive` 보다 위라 `ProactiveCheckGuard` 로 살펴보기 트리인지 묻는다.
-살펴보기가 끝나 도는 위임 자식을 멈추는 일은 `proactive` 가 낸 `ProactiveCheckEnded` 사건을 `orchestration` 이 받아 한다.
-
-### connector
-
-`connector`는 플러그인 카탈로그와 사용자별 연결의 등록, 확인, 해제와 비밀값을 제외한 상태를 소유한다.
-연결을 에이전트에 붙이고 떼는 바인딩(`agent_connector_binding`)과 관리자 반영 완료도 이 패키지가 갖는다. `ConnectorConnectionService` 가 연결을, `ConnectorBindingService` 가 바인딩을 맡는다([ADR-20261204 / connector-binding](../../docs/adr/ADR-20261204-connector-binding.md)).
-Control Plane 은 서비스별 코드를 갖지 않는다. 연결에 필요한 선언과 원격 서버 주소는 대시보드 카탈로그에서 온다([ADR-20261204 / connector-generic-connection](adr/ADR-20261204-connector-generic-connection.md)).
-OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connector.connection` 의 카탈로그 검사를 재사용한다. Control Plane 은 제공자 이름과 서버 비밀값 줄의 이름 규칙을 안다. 서비스의 로그인·교환·취소 주소는 대시보드가 결정한다([ADR-20261120 / connector-oauth](../../docs/adr/ADR-20261120-connector-oauth.md)).
-카탈로그, 도구 호출, 설치, env, MCP probe 는 `hermes`의 `HermesConnectorClient` 가 HTTP로 호출한다.
-연결 값의 원본은 `connector_connection` 의 암호문 칸이고 `connector.connection.infra.ConnectorSecretStore` 가 감싸고 푼다. 도구 판정의 일회용 값 표식과 실행기의 값 받기(`POST /internal/connector-values`), 실행 밖 호출에 넣을 값 찾기(`hermes.application.port.ConnectorRequestValuesSource` 의 구현), 배포 때 옮기기는 `connector.secret` 이 맡는다([사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md)).
-
-`agent` 가 바인딩을 알아야 하는 자리는 `agent.application` 에 둔 아래 port 로 부른다. `connector` 가 `agent` 보다 위라서다.
-
-| port | 하는 일 | 구현 | 부르는 곳 |
-| --- | --- | --- | --- |
-| `AgentConnectorBindings` | `hasBindings`, `connectorServers`, `connectorToolPrefixes`. 저장한 바인딩만 읽고 대시보드를 부르지 않는다 | `ConnectorBindingLookup` | 공개 범위 변경과 관리자 수정(비공개 유지), 도구 저장과 스킬 게시(붙은 서버 이름을 함께 보낸다), 실행 기록의 도구 내용 가림, 먼저 살펴보기의 시작 전 점검과 지시 |
-| `AgentConnectorDetacher` | `detachAll`. 그 에이전트의 바인딩을 모두 뗀다 | `ConnectorBindingService` | 에이전트 지우기 |
-| `AgentConnectorNames` | `readyConnectorNames`. 연결과 바인딩이 모두 `READY` 인 플러그인의 이름이다. 카탈로그 캐시가 비었으면 대시보드를 부르고, 읽지 못하면 이름을 비운다 | `ConnectorNameLookup` | 에이전트 목록과 `agent_list` 의 할 수 있는 일(`AgentCapabilitiesReader`) |
-| `AgentPurgeParticipant` | 지운 에이전트를 정리할 때 바인딩을 지우고, 연결과 승인 줄의 `agent_id` 를 비운다 | `ConnectorAgentPurge` | 지운 에이전트 정리 |
-
-`connector` 는 플러그인 도구 호출의 판정과 그 기록도 소유한다([ADR-049](adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md)).
-
-승인 줄에 넘기기(사람에게 화면을 넘기는 카드)를 열고 `HANDOFF_REQUESTED` 알림을 내는 일은 `connector.action.application.HandoffOpenings` 로 한다.
-줄 저장, 알림을 낼지와 그 본문, 알림이 데려갈 대화, 카드를 다시 읽게 하는 변경 사건(`ConnectorActionChanged`)을 이 클래스가 맡는다.
-"보고 있는 대화면 알리지 않는다" 와 "미룬 알림은 같은 넘기기에 다시 내지 않는다" 도 이 클래스에서만 판단한다.
-부르는 쪽은 넘기기 종류와 탭, 알림 본문(`HandoffNotice`)만 정한다. 넘기기를 여는 하위 기능(`action`, `approval`, `handoff`, `browserlock`) 가운데 `action` 이 가장 아래라 여기에 둔다.
-알림 없이 넘기기만 적는 곳은 지금처럼 승인 줄에 직접 적는다. 준비 중 예상 밖 화면의 멈춤 카드, 직접 결제와 결제 뒤 탭 확인, 연결 카드를 로그인 카드로 바꾸기가 그렇다.
-
-**`attention` 밖의 패키지는 `connector` 를 import 하지 않는다.** `connector` 가 `agent`, `hermes`, `mcp`, `orchestration`, `usage`, `user` 를 부른다. 붙일 때 스킬 이름이 겹치는지 보려고 `skill` 도 부른다. 승인 줄의 대화 권한을 확인하고 알림이 가리킬 대화의 공개 식별자를 찾으려고 `chat` 도 부른다. 승인 요청과 만료의 알림을 같은 트랜잭션에서 만들려고 `notification` 도 부른다. 넘기기 카드가 남긴 창을 확인하려고 `browser`의 `BrowserLeftTabs`도 부른다. `connector` 가 `mcp` 를 쓰므로 `mcp` 가 `connector` 를 부르면 순환이 된다. `chat` 이 승인 결과를 읽어야 할 때는 `chat` 에 port 를 두고 `connector` 가 구현한다. `mcp` 의 도구가 커넥터의 값을 읽거나 바꿔야 할 때도 `mcp.application.port` 에 port 를 두고 `connector` 가 구현한다(예: `ConnectorListing`). `attention` 은 `connector` 보다 위라 승인 대기를 읽으려고 `connector.action.application` 의 읽기 메서드를 부른다. `quality.taskoutcome` 도 `connector` 보다 위라 구매 일의 판정 근거(고른 카드, 위험도 `PURCHASE` 승인 줄, 플러그인 도구 판정 줄)를 읽으려고 `connector.offer.application.PurchaseTaskFacts` 를 부른다. 읽기만 하고 판정은 `quality` 가 한다. 예약 작업은 `mcp.application.port.TaskRequests` 를 `task` 가 구현해 직접 지운다. 연결 붙이기는 `mcp.application.port.ConnectorAttachRequests` 를 `connector.action` 의 `ConnectorAttachRequester` 가 구현하고 `SpecialistAgentCreator.createOnce` 로 담당을 만들어 붙인다. 두 동작 모두 사람이 없는 실행 트리에서는 거절한다.
-검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER`
-
 ## 한 번의 대화가 지나는 길
 
 1. `ChatController` 가 현재 사용자를 확인한다.
@@ -296,17 +305,8 @@ OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connec
 5. `HermesProfileKeyStore` 가 그 profile 이름의 key 파일을 읽는다. 없으면 거기서 끝난다.
 6. `AgentRuntimes` 로 고른 런타임 구현(Hermes 는 `HermesAgentRuntime` 안의 `HttpHermesRunsClient`)이 실행을 제출하고 받은 `run_id` 를 그 자리에서 실행 줄에 적는다. 보내는 모델과 effort 는 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/flow.md) 의 "모델 선택" 이 정한다.
 7. 스트림으로 오는 사건을 화면으로 중계하면서 `execution_event` 로도 옮겨 적는다.
-8. `CostEstimator` 가 토큰을 models.dev 가격표로 환산한다. 환산은 이 자리에서 한 번만 하고 쓴 가격표를 함께 적는다([ADR-004](adr/ADR-004-구독제에서도-실행-비용을-api-가격으로-환산해-보인다.md)).
+8. `CostEstimator` 가 토큰을 models.dev 가격표로 환산한다. 받은 모델 왕복이 완전하면 호출마다, 아니면 잠시 기다렸다가 받은 왕복에 실행 전체에서 모자란 토큰만 더해 환산하고 쓴 가격표를 함께 적는다. 어느 쪽인지는 `ExecutionCostSettlement` 가 고르고, 끝난 뒤에 왕복이 오면 다시 정산한다([ADR-20261224 / cost-settlement](adr/ADR-20261224-cost-settlement.md)).
 9. `ExecutionRecorder` 가 완료 기록 서비스에 위임해 4번에서 만든 줄을 끝난 상태로 갱신한다. 실패해도 그 줄은 남는다. 합계 규칙은 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/flow.md) 의 "합계와 완전성" 이 갖는다.
-
-## 합계 질의는 다른 도메인의 엔티티를 조인해도 된다
-
-`usage` 의 축별 합계가 에이전트 이름을 얻으려고 `agent` 의 엔티티를 JPQL 로 조인한다.
-줄마다 에이전트를 다시 찾으면 축 하나에 질의가 실행 수만큼 늘어나기 때문이다.
-
-층 흐름 규칙은 한 도메인 **안**의 방향만 정한다. 도메인끼리의 조인을 금지하지 않는다.
-읽기만 하는 합계 질의에 한해 이 결합을 허용한다.
-쓰는 쪽은 그렇지 않다. 다른 도메인의 상태를 바꿀 때는 그 도메인의 서비스를 부른다.
 
 ## 운영 지표와 관리 포트
 
@@ -326,7 +326,7 @@ actuator 는 앱 포트가 아닌 관리 포트(`management.server.port`, 환경
 ### 기반 주석
 
 Spring 컨텍스트가 필요한 검사는 `@SpringBootTest` 대신 `@BackendIntegrationTest` 를 단다.
-주석과 대역은 `backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/` 에 있다.
+주석과 대역은 `backend/core/src/testFixtures/java/com/bifos/assistant/testsupport/` 에 있다. `shared` 의 테스트도 쓰는 로그 수집 도구는 `backend/shared/src/testFixtures/` 의 같은 패키지에 있다.
 
 ```java
 @BackendIntegrationTest
@@ -470,38 +470,21 @@ Gradle 도구 창에서 `spotlessApply`를 실행하거나 터미널에서 같�
 | `FinalParameters`, `HiddenField` | 생성자 주입과 record 가 이름을 같게 쓰는 것이 이 저장소의 모양이다 |
 | `DesignForExtension` | Spring 빈과 싸운다 |
 
-### 코드 규칙의 기준 파일
+### 코드 규칙의 예외
 
-지금 있는 위반은 `config/checkstyle/baseline.xml` 에 `(파일, 규칙)` 한 쌍마다 한 줄로 둔다.
-지금은 error 위반을 모두 고쳐 `baseline.xml` 이 비어 있다. 파일은 새 위반을 받아들여야 할 때를 위해 남긴다.
+Checkstyle 의 기존 위반 목록은 두지 않는다([rule-45](../../docs/code-rules/rule-45.md)). 위반은 그 자리에서 고치고, 규칙을 새로 더할 때도 있던 위반을 같은 PR 에서 고친다.
+앞으로도 허용할 설계상 예외만 까닭 주석과 함께 `config/checkstyle/suppressions.xml` 에 둔다.
 
-| 언제 | 어떻게 |
-| --- | --- |
-| 기준에 든 위반을 고쳤다 | `baseline.xml` 에서 그 줄을 지운다. Checkstyle 은 쓰지 않는 기준 줄을 알리지 않으므로 고친 사람이 직접 지운다. 같은 커밋에 넣는다 |
-| 새 위반이 생겼다 | 기준에 더하지 않고 고친다 |
-| 꼭 받아들여야 한다 | 까닭을 커밋 메시지와 PR 본문에 적고 그 줄을 더한다 |
-| 규칙을 새로 더했다 | 기준을 비운 뒤 `build.gradle.kts` 의 `isIgnoreFailures` 를 잠시 `true` 로 두고 `./gradlew checkstyleMain checkstyleTest` 를 돌린다. 보고서에서 severity 가 error 인 위반의 `(파일, 규칙)` 을 뽑아 줄을 만들고 `isIgnoreFailures` 를 `false` 로 되돌린다. 뽑는 스크립트는 저장소에 두지 않는다 |
-
-줄의 모양이다. 경로 구분자는 `[\\/]` 로 쓰고, 파일 경로 순으로 둔다.
-
-```xml
-<suppress checks="(^|\.)NeedBraces(Check)?$" files="src[\\/]main[\\/]java[\\/]...[\\/]AgentService\.java$"/>
-<suppress id="lombokLogger" files="src[\\/]main[\\/]java[\\/]...[\\/]ChatService\.java$"/>
-```
-
+- 경로 구분자는 `[\\/]` 로 쓴다
 - 내장 규칙은 `checks` 로 걸고 끝을 `(Check)?$` 로 고정한다. 고정하지 않으면 `ParameterName` 이 `LambdaParameterName` 까지 억제한다
 - 정규식 규칙과 `id` 를 붙인 규칙(`RightCurly` 둘)은 `id` 로 건다. `checks` 로 걸면 같은 종류의 규칙이 모두 억제된다. `RightCurly` 를 `checks` 로 걸면 `rightCurlyAlone` 과 `rightCurlySame` 이 함께 꺼진다
-- warning 규칙은 기준에 넣지 않는다
-
-**기준은 `(파일, 규칙)` 단위라 한계가 있다.**
-줄 번호로 두면 파일을 고칠 때마다 기준이 어긋나기 때문이다.
-그 대신 기준에 든 파일에 같은 규칙의 위반이 새로 생겨도 잡지 못한다.
-그 파일을 고칠 때는 그 규칙의 위반을 모두 고치고 기준 줄을 지우는 것을 원칙으로 한다.
 
 ### 파일 길이
 
-파일 줄 수 상한은 두지 않는다([rule-44](../../docs/code-rules/rule-44.md)).
+파일 줄 수 상한은 두지 않는다.
 상한에 맞추려고 파일을 떼면 같은 상태를 여러 파일이 나눠 쓰는 얕은 모듈이 생긴다.
 파일은 줄 수가 아니라 책임과 모듈 경계로 나눈다.
 Checkstyle 의 `FileLength` 와 lint 의 `max-lines` 도 쓰지 않는다.
 메서드와 함수 길이 경고는 [rule-42](../../docs/code-rules/rule-42.md)가 그대로 유지한다.
+
+<!-- 문서 양식: code-architecture -->

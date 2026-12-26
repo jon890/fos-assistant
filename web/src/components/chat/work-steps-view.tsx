@@ -24,7 +24,6 @@ import {
 import type { Handoff } from "@/lib/handoff";
 import { stuckPreparationOffer } from "@/lib/handoff-retry";
 import type { TaskCardActions } from "./task-card";
-import { touchTarget } from "./touch-target";
 
 /**
  * 일 카드의 단계 보기다(multi-task-card design 「플러그인 카드 기다림과 단계 보기(2026-12-07)」, purchase-flow design 「PR7 카드 한
@@ -34,7 +33,7 @@ import { touchTarget } from "./touch-target";
  * 표시와 진행 안내, 또는 사람 손 카드(`waits`)를 그 안에 그린다. 나머지 단계는 빈 원과 흐린 이름이다. 줄의 고르기 카드와 구매 승인 카드는
  * 단계 종류(`stage`)로 정한 단계 안에 놓는다. 줄이 끝났고 모든 단계를 반영했으면 한 줄로 접고 「단계 보기」 로 펼친다.
  *
- * <p>단계 이름과 값은 모델이 쓴 글이라 평문으로만 그린다(rule-57). 단계 종류 코드는 자리에만 쓰고 사이트 이름으로 가르지 않는다.
+ * <p>단계 이름과 값은 모델이 쓴 글이라 평문으로만 그린다(rule-55). 단계 종류 코드는 자리에만 쓰고 사이트 이름으로 가르지 않는다.
  */
 export function WorkStepsView({
   line,
@@ -90,7 +89,7 @@ export function WorkStepsView({
         size="xs"
         aria-expanded={false}
         data-testid="work-stages-toggle"
-        className={cn(touchTarget, "mt-1 px-0")}
+        className="mt-1 mb-2.5 px-0"
         onClick={() => setOpen(true)}
       >
         단계 보기
@@ -133,7 +132,7 @@ export function WorkStepsView({
           size="xs"
           aria-expanded
           data-testid="work-stages-toggle"
-          className={cn(touchTarget, "mt-1 px-0")}
+          className="mt-1 px-0"
           onClick={() => setOpen(false)}
         >
           접기
@@ -177,8 +176,7 @@ function StepRow({
             aria-expanded={open}
             onClick={() => setOpen((value) => !value)}
             className={cn(
-              touchTarget,
-              "flex min-w-0 items-center gap-1 rounded-sm text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+              "touch-area flex min-w-0 items-center gap-1 rounded-sm text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
             )}
           >
             <ChevronRight
@@ -297,7 +295,7 @@ function lineOfferList(
   line: Pick<SubtaskLine, "offerIds">,
   actions: TaskCardActions,
 ): ProductOffer[] {
-  return (line.offerIds ?? []).flatMap((id) => {
+  return line.offerIds.flatMap((id) => {
     const offer = actions.offerOf?.(id) ?? null;
     return offer === null ? [] : [offer];
   });

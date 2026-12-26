@@ -6,7 +6,7 @@ import type { ProductOffer } from "@/lib/product-offer";
 import { readProductOffers, retryProductOffer } from "@/lib/product-offer-api";
 import type { PurchasePick } from "@/lib/purchase-approval";
 import type { TaskCard } from "@/lib/task-card";
-import { personStage } from "@/lib/last-choice";
+import { looseOffer, offerAwaiting } from "@/lib/loose-offer";
 import { ProductOfferCard, type Choice } from "./product-offer-card";
 import { PurchaseChoiceCard, type ChoiceDraft } from "./purchase-choice-card";
 import { useCardRead } from "./use-card-read";
@@ -37,18 +37,18 @@ export function useProductOffers({
   expiredLogins: ReadonlySet<string>;
   /**
    * 일 카드 목록 읽기가 답을 받았는가(실패 포함). 받기 전에는 어느 카드가 줄의 카드인지 몰라 답 아래와 맨 아래에 그리지 않는다. 먼저 답 아래에
-   * 보였다가 줄 안으로 옮겨지지 않게 한다(rule-69). 읽기가 실패하면 줄을 그리지 않으므로 모든 카드를 줄 밖에 그린다
+   * 보였다가 줄 안으로 옮겨지지 않게 한다(rule-61). 읽기가 실패하면 줄을 그리지 않으므로 모든 카드를 줄 밖에 그린다
    */
   linesReady: boolean;
 }) {
-  // 승인 칸에서 고른 값과 처음 본 개정이다. 카드가 답 아래와 맨 아래 사이를 옮겨 다시 그려져도 남게 여기서 갖는다(rule-69).
+  // 승인 칸에서 고른 값과 처음 본 개정이다. 카드가 답 아래와 맨 아래 사이를 옮겨 다시 그려져도 남게 여기서 갖는다(rule-61).
   // 고른 값은 그 개정에만 쓴다. 개정이 바뀌면 서버 기본값으로 돌아간다.
   const [picks, setPicks] = useState<
     Record<string, PurchasePick & { revision: number }>
   >({});
-  // 옵션과 수량의 고른 값이다. 카드가 단계 안과 줄 아래, 답 아래 사이를 옮겨 다시 그려져도 남게 여기서 갖는다(rule-69).
+  // 옵션과 수량의 고른 값이다. 카드가 단계 안과 줄 아래, 답 아래 사이를 옮겨 다시 그려져도 남게 여기서 갖는다(rule-61).
   const [choices, setChoices] = useState<Record<string, Choice>>({});
-  // 마지막 선택 카드에서 고르는 중인 옵션, 수량, 포인트와 카드다. 같은 까닭으로 여기서 갖는다(rule-69).
+  // 마지막 선택 카드에서 고르는 중인 옵션, 수량, 포인트와 카드다. 같은 까닭으로 여기서 갖는다(rule-61).
   const [drafts, setDrafts] = useState<Record<string, ChoiceDraft>>({});
   const [firstRevisions, setFirstRevisions] = useState<Record<string, number>>(
     {},
@@ -128,23 +128,11 @@ export function useProductOffers({
       )}
     </div>
   );
-  // 승인을 기다리는 주문서와 사람이 고르거나 바뀐 금액을 확인할 마지막 선택은 사람이 할 일이다. 띄운 답이 화면에 없어도 대화 맨 아래에 그리고 확인할 일로 센다.
-  // 수명이 지났는지는 서버가 읽을 때 정한다. 카드 안의 단추는 카드가 서버 시각으로 끈다.
-  const awaiting = (offer: ProductOffer) =>
-    offer.lastChoice
-      ? personStage(offer.lastChoice)
-      : offer.purchaseApproval?.status === "READY";
-  // 답에 붙지 않은 카드는 대화 맨 아래에 그린다. 띄운 답이 있는데 화면에 없을 뿐인 끝난 카드(고름, 취소, 만료, 접힘)는 그리지 않는다.
-  // 그 답을 읽어 오면 답 아래에 끝난 모양으로 보인다. 끝난 카드가 새 대화 차례 뒤 맨 아래에 남아 고를 수 있는 것처럼 보이지 않게 한다.
-  const looseOffer = (offer: ProductOffer) =>
-    offer.rootExecutionId === null ||
-    offer.status === "OPEN" ||
-    awaiting(offer);
   const list: CardList = cardList(offers, shownAnswers, {
     answerOf: (offer) => (outside(offer) ? offer.rootExecutionId : null),
     looseWhen: (offer) => outside(offer) && looseOffer(offer),
     // 승인을 기다리는 최종 구매 승인 카드다. 줄 안의 카드는 그 줄이 센다.
-    needs: (offer) => outside(offer) && awaiting(offer),
+    needs: (offer) => outside(offer) && offerAwaiting(offer),
     // 대화에 그리지 않은 카드는 뺀다.
     versionOf: (offer, answer) =>
       answer !== null ||
@@ -181,15 +169,13 @@ export function useProductOffers({
 export function lineOfferSets(cards: readonly TaskCard[]) {
   const lines = cards.flatMap((card) => card.subtasks);
   return {
-    inLines: new Set(lines.flatMap((line) => line.offerIds ?? [])),
+    inLines: new Set(lines.flatMap((line) => line.offerIds)),
     expiredLogins: new Set(
-      lines.flatMap((line) =>
-        line.timedOut === "LOGIN" ? (line.offerIds ?? []) : [],
-      ),
+      lines.flatMap((line) => (line.timedOut === "LOGIN" ? line.offerIds : [])),
     ),
     timedOut: new Set(
       lines.flatMap((line) => {
-        const latest = line.offerIds?.at(-1);
+        const latest = line.offerIds.at(-1);
         return line.state === "TIMED_OUT" && line.timedOut !== "LOGIN" && latest
           ? [latest]
           : [];

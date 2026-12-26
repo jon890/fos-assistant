@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -42,37 +44,36 @@ class PrepareRelogins {
         if (tab == null) {
             return Relogin.skipped("");
         }
-        return relogin.attempt(user.id(), tab, caller.id());
+        return relogin.attempt(BrowserTurnKeys.browser(caller), tab, caller.id());
     }
 
 
     /**
-     * 막은 꺼내기면 주인에게 알리고, 저장한 로그인이 마치지 못하고 남긴 로그인 탭(인증번호 단계 등)이 있으면 그 로그인 카드가 이어받게 한다. 막은 결과는 탭이
-     * 없어도 알린다. 카드가 없으면 남은 탭을 닫는다. 던지지 않는다.
+     * 막은 꺼내기면 주인에게 알리고, 방금 적은 로그인 카드가 저장한 로그인의 결과를 이어받게 한다. 카드는 남은 로그인 탭(인증번호 단계 등)과 함께
+     * 사이트가 로그인을 막았다는 표시를 받으므로, 남은 탭이 없어도 넘긴다. 카드가 없으면 남은 탭을 닫는다. 던지지 않는다.
      *
-     * @param card 방금 적은 열린 로그인 카드. 남은 탭이 있을 때만 읽는다
+     * @param card 방금 적은 열린 로그인 카드
      */
-    void handOver(Long userId, Supplier<Optional<ConnectorAction>> card, Relogin result) {
-        alerts.blocked(userId, result);
-        if (result.tab() == null) {
-            return;
-        }
+    void handOver(BrowserKey browserKey, Supplier<Optional<ConnectorAction>> card, Relogin result) {
+        alerts.blocked(browserKey.userId(), result);
         try {
             Optional<ConnectorAction> found = card.get();
             if (found.isPresent()) {
-                logins.adopt(found.get().publicId(), userId, result);
+                logins.adopt(found.get().publicId(), browserKey, result);
                 return;
             }
         } catch (RuntimeException ex) {
             log.warn("checkout relogin hand over failed kind={}", ex.getClass().getSimpleName());
         }
-        discard(userId, result);
+        if (result.tab() != null) {
+            discard(browserKey, result);
+        }
     }
 
 
     /** 카드가 이어받지 않는 로그인 탭을 닫는다. 던지지 않는다. */
-    void discard(Long userId, Relogin result) {
-        relogin.discard(userId, result);
+    void discard(BrowserKey browserKey, Relogin result) {
+        relogin.discard(browserKey, result);
     }
 
 

@@ -2,14 +2,14 @@ package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.browser.runcard.application.port.BrowserRunCards;
 import com.bifos.assistant.browser.runcard.application.port.BrowserRunOrigins;
-import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
+import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
@@ -37,7 +37,7 @@ public class ConnectorBrowserRuns implements BrowserRunCards, BrowserRunOrigins 
     private final ExecutionProgress progress;
     private final ConnectorCatalogCache catalog;
     private final ConnectorActionRepository actions;
-    private final ConnectorActionRoots actionRoots;
+    private final ExecutionAgentQuery trees;
 
 
     @Override
@@ -79,7 +79,7 @@ public class ConnectorBrowserRuns implements BrowserRunCards, BrowserRunOrigins 
             .filter(action -> pluginIds.contains(action.connectorId()))
             .map(ConnectorAction::originExecutionId)
             .toList();
-        roots.addAll(actionRoots.ofExecutions(approved).values());
+        roots.addAll(trees.treeRootIdsOf(approved).values());
         return roots.size() == 1 ? roots.stream().findFirst() : Optional.empty();
     }
 

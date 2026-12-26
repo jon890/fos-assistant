@@ -201,6 +201,8 @@ for (const source of loginFormSources) {
     expect(JSON.parse(lines[0][2])).toEqual({
       username: "fos-test-user",
       password: "fos-test-secret-K1",
+      field: "",
+      screen: "",
     });
   });
 }

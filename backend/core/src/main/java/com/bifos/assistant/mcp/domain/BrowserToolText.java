@@ -8,7 +8,11 @@ import lombok.experimental.Accessors;
 @Getter
 @Accessors(fluent = true)
 public enum BrowserToolText {
+    PAGE_TEXT_RESTARTED("page_text.restarted"),
+    PAGE_TEXT_CHANGED("page_text.changed"),
+    PAGE_TEXT_UNREAD("page_text.unread"),
     NOTICE_PAGE("notice.page"),
+    NOTICE_PAGE_AGAIN("notice.page_again"),
     NOTICE_SHOT("notice.shot"),
     NOTICE_RESTARTED("notice.restarted"),
     DONE_SCREEN_UNREAD("done.screen_unread"),
@@ -26,6 +30,9 @@ public enum BrowserToolText {
     PAGE_CHANGED_MESSAGE("page_changed.message"),
     PAGE_UNREACHABLE_MESSAGE("page_unreachable.message"),
     PAGE_UNREACHABLE_NEXT("page_unreachable.next"),
+    PAGE_WAITING_MESSAGE("page_waiting.message"),
+    PAGE_WAITING_ACT_MESSAGE("page_waiting.act.message"),
+    PAGE_WAITING_NEXT("page_waiting.next"),
     SITE_REFUSED_MESSAGE("site_refused.message"),
     SITE_REFUSED_SCREEN_MESSAGE("site_refused.screen.message"),
     SITE_REFUSED_SCREEN_NEXT("site_refused.screen.next"),

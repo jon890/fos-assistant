@@ -31,7 +31,7 @@ const NOOP = () => {};
 
 /**
  * 넘기기 번호마다 주소 바뀜의 기준과 "화면이 바뀌었어요" 표시를 든다. 같은 넘기기 카드가 답 아래와 대화 맨 아래 사이를 옮겨
- * `HandoffScreen` 이 다시 만들어져도 남게 대화 화면의 hook 이 갖는다(rule-69).
+ * `HandoffScreen` 이 다시 만들어져도 남게 대화 화면의 hook 이 갖는다(rule-61).
  */
 export function useHandoffWatches() {
   const watches = useRef(new Map<string, HandoffWatch>());
@@ -100,7 +100,7 @@ export function useHandoffWatches() {
  * `docs/features/browser/user-browser/flow.md` 의 「대화 위 화면」 이 갖는다.
  *
  * <p>시작 탭 없이 지금 화면을 연다. 넘긴 화면의 주소가 바뀌면 한 줄만 바꾸고 보내지 않는다. 판정 기준은 넘기기 번호마다 hook 이 들어
- * 카드가 자리를 옮겨도 남고(rule-69), 화면을 열 때와 「다시 열기」 에서만 비운다(스펙 DECISION31). 뒤로 가기와 Esc 는 화면만 접는다.
+ * 카드가 자리를 옮겨도 남고(rule-61), 화면을 열 때와 「다시 열기」 에서만 비운다(스펙 DECISION31). 뒤로 가기와 Esc 는 화면만 접는다.
  */
 export function HandoffScreen({
   handoff,
@@ -163,6 +163,7 @@ export function HandoffScreen({
     >
       <BrowserScreen
         key={screenKey}
+        handoffId={handoffId}
         conversationId={conversationId}
         onGivenBack={onGivenBack}
         onOpen={NOOP}

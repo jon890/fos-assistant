@@ -13,6 +13,7 @@ import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.lock.application.dto.BrowserQueueView;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
@@ -27,6 +28,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,6 +46,9 @@ class BrowserQueuedApprovalsTest {
     private final List<BrowserTurnGranted> granted = new CopyOnWriteArrayList<>();
     private final TrackingBackgroundTasks tasks = new TrackingBackgroundTasks();
     private final BrowserScreenLifecycle screens = mock(BrowserScreenLifecycle.class);
+    private final LiveProperties<BrowserTurnProperties> properties = LiveProperties.fixed(BrowserTurnProperties.class,
+        new BrowserTurnProperties(Duration.ofMillis(300), Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofMinutes(3),
+            Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5)));
     private BrowserTurns turns;
     private BrowserQueuedApprovals approvals;
 
@@ -64,8 +69,6 @@ class BrowserQueuedApprovalsTest {
         });
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
         Mockito.doAnswer(call -> granted.add(call.getArgument(0))).when(events).publishEvent(any(Object.class));
-        var properties = LiveProperties.fixed(BrowserTurnProperties.class, new BrowserTurnProperties(Duration.ofMillis(300),
-            Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15)));
         turns = new BrowserTurns(charge, holders, events, properties, clock, screens);
         approvals = new BrowserQueuedApprovals(turns, new BrowserTurnSeats(turns), tasks, properties, clock);
     }
@@ -159,6 +162,73 @@ class BrowserQueuedApprovalsTest {
         approvals.onGranted(new BrowserTurnGranted(USER, ACTION));
         tasks.awaitIdle(Duration.ofSeconds(5));
         assertThat(runs).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("줄에서 차례를 받은 승인이 넘긴 일이 먼저 끝나도, 같은 승인이 바로 다시 돌고 나면 차례를 놓아 다른 일이 받는다")
+    void releasesTurnWhenSameApprovalReentersAfterHandOffEndsFirst() throws InterruptedException {
+        runQueuedWithHandOffEndingFirst();
+
+        Optional<String> again = approvals.enter(USER, ACTION, () -> turns.holder(USER).orElseThrow(), () -> {
+        });
+
+        assertThat(again).contains(ACTION);
+        assertThat(turns.holder(USER)).as("두 번째 실행이 끝나면 차례를 놓는다").isEmpty();
+        assertThat(turns.request(USER, "turn:after", null, false).granted()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("줄에서 차례를 받은 승인이 넘긴 일이 먼저 끝나도, 같은 승인이 다시 줄에 서서 돌고 나면 차례를 놓아 다른 일이 받는다")
+    void releasesTurnWhenSameApprovalQueuesAgainAfterHandOffEndsFirst() throws InterruptedException {
+        runQueuedWithHandOffEndingFirst();
+        AtomicInteger runs = new AtomicInteger();
+
+        runQueued("turn:2", runs::incrementAndGet);
+
+        assertThat(runs).hasValue(1);
+        assertThat(turns.holder(USER)).as("두 번째 실행이 끝나면 차례를 놓는다").isEmpty();
+        assertThat(turns.request(USER, "turn:after", null, false).granted()).isTrue();
+    }
+
+
+    /** 줄에 섰다가 차례를 받은 승인이 일을 넘기고, 그 일이 차례를 놓고 끝난 뒤에야 승인의 길이 끝나는 순서를 만든다. */
+    private void runQueuedWithHandOffEndingFirst() throws InterruptedException {
+        // 넘긴 일의 스레드가 끝나야 handOff 가 돌아온다. 시간이 아니라 스레드의 끝을 기다려 순서를 정한다
+        BackgroundTasks handOffEndsFirst = mock(BackgroundTasks.class);
+        when(handOffEndsFirst.start(anyString(), any())).thenAnswer(call -> {
+            Thread thread = tasks.start(call.getArgument(0), call.getArgument(1));
+            if ("test-fast".equals(call.getArgument(0))) {
+                thread.join();
+            }
+            return thread;
+        });
+        approvals = new BrowserQueuedApprovals(turns, new BrowserTurnSeats(turns), handOffEndsFirst, properties, clock);
+        AtomicReference<Boolean> runningAfterHandOff = new AtomicReference<>();
+
+        runQueued("turn:1", () -> {
+            approvals.handOff(USER, ACTION, "test-fast", () -> {
+            });
+            runningAfterHandOff.set(approvals.running(USER, ACTION));
+            return true;
+        });
+
+        assertThat(runningAfterHandOff).as("승인의 길이 끝나기 전에 넘긴 일이 먼저 끝났다").hasValue(false);
+        assertThat(turns.holder(USER)).isEmpty();
+    }
+
+
+    /** {@code before} 가 차례를 쥔 동안 승인을 줄에 세우고, 그 일이 끝나 차례를 받은 승인의 실행이 끝날 때까지 기다린다. */
+    private void runQueued(String before, Supplier<?> run) throws InterruptedException {
+        turns.request(USER, before, null, false);
+        assertThat(approvals.enter(USER, ACTION, run, () -> {
+        })).isEmpty();
+        granted.clear();
+        states.put(before, HolderState.GONE);
+        turns.refresh(USER);
+        granted.forEach(approvals::onGranted);
+        tasks.awaitIdle(Duration.ofSeconds(5));
     }
 
 

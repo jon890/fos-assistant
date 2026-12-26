@@ -40,8 +40,8 @@ public class ModelCategoryChoices {
     /**
      * 그 대화에서 고를 수 있는 범주와 지금 도는 범주다.
      *
-     * @param conversation 대화가 아직 없으면 null 이다. 그때는 사용자 기본 범주에서 시작한다
-     * @param userDefault 사용자 기본 범주와 단계
+     * @param conversation 대화가 아직 없으면 null 이다. 그때는 {@code starting} 에서 시작한다
+     * @param starting 고른 적이 없는 대화가 시작하는 범주({@link ModelTierService#startingChoice}). null 이면 공용 범주다
      * @param sharedTiers 공용 범주의 채운 단계. 부르는 쪽이 역할에 맞춰 provider 를 뺀 것이다
      * @param internal 개인 구독 범주의 단계에 provider 를 보일지
      */
@@ -50,7 +50,7 @@ public class ModelCategoryChoices {
         Agent agent,
         ModelSetting setting,
         Conversation conversation,
-        CategoryChoice userDefault,
+        String starting,
         List<ModelTierOptions.Tier> sharedTiers,
         boolean internal) {
         List<ModelTierOptions.Category> categories = new ArrayList<>();
@@ -63,7 +63,7 @@ public class ModelCategoryChoices {
             defaultTierOf(setting.tiers(), setting.defaultTier()),
             sharedTiers));
         boolean chosen = conversation != null && conversation.modelSelectionMode() == ModelSelectionMode.TIER;
-        String stored = chosen ? conversation.modelCategory() : userDefault.category();
+        String stored = chosen ? conversation.modelCategory() : starting;
         String selected = null;
         for (Map.Entry<String, ModelSetting.PersonalCategory> entry : setting.personal().entrySet()) {
             String id = entry.getKey();
@@ -85,7 +85,7 @@ public class ModelCategoryChoices {
                 ModelCategoryKind.PERSONAL,
                 listed,
                 listed ? defaultTierOf(tiers, setting.defaultTier()) : null,
-                listed ? filledViews(tiers, provider) : List.of()));
+                listed ? filledViews(tiers, provider, declaration) : List.of()));
             if (storedHere) {
                 selected = id;
             }
@@ -97,12 +97,12 @@ public class ModelCategoryChoices {
     /**
      * 범주 고르기 요청이 대화와 사용자 기본에 저장할 범주와 단계를 정한다(설계 「범주 고르기」 의 저장 규칙 표).
      *
-     * <p>지금 범주는 {@link #listing} 이 고른 상태로 보이는 범주다. 고른 적이 없는 대화는 쓸 수 있는 사용자 기본 범주이고, 관리자가 끈
+     * <p>지금 범주는 {@link #listing} 이 고른 상태로 보이는 범주다. 고른 적이 없는 대화는 쓸 수 있는 시작 범주이고, 관리자가 끈
      * 범주를 고른 대화는 공용 범주다. 범주를 그대로 두는 요청은 단계만 바꾼다. 개인 구독 범주에서 고른 단계는 채워져 있어야 한다. 공용 범주의 단계 검증은
      * 부르는 쪽이 지금 경로({@link ModelTierService#resolveTier})로 한다. 범주를 바꾸는 요청은 바꾼 범주에서 지금 단계가 채워져
      * 있으면 그 단계를, 비었으면 그 범주의 기본 단계를 저장한다. 공용 범주가 모두 비었으면 단계를 비운다.
      *
-     * @param userDefaultCategory 요청자의 사용자 기본 범주. 고른 적이 없는 대화의 지금 범주를 정하는 데 쓴다
+     * @param starting 고른 적이 없는 대화가 시작하는 범주({@link ModelTierService#startingChoice}). 그 대화의 지금 범주를 정하는 데 쓴다
      * @param categoryGiven 요청 본문에 범주가 있는가. 범주를 모르는 옛 화면은 범주 없이 보내고, 그때는 대화에 저장된 범주를 그대로
      * 둔다. 저장된 범주를 지금 쓸 수 없으면 거절한다
      * @param category 바꿀 범주. null 이면 공용 범주다
@@ -114,11 +114,11 @@ public class ModelCategoryChoices {
         Agent agent,
         ModelSetting setting,
         Conversation conversation,
-        String userDefaultCategory,
+        String starting,
         boolean categoryGiven,
         String category,
         ModelTier tier) {
-        String current = currentCategory(user, agent, setting, conversation, userDefaultCategory);
+        String current = currentCategory(user, agent, setting, conversation, starting);
         // 옛 본문은 대화에 저장된 범주를 그대로 둔다. 배포 차례가 바뀌어도 범주가 지워지지 않게 한다
         boolean chosen = conversation.modelSelectionMode() == ModelSelectionMode.TIER;
         String target = categoryGiven ? category : chosen ? conversation.modelCategory() : current;
@@ -150,9 +150,9 @@ public class ModelCategoryChoices {
 
     /** {@link #listing} 이 고른 상태로 보이는 범주다. null 이면 공용 범주다. */
     private String currentCategory(
-        CurrentUser user, Agent agent, ModelSetting setting, Conversation conversation, String userDefaultCategory) {
+        CurrentUser user, Agent agent, ModelSetting setting, Conversation conversation, String starting) {
         boolean chosen = conversation.modelSelectionMode() == ModelSelectionMode.TIER;
-        String stored = chosen ? conversation.modelCategory() : userDefaultCategory;
+        String stored = chosen ? conversation.modelCategory() : starting;
         if (stored == null) {
             return null;
         }
@@ -195,9 +195,12 @@ public class ModelCategoryChoices {
     }
 
 
-    private static List<ModelTierOptions.Tier> filledViews(List<ModelSetting.Stop> tiers, String provider) {
+    /** @param declaration 모델 이름을 만들 선언. 없으면 null 이고 이름을 비운다 */
+    private static List<ModelTierOptions.Tier> filledViews(
+        List<ModelSetting.Stop> tiers, String provider, ModelProviderDeclaration declaration) {
         Function<ModelSetting.Stop, ModelTierOptions.Tier> view = stop -> new ModelTierOptions.Tier(
-            stop.tier(), ModelTierService.labelOf(stop.tier()), provider, stop.model(), stop.reasoningEffort());
+            stop.tier(), ModelTierService.labelOf(stop.tier()), provider, stop.model(),
+            declaration == null ? null : declaration.modelLabel(stop.model()), stop.reasoningEffort());
         return tiers.stream().filter(stop -> !stop.isEmpty()).map(view).toList();
     }
 

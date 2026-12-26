@@ -20,8 +20,8 @@
 
 | 모듈 | 맡는 것 |
 | --- | --- |
-| `mcp.filespace.application` 의 새 `McpFileSpaceRead` | 쓸 수 있는 에이전트 판정, 링크 해석, 결과의 크기 맞추기와 글 모양, 실패 문장. `McpFileSpaceSearch` 와 같은 자리다 |
-| `mcp.presentation.McpFileSpaceCalls` | 인자 검사(`link`, `offset`)와 호출. `McpController` 의 도구 표에 이름을 더한다 |
+| `mcp.tool.file.application` 의 새 `McpFileSpaceRead` | 쓸 수 있는 에이전트 판정, 링크 해석, 결과의 크기 맞추기와 글 모양, 실패 문장. `McpFileSpaceSearch` 와 같은 자리다 |
+| `mcp.tool.file.application.dto.FileSpaceReadArguments` | 인자 `link`, `offset` 의 모양과 한도. 도구의 등록은 메서드의 `@McpTool` 이 갖는다 |
 | `chat.artifact.application` 의 새 `VaultFileTexts` | 보관 뿌리 행 하나를 주인 확인 뒤 풀어 제목, 설명, 형식과 글 전체를 돌려준다. 인코딩 풀기와 HTML 의 보이는 글 뽑기를 여기서 한다 |
 | `chat.artifact.domain` 의 새 `VaultTextDecoding` | 바이트를 글로 푸는 규칙(아래 "글 풀기"). 순수 함수라 도메인에 둔다 |
 | `chat.artifact.application` 의 새 `WorkFolderNotice` 와 `chat.turn.application.ChatTurnRunner` | `WorkFolderNotice` 가 결과물 폴더 단락 뒤에 "작업 폴더" 단락을 붙이고, `ChatTurnRunner` 가 그 글을 실행 입력에 넣는다 |
@@ -67,7 +67,8 @@ Hermes 의 소스로 결과 크기를 재는 방식을 확인했다. 처음에 v
 | 한 결과의 기준 | 그 길이가 50,000자를 넘으면 앞 1,500자와 저장 경로로 바뀐다. 모델의 문맥 창이 작으면 `min(50,000, 문맥 창 × 4 × 0.15)` 로 더 작아진다 | `tools/tool_result_storage.py`, `tools/budget_config.py` |
 | 200,000자 합 | 한 번의 모델 응답이 부른 도구 묶음마다 잰다. 차례로 부른 이어 읽기끼리는 더하지 않는다. 문맥 창이 작으면 `max(16,000, min(200,000, 문맥 창 × 4 × 0.30))` 로 줄어든다. 128K 토큰 모델이면 약 153,600자라 이어 읽기를 한 응답에서 함께 셋 넘게 부르면 닿는다. 도구 설명이 함께 부르지 말라고 적는 까닭이다 | `agent/tool_executor.py` 의 `_finalize_tool_batch` |
 
-Hermes 를 올릴 때 이 감싸기와 기준, 길이 비교가 그대로인지는 `hermes/tests/test_mcp_result_size_contract.py` 가 그 버전의 소스로 확인한다.
+Hermes 를 올릴 때 이 감싸기와 기준, 길이 비교가 그대로인지는 `hermes/tests/contract/test_mcp_result_size_contract.py` 가 그 버전의 소스로 확인한다.
+상한 48,000자와 셈은 `ToolResultSize` 가 갖고, 브라우저 화면 읽기(`browser_page_read`)도 같은 상한을 쓴다.
 
 지어낸 가계부 글 40,000자를 위 방식으로 잰 결과다(측정 2026-12-09).
 

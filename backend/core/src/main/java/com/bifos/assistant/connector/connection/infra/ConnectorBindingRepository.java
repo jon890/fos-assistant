@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.connection.infra;
 
 import com.bifos.assistant.connector.connection.domain.BoundConnector;
+import com.bifos.assistant.connector.connection.domain.BoundUse;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.DetachTarget;
@@ -15,6 +16,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -33,10 +35,22 @@ public interface ConnectorBindingRepository extends JpaRepository<ConnectorBindi
     List<ConnectorBinding> findByConnectionId(Long connectionId);
 
 
+    /** 그 연결들 가운데 에이전트에 붙은 줄이 있는 연결의 번호다. 트랜잭션 밖에서도 읽도록 번호만 준다. */
+    @Query("select b.connection.id from ConnectorBinding b where b.connection.id in :connectionIds")
+    Set<Long> findBoundConnectionIds(@Param("connectionIds") Collection<Long> connectionIds);
+
+
     /** 그 profile 의 에이전트에 붙은 그 플러그인의 연결이다. 실행 밖 호출의 본문에 넣을 값을 찾는다. 하나보다 많으면 고르지 않는다. */
     @Query("select b.connection from ConnectorBinding b where b.agent.hermesProfile = :profile and b.agent.deletedAt is null"
         + " and b.connection.connectorId = :connectorId")
     List<ConnectorConnection> findBoundConnections(@Param("profile") String profile, @Param("connectorId") String connectorId);
+
+
+    /** 그 profile 의 에이전트에 붙은 연결들과 마지막 사용 시각이다. 생성자 식을 문자열로 두는 까닭은 {@link #findApplyDue} 와 같다. */
+    @Query("select new com.bifos.assistant.connector.connection.domain.BoundUse(b.connection.id, b.connection.connectorId, b.mcpServer,"
+        + " b.connection.lastUsedAt)"
+        + " from ConnectorBinding b where b.agent.hermesProfile = :profile and b.agent.deletedAt is null")
+    List<BoundUse> findUsesByProfile(@Param("profile") String profile);
 
 
     Optional<ConnectorBinding> findByAgentIdAndConnectionId(Long agentId, Long connectionId);
@@ -45,9 +59,10 @@ public interface ConnectorBindingRepository extends JpaRepository<ConnectorBindi
     boolean existsByAgentId(Long agentId);
 
 
-    /** 그 플러그인들의 바인딩 번호다. 브라우저 중계 서명 비밀을 바꾼 뒤 다시 설치할 대상이다. */
-    @Query("select b.id from ConnectorBinding b where b.connection.connectorId in :connectorIds order by b.id")
-    List<Long> findIdsByConnectorIdIn(@Param("connectorIds") Collection<String> connectorIds);
+    /** 에이전트 목록이 준비하는 중인 연결을 한 번에 읽는다. 트랜잭션 밖에서 에이전트와 연결을 읽으므로 함께 가져온다. */
+    @EntityGraph(attributePaths = {"agent", "connection"})
+    List<ConnectorBinding> findByAgentIdInAndStatusAndConnectionStatus(
+        Collection<Long> agentIds, BindingStatus status, ConnectionStatus connectionStatus);
 
 
     /** 관리자 목록이 같은 그룹 사용자의 바인딩을 한 번에 읽는다. */
@@ -198,6 +213,18 @@ public interface ConnectorBindingRepository extends JpaRepository<ConnectorBindi
     @Query(value = "UPDATE agent_connector_binding SET event_watch_state = :state WHERE id = :id AND event_watch_enabled = TRUE",
         nativeQuery = true)
     int writeEventWatchState(@Param("id") Long id, @Param("state") String state);
+
+
+    /**
+     * 공유 gateway 가 새 설정으로 붙은 것을 봤을 때 반영 예정 시각을 지금으로 당긴다. {@code updated_at} 은 바꾸지 않는다. 바꾼 줄 수를 돌려준다.
+     *
+     * @param latest 이보다 늦은 예정은 그 연결 뒤에 보낸 설치의 것이라 두는 시각
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ConnectorBinding b set b.applyDueAt = :now"
+        + " where b.id = :id and b.status = com.bifos.assistant.connector.connection.domain.type.BindingStatus.PENDING"
+        + " and b.restartRequired = false and b.cyclePhase is null and b.applyDueAt > :now and b.applyDueAt <= :latest")
+    int advanceApplyDue(@Param("id") Long id, @Param("now") Instant now, @Param("latest") Instant latest);
 
 
     /** 사건 감지를 켜거나 끈다. 끌 때는 상태도 비운다. {@code updated_at} 은 바꾸지 않는다. 바꾼 줄 수를 돌려준다. */

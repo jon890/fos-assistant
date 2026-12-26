@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.connector.connection.application.dto.ConnectorErrors;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
@@ -11,9 +13,9 @@ import com.bifos.assistant.connector.connection.domain.ConnectionAuth;
 import com.bifos.assistant.connector.connection.domain.ConnectionFields;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.ListedTools;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorToolListing;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import java.util.Map;

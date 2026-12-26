@@ -25,6 +25,7 @@ import { ActionLog } from "./action-log.ts";
 import { RequestVerifier } from "./auth.ts";
 import { LoginService } from "./login-service.ts";
 import { installStream } from "./stream.ts";
+import { typedCodes } from "./typed-codes.ts";
 import {
   ChromiumUnreachable,
   type CdpHttp,
@@ -438,6 +439,8 @@ async function main(): Promise<void> {
         "cdp-port": { type: "string" },
         allow: { type: "string" },
         profile: { type: "string" },
+        // 시작 스크립트가 죽은 서비스를 다시 띄웠다
+        restarted: { type: "boolean" },
       },
     }));
   } catch (error) {
@@ -459,6 +462,7 @@ async function main(): Promise<void> {
     );
     process.exit(2);
   }
+  if (values.restarted) typedCodes.forgotten();
   const key = await readKeyFromFd();
   if (key === null) console.error("browser service started without key");
   const log = new ActionLog(values.profile);
@@ -468,7 +472,7 @@ async function main(): Promise<void> {
   const connection = new BrowserConnection(cdpPort);
   // 열쇠를 받은 서비스만 요청을 기다리지 않고 붙는다. 열쇠 없이 뜬 서비스는 아무 요청도 받지 않으므로 Chromium 에 붙지 않는다
   if (key !== null) connection.keep();
-  const windows = new BrowserWindows(cdp, connection);
+  const windows = new BrowserWindows(cdp, connection, undefined, dialogs);
   const screen = new ScreenService(windows, undefined, dialogs);
   const evaluations = new SyntheticSessions();
   const server = createService({

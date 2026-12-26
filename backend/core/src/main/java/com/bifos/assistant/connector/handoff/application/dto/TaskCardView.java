@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.handoff.application.dto;
 
 import com.bifos.assistant.agent.application.dto.AgentLabel;
-import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView;
+import com.bifos.assistant.orchestration.work.application.dto.WorkPlanView;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -36,6 +36,8 @@ import java.util.UUID;
  * @param movedAt 화면이 카드를 맨 아래로 옮길 기준 시각. 그 일에 딸린 사람 차례(넘기기, 승인, 질문, 상품 고르기와 구매 승인 카드)가 생긴 가장 늦은 시각이다. 사람
  * 차례가 없었던 카드와 계획 카드는 null 이다(docs/features/agent/work-in-view/design.md 의 "인터페이스와 데이터")
  * @param movedAfterMessageId {@code movedAt} 에 대화의 마지막이던 메시지 번호. 화면이 카드를 이 메시지 아래로 옮긴다. {@code movedAt} 이 없으면 null 이다
+ * @param orderExecutionId {@code anchorMessageId} 가 있는 일 카드를 맡긴 시각까지 그 대화에서 시작한 마지막 실행 번호. 화면이 다른 답의 카드와 순서를 견준다. 그런 실행이
+ * 없거나 다른 카드면 null 이다
  */
 public record TaskCardView(
     Long taskId,
@@ -61,7 +63,8 @@ public record TaskCardView(
     WorkPlanView.Plan plan,
     String conditions,
     Instant movedAt,
-    Long movedAfterMessageId) {
+    Long movedAfterMessageId,
+    Long orderExecutionId) {
 
     public TaskCardView {
         subtasks = subtasks == null ? List.of() : List.copyOf(subtasks);
@@ -83,7 +86,7 @@ public record TaskCardView(
         Long resultExecutionId,
         TaskCardProgress progress) {
         this(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId, resultExecutionId, progress,
-            null, null, false, null, List.of(), List.of(), null, List.of(), null, false, null, null, null, null);
+            null, null, false, null, List.of(), List.of(), null, List.of(), null, false, null, null, null, null, null);
     }
 
 
@@ -91,7 +94,7 @@ public record TaskCardView(
     public TaskCardView withMovedAt(Instant at) {
         return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
             resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan,
-            conditions, at, movedAfterMessageId);
+            conditions, at, movedAfterMessageId, orderExecutionId);
     }
 
 
@@ -99,27 +102,35 @@ public record TaskCardView(
     public TaskCardView withMovedAfter(Long messageId) {
         return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
             resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan,
-            conditions, movedAt, messageId);
+            conditions, movedAt, messageId, orderExecutionId);
+    }
+
+
+    /** 순서를 견줄 실행 번호만 바꾼 카드다. */
+    public TaskCardView withOrder(Long executionId) {
+        return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
+            resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan,
+            conditions, movedAt, movedAfterMessageId, executionId);
     }
 
 
     /** 한 줄만 바꾼 카드다. */
     public TaskCardView withProgress(TaskCardProgress line) {
         return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
-            resultExecutionId, line, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan, conditions, movedAt, movedAfterMessageId);
+            resultExecutionId, line, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan, conditions, movedAt, movedAfterMessageId, orderExecutionId);
     }
 
 
     /** 작업 이름만 바꾼 카드다. */
     public TaskCardView withTitle(String name) {
         return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
-            resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, name, asks, workTitle, partial, plan, conditions, movedAt, movedAfterMessageId);
+            resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, name, asks, workTitle, partial, plan, conditions, movedAt, movedAfterMessageId, orderExecutionId);
     }
 
 
     /** 보는 맡긴 실행 번호만 바꾼 카드다. */
     public TaskCardView withDelegations(List<Long> ids) {
         return new TaskCardView(taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId,
-            resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, ids, title, asks, workTitle, partial, plan, conditions, movedAt, movedAfterMessageId);
+            resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, ids, title, asks, workTitle, partial, plan, conditions, movedAt, movedAfterMessageId, orderExecutionId);
     }
 }

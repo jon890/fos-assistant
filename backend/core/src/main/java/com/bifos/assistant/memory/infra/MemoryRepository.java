@@ -2,6 +2,8 @@ package com.bifos.assistant.memory.infra;
 
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.MemoryCollectionCount;
+import com.bifos.assistant.memory.domain.MemoryKinds;
+import com.bifos.assistant.memory.domain.StoredMemoryText;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
@@ -22,12 +24,16 @@ import org.springframework.data.repository.query.Param;
 @Primary
 public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecificationExecutor<Memory>, MemoryEmbeddingRepository {
 
-    Optional<Memory> findByProposalDedupKey(String proposalDedupKey);
-
-
-    /** 엔티티를 먼저 읽지 않고 중복 후보의 번호만 찾는다. 쓰기 전에 잠가 다시 읽는다. */
-    @Query("select m.id from Memory m where m.proposalDedupKey = :proposalDedupKey")
-    Optional<Long> findIdByProposalDedupKey(@Param("proposalDedupKey") String proposalDedupKey);
+    /**
+     * 그 주인의 작업 지식 밖 개인 기억과 문서에 저장된 글이다. 같은 글을 찾을 때 엔티티로 올리지 않고 풀어 비교하고, 찾은 줄은 잠가 다시 읽는다(rule-68).
+     */
+    @Query("select new com.bifos.assistant.memory.domain.StoredMemoryText("
+        + "m.id, m.scope, m.ownerUserId, m.storedTitle, m.storedContent, m.storedSummary, m.dataKeyId) from Memory m"
+        + " where m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER and m.ownerUserId = :ownerUserId and m.status in :statuses"
+        + " and m.entryType in (com.bifos.assistant.memory.domain.type.MemoryEntryType.MEMORY,"
+        + " com.bifos.assistant.memory.domain.type.MemoryEntryType.DOCUMENT)"
+        + MemoryQueries.NOT_TASK_KNOWLEDGE + " order by m.id")
+    List<StoredMemoryText> findPersonalTopicTexts(@Param("ownerUserId") Long ownerUserId, @Param("statuses") Collection<MemoryStatus> statuses);
 
 
     /** 엔티티를 먼저 읽지 않고 그 주인, collection, key 의 개인 문서 번호만 찾는다. 쓰기 전에 잠가 다시 읽는다(rule-68). */
@@ -67,27 +73,6 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
         MemoryScope scope, Long ownerUserId, String collection, String documentKey);
 
 
-    /** 데이터 key 로 옮기지 않은 줄의 번호를 찾는다. 잠그지 않고 읽으므로 쓰기 전에 잠가 다시 읽는다(ADR-20261103 / memory-encryption). */
-    @Query("select m.id from Memory m where m.dataKeyId is null and m.scope <> com.bifos.assistant.memory.domain.type.MemoryScope.SERVICE order by m.id")
-    List<Long> findIdsWithoutDataKey();
-
-
-    /** 요약 칸이 아직 이관 전({@code NULL})인 줄의 번호다. 기동 요약 이관({@code MemorySummaryBackfill})이 쓴다. */
-    @Query("select m.id from Memory m where m.storedSummary is null" + MemoryQueries.NOT_TASK_KNOWLEDGE + " order by m.id")
-    List<Long> findIdsWithPendingSummary();
-
-
-    /** 요약 칸이 이관 전이고 이미 데이터 key 의 암호문인 줄의 번호다. 암호화가 켜진 설치의 요약 이관이 쓴다. */
-    @Query("select m.id from Memory m where m.storedSummary is null and m.dataKeyId is not null"
-        + MemoryQueries.NOT_TASK_KNOWLEDGE + " order by m.id")
-    List<Long> findSealedIdsWithPendingSummary();
-
-
-    /** 제안 중복 키가 있는 줄의 번호다. 기동할 때 그 키를 주인 key 의 HMAC 으로 바꾸는 데 쓴다(ADR-20261103 / memory-sensitivity-removal). */
-    @Query("select m.id from Memory m where m.proposalDedupKey is not null and m.scope <> com.bifos.assistant.memory.domain.type.MemoryScope.SERVICE order by m.id")
-    List<Long> findIdsWithProposalDedupKey();
-
-
     /**
      * 항목 한 줄을 쓰기 잠금으로 읽는다.
      *
@@ -118,12 +103,6 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
         + " or (m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.GROUP and m.groupId = :groupId))"
         + MemoryQueries.NOT_TASK_KNOWLEDGE + " group by m.collection")
     List<MemoryCollectionCount> countLoadableByCollection(@Param("userId") Long userId, @Param("groupId") Long groupId);
-
-
-    /** 출처별 지우기를 되돌린 줄에 제안 중복 키를 다시 적는다. 엔티티를 거치지 않으므로 영속 문맥을 비운다. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query(value = "update memory set proposal_dedup_key = :dedupKey where id = :id and proposal_dedup_key is null", nativeQuery = true)
-    int restoreProposalDedupKey(@Param("id") Long id, @Param("dedupKey") String dedupKey);
 
 
     /** 그 사용자의 개인 줄이 있는 collection 이다. 하루 정리가 정리할 collection 을 고른다. */
@@ -176,11 +155,6 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
     List<Long> findForgottenIdsBefore(@Param("before") Instant before);
 
 
-    /** 그 사용자들이 주인인 지우기 대기 줄의 번호다. 관리자 확정이 쓴다. */
-    @Query("select m.id from Memory m where m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.FORGOTTEN and m.ownerUserId in :userIds")
-    List<Long> findForgottenIdsOf(@Param("userIds") Collection<Long> userIds);
-
-
     /** 사용자 정리 때 그 번호의 기억 항목을 지운다. 지운 행 수를 돌려준다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from Memory m where m.id in :ids")
@@ -196,6 +170,12 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
     @Modifying(flushAutomatically = true)
     @Query(value = "update memory set superseded_by_memory_id = null where superseded_by_memory_id = :newerId", nativeQuery = true)
     int clearSupersededBy(@Param("newerId") Long newerId);
+
+
+    /** 종류만 바꾼다. 판 번호와 고친 때는 그대로다. 부르는 쪽이 그 줄을 쓰기 잠금으로 읽은 트랜잭션에서 부른다. */
+    @Modifying(flushAutomatically = true)
+    @Query("update Memory m set m.kinds = :kinds where m.id = :id")
+    int updateKinds(@Param("id") Long id, @Param("kinds") MemoryKinds kinds);
 
 
     /** key 가 빈 문서에 key 를 준다. 합치기를 되돌릴 때 옛 문서에 key 를 돌려준다. */

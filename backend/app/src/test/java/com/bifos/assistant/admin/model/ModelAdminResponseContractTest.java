@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -14,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.admin.model.application.GroupModelSettingService;
+import com.bifos.assistant.admin.model.application.dto.AddedModelChange;
 import com.bifos.assistant.admin.model.presentation.ModelAdminController;
 import com.bifos.assistant.chat.modelchoice.application.GroupModelCatalogService;
 import com.bifos.assistant.chat.modelchoice.application.ModelVisibilityService;
@@ -21,9 +23,9 @@ import com.bifos.assistant.chat.modelchoice.application.dto.CatalogRefresh;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
+import com.bifos.assistant.chat.modelchoice.application.dto.ModelSource;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
-import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -31,9 +33,11 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import com.bifos.assistant.usage.pricing.application.CostEstimator;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -49,15 +53,18 @@ class ModelAdminResponseContractTest {
     private static final CurrentUser ADMIN = new CurrentUser(2L, "dad@example.com", "아빠", 10L, UserRole.ADMIN);
     private static final String CATALOG = "/api/v1/admin/model-catalog";
     private static final String HIDDEN = "/api/v1/admin/model-hidden";
+    private static final String ADDED_MODELS = "/api/v1/admin/model-tiers/personal/personal/added-models";
 
     private final GroupModelCatalogService groupCatalog = mock(GroupModelCatalogService.class);
     private final ModelVisibilityService visibility = mock(ModelVisibilityService.class);
     private final GroupModelSettingService groupSettings = mock(GroupModelSettingService.class);
+    private final CostEstimator costs = mock(CostEstimator.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ModelAdminController(
         new CurrentUserProvider(),
         visibility,
         groupSettings,
-        groupCatalog))
+        groupCatalog,
+        costs))
         .setControllerAdvice(new GlobalExceptionHandler())
         .alwaysExpect(matchesContract("admin"))
         .build();
@@ -112,6 +119,24 @@ class ModelAdminResponseContractTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("FAILED"))
             .andExpect(jsonPath("$.refreshedAt").value(nullValue()));
+    }
+
+
+    @Test
+    @DisplayName("관리자 모델 목록은 provider 마다 가격을 모르는 모델을 알리고, 가격표를 읽지 못했으면 null 이다")
+    void listsUnpricedModels() throws Exception {
+        signIn(ADMIN);
+        var priced = new HermesModelCatalog.Provider("example", "Example", List.of("model-a", "model-b"), Map.of());
+        var unknown = new HermesModelCatalog.Provider("other", "Other", List.of("model-c"), Map.of());
+        when(groupCatalog.catalogFor(ADMIN.groupId())).thenReturn(new GroupModelCatalog(List.of(priced, unknown), List.of("low")));
+        when(costs.unpricedModels("example", List.of("model-a", "model-b"))).thenReturn(Optional.of(List.of("model-b")));
+        when(costs.unpricedModels("other", List.of("model-c"))).thenReturn(Optional.empty());
+
+        mvc.perform(get(CATALOG))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.catalog.providers[0].unpricedModels[0]").value("model-b"))
+            .andExpect(jsonPath("$.catalog.providers[0].unpricedModels.length()").value(1))
+            .andExpect(jsonPath("$.catalog.providers[1].unpricedModels").value(nullValue()));
     }
 
 
@@ -174,15 +199,57 @@ class ModelAdminResponseContractTest {
     void readsGroupTiersAndPersonalModels() throws Exception {
         signIn(ADMIN);
         var emptyTier = new ModelTierOptions.Tier(ModelTier.INSTANT, "Instant", null, null, null);
-        var model = new ModelProviderDeclaration.Model("model-a", "Model A", List.of("low"));
+        var model = new GroupModelTiers.Model("model-a", "Model A", List.of(), ModelSource.LISTED);
         var personal = new GroupModelTiers.PersonalCategoryView(
-            "personal", "개인 구독", true, true, false, List.of(emptyTier), List.of(model), List.of("example"));
+            "personal", "개인 구독", true, true, false,
+            List.of(new ModelTierOptions.Tier(ModelTier.INSTANT, "Instant", null, "model-a", "Model A", null)),
+            List.of(model), List.of("example"), false, null, List.of("model-b"));
         when(groupSettings.read(ADMIN))
-            .thenReturn(new GroupModelTiers(List.of(emptyTier), null, null, null, true, List.of(personal)));
+            .thenReturn(new GroupModelTiers(List.of(emptyTier), ModelTier.INSTANT, "personal", null, null, true, List.of(personal)));
 
         mvc.perform(get("/api/v1/admin/model-tiers"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.tiers[0].provider").value(nullValue()))
-            .andExpect(jsonPath("$.personal[0].models[0].id").value("model-a"));
+            .andExpect(jsonPath("$.groupDefaultCategory").value("personal"))
+            .andExpect(jsonPath("$.personal[0].models[0].id").value("model-a"))
+            .andExpect(jsonPath("$.personal[0].models[0].source").value("LISTED"))
+            .andExpect(jsonPath("$.personal[0].tiers[0].modelLabel").value("Model A"))
+            .andExpect(jsonPath("$.personal[0].runtimeVersion").value(nullValue()));
+    }
+
+
+    @Test
+    @DisplayName("이름 하나를 추가하고 지우는 요청은 204 로 답하고 그 이름만 넘긴다")
+    void changesOneAddedModel() throws Exception {
+        signIn(ADMIN);
+
+        for (AddedModelChange change : AddedModelChange.values()) {
+            mvc.perform(patch(ADDED_MODELS)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"change\":\"" + change + "\",\"model\":\"model-b\"}"))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+            verify(groupSettings).changeAddedModel(ADMIN, "personal", change, "model-b");
+        }
+    }
+
+
+    @Test
+    @DisplayName("바꾸는 방법이나 이름이 없는 요청은 400, 관리자가 아닌 요청은 403 이고 설정을 바꾸지 않는다")
+    void rejectsInvalidAddedModelChange() throws Exception {
+        signIn(ADMIN);
+        for (String body : List.of("{}", "{\"change\":\"ADD\",\"model\":\" \"}", "{\"model\":\"model-b\"}", "{\"change\":\"SET\",\"model\":\"model-b\"}")) {
+            mvc.perform(patch(ADDED_MODELS).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        }
+
+        signIn(MEMBER);
+        mvc.perform(patch(ADDED_MODELS)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"change\":\"ADD\",\"model\":\"model-b\"}"))
+            .andExpect(status().isForbidden());
+
+        verifyNoInteractions(groupSettings);
     }
 }

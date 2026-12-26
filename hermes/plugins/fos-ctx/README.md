@@ -40,12 +40,12 @@ top_level이 참이면 1, 거짓이면 0
 CP와 gateway의 시계를 동기화해야 하며 서로 다른 turn의 proof를 재사용할 수 없다.
 요청자·대화·업로더·메시지 연결·삭제·만료와 실행 취소를 검증한다.
 
-원본은 20MiB/60M 픽셀, 결과는 10MiB/16M 픽셀로 제한한다.
-JPEG/PNG는 crop 영역을 먼저 decode하고 픽셀을 줄이지 않는다. 정상 방향 전체는 원본 bytes를 유지한다.
-회전·crop은 흰 배경으로 합성한 PNG이고 전체 PNG bytes는 투명을 보존한다.
+원본은 20MiB/60M 픽셀, 결과는 3MB/16M 픽셀로 제한한다. 바이트 한도를 넘는 결과는 화소를 그대로 두고 흰 배경의 JPEG로 압축한다.
+JPEG/PNG는 crop 영역을 먼저 decode하고 픽셀을 줄이지 않는다. 한도 안의 정상 방향 전체는 원본 bytes를 유지한다.
+회전·crop은 흰 배경으로 합성한 PNG이고 한도 안의 전체 PNG bytes는 투명을 보존한다.
 GIF/WebP는 CP가 원본을 20MiB까지 반환하고 Linux helper가 기존 Pillow로 첫 표시 프레임을 PNG로 변환한다.
 WebP의 RIFF 길이·padding·canvas·bitstream·모든 ANMF 치수와 GIF 논리 화면·첫 descriptor는 open 전에 검사한다.
-codec의 size와 사전 치수가 같아야 decode하며 EXIF 표시 좌표와 RGBA alpha를 보존한다.
+codec의 size와 사전 치수가 같아야 decode하며 EXIF 표시 좌표와 PNG 결과의 RGBA alpha를 보존한다.
 모든 뒤 프레임을 decode하지 않으며 움직임과 뒤 프레임은 확인하지 않았다고 native text와 요약에 적는다.
 전체 결과가 크면 `region_required`, `display_width`, `display_height`, `orientation_applied=true`, `frame_index=0`을 반환한다.
 
@@ -55,7 +55,7 @@ profile별 module namespace와 reload 밖에 유지하며 프로세스를 재시
 큐 대기 15초를 포함한 전체 기한은 30초이며 redirect를 거절한다.
 원본을 받다가 5xx나 일시적인 연결 오류가 나면 남은 기한 안에서 같은 요청을 한 번 더 보낸다. 권한 거절과 변환 실패는 반복하지 않는다.
 신뢰한 helper와 현재 Python을 shell 없이 실행하고 요청은 최대 64KiB 익명 pipe로 전달한다.
-출력 PNG는 10MiB, 메타데이터는 64KiB까지 읽고 stderr와 core dump는 남기지 않는다.
+helper 출력은 10MiB, 메타데이터는 64KiB까지 읽고 stderr와 core dump는 남기지 않는다.
 Linux helper는 Pillow open 전에 RLIMIT_AS 1.5GiB와 부모 종료 SIGKILL을 적용한다.
 제한 불가 환경에서 GIF/WebP를 무제한 변환하지 않는다. timeout·권한 거절은 프로세스 그룹을 terminate·kill·wait한 뒤 슬롯을 반환한다.
 
@@ -94,7 +94,7 @@ hook 이 서명 전에 막은 호출은 모델에게 정해 둔 글만 주고 �
 
 Control Plane 의 `agent_*` 도구는 이 값으로 부모 실행을 찾고, 서명이 없거나 틀리면 거절한다.
 키와 서명 규칙은 [`hermes/plugins/fos-ctx/README.md`](README.md) 의 「`_fos_ctx` 계약」 이 소유한다.
-`hermes/tests/test_fos_ctx.py` 가 그 절의 기대 서명으로 plugin 을 검사한다.
+`hermes/plugins/fos-ctx/tests/test_fos_ctx.py` 가 그 절의 기대 서명으로 plugin 을 검사한다.
 
 | 도구 | 서명하지 못할 때 |
 | --- | --- |
@@ -186,7 +186,15 @@ profile 디렉터리에 이름 대응 파일 `.fos-connector-tools.json` 이 있
 **바인딩 profile 의 플러그인 도구 결과는 `<external-data>` 로 감싼다.**
 fos-ctx 의 `transform_tool_result` hook 이 대응 파일의 서버와 맞는 도구의 결과가 글이면 Control Plane 의 `ExternalData` 와 같은 모양으로 바꾼다.
 안내 문장 한 줄, `<external-data>` 줄, 본문, `</external-data>` 줄이다. 본문 안의 닫는 표시는 대소문자와 안쪽 공백에 상관없이 `<\/external-data>` 로 바꾼다.
-오류 글도 감싼다. 조회 재시도를 소진한 것으로 확인된 오류에는 닫는 표시 뒤에 다음 방법을 한 줄로 덧붙인다. 격리 profile 은 오류 JSON 의 `message` 만 이 안내로 바꾼다. 판정이 막은 호출은 이 hook 에 닿지 않으므로 여기 닿은 오류 글은 플러그인 서버가 낸 것이다.
+오류 글도 감싼다. 조회 재시도를 소진한 것으로 확인된 오류에는 닫는 표시 뒤에 다음 방법을 한 줄로 덧붙인다. 격리 profile 은 오류 JSON 의 `message` 만 이 안내로 바꾼다.
+**플러그인 도구를 틀린 인자로 불렀으면 닫는 표시 뒤에 맞는 인자 이름을 덧붙인다.** 도구가 Hermes 에 등록한 입력 스키마의 이름과 비교한다. 플러그인 서버는 모르는 인자를 버리고 입력 오류 코드만 돌려주고, Hermes 는 내장 도구에만 맞는 이름을 알려 주기 때문이다(`argument_names.py`).
+
+- 스키마에 없는 인자가 있거나 플러그인이 `_INVALID_INPUT` 으로 끝나는 코드로 거절했을 때만 붙인다. 인자를 비워 부른 호출도 거절되면 이름을 받는다.
+- 고쳐서 다시 부르라는 말은 `_INVALID_INPUT` 코드로 거절된 호출에만 붙인다. 다른 결과는 이미 실행됐을 수 있어 이름만 알린다. `strictObject` 스키마라 SDK 가 먼저 거절한 결과에도 이 코드가 없어 이름만 붙는다.
+- 인자의 값은 적지 않는다. fos-ctx 가 넣은 `_fos_` 인자는 이름도 적지 않는다. 이름으로 보기 어려운 긴 글은 개수만 적는다.
+- 스키마가 다른 이름을 받는다고 했거나 도구의 등록을 찾지 못하면 붙이지 않는다. 안내를 만들다 예외가 나도 결과는 감싸서 보낸다.
+
+판정이 막은 호출은 이 hook 을 거치지 않으므로 여기 온 오류 글은 플러그인 서버가 낸 것이다.
 글이 아닌 결과, 다른 도구, 옛 설치 profile 은 바꾸지 않는다. 대응 파일을 읽지 못하거나 예외가 나면 바꾸지 않고, Hermes 의 `<untrusted_tool_result>` 감싸기만 남는다.
 Hermes 가 이 hook 을 언제 부르는지는 [`hermes/docs/contract/tool-hooks.md`](../../docs/contract/tool-hooks.md#도구-결과를-바꾸는-hook) 의 "도구 결과를 바꾸는 hook" 이 갖는다.
 
@@ -197,11 +205,11 @@ hook 은 등록 이름이 대응 파일의 `tools` 에 있는 서버를 먼저 �
 | --- | --- |
 | 주소 | 위 「운영 값」 의 플러그인 정책 주소. 운영이 준다 |
 | 인증 | 그 profile 의 MCP 토큰 |
-| 제한 시간 | 시도마다 3초(`POLICY_TIMEOUT`). 이름 대응의 `offer_tools` 에 있는 상품 고르기 카드 도구만 25초(`OFFER_POLICY_TIMEOUT`)다. Control Plane 이 판정 안에서 판매처 화면을 다시 읽기 때문이고, Hermes 의 hook callback 상한(기본 30초)보다 짧다. 연결 실패, 시간 초과, 5xx 에만 같은 판정을 한 번 더 묻는다. 두 시도는 25초 기한을 공유한다. 결제 맥락이 필요한 도구와 이를 구분할 수 없는 옛 이름 대응 파일에서는 한 번만 묻는다. 판정이 없으면 남은 횟수 0을 알리고 막는다 |
+| 제한 시간 | 시도마다 3초(`POLICY_TIMEOUT`). 이름 대응의 `offer_tools`(상품 고르기 카드)와 `prepare_tools`(금융 준비)에 있는 도구만 25초(`SLOW_POLICY_TIMEOUT`)다. Control Plane 이 판정 안에서 외부 서비스를 읽기 때문이고, Hermes 의 hook callback 상한(기본 30초)보다 짧다. 연결 실패, 시간 초과, 5xx 에만 같은 판정을 한 번 더 묻는다. 두 시도는 25초 기한을 공유한다. 결제 맥락이 필요한 도구와 이를 구분할 수 없는 옛 이름 대응 파일, `prepare_tools` 의 도구는 한 번만 묻는다. 판정이 없으면 남은 횟수 0을 알리고 막는다. `prepare_tools` 의 도구는 대신 승인 카드가 만들어졌는지 모른다는 글(`PREPARE_UNKNOWN_MESSAGE`)로 막는다 |
 | 로그 | 상태 코드나 예외 종류만 남긴다. 토큰, 서명, 인자, 응답 본문은 남기지 않는다 |
 
 막을 때는 늘 글이 든 `block` 을 돌려준다. Hermes 는 글이 없는 `block` 을 통과로 읽는다. 예외의 본문을 글에 넣지 않는다.
-`hermes/tests/test_fos_ctx.py` 가 서버 쪽 검사와 같은 서명 확인 값으로 plugin 을 검사한다.
+`hermes/plugins/fos-ctx/tests/test_fos_ctx.py` 가 서버 쪽 검사와 같은 서명 확인 값으로 plugin 을 검사한다.
 
 Hermes 가 보이는 도구 이름은 `mcp__fos_assistant__<도구>` 다. 서버 이름의 `-` 가 `_` 로 바뀐다.
 서명에는 앞부분을 뗀 서버 쪽 이름을 넣는다. 서버 이름을 바꾸면 plugin 의 `TOOL_PREFIX` 도 함께 바꾼다.
@@ -319,7 +327,7 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 
 `_fos_ctx` 는 도구 이름 `found_links` 로 서명한다. 검색 결과처럼 기준 주소가 없으면 `base` 는 null 이다. `typed` 는 적어 넣은 주소가 있을 때만 붙는다.
 
-1.18.0부터 `product_page_read`로 상품 페이지를 한 번 읽고 사진 후보만 결과에 담는다. 결과 hook은 사진의 출처(`product`, `og`, `body`), 주소, 크기 점수(`size`)를 페이지의 선택 칸 `images`에 보내고, 한 변이 200px 보다 작다고 알려진 본문 그림과 크기가 적히지 않았고 이름이나 `alt` 가 배지, 아이콘, 로고, 스프라이트인 본문 그림은 빼며, 주소를 `links`에도 담는다. 이동 전 주소인 `requested`는 `typed`로도 보낸다. 원본 HTML은 도구 결과에 담지 않는다. 모델에 가는 결과의 사진 주소는 외부 데이터로 감싼다. 이 도구는 자기 toolset `fos-product-page`에 등록하고 웹 검색을 허락한 profile에서만 켜진다([Hermes 계약](../../docs/contract/settings-api.md#plugin-toolset-이름)의 "plugin toolset 이름"). 후보 형식과 받기는 [비서가 찾은 사진 기술 설계](../../../docs/features/chat/agent-found-image/design.md)의 "상품 페이지에서 대표 사진 고르기"에 있다.
+1.18.0부터 `product_page_read`로 상품 페이지를 한 번 읽고 사진 후보만 결과에 담는다. 결과 hook은 사진의 출처(`product`, `og`, `body`), 주소, 크기 점수(`size`)를 페이지의 선택 칸 `images`에 보내고, 한 변이 200px 보다 작다고 알려진 본문 그림과 크기가 적히지 않았고 이름이나 `alt` 가 배지, 아이콘, 로고, 스프라이트인 본문 그림은 빼며, 주소를 `links`에도 담는다. 이동 전 주소인 `requested`는 `typed`로도 보낸다. 1.45.0부터 사진 주소는 https 전체 주소로 준다. 상대 주소는 페이지의 첫 `<base href>`로 풀고, 없으면 최종 페이지 주소로 푼다. 모델이 결과 카드의 `image`에 그대로 쓴다([결과 항목 사진](../../../docs/features/chat/result-photo/spec.md)의 DECISION9). http 사진 주소는 https로 바꾸고, https로 받을 수 없는 주소는 뺀다. 인자로 받은 http 상품 주소도 https로 바꿔 읽는다. 검색 결과가 http 주소를 주기도 한다. 원본 HTML은 도구 결과에 담지 않는다. 모델에 가는 결과의 사진 주소는 외부 데이터로 감싼다. 이 도구는 자기 toolset `fos-product-page`에 등록하고 웹 검색을 허락한 profile에서만 켜진다([Hermes 계약](../../docs/contract/settings-api.md#plugin-toolset-이름)의 "plugin toolset 이름"). 후보 형식과 받기는 [비서가 찾은 사진 기술 설계](../../../docs/features/chat/agent-found-image/design.md)의 "상품 페이지에서 대표 사진 고르기"에 있다.
 
 무료 읽기 공급자의 순서와 실패 시 넘기는 조건, 공급자 사용량을 확인하는 방법은 [상품 페이지 읽기](../../../docs/features/chat/agent-found-image/flow.md#상품-페이지-읽기)에 있다.
 
@@ -328,7 +336,7 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 | 204 | 없다 |
 | 그 밖의 응답과 연결 실패 | 경고 로그에 상태 코드나 예외 종류만 남기고 넘어간다. 알릴 주소나 토큰, 맥락이 없을 때도 경고로 남긴다. 이 경로를 모르는 옛 Control Plane 은 인증 거절로 답한다 |
 
-두 도구의 결과 모양은 [`settings-api.md`](../../docs/contract/settings-api.md#웹-도구의-결과) 의 "웹 도구의 결과" 가 갖고, `hermes/tests/test_found_links_contract.py` 가 Hermes 소스와 대조한다.
+두 도구의 결과 모양은 [`settings-api.md`](../../docs/contract/settings-api.md#웹-도구의-결과) 의 "웹 도구의 결과" 가 갖고, `hermes/tests/contract/test_found_links_contract.py` 가 Hermes 소스와 대조한다.
 
 ### 승인 관문으로 가는 동작을 막는다
 
@@ -344,6 +352,9 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 
 판정 함수를 불러오지 못하거나 판정이 예외를 던지면 막는다. 예외 본문에 명령이나 경로가 섞일 수 있어 로그에는 종류만 남긴다.
 판정은 `approval_guard.py` 가 갖는다.
+Hermes 가 옮긴 모듈은 `moved_modules.py` 로 새 이름을 먼저 부르고, 새 이름이 없는 버전에서만 옛 이름을 쓴다. 옛 이름의 연결은 v0.27.0 에서 없어진다. fos-ctx 가 부르는 Hermes 이름의 목록은 `hermes/tests/hermes_contract.py` 의 `FOS_CTX_IMPORTS` 가 갖고, 소스 계약 테스트가 정의까지 따라간다.
+`patch` 호출에 패치 본문(`patch`)이 있으면 `mode` 와 상관없이 머리줄의 경로를 검사한다. Hermes v0.23.6 부터는 `mode` 를 도구 인자에서 빼고 인자의 모양으로 편집 종류를 정하기 때문이다.
+예외로 `path` 나 `old_string` 이 본문과 함께 오면 Hermes 는 `mode` 로 고르고, `mode` 가 없으면 거절한다. plugin 은 그때도 본문의 머리줄 경로를 검사한다.
 
 ### 도구 판정
 
@@ -354,11 +365,11 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 
 **바깥에 닿는 안전 목록 도구는 session 마다 한 번 묻는다(1.29.0 부터).** `web_search`, `web_extract`, 원격 이미지의 `vision_analyze`(`OUTWARD_TOOLS`)는 그 session 에서 처음 부를 때 같은 질의로 묻고, `allow` 를 받으면 그 session 동안 기억해 다시 묻지 않는다. 막는 답, 오류(404 포함), 토큰과 주소 없음은 막고 기억하지 않는다. 이 질의는 도구 호출 번호 앞에 `outward:`(`OUTWARD_CALL_PREFIX`)를 붙여 서명한다. 같은 이름이라도 안전 목록 밖의 호출(로컬 이미지를 읽는 `vision_analyze`)은 접두사 없이 보통 판정을 받는다. Control Plane 은 접두사가 있는 질의만 다른 판정보다 앞에서 따로 답해 하루 기억 정리 실행(그 실행을 풀지 못했으면 그 profile 에서 하루 정리가 도는 동안)만 막는다. 하루 정리 실행은 다른 에이전트 전용 기억을 읽으므로 바깥 글을 읽거나 바깥 주소로 요청을 보내는 길을 남기지 않으려는 것이다(fos-assistant [기억 저장 기준 설계](../../../docs/features/memory/memory-capture-rules/design.md) 의 "하루 정리 실행").
 
-**코드 실행 안의 호출도 session 으로 권한을 확인한다.** `hermes/tests/test_tool_guard_contract.py` 가 두 호출 지점(`execute_code` 의 RPC, 상주 kernel)의 식별 칸을 고정한다. 안전 목록 밖 호출에 session 이 없으면 막는다.
+**코드 실행 안의 호출도 session 으로 권한을 확인한다.** `hermes/tests/contract/test_tool_guard_contract.py` 가 두 호출 지점(`execute_code` 의 RPC, 상주 kernel)의 식별 칸을 고정한다. 안전 목록 밖 호출에 session 이 없으면 막는다.
 
-| Hermes | hook 이 받는 것 | fos-ctx |
-| --- | --- | --- |
-| v0.23.2 | `session_id` 는 있고 `tool_call_id` 가 없다 | `code-exec:` 뒤에 무작위 16진수 32자를 붙인 번호를 `tool_call_id` 자리에 넣어 묻는다. 보통 대화에서는 통과하고 사건 실행 트리에서는 막힌다. Control Plane 은 이 번호를 서명 확인에만 쓴다 |
+| hook 이 받는 것 | fos-ctx |
+| --- | --- |
+| `session_id` 는 있고 `tool_call_id` 가 없다 | `code-exec:` 뒤에 무작위 16진수 32자를 붙인 번호를 `tool_call_id` 자리에 넣어 묻는다. 보통 대화에서는 통과하고 사건 실행 트리에서는 막힌다. Control Plane 은 이 번호를 서명 확인에만 쓴다 |
 
 | 칸 | 값 |
 | --- | --- |
@@ -391,7 +402,9 @@ key 는 그 profile `.env` 의 MCP 토큰에서 나온다. terminal backend 가 
 
 **성공한 도구에서도 보내는 예외는 도구 설명 읽기의 이름 목록이다.** 1.31.0 부터다. `tool_describe` 기록에만 `names` 인자의 도구 이름을 `described_tool_names` 로 보낸다. Hermes 처럼 글 하나는 한 개짜리 목록으로 보고, 앞뒤 공백을 지우고 겹친 이름은 한 번만 둔다. 모델이 넣은 인자라 `[A-Za-z0-9_.:-]` 128자까지의 이름만 보내고 나머지 글은 버린다. 앞에서부터 10개(Hermes 가 한 번에 받는 수)까지 보낸다. 다른 도구의 기록에는 이 칸이 없다.
 
-**결과는 오류 종류를 고를 때만 본다.** 1.20.0 부터다. Hermes 는 결과로 판정한 실패의 종류를 모두 `tool_error` 로 넘긴다. 그래서 종류가 비었거나 `tool_error` 이면 아래 칸에서 코드를 찾아 오류 종류로 보낸다. 코드는 영문자로 시작하는 64자까지의 `[A-Za-z0-9_.:-]` 만 받는다. 모양이 틀리면 Hermes 의 값을 그대로 둔다. 예외로 끝난 도구는 Hermes 가 예외 이름을 주므로 바꾸지 않는다.
+**성공한 MCP 도구의 기록에는 사람에게 넘기고 멈췄는지를 `handed_off` 로 보낸다.** 1.41.0 부터다. 플러그인은 연결 거절, 로그인, 보안문자에서 멈추면 오류가 아닌 결과를 내므로 `status` 만으로는 끝난 호출과 구분되지 않는다. 결과의 `status` 가 `HUMAN_ACTION_REQUIRED` 이거나 `handoff` 객체가 있으면 참이고, 로그인 안내(`[다시 로그인]`, `[로그인 카드]`)로 바뀐 결과도 참이다. 결과가 글이 아니거나, 두 글자(`HUMAN_ACTION_REQUIRED`, `handoff`) 가운데 하나가 있는데 65,536자를 넘거나 JSON 으로 풀 수 없으면 칸을 보내지 않는다. 참과 거짓만 보내고 결과 본문은 보내지 않는다. Control Plane 은 이 칸이 거짓일 때만 연결의 [마지막 사용 시각](../../../docs/features/connectors/connector/flow.md#마지막-사용-시각)으로 센다. 칸이 없으면 끝났는지 알 수 없어 세지 않으므로, 이 버전을 올리기 전에는 대화의 사용 시각이 남지 않는다.
+
+**그 밖에 결과는 오류 종류를 고를 때만 본다.** 1.20.0 부터다. Hermes 는 결과로 판정한 실패의 종류를 모두 `tool_error` 로 넘긴다. 그래서 종류가 비었거나 `tool_error` 이면 아래 칸에서 코드를 찾아 오류 종류로 보낸다. 코드는 영문자로 시작하는 64자까지의 `[A-Za-z0-9_.:-]` 만 받는다. 모양이 틀리면 Hermes 의 값을 그대로 둔다. 예외로 끝난 도구는 Hermes 가 예외 이름을 주므로 바꾸지 않는다.
 
 | 도구 | 읽는 칸 |
 | --- | --- |
@@ -409,7 +422,7 @@ Hermes 의 에이전트 루프는 `transform_tool_result` 를 먼저 돌리고 `
 | 주소 | `FOS_CTX_POLICY_URL` 의 마지막 경로 조각을 `run-trace` 로 바꾼 것(`/internal/hermes/run-trace`). http(s) 가 아니거나 없으면 보내지 않는다 |
 | 인증 | `Authorization: Bearer <그 profile 의 MCP 토큰>`. 토큰이 없으면 보내지 않는다 |
 | 본문 | `{"v": 1, "records": [...]}`. 한 요청에 기록 100개, 오류 글과 인자 합 UTF-8 256KB 까지. 그보다 큰 기록 하나는 혼자 보낸다 |
-| 기록 | `kind`(`"tool"`), `session_id`, `root_session_id`, `tool_call_id`(코드 실행 안의 호출처럼 없으면 빈 글), `tool_name`, `duration_ms`(0 이면 null), `status`, `error_type`, `error_message`(실패한 기록만, 65,537자까지), `ended_at`(초 단위 실수), `sig`. `tool_describe` 기록에는 `described_tool_names`(읽은 도구 이름 목록, 비면 빈 목록)가 더 붙는다 |
+| 기록 | `kind`(`"tool"`), `session_id`, `root_session_id`, `tool_call_id`(코드 실행 안의 호출처럼 없으면 빈 글), `tool_name`, `duration_ms`(0 이면 null), `status`, `error_type`, `error_message`(실패한 기록만, 65,537자까지), `ended_at`(초 단위 실수), `sig`. `tool_describe` 기록에는 `described_tool_names`(읽은 도구 이름 목록, 비면 빈 목록)가 더 붙는다. 성공한 MCP 도구의 기록에는 `handed_off`(참이나 거짓, 알 수 없으면 칸이 없다)가 더 붙는다 |
 | 서명할 글 | `v1-run-trace`, `kind`, 루트 session, session, `tool_call_id` 를 `\n` 하나로 이은 UTF-8. key 는 `_fos_ctx` 와 같다 |
 | 답 | 202 와 `{"accepted": n}`. 틀린 기록만 버린다. plugin 은 답을 읽지 않는다 |
 | 제한 시간 | `SEND_TIMEOUT`(3초). 한 번만 보낸다 |
@@ -435,31 +448,35 @@ Control Plane 이 시작한 턴(루트 session 이 `fos-` 로 시작하고 API �
 
 **같은 요청 ID 는 한 번만 보낸다.** 순번은 턴 안에서 처음 본 요청 ID 마다 하나다. `on_session_end` 는 그 턴에서 본 고유 응답 수를 예상 수로 보낸다. 보내기에 성공한 수가 아니다. 제목 만들기, 압축 같은 보조 호출과 실패한 요청 시도는 이 hook 에 오지 않는다.
 
+**되돌아보기의 호출은 보내지 않는다.** Hermes 는 답을 끝낸 뒤 같은 session 으로 대화를 돌아보는 턴을 혼자 돌린다. 사용자가 시킨 답이 아니라서 답의 금액과 하루 한도에 넣지 않는다(사용자 결정 2026-12-24). `agent.turn_facade.detached_fork_origin()` 이 `background_review` 인 턴은 왕복과 종료 표식, 평가 집계를 모두 건너뛴다. 이 턴은 [profile 설정으로 끈다](../../docs/contract/settings-api.md#대화-뒤의-되돌아보기). 설정을 읽지 못하면 Hermes 가 켜므로 건너뛰기는 그대로 둔다.
+
 **session 은 실제로 모델을 부른 session 이다.** 최상위 턴은 루트 session 이고, 압축으로 session 이 바뀌어도 원래 루트를 쓴다. Hermes 내장 하위 에이전트는 루트와 자기 session 을 보낸다. 루트는 hook 안에서 정하고 서명도 hook 안에서 붙인다.
 
 | 칸 | 값 |
 | --- | --- |
 | 주소 | 도구 기록과 같은 서버의 `/internal/hermes/model-trace`. 주소와 토큰이 없으면 보내지 않는다 |
 | 본문 | `{"v": 1, "records": [...]}`. 한 요청에 기록 100개까지 |
-| 왕복 기록 | `kind` `"model_call"`, `root_session_id`, `session_id`, `turn_id`(Hermes 턴 ID 의 SHA-256), `request_id`(요청 ID 의 SHA-256), `sequence`(1부터), `started_at`, `ended_at`(epoch 밀리초), `duration_ms`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `expected`(null), `sig` |
-| 종료 표식 | `kind` `"model_turn_end"`, `request_id`, `sequence`, `ended_at`, `duration_ms`, 토큰 칸은 null, `started_at` 은 그 턴을 처음 본 시각, `expected` 는 고유 응답 수(0 도 보낸다) |
+| 왕복 기록 | `kind` `"model_call"`, `root_session_id`, `session_id`, `turn_id`(Hermes 턴 ID 의 SHA-256), `request_id`(요청 ID 의 SHA-256), `sequence`(1부터), `started_at`, `ended_at`(epoch 밀리초), `duration_ms`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `reasoning_tokens`, `cache_write_tokens`, `describe_calls`, `expected`(null), `sig` |
+| 종료 표식 | `kind` `"model_turn_end"`, `request_id`, `sequence`, `ended_at`, `duration_ms`, 토큰 칸과 `describe_calls` 는 null, `started_at` 은 그 턴을 처음 본 시각, `expected` 는 고유 응답 수(0 도 보낸다) |
 | 토큰 | `input_tokens` 는 Hermes 사용량 요약의 `prompt_tokens`(캐시 읽기와 쓰기를 더한 전체 입력), `output_tokens` 는 `output_tokens` 다. 사용량이 없으면 null |
 | 캐시 읽기 | 양수는 그대로 보낸다. 0 은 아래 표의 공급자와 API 모드일 때만 0 이고, 그 밖은 null(모름)이다 |
-| 서명할 글 | `v1-model-trace` 다음에 `kind`, `root_session_id`, `session_id`, `turn_id`, `request_id`, `sequence`, `started_at`, `ended_at`, `duration_ms`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `expected` 를 이 순서로 `\n` 하나로 이은 UTF-8. null 은 빈 글이다. HMAC-SHA256 이고 key 는 `_fos_ctx` 와 같다 |
+| 추론, 캐시 쓰기 | 사용량 요약의 `reasoning_tokens` 와 `cache_write_tokens` 다. 0 은 캐시 읽기와 같은 규칙으로 다룬다. 1.40.0 부터다 |
+| 도구 설명 읽기 | `describe_calls` 는 그 응답이 부른 `tool_describe` 수다. hook 이 응답을 넘기지 않으면 null 이다. 도구 이름만 세고 인자는 읽지 않는다. 1.40.0 부터다 |
+| 서명할 글 | `v1-model-trace` 다음에 `kind`, `root_session_id`, `session_id`, `turn_id`, `request_id`, `sequence`, `started_at`, `ended_at`, `duration_ms`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `reasoning_tokens`, `cache_write_tokens`, `describe_calls`, `expected` 를 이 순서로 `\n` 하나로 이은 UTF-8. null 은 빈 글이다. HMAC-SHA256 이고 key 는 `_fos_ctx` 와 같다 |
 | 답, 제한 시간, 로그 | 도구 기록과 같다. 202 를 받고, 한 번만 보내며, 실패 종류와 건수만 남긴다 |
 
-Hermes 는 공급자가 캐시 읽기를 보고하지 않아도 0 으로 정규화한다. 그래서 0 을 믿는 조합은 `model_calls.py` 의 `ZERO_CACHE_READ_ROUTES` 에 두고, 중계 공급자는 같은 API 모드여도 넣지 않는다. 조합을 늘리려면 그 공급자의 미적중, 적중 응답을 본뜬 테스트를 함께 더한다.
+Hermes 는 공급자가 캐시 읽기, 캐시 쓰기, 추론 토큰을 보고하지 않아도 0 으로 정규화한다. 그래서 0 을 믿는 조합은 `model_calls.py` 의 `ZERO_CACHE_READ_ROUTES`, `ZERO_CACHE_WRITE_ROUTES`, `ZERO_REASONING_ROUTES` 에 두고, 중계 공급자는 같은 API 모드여도 넣지 않는다. 조합을 늘리려면 그 공급자의 미적중, 적중 응답을 본뜬 테스트를 함께 더한다.
 
-| 공급자 | API 모드 | 0 을 믿는 근거 |
+| 공급자 | API 모드 | 0 을 믿는 칸과 근거 |
 | --- | --- | --- |
-| `anthropic` | `anthropic_messages` | Anthropic Messages 가 `cache_read_input_tokens` 에 0 도 적는다 |
-| `openai-codex` | `codex_responses` | OpenAI Responses 가 `input_tokens_details.cached_tokens` 에 미적중을 0 으로 적는다 |
+| `anthropic` | `anthropic_messages` | 캐시 읽기와 쓰기. Anthropic Messages 가 `cache_read_input_tokens` 와 `cache_creation_input_tokens` 에 0 도 적는다 |
+| `openai-codex` | `codex_responses` | 캐시 읽기와 추론. OpenAI Responses 가 `input_tokens_details.cached_tokens` 와 `output_tokens_details.reasoning_tokens` 에 0 도 적는다 |
 
 모델 입력과 출력, 요청과 턴의 원래 ID, 공급자 이름은 보내지 않는다.
 
-확인 값: key `2ce07fe9da9032a6ba2d14ea44adf290f530110a4b5d2ed67bb72384342abf8b`, 종류 `model_call`, 루트 `fos-root-1`, session `fos-session-1`, `turn_id` 는 `a` 64개, `request_id` 는 `b` 64개, 순번 2, 시작 `1765000000000`, 끝 `1765000001500`, 길이 1500, 입력 1200, 출력 80, 캐시 읽기 0, 예상 수 null 의 서명은 `f9ec837ed1ef53a5beec1180c534d2fa1bd59af53ed7a56f0e4a56a2172017db` 다. backend 의 `ModelTraceEndpointTest` 도 같은 값을 쓴다.
+확인 값: key `2ce07fe9da9032a6ba2d14ea44adf290f530110a4b5d2ed67bb72384342abf8b`, 종류 `model_call`, 루트 `fos-root-1`, session `fos-session-1`, `turn_id` 는 `a` 64개, `request_id` 는 `b` 64개, 순번 2, 시작 `1765000000000`, 끝 `1765000001500`, 길이 1500, 입력 1200, 출력 80, 캐시 읽기 0, 추론 30, 캐시 쓰기 0, 도구 설명 읽기 1, 예상 수 null 의 서명은 `7e58dafa1750ee8d8083f262b6334d0422ec68d26cfb12d92ccd5749905cb3ce` 다. backend 의 `ModelTraceEndpointTest` 도 같은 값을 쓴다.
 
-운영은 Control Plane 과 스키마를 먼저 올린 뒤 plugin 을 올린다. 거꾸로 올리면 옛 Control Plane 이 이 경로에 404 를 돌려주고 plugin 은 기록을 버린다. 실행과 도구 기록, 평가 집계에는 영향이 없다.
+운영은 Control Plane 과 스키마를 먼저 올린 뒤 plugin 을 올린다. 거꾸로 올리면 옛 Control Plane 이 이 경로에 404 를 돌려주고 plugin 은 기록을 버린다. 실행과 도구 기록, 평가 집계에는 영향이 없다. 서명할 칸이 늘어난 1.40.0 은 Control Plane 과 버전이 맞지 않는 동안 서명이 틀려 왕복 기록만 버려진다.
 
 ### 표준 출력 로그
 
@@ -521,15 +538,15 @@ Control Plane 이 그 값으로 요청자를 정하는 순서는 [`docs/features
 
 #### 부모 실행을 잇는 방법
 
-v0.21.5(`v2026.9.24`) 격리 환경에서 측정했다. 결정은 [ADR-031](../../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md) 에 있다.
+경로의 근거는 v1.0.8 소스이고, 실측은 v0.21.5(`v2026.9.24`) 격리 환경에서 했다. 결정은 [ADR-031](../../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md) 에 있다.
 
 **MCP 호출에 run 맥락을 실을 수 있는 공개 경로는 profile 플러그인의 `pre_tool_call` hook 하나다.**
 
 | 경로 | 쓸 수 있나 | 근거 |
 | --- | --- | --- |
-| `tools/call` 의 `_meta`, HTTP 헤더 | 없다 | 도구 호출은 `tools/mcp_tool_handlers.py` 의 `call_tool(tool_name, arguments=args)` 한 곳이고 `meta` 를 넘기지 않는다. 헤더는 연결할 때 한 번 정해진다(`tools/mcp_tool_transport.py`) |
-| `Mcp-Session-Id` | 없다 | 연결 하나의 값이다. 연결은 profile 당 하나를 모든 run 과 하위 에이전트가 함께 쓴다(`tools/mcp_tool_scope.py` 의 `_server_key`) |
-| 설정의 `${VAR}` | 없다 | 설정을 읽을 때 한 번만 푼다(`tools/mcp_tool_config.py` 의 `_interpolate_env_vars`) |
+| `tools/call` 의 `_meta`, HTTP 헤더 | 없다 | 도구 호출은 `tools/mcp/handlers.py` 의 `_call_tool_answering_input` 한 곳이고 `meta` 를 넘기지 않는다. 헤더는 연결할 때 한 번 정해진다(`tools/mcp/transport.py`) |
+| `Mcp-Session-Id` | 없다 | 연결 하나의 값이다. 연결은 profile 당 하나를 모든 run 과 하위 에이전트가 함께 쓴다(`tools/mcp/models.py` 의 `_server_key`) |
+| 설정의 `${VAR}` | 없다 | 설정을 읽을 때 한 번만 푼다(`tools/mcp/transport.py` 의 `_interpolate_env_vars`) |
 | `/v1/runs` 본문 | 없다 | `provider`, `model`, `model_options` 만 agent 에 가고 LLM 요청에만 쓰인다 |
 | `pre_tool_call` hook | 된다 | hook 은 `tool_name`, `args`, `task_id`, `session_id`, `tool_call_id` 를 받고 `{"action": "modify", "args": {...}}` 로 인자를 덮어쓴다(`hermes_cli/plugins.py`, `agent/tool_executor.py`) |
 
@@ -537,7 +554,7 @@ v0.21.5(`v2026.9.24`) 격리 환경에서 측정했다. 결정은 [ADR-031](../.
 
 | 확인 | 결과 |
 | --- | --- |
-| hook 이 넣은 키가 MCP `arguments` 에 도착한다 | v0.21.5에서는 도착했다. v0.23.2는 루트가 `additionalProperties: false`인 도구의 선언되지 않은 키를 호출 전에 거절하므로, Control Plane 카탈로그는 루트의 이 제한을 제거한다([입력 스키마 계약](../../docs/contract/tool-hooks.md#mcp-입력-스키마와-실행-맥락)) |
+| hook 이 넣은 키가 MCP `arguments` 에 도착한다 | 도착한다. 다만 Hermes 는 루트가 `additionalProperties: false`인 도구의 선언되지 않은 키를 호출 전에 거절하므로, Control Plane 카탈로그는 루트의 이 제한을 제거한다([입력 스키마 계약](../../docs/contract/tool-hooks.md#mcp-입력-스키마와-실행-맥락)) |
 | 모델이 같은 키를 넣었을 때 | hook 의 값이 이긴다 |
 | hook 에서 그 profile 의 비밀값 읽기 | `get_secret` 으로 scope 오류 없이 읽힌다 |
 | 같은 profile 에서 run 둘을 동시에 | 호출마다 자기 run 의 session 이 붙고 섞이지 않는다 |
@@ -562,6 +579,7 @@ hook 은 Control Plane MCP 의 모든 도구 인자에 `_fos_ctx` 를 덮어쓴�
 | `session_id` | 그 호출의 session |
 | `root_session_id` | `parent_session_id` 사슬의 처음 session |
 | `tool_call_id` | 그 도구 호출의 id. Hermes 의 재시도에도 같다 |
+| `context_losses` | 그 session 의 모델이 앞에서 받은 글을 잃었을 수 있는 일의 횟수. 0 이상의 정수다. 1.42.0 부터 보낸다 |
 | `sig` | 아래 서명의 소문자 16진수 |
 
 서명은 HMAC-SHA256 이다.
@@ -575,6 +593,9 @@ hook 은 Control Plane MCP 의 모든 도구 인자에 `_fos_ctx` 를 덮어쓴�
 - `v` 는 JSON 숫자 `1` 이다. 문자열 `"1"` 은 거절한다
 - `sig` 는 소문자 16진수 64자만 받는다. 대문자가 섞이면 거절한다
 - 서명할 글에 도구 인자는 넣지 않는다
+- `context_losses` 도 서명할 글에 넣지 않는다. 이전 서버가 서명을 그대로 확인하게 하려는 것이다. 서버는 화면 읽기의 안내문을 줄일지에만 쓰고 권한 판정에 쓰지 않는다. 값이 없거나 틀리면 안내문을 온전히 보낸다
+- 횟수는 두 때에 오른다. Hermes 가 `post_compaction` hook 을 부를 때와, `browser_page_read` 의 `post_tool_call` 이 `ok` 가 아닌 `status`(`error`, `timeout`, `cancelled`, `blocked`)로 올 때다. 뒤의 것은 서버가 안내문을 돌려줬어도 연결이 끊기거나 제한 시간을 넘어 모델이 받지 못했을 수 있어서 센다. 연결이 쉬던 도구는 hook 에 이름이 `tool_call` 로 오므로 그때는 인자 안의 도구 이름을 본다
+- `compression.in_place: true` 에서는 요약해도 session 이 바뀌지 않아 session 번호로는 알 수 없다
 
 서명을 맞춰 보는 값이다. Python `hmac` 으로 계산했고 구현과 무관한 기대값이다. 토큰은 가짜 값이다.
 
@@ -591,11 +612,11 @@ hook 은 Control Plane MCP 의 모든 도구 인자에 `_fos_ctx` 를 덮어쓴�
 
 서버는 모든 도구에서 `_fos_ctx` 로 요청자를 정한다. 서명을 확인한 뒤 보는 순서는 [`docs/features/platform/mcp/flow.md`](../../../docs/features/platform/mcp/flow.md#mcp-호출의-요청자를-정할-때) 의 "MCP 호출의 요청자를 정할 때" 가 갖는다.
 도구 인자 검사에 넘기기 전에 `_fos_ctx` 는 떼어 낸다. 도구 규격이 그 키를 모르기 때문이다.
-플러그인에 요구하는 동작이다. 서명할 수 없으면 `memory_read`, `task_knowledge_read`, `task_knowledge_write`, `task_knowledge_result`, `artifact_write`, `follow_up_propose`, `memory_remember`, `list_media_observations`, `record_media_observation`, `content_draft_write`, `content_draft_read`, `content_draft_image`, `content_draft_preview`, `content_draft_save`, `agent_*` 를 모두 Hermes 쪽에서 막는다. 플러그인은 이 저장소의 `hermes/plugins/fos-ctx/` 가 갖고 `hermes/tests/test_fos_ctx.py` 가 그 동작을 검사한다. 다만 profile 에 실제로 설치되어 켜졌는지는 이 저장소가 확인하지 못한다. 그래서 서버도 서명이 없는 호출을 거절한다. 플러그인이 막지 못해도 서버에서 같은 조건으로 막힌다.
+플러그인에 요구하는 동작이다. 서명할 수 없으면 `memory_read`, `task_knowledge_read`, `task_knowledge_write`, `task_knowledge_result`, `artifact_write`, `follow_up_propose`, `memory_remember`, `list_media_observations`, `record_media_observation`, `content_draft_write`, `content_draft_read`, `content_draft_image`, `content_draft_preview`, `content_draft_save`, `agent_*` 를 모두 Hermes 쪽에서 막는다. 플러그인은 이 저장소의 `hermes/plugins/fos-ctx/` 가 갖고 `hermes/plugins/fos-ctx/tests/test_fos_ctx.py` 가 그 동작을 검사한다. 다만 profile 에 실제로 설치되어 켜졌는지는 이 저장소가 확인하지 못한다. 그래서 서버도 서명이 없는 호출을 거절한다. 플러그인이 막지 못해도 서버에서 같은 조건으로 막힌다.
 
 ##### 호출은 profile 마다 하나씩 나간다
 
-같은 profile 의 MCP 연결 하나가 `_rpc_lock` 으로 호출을 직렬로 보낸다(`tools/mcp_tool.py`).
+같은 profile 의 MCP 연결 하나가 `_rpc_lock` 으로 호출을 직렬로 보낸다(`tools/mcp/handlers.py`).
 한 run 의 도구 호출이 오래 걸리면 같은 profile 의 다른 run 이 기다린다.
 그래서 `agent_status` 는 저장된 값만 읽는다. `agent_delegate` 와 `agent_delegate_steps` 는 대화 turn 의 루트가 맡기면 `assistant.delegation.delegate-wait-max`(기본 2분)까지 결과(일이면 그 일의 모든 하위 작업)를 기다리고, 그동안 같은 profile 의 다른 MCP 호출이 기다린다. 사용자가 이 위험을 받아들였다([ADR-20261121 / delegate-wait](../../../backend/docs/adr/ADR-20261121-delegate-wait.md)). 맡은 실행(일이면 맡은 에이전트 가운데 하나)이 같은 profile 이면 기다리지 않는다.
 예외는 먼저 살펴보기 트리의 `agent_status` 다. `wait_seconds` 를 주면 `assistant.delegation.status-wait-max`(기본 20초)까지 기다리고, 그동안 같은 profile 의 다른 MCP 호출이 기다린다. 살펴보기 트리가 아닌 호출은 `wait_seconds` 를 받아도 기다리지 않는다([`docs/features/agent/agent-skill/README.md`](../../../docs/features/agent/agent-skill/README.md)).
@@ -636,17 +657,17 @@ plugin은 requestId를 만들거나 교체하지 않으며 같은 전송 재시�
 
 #### 하위 에이전트는 부모 run 보다 오래 산다
 
-v0.21.5(`v2026.9.24`, commit `f97608f178d1ffeca59860195ab7da295f7c8e5f`)의 소스를 읽어 확인했다. 실제 실행으로 확인하는 절차는 아래 「하위 에이전트를 실제로 확인하는 절차」 에 있다.
+v1.0.8 소스를 읽어 확인했다. 실제 실행으로 확인하는 절차는 아래 「하위 에이전트를 실제로 확인하는 절차」 에 있다.
 
 | 확인한 것 | 근거 |
 | --- | --- |
-| 모델이 부르는 최상위 `delegate_task` 는 늘 background 로 요청된다. 깊이 1 이상의 오케스트레이터 자식이 부르면 동기다. 도구 규격의 `background` 인자는 무시한다 | [`run_agent.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/run_agent.py) 의 `_dispatch_delegate_task` |
-| background 가 실제로 떨어져 나가는지는 `_resolve_async_wake_sid` 가 정한다. API server 는 비동기 전달을 지원하지 않지만, 그 run 이 session 이력으로 결과를 받는 run 이면 자식이 떨어져 나가고 결과는 다음 turn 을 위해 session 이력에 저장된다 | [`tools/delegate_tool_dispatch.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/delegate_tool_dispatch.py) 의 `_resolve_async_wake_sid` |
-| `/v1/runs` 가 `conversation_history` 와 `previous_response_id` 없이 오면 session 이력으로 결과를 받는 run 이다 | [`gateway/platforms/api_server_runs.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/gateway/platforms/api_server_runs.py) 의 `session_history_delivery` |
-| `subagent_start` hook 은 자식을 만드는 `_build_children` 안에서 부모 스레드가 부른다. 인자는 `parent_session_id`, `parent_turn_id`, `parent_subagent_id`, `child_session_id`, `child_subagent_id`, `child_role`, `child_goal` 이다 | [`tools/delegate_tool.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/delegate_tool.py) 의 `_build_child_agent` 끝. `_build_children` 이 자식마다 부른다 |
-| 그 hook 은 제한 시간 목록에 없어 끝날 때까지 기다린다. 자식은 `_build_children` 이 모든 자식을 만든 뒤에야 `_run_batch` 로 돌기 시작한다 | [`hermes_cli/plugins_dispatch.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/hermes_cli/plugins_dispatch.py) 의 `_HOOK_TIMEOUT_BOUNDED_HOOKS`, `delegate_task` 의 호출 순서 |
+| 모델이 부르는 최상위 `delegate_task` 는 늘 background 로 요청된다. 깊이 1 이상의 오케스트레이터 자식이 부르면 동기다. 도구 규격의 `background` 인자는 무시한다 | [`run_agent.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/run_agent.py) 의 `_dispatch_delegate_task` |
+| background 가 실제로 떨어져 나가는지는 `_resolve_async_wake_sid` 가 정한다. API server 는 비동기 전달을 지원하지 않지만, 그 run 이 session 이력으로 결과를 받는 run 이면 자식이 떨어져 나가고 결과는 다음 turn 을 위해 session 이력에 저장된다 | [`agent/subagents/batch.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/subagents/batch.py) 의 `_resolve_async_wake_sid` |
+| `/v1/runs` 가 `conversation_history` 와 `previous_response_id` 없이 오면 session 이력으로 결과를 받는 run 이다 | [`gateway/platforms/api_server_runs.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/platforms/api_server_runs.py) 의 `session_history_delivery` |
+| `subagent_start` hook 은 자식을 만드는 `_build_children` 안에서 부모 스레드가 부른다. 인자는 `parent_session_id`, `parent_turn_id`, `parent_subagent_id`, `child_session_id`, `child_subagent_id`, `child_role`, `child_goal` 이다 | [`agent/subagents/spawn.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/subagents/spawn.py) 의 `_build_child_agent` 끝. `_build_children` 이 자식마다 부른다 |
+| 그 hook 은 제한 시간 목록에 없어 끝날 때까지 기다린다. 자식은 `_build_children` 이 모든 자식을 만든 뒤에야 `_run_batch` 로 돌기 시작한다 | [`hermes_cli/plugins_dispatch.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/plugins_dispatch.py) 의 `_HOOK_TIMEOUT_BOUNDED_HOOKS`, `delegate_task` 의 호출 순서 |
 | hook 이 예외를 던져도 Hermes 는 삼키고 자식을 그대로 돌린다 | 같은 자리의 `_quiet("subagent_start hook invocation failed")` |
-| 압축 교체에는 plugin hook 이 없다 | [`hermes_cli/plugins.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/hermes_cli/plugins.py) 의 `VALID_HOOKS` |
+| 요약, 옛 도구 결과 비우기, 공급자가 한 압축이 끝날 때마다 관찰용 hook `post_compaction` 을 부른다. `session_id` 는 지금 대화를 가진 session 이고 `old_session_id` 는 압축으로 session 이 바뀌었을 때의 옛 번호다 | [`agent/compaction_events.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/compaction_events.py) 의 `fire_post_compaction` |
 
 Control Plane 은 `/v1/runs` 에 `session_id` 만 보낸다. 그래서 **모델이 부른 하위 에이전트는 부모 FOS 실행이 끝난 뒤에도 돈다.**
 부모 실행의 `RUNNING` 으로 요청자를 찾으면 그 뒤의 호출은 거절되거나 같은 대화의 다음 turn 에 붙는다.
@@ -779,7 +800,7 @@ hook 은 결과 줄이 부모 session 에 남기 전에 불린다([`hermes/docs/
 | 7 | 자식이 도는 동안 사용자가 부모 turn 을 중지하고, 그 뒤 자식이 `memory_read` 를 부른다 | origin 실행이 `CANCELLED` 이고 「호출 맥락을 확인할 수 없습니다」 로 끝난다 |
 | 8 | 자식이 끝날 때 플러그인 로그를 본다 | `subagent_stop` 이 불리고 「하위 에이전트 끝 소식을 보냈다」 가 남는다. 결과 줄보다 먼저다 |
 
-Hermes 를 올릴 때도 이 표를 다시 돌린다. `subagent_start` 가 사라지거나 인자 이름이 바뀌면 하위 에이전트의 MCP 호출이 모두 거절되고, `subagent_stop` 이 바뀌면 결과로 답이 열리지 않는다. 소스로 보는 검사는 `hermes/tests/test_hermes_contract.py` 의 `test_subagent_hooks` 다.
+Hermes 를 올릴 때도 이 표를 다시 돌린다. `subagent_start` 가 사라지거나 인자 이름이 바뀌면 하위 에이전트의 MCP 호출이 모두 거절되고, `subagent_stop` 이 바뀌면 결과로 답이 열리지 않는다. 소스로 보는 검사는 `hermes/tests/contract/test_hermes_contract.py` 의 `test_subagent_hooks` 다.
 
 ### 바인딩 profile 의 판정
 

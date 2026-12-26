@@ -7,7 +7,6 @@ import { PageFrame } from "@/components/ui/page-frame";
 import { LoadFailure } from "@/components/ui/page-state";
 import { callContract } from "@/lib/control-plane";
 import { CreateAgentDialog } from "@/components/agent/create-agent-dialog";
-import { SpecialistAgentDialog } from "@/components/agent/specialist-agent-dialog";
 import { CONNECTOR_REMOVED_NOTICE } from "@/lib/agent";
 import { capabilitiesLine } from "@/lib/agent-badge";
 import { PAGE_HEADS } from "@/lib/page-head";
@@ -34,12 +33,7 @@ export default async function AgentsPage({
   return (
     <PageFrame
       {...PAGE_HEADS.agents}
-      action={
-        <>
-          <SpecialistAgentDialog />
-          <CreateAgentDialog defaultOpen={openNew === "1"} />
-        </>
-      }
+      action={<CreateAgentDialog defaultOpen={openNew === "1"} />}
     >
       {result.data.length === 0 ? (
         <EmptyState
@@ -65,7 +59,7 @@ export default async function AgentsPage({
                     className="size-8"
                   />
                   <span className="min-w-0">
-                    <span className="block truncate text-base font-medium">
+                    <span className="block text-base font-medium break-words">
                       {agent.name}
                     </span>
                     {agent.description ? (

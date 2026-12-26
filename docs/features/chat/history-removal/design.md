@@ -50,7 +50,7 @@
 | 때 | 하는 일 |
 | --- | --- |
 | 시작 | `CheckConversations` 의 사용자, 에이전트 잠금 안에서 그 사용자와 에이전트의 `RUNNING` 살펴보기 줄이 있으면 `CONVERSATION_BUSY` 로 거절한다. 없으면 새 자리를 만든다. 지금 `find` 로 이어 쓰던 길은 없어진다. 사용자 자리가 없거나 사건 감지가 꺼져 거절하면 방금 만든 자리를 지금처럼 지운다(`deleteCreated`) |
-| 끝 | `ProactiveCheckService.finish` 가 모든 기록을 마치고 잠금을 푼 뒤 정리기에 그 자리를 한 번 보라고 한다. 바로 지울 수 있으면 지운다 |
+| 끝 | `ProactiveCheckRunner.finish` 가 모든 기록을 마치고 잠금을 푼 뒤 정리기에 그 자리를 한 번 보라고 한다. 바로 지울 수 있으면 지운다 |
 | 정리기 | 매분 지우지 않은 `CHECK_RUN` 대화 가운데 아래가 모두 없는 것에 지운 시각을 적는다. 도는 turn 이나 `RUNNING` 실행, 열린 승인 줄(정리 작업이 열린 것으로 보는 상태와 같다. `ConnectorConversationActionPurge.OPEN`), 결과를 다음 turn 에 아직 넘기지 않은 승인 줄(`result_delivered_at` 이 비어 있다), 닫지 않은 넘기기다. 승인과 넘기기는 `connector` 가 갖고 그 모듈이 이미 `chat` 을 부르므로, 정리기는 `chat` 쪽 port 로 묻고 `connector` 가 구현한다(지금 `ConversationActionPurge` 와 같은 방향). 지우는 쓰기는 `purpose = CHECK_RUN` 조건이 있는 전용 갱신만 쓴다. 기본 대화와 옛 점검 대화는 이 길로 지울 수 없다 |
 | 정리 | 정리 작업이 실행이 끝난 뒤 메시지, 결과물, Hermes session, 실행 본문을 지운다(지금 동작). 살펴보기 줄과 보고 본문, 피드백 사건은 남는다 |
 | 서버가 도중에 내려감 | `ProactiveCheckRecovery` 가 `RUNNING` 줄을 지금처럼 닫는다. 자리는 정리기가 위 조건대로 지운다. 다시 붙은 루트 turn 이 있으면 끝날 때까지 기다린다 |
@@ -127,7 +127,7 @@ Hermes session 은 살펴보기마다 새로 연다. 같은 session 을 `session
 
 **규칙을 남기고 열쇠만 바꾼다.** 그 사용자와 에이전트의 `MANUAL`, `SCHEDULED` 보고 가운데 열지 않은 것이 있으면 매일 깨우기를 `UNREAD_REPORT` 로 건너뛴다.
 
-열지 않은 보고는 사용자가 기본 대화의 이력을 읽거나 거기에 보내면 모두 연 것이 된다(`CheckReportReadMarker.markAllRead`, 지금 동작). 요약 줄이 기본 대화에 남으므로 기본 대화를 연 것을 요약 줄을 본 것으로 본다. 이것으로 스펙 DECISION12 의 "기본 대화의 알림 줄 기준으로 다시 정한다" 를 닫는다.
+열지 않은 보고는 사용자가 기본 대화의 이력을 읽거나 거기에 보내면 모두 연 것이 된다(`CheckReports.markAllRead`, 지금 동작). 요약 줄이 기본 대화에 남으므로 기본 대화를 연 것을 요약 줄을 본 것으로 본다. 이것으로 스펙 DECISION12 의 "기본 대화의 알림 줄 기준으로 다시 정한다" 를 닫는다.
 
 남는 틈이 하나 있다. 기본 대화를 열어 둔 채 요약 줄을 SSE 로만 받으면 이력을 다시 읽지 않아 보고가 열지 않은 채로 남고, 다음 날 깨우기가 건너뛰어질 수 있다. 화면이 알림 줄을 받았을 때 읽음을 알릴지는 구현 계획에서 정함. 건너뛰어도 사용자가 기본 대화를 한 번 다시 열면 풀린다.
 
@@ -172,7 +172,7 @@ Hermes session 은 살펴보기마다 새로 연다. 같은 session 을 `session
 
 1. 대상 대화를 고른다. `purpose` 가 `ROOM`, `CHECK_RUN` 이 아니고, `deleted_at IS NULL` 이고, 주인이 평가 전용 사용자가 아닌 대화다. 옛 점검 대화(`CHECK`)는 PR1 이 다시 쓰지 않으므로 모두 여기 든다.
 2. 그 대화의 판단 피드백 사건을 지운다. `DecisionFeedbackRecorder.forgetConversation` 과 같은 범위를 SQL 로 옮긴다. 그 대화의 사건, 그 사건이 가리키는 제안의 다른 사건이고, 기억 정리 사건(`deleteOfSubjectsKeepingMaintenance` 가 남기는 종류)은 남긴다.
-3. 그 대화의 할 일 줄 가운데 `PROPOSED`, `REJECTED` 를 중복 열쇠와 상관없이 지운다. 정리 작업(`FollowUpSuggestionPurge`)은 중복 열쇠가 있는 줄만 지우므로 `follow_up_propose` 로 낸 제안이 남아 제안 카드에 계속 보이기 때문이다. 받아들인 할 일은 남긴다.
+3. 그 대화의 할 일 줄 가운데 `PROPOSED`, `REJECTED` 를 중복 열쇠와 상관없이 지운다. 이 마이그레이션을 만들 때의 정리 작업(`FollowUpSuggestionPurge`)은 중복 열쇠가 있는 줄만 지워 `follow_up_propose` 로 낸 제안이 남고 제안 카드에 계속 보였기 때문이다. 지금의 정리 작업은 비서가 스스로 낸 제안도 지운다. 받아들인 할 일은 남긴다.
 4. 그 대화를 `conversation_id` 로 가리키는 살펴보기 줄의 `report_json` 을 비운다. 그 줄 가운데 열지 않은 것은 `report_opened_at` 도 적는다. 비우기만 하면 PR1 의 열지 않은 보고 질의(사용자와 에이전트 기준)에 계속 잡혀 매일 깨우기가 `UNREAD_REPORT` 로 건너뛰기 때문이다. 열지 않은 보고 질의가 본문이 빈 줄을 빼도록 해도 같으며, 어느 쪽으로 할지는 구현 계획에서 정함.
 5. 그 대화에 `deleted_at` 을 적는다. 대기 메시지와 찾은 주소 기록은 정리 작업이 지운다(`ConversationPurgeWriter`).
 
@@ -243,7 +243,7 @@ PR1 이 운영 코드 변경 줄 상한을 넘으면 웹 절을 먼저 떼어 PR
 | [먼저 살펴보기 README](../../proactive/proactive/flow.md) | PR1 | "요구" 의 점검 대화 줄, "점검 대화", "Control Plane 지시", "대화에 남는 것", "끝날 때", "매일 깨우기" 의 열지 않은 보고 |
 | [기본 대화 하나 스펙](../single-chat-ui/spec.md) | PR2 | REQ2 와 DECISION22 를 이 기능이 대체한다는 줄 |
 | [`docs/features/chat/chat/README.md`](../chat/README.md) | PR2 | "대화 목록" 과 지난 대화 화면의 절 |
-| [ADR-20261008 / conversation-purge](../../../../backend/docs/adr/ADR-20261008-conversation-purge.md) | 바꾸지 않는다 | 정리 작업의 규칙은 그대로다. 보고 본문을 남기는 공백은 다음 살펴보기의 중복 판정이 그 본문을 읽으므로 그대로 둔다 |
+| [ADR-20261008 / conversation-purge](../../../../backend/docs/adr/ADR-20261008-conversation-purge.md) | 바꾸지 않는다 | 정리 작업의 규칙은 그대로다. 시스템이 닫은 `CHECK_RUN` 자리의 보고 본문은 다음 살펴보기의 중복 판정이 읽으므로 암호문으로 남긴다. 사용자가 대화를 지우면 그 보고 본문은 함께 지운다 |
 
 ## 결정
 

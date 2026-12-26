@@ -13,9 +13,9 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.HandoffSiteNames;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
-import com.bifos.assistant.orchestration.infra.SubtaskTexts;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
 import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
 import com.bifos.assistant.usage.execution.application.port.ConnectorToolNames;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -90,7 +90,7 @@ public class ConnectorBrowserOwnerLabels implements BrowserOwnerLabels {
             return Optional.empty();
         }
         ConnectorAction latest = cards.getFirst();
-        String label = siteNames.of(latest) + " " + latest.handoff().need().label();
+        String label = siteNames.shown(latest) + " " + latest.handoff().need().label();
         UUID conversationId = openable(userId, latest.conversationId()).orElse(null);
         return Optional.of(new BrowserHandedWork(new BrowserWork(label, conversationId, latest.publicId()), cards.size() - 1));
     }
@@ -115,7 +115,7 @@ public class ConnectorBrowserOwnerLabels implements BrowserOwnerLabels {
         String tool = action.hermesTool();
         ConnectorToolName name = tool == null ? null : toolNames.namesOf(List.of(tool)).get(tool);
         if (name == null) {
-            return siteNames.of(action);
+            return siteNames.shown(action);
         }
         return name.title() == null || name.title().isBlank() ? name.service() : name.title();
     }

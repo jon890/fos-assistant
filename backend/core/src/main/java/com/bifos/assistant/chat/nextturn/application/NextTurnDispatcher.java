@@ -77,7 +77,7 @@ public class NextTurnDispatcher {
     private final TurnSteers steers;
     private final ConversationEntry entry;
     private final DeployIntake intake;
-    private final HeldContinuations held;
+    private final List<HeldContinuations> held;
     /** 판단 서비스가 다음 차례를 열려고 이것을 부르므로 부를 때 꺼낸다. */
     private final ObjectProvider<MidTurnJudgeService> judges;
 
@@ -94,10 +94,9 @@ public class NextTurnDispatcher {
 
 
     /**
-     * 중지로 닫힌 turn 뒤에는 대기 줄이 멈췄다고 화면에 알린다.
+     * turn 이 닫히면 다음 turn 을 정한다. 중지로 닫혔어도 대기하던 글을 여기서 한 번 보낸다(mid-turn-message 스펙 DECISION28).
      *
-     * <p>멈춤 표시는 {@link ChatService} 가 잠금을 풀기 전에 이미 적었다. 여기서 적으면 잠금이 풀린 뒤라 그 사이 다른
-     * 스레드가 아직 멈추지 않은 행으로 turn 을 연다.
+     * <p>「그만해」 글로 멈췄거나 전달됐는지 모르는 글이 돌아온 줄은 잠금을 풀기 전에 이미 멈췄다. 그때는 멈췄다고 화면에 알린다.
      *
      * <p>알리다 실패해도 다음 turn 은 정한다. 알림 때문에 위임 결과 깨우기까지 건너뛰지 않는다.
      */
@@ -115,7 +114,7 @@ public class NextTurnDispatcher {
 
 
     private void notifyHeld(Long conversationId) {
-        if (pendingMessages.read(conversationId).isEmpty()) {
+        if (!pendingMessages.read(conversationId).held()) {
             return;
         }
         conversations
@@ -158,7 +157,7 @@ public class NextTurnDispatcher {
     public void dispatchAfterStartup() {
         Set<Long> conversationIds = new LinkedHashSet<>(pendingMessages.conversationsReadyToSend());
         conversationIds.addAll(wake.conversationsToWake());
-        conversationIds.addAll(held.conversations());
+        held.forEach(source -> conversationIds.addAll(source.conversations()));
         for (Long conversationId : conversationIds) {
             try {
                 tryNext(conversationId);
@@ -192,12 +191,16 @@ public class NextTurnDispatcher {
 
     /** 미뤄 둔 이어 가기를 연다. 실패해도 대기 메시지와 결과는 정한다. */
     private boolean startHeld(Long conversationId) {
-        try {
-            return held.start(conversationId);
-        } catch (RuntimeException ex) {
-            log.warn("미뤄 둔 이어 가기를 열지 못했다 conversationId={}", conversationId, ex);
-            return false;
+        for (HeldContinuations source : held) {
+            try {
+                if (source.start(conversationId)) {
+                    return true;
+                }
+            } catch (RuntimeException ex) {
+                log.warn("미뤄 둔 이어 가기를 열지 못했다 conversationId={}", conversationId, ex);
+            }
         }
+        return false;
     }
 
 

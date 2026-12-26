@@ -36,7 +36,12 @@ export interface Result {
     document: string;
     text: string;
     payment_screen?: boolean;
-    elements: { ref: string; label: string; human_only?: boolean }[];
+    elements: {
+      ref: string;
+      label: string;
+      human_only?: boolean;
+      effect?: string;
+    }[];
   };
   done: number;
   stopped?: string;
@@ -53,7 +58,7 @@ export interface Answer {
   [name: string]: unknown;
 }
 
-async function freePort(): Promise<number> {
+export async function freePort(): Promise<number> {
   const server = createServer().listen(0, "127.0.0.1");
   await once(server, "listening");
   const { port } = server.address() as AddressInfo;
@@ -92,33 +97,78 @@ async function within<T>(work: Promise<T>, what: () => string): Promise<T> {
   }
 }
 
+/** 종료 까닭에 붙일 마지막 오류 출력이다. 주소의 계정과 쿼리, 조각은 지운다. */
+export const lastWords = (stderr: string) =>
+  stderr
+    .replace(/\b([a-z]+:\/\/)[^\s/@"']*@/gi, "$1")
+    .replace(/\b([a-z]+:\/\/[^\s?#"']*)[?#][^\s"']*/gi, "$1")
+    .trim()
+    .split("\n")
+    .slice(-30)
+    .join("\n");
+
 export class LiveBrowser {
   /** 경로마다 돌려줄 합성 화면이다. */
   readonly pages = new Map<string, string>();
   /** 경로마다 응답을 늦출 시간(ms)이다. */
   readonly delays = new Map<string, number>();
+  /** 저장하지 말라고 답할 경로다. */
+  readonly unstored = new Set<string>();
+  /** 경로마다 다른 주소로 넘길 응답이다. */
+  readonly redirects = new Map<string, { status: number; location: string }>();
+  /** 경로마다 응답을 붙잡아 두는 약속이다. */
+  private readonly held = new Map<string, Promise<void>>();
+  /** 합성 사이트에 닿은 요청을 `POST /save` 모양으로 순서대로 적는다. */
+  readonly requests: string[] = [];
+  /** 응답을 받기 전에 브라우저가 끊은 요청이다. */
+  readonly dropped: string[] = [];
+  /** 경로마다 요청이 닿기를 기다리는 쪽이다. */
+  private readonly awaited = new Map<string, () => void>();
   /** 서비스의 오류 출력이다. */
   output = "";
+  /** 이 테스트가 끄지 않았는데 끝난 프로세스의 종료 코드, 신호, 마지막 오류 출력이다. */
+  ended = "";
   private readonly key = randomBytes(32).toString("base64");
   private readonly directory = mkdtempSync(join(tmpdir(), "fos-live-browser-"));
   private readonly site = createHttp((request, response) => {
     const path = new URL(request.url!, SHOP).pathname;
+    this.requests.push(`${request.method} ${path}`);
+    response.on("close", () => {
+      if (!response.writableEnded)
+        this.dropped.push(`${request.method} ${path}`);
+    });
+    this.awaited.get(path)?.();
     setTimeout(
-      () => {
-        response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      async () => {
+        await this.held.get(path);
+        const redirect = this.redirects.get(path);
+        if (redirect) {
+          response.writeHead(redirect.status, { location: redirect.location });
+          response.end();
+          return;
+        }
+        response.writeHead(200, {
+          "content-type": "text/html; charset=utf-8",
+          ...(this.unstored.has(path) ? { "cache-control": "no-store" } : {}),
+        });
         response.end(this.pages.get(path) ?? "<p>빈 화면</p>");
       },
       this.delays.get(path) ?? 0,
     );
   });
+  private disabled: string[] = [];
   private chromium!: ChildProcess;
   private service!: ChildProcess;
+  /** 사람의 답을 시작 프로세스가 전했다고 알려 오면 부른다. */
+  private answered = () => {};
   private dialogs?: Dialogs;
-  private cdpPort = 0;
+  cdpPort = 0;
   private port = 0;
 
-  static async start(): Promise<LiveBrowser> {
+  /** @param disabled 더 끌 Chromium 기능의 이름이다 */
+  static async start(disabled: string[] = []): Promise<LiveBrowser> {
     const live = new LiveBrowser();
+    live.disabled = disabled;
     try {
       await live.open();
       return live;
@@ -145,7 +195,7 @@ export class LiveBrowser {
         // 합성 화면은 http 다. https 로 올리려다 막지 않게 한다.
         // macOS 의 Chromium 은 뒤에 있는 탭의 렌더러를 가장 낮은 우선순위로 내린다. CPU 가 바쁘면 그 탭의 닫기와 스크립트가
         // 10초 넘게 멈추므로 끈다. 이미지의 Linux 에는 없는 동작이다
-        "--disable-features=HttpsUpgrades,HttpsFirstBalancedMode,HttpsFirstBalancedModeAutoEnable,MacAllowBackgroundingRenderProcesses",
+        `--disable-features=${["HttpsUpgrades", "HttpsFirstBalancedMode", "HttpsFirstBalancedModeAutoEnable", "MacAllowBackgroundingRenderProcesses", ...this.disabled].join(",")}`,
         "--remote-debugging-address=127.0.0.1",
         `--remote-debugging-port=${this.cdpPort}`,
         `--user-data-dir=${join(this.directory, "profile")}`,
@@ -153,9 +203,14 @@ export class LiveBrowser {
         `--host-resolver-rules=MAP *.example.org 127.0.0.1:${sitePort},MAP *.example.net 127.0.0.1:${sitePort}`,
         "about:blank",
       ],
-      { stdio: "ignore" },
+      { stdio: ["ignore", "ignore", "pipe"] },
     );
-    await until(() =>
+    let stderr = "";
+    this.chromium.stderr!.on("data", (chunk) => {
+      stderr = (stderr + chunk).slice(-20_000);
+    });
+    this.watchEnd("Chromium", this.chromium, () => stderr);
+    await this.started("Chromium", this.chromium, () =>
       fetch(`http://127.0.0.1:${this.cdpPort}/json/version`).then(
         (r) => r.ok,
         () => false,
@@ -163,13 +218,46 @@ export class LiveBrowser {
     );
     this.dialogs = Dialogs.start(this.key, this.cdpPort);
     this.serve();
-    await until(async () => {
-      const ready = await this.call("ready", undefined).catch(() => null);
-      return ready?.result?.attached === true;
-    });
+    let last = "없음";
+    await this.started(
+      "서비스",
+      this.service,
+      async () => {
+        const ready = await this.call("ready", undefined).catch(() => null);
+        if (ready) last = JSON.stringify(ready);
+        return ready?.result?.attached === true;
+      },
+      () => ` 마지막 준비 답: ${last}, 오류 출력: ${this.output}`,
+    );
+    this.up = true;
   }
 
-  private serve() {
+  /**
+   * 띄운 프로세스가 준비될 때까지 기다린다. 뜨는 시간은 이 테스트가 보는 동작이 아니고 맥이 바쁘면 10초를 넘긴다.
+   * 살아 있는 동안은 넉넉히 기다리고, 죽었으면 바로 실패한다.
+   */
+  private started(
+    name: string,
+    child: ChildProcess,
+    ready: () => Promise<boolean>,
+    detail = () => "",
+  ) {
+    return until(
+      async () => {
+        if (child.exitCode !== null || child.signalCode !== null) {
+          await until(async () => this.ended, 1000).catch(() => {});
+          throw new Error(
+            `${name} 프로세스가 준비 전에 끝났다.${detail()}\n${this.ended}`,
+          );
+        }
+        return ready();
+      },
+      30_000,
+      () => `${name}의 준비(${detail()})`,
+    );
+  }
+
+  private serve(restarted = false) {
     this.service = spawn(
       process.execPath,
       [
@@ -182,6 +270,7 @@ export class LiveBrowser {
         "127.0.0.1",
         "--profile",
         this.directory,
+        ...(restarted ? ["--restarted"] : []),
       ],
       {
         // 임시 탭 장부가 다른 실행과 섞이지 않게 임시 폴더를 따로 준다
@@ -189,44 +278,84 @@ export class LiveBrowser {
         stdio: ["ignore", "ignore", "pipe", "pipe", "ipc"],
       },
     );
+    const before = this.output.length;
+    this.watchEnd("서비스", this.service, () => this.output.slice(before));
     this.dialogs!.bind(this.service);
     this.service.stderr!.on("data", (chunk) => (this.output += chunk));
-    (this.service.stdio[3] as NodeJS.WritableStream).end(this.key);
+    const key = this.service.stdio[3] as NodeJS.WritableStream;
+    // 열쇠를 읽기 전에 서비스를 끄면 pipe 가 끊긴다. 그 오류가 준비가 늦어 실패한 까닭을 가리지 않게 한다
+    key.on("error", () => {});
+    key.end(this.key);
   }
 
   /** 서비스 프로세스만 죽이고 다시 띄운다. 시작 프로세스와 Chromium 은 그대로다. */
   async restart(): Promise<void> {
+    this.up = false;
     await this.kill(this.service);
-    this.serve();
+    this.serve(true);
     await until(() =>
       this.call("ready", undefined).then(
         () => true,
         () => false,
       ),
     );
+    this.up = true;
+  }
+
+  /** 이 테스트가 끈 프로세스다. */
+  private readonly killed = new WeakSet<ChildProcess>();
+  /** 서비스가 준비됐는가. 뜨는 동안의 연결 거절은 끝난 것이 아니다. */
+  private up = false;
+
+  private watchEnd(name: string, child: ChildProcess, stderr: () => string) {
+    child.once("exit", async (code, signal) => {
+      if (this.killed.has(child)) return;
+      // 오류 출력을 다 받으면 close 가 온다. 렌더러가 pipe 를 잡고 있으면 늦어 그때까지만 기다린다
+      await Promise.race([once(child, "close"), pause(300)]);
+      this.ended += `${name} 프로세스가 테스트 도중 끝났다. 종료 코드 ${code}, 신호 ${signal}, 마지막 오류 출력:\n${lastWords(stderr())}\n`;
+    });
+  }
+
+  /** 끊긴 연결은 프로세스가 끝났다는 사건보다 먼저 온다. 잠깐 기다려 끝난 까닭을 실패 글에 담는다. */
+  private async request(url: string, init?: RequestInit): Promise<Response> {
+    try {
+      return await fetch(url, init);
+    } catch (cause) {
+      if (this.up) await until(async () => this.ended, 1000).catch(() => {});
+      throw this.ended ? new Error(this.ended, { cause }) : cause;
+    }
   }
 
   private async kill(child?: ChildProcess) {
     if (!child || child.exitCode !== null || child.signalCode !== null) return;
+    this.killed.add(child);
     const exited = once(child, "exit");
     child.kill("SIGKILL");
     await exited;
   }
 
-  /** 서명한 요청 하나를 보낸다. */
+  /** 서명한 요청 하나를 보낸다. signal 이 끝나면 답을 기다리지 않고 연결을 끊는다. */
   async call(
     operation: string,
     data?: object,
-    { deadline = 5000, caller = "tool" } = {},
+    {
+      deadline = 5000,
+      caller = "tool",
+      signal,
+    }: { deadline?: number; caller?: string; signal?: AbortSignal } = {},
   ): Promise<Answer> {
     const method = data === undefined ? "GET" : "POST";
     const body = data === undefined ? "" : JSON.stringify(data);
     const path = "/v1/" + operation;
-    const response = await fetch(`http://127.0.0.1:${this.port}${path}`, {
-      method,
-      body: data === undefined ? undefined : body,
-      headers: this.sign({ method, path, caller, deadline, body }).headers,
-    });
+    const response = await this.request(
+      `http://127.0.0.1:${this.port}${path}`,
+      {
+        method,
+        body: data === undefined ? undefined : body,
+        signal,
+        headers: this.sign({ method, path, caller, deadline, body }).headers,
+      },
+    );
     return (await response.json()) as Answer;
   }
 
@@ -279,8 +408,11 @@ export class LiveBrowser {
       generation: 0,
       dialog: undefined as { kind?: string; message?: string } | undefined,
     };
+    /** 입력의 순번마다 서비스가 준 결과다. */
+    const results = new Map<number, string>();
     ws.on("message", (bytes: Buffer) => {
       const event = receiving.open(bytes) as ScreenEvent;
+      if (event.type === "ack") results.set(event.seq, event.result);
       if (event.type === "attached") {
         seen.tabId = event.tabId;
         seen.generation = event.generation;
@@ -312,15 +444,24 @@ export class LiveBrowser {
           10_000,
           () => `원격 화면의 창(${message ?? "아무 글"}, ${state()})`,
         ),
-      send: (input: ScreenInput) =>
+      /** 입력을 보낸다. 돌려준 함수는 서비스가 그 입력을 마쳤다고 알릴 때까지 기다려 결과를 준다. */
+      send: (input: ScreenInput) => {
+        const sent = seq++;
         ws.send(
           sending.seal({
             type: "input",
             generation: seen.generation,
-            seq: seq++,
+            seq: sent,
             input,
           }),
-        ),
+        );
+        return (ms: number) =>
+          until(
+            async () => results.get(sent),
+            ms,
+            () => `${input.type} 입력의 결과(${state()})`,
+          );
+      },
       close: async () => {
         if (ws.readyState === WebSocketClient.CLOSED) return;
         const closed = once(ws, "close");
@@ -328,6 +469,23 @@ export class LiveBrowser {
         await within(closed, () => "원격 화면 끊기");
       },
     };
+  }
+
+  /** 돌려준 함수를 부를 때까지 그 경로의 응답을 붙잡아 둔다. */
+  hold(path: string): () => void {
+    const gate = Promise.withResolvers<void>();
+    this.held.set(path, gate.promise);
+    return () => {
+      this.held.delete(path);
+      gate.resolve();
+    };
+  }
+
+  /** 앞으로 그 경로의 요청이 합성 사이트에 닿으면 끝난다. 요청을 일으키기 전에 불러 둔다. */
+  requested(path: string): Promise<void> {
+    const job = Promise.withResolvers<void>();
+    this.awaited.set(path, job.resolve);
+    return within(job.promise, () => `합성 사이트의 요청(${path})`);
   }
 
   /** 서비스를 거치지 않고 창에 스크립트를 넣는다. 사이트가 스스로 창을 띄우는 상황을 만들 때 쓴다. */
@@ -340,7 +498,8 @@ export class LiveBrowser {
     const ws = new WebSocket(
       `ws://127.0.0.1:${this.cdpPort}/devtools/page/${tabId}`,
     );
-    const what = () => `탭에서 식 실행(${tabId}, ${expression.slice(0, 80)})`;
+    const what = () =>
+      `${this.ended}탭에서 식 실행(${tabId}, ${expression.slice(0, 80)})`;
     await within(once(ws, "open"), what);
     const answered = once(ws, "message");
     ws.send(
@@ -356,7 +515,9 @@ export class LiveBrowser {
   }
 
   async tabs(): Promise<{ id: string; url: string }[]> {
-    const response = await fetch(`http://127.0.0.1:${this.cdpPort}/json/list`);
+    const response = await this.request(
+      `http://127.0.0.1:${this.cdpPort}/json/list`,
+    );
     const targets = (await response.json()) as {
       id: string;
       url: string;
@@ -365,8 +526,23 @@ export class LiveBrowser {
     return targets.filter((target) => target.type === "page");
   }
 
+  /** 바깥 문서와 렌더러가 다른, 그 경로를 끼운 화면의 대상 번호다. */
+  async frame(path: string): Promise<string | undefined> {
+    const response = await this.request(
+      `http://127.0.0.1:${this.cdpPort}/json/list`,
+    );
+    const targets = (await response.json()) as {
+      id: string;
+      url: string;
+      type: string;
+    }[];
+    return targets.find(
+      ({ type, url }) => type === "iframe" && new URL(url).pathname === path,
+    )?.id;
+  }
+
   async create(url: string): Promise<string> {
-    const response = await fetch(
+    const response = await this.request(
       `http://127.0.0.1:${this.cdpPort}/json/new?${encodeURIComponent(url)}`,
       { method: "PUT" },
     );
@@ -376,7 +552,7 @@ export class LiveBrowser {
   /** 탭을 닫는다. 끼운 프레임이 띄운 창이 남은 탭을 닫으면 이미지의 Chromium 이 통째로 죽어(2026-12-22 실측) 창에 먼저 답한다. 서비스는 그런 탭을 닫지 않고 남긴다. */
   async close(tabId: string): Promise<void> {
     await this.asPerson(tabId, (id) => this.reply(tabId, id, false), false);
-    await fetch(`http://127.0.0.1:${this.cdpPort}/json/close/${tabId}`);
+    await this.request(`http://127.0.0.1:${this.cdpPort}/json/close/${tabId}`);
   }
 
   /** 그 탭에 창이 뜰 때까지 기다린다. */
@@ -389,10 +565,13 @@ export class LiveBrowser {
     await this.asPerson(tabId, (id) => this.reply(tabId, id, accept));
   }
 
+  /** 창이 닫힌 뒤에 끝난다. 닫히기 전에 탭을 닫으면 이미지의 Chromium 이 죽는다. */
   private async reply(tabId: string, id: number, accept: boolean) {
+    const answered = Promise.withResolvers<void>();
+    this.answered = answered.resolve;
     const answer = { type: "answer", tabId, watch: "person", id, accept };
     this.service.emit("message", answer);
-    await pause(50);
+    await within(answered.promise, () => `${this.ended}창의 답(${tabId})`);
   }
 
   /** @param wait 창이 없으면 뜰 때까지 기다린다. 아니면 하지 않고 끝낸다 */
@@ -415,6 +594,7 @@ export class LiveBrowser {
       if (message.watch !== "person") return send(message, ...rest);
       if (message.type === "dialog" && (message.dialog || !wait))
         told.resolve(message.dialog?.id);
+      else if (message.type === "answered") this.answered();
       return true;
     }) as typeof service.send;
     try {
@@ -422,7 +602,7 @@ export class LiveBrowser {
       const id = await within(
         told.promise,
         () =>
-          `창 구독(${tabId}). 창이 뜨지 않았거나 원격 화면이 하나뿐인 구독을 가져갔다`,
+          `${this.ended}창 구독(${tabId}). 창이 뜨지 않았거나 원격 화면이 하나뿐인 구독을 가져갔다`,
       );
       if (id !== undefined) await work(id);
       this.person(tabId, "forget");

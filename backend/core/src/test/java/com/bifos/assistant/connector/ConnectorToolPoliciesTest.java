@@ -2,19 +2,23 @@ package com.bifos.assistant.connector;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
+import com.bifos.assistant.connector.connection.domain.type.ConnectionActionSummary;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
-import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorAppearance;
+import com.bifos.assistant.hermes.domain.ConnectorField;
+import com.bifos.assistant.hermes.domain.ConnectorFieldOptions;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 class ConnectorToolPoliciesTest {
     private static final ConnectorTool VERIFY = new ConnectorTool("check", "READ", "none", null, null);
@@ -219,6 +223,22 @@ class ConnectorToolPoliciesTest {
 
 
     @Test
+    @DisplayName("비밀 인자는 승인 방식과 상관없이 정책에 담고, 읽을 수 없는 선언이 있는 manifest 는 받지 않는다")
+    void keepsSecretArgumentsAndRejectsUnreadableOnes() {
+        assertThat(ConnectorToolPolicies.policy(secret(List.of("approvalNumber")))).hasValueSatisfying(
+            policy -> assertThat(policy.secretArguments()).containsExactly("approvalNumber"));
+        assertThat(ConnectorToolPolicies.policy(secret(null))).isEmpty();
+        assertThat(ConnectorToolPolicies.valid(manifest(2, VERIFY, OPTIONS, secret(null)))).isFalse();
+    }
+
+
+    private static ConnectorTool secret(List<String> names) {
+        return new ConnectorTool("submit_rows", "WRITE", "none", null, null, List.of(), null, Map.of(), null, false, null, false, false,
+            false, false, names);
+    }
+
+
+    @Test
     @DisplayName("식별자 인자는 required 도구에서만 정책에 담고 none 이나 always 도구의 선언은 버린다")
     void keepsIdentifiersOnlyForRequiredTools() {
         List<String> ids = List.of("filter_id");
@@ -256,6 +276,44 @@ class ConnectorToolPoliciesTest {
         assertThat(ToolRisk.WRITE.defaultApproval()).isEqualTo(ToolApproval.REQUIRED);
         assertThat(ToolRisk.DESTRUCTIVE.defaultApproval()).isEqualTo(ToolApproval.ALWAYS);
         assertThat(ToolRisk.FINANCIAL.defaultApproval()).isEqualTo(ToolApproval.ALWAYS);
+    }
+
+
+    @Test
+    @DisplayName("실행 방식은 도구 위험도의 조합으로 정하고, 보호 선언이 열지 않은 돈 도구는 세지 않는다")
+    void summarizesActionsByRiskMix() {
+        ConnectorTool write = new ConnectorTool("write_note", "WRITE", "none", null, null);
+        ConnectorTool purge = new ConnectorTool("purge_notes", "DESTRUCTIVE", "always", null, null);
+        ConnectorTool secret = new ConnectorTool("read_secret", "SENSITIVE", "required", null, null);
+        ConnectorTool order = new ConnectorTool("place_order", "FINANCIAL", "always", null, null);
+
+        assertThat(summary(2, null, null, VERIFY, secret)).isEqualTo(ConnectionActionSummary.READ_ONLY);
+        assertThat(summary(2, null, null, VERIFY, write)).isEqualTo(ConnectionActionSummary.DIRECT);
+        assertThat(summary(2, null, null, VERIFY, purge)).isEqualTo(ConnectionActionSummary.DIRECT);
+        assertThat(summary(2, null, "place_order", VERIFY, order)).isEqualTo(ConnectionActionSummary.APPROVED_ONLY);
+        assertThat(summary(2, null, "place_order", VERIFY, order, write)).isEqualTo(ConnectionActionSummary.MIXED);
+        assertThat(summary(2, null, null, VERIFY, order)).as("열지 않은 돈 도구").isEqualTo(ConnectionActionSummary.READ_ONLY);
+        assertThat(summary(2, null, null, VERIFY, order, write)).isEqualTo(ConnectionActionSummary.DIRECT);
+    }
+
+
+    @Test
+    @DisplayName("도구를 모두 선언하지 않은 플러그인은 보기만 한다고 하지 않는다")
+    void neverCallsPartlyDeclaredConnectorReadOnly() {
+        assertThat(summary(2, ConnectorManifest.DEFAULT_TOOL_POLICY_ASK, null, VERIFY)).isEqualTo(ConnectionActionSummary.DIRECT);
+        assertThat(summary(3, null, null)).isEqualTo(ConnectionActionSummary.UNDECLARED);
+        assertThat(summary(2, null, null, VERIFY, new ConnectorTool("mystery", "UNKNOWN", "none", null, null)))
+            .as("정책을 읽지 못한 도구").isEqualTo(ConnectionActionSummary.DIRECT);
+    }
+
+
+    /** {@code guarded} 는 보호 선언이 승인 카드로 여는 도구다. 없으면 선언이 없다. */
+    private static ConnectionActionSummary summary(int schema, String defaultPolicy, String guarded, ConnectorTool... tools) {
+        JsonNode guard = guarded == null ? null
+            : JsonMapper.builder().build().readTree("{\"prepare_tool\":\"prepare\",\"operations\":{\"" + guarded + "\":\"order\"}}");
+        return ConnectorToolPolicies.actionSummary(new ConnectorManifest(
+            "demo-notes", "검사용 메모", "", List.of(), "check", "demo", schema, List.of(tools), List.of(), ConnectorAppearance.NONE,
+            false, false, null, guard, null, null, null, defaultPolicy, null, null, List.of(), List.of(), null, null, false));
     }
 
 

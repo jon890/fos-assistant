@@ -3,12 +3,11 @@ package com.bifos.assistant.orchestration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.conversation.domain.RunSession;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.infra.SubtaskTexts;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -97,21 +96,18 @@ class WorkPlanRowsTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("기한 정리는 만든 지 24시간이 지난 계획과 누른 지 24시간이 지난 시작 중 계획만 접고, 접힌 계획만 남은 사용자는 훑기 대상에서 빠진다")
+    @DisplayName("기한 정리는 만들거나 고친 지 24시간이 지난 계획만 접고, 접힌 계획만 남은 사용자는 훑기 대상에서 빠진다")
     void expiresOnlyPlansPastDeadline() {
         AgentExecution origin = originTurn();
         Instant now = now();
         Long stale = plan(origin, now.minus(Duration.ofHours(25)), 1);
         Long fresh = plan(origin, now.minus(Duration.ofHours(23)), 1);
-        Long starting = plan(origin, now.minus(Duration.ofHours(30)), 1);
-        jdbc.update("UPDATE delegated_subtask SET start_requested_at = ? WHERE work_id = ?", Timestamp.from(now.minus(Duration.ofHours(1))), starting);
 
         Integer expired = transactions.execute(status -> subtasks.expirePlans(dad.id(), now.minus(Duration.ofHours(24)), now));
 
         assertThat(expired).isEqualTo(1);
         assertThat(statuses(stale)).containsExactly(SubtaskStatus.UNSTARTED);
         assertThat(statuses(fresh)).containsExactly(SubtaskStatus.PLANNED);
-        assertThat(statuses(starting)).as("누른 때부터 센다").containsExactly(SubtaskStatus.PLANNED);
 
         transactions.execute(status -> subtasks.expirePlans(dad.id(), now.plus(Duration.ofDays(2)), now));
         assertThat(subtasks.findUsersWithOpenWork(Arrays.stream(SubtaskStatus.values()).filter(SubtaskStatus::terminal).toList()))

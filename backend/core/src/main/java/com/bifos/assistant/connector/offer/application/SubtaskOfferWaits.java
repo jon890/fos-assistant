@@ -2,8 +2,8 @@ package com.bifos.assistant.connector.offer.application;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -16,6 +16,7 @@ import com.bifos.assistant.connector.offer.domain.type.OfferPicker;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.connector.offer.infra.SubtaskOfferRow;
+import com.bifos.assistant.shared.contract.common.ChoiceStage;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.text.NumberFormat;
 import java.time.Clock;
@@ -30,11 +31,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -76,12 +79,46 @@ public class SubtaskOfferWaits {
     /** 이 일이 읽은 주문서가 아직 같은 화면에서 결제 승인을 기다리는가. */
     @Transactional(readOnly = true)
     public boolean waitingForPayment(Long userId, Long subtaskId, Long rootId, Instant since) {
+        return waitingSheets(userId, since)
+            .anyMatch(draft -> rootId != null ? rootId.equals(draft.rootId())
+                : executions.findById(draft.executionId()).filter(origin -> Objects.equals(origin.subtaskId(), subtaskId)).isPresent());
+    }
+
+
+    /**
+     * 그 사용자가 고를 상품이나 구매 선택 카드, 오른 금액을 다시 확인할 카드, 승인할 주문서가 {@code since} 뒤에 생겨 기다리는가. 브라우저 자동 중지가 쓴다.
+     */
+    @Transactional(readOnly = true)
+    public boolean waitingForPerson(Long userId, Instant since) {
+        return offers.existsByUserIdAndStatusAndExpiresAtAfterAndCreatedAtGreaterThanEqual(userId, OfferStatus.OPEN, clock.instant(), since)
+            || waitingSheets(userId, since).findAny().isPresent()
+            || offers.findLastChoices(userId, OfferStatus.CHOSEN).stream().anyMatch(offer -> confirmingPrice(offer, since));
+    }
+
+
+    /**
+     * 이번 켜기의 화면에서 금액이 올라 사람이 다시 확인할 카드인가. 수명은 카드 줄이 아니라 봉인한 선택의 기한으로 본다. 그만둔 하위 작업의 카드는 받아도 이어 갈
+     * 실행이 없어 세지 않는다.
+     */
+    private boolean confirmingPrice(ProductOffer offer, Instant since) {
+        try {
+            var choice = choices.read(offer);
+            // 카드를 띄운 뒤 브라우저가 다시 켜졌을 수 있어, 화면을 읽은 카드는 그 화면의 시각을 본다
+            Instant screen = choice.tab() == null ? offer.createdAt() : choice.tab().since();
+            return !screen.isBefore(since) && ChoiceCards.stage(offer, choice, clock.instant()) == ChoiceStage.PRICE
+                && subtaskRows.findById(choices.listing(offer).subtaskId()).filter(task -> !task.status().terminal()).isPresent();
+        } catch (RuntimeException ex) {
+            log.warn("구매 선택 카드를 읽지 못해 기다림에서 뺀다 offerId={}", offer.publicId());
+            return false;
+        }
+    }
+
+
+    private Stream<CheckoutDraft> waitingSheets(Long userId, Instant since) {
         return offers.findWaitingDrafts(userId, OfferStatus.CHOSEN).stream()
             .flatMap(offer -> draft(offer).stream())
             .filter(draft -> draft.sheet() != null && !draft.ended() && clock.instant().isBefore(draft.expiry())
-                && !draft.screenObservedAt().isBefore(since))
-            .anyMatch(draft -> rootId != null ? rootId.equals(draft.rootId())
-                : executions.findById(draft.executionId()).filter(origin -> Objects.equals(origin.subtaskId(), subtaskId)).isPresent());
+                && !draft.screenObservedAt().isBefore(since));
     }
 
 
@@ -91,6 +128,8 @@ public class SubtaskOfferWaits {
         Instant now = clock.instant();
         boolean human = false;
         boolean timedOut = false;
+        boolean picked = false;
+        Instant purchaseChosenAt = null;
         List<String> inputs = new ArrayList<>();
         List<ProductOffer> found = offers.findOfSubtask(subtaskId);
         Long newest = found.isEmpty() ? null : found.getLast().id();
@@ -103,21 +142,29 @@ public class SubtaskOfferWaits {
                         var choice = choices.read(offer);
                         if (after(choice.resumeAt(), since)) {
                             inputs.add(choices.resume(offer, choice));
+                            picked |= choice.pickedByPerson();
+                        }
+                        // 구매를 누른 뒤 로그인 등으로 한 번 더 이어 가면 카드가 넘길 글은 없어도 그 구매는 이미 정한 것이다
+                        Instant chosenAt = ChoiceCards.purchaseChosenAt(offer, choice).orElse(null);
+                        if (chosenAt != null && (purchaseChosenAt == null || chosenAt.isBefore(purchaseChosenAt))) {
+                            purchaseChosenAt = chosenAt;
                         }
                     } else if (after(at(offer, "chosen_at"), since)) {
                         inputs.add(chosenInput(offer, subtaskId));
+                        picked = true;
                     }
                 }
                 case RETRIED -> {
                     if (after(at(offer, "retried_at"), since)) {
                         inputs.add(retriedInput(offer, subtaskId));
+                        picked = true;
                     }
                 }
                 case NONE -> {
                 }
             }
         }
-        return new OfferWaitState(human, timedOut, inputs);
+        return new OfferWaitState(human, timedOut, inputs, picked, purchaseChosenAt);
     }
 
 
@@ -181,6 +228,14 @@ public class SubtaskOfferWaits {
     }
 
 
+    /** 그 시각 뒤에 사용자가 그 하위 작업의 카드에서 다시 찾기를 눌렀는가. 결제 복구가 다시 연 카드는 누른 시각이 없어 세지 않는다. */
+    @Transactional(readOnly = true)
+    public boolean retriedSince(Long subtaskId, Instant openedAt) {
+        return offers.findOfSubtask(subtaskId).stream().filter(offer -> offer.status() == OfferStatus.RETRIED)
+            .map(offer -> at(offer, "retried_at")).anyMatch(retriedAt -> retriedAt != null && retriedAt.isAfter(openedAt));
+    }
+
+
     /** 그 하위 작업의 고른 카드 가운데 주문서 준비가 그 넘기기를 기억한 카드다. 막힌 준비 넘기기가 아니면 비어 있다. */
     @Transactional(readOnly = true)
     public Optional<PreparationHandoff> offerOfHandoff(Long subtaskId, Long actionId) {
@@ -195,6 +250,46 @@ public class SubtaskOfferWaits {
             }
         }
         return Optional.empty();
+    }
+
+
+    /**
+     * 그 시각에 뜬 로그인 카드를 다시 열 때, 그 로그인으로 이어 갈 구매의 고르는 시간이 지났으면 선택 카드를 끝내 새 후보 카드를 만들 수 있게 한다. 하위 작업의
+     * 가장 새 카드가 로그인 카드보다 먼저 뜬 마지막 선택 카드이고, 고른 값을 읽거나 주문을 맡긴 채 수명이 지났을 때만이다. 고르지 않고 지난 카드와 로그인 카드
+     * 뒤에 뜬 카드는 그 로그인과 관계없고, 결제 시도가 붙은 카드는 결제 묶음이 정한다. 사용자가 다시 찾기를 누른 것이 아니라 누른 시각은 적지 않는다. 사용자를
+     * 잠근 트랜잭션에서 부른다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void releaseExpiredChoice(Long userId, Long subtaskId, Instant loginAt) {
+        offers.findNewestPublicIdOfSubtask(subtaskId).flatMap(id -> offers.findByPublicIdAndUserIdForUpdate(id, userId))
+            .filter(offer -> choiceBefore(offer, loginAt) && offer.status() != OfferStatus.RETRIED).filter(this::pickedAndExpired)
+            .ifPresent(offer -> offer.retry("{}"));
+    }
+
+
+    /** 그 시각에 뜬 로그인 카드를 다시 열면서 시간이 지난 선택 카드를 끝냈는가({@link #releaseExpiredChoice}). 새 후보 카드가 뜨면 거짓이 된다. */
+    @Transactional(readOnly = true)
+    public boolean choiceReleased(Long subtaskId, Instant loginAt) {
+        List<ProductOffer> found = offers.findOfSubtask(subtaskId);
+        return !found.isEmpty() && choiceBefore(found.getLast(), loginAt) && found.getLast().status() == OfferStatus.RETRIED
+            && at(found.getLast(), "retried_at") == null;
+    }
+
+
+    /** 그 시각보다 먼저 뜨고 결제 시도가 붙지 않은 마지막 선택 카드인가. */
+    private static boolean choiceBefore(ProductOffer offer, Instant loginAt) {
+        return offer.lastChoice() && offer.actionId() == null && offer.createdAt().isBefore(loginAt);
+    }
+
+
+    private boolean pickedAndExpired(ProductOffer offer) {
+        try {
+            var choice = choices.read(offer);
+            return (choice.lookupId() != null || choice.intent() != null) && ChoiceCards.stage(offer, choice, clock.instant()) == ChoiceStage.EXPIRED;
+        } catch (RuntimeException ex) {
+            log.warn("선택 카드를 읽지 못해 다시 연 로그인부터 이어 간다 offerId={}", offer.publicId());
+            return false;
+        }
     }
 
 
@@ -225,7 +320,8 @@ public class SubtaskOfferWaits {
             if (offer.status() == OfferStatus.CANCELLED) {
                 return true;
             }
-            if (offer.lastChoice() && offer.status() == OfferStatus.OPEN) {
+            if (offer.lastChoice() && offer.status() == OfferStatus.CHOSEN) {
+                // 바뀐 가격은 마지막 선택을 맡긴 뒤에만 묻고, 거절해도 카드는 고른 상태로 남는다
                 var choice = choices.read(offer);
                 if (choice.change() != null && choice.change().declined()) {
                     return true;

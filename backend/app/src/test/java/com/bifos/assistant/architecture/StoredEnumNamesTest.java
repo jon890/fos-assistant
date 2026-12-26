@@ -6,7 +6,7 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
-import com.bifos.assistant.orchestration.domain.type.NativeResultStatus;
+import com.bifos.assistant.orchestration.trace.domain.type.NativeResultStatus;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
@@ -23,6 +23,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.skill.usage.domain.type.SkillUseSource;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.util.Arrays;
@@ -53,6 +54,7 @@ class StoredEnumNamesTest {
         Map.entry(BindingStatus.class, List.of("PENDING", "READY")),
         Map.entry(UserRole.class, List.of("ADMIN", "MEMBER")),
         Map.entry(ExecutionStatus.class, List.of("RUNNING", "SUCCEEDED", "FAILED", "CANCELLED")),
+        Map.entry(QuotaScope.class, List.of("SHARED", "EVALUATION", "PERSONAL")),
         Map.entry(ModelTier.class, List.of("INSTANT", "MEDIUM", "HIGH", "EXTRA_HIGH", "PRO")),
         Map.entry(
             ExecutionEventType.class,
@@ -69,25 +71,18 @@ class StoredEnumNamesTest {
                 "INTENT_JUDGED",
                 "MODEL_CALL",
                 "MODEL_TURN_END",
-                "LOGIN_KEPT")),
-        Map.entry(CheckTrigger.class, List.of("MANUAL", "SCHEDULED", "EVENT", "BRIEFING", "KNOWLEDGE_SEED", "MEMORY_ORGANIZE", "TASK_SUGGEST", "PROFILE_SEED")),
+                "LOGIN_KEPT",
+                "INSTRUCTIONS_SENT",
+                "CONTINUED_FROM",
+                "STOPPED_FROM")),
+        Map.entry(CheckTrigger.class, List.of("MANUAL", "SCHEDULED", "EVENT", "BRIEFING", "KNOWLEDGE_SEED", "MEMORY_ORGANIZE", "TASK_SUGGEST", "PROFILE_SEED", "WATCH")),
         Map.entry(CheckStatus.class, List.of("RUNNING", "SUCCEEDED", "FAILED", "STOPPED")),
         Map.entry(CheckOutcome.class, List.of("FINDINGS", "NOTHING_NEW", "INVALID_RESULT")),
         Map.entry(
             CheckInvalidReason.class,
             List.of("EMPTY_ANSWER", "NO_BLOCK", "NOT_JSON", "BAD_VERSION", "BAD_OUTCOME")),
         Map.entry(FindingKind.class, List.of("NEW", "REFERENCE")),
-        Map.entry(
-            FindingReason.class,
-            List.of(
-                "NO_SOURCE",
-                "NOT_CHECKED_NOW",
-                "CLOSED",
-                "STALE",
-                "FRESHNESS_UNKNOWN",
-                "INCOMPLETE",
-                "REPEATED",
-                "NOT_IN_EVENT")),
+        Map.entry(FindingReason.class, List.of("NO_SOURCE", "NOT_IN_EVENT")),
         Map.entry(
             FeedbackEventType.class,
             List.of(

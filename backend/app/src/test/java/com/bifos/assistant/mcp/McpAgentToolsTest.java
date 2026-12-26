@@ -26,7 +26,7 @@ import com.bifos.assistant.mcp.infra.AgentTokenRepository;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
-import com.bifos.assistant.orchestration.application.SubagentSessionRegistrar;
+import com.bifos.assistant.orchestration.trace.application.SubagentSessionRegistrar;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
@@ -332,7 +332,8 @@ class McpAgentToolsTest {
             agentStatus(sharedToken, root, failed.id()),
             "{\"execution_id\":" + failed.id() + ",\"status\":\"FAILED\",\"error_code\":\"HERMES_RUN_FAILED\","
                 + "\"error\":\"오류 코드 HERMES_RUN_FAILED: 에이전트 실행 서버가 실행을 끝내지 못했다\","
-                + "\"next\":\"까닭을 보고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. 또 실패하면 못 한 것과 까닭을 사용자에게 말한다\"}");
+                + "\"next\":\"까닭을 보고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. 또 실패하면 못 한 것과 까닭을 사용자에게 말한다. "
+                + "브라우저로 열었을 때 사이트가 막아 멈춘 일은 그 사이트를 다시 열거나 다시 맡기지 않는다\"}");
         assertStatus(
             agentStatus(sharedToken, root, cancelled.id()),
             "{\"execution_id\":" + cancelled.id() + ",\"status\":\"CANCELLED\"}");
@@ -906,7 +907,7 @@ class McpAgentToolsTest {
         HermesRunCommand command = stub().received().getFirst();
         assertThat(command.profileName()).isEqualTo(profileOf(OWN_A_CODE));
         assertThat(command.apiBaseUrl()).isEqualTo("http://agent-runtime.test/p/" + OWN_A_CODE);
-        assertThat(command.input()).isEqualTo("저녁 메뉴를 골라 줘");
+        assertThat(command.input()).startsWith("저녁 메뉴를 골라 줘");
         assertThat(command.instructions()).contains("가는 국물을 맵지 않게 먹는다").doesNotContain("나는 고수를 먹지 않는다");
     }
 
@@ -1439,7 +1440,7 @@ class McpAgentToolsTest {
             "run-" + UUID.randomUUID(),
             command.sessionId(),
             "completed",
-            "맡은 일의 답: " + command.input(),
+            "맡은 일의 답: " + command.input().lines().findFirst().orElse(""),
             "example-model",
             "example-provider",
             new TokenUsage(3L, 0L, 2L, 5L));

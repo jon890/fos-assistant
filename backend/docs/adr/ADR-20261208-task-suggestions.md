@@ -6,7 +6,7 @@
 - Date: 2026-12-08
 - **decision-type**: `architecture`
 - **areas**: `data`, `security`
-- **현재 규칙의 원본**: [맡길 일 목록 스펙](../../../docs/features/agent/task-catalog/spec.md)(DECISION9, DECISION14, DECISION16, DECISION23, DECISION26), 구조는 같은 폴더 [`design.md`](../../../docs/features/agent/task-catalog/design.md) 의 "제안의 하루와 상태(PR3)", "제안 실행(PR3)", "제안 결과 받기(PR3)", "숨기기와 시작 기록(PR3)", 칸은 [`data-schema.md`](../data-schema.md) 의 `proactive_check` 와 `decision_feedback_event`, 코드는 `proactive.check.application.TaskSuggestResults` 와 `taskcatalog.application.SuggestionCards`
+- **현재 규칙의 원본**: [맡길 일 목록 스펙](../../../docs/features/agent/task-catalog/spec.md)(DECISION9, DECISION14, DECISION16, DECISION23, DECISION26), 구조는 같은 폴더 [`design.md`](../../../docs/features/agent/task-catalog/design.md) 의 "제안의 하루와 상태(PR3)", "제안 실행(PR3)", "제안 결과 받기(PR3)", "숨기기와 시작 기록(PR3)", 칸은 [`data-schema.md`](../data-schema.md) 의 `proactive_check` 와 `decision_feedback_event`, 코드는 `proactive.check.suggest.application.TaskSuggestResults` 와 `taskcatalog.application.SuggestionCards`
 
 ### 결정
 
@@ -25,7 +25,7 @@
 ### 대안 기각
 
 - **새 테이블에 제안을 둔다**: 제안 목록은 살펴보기 한 번에 하나라 본체와 1:1 이고 수명이 같다. 테이블을 늘리지 않는다는 결정과 [`data-schema.md`](../data-schema.md) 의 "테이블을 추가하는 기준" 에 어긋난다
-- **보고 칸 `report_json` 에 둔다**: 평문 칸이라 기억과 메일에서 나온 글을 둘 수 없다
+- **보고 칸 `report_json` 에 둔다**: 이 결정 때는 평문 칸이라 기억과 메일에서 나온 글을 둘 수 없었다. 2026-12-25 부터 이 칸도 봉인하지만, 살펴보기 보고와 제안 카드는 쓰임이 달라 칸을 나눈 채 둔다
 - **실행 줄의 `output_text` 에 둔다**: 다 쓴 점검 자리는 지운 것으로 표시돼 대화 정리가 그 대화 실행의 `output_text` 를 몇 분 안에 비운다. 정리에 예외를 두면 대화 정리의 뜻이 흐려진다
 - **새 MCP 도구로 받는다**: Hermes 도구 목록, 허용 목록, 계약 테스트를 함께 바꿔야 한다. 살펴보기 결과가 이미 답 블록을 Control Plane 이 해석하는 길이다
 - **근거 글이나 평문 SHA-256 을 사건 열쇠로 둔다**: 마감 날짜처럼 짐작하기 쉬운 근거를 사전 대입으로 되살릴 수 있다. 사건 표는 본문을 담지 않는 표다

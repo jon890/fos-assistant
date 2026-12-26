@@ -6,8 +6,8 @@ import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.connector.briefing.application.BriefingConnections;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import org.springframework.data.domain.Pageable;
 import java.util.Objects;
@@ -295,6 +295,7 @@ public class BriefingSchedules implements FirstSignInListener {
         task.reschedule(TriggerType.CRON, ProactiveScheduleService.cron(ProactiveScheduleService.parseTime(DEFAULT_TIME)), null, null);
         task.changeCheckEnabled(true);
         Task saved = tasks.saveAndFlush(task);
+        tasks.markEvaluation(saved.id());
         return taskRuns.saveAndFlush(TaskRun.queued(saved.id(), userId, now, now)).id();
     }
 
@@ -348,7 +349,9 @@ public class BriefingSchedules implements FirstSignInListener {
             task.presetConversation(room.id());
             task.reschedule(TriggerType.CRON, ProactiveScheduleService.cron(LocalTime.of(7, 0)), null, null);
             task.changeMissedPolicy(MissedPolicy.SKIP);
-            return tasks.saveAndFlush(task).id();
+            Long taskId = tasks.saveAndFlush(task).id();
+            tasks.markEvaluation(taskId);
+            return taskId;
         });
     }
 

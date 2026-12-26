@@ -17,6 +17,7 @@ import com.bifos.assistant.testsupport.InMemoryServerSecrets;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserLoginLink.Action;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import java.time.Clock;
@@ -171,6 +172,20 @@ class BrowserServiceClientTest {
 
 
     @Test
+    @DisplayName("지원하지 않는 기존 브라우저에는 파비콘 후보 요청을 보내지 않는다")
+    void doesNotRequestDisplayFromOlderImage() {
+        ObjectNode oldReady = JsonMapper.builder().build().createObjectNode();
+        oldReady.putArray("operations").add("ready").add("login.read");
+        service.answerResult("ready", oldReady);
+        var logins = new BrowserServiceLogins(client());
+        var target = new Target(CONTAINER, CDP);
+
+        assertThat(logins.call(target, Action.SITE_DISPLAY, Map.of("tabId", "tab-a")).isEmpty()).isTrue();
+        assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/ready");
+    }
+
+
+    @Test
     @DisplayName("로그인 값과 인증번호가 전송문과 오류에 남지 않고 응답을 잃어도 제출과 쿠키 삭제를 반복하지 않는다")
     void sealsLoginAndNeverResubmits() {
         BrowserServiceLogins logins = new BrowserServiceLogins(client());
@@ -188,6 +203,22 @@ class BrowserServiceClientTest {
             assertThat(new String(request.body(), StandardCharsets.UTF_8)).contains("ciphertext", "tag")
                 .doesNotContain("synthetic-password-only", "synthetic-otp-only", "example.com", "values");
         }
+    }
+
+
+    @Test
+    @DisplayName("간편인증 요청이 마감을 넘겨 서비스가 서명한 504 로 답하면, 누르기 전에 막힌 거절과 나누어 시간 초과로 알리고 다시 보내지 않는다")
+    void tellsSignedTimeoutFromRefusal() {
+        BrowserServiceLogins logins = new BrowserServiceLogins(client());
+        Target target = new Target(CONTAINER, CDP);
+        service.answerWith("login.auth", "timeout");
+
+        assertThatThrownBy(() -> logins.call(target, Action.AUTH, Map.of()))
+            .isInstanceOfSatisfying(BrowserLoginLink.Refused.class, refused -> assertThat(refused.code()).isEqualTo("timeout"));
+        service.answerWith("login.auth", "unknown_operation");
+        assertThatThrownBy(() -> logins.call(target, Action.AUTH, Map.of()))
+            .isInstanceOfSatisfying(BrowserLoginLink.Refused.class, refused -> assertThat(refused.code()).isEqualTo("login_failed"));
+        assertThat(sent).hasSize(2);
     }
 
 
@@ -283,7 +314,7 @@ class BrowserServiceClientTest {
         return LiveProperties.fixed(BrowserProperties.class, new BrowserProperties(
             false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
             Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30),
-            null, null, null));
+            null, Duration.ofSeconds(10), 4, null));
     }
 
 

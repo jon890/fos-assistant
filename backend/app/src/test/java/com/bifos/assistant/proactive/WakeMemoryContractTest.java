@@ -1,6 +1,7 @@
 package com.bifos.assistant.proactive;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentMemoryCollection;
@@ -8,6 +9,8 @@ import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.MemorySupersedeRows;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
@@ -144,7 +147,7 @@ class WakeMemoryContractTest extends ProactiveTestSupport {
         clock.set(BASE);
         StubHermesRunsClient stub = (StubHermesRunsClient)hermes;
         stub.willFail(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "합성 장애"));
-        checkService.startScheduled(user, agent.code(), saved -> {
+        checkService.startScheduled(user, agent.code(), false, saved -> {
         });
         awaitIdle();
 
@@ -172,6 +175,35 @@ class WakeMemoryContractTest extends ProactiveTestSupport {
         assertThat(onlyInput())
             .contains("[" + always.id() + "] 항상표식 매일 아침 운동 · 바뀜 2026-11-01 · 본문은 문맥에 있음")
             .contains("[" + indexed.id() + "] 색인표식 주말 계획 · 바뀜 2026-11-01\n");
+    }
+
+
+    @Test
+    @DisplayName("문맥 예산이 모자라 빠진 항상 싣는 기억은 본문이 문맥에 있다고 적지 않고, 실린 기억에만 적는다")
+    void omittedAlwaysMemoryIsNotMarkedInContext() throws InterruptedException {
+        CurrentUser user = user();
+        Agent agent = agent(user);
+        clock.set(BASE.minus(Duration.ofDays(1)));
+        Memory omitted = memories.create(
+            user, MemoryScope.USER, "넘친표식 긴 여행 기록", "넘친본문" + "가".repeat((int)MemoryContextBudget.DEFAULT_MAX_CHARS), GRANTED, MemoryRetrieval.ALWAYS);
+        Memory placed = memories.create(
+            user, MemoryScope.USER, "실린표식 매일 아침 운동", "실린본문", GRANTED, MemoryRetrieval.ALWAYS);
+        clock.set(BASE);
+
+        wake(user, agent, nothingNewOutput());
+
+        HermesRunCommand received = ((StubHermesRunsClient)hermes).received().getFirst();
+        assertThat(received.instructions()).as("예산을 넘긴 항목만 실제 문맥에서 빠진다")
+            .contains("실린본문")
+            .doesNotContain("넘친본문");
+        MemoryAccess access = memories.accessOf(agent.id()).startedBy(true);
+        assertThatCode(() -> memories.bodyFor(user, access, omitted.id()))
+            .as("종류로 찾은 역할 선호를 읽을 수 있게, 빠진 개인 항목은 memory_read 로 읽힌다")
+            .doesNotThrowAnyException();
+        assertThat(onlyInput())
+            .contains("[" + placed.id() + "] 실린표식 매일 아침 운동 · 바뀜 2026-11-01 · 본문은 문맥에 있음")
+            .contains("[" + omitted.id() + "] 넘친표식 긴 여행 기록 · 바뀜 2026-11-01 · 본문은 싣지 못함")
+            .contains("「본문은 싣지 못함」 이 붙은 항목은 자리가 모자라 본문이 문맥에 없다. memory_read 로 읽지 않는다.");
     }
 
 

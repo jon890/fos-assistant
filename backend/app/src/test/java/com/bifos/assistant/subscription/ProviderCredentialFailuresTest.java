@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -16,8 +17,8 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
-import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures.UnavailableOutcome;
+import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
@@ -28,6 +29,7 @@ import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
+import com.bifos.assistant.notification.infra.NotificationRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.subscription.application.ProviderCredentialReflector;
@@ -45,11 +47,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.Future;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -61,7 +63,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * 개인 구독 실행이 인증 실패나 쓸 수 없음으로 끝난 뒤의 토큰 상태와 알림을 본다(Claude 구독 설계 「실패 분류」, 「인증 실패를 거절로 보는 조건」, 스펙
  * REQ7, REQ8).
  *
- * <p>대시보드 plugin 은 대역이고, 반영기, 토큰 항목, 알림, 암호화는 실제 빈이다. 겹친 저장은 대역의 쓰기 답 안에서 새 토큰을 저장해 재현한다(rule-60).
+ * <p>대시보드 plugin 은 대역이고, 반영기, 토큰 항목, 알림, 암호화는 실제 빈이다. 겹친 저장은 대역의 쓰기 답 안에서 새 토큰을 저장해 재현한다(rule-59).
  */
 @BackendIntegrationTest
 class ProviderCredentialFailuresTest {
@@ -71,6 +73,9 @@ class ProviderCredentialFailuresTest {
     private static final Instant NOW = Instant.parse("2026-12-04T01:00:00Z");
     private static final ModelProviderCredentialWrite CHANGED = new ModelProviderCredentialWrite(true, false, null);
     private static final ModelProviderCredentialWrite SAME = new ModelProviderCredentialWrite(false, false, null);
+
+    @Autowired
+    NotificationRepository notificationRows;
 
     @Autowired
     PersonalCredentialFailures failures;
@@ -324,6 +329,26 @@ class ProviderCredentialFailuresTest {
         Long count = jdbc.queryForObject(
             "SELECT COUNT(*) FROM notification WHERE user_id = ? AND kind = ?", Long.class, userId, kind.name());
         return count == null ? 0 : count;
+    }
+
+
+    @Test
+    @DisplayName("거절된 모델은 토큰을 다시 쓰지 않고 관리자에게만 모델 이름과 단계를 알리며, 읽은 뒤 또 거절돼도 같은 날 같은 모델은 더 알리지 않는다")
+    void rejectedModelNotifiesAdminsOncePerDay() {
+        saveAndReflect();
+        reset(profiles);
+
+        failures.modelRejected(first.id(), PROVIDER, "claude-sonnet-9-9", ModelTier.MEDIUM);
+        jdbc.update("UPDATE notification SET read_at = created_at WHERE user_id = ?", admin);
+        failures.modelRejected(second.id(), PROVIDER, "claude-sonnet-9-9", ModelTier.MEDIUM);
+
+        assertThat(notifications(admin, NotificationKind.SUBSCRIPTION_UNAVAILABLE)).isEqualTo(1);
+        assertThat(notificationRows.findAll()).filteredOn(row -> row.userId().equals(admin)).singleElement()
+            .satisfies(row -> assertThat(row.body()).contains("claude-sonnet-9-9", "Medium"));
+        failures.modelRejected(first.id(), PROVIDER, "claude-opus-9-9", ModelTier.HIGH);
+        assertThat(notifications(admin, NotificationKind.SUBSCRIPTION_UNAVAILABLE)).isEqualTo(2);
+        assertThat(notifications(owner, NotificationKind.SUBSCRIPTION_UNAVAILABLE)).isZero();
+        verifyNoInteractions(profiles);
     }
 
 

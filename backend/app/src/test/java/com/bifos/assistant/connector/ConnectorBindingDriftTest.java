@@ -36,14 +36,14 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ProbeResult;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorField;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.infra.NotificationRepository;
-import com.bifos.assistant.people.domain.AllowedPerson;
-import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.domain.AllowedPerson;
+import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -315,7 +315,7 @@ class ConnectorBindingDriftTest {
         // 설치 상태는 여전히 어긋남으로 읽혀 반영 확인은 실패한다. 설치 응답은 받았으므로 기록은 그 응답으로 바뀐다.
         assertThat(reload(demo).status()).isEqualTo(BindingStatus.PENDING);
         assertThat(reload(demo).skippedSkills()).as("조건을 채운 다시 설치").isEmpty();
-        assertThat(reload(demo).skippedSkillsJson()).isNull();
+        assertThat(jdbc.queryForObject("SELECT skipped_skills FROM agent_connector_binding WHERE id = ?", String.class, demo.id())).isNull();
     }
 
 

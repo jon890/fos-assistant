@@ -2,13 +2,12 @@ package com.bifos.assistant;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
-import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
 import com.bifos.assistant.chat.nextturn.config.DelegationWakeProperties;
 import com.bifos.assistant.chat.starter.config.StarterProperties;
 import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
 import com.bifos.assistant.hermes.config.HermesProperties;
-import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.proactive.organize.config.MemoryOrganizeProperties;
 import com.bifos.assistant.quality.config.QualityProperties;
@@ -110,12 +109,6 @@ public class LivePropertiesConfig {
     @Bean
     public LiveProperties<ConnectorFinancialProperties> connectorFinancialPropertiesLive(ConnectorFinancialProperties value) {
         return LiveProperties.fixed(ConnectorFinancialProperties.class, value);
-    }
-
-
-    @Bean
-    public LiveProperties<WorkLoopSettings> workLoopSettingsLive(WorkLoopSettings value) {
-        return LiveProperties.fixed(WorkLoopSettings.class, value);
     }
 
 

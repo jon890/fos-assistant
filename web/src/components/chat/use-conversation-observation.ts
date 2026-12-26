@@ -24,6 +24,7 @@ import {
 } from "./conversation-session-helpers";
 import type { ConversationSessionState } from "./use-conversation-session-state";
 import type { ConversationHistory } from "./use-conversation-history";
+import type { ServerTurnFollower } from "./follow-server-turn";
 
 type Context = Pick<
   ConversationSessionState,
@@ -34,8 +35,10 @@ type Context = Pick<
   | "setPages"
   | "tailLow"
   | "setTailStart"
-  | "setError"
+  | "settleHistoryRead"
+  | "reportHistoryError"
   | "setMessagesLoading"
+  | "historyReadAt"
   | "observing"
   | "currentExecutionId"
   | "setActivity"
@@ -46,7 +49,8 @@ type Context = Pick<
   Pick<
     ConversationHistory,
     "beginObserving" | "refreshMessages" | "releaseObserving"
-  >;
+  > &
+  Pick<ServerTurnFollower, "followWhenReachable">;
 
 export function useConversationObservation({
   selectionVersion,
@@ -56,8 +60,10 @@ export function useConversationObservation({
   setPages,
   tailLow,
   setTailStart,
-  setError,
+  settleHistoryRead,
+  reportHistoryError,
   setMessagesLoading,
+  historyReadAt: historyReadAtRef,
   observing,
   currentExecutionId,
   setActivity,
@@ -67,6 +73,7 @@ export function useConversationObservation({
   beginObserving,
   refreshMessages,
   releaseObserving,
+  followWhenReachable,
 }: Context) {
   useEffect(() => {
     if (initialConversationId === null) return;
@@ -109,15 +116,24 @@ export function useConversationObservation({
           throw reason;
         }
         // 최근 30개만 받는다(chat-paging 스펙 REQ1). 읽는 동안 대화 단위 SSE 로 먼저 받은 줄은 덮지 않고 이어 둔다.
-        if (selectionVersion.current === version)
+        if (selectionVersion.current === version) {
           applyMessagePage(
-            { setTurns, turnsRef, setPages, tailLow, setTailStart },
+            {
+              setTurns,
+              turnsRef,
+              setPages,
+              tailLow,
+              setTailStart,
+              settleHistoryRead,
+            },
             page,
             null,
           );
+          historyReadAtRef.current = Date.now();
+        }
       } catch (reason) {
         if (selectionVersion.current === version) {
-          setError(
+          reportHistoryError(
             reason instanceof Error
               ? reason.message
               : "대화 이력을 읽지 못했어요.",
@@ -167,7 +183,7 @@ export function useConversationObservation({
         loaded = await refreshMessages(id, version);
       } catch (reason) {
         if (selectionVersion.current === version) {
-          setError(
+          reportHistoryError(
             reason instanceof Error
               ? reason.message
               : "대화 이력을 읽지 못했어요.",
@@ -181,6 +197,8 @@ export function useConversationObservation({
           : null,
       );
       void refresh();
+      // 끝난 답을 읽지 못했다. 다시 읽지 않으면 새로 고칠 때까지 그 답이 보이지 않는다.
+      if (loaded === null) void followWhenReachable(id);
     };
 
     /** 한 번 묻고, 다음 주기에도 물을지를 돌려준다. */
@@ -210,6 +228,8 @@ export function useConversationObservation({
         failures += 1;
         if (failures < OBSERVE_MAX_FAILURES) return true;
         await finish();
+        // 서버에서 그 답이 이어 돌 수 있다. 조회가 다시 닿으면 다시 본다.
+        if (selectionVersion.current === version) void followWhenReachable(id);
         return false;
       }
       failures = 0;

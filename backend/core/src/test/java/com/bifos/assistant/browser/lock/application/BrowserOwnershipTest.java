@@ -68,7 +68,7 @@ class BrowserOwnershipTest {
         when(browsers.findByUserId(USER)).thenReturn(Optional.of(browser));
         BrowserHumanCharge charge = new BrowserHumanCharge(browsers, cards, userId -> approvedRun.get(), holds, clock);
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5), Duration.ofMinutes(1),
-            Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15));
+            Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5));
         turns = new BrowserTurns(charge, (userId, key, human) -> HolderState.ACTIVE, event -> {
         }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, Mockito.mock(BrowserScreenLifecycle.class));
         ownership = new BrowserOwnership(new ReloginGate(), charge, turns, labelProvider());
@@ -124,6 +124,21 @@ class BrowserOwnershipTest {
             assertThat(ownership.refreshed(USER)).isEqualTo(BrowserOwner.AGENT);
             assertThat(ownership.human(USER)).isFalse();
         }
+    }
+
+
+    @Test
+    @DisplayName("사람이 원격 화면에 마지막으로 입력한 시각은 브라우저를 돌려줘 사람 차지가 끝나도 남고, 입력한 적이 없으면 비어 있다")
+    void lastHumanInputSurvivesGivingBack() {
+        assertThat(ownership.lastHumanInput(USER)).isEmpty();
+        cardOpen.set(true);
+        ownership.refreshed(USER);
+        ownership.humanInput(USER);
+        Optional<Instant> input = ownership.lastHumanInput(USER);
+        cardOpen.set(false);
+
+        assertThat(ownership.refreshed(USER)).isEqualTo(BrowserOwner.NONE);
+        assertThat(ownership.lastHumanInput(USER)).isPresent().isEqualTo(input);
     }
 
 

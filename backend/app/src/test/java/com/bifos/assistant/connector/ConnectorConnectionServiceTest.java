@@ -16,6 +16,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.connection.application.ConnectorAttachRetries;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -51,14 +52,14 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient.Connect
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ProbeResult;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorAppearance;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorToolListing;
-import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorFieldOptions;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.shared.config.RemovedConnectors;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -104,6 +105,9 @@ import tools.jackson.databind.json.JsonMapper;
 class ConnectorConnectionServiceTest {
     @Autowired
     private ConnectorSecretStore secretStore;
+
+    @Autowired
+    private ConnectorAttachRetries retries;
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final Instant NOW = Instant.parse("2026-10-01T00:00:00Z");
@@ -849,7 +853,7 @@ class ConnectorConnectionServiceTest {
 
 
     @Test
-    @DisplayName("해제는 붙은 바인딩을 모두 뗀 뒤 보관 파일을 지우고 칸 값을 비운다")
+    @DisplayName("해제는 붙은 바인딩을 모두 뗀 뒤 보관 파일을 지우고 칸 값을 비우되 뗀 에이전트 번호는 남긴다")
     void disconnectDetachesEveryBindingThenDeletesVaultAndClearsFields() {
         CurrentUser user = user(UserRole.MEMBER, 1L);
         service.register(user, DEMO, Map.of("token", TOKEN, "scope", "a"));
@@ -868,8 +872,11 @@ class ConnectorConnectionServiceTest {
         assertThat(disconnected.bindings()).isEmpty();
         assertThat(disconnected.secretPrefixes()).isEmpty();
         assertThat(disconnected.values()).isEmpty();
-        assertThat(MAPPER.readTree(fieldsColumn(user, DEMO)))
-            .isEqualTo(MAPPER.readTree("{\"values\":{},\"secretPrefixes\":{}}"));
+        var kept = MAPPER.readTree(fieldsColumn(user, DEMO));
+        assertThat(kept.path("values").isEmpty()).isTrue();
+        assertThat(kept.path("secretPrefixes").isEmpty()).isTrue();
+        assertThat(stored(user).homeAgent()).as("다시 연결할 때 붙일 에이전트 번호만 남긴다")
+            .hasValueSatisfying(home -> assertThat(home).isIn(ordinary.id(), other.id()));
         assertThat(stored(user).vaultStored()).isFalse();
         assertThat(agentEnabled(ordinary)).as("일반 에이전트").isTrue();
         assertThat(agentEnabled(other)).as("다른 에이전트도 켜진 채로 남는다").isTrue();
@@ -891,7 +898,6 @@ class ConnectorConnectionServiceTest {
 
         ConnectionSnapshot disconnected = service.disconnect(user, DEMO);
 
-        verify(connector, never()).deleteEnv(anyString(), anyString());
         verify(connector).unbindConnector(other.hermesProfile(), DEMO, other.sandboxOwner());
         assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
         assertThat(service.read(user, DEMO).status()).isEqualTo(ConnectionStatus.DISCONNECTED);
@@ -1160,7 +1166,8 @@ class ConnectorConnectionServiceTest {
 
         assertThat(listed)
             .containsExactly(new AdminConnectionSnapshot(
-                DEMO, member.id(), member.displayName(), agent.code(), BindingStatus.PENDING, true, NOW, 0, false, null, false));
+                DEMO, member.id(), member.displayName(), agent.code(), BindingStatus.PENDING, true, NOW, 0, false, null, false,
+                false, true));
         assertCode(() -> service.listForAdmin(member), ErrorCode.FORBIDDEN);
     }
 
@@ -1326,7 +1333,7 @@ class ConnectorConnectionServiceTest {
             approvals,
             new ConnectorVerifier(connector, secretStore, Mockito.mock(ConnectionOAuth.class), Mockito.mock(ConnectorRelayProbe.class)),
             lockingOAuth(),
-            secretStore, Clock.systemUTC());
+            secretStore, Clock.systemUTC(), retries);
     }
 
 

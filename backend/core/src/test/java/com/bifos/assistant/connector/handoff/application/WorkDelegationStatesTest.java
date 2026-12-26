@@ -9,14 +9,14 @@ import com.bifos.assistant.chat.turn.application.dto.DelegationLineStatus;
 import com.bifos.assistant.chat.turn.application.port.DelegationSubtaskStates;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskWaitRead;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
-import com.bifos.assistant.orchestration.application.WorkViews;
-import com.bifos.assistant.orchestration.application.dto.AskState;
-import com.bifos.assistant.orchestration.application.dto.DelegatedAskView;
-import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
-import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
+import com.bifos.assistant.orchestration.subtask.application.dto.DelegatedAskView;
+import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskWaitState;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkSubtaskView;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Instant;
 import java.util.List;
@@ -81,6 +81,6 @@ class WorkDelegationStatesTest {
 
     private static WorkSubtaskView line(Long id, SubtaskStatus status) {
         return new WorkSubtaskView(id, 4L, 0, "상품 조사", 3L, status, List.of(), status, 10L, null, 20L, Instant.EPOCH, null, null,
-            null, null, Instant.EPOCH, null, null, null, null, false);
+            null, null, Instant.EPOCH, null, null, null, false);
     }
 }

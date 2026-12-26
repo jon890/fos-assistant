@@ -5,15 +5,15 @@
 
 ## 브리핑 순서 개정
 
-플러그인 줄과 사용자 지침, 멈춘 일을 함께 받은 모델이 답의 순서를 정한다. 플러그인 결과의 입력 순서나 멈춘 일에 붙은 번호는 출력 순서를 정하는 데 쓰지 않는다. `ProactiveCheckResults` 가 결과를 저장할 때 [멈춘 일 보완](../resume-yesterday/design.md#브리핑-순서-개정)을 적용하고, 기존의 빈 답용 플러그인 줄 대체는 유지한다.
+플러그인 줄과 사용자 지침, 멈춘 일을 함께 받은 모델이 답의 순서를 정한다. 플러그인 결과의 입력 순서나 멈춘 일에 붙은 번호는 출력 순서를 정하는 데 쓰지 않는다. `BriefingCheck` 가 답을 받을 때 [멈춘 일 보완](../resume-yesterday/design.md#브리핑-순서-개정)을 적용하고, 기존의 빈 답용 플러그인 줄 대체는 유지한다.
 
 ## 지금 구조
 
 | 무엇 | 지금(2026-12-01 main) |
 | --- | --- |
 | 브리핑 발화 | `task` 의 `BriefingTargets.start` 가 기본 비서와 판정 plugin 을 보고, 요청자가 주인인 켜진 전문 에이전트 가운데 `READY` 연결이 붙고 판정 plugin 이 있는 것의 code 를 모아 `ProactiveCheckService.startBriefing` 에 넘긴다. 없으면 `NO_CONNECTIONS` 로 건너뛴다 |
-| 브리핑 입력과 지시 | `ProactiveCheckRun.briefingInput` 이 시작 문구, 지금 시각(Asia/Seoul), 맡길 수 있는 에이전트 code 를 넣는다. 지시는 고정 글 `ProactiveCheckInstructions.BRIEFING_RULES` 하나다 |
-| 답 처리 | `ProactiveCheckResults.briefingAnswer` 가 비었거나 `[SILENT]` 면 `NOTHING_NEW`, 아니면 답 그대로 `FINDINGS` 다. `BriefingFinish` 가 `FINDINGS` 일 때 `MORNING_BRIEFING` 알림을 만든다 |
+| 브리핑 입력과 지시 | `BriefingCheck.input` 이 시작 문구, 지금 시각(Asia/Seoul), 맡길 수 있는 에이전트 code 를 넣는다. 지시는 고정 글 `BriefingInstructions.BRIEFING_RULES` 하나다 |
+| 답 처리 | `BriefingCheck.answer` 가 비었거나 `[SILENT]` 면 `NOTHING_NEW`, 아니면 답 그대로 `FINDINGS` 다. `BriefingFinish` 가 `FINDINGS` 일 때 `MORNING_BRIEFING` 알림을 만든다 |
 | 설정 | `BriefingController`(`GET`·`PUT /api/v1/briefing`)와 `BriefingSchedules` 가 켜짐과 시각만 다룬다. 화면은 `web/src/components/settings/briefing-settings.tsx` 다 |
 | 실행 밖 도구 호출 | 대시보드 `POST /api/connectors/<id>/call` 이 `manifest["call_tools"]`(확인 도구와 선택지 도구)만 받는다. 시간 제한 10초, 대시보드 전체 동시 4개이고 넘치면 기다리지 않고 `unavailable` 이다(`connector_run.py`). backend 는 `HermesConnectorClient.call` 로 연결의 암호문 칸에서 푼 값을 본문 `values` 에 넣어 부른다(`ConnectorVerifier`) |
 | 플러그인 선언 | 대시보드가 `assistant.json` 을 검사해 카탈로그로 내고 backend 는 `ConnectorCatalogDecoder` 로 `ConnectorManifest` 를 읽는다. 도구마다 화면용 `title`, `summary` 가 카탈로그에 있다 |
@@ -144,7 +144,7 @@ backend 가 다시 검사한다. 줄 수와 줄 길이의 상한은 없다(spec 
 | 플러그인 브리핑 안내 | `guides` 가 있을 때 | 플러그인 제목, 그 서비스를 맡길 곳(줄 구역과 같은 꼴), 안내 글 |
 | 브리핑에서 보지 않는 서비스 | `excluded` 가 있을 때 | 제목을 쉼표로 잇는다 |
 
-지시는 `BRIEFING_RULES` 뒤에 구역이 있을 때만 해당 줄을 더한다. 글은 `ProactiveCheckInstructions` 가 갖는다.
+지시는 `BRIEFING_RULES` 뒤에 구역이 있을 때만 해당 줄을 더한다. 글은 `BriefingInstructions` 가 갖는다.
 
 | 구역 | 더하는 지시 |
 | --- | --- |
@@ -169,7 +169,7 @@ backend 가 다시 검사한다. 줄 수와 줄 길이의 상한은 없다(spec 
 
 ### 답 처리
 
-`ProactiveCheckResults.briefingAnswer` 가 문맥의 줄을 받는다.
+`BriefingCheck.answer` 가 문맥의 줄을 받는다.
 
 | 답 | 결과 |
 | --- | --- |
@@ -190,7 +190,7 @@ backend 가 다시 검사한다. 줄 수와 줄 길이의 상한은 없다(spec 
 | `connectors` 가 null | 「서비스 목록을 읽지 못했어요」 한 줄. 켜짐과 시각은 그대로 바꿀 수 있다 |
 
 스위치는 누를 때마다 `PUT` 하나를 보내고, 응답이 오기 전에는 그 스위치만 막는다. 실패하면 되돌리고 오류 한 줄을 보인다. 켜짐과 시각의 「저장」 단추와 따로 저장된다.
-화면은 스위치 응답에서는 그 요청의 플러그인 한 줄의 켜짐만, 「저장」 응답에서는 켜짐과 시각만 고친다. 목록 전체는 처음 읽을 때(`GET`)만 바꾼다. 서로 다른 스위치의 응답이 역순으로 와도 앞 응답이 뒤 스위치의 값을 되돌리지 않고, 저장하지 않은 시각 입력을 스위치 응답이 덮지 않으며, 시각 저장이 목록을 지우지 않게 하려는 것이다(rule-69). 같은 스위치는 응답 전까지 막혀 있어 그 스위치의 응답은 차례가 바뀌지 않는다.
+화면은 스위치 응답에서는 그 요청의 플러그인 한 줄의 켜짐만, 「저장」 응답에서는 켜짐과 시각만 고친다. 목록 전체는 처음 읽을 때(`GET`)만 바꾼다. 서로 다른 스위치의 응답이 역순으로 와도 앞 응답이 뒤 스위치의 값을 되돌리지 않고, 저장하지 않은 시각 입력을 스위치 응답이 덮지 않으며, 시각 저장이 목록을 지우지 않게 하려는 것이다(rule-61). 같은 스위치는 응답 전까지 막혀 있어 그 스위치의 응답은 차례가 바뀌지 않는다.
 
 ### 토스증권의 줄 도구와 안내(PR2)
 

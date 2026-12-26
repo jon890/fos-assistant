@@ -38,9 +38,10 @@ class HiddenAgentToolsTest {
     private final HermesToolsetClient toolsets = mock(HermesToolsetClient.class);
     private final ToolsetVisibilityService visibility = mock(ToolsetVisibilityService.class);
     private final AgentRepository agents = mock(AgentRepository.class);
+    private final AgentService agentService = mock(AgentService.class);
     private final ProfileSkillFiles skills = mock(ProfileSkillFiles.class);
     private final AgentToolService service = new AgentToolService(
-        toolsets, skills, mock(AgentService.class), agents, mock(AgentConnectorBindings.class), visibility,
+        toolsets, skills, agentService, agents, mock(AgentConnectorBindings.class), visibility,
         mock(AgentPendingToolsets.class));
     private final CurrentUser owner = new CurrentUser(1L, "owner@example.com", "주인", 1L, UserRole.MEMBER);
     private final CurrentUser admin = new CurrentUser(2L, "admin@example.com", "관리자", 1L, UserRole.ADMIN);
@@ -86,24 +87,21 @@ class HiddenAgentToolsTest {
 
 
     @Test
-    @DisplayName("일반 화면이 숨긴 도구를 빼고 저장해도 기존 관리자 도구의 활성 상태는 보존한다")
-    void preservesAlreadyEnabledHiddenAdminToolsOnOwnerSave() {
+    @DisplayName("일반 경로에서 도구 하나를 켜면 숨긴 도구는 그대로 두고, 숨긴 도구는 켜지도 끄지도 못한다")
+    void togglePreservesHiddenToolsAndRejectsThem() {
+        when(agentService.requireReadableForUpdate(owner, agent.code())).thenReturn(agent);
         when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()))
             .thenReturn(List.of("spotify"), List.of("web", "spotify"));
-        assertThat(service.write(owner, agent, List.of("web")).toolsets())
-            .extracting(AgentToolView::name)
-            .doesNotContain("spotify");
-        verify(toolsets).writeApiServer(agent.hermesProfile(), List.of("web", "spotify", "fos-assistant"), "u1");
-    }
-
-
-    @Test
-    @DisplayName("숨긴 도구를 일반 PUT에 넣으면 이미 켜져 있어도 거절한다")
-    void rejectsExplicitHiddenToolInGeneralRequest() {
-        assertThatThrownBy(() -> service.write(owner, agent, List.of("spotify")))
-            .isInstanceOfSatisfying(
-                ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.FORBIDDEN));
+        for (boolean enabled : List.of(true, false)) {
+            assertThatThrownBy(() -> service.toggleReadable(owner, agent.code(), "spotify", enabled))
+                .isInstanceOfSatisfying(
+                    ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.FORBIDDEN));
+        }
         verify(toolsets, never()).writeApiServer(anyString(), anyList(), anyString());
+
+        service.toggleReadable(owner, agent.code(), "web", true);
+
+        verify(toolsets).writeApiServer(agent.hermesProfile(), List.of("web", "spotify", "fos-assistant"), "u1");
     }
 
 
@@ -141,9 +139,10 @@ class HiddenAgentToolsTest {
         when(skills.hasUploaded(agent.hermesProfile())).thenReturn(true);
         when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()))
             .thenReturn(List.of("skills"), List.of("web", "skills"));
-        service.write(owner, agent, List.of("web"));
+        when(agentService.requireReadableForUpdate(owner, agent.code())).thenReturn(agent);
+        service.toggleReadable(owner, agent.code(), "web", true);
         verify(toolsets).writeApiServer(agent.hermesProfile(), List.of("web", "skills", "fos-assistant"), "u1");
-        assertThatThrownBy(() -> service.write(owner, agent, List.of("web", "web")))
+        assertThatThrownBy(() -> service.writeAsAdmin(admin, agent.code(), List.of("web", "web", "skills")))
             .isInstanceOfSatisfying(
                 ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
     }

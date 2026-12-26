@@ -18,6 +18,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.hermes.application.dto.ConnectorProbeFailure;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -26,8 +27,6 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingApplier;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
-import com.bifos.assistant.connector.connection.application.ConnectorBrowserBindings;
-import com.bifos.assistant.browser.application.GatewaySecretService;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.dto.AdminConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
@@ -38,7 +37,6 @@ import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
-import com.bifos.assistant.connector.connection.application.dto.BrowserBindingReinstall;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
@@ -52,11 +50,11 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ProbeRe
 import com.bifos.assistant.hermes.application.port.HermesSkillClient;
 import com.bifos.assistant.hermes.application.port.HermesSkillClient.HermesSkill;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorAppearance;
+import com.bifos.assistant.hermes.domain.ConnectorField;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.shared.config.RemovedConnectors;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -74,7 +72,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -104,10 +101,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @BackendIntegrationTest
 @ExtendWith(OutputCaptureExtension.class)
-@OverrideProperties({
-    "assistant.browser.gateway-base-url=" + ConnectorBindingServiceTest.GATEWAY,
-    "assistant.browser.gateway-secret=0123456789abcdef0123456789abcdef-binding"
-})
+@OverrideProperties("assistant.browser.gateway-base-url=" + ConnectorBindingServiceTest.GATEWAY)
 class ConnectorBindingServiceTest {
     /** 플러그인의 값 조회 주소는 기존 설정에서 서버 주소를 얻는다. */
     static final String GATEWAY = "http://cp.example.test/internal/browser-gateway";
@@ -221,12 +215,6 @@ class ConnectorBindingServiceTest {
 
     @Autowired
     HermesToolsetClient toolsets;
-
-    @Autowired
-    ConnectorBrowserBindings browserBindings;
-
-    @Autowired
-    GatewaySecretService gatewaySecrets;
 
 
     @BeforeEach
@@ -785,72 +773,6 @@ class ConnectorBindingServiceTest {
 
 
     @Test
-    @DisplayName("브라우저 플러그인 바인딩 전체 다시 설치는 READY 와 재시작 대기 바인딩을 모두 중계 주소 없이 다시 보내고 다른 플러그인은 건드리지 않는다")
-    void reinstallsEveryBrowserBindingOnly() {
-        CurrentUser first = user(UserRole.MEMBER, 1L);
-        CurrentUser second = user(UserRole.MEMBER, 1L);
-        Agent firstAgent = agent(first, AgentVisibility.PRIVATE);
-        Agent secondAgent = agent(second, AgentVisibility.PRIVATE);
-        connect(first, BROWSER, Map.of());
-        connect(second, BROWSER, Map.of());
-        connect(first, PLAIN, Map.of());
-        service.bind(first, firstAgent.code(), BROWSER);
-        // 두 번째 바인딩은 재시작 없이 반영되는 설치로 붙여 READY 로 만든다.
-        when(connector.bindConnector(eq(secondAgent.hermesProfile()), anyString(), anyString(), anyString()))
-            .thenReturn(new InstallResult(false, false));
-        service.bind(second, secondAgent.code(), BROWSER);
-        service.bind(first, firstAgent.code(), PLAIN);
-        List<ConnectorBinding> browserRows = bindings.findAllById(bindings.findIdsByConnectorIdIn(Set.of(BROWSER)));
-        assertThat(browserRows).extracting(ConnectorBinding::restartRequired).containsExactlyInAnyOrder(true, false);
-        assertThat(browserBindings.count()).hasValue(2);
-        gatewaySecrets.regenerate(1L);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
-            .thenReturn(new InstallResult(true, false));
-        clearInvocations(connector);
-
-        BrowserBindingReinstall result = browserBindings.reinstallAll();
-
-        assertThat(result).isEqualTo(new BrowserBindingReinstall(2, 2, 0, false));
-        verify(connector, times(2)).bindConnector(anyString(), eq(BROWSER), anyString(), anyString());
-        verify(connector, never()).bindConnector(anyString(), eq(PLAIN), anyString(), anyString());
-        assertThat(bindings.findAllById(bindings.findIdsByConnectorIdIn(Set.of(BROWSER)))).hasSize(2)
-            .allSatisfy(binding -> assertThat(binding.restartRequired()).isTrue());
-    }
-
-
-    @Test
-    @DisplayName("한 바인딩의 다시 설치가 실패해도 다음 바인딩으로 가고 실패 수에 센다")
-    void reinstallContinuesAfterOneFailure() {
-        CurrentUser first = user(UserRole.MEMBER, 1L);
-        CurrentUser second = user(UserRole.MEMBER, 1L);
-        Agent firstAgent = agent(first, AgentVisibility.PRIVATE);
-        Agent secondAgent = agent(second, AgentVisibility.PRIVATE);
-        connect(first, BROWSER, Map.of());
-        connect(second, BROWSER, Map.of());
-        service.bind(first, firstAgent.code(), BROWSER);
-        service.bind(second, secondAgent.code(), BROWSER);
-        when(connector.bindConnector(eq(firstAgent.hermesProfile()), anyString(), anyString(), anyString()))
-            .thenThrow(new IllegalStateException("dashboard down"));
-
-        BrowserBindingReinstall result = browserBindings.reinstallAll();
-
-        assertThat(result.total()).isEqualTo(2);
-        assertThat(result.failed()).isEqualTo(1);
-        assertThat(result.restartPending()).isEqualTo(1);
-    }
-
-
-    @Test
-    @DisplayName("플러그인 목록을 읽지 못하면 다시 설치는 예외 없이 그렇다고 돌려주고 수는 비어 있다")
-    void reinstallReportsUnavailableCatalog() {
-        when(connector.readCatalog()).thenThrow(new IllegalStateException("catalog down"));
-
-        assertThat(browserBindings.reinstallAll()).isEqualTo(new BrowserBindingReinstall(0, 0, 0, true));
-        assertThat(browserBindings.count()).isEmpty();
-    }
-
-
-    @Test
     @DisplayName("사용자 브라우저를 쓰는 커넥터는 연결 등록과 붙이기에 중계 주소를 싣지 않는다")
     void browserConnectorOmitsAddress() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
@@ -964,6 +886,44 @@ class ConnectorBindingServiceTest {
 
         service.unbind(owner, agent.code(), DEMO);
         verify(connector, times(1)).unbindConnector(anyString(), anyString(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("떼기의 외부 호출이 실패하면 바인딩과 승인 줄, 직접 뗀 기록이 모두 떼기 전 그대로다")
+    void unbindFailureKeepsBindingActionsAndRecords() {
+        CurrentUser owner = user(UserRole.MEMBER, 1L);
+        ConnectorConnection connection = connect(owner, DEMO, VALUES);
+        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        service.bind(owner, agent.code(), DEMO);
+        UUID pending = action(owner, agent, "PENDING");
+        when(connector.unbindConnector(anyString(), anyString(), anyString())).thenThrow(new IllegalStateException("boom"));
+
+        assertCode(() -> service.unbind(owner, agent.code(), DEMO), ErrorCode.CONNECTOR_OPERATION_FAILED);
+
+        verify(connector).unbindConnector(agent.hermesProfile(), DEMO, agent.sandboxOwner());
+        assertThat(onlyBinding().status()).isEqualTo(BindingStatus.PENDING);
+        assertThat(actionStatus(pending)).isEqualTo(tuple("PENDING", null));
+        ConnectorConnection stored = connections.findById(connection.id()).orElseThrow();
+        assertThat(stored.detachedAgent()).isEmpty();
+        assertThat(stored.homeAgent()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("카탈로그에서 빠진 플러그인의 줄은 이름 대신 번호를 쓰고 도구와 스킬 없이 바인딩 상태를 그대로 보인다")
+    void listsConnectionMissingFromCatalogWithBindingState() {
+        CurrentUser owner = user(UserRole.MEMBER, 1L);
+        connect(owner, SKILLED, Map.of());
+        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent unbound = agent(owner, AgentVisibility.PRIVATE);
+        service.bind(owner, agent.code(), SKILLED);
+        when(connector.readCatalog()).thenReturn(List.of());
+
+        assertThat(service.listForAgent(owner, agent.code()).connections()).containsExactly(new AgentConnectionView(
+            SKILLED, SKILLED, ConnectionStatus.READY, true, BindingStatus.PENDING, true, false, false, 0, List.of(), List.of(), false, true));
+        assertThat(service.listForAgent(owner, unbound.code()).connections()).containsExactly(new AgentConnectionView(
+            SKILLED, SKILLED, ConnectionStatus.READY, false, null, false, false, false, 0, List.of(), List.of(), false, false));
     }
 
 
@@ -1207,7 +1167,7 @@ class ConnectorBindingServiceTest {
         Instant shown = shownTo(admin);
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
-        when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(false, List.of(), "connection_closed"));
+        when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(false, List.of(), ConnectorProbeFailure.CONNECTION_CLOSED));
 
         assertCode(
             () -> service.confirmApplied(admin, agent.code(), DEMO, shown), ErrorCode.CONNECTOR_TOOLS_UNVERIFIED);

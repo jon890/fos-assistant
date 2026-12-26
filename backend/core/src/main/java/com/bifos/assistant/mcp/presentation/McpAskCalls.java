@@ -6,8 +6,8 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
 import com.bifos.assistant.mcp.application.McpAskTool;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.plan.application.McpAskReplyTool;
-import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.domain.AskSave;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -29,10 +29,9 @@ public class McpAskCalls {
     private static final int LIST_PARSE_MAX = 20;
     private static final Set<String> ASK_FIELDS = Set.of("questions");
     private static final Set<String> QUESTION_FIELDS = Set.of("header", "text", "why", "multiple", "options", "reason");
-    private static final Set<String> OPTION_FIELDS = Set.of("label", "description", "emoji", "recommended");
-    private static final Set<String> REPLY_FIELDS = Set.of("work_id", "ask_id", "answers");
+    private static final Set<String> OPTION_FIELDS = Set.of("label", "description", "emoji", "recommended", "save");
+    private static final Set<String> SAVE_FIELDS = Set.of("title", "content", "collection");
     private final McpAskTool tool;
-    private final McpAskReplyTool replies;
 
 
     Map<String, Object> ask(McpCaller caller, JsonNode id, JsonNode arguments) {
@@ -42,46 +41,16 @@ public class McpAskCalls {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         List<AskContent.Question> parsed = new ArrayList<>();
+        List<AskSave> saves = new ArrayList<>();
         for (JsonNode question : questions) {
             Optional<AskContent.Question> value = questionOf(question);
             if (value.isEmpty()) {
                 return invalidParams(id, INVALID_ARGUMENTS);
             }
+            collectSaves(question, parsed.size(), saves);
             parsed.add(value.get());
         }
-        return response(id, tool.ask(caller, AskContent.of(parsed)));
-    }
-
-
-    /** {@code agent_ask_answer} 다. 질문 수와 값 수가 맞는지는 질문을 읽은 도구가 본다. */
-    Map<String, Object> answer(McpCaller caller, JsonNode id, JsonNode arguments) {
-        JsonNode workId = arguments.get("work_id");
-        JsonNode askId = arguments.get("ask_id");
-        JsonNode answers = arguments.get("answers");
-        if (!REPLY_FIELDS.containsAll(arguments.propertyNames()) || !isLong(workId) || !isLong(askId)
-            || answers == null || !answers.isArray() || answers.isEmpty() || answers.size() > LIST_PARSE_MAX) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        List<List<String>> parsed = new ArrayList<>();
-        for (JsonNode values : answers) {
-            if (!values.isArray() || values.size() > LIST_PARSE_MAX) {
-                return invalidParams(id, INVALID_ARGUMENTS);
-            }
-            List<String> texts = new ArrayList<>();
-            for (JsonNode value : values) {
-                if (!value.isString()) {
-                    return invalidParams(id, INVALID_ARGUMENTS);
-                }
-                texts.add(value.asString());
-            }
-            parsed.add(texts);
-        }
-        return response(id, replies.answer(caller, workId.longValue(), askId.longValue(), parsed));
-    }
-
-
-    private static boolean isLong(JsonNode value) {
-        return value != null && value.isIntegralNumber() && value.canConvertToLong();
+        return response(id, tool.ask(caller, AskContent.of(parsed, saves)));
     }
 
 
@@ -101,7 +70,7 @@ public class McpAskCalls {
             for (JsonNode option : options) {
                 if (!option.isObject() || !OPTION_FIELDS.containsAll(option.propertyNames()) || !optionalText(option, "label")
                     || !optionalText(option, "description") || !optionalText(option, "emoji")
-                    || !optionalBoolean(option.get("recommended"))) {
+                    || !optionalBoolean(option.get("recommended")) || !optionalSave(option.get("save"))) {
                     return Optional.empty();
                 }
                 parsed.add(new AskContent.Option(textOrNull(option, "label"), blankToNull(textOrNull(option, "emoji")),
@@ -110,6 +79,24 @@ public class McpAskCalls {
         }
         return Optional.of(new AskContent.Question(blankToNull(textOrNull(node, "header")), textOrNull(node, "text"),
             textOrNull(node, "why"), node.path("multiple").asBoolean(false), parsed, blankToNull(textOrNull(node, "reason"))));
+    }
+
+
+    /** 모양을 확인한 질문에서 저장 선택지를 모은다. 빈 글과 상한은 도구가 고칠 칸으로 답한다. */
+    private static void collectSaves(JsonNode question, int at, List<AskSave> saves) {
+        JsonNode options = question.path("options");
+        for (int index = 0; index < options.size(); index++) {
+            JsonNode save = options.get(index).path("save");
+            if (save.isObject()) {
+                saves.add(AskSave.asked(at, index, textOrNull(save, "title"), textOrNull(save, "content"), blankToNull(textOrNull(save, "collection"))));
+            }
+        }
+    }
+
+
+    private static boolean optionalSave(JsonNode save) {
+        return save == null || save.isNull() || save.isObject() && SAVE_FIELDS.containsAll(save.propertyNames())
+            && optionalText(save, "title") && optionalText(save, "content") && optionalText(save, "collection");
     }
 
 

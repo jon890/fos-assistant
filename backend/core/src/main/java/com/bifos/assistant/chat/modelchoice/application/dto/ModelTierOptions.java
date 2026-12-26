@@ -10,6 +10,7 @@ import java.util.List;
  *
  * @param categories 그 대화에서 고를 수 있는 범주. 공용 범주가 맨 앞이다
  * @param selectedCategory 그 대화가 지금 도는 범주. null 이면 공용 범주다
+ * @param sharedQuota 오늘 공용 계정으로 쓸 수 있는 양. 읽지 못했으면 null 이다
  */
 public record ModelTierOptions(
     List<Tier> tiers,
@@ -17,19 +18,30 @@ public record ModelTierOptions(
     ModelTier groupDefaultTier,
     boolean admin,
     List<Category> categories,
-    String selectedCategory) {
+    String selectedCategory,
+    SharedQuota sharedQuota) {
 
     public ModelTierOptions {
         categories = List.copyOf(categories);
     }
 
 
-    public ModelTierOptions(List<Tier> tiers, ModelTier userDefaultTier, ModelTier groupDefaultTier, boolean admin) {
-        this(tiers, userDefaultTier, groupDefaultTier, admin, List.of(), null);
+    public ModelTierOptions withSharedQuota(SharedQuota quota) {
+        return new ModelTierOptions(tiers, userDefaultTier, groupDefaultTier, admin, categories, selectedCategory, quota);
     }
 
 
-    public record Tier(ModelTier tier, String label, String provider, String model, String reasoningEffort) {
+    /**
+     * @param modelLabel 사용자에게 보일 모델 이름. 개인 구독 범주의 단계에만 있고, 없으면 화면이 {@code model} 을 그대로 보인다
+     * @param reasoningEffort 모델이 있는데 null 이면 강도를 보내지 않는 단계다
+     */
+    public record Tier(
+        ModelTier tier, String label, String provider, String model, String modelLabel, String reasoningEffort) {
+
+        /** 보일 이름이 따로 없는 단계다. */
+        public Tier(ModelTier tier, String label, String provider, String model, String reasoningEffort) {
+            this(tier, label, provider, model, null, reasoningEffort);
+        }
     }
 
     /**

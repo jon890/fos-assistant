@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -9,6 +8,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +17,20 @@ import test from "node:test";
 
 // 단독으로는 2초 안팎에 끝난다. 맥이 바쁠 때 30초를 넘긴 적이 있어 넉넉히 둔다.
 const RUN_TIMEOUT_MS = 180_000;
+
+/** 이 파일의 테스트가 함께 쓰는 폴더다. 내용이 바뀌지 않는 대역과 Node 의 컴파일 캐시를 둔다. */
+const shared = realpathSync(mkdtempSync(join(tmpdir(), "check-local-shared-")));
+test.after(() => rmSync(shared, { recursive: true, force: true }));
+
+/**
+ * 내용이 바뀌지 않는 TypeScript 대역을 한 번만 쓰고 링크로 건다. 컴파일 캐시는 실제 경로로 찾으므로,
+ * 테스트마다 새 폴더에 써도 타입을 다시 걷어 내지 않는다. 테스트가 고치는 파일에는 쓰지 않는다.
+ */
+function linkStub(target: string, name: string, content: string) {
+  const source = join(shared, name);
+  if (!existsSync(source)) writeFileSync(source, content);
+  symlinkSync(source, target);
+}
 
 function runCheck(fail: boolean, failPublicSafe = false) {
   const directory = realpathSync(
@@ -28,23 +42,10 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   const logs = join(directory, "temporary logs");
   for (const folder of [checks, dev, bin, logs])
     mkdirSync(folder, { recursive: true });
-  for (const file of [
-    "check-local.ts",
-    "check-local-actions.ts",
-    "check-local-run.ts",
-    "check-local-select.ts",
-  ]) {
-    copyFileSync(new URL(`./${file}`, import.meta.url), join(dev, file));
-  }
-  mkdirSync(join(directory, "scripts/ci"), { recursive: true });
-  copyFileSync(
-    new URL("../ci/ci-paths.mjs", import.meta.url),
-    join(directory, "scripts/ci/ci-paths.mjs"),
-  );
-  mkdirSync(join(directory, "scripts/lib"), { recursive: true });
-  copyFileSync(
-    new URL("../lib/gradle-java.ts", import.meta.url),
-    join(directory, "scripts/lib/gradle-java.ts"),
+  // 저장소의 파일을 그대로 가리킨다. check-local.ts 는 링크를 풀지 않은 경로로 임시 폴더를 root 로 본다.
+  symlinkSync(
+    join(import.meta.dirname, "check-local.ts"),
+    join(dev, "check-local.ts"),
   );
   // gradlew 대역에 넘길 Java 다. 이 머신에 설치한 JDK 에 기대지 않는다.
   writeFileSync(join(directory, ".tool-versions"), "java temurin-25.0.0\n");
@@ -61,9 +62,14 @@ function runCheck(fail: boolean, failPublicSafe = false) {
     join(checks, "check-public-safe.ts"),
     `console.log("synthetic-private-marker");\nprocess.exit(${failPublicSafe ? 1 : 0});\n`,
   );
-  writeFileSync(join(checks, "check-plugin-versions.ts"), "process.exit(0);\n");
-  writeFileSync(
+  linkStub(
+    join(checks, "check-plugin-versions.ts"),
+    "pass.ts",
+    "process.exit(0);\n",
+  );
+  linkStub(
     join(checks, "quality.ts"),
+    `quality-${fail ? "fail" : "pass"}.ts`,
     `process.stdout.write(${JSON.stringify(stdout)});\nconsole.error("stderr-output");\nprocess.exit(${fail ? 1 : 0});\n`,
   );
   mkdirSync(join(directory, "browser-image"));
@@ -77,7 +83,9 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   // 비교 기준이 없으면 인자 카탈로그 단계도 돈다. 플러그인 하나와 테스트 폴더를 둔다.
   mkdirSync(join(directory, "connectors/demo"), { recursive: true });
   writeFileSync(join(directory, "connectors/demo/assistant.json"), "{}\n");
-  mkdirSync(join(directory, "hermes/tests"), { recursive: true });
+  mkdirSync(join(directory, "hermes/plugins/dashboard-profile-api/tests"), {
+    recursive: true,
+  });
   writeFileSync(join(directory, "backend/gradlew"), "#!/bin/bash\nexit 0\n", {
     mode: 0o755,
   });
@@ -98,6 +106,7 @@ function runCheck(fail: boolean, failPublicSafe = false) {
           // 이 테스트가 대기열 안에서 돌아도 바깥에서 부른 것과 같게 한다.
           HEAVY_SLOT_HELD: "",
           JAVA_HOME: join(directory, "jdk"),
+          NODE_COMPILE_CACHE: join(shared, "compile-cache"),
           ...env,
         },
         encoding: "utf8",
@@ -255,7 +264,7 @@ test("로컬 크기 단계는 main·공통 조상 없음만 건너뛰고 스크�
       ["topic", 1, 0],
       ["topic", 0, 1],
     ] as const) {
-      const result = fixture.run(["--no-ci"], {
+      const result = fixture.run(["--fast"], {
         BRANCH: branch,
         ANCESTOR: String(ancestor),
       });
@@ -362,7 +371,7 @@ test("추적하지 않는 Markdown 만 경고하고 빠른 검사는 계속한�
     assert.ok(result.stdout.includes("빠른 검사를 모두 통과했다."));
     assert.match(result.stdout, /plugin-catalog\s+통과/);
     rmSync(join(fixture.directory, "new document.md"));
-    const withoutNewDocs = fixture.run();
+    const withoutNewDocs = fixture.run(["--fast"]);
     assert.equal(withoutNewDocs.status, 0, withoutNewDocs.stderr);
     assert.ok(
       !withoutNewDocs.stdout.includes("알림: 추적하지 않는 Markdown 파일"),
@@ -424,28 +433,32 @@ test("가벼운 단계가 실패하면 대기열에 줄을 서지 않는다", ()
 });
 
 test("대기열에 넘기든, 이미 자리를 쥐었든, orch 가 없든 같은 단계를 한 번씩 돈다", () => {
-  for (const args of [
-    ["--no-ci"],
-    ["--no-ci", "--all"],
-    ["--fast", "--all"],
-    ["--skip-browser"],
-    [],
+  // 대역 git 은 비교 기준을 내지 않으므로 --all 을 준 두 꼴도 --no-ci 와 같은 단계를 돈다.
+  // 줄을 서지 않는 실행은 단계 구성마다 한 번만 보고, 대기열에 넘기는 인자는 꼴마다 본다.
+  for (const { direct, forms } of [
+    {
+      direct: ["--no-ci"],
+      forms: [["--no-ci"], ["--no-ci", "--all"], ["--fast", "--all"]],
+    },
+    { direct: ["--skip-browser"], forms: [["--skip-browser"]] },
+    { direct: [], forms: [[]] },
   ]) {
     const fixture = runCheck(false);
     try {
       for (const name of ["check-mysql-migration", "check-connectors"])
-        writeFileSync(
+        linkStub(
           join(fixture.directory, `scripts/checks/${name}.ts`),
+          "pass.ts",
           "process.exit(0);\n",
         );
-      const plain = fixture.run(args);
+      const plain = fixture.run(direct);
       assert.equal(plain.status, 0, plain.stderr);
       const steps = stepNames(plain.stdout);
       assert.ok(steps.includes("public-safe") && steps.includes("unit"));
       assert.equal(new Set(steps).size, steps.length);
 
       const calls = putOrch(fixture);
-      const held = fixture.run(args, { HEAVY_SLOT_HELD: "1" });
+      const held = fixture.run(direct, { HEAVY_SLOT_HELD: "1" });
       assert.equal(held.status, 0, held.stderr);
       assert.deepEqual(stepNames(held.stdout), steps);
       assert.deepEqual(
@@ -454,22 +467,24 @@ test("대기열에 넘기든, 이미 자리를 쥐었든, orch 가 없든 같은
         "자리를 쥔 채 부르면 다시 줄을 서지 않는다",
       );
 
-      const queued = fixture.run(args);
-      assert.equal(queued.status, 0, queued.stderr);
-      assert.deepEqual(stepNames(queued.stdout), steps);
-      assert.equal(calls().length, 1);
-      // 대기열이 명령줄의 옵션으로 전체 검사와 나머지를 나누므로 인자를 바꾸지 않고 넘긴다.
-      assert.ok(
-        calls()[0].endsWith(["check-local.ts", ...args].join(" ")),
-        calls()[0],
-      );
-      const [light, heavy] = queued.stdout.split(
-        "나머지 단계는 대기열에서 돈다.",
-      );
-      assert.ok(stepNames(light).includes("public-safe"));
-      assert.ok(stepNames(heavy).includes("unit"));
-      assert.ok(!stepNames(heavy).includes("public-safe"));
-      assert.deepEqual(readdirSync(fixture.logs), []);
+      for (const [index, args] of forms.entries()) {
+        const queued = fixture.run(args);
+        assert.equal(queued.status, 0, queued.stderr);
+        assert.deepEqual(stepNames(queued.stdout), steps);
+        assert.equal(calls().length, index + 1);
+        // 대기열이 명령줄의 옵션으로 전체 검사와 나머지를 나누므로 인자를 바꾸지 않고 넘긴다.
+        assert.ok(
+          calls()[index].endsWith(["check-local.ts", ...args].join(" ")),
+          calls()[index],
+        );
+        const [light, heavy] = queued.stdout.split(
+          "나머지 단계는 대기열에서 돈다.",
+        );
+        assert.ok(stepNames(light).includes("public-safe"));
+        assert.ok(stepNames(heavy).includes("unit"));
+        assert.ok(!stepNames(heavy).includes("public-safe"));
+        assert.deepEqual(readdirSync(fixture.logs), []);
+      }
     } finally {
       rmSync(fixture.directory, { recursive: true, force: true });
     }
@@ -514,6 +529,7 @@ test("대기하는 사이 파일이 바뀌면 끝에 공개 정보 검사를 다
     git("init", "--quiet");
     git("config", "user.email", "test@example.test");
     git("config", "user.name", "검사");
+    git("config", "commit.gpgsign", "false");
     git("add", ".");
     git("commit", "--quiet", "-m", "baseline");
     const target = join(
@@ -546,7 +562,7 @@ test("시간 제한에 걸리면 단언 실패가 아니라 제한에 걸렸다�
       mode: 0o755,
     });
     assert.throws(
-      () => fixture.run(["--fast"], {}, 1_000),
+      () => fixture.run(["--fast"], {}, 300),
       /^Error: 시간 제한: .*단언이 틀린 것이 아니다/,
     );
   } finally {

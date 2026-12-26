@@ -1,28 +1,17 @@
 package com.bifos.assistant.mcp;
 
-import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.mock;
-import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.plan.application.McpPlanTools;
-import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
-import com.bifos.assistant.orchestration.application.WorkDelegations;
 import com.bifos.assistant.testsupport.McpInvalidParams;
-import java.util.Map;
-import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
-import com.bifos.assistant.orchestration.plan.application.WorkPlans;
+import com.bifos.assistant.orchestration.work.application.WorkPlans;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
-import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
@@ -95,6 +84,92 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
                 assertThat(saved.allowsLegacyPurchasePreparation()).isTrue();
             });
         });
+    }
+
+
+    @Test
+    @DisplayName("계획을 먼저 보이는 구매도 결제가 확인되지 않은 사이트를 결과에 알린다")
+    void planTellsUnpaidSite() throws Exception {
+        String root = McpCallSigner.newRoot();
+        turn(root);
+        var steps = json.createArrayNode().add(step("shop", "컵 사기").put("purchase_scope", "BUY").set("purchase_sites", keys("example.com")));
+
+        JsonNode planned = result(call("agent_delegate_steps", plan(null, steps, questions(1)), root));
+
+        assertThat(planned.path("purchase_reach").path("sites").get(0).path("site").asString()).isEqualTo("example.com");
+    }
+
+
+    @Test
+    @DisplayName("주문서까지만 맡기는 계획에는 결제가 확인되지 않은 사이트 안내가 없다")
+    void preparePlanDoesNotTellSite() throws Exception {
+        String root = McpCallSigner.newRoot();
+        turn(root);
+
+        JsonNode planned = result(call("agent_delegate_steps", plan(null, purchase(TARGET_CODE, "PREPARE"), questions(1)), root));
+
+        assertThat(planned.path("work_id").asLong()).isPositive();
+        assertThat(planned.has("purchase_reach")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("계획이 거절되면 사이트 안내를 쓰지 않은 것으로 보고, 고쳐 다시 낸 계획의 결과에 알린다")
+    void refusedPlanTellsAgain() throws Exception {
+        String root = McpCallSigner.newRoot();
+        turn(root);
+        assertThat(refusal(call("agent_delegate_steps", plan(null, purchase("no-such-agent", "BUY"), questions(1)), root)).path("code").asString())
+            .isEqualTo("AGENT_UNAVAILABLE");
+
+        JsonNode planned = result(call("agent_delegate_steps", plan(null, purchase(TARGET_CODE, "BUY"), questions(1)), root));
+
+        assertThat(planned.path("purchase_reach").path("sites")).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("계획을 저장한 뒤 시작하다 실패하면 안내가 비서에게 가지 못했으므로, 다시 낸 계획의 결과에 알린다")
+    void planFailedToStartTellsAgain() throws Exception {
+        String root = McpCallSigner.newRoot();
+        var origin = turn(root);
+        jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", origin.conversationId());
+        var question = messages.saveAndFlush(ChatMessage.fromUser(origin.conversationId(), user.id(), "컵을 사 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE, question_message_id = ? WHERE id = ?", question.id(), origin.id());
+        jdbc.execute("alter table delegated_subtask add constraint plan_start_failure check (start_requested_at is null)");
+        try {
+            var failed = json.readTree(call("agent_delegate_steps", plan(null, purchase(TARGET_CODE, "BUY"), questions(0)), root).body());
+            assertThat(failed.has("error") || failed.path("result").path("isError").asBoolean()).as("시작이 실패했다: %s", failed).isTrue();
+            assertThat(subtasks.findAll()).as("계획은 저장됐다").isNotEmpty();
+        } finally {
+            jdbc.execute("alter table delegated_subtask drop constraint plan_start_failure");
+        }
+
+        JsonNode planned = result(call("agent_delegate_steps", plan(null, purchase(TARGET_CODE, "BUY"), questions(1)), root));
+
+        assertThat(planned.path("purchase_reach").path("sites")).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("알릴 사이트를 저장하지 못해도 계획은 안내 없이 그대로 만들어진다")
+    void planSucceedsWhenNoticeIsNotSaved() throws Exception {
+        String root = McpCallSigner.newRoot();
+        var origin = turn(root);
+        jdbc.execute("alter table execution_context_source add constraint plan_notice_failure check (execution_id <> " + origin.id() + ")");
+        try {
+            JsonNode planned = result(call("agent_delegate_steps", plan(null, purchase(TARGET_CODE, "BUY"), questions(1)), root));
+
+            assertThat(planned.path("work_id").asLong()).isPositive();
+            assertThat(planned.has("purchase_reach")).isFalse();
+        } finally {
+            jdbc.execute("alter table execution_context_source drop constraint plan_notice_failure");
+        }
+    }
+
+
+    private ArrayNode purchase(String agentCode, String scope) {
+        return json.createArrayNode().add(step("shop", "컵 사기").put("agent_code", agentCode).put("purchase_scope", scope)
+            .set("purchase_sites", keys("example.com")));
     }
 
 
@@ -241,33 +316,16 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
     }
 
 
-    @Autowired
-    WorkPlanStarts starts;
-
-
     @Test
-    @DisplayName("agent_plan_start 는 로그인 확인을 요청하기 전에는 거절하고 요청 뒤에는 두 번 불러도 한 번만 시작한다")
-    void startsOnlyAfterUserRequest() throws Exception {
+    @DisplayName("없앤 login_check 를 보내면 받지 않는 인자로 거절하고 계획을 저장하지 않는다")
+    void refusesRemovedLoginCheck() throws Exception {
         String root = McpCallSigner.newRoot();
-        AgentExecution origin = turn(root);
-        jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", origin.conversationId());
-        var planned = plan(null, threeSteps(), questions(0)).put("login_check", true).put("plan_only", true);
-        long workId = result(call("agent_delegate_steps", planned, root)).path("work_id").asLong();
-        var request = json.createObjectNode().put("work_id", workId);
+        turn(root);
 
-        var refused = refusal(call("agent_plan_start", request, root));
-        assertThat(refused.path("code").asString()).isEqualTo("PLAN_CLOSED");
-        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).extracting(DelegatedSubtask::status).containsOnly(SubtaskStatus.PLANNED);
+        JsonNode refused = refusal(call("agent_delegate_steps", plan(null, threeSteps(), questions(0)).put("login_check", true), root));
 
-        var owner = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
-        var plannedAt = subtasks.findById(workId).orElseThrow().plannedAt();
-        var login = starts.request(owner, origin.conversationId(), workId, plannedAt, Map.of(), () -> {
-        }).orElseThrow();
-        assertThat(refusal(call("agent_plan_start", request, root)).path("code").asString()).isEqualTo("PLAN_CLOSED");
-        starts.loginExecution(owner.id(), login, origin.treeRootId());
-        assertThat(result(call("agent_plan_start", request, root)).path("work_id").asLong()).isEqualTo(workId);
-        assertThat(result(call("agent_plan_start", request, root)).path("work_id").asLong()).isEqualTo(workId);
-        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).noneMatch(row -> row.status() == SubtaskStatus.PLANNED);
+        assertThat(refused.path("code").asString()).isEqualTo("invalid_params");
+        assertThat(subtasks.findAll()).isEmpty();
     }
 
 
@@ -321,24 +379,5 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
         assertThat(refusal.path("code").asString()).isEqualTo("ORIGINAL_UNAVAILABLE");
         assertThat(refusal.path("message").asString()).contains("사용자가 보낸 글", "with_user_message 없이");
         assertThat(subtasks.findAll()).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("시작할 계획의 상태가 바뀌면 현재 상태를 한 번만 확인하게 한다")
-    void readsChangedPlanOnce() {
-        var works = mock(WorkDelegations.class);
-        var starts = mock(WorkPlanStarts.class);
-        var caller = mock(McpCaller.class);
-        var origin = mock(AgentExecution.class);
-        when(caller.originExecution()).thenReturn(origin);
-        when(caller.executionId()).thenReturn(31L);
-        when(works.kindOf(origin)).thenReturn(WorkOrigin.WORK);
-        when(starts.afterLogin(caller.user(), origin.conversationId(), 7L, origin.treeRootId()))
-            .thenThrow(new ApiException(ErrorCode.PLAN_CHANGED, "계획이 바뀌었다"));
-        var tool = new McpPlanTools(null, starts, works, null, null);
-
-        assertThat(tool.start(caller, 7L).toString()).contains("PLAN_CHANGED", "remaining_attempts", "agent_status");
-        assertThat(tool.start(caller, 7L).toString()).contains("retry_exhausted");
     }
 }

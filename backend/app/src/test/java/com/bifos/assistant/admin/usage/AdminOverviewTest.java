@@ -29,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /** 관리자 요약의 두 카드가 그룹 전체를 같은 규칙으로 세는지 본다. 검사마다 새 그룹을 만들어 다른 검사의 실행과 섞지 않는다. */
 @BackendIntegrationTest
@@ -56,6 +57,9 @@ class AdminOverviewTest {
 
     @Autowired
     TestClock clock;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     private long groupId;
 
@@ -140,7 +144,7 @@ class AdminOverviewTest {
         MonthlyUsageSummary own = summaries.monthly(
             admin.id(), Instant.parse("2026-10-31T15:00:00Z"), Instant.parse("2026-11-30T15:00:00Z"));
         assertThat(alone.month()).isEqualTo("2026-11");
-        assertThat(alone.totalExecutions()).isEqualTo(own.pricedExecutions() + own.unpricedExecutions());
+        assertThat(alone.totalExecutions()).isEqualTo(own.totalExecutions());
         assertThat(alone.subscriptionExecutions()).isEqualTo(own.subscriptionExecutions());
         assertThat(alone.actualCostMicros()).isEqualTo(own.actualMicros());
         assertThat(alone.incomplete()).isFalse();
@@ -160,6 +164,29 @@ class AdminOverviewTest {
         saveCost(admin, NOW.minusSeconds(60), null, null);
 
         assertThat(overview.monthly(admin).incomplete()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("금액을 확정하기 전인 실행은 건수에 들지만 금액이 덜 셌다고 알리지 않고, 금액 없이 확정되면 알린다")
+    void awaitingExecutionIsCountedWithoutIncompleteFlag() {
+        CurrentUser admin = user("관리자", UserRole.ADMIN);
+        saveCost(admin, NOW.minusSeconds(120), 5_000L, 2_000L);
+        saveCost(admin, NOW.minusSeconds(60), null, null);
+        String unpricedOfAdmin = " WHERE user_id = ? AND estimated_cost_micros IS NULL";
+        jdbc.update("UPDATE agent_execution SET cost_basis = 'AWAITING_CALLS'" + unpricedOfAdmin, admin.id());
+
+        OverviewMonthly waiting = overview.monthly(admin);
+
+        assertThat(waiting.totalExecutions()).isEqualTo(2);
+        assertThat(waiting.actualCostMicros()).isEqualTo(2_000L);
+        assertThat(waiting.incomplete()).isFalse();
+
+        jdbc.update("UPDATE agent_execution SET cost_basis = 'TOTAL_USAGE'" + unpricedOfAdmin, admin.id());
+        OverviewMonthly settled = overview.monthly(admin);
+
+        assertThat(settled.totalExecutions()).isEqualTo(2);
+        assertThat(settled.incomplete()).isTrue();
     }
 
 

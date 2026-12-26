@@ -3,7 +3,9 @@ package com.bifos.assistant.connector.offer.application;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Card;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Combination;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Comparison;
+import com.bifos.assistant.connector.offer.domain.LastChoice.FieldMismatch;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Preferred;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Recommendation;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Reward;
@@ -14,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
@@ -27,24 +30,38 @@ final class ChoiceReports {
     static final int CARDS_MAX = 20;
     /** 카드마다 포인트를 쓰지 않을 때, 기본값만큼 쓸 때와 모두 쓸 때를 읽어도 남는 수다. 넘는 줄은 버린다. */
     static final int REWARDS_MAX = 60;
+    /** 적립과 같은 조합을 담는다. 합계가 빠진 채 고르지 않게 넘으면 보고를 받지 않는다. */
+    static final int COMBINATIONS_MAX = 60;
 
 
     static List<Candidate> candidates(JsonNode source) {
-        fields(source, "candidates", "budgetKrw", "quantity", "recommendation", "comparisons");
-        List<Candidate> candidates = new ArrayList<>();
-        for (JsonNode candidate : array(source, "candidates", CANDIDATES_MAX)) {
-            fields(candidate, "id", "title", "store", "url", "imageUrl", "compareUrl", "priceKrw", "shippingKrw", "arrival", "lastPriceKrw", "lastPaidAt", "available", "options");
-            List<Variant> variants = new ArrayList<>();
-            for (JsonNode option : array(candidate, "options", OPTIONS_MAX)) {
-                fields(option, "id", "group", "label", "imageUrl", "extraKrw", "soldOut");
-                variants.add(new Variant(text(option, "id"), text(option, "group"), text(option, "label"), text(option, "imageUrl"),
-                    optionalNumber(option, "extraKrw"), flag(option, "soldOut")));
-            }
-            candidates.add(new Candidate(text(candidate, "id"), text(candidate, "title"), text(candidate, "store"), text(candidate, "url"),
-                text(candidate, "imageUrl"), text(candidate, "compareUrl"), number(candidate, "priceKrw"), optionalNumber(candidate, "shippingKrw"),
-                text(candidate, "arrival"), optionalNumber(candidate, "lastPriceKrw"), text(candidate, "lastPaidAt"), flag(candidate, "available"), variants));
-        }
-        return candidates;
+        fields(source, "candidates", "budgetKrw", "quantity", "recommendation", "comparisons", "differentOrder");
+        return rows(source, "candidates", CANDIDATES_MAX, ChoiceReports::candidate);
+    }
+
+
+    private static Candidate candidate(JsonNode candidate) {
+        fields(candidate, "id", "title", "store", "url", "imageUrl", "compareUrl", "priceKrw", "shippingKrw", "noShipping", "arrival", "lastPriceKrw", "lastPaidAt", "available", "options");
+        List<Variant> variants = rows(candidate, "options", OPTIONS_MAX, option -> {
+            fields(option, "id", "group", "label", "imageUrl", "extraKrw", "soldOut");
+            return new Variant(text(option, "id"), text(option, "group"), text(option, "label"), givenLink(option, "imageUrl"),
+                givenNumber(option, "extraKrw"), flag(option, "soldOut"));
+        });
+        return new Candidate(text(candidate, "id"), text(candidate, "title"), text(candidate, "store"), text(candidate, "url", LastChoice.LINK_RANGE),
+            givenLink(candidate, "imageUrl"), givenLink(candidate, "compareUrl"), number(candidate, "priceKrw"), givenNumber(candidate, "shippingKrw"),
+            given(candidate, "noShipping") ? flag(candidate, "noShipping") : null, givenText(candidate, "arrival"), givenNumber(candidate, "lastPriceKrw"), givenText(candidate, "lastPaidAt"), flag(candidate, "available"), variants);
+    }
+
+
+    /** 사용자가 닫은 결제와 다른 주문이라고 비서가 밝혔는가. */
+    static boolean differentOrder(JsonNode source) {
+        return source.hasNonNull("differentOrder") && flag(source, "differentOrder");
+    }
+
+
+    /** 수량 칸이 없으면 하나다. 칸이 있는데 비었거나 정수가 아니면 하나로 짐작하지 않고 거절한다. */
+    static int quantity(JsonNode source) {
+        return source.has("quantity") ? count(source, "quantity", LastChoice.QUANTITY_RANGE) : 1;
     }
 
 
@@ -53,8 +70,13 @@ final class ChoiceReports {
             return null;
         }
         var body = source.get("recommendation");
-        fields(body, "candidateId", "optionIds", "reason");
-        return new Recommendation(text(body, "candidateId"), strings(body, "optionIds"), text(body, "reason"));
+        field(body.isObject(), "recommendation", "칸이 candidateId, optionIds, reason 인 객체. 추천이 없으면 칸을 뺀다");
+        try {
+            fields(body, "candidateId", "optionIds", "reason");
+            return new Recommendation(text(body, "candidateId"), strings(body, "optionIds"), text(body, "reason"));
+        } catch (FieldMismatch ex) {
+            throw ex.under("recommendation");
+        }
     }
 
 
@@ -62,17 +84,16 @@ final class ChoiceReports {
         if (!source.hasNonNull("comparisons")) {
             return List.of();
         }
-        List<Comparison> rows = new ArrayList<>();
-        for (JsonNode row : array(source, "comparisons", CANDIDATES_MAX)) {
+        List<Comparison> rows = rows(source, "comparisons", CANDIDATES_MAX, row -> {
             fields(row, "title", "store", "configuration", "unitCount", "unitLabel", "expectedTotalKrw", "expectedRewardKrw",
                 "conditionalRewardKrw", "rewardConditions", "excludedReason", "candidateId", "optionIds", "discountKrw", "consentCouponKrw");
-            rows.add(new Comparison(text(row, "title"), text(row, "store"), text(row, "configuration"),
-                row.hasNonNull("unitCount") ? Math.toIntExact(number(row, "unitCount")) : null, text(row, "unitLabel"),
-                optionalNumber(row, "expectedTotalKrw"), optionalNumber(row, "expectedRewardKrw"), optionalNumber(row, "conditionalRewardKrw"),
-                text(row, "rewardConditions"), text(row, "excludedReason"),
-                givenText(row, "candidateId"), comparedOptions(row), givenNumber(row, "discountKrw"), givenNumber(row, "consentCouponKrw")));
-        }
-        require(!rows.isEmpty());
+            return new Comparison(text(row, "title"), givenText(row, "store"), givenText(row, "configuration"),
+                given(row, "unitCount") ? count(row, "unitCount", "1 이상의 정수") : null, givenText(row, "unitLabel"),
+                givenNumber(row, "expectedTotalKrw"), givenNumber(row, "expectedRewardKrw"), givenNumber(row, "conditionalRewardKrw"),
+                givenText(row, "rewardConditions"), givenText(row, "excludedReason"),
+                givenText(row, "candidateId"), comparedOptions(row), givenNumber(row, "discountKrw"), givenNumber(row, "consentCouponKrw"));
+        });
+        field(!rows.isEmpty(), "comparisons", "한 줄 이상의 목록");
         return rows;
     }
 
@@ -88,11 +109,15 @@ final class ChoiceReports {
      * 읽은 조건과 읽다가 버린 값이다. 조회는 한 번만 받으므로 비서가 버린 값을 다시 보낼 수 없다. 모두 표시한 것으로 알지 않게 답에 적는다.
      *
      * @param rewardLines {@code terms} 의 적립마다 보고에서 몇 번째 줄인지
+     * @param orderSheet 비서가 주문서를 실제로 열어 읽었다고 했는가. 구매 단계 기록에만 쓴다
      */
-    record ReadTerms(Terms terms, List<Integer> rewardLines, List<String> dropped) {
+    record ReadTerms(Terms terms, List<Integer> rewardLines, List<String> dropped, boolean orderSheet) {
         /** 저장한 카드와 비교해 버린 값을 모두 적은 문장이다. 버린 것이 없으면 빈 문자열이다. */
         String unsaved(LastChoice saved, boolean buying) {
             List<String> parts = new ArrayList<>(dropped);
+            if (!terms.combinations().isEmpty() && saved.terms().combinations().isEmpty()) {
+                parts.add(buying ? "combinations 전체(주문 합계나 구성을 확인하지 못했다)" : "combinations 전체(주문서 준비만 맡긴 일에는 결제수단을 고르지 않는다)");
+            }
             if (saved.price() == null) {
                 if (!terms.rewards().isEmpty()) {
                     parts.add("rewards 전체(주문 합계나 구성을 확인하지 못했다)");
@@ -122,10 +147,10 @@ final class ChoiceReports {
             var sent = terms.preferred();
             var kept = saved.terms().preferred();
             if (sent.pointsKrw() != null && kept.pointsKrw() == null) {
-                parts.add("preferred.pointsKrw(정수가 아니거나 쓸 수 있는 포인트를 넘는다)");
+                parts.add("preferred.pointsKrw(정수가 아니거나 쓸 수 있는 포인트를 넘거나 그 카드와 함께 쓸 수 없다)");
             }
             if (sent.cardId() != null && kept.cardId() == null) {
-                parts.add("preferred.card(포인트로 전액을 내어 카드가 필요 없다)");
+                parts.add("preferred.card(포인트로 전액을 내어 카드가 필요 없거나 사람이 고른 카드가 cards 에 없다)");
             }
             if (sent.reason() != null && kept.reason() == null) {
                 parts.add("preferred.reason(버린 값의 까닭이다)");
@@ -137,24 +162,42 @@ final class ChoiceReports {
 
     static ReadTerms terms(JsonNode report) {
         fields(report, "offerId", "lookupId", "revision", "shippingKrw", "discountKrw", "orderSubtotalKrw", "orderTotalKrw", "destination", "pointsSupported", "balanceKrw", "usableKrw",
-            "cardsSupported", "cards", "ready", "quantity", "options", "failureReason", "rewards", "preferred", "consent");
-        List<Card> cards = new ArrayList<>();
-        for (JsonNode card : array(report, "cards", CARDS_MAX)) {
+            "cardsSupported", "cards", "ready", "quantity", "options", "failureReason", "rewards", "preferred", "combinations", "consent", "orderSheet");
+        List<Card> cards = rows(report, "cards", CARDS_MAX, card -> {
             fields(card, "issuer", "lastFour");
-            cards.add(new Card(UUID.randomUUID(), text(card, "issuer"), text(card, "lastFour")));
-        }
+            return new Card(UUID.randomUUID(), text(card, "issuer", "카드 이름만 적은 40자까지의 글"), text(card, "lastFour", "카드 번호 끝 네 자리 숫자 글"));
+        });
         List<String> options = report.hasNonNull("options") ? strings(report, "options") : null;
         JsonNode failure = report.path("failureReason");
         String failureReason = failure.isString() && failure.asString().isBlank() ? null : text(report, "failureReason");
         List<String> dropped = new ArrayList<>();
         List<Integer> lines = new ArrayList<>();
         var rewards = rewards(report, cards, lines, dropped);
-        var terms = new Terms(optionalNumber(report, "shippingKrw"), optionalNumber(report, "discountKrw"), text(report, "destination"), flag(report, "pointsSupported"),
+        var terms = new Terms(optionalNumber(report, "shippingKrw"), optionalNumber(report, "discountKrw"), text(report, "destination", "비어 있지 않은 글, 2048자까지"), flag(report, "pointsSupported"),
             optionalNumber(report, "balanceKrw"), optionalNumber(report, "usableKrw"), flag(report, "cardsSupported"), cards, flag(report, "ready"),
             optionalNumber(report, "orderSubtotalKrw"), optionalNumber(report, "orderTotalKrw"),
-            report.hasNonNull("quantity") ? Math.toIntExact(number(report, "quantity")) : null, options, failureReason,
-            rewards, preferred(report, cards, dropped));
-        return new ReadTerms(terms, lines, dropped);
+            report.hasNonNull("quantity") ? count(report, "quantity", LastChoice.QUANTITY_RANGE) : null, options, failureReason,
+            rewards, preferred(report, cards, dropped), combinations(report, cards));
+        // 기록에만 쓰는 값이라 빠지거나 모양이 틀려도 조건 보고를 거절하지 않고 주문서를 열지 않은 것으로 본다.
+        return new ReadTerms(terms, lines, dropped, report.path("orderSheet").asBoolean(false));
+    }
+
+
+    /**
+     * 조합의 합계로 구매를 맡긴다. 표시만 하는 적립과 달리 한 줄이라도 틀리면 보고를 받지 않고 고쳐 보내게 한다. 칸 하나가 틀리면 그 칸의 자리를,
+     * 줄의 구성이나 합계가 틀리면 {@code CombinationMismatch} 로 조합의 규칙을 답한다.
+     */
+    private static List<Combination> combinations(JsonNode report, List<Card> cards) {
+        if (!given(report, "combinations")) {
+            return List.of();
+        }
+        return rows(report, "combinations", COMBINATIONS_MAX, row -> {
+            fields(row, "card", "pointsKrw", "discountKrw", "orderTotalKrw", "unavailableReason");
+            UUID card = given(row, "card") ? listed(row.get("card"), cards) : null;
+            field(card != null || !given(row, "card"), "card", "cards 에 넣은 카드 하나와 issuer, lastFour 가 같은 객체. 카드와 상관없는 줄이면 뺀다");
+            return new Combination(card, givenNumber(row, "pointsKrw"), givenNumber(row, "discountKrw"), givenNumber(row, "orderTotalKrw"),
+                givenText(row, "unavailableReason"));
+        });
     }
 
 
@@ -240,19 +283,22 @@ final class ChoiceReports {
 
 
     static UUID uuid(JsonNode body, String key) {
-        String value = text(body, key);
-        require(value != null && value.length() == 36);
-        return UUID.fromString(value);
+        String accepted = "받은 " + key + " 그대로";
+        String value = text(body, key, accepted);
+        field(value != null && value.length() == 36, key, accepted);
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException ex) {
+            throw new FieldMismatch(key, accepted);
+        }
     }
 
 
     private static List<String> strings(JsonNode body, String key) {
-        List<String> values = new ArrayList<>();
-        for (JsonNode value : array(body, key, OPTIONS_MAX)) {
-            require(value.isString());
-            values.add(value.asString());
-        }
-        return values;
+        return rows(body, key, OPTIONS_MAX, value -> {
+            field(value.isString(), "", "글");
+            return value.asString();
+        });
     }
 
 
@@ -267,7 +313,12 @@ final class ChoiceReports {
     }
 
 
-    private static Long givenNumber(JsonNode body, String key) {
+    private static String givenLink(JsonNode body, String key) {
+        return given(body, key) ? text(body, key, LastChoice.LINK_RANGE) : null;
+    }
+
+
+    static Long givenNumber(JsonNode body, String key) {
         return given(body, key) ? number(body, key) : null;
     }
 
@@ -279,35 +330,74 @@ final class ChoiceReports {
 
     static long number(JsonNode body, String key) {
         JsonNode value = body.path(key);
-        require(value.isIntegralNumber() && value.canConvertToLong());
+        field(value.isIntegralNumber() && value.canConvertToLong(), key, "따옴표 없는 정수");
         return value.longValue();
     }
 
 
-    static String text(JsonNode body, String key) {
+    private static int count(JsonNode body, String key, String accepted) {
+        JsonNode value = body.path(key);
+        field(value.isIntegralNumber() && value.canConvertToInt(), key, accepted);
+        return value.intValue();
+    }
+
+
+    /**
+     * 한 줄 글이다. 200자 한도는 {@code LastChoice} 가 보고, 여기서는 칸의 모양만 보며 같은 받는 값을 답한다.
+     *
+     * <p>후보의 {@code arrival} 과 {@code lastPaidAt} 은 {@code LastChoice} 가 길이를 보지 않는다. 한도를 넘으면 화면이 그 값을 버린다.
+     */
+    private static String text(JsonNode body, String key) {
+        return text(body, key, LastChoice.TEXT_RANGE);
+    }
+
+
+    private static String text(JsonNode body, String key, String accepted) {
         if (!body.hasNonNull(key)) {
             return null;
         }
         JsonNode value = body.get(key);
-        require(value.isString() && !value.stringValue().isBlank() && value.stringValue().length() <= 2048);
+        field(value.isString() && !value.stringValue().isBlank() && value.stringValue().length() <= 2048, key, accepted);
         return value.stringValue();
     }
 
 
     private static boolean flag(JsonNode body, String key) {
-        require(body.path(key).isBoolean());
+        field(body.path(key).isBoolean(), key, "true 또는 false");
         return body.get(key).booleanValue();
     }
 
 
-    private static JsonNode array(JsonNode body, String key, int max) {
-        require(body.path(key).isArray() && body.get(key).size() <= max);
-        return body.get(key);
+    /** 목록의 줄마다 읽는다. 틀린 칸에는 {@code candidates[0].url} 처럼 몇 번째 줄인지 붙인다. */
+    private static <T> List<T> rows(JsonNode body, String key, int max, Function<JsonNode, T> read) {
+        JsonNode source = body.path(key);
+        field(source.isArray() && source.size() <= max, key, max + "개까지의 목록");
+        List<T> rows = new ArrayList<>();
+        for (int i = 0; i < source.size(); i++) {
+            try {
+                rows.add(read.apply(source.get(i)));
+            } catch (FieldMismatch ex) {
+                throw ex.under(key + "[" + i + "]");
+            }
+        }
+        return rows;
     }
 
 
     private static void fields(JsonNode body, String... names) {
-        require(body != null && body.isObject() && Set.of(names).containsAll(body.propertyNames()));
+        String known = String.join(", ", names);
+        field(body != null && body.isObject(), "", "칸이 " + known + " 인 객체");
+        Set<String> accepted = Set.of(names);
+        for (String name : body.propertyNames()) {
+            field(accepted.contains(name), name, "없는 칸이라 뺀다. 이 자리의 칸은 " + known);
+        }
+    }
+
+
+    private static void field(boolean valid, String name, String accepted) {
+        if (!valid) {
+            throw new FieldMismatch(name, accepted);
+        }
     }
 
 

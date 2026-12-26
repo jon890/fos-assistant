@@ -16,13 +16,16 @@ import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.LinkedHashMap;
@@ -30,6 +33,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -67,12 +72,22 @@ public class BrowserGiveBackResumer {
     @EventListener
     public void onGivenBack(BrowserGivenBack event) {
         Set<String> resumed = new HashSet<>();
+        Set<String> marked = new HashSet<>(event.marked());
         try {
+            HumanCharge now = charge.read(event.userId());
+            Collection<ConnectorAction> cards = cards(event, now).values();
             // 카드를 모두 닫은 뒤에 글을 넣는다. 앞 카드의 글이 연 turn 이 사람 메시지로 저장되면 뒤 카드의 닫기가 그 글을 사람이 넘어간 것으로 보기 때문이다
             List<Runnable> sends = new ArrayList<>();
-            users.findById(event.userId())
-                .map(user -> new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()))
-                .ifPresent(user -> cards(event).values().forEach(card -> resume(user, card, sends).key().ifPresent(resumed::add)));
+            Optional<CurrentUser> owner = users.findById(event.userId())
+                .map(user -> new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()));
+            Consumer<ConnectorAction> resume = card -> owner.ifPresent(user -> {
+                keyOf(user, card).ifPresent(marked::add);
+                resume(user, card, sends).key().ifPresent(resumed::add);
+            });
+            // 로그인 카드의 마침은 화면을 보고 정하므로 멈춘 일이 화면을 옮기기 전에 먼저 한다. 마치지 못한 카드는 열어 두고, 돌려주기 전의 입력으로는 더 세지 않는다
+            cards.stream().filter(card -> card.handoff().need().signIn()).forEach(resume);
+            charge.forgetInput(event.userId(), now.activeAt());
+            cards.stream().filter(card -> !card.handoff().need().signIn()).forEach(resume);
             sends.forEach(send -> {
                 try {
                     send.run();
@@ -83,7 +98,7 @@ public class BrowserGiveBackResumer {
         } catch (RuntimeException ex) {
             log.warn("browser give back resume failed userId={} kind={}", event.userId(), ex.getClass().getSimpleName());
         } finally {
-            event.marked().stream().filter(key -> !resumed.contains(key))
+            marked.stream().filter(key -> !resumed.contains(key))
                 .forEach(key -> turns.holdForHandOver(event.userId(), key, false));
             turns.refresh(event.userId());
         }
@@ -91,7 +106,7 @@ public class BrowserGiveBackResumer {
 
 
     /** 이어 갈 카드다. 멈춘 일의 카드, 이번 가져오기 뒤의 사람이 쓰는 중 카드, 사람 차지를 만드는 카드 순서이고 같은 카드는 한 번이다. */
-    private Map<Long, ConnectorAction> cards(BrowserGivenBack event) {
+    private Map<Long, ConnectorAction> cards(BrowserGivenBack event, HumanCharge now) {
         Map<Long, ConnectorAction> cards = new LinkedHashMap<>();
         Optional.ofNullable(event.handoffId()).flatMap(handoffs::findByPublicId)
             .filter(card -> Objects.equals(card.userId(), event.userId()) && open(card))
@@ -101,7 +116,6 @@ public class BrowserGiveBackResumer {
                 .filter(card -> card.handoff().need() == HandoffNeed.HUMAN_BROWSER)
                 .forEach(card -> cards.putIfAbsent(card.id(), card));
         }
-        HumanCharge now = charge.read(event.userId());
         if (now.startedAt() != null) {
             handoffs.findOpenHandoffsSince(event.userId(), now.startedAt()).stream()
                 .filter(card -> humanCards.charges(card, now.startedAt(), now.activeAt()))
@@ -127,7 +141,7 @@ public class BrowserGiveBackResumer {
         try {
             // 돌려주기와 달리 카드 처리의 실패를 삼키지 않는다. 띠가 성공처럼 보이지 않게 오류로 답한다
             List<Runnable> sends = new ArrayList<>();
-            done = closeAndContinue(user, card, sends);
+            done = closeAndContinue(user, card, sends, buttons::finishFromBand);
             sends.forEach(Runnable::run);
             return done.view();
         } finally {
@@ -147,7 +161,7 @@ public class BrowserGiveBackResumer {
      */
     private Resumed resume(CurrentUser user, ConnectorAction card, List<Runnable> sends) {
         try {
-            return closeAndContinue(user, card, sends);
+            return closeAndContinue(user, card, sends, buttons::closeForGiveBack);
         } catch (RuntimeException ex) {
             log.warn("browser give back card failed actionId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
             return new Resumed(HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED), Optional.empty());
@@ -156,12 +170,11 @@ public class BrowserGiveBackResumer {
 
 
     /** 그 일의 자리를 "돌려주는 중" 으로 표시하고 카드를 닫는다. 답이 {@code CONTINUE} 면 그 카드의 글을 {@code sends} 에 더한다. 실패는 부르는 쪽에 넘긴다. */
-    private Resumed closeAndContinue(CurrentUser user, ConnectorAction card, List<Runnable> sends) {
-        Optional<String> key = executions.findById(card.originExecutionId())
-            .filter(execution -> Objects.equals(execution.userId(), user.id()))
-            .map(BrowserTurnKeys::of);
+    private Resumed closeAndContinue(CurrentUser user, ConnectorAction card, List<Runnable> sends,
+        BiFunction<CurrentUser, ConnectorAction, HandoffCloseView> close) {
+        Optional<String> key = keyOf(user, card);
         key.ifPresent(held -> seats.resuming(user.id(), held, card.conversationId()));
-        HandoffCloseView closed = buttons.closeForGiveBack(user, card);
+        HandoffCloseView closed = close.apply(user, card);
         if (closed.result() == HandoffCloseResult.CONTINUE) {
             String text = card.handoff().need().doneFor(closed.siteName())
                 + turns.resumeNote(user.id(), card.handoff().at()).map(note -> " " + note).orElse("");
@@ -169,6 +182,13 @@ public class BrowserGiveBackResumer {
             return new Resumed(closed, key);
         }
         return new Resumed(closed, closed.result() == HandoffCloseResult.RESUMED ? key : Optional.empty());
+    }
+
+
+    private Optional<String> keyOf(CurrentUser user, ConnectorAction card) {
+        return executions.findById(card.originExecutionId())
+            .filter(execution -> Objects.equals(execution.userId(), user.id()))
+            .map(BrowserTurnKeys::of);
     }
 
 
@@ -188,7 +208,10 @@ public class BrowserGiveBackResumer {
             return;
         }
         try {
-            pending.enqueue(user, conversation.id(), text);
+            // 카드 단추가 만든 글이라 화면이 말풍선을 그리지 않는다. 카드를 띄운 실행을 함께 남겨 이어 간 답이 어느 부탁의 일인지 알게 한다
+            boolean evaluation = card.originExecutionId() != null && executions.findById(card.originExecutionId())
+                .map(AgentExecution::quotaScope).orElse(null) == QuotaScope.EVALUATION;
+            pending.enqueueCard(user, conversation.id(), text, card.originExecutionId(), evaluation);
         } catch (RuntimeException ex) {
             log.warn("browser give back pending message failed actionId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
             buttons.continueAfterGiveBack(user, card, text);

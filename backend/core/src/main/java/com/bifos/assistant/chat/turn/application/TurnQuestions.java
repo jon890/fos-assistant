@@ -2,11 +2,13 @@ package com.bifos.assistant.chat.turn.application;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.room.application.RoomContext;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
+import com.bifos.assistant.usage.execution.infra.ConversationSessionExecutions;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -24,6 +26,7 @@ public class TurnQuestions {
     private final ChatMessageRepository messages;
     private final ConversationRepository conversations;
     private final RoomContext rooms;
+    private final ConversationSessionExecutions sessions;
 
 
     /**
@@ -34,12 +37,25 @@ public class TurnQuestions {
      * @param userId 그 실행의 사용자
      */
     public Optional<String> questionOf(Long executionId, Long userId) {
+        return question(executionId, userId).map(ChatMessage::content);
+    }
+
+
+    /**
+     * 그 질문 가운데 사용자의 말이다. 비서가 쓴 제안의 시작 글을 뺀다({@link ChatMessage#saidByUser}). 사용자가 무엇이라고 했는지를 근거로 허락하는 도구는
+     * {@link #questionOf} 대신 이것을 본다. 사람이 시작한 실행인지만 보는 곳은 {@link #questionOf} 를 본다.
+     */
+    public Optional<String> saidByUser(Long executionId, Long userId) {
+        return question(executionId, userId).flatMap(ChatMessage::saidByUser);
+    }
+
+
+    private Optional<ChatMessage> question(Long executionId, Long userId) {
         return questions
             .messageIdOf(executionId)
             .flatMap(messages::findById)
             .filter(message -> message.role() == MessageRole.USER)
-            .filter(message -> Objects.equals(message.senderUserId(), userId))
-            .map(ChatMessage::content);
+            .filter(message -> Objects.equals(message.senderUserId(), userId));
     }
 
 
@@ -49,11 +65,31 @@ public class TurnQuestions {
      *
      * @param since 이 시각 뒤의 메시지만 본다. null 이면 대화 전체다
      */
-    public boolean repliedToTransfer(Long conversationId, Instant since) {
+    private boolean repliedToTransfer(Long conversationId, Instant since) {
         List<Long> picked = since == null
             ? messages.findReplyMessageIdsOf(conversationId)
             : messages.findReplyMessageIdsSince(conversationId, since);
         return !picked.isEmpty() && messages.findAllById(picked).stream().anyMatch(RoomLines::isTransfer);
+    }
+
+
+    /**
+     * 도구를 부르지 않고도 바깥 글이 그 대화의 입력에 들어왔는가. 옮긴 줄에 답장했거나, 비서가 쓴 제안의 시작 글을 사용자가 눌러 보낸 때다. 제안은 다른
+     * 대화에서 메일이나 웹을 읽은 실행이 쓴 글일 수 있어, 사용자가 직접 한 말로 보지 않는다.
+     *
+     * @param since 이 시각 뒤의 메시지만 본다. null 이면 대화 전체다
+     */
+    public boolean outsideTextArrived(Long conversationId, Instant since) {
+        return repliedToTransfer(conversationId, since) || startedFromProposal(conversationId, since);
+    }
+
+
+    private boolean startedFromProposal(Long conversationId, Instant since) {
+        List<ChatMessage> sent = since == null
+            ? messages.findByConversationIdAndRoleAndSentPartsIsNotNull(conversationId, MessageRole.USER)
+            : messages.findByConversationIdAndRoleAndSentPartsIsNotNullAndCreatedAtGreaterThanEqual(conversationId, MessageRole.USER, since);
+        return sent.stream().filter(message -> message.sentParts() != null)
+            .anyMatch(message -> message.sentParts().resumes().stream().anyMatch(ResumeRef::writtenByAssistant));
     }
 
 
@@ -67,9 +103,21 @@ public class TurnQuestions {
 
 
     /**
+     * 그 session 으로 도는 실행이 볼 시작 시각이다. 맡은 일의 session 은 날이 바뀌어도 이어지므로, 그 session 이 기본 대화의 지금 session 보다 먼저
+     * 시작했으면 그 session 의 첫 실행을 맡긴 때부터 본다. 어제 맡은 일이 어제 읽은 메일이 오늘 남긴 기억의 출처에서 빠지지 않게 한다.
+     */
+    public Optional<Instant> externalReadSince(Long conversationId, String sessionId) {
+        return externalReadSince(conversationId).map(since -> {
+            Instant started = sessionId == null ? null : sessions.findFirstAskedAt(conversationId, sessionId);
+            return started != null && started.isBefore(since) ? started : since;
+        });
+    }
+
+
+    /**
      * 할 일을 바로 적고 끝내는 판정의 바깥 글 조건이 볼 시작 시각이다. 기본 대화는 바로 앞 Hermes session 의 첫 실행부터 본다. 날이 바뀌면
      * 앞 session 의 요약이 새 session 의 입력에 붙어 이어지기 때문이다. 그 밖의 대화와, 지금이나 앞 session 을 찾지 못한 기본 대화는 비어
-     * 있어 대화 전체를 본다(follow-up-confirm-card 스펙 DECISION16).
+     * 있어 대화 전체를 본다(follow-up-confirm-card 스펙 DECISION16). 공용 제안의 "화면 미확인" 표시를 넘길 읽기 기록도 같은 까닭으로 이 시각부터 본다.
      */
     public Optional<Instant> followUpReadSince(Long conversationId) {
         return conversations.findById(conversationId).flatMap(rooms::previousSessionStartedAt);

@@ -151,7 +151,7 @@ class McpHeldMemoryEditTest {
             .put("content", "매운 건 못 먹고 회를 좋아한다").put("summary", "매운 것 못 먹음, 회 좋아함"));
 
         assertThat(isError(result)).as(text(result)).isFalse();
-        assertThat(text(result)).startsWith("기존 기억을 고쳤다.").contains(NOTICE, "user_profile_update");
+        assertThat(text(result)).startsWith("saved=true status=updated memory_id=").contains("기존 기억을 고쳤다.").contains(NOTICE, "user_profile_update");
         Memory revised = memoryRepository.findById(memory.id()).orElseThrow();
         assertThat(revised.content()).isEqualTo("매운 건 못 먹고 회를 좋아한다\n" + NAME_QUOTE);
         assertThat(revised.title()).isEqualTo("호칭과 음식");
@@ -184,7 +184,7 @@ class McpHeldMemoryEditTest {
             .put("content", "다음 달 15일에 이직 면접이 있다"));
 
         assertThat(isError(result)).as(text(result)).isFalse();
-        assertThat(text(result)).startsWith("지식 문서를 고쳤다.").contains(NOTICE);
+        assertThat(text(result)).startsWith("saved=true status=updated memory_id=").contains(NOTICE);
         Memory revised = memoryRepository.findById(document.id()).orElseThrow();
         assertThat(revised.content()).isEqualTo("다음 달 15일에 이직 면접이 있다\n" + WORK_QUOTE);
         assertThat(holds.holdOf(revised).orElseThrow().revision()).isEqualTo(revised.revision());
@@ -355,5 +355,23 @@ class McpHeldMemoryEditTest {
 
     private static String text(JsonNode result) {
         return result.path("result").path("content").get(0).path("text").asString();
+    }
+
+
+    @Test
+    @DisplayName("프로필로 옮기는 중인 기억의 종류를 바꿔도 가림이 낡지 않아 가린 글이 그대로 읽힌다")
+    void kindsKeepHeldView() throws Exception {
+        Memory memory = heldMemory("호칭과 음식", NAME_QUOTE + FOOD, List.of(new Segment("name", NAME_QUOTE), new Segment(null, FOOD)));
+        String before = text(send("memory_read", json.createObjectNode().put("id", memory.id())));
+        ObjectNode set = json.createObjectNode().put("memory_id", memory.id());
+        set.putArray("kinds").add("career");
+
+        assertThat(text(send("memory_set_kinds", set))).startsWith("saved=true status=kinds_updated memory_id=" + memory.id() + " kinds=career\n");
+
+        assertThat(text(send("memory_read", json.createObjectNode().put("id", memory.id())))).isEqualTo(before + "\n\n[지금 종류(kinds): career. 이 줄은 본문이 아니다]")
+            .contains(FOOD.strip()).doesNotContain(NAME_QUOTE);
+        ObjectNode find = json.createObjectNode();
+        find.putArray("kinds").add("career");
+        assertThat(text(send("memory_search", find))).contains("\"id\":" + memory.id()).doesNotContain("호칭");
     }
 }

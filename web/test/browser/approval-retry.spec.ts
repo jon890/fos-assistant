@@ -1,4 +1,5 @@
 import { conversationIdOf, expect, test } from "./fixtures.ts";
+import { startNextCondition } from "./next-condition.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
 /**
@@ -207,159 +208,163 @@ async function routeRetry(
   return state;
 }
 
-test("대화 카드의 다시 시도는 서버의 다시 시도 API 를 그 대화로 한 번 부르고, 서버가 넣은 다시 시도 글과 그 답이 보이며 카드가 닫힌다 @both", async ({
+test("다시 시도는 서버가 허락한 승인에만 있고 한 번만 보내며 거절되면 까닭을 보인다 @both", async ({
   page,
-}) => {
-  const room = await roomWithAnswer(page);
-  const text = `실행하지 못한 "메모 쓰기"(장보기)을 다시 해 줘`;
-  const state = await routeRetry(page, "connection_changed", true, room, {
-    kind: "queue",
-    text,
-    replyMessageId: room.messageId,
+}, testInfo) => {
+  await test.step("정책이 막은 승인 카드는 다시 시도 없이 닫기만 있고 닫으면 흐름에서 빠진다", async () => {
+    const room = await roomWithAnswer(page);
+    const state = await routeRetry(page, "policy_denied", false, room);
+    await page.reload();
+
+    const card = page.getByTestId("unexecuted-approval");
+    await expect(card.getByTestId("unexecuted-reason")).toHaveText(
+      "정책상 실행할 수 없어요",
+    );
+    await expect(card.getByRole("button", { name: "다시 시도" })).toHaveCount(
+      0,
+    );
+    await card.getByRole("button", { name: "닫기" }).click();
+    await expect(card).toHaveCount(0);
+    expect(state.acknowledged).toBe(1);
+    expect(state.sent).toEqual([]);
   });
-  await page.reload();
 
-  const card = page.getByTestId("unexecuted-approval");
-  await expect(card).toBeVisible();
-  await expect(card.getByTestId("unexecuted-reason")).toHaveText(
-    "연결이 바뀌어 실행하지 않았어요",
-  );
-  await expect(card).toContainText("메모 쓰기");
-  await expect(card.getByRole("button", { name: "닫기" })).toBeVisible();
-  await card.getByRole("button", { name: "다시 시도" }).click();
+  await test.step("그 일이 아직 돌고 있어 서버가 다시 시도를 막은 승인은 대화 카드에 닫기만 있다", async () => {
+    await startNextCondition(page);
+    const room = await roomWithAnswer(page);
+    await routeRetry(page, "not_executable", false, room);
+    // 「다시 시도」 를 보일지는 작업 트리 응답으로 정하므로 그 응답이 온 뒤에 본다(rule-59).
+    const tree = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/api/work-tree",
+    );
+    await page.reload();
+    await tree;
 
-  await expect(page.getByTestId("user-message").last()).toContainText(text);
-  await expect(page.getByTestId("assistant-message")).toHaveCount(2);
-  await expect(card).toHaveCount(0);
-  expect(state.calls).toEqual([{ conversationId: room.conversationId }]);
-  // 글은 서버가 넣고 줄도 서버가 닫는다. 화면은 글을 보내지 않고 확인 API 도 부르지 않는다.
-  expect(state.sent).toEqual([]);
-  expect(state.acknowledged).toBe(0);
-  // 다시 시도 글은 그 승인을 낸 답에 대한 답장이라 저장된 이력에서 그 답을 가리키는 인용 상자가 붙는다.
-  await page.reload();
-  // 인용 상자는 말풍선 위 형제라 그 메시지 줄에서 찾는다.
-  const retried = page.locator("li[data-message-id]").filter({
-    has: page.getByTestId("user-message").filter({ hasText: text }),
+    const card = page.getByTestId("unexecuted-approval");
+    await expect(card.getByTestId("unexecuted-reason")).toHaveText(
+      "실행하지 못했어요",
+    );
+    await expect(card.getByRole("button", { name: "닫기" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "다시 시도" })).toHaveCount(
+      0,
+    );
   });
-  await expect(retried.getByTestId("reply-box")).toHaveCount(1);
-  await retried.getByTestId("reply-box").click();
-  await expect(
-    page.locator(`[data-message-id="${room.messageId}"]`),
-  ).toHaveAttribute("data-highlight", "true");
-});
 
-test("정책이 막은 승인 카드는 다시 시도 없이 닫기만 있고 닫으면 흐름에서 빠진다 @both", async ({
-  page,
-}) => {
-  const room = await roomWithAnswer(page);
-  const state = await routeRetry(page, "policy_denied", false, room);
-  await page.reload();
+  await test.step("대화 카드의 다시 시도는 서버의 다시 시도 API 를 그 대화로 한 번 부르고, 서버가 넣은 다시 시도 글과 그 답이 보이며 카드가 닫힌다", async () => {
+    await startNextCondition(page);
+    const room = await roomWithAnswer(page);
+    const text = `실행하지 못한 "메모 쓰기"(장보기)을 다시 해 줘`;
+    const state = await routeRetry(page, "connection_changed", true, room, {
+      kind: "queue",
+      text,
+      replyMessageId: room.messageId,
+    });
+    await page.reload();
 
-  const card = page.getByTestId("unexecuted-approval");
-  await expect(card.getByTestId("unexecuted-reason")).toHaveText(
-    "정책상 실행할 수 없어요",
-  );
-  await expect(card.getByRole("button", { name: "다시 시도" })).toHaveCount(0);
-  await card.getByRole("button", { name: "닫기" }).click();
-  await expect(card).toHaveCount(0);
-  expect(state.acknowledged).toBe(1);
-  expect(state.sent).toEqual([]);
-});
+    const card = page.getByTestId("unexecuted-approval");
+    await expect(card).toBeVisible();
+    await expect(card.getByTestId("unexecuted-reason")).toHaveText(
+      "연결이 바뀌어 실행하지 않았어요",
+    );
+    await expect(card).toContainText("메모 쓰기");
+    await expect(card.getByRole("button", { name: "닫기" })).toBeVisible();
+    await card.getByRole("button", { name: "다시 시도" }).click();
 
-test("보드의 다시 시도는 기본 대화로 가서 주소의 값을 지우고 그 기본 대화로 서버의 다시 시도 API 를 한 번 부른다", async ({
-  page,
-}) => {
-  const room = await roomWithAnswer(page);
-  // 기본 대화 밖 승인이라 서버가 답장 없이 넣는다.
-  const text = `실행하지 못한 "메모 쓰기"(장보기)을 다시 해 줘 가려지는 내용 없이`;
-  const state = await routeRetry(page, "hidden_args", true, null, {
-    kind: "queue",
-    text,
-    replyMessageId: null,
+    await expect(page.getByTestId("user-message").last()).toContainText(text);
+    await expect(page.getByTestId("assistant-message")).toHaveCount(2);
+    await expect(card).toHaveCount(0);
+    expect(state.calls).toEqual([{ conversationId: room.conversationId }]);
+    // 글은 서버가 넣고 줄도 서버가 닫는다. 화면은 글을 보내지 않고 확인 API 도 부르지 않는다.
+    expect(state.sent).toEqual([]);
+    expect(state.acknowledged).toBe(0);
+    // 다시 시도 글은 그 승인을 낸 답에 대한 답장이라 저장된 이력에서 그 답을 가리키는 인용 상자가 붙는다.
+    await page.reload();
+    // 인용 상자는 말풍선 위 형제라 그 메시지 줄에서 찾는다.
+    const retried = page.locator("li[data-message-id]").filter({
+      has: page.getByTestId("user-message").filter({ hasText: text }),
+    });
+    await expect(retried.getByTestId("reply-box")).toHaveCount(1);
+    await retried.getByTestId("reply-box").click();
+    await expect(
+      page.locator(`[data-message-id="${room.messageId}"]`),
+    ).toHaveAttribute("data-highlight", "true");
   });
-  await page.goto("/todo");
 
-  const board = page
-    .getByTestId("todo-waiting")
-    .locator(`[data-key="approval:${ACTION_ID}"]`);
-  await expect(board.getByTestId("work-failed")).toContainText(
-    "다 보이지 않는 내용이 있어 실행하지 않았어요",
-  );
-  await board.getByRole("link", { name: "다시 시도" }).click();
+  await test.step("보드의 다시 시도는 기본 대화로 가서 주소의 값을 지우고 그 기본 대화로 서버의 다시 시도 API 를 한 번 부른다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await startNextCondition(page);
+    const room = await roomWithAnswer(page);
+    // 기본 대화 밖 승인이라 서버가 답장 없이 넣는다.
+    const text = `실행하지 못한 "메모 쓰기"(장보기)을 다시 해 줘 가려지는 내용 없이`;
+    const state = await routeRetry(page, "hidden_args", true, null, {
+      kind: "queue",
+      text,
+      replyMessageId: null,
+    });
+    await page.goto("/todo");
 
-  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]+$/);
-  await expect(page.getByTestId("user-message").last()).toContainText(text);
-  await expect(page.getByTestId("assistant-message")).toHaveCount(2);
-  expect(state.calls).toEqual([{ conversationId: room.conversationId }]);
-  expect(state.sent).toEqual([]);
-  expect(state.acknowledged).toBe(0);
-  await expect(page.getByTestId("unexecuted-approval")).toHaveCount(0);
-});
+    const board = page
+      .getByTestId("todo-waiting")
+      .locator(`[data-key="approval:${ACTION_ID}"]`);
+    await expect(board.getByTestId("work-failed")).toContainText(
+      "다 보이지 않는 내용이 있어 실행하지 않았어요",
+    );
+    await board.getByRole("link", { name: "다시 시도" }).click();
 
-test("서버가 다시 시도할 수 없다고 거절하면 카드에 닫기를 눌러 달라는 안내가 보이고 글이 가지 않으며 카드가 남는다", async ({
-  page,
-}) => {
-  const room = await roomWithAnswer(page);
-  const state = await routeRetry(page, "connection_changed", true, room, {
-    kind: "refuse",
+    await expect(page).toHaveURL(/\/chat\/[0-9a-f-]+$/);
+    await expect(page.getByTestId("user-message").last()).toContainText(text);
+    await expect(page.getByTestId("assistant-message")).toHaveCount(2);
+    expect(state.calls).toEqual([{ conversationId: room.conversationId }]);
+    expect(state.sent).toEqual([]);
+    expect(state.acknowledged).toBe(0);
+    await expect(page.getByTestId("unexecuted-approval")).toHaveCount(0);
   });
-  await page.reload();
 
-  const card = page.getByTestId("unexecuted-approval");
-  await card.getByRole("button", { name: "다시 시도" }).click();
+  await test.step("서버가 다시 시도할 수 없다고 거절하면 카드에 닫기를 눌러 달라는 안내가 보이고 글이 가지 않으며 카드가 남는다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await startNextCondition(page);
+    const room = await roomWithAnswer(page);
+    const state = await routeRetry(page, "connection_changed", true, room, {
+      kind: "refuse",
+    });
+    await page.reload();
 
-  await expect(card).toContainText(
-    "이 승인은 지금 다시 시도할 수 없어요. 닫기를 눌러 주세요.",
-  );
-  expect(state.calls).toEqual([{ conversationId: room.conversationId }]);
-  expect(state.sent).toEqual([]);
-  await expect(page.getByTestId("user-message")).toHaveCount(1);
-  await expect(card.getByRole("button", { name: "닫기" })).toBeVisible();
-});
+    const card = page.getByTestId("unexecuted-approval");
+    await card.getByRole("button", { name: "다시 시도" }).click();
 
-test("다시 시도 요청이 실제 서버까지 가서 그 승인을 찾지 못하면 다시 눌러 달라는 안내가 보이고 글이 가지 않는다", async ({
-  page,
-}) => {
-  const room = await roomWithAnswer(page);
-  // 승인 줄은 대역이라 실제 서버에는 없다. 웹 서버 라우트를 거쳐 Control Plane 이 거절하는 길을 본다.
-  const state = await routeRetry(page, "connection_changed", true, room, {
-    kind: "real",
+    await expect(card).toContainText(
+      "이 승인은 지금 다시 시도할 수 없어요. 닫기를 눌러 주세요.",
+    );
+    expect(state.calls).toEqual([{ conversationId: room.conversationId }]);
+    expect(state.sent).toEqual([]);
+    await expect(page.getByTestId("user-message")).toHaveCount(1);
+    await expect(card.getByRole("button", { name: "닫기" })).toBeVisible();
   });
-  await page.reload();
 
-  const card = page.getByTestId("unexecuted-approval");
-  const answered = page.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname ===
-      `/api/work-tree/approvals/${ACTION_ID}/retry`,
-  );
-  await card.getByRole("button", { name: "다시 시도" }).click();
-  expect((await answered).status()).toBe(404);
+  await test.step("다시 시도 요청이 실제 서버까지 가서 그 승인을 찾지 못하면 다시 눌러 달라는 안내가 보이고 글이 가지 않는다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await startNextCondition(page);
+    const room = await roomWithAnswer(page);
+    // 승인 줄은 대역이라 실제 서버에는 없다. 웹 서버 라우트를 거쳐 Control Plane 이 거절하는 길을 본다.
+    const state = await routeRetry(page, "connection_changed", true, room, {
+      kind: "real",
+    });
+    await page.reload();
 
-  await expect(card).toContainText(
-    "다시 해 달라는 글을 보내지 못했어요. 잠시 뒤 다시 눌러 주세요.",
-  );
-  expect(state.calls).toEqual([{ conversationId: room.conversationId }]);
-  expect(state.sent).toEqual([]);
-  await expect(page.getByTestId("user-message")).toHaveCount(1);
-});
+    const card = page.getByTestId("unexecuted-approval");
+    const answered = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname ===
+        `/api/work-tree/approvals/${ACTION_ID}/retry`,
+    );
+    await card.getByRole("button", { name: "다시 시도" }).click();
+    expect((await answered).status()).toBe(404);
 
-test("그 일이 아직 돌고 있어 서버가 다시 시도를 막은 승인은 대화 카드에 닫기만 있다 @both", async ({
-  page,
-}) => {
-  const room = await roomWithAnswer(page);
-  await routeRetry(page, "not_executable", false, room);
-  // 「다시 시도」 를 보일지는 작업 트리 응답으로 정하므로 그 응답이 온 뒤에 본다(rule-60).
-  const tree = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === "/api/work-tree",
-  );
-  await page.reload();
-  await tree;
-
-  const card = page.getByTestId("unexecuted-approval");
-  await expect(card.getByTestId("unexecuted-reason")).toHaveText(
-    "실행하지 못했어요",
-  );
-  await expect(card.getByRole("button", { name: "닫기" })).toBeVisible();
-  await expect(card.getByRole("button", { name: "다시 시도" })).toHaveCount(0);
+    await expect(card).toContainText(
+      "다시 해 달라는 글을 보내지 못했어요. 잠시 뒤 다시 눌러 주세요.",
+    );
+    expect(state.calls).toEqual([{ conversationId: room.conversationId }]);
+    expect(state.sent).toEqual([]);
+    await expect(page.getByTestId("user-message")).toHaveCount(1);
+  });
 });

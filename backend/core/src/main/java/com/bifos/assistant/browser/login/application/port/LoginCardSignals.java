@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application.port;
 
-import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import java.util.UUID;
 
 /**
@@ -13,13 +14,12 @@ public interface LoginCardSignals {
      * 사람이 할 단계가 생겨 카드를 다시 펼쳤다. 다시 펼칠 때마다 한 번 불린다.
      *
      * @param handoffId 넘기기 공개 번호
-     * @param step 펼친 카드의 단계
-     * @param siteMessage 사이트 거부 문구. 넣은 값으로 가린 글이고 없으면 null
-     * @param siteName 사이트 이름
+     * @param browserKey 카드를 낸 일의 브라우저
+     * @param state 펼친 카드의 단계와 로그인 대상
      */
-    void reopened(UUID handoffId, Long userId, LoginStep step, String siteMessage, String siteName);
+    void reopened(UUID handoffId, BrowserKey browserKey, LoginCardState state);
 
 
     /** 로그인이 끝나 저장까지 마쳤다. */
-    void finished(UUID handoffId, Long userId);
+    void finished(UUID handoffId, BrowserKey browserKey);
 }

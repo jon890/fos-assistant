@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import sites from "./fixtures/service/sites.json" with { type: "json" };
 import { allowSite, siteHost } from "../service/sites.ts";
-import { safePhoto } from "../service/screenshot.ts";
 import { pageExpression } from "../service/page-read.ts";
 import { limits } from "../service/read-values.ts";
 
@@ -24,22 +23,6 @@ test("플러그인이 맡는 사이트는 첫 일치 항목으로 거절하고, 
     siteHost("https://user@Example.org.:443/search?q=a|b"),
     "example.org",
   );
-});
-
-test("사진의 비밀 칸이나 잘린 프레임 목록은 사진을 거절한다", () => {
-  for (const flags of [
-    { secret_filled: true },
-    { frames_truncated: true },
-    { frames: null },
-  ]) {
-    assert.equal(
-      safePhoto(
-        { frames: [], secret_filled: false, frames_truncated: false, ...flags },
-        () => true,
-      ),
-      false,
-    );
-  }
 });
 
 test("도구와 공유하는 견본에서 사이트 이름과 내부 주소 거절, 소유 판정이 같다", () => {
@@ -228,6 +211,182 @@ test(
         }
       }
 
+      // 인증번호와 앱에 넣을 코드는 사용자에게 알려 줄 값이라 로그인 화면이어도 준다
+      for (const [html, shown] of [
+        [`<label>인증번호<input readonly value="787878"></label>`, "787878"],
+        [`<label>인증번호<input disabled value="787878"></label>`, "787878"],
+        [
+          `<input autocomplete=one-time-code readonly value="787878">`,
+          "787878",
+        ],
+        // 고칠 수 있는 칸의 값은 사용자가 넣은 것일 수 있다
+        [`<label>인증번호<input value="787878"></label>`, undefined],
+        [`<input autocomplete=one-time-code value="787878">`, undefined],
+        [
+          `<h2>앱카드 로그인</h2><div><p>7자리 인증코드</p><input readonly value="1364319"></div><input type=password>`,
+          "1364319",
+        ],
+        [
+          `<div><button>인증번호 받기</button><input aria-label="휴대폰" value="01012345678"></div>`,
+          undefined,
+        ],
+        [
+          `<div><p>인증번호</p><input aria-label="생년월일" value="900101"></div>`,
+          undefined,
+        ],
+        [`<label>비밀번호<input value="123456"></label>`, undefined],
+        [`<label>카드 보안코드 인증번호<input value="123"></label>`, undefined],
+        [
+          `<ol><li>앱에서 PC결제 선택</li><li>7자리 인증코드 입력 또는 QR코드 촬영<div><p>남은 시간 4분 52초</p><div><span>7자리 인증코드</span><div><input type=tel readonly value="1364319"></div></div></div></li><li>결제비밀번호 6자리 입력</li></ol>`,
+          "1364319",
+        ],
+        // 이름이 표나 묶음의 제목, 가까운 글에 있는 본인 정보와 비밀 값이다
+        ...[
+          "비밀번호",
+          "주민등록번호 앞 6자리",
+          "카드번호",
+          "휴대폰",
+          "생년월일",
+          "아이디",
+        ].flatMap((name) =>
+          ["", "readonly"].flatMap((state) => [
+            [
+              `<table><tr><th>${name}</th><td><input ${state} value="900101"><button>인증번호 받기</button></td></tr></table>`,
+              undefined,
+            ] as const,
+            [
+              `<dl><dt>${name}</dt><dd><div><input ${state} value="900101"><span>인증번호</span></div></dd></dl>`,
+              undefined,
+            ] as const,
+            [
+              `<div><span>${name}</span><div><input ${state} value="900101"><a href="#">인증번호 재발송</a></div></div>`,
+              undefined,
+            ] as const,
+          ]),
+        ),
+        ...[
+          "회원번호",
+          "고객번호",
+          "ID",
+          "PIN",
+          "계좌번호",
+          "핸드폰 번호",
+          "본인확인",
+        ].map(
+          (name) =>
+            [
+              `<div><label>${name} <input value="20231234"></label><button>인증번호 받기</button></div>`,
+              undefined,
+            ] as const,
+        ),
+        ...[
+          "인증번호 받을 핸드폰",
+          "인증번호 받을 ID",
+          "자동입력 방지 인증코드",
+        ].map(
+          (name) =>
+            [
+              `<label>${name} <input value="839201"></label>`,
+              undefined,
+            ] as const,
+        ),
+        [
+          `<div><p>인증번호를 보냈습니다</p><input readonly value="12345678"></div>`,
+          undefined,
+        ],
+      ] as const) {
+        await page.setContent(html);
+        const field = (await read()).elements.find(
+          (row: { kind: string }) => row.kind === "input",
+        );
+        assert.equal(field.shown_code, shown, html);
+      }
+
+      // 메뉴가 많은 사이트가 문서 끝에 띄운 로그인 창이다. 요소 수 상한 때문에 코드와 입력 칸이 사라지지 않는다
+      const many = Array.from(
+        { length: 400 },
+        (_, n) => `<button>메뉴 ${n}</button><input name="찜${n}">`,
+      ).join("");
+      const code = `<div><span>7자리 인증코드</span><div><input type=tel readonly value="1364319"></div></div>`;
+      const popup = `<div role=dialog style="position:fixed;top:0;left:0;background:#fff;z-index:9">${code}
+        <input placeholder="받는 곳"><select aria-label="지역"><option>서울</option></select><textarea aria-label="남길 말"></textarea><button>확인</button></div>`;
+      await page.setContent(`<main>${many}</main>${popup}`);
+      const crowded = await read();
+      assert.equal(crowded.elements.length, limits.MAX_ELEMENTS);
+      assert.deepEqual(
+        crowded.elements
+          .slice(-5)
+          .map((row: Record<string, unknown>) => [
+            row.kind,
+            row.label,
+            row.shown_code,
+          ]),
+        [
+          ["input", "", "1364319"],
+          ["input", "받는 곳", undefined],
+          ["select", "지역", undefined],
+          ["textarea", "남길 말", undefined],
+          ["button", "확인", undefined],
+        ],
+      );
+      // 상한 뒤의 비밀 칸이 목록에 들어와도 값은 주지 않고 사람 몫으로 표시한다
+      const secretFields = `<input type=password aria-label="결제 비밀번호" value="probe-pay-pin"><input aria-label="카드 번호" value="4111-1111-1111-1111"><input readonly aria-label="비밀번호" value="730194">`;
+      await page.setContent(
+        `<main>${many}</main>${popup.replace("<button>확인", `${secretFields}<button>확인`)}`,
+      );
+      const guarded = await read();
+      assert.doesNotMatch(
+        JSON.stringify(guarded),
+        /probe-pay-pin|4111-1111|730194/,
+      );
+      for (const label of ["결제 비밀번호", "카드 번호", "비밀번호"]) {
+        const row = guarded.elements.find(
+          (each: { label: string }) => each.label === label,
+        );
+        assert.equal(row.value_withheld, true, label);
+        assert.equal(row.shown_code, undefined, label);
+      }
+      assert.equal(
+        guarded.elements.find(
+          (each: { label: string }) => each.label === "결제 비밀번호",
+        ).human_only,
+        true,
+      );
+
+      await page.setContent(`<main>${many}<section>${code}</section></main>`);
+      assert.deepEqual(
+        (await read()).elements.flatMap(
+          (row: { shown_code?: string }) => row.shown_code ?? [],
+        ),
+        ["1364319"],
+      );
+
+      // 앞에 뜬 입력 칸이나 결제 단추가 제 몫을 다 써도 코드는 남는다
+      const fieldsBefore = Array.from(
+        { length: 12 },
+        (_, n) => `<input placeholder="칸 ${n}">`,
+      ).join("");
+      const ordersBefore = Array.from(
+        { length: 40 },
+        (_, n) => `<button>주문하기 ${n}</button>`,
+      ).join("");
+      const named = `<label>인증번호 <input readonly value="1364319"></label>`;
+      for (const [before, shown] of [
+        [fieldsBefore, code],
+        [ordersBefore, code],
+        [ordersBefore, named],
+      ] as const) {
+        await page.setContent(
+          `<main>${many}</main>${popup.replace(code, `${before}${shown}`)}`,
+        );
+        assert.deepEqual(
+          (await read()).elements.flatMap(
+            (row: { shown_code?: string }) => row.shown_code ?? [],
+          ),
+          ["1364319"],
+        );
+      }
+
       const secrets = [
         ["<input type=password>", "probe-password"],
         ["<input autocomplete=one-time-code>", "787878"],
@@ -292,7 +451,6 @@ test(
         grouped.elements.find((row) => row.label === "빈 칸").value_empty,
         true,
       );
-      assert.equal(grouped.secret_filled, false);
 
       await page.setContent(`
         <table><tr><th>이름</th><td><input name=nameA value=이름값></td>

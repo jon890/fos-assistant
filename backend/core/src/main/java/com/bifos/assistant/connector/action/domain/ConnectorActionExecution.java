@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.action.domain;
 
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
@@ -70,14 +71,17 @@ public class ConnectorActionExecution extends CreatedAtEntity implements Persist
     @Column(name = "binding_updated_at", nullable = false, updatable = false)
     private Instant bindingUpdatedAt;
 
+    @Convert(converter = StoredActionBodyConverter.class)
     @Column(name = "execution_args_json", updatable = false, columnDefinition = "MEDIUMTEXT")
-    private String executionArgsJson;
+    private StoredActionBody executionArgsJson;
 
+    @Convert(converter = StoredActionBodyConverter.class)
     @Column(name = "summary_json", updatable = false, columnDefinition = "MEDIUMTEXT")
-    private String summaryJson;
+    private StoredActionBody summaryJson;
 
+    @Convert(converter = StoredActionBodyConverter.class)
     @Column(name = "scope_json", updatable = false, columnDefinition = "MEDIUMTEXT")
-    private String scopeJson;
+    private StoredActionBody scopeJson;
 
     @Column(name = "content_key_id", updatable = false)
     private Long contentKeyId;
@@ -121,6 +125,10 @@ public class ConnectorActionExecution extends CreatedAtEntity implements Persist
     @Column(name = "confirm_claimed_at")
     private Instant confirmClaimedAt;
 
+    /** 확정 단추 누르기가 끝난 시각이다. 비어 있으면 누르는 중이거나 끝을 적지 못했다. */
+    @Column(name = "confirm_finished_at")
+    private Instant confirmFinishedAt;
+
 
     /** 검증하고 암호화한 값을 담는다. 원래 action의 인자와 상태를 바꾸지 않는다. */
     public static ConnectorActionExecution stored(
@@ -144,9 +152,9 @@ public class ConnectorActionExecution extends CreatedAtEntity implements Persist
         row.bindingId = Objects.requireNonNull(bindingId);
         row.connectionUpdatedAt = Objects.requireNonNull(connectionUpdatedAt);
         row.bindingUpdatedAt = Objects.requireNonNull(bindingUpdatedAt);
-        row.executionArgsJson = Objects.requireNonNull(executionArgsJson);
-        row.summaryJson = Objects.requireNonNull(summaryJson);
-        row.scopeJson = Objects.requireNonNull(scopeJson);
+        row.executionArgsJson = new StoredActionBody(executionArgsJson);
+        row.summaryJson = new StoredActionBody(summaryJson);
+        row.scopeJson = new StoredActionBody(scopeJson);
         row.contentKeyId = contentKeyId;
         row.executionArgsSha256 = Objects.requireNonNull(executionArgsSha256);
         row.scopeSha256 = Objects.requireNonNull(scopeSha256);
@@ -248,6 +256,14 @@ public class ConnectorActionExecution extends CreatedAtEntity implements Persist
             throw new IllegalStateException("financial execution unavailable");
         }
         confirmClaimedAt = Objects.requireNonNull(now);
+    }
+
+
+    /** 확정 단추 누르기가 끝났다. 눌렀는지는 묻지 않는다. */
+    public void finishConfirm(Instant now) {
+        if (confirmClaimedAt != null && confirmFinishedAt == null) {
+            confirmFinishedAt = Objects.requireNonNull(now);
+        }
     }
 
 

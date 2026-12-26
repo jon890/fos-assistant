@@ -2,7 +2,7 @@ package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.chat.conversation.application.AnswerTexts;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
@@ -17,8 +17,8 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
 import com.bifos.assistant.connector.handoff.domain.TaskActionRow;
-import com.bifos.assistant.orchestration.application.dto.AskClosedReason;
-import com.bifos.assistant.orchestration.application.dto.AskState;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskClosedReason;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
@@ -89,7 +89,7 @@ public class BriefingStops {
     private final OwnConversations conversations;
     private final AnswerTexts texts;
     private final ProactiveCheckRepository checks;
-    private final DelegatedAsks delegatedAsks;
+    private final WorkMembership membership;
     private final PlatformTransactionManager transactionManager;
     private final ChatMessageRepository messages;
 
@@ -166,6 +166,7 @@ public class BriefingStops {
         List<Stop> stops = new ArrayList<>();
         for (Picked work : picked) {
             Found lead = work.lead();
+            // 모델에 주는 자리와 답에 저장하는 줄은 같다. 사이트가 밝힌 이름을 넣으면 답장과 이어 하기에서 모델 입력으로 돌아온다.
             String place = !places ? "" : lead.actionId() == null ? lead.place() : works.place(lead.actionId()).orElse("");
             stops.add(BriefingStopTypes.stop(stops.size() + 1, work, place));
         }
@@ -384,7 +385,7 @@ public class BriefingStops {
                 bundle.view().asks().stream().filter(ask -> ask.state() == AskState.CLOSED).forEach(ask -> closedQuestions.put(
                     "question:" + ask.askId(), ask.closedReason() == AskClosedReason.STOPPED ? RevisitState.CARD_STOPPED : RevisitState.FAILED));
                 List<WorkAskView> open = bundle.view().asks().stream()
-                    .filter(ask -> ask.state() == AskState.OPEN && !delegatedAsks.inPromotedWork(ask.askId())).toList();
+                    .filter(ask -> ask.state() == AskState.OPEN && !membership.inPromotedWork(ask.askId())).toList();
                 load(open.stream().map(WorkAskView::askId).toList());
                 for (WorkAskView ask : open) {
                     Long root = root(ask.askId());

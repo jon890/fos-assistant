@@ -38,6 +38,13 @@ const checkstyleReports = options.checkstyle.length
   : process.env.QUALITY_CHECKSTYLE_REPORTS
     ? process.env.QUALITY_CHECKSTYLE_REPORTS.split(",")
     : [
+        join(root, "backend/shared/build/reports/checkstyle/main.xml"),
+        join(root, "backend/shared/build/reports/checkstyle/test.xml"),
+        join(root, "backend/shared/build/reports/checkstyle/testFixtures.xml"),
+        join(root, "backend/crypto/build/reports/checkstyle/main.xml"),
+        join(root, "backend/crypto/build/reports/checkstyle/test.xml"),
+        join(root, "backend/user/build/reports/checkstyle/main.xml"),
+        join(root, "backend/user/build/reports/checkstyle/test.xml"),
         join(root, "backend/core/build/reports/checkstyle/main.xml"),
         join(root, "backend/core/build/reports/checkstyle/test.xml"),
         join(root, "backend/core/build/reports/checkstyle/testFixtures.xml"),
@@ -119,7 +126,7 @@ function oxlintRule(code) {
   return match[1] === "eslint" ? match[2] : `${match[1]}/${match[2]}`;
 }
 
-/** oxlint JSON 에서 error 와 경고를 나눠 읽는다. 파일이 없는 진단(기준 파일 오류)은 위치 없이 보인다. */
+/** oxlint JSON 에서 error 와 경고를 나눠 읽는다. */
 function readOxlint(file) {
   if (!existsSync(file)) return null;
   const text = readFileSync(file, "utf8");
@@ -129,10 +136,8 @@ function readOxlint(file) {
   for (const diagnostic of JSON.parse(text).diagnostics) {
     const line = diagnostic.labels?.[0]?.span?.line ?? 0;
     const item = {
-      rule: diagnostic.filename ? oxlintRule(diagnostic.code) : "기준 파일",
-      location: diagnostic.filename
-        ? `${shortPath(diagnostic.filename)}:${line}`
-        : "oxlint-suppressions.json",
+      rule: oxlintRule(diagnostic.code),
+      location: `${shortPath(diagnostic.filename)}:${line}`,
       message: [diagnostic.message, diagnostic.help].filter(Boolean).join(" "),
     };
     (diagnostic.severity === "error" ? errors : warnings).push(item);

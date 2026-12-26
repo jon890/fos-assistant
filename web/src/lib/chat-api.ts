@@ -32,6 +32,8 @@ export function startSkillDelegation(body: {
   conversationId: string;
   agentCode: string;
   text: string;
+  /** 단추가 대신 넣은 글이다 */
+  button?: boolean;
 }): Promise<Response> {
   return fetch("/api/chat/skill-delegations", {
     method: "POST",
@@ -52,10 +54,6 @@ export function createConversation(agentCode: string): Promise<Response> {
     headers: JSON_HEADERS,
     body: JSON.stringify({ agentCode }),
   });
-}
-
-export function deleteConversation(conversationId: string): Promise<Response> {
-  return fetch(conversationPath(conversationId), { method: "DELETE" });
 }
 
 /** 그 대화에서 지금 도는 turn 이 있는지 묻는다. */
@@ -96,15 +94,6 @@ export function openConversationEvents(
   return fetch(`${conversationPath(conversationId)}/events`, {
     cache: "no-store",
     signal,
-  });
-}
-
-/** 스트림 없이 메시지를 보내고 완성된 답을 한 번에 받는다. */
-export function sendChatMessage(body: unknown): Promise<Response> {
-  return fetch("/api/chat", {
-    method: "POST",
-    headers: JSON_HEADERS,
-    body: JSON.stringify(body),
   });
 }
 

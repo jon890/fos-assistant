@@ -18,11 +18,9 @@ export type ConnectionStatus = S["ConnectionStatusView"];
  */
 export type BindingStatus = S["BoundAgentView"]["status"];
 
-/** 연결 뒤 전문 에이전트를 저절로 붙인 결과다. 등록과 「연결 다시 확인」 응답에만 있다. */
-export type AutoSpecialist = {
-  status: S["AutoSpecialistView"]["status"];
-  agentCode: string | null;
-  agentName: string | null;
+/** 연결 뒤 에이전트에 붙인 결과다. 붙은 에이전트는 `bindings` 에서 읽는다. */
+export type ConnectionAttachment = {
+  status: S["ConnectionAttachmentView"]["status"];
   reason: string | null;
 };
 
@@ -33,10 +31,14 @@ export type BoundAgent = {
   status: BindingStatus;
   restartRequired: boolean;
   applyFailed: boolean;
-  /** 없앤 플러그인의 연결이다. 옛 Control Plane 은 내지 않고 거짓으로 읽는다. */
-  removed?: boolean;
-  /** 이 에이전트에 설치하지 못한 에이전트용 스킬이다. 옛 Control Plane 은 내지 않고 빈 목록으로 읽는다. */
-  skippedSkills?: SkippedSkill[];
+  /** 없앤 플러그인의 연결이다. */
+  removed: boolean;
+  /** 이 에이전트에 설치하지 못한 에이전트용 스킬이다. */
+  skippedSkills: SkippedSkill[];
+  /** 첫 설치 호출이 실패해 멈춰 있다. 참이면 몇 분 안에 쓸 수 있다고 안내하지 않는다. */
+  installStalled: boolean;
+  /** 서버가 스스로 이어 가며 준비하는 중이다. 거짓인 `PENDING` 은 기다려도 끝나지 않는다. */
+  preparing: boolean;
 };
 
 /** 연결 완료 안내의 시작 단추가 쓰는 사례다. 누르면 `prompt` 를 기본 대화에 보낸다. */
@@ -67,9 +69,8 @@ export type ConnectorTool = {
   risk: ToolRisk;
   approval: ToolApproval;
   grant: boolean;
-  /** 옛 응답은 요약이 없을 수 있다. */
-  summary?: string | null;
-  guarded?: boolean;
+  summary: string | null;
+  guarded: boolean;
 };
 
 /** 연결 목록의 카드 한 장이다. `available` 이 거짓이면 운영 목록에서 빠진 플러그인다. */
@@ -77,33 +78,31 @@ export type ConnectorSummary = {
   id: string;
   title: string;
   description: string;
-  /** `data:image/svg+xml` 나 `data:image/png` 의 base64 글이다. 옛 Control Plane 은 내지 않는다. */
+  /** `data:image/svg+xml` 나 `data:image/png` 의 base64 글이다. 없으면 null 이다. */
   icon: string | null;
-  /** 서비스 소개 주소(`https://`)다. 옛 Control Plane 은 내지 않는다. */
+  /** 서비스 소개 주소(`https://`)다. 없으면 null 이다. */
   link: string | null;
-  /** 플러그인 README 주소다. 옛 Control Plane은 내지 않는다. */
-  readmeUrl?: string | null;
-  /** 첫 링크의 종류다. `own` 은 직접 만든 서비스라 목록 카드에 「서비스 열기」 를 보인다. 옛 응답은 service로 읽는다. */
-  linkKind?: "service" | "project" | "own";
-  tier?: "stable" | "experimental"; // 연결 화면의 구역이다. 옛 응답은 실험으로 읽는다.
+  /** 플러그인 README 주소다. 없으면 null 이다. */
+  readmeUrl: string | null;
+  /** 첫 링크의 종류다. `own` 은 직접 만든 서비스라 목록 카드에 「서비스 열기」 를 보인다. */
+  linkKind: "service" | "project" | "own";
+  tier: "stable" | "experimental"; // 연결 화면의 구역이다.
   fields: ConnectorField[];
   tools: ConnectorTool[];
   myStatus: ConnectionStatus;
   available: boolean;
   /** 이 연결을 붙인 내 에이전트들이다. */
   bindings: BoundAgent[];
-  /** `assistant.json` 이 없는 표준 플러그인인가. 그 도구는 모두 쓸 때마다 확인한다. 옛 Control Plane 은 내지 않고 거짓으로 읽는다. */
+  /** `assistant.json` 이 없는 표준 플러그인인가. 그 도구는 부탁하면 바로 실행한다. */
   standardPlugin: boolean;
-  /** 연결 하나를 에이전트 하나에만 붙이는가. 옛 Control Plane 은 내지 않고 거짓으로 읽는다. */
-  singleBinding?: boolean;
-  /** 사용자 브라우저를 쓰는 플러그인인가. 대화의 「에이전트 화면 보기」 단추가 쓴다. 옛 Control Plane 은 내지 않고 거짓으로 읽는다. */
-  ownerBrowser?: boolean;
-  /** 단추 연결(OAuth)을 선언한 플러그인만 있다. 옛 Control Plane 과 선언하지 않은 플러그인은 null 이다. */
-  oauth?: ConnectorOAuth | null;
-  /** 플러그인이 고른 시작 사례다. 고르지 않았거나 옛 Control Plane 이면 null 이다. */
-  startUseCase?: StartUseCase | null;
-  /** 셸이 필요한 플러그인인가. 연결 완료 안내가 전문 에이전트의 셸 상태를 읽는다. 옛 Control Plane 은 내지 않고 거짓으로 읽는다. */
-  needsShell?: boolean;
+  /** 사용자 브라우저를 쓰는 플러그인인가. 대화의 「에이전트 화면 보기」 단추가 쓴다. */
+  ownerBrowser: boolean;
+  /** 단추 연결(OAuth)을 선언한 플러그인만 있다. 선언하지 않은 플러그인은 null 이다. */
+  oauth: ConnectorOAuth | null;
+  /** 플러그인이 고른 시작 사례다. 고르지 않았으면 null 이다. */
+  startUseCase: StartUseCase | null;
+  /** 셸이 필요한 플러그인인가. 연결 완료 안내가 전문 에이전트의 셸 상태를 읽는다. */
+  needsShell: boolean;
 } & Partial<ConnectorRelease>;
 
 export type ConnectorOption = { value: string; label: string };
@@ -115,6 +114,8 @@ export type ConnectorConnection = {
   secretPrefixes: Record<string, string>;
   values: Record<string, string>;
   checkedAt: string | null;
+  /** 비서가 이 연결의 도구를 마지막으로 성공해 쓴 시각이다. 쓴 적이 없으면 null 이다. */
+  lastUsedAt: string | null;
   /** 이 연결을 붙인 에이전트들이다. 재시작 대기는 연결이 아니라 붙은 에이전트마다 있다. */
   bindings: BoundAgent[];
   /** 플러그인이 선언하지 않아 쓰지 않는 도구의 수다. */
@@ -123,12 +124,14 @@ export type ConnectorConnection = {
   listedTools: number | null;
   /** 그 가운데 서버가 읽기만 한다고 표시한 도구 수다. 한 번 승인한 뒤 계속 허락할 수 있다. */
   readOnlyTools: number | null;
-  auth?: ConnectionAuth;
-  oauthRevoke?: ConnectionOAuthRevoke | null;
-  /** 등록과 「연결 다시 확인」 응답에만 있다. 옛 Control Plane 은 내지 않는다. */
-  autoSpecialist?: AutoSpecialist | null;
-  /** 그 플러그인이 선언한 정기 작업의 상태다. 옛 Control Plane 은 내지 않는다. */
-  scheduledTasks?: ScheduledTaskState[];
+  auth: ConnectionAuth;
+  oauthRevoke: ConnectionOAuthRevoke | null;
+  /** 등록과 「연결 다시 확인」 이 방금 붙였거나 붙이지 못했을 때, 다시 붙이기를 멈춘 연결을 읽을 때 있고 그 밖에는 null 이다. */
+  attachment: ConnectionAttachment | null;
+  /** 그 플러그인이 선언한 정기 작업의 상태다. */
+  scheduledTasks: ScheduledTaskState[];
+  /** 저장한 값의 사본이 에이전트 설정에도 남는다. 참이면 암호화해 저장한다고 안내하지 않는다. */
+  secretCopied: boolean;
 };
 
 /**
@@ -290,18 +293,30 @@ export function connectionStatusLabel(status: ConnectionStatus): string {
 }
 
 /**
- * 붙인 바인딩의 상태 배지 글이다. 자동 반영이 실패한 줄만 「반영 실패」 이고, 재시작 대기를 포함해 반영 중인 줄은
+ * 붙인 바인딩의 상태 배지 글이다. 자동 반영이 실패한 줄은 「반영 실패」, 첫 설치가 실패해 멈춘 줄은 「붙이지 못함」 이고, 재시작 대기를 포함해 반영 중인 줄은
  * 「붙이는 중」 이다. 없앤 플러그인은 반영 상태와 상관없이 「쓸 수 없음」 이다. 반영 중의 자세한 안내는 `boundReadiness` 가 맡는다.
  */
 export function bindingStateLabel(view: {
   status: BindingStatus | null;
   restartRequired: boolean;
-  applyFailed?: boolean;
+  applyFailed: boolean;
+  installStalled: boolean;
+  preparing: boolean;
   removed?: boolean;
 }): string {
   if (view.removed) return "쓸 수 없음";
   if (view.status === "READY" && !view.restartRequired) return "붙음";
-  return view.applyFailed ? "반영 실패" : "붙이는 중";
+  if (view.applyFailed) return "반영 실패";
+  if (view.installStalled) return "붙이지 못함";
+  return bindingUnconfirmed(view) ? "확인하지 못함" : "붙이는 중";
+}
+
+/** 붙었지만 쓸 수 있는지 확인하지 못한 채 멈췄는가. 서버가 이어 가지 않으므로 사람이 다시 확인해야 한다. */
+export function bindingUnconfirmed(view: {
+  status: BindingStatus | null;
+  preparing: boolean;
+}): boolean {
+  return view.status === "PENDING" && !view.preparing;
 }
 
 const TOOL_RISK_LABELS: Record<ToolRisk, string> = {
@@ -315,21 +330,6 @@ const TOOL_RISK_LABELS: Record<ToolRisk, string> = {
 
 export function toolRiskLabel(risk: ToolRisk): string {
   return TOOL_RISK_LABELS[risk];
-}
-
-/** 금융 보호 흐름으로 준비할 수 없는 돈 도구는 목록에서 실행할 수 없다. */
-export function toolBlocked(tool: ConnectorTool): boolean {
-  return (
-    tool.guarded !== true &&
-    (tool.risk === "FINANCIAL" || tool.risk === "PURCHASE")
-  );
-}
-
-/** 플러그인 도구가 실행 직전에 사용자에게 무엇을 요청하는지 보여 준다. */
-export function toolPolicyLabel(tool: ConnectorTool): string {
-  if (toolBlocked(tool)) return "아직 쓸 수 없어요";
-  if (tool.guarded === true) return "실행 전에 확인해요";
-  return "바로 실행해요";
 }
 
 const ICON_DATA_URL =
@@ -367,24 +367,4 @@ export function connectorAppearanceLinkHref(
     /^https:\/\/[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*(?::[0-9]{1,5})?(?:[/?#](?:[A-Za-z0-9\-._~!$&'()*+,;=:@/?#]|%[0-9A-Fa-f]{2})*)?$/;
   if (!link || link.length > 500 || shape.exec(link)?.[0] !== link) return null;
   return connectorLinkHref(link);
-}
-
-const TOOL_RISK_ORDER: ToolRisk[] = [
-  "READ",
-  "SENSITIVE",
-  "WRITE",
-  "DESTRUCTIVE",
-  "FINANCIAL",
-  "PURCHASE",
-];
-
-/** 위험도별 도구 수다. 위험도 순서로 늘어놓고 0개인 것은 뺀다. */
-export function toolRiskCounts(
-  tools: ConnectorTool[],
-): { risk: ToolRisk; label: string; count: number }[] {
-  return TOOL_RISK_ORDER.map((risk) => ({
-    risk,
-    label: toolRiskLabel(risk),
-    count: tools.filter((tool) => tool.risk === risk).length,
-  })).filter(({ count }) => count > 0);
 }

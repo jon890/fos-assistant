@@ -1,11 +1,14 @@
 package com.bifos.assistant.connector.action.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.calls;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -13,6 +16,9 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAuto;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState.Step;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
@@ -29,14 +35,16 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
+import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -71,30 +79,46 @@ class BrowserSimpleAuthRequesterTest {
     @BeforeEach
     void setUp() {
         when(executions.findById(99L)).thenReturn(Optional.of(origin));
+        when(origin.userId()).thenReturn(7L);
+        when(origin.treeRootId()).thenReturn(1L);
+        when(origin.subtaskId()).thenReturn(null);
         when(origin.conversationId()).thenReturn(10L);
         when(actions.findByDedupeKey(anyString())).thenReturn(Optional.empty());
         ConnectorAction written = mock(ConnectorAction.class);
         when(written.publicId()).thenReturn(handoff);
         when(transactions.execute(any())).thenReturn(written);
-        when(screens.judge(7L, TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, PLAN, "example.com", null));
+        when(auths.auto(any(), any(), any(), any(), any(), any())).thenReturn(SimpleAuthAuto.NOT_SENT);
+        when(screens.judge(browser(7L), TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, PLAN, "example.com", null));
     }
 
 
     @Test
     @DisplayName("사람이 연 대화에서 저장한 본인 정보로 요청했으면 알림 줄을 남기고 승인 기다림을 알린다")
     void requestsWithSavedIdentityInAttendedRun() {
-        when(auths.auto(7L, handoff, "example.com", PLAN, TAB, 99L)).thenReturn(true);
+        when(auths.auto(browser(7L), handoff, "example.com", PLAN, TAB, 99L)).thenReturn(SimpleAuthAuto.REQUESTED);
 
-        assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo(SimpleAuthRequests.APPROVAL);
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).isEqualTo(SimpleAuthRequests.APPROVAL);
 
         verify(conversations).post(eq(10L), contains("간편인증을 요청했어요"));
     }
 
 
     @Test
+    @DisplayName("저장한 본인 정보로 요청하다 응답을 잃었으면 비서에게 요청했다고 하지 않고 휴대폰을 확인하라는 알림 줄을 남긴다")
+    void asksToCheckPhoneWhenUnsure() {
+        when(auths.auto(browser(7L), handoff, "example.com", PLAN, TAB, 99L)).thenReturn(SimpleAuthAuto.UNSURE);
+
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).isEqualTo("approval_unconfirmed");
+
+        verify(conversations).post(eq(10L), contains("휴대폰에 인증 요청이 왔는지 확인해 주세요"));
+        verify(conversations, never()).post(any(), contains("요청했어요"));
+    }
+
+
+    @Test
     @DisplayName("저장한 본인 정보가 없으면 카드만 띄우고 알림 줄을 남기지 않는다")
     void showsCardWithoutSavedIdentity() {
-        assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo(SimpleAuthRequests.REQUESTED);
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).isEqualTo(SimpleAuthRequests.REQUESTED);
 
         verify(conversations, never()).post(any(), anyString());
     }
@@ -106,7 +130,7 @@ class BrowserSimpleAuthRequesterTest {
         when(origin.unattended()).thenReturn(false);
         when(owners.unattendedTree(origin)).thenReturn(true);
 
-        assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo(SimpleAuthRequests.REQUESTED);
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).isEqualTo(SimpleAuthRequests.REQUESTED);
 
         verify(auths, never()).auto(any(), any(), any(), any(), any(), any());
     }
@@ -154,10 +178,10 @@ class BrowserSimpleAuthRequesterTest {
     @Test
     @DisplayName("화면에 카드가 받지 못하는 칸이 있으면 줄을 적지 않고 원격 화면의 로그인 카드로 넘긴다")
     void handsOverToRemoteScreen() {
-        when(screens.judge(7L, TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, "example.com", "unexpected_password"));
+        when(screens.judge(browser(7L), TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, "example.com", "unexpected_password"));
         when(logins.requestLogin(USER, 99L, TAB, "안내")).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
 
-        var result = requester.request(USER, 99L, TAB, REQUEST, "안내");
+        var result = requester.request(USER, 99L, TAB, REQUEST, "안내", false);
         assertThat(result.status()).isEqualTo(SimpleAuthRequests.REMOTE);
         assertThat(result.reason()).isEqualTo("unexpected_password");
 
@@ -168,10 +192,10 @@ class BrowserSimpleAuthRequesterTest {
     @Test
     @DisplayName("요소가 맞지 않거나 공개 https 화면이 아니면 줄을 적지 않는다")
     void writesNothingForInvalidOrBlocked() {
-        when(screens.judge(7L, TAB, REQUEST)).thenReturn(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, "example.com"));
-        assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo(SimpleAuthRequests.INVALID);
-        when(screens.judge(7L, TAB, REQUEST)).thenReturn(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.BLOCKED, ""));
-        assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo(SimpleAuthRequests.BLOCKED);
+        when(screens.judge(browser(7L), TAB, REQUEST)).thenReturn(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, "example.com"));
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).isEqualTo(SimpleAuthRequests.INVALID);
+        when(screens.judge(browser(7L), TAB, REQUEST)).thenReturn(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.BLOCKED, ""));
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).isEqualTo(SimpleAuthRequests.BLOCKED);
 
         verify(transactions, never()).execute(any());
         verify(logins, never()).requestLogin(any(), any(), any(), any());
@@ -185,8 +209,100 @@ class BrowserSimpleAuthRequesterTest {
         when(existing.handoff()).thenReturn(mock(ActionHandoff.class));
         when(actions.findByDedupeKey(anyString())).thenReturn(Optional.of(existing));
 
-        assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo(SimpleAuthRequests.REQUESTED);
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).isEqualTo(SimpleAuthRequests.REQUESTED);
 
         verify(screens, never()).judge(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("열린 카드로 도구를 다시 부르면 카드의 지금 단계로 답해, 이미 요청한 카드에 본인 정보를 넣어 달라고 하지 않는다")
+    void answersWithCurrentCardStep() {
+        ConnectorAction existing = mock(ConnectorAction.class);
+        when(existing.handoff()).thenReturn(mock(ActionHandoff.class));
+        when(existing.userId()).thenReturn(7L);
+        when(existing.publicId()).thenReturn(handoff);
+        when(actions.findByDedupeKey(anyString())).thenReturn(Optional.of(existing));
+
+        assertThat(statusAt(Step.FORM, null)).isEqualTo("simple_auth_requested");
+        assertThat(statusAt(Step.APPROVAL, null)).isEqualTo("approval_requested");
+        assertThat(statusAt(Step.APPROVAL, "unsure")).isEqualTo("approval_unconfirmed");
+        assertThat(statusAt(Step.EXPIRED, "unsure")).isEqualTo("approval_unconfirmed_ended");
+        assertThat(statusAt(Step.EXPIRED, "expired")).isEqualTo("approval_expired");
+        assertThat(statusAt(Step.DONE, "saved")).isEqualTo("simple_auth_ended");
+        assertThat(statusAt(Step.SCREEN, null)).isEqualTo("remote_screen");
+
+        verify(auths, never()).auto(any(), any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("앞 요청이 갔는지 모른 채 다시 부탁받으면 카드를 띄우거나 보내지 않고, 앞 요청을 보낸 때와 함께 휴대폰을 먼저 물으라고 답한다")
+    void asksBeforeSendingAgain() {
+        Instant sentAt = Instant.parse("2026-12-25T01:00:00Z");
+        when(auths.unconfirmedAt(7L, "example.com")).thenReturn(Optional.of(sentAt));
+
+        var result = requester.request(USER, 99L, TAB, REQUEST, null, false);
+
+        assertThat(result.status()).isEqualTo("previous_unconfirmed");
+        assertThat(result.previousAt()).isEqualTo(sentAt);
+        verify(transactions, never()).execute(any());
+        verify(auths, never()).auto(any(), any(), any(), any(), any(), any());
+        verify(conversations, never()).post(any(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("앞 요청이 정리됐다고(온 것이 없음, 앞 인증이 끝남) 비서가 알리면 갔는지 몰라도 묻지 않고 새로 보낸다")
+    void sendsAgainAfterPreviousSettled() {
+        when(auths.unconfirmedAt(7L, "example.com")).thenReturn(Optional.of(Instant.parse("2026-12-25T01:00:00Z")));
+        when(auths.auto(browser(7L), handoff, "example.com", PLAN, TAB, 99L)).thenReturn(SimpleAuthAuto.REQUESTED);
+
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, true).status()).isEqualTo(SimpleAuthRequests.APPROVAL);
+    }
+
+
+    @Test
+    @DisplayName("사람이 없는 실행은 보내지 않으므로 앞 요청이 갔는지 몰라도 묻지 않고 카드만 남긴다")
+    void unattendedRunLeavesCardWithoutAsking() {
+        when(owners.unattendedTree(origin)).thenReturn(true);
+        when(auths.unconfirmedAt(7L, "example.com")).thenReturn(Optional.of(Instant.parse("2026-12-25T01:00:00Z")));
+
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).isEqualTo(SimpleAuthRequests.REQUESTED);
+
+        verify(transactions).execute(any());
+        verify(auths, never()).auto(any(), any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("다시 보내기 직전에 앞 요청이 간 것으로 확인됐으면 휴대폰을 묻거나 새로 보내지 않고, 지금 카드의 승인 기다림을 알린다")
+    void continuesWithCardConfirmedMeanwhile() {
+        when(auths.unconfirmedAt(7L, "example.com")).thenReturn(Optional.of(Instant.parse("2026-12-25T01:00:00Z")));
+        when(auths.awaiting(7L, "example.com")).thenReturn(Optional.of(waiting(null)));
+
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).isEqualTo(SimpleAuthRequests.APPROVAL);
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, true).status()).as("정리됐다고 해도 기다리는 요청이 있다").isEqualTo(SimpleAuthRequests.APPROVAL);
+
+        when(auths.awaiting(7L, "example.com")).thenReturn(Optional.of(waiting("unsure")));
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).as("아직 모르는 카드").isEqualTo("approval_unconfirmed");
+
+        InOrder order = inOrder(auths);
+        order.verify(auths, calls(1)).unconfirmedAt(7L, "example.com");
+        order.verify(auths, calls(1)).awaiting(7L, "example.com");
+        verify(transactions, never()).execute(any());
+        verify(auths, never()).auto(any(), any(), any(), any(), any(), any());
+    }
+
+
+    private static SimpleAuthCardState waiting(String notice) {
+        return new SimpleAuthCardState("example.com", "예시", Step.APPROVAL, List.of(), List.of(), "가짜톡", true, notice, null);
+    }
+
+
+    private String statusAt(Step step, String notice) {
+        when(auths.known(7L, handoff)).thenReturn(Optional.of(
+            new SimpleAuthCardState("example.com", "예시", step, List.of(), List.of(), null, false, notice, null)));
+        return requester.request(USER, 99L, TAB, REQUEST, null, false).status();
     }
 }

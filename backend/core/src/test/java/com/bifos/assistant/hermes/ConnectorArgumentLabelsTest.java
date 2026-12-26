@@ -2,7 +2,8 @@ package com.bifos.assistant.hermes;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorArgumentLabels;
+import com.bifos.assistant.hermes.domain.ConnectorArgumentLabels;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,9 +28,9 @@ class ConnectorArgumentLabelsTest {
 
 
     @Test
-    @DisplayName("인자 표시 이름은 잘못된 키와 타입 및 충돌과 제어문자를 거절한다")
+    @DisplayName("인자 표시 이름은 잘못된 키와 충돌, 제어문자를 거절한다")
     void rejectsMalformedMetadata() {
-        for (Map<?, ?> labels : List.of(Map.of("a", 1), Map.of("a", List.of()), Map.of("a", ""),
+        for (Map<String, String> labels : List.of(Collections.<String, String>singletonMap("a", null), Map.of("a", ""),
             Map.of("__proto__", "이름"), Map.of("constructor", "이름"), Map.of("prototype", "이름"),
             Map.of("a".repeat(32), "이름"), Map.of("a", " 이름"), Map.of("a", "이름 "),
             Map.of("a", "가".repeat(81)), Map.of("a", "겹침", "b", "겹침"), Map.of("a", "b", "b", "이름"))) {

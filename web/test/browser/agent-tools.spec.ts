@@ -250,7 +250,9 @@ test("관리자는 다른 주인의 비공개 에이전트 도구를 관리자 �
     const terminal = toolRow(page, "명령 실행");
     const response = page.waitForResponse(
       (candidate) =>
-        candidate.url().endsWith(`/api/admin/agents/${code}/tools`) &&
+        candidate
+          .url()
+          .endsWith(`/api/admin/agents/${code}/tools/terminal/enabled`) &&
         candidate.request().method() === "PUT",
     );
     await terminal.getByRole("switch").click();
@@ -314,6 +316,36 @@ test("그룹 공개 에이전트에서는 셸 계열은 켤 수 있고 브라우
   }
 });
 
+test("오래 열어 둔 화면에서 다른 도구를 켜도 그사이 끈 도구가 다시 켜지지 않는다", async ({
+  page,
+  agentCode,
+}) => {
+  const saveAll = (enabled: string[]) =>
+    sendUnlessBusy(() =>
+      page.request.put(`/api/admin/agents/${agentCode}/tools`, {
+        data: { enabled },
+      }),
+    );
+  expect((await saveAll(["terminal"])).status()).toBe(200);
+  await page.goto(`/agents/${agentCode}`);
+  const terminal = toolRow(page, "명령 실행").getByRole("switch");
+  await expect(terminal).toHaveAttribute("aria-checked", "true");
+  // 다른 탭에서 셸을 끈다.
+  expect((await saveAll([])).status()).toBe(200);
+
+  const web = toolRow(page, "웹 검색").getByRole("switch");
+  await web.click();
+  await expect(web).toHaveAttribute("aria-checked", "true");
+  await expect(web).toBeEnabled();
+  await expect(terminal).toHaveAttribute("aria-checked", "false");
+  const stored = (await (
+    await page.request.get(`/api/admin/agents/${agentCode}/tools`)
+  ).json()) as AgentToolsView;
+  expect(
+    stored.toolsets.filter((tool) => tool.enabled).map((tool) => tool.name),
+  ).toEqual(["web"]);
+});
+
 test("저장 뒤 도구가 빠지면 다시 읽은 상태와 안내를 보인다", async ({
   page,
   agentCode,
@@ -344,7 +376,7 @@ test("저장 뒤 도구가 빠지면 다시 읽은 상태와 안내를 보인다
     skillsEnabled: false,
   };
   let failed = false;
-  await page.route(`**/api/agents/${agentCode}/tools`, async (route) => {
+  await page.route(`**/api/agents/${agentCode}/tools**`, async (route) => {
     if (route.request().method() === "PUT") {
       failed = true;
       return route.fulfill({
@@ -393,7 +425,7 @@ test("저장하는 동안 누른 도구에만 저장 중 표시를 한다", asyn
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(`**/api/agents/${agentCode}/tools`, async (route) => {
+  await page.route(`**/api/agents/${agentCode}/tools**`, async (route) => {
     if (route.request().method() === "PUT") await held;
     await route.continue();
   });

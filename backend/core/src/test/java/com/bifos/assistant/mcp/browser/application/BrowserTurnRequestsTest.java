@@ -21,7 +21,6 @@ import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.mcp.application.port.BrowserTakenNotices;
-import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
@@ -46,8 +45,8 @@ class BrowserTurnRequestsTest {
     private final LiveProperties<HermesProperties> hermes = hermes();
     private final BrowserTurnRequests requests = new BrowserTurnRequests(turns,
         LiveProperties.fixed(BrowserTurnProperties.class, new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5),
-            Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15))),
-        mock(EarlierLoginCards.class), notices, new BrowserLoginHold(), charge, seats, hermes, Clock.fixed(NOW, ZoneOffset.UTC));
+            Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5))),
+        notices, new BrowserLoginHold(), charge, seats, hermes, Clock.fixed(NOW, ZoneOffset.UTC));
 
 
     @Test
@@ -81,6 +80,29 @@ class BrowserTurnRequestsTest {
         when(charge.read(USER)).thenReturn(HumanCharge.NOBODY);
 
         assertThat(requests.refusal(execution(null))).isEmpty();
+        verify(notices, never()).record(any());
+    }
+
+
+    @Test
+    @DisplayName("도구가 도는 도중 가져갔으면 차례를 청하지 않고 멈춘 일을 한 번 적는다")
+    void interruptedRecordsNotice() {
+        AgentExecution caller = execution(null);
+        when(charge.read(USER)).thenReturn(TAKEN);
+
+        assertThat(requests.interrupted(caller).reason()).isEqualTo(BrowserTurnReason.TAKEN);
+        verify(notices, times(1)).record(caller);
+        verify(turns, never()).request(anyLong(), anyString(), any(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("도구가 도는 도중 가져갔다가 답이 나가기 전에 돌려줬으면 멈춘 일을 적지 않고 차례를 다시 받는다")
+    void interruptedThenGivenBackContinues() {
+        when(charge.read(USER)).thenReturn(HumanCharge.NOBODY);
+        when(turns.request(anyLong(), anyString(), any(), anyBoolean())).thenReturn(BrowserTurnAnswer.GRANTED);
+
+        assertThat(requests.interrupted(execution(null)).granted()).isTrue();
         verify(notices, never()).record(any());
     }
 

@@ -15,17 +15,16 @@ Control Plane 이다. Spring Boot 와 MySQL 을 쓴다. 버전은 `gradle/libs.v
 
 | 변경 대상 | 규칙 |
 | --- | --- |
-| 패키지와 의존 방향 | [rule-3](../docs/code-rules/rule-3.md), [rule-4](../docs/code-rules/rule-4.md), [rule-5](../docs/code-rules/rule-5.md), [rule-6](../docs/code-rules/rule-6.md), [rule-11](../docs/code-rules/rule-11.md), [rule-12](../docs/code-rules/rule-12.md), [rule-89](../docs/code-rules/rule-89.md), [rule-90](../docs/code-rules/rule-90.md) |
-| 패키지 배치(하위 기능, 역할, `admin`) | [rule-5](../docs/code-rules/rule-5.md), [rule-70](../docs/code-rules/rule-70.md), [rule-71](../docs/code-rules/rule-71.md), [rule-72](../docs/code-rules/rule-72.md), [rule-73](../docs/code-rules/rule-73.md), [rule-74](../docs/code-rules/rule-74.md), [rule-75](../docs/code-rules/rule-75.md), [rule-76](../docs/code-rules/rule-76.md), [rule-77](../docs/code-rules/rule-77.md), [rule-78](../docs/code-rules/rule-78.md), [rule-79](../docs/code-rules/rule-79.md), [rule-81](../docs/code-rules/rule-81.md), [rule-82](../docs/code-rules/rule-82.md), [rule-83](../docs/code-rules/rule-83.md), [rule-84](../docs/code-rules/rule-84.md) |
-| 관리자 등록과 정리 | [rule-7](../docs/code-rules/rule-7.md), [rule-8](../docs/code-rules/rule-8.md), [rule-9](../docs/code-rules/rule-9.md) |
-| 데이터 클래스와 저장 타입 | [rule-15](../docs/code-rules/rule-15.md), [rule-25](../docs/code-rules/rule-25.md), [rule-26](../docs/code-rules/rule-26.md), [rule-30](../docs/code-rules/rule-30.md), [rule-31](../docs/code-rules/rule-31.md), [rule-87](../docs/code-rules/rule-87.md) |
-| 설정과 검증 | [rule-23](../docs/code-rules/rule-23.md), [rule-24](../docs/code-rules/rule-24.md), [rule-28](../docs/code-rules/rule-28.md), [rule-29](../docs/code-rules/rule-29.md), [rule-86](../docs/code-rules/rule-86.md) |
-| auditing과 시각 | [rule-1](../docs/code-rules/rule-1.md), [rule-19](../docs/code-rules/rule-19.md) |
-| 트랜잭션과 백그라운드 작업 | [rule-18](../docs/code-rules/rule-18.md), [rule-20](../docs/code-rules/rule-20.md), [rule-21](../docs/code-rules/rule-21.md), [rule-22](../docs/code-rules/rule-22.md), [rule-68](../docs/code-rules/rule-68.md) |
+| 패키지와 의존 방향 | [rule-3](../docs/code-rules/rule-3.md), [rule-5](../docs/code-rules/rule-5.md), [rule-11](../docs/code-rules/rule-11.md) |
+| 패키지 배치(하위 기능, 역할, `admin`) | [rule-5](../docs/code-rules/rule-5.md), [rule-24](../docs/code-rules/rule-24.md), [rule-45](../docs/code-rules/rule-45.md), [rule-70](../docs/code-rules/rule-70.md), [rule-76](../docs/code-rules/rule-76.md), [rule-79](../docs/code-rules/rule-79.md) |
+| 데이터 클래스와 저장 타입 | [rule-15](../docs/code-rules/rule-15.md), [rule-26](../docs/code-rules/rule-26.md), [rule-32](../docs/code-rules/rule-32.md) |
+| 설정과 검증 | [rule-24](../docs/code-rules/rule-24.md), [rule-32](../docs/code-rules/rule-32.md) |
+| auditing과 시각 | [rule-1](../docs/code-rules/rule-1.md) |
+| 트랜잭션과 백그라운드 작업 | [rule-5](../docs/code-rules/rule-5.md), [rule-14](../docs/code-rules/rule-14.md), [rule-21](../docs/code-rules/rule-21.md), [rule-68](../docs/code-rules/rule-68.md) |
 | Jackson과 HTTP 및 테스트 설정 | [rule-14](../docs/code-rules/rule-14.md), [rule-54](../docs/code-rules/rule-54.md) |
-| 코드 모양과 경고 | [rule-32](../docs/code-rules/rule-32.md), [rule-33](../docs/code-rules/rule-33.md), [rule-34](../docs/code-rules/rule-34.md), [rule-35](../docs/code-rules/rule-35.md), [rule-36](../docs/code-rules/rule-36.md), [rule-42](../docs/code-rules/rule-42.md) |
-| 마이그레이션과 MySQL 쿼리 | [rule-50](../docs/code-rules/rule-50.md), [rule-51](../docs/code-rules/rule-51.md), [rule-85](../docs/code-rules/rule-85.md) |
-| 테스트 이름과 공유 컨텍스트 | [rule-16](../docs/code-rules/rule-16.md), [rule-17](../docs/code-rules/rule-17.md) |
+| 코드 모양과 경고 | [rule-32](../docs/code-rules/rule-32.md), [rule-35](../docs/code-rules/rule-35.md), [rule-42](../docs/code-rules/rule-42.md) |
+| 마이그레이션과 MySQL 쿼리 | [rule-50](../docs/code-rules/rule-50.md) |
+| 테스트 이름과 공유 컨텍스트 | [rule-16](../docs/code-rules/rule-16.md) |
 | 한국어 주석과 문서 | [rule-52](../docs/code-rules/rule-52.md) |
 
 ## 패키지 배치
@@ -33,7 +32,33 @@ Control Plane 이다. Spring Boot 와 MySQL 을 쓴다. 버전은 `gradle/libs.v
 기능은 `<기능>[.<하위 기능>].<역할>` 로 나누고 관리자 전용 화면은 `admin` 으로 모은다.
 
 - 결정과 근거는 [ADR-20261015 / package-layout](docs/adr/ADR-20261015-package-layout.md), 층 방향과 하위 기능의 순서는 [`code-architecture.md`](docs/code-architecture.md) 의 「패키지 배치 규칙」 이 갖는다.
-- 하위 기능의 경계와 한 서비스의 일이 관리자 전용인지는 규칙이 판정하지 못한다. 리뷰가 본다([rule-84](../docs/code-rules/rule-84.md)).
+- 하위 기능의 경계와 한 서비스의 일이 관리자 전용인지는 규칙이 판정하지 못한다. 리뷰가 본다([rule-79](../docs/code-rules/rule-79.md)).
+
+### `mcp` 의 패키지
+
+비서가 부르는 도구는 하는 일마다 한 패키지에 모은다.
+
+| 패키지 | 두는 것 |
+| --- | --- |
+| `mcp.server` | 요청 처리와 JSON-RPC, 토큰 인증, 요청자 판정 |
+| `mcp.registry` | 도구의 정의와 등록 |
+| `mcp.tool.<주제>` | 도구 하나하나. 입력, 결과, 구현, port 를 함께 둔다. 안의 층은 다른 기능과 같다 |
+
+지금은 `mcp.registry` 와 `mcp.tool` 만 있고, 나머지 파일은 `mcp` 바로 아래의 층 패키지와 `mcp.browser` 같은 옛 하위 기능에 있다. 주제마다 PR 하나로 옮긴다.
+
+도구를 더할 때는 `mcp.tool.<주제>` 에 아래 셋만 만든다. 카탈로그와 컨트롤러는 고치지 않는다([ADR-20261225 / mcp-tool-registry](docs/adr/ADR-20261225-mcp-tool-registry.md)).
+
+1. `application` 의 도구 클래스. `@McpToolBean` 을 붙이고, 도구 메서드에 `@McpTool` 로 이름, 순서, 영어 요지, 조건을 적는다. 메서드는 `McpCaller` 와 인자 record 를 받고 `McpToolResult` 를 돌려준다.
+2. `application.dto` 의 인자 record. 필수가 아닌 칸에 `@Nullable` 이나 기본값(`@ToolField(defaults)`), 설명과 한도가 있는 칸에 `@ToolField` 를 붙인다. 칸 사이의 조건은 생성자가 `McpArgumentsRejected` 로 거절한다. 틀린 값을 인자 오류가 아니라 도구의 결과로 거절해야 하면 그 칸에 `asGiven` 을 준다. 본문을 읽고 검사하는 클래스가 따로 있는 칸은 `JsonNode` 로 받고 `@ToolField(schema)` 로 `resources/mcp/schemas/` 의 JSON Schema 를 가리킨다. 칸을 빼는 것과 `null` 의 뜻이 다르면 record 에 `@ToolBody` 를 붙여 인자 전체를 받고 생성자가 모양을 본다. 인자가 없으면 만들지 않는다.
+3. `resources/mcp/tools/<도구 이름>.md` 의 한국어 설명. 줄과 빈 줄은 빈칸 하나로 이어진다. 모델에게 줄바꿈으로 보일 곳은 글자 `\n` 으로 적는다.
+
+설정에 따라 설명이나 스키마가 달라지는 도구는 도구 클래스가 `VariableTools` 를 구현해, 지금 설정에서 이을 지시문 파일과 스키마 파일, 자리에 넣을 값을 준다. 그 설정이 꺼졌을 때 받지 않을 인자는 도구 메서드가 거절한다.
+
+결과는 record 와 상태 enum 으로 만든다. `Map` 은 컴파일되지 않거나 구조 규칙이 거절한다.
+
+옮기기가 끝나면 `mcp` 를 별도 Gradle 모듈로 뗀다(사용자 결정 2026-12-25). 그래서 다른 기능은 `mcp` 의 `port` 와 `dto` 만 쓰게 한다. `connector` 처럼 port 를 구현하는 기능이 `mcp` 를 보고, `mcp` 는 구현한 쪽을 모른다.
+
+새 파일은 `mcp` 바로 아래의 `application`, `domain`, `infra`, `presentation` 에 두지 않는다. 구조 규칙([rule-70](../docs/code-rules/rule-70.md))이 거절한다. 그 자리의 파일을 옮기면 기준 파일도 같은 커밋에서 줄인다.
 
 ## 품질 검사
 
@@ -52,7 +77,7 @@ Control Plane 이다. Spring Boot 와 MySQL 을 쓴다. 버전은 `gradle/libs.v
 
 ## 코드 규칙
 
-코드 모양 규칙은 Gradle 내장 `checkstyle` 플러그인의 Checkstyle 이 확인한다. 실행 조건은 `config/checkstyle/checkstyle.xml`이, 까닭과 예외는 [rule-32](../docs/code-rules/rule-32.md)부터 [rule-36](../docs/code-rules/rule-36.md), [rule-42](../docs/code-rules/rule-42.md)가 갖는다.
+코드 모양 규칙은 Gradle 내장 `checkstyle` 플러그인의 Checkstyle 이 확인한다. 실행 조건은 `config/checkstyle/checkstyle.xml`이, 까닭과 예외는 [rule-32](../docs/code-rules/rule-32.md), [rule-35](../docs/code-rules/rule-35.md), [rule-42](../docs/code-rules/rule-42.md)가 갖는다.
 `./gradlew test` 에는 걸리지 않으므로 위의 `qualityCheck` 로 돌린다.
 
 ### 자동으로 고치기
@@ -91,11 +116,11 @@ main/test Java 전체를 확인하거나 적용할 때는 위 명령에 `-Pforma
 
 ## MySQL 검사
 
-마이그레이션 변경은 [rule-50](../docs/code-rules/rule-50.md), 저장소 쿼리 변경은 [rule-51](../docs/code-rules/rule-51.md)을 읽는다.
+마이그레이션이나 저장소 쿼리를 바꾸면 [rule-50](../docs/code-rules/rule-50.md)을 읽는다.
 실제 MySQL 검사는 Docker가 있어야 돈다.
 버전 규칙과 DDL·DML 분리, 실행 방법은 [`data-schema.md`](docs/data-schema.md)의 「마이그레이션 작성 규칙」이 갖는다.
 
 ## 실행 기록
 
-실행 기록의 보존은 [rule-49](../docs/code-rules/rule-49.md)를 따른다.
+실행 기록의 보존은 [rule-47](../docs/code-rules/rule-47.md)을 따른다.
 실행 상태와 비용 합계의 의미는 [ADR-011](docs/adr/ADR-011-실행은-시작할-때-기록하고-끝날-때-갱신한다.md)과 [ADR-004](docs/adr/ADR-004-구독제에서도-실행-비용을-api-가격으로-환산해-보인다.md)가 갖는다.

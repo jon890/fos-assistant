@@ -6,15 +6,20 @@ import com.bifos.assistant.proactive.check.application.dto.JudgedFinding;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.type.FindingKind;
 import com.bifos.assistant.proactive.check.domain.type.FindingReason;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.DateTimeException;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
+import java.time.temporal.TemporalAccessor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
@@ -26,6 +31,7 @@ import org.springframework.stereotype.Component;
  * 블록 밖의 모델 글은 이 클래스에 들어오지 않는다.
  */
 @Component
+@RequiredArgsConstructor
 public class CheckAnswerRenderer {
 
     /**
@@ -44,13 +50,9 @@ public class CheckAnswerRenderer {
 
     private static final Map<FindingReason, String> REASON_TEXT = Map.of(
         FindingReason.NO_SOURCE, "원문을 확인하지 못했어요",
-        FindingReason.NOT_CHECKED_NOW, "이번에 다시 확인하지 않았어요",
-        FindingReason.CLOSED, "이미 마감됐어요",
-        FindingReason.STALE, "오래된 소식이에요",
-        FindingReason.FRESHNESS_UNKNOWN, "지금도 유효한지 모르겠어요",
-        FindingReason.INCOMPLETE, "근거가 부족해요",
-        FindingReason.REPEATED, "이미 알린 것이에요",
         FindingReason.NOT_IN_EVENT, "이번에 새로 온 항목이 아니에요");
+
+    private final ServiceTimeProperties serviceTime;
 
 
     /**
@@ -112,7 +114,7 @@ public class CheckAnswerRenderer {
     }
 
 
-    private static String newFindings(List<JudgedFinding> fresh) {
+    private String newFindings(List<JudgedFinding> fresh) {
         List<String> blocks = new ArrayList<>();
         for (int i = 0; i < fresh.size(); i++) {
             blocks.add(newFinding(i + 1, fresh.get(i)));
@@ -121,7 +123,7 @@ public class CheckAnswerRenderer {
     }
 
 
-    private static String newFinding(int number, JudgedFinding judged) {
+    private String newFinding(int number, JudgedFinding judged) {
         Finding finding = judged.finding();
         List<String> lines = new ArrayList<>();
         String heading = titleOf(finding);
@@ -137,13 +139,14 @@ public class CheckAnswerRenderer {
         addIfPresent(
             lines,
             line("지난번과 달라진 점", finding.changeSinceLast() == null ? null : escape(finding.changeSinceLast())));
-        addIfPresent(lines, line("할 일 후보 또는 논의할 질문", escape(finding.next().text())));
+        String next = finding.next() == null ? null : finding.next().text();
+        addIfPresent(lines, line("할 일 후보 또는 논의할 질문", next == null ? null : escape(next)));
         return String.join("\n", lines);
     }
 
 
-    /** 원문 링크와 확인 시각 줄이다. 시각은 모델이 준 시각대 그대로 적는다. */
-    private static String sourceLine(Finding finding, JudgedFinding judged) {
+    /** 원문 링크와 확인 시각 줄이다. 시각은 서비스 시간대로 적는다. */
+    private String sourceLine(Finding finding, JudgedFinding judged) {
         String url = judged.sourceUrl();
         if (url == null) {
             return null;
@@ -154,13 +157,18 @@ public class CheckAnswerRenderer {
     }
 
 
-    private static String formatCheckedAt(String value) {
+    /** 입력의 시각 줄에는 오프셋이 없어 모델이 그 꼴로 옮겨 적을 수 있다. 시간대가 없는 시각은 서비스 시간대로 읽는다. */
+    private String formatCheckedAt(String value) {
         if (value == null) {
             return null;
         }
         try {
-            return CHECKED_AT_FORMAT.format(OffsetDateTime.parse(value));
-        } catch (DateTimeParseException ex) {
+            TemporalAccessor parsed = DateTimeFormatter.ISO_DATE_TIME.parseBest(value, OffsetDateTime::from, LocalDateTime::from);
+            ZonedDateTime local = parsed instanceof OffsetDateTime at
+                ? at.atZoneSameInstant(serviceTime.zone())
+                : LocalDateTime.from(parsed).atZone(serviceTime.zone());
+            return CHECKED_AT_FORMAT.format(local);
+        } catch (DateTimeException ex) {
             return null;
         }
     }
@@ -188,7 +196,7 @@ public class CheckAnswerRenderer {
     }
 
 
-    /** 참고로 내린 발견은 제목이 없을 수 있다. */
+    /** 모델이 제목을 비울 수 있다. */
     private static String titleOf(Finding finding) {
         return finding.title() == null ? NO_TITLE : escape(finding.title());
     }

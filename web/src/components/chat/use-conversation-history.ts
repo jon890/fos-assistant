@@ -45,7 +45,8 @@ type Context = Pick<
   | "setExpandedOnDone"
   | "liveExpandedRef"
   | "setPanelTarget"
-  | "turns"
+  | "clearTurnFailure"
+  | "settleHistoryRead"
 > &
   Pick<ConversationSessionProps, "onConversationIdChange" | "agentCode">;
 
@@ -54,10 +55,11 @@ export function useConversationHistory({
   conversationIdRef,
   setSending,
   setStopRequested,
-  currentExecutionId,
+  // 두 값은 렌더에 쓰지 않는 ref 다. 이름으로 드러내야 lint 가 props 를 바꾸는 것과 구별한다.
+  currentExecutionId: currentExecutionIdRef,
   setExecutionId,
   setActivity,
-  observedTurnFilter,
+  observedTurnFilter: observedTurnFilterRef,
   setObserving,
   selectionVersion,
   setNotFound,
@@ -70,7 +72,8 @@ export function useConversationHistory({
   setExpandedOnDone,
   liveExpandedRef,
   setPanelTarget,
-  turns,
+  clearTurnFailure,
+  settleHistoryRead,
   onConversationIdChange,
   agentCode,
 }: Context) {
@@ -129,14 +132,15 @@ export function useConversationHistory({
       ? Date.parse(running.startedAt)
       : Date.now();
     setSending(true);
+    clearTurnFailure();
     setStopRequested(false);
-    currentExecutionId.current = running.executionId;
+    currentExecutionIdRef.current = running.executionId;
     setExecutionId(running.executionId);
     setActivity((previous) => ({
       ...emptyActivity(startedAt),
       items: previous?.items.filter((item) => item.kind !== "interim") ?? [],
     }));
-    observedTurnFilter.current = {
+    observedTurnFilterRef.current = {
       watchedId: running.executionId,
       phase: "waiting",
     };
@@ -295,9 +299,9 @@ export function useConversationHistory({
     settleFinishedActivity(finishedExecutionId);
     setSending(false);
     setObserving(null);
-    observedTurnFilter.current = null;
+    observedTurnFilterRef.current = null;
     setActivity(null);
-    currentExecutionId.current = null;
+    currentExecutionIdRef.current = null;
     setExecutionId(null);
     setStopRequested(false);
   }
@@ -310,7 +314,14 @@ export function useConversationHistory({
     const page = await readMessagePage(id, null);
     if (selectionVersion.current !== version) return page.messages;
     return applyMessagePage(
-      { setTurns, turnsRef, setPages, tailLow, setTailStart },
+      {
+        setTurns,
+        turnsRef,
+        setPages,
+        tailLow,
+        setTailStart,
+        settleHistoryRead,
+      },
       page,
       null,
     );
@@ -325,7 +336,14 @@ export function useConversationHistory({
     const page = await readMessagePage(id, { around: messageId });
     if (selectionVersion.current !== version) return;
     applyMessagePage(
-      { setTurns, turnsRef, setPages, tailLow, setTailStart },
+      {
+        setTurns,
+        turnsRef,
+        setPages,
+        tailLow,
+        setTailStart,
+        settleHistoryRead,
+      },
       page,
       {
         around: messageId,

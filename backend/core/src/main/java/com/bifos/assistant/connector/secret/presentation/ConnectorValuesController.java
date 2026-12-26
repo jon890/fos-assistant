@@ -2,9 +2,10 @@ package com.bifos.assistant.connector.secret.presentation;
 
 import com.bifos.assistant.connector.secret.application.ConnectorCredentials;
 import com.bifos.assistant.connector.secret.application.dto.CredentialRedeemed;
+import com.bifos.assistant.connector.secret.presentation.ConnectorValuesDtos.RedeemedValues;
+import com.bifos.assistant.connector.secret.presentation.ConnectorValuesDtos.RefusedValues;
 import com.bifos.assistant.connector.secret.presentation.ConnectorValuesDtos.ValuesRequest;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import com.bifos.assistant.connector.secret.presentation.ConnectorValuesDtos.ValuesResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -24,18 +25,14 @@ public class ConnectorValuesController {
 
 
     @PostMapping("/internal/connector-values")
-    public ResponseEntity<Map<String, Object>> values(@RequestBody(required = false) ValuesRequest request) {
+    public ResponseEntity<ValuesResponse> values(@RequestBody(required = false) ValuesRequest request) {
         CredentialRedeemed redeemed = request == null
             ? credentials.redeem(null, null, null) : credentials.redeem(request.ticket(), request.connection(), request.connector());
         ResponseEntity.BodyBuilder response = ResponseEntity.status(
             redeemed.rejection() == null ? 200 : redeemed.rejection().status()).cacheControl(CacheControl.noStore());
         if (redeemed.rejection() != null) {
-            return response.body(Map.of("error", redeemed.rejection().word()));
+            return response.body(new RefusedValues(redeemed.rejection().word()));
         }
-        // 통로 주소는 단추 연결이 아니면 null 로 둔다. 실행기가 그 칸을 읽는다.
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("values", redeemed.values());
-        body.put("oauth_token_url", redeemed.oauthTokenUrl());
-        return response.body(body);
+        return response.body(new RedeemedValues(redeemed.values(), redeemed.oauthTokenUrl()));
     }
 }

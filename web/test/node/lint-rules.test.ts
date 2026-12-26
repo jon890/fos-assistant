@@ -1,4 +1,4 @@
-// 코드 규칙: rule-55, rule-59. 저장소 root 의 oxlint.config.ts 와 web/scripts/lint-plugin.mjs 가 위반을 실제로 잡는지 본다.
+// 코드 규칙: rule-55, rule-56, rule-59. 저장소 root 의 oxlint.config.ts 와 web/scripts/lint-plugin.mjs 가 위반을 실제로 잡는지 본다.
 // oxlint 의 JS 플러그인은 아직 alpha 라, 버전을 올려 직접 만든 규칙이 조용히 꺼져도 이 테스트가 알린다.
 // 저장소 파일을 건드리지 않으려고 임시 폴더에 설정과 플러그인, 위반 표본을 같은 경로로 두고 oxlint 를 돌린다.
 // 관리자 패키지 import 경계의 경우마다의 동작은 workspace-imports.test.ts 가 본다.
@@ -166,6 +166,32 @@ export { old };
   "web/test/sample.ts": `const unused = 1;
 1 + 2;
 `,
+  // 화면 코드의 직접 적은 색이다. 주소의 조각과 번호, 까닭을 단 줄은 걸리지 않는다.
+  "web/src/components/sample/color.tsx": `export const hex = "#B4501F";
+export const inline = \`1px solid \${"red"} #fff\`;
+export const Box = () => (
+  <div className="p-2 hover:bg-white/50" title="/docs#add">
+    <p className="text-black">본문</p>
+    <p
+      // oxlint-disable-next-line fos/theme-colors -- 흰 바탕을 전제로 한 그림이다
+      className="bg-white bg-card"
+    />
+  </div>
+);
+`,
+  "web/packages/shared/src/color.ts": `export const box = "bg-[#123456]";
+`,
+  "web/src/themes/packs/sample.ts": `export const primary = "#B4501F";
+`,
+  "web/test/browser/sample.spec.ts": `export async function wait(page: any) {
+  await page.waitForTimeout(700);
+  await page["waitForTimeout"](700);
+  await page.clock.runFor(700);
+}
+`,
+  "web/test/screenshots/sample.shots.ts": `export const wait = (page: { waitForTimeout(ms: number): void }) =>
+  page.waitForTimeout(500);
+`,
 };
 
 // [파일, 줄, 규칙, 등급] 으로 적는다. 위 표본에서 나와야 하는 진단 전부다.
@@ -277,6 +303,25 @@ const EXPECTED = [
   ["scripts/sample.ts", 5, "eslint(no-unused-expressions)", "error"],
   ["web/test/sample.ts", 1, "eslint(no-unused-vars)", "error"],
   ["web/test/sample.ts", 2, "eslint(no-unused-expressions)", "error"],
+  ["web/src/components/sample/color.tsx", 1, "fos(theme-colors)", "error"],
+  ["web/src/components/sample/color.tsx", 2, "fos(theme-colors)", "error"],
+  ["web/src/components/sample/color.tsx", 4, "fos(theme-colors)", "error"],
+  ["web/src/components/sample/color.tsx", 5, "fos(theme-colors)", "error"],
+  ["web/packages/shared/src/color.ts", 1, "fos(theme-colors)", "error"],
+  [
+    "web/test/browser/sample.spec.ts",
+    1,
+    "typescript(no-explicit-any)",
+    "error",
+  ],
+  ["web/test/browser/sample.spec.ts", 2, "fos(no-restricted-syntax)", "error"],
+  ["web/test/browser/sample.spec.ts", 3, "fos(no-restricted-syntax)", "error"],
+  [
+    "web/test/screenshots/sample.shots.ts",
+    2,
+    "fos(no-restricted-syntax)",
+    "error",
+  ],
 ].map((entry) => entry.join(" "));
 
 let workspace: LintWorkspace;

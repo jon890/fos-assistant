@@ -6,8 +6,14 @@ import { pathToFileURL } from "node:url";
 // 상주 루프와 사람이 정기 실행의 실패 이슈를 이 라벨로 찾는다. 제목은 분류에 쓰지 않는다.
 export const LABEL = "브라우저 실패";
 
+/** 재사용 workflow 안의 job 은 이름이 `browser / browser-desktop-shard-1` 처럼 온다. 부르는 job 의 이름을 뗀다. */
+const ownName = (name) => name.split(" / ").at(-1);
+
 export function latestJobs(jobs) {
-  const grouped = Map.groupBy(jobs, (job) => job.name);
+  const grouped = Map.groupBy(
+    jobs.map((job) => ({ ...job, name: ownName(job.name) })),
+    (job) => job.name,
+  );
   return [...grouped.values()].flatMap((executions) => {
     const attempt = Math.max(...executions.map((job) => job.run_attempt));
     return executions.filter((job) => job.run_attempt === attempt);
@@ -49,6 +55,7 @@ export function publicError(message) {
     .join("\n");
 }
 
+// project 를 주지 않으면 보고서가 적은 폭을 쓴다. 한 job 이 두 폭을 함께 돌린 결과를 읽을 때다.
 export function collectFailures(report, project) {
   const failures = [];
   function visit(suite, titles = []) {
@@ -72,7 +79,7 @@ export function collectFailures(report, project) {
         }
         failures.push({
           file,
-          project,
+          project: project ?? test.projectName,
           title: [...ancestors, spec.title].join(" › "),
           error: publicError(
             result?.error?.message ?? result?.errors?.[0]?.message,
@@ -95,23 +102,28 @@ const ISSUE_CONCLUSIONS = ["failure", "timed_out"];
 export async function collectJobFailures(jobs, readReport) {
   const failures = [];
   const shards = jobs.filter((job) =>
-    /^browser-(mobile|desktop)-shard-\d+$/.test(job.name),
+    /^browser-(?:(?:mobile|desktop)-shard-\d+|pure)$/.test(job.name),
   );
   for (const job of shards) {
     if (!ISSUE_CONCLUSIONS.includes(job.conclusion)) continue;
-    const [, project, shard] = job.name.match(
-      /^browser-(mobile|desktop)-shard-(\d+)$/,
-    );
+    const [, project, shard] =
+      job.name.match(/^browser-(mobile|desktop)-shard-(\d+)$/) ?? [];
+    // 서버 없는 spec 은 job 하나가 두 폭을 함께 돌린다.
+    const setup = {
+      file: shard ? `shard-${shard}-setup` : "pure-setup",
+      project: project ?? "pure",
+    };
     let found = [];
     try {
       const report = await readReport(
-        `browser-report-${project}-${shard}.json`,
+        shard
+          ? `browser-report-${project}-${shard}.json`
+          : "browser-report-pure.json",
       );
       found = collectFailures(report, project);
       if (found.length === 0 && report.errors?.length) {
         found.push({
-          file: `shard-${shard}-setup`,
-          project,
+          ...setup,
           title: "검사 기동 또는 전역 설정 실패",
           error: publicError(report.errors[0].message),
         });
@@ -119,16 +131,14 @@ export async function collectJobFailures(jobs, readReport) {
     } catch {
       // 실패한 shard 의 JSON 이 잘렸거나 없어도 다른 shard 의 집계를 막지 않는다.
       found.push({
-        file: `shard-${shard}-setup`,
-        project,
+        ...setup,
         title: "JSON 결과가 없거나 읽을 수 없는 shard 실패",
         error: `job 결과: ${job.conclusion}`,
       });
     }
     if (found.length === 0) {
       found.push({
-        file: `shard-${shard}-setup`,
-        project,
+        ...setup,
         title: "실패한 테스트 기록 없이 shard 실패",
         error: `job 결과: ${job.conclusion}`,
       });

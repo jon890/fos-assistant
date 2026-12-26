@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -54,7 +55,8 @@ class LoginScreenGuardTest {
         when(origin.treeRootId()).thenReturn(30L);
         when(caller.user()).thenReturn(new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER));
         when(caller.originExecution()).thenReturn(origin);
-        when(tabs.list(eq(7L), any())).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "화면", "https://login.example.com/"),
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.list(eq(browserKey), any())).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "화면", "https://login.example.com/"),
             new CdpTarget("T2", "화면", "https://news.example.com/"))));
     }
 
@@ -67,7 +69,7 @@ class LoginScreenGuardTest {
         Map<String, Object> refused = guard.refusal(caller, "T1").orElseThrow();
 
         assertThat(text(refused)).contains("login_screen", "browser_login_needed");
-        verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean(), any());
+        verify(pages, never()).screen(any(), anyLong(), anyLong(), anyString(), anyBoolean(), any());
     }
 
 
@@ -85,8 +87,9 @@ class LoginScreenGuardTest {
     @Test
     @DisplayName("판단이 로그인 화면이라 하면 거절하고, 아니라 하면 조작을 받으며, 판단은 루트 실행으로 세고 https 가 아닌 화면도 본다")
     void judgedScreen() {
-        when(pages.screen(7L, 31L, 30L, "T1", false, List.of())).thenReturn(check(ScreenVerdict.LOGIN));
-        when(pages.screen(7L, 31L, 30L, "T2", false, List.of())).thenReturn(check(ScreenVerdict.NOT_LOGIN));
+        BrowserKey browserKey = caller.browserKey();
+        when(pages.screen(browserKey, 31L, 30L, "T1", false, List.of())).thenReturn(check(ScreenVerdict.LOGIN));
+        when(pages.screen(browserKey, 31L, 30L, "T2", false, List.of())).thenReturn(check(ScreenVerdict.NOT_LOGIN));
 
         assertThat(text(guard.refusal(caller, "T1").orElseThrow())).contains("login_screen", "간편 로그인 단추");
         assertThat(guard.refusal(caller, "T2")).isEmpty();
@@ -96,12 +99,24 @@ class LoginScreenGuardTest {
     @Test
     @DisplayName("간편인증 카드 도구가 켜져 있으면 로그인 화면 거절이 간편인증 화면에서는 탭이나 앱 단추를 누르지 말고 간편인증 카드 도구를 부르라고 알린다. 빠지면 비서가 거절만 받고 간편인증 카드를 띄우지 못한다")
     void loginRefusalRoutesSimpleAuth() {
-        when(pages.screen(7L, 31L, 30L, "T1", false, List.of("e3"))).thenReturn(check(ScreenVerdict.LOGIN));
+        BrowserKey browserKey = caller.browserKey();
+        when(pages.screen(browserKey, 31L, 30L, "T1", false, List.of("e3"))).thenReturn(check(ScreenVerdict.LOGIN));
 
         String refused = text(guard.refusal(caller, "T1", List.of("e3")).orElseThrow());
 
         assertThat(refused).contains("login_screen", "browser_login_needed 대신 browser_simple_auth_request 를 부른다", "탭이나 앱 단추를 더 누르지 말고",
             "entry", "다음 방법: 간편인증 화면이면 browser_simple_auth_request 로");
+    }
+
+
+    @Test
+    @DisplayName("앱에 넣을 코드가 보이는 화면의 누르기는 로그인 화면이어도 판단 없이 받아 승인 뒤의 확인을 비서가 누르고, 로그인 카드가 기다리는 탭은 그대로 거절한다")
+    void codeScreenClickAllowed() {
+        assertThat(guard.refusal(caller, "T1", List.of("e5"), true)).isEmpty();
+        verifyNoInteractions(pages);
+
+        when(requests.waiting(7L, "T1")).thenReturn(true);
+        assertThat(text(guard.refusal(caller, "T1", List.of("e5"), true).orElseThrow())).contains("login_screen");
     }
 
 
@@ -119,11 +134,12 @@ class LoginScreenGuardTest {
     @Test
     @DisplayName("조작이 노리는 요소 번호를 판단 입력에 꼭 담게 넘긴다")
     void passesTargetRefs() {
-        when(pages.screen(7L, 31L, 30L, "T1", false, List.of("e7"))).thenReturn(check(ScreenVerdict.LOGIN));
+        BrowserKey browserKey = caller.browserKey();
+        when(pages.screen(browserKey, 31L, 30L, "T1", false, List.of("e7"))).thenReturn(check(ScreenVerdict.LOGIN));
 
         assertThat(guard.refusal(caller, "T1", List.of("e7"))).isPresent();
 
-        verify(pages).screen(7L, 31L, 30L, "T1", false, List.of("e7"));
+        verify(pages).screen(browserKey, 31L, 30L, "T1", false, List.of("e7"));
     }
 
 
@@ -131,24 +147,26 @@ class LoginScreenGuardTest {
     @DisplayName("이 실행의 탭 목록에 없는 탭(다른 작업, 지킬 탭, 닫힌 탭)은 화면을 판단에 보내지 않고 도구가 그 까닭을 알리게 둔다")
     void unlistedTabNeverJudged() {
         assertThat(guard.refusal(caller, "GONE")).isEmpty();
-        verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean(), any());
+        verify(pages, never()).screen(any(), anyLong(), anyLong(), anyString(), anyBoolean(), any());
     }
 
 
     @Test
     @DisplayName("탭 목록을 읽지 못하면 판단에 보내지 않고 login_check_failed 로 거절한다")
     void listFailureRefusesWithoutJudge() {
-        when(tabs.list(eq(7L), any())).thenThrow(new IllegalStateException("cdp"));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.list(eq(browserKey), any())).thenThrow(new IllegalStateException("cdp"));
 
         assertThat(text(guard.refusal(caller, "T1").orElseThrow())).contains("login_check_failed");
-        verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean(), any());
+        verify(pages, never()).screen(any(), anyLong(), anyLong(), anyString(), anyBoolean(), any());
     }
 
 
     @Test
     @DisplayName("판단 입구가 공개 웹이 아닌 주소라 판단에 보내지 않았으면 거절하지 않고 도구가 non_public_address 를 알리게 둔다")
     void nonPublicAddressLeftToTool() {
-        when(pages.screen(7L, 31L, 30L, "T1", false, List.of())).thenReturn(new LoginScreenCheck(ScreenVerdict.BLOCKED, "", false, ""));
+        BrowserKey browserKey = caller.browserKey();
+        when(pages.screen(browserKey, 31L, 30L, "T1", false, List.of())).thenReturn(new LoginScreenCheck(ScreenVerdict.BLOCKED, "", false, ""));
 
         assertThat(guard.refusal(caller, "T1")).isEmpty();
     }
@@ -158,7 +176,8 @@ class LoginScreenGuardTest {
     @EnumSource(value = ScreenVerdict.class, names = {"FAILED", "UNREADABLE"})
     @DisplayName("판단이 실패하거나 화면을 읽지 못하면 조작하지 않는 쪽으로 login_check_failed 를 주고 잠시 뒤 다시 하라고 한다")
     void failClosed(ScreenVerdict verdict) {
-        when(pages.screen(7L, 31L, 30L, "T1", false, List.of())).thenReturn(check(verdict));
+        BrowserKey browserKey = caller.browserKey();
+        when(pages.screen(browserKey, 31L, 30L, "T1", false, List.of())).thenReturn(check(verdict));
 
         assertThat(text(guard.refusal(caller, "T1").orElseThrow())).contains("login_check_failed", "잠시 뒤 다시");
     }
@@ -167,7 +186,8 @@ class LoginScreenGuardTest {
     @Test
     @DisplayName("한 실행의 판단 상한에 닿으면 login_check_limit 이고, 다시 해도 같으니 알림 도구나 사람에게 넘기라고 한다")
     void limitReached() {
-        when(pages.screen(7L, 31L, 30L, "T1", false, List.of())).thenReturn(check(ScreenVerdict.LIMIT));
+        BrowserKey browserKey = caller.browserKey();
+        when(pages.screen(browserKey, 31L, 30L, "T1", false, List.of())).thenReturn(check(ScreenVerdict.LIMIT));
 
         assertThat(text(guard.refusal(caller, "T1").orElseThrow())).contains("login_check_limit", "다시 해도 같다").doesNotContain("잠시 뒤");
     }

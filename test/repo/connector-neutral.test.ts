@@ -24,12 +24,12 @@ const ROOT = join(import.meta.dirname, "../..");
  * 주문 상한 제거 평가의 서비스 이름은 대화에서 해당 기능을 가리키는 문항 데이터다.
  * 로컬 시나리오 설정과 로컬 전용 문항은 실제 사이트를 돌려 보는 입력 데이터다.
  * 제거한 플러그인 번호도 이전 승인과 설치 요청을 차단하는 데이터로만 유지한다.
+ * 한국어 "구글 캘린더" 는 금지하지 않는다. 플러그인이 없을 때부터 서비스 이름의 예로 도구 설명과 평가 문항에 쓰였고, 어느 플러그인인지 가르지 않는다.
  * 기준 스냅샷의 공용 playbook 은 옛 시드가 넣은 원문을 그대로 옮긴 데이터다(backend/docs/adr/ADR-20261216-migration-baseline.md).
  */
 const EXCLUDED = new Set([
   "backend/core/src/main/java/com/bifos/assistant/browser/login/domain/LoginSites.java",
   "web/src/lib/service-marks.ts",
-  "backend/core/src/main/java/com/bifos/assistant/notification/config/PushProperties.java",
   "backend/core/src/main/resources/connector/removed.txt",
   "backend/core/src/main/resources/db/migration/V20261215081548__baseline_playbooks.sql",
   "backend/core/src/main/resources/quality/bundles/tossinvest-conditional-order.json",
@@ -49,6 +49,9 @@ const FORBIDDEN = [
   "github_issue",
   "github_pull_request",
   "gmail",
+  "google calendar",
+  "google-calendar",
+  "google_calendar",
   "googleapis",
   "naver",
   "네이버",
@@ -61,6 +64,9 @@ const FORBIDDEN = [
   "워크벤치",
 ].map((word) => word.toLowerCase());
 
+/** 설치 묶음에 들지 않는 plugin 의 테스트다. 실제 플러그인을 이름으로 부르므로 제품 코드만 보는 이 검사에서 뺀다. */
+const PLUGIN_TESTS = /^hermes\/plugins\/[^/]+\/tests\//;
+
 /** 금지 낱말이 든 파일의 경로를 돌려준다. 읽는 방법을 받아 파일 없이도 시험한다. */
 export function findForbidden(
   files: readonly string[],
@@ -70,10 +76,11 @@ export function findForbidden(
     // 사이트별 요령은 Java 코드 대신 이 리소스에서 읽는다.
     if (
       EXCLUDED.has(file) ||
+      PLUGIN_TESTS.test(file) ||
       /^backend\/core\/src\/main\/resources\/playbooks\/.+\.md$/.test(file)
     )
       return false;
-    const content = read(file);
+    const content = withoutPushHosts(file, read(file));
     const text = (
       /^backend\/core\/src\/main\/resources\/quality\/bundles\/[^/]+\.json$/.test(
         file,
@@ -83,6 +90,13 @@ export function findForbidden(
     ).toLowerCase();
     return FORBIDDEN.some((word) => text.includes(word));
   });
+}
+
+/** 서버 설정에서는 웹 푸시가 보낼 수 있는 호스트의 한 줄만 뺀다. 나머지 설정은 그대로 검사한다. */
+function withoutPushHosts(file: string, content: string): string {
+  return file === "backend/core/src/main/resources/application.yml"
+    ? content.replace(/^ {4}allowed-endpoint-hosts: .*$/m, "")
+    : content;
 }
 
 function productionContent(text: string): string {
@@ -102,6 +116,9 @@ function productionContent(text: string): string {
 
 test("운영 코드에 특정 서비스의 이름이 없다", () => {
   const files = trackedWorktreeFiles(ROOT, [
+    "backend/shared/src/main",
+    "backend/crypto/src/main",
+    "backend/user/src/main",
     "backend/core/src/main",
     "backend/admin/src/main",
     "backend/app/src/main",
@@ -119,6 +136,20 @@ test("운영 코드에 특정 서비스의 이름이 없다", () => {
     offenders,
     [],
     `금지 낱말이 든 파일이 있다: ${offenders.join(", ")}`,
+  );
+});
+
+test("서버 설정은 웹 푸시 호스트의 한 줄만 빼고 검사한다", () => {
+  const settings = "backend/core/src/main/resources/application.yml";
+  const hosts = "    allowed-endpoint-hosts: fcm.googleapis.com\n";
+
+  assert.deepEqual(
+    findForbidden([settings], () => hosts),
+    [],
+  );
+  assert.deepEqual(
+    findForbidden([settings], () => `${hosts}    other: fcm.googleapis.com\n`),
+    [settings],
   );
 });
 
@@ -142,6 +173,22 @@ test("금지 낱말이 든 파일은 그 이름을 돌려준다", () => {
     "web/src/c.ts",
     "hermes/plugins/x/__init__.py",
   ]);
+});
+
+test("plugin 바로 아래 tests/ 만 빼고 제품 코드는 모두 본다", () => {
+  const product = [
+    "hermes/plugins/x/tests.py",
+    "hermes/plugins/x/plugin.yaml",
+    "hermes/plugins/x/inner/tests/a.py",
+    "web/src/tests/a.ts",
+  ];
+  assert.deepEqual(
+    findForbidden(
+      ["hermes/plugins/x/tests/fixtures/a.py", ...product],
+      () => "gmail",
+    ),
+    product,
+  );
 });
 
 test("예외 목록의 파일은 금지 낱말이 있어도 걸리지 않는다", () => {

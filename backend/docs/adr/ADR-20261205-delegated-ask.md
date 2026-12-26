@@ -3,7 +3,7 @@
 - **status**: `accepted`
 - Date: 2026-12-05
 - **decision-type**: `architecture`
-- **현재 규칙의 원본**: [맡은 에이전트의 질문 카드 스펙](../../../docs/features/agent/delegated-ask/spec.md)(DECISION2, DECISION3, DECISION4, DECISION10), 구조는 같은 폴더 [`design.md`](../../../docs/features/agent/delegated-ask/design.md) 의 "질문 올리기", "질문의 저장", "멈춤과 이어 가기", "답하기", 코드는 `orchestration.application.DelegatedAsks` 와 `connector.handoff.application.DelegatedAskAnswers`
+- **현재 규칙의 원본**: [맡은 에이전트의 질문 카드 스펙](../../../docs/features/agent/delegated-ask/spec.md)(DECISION2, DECISION3, DECISION4, DECISION10), 구조는 같은 폴더 [`design.md`](../../../docs/features/agent/delegated-ask/design.md) 의 "질문 올리기", "질문의 저장", "멈춤과 이어 가기", "답하기", 코드는 `orchestration.subtask.application` 의 `DelegatedAsks`, `DelegatedAskOpening`, `DelegatedAskReplies`, `DelegatedAskResumes` 와 `connector.handoff.application.DelegatedAskAnswers`
 - [ADR-026](../../../docs/adr/ADR-026-에이전트가-물을-것은-답-끝의-태그로-두고-화면이-카드로-그린다.md) 을 부분 대체한다. 비서 자신의 질문은 그대로 답 끝의 `<ask>` 태그다. ADR-026 이 버린 대안 가운데 "Control Plane 의 MCP 서버에 `ask_user` 도구를 둔다" 를 맡은 실행에만 쓰고, "run 을 멈추고 기다린다" 는 여전히 쓰지 않는다
 
 ### 결정
@@ -16,7 +16,7 @@ Control Plane 은 질문을 물은 실행 줄의 칸(`agent_execution.ask_text` 
 대화에는 메시지가 남지 않고 비서를 거치지 않는다. 질문의 상태(열림, 답함, 닫힘)는 칸을 따로 두지 않고 답한 시각과 하위 작업 상태로 계산한다.
 답은 조건부 갱신으로 한 번만 적고, 그만두기와 같은 사용자 잠금에서 하위 작업 상태를 본 뒤 적는다.
 
-**예약 작업과 아침 브리핑에서 일이 없던 위임은 물을 때 부모 없는 하위 작업 하나인 일로 올린다.** 그 뒤 브리핑이 끝나도 물은 일은 카드에 남는다. 답을 받은 실행은 사람이 맡긴 일의 도구 경계를 받고, 그 실행과 결과를 전하는 비서 답은 기억을 읽기만 한다. [기술 설계의 올리기 규칙](../../../docs/features/agent/delegated-ask/design.md#일이-아닌-맡기기를-일로-올리기)이 잠금과 재실행 기준을 정한다.
+**예약 작업과 아침 브리핑에서 일이 없던 위임은 물을 때 부모 없는 하위 작업 하나인 일로 올린다.** 그 뒤 브리핑이 끝나도 물은 일은 카드에 남는다. 답을 받은 실행은 사람이 맡긴 일의 도구 경계를 받고, 그 실행과 결과를 전하는 비서 답은 기억을 읽기만 한다. 사용자가 카드에서 직접 고른 저장은 서버가 카드에 보인 그대로 남긴다(2026-12-25 사용자 결정, 스펙 DECISION23). [기술 설계의 올리기 규칙](../../../docs/features/agent/delegated-ask/design.md#일이-아닌-맡기기를-일로-올리기)이 잠금과 재실행 기준을 정한다.
 
 ### 맥락
 
@@ -35,5 +35,6 @@ Control Plane 은 질문을 물은 실행 줄의 칸(`agent_execution.ask_text` 
 ### 결과
 
 - 얻는 것: 맡은 에이전트가 앞에서 읽은 것을 버리지 않고 답에 맞춰 이어 간다. 질문 모양 검사와 상태 전이를 Control Plane 이 지킨다
+- 감당할 것: 답을 받은 뒤에도 플러그인 쓰기는 거절하고 카드로 제안한다(사용자 결정 2026-12-25)
 - 감당할 것: 오래 기다린 뒤 Hermes session 이 없어지면 다시 실행이 실패하고 그 줄은 실패다. 질문을 만드는 도구는 화면이 답을 받을 수 있을 때 켠다(설계 "PR 나눔")
 - 확인 방법: 멈춤과 답, 그만두기, 실패의 통합 테스트(`DelegatedAskResumeTest`)

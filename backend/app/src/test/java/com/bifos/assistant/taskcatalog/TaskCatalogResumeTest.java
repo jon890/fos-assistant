@@ -16,6 +16,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
 import com.bifos.assistant.feedback.application.ReactionLedger;
 import com.bifos.assistant.feedback.application.dto.ControlEntry;
@@ -212,6 +213,25 @@ class TaskCatalogResumeTest {
         assertThat(jdbc.queryForList("SELECT subject_key FROM decision_feedback_event WHERE user_id = ?", String.class, owner.id()))
             .isNotEmpty()
             .allSatisfy(key -> assertThat(key).startsWith("task_catalog_stop:").doesNotContain("두유"));
+    }
+
+
+    @Test
+    @DisplayName("할 일 보드 대기 카드의 일을 이어 하면, 예약 작업에서 나온 일은 보기만 하고 사람이 시작한 일은 쓸 수 있다")
+    void resumedWorkFollowsFirstExecution() {
+        for (boolean viewOnly : new boolean[] {true, false}) {
+            AgentExecution turn = turn(yesterday);
+            jdbc.update("UPDATE agent_execution SET view_only = ? WHERE id = ?", viewOnly, turn.id());
+            UUID handoff = fixture.handoff(turn, turn.startedAt().plusSeconds(1), null, null);
+
+            assertThat(cards.resume(owner, "action:" + handoff).outcome()).isEqualTo(ResumeOutcome.RESUMED);
+            awaitIdle();
+
+            assertThat(stub().received().getLast().instructions().contains(UnattendedInstructions.SECTION)).as("지시문에 보기만 하는 기준이 드는지")
+                .isEqualTo(viewOnly);
+            assertThat(jdbc.queryForObject("SELECT view_only FROM agent_execution WHERE user_id = ? ORDER BY id DESC LIMIT 1", Boolean.class, owner.id()))
+                .as("실행 줄에 적힌 값").isEqualTo(viewOnly);
+        }
     }
 
 

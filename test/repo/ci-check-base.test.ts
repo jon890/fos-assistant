@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { checksFor } from "../../scripts/ci/quality-checks.ts";
 
 const CI = readFileSync(
   join(import.meta.dirname, "../../.github/workflows/ci.yml"),
@@ -19,30 +20,42 @@ function envLine(name: string): string {
   return lines[0].trim();
 }
 
-const UNIT = CI.slice(
-  CI.indexOf("\n  unit:\n"),
-  CI.indexOf("\n  bun-audit:\n"),
+const QUALITY = CI.slice(
+  CI.indexOf("\n  quality:\n"),
+  CI.indexOf("\n  required:\n"),
 );
+const base = "test/repo/ci-check-base.test.ts";
+const command = (name: string) =>
+  checksFor({ GITHUB_EVENT_NAME: "pull_request", FRAGMENT_BASE: base })
+    .find((check) => check.name === name)
+    ?.commands[0].args.join(" ") ?? "";
 
-test("플러그인 버전 조각 검사는 merge 커밋의 첫째 부모(HEAD^1)와 비교한다", () => {
-  assert.equal(envLine("PLUGIN_BASE"), "PLUGIN_BASE: HEAD^1");
-});
-
-test("계약 변경 조각 검사는 merge 커밋의 첫째 부모(HEAD^1)와 비교한다", () => {
-  assert.equal(envLine("CONTRACT_BASE"), "CONTRACT_BASE: HEAD^1");
+test("플러그인과 계약 조각 검사는 merge 커밋의 첫째 부모(HEAD^1)와 비교한다", () => {
+  assert.equal(envLine("FRAGMENT_BASE"), "FRAGMENT_BASE: HEAD^1");
+  assert.ok(
+    command("플러그인 버전 조각 검사").includes(
+      `check-plugin-versions.ts ${base} `,
+    ),
+  );
+  assert.ok(command("계약 변경 조각 검사").includes(` --base ${base} `));
 });
 
 test("마이그레이션 버전 검사는 PR 에서 base.sha 대신 merge 커밋의 첫째 부모와 비교한다", () => {
-  const line = envLine("MIGRATION_BASE");
+  // 첫 줄은 기준을 정하는 단계이고, 둘째 줄은 그 단계의 결과를 검사에 넘긴다.
+  const [line, passed, ...rest] = CI.split("\n").filter((item) =>
+    item.trim().startsWith("MIGRATION_BASE:"),
+  );
+  assert.deepEqual(rest, []);
+  assert.match(passed, /\$\{\{ steps\.migration\.outputs\.base \}\}/);
   assert.match(line, /github\.event_name == 'pull_request' && 'HEAD\^1'/);
   assert.doesNotMatch(line, /pull_request\.base\.sha/);
 });
 
-test("unit job 은 HEAD^1 을 읽을 수 있게 전체 이력을 받는다", () => {
-  assert.match(UNIT, /fetch-depth: 0/);
+test("quality job 은 HEAD^1 을 읽을 수 있게 전체 이력을 받는다", () => {
+  assert.match(QUALITY, /fetch-depth: 0/);
 });
 
-test("unit job 은 checkout ref 를 바꾸지 않아 HEAD^1 이 CI 가 합친 main 으로 남는다", () => {
+test("quality job 은 checkout ref 를 바꾸지 않아 HEAD^1 이 CI 가 합친 main 으로 남는다", () => {
   // ref 를 PR head 로 바꾸면 HEAD^1 이 PR 의 직전 커밋이 되어 검사가 조용히 약해진다.
-  assert.doesNotMatch(UNIT, /^\s+ref:/m);
+  assert.doesNotMatch(QUALITY, /^\s+ref:/m);
 });

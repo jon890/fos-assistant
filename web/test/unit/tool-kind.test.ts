@@ -106,6 +106,7 @@ test("지금 문장 표의 도구는 모두 종류가 있다", () => {
     "memory_read",
     "memory_search",
     "memory_remember",
+    "memory_set_kinds",
     "memory_link",
     "follow_up_propose",
     "content_draft_preview",
@@ -159,4 +160,17 @@ test("지식 문서 도구는 기억 종류로 묶인다", () => {
     toolKind("memory_read"),
   );
   assert.deepEqual(toolKind("knowledge_archive"), toolKind("memory_read"));
+});
+
+test("지난 대화 찾기와 읽기는 한 종류로 묶인다", () => {
+  assert.equal(
+    activitySummaryLabel(
+      [
+        tool("mcp__fos_assistant__conversation_search"),
+        tool("mcp__fos_assistant__conversation_read"),
+      ],
+      "done",
+    ),
+    "지난 대화 찾기",
+  );
 });

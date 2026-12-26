@@ -1,5 +1,6 @@
 import { HANDOFF_TAB_PATTERN } from "./handoff.ts";
 import {
+  isLoginPngDataUri,
   safeStepParts,
   type LoginAccount,
   type LoginCaptcha,
@@ -7,6 +8,7 @@ import {
   type LoginChoice,
   type LoginCodeRequest,
 } from "./handoff-login-steps.ts";
+import { loginFace, loginTarget, type LoginFaceState } from "./login-face.ts";
 
 /**
  * 로그인 카드의 칸 API(`/api/chat/conversations/:id/handoffs/:handoffId/login`)가 돌려주는 상태다.
@@ -24,8 +26,14 @@ export type LoginNotice =
   | "save_skipped"
   | "reenter"
   | "relogging"
-  | "elsewhere"
   | "unfilled";
+
+/**
+ * 카드에 덧붙이는 안내다. `checking` 은 원격 화면의 「다 했어요」 를 서버가 아직 확인하는 중, `not_done` 은 그 확인이 뒤늦게 끝났는데 로그인이 안 됨,
+ * `not_accepted` 는 사이트가 까닭 없이 로그인을 받지 않음, `no_response` 는 「다시 해 보기」 에 사이트가 응답하지 않아 값을 넣지 않음,
+ * `no_response_blocked` 는 앞서 사이트가 로그인을 막은 카드의 같은 때다. 다시 해 보기를 권하지 않는다.
+ */
+export type LoginHint = (typeof HINTS)[number];
 
 /**
  * 판단이 고른 화면 단추의 쓰임이다. 카드는 쓰임과 상관없이 화면 글을 보인다. 결제, 탈퇴, 동의, 비밀 드러냄은 계약의 금지 쓰임이라 서버가 카드에 보내지
@@ -64,19 +72,34 @@ export type LoginApproval = {
 export type LoginProvider = {
   site: string;
   siteName: string;
+  /** 공개로 확인한 제공자 이름이다. 이름표나 도메인과 같으면 없다. 카드의 이름은 `loginFace` 가 고른다 */
+  publicSiteName?: string;
   name: string;
+  faviconDataUri?: string;
+  /** `site` 가 고른 단추의 서비스인지 서버가 확인하지 못했으면 `true` 다. 카드가 실제 도메인을 보인다. */
+  confirmSite?: boolean;
 };
 
 export type LoginCardState = {
   site: string;
   /** 카드 색을 고르는 이름표의 주소다. 옛 서버에는 없다. */
   markSite?: string;
+  /** 이름표이고, 이름표가 없으면 등록 도메인이다. */
   siteName: string;
+  /** 공개로 확인한 사이트 이름이다. 이름표나 도메인과 같으면 없다. 카드의 이름은 `loginFace` 가 고른다. */
+  publicSiteName?: string;
+  faviconDataUri?: string;
   step: LoginStep;
   fields: LoginField[];
   notice: LoginNotice | null;
   /** 사람이 고른 간편 로그인 단추를 누르지 못했으면 그 방식의 이름이다. 없으면 `null` 이다. 옛 웹이 모르는 `notice` 를 받지 않게 따로 온다. */
   unpressed: string | null;
+  /** 덧붙이는 안내다. 없거나 이 웹이 모르는 값이면 `null` 이다. */
+  hint: LoginHint | null;
+  /** 사람이 낸 값을 서버가 사이트에 넣지 않은 까닭이다. 사람의 다음 제출이나 누르기, 화면 열기, "다 했어요" 까지 카드를 읽을 때마다 온다. 없거나 모르는 까닭이면 `null` 이다. */
+  refusedReason: "site_changed" | null;
+  /** 값을 넣지 않을 때 로그인 화면이 옮겨 가 있던 등록 도메인이다. 까닭이 없으면 `null` 이다. */
+  refusedSite: string | null;
   /** 서버가 늘 비워 보낸다. 웹은 이 값을 쓰지 않고 모양만 본다. */
   tab: string | null;
   /** 승인 화면이면 그 안내와 단추, 아니면 `null` 이다. */
@@ -100,10 +123,12 @@ export type LoginCardState = {
   accounts: LoginAccount[];
   /** 서버가 사람이 누른 일을 하는 동안(`WORKING`)의 누른 종류다. 그 밖에는 `null` 이다. */
   working: LoginWorking | null;
-  /** 사이트가 보인 거부 문구(`REJECTED`)나 판단이 쓴 안내 한 줄(`HUMAN`, `NOT_LOGIN`, `CAPTCHA`)이다. 넣은 값으로 가린 글에서 꺼낸다. 없으면 `null` 이다. */
+  /** 사이트가 보인 거부 문구(`REJECTED`, 제출한 칸으로 돌아온 `CREDENTIALS` 와 `WRONG`)나 판단이 쓴 안내 한 줄(`HUMAN`, `NOT_LOGIN`, `CAPTCHA`)이다. 넣은 값으로 가린 글에서 꺼낸다. 없으면 `null` 이다. */
   siteMessage: string | null;
-  /** 카드 값을 확인 안 된 채 저장했으면 `unverified` 다. */
+  /** 사이트가 받지 않은 카드 값을 카드가 닫힐 때 확인 안 됨으로 저장할 것이면 `unverified` 다. 아직 저장한 것은 아니다. */
   saved: "unverified" | null;
+  /** 이 로그인의 아이디와 비밀번호를 저장하는가. 응답에 없으면 거짓이고 저장 안내를 보이지 않는다. */
+  savesLogin: boolean;
   /** 사람 할 일(`HUMAN`)의 방식을 판단이 쓴 글이다(예: 휴대폰 앱 승인). 그 밖이거나 옛 서버면 `null` 이다. */
   humanMethod: string | null;
   /** 사람 할 일(`HUMAN`)에서 판단이 고른 그 화면의 이름 글이다. 카드 제목이 화면 글 그대로 무엇이 떴는지를 보인다. 없으면 `null` 이다. */
@@ -147,24 +172,31 @@ const WORKING_KINDS = [
   "account",
   "request",
 ] as const;
+const HINTS = [
+  "checking",
+  "not_done",
+  "not_accepted",
+  "no_response",
+  "no_response_blocked",
+] as const;
 /**
  * 접힌 줄의 글이다. 누른 종류마다 설계의 「PR11 접힌 줄과 서버 단계」 표와 같다. 간편 로그인은 누르기 전에 계정 사이트를 모르므로 고른 제공자
  * 이름(`providerName`)을 따로 받는다.
  */
 export function workingText(
-  state: Pick<LoginCardState, "siteName" | "provider">,
+  state: LoginFaceState,
   working: LoginWorking,
   providerName?: string | null,
 ): string {
   switch (working) {
     case "credentials":
-      return `${state.siteName || "사이트"} 로그인 정보를 확인했어요. 로그인해 볼게요.`;
+      return `${loginFace(state).name || "사이트"} 로그인 정보를 확인했어요. 로그인해 볼게요.`;
     case "code":
       return "인증번호를 확인했어요. 로그인해 볼게요.";
     case "answer":
       return "입력한 내용을 확인했어요. 로그인해 볼게요.";
     case "provider":
-      return `${state.provider?.siteName ?? providerName ?? "간편"} 로그인을 확인했어요. 로그인해 볼게요.`;
+      return `${state.provider ? loginFace(state).name : (providerName ?? "간편")} 로그인을 확인했어요. 로그인해 볼게요.`;
     case "consent":
       return "동의를 확인했어요. 계속해 볼게요.";
     case "account":
@@ -174,6 +206,17 @@ export function workingText(
   }
 }
 
+/** 서버가 누른 일을 하는 동안(`WORKING`) 접힌 줄의 글이다. 원격 화면의 「다 했어요」 를 확인하는 중이면 누른 종류와 상관없이 그 글이다. */
+export function workingLineText(
+  state: LoginCardState,
+  providerName?: string | null,
+): string | null {
+  if (state.step !== "WORKING") return null;
+  if (state.hint === "checking")
+    return "로그인을 확인하고 있어요. 끝나면 이어서 할게요.";
+  return state.working ? workingText(state, state.working, providerName) : null;
+}
+
 /** 카드 칸으로 누른 종류다. 서버의 `BrowserLogins.pressedKind` 와 같다. 아이디나 비밀번호, 인증번호, 그 밖(보안 질문의 답, 그림 글자) 순이다. */
 export function pressedWorking(fields: readonly LoginField[]): LoginWorking {
   if (fields.includes("username") || fields.includes("password"))
@@ -181,12 +224,12 @@ export function pressedWorking(fields: readonly LoginField[]): LoginWorking {
   return fields.includes("code") ? "code" : "answer";
 }
 
-/** 사이트 거부 문장이다(스펙 DECISION120). 문구가 있으면 콜론 뒤에 그대로 붙인다. */
+/** 사이트 거부 문장이다(스펙 DECISION120). 사이트는 `이름 (주소)` 로 부르고(스펙 REQ41), 문구가 있으면 콜론 뒤에 그대로 붙인다. */
 export function rejectedText(
-  siteName: string,
+  state: LoginFaceState,
   siteMessage: string | null,
 ): string {
-  const refused = `${siteName || "사이트"} 사이트가 로그인을 받지 않았어요`;
+  const refused = `${loginFace(state).address || "사이트"} 사이트가 로그인을 받지 않았어요`;
   return siteMessage ? `${refused}: ${siteMessage}` : `${refused}.`;
 }
 
@@ -210,7 +253,6 @@ const NOTICES: readonly LoginNotice[] = [
   "save_skipped",
   "reenter",
   "relogging",
-  "elsewhere",
   "unfilled",
 ];
 
@@ -295,14 +337,33 @@ function safeActions(value: unknown): LoginApprovalAction[] | undefined {
 function safeProvider(value: unknown): LoginProvider | null | undefined {
   if (value === undefined || value === null) return null;
   if (typeof value !== "object") return undefined;
-  const { site, siteName, name } = value as Record<string, unknown>;
+  const { site, siteName, publicSiteName, name, faviconDataUri, confirmSite } =
+    value as Record<string, unknown>;
   if (
     !isText(site, 253) ||
     !isText(siteName, 253) ||
     !isText(name, LOGIN_OPTION_LENGTH)
   )
     return undefined;
-  return { site, siteName, name };
+  return {
+    site,
+    siteName,
+    name,
+    ...safePublicName(publicSiteName),
+    ...safeFavicon(faviconDataUri),
+    ...(confirmSite === true ? { confirmSite } : {}),
+  };
+}
+
+/** 공개 이름은 화면 표시라 모양이 다르면 카드를 버리지 않고 그 이름만 뺀다. 글의 규칙은 `loginFace` 가 본다. */
+function safePublicName(value: unknown) {
+  return isText(value, 253) ? { publicSiteName: value } : {};
+}
+
+/** Control Plane의 PNG 24 KiB 상한을 base64 주소 길이로 검사한다. */
+function safeFavicon(value: unknown) {
+  const maxLength = "data:image/png;base64,".length + ((24 * 1024) / 3) * 4;
+  return isLoginPngDataUri(value, maxLength) ? { faviconDataUri: value } : {};
 }
 
 /** 응답의 모양을 보고 계약 안이면 그 값을, 아니면 `null` 을 돌려준다. */
@@ -360,6 +421,8 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     site: row.site,
     siteName: row.siteName,
     ...(typeof row.markSite === "string" ? { markSite: row.markSite } : {}),
+    ...safePublicName(row.publicSiteName),
+    ...safeFavicon(row.faviconDataUri),
     step: row.step as LoginStep,
     fields: fields as LoginField[],
     notice: notice as LoginNotice | null,
@@ -367,6 +430,10 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     unpressed: isText(row.unpressed, LOGIN_OPTION_LENGTH)
       ? row.unpressed
       : null,
+    hint: HINTS.find((known) => known === row.hint) ?? null,
+    refusedReason:
+      row.refusedReason === "site_changed" ? row.refusedReason : null,
+    refusedSite: isText(row.refusedSite, 253) ? row.refusedSite : null,
     tab: tab as string | null,
     approval,
     provider,
@@ -375,6 +442,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     working: working as LoginWorking | null,
     siteMessage: siteMessage as string | null,
     saved: saved as "unverified" | null,
+    savesLogin: row.savesLogin === true,
     humanMethod: humanMethod as string | null,
     humanTitle: humanTitle as string | null,
     choices,
@@ -401,6 +469,7 @@ export const LOGIN_ERROR_MESSAGES: Record<string, string> = {
   VALIDATION_FAILED: "넣은 값을 다시 확인해 주세요.",
   BROWSER_LOGIN_NOT_DONE:
     "아직 로그인이 안 됐어요. 카드의 안내대로 남은 단계를 마친 뒤 다시 눌러 주세요.",
+  BROWSER_LOGIN_NOT_REOPENABLE: "이 로그인은 다시 열 수 없어요.",
   INTERNAL_ERROR: "로그인하지 못했어요. 「화면 열기」로 직접 로그인해 주세요.",
 };
 
@@ -416,12 +485,45 @@ export function unpressedText(state: LoginCardState): string | null {
     : null;
 }
 
+/**
+ * 다른 사이트라 낸 값을 넣지 않았다는 안내다. 사람이 맞는 사이트인지 판단하도록 옮겨 간 사이트를 이름이 아닌 도메인으로 쓴다. 지금 카드가 그 사이트가
+ * 아니면 칸이나 기억한 간편 로그인이 있을 때만 지금 사이트를 말한다. 확인 창이 떠 화면을 읽지 못한 카드에는 그것이 없다. 원래 사이트로 돌아온
+ * 것인지 제3의 사이트로 또 옮겨 간 것인지는 응답으로 알 수 없어, 맞는 곳인지 사람에게 확인하게 한다.
+ */
+export function refusedText(state: LoginCardState): string | null {
+  if (state.refusedReason !== "site_changed") return null;
+  const moved = state.refusedSite;
+  const site = shownLoginSite(state);
+  // 다시 넣어 달라는 칸은 사이트에 넣지 않고 저장만 한다
+  const unused = state.notice === "reenter" ? "저장하지" : "넣지";
+  const why = `로그인 화면이 다른 사이트${moved ? `(${moved})` : ""}로 바뀌어 값을 ${unused} 않았어요.`;
+  // 기억한 간편 로그인이 있으면 카드가 칸을 숨기고 그 단추만 보인다
+  const act = state.method ? "아래 단추로 로그인해" : "다시 넣어";
+  const asks = state.method !== null || state.fields.length > 0;
+  const reading = state.step === "JUDGING";
+  if (moved !== null && moved === site)
+    return asks || reading
+      ? `${why} ${site} 이 맞을 때만 ${act} 주세요.`
+      : `${why} ${site} 이 맞는지 화면을 열어 확인해 주세요.`;
+  if (reading) return why;
+  return asks && moved && site
+    ? `${why} 지금은 ${site} 화면이에요. 로그인하려던 곳이 ${site} 일 때만 ${act} 주세요.`
+    : `${why} 지금 어느 사이트인지 화면을 열어 확인해 주세요.`;
+}
+
+/** 늦게 끝난 「다 했어요」 의 거절과 사이트가 까닭 없이 받지 않은 로그인의 안내다. 머리 띠의 단계 안내를 가리지 않게 칸 위에서만 쓴다. */
+export function hintText(state: LoginCardState): string | null {
+  if (state.hint === "not_done")
+    return loginErrorMessage("BROWSER_LOGIN_NOT_DONE");
+  return state.hint === "not_accepted"
+    ? "사이트가 로그인을 받지 않았어요. 화면을 열어 확인해 주세요."
+    : null;
+}
+
 /** 단계와 직전 결과로 카드에 보일 안내다. 모델이 쓴 글로 그리지 않는다(설계 DECISION19). */
 export function loginCardText(state: LoginCardState): string | null {
   if (state.notice === "relogging")
     return "저장한 로그인 정보로 다시 로그인하고 있어요. 잠시만 기다려 주세요.";
-  if (state.notice === "elsewhere")
-    return "다른 카드에서 로그인을 마치면 이어서 해요.";
   if (state.notice === "reenter")
     return "다음에 자동으로 로그인하도록 아이디와 비밀번호를 저장할까요?";
   // 보낸 값을 사이트 화면에 넣지 못했다. 카드는 접지 않고 넣던 칸을 그대로 둔다
@@ -457,10 +559,12 @@ export function loginCardText(state: LoginCardState): string | null {
   // 판단이 쓴 한 줄은 머리 띠가 보인다. 정해 둔 문구는 그 글이 없을 때만 쓴다
   if (state.step === "NOT_LOGIN" && !state.siteMessage)
     return "로그인 화면을 찾지 못했어요. 화면에서 직접 로그인하거나, 이미 마쳤으면 「로그인을 마쳤어요」를 눌러 주세요.";
-  if (state.step === "WORKING")
-    return state.working ? workingText(state, state.working) : null;
-  if (state.step === "REJECTED")
-    return rejectedText(state.siteName, state.siteMessage);
+  if (state.step === "WORKING") return workingLineText(state);
+  if (state.step === "REJECTED" && state.hint === "no_response")
+    return `${loginFace(state).address || "사이트"} 사이트가 응답하지 않아요. 잠시 뒤 다시 해 보기를 눌러 주세요.`;
+  if (state.step === "REJECTED" && state.hint === "no_response_blocked")
+    return `${loginFace(state).address || "사이트"} 사이트가 응답하지 않아요. 화면에서 직접 확인해 주세요.`;
+  if (state.step === "REJECTED") return rejectedText(state, state.siteMessage);
   return null;
 }
 
@@ -470,7 +574,7 @@ export type LoginCallResult =
 
 /** 카드가 값을 받는다고 보이는 사이트다. 간편 로그인의 계정 화면이면 계정 사이트다. */
 export function shownLoginSite(state: LoginCardState): string {
-  return state.provider?.site ?? state.site;
+  return loginTarget(state).site;
 }
 
 /**

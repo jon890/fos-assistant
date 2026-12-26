@@ -6,7 +6,7 @@
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | `McpToolService.delegate` 가 실행 번호를 받은 뒤, 대화 turn 의 루트가 바로 맡긴 위임이면 새 `DelegationWaiter` 가 남은 예산만큼 `RunningDelegation.awaitEnded` 를 기다린다. 끝났으면 `agent_status` 와 같은 모양(`statusOf`)으로 결과를 넣고 `markResultDelivered` 를 적어 자동 답이 열리지 않게 한다 |
+| REQ1 | `SingleDelegations.delegate` 가 실행 번호를 받은 뒤, 대화 turn 의 루트가 바로 맡긴 위임이면 새 `DelegationWaiter` 가 남은 예산만큼 `RunningDelegation.awaitEnded` 를 기다린다. 끝났으면 `agent_status` 와 같은 모양(`ExecutionState`)으로 결과를 넣고 `markResultDelivered` 를 적어 자동 답이 열리지 않게 한다 |
 | REQ2 | 예산 안에 끝나지 않으면 `RUNNING` 과 「짧게 답을 끝내고 결과를 짐작하지 않는다」 지시 한 줄을 넣는다. 결과는 지금 깨우기(ADR-040)가 그대로 전한다. 상한은 `assistant.delegation.delegate-wait-max`(기본 2분, 0 이면 기다리지 않음) |
 | REQ3 | `AgentRunner` 가 맡긴 실행도 Hermes 사건 스트림을 열어 도구 사건을 그 자식 실행 줄에 적는다(ADR-090 과 같은 경로). 트리와 `uses` 는 `root_execution_id` 로 자식을 이미 읽어 그대로 보인다. 도는 동안의 줄은 자식 사건을 Spring 사건으로 내고 `chat` 이 대화 단위 SSE 의 새 사건 `delegation_activity` 로 보낸다 |
 | REQ4 | (PR2) 새 대화 만들기와 보내기가 대화의 에이전트를 요청자의 기본 비서로 정한다(`PrimaryAgents`). 웹은 `/new` 의 이름표 목록, `?agent=`, 「대화하기」 단추를 지운다 |
@@ -14,7 +14,7 @@
 | REQ6 | (PR2) `TurnIntent.Mention` 경로와 `delegateTo` 를 지우고 거절한다. 지난 맡김을 그리는 읽기 경로(`MentionLines`)는 남긴다. 지시문 구역 「맡길 수 있는 에이전트」 에 이름을 말하면 맡긴다는 줄을 더한다 |
 | REQ7 | (PR2) 작업 만들기와 고치기(화면, `task_` 도구)가 에이전트를 기본 비서로 정한다. 멈추기·다시 켜기는 에이전트를 건드리지 않는다 |
 | REQ8 | (PR2) `ServiceConceptsInstructions` 의 에이전트 바꾸기 안내를 맡기기로 바꾸고 평가 세트 문항을 고친다 |
-| REQ9 | (PR3) 화면의 붙이기(`AgentConnectionController`)가 기본 비서를 거절하고, 연결 뒤 고르기와 에이전트 상세가 기본 비서에 붙이기를 보이지 않는다. `connector_attach` 는 승인 카드 없이 늘 새 전문 에이전트(`SpecialistAgentCreator`)를 만들어 붙이고, 그 연결이 붙은 전문 에이전트가 있으면 만들지 않고 그 에이전트를 알려 맡기게 한다. 아래 "PR3" |
+| REQ9 | 폐기했다. 연결은 비서에 저절로 붙는다([연결한 서비스를 기본 비서가 직접 쓰기](../../connectors/primary-connections/design.md)) |
 | REQ10 | (PR3) 새 목록 API 가 맡길 수 있는 전문 에이전트의 켜진 스킬을 주고, 웹이 `/` 목록에 비서 스킬과 함께 「에이전트 · 스킬」 로 보인다. 고르고 보내면 새 보내기 API 가 질문을 저장하고 그 에이전트의 실행을 대화 turn 없이 띄운다(`SkillDelegations`). 결과는 지금 깨우기(ADR-040)가 결과 도착 줄과 비서 답으로 전한다. 예약 작업 지시가 `/에이전트 이름 · 스킬` 로 시작하면 같은 경로로 맡긴다. 아래 「PR3」 |
 
 ## 책임과 경계
@@ -37,8 +37,8 @@
 - 예산(스펙 DECISION13, DECISION20): 루트 실행마다 첫 기다림을 시작한 시각을 `DelegationWaiter` 의 메모리 맵에 둔다. 마감은 그 시각 더하기 상한이다. Hermes 는 우리 MCP 도구를 한 번에 하나씩 부르므로 같은 답의 맡김은 차례로 같은 마감까지 기다린다. 항목은 마감에서 상한만큼 더 지나면 다음 접근 때 지운다. 서버 하나 전제는 루트 잠금과 같다.
 - 중지: 기다리는 동안 루트 turn 의 중지 표시(`TurnCancellation`)가 서면 기다림을 곧바로 푼다. 전달 표시는 루트 turn 이 아직 돌고 중지가 확정되지 않았을 때만 적는다. 아니면 적지 않고 `RUNNING` 이나 끝난 상태만 돌려주어 결과를 지금 깨우기(ADR-040)와 중지 뒤 규칙에 맡긴다. 기다림은 중지 표시와 자식의 끝 가운데 먼저 오는 것으로 풀리도록 짧은 간격으로 나눠 기다린다.
 - 결과 모양: 끝났으면 `agent_status` 와 같은 `execution_id`, `status`, `output`(연결이 붙은 에이전트면 `<external-data>` 로 감쌈), `error_code` 다. `FAILED`, `CANCELLED` 도 끝난 결과다(스펙 DECISION19). `RUNNING` 이면 `execution_id`, `status` 와 `note` 한 줄 「아직 끝나지 않았다. 결과는 끝나면 다음 답으로 자동 전달된다. 이번 답은 누구에게 무엇을 맡겼는지 한 줄로 끝내고 결과를 짐작해 쓰지 않는다」 를 넣는다.
-- 전달 표시: 끝난 결과를 돌려줄 때 `markResultDelivered` 를 적는다. `agent_status` 가 이미 쓰는 규칙이다(`McpToolService.markDeliveredIfFinished`).
-- 도구 설명(`McpToolCatalog`): `agent_delegate` 에 「대화에서는 정한 시간까지 결과를 기다려 함께 돌려준다」 를 더한다. 상한 값은 설정에서 읽어 넣는다.
+- 전달 표시: 끝난 결과를 돌려줄 때 `markResultDelivered` 를 적는다. `agent_status` 가 이미 쓰는 규칙이다(`SingleDelegations.markDeliveredIfFinished`).
+- 도구 설명(`resources/mcp/tools/agent_delegate_wait_lead.md`): `agent_delegate` 에 「대화에서는 정한 시간까지 결과를 기다려 함께 돌려준다」 를 더한다. 상한 값은 설정에서 읽어 넣는다.
 - 설정: `DelegationProperties.delegateWaitMax`(`assistant.delegation.delegate-wait-max`, 기본 `2m`). 0 은 허용하고 음수는 기동 실패다. `LiveProperties` 라 다시 띄우지 않고 바꾼다.
 
 ### PR1 맡긴 실행의 사건
@@ -71,10 +71,7 @@
 
 ### PR3
 
-- **화면의 붙이기**: `AgentConnectionController` 가 붙이기와 목록에서 대상이 기본 비서인지 본다(`ConnectorBindingService` 는 파일 길이 상한, `connector.connection.application` 은 클래스 수 상한에 닿아 있다). 대상이 요청자의 기본 비서(`PrimaryAgents`)면 `PRIMARY_AGENT_NO_CONNECTIONS`(409)로 거절하고 아무것도 바꾸지 않는다. 떼기는 그대로다. `bind` 자체는 막지 않는다. 전문 에이전트 만들기가 실패해 비서에서 뗀 연결을 되돌려 붙이는 길(`SpecialistAgentCreator.withdraw`)이 쓰기 때문이다.
-- **에이전트 상세와 연결 뒤 고르기**: 에이전트의 연결 목록 응답(`AgentConnectionsView.blockedReason`)에 기본 비서면 `PRIMARY_AGENT` 를 낸다. 웹은 그 까닭이면 붙이기 단추와 「외부 서비스 연결하기」 를 숨기고 이미 붙은 연결의 떼기만 둔다. 연결 화면의 에이전트 고르기(`agentChoices`)는 목록의 `primary` 에이전트를 후보에서 뺀다.
-- **대화의 붙이기**: `ConnectorAttachRequester` 는 대화의 에이전트를 보지 않는다. 연결이 준비됐고 그 연결이 붙은 전문 에이전트(기본 비서가 아니고 켜진 에이전트)가 있으면 만들지 않고 `specialist_attached` 와 그 에이전트의 코드, 이름, 쓸 수 있는지(`agent_status` 가 `ready`, `pending`)를 돌려준다. 지금 쓸 수 있는 붙임을 먼저 고른다. `ready` 면 모델에게 `agent_delegate` 로 맡기라고 하고, 반영을 기다리는 `pending` 이면 아직 맡기지 말고 조금 뒤에 쓸 수 있다고 알리게 한다(연결 화면의 "붙이는 중" 과 같은 기준). 기본 비서에 붙어 있으면(배포 전부터 붙은 연결) 지금처럼 `already_attached` 와 쓸 수 있는지(`ready`, `pending`)다. 쓸 수 없는 전문 에이전트(꺼졌거나 공개 범위가 바뀐 에이전트)에만 붙어 있으면 만들지 않고 `specialist_unavailable` 과 연결 화면 링크다. 그 밖에는 승인 카드 없이 바로 만들어 붙인다.
-- **만들기**: `SpecialistAgentCreator.createOnce` 가 사용자와 플러그인마다 한 줄로 세운 잠금 안에서 아직 어디에도 붙지 않았는지 다시 보고 만들고 붙인다. 같은 부탁이 겹쳐도 하나만 생긴다. 이름은 `<서비스 이름> 담당`, 소개는 "<서비스> 일을 맡아요" 와 기본 아이콘이다(웹 `specialistDraft` 와 같다). 결과는 `status=attached`, 새 에이전트의 코드와 이름, `agent_status`, 쓸 수 있는 때의 안내다. 셸을 켰으면 `notice` 로 켠 도구를 알린다. 설치가 실패하면 만든 에이전트를 거두고 `attach_failed` 와 까닭, 연결 화면 링크를 돌려준다.
+- **연결 붙이기**: 이 PR 이 정한 "연결은 전문 에이전트에만" 은 2026-12-24 에 폐기했다. 지금 구조는 [연결한 서비스를 기본 비서가 직접 쓰기](../../connectors/primary-connections/design.md) 가 갖는다.
 - **`/` 목록**: 새 `GET /api/v1/chat/skill-delegations/targets` 가 요청자가 쓸 수 있고 켜진 에이전트(`AgentService.readableBy`, `agent_list` 와 같은 기준) 가운데 기본 비서를 뺀 에이전트마다, 비서의 `/` 목록과 같은 기준의 스킬 이름(화면 스킬 목록에 보이는 켜진 스킬, Hermes 기본 스킬은 빼고 커맨드로 부를 수 있는 이름만)을 준다. 보낼 때 확인은 지금 커맨드처럼 `SkillCommandCatalog.enabledNames` 가 한다. 스킬이 없는 에이전트는 빼고, 목록을 읽지 못한 에이전트도 빼고 경고 로그만 남긴다. 이름이 겹치는 에이전트와 이름이 이 꼴로 다시 읽히지 않는 에이전트(가운뎃점이나 줄바꿈이 든 이름, `DelegatedSkillCommand.readsBack`)도 뺀다. 화면의 항목이 같은 글이라 어느 쪽인지 고를 수 없기 때문이다. 웹은 대화의 에이전트가 기본 비서일 때만 읽어 비서 스킬 뒤에 「에이전트 이름 · 스킬」 로 붙인다. 고르면 입력창에 `/<에이전트 이름> · <스킬> ` 을 넣는다. 보낼 때 글이 목록에 있는 「에이전트 · 스킬」 로 시작하면 그 에이전트 코드로 아래 보내기 API 로 보내고, 아니면 보통 보내기다. 받아들여지면 입력창을 비우고 답이 돌고 있지 않으면 이력을 다시 읽는다. 응답이 오기 전에 다시 보내면 무시하고, 사진이나 답장을 집은 채 보내면 맡기지 않고 안내를 보인다(답장 칩은 되돌린다).
 - **스킬 맡기기 보내기**: 새 `POST /api/v1/chat/skill-delegations` 의 본문은 `conversationId`(없으면 새 대화), `agentCode`, `text` 다. 글은 `/<에이전트 이름> · <스킬> [나머지]` 꼴이어야 하고(`DelegatedSkillCommand`), 에이전트는 `agentCode` 로 정한다(이름이 그사이 바뀌어도 된다). 판정 순서는 대화(주인, 읽기 전용, 없으면 기본 비서로 새 대화), 에이전트(쓸 수 있고 켜짐, 기본 비서 아님), 스킬(그 에이전트의 켜진 스킬), 사용자 자리와 서버 전체 위임 한도다. 다 지나면 질문을 저장하고(`chat.nextturn` 의 `SkillDelegationQuestions`) 그 에이전트의 실행을 가상 스레드로 띄운 뒤, 실행 줄이 생기면 `202` 와 대화 번호, 실행 번호를 돌려준다. 대화 turn 잠금은 잡지 않는다. 그래서 답이 도는 동안에도 보낼 수 있고 보낸 뒤 바로 다음 질문을 받는다(DECISION26). 맡긴 실행은 turn 자리를 쥐지 않으므로 사용자 동시 실행 한도(ADR-069)에서 자식 실행처럼 센다(`ExecutionRecorder.admissionOf`, `countRunningOutsideTurns`). 실행 줄을 만들지 못하면 저장한 질문을 지우고 그 오류(`USER_BUSY` 등)를 돌려준다. 2026-12-05 개정: 사용자 자리와 위임 한도를 보지 않고 질문을 저장한 뒤 하위 작업 하나인 일을 만들어 줄을 세운다. 응답의 실행 번호는 차례가 와 시작한 뒤에만 있고 없으면 비어 있다. 일을 만들지 못하면 저장한 질문을 지운다([큰 작업 카드 설계](../../agent/multi-task-card/design.md) 의 "맡기는 도구").
 - **맡긴 실행의 모양**: 부모가 없는 실행이고 에이전트가 대화의 에이전트와 다르다. 지난 `@` 맡김과 같은 모양이라 `MentionLines` 가 질문 아래 「나 → 커리어에게 맡김」 줄과 상태를 그대로 그리고, 다시 생성도 막는다. 실행 줄에 `delegation_key`(새 무작위 키)와 `question_message_id` 를 적는다. 지시는 `SkillCommand.hermesInput()`(지금 `/이름` 과 같은 문장)이다. 끝나면 `DelegationFinished` 를 내고, 아직 전하지 않은 결과 조회(`findUndeliveredResults`)가 부모 없는 위임 실행도 함께 읽어 지금 깨우기가 결과 도착 줄과 비서 답을 연다. `MentionInputs` 는 키가 있는 맡김을 다음 turn 입력에 다시 넣지 않는다. 결과가 깨우기로 이미 들어가기 때문이다.
@@ -104,7 +101,7 @@
 | REQ6, REQ8 | 평가 세트의 데이터와 채점 테스트, 배포 뒤 운영 모델로 서비스 개념 묶음 | `test/model-eval/`, 운영 평가 계정 |
 | REQ5 | 사람이 쓰는 길의 거절과 자동·예약 turn 이 막히지 않는 통합 테스트, 대화 응답의 `writable`, 읽기 전용 대화를 여는 브라우저 테스트 | backend 테스트, `web/test/browser/` |
 | REQ7 | 화면 API 와 `task_` 도구로 만들고 고치면 기본 비서이고 멈추기·다시 켜기는 그대로인 통합 테스트, 작업 화면에 에이전트 칸이 없는 브라우저 테스트 | backend 테스트, `web/test/browser/` |
-| REQ9 | 기본 비서에 붙이기를 거절하고 떼기는 되는 통합 테스트, 붙이기 도구가 승인 카드 없이 새 전문 에이전트를 만들어 붙이고 이미 붙은 전문 에이전트가 있으면 새로 만들지 않고 알리고 반영을 기다리면 맡기지 말라고 하는 테스트(`McpConnectorAttachToolTest`, `ConnectorAttachRequesterTest`, `AgentConnectionControllerTest`), 연결 화면 고르기와 비서 상세에 붙이기가 없는 브라우저 테스트 | backend 테스트, `web/test/browser/` |
+| REQ9 | 폐기했다. 새 검사는 [연결한 서비스를 기본 비서가 직접 쓰기](../../connectors/primary-connections/design.md) 의 「검증 전략」 이 갖는다 |
 | REQ10 | 목록 API 가 기본 비서, 꺼진 에이전트, Hermes 기본 스킬, 겹치거나 다시 읽히지 않는 이름을 빼는 테스트, 보내기가 질문과 부모 없는 위임 실행을 만들고 turn 을 열지 않으며 결과가 깨우기로 전해지는 통합 테스트(`SkillDelegationTest`), 판정마다의 거절, 사용자 한도와 예약 맡기기가 한 자리만 쓰는 테스트(`SkillDelegationLimitTest`), 기동 뒤에 끝난 맡기기의 결과 전달(`RestartReconcilerTest`), 예약 작업의 `/이름 · 스킬` 발화와 실패(`TaskRunStarterTest`), `/` 목록에서 골라 보내면 맡긴 줄과 결과 답이 생기고 응답 전 다시 보내기와 답장은 막히는 브라우저 테스트 | backend 테스트, `web/test/browser/` |
 | REQ10 | 배포 뒤 왕복(스펙 「배포 뒤 왕복 확인」 의 PR3) | 운영, 평가 계정 |
 

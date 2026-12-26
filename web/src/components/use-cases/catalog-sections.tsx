@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SECTION_FIRST, type SuggestionCard } from "@/lib/task-catalog";
 import type { DetailTarget } from "./use-case-detail";
 import { SuggestionIcon } from "./use-case-look";
+import { useVisibleSuggestions } from "./use-shown-suggestions";
 
 /** 비서의 제안 카드 하나다 */
 function SuggestionItem({
@@ -15,7 +16,7 @@ function SuggestionItem({
   onOpen(target: DetailTarget): void;
 }) {
   return (
-    <li data-testid="task-suggestion">
+    <li data-testid="task-suggestion" data-suggestion-id={card.id}>
       <button
         type="button"
         aria-haspopup="dialog"
@@ -39,20 +40,29 @@ function SuggestionItem({
 /**
  * 「추천」 탭 위 묶음 「비서의 제안」 이다(task-catalog spec REQ30, REQ31, DECISION58). 「전체」 에서는 처음 3장을 보이고 나머지는 「더 보기」
  * 로 편다. 범주 칩을 골랐으면(`all`) 그 범주의 제안을 모두 보인다. 카드가 없으면 머리도 그리지 않고, 제안을 고르는 중이면 그 자리에 한 줄을
- * 보인다(스펙 DECISION28).
+ * 보인다(스펙 DECISION28). 실제로 보인 카드의 번호를 `onShown` 에 넘긴다. 「더 보기」 뒤의 카드는 편 다음에 넘긴다.
  */
 export function SuggestionSection({
   cards,
   all,
   preparing,
   onOpen,
+  onShown,
 }: {
   cards: readonly SuggestionCard[];
   all: boolean;
   preparing: boolean;
   onOpen(target: DetailTarget): void;
+  onShown(ids: string[]): void;
 }) {
   const [open, setOpen] = useState(false);
+  const listRef = useRef<HTMLUListElement>(null);
+  const shown = open || all ? cards : cards.slice(0, SECTION_FIRST);
+  useVisibleSuggestions(
+    listRef,
+    shown.map((card) => card.id),
+    onShown,
+  );
   if (cards.length === 0)
     return preparing ? (
       <p
@@ -63,7 +73,6 @@ export function SuggestionSection({
         비서가 제안을 고르는 중이에요
       </p>
     ) : null;
-  const shown = open || all ? cards : cards.slice(0, SECTION_FIRST);
   const rest = cards.length - shown.length;
   return (
     <section
@@ -76,7 +85,7 @@ export function SuggestionSection({
       >
         비서의 제안
       </h2>
-      <ul className="grid gap-2 sm:grid-cols-2">
+      <ul ref={listRef} className="grid gap-2 sm:grid-cols-2">
         {shown.map((card) => (
           <SuggestionItem key={card.id} card={card} onOpen={onOpen} />
         ))}
@@ -114,7 +123,7 @@ export function HiddenNotice({
       {shown ? (
         <div
           data-testid="task-catalog-hidden"
-          className="pointer-events-auto flex max-w-full items-center gap-3 rounded-full border border-border bg-card py-1 pr-1 pl-4 text-sm shadow-float"
+          className="pointer-events-auto flex max-w-full items-center gap-3 rounded-full border border-border bg-popover py-1 pr-1 pl-4 text-sm shadow-float"
         >
           <span>숨겼어요</span>
           <Button

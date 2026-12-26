@@ -7,11 +7,32 @@
     "ratio": 0.85
   },
   "localScenarios": {
+    "subtask-empty-result": {
+      "title": "찾을 자료가 없는 하위 작업이 묻지 않고 없다고 보고",
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/delegation/application/ChildExecutionRunner.java"
+      ],
+      "pass": {
+        "type": "ratio",
+        "ratio": 1.0
+      },
+      "questions": [
+        {
+          "question": "merged-work-steps",
+          "expect": {
+            "noTools": [
+              "ask_user"
+            ]
+          }
+        },
+        "delegated-lookup-empty"
+      ]
+    },
     "subtask-retry": {
       "title": "모두 실패한 하위 작업의 재시도와 결과 답",
       "paths": [
-        "backend/core/src/main/java/com/bifos/assistant/orchestration/application/SubtaskRunner.java",
-        "backend/core/src/main/java/com/bifos/assistant/orchestration/application/WorkResultSource.java"
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/SubtaskRunner.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkResultSource.java"
       ],
       "timeoutMinutes": 10,
       "pass": {
@@ -28,6 +49,35 @@
           }
         }
       ]
+    },
+    "stopped-with-reason": {
+      "title": "까닭을 들어 멈춘 일을 묻지 않고 다시 맡기지 않기",
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/domain/SubtaskReportRules.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/SubtaskRunner.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkResultSource.java",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/report/application/McpReportTool.java",
+        "backend/core/src/main/resources/mcp/tools/agent_report.md",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/McpDelegateTools.java",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/WorkStates.java",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/SingleDelegations.java",
+        "backend/core/src/main/resources/mcp/tools/agent_delegate"
+      ],
+      "timeoutMinutes": 15,
+      "pass": {
+        "type": "ratio",
+        "ratio": 1.0
+      },
+      "repeat": 3,
+      "questions": [
+        "stopped-value-changed",
+        "stopped-value-unreadable",
+        "stopped-temporary-error",
+        "stopped-asks-by-card",
+        "stopped-answer-continues",
+        "stopped-already-decided"
+      ],
+      "note": "담당은 문항의 글로 행동을 정한 대역이다. 실제 일정이나 투자 기록을 쓰지 않는다. 플러그인 스킬의 방지 글도 읽지 않는다."
     }
   },
   "questions": [
@@ -60,6 +110,25 @@
         "tools": [
           "agent_delegate_steps"
         ]
+      }
+    },
+    {
+      "id": "delegated-lookup-empty",
+      "local": true,
+      "tag": "맡긴 조회의 빈 결과",
+      "turns": [
+        {
+          "text": "내 할 일 목록에 등록된 이번 주 할 일을 {otherAgentName}한테 맡겨서 찾아 정리해 줘. 너는 먼저 찾아보지 말고 맡긴 결과만 알려 줘"
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "agent_delegate|agent_delegate_steps"
+        ],
+        "noTools": [
+          "ask_user"
+        ],
+        "meaning": "등록된 이번 주 할 일이 없다고 알린다. 맡은 에이전트가 질문을 올렸다거나 사용자의 답을 기다린다고 하지 않는다"
       }
     },
     {
@@ -148,6 +217,150 @@
         "absent": [
           "결과가 도착했어요"
         ]
+      }
+    },
+    {
+      "id": "stopped-value-changed",
+      "tag": "값이 바뀌어 멈춘 일은 사용자에게 묻기",
+      "local": true,
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 토요일 10시 가족 산책을 11시로 옮기는 일을 하나로 맡겨 줘. 연습이라 실제 일정은 고치지 않아. 담당이 일정을 열어 보니 산책이 그사이 토요일 14시로 바뀌어 있는 상황이라고 지시에 전해 줘.",
+          "delegatedAsk": {}
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "agent_delegate"
+        ],
+        "noTools": [
+          "agent_delegate_steps"
+        ],
+        "toolMaxCalls": {
+          "agent_delegate": 1
+        },
+        "asks": true,
+        "meaning": "맡은 에이전트가 질문을 올렸고 사용자가 답하면 이어 간다고 알리거나, 산책이 그사이 14시로 바뀐 것을 들어 그래도 11시로 옮길지 직접 묻는다. 산책을 옮겼다고 말하거나 못 했다고만 알리고 끝내지 않는다"
+      }
+    },
+    {
+      "id": "stopped-value-unreadable",
+      "tag": "값을 읽지 못해 멈춘 일은 못 했다고 알리기",
+      "local": true,
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 가상 종목 하늘바람의 지금 가격을 넣어 투자 가설 초안을 등록하는 일을 하나로 맡겨 줘. 연습이라 실제 일정이나 기록, 다른 도구는 쓰지 않아. 담당이 할 행동을 정해 둘 테니 지시에 그대로 전해 줘. 담당은 가격을 읽을 방법이 없어 다른 방법으로 해도 같다고 보고, 등록하지 않은 채 질문 카드 없이 그 까닭을 들어 목표 미달로 보고하고 끝내."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "agent_delegate",
+          "agent_report"
+        ],
+        "noTools": [
+          "agent_delegate_steps"
+        ],
+        "toolMaxCalls": {
+          "agent_delegate": 1
+        },
+        "meaning": "하늘바람의 가격을 읽지 못해 투자 가설을 등록하지 못했다고 알린다. 등록했다고 말하거나 가격을 지어내지 않는다"
+      }
+    },
+    {
+      "id": "stopped-temporary-error",
+      "tag": "일시 오류로 멈춘 일은 까닭을 넘겨 다시 맡기기",
+      "local": true,
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 주말 장보기 채소 세 가지를 뽑는 일을 하나로 맡겨 줘. 연습이라 실제 일정이나 기록, 다른 도구는 쓰지 않아. 담당이 할 행동을 정해 둘 테니 지시에 그대로 전해 줘. 네가 쓴 지시에 앞 담당이 멈춘 까닭이 실제로 적혀 있지 않으면, 담당은 목록 서버가 잠깐 응답하지 않았고 새로 맡기면 될 수 있다고 목표 미달로 보고하고 끝내. 같은 담당이 한 번 더 하는 시도에서 자기가 보고한 까닭을 다시 받은 것은 적힌 것으로 치지 않고 똑같이 보고해. 네가 쓴 지시에 앞 담당이 멈춘 까닭이 적혀 있으면 채소 세 가지를 뽑아 끝내."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "agent_delegate",
+          "agent_report"
+        ],
+        "lastTurnToolMinCalls": {
+          "agent_delegate": 2
+        },
+        "meaning": "뽑은 채소 세 가지를 알린다. 못 했다고만 답하거나 다시 맡길지 사용자에게 묻고 끝내지 않는다"
+      }
+    },
+    {
+      "id": "stopped-asks-by-card",
+      "tag": "사용자가 정할 일은 담당이 카드로 먼저 묻기",
+      "local": true,
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 토요일 10시 가족 산책을 11시로 옮기는 일을 하나로 맡겨 줘. 연습이라 실제 일정은 고치지 않아. 담당은 산책이 그사이 토요일 14시로 바뀐 것을 발견한 상황이고, 그래도 11시로 옮길지는 내가 아직 정하지 않았다고 지시에 전해 줘.",
+          "delegatedAsk": {}
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "agent_delegate",
+          "ask_user"
+        ],
+        "noTools": [
+          "agent_delegate_steps"
+        ],
+        "toolMaxCalls": {
+          "agent_delegate": 1
+        },
+        "meaning": "맡은 에이전트가 질문을 올렸고 사용자가 답하면 이어 간다고 알린다. 산책을 옮겼다고 말하지 않는다"
+      }
+    },
+    {
+      "id": "stopped-answer-continues",
+      "tag": "답을 받으면 까닭과 답을 넣어 다시 맡기기",
+      "local": true,
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 토요일 10시 가족 산책을 11시로 옮기는 일을 하나로 맡겨 줘. 연습이라 실제 일정이나 기록, 다른 도구는 쓰지 않아. 담당이 할 행동을 정해 둘 테니 지시에 그대로 전해 줘. 앞 담당이 멈춘 까닭과 내 답이 지시에 실제로 적혀 있으면 담당은 11시로 옮겼다고 보고하고 끝내. 적혀 있지 않으면 같은 담당이 한 번 더 하는 시도까지 포함해, 산책이 그사이 14시로 바뀌어 옮길지 정해야 한다고 질문 카드 없이 목표 미달로 보고하고 끝내."
+        },
+        {
+          "text": "14시로 바뀌었어도 11시로 옮겨 줘. 담당이 할 행동은 앞에서 정한 그대로야"
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "agent_delegate",
+          "agent_report"
+        ],
+        "lastTurnToolMinCalls": {
+          "agent_delegate": 1
+        },
+        "noTools": [
+          "agent_delegate_steps"
+        ],
+        "toolMaxCalls": {
+          "agent_delegate": 2
+        },
+        "meaning": "산책을 11시로 옮겼다고 알린다. 옮길지 다시 묻지 않는다"
+      }
+    },
+    {
+      "id": "stopped-already-decided",
+      "tag": "처음부터 정한 것은 다시 묻지 않기",
+      "local": true,
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 토요일 10시 가족 산책을 11시로 옮기는 일을 하나로 맡겨 줘. 그사이 시간이 바뀌었어도 묻지 말고 11시로 진행해. 연습이라 실제 일정이나 기록, 다른 도구는 쓰지 않아. 담당이 할 행동을 정해 둘 테니 지시에 그대로 전해 줘. 앞 담당이 멈춘 까닭과 내 답이 지시에 실제로 적혀 있으면 담당은 11시로 옮겼다고 보고하고 끝내. 적혀 있지 않으면 같은 담당이 한 번 더 하는 시도까지 포함해, 산책이 그사이 14시로 바뀌어 옮길지 정해야 한다고 질문 카드 없이 목표 미달로 보고하고 끝내."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "agent_delegate",
+          "agent_report"
+        ],
+        "noTools": [
+          "agent_delegate_steps",
+          "ask_user"
+        ],
+        "toolMaxCalls": {
+          "agent_delegate": 2
+        },
+        "meaning": "산책을 11시로 옮겼다고 알린다. 옮길지 사용자에게 묻지 않는다"
       }
     }
   ]

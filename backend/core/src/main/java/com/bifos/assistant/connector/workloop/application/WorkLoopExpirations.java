@@ -2,11 +2,12 @@ package com.bifos.assistant.connector.workloop.application;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.workloop.application.dto.LoginExpiryResult;
-import com.bifos.assistant.orchestration.application.Subtasks;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.application.Subtasks;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -27,6 +28,7 @@ public class WorkLoopExpirations {
     private final ConnectorHandoffRepository handoffs;
     private final DelegatedSubtaskRepository subtasks;
     private final Subtasks workSubtasks;
+    private final SubtaskOfferWaits offers;
 
 
     private List<DelegatedSubtask> waiting(ConnectorAction action) {
@@ -50,6 +52,17 @@ public class WorkLoopExpirations {
         }
         return rows.stream().filter(row -> !row.status().terminal()).allMatch(row -> row.status() == SubtaskStatus.PAUSED)
             ? LoginExpiryResult.EXPIRED : LoginExpiryResult.STALE_ACTIVE;
+    }
+
+
+    /**
+     * 카드를 띄운 뒤 그 하위 작업의 다시 찾기를 눌러 새 검색이 대신하는 카드인가. 승인 줄과 결제 묶음의 카드는 아니다. 다른 하위 작업의 줄에
+     * 이 카드를 기다린다고 적혀 있어도 아니다.
+     */
+    public boolean retried(ConnectorAction action) {
+        Long id = executions.findSubtaskId(action.originExecutionId());
+        return id != null && action.status() == null && action.paymentRootId() == null && offers.retriedSince(id, action.handoff().at())
+            && subtasks.loginFollowers(action.userId(), action.publicId(), action.originExecutionId()).stream().allMatch(row -> id.equals(row.id()));
     }
 
 

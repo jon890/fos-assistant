@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
@@ -74,8 +75,8 @@ class BrowserTabControlTest {
         "elements_truncated":false}}}
         """;
 
-    /** 사진을 찍어도 되는 화면의 판정 칸이다. 비밀 칸에 값이 없고 안을 볼 수 없는 끼워진 화면도 없다. */
-    private static final String SAFE_SHOT = "\"elements_truncated\":false,\"secret_filled\":false,\"frames\":[],\"frames_truncated\":false";
+    /** 사진을 찍어도 되는 화면이라고 가짜 서비스에 알리는 칸이다. */
+    private static final String SAFE_SHOT = "\"elements_truncated\":false,\"safe\":true";
 
     private final FakeCdp ownerCdp = new FakeCdp();
     private final FakeCdp otherCdp = new FakeCdp();
@@ -118,8 +119,8 @@ class BrowserTabControlTest {
     @Test
     @DisplayName("합성 사용자 둘은 각자 자기 브라우저의 탭만 본다")
     void twoUsersReachOnlyTheirOwnTabs() {
-        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A1", "A2");
-        assertThat(control.list(OTHER).tabs()).extracting(CdpTarget::id).containsExactly("B1");
+        assertThat(control.list(browser(OWNER)).tabs()).extracting(CdpTarget::id).containsExactly("A1", "A2");
+        assertThat(control.list(browser(OTHER)).tabs()).extracting(CdpTarget::id).containsExactly("B1");
         assertThat(called).containsExactly(OWNER_CDP, OTHER_CDP);
     }
 
@@ -131,7 +132,7 @@ class BrowserTabControlTest {
         kept.add("A2");
         ownerCdp.pages.add(new CdpTarget("A3", "블로그", "https://blog.example.com/"));
 
-        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A3");
+        assertThat(control.list(browser(OWNER)).tabs()).extracting(CdpTarget::id).containsExactly("A3");
     }
 
 
@@ -145,21 +146,21 @@ class BrowserTabControlTest {
         BrowserUsageHandle guard = loginHold.guard(OWNER, "A1");
 
         // 잠금 없이 지키기만 하면 연 탭은 그대로 보인다
-        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A2", "P1", "P2");
+        assertThat(control.list(browser(OWNER)).tabs()).extracting(CdpTarget::id).containsExactly("A2", "P1", "P2");
 
         BrowserUsageHandle hold = loginHold.hold(OWNER, 11L);
-        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A2");
+        assertThat(control.list(browser(OWNER)).tabs()).extracting(CdpTarget::id).containsExactly("A2");
         screens.current = "P1";
-        assertThat(control.read(OWNER, null, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(control.read(browser(OWNER), null, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
 
         ownerCdp.failOpeners = true;
-        assertThatThrownBy(() -> control.list(OWNER)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> control.list(browser(OWNER))).isInstanceOf(IllegalStateException.class);
         assertThat(ownerCdp.closed).isEmpty();
 
         hold.close();
         guard.close();
         ownerCdp.failOpeners = false;
-        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A1", "A2", "P1", "P2");
+        assertThat(control.list(browser(OWNER)).tabs()).extracting(CdpTarget::id).containsExactly("A1", "A2", "P1", "P2");
     }
 
 
@@ -168,13 +169,13 @@ class BrowserTabControlTest {
     void hidesGuardedLoginTab() {
         BrowserUsageHandle guard = loginHold.guard(OWNER, "A1");
 
-        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A2");
+        assertThat(control.list(browser(OWNER)).tabs()).extracting(CdpTarget::id).containsExactly("A2");
         screens.current = "A1";
-        assertThat(control.read(OWNER, null, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(control.read(browser(OWNER), null, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
 
         guard.close();
 
-        assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A1", "A2");
+        assertThat(control.list(browser(OWNER)).tabs()).extracting(CdpTarget::id).containsExactly("A1", "A2");
     }
 
 
@@ -185,8 +186,8 @@ class BrowserTabControlTest {
         ReflectionTestUtils.setField(stopped, "id", 11L);
         when(repository.findByUserId(OWNER)).thenReturn(Optional.of(stopped));
 
-        assertThat(control.list(OWNER).running()).isFalse();
-        assertThat(control.list(OWNER).tabs()).isEmpty();
+        assertThat(control.list(browser(OWNER)).running()).isFalse();
+        assertThat(control.list(browser(OWNER)).tabs()).isEmpty();
         verify(revival, never()).ensureUsable(anyLong(), any());
         assertThat(called).isEmpty();
     }
@@ -196,15 +197,15 @@ class BrowserTabControlTest {
     @DisplayName("현재 화면 이동은 로그인과 사람 차지를 먼저 확인하고 서비스 준비 실패 시 주소를 열지 않는다")
     void navigationRespectsLocksAndServiceReadiness() {
         try (var ignored = loginHold.hold(OWNER, 11L)) {
-            assertThatThrownBy(() -> control.navigate(OWNER, "https://example.com/", true))
+            assertThatThrownBy(() -> control.navigate(browser(OWNER), "https://example.com/", true))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
         }
         when(holds.human(OWNER)).thenReturn(true, false);
-        assertThatThrownBy(() -> control.navigate(OWNER, "https://example.com/", true))
+        assertThatThrownBy(() -> control.navigate(browser(OWNER), "https://example.com/", true))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
         verify(revival, never()).ensureUsable(anyLong(), any());
         when(revival.ensureUsable(OWNER, BrowserUse.AUTOMATION)).thenThrow(new ApiException(ErrorCode.BROWSER_START_FAILED, "서비스 준비 실패"));
-        assertThatThrownBy(() -> control.navigate(OWNER, "https://example.com/", true))
+        assertThatThrownBy(() -> control.navigate(browser(OWNER), "https://example.com/", true))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
         assertThat(ownerCdp.attached).isEmpty();
     }
@@ -234,8 +235,8 @@ class BrowserTabControlTest {
     void hidesTabsWhileCookieClearIsPending() {
         when(startupCookies.pending(OWNER)).thenReturn(true);
 
-        assertThat(control.running(OWNER)).isEmpty();
-        assertThat(control.list(OWNER).running()).isFalse();
+        assertThat(control.running(browser(OWNER))).isEmpty();
+        assertThat(control.list(browser(OWNER)).running()).isFalse();
     }
 
 
@@ -244,7 +245,7 @@ class BrowserTabControlTest {
     void keepsTabWhenKeptCheckFails() {
         keptFailure = new IllegalStateException("down");
 
-        assertThat(control.list(OWNER).tabs()).isEmpty();
+        assertThat(control.list(browser(OWNER)).tabs()).isEmpty();
     }
 
 
@@ -254,7 +255,7 @@ class BrowserTabControlTest {
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
         screens.current = "A1";
 
-        ScreenRead read = control.read(OWNER, null, List.of());
+        ScreenRead read = control.read(browser(OWNER), null, List.of());
 
         assertThat(read.tabId()).isEqualTo("A1");
         assertThat(read.read().status()).isEqualTo(PageReadStatus.OK);
@@ -275,7 +276,7 @@ class BrowserTabControlTest {
         screens.current = "A1";
         screens.image = "QUJD";
 
-        ScreenRead shot = control.screenshot(OWNER, null, List.of());
+        ScreenRead shot = control.screenshot(browser(OWNER), null, List.of());
 
         assertThat(shot.read().status()).isEqualTo(PageReadStatus.OK);
         assertThat(shot.read().image()).isEqualTo("QUJD");
@@ -289,17 +290,17 @@ class BrowserTabControlTest {
     @DisplayName("사람이 쥐었거나 브라우저가 꺼져 있거나 지킬 창을 읽지 못하면 서비스에 아무것도 보내지 않는다")
     void refusesBeforeCallingService() {
         when(holds.human(OWNER)).thenReturn(true);
-        assertThatThrownBy(() -> control.read(OWNER, null, List.of()))
+        assertThatThrownBy(() -> control.read(browser(OWNER), null, List.of()))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
         when(holds.human(OWNER)).thenReturn(false);
 
         keptFailure = new IllegalStateException("down");
-        assertThat(control.read(OWNER, null, List.of()).read().status()).as("다른 작업이 쓰는 중일 수 있다고 답한다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
-        assertThat(control.screenshot(OWNER, null, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(control.read(browser(OWNER), null, List.of()).read().status()).as("다른 작업이 쓰는 중일 수 있다고 답한다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(control.screenshot(browser(OWNER), null, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
         keptFailure = null;
 
         when(repository.findByUserId(OWNER)).thenReturn(Optional.empty());
-        assertThat(control.read(OWNER, null, List.of()).read().status()).isEqualTo(PageReadStatus.BROWSER_STOPPED);
+        assertThat(control.read(browser(OWNER), null, List.of()).read().status()).isEqualTo(PageReadStatus.BROWSER_STOPPED);
 
         assertThat(screens.calls).isEmpty();
     }
@@ -315,9 +316,9 @@ class BrowserTabControlTest {
         agentTabs.hold(11L, "A1");
 
         screens.current = "A2";
-        assertThat(control.read(OWNER, null, List.of()).read().status()).as("지킬 창").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(control.read(browser(OWNER), null, List.of()).read().status()).as("지킬 창").isEqualTo(PageReadStatus.UNKNOWN_TAB);
         screens.current = "P1";
-        assertThat(control.read(OWNER, null, List.of()).read().status()).as("조작이 쥔 창이 연 창").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(control.read(browser(OWNER), null, List.of()).read().status()).as("조작이 쥔 창이 연 창").isEqualTo(PageReadStatus.UNKNOWN_TAB);
 
         BrowserScreenLink.Rules sent = screens.rules.getLast();
         assertThat(sent.excludedTabIds()).containsExactlyInAnyOrder("A2", "A1");
@@ -333,8 +334,8 @@ class BrowserTabControlTest {
         purchase.put("A1", scope);
         screens.current = "A1";
 
-        assertThat(control.read(OWNER, scope, List.of()).read().status()).isEqualTo(PageReadStatus.OK);
-        assertThat(control.read(OWNER, null, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(control.read(browser(OWNER), scope, List.of()).read().status()).isEqualTo(PageReadStatus.OK);
+        assertThat(control.read(browser(OWNER), null, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
     }
 
 
@@ -345,7 +346,7 @@ class BrowserTabControlTest {
         screens.current = "A1";
         screens.onRead = () -> when(holds.human(OWNER)).thenReturn(true);
 
-        assertThatThrownBy(() -> control.read(OWNER, null, List.of()))
+        assertThatThrownBy(() -> control.read(browser(OWNER), null, List.of()))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
         assertThat(screens.calls).containsExactly("screen.read");
         verify(browsers, never()).touch(OWNER);
@@ -358,14 +359,14 @@ class BrowserTabControlTest {
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
         screens.current = "A1";
         screens.onRead = () -> kept.add("A1");
-        assertThat(control.read(OWNER, null, List.of()).read().status()).as("읽는 사이 지킬 창이 됐다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(control.read(browser(OWNER), null, List.of()).read().status()).as("읽는 사이 지킬 창이 됐다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
         kept.clear();
 
         ownerCdp.pages.add(new CdpTarget("P1", "", "https://mail.example.com/inbox"));
         ownerCdp.openers.put("P1", "A1");
         screens.current = "P1";
         screens.onRead = () -> agentTabs.hold(11L, "A1");
-        assertThat(control.read(OWNER, null, List.of()).read().status()).as("읽는 사이 연 창에서 조작이 시작됐다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(control.read(browser(OWNER), null, List.of()).read().status()).as("읽는 사이 연 창에서 조작이 시작됐다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
     }
 
 
@@ -375,15 +376,15 @@ class BrowserTabControlTest {
         JsonNode page = JSON.readTree(EVALUATED).path("result").path("value");
         screens.answer = new BrowserScreenLink.Done<>(new BrowserScreenLink.Screen(
             "A1", List.of(), "http://192.168.0.1/", "http://192.168.0.1/", "http://192.168.0.1/", page, null));
-        assertThat(control.read(OWNER, null, List.of()).read().status()).isEqualTo(PageReadStatus.PAGE_CHANGED);
+        assertThat(control.read(browser(OWNER), null, List.of()).read().status()).isEqualTo(PageReadStatus.PAGE_CHANGED);
 
         screens.answer = new BrowserScreenLink.Done<>(new BrowserScreenLink.Screen(
             "A1", List.of(), "https://mail.example.com/inbox", "https://mail.example.com/inbox", "http://localhost/", null, "QUJD"));
-        assertThat(control.screenshot(OWNER, null, List.of()).read().status()).as("사진도 버린다").isEqualTo(PageReadStatus.PAGE_CHANGED);
+        assertThat(control.screenshot(browser(OWNER), null, List.of()).read().status()).as("사진도 버린다").isEqualTo(PageReadStatus.PAGE_CHANGED);
 
         screens.answer = new BrowserScreenLink.Done<>(new BrowserScreenLink.Screen(
             "A1", List.of(), "https://mail.example.com/inbox", "http://10.0.0.1/", "https://mail.example.com/inbox", page, null));
-        assertThat(control.read(OWNER, null, List.of()).read().status()).as("읽기 식이 돈 문서의 주소도 본다").isEqualTo(PageReadStatus.PAGE_CHANGED);
+        assertThat(control.read(browser(OWNER), null, List.of()).read().status()).as("읽기 식이 돈 문서의 주소도 본다").isEqualTo(PageReadStatus.PAGE_CHANGED);
     }
 
 
@@ -394,7 +395,7 @@ class BrowserTabControlTest {
         screens.current = "A1";
         List<OwnedSite> owned = List.of(new OwnedSite("example.com", "mail-plugin"));
 
-        ScreenRead read = control.read(OWNER, null, owned);
+        ScreenRead read = control.read(browser(OWNER), null, owned);
 
         assertThat(read.connectorId()).isEqualTo("mail-plugin");
         assertThat(read.read().status()).isNotEqualTo(PageReadStatus.OK);
@@ -408,7 +409,7 @@ class BrowserTabControlTest {
         ownerCdp.pages.add(new CdpTarget("A9", "", "http://router.internal/"));
         screens.current = "A9";
 
-        ScreenRead read = control.read(OWNER, null, List.of(new OwnedSite("router.internal", "router-plugin")));
+        ScreenRead read = control.read(browser(OWNER), null, List.of(new OwnedSite("router.internal", "router-plugin")));
 
         assertThat(read.read().status()).isEqualTo(PageReadStatus.NON_PUBLIC_ADDRESS);
         assertThat(read.connectorId()).isNull();
@@ -421,13 +422,14 @@ class BrowserTabControlTest {
         "tab_in_use, UNKNOWN_TAB",
         "page_changed, PAGE_CHANGED",
         "page_unreachable, PAGE_UNREACHABLE",
+        "page_waiting, PAGE_WAITING",
         "secret_visible, SECRET_VISIBLE",
         "too_large, TOO_LARGE"})
     @DisplayName("서비스의 원인 code 마다 옮기기 전과 같은 읽기 결과로 옮긴다")
     void mapsServiceCodesToReadStatus(String code, PageReadStatus status) {
         screens.answer = new BrowserScreenLink.Refused<>(code, "", "", "");
 
-        assertThat(control.screenshot(OWNER, null, List.of()).read().status()).isEqualTo(status);
+        assertThat(control.screenshot(browser(OWNER), null, List.of()).read().status()).isEqualTo(status);
     }
 
 
@@ -436,13 +438,13 @@ class BrowserTabControlTest {
     void crashedTabIsReportedAndRecoveredByService() {
         screens.answer = new BrowserScreenLink.Refused<>("tab_crashed", "", "", "A1");
 
-        assertThatThrownBy(() -> control.read(OWNER, null, List.of()))
+        assertThatThrownBy(() -> control.read(browser(OWNER), null, List.of()))
             .isInstanceOfSatisfying(CrashedTabException.class, ex -> {
                 assertThat(ex.tabId()).isEqualTo("A1");
                 assertThat(CdpFailure.crashed(ex)).isTrue();
             });
 
-        control.crashed(OWNER, "A1");
+        control.crashed(browser(OWNER), "A1");
         assertThat(screens.calls).contains("screen.recover:A1");
         assertThat(ownerCdp.closed).as("Control Plane 이 직접 닫지 않는다").isEmpty();
     }
@@ -452,20 +454,20 @@ class BrowserTabControlTest {
     @DisplayName("닿지 못했거나 서비스가 Chromium 에 닿지 못했다고 답하면 실패로 끝나고, Chromium 연결이 끊긴 것만 끊김 신호의 종류를 담는다")
     void unreachableAndChromiumFailuresThrow() {
         screens.answer = new BrowserScreenLink.Unreachable<>();
-        assertThatThrownBy(() -> control.read(OWNER, null, List.of())).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> control.read(browser(OWNER), null, List.of())).isInstanceOf(IllegalStateException.class)
             .satisfies(ex -> assertThat(CdpFailure.kindOf(ex)).isEmpty());
 
         for (String code : List.of("chromium_unreachable", "timeout", "internal", "stale_request", "unknown_operation")) {
             screens.answer = new BrowserScreenLink.Refused<>(code, "", "", "");
-            assertThatThrownBy(() -> control.read(OWNER, null, List.of())).as(code).isInstanceOf(IllegalStateException.class)
+            assertThatThrownBy(() -> control.read(browser(OWNER), null, List.of())).as(code).isInstanceOf(IllegalStateException.class)
                 .satisfies(ex -> assertThat(CdpFailure.kindOf(ex)).isEmpty());
         }
 
         screens.answer = new BrowserScreenLink.Refused<>("chromium_unreachable", "closed", "", "");
-        assertThatThrownBy(() -> control.read(OWNER, null, List.of()))
+        assertThatThrownBy(() -> control.read(browser(OWNER), null, List.of()))
             .satisfies(ex -> assertThat(CdpFailure.kindOf(ex)).contains(CdpFailure.Kind.CLOSED));
         screens.answer = new BrowserScreenLink.Refused<>("chromium_unreachable", "connect", "", "");
-        assertThatThrownBy(() -> control.read(OWNER, null, List.of()))
+        assertThatThrownBy(() -> control.read(browser(OWNER), null, List.of()))
             .satisfies(ex -> assertThat(CdpFailure.kindOf(ex)).contains(CdpFailure.Kind.CONNECT));
     }
 
@@ -475,14 +477,14 @@ class BrowserTabControlTest {
     void blankScreenGoesOnlyToCurrentScreen() {
         screens.current = "A2";
 
-        control.blankScreen(OWNER);
+        control.blankScreen(browser(OWNER));
 
         assertThat(ownerCdp.blanked).containsExactly("A2");
         assertThat(screens.navigated).isEmpty();
         assertThat(otherCdp.blanked).isEmpty();
 
         when(holds.human(OWNER)).thenReturn(true);
-        assertThatThrownBy(() -> control.blankScreen(OWNER))
+        assertThatThrownBy(() -> control.blankScreen(browser(OWNER)))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
         assertThat(ownerCdp.blanked).hasSize(1);
     }
@@ -494,7 +496,7 @@ class BrowserTabControlTest {
         ownerCdp.pages.clear();
         screens.current = null;
 
-        control.blankScreen(OWNER);
+        control.blankScreen(browser(OWNER));
 
         assertThat(ownerCdp.blanked).isEmpty();
         assertThat(screens.navigated).isEmpty();
@@ -506,48 +508,48 @@ class BrowserTabControlTest {
     @DisplayName("누르기가 쓸 지금 화면은 서비스의 목록 동작으로 얻고, 주소로 가기는 살아 있는 창이 없으면 서비스가 만든 빈 화면에 연다")
     void currentScreenComesFromService() {
         screens.current = "A2";
-        assertThat(control.current(OWNER)).map(CdpTarget::id).contains("A2");
+        assertThat(control.current(browser(OWNER))).map(CdpTarget::id).contains("A2");
         assertThat(screens.calls).containsExactly("screen.tabs");
 
         ownerCdp.pages.clear();
         screens.current = null;
-        assertThat(control.navigate(OWNER, "https://example.com/", true)).map(CdpTarget::url).contains("https://example.com/");
+        assertThat(control.navigate(browser(OWNER), "https://example.com/", true)).map(CdpTarget::url).contains("https://example.com/");
         assertThat(screens.calls).contains("screen.navigate").doesNotContain("screen.ensure");
         assertThat(screens.navigated).containsExactly("https://example.com/");
 
         screens.unreachable = true;
-        assertThatThrownBy(() -> control.current(OWNER)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> control.current(browser(OWNER))).isInstanceOf(IllegalStateException.class);
     }
 
 
     @Test
     @DisplayName("비서의 읽기와 열기는 알림창을 닫고 글을 받지만, 서버의 확인과 연결 흐름의 열기는 닫지 않고, 떠 있는 확인 창은 그 상태로 알린다")
     void closesAlertsOnlyForTheAssistant() {
-        control.read(OWNER, null, List.of());
-        control.readLeavingAlerts(OWNER, null, List.of());
+        control.read(browser(OWNER), null, List.of());
+        control.readLeavingAlerts(browser(OWNER), null, List.of());
         assertThat(screens.rules).extracting(BrowserScreenLink.Rules::closesAlerts).containsExactly(true, false);
 
         PageDialogs closed = new PageDialogs(null, List.of(new PageDialog("alert", "점검 안내")));
         screens.navigateAnswer = new BrowserScreenLink.Done<>(new BrowserScreenLink.Navigated("A1", "about:blank", "https://example.com/", closed));
-        assertThat(control.open(OWNER, null, "https://example.com/", true, List.of())).map(PageOpened::dialogs).contains(closed);
+        assertThat(control.open(browser(OWNER), null, "https://example.com/", true, List.of())).map(PageOpened::dialogs).contains(closed);
         assertThat(screens.navigateExcluded).isNotNull();
-        control.navigate(OWNER, "https://example.com/", true);
+        control.navigate(browser(OWNER), "https://example.com/", true);
         assertThat(screens.navigateExcluded).as("연결 흐름은 글을 전하지 않아 닫지 않는다").isNull();
 
         PageDialogs open = new PageDialogs(new PageDialog("confirm", "나갈까요?"), List.of());
         screens.answer = new BrowserScreenLink.Refused<>("dialog_open", "", "", "A1", open);
-        ScreenRead read = control.read(OWNER, null, List.of());
+        ScreenRead read = control.read(browser(OWNER), null, List.of());
         assertThat(read.read().status()).isEqualTo(PageReadStatus.DIALOG_OPEN);
         assertThat(read.tabId()).isEqualTo("A1");
         assertThat(read.dialogs()).isEqualTo(open);
 
         screens.answer = new BrowserScreenLink.Refused<>("timeout", "timeout", "", "A1", closed);
-        ScreenRead late = control.read(OWNER, null, List.of());
+        ScreenRead late = control.read(browser(OWNER), null, List.of());
         assertThat(late.read().status()).as("알림창을 닫은 뒤 마감에 걸려도 글을 잃지 않는다").isEqualTo(PageReadStatus.PAGE_CHANGED);
         assertThat(late.dialogs()).isEqualTo(closed);
 
         kept.add("A1");
-        ScreenRead kept = control.read(OWNER, null, List.of());
+        ScreenRead kept = control.read(browser(OWNER), null, List.of());
         assertThat(kept.read().status()).as("읽는 사이 지킬 창이 됐으면 글을 버린다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
         assertThat(kept.dialogs()).isEqualTo(PageDialogs.NONE);
     }
@@ -557,19 +559,19 @@ class BrowserTabControlTest {
     @DisplayName("주소로 가기는 서비스에 한 번만 보낸다. 닿지 못해도 다시 보내지 않고, 렌더러가 죽었다는 거절은 죽은 탭 오류이며, 내부 주소는 보내지 않는다")
     void navigateIsSentOnce() {
         screens.unreachable = true;
-        assertThatThrownBy(() -> control.navigate(OWNER, "https://example.com/", true)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> control.navigate(browser(OWNER), "https://example.com/", true)).isInstanceOf(IllegalStateException.class);
         assertThat(screens.count("screen.navigate")).isEqualTo(1);
 
         screens.unreachable = false;
         screens.navigateAnswer = new BrowserScreenLink.Refused<>("tab_crashed", "", "", "A1");
-        assertThatThrownBy(() -> control.navigate(OWNER, "https://example.com/", true))
+        assertThatThrownBy(() -> control.navigate(browser(OWNER), "https://example.com/", true))
             .isInstanceOfSatisfying(CrashedTabException.class, ex -> assertThat(ex.tabId()).isEqualTo("A1"));
         screens.navigateAnswer = new BrowserScreenLink.Refused<>("owned_site", "", "", "");
-        assertThatThrownBy(() -> control.navigate(OWNER, "https://example.com/", true)).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> control.navigate(browser(OWNER), "https://example.com/", true)).isInstanceOf(IllegalStateException.class)
             .isNotInstanceOf(CrashedTabException.class);
         assertThat(screens.count("screen.navigate")).isEqualTo(3);
 
-        assertThatThrownBy(() -> control.navigate(OWNER, "http://192.168.0.1/admin", true)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> control.navigate(browser(OWNER), "http://192.168.0.1/admin", true)).isInstanceOf(IllegalArgumentException.class);
         assertThat(screens.count("screen.navigate")).isEqualTo(3);
     }
 

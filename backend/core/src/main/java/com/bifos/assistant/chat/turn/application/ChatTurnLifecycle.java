@@ -41,6 +41,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.responsetime.application.ResponseTimeRecorder;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -141,7 +142,12 @@ class ChatTurnLifecycle {
         }
         // 사람이 없는 실행은 Hermes 에 보내기 전에 적는다. 도구 판정이 도는 중에 이 값을 읽는다.
         if (TurnIntent.unattended(intent)) {
-            executionMarks.markUnattended(execution.id());
+            try {
+                executionMarks.markUnattended(execution.id());
+            } catch (RuntimeException ex) {
+                chatRunEvents.failBeforeRun(pending, ex);
+                throw ex;
+            }
         }
         return pending;
     }
@@ -157,7 +163,7 @@ class ChatTurnLifecycle {
         try {
             check.started(pending.execution().id(), pending.conversation().hermesRootSessionId());
         } catch (RuntimeException ex) {
-            failBeforeRun(pending, ex);
+            chatRunEvents.failBeforeRun(pending, ex);
             throw ex;
         }
     }
@@ -175,18 +181,11 @@ class ChatTurnLifecycle {
             }
         } catch (RuntimeException ex) {
             if (results.memoryReadOnly()) {
-                failBeforeRun(pending, ex);
+                chatRunEvents.failBeforeRun(pending, ex);
                 throw ex;
             }
             log.warn("전달 시도에 실행 줄을 잇지 못했다 attempt={} executionId={}", results.attempt(), executionId, ex);
         }
-    }
-
-
-    private void failBeforeRun(PendingTurn pending, RuntimeException exception) {
-        String code = exception instanceof ApiException api ? api.code().name() : ErrorCode.INTERNAL_ERROR.name();
-        executions.fail(pending.execution(), code);
-        chatRunEvents.append(pending, ExecutionEventType.RUN_FAILED, code);
     }
 
 
@@ -198,41 +197,73 @@ class ChatTurnLifecycle {
             result.sessionId() == null || result.sessionId().isBlank() ? null : result.sessionId(),
             now);
 
-        AgentExecution execution = executions.complete(pending.execution(), pending.agent(), result, requested);
-        chatRunEvents.append(pending, ExecutionEventType.RUN_COMPLETED, null);
-        if (result.sessionLost()) {
-            // 런타임이 앞 세션을 불러오지 못해 새 세션으로 돌았다. 답 앞에 알린다(docs/features/platform/runtime-abstraction/spec.md DECISION21)
-            ChatMessage notice = messages.save(
-                ChatMessage.fromSystem(pending.conversation().id(), SESSION_LOST_NOTICE, clock.instant()));
-            pending.onEvent()
-                .accept(ChatEvent.system(pending.conversation().publicId(), notice.id(), notice.content()));
-        }
         String answer = result.output() == null ? "" : result.output();
         if (pending.intent() instanceof TurnIntent.ProactiveCheck proactive) {
+            // 살펴보기 줄은 답을 남긴 뒤에야 끝난다. 그 사이 죽으면 ProactiveCheckRecovery 가 실패로 닫고 알리므로 답과 묶지 않는다
+            AgentExecution execution = executions.complete(pending.execution(), pending.agent(), result, requested);
+            chatRunEvents.append(pending, ExecutionEventType.RUN_COMPLETED, null);
+            publishNotice(pending, saveSessionLost(pending, result));
             return finishCheck(pending, proactive.check(), execution.id(), answer);
         }
-        // 예약 작업의 답 끝 알림용 요약 줄은 대화에 남기지 않고 알림 본문으로만 넘긴다(알림 스펙 DECISION25)
-        NoticeSummary notice = pending.intent() instanceof TurnIntent.Scheduled ? NoticeSummary.split(answer) : new NoticeSummary(answer, null);
-        String split = notice.text();
-        // 답 저장과 응답 시간의 답 저장 시각을 한 트랜잭션에 둔다. 답 저장이 실패한 실행을 완료로 세지 않는다(응답 시간 추이 설계)
-        // 같은 트랜잭션에서 처음 켠 사이트의 유지 안내 줄을 답 끝에 붙이고 사용자 줄에 적는다(login-keep 설계 「답 끝 안내 줄」)
-        String[] saved = new String[1];
-        ChatMessage message = transactions.execute(status -> {
-            saved[0] = siteNotices.append(pending.user().id(), pending.intent(), execution.id(), split);
-            ChatMessage line = messages.save(answerMessage(pending, saved[0], execution.id()));
-            responseTimes.answered(execution.id(), clock.instant());
-            return line;
-        });
-        answer = saved[0];
-        starterSuggestions.refreshIfStale(pending.user(), pending.agent());
+        // 답 끝의 알림용 요약 줄은 어느 turn 이든 대화에 남기지 않는다. 알림 본문으로 넘기는 것은 예약 작업뿐이다(알림 스펙 DECISION25)
+        NoticeSummary notice = NoticeSummary.ofFinished(answer);
+        Finished finished = saveAnswer(pending, result, requested, notice.text());
+        chatRunEvents.append(pending, ExecutionEventType.RUN_COMPLETED, null);
+        publishNotice(pending, finished.notice());
+        starterSuggestions.refreshIfStale(pending.user(), pending.agent(), pending.execution().quotaScope() == QuotaScope.EVALUATION);
         return new ChatTurn(
             pending.conversation().id(),
             pending.conversation().publicId(),
-            execution.id(),
-            answer,
-            message.id(),
+            pending.execution().id(),
+            finished.text(),
+            finished.message().id(),
             false,
-            notice.summary());
+            pending.intent() instanceof TurnIntent.Scheduled ? notice.summary() : null);
+    }
+
+
+    /**
+     * 실행의 완료와 답을 한 트랜잭션에서 적는다. 따로 적으면 그 사이 프로세스가 죽을 때 답이 사라지고, 기동 정리는 {@code RUNNING} 줄만 보므로 찾지 못한다.
+     *
+     * <p>응답 시간의 답 저장 시각과 처음 켠 사이트의 유지 안내 줄도 함께 적는다(응답 시간 추이 설계, login-keep 설계 「답 끝 안내 줄」). 저장하지 못하면
+     * 실행이 {@code RUNNING} 으로 남지 않게 실패로 적고 예외를 그대로 올린다.
+     */
+    private Finished saveAnswer(PendingTurn pending, RunResult result, ModelChoice requested, String answer) {
+        try {
+            return executions.completeWith(pending.execution(), pending.agent(), result, requested, execution -> {
+                Long executionId = execution.id();
+                ChatMessage lost = saveSessionLost(pending, result);
+                String text = siteNotices.append(pending.user().id(), pending.intent(), executionId, answer);
+                ChatMessage message = messages.save(answerMessage(pending, text, executionId));
+                responseTimes.answered(executionId, clock.instant());
+                return new Finished(lost, message, text);
+            });
+        } catch (RuntimeException ex) {
+            try {
+                executions.fail(pending.execution(), pending.agent(), result, requested, ErrorCode.INTERNAL_ERROR.name());
+                chatRunEvents.append(pending, ExecutionEventType.RUN_FAILED, ErrorCode.INTERNAL_ERROR.name());
+            } catch (RuntimeException failure) {
+                // 줄이 RUNNING 으로 남아 다음 기동의 정리가 Hermes 에 물어 답을 다시 적는다
+                ex.addSuppressed(failure);
+            }
+            throw ex;
+        }
+    }
+
+
+    /** 런타임이 앞 세션을 불러오지 못해 새 세션으로 돌았으면 답 앞에 알림 줄을 남긴다(docs/features/platform/runtime-abstraction/spec.md DECISION21). 아니면 null 이다. */
+    private ChatMessage saveSessionLost(PendingTurn pending, RunResult result) {
+        return result.sessionLost()
+            ? messages.save(ChatMessage.fromSystem(pending.conversation().id(), SESSION_LOST_NOTICE, clock.instant()))
+            : null;
+    }
+
+
+    /** 저장한 알림 줄을 화면에 낸다. 커밋한 뒤에 부른다. */
+    private static void publishNotice(PendingTurn pending, ChatMessage notice) {
+        if (notice != null) {
+            pending.onEvent().accept(ChatEvent.system(pending.conversation().publicId(), notice.id(), notice.content()));
+        }
     }
 
 
@@ -263,31 +294,28 @@ class ChatTurnLifecycle {
     }
 
 
+    /** 중지로 끝난 turn 을 적는다. 취소와 멈춘 자리까지의 답은 {@link #saveAnswer} 와 같은 까닭으로 한 트랜잭션에서 적는다. */
     ChatTurn cancel(PendingTurn pending, RunResult result, ModelChoice requested) {
-        AgentExecution execution = executions.cancel(pending.execution(), pending.agent(), result, requested);
         String answer;
         synchronized (pending) {
-            chatRunEvents.append(pending, ExecutionEventType.RUN_CANCELLED, null);
             // 결과에 쓸 답이 없으면 멈춘 자리까지의 스트림 조각을 쓴다(ADR-021).
             // 조각도 없으면 답 메시지를 남기지 않아 [다시 시도] 가 된다.
             String stopped = result == null ? null : result.stoppedAnswer(pending.command().target().kind());
             answer = stopped == null ? pending.streamed().toString() : stopped;
         }
+        String stoppedNotice = null;
         if (pending.intent() instanceof TurnIntent.ProactiveCheck proactive) {
             // 검사하지 않은 답이 대화에 남지 않게 그때까지의 답 대신 멈춤 알림 줄만 남긴다.
             answer = "";
-            String stopped = proactive.check().stoppedNotice();
-            if (stopped != null) {
-                ChatMessage notice = messages.save(
-                    ChatMessage.fromSystem(pending.conversation().id(), stopped, clock.instant()));
-                pending.onEvent()
-                    .accept(ChatEvent.system(pending.conversation().publicId(), notice.id(), notice.content()));
-            }
+            stoppedNotice = proactive.check().stoppedNotice();
         }
-        if (pending.intent() instanceof TurnIntent.Scheduled) {
-            answer = NoticeSummary.split(answer).text();
+        answer = NoticeSummary.split(answer).text();
+        Finished finished = saveStopped(pending, result, requested, stoppedNotice, answer);
+        synchronized (pending) {
+            chatRunEvents.append(pending, ExecutionEventType.RUN_CANCELLED, null);
         }
-        ChatMessage message = answer.isBlank() ? null : messages.save(answerMessage(pending, answer, execution.id()));
+        publishNotice(pending, finished.notice());
+        ChatMessage message = finished.message();
         if (result != null
             && result.sessionId() != null
             && !result.sessionId().isBlank()) {
@@ -298,23 +326,48 @@ class ChatTurnLifecycle {
         return new ChatTurn(
             pending.conversation().id(),
             pending.conversation().publicId(),
-            execution.id(),
+            pending.execution().id(),
             answer,
             message == null ? null : message.id(),
             true);
     }
 
 
+    /** 저장하지 못하면 취소만 따로 적고 예외를 그대로 올린다. 멈춘 실행은 {@code RUNNING} 으로 남지 않는다. */
+    private Finished saveStopped(PendingTurn pending, RunResult result, ModelChoice requested, String stoppedNotice, String answer) {
+        Long conversationId = pending.conversation().id();
+        try {
+            return executions.cancelWith(pending.execution(), pending.agent(), result, requested, execution -> {
+                ChatMessage notice = stoppedNotice == null ? null
+                    : messages.save(ChatMessage.fromSystem(conversationId, stoppedNotice, clock.instant()));
+                ChatMessage message = answer.isBlank() ? null : messages.save(answerMessage(pending, answer, execution.id()));
+                return new Finished(notice, message, answer);
+            });
+        } catch (RuntimeException ex) {
+            try {
+                executions.cancel(pending.execution(), pending.agent(), result, requested);
+                chatRunEvents.append(pending, ExecutionEventType.RUN_CANCELLED, null);
+            } catch (RuntimeException failure) {
+                ex.addSuppressed(failure);
+            }
+            throw ex;
+        }
+    }
+
+
     /**
      * 사람이 보낸 turn 의 실행에 질문을 잇는다(ADR-20261204 / memory-auto-save). 잇지 못해도 turn 은 잇는다. 그 실행에서 남긴 기억에는 사람이 묻지 않은 실행
-     * 표시가 붙는다.
+     * 표시가 붙는다. 질문 없는 실행을 이어 연 turn 과 카드에서 그만둔 뒤의 마무리 turn 은 질문 대신 그 앞 실행을 서로 다른 종류로 적는다.
      */
-    void recordQuestion(Long executionId, Long questionId) {
-        if (questionId == null) {
-            return;
-        }
+    void recordQuestion(Long executionId, Long questionId, TurnIntent intent) {
         try {
-            executionQuestions.link(executionId, questionId);
+            if (questionId != null) {
+                executionQuestions.link(executionId, questionId);
+            } else if (intent instanceof TurnIntent.LoginContinuation(Long origin) && origin != null) {
+                executionQuestions.continueFrom(executionId, origin);
+            } else if (intent instanceof TurnIntent.StopReply(Long origin) && origin != null) {
+                executionQuestions.stopFrom(executionId, origin);
+            }
         } catch (RuntimeException ex) {
             log.warn("could not link the turn question executionId={}", executionId, ex);
         }
@@ -367,14 +420,24 @@ class ChatTurnLifecycle {
 
     /**
      * turn 전용 지시다. 실행 기록의 지문을 뜬 뒤에 붙는다. 질문 카드의 형식 안내, turn 종류의 지시, 사람이 보낸 turn 이면 단계가 붙은 부탁의 안내,
-     * 비서의 루트 turn 이면 「지금 맡았거나 챙기는 일」 구역, 대화 turn 이면 오늘 날짜 줄의 차례다.
+     * 비서의 루트 turn 이면 「지금 맡았거나 챙기는 일」 구역, 오늘 날짜 줄의 차례다.
      */
     private String turnInstructions(CurrentUser user, String instructions, TurnIntent intent) {
         String appended = TurnIntent.appendTo(AskFormat.appendTo(instructions), intent);
         if (intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.RetryQuestion) {
             appended = TaskStepsGuide.appendTo(appended);
         }
-        appended = openWork.appendTo(appended, user, intent);
-        return TurnIntent.scope(intent).conversation() ? turnDate.appendTo(appended) : appended;
+        return turnDate.appendTo(openWork.appendTo(appended, user, intent));
+    }
+
+
+    /**
+     * 실행의 끝과 함께 저장한 것이다.
+     *
+     * @param notice 답 앞에 남긴 알림 줄. 없으면 null
+     * @param message 저장한 답. 남기지 않았으면 null
+     * @param text 저장한 답 글
+     */
+    private record Finished(ChatMessage notice, ChatMessage message, String text) {
     }
 }

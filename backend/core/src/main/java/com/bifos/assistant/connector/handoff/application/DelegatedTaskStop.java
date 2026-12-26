@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
-import com.bifos.assistant.orchestration.application.dto.SubtaskStopResult;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskStopResult;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.chat.turn.application.port.OpenWorksSource;
 import com.bifos.assistant.chat.turn.application.dto.OpenWork;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -15,10 +15,11 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskStopView;
 import com.bifos.assistant.connector.handoff.domain.TaskActionRow;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.handoff.infra.TaskExecutionRepository;
-import com.bifos.assistant.orchestration.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.List;
@@ -35,7 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 맡긴 일 카드 하나를 그만둔다(single-chat-ui spec REQ9). 순서와 답은 {@code docs/features/chat/single-chat-ui/design.md} 의 「그만두기(PR4)」 가
  * 갖는다.
  *
- * <p>한 트랜잭션 안에서 카드의 기준 실행 줄을 잠그고 카드를 다시 만든 뒤, 기다리는 승인을 거절하고 열린 넘기기를 닫는다. 실행은 커밋한 뒤에 멈춘다.
+ * <p>한 트랜잭션 안에서 사용자 줄과 카드의 기준 실행 줄을 잠그고 카드를 다시 만든 뒤, 기다리는 승인을 거절하고 열린 넘기기를 닫는다. 실행은 커밋한 뒤에 멈춘다.
  * 그 카드의 실행과 그 아래, 「다 했어요」 로 이어 간 turn 만 멈추고 같은 turn 의 다른 카드는 건드리지 않는다.
  *
  * <p>두 창의 그만두기는 기준 실행 줄의 잠금이 순서를 정한다. 앞 요청이 커밋한 뒤 멈춤이 끝나기 전에 들어온 뒤 요청을 알아보려고, 멈추는 중인 카드
@@ -57,6 +58,7 @@ public class DelegatedTaskStop implements OpenWorksSource {
     private final AgentDelegationService delegations;
     private final ChatService chat;
     private final TransactionTemplate transactions;
+    private final AppUserRepository users;
     private final Clock clock;
 
     /** 멈추는 중인 카드의 기준 실행 번호다. 잠금 안에서 넣고 멈춤이 끝나면 뺀다. */
@@ -91,8 +93,10 @@ public class DelegatedTaskStop implements OpenWorksSource {
             decision.task().delegations().forEach(delegations::stopSubtree);
             decision.task().turns().forEach(rootId -> stopTurn(user, rootId));
             // 커밋한 뒤 멈추기까지 그 실행이 새로 낸 승인과 넘기기를 닫는다. 이미 멈췄으므로 도는 승인이 있어도 되돌리지 않는다.
-            transactions.executeWithoutResult(status -> cards.task(user, conversationId, taskId)
-                .ifPresent(task -> close(user, task.rows(), false)));
+            transactions.executeWithoutResult(status -> {
+                users.findByIdForUpdate(user.id());
+                cards.task(user, conversationId, taskId).ifPresent(task -> close(user, task.rows(), false));
+            });
         } finally {
             stopping.remove(taskId);
         }
@@ -159,6 +163,8 @@ public class DelegatedTaskStop implements OpenWorksSource {
 
     /** @param marked 멈추는 중 표시를 이 요청이 넣었으면 첫 칸이 참이 된다 */
     private Decision decide(CurrentUser user, Long conversationId, Long taskId, boolean[] marked) {
+        // 결제 묶음까지 닫을 수 있어 결제 전이와 같은 순서로 사용자 줄을 먼저 잠근다. 나중에 잠그면 승인과 서로 기다릴 수 있다
+        users.findByIdForUpdate(user.id());
         executions.lockById(taskId)
             .filter(anchor -> Objects.equals(anchor.userId(), user.id()) && Objects.equals(anchor.conversationId(), conversationId))
             .orElseThrow(DelegatedTaskStop::notFound);
@@ -205,7 +211,7 @@ public class DelegatedTaskStop implements OpenWorksSource {
             // 그만두기는 이어 가는 글을 보내지 않으므로 남긴 탭을 놓을 쪽이 없다. 닫으면서 함께 놓는다.
             boolean done = handoffRows.findByPublicId(row.publicId())
                 .filter(action -> Objects.equals(action.userId(), user.id()))
-                .map(action -> handoffs.close(action, true, HandoffOutcome.STOPPED))
+                .map(action -> handoffs.abandon(action, true, HandoffOutcome.STOPPED))
                 .orElse(false);
             closed += done ? 1 : 0;
         }

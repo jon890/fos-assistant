@@ -7,6 +7,8 @@ import {
   pressedWorking,
   rejectedText,
   safeLoginCardState,
+  hintText,
+  refusedText,
   unpressedText,
   withRo,
   workingText,
@@ -20,6 +22,9 @@ const STATE: LoginCardState = {
   fields: ["username", "password"],
   notice: null,
   unpressed: null,
+  hint: null,
+  refusedReason: null,
+  refusedSite: null,
   tab: "ABC123",
   approval: null,
   providers: [],
@@ -34,6 +39,7 @@ const STATE: LoginCardState = {
   working: null,
   siteMessage: null,
   saved: null,
+  savesLogin: false,
   humanMethod: null,
   humanTitle: null,
   choices: [],
@@ -80,6 +86,39 @@ test("사람 할 일 카드의 화면 이름 글과 이어 가기 단추를 받�
   assert.deepEqual(safeLoginCardState(STATE)?.choices, []);
 });
 
+test("「다 했어요」 를 확인하는 중과 사이트가 까닭 없이 받지 않은 카드를 받아 정해 둔 문구로 보인다", () => {
+  const finishing = safeLoginCardState({
+    ...STATE,
+    step: "WORKING",
+    fields: [],
+    working: "request",
+    hint: "checking",
+  });
+  const refused = safeLoginCardState({
+    ...STATE,
+    hint: "not_accepted",
+    screen: "primary",
+  });
+
+  assert.equal(
+    finishing && loginCardText(finishing),
+    "로그인을 확인하고 있어요. 끝나면 이어서 할게요.",
+  );
+  assert.equal(
+    refused && hintText(refused),
+    "사이트가 로그인을 받지 않았어요. 화면을 열어 확인해 주세요.",
+  );
+});
+
+test("「다 했어요」 의 확인이 늦게 실패한 카드는 다시 할 일을 알리고, 모르는 안내 값이 와도 카드를 버리지 않는다", () => {
+  const late = safeLoginCardState({ ...STATE, hint: "not_done" });
+  const unknown = safeLoginCardState({ ...STATE, hint: "later_added" });
+
+  assert.match((late && hintText(late)) ?? "", /아직 로그인이 안 됐어요/);
+  assert.deepEqual(unknown, STATE);
+  assert.equal(hintText(STATE), null);
+});
+
 test("로그인 카드 상태는 계약 안의 단계, 칸, 안내, 탭만 받는다", () => {
   assert.deepEqual(safeLoginCardState(STATE), STATE);
   assert.equal(
@@ -108,12 +147,74 @@ test("로그인 카드 상태는 계약 안의 단계, 칸, 안내, 탭만 받�
     { ...STATE, step: "PASSWORD" },
     { ...STATE, fields: ["username", "otp"] },
     { ...STATE, notice: "re-logging" },
+    { ...STATE, notice: "elsewhere" },
     { ...STATE, tab: "../tab" },
     { ...STATE, site: 1 },
     null,
     [],
   ])
     assert.equal(safeLoginCardState(broken), null, JSON.stringify(broken));
+});
+
+test("실제 도메인을 보이라는 표시는 참일 때만 카드에 넘긴다", () => {
+  const provider = {
+    site: "example.org",
+    siteName: "example.org",
+    name: "모모",
+  };
+  const confirm = (confirmSite: unknown) =>
+    safeLoginCardState({ ...STATE, provider: { ...provider, confirmSite } })
+      ?.provider?.confirmSite;
+  assert.equal(confirm(true), true);
+  assert.equal(confirm("yes"), undefined);
+});
+
+test("로그인 카드와 계정 제공자의 파비콘은 제한 안의 PNG 주소만 받는다", () => {
+  const provider = {
+    site: "example.com",
+    siteName: "계정 사이트",
+    name: "계정",
+  };
+  const accepted = safeLoginCardState({
+    ...STATE,
+    faviconDataUri: PNG,
+    provider: { ...provider, faviconDataUri: PNG },
+  });
+  assert.equal(accepted?.faviconDataUri, PNG);
+  assert.equal(accepted?.provider?.faviconDataUri, PNG);
+  for (const faviconDataUri of [
+    "https://example.com/icon.png",
+    "data:image/svg+xml;base64,PHN2Zz4=",
+    "data:image/png;base64," + "A".repeat(32_769),
+  ]) {
+    const kept = safeLoginCardState({
+      ...STATE,
+      faviconDataUri,
+      provider: { ...provider, faviconDataUri },
+    });
+    assert.equal(kept?.faviconDataUri, undefined);
+    assert.deepEqual(kept?.provider, provider);
+  }
+});
+
+test("공개 이름은 카드와 제공자에서 글일 때만 읽고, 모양이 다르면 카드를 버리지 않고 그 이름만 뺀다", () => {
+  const provider = { site: "kakao.com", siteName: "카카오", name: "카카오" };
+  const read = safeLoginCardState({
+    ...STATE,
+    publicSiteName: "NAVER",
+    provider: { ...provider, publicSiteName: "Kakao" },
+  });
+  assert.equal(read?.publicSiteName, "NAVER");
+  assert.equal(read?.provider?.publicSiteName, "Kakao");
+  for (const publicSiteName of [1, "", null, "가".repeat(254)]) {
+    const kept = safeLoginCardState({
+      ...STATE,
+      publicSiteName,
+      provider: { ...provider, publicSiteName },
+    });
+    assert.equal(kept?.publicSiteName, undefined);
+    assert.deepEqual(kept?.provider, provider);
+  }
 });
 
 test("승인 칸은 안내 3개, 남은 초 0~1800, 단추 4개와 정한 모양의 번호만 받고, 없으면 null 이다", () => {
@@ -290,7 +391,7 @@ test("접힌 줄(WORKING), 사이트 거부(REJECTED)와 새 칸을 받고, 옛 
     assert.equal(safeLoginCardState(broken), null, JSON.stringify(broken));
 });
 
-test("접힌 줄은 누른 종류의 글을, 거부 카드는 사이트 문구를 붙인 정해 둔 문장을 보인다", () => {
+test("접힌 줄은 누른 종류의 글을, 거부 카드는 사이트 문구를 붙인 정해 둔 문장을, 응답 없는 사이트의 카드는 다시 해 보라는 문장을 보인다", () => {
   assert.equal(
     loginCardText({ ...STATE, step: "WORKING", working: "credentials" }),
     "네이버 로그인 정보를 확인했어요. 로그인해 볼게요.",
@@ -301,11 +402,20 @@ test("접힌 줄은 누른 종류의 글을, 거부 카드는 사이트 문구�
   );
   assert.equal(
     loginCardText({ ...STATE, step: "REJECTED", siteMessage: "점검 중" }),
-    "네이버 사이트가 로그인을 받지 않았어요: 점검 중",
+    "네이버 (naver.com) 사이트가 로그인을 받지 않았어요: 점검 중",
   );
   assert.equal(
     loginCardText({ ...STATE, step: "REJECTED" }),
-    "네이버 사이트가 로그인을 받지 않았어요.",
+    "네이버 (naver.com) 사이트가 로그인을 받지 않았어요.",
+  );
+  assert.equal(
+    loginCardText({ ...STATE, step: "REJECTED", hint: "no_response" }),
+    "네이버 (naver.com) 사이트가 응답하지 않아요. 잠시 뒤 다시 해 보기를 눌러 주세요.",
+  );
+  assert.equal(
+    loginCardText({ ...STATE, step: "REJECTED", hint: "no_response_blocked" }),
+    "네이버 (naver.com) 사이트가 응답하지 않아요. 화면에서 직접 확인해 주세요.",
+    "사이트가 로그인을 막은 카드는 다시 해 보기를 권하지 않는다",
   );
   assert.equal(
     loginCardText({ ...STATE, step: "HUMAN", siteMessage: "승인해 주세요" }),
@@ -338,11 +448,14 @@ test("누르는 칸으로 접힌 줄의 종류를 정하고, 간편 로그인은
     "카카오 로그인을 확인했어요. 로그인해 볼게요.",
   );
   assert.equal(
-    workingText({ ...STATE, siteName: "" }, "credentials"),
+    workingText({ ...STATE, site: "", siteName: "" }, "credentials"),
     "사이트 로그인 정보를 확인했어요. 로그인해 볼게요.",
   );
   assert.equal(
-    rejectedText("coupang.com", "데이터 요청에 실패 하였습니다"),
+    rejectedText(
+      { ...STATE, site: "coupang.com", siteName: "coupang.com" },
+      "데이터 요청에 실패 하였습니다",
+    ),
     "coupang.com 사이트가 로그인을 받지 않았어요: 데이터 요청에 실패 하였습니다",
   );
 });
@@ -367,6 +480,106 @@ test("누르지 못한 간편 로그인의 이름은 안내에 넣고, 칸이 �
       safeLoginCardState({ ...STATE, unpressed: broken })?.unpressed,
       null,
     );
+});
+
+test("값을 넣지 않은 까닭은 아는 값만 받고, 없거나 모르는 값이면 까닭 없이 카드를 그린다", () => {
+  assert.equal(
+    safeLoginCardState({ ...STATE, refusedReason: "site_changed" })
+      ?.refusedReason,
+    "site_changed",
+  );
+  const { refusedReason: _omitted, ...oldServer } = STATE;
+  assert.equal(safeLoginCardState(oldServer)?.refusedReason, null);
+  for (const unknown of ["new_reason", 1, ""])
+    assert.equal(
+      safeLoginCardState({ ...STATE, refusedReason: unknown })?.refusedReason,
+      null,
+    );
+});
+
+test("다른 사이트라 값을 넣지 않았으면 지금 사이트의 도메인과 다음에 할 일을 알린다", () => {
+  const moved: LoginCardState = {
+    ...STATE,
+    site: "example.net",
+    siteName: "사이트 이름표",
+    refusedReason: "site_changed",
+    refusedSite: "example.net",
+  };
+  const again =
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. example.net 이 맞을 때만 다시 넣어 주세요.";
+  assert.equal(refusedText(STATE), null, "까닭이 없으면 안내도 없다");
+  assert.equal(refusedText(moved), again);
+  assert.equal(
+    refusedText({ ...moved, step: "JUDGING", fields: [] }),
+    again,
+    "화면을 읽는 동안에도 문장이 바뀌지 않는다",
+  );
+  assert.equal(
+    refusedText({ ...moved, step: "UNKNOWN", fields: [] }),
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. example.net 이 맞는지 화면을 열어 확인해 주세요.",
+    "넣을 칸이 없으면 다시 넣으라고 하지 않는다",
+  );
+  assert.equal(
+    refusedText({ ...moved, site: "", refusedSite: null }),
+    "로그인 화면이 다른 사이트로 바뀌어 값을 넣지 않았어요. 지금 어느 사이트인지 화면을 열어 확인해 주세요.",
+    "사이트를 읽지 못했으면 도메인을 짐작하지 않는다",
+  );
+  assert.equal(
+    refusedText({
+      ...moved,
+      site: "naver.com",
+      provider: { site: "example.net", siteName: "example.net", name: "모모" },
+    }),
+    again,
+    "간편 로그인의 계정 화면이면 계정 사이트의 도메인을 쓴다",
+  );
+  const back: LoginCardState = {
+    ...moved,
+    site: "naver.com",
+    siteName: "네이버",
+  };
+  assert.equal(
+    refusedText(back),
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금은 naver.com 화면이에요. 로그인하려던 곳이 naver.com 일 때만 다시 넣어 주세요.",
+    "원래 사이트로 돌아오면 옮겨 갔던 도메인과 지금 도메인을 말하고, 맞는 곳일 때만 넣게 한다",
+  );
+  assert.equal(
+    refusedText({
+      ...back,
+      provider: { site: "momo-id.net", siteName: "momo-id.net", name: "모모" },
+    }),
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금은 momo-id.net 화면이에요. 로그인하려던 곳이 momo-id.net 일 때만 다시 넣어 주세요.",
+    "제3의 사이트로 또 옮겨 갔으면 맞는 곳인지 확인하고 넣게 한다",
+  );
+  assert.equal(
+    refusedText({ ...back, step: "UNKNOWN", fields: [] }),
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금 어느 사이트인지 화면을 열어 확인해 주세요.",
+    "확인 창이 떠 지금 사이트를 모르면 원래 사이트가 맞다고 하지 않는다",
+  );
+  assert.equal(
+    refusedText({ ...back, step: "JUDGING", fields: [] }),
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요.",
+    "화면을 읽는 중이면 다음에 할 일을 아직 말하지 않는다",
+  );
+  const method = {
+    id: "0123456789abcdef",
+    name: "모모",
+    label: "모모로 로그인",
+  };
+  assert.equal(
+    refusedText({ ...moved, method }),
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. example.net 이 맞을 때만 아래 단추로 로그인해 주세요.",
+    "기억한 간편 로그인만 보이는 카드면 단추를 말한다",
+  );
+  assert.equal(
+    refusedText({ ...back, method }),
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금은 naver.com 화면이에요. 로그인하려던 곳이 naver.com 일 때만 아래 단추로 로그인해 주세요.",
+  );
+  assert.match(
+    refusedText({ ...moved, step: "DONE", notice: "reenter" }) ?? "",
+    /값을 저장하지 않았어요/,
+    "저장만 하는 칸이면 저장하지 않았다고 한다",
+  );
 });
 
 test("카드 안내는 단계와 직전 결과로 정해 둔 문구다", () => {
@@ -644,4 +857,12 @@ test("동의 카드와 계정 고르기 카드는 사람이 할 일을 해요체
     loginCardText({ ...STATE, step: "ACCOUNT", fields: [] }),
     "화면에서 직접 계정을 골라 주세요.",
   );
+});
+
+test("이 로그인을 저장하는지는 서버가 참이라고 답했을 때만 참이고, 없거나 모양이 다르면 카드를 버리지 않고 거짓으로 읽는다", () => {
+  const read = (savesLogin: unknown) =>
+    safeLoginCardState({ ...STATE, savesLogin })?.savesLogin;
+  assert.equal(read(true), true);
+  for (const other of [false, undefined, null, "true", {}])
+    assert.equal(read(other), false);
 });

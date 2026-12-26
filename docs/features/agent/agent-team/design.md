@@ -19,7 +19,7 @@
 
 - 에이전트 행(`agent`)은 `code`, `name`, profile, 공개 범위, 주인을 갖는다. 소개, 아이콘, 색 칸이 없다([`data-schema.md`](../../../../backend/docs/data-schema.md) 「agent」). 주인이 이름을 바꾸는 경로도 없다. 관리자 수정(`AgentAdminDtos.UpdateAgentRequest`)도 이름을 받지 않는다.
 - `GET /api/v1/agents` 의 `AgentView` 는 `code`, `name`, `visibility`, `acceptsAttachments`, `editable`, `ownedByMe` 다(`AgentDtos`). 화면 타입은 `web/packages/shared/src/lib/agent.ts` 의 `AgentView` 다.
-- `agent_list` 는 `McpToolService.listAgents` 가 `AgentDelegationService.list` 의 에이전트를 `code`, `name` 으로만 낸다.
+- `agent_list` 는 `McpAgentListTool` 이 `AgentDelegationService.list` 의 에이전트를 `code`, `name` 으로만 낸다.
 - 답 말풍선 `AssistantRow`(`web/src/components/chat/message-bubble.tsx`)가 「비」 머리글자와 「비서」 이름을 고정으로 그린다. 대화 머리의 에이전트 이름은 잠긴 대화의 좁은 화면에서 숨는다(`conversation-session-view.tsx`).
 - 지금은 한 대화의 `ASSISTANT` 답을 모두 그 대화의 에이전트가 쓴다. 대화의 에이전트는 바뀌지 않는다(`docs/features/chat/chat/flow.md` "요구").
 - 첫 로그인의 에이전트는 `FirstAgentCreator` 가 `code` 와 profile 을 사용자의 기본 profile 이름으로, `name` 을 `allowed_person.display_name` 으로 만든다.
@@ -60,8 +60,8 @@ PR1 의 책임이다.
 | `agent.application.port.AgentConnectorNames` (새 port) | `readyConnectorNames(Collection<Long> agentIds)`. `connector` 가 연결과 바인딩이 모두 READY 인 줄을 한 번에 읽고 플러그인 이름을 카탈로그 캐시로 찾는다. 대시보드를 부를 수 있어 「대시보드를 부르지 않는다」 가 약속인 `AgentConnectorBindings` 와 나눈다 |
 | `agent.application.port.ProfileSkillFiles` | `uploadedNames(String profile)` 을 더한다. 지금 버전과 표식 없이 남은 더 새 버전의 이름을 합친다(`NewSkillRules.uploadedNames` 와 같은 기준). `SkillStore` 에 번들 본문을 읽지 않고 디렉터리 이름만 읽는 메서드를 더한다 |
 | `agent.presentation.AgentController`, `AgentDtos` | 새 PATCH 경로와 `AgentView` 의 새 칸 |
-| `mcp.application.McpToolService` | `agent_list` 가 `AgentCapabilitiesReader` 로 같은 값을 싣는다. `McpToolCatalog` 의 설명을 고친다 |
-| `people.application.FirstAgentCreator` | 새 첫 에이전트를 「비서」 와 고정 소개로 만든다 |
+| `mcp.tool.delegate.application.McpAgentListTool` | `agent_list` 가 `AgentCapabilitiesReader` 로 같은 값을 싣는다. `resources/mcp/tools/agent_list.md` 의 설명을 고친다 |
+| `agent.application.FirstAgentCreator` | 새 첫 에이전트를 「비서」 와 고정 소개로 만든다 |
 | `web/src/app/globals.css` | 색 여덟의 밝은 화면·어두운 화면 토큰 쌍([rule-56](../../../code-rules/rule-56.md)) |
 | `web/packages/shared/src/lib/agent-badge.ts` | 색 목록과 토큰 class 대응, 자동 색, 머리글자. 서버 목록과 같은 값을 갖는다 |
 | `web/packages/shared/src/components/agent/agent-badge.tsx` | 아이콘이나 머리글자를 색 원 안에 그리는 부품 하나와, 답 줄에 그 대화의 에이전트를 알리는 context(`AnswerAgentProvider`). 답 말풍선과 기다림 줄이 같은 값을 props 를 거치지 않고 읽는다 |
@@ -121,7 +121,7 @@ DML 은 이미 있는 첫 에이전트를 바꾼다. 아래 조건을 모두 만
 | `color` | 색 이름. 없으면 null |
 | `capabilities` | `{ "connectors": ["네이버 쇼핑"], "skills": ["장보기"] }`. 둘 다 이름순이다 |
 
-`agent_list` 결과 한 줄은 `{ "code", "name", "description", "connectors", "skills" }` 다. 비어 있는 칸은 싣지 않아 매 호출의 글을 줄인다.
+`agent_list` 결과 한 줄은 `{ "code", "name", "description", "connectors", "skills", "detached_connectors" }` 다. `detached_connectors` 는 사용자가 그 에이전트에서 직접 떼어 지금 쓸 수 없는 서비스다. 비어 있는 칸은 싣지 않아 매 호출의 글을 줄인다.
 `agent_list` 설명에 「소개와 붙은 서비스, 스킬을 보고 맡길 에이전트를 고른다」 를 더한다.
 
 ### 할 수 있는 일을 모으기
@@ -169,7 +169,7 @@ REQ3, REQ4 의 책임이다. 테이블은 늘리지 않고 `result_delivery` 에
 ### 지금 구조
 
 - 위임 자식은 실행 줄만 남기고 대화 이력에는 아무것도 남기지 않는다([에이전트와 스킬](../agent-skill/flow.md) 의 "다른 에이전트에게 맡기기"). 이력 API 는 답 줄마다 작업 과정 요약(`activity`)의 자식 수만 센다.
-- 대화 스트림의 `subagent` 사건은 Hermes 안의 하위 에이전트 사건이다. FOS 위임 자식의 시작과 끝은 화면에 사건으로 가지 않는다. 위임은 turn 의 SSE 와 다른 스레드(`DelegationRuns`)에서 돌고, 끝나면 Spring 사건 `DelegationFinished` 만 낸다.
+- 대화 스트림의 `subagent` 사건은 Hermes 안의 하위 에이전트 사건이다. FOS 위임 자식의 시작과 끝은 화면에 사건으로 가지 않는다. 위임은 turn 의 SSE 와 다른 스레드(`DelegationRunner`)에서 돌고, 끝나면 Spring 사건 `DelegationFinished` 만 낸다.
 - 결과 알림 줄은 「쇼핑 담당 에이전트의 결과가 도착했어요」 글만 가진 `SYSTEM` 줄이다(`ChatDeliveryInput.delegationNotice`). 위임 결과가 여럿이면 「○○ 외 N개」 한 줄이다. 전달 묶음은 마지막 시도의 마지막 알림 줄(`last_attempt_notice_message_id`)만 기억한다. 첫 시도는 위임 알림 줄 다음에 승인 결과마다 알림 줄을 더 남기므로, 위임 알림 줄을 묶음에서 찾을 칸이 없다.
 - 승인 카드는 `GET /api/v1/chat/conversations/{id}/connector-actions` 로 그린다. 승인 줄에 요청한 실행의 에이전트(`agent_id`)가 있다. 대화 허락 목록은 이미 대화의 에이전트와 다른 에이전트의 이름을 싣는다(`ConnectorConversationGrantView.agentName`).
 
@@ -180,7 +180,7 @@ REQ3, REQ4 의 책임이다. 테이블은 늘리지 않고 `result_delivery` 에
 | `agent.application.dto.AgentLabel` | 이름표 한 벌(`code`, `name`, `icon`, `color`). 지운 에이전트와 없는 에이전트는 네 칸이 모두 null 이다. 대화 줄(`ConversationView`)과 같은 규칙이다 |
 | `chat.turn.application.DelegationLines` | 맡긴 줄과 결과 도착 줄의 읽기. 답 줄의 실행 번호로 직접 위임 자식을 한 번에, 대화의 묶음으로 결과 알림 줄의 자식을 한 번에, 실행 번호 하나로 사건용 줄 하나를 읽는다 |
 | `chat.nextturn.application.dto.DelegationStarted` (새 사건) | 위임 실행 줄이 생겼다. `DelegationFinished` 와 짝이다. 내는 쪽은 받는 쪽을 모른다 |
-| `orchestration.application.DelegationRuns` | 실행 줄이 생긴 직후 `DelegationStarted` 를 낸다. 알리다 난 예외는 경고 로그만 남긴다 |
+| `orchestration.delegation.application.DelegationRunner` | 실행 줄이 생긴 직후 `DelegationStarted` 를 낸다. 알리다 난 예외는 경고 로그만 남긴다 |
 | `chat.nextturn.application.DelegationLineNotifier` (새 빈) | `DelegationStarted` 와 `DelegationFinished` 를 받아 그 위임이 turn 의 직접 위임이면 `ChatEvent.delegation` 을 `ConversationEventHub` 로 낸다 |
 | `chat.turn.application.dto.ChatEvent` | `delegation` 칸과 생성 함수 `delegation(conversationId, line)` |
 | `chat.delivery` 의 `ResultDelivery`, `ResultDeliveryRecorder` | 새 칸 `delegation_notice_message_id`. 첫 시도가 위임 알림 줄을 저장하면 그 번호를 함께 적고, 다시 전달은 바꾸지 않는다. 알림 줄 번호마다 그 줄이 전한 위임 실행 번호를 돌려준다 |
@@ -275,6 +275,8 @@ REQ3, REQ4 의 책임이다. 테이블은 늘리지 않고 `result_delivery` 에
 
 ## PR3 마법사
 
+2026-12-25 개정: 이 절의 API 와 화면, 떼기는 없앴다([ADR-20261224 / primary-uses-connections](../../../adr/ADR-20261224-primary-uses-connections.md), 연결한 서비스는 비서가 직접 쓴다는 결정). 독립 기능 플러그인을 연결하면 서버가 만드는 차례만 남았고 [흐름 문서](flow.md#전문-에이전트-만들기)가 갖는다. 아래는 처음 만들 때의 설계다.
+
 REQ5, REQ6 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 지금 있는 만들기, 성격 쓰기, 붙이기, 떼기를 한 요청이 차례로 부른다.
 
 ### 지금 구조
@@ -291,11 +293,8 @@ REQ5, REQ6 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 지금 
 | `agent.application.AgentLifecycleService` | `create(user, introduction, visibility)` 를 더한다. 이름만 받던 만들기와 같은 잠금과 상한이고, 행을 저장하기 전에 소개를 함께 적어 소개 저장이 따로 실패하지 않는다 |
 | `connector.connection.application.SpecialistAgentCreator` (새 빈) | 아래 「순서와 거두기」. 만들기, 성격 틀, 붙이기, 떼기를 부르고 실패하면 역순으로 거둔다. 자기 트랜잭션은 없다. 부르는 단계가 각자 잠그고 커밋한다 |
 | `connector.connection.presentation.SpecialistAgentController` | `POST /api/v1/connections/{connectorId}/specialist` |
-| `ConnectorSummary`, `ConnectionDtos.ConnectorView` | `singleBinding` 칸. 화면이 떼기 칸을 잠그는 데 쓴다 |
-| `web/src/lib/specialist-agent.ts` | 제안을 띄울지, 미리 채울 이름·소개·아이콘, 떼기 칸의 글과 잠금, 요청 함수 |
-| `web/src/components/agent/specialist-agent-form.tsx` | 미리 채운 이름·소개·아이콘·색과 떼기 칸, 만들기 단추. 연결 화면과 에이전트 목록이 같은 부품을 쓴다 |
-| `web/src/components/agent/specialist-agent-offer.tsx` | 연결 화면의 제안. 받으면 위 부품. 연결 뒤 고르기는 기본 대화 하나 PR2 에서 저절로 붙이기로 바뀌었다([플러그인 연결](../../connectors/connector/flow.md) 의 "연결 뒤 전문 에이전트에 붙이기") |
-| `web/src/components/agent/specialist-agent-dialog.tsx` | 에이전트 목록의 「전문 에이전트 만들기」. 준비된 연결을 고른 뒤 같은 부품 |
+| `ConnectorSummary`, `ConnectionDtos.ConnectorView` | `singleBinding` 칸. 화면이 떼기 칸을 잠그는 데 썼다. 그 화면을 지워 2026-12-25 에 응답(`ConnectorView`)에서 뺐고, 서버 안의 `ConnectorSummary` 에만 남는다 |
+| 화면의 만들기 부품 | 2026-12-24 에 지웠다([ADR-20261224 / primary-uses-connections](../../../adr/ADR-20261224-primary-uses-connections.md)). 아래 「화면」 의 만들기도 없다 |
 
 ### API
 
@@ -354,6 +353,8 @@ REQ5, REQ6 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 지금 
 소개가 비었으면 그 줄을 뺀다.
 
 ### 화면
+
+아래는 처음 만들 때의 설계다. 연결을 마친 화면의 만들기 제안과 에이전트 목록의 만들기 창은 없앴다(2026-12-24). 지금 화면은 [연결 흐름](../../connectors/connector/flow.md) 의 "연결 뒤 붙이기" 가 갖는다.
 
 | 자리 | 그림 |
 | --- | --- |
@@ -569,7 +570,7 @@ REQ8, REQ9 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 대화�
 - 기본 비서가 없으면(지운 첫 에이전트가 남은 옛 사용자) 만들지 않고 `AGENT_NOT_FOUND` 다. 화면은 새 대화 화면으로 간다
 - 기본 비서가 꺼져 있어도 방은 연다. 보내기는 지금처럼 `AGENT_DISABLED` 다
 
-**기본 비서는 「주인이 요청자이고 profile 이 요청자의 기본 profile(`allowed_person.hermes_profile`)인, 지우지 않은 에이전트」 다.** 칸을 두지 않는다(아래 결정 DECISION25). `agent` 가 `people` 보다 아래라 기존 port `ReservedProfileNames` 에 `profileOf(email)` 을 더하고 `people` 이 구현한다.
+**기본 비서는 「주인이 요청자이고 profile 이 요청자의 기본 profile(`allowed_person.hermes_profile`)인, 지우지 않은 에이전트」 다.** 칸을 두지 않는다(아래 결정 DECISION25). `agent` 의 port `ReservedProfileNames` 에 `profileOf(email)` 을 더하고 `AllowedPersonProfileNames` 가 `user` 의 허용 목록을 읽어 구현한다.
 
 **지우기는 profile 이 허용 목록의 누군가의 기본 profile 인 에이전트를 거절한다.** 주인과 `ADMIN` 모두 `PRIMARY_AGENT_PROTECTED`(409)다. 그런 에이전트는 첫 로그인이 만든 것뿐이다. 만들기가 그 profile 이름을 받지 않기 때문이다(`AgentLifecycleService` 의 profile 이름 판정). 사람을 허용 목록에서 지울 때의 정리(`AgentUserPurge`)는 이 경로를 타지 않아 그대로다. 끄기는 이미 관리자 경로에만 있어 바꾸지 않는다(spec DECISION24).
 
@@ -649,7 +650,7 @@ REQ8, REQ9 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 대화�
 | `chat.turn.presentation.ChatController` | 대화방 두 경로 |
 | `usage.execution.infra.ConversationSessionExecutions` (새 저장소) | 대화와 루트 session 의 첫 실행 시각, 성공한 실행이 있는지. `AgentExecutionRepository` 가 파일 길이 상한에 닿아 따로 둔다 |
 | `agent.application.PrimaryAgents` (새 빈) | 요청자의 기본 비서 찾기와 기본 profile 을 가리키는지 판정. 2026-12-04 부터 관리 목록과 수정 응답의 주인 기준 `primary` 판정(`ownersPrimaryIds`)도 갖는다 |
-| `agent.application.port.ReservedProfileNames`, `people.application.AllowedPersonProfileNames` | `profileOf(email)` |
+| `agent.application.port.ReservedProfileNames`, `agent.application.AllowedPersonProfileNames` | `profileOf(email)` |
 | `agent.application.AgentLifecycleService` | 지우기 거절 |
 | `web/src/app/(home)/page.tsx`, `web/src/app/new/page.tsx` | `/` 는 대화방을 열어 넘기고, 새 대화 화면은 `/new` 다 |
 | `web/src/components/shell/room-link.tsx` | 사이드바 맨 위의 대화방 줄 |
@@ -657,7 +658,7 @@ REQ8, REQ9 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 대화�
 | `web/src/components/chat-panel.tsx`, `screen-key.ts`, `use-shortcuts.ts`, `app-shell.tsx`, `sidebar.tsx`, `conversation-nav.tsx`, `conversation-session-view.tsx` | 새 대화 화면을 가리키던 `/` 를 `/new` 로 바꾼다. `ChatPanel` 은 주소가 `/new` 로 바뀌면 대화별 상태를 새로 만든다 |
 | `web/src/components/chat/system-message.tsx`, `web/src/lib/room.ts` | 요약 줄 |
 
-대화방의 두 빈은 새 하위 기능 `chat.room`(`starter` 와 `turn` 사이)에 둔다. `chat.turn.application` 이 직하 클래스 상한(25개, rule-75)에 닿았고, 요약이 `modelchoice` 를 써서 `conversation` 에 둘 수 없기 때문이다. 하위 기능 표는 [ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md) 이 갖는다. `chat` 은 `agent`, `usage` 보다 위라 두 빈을 그대로 부른다. `people` 은 `agent` 보다 위라 port 로 잇는다(지금 `ReservedProfileNames` 와 같은 모양).
+대화방의 두 빈은 새 하위 기능 `chat.room`(`starter` 와 `turn` 사이)에 둔다. `chat.turn.application` 이 직하 클래스 상한(25개, rule-70)에 닿았고, 요약이 `modelchoice` 를 써서 `conversation` 에 둘 수 없기 때문이다. 하위 기능 표는 [ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md) 이 갖는다. `chat` 은 `agent`, `usage` 보다 위라 두 빈을 그대로 부른다. 기본 profile 은 `agent` 의 port `ReservedProfileNames` 로 읽는다.
 
 ### 화면
 

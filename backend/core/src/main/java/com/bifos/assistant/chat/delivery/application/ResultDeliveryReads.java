@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.delivery.application;
 
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryState;
 import com.bifos.assistant.chat.delivery.application.dto.UnattachedDelivery;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
@@ -71,13 +72,16 @@ public class ResultDeliveryReads {
     }
 
 
-    /**
-     * 그 실행이 결과 전달 묶음의 마지막 시도인가. 그 실행의 답은 사용자 질문 없이 연 결과 답이다. 먼저 알리기 실패 카드가 알림 줄
-     * 대신 이것으로 결과 답을 알아본다.
-     */
+    /** 그 실행이 전한 묶음에 든 결과들이다. 다시 전달하기 전의 실패한 시도도 본다. 결과를 전하는 실행이 아니면 비어 있다. */
     @Transactional(readOnly = true)
-    public boolean isDeliveryTurn(Long executionId) {
-        return executionId != null && deliveries.existsByLastAttemptExecutionId(executionId);
+    public List<DeliveryItemRef> itemsDeliveredBy(Long conversationId, Long executionId) {
+        List<ResultDelivery> last = deliveries.findByConversationIdAndLastAttemptExecutionIdIn(conversationId, List.of(executionId));
+        List<ResultDelivery> found = !last.isEmpty() ? last
+            : deliveries.findByConversationIdAndAttemptCountGreaterThan(conversationId, 1).stream()
+                .filter(delivery -> delivery.attemptedBefore(executionId)).toList();
+        return found.stream()
+            .flatMap(delivery -> ResultDeliveryRecorder.itemsOf(delivery).stream())
+            .toList();
     }
 
 

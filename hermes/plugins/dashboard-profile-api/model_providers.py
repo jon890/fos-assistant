@@ -5,6 +5,9 @@
 
 `installable` 은 운영이 둔 provider 플러그인 원본(`FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT`) 아래에 선언의
 `plugin` 폴더가 있는지다. 그 값이 없으면 어느 선언도 설치할 수 없다.
+
+선언은 모델을 적지 않고 `modelSource` 로 어디서 읽는지만 적는다. 읽지 못해도 선언을 빼지 않고 `modelsRead: false` 로 낸다.
+빼면 Control Plane 이 이미 정한 단계의 실행까지 막는다.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ import os
 import pathlib
 import re
 
+from .claude_code_models import READER, WAIT_SECONDS
 from .common import PLUGIN_DIR, logger
 
 DECLARATION_ROOT = PLUGIN_DIR / "model-providers"
@@ -22,22 +26,14 @@ PLUGIN_ROOT_ENV = "FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT"
 DECLARATION_ID_RE = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
 PLUGIN_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 ENV_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
-# Control Plane 의 `ModelChoice.REASONING_EFFORTS` 와 같은 값이다.
-EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
+# 선언의 `modelSource` 마다 목록을 읽는 것이다.
+MODEL_SOURCES = {"claude-code": READER}
 # Control Plane 의 `ModelProviderDeclaration.FailureKind` 와 같은 값이다.
-FAILURE_KINDS = frozenset({"QUOTA", "AUTH", "BILLING", "OVERLOAD", "UNAVAILABLE", "CONNECT_FAILED"})
+FAILURE_KINDS = frozenset({"QUOTA", "AUTH", "BILLING", "OVERLOAD", "UNAVAILABLE", "CONNECT_FAILED", "MODEL_REJECTED"})
 
 
 def _text(value) -> bool:
     return isinstance(value, str) and bool(value.strip())
-
-
-def _valid_model(model) -> bool:
-    if not isinstance(model, dict) or not _text(model.get("id")) or not _text(model.get("label")):
-        return False
-    efforts = model.get("efforts")
-    return (isinstance(efforts, list) and bool(efforts)
-            and all(isinstance(effort, str) and effort in EFFORTS for effort in efforts))
 
 
 def python_pattern(pattern: str) -> str:
@@ -72,12 +68,13 @@ def _valid_declaration(value) -> bool:
     if not isinstance(credential, dict) or not isinstance(credential.get("env"), str) \
             or not ENV_NAME_RE.fullmatch(credential["env"]) or not isinstance(credential.get("pattern"), str):
         return False
+    if value.get("modelSource") not in MODEL_SOURCES or not _text(value.get("modelIdPattern")) \
+            or not _text(value.get("modelNamePrefix")):
+        return False
     try:
         re.compile(credential["pattern"])
+        re.compile(value["modelIdPattern"])
     except re.error:
-        return False
-    models = value.get("models")
-    if not isinstance(models, list) or not models or not all(_valid_model(model) for model in models):
         return False
     readers = value.get("tokenReaders")
     if not isinstance(readers, list) or not all(_text(reader) for reader in readers):
@@ -90,21 +87,34 @@ def _valid_declaration(value) -> bool:
 
 
 def _load_declarations(root: pathlib.Path) -> list[dict]:
-    """`root/<id>/provider.json` 을 이름 차례로 읽고 올바른 선언만 낸다. 잘못된 파일은 경고만 남기고 뺀다."""
+    """올바른 provider 선언만 이름 차례로 낸다. 잘못된 파일은 경고만 남기고 뺀다."""
+    return _read_declarations(root)[0]
+
+
+def _read_declarations(root: pathlib.Path) -> tuple[list[dict], bool]:
+    """`root/<id>/provider.json` 의 올바른 선언과, 빠짐없이 읽었는지다. 뺀 파일이 있거나 `root` 가 없으면 뒤의 값이 False 다."""
     if not root.is_dir():
-        return []
-    result = []
+        return [], False
+    result, complete = [], True
     for path in sorted(root.glob("*/provider.json")):
         try:
             value = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             logger.warning("dashboard-profile-api: provider 선언을 읽지 못해 뺀다: %s", path.parent.name)
+            complete = False
             continue
         if not _valid_declaration(value) or value["id"] != path.parent.name:
             logger.warning("dashboard-profile-api: provider 선언의 모양이 올바르지 않아 뺀다: %s", path.parent.name)
+            complete = False
             continue
         result.append(value)
-    return result
+    return result, complete
+
+
+def _with_models(declaration: dict, wait: float = WAIT_SECONDS) -> dict:
+    """선언에 지금 읽은 모델 목록을 더한 것이다. 목록을 읽는 동안 `wait` 초까지 기다린다."""
+    catalog = MODEL_SOURCES[declaration["modelSource"]].catalog(declaration["modelIdPattern"], wait)
+    return {**declaration, "models": catalog.models, "modelsRead": catalog.read, "runtimeVersion": catalog.version}
 
 
 def _installable(plugin: str) -> bool:
@@ -117,6 +127,6 @@ def _installable(plugin: str) -> bool:
 def _model_providers_response():
     from starlette.responses import JSONResponse
 
-    providers = [{**value, "installable": _installable(value["plugin"])}
+    providers = [{**_with_models(value), "installable": _installable(value["plugin"])}
                  for value in _load_declarations(DECLARATION_ROOT)]
     return JSONResponse({"providers": providers}, status_code=200)

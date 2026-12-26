@@ -1,13 +1,16 @@
 "use client";
 
+import { cn } from "cn";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
+import { SecretNotice } from "@/components/connector/secret-notice";
 import { ChatCardFrame } from "./chat-card-frame";
 import { useConnectionCard } from "./use-connection-card";
+import { actionSentence, examplesSentence } from "@/lib/connection-explain";
 import { providerName } from "@/lib/connection-oauth";
 import {
   handoffActions,
@@ -18,6 +21,7 @@ import {
   cardStartsCheck,
   cardTakesFields,
   cardUsesButton,
+  type ConnectionCard as ConnectionCardView,
   type ConnectionCardField,
 } from "@/lib/handoff-connection";
 
@@ -106,7 +110,7 @@ export function ConnectionCard({
       {shown ? <Notice variant="error">{shown}</Notice> : null}
       {finished && error ? (
         // 저장은 끝났는데 카드를 닫지 못했다(다른 대화의 이어 가기 거절 등). 다시 닫을 단추를 둔다
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-x-2 gap-y-3">
           <Button size="sm" onClick={() => onDone(handoff, done)}>
             {done.label}
           </Button>
@@ -117,7 +121,7 @@ export function ConnectionCard({
           연결했어요. 맡긴 일을 이어 갈게요.
         </p>
       ) : !expanded ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-x-2 gap-y-3">
           <Button size="sm" onClick={() => setExpanded(true)}>
             연결하기
           </Button>
@@ -126,7 +130,7 @@ export function ConnectionCard({
       ) : card === null ? (
         // 처음 읽기가 실패해도 다시 읽거나 그만둘 수 있게 단추를 둔다
         failure ? (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-x-2 gap-y-3">
             <Button size="sm" onClick={reload}>
               다시 읽기
             </Button>
@@ -135,6 +139,7 @@ export function ConnectionCard({
         ) : null
       ) : (
         <div className="space-y-3">
+          <CardExplain card={card} />
           {inputs.map((field) => (
             <FieldInput
               key={field.key}
@@ -147,7 +152,7 @@ export function ConnectionCard({
               }
             />
           ))}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-x-2 gap-y-3">
             {button ? (
               <Button
                 size="sm"
@@ -173,7 +178,7 @@ export function ConnectionCard({
                 <Link
                   href={`/connections/${card.connectorId}`}
                   target="_blank"
-                  className={LINK}
+                  className={cn(LINK, "touch-area")}
                 >
                   「외부 서비스 연결」에서 연결하기
                 </Link>
@@ -184,9 +189,31 @@ export function ConnectionCard({
             )}
             {stopButton}
           </div>
+          {button || inputs.some((field) => field.secret) ? (
+            <SecretNotice
+              secretCopied={card.secretCopied}
+              provider={button ? providerName(card.oauth?.provider) : null}
+            />
+          ) : null}
         </div>
       )}
     </ChatCardFrame>
+  );
+}
+
+/** 연결하면 맡길 수 있는 일과 그 일을 하는 방식이다(docs/features/connectors/connection-explain/spec.md REQ1, REQ2). */
+function CardExplain({ card }: { card: ConnectionCardView }) {
+  const examples = examplesSentence(card.examples);
+  const action = actionSentence(card.actionSummary);
+  if (examples === null && action === null) return null;
+  return (
+    <div
+      data-testid="connection-card-explain"
+      className="space-y-1 break-words text-sm"
+    >
+      {examples ? <p>{examples}</p> : null}
+      {action ? <p className="text-muted-foreground">{action}</p> : null}
+    </div>
   );
 }
 

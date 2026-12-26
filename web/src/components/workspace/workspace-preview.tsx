@@ -95,13 +95,13 @@ function PreviewBody({
   if (kind === "html") {
     return (
       // 에이전트가 만든 HTML 은 제 배경을 적지 않는 일이 많다. 어두운 테마에서도 글이 읽히도록 흰 바탕에 띄운다.
-      // 에이전트가 만든 HTML 은 흰 바탕을 전제로 하므로 토큰이 아니라 bg-white 를 그대로 둔다.
       <iframe
         key={path}
         title={name}
         sandbox={FRAME_SANDBOX}
         src={fileUrl(path)}
         data-testid="workspace-frame"
+        // oxlint-disable-next-line fos/theme-colors -- 에이전트가 만든 HTML 은 흰 바탕을 전제로 한다
         className="min-h-0 w-full flex-1 border-0 bg-white"
       />
     );
@@ -111,7 +111,7 @@ function PreviewBody({
       {kind === "text" || kind === "table" ? (
         <TextBody key={path} path={path} kind={kind} />
       ) : kind === "image" ? (
-        // 사진 크기를 모르고 Next 의 사진 최적화를 거치지 않는다. 받은 본문을 그대로 띄운다.
+        // eslint-disable-next-line @next/next/no-img-element -- 사진 크기를 모르고 로그인 쿠키로 받는 내부 주소라 받은 본문을 그대로 띄운다
         <img src={fileUrl(path)} alt={name} className="max-w-full" />
       ) : (
         <Notice variant="neutral">
@@ -135,7 +135,7 @@ export function WorkspacePreview({ path, name, size, wide, onClose }: Props) {
       {title}
       <a
         href={fileUrl(path, true)}
-        className="shrink-0 text-xs text-foreground underline underline-offset-4"
+        className="touch-area shrink-0 text-xs text-foreground underline underline-offset-4"
       >
         내려받기
       </a>
@@ -176,7 +176,7 @@ export function WorkspacePreview({ path, name, size, wide, onClose }: Props) {
         data-testid="workspace-preview"
         showCloseButton={false}
         aria-describedby={undefined}
-        className="min-w-0 gap-0 border-border bg-card data-[side=right]:left-[env(safe-area-inset-left)] data-[side=right]:w-auto data-[side=right]:sm:max-w-none"
+        className="min-w-0 gap-0 border-border bg-popover data-[side=right]:left-[env(safe-area-inset-left)] data-[side=right]:w-auto data-[side=right]:sm:max-w-none"
       >
         {header(
           <SheetTitle className={titleClass} title={path}>

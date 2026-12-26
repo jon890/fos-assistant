@@ -55,8 +55,8 @@ import org.springframework.stereotype.Service;
 @Slf4j
 @RequiredArgsConstructor
 public class ContextAssembler implements OmittedMemories {
-    private static final String GROUP_HEADER = "# 우리 그룹이 함께 아는 것";
-    private static final String USER_HEADER = "# 지금 묻는 사람에 대해 아는 것";
+    static final String GROUP_HEADER = "# 우리 그룹이 함께 아는 것";
+    static final String USER_HEADER = "# 지금 묻는 사람에 대해 아는 것";
     static final String TOOL_CALL_INSTRUCTIONS = """
             # 도구 호출
 
@@ -72,7 +72,7 @@ public class ContextAssembler implements OmittedMemories {
             # 최신 정보와 출처
 
             가격, 재고, 영업시간, 일정, 뉴스, 시세, 날씨, 제품 사양, 제도와 법처럼 시간이 지나면 바뀌는 사실은 web_search 도구가 있으면 기억으로 답하지 않고 검색해 확인한다. 추천과 계획에 쓰는 사실도 같다.
-            무엇을 얼마나 찾을지, 어떤 출처를 볼지는 질문과 틀렸을 때의 피해를 보고 정한다. 검색 결과의 요약만으로 모자라면 web_extract 로 페이지를 읽는다.
+            어떤 출처를 볼지는 질문과 틀렸을 때의 피해를 보고 정한다. 검색 결과의 요약만으로 모자라면 web_extract 로 페이지를 읽는다.
             검색해 확인한 사실에는 web_search 와 web_extract 가 돌려준 주소로 출처 링크를 단다. 주소를 지어내지 않고, 적은 이름과 링크가 같은 곳을 가리키는지 확인한다.
             최종 답은 그 답만 읽어도 되게 한 메시지로 합쳐 쓴다.
             도구를 부르는 사이에 쓴 글은 실행이 끝나면 화면과 대화에서 사라진다. 사용자가 남겨 달라고 한 원문이나 목록은 최종 답에 그대로 넣고, 사이에 쓴 글을 위에 남겼다고 가리키지 않는다.
@@ -81,19 +81,19 @@ public class ContextAssembler implements OmittedMemories {
 
             서로 기대지 않는 검색과 페이지 읽기는 따로 불러 한 응답에 함께 담는다. 하나씩 부르거나 한 호출에 주소를 여럿 담으면 느리다. execute_code 안에서 반복문으로 부르지 않는다.
             web_search 와 web_extract 는 사용자 브라우저의 로그인 없이 읽는다. 사용자 계정의 화면(주문 내역, 장바구니, 내 정보)은 브라우저 도구로 열고, 두 도구의 결과로 로그인 여부를 정하지 않는다.
-            조사를 맡길 때는 확인한 사실마다 원문 주소를, 확인하지 못한 조건은 미확인으로 함께 돌려 달라고 한다. 일부가 막혀도 확인한 근거는 다음 단계에 넘긴다.
+            조사를 맡길 때는 확인한 사실의 원문 주소와 찾지 못한 조건을 함께 받아 모자란 것을 찾는다. 일부가 막혀도 확인한 근거는 다음 단계에 넘긴다.
             위임 결과로 받은 근거와 결과 카드에 넣은 상품 주소도 답의 근거로 썼으면 출처 링크를 단다.
 
             ## 검색이 안 되면
 
-            바뀌는 사실을 물었는데 검색이 실패했거나 결과가 없거나 web_search 도구가 없으면 맡긴 조사의 근거도 확인한다. 둘 다 근거가 없으면 답 첫 줄에 검색으로 확인하지 못했다는 것과 아는 정보의 기준 시점을 밝히고 아는 만큼 답한다.
+            바뀌는 사실을 물었는데 끝내 결과가 없거나 web_search 도구가 없으면 맡긴 조사의 근거도 확인한다. 둘 다 근거가 없으면 답 첫 줄에 검색으로 확인하지 못했다는 것과 아는 정보의 기준 시점을 밝히고 아는 만큼 답한다.
             플러그인이나 브라우저 같은 다른 도구로 이번 실행에서 확인한 사실에는 확인하지 못했다는 말을 붙이지 않는다.
             """.stripTrailing();
     /**
      * 요약 구역의 머리 줄과 안내 글이다. 구역을 고르는 규칙은 {@code docs/features/memory/memory/flow.md} 의 「요약 구역」 이, 계획과 세금 답에 사정을 먼저 쓰라는 안내는
      * {@code docs/features/chat/answer-quality/spec.md} 의 DECISION40 이 갖는다.
      */
-    private static final String FACTS_HEADER = """
+    static final String FACTS_HEADER = """
             # 지금 묻는 사람에 대해 기억한 것
 
             아래는 이 사람에 대해 기억한 것의 요약이다. 요약만으로 답할 수 있으면 그 줄의 상세를 읽는 memory_read 는 부르지 않는다. 상세가 필요하면 줄의 번호로 memory_read 를 불러 읽는다.
@@ -112,7 +112,7 @@ public class ContextAssembler implements OmittedMemories {
             이 실행이 읽고 남길 수 있는 기억 영역이다. 아래 줄의 괄호 안 key 가 그 기억이 있는 영역이다. 새로 남길 때는 주제에 맞는 영역의 key 를 collection 으로 준다.
             """.stripTrailing();
 
-    private static final String INDEX_HEADER = """
+    static final String INDEX_HEADER = """
             # 더 물어볼 수 있는 것
 
             아래는 제목만 적은 것이다. 필요하면 memory_read 도구로 본문을 읽는다.
@@ -191,7 +191,7 @@ public class ContextAssembler implements OmittedMemories {
 
 
     /**
-     * 실행을 여는 쪽이 쓰는 조립이다. 사람이 시작하지 않은 일의 실행이면 이어서 할 일 습관 문서를 요약, 색인, 질문 관련 구역에서 모두 뺀다.
+     * 실행을 여는 쪽이 쓰는 조립이다. 사람이 시작하지 않은 일의 실행이면 이어서 할 일 습관 문서와 예매의 묶음을 요약, 색인, 질문 관련 구역에서 모두 뺀다.
      *
      * @param fromUnattendedWork 사람이 시작하지 않은 일에서 나온 실행인가. 실행 줄에도 같은 값을 적는다
      */
@@ -362,9 +362,12 @@ public class ContextAssembler implements OmittedMemories {
     }
 
 
-    /** 색인에 오를 항목 가운데 개인 맥락 주제 문서(기억과 개인 지식 문서)가 요약 구역의 후보다. 요약이 없으면 주제만 싣는다. */
+    /**
+     * 색인에 오를 항목 가운데 개인 맥락 주제 문서(기억과 개인 지식 문서)가 요약 구역의 후보다. 요약이 없으면 주제만 싣는다. 예매의 묶음은 빼고 색인에 제목만 둔다. 예매가 늘면
+     * 가족 사실과 취향이 요약 구역에서 밀려난다(linked-change 설계 「요약 구역에서 빼기」).
+     */
     private static boolean factCandidate(Memory memory) {
-        return MemoryTopics.personal(memory) && memory.readable();
+        return MemoryTopics.personal(memory) && memory.readable() && !MemoryTopics.linkedRecord(memory.documentKey());
     }
 
 

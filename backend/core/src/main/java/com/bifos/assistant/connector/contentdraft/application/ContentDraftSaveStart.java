@@ -7,7 +7,7 @@ import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.contentdraft.application.port.ContentDraftJobStarter;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
-import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftBindingAccess;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftSaveRequests;
@@ -29,7 +29,7 @@ import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -154,8 +154,8 @@ public class ContentDraftSaveStart implements ContentDraftSaveRequests {
         var stamp = attempt(() -> bindings.prepare(user, snapshot.agentId(), snapshot.bindingId()));
         var manifest = catalog.find(action.connectorId()).orElse(null);
         boolean supported = manifest != null && manifest.snapshot() != null
-            && Boolean.TRUE.equals(manifest.snapshot().capabilities().get("start"))
-            && Boolean.TRUE.equals(manifest.snapshot().capabilities().get("status"))
+            && manifest.snapshot().capabilities().start()
+            && manifest.snapshot().capabilities().status()
             && starters.getIfAvailable() != null;
         return new PreparedContentDraftApproval(actionId, snapshot.id(), snapshot.publicId(),
             snapshot.conversationId(), snapshot.agentId(), executionIds, stamp, manifest, supported);

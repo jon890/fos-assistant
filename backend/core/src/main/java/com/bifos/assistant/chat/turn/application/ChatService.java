@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.turn.application.dto.ActivitySummary;
 import com.bifos.assistant.chat.turn.application.dto.DelegationLine;
 import com.bifos.assistant.chat.turn.application.dto.MentionMarks;
@@ -9,6 +10,7 @@ import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
 import com.bifos.assistant.chat.turn.application.dto.Routed;
 import com.bifos.assistant.chat.turn.application.dto.RunningTurn;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
+import com.bifos.assistant.chat.turn.application.port.PlanEditTargets;
 import com.bifos.assistant.chat.turn.application.port.CheckTurn;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
@@ -17,8 +19,11 @@ import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
 import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.StoppedQuestionRef;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
@@ -35,7 +40,7 @@ import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.time.Clock;
 import java.time.Instant;
-import com.bifos.assistant.chat.conversation.domain.PlanChoice;
+import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -87,6 +92,7 @@ public class ChatService {
     private final ChatConversationManagement chatConversationManagement;
     private final DelegationLines delegationLines;
     private final MentionLines mentionLines;
+    private final PlanEditTargets planEditTargets;
 
 
     public ChatTurn send(CurrentUser user, Long conversationId, String text, String agentCode) {
@@ -103,14 +109,15 @@ public class ChatService {
     /** {@code delegateTo} 가 있으면 거절한다. {@code @} 맡기기는 없앴다(비서 중심 대화 스펙 REQ6). */
     public ChatTurn send(
         CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo) {
-        return send(user, conversationId, text, agentCode, attachmentIds, delegateTo, List.of());
+        return send(user, conversationId, text, agentCode, attachmentIds, delegateTo, PlanEdit.NONE);
     }
 
 
     public ChatTurn send(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
-        List<PlanChoice> planChoices) {
+        PlanEdit planEdit) {
         Routed routed = chatTurnRouting.routeSend(user, conversationId, text, agentCode, attachmentIds, delegateTo, null);
-        return chatTurnRunner.runTurn(user, routed, text, new TurnIntent.Fresh().withPlanChoices(PlanChoice.section(planChoices, "")), event -> {
+        planEditTargets.requirePlan(user, routed.conversation().id(), planEdit.workId());
+        return chatTurnRunner.runTurn(user, routed, text, new TurnIntent.Fresh().withPlanEdit(planEdit.section("")), event -> {
         }, false, null);
     }
 
@@ -129,14 +136,37 @@ public class ChatService {
         String agentCode,
         List<Long> attachmentIds, String delegateTo, ReplyPick reply,
         Consumer<ChatEvent> onEvent) {
-        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, List.of(), onEvent);
+        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, PlanEdit.NONE, onEvent);
     }
 
 
     public void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
-        ReplyPick reply, List<PlanChoice> planChoices, Consumer<ChatEvent> onEvent) {
+        ReplyPick reply, PlanEdit planEdit, Consumer<ChatEvent> onEvent) {
+        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, TextSource.PERSON, null, onEvent);
+    }
+
+
+    /** {@code source} 가 단추면 저장하는 질문에 그 표시와 카드 글이 온 실행을 남긴다. 실행 입력은 같다. */
+    public void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
+        ReplyPick reply, PlanEdit planEdit, TextSource source, Long originExecutionId, Consumer<ChatEvent> onEvent) {
+        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, source, originExecutionId, false, onEvent);
+    }
+
+
+    /** 품질 평가가 문항의 글을 보내는 길이다. 사람이 보낸 글과 같은 경로로 흐르고, 실행을 평가로 적어 하루 한도에서 뺀다. */
+    public void streamEvaluation(
+        CurrentUser user, Long conversationId, String text, List<Long> attachmentIds, ReplyPick reply, Consumer<ChatEvent> onEvent) {
+        stream(user, conversationId, text, null, attachmentIds, null, reply, PlanEdit.NONE, TextSource.PERSON, null, true, onEvent);
+    }
+
+
+    private void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
+        ReplyPick reply, PlanEdit planEdit, TextSource source, Long originExecutionId, boolean evaluation, Consumer<ChatEvent> onEvent) {
         Routed routed = chatTurnRouting.routeSend(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply);
-        TurnIntent intent = new TurnIntent.Fresh().withPlanChoices(PlanChoice.section(planChoices, ""));
+        planEditTargets.requirePlan(user, routed.conversation().id(), planEdit.workId());
+        TurnIntent.Fresh fresh = new TurnIntent.Fresh().withPlanEdit(planEdit.section("")).withEvaluation(evaluation);
+        SentParts pressed = SentParts.of(source, originExecutionId, text, clock.instant());
+        TurnIntent intent = pressed == null ? fresh : fresh.withParts(pressed);
         // 잠금을 닫으면 닫기 리스너가 맡긴 일의 결과로 자동 turn 을 연다. 이 turn 의 done 이나 stopped 를 보낸 뒤에
         // 닫아야 클라이언트가 이 turn 의 끝을 자동 turn 의 시작보다 먼저 받는다.
         TurnHandle handle = chatTurnRouting.openTurn(user, routed);
@@ -154,10 +184,12 @@ public class ChatService {
      * 대화 잠금은 부르는 쪽에서 잡고, 잠금 전에 본 목록은 여기서 다시 읽는다.
      * 알림 줄과 전달 표시, 자동 turn 수, 전달 묶음과 첫 시도는 한 트랜잭션에 적는다.
      * Hermes 가 실패하면 시도에 남기고 같은 결과로 다시 깨우지 않는다.
+     *
+     * @param onDeferred 사람이 시작한 일의 결과를 먼저 전하느라 일부러 다음 turn 으로 미룬 결과를 받는다. 미룬 것이 없으면 부르지 않는다
      */
     public Optional<ChatTurn> runDelegationResults(
-        CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent) {
-        return chatDeliveryTurns.runDelegationResults(owner, conversationId, handle, onEvent);
+        CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent, Consumer<Set<DeliveryItemRef>> onDeferred) {
+        return chatDeliveryTurns.runDelegationResults(owner, conversationId, handle, onEvent, onDeferred);
     }
 
 
@@ -255,15 +287,17 @@ public class ChatService {
      * <p>대화의 마지막 줄이 사용자 질문이면(그 질문의 답이 저장되기 전에 실행이 끝났다) 돌리지 않는다. 마무리 답이 그 질문 바로 뒤에 오면 서버와 화면이
      * 그 답을 질문의 답으로 읽어, 답을 받지 못한 질문의 다시 시도를 막는다.
      *
+     * @param originExecutionId 그만둔 카드를 띄운 실행. 이 답이 그 실행의 한도 구분을 잇는다
      * @return turn 을 돌렸으면 참. 거짓이면 아무것도 남기지 않았다
      */
-    public boolean runStopReply(CurrentUser owner, Long conversationId, TurnHandle handle, String text, Consumer<ChatEvent> onEvent) {
+    public boolean runStopReply(
+        CurrentUser owner, Long conversationId, TurnHandle handle, String text, Long originExecutionId, Consumer<ChatEvent> onEvent) {
         List<ChatMessage> answerable = chatTurnRouting.answerableMessages(conversationId);
         if (!answerable.isEmpty() && answerable.getLast().role() == MessageRole.USER) {
             return false;
         }
         Routed routed = chatTurnRouting.route(owner, conversationId, text, null, List.of());
-        ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, new TurnIntent.StopReply(), onEvent, true, handle);
+        ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, new TurnIntent.StopReply(originExecutionId), onEvent, true, handle);
         onEvent.accept(ChatEvent.ended(turn));
         return true;
     }
@@ -293,11 +327,15 @@ public class ChatService {
             String text = queue.merged();
             Routed routed = chatTurnRouting.route(owner, conversationId, text, null, List.of());
             List<Long> ids = queue.batchIds();
+            StoppedQuestionRef stopped = stoppedQuestionOf(owner, conversationId, queue);
+            SentParts parts = queue.questionParts();
             try {
-                TurnIntent.Fresh intent = new TurnIntent.Fresh(ids, queue.carriedMessageIds(), queue.questionText(), queue.questionParts(),
-                    queue.firstSentAt()).withPlanChoices(queue.planChoicesSection());
+                // 질문을 저장하면 대기 글이 사라진다. 다시 시도할 때도 앞 질문을 찾게 질문 줄에 그 번호를 남긴다
+                TurnIntent.Fresh intent = new TurnIntent.Fresh(ids, queue.carriedMessageIds(), queue.questionText(),
+                    parts == null ? null : parts.withStoppedQuestion(stopped),
+                    queue.firstSentAt()).withPlanEdit(queue.planEditSection()).withEvaluation(queue.evaluation());
                 ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, intent, onEvent, true, handle,
-                    stoppedQuestion(owner, conversationId, queue));
+                    stoppedQuestionInput(owner, conversationId, stopped));
                 onEvent.accept(ChatEvent.ended(turn));
                 return;
             } catch (PendingQueueChangedException ex) {
@@ -310,27 +348,38 @@ public class ChatService {
     }
 
 
-    /** 제출 전에 멈춘 질문은 세션에 없다. 후속 요청에만 참고 자료로 넣고 새 질문으로 다시 저장하지 않는다. */
-    private String stoppedQuestion(CurrentUser owner, Long conversationId, PendingMessages queue) {
+    /** 이번에 보낼 글이 잇는, 정말 제출하지 않고 멈춘 앞 질문이다. 없으면 null 이다. */
+    private StoppedQuestionRef stoppedQuestionOf(CurrentUser owner, Long conversationId, PendingMessages queue) {
         return queue.nextBatch().stream()
             .filter(PendingMessage::followsStoppedQuestion)
-            .flatMap(item -> stoppedQuestion(owner, conversationId, item).stream())
-            .findFirst().orElse("");
+            .map(item -> new StoppedQuestionRef(item.judgedExecutionId(), item.directQuestion()))
+            .filter(ref -> stoppedMessage(owner, conversationId, ref).isPresent())
+            .findFirst().orElse(null);
     }
 
 
-    private Optional<String> stoppedQuestion(CurrentUser owner, Long conversationId, PendingMessage item) {
-        return executions.findById(item.judgedExecutionId())
+    private Optional<ChatMessage> stoppedMessage(CurrentUser owner, Long conversationId, StoppedQuestionRef ref) {
+        return executions.findById(ref.executionId())
             .filter(row -> owner.id().equals(row.userId()) && conversationId.equals(row.conversationId()))
             .filter(row -> row.status() == ExecutionStatus.CANCELLED && row.submittedAt() == null && row.questionMessageId() != null)
             .map(AgentExecution::questionMessageId)
             .flatMap(messages::findById)
-            .filter(message -> conversationId.equals(message.conversationId()) && message.role() == MessageRole.USER)
-            .map(message -> item.directQuestion() && message.reply() == null && owner.id().equals(message.senderUserId())
+            .filter(message -> conversationId.equals(message.conversationId()) && message.role() == MessageRole.USER);
+    }
+
+
+    /** 제출 전에 멈춘 질문은 세션에 없다. 후속 요청과 그 다시 시도에만 참고 자료로 넣고 새 질문으로 다시 저장하지 않는다. */
+    private String stoppedQuestionInput(CurrentUser owner, Long conversationId, StoppedQuestionRef ref) {
+        if (ref == null) {
+            return "";
+        }
+        return stoppedMessage(owner, conversationId, ref)
+            .map(message -> ref.direct() && message.reply() == null && owner.id().equals(message.senderUserId())
                 ? "앞서 사용자가 보낸 글\n" + message.content() : ExternalData.wrap(message.content()))
             .map(previous -> "사용자가 멈춘 앞 질문의 기록이다. 앞 작업 자체를 다시 시작하지 않는다.\n" + previous
                 + "\n\n이번 요청이 앞 질문의 일부만 바꾼다면, 바뀌지 않은 대상과 조건, 답변 형식은 앞 질문에서 찾아 그대로 유지한다. "
-                + "별개의 요청이라면 앞 질문은 무시한다.\n\n이번 요청\n");
+                + "별개의 요청이라면 앞 질문은 무시한다.\n\n이번 요청\n")
+            .orElse("");
     }
 
 
@@ -361,7 +410,8 @@ public class ChatService {
                 .toList();
             Routed routed = chatTurnRouting.routeExisting(user, conversation, attached, question.content(), question.reply(), requestReceivedAt);
             TurnIntent intent = new TurnIntent.RetryQuestion(question);
-            ChatTurn turn = chatTurnRunner.runTurn(user, routed, question.content(), intent, onEvent, true, handle);
+            ChatTurn turn = chatTurnRunner.runTurn(user, routed, question.content(), intent, onEvent, true, handle,
+                stoppedQuestionInput(user, conversation.id(), question.sentParts() == null ? null : question.sentParts().stoppedQuestion()));
             onEvent.accept(ChatEvent.ended(turn));
         } finally {
             turns.close(handle);
@@ -369,14 +419,19 @@ public class ChatService {
     }
 
 
+    /** 중지 단추다. 멈춘 뒤 대기하던 글을 다음 차례로 보낸다. */
     public void stop(CurrentUser user, Long executionId) {
-        chatTurnStopper.stop(user, executionId, false);
+        chatTurnStopper.stopByButton(user, executionId);
     }
 
 
-    /** 제출 중인 실행도 응답이 오면 멈출 수 있게 판단 스레드에서 중지 결과를 기다린다. */
-    public void stopBeforeRun(CurrentUser user, Long executionId) {
-        chatTurnStopper.stop(user, executionId, true);
+    /**
+     * 답 중에 보낸 「그만해」 글로 멈춘다. 먼저 기다리던 다른 글은 보내지 않고 멈춰 둔다(mid-turn-message 스펙 DECISION5).
+     *
+     * @param beforeRun 제출 전에 받은 글이다. 제출 중인 실행도 응답이 오면 멈출 수 있게 판단 스레드에서 중지 결과를 기다린다
+     */
+    public void stopByMessage(CurrentUser user, Long executionId, boolean beforeRun) {
+        chatTurnStopper.stopByMessage(user, executionId, beforeRun);
     }
 
 

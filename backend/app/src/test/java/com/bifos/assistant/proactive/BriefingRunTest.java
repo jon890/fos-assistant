@@ -27,11 +27,11 @@ import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
-import com.bifos.assistant.hermes.application.dto.ConnectorUnknownErrors;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorAppearance;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorUnknownErrors;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
 import com.bifos.assistant.hermes.infra.HermesRunEventStream;
@@ -172,7 +172,7 @@ class BriefingRunTest extends EventWatchTestSupport {
         HermesRunCommand sent = stub().received().getLast();
         assertThat(sent.input()).contains("지금 시각: 2026-11-03T07:00 (Asia/Seoul, 화요일)", agent.code())
             .doesNotContain(primary.code() + ",");
-        assertThat(sent.instructions()).contains("아침 브리핑", "# 맡길 수 있는 에이전트", "정리된 결과 블록(<result>) 하나에", "# 정리된 결과")
+        assertThat(sent.instructions()).contains("아침 브리핑", "# 맡길 수 있는 에이전트", "줄 목록 결과 블록(<result>) 하나에", "# 정리된 결과")
             .doesNotContain("<fos-check-result>");
         ProactiveCheck check = checks.findById(finished.proactiveCheckId()).orElseThrow();
         assertThat(check.trigger()).isEqualTo(CheckTrigger.BRIEFING);

@@ -1,7 +1,13 @@
 package com.bifos.assistant.connector.connection.application.dto;
 
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 
 /**
  * 화면이 커넥터의 도구와 그 위험도를 보이는 데 쓰는 선언이다.
@@ -24,5 +30,22 @@ public record ConnectorToolSummary(
     /** 요약이 없는 옛 도구 선언이다. */
     public ConnectorToolSummary(String name, String title, ToolRisk risk, ToolApproval approval, boolean grant) {
         this(name, title, risk, approval, grant, null);
+    }
+
+
+    /** 화면에 낼 도구 선언이다. 도구를 선언하지 않는 schema 는 대시보드가 부르는 도구만 담고 있어 내지 않는다. */
+    public static List<ConnectorToolSummary> listOf(ConnectorManifest manifest) {
+        if (!ConnectorToolPolicies.declaresTools(manifest)) {
+            return List.of();
+        }
+        Set<String> guarded = ConnectorToolPolicies.guardedTools(manifest);
+        List<ConnectorToolSummary> summaries = new ArrayList<>();
+        for (ConnectorTool tool : manifest.tools()) {
+            ConnectorToolPolicies.policy(tool)
+                .map(policy -> new ConnectorToolSummary(tool.name(), policy.title(), policy.risk(), policy.approval(),
+                    policy.grantable(), tool.summary(), guarded.contains(tool.name())))
+                .ifPresent(summaries::add);
+        }
+        return List.copyOf(summaries);
     }
 }

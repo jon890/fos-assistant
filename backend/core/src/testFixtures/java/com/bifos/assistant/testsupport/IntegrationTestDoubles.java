@@ -17,7 +17,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
-import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
@@ -187,20 +187,6 @@ public class IntegrationTestDoubles {
     @Bean
     TestAutoTurnResultSource testAutoTurnResultSource() {
         return new TestAutoTurnResultSource();
-    }
-
-
-    /** 후보를 내지 않는다. 기본은 읽기도 실패하지 않는다. */
-    @Bean
-    AttentionTestCandidates.FailingCandidates failingAttentionCandidates() {
-        return new AttentionTestCandidates.FailingCandidates();
-    }
-
-
-    /** 후보를 내지 않고 읽은 횟수만 센다. */
-    @Bean
-    AttentionTestCandidates.ReadCountingCandidates readCountingAttentionCandidates() {
-        return new AttentionTestCandidates.ReadCountingCandidates();
     }
 
 

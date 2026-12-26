@@ -32,11 +32,7 @@ export function excluded(file) {
   return (
     generated(file) ||
     /(^|\/)config\/archunit\/store\//.test(file) ||
-    [
-      "backend/config/checkstyle/baseline.xml",
-      "oxlint-suppressions.json",
-      "test/repo/migration-checksums.json",
-    ].includes(file)
+    file === "test/repo/migration-checksums.json"
   );
 }
 
@@ -191,7 +187,7 @@ export function compare(base, head, cwd) {
 
 function area(file) {
   const feature =
-    /^(backend\/(?:src|(?:core|admin|app)\/src)\/(?:main|test|testFixtures)\/java\/com\/bifos\/assistant\/[^/]+|web\/src\/(?:app|features)\/[^/]+|connectors\/[^/]+)(?=\/)/.exec(
+    /^(backend\/(?:src|(?:shared|crypto|user|core|admin|app)\/src)\/(?:main|test|testFixtures)\/java\/com\/bifos\/assistant\/[^/]+|web\/src\/(?:app|features)\/[^/]+|connectors\/[^/]+)(?=\/)/.exec(
       file,
     );
   return feature?.[1] || file.split("/")[0];

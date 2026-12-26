@@ -3,8 +3,9 @@ package com.bifos.assistant.connector.workloop.application;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.chat.conversation.application.CardPlaceMessages;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
-import com.bifos.assistant.orchestration.application.Subtasks;
+import com.bifos.assistant.orchestration.subtask.application.Subtasks;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -16,12 +17,12 @@ import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.dto.SiteChangeTarget;
-import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
-import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.connector.workloop.application.dto.SiteChangeAnswer;
+import com.bifos.assistant.connector.workloop.application.dto.SiteChangeState;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.workloop.application.dto.SiteChangePlan;
 import com.bifos.assistant.connector.workloop.application.dto.SiteChangeView;
+import com.bifos.assistant.connector.workloop.domain.type.SiteChoice;
 import com.bifos.assistant.connector.workloop.infra.SiteChangeRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -48,6 +49,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 선택은 사용자 잠금 안에서 한 번만 접수하고 로그인 화면은 커밋 뒤에 연다. */
@@ -56,7 +58,8 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class SiteChanges {
     private static final String TOOL = "site_change";
-    private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 막힘 칸이 생기기 전에 봉인한 선택 카드에는 그 칸이 없다. 막히지 않은 것으로 읽는다. */
+    private static final JsonMapper JSON = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).build();
     private final ConnectorActionRepository actions;
     private final SiteChangeRepository cards;
     private final ConnectorActionBodies bodies;
@@ -64,10 +67,10 @@ public class SiteChanges {
     private final AppUserRepository users;
     private final AgentExecutionRepository executions;
     private final ConversationAccess conversations;
+    private final CardPlaceMessages places;
     private final ConversationEntry entry;
     private final ObjectProvider<WorkLoopLoginRequests> requests;
     private final TransactionTemplate transactions;
-    private final LiveProperties<WorkLoopSettings> settings;
     private final Clock clock;
     private final UserBrowserRepository browsers;
     private final ReloginGate gate;
@@ -75,15 +78,16 @@ public class SiteChanges {
 
 
     @Transactional
-    public UUID offer(AgentExecution origin, String site, String tabId, String guide, List<SiteChangeTarget> targets, ServiceConnectArgs connect) {
-        if (!settings.current().enabled() || targets.isEmpty() || origin.conversationId() == null) {
+    public UUID offer(AgentExecution origin, String site, String tabId, String guide, List<SiteChangeTarget> targets, ServiceConnectArgs connect,
+        boolean siteBlocked) {
+        if (targets.isEmpty() || origin.conversationId() == null) {
             throw changed();
         }
         users.findByIdForUpdate(origin.userId()).orElseThrow(SiteChanges::changed);
         var ordered = targets.stream().sorted(Comparator.comparing(SiteChangeTarget::handoffId)
             .thenComparing(SiteChangeTarget::subtaskId)).toList();
         var browser = browsers.findByUserId(origin.userId()).filter(b -> b.status() == UserBrowserStatus.RUNNING).orElseThrow(SiteChanges::changed);
-        String args = JSON.writeValueAsString(new SiteChangePlan(site, tabId, guide, browser.id(), browser.screenSince(), ordered, connect));
+        String args = JSON.writeValueAsString(new SiteChangePlan(site, tabId, guide, browser.id(), browser.screenSince(), ordered, connect, siteBlocked));
         String key = Sha256.hex(TOOL + ":" + origin.userId() + ":" + origin.id() + ":" + site + ":" + (connect == null ? "login" : connect.json()) + ":" + browser.screenSince() + ":" + JSON.writeValueAsString(ordered));
         return actions.findByDedupeKey(key).orElseGet(() -> {
             Instant now = clock.instant();
@@ -102,23 +106,21 @@ public class SiteChanges {
     @Transactional(readOnly = true)
     public List<SiteChangeView> list(CurrentUser user, Long conversationId) {
         entry.requireWritable(user, conversationId);
-        return cards.cards(user.id(), conversationId).stream().map(this::view).toList();
+        return views(cards.cards(user.id(), conversationId));
     }
 
 
-    public SiteChangeView answer(CurrentUser user, Long conversationId, UUID cardId, String choice) {
-        if (!"KEEP".equals(choice) && !"SWITCH".equals(choice)) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED, "invalid choice");
-        }
+    public SiteChangeView answer(CurrentUser user, Long conversationId, UUID cardId, String word) {
+        SiteChoice choice = SiteChoice.of(word).orElseThrow(() -> new ApiException(ErrorCode.VALIDATION_FAILED, "invalid choice"));
         ConnectorAction result = subtasks.locked(user.id(), now -> decide(user, conversationId, cardId, choice));
         if ("PENDING".equals(result.loginDispatch())) {
             dispatch(result);
         }
-        return view(actions.findByPublicId(cardId).orElseThrow(SiteChanges::changed));
+        return views(List.of(actions.findByPublicId(cardId).orElseThrow(SiteChanges::changed))).getFirst();
     }
 
 
-    private ConnectorAction decide(CurrentUser user, Long conversationId, UUID cardId, String choice) {
+    private ConnectorAction decide(CurrentUser user, Long conversationId, UUID cardId, SiteChoice choice) {
         users.findByIdForUpdate(user.id()).orElseThrow(SiteChanges::changed);
         conversations.requireOwnActiveForUpdate(user, conversationId);
         entry.requireWritable(user, conversationId);
@@ -129,11 +131,8 @@ public class SiteChanges {
         if (card.decidedAt() != null || !clock.instant().isBefore(card.expiresAt())) {
             return card;
         }
-        if (!settings.current().enabled()) {
-            throw changed();
-        }
         var plan = plan(card);
-        boolean switching = "SWITCH".equals(choice);
+        boolean switching = choice == SiteChoice.SWITCH;
         if (switching) {
             if (!gate.enterExpiry(user.id())) {
                 throw changed();
@@ -149,7 +148,7 @@ public class SiteChanges {
         UUID replacement = accepted ? null : cards.cards(user.id(), conversationId).stream()
             .filter(a -> a.id() > card.id() && a.originExecutionId().equals(card.originExecutionId()) && a.decidedAt() == null)
             .filter(a -> plan(a).site().equals(plan.site())).map(ConnectorAction::publicId).findFirst().orElse(null);
-        var answer = new SiteChangeAnswer(accepted ? choice : null, replacement);
+        var answer = new SiteChangeAnswer(accepted ? choice.name() : null, replacement);
         var sealed = bodies.sealChoice(card, JSON.writeValueAsString(answer));
         if (cards.answer(card.id(), user.id(), conversationId, clock.instant(), sealed.content(), sealed.keyId(),
             accepted && switching ? "PENDING" : null) != 1) {
@@ -242,27 +241,31 @@ public class SiteChanges {
     }
 
 
-    private SiteChangeView view(ConnectorAction card) {
-        Long rootId = executions.findById(card.originExecutionId()).filter(run -> card.userId().equals(run.userId()))
-            .map(AgentExecution::treeRootId).orElse(card.originExecutionId());
-        var plan = plan(card);
-        var answer = card.decidedAt() == null ? null : JSON.readValue(card.resultText(), SiteChangeAnswer.class);
-        String state = state(answer, card.expiresAt(), clock.instant());
-        String message = switch (state) {
-            case "EXPIRED" -> "하루가 지나 닫힌 카드예요";
-            case "SUPERSEDED" -> "상황이 바뀌어 다시 확인이 필요해요";
-            default -> "RETRY_REQUEST".equals(card.loginDispatch()) ? "대화에서 로그인을 다시 요청해 주세요" : null;
-        };
-        return new SiteChangeView(card.publicId(), plan.site(), plan.targets().stream().map(SiteChangeTarget::name).toList(), state,
-            answer == null ? null : answer.choice(), card.expiresAt(), rootId, answer == null ? null : answer.replacementId(), message);
+    private List<SiteChangeView> views(List<ConnectorAction> found) {
+        var answers = places.answersOrOriginsOf(found, ConnectorAction::originExecutionId);
+        return found.stream().map(card -> view(card, answers.get(card.originExecutionId()))).toList();
     }
 
 
-    static String state(SiteChangeAnswer answer, Instant deadline, Instant now) {
+    private SiteChangeView view(ConnectorAction card, Long answerExecutionId) {
+        var plan = plan(card);
+        var answer = card.decidedAt() == null ? null : JSON.readValue(card.resultText(), SiteChangeAnswer.class);
+        SiteChangeState state = state(answer, card.expiresAt(), clock.instant());
+        String message = switch (state) {
+            case EXPIRED -> "하루가 지나 닫힌 카드예요";
+            case SUPERSEDED -> "상황이 바뀌어 다시 확인이 필요해요";
+            case OPEN, ANSWERED -> "RETRY_REQUEST".equals(card.loginDispatch()) ? "대화에서 로그인을 다시 요청해 주세요" : null;
+        };
+        return new SiteChangeView(card.publicId(), plan.site(), plan.targets().stream().map(SiteChangeTarget::name).toList(), state.name(),
+            answer == null ? null : answer.choice(), card.expiresAt(), answerExecutionId, answer == null ? null : answer.replacementId(), message);
+    }
+
+
+    static SiteChangeState state(SiteChangeAnswer answer, Instant deadline, Instant now) {
         if (answer != null) {
-            return answer.choice() == null ? "SUPERSEDED" : "ANSWERED";
+            return answer.choice() == null ? SiteChangeState.SUPERSEDED : SiteChangeState.ANSWERED;
         }
-        return now.isBefore(deadline) ? "OPEN" : "EXPIRED";
+        return now.isBefore(deadline) ? SiteChangeState.OPEN : SiteChangeState.EXPIRED;
     }
 
 

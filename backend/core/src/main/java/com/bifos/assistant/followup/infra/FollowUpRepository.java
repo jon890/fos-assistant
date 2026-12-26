@@ -55,6 +55,10 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
     Instant findFirstCreatedAt(@Param("userId") Long userId);
 
 
+    /** 같은 제목의 열린 줄이 있는가. 줄을 영속성 문맥에 올리지 않아, 뒤이어 잠가 읽으면 최신 값을 받는다. */
+    boolean existsByUserIdAndTitleKeyAndOpenMarker(Long userId, String titleKey, Integer openMarker);
+
+
     /** 같은 제목의 열린 줄이다. {@code openMarker} 에 {@link FollowUp#OPEN_MARKER} 를 넘긴다. */
     Optional<FollowUp> findByUserIdAndTitleKeyAndOpenMarker(Long userId, String titleKey, Integer openMarker);
 
@@ -72,7 +76,18 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
         Long conversationId, String titleKey, FollowUpStatus status, Instant closedAfter);
 
 
-    long countByConversationIdAndStatus(Long conversationId, FollowUpStatus status);
+    /**
+     * 그 대화의 실행이 낸 그 상태의 줄 수다. 살펴보기 제안은 기본 대화에 저장되지만 점검 자리의 실행이 냈으므로 세지 않는다. 점검 자리를 지운 뒤에도 가릴 수 있게 대화
+     * 종류가 아니라 실행의 대화 번호로 본다. 만료돼 화면에서 빠진 제안도 세지 않는다.
+     */
+    @Query("""
+            select count(f) from FollowUp f, AgentExecution e
+             where f.conversationId = :conversationId and f.status = :status
+               and e.id = f.proposedByExecutionId and e.conversationId = f.conversationId
+               and (f.expiresAt is null or f.expiresAt > :now)
+            """)
+    long countProposedInConversation(
+        @Param("conversationId") Long conversationId, @Param("status") FollowUpStatus status, @Param("now") Instant now);
 
 
     /** 점검 대화에서 제안 상한을 셀 때 최근 제안만 포함한다. */
@@ -80,7 +95,7 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
         Long conversationId, FollowUpStatus status, Instant createdAfter);
 
 
-    /** 그 실행이 제안한 줄의 수다. 끝난 줄도 센다. */
+    /** 그 실행이 제안했거나 바로 만든 줄의 수다. 끝난 줄도 센다. */
     long countByProposedByExecutionId(Long executionId);
 
 
@@ -92,8 +107,10 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
     Optional<FollowUp> findByUserIdAndDedupeKey(Long userId, String dedupeKey);
 
 
-    /** 그 대화에서 먼저 살펴보기가 낸 제안 줄이다(중복 열쇠가 있는 줄). 대화를 지울 때 제안의 줄과 본문을 지우려고 읽는다. */
-    List<FollowUp> findByConversationIdAndDedupeKeyIsNotNull(Long conversationId);
+    /** 그 대화의 줄 가운데 제안일 수 있는 것이다. 중복 열쇠나 본문이 있다. 결제 할 일은 뺀다. 대화를 지울 때 제안의 줄과 본문을 지우려고 읽는다. */
+    @Query("select f from FollowUp f where f.conversationId = :conversationId and f.paymentActionId is null"
+        + " and (f.dedupeKey is not null or f.detailJson is not null)")
+    List<FollowUp> findSuggestionCandidates(@Param("conversationId") Long conversationId);
 
 
     /**
@@ -109,17 +126,19 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
 
 
     /** 그 사용자와 에이전트의 살펴보기가 {@code createdAfter} 뒤에 낸 그 상태의 줄 수. 살펴보기 제안의 상한을 센다. */
-    @Query("select count(f)" + OF_CHECK_AGENT + " and f.status = :status and f.createdAt >= :createdAfter")
+    @Query("select count(f)" + OF_CHECK_AGENT + " and f.status = :status and f.createdAt >= :createdAfter"
+        + " and (f.expiresAt is null or f.expiresAt > :now)")
     long countOfCheckAgent(
         @Param("userId") Long userId,
         @Param("agentId") Long agentId,
         @Param("status") FollowUpStatus status,
         @Param("createdAfter") Instant createdAfter,
+        @Param("now") Instant now,
         @Param("checkPurposes") Collection<ConversationPurpose> checkPurposes);
 
 
-    default long countOfCheckAgent(Long userId, Long agentId, FollowUpStatus status, Instant createdAfter) {
-        return countOfCheckAgent(userId, agentId, status, createdAfter, ConversationPurpose.CHECKS);
+    default long countOfCheckAgent(Long userId, Long agentId, FollowUpStatus status, Instant createdAfter, Instant now) {
+        return countOfCheckAgent(userId, agentId, status, createdAfter, now, ConversationPurpose.CHECKS);
     }
 
 

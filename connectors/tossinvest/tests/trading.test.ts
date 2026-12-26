@@ -16,6 +16,8 @@ import {
   type TradeTool,
 } from "../src/trading-body.ts";
 import { OPERATIONS } from "../src/api-contract.ts";
+import type { JsonObject } from "../src/values.ts";
+import type { OfficialDocument } from "./official-document.ts";
 import { createTossinvestServer } from "../src/server.ts";
 import {
   ClaimFixture,
@@ -25,6 +27,9 @@ import {
   FakeToss,
   credentials,
   accountNo,
+  record,
+  records,
+  resultText,
   stockInfo,
   sampleOrder,
   withMcp,
@@ -123,8 +128,8 @@ for (const name of [
         args: model(name),
       });
       expect(prepared.result.isError).toBeUndefined();
-      const args = prepared.body.executionArgs as Record<string, any>;
-      const summary = prepared.body.summary as Record<string, any>;
+      const args = record(prepared.body.executionArgs);
+      const summary = record(prepared.body.summary);
       expect(summary.account).toBe(accountNo.slice(-4));
       expect(summary.operation).toBe(
         name === "create_order"
@@ -142,7 +147,7 @@ for (const name of [
           { field: "quantity", before: "002", after: "2" },
           { field: "price", before: "0012.3400", after: "12.34" },
         ]);
-        expect(summary.display.rows).toEqual(
+        expect(record(summary.display).rows).toEqual(
           expect.arrayContaining([
             { label: "종목 변경", value: "abc → ABC" },
             { label: "주문 유효 시간 변경", value: "입력 생략 → DAY" },
@@ -151,7 +156,9 @@ for (const name of [
           ]),
         );
       } else
-        expect(args.expected_order.execution).toEqual({ filledQuantity: "0" });
+        expect(record(args.expected_order).execution).toEqual({
+          filledQuantity: "0",
+        });
       const path =
         name === "create_order"
           ? "/api/v1/orders"
@@ -213,10 +220,7 @@ for (const name of [
       const python = Bun.spawn(
         [
           "python3",
-          resolve(
-            import.meta.dir,
-            "../../../hermes/tests/fixtures/toss-trading-contract.py",
-          ),
+          resolve(import.meta.dir, "./fixtures/toss-trading-contract.py"),
           root,
           process.execPath,
         ],
@@ -238,42 +242,45 @@ for (const name of [
 }
 
 test("공식 inline oneOf·본문·선택 clientOrderId·오류 예시를 원문에서 직접 읽는다", async () => {
-  const source = JSON.parse(await readFile(OFFICIAL_OPENAPI_URL, "utf8"));
+  const source: OfficialDocument = JSON.parse(
+    await readFile(OFFICIAL_OPENAPI_URL, "utf8"),
+  );
   expect(source.info.version).toBe(OFFICIAL_OPENAPI_VERSION);
-  const branches = source.components.schemas.OrderCreateRequest.oneOf;
+  const branches = source.components.schemas.OrderCreateRequest!.oneOf!;
   expect(branches).toHaveLength(2);
-  expect(branches.map((branch: any) => branch.required)).toEqual([
+  expect(branches.map((branch) => branch.required)).toEqual([
     ["symbol", "side", "orderType", "quantity"],
     ["symbol", "side", "orderType", "orderAmount"],
   ]);
-  expect(branches[1].properties.timeInForce).toBeUndefined();
-  expect(source.components.schemas.OrderResponse.required).toEqual(["orderId"]);
+  expect(branches[1]!.properties!.timeInForce).toBeUndefined();
+  expect(source.components.schemas.OrderResponse!.required).toEqual([
+    "orderId",
+  ]);
   expect(
-    source.components.schemas.OrderResponse.properties.clientOrderId.type,
+    source.components.schemas.OrderResponse!.properties!.clientOrderId!.type,
   ).toEqual(["string", "null"]);
   expect(
-    source.paths["/api/v1/orders/{orderId}/cancel"].post.requestBody.content[
+    source.paths["/api/v1/orders/{orderId}/cancel"]!.post!.requestBody!.content[
       "application/json"
-    ].example,
+    ]!.example,
   ).toEqual({});
-  for (const methods of Object.values(source.paths) as any[]) {
+  for (const methods of Object.values(source.paths)) {
     const operation = methods.post;
     if (
+      !operation ||
       !["createOrder", "modifyOrder", "cancelOrder"].includes(
-        operation?.operationId,
+        operation.operationId,
       )
     )
       continue;
-    for (const [status, raw] of Object.entries(operation.responses) as Array<
-      [string, any]
-    >) {
+    for (const [status, raw] of Object.entries(operation.responses)) {
       const response = raw.$ref
-        ? source.components.responses[raw.$ref.split("/").pop()]
+        ? source.components.responses[raw.$ref.split("/").pop()!]!
         : raw;
       const content = response.content?.["application/json"];
       const examples = [
         ...Object.values(content?.examples ?? {}).map(
-          (example: any) => example.value,
+          (example) => example.value,
         ),
         ...(content?.example ? [content.example] : []),
       ];
@@ -345,7 +352,7 @@ for (const [region, args, valid] of [
   test(`prepare 시장·가격·수량 경계 ${region} ${JSON.stringify(args)}`, async () => {
     const { fake, env } = setup(region);
     try {
-      const input: any = { ...model("create_order"), ...args };
+      const input: JsonObject = { ...model("create_order"), ...args };
       if (input.price === undefined) delete input.price;
       const prepared = prepareTrade(
         new Tossinvest({ apiBase: fake.url, env }),
@@ -559,7 +566,7 @@ for (const [label, args, field, expected, normalization] of [
         "create_order",
         fractional(args),
       );
-      let served: any;
+      let served: JsonObject = {};
       await withMcp(
         createTossinvestServer({ apiBase: fake.url, env: { ...env } }),
         async (client) => {
@@ -573,14 +580,16 @@ for (const [label, args, field, expected, normalization] of [
         },
       );
       for (const prepared of [direct, served]) {
-        expect(prepared.executionArgs[field]).toBe(expected);
-        expect(prepared.executionArgs.symbol).toBe("ABC");
-        expect(prepared.summary.normalization).toEqual(normalization);
+        const executionArgs = record(prepared.executionArgs);
+        const summary = record(prepared.summary);
+        expect(executionArgs[field]).toBe(expected);
+        expect(executionArgs.symbol).toBe("ABC");
+        expect(summary.normalization).toEqual(normalization);
         if (field === "orderAmount") {
-          expect(prepared.summary.orderAmount).toBe(expected);
-          expect(prepared.summary.price).toBeNull();
-          expect(prepared.summary.quantity).toBeNull();
-        } else expect(prepared.summary[field]).toBe(expected);
+          expect(summary.orderAmount).toBe(expected);
+          expect(summary.price).toBeNull();
+          expect(summary.quantity).toBeNull();
+        } else expect(summary[field]).toBe(expected);
       }
       expect(fake.seen("POST", "/api/v1/orders")).toHaveLength(0);
     } finally {
@@ -646,12 +655,21 @@ test("운영 서버의 prepare_trade 스키마는 주문 인자의 글 금액을
         const listed = (await client.listTools()).tools.find(
           (item) => item.name === "prepare_trade",
         )!;
-        const options = (listed.inputSchema.properties as any).args.anyOf;
-        const create = options.find((item: any) => "symbol" in item.properties);
-        expect(create.additionalProperties).toBe(false);
-        expect(create.properties.orderAmount.type).toBe("string");
-        expect(create.properties.quantity.type).toBe("string");
-        expect(create.required).toEqual(["symbol", "side", "orderType"]);
+        const options = records(
+          record(record(listed.inputSchema.properties).args).anyOf,
+        ).map((option) => ({
+          ...option,
+          properties: record(option.properties),
+        }));
+        const create = options.find((item) => "symbol" in item.properties)!;
+        expect(record(create).additionalProperties).toBe(false);
+        expect(record(create.properties.orderAmount).type).toBe("string");
+        expect(record(create.properties.quantity).type).toBe("string");
+        expect(record(create).required).toEqual([
+          "symbol",
+          "side",
+          "orderType",
+        ]);
         for (const item of options)
           expect(Object.keys(item.properties)).not.toContain("account_seq");
       },
@@ -688,9 +706,7 @@ for (const [label, args] of [
           });
           expect(response.isError).toBe(true);
           // 대시보드는 이 접두어로 SDK 입력 검증 거절을 가려 로그에 고정 코드만 남긴다.
-          expect((response.content as any)[0].text).toStartWith(
-            "MCP error -32602:",
-          );
+          expect(resultText(response)).toStartWith("MCP error -32602:");
         },
       );
       expect(fake.requests).toHaveLength(0);
@@ -770,8 +786,9 @@ test("일반 금융의 기존 callback 기본 deadline 은 4초다", async () =>
     expect(client.timeoutMs).toBe(4000);
     fake.on("POST", "/api/v1/orders", { result: { orderId: "new" } });
     expect(
-      (await client.financial("POST", "/api/v1/orders", {}, () => {})).result
-        .orderId,
+      record(
+        (await client.financial("POST", "/api/v1/orders", {}, () => {})).result,
+      ).orderId,
     ).toBe("new");
   } finally {
     fake.stop();

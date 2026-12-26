@@ -23,6 +23,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionCompletionRecord
 import com.bifos.assistant.usage.execution.application.dto.ExecutionContextSnapshot;
 import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
+import com.bifos.assistant.usage.execution.application.ExecutionStarter;
 import com.bifos.assistant.usage.tree.application.ExecutionTreeService;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -154,7 +155,7 @@ class ExecutionContextSourceTest {
         AgentExecution execution = recorder.start(adminUser(), conversation.executionConversation(), agent(),
             null, null, new ExecutionContextSnapshot(10L, null, null, 0));
         var writer = new ExecutionContextSourceWriter(contextSources, transactionManager);
-        var trail = new TaskKnowledgeTrail(playbooks, writer, null, null);
+        var trail = new TaskKnowledgeTrail(playbooks, writer, null, null, null);
         trail.visitHost(execution.id(), "www.coupang.com");
         trail.visitHost(execution.id(), "shop.coupang.com");
         trail.visitHost(execution.id(), "shop.coupang.com");
@@ -173,7 +174,7 @@ class ExecutionContextSourceTest {
         AgentExecution execution = recorder.start(adminUser(), conversation.executionConversation(), agent(),
             null, null, new ExecutionContextSnapshot(10L, null, null, 0));
         var writer = new ExecutionContextSourceWriter(contextSources, transactionManager);
-        var trail = new TaskKnowledgeTrail(playbooks, writer, null, null);
+        var trail = new TaskKnowledgeTrail(playbooks, writer, null, null, null);
         trail.visitScreen(execution.id(), "www.coupang.com");
         trail.visitScreen(execution.id(), "www.example.com");
 
@@ -208,13 +209,16 @@ class ExecutionContextSourceTest {
         ExecutionRecorder swapped = new ExecutionRecorder(
             clock,
             executions,
-            limiter,
-            new ExecutionContextSourceWriter(failing, transactionManager),
+            new ExecutionStarter(
+                clock,
+                executions,
+                limiter,
+                new ExecutionContextSourceWriter(failing, transactionManager),
+                mock(SubtaskExecutionRepository.class),
+                (userId, subtaskId) -> false,
+                new TransactionTemplate(transactionManager)),
             completion,
-            mock(ExecutionObservationRepository.class),
-            mock(SubtaskExecutionRepository.class),
-            (userId, subtaskId) -> false,
-            new TransactionTemplate(transactionManager));
+            mock(ExecutionObservationRepository.class));
 
         AgentExecution execution = start(swapped, adminUser());
 

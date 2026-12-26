@@ -16,6 +16,8 @@ public enum SaveOutcome {
     BLOCKED(null),
     /** 그 사이트의 스위치가 꺼져 있어 저장하지 않았다. */
     DISABLED(null),
+    /** 값을 받은 뒤 그 사이트의 저장값이 바뀌어 늦은 저장이 덮지 않았다. */
+    CHANGED(null),
     /** 아이디를 몰라 저장하지 않았다. */
     SKIPPED("save_skipped");
 
@@ -25,6 +27,12 @@ public enum SaveOutcome {
 
     SaveOutcome(String notice) {
         this.notice = notice;
+    }
+
+
+    /** 값을 저장소에 적었는가. */
+    public boolean stored() {
+        return this == SAVED || this == REPLACED;
     }
 
 

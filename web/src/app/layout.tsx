@@ -2,11 +2,13 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AppShell } from "@/components/shell/app-shell";
+import { AppearanceProvider } from "@/components/shell/appearance";
+import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { appName } from "@/lib/app-name";
 import { readMe } from "@/lib/me";
 import { auth } from "@/auth";
-import { DEFAULT_THEME_PACK } from "@/themes/default-theme-pack";
+import { readAppearance } from "@/themes/appearance";
 import "./globals.css";
 
 const pretendard = localFont({
@@ -44,24 +46,33 @@ export default async function RootLayout({
   const me = await readMe();
   // Auth.js 의 세션 확인은 Control Plane 을 부르지 않는다. 로그인 없이 연 `/privacy` 도 그대로 공개 화면이다.
   const session = await auth();
+  // 첫 HTML 부터 계정에서 고른 모양으로 보낸다. 내 정보를 읽지 못했으면 이 기기의 쿠키를 쓴다(docs/features/platform/ui-redesign/design.md 의 "첫 화면").
+  const cookieStore = await cookies();
+  const appearance = readAppearance(
+    (name) => cookieStore.get(name)?.value,
+    me?.themePack,
+  );
 
   return (
     <html
       lang="ko"
       className={pretendard.variable}
-      data-theme-pack={DEFAULT_THEME_PACK}
+      data-theme-pack={appearance.themePack}
+      data-transparency={appearance.reduced ? "reduced" : undefined}
       suppressHydrationWarning
     >
-      <body className="flex h-dvh overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-foreground">
+      <body className="flex h-dvh overflow-hidden bg-background backdrop-waves pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-foreground">
         <ThemeProvider>
-          <AppShell
-            role={me?.role ?? null}
-            displayName={me?.displayName}
-            appName={appName()}
-            hasSession={Boolean(session?.user?.email)}
-          >
-            {children}
-          </AppShell>
+          <AppearanceProvider initial={appearance}>
+            <AppShell
+              role={me?.role ?? null}
+              displayName={me?.displayName}
+              appName={appName()}
+              hasSession={Boolean(session?.user?.email)}
+            >
+              {children}
+            </AppShell>
+          </AppearanceProvider>
         </ThemeProvider>
       </body>
     </html>

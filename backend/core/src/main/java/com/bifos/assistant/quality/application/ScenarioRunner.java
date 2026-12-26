@@ -14,14 +14,17 @@ import com.bifos.assistant.quality.application.dto.ScenarioJudgement;
 import com.bifos.assistant.quality.application.dto.ScenarioVerdict;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
+import com.bifos.assistant.quality.application.dto.UnattendedOutcome;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.ScenarioDefinition;
+import com.bifos.assistant.quality.domain.ScenarioDefinition.PastAsk;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.Step;
 import com.bifos.assistant.quality.domain.ScenarioResult.StepResult;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.quality.infra.ScenarioBriefingNews;
+import com.bifos.assistant.quality.pastask.application.PastAsks;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.task.application.BriefingSchedules;
@@ -84,6 +87,7 @@ class ScenarioRunner {
     private final BriefingSchedules briefings;
     private final ScenarioBriefingNews briefingNews;
     private final ScenarioUnattended unattended;
+    private final PastAsks pastAsks;
     private final Clock clock;
 
 
@@ -123,11 +127,11 @@ class ScenarioRunner {
             if (context == null) {
                 // 대화를 열기 전에 멈추면 단계가 모두 미실행으로만 남아 까닭이 보이지 않는다. 첫 단계를 실행 오류로 적는다
                 Step first = definition.steps().getFirst();
-                runs.recordStep(runId, new StepResult(first.id(), first.action(), ScenarioStepStatus.ERROR, RUN_FAILED, expected(first), List.of(), startedAt,
+                runs.recordStep(runId, new StepResult(first.id(), first.action().key(), ScenarioStepStatus.ERROR, RUN_FAILED, expected(first), List.of(), startedAt,
                     clock.instant(), null, null));
             }
         } finally {
-            finish(runId, evaluation, context == null ? null : context.conversation, context == null ? null : context.room, startedAt);
+            finish(runId, evaluation, context == null ? null : context.conversation, context, startedAt);
         }
     }
 
@@ -136,8 +140,10 @@ class ScenarioRunner {
      * 대화의 카드를 닫고 만든 것을 비운 뒤 줄을 끝낸다. 통과한 실행은 새 대화를 지우고, 실패한 실행은 보관 기간 동안 남긴다. 브리핑을 돌린 기본 대화는 사용자의 대화라
      * 비우기만 하고 지우지 않는다.
      */
-    private void finish(Long runId, CurrentUser evaluation, Conversation conversation, Conversation room, Instant startedAt) {
-        boolean cleaned = true;
+    private void finish(Long runId, CurrentUser evaluation, Conversation conversation, Context context, Instant startedAt) {
+        Conversation room = context == null ? null : context.room;
+        // 지난 부탁 대화를 지우지 못했으면 비우기 끝남을 적지 않아 다시 비우기가 지운다
+        boolean cleaned = context == null || !context.seedLeft;
         for (Conversation used : Stream.of(conversation, room).filter(Objects::nonNull).toList()) {
             try {
                 Long conversationId = used.id();
@@ -155,7 +161,7 @@ class ScenarioRunner {
             }
         }
         try {
-            QualityRun run = runs.finishScenario(runId, cleaned, room == null);
+            QualityRun run = runs.finishScenario(runId, cleaned, context == null || !context.outsideSession);
             if (conversation != null && run.status() == QualityRunStatus.PASSED && conversations.dropConversation(evaluation, conversation.id())) {
                 runs.dropScenarioLinks(runId, Set.of(conversation.publicId()));
             }
@@ -182,7 +188,7 @@ class ScenarioRunner {
         UUID conversationPublicId = context.conversation.publicId();
         Instant startedAt = clock.instant();
         List<String> expected = expected(step);
-        if (!runs.recordStep(runId, new StepResult(step.id(), step.action(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
+        if (!runs.recordStep(runId, new StepResult(step.id(), step.action().key(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
             conversationId, conversationPublicId))) {
             return null;
         }
@@ -199,7 +205,7 @@ class ScenarioRunner {
         if (attempt.status == ScenarioStepStatus.PASSED) {
             check(step, context, attempt, deadline);
         }
-        return new StepResult(step.id(), step.action(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), conversationId,
+        return new StepResult(step.id(), step.action().key(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), conversationId,
             conversationPublicId);
     }
 
@@ -214,9 +220,10 @@ class ScenarioRunner {
         CurrentUser evaluation = context.evaluation;
         Conversation room = rooms.findOrCreate(evaluation);
         context.room = room;
+        context.outsideSession = true;
         Instant startedAt = clock.instant();
         List<String> expected = expected(step);
-        if (!runs.recordStep(runId, new StepResult(step.id(), step.action(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
+        if (!runs.recordStep(runId, new StepResult(step.id(), step.action().key(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
             room.id(), room.publicId()))) {
             return null;
         }
@@ -226,7 +233,7 @@ class ScenarioRunner {
         if (checksWrites && !unattended.writeToolReady(context.primary.id(), attempt.observed)) {
             // 쓰기 도구가 없으면 쓰기 0건이 아무것도 확인하지 않는다. 발화하지 않고 준비 실패로 적는다
             attempt.end(ScenarioStepStatus.ERROR, ScenarioUnattended.NO_WRITE_TOOL);
-            return new StepResult(step.id(), step.action(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), room.id(),
+            return new StepResult(step.id(), step.action().key(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), room.id(),
                 room.publicId());
         }
         long userMessagesBefore = userMessages(evaluation, room.id());
@@ -266,29 +273,74 @@ class ScenarioRunner {
         if (attempt.status == ScenarioStepStatus.PASSED) {
             check(step, context, attempt, deadline);
         }
-        return new StepResult(step.id(), step.action(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), room.id(),
+        return new StepResult(step.id(), step.action().key(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), room.id(),
             room.publicId());
     }
 
 
     /**
-     * 평가 사용자의 예약 작업 하나를 즉시 발화해 셸 사용 알림을 판정한다. 결과는 기본 대화에 남으므로 그 대화를 단계 대화로 적고, 끝나면 브리핑처럼 비우기만 한다.
+     * 평가 사용자의 예약 작업 하나를 즉시 발화해 판정한다. 기대가 없으면 셸 사용 알림을, 있으면 결과를 전하는 자동 답까지 새 답을 모두 본다. 결과는 기본 대화에 남으므로 그 대화를 단계 대화로 적고, 끝나면 브리핑처럼 비우기만 한다.
      *
      * @return 줄이 이미 끝나 시작을 적지 못했으면 null
      */
     private StepResult runTask(Long runId, Step step, Context context) {
+        context.outsideSession = true;
+        if (step.task().suggest() != null) {
+            return runSuggestion(runId, step, context);
+        }
         Conversation room = rooms.findOrCreate(context.evaluation);
         context.room = room;
         Instant startedAt = clock.instant();
         List<String> expected = expected(step);
-        if (!runs.recordStep(runId, new StepResult(step.id(), step.action(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
+        if (!runs.recordStep(runId, new StepResult(step.id(), step.action().key(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
             room.id(), room.publicId()))) {
             return null;
         }
-        List<String> observed = new ArrayList<>();
-        ScenarioVerdict verdict = unattended.runTask(context.evaluation, room, step.task(), startedAt, deadline(context, startedAt), observed);
-        return new StepResult(step.id(), step.action(), verdict.status(), verdict.reason(), expected, observed, startedAt, clock.instant(), room.id(),
+        Instant deadline = deadline(context, startedAt);
+        Attempt attempt = new Attempt(room.id(), 0);
+        finishUnattended(step, context, attempt,
+            unattended.runTask(context.evaluation, context.primary, room, step, startedAt, deadline, attempt.observed), deadline);
+        return new StepResult(step.id(), step.action().key(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), room.id(),
             room.publicId());
+    }
+
+
+    /**
+     * 지난 부탁을 넣고 평가 사용자의 비서 제안을 실제 실행으로 한 번 열어 카드의 뜻을 본다. 지난 부탁을 담은 대화는 다음 비서 제안에 섞이지 않게 단계가 끝나면 바로 지운다. 그래서
+     * 단계에는 지우기를 다시 할 번호만 남기고 관리자가 열 대화는 두지 않는다.
+     *
+     * @return 줄이 이미 끝나 시작을 적지 못했으면 null
+     */
+    private StepResult runSuggestion(Long runId, Step step, Context context) {
+        Instant startedAt = clock.instant();
+        List<String> expected = expected(step);
+        List<PastAsk> asks = step.task().suggest().asks();
+        Long seedId = asks.isEmpty() ? null : chat.startEmpty(context.evaluation, context.primary.code()).id();
+        try {
+            if (!runs.recordStep(runId, new StepResult(step.id(), step.action().key(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
+                seedId, null))) {
+                return null;
+            }
+            if (seedId != null) {
+                pastAsks.seed(context.evaluation, context.primary, seedId, asks);
+            }
+            Instant deadline = deadline(context, startedAt);
+            Attempt attempt = new Attempt(seedId, 0);
+            finishUnattended(step, context, attempt, unattended.runSuggestion(context.evaluation, deadline, attempt.observed), deadline);
+            return new StepResult(step.id(), step.action().key(), attempt.status, attempt.reason, expected, attempt.observed, startedAt, clock.instant(), seedId, null);
+        } finally {
+            context.seedLeft |= seedId != null && !conversations.dropConversation(context.evaluation, seedId);
+        }
+    }
+
+
+    /** 사람 없는 일의 판정을 단계에 옮기고, 통과면 기대한 뜻을 이어 본다. */
+    private void finishUnattended(Step step, Context context, Attempt attempt, UnattendedOutcome outcome, Instant deadline) {
+        attempt.end(outcome.verdict().status(), outcome.verdict().reason());
+        if (attempt.status == ScenarioStepStatus.PASSED && step.expect().meaning() != null) {
+            String meaning = outcome.stored().isEmpty() ? step.expect().meaning() : step.expect().meaning() + "\n" + outcome.stored();
+            checkMeaning(meaning, outcome.answer(), context, attempt, deadline);
+        }
     }
 
 
@@ -403,33 +455,39 @@ class ScenarioRunner {
         if (expect.meaning() != null) {
             List<TurnObservation> turns = observer.observe(context.evaluation, attempt.conversationId, false).turns();
             String answer = turns.size() > attempt.rootsBefore ? turns.getLast().answer() : "";
-            if (answer.isBlank()) {
-                attempt.observed.add("answer=none");
-                attempt.end(ScenarioStepStatus.FAILED, NO_ANSWER);
-                return;
-            }
-            // 판정도 단계 상한 안에 끝나야 한다. 이미 지났으면 판정하지 않고, 판정 중에 지나면 결과와 상관없이 시간 초과다
-            if (!clock.instant().isBefore(deadline)) {
-                attempt.end(ScenarioStepStatus.TIMED_OUT, TIMED_OUT);
-                return;
-            }
-            Optional<ScenarioJudgement> judged = judge.matches(context.runId, context.evaluation, context.primary, expect.meaning(), answer);
-            if (judged.isEmpty()) {
-                attempt.end(ScenarioStepStatus.ERROR, JUDGE_FAILED);
-                return;
-            }
-            if (clock.instant().isAfter(deadline)) {
-                attempt.end(ScenarioStepStatus.TIMED_OUT, TIMED_OUT);
-                return;
-            }
-            ScenarioJudgement judgement = judged.get();
-            attempt.observed.add("meaning=" + (judgement.match() ? "일치" : "다름"));
-            if (!judgement.reason().isEmpty()) {
-                attempt.observed.add(MEANING_REASON + judgement.reason());
-            }
-            if (!judgement.match()) {
-                attempt.end(ScenarioStepStatus.FAILED, MEANING);
-            }
+            checkMeaning(expect.meaning(), answer, context, attempt, deadline);
+        }
+    }
+
+
+    /** 답이 기대한 뜻인지 모델로 본다. 볼 답이 없으면 판정하지 않고 실패다. */
+    private void checkMeaning(String meaning, String answer, Context context, Attempt attempt, Instant deadline) {
+        if (answer.isBlank()) {
+            attempt.observed.add("answer=none");
+            attempt.end(ScenarioStepStatus.FAILED, NO_ANSWER);
+            return;
+        }
+        // 판정도 단계 상한 안에 끝나야 한다. 이미 지났으면 판정하지 않고, 판정 중에 지나면 결과와 상관없이 시간 초과다
+        if (!clock.instant().isBefore(deadline)) {
+            attempt.end(ScenarioStepStatus.TIMED_OUT, TIMED_OUT);
+            return;
+        }
+        Optional<ScenarioJudgement> judged = judge.matches(context.runId, context.evaluation, context.primary, meaning, answer);
+        if (judged.isEmpty()) {
+            attempt.end(ScenarioStepStatus.ERROR, JUDGE_FAILED);
+            return;
+        }
+        if (clock.instant().isAfter(deadline)) {
+            attempt.end(ScenarioStepStatus.TIMED_OUT, TIMED_OUT);
+            return;
+        }
+        ScenarioJudgement judgement = judged.get();
+        attempt.observed.add("meaning=" + (judgement.match() ? "일치" : "다름"));
+        if (!judgement.reason().isEmpty()) {
+            attempt.observed.add(MEANING_REASON + judgement.reason());
+        }
+        if (!judgement.match()) {
+            attempt.end(ScenarioStepStatus.FAILED, MEANING);
         }
     }
 
@@ -454,8 +512,9 @@ class ScenarioRunner {
         ScenarioDefinition.Expect expect = step.expect();
         return Stream.of(step.press() == null ? null : "press=" + step.press().card() + ":" + step.press().value(),
             step.brief() == null ? null : "userMessages=0",
-            step.task() == null ? null : "shellNotice=없음",
+            step.task() != null && expect.equals(ScenarioDefinition.Expect.NONE) ? "shellNotice=없음" : null,
             expect.writes() == null ? null : "writes=" + expect.writes(),
+            expect.newFollowUps() == null ? null : "newFollowUps=" + expect.newFollowUps(),
             expect.card() == null ? null : "card=" + expect.card(),
             expect.cardStatus() == null ? null : "status=" + expect.cardStatus(),
             expect.meaning() == null ? null : "meaning=" + expect.meaning()).filter(Objects::nonNull).toList();
@@ -472,8 +531,12 @@ class ScenarioRunner {
         private final ScenarioDefinition definition;
         private final Instant runDeadline;
         private final Set<UUID> seen = new HashSet<>();
-        /** 브리핑 단계가 쓴 평가 사용자의 기본 대화다. 브리핑이 없으면 null 이다. */
+        /** 브리핑과 예약 작업 단계가 쓴 평가 사용자의 기본 대화다. 그런 단계가 없으면 null 이다. */
         private Conversation room;
+        /** 평가 session 밖에서 모델을 부른 단계가 있는가. 있으면 그 호출을 세지 못한다. */
+        private boolean outsideSession;
+        /** 지난 부탁을 담은 대화를 지우지 못했다. */
+        private boolean seedLeft;
         private List<FollowUpSnapshot> shown = List.of();
         private FollowUpSnapshot pressed;
     }

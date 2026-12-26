@@ -14,14 +14,14 @@
 
 ## 지금 구조
 
-- 바인딩 설치는 대시보드 plugin 의 `bind_connector`(`connector_binding.py`)가 profile 의 `config.yaml`, 소유 기록 `.fos-connectors.json`, `.env`, 뗀 서버 기록, 이름 대응, 스킬, `fos-ctx` 파일을 바꾸고 `restart_required`, `plugin_updated`, `reload_pending` 을 답한다.
-  `restart_required` 는 이미 있던 서버의 정의나 `.env` 칸 값이 바뀌었거나 뗀 기록의 이름을 다시 붙였을 때 참이다. 로컬 플러그인의 값 교체는 실행기 정의의 보관 파일 리비전이 바뀌어 정의 변경으로 드러난다.
-- 소유 기록의 서버 정의는 모양이 엄격하다. 로컬은 키가 정확히 `command`, `args`, `env`, `enabled`(와 `tools`)이고 `enabled` 가 참이어야 하며, 원격도 `enabled` 가 참이어야 한다(`connector_state.py`, `connector_remote.py`). 한 항목이 어긋나면 그 profile 의 소유 기록 전체를 읽지 못한다. 설정의 서버가 소유 기록과 다르면 설치는 「운영자가 바꾼 서버」 로 거절한다(`connector_binding.py`).
+- 바인딩 설치는 대시보드 plugin 의 `bind_connector`(`connector/binding/config.py`)가 profile 의 `config.yaml`, 소유 기록 `.fos-connectors.json`, `.env`, 뗀 서버 기록, 이름 대응, 스킬, `fos-ctx` 파일을 바꾸고 `restart_required`, `plugin_updated`, `reload_pending` 을 답한다.
+  `restart_required` 는 이미 있던 서버의 정의나 `.env` 칸 값이 바뀌었거나, 중계하지 않는 원격 플러그인의 뗀 이름을 다시 붙였을 때 참이다. 로컬 플러그인과 중계하는 원격 플러그인은 값을 바꿔도 정의가 그대로라 해당하지 않는다.
+- 소유 기록의 서버 정의는 모양이 엄격하다. 로컬은 키가 정확히 `command`, `args`, `env`, `enabled`(와 `tools`)이고 `enabled` 가 참이어야 하며, 원격도 `enabled` 가 참이어야 한다(`connector_state.py`, `connector/transport/remote.py`). 한 항목이 어긋나면 그 profile 의 소유 기록 전체를 읽지 못한다. 설정의 서버가 소유 기록과 다르면 설치는 「운영자가 바꾼 서버」 로 거절한다(`connector/binding/config.py`).
 - Control Plane 은 `ConnectorInstallAttempts` 의 시작, 실행, 결과 세 단계로 설치를 보낸다. 결과 단계의 `ConnectorBindingInstalls` 가 `restart_required` 나 `plugin_updated` 가 참이면 `restart_required` 칸을 OR 로 누적하고 `restart_required_since` 를 시작 트랜잭션 시각으로 적는다(PR2 가 결과 트랜잭션 시각으로 바꿨다). 둘 다 거짓이고 `reload_pending` 이면 `apply_due_at` 을 `apply-delay`(150초) 뒤로 적는다.
 - `ConnectorBindingApplier` 가 30초마다 `apply_due_at` 이 지난 바인딩을 반영 맞추기 하고, 10분마다 `READY` 바인딩의 정의 어긋남을 점검한다. 재시작 대기 바인딩은 관리자 반영 완료(`confirmApplied`, `afterRestart=true`)만 `READY` 로 만든다(PR2 의 재시작 감지 전).
 - 진행 중인 실행은 두 곳에 있다. 실행 기록 `agent_execution` 의 `RUNNING` 줄(`profile_name` 을 갖는다)과, `UserExecutionLimiter` 가 메모리에 쥔 turn 자리와 원격 종료 확인 자리다. 원격 종료 확인 자리는 실행 줄을 끝냈지만 Hermes 의 run 이 끝났는지 아직 모를 때다.
-- 대시보드와 공유 gateway 는 같은 컨테이너의 다른 프로세스다. Hermes 의 `gateway.status.get_running_pid(pid_path, cleanup_stale=False)` 가 gateway pid 를 정리 없이 읽고, 대시보드 자신의 gateway 상태 화면이 그렇게 부른다(v0.23.2 의 `hermes_cli/web_server_gateway.py`). 인자 없이 부르면 낡은 pid 파일과 잠금 파일을 지우는 정리를 할 수 있다.
-- gateway 의 MCP 설정 맞추기는 `enabled: false` 인 이름을 그 profile 의 그 서버만 끊는다(v0.23.2 의 `tools/mcp_tool_discovery.py`, [ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md) 의 실측).
+- 대시보드와 공유 gateway 는 같은 컨테이너의 다른 프로세스다. Hermes 의 `gateway.status.get_running_pid(pid_path, cleanup_stale=False)` 가 gateway pid 를 정리 없이 읽고, 대시보드 자신의 gateway 상태 화면이 그렇게 부른다(v1.0.8 의 `hermes_cli/web_server_gateway.py`). 인자 없이 부르면 낡은 pid 파일과 잠금 파일을 지우는 정리를 할 수 있다.
+- gateway 의 MCP 설정 맞추기는 `enabled: false` 인 이름을 그 profile 의 그 서버만 끊는다(v1.0.8 의 `tools/mcp/runtime.py`, [ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md) 의 실측).
 
 ## 요구사항 연결
 
@@ -56,7 +56,7 @@
 
 | 요청 | plugin 이 하는 것 | 답 |
 | --- | --- | --- |
-| 보통 설치, 서버가 켜져 있다 | 지금처럼 쓴다 | 지금 답. 재시작이 필요한 까닭이 정의나 칸 값 변경, 뗀 이름 다시 붙이기뿐이면 `cycle_available: true` 를 더한다. `plugin_updated` 가 참이면 거짓이다 |
+| 보통 설치, 서버가 켜져 있다 | 지금처럼 쓴다 | 지금 답. 재시작이 필요한 까닭이 정의나 칸 값 변경, 중계하지 않는 원격 플러그인의 다시 붙이기뿐이면 `cycle_available: true` 를 더한다. `plugin_updated` 가 참이면 거짓이다 |
 | `cycle: "off"`, 서버가 켜져 있다 | 지금 설치처럼 새 정의를 소유 기록에 쓰고, 설정에는 같은 정의에 `enabled: false` 를 넣어 쓴다. 끄기 기록에 지금 시각을 적고 뗀 서버 기록에서 그 이름을 지운다 | `cycle_off: true`, `restart_required: false`, `reload_pending: false` |
 | 보통 설치나 `cycle: "off"`, 서버가 꺼져 있고 끄기 기록이 최소 시간보다 새롭다 | 새 정의를 소유 기록에 쓰고 설정은 꺼진 채 새 정의로 쓴다. 끄기 기록의 시각은 바꾸지 않는다 | `cycle_off: true`, `restart_required: false`, `reload_pending: false` |
 | 보통 설치, 서버가 꺼져 있고 끄기 기록이 최소 시간보다 오래됐다 | 설정을 소유 기록과 같은 켜진 정의로 쓰고 끄기 기록에서 지운다. 끈 동안 gateway 가 옛 연결을 끊었으므로 재시작을 요구하지 않는다 | `restart_required: false`, `reload_pending: true` (`plugin_updated` 면 지금처럼 재시작 대기) |
@@ -85,8 +85,8 @@
 | --- | --- | --- |
 | `cycle_phase` VARCHAR(16) NULL | PR1 | 껐다 켜기 단계. 비었거나 `IDLE_WAIT`(실행이 비기를 기다림), `OFF`(끈 뒤 다시 켜기를 기다림) |
 | `cycle_at` DATETIME(6) NULL | PR1 | `IDLE_WAIT` 이면 단계를 시작한 시각(10분 상한의 기준), `OFF` 이면 꺼졌다는 답을 처음 받은 설치 시도의 시작 시각 |
-| `apply_failed_at` DATETIME(6) NULL | PR1 | 자동 경로가 실패한 시각(스펙 DECISION10). 사용자나 관리자가 시작한 설치(등록, 연결 확인, 다시 확인)와 `READY` 가 비운다. 자동 경로의 설치는 비우지 않는다 |
-| `waiting_since` DATETIME(6) NULL | PR3 | 자동 대기가 시작된 시각. 비어 있을 때만 적고 단계가 바뀌어도 그대로 둔다. `READY` 와 사용자나 관리자가 시작한 설치가 비운다 |
+| `apply_failed_at` DATETIME(6) NULL | PR1 | 자동 경로가 실패한 시각(스펙 DECISION10). 사용자나 관리자가 시작한 설치(등록, 연결 확인, 다시 확인)와 `READY`, 실패 뒤에 성공한 자동 경로의 설치(재시작이나 껐다 켜기가 필요하다는 답 포함)가 비운다 |
+| `waiting_since` DATETIME(6) NULL | PR3 | 자동 대기가 시작된 시각. 비어 있을 때만 적고 단계가 바뀌어도 그대로 둔다. `READY`, 사용자나 관리자가 시작한 설치, 실패 뒤에 성공한 자동 경로의 설치가 비운다 |
 | `admin_notified_at` DATETIME(6) NULL | PR3 | 지금 대기에 관리자 알림을 보낸 시각. `waiting_since` 가 비워지면 함께 비운다 |
 
 자동 경로는 반영 예정 확인, 껐다 켜기 진행, 재시작 감지, 정의 어긋남 점검이다. `ConnectorBindingAttempt` 에 「자동 경로」 표시를 더해 결과 적용이 구분한다.
@@ -139,7 +139,7 @@
 
 `ConnectorBindingApplier` 의 30초 주기(`apply-cron`)가 차례로 돈다. 바인딩마다 트랜잭션을 따로 열고 지금처럼 연결 사용자 행, 에이전트 행 차례로 잠근 뒤 다시 읽는다. 외부 호출과 「바쁜가」 조회는 잠금 밖에서 한다.
 
-1. 반영 예정 확인(지금 그대로, 껐다 켜기 단계는 건너뜀)
+1. 반영 예정 확인(껐다 켜기 단계는 건너뜀). 중계하는 원격 플러그인은 gateway 가 새로 붙은 것을 보면 예정 시각을 지금으로 당긴다([플러그인 연결](flow.md#반영-예정-확인))
 2. 껐다 켜기 진행(PR1). 잠근 뒤 단계와 실패 표시가 그대로인지 다시 본다
 3. 재시작 감지(PR2). 실패 표시가 없고 단계가 비었으며 반영 예정 시각이 없거나 지난 재시작 대기 바인딩이 하나라도 있을 때만 `GET /api/gateway` 를 한 번 부른다. `started_at` 이 있으면 `restart_required_since < started_at - 2초` 인 바인딩마다 `resync(afterRestart=true)` 를 돌린다
 4. 24시간 알림(PR3). `waiting_since` 가 24시간 넘었고 `admin_notified_at` 이 빈 바인딩을 그룹별로 모아 알린다
@@ -174,7 +174,7 @@
 - `waiting_since` 는 결과 적용 뒤 자동 대기가 남았거나 실패 표시를 적을 때 비어 있으면 적는다. PR3 전부터 `PENDING` 이던 줄은 DML 마이그레이션이 `restart_required_since`, `cycle_at`, `updated_at` 차례로 채운다.
 - 정의 어긋남 점검의 `notifyAdmins` 는 재시작 대기와 껐다 켜기를 세지 않는다. PR1 에서 껐다 켜기를 빼고, PR3 에서 실패 알림으로 바꾼다.
 - 알림 본문은 「연결 반영 확인」 에서 「다시 확인」 을 누르라고 쓴다.
-- 연결 응답(`AgentConnectionView`, 연결 화면의 붙인 에이전트, 관리자 목록 `AdminConnection`)에 `applyFailed`(boolean)를 더한다. 관리자 목록에는 `waitingSince` 와 「다시 확인」 단추를 보일지인 `recheckable` 도 더한다. 24시간 기준이 알림과 같은 설정을 쓰도록 서버가 정한다. 대기 시각이 없는 `PENDING` 줄도 자동 경로가 맡지 않으므로 다시 확인할 수 있다. 기존 칸은 바꾸지 않는다.
+- 연결 응답(`AgentConnectionView`, 연결 화면의 붙인 에이전트, 관리자 목록 `AdminConnection`)에 `applyFailed`(boolean)를 더한다. 관리자 목록에는 `waitingSince` 와 「다시 확인」 단추를 보일지인 `recheckable`, 상태 글이 멈춘 줄을 가르는 `installStalled` 와 `preparing` 도 더한다. 24시간 기준이 알림과 같은 설정을 쓰도록 서버가 정한다. 서버가 이어 가지 않고 대기 시각도 없는 `PENDING` 줄은 자동 경로가 맡지 않으므로 다시 확인할 수 있다. 기존 칸은 바꾸지 않는다.
 - 기동 시각을 읽지 못하는 상태는 메모리의 한 값으로 들고, 바뀔 때만 로그를 남긴다(REQ4).
 
 ### 웹(PR3)
@@ -182,9 +182,9 @@
 | 자리 | 바뀌는 것 |
 | --- | --- |
 | `boundReadiness`, `connectionStatusLabel` | `applyFailed` 면 「반영하지 못했어요. 관리자에게 알렸어요.」, `restartRequired` 면 「자동으로 반영하고 있어요. 대화가 없는 틈에 반영돼서 조금 걸릴 수 있어요.」(상태 글은 「자동 반영 중」), 그 밖의 `PENDING` 은 「몇 분 안에 자동으로 반영돼요.」 |
-| `isAwaitingApply` 와 다시 읽기 상한 | 실패한 바인딩은 다시 읽지 않는다. 상한을 껐다 켜기의 10분 대기와 두 번의 `apply-delay` 를 덮도록 15분 이상으로 늘린다 |
-| `ConnectorAdminPanel` | 상태 글을 「자동 반영 중」 과 「반영 실패」 로 나눈다. 「다시 확인」 단추는 `recheckable` 줄에만 보인다. 설명에 「자동 반영이 실패했을 때만 누르세요」 |
-| 연결 상태 배지 | 실패한 바인딩은 「반영 실패」, 재시작 대기를 포함해 반영 중인 바인딩은 「붙이는 중」 이다. 쓰이지 않던 `connectionStatusLabel` 의 재시작 대기 글은 지운다 |
+| `isAwaitingApply` 와 다시 읽기 상한 | 서버가 준비하는 중인(`preparing`) `PENDING` 만 다시 읽는다. 재시작 대기와 실패하거나 멈춘 바인딩은 읽지 않는다. 상한을 껐다 켜기의 10분 대기와 두 번의 `apply-delay`, 실패한 첫 설치의 다음 주기(최대 10분)와 그 뒤의 반영을 덮도록 15분 이상으로 늘린다 |
+| `ConnectorAdminPanel` | 상태 글은 `preparing` 이면 「자동 반영 중」, 아니면 연결 상태 배지와 같은 말이다. 「다시 확인」 단추는 `recheckable` 줄에만 보이고 옆에 누를 까닭(실패, 멈춤, 24시간 넘음)을 쓴다. 설명에 「자동 반영이 실패했거나 멈췄을 때만 누르세요」 |
+| 연결 상태 배지 | 실패한 바인딩은 「반영 실패」, 첫 설치가 멈춘 바인딩은 「붙이지 못함」, 쓸 수 있는지 확인하지 못한 채 멈춘 바인딩은 「확인하지 못함」, 재시작 대기를 포함해 반영 중인 바인딩은 「붙이는 중」 이다. 쓰이지 않던 `connectionStatusLabel` 의 재시작 대기 글은 지운다 |
 
 ## 실패와 일관성
 

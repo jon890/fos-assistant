@@ -51,11 +51,23 @@ export function savedIdsOf(turns: Turn[]): Set<Turn["id"]> {
 /** 다른 창에서 도는 turn 과 그 실행 트리를 다시 묻는 주기다. */
 export const OBSERVE_INTERVAL_MS = 3_000;
 
-/** 도는 turn 조회가 이만큼 이어 실패하면 기다리는 표시를 거두고 이력을 다시 읽는다. */
+/** 도는 turn 조회가 이만큼 이어 실패하면 기다리는 표시를 거두고 이력을 다시 읽는다. 조회가 다시 닿으면 다시 본다. */
 export const OBSERVE_MAX_FAILURES = 3;
 
 /** 대화 단위 SSE 가 끊긴 뒤 다시 열기까지 기다리는 시간이다. */
 export const EVENTS_RECONNECT_MS = 5_000;
+
+/**
+ * 처음 이력을 읽고 이보다 늦게 대화 단위 SSE 가 처음 붙으면 그사이를 맞춘다. 짧은 틈에 시작한 답은 끝 사건을 받아 이력을 다시
+ * 읽으므로, 그 틈에 시작해 끝까지 난 답만 놓친다. 답 하나가 이 안에 끝나지 않으므로 대화를 열 때마다 이력을 두 번 읽지 않는다.
+ */
+export const FIRST_EVENTS_GAP_MS = 3_000;
+
+/**
+ * 이만큼 아무것도 오지 않은 대화 스트림은 끊긴 것으로 본다. 서버는 사건이 없어도 `assistant.chat.stream-heartbeat`(20초)마다
+ * 주석 줄을 보내므로 세 번을 내리 놓친 시간이다. 컴퓨터가 잠들거나 망이 바뀌면 연결이 끝났다는 신호 없이 조용해진다.
+ */
+export const STREAM_SILENT_MS = 60_000;
 
 /**
  * 대기 메시지 요청의 실패를 문구로 바꾼다.

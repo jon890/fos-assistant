@@ -12,9 +12,9 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
-import com.bifos.assistant.orchestration.application.RunWorkLogs;
-import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
-import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
+import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
+import com.bifos.assistant.orchestration.trace.domain.HermesSessionBinding;
+import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
@@ -27,6 +27,7 @@ import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -64,7 +65,7 @@ class ToolGuardEndpointTest {
     private static final String PATH = "/internal/hermes/tool-guard";
     private static final String PROFILE = "tool-guard-main";
     private static final Instant NOW = Instant.parse("2026-11-05T00:00:00Z");
-    /** `hermes/tests/test_fos_ctx.py` 의 `TOOL_GUARD_VECTOR_SIG` 와 같은 확인 값이다. */
+    /** `hermes/plugins/fos-ctx/tests/test_fos_ctx.py` 의 `TOOL_GUARD_VECTOR_SIG` 와 같은 확인 값이다. */
     private static final String VECTOR_SIG = "86882b9f368c2edc9d538289b80f0568599e145642f89b357d5e1d2fefe17273";
 
     @LocalServerPort
@@ -377,6 +378,23 @@ class ToolGuardEndpointTest {
 
 
     @Test
+    @DisplayName("품질 평가의 실행이 부른 판단은 공용 계정으로 돌아도 평가로 적어 하루 한도에서 뺀다")
+    void judgmentInheritsEvaluationFromParent() {
+        String root = "fos-" + UUID.randomUUID();
+        Conversation room = conversations.save(roomOf(root));
+        AgentExecution turn = running(root, room.id(), null);
+        jdbc.update("UPDATE agent_execution SET quota_scope = 'EVALUATION' WHERE id = ?", turn.id());
+        AgentExecution parent = executions.findById(turn.id()).orElseThrow();
+        CurrentUser user = new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
+
+        AgentExecution judgment = recorder.startJudgment(user, agent, ModelChoice.defaults(), ModelTier.INSTANT, "login-judge-" + UUID.randomUUID(),
+            ExecutionAdmission.CHILD, parent, QuotaScope.SHARED);
+
+        assertThat(executions.findById(judgment.id()).orElseThrow().quotaScope()).isEqualTo(QuotaScope.EVALUATION);
+    }
+
+
+    @Test
     @DisplayName("하위 작업의 로그인 판단은 실제 시작 경로로 부모와 루트를 잇고 사람 없는 실행과 부모 중지의 도구 제한을 따른다")
     void loginJudgmentRecordsTreeButDoesNotJoinSubtask() throws Exception {
         String root = "fos-" + UUID.randomUUID();
@@ -389,13 +407,15 @@ class ToolGuardEndpointTest {
         CurrentUser user = new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
         String session = "login-judge-" + UUID.randomUUID();
 
-        AgentExecution judgment = recorder.startJudgment(user, agent, ModelChoice.defaults(), ModelTier.INSTANT, session, ExecutionAdmission.CHILD, parent);
+        AgentExecution judgment = recorder.startJudgment(user, agent, ModelChoice.defaults(), ModelTier.INSTANT, session, ExecutionAdmission.CHILD, parent,
+            QuotaScope.SHARED);
         judges.markJudge(judgment.id());
         AgentExecution stored = executions.findById(judgment.id()).orElseThrow();
 
         assertThat(stored.parentExecutionId()).isEqualTo(parent.id());
         assertThat(stored.rootExecutionId()).isEqualTo(turn.id());
         assertThat(stored.subtaskId()).isNull();
+        assertThat(stored.quotaScope()).isEqualTo(QuotaScope.SHARED);
         assertAllowed(ask("delegate_task", session, session));
         assertBlocked(ask("clarify", session, session), "사람이 없는 실행");
         assertAllowed(ask("browser_navigate", session, session));

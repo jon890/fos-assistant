@@ -61,6 +61,9 @@ VALUES (900000001, 'coverage-900000001', '{}');
 INSERT INTO server_secret (name, created_at)
 VALUES ('900000001', '2020-01-01 00:00:00');
 
+INSERT INTO browser_login_site_display (site, display_name, name_host, name_read_at)
+VALUES ('900000001', 'coverage-900000001', '900000001', '2020-01-01 00:00:00');
+
 -- 닫힌 줄이다. 열린 줄을 넣으면 그 검사의 실행을 여는 요청을 모두 거절한다.
 INSERT INTO deploy_pause (id, forced, started_at, drained_at, closed_at, close_reason, open_slot)
 VALUES (900000001, FALSE, '2020-01-01 00:00:00', '2020-01-01 00:00:00', '2020-01-01 00:01:00', 'RELEASED', NULL);
@@ -113,8 +116,8 @@ VALUES (900000001, UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 'coverage-90
 INSERT INTO product_offer (id, public_id, user_id, conversation_id, origin_execution_id, connector_id, binding_id, dedupe_key, snapshot, snapshot_key_id, status, expires_at, created_at)
 VALUES (900000001, UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 900000001, 900000001, 'coverage-900000001', 900000001, 'coverage-900000001', '지울 카드 원문', 900000001, 'OPEN', '2020-01-01 00:30:00', '2020-01-01 00:00:00');
 
-INSERT INTO proactive_check (id, user_id, agent_id, conversation_id, trigger_type, status, tool_calls, delegations, started_at, writes_allowed, report_json)
-VALUES (900000001, 900000001, 900000001, 900000001, 'MANUAL', 'SUCCEEDED', 1, 1, '2020-01-01 00:00:00', 1, '{"private":"지울 보고"}');
+INSERT INTO proactive_check (id, user_id, agent_id, conversation_id, trigger_type, status, tool_calls, delegations, started_at, writes_allowed, report_json, report_key_id)
+VALUES (900000001, 900000001, 900000001, 900000001, 'MANUAL', 'SUCCEEDED', 1, 1, '2020-01-01 00:00:00', 1, '암호화 보고 대역', 900000001);
 
 INSERT INTO task (id, public_id, owner_user_id, agent_id, title, state, conversation_mode, conversation_id, notify, created_at, updated_at, kind, trigger_type, missed_policy)
 VALUES (900000001, UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 900000001, 'coverage-900000001', 'ACTIVE', 'NEW_PER_RUN', 900000001, 'ALWAYS', '2020-01-01 00:00:00', '2020-01-01 00:00:00', 'TURN', 'CRON', 'SKIP');

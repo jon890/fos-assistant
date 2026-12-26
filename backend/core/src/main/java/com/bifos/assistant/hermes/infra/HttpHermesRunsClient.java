@@ -3,10 +3,10 @@ package com.bifos.assistant.hermes.infra;
 import com.bifos.assistant.hermes.application.dto.UnselectedProvider;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.config.HermesProperties;
-import com.bifos.assistant.runtime.application.dto.RunImage;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunLookup;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.hermes.application.dto.HermesRunStatus;
 import com.bifos.assistant.runtime.application.dto.SessionRuntime;
 import com.bifos.assistant.runtime.application.dto.SteerOutcome;
 import com.bifos.assistant.runtime.application.dto.SubagentSessionLookup;
@@ -16,11 +16,7 @@ import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -42,9 +38,6 @@ import tools.jackson.databind.JsonNode;
 @Component
 @Slf4j
 public class HttpHermesRunsClient implements HermesRunsClient {
-    /** session 대기열 조회가 답하는 종료 상태다. 끊긴 실행도 조회에서는 {@code cancelled} 다. */
-    private static final Set<String> TERMINAL = Set.of("completed", "failed", "cancelled");
-
     private final RestClient restClient;
     /** steer 전용이다. 읽기 제한 시간이 짧아 끼우기를 기다리는 동안 turn 의 끝이 오래 밀리지 않는다. */
     private final RestClient steerClient;
@@ -63,7 +56,7 @@ public class HttpHermesRunsClient implements HermesRunsClient {
     public HttpHermesRunsClient(
         HermesProfileKeyStore keyStore,
         HermesProperties properties,
-        @Value("${assistant.chat.steer.timeout:5s}") Duration steerTimeout,
+        @Value("${assistant.chat.steer.timeout}") Duration steerTimeout,
         HermesRunTerminals terminals,
         HermesRunReplay replay) {
         this.sessionRuns = new HermesSessionRuns(properties, terminals, replay);
@@ -139,7 +132,7 @@ public class HttpHermesRunsClient implements HermesRunsClient {
                 .uri(apiBaseUrl + "/v1/runs/{runId}/steer", runId)
                 .header("Authorization", "Bearer " + keyStore.resolve(profileName))
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("input", text))
+                .body(new SteerBody(text))
                 .retrieve()
                 .body(JsonNode.class);
             if (body != null && body.path("accepted").asBoolean(false)) {
@@ -198,7 +191,7 @@ public class HttpHermesRunsClient implements HermesRunsClient {
             return HermesRunLookup.notFound();
         }
         String status = text(run, "status");
-        if (status != null && TERMINAL.contains(status.toLowerCase())) {
+        if (HermesRunStatus.finished(status)) {
             return HermesRunLookup.finished(toResult(apiBaseUrl, profileName, runId, status, run));
         }
         return HermesRunLookup.running();
@@ -207,7 +200,7 @@ public class HttpHermesRunsClient implements HermesRunsClient {
 
     @Override
     public void releaseIfLost(String apiBaseUrl, String profileName, String runId) {
-        sessionRuns.releaseIfLost(apiBaseUrl, keyStore.resolve(profileName), profileName, runId, TERMINAL);
+        sessionRuns.releaseIfLost(apiBaseUrl, keyStore.resolve(profileName), profileName, runId);
     }
 
 
@@ -314,52 +307,28 @@ public class HttpHermesRunsClient implements HermesRunsClient {
     }
 
 
+    /** 끼우기의 본문이다. 사용자가 쓴 글이라 문자열 표현에 넣지 않는다. */
+    private record SteerBody(@NonNull String input) {
+        @Override
+        public String toString() {
+            return "SteerBody[값 생략]";
+        }
+    }
+
+
     private static boolean isBlank(String value) {
         return value == null || value.isBlank();
     }
 
 
-    /**
-     * 사진이 없으면 글 그대로, 있으면 user 메시지 하나의 목록으로 싣는다.
-     *
-     * <p>{@code /v1/runs} 는 마지막 항목의 {@code content} 를 정규화하지 않고 에이전트에 넘기므로 정규화한 모양
-     * ({@code image_url} 파트)으로 보낸다. 모양의 근거는 ADR-20261009 / native-image-input 에 있다.
-     */
-    private static Object input(HermesRunCommand command) {
-        if (command.images().isEmpty()) {
-            return command.input();
-        }
-        List<Map<String, Object>> content = new ArrayList<>();
-        content.add(Map.of("type", "text", "text", command.input()));
-        for (RunImage image : command.images()) {
-            content.add(Map.of("type", "text", "text", image.label()));
-            content.add(Map.of("type", "image_url", "image_url", Map.of("url", image.dataUrl())));
-        }
-        return List.of(Map.of("role", "user", "content", content));
-    }
-
-
     private JsonNode submitRequest(HermesRunCommand command, String apiKey) {
-        Map<String, Object> body = new HashMap<>();
-        body.put("input", input(command));
-        body.put("provider", command.provider());
-        body.put("model", command.model());
-        if (!isBlank(command.reasoningEffort())) {
-            body.put("model_options", Map.of("reasoning", Map.of("effort", command.reasoningEffort())));
-        }
-        if (command.sessionId() != null) {
-            body.put("session_id", command.sessionId());
-        }
-        if (command.instructions() != null && !command.instructions().isBlank()) {
-            body.put("instructions", command.instructions());
-        }
         try {
             return restClient
                 .post()
                 .uri(command.apiBaseUrl() + "/v1/runs")
                 .header("Authorization", "Bearer " + apiKey)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(body)
+                .body(HermesRunSubmission.of(command))
                 .retrieve()
                 .body(JsonNode.class);
         } catch (RestClientException ex) {
@@ -384,7 +353,7 @@ public class HttpHermesRunsClient implements HermesRunsClient {
                 throw new ApiException(ErrorCode.REMOTE_RUN_LOST, "Hermes lost the run across a restart");
             }
             String status = text(run, "status");
-            if (status != null && TERMINAL.contains(status.toLowerCase())) {
+            if (HermesRunStatus.finished(status)) {
                 return toResult(command.apiBaseUrl(), command.profileName(), runId, status, run);
             }
             if (System.nanoTime() > deadline) {

@@ -46,7 +46,7 @@
 
 **기간.** `since` 는 서울 날짜로 6일 전의 0시다(오늘 포함 7일). 날짜 경계는 서비스 시간대 설정으로 계산한다.
 
-**월 합계.** `UsageSummaryService.monthly(Collection<Long> userIds, Instant from, Instant to)` 를 더한다. 사용자마다 기존 `monthly(Long, ...)` 를 불러 `MonthlyUsageSummary` 를 칸마다 더한다. 질의를 새로 쓰지 않으므로 자식 원장 줄과 사건 관측의 규칙이 한 곳에 남는다. 가족 그룹은 사용자가 몇 명이라 질의 수가 사람 수에 비례해도 부담이 없다. 응답의 `totalExecutions` 는 지금 `MonthlyCostView` 처럼 `pricedExecutions + unpricedExecutions` 다.
+**월 합계.** `UsageSummaryService.monthly(Collection<Long> userIds, Instant from, Instant to)` 를 더한다. 사용자마다 기존 `monthly(Long, ...)` 를 불러 `MonthlyUsageSummary` 를 칸마다 더한다. 질의를 새로 쓰지 않으므로 자식 원장 줄과 사건 관측의 규칙이 한 곳에 남는다. 가족 그룹은 사용자가 몇 명이라 질의 수가 사람 수에 비례해도 부담이 없다. 응답의 `totalExecutions` 는 지금 `MonthlyCostView` 처럼 `pricedExecutions + unpricedExecutions` 에, 금액을 확정하기 전이라 아직 빈 실행 수를 더한 값이다. 확정 전인 실행은 `incomplete` 를 켜지 않는다.
 
 **그룹 사용자.** `AppUserRepository.findByGroupIdOrderByIdAsc(Long)` 를 더하고 `UserDisplayNameService.namesInGroup(Long groupId)` 가 `Map<Long, String>`(번호 순)을 낸다. 꺼진 사용자도 들어간다. 그 사람이 이번 주에 겪은 실패와 이번 달 비용도 그룹의 기록이기 때문이다.
 

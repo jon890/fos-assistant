@@ -15,6 +15,7 @@ import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
+import com.bifos.assistant.memory.domain.TaskProposal;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.type.MemoryChangeType;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
@@ -180,40 +181,28 @@ class MemoryServiceTest {
         assertThat(memories.indexedFor(ADMIN, CORE)).isEmpty();
         assertNotFound(() -> memories.bodyFor(ADMIN, CORE, proposed.id()));
 
-        memories.update(ADMIN, proposed.id(), "내용", true);
+        memories.update(ADMIN, proposed.id(), "내용", true, 1);
         memories.accept(ADMIN, proposed.id());
         assertThat(memories.alwaysInjectedFor(ADMIN, CORE))
             .extracting(Memory::id)
             .contains(proposed.id());
         assertThat(memories.indexedFor(ADMIN, CORE)).isEmpty();
 
-        memories.update(ADMIN, proposed.id(), "내용", false);
+        memories.update(ADMIN, proposed.id(), "내용", false, repository.findById(proposed.id()).orElseThrow().revision());
         assertThat(memories.indexedFor(ADMIN, CORE)).extracting(Memory::id).contains(proposed.id());
         assertThat(memories.bodyFor(ADMIN, CORE, proposed.id()).content()).isEqualTo("내용");
     }
 
 
-    @Test
-    @DisplayName("같은 제목과 본문을 제안하면 한 행만 남는다")
-    void sameTitleAndBodyProposalLeavesOneRow() {
-        Memory first = memories.proposeUser(ADMIN, "제안", "내용", 99L);
-        memories.accept(ADMIN, first.id());
-        memories.update(ADMIN, first.id(), "수정한 내용", false);
-        Memory duplicate = memories.proposeUser(ADMIN, "제안", "수정한 내용", 100L);
-
-        assertThat(duplicate.id()).isEqualTo(first.id());
-        assertThat(repository.count()).isOne();
-    }
-
-
     @MysqlCase(MysqlCase.Reason.ROW_LOCK)
     @Test
-    @DisplayName("저장소도 동시에 들어온 중복 제안을 막는다")
+    @DisplayName("저장소도 동시에 들어온 중복 공용 제안을 막는다")
     void repositoryAlsoBlocksConcurrentDuplicateProposals() {
         String key = "a".repeat(64);
-        repository.saveAndFlush(Memory.proposedUser(ADMIN.id(), "제안", "내용", 99L, key, NOW));
+        TaskProposal proposal = TaskProposal.of(TaskProposal.Kind.FIX, "example.com", null, "제안", false);
+        repository.saveAndFlush(Memory.proposedForService(proposal, "내용", key, NOW));
 
-        assertThatThrownBy(() -> repository.saveAndFlush(Memory.proposedUser(ADMIN.id(), "제안", "내용", 100L, key, NOW)))
+        assertThatThrownBy(() -> repository.saveAndFlush(Memory.proposedForService(proposal, "내용", key, NOW)))
             .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -224,8 +213,8 @@ class MemoryServiceTest {
         Memory memory = memories.create(ADMIN, MemoryScope.USER, "제목", "처음 내용", false);
         assertThat(memory.revision()).isOne();
 
-        memories.update(ADMIN, memory.id(), "둘째 내용", true);
-        Memory current = memories.update(ADMIN, memory.id(), "셋째 내용", false);
+        memories.update(ADMIN, memory.id(), "둘째 내용", true, 1);
+        Memory current = memories.update(ADMIN, memory.id(), "셋째 내용", false, 2);
 
         assertThat(current.revision()).isEqualTo(3);
         assertThat(current.content()).isEqualTo("셋째 내용");
@@ -246,7 +235,7 @@ class MemoryServiceTest {
     @DisplayName("지워도 판이 남고 마지막 값이 지운 판으로 더해진다")
     void deletingKeepsHistoryAndAddsATombstone() {
         Memory memory = memories.create(ADMIN, MemoryScope.GROUP, "제목", "처음 내용", false);
-        memories.update(ADMIN, memory.id(), "고친 내용", false);
+        memories.update(ADMIN, memory.id(), "고친 내용", false, 1);
 
         memories.delete(ADMIN, memory.id());
 
@@ -343,7 +332,7 @@ class MemoryServiceTest {
 
         assertThat(memories.readableBy(noGroup)).isEmpty();
         assertNotFound(() -> memories.bodyFor(noGroup, CORE, orphan.id()));
-        assertNotFound(() -> memories.update(noGroup, orphan.id(), "고침", false));
+        assertNotFound(() -> memories.update(noGroup, orphan.id(), "고침", false, 1));
         assertNotFound(() -> memories.delete(noGroup, orphan.id()));
     }
 
@@ -353,7 +342,7 @@ class MemoryServiceTest {
     void revisionsOfOthersItemsLookLikeMissingItems() {
         Memory personal = memories.create(ADMIN, MemoryScope.USER, "개인", "처음", false);
         Memory group = memories.create(ADMIN, MemoryScope.GROUP, "그룹", "처음", false);
-        memories.update(ADMIN, personal.id(), "고침", false);
+        memories.update(ADMIN, personal.id(), "고침", false, 1);
         memories.delete(ADMIN, group.id());
 
         assertThat(memories.revisionsOf(MEMBER, personal.id())).isEmpty();
@@ -410,7 +399,7 @@ class MemoryServiceTest {
         assertNotFound(() -> memories.bodyFor(ADMIN, CORE, memory.id()));
         assertThat(memories.readableBy(ADMIN)).extracting(Memory::id).containsExactly(memory.id());
 
-        Memory edited = memories.update(ADMIN, memory.id(), "고친 본문", false);
+        Memory edited = memories.update(ADMIN, memory.id(), "고친 본문", false, 2);
         assertThat(edited.retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
         assertThat(edited.alwaysInject()).isFalse();
     }
@@ -423,10 +412,10 @@ class MemoryServiceTest {
         Mark external = new Mark(Kind.EXTERNAL, 7L, 1L, NOW);
         repository.save(repository.findById(memory.id()).orElseThrow().provenance(new MemoryProvenance(List.of(external))));
 
-        memories.update(ADMIN, memory.id(), "면접은 12월 10일", true);
+        memories.update(ADMIN, memory.id(), "면접은 12월 10일", true, 1);
         assertThat(repository.findById(memory.id()).orElseThrow().provenance().marks()).containsExactly(external);
 
-        memories.update(ADMIN, memory.id(), "면접은 12월 11일", true);
+        memories.update(ADMIN, memory.id(), "면접은 12월 11일", true, 2);
         assertThat(repository.findById(memory.id()).orElseThrow().provenance().isEmpty()).isTrue();
     }
 
@@ -439,7 +428,7 @@ class MemoryServiceTest {
         assertThat(memory.alwaysInject()).isTrue();
         assertThat(memory.collection()).isEqualTo("core");
 
-        Memory changed = memories.update(ADMIN, memory.id(), "내용", false);
+        Memory changed = memories.update(ADMIN, memory.id(), "내용", false, 1);
         assertThat(changed.retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
         assertThat(changed.alwaysInject()).isFalse();
     }
@@ -455,9 +444,9 @@ class MemoryServiceTest {
         Memory custom = memories.create(ADMIN, MemoryScope.USER, "따로 쓴 사실", "옛 본문 셋", false);
         MemorySummaryRows.summarize(texts, jdbc, custom, "따로 쓴 요약");
 
-        memories.update(ADMIN, followed.id(), "새 본문", false);
-        memories.update(ADMIN, cleared.id(), "가".repeat(201), false);
-        memories.update(ADMIN, custom.id(), "새 본문 셋", false);
+        memories.update(ADMIN, followed.id(), "새 본문", false, 1);
+        memories.update(ADMIN, cleared.id(), "가".repeat(201), false, 1);
+        memories.update(ADMIN, custom.id(), "새 본문 셋", false, 1);
 
         assertThat(repository.findById(followed.id()).orElseThrow().summary()).isEqualTo("새 본문");
         assertThat(repository.findById(cleared.id()).orElseThrow().summary()).isEmpty();

@@ -3,7 +3,8 @@ import { requestControlPlane } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 import { isConversationId } from "@/lib/conversation-id";
 import { errorResponse } from "@/lib/api-response";
-import { safePlanChoices } from "@/lib/work-plan";
+import { cardFields } from "@/lib/pending-messages";
+import { safePlanChoices, safePlanWorkId } from "@/lib/work-plan";
 
 export async function POST(request: Request) {
   const parsed = await readJsonBody(request);
@@ -19,6 +20,10 @@ export async function POST(request: Request) {
       imagePath?: string | null;
     } | null;
     planChoices?: unknown;
+    planWorkId?: unknown;
+    card?: unknown;
+    originExecutionId?: unknown;
+    button?: unknown;
   };
   if (
     (!body.text || body.text.trim().length === 0) &&
@@ -47,6 +52,15 @@ export async function POST(request: Request) {
     );
   }
 
+  const planWorkId = safePlanWorkId(body.planWorkId);
+  if (planWorkId === null) {
+    return errorResponse(
+      "VALIDATION_FAILED",
+      "고칠 계획의 번호가 올바르지 않아요.",
+      400,
+    );
+  }
+
   const opened = await requestControlPlane("/api/v1/chat/messages/stream", {
     method: "POST",
     body: {
@@ -56,8 +70,13 @@ export async function POST(request: Request) {
       attachmentIds: body.attachmentIds ?? [],
       // 답장으로 집은 것(스펙 chat-reference). Control Plane 이 이 대화의 것인지 검사한다
       reply: body.reply ?? null,
-      // 계획 카드의 「고칠게요」 로 고르던 조건이다(plan-preview design 「계획 고치기」)
+      // 계획 카드의 「고칠게요」 로 고르던 조건과 그 계획의 일 번호다(plan-preview design 「계획 고치기」)
       ...(planChoices === undefined ? {} : { planChoices }),
+      ...(planWorkId === undefined ? {} : { planWorkId }),
+      // 카드 단추가 만든 이어 가기 글이다. 화면이 그 말풍선을 그리지 않는다
+      ...cardFields(body),
+      // 제안의 「시작하기」 처럼 단추가 대신 넣은 글이다. 저장한 글에 표시만 남는다
+      ...(body.button === true ? { button: true } : {}),
     },
   });
   if (!opened.ok) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useMemo, useRef } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AssistantRow, MessageBubble } from "./message-bubble";
 import type { Props } from "./message-list-types";
@@ -81,10 +81,6 @@ export function MessageList({
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  /** 받지 않은 원문을 열지 못했다. 목록 아래에 잠시 알린다(chat-paging 설계 DECISION6) */
-  const [openFailed, setOpenFailed] = useState(false);
-  const openFailedTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(openFailedTimer.current), []);
   const streamedAnswer = turns.some(
     (turn) => isPendingAnswer(turn) && turn.content,
   );
@@ -196,15 +192,7 @@ export function MessageList({
   // 답장 상자를 누르면 원래 메시지로 간다(스펙 chat-reference REQ6). 받지 않은 원문은 주변을 받아 연다(chat-paging REQ4).
   const jumpTo = useStableHandler((messageId: number, card?: ReplyQuote) => {
     cards.setJumpAsk(card ?? null);
-    void paging.openMessage({ messageId }).then((loaded) => {
-      if (loaded) return paging.jumpTo(messageId);
-      setOpenFailed(true);
-      window.clearTimeout(openFailedTimer.current);
-      openFailedTimer.current = window.setTimeout(
-        () => setOpenFailed(false),
-        3000,
-      );
-    });
+    void paging.moveTo({ messageId });
   });
   return (
     <div className="relative min-h-0 flex-1">
@@ -386,10 +374,10 @@ export function MessageList({
           )}
         </div>
       </div>
-      {openFailed ? (
+      {paging.openFailed ? (
         <p
           role="status"
-          className="absolute bottom-12 left-1/2 -translate-x-1/2 rounded-md bg-accent px-3 py-1.5 text-xs"
+          className="absolute bottom-16 left-1/2 z-10 -translate-x-1/2 rounded-md bg-accent px-3 py-1.5 text-xs"
         >
           원래 메시지를 불러오지 못했어요
         </p>

@@ -10,8 +10,9 @@ import com.bifos.assistant.connector.offer.application.dto.PluginCall;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseTask;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
+import com.bifos.assistant.connector.offer.domain.type.PurchaseTaskStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -154,20 +155,20 @@ public class PurchaseTaskFacts {
             .filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null);
         return new PurchaseTask(action.id(), card, action.userId(), action.conversationId(), originExecutionId, action.connectorId(),
             startedAt, url, status(action), action.errorCode(),
-            handoff == null || handoff.need() == null ? null : handoff.need().name(),
+            handoff == null ? null : handoff.need(),
             handoff != null && handoff.note() != null, closedAt,
-            handoff == null || handoff.outcome() == null ? null : handoff.outcome().name(), settled);
+            handoff == null ? null : handoff.outcome(), settled);
     }
 
 
-    private static String status(ConnectorAction action) {
+    private static PurchaseTaskStatus status(ConnectorAction action) {
         if (action.status() == null) {
             return null;
         }
         if ("{\"status\":\"PURCHASE_CONFIRMED\"}".equals(action.resultText())) {
-            return "PURCHASE_CONFIRMED";
+            return PurchaseTaskStatus.PURCHASE_CONFIRMED;
         }
-        return action.status().name();
+        return PurchaseTaskStatus.of(action.status());
     }
 
 

@@ -23,17 +23,19 @@
 //
 // 사용법: node scripts/dev/check-local.ts [--fast | --no-ci [--all] | --skip-browser] [브라우저 spec ...]
 // --fast 는 push 전에 쓴다. 의존성을 설치하지 않는 가벼운 단계만 돈다.
-//   공개 정보, PR 크기, 문서 길이 알림, 마이그레이션 버전과 새 SQL 의 COMMENT, 플러그인 버전 조각 검사다. contracts/ 아래가 바뀌면 계약 변경 조각 검사도 돈다.
+//   공개 정보, PR 크기, 문서 길이 알림, 마이그레이션 버전과 새 SQL 의 COMMENT, 플러그인 버전 조각, 바뀐 Java 파일의 중복 import 검사다. contracts/ 아래가 바뀌면 계약 변경 조각 검사도 돈다.
 //   공개 정보 검사는 push 하면 되돌릴 수 없으므로 빼지 않고 맨 앞에 둔다.
 //   이 검사는 추적 파일의 지금 내용만 본다. 커밋 메시지와 앞 커밋에 넣었다 지운 값은 push 전에 직접 확인한다.
-//   타입, 테스트, 구조 규칙, lint, 포맷은 돌지 않는다. push 한 뒤 Draft PR 의 CI 가 확인한다.
+//   lint(oxlint)는 CI 의 quality job 이 lint 를 돌릴 변경이면 저장소 전체를 본다. web 의존성이 없으면 건너뛰고 알린다.
+//   중복 import 는 브랜치를 합칠 때 Git 이 충돌 없이 남긴 같은 줄만 본다. 다른 Checkstyle 규칙은 CI 가 본다.
+//   타입, 테스트, 구조 규칙, 포맷은 돌지 않는다. push 한 뒤 PR 의 CI 가 확인한다. 백엔드(구조 규칙 포함)와 Hermes 테스트는 Ready 로 바꾼 뒤에만 CI 에서 돈다.
 // --no-ci 는 CI 가 돌지 못할 때 push 전에 쓴다. 가벼운 단계 다음에 아래 단계를 더 돈다. 바쁜 맥에서는 수십 분이 걸린다.
 //   웹 typecheck, 웹 node 테스트, 루트 test/ 와 scripts/, 브라우저 이미지의 단위 테스트, 구조 규칙(archTest), 품질(코드 규칙, 포맷) 검사다.
 //   바뀐 파일을 CI 의 경로 판정(scripts/ci/ci-paths.mjs 의 classify)으로 나눠, CI 가 돌리지 않을 단계는 건너뛰고 그 까닭을 출력한다.
 //     CI 의 web job 이 돌지 않을 변경이면 web-typecheck, web-test 와 품질의 web 포맷 검사를 건너뛴다. 품질의 lint(oxlint)는 저장소 전체를 늘 본다.
 //     CI 의 backend 와 quality job 이 함께 돌지 않을 변경이면 archTest 와 품질의 Gradle 검사(Checkstyle, Spotless)를 건너뛴다.
 //     CI 의 quality job 이 돌지 않을 변경이면 품질 단계 전체를 건너뛴다. 그래도 검사 대상이 바뀌었으면 lint 와 포맷은 따로 돈다.
-//     공개 정보, PR 크기, 문서 길이 알림, 단위 테스트는 늘 돈다.
+//     공개 정보, PR 크기, 문서 길이 알림, 중복 import, 단위 테스트는 늘 돈다.
 //   --all 을 함께 주면 바뀐 경로와 상관없이 빠른 검사를 모두 돈다. 전부터 쓰던 --fast --all 도 이 실행과 같다.
 //   추적하지 않는 Markdown 파일이 있으면 경고하고 계속한다. 일부 문서 검사는 추적 파일만 보므로 stage 한 뒤 다시 확인한다.
 //   SQL·Java 마이그레이션이나 purge fixture 가 바뀌면 PurgeClassificationTest 만 추가로 돌린다.
@@ -41,7 +43,7 @@
 //   connectors/ 아래가 바뀌면 플러그인 계약 테스트를 돌린다.
 //   플러그인의 버전 파일(.claude-plugin/plugin.json), CHANGELOG.md, assistant.json 이 바뀌면 인자 카탈로그 계약 자료 대조 테스트를 돌린다.
 //   두 테스트는 플러그인의 생성 entry(dist)를 읽으므로 CI 의 hermes-python job 처럼 플러그인마다 lockfile 설치와 build 를 먼저 한다.
-//   contracts/ 아래가 바뀌면 CI unit job 과 같은 계약 변경 조각 검사(scripts/contracts/changes.ts check)를 origin/main 과의 공통 조상부터 HEAD 까지 돌린다.
+//   contracts/ 아래가 바뀌면 CI quality job 과 같은 계약 변경 조각 검사(scripts/contracts/changes.ts check)를 origin/main 과의 공통 조상부터 HEAD 까지 돌린다.
 //   그 검사는 커밋만 읽으므로 커밋하지 않은 계약 변경이 있으면 알리고, 커밋한 뒤 다시 돌려야 확인된다.
 //   어느 경로가 어느 테스트를 부르는지는 check-local-select.ts 의 FAST_TEST_PATHS 가 갖는다.
 //   경로는 origin/main 과의 공통 조상부터 작업 트리까지 비교하고, 이름 변경 전후 경로와 추적하지 않은 파일도 포함한다.

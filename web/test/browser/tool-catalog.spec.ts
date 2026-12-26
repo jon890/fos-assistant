@@ -73,15 +73,15 @@ test("관리자가 활성 도구를 숨겨도 켜짐은 보존하고 관리자 �
     );
     expect(
       (
-        await page.request.put("/api/agents/browser/tools", {
-          data: { enabled: ["spotify"] },
+        await page.request.put("/api/agents/browser/tools/spotify/enabled", {
+          data: { enabled: true },
         })
       ).status(),
     ).toBe(403);
     expect(
       (
-        await page.request.put("/api/agents/browser/tools", {
-          data: { enabled: ["web"] },
+        await page.request.put("/api/agents/browser/tools/web/enabled", {
+          data: { enabled: true },
         })
       ).ok(),
     ).toBeTruthy();
@@ -108,7 +108,7 @@ test("관리자가 활성 도구를 숨겨도 켜짐은 보존하고 관리자 �
       page,
       adminRow.getByRole("switch", { name: "Spotify 도구" }),
       "PUT",
-      /\/api\/admin\/agents\/browser\/tools$/,
+      /\/api\/admin\/agents\/browser\/tools\/spotify\/enabled$/,
     );
     await expect(adminRow.getByRole("switch")).toHaveAttribute(
       "aria-checked",
@@ -189,4 +189,42 @@ test("도구 목록을 읽지 못하면 재시도하고 저장 실패는 기존 
     "도구 숨김을 저장하지 못했어요. 다시 시도해 주세요.",
   );
   await expect(switchButton).toHaveAttribute("aria-checked", "true");
+});
+
+test("오래 열어 둔 도구 숨김 화면은 다른 곳에서 숨긴 도구를 다시 보이지 않는다", async ({
+  page,
+}) => {
+  const read = async () =>
+    (await (
+      await page.request.get("/api/admin/toolsets")
+    ).json()) as CatalogToolset[];
+  const hiddenOf = (catalog: CatalogToolset[]) =>
+    catalog.filter((tool) => tool.hidden).map((tool) => tool.name);
+  const save = async (hidden: string[]) =>
+    expect(
+      (
+        await page.request.put("/api/admin/toolsets", { data: { hidden } })
+      ).ok(),
+    ).toBeTruthy();
+  const original = hiddenOf(await read());
+  try {
+    await save([]);
+    await page.goto("/admin/tools");
+    const spotify = page.getByRole("switch", {
+      name: "Spotify 보이기",
+      exact: true,
+    });
+    await expect(spotify).toHaveAttribute("aria-checked", "true");
+    // 다른 탭에서 Discord 를 숨긴다.
+    await save(["discord"]);
+
+    await spotify.click();
+    await expect(
+      page.getByText("화면에 보일 도구를 저장했어요."),
+    ).toBeVisible();
+    await expect(spotify).toHaveAttribute("aria-checked", "false");
+    expect(hiddenOf(await read()).sort()).toEqual(["discord", "spotify"]);
+  } finally {
+    await save(original);
+  }
 });

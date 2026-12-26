@@ -1,35 +1,32 @@
 package com.bifos.assistant.usage.execution.application;
 
-import com.bifos.assistant.usage.execution.application.dto.ExecutionContextSnapshot;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
-import com.bifos.assistant.usage.execution.application.port.SubtaskSlots;
+import com.bifos.assistant.usage.execution.application.dto.ExecutionContextSnapshot;
+import com.bifos.assistant.usage.execution.application.dto.ExecutionStart;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.ExecutionConversation;
-import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
-import com.bifos.assistant.usage.execution.domain.type.ReasoningEffortSource;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionObservationRepository;
-import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Collection;
-import java.util.List;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 에이전트 turn 하나를 한 줄로 남긴다. 그래야 사용량을 사용자, 모델, provider 로 되짚을 수 있다.
  *
- * <p>완료 기록 서비스는 실행이 끝날 때 비용을 환산하고 쓴 가격표와 함께 저장한다. 조회할 때 다시 계산하면
- * 가격이 바뀔 때 지난달 합계가 따라 움직인다.
+ * <p>실행을 돌리는 쪽이 부르는 공개 메서드를 모은다. 도는 동안의 표시(제출 시각, run 번호, 첫 글, 사건 관측)는 여기서 적는다. 한도를 보고 줄을
+ * 만드는 일은 {@link ExecutionStarter} 가, 종료 상태와 모델, 답, 금액을 적는 일은 {@link ExecutionCompletionRecorder} 가 맡는다. 두 서비스는 이
+ * 클래스를 부르지 않는다.
  */
 @Service
 @Slf4j
@@ -38,13 +35,9 @@ public class ExecutionRecorder {
     private final Clock clock;
 
     private final AgentExecutionRepository executions;
-    private final UserExecutionLimiter limiter;
-    private final ExecutionContextSourceWriter contextSources;
+    private final ExecutionStarter starter;
     private final ExecutionCompletionRecorder completion;
     private final ExecutionObservationRepository observations;
-    private final SubtaskExecutionRepository subtaskExecutions;
-    private final SubtaskSlots subtaskSlots;
-    private final TransactionTemplate transactions;
 
 
     /**
@@ -157,18 +150,6 @@ public class ExecutionRecorder {
 
 
     /**
-     * 보낸 effort 의 출처다. 보낸 값이 있으면 {@code REQUESTED} 다.
-     *
-     * <p>에이전트 기본 effort 는 없어졌으므로 새 실행에 {@code AGENT_DEFAULT} 를 적지 않는다. 옛 기록의 값은 그대로 둔다.
-     */
-    private static ReasoningEffortSource effortSource(ModelChoice requested) {
-        return requested == null || requested.reasoningEffort() == null
-            ? ReasoningEffortSource.UNKNOWN
-            : ReasoningEffortSource.REQUESTED;
-    }
-
-
-    /**
      * 요청을 받은 시각과 대화가 고른 단계를 실행 줄에 복사한다.
      *
      * <p>부모가 있으면 흐름 단계나 위임 자식으로, 대화만 있으면 대화 turn 의 루트로, 둘 다 없으면 백그라운드 실행으로
@@ -187,7 +168,7 @@ public class ExecutionRecorder {
         DelegationKey delegationKey,
         ModelTier modelTier,
         Instant requestReceivedAt) {
-        return record(
+        return starter.start(new ExecutionStart(
             user,
             conversation,
             agent,
@@ -200,110 +181,8 @@ public class ExecutionRecorder {
             delegationKey,
             modelTier,
             requestReceivedAt,
-            effortSource(requested),
             null,
-            null);
-    }
-
-
-    /**
-     * 부모가 있으면 자식, 대화만 있으면 대화 turn 의 루트, 둘 다 없으면 백그라운드 실행이다. 부모 없이 위임 키가 있는 실행(스킬 맡기기, 비서 중심
-     * 대화 스펙 REQ10)은 turn 자리를 쥐지 않으므로 자식처럼 사용자 한도로 센다(ADR-069). 부모가 하위 작업에 딸렸으면 하위 작업 안의
-     * 위임이다(docs/features/agent/multi-task-card/design.md 의 「차례 정하기」).
-     */
-    private ExecutionAdmission admissionOf(
-        ExecutionConversation conversation, Long parentExecutionId, Long rootExecutionId, DelegationKey delegationKey,
-        Long parentSubtaskId) {
-        if (parentExecutionId == null && conversation != null && delegationKey != null) {
-            return ExecutionAdmission.CHILD;
-        }
-        if (parentSubtaskId != null) {
-            return ExecutionAdmission.SUBTASK_DESCENDANT;
-        }
-        if (parentExecutionId != null) {
-            Long rootId = rootExecutionId == null ? parentExecutionId : rootExecutionId;
-            Long rootConversationId = executions
-                .findById(rootId)
-                .map(AgentExecution::conversationId)
-                .orElse(null);
-            if (limiter.isBackgroundConversation(rootConversationId)) {
-                return ExecutionAdmission.BACKGROUND_CHILD;
-            }
-            return ExecutionAdmission.CHILD;
-        }
-        return conversation != null ? ExecutionAdmission.TURN_ROOT : ExecutionAdmission.BACKGROUND;
-    }
-
-
-    private AgentExecution record(
-        CurrentUser user,
-        ExecutionConversation conversation,
-        Agent agent,
-        Long parentExecutionId,
-        Long rootExecutionId,
-        ExecutionContextSnapshot context,
-        ModelChoice requested,
-        Long retryOfExecutionId,
-        String hermesSessionId,
-        DelegationKey delegationKey,
-        ModelTier modelTier,
-        Instant requestReceivedAt,
-        ReasoningEffortSource effortSource,
-        Long parentSubtaskId,
-        ExecutionAdmission given) {
-        if (parentExecutionId != null) {
-            return limiter.underUserLock(user.id(), () -> recordAdmitted(
-                user, conversation, agent, parentExecutionId, rootExecutionId, context, requested, retryOfExecutionId,
-                hermesSessionId, delegationKey, modelTier, requestReceivedAt, effortSource,
-                subtaskExecutions.findSubtaskId(parentExecutionId), given));
-        }
-        return recordAdmitted(user, conversation, agent, null, rootExecutionId, context, requested, retryOfExecutionId,
-            hermesSessionId, delegationKey, modelTier, requestReceivedAt, effortSource, parentSubtaskId, given);
-    }
-
-
-    private AgentExecution recordAdmitted(
-        CurrentUser user, ExecutionConversation conversation, Agent agent, Long parentExecutionId, Long rootExecutionId,
-        ExecutionContextSnapshot context, ModelChoice requested, Long retryOfExecutionId, String hermesSessionId,
-        DelegationKey delegationKey, ModelTier modelTier, Instant requestReceivedAt, ReasoningEffortSource effortSource,
-        Long subtaskId, ExecutionAdmission given) {
-        ExecutionAdmission admission = given != null ? given : admissionOf(
-            conversation, parentExecutionId, rootExecutionId, delegationKey, subtaskId);
-        AgentExecution execution = limiter.admit(
-            user.id(),
-            admission,
-            () -> subtaskSlots.full(user.id(), subtaskId),
-            () -> inSubtask(subtaskId, executions.save(base(user, conversation, agent)
-                .hermesSessionId(hermesSessionId)
-                .delegationKey(delegationKey == null ? null : delegationKey.value())
-                .parentExecutionId(parentExecutionId)
-                .rootExecutionId(rootExecutionId)
-                .retryOfExecutionId(retryOfExecutionId)
-                .provider(requested == null ? null : requested.provider())
-                .model(requested == null ? null : requested.model())
-                .reasoningEffort(requested == null ? null : requested.reasoningEffort())
-                .reasoningEffortSource(effortSource)
-                .modelTier(modelTier == null ? null : modelTier.name())
-                .requestReceivedAt(requestReceivedAt)
-                .contextChars(context.contextChars())
-                .contextOmittedItems(context.contextOmittedItems())
-                .runtimeFingerprint(context.runtimeFingerprint())
-                .instructionsHash(context.instructionsHash())
-                .fromUnattendedWork(context.fromUnattendedWork())
-                .viewOnly(context.viewOnly())
-                .status(ExecutionStatus.RUNNING)
-                .build())));
-        contextSources.write(execution.id(), context.sources());
-        return execution;
-    }
-
-
-    /** 하위 작업 안에서 맡긴 실행이면 부모의 하위 작업을 같은 잠금 안에서 적는다. 그래야 다음 판정이 이 줄을 4자리에 센다. */
-    private AgentExecution inSubtask(Long subtaskId, AgentExecution saved) {
-        if (subtaskId != null) {
-            transactions.executeWithoutResult(status -> subtaskExecutions.assign(saved.id(), subtaskId));
-        }
-        return saved;
+            null));
     }
 
 
@@ -317,21 +196,10 @@ public class ExecutionRecorder {
      *
      * @param requested Hermes 에 보낸 provider, 모델, effort
      * @param modelTier 사용자 기본 칸이나 그룹 기본 칸으로 정했으면 실제로 돈 칸이고, 칸이 모두 비어 profile 의 기본 모델로 돌면 null
+     * @param quotaScope 하루 한도의 어느 쪽에 드는지. 모델을 정하지 못했으면 null
      */
-    public AgentExecution startDetached(CurrentUser user, Agent agent, ModelChoice requested, ModelTier modelTier) {
-        return start(
-            user,
-            null,
-            agent,
-            null,
-            null,
-            detachedContext(),
-            requested,
-            null,
-            null,
-            null,
-            modelTier,
-            null);
+    public AgentExecution startDetached(CurrentUser user, Agent agent, ModelChoice requested, ModelTier modelTier, QuotaScope quotaScope) {
+        return starter.start(ExecutionStart.detached(user, agent, requested, modelTier, null, null, quotaScope));
     }
 
 
@@ -340,25 +208,17 @@ public class ExecutionRecorder {
      * 사용자 실행 한도에 닿으면 {@code USER_BUSY} 를 던지고 줄을 만들지 않는다. 트랜잭션 밖에서 부른다.
      */
     public AgentExecution startDetached(
-        CurrentUser user, Agent agent, ModelChoice requested, ModelTier modelTier, String hermesSessionId, ExecutionAdmission admission) {
-        return record(user, null, agent, null, null, detachedContext(), requested, null, hermesSessionId, null, modelTier, null,
-            effortSource(requested), null, admission);
-    }
-
-
-    /** 대화 없이 도는 실행의 상태다. 사람이 시작한 일이 아니라고 적는다. */
-    private static ExecutionContextSnapshot detachedContext() {
-        return ExecutionContextSnapshot.ofChars(0L).withOrigin(true);
+        CurrentUser user, Agent agent, ModelChoice requested, ModelTier modelTier, String hermesSessionId, ExecutionAdmission admission,
+        QuotaScope quotaScope) {
+        return starter.start(ExecutionStart.detached(user, agent, requested, modelTier, hermesSessionId, admission, quotaScope));
     }
 
 
     /** 로그인 판단은 원래 실행의 트리로 도구 권한을 정한다. 하위 작업의 실행 수와 결과 조회에는 판단 줄을 넣지 않는다. */
     public AgentExecution startJudgment(
-        CurrentUser user, Agent agent, ModelChoice requested, ModelTier tier, String session, ExecutionAdmission admission, AgentExecution origin) {
-        return limiter.underUserLock(user.id(), () -> recordAdmitted(
-            user, null, agent, origin.id(), origin.treeRootId(),
-            ExecutionContextSnapshot.ofChars(0L).withOrigin(origin.startedFromUnattendedWork(executions::findById)), requested, null, session,
-            null, tier, null, effortSource(requested), null, admission));
+        CurrentUser user, Agent agent, ModelChoice requested, ModelTier tier, String session, ExecutionAdmission admission, AgentExecution origin,
+        QuotaScope quotaScope) {
+        return starter.startJudgment(user, agent, requested, tier, session, admission, origin, quotaScope);
     }
 
 
@@ -366,8 +226,9 @@ public class ExecutionRecorder {
     public AgentExecution resumeUnparentedGrandchild(
         CurrentUser user, ExecutionConversation conversation, Agent agent, ExecutionContextSnapshot context, ModelChoice requested,
         String session, DelegationKey key, ModelTier tier, Instant receivedAt, Long subtaskId) {
-        return record(user, conversation, agent, null, null, context, requested, null, session, key, tier, receivedAt,
-            effortSource(requested), subtaskId, ExecutionAdmission.SUBTASK_DESCENDANT);
+        return starter.start(new ExecutionStart(
+            user, conversation, agent, null, null, context, requested, null, session, key, tier, receivedAt, subtaskId,
+            ExecutionAdmission.SUBTASK_DESCENDANT));
     }
 
 
@@ -378,10 +239,18 @@ public class ExecutionRecorder {
     }
 
 
-    /** Hermes 제출 직전 시각을 실행 줄에 남긴다. */
+    /** Hermes 제출 직전 시각을 실행 줄에 남긴다. 처음 적는 시각을 저장하지 못하면 되돌려, 뒤에 실패로 닫는 저장이 제출 시각을 남기지 않게 한다. */
     public void markSubmitted(AgentExecution execution) {
+        boolean first = execution.submittedAt() == null;
         execution.markSubmitted(clock.instant());
-        executions.save(execution);
+        try {
+            executions.save(execution);
+        } catch (RuntimeException ex) {
+            if (first) {
+                execution.undoSubmitted();
+            }
+            throw ex;
+        }
     }
 
 
@@ -403,6 +272,12 @@ public class ExecutionRecorder {
     /** 결과를 먼저 저장한 자식의 관측 상태만 갱신한다. 후속 수집 쪽이 연 트랜잭션 안에서 부른다. */
     public int completeLateEventObservation(Long executionId) {
         return observations.completeLateEventObservation(executionId);
+    }
+
+
+    /** 다시 붙을 실행의 관측을 닫는다. 부르는 쪽이 연 트랜잭션 안에서 부른다. */
+    public int interruptEventObservation(Long executionId) {
+        return observations.interruptEventObservation(executionId);
     }
 
 
@@ -453,14 +328,10 @@ public class ExecutionRecorder {
     }
 
 
-    /**
-     * 이 번호들 중 자식을 가진 것만 낸다.
-     *
-     * <p>대화 이력이 어느 답에 실행 트리로 가는 길을 붙일지 정하는 데 쓴다. 실행마다 세지 않고 한 번에
-     * 읽는다.
-     */
-    public List<Long> idsHavingChildren(Collection<Long> executionIds) {
-        return executions.findParentIdsHavingChildren(executionIds);
+    /** 끝난 실행을 SUCCEEDED 로 갱신하며 {@code together} 가 적는 것을 같은 트랜잭션에 둔다. 트랜잭션 밖에서 부른다. */
+    public <T> T completeWith(
+        AgentExecution execution, Agent agent, RunResult result, ModelChoice requested, Function<AgentExecution, T> together) {
+        return completion.completeWith(execution, agent, result, requested, together);
     }
 
 
@@ -508,21 +379,15 @@ public class ExecutionRecorder {
     }
 
 
+    /** 실행을 취소로 남기며 {@code together} 가 적는 것을 같은 트랜잭션에 둔다. 트랜잭션 밖에서 부른다. */
+    public <T> T cancelWith(
+        AgentExecution execution, Agent agent, RunResult result, ModelChoice requested, Function<AgentExecution, T> together) {
+        return completion.cancelWith(execution, agent, result, requested, together);
+    }
+
+
     /** 이미 적은 토큰을 보존하며 실행을 취소로 남긴다. */
     public AgentExecution cancel(AgentExecution execution) {
         return completion.cancel(execution);
     }
-
-
-    private AgentExecution.Builder base(CurrentUser user, ExecutionConversation conversation, Agent agent) {
-        return AgentExecution.builder()
-            .userId(user.id())
-            .conversationId(conversation == null ? null : conversation.id())
-            .agentId(agent.id())
-            .profileName(agent.runtimeTarget().unit())
-            .runtime(agent.runtimeTarget().kind())
-            .costMode(agent.costMode())
-            .startedAt(clock.instant());
-    }
-
 }

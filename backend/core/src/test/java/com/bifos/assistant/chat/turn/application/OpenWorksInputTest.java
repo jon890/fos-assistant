@@ -18,6 +18,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -74,11 +75,18 @@ class OpenWorksInputTest {
     @DisplayName("답을 기다리는 질문은 맡긴 일 구역 안에 함께 넣어 지침 끝 구역을 대신한다")
     void waitingAsksMoveIntoSection() {
         when(source.openWorks(eq(DAD), eq(3L), any())).thenReturn(List.of());
-        when(asks.waiting(7L, 3L)).thenReturn(List.of(new WaitingAsk(12L, 41L, "가격 비교", "쇼핑", List.of(new WaitingAsk.Question("예산", "얼마까지요?", List.of())))));
+        when(asks.waiting(7L, 3L)).thenReturn(List.of(new WaitingAsk(12L, 41L, "가격 비교", "쇼핑", Instant.EPOCH, List.of(new WaitingAsk.Question("예산", "얼마까지요?", List.of())))));
         OpenWorksInput enabled = input(true);
 
         assertThat(enabled.prependTo("", DAD, 3L, null)).contains("agent_ask_answer", "work_id 12, ask_id 41", "예산: 얼마까지요?");
         assertThat(enabled.replacesWaitingAsks(DAD)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("맡긴 일 구역도 여러 질문 가운데 하나만 답한 글이면 받은 답을 바로 넘기고 나머지를 되묻지 않게 안내한다")
+    void forwardsPartialAnswer() {
+        assertThat(OpenWorksInput.HEADER).contains("일부에만 답했어도", "받은 답을 바로 넘기고", "나머지를 사용자에게 되묻지 않는다");
     }
 
 

@@ -2,6 +2,10 @@ package com.bifos.assistant.memory.maintenance.application;
 
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
+import com.bifos.assistant.memory.maintenance.domain.MaintenanceEvidence;
+import com.bifos.assistant.memory.maintenance.domain.MaintenanceEvidence.Duplicate;
+import com.bifos.assistant.memory.maintenance.domain.MaintenanceEvidence.Idle;
+import com.bifos.assistant.memory.maintenance.domain.type.MaintenanceAction;
 import com.bifos.assistant.shared.util.Sha256;
 import java.time.Duration;
 import java.time.Instant;
@@ -22,18 +26,15 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class MemoryMaintenanceRules {
 
-    /** 규칙의 버전이다. 보관 사건의 근거에 남는다. 2 는 바로 보관과 쓰는 중인 개인 맥락 주제 문서만 보는 규칙이고, 3 은 이어서 할 일 습관 문서를 대상에서 뺀다. */
-    static final int RULE_VERSION = 3;
-
-    /** 오래 실리지 않고 부정 신호가 쌓인 항목의 보관이다. */
-    static final String ARCHIVE = "ARCHIVE";
-
-    /** 같은 글(지문 일치)의 정리다. */
-    static final String DEDUP = "DEDUP";
+    /**
+     * 규칙의 버전이다. 보관 사건의 근거에 남는다. 2 는 바로 보관과 쓰는 중인 개인 맥락 주제 문서만 보는 규칙이고, 3 은 이어서 할 일 습관 문서를, 4 는 예매와 딸린 기록의 묶음을
+     * 대상에서 뺀다.
+     */
+    static final int RULE_VERSION = 4;
 
 
     /** 규칙이 고른 후보 하나다. 근거는 그때의 신호 값이다. */
-    record Proposal(Memory memory, String action, Map<String, Object> evidence) {
+    record Proposal(Memory memory, MaintenanceAction action, MaintenanceEvidence evidence) {
     }
 
 
@@ -56,11 +57,7 @@ final class MemoryMaintenanceRules {
                 || !memory.createdAt().isBefore(createdBefore)) {
                 continue;
             }
-            Map<String, Object> evidence = new LinkedHashMap<>();
-            evidence.put("idleDays", idleDays);
-            evidence.put("unwantedMarks", marks);
-            evidence.put("retrieval", memory.retrieval().name());
-            proposals.add(new Proposal(memory, ARCHIVE, evidence));
+            proposals.add(new Proposal(memory, MaintenanceAction.ARCHIVE, new Idle(idleDays, marks, memory.retrieval())));
         }
         return proposals;
     }
@@ -91,10 +88,7 @@ final class MemoryMaintenanceRules {
                 .toList();
             Memory keep = ordered.get(0);
             for (Memory duplicate : ordered.subList(1, ordered.size())) {
-                Map<String, Object> evidence = new LinkedHashMap<>();
-                evidence.put("keepMemoryId", keep.id());
-                evidence.put("sameCount", ordered.size());
-                proposals.add(new Proposal(duplicate, DEDUP, evidence));
+                proposals.add(new Proposal(duplicate, MaintenanceAction.DEDUP, new Duplicate(keep.id(), ordered.size())));
             }
         }
         return proposals;

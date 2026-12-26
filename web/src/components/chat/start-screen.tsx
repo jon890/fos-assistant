@@ -75,7 +75,7 @@ export function StartScreenHeader({
  * 인사 위 가운데의 96px 비서 캐릭터와 지은 이름이다(docs/features/chat/assistant-presence/spec.md 의 REQ5, DECISION2, DECISION13).
  * 기본 모습으로 눈을 깜박인다. 캐릭터는 읽기 프로그램에 숨기고 이름은 보이는 글이다.
  *
- * <p>목록을 읽는 동안(`ready` 가 거짓)은 같은 높이의 빈 자리를 잡아 목록이 늦게 와도 인사와 입력창이 밀리지 않는다(rule-69).
+ * <p>목록을 읽는 동안(`ready` 가 거짓)은 같은 높이의 빈 자리를 잡아 목록이 늦게 와도 인사와 입력창이 밀리지 않는다(rule-61).
  * 이름 줄도 이름이 없을 때 같은 높이로 비워 두어, 이름을 지은 사용자와 짓지 않은 사용자의 입력창 자리가 같다.
  * 키보드가 올라온 동안과 세로가 낮은 화면에서는 `globals.css` 가 `data-start-assistant` 를 숨긴다(설계 DECISION8).
  */
@@ -132,7 +132,10 @@ export function StarterPrompts({
     <div className="mx-auto mb-auto min-h-32 w-full max-w-3xl pt-3 sm:min-h-24">
       {pending ? (
         // 뼈대는 낭독기에서 숨겨져 있다. 읽는 중이라는 것은 status 안의 글로 알린다.
-        <div role="status" className="flex flex-wrap justify-center gap-2">
+        <div
+          role="status"
+          className="flex flex-wrap justify-center gap-x-2 gap-y-3"
+        >
           <span className="sr-only">추천 질문을 읽는 중</span>
           <Skeleton className="h-8 w-40 rounded-full" />
           <Skeleton className="h-8 w-32 rounded-full" />
@@ -141,7 +144,7 @@ export function StarterPrompts({
       ) : prompts.length > 0 ? (
         <ul
           aria-label="추천 질문"
-          className="flex flex-wrap justify-center gap-2"
+          className="flex flex-wrap justify-center gap-x-2 gap-y-3"
         >
           {prompts.map((prompt, index) => (
             <li key={index} className="max-w-full">
@@ -151,7 +154,7 @@ export function StarterPrompts({
                 onClick={() => onPrompt(prompt)}
                 // 긴 주소처럼 끊을 자리가 없는 글도 단추 폭 안에서 줄을 바꾼다. 단추가 inline-flex 라 최소 폭 계산에도 들어가야 해 anywhere 를 쓴다.
                 className={cn(
-                  "h-auto max-w-full justify-start whitespace-normal text-left wrap-anywhere",
+                  "touch-area h-auto max-w-full justify-start whitespace-normal text-left wrap-anywhere",
                   "rounded-full px-3 py-1.5 font-normal",
                 )}
               >

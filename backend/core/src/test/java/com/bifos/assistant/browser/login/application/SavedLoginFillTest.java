@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -68,7 +69,7 @@ class SavedLoginFillTest {
     private final LoginJudging judging = mock(LoginJudging.class);
     private final LoginFill loginFill = mock(LoginFill.class);
     private final LoginKeepRecords keepRecords = mock(LoginKeepRecords.class);
-    private final SavedLoginFill fill = new SavedLoginFill(saved, driver, workLogs, elements, judging, loginFill, keepRecords);
+    private final SavedLoginFill fill = new SavedLoginFill(JudgeDoubles.lateSaves(saved), driver, workLogs, elements, judging, loginFill, keepRecords);
     private final LoginTab tab = new LoginTab("LOGIN1", "nid.naver.com", () -> {
     });
     private final LoginForm form = new LoginForm(LOGIN, 1, false,
@@ -82,7 +83,7 @@ class SavedLoginFillTest {
 
     @BeforeEach
     void setUp() {
-        when(driver.resumeWork(OWNER, tab)).thenReturn(true);
+        when(driver.resumeWork(browser(OWNER), tab)).thenReturn(true);
         when(saved.available()).thenReturn(true);
         when(judging.autoPress(any(), any(), any())).thenReturn(AutoPressResult.NONE);
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
@@ -90,7 +91,7 @@ class SavedLoginFillTest {
         when(saved.open(eq(OWNER), eq("naver.com"), anySet())).thenAnswer(ignored -> Optional.of(new LoginCredentials(
             USER.getBytes(StandardCharsets.UTF_8), SECRET.getBytes(StandardCharsets.UTF_8))));
         LoginScreenDigest digest = mock(LoginScreenDigest.class);
-        when(elements.digest(eq(OWNER), anyString())).thenReturn(Optional.of(digest));
+        when(elements.digest(eq(browser(OWNER)), anyString())).thenReturn(Optional.of(digest));
         when(judging.now(any(), any())).thenAnswer(call -> Optional.ofNullable(screens.size() > 1 ? screens.poll() : screens.peek()));
         when(loginFill.fill(any(), any())).thenAnswer(call -> {
             LoginEntry seen = call.getArgument(0);
@@ -99,7 +100,7 @@ class SavedLoginFillTest {
             filled.add("held=" + (seen.savedUsername == null ? "" : new String(seen.savedUsername, StandardCharsets.UTF_8)));
             return Optional.of(new Judged(LoginStep.UNKNOWN, null, SUBMITTED, true));
         });
-        entry = new LoginEntry(OWNER, Instant.parse("2026-12-06T00:00:00Z"));
+        entry = new LoginEntry(browser(OWNER), Instant.parse("2026-12-06T00:00:00Z"));
         entry.tab = tab;
         entry.site = "naver.com";
         entry.judgeOrigin = 11L;
@@ -120,6 +121,21 @@ class SavedLoginFillTest {
 
     private void screens(JudgeSlot.Result... results) {
         screens.addAll(Arrays.asList(results));
+    }
+
+
+    @Test
+    @DisplayName("계정 줄의 시도는 한 번만 세고, 넣을 칸이 없는 화면이어도 센다")
+    void providerCountsOnce() {
+        when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0, null)));
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, null), screen(true, JudgeStage.CREDENTIALS, null, 4), screen(false, null, null, null));
+        assertThat(fill.provider(entry, form, LoginStep.CREDENTIALS, true)).isPresent();
+        verify(saved, times(1)).markAttempt(OWNER, "naver.com");
+
+        screens.clear();
+        screens(screen(true, JudgeStage.HUMAN, null, null));
+        assertThat(fill.provider(entry, form, LoginStep.CREDENTIALS, true)).isPresent();
+        verify(saved, times(2)).markAttempt(OWNER, "naver.com");
     }
 
 
@@ -222,7 +238,26 @@ class SavedLoginFillTest {
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
         assertThat(filled).containsExactly("password=" + SECRET, "username=" + USER, "held=" + USER);
-        verify(driver).settle(OWNER, tab.tab());
+        verify(driver).settle(browser(OWNER), tab.tab());
+    }
+
+
+    @Test
+    @DisplayName("광고를 닫고 로그인을 눌러야 칸이 나오는 첫 화면이면 두 번 이어 누른 뒤 저장값을 넣고, 처음 주소를 다시 열 때 다시 들어가게 적는다")
+    void pressesThroughAdBeforeFilling() {
+        entry.savedSiteLogin = true;
+        JudgeSlot.Result ad = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(ad.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 7));
+        JudgeSlot.Result entrance = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(entrance.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 9));
+        when(entrance.digest().host()).thenReturn(tab.loginHost());
+        when(judging.autoPress(entry, tab, ad)).thenReturn(AutoPressResult.PRESSED);
+        when(judging.autoPress(entry, tab, entrance)).thenReturn(AutoPressResult.PRESSED);
+        screens(ad, entrance, screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(false, JudgeStage.DONE, null, null));
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
+        assertThat(filled).containsExactly("password=" + SECRET, "username=" + USER, "held=" + USER);
+        assertThat(entry.entered).isTrue();
     }
 
 
@@ -251,7 +286,7 @@ class SavedLoginFillTest {
 
         filled.clear();
         screens.clear();
-        LoginEntry fresh = new LoginEntry(OWNER, Instant.parse("2026-12-06T00:00:00Z"));
+        LoginEntry fresh = new LoginEntry(browser(OWNER), Instant.parse("2026-12-06T00:00:00Z"));
         fresh.tab = tab;
         fresh.site = "naver.com";
         fresh.judgeOrigin = 11L;
@@ -294,7 +329,7 @@ class SavedLoginFillTest {
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
 
-        verify(driver, never()).resumeWork(anyLong(), any());
+        verify(driver, never()).resumeWork(any(), any());
     }
 
 
@@ -306,7 +341,7 @@ class SavedLoginFillTest {
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.CONSENT);
 
         screens.clear();
-        LoginEntry fresh = new LoginEntry(OWNER, Instant.parse("2026-12-06T00:00:00Z"));
+        LoginEntry fresh = new LoginEntry(browser(OWNER), Instant.parse("2026-12-06T00:00:00Z"));
         fresh.tab = tab;
         fresh.site = "naver.com";
         fresh.judgeOrigin = 11L;
@@ -337,7 +372,7 @@ class SavedLoginFillTest {
         Judged returned = fill.fillAll(entry, 11L);
 
         screens.clear();
-        LoginEntry other = new LoginEntry(OWNER, Instant.parse("2026-12-06T00:00:00Z"));
+        LoginEntry other = new LoginEntry(browser(OWNER), Instant.parse("2026-12-06T00:00:00Z"));
         other.tab = tab;
         other.site = "naver.com";
         other.judgeOrigin = 11L;
@@ -377,7 +412,7 @@ class SavedLoginFillTest {
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
 
         verify(judging).autoPress(any(), any(), eq(ask));
-        verify(driver).settle(OWNER, "LOGIN1");
+        verify(driver).settle(browser(OWNER), "LOGIN1");
     }
 
 
@@ -388,7 +423,7 @@ class SavedLoginFillTest {
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
 
-        verify(driver, never()).settle(OWNER, "LOGIN1");
+        verify(driver, never()).settle(browser(OWNER), "LOGIN1");
     }
 
 
@@ -441,7 +476,7 @@ class SavedLoginFillTest {
 
         screens.clear();
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(false, null, null, null));
-        LoginEntry again = new LoginEntry(OWNER, Instant.parse("2026-12-06T00:00:00Z"));
+        LoginEntry again = new LoginEntry(browser(OWNER), Instant.parse("2026-12-06T00:00:00Z"));
         again.tab = tab;
         again.site = "naver.com";
         again.judgeOrigin = 11L;
@@ -453,10 +488,10 @@ class SavedLoginFillTest {
     @DisplayName("판단이 끝이면 기억한 작업 주소로 돌아가기를 부르고, 돌아가지 못해도 끝을 뒤집지 않는다")
     void doneReturnsToWorkPageWithoutRecheck() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.DONE, null, null));
-        when(driver.resumeWork(OWNER, tab)).thenReturn(false);
+        when(driver.resumeWork(browser(OWNER), tab)).thenReturn(false);
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
-        verify(driver).resumeWork(OWNER, tab);
+        verify(driver).resumeWork(browser(OWNER), tab);
         verify(workLogs).finished(1L, WorkLogResult.DONE);
     }
 
@@ -489,7 +524,7 @@ class SavedLoginFillTest {
         LoginScreenDigest service = mock(LoginScreenDigest.class);
         when(service.url()).thenReturn(LOGIN);
         when(service.bySignature(anyString())).thenReturn(Optional.empty());
-        doReturn(Optional.of(service)).when(elements).digest(OWNER, "LOGIN1");
+        doReturn(Optional.of(service)).when(elements).digest(browser(OWNER), "LOGIN1");
         screens(screen(false, null, null, null));
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.NOT_LOGIN);
@@ -504,7 +539,7 @@ class SavedLoginFillTest {
         when(same.url()).thenReturn(LOGIN);
         when(same.bySignature("input|text|아이디")).thenReturn(Optional.of(0));
         when(same.bySignature("input|password|비밀번호")).thenReturn(Optional.of(1));
-        doReturn(Optional.of(same)).when(elements).digest(OWNER, "LOGIN1");
+        doReturn(Optional.of(same)).when(elements).digest(browser(OWNER), "LOGIN1");
         screens.clear();
         screens(screen(true, JudgeStage.APPROVAL, null, null));
 

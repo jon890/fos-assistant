@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import playwright from "../../node_modules/@playwright/test/index.js";
-import { BOTH_WIDTHS } from "./shard-files.ts";
+import { BOTH_WIDTHS, PURE_SPECS } from "./shard-files.ts";
 
 const { defineConfig } = playwright;
 
@@ -9,18 +9,8 @@ const { defineConfig } = playwright;
  * 서버를 부르지 않는 spec 만 웹 빌드와 Control Plane 없이 돌린다(`pnpm test:browser:pure`).
  * PR CI 의 `browser-pure` job 이 이 설정을 쓴다. 목록에 넣는 기준은 test/browser/README.md 의 「서버 없는 spec」 이 갖는다.
  * baseURL 과 webServer 를 두지 않아, 목록의 spec 이 상대 주소로 이동하거나 `page.request` 를 부르면 실패한다.
- * 같은 spec 은 전체 설정(playwright.config.ts)의 shard 에서도 돈다.
+ * 목록은 shard-files.ts 의 `PURE_SPECS` 가 갖고, 전체 실행의 shard 는 이 목록을 뺀다.
  */
-export const PURE_SPECS = [
-  "page-read-script.spec.ts",
-  "payment-keypad.spec.ts",
-  "login-form-script.spec.ts",
-  "login-keep-dialog.spec.ts",
-  "login-keep-script.spec.ts",
-  "login-screen-script.spec.ts",
-  "provider-targets.spec.ts",
-];
-
 export default defineConfig({
   testDir: ".",
   testMatch: PURE_SPECS,

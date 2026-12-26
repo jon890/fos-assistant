@@ -27,8 +27,9 @@ import com.bifos.assistant.usage.responsetime.application.ResponseTimeBundles;
 import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime;
 import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeBundle;
 import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeKindBundles;
-import com.bifos.assistant.usage.responsetime.application.dto.Percentiles;
-import com.bifos.assistant.usage.responsetime.application.dto.RoundTripSummary;
+import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeMetric;
+import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeRoundTrips;
+import com.bifos.assistant.usage.responsetime.domain.SentInstructions;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -121,24 +122,35 @@ class ResponseTimeAdminControllerTest {
     void readsOwnExecutionDetail() throws Exception {
         Instant at = Instant.parse("2026-12-10T01:00:00Z");
         when(executionResponseTimes.of(2L, 7L)).thenReturn(new ExecutionResponseTime(7L, true,
-            new ExecutionResponseTime.PrepTimes(0, 10, 20, 30, 5, 35, 100),
+            new ExecutionResponseTime.PrepTimes(0, 7L, 10, 20, 30, 5, 35, 100),
             List.of(new ExecutionResponseTime.Session("fos-root", false, false, null, List.of(
-                new ExecutionResponseTime.Call(1, 1, at, 900L, 200L, 10L, null, at),
-                new ExecutionResponseTime.Call(1, 2, at, null, null, null, 0L, null))))));
-        when(executionResponseTimes.of(2L, 8L)).thenReturn(new ExecutionResponseTime(8L, false, null, List.of()));
+                new ExecutionResponseTime.Call(1, 1, at, 900L, 200L, 10L, 6L, null, 0L, 1, at),
+                new ExecutionResponseTime.Call(1, 2, at, null, null, null, null, 0L, null, null, null)))),
+            new ExecutionResponseTime.ToolTime(400, 1), new SentInstructions("a".repeat(32), 12, List.of(new SentInstructions.Section("MEMORY", 12)))));
+        when(executionResponseTimes.of(2L, 8L)).thenReturn(new ExecutionResponseTime(8L, false, null, List.of(),
+            new ExecutionResponseTime.ToolTime(0, 0), null));
         when(executionResponseTimes.of(2L, 9L)).thenThrow(new ApiException(ErrorCode.EXECUTION_NOT_FOUND, "no such execution"));
 
         signIn(ADMIN);
         mvc.perform(get("/api/v1/admin/usage/executions/{id}/response-time", 7))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.preparation.totalMs").value(100))
+            .andExpect(jsonPath("$.preparation.summaryMs").value(7))
+            .andExpect(jsonPath("$.tools.totalMs").value(400))
+            .andExpect(jsonPath("$.tools.unknownCalls").value(1))
+            .andExpect(jsonPath("$.instructions.chars").value(12))
+            .andExpect(jsonPath("$.instructions.sections[0].key").value("MEMORY"))
+            .andExpect(jsonPath("$.sessions[0].calls[0].reasoningTokens").value(6))
+            .andExpect(jsonPath("$.sessions[0].calls[0].cacheWriteTokens").value(0))
+            .andExpect(jsonPath("$.sessions[0].calls[0].describeCalls").value(1))
             .andExpect(jsonPath("$.sessions[0].expectedCalls").isEmpty())
             .andExpect(jsonPath("$.sessions[0].calls[0].cacheReadTokens").isEmpty())
             .andExpect(jsonPath("$.sessions[0].calls[1].cacheReadTokens").value(0));
         mvc.perform(get("/api/v1/admin/usage/executions/{id}/response-time", 8))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.measured").value(false))
-            .andExpect(jsonPath("$.preparation").isEmpty());
+            .andExpect(jsonPath("$.preparation").isEmpty())
+            .andExpect(jsonPath("$.instructions").isEmpty());
         mvc.perform(get("/api/v1/admin/usage/executions/{id}/response-time", 9)).andExpect(status().isNotFound());
     }
 
@@ -152,8 +164,8 @@ class ResponseTimeAdminControllerTest {
 
     private static ResponseTimeKindBundles kind() {
         ResponseTimeBundle bundle = new ResponseTimeBundle(3, 5, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 2), 1, 0,
-            new Percentiles(1500L, 4000L, 5), new Percentiles(3000L, 9000L, 4), new Percentiles(8000L, 20000L, 3), 300L, 1, 18000L,
-            new RoundTripSummary(3L, 4000L, 0, 0, 5, 0));
+            new ResponseTimeMetric(1500L, 4000L, 5), new ResponseTimeMetric(3000L, 9000L, 4), new ResponseTimeMetric(8000L, 20000L, 3), 300L, 1, 18000L,
+            new ResponseTimeRoundTrips(3L, 4000L, null, 5, 0, 1200L, 0, 2));
         return new ResponseTimeKindBundles("TOOL", 1, List.of(bundle), 2);
     }
 }

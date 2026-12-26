@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -79,8 +80,8 @@ class BrowserEntryPressTest {
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-12T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
         RunningBrowser running = new RunningBrowser(browser, URI.create("http://192.0.2.10:9222"));
-        when(tabs.running(OWNER)).thenReturn(Optional.of(running));
-        when(tabs.rules(eq(OWNER), any(), any(), any())).thenReturn(Optional.of(new Rules(List.of(), Set.of(), Set.of())));
+        when(tabs.running(browser(OWNER))).thenReturn(Optional.of(running));
+        when(tabs.rules(eq(browser(OWNER)), any(), any(), any())).thenReturn(Optional.of(new Rules(List.of(), Set.of(), Set.of())));
         when(holds.watch(anyLong(), any())).thenAnswer(call -> {
             takeOver.set(call.getArgument(1));
             return (BrowserUsageHandle)() -> {
@@ -92,7 +93,7 @@ class BrowserEntryPressTest {
 
 
     private EntryPress press() {
-        return press.press(OWNER, seen, TARGET, "example.com", List.of(), INSIDE);
+        return press.press(browser(OWNER), seen, TARGET, "example.com", List.of(), INSIDE);
     }
 
 
@@ -155,7 +156,7 @@ class BrowserEntryPressTest {
     @Test
     @DisplayName("이 동작이 없는 옛 이미지의 브라우저가 모르는 동작이라고 답하거나 서비스가 아무것도 하지 않고 거절하면 누르지 않은 것으로 답한다")
     void oldImageOrRefusalIsNotPressed() {
-        for (String code : List.of("unknown_operation", "page_changed", "tab_in_use", "owned_site", "blocked_site", "page_unreachable")) {
+        for (String code : List.of("unknown_operation", "page_changed", "tab_in_use", "owned_site", "blocked_site", "page_unreachable", "page_waiting")) {
             service.entering = entry -> new Refused<>(code, "", "", "");
             assertThat(press()).as(code).isEqualTo(EntryPress.NOT_PRESSED);
         }
@@ -226,10 +227,10 @@ class BrowserEntryPressTest {
     @Test
     @DisplayName("지킬 창을 알 수 없거나 그 창을 로그인이나 넘기기 카드가 지키고 있으면 서비스에 보내지 않는다")
     void guardedTabIsNotPressed() {
-        when(tabs.rules(eq(OWNER), any(), any(), any())).thenReturn(Optional.empty());
+        when(tabs.rules(eq(browser(OWNER)), any(), any(), any())).thenReturn(Optional.empty());
         assertThat(press()).isEqualTo(EntryPress.NOT_PRESSED);
 
-        when(tabs.rules(eq(OWNER), any(), any(), any())).thenReturn(Optional.of(new Rules(List.of(), Set.of(TAB), Set.of())));
+        when(tabs.rules(eq(browser(OWNER)), any(), any(), any())).thenReturn(Optional.of(new Rules(List.of(), Set.of(TAB), Set.of())));
         assertThat(press()).isEqualTo(EntryPress.NOT_PRESSED);
 
         assertThat(service.entries).isEmpty();

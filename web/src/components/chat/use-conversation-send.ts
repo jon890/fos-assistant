@@ -5,7 +5,7 @@ import { parseSkillCommand } from "./skill-command";
 import { emptyActivity, failActivity } from "./activity/activity-state";
 import { startChatStream } from "@/lib/chat-api";
 import { createPendingAnswer } from "./pending-answer";
-import { queueSourceOf } from "@/lib/pending-messages";
+import { queueSourceOf, type PressedText } from "@/lib/pending-messages";
 import { adoptQueued } from "./queued-bubbles";
 import {
   newTurnStreamState,
@@ -30,7 +30,9 @@ export function useConversationSend({
   sentTurnToken,
   setSending,
   setError,
-  setTurnError,
+  reportTurnError,
+  clearTurnFailure,
+  reportComposerTurnError,
   setUnknownSkill,
   setDraft,
   setActivity,
@@ -51,6 +53,7 @@ export function useConversationSend({
   assignConversationId,
   ensureConversation,
   consumeTurnStream,
+  readFinishedTurn,
   finishSentTurn,
 }: Context) {
   /**
@@ -64,6 +67,7 @@ export function useConversationSend({
     attachments?: MessageAttachment[],
     reply?: ReplyTarget,
     onAttachmentsGone?: (ids: number[]) => void,
+    pressed?: PressedText,
   ): Promise<boolean> {
     const text = (replacementText ?? draft).trim();
     if (
@@ -84,7 +88,7 @@ export function useConversationSend({
     sentTurnToken.current = pendingId;
     setSending(true);
     setError(null);
-    setTurnError(null);
+    clearTurnFailure();
     setUnknownSkill(null);
     // 글을 인자로 받았으면 입력창의 글과 무관하게 보낸다. 추천 질문이 그렇다.
     if (replacementText === undefined) setDraft("");
@@ -110,6 +114,19 @@ export function useConversationSend({
         senderName: null,
         attachments,
         reply,
+        // 저장 전에 띄우는 줄도 서버가 저장할 줄과 같은 표시를 갖는다
+        ...(pressed
+          ? {
+              parts: [
+                {
+                  pendingId: 0,
+                  length: text.length,
+                  sentAt: new Date().toISOString(),
+                  ...pressed,
+                },
+              ],
+            }
+          : {}),
       },
     ]);
     const restoreFailedMessage = () => {
@@ -139,10 +156,14 @@ export function useConversationSend({
       }
     };
     const stream = newTurnStreamState();
-    const startedFailureMessage = (message: string, refreshed: boolean) =>
-      refreshed
-        ? message
-        : `${message} 대화 이력을 다시 읽지 못했어요. 아래에서 다시 시도하거나 대화를 새로고침해 주세요.`;
+    const reportStartedFailure = (message: string, refreshed: boolean) =>
+      reportTurnError(message, {
+        executionId: currentExecutionId.current,
+        historyRead: refreshed,
+        unreadNote: refreshed
+          ? undefined
+          : "대화 이력을 다시 읽지 못했어요. 아래에서 다시 시도하거나 대화를 새로고침해 주세요.",
+      });
 
     /** 끝 사건 없이 끊긴 스트림을 마무리한다. 돌고 있거나 답이 저장됐으면 오류로 끝내지 않는다. */
     const finishInterrupted = async (
@@ -169,10 +190,13 @@ export function useConversationSend({
               const refreshed =
                 history !== null || (await refreshAfterStartedFailure());
               if (selectionVersion.current === version)
-                setTurnError(startedFailureMessage(message, refreshed));
+                reportStartedFailure(message, refreshed);
             } else {
               restoreFailedMessage();
-              if (selectionVersion.current === version) setError(message);
+              if (selectionVersion.current === version)
+                reportComposerTurnError(message, {
+                  historyRead: history !== null,
+                });
             }
           },
         },
@@ -221,9 +245,7 @@ export function useConversationSend({
       if (
         code === "CONVERSATION_BUSY" &&
         goneDropper.ids().length === 0 &&
-        (!reply ||
-          reply.cardAnswer === true ||
-          reply.planChoices !== undefined) &&
+        (!reply || reply.cardAnswer === true || reply.planEdit !== undefined) &&
         conversationIdRef.current !== null
       ) {
         // 띄운 말풍선은 서버가 받아 대기 말풍선이 생기는 같은 렌더에서 뺀다. 말풍선이 사라졌다 다시 생기지 않는다(instant-bubble 스펙 DECISION18).
@@ -239,7 +261,9 @@ export function useConversationSend({
             queueSourceOf(replacementText),
             adopt,
             reply ? reply.messageId : null,
-            reply?.planChoices?.(),
+            reply?.planEdit?.(),
+            undefined,
+            pressed,
           )
         ) {
           queuedInstead = true;
@@ -277,7 +301,7 @@ export function useConversationSend({
         needsCreationRefresh = false;
         await Promise.all([
           refresh(),
-          refreshMessages(event.conversationId!, version),
+          readFinishedTurn(event.conversationId!, version),
         ]);
       },
       onError: async (event) => {
@@ -285,9 +309,7 @@ export function useConversationSend({
         const fallback = event.message ?? "요청을 처리하지 못했어요.";
         if (stream.started && conversationIdRef.current !== null) {
           const refreshed = await refreshAfterStartedFailure();
-          setTurnError(
-            startedFailureMessage(describeError(code, fallback), refreshed),
-          );
+          reportStartedFailure(describeError(code, fallback), refreshed);
         } else if (dropGone(code, event.goneAttachmentIds)) {
           retryWithoutGone = true;
         } else {
@@ -317,10 +339,9 @@ export function useConversationSend({
             agentCode,
             attachmentIds: goneDropper.ids(),
             reply: reply ? replyRequestOf(reply) : null,
-            // 계획 카드의 「고칠게요」 로 고르던 조건이다. 실행 입력에만 들어가고 메시지에 남지 않는다(plan-preview spec DECISION25)
-            ...(reply?.planChoices === undefined
-              ? {}
-              : { planChoices: reply.planChoices() }),
+            // 계획 카드의 「고칠게요」 를 누른 계획의 일 번호와 고르던 조건이다. 실행 입력에만 들어가고 메시지에 남지 않는다(plan-preview spec DECISION25)
+            ...reply?.planEdit?.(),
+            ...pressed,
           });
         } catch {
           // fetch 예외로는 수락 전 실패와 수락 뒤 응답 유실을 구분하지 못한다. 별도 POST를 보내지 않는다.

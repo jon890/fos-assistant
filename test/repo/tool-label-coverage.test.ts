@@ -2,14 +2,14 @@
  * 비서가 받을 수 있는 도구마다 작업 과정의 한국어 이름과 종류가 있는지 본다(docs/features/chat/app-shell/spec.md REQ14).
  *
  * <p>도구 이름은 도구를 등록하는 곳에서 읽는다.
- * - Control Plane MCP 도구: `McpToolCatalog.tools()` 와 그것이 부르는 정의 메서드
+ * - Control Plane MCP 도구: `McpToolCatalog.declarations()` 와 그것이 부르는 선언 메서드
  * - Hermes 내장 도구: 에이전트에 켤 수 있는 toolset(`AgentToolPolicy`)과 profile 틀의 `platform_toolsets.api_server`
  * - fos-ctx 가 등록하는 도구: `hermes/plugins/fos-ctx/__init__.py` 의 `register_tool`
  * - MCP 도구 찾기 중계: `hermes/tests/hermes_contract.py` 의 `TOOL_GUARD_BRIDGE`
  * 플러그인 도구는 서비스 이름으로 보이므로 대상이 아니다.
  */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { tools as browserTools } from "../../browser-image/service/agent-tools.ts";
@@ -30,7 +30,7 @@ const MCP_PREFIX = "mcp__fos_assistant__";
 
 /**
  * Hermes 의 toolset 마다 든 내장 도구다. `hermes/tests/hermes_contract.py` 의 `HERMES_TOOLSETS` 를 읽는다.
- * 그 표가 고정 버전 Hermes 의 `TOOLSETS` 와 같은지는 `hermes/tests/test_tool_guard_contract.py` 가 본다.
+ * 그 표가 고정 버전 Hermes 의 `TOOLSETS` 와 같은지는 `hermes/tests/contract/test_tool_guard_contract.py` 가 본다.
  */
 function hermesToolsets(): Record<string, string[]> {
   const source = read("hermes/tests/hermes_contract.py");
@@ -109,11 +109,14 @@ function methodBody(source: string, method: string, params = ""): string {
   return block(source, match.index + match[0].length - 1);
 }
 
-/** 정의 메서드 본문의 도구 이름이다. `Map.of("name", 이름` 과 `definition(이름` 꼴을 읽고 상수는 같은 파일에서 푼다. */
+/**
+ * 선언 메서드 본문의 도구 이름이다. `new McpToolDeclaration(이름`, `declaration(이름` 꼴을 읽고 상수는 같은 파일에서 푼다.
+ * 아직 선언으로 옮기지 않은 브라우저와 결제 도구는 `Map.of("name", 이름`, `definition(이름` 꼴이다.
+ */
 function definedNames(body: string, source: string): string[] {
   return [
     ...body.matchAll(
-      /(?:Map\.of\(\s*"name",\s*|\bdefinition\(\s*)(?:"([a-z][a-z0-9_]*)"|([A-Z][A-Z0-9_]*)\b)/g,
+      /(?:Map\.of\(\s*"name",\s*|\b(?:McpToolDeclaration|declaration|definition)\(\s*)(?:"([a-z][a-z0-9_]*)"|([A-Z][A-Z0-9_]*)\b)/g,
     ),
   ].map(([, literal, constant]) => {
     if (literal) return literal;
@@ -126,11 +129,11 @@ function definedNames(body: string, source: string): string[] {
 }
 
 /** `McpToolCatalog` 필드 가운데 도구 정의를 내지 않는 것이다. 이 밖의 필드 호출은 정의를 읽지 못하면 실패한다. */
-const CATALOG_NON_TOOL_FIELDS = new Set(["delegationProperties"]);
+const CATALOG_NON_TOOL_FIELDS = new Set(["registry"]);
 
 function controlPlaneTools(): string[] {
   const catalog = read(join(MCP_DIR, "McpToolCatalog.java"));
-  const body = methodBody(catalog, "tools");
+  const body = methodBody(catalog, "declarations", "[^)]*");
   const fields = new Map(
     [...catalog.matchAll(/private final (\w+) (\w+);/g)].map(
       ([, type, field]) => [field!, type!],
@@ -149,7 +152,7 @@ function controlPlaneTools(): string[] {
   const names = definedNames(body, catalog);
   assert.equal(
     names.length,
-    (body.match(/Map\.of\(\s*"name"/g) ?? []).length,
+    (body.match(/Map\.of\(\s*"name"|new McpToolDeclaration\(/g) ?? []).length,
     "McpToolCatalog 안에 직접 쓴 정의의 이름을 모두 읽지 못했다",
   );
   for (const [call, field, method, args] of body.matchAll(
@@ -171,7 +174,7 @@ function controlPlaneTools(): string[] {
     assert.ok(defined.length > 0, `${call} 에서 도구 이름을 읽지 못했다`);
     names.push(...defined);
   }
-  // 빈 생성 순환을 피하려고 정적 메서드로 낸 정의다(예: `McpWorkTools.definitions(delegation)`). 인자는 설정 값이다
+  // 빈 생성 순환을 피하려고 정적 메서드로 낸 정의다(예: `McpAskTool.declaration()`)
   for (const [call, type, method] of body.matchAll(
     /\b(Mcp\w+)\.(\w+)\([^)]*\)/g,
   )) {
@@ -182,7 +185,29 @@ function controlPlaneTools(): string[] {
     assert.ok(defined.length > 0, `${call} 에서 도구 이름을 읽지 못했다`);
     names.push(...defined);
   }
-  return names;
+  return [...names, ...registeredTools()];
+}
+
+/** 등록부가 모으는 도구의 이름이다. `@McpTool(name = 이름` 을 읽고 상수는 같은 파일에서 푼다. */
+function registeredTools(): string[] {
+  const root = join(JAVA_SOURCE, "com/bifos/assistant/mcp/tool");
+  return readdirSync(join(ROOT, root), { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".java"))
+    .flatMap((file) => {
+      const source = read(join(root, file));
+      return [
+        ...source.matchAll(
+          /@McpTool\(\s*name = (?:"([a-z][a-z0-9_]*)"|([A-Z][A-Z0-9_]*)\b)/g,
+        ),
+      ].map(([, literal, constant]) => {
+        if (literal) return literal;
+        const value = new RegExp(
+          `static final String ${constant} = "([^"]+)"`,
+        ).exec(source);
+        assert.ok(value, `상수 ${constant} 를 풀지 못했다`);
+        return value[1]!;
+      });
+    });
 }
 
 function fosCtxTools(): string[] {
@@ -267,6 +292,7 @@ test("도구를 등록하는 곳을 읽어 낸 목록이 비지 않는다", () =
     "memory_read",
     "content_draft_write",
     "connector_list",
+    "conversation_search",
     "memory_remember",
     "memory_search",
   ]) {
@@ -322,6 +348,7 @@ const UNREGISTERED_LABELS = new Set([
   "browser_tab_close",
   "memory_link",
   "task_list",
+  "task_read",
   "task_create",
   "task_update",
   "task_set_state",

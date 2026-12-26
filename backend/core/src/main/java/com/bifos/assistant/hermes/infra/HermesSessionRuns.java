@@ -1,13 +1,11 @@
 package com.bifos.assistant.hermes.infra;
 
+import com.bifos.assistant.hermes.application.dto.HermesRunStatus;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import java.util.LinkedHashMap;
-import java.util.Locale;
-import java.util.Map;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.Optional;
-import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -24,10 +22,6 @@ import tools.jackson.databind.JsonNode;
  */
 @Slf4j
 final class HermesSessionRuns {
-
-    private static final String UNKNOWN = "unknown";
-    private static final String CANCELLED = "cancelled";
-    private static final String INTERRUPTED = "interrupted";
 
     private final RestClient restClient;
     private final HermesRunTerminals terminals;
@@ -53,7 +47,7 @@ final class HermesSessionRuns {
 
     /** Hermes 가 재기동으로 잃은 실행인가. 해제하기 전까지 같은 session 의 뒤 실행이 대기에 머문다. */
     static boolean lost(JsonNode run) {
-        return run != null && UNKNOWN.equalsIgnoreCase(run.path("status").asText(""));
+        return run != null && HermesRunStatus.LOST.is(run.path("status").asText(""));
     }
 
 
@@ -64,9 +58,7 @@ final class HermesSessionRuns {
      * 다른 실패도 올린다. 부르는 쪽은 다음 조회에서 다시 해제한다.
      */
     void resolve(String apiBaseUrl, String apiKey, String profileName, String runId, JsonNode run) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("admission_id", run.path("admission_id").asText());
-        body.put("execution_generation", run.path("execution_generation").asLong());
+        ResolveBody body = new ResolveBody(run.path("admission_id").asText(), run.path("execution_generation").asLong());
         try {
             restClient
                 .post()
@@ -88,6 +80,12 @@ final class HermesSessionRuns {
     }
 
 
+    /** 잃은 실행 해제의 본문이다. 실행 조회가 준 두 값을 그대로 돌려준다. */
+    private record ResolveBody(
+        @JsonProperty("admission_id") String admissionId, @JsonProperty("execution_generation") long executionGeneration) {
+    }
+
+
     /** 그 run 을 한 번 읽는다. Hermes 가 모르면 빈 값이다. */
     Optional<JsonNode> fetch(String apiBaseUrl, String apiKey, String runId) {
         try {
@@ -106,7 +104,7 @@ final class HermesSessionRuns {
 
 
     /** 잃은 실행이면 해제한다. 끝 상태를 확인한 run 은 다시 묻지 않는다. 상태만 읽고 끝 사건은 건드리지 않는다. */
-    void releaseIfLost(String apiBaseUrl, String apiKey, String profileName, String runId, Set<String> terminalStatuses) {
+    void releaseIfLost(String apiBaseUrl, String apiKey, String profileName, String runId) {
         if (terminals.settled(profileName, runId)) {
             return;
         }
@@ -116,7 +114,7 @@ final class HermesSessionRuns {
             terminals.markSettled(profileName, runId);
         } else if (lost(run)) {
             resolve(apiBaseUrl, apiKey, profileName, runId, run);
-        } else if (terminalStatuses.contains(run.path("status").asText("").toLowerCase(Locale.ROOT))) {
+        } else if (HermesRunStatus.finished(run.path("status").asText(""))) {
             terminals.markSettled(profileName, runId);
         }
     }
@@ -145,10 +143,10 @@ final class HermesSessionRuns {
             terminal = replay.readTerminal(apiBaseUrl, profileName, runId);
         }
         String status = read.status();
-        if (CANCELLED.equalsIgnoreCase(status)) {
+        if (HermesRunStatus.CANCELLED.is(status)) {
             boolean stoppedByUs = terminal.map(HermesRunTerminal::cancelled)
                 .orElseGet(() -> terminals.stopped(profileName, runId));
-            status = stoppedByUs ? CANCELLED : INTERRUPTED;
+            status = (stoppedByUs ? HermesRunStatus.CANCELLED : HermesRunStatus.INTERRUPTED).word();
         }
         if (terminal.isEmpty()) {
             return new HermesRunEnding(status, read.error(), read.pendingSteer(), false, read.servedModel(), read.servedProvider());

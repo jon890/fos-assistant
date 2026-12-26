@@ -9,6 +9,7 @@ import {
 } from "../src/api-contract.ts";
 import { clearClientState } from "../src/client.ts";
 import { clock } from "../src/rate-limit.ts";
+import { isObject, type JsonObject } from "../src/values.ts";
 
 /** 모두 지어낸 값이다. 실제 계정이나 사람과 관계가 없다. */
 export const credentials = {
@@ -73,6 +74,20 @@ export const sampleOrder = (id = "synthetic-order") => ({
     settlementDate: null,
   },
 });
+
+/** 모양을 모르는 JSON 값이 객체인지 확인하고 돌려준다. 아니면 테스트를 실패시킨다. */
+export function record(value: unknown): JsonObject {
+  if (!isObject(value)) throw new Error("TEST_VALUE_NOT_OBJECT");
+  return value;
+}
+/** 모양을 모르는 JSON 값이 객체 목록인지 확인하고 돌려준다. */
+export function records(value: unknown): JsonObject[] {
+  if (!Array.isArray(value)) throw new Error("TEST_VALUE_NOT_ARRAY");
+  return value.map(record);
+}
+/** 도구 결과의 첫 글이다. */
+export const resultText = (result: Record<string, unknown>) =>
+  (result.content as Array<{ text: string }>)[0]?.text ?? "";
 
 export type RecordedRequest = {
   method: string;
@@ -219,7 +234,7 @@ export async function tool(
   arguments_: Record<string, unknown> = {},
 ) {
   const result = await client.callTool({ name, arguments: arguments_ });
-  const text = (result.content as Array<{ text: string }>)[0]?.text ?? "";
+  const text = resultText(result);
   for (const secret of Object.values(credentials)) {
     expect(text).not.toContain(secret);
   }
@@ -245,9 +260,11 @@ export async function expectFailure(
  * 건너뛴 시간만큼 `clock.now()` 를 앞당겨 deadline 과 간격 계산은 운영 코드 그대로 돈다.
  * 대기 길이는 `waits` 에 쌓이므로 「얼마나 기다리려 했는가」 는 이 배열로 확인한다.
  * 대역이 `performance.now()` 같은 실제 시계로 도착 간격을 재면 건너뛴 시간이 보이지 않으니 이 helper 를 쓰지 않는다.
+ * `frozen` 을 켜면 시계가 테스트 시작 시각에 멈추고 건너뛴 시간만큼만 간다. 대기 길이를 값으로 확인하는 파일이 쓴다.
+ * 끄면 요청 사이에 흐른 실제 시간만큼 대기가 짧아져, 바쁜 컴퓨터에서 대기 길이가 달라진다.
  * 파일 맨 위에서 한 번 부르면 그 파일의 모든 테스트에 beforeEach/afterEach 로 걸린다.
  */
-export function useSkippedWaits() {
+export function useSkippedWaits({ frozen = false } = {}) {
   const state = { waits: [] as number[], skipped: 0 };
   let now: { mockRestore(): void } | undefined;
   let sleep: { mockRestore(): void } | undefined;
@@ -255,8 +272,9 @@ export function useSkippedWaits() {
     state.waits = [];
     state.skipped = 0;
     const realNow = clock.now.bind(clock);
+    const startedAt = Math.floor(realNow());
     now = spyOn(clock, "now").mockImplementation(
-      () => realNow() + state.skipped,
+      () => (frozen ? startedAt : realNow()) + state.skipped,
     );
     sleep = spyOn(clock, "sleep").mockImplementation(async (ms: number) => {
       state.waits.push(ms);

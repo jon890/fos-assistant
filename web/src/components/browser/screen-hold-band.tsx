@@ -108,7 +108,14 @@ export function useScreenHold({
           "마치지 못했어요. 잠시 뒤 다시 해 주세요.",
           undefined,
           // 다른 창이나 카드에서 먼저 마친 카드다. 다음 owner 사건이 띠를 바꾼다
-          { CONVERSATION_NOT_FOUND: "이미 마친 일이에요." },
+          {
+            CONVERSATION_NOT_FOUND: "이미 마친 일이에요.",
+            // 띠에는 이어서 하기 단추가 없어 대화의 로그인 카드로 안내한다
+            BROWSER_LOGIN_NOT_DONE:
+              "아직 로그인이 안 됐어요. 남은 단계를 마친 뒤 다시 눌러 주세요.",
+            BROWSER_LOGIN_UNCONFIRMED:
+              '로그인됐는지 확인하지 못했어요. 로그인을 마쳤다면 대화의 로그인 카드에서 "로그인을 마쳤어요"를 눌러 이어서 할 수 있어요.',
+          },
         );
     },
   };
@@ -143,7 +150,7 @@ export function TakeOverConfirm({
       role="alertdialog"
       aria-label="직접 하시겠어요?"
       data-testid="takeover-confirm"
-      className="flex flex-wrap items-center gap-2 rounded-md border border-primary bg-muted px-3 py-2 text-sm"
+      className="flex flex-wrap items-center gap-x-2 gap-y-3 rounded-md border border-primary bg-muted px-3 py-2 text-sm"
     >
       <span className="flex-1">
         {band.kind === "idle"

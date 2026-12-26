@@ -38,17 +38,17 @@ export const LAYOUT_CLASSES: Record<
 
 /**
  * 선택지 한 칸의 모양이다. 고른 칸은 색과 함께 테두리와 체크 표시로도 구분한다(스펙 REQ3).
- * 흐린 칸은 답한 카드의 고르지 않은 칸이다. 비활성 요소라 대비 기준에서 빠진다(설계 DECISION7).
+ * 흐린 칸은 답한 사이트 변경 카드의 고르지 않은 칸이다. 비활성 요소라 대비 기준에서 빠진다(설계 DECISION7).
  */
 export function optionClass({
   layout,
   selected,
-  dimmed,
+  dimmed = false,
   wide,
 }: {
   layout: Exclude<AskLayout, "free">;
   selected: boolean;
-  dimmed: boolean;
+  dimmed?: boolean;
   wide: boolean;
 }) {
   return cn(
@@ -69,13 +69,11 @@ export function OptionFace({
   layout,
   selected,
   showCheck,
-  dimmed,
 }: {
   option: AskOption;
   layout: Exclude<AskLayout, "free">;
   selected: boolean;
   showCheck: boolean;
-  dimmed: boolean;
 }) {
   const emoji = option.emoji ? (
     <span
@@ -107,15 +105,12 @@ export function OptionFace({
             {recommended}
           </span>
           {option.description ? (
+            // 저장 선택지는 저장할 글을 여러 줄로 보인다. 줄을 접거나 자르지 않는다.
             // 고른 선택지는 옅은 주색 바탕이라 보조 글자 대신 foreground-soft 로 쓴다(4.5:1).
             <span
               className={cn(
-                "block break-words text-xs",
-                dimmed
-                  ? "text-foreground"
-                  : selected
-                    ? "text-foreground-soft"
-                    : "text-muted-foreground",
+                "block break-words whitespace-pre-line text-xs",
+                selected ? "text-foreground-soft" : "text-muted-foreground",
               )}
             >
               {option.description}
@@ -166,14 +161,12 @@ export function CustomChoice({
   type,
   name,
   selected,
-  dimmed,
   onToggle,
 }: {
   quick: boolean;
   type: "checkbox" | "radio";
   name: string;
   selected: boolean;
-  dimmed: boolean;
   onToggle(): void;
 }) {
   const className = cn(
@@ -183,7 +176,6 @@ export function CustomChoice({
     selected
       ? "border-primary bg-primary-soft text-primary-soft-foreground"
       : "border-input text-foreground enabled:hover:bg-accent has-[:enabled]:hover:bg-accent",
-    dimmed && "opacity-75",
   );
   const content: ReactNode = (
     <>

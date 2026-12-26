@@ -12,11 +12,15 @@ from email.message import Message
 from urllib.parse import urljoin, urlsplit
 
 from .context import _read_token, logger
+from .moved_modules import moved_module
 from .next_step import alternative
-from .product_page_photos import MAX_URL_CHARS, photos
+from .product_page_photos import MAX_URL_CHARS, as_https, photos, valid_https_url
 from .tool_guard import guard_url
 
 TOOL = "product_page_read"
+# 그림의 참고 사진과 결과 카드의 사진이 이 도구를 함께 쓴다. 결과 카드는 공용 지시문이 다른 판매처를 찾지 말라고 해서 나눠 적는다.
+READ_FAILED_NEXT = ("그림에 참고할 사진이면 검색 결과의 다른 판매처나 사진 주소를 쓰고, "
+                    "결과 카드의 사진이면 더 찾지 않고 image 없이 답한다")
 # 이 도구만 담는 자기 toolset 이다. Hermes 기본 이름(`web`)으로 등록하면 그 이름이 plugin toolset 이 되어,
 # `known_plugin_toolsets` 에 없는 profile 에서 웹 검색까지 기본으로 켜진다. Control Plane 은 `web` 을 켠 profile 에만 이것을 켠다.
 TOOLSET = "fos-product-page"
@@ -30,6 +34,7 @@ _JINA_ORIGIN_ERROR = re.compile(r"^Target URL returned error ([45][0-9]{2})(?::|
 SCHEMA = {
     "name": TOOL,
     "description": "웹 검색에서 찾은 상품 페이지를 한 번 읽고 상품 사진 후보를 확인한다. "
+                   "images 의 url 은 결과 카드의 image 에 그대로 쓸 수 있는 https 전체 주소다. "
                    "그림에 참고할 때는 읽은 상품 페이지 주소를 그대로 link: 뒤에 쓴다.",
     "parameters": {
         "type": "object",
@@ -37,18 +42,6 @@ SCHEMA = {
         "required": ["url"],
     },
 }
-
-
-def valid_https_url(url):
-    if (not isinstance(url, str) or not 0 < len(url) <= MAX_URL_CHARS
-            or any(ch.isspace() or ord(ch) < 32 or ch in "\\\x7f" for ch in url)):
-        return False
-    try:
-        parsed = urlsplit(url)
-        return (parsed.scheme == "https" and bool(parsed.hostname) and parsed.port in (None, 443)
-                and parsed.username is None and parsed.password is None)
-    except ValueError:
-        return False
 
 
 class ReadFailure(Exception):
@@ -116,10 +109,10 @@ def _provider_order():
 
 
 async def _check_url(url, *, redirect=False):
-    from tools.url_safety import async_is_safe_url
     from tools.web_tools_extract import _validate_extract_urls
     from tools.website_policy import check_website_access
 
+    url_safety = moved_module("utils.url_safety", "tools.url_safety")
     code = "redirect_blocked" if redirect else "url_blocked"
     detail = "이동한 주소를 읽을 수 없다" if redirect else "읽을 수 없는 주소다"
     if not valid_https_url(url):
@@ -128,7 +121,7 @@ async def _check_url(url, *, redirect=False):
     if blocked or not urls:
         raise ReadFailure(code, detail, stop=True)
     checked = url if redirect else urls[0]
-    if not valid_https_url(checked) or not await async_is_safe_url(checked) or check_website_access(checked):
+    if not valid_https_url(checked) or not await url_safety.async_is_safe_url(checked) or check_website_access(checked):
         raise ReadFailure(code, detail, stop=True)
     return checked
 
@@ -270,12 +263,14 @@ async def handle(args, **_):
     attempts = []
     code = None
     try:
+        # 검색 결과는 https 상품 페이지를 http 주소로 주기도 한다. 읽기는 https 로만 한다.
+        url = as_https(url)
         if not valid_https_url(url):
             code = "product_page_invalid_url"
             return _failure("상품 페이지 주소가 올바르지 않다", "검색 결과에 나온 상품 페이지의 전체 주소를 넣는다",
                             code)
         base, html = await read_html(url, attempts, context)
-        return json.dumps({"base": base, "images": photos(html), "_read": _read_metadata(attempts)}, ensure_ascii=False)
+        return json.dumps({"base": base, "images": photos(html, base), "_read": _read_metadata(attempts)}, ensure_ascii=False)
     except ReadFailure as failure:
         code, detail = failure.code, failure.detail
     except Exception as exc:
@@ -290,7 +285,7 @@ async def handle(args, **_):
             record["error_type"] = code
         logger.info("product_page_read %s", json.dumps(record))
     logger.warning("fos-ctx: 상품 페이지를 읽지 못했다: %s (%s)", code, detail)
-    return _failure("상품 페이지에서 사진을 읽지 못했다(%s)" % detail, "검색 결과의 다른 판매처나 사진 주소를 쓴다", code)
+    return _failure("상품 페이지에서 사진을 읽지 못했다(%s)" % detail, READ_FAILED_NEXT, code)
 
 
 def _read_metadata(attempts):

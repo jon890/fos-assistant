@@ -1,8 +1,8 @@
 package com.bifos.assistant.orchestration;
 
-import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.FAILED;
-import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.SKIPPED;
-import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.SUCCEEDED;
+import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.FAILED;
+import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.SKIPPED;
+import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.SUCCEEDED;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
@@ -10,21 +10,21 @@ import com.bifos.assistant.connector.action.application.dto.ConnectorActionChang
 import org.springframework.context.ApplicationEventPublisher;
 import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
-import com.bifos.assistant.orchestration.application.DelegationWaiter;
-import com.bifos.assistant.orchestration.application.WorkResultSource;
-import com.bifos.assistant.orchestration.application.WorkDelegations;
-import com.bifos.assistant.orchestration.application.WorkViews;
-import com.bifos.assistant.orchestration.application.dto.NewSubtask;
-import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
-import com.bifos.assistant.orchestration.application.dto.WorkCreated;
-import com.bifos.assistant.orchestration.application.dto.WorkCreated.Refusal;
-import com.bifos.assistant.orchestration.application.dto.WorkStep;
-import com.bifos.assistant.orchestration.domain.SubtaskReport;
-import com.bifos.assistant.orchestration.plan.application.WorkPlanDrafts;
-import com.bifos.assistant.orchestration.plan.application.dto.PlanDraft;
-import com.bifos.assistant.orchestration.plan.application.dto.PlanStep;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
+import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
+import com.bifos.assistant.orchestration.work.application.WorkResultSource;
+import com.bifos.assistant.orchestration.work.application.WorkDelegations;
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.orchestration.subtask.application.dto.NewSubtask;
+import com.bifos.assistant.orchestration.subtask.application.dto.ReportOutcome;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated.Refusal;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
+import com.bifos.assistant.orchestration.subtask.domain.SubtaskReport;
+import com.bifos.assistant.orchestration.work.application.WorkPlanDrafts;
+import com.bifos.assistant.orchestration.work.application.dto.PlanDraft;
+import com.bifos.assistant.orchestration.work.application.dto.PlanStep;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -151,6 +151,90 @@ class SubtaskRetryTest extends SubtaskTestSupport {
             .contains("목표를 이루지 못했다고 보고했다")
             .contains("<external-data>\n사이트가 막아 조회하지 못했다\n</external-data>");
         assertThat(attempts.get(1).sessionId()).isEqualTo(attempts.get(0).sessionId());
+    }
+
+
+    @Test
+    @DisplayName("담당이 까닭을 들어 멈추면 까닭이 상한을 넘어도 맨 앞의 물을 것이 다시 하는 시도와 결과 답에 다음 행동과 함께 전해진다")
+    void handsStoppedReasonToAssistantWithNextAction() {
+        AgentExecution origin = originTurn();
+        String question = "그래도 11시로 옮길지 사용자가 정해야 한다. 일정이 그사이 14시로 바뀌었다. ";
+        String reason = question + "가".repeat(700);
+        String kept = reason.substring(0, 599) + "…";
+        stub().willAnswer(command -> {
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result(command.sessionId(), "completed", "결과 답");
+            }
+            Long executionId = subtasks.findAll().getFirst().currentExecutionId();
+            SubtaskReport stopped = new SubtaskReport(null, null, reason, List.of(), null, null, null, null, false, false);
+            assertThat(views.recordReport(dad.id(), executionId, stopped).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+            return result(command.sessionId(), "completed", "옮기지 않았다");
+        });
+
+        Long work = create(origin, step("[바뀐 일정]"));
+
+        eventually(() -> delivered(work), "멈춘 일의 결과 답이 열린다");
+        assertThat(statuses(work)).containsExactly(FAILED);
+        List<HermesRunCommand> attempts = stub().received().stream().filter(command -> !command.input().contains(RESULT_ANSWER)
+            && !command.input().contains("맡길 일을 정한다")).toList();
+        assertThat(attempts).hasSize(2);
+        assertThat(attempts.get(0).input()).as("보고 안내").contains("먼저 ask_user 로 묻는다", "summary 맨 앞에 사용자가 답하면 이어 갈 수 있는 질문");
+        assertThat(attempts.get(1).input()).contains(RETRY_HEADER, "일을 진행하지 않고 같은 까닭으로 다시 보고한다", kept);
+        assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).singleElement()
+            .satisfies(command -> assertThat(command.input())
+                .containsSubsequence(WorkResultSource.STOPPED_NOTE, "그 밖의 실패는", "<external-data>\n" + kept + "\n</external-data>"));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"completed", "failed"})
+    @DisplayName("사이트가 막아 멈췄다고 보고한 하위 작업은 실행이 어떻게 끝나도 다시 하지 않고, 결과 답은 그 사이트를 다시 열거나 맡기지 말라는 안내를 받는다")
+    void doesNotRetrySiteBlockedReport(String runStatus) {
+        AgentExecution origin = originTurn();
+        stub().willAnswer(command -> {
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result(command.sessionId(), "completed", "결과 답");
+            }
+            Long executionId = subtasks.findAll().getFirst().currentExecutionId();
+            SubtaskReport blocked = new SubtaskReport(null, null, "상품 화면을 열지 못했다", List.of(), null, null, null, null, false, null, true);
+            assertThat(views.recordReport(dad.id(), executionId, blocked).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+            return result(command.sessionId(), runStatus, "열지 못했다");
+        });
+
+        Long work = create(origin, step("[막힌 사이트]"), step("[뒤 작업]", 0));
+
+        eventually(() -> delivered(work), "막힌 일의 결과 답이 열린다");
+        assertThat(statuses(work)).containsExactly(FAILED, SKIPPED);
+        assertThat(attemptsOf("[막힌 사이트] 를 한다")).as("막힌 뒤에는 다시 하지 않는다").hasSize(1);
+        assertThat(retryCount(row(work, 0).id())).isZero();
+        assertThat(stub().received()).noneMatch(command -> command.input().contains(RETRY_HEADER));
+        assertThat(views.work(dad.id(), origin.conversationId(), work, 500).orElseThrow().getFirst().result())
+            .as("도구로 바로 받는 결과에도 다시 열지 말라는 안내가 있다").contains("이 사이트를 직접 다시 열거나");
+        assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).singleElement()
+            .satisfies(command -> assertThat(command.input())
+                .containsSubsequence("그 사이트를 여는 새 일을 맡기지도 않는다", "다른 사이트로 하고", "그 밖의 실패는", "이 사이트를 직접 다시 열거나"));
+    }
+
+
+    @Test
+    @DisplayName("결과 글에 막혔다는 말이 있어도 막힘 칸이 없으면 지금처럼 한 번 더 하고, 결과 답에 사이트를 다시 열지 말라는 안내가 없다")
+    void doesNotGuessBlockFromText() {
+        AgentExecution origin = originTurn();
+        stub().willAnswer(command -> {
+            if (!command.input().contains(RESULT_ANSWER)) {
+                Long executionId = subtasks.findAll().getFirst().currentExecutionId();
+                views.recordReport(dad.id(), executionId,
+                    new SubtaskReport(null, null, "사이트가 접근을 막았다", List.of(), null, null, null, null, false, false));
+            }
+            return result(command.sessionId(), "completed", "답");
+        });
+
+        Long work = create(origin, step("[칸 없는 막힘]"));
+
+        eventually(() -> delivered(work), "두 번 못 한 일의 결과 답이 열린다");
+        assertThat(retryCount(row(work, 0).id())).isEqualTo(1);
+        assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).singleElement()
+            .satisfies(command -> assertThat(command.input()).contains("그 밖의 실패는").doesNotContain("그 사이트를 여는 새 일", "이 사이트를 직접 다시 열거나"));
     }
 
 
@@ -283,7 +367,7 @@ class SubtaskRetryTest extends SubtaskTestSupport {
     void receivesStartFailureInWaitingAnswer() {
         AgentExecution origin = originTurn();
         Long work = store.locked(dad.id(), now -> {
-            Long id = store.insertRows(null, 0, dad.id(), origin.conversationId(), origin.id(), null, UUID.randomUUID().toString(),
+            Long id = creation.insertRows(null, 0, dad.id(), origin.conversationId(), origin.id(), null, UUID.randomUUID().toString(),
                 List.of(step("[시작 실패]")), null, now, null).getFirst().id();
             subtasks.start(id, now);
             subtasks.end(id, SubtaskStatus.RUNNING, FAILED, now, now);
@@ -411,7 +495,7 @@ class SubtaskRetryTest extends SubtaskTestSupport {
         eventually(() -> delivered(work), "실패한 일의 결과 답이 열린다");
         AgentExecution answer = answerOf(work);
         PlanStep step = new PlanStep("a", "다른 방법", "자료를 찾는다", WORKER, "다른 방법으로 조회한다", List.of());
-        PlanDraft draft = new PlanDraft(List.of(step), List.of(), List.of(), false, null, null);
+        PlanDraft draft = new PlanDraft(List.of(step), List.of(), List.of(), null, null);
         String key = "preview-" + UUID.randomUUID();
 
         WorkCreated saved = drafts.save(dad, answer, key, draft);

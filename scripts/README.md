@@ -2,11 +2,15 @@
 
 스크립트는 부르는 쪽에 따라 폴더를 나눈다. 스크립트마다 하는 일과 사용법은 각 파일의 머리말이 갖는다.
 
-- `dev/`: 사람과 에이전트가 직접 돌리는 입구다. push 전 로컬 검사와 배포 뒤 평가 묶음 돌리기(`run-eval.ts`)를 맡는다. 머지 뒤 작업 정리는 orch 스킬의 "머지와 정리" 절을 따른다.
+- `dev/`: 사람과 에이전트가 직접 돌리는 입구다. push 전 로컬 검사와 배포 뒤 평가 묶음 돌리기(`run-eval.ts`)를 맡는다. 머지 뒤 작업 정리는 orch 스킬의 "머지와 정리" 절을 따른다. `cloud-session-setup.ts` 만 `.claude/settings.json` 의 `SessionStart` 훅이 부르며, Claude 클라우드 세션에서 `.tool-versions` 의 도구를 설치하고 서버 라이브러리를 받는다.
 - `checks/`: 개별 검사와 품질 검사 보조 도구를 둔다. CI 와 사람이 직접 부르거나 `dev/check-local.ts` 가 묶어서 부른다.
 - `ci/`: CI job 만 부른다. 브라우저 검사의 shard 와 재시도, PR 에서만 도는 검사처럼 CI 환경을 전제로 한다.
-- `pr/`: PR 의 규모를 다룬다. `pr-size.yml` workflow 와 PR 작성자가 부른다. 위험 라벨은 작성자가 ADR-20261102 4절의 기준표로 고른다. 머지 보류와 머지 판정은 orch 머지 큐가 한다.
+- `pr/`: PR 의 규모를 다룬다. CI 의 `public-safe` job 과 PR 작성자가 부른다. 위험 라벨은 작성자가 ADR-20261102 4절의 기준표로 고른다. 머지 보류와 머지 판정은 orch 머지 큐가 한다.
 - `docs/`: 기능 문서 목록 도구다. `area-index.ts` 가 기능 README 에서 기능 목록과 영역 목록을 다시 만든다. 영역은 `feature-areas.json` 이 갖는다.
+
+Claude 클라우드 세션에서는 웹 의존성을 설치하면 `dev/check-local.ts --fast`, 서버 대상 테스트, Hermes Python 테스트, 미리 설치된 Chromium 을 쓰는 브라우저 테스트가 돈다. Python 테스트의 패키지는 직접 설치한다.
+Docker daemon 은 떠 있지 않다. MySQL 테스트는 `dockerd` 를 백그라운드로 띄운 뒤 돌린다.
+Maven Central 은 클라우드의 요청을 자주 제한하고, 그때 있는 파일에도 404 를 준다. 훅이 Gradle 에 공식 미러를 먼저 쓰게 하므로 `~/.gradle/init.d` 의 스크립트를 지우지 않는다.
 
 로컬 실제 검증 스택과 그 위에서 `dev/local-regress.ts` 로 돌리는 시나리오 회귀는 [로컬 실제 검증 스택 안내](../infra/local/README.md) 를 본다.
 

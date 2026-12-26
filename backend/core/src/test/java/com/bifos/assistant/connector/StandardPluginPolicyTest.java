@@ -12,15 +12,15 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
-import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.config.HermesProperties;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -40,8 +40,8 @@ import org.springframework.web.client.RestClient;
  * {@code assistant.json} 이 없는 표준 플러그인(`schema: 3`)을 카탈로그에서 읽고 그 도구를 호출마다 승인으로 판정한다. 읽기 표시가 있는
  * 도구만 첫 승인 뒤 상시 허락으로 지난다(ADR-20261101 / plugin-without-assistant-json).
  *
- * <p>카탈로그 항목은 대시보드 plugin 이 {@code hermes/tests/fixtures/standard-plugin} 과
- * {@code standard-remote-plugin} 으로 내는 모양과 같다. 그 모양은 {@code hermes/tests/test_connector_standard_plugin.py} 가 검사한다.
+ * <p>카탈로그 항목은 대시보드 plugin 이 {@code hermes/plugins/dashboard-profile-api/tests/fixtures/standard-plugin} 과
+ * {@code standard-remote-plugin} 으로 내는 모양과 같다. 그 모양은 {@code hermes/plugins/dashboard-profile-api/tests/test_connector_standard_plugin.py} 가 검사한다.
  */
 class StandardPluginPolicyTest {
     private static final String BASE = "https://dashboard.example.test";
@@ -82,7 +82,7 @@ class StandardPluginPolicyTest {
         var builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         client = new HttpHermesConnectorClient(
-            new HermesProperties("unused", BASE, "test-dashboard-token", BASE, null, null, null, null),
+            TestHermesProperties.of("unused", BASE, "test-dashboard-token", BASE),
             new SandboxAttachmentDirectory(attachmentRoot.toString()));
         ReflectionTestUtils.setField(client, "client", builder.build());
     }

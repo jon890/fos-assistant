@@ -19,6 +19,7 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
+import com.bifos.assistant.proactive.check.application.dto.CheckNow;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -29,6 +30,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -146,7 +148,7 @@ abstract class ProactiveTestSupport {
     Long wake(CurrentUser user, Agent agent, String output) throws InterruptedException {
         stub().willAnswer(command -> answer(output));
         AtomicReference<Long> started = new AtomicReference<>();
-        checkService.startScheduled(user, agent.code(), saved -> started.set(saved.id()));
+        checkService.startScheduled(user, agent.code(), false, saved -> started.set(saved.id()));
         backgroundTasks.awaitIdle(IDLE_LIMIT);
         return started.get();
     }
@@ -157,6 +159,12 @@ abstract class ProactiveTestSupport {
         stub().willAnswer(command -> answer(output));
         checkService.start(user, agent.code(), CheckTrigger.MANUAL);
         backgroundTasks.awaitIdle(IDLE_LIMIT);
+    }
+
+
+    /** 입력이 시각을 적는 꼴이다. */
+    static String serviceTime(Instant at) {
+        return new CheckNow(at, ZoneId.of("Asia/Seoul"), "Asia/Seoul").text();
     }
 
 
@@ -171,7 +179,7 @@ abstract class ProactiveTestSupport {
         return block("{\"version\":3,\"outcome\":\"FINDINGS\",\"findings\":[{"
             + "\"area\":\"position\",\"topicKey\":\"" + FINDING_KEY + "\",\"title\":\"예시 회사 지원 마감 하루 전\","
             + "\"sourceUrl\":\"https://example.com/position/example-deadline\",\"checkedAt\":\"" + now + "\","
-            + "\"freshness\":\"CURRENT\",\"whyItMatters\":\"합성 fixture 의 발견이다\","
+            + "\"whyItMatters\":\"합성 fixture 의 발견이다\","
             + "\"facts\":[\"합성 사실\"],\"next\":{\"type\":\"QUESTION\",\"text\":\"살펴볼까요\"}}],"
             + "\"problemCandidates\":[{\"problemKey\":\"" + CANDIDATE_KEY + "\","
             + "\"problem\":\"관심 포지션의 지원 마감이 내일인데 공고 요건을 아직 정리하지 않았다\","

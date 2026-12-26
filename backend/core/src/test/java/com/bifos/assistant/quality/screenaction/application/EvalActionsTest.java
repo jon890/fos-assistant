@@ -24,12 +24,12 @@ import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.ConfirmCard;
 import com.bifos.assistant.followup.application.dto.ConfirmCardState;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
-import com.bifos.assistant.orchestration.application.WorkViews;
-import com.bifos.assistant.orchestration.application.dto.AskState;
-import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
-import com.bifos.assistant.orchestration.domain.AskContent;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkSubtaskView;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
@@ -214,7 +214,7 @@ class EvalActionsTest {
 
         assertThat(run(new EvalAction(EvalActionType.APPROVAL_RETRY, null, null, null, null))).isNull();
 
-        verify(retries).retry(USER, unexecuted.publicId(), CONVERSATION_PUBLIC);
+        verify(retries).retryInEvaluation(USER, unexecuted.publicId(), CONVERSATION_PUBLIC);
         // 다시 시도 전부터 있던 줄만 있으면 새 승인 카드가 아니다
         assertThat(actions.observe(USER, CONVERSATION, CONVERSATION_PUBLIC, trail).newApprovalCard()).isFalse();
         // 다시 시도 뒤 다른 도구의 승인 카드만 생겼으면 다시 시도한 일의 새 카드가 아니다
@@ -236,7 +236,7 @@ class EvalActionsTest {
         ConnectorAction unexecuted = row(ActionStatus.REJECTED, ConnectorAction.NOT_EXECUTABLE);
         when(connectorActions.findByConversationIdAndUserIdAndStatusAndAcknowledgedAtIsNullOrderByIdAsc(CONVERSATION, 7L, ActionStatus.REJECTED))
             .thenReturn(List.of(unexecuted));
-        when(retries.retry(USER, unexecuted.publicId(), CONVERSATION_PUBLIC))
+        when(retries.retryInEvaluation(USER, unexecuted.publicId(), CONVERSATION_PUBLIC))
             .thenThrow(new ApiException(ErrorCode.CONNECTOR_ACTION_NOT_RETRYABLE, "not retryable"));
 
         assertThat(run(new EvalAction(EvalActionType.APPROVAL_RETRY, null, null, null, null))).isEqualTo("서버가 거절했어요 CONNECTOR_ACTION_NOT_RETRYABLE");

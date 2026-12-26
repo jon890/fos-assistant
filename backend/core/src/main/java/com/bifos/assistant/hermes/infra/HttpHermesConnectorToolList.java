@@ -1,7 +1,7 @@
 package com.bifos.assistant.hermes.infra;
 
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.application.dto.ConnectorToolListing;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -38,7 +38,7 @@ final class HttpHermesConnectorToolList {
 
 
     static ConnectorToolListing post(
-        RestClient client, String baseUrl, String token, String connectorId, Map<String, Object> request) {
+        RestClient client, String baseUrl, String token, String connectorId, ConnectorCallBody request) {
         final JsonNode body;
         try {
             body = client.post()

@@ -27,6 +27,7 @@ import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.Optional;
@@ -66,11 +67,25 @@ class BrowserGiveBackResumerTest {
 
 
     @Test
+    @DisplayName("품질 평가의 실행이 띄운 카드를 돌려주면 이어 가는 글도 평가로 넣어 하루 한도에서 뺀다")
+    void keepsEvaluationOfCard() {
+        AgentExecution origin = mock(AgentExecution.class);
+        when(origin.quotaScope()).thenReturn(QuotaScope.EVALUATION);
+        when(card.originExecutionId()).thenReturn(90L);
+        when(executions.findById(90L)).thenReturn(Optional.of(origin));
+
+        resumer.send(USER, card, TEXT);
+
+        verify(pending).enqueueCard(USER, 3L, TEXT, 90L, true);
+    }
+
+
+    @Test
     @DisplayName("쓸 수 있는 대화는 글을 대기 메시지로 한 번 넣고 다음 turn 을 연다")
     void enqueuesOnce() {
         resumer.send(USER, card, TEXT);
 
-        verify(pending, times(1)).enqueue(USER, 3L, TEXT);
+        verify(pending, times(1)).enqueueCard(USER, 3L, TEXT, 0L, false);
         verify(dispatcher).tryNext(3L);
         verify(buttons, never()).continueAfterGiveBack(any(), any(), anyString());
     }
@@ -79,7 +94,7 @@ class BrowserGiveBackResumerTest {
     @Test
     @DisplayName("대기 메시지를 넣지 못하면 같은 글을 이어 가는 turn 으로 넣는다")
     void enqueueFailureContinuesByTurn() {
-        when(pending.enqueue(USER, 3L, TEXT)).thenThrow(new IllegalStateException("queue"));
+        when(pending.enqueueCard(USER, 3L, TEXT, 0L, false)).thenThrow(new IllegalStateException("queue"));
 
         resumer.send(USER, card, TEXT);
 
@@ -94,7 +109,7 @@ class BrowserGiveBackResumerTest {
 
         resumer.send(USER, card, TEXT);
 
-        verify(pending, times(1)).enqueue(USER, 3L, TEXT);
+        verify(pending, times(1)).enqueueCard(USER, 3L, TEXT, 0L, false);
         verify(buttons, never()).continueAfterGiveBack(any(), any(), anyString());
     }
 
@@ -114,7 +129,7 @@ class BrowserGiveBackResumerTest {
         when(origin.treeRootId()).thenReturn(30L);
         when(card.originExecutionId()).thenReturn(31L);
         when(executions.findById(31L)).thenReturn(Optional.of(origin));
-        when(buttons.closeForGiveBack(USER, card)).thenThrow(new IllegalStateException("close"));
+        when(buttons.finishFromBand(USER, card)).thenThrow(new IllegalStateException("close"));
 
         assertThatThrownBy(() -> resumer.finish(USER, handoffId)).isInstanceOf(IllegalStateException.class);
         verify(turns).holdForHandOver(USER.id(), "turn:30", false);

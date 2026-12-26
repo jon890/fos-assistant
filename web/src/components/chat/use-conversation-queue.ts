@@ -1,6 +1,6 @@
 "use client";
 
-import type { PlanChoice } from "@/lib/work-plan";
+import type { PlanEdit } from "@/lib/work-plan";
 import { describePendingFailure } from "./conversation-session-helpers";
 import type { ReplyTarget } from "@/lib/reply";
 import type { ConversationSessionState } from "./use-conversation-session-state";
@@ -9,6 +9,7 @@ import type { MessageAttachment } from "./message-types";
 import {
   hasUnsettledJudgment,
   queueSourceOf,
+  type PressedText,
   type QueueSource,
 } from "@/lib/pending-messages";
 import type { QueuedConfirm } from "./use-queued-confirm";
@@ -57,8 +58,9 @@ export function useConversationQueue({
    * @param source 글의 출처. 입력창 글만 서버에 끼워 넣기를 청한다
    * @param onAccepted 서버가 받아 대기 말풍선이 생기는 같은 렌더에서 부른다. 보통 보내기가 띄운 말풍선을 이때 뺀다
    * @param replyMessageId 지난 선택 카드의 답이면 그 카드가 든 답의 번호다(open-ask-cards 설계)
-   * @param planChoices 계획 카드의 「고칠게요」 답장이면 고르던 조건이다(plan-preview design 「계획 고치기」)
+   * @param planEdit 계획 카드의 「고칠게요」 답장이면 그 계획의 일 번호와 고르던 조건이다(plan-preview design 「계획 고치기」)
    * @param planReply 계획 카드의 「고칠게요」 답장이면 그 답장 대상이다. 취소하면 글과 함께 되돌린다
+   * @param pressed 단추가 만든 글의 표시다. 사용자가 직접 쓴 글이면 없다
    */
   async function queueMessage(
     text: string,
@@ -66,8 +68,9 @@ export function useConversationQueue({
     source: QueueSource,
     onAccepted?: () => void,
     replyMessageId: number | null = null,
-    planChoices?: PlanChoice[],
+    planEdit?: PlanEdit,
     planReply?: ReplyTarget,
+    pressed?: PressedText,
   ): Promise<boolean> {
     // 첫 송신 전에 빈 대화 식별자를 확보한다. 아직 확보하지 못했으면 대기 메시지를 받지 않는다.
     if (
@@ -86,7 +89,8 @@ export function useConversationQueue({
         source === "composer" && replyMessageId === null,
         onAccepted,
         replyMessageId,
-        planChoices,
+        planEdit,
+        pressed,
       );
       if (selectionVersion.current !== version) return result.ok;
       if (!result.ok) {
@@ -133,6 +137,7 @@ export function useConversationQueue({
     attachments?: MessageAttachment[],
     reply?: ReplyTarget,
     onAttachmentsGone?: (ids: number[]) => void,
+    pressed?: PressedText,
   ): Promise<boolean> {
     if (!sending && !pending.queue.held && !hasUnsettledJudgment(pending.queue))
       return send(
@@ -141,17 +146,18 @@ export function useConversationQueue({
         attachments,
         reply,
         onAttachmentsGone,
+        pressed,
       );
     // 계획 카드의 「고칠게요」 는 지난 선택 카드의 답처럼 그 계획이 붙은 답을 가리켜 대기 줄로 보낸다(plan-preview design 「계획 고치기」).
     // 대기 줄은 글만 받으므로 사진이나 문서를 붙였으면 이 길로 보내지 않고 아래에서 거절해 첨부를 남긴다.
-    if (reply?.planChoices !== undefined && attachmentIds.length === 0)
+    if (reply?.planEdit !== undefined && attachmentIds.length === 0)
       return queueMessage(
         (replacementText ?? draft).trim(),
         replacementText === undefined,
         "other",
         undefined,
         reply.messageId,
-        reply.planChoices(),
+        reply.planEdit(),
         reply,
       );
     if (reply) {
@@ -171,6 +177,11 @@ export function useConversationQueue({
       (replacementText ?? draft).trim(),
       replacementText === undefined,
       queueSourceOf(replacementText),
+      undefined,
+      null,
+      undefined,
+      undefined,
+      pressed,
     );
   }
 

@@ -1,13 +1,13 @@
 package com.bifos.assistant.hermes;
 
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -29,7 +29,7 @@ class ConnectorToolDescriptionHttpTest {
             var builder = RestClient.builder();
             var server = MockRestServiceServer.bindTo(builder).build();
             var client = new HttpHermesConnectorClient(
-                new HermesProperties("unused", "https://example.test", "token", "https://example.test", null, null, null, null),
+                TestHermesProperties.of("unused", "https://example.test", "token", "https://example.test"),
                 new SandboxAttachmentDirectory("unused"));
             ReflectionTestUtils.setField(client, "client", builder.build());
             String raw = "[{\"id\":\"demo-notes\",\"schema\":2,\"title\":\"검사\",\"description\":\"검사\","

@@ -1,8 +1,8 @@
 package com.bifos.assistant.connector.connection.application.dto;
 
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
-import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
-import com.bifos.assistant.hermes.application.dto.ConnectorUseCase;
+import com.bifos.assistant.hermes.domain.ConnectorAppearance;
+import com.bifos.assistant.hermes.domain.ConnectorUseCase;
 import java.util.List;
 
 /**
@@ -15,8 +15,7 @@ import java.util.List;
  * @param bindings 내 연결이 붙은 에이전트들. 연결이 없으면 빈 목록
  * @param standardPlugin {@code assistant.json} 이 없는 표준 플러그인({@code schema: 3})인가. 그 도구는 모두 첫 호출에 승인을 받는다
  * (ADR-20261101 / plugin-without-assistant-json). 카탈로그에서 빠진 커넥터는 거짓
- * @param singleBinding 연결 하나를 에이전트 하나에만 붙인다고 선언했는가. 전문 에이전트 만들기 화면이 떼기 칸을 잠근다.
- * 카탈로그에서 빠진 커넥터는 거짓
+ * @param singleBinding 연결 하나를 에이전트 하나에만 붙인다고 선언했는가. 카탈로그에서 빠진 커넥터는 거짓
  * @param ownerBrowser 사용자 브라우저를 쓰는 플러그인인가({@code owner_browser_env} 선언). 대화의 「에이전트 화면 보기」 단추가 쓴다.
  * 카탈로그에서 빠진 커넥터는 거짓
  * @param useCases 그 플러그인이 선언한 사용 사례 카드. 선언하지 않았거나 카탈로그에서 빠진 커넥터는 빈 목록

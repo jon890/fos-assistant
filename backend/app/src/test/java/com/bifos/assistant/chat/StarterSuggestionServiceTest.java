@@ -48,12 +48,15 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.testsupport.TestModelAskRuns;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.pricing.domain.CatalogPrice;
 import com.bifos.assistant.usage.pricing.domain.ModelPrice;
 import com.bifos.assistant.usage.pricing.domain.PriceCatalog;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.domain.type.ReasoningEffortSource;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.math.BigDecimal;
@@ -167,11 +170,10 @@ class StarterSuggestionServiceTest {
             agentService,
             conversations,
             messages,
-            TestAgentRuntimes.hermes(hermes),
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions),
             executions,
             modelTiers,
             modelExecutionStart, personalFailures, objectMapper,
-            limiter,
             clock,
             executor,
             DeployIntakeTestSupport.receiving());
@@ -229,11 +231,10 @@ class StarterSuggestionServiceTest {
             agentService,
             conversations,
             messages,
-            TestAgentRuntimes.hermes(hermes),
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions),
             executions,
             tiers,
             modelExecutionStart, failures, objectMapper,
-            limiter,
             clock,
             executor,
             DeployIntakeTestSupport.receiving());
@@ -263,11 +264,10 @@ class StarterSuggestionServiceTest {
             agentService,
             conversations,
             messages,
-            TestAgentRuntimes.hermes(hermes),
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions),
             executions,
             tiers,
             modelExecutionStart, personalFailures, objectMapper,
-            limiter,
             clock,
             executor,
             DeployIntakeTestSupport.receiving());
@@ -327,11 +327,10 @@ class StarterSuggestionServiceTest {
             agentService,
             conversations,
             messages,
-            TestAgentRuntimes.hermes(hermes),
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions),
             executions,
             rejecting,
             modelExecutionStart, personalFailures, objectMapper,
-            limiter,
             clock,
             executor,
             DeployIntakeTestSupport.receiving());
@@ -362,11 +361,10 @@ class StarterSuggestionServiceTest {
             agentService,
             conversations,
             messages,
-            TestAgentRuntimes.hermes(hermes),
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, executions),
             executions,
             failing,
             modelExecutionStart, personalFailures, objectMapper,
-            limiter,
             clock,
             executor,
             DeployIntakeTestSupport.receiving());
@@ -464,21 +462,37 @@ class StarterSuggestionServiceTest {
 
         answerWith("추천을 만들 수 없습니다");
         clock.advance(Duration.ofHours(25));
-        service.refreshIfStale(DAD, family);
+        service.refreshIfStale(DAD, family, false);
         executor.awaitAll();
         assertThat(stub().received()).as("오래된 추천을 다시 만든 제출 수").hasSize(2);
 
         clock.advance(Duration.ofMinutes(9));
-        service.refreshIfStale(DAD, family);
+        service.refreshIfStale(DAD, family, false);
         executor.awaitAll();
         assertThat(stub().received()).as("재시도 시간 안의 제출 수").hasSize(2);
         assertThat(service.read(DAD, "starter-family")).isEqualTo(new StarterSuggestions(FOUR, StarterStatus.READY));
 
         clock.advance(Duration.ofMinutes(2));
-        service.refreshIfStale(DAD, family);
+        service.refreshIfStale(DAD, family, false);
         executor.awaitAll();
         assertThat(stub().received()).as("재시도 시간이 지난 뒤의 제출 수").hasSize(3);
         assertThat(service.read(DAD, "starter-family")).isEqualTo(new StarterSuggestions(FOUR, StarterStatus.READY));
+    }
+
+
+    @Test
+    @DisplayName("화면이 만든 추천은 공용으로, 품질 평가의 turn 을 마쳐 다시 만든 추천은 평가로 적는다")
+    void recordsEvaluationWhenEvaluationTurnRefreshes() {
+        answerWith(json(FOUR));
+        service.read(DAD, "starter-family");
+        executor.awaitAll();
+
+        clock.advance(Duration.ofHours(25));
+        service.refreshIfStale(DAD, family, true);
+        executor.awaitAll();
+
+        assertThat(executionRows.findAll()).extracting(AgentExecution::quotaScope)
+            .containsExactlyInAnyOrder(QuotaScope.SHARED, QuotaScope.EVALUATION);
     }
 
 
@@ -493,11 +507,10 @@ class StarterSuggestionServiceTest {
             agentService,
             conversations,
             messages,
-            TestAgentRuntimes.hermes(hermes),
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, failingRecorder),
             failingRecorder,
             modelTiers,
             modelExecutionStart, personalFailures, objectMapper,
-            limiter,
             clock,
             executor,
             DeployIntakeTestSupport.receiving());
@@ -512,7 +525,7 @@ class StarterSuggestionServiceTest {
             .satisfies(row -> assertThat(row.status()).isNotEqualTo(ExecutionStatus.FAILED));
 
         clock.advance(Duration.ofHours(25));
-        service.refreshIfStale(DAD, family);
+        service.refreshIfStale(DAD, family, false);
         executor.awaitAll();
         assertThat(stub().received()).as("실패 기록이 없어 오래된 추천을 다시 만든 제출 수").hasSize(2);
     }
@@ -527,7 +540,7 @@ class StarterSuggestionServiceTest {
 
         answerWith("[깨진 JSON");
         clock.advance(Duration.ofHours(25));
-        service.refreshIfStale(DAD, family);
+        service.refreshIfStale(DAD, family, false);
         executor.awaitAll();
 
         assertThat(stub().received()).hasSize(2);
@@ -544,7 +557,7 @@ class StarterSuggestionServiceTest {
 
         stub().willFail(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
         clock.advance(Duration.ofHours(25));
-        service.refreshIfStale(DAD, family);
+        service.refreshIfStale(DAD, family, false);
         executor.awaitAll();
 
         assertThat(service.read(DAD, "starter-family")).isEqualTo(new StarterSuggestions(FOUR, StarterStatus.READY));
@@ -665,7 +678,7 @@ class StarterSuggestionServiceTest {
     void rebuildsOnlyWhenStaleAfterConversationEnds() {
         answerWith(json(FOUR));
 
-        service.refreshIfStale(DAD, family);
+        service.refreshIfStale(DAD, family, false);
         executor.awaitAll();
         assertThat(stub().received()).as("추천이 없을 때의 제출 수").isEmpty();
 
@@ -674,12 +687,12 @@ class StarterSuggestionServiceTest {
         assertThat(stub().received()).hasSize(1);
 
         clock.advance(Duration.ofHours(23));
-        service.refreshIfStale(DAD, family);
+        service.refreshIfStale(DAD, family, false);
         executor.awaitAll();
         assertThat(stub().received()).as("refreshAfter 안의 제출 수").hasSize(1);
 
         clock.advance(Duration.ofHours(2));
-        service.refreshIfStale(DAD, family);
+        service.refreshIfStale(DAD, family, false);
         executor.awaitAll();
         assertThat(stub().received()).as("refreshAfter 가 지난 뒤의 제출 수").hasSize(2);
     }
@@ -716,7 +729,7 @@ class StarterSuggestionServiceTest {
             .isEqualTo(new StarterSuggestions(List.of(), StarterStatus.NONE));
         assertThat(service.read(KID, "starter-family"))
             .isEqualTo(new StarterSuggestions(List.of(), StarterStatus.NONE));
-        service.refreshIfStale(DAD, family);
+        service.refreshIfStale(DAD, family, false);
         executor.awaitAll();
         assertThat(stub().received()).as("꺼진 뒤의 제출 수").hasSize(1);
     }

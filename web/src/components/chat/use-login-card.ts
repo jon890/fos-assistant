@@ -14,6 +14,7 @@ import {
   loginErrorMessage,
   pressedWorking,
   shownLoginSite,
+  workingLineText,
   workingText,
   type LoginCardState,
   type LoginField,
@@ -182,9 +183,7 @@ export function useLoginCard(
   }, []);
 
   const settled = state?.step === "HUMAN";
-  // 다른 카드의 로그인을 기다리는 동안도 다시 로그인 중처럼 사람이 할 것 없이 끝나기를 되풀이해 읽는다
-  const relogging =
-    state?.notice === "relogging" || state?.notice === "elsewhere";
+  const relogging = state?.notice === "relogging";
   // 접힌 카드와 보내는 중에는 읽지 않는다. 다시 로그인하는 중은 아래 따로 읽는다. 서버가 누른 일을 하는 동안(`WORKING`)은 대화를
   // 새로 열어 카드가 접혀 있어도 화면을 읽는 중처럼 1초마다 읽는다. 원격 화면이 열려 있으면 읽지 않는다. 읽은 끝으로 카드가 닫히면
   // 「다 했어요」 가 받은 값을 저장하지 못한다
@@ -253,8 +252,13 @@ export function useLoginCard(
     if (result.state.notice !== null || result.state.step !== "DONE") {
       closeScreen();
       accept(result.state, false);
+      // 서버가 아직 확인하는 중이면(`WORKING`) 거절이 아니다. 접힌 줄로 두고 상태를 되풀이해 읽다 끝나면 저절로 넘어간다
       // 안내가 없는 카드면 왜 화면이 닫혔는지 알리지 않으므로 「로그인을 마쳤어요」 의 거절과 같은 안내를 보인다. 거부 카드는 제 문구가 있다
-      if (result.state.notice === null && result.state.step !== "REJECTED")
+      if (
+        result.state.notice === null &&
+        result.state.step !== "REJECTED" &&
+        result.state.step !== "WORKING"
+      )
         setFailure(
           loginErrorMessage("BROWSER_LOGIN_NOT_DONE"),
           result.state.step,
@@ -282,13 +286,18 @@ export function useLoginCard(
   // 접힌 줄의 글이다. 누른 뒤 응답을 기다리는 동안과 서버가 누른 일을 하는 동안(`WORKING`)에 있다
   const workingLine = pending
     ? workingText(state ?? EMPTY_SITE, pending.working, pending.providerName)
-    : state?.step === "WORKING" && state.working
-      ? workingText(state, state.working, pressedProvider)
+    : state
+      ? workingLineText(state, pressedProvider)
       : null;
 
-  useRememberedMethod(state, approvalCalls.chooseProvider, expanded);
+  const asksMethod = useRememberedMethod(
+    state,
+    approvalCalls.chooseProvider,
+    expanded,
+  );
 
   return {
+    asksMethod,
     ...approvalCalls,
     state,
     values,
@@ -361,20 +370,24 @@ function useStepFailure(step: LoginCardState["step"] | undefined) {
 
 /**
  * 기억한 간편 로그인이면 카드를 펼친 뒤 카드마다 한 번만 고른다. 접힌 카드는 고르지 않아 대화를 열기만 해도 승인 요청이 가지 않는다. 서버가
- * 그 번호의 단추를 못 찾으면 선택지를 돌려준다(설계 「PR7 로그인 방식 저장」).
+ * 그 번호의 단추를 못 찾으면 선택지를 돌려준다(설계 「PR7 로그인 방식 저장」). 다른 사이트라 값을 넣지 않은 카드면 고르지 않고
+ * 사람이 까닭을 보고 누르게 `true` 를 돌려준다. 화면을 열어 까닭이 지워진 뒤에도 저절로 고르지 않게 그 카드에서는 계속 `true` 다.
  */
 function useRememberedMethod(
   state: LoginCardState | null,
   chooseProvider: (option: LoginChoice) => void,
   expanded: boolean,
-) {
+): boolean {
   const remembered = state?.method ?? null;
+  const [asks, setAsks] = useState(false);
+  if (state?.refusedReason && !asks) setAsks(true);
   const chosen = useRef(false);
   useEffect(() => {
-    if (remembered === null || !expanded || chosen.current) return;
+    if (remembered === null || asks || !expanded || chosen.current) return;
     chosen.current = true;
     chooseProvider(remembered);
-  }, [remembered, chooseProvider, expanded]);
+  }, [remembered, asks, chooseProvider, expanded]);
+  return asks;
 }
 
 /**
@@ -469,7 +482,7 @@ function useApprovalRequests(
 }
 
 /** 사이트를 모를 때 접힌 줄의 글에 쓰는 빈 자리다. */
-const EMPTY_SITE = { siteName: "", provider: null };
+const EMPTY_SITE = { site: "", siteName: "", provider: null };
 
 /**
  * 카드 단추를 누를 때 접힌 줄의 종류다. 서버의 `LoginApprovals.pressedKind` 와 같다. 그림 글자의 「다른 그림」 은 같은 칸을 다시 보이므로

@@ -23,11 +23,11 @@ final class TopLevelPackageOrder extends ArchCondition<JavaClass> {
 
     /** 최상위 패키지의 층 순서. 아래에서 위로 적는다. */
     static final List<String> ORDER = List.of(
+        "user",
         "crypto",
         "runtime",
         "acp",
         "hermes",
-        "user",
         "worklog",
         "browser",
         "notification",
@@ -44,14 +44,12 @@ final class TopLevelPackageOrder extends ArchCondition<JavaClass> {
         "proactive",
         "orchestration",
         "mcp",
-        "people",
         "subscription",
         "connector",
         "usecase",
         "task",
         "finishedwork",
         "worktree",
-        "attention",
         "taskcatalog",
         "workspace",
         "quality",

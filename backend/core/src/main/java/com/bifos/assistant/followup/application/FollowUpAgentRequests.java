@@ -7,9 +7,12 @@ import com.bifos.assistant.followup.application.dto.FollowUpFinish;
 import com.bifos.assistant.followup.application.dto.FollowUpMatch;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
+import com.bifos.assistant.followup.application.port.ScheduledStartTexts;
 import com.bifos.assistant.followup.domain.FollowUp;
+import com.bifos.assistant.followup.domain.StartDetail;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
+import com.bifos.assistant.followup.infra.FollowUpStartDetails;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -20,6 +23,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -47,6 +51,8 @@ public class FollowUpAgentRequests {
     private final DecisionFeedbackRecorder feedback;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    private final ScheduledStartTexts startTexts;
+    private final FollowUpStartDetails startDetails;
 
 
     // 생성자를 직접 쓴다. 저장만 감싸는 트랜잭션을 여기서 만든다.
@@ -56,13 +62,17 @@ public class FollowUpAgentRequests {
         AppUserRepository users,
         DecisionFeedbackRecorder feedback,
         PlatformTransactionManager transactionManager,
-        Clock clock) {
+        Clock clock,
+        ScheduledStartTexts startTexts,
+        FollowUpStartDetails startDetails) {
         this.followUps = followUps;
         this.service = service;
         this.users = users;
         this.feedback = feedback;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
+        this.startTexts = startTexts;
+        this.startDetails = startDetails;
     }
 
 
@@ -73,6 +83,8 @@ public class FollowUpAgentRequests {
      * 동시 호출에서도 지킨다. 같은 제목이 동시에 열려 유일 제약에
      * 걸리면 트랜잭션 밖에서 다시 읽는다.
      *
+     * <p>예약 발화의 실행이면 그 실행이 처음 만든 줄에 예약 작업의 시작 글을 붙인다(docs/features/connectors/card-statement/design.md 의 「할 일에서 시작하기」).
+     *
      * @param executionId 만든 origin 실행의 번호
      */
     public FollowUpProposalOutcome openNow(
@@ -80,13 +92,14 @@ public class FollowUpAgentRequests {
         String stripped = FollowUpService.requireTitle(title);
         String key = FollowUpService.titleKey(stripped);
         Instant now = clock.instant();
+        Optional<String> startText = startTexts.ofExecution(executionId);
         FollowUpProposalOutcome outcome;
         try {
             outcome = transactions.execute(status -> {
                 // 사용자 줄을 잠가 한 실행의 건수 확인과 삽입을 차례로 한다. 서로 다른 제목을 나란히 적어도 상한을 넘지 않는다.
                 users.findByIdForUpdate(owner.id());
                 return existing(owner, key, now)
-                    .orElseGet(() -> create(owner, conversationId, executionId, stripped, key, dueAt, waiting, now));
+                    .orElseGet(() -> create(owner, conversationId, executionId, stripped, key, dueAt, waiting, now, startText));
             });
         } catch (DataIntegrityViolationException | PessimisticLockingFailureException ex) {
             // 같은 제목이 동시에 열렸다. 먼저 저장된 줄이 있을 때만 그 줄로 답한다.
@@ -100,12 +113,16 @@ public class FollowUpAgentRequests {
     /** 상한 안이면 바로 챙기는 줄을 만든다. 사용자 줄을 잠근 트랜잭션 안에서 부른다. */
     private FollowUpProposalOutcome create(
         CurrentUser owner, Long conversationId, Long executionId, String title, String key, Instant dueAt, boolean waiting,
-        Instant now) {
-        if (followUps.countByProposedByExecutionId(executionId) >= MAX_DIRECT_PER_EXECUTION) {
+        Instant now, Optional<String> startText) {
+        long made = followUps.countByProposedByExecutionId(executionId);
+        if (made >= MAX_DIRECT_PER_EXECUTION) {
             return FollowUpProposalOutcome.TOO_MANY_IN_RUN;
         }
         FollowUp saved = followUps.saveAndFlush(
             FollowUp.openedByAgent(owner.id(), conversationId, executionId, title, key, dueAt, waiting, now));
+        if (made == 0) {
+            startText.ifPresent(text -> startDetails.write(saved, StartDetail.of(text)));
+        }
         feedback.record(FollowUpService.feedbackOf(saved, FeedbackEventType.SURFACED, FeedbackActor.AGENT, now));
         feedback.record(
             FollowUpService.feedbackOf(saved, FeedbackEventType.ACCEPTED, FeedbackActor.USER, now).reason("USER_REQUESTED"));
@@ -166,6 +183,18 @@ public class FollowUpAgentRequests {
             // 찾은 뒤 그 사이에 화면에서 끝냈거나 지웠다.
             return new FollowUpFinish(FollowUpFinish.Status.NOT_FOUND, List.of());
         }
+    }
+
+
+    /** 그 할 일들 가운데 {@code ref} 가 가리키는 것이 이미 끝났거나 지워졌는가. 번호나 제목으로 찾는다. 지워진 줄은 번호로만 알 수 있다. */
+    public boolean closedAmong(CurrentUser user, Set<String> publicIds, String ref) {
+        List<FollowUp> rows = followUps.findByUserIdAndPublicIdIn(user.id(), publicIds.stream().map(UUID::fromString).toList());
+        Optional<UUID> id = uuid(ref.strip());
+        if (id.isPresent()) {
+            return publicIds.contains(id.get().toString()) && rows.stream().noneMatch(row -> row.publicId().equals(id.get()) && row.status().open());
+        }
+        String wanted = normalized(ref);
+        return !wanted.isEmpty() && rows.stream().anyMatch(row -> !row.status().open() && normalized(row.title()).contains(wanted));
     }
 
 

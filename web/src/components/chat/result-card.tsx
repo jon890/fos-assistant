@@ -263,7 +263,7 @@ function ItemRows({
         <li
           key={index}
           data-testid="result-item"
-          className="flex min-w-0 items-center gap-3"
+          className="flex min-h-11 min-w-0 items-center gap-3"
         >
           <ItemMark item={item} photoMessage={photoMessage} small />
           <div className="flex min-w-0 flex-1 flex-col">
@@ -300,7 +300,7 @@ function LinesBody({
           <li
             key={index}
             data-testid="result-item"
-            className="flex min-w-0 flex-wrap items-start gap-3"
+            className="flex min-h-11 min-w-0 flex-wrap items-start gap-3"
           >
             <ItemMark item={item} photoMessage={photoMessage} />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -324,7 +324,7 @@ function LinesBody({
 }
 
 /**
- * 항목 이름이다. 주소가 있으면 그 주소로 가는 링크다. 마크다운 본문의 바깥 링크와 같이 새 탭으로 연다(rule-57).
+ * 항목 이름이다. 주소가 있으면 그 주소로 가는 링크다. 마크다운 본문의 바깥 링크와 같이 새 탭으로 연다(rule-55).
  * 이름 글은 마크다운으로 그리지 않는다. 주소는 파서가 이미 http 와 https 만 남긴다.
  */
 function ItemName({
@@ -343,7 +343,7 @@ function ItemName({
       href={item.href}
       target="_blank"
       rel="noopener noreferrer"
-      className={cn(textClass, "underline underline-offset-2")}
+      className={cn(textClass, "touch-area w-fit underline underline-offset-2")}
     >
       {item.label}
     </a>

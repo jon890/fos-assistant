@@ -10,27 +10,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.bifos.assistant.attention.application.AttentionControlService;
-import com.bifos.assistant.attention.application.AttentionService;
-import com.bifos.assistant.attention.application.dto.AttentionCard;
-import com.bifos.assistant.attention.application.dto.AttentionChannel;
-import com.bifos.assistant.attention.application.dto.AttentionConfidence;
-import com.bifos.assistant.attention.application.dto.AttentionItem;
-import com.bifos.assistant.attention.application.dto.AttentionSourceRef;
-import com.bifos.assistant.attention.application.dto.AttentionView;
-import com.bifos.assistant.attention.application.dto.AttentionWhy;
-import com.bifos.assistant.attention.application.dto.CardStatus;
-import com.bifos.assistant.attention.domain.type.AttentionLevel;
-import com.bifos.assistant.attention.domain.type.AttentionTrigger;
-import com.bifos.assistant.attention.domain.type.CardKey;
-import com.bifos.assistant.attention.presentation.AttentionController;
+import com.bifos.assistant.followup.domain.StartDetail;
 import com.bifos.assistant.chat.conversation.application.ConversationPublicIdLookup;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.turn.application.dto.PendingQueue;
 import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.FollowUpStarts;
 import com.bifos.assistant.followup.application.dto.FollowUpPatch;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
+import com.bifos.assistant.followup.application.dto.FollowUpStart;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.presentation.FollowUpController;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
@@ -60,9 +49,8 @@ class ProactiveResponseContractTest {
     private static final Instant NOW = Instant.parse("2026-12-08T00:00:00Z");
     private static final String SCHEDULE_PATH = "/api/v1/agents/{code}/proactive-check/schedule";
     private static final CurrentUser USER = new CurrentUser(1L, "user@example.com", "사용자", 1L, UserRole.MEMBER);
-
-    private final AttentionService attention = mock(AttentionService.class);
     private final FollowUpService followUps = mock(FollowUpService.class);
+    private final FollowUpStarts starts = mock(FollowUpStarts.class);
     private final ProactiveScheduleService schedules = mock(ProactiveScheduleService.class);
     private final BriefingResume resumes = mock(BriefingResume.class);
     private MockMvc mvc;
@@ -73,8 +61,7 @@ class ProactiveResponseContractTest {
         CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenReturn(USER);
         mvc = MockMvcBuilders.standaloneSetup(
-            new AttentionController(attention, mock(AttentionControlService.class), currentUser),
-            new FollowUpController(followUps, mock(FollowUpConfirmCards.class), currentUser),
+            new FollowUpController(followUps, mock(FollowUpConfirmCards.class), starts, currentUser),
             new ProactiveScheduleController(currentUser, schedules),
             new BriefingResumeController(currentUser, resumes, mock(ConversationPublicIdLookup.class)))
             .setControllerAdvice(new GlobalExceptionHandler())
@@ -84,27 +71,11 @@ class ProactiveResponseContractTest {
 
 
     @Test
-    @DisplayName("지금 화면은 출처 시각과 관련 기록이 없는 항목도 카드와 건수 응답의 계약에 맞게 돌려준다")
-    void attentionViewIncludesNullableReferences() throws Exception {
-        AttentionTrigger trigger = AttentionTrigger.CONVERSATION_RECENT;
-        var why = new AttentionWhy(trigger, List.of(), AttentionConfidence.CONTROL_PLANE,
-            List.of(new AttentionSourceRef("conversation", "1", null)));
-        var item = new AttentionItem("conversation:1", "최근 대화", AttentionLevel.LATER, AttentionChannel.IN_APP, trigger,
-            "최근 대화", UUID.randomUUID(), null, NOW, why, null, null, null, null);
-        var card = new AttentionCard(CardKey.CONTINUE, CardStatus.OK, 0, 0, List.of(item));
-        when(attention.view(USER)).thenReturn(new AttentionView(NOW, 0, List.of(card)));
-
-        mvc.perform(get("/api/v1/attention")).andExpect(status().isOk());
-        mvc.perform(get("/api/v1/attention/summary")).andExpect(status().isOk());
-    }
-
-
-    @Test
     @DisplayName("할 일 목록과 기한을 지운 수정 응답은 기한과 연결 대화가 null 이어도 계약에 맞는다")
     void followUpResponsesIncludeNullableDates() throws Exception {
         UUID id = UUID.randomUUID();
         var snapshot = new FollowUpSnapshot(id, null, null, "장보기", null, false, FollowUpStatus.OPEN, false,
-            null, NOW, NOW, null, null, false);
+            null, NOW, NOW, null, null, false, null, null);
         when(followUps.list(USER)).thenReturn(List.of(snapshot));
         when(followUps.update(USER, id, new FollowUpPatch(null, true, null, null))).thenReturn(snapshot);
 
@@ -113,6 +84,40 @@ class ProactiveResponseContractTest {
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"dueAt\":null}"))
             .andExpect(status().isOk());
+    }
+
+
+    @Test
+    @DisplayName("비서가 스스로 낸 제안의 까닭, 출처, 할 일과 시작 글이 계약에 맞는다")
+    void proposalResponseMatchesContract() throws Exception {
+        when(followUps.list(USER)).thenReturn(List.of(new FollowUpSnapshot(UUID.randomUUID(), null, null, "책 반납을 다시 알려 드릴까요?", null, false,
+            FollowUpStatus.PROPOSED, true, 5L, NOW, null, null, null, false, "목요일 저녁 7시에 책 반납을 알려 줘",
+            new StartDetail.Proposal("반납일이 금요일이에요.", "Gmail", "목요일 저녁 7시에 알림을 보내 드려요."))));
+
+        mvc.perform(get("/api/v1/follow-ups")).andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].startText").value("목요일 저녁 7시에 책 반납을 알려 줘"))
+            .andExpect(jsonPath("$[0].proposal.reason").value("반납일이 금요일이에요."))
+            .andExpect(jsonPath("$[0].proposal.source").value("Gmail"))
+            .andExpect(jsonPath("$[0].proposal.offer").value("목요일 저녁 7시에 알림을 보내 드려요."));
+    }
+
+
+    @Test
+    @DisplayName("시작 글이 있는 할 일 목록과 「지금 하기」 의 시작함, 이미 시작함 응답이 계약에 맞는다")
+    void followUpStartResponsesMatchContract() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(followUps.list(USER)).thenReturn(List.of(new FollowUpSnapshot(id, null, null, "명세서 확인", null, false, FollowUpStatus.OPEN,
+            true, 5L, NOW, NOW, null, null, false, "이번 달 명세서를 정리해 줘", null)));
+        when(starts.start(USER, id, false)).thenReturn(new FollowUpStart(true, id), new FollowUpStart(false, id));
+
+        mvc.perform(get("/api/v1/follow-ups")).andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].startText").value("이번 달 명세서를 정리해 줘"));
+        mvc.perform(post("/api/v1/follow-ups/{id}/start", id)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"proposal\":false}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.outcome").value("STARTED"));
+        mvc.perform(post("/api/v1/follow-ups/{id}/start", id)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"proposal\":false}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.outcome").value("ALREADY_STARTED"));
     }
 
 

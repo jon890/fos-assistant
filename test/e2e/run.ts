@@ -5,7 +5,8 @@
  * 상태 위에서 이어지므로 순서가 있다. 로그인이 되어야 바인딩을 걸고, 바인딩이 있어야 대화가 돌고,
  * 대화가 돌아야 사용량이 남는다.
  *
- *     node test/e2e/run.ts
+ *     node test/e2e/run.ts                                  # 전체. CI 가 도는 방식이다
+ *     node test/e2e/run.ts --scenario '대화 이력'           # 고른 것과 그것이 기대는 앞 시나리오만. 여러 번 줄 수 있다
  *
  * <p>Node 의 TypeScript 실행을 쓰므로 빌드 단계가 없다. Node 24 이상이 필요하다.
  */
@@ -20,10 +21,14 @@ import { readFile } from "node:fs/promises";
 import {
   mintSignInToken,
   mintToken,
+  pickScenarios,
   readPrimaryOriginals,
   rememberPrimaryOriginals,
+  requestedScenarios,
+  rerunCommand,
   restorePrimaries,
   ScenarioFailure,
+  UsageError,
   type Context,
   type Scenario,
 } from "./harness.ts";
@@ -61,7 +66,6 @@ import {
 import { regenerateScenario } from "./scenarios/regenerate.ts";
 import { modelSelectionScenario } from "./scenarios/model-selection.ts";
 import { busyScenario } from "./scenarios/busy.ts";
-import { attentionScenario } from "./scenarios/attention.ts";
 import { chatAttachmentScenario } from "./scenarios/chat-attachment.ts";
 import { artifactScenario } from "./scenarios/artifact.ts";
 import {
@@ -149,7 +153,7 @@ const PRICING_CATALOG = join(
   "backend/core/src/testFixtures/resources/pricing/models-dev-sample.json",
 );
 
-const SCENARIOS: readonly Scenario[] = [
+export const SCENARIOS: readonly Scenario[] = [
   authScenario,
   signInScenario,
   peopleScenario,
@@ -208,8 +212,6 @@ const SCENARIOS: readonly Scenario[] = [
   busyScenario,
   // 실패한 turn 을 하나 남기고 가짜 Hermes 의 모양을 v0.23 으로 바꿨다 되돌린다. 사용량 합계를 세는 시나리오 뒤에 둔다.
   hermesV023RestartScenario,
-  // 실패한 turn 을 하나 더 남기므로 사용량 합계를 세는 시나리오 뒤에 둔다.
-  attentionScenario,
   // snapshot 플러그인을 붙인 에이전트를 만들고 지우며 끝에 Control Plane 을 다시 띄운다. turn 을 돌리므로 막힌 provider 보다 앞에 둔다.
   contentSnapshotSaveScenario,
   // 막힌 provider 를 만들어 두고 끝나므로 turn 을 돌리는 시나리오 가운데 마지막에 둔다. 앞 시나리오가 그 막힘에 걸리지 않게 한다.
@@ -224,6 +226,13 @@ const SCENARIOS: readonly Scenario[] = [
   deployCheckScenario,
   // 앞 시나리오가 준비한 평가 전용 사용자를 쓴다.
   evalRunScenario,
+];
+
+/** 고른 시나리오 앞에 늘 도는 바탕이다. 첫 관리자와 사용자, 허용 목록에 더한 사람, dad 의 기본 비서를 만든다. */
+export const BASE_SCENARIOS: readonly Scenario[] = [
+  authScenario,
+  peopleScenario,
+  bindingScenario,
 ];
 
 /** `smokeBundle` 이 classpath 를 모으는 폴더다. `backend/build.gradle.kts` 의 `smokeBundle` 과 같은 자리다. */
@@ -534,7 +543,7 @@ function elapsedSeconds(since: number): string {
   return ((performance.now() - since) / 1000).toFixed(1);
 }
 
-async function main(): Promise<void> {
+async function main(scenarios: readonly Scenario[]): Promise<void> {
   const work = await mkdtemp(join(tmpdir(), "fos-assistant-e2e-"));
   const logPath = join(work, "app.log");
   let hermes: FakeHermes | undefined;
@@ -632,7 +641,7 @@ async function main(): Promise<void> {
       },
     };
 
-    for (const scenario of SCENARIOS) {
+    for (const scenario of scenarios) {
       scenarioName = scenario.name;
       scenarioStartedAt = performance.now();
       console.log(`== ${scenario.name}`);
@@ -668,6 +677,9 @@ async function main(): Promise<void> {
       FAKE_DASHBOARD_TOKEN,
       ...TOOL_DETAIL_SECRETS,
     ]);
+    // 기동하다 실패했으면 고를 시나리오가 없다.
+    if (scenarios.some((scenario) => scenario.name === scenarioName))
+      console.error(`\n이 시나리오만 다시: ${rerunCommand(scenarioName)}`);
     process.exitCode = 1;
   } finally {
     try {
@@ -682,4 +694,18 @@ async function main(): Promise<void> {
   }
 }
 
-await main();
+if (import.meta.main) {
+  try {
+    await main(
+      pickScenarios(
+        SCENARIOS,
+        BASE_SCENARIOS,
+        requestedScenarios(process.argv.slice(2)),
+      ),
+    );
+  } catch (error) {
+    if (!(error instanceof UsageError)) throw error;
+    console.error(error.message);
+    process.exitCode = 2;
+  }
+}

@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.action.infra;
 
-import com.bifos.assistant.connector.action.domain.ActionDelivery;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -44,16 +43,6 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     long countByStatus(ActionStatus status);
 
 
-    /** 이관 대상의 번호만 읽는다. 사용자·승인 줄 순서로 잠근 뒤 조건을 다시 확인한다. */
-    @Query("""
-        select a.id from ConnectorAction a
-        where (a.storedArgsJson is not null and a.argsKeyId is null)
-           or (a.storedResultText is not null and a.resultKeyId is null)
-        order by a.id
-        """)
-    List<Long> findPlainBodyIds();
-
-
     Optional<ConnectorAction> findByDedupeKey(String dedupeKey);
 
 
@@ -89,6 +78,26 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
                 and a.handoff.need is not null and a.handoff.closedAt is null and a.handoff.at >= :since
             """)
     boolean existsOpenHandoffSince(@Param("userId") Long userId, @Param("since") Instant since);
+
+
+    /**
+     * 그 사용자의 결제 묶음 첫 줄 모두다. 브라우저 자동 중지가 끝나지 않은 결제가 있는지 볼 때 쓴다. 끝났는지와 마지막으로 제출한 시각은 봉인한 상태에만 있어 여기서
+     * 좁히지 않는다.
+     */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.paymentRootId = a.id and a.paymentFlow is not null
+            """)
+    List<ConnectorAction> findPaymentRootsOfUser(@Param("userId") Long userId);
+
+
+    /** 그 결제 묶음에서 {@code since} 뒤에 사람에게 넘긴 화면이 있는가. 닫힌 넘기기도 센다. */
+    @Query("""
+            select case when count(a) > 0 then true else false end
+            from ConnectorAction a
+            where a.paymentRootId = :rootId and a.handoff.at >= :since
+            """)
+    boolean existsPaymentHandoffSince(@Param("rootId") Long rootId, @Param("since") Instant since);
 
 
     /**
@@ -191,6 +200,31 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     List<ConnectorAction> findPaymentRootsOfSubtask(@Param("subtaskId") Long subtaskId);
 
 
+    /** 그 사용자의 결제 묶음 가운데 서버나 비서를 기다리는 첫 줄이다. 묶음 상태는 암호문이라 부르는 쪽이 열어 본다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.paymentRootId = a.id and a.paymentFlow is not null and a.paymentWaitSince is not null
+            order by a.id
+            """)
+    List<ConnectorAction> findWaitingPaymentRootsByUser(@Param("userId") Long userId);
+
+
+    /**
+     * 지금 결제 단추를 누르고 있는 승인 줄의 번호다. 승인한 결제는 {@code EXECUTING} 이고, 인증 뒤 확정 단추를 누른 줄은 {@code WAITING} 인 채
+     * {@code confirm_claimed_at} 이 {@code pressedAfter} 뒤이고 {@code confirm_finished_at} 이 비었다. 주문서만 채우는 승인은 상품 카드가 없어 고르지 않는다.
+     */
+    @Query("""
+            select a.id from ConnectorAction a
+            where a.userId = :userId and a.risk = PURCHASE
+                and a.productOfferId is not null
+                and (a.status = EXECUTING
+                    or a.status = WAITING
+                        and exists (select e.actionId from ConnectorActionExecution e
+                            where e.actionId = a.id and e.confirmClaimedAt > :pressedAfter and e.confirmFinishedAt is null))
+            """)
+    List<Long> findSubmittingPurchases(@Param("userId") Long userId, @Param("pressedAfter") Instant pressedAfter);
+
+
     /** 기다림 시각이 {@code before} 보다 앞선 결제 묶음 첫 줄의 번호다. 시간 제한 일정이 쓴다. */
     @Query("""
             select a.id from ConnectorAction a
@@ -279,7 +313,7 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         Long userId, String connectorId, String hermesTool, ActionStatus status);
 
 
-    /** 그 사용자의 그 상태인 줄이다. 만든 순이다. 먼저 알리기가 답을 기다리는 줄을 읽는다. */
+    /** 그 사용자의 그 상태인 줄이다. 만든 순이다. */
     List<ConnectorAction> findByUserIdAndStatusOrderByIdAsc(Long userId, ActionStatus status);
 
 
@@ -394,7 +428,7 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome, a.resultDeliveredAt = null
+            update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome, a.resultDeliveredAt = null, a.loginSiteDisplay = null
             where a.id = :id and a.handoff.need is not null and a.handoff.closedAt is null
             """)
     int closeAndRedeliver(@Param("id") Long id, @Param("now") Instant now, @Param("outcome") HandoffOutcome outcome);
@@ -439,11 +473,23 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
             update ConnectorAction a
             set a.storedArgsJson = null, a.argsKeyId = null, a.storedResultText = null, a.resultKeyId = null,
                 a.handoff.note = null, a.handoff.noteKeyId = null,
-                a.handoff.guide = null, a.handoff.guideKeyId = null,
+                a.handoff.guide = null, a.handoff.guideKeyId = null, a.loginSiteDisplay = null, a.loginSite = null,
                 a.paymentFlow = null, a.paymentFlowKeyId = null, a.paymentWaitSince = null, a.bodyErasedAt = :now
             where a.id in :ids and a.bodyErasedAt is null
             """)
     int eraseBodiesOf(@Param("ids") Collection<Long> ids, @Param("now") Instant now);
+
+
+    /** 같은 열린 카드에 경쟁하는 요청이 먼저 고른 공개 표시를 덮지 않는다. */
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            update ConnectorAction a set a.loginSiteDisplay = :display
+            where a.id = :id and a.userId = :userId and a.handoff.need = :need and a.handoff.at = :openedAt
+                and a.handoff.closedAt is null and a.bodyErasedAt is null
+                and (a.loginSiteDisplay = :previous or (a.loginSiteDisplay is null and :previous is null))
+            """)
+    int rememberLoginSiteDisplay(@Param("id") Long id, @Param("userId") Long userId, @Param("need") HandoffNeed need,
+        @Param("openedAt") Instant openedAt, @Param("previous") String previous, @Param("display") String display);
 
 
     /** 실행과 복구에 필요한 열린 줄의 본문을 남긴다. */
@@ -486,18 +532,6 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         Long userId, String connectorId, Long agentId, ActionStatus status);
 
 
-    /** 대화마다 그 상태인 승인 줄의 결과를 전한 가장 늦은 시각이다. 전한 줄이 없는 대화는 나오지 않는다. */
-    @Query("""
-            select a.conversationId as conversationId, max(a.resultDeliveredAt) as deliveredAt
-            from ConnectorAction a
-            where a.conversationId in :conversationIds and a.status in :statuses and a.resultDeliveredAt is not null
-            group by a.conversationId
-            """)
-    List<ActionDelivery> findLastDeliveredByConversation(
-        @Param("conversationIds") Collection<Long> conversationIds,
-        @Param("statuses") Collection<ActionStatus> statuses);
-
-
     /** 그 대화의 수동 결제 넘기기를 최근순으로 찾는다. 더 최근의 최종 결제 시도가 있으면 이전 줄을 빼고 반환한다. */
     @Query("""
             select a from ConnectorAction a
@@ -525,6 +559,15 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from ConnectorAction a where a.userId = :userId")
     int deleteAllOfUser(@Param("userId") Long userId);
+
+
+    /** 그 하위 작업의 실행(그 안에서 맡긴 실행 포함)이 띄운 로그인 카드가 아직 열려 있는가. 승인한 실행이 로그인에서 멈춘 줄은 세지 않는다. */
+    @Query("""
+            select count(a) > 0 from ConnectorAction a
+            where a.userId = :userId and a.status is null and a.handoff.need = LOGIN and a.handoff.closedAt is null
+              and exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId)
+            """)
+    boolean existsOpenLoginOfSubtask(@Param("userId") Long userId, @Param("subtaskId") Long subtaskId);
 
 
     /**

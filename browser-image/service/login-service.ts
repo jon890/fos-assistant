@@ -5,10 +5,13 @@ import { ScreenFailure } from "./sites.ts";
 import { invalid, openLogin, sealLogin } from "./login-codec.ts";
 import {
   LoginBytes,
+  allowed,
   type LoginRequest,
   validateLogin,
 } from "./login-request.ts";
 import { check, invoke, LoginPage } from "./login-page.ts";
+import type { Opening } from "./openings.ts";
+import { STEP_TIMEOUT_MS } from "./acts.ts";
 import {
   authValueField,
   clearDocument,
@@ -16,6 +19,7 @@ import {
   keep,
   press,
 } from "./login-fill.ts";
+import { typedCodes } from "./typed-codes.ts";
 
 // HTTP 응답이 끝나도 CDP 명령은 남을 수 있다. 세션을 떼어 창 변경 대기열도 풀어 준다.
 async function withSession<T>(
@@ -33,51 +37,138 @@ async function withSession<T>(
   }
 }
 
-async function navigate(page: LoginPage, url: string, resume = false) {
+// 작업 탭이 도착한 화면을 읽는다. 로그인과 작업 화면은 같은 등록 도메인의 다른 호스트일 수 있어 도착한 호스트로 읽는다.
+// 다른 사이트나 공개 https 가 아닌 화면은 allowed 가 blocked_site 로 거절한다.
+async function readWork(page: LoginPage, url: string) {
+  const request = { ...page.request, host: allowed(url, page.request) };
+  const { session, signal, keeping, drop } = page;
+  const here = new LoginPage(session, signal, request, keeping, drop);
+  return (await here.read()).result();
+}
+
+// 한 문서를 읽다 이만큼 거듭 실패하면 옮겨 가는 중이 아니라 읽지 못하는 화면이거나 닫힌 탭으로 본다.
+const MAX_SAME_DOCUMENT_FAILURES = 5;
+
+/**
+ * 요청이 끝나면 남은 일을 기다리지 않고 끝낸다. 제출의 응답을 기다리는 탭에서는 세션을 떼는 명령도 답이 없어(2026-12-25 실측),
+ * 기다리면 응답이 올 때까지 다른 화면 동작이 줄에서 나오지 못한다. 요청이 끝난 뒤 화면에 아무것도 보내지 않는 일에만 쓴다.
+ */
+function untilAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
+  const ended = Promise.withResolvers<never>();
+  const abort = () => ended.reject(signal.reason);
+  if (signal.aborted) abort();
+  else signal.addEventListener("abort", abort, { once: true });
+  void work.catch(() => {});
+  return Promise.race([work, ended.promise]).finally(() =>
+    signal.removeEventListener("abort", abort),
+  );
+}
+
+/**
+ * 앞 문서를 유지하는 `#` 주소의 새 문서를 연다. 새로고침은 앞 화면이 제출의 결과면 그 제출을 다시 보내므로(2026-12-26 실측),
+ * `#` 을 뗀 주소를 GET 으로 연 뒤 그 문서에서 `#` 자리로 옮긴다.
+ *
+ * @return 연 문서의 loader 번호다. 응답이 없으면 앞 문서를 둔 채 요청의 마감에서 던진다
+ */
+async function openAfresh(
+  session: CDPSession,
+  url: string,
+  previous: string,
+  signal: AbortSignal,
+): Promise<string> {
+  // 그사이 화면이 스스로 다른 문서로 옮겨 갔으면 덮지 않는다
+  const { frame } = (await session.send("Page.getFrameTree")).frameTree;
+  check(frame.loaderId === previous);
+  signal.throwIfAborted();
+  const opened = await session.send("Page.navigate", {
+    url: url.split("#", 1)[0],
+  });
+  signal.throwIfAborted();
+  check(!opened.errorText && opened.loaderId && opened.loaderId !== previous);
+  // 답은 문서가 바뀌기 조금 전에 온다. 그 전에 # 자리로 옮기면 문서를 한 번 더 연다
+  while (
+    (await session.send("Page.getFrameTree")).frameTree.frame.loaderId ===
+    previous
+  ) {
+    signal.throwIfAborted();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  }
+  signal.throwIfAborted();
+  const moved = await session.send("Page.navigate", { url });
+  signal.throwIfAborted();
+  check(!moved.errorText);
+  return moved.loaderId ?? opened.loaderId;
+}
+
+async function navigate(
+  page: LoginPage,
+  url: string,
+  watch: () => Promise<Opening>,
+  resume = false,
+) {
   const { session, signal } = page;
   const previous = (await session.send("Page.getFrameTree")).frameTree.frame
     .loaderId;
+  const opening = await watch();
+  // 지켜볼 준비를 하는 사이 마감이 왔으면 아래의 뒷정리가 불리지 않는다
+  if (signal.aborted) opening.end();
+  signal.throwIfAborted();
+  // 그만둔 이동이 응답을 기다리면 끊는다. 응답이 온 뒤 화면이 스스로 시작한 이동은 양식 제출일 수 있어 끊지 않는다.
+  const cut = () => void opening.cut();
+  signal.addEventListener("abort", cut, { once: true });
   await session.send("Network.setBypassServiceWorker", { bypass: true });
   await session.send("Network.setCacheDisabled", { cacheDisabled: true });
   try {
     signal.throwIfAborted();
     const result = await session.send("Page.navigate", { url });
+    // 시간이 지나 끊은 이동은 화면이 바뀐 것이 아니다
+    signal.throwIfAborted();
     check(!result.errorText);
-    if (resume && !result.loaderId) {
-      const { frame } = (await session.send("Page.getFrameTree")).frameTree;
-      check(
-        frame.loaderId === previous &&
-          frame.url + (frame.urlFragment ?? "") === url,
-      );
-      await session.send("Page.reload", {
-        ignoreCache: true,
-        loaderId: previous,
-      });
-    } else {
-      check(result.loaderId && result.loaderId !== previous);
-    }
+    const opened =
+      result.loaderId ?? (await openAfresh(session, url, previous, signal));
+    check(opened !== previous);
+    let reading = "";
+    let failures = 0;
     for (;;) {
       signal.throwIfAborted();
-      const { frame } = (await session.send("Page.getFrameTree")).frameTree;
-      if (frame.loaderId !== previous) {
-        check(!result.loaderId || frame.loaderId === result.loaderId);
-        const { executionContextId } = await session.send(
-          "Page.createIsolatedWorld",
-          { frameId: frame.id, worldName: "fos-login" },
-        );
-        if (
-          await invoke(
+      try {
+        const { frame } = (await session.send("Page.getFrameTree")).frameTree;
+        if (frame.loaderId !== reading) {
+          reading = frame.loaderId;
+          failures = 0;
+        }
+        if (frame.loaderId !== previous) {
+          check(resume || frame.loaderId === opened);
+          const { executionContextId } = await session.send(
+            "Page.createIsolatedWorld",
+            { frameId: frame.id, worldName: "fos-login" },
+          );
+          const ready = await invoke(
             session,
             executionContextId,
             () => document.readyState !== "loading",
-          )
+          );
+          if (ready)
+            return resume
+              ? await readWork(page, frame.url)
+              : (await page.read()).result();
+        }
+      } catch (error) {
+        // 작업 화면은 열리자마자 또 옮겨 갈 수 있어, 읽는 사이 문서가 바뀌면 도착한 문서를 다시 읽는다.
+        // 다른 사이트로 옮겨 갔거나 같은 문서에서 거듭 실패하면 거절하고, 끝없이 옮겨 가면 요청의 시간 상한에서 멈춘다.
+        signal.throwIfAborted();
+        if (
+          !resume ||
+          ++failures >= MAX_SAME_DOCUMENT_FAILURES ||
+          (error instanceof ScreenFailure && error.code !== "page_changed")
         )
-          break;
+          throw error;
       }
       await new Promise((resolve) => setTimeout(resolve, 30));
     }
-    return (await page.read()).result();
   } finally {
+    signal.removeEventListener("abort", cut);
+    if (!signal.aborted) opening.end();
     await session
       .send("Network.setCacheDisabled", { cacheDisabled: false })
       .catch(() => {});
@@ -140,8 +231,11 @@ export class LoginService {
       const wipe = () => values?.wipe();
       signal.addEventListener("abort", wipe, { once: true });
       try {
-        if (op === "login.fill" || op === "login.auth")
+        if (op === "login.fill" || op === "login.auth") {
+          for (const value of Object.values(request.values))
+            typedCodes.note(value);
           values = new LoginBytes(request);
+        }
         const result = await this.execute(
           op,
           request,
@@ -181,6 +275,13 @@ export class LoginService {
         await w.closeTemporary(tab.id);
       }
     }
+    // 다시 열기는 탭을 새 화면으로 바꾼다. 이어 가기는 사람이 연 화면을 읽을 수도 있어 응답을 기다려 본다.
+    // 나머지는 사람이 로그인하는 동안에도 화면을 지켜보므로 사람의 이동을 끊지 않는다
+    if (op === "login.reopen") await w.openings.clear(r.tabId, signal);
+    if (op === "login.resume")
+      await w.openings.clear(r.tabId, signal, (elapsed) =>
+        Math.min(STEP_TIMEOUT_MS / 2, STEP_TIMEOUT_MS - elapsed),
+      );
     const { tabs } = await w.snapshot(signal, true);
     if (op === "login.tabs") {
       const id = r.opening ? w.loginId(r.opening) : r.tabId;
@@ -254,23 +355,24 @@ export class LoginService {
       switch (op) {
         case "login.reopen":
           check(dedicated);
-          return navigate(page, r.url);
+          return untilAborted(
+            signal,
+            navigate(page, r.url, () => w.openings.watch(tab.id, r.url)),
+          );
         case "login.resume": {
           check(!dedicated);
-          if (tab.url !== r.url) return (await page.read()).result();
-          const { entries, currentIndex } = await session.send(
-            "Page.getNavigationHistory",
+          if (tab.url !== r.url) return readWork(page, tab.url);
+          // originalUrl 은 Control Plane 이 기억해 봉인한 작업 주소이고, 같은 사이트의 공개 https 인지는
+          // validateLogin 이 봤다. 사이트가 location.replace 로 옮기면 탐색 기록에 남지 않아 기록은 보지 않는다.
+          return untilAborted(
+            signal,
+            navigate(
+              page,
+              r.originalUrl,
+              () => w.openings.watch(tab.id, r.originalUrl),
+              true,
+            ),
           );
-          // 리다이렉트는 한 기록에 최종 주소와 처음 탐색한 주소를 남긴다.
-          const current = entries[currentIndex];
-          check(
-            entries
-              .slice(0, currentIndex + 1)
-              .some((e) => e.url === r.originalUrl) ||
-              (current?.url === r.url &&
-                current.userTypedURL === r.originalUrl),
-          );
-          return navigate(page, r.originalUrl, true);
         }
         case "login.read":
           return (

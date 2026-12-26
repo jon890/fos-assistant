@@ -10,9 +10,11 @@ import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.approval.application.port.PurchaseSubmissionTurn;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
+import com.bifos.assistant.connector.offer.application.port.HandedSheets;
 import com.bifos.assistant.connector.payment.domain.ChoicePayment;
 import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
@@ -22,6 +24,7 @@ import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.EnumSet;
@@ -36,13 +39,15 @@ import org.springframework.transaction.annotation.Transactional;
 /** 브라우저 호출 전후를 별도 트랜잭션으로 나눈다. 전송 결과가 끊겨도 앞선 시도는 소비된 상태로 남는다. */
 @Service
 @RequiredArgsConstructor
-public class ChoiceSubmissions implements PurchaseSubmissions {
+public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     private final LastChoiceOffers offers;
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
     private final HandoffOpenings openings;
     private final ConnectorActionBodies bodies;
     private final Clock clock;
+    private final AppUserRepository users;
+    private final PurchaseSubmissionTurn submitting;
     /**
      * 결제를 보낸 뒤 결과를 확인하는 상태다. 이때만 늦게 뜬 인증을 그 결제의 인증으로 본다. 새 승인 카드를 기다리거나({@code REAPPROVING}) 다시 보내거나 다시 여는
      * 동안의 인증은 예전 시도의 화면이라 넘기지 않는다. 넘기면 새 승인 카드가 묶음 없는 승인이 되어 두 번째 결제가 추적 없이 나갈 수 있다.
@@ -53,6 +58,14 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<Claim> claim(AgentExecution caller, Bound bound, Order order) {
+        users.findByIdForUpdate(caller.userId()).orElseThrow();
+        if (!submitting.free(caller.userId(), null)) {
+            throw new AnotherSubmitting();
+        }
+        // 카드를 받을 때와 같은 기준을 누르기 직전에도 본다
+        refusal(caller, offers.toldClosedPayment(caller.userId(), bound.offerId())).ifPresent(reason -> {
+            throw new SheetHanded(reason);
+        });
         var offer = offers.submitting(caller, bound, order);
         if (offer.isEmpty()) {
             return Optional.empty();
@@ -75,6 +88,18 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
         offer.get().attach(first.id());
         flows.seal(first, PaymentFlow.submitting(new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId()), attempt), now);
         return Optional.of(new Claim(first.id(), attempt.id()));
+    }
+
+
+    @Override
+    public Optional<String> refusal(AgentExecution caller, boolean differentOrder) {
+        return flows.unsettledSheet(caller).or(() -> differentOrder ? Optional.empty() : PaymentHandoffService.closedChoice(flows.closedPayments(caller)));
+    }
+
+
+    @Override
+    public Optional<String> closedNote(AgentExecution caller) {
+        return PaymentHandoffService.closedNote(flows.closedPayments(caller));
     }
 
 
@@ -109,10 +134,50 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
     @Override
     @Transactional(readOnly = true)
     public boolean awaitingResult(AgentExecution caller) {
+        return sentPhase(caller).filter(AFTER_SENT::contains).isPresent();
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean reapproving(AgentExecution caller) {
+        return sentPhase(caller).filter(phase -> phase == PaymentPhase.REAPPROVING).isPresent();
+    }
+
+
+    private Optional<PaymentPhase> sentPhase(AgentExecution caller) {
         var scope = new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId());
         return offers.previousPayment(caller).flatMap(flows::peek)
             .filter(root -> root.first().userId().equals(caller.userId()) && root.flow().scope().equals(scope))
-            .map(root -> AFTER_SENT.contains(root.flow().phase())).orElse(false);
+            .map(root -> root.flow().phase());
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> handedSheetEnded(AgentExecution caller) {
+        return flows.handedSheetEnded(caller);
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> reopeningSheet(AgentExecution caller) {
+        return flows.reopeningSheet(caller) ? Optional.of(PaymentHandoffService.SHEET_REOPENING) : Optional.empty();
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> confirmedSheets(AgentExecution caller) {
+        return flows.confirmedSheets(caller);
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> closedPayments(AgentExecution caller) {
+        return PaymentHandoffService.closedNotice(flows.closedPayments(caller));
     }
 
 

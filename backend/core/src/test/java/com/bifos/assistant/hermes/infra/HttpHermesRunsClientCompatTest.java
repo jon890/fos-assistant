@@ -6,12 +6,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.hermes.application.dto.HermesRunEventType;
 import com.bifos.assistant.hermes.application.dto.HermesRunLookup;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.runtime.application.dto.SubagentSessionLookup;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -66,7 +68,7 @@ class HttpHermesRunsClientCompatTest {
         baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
         HermesProfileKeyStore keys = mock(HermesProfileKeyStore.class);
         when(keys.resolve("dad")).thenReturn("dad-key");
-        HermesProperties properties = new HermesProperties(
+        HermesProperties properties = TestHermesProperties.of(
             "keys",
             "https://hermes-dashboard.example.com",
             "test-dashboard-token",
@@ -174,7 +176,7 @@ class HttpHermesRunsClientCompatTest {
     @DisplayName("해제 요청이 닿지 않으면 실패로 올리고 해제한 것으로 기억하지 않는다")
     void connectionFailureIsNotTreatedAsReleased() {
         HermesSessionRuns unreachable = new HermesSessionRuns(
-            new HermesProperties("keys", "https://d.example.com", "t", "https://l.example.com",
+            TestHermesProperties.of("keys", "https://d.example.com", "t", "https://l.example.com",
                 Duration.ofMillis(10), Duration.ofMillis(200), Duration.ofMillis(200), Duration.ofSeconds(1)),
             terminals,
             null);
@@ -220,10 +222,10 @@ class HttpHermesRunsClientCompatTest {
         on("GET /v1/runs/run-1/events", 404, "");
 
         on("GET /v1/runs/run-1", 200, cancelled);
-        terminals.record("dad", "run-1", terminal("run.cancelled", null, false));
+        terminals.record("dad", "run-1", terminal(HermesRunEventType.RUN_CANCELLED, null, false));
         assertThat(client.lookupRun(baseUrl, "dad", "run-1").result().status()).isEqualTo("cancelled");
 
-        terminals.record("dad", "run-1", terminal("run.interrupted", null, false));
+        terminals.record("dad", "run-1", terminal(HermesRunEventType.RUN_INTERRUPTED, null, false));
         HermesRunResult interrupted = client.lookupRun(baseUrl, "dad", "run-1").result();
         assertThat(interrupted.status()).isEqualTo("interrupted");
         assertThat(interrupted.pendingSteerKnown()).isFalse();
@@ -274,7 +276,7 @@ class HttpHermesRunsClientCompatTest {
     void fillsMissingFieldsFromTerminal() {
         String failed = "{\"status\":\"failed\",\"admission_id\":\"adm-1\",\"execution_generation\":1}";
         on("GET /v1/runs/run-1", 200, failed);
-        terminals.record("dad", "run-1", terminal("run.failed", "⚠️ Provider authentication failed: all", true));
+        terminals.record("dad", "run-1", terminal(HermesRunEventType.RUN_FAILED, "⚠️ Provider authentication failed: all", true));
         HermesRunResult kept = client.lookupRun(baseUrl, "dad", "run-1").result();
         assertThat(kept.providerBlocked()).isTrue();
         assertThat(kept.pendingSteer()).isEqualTo("넘어간 글");
@@ -329,7 +331,7 @@ class HttpHermesRunsClientCompatTest {
     }
 
 
-    private static HermesRunTerminal terminal(String event, String error, boolean withPending) {
+    private static HermesRunTerminal terminal(HermesRunEventType event, String error, boolean withPending) {
         return new HermesRunTerminal(event, error, withPending ? "넘어간 글" : null, withPending, null, null);
     }
 

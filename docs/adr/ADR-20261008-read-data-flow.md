@@ -5,6 +5,8 @@
 - **개정(2026-12-08)**: 맥락의 "`fos-ctx` 의 `pre_tool_call` 은 커넥터 서버의 도구만 Control Plane 에 묻는다. 셸 명령, 웹 주소, 파일 쓰기, `execute_code` 는 보지 않는다" 는 지금 동작과 다르다. `fos-ctx` 는 안전 목록 밖의 도구를 모두 `tool-guard` 로 묻고, 셸 계열(`terminal`, 파일 도구, `execute_code`)은 인자 원문을 함께 보내 작업 기록에 남긴다. 그러나 이 판정은 실행의 종류로 막는다. 아침 브리핑, 비서 제안, 기억 작업 트리는 안전 목록 밖의 도구를 모두 막고, 사건 살펴보기 트리는 셸 계열만 허용해 작업 기록에 남기고 나머지를 막는다. 사람이 없는 실행은 일부 도구와 그림 만들기를 막고, 사람이 연 대화의 셸은 막지 않고 작업 기록에 남긴다. Hermes 가 위험하다고 분류한 명령은 fos-ctx 가 먼저 막는다. 어느 경우에도 읽은 글이 셸이나 웹으로 가는 흐름은 판정하지 못한다. 이 ADR 의 결정과 "통제 없음" 으로 적은 흐름은 그대로다. 지금 동작은 [MCP 와 토큰 흐름](../features/platform/mcp/flow.md#도구-판정에-답할-때) 의 "도구 판정에 답할 때" 와 [`hermes/plugins/fos-ctx/README.md`](../../hermes/plugins/fos-ctx/README.md#도구-판정) 의 "도구 판정" 이 갖는다
 - [ADR-20261204 / connector-binding](ADR-20261204-connector-binding.md) 과 [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 "감당할 것" 을 흐름마다 나눠 적는다. 두 결정은 바꾸지 않는다.
 
+- **개정(2026-12-24)**: 연결이 기본 비서에 붙으면서 이 문서의 "연결이 붙은 에이전트" 는 대개 기본 비서다. 읽은 글이 비서의 셸, 웹, 다른 서비스 도구와 같은 실행에 들어온다. 판정과 감당할 위험은 바꾸지 않는다([ADR-20261224 / primary-uses-connections](ADR-20261224-primary-uses-connections.md)).
+
 ### 결정
 
 **외부 서비스를 읽을 권한과 읽은 글을 다시 보내고, 오래 남기고, 밖으로 전할 권한은 다르다.**
@@ -56,4 +58,4 @@
   - 커넥터 호출 뒤 하위 에이전트 목표와 일반 도구 내용은 실행 트리 전체에서 길이만 기록한다(RF-16). 연결이 붙은 에이전트의 위임 결과는 그 뒤 고쳐 돌아올 때 감싼다(RF-15).
   - `vision_analyze`는 모델이 준 HTTP(S) 주소를 내려받으므로 RF-09와 같은 반출 길이다. 주소 안전성과 사이트 정책 검사는 READ 본문의 반출을 판정하지 않는다. 2026-10-08 Hermes v0.21.5 소스로 확인했고, 근거는 판정 표의 RF-21에 둔다.
 
-- **적용 범위**: [`docs/features/connectors/connector-policy/flow.md`](../features/connectors/connector-policy/flow.md) 의 "플러그인 READ 데이터의 흐름", `hermes/tests/test_read_data_flow.py`, 판정 표가 가리키는 backend 테스트. 코드의 판정은 바꾸지 않는다.
+- **적용 범위**: [`docs/features/connectors/connector-policy/flow.md`](../features/connectors/connector-policy/flow.md) 의 "플러그인 READ 데이터의 흐름", `hermes/plugins/fos-ctx/tests/test_read_data_flow.py`, 판정 표가 가리키는 backend 테스트. 코드의 판정은 바꾸지 않는다.

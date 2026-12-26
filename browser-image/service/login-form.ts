@@ -1,3 +1,5 @@
+import { sha256Hex } from "./protocol.ts";
+
 // 「내 브라우저」 탭의 로그인 칸 모양을 읽는다(docs/features/browser/in-chat-login/design.md 의 「PR1 로그인 화면 판정」).
 // CDP Runtime.evaluate 의 식으로 격리된 실행 공간(Page.createIsolatedWorld)에서 돈다. 칸의 값, 화면 글, 칸 이름을 돌려주지 않는다.
 // 돌려주는 것은 최상위 주소, 문서가 열린 시각(performance.timeOrigin), 보이는 칸의 종류와 빈 칸인지, aria-invalid 표시, 새 비밀번호 표시다.
@@ -5,7 +7,9 @@
 // 초점 주기(focus)와 그 칸 양식의 제출 단추 가운데 좌표 찾기(submit), 칸 비우기(clear)다. 글자는 서버가 CDP 로 넣는다.
 // 초점을 주면 문서에 우리가 넣은 표시(data-fos-login)를 남기고 marked 로 돌려준다. Control Plane 이 다시 뜬 뒤 남은 로그인 탭을 찾는 데 쓴다.
 // watch 는 원격 화면의 제출 감지를 건다. 값을 돌려주지 않고 바인딩으로만 보낸다.
-export const loginForm = (command) => {
+// passwordField 는 하나뿐인 비밀번호 칸을 알아볼 정보다. 서비스 밖으로는 passwordFieldHash 를 거친 해시만 나간다.
+// digest 는 화면 요약을 읽는 함수(login-screen.ts)이고 watch 만 쓴다.
+export const loginForm = (command, digest = undefined) => {
   const TEXT_TYPES = [
     "",
     "text",
@@ -52,6 +56,42 @@ export const loginForm = (command) => {
       .slice(0, 300);
   };
   const MARK = "data-fos-login";
+  // 비밀번호 칸을 알아볼 정보다. 아이디 없는 제출이 앞 제출과 같은 칸인지, 2차 비밀번호나 PIN 칸인지 받는 쪽이 가리게 제출 감지가 값과 함께 보낸다.
+  // name 과 id 가 없으면 칸의 이름표 글을 쓰고, 그것도 없으면 빈 글이다
+  const fieldOf = (el) => {
+    const own = [el.getAttribute("name") || "", el.id];
+    const label = own.some(Boolean) ? "" : nameOf(el).trim();
+    if (!label && !own.some(Boolean)) return "";
+    const rest = ["autocomplete", "inputmode", "maxlength"].map(
+      (each) => el.getAttribute(each) || "",
+    );
+    return JSON.stringify(
+      [...own, label, ...rest].map((each) => each.slice(0, 300)),
+    );
+  };
+  // 판단한 화면의 비밀번호 칸에서 낸 값인지 비교할 글이다. 받는 쪽이 화면 요약으로 같은 해시를 만들게, 칸의 이름표와 속성도 같은 요약(digest)에서
+  // 읽는다. 요약에서 그 칸을 하나로 고르지 못하거나 이름표와 속성이 모두 비었으면 빈 글이다
+  const screenOf = (el) => {
+    const read = (key) => (el.getAttribute(key) || "").slice(0, 40);
+    let fields = [];
+    try {
+      fields = digest(null).elements.filter(
+        (each) =>
+          each.type === "password" &&
+          each.name === read("name") &&
+          each.id === el.id.slice(0, 40) &&
+          each.autocomplete === read("autocomplete"),
+      );
+    } catch {
+      // 요약을 읽지 못해도 낸 값은 알린다. 받는 쪽이 판단하지 못한 화면의 값으로 다룬다
+    }
+    if (fields.length !== 1) return "";
+    const { label, name, id, autocomplete } = fields[0];
+    const field = [label, name, id, autocomplete];
+    return field.some(Boolean)
+      ? [location.origin + location.pathname, ...field].join("\n")
+      : "";
+  };
   // 원격 화면으로 사람이 로그인할 때의 제출 감지다(설계 「PR2 저장」 의 원격 화면 예외). 양식 제출, 단추 누르기, 칸에서 Enter 를 볼 때마다 칸을
   // 다시 읽어, 판정 표의 CREDENTIALS 조건(비밀번호 칸 하나, 새 비밀번호 표시 없음, 아이디 칸은 없거나 하나, 다른 글자 칸 없음)에 맞을 때만 아이디와
   // 비밀번호 값을 같은 격리 공간에만 연 바인딩으로 보낸다. 페이지 스크립트는 그 바인딩을 부르지 못한다. 최상위 문서에서만 보내고, 첫 줄에 그 문서의
@@ -75,6 +115,18 @@ export const loginForm = (command) => {
     const send = () => {
       const { inputs, kinds, state } = scan();
       const count = (kind) => kinds.filter((each) => each === kind).length;
+      // 보안 키패드처럼 읽기 전용인 비밀번호 칸은 값을 읽지 않는다. 뒤이은 2차 비밀번호를 로그인 비밀번호로 받지 않게 그런 칸을 채웠다고만 알린다.
+      // 비어 있으면 아직 쓰지 않은 칸이다. 키패드 화면에서 다른 로그인 방법으로 옮겨 가는 단추를 누른 때라 알리지 않는다
+      const unread = Array.from(
+        document.querySelectorAll('input[type="password" i]'),
+      ).filter((el) => el.readOnly && el.value !== "" && visible(el));
+      if (count("password") === 0 && unread.length > 0) {
+        if (typeof window[binding] === "function")
+          window[binding](
+            `${location.href}\n${JSON.stringify({ unread: true })}`,
+          );
+        return;
+      }
       if (
         state.newPassword ||
         count("password") !== 1 ||
@@ -83,18 +135,22 @@ export const loginForm = (command) => {
         count("username") > 1
       )
         return;
-      const password = inputs[kinds.indexOf("password")].value;
+      const passwordInput = inputs[kinds.indexOf("password")];
+      const password = passwordInput.value;
       const user = kinds.indexOf("username");
       // 서버가 켜고 표시(data-fos-keep)를 남긴 유지 선택이 있으면 주소 다음 줄에 제출할 때의 켜짐을 붙인다(login-keep 설계의 원격 화면 길).
       // 사람이 원격 화면에서 끌 수 있으므로 제출할 때 다시 읽는다. 표시가 없으면 줄을 붙이지 않는다
       const kept = document.querySelector("[data-fos-keep]");
       const on =
         kept &&
-        (kept.checked === true || kept.getAttribute("aria-checked") === "true");
+        (kept.checked === true ||
+          Element.prototype.getAttribute.call(kept, "aria-checked") === "true");
       const keepLine = kept ? `keep:${on ? 1 : 0}\n` : "";
       const values = JSON.stringify({
         username: user >= 0 ? inputs[user].value : "",
         password,
+        field: fieldOf(passwordInput),
+        screen: screenOf(passwordInput),
       });
       if (password && typeof window[binding] === "function")
         window[binding](`${location.href}\n${keepLine}${values}`);
@@ -104,7 +160,8 @@ export const loginForm = (command) => {
       const target = event.target instanceof Element ? event.target : null;
       if (
         target &&
-        target.closest(
+        Element.prototype.closest.call(
+          target,
           "button, input[type=submit], input[type=image], [role=button]",
         )
       )
@@ -176,6 +233,10 @@ export const loginForm = (command) => {
   const { inputs, kinds, state } = scan();
   if (command?.op === "basic")
     return inputs.map((el, index) => [el, kinds[index]]);
+  if (command?.op === "passwordField") {
+    const passwords = inputs.filter((_, n) => kinds[n] === "password");
+    return passwords.length === 1 ? fieldOf(passwords[0]) : "";
+  }
   if (!command) return state;
   const find = (n, kind) =>
     Number.isInteger(n) && inputs[n] && (!kind || kinds[n] === kind)
@@ -197,7 +258,9 @@ export const loginForm = (command) => {
     const scope = el.form || el.closest("form");
     const button = scope
       ? Array.from(
-          scope.querySelectorAll(
+          // 양식 안의 칸 이름이 querySelectorAll 이면 scope.querySelectorAll 이 그 칸이라 원형의 함수를 부른다
+          Element.prototype.querySelectorAll.call(
+            scope,
             "button, input[type=submit], input[type=image]",
           ),
         ).find(
@@ -239,3 +302,7 @@ export const loginForm = (command) => {
   }
   return { ...state, ok: false };
 };
+
+// 같은 비밀번호 칸인지 비교할 해시다. 원격 화면의 제출 감지와 카드 제출이 함께 쓴다. 알아볼 정보가 없는 칸이면 undefined 다
+export const passwordFieldHash = (field: string) =>
+  field ? sha256Hex(field) : undefined;

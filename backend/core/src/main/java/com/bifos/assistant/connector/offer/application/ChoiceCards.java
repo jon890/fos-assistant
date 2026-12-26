@@ -8,6 +8,7 @@ import com.bifos.assistant.connector.offer.domain.type.ConsentState;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
+import com.bifos.assistant.shared.contract.common.ChoiceCombination;
 import com.bifos.assistant.shared.contract.common.ChoiceConditions;
 import com.bifos.assistant.shared.contract.common.ChoiceConsentState;
 import com.bifos.assistant.shared.contract.common.ChoiceConsentView;
@@ -23,6 +24,8 @@ import com.bifos.assistant.shared.contract.common.PurchaseCardChoice;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
@@ -101,21 +104,24 @@ class ChoiceCards {
             selected == null ? listing.quantity() : selected.quantity(), listing.budgetKrw(), selected == null ? null : selected.candidateId(),
             selected == null ? List.of() : selected.optionIds(), open && choice.lookupId() != null,
             terms == null ? null : conditions(terms, price != null),
-            selected == null ? 0L : points(selected, price), selected == null ? null : selected.cardId(), price == null ? null : price.orderTotalKrw(), price == null ? null : price.chargeKrw(),
+            selected == null ? 0L : points(selected, price), selected == null ? null : selected.cardId(), price == null ? null : price.orderTotalKrw(), charge(listing, choice, price),
             change == null ? null : new ChoicePriceChange(change.before().orderTotalKrw(), change.before().chargeKrw(), change.after().orderTotalKrw(), change.after().chargeKrw()),
             open || row.awaitingCheckout() && now.isBefore(row.expiresAt()) && now.isBefore(choice.expiresAt()), open && choice.selectable(listing), confirm, stage != ChoiceStage.CLOSED && row.actionId() == null, stage == ChoiceStage.EXPIRED && row.actionId() == null,
-            listing.quantity(), consents(choice));
+            listing.quantity(), choice.intent() == null ? null : true, consents(choice), listing.closedNote());
     }
 
 
-    /** 금액을 숨기는 카드에는 그 합계로 확인한 적립과 기본값도 보내지 않는다. */
+    /** 금액을 숨기는 카드에는 그 합계로 확인한 적립과 기본값, 조합의 합계도 보내지 않는다. */
     private static ChoiceConditions conditions(LastChoice.Terms terms, boolean priced) {
         var preferred = priced ? terms.preferred() : null;
         return new ChoiceConditions(terms.shippingKrw(), terms.discountKrw(), terms.destination(), terms.pointsSupported(), terms.balanceKrw(), terms.usableKrw(),
             terms.cardsSupported(), terms.cards().stream().map(card -> new PurchaseCardChoice(card.id(), card.label())).toList(), terms.ready() && priced,
             terms.failureReason(),
             !priced || terms.rewards().isEmpty() ? null : terms.rewards().stream().map(reward -> JSON.convertValue(reward, ChoiceReward.class)).toList(),
-            preferred == null ? null : preferred.reason(), preferred == null || !preferred.leaveCardEmpty() ? null : true);
+            !priced || terms.combinations().isEmpty() ? null
+                : terms.combinations().stream().map(row -> JSON.convertValue(row, ChoiceCombination.class)).toList(),
+            preferred == null ? null : preferred.reason(), preferred == null || !preferred.leaveCardEmpty() ? null : true,
+            preferred == null ? null : preferred.refusedPointsKrw());
     }
 
 
@@ -129,6 +135,17 @@ class ChoiceCards {
 
     private static long points(LastChoice.Selection item, LastChoice.Price price) {
         return price == null ? item.pointsKrw() : item.pointsFor(price.orderTotalKrw());
+    }
+
+
+    /** 구매를 맡기기 전에는 고른 카드와 포인트의 합계를 읽었을 때만 청구액을 보낸다. */
+    private static Long charge(Listing listing, LastChoice choice, LastChoice.Price price) {
+        if (price == null || choice.intent() != null || !"BUY".equals(listing.scope())) {
+            return price == null ? null : price.chargeKrw();
+        }
+        long points = points(choice.selection(), price);
+        return choice.terms().combinationOf(choice.selection().cardId(), points).map(LastChoice.Combination::orderTotalKrw)
+            .map(total -> total - points).orElse(null);
     }
 
 
@@ -161,6 +178,18 @@ class ChoiceCards {
     }
 
 
+    /** 결제까지 맡긴 마지막 선택을 누른 시각이다. 그런 선택이 아니면 비어 있다. 시각을 남기지 않은 카드는 가장 이른 때로 두어 모든 질문이 그 뒤에 올라온 것이 된다. */
+    static Optional<Instant> purchaseChosenAt(ProductOffer row, LastChoice choice) {
+        return purchaseChosen(row, choice) ? Optional.of(Objects.requireNonNullElse(choice.chosenAt(), Instant.EPOCH)) : Optional.empty();
+    }
+
+
+    /** 사람이 결제까지 맡기는 마지막 선택을 마쳤는가. 주문서 준비만 맡긴 선택과 조건 조회는 아니다. */
+    static boolean purchaseChosen(ProductOffer row, LastChoice choice) {
+        return row.bindingId() == null && choice.lookupId() == null && "BUY".equals(choice.intent());
+    }
+
+
     String resume(ProductOffer row, LastChoice choice) {
         var item = choice.selection();
         var listing = listing(row);
@@ -172,20 +201,30 @@ class ChoiceCards {
         String instruction;
         if (choice.lookupId() != null) {
             data.put("lookupId", choice.lookupId().toString());
+            if (Boolean.TRUE.equals(candidate.noShipping())) {
+                data.put("noShipping", true);
+            }
+            if (choice.asked() != null) {
+                data.put("card", choice.asked().label());
+            }
             var unsettled = choice.consents().stream().filter(consent -> consent.state().unsettled()).toList();
             if (!unsettled.isEmpty()) {
                 var consents = data.putArray("consents");
                 unsettled.forEach(consent -> consents.addObject().put("consentId", consent.id().toString()).put("store", consent.store())
                     .put("coupon", consent.coupon()).put("state", consent.state().name()));
             }
-            instruction = "결제나 포인트 사용 없이 이 구성의 조건만 읽고 purchase_preview_report로 보고한다. 실제 주문 수량을 읽고, 확인한 옵션을 받은 options 이름에 대응시켜 보고한다. "
-                + "선택과 일치하는지 확인하고 맞지 않으면 바로잡아 다시 읽는다. 실제 할인 전 상품 합계와 포인트 차감 전 주문 합계를 모두 읽어 후보 가격에서 할인 금액을 두 번 빼지 않는다. 읽지 못한 금액은 비우고 ready=false와 failureReason으로 보고한다."
-                + ("BUY".equals(listing.scope()) ? " 보고하기 전에 이번 요청과 기억에서 결제 카드 순서와 포인트 선호를 찾아 도구 설명대로 preferred를 정하고, 읽은 적립은 rewards로 보낸다. 카드나 포인트를 대화로 묻지 않는다." : "");
+            instruction = "결제나 포인트 사용 없이 이 구성의 조건만 읽고 purchase_preview_report로 보고한다. "
+                + "주문서를 열기 전에 purchase_preview_report 설명을 읽고, 바로 주문될 수 있거나 그런지 구분할 수 없는 단추와 링크는 누르지 않는다. "
+                + "이 판매처에 광고 알림 동의만으로 받는 쿠폰이 있으면 도구 설명의 consent 순서대로 먼저 받는다. consents에 있는 동의는 화면에 단추가 남아 있어도 다시 시도하거나 누르지 않고, 결과만 확인해 그 번호로 갱신한다. "
+                + "실제 주문 수량을 읽고, 확인한 옵션을 받은 options 이름에 대응시켜 보고한다. "
+                + "선택과 일치하는지 확인하고 맞지 않으면 바로잡아 다시 읽는다. 실제 할인 전 상품 합계와 포인트 차감 전 주문 합계를 모두 읽어 후보 가격에서 할인 금액을 두 번 빼지 않는다. 읽지 못한 금액은 비우고 ready=false와 failureReason으로 보고한다. 로그인 카드를 띄웠으면 조건을 보고하지 않고 로그인을 기다린다."
+                + ("BUY".equals(listing.scope()) ? " 보고하기 전에 이번 요청과 기억에서 결제 카드 순서와 포인트 선호를 찾아 도구 설명대로 preferred를 정하고, 읽은 적립은 rewards로 보낸다. 카드나 포인트를 대화로 묻지 않는다. "
+                    + "카드와 포인트마다 다른 할인과 합계는 도구 설명대로 combinations로 보낸다. 입력에 card가 있거나 pointsKrw가 0보다 크면 사람이 그 조합의 합계를 물은 것이니 그 카드와 포인트로 읽은 줄을 꼭 넣는다." : "");
         } else {
             data.put("intent", choice.intent()).put("orderTotalKrw", choice.price().orderTotalKrw()).put("chargeKrw", choice.price().chargeKrw());
             choice.terms().cards().stream().filter(card -> card.id().equals(item.cardId())).findFirst().ifPresent(card -> data.put("card", card.label()));
             data.put("destination", choice.terms().destination());
-            instruction = row.bindingId() == null && "BUY".equals(choice.intent())
+            instruction = purchaseChosen(row, choice)
                 ? "사람이 마지막 선택을 마쳤다. 상품과 판매처, 옵션, 수량, 배송지, 카드와 포인트를 주문서와 비교한다. "
                     + "표기가 달라도 같은 주문이면 진행한다. 명백히 다른 상품이나 옵션이면 제출하지 말고 사람에게 다시 묻는다. "
                     + "submission의 quantity는 실제 주문 수량, options는 화면 표기, matchedOptions는 실제 확인한 옵션을 받은 options 이름에 대응시킨 목록이다. "

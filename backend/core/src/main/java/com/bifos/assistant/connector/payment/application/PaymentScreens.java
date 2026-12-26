@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.connector.payment.application.dto.PaymentConfirmTarget;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement.Screen;
@@ -14,6 +15,8 @@ import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.connector.payment.domain.PaymentApproval;
+import com.bifos.assistant.shared.util.ModelAnswerJson;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -97,12 +100,12 @@ public class PaymentScreens {
      * @param handedAt 넘긴 때. 그 뒤에 탭이 닫혔는지 본다
      * @param order 판단에 함께 줄 이 결제의 값
      */
-    public PaymentJudgement judge(Long userId, Long originExecutionId, String tab, Instant handedAt, Map<String, Object> order) {
-        if (tab == null || tabs.gone(userId, tab, handedAt)) {
+    public PaymentJudgement judge(BrowserKey browserKey, Long originExecutionId, String tab, Instant handedAt, Map<String, Object> order) {
+        if (tab == null || tabs.gone(browserKey, tab, handedAt)) {
             log.info("결제 화면 판단: verdict=gone");
             return PaymentJudgement.of(Screen.EXPIRED);
         }
-        Optional<LoginScreenDigest> screen = read(userId, tab);
+        Optional<LoginScreenDigest> screen = read(browserKey, tab);
         if (screen.isEmpty() || originExecutionId == null) {
             log.info("결제 화면 판단 건너뜀: reason=screen");
             return PaymentJudgement.of(Screen.UNREADABLE);
@@ -115,7 +118,7 @@ public class PaymentScreens {
         long started = System.nanoTime();
         PaymentJudgement judgement;
         try {
-            judgement = runs.run(new LoginJudgeRun(userId, originExecutionId, false, INSTRUCTIONS, input.get()))
+            judgement = runs.run(new LoginJudgeRun(browserKey.userId(), originExecutionId, false, INSTRUCTIONS, input.get()))
                 .map(PaymentScreens::parse).orElse(PaymentJudgement.of(Screen.UNREADABLE));
         } catch (RuntimeException ex) {
             judgement = PaymentJudgement.of(Screen.UNREADABLE);
@@ -140,13 +143,13 @@ public class PaymentScreens {
      *
      * @param order 판단에 함께 줄 승인값
      */
-    public Optional<PaymentConfirmTarget> confirmTarget(Long userId, Long originExecutionId, BrowserTabScope scope, String tab, Map<String, Object> order) {
-        Optional<PageRead> read = readTab(userId, scope, tab);
+    public Optional<PaymentConfirmTarget> confirmTarget(BrowserKey browserKey, Long originExecutionId, BrowserTabScope scope, String tab, Map<String, Object> order) {
+        Optional<PageRead> read = readTab(browserKey, scope, tab);
         if (read.isEmpty() || originExecutionId == null) {
             log.info("확정 단추 판단 건너뜀: reason=screen");
             return Optional.empty();
         }
-        Optional<JsonNode> answer = ask(userId, originExecutionId, CONFIRM_INSTRUCTIONS, order, read.get());
+        Optional<JsonNode> answer = ask(browserKey.userId(), originExecutionId, CONFIRM_INSTRUCTIONS, order, read.get());
         Optional<PaymentConfirmTarget> target = answer.flatMap(node -> ref(node, read.get()).map(ref -> new PaymentConfirmTarget(ref,
             read.get().screen(List.of(ref)), node.path("productMatches").isBoolean() && node.path("productMatches").booleanValue(),
             node.path("optionsMatch").isBoolean() ? node.path("optionsMatch").booleanValue() : null,
@@ -179,12 +182,12 @@ public class PaymentScreens {
 
 
     /** 지금 화면이 그 탭이면 읽는다. 다른 탭이거나 읽지 못하면 빈 값이다. */
-    private Optional<PageRead> readTab(Long userId, BrowserTabScope scope, String tab) {
+    private Optional<PageRead> readTab(BrowserKey browserKey, BrowserTabScope scope, String tab) {
         if (tab == null) {
             return Optional.empty();
         }
         try {
-            ScreenRead seen = screens.readLeavingAlerts(userId, scope, List.of());
+            ScreenRead seen = screens.readLeavingAlerts(browserKey, scope, List.of());
             return seen.read().status() == PageReadStatus.OK && tab.equals(seen.tabId()) && seen.connectorId() == null
                 ? Optional.of(seen.read()) : Optional.empty();
         } catch (RuntimeException ex) {
@@ -199,7 +202,7 @@ public class PaymentScreens {
             return Optional.empty();
         }
         try {
-            return runs.run(new LoginJudgeRun(userId, originExecutionId, false, instructions, input.get())).flatMap(PaymentScreens::object);
+            return runs.run(new LoginJudgeRun(userId, originExecutionId, false, instructions, input.get())).flatMap(ModelAnswerJson::object);
         } catch (RuntimeException ex) {
             return Optional.empty();
         }
@@ -214,21 +217,6 @@ public class PaymentScreens {
         }
         String ref = target.stringValue();
         return read.element(ref).isPresent() ? Optional.of(ref) : Optional.empty();
-    }
-
-
-    static Optional<JsonNode> object(String answer) {
-        int start = answer.indexOf('{');
-        int end = answer.lastIndexOf('}');
-        if (start < 0 || end <= start) {
-            return Optional.empty();
-        }
-        try {
-            JsonNode node = JSON.readTree(answer.substring(start, end + 1));
-            return node.isObject() ? Optional.of(node) : Optional.empty();
-        } catch (RuntimeException ex) {
-            return Optional.empty();
-        }
     }
 
 
@@ -262,26 +250,26 @@ public class PaymentScreens {
 
 
     private static String pageInput(Map<String, Object> order, PageRead read, String text, List<Map<String, Object>> elements) {
-        Map<String, Object> page = new LinkedHashMap<>();
-        page.put("site", read.site());
-        page.put("title", read.title());
-        page.put("text", text);
-        page.put("elements", elements);
+        ElementPage page = new ElementPage(read.site(), read.title(), text, elements);
         String wrapped = JSON.writeValueAsString(page).replace("</", "<\\/");
         return JSON.writeValueAsString(Map.of("order", order)) + "\n<external-data>\n" + wrapped + "\n</external-data>";
     }
 
 
+    /** 넘긴 결제 화면의 글이다. */
+    @JsonPropertyOrder({"url", "title", "texts"})
+    private record TextPage(String url, String title, List<String> texts) {
+    }
+
+    /** 단추를 고를 화면의 글과 요소다. 요소는 화면 읽기({@code PageRead})가 준 모양에서 칸만 골랐다. */
+    @JsonPropertyOrder({"site", "title", "text", "elements"})
+    private record ElementPage(String site, String title, String text, List<Map<String, Object>> elements) {
+    }
+
+
     static PaymentJudgement parse(String answer) {
-        int start = answer.indexOf('{');
-        int end = answer.lastIndexOf('}');
-        if (start < 0 || end <= start) {
-            return PaymentJudgement.of(Screen.UNREADABLE);
-        }
-        JsonNode node;
-        try {
-            node = JSON.readTree(answer.substring(start, end + 1));
-        } catch (RuntimeException ex) {
+        JsonNode node = ModelAnswerJson.object(answer).orElse(null);
+        if (node == null) {
             return PaymentJudgement.of(Screen.UNREADABLE);
         }
         Screen screen;
@@ -298,9 +286,9 @@ public class PaymentScreens {
     }
 
 
-    private Optional<LoginScreenDigest> read(Long userId, String tab) {
+    private Optional<LoginScreenDigest> read(BrowserKey browserKey, String tab) {
         try {
-            return elements.systemDigest(userId, tab);
+            return elements.systemDigest(browserKey, tab);
         } catch (RuntimeException ex) {
             return Optional.empty();
         }
@@ -320,10 +308,7 @@ public class PaymentScreens {
 
 
     static String input(Map<String, Object> order, LoginScreenDigest screen) {
-        Map<String, Object> page = new LinkedHashMap<>();
-        page.put("url", screen.url());
-        page.put("title", screen.title());
-        page.put("texts", screen.texts().stream().map(LoginScreenDigest.Text::text).toList());
+        TextPage page = new TextPage(screen.url(), screen.title(), screen.texts().stream().map(LoginScreenDigest.Text::text).toList());
         // 화면 글이 감싸기를 닫지 못하게 닫는 표시의 / 를 JSON 의 \/ 로 바꾼다
         String wrapped = JSON.writeValueAsString(page).replace("</", "<\\/");
         return JSON.writeValueAsString(Map.of("order", order)) + "\n<external-data>\n" + wrapped + "\n</external-data>";

@@ -8,6 +8,8 @@ import { ReplyPreview } from "./reply-box";
 import { SkillCommandMenu } from "./skill-command-menu";
 import { skillOptionId } from "./skill-command";
 import { ModelTierPicker } from "./model-picker";
+import { SharedQuotaNotice } from "./shared-quota-notice";
+import { useModelTiers } from "./use-model-tiers";
 import { Props } from "./composer-types";
 import { AttachMenu } from "./attach-menu";
 import { AttachmentPreviews } from "./attachment-previews";
@@ -19,6 +21,8 @@ import { useComposerInput } from "./use-composer-input";
 import { useComposerOutgoing } from "./use-composer-outgoing";
 import { useOutgoingNavigation } from "./use-outgoing-navigation";
 import {
+  isDocumentName,
+  manyPhotosNotice,
   MAX_ATTACHMENTS,
   MAX_ATTACHMENT_BYTES,
 } from "./composer-attachment-utils";
@@ -71,6 +75,11 @@ export function Composer(props: Props) {
   } = state;
   const composerModel = useComposerModel({ ...state, ...props });
   const { saveModelTier } = composerModel;
+  const modelTiers = useModelTiers({
+    agentCode,
+    conversationId: props.conversationId,
+    running,
+  });
   const composerAttachments = useComposerAttachments({
     ...state,
     ...props,
@@ -103,6 +112,10 @@ export function Composer(props: Props) {
   } = composerInput;
   const canAttachText = acceptsAttachments && readsDocuments !== false;
   const remaining = MAX_MESSAGE_LENGTH - value.length;
+  const photoCount = items.filter(
+    (item) => item.status !== "error" && !isDocumentName(item.file.name),
+  ).length;
+  const photosNotice = manyPhotosNotice(photoCount, reply?.target);
 
   useEffect(() => {
     onBlockingChange?.(blocking);
@@ -129,7 +142,7 @@ export function Composer(props: Props) {
             conversationId={props.conversationId}
             onClear={reply.onClear}
           />
-          {running && reply.target.planChoices === undefined ? (
+          {running && reply.target.planEdit === undefined ? (
             // 대기 줄은 글만 받아 집은 것을 붙일 수 없다(스펙 chat-reference DECISION18). 계획 카드의 「고칠게요」 답장은 대기 줄로 간다
             <p
               data-testid="reply-wait"
@@ -149,6 +162,17 @@ export function Composer(props: Props) {
           {pickNotice}
         </p>
       ) : null}
+
+      {photosNotice ? (
+        <p
+          data-testid="many-photos-notice"
+          className="mb-2 text-xs text-muted-foreground"
+        >
+          {photosNotice}
+        </p>
+      ) : null}
+
+      <SharedQuotaNotice data={modelTiers.data} />
 
       {/* 입력창은 두 줄이다. 위 줄은 글 칸, 아래 줄은 왼쪽에 「＋」 와 모델 단계, 오른쪽에 중지와 보내기다
           (docs/features/chat/app-shell/spec.md 의 REQ8). 입력창 밖에 따로 떠 있는 줄을 두지 않는다. */}
@@ -239,7 +263,7 @@ export function Composer(props: Props) {
         ) : null}
         <div
           data-testid="composer-actions"
-          className="flex min-w-0 items-center gap-1"
+          className="flex min-w-0 flex-wrap items-center gap-2"
         >
           {acceptsAttachments ? (
             <AttachMenu
@@ -249,10 +273,12 @@ export function Composer(props: Props) {
               documentsBlocked={readsDocuments === false}
             />
           ) : null}
-          <div className="flex min-w-0 shrink">
+          {/* 글자를 크게 하면 단계 이름이 잘리는 대신 오른쪽 단추가 다음 줄로 내려간다. */}
+          <div className="flex max-w-max min-w-0 shrink grow basis-18">
             <ModelTierPicker
-              agentCode={agentCode}
-              conversationId={props.conversationId}
+              data={modelTiers.data}
+              onDataChange={modelTiers.setData}
+              onOpen={() => void modelTiers.refreshQuota()}
               mode={modelSelectionMode}
               tier={modelTier}
               onChange={saveModelTier}

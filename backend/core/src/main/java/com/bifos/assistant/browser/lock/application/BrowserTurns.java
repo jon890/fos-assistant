@@ -46,6 +46,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class BrowserTurns {
 
+    /** 옛 사람 차지를 버리고 다시 훑는 횟수의 상한이다 */
+    private static final int MAX_REFRESHES = 3;
+
     private final BrowserHumanCharge charge;
     private final BrowserTurnHolders holders;
     private final ApplicationEventPublisher events;
@@ -68,7 +71,7 @@ public class BrowserTurns {
         BrowserTurnAnswer answer;
         BrowserTurnHolder received = null;
         synchronized (line) {
-            Optional<HumanCharge> human = BrowserTurnRefresh.latest(read, charge.lastKnown(userId));
+            Optional<HumanCharge> human = BrowserTurnRefresh.current(read, charge.lastKnown(userId));
             line.touch(key);
             line.remember(key, conversationId);
             if (parks) {
@@ -77,12 +80,13 @@ public class BrowserTurns {
             granted = Optional.empty();
             if (BrowserTurnRefresh.humanHolds(human)) {
                 line.reserveHolder(BrowserTurnRefresh.reasonOf(human));
-                answer = line.whileHuman(key, clock.instant());
+                answer = line.whileHuman(key, BrowserTurnRefresh.takenNow(human), clock.instant());
             } else {
                 granted = line.promote(clock.instant());
                 answer = line.peek(key, conversationId, clock.instant());
             }
             answer = countHeld(line, key, answer);
+            wakeOther(line, granted, answer);
             if (answer.granted()) {
                 received = line.holder;
                 line.holder.used = true;
@@ -131,10 +135,11 @@ public class BrowserTurns {
     }
 
 
-    /** 차례가 오거나 {@code max} 가 지날 때까지 기다린다. 쓴 것으로 적지 않으므로 받은 차례는 다음 브라우저 호출이 쓴다. 맡아 둔 열쇠면 바로 그 까닭을 답한다. 기다린 시간은 벽시계가 아니라 흐른 시간으로 센다. 시계를 멈춘 테스트에서도 상한에 끝난다. */
+    /** 차례가 오거나 {@code max} 가 지날 때까지 기다린다. 쓴 것으로 적지 않으므로 받은 차례는 다음 브라우저 호출이 쓴다. 맡아 둔 열쇠면 바로 그 까닭을 답한다. 기다린 시간은 벽시계가 아니라 흐른 시간으로 센다. 시계를 멈춘 테스트에서도 상한에 끝난다. 사람 차지를 읽기 전부터 기다리기 직전까지 깨우는 신호가 왔으면 기다리지 않고 다시 확인한다. */
     public BrowserTurnAnswer await(Long userId, String key, Long conversationId, Duration max) {
         long deadline = System.nanoTime() + max.toNanos();
         BrowserTurnLine line = line(userId);
+        long seen = signals(line);
         BrowserTurnAnswer answer = peekWaiting(userId, line, key, conversationId);
         while (!answer.granted() && answer.reason() != BrowserTurnReason.TAKEN && answer.reason() != BrowserTurnReason.HANDED) {
             long left = (deadline - System.nanoTime()) / 1_000_000;
@@ -143,11 +148,14 @@ public class BrowserTurns {
             }
             synchronized (line) {
                 try {
-                    line.wait(left);
+                    if (line.signals == seen) {
+                        line.wait(left);
+                    }
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                     return answer;
                 }
+                seen = line.signals;
             }
             answer = peekWaiting(userId, line, key, conversationId);
         }
@@ -226,10 +234,10 @@ public class BrowserTurns {
         Optional<String> granted = Optional.empty();
         synchronized (line) {
             result = work.apply(line);
-            if (!BrowserTurnRefresh.humanHolds(BrowserTurnRefresh.latest(read, charge.lastKnown(userId)))) {
+            if (!BrowserTurnRefresh.humanHolds(BrowserTurnRefresh.current(read, charge.lastKnown(userId)))) {
                 granted = line.promote(clock.instant());
             }
-            line.notifyAll();
+            line.wake();
         }
         flush(userId, line, granted);
         return result;
@@ -254,6 +262,12 @@ public class BrowserTurns {
     }
 
 
+    /** 사람이 원격 화면에 마지막으로 입력한 시각이다. 없으면 빈 값이다. */
+    Optional<Instant> lastHumanInput(Long userId) {
+        return read(userId, Optional.empty(), line -> Optional.ofNullable(line.lastHumanInput));
+    }
+
+
     Instant now() {
         return clock.instant();
     }
@@ -273,21 +287,15 @@ public class BrowserTurns {
 
     /** 막힌 채 서버가 다시 떴거나 줄에서 빠진 브라우저 대기 하위 작업을 줄 끝에 다시 세운다. 이미 쥐었거나 섰으면 그대로다. 멈춘 순서로 부른다. */
     public void enqueueBlocked(Long userId, String key) {
-        BrowserTurnLine line = line(userId);
-        Optional<String> granted = Optional.empty();
-        synchronized (line) {
+        change(userId, line -> {
             line.touch(key);
             line.parking.add(key);
             line.blocked.add(key);
             if (!line.holds(key) && !line.reserved.containsKey(key)) {
                 line.waiting.add(key);
             }
-            if (!BrowserTurnRefresh.humanHolds(charge.known(userId))) {
-                granted = line.promote(clock.instant());
-            }
-            line.notifyAll();
-        }
-        flush(userId, line, granted);
+            return null;
+        });
     }
 
 
@@ -319,7 +327,7 @@ public class BrowserTurns {
             line.touch(from);
             line.touch(to);
             if (line.replace(from, to, clock.instant())) {
-                line.notifyAll();
+                line.wake();
             }
         }
         flush(userId, line, Optional.empty());
@@ -344,16 +352,28 @@ public class BrowserTurns {
 
     /**
      * 그 사용자의 줄을 다시 본다. 사람 차지와 열쇠의 상태를 읽고, 끝난 것을 빼고, 사람 차지가 끝났으면 맡아 둔 자리부터 차례를 준다. turn 이 닫히거나 하위
-     * 작업이 멈춘 뒤, 주인이 바뀐 뒤와 주기마다 부른다. 상태를 묻는 동안은 줄을 잠그지 않는다.
+     * 작업이 멈춘 뒤, 주인이 바뀐 뒤와 주기마다 부른다. 상태를 묻는 동안은 줄을 잠그지 않는다. 그 사이 사람 차지가 끝나 다른 훑기가 차례를 줬으면 옛 사람 차지로
+     * 그 차례를 거두지 않도록, 읽은 것을 버리고 처음부터 다시 읽는다.
      */
     public void refresh(Long userId) {
         BrowserTurnLine line = lines.get(userId);
         if (line == null) {
             return;
         }
+        for (int round = 0; round < MAX_REFRESHES; round++) {
+            if (refreshOnce(userId, line)) {
+                return;
+            }
+        }
+        log.info("browser turn refresh left to next sweep userId={}", userId);
+    }
+
+
+    /** 줄을 한 번 다시 본다. 읽는 사이 사람 차지가 끝나 읽은 것이 옛 판정이면 거짓이고, 그 판정으로는 줄을 바꾸지 않는다. */
+    private boolean refreshOnce(Long userId, BrowserTurnLine line) {
         Optional<HumanCharge> human = readCharge(userId);
         if (human.isEmpty()) {
-            return;
+            return true;
         }
         Set<String> keys;
         long since;
@@ -370,7 +390,11 @@ public class BrowserTurns {
         Optional<String> granted = Optional.empty();
         boolean cleanup;
         boolean enforceLimit;
+        boolean outdated = false;
         synchronized (line) {
+            if (BrowserTurnRefresh.outdated(human, charge.lastKnown(userId))) {
+                return false;
+            }
             var result = BrowserTurnRefresh.apply(line, states, since, clock.instant(), properties.current(), BrowserTurnRefresh.latest(human, charge.lastKnown(userId)),
                 handoff, remoteOpen, keys);
             granted = result.granted();
@@ -392,6 +416,9 @@ public class BrowserTurns {
                     screens.trim(userId, true);
                 }
                 completed = true;
+            } catch (RuntimeException ex) {
+                // 던지면 아래에서 준 차례의 사건이 사라져 받은 일이 시작하지 않는다. 남은 창은 다음 차례가 시작할 때 다시 상한에 맞춘다
+                log.warn("browser turn cleanup failed userId={} kind={}", userId, ex.getClass().getSimpleName());
             } finally {
                 Optional<HumanCharge> current = readCharge(userId);
                 synchronized (line) {
@@ -401,6 +428,7 @@ public class BrowserTurns {
                         line.resuming.remove(expired);
                         line.forget(expired);
                     }
+                    outdated = BrowserTurnRefresh.outdated(current, charge.lastKnown(userId));
                     boolean available = !BrowserTurnRefresh.humanHolds(current);
                     cleanup = completed && available && line.cleanupPending && line.reserved.isEmpty() && line.holder == null;
                     line.passing = cleanup;
@@ -410,11 +438,12 @@ public class BrowserTurns {
                     } else if (available) {
                         granted = line.promote(clock.instant());
                     }
-                    line.notifyAll();
+                    line.wake();
                 }
             }
         }
         flush(userId, line, granted);
+        return !outdated;
     }
 
 
@@ -440,18 +469,25 @@ public class BrowserTurns {
     }
 
 
+    private static long signals(BrowserTurnLine line) {
+        synchronized (line) {
+            return line.signals;
+        }
+    }
+
+
     /** 기다리는 열쇠의 차례를 다시 확인한다. */
     private BrowserTurnAnswer peekWaiting(Long userId, BrowserTurnLine line, String key, Long conversationId) {
         Optional<HumanCharge> read = charge.known(userId);
         Optional<String> granted = Optional.empty();
         BrowserTurnAnswer answer;
         synchronized (line) {
-            Optional<HumanCharge> human = BrowserTurnRefresh.latest(read, charge.lastKnown(userId));
+            Optional<HumanCharge> human = BrowserTurnRefresh.current(read, charge.lastKnown(userId));
             line.touch(key);
             line.remember(key, conversationId);
             if (BrowserTurnRefresh.humanHolds(human)) {
                 line.reserveHolder(BrowserTurnRefresh.reasonOf(human));
-                answer = line.whileHuman(key, clock.instant());
+                answer = line.whileHuman(key, BrowserTurnRefresh.takenNow(human), clock.instant());
             } else {
                 granted = line.promote(clock.instant());
                 answer = line.peek(key, conversationId, clock.instant());
@@ -460,9 +496,18 @@ public class BrowserTurns {
                 }
             }
             answer = countHeld(line, key, answer);
+            wakeOther(line, granted, answer);
         }
         flush(userId, line, granted);
         return answer;
+    }
+
+
+    /** 청하거나 기다리는 쪽의 확인이 줄 앞의 다른 일에 차례를 줬으면 그 일이 기다리는 중일 수 있어 깨운다. 차례가 넘어가지 않았거나 스스로 받았으면 깨우지 않는다. */
+    private static void wakeOther(BrowserTurnLine line, Optional<String> granted, BrowserTurnAnswer answer) {
+        if (granted.isPresent() && !answer.granted()) {
+            line.wake();
+        }
     }
 
 

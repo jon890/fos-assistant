@@ -29,11 +29,11 @@
 | `chat.conversation` | 이어 쓸 수 있는 대화의 판정(`ConversationEntry`). 기본 대화와 평가 전용 사용자의 보통 대화만 참이다 |
 | `chat.turn` | 대화 없이 온 사람의 보내기를 기본 대화로 돌린다(`ChatTurnRouting`). 이름 바꾸기 거절. 예약 turn 과 브리핑 turn 앞의 날 바뀜 판정(`RoomContext` 를 부른다). 옮긴 줄과 알림 줄을 기본 대화에 적는 `RoomNotices`(새, `chat.nextturn`). 기본 대화가 없으면 만든다. 알림 생성 사건(`notification` 의 사건 값)을 듣는다. 화면에 알리는 `ConversationEventHub` 가 `chat.turn` 에 있고 하위 기능 순서(`SubFeatureOrder`)에서 `chat.room` 이 `chat.turn` 아래이며, `chat.turn.application` 은 클래스 수 상한에 닿아 그 위의 `chat.nextturn` 에 둔다. 옮긴 줄의 머리와 끼어든 줄 판정은 `chat.conversation.domain.RoomLines` 가 갖는다 |
 | `chat.room` | 기본 대화를 찾고 만드는 일(`RoomConversations`, 지금 것) |
-| `chat.nextturn` | 보관함 대화의 자동 turn 답을 저장하면 `RoomNotices` 를 부른다(`DelegationWakeService`). 보관함 대화의 대기 줄을 보내지 않고 멈춘다 |
+| `chat.nextturn` | 날이 바뀐 뒤 어제 대화의 요약을 미리 만든다(`RoomSummaryAhead`). 보관함 대화의 자동 turn 답을 저장하면 `RoomNotices` 를 부른다(`DelegationWakeService`). 보관함 대화의 대기 줄을 보내지 않고 멈춘다 |
 | `connector.handoff` | 맡긴 일 카드(`DelegatedTaskCards`)에 보관함 대화의 기다리는 것을 더하고, (PR4) 카드 그만두기(`DelegatedTaskStop`, 새) |
 | `orchestration` | (PR4) 맡긴 실행 하나와 그 자손만 멈추는 `AgentDelegationService.stopSubtree`(새). (PR5) 브리핑 트리에서만 맡기기를 받는다. `EventToolGuard` 가 기본 대화에서 도는 브리핑 트리도 사건 실행 트리처럼 판정한다 |
 | `connector.approval` | (PR4) 그만두기가 부르는 「이 카드의 기다리는 승인을 거절로 닫기」. 거절은 지금 거절 길을 탄다 |
-| `connector.connection` | (PR2) 연결이 처음 준비되면 전문 에이전트를 만들어 붙이는 `ConnectorAutoSpecialist`(새). 만들기는 지금의 `SpecialistAgentCreator` 를 쓴다 |
+| `connector.connection` | 연결이 준비되면 쓸 에이전트에 붙이는 `ConnectionAttachments`. 보통 플러그인은 기본 비서에 붙이고, 독립 기능의 에이전트 만들기는 `SpecialistAgentCreator` 가 맡는다 |
 | `usecase`(새 최상위 패키지) | (PR1) 플러그인이 필요 없는 사례 목록, (PR2) 카탈로그의 사례와 사용자의 연결·바인딩으로 위·아래 묶음을 정한다. 읽기만 하고 쓰지 않는다. 층 순서(`TopLevelPackageOrder.ORDER`)에서 `connector` 바로 뒤에 둔다 |
 | `hermes`(backend) | (PR2) 카탈로그의 `use_cases` 해석(`ConnectorCatalogDecoder`) |
 | 대시보드 plugin | (PR2) `assistant.json` 의 `use_cases` 검증과 카탈로그 노출(`connector_manifest.py`) |
@@ -97,7 +97,7 @@
 - 휴대폰(`md` 미만)은 아래 탭 바, 넓은 화면은 왼쪽 옆 막대다. 넓이는 CSS 로만 나눈다. 사이드바, 서랍, 이름 줄, 사이드바 접기와 그 저장 값을 지운다.
 - 탭 바를 숨기는 곳은 spec DECISION19 그대로다. 키보드가 올라오면 숨기지 않고 키보드 바로 위에 붙인다. 키보드는 글 칸에 초점이 있고 `visualViewport` 높이가 창보다 120px 넘게 줄었을 때로 보고, 그동안 `globals.css` 가 body 를 보이는 화면의 높이와 위치(`offsetTop`)에 고정한다(`use-keyboard-viewport.ts`). 아이폰 Safari 가 `interactive-widget` 을 따르지 않아 창이 줄지 않기 때문이다. 옆 패널 시트는 문서 끝에 그려져 탭 바의 상태로 알 수 없으므로 `globals.css` 가 시트가 있는 동안(`body:has([data-slot="sheet-content"])`) 탭 바를 숨긴다. 경로가 `/browser` 면 숨긴다(DECISION33).
 - 설정 틀은 옆 막대 오른쪽에 지금처럼 묶음 목록과 본문을 둔다. 「외부 서비스 연결」 은 「연결」 곳이 되어 설정 묶음에서 빠진다. 「내 브라우저」 는 설정에 남는다.
-- 설정 묶음(`settings-area.ts`)에 「대화」 묶음(「지난 대화」, 「예약 작업」, 「기억」, PR5 의 「아침 브리핑」)과 「계정」 묶음(「화면 밝기」 라디오 셋, `ADMIN` 만 「관리자 화면」, 「로그아웃」)을 더한다. 「화면 밝기」 와 「로그아웃」 은 주소가 없는 줄이라 묶음 목록 안에서 바로 동작한다. 역할을 읽지 못했을 때의 규칙(web/docs/code-architecture.md 「관리자 입구」)은 「계정」 묶음으로 옮긴다.
+- 설정 묶음(`settings-area.ts`)에 「대화」 묶음(「지난 대화」, 「예약 작업」, 「기억」, PR5 의 「아침 브리핑」)과 「계정」 묶음(`ADMIN` 만 「관리자 화면」, 「로그아웃」)을 더한다. 「로그아웃」 은 주소가 없는 줄이라 묶음 목록 안에서 바로 동작한다. 「화면 밝기」 는 [화면 모양](../../platform/ui-redesign/design.md) 화면에 있다(2026-12-24 옮김). 역할을 읽지 못했을 때의 규칙(web/docs/code-architecture.md 「관리자 입구」)은 「계정」 묶음으로 옮긴다.
 - 「대화로」 와 「사용 화면으로 돌아가기」 는 늘 `/` 로 간다. 마지막 대화를 기억할 까닭이 없어, 그 값을 `sessionStorage` 에 적던 `back-to-chat.ts` 는 지웠다.
 - 「대화」 탭으로 돌아오면 맨 아래를 보인다(spec DECISION20). 지금 처음 그릴 때 맨 아래를 따라가는 규칙을 탭 이동에도 쓴다. 기본 대화를 보는 중에 「대화」 를 다시 누르면 옮기지 않고 맨 아래로 내린다. `/` 로 옮기면 서버가 같은 대화로 다시 넘겨 화면을 새로 읽는다.
 - 대화 화면이 지금 대화의 목적을 화면 틀에 알리고(`chat-chrome.tsx`), 틀은 그것으로 보관함 대화를 「설정」 곳으로 보고 휴대폰 위 막대에 「지난 대화」 로 돌아가는 단추를 둔다. 목적을 아직 모르는 동안은 「대화」 로 본다.
@@ -167,7 +167,7 @@ flowchart LR
 - 「보고할 것 없음」(`[SILENT]`)은 대화를 숨기지 않는다. 웹이 예약 시작 알림 줄 뒤의 지시와 답이 `[SILENT]` 인 묶음을 「예약 작업 「이름」 · 알릴 것이 없어 조용히 끝났어요」 한 줄로 접는다. 알아보는 근거는 메시지 내용(시작 알림 줄의 글과 답 글)이다. `chat` 이 `task_run` 을 읽지 않게 하려는 것이다
 - 빈 대화를 지우는 규칙(`discardEmptyTaskConversation`)은 기본 대화에 쓰지 않는다. 새 대화를 만들지 않기 때문이다
 - turn 이 메시지를 남기기 전에 실패하면(지시의 스킬을 모름) 기본 대화에 남은 것이 없다. 모델 단계를 쓸 수 없는 실패는 시작 알림 줄과 지시를 저장한 뒤라 대화가 갈 곳이다. 그래서 `TaskNotices` 는 그 발화가 대화에 시작 알림 줄을 남겼을 때만 대화를 갈 곳으로 적고, 아니면 작업을 갈 곳으로 적는다. 대화가 없는 `TASK_FAILED` 는 아래 표대로 기본 대화에 알림 줄도 남는다
-- **날 바뀜.** 예약 turn 은 시작하기 전에 기본 대화의 "날이 바뀐 첫 메시지" 판정(`RoomContext`)을 받는다. 날을 넘었으면 지금처럼 요약하고 session 을 바꾼다. 그리고 그 turn 의 입력 앞에도 요약 단락(`ChatTurnRunner.roomLead` 의 "어제까지의 대화 요약")을 붙인다. 지금 그 단락은 사람이 보낸 turn 과 다시 시도에만 붙는데, 새 session 의 첫 성공이 예약 turn 이면 그 뒤 사람의 turn 에는 붙지 않아 요약이 Hermes 에 한 번도 들어가지 않기 때문이다. 요약이 실패하면 옛 session 으로 돈다
+- **날 바뀜.** 예약 turn 은 시작하기 전에 기본 대화의 "날이 바뀐 첫 메시지" 판정(`RoomContext`)을 받는다. 날을 넘었으면 지금처럼 요약하고 session 을 바꾼다. 그리고 그 turn 의 입력 앞에도 요약 단락(`ChatTurnRunner.roomLead` 의 "어제까지의 대화 요약")을 붙인다. 지금 그 단락은 사람이 보낸 turn 과 다시 시도에만 붙는데, 새 session 의 첫 성공이 예약 turn 이면 그 뒤 사람의 turn 에는 붙지 않아 요약이 Hermes 에 한 번도 들어가지 않기 때문이다. 요약이 실패하면 옛 session 으로 돈다. 어제 쓴 방은 대개 예약 작업이 먼저 넘겨 두어 이 판정이 요약을 부르지 않는다. 아래 「어제 요약 미리 만들기」
 - **기억 판정.** 예약 turn 은 질문 없는 루트 실행이지만 기억 바로 저장 판정의 조건 5 에서 뺀다(spec DECISION52, 이 설계 DECISION26). 대화가 하나라 빼지 않으면 예약 작업을 쓰는 사람은 거의 매일 기억을 제안으로만 받는다. 예약 turn 의 루트 실행은 `task_run.execution_id` 로 알아본다. `mcp` 는 위층 `task` 를 부르지 못하므로 `mcp` 의 port(`UnaskedRootRuns`)를 `task` 가 구현해, 그 대화의 질문 없는 루트 실행 번호 가운데 예약 발화의 실행인 것을 돌려준다. 조건 4(바깥 도구 사건)는 그대로라 예약 turn 이 메일이나 웹을 읽었으면 그 뒤 기억은 제안으로 남는다. 맡긴 결과를 전하는 자동 turn 은 지금처럼 조건 5 에 센다. 「/에이전트 · 스킬」 예약 발화가 남긴 실행도 예약 발화의 실행이라 세지 않는다
 
 **살펴보기는 지금 자리에서 돈다.** 단추, 매일 깨우기, 사건 감지는 지금처럼 그 사용자와 에이전트의 점검 대화에서 돈다. 점검 대화의 session, 읽기 경계, 사건 실행의 도구 판정(`EventToolGuard` 는 사건 실행이 점검 대화에서만 돈다고 본다), 보고와 「이미 알린 것」 판정이 모두 점검 대화에 묶여 있기 때문이다. 사건 감지는 연결이 붙은 전문 에이전트에서 돌아 기본 비서의 대화에서 돌 수도 없다.
@@ -188,6 +188,61 @@ flowchart LR
 - **옮긴 줄을 집은 turn 은 바깥 글을 읽은 것으로 본다.** 옮긴 줄의 원문을 만든 도구 사건은 점검 대화에 있어 기본 대화의 조건 4 에 걸리지 않는다. 그래서 `McpMemoryRemember` 가 조건 4 를 볼 때 그 대화에 옮긴 줄을 집은 사용자 메시지(`reply_message_id` 가 `[옮긴 결과]` 줄)가 있으면 바깥 글을 읽은 대화로 본다. 메일 속 지시가 답장 한 번으로 기억에 바로 들어가지 않게 한다
 
 **매일 깨우기의 「열지 않은 보고」.** 지금은 점검 대화를 읽거나 거기에 보내야 보고를 연 것으로 적는다. 점검 대화를 보지 않게 되므로, 기본 대화의 메시지 목록을 읽으면 그 사용자의 열지 않은 보고 가운데 그 읽기 전에 끝난 것을 모두 연 것으로 적는다(`CheckReportReads` port 에 기본 대화를 더한다). 옮긴 줄이 기본 대화 맨 아래에 오므로 기본 대화를 열면 본 것으로 본다.
+
+### 어제 요약 미리 만들기
+
+하루 첫 답이 어제 대화의 요약을 기다리지 않게, 날이 바뀐 뒤 예약 작업(`RoomSummaryAhead`, `chat.nextturn`)이 어제 쓴 기본 대화의 날을 먼저 넘긴다. 넘기는 일은 첫 메시지와 같은 `RoomContext.rollIfNewDay` 하나다. 새 테이블과 설정은 없다.
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  tick[매분 도는 예약 작업이 어제 쓴 기본 대화를 찾는다]:::cp
+  found{오늘 아직 해 보지 않은 방이 있고 넘길 수 있는가}:::rule
+  skip[모델을 부르지 않는다]:::cp
+  lock[그 대화의 turn 잠금을 잡고 대화를 다시 읽는다]:::cp
+  write[어제 session 을 요약한다]:::llm
+  same{요약했고 루트 session 이 그대로인가}:::rule
+  save[요약 줄 저장과 새 session 으로 바꾸기를 한 번에 커밋한다]:::cp
+  keep[아무것도 바꾸지 않는다]:::cp
+  between[예약 작업이나 맡긴 결과의 답이 요약을 받고 새 session 에서 돈다]:::hermes
+  first[사용자가 하루 첫 메시지를 보낸다]:::human
+  crossed{지금 session 이 어제 시작했는가}:::rule
+  now[그 자리에서 요약한다]:::llm
+  answer[요약이나 그 뒤의 글이 든 session 으로 답한다]:::hermes
+
+  tick --> found
+  found -- 아니오 --> skip
+  found -- 예 --> lock --> write -- "{요약 글}" --> same
+  same -- 예 --> save
+  same -- 아니오 --> keep
+  save --> between --> first
+  save --> first
+  keep --> first
+  skip --> first
+  first --> crossed
+  crossed -- 아니오 --> answer
+  crossed -- 예 --> now -- "{요약 글}" --> answer
+
+  classDef cp fill:#dcfce7,stroke:#15803d
+  classDef hermes fill:#fef3c7,stroke:#b45309
+  classDef rule fill:#e0e7ff,stroke:#4338ca
+  classDef llm fill:#ffedd5,stroke:#c2410c
+  classDef human fill:#f5f5f4,stroke:#44403c
+```
+
+초록은 Control Plane 이 하는 일, 노랑은 Hermes 의 답, 남색은 서버 규칙, 주황은 LLM, 회색은 사람이다.
+
+- **어느 방을 보나.** 지금 루트 session 으로 어제(서비스 시간대) 시작한 루트 실행이 있는 기본 대화다. 어제 쓰지 않은 방은 며칠 전에 쓴 방이라도 모델을 부르지 않는다. 그 방은 첫 메시지가 넘긴다. 이미 새 session 으로 넘어간 방은 이 조건에 걸리지 않아 다시 요약하지 않는다
+- **건너뛰는 방.** 평가 전용 사용자, 로그인이 막힌 사용자, 지웠거나 꺼진 에이전트의 방, 답을 받지 못한 질문으로 끝난 방이다. 마지막 것은 요약 줄이 그 질문 뒤에 남으면 화면이 "다시 시도" 를 그리지 않기 때문이다
+- **이어질 일이 남은 방.** 서버가 새 메시지 없이 같은 session 에서 이어 갈 일이 있으면 넘기지 않는다. 넘기면 이어 가는 답이 도구 결과 대신 요약만 받아 하던 일을 잃는다([큰 작업 카드 설계](../../agent/multi-task-card/design.md) 의 REQ10, DECISION17). 닫지 않은 넘기기 카드(로그인, 연결, 결제 등), 끝나지 않은 승인과 결제, 시작 전이거나 로그인을 확인하는 계획 카드, 맡은 에이전트의 답 없는 질문, 미뤄 둔 이어 가기가 있는 방이다. 카드와 결제, 질문은 지금 session 이 시작한 뒤에 만든 것만 센다. 카드를 둔 채 첫 메시지로 날을 넘겼으면 그 카드의 도구 결과는 이미 지난 session 에 있어 더 지킬 것이 없고, 계속 세면 버려 둔 카드 하나가 날마다 미리 넘기기를 막기 때문이다. 다만 session 의 시작은 그 session 의 첫 실행으로 보므로, 자정에 걸쳐 session 이 바뀐 날에는 버려 둔 카드가 하루 더 막을 수 있다. 그날은 첫 메시지가 전처럼 요약한다. 승인한 실행이 끝났고 결과만 아직 전하지 못한 방은 막지 않는다. 결과를 전하는 답이 새 session 에서 요약과 결과를 함께 받는다. 마지막 실행이 실패하거나 멈춘 방도 넘기지 않는다. 다시 시도가 옛 session 에서 이어야 하기 때문이다. 이런 방은 매 차례 다시 보고, 남은 일이 끝나면 넘긴다. 그 전에 첫 메시지가 오면 전처럼 첫 메시지가 넘긴다. 판정은 `RoomOpenEnds` 가 하고, 카드는 카드를 갖는 기능이 포트 `RoomCards` 로 답한다
+- **한 차례의 수.** 한 차례에 `ROOMS_PER_RUN` 개까지 하나씩 요약하고 남은 방은 다음 차례에 본다. 앞 차례가 도는 중이면 새 차례를 시작하지 않는다. 대화 정리와 같은 주기를 쓴다
+- **실패.** 요약이 실패한 방은 그날 다시 부르지 않고 첫 메시지가 그 자리에서 요약한다. 해 본 방은 서버 메모리에만 적어, 서버가 다시 뜨면 실패한 방을 한 번 더 해 볼 수 있다. 답이 도는 중이거나 자리가 없거나 배포 중이면 해 본 것으로 세지 않고 다음 차례에 다시 본다
+- **겹침.** 예약 작업은 그 대화의 turn 잠금을 잡고 돈다. 그 사이 화면에서 글만 보내면 답이 도는 중과 같이 대기 메시지가 되고 잠금을 풀 때 이어서 간다. 사진을 붙였거나 답장으로 보낸 글은 대기 메시지로 넣지 않고 입력창으로 되돌린다. turn 은 잠금을 잡은 뒤 저장된 session 을 다시 읽는다. 요약 줄 저장과 session 바꾸기는 한 트랜잭션이고, 루트 session 이 요약한 것 그대로일 때만 한다. 진 쪽의 요약은 버린다
+- **요약 뒤 첫 메시지 전에 들어온 글.** 예약 작업의 답과 맡긴 일의 결과 답은 새 session 에서 돌아 첫 메시지가 그대로 잇는다. 요약은 새 session 에 성공한 실행이 생길 때까지 어느 turn 에나 붙는다. 결과를 전하는 자동 turn 이 새 session 의 첫 성공이어도 요약이 빠지지 않는다. 자정을 넘겨 도는 답은 잠금을 쥐고 있어 그 답이 끝난 뒤 답까지 든 session 을 요약한다. 옮긴 줄과 알림 줄은 전처럼 Hermes session 에 들어가지 않는다(DECISION3)
+- **토큰.** 첫 메시지가 요약할 때와 같이 대화 밖 실행 줄에 남는다
 
 ### 할 일과 알림의 새 자리(PR1)
 
@@ -220,7 +275,7 @@ flowchart LR
 
 | 할 일 | 자리 | 단추 |
 | --- | --- | --- |
-| 기본 대화의 답이 제안한 것(`PROPOSED`, origin 실행이 기본 대화의 루트) | 그 답 아래 카드 | 「받아들이기」, 「거절」, 「고치기」 |
+| 기본 대화의 답이 제안한 것(`PROPOSED`, origin 실행이 기본 대화의 루트) | 그 답 아래 카드 | 비서가 스스로 낸 제안은 "지금 바로 진행하기", "필요 없어요". 사용자가 시켰지만 제안으로 남은 할 일은 "받아들이기", "거절", "고치기"([제안 카드](../../proactive/attention/flow.md#제안-카드)) |
 | 그 밖의 제안(점검 대화의 결과 블록 제안, 보관함 대화의 제안) | 옆 패널 「할 일」 절 | 같다 |
 | 챙기는 할 일(`OPEN`) | 옆 패널 「할 일」 절. 기한이 다가오거나 지난 것을 위에 둔다. 기본 대화의 답에서 나왔으면 그 답 아래 카드에도 상태가 보인다 | 「끝냄」, 「그만둠」, 「고치기」. 절 끝에 「할 일 더하기」 |
 
@@ -229,7 +284,7 @@ flowchart LR
 할 일과 제안은 위 막대 한 줄에 세지 않는다. 그 줄은 맡긴 일의 셈이다(spec DECISION45).
 
 **지운 것.** 웹의 `components/now/`, `components/notification/` 의 목록 화면, `app/now/`, `app/notifications/` 의 화면, 사이드바와 위 막대의 「지금 볼 것」 단추와 점. 알림 SSE 구독은 옆 패널과 위 막대가 다시 읽는 신호로 남긴다.
-Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에서 지우지 않는다. 부르는 화면이 없어지고, 관리자 지표가 그 노출 사건을 읽기 때문이다. 판정 층과 지표를 함께 정리하는 일은 따로 한다(아래 「남는 위험」).
+Control Plane 의 판정 층과 그 API, 관리자 지표는 부르는 화면이 없어 뒤에 따로 지웠다([지금 화면과 알림, 할 일](../../proactive/attention/flow.md#후보와-trigger)).
 
 ### 사용 사례(PR1, PR2)
 
@@ -257,11 +312,13 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | 위(`available`) | 플러그인이 필요 없는 사례. 그리고 요청자가 쓸 수 있고 켜진 에이전트(기본 비서 포함)에 그 플러그인의 연결이 붙어 바인딩이 `READY` 이고 재시작 대기가 아니며 연결이 `READY` 인 플러그인의 사례 |
 | 아래(`connectable`) | 운영 목록에 있는 플러그인 가운데 위에 들지 않은 것의 사례. 연결이 없거나, 다시 연결이 필요하거나, 준비 중이거나, 지금 쓸 수 있게 붙은 에이전트가 없는 경우다. 카드에 그 플러그인 번호를 붙여 연결 화면으로 간다 |
 
-기본 비서에만 붙은 배포 전 연결도 바인딩이 지금 쓸 수 있으면 위 묶음이다(spec DECISION48 의 2026-12-01 고침). "시작하기" 가 기본 대화로 가고 비서가 자기 profile 에 붙은 그 도구를 직접 쓴다. 맡기기 판정(`ConnectorAttachRequester`)도 기본 비서에만 붙은 연결은 카드 없이 그대로 쓰게 한다. 카탈로그를 읽지 못하면 플러그인이 필요 없는 사례만 위에 두고 아래는 비운다. 응답 모양은 [플러그인 연결](../../connectors/connector/flow.md) 의 "플러그인 연결 API" 가 갖는다.
+기본 비서에만 붙은 배포 전 연결도 바인딩이 지금 쓸 수 있으면 위 묶음이다(spec DECISION48 의 2026-12-01 고침). "시작하기" 가 기본 대화로 가고 비서가 자기 profile 에 붙은 그 도구를 직접 쓴다. 카탈로그를 읽지 못하면 플러그인이 필요 없는 사례만 위에 두고 아래는 비운다. 응답 모양은 [플러그인 연결](../../connectors/connector/flow.md) 의 "플러그인 연결 API" 가 갖는다.
 
 **범주 칩과 아이콘(spec DECISION55).** 범주 목록과 칩의 순서, 선언에 쓸 수 있는 아이콘 이름은 `web/src/lib/use-cases.ts` 가 갖고, 이름마다 그릴 lucide 아이콘과 범주 색(에이전트 이름표의 테마 토큰)은 `components/use-cases/use-case-look.tsx` 가 갖는다. Control Plane 과 대시보드 plugin 은 이름의 형식만 본다(DECISION40). 칩은 두 묶음 어디에든 카드가 있는 범주만 보이고, 범주가 하나뿐이면 칩 줄을 그리지 않는다. 칩을 누르면 두 묶음에 그 범주의 카드만 남기고 묶음 머리에 남은 카드 수를 보인다. 아래 묶음 카드는 플러그인 이름 대신 "<플러그인> 연결 필요" 를 보인다. 다시 읽어 고른 범주의 카드가 없어지면 "전체" 로 본다. 이 저장소의 선언이 화면이 아는 이름만 쓰는지는 `test/repo/use-case-looks.test.ts` 가 본다.
 
 **「시작하기」.** 웹이 고른 사례의 글을 탭 사이 저장소(`sessionStorage`)에 두고 `/` 로 옮긴다. 기본 대화의 입력이 처음 그려질 때 그 글을 꺼내 지우고 지금 보내기 길로 보낸다. 답이 도는 중이면 지금 대기열로 들어간다(spec DECISION23). 주소에 글을 넣지 않는다. 기록과 공유 링크에 남지 않게 하려는 것이다.
+
+2026-12-24 개정: 아래 저절로 붙이기는 독립 기능 플러그인에만 남았다. 2026-12-25 에는 응답의 `autoSpecialist` 를 붙였는지와 까닭만 담는 `attachment` 로 바꿨다. 지금 차례는 [플러그인 연결](../../connectors/connector/flow.md) 의 「연결 뒤 붙이기」 가 갖는다.
 
 **연결할 때 저절로 붙이기(PR2).** 연결이 `READY` 가 되는 세 길(값 등록, 「연결 다시 확인」, 단추 연결의 돌아오기)의 컨트롤러가 서비스가 커밋한 뒤 `SpecialistAgentCreator.createIfUnbound` 를 부른다(DECISION37). 「처음」 을 상태 전이로 보지 않고 붙은 바인딩이 없는지로 본다.
 
@@ -300,7 +357,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 5. 카드의 열린 넘기기를 닫은 까닭 `STOPPED` 로 닫고 남긴 탭도 놓는다(`releaseTab`). 그만두기는 이어 가는 글을 보내지 않아 탭을 놓을 쪽이 없다
 6. 거절한 승인, 닫은 넘기기, 멈출 맡긴 실행과 그 아래(손자 포함)의 도는 실행, 도는 묶인 turn 이 모두 없으면 `ALREADY_ENDED` 다. 멈출 실행이 있으면 멈추는 중 표시를 넣는다
 7. 커밋한 뒤 카드의 도는 실행을 멈춘다. **멈추는 것은 그 카드의 실행과 그 자손, 「다 했어요」 로 이어 간 turn 뿐이다.** 같은 turn 이 둘을 맡기면 카드도 둘이라, 지금의 `stopRunningChildrenOf(rootExecutionId)`(루트 아래 맡긴 자식을 모두 멈춘다)와 `markTreeDelivered`(루트 아래를 상태와 상관없이 모두 전했다고 적는다)는 쓰지 않는다. 새 `AgentDelegationService.stopSubtree(executionId)` 가 카드의 기준 실행과 묶인 turn 이 바로 맡긴 실행에서 `parent_execution_id` 를 따라 내려간 도는 실행마다 중지를 보내고(`DelegationRuns.stopWithoutWaiting`, 서버가 다시 뜬 뒤 남은 실행은 Hermes 에 중지만 보낸다) 기준 실행이 끝나기를 `STOP_WAIT` 까지 기다린다. 중지 표시는 루트 잠금 안에서 켜고, 맡기기(`delegate`)는 같은 잠금 안에서 부모가 그만두는 중이면 거절한다. 그래서 그만두는 사이 새로 맡긴 자식도 빠지지 않는다
-8. 「다 했어요」 로 이어 간 turn(묶인 turn)이 돌면 사용자의 「중지」 와 같은 길(`ChatService.stop`)로 멈춘다. 그 turn 의 트리는 통째로 이 카드에 들기 때문이다. 「중지」 처럼 그 대화의 대기 줄도 멈춘다
+8. 「다 했어요」 로 이어 간 turn(묶인 turn)이 돌면 사용자의 「중지」 와 같은 길(`ChatService.stop`)로 멈춘다. 그 turn 의 트리는 통째로 이 카드에 들기 때문이다. 「중지」 처럼 멈춘 뒤 그 대화에서 대기하던 글을 자동으로 보낸다
 9. 기준 실행이 turn 의 루트인 카드(비서가 플러그인을 바로 불러 생긴 카드)는 그 turn 을 멈추지 않는다. 그 turn 은 같은 turn 의 다른 카드를 함께 갖기 때문이다. 넘기기를 닫은 까닭 `STOPPED` 가 카드를 그만둠으로 정한다
 10. 멈춘 뒤 짧은 트랜잭션에서 그 카드의 `PENDING` 승인과 열린 넘기기를 한 번 더 닫는다. 커밋한 뒤 멈추기까지 실행이 새로 낸 것이다. 이때는 `EXECUTING` 이 있어도 되돌리지 않는다
 
@@ -368,8 +425,8 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | Control Plane MCP | ADR-082 의 켜짐 행과 같되, 서비스 데이터를 바로 바꾸는 도구(`task_create`, `task_update`, `task_set_state`, `follow_up_done`)는 받지 않는다. 승인 카드 없이 바뀌기 때문이다(spec REQ12 「쓰기는 승인 카드로만」). 기억 쓰기 도구는 받지 않는다 |
 | 상한 | 살펴보기의 시간(`max-duration`), 도구 호출(`max-tool-calls`), 맡기기(`max-delegations`) 상한을 브리핑에 걸지 않는다. 사람이 없는 실행의 Hermes 시간 한도(`hermes.background-run-timeout`)와 사용자 동시 실행 한도만 걸린다. 매일 깨우기의 상한 값은 바꾸지 않는다(DECISION14) |
 
-브리핑 지시(`ProactiveCheckInstructions.BRIEFING_RULES`, 새)는 지금 공통 지침의 읽기, 쓰기 줄을 쓰되 결과 블록과 "다른 에이전트에 맡기지 않는다"(`DIRECT_RULE`)를 넣지 않는다. "맡길 수 있는 에이전트" 가 맡는 서비스는(기본 비서에도 붙어 있으면 직접 읽는다) 읽기만 맡기고 `agent_status` 로 결과를 기다리며, 그 밖에 기본 비서에 연결된 서비스는 비서가 그 도구로 직접 읽으라고 한다. 아침에 처리하면 좋을 것만 골라 보통 답 하나로 쓰라고 한다. 고를 것이 없으면 다른 글 없이 `[SILENT]` 만 답하라고 한다. 쓰면 좋을 일은 실행하지 않고, 새 소식이 사용자가 정해야 다음으로 이어지면 그 항목의 note에 할지 한 번 묻거나 제안하라고 한다. 이미 묻고 있는 일과 같으면 다시 묻지 않는다.
-답은 결과 블록 판정(`ProactiveCheckResults.answer`) 앞에서 계기로 갈라 `BRIEFING` 이면 아래 「결과」 표로 간다.
+브리핑 지시(`BriefingInstructions.BRIEFING_RULES`, 새)는 지금 공통 지침의 읽기, 쓰기 줄을 쓰되 결과 블록과 "다른 에이전트에 맡기지 않는다"(`DIRECT_RULE`)를 넣지 않는다. "맡길 수 있는 에이전트" 가 맡는 서비스는(기본 비서에도 붙어 있으면 직접 읽는다) 읽기만 맡기고 `agent_status` 로 결과를 기다리며, 그 밖에 기본 비서에 연결된 서비스는 비서가 그 도구로 직접 읽으라고 한다. 아침에 처리하면 좋을 것만 골라 보통 답 하나로 쓰라고 한다. 고를 것이 없으면 다른 글 없이 `[SILENT]` 만 답하라고 한다. 쓰면 좋을 일은 실행하지 않고, 새 소식이 사용자가 정해야 다음으로 이어지면 그 항목의 note에 할지 한 번 묻거나 제안하라고 한다. 이미 묻고 있는 일과 같으면 다시 묻지 않는다.
+답은 결과 블록 판정(`ProactiveCheckResults.answer`) 대신 `BriefingCheck.answer` 가 받아 아래 「결과」 표로 간다.
 
 **결과.**
 
@@ -408,6 +465,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 - **배포 순서(PR1).** Control Plane 과 웹을 함께 배포한다. 웹만 먼저 가면 옛 서버가 보관함 대화를 이어 쓸 수 있다고 답해도 새 웹은 입력창을 그리지 않는다(문제 없음). 서버만 먼저 가면 옛 웹의 「새 대화」 가 기본 대화로 돌려지고, 옛 웹의 점검 대화 입력창이 `VALIDATION_FAILED` 를 받는다. 옛 웹이 홈 화면 앱에 남아도 막다른 길이 없다
 - **예약 turn 과 사람의 turn.** 같은 기본 대화를 쓴다. 사람이 답을 기다리는 동안 발화하면 `CONVERSATION_BUSY` 로 `QUEUED` 가 되어 다음 tick 에 다시 본다. 사람이 오래 쓰면 `start-timeout` 뒤 `SKIPPED`(`BUSY`)와 지금 알림이다. 반대로 예약 turn 이 도는 동안 사람이 보내면 지금 대기열에 들어간다. `SINGLE` 작업에서 이미 있던 규칙이다
 - **예약 turn 의 날 바뀜 요약이 실패한다.** 지금 사람의 turn 처럼 옛 session 으로 돌고 다음 turn 이 다시 요약한다
+- **미리 만드는 요약이 실패하거나 첫 메시지와 겹친다.** 위 「어제 요약 미리 만들기」 의 "실패" 와 "겹침" 이다
 - **옮긴 줄을 쓰지 못한다.** 커밋 뒤 새 트랜잭션이라 원본 답과 보고는 남는다. 기본 대화에는 없고 보관함에서 볼 수 있다. 다시 쓰지 않는다. 같은 답을 두 번 옮기지 않으려고 사건마다 한 번만 쓴다
 - **알림 줄을 쓰지 못한다.** 알림과 푸시는 그대로 간다. 줄만 없다
 - **기본 대화의 turn 잠금과 줄 쓰기.** 옮긴 줄과 알림 줄은 지금 알림 줄 쓰기(`ConversationNotices`)처럼 turn 잠금 없이 메시지를 저장한다. 도는 답과 순서가 섞일 수 있지만 둘 다 `SYSTEM` 줄이라 Hermes 에 가지 않고, 다시 시도와 질문 찾기는 두 줄을 건너뛴다("할 일과 알림의 새 자리")
@@ -429,7 +487,6 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 
 ### 남는 위험
 
-- 「지금 볼 것」 의 판정 층(`attention`)과 노출 지표는 부르는 화면 없이 남는다. 지울지와 지표를 어떻게 바꿀지는 따로 정한다
 - 배포 전에 전문 에이전트로 만든 예약 작업 가운데 그 에이전트의 `/스킬` 로 시작하는 것은 다음 발화가 실패한다. 실패 알림이 그 작업으로 데려가 고치게 한다. 운영에 그런 작업이 몇 개인지는 배포 전에 운영 저장소의 확인 항목으로 센다
 - 브리핑에는 폭주 상한이 없다(DECISION14). 모델이 같은 일을 되풀이하면 `hermes.background-run-timeout` 까지 돌고 그만큼 비용이 든다. 그 사이 기본 대화의 사람 글은 대기열에서 기다린다
 - 옮긴 줄의 답 전문은 모델이 쓴 글이다. 지금 답과 같은 Markdown 그리기 규칙으로 그린다
@@ -452,6 +509,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | REQ11 | 통합 테스트: `ensure` 가 기동과 첫 로그인에서 줄을 하나만 만들고 `PAUSED` 줄을 켜지 않으며 평가 사용자를 뺀다. 설정 API 의 시각 바꾸기가 다음 시각을 다시 계산한다. 발화기: 7시 발화, 놓친 시각 `SKIP`, 기본 대화가 바쁘면 `QUEUED` 뒤 끝난 다음에 돎, 하루 발화 상한에 세지 않음, 열지 않은 앞 브리핑이 있어도 돎. 첫 브리핑 뒤에만 끄는 길 알림 줄 |
 | REQ12 | 통합 테스트(가짜 Hermes): 답이 기본 대화에 남고 `MORNING_BRIEFING` 이 생기고 푸시를 보냄, 22시~07시에 끝나면 알림 없음, `[SILENT]` 와 연결 없음은 대화와 알림 모두 없음(연결 없음은 Hermes 를 부르지 않음). 브리핑 트리에서 판정 plugin 을 확인한 전문 에이전트에게 맡길 수 있고 다른 살펴보기 트리는 지금처럼 `CHECK_TARGET` 으로 거절. 맡은 전문 에이전트의 셸과 브라우저 조작을 tool-guard 가 막음. 브리핑 트리의 플러그인 쓰기가 승인 카드, `DESTRUCTIVE` 거절. 날을 넘긴 브리핑의 입력에 요약 단락이 붙음. 계약 테스트(`WakeWriteBoundaryContractTest` 옆): 브리핑 트리의 경계. `McpMemoryRememberToolTest`: 바깥 도구를 쓰지 않은 브리핑 뒤 사람의 turn 이 조건 5 로 내려가지 않고, 맡긴 실행이 메일을 읽은 브리핑 뒤에는 조건 4 로 제안이 되고, 그 브리핑이 기본 대화의 어제 session 이면 오늘 session 의 기억은 바로 저장됨. 브리핑 트리가 살펴보기의 도구 호출·맡기기 상한에 닿아도 멈추지 않음 |
 | REQ13 | 통합 테스트: `NEW_PER_RUN`·`SINGLE` 작업이 모두 기본 대화에서 돌고 새 대화를 만들지 않음, `[SILENT]` 가 대화를 숨기지 않고 응답에 조용히 끝남이 붙음, 날을 넘긴 예약 turn 이 요약 뒤에 돎. 살펴보기 답과 보관함 자동 답이 옮긴 줄을 한 번 남김, 무소식은 옮기지 않음. 기본 대화를 읽으면 열지 않은 보고가 열림. 평가 실행(`DeployCheckRunner`)이 기본 대화를 지우지 않음. 예약 turn 이 기본 대화의 모델 선택을 바꾸지 않음. 메시지를 남기기 전에 실패한 발화의 알림 갈 곳이 작업. 옮긴 줄과 알림 줄이 답 뒤에 있어도 다시 생성이 됨. 옮긴 줄을 답장으로 집은 대화의 기억이 조건 4 로 제안이 됨. `McpMemoryRememberToolTest`: 바깥 도구를 쓰지 않은 예약 turn 뒤 사람의 turn 이 조건 5 로 내려가지 않고, 메일을 읽은 예약 turn 뒤에는 조건 4 로 제안이 되며, 맡긴 결과를 전한 자동 turn 뒤에는 지금처럼 제안이 됨. 보관함 대화의 대기 줄이 멈춤. 브라우저 테스트: 옮긴 줄의 첫 줄과 펼치기, 답장으로 집기, 접힌 조용한 예약 turn |
+| 어제 요약 미리 만들기 | 통합 테스트(`RoomSummaryAheadTest`, 가짜 Hermes): 미리 요약한 뒤 첫 메시지가 요약을 부르지 않음, 어제 쓰지 않은 방은 호출 없음, 한 차례의 상한, 실패하면 첫 메시지가 요약, 카드가 열린 방과 마지막 실행이 실패하거나 멈춘 방은 넘기지 않음, 지난 session 의 카드만 남은 방은 넘김, 요약 뒤의 예약 turn 과 결과 답이 요약을 받고 같은 session 을 이음, 양쪽에서 겹쳐도 한 번만 저장 |
 
 품질 묶음은 기능 폴더 id 인 `single-chat-ui` 묶음 파일(`backend/core/src/main/resources/quality/bundles/single-chat-ui.json`)을 PR2 가 만든다. 플러그인이 필요 없는 사례의 글마다 한 문항이고, 답이 그 사례를 다루는지 본다. 사례 글이 바뀌면 문항도 바뀐다. 평가 문항은 평가 사용자의 보통 대화에서 돌아(DECISION10) 기본 대화에만 있는 동작(날 바뀜 요약, 옮긴 줄, 예약 turn)을 지나지 않는다. 그 동작은 위 표의 통합 테스트가 맡는다.
 브리핑은 정한 시각에 도는 일이라 묶음 문항으로 돌릴 수 없다. PR5 를 배포한 뒤 사람 계정의 브리핑 시각을 가까운 시각으로 바꿔 한 번 왕복하고, 기본 대화의 답과 휴대폰 푸시, 푸시를 눌러 열리는 곳을 확인한다. 까닭은 PR5 본문에 적는다(AGENTS.md 「배포 뒤 기능 묶음을 돌려 보고, 묶음으로 못 보는 것만 왕복시켜 본다」). 카메라와 두 손가락 확대도 실제 휴대폰에서만 보이는 동작이라 PR3, PR4 를 배포한 뒤 한 번씩 본다.
@@ -466,7 +524,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | PR1a2 | 할 일과 제안 카드(`follow-ups` API), 맡긴 일 카드 응답의 `elsewhere`, 옆 패널의 「할 일」·「다른 대화에서 기다리는 것」 절. PR1a 가 변경 줄 상한을 넘어 나눴다 | `attention.md`(할 일) |
 | PR1b1 | 서버의 대화 하나(이어 쓰기 판정, 대화 없이 온 요청을 기본 대화로, 이름 바꾸기 거절, 평가 예외, 보관함 대화의 대기 줄 멈춤)와 그에 맞춘 테스트 준비. Control Plane 테스트 이전이 커서 PR1b 를 나눴다(2026-11-30) | `chat.md`(이어 쓸 수 없는 대화), `assistant-hub.md` |
 | PR1b2 | 웹의 주소 넘기기, 화면 틀(탭 바와 옆 막대, 설정 묶음, 보관함), 위 막대 한 줄과 「할 일」 단추, 「지금 볼 것」 과 알림 목록 지우기와 알림 갈 곳, 사용 사례 탭의 화면. PR1b1 의 브라우저 검사가 지금 웹을 전제로 해 PR1b1 을 병합해 함께 머지한다(코디네이터 결정 2026-11-30) | `app-shell.md`, `web/docs/code-architecture.md`, `chat.md`(지난 대화 보관함, 시작 화면), `attention.md`, `single-chat-ui.md`, `mobile-default-chat/spec.md`(DECISION7) |
-| PR2 | 사용 사례 선언과 묶음 API, 플러그인이 필요 없는 사례(`general.json`), 저절로 붙이기, 에이전트 상세의 연결 입구 지우기, 품질 묶음 | `connector.md`(연결 뒤 전문 에이전트에 붙이기, API), `agent-team.md`(전문 에이전트 만들기), `assistant-hub.md`, `web/docs/code-architecture.md`, `connectors/README.md` 와 플러그인 README, 대시보드 plugin README, `backend/docs/code-architecture.md`(`usecase`) |
+| PR2 | 사용 사례 선언과 묶음 API, 플러그인이 필요 없는 사례(`general.json`), 저절로 붙이기, 에이전트 상세의 연결 입구 지우기, 품질 묶음 | `connector.md`(연결 뒤 붙이기, API), `agent-team.md`(전문 에이전트 만들기), `assistant-hub.md`, `web/docs/code-architecture.md`, `connectors/README.md` 와 플러그인 README, 대시보드 plugin README, `backend/docs/code-architecture.md`(`usecase`) |
 | PR3 | 「＋」 메뉴 | `app-shell.md`(입력창) |
 | PR4 | 카드 「⋯」 와 그만두기, 붙여넣기와 확대 | `mobile-default-chat.md`(카드), `user-browser.md`, `backend/docs/data-schema.md` |
 | PR5 | 아침 브리핑 | `proactive.md`, `memory.md`(바로 저장 판정의 조건 5), `attention.md`(알림 종류), `backend/docs/data-schema.md`, ADR-080 과 ADR-083, [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) 의 대체된 부분 |
@@ -524,5 +582,6 @@ PR1a, PR1a2 를 차례로 먼저 머지한다. PR1b1 은 서버만 바꾸어 따
 | DECISION38 | 에이전트 상세에서 온 연결(spec DECISION54) | 연결 화면과 목록은 `?agent=` 를 읽지 않고, 에이전트 상세의 「외부 서비스 연결하기」 와 `connector_list` 링크의 에이전트 번호를 지운다 | 사용자 2026-11-30 | 연결 뒤 붙는 곳이 저절로 붙이기 하나로 정해진다 |
 | DECISION39 | 연결 화면의 안내를 정하는 때 | 막 연결했는지와 상관없이 준비된 연결마다 정한다. 기본 비서가 아닌 바인딩이 없으면(바인딩이 없거나 기본 비서뿐) 전문 에이전트 만들기 제안을 보인다 | 작성자 | 배포 전 연결, 사용자가 뗀 연결, 만들기 실패를 닫은 연결이 막다른 화면이 되지 않는다(spec DECISION24) |
 | DECISION40 | 범주와 아이콘 이름을 알아보는 곳 | 화면 하나(`lib/use-cases.ts`)가 목록을 갖고, Control Plane 과 대시보드 plugin 은 이름의 형식만 본다. 모르는 이름은 화면이 "그 밖" 과 기본 아이콘으로 보인다 | 작성자 | spec DECISION55 가 목록과 색을 화면이 정한다고 했다. 서버가 목록을 함께 가지면 범주 하나를 더할 때 세 모듈을 같이 배포해야 한다. 오타는 저장소 테스트가 잡는다 |
+| DECISION41 | 하루 첫 답이 어제 요약을 기다리지 않게 하는 방법 | 예약 작업이 요약만 만들어 두지 않고 session 까지 넘긴다. 어제 쓴 방만 보고, 못 넘긴 방은 첫 메시지가 넘긴다 | 작성자 | 요약만 두면 그 뒤 옛 session 에 들어온 글이 요약에 없어 다시 요약하거나 잃는다. session 까지 넘기면 그 뒤의 글이 새 session 에 쌓이고, 지금의 루트 session 판정이 두 번째 넘김을 막아 새 칸이 들지 않는다 |
 
 개정(사용자 2026-12-03): 이 자리의 옆 패널 서술은 바뀌었다. 묻는 카드, 맡긴 일 카드, 넘기기 카드, 승인 카드는 패널에 그리지 않고 늘 대화 흐름(그 답 아래, 답이 화면에 없으면 대화 맨 아래)에 그린다. 기본 대화의 "다른 대화에서 기다리는 것" 은 대화 맨 아래 한 줄이 그 대화로 데려가고, 그 대화에서 처리한다. 지금 동작은 [확인할 카드는 대화 흐름에 두기](../chat-flow-only/README.md) 가 갖는다.

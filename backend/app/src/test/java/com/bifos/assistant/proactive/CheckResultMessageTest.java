@@ -22,8 +22,8 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.infra.HermesRunEventStream;
@@ -166,17 +166,31 @@ class CheckResultMessageTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("이미 알린 발견만 다시 본 단추 살펴보기는 기본 대화에 새 줄을 남기지 않고 살펴보기 줄의 끝난 시각은 갱신된다")
-    void repeatedFindingsLeaveNothing() throws InterruptedException {
-        String output = findingOutput("https://docs.example.test/a", "[]", "");
-        startManual(user, agent, output);
+    @DisplayName("모델이 새로 알릴 것을 고르지 않은 단추 살펴보기는 기본 대화에 새 줄을 남기지 않고 살펴보기 줄의 끝난 시각은 갱신된다")
+    void nothingChosenLeavesNothing() throws InterruptedException {
+        startManual(user, agent, findingOutput("https://docs.example.test/a", "[]", ""));
         assertThat(roomLines()).hasSize(1);
+        clock.set(clock.instant().plus(Duration.ofHours(1)));
+
+        startManual(user, agent, block("{\"version\":3,\"outcome\":\"NOTHING_NEW\",\"findings\":[]}"));
+
+        assertThat(roomLines()).as("두 번째 살펴보기는 남기지 않는다").hasSize(1);
+        assertThat(latestCheck().finishedAt()).isEqualTo(clock.instant());
+    }
+
+
+    @Test
+    @DisplayName("모델이 전에 알린 발견을 다시 고르면 서버가 거르지 않고 기본 대화에 결과 메시지로 보인다")
+    void chosenAgainIsShown() throws InterruptedException {
+        startManual(user, agent, findingOutput("https://docs.example.test/a", "[]", ""));
         clock.set(clock.instant().plus(Duration.ofHours(1)));
 
         startManual(user, agent, findingOutput("https://docs.example.test/a", "[]", ""));
 
-        assertThat(roomLines()).as("두 번째 살펴보기는 남기지 않는다").hasSize(1);
-        assertThat(latestCheck().finishedAt()).isEqualTo(clock.instant());
+        assertThat(roomLines()).hasSize(2);
+        assertThat(RoomResults.read(roomLines().getLast().content()).orElseThrow().lines())
+            .extracting(Line::type, Line::text)
+            .contains(tuple("FINDING", "카프카 정확히 한 번 처리"));
     }
 
 
@@ -239,7 +253,7 @@ class CheckResultMessageTest extends ProactiveTestSupport {
         return block("{\"version\":3,\"outcome\":\"FINDINGS\",\"findings\":[{"
             + "\"area\":\"study\",\"topicKey\":\"study:kafka\",\"title\":\"카프카 정확히 한 번 처리\","
             + "\"sourceUrl\":\"" + sourceUrl + "\",\"checkedAt\":\"" + now + "\","
-            + "\"freshness\":\"CURRENT\",\"whyItMatters\":\"합성 근거\",\"facts\":[\"합성 사실\"],"
+            + "\"whyItMatters\":\"합성 근거\",\"facts\":[\"합성 사실\"],"
             + "\"next\":{\"type\":\"QUESTION\",\"text\":\"살펴볼까요\"}}],"
             + "\"sourceFailures\":" + sourceFailures + "," + suggestions
             + "\"report\":{\"changed\":[\"합성 변화\"],\"done\":[\"합성 확인\"],\"next\":[\"합성 다음\"]}}");
@@ -249,7 +263,8 @@ class CheckResultMessageTest extends ProactiveTestSupport {
     private static String suggestions(String... titles) {
         List<String> items = new ArrayList<>();
         for (int i = 0; i < titles.length; i++) {
-            items.add("{\"id\":\"s" + i + "\",\"title\":\"" + titles[i] + "\"}");
+            items.add("{\"id\":\"s" + i + "\",\"title\":\"" + titles[i]
+                + "\",\"reason\":\"까닭\",\"source\":\"Gmail\",\"offer\":\"다시 알려 드려요\",\"startText\":\"다시 알려 줘\"}");
         }
         return "\"suggestions\":[" + String.join(",", items) + "],";
     }

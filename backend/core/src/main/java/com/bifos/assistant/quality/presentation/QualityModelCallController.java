@@ -20,10 +20,10 @@ public class QualityModelCallController {
 
 
     @PostMapping(ModelCallNotice.PATH)
-    public ResponseEntity<Void> receive(@AuthenticationPrincipal Object principal, @RequestBody ModelCallNotice notice) {
-        if (!(principal instanceof McpPrincipal mcp) || !notice.verifiedWith(mcp.tokenHash())) {
+    public ResponseEntity<Void> receive(@AuthenticationPrincipal McpPrincipal principal, @RequestBody ModelCallNotice notice) {
+        if (principal == null || !notice.verifiedWith(principal.tokenHash())) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
-        return runs.receiveModelCall(mcp.profileName(), notice) ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
+        return runs.receiveModelCall(principal.profileName(), notice) ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
     }
 }

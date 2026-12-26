@@ -2,11 +2,11 @@ package com.bifos.assistant.hermes.infra;
 
 import com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown;
 import com.bifos.assistant.hermes.config.HermesProperties;
-import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
-import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
-import com.bifos.assistant.hermes.application.dto.ConnectorUnknownDetail;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorErrorDetail;
+import com.bifos.assistant.hermes.domain.ConnectorUnknownDetail;
 import com.bifos.assistant.shared.util.Sha256;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -102,10 +102,14 @@ final class HttpHermesConnectorGuard {
     }
 
 
-    static RestClient prepareClient(RestClient client, HermesProperties properties) {
+    /** 금융 준비의 읽기 제한이다. 대시보드의 준비 한도(15초)보다 길고, 앞뒤의 연결 확인까지 더한 금융 준비의 기한(22초)보다 짧다. */
+    static final Duration PREPARE_READ_TIMEOUT = Duration.ofSeconds(17);
+
+
+    static RestClient prepareClient(RestClient client, HermesProperties properties, Duration readTimeout) {
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(properties.connectTimeout());
-        factory.setReadTimeout(Duration.ofSeconds(2));
+        factory.setReadTimeout(readTimeout);
         return client.mutate().requestFactory(factory).build();
     }
 
@@ -190,8 +194,9 @@ final class HttpHermesConnectorGuard {
             }
             JsonNode answer = MAPPER.readTree(raw);
             JsonNode result = answer.get("result");
-            reason = answer.path("ok").isBoolean() && !answer.path("ok").booleanValue() ? "not_ok" : "shape";
-            if ("not_ok".equals(reason)) {
+            boolean refused = answer.path("ok").isBoolean() && !answer.path("ok").booleanValue();
+            reason = refused ? "not_ok" : "shape";
+            if (refused) {
                 // 옛 plugin 은 두 칸을 싣지 않는다. 모양이 다른 값은 로그를 흐리지 않게 버린다.
                 stage = fixed(answer.get("stage"), PREPARE_STAGE);
                 code = fixed(answer.get("code"), PREPARE_CODE);

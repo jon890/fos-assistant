@@ -1,4 +1,4 @@
-// 코드 규칙: rule-48. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+// 코드 규칙: rule-47. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -14,7 +14,6 @@ const MEMORY_API = join(
 const SECRET_FILES = [
   "app/api/memory-documents/route.ts",
   "app/api/memory-documents/[id]/route.ts",
-  "app/api/memory-collections/route.ts",
   "lib/memory-document.ts",
 ];
 

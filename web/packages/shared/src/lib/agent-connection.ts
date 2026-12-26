@@ -9,8 +9,7 @@ import { bindingStateLabel, connectionCall } from "./connection.ts";
 export type AgentConnectionView =
   components["schemas"]["AgentConnectionResponse"];
 
-/** 붙일 수 없는 에이전트의 까닭이다. 연결은 비공개 에이전트에만 붙인다. */
-/** 붙일 수 없는 까닭이다. 기본 비서는 연결을 붙이지 않고 떼기만 한다(docs/features/chat/assistant-hub/spec.md 의 REQ9). */
+/** 붙일 수 없는 까닭이다. 연결은 비공개 에이전트에만 붙인다. 기본 비서에는 서버가 저절로 붙이고 화면에서 붙이거나 떼지 않는다(docs/features/connectors/primary-connections/spec.md 의 REQ4). */
 export type AgentConnectionBlock = NonNullable<
   AgentConnectionsList["blockedReason"]
 >;
@@ -31,7 +30,7 @@ export function hasShellOrFileTool(enabled: readonly string[]): boolean {
   return enabled.some((name) => SHELL_OR_FILE_TOOLSETS.includes(name));
 }
 
-/** 줄의 상태를 화면 말로 바꾼다. 붙었지만 아직 쓸 수 있다고 확인되지 않았으면 붙이는 중이고, 자동 반영이 실패했으면 반영 실패다. */
+/** 줄의 상태를 화면 말로 바꾼다. 붙었지만 아직 쓸 수 있다고 확인되지 않았으면 붙이는 중이고, 자동 반영이 실패했으면 반영 실패, 첫 설치가 실패해 멈췄으면 붙이지 못함, 쓸 수 있는지 확인하지 못한 채 멈췄으면 확인하지 못함이다. */
 export function agentConnectionLabel(view: AgentConnectionView): string {
   if (!view.bound) return "붙지 않음";
   return bindingStateLabel(view);

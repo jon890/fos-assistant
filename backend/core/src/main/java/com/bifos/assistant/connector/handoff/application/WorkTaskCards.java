@@ -6,7 +6,7 @@ import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.dto.AgentLabel;
@@ -31,13 +31,13 @@ import com.bifos.assistant.connector.handoff.application.dto.WorkCardsView;
 import com.bifos.assistant.connector.handoff.domain.TaskActionRow;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.application.dto.OfferWaitLine;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
-import com.bifos.assistant.orchestration.application.WorkViews;
-import com.bifos.assistant.orchestration.application.dto.DelegatedAskView;
-import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.plan.application.WorkPlans;
-import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.orchestration.subtask.application.dto.DelegatedAskView;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkSubtaskView;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.work.application.WorkPlans;
+import com.bifos.assistant.orchestration.work.application.dto.WorkPlanView;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
 import com.bifos.assistant.usage.execution.application.dto.SubtaskStepTally;
@@ -86,6 +86,7 @@ class WorkTaskCards {
     private final WorkPlans plans;
     private final SubtaskOfferWaits offerWaits;
     private final ObjectProvider<PaymentFlowHooks> paymentHooks;
+    private final LoginReopens reopens;
 
 
     /**
@@ -309,7 +310,8 @@ class WorkTaskCards {
                 SubtaskReportView.from(line.report()), tally == null ? 0L : tally.steps(), tally == null ? null : tally.lastAt(),
                 line.loginExpiredSubtaskId(), line.status() == SubtaskStatus.LOGIN_EXPIRED ? SubtaskLineView.TIMED_OUT_LOGIN
                     : line.status() == SubtaskStatus.BROWSER_WAIT && lineStates.get(line.subtaskId()) == SubtaskLineState.TIMED_OUT
-                        ? SubtaskLineView.TIMED_OUT_BROWSER : null));
+                        ? SubtaskLineView.TIMED_OUT_BROWSER : null,
+                line.status() == SubtaskStatus.LOGIN_EXPIRED ? reopens.expiredOf(line.subtaskId()).orElse(null) : null));
         }
         return new TaskCardView(
             null,
@@ -336,6 +338,7 @@ class WorkTaskCards {
             plan,
             planView == null ? null : planView.conditions(),
             plan != null ? null : movedAt(work),
+            null,
             null);
     }
 

@@ -7,6 +7,7 @@ import {
   planLook,
   planReady,
   safePlanChoices,
+  safePlanWorkId,
   safeStartBody,
   safeWorkPlan,
   type WorkPlanQuestion,
@@ -117,7 +118,7 @@ test("모양이 틀린 질문과 단계는 버리고 빈 known 은 뺀다", () =
   assert.equal(plan?.steps[1].summary, null);
 });
 
-test("카드 모양은 읽기 전용, 접힘, 시작 중, 열림 순으로 정한다", () => {
+test("카드 모양은 읽기 전용, 시작, 접힘, 열림 순으로 정한다", () => {
   const before = Date.parse("2026-12-08T12:00:00Z");
   const after = Date.parse("2026-12-09T00:00:01Z");
   const plan = { state: "PLANNED" as const, expiresAt: PLAN.expiresAt };
@@ -137,10 +138,6 @@ test("카드 모양은 읽기 전용, 접힘, 시작 중, 열림 순으로 정�
   assert.equal(
     planLook({ ...plan, state: "EXPIRED" }, false, before),
     "folded",
-  );
-  assert.equal(
-    planLook({ ...plan, state: "STARTING" }, false, before),
-    "starting",
   );
 });
 
@@ -206,6 +203,14 @@ test("planChoices 는 없으면 undefined, 모양이 틀리면 null 이다", () 
     safePlanChoices(new Array(4).fill({ label: "a", value: "b" })),
     null,
   );
+});
+
+test("planWorkId 는 없으면 undefined, 양의 정수가 아니면 null 이다", () => {
+  assert.equal(safePlanWorkId(undefined), undefined);
+  assert.equal(safePlanWorkId(null), undefined);
+  assert.equal(safePlanWorkId(88), 88);
+  for (const wrong of [0, -1, 1.5, "88", {}])
+    assert.equal(safePlanWorkId(wrong), null);
 });
 
 test("계획 카드 자리는 읽기 전용 대화, 이전 버전 보기, 이전 버전 답에서 읽기 전용이다", () => {

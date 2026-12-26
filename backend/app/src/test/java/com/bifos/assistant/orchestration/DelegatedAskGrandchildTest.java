@@ -11,14 +11,17 @@ import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
-import com.bifos.assistant.orchestration.application.AgentDelegationService;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
-import com.bifos.assistant.orchestration.application.WorkViews;
-import com.bifos.assistant.orchestration.application.dto.AskState;
-import com.bifos.assistant.orchestration.application.dto.DelegatedAskView;
-import com.bifos.assistant.orchestration.application.dto.DelegationResult;
-import com.bifos.assistant.orchestration.domain.AskContent;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
+import com.bifos.assistant.orchestration.subtask.application.dto.DelegatedAskView;
+import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
+import com.bifos.assistant.orchestration.subtask.application.dto.ReportOutcome;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.domain.SubtaskReport;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -31,10 +34,12 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -46,7 +51,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 하위 작업 안에서 맡긴 실행(손자)의 질문에 답하면 손자 session 부터 이어 가고, 그 결과를 받아 하위 작업 자신이 이어 가는 것을 본다
  * (docs/features/agent/delegated-ask/design.md 의 「손자의 질문」, 스펙 REQ3, REQ4).
  *
- * <p>질문을 올리는 도구는 아직 켜지 않았으므로 손자 실행이 도는 동안 {@link DelegatedAsks#open} 으로 질문을 연다. 하위 작업 자리를 2로 낮춰, 다른 일이
+ * <p>질문을 올리는 도구는 아직 켜지 않았으므로 손자 실행이 도는 동안 {@link DelegatedAskOpening#open} 으로 질문을 연다. 하위 작업 자리를 2로 낮춰, 다른 일이
  * 자리를 쥐고 있어도 손자 이어 가기가 멈춘 하위 작업의 자리를 쓰는지 본다.
  */
 @BackendIntegrationTest
@@ -59,6 +64,8 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
         List.of(new AskContent.Option("국민카드", null, null, true), new AskContent.Option("현대카드", null, null, false)),
         "지난달 내역이 국민카드 위주예요")));
 
+    @Autowired
+    DelegatedAskOpening askOpening;
     @Autowired
     DelegatedAsks asks;
 
@@ -373,7 +380,7 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
                 AgentExecution resuming = executions.findAll().stream()
                     .filter(e -> grandchildSession.equals(e.hermesSessionId()) && e.status() == ExecutionStatus.RUNNING)
                     .findFirst().orElseThrow();
-                transactions.execute(status -> asks.open(resuming.id(), CARD));
+                transactions.execute(status -> askOpening.open(resuming.id(), CARD));
                 return result(command.sessionId(), "completed", "다시 물었다");
             }
             return result(command.sessionId(), "completed", "마지막 답");
@@ -402,6 +409,77 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
     }
 
 
+    @Test
+    @DisplayName("답을 받아 이어 가는 손자가 연결이 필요 없다고 보고하면 자기 카드만 닫고, 하위 작업이 남긴 앞 보고를 덮지 않는다")
+    void resumedGrandchildReportDoesNotReplaceParentReport() throws Exception {
+        AgentExecution origin = originTurn();
+        Long workId = create(origin, step(held("[부모8]")));
+        AgentExecution parentRun = parentRun(workId);
+        AgentExecution asked = askingGrandchild(parentRun, "[손자8]");
+        assertThat(works.recordReport(dad.id(), parentRun.id(), report("하위 작업의 보고")).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+        String before = row(workId, 0).reportText();
+        release("[부모8]");
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "손자의 질문으로 멈춘다");
+
+        String session = asked.hermesSessionId();
+        List<ReportOutcome.Kind> kinds = new CopyOnWriteArrayList<>();
+        AtomicReference<UUID> card = new AtomicReference<>();
+        AtomicReference<String> during = new AtomicReference<>();
+        stub().willAnswer(command -> {
+            if (session.equals(command.sessionId())) {
+                AgentExecution resumed = executions.findAll().stream()
+                    .filter(e -> session.equals(e.hermesSessionId()) && e.status() == ExecutionStatus.RUNNING)
+                    .findFirst().orElseThrow();
+                kinds.add(works.recordReport(dad.id(), resumed.id(), report("이어 간 손자의 보고")).kind());
+                card.set(insertAction(resumed.id(), origin.conversationId(), null, "CONNECTION", null, null));
+                kinds.add(works.recordReport(dad.id(), resumed.id(), report("이어 간 손자의 보고"), true).kind());
+                during.set(row(workId, 0).reportText());
+            }
+            return result(command.sessionId(), "completed", "이어 간 답");
+        });
+        answer(origin, workId, asked.id(), "국민카드");
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "손자와 부모가 이어 가 끝난다");
+        assertThat(kinds).containsExactly(ReportOutcome.Kind.NOT_SUBTASK, ReportOutcome.Kind.CONNECTION_CLOSED);
+        assertThat(during.get()).as("하위 작업의 앞 보고가 그대로다").isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT handoff_outcome FROM connector_action WHERE public_id = ?", String.class, bytes(card.get())))
+            .isEqualTo("NOT_NEEDED");
+    }
+
+
+    private static SubtaskReport report(String summary) {
+        return new SubtaskReport(null, null, summary, List.of(), null, null, null, null);
+    }
+
+
+    @Test
+    @DisplayName("다른 에이전트에게 맡기면 하위 작업 안이든 밖이든 필요 없는 연결 카드를 스스로 닫으라는 안내가 맡기는 글 끝에 붙고, 하위 작업 자신에게는 붙지 않는다")
+    void delegationCarriesConnectionNote() throws Exception {
+        String note = "agent_report 를 summary 와 connection_not_needed true 로 한 번 부른다";
+        AgentExecution origin = originTurn();
+        String mark = held("[안내부모]");
+        Long workId = create(origin, step(mark));
+        eventually(() -> submitted(mark), "하위 작업이 제출된다");
+        AgentExecution parent = executions.findById(row(workId, 0).currentExecutionId()).orElseThrow();
+        String outside = "fos-" + UUID.randomUUID();
+
+        delegations.delegate(dad, parent, DelegationKey.of(parent.profileName(), outside, outside, "call_in"), HELPER, "[안쪽] 을 한다");
+        delegations.delegate(dad, origin, DelegationKey.of(origin.profileName(), outside, outside, "call_out"), HELPER, "[바깥쪽] 을 한다");
+
+        eventually(() -> submitted("[안쪽]") && submitted("[바깥쪽]"), "둘 다 제출된다");
+        assertThat(inputWith("[안쪽]")).startsWith("[안쪽] 을 한다").contains(note);
+        assertThat(inputWith("[바깥쪽]")).startsWith("[바깥쪽] 을 한다").contains(note);
+        assertThat(inputWith(mark)).doesNotContain(note);
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "하위 작업이 끝난다");
+    }
+
+
+    private String inputWith(String mark) {
+        return stub().received().stream().map(HermesRunCommand::input).filter(input -> input.contains(mark)).findFirst().orElseThrow();
+    }
+
+
     /** 부모 실행이 도우미에게 맡긴 손자가 질문을 열고 끝날 때까지 돌린다. */
     private AgentExecution askingGrandchild(AgentExecution parent, String mark) throws Exception {
         held(mark);
@@ -413,7 +491,7 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
             .filter(e -> parent.id().equals(e.parentExecutionId()) && helper.id().equals(e.agentId()) && e.status() == ExecutionStatus.RUNNING)
             .filter(e -> stub().received().stream().anyMatch(c -> c.sessionId().equals(e.hermesSessionId()) && c.input().contains(mark)))
             .findFirst().orElseThrow();
-        assertThat(Boolean.TRUE.equals(transactions.execute(status -> asks.open(asked.id(), CARD)))).isTrue();
+        assertThat(Boolean.TRUE.equals(transactions.execute(status -> askOpening.open(asked.id(), CARD)))).isTrue();
         release(mark);
         assertThat(grandchild.get(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS).accepted()).isTrue();
         return executions.findById(asked.id()).orElseThrow();

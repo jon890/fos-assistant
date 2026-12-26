@@ -7,7 +7,6 @@ import { cn } from "cn";
 import type { TaskCard } from "@/lib/task-card";
 import { stepText, type SubtaskSteps } from "@/lib/work-report";
 import type { TaskCardActions } from "./task-card";
-import { touchTarget } from "./touch-target";
 import { Collapse } from "./collapse";
 
 /** 펼친 작업 과정을 읽은 상태다 */
@@ -22,7 +21,7 @@ type StepsView =
  * 읽는다. 읽는 동안 다시 펼쳐 새로 읽기를 시작하면 앞 읽기의 늦은 답은 표지가 달라 버린다.
  *
  * <p>읽은 뒤 조작 수가 바뀌면(이어 간 실행이 도구를 더 썼다) 셈과 목록이 맞게 다시 읽는다(DECISION58). 펼친 동안에는 접지 않고 옛 목록을
- * 둔 채 뒤에서 읽어 바꾸므로 화면이 밀리지 않는다(rule-69). 접혀 있으면 다음에 펼칠 때 읽는다.
+ * 둔 채 뒤에서 읽어 바꾸므로 화면이 밀리지 않는다(rule-61). 접혀 있으면 다음에 펼칠 때 읽는다.
  */
 export function WorkSteps({
   card,
@@ -88,13 +87,13 @@ export function WorkSteps({
   }
 
   return (
-    <div data-testid="work-steps" className="mt-2">
+    <div data-testid="work-steps" className="mt-2 pb-2.5">
       <Button
         type="button"
         variant="link"
         size="xs"
         aria-expanded={open}
-        className={cn(touchTarget, "px-0 text-muted-foreground")}
+        className="relative z-1 px-0 text-muted-foreground"
         onClick={() => void toggle()}
       >
         <ChevronDown

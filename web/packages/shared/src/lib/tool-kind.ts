@@ -52,6 +52,7 @@ const KINDS: Record<
       "task_knowledge_result",
       "memory_search",
       "memory_remember",
+      "memory_set_kinds",
       "memory_link",
       "memory_forget",
       "user_profile_read",
@@ -146,6 +147,7 @@ const KINDS: Record<
     tools: [
       "cronjob_manage",
       "task_list",
+      "task_read",
       "task_create",
       "task_update",
       "task_set_state",
@@ -155,7 +157,10 @@ const KINDS: Record<
   todo: { name: "작업 목록", tools: ["todo_list"] },
   clarify: { name: "되묻기", tools: ["clarify"] },
   speech: { name: "음성 만들기", tools: ["text_to_speech"] },
-  history: { name: "지난 대화 찾기", tools: ["session_search"] },
+  history: {
+    name: "지난 대화 찾기",
+    tools: ["session_search", "conversation_search", "conversation_read"],
+  },
   discord: { name: "Discord", tools: ["discord", "discord_admin"] },
   agents: {
     name: "다른 에이전트",
@@ -172,7 +177,7 @@ const KINDS: Record<
   },
   connections: {
     name: "외부 서비스 연결",
-    tools: ["connector_list", "connector_attach"],
+    tools: ["connector_list"],
   },
   "tool-search": {
     name: "도구 찾기",
@@ -212,7 +217,7 @@ export type ActivityUse =
       kind: "TOOL";
       toolName: string | null;
       connector?: ConnectorToolName | null;
-      /** 「내 브라우저」 도구가 마지막으로 다룬 사이트 이름이다. 옛 서버는 보내지 않는다 */
+      /** 「내 브라우저」 도구가 마지막으로 다룬 사이트 이름이다. 없으면 null 이고 흘러온 항목에는 없을 수 있다 */
       site?: string | null;
     }
   | { kind: "SUBAGENT" };

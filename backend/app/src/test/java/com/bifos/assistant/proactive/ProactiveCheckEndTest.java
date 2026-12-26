@@ -27,9 +27,9 @@ import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.runtime.domain.TokenUsage;
-import com.bifos.assistant.orchestration.application.AgentDelegationService;
-import com.bifos.assistant.orchestration.application.ChildExecutionRunner;
-import com.bifos.assistant.orchestration.domain.ChildResult;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
+import com.bifos.assistant.orchestration.delegation.domain.ChildResult;
 import com.bifos.assistant.proactive.check.application.dto.ProactiveCheckEnded;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -232,7 +232,9 @@ class ProactiveCheckEndTest {
         stub().willAnswer(command -> result("<task-suggestions>\n[]\n</task-suggestions>"));
 
         service.startTaskSuggest(owner, agent.code(), List.of(new BriefingContext.Delegate(connector.id(), connector.code())),
-            new SuggestContext(Instant.now().minusSeconds(60), List.of(), List.of(), List.of(), List.of(new SuggestContext.Category("life", "생활과 서류"))));
+            new SuggestContext(Instant.now().minusSeconds(60), SuggestContext.Entrusted.NONE, SuggestContext.Facts.none(), List.of(), true,
+                List.of(new SuggestContext.Category("life", "생활과 서류")), SuggestContext.Facts.none(), SuggestContext.Repeats.NONE, List.of()),
+            false);
         awaitIdle();
 
         ProactiveCheck check = onlyCheck();

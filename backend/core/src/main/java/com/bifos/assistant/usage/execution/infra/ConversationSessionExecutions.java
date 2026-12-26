@@ -27,6 +27,18 @@ public interface ConversationSessionExecutions extends Repository<AgentExecution
 
 
     /**
+     * 그 대화에서 그 session 으로 돈 실행을 맡긴 루트 실행 가운데 가장 이른 시작 시각이다. 루트가 없으면 그 실행의 시작 시각을 본다. 없으면 null 이다.
+     * 맡은 실행의 session 으로도 부른다. {@code (hermes_session_id, status)} 색인을 탄다.
+     */
+    @Query("""
+            select min(coalesce(root.startedAt, e.startedAt)) from AgentExecution e
+              left join AgentExecution root on root.id = e.rootExecutionId
+             where e.hermesSessionId = :sessionId and e.conversationId = :conversationId
+            """)
+    Instant findFirstAskedAt(@Param("conversationId") Long conversationId, @Param("sessionId") String sessionId);
+
+
+    /**
      * 그 대화에서 그 session 으로 돈 루트 실행이 이은 질문 메시지 가운데 가장 작은 번호다. 없으면 null 이다. 질문은 실행보다 먼저 저장되므로
      * 기본 대화의 기억 판정이 session 의 시작을 그 질문까지 당긴다.
      */
@@ -35,6 +47,16 @@ public interface ConversationSessionExecutions extends Repository<AgentExecution
              where e.hermesSessionId = :sessionId and e.conversationId = :conversationId and e.parentExecutionId is null
             """)
     Long findFirstRootQuestionMessageId(@Param("conversationId") Long conversationId, @Param("sessionId") String sessionId);
+
+
+    /** 그 대화에서 그 session 으로 돈 루트 실행의 상태를 최근 것부터 준다. 첫 줄이 다시 시도할 수 있는 마지막 답의 상태다. */
+    @Query("""
+            select e.status from AgentExecution e
+             where e.hermesSessionId = :sessionId and e.conversationId = :conversationId and e.parentExecutionId is null
+             order by e.id desc
+            """)
+    List<ExecutionStatus> findRootStatusesLatestFirst(
+        @Param("conversationId") Long conversationId, @Param("sessionId") String sessionId, Pageable page);
 
 
     /**

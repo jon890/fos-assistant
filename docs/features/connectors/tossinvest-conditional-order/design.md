@@ -63,7 +63,7 @@
 
 | 경우 | 넣는 자리 | 관측 |
 | --- | --- | --- |
-| 국내 소수 수량 | 대역(`hermes/tests/fixtures/conditional_plugin_http.py`)이 국내 시장의 StockInfo 를 줄 수 있게 넓힌다. 만들기 준비부터 송신까지 수량 글자를 그대로 대조하고, 대역이 400 `invalid-request` 로 거절하는 경우를 더한다 | 목적지가 받은 본문의 `quantity` 가 모델 원문을 정규화한 글자와 같다. 거절이면 줄은 `FAILED`, 금융 송신 1회, ticket 재발급과 재송신 0회 |
+| 국내 소수 수량 | 대역(`hermes/plugins/dashboard-profile-api/tests/fixtures/conditional_plugin_http.py`)이 국내 시장의 StockInfo 를 줄 수 있게 넓힌다. 만들기 준비부터 송신까지 수량 글자를 그대로 대조하고, 대역이 400 `invalid-request` 로 거절하는 경우를 더한다 | 목적지가 받은 본문의 `quantity` 가 모델 원문을 정규화한 글자와 같다. 거절이면 줄은 `FAILED`, 금융 송신 1회, ticket 재발급과 재송신 0회 |
 | claim 직전 권한 철회 | 승인 뒤 ticket 을 발급하고 claim 하기 전에 연결 끊기와 바인딩 떼기를 각각 끼운다. 이미 `executeApproved` 를 감싸 바뀐 revision 과 만료를 넣는 테스트(`staleAuthorityOrTicketSendsNothing`)에 두 경우를 더한다. 일반 주문 왕복의 같은 경우가 본보기다. 철회와 claim 이 같은 사용자 잠금에서 겨루는 경우는 `@MysqlCase` 로 MySQL 에서도 돈다 | claim 이 거절되고 `consumed_at` 이 비어 있다. 금융 송신 0회 |
 | timeout 뒤 늦은 결과 | 늦은 결과는 `executeApproved` 가 늦게 돌아오는 길 하나뿐이다. 그 호출 안에서 실제 송신을 한 번 한 뒤, 돌아오기 전에 줄을 정산한다(시간이 지난 EXECUTING 정리 `markStale`, 기동 정리 `markInterrupted`). 그다음 성공이나 거절 결과를 돌려준다 | 정산한 `UNKNOWN` 이나 `FAILED` 의 상태, 결과 글, 시각이 그대로다. `ConnectorFinancialApproval.run` 이 EXECUTING 인 줄에만 결과를 쓰는 규칙을 조건주문으로 확인한다 |
 
@@ -315,7 +315,7 @@ ADR 은 그 결정을 지키는 코드와 한 PR 에 넣는다. 이 설계 PR �
 | DECISION7 | 만료일 기본값을 넣는 곳 | 플러그인 준비가 KST 오늘부터 1년을 넣고 normalization 에 남긴다 | 작성자 | spec DECISION32. 모델이 날짜를 계산하면 윤년과 날짜 경계에서 틀릴 수 있고, 준비에는 이미 같은 상한 계산이 있다. 카드가 날짜를 보인다 |
 | DECISION8 | 공식 명세 버전 | 조건주문 거절 목록만 1.2.31 로 맞춘다. fixture 와 REST 전수 검사는 1.2.24 로 둔다 | 작성자 | 1.2.31 이 더한 REST operation 둘은 이 기능 범위 밖이다. 거절 목록은 operation 별 코드라 fixture 없이도 테스트한다 |
 | DECISION9 | 대화 품질 묶음 문항 | PR3b 는 모의 일반 주문 거절 설명과 동의 전 미실행을 평가한다. PR4 의 조건주문 안내는 첫 실제 확인에서 본다 | 작성자 | spec DECISION27. 평가 전용 사용자는 토스 연결을 거치는 경로를 실행할 수 없다 |
-| DECISION10 | ADR 을 바꾸는 PR | 이 설계 PR 은 ADR 을 바꾸지 않는다. PR3a 와 PR3b 가 새 ADR 하나씩, PR4 가 [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) 개정 절을 넣는다 | 작성자 | ADR 은 그 결정을 지키는 코드와 한 PR 에 둔다(`AGENTS.md` 「머지는 PR 로 한다」). 미리 바꾸면 ADR 이 지금 코드와 어긋난다(rule-53) |
+| DECISION10 | ADR 을 바꾸는 PR | 이 설계 PR 은 ADR 을 바꾸지 않는다. PR3a 와 PR3b 가 새 ADR 하나씩, PR4 가 [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) 개정 절을 넣는다 | 작성자 | ADR 은 그 결정을 지키는 코드와 한 PR 에 둔다(`AGENTS.md` 「머지는 PR 로 한다」). 미리 바꾸면 ADR 이 지금 코드와 어긋난다(rule-52) |
 | DECISION11 | 스펙 PR3 의 단위 | PR3a(상한 제거)와 PR3b(일반 주문의 거절 이유와 고액 동의)로 나눠 차례로 머지한다 | 작성자 | 합친 운영 코드 어림이 1,100~1,400줄로 상한(1,500)에 가깝다. 스펙의 PR3 범위와 PR 순서는 바뀌지 않고 둘 다 PR4 전에 머지한다(`AGENTS.md` 「머지는 PR 로 한다」 의 단계별 PR) |
 | DECISION12 | 승인 카드에 보일 토스 내용을 만드는 곳 | 플러그인 준비가 표시 블록 `display`(제목, 행, 경고)를 summary 에 넣고, Control Plane 과 웹은 서비스를 모른 채 그린다. 공통 검사가 모양, `ref` 행과 실행 원문의 일치, `consent_args` 의 동의 경고를 본다. 조건주문(PR2)부터 쓰고 일반 주문은 PR3b 가 옮긴다 | 작성자 | 사용자 방향 2026-12-01. Control Plane 에 조건주문 전용 요약 DTO 와 웹 전용 카드를 두면 토스 칸 이름이 Control Plane 과 웹에 퍼진다. `ref` 대조가 지금 summary 검증이 잡던 표시 실수를 서비스를 모른 채 계속 잡는다 |
 | DECISION13 | 이미 Control Plane 에 있는 토스 전용 검증 | 이번에 옮기지 않는다. 꼭 필요한 것(`display` 키, 동의 참, 만료일 기본값 기록)만 더하고 나중에 플러그인 계약으로 옮기는 리팩터링을 따로 한다 | 작성자 | 「옮기지 않는 토스 전용 코드」. 두 번째 검사와 의도 키를 바꾸면 배포 때 열린 금융 줄의 검증과 같은 주문 차단이 어긋날 수 있고, PR 줄 상한을 넘는다 |

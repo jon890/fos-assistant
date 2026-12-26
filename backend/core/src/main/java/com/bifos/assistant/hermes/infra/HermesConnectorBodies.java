@@ -2,9 +2,6 @@ package com.bifos.assistant.hermes.infra;
 
 import com.bifos.assistant.hermes.application.dto.ConnectorRequestValues;
 import com.bifos.assistant.hermes.application.port.ConnectorRequestValuesSource;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient.BindValues;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -20,30 +17,9 @@ final class HermesConnectorBodies {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
 
-    /** 바인딩 설치의 {@code bind} 본문이다. guard, 끄기 요청, 값의 자리는 있을 때만 싣는다. */
-    static Map<String, Object> bind(String vault, JsonNode guard, boolean cycleOff, BindValues values) {
-        Map<String, Object> bind = new LinkedHashMap<>();
-        bind.put("vault", vault);
-        if (values != null && values.valuesUrl() != null) {
-            bind.put("values_url", values.valuesUrl());
-        } else if (values != null && values.relayUrl() != null) {
-            bind.put("relay_url", values.relayUrl());
-        } else if (values != null) {
-            bind.put("values", values.values());
-        }
-        if (guard != null) {
-            bind.put("guard", guard);
-        }
-        if (cycleOff) {
-            bind.put("cycle", "off");
-        }
-        return bind;
-    }
-
-
     /**
      * 실행 밖 호출의 본문에 그 연결의 값과 통로 주소를 넣는다(docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」).
-     * 값이 없으면 본문은 그대로이고 대시보드가 보관 파일을 읽는다.
+     * 값이 없으면 본문은 그대로이고 대시보드가 부르지 않고 거절한다.
      */
     static void putValues(ObjectNode body, Optional<ConnectorRequestValues> values) {
         values.ifPresent(found -> {

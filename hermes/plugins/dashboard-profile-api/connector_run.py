@@ -7,7 +7,8 @@ import json
 import os
 import pathlib
 import re
-from .connector_guard import _guard_request_body, EXECUTION_ENV
+import time
+from .connector.guard.core import _guard_request_body, EXECUTION_ENV
 from .connector_prepare import _guard_offer, _guard_purchase_read, _guard_operation, _run_connector_prepare, _prepare_answer, _guard_result_safe
 from .connector_guard_validation import GuardRejected, _guard_stage
 
@@ -23,14 +24,14 @@ from .common import (
     logger,
 )
 
-from .connector_launch import REQUEST_VALUE_KEYS, _binding_env, _token_url_ok
+from .connector.binding.launch import REQUEST_VALUE_KEYS, _binding_env, _token_url_ok
 
 from .connector_manifest import (
     _connector_manifest,
     _entry_mode,
 )
 
-from .connector_mcp import (
+from .connector.transport.mcp import (
     ERROR_DETAIL_INT_MAX,
     MCP_SDK_MAJOR,
     _UNREADABLE,
@@ -60,7 +61,7 @@ from .connector_state import (
     _connector_state,
 )
 
-from .connector_installed_env import (
+from .connector.binding.installed_env import (
     _installed_owner_attachments,
     _installed_server_env,
 )
@@ -75,8 +76,10 @@ CONNECTOR_CALL_LIMIT = 4
 
 # 승인한 호출을 실행하는 경로의 시간 제한이다. 쓰기 도구는 확인 도구보다 오래 걸릴 수 있다.
 CONNECTOR_EXECUTE_TIMEOUT_SECONDS = 60
-# 상품 고르기 카드 도구(`execution_guard.offer_tool`)를 준비 경로로 부를 때의 한도다.
+# 상품 고르기 카드 도구(`execution_guard.offer_tool`)를 준비 경로로 부를 때의 한도다. 앞의 보호 확인 시간을 포함한다.
 CONNECTOR_OFFER_TIMEOUT_SECONDS = 20
+# 금융 준비 도구(`execution_guard.prepare_tool`)를 부를 때의 한도다. 앞의 보호 확인 시간을 포함한다. Control Plane 의 준비 읽기 제한(17초)보다 짧다.
+CONNECTOR_PREPARE_TIMEOUT_SECONDS = 15
 
 
 # 지금 돌고 있는 호출 수다. 이벤트 루프 하나에서만 바꾸므로 잠금이 필요 없다.
@@ -93,7 +96,7 @@ async def _connector_call_request(request, connector_id: str, listing=False):
     `listing` 이 참이면 도구를 부르지 않고 `tools/list` 만 받아 `{"ok": true, "tools": [{"name", "read_only"}]}` 로 답한다.
     `schema: 3` 플러그인만 받는다. 원격 서버가 401 이나 403 으로 답하면 `credential_rejected` 다. 시간 제한과 동시 한도는 같다.
     본문은 `values` 를 갖는다. `listing` 이면 `tool` 이 없다. 보관 파일을 읽던 `vault` 본문과 `oauth` 는 지웠다
-    (docs/features/platform/user-secret-store/design.md 의 「PR3c 구현 개정」).
+    (docs/features/platform/user-secret-store/design.md 의 「구현하며 정한 것」).
     앞 서버가 보내던 `owner_browser` 칸은 받아도 자식에게 전달하지 않는다.
     """
     from starlette.responses import JSONResponse
@@ -254,9 +257,8 @@ async def _connector_execute_request(request, connector_id: str, prepare=False):
         # 플러그인 표식만 있는 profile 은 바인딩 설치만 받는다. 그 밖의 항목으로는 실행하지 않는다.
         if not managed and _entry_mode(state[connector_id]) != BIND_MODE:
             return _rejected("관리 표식이 없는 profile 이다", 401)
-        # 본문 `values` 가 있으면 그 값, 없으면 실행기 정의는 보관 파일, 옛 정의와 원격은 `.env` 에서 이 플러그인의 칸만 읽는다.
-        # 비운 선택 칸은 빈 문자열이다.
-        field_env = _binding_env(profile_dir, manifest, state[connector_id], body)
+        # 칸 값은 본문 `values` 에서만 받는다. 없으면 실행하지 않는다. 비운 선택 칸은 빈 문자열이다.
+        field_env = _binding_env(manifest, body)
         # 첨부 디렉터리를 쓰는 플러그인만 설치한 서버 정의를 읽는다.
         installed_env = (_installed_server_env(profile_dir, manifest)
                          if manifest["owner_attachments_env"] is not None
@@ -288,6 +290,7 @@ async def _connector_execute_request(request, connector_id: str, prepare=False):
         # 대시보드 프로세스의 PATH 를 물려주지 않는다. 실행 파일이 있는 디렉터리만 준다.
         env["PATH"] = os.path.dirname(server["command"])
     guarded_tool = None
+    guard_started = time.monotonic()
     try:
         if prepare or "execution" in body or manifest["schema"] == 2:
             guarded_tool = await _guard_operation(body["profile"], manifest, state[connector_id], body, env, prepare)
@@ -308,15 +311,21 @@ async def _connector_execute_request(request, connector_id: str, prepare=False):
         return failed("unavailable", "busy")
     _connector_calls += 1
     progress = {"sent": False}
+    if prepare:
+        # 상품 고르기 카드는 판매처마다 상품 화면을 차례로 읽는다. fos-ctx 의 판정 대기(25초)와 Control Plane(22초) 안에 든다.
+        limit = (CONNECTOR_OFFER_TIMEOUT_SECONDS if _guard_offer(manifest, guarded_tool) or _guard_purchase_read(manifest, guarded_tool)
+                 else CONNECTOR_PREPARE_TIMEOUT_SECONDS)
+        # 앞의 보호 확인에 쓴 시간도 한도에 넣는다. 합이 Control Plane 의 읽기 제한을 넘으면 이쪽의 답을 잃는다.
+        limit = max(0, limit - (time.monotonic() - guard_started))
+    else:
+        limit = CONNECTOR_EXECUTE_TIMEOUT_SECONDS
     try:
         # 시간을 넘기면 취소가 SDK 의 정리 구간을 돌려 자식 프로세스나 원격 연결을 끝낸 뒤에 돌아온다.
         result = await asyncio.wait_for(
             _run_connector_prepare(manifest, guarded_tool, body["args"], env, profile_dir) if prepare else
             _run_connector_execute(manifest, hermes_tool, body["args"], env, progress, CONNECTOR_EXECUTE_TIMEOUT_SECONDS,
                                    profile_dir),
-            # 상품 고르기 카드는 판매처마다 상품 화면을 차례로 읽는다. fos-ctx 의 판정 대기(25초)와 Control Plane(22초) 안에 든다.
-            (CONNECTOR_OFFER_TIMEOUT_SECONDS if _guard_offer(manifest, guarded_tool) or _guard_purchase_read(manifest, guarded_tool) else 2) if prepare
-            else CONNECTOR_EXECUTE_TIMEOUT_SECONDS)
+            limit)
         answer = (_prepare_answer(result, body["args"], manifest, guarded_tool, env) if prepare else
                   None if result is None else _connector_execute_answer(manifest, result))
         if "execution" in body:

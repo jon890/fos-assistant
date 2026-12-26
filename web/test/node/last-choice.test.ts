@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  candidateShipping,
   candidateTotal,
   commitBlocked,
   commitLabel,
   hasSelectableOptions,
   initialPick,
   liveStage,
+  missingOptionText,
   needsOptionStep,
   personStage,
+  orderShipping,
   pointsLimit,
+  prefilledOptions,
   safeCommitBody,
   safeConfirmBody,
   safeLastChoice,
@@ -84,6 +88,20 @@ function view(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** 조합을 따로 주지 않은 조건은 카드와 포인트에 상관없이 주문 합계가 같은 것으로 읽은 카드다 */
+function withCombinations<T extends Record<string, unknown>>(choice: T): T {
+  const terms = choice.conditions as Record<string, unknown> | undefined;
+  if (!terms || "combinations" in terms) return choice;
+  const read = {
+    discountKrw: terms.discountKrw,
+    orderTotalKrw: choice.orderTotalKrw,
+  };
+  return {
+    ...choice,
+    conditions: { ...terms, combinations: [{ pointsKrw: 0, ...read }, read] },
+  };
+}
+
 /** 옵션을 고르기 전 후보의 합계가 예산을 넘는가 */
 const over = (choice: LastChoice, candidate: ChoiceCandidate) =>
   overBudget(
@@ -95,7 +113,7 @@ const over = (choice: LastChoice, candidate: ChoiceCandidate) =>
   );
 
 const parsed = (overrides: Record<string, unknown> = {}) =>
-  safeLastChoice(view(overrides));
+  safeLastChoice(withCombinations(view(overrides)));
 
 test("마지막 선택 카드는 계약 칸만 옮기고 모양이 틀리면 버린다", () => {
   const choice = parsed();
@@ -411,4 +429,113 @@ test("보여 주기만 하는 칸은 모양이 틀리면 그 칸만 버리고 �
   assert.throws(() =>
     parsed({ candidates: [...many, { ...many[0], id: "c20" }] }),
   );
+});
+
+/** 좌석이 여럿이고 관람권은 하나뿐인 영화 회차다 */
+const seats = (soldOut: Partial<Record<string, boolean>> = {}) =>
+  parsed({
+    candidates: [
+      {
+        ...view().candidates[0],
+        options: [
+          { id: "g7", group: "좌석", label: "G7" },
+          { id: "g8", group: "좌석", label: "G8" },
+          { id: "adult", group: "관람권", label: "성인" },
+        ].map((option) => ({
+          ...option,
+          extraKrw: 0,
+          soldOut: soldOut[option.id] ?? false,
+        })),
+      },
+    ],
+    optionIds: [],
+  }).candidates[0];
+const recommend = (optionIds: string[], candidateId = "c1") => ({
+  candidateId,
+  optionIds,
+  reason: "가운데 자리예요",
+});
+
+test("추천한 후보는 추천한 옵션을 미리 고르고 값이 하나뿐인 옵션은 추천이 없어도 고른다", () => {
+  const candidate = seats();
+  assert.deepEqual(prefilledOptions(candidate, recommend(["g8", "adult"])), {
+    좌석: "g8",
+    관람권: "adult",
+  });
+  assert.deepEqual(prefilledOptions(candidate, undefined), {
+    관람권: "adult",
+  });
+  // 다른 후보의 추천은 이 후보의 옵션을 고르지 않는다.
+  assert.deepEqual(prefilledOptions(candidate, recommend(["g8"], "c2")), {
+    관람권: "adult",
+  });
+});
+
+test("추천한 구성이 품절이거나 옵션 값과 맞지 않으면 추천한 옵션을 하나도 고르지 않는다", () => {
+  const onlyTicket = { 관람권: "adult" };
+  assert.deepEqual(
+    prefilledOptions(seats({ g8: true }), recommend(["g8", "adult"])),
+    onlyTicket,
+  );
+  assert.deepEqual(
+    prefilledOptions(seats(), recommend(["없는 좌석", "adult"])),
+    onlyTicket,
+  );
+  // 한 묶음에서 둘을 추천하면 어느 쪽인지 알 수 없다.
+  assert.deepEqual(
+    prefilledOptions(seats(), recommend(["g7", "g8", "adult"])),
+    onlyTicket,
+  );
+  // 하나뿐인 값도 품절이면 고르지 않고, 그 값이 든 추천의 좌석도 고르지 않는다.
+  assert.deepEqual(
+    prefilledOptions(seats({ adult: true }), recommend(["g8", "adult"])),
+    {},
+  );
+});
+
+test("아직 고르지 않은 옵션 묶음의 이름을 알맞은 조사로 알리고 모두 골랐으면 알리지 않는다", () => {
+  const candidate = seats();
+  assert.equal(
+    missingOptionText(candidate, { 관람권: "adult" }),
+    "좌석을 골라 주세요",
+  );
+  assert.equal(missingOptionText(candidate, {}), "좌석, 관람권을 골라 주세요");
+  assert.equal(
+    missingOptionText(candidate, { 좌석: "g7", 관람권: "adult" }),
+    null,
+  );
+  const sizes = {
+    ...candidate,
+    options: candidate.options.map((option) => ({ ...option, group: "크기" })),
+  };
+  assert.equal(missingOptionText(sizes, {}), "크기를 골라 주세요");
+});
+
+test("후보 카드의 배송비는 배송 없음이면 없고, 0원이면 무료배송, 모르면 주문서에서 확인한다고 알린다", () => {
+  const fee = (shipping: Record<string, unknown>) => {
+    const { shippingKrw: _, ...row } = view().candidates[0];
+    return candidateShipping(
+      parsed({ candidates: [{ ...row, ...shipping }] }).candidates[0],
+    );
+  };
+  assert.equal(fee({ noShipping: true }), null);
+  assert.equal(fee({ noShipping: true, shippingKrw: 0 }), null);
+  assert.equal(fee({ shippingKrw: 0 }), "무료배송");
+  assert.equal(fee({}), "배송비는 주문서에서 확인돼요");
+  assert.equal(fee({ shippingKrw: 3000 }), "배송비 3,000원 포함");
+});
+
+test("마지막 확인 카드의 배송비는 배송 없음이면 없고, 0원이면 무료, 모르면 줄을 두지 않으며, 주문서에 붙은 배송비는 숨기지 않는다", () => {
+  const fee = (noShipping: boolean, shippingKrw: number | null) =>
+    orderShipping(
+      parsed({
+        candidates: [{ ...view().candidates[0], shippingKrw: 0, noShipping }],
+        conditions: { ...view().conditions, ready: false, shippingKrw },
+      }),
+    );
+  assert.equal(fee(true, 0), null);
+  assert.equal(fee(false, 0), "무료");
+  assert.equal(fee(false, null), null);
+  assert.equal(fee(false, 3000), "3,000원");
+  assert.equal(fee(true, 3000), "3,000원");
 });

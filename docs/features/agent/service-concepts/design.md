@@ -15,15 +15,15 @@
 | REQ5 | Control Plane MCP 에 읽기 도구 `connector_list` 를 더한다. 요청자가 볼 수 있는 플러그인마다 id, 이름, 내 연결 상태, 지금 에이전트에 붙은 상태, 화면 링크를 돌려준다. `mcp` 는 `connector` 를 import 하지 않으므로 `mcp.application.port.ConnectorListing` 을 두고 `connector.connection` 이 구현한다(DECISION5). 링크의 `?agent=` 는 Control Plane 이 DECISION22 대로 정한다. 개념 목록의 연결 줄이 이 도구를 부르라고 한다 |
 | REQ6 | 문항은 평가 묶음 `backend/core/src/main/resources/quality/bundles/service-concepts.json` 이고, Control Plane 의 평가 실행기가 평가 전용 사용자로 돌려 `quality.expect` 의 기대 항목으로 판정한다([`agent-quality/design.md`](../../admin/agent-quality/design.md) 의 "PR2a: 평가 사용자로 묶음 문항 돌리기"). 항목은 대화에서 볼 것을 창구(`ExpectSource`)로 읽어 규칙으로 판정하고, 단위 테스트가 가짜 창구로 CI 에서 돈다. 처음에는 `test/model-eval/concepts/` 의 TypeScript 스크립트였고 묶음으로 옮긴 뒤 지웠다 |
 | REQ7 | PR2. 아래 「PR2 예약 작업 도구」. `mcp` 의 `task_create` 가 port `TaskRequests` 로 부르고 `task` 의 `TaskAgentRequests` 가 `TaskService.create` 와 같은 검사로 만든다 |
-| REQ8 | PR2. `task_list`, `task_update`, `task_set_state` 가 같은 port 로 부른다. 대상은 `task` 인자 하나(번호나 이름)로 찾고, 여럿이면 후보만 돌려준다 |
+| REQ8 | PR2. `task_list`, `task_read`, `task_update`, `task_set_state` 가 같은 port 로 부른다. 대상은 `task` 인자 하나(번호나 이름)로 찾고, 여럿이면 후보만 돌려준다 |
 | REQ9 | `task_delete` 는 `TaskService.archive` 로 바로 지운다. 승인 줄을 만들지 않는다. 아래 "PR2 예약 작업 도구" |
 | REQ10 | PR2. 먼저 살펴보기에서 받는 조건은 `McpController` 가 정한다. 맡긴 실행의 대화는 origin 실행에서 정하고, 에이전트는 기본 비서다 |
-| REQ11 | PR3. 아래 「PR3 할 일과 기억 도구」. `follow_up_propose` 가 `requested` 인자와 실행 출처(`McpFollowUpTools.userDirected`)로 바로 챙기는 줄(`OPEN`)과 제안(`PROPOSED`)을 나눈다. 바로 만드는 일은 `followup` 의 `FollowUpAgentRequests` 가 한다 |
+| REQ11 | PR3. 아래 「PR3 할 일과 기억 도구」. `follow_up_propose` 가 `requested` 인자와 실행 출처(`FollowUpRights.userDirected`)로 바로 챙기는 줄(`OPEN`)과 제안(`PROPOSED`)을 나눈다. 바로 만드는 일은 `followup` 의 `FollowUpAgentRequests` 가 한다 |
 | REQ12 | PR3. `follow_up_list` 가 챙기는 할 일을 주고 `follow_up_done` 이 `follow_up` 인자 하나(번호나 제목. 작업 보드 구역의 key `follow-up:<번호>` 도 번호로 받는다, 개정 2026-12-08)로 찾아 끝낸다. 바로 끝내는 조건은 REQ11 과 같은 판정이다. 바깥 글을 읽은 대화의 사람 메시지 실행은 끝내지 않고 확인 카드를 만든다([확인 카드 설계](../../proactive/follow-up-confirm-card/design.md), 개정 2026-12-10) |
 | REQ13 | PR3(2026-12-06 대체: 아래 "기억 지우기 승인 카드" 의 대체 줄). `memory_forget` 은 지우지 않고 PR2 의 Control Plane 승인 줄을 만든다. `mcp` 의 port `MemoryForgetRequests` 를 `connector.action` 이 구현하고, 승인하면 `MemoryForgetRunner` 가 `memory` 의 `MemoryForgetting` 으로 지운다 |
 | REQ14 | PR3. 개념 목록의 기억 줄과 할 일 줄이 화면을 설명하고 새 도구를 가리킨다. 평가 세트에 직접 처리 문항을 더한다 |
-| REQ15 | 아래 "PR4 연결 붙이기". `mcp` 의 port `ConnectorAttachRequests` 를 `connector.action` 의 `ConnectorAttachRequester` 가 구현하고, `SpecialistAgentCreator.createOnce` 로 새 전문 에이전트를 만들어 바로 붙인다 |
-| REQ16 | `ConnectorAttachRequester` 가 만들기 전에 플러그인, 연결 상태, 이미 붙은 에이전트를 보고 까닭과 링크를 돌려준다 |
+| REQ15 | 2026-12-24 에 붙이기 도구를 없앴다. [연결한 서비스를 기본 비서가 직접 쓰기](../../connectors/primary-connections/design.md) |
+| REQ16 | 2026-12-24 에 붙이기 도구와 함께 없앴다 |
 | REQ17 | 각 PR 의 도구가 `McpCaller.user()` 만으로 대상을 찾고, 실패는 `isError` 결과와 까닭으로 돌려준다. 지금 `file_space_put` 의 실패 결과 모양을 따른다 |
 | REQ18 | REQ17 행과 같다 |
 
@@ -42,8 +42,6 @@
 | `followup`(PR3) | 바로 챙기는 줄 만들기, 한 실행의 상한, 끝낼 대상 찾기(`FollowUpAgentRequests`) |
 | `memory`(PR3) | 지울 수 있는 기억의 판정과 지우기(`MemoryForgetting`). 화면의 지우기와 같은 권한이다 |
 | `connector.action`(PR3) | 기억 지우기 승인 줄의 요청(`MemoryForgetRequester`)과 승인 뒤 실행(`MemoryForgetRunner`). `memory` 는 `connector` 보다 아래 층이라 승인 줄을 직접 만들지 못한다 |
-| `mcp`(PR4) | `connector_attach` 의 인자 검사와 결과 글. port `ConnectorAttachRequests` 로 부른다 |
-| `connector.action`(PR4) | 붙일 수 있는지 판단과 붙이기(`ConnectorAttachRequester`). 만들고 붙이는 일은 `connector.connection` 의 `SpecialistAgentCreator` 가 한다 |
 | `connector.action`(PR2) | Control Plane 승인 줄(`ControlPlaneActions`, `ControlPlaneApprovals`)의 저장, 카드 표시 값, 승인과 결과 알림 줄. 지금은 범용 "내 브라우저" 의 화면 조작이 쓴다. `connector.approval` 의 공개 승인 API 가 이 줄을 먼저 나눈다 |
 
 지시문은 실행 입력의 앞 단락(`ArtifactService.agentPreamble`)이 아니라 `instructions` 에 둔다.
@@ -64,7 +62,7 @@
 | 예약 작업(매일, 매주, 정해진 시각에 해 줘) | `/tasks`, `/tasks/new` | 만들었다고 말하지 않고 `/tasks/new` 링크와 만드는 방법을 알린다 |
 | 기억(기억해, 잊어 줘) | `/memory` | 남기는 것은 기억 지침을 따른다. 지우기와 보기는 `/memory` 링크를 붙인다 |
 | 할 일과 지금 볼 것(할 일로 적어 둬, 끝냈어) | `/now` | 할 일 제안 도구가 있으면 제안하고, 받아들이기와 끝내기는 `/now` 에서 한다고 알린다 |
-| 외부 서비스 연결(구글 캘린더 연결해 줘) | `/connections` | `connector_list` 를 불러 목록에 있고 아직 연결하지 않았으면 플러그인 번호로 `service_connect` 를 불러 연결 카드를 띄운다. 이미 연결했다면 그 상태를 알린다. 없어도 없다고 끝내지 않고, 사이트를 특정하면 공식 웹 주소로 `service_connect` 를 부르며(함께 부탁한 일이 있으면 `then`), 로그인 화면이 아니면 반환된 탭을 읽고 공식 로그인 주소로 다시 부른다. 주소를 모르면 묻고, 브라우저를 쓸 수 없으면 결과의 까닭과 링크, 링크가 없으면 `/connections` 를 붙인다. 연결했다고 말하지 않는다([서비스 연결](../../connectors/chat-service-connection/README.md)) |
+| 외부 서비스 연결(구글 캘린더 연결해 줘) | `/connections` | `connector_list` 를 불러 목록에 있고 아직 연결하지 않았으면 플러그인 번호로 `service_connect` 를 불러 연결 카드를 띄운다. 이미 연결했다면 그 상태를 알린다. 없어도 없다고 끝내지 않고, 사이트를 특정하면 공식 웹 주소로 `service_connect` 를 부르며(함께 부탁한 일이 있거나 앞 대화와 기억, 작업 지식에서 하려는 일을 찾았으면 `then`), 로그인 화면이 아니면 반환된 탭을 읽고 공식 로그인 주소로 다시 부른다. 주소를 모르면 묻고, 브라우저를 쓸 수 없으면 결과의 까닭과 링크, 링크가 없으면 `/connections` 를 붙인다. 연결했다고 말하지 않는다([서비스 연결](../../connectors/chat-service-connection/README.md)) |
 | 모델 단계(더 좋은 모델로, 빠르게) | 없음 | 바꾸지 않는다. 입력창의 모델 단계 단추에서 고르면 다음 답부터 그 단계라고 알린다 |
 | 에이전트 고르기(○○ 비서로 바꿔 줘) | 없음 | 대화의 에이전트는 바뀌지 않는다. `@` 로 부르거나 `/new?agent=<code>` 에서 고르라고 알린다 |
 
@@ -76,8 +74,8 @@
 | 항목 | 값 |
 | --- | --- |
 | 인자 | 없음. `_fos_ctx` 를 뗀 뒤 키가 남으면 인자 오류다(`agent_list` 와 같다) |
-| 결과 | JSON 배열. 항목마다 `id`, `title`, `connected`(내 연결 상태가 `READY` 인가. 확인 중인 `PENDING` 은 아직 연결되지 않은 것으로 본다), `thisAgent`, `link`. `thisAgent` 는 이 실행의 에이전트에 붙은 상태로 `none`(안 붙음), `ready`(바인딩이 `READY` 이고 재시작 대기가 아님, 지금 쓸 수 있다), `pending`(붙었지만 반영이나 관리자 확인을 기다린다) 중 하나다. 연결 화면의 "붙음" 과 "붙이는 중" 과 같은 나눔이다([`connector.md`](../../connectors/connector/flow.md)) |
-| `link` | `/connections/{id}`. 이 실행의 에이전트가 요청자가 주인인 비공개 에이전트면 `?agent=<code>` 를 붙인다(DECISION22) |
+| 결과 | JSON 배열. 항목마다 `id`, `title`, `connected`(내 연결 상태가 `READY` 인가. 확인 중인 `PENDING` 은 아직 연결되지 않은 것으로 본다), `thisAgent`, `reason`(까닭이 있을 때만), `link`. `thisAgent` 는 이 실행의 에이전트에 붙은 상태로 `ready`(바인딩이 `READY` 이고 재시작 대기가 아님, 지금 쓸 수 있다), `pending`(서버가 붙이거나 반영하는 중이라 기다리면 된다. 기본 비서에 아직 붙지 않은 보통 플러그인도 여기 든다), `stopped`(다시 붙이기를 멈췄거나 반영이 실패했다. 기다려도 붙지 않는다. 독립 기능이 자기 에이전트에 붙지 못한 것도 여기 든다), `none`(안 붙음. 저절로 붙지도 않는다. 사용자가 직접 뗀 독립 기능이면 `reason` 에 까닭을, `link` 에 그 에이전트 화면을 준다) 중 하나다([`connector.md`](../../connectors/connector/flow.md)) |
+| `link` | `/connections/{id}`. 사용자가 직접 뗀 독립 기능이면 다시 붙이는 화면인 `/agents/{code}` 다 |
 | 넣지 않는 것 | 설명, 입력 칸, 도구 목록, 다른 에이전트의 바인딩, 사용 불가 항목(카탈로그에서 빠진 연결) |
 | 먼저 살펴보기 | 읽기 도구를 받는다 |
 | 원본 | `ConnectorConnectionService.catalog(user)`. 이 실행의 에이전트는 `McpCaller.originExecution()` 의 에이전트다 |
@@ -110,15 +108,27 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 
 | 도구 | 인자 | 하는 일 |
 | --- | --- | --- |
-| `task_list` | 없음 | 요청자의 일반 예약 작업(`TURN`, 지우지 않은 것)마다 `id`, `title`, `state`, `schedule`(cron 이나 한 번의 시각과 시간대), `next_run`, `notify`, `link` 를 준다. 매일 깨우기(`CHECK`)는 넣지 않는다 |
-| `task_create` | `title`, `instruction`, `cron` 이나 `fire_at` 하나, `notify`(선택) | 만든다. 결과는 `id`, `title`, `next_run`, `link`(`/tasks/{id}`) |
-| `task_update` | `task`, 고칠 칸(`title`, `instruction`, `cron`/`fire_at`, `notify`) 하나 이상 | 고친다. 모델 단계, 에이전트, 시간대, 대화 방식 인자는 스키마에 없다 |
+| `task_list` | 없음 | 요청자의 일반 예약 작업(`TURN`, 지우지 않은 것)마다 `id`, `title`, `state`, `schedule`(cron 이나 한 번의 시각과 시간대), `next_run`, `notify`, `link` 를 준다. 매일 깨우기(`CHECK`)는 넣지 않는다. |
+| `task_read` | `task` | 그 작업 하나를 `task` 칸에 주고 목록의 칸에 `instruction`(지시문)과 `base_hash`(지문)를 더한다. 아래 "작업 하나의 지시문 읽기" 를 따른다 |
+| `task_create` | `title`, `instruction`, `cron` 이나 `fire_at` 하나, `notify`(선택), `start_text`(선택) | 만든다. 결과는 `id`, `title`, `next_run`, `link`(`/tasks/{id}`)이고 시작 글이 있으면 `start_text` 도 준다. `start_text` 는 사람이 보낸 메시지로 시작한 실행만 받는다([카드 내역 설계](../../connectors/card-statement/design.md)의 "할 일에서 시작하기") |
+| `task_update` | `task`, 고칠 칸(`title`, `instruction`, `cron`/`fire_at`, `notify`, `start_text`) 하나 이상, `base_hash`(`instruction` 을 바꿀 때 필수) | 고친다. `start_text` 의 빈 글은 지운다. 모델 단계, 에이전트, 시간대, 대화 방식 인자는 스키마에 없다 |
 | `task_set_state` | `task`, `state`(`paused`, `active`) | 멈추거나 다시 켠다 |
 | `task_delete` | `task` | 바로 지우고 `status=deleted` 와 지우기 전의 요약을 돌려준다 |
 
-`task` 는 `task_list` 의 `id` 나 작업 이름이다. 번호가 맞으면 그 작업, 아니면 이름이 똑같은(앞뒤 공백과 대소문자 무시) 작업이다. 이름이 같은 작업이 둘 이상이면 `status: ambiguous` 와 후보(`id`, `title`, `next_run`)만 돌려주고 바꾸지 않는다. 없거나 남의 작업이면 `not_found` 다(REQ17).
+`task` 는 `task_list` 의 `id` 나 작업 이름이다. 번호가 맞으면 그 작업, 아니면 이름이 똑같은(앞뒤 공백과 대소문자 무시) 작업이다. 이름이 같은 작업이 둘 이상이면 `status: ambiguous` 와 후보(`id`, `title`, `next_run`)만 돌려주고 읽거나 바꾸지 않는다. 없거나 남의 작업이면 `not_found` 다(REQ17).
 
 시각은 사용자가 말한 시간대가 아니라 작업의 시간대(`Asia/Seoul`) 기준이다. `cron` 은 표준 5필드, `fire_at` 은 `2026-11-21T07:00` 꼴의 시간대 없는 시각이다. `next_run` 도 같은 시간대의 글(`2026-11-21 07:00 (Asia/Seoul)`)로 준다.
+
+### 작업 하나의 지시문 읽기
+
+사용자가 작업이 무엇을 하는지 묻거나 지시문의 일부만 고쳐 달라고 할 때 비서가 지금 지시문을 본다.
+
+- 지시문은 고른 작업 하나에만 준다. 목록에는 넣지 않는다. 남의 작업과 지운 작업은 없는 작업과 글자까지 같은 `not_found` 다.
+- 지시문은 `<external-data>` 로 감싼다. 비서가 적은 글이라 바깥에서 읽은 글이 섞일 수 있고, 읽기만 한 비서가 그 일을 바로 하지 않아야 한다. 시작 글은 목록과 같이 그대로 준다. 감싼 채로 `task_update` 에 옮기면 예약 실행이 자기 지시문을 따르지 않게 되므로, 두 도구의 설명이 감싼 표시와 안내문은 빼고 안쪽 글만 옮기라고 안내한다. 서버는 문자열을 걸러 내지 않는다.
+- `task_list` 와 `task_read` 의 인자와 결과, 오류 글은 실행 사건과 도구 기록에 남기지 않는다(`WithheldToolContent.TASK_READ_TOOLS`). 관리자가 실행 기록에서 남의 지시문을 읽지 못하게 하려는 것이다. 도구 이름과 성공 여부는 남는다. 읽은 지시문을 옮긴 `task_create` 와 `task_update` 가 실패해도 `instruction` 과 `request_quotes` 는 가린다(`TaskTextArguments`).
+- `task_update` 의 `instruction` 은 통째로 바뀐다. 바꾸기 직전에 읽고 바꾸지 않을 내용을 빠뜨리지 말라고 도구 설명이 안내한다. 글의 꼴은 [예약 작업 흐름](../../proactive/schedule/flow.md#작업) 의 "지시문의 꼴" 을 따른다.
+- 지시문을 바꾸려면 `task_read` 가 준 `base_hash` 를 돌려줘야 한다. 화면의 저장이 쓰는 `contentHash` 와 같은 값이다. 없거나 지금 작업과 다르면 아무것도 저장하지 않고 `stale` 로 답해 다시 읽게 한다. 앞에서 읽은 지시문으로 그사이 화면에서 고친 내용을 덮지 않게 하려는 것이다. 저장할 때는 `TaskService` 가 화면과 같은 잠금 안에서 견준다. 지켜보기의 조건도 같다. 이름, 시각, 알림, 시작 글만 바꿀 때는 받지 않아도 된다.
+- `task_read` 는 바깥 글을 읽은 것으로 센다. `McpCaptureJudge.INTERNAL_TOOLS` 에 넣지 않는다. 사람이 없는 실행이 바깥 글을 지시문에 옮겨 두었을 수 있어, 읽은 대화의 기억에는 바깥 글 표시가 붙고 할 일 끝내기는 확인 카드를 거친다. 사용자가 직접 적은 지시문을 읽어도 같다. 지시문을 주지 않는 `task_list` 는 안쪽 도구로 센다.
 
 ### 만들 때 정하는 값
 
@@ -149,11 +159,11 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 
 | 도구 | 먼저 살펴보기(사건 살펴보기 포함) |
 | --- | --- |
-| `task_list` | 읽기라 늘 받는다 |
+| `task_list`, `task_read` | 읽기라 늘 받는다 |
 | `task_delete` | 사용자의 요청이 필요한 도구라 거절하며 승인 카드도 만들지 않는다(DECISION32) |
-| `task_create`, `task_update`, `task_set_state` | 승인 없는 동작이라 받는다. 요청자의 권한을 확인한다. 만든 작업의 결과는 위 「만들 때 정하는 값」 대로 그 실행의 대화(점검 대화)에 쌓인다 |
+| `task_create`, `task_update`, `task_set_state` | 승인 없는 동작이라 받는다. 하루 정리와 그 하위 실행만 거절한다([딸린 기록 맞추기 설계](../../proactive/linked-change/design.md)의 "하루 정리의 플러그인 쓰기"). 요청자의 권한을 확인한다. 만든 작업의 결과는 위 「만들 때 정하는 값」 대로 그 실행의 대화(점검 대화)에 쌓인다 |
 
-예약 작업 지우기, 연결 붙이기와 원고 임시저장은 현재 실행과 트리 루트를 모두 검사해 사람이 없는 실행이면 거절한다. 사람이 대화에서 맡긴 일은 허용한다(DECISION10). 맡긴 실행이 만든 작업은 맡겨진 에이전트로 돌고 매번 새 대화다.
+예약 작업 지우기와 원고 임시저장은 현재 실행과 트리 루트를 모두 검사해 사람이 없는 실행이면 거절한다. 사람이 대화에서 맡긴 일은 허용한다(DECISION10). 맡긴 실행이 만든 작업은 맡겨진 에이전트로 돌고 매번 새 대화다.
 
 ## PR3 할 일과 기억 도구
 
@@ -161,19 +171,20 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 
 | 도구 | 인자 | 하는 일 |
 | --- | --- | --- |
-| `follow_up_propose` | `title`, `due_at`(선택), `waiting`(선택), `requested`(선택) | 할 일을 남긴다. `requested` 가 참이고 아래 「바로 바꾸는 실행」 이면 바로 챙기는 줄(`OPEN`)이고, 아니면 지금처럼 제안(`PROPOSED`)이다. 결과 글이 어느 쪽인지 알린다 |
+| `follow_up_propose` | `title`, `due_at`(선택), `waiting`(선택), `requested`(선택), 스스로 낸 제안이면 `reason`, `source`, `offer`, `start_text` | 할 일을 남긴다. `requested` 가 참이고 아래 "바로 바꾸는 실행" 이면 바로 챙기는 줄(`OPEN`)이고, 아니면 지금처럼 제안(`PROPOSED`)이다. 결과 글이 어느 쪽인지 알린다 |
 | `follow_up_list` | 없음 | 요청자가 챙기는 할 일(`OPEN`)마다 `id`, `title`, `due_at`, `waiting` 을 준다. 받아들이지 않은 제안은 주지 않는다 |
 | `follow_up_done` | `follow_up` | 챙기는 할 일 하나를 끝낸다. 결과에 끝낸 줄의 `title` 과 `due_at` 을 준다. 화면에는 끝낸 할 일을 되돌리는 동작이 없어, 잘못 끝냈다고 하면 에이전트가 그 값으로 다시 적는다(스펙 DECISION34). 바깥 글을 읽은 대화의 사람 메시지 실행에서는 끝내지 않고 답 아래 확인 카드를 만든다(`confirm`, `confirm_exists`, `too_many`). 결과 글과 상한은 [확인 카드 설계](../../proactive/follow-up-confirm-card/design.md) 의 "도구 결과" 가 갖는다 |
 
-`requested` 는 모델이 「사용자가 이번 메시지에서, 또는 예약 작업의 지시문이 적어 두라고 시켰다」 고 알리는 값이다. 모델의 말만으로 바로 만들지 않고 실행의 출처가 함께 맞아야 한다. 스스로 판단한 후속 작업은 `requested` 없이 불러 제안으로 남긴다(스펙 DECISION5).
+`requested` 는 모델이 「사용자가 이번 메시지에서, 또는 예약 작업의 지시문이 적어 두라고 시켰다」 고 알리는 값이다. 모델의 말만으로 바로 만들지 않고 실행의 출처가 함께 맞아야 한다. 스스로 판단한 후속 작업은 `requested` 없이 불러 제안으로 남긴다(스펙 DECISION5). 시킨 할 일이 제안으로 남을 때 쓰는 억제 규칙은 [할 일 흐름](../../proactive/attention/flow.md#제안-억제) 의 "제안 억제" 가 갖는다.
 
-**바로 바꾸는 실행**은 `McpFollowUpTools.userDirected` 가 정한다. 만들기와 끝내기가 같은 판정을 쓴다.
+**바로 바꾸는 실행**은 `FollowUpRights.userDirected` 가 정한다. 만들기와 끝내기가 같은 판정을 쓴다.
 
 | origin 실행 | 판정 |
 | --- | --- |
 | 사람이 보낸 메시지의 루트 실행이고 그 대화가 바깥 글을 읽지 않았다 | 바로 바꾼다 |
 | 사람이 보낸 메시지의 루트 실행이지만 그 대화가 바깥 글을 읽었다 | 제안. 끝내기는 할 일을 바꾸지 않고 확인 카드를 만든다(점검 대화는 바꾸지 않는다) |
 | 예약 작업의 발화로 도는 루트 실행(사람의 질문이 없고 사람이 없는 실행으로 적힌 루트, 점검 대화가 아님) | 바로 바꾼다. 바깥 글을 읽었어도 같다(스펙 DECISION31) |
+| 할 일의 "지금 하기" 로 시작한 일의 성공한 결과를 전하거나 그 일의 로그인, 결제 카드를 마치고 이어 간 루트 실행(점검 대화가 아님) | 할 일 적기는 제안. 끝내기는 그 할 일에만 하고, 대화가 바깥 글을 읽었으면 확인 카드를 만든다([할 일 흐름](../../proactive/attention/flow.md)의 "제안 도구") |
 | 맡긴 실행, 먼저 살펴보기 트리, 점검 대화의 실행, 대화가 없는 실행, 그 밖의 실행 | 제안. 끝내기는 바꾸지 않는다 |
 
 바깥 글은 `memory_remember` 의 바로 저장 판정이 쓰는 도구 목록(`McpMemoryRemember.INTERNAL_TOOLS`)에 `follow_up_list` 와 `follow_up_done` 을 더해 본다. 옮긴 줄을 답장으로 집은 것도 바깥 글로 센다. 기본 대화는 지금과 바로 앞 Hermes session 에서만 보고, 그 밖의 대화는 대화 전체를 본다. 날이 바뀌면 앞 session 의 요약이 새 session 의 입력에 붙어 이어지기 때문이다. 범위와 남는 위험은 [확인 카드 설계](../../proactive/follow-up-confirm-card/design.md) 의 "실행 나누기" 가 갖는다(2026-12-09 개정). 두 도구를 더하지 않으면 목록을 읽은 대화에서 "그거 끝냈어" 를 끝내지 못한다. 기억의 바로 저장 판정에는 두 도구를 더하지 않는다. 예약 작업의 실행이 바깥 글을 읽고 적은 제목일 수 있고, 스펙이 그 판정을 바꾸지 않는다고 정했다(스펙 DECISION5). 예약 작업의 맡긴 실행이 끝나 그 결과를 전하는 turn 도 같은 표시라 예약 작업의 실행으로 본다.
@@ -214,12 +225,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 
 ## PR4 연결 붙이기
 
-2026-12-20 개정: 붙이기는 승인 카드 없이 바로 한다([ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md)). 붙일 곳을 고르는 차례와 결과 값은 [비서 중심 대화 설계](../../chat/assistant-hub/design.md) 의 "PR3" 이 갖는다.
-
-- `connector_attach` 의 인자는 `connector_list` 의 `id` 인 `connector` 하나다.
-- 붙이기는 Hermes 대시보드에 설치를 보내므로 트랜잭션 안에서 부르지 않는다.
-- 배포 때 기다리던 카드는 마이그레이션이 만료로 닫고, 지난 줄은 `ControlPlaneActions` 의 정책으로 보인다.
-- 먼저 살펴보기는 쓰기를 켰어도 이 도구를 받지 않는다. 사람이 없는 실행이 새 에이전트를 만들어 권한을 넓히지 않게 한다(스펙 DECISION32 의 개정).
+2026-12-24 에 붙이기 도구를 없앴다. [연결한 서비스를 기본 비서가 직접 쓰기](../../connectors/primary-connections/design.md) 가 지금 구조를 갖는다. 지난 승인 줄은 `ControlPlaneActions` 의 정책으로 보인다.
 
 ## 실패와 일관성
 
@@ -240,7 +246,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | REQ6 | 판정의 단위 테스트와 문항 형식 테스트가 CI 에서 돈다. 실제 모델 결과는 아래 「평가를 돌리는 때」 |
 | REQ7-REQ10(PR2) | `TaskAgentRequestsTest` 가 기본값, 하루 발화 수 거절, 이름이 겹칠 때의 후보, 남의 작업, 매일 깨우기 제외, 승인 카드 없는 지우기를 본다. `McpTaskToolsTest` 가 HTTP 경계에서 인자 오류와 살펴보기의 쓰기 조건(지우기 포함)을 본다 |
 | REQ11-REQ14(PR3) | `McpFollowUpDirectToolTest` 가 HTTP 경계에서 실행 출처마다의 상태(사람이 보낸 메시지, 바깥 글을 읽은 대화, 예약 작업의 실행, 맡긴 실행, 살펴보기 트리), 제안 받아들이기, 끝내기와 후보, 남의 할 일을 본다. `McpMemoryForgetToolTest` 가 카드 줄과 내용, 승인 뒤 지움과 알림 줄, 거절, 그룹 기억의 권한, 남의 기억과 문서, 살펴보기에서 받는 것을 본다. 모델이 따르는지는 평가 세트의 할 일과 기억 문항이 본다 |
-| REQ15-REQ16(PR4) | `McpConnectorAttachToolTest` 가 HTTP 경계에서 승인 카드 없는 붙이기, 사용 시점 안내, 설치 실패 때 거두기, 준비되지 않은 연결의 링크, 이미 붙은 연결, 없는 플러그인, 남의 연결, 살펴보기의 거절을 본다 |
+| REQ15-REQ16(PR4) | 2026-12-24 에 붙이기 도구를 없앴다. [연결한 서비스를 기본 비서가 직접 쓰기](../../connectors/primary-connections/design.md) |
 | DECISION18 | 저장소 테스트가 `ServiceConceptsInstructions` 의 주소마다 `web/src/app` 아래 경로가, 도구 이름마다 `mcp/application` 의 Java 파일이 선언한 도구 이름(목록 정의의 이름과 도구 클래스의 이름 상수)에 있는지 본다. 질의 문자열(`?agent=`)은 떼고, `{id}` 나 `<code>` 같은 틀 자리는 동적 경로 폴더(`[id]`)와 맞춘다 |
 
 **평가를 돌리는 때.** 평가는 운영 Control Plane 과 실제 모델을 거친다. 바뀐 지침은 배포한 뒤에야 운영에 있으므로 PR 이 머지되기 전에는 바뀐 지침으로 돌릴 수 없다. 구현자는 실제 provider 와 운영에 닿지 않는다. 그래서 PR 에는 평가 틀과 문항을 넣는다. 머지 전에 코디네이터가 이 브랜치의 문항과 실행기로 지금 운영(바뀌기 전 지침)을 돌려 기준선을 PR 본문에 남기고, 머지·배포 뒤 다시 돌려 기능 완료 증거와 PR 댓글에 남긴다(스펙 DECISION33).

@@ -11,7 +11,7 @@ import com.bifos.assistant.connector.financial.application.EvaluationSpendGuard;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.plan.application.StartWorkPlans;
-import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView.State;
+import com.bifos.assistant.orchestration.work.application.dto.WorkPlanView.State;
 import com.bifos.assistant.quality.domain.type.PlanAction;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
@@ -19,13 +19,14 @@ import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
-import com.bifos.assistant.orchestration.application.dto.AskState;
-import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.quality.application.dto.EvalApprovalPress;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalAsk;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import java.util.function.Predicate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -197,8 +198,20 @@ class EvalCards {
 
     /** 한 문서를 여러 번 고쳐도 평가에서 한 주제로 센다. */
     long savedTopicCount(CurrentUser user, Long conversationId) {
+        return savedTopicCount(user, conversationId, row -> true);
+    }
+
+
+    /** 그 실행들이 남긴 저장만 센다. */
+    long savedTopicCount(CurrentUser user, Long conversationId, Set<Long> executions) {
+        return savedTopicCount(user, conversationId, row -> executions.contains(row.executionId()));
+    }
+
+
+    private long savedTopicCount(CurrentUser user, Long conversationId, Predicate<MemoryCapture> counted) {
         return captures.capturesOf(user, conversationId).stream()
             .map(CapturedMemory::capture)
+            .filter(counted)
             .filter(row -> row.kind() == MemoryCaptureKind.CREATED || row.kind() == MemoryCaptureKind.UPDATED)
             .map(MemoryCapture::memoryId)
             .distinct()

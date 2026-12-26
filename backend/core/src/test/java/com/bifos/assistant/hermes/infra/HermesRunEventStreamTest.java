@@ -40,11 +40,45 @@ class HermesRunEventStreamTest {
 
 
     @Test
-    @DisplayName("기억 지우기 도구는 일반 이름과 MCP 이름의 시작 완료 실패 사건에 인자와 결과를 남기지 않고 오류 글도 남기지 않는다")
+    @DisplayName("지난 대화 도구는 검색어와 발췌, 본문을 시작 완료 실패 사건의 어느 칸에도 남기지 않고 도구 이름만 남긴다")
+    void hidesPastConversationContentInEveryEvent() {
+        for (String tool : List.of("conversation_search", "conversation_read", "mcp__fos_assistant__conversation_search", "mcp__fos_assistant__conversation_read")) {
+            for (String type : List.of("tool.started", "tool.completed", "tool.failed")) {
+                for (String field : List.of("preview", "detail", "result", "delta", "text", "output", "error")) {
+                    HermesRunEvent event = parse("{\"event\":\"" + type + "\",\"tool\":\"" + tool + "\",\"" + field + "\":\"합성지난대화\"}");
+                    assertThat(event.toolName()).isEqualTo(tool);
+                    assertThat(event.toString()).as(tool + " " + type + " " + field).doesNotContain("합성지난대화");
+                }
+            }
+        }
+    }
+
+
+    @Test
+    @DisplayName("예약 작업 읽기는 작업 이름과 지시문, 시작 글을 시작 완료 실패 사건의 어느 칸에도 남기지 않고 도구 이름만 남긴다")
+    void hidesTaskInstructionInEveryEvent() {
+        for (String tool : List.of("task_list", "mcp__fos_assistant__task_list", "task_read", "mcp__fos_assistant__task_read")) {
+            for (String type : List.of("tool.started", "tool.completed", "tool.failed")) {
+                for (String field : List.of("preview", "detail", "result", "delta", "text", "output", "error")) {
+                    for (String wire : List.of(
+                        "{\"event\":\"" + type + "\",\"tool\":\"" + tool + "\",\"" + field + "\":\"합성지시문\"}",
+                        "{\"data\":{\"event\":\"" + type + "\",\"tool\":\"" + tool + "\",\"" + field + "\":{\"instruction\":\"합성지시문\"}}}")) {
+                        HermesRunEvent event = parse(wire);
+                        assertThat(event.toolName()).isEqualTo(tool);
+                        assertThat(event.toString()).as(wire).doesNotContain("합성지시문");
+                    }
+                }
+            }
+        }
+    }
+
+
+    @Test
+    @DisplayName("기억 지우기와 종류 붙이기 도구는 일반 이름과 MCP 이름의 시작 완료 실패 사건에 인자와 결과를 남기지 않고 오류 글도 남기지 않는다")
     void hidesMemoryForgetContentInEveryEvent() {
         var mapper = JsonMapper.builder().build();
         String marker = "SYNTHETIC_REMAINING_CONTENT_4471";
-        for (String tool : List.of("memory_forget", "mcp__fos_assistant__memory_forget")) {
+        for (String tool : List.of("memory_forget", "mcp__fos_assistant__memory_forget", "memory_set_kinds", "mcp__fos_assistant__memory_set_kinds")) {
             for (String event : List.of("tool.started", "tool.completed", "tool.failed")) {
                 for (String field : List.of("preview", "detail", "result")) {
                     var root = mapper.createObjectNode().put("event", event).put("tool", tool).put(field, marker);
@@ -57,6 +91,7 @@ class HermesRunEventStreamTest {
         }
         assertThat(WithheldToolContent.remembers("mcp__fos_assistant__memory_forget")).isTrue();
         assertThat(WithheldToolContent.withholdsErrorText("memory_forget")).isTrue();
+        assertThat(WithheldToolContent.withholdsErrorText("mcp__fos_assistant__memory_set_kinds")).isTrue();
     }
 
 

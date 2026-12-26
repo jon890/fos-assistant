@@ -7,18 +7,20 @@ import com.bifos.assistant.shared.util.Sha256;
 
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.hermes.application.dto.ConnectorSnapshotDeclaration;
+import com.bifos.assistant.hermes.domain.ConnectorSnapshotDeclaration;
 import com.bifos.assistant.hermes.application.dto.ContentDraftWorkerStamp;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import java.util.concurrent.ExecutionException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -38,7 +40,6 @@ import tools.jackson.core.StreamReadFeature;
 public class HttpContentDraftSnapshotClient {
     private static final JsonMapper JSON = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
     private static final Semaphore SLOTS = new Semaphore(4);
-    private static final Set<String> WORKER_ERRORS = Set.of("invalid_input", "not_found", "start_unknown", "unavailable");
     /** compile 과 status 호출이 응답을 기다리는 운영 한도다. */
     private static final Duration RESPONSE_LIMIT = Duration.ofSeconds(5);
     private static final Duration START_LIMIT = Duration.ofSeconds(60);
@@ -87,15 +88,15 @@ public class HttpContentDraftSnapshotClient {
         try {
             if (!snapshot.path("snapshotHash").asString().equals(stamp.snapshotHash())
                 || JSON.writeValueAsBytes(snapshot).length > 262144 || ticket == null || !ticket.matches("[\\x21-\\x7e]{1,4096}")) {
-                throw jobFailure("start", connectorId, "request", null, null);
+                throw jobFailure(Operation.START, connectorId, "request", null, null);
             }
             var args = JSON.createObjectNode().set("snapshot", snapshot).put("jobId", stamp.jobId().toString())
                 .put("ticket", ticket).set("stamp", JSON.valueToTree(stamp));
-            return jobRequest(profile, connectorId, "start", args, stamp, START_LIMIT);
+            return jobRequest(profile, connectorId, Operation.START, args, stamp, START_LIMIT);
         } catch (ApiException ex) {
             throw ex;
         } catch (RuntimeException ex) {
-            throw jobFailure("start", connectorId, "request", null, ex);
+            throw jobFailure(Operation.START, connectorId, "request", null, ex);
         }
     }
 
@@ -103,19 +104,53 @@ public class HttpContentDraftSnapshotClient {
     /** @throws ContentDraftJobNotFound worker 가 그 stamp 의 job 을 모른다고 답했을 때. 전송 실패와 timeout 은 {@code CONTENT_DRAFT_JOB_UNAVAILABLE} 이다 */
     public JsonNode status(String profile, String connectorId, ContentDraftWorkerStamp stamp) {
         var args = JSON.createObjectNode().set("stamp", JSON.valueToTree(stamp));
-        var result = jobRequest(profile, connectorId, "status", args, stamp, responseLimit);
+        var result = jobRequest(profile, connectorId, Operation.STATUS, args, stamp, responseLimit);
         if (result.has("error")) {
-            if ("not_found".equals(result.path("error").stringValue())) {
+            if (WorkerError.NOT_FOUND.word.equals(result.path("error").stringValue())) {
                 throw new ContentDraftJobNotFound();
             }
             // worker 오류 code 는 jobRequest 가 고정 어휘로만 통과시켜 남겨도 된다.
-            throw jobFailure("status", connectorId, "worker-" + result.path("error").stringValue(), 200, null);
+            throw jobFailure(Operation.STATUS, connectorId, "worker-" + result.path("error").stringValue(), 200, null);
         }
         return result;
     }
 
 
-    private JsonNode jobRequest(String profile, String connectorId, String operation, JsonNode args, ContentDraftWorkerStamp stamp, Duration limit) {
+    /** 대시보드에 청하는 단계다. 글자는 요청의 {@code operation} 과 응답의 capability 칸 이름, 로그에 함께 쓴다. */
+    @RequiredArgsConstructor
+    private enum Operation {
+        COMPILE("compile"),
+        START("start"),
+        STATUS("status");
+
+
+        private final String word;
+
+
+        String word() {
+            return word;
+        }
+    }
+
+    /** worker 가 stamp 없이 답하는 고정 오류 code 다. 모르는 code 는 잘못된 답으로 본다. */
+    @RequiredArgsConstructor
+    private enum WorkerError {
+        INVALID_INPUT("invalid_input"),
+        NOT_FOUND("not_found"),
+        START_UNKNOWN("start_unknown"),
+        UNAVAILABLE("unavailable");
+
+
+        private final String word;
+
+
+        static boolean known(String word) {
+            return Arrays.stream(values()).anyMatch(value -> value.word.equals(word));
+        }
+    }
+
+
+    private JsonNode jobRequest(String profile, String connectorId, Operation operation, JsonNode args, ContentDraftWorkerStamp stamp, Duration limit) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw jobFailure(operation, connectorId, "transaction", null, null);
         }
@@ -130,7 +165,7 @@ public class HttpContentDraftSnapshotClient {
                 || !Sha256.hex(profile).equals(stamp.profileHash())) {
                 throw jobFailure(operation, connectorId, stage, null, null);
             }
-            ObjectNode body = JSON.createObjectNode().put("profile", profile).put("operation", operation);
+            ObjectNode body = JSON.createObjectNode().put("profile", profile).put("operation", operation.word());
             body.set("args", args);
             HermesConnectorBodies.putValues(body, HermesConnectorBodies.lookup(requestValues, profile, connectorId));
             byte[] raw = JSON.writeValueAsBytes(body);
@@ -157,14 +192,14 @@ public class HttpContentDraftSnapshotClient {
                 stage = "capabilities";
                 var caps = answer.path("capabilities");
                 ConnectorSnapshotDeclaration.requireCapabilities(caps);
-                if (!caps.path(operation).booleanValue()) {
+                if (!caps.path(operation.word()).booleanValue()) {
                     throw jobFailure(operation, connectorId, stage, status, null);
                 }
                 stage = "result";
                 var result = answer.path("result");
                 // worker 의 고정 오류 code 는 stamp 없이 이 모양으로만 온다. 무엇으로 읽을지는 operation 별 호출자가 정한다.
                 if (result.isObject() && result.propertyNames().equals(Set.of("error")) && result.path("error").isString()
-                    && WORKER_ERRORS.contains(result.path("error").stringValue())) {
+                    && WorkerError.known(result.path("error").stringValue())) {
                     return result;
                 }
                 if (!result.isObject() || JSON.writeValueAsBytes(result).length > 262144
@@ -189,7 +224,7 @@ public class HttpContentDraftSnapshotClient {
     }
 
 
-    private static ApiException jobFailure(String operation, String connectorId, String stage, Integer status, Exception ex) {
+    private static ApiException jobFailure(Operation operation, String connectorId, String stage, Integer status, Exception ex) {
         warn(operation, connectorId, stage, status, ex);
         return new ApiException(ErrorCode.CONTENT_DRAFT_JOB_UNAVAILABLE, "원고 저장 상태를 확인할 수 없습니다.");
     }
@@ -213,7 +248,7 @@ public class HttpContentDraftSnapshotClient {
                 throw compileFailure(connectorId, "request-size", null, null);
             }
             var args = JSON.createObjectNode().set("canonicalDraft", canonicalDraft).set("resolvedAssets", resolvedAssets);
-            ObjectNode body = JSON.createObjectNode().put("profile", profile).put("operation", "compile");
+            ObjectNode body = JSON.createObjectNode().put("profile", profile).put("operation", Operation.COMPILE.word());
             body.set("args", args);
             HermesConnectorBodies.putValues(body, HermesConnectorBodies.lookup(requestValues, profile, connectorId));
             byte[] raw = JSON.writeValueAsBytes(body);
@@ -272,15 +307,15 @@ public class HttpContentDraftSnapshotClient {
 
 
     private static ApiException compileFailure(String connectorId, String stage, Integer status, Exception ex) {
-        warn("compile", connectorId, stage, status, ex);
+        warn(Operation.COMPILE, connectorId, stage, status, ex);
         return new ApiException(ErrorCode.CONTENT_DRAFT_UNAVAILABLE, "원고를 사용할 수 없습니다.");
     }
 
 
     /** 전송 실패는 {@link ExecutionException} 에 싸여 오므로 안쪽 예외의 종류를 남긴다. 형식이 틀린 커넥터 번호는 그대로 남기지 않는다. */
-    private static void warn(String operation, String connectorId, String stage, Integer status, Exception ex) {
+    private static void warn(Operation operation, String connectorId, String stage, Integer status, Exception ex) {
         Throwable cause = ex instanceof ExecutionException && ex.getCause() != null ? ex.getCause() : ex;
-        log.warn("원고 snapshot {} 실패 connector={} stage={} status={} error={}", operation,
+        log.warn("원고 snapshot {} 실패 connector={} stage={} status={} error={}", operation.word(),
             connectorId != null && connectorId.matches("[a-z0-9][a-z0-9-]{0,63}") ? connectorId : "invalid", stage,
             status == null ? "-" : status, cause == null ? "-" : cause.getClass().getSimpleName());
     }

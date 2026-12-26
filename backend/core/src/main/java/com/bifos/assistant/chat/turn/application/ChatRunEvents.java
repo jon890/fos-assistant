@@ -31,6 +31,7 @@ import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.EventObservation;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.execution.application.LostRunRelease;
 import com.bifos.assistant.usage.execution.application.LiveRunEvents;
@@ -79,6 +80,7 @@ class ChatRunEvents {
 
     /** 제출 준비 중 중지 요청이 들어오면 Hermes 를 부르지 않고 null 을 돌려준다. */
     String submit(PendingTurn pending) {
+        boolean sent = false;
         try {
             // 마지막 그물이다. 끊길 일이 없다고 답한 뒤의 제출은 세 갈래에서 빠진 자리다(무중단 배포 설계).
             intake.checkSubmit("chat-turn");
@@ -89,6 +91,7 @@ class ChatRunEvents {
             executions.markSubmitted(pending.execution());
             responseTimes.submitted(pending);
             executions.beginEventObservation(pending.execution());
+            sent = true;
             String runId = runtimes.of(pending.command().target()).submit(pending.command());
             executions.attachRunId(pending.execution(), runId);
             append(pending, ExecutionEventType.RUN_STARTED, null);
@@ -97,10 +100,41 @@ class ChatRunEvents {
                 pending.command().target(),
                 runId);
             return runId;
-        } catch (ApiException ex) {
-            executions.fail(pending.execution(), ex.code().name());
-            append(pending, ExecutionEventType.RUN_FAILED, ex.code().name());
+        } catch (RuntimeException ex) {
+            // Hermes 가 받은 뒤의 저장 실패는 원격 실행이 돌고 있을 수 있어 닫지 않는다. 다음 기동의 정리가 결과를 물어 닫는다
+            if (!sent) {
+                // 제출 시각을 저장한 뒤 막혔을 수 있다. 실패로 닫는 저장이 그 시각을 지운다
+                pending.execution().undoSubmitted();
+            }
+            if (!sent || ex instanceof ApiException) {
+                failBeforeRun(pending, ex);
+            }
             throw ex;
+        }
+    }
+
+
+    /**
+     * Hermes 에 보내기 전에 막힌 실행을 실패로 닫는다. 닫지 않으면 다음 기동까지 {@code RUNNING} 으로 남아 사용자의 실행 자리를 차지한다. 이미 끝난 줄은 그대로 둔다.
+     *
+     * <p>예외를 올리지 않는다. 닫지 못한 까닭은 {@code cause} 에 붙이고, 부르는 쪽이 {@code cause} 를 그대로 올린다.
+     */
+    void failBeforeRun(PendingTurn pending, RuntimeException cause) {
+        failBeforeRun(pending, cause, cause instanceof ApiException api ? api.code().name() : ErrorCode.INTERNAL_ERROR.name());
+    }
+
+
+    /** 오류 코드를 따로 정해 {@link #failBeforeRun(PendingTurn, RuntimeException)} 처럼 닫는다. */
+    void failBeforeRun(PendingTurn pending, RuntimeException cause, String code) {
+        if (pending.execution().status() != ExecutionStatus.RUNNING) {
+            return;
+        }
+        try {
+            executions.fail(pending.execution(), code);
+            append(pending, ExecutionEventType.RUN_FAILED, code);
+        } catch (RuntimeException failure) {
+            // 줄이 RUNNING 으로 남아 다음 기동의 정리가 닫는다
+            cause.addSuppressed(failure);
         }
     }
 
@@ -201,6 +235,7 @@ class ChatRunEvents {
         Consumer<RunEvent> receive = raw -> {
             // 브라우저 도구의 끝 사건에 서버가 본 사이트 이름만 둔다(agent-browser 「PR4 도구 줄의 사이트 이름」)
             RunEvent event = browserSites.withSite(pending.execution().id(), raw);
+            steers.observed(handle, event);
             synchronized (pending) {
                 if (!handle.cancelled().get() || !turns.isStopConfirmed(handle)) {
                     if (event.kind().terminal()) {
@@ -239,6 +274,7 @@ class ChatRunEvents {
                 synchronized (pending) {
                     executions.finishEventObservation(pending.execution(), terminalSeen.get());
                 }
+                steers.observationEnded(handle);
                 turns.detachStream(handle);
                 streamDone.complete(null);
             }
@@ -299,13 +335,9 @@ class ChatRunEvents {
 
 
     /**
-     * 화면으로 보낼 답 조각이다. 예약 작업의 답은 끝의 알림용 요약 줄을 저장할 때 떼므로 흘릴 때도 보내지 않는다(알림 스펙 DECISION25). 그 밖의 turn 은 받은
-     * 조각 그대로다.
+     * 화면으로 보낼 답 조각이다. 답 끝의 알림용 요약 줄은 저장할 때 떼므로 흘릴 때도 보내지 않는다(알림 스펙 DECISION25).
      */
-    private static String visibleDelta(PendingTurn pending, String before, String text) {
-        if (!(pending.intent() instanceof TurnIntent.Scheduled)) {
-            return text;
-        }
+    private static String visibleDelta(PendingTurn pending, String before) {
         String sent = NoticeSummary.visibleWhileStreaming(before);
         String visible = NoticeSummary.visibleWhileStreaming(pending.streamed().toString());
         return visible.startsWith(sent) ? visible.substring(sent.length()) : "";
@@ -323,7 +355,7 @@ class ChatRunEvents {
                 String before = pending.streamed().toString();
                 pending.streamed().append(event.text());
                 // 살펴보기의 답은 결과 블록의 JSON 이 섞인 글이라 흘리지 않는다. 검사해 그린 글만 남긴다.
-                String delta = check == null ? visibleDelta(pending, before, event.text()) : "";
+                String delta = check == null ? visibleDelta(pending, before) : "";
                 if (!delta.isEmpty()) {
                     onEvent.accept(ChatEvent.delta(delta));
                     if (!delta.isBlank()) {
@@ -336,13 +368,17 @@ class ChatRunEvents {
                 int length = Boolean.TRUE.equals(event.alreadyStreamed()) && event.streamedPrefixLength() != null
                     ? event.streamedPrefixLength() : 0;
                 // 파서가 직전 구간의 출처를 확인한 경우만 중지 시 저장하는 답에서 뺀다.
+                // 화면은 받은 글에서 지우므로, 보내지 않은 요약 줄을 뺀 길이를 알린다.
+                int shown = 0;
                 if (length > 0 && length <= pending.streamed().length()) {
+                    int before = NoticeSummary.visibleWhileStreaming(pending.streamed().toString()).length();
                     pending.streamed().setLength(pending.streamed().length() - length);
+                    shown = before - NoticeSummary.visibleWhileStreaming(pending.streamed().toString()).length();
                 } else {
                     length = 0;
                 }
                 if (check == null && (length > 0 || (event.text() != null && !event.text().isBlank()))) {
-                    onEvent.accept(ChatEvent.interim(event.text(), event.alreadyStreamed(), length, event.interimId()));
+                    onEvent.accept(ChatEvent.interim(event.text(), event.alreadyStreamed(), shown, event.interimId()));
                     responseTimes.shown(pending);
                 }
                 // 흐른 답 글이 모두 안내로 옮겨졌으면 첫 글자는 다음 답 조각에서 다시 잡는다(응답 시간 추이 설계)

@@ -10,17 +10,22 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.crypto.domain.TextCipher;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
-import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
-import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorErrorDetail;
+import com.bifos.assistant.hermes.domain.ConnectorRecovery;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
-import com.bifos.assistant.people.domain.AllowedPerson;
+import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
+import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,7 +44,7 @@ class FinancialConnectorProducerTest extends FinancialConnectorTestBase {
         var row = contents.findById(action.id()).orElseThrow();
         assertThat(action.status()).isEqualTo(ActionStatus.PENDING);
         assertThat(row.contentKeyId()).isNotNull();
-        assertThat(row.executionArgsJson()).doesNotContain("clientOrderId", "ABC");
+        assertThat(row.executionArgsJson().text()).doesNotContain("clientOrderId", "ABC");
         assertThat(row.supersedesUnknownActionId()).isNull();
         assertThat(counters().path("prepare").intValue()).isEqualTo(1);
         assertThat(counters().path("financial").intValue()).isZero();
@@ -178,6 +183,111 @@ class FinancialConnectorProducerTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("준비가 기한을 넘기면 판정을 기다리던 쪽이 끊었으므로 승인 카드와 snapshot을 만들지 않는다")
+    void lateFinancialPreparationMakesNoCard() {
+        doAnswer(invocation -> {
+            var prepared = client.prepare(profile, "tossinvest", "mcp__tossinvest__create_order", ARGS);
+            clock.set(now.plus(ConnectorFinancialProducer.PREPARE_DEADLINE).plusMillis(1));
+            return prepared;
+        }).when(hermes).prepare(anyString(), anyString(), anyString(), anyString());
+        long count = actions.count();
+        long snapshots = contents.count();
+        assertRejectedAt(FinancialPrepareStage.DEADLINE);
+        assertThat(actions.count()).isEqualTo(count);
+        assertThat(contents.count()).isEqualTo(snapshots);
+        assertThat(counters().path("financial").intValue()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("준비 앞에서 기다린 시간도 기한에 넣어 합쳐서 넘으면 승인 카드를 만들지 않는다")
+    void timeBeforePreparationCountsTowardDeadline() {
+        doAnswer(invocation -> {
+            var prepared = client.prepare(profile, "tossinvest", "mcp__tossinvest__create_order", ARGS);
+            clock.set(now.plusSeconds(2));
+            return prepared;
+        }).when(hermes).prepare(anyString(), anyString(), anyString(), anyString());
+        long count = actions.count();
+        Duration waited = ConnectorFinancialProducer.PREPARE_DEADLINE.minusSeconds(1);
+        assertThatThrownBy(() -> producer.request(profile, session, session, UUID.randomUUID().toString(),
+            "mcp__tossinvest__create_order", "create_order", ARGS, waited))
+                .isInstanceOfSatisfying(FinancialPrepareRejected.class, rejected -> assertThat(rejected.stage()).isEqualTo(FinancialPrepareStage.DEADLINE));
+        assertThat(actions.count()).isEqualTo(count);
+    }
+
+
+    @ParameterizedTest(name = "준비 {0}초")
+    @DisplayName("지원 확인 세 번이 모두 3초를 써도 준비가 빠르면 카드를 만들고, 준비가 읽기 제한까지 걸리면 기한으로 멈춘다")
+    @ValueSource(longs = {3, 17})
+    void slowSupportChecksStayWithinDeadline(long prepareSeconds) {
+        // 준비 앞과 뒤의 확인은 각각 3초다. 가운데 확인은 준비 HTTP 안에서 돌아 준비 시간에 들어간다.
+        var checks = new AtomicInteger();
+        doAnswer(invocation -> {
+            checks.incrementAndGet();
+            clock.set(clock.instant().plusSeconds(3));
+            return client.readConnector(invocation.getArgument(0), invocation.getArgument(1));
+        }).when(hermes).readConnector(anyString(), anyString());
+        doAnswer(invocation -> {
+            var prepared = client.prepare(profile, "tossinvest", "mcp__tossinvest__create_order", ARGS);
+            clock.set(clock.instant().plusSeconds(prepareSeconds));
+            return prepared;
+        }).when(hermes).prepare(anyString(), anyString(), anyString(), anyString());
+        long count = actions.count();
+        if (prepareSeconds == 3) {
+            assertThat(request().actionId()).isNotNull();
+            assertThat(actions.count()).isEqualTo(count + 1);
+        } else {
+            assertRejectedAt(FinancialPrepareStage.DEADLINE);
+            assertThat(actions.count()).isEqualTo(count);
+        }
+        assertThat(checks.get()).isEqualTo(2);
+        assertThat(counters().path("prepare").intValue()).isEqualTo(1);
+        assertThat(counters().path("financial").intValue()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("준비를 보내기 전에 이미 기한을 넘겼으면 준비 HTTP 를 보내지 않고 거절한다")
+    void expiredDeadlineSkipsPrepareHttp() {
+        long count = actions.count();
+        Duration waited = ConnectorFinancialProducer.PREPARE_DEADLINE.plusMillis(1);
+        assertThatThrownBy(() -> producer.request(profile, session, session, UUID.randomUUID().toString(),
+            "mcp__tossinvest__create_order", "create_order", ARGS, waited))
+                .isInstanceOfSatisfying(FinancialPrepareRejected.class, rejected -> assertThat(rejected.stage()).isEqualTo(FinancialPrepareStage.DEADLINE));
+        assertThat(actions.count()).isEqualTo(count);
+        assertThat(counters().path("prepare").intValue()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("준비가 도는 동안 같은 호출을 다시 물어도 승인 카드는 하나이고 두 답의 번호가 같다")
+    void repeatedCallDuringPreparationSharesOneCard() {
+        String call = UUID.randomUUID().toString();
+        var repeated = new AtomicReference<ConnectorPolicyAnswer>();
+        var entered = new AtomicBoolean();
+        doAnswer(invocation -> {
+            if (entered.compareAndSet(false, true)) {
+                repeated.set(sameCall(call));
+            }
+            return client.prepare(profile, "tossinvest", "mcp__tossinvest__create_order", ARGS);
+        }).when(hermes).prepare(anyString(), anyString(), anyString(), anyString());
+        long count = actions.count();
+        var first = sameCall(call);
+        assertThat(first.actionId()).isNotNull().isEqualTo(repeated.get().actionId());
+        assertThat(sameCall(call).actionId()).isEqualTo(first.actionId());
+        assertThat(actions.count()).isEqualTo(count + 1);
+        // 카드가 생긴 뒤 다시 물은 호출은 준비를 부르지 않는다.
+        assertThat(counters().path("prepare").intValue()).isEqualTo(2);
+        assertThat(counters().path("financial").intValue()).isZero();
+    }
+
+
+    private ConnectorPolicyAnswer sameCall(String toolCallId) {
+        return producer.request(profile, session, session, toolCallId, "mcp__tossinvest__create_order", "create_order", ARGS, Duration.ZERO);
+    }
+
+
+    @Test
     @DisplayName("prepare 뒤 바뀐 revision은 저장 전에 거부된다")
     void rejectsChangedRevisionAfterPrepareWithoutSaving() {
         doAnswer(invocation -> {
@@ -222,7 +332,7 @@ class FinancialConnectorProducerTest extends FinancialConnectorTestBase {
             }
             String name = toolName;
             assertThatThrownBy(() -> producer.request(profile, session, session, UUID.randomUUID().toString(),
-                "mcp__tossinvest__" + name, name, ARGS)).isInstanceOf(ApiException.class)
+                "mcp__tossinvest__" + name, name, ARGS, Duration.ZERO)).isInstanceOf(ApiException.class)
                     .isInstanceOfSatisfying(FinancialPrepareRejected.class, rejected -> assertThat(rejected.stage()).isEqualTo(expected));
         } finally {
             ReflectionTestUtils.setField(producer, "cipher", original);

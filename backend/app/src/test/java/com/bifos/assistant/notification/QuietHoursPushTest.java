@@ -10,8 +10,8 @@ import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.infra.VapidKeys;
-import com.bifos.assistant.people.domain.AllowedPerson;
-import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.domain.AllowedPerson;
+import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -152,6 +152,8 @@ class QuietHoursPushTest {
         assertThat(client.sent()).extracting(Sent::endpoint).containsExactly(endpoint("bob"));
 
         quietHours.change(bob, true, "22:00", "06:00");
+        // 바꾼 뒤 백그라운드로 도는 내보내기가 시계를 옮긴 뒤에 돌면 6시로 읽고 미룬 알림을 먼저 낸다
+        background.awaitIdle(WAIT);
         notifyAfterQuiet(alice);
         notifyAfterQuiet(bob);
         clock.set(SIX);
@@ -207,6 +209,38 @@ class QuietHoursPushTest {
     }
 
 
+    @ParameterizedTest(name = "켜짐 {0}, 서울 {1}~{2} 의 {3} 에 생긴 알림의 표시 {4}")
+    @CsvSource({
+        "true, 22:00, 07:00, 2026-12-01T12:59:59Z, false",
+        "true, 22:00, 07:00, 2026-12-01T13:00:00Z, true",
+        "true, 22:00, 07:00, 2026-12-01T21:59:59Z, true",
+        "true, 22:00, 07:00, 2026-12-01T22:00:00Z, false",
+        "true, 13:00, 15:00, 2026-12-01T04:00:00Z, true",
+        "false, 22:00, 07:00, 2026-12-01T14:00:00Z, false"})
+    @DisplayName("알림마다 생긴 때가 조용한 시간이었는지 적고, 그 뒤 조용한 시간을 바꿔도 지난 알림의 표시는 그대로다")
+    void recordsWhetherCreatedInQuietHours(boolean enabled, String start, String end, Instant now, boolean quiet) throws Exception {
+        quietHours.change(alice, enabled, start, end);
+        clock.set(now);
+        notify(alice, NotificationKind.TASK_SUCCEEDED);
+        assertThat(quietMarksOf(alice)).containsExactly(quiet);
+
+        quietHours.change(alice, !quiet, "00:00", "23:59");
+        background.awaitIdle(WAIT);
+        assertThat(quietMarksOf(alice)).as("설정을 바꾼 뒤").containsExactly(quiet);
+    }
+
+
+    @Test
+    @DisplayName("아침까지 미룬 알림은 낸 뒤에도 조용한 시간에 생긴 것으로 남고, 조용하지 않을 때 바로 낸 알림은 아니다")
+    void deferredKeepsQuietMarkAfterRelease() throws Exception {
+        notifyAfterQuiet(alice);
+        release(SEVEN);
+        notifyAfterQuiet(alice);
+
+        assertThat(quietMarksOf(alice)).as("최근 것부터").containsExactly(false, true);
+    }
+
+
     private void release(Instant now) throws Exception {
         clock.set(now);
         notifications.releaseDue(now, 10);
@@ -228,6 +262,11 @@ class QuietHoursPushTest {
 
     private List<NotificationKind> kindsOf(CurrentUser user) {
         return notifications.page(user, null, 10).items().stream().map(Notification::kind).toList();
+    }
+
+
+    private List<Boolean> quietMarksOf(CurrentUser user) {
+        return notifications.page(user, null, 10).items().stream().map(Notification::createdInQuietHours).toList();
     }
 
 

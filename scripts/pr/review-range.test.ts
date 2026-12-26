@@ -9,6 +9,7 @@ import {
   parseDiff,
   readDiff,
   renderDiff,
+  splitFiles,
   reviewRange,
 } from "./review-range.ts";
 
@@ -106,6 +107,31 @@ test("diff 의 줄마다 새 파일의 줄 번호를 붙이고 생성물은 이�
   assert.match(rendered.diff, /^ {4}13 {2}줄 13$/m);
   assert.doesNotMatch(rendered.diff, /pnpm-lock/);
   assert.match(rendered.index, /pnpm-lock\.yaml: 도구가 만든/);
+});
+
+test("모든 파일이 순서대로 정확히 한 부분에 들어가고, 크기를 넘는 파일은 혼자 한 부분이 된다", () => {
+  const file = (path: string, size: number) => ({
+    path,
+    hunks: [[{ kind: "+" as const, old: 0, now: 1, text: "x".repeat(size) }]],
+  });
+  const paths = (parts: { path: string }[][]) =>
+    parts.map((files) => files.map(({ path }) => path));
+  const sizes = [10, 900, 10, 200, 200, 200, 10, 5000, 10, 0];
+  const files = sizes.map((size, index) => file(`${index}.ts`, size));
+  const parts = splitFiles([...files, file("pnpm-lock.yaml", 9000)], 600);
+  assert.deepEqual(
+    paths(parts).flat(),
+    files.map(({ path }) => path),
+  );
+  for (const part of parts)
+    assert.ok(
+      part.length === 1 || Buffer.byteLength(renderDiff(part).diff) <= 600,
+    );
+  assert.ok(paths(parts).some((part) => part.join() === "1.ts"));
+  assert.ok(paths(parts).some((part) => part.join() === "7.ts"));
+  assert.deepEqual(paths(splitFiles(files, 1e6)), [
+    files.map(({ path }) => path),
+  ]);
 });
 
 test("이름만 바뀐 파일과 지운 파일의 경로를 읽는다", (t) => {

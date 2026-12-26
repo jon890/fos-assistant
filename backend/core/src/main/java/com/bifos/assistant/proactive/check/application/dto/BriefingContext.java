@@ -7,7 +7,7 @@ import java.util.stream.Stream;
 /**
  * 브리핑 한 번이 입력과 답을 만들 때 쓰는 줄, 안내, 제외 서비스, 멈춘 일이다.
  *
- * @param stops 사람을 기다리다 멈춘 일이다. 멈춘 때 순서이고 비면 멈춘 일 구역과 답 고치기가 없다(resume-yesterday 설계)
+ * @param stops 사람을 기다리다 멈춘 일이다. 멈춘 때 순서이고 비면 입력에 멈춘 일 구역을 두지 않는다(resume-yesterday 설계)
  * @param userGuide 사용자가 쓴 브리핑 전체 지침이다. 없으면 null(briefing-personalization 설계 「브리핑 입력과 지시」)
  * @param userGuides 켜진 대상 서비스마다 사용자가 쓴 지침이다. 끈 서비스의 지침은 들지 않는다
  * @param web 기본 비서가 내 브라우저로 직접 읽을 켜진 웹 서비스다. 더한 순서다(briefing-personalization 설계 「브리핑 입력과 지시」)
@@ -72,7 +72,7 @@ public record BriefingContext(List<PluginLines> lines, List<Guide> guides, List<
     /**
      * 브리핑이 읽는 웹 서비스 하나다. 모두 사용자가 더한 값이다.
      *
-     * @param id 항목 번호. 답의 결과 블록 항목이 {@code web} 속성에 적는다
+     * @param id 항목 번호. 답의 결과 블록에서 읽은 소식에는 {@code web}, 로그인 안내에는 {@code login} 속성으로 적는다
      * @param site 주소의 등록 도메인. 브라우저 범위 판정의 기준이다
      * @param read 사용자가 쓴 「무엇을 읽을지」
      */
@@ -100,7 +100,7 @@ public record BriefingContext(List<PluginLines> lines, List<Guide> guides, List<
      *
      * @param id 답의 결과 블록 항목에 적을 번호({@code r1} 부터)
      * @param name 이름 후보. 사용자가 쓴 글에서 왔다
-     * @param place 멈춘 자리(예: 사이트 로그인, 플러그인 승인, 선택 카드의 첫 질문 이름표)
+     * @param place 브리핑 모델과 답에 저장하는 멈춘 일 줄의 자리. 이름표와 주소를 함께 적고, 없으면 주소만 적는다. 사이트가 밝힌 이름은 넣지 않는다
      * @param defaultChat 그 일이 기본 대화에서 멈췄는지
      * @param keys 그 일의 멈춤 열쇠. 기록할 때 모두 적는다
      * @param lead 대표 멈춤(가장 이른 것)의 열쇠

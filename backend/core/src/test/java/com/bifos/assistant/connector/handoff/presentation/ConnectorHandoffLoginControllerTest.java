@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.presentation;
 
+import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -18,11 +19,12 @@ import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.connector.handoff.application.ElsewhereWaits;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.HandoffConnections;
+import com.bifos.assistant.connector.handoff.application.HandoffLoginTurns;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
 import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
 import com.bifos.assistant.connector.handoff.application.HandoffViewSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -40,11 +42,19 @@ import org.junit.jupiter.api.Test;
 @DisplayName("승인 카드 단추와 간편 로그인 경로")
 class ConnectorHandoffLoginControllerTest {
 
+    private static HandoffLoginDisplays loginDisplays() {
+        HandoffLoginDisplays displays = mock(HandoffLoginDisplays.class);
+        when(displays.decorate(any(), any(), any())).thenAnswer(call -> call.getArgument(2));
+        return displays;
+    }
+
+
     private final HandoffLogins logins = mock(HandoffLogins.class);
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private final ConnectorHandoffController controller = new ConnectorHandoffController(mock(ConnectorHandoffs.class), mock(HandoffViewSites.class), mock(HandoffButtons.class),
         logins, mock(HandoffConnections.class), mock(HandoffRelogins.class), mock(DelegatedTaskCards.class), mock(DelegatedTaskStop.class),
-        mock(SubtaskScheduler.class), mock(ElsewhereWaits.class), mock(ConversationAccess.class), currentUser, Clock.systemUTC());
+        mock(SubtaskScheduler.class), mock(ElsewhereWaits.class), mock(ConversationAccess.class), currentUser, Clock.systemUTC(), loginDisplays(),
+        mock(HandoffLoginTurns.class));
     /** 서비스가 돌려준 카드다. 서버 안에서는 로그인 탭 번호를 쥔다. */
     private static final LoginCardState CARD = new LoginCardState("naver.com", "네이버", LoginStep.UNKNOWN, List.of(), null, "LOGIN1", null, List.of(), null,
         null);

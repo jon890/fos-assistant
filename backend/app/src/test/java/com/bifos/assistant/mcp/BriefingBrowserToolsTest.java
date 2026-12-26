@@ -5,6 +5,7 @@ import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
 import com.bifos.assistant.agent.domain.Agent;
@@ -37,8 +38,8 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
-import com.bifos.assistant.people.domain.AllowedPerson;
-import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.domain.AllowedPerson;
+import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Web;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebOutcomes;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebOutcomes.Outcome;
@@ -167,6 +168,9 @@ class BriefingBrowserToolsTest {
 
     @Autowired
     MemoryRepository memories;
+
+    @Autowired
+    TaskKnowledgeTrail trail;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -478,7 +482,8 @@ class BriefingBrowserToolsTest {
         JsonNode needed = call("browser_login_needed", json.createObjectNode());
 
         assertThat(isError(needed)).as(text(needed)).isFalse();
-        assertThat(text(needed)).contains("\"status\":\"login_required\"", "\"card\":false").doesNotContain("로그인 카드를 띄웠다");
+        assertThat(text(needed)).contains("\"status\":\"login_required\"", "\"card\":false", "login 속성으로 이 서비스의 입력 번호")
+            .doesNotContain("로그인 카드를 띄웠다");
         assertThat(actions.findAll()).as("넘기기 줄").isEmpty();
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()).stream().filter(message -> message.role() == MessageRole.SYSTEM))
             .as("알림 줄").isEmpty();
@@ -519,11 +524,11 @@ class BriefingBrowserToolsTest {
 
 
     @Test
-    @DisplayName("브리핑 트리는 웹 서비스를 읽다 알아낸 요령과 기억 쓰기 도구를 각자의 권한으로 쓴다")
+    @DisplayName("브리핑 트리는 웹 서비스를 읽다 알아낸 요령과 기억 쓰기 도구를 각자의 권한으로 쓰고, 사이트의 길은 공용 제안으로 간다")
     void briefingTreeWritesTaskKnowledge() throws Exception {
         briefing(CheckTrigger.BRIEFING);
-        ObjectNode knowledge = json.createObjectNode().put("site", "https://mail.example.com").put("section", "calendar")
-            .put("title", "달력 넘기기").put("content", "다음 달 단추로 넘긴다");
+        trail.visitHost(run.id(), "https://mail.example.com");
+        ObjectNode knowledge = knowledge().put("proposal", "다음 달 단추로 넘긴다").put("includes_unverified", false);
 
         events.save(ExecutionEvent.builder().executionId(run.id()).sequence(1000).eventType(ExecutionEventType.TOOL_STARTED)
             .toolName("mcp__fos_assistant__browser_page_read").occurredAt(Instant.now()).build());
@@ -532,8 +537,9 @@ class BriefingBrowserToolsTest {
         JsonNode remembered = call("memory_remember", json.createObjectNode().put("content", "10시에 회의가 있다"));
 
         assertThat(isError(written)).as(text(written)).isFalse();
-        assertThat(text(written)).contains("개인 요령을 남겼다");
-        // 화면을 읽은 브리핑이 남긴 요령은 바깥 글에서 나온 것으로 표시된다(스펙 REQ9)
+        assertThat(text(written)).contains("overlay 를 남겼다", "공용 제안을 저장했다");
+        assertThat(jdbc.update("DELETE FROM memory WHERE scope = 'SERVICE' AND task_proposal IS NOT NULL")).isOne();
+        // 화면을 읽은 브리핑이 남긴 것은 바깥 글에서 나온 것으로 표시된다(스펙 REQ9)
         assertThat(memories.findAll().stream().filter(memory -> dad.id().equals(memory.ownerUserId())).toList()).singleElement()
             .satisfies(memory -> assertThat(memory.provenance().marks()).extracting(Mark::kind).contains(Kind.EXTERNAL));
         assertThat(isError(remembered)).isTrue();
@@ -545,13 +551,19 @@ class BriefingBrowserToolsTest {
     @DisplayName("사건 살펴보기 트리도 작업 지식 쓰기를 허용한다")
     void eventTreeAllowsTaskKnowledgeWrite() throws Exception {
         briefing(CheckTrigger.EVENT);
-        ObjectNode knowledge = json.createObjectNode().put("site", "https://mail.example.com").put("section", "calendar")
-            .put("title", "달력 넘기기").put("content", "다음 달 단추로 넘긴다");
+        ObjectNode knowledge = knowledge();
 
         JsonNode written = call("task_knowledge_write", knowledge);
 
         assertThat(isError(written)).as(text(written)).isFalse();
-        assertThat(text(written)).contains("개인 요령을 남겼다");
+        assertThat(text(written)).contains("overlay 를 남겼다");
+    }
+
+
+    private ObjectNode knowledge() {
+        ObjectNode arguments = json.createObjectNode().put("site", "https://mail.example.com").put("section", "calendar");
+        arguments.putArray("overlay").addObject().put("kind", "USUAL_OPTION").put("mode", "ADD").put("about", "보는 범위").put("text", "한 달을 본다");
+        return arguments;
     }
 
 

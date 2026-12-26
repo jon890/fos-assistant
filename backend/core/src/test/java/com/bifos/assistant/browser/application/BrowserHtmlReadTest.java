@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -106,11 +107,11 @@ class BrowserHtmlReadTest {
     @Test
     @DisplayName("꺼진 브라우저와 사용자가 쥔 브라우저, 공개 HTTPS가 아닌 주소는 서비스에 요청을 보내지 않는다")
     void skipsStoppedHeldAndInvalid() {
-        assertThat(subject.read(7L, URL.toString(), OWNED).outcome()).isEqualTo("unavailable");
-        when(tabs.running(7L)).thenReturn(Optional.of(running));
+        assertThat(subject.read(browser(7L), URL.toString(), OWNED).outcome()).isEqualTo("unavailable");
+        when(tabs.running(browser(7L))).thenReturn(Optional.of(running));
         when(humans.human(7L)).thenReturn(true, false);
-        assertThat(subject.read(7L, URL.toString(), OWNED).outcome()).isEqualTo("unavailable");
-        assertThat(subject.read(7L, "http://shop.example.com/item", OWNED).outcome()).isEqualTo("blocked");
+        assertThat(subject.read(browser(7L), URL.toString(), OWNED).outcome()).isEqualTo("unavailable");
+        assertThat(subject.read(browser(7L), "http://shop.example.com/item", OWNED).outcome()).isEqualTo("blocked");
         assertThat(service.calls).isEmpty();
     }
 
@@ -118,9 +119,9 @@ class BrowserHtmlReadTest {
     @Test
     @DisplayName("로그인 잠금이 걸린 브라우저에서는 서비스에 요청을 보내지 않는다")
     void skipsLoginHold() {
-        when(tabs.running(7L)).thenReturn(Optional.of(running));
+        when(tabs.running(browser(7L))).thenReturn(Optional.of(running));
         when(login.held(7L)).thenReturn(true);
-        assertThat(subject.read(7L, URL.toString(), OWNED).outcome()).isEqualTo("unavailable");
+        assertThat(subject.read(browser(7L), URL.toString(), OWNED).outcome()).isEqualTo("unavailable");
         assertThat(service.calls).isEmpty();
     }
 }

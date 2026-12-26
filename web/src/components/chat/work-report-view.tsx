@@ -27,13 +27,12 @@ import {
 import type { TaskCard } from "@/lib/task-card";
 import type { SubtaskLine } from "@/lib/work-card";
 import type { TaskCardActions } from "./task-card";
-import { touchTarget } from "./touch-target";
 import { WorkSteps } from "./work-steps";
 import { WorkStepsView } from "./work-steps-view";
 
 /**
  * 일 카드 결과 보기의 부품이다(multi-task-card spec REQ11, DECISION37). 맡은 에이전트가 남긴 보고로만 그리고, 보고의 글은 모델이 쓴 것이라
- * 평문 텍스트로만 그린다(rule-57). 일 종류 아이콘은 보고의 종류 코드로만 고르고 사이트 이름으로 고르지 않는다(DECISION39).
+ * 평문 텍스트로만 그린다(rule-55). 일 종류 아이콘은 보고의 종류 코드로만 고르고 사이트 이름으로 고르지 않는다(DECISION39).
  */
 
 const KIND_ICONS: Record<WorkKind, LucideIcon> = {
@@ -200,7 +199,10 @@ export function WorkReportLinks({ report }: { report: WorkReport }) {
   const links = reportLinks(report);
   if (links.length === 0) return null;
   return (
-    <div data-testid="work-report-links" className="mt-2 flex flex-wrap gap-2">
+    <div
+      data-testid="work-report-links"
+      className="mt-2 flex flex-wrap gap-x-2 gap-y-3 pb-2"
+    >
       {links.map((link) => (
         <a
           key={link.key}
@@ -212,8 +214,7 @@ export function WorkReportLinks({ report }: { report: WorkReport }) {
               variant: link.key === "next" ? "default" : "outline",
               size: "sm",
             }),
-            touchTarget,
-            "max-w-full",
+            "touch-area max-w-full",
           )}
         >
           <span className="truncate">{link.text}</span>

@@ -132,6 +132,22 @@ class NotificationControllerTest {
         assertThat(item.path("targetId").asString()).isEqualTo(conversation.toString());
         assertThat(Instant.parse(item.path("createdAt").asString())).isEqualTo(CREATED_AT);
         assertThat(item.path("readAt").isNull()).as("읽지 않은 줄의 readAt: %s", item).isTrue();
+        assertThat(item.path("createdInQuietHours").isBoolean()).as("조용한 시간 칸: %s", item).isTrue();
+        assertThat(item.path("createdInQuietHours").asBoolean()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("조용한 시간에 생긴 알림은 목록과 읽음 응답에서 createdInQuietHours 가 참이다")
+    void returnsWhetherCreatedInQuietHours() throws Exception {
+        Notification stored = notifications.save(Notification.of(
+            USER, NotificationKind.TASK_SUCCEEDED, "실행을 마쳤어요", "", null).inQuietHours(true));
+
+        JsonNode page = body(mvc.perform(get("/api/v1/notifications")), 200);
+        JsonNode read = body(mvc.perform(post("/api/v1/notifications/" + stored.publicId() + "/read")), 200);
+
+        assertThat(page.path("items").get(0).path("createdInQuietHours").asBoolean()).isTrue();
+        assertThat(read.path("createdInQuietHours").asBoolean()).isTrue();
     }
 
 

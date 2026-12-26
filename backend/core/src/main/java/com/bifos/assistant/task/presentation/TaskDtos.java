@@ -10,7 +10,10 @@ import com.bifos.assistant.task.application.dto.ScheduleInput;
 import com.bifos.assistant.task.application.dto.TaskDetail;
 import com.bifos.assistant.task.application.dto.TaskInput;
 import com.bifos.assistant.task.application.dto.TaskRunDetail;
+import com.bifos.assistant.task.application.dto.LastSeen;
+import com.bifos.assistant.task.application.dto.TaskOverview;
 import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.MissedPolicy;
@@ -145,7 +148,7 @@ public final class TaskDtos {
     }
 
     /**
-     * 작업을 만들거나 고치는 요청이다. {@code conversationMode}, {@code missedPolicy}, {@code notify} 는 비우면 기본값이다. 에이전트는
+     * 작업을 만드는 요청이다. {@code conversationMode}, {@code missedPolicy}, {@code notify} 는 비우면 기본값이다. 에이전트는
      * 받지 않고 요청자의 기본 비서로 정한다(비서 중심 대화 스펙 REQ7). 옛 화면이 보내는 {@code agentCode} 는 모르는 칸이라 버린다.
      *
      * @param title 앞뒤 공백을 떼고 저장한다
@@ -160,6 +163,33 @@ public final class TaskDtos {
         MissedPolicy missedPolicy,
         @JsonProperty("notify") NotifyPolicy notifyPolicy,
         ModelTier modelTier) {
+
+        public TaskInput toInput() {
+            return new TaskInput(
+                title,
+                instruction,
+                schedule.toInput(),
+                conversationMode,
+                missedPolicy,
+                notifyPolicy,
+                modelTier);
+        }
+    }
+
+    /**
+     * 작업을 고치는 요청이다. {@code baseHash} 밖의 칸은 {@link TaskRequest} 와 같다.
+     *
+     * @param baseHash 화면이 읽은 {@link TaskView#contentHash()}. 그사이 내용이 바뀌었으면 저장하지 않는다
+     */
+    public record UpdateTaskRequest(
+        @NotBlank @Size(max = Task.TITLE_MAX) String title,
+        @NotBlank @Size(max = Task.INSTRUCTION_MAX) String instruction,
+        @NotNull @Valid ScheduleRequest schedule,
+        ConversationMode conversationMode,
+        MissedPolicy missedPolicy,
+        @JsonProperty("notify") NotifyPolicy notifyPolicy,
+        ModelTier modelTier,
+        @NotBlank String baseHash) {
 
         public TaskInput toInput() {
             return new TaskInput(
@@ -202,6 +232,28 @@ public final class TaskDtos {
     }
 
     /**
+     * 작업 목록과 하루 합계다.
+     *
+     * @param dailyUsed 켜진 되풀이 작업(아침 브리핑 제외)이 가장 많이 도는 하루의 횟수
+     * @param dailyLimit 하루 발화 상한
+     */
+    public record TaskListView(List<TaskView> tasks, int dailyUsed, int dailyLimit) {
+
+        public static TaskListView from(TaskOverview overview, ZoneId zone) {
+            return new TaskListView(overview.tasks().stream().map(task -> TaskView.from(task, zone)).toList(), overview.dailyUsed(), overview.dailyLimit());
+        }
+    }
+
+    /**
+     * 지켜보기의 마지막 확인이다.
+     *
+     * @param state 그때 본 상태나 막힌 까닭. 확인하지 못했으면 null
+     * @param blocked 사이트가 막아 멈춘 채인가
+     */
+    public record WatchCheckView(Instant checkedAt, String state, boolean blocked) {
+    }
+
+    /**
      * 작업 한 줄이다.
      *
      * @param id 작업의 공개 식별자
@@ -211,6 +263,10 @@ public final class TaskDtos {
      * @param lastFiredAt 마지막으로 처리한 예정 시각. 없으면 null
      * @param notifyPolicy JSON 이름은 {@code notify} 다
      * @param modelTier 발화하는 대화를 고를 모델 단계. 비었으면 null
+     * @param contentHash 고칠 수 있는 내용의 지문. 고칠 때 {@code baseHash} 로 돌려받는다
+     * @param kind {@code TURN} 보통 작업, {@code WATCH} 조건 지켜보기
+     * @param dailyRuns 가장 많이 도는 하루의 횟수. 한 번 도는 작업은 null
+     * @param lastCheck 지켜보기의 마지막 확인. 보통 작업이거나 아직 확인하지 않았으면 null
      */
     public record TaskView(
         UUID id,
@@ -226,11 +282,16 @@ public final class TaskDtos {
         MissedPolicy missedPolicy,
         @JsonProperty("notify") NotifyPolicy notifyPolicy,
         ModelTier modelTier,
-        Instant createdAt) {
+        Instant createdAt,
+        String contentHash,
+        TaskKind kind,
+        Integer dailyRuns,
+        WatchCheckView lastCheck) {
 
         public static TaskView from(TaskDetail detail, ZoneId zone) {
             Task task = detail.task();
             Agent agent = detail.agent();
+            LastSeen seen = detail.lastSeen();
             return new TaskView(
                 task.publicId(),
                 task.title(),
@@ -245,7 +306,11 @@ public final class TaskDtos {
                 task.missedPolicy(),
                 task.notifyPolicy(),
                 task.modelTier(),
-                task.createdAt());
+                task.createdAt(),
+                task.contentHash(),
+                task.kind(),
+                detail.dailyRuns(),
+                seen == null ? null : new WatchCheckView(seen.at(), seen.state(), seen.blocked()));
         }
     }
 

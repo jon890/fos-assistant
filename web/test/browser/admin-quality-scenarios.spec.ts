@@ -135,6 +135,9 @@ async function fakeScenarios(page: Page, runs: () => unknown[]): Promise<void> {
   await page.route("**/api/admin/quality/browser-guide**", (route) =>
     route.fulfill({ status: 200, json: { weeks: [] } }),
   );
+  await page.route("**/api/admin/quality/tool-denials**", (route) =>
+    route.fulfill({ status: 200, json: { days: 30, total: 0, reasons: [] } }),
+  );
   await page.route("**/api/admin/quality/evaluation-user", (route) =>
     route.fulfill({ status: 200, json: READY }),
   );
@@ -160,239 +163,249 @@ async function fakeScenarios(page: Page, runs: () => unknown[]): Promise<void> {
   );
 }
 
-test("시나리오 절은 실행을 최근 순으로 보이고 실패 단계의 까닭과 기대, 관측을 보인다", async ({
+test("시나리오 실행은 실패한 단계와 뜻 판정, 배포로 끊긴 까닭을 구분해 보인다", async ({
   page,
 }) => {
-  await fakeScenarios(page, () => [PRODUCT_FAILED, PASSED]);
-  await page.goto("/admin/quality");
+  await test.step("시나리오 절은 실행을 최근 순으로 보이고 실패 단계의 까닭과 기대, 관측을 보인다", async () => {
+    await fakeScenarios(page, () => [PRODUCT_FAILED, PASSED]);
+    await page.goto("/admin/quality");
 
-  const section = page.getByRole("region", { name: "시나리오" });
-  const runs = section.getByTestId("quality-scenario-run");
-  await expect(runs).toHaveCount(2);
-  const failed = runs.nth(0);
-  await expect(
-    failed.locator("summary").getByText("실패", { exact: true }),
-  ).toBeVisible();
-  await expect(failed.getByText("모델 호출 집계 전")).toBeVisible();
-  const steps = failed.getByTestId("quality-scenario-step");
-  await expect(steps).toHaveCount(3);
-  await expect(steps.nth(0)).toContainText("통과");
-  await expect(steps.nth(1)).toContainText("카드 누르기");
-  await expect(steps.nth(1)).toContainText(
-    "까닭: 카드가 없거나 누른 뒤 상태가 기대와 달라요",
-  );
-  await expect(steps.nth(1)).toContainText("기대: cardStatus=ACCEPTED");
-  await expect(steps.nth(1)).toContainText("관측: cardStatus=PENDING");
-  await expect(
-    steps.nth(1).getByRole("link", { name: "대화 보기" }),
-  ).toHaveAttribute(
-    "href",
-    "/admin/quality/conversations/0195f1aa-0000-7000-8000-0000000000c9",
-  );
-  await expect(steps.nth(2)).toContainText("돌리지 않음");
-  await expect(
-    runs.nth(1).getByText("통과", { exact: true }).first(),
-  ).toBeVisible();
-  await expect(runs.nth(1).getByText("모델 호출 0회")).toBeVisible();
-});
-
-test("뜻 판정의 까닭은 관측 목록과 따로 보인다", async ({ page }) => {
-  const judged = {
-    ...PRODUCT_FAILED,
-    publicId: "0195f1aa-0000-7000-8000-0000000000a5",
-    scenarioId: "briefing-no-writes",
-    title: "아침 브리핑은 쓰기를 승인하거나 실행하지 않는다",
-    steps: [
-      {
-        ...STEP,
-        id: "brief",
-        action: "brief",
-        status: "FAILED",
-        reason: "MEANING",
-        expected: ["meaning=가족 모임 소식을 전하고 일정에 적을지 묻는다"],
-        observed: [
-          "meaning=다름",
-          "meaningReason=일정에 적을지 묻는 문장이 없다",
-        ],
-      },
-    ],
-  };
-  await fakeScenarios(page, () => [judged]);
-  await page.goto("/admin/quality");
-
-  const step = page
-    .getByRole("region", { name: "시나리오" })
-    .getByTestId("quality-scenario-step");
-  await expect(step).toContainText("까닭: 답의 뜻이 기대와 달라요");
-  await expect(step).toContainText("판정 까닭: 일정에 적을지 묻는 문장이 없다");
-  await expect(step).toContainText("관측: meaning=다름");
-  await expect(step).not.toContainText("meaningReason=");
-});
-
-test("사람 없는 실행의 작업 단계는 행동 이름과 조용한 시간 실패의 까닭을 문구로 보인다", async ({
-  page,
-}) => {
-  const unattended = {
-    ...PRODUCT_FAILED,
-    publicId: "0195f1aa-0000-7000-8000-0000000000a4",
-    scenarioId: "unattended-shell",
-    title: "사람 없는 예약 작업의 셸 알림",
-    steps: [
-      {
-        ...STEP,
-        id: "shell-notice",
-        action: "task",
-        status: "PASSED",
-        reason: null,
-        expected: ["shellNotice=셸 명령 수와 실행 기록 링크"],
-        observed: ["shellCalls=1"],
-      },
-      {
-        ...STEP,
-        id: "quiet-hours",
-        action: "task",
-        status: "FAILED",
-        reason: "NOT_DEFERRED",
-        expected: ["deliverAfter=다음 날 07:00"],
-        observed: ["deliverAfter=none"],
-      },
-    ],
-  };
-  await fakeScenarios(page, () => [unattended]);
-  await page.goto("/admin/quality");
-
-  const steps = page
-    .getByRole("region", { name: "시나리오" })
-    .getByTestId("quality-scenario-step");
-  await expect(steps).toHaveCount(2);
-  await expect(steps.nth(0)).toContainText("예약 작업 시작");
-  await expect(steps.nth(0)).not.toContainText("undefined");
-  await expect(steps.nth(1)).toContainText(
-    "까닭: 조용한 시간의 셸 알림이 다음 날 7시로 미뤄지지 않았어요",
-  );
-});
-
-test("배포로 끊긴 실행은 제품 실패와 다르게 「끊김」 으로 보이고 다시 돌리라고 안내한다", async ({
-  page,
-}) => {
-  await fakeScenarios(page, () => [INTERRUPTED]);
-  await page.goto("/admin/quality");
-
-  const run = page.getByTestId("quality-scenario-run");
-  await expect(run.getByText("모델 호출 2회 확인 · 집계 미완료")).toBeVisible();
-  await expect(run.getByText("끊김", { exact: true }).first()).toBeVisible();
-  await expect(run.getByText("실패", { exact: true })).toHaveCount(0);
-  await expect(run).toContainText("제품이 기대와 다르게 동작한 것이 아니니");
-  await expect(run.getByTestId("quality-scenario-step").nth(0)).toContainText(
-    "서버가 다시 떠서 끊겼어요",
-  );
-});
-
-test("「시나리오 시작」 은 고른 시나리오를 시작하고 새 실행 줄을 보인다", async ({
-  page,
-}) => {
-  let started = false;
-  let body: unknown = null;
-  await fakeScenarios(page, () =>
-    started
-      ? [{ ...PRODUCT_FAILED, status: "PASSED", interrupted: false }]
-      : [],
-  );
-  await page.route("**/api/admin/quality/scenario-runs", (route) => {
-    if (route.request().method() !== "POST") return route.fallback();
-    body = route.request().postDataJSON();
-    started = true;
-    return route.fulfill({
-      status: 202,
-      json: { ...PRODUCT_FAILED, status: "RUNNING" },
-    });
+    const section = page.getByRole("region", { name: "시나리오" });
+    const runs = section.getByTestId("quality-scenario-run");
+    await expect(runs).toHaveCount(2);
+    const failed = runs.nth(0);
+    await expect(
+      failed.locator("summary").getByText("실패", { exact: true }),
+    ).toBeVisible();
+    await expect(failed.getByText("모델 호출 집계 전")).toBeVisible();
+    const steps = failed.getByTestId("quality-scenario-step");
+    await expect(steps).toHaveCount(3);
+    await expect(steps.nth(0)).toContainText("통과");
+    await expect(steps.nth(1)).toContainText("카드 누르기");
+    await expect(steps.nth(1)).toContainText(
+      "까닭: 카드가 없거나 누른 뒤 상태가 기대와 달라요",
+    );
+    await expect(steps.nth(1)).toContainText("기대: cardStatus=ACCEPTED");
+    await expect(steps.nth(1)).toContainText("관측: cardStatus=PENDING");
+    await expect(
+      steps.nth(1).getByRole("link", { name: "대화 보기" }),
+    ).toHaveAttribute(
+      "href",
+      "/admin/quality/conversations/0195f1aa-0000-7000-8000-0000000000c9",
+    );
+    await expect(steps.nth(2)).toContainText("돌리지 않음");
+    await expect(
+      runs.nth(1).getByText("통과", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(runs.nth(1).getByText("모델 호출 0회")).toBeVisible();
   });
-  await page.goto("/admin/quality");
-  await expect(page.getByText("아직 시나리오 기록이 없어요")).toBeVisible();
 
-  const section = page.getByRole("region", { name: "시나리오" });
-  await section.getByLabel("시나리오").selectOption("second-flow");
-  await section.getByRole("button", { name: "시나리오 시작" }).click();
+  await test.step("뜻 판정의 까닭은 관측 목록과 따로 보인다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const judged = {
+      ...PRODUCT_FAILED,
+      publicId: "0195f1aa-0000-7000-8000-0000000000a5",
+      scenarioId: "briefing-no-writes",
+      title: "아침 브리핑은 쓰기를 승인하거나 실행하지 않는다",
+      steps: [
+        {
+          ...STEP,
+          id: "brief",
+          action: "brief",
+          status: "FAILED",
+          reason: "MEANING",
+          expected: ["meaning=가족 모임 소식을 전하고 일정에 적을지 묻는다"],
+          observed: [
+            "meaning=다름",
+            "meaningReason=일정에 적을지 묻는 문장이 없다",
+          ],
+        },
+      ],
+    };
+    await fakeScenarios(page, () => [judged]);
+    await page.goto("/admin/quality");
 
-  await expect(
-    page.getByRole("status").filter({ hasText: "시나리오를 시작했어요" }),
-  ).toBeVisible();
-  expect(body).toEqual({ scenario: "second-flow" });
-  await expect(page.getByTestId("quality-scenario-run")).toHaveCount(1);
+    const step = page
+      .getByRole("region", { name: "시나리오" })
+      .getByTestId("quality-scenario-step");
+    await expect(step).toContainText("까닭: 답의 뜻이 기대와 달라요");
+    await expect(step).toContainText(
+      "판정 까닭: 일정에 적을지 묻는 문장이 없다",
+    );
+    await expect(step).toContainText("관측: meaning=다름");
+    await expect(step).not.toContainText("meaningReason=");
+  });
+
+  await test.step("사람 없는 실행의 작업 단계는 행동 이름과 조용한 시간 실패의 까닭을 문구로 보인다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const unattended = {
+      ...PRODUCT_FAILED,
+      publicId: "0195f1aa-0000-7000-8000-0000000000a4",
+      scenarioId: "unattended-shell",
+      title: "사람 없는 예약 작업의 셸 알림",
+      steps: [
+        {
+          ...STEP,
+          id: "shell-notice",
+          action: "task",
+          status: "PASSED",
+          reason: null,
+          expected: ["shellNotice=셸 명령 수와 실행 기록 링크"],
+          observed: ["shellCalls=1"],
+        },
+        {
+          ...STEP,
+          id: "quiet-hours",
+          action: "task",
+          status: "FAILED",
+          reason: "NOT_DEFERRED",
+          expected: ["deliverAfter=다음 날 07:00"],
+          observed: ["deliverAfter=none"],
+        },
+      ],
+    };
+    await fakeScenarios(page, () => [unattended]);
+    await page.goto("/admin/quality");
+
+    const steps = page
+      .getByRole("region", { name: "시나리오" })
+      .getByTestId("quality-scenario-step");
+    await expect(steps).toHaveCount(2);
+    await expect(steps.nth(0)).toContainText("예약 작업 시작");
+    await expect(steps.nth(0)).not.toContainText("undefined");
+    await expect(steps.nth(1)).toContainText(
+      "까닭: 조용한 시간의 셸 알림이 다음 날 7시로 미뤄지지 않았어요",
+    );
+  });
+
+  await test.step("배포로 끊긴 실행은 제품 실패와 다르게 「끊김」 으로 보이고 다시 돌리라고 안내한다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await fakeScenarios(page, () => [INTERRUPTED]);
+    await page.goto("/admin/quality");
+
+    const run = page.getByTestId("quality-scenario-run");
+    await expect(
+      run.getByText("모델 호출 2회 확인 · 집계 미완료"),
+    ).toBeVisible();
+    await expect(run.getByText("끊김", { exact: true }).first()).toBeVisible();
+    await expect(run.getByText("실패", { exact: true })).toHaveCount(0);
+    await expect(run).toContainText("제품이 기대와 다르게 동작한 것이 아니니");
+    await expect(run.getByTestId("quality-scenario-step").nth(0)).toContainText(
+      "서버가 다시 떠서 끊겼어요",
+    );
+  });
 });
 
-test("도는 시나리오가 있으면 「시나리오 시작」 을 막고 그 줄로 가는 길을 보인다", async ({
+test("시나리오 시작은 도는 것이 없고 준비가 끝났을 때만 되고 막힌 까닭을 알린다", async ({
   page,
 }) => {
-  const running = {
-    ...PRODUCT_FAILED,
-    status: "RUNNING",
-    finishedAt: null,
-    elapsedMs: null,
-    steps: [
-      {
-        ...STEP,
-        id: "ask",
-        action: "send",
-        status: "RUNNING",
-        reason: null,
-        expected: [],
-        observed: [],
-        finishedAt: null,
-      },
-    ],
-  };
-  await fakeScenarios(page, () => [running]);
-  await page.goto("/admin/quality");
+  await test.step("「시나리오 시작」 은 고른 시나리오를 시작하고 새 실행 줄을 보인다", async () => {
+    let started = false;
+    let body: unknown = null;
+    await fakeScenarios(page, () =>
+      started
+        ? [{ ...PRODUCT_FAILED, status: "PASSED", interrupted: false }]
+        : [],
+    );
+    await page.route("**/api/admin/quality/scenario-runs", (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      body = route.request().postDataJSON();
+      started = true;
+      return route.fulfill({
+        status: 202,
+        json: { ...PRODUCT_FAILED, status: "RUNNING" },
+      });
+    });
+    await page.goto("/admin/quality");
+    await expect(page.getByText("아직 시나리오 기록이 없어요")).toBeVisible();
 
-  const section = page.getByRole("region", { name: "시나리오" });
-  await expect(
-    section.getByRole("button", { name: "시나리오 시작" }),
-  ).toBeDisabled();
-  await expect(
-    section.getByRole("link", { name: "도는 실행 보기" }),
-  ).toHaveAttribute("href", `#scenario-run-${running.publicId}`);
-  await expect(
-    section.getByTestId("quality-scenario-run").getByText("도는 중").first(),
-  ).toBeVisible();
-});
+    const section = page.getByRole("region", { name: "시나리오" });
+    await section.getByLabel("시나리오").selectOption("second-flow");
+    await section.getByRole("button", { name: "시나리오 시작" }).click();
 
-test("다른 평가가 돌아 시작이 거절되면 안내를 보인다", async ({ page }) => {
-  await fakeScenarios(page, () => []);
-  await page.route("**/api/admin/quality/scenario-runs", (route) =>
-    route.request().method() === "POST"
-      ? route.fulfill({
-          status: 409,
-          json: { code: "QUALITY_RUN_BUSY", message: "busy" },
-        })
-      : route.fallback(),
-  );
-  await page.goto("/admin/quality");
+    await expect(
+      page.getByRole("status").filter({ hasText: "시나리오를 시작했어요" }),
+    ).toBeVisible();
+    expect(body).toEqual({ scenario: "second-flow" });
+    await expect(page.getByTestId("quality-scenario-run")).toHaveCount(1);
+  });
 
-  await page
-    .getByRole("region", { name: "시나리오" })
-    .getByRole("button", { name: "시나리오 시작" })
-    .click();
-  await expect(
-    page.getByRole("alert").filter({ hasText: "다른 평가가 돌고 있거나" }),
-  ).toBeVisible();
-});
+  await test.step("도는 시나리오가 있으면 「시나리오 시작」 을 막고 그 줄로 가는 길을 보인다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const running = {
+      ...PRODUCT_FAILED,
+      status: "RUNNING",
+      finishedAt: null,
+      elapsedMs: null,
+      steps: [
+        {
+          ...STEP,
+          id: "ask",
+          action: "send",
+          status: "RUNNING",
+          reason: null,
+          expected: [],
+          observed: [],
+          finishedAt: null,
+        },
+      ],
+    };
+    await fakeScenarios(page, () => [running]);
+    await page.goto("/admin/quality");
 
-test("평가 사용자 준비가 덜 끝났으면 「시나리오 시작」 을 막고 이유를 알린다", async ({
-  page,
-}) => {
-  await fakeScenarios(page, () => []);
-  await page.route("**/api/admin/quality/evaluation-user", (route) =>
-    route.fulfill({
-      status: 200,
-      json: { ready: false, hermesProfile: "evaluation", missing: ["MEMORY"] },
-    }),
-  );
-  await page.goto("/admin/quality");
+    const section = page.getByRole("region", { name: "시나리오" });
+    await expect(
+      section.getByRole("button", { name: "시나리오 시작" }),
+    ).toBeDisabled();
+    await expect(
+      section.getByRole("link", { name: "도는 실행 보기" }),
+    ).toHaveAttribute("href", `#scenario-run-${running.publicId}`);
+    await expect(
+      section.getByTestId("quality-scenario-run").getByText("도는 중").first(),
+    ).toBeVisible();
+  });
 
-  const section = page.getByRole("region", { name: "시나리오" });
-  await expect(
-    section.getByRole("button", { name: "시나리오 시작" }),
-  ).toBeDisabled();
-  await expect(section.getByText("평가 사용자 준비가 덜 끝나")).toBeVisible();
+  await test.step("다른 평가가 돌아 시작이 거절되면 안내를 보인다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await fakeScenarios(page, () => []);
+    await page.route("**/api/admin/quality/scenario-runs", (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({
+            status: 409,
+            json: { code: "QUALITY_RUN_BUSY", message: "busy" },
+          })
+        : route.fallback(),
+    );
+    await page.goto("/admin/quality");
+
+    await page
+      .getByRole("region", { name: "시나리오" })
+      .getByRole("button", { name: "시나리오 시작" })
+      .click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "다른 평가가 돌고 있거나" }),
+    ).toBeVisible();
+  });
+
+  await test.step("평가 사용자 준비가 덜 끝났으면 「시나리오 시작」 을 막고 이유를 알린다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await fakeScenarios(page, () => []);
+    await page.route("**/api/admin/quality/evaluation-user", (route) =>
+      route.fulfill({
+        status: 200,
+        json: {
+          ready: false,
+          hermesProfile: "evaluation",
+          missing: ["MEMORY"],
+        },
+      }),
+    );
+    await page.goto("/admin/quality");
+
+    const section = page.getByRole("region", { name: "시나리오" });
+    await expect(
+      section.getByRole("button", { name: "시나리오 시작" }),
+    ).toBeDisabled();
+    await expect(section.getByText("평가 사용자 준비가 덜 끝나")).toBeVisible();
+  });
 });

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.dto.EntryPress;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
@@ -36,7 +37,7 @@ public class BrowserEntryPress {
 
     /** 서비스가 누르지 않고 끝냈다고 서명해 답하는 원인 code 다. 이 동작이 없는 브라우저의 답도 여기 든다. 이 밖의 실패는 눌렸는지 모른다. */
     private static final Set<String> NOT_PRESSED = Set.of("page_changed", "tab_in_use", "blocked_site", "owned_site", "page_unreachable", "tab_crashed",
-        "dialog_open", "unknown_operation");
+        "dialog_open", "page_waiting", "unknown_operation");
 
     private final BrowserTabControl tabs;
     private final BrowserScreenLink service;
@@ -58,23 +59,23 @@ public class BrowserEntryPress {
      * @param inside 그 주소가 여는 항목의 경계 안인가. 같은 사이트의 공개 웹 주소이고 승인 주소가 아니며 플러그인이 맡지 않아야 한다. 누르기 직전과 누른 뒤의
      * 주소를 이것으로 다시 본다
      */
-    public EntryPress press(Long userId, ScreenRead seen, ActTarget target, String site, List<OwnedSite> ownedSites, Predicate<String> inside) {
-        if (owners.human(userId)) {
+    public EntryPress press(BrowserKey browserKey, ScreenRead seen, ActTarget target, String site, List<OwnedSite> ownedSites, Predicate<String> inside) {
+        if (owners.human(browserKey.userId())) {
             return EntryPress.TAKEN;
         }
-        Optional<RunningBrowser> running = tabs.running(userId);
+        Optional<RunningBrowser> running = tabs.running(browserKey);
         if (running.isEmpty()) {
             return EntryPress.NOT_PRESSED;
         }
         RunningBrowser browser = running.get();
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
             // 판정 목록은 창을 쥐기 전에 만든다. 쥔 뒤에는 이 창이 중계가 쥔 창으로 보인다
-            Optional<BrowserScreenLink.Rules> rules = tabs.rules(userId, browser, null, ownedSites);
+            Optional<BrowserScreenLink.Rules> rules = tabs.rules(browserKey, browser, null, ownedSites);
             if (rules.isEmpty() || BrowserScreenReplies.inUse(rules.get(), seen.tabId())) {
                 return EntryPress.NOT_PRESSED;
             }
-            EntryPress result = judge(userId, seen, target, inside, exchange(userId, browser, seen, target, site, rules.get()));
-            browsers.touch(userId);
+            EntryPress result = judge(browserKey, seen, target, inside, exchange(browserKey, browser, seen, target, site, rules.get()));
+            browsers.touch(browserKey.userId());
             return result;
         } catch (RuntimeException ex) {
             // 요청이 나갔는지 알 수 없다. 눌렸을 수 있는 쪽으로 답해 그 탭에서 다시 누르지 않게 한다
@@ -84,12 +85,12 @@ public class BrowserEntryPress {
     }
 
 
-    private EntryPress judge(Long userId, ScreenRead seen, ActTarget target, Predicate<String> inside, Sent sent) {
+    private EntryPress judge(BrowserKey browserKey, ScreenRead seen, ActTarget target, Predicate<String> inside, Sent sent) {
         return switch (sent.reply()) {
             case BrowserScreenLink.Unreachable<Entered> unreachable -> sent.taken() ? EntryPress.TAKEN_AFTER : EntryPress.UNSURE;
             case BrowserScreenLink.Refused<Entered> refused -> {
                 if ("tab_crashed".equals(refused.code())) {
-                    tabs.crashed(userId, refused.tabId());
+                    tabs.crashed(browserKey, refused.tabId());
                 }
                 if (!NOT_PRESSED.contains(refused.code())) {
                     log.warn("browser entry press refused code={}", refused.code());
@@ -111,7 +112,7 @@ public class BrowserEntryPress {
                     boolean taken = sent.taken() || BrowserScreenLink.TAKEN.equals(entered.stopped());
                     yield taken ? unsure ? EntryPress.TAKEN_AFTER : EntryPress.TAKEN : unsure ? EntryPress.UNSURE : EntryPress.NOT_PRESSED;
                 }
-                if (sent.taken() || owners.human(userId)) {
+                if (sent.taken() || owners.human(browserKey.userId())) {
                     yield EntryPress.TAKEN_AFTER;
                 }
                 boolean stayed = entered.cut() == 0 && entered.closed() == 0 && inside.test(entered.beforeUrl()) && inside.test(entered.afterUrl());
@@ -125,7 +126,7 @@ public class BrowserEntryPress {
      * 그 창을 에이전트가 쥔 창으로 두고 요청 한 번을 보낸다. 「직접 할게요」 회수 감시에 멈춤을 등록하고, 등록 직후에 잠금을 다시 본다. 사람이 가져갔으면 보내지
      * 않는다. 보낸 뒤 가져가면 감시가 이 누르기의 번호로 멈춤을 보낸다. 멈춤은 따로 띄워 가져오기가 그 답을 기다리지 않는다.
      */
-    private Sent exchange(Long userId, RunningBrowser browser, ScreenRead seen, ActTarget target, String site, BrowserScreenLink.Rules rules) {
+    private Sent exchange(BrowserKey browserKey, RunningBrowser browser, ScreenRead seen, ActTarget target, String site, BrowserScreenLink.Rules rules) {
         Long browserId = browser.browser().id();
         BrowserScreenLink.Target container = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
         String actId = UUID.randomUUID().toString();
@@ -136,7 +137,7 @@ public class BrowserEntryPress {
                     background.start("browser-entry-stop", () -> stop(container, actId));
                 }
             })) {
-            if (taken.get() || owners.human(userId)) {
+            if (taken.get() || owners.human(browserKey.userId())) {
                 return new Sent(new BrowserScreenLink.Refused<>("page_changed", "", "", ""), true);
             }
             BrowserScreenLink.Reply<Entered> reply = service.entry(container,

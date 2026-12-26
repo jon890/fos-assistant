@@ -5,8 +5,8 @@ import static com.bifos.assistant.hermes.infra.DashboardFields.requireText;
 import static com.bifos.assistant.hermes.infra.DashboardFields.requiredBoolean;
 import static com.bifos.assistant.hermes.infra.DashboardFields.text;
 
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.application.port.ConnectorInstallConflict;
 import com.bifos.assistant.hermes.application.port.ConnectorSandboxUnavailable;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;

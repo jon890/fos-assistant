@@ -5,7 +5,7 @@ import {
   connectionCall,
   connectionErrorMessage,
   connectorLinkHref,
-  type AutoSpecialist,
+  type ConnectionAttachment,
 } from "./connection.ts";
 import { safeScheduledTasks } from "./connection-scheduled-tasks.ts";
 
@@ -15,7 +15,7 @@ import { safeScheduledTasks } from "./connection-scheduled-tasks.ts";
  */
 export type ConnectorOAuth = components["schemas"]["ConnectorOAuthSummaryView"];
 
-/** 연결 방식이다. 옛 Control Plane 은 내지 않고 직접 입력으로 읽는다. */
+/** 연결 방식이다. */
 export type ConnectionAuth = components["schemas"]["AuthView"];
 
 /** 단추 연결을 해제할 때 서비스 쪽 허락을 취소한 결과다. 해제 응답에만 있다. */
@@ -283,7 +283,7 @@ export function safeOAuth(value: unknown): ConnectorOAuth | null {
 }
 
 /**
- * 연결의 `auth` 다. 없거나 틀리면 직접 입력으로 읽는다.
+ * 연결의 `auth` 다. 모양이 틀리면 직접 입력으로 읽는다.
  * 직접 입력 연결도 값을 옮기지 못하면 다시 연결 필요가 된다(docs/features/platform/user-secret-store/design.md).
  */
 export function safeAuth(value: unknown): ConnectionAuth {
@@ -314,7 +314,7 @@ export function safeRevoke(value: unknown): ConnectionOAuthRevoke | null {
     status: item.status,
     settingsUrl: link(item.settingsUrl),
     installSettingsUrl: link(item.installSettingsUrl),
-    // 옛 Control Plane 은 이 칸을 내지 않는다. 참이 아니면 지금 안내를 보인다.
+    // 계약에서 선택 칸이다. 참이 아니면 지금 안내를 보인다.
     sharedApp: item.sharedApp === true,
   };
 }
@@ -344,46 +344,32 @@ export function safeCompletion(value: unknown): OAuthCompletion {
   };
 }
 
-const AUTO_STATUSES = ["ATTACHED", "SKIPPED", "FAILED"] as const;
-/** 에이전트 번호 꼴이다. `lib/agent.ts` 의 `AGENT_CODE_PATTERN` 과 같다. 이 파일은 Node 테스트가 바로 읽어 별칭 import 를 쓰지 않는다. */
-const AUTO_AGENT_CODE = /^[a-z0-9][a-z0-9-]{0,63}$/;
-const AUTO_REASON = /^[A-Z][A-Z0-9_]{0,63}$/;
+const ATTACHMENT_STATUSES = ["ATTACHED", "FAILED"] as const;
+const ATTACHMENT_REASON = /^[A-Z][A-Z0-9_]{0,63}$/;
 
-/**
- * 연결 뒤 전문 에이전트를 저절로 붙인 결과다. 등록과 확인 응답에만 있고, 없거나 모양이 틀리면 null 로 두어 화면이 연결을 다시 읽은
- * 바인딩으로 안내를 정하게 한다. 옛 Control Plane 은 이 칸을 내지 않는다.
- */
-function safeAutoSpecialist(value: unknown): AutoSpecialist | null {
+/** 연결 뒤 에이전트에 붙인 결과다. 없거나 모양이 틀리면 null 로 두어 화면이 바인딩으로 안내를 정하게 한다. */
+function safeAttachment(value: unknown): ConnectionAttachment | null {
   if (value === null || typeof value !== "object" || Array.isArray(value))
     return null;
   const item = value as Record<string, unknown>;
-  const found = AUTO_STATUSES.find((name) => name === item.status);
-  if (!found) return null;
-  const code =
-    typeof item.agentCode === "string" && AUTO_AGENT_CODE.test(item.agentCode)
-      ? item.agentCode
-      : null;
-  if (found === "ATTACHED" && code === null) return null;
+  const status = ATTACHMENT_STATUSES.find((name) => name === item.status);
+  if (!status) return null;
   return {
-    status: found,
-    agentCode: code,
-    agentName:
-      typeof item.agentName === "string" && item.agentName.length <= 100
-        ? item.agentName
-        : null,
+    status,
     reason:
-      typeof item.reason === "string" && AUTO_REASON.test(item.reason)
+      typeof item.reason === "string" && ATTACHMENT_REASON.test(item.reason)
         ? item.reason
         : null,
   };
 }
 
-/** 연결 응답의 연결 방식, 허락 취소 결과, 저절로 붙이기 결과, 정기 작업 상태 칸이다. 서버 라우트가 연결 응답을 옮길 때 쓴다. */
+/** 연결 응답의 연결 방식, 허락 취소 결과, 붙이기 결과, 정기 작업 상태 칸이다. 서버 라우트가 연결 응답을 옮길 때 쓴다. */
 export function safeConnectionExtras(item: Record<string, unknown>) {
   return {
     auth: safeAuth(item.auth),
     oauthRevoke: safeRevoke(item.oauthRevoke),
-    autoSpecialist: safeAutoSpecialist(item.autoSpecialist),
+    attachment: safeAttachment(item.attachment),
     scheduledTasks: safeScheduledTasks(item.scheduledTasks),
+    secretCopied: item.secretCopied !== false,
   };
 }

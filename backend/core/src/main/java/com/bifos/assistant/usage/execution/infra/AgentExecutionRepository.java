@@ -1,7 +1,7 @@
 package com.bifos.assistant.usage.execution.infra;
 
+import com.bifos.assistant.usage.execution.domain.type.CostBasis;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.domain.ConversationDelivery;
 import com.bifos.assistant.usage.execution.application.dto.CostByAgent;
 import com.bifos.assistant.usage.execution.domain.DailyCostRow;
 import com.bifos.assistant.usage.execution.application.dto.CostByFingerprint;
@@ -26,6 +26,10 @@ import org.springframework.data.repository.query.Param;
 public interface AgentExecutionRepository extends JpaRepository<AgentExecution, Long> {
     Optional<AgentExecution> findFirstByUserIdAndConversationIdAndQuestionMessageIdOrderByIdAsc(
         Long userId, Long conversationId, Long questionMessageId);
+
+
+    /** 그 질문에 이어진 실행이다. 다시 시도한 실행과, 원래 질문을 물려받는 로그인 뒤 이어 간 실행도 든다. 맡긴 일의 결과를 전하는 실행은 질문이 없어 들지 않는다. */
+    List<AgentExecution> findByConversationIdAndQuestionMessageId(Long conversationId, Long questionMessageId);
 
 
     @Modifying
@@ -64,6 +68,43 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from AgentExecution e where e.id = :id")
     Optional<AgentExecution> lockById(@Param("id") Long id);
+
+
+    /**
+     * 정산한 토큰과 금액을 적는다. 이 칸들을 바꾸는 하나뿐인 자리이며 엔티티 저장은 바꾸지 못한다.
+     *
+     * <p>{@link #lockById} 로 줄을 잠근 {@code ExecutionCostSettlement} 만 부른다(ADR-20261224 / cost-settlement).
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            update AgentExecution e set e.costBasis = :basis,
+                e.inputTokens = :inputTokens, e.cachedInputTokens = :cachedInputTokens,
+                e.outputTokens = :outputTokens, e.totalTokens = :totalTokens,
+                e.estimatedCostMicros = :estimatedCostMicros, e.actualCostMicros = :actualCostMicros,
+                e.costCurrency = :costCurrency, e.pricingVersion = :pricingVersion
+             where e.id = :id
+            """)
+    int updateSettlement(
+        @Param("id") Long id,
+        @Param("basis") CostBasis basis,
+        @Param("inputTokens") Long inputTokens,
+        @Param("cachedInputTokens") Long cachedInputTokens,
+        @Param("outputTokens") Long outputTokens,
+        @Param("totalTokens") Long totalTokens,
+        @Param("estimatedCostMicros") Long estimatedCostMicros,
+        @Param("actualCostMicros") Long actualCostMicros,
+        @Param("costCurrency") String costCurrency,
+        @Param("pricingVersion") String pricingVersion);
+
+
+    /** {@code [from, before)} 에 끝났고 금액을 이 근거로 센 실행이다. 먼저 끝난 것부터 준다. */
+    @Query("""
+            select e.id from AgentExecution e
+            where e.finishedAt >= :from and e.finishedAt < :before and e.costBasis = :basis
+            order by e.finishedAt, e.id
+            """)
+    List<Long> findIdsByCostBasis(
+        @Param("basis") CostBasis basis, @Param("from") Instant from, @Param("before") Instant before, Pageable pageable);
 
 
     @Query("""
@@ -219,45 +260,6 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     List<Long> findConversationsWithUndeliveredResults();
 
 
-    /**
-     * 그 사용자의 대화 turn 루트 실행 가운데 {@code since} 뒤에 실패했고 아직 다시 돌려 성공하지 않은 것을 최근 순으로 읽는다.
-     *
-     * <p>같은 대화에 그 뒤 성공한 루트 실행이 있으면 해결된 실패라 뺀다. 먼저 알리기의 실패 카드가 읽는다.
-     */
-    @Query("""
-            select e from AgentExecution e
-            where e.userId = :userId
-                and e.conversationId is not null
-                and e.parentExecutionId is null
-                and e.status = com.bifos.assistant.usage.execution.domain.type.ExecutionStatus.FAILED
-                and e.finishedAt >= :since
-                and not exists (select s.id from AgentExecution s
-                    where s.conversationId = e.conversationId
-                        and s.id > e.id
-                        and s.parentExecutionId is null
-                        and s.status = com.bifos.assistant.usage.execution.domain.type.ExecutionStatus.SUCCEEDED)
-            order by e.id desc
-            """)
-    List<AgentExecution> findUnresolvedFailedTurns(@Param("userId") Long userId, @Param("since") Instant since);
-
-
-    /**
-     * 그 사용자의 위임 실행 가운데 도는 중이거나 {@code finishedSince} 뒤에 끝난 것을 최근 순으로 읽는다.
-     *
-     * <p>먼저 알리기의 맡긴 일 카드가 읽는다.
-     */
-    @Query("""
-            select e from AgentExecution e
-            where e.userId = :userId
-                and e.delegationKey is not null
-                and (e.status = com.bifos.assistant.usage.execution.domain.type.ExecutionStatus.RUNNING
-                    or e.finishedAt >= :finishedSince)
-            order by e.id desc
-            """)
-    List<AgentExecution> findDelegationsForAttention(
-        @Param("userId") Long userId, @Param("finishedSince") Instant finishedSince);
-
-
     /** 루트와 그 자손을 한 번에 읽는다. 루트 자신은 rootExecutionId 가 null 이라 따로 읽는다. */
     List<AgentExecution> findByRootExecutionId(Long rootExecutionId);
 
@@ -314,13 +316,19 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
      * <p>구독 경로 실행은 실제 청구액이 비어 있는지가 아니라 {@code costMode} 로 센다. 가격표에 없는
      * 모델로 돈 API 경로 실행은 환산액과 실제 청구액이 모두 비어 있어, 금액으로 세면 구독 경로로
      * 잘못 세어진다. 그런 실행은 {@code unpricedExecutions} 로만 세어진다.
+     *
+     * <p>금액을 확정하기 전인 실행은 1분쯤 뒤 확정되므로 {@code unpricedExecutions} 로 세지 않는다. 받은 왕복이
+     * 없어 금액이 빈 것만 {@code awaitingExecutions} 로 따로 세어, 실행 건수에서 빠지지 않게 한다.
      */
     @Query("""
             select new com.bifos.assistant.usage.execution.domain.MonthlyCostDetail(
                 sum(e.estimatedCostMicros),
                 sum(e.actualCostMicros),
                 sum(case when e.estimatedCostMicros is null then 0L else 1L end),
-                sum(case when e.estimatedCostMicros is null then 1L else 0L end),
+                sum(case when e.estimatedCostMicros is null
+                    and (e.costBasis is null or e.costBasis <> com.bifos.assistant.usage.execution.domain.type.CostBasis.AWAITING_CALLS) then 1L else 0L end),
+                sum(case when e.estimatedCostMicros is null
+                    and e.costBasis = com.bifos.assistant.usage.execution.domain.type.CostBasis.AWAITING_CALLS then 1L else 0L end),
                 sum(case when e.costMode = com.bifos.assistant.agent.domain.type.CostMode.SUBSCRIPTION then 1L else 0L end))
             from AgentExecution e
             where e.userId = :userId and e.startedAt >= :from and e.startedAt < :to
@@ -426,24 +434,6 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
         @Param("userId") Long userId, @Param("from") Instant from, @Param("to") Instant to);
 
 
-    /**
-     * 대화마다 위임 실행의 결과를 전한 가장 늦은 시각이다. 전한 실행이 없는 대화는 나오지 않는다.
-     *
-     * <p>{@code delegation_key} 가 없는 실행(대화 turn 의 루트, 흐름의 하위 실행)은 세지 않는다. 대화를 이어 가며 생기는
-     * 실행이 결과 도착으로 보이면 안 된다. 먼저 알리기가 할 일에 연결한 대화의 결과 도착을 볼 때 쓴다.
-     */
-    @Query("""
-            select new com.bifos.assistant.usage.execution.domain.ConversationDelivery(
-                e.conversationId, max(e.resultDeliveredAt))
-            from AgentExecution e
-            where e.conversationId in :conversationIds
-                and e.delegationKey is not null and e.resultDeliveredAt is not null
-            group by e.conversationId
-            """)
-    List<ConversationDelivery> findLastDeliveredByConversation(
-        @Param("conversationIds") Collection<Long> conversationIds);
-
-
     /** 그 대화에 그 상태의 실행이 있는가. 지운 대화의 정리가 도는 실행을 기다릴 때 쓴다. */
     boolean existsByConversationIdAndStatus(Long conversationId, ExecutionStatus status);
 
@@ -514,4 +504,9 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
               and e.status = com.bifos.assistant.usage.execution.domain.type.ExecutionStatus.RUNNING
             """)
     boolean existsRunningInTree(@Param("userId") Long userId, @Param("rootId") Long rootId);
+
+
+    /** 그 사용자의 가장 이른 실행 시작 시각이다. 실행이 없으면 null 이다. 색인 {@code ix_execution_user_started} 의 앞쪽만 읽는다. */
+    @Query("select min(e.startedAt) from AgentExecution e where e.userId = :userId")
+    Instant findFirstStartedAt(@Param("userId") Long userId);
 }

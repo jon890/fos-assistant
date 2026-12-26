@@ -3,7 +3,7 @@
 - **status**: `accepted`
 - **decision-type**: `architecture`
 - Date: 2026-12-02
-- **현재 규칙의 원본**: 순서는 [`TopLevelPackageOrder.java`](../../app/src/test/java/com/bifos/assistant/architecture/TopLevelPackageOrder.java) 가, 까닭과 예외는 [rule-3](../../../docs/code-rules/rule-3.md) 과 [rule-4](../../../docs/code-rules/rule-4.md) 가, 패키지마다 자리를 둔 까닭은 [`backend/docs/code-architecture.md`](../code-architecture.md) 의 "최상위 패키지의 층 순서" 가 갖는다
+- **현재 규칙의 원본**: 순서는 [`TopLevelPackageOrder.java`](../../app/src/test/java/com/bifos/assistant/architecture/TopLevelPackageOrder.java) 가, 까닭과 예외는 [rule-3](../../../docs/code-rules/rule-3.md) 이, 패키지마다 자리를 둔 까닭은 [`backend/docs/code-architecture.md`](../code-architecture.md) 의 "최상위 패키지의 층 순서" 가 갖는다
 - **결정**: backend 의 최상위 패키지를 아래에서 위로 한 방향 순서에 둔다. 위 패키지는 아래 패키지를 쓰고, 아래 패키지는 위 패키지를 import 하지 않는다. `shared` 는 이 순서 밖이고 어느 도메인 패키지도 쓰지 않는다. 순서를 거꾸로 가는 의존은 타입을 아래로 옮기기, 아래 패키지에 port 를 두고 위 패키지가 구현하기, 조율을 위 패키지의 서비스로 옮기기 가운데 하나로 끊는다
 - **옮겨 온 곳**: [ADR-068](archive/ADR-068-최상위-패키지는-한-방향-층-순서를-따르고-거꾸로-가는-의존은-port-나-이동으로-끊는다.md) 의 결정 가운데 오래 남길 것만 옮겼다. 원본의 당시 맥락과 작업 기록은 원본에 남는다
 
@@ -36,7 +36,7 @@
 
 ### 대안 기각
 
-- **`user` 를 `agent` 위에 둔다**: 끊을 참조는 하나 적지만 `user` 가 첫 로그인에 에이전트를 만드는 구조가 굳고, `chat`, `mcp`, `people` 이 모두 `user` 를 아래로 본다.
+- **`user` 를 `agent` 위에 둔다**: 끊을 참조는 하나 적지만 `user` 가 첫 로그인에 에이전트를 만드는 구조가 굳고, `chat`, `mcp` 가 모두 `user` 를 아래로 본다.
 - **`chat` 을 `orchestration` 위에 둔다**: `orchestration` 이 `chat` 을 쓰는 참조가 반대 방향보다 많아 끊을 것이 더 많다.
 - **모델 선택 타입(`ModelChoice`, `ModelTier`)을 `usage` 에 둔다**: 옮길 것이 가장 적지만 모델 단계와 숨김, 기본 모델이 `usage` 의 것으로 읽힌다. 이 값들은 따로 커지는 영역이라 `model` 패키지를 따로 두었다.
 - **저장소와 store 같은 `infra` 클래스가 다른 패키지의 port 를 바로 구현한다**: 당시 `LAYER_DIRECTION` 은 패키지를 넘어서도 `infra` 가 `application` 을 쓰는 것을 막았다. 그 뒤 [ADR-20261015 / package-layout](ADR-20261015-package-layout.md) 이 `infra` 가 `application.port` 를 쓰도록 층 방향을 고쳤다.

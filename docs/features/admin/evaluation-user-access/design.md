@@ -19,7 +19,7 @@
 
 | 모듈 | 맡는 것 |
 | --- | --- |
-| `people` | 로그인 판정(`SignInPolicy.admit`, `recordCompletion`)과 접근 판정(`AllowedUserAccessPolicy`)을 따로 답한다. 평가 사용자 거절은 로그인 판정에만 남는다 |
+| `user` | 로그인 판정(`SignInPolicy.admit`, `recordCompletion`)과 접근 판정(`AllowedUserAccessPolicy`)을 따로 답한다. 평가 사용자 거절은 로그인 판정에만 남는다 |
 | `user` | 매 요청 인증(`AllowedUserResolver`). 꺼진 줄만 막고 평가 사용자를 막지 않는다 |
 | `connector` | 구매와 금융 승인의 평가 사용자 거절. 판정 하나를 두고 승인 카드 승인, 판매처 고르기, 최종 결제 승인이 같은 판정을 부른다 |
 | `quality` | 실행기가 승인 카드를 누르기 전에 `connector` 의 판정을 물어 구매와 금융 카드를 건너뛴다. 정리의 거절은 그대로다 |
@@ -79,7 +79,7 @@
 
 - `STARTING`, `RUNNING`, 끄다 실패해 컨테이너가 남은 `FAILED` 줄은 주인 쪽 몫에 센다(이 문서 DECISION3).
 - 넘으면 지금과 같은 `BROWSER_CAPACITY` 다. 다른 그룹의 평가 사용자 브라우저가 이미 켜져 있으면 두 번째 평가 사용자도 이 오류를 받는다.
-- `UserBrowserRepository` 가 사용자 번호로 `app_user` 의 평가 표시를 확인한다. 가족 몫은 `not exists` 로 세므로 주인 행이 없는 줄도 가족 몫에 들어간다. 쿼리는 [rule-51](../../../code-rules/rule-51.md) 을 따른다.
+- `UserBrowserRepository` 가 사용자 번호로 `app_user` 의 평가 표시를 확인한다. 가족 몫은 `not exists` 로 세므로 주인 행이 없는 줄도 가족 몫에 들어간다. 쿼리는 [rule-50](../../../code-rules/rule-50.md) 을 따른다.
 - 평가 몫 상한을 설정 값으로 두지 않는다. 스펙 DECISION13 이 "한 대" 로 정했고, 바꾸려면 스펙을 고쳐야 한다.
 
 ## 실패와 일관성

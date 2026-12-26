@@ -29,6 +29,7 @@ import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -146,7 +147,7 @@ class ArtifactWriteServiceTest {
         byte[] image = {1, 2, 3};
         when(store.write(42L, "a.png", image)).thenReturn(3L);
         ArtifactSourceFetcher source = new ArtifactSourceFetcher(
-            new ArtifactSourceProperties(List.of("storep-phinf.pstatic.net"), null, null, null),
+            new ArtifactSourceProperties(List.of("storep-phinf.pstatic.net"), Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofSeconds(30)),
             host -> new InetAddress[] {InetAddress.getByName("8.8.8.8")},
             (address, host, uri, connect, read, cancellation) -> {
                 assertThat(host).isEqualTo("storep-phinf.pstatic.net");
@@ -176,7 +177,7 @@ class ArtifactWriteServiceTest {
         UUID publicId = UUID.randomUUID();
         when(access.requireOwn(USER, publicId)).thenReturn(conversation);
         ArtifactSourceFetcher source = new ArtifactSourceFetcher(
-            new ArtifactSourceProperties(List.of("images.example.com"), null, null, null),
+            new ArtifactSourceProperties(List.of("images.example.com"), Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofSeconds(30)),
             host -> {
                 throw new AssertionError("DNS must not run");
             },
@@ -202,7 +203,7 @@ class ArtifactWriteServiceTest {
         ArtifactStore store = mock(ArtifactStore.class);
         AtomicInteger dnsCalls = new AtomicInteger();
         ArtifactSourceFetcher source = new ArtifactSourceFetcher(
-            new ArtifactSourceProperties(List.of("images.example.com"), null, null, null),
+            new ArtifactSourceProperties(List.of("images.example.com"), Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofSeconds(30)),
             host -> {
                 dnsCalls.incrementAndGet();
                 throw new AssertionError("DNS must not run");
@@ -236,10 +237,10 @@ class ArtifactWriteServiceTest {
         UUID publicId = UUID.randomUUID();
         when(access.requireOwn(USER, publicId)).thenReturn(conversation);
         when(conversation.id()).thenReturn(42L);
-        ArtifactStore store = new ArtifactStore(new ArtifactProperties(root.toString(), "/agent/artifacts", 30, null));
+        ArtifactStore store = new ArtifactStore(new ArtifactProperties(root.toString(), "/agent/artifacts", 30, 20_971_520L));
         store.write(42L, "a.png", new byte[] {1, 2, 3});
         ArtifactSourceFetcher source = new ArtifactSourceFetcher(
-            new ArtifactSourceProperties(List.of("images.example.com"), null, null, null),
+            new ArtifactSourceProperties(List.of("images.example.com"), Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofSeconds(30)),
             host -> new InetAddress[] {InetAddress.getByName("8.8.8.8")},
             (address, host, uri, connect, read, cancellation) -> {
                 throw new IOException("download failed");
@@ -260,7 +261,7 @@ class ArtifactWriteServiceTest {
 
     private static ArtifactSourceFetcher fetcher() {
         return new ArtifactSourceFetcher(
-            new ArtifactSourceProperties(List.of(), null, null, null),
+            new ArtifactSourceProperties(List.of(), Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofSeconds(30)),
             host -> new InetAddress[0],
             (address, host, source, connectTimeout, readTimeout, cancellation) -> {
                 throw new IOException("unused");

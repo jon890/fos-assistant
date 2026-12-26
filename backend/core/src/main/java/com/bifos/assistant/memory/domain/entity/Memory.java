@@ -2,6 +2,8 @@ package com.bifos.assistant.memory.domain.entity;
 
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
 import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.MemoryKinds;
+import com.bifos.assistant.memory.domain.MemoryKindsConverter;
 import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.MemoryProvenance;
@@ -91,7 +93,7 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     @Column(name = "content", nullable = false, columnDefinition = "LONGTEXT")
     private String storedContent;
 
-    /** 저장된 요약이다. {@link #dataKeyId} 가 있으면 암호문이다. {@code NULL} 은 이관 전, 빈 글은 요약 없음이다. */
+    /** 저장된 요약이다. {@link #dataKeyId} 가 있으면 암호문이다. {@code NULL} 은 정한 적 없음, 빈 글은 요약 없음이다. */
     @Column(name = "summary", columnDefinition = "TEXT")
     private String storedSummary;
 
@@ -183,6 +185,14 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     @Column(name = "provenance", columnDefinition = "JSON")
     private MemoryProvenance provenance = MemoryProvenance.NONE;
 
+    /**
+     * 커리어 문서의 종류다. 넣을 때 함께 적고 그 뒤에는 저장소의 전용 쿼리만 바꾼다. 먼저 읽어 둔 엔티티가 뒤에 저장되며 옛 종류로 덮지 않게 한다(rule-68).
+     */
+    @Convert(converter = MemoryKindsConverter.class)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "kinds", columnDefinition = "JSON", updatable = false)
+    private MemoryKinds kinds = MemoryKinds.NONE;
+
 
     private Memory(
         MemoryScope scope,
@@ -235,18 +245,15 @@ public class Memory extends CreatedAtEntity implements Cloneable {
 
 
     /** core collection 의 색인 항목으로 둔 {@link #proposed} 다. */
-    public static Memory proposedUser(
-        Long ownerUserId, String title, String content, Long proposedByExecutionId, String proposalDedupKey, Instant now) {
-        return proposed(ownerUserId, title, content, MemoryPlacement.core(MemoryRetrieval.SEARCH), proposedByExecutionId, proposalDedupKey, now);
+    public static Memory proposedUser(Long ownerUserId, String title, String content, Long proposedByExecutionId, Instant now) {
+        return proposed(ownerUserId, title, content, MemoryPlacement.core(MemoryRetrieval.SEARCH), proposedByExecutionId, now);
     }
 
 
     /** 에이전트가 {@code memory_remember} 로 제안한 개인 항목이다(ADR-20261204 / memory-auto-save). */
-    public static Memory proposed(Long ownerUserId, String title, String content, MemoryPlacement placement, Long proposedByExecutionId,
-        String proposalDedupKey, Instant now) {
-        Memory memory = new Memory(MemoryScope.USER, ownerUserId, null, title, content, placement, MemoryStatus.PROPOSED, proposedByExecutionId, now);
-        memory.proposalDedupKey = proposalDedupKey;
-        return memory;
+    public static Memory proposed(
+        Long ownerUserId, String title, String content, MemoryPlacement placement, Long proposedByExecutionId, Instant now) {
+        return new Memory(MemoryScope.USER, ownerUserId, null, title, content, placement, MemoryStatus.PROPOSED, proposedByExecutionId, now);
     }
 
 
@@ -275,11 +282,9 @@ public class Memory extends CreatedAtEntity implements Cloneable {
         String content,
         MemoryPlacement placement,
         Long proposedByExecutionId,
-        String proposalDedupKey,
         Instant now) {
         Memory memory = accepted(MemoryScope.USER, ownerUserId, null, title, content, placement, ownerUserId, now);
         memory.proposedByExecutionId = proposedByExecutionId;
-        memory.proposalDedupKey = proposalDedupKey;
         return memory;
     }
 
@@ -288,6 +293,13 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     public Memory asDocument(String key) {
         this.entryType = MemoryEntryType.DOCUMENT;
         this.documentKey = key;
+        return this;
+    }
+
+
+    /** 넣기 전의 새 문서가 같은 key 로 지운 문서의 버전을 이어 가게 한다. 지우기 전에 읽은 버전이 새 문서와 맞지 않게 하려는 것이다. */
+    public Memory continuingFrom(int lastRevision) {
+        this.revision = lastRevision + 1;
         return this;
     }
 
@@ -431,6 +443,13 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     }
 
 
+    /** 넣기 전의 종류를 정하거나, 저장소의 전용 쿼리로 바꾼 종류를 이미 읽은 줄에 맞춘다. 이 값만 바꿔서는 저장되지 않는다. */
+    public Memory kinds(MemoryKinds value) {
+        this.kinds = value;
+        return this;
+    }
+
+
     /** 읽어 올 때 복호화 도구를 붙인다. */
     public void attachOpener(MemoryTextOpener opener) {
         this.opener = opener;
@@ -456,19 +475,13 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     }
 
 
-    /** 넣기 전의 새 항목이나 이관 전 줄에 요약을 적는다. revision 과 갱신 시각은 그대로다. {@code sealedSummary} 는 넣기 전이거나 암호화가 꺼지면 null 이다. 넣기 전 항목은 {@code MemoryTexts.insert} 가 넣으며 암호화한다. */
-    public Memory fillSummary(String summary, String sealedSummary) {
+    /** 넣기 전의 새 항목에 요약을 평문으로 적는다. {@code MemoryTexts.insert} 가 넣을 때 암호문으로 바꾼다. */
+    public Memory fillSummary(String summary) {
         MemoryText opened = opened().orElseThrow(() -> new IllegalStateException("an unreadable memory is not filled"));
         String value = requireSummary(summary);
-        this.storedSummary = sealedSummary == null ? value : sealedSummary;
+        this.storedSummary = value;
         this.plain = new MemoryText(opened.title(), opened.content(), value);
         return this;
-    }
-
-
-    /** 제안 중복 키를 주인 key 의 HMAC 으로 바꿔 적는다. 비어 있던 줄은 그대로 둔다. 같은 키를 다른 줄이 가졌으면 null 이다(ADR-20261103 / memory-sensitivity-removal). */
-    public void rekeyProposalDedup(String dedupKey) {
-        proposalDedupKey = proposalDedupKey == null ? null : dedupKey;
     }
 
 

@@ -304,7 +304,7 @@ public class BriefingResume {
 
     private String place(String key) {
         if (key.startsWith(BriefingResumeJudge.ACTION)) {
-            return works.place(actionId(key)).filter(text -> !text.isBlank()).orElse("카드");
+            return works.modelPlace(actionId(key)).filter(text -> !text.isBlank()).orElse("카드");
         }
         return key.startsWith(ASK) ? "선택 카드" : "맡은 에이전트의 질문";
     }
@@ -317,7 +317,7 @@ public class BriefingResume {
         }
         boolean resent = messages.findById(named.questionMessageId())
             .map(ChatMessage::sentParts)
-            .filter(parts -> !parts.resumes().isEmpty())
+            .filter(parts -> parts.resumes().stream().anyMatch(ref -> ref.followUp() == null))
             .isPresent();
         if (resent) {
             return null;

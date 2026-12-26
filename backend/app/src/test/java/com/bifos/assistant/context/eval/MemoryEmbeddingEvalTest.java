@@ -25,9 +25,9 @@ import com.bifos.assistant.memory.config.MemoryRelevanceProperties;
 import com.bifos.assistant.memory.application.MemoryVectorCache;
 import com.bifos.assistant.memory.application.QueryEmbedder;
 import com.bifos.assistant.memory.infra.MemoryEmbeddingRepository;
-import com.bifos.assistant.memory.application.MemoryTextMigration;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TestContextAssemblers;
@@ -82,9 +82,6 @@ class MemoryEmbeddingEvalTest {
     MemoryRepository memories;
 
     @Autowired
-    MemoryTextMigration migration;
-
-    @Autowired
     AgentRepository agents;
 
     @Autowired
@@ -125,7 +122,7 @@ class MemoryEmbeddingEvalTest {
         Assumptions.assumeTrue(
             baseUrl != null && !baseUrl.isBlank() && !model.isBlank(),
             "MEMORY_EMBEDDING_BASE_URL 이 없어 임베딩 측정을 건너뛴다");
-        MemoryEmbeddingProperties settings = new MemoryEmbeddingProperties(baseUrl, model, Duration.ofSeconds(5), null, null, 1_000, null, null);
+        MemoryEmbeddingProperties settings = new MemoryEmbeddingProperties(baseUrl, model, Duration.ofSeconds(5), Duration.ofSeconds(30), 16, 1_000, 4_000, Duration.ofSeconds(60));
         List<Double> queryMillis = new ArrayList<>();
         EmbeddingClient real = new OpenAiCompatibleEmbeddingClient(settings);
         EmbeddingClient timed = (inputs, timeout) -> {
@@ -140,8 +137,8 @@ class MemoryEmbeddingEvalTest {
         MemoryEmbeddingRefresher refresher = new MemoryEmbeddingRefresher(
             settings, timed, embeddings, transactionManager, cache, backgroundTasks, texts);
         MemorySearchSection hybridSection = new MemorySearchSection(
-            new MemoryRelevance(new KeywordScorer(), MemoryRelevanceProperties.defaults(), cache),
-            MemorySearchSectionProperties.defaults(),
+            new MemoryRelevance(new KeywordScorer(), ApplicationSettings.of(MemoryRelevanceProperties.class), cache),
+            ApplicationSettings.of(MemorySearchSectionProperties.class),
             new QueryEmbedder(settings, timed));
         ContextAssembler hybrid = new ContextAssembler(
             memoryService, properties, groupId -> MemoryContextBudget.DEFAULTS, clock, hybridSection,
@@ -149,7 +146,7 @@ class MemoryEmbeddingEvalTest {
         ContextAssembler keyword = TestContextAssemblers.of(memoryService, properties, clock);
 
         clock.set(BASE);
-        fixture = new MemoryEvalFixture(DATASET, memories, agents, grants, jdbc, clock, migration);
+        fixture = new MemoryEvalFixture(DATASET, memories, agents, grants, jdbc, clock, texts, transactionManager);
         Map<String, Long> agentIds = fixture.createAgents();
         MemoryEvalScoreboard scoreboard = new MemoryEvalScoreboard(DATASET.version());
         for (Case each : DATASET.cases()) {

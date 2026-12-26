@@ -6,9 +6,12 @@ import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.application.dto.MemoryKindsCursor;
+import com.bifos.assistant.memory.application.dto.MemoryKindsPage;
 import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
 import com.bifos.assistant.memory.application.dto.MemorySearchPage;
 import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.MemoryTopics;
@@ -77,13 +80,6 @@ public class MemoryService {
     public List<Memory> documentsOf(CurrentUser user) {
         return memories.findByScopeAndOwnerUserIdAndEntryTypeOrderByCollectionAscDocumentKeyAsc(
             MemoryScope.USER, user.id(), MemoryEntryType.DOCUMENT).stream().filter(MemoryService::listedDocument).toList();
-    }
-
-
-    /** 요청자가 주인인 USER 범위의 기억 항목 제안을 만든 순으로 낸다. 먼저 알리기의 판정이 읽는다. 지식 문서 제안은 화면 목록에서 검토한다. */
-    public List<Memory> proposalsOf(CurrentUser user) {
-        return memories.findByScopeAndOwnerUserIdAndStatusOrderByIdAsc(MemoryScope.USER, user.id(), MemoryStatus.PROPOSED)
-            .stream().filter(memory -> memory.entryType() == MemoryEntryType.MEMORY).toList();
     }
 
 
@@ -190,15 +186,23 @@ public class MemoryService {
     }
 
 
+    /** 준 종류가 하나라도 붙은 요청자의 개인 기억과 문서를 번호 내림차순으로 낸다. 글로 찾기와 같은 트랜잭션 조건으로 돈다. */
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, timeout = 2)
+    public MemoryKindsPage findByKinds(CurrentUser user, MemoryAccess access, MemoryKinds kinds, int limit, MemoryKindsCursor cursor) {
+        return relevanceSearch.findByKinds(user, access, kinds, limit, cursor);
+    }
+
+
     /**
      * 제목만 실렸던 ACCEPTED 항목의 본문을 낸다.
      *
-     * <p>볼 수 없는 항목, 승인 전인 항목, 색인에 실리지 않는 항목, 이 실행이 받지 않는 collection 의 항목은 모두 없는 항목과
+     * <p>볼 수 없는 항목, 승인 전인 항목, 보관한 항목, 이 실행이 받지 않는 collection 의 항목은 모두 없는 항목과
      * 같은 MEMORY_NOT_FOUND 다. 다르게 답하면 그 항목이 있다는 사실이 새어 나간다.
      */
     public Memory bodyFor(CurrentUser user, MemoryAccess access, Long id) {
         Memory memory = requireReadable(user, id);
-        if (!readableByTool(memory, access)) {
+        // 늘 넣는 개인 기억도 종류로 찾아지므로 본문을 읽을 수 있어야 한다. 그룹 기억은 지금처럼 색인에 실리는 것만 읽는다
+        if (!readableByTool(memory, access) && !(memory.scope() == MemoryScope.USER && reachable(memory, access))) {
             throw notFound();
         }
         // 가린 기억은 가린 글의 복사본으로 낸다. 실행에서 통째로 빠지는 기억은 없는 항목과 같다
@@ -207,8 +211,14 @@ public class MemoryService {
 
 
     public boolean readableByTool(Memory memory, MemoryAccess access) {
+        return memory.retrieval() == MemoryRetrieval.SEARCH && reachable(memory, access);
+    }
+
+
+    /** 그 실행에 싣거나 찾게 할 수 있는 쓰는 중인 항목인가. 늘 넣는 기억도 든다. 누가 볼 수 있는 범위인지는 부르는 쪽이 따로 본다. */
+    static boolean reachable(Memory memory, MemoryAccess access) {
         return MemoryQueries.notTaskKnowledge(memory) && memory.status() == MemoryStatus.ACCEPTED
-            && memory.retrieval() == MemoryRetrieval.SEARCH
+            && memory.retrieval() != MemoryRetrieval.ARCHIVE
             && memory.entryType() != MemoryEntryType.SOURCE
             && access.allows(memory)
             && !(access.personalOnly() && memory.scope() == MemoryScope.GROUP)
@@ -252,21 +262,18 @@ public class MemoryService {
         }
         Memory created = Memory.accepted(scope, user.id(), null, title, content, placement, user.id(), clock.instant());
         // 화면에는 요약 칸이 없다(PR2 전). 이관과 같은 규칙으로 짧은 개인 사실은 본문을 요약으로 둔다
-        return texts.insert(created.fillSummary(MemorySummaryBackfill.ruleSummary(created, content, retrieval), null));
+        return texts.insert(created.fillSummary(MemorySummaryRule.summaryOf(created, content, retrieval)));
     }
 
 
     /** 에이전트가 제안한 개인 항목을 만든다. GROUP 제안은 만들지 않는다. */
     @Transactional
     public Memory proposeUser(CurrentUser user, String title, String content, Long proposedByExecutionId) {
-        String dedupKey = texts.proposalDedupKey(user.id(), title, content);
-        return memories.findByProposalDedupKey(dedupKey).orElseGet(() -> {
-            Instant now = clock.instant();
-            Memory proposed = texts.insert(Memory.proposedUser(user.id(), title, content, proposedByExecutionId, dedupKey, now));
-            feedback.record(
-                MemoryProposalFeedback.of(user, proposed, FeedbackEventType.SURFACED, FeedbackActor.AGENT, now));
-            return proposed;
-        });
+        Instant now = clock.instant();
+        Memory proposed = texts.insert(Memory.proposedUser(user.id(), title, content, proposedByExecutionId, now));
+        feedback.record(
+            MemoryProposalFeedback.of(user, proposed, FeedbackEventType.SURFACED, FeedbackActor.AGENT, now));
+        return proposed;
     }
 
 
@@ -295,8 +302,11 @@ public class MemoryService {
      * @throws ApiException 풀지 못한 줄일 때. MEMORY_ENCRYPTION_UNAVAILABLE
      */
     @Transactional
-    public Memory update(CurrentUser user, Long id, String content, boolean alwaysInject) {
+    public Memory update(CurrentUser user, Long id, String content, boolean alwaysInject, int expectedRevision) {
         Memory memory = requireMemoryForUpdate(user, id);
+        if (memory.revision() != expectedRevision) {
+            throw new ApiException(ErrorCode.MEMORY_REVISION_CONFLICT, "the memory revision has changed");
+        }
         MemoryRetrieval retrieval = alwaysInject
             ? MemoryRetrieval.ALWAYS
             : memory.retrieval() == MemoryRetrieval.ARCHIVE ? MemoryRetrieval.ARCHIVE : MemoryRetrieval.SEARCH;
@@ -305,14 +315,14 @@ public class MemoryService {
 
 
     /**
-     * 이 화면은 요약 칸이 없다(PR2 전). 본문이 바뀌면 요약을 이관과 같은 규칙으로 다시 정한다. 짧은 본문은 새 본문이 요약이고 아니면 비운다. 비서가 쓴 요약도
+     * 이 화면은 요약 칸이 없다(PR2 전). 본문이 바뀌면 요약을 {@link MemorySummaryRule} 로 다시 정한다. 짧은 본문은 새 본문이 요약이고 아니면 비운다. 비서가 쓴 요약도
      * 덮는다. 화면에서 고친 사실이 옛 요약으로 매 실행에 남지 않게 한다(설계 DECISION8). 본문이 그대로면 요약도 그대로다.
      */
     private static String screenSummary(Memory memory, String content, MemoryRetrieval retrieval) {
         if (content.equals(memory.content()) && memory.storedSummary() != null) {
             return memory.summary();
         }
-        return MemorySummaryBackfill.ruleSummary(memory, content, retrieval);
+        return MemorySummaryRule.summaryOf(memory, content, retrieval);
     }
 
 

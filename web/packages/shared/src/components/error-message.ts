@@ -75,7 +75,7 @@ const MESSAGES: Record<string, string> = {
   AGENT_BUSY: "다른 설정 변경이 끝날 때까지 기다린 뒤 다시 시도해 주세요.",
   PRIMARY_AGENT_PROTECTED: "기본 비서는 지울 수 없어요.",
   PRIMARY_AGENT_NO_CONNECTIONS:
-    "비서에는 연결을 붙이지 않아요. 연결은 전문 에이전트에 붙이고 비서가 맡겨요.",
+    "연결한 서비스는 비서가 직접 써요. 그만 쓰려면 연결을 끊어 주세요.",
   AGENT_SANDBOX_UNAVAILABLE:
     "격리된 실행 공간이 준비되지 않아 이 도구를 켤 수 없어요.",
   AGENT_SKILL_REQUESTS_SECRETS:
@@ -102,11 +102,15 @@ const MESSAGES: Record<string, string> = {
   PROACTIVE_CHECK_UNAVAILABLE:
     "지금은 이 에이전트로 살펴볼 수 없어요. 에이전트 화면에서 까닭을 확인해 주세요.",
   TASK_NOT_FOUND: "이미 지워졌거나 없는 작업이에요.",
+  TASK_STALE:
+    "그사이 작업이 바뀌었어요. 쓰던 내용을 복사하고 화면을 새로 고쳐 주세요.",
   TASK_LIMIT_REACHED:
     "예약 작업은 10개까지 만들 수 있어요. 쓰지 않는 작업을 지워 주세요.",
+  TASK_DAILY_LIMIT_REACHED:
+    "하루에 확인할 수 있는 횟수를 넘어요. 지켜보는 일을 멈추거나 간격을 넓혀 주세요.",
+  TASK_WATCH_INSTRUCTION_LOCKED: "지켜보는 일의 조건은 대화에서 바꿔 주세요.",
   TASK_SCHEDULE_INVALID:
     "실행 시각을 다시 확인해 주세요. 반복 간격은 15분보다 짧을 수 없어요.",
-  ATTENTION_ITEM_NOT_FOUND: "이미 사라진 항목이에요. 화면을 다시 열어 주세요.",
   FOLLOW_UP_NOT_FOUND: "이미 지워졌거나 없는 할 일이에요.",
   FOLLOW_UP_STATE_CONFLICT:
     "이미 처리했거나 같은 할 일이 있어요. 화면을 다시 열어 주세요.",

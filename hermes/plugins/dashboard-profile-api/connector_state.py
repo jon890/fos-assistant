@@ -1,7 +1,7 @@
 """플러그인 소유 기록과 도구 이름 대응, profile 파일의 공통 규칙이다."""
 
 from __future__ import annotations
-from .connector_guard import _binding_guard
+from .connector.guard.core import _binding_guard
 
 import json
 import os
@@ -25,8 +25,9 @@ from .connector_policy import (
     _hermes_tool_name,
 )
 
-from .connector_launch import _is_relay, _launcher_current, _launcher_inner, _launcher_parts
-from .connector_remote import _is_remote, _is_remote_relay, _remote_header_env, _remote_record_ok
+from .connector.binding.cycle import _server_off
+from .connector.binding.launch import _is_relay, _launcher_current, _launcher_inner, _launcher_parts
+from .connector.transport.remote import _is_remote, _is_remote_relay, _remote_header_env, _remote_record_ok
 
 from .connector_schema import (
     BIND_MODE,
@@ -54,11 +55,29 @@ CONNECTOR_DETACHED = ".fos-connector-detached.json"
 POLICY_PLUGIN = "fos-ctx"
 
 
-def _recoverable_server(current: dict, recorded: dict, desired: dict) -> bool:
-    """설정이 새 정의이고 소유 기록과 tools.exclude만 다를 때만 복구한다."""
-    return (current == desired
-            and {key: value for key, value in current.items() if key != "tools"}
-            == {key: value for key, value in recorded.items() if key != "tools"})
+def _left_server(plugin: str, manifest: dict | None, servers: dict, marks: dict,
+                 taken: set[str]) -> tuple[str, dict] | None:
+    """소유 기록 없이 설정에 남은 이 플러그인의 서버 이름과 켜진 정의다. 없으면 None 이다.
+
+    붙이기는 설정을 소유 기록보다 먼저 쓰므로 그 사이에 멈추면 이렇게 남는다. 이 plugin 만 쓰는 모양인지 본다.
+    이 플러그인 id 를 가리키는 실행기 정의, 선언한 이름의 Control Plane 중계 정의, 선언과 똑같은 원격 정의다.
+    끈 채 설치하다 멈춘 정의는 끄기 기록이 있을 때만 이 plugin 이 끈 것으로 본다.
+    `taken` 은 다른 플러그인의 소유 기록이 쓰는 서버 이름이다. 원격 정의는 이름과 모양만으로 주인을 가릴 수 없어 건너뛴다.
+    """
+    for name, server in servers.items():
+        if name in taken or not isinstance(server, dict):
+            continue
+        definition = {**server, "enabled": True}
+        if server != definition and not _server_off(server, definition, marks, plugin):
+            continue
+        parts = _launcher_parts(definition)
+        if parts is not None:
+            if parts["connector"] == plugin:
+                return name, definition
+        elif (manifest is not None and name == manifest["mcp_server"] and manifest["transport"] == "http"
+              and (_is_remote_relay(definition) or definition == _connector_server(manifest))):
+            return name, definition
+    return None
 
 
 def _restore_binding_files(written: list, originals: dict, targets: dict, shared) -> None:
@@ -99,6 +118,7 @@ def _connector_tool_map(state: dict, detached: dict | None = None) -> dict:
     바인딩 profile 의 hook 은 대응에 없는 서버를 통과시키므로, 서버가 빠지면 그 도구가 판정 없이 나간다(ADR-20261204 / connector-binding).
     manifest 와 맞는 서버만 선언한 오류 코드 목록 `errors` 를 싣는다. 판정에는 쓰지 않고 실행 기록의 오류 종류에만 쓴다.
     manifest 와 맞는 중계 정의 서버는 `credential: true` 를 갖는다. 상품 고르기 카드 도구를 선언한 서버는 그 등록 이름을 `offer_tools` 에 싣는다.
+    금융 준비 도구(`execution_guard.prepare_tool`)를 선언한 서버는 그 등록 이름을 `prepare_tools` 에 싣는다.
     manifest 와 맞는 서버는 결제 맥락이 필요한 도구의 등록 이름을 `payment_tools` 에 싣는다. 해당 도구가 없으면 빈 목록을 싣는다.
     """
     roots = _connector_roots()
@@ -126,7 +146,11 @@ def _connector_tool_map(state: dict, detached: dict | None = None) -> dict:
                          "errors": sorted(manifest["errors"]),
                          "payment_tools": sorted(full for full, tool in tools.items()
                                                  if manifest["tools"][tool].get("payment_context"))}
-        offer = (manifest.get("execution_guard") or {}).get("offer_tool")
+        guard = manifest.get("execution_guard") or {}
+        if guard.get("prepare_tool") is not None:
+            # Control Plane 이 판정 안에서 외부 서비스를 읽어 승인 카드를 만들므로 fos-ctx 가 판정을 더 오래, 한 번만 기다린다.
+            servers[name]["prepare_tools"] = [_hermes_tool_name(name, guard["prepare_tool"])]
+        offer = guard.get("offer_tool")
         if offer is not None:
             # 상품 고르기 카드 도구는 Control Plane 이 판정 안에서 판매처 화면을 다시 읽으므로 fos-ctx 가 판정을 더 오래 기다린다
             # (fos-assistant purchase-flow 설계 「PR3 상품 고르기 카드」).

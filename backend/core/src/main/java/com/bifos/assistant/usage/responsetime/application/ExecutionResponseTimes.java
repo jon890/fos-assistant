@@ -6,12 +6,20 @@ import com.bifos.assistant.usage.execution.application.ModelRoundTrips;
 import com.bifos.assistant.usage.execution.application.dto.ModelRoundTrip;
 import com.bifos.assistant.usage.execution.application.dto.ModelSessionTrace;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime;
 import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime.Call;
 import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime.PrepTimes;
 import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime.Session;
+import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime.ToolTime;
+import com.bifos.assistant.usage.responsetime.domain.PrepBreakdown;
+import com.bifos.assistant.usage.responsetime.domain.PrepPart;
 import com.bifos.assistant.usage.responsetime.domain.ResponseTimeRecord;
+import com.bifos.assistant.usage.responsetime.domain.SentInstructions;
+import com.bifos.assistant.usage.responsetime.infra.ResponseTimeBundleQueries;
 import com.bifos.assistant.usage.responsetime.infra.ResponseTimeRepository;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -22,8 +30,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 실행 하나의 준비 시간 칸과 session 별 모델 왕복을 읽는다(docs/features/admin/response-time-trends/design.md 「PR3과 PR4의 조회와 화면」).
@@ -39,11 +45,11 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class ExecutionResponseTimes {
 
-    private static final JsonMapper JSON = JsonMapper.builder().build();
-
     private final AgentExecutionRepository executions;
     private final ResponseTimeRepository records;
     private final ModelRoundTrips roundTrips;
+    private final ExecutionEventRepository events;
+    private final ResponseTimeBundleQueries queries;
 
 
     /**
@@ -57,12 +63,29 @@ public class ExecutionResponseTimes {
             .orElseThrow(() -> new ApiException(ErrorCode.EXECUTION_NOT_FOUND, "no such execution"));
         ResponseTimeRecord record = records.findById(execution.id()).orElse(null);
         boolean measured = record != null && record.scope() != null;
-        PrepTimes preparation = measured ? prep(record.prepJson()) : null;
+        PrepTimes preparation = measured ? prep(record.prep()) : null;
         List<Session> sessions = roundTrips.sessions(execution.id()).stream()
             .sorted(Comparator.comparing(ModelSessionTrace::child))
             .map(ExecutionResponseTimes::session)
             .toList();
-        return new ExecutionResponseTime(execution.id(), measured, preparation, sessions);
+        ToolTime tools = queries.toolTimes(List.of(execution.id())).stream()
+            .findFirst()
+            .map(row -> new ToolTime(row.getTotalMs(), row.getUnknownCalls()))
+            .orElse(new ToolTime(0, 0));
+        return new ExecutionResponseTime(execution.id(), measured, preparation, sessions, tools, instructions(execution.id()));
+    }
+
+
+    /** 적은 순서는 음수 번호가 큰 것부터다. 적지 않았거나 읽지 못하면 null 이다. */
+    private SentInstructions instructions(Long executionId) {
+        List<String> details = events.findByExecutionIdInAndEventTypeOrderByExecutionIdAscSequenceAsc(
+            List.of(executionId), ExecutionEventType.INSTRUCTIONS_SENT).reversed().stream().map(ExecutionEvent::detail).toList();
+        try {
+            return SentInstructions.parse(details);
+        } catch (RuntimeException ex) {
+            log.warn("보낸 지침의 크기를 읽지 못했다 kind={}", ex.getClass().getSimpleName());
+            return null;
+        }
     }
 
 
@@ -73,24 +96,18 @@ public class ExecutionResponseTimes {
         }
         List<Call> calls = trace.calls().stream()
             .map(call -> new Call(turns.get(call.turnKey()), call.sequence(), call.endedAt(), call.durationMs(), call.inputTokens(),
-                call.outputTokens(), call.cacheReadTokens(), call.receivedAt()))
+                call.outputTokens(), call.extras().reasoningTokens(), call.cacheReadTokens(), call.extras().cacheWriteTokens(),
+                call.extras().describeCalls(), call.receivedAt()))
             .toList();
         return new Session(trace.sessionId(), trace.child(), trace.complete(), trace.expected(), calls);
     }
 
 
-    /** {@code response_prep_json} 을 읽는다. 비었거나 읽지 못하면 null 이다. */
-    static PrepTimes prep(String json) {
-        if (json == null) {
-            return null;
-        }
-        try {
-            JsonNode node = JSON.readTree(json);
-            return new PrepTimes(node.path("wait").asLong(), node.path("save").asLong(), node.path("context").asLong(),
-                node.path("memory").asLong(), node.path("tier").asLong(), node.path("other").asLong(), node.path("total").asLong());
-        } catch (RuntimeException ex) {
-            log.warn("준비 내역을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
-            return null;
-        }
+    /** 적지 않은 칸은 0 이다. 요약 칸만 적기 전의 실행을 null 로 구별한다. */
+    private static PrepTimes prep(PrepBreakdown prep) {
+        return prep == null
+            ? null
+            : new PrepTimes(prep.part(PrepPart.WAIT), prep.parts().get(PrepPart.SUMMARY), prep.part(PrepPart.SAVE), prep.part(PrepPart.CONTEXT),
+                prep.part(PrepPart.MEMORY), prep.part(PrepPart.TIER), prep.other(), prep.total());
     }
 }

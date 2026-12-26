@@ -9,8 +9,7 @@ import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.mcp.application.port.BrowserTakenNotices;
-import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
@@ -28,7 +27,8 @@ import org.springframework.stereotype.Component;
  * 살펴보기)은 {@code browser_turn_wait} 를 되풀이해 그 답 안에서 기다린다.
  *
  * <p>사람이 이 일에게서 브라우저를 가져갔으면({@code TAKEN}) 사용자 잠금 안에서 가져오기가 아직 있는지 다시 보고 「사람이 브라우저를 쓰는 중」 넘기기를
- * 적는다. 그사이 돌려줬으면 넘기기를 적지 않고 차례를 다시 청한다(docs/features/browser/browser-lock/design.md 의 「멈춤과 돌려주기의 경합」).
+ * 적는다. 그사이 돌려줬으면 넘기기를 적지 않고 차례를 다시 청한다(docs/features/browser/browser-lock/design.md 의 「멈춤과 돌려주기의 경합」). 차례를 받은 도구가
+ * 도는 도중에 가져간 때({@link #interrupted})도 같은 판정을 지난다.
  */
 @Component
 @RequiredArgsConstructor
@@ -58,7 +58,6 @@ public class BrowserTurnRequests {
 
     private final BrowserTurns turns;
     private final LiveProperties<BrowserTurnProperties> properties;
-    private final EarlierLoginCards earlierLogins;
     private final BrowserTakenNotices takenNotices;
     private final BrowserLoginHold userLocks;
     private final BrowserHumanCharge charge;
@@ -89,14 +88,28 @@ public class BrowserTurnRequests {
         if (answer.reason() != BrowserTurnReason.TAKEN) {
             return answer;
         }
+        return stopOrRequest(caller);
+    }
+
+
+    /**
+     * 차례를 받은 도구가 도는 도중에 사람이 브라우저를 쥐어 끝났다. 가져가서 멈췄으면 넘기기를 적고 {@code TAKEN} 을, 그사이 돌려줬으면 차례를 다시 청한 답을 준다.
+     */
+    public BrowserTurnAnswer interrupted(AgentExecution caller) {
+        return stopOrRequest(caller);
+    }
+
+
+    /** 사용자 잠금 안에서 가져오기가 아직 있는지 다시 보고, 있으면 멈춘 일을 적고 없으면 차례를 다시 청한다. */
+    private BrowserTurnAnswer stopOrRequest(AgentExecution caller) {
         // 잠금 순서: 사용자 잠금을 먼저 잡고 차례 줄의 잠금은 그 안에서만 잡는다
         return userLocks.exclusive(caller.userId(), () -> {
             if (charge.read(caller.userId()).taken()) {
                 takenNotices.record(caller);
-                return answer;
+                return BrowserTurnAnswer.refused(BrowserTurnReason.TAKEN, 0);
             }
             // 그사이 돌려줬다. 멈추지 않고 차례를 다시 청한다
-            return turns.request(caller.userId(), key, caller.conversationId(), subtask);
+            return turns.request(caller.userId(), BrowserTurnKeys.of(caller), caller.conversationId(), caller.subtaskId() != null);
         });
     }
 
@@ -111,17 +124,6 @@ public class BrowserTurnRequests {
             case GAVE_UP -> GAVE_UP;
             case GRANTED, OTHER -> subtask ? SUBTASK_BLOCKED : TURN_BLOCKED;
         };
-    }
-
-
-    /**
-     * 그 주소의 사이트를 쓰기 시작하며 차례를 청한다. 같은 대화의 앞 turn 이 남긴 같은 사이트의 로그인 카드가 차례를 쥐고 있으면 먼저 닫아 놓게 한다
-     * (docs/features/agent/multi-task-card/design.md 의 「대화가 넘어간 로그인 카드」). 사용자 브라우저를 쓰는 플러그인의 판정이 그 플러그인이 선언한 로그인
-     * 주소로 부른다.
-     */
-    public Optional<String> refusal(AgentExecution caller, String address) {
-        earlierLogins.siteUsed(caller, address);
-        return refusal(caller);
     }
 
 

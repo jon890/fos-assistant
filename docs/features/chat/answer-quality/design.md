@@ -49,7 +49,7 @@
 | 자리 | 맡는 것 |
 | --- | --- |
 | `context/application/ContextAssembler` | 「최신 정보와 출처」 절의 글과, 어느 실행 종류에 넣는지. `withResponseInstructions` 가 받는 값을 「기억 지침을 넣는가」 하나에서 실행 종류로 바꾼다 |
-| `chat/turn/application/ChatTurnRunner`, `orchestration/application/AgentRunner`, `proactive/check/application/ProactiveCheckInput` | 자기 실행의 종류를 정해 `ContextAssembler` 에 넘긴다. 글을 직접 갖지 않는다 |
+| `chat/turn/application/ChatTurnRunner`, `orchestration/delegation/application/AgentRunner`, `proactive/check/application/ProactiveCheckInput` | 자기 실행의 종류를 정해 `ContextAssembler` 에 넘긴다. 글을 직접 갖지 않는다 |
 | `chat/turn/application/ChatTurnLifecycle`, `AgentRunner` | 종류가 「대화」 일 때 turn 전용 지시에 날짜 한 줄을 붙인다. 날짜 글을 만드는 것은 `context/application` 의 작은 클래스 하나가 맡아 두 곳이 같은 글을 쓴다 |
 | `hermes/profile-template/config.yaml.template` | `web` 절의 자리 |
 | `hermes/docs/contract/delegation.md` | 위 "upstream 소스로 확인한 사실" |
@@ -69,9 +69,11 @@ API, 사건, 테이블은 바뀌지 않는다.
 
 | 종류 | 넣는 것 | 드는 실행 |
 | --- | --- | --- |
-| 대화 | 기억 지침, 「최신 정보와 출처」 절, 날짜 줄 | 사용자 대화 turn(`Fresh`, `Regenerate`, `Mention`), 사람이 있는 트리의 결과를 전하는 `DelegationResults`, 사람이 있는 트리의 위임받은 자식 |
+| 대화 | 기억 지침, 「최신 정보와 출처」 절 | 사용자 대화 turn(`Fresh`, `Regenerate`, `Mention`), 사람이 있는 트리의 결과를 전하는 `DelegationResults`, 사람이 있는 트리의 위임받은 자식 |
 | 예약 | 기억 지침(지금과 같다) | `Scheduled` turn, `fromUnattended` 가 참인 `DelegationResults`, 예약 트리의 위임받은 자식 |
 | 살펴보기 | 없음(지금과 같다) | `ProactiveCheck` turn, 살펴보기 트리의 자식, `ProactiveCheckInput` 의 지문 다시 계산 |
+
+오늘 날짜 줄은 세 종류 모두 받는다(개정 2026-12-26). Hermes 가 넣는 날짜가 UTC 라 한국 시간 아침에 도는 실행이 전날로 알았다.
 
 `AgentRunner` 는 지금 살펴보기 트리만 구분한다(`proactiveChecks.existsByRootExecutionId`). 예약 트리의 자식은 루트 실행이 사람이 없는 실행인지로 구분한다. 그 판정은 `SessionOwnerResolver.unattendedTree` 가 이미 쓰는 저장소 조회(`countUnattendedIn`)다.
 `ProactiveCheckInput` 은 지난 살펴보기와 지문을 비교하므로 반드시 「살펴보기」 를 넘긴다. 다른 종류를 넘기면 지문이 달라져 「문맥이 바뀜」 신호가 늘 켜진다.
@@ -82,7 +84,7 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 
 - `web_search` 도구가 있으면, 가격·재고·영업시간·일정·뉴스·시세·제품 사양과 출시·제도와 법처럼 시간이 지나면 바뀌는 사실은 기억으로 답하지 않고 검색해 확인한다
 - 일반 상식, 글쓰기, 사용자의 개인 사정만으로 답할 수 있는 질문은 검색하지 않는다
-- 비교나 계획처럼 한 번 검색으로 모자란 질문은 여러 번 찾고 서로 맞춰 본다
+- 비교나 계획처럼 한 번 검색으로 모자란 질문은 여러 번 찾고 서로 맞춰 본다. 언제까지 찾고 못 찾은 것을 언제 알릴지는 「확인을 마치고 답하기」 절이 갖는다(스펙 DECISION52)
 - 검색으로 확인한 문장 옆에 마크다운 링크를 달고 답 끝에 "출처" 목록을 둔다. 직접 확인했거나 위임 결과 본문에서 받은 검색 주소를 쓴다. 결과 카드에 이미 표시한 검색 주소도 목록에 다시 넣는다. 확인한 검색 주소가 없으면 목록을 두지 않는다
 - 바뀌는 사실을 물었는데 직접 검색과 맡긴 조사에서 모두 근거를 얻지 못하면 검색으로 확인하지 못했다는 것과 아는 정보의 기준 시점을 답 첫머리에 밝힌다. 플러그인이나 브라우저에서 확인한 사실은 그 확인 결과를 쓴다
 
@@ -189,7 +191,7 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 
 ### 실패와 일관성
 
-- Mermaid 원문이 틀리면 원문 코드와 「그림을 그리지 못했어요」 가 보인다(지금 개발 문서와 같다). `securityLevel: "strict"` 와 react-markdown 의 HTML 불신 기본값(rule-57)은 그대로다
+- Mermaid 원문이 틀리면 원문 코드와 「그림을 그리지 못했어요」 가 보인다(지금 개발 문서와 같다). `securityLevel: "strict"` 와 react-markdown 의 HTML 불신 기본값(rule-55)은 그대로다
 - 흐르는 중에 닫히지 않은 블록을 그리려 하면 매 글자마다 실패한다. 그래서 닫는 줄이 없으면 그리지 않는다. 답이 끝나면 닫는 줄이 없어도 그려 본다(스펙 REQ19)
 - 지침 글이 바뀌어 `instructions_hash` 가 한 번 바뀐다. 같은 날 같은 기억이면 다시 같아진다
 - 줄바꿈 한 번을 살리면 이전 답에서 문단 안에서 줄을 감은 곳도 줄이 바뀐다. 스펙 DECISION21 이 감수했다
@@ -229,12 +231,13 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 | `ChatTurnRunner` | 첫 run 을 기다린 직후 `ChatRunEvents.askAgainIfEmpty` 를 부른다. 그 뒤의 성공, 중지, 실패 갈래는 지금과 같다 |
 | 화면 | 새 오류 코드의 문구와 실행 상태 이름만 더한다. 오류 줄과 질문 아래 "다시 시도" 는 시작한 turn 이 실패할 때의 지금 동작이다 |
 
+- 서버가 다시 뜬 뒤 이어받은 turn 은 다시 묻지 않는다. 다시 물을 `PendingTurn` 이 없어서다. 답이 비었으면 `RecoveredRunRecorder` 가 바로 `EMPTY_ANSWER` 로 실패시킨다. 사람이 연 turn 만이고, 끼우지 못한 글이 돌아왔으면 완료로 둔다.
 - 다시 묻기 전과 다시 묻는 동안 중지가 확인되면 다시 묻지 않거나 중지로 끝난다.
 - 첫 run 이 끼워 넣지 못한 글을 돌려주면 다시 묻지 않는다. 다시 물으면 두 run 의 돌아온 글이 섞여 steer 정리가 이미 넣은 글까지 다음 차례로 넘길 수 있다.
 - 다시 물어도 비면 두 run 의 결과를 `TurnSteers` 에 알린 뒤 `ChatRunEvents.failIfStillEmpty` 가 실패시킨다.
 - `ChatTurnRunner` 는 다시 묻기 전에 첫 run 의 결과를 `TurnSteers` 에 먼저 알린다(run 끝). 다시 묻기의 제출이나 대기가 실패해도 첫 run 이 알려 준 전달 상태로 정리한다.
 - 다시 묻는 run 에는 글을 끼우지 않는다. 다시 묻기 직전에 `TurnSteers` 에 다음 run 시작을 알려 받기를 닫아 그 사이 온 글은 끝난 turn 에 온 글과 같이 다음 차례로 간다. steer 말풍선은 실행 번호로만 묶여 두 run 의 글을 나눠 정리하지 못한다.
-- 다시 물은 turn 은 끝난 방식(답, 실패, 중지)과 상관없이 첫 run 이 알려 준 전달 상태로 steer 를 정리한다. 중지로 끝나도 대기열은 중지가 따로 멈춘다.
+- 다시 물은 turn 은 끝난 방식(답, 실패, 중지)과 상관없이 첫 run 이 알려 준 전달 상태로 steer 를 정리한다. 중지로 끝난 뒤 대기열은 [중지](../chat/flow.md#중지) 의 규칙을 따른다.
 - 첫 run 의 사건 관측이 끊겼으면(`INCOMPLETE`) 다시 묻는 run 에서 관측을 새로 시작하지 않아 그 표시가 남는다.
 - 답변 품질 묶음의 `none` 판정은 답 글이 있어야 통과하고, 없으면 `MISSING_ANSWER` 로 미달이다. 그런 문항이 하나라도 있으면 묶음도 같은 사유로 실패다. 카드 번호 거절 문항을 이 판정으로 더했다.
 - 평가 실행기는 대화에 남은 답을 읽으므로 다시 물은 답을 그대로 본다.

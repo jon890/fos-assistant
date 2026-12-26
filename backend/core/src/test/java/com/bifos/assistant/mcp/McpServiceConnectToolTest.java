@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.ApiException;
@@ -29,6 +30,7 @@ import com.bifos.assistant.mcp.application.dto.ServiceConnectRequest;
 import com.bifos.assistant.mcp.application.dto.SiteOwner;
 import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
+import com.bifos.assistant.mcp.browser.application.BrowserShownCodes;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -39,6 +41,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiFunction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -56,7 +59,8 @@ class McpServiceConnectToolTest {
     private final BrowserToolAccess access = mock(BrowserToolAccess.class);
     private final BrowserToolSites toolSites = mock(BrowserToolSites.class);
     private final BrowserRunFrames runFrames = mock(BrowserRunFrames.class);
-    private final McpServiceConnectTool tool = new McpServiceConnectTool(owners, requests, control, access, TestBrowserScopes.none(), toolSites, runFrames, new McpBrowserRetries(), RESOURCES);
+    private final BrowserShownCodes shownCodes = mock(BrowserShownCodes.class);
+    private final McpServiceConnectTool tool = new McpServiceConnectTool(owners, requests, control, access, TestBrowserScopes.none(), toolSites, runFrames, new McpBrowserRetries(), RESOURCES, shownCodes);
     private McpCaller caller;
 
 
@@ -98,7 +102,7 @@ class McpServiceConnectToolTest {
 
         assertThat(text(result)).contains("invalid_url");
         assertThat(result.get("isError")).isEqualTo(true);
-        verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean());
+        verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean(), any());
     }
 
 
@@ -123,7 +127,19 @@ class McpServiceConnectToolTest {
         Map<String, Object> result = tool.connect(caller, new ServiceConnectRequest("https://timetreeapp.com/", false));
 
         assertThat(result).isSameAs(refusal);
-        verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean());
+        verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean(), any());
+    }
+
+
+    @Test
+    @DisplayName("연결하는 도중 사람이 가져가면 화면을 이미 열었어도 맞는 글로 한 번만 멈춘 일을 적게 한다")
+    void takenWhileConnecting() {
+        Map<String, Object> held = McpToolService.jsonFailure(Map.of("status", "human_held"), ToolFailureText.alternative("human_held", "멈춘다"));
+        when(requests.connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+        when(access.humanHeld(caller, "서비스 연결을 마치지 못했다")).thenReturn(held);
+
+        assertThat(tool.connect(caller, new ServiceConnectRequest("https://timetreeapp.com/", false))).isSameAs(held);
+        verify(access).humanHeld(any(), anyString());
     }
 
 
@@ -139,7 +155,7 @@ class McpServiceConnectToolTest {
 
         assertThat(text(result)).contains("connection_requested", "\"connector\":\"gmail\"", "Gmail");
         assertThat(result.get("isError")).isEqualTo(false);
-        verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean());
+        verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean(), any());
         verify(control, never()).status(any());
     }
 
@@ -193,7 +209,7 @@ class McpServiceConnectToolTest {
         Map<String, Object> result = tool.connect(caller, new ServiceConnectRequest("https://mail.google.com/", false));
 
         assertThat(text(result)).contains("unavailable");
-        verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean());
+        verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean(), any());
     }
 
 
@@ -204,14 +220,14 @@ class McpServiceConnectToolTest {
         when(access.refusal(caller, AgentControlStatus.USER_OFF)).thenReturn(new LinkedHashMap<>(Map.of("status", "user_off")));
 
         assertThat(text(tool.connect(caller, new ServiceConnectRequest("https://timetreeapp.com/", false)))).contains("user_off");
-        verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean());
+        verify(requests, never()).connect(any(), anyLong(), anyString(), anyBoolean(), anyBoolean(), any());
     }
 
 
     @Test
     @DisplayName("사이트 선택을 기다리는 동안에는 카드 번호를 알려 주고 다시 연결하지 않도록 안내한다")
     void waitsForChoice() {
-        when(requests.connect(OWNER, 31L, "https://timetreeapp.com/", true, true))
+        when(requests.connect(eq(OWNER), eq(31L), eq("https://timetreeapp.com/"), eq(true), eq(true), any()))
             .thenReturn(Map.of("status", "site_change_pending", "cardId", "choice-id", "tab_id", "T1"));
 
         var result = tool.connect(caller, new ServiceConnectRequest("https://timetreeapp.com/", true));
@@ -223,7 +239,7 @@ class McpServiceConnectToolTest {
     @Test
     @DisplayName("사이트가 연결 열기를 거절하면 연결 카드나 재접속을 안내하지 않는다")
     void stopsOnSiteRefusal() {
-        when(requests.connect(OWNER, 31L, "https://timetreeapp.com/", true, true))
+        when(requests.connect(eq(OWNER), eq(31L), eq("https://timetreeapp.com/"), eq(true), eq(true), any()))
             .thenThrow(new BrowserNavigationException("site_refused_screen"));
 
         var result = tool.connect(caller, new ServiceConnectRequest("https://timetreeapp.com/", true));
@@ -238,20 +254,54 @@ class McpServiceConnectToolTest {
     @DisplayName("로그인 카드를 띄우면 도구 줄의 사이트와 카드 탭을 적고 연결했다고 말하지 말라는 결과다. 결과와 인자에 값이 없다")
     void loginCardRecordsSite() {
         Map<String, Object> body = new LinkedHashMap<>(Map.of("status", ServiceConnectRequests.LOGIN_REQUESTED, "tab_id", "T1", "site", "timetreeapp.com"));
-        when(requests.connect(OWNER, 31L, "https://timetreeapp.com/", true, true)).thenReturn(body);
+        when(requests.connect(eq(OWNER), eq(31L), eq("https://timetreeapp.com/"), eq(true), eq(true), any())).thenReturn(body);
 
         Map<String, Object> result = tool.connect(caller, new ServiceConnectRequest("https://timetreeapp.com/", true));
 
         assertThat(text(result)).contains("login_requested", "연결했다고 말하지 않는다").doesNotContain("password");
         verify(toolSites).record(any(), eq("call_1"), eq("timetreeapp.com"));
-        verify(runFrames).record(7L, 30L, "T1", "timetreeapp.com");
+        BrowserKey browserKey = caller.browserKey();
+        verify(runFrames).record(browserKey, 30L, "T1", "timetreeapp.com");
+    }
+
+
+    @Test
+    @DisplayName("연결하려고 연 로그인 화면에 앱에 넣을 코드가 떠 있으면 비서가 답의 첫 줄에 그 코드를 적게 한다. 코드가 없으면 코드 이야기를 하지 않는다")
+    void loginCardTellsShownCode() {
+        Map<String, Object> body = new LinkedHashMap<>(Map.of("status", ServiceConnectRequests.LOGIN_REQUESTED, "tab_id", "T1", "site", "timetreeapp.com"));
+        when(requests.connect(eq(OWNER), eq(31L), eq("https://timetreeapp.com/"), eq(true), eq(true), any())).thenAnswer(call -> {
+            BiFunction<String, String, Optional<String>> reader = call.getArgument(5);
+            Map<String, Object> answer = new LinkedHashMap<>(body);
+            reader.apply("T1", "timetreeapp.com").ifPresent(code -> answer.put("code", code));
+            return answer;
+        });
+        when(shownCodes.read(caller, "T1", "timetreeapp.com")).thenReturn(Optional.of("1364319"), Optional.empty());
+        var request = new ServiceConnectRequest("https://timetreeapp.com/", true);
+
+        assertThat(text(tool.connect(caller, request))).contains("1364319", "첫 줄에 code 를 굵게", "연결했다고 말하지 않는다");
+        assertThat(text(tool.connect(caller, request))).contains("login_requested").doesNotContain("code");
+    }
+
+
+    @Test
+    @DisplayName("로그인 화면인지 판단하지 못했으면 화면을 읽어 로그인 화면이면 로그인 알림 도구를 바로 부르고, 이미 로그인된 화면이면 부탁한 일을 이어 가라고 알리며, 화면의 코드를 함께 준다")
+    void unjudgedScreenPointsToLoginTool() {
+        when(requests.connect(eq(OWNER), eq(31L), eq("https://timetreeapp.com/"), eq(false), eq(true), any())).thenReturn(new LinkedHashMap<>(
+            Map.of("status", ServiceConnectRequests.SCREEN_UNJUDGED, "tab_id", "T1", "site", "timetreeapp.com", "code", "1364319")));
+
+        Map<String, Object> result = tool.connect(caller, new ServiceConnectRequest("https://timetreeapp.com/", false));
+
+        assertThat(text(result)).contains("screen_unjudged", "판단하지 못했다", "browser_page_read", "browser_login_needed 를 바로", "1364319", "첫 줄에 code 를 굵게",
+            "이미 로그인된 화면이면 로그인 주소를 열지 않고", "함께 부탁한 일을 그 화면에서 이어 간다", "한 번만 다시 부르고", "로그인을 확인하지 못했으면 연결했다고 말하지 않는다")
+            .doesNotContain("tab_id", "T1", "로그인 화면이 아니다");
+        assertThat(result.get("isError")).isEqualTo(false);
     }
 
 
     @Test
     @DisplayName("로그인 화면이 아니면 현재 화면을 읽어 로그인 주소를 찾으라고 안내한다")
     void notLoginPagePointsToCurrentScreen() {
-        when(requests.connect(OWNER, 31L, "https://timetreeapp.com/", false, true))
+        when(requests.connect(eq(OWNER), eq(31L), eq("https://timetreeapp.com/"), eq(false), eq(true), any()))
             .thenReturn(new LinkedHashMap<>(Map.of("status", ServiceConnectRequests.NOT_LOGIN_PAGE, "tab_id", "T1", "site", "timetreeapp.com")));
 
         Map<String, Object> result = tool.connect(caller, new ServiceConnectRequest("https://timetreeapp.com/", false));
@@ -271,7 +321,7 @@ class McpServiceConnectToolTest {
     @DisplayName("서비스 연결의 브라우저 용량 부족은 2초 뒤 한 번만 다시 안내한다")
     void retriesCapacityOnce() {
         String url = "https://timetreeapp.com/";
-        when(requests.connect(OWNER, 31L, url, true, true)).thenThrow(new ApiException(ErrorCode.BROWSER_CAPACITY, "capacity"));
+        when(requests.connect(eq(OWNER), eq(31L), eq(url), eq(true), eq(true), any())).thenThrow(new ApiException(ErrorCode.BROWSER_CAPACITY, "capacity"));
         var request = new ServiceConnectRequest(url, true);
 
         assertThat(text(tool.connect(caller, request))).contains("\"retry_after_seconds\":2", "\"remaining_attempts\":1");

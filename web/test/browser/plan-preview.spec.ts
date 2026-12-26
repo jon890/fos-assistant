@@ -107,6 +107,8 @@ function startedCard(answerExecutionId: number, conditions: string): TaskCard {
     state: Line["state"],
   ): Line => ({
     subtaskId,
+    offerIds: [],
+    lastStepAt: null,
     name,
     agent: SHOPPING,
     state,
@@ -386,7 +388,42 @@ test("고칠게요는 입력창에 고쳐 달라는 글을 넣고 그 답을 집
   expect(sent[0]).toMatchObject({
     text: "계획을 이렇게 고쳐 줘: 비교는 한 곳만 해 줘",
     reply: { messageId: answerId },
+    planWorkId: 88,
     planChoices: [{ label: "예산(1박)", value: "20만 원까지" }],
+  });
+});
+
+test("한 답에 계획이 둘이면 고칠게요를 누른 계획의 번호가 간다", async ({
+  page,
+}) => {
+  const { conversationId, executionId, answerId } = await createConversation(
+    page,
+    `계획 둘 ${Date.now()}`,
+  );
+  await routeTasks(page, conversationId, () => [
+    planCard(executionId),
+    { ...planCard(executionId), workId: 89, workTitle: "속초 1박 숙소" },
+  ]);
+  const sent: Record<string, unknown>[] = [];
+  await page.route("**/api/chat/stream", (route: Route) => {
+    sent.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({
+      status: 400,
+      json: { code: "VALIDATION_FAILED", message: "검사용 거절" },
+    });
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  await page.getByRole("button", { name: "고칠게요" }).nth(1).click();
+  await expect(page.getByTestId("reply-chip")).toContainText("속초 1박 숙소");
+  const box = page.getByRole("textbox", { name: "메시지" });
+  await box.pressSequentially("비교는 한 곳만 해 줘");
+  await box.press("Enter");
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({
+    reply: { messageId: answerId },
+    planWorkId: 89,
+    planChoices: [],
   });
 });
 
@@ -418,7 +455,7 @@ test("화면을 열어 둔 채 기한이 오면 새로 고치지 않아도 접�
     page,
     `곧 접힐 계획 ${Date.now()}`,
   );
-  // 실제 시간을 기다리지 않고 시계를 넘긴다(rule-60).
+  // 실제 시간을 기다리지 않고 시계를 넘긴다(rule-59).
   const now = Date.now();
   await page.clock.install({ time: now });
   await routeTasks(page, conversationId, () => [
@@ -466,26 +503,6 @@ test("계획이 붙은 답이 아직 흐르는 동안에는 진행하기와 고�
   await expect(plan.getByTestId("plan-card-state")).toHaveText("시작 전");
   await expect(plan.getByRole("button", { name: "진행하기" })).toBeDisabled();
   await expect(plan.getByRole("button", { name: "고칠게요" })).toBeDisabled();
-});
-
-test("로그인 확인 중인 계획에는 시작 단추 없이 고칠게요와 그만두기가 있다 @both", async ({
-  page,
-}) => {
-  const { conversationId, executionId } = await createConversation(
-    page,
-    `시작 중 계획 ${Date.now()}`,
-  );
-  await routeTasks(page, conversationId, () => [
-    planCard(executionId, { state: "STARTING", questions: [] }),
-  ]);
-  await page.goto(`/chat/${conversationId}`);
-  const plan = planOf(page);
-  await expect(plan.getByTestId("plan-card-state")).toHaveText("시작 중");
-  await expect(plan.getByRole("button", { name: "고칠게요" })).toBeEnabled();
-  await expect(plan.getByRole("button", { name: "그만두기" })).toBeEnabled();
-  await expect(
-    plan.getByRole("button", { name: /시작|진행하기|조건 보내기/ }),
-  ).toHaveCount(0);
 });
 
 test("이어 쓸 수 없는 대화의 계획 카드는 기한이 지나도 단계만 읽기 전용으로 보인다", async ({
@@ -579,7 +596,7 @@ test("답이 도는 동안 대기 줄로 보낸 고칠게요를 취소하면 쓴
   await box.pressSequentially("비교는 한 곳만 해 줘");
   await box.press("Enter");
   await expect.poll(() => posted.length).toBe(1);
-  expect(posted[0]).toMatchObject({ text, planChoices: [] });
+  expect(posted[0]).toMatchObject({ text, planWorkId: 88, planChoices: [] });
   await expect(box).toHaveValue("");
 
   await page

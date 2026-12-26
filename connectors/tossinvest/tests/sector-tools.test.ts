@@ -1,7 +1,13 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Tossinvest } from "../src/client.ts";
-import { operationFor } from "../src/api-contract.ts";
+import {
+  operationFor,
+  type SectorDetailResponse,
+  type SectorRankingResponse,
+  type SectorStocksResponse,
+} from "../src/api-contract.ts";
+import type { JsonObject } from "../src/values.ts";
 import { registerSectorTools } from "../src/sector-tools.ts";
 import { apiErrorCode } from "../src/transport.ts";
 import { createToolRegistration } from "../src/tool-registration.ts";
@@ -15,15 +21,13 @@ import {
   withMcp,
   useSkippedWaits,
 } from "./support.ts";
+import { successExamples } from "./official-document.ts";
 import { official as fixture } from "./official-fixture.ts";
 
-const skipped = useSkippedWaits();
+const skipped = useSkippedWaits({ frozen: true });
 
-const paths = fixture.paths as Record<string, any>;
-const examples = (path: string) =>
-  paths[path].get.responses["200"].content["application/json"].examples;
-const example = (path: string, name: string) =>
-  structuredClone(examples(path)[name].value);
+const example = <Result = unknown>(path: string, name: string) =>
+  structuredClone(successExamples<Result>(fixture, path)[name]!.value);
 
 const operations = new Set([
   "issueOAuth2Token",
@@ -132,7 +136,7 @@ describe("섹터 조회 모듈의 SDK와 HTTP", () => {
         expect(item.inputSchema.additionalProperties).toBe(false);
       }
       for (const item of cases) {
-        const body = example(item.template, item.sample);
+        const body = example<JsonObject>(item.template, item.sample);
         fake.on("GET", item.path, body);
         const reply = await tool(client, item.name, item.args);
         expect(reply.result.isError).not.toBe(true);
@@ -152,7 +156,7 @@ describe("섹터 조회 모듈의 SDK와 HTTP", () => {
         );
         expect(request.headers.has("x-tossinvest-account")).toBe(false);
         expect(operationFor(request.method, request.path).id).toBe(item.id);
-        expect(paths[item.template].get.operationId).toBe(item.id);
+        expect(fixture.paths[item.template]!.get!.operationId).toBe(item.id);
       }
       expect(
         new Set(
@@ -203,8 +207,8 @@ describe("섹터 조회 모듈의 SDK와 HTTP", () => {
     await session(async (fake, client) => {
       for (const item of cases) {
         for (const [name, value] of Object.entries(
-          examples(item.template),
-        ) as Array<[string, any]>) {
+          successExamples(fixture, item.template),
+        )) {
           const body = structuredClone(value.value);
           fake.on("GET", item.path, body);
           const args = {
@@ -222,7 +226,10 @@ describe("섹터 조회 모듈의 SDK와 HTTP", () => {
           expect(reply.body).toEqual({ result: body.result, metadata: {} });
         }
       }
-      const detail = example("/api/v1/sectors/{sectorId}", "sector");
+      const detail = example<SectorDetailResponse>(
+        "/api/v1/sectors/{sectorId}",
+        "sector",
+      );
       detail.result.summary = null;
       detail.result.depth = 0;
       detail.result.parentSectorId = null;
@@ -235,9 +242,12 @@ describe("섹터 조회 모듈의 SDK와 HTTP", () => {
           })
         ).body.result,
       ).toEqual(detail.result);
-      const stocks = example("/api/v1/sectors/{sectorId}/stocks", "krStocks");
-      stocks.result.stocks[0].volume = "0.9876543210987654321098765432";
-      stocks.result.stocks[0].marketCapitalization = null;
+      const stocks = example<SectorStocksResponse>(
+        "/api/v1/sectors/{sectorId}/stocks",
+        "krStocks",
+      );
+      stocks.result.stocks[0]!.volume = "0.9876543210987654321098765432";
+      stocks.result.stocks[0]!.marketCapitalization = null;
       fake.on("GET", "/api/v1/sectors/100/stocks", stocks);
       fake.on("GET", "/api/v1/sectors/42/stocks", stocks);
       for (const sectorId of ["100", "42"])
@@ -249,9 +259,12 @@ describe("섹터 조회 모듈의 SDK와 HTTP", () => {
             })
           ).body.result,
         ).toEqual(stocks.result);
-      const rankings = example("/api/v1/sectors/rankings", "topGainers");
+      const rankings = example<SectorRankingResponse>(
+        "/api/v1/sectors/rankings",
+        "topGainers",
+      );
       // 설명에는 항상 값이 있다고 쓰였지만 공식 schema는 null을 허용한다.
-      rankings.result.rankings[0].changeRate = null;
+      rankings.result.rankings[0]!.changeRate = null;
       fake.on("GET", "/api/v1/sectors/rankings", rankings);
       expect(
         (await tool(client, "get_sector_rankings", cases[1].args)).body.result,
@@ -412,14 +425,39 @@ describe("섹터 조회 모듈의 SDK와 HTTP", () => {
   }, 5000);
 
   test("HTTP timeout과 1 MiB를 넘는 본문을 거절한다", async () => {
-    await session(async (fake, client) => {
-      fake.routes.set("GET /api/v1/sectors", async () => {
-        await Bun.sleep(100);
-        return json(example("/api/v1/sectors", "sectors"));
-      });
-      await expectFailure(client, "TOSSINVEST_NETWORK", "list_sectors");
-      expect(fake.seen("GET")).toHaveLength(1);
-    }, 50);
+    // 제한 시간은 실제 타이머 대신 섹터 요청이 서버에 도착한 순간 끝낸다.
+    // 실제 50ms 를 재면 바쁜 컴퓨터에서 토큰 발급이 먼저 시간을 다 써 섹터 요청이 나가지 않는다.
+    const limits: number[] = [];
+    let expire = () => {};
+    const timeout = spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      limits.push(ms);
+      expire = () =>
+        controller.abort(new DOMException("timed out", "TimeoutError"));
+      return controller.signal;
+    });
+    try {
+      await session(async (fake, client) => {
+        const issueToken = fake.routes.get(
+          "POST /oauth2/token",
+        ) as () => Response;
+        fake.routes.set("POST /oauth2/token", () => {
+          // 토큰 발급에 20ms 가 걸린 것으로 한다.
+          skipped.skipped += 20;
+          return issueToken();
+        });
+        fake.routes.set("GET /api/v1/sectors", () => {
+          expire();
+          return new Promise<Response>(() => {});
+        });
+        await expectFailure(client, "TOSSINVEST_NETWORK", "list_sectors");
+        expect(fake.seen("GET")).toHaveLength(1);
+        // 섹터 요청은 새 제한 시간이 아니라 토큰 발급이 쓰고 남은 시간을 받는다.
+        expect(limits).toEqual([50, 30]);
+      }, 50);
+    } finally {
+      timeout.mockRestore();
+    }
     await session(async (fake, client) => {
       fake.on("GET", "/api/v1/sectors", {
         result: { sectors: [], padding: "x".repeat(1024 * 1024) },
@@ -432,7 +470,7 @@ describe("섹터 조회 모듈의 SDK와 HTTP", () => {
   test("잘못된 행이 있으면 정상 행만 남기지 않고 전체 오류를 반환한다", async () => {
     await session(async (fake, client) => {
       for (const item of cases) {
-        const body = example(item.template, item.sample);
+        const body = example<JsonObject>(item.template, item.sample);
         if (item.name === "get_sector") delete body.result.performance;
         else {
           const rows =
@@ -445,7 +483,7 @@ describe("섹터 조회 모듈의 SDK와 HTTP", () => {
                     ? "stocks"
                     : "etfs"
             ];
-          rows.push({ name: "필수 필드가 빠진 행" });
+          (rows as unknown[]).push({ name: "필수 필드가 빠진 행" });
         }
         fake.on("GET", item.path, body);
         await expectFailure(
@@ -471,8 +509,7 @@ describe("섹터 조회 모듈의 SDK와 HTTP", () => {
       expect(skipped.waits).toEqual([]);
       // 같은 SECTOR 그룹의 두 번째 요청은 간격을 기다린다.
       await tool(client, "get_sector", cases[2].args);
-      expect(skipped.waits).toHaveLength(1);
-      expect(skipped.waits[0]!).toBeGreaterThanOrEqual(190);
+      expect(skipped.waits).toEqual([200]);
       expect(operationFor("GET", cases[2].path).group).toBe("SECTOR");
       expect(operationFor("GET", cases[1].path).group).toBe("SECTOR_RANKING");
     });

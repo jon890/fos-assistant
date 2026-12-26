@@ -56,6 +56,19 @@ test("작업 보드 조회 도구 둘은 보기만 했다는 문장이다", () =
   );
 });
 
+test("지난 대화 찾기와 읽기는 둘 다 찾아봤다는 문장이다", () => {
+  for (const name of ["conversation_search", "conversation_read"]) {
+    assert.equal(
+      toolLabel(`mcp__fos_assistant__${name}`, true),
+      "지난 대화를 찾아보고 있어요",
+    );
+    assert.equal(
+      toolLabel(`mcp__fos_assistant__${name}`, false),
+      "지난 대화를 찾아봤어요",
+    );
+  }
+});
+
 test("넘기기 도구는 화면을 넘기는 말로 보인다", () => {
   assert.equal(
     toolLabel("mcp__fos_assistant__browser_handoff", true),
@@ -122,6 +135,13 @@ test("memory_remember 는 기억해 두는 말로 보인다", () => {
     toolLabel("mcp__fos_assistant__memory_remember", false),
     "기억해 뒀어요",
   );
+});
+
+test("memory_set_kinds 는 기억의 종류를 바꾸는 말로 보이고 내용을 보이지 않는다", () => {
+  const name = "mcp__fos_assistant__memory_set_kinds";
+  assert.equal(toolLabel(name, true), "기억의 종류를 바꾸고 있어요");
+  assert.equal(toolLabel(name, false), "기억의 종류를 바꿨어요");
+  assert.equal(isReadableDetail(name), false);
 });
 
 test("memory_link 는 기억을 잇는 말로 보이고 내용을 보이지 않는다", () => {
@@ -192,21 +212,16 @@ test("그림 만들기 도구는 도는 중과 끝난 뒤 그림을 만드는 �
   assert.equal(toolLabel("image_generate", false), "그림을 만들었어요");
 });
 
-test("예약 작업 지우기와 연결 붙이기는 승인 요청이 아니라 바로 하는 말로 보인다", () => {
+test("예약 작업 지우기는 승인 요청이 아니라 바로 하는 말로 보인다", () => {
   assert.equal(
     toolLabel("mcp__fos_assistant__task_delete", false),
     "예약 작업 지우기를 마쳤어요",
   );
-  assert.equal(
-    toolLabel("mcp__fos_assistant__connector_attach", false),
-    "서비스 붙이기를 마쳤어요",
-  );
-  for (const tool of ["task_delete", "connector_attach"])
-    for (const running of [true, false])
-      assert.doesNotMatch(
-        toolLabel(`mcp__fos_assistant__${tool}`, running),
-        /승인/,
-      );
+  for (const running of [true, false])
+    assert.doesNotMatch(
+      toolLabel("mcp__fos_assistant__task_delete", running),
+      /승인/,
+    );
 });
 
 test("agent_delegate 는 맡은 에이전트 이름을 알면 그 이름에게 맡기는 말이고, 모르면 「다른 에이전트」 다", () => {

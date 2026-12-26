@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -31,16 +32,17 @@ import com.bifos.assistant.connector.connection.infra.ConnectorConnectionReposit
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.feedback.application.port.FeedbackConversations;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
-import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
+import com.bifos.assistant.orchestration.trace.application.dto.PluginCallEnded;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -59,7 +61,7 @@ import com.bifos.assistant.connector.action.application.ConnectorApprovalRows;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
-import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.shared.util.Sha256;
@@ -75,6 +77,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -94,6 +98,7 @@ class ConnectorPolicyWorkLogTest {
     private static final String DEMO = "demo-notes";
     private static final String WRITE = "write_note";
     private static final String MAIL = "mail_note";
+    private static final String SUBMIT = "submit_rows";
     private static final String ARGS = "{\"text\":\"안녕\",\"password\":\"hunter2-secret\"}";
 
     private static final ConnectorManifest DECLARING = new ConnectorManifest(
@@ -107,7 +112,9 @@ class ConnectorPolicyWorkLogTest {
         List.of(
             new ConnectorTool("list_scopes", "READ", "none", null, null, List.of(), null, Map.of(), false),
             new ConnectorTool(WRITE, "WRITE", "required", "메모 쓰기", true, List.of(), null, Map.of(), false, true),
-            new ConnectorTool(MAIL, "WRITE", "required", "메모 보내기", false, List.of(), null, Map.of(), true)));
+            new ConnectorTool(MAIL, "WRITE", "required", "메모 보내기", false, List.of(), null, Map.of(), true),
+            new ConnectorTool(SUBMIT, "WRITE", "none", "거래 넣기", null, List.of(), null, Map.of(), null, false, null, false, false, false, false,
+                List.of("approvalNumber"))));
 
     @Autowired
     ConnectorPolicyService policies;
@@ -250,6 +257,52 @@ class ConnectorPolicyWorkLogTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"rows\":[{\"memo\":\"점심\",\"approvalNumber\":\"00112233\"}]}",
+        "{\"memo\":\"점심\",\"transactions[0].approvalNumber\":\"00112233\"}",
+        "{\"memo\":\"점심\",\"approvalNumbers\":[\"00112233\"]}"})
+    @DisplayName("비밀 인자를 선언한 도구의 쓰기 작업 기록은 이름을 맞게 적었든 틀리게 적었든 값 없이 모양만 남긴다")
+    void declaredSecretArgumentIsHiddenInWorkLog(String args) {
+        ConnectorPolicyAnswer allowed = policies.decide(PROFILE, root, root, "call_" + UUID.randomUUID(), "mcp__demo__" + SUBMIT, SUBMIT, args);
+
+        assertThat(allowed.allowed()).isTrue();
+        assertThat(rows()).singleElement().satisfies(row -> assertThat(opened(row))
+            .contains("memo", "approvalNumber", "[가림]").doesNotContain("00112233", "점심"));
+    }
+
+
+    @Test
+    @DisplayName("승인 카드로 실행한 쓰기도 원래 인자로 실행하고 작업 기록에는 값 없이 모양만 남긴다")
+    void declaredSecretArgumentIsHiddenInApprovedWorkLog() {
+        String args = "{\"rows\":[{\"memo\":\"점심\",\"approvalNumber\":\"00112233\"}]}";
+
+        service.approve(me, askForApproval(SUBMIT, args), null, false);
+
+        verify(connector).execute(anyString(), anyString(), anyString(), contains("00112233"));
+        assertThat(rows()).singleElement().satisfies(row -> assertThat(opened(row))
+            .contains("memo", "approvalNumber", "[가림]").doesNotContain("00112233", "점심"));
+    }
+
+
+    @Test
+    @DisplayName("ask 플러그인에서 도구의 원래 이름이 비어도 등록 이름으로 선언을 찾아 가리고, 선언에 없는 도구는 인자를 통째로 가린다")
+    void askPluginWithoutToolNameHidesSecretArgument() {
+        when(connector.readCatalog()).thenReturn(List.of(new ConnectorManifest(DEMO, "검사용 메모", "", List.of(), "list_scopes", "demo", 2,
+            DECLARING.tools(), List.of(), null, false, false, null, null, null, null, null, ConnectorManifest.DEFAULT_TOOL_POLICY_ASK)));
+        ConnectorCatalogTimes.expire();
+        String args = "{\"rows\":[{\"memo\":\"점심\",\"approvalNumber\":\"00112233\"}]}";
+
+        for (String tool : List.of(SUBMIT, "undeclared_rows")) {
+            assertThat(policies.decide(PROFILE, root, root, "call_" + UUID.randomUUID(), "mcp__demo__" + tool, null, args).allowed()).as(tool).isTrue();
+        }
+
+        assertThat(rows()).hasSize(2);
+        assertThat(opened(rows().get(0))).contains("approvalNumber", "[가림]").doesNotContain("점심", "00112233");
+        assertThat(opened(rows().get(1))).contains(ToolDetailRedactor.UNDECLARED_ARGUMENTS_HIDDEN).doesNotContain("점심", "00112233");
+    }
+
+
     @Test
     @DisplayName("끝난 실행에서 hook 결과가 오지 않은 줄만 결과 모름이 되고 승인 카드 줄은 그대로다")
     void finishedExecutionSettlesOnlyHookRows() {
@@ -321,6 +374,11 @@ class ConnectorPolicyWorkLogTest {
 
 
     private UUID askForApproval() {
+        return askForApproval(WRITE, "{\"text\":\"안녕\"}");
+    }
+
+
+    private UUID askForApproval(String tool, String args) {
         AgentExecution run = startRun();
         String session = run.hermesSessionId();
         var check = ProactiveCheck.started(owner.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, true, Instant.now());
@@ -330,12 +388,11 @@ class ConnectorPolicyWorkLogTest {
         var connection = connections.findByUserIdAndConnectorId(owner.id(), DEMO).orElseThrow();
         Instant now = Instant.now();
         var decision = new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, ToolApproval.REQUIRED);
-        String args = "{\"text\":\"안녕\"}";
-        var row = ConnectorAction.decided(connection, run.agentId(), run, "mcp__demo__" + WRITE, WRITE,
+        var row = ConnectorAction.decided(connection, run.agentId(), run, "mcp__demo__" + tool, tool,
             decision, false, Sha256.hex(UUID.randomUUID().toString()), Sha256.hex(args), now);
         row.awaitApproval(now.plus(Duration.ofHours(24)));
         return new TransactionTemplate(transactionManager)
-            .execute(status -> approvalRows.storePending(row, args, ConnectorToolPolicies.find(DECLARING, WRITE), now))
+            .execute(status -> approvalRows.storePending(row, args, ConnectorToolPolicies.find(DECLARING, tool), now))
             .publicId();
     }
 

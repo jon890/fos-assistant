@@ -9,15 +9,27 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.application.port.PaymentWrappingTabs;
+import com.bifos.assistant.connector.action.application.port.UnfinishedPayments;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
-import com.bifos.assistant.connector.action.application.ConnectorBrowserWaitDemand;
+import com.bifos.assistant.connector.browserlock.application.ConnectorBrowserWaitDemand;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorTabProtectionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
+import com.bifos.assistant.connector.offer.domain.ProductOffer;
+import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
+import com.bifos.assistant.connector.payment.domain.ChoicePayment;
+import com.bifos.assistant.connector.payment.domain.PaymentFlow;
+import com.bifos.assistant.connector.payment.domain.PaymentPhase;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.mcp.McpCallSigner;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.DelegatedAskRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.ByteBuffer;
@@ -33,6 +45,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -65,6 +80,24 @@ class ConnectorBrowserWaitDemandTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    DelegatedSubtaskRepository subtasks;
+
+    @Autowired
+    ProductOfferRepository offers;
+
+    @Autowired
+    DelegatedAskRepository asks;
+
+    @Autowired
+    ObjectProvider<SubtaskOfferWaits> offerWaits;
+
+    @Autowired
+    ObjectProvider<UnfinishedPayments> payments;
+
     private final ConnectorCatalogCache details = mock(ConnectorCatalogCache.class);
     private ConnectorBrowserWaitDemand demand;
     private AppUser owner;
@@ -83,7 +116,7 @@ class ConnectorBrowserWaitDemandTest {
         when(details.find("naver-shopping")).thenReturn(Optional.of(manifest("naver-shopping", true)));
         when(details.find("gmail")).thenReturn(Optional.of(manifest("gmail", false)));
         when(details.find("unreadable")).thenThrow(new IllegalStateException("catalog down"));
-        demand = new ConnectorBrowserWaitDemand(actions, details, Clock.fixed(NOW, ZoneOffset.UTC));
+        demand = new ConnectorBrowserWaitDemand(actions, details, asks, offerWaits, payments, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
 
@@ -172,6 +205,138 @@ class ConnectorBrowserWaitDemandTest {
     }
 
 
+    @Test
+    @DisplayName("답하지 않은 질문 카드는 기다림이고, 답했거나 그만둔 일의 질문, 켜기 전의 질문, 남의 질문은 아니다")
+    void waitsForOpenQuestion() {
+        Long id = question(NOW.minus(Duration.ofMinutes(5)));
+        assertThat(demand.waiting(owner.id(), STARTED)).isTrue();
+        assertThat(demand.waiting(stranger.id(), STARTED)).as("남의 질문").isFalse();
+        assertThat(demand.waiting(owner.id(), NOW)).as("켜기 전의 질문").isFalse();
+
+        jdbc.update("UPDATE delegated_subtask SET status = 'STOPPED' WHERE user_id = ?", owner.id());
+        assertThat(demand.waiting(owner.id(), STARTED)).as("그만둔 일의 질문").isFalse();
+
+        jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED' WHERE user_id = ?", owner.id());
+        jdbc.update("UPDATE agent_execution SET ask_answered_at = ? WHERE id = ?", Timestamp.from(NOW), id);
+        assertThat(demand.waiting(owner.id(), STARTED)).as("답한 질문").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("수명 안의 열린 구매 선택 카드는 기다림이고, 수명이 지났거나 취소한 카드와 남의 카드는 아니다")
+    void waitsForOpenPurchaseChoice() {
+        var offer = offers.save(ProductOffer.forChoice(owner.id(), conversation.id(), 1L, "browser", null, "wait-offer",
+            Instant.now().plus(Duration.ofMinutes(30))));
+        assertThat(demand.waiting(owner.id(), STARTED)).isTrue();
+        assertThat(demand.waiting(stranger.id(), STARTED)).as("남의 카드").isFalse();
+
+        jdbc.update("UPDATE product_offer SET expires_at = ? WHERE id = ?", Timestamp.from(Instant.now().minusSeconds(1)), offer.id());
+        assertThat(demand.waiting(owner.id(), STARTED)).as("수명이 지난 카드").isFalse();
+
+        jdbc.update("UPDATE product_offer SET expires_at = ?, status = 'CANCELLED' WHERE id = ?", Timestamp.from(Instant.now().plusSeconds(600)), offer.id());
+        assertThat(demand.waiting(owner.id(), STARTED)).as("취소한 카드").isFalse();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = PaymentPhase.class, names = {"LOOKUP", "DEFERRED", "UNKNOWN"})
+    @DisplayName("넘기기 카드가 없어도 결과를 확인하는 중이거나 할 일로 내려갔거나 결과를 모르는 결제는 휴대폰 승인이 남았을 수 있어 기다린다")
+    void waitsForUnfinishedPayment(PaymentPhase phase) {
+        payment(NOW.minus(Duration.ofMinutes(31)), phase);
+
+        assertThat(demand.waiting(owner.id(), STARTED)).isTrue();
+        assertThat(demand.waiting(stranger.id(), STARTED)).as("남의 결제").isFalse();
+        assertThat(demand.handoffOpen(owner.id(), STARTED)).as("카드는 닫혀 있다").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("끝났거나 그만둔 결제와 브라우저를 켜기 전에 시작한 결제는 기다림이 아니다")
+    void ignoresEndedAndEarlierPayments() {
+        for (PaymentPhase ended : List.of(PaymentPhase.DONE, PaymentPhase.PAYMENT_CONFIRMED, PaymentPhase.TODO_DONE, PaymentPhase.NOT_SENT,
+            PaymentPhase.STOPPED)) {
+            payment(NOW.minus(Duration.ofMinutes(31)), ended);
+            assertThat(demand.waiting(owner.id(), STARTED)).as(ended.name()).isFalse();
+            cleanupActions();
+        }
+        payment(STARTED.minus(Duration.ofMinutes(1)), PaymentPhase.DEFERRED);
+        assertThat(demand.waiting(owner.id(), STARTED)).as("켜기 전").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("고쳐 다시 맡긴 일의 옛 질문은 기다림이 아니고, 다시 맡긴 뒤 올린 질문은 기다림이다")
+    void ignoresQuestionBeforeRequeue() {
+        question(NOW.minus(Duration.ofMinutes(20)));
+        jdbc.update("UPDATE delegated_subtask SET status = 'RUNNING', queued_at = ? WHERE user_id = ?",
+            Timestamp.from(NOW.minus(Duration.ofMinutes(10))), owner.id());
+        assertThat(demand.waiting(owner.id(), STARTED)).as("다시 맡기기 전의 질문").isFalse();
+
+        jdbc.update("UPDATE agent_execution SET asked_at = ? WHERE user_id = ?", Timestamp.from(NOW.minus(Duration.ofMinutes(5))), owner.id());
+        assertThat(demand.waiting(owner.id(), STARTED)).as("다시 맡긴 뒤의 질문").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("브라우저를 다시 켜기 전에 시작한 결제도 다시 켠 뒤 화면을 새로 넘겼으면 기다린다")
+    void waitsForPaymentHandedAgainAfterRestart() {
+        Instant first = STARTED.minus(Duration.ofMinutes(20));
+        payment(first, PaymentPhase.DEFERRED);
+        assertThat(demand.waiting(owner.id(), STARTED)).as("다시 켜기 전의 넘기기뿐").isFalse();
+
+        Instant again = NOW.minus(Duration.ofMinutes(20));
+        handoff(owner, conversation.id(), again, NOW.minus(Duration.ofMinutes(1)));
+        Long root = jdbc.queryForObject("SELECT payment_root_id FROM connector_action WHERE user_id = ? AND payment_root_id IS NOT NULL", Long.class, owner.id());
+        jdbc.update("UPDATE connector_action SET payment_root_id = ? WHERE handoff_at = ? AND user_id = ?", root, Timestamp.from(again), owner.id());
+
+        assertThat(demand.waiting(owner.id(), STARTED)).as("다시 켠 뒤의 넘기기").isTrue();
+        assertThat(demand.waiting(owner.id(), again.plusSeconds(1))).as("그 뒤 또 다시 켬").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("브라우저를 다시 켠 뒤 다시 제출한 결제는 새 줄이 없어도 제출 시각으로 기다리고, 끝나면 기다리지 않는다")
+    void waitsForPaymentSentAgainAfterRestart() {
+        Instant first = STARTED.minus(Duration.ofMinutes(20));
+        Instant again = NOW.minus(Duration.ofMinutes(20));
+        payment(first, PaymentPhase.DEFERRED);
+        var flow = PaymentFlow.submitting(new PaymentFlow.Scope(null, conversation.id()), attempt(first)).reapproving().sendingAgain(attempt(again));
+        jdbc.update("UPDATE connector_action SET payment_flow = ? WHERE user_id = ?", flow.withPhase(PaymentPhase.UNKNOWN).write(), owner.id());
+
+        assertThat(demand.waiting(owner.id(), STARTED)).as("다시 켠 뒤의 제출").isTrue();
+        assertThat(demand.waiting(owner.id(), again.plusSeconds(1))).as("그 뒤 또 다시 켬").isFalse();
+
+        jdbc.update("UPDATE connector_action SET payment_flow = ? WHERE user_id = ?", flow.withPhase(PaymentPhase.DONE).write(), owner.id());
+        assertThat(demand.waiting(owner.id(), STARTED)).as("끝난 결제").isFalse();
+    }
+
+
+    private static ChoicePayment.Attempt attempt(Instant sentAt) {
+        return new ChoicePayment.Attempt(UUID.randomUUID(), UUID.randomUUID(), 4, sentAt, "컵", "판매처", List.of(), 1, 0, null, "집", 18900, 18900);
+    }
+
+
+    /** 맡은 일이 올린 질문이다. 그 일은 답을 기다리며 멈춰 있다. */
+    private Long question(Instant askedAt) {
+        Long run = McpCallSigner.save(executions, owner.id(), conversation.id(), PROFILE, "browser-wait-root", ExecutionStatus.SUCCEEDED).id();
+        var line = subtasks.save(DelegatedSubtask.waiting(null, 0, "browser-wait-" + run, owner.id(), conversation.id(), null, null, agent.id(),
+            "예매", "예매해 줘", List.of(), "browser-wait-root", null, askedAt));
+        jdbc.update("UPDATE delegated_subtask SET work_id = id, status = 'PAUSED' WHERE id = ?", line.id());
+        jdbc.update("UPDATE agent_execution SET subtask_id = ?, asked_at = ?, ask_text = '{}' WHERE id = ?", line.id(), Timestamp.from(askedAt), run);
+        return run;
+    }
+
+
+    /** 넘기기 카드가 닫힌 결제 묶음의 첫 줄이다. */
+    private void payment(Instant at, PaymentPhase phase) {
+        handoff(owner, conversation.id(), at, NOW.minus(Duration.ofMinutes(1)));
+        String flow = PaymentFlow.orderSheet(new PaymentFlow.Scope(null, conversation.id()), at, null).withPhase(phase).write();
+        jdbc.update("UPDATE connector_action SET payment_root_id = id, payment_flow = ?, payment_wait_since = ?, created_at = ?"
+            + " WHERE handoff_at = ? AND user_id = ?",
+            flow, phase.timed() ? Timestamp.from(NOW) : null, Timestamp.from(at), Timestamp.from(at), owner.id());
+    }
+
+
     /** 사람 기다림 승인이다. 사람이 이미 메시지를 보내 카드는 닫혔다. */
     private void waiting(AppUser user, Instant since, Instant expiresAt) {
         insert(user, "naver-shopping", "WAITING", expiresAt, conversation.id(), since, NOW.minus(Duration.ofMinutes(1)));
@@ -236,7 +401,9 @@ class ConnectorBrowserWaitDemandTest {
 
     private void cleanup() {
         cleanupActions();
+        jdbc.update("DELETE FROM product_offer WHERE dedupe_key = 'wait-offer'");
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
+        jdbc.update("DELETE FROM delegated_subtask WHERE create_key LIKE 'browser-wait-%'");
         jdbc.update("DELETE FROM conversation WHERE title = '기다림 대화'");
         jdbc.update("DELETE FROM app_user WHERE email IN ('browser-wait-owner@example.com', 'browser-wait-stranger@example.com')");
     }

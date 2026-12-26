@@ -61,9 +61,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 /**
  * 자동 turn 이 부모 대화에 넘긴 결과를 전달 묶음과 시도로 남기고, 그 turn 이 끝난 방식으로 닫는지 본다(ADR-075).
@@ -334,7 +337,7 @@ class ResultDeliveryRecordTest {
     void refusesReadOnlyTurnWhenAttachingExecutionFails() {
         doReturn(false).doCallRealMethod().when(recorder).attachExecution(any(), any());
         AgentExecution done = delegated(ExecutionStatus.SUCCEEDED, "조사 결과");
-        testResults.offer(conversation.id(), new AutoTurnResult("읽기 전용 결과", null, "질문 답에 맞춰 조사했다", null, false, null, true, true, false));
+        testResults.offer(conversation.id(), new AutoTurnResult("읽기 전용 결과", null, "질문 답에 맞춰 조사했다", null, false, null, true, true, false, false));
 
         finished(done);
         awaitIdle(conversation.id());
@@ -366,6 +369,53 @@ class ResultDeliveryRecordTest {
             .as("마지막 알림 줄")
             .isEqualTo(messagesOf(MessageRole.SYSTEM).getLast().id());
         assertThat(testResults.undelivered(conversation.id())).as("전했다고 적힌다").isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "먼저 전한 turn 이 {0}")
+    @ValueSource(strings = {"completed", "failed"})
+    @DisplayName("사람이 시작한 일의 결과와 예약 작업의 결과가 함께 있으면 묶음을 나눠 차례로 전하고, 먼저 전한 turn 이 실패해도 나머지를 전한다")
+    void splitsAttendedAndUnattendedResults(String firstStatus) {
+        stub().willReturn(result("auto", firstStatus, "completed".equals(firstStatus) ? "정리한 답" : null));
+        AgentExecution done = delegated(ExecutionStatus.SUCCEEDED, "조사 결과");
+        testResults.offer(conversation.id(), new AutoTurnResult("예약 결과", null, "예약 작업이 읽은 글", null, true, null));
+
+        finished(done);
+        long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
+        while (deliveries.count() < 2 && System.nanoTime() < deadline) {
+            Thread.onSpinWait();
+        }
+        awaitIdle(conversation.id());
+
+        List<ResultDelivery> rows = deliveries.findAll(Sort.by("id"));
+        assertThat(rows).extracting(row -> recorder.itemsOf(row.id()).stream().map(DeliveryItemRef::source).toList())
+            .containsExactly(List.of(ResultDeliveryRecorder.DELEGATION_SOURCE), List.of(TEST_SOURCE));
+        assertThat(rows).extracting(row -> executions.countUnattendedIn(List.of(row.lastAttemptExecutionId())))
+            .as("예약 작업의 결과를 전한 turn 만 사람이 없는 실행이다").containsExactly(0L, 1L);
+    }
+
+
+    @Test
+    @DisplayName("나눠 미룬 결과를 바로 이어 전하다 전하지 못하고 실패하면 유예를 걸어 쉬지 않고 다시 열지 않는다")
+    void restsWhenDeferredResultFailsToo() {
+        stub().willReturn(result("auto", "failed", null));
+        AgentExecution done = delegated(ExecutionStatus.SUCCEEDED, "조사 결과");
+        testResults.offerDeliveredElsewhere(conversation.id(), new AutoTurnResult("예약 결과", null, "예약 작업이 읽은 글", null, true, null));
+
+        finished(done);
+        long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
+        while (testResults.markCalls() < 1 && System.nanoTime() < deadline) {
+            Thread.onSpinWait();
+        }
+        awaitIdle(conversation.id());
+        wake.tryWake(conversation.id());
+        awaitIdle(conversation.id());
+
+        assertThat(testResults.markCalls()).as("미룬 결과로 연 turn").isEqualTo(1);
+        assertThat(testResults.undelivered(conversation.id())).as("전하지 않은 채 남는다").hasSize(1);
+        assertThat(recorder.itemsOf(onlyDelivery().id())).extracting(DeliveryItemRef::source)
+            .containsExactly(ResultDeliveryRecorder.DELEGATION_SOURCE);
+        testResults.reset();
     }
 
 

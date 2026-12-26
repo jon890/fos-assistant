@@ -15,8 +15,16 @@ import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
+import com.bifos.assistant.browser.application.port.BrowserWaitDemand;
 import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.connector.offer.domain.ProductOffer;
+import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
+import com.bifos.assistant.mcp.McpCallSigner;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.UserAccessPolicy;
 import com.bifos.assistant.shared.auth.UserAccessRevoked;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -29,6 +37,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,6 +60,22 @@ class UserBrowserSweeperTest {
 
     @Autowired
     PlatformTransactionManager transactions;
+
+    /** 사람을 기다리는 상한은 실제 설정의 기본값으로 본다. */
+    @Autowired
+    LiveProperties<BrowserProperties> configured;
+
+    @Autowired
+    BrowserWaitDemand waits;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    ProductOfferRepository offers;
+
+    @Autowired
+    DelegatedSubtaskRepository subtasks;
 
     private FakeBrowserRuntime runtime;
     private BrowserUsage usage;
@@ -209,19 +234,52 @@ class UserBrowserSweeperTest {
 
 
     @Test
-    @DisplayName("사람을 기다리면 10분이 지나도 끄지 않고 30분이 지나면 끈다")
+    @DisplayName("사람을 기다리면 50분을 쓰지 않아도 끄지 않고 1시간이 지나면 끈다(2026-12-24 결제 창이 사라진 일)")
     void holdsBrowserWhileWaitingForPerson() {
         Long held = running(201L);
         Long expired = running(202L);
         waiting.add(201L);
         waiting.add(202L);
-        ageActivity(held, Duration.ofMinutes(15));
-        ageActivity(expired, Duration.ofMinutes(31));
+        ageActivity(held, Duration.ofMinutes(50));
+        ageActivity(expired, Duration.ofMinutes(61));
 
         sweeper.sweep();
 
         assertThat(status(201L)).isEqualTo(UserBrowserStatus.RUNNING);
         assertThat(status(202L)).isEqualTo(UserBrowserStatus.STOPPED);
+    }
+
+
+    @Test
+    @DisplayName("답하지 않은 질문 카드나 구매 선택 카드가 있으면 10분 넘게 쓰지 않아도 끄지 않고, 기다릴 것이 없으면 끈다(2026-12-24 실측 재현)")
+    void holdsBrowserForQuestionAndPurchaseCards() {
+        Long asked = running(201L);
+        Long choosing = running(202L);
+        Long nothing = running(203L);
+        List.of(asked, choosing, nothing).forEach(id -> ageActivity(id, Duration.ofMinutes(15)));
+        jdbc.update("UPDATE user_browser SET started_at = ?", Timestamp.from(Instant.now().minus(Duration.ofHours(1))));
+        Long run = McpCallSigner.save(executions, 201L, null, "sweeper-wait", "sweeper-wait-root", ExecutionStatus.SUCCEEDED).id();
+        Instant askedAt = Instant.now().minus(Duration.ofMinutes(15));
+        var line = subtasks.save(DelegatedSubtask.waiting(null, 0, "sweeper-wait", 201L, 1L, null, null, 1L, "예매", "예매해 줘", List.of(),
+            "sweeper-wait-root", null, askedAt));
+        jdbc.update("UPDATE delegated_subtask SET work_id = id, status = 'PAUSED' WHERE id = ?", line.id());
+        jdbc.update("UPDATE agent_execution SET subtask_id = ?, asked_at = ?, ask_text = '{}' WHERE id = ?", line.id(), Timestamp.from(askedAt), run);
+        var offer = offers.save(ProductOffer.forChoice(202L, 1L, 1L, "browser", null, "sweeper-wait", Instant.now().plus(Duration.ofMinutes(15))));
+        var real = new UserBrowserSweeper(
+            service, screens(), repository, runtime, usage, userId -> true, waits, mock(BrowserHumanHold.class),
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
+
+        try {
+            real.sweep();
+
+            assertThat(status(201L)).as("질문 카드").isEqualTo(UserBrowserStatus.RUNNING);
+            assertThat(status(202L)).as("구매 선택 카드").isEqualTo(UserBrowserStatus.RUNNING);
+            assertThat(status(203L)).as("기다릴 것 없음").isEqualTo(UserBrowserStatus.STOPPED);
+        } finally {
+            offers.deleteById(offer.id());
+            McpCallSigner.clearRuns(jdbc, List.of("sweeper-wait"));
+            subtasks.deleteById(line.id());
+        }
     }
 
 
@@ -540,7 +598,7 @@ class UserBrowserSweeperTest {
     }
 
 
-    private static BrowserProperties properties(boolean enabled) {
+    private BrowserProperties properties(boolean enabled) {
         return new BrowserProperties(
             enabled,
             "https://browser-proxy.example.test",
@@ -558,9 +616,8 @@ class UserBrowserSweeperTest {
             Duration.ofMinutes(10),
             Duration.ofMillis(100),
             Duration.ofMinutes(30),
-            Duration.ofMinutes(30),
-            null,
-            null, null);
+            configured.current().waitHoldTimeout(),
+            null, Duration.ofSeconds(10), 4, null);
     }
 
 

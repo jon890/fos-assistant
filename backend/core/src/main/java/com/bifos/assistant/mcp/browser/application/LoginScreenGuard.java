@@ -52,7 +52,7 @@ public class LoginScreenGuard {
         if (tabId == null || requests.waiting(caller.user().id(), tabId) || !listed(caller, tabId).orElse(false)) {
             return Set.of();
         }
-        return pages.readableFields(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), screen);
+        return pages.readableFields(caller.browserKey(), caller.originExecution().id(), caller.originExecution().treeRootId(), screen);
     }
 
 
@@ -73,8 +73,22 @@ public class LoginScreenGuard {
      * @throws com.bifos.assistant.shared.error.ApiException 사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
     public Optional<Map<String, Object>> refusal(McpCaller caller, String tabId, List<String> refs) {
+        return refusal(caller, tabId, refs, false);
+    }
+
+
+    /**
+     * {@link #refusal(McpCaller, String, List)} 와 같고, {@code codeClick} 이 참이면 로그인 화면이어도 받는다. 사용자가 코드를 앱에 넣어 승인한 뒤 화면의
+     * "확인" 이나 새 코드 단추를 비서가 누르게 한다(사용자 결정 2026-12-26). 열린 로그인 카드가 기다리는 탭은 그래도 거절한다.
+     *
+     * @param codeClick 앱에 넣을 코드가 보이는 화면({@code PageRead.codeClickable})에서 누르기만 하는 조작인가
+     */
+    public Optional<Map<String, Object>> refusal(McpCaller caller, String tabId, List<String> refs, boolean codeClick) {
         if (requests.waiting(caller.user().id(), tabId)) {
             return Optional.of(loginRefusal());
+        }
+        if (codeClick) {
+            return Optional.empty();
         }
         Optional<Boolean> listed = listed(caller, tabId);
         if (listed.isEmpty()) {
@@ -84,7 +98,7 @@ public class LoginScreenGuard {
             // 이 실행이 볼 수 없는 탭(다른 작업, 지킬 탭, 닫힌 탭)은 화면을 판단에 보내지 않는다. 도구가 그 까닭을 알린다
             return Optional.empty();
         }
-        ScreenVerdict verdict = pages.screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, false, refs)
+        ScreenVerdict verdict = pages.screen(caller.browserKey(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, false, refs)
             .verdict();
         return switch (verdict) {
             case NOT_LOGIN -> Optional.empty();
@@ -92,7 +106,8 @@ public class LoginScreenGuard {
             case BLOCKED -> Optional.empty();
             case UNREADABLE -> Optional.of(refuse(resources, CHECK_FAILED, resources.text(BrowserToolText.LOGIN_CHECK_FAILED_MESSAGE)));
             case LIMIT -> Optional.of(refuse(resources, CHECK_LIMIT, resources.text(BrowserToolText.LOGIN_CHECK_LIMIT_MESSAGE)));
-            case FAILED, NOT_HTTPS -> Optional.of(refuse(resources, CHECK_FAILED, resources.text(BrowserToolText.LOGIN_CHECK_FAILED_MESSAGE)));
+            // 오류 페이지와 열지 않은 로그인 화면은 비서가 로그인을 요청한 물음에만 답하는 값이라 여기로 오지 않는다
+            case FAILED, NOT_HTTPS, PAGE_ERROR, NOT_OPENED -> Optional.of(refuse(resources, CHECK_FAILED, resources.text(BrowserToolText.LOGIN_CHECK_FAILED_MESSAGE)));
         };
     }
 
@@ -103,7 +118,7 @@ public class LoginScreenGuard {
      */
     private Optional<Boolean> listed(McpCaller caller, String tabId) {
         try {
-            BrowserTabs found = tabs.list(caller.user().id(), caller.browserTabScope());
+            BrowserTabs found = tabs.list(caller.browserKey(), caller.browserTabScope());
             return Optional.of(found.running() && found.tabs().stream().anyMatch(tab -> tab.id().equals(tabId)));
         } catch (RuntimeException ex) {
             return Optional.empty();

@@ -20,7 +20,7 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.MemoryRepository;
-import com.bifos.assistant.orchestration.application.SubagentSessionRegistrar;
+import com.bifos.assistant.orchestration.trace.application.SubagentSessionRegistrar;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -155,7 +155,7 @@ class McpMemoryToolTest {
             .path("tools")
             .path("listChanged")
             .asBoolean())
-                .isFalse();
+                .isTrue();
         assertThat(initialized.path("result").path("serverInfo").path("name").asString())
             .isEqualTo("fos-assistant");
         assertThat(initialized.path("result").path("serverInfo").path("version").asString())
@@ -169,7 +169,7 @@ class McpMemoryToolTest {
         var purchaseTools = List.of("purchase_candidates", "purchase_preview_report");
         assertThat(names).doesNotHaveDuplicates();
         if (AgentExecution.LAST_CHOICE_INTAKE) {
-            assertThat(names).containsSequence("agent_plan_start", purchaseTools.getFirst(), purchaseTools.getLast(), "agent_report");
+            assertThat(names).containsSequence("agent_stop", purchaseTools.getFirst(), purchaseTools.getLast(), "agent_report");
         } else {
             assertThat(names).doesNotContainAnyElementsOf(purchaseTools);
         }
@@ -182,8 +182,6 @@ class McpMemoryToolTest {
                 "agent_delegate_steps",
                 "agent_status",
                 "agent_stop",
-                // 계획 보이기가 기본으로 켜져 있어 계획 시작 도구가 목록에 있다.
-                "agent_plan_start",
                 "agent_report",
                 "ask_user",
                 "agent_ask_answer",
@@ -204,7 +202,9 @@ class McpMemoryToolTest {
                 "connector_list",
                 "memory_remember",
                 "memory_search",
+                "memory_set_kinds",
                 "task_list",
+                "task_read",
                 "task_create",
                 "task_update",
                 "task_set_state",
@@ -213,10 +213,11 @@ class McpMemoryToolTest {
                 "follow_up_done",
                 "work_tree_list",
                 "work_tree_read",
+                "conversation_search",
+                "conversation_read",
                 "memory_forget",
                 "user_profile_read",
                 "user_profile_update",
-                "connector_attach",
                 "service_connect",
                 "browser_turn_wait",
                 "browser_login_needed",
@@ -238,9 +239,9 @@ class McpMemoryToolTest {
         JsonNode schema = search.path("inputSchema");
         assertThat(schema.path("type").asString()).isEqualTo("object");
         assertThat(schema.has("additionalProperties")).isFalse();
-        assertThat(schema.path("required")).extracting(JsonNode::asString).containsExactly("query");
+        assertThat(schema.has("required")).as("query 와 kinds 가운데 하나라 필수를 적지 않는다").isFalse();
         JsonNode fields = schema.path("properties");
-        assertThat(fields.propertyNames()).containsExactlyInAnyOrder("query", "limit", "cursor");
+        assertThat(fields.propertyNames()).containsExactlyInAnyOrder("query", "kinds", "limit", "cursor");
         assertThat(fields.path("query").path("type").asString()).isEqualTo("string");
         assertThat(fields.path("query").path("minLength").asInt()).isEqualTo(1);
         assertThat(fields.path("query").path("maxLength").asInt()).isEqualTo(200);
@@ -523,8 +524,8 @@ class McpMemoryToolTest {
 
 
     @Test
-    @DisplayName("제안과 항상 주입하는 항목은 본문을 돌려주지 않는다")
-    void doesNotReturnBodyOfProposalsAndAlwaysInjectedItems() throws Exception {
+    @DisplayName("제안은 본문을 돌려주지 않고, 항상 주입하는 개인 항목은 돌려준다")
+    void returnsBodyOfAlwaysInjectedItemsButNotProposals() throws Exception {
         Memory proposed = memories.proposeUser(current(dad), "제안", "승인 전", 1L);
         Memory always = memories.create(current(dad), MemoryScope.USER, "항상", "이미 주입됨", true);
         assertThat(body(call(dadToken, proposed.id(), null))
@@ -532,11 +533,8 @@ class McpMemoryToolTest {
             .path("isError")
             .asBoolean())
                 .isTrue();
-        assertThat(body(call(dadToken, always.id(), null))
-            .path("result")
-            .path("isError")
-            .asBoolean())
-                .isTrue();
+        assertThat(body(call(dadToken, always.id(), null)).path("result").path("content").get(0).path("text").asString())
+            .contains("이미 주입됨");
     }
 
 
@@ -658,7 +656,7 @@ class McpMemoryToolTest {
         String site = "{\"site\":\"https://www.coupang.com/vp/products/123\"}";
         assertThat(body(send(dadToken, request.formatted(site), false)).path("result").path("isError").asBoolean()).isTrue();
         String index = body(mcp(dadToken, request.formatted(site))).at("/result/content/0/text").asString();
-        assertThat(index).contains("<external-data>", "payment-history", "references/blocks.md").doesNotContain("narrow_layout");
+        assertThat(index).contains("<external-data>", "payment-history", "\"section\":\"blocks\"").doesNotContain("narrow_layout");
 
         String section = "{\"site\":\"coupang\",\"section\":\"blocks\"}";
         String detail = body(mcp(dadToken, request.formatted(section))).at("/result/content/0/text").asString();

@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.hermes.domain.ConnectorTransport;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -15,15 +16,15 @@ import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorField;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
-import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
-import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
+import com.bifos.assistant.orchestration.trace.domain.HermesSessionBinding;
+import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
@@ -85,12 +86,12 @@ class ConnectorCredentialsTest {
     private static final ConnectorManifest DEMO_MANIFEST = new ConnectorManifest(
         DEMO, "검사용 메모", "", List.of(new ConnectorField("token", "DEMO_TOKEN", "토큰", "", true, true, null, null)),
         "list_scopes", "demo", 2, List.of(new ConnectorTool("list_scopes", "READ", "none", null, null)), List.of(), null, false, false,
-        null, null, null, null, null, null, null, null, List.of(), List.of(), null, null, false, ConnectorManifest.TRANSPORT_LOCAL);
+        null, null, null, null, null, null, null, null, List.of(), List.of(), null, null, false, ConnectorTransport.LOCAL);
     /** 칸이 없는 플러그인이다. 표식 없이 지금처럼 통과한다. */
     private static final ConnectorManifest PLAIN_MANIFEST = new ConnectorManifest(
         PLAIN, "칸 없는 메모", "", List.of(), "read_plain", "plain", 2,
         List.of(new ConnectorTool("read_plain", "READ", "none", null, null)), List.of(), null, false, false, null, null, null, null,
-        null, null, null, null, List.of(), List.of(), null, null, false, ConnectorManifest.TRANSPORT_LOCAL);
+        null, null, null, null, List.of(), List.of(), null, null, false, ConnectorTransport.LOCAL);
 
     @LocalServerPort
     int port;

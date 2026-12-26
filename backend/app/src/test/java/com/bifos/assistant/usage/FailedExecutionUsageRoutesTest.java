@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -30,8 +31,8 @@ import com.bifos.assistant.runtime.application.dto.SessionRuntime;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
-import com.bifos.assistant.orchestration.application.dto.AgentRun;
-import com.bifos.assistant.orchestration.application.AgentRunner;
+import com.bifos.assistant.orchestration.delegation.application.dto.AgentRun;
+import com.bifos.assistant.orchestration.delegation.application.AgentRunner;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -211,7 +212,7 @@ class FailedExecutionUsageRoutesTest {
                 user,
                 conversation,
                 agent,
-                "위임한 일",
+                RunInput.of("위임한 일"),
                 parent.id(),
                 parent.id(),
                 session,

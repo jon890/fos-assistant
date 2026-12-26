@@ -4,14 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
+import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 모델 설정 JSON 의 버전 1 읽기와 버전 2 쓰기, 새 칸이 없을 때 버전 1 로 되돌려 쓰기를 본다. */
 class ModelSettingJsonTest {
@@ -73,24 +76,59 @@ class ModelSettingJsonTest {
 
 
     @Test
-    @DisplayName("Claude 구독 범주에 저장된 옛 별칭은 버전 붙은 id 로 읽고 다른 범주와 공용 칸은 바꾸지 않는다")
-    void readsLegacyClaudeAliasesAsVersionedIds() {
-        String tiers = "[{\"tier\":\"INSTANT\",\"provider\":null,\"model\":\"haiku\",\"reasoningEffort\":\"low\"},"
-            + "{\"tier\":\"MEDIUM\",\"provider\":null,\"model\":\"sonnet\",\"reasoningEffort\":\"high\"},"
-            + "{\"tier\":\"HIGH\",\"provider\":null,\"model\":\"opus\",\"reasoningEffort\":\"max\"},"
-            + "{\"tier\":\"EXTRA_HIGH\",\"provider\":null,\"model\":null,\"reasoningEffort\":null},"
-            + "{\"tier\":\"PRO\",\"provider\":null,\"model\":null,\"reasoningEffort\":null}]";
-        String json = "{\"version\":2,\"defaultTier\":null,\"hidden\":[],\"shared\":{\"name\":null,\"tiers\":" + tiers
-            + "},\"personal\":{\"claude-subscription\":{\"enabled\":true,\"tiers\":" + tiers
-            + "},\"other\":{\"enabled\":true,\"tiers\":" + tiers + "}}}";
+    @DisplayName("추가한 모델 이름과 강도를 비운 단계는 저장한 그대로 읽히고, 옛 버전 이름도 새 이름으로 바뀌지 않는다")
+    void keepsAddedModelsAndEmptyEffort() {
+        List<ModelSetting.Stop> claude = new ArrayList<>(ModelSetting.emptyTiers());
+        claude.set(0, new ModelSetting.Stop(ModelTier.INSTANT, null, "claude-opus-5-5", null));
+        ModelSetting setting = ModelSetting.empty().withPersonal(
+            "claude-subscription", new ModelSetting.PersonalCategory(true, claude, List.of("claude-opus-5-5", "claude-sonnet-9-9")));
 
-        ModelSetting setting = ModelSettingStore.decode(json);
+        assertThat(ModelSettingStore.decode(encode(setting))).isEqualTo(setting);
+    }
 
-        assertThat(setting.personal().get("claude-subscription").tiers())
-            .extracting(ModelSetting.Stop::model)
-            .containsExactly("claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6", null, null);
-        assertThat(setting.personal().get("other").tiers().getFirst().model()).isEqualTo("haiku");
-        assertThat(setting.stop(ModelTier.HIGH).model()).isEqualTo("opus");
+
+    @Test
+    @DisplayName("추가한 이름 칸이 없는 줄은 빈 목록으로 읽고, 새 줄을 이전 서버의 형식으로 읽어도 단계가 남는다")
+    void readsAcrossDeployments() {
+        List<ModelSetting.Stop> claude = new ArrayList<>(ModelSetting.emptyTiers());
+        claude.set(0, new ModelSetting.Stop(ModelTier.INSTANT, null, "claude-sonnet-9-9", null));
+        ModelSetting setting = ModelSetting.empty().withPersonal(
+            "claude-subscription", new ModelSetting.PersonalCategory(true, claude, List.of("claude-sonnet-9-9")));
+        String json = encode(setting);
+
+        String before = json.replace(",\"addedModels\":[\"claude-sonnet-9-9\"]", "");
+        assertThat(before).isNotEqualTo(json);
+        assertThat(ModelSettingStore.decode(before).personal().get("claude-subscription").addedModels()).isEmpty();
+
+        PreviousPersonal previous = JsonMapper.builder().build().readValue(json, Previous.class).personal().get("claude-subscription");
+        assertThat(previous.enabled()).isTrue();
+        assertThat(previous.tiers().getFirst()).isEqualTo(new PreviousTier("INSTANT", null, "claude-sonnet-9-9", null));
+    }
+
+
+    @Test
+    @DisplayName("그룹 기본 범주는 저장한 그대로 읽히고, 그 칸이 없는 줄은 공용 범주로 읽는다")
+    void keepsGroupDefaultCategory() {
+        ModelSetting setting = ModelSetting.empty().withGroupDefault(new CategoryChoice("claude-subscription", ModelTier.MEDIUM));
+
+        String json = encode(setting);
+
+        assertThat(ModelSettingStore.decode(json)).isEqualTo(setting);
+        String before = json.replace("\"defaultCategory\":\"claude-subscription\",", "");
+        assertThat(before).isNotEqualTo(json);
+        assertThat(ModelSettingStore.decode(before).defaultCategory()).isNull();
+        assertThat(ModelSettingStore.decode(before).defaultTier()).isEqualTo(ModelTier.MEDIUM);
+    }
+
+
+    /** 추가한 이름 칸을 모르는 이전 서버의 형식이다. */
+    private record Previous(Integer version, Map<String, PreviousPersonal> personal) {
+    }
+
+    private record PreviousPersonal(boolean enabled, List<PreviousTier> tiers) {
+    }
+
+    private record PreviousTier(String tier, String provider, String model, String reasoningEffort) {
     }
 
 

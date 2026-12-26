@@ -1,9 +1,8 @@
 name: CI PR 요청
 
 on:
+  # GitHub 이 공개 저장소의 pull_request_target 을 기본으로 막아 실행마다 startup_failure 로 끝난다(2026-12-24). 그래서 쓰지 않는다.
   pull_request:
-    types: [labeled, synchronize]
-  pull_request_target:
     types: [labeled, synchronize]
 
 permissions: {}
@@ -11,13 +10,12 @@ permissions: {}
 jobs:
   request:
     name: CI 실행 관리
-    # 같은 저장소 PR 은 자기 브랜치에서 검증한다. 포크의 쓰기 토큰은 base 의 workflow 에만 주고 PR 코드는 읽거나 실행하지 않는다.
+    # 포크 PR 의 토큰은 읽기 전용이라 실행을 취소하거나 다시 돌리지 못한다. 포크 PR 은 관리자가 CI 를 직접 다시 돌린다.
     if: >-
       (github.event.action == 'synchronize' || github.event.label.name == '검사:전체') &&
-      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id) ||
-       (github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.id != github.event.pull_request.base.repo.id))
+      github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 8
     permissions:
       actions: write
       pull-requests: read
@@ -33,6 +31,8 @@ jobs:
             const label = '검사:전체';
             const titlePrefix = `PR #${pull_number}: `;
 
+            const pause = () => new Promise((resolve) => setTimeout(resolve, 3_000));
+
             async function currentPr() {
               const { data } = await github.request('GET /repos/{owner}/{repo}/pulls/{pull_number}', pull);
               return data;
@@ -45,15 +45,20 @@ jobs:
                 head_sha === sha && head_repository?.id === head.repo.id && display_title.startsWith(titlePrefix));
             }
 
-            async function cancel(runId) {
+            async function cancel(runId, how = 'cancel') {
               const target = { ...repo, run_id: runId };
               try {
-                await github.request('POST /repos/{owner}/{repo}/actions/runs/{run_id}/cancel', target);
-                core.notice(`이전 커밋의 CI 실행 ${runId} 에 취소를 요청했다.`);
+                await github.request(`POST /repos/{owner}/{repo}/actions/runs/{run_id}/${how}`, target);
+                core.notice(`CI 실행 ${runId} 에 취소를 요청했다.`);
               } catch (error) {
                 if (error.status !== 409) throw error;
-                const { data } = await github.request('GET /repos/{owner}/{repo}/actions/runs/{run_id}', target);
-                if (data.status !== 'completed') throw error;
+                // 방금 끝난 실행은 취소를 거절하면서도 조회에는 잠시 진행 중으로 나온다.
+                for (let tries = 0; tries < 10; tries += 1) {
+                  const { data } = await github.request('GET /repos/{owner}/{repo}/actions/runs/{run_id}', target);
+                  if (data.status === 'completed') return;
+                  await pause();
+                }
+                throw error;
               }
             }
 
@@ -67,38 +72,82 @@ jobs:
               return;
             }
 
-            async function stillRequested() {
-              const pr = await currentPr();
-              return pr.state === 'open' && pr.head.sha === head.sha &&
-                pr.labels.some(({ name }) => name === label);
+            async function runById(run_id) {
+              const { data } = await github.request('GET /repos/{owner}/{repo}/actions/runs/{run_id}', { ...repo, run_id });
+              return data;
             }
 
-            // 같은 실행의 재시도는 이전 시도가 끝나야 시작할 수 있다. 그동안 라벨이나 head 가 바뀌었는지 확인한다.
-            for (let waited = 0; waited < 40 * 60; waited += 15) {
-              if (!await stillRequested()) {
-                core.notice('PR 이 닫혔거나 커밋 또는 전체 검사 요청이 바뀌었다.');
+            // 이벤트의 커밋이 아직 PR 의 head 인지 본다. 새 커밋의 CI 는 찾지도 취소하지도 않는다.
+            const isCurrent = (pr) => pr.state === 'open' && pr.head.sha === head.sha;
+
+            async function stillRequested() {
+              const pr = await currentPr();
+              return isCurrent(pr) && pr.labels.some(({ name }) => name === label);
+            }
+
+            // PR 을 열면서 라벨을 붙이면 CI 실행이 이 작업보다 늦게 만들어질 수 있다.
+            let [run] = await runsFor(head.sha);
+            for (let tries = 0; !run && tries < 20; tries += 1) {
+              await pause();
+              [run] = await runsFor(head.sha);
+            }
+            if (!run) {
+              core.setFailed('이 PR 커밋의 CI 실행을 찾지 못했다. 충돌이 있으면 CI 가 만들어지지 않는다.');
+              return;
+            }
+
+            // public-safe 가 라벨을 읽어 전체 검사를 골랐는지 본다. success 면 골랐고, null 이면 아직 정하지 않았다.
+            async function labelDecision() {
+              const { data: { jobs } } = await github.request(
+                'GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs',
+                { ...repo, run_id: run.id, attempt_number: run.run_attempt, per_page: 100 });
+              return jobs.find(({ name }) => name === 'public-safe')?.steps
+                ?.find(({ name }) => name === '전체 검사 선택')?.conclusion ?? null;
+            }
+
+            if (run.conclusion !== 'cancelled') {
+              let decision = await labelDecision();
+              // 막 시작한 실행은 곧 라벨을 스스로 읽으므로 최대 1분 기다린다. 그보다 늦으면 runner 를 기다리는 것이라 취소하고 다시 돌린다.
+              for (let tries = 0; decision === null && run.status !== 'completed' && tries < 20; tries += 1) {
+                await pause();
+                decision = await labelDecision();
+              }
+              if (decision === 'success') {
+                core.notice(`CI 실행 ${run.id} 의 시도 ${run.run_attempt} 에서 전체 검사를 선택했다.`);
                 return;
               }
-              const [run] = await runsFor(head.sha);
-              if (run?.status === 'completed') {
-                const attempt = { ...repo, run_id: run.id, attempt_number: run.run_attempt };
-                const { data: { jobs } } = await github.request(
-                  'GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs',
-                  { ...attempt, per_page: 100 });
-                const labelStep = jobs.find(({ name }) => name === 'public-safe')?.steps
-                  ?.find(({ name }) => name === '전체 검사 선택');
-                if (labelStep?.conclusion === 'success') {
-                  core.notice(`CI 실행 ${run.id} 의 시도 ${run.run_attempt} 에서 전체 검사를 선택했다.`);
+            }
+            if (!await stillRequested()) {
+              core.notice('PR 이 닫혔거나 커밋 또는 전체 검사 요청이 바뀌었다.');
+              return;
+            }
+
+            // 빠른 검사가 끝나기를 기다리지 않는다. 같은 커밋의 실행을 취소하고, 취소가 끝나는 몇 초만 기다려 다시 돌린다.
+            if (run.status !== 'completed') await cancel(run.id);
+            let lastError;
+            for (let tries = 0; tries < 80; tries += 1) {
+              // Ready 로 바꾼 실행이 먼저 앞 실행을 밀어냈으면 그 실행이 라벨을 읽는다. 다시 돌리면 그 실행이 취소된다.
+              if ((await runsFor(head.sha)).some(({ id, status }) => id > run.id && status !== 'completed')) {
+                core.notice('같은 커밋의 새 CI 실행이 현재 라벨을 읽는다.');
+                return;
+              }
+              const latest = await runById(run.id);
+              if (latest.run_attempt !== run.run_attempt) {
+                core.notice(`CI 실행 ${run.id} 을 다른 요청이 먼저 다시 돌렸다. 그 시도가 현재 라벨을 읽는다.`);
+                return;
+              }
+              if (latest.status === 'completed') {
+                // 취소한 뒤에는 라벨을 떼도 다시 돌린다. 돌리지 않으면 현재 커밋에 취소된 CI 만 남는다.
+                if (!isCurrent(await currentPr())) {
+                  core.notice('PR 이 닫혔거나 새 커밋이 올라왔다.');
                   return;
                 }
-                if (!await stillRequested()) return;
-                const target = { ...repo, run_id: run.id };
                 try {
-                  await github.request('POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun', target);
+                  await github.request('POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun', { ...repo, run_id: run.id });
                 } catch (error) {
-                  // 사람이 같은 실행을 먼저 재시도했으면 그 시도의 라벨 판정을 확인한다.
-                  const { data: current } = await github.request('GET /repos/{owner}/{repo}/actions/runs/{run_id}', target);
-                  if (current.run_attempt === run.run_attempt && current.status === 'completed') throw error;
+                  // 끝난 직후에는 재시도를 잠깐 거절할 수 있다.
+                  lastError = error;
+                  await pause();
                   continue;
                 }
                 // 재시도 요청과 새 커밋이 겹쳐 정리가 먼저 끝났으면 여기서 이전 실행을 취소한다.
@@ -106,6 +155,8 @@ jobs:
                 core.notice(`CI 실행 ${run.id} 에서 전체 검사를 다시 요청했다.`);
                 return;
               }
-              await new Promise((resolve) => setTimeout(resolve, 15_000));
+              // 취소해도 required 는 남아 뒷정리를 한다. runner 를 오래 기다리면 그것까지 취소한다. 다시 돌리면 결과가 바뀌므로 필요 없다.
+              if (tries === 10) await cancel(run.id, 'force-cancel');
+              await pause();
             }
-            core.setFailed('40분 동안 이 PR 커밋의 CI 가 끝나지 않았다. 실행 목록에서 상태를 확인한다.');
+            core.setFailed(`CI 실행 ${run.id} 을 다시 돌리지 못했다. 실행 화면에서 모든 job 을 다시 돌린다. ${lastError?.message ?? '취소가 끝나지 않았다.'}`);

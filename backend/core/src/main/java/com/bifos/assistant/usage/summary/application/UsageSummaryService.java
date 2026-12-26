@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.summary.application;
 
+import com.bifos.assistant.usage.subagent.domain.type.SubagentUsageStatus;
 import com.bifos.assistant.usage.summary.application.dto.BreakdownLine;
 import com.bifos.assistant.usage.summary.application.dto.MonthlyUsageSummary;
 import com.bifos.assistant.usage.execution.application.dto.CostByAgent;
@@ -86,9 +87,9 @@ public class UsageSummaryService {
                 priced++;
             } else if (row.recorded()) {
                 unpriced++;
-            } else if ("WAITING".equals(row.status())) {
+            } else if (row.status() == SubagentUsageStatus.WAITING) {
                 pending++;
-            } else if ("EXPIRED".equals(row.status())) {
+            } else if (row.status() == SubagentUsageStatus.EXPIRED) {
                 unconfirmed++;
             }
         }
@@ -104,6 +105,7 @@ public class UsageSummaryService {
             actual,
             cost.pricedExecutions(),
             cost.unpricedExecutions(),
+            cost.awaitingExecutions(),
             cost.subscriptionExecutions(),
             priced,
             pending,
@@ -120,7 +122,7 @@ public class UsageSummaryService {
      * 새 질의로 두 벌 만들지 않으려는 것이다. 관리자 요약이 그룹 전체를 셀 때 쓴다. 사용자가 없으면 모두 0 이다.
      */
     public MonthlyUsageSummary monthly(Collection<Long> userIds, Instant from, Instant to) {
-        MonthlyUsageSummary sum = new MonthlyUsageSummary(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        MonthlyUsageSummary sum = new MonthlyUsageSummary(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         for (Long userId : userIds) {
             MonthlyUsageSummary one = monthly(userId, from, to);
             sum = new MonthlyUsageSummary(
@@ -128,6 +130,7 @@ public class UsageSummaryService {
                 sum.actualMicros() + one.actualMicros(),
                 sum.pricedExecutions() + one.pricedExecutions(),
                 sum.unpricedExecutions() + one.unpricedExecutions(),
+                sum.awaitingExecutions() + one.awaitingExecutions(),
                 sum.subscriptionExecutions() + one.subscriptionExecutions(),
                 sum.pricedSubagents() + one.pricedSubagents(),
                 sum.pendingSubagents() + one.pendingSubagents(),

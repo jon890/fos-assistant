@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.dto.PageActLog;
@@ -12,7 +14,7 @@ import com.bifos.assistant.connector.action.application.port.ControlPlaneActionR
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
-import com.bifos.assistant.orchestration.application.RunWorkLogs;
+import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -48,6 +50,7 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
     private final ConnectorSiteOwners owners;
     private final AgentExecutionRepository executions;
     private final RunWorkLogs contexts;
+    private final CardBrowserKeys keys;
 
 
     @Override
@@ -89,7 +92,7 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
         PageActResult result;
         try {
             // 읽은 것이 없는 길이라 조작이 지금 화면을 한 번 읽는다. 지금 화면이 승인한 탭일 때만 한다
-            result = acts.actApproved(user.id(), PageActScreen.unread(args.get("tab_id"), sites), args.get("screen"), steps.get(), stop, log(user, action));
+            result = acts.actApproved(browserKey(user, action), PageActScreen.unread(args.get("tab_id"), sites), args.get("screen"), steps.get(), stop, log(user, action));
         } catch (ApiException ex) {
             return BrowserTabRunners.held(ex);
         }
@@ -113,6 +116,8 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
                 + "마지막 단추는 직접 눌러 주세요" + alerts, tab);
             case SCREEN_CHANGED, PAGE_CHANGED -> ControlPlaneActionOutcome.failed("화면이 승인하실 때와 달라져 아무것도 하지 않았어요. 다시 부탁해 주시면 지금 화면으로 다시 여쭐게요" + alerts,
                 "screen_changed");
+            case PAGE_WAITING -> ControlPlaneActionOutcome.failed("앞에서 보낸 요청에 사이트가 아직 답하지 않아 이번 조작은 하지 않았어요. 앞 요청이 됐는지 화면에서 확인한 뒤 다시 부탁해 주세요"
+                + alerts, "page_waiting");
             case COVERED -> result.done() == 0
                 ? ControlPlaneActionOutcome.failed("팝업 같은 것이 단추를 덮고 있어 아무것도 하지 않았어요. 덮은 것을 닫은 뒤 다시 부탁해 주세요" + alerts, "covered")
                 : ControlPlaneActionOutcome.done("조작 " + result.done() + "개를 한 뒤 팝업 같은 것이 다음 단추를 덮어 남은 " + (total - result.done())
@@ -121,7 +126,7 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
                 + "개는 멈췄어요. 이어서 하려면 다시 부탁해 주세요" + alerts);
             case EDITOR_CLEARED -> ControlPlaneActionOutcome.failed("조작 " + result.done() + "개를 한 뒤 문단을 나눠 넣는 사이 칸의 글이 비어 남은 글을 넣지 않았어요. "
                 + "그 칸이 글을 보냈을 수 있으니 화면을 확인해 주세요" + alerts, "editor_cleared");
-            case TAKEN_OVER -> ControlPlaneActionOutcome.failed("직접 하시겠다고 해서 조작 " + result.done() + "개까지 하고 멈췄어요" + alerts, "taken_over");
+            case TAKEN_BEFORE, TAKEN_OVER -> ControlPlaneActionOutcome.failed("직접 하시겠다고 해서 조작 " + result.done() + "개까지 하고 멈췄어요" + alerts, "taken_over");
             case BROWSER_STOPPED -> ControlPlaneActionOutcome.failed("브라우저가 꺼져 있어 하지 않았어요", "browser_stopped");
             case UNKNOWN_TAB -> ControlPlaneActionOutcome.failed("탭이 없어졌거나 다른 작업이 쓰는 중이라 하지 않았어요", "unknown_tab");
             case NON_PUBLIC_ADDRESS -> ControlPlaneActionOutcome.failed("공개 웹이 아닌 주소라 하지 않았어요", "non_public_address");
@@ -137,13 +142,19 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
      */
     private static Optional<ControlPlaneActionOutcome> underDialog(PageActResult result, int total, String alerts) {
         return Optional.ofNullable(switch (result.status()) {
-            case SCREEN_CHANGED, PAGE_CHANGED -> ControlPlaneActionOutcome.failed(
+            case SCREEN_CHANGED, PAGE_CHANGED, PAGE_WAITING -> ControlPlaneActionOutcome.failed(
                 "사이트가 확인 창을 띄워 두어 아무것도 하지 않았어요. 화면을 열어 그 창에 직접 답한 뒤 다시 부탁해 주세요" + alerts, "dialog_open");
             case STOPPED -> ControlPlaneActionOutcome.done(
                 "조작 " + total + "개 가운데 " + result.done() + "개를 마친 뒤 사이트가 확인 창을 띄워 멈췄어요." + CHECK_UNDER_DIALOG + alerts);
             case DONE -> ControlPlaneActionOutcome.done("조작 " + total + "개를 했고 사이트가 확인 창을 띄웠어요." + CHECK_UNDER_DIALOG + alerts);
             default -> null;
         });
+    }
+
+
+    /** 승인 줄이 없으면 어느 일의 것도 아닌 열쇠다. */
+    private BrowserKey browserKey(CurrentUser user, ConnectorAction action) {
+        return action == null ? new BrowserKey(user.id(), BrowserTurnKeys.action(UUID.randomUUID())) : keys.of(action);
     }
 
 

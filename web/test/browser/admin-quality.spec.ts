@@ -101,6 +101,8 @@ function personalCategory(
       label: tier,
       provider: model === null ? null : "anthropic",
       model,
+      // 이름을 만들지 못한 모델은 비어 온다. 한 단계만 읽기 쉬운 이름을 둔다.
+      modelLabel: model === "claude-example-high" ? "Example High" : null,
       reasoningEffort,
     })),
     models: [],
@@ -116,6 +118,9 @@ async function fakeQuality(
   outcomes: unknown = { weeks: 8, connectors: [] },
   guide: unknown = { weeks: [] },
 ): Promise<void> {
+  await page.route("**/api/admin/quality/tool-denials**", (route) =>
+    route.fulfill({ status: 200, json: { days: 30, total: 0, reasons: [] } }),
+  );
   await page.route("**/api/admin/quality/task-outcomes**", (route) =>
     route.fulfill({ status: 200, json: outcomes }),
   );
@@ -148,10 +153,76 @@ async function fakeQuality(
   );
 }
 
-test("관리자 메뉴의 품질은 확인 기록을 최근 순으로 보이고 실패 기능의 까닭과 실행 트리 링크를 보인다 @both", async ({
+/** 확인 결과의 까닭 코드와 화면에 보일 글이다. 모르는 코드는 그대로 보인다. */
+const REASONS = [
+  ["MODEL_CREDENTIAL_MISSING", "평가 사용자에게 그 구독의 토큰이 없어요"],
+  ["MODEL_CREDENTIAL_REJECTED", "구독 토큰이 거절됐거나 만료됐어요"],
+  ["MODEL_QUOTA_EXHAUSTED", "모델 사용 한도가 찼어요"],
+  ["MODEL_UNAVAILABLE", "정한 모델을 쓸 수 없어요"],
+  ["MODEL_MISMATCH", "정한 모델이 아닌 모델로 돈 실행이 있어요"],
+  ["IMAGE_QUOTA_EXHAUSTED", "그림 서비스의 사용 한도가 찼어요"],
+  ["IMAGE_USES_OTHER_PROVIDER", "구독으로는 그림을 만들 수 없어"],
+  ["SOME_NEW_CODE", "SOME_NEW_CODE"],
+];
+
+test("관리자 메뉴의 품질은 확인 기록을 최근 순으로 보이고 실패, 환경 오류, 건너뜀과 기능마다의 까닭, 실행 트리 링크를 보인다 @both", async ({
   page,
 }, testInfo) => {
-  await fakeQuality(page, () => READY, [FAILED_CHECK, OLD_CHECK]);
+  const check = (index: number, results: unknown[], extra = {}) => ({
+    ...FAILED_CHECK,
+    publicId: `0195f1aa-0000-7000-8000-00000000001${index}`,
+    results,
+    ...extra,
+  });
+  const result = (feature: string, status: string, reasonCode: string) => ({
+    feature,
+    status,
+    reasonCode,
+    elapsedMs: 30_000,
+    conversationPublicId: null,
+    executionIds: [],
+  });
+  const environment = check(
+    1,
+    [result("TOOL_DISCOVERY", "FAILED", "ENVIRONMENT")],
+    { environmentError: true },
+  );
+  const skipped = check(
+    2,
+    [
+      FAILED_CHECK.results[1],
+      result("IMAGE", "SKIPPED", "IMAGE_USES_OTHER_PROVIDER"),
+    ],
+    { status: "PASSED" },
+  );
+  const mixed = check(3, [
+    result("MEMORY_READ", "FAILED", "FACT_MISSING"),
+    result("TOOL_DISCOVERY", "FAILED", "ENVIRONMENT"),
+  ]);
+  const reasoned = check(
+    4,
+    REASONS.map(([reasonCode], index) => ({
+      ...result(`FEATURE_${index}`, "FAILED", reasonCode),
+      servedModels:
+        reasonCode === "MODEL_MISMATCH"
+          ? [
+              {
+                provider: "anthropic",
+                model: "claude-example-other",
+                reasoningEffort: "low",
+              },
+            ]
+          : [],
+    })),
+  );
+  await fakeQuality(page, () => READY, [
+    FAILED_CHECK,
+    OLD_CHECK,
+    environment,
+    skipped,
+    mixed,
+    reasoned,
+  ]);
   await page.goto("/admin/people");
 
   await (
@@ -164,7 +235,7 @@ test("관리자 메뉴의 품질은 확인 기록을 최근 순으로 보이고 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("품질");
 
   const checks = page.getByTestId("quality-check");
-  await expect(checks).toHaveCount(2);
+  await expect(checks).toHaveCount(6);
   const failed = checks.nth(0);
   await expect(failed.getByText("실패", { exact: true })).toBeVisible();
   await expect(failed.getByText("배포")).toBeVisible();
@@ -180,9 +251,54 @@ test("관리자 메뉴의 품질은 확인 기록을 최근 순으로 보이고 
   await expect(
     checks.nth(1).getByTestId("quality-feature").getByRole("link"),
   ).toHaveCount(0);
+
+  await test.step("Control Plane 연결이 끊긴 확인은 「실패」 대신 「환경 오류」 다", async () => {
+    const row = checks.nth(2);
+    await expect(row.getByText("환경 오류", { exact: true })).toBeVisible();
+    await expect(row.getByText("실패", { exact: true })).toHaveCount(0);
+    const feature = row.getByTestId("quality-feature");
+    await expect(feature).toContainText("도구 찾기");
+    await expect(feature).toContainText(
+      "평가 비서의 Control Plane 연결이 없었어요",
+    );
+  });
+
+  await test.step("건너뛴 기능이 있어도 나머지가 통과한 확인은 「통과」 이고 그 기능은 실패 색이 아닌 「건너뜀」 이다", async () => {
+    const row = checks.nth(3);
+    await expect(row.getByText("실패", { exact: true })).toHaveCount(0);
+    await row.locator("summary").click();
+    const image = row.getByTestId("quality-feature").nth(1);
+    await expect(image).toContainText("그림 만들기 · 건너뜀");
+    await expect(image.getByText("건너뜀")).toHaveClass(
+      /text-muted-foreground/,
+    );
+  });
+
+  await test.step("규칙 미달과 환경 오류가 섞이면 「실패(일부 환경 오류)」 로 보여 진짜 실패를 가리지 않는다", async () => {
+    const row = checks.nth(4);
+    await expect(
+      row.getByText("실패(일부 환경 오류)", { exact: true }),
+    ).toBeVisible();
+    await expect(row.getByText("환경 오류", { exact: true })).toHaveCount(0);
+    await expect(row.getByTestId("quality-feature").nth(0)).toContainText(
+      "미리 넣은 기억이 답에 없어요",
+    );
+  });
+
+  await test.step("까닭 코드는 한국어로, 모르는 코드는 그대로 보이고 실제로 돈 모델을 보인다", async () => {
+    const features = checks.nth(5).getByTestId("quality-feature");
+    await expect(features).toHaveCount(REASONS.length);
+    for (const [index, [, text]] of REASONS.entries()) {
+      await expect(features.nth(index)).toContainText(text);
+    }
+    await expect(features.nth(4)).toContainText(
+      "실제로 돈 모델: claude-example-other · low",
+    );
+    await expect(features.nth(0)).not.toContainText("실제로 돈 모델");
+  });
 });
 
-test("맡긴 일 칸은 플러그인마다 주별 일 수, 한 번에 끝난 비율, 일당 token 과 판정 대기 수를 보이고 분모가 없는 주는 「-」 로 보인다 @both", async ({
+test("맡긴 일 칸과 공통 요령 칸은 주마다 일 수, 비율, 판정 못 한 수와 바뀐 날을 보이고 분모가 없는 주는 「-」 로 보인다 @both", async ({
   page,
 }) => {
   const week = {
@@ -194,306 +310,304 @@ test("맡긴 일 칸은 플러그인마다 주별 일 수, 한 번에 끝난 비
     abandoned: 0,
     undecided: 0,
   };
-  await fakeQuality(page, () => READY, [FAILED_CHECK], {
-    weeks: 2,
-    connectors: [
-      {
-        connector: "naver-shopping",
-        title: "네이버 쇼핑",
-        version: 1,
-        pending: 3,
-        weeks: [
-          {
-            ...week,
-            weekStart: "2026-11-30",
-            tasks: 5,
-            oneShot: 2,
-            failed: 2,
-            abandoned: 1,
-            oneShotRate: 0.5,
-            tokensPerTask: 12345,
-            playbookVersions: ["deadbeef"],
-            playbookChangeDates: ["2026-12-01"],
-          },
-          {
-            ...week,
-            weekStart: "2026-11-23",
-            tasks: 1,
-            abandoned: 1,
-            oneShotRate: null,
-            tokensPerTask: 800,
-          },
-        ],
-      },
-    ],
-  });
-  await page.goto("/admin/quality");
-
-  const section = page.getByRole("region", {
-    name: "맡긴 일이 한 번에 끝난 비율",
-  });
-  await expect(section.getByText("공용 파일 변경 2026-12-01")).toBeVisible();
-  const connector = section.getByTestId("task-outcome-connector");
-  await expect(
-    connector.getByRole("heading", { name: "네이버 쇼핑" }),
-  ).toBeVisible();
-  await expect(connector).toContainText("판정 대기 3건");
-  const weeks = connector.getByTestId("task-outcome-week");
-  await expect(weeks).toHaveCount(2);
-  await expect(weeks.nth(0)).toContainText("2026-11-30 주");
-  await expect(weeks.nth(0)).toContainText("50%");
-  await expect(weeks.nth(0)).toContainText("12,345");
-  await expect(weeks.nth(0)).toContainText("작업 지식 deadbeef");
-  await expect(weeks.nth(1)).not.toContainText("작업 지식");
-  await expect(
-    weeks.nth(1).getByRole("cell", { name: "-", exact: true }),
-  ).toBeVisible();
-});
-
-test("맡긴 일 판정이 없으면 빈 안내를 보이고, 확인 기록을 읽지 못해도 맡긴 일 칸은 보인다", async ({
-  page,
-}) => {
-  await fakeQuality(page, () => READY, []);
-  await page.route("**/api/admin/quality/checks", (route) =>
-    route.fulfill({ status: 500, json: {} }),
-  );
-  await page.goto("/admin/quality");
-
-  await expect(
-    page.getByText("불러오지 못했어요", { exact: true }),
-  ).toBeVisible();
-  await expect(page.getByText("아직 판정한 일이 없어요")).toBeVisible();
-  await expect(
-    page.getByText("아직 화면 도구를 쓴 실행이 없어요"),
-  ).toBeVisible();
-});
-
-test("공통 요령 칸은 주별 실행 수, 먼저 읽은 비율, 판정 못 한 실행 수와 공통 요령이 바뀐 날을 보이고 판정한 실행이 없는 주는 「-」 로 보인다", async ({
-  page,
-}) => {
-  await fakeQuality(page, () => READY, [FAILED_CHECK], undefined, {
-    weeks: [
-      {
-        weekStart: "2026-12-07",
-        runs: 4,
-        readFirst: 3,
-        undecided: 1,
-        rate: 0.75,
-        guideChangeDates: ["2026-12-08"],
-      },
-      {
-        weekStart: "2026-11-30",
-        runs: 0,
-        readFirst: 0,
-        undecided: 2,
-        rate: null,
-        guideChangeDates: [],
-      },
-    ],
-  });
-  await page.goto("/admin/quality");
-
-  const section = page.getByRole("region", {
-    name: "브라우저 일에서 공통 요령을 먼저 읽은 비율",
-  });
-  const weeks = section.getByTestId("browser-guide-week");
-  await expect(weeks).toHaveCount(2);
-  await expect(weeks.nth(0)).toContainText("2026-12-07 주");
-  await expect(weeks.nth(0)).toContainText("공통 요령 변경 2026-12-08");
-  // 열 순서는 주, 실행 수, 먼저 읽음, 판정 못 함이다. 값이 다른 열에 들어가면 여기서 깨진다.
-  const first = weeks.nth(0).getByRole("cell");
-  await expect(first.nth(1)).toHaveText("4");
-  await expect(first.nth(2)).toHaveText("75%");
-  await expect(first.nth(3)).toHaveText("1");
-  await expect(weeks.nth(1)).not.toContainText("공통 요령 변경");
-  const second = weeks.nth(1).getByRole("cell");
-  await expect(second.nth(1)).toHaveText("0");
-  await expect(second.nth(2)).toHaveText("-");
-  await expect(second.nth(3)).toHaveText("2");
-});
-
-test("공통 요령 칸은 서버 라우트를 거쳐 Control Plane 의 주별 값을 읽어 실패 안내 없이 표나 빈 안내를 보인다", async ({
-  page,
-}) => {
-  await fakeQuality(page, () => READY, [], undefined, null);
-  const guide = page.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname === "/api/admin/quality/browser-guide",
-  );
-  await page.goto("/admin/quality");
-
-  const response = await guide;
-  expect(
-    response.status(),
-    "서버 라우트가 Control Plane 의 응답을 그대로 넘긴다",
-  ).toBe(200);
-  const body = (await response.json()) as { weeks: { weekStart: string }[] };
-  expect(body.weeks, "기본 8주를 최근 주부터 낸다").toHaveLength(8);
-  const section = page.getByRole("region", {
-    name: "브라우저 일에서 공통 요령을 먼저 읽은 비율",
-  });
-  await expect(
-    section
-      .getByText("아직 화면 도구를 쓴 실행이 없어요")
-      .or(section.getByTestId("browser-guide-week").first()),
-  ).toBeVisible();
-  await expect(
-    section.getByText("공통 요령 읽은 비율을 불러오지 못했어요"),
-  ).toHaveCount(0);
-});
-
-test("화면 도구를 쓴 실행이 없으면 공통 요령 칸에 빈 안내를 보이고, 읽지 못하면 「다시 읽기」 로 표를 다시 불러온다", async ({
-  page,
-}) => {
-  const empty = {
-    weeks: [
-      {
-        weekStart: "2026-12-07",
-        runs: 0,
-        readFirst: 0,
-        undecided: 0,
-        rate: null,
-        guideChangeDates: ["2026-12-08"],
-      },
-    ],
-  };
-  await fakeQuality(page, () => READY, [], undefined, empty);
-  await page.goto("/admin/quality");
-  const section = page.getByRole("region", {
-    name: "브라우저 일에서 공통 요령을 먼저 읽은 비율",
-  });
-  await expect(
-    section.getByText("아직 화면 도구를 쓴 실행이 없어요"),
-  ).toBeVisible();
-
-  let calls = 0;
-  await page.route("**/api/admin/quality/browser-guide**", (route) => {
-    calls += 1;
-    return calls === 1
-      ? route.fulfill({ status: 500, json: {} })
-      : route.fulfill({
-          status: 200,
-          json: {
-            weeks: [
-              {
-                weekStart: "2026-12-07",
-                runs: 2,
-                readFirst: 1,
-                undecided: 0,
-                rate: 0.5,
-                guideChangeDates: [],
-              },
-            ],
-          },
-        });
-  });
-  await page.reload();
-  await expect(
-    section.getByText("공통 요령 읽은 비율을 불러오지 못했어요"),
-  ).toBeVisible();
-  await section.getByRole("button", { name: "다시 읽기" }).click();
-  await expect(section.getByTestId("browser-guide-week")).toContainText("50%");
-});
-
-test("Control Plane 연결이 끊겨 실패한 확인은 「실패」 대신 「환경 오류」 로 보이고 기능에 그 까닭을 보인다", async ({
-  page,
-}) => {
-  const environment = {
-    ...FAILED_CHECK,
-    results: [
-      {
-        feature: "TOOL_DISCOVERY",
-        status: "FAILED",
-        reasonCode: "ENVIRONMENT",
-        elapsedMs: 30_000,
-        conversationPublicId: null,
-        executionIds: [42],
-      },
-    ],
-    environmentError: true,
-  };
-  await fakeQuality(page, () => READY, [environment]);
-  await page.goto("/admin/quality");
-
-  const row = page.getByTestId("quality-check");
-  await expect(row.getByText("환경 오류", { exact: true })).toBeVisible();
-  await expect(row.getByText("실패", { exact: true })).toHaveCount(0);
-  const feature = row.getByTestId("quality-feature");
-  await expect(feature).toContainText("도구 찾기");
-  await expect(feature).toContainText(
-    "평가 비서의 Control Plane 연결이 없었어요",
-  );
-});
-
-test("건너뛴 기능이 있어도 나머지가 통과한 확인은 「통과」 로 보이고 그 기능은 실패 색이 아닌 「건너뜀」 이다 @both", async ({
-  page,
-}) => {
-  await fakeQuality(page, () => READY, [
+  await fakeQuality(
+    page,
+    () => READY,
+    [FAILED_CHECK],
     {
-      ...FAILED_CHECK,
-      status: "PASSED",
-      results: [
-        FAILED_CHECK.results[1],
+      weeks: 2,
+      connectors: [
         {
-          feature: "IMAGE",
-          status: "SKIPPED",
-          reasonCode: "IMAGE_USES_OTHER_PROVIDER",
-          elapsedMs: 0,
-          conversationPublicId: null,
-          executionIds: [],
+          connector: "naver-shopping",
+          title: "네이버 쇼핑",
+          version: 1,
+          pending: 3,
+          weeks: [
+            {
+              ...week,
+              weekStart: "2026-11-30",
+              tasks: 5,
+              oneShot: 2,
+              failed: 2,
+              abandoned: 1,
+              oneShotRate: 0.5,
+              tokensPerTask: 12345,
+              playbookVersions: ["deadbeef"],
+              playbookChangeDates: ["2026-12-01"],
+            },
+            {
+              ...week,
+              weekStart: "2026-11-23",
+              tasks: 1,
+              abandoned: 1,
+              oneShotRate: null,
+              tokensPerTask: 800,
+            },
+          ],
         },
       ],
     },
-  ]);
+    {
+      weeks: [
+        {
+          weekStart: "2026-12-07",
+          runs: 4,
+          readFirst: 3,
+          undecided: 1,
+          rate: 0.75,
+          guideChangeDates: ["2026-12-08"],
+        },
+        {
+          weekStart: "2026-11-30",
+          runs: 0,
+          readFirst: 0,
+          undecided: 2,
+          rate: null,
+          guideChangeDates: [],
+        },
+      ],
+    },
+  );
   await page.goto("/admin/quality");
 
-  const check = page.getByTestId("quality-check");
-  await expect(check.getByText("실패", { exact: true })).toHaveCount(0);
-  await check.locator("summary").click();
-  const image = check.getByTestId("quality-feature").nth(1);
-  await expect(image).toContainText("그림 만들기 · 건너뜀");
-  await expect(image.getByText("건너뜀")).toHaveClass(/text-muted-foreground/);
+  await test.step("플러그인마다 주별 일 수, 한 번에 끝난 비율, 일당 token, 판정 대기 수를 보인다", async () => {
+    const section = page.getByRole("region", {
+      name: "맡긴 일이 한 번에 끝난 비율",
+    });
+    await expect(section.getByText("공용 파일 변경 2026-12-01")).toBeVisible();
+    const connector = section.getByTestId("task-outcome-connector");
+    await expect(
+      connector.getByRole("heading", { name: "네이버 쇼핑" }),
+    ).toBeVisible();
+    await expect(connector).toContainText("판정 대기 3건");
+    const weeks = connector.getByTestId("task-outcome-week");
+    await expect(weeks).toHaveCount(2);
+    await expect(weeks.nth(0)).toContainText("2026-11-30 주");
+    await expect(weeks.nth(0)).toContainText("50%");
+    await expect(weeks.nth(0)).toContainText("12,345");
+    await expect(weeks.nth(0)).toContainText("작업 지식 deadbeef");
+    await expect(weeks.nth(1)).not.toContainText("작업 지식");
+    await expect(
+      weeks.nth(1).getByRole("cell", { name: "-", exact: true }),
+    ).toBeVisible();
+  });
+
+  await test.step("공통 요령은 주별 실행 수, 먼저 읽은 비율, 판정 못 한 실행 수를 보인다", async () => {
+    const section = page.getByRole("region", {
+      name: "브라우저 일에서 공통 요령을 먼저 읽은 비율",
+    });
+    const weeks = section.getByTestId("browser-guide-week");
+    await expect(weeks).toHaveCount(2);
+    await expect(weeks.nth(0)).toContainText("2026-12-07 주");
+    await expect(weeks.nth(0)).toContainText("공통 요령 변경 2026-12-08");
+    // 열 순서는 주, 실행 수, 먼저 읽음, 판정 못 함이다. 값이 다른 열에 들어가면 여기서 깨진다.
+    const first = weeks.nth(0).getByRole("cell");
+    await expect(first.nth(1)).toHaveText("4");
+    await expect(first.nth(2)).toHaveText("75%");
+    await expect(first.nth(3)).toHaveText("1");
+    await expect(weeks.nth(1)).not.toContainText("공통 요령 변경");
+    const second = weeks.nth(1).getByRole("cell");
+    await expect(second.nth(1)).toHaveText("0");
+    await expect(second.nth(2)).toHaveText("-");
+    await expect(second.nth(3)).toHaveText("2");
+  });
 });
 
-test("규칙 미달과 환경 오류가 섞인 확인은 「실패(일부 환경 오류)」 로 보여 진짜 실패를 가리지 않는다", async ({
+test("맡긴 일과 공통 요령은 값이 없으면 빈 안내를 보이고, 확인 기록이나 공통 요령을 읽지 못해도 나머지 칸은 보이며 「다시 읽기」 로 다시 불러온다", async ({
   page,
 }) => {
-  const mixed = {
-    ...FAILED_CHECK,
-    results: [
-      {
-        feature: "MEMORY_READ",
-        status: "FAILED",
-        reasonCode: "FACT_MISSING",
-        elapsedMs: 12_000,
-        conversationPublicId: null,
-        executionIds: [43],
-      },
-      {
-        feature: "TOOL_DISCOVERY",
-        status: "FAILED",
-        reasonCode: "ENVIRONMENT",
-        elapsedMs: 30_000,
-        conversationPublicId: null,
-        executionIds: [44],
-      },
-    ],
-    environmentError: false,
-  };
-  await fakeQuality(page, () => READY, [mixed]);
-  await page.goto("/admin/quality");
+  const section = page.getByRole("region", {
+    name: "브라우저 일에서 공통 요령을 먼저 읽은 비율",
+  });
 
-  const row = page.getByTestId("quality-check");
-  await expect(
-    row.getByText("실패(일부 환경 오류)", { exact: true }),
-  ).toBeVisible();
-  await expect(row.getByText("환경 오류", { exact: true })).toHaveCount(0);
-  await expect(row.getByTestId("quality-feature").nth(0)).toContainText(
-    "미리 넣은 기억이 답에 없어요",
-  );
+  await test.step("확인 기록을 읽지 못해도 맡긴 일 칸은 빈 안내를, 공통 요령 칸은 Control Plane 의 주별 값을 보인다", async () => {
+    await fakeQuality(page, () => READY, [], undefined, null);
+    await page.route("**/api/admin/quality/checks", (route) =>
+      route.fulfill({ status: 500, json: {} }),
+    );
+    const guide = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/admin/quality/browser-guide",
+    );
+    await page.goto("/admin/quality");
+
+    const response = await guide;
+    expect(
+      response.status(),
+      "서버 라우트가 Control Plane 의 응답을 그대로 넘긴다",
+    ).toBe(200);
+    const body = (await response.json()) as { weeks: { weekStart: string }[] };
+    expect(body.weeks, "기본 8주를 최근 주부터 낸다").toHaveLength(8);
+    await expect(
+      section
+        .getByText("아직 화면 도구를 쓴 실행이 없어요")
+        .or(section.getByTestId("browser-guide-week").first()),
+    ).toBeVisible();
+    await expect(
+      section.getByText("공통 요령 읽은 비율을 불러오지 못했어요"),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText("불러오지 못했어요", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("아직 판정한 일이 없어요")).toBeVisible();
+  });
+
+  await test.step("화면 도구를 쓴 실행이 없는 주만 있으면 빈 안내를 보인다", async () => {
+    const empty = {
+      weeks: [
+        {
+          weekStart: "2026-12-07",
+          runs: 0,
+          readFirst: 0,
+          undecided: 0,
+          rate: null,
+          guideChangeDates: ["2026-12-08"],
+        },
+      ],
+    };
+    await fakeQuality(page, () => READY, [], undefined, empty);
+    await page.goto("/admin/quality");
+    await expect(
+      section.getByText("아직 화면 도구를 쓴 실행이 없어요"),
+    ).toBeVisible();
+  });
+
+  await test.step("읽지 못하면 알리고 「다시 읽기」 로 표를 다시 불러온다", async () => {
+    let calls = 0;
+    await page.route("**/api/admin/quality/browser-guide**", (route) => {
+      calls += 1;
+      return calls === 1
+        ? route.fulfill({ status: 500, json: {} })
+        : route.fulfill({
+            status: 200,
+            json: {
+              weeks: [
+                {
+                  weekStart: "2026-12-07",
+                  runs: 2,
+                  readFirst: 1,
+                  undecided: 0,
+                  rate: 0.5,
+                  guideChangeDates: [],
+                },
+              ],
+            },
+          });
+    });
+    await page.reload();
+    await expect(
+      section.getByText("공통 요령 읽은 비율을 불러오지 못했어요"),
+    ).toBeVisible();
+    await section.getByRole("button", { name: "다시 읽기" }).click();
+    await expect(section.getByTestId("browser-guide-week")).toContainText(
+      "50%",
+    );
+  });
 });
 
-test("도는 확인을 다시 읽다 한 번 실패해도 다음 차례에 다시 읽어 결과를 보인다", async ({
+test("서버가 막은 플러그인 도구를 이유별로 많은 것부터 보이고, 모르는 이유와 빈 값, 읽기 실패도 알린다", async ({
+  page,
+}) => {
+  await fakeQuality(page, () => READY, []);
+  const denials = "**/api/admin/quality/tool-denials**";
+  const section = page.getByRole("region", {
+    name: "서버가 막은 플러그인 도구",
+  });
+
+  await test.step("Control Plane 의 값을 서버 라우트가 그대로 넘긴다", async () => {
+    await page.unroute(denials);
+    const read = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/admin/quality/tool-denials",
+    );
+    await page.goto("/admin/quality");
+    const response = await read;
+    expect(response.status()).toBe(200);
+    expect(((await response.json()) as { days: number }).days).toBe(30);
+  });
+
+  await test.step("이유마다 횟수와 도구를 서버가 준 차례로 보이고, 모르는 이유는 코드를 함께 적는다", async () => {
+    await page.route(denials, (route) =>
+      route.fulfill({
+        status: 200,
+        json: {
+          days: 30,
+          total: 1236,
+          reasons: [
+            {
+              reason: "READ_ONLY_RUN",
+              count: 1234,
+              tools: [
+                {
+                  connector: "example",
+                  title: "예시 플러그인",
+                  tool: "write_note",
+                  count: 1230,
+                },
+                {
+                  connector: "example",
+                  title: "예시 플러그인",
+                  tool: "send_note",
+                  count: 4,
+                },
+              ],
+            },
+            {
+              reason: "NEW_REASON",
+              count: 2,
+              tools: [
+                { connector: "other", title: "other", tool: "read", count: 2 },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    await page.reload();
+    const reasons = section.getByTestId("tool-denial-reason");
+    await expect(reasons).toHaveCount(2);
+    await expect(
+      reasons.nth(0).getByRole("heading", {
+        name: "살펴보기나 예약 작업처럼 읽기만 하는 실행이라 막았어요",
+      }),
+    ).toBeVisible();
+    await expect(reasons.nth(0)).toContainText("1,234번");
+    const cells = reasons
+      .nth(0)
+      .getByTestId("tool-denial-tool")
+      .nth(0)
+      .getByRole("cell");
+    await expect(cells).toHaveText(["예시 플러그인", "write_note", "1,230"]);
+    await expect(
+      reasons.nth(1).getByRole("heading", {
+        name: "아직 설명이 없는 이유예요 (NEW_REASON)",
+      }),
+    ).toBeVisible();
+  });
+
+  await test.step("읽지 못하면 알리고 「다시 읽기」 로 다시 불러와 빈 안내를 보인다", async () => {
+    let calls = 0;
+    await page.route(denials, (route) => {
+      calls += 1;
+      return calls === 1
+        ? route.fulfill({ status: 500, json: {} })
+        : route.fulfill({
+            status: 200,
+            json: { days: 30, total: 0, reasons: [] },
+          });
+    });
+    await page.reload();
+    await expect(
+      section.getByText("막은 도구를 불러오지 못했어요"),
+    ).toBeVisible();
+    await section.getByRole("button", { name: "다시 읽기" }).click();
+    await expect(
+      section.getByText("최근 30일 동안 막은 도구가 없어요"),
+    ).toBeVisible();
+  });
+});
+
+test("도는 확인을 다시 읽다 한 번 실패해도 다음 차례에 다시 읽어 결과를 보이고, 그 사이 다른 확인이 돌면 「다시 확인」 이 알린다", async ({
   page,
 }) => {
   await page.clock.install();
@@ -538,37 +652,33 @@ test("도는 확인을 다시 읽다 한 번 실패해도 다음 차례에 다�
   await page.clock.runFor(10_000);
   await expect(row.getByText("실패", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "확인 시작" })).toBeEnabled();
+
+  await test.step("이미 도는 확인이 있으면 「다시 확인」 이 그 사실을 알린다", async () => {
+    await page.route(
+      `**/api/admin/quality/checks/${FAILED_CHECK.publicId}/retry`,
+      (route) =>
+        route.fulfill({
+          status: 200,
+          json: { ...FAILED_CHECK, status: "FAILED" },
+        }),
+    );
+
+    const retry = page
+      .getByTestId("quality-check")
+      .getByRole("button", { name: "다시 확인" });
+    await clickAndWaitForResponse(
+      page,
+      retry,
+      "POST",
+      /\/api\/admin\/quality\/checks\/[^/]+\/retry$/,
+    );
+    await expect(
+      page.getByRole("status").filter({ hasText: "이미 확인이 돌고 있어요" }),
+    ).toBeVisible();
+  });
 });
 
-test("이미 도는 확인이 있으면 「다시 확인」 이 그 사실을 알린다", async ({
-  page,
-}) => {
-  await fakeQuality(page, () => READY, [FAILED_CHECK]);
-  await page.route(
-    `**/api/admin/quality/checks/${FAILED_CHECK.publicId}/retry`,
-    (route) =>
-      route.fulfill({
-        status: 200,
-        json: { ...FAILED_CHECK, status: "FAILED" },
-      }),
-  );
-  await page.goto("/admin/quality");
-
-  const retry = page
-    .getByTestId("quality-check")
-    .getByRole("button", { name: "다시 확인" });
-  await clickAndWaitForResponse(
-    page,
-    retry,
-    "POST",
-    /\/api\/admin\/quality\/checks\/[^/]+\/retry$/,
-  );
-  await expect(
-    page.getByRole("status").filter({ hasText: "이미 확인이 돌고 있어요" }),
-  ).toBeVisible();
-});
-
-test("평가 사용자가 없으면 기록 대신 준비 칸만 보이고, 준비하면 기록 칸이 나온다", async ({
+test("평가 사용자가 없으면 준비 칸만 보이다 준비하면 기록 칸이 나오고, 준비가 덜 끝났으면 남은 일을 안내한다", async ({
   page,
 }) => {
   let prepared = false;
@@ -609,31 +719,31 @@ test("평가 사용자가 없으면 기록 대신 준비 칸만 보이고, 준�
     page.getByRole("heading", { name: "배포 뒤 확인" }),
   ).toBeVisible();
   await expect(page.getByText("아직 확인 기록이 없어요")).toBeVisible();
-});
 
-test("평가 사용자 준비가 덜 끝났으면 실행 공간과 커리어 담당 안내를 보인다 @both", async ({
-  page,
-}) => {
-  await fakeQuality(
-    page,
-    () => ({
-      ready: false,
-      hermesProfile: "evaluation",
-      missing: ["POLICY_REGISTRATION_REQUIRED", "CAREER_SPECIALIST"],
-    }),
-    [],
-  );
-  await page.goto("/admin/quality");
+  await test.step("준비가 덜 끝났으면 실행 공간과 커리어 담당 안내를 보이고 기록 칸은 그대로 보인다", async () => {
+    await fakeQuality(
+      page,
+      () => ({
+        ready: false,
+        hermesProfile: "evaluation",
+        missing: ["POLICY_REGISTRATION_REQUIRED", "CAREER_SPECIALIST"],
+      }),
+      [],
+    );
+    await page.goto("/admin/quality");
 
-  const panel = page.getByTestId("evaluation-user");
-  await expect(panel).toContainText(
-    "실행 공간과 사진 정책에 평가 profile 등록이 필요해요",
-  );
-  await expect(panel).toContainText("커리어 담당 연결이 준비되지 않았어요");
-  await expect(panel.getByRole("button", { name: "다시 준비" })).toBeEnabled();
-  await expect(
-    page.getByRole("heading", { name: "배포 뒤 확인" }),
-  ).toBeVisible();
+    const panel = page.getByTestId("evaluation-user");
+    await expect(panel).toContainText(
+      "실행 공간과 사진 정책에 평가 profile 등록이 필요해요",
+    );
+    await expect(panel).toContainText("커리어 담당 연결이 준비되지 않았어요");
+    await expect(
+      panel.getByRole("button", { name: "다시 준비" }),
+    ).toBeEnabled();
+    await expect(
+      page.getByRole("heading", { name: "배포 뒤 확인" }),
+    ).toBeVisible();
+  });
 });
 
 test("요약의 이번 달 사용량 카드는 평가 사용자의 실행을 「평가」 한 줄로 따로 보인다", async ({
@@ -760,85 +870,23 @@ async function fakeEvals(page: Page, evals: () => unknown[]): Promise<void> {
   );
 }
 
-test("평가 기록은 묶음 결과와 문항 결과를 보이고 남긴 대화와 실행 트리로 잇는다", async ({
+test("「지금 돌리기」 는 고른 묶음과 단계로 평가를 시작하고, 평가 기록은 묶음과 문항 결과를 보이며, 도는 평가가 있으면 막는다", async ({
   page,
 }) => {
-  await fakeQuality(page, () => READY, []);
-  await fakeEvals(page, () => [FINISHED_EVAL]);
-  await page.goto("/admin/quality");
-
-  const row = page.getByTestId("quality-eval");
-  await expect(row).toHaveCount(1);
-  await expect(row.getByText("실패", { exact: true })).toBeVisible();
-  await expect(row).toContainText("답변 품질, 서비스 개념");
-  await expect(row).toContainText("High");
-  await expect(row.getByText("모델 호출 4회")).toBeVisible();
-  const bundles = row.getByTestId("quality-eval-bundle");
-  await expect(bundles.nth(0)).toContainText("사람 비교 대기");
-  await expect(bundles.nth(1)).toContainText("미달");
-  const items = row.getByTestId("quality-eval-item");
-  await expect(items.nth(0)).toContainText("사람 비교");
-  await expect(
-    items.nth(0).getByRole("link", { name: "대화 보기" }),
-  ).toHaveAttribute(
-    "href",
-    "/admin/quality/conversations/0195f1aa-0000-7000-8000-0000000000c2",
-  );
-  await expect(items.nth(1)).toContainText(
-    "규칙에 미달했어요, MISSING_WORD:파일 공간",
-  );
-  await expect(
-    items.nth(1).getByRole("link", { name: "실행 #52" }),
-  ).toHaveAttribute("href", "/admin/quality/executions/52");
-});
-
-test("도는 평가가 있으면 「지금 돌리기」 를 막고 그 줄로 가는 길을 보인다", async ({
-  page,
-}) => {
-  const running = {
-    ...FINISHED_EVAL,
-    status: "RUNNING",
-    finishedAt: null,
-    elapsedMs: null,
-    bundles: FINISHED_EVAL.bundles.map((bundle) => ({
-      ...bundle,
-      status: null,
-    })),
-  };
-  await fakeQuality(page, () => READY, []);
-  await fakeEvals(page, () => [running]);
-  await page.goto("/admin/quality");
-
-  await expect(
-    page.getByTestId("quality-eval").getByText("모델 호출 집계 중"),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "지금 돌리기" }),
-  ).toBeDisabled();
-  const notice = page
-    .getByRole("status")
-    .filter({ hasText: "평가가 돌고 있어요" });
-  await expect(
-    notice.getByRole("link", { name: "도는 평가 보기" }),
-  ).toHaveAttribute("href", `#eval-${running.publicId}`);
-  await expect(
-    page.getByTestId("quality-eval").getByText("평가 중", { exact: true }),
-  ).toBeVisible();
-});
-
-test("「지금 돌리기」 는 고른 묶음과 모델 단계로 평가를 시작하고 새 줄을 보인다", async ({
-  page,
-}) => {
-  let started = false;
+  let current: unknown[] = [];
   let body: unknown = null;
   await fakeQuality(page, () => READY, []);
-  await fakeEvals(page, () =>
-    started ? [{ ...FINISHED_EVAL, status: "PASSED" }] : [],
-  );
+  await fakeEvals(page, () => current);
   await page.route("**/api/admin/quality/evals", (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     body = route.request().postDataJSON();
-    started = true;
+    // 묶음을 모두 고르면 이미 도는 평가가 있다고 답하고, 하나를 빼면 새 평가를 시작한다.
+    if ((body as { bundles: string[] }).bundles.length === 0)
+      return route.fulfill({
+        status: 200,
+        json: { ...FINISHED_EVAL, status: "RUNNING" },
+      });
+    current = [FINISHED_EVAL];
     return route.fulfill({
       status: 202,
       json: { ...FINISHED_EVAL, status: "RUNNING" },
@@ -847,54 +895,99 @@ test("「지금 돌리기」 는 고른 묶음과 모델 단계로 평가를 시
   await page.goto("/admin/quality");
   await expect(page.getByText("아직 평가 기록이 없어요")).toBeVisible();
 
-  await page.getByRole("button", { name: "지금 돌리기" }).click();
-  const dialog = page.getByRole("dialog", { name: "지금 돌리기" });
-  await expect(dialog.getByRole("checkbox")).toHaveCount(2);
-  await dialog.getByRole("checkbox", { name: /서비스 개념/ }).uncheck();
-  await dialog.getByLabel("모델 단계").selectOption("PRO");
-  await clickAndWaitForResponse(
-    page,
-    dialog.getByRole("button", { name: "평가 시작" }),
-    "POST",
-    /\/api\/admin\/quality\/evals$/,
-  );
+  await test.step("묶음을 모두 고르고 단계를 고르지 않으면 전체를 기본 단계로 보낸다", async () => {
+    await page.getByRole("button", { name: "지금 돌리기" }).click();
+    await clickAndWaitForResponse(
+      page,
+      page.getByRole("dialog").getByRole("button", { name: "평가 시작" }),
+      "POST",
+      /\/api\/admin\/quality\/evals$/,
+    );
 
-  expect(body).toEqual({ bundles: ["answer-quality"], tier: "PRO" });
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(
-    page.getByRole("status").filter({ hasText: "평가를 시작했어요" }),
-  ).toBeVisible();
-  await expect(page.getByTestId("quality-eval")).toHaveCount(1);
-});
-
-test("「지금 돌리기」 에서 묶음을 모두 고르고 단계를 고르지 않으면 전체를 기본 단계로 보낸다", async ({
-  page,
-}) => {
-  let body: unknown = null;
-  await fakeQuality(page, () => READY, []);
-  await fakeEvals(page, () => []);
-  await page.route("**/api/admin/quality/evals", (route) => {
-    if (route.request().method() !== "POST") return route.fallback();
-    body = route.request().postDataJSON();
-    return route.fulfill({
-      status: 200,
-      json: { ...FINISHED_EVAL, status: "RUNNING" },
-    });
+    expect(body).toEqual({ bundles: [] });
+    await expect(
+      page.getByRole("status").filter({ hasText: "이미 평가가 돌고 있어요" }),
+    ).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
-  await page.goto("/admin/quality");
 
-  await page.getByRole("button", { name: "지금 돌리기" }).click();
-  await clickAndWaitForResponse(
-    page,
-    page.getByRole("dialog").getByRole("button", { name: "평가 시작" }),
-    "POST",
-    /\/api\/admin\/quality\/evals$/,
-  );
+  await test.step("고른 묶음과 모델 단계로 시작하고 새 줄을 보인다", async () => {
+    await page.getByRole("button", { name: "지금 돌리기" }).click();
+    const dialog = page.getByRole("dialog", { name: "지금 돌리기" });
+    await expect(dialog.getByRole("checkbox")).toHaveCount(2);
+    await dialog.getByRole("checkbox", { name: /서비스 개념/ }).uncheck();
+    await dialog.getByLabel("모델 단계").selectOption("PRO");
+    await clickAndWaitForResponse(
+      page,
+      dialog.getByRole("button", { name: "평가 시작" }),
+      "POST",
+      /\/api\/admin\/quality\/evals$/,
+    );
 
-  expect(body).toEqual({ bundles: [] });
-  await expect(
-    page.getByRole("status").filter({ hasText: "이미 평가가 돌고 있어요" }),
-  ).toBeVisible();
+    expect(body).toEqual({ bundles: ["answer-quality"], tier: "PRO" });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(
+      page.getByRole("status").filter({ hasText: "평가를 시작했어요" }),
+    ).toBeVisible();
+    await expect(page.getByTestId("quality-eval")).toHaveCount(1);
+  });
+
+  await test.step("기록은 묶음 결과와 문항 결과를 보이고 남긴 대화와 실행 트리로 잇는다", async () => {
+    const row = page.getByTestId("quality-eval");
+    await expect(row).toHaveCount(1);
+    await expect(row.getByText("실패", { exact: true })).toBeVisible();
+    await expect(row).toContainText("답변 품질, 서비스 개념");
+    await expect(row).toContainText("High");
+    await expect(row.getByText("모델 호출 4회")).toBeVisible();
+    const bundles = row.getByTestId("quality-eval-bundle");
+    await expect(bundles.nth(0)).toContainText("사람 비교 대기");
+    await expect(bundles.nth(1)).toContainText("미달");
+    const items = row.getByTestId("quality-eval-item");
+    await expect(items.nth(0)).toContainText("사람 비교");
+    await expect(
+      items.nth(0).getByRole("link", { name: "대화 보기" }),
+    ).toHaveAttribute(
+      "href",
+      "/admin/quality/conversations/0195f1aa-0000-7000-8000-0000000000c2",
+    );
+    await expect(items.nth(1)).toContainText(
+      "규칙에 미달했어요, MISSING_WORD:파일 공간",
+    );
+    await expect(
+      items.nth(1).getByRole("link", { name: "실행 #52" }),
+    ).toHaveAttribute("href", "/admin/quality/executions/52");
+  });
+
+  await test.step("도는 평가가 있으면 「지금 돌리기」 를 막고 그 줄로 가는 길을 보인다", async () => {
+    const running = {
+      ...FINISHED_EVAL,
+      status: "RUNNING",
+      finishedAt: null,
+      elapsedMs: null,
+      bundles: FINISHED_EVAL.bundles.map((bundle) => ({
+        ...bundle,
+        status: null,
+      })),
+    };
+    current = [running];
+    await page.reload();
+
+    await expect(
+      page.getByTestId("quality-eval").getByText("모델 호출 집계 중"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "지금 돌리기" }),
+    ).toBeDisabled();
+    const notice = page
+      .getByRole("status")
+      .filter({ hasText: "평가가 돌고 있어요" });
+    await expect(
+      notice.getByRole("link", { name: "도는 평가 보기" }),
+    ).toHaveAttribute("href", `#eval-${running.publicId}`);
+    await expect(
+      page.getByTestId("quality-eval").getByText("평가 중", { exact: true }),
+    ).toBeVisible();
+  });
 });
 
 test("평가 대화는 보낸 글과 답을 읽기 전용으로 보이고, 지운 대화는 없다고 알린다", async ({
@@ -947,164 +1040,109 @@ test("평가 대화는 보낸 글과 답을 읽기 전용으로 보이고, 지�
   await expect(page.getByText("대화가 없어요")).toBeVisible();
 });
 
-test("확인 모델 칸은 켠 구독의 모델이 있는 단계만 보이고, 고르면 저장하는 동안 막고, 「공용 모델로」 를 고르면 비운다 @both", async ({
+test("확인 모델 칸은 켠 구독의 단계만 보여 저장하고, 저장이 거절되면 앞 값으로 되돌리며, 저장된 값이 깨졌으면 다시 고르게 한다", async ({
   page,
 }) => {
   await fakeQuality(page, () => READY, []);
-  const requests: { method: string; body: unknown }[] = [];
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route("**/api/admin/quality/check-model", async (route) => {
-    const method = route.request().method();
-    if (method === "GET") return route.fallback();
-    requests.push({ method, body: route.request().postDataJSON() });
-    if (method === "DELETE") return route.fulfill({ status: 204 });
-    await held;
-    return route.fulfill({
-      status: 200,
-      json: { category: "claude", tier: "HIGH", unreadable: false },
-    });
-  });
-  await page.goto("/admin/quality");
-
   const box = page.getByTestId("quality-check-model");
   const select = box.getByLabel("확인에 쓰는 모델");
-  await expect(select.locator("option")).toHaveText([
-    "공용 모델로",
-    "Claude · Medium · claude-example-medium · medium",
-    "Claude · High · claude-example-high · high",
-  ]);
-  await expect(box).toContainText("지금은 공용 모델로 확인해요.");
 
-  await select.selectOption("claude:HIGH");
-  await expect(select).toBeDisabled();
-  release();
-  await expect(select).toBeEnabled();
-  await expect(box).toContainText(
-    "지금 고른 값: Claude · High · claude-example-high · high",
-  );
-
-  await select.selectOption("");
-  await expect(box).toContainText("지금은 공용 모델로 확인해요.");
-  expect(requests).toEqual([
-    { method: "PUT", body: { category: "claude", tier: "HIGH" } },
-    { method: "DELETE", body: null },
-  ]);
-});
-
-test("확인 모델 저장이 거절되면 고르기를 앞 값으로 되돌리고 까닭을 알리고, 다시 읽는 동안에는 칸을 막는다 @both", async ({
-  page,
-}) => {
-  await fakeQuality(page, () => READY, []);
-  let rejected = false;
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  // 거절 뒤 다시 읽기를 붙잡아, 그동안 칸이 막혀 있는지 본다.
-  await page.route("**/api/admin/model-tiers", async (route) => {
-    if (rejected) await held;
-    return route.fulfill({ status: 200, json: GROUP_MODEL_TIERS });
-  });
-  await page.route("**/api/admin/quality/check-model", (route) => {
-    if (route.request().method() === "GET") {
+  await test.step("고르면 저장하는 동안 막고, 「공용 모델로」 를 고르면 비운다", async () => {
+    const requests: { method: string; body: unknown }[] = [];
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/admin/quality/check-model", async (route) => {
+      const method = route.request().method();
+      if (method === "GET") return route.fallback();
+      requests.push({ method, body: route.request().postDataJSON() });
+      if (method === "DELETE") return route.fulfill({ status: 204 });
+      await held;
       return route.fulfill({
         status: 200,
-        json: { category: "claude", tier: "MEDIUM", unreadable: false },
+        json: { category: "claude", tier: "HIGH", unreadable: false },
       });
-    }
-    rejected = true;
-    return route.fulfill({
-      status: 400,
-      json: { code: "VALIDATION_FAILED", message: "the tier is empty" },
     });
+    await page.goto("/admin/quality");
+
+    await expect(select.locator("option")).toHaveText([
+      "공용 모델로",
+      "Claude · Medium · claude-example-medium · medium",
+      "Claude · High · Example High (claude-example-high) · high",
+    ]);
+    await expect(box).toContainText("지금은 공용 모델로 확인해요.");
+
+    await select.selectOption("claude:HIGH");
+    await expect(select).toBeDisabled();
+    release();
+    await expect(select).toBeEnabled();
+    await expect(box).toContainText(
+      "지금 고른 값: Claude · High · Example High (claude-example-high) · high",
+    );
+
+    await select.selectOption("");
+    await expect(box).toContainText("지금은 공용 모델로 확인해요.");
+    expect(requests).toEqual([
+      { method: "PUT", body: { category: "claude", tier: "HIGH" } },
+      { method: "DELETE", body: null },
+    ]);
   });
-  await page.goto("/admin/quality");
 
-  const box = page.getByTestId("quality-check-model");
-  const select = box.getByLabel("확인에 쓰는 모델");
-  await expect(select).toHaveValue("claude:MEDIUM");
-  await select.selectOption("claude:HIGH");
-  await expect(box.getByRole("alert")).toContainText(
-    "그룹에서 끈 범주이거나 그 단계에 모델이 없어요",
-  );
-  await expect(select).toHaveValue("claude:MEDIUM");
-  await expect(select).toBeDisabled();
-  release();
-  await expect(select).toBeEnabled();
-  await expect(select).toHaveValue("claude:MEDIUM");
-});
+  await test.step("저장이 거절되면 앞 값으로 되돌려 까닭을 알리고, 다시 읽는 동안에는 막는다", async () => {
+    let rejected = false;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // 거절 뒤 다시 읽기를 붙잡아, 그동안 칸이 막혀 있는지 본다.
+    await page.route("**/api/admin/model-tiers", async (route) => {
+      if (rejected) await held;
+      return route.fulfill({ status: 200, json: GROUP_MODEL_TIERS });
+    });
+    await page.route("**/api/admin/quality/check-model", (route) => {
+      if (route.request().method() === "GET") {
+        return route.fulfill({
+          status: 200,
+          json: { category: "claude", tier: "MEDIUM", unreadable: false },
+        });
+      }
+      rejected = true;
+      return route.fulfill({
+        status: 400,
+        json: { code: "VALIDATION_FAILED", message: "the tier is empty" },
+      });
+    });
+    await page.goto("/admin/quality");
 
-test("저장된 확인 모델이 깨졌거나 고를 수 없게 됐으면 알리고 다시 고르게 한다", async ({
-  page,
-}) => {
-  await fakeQuality(page, () => READY, []);
-  let saved: unknown = { category: null, tier: null, unreadable: true };
-  await page.route("**/api/admin/quality/check-model", (route) =>
-    route.fulfill({ status: 200, json: saved }),
-  );
-  await page.goto("/admin/quality");
+    await expect(select).toHaveValue("claude:MEDIUM");
+    await select.selectOption("claude:HIGH");
+    await expect(box.getByRole("alert")).toContainText(
+      "그룹에서 끈 범주이거나 그 단계에 모델이 없어요",
+    );
+    await expect(select).toHaveValue("claude:MEDIUM");
+    await expect(select).toBeDisabled();
+    release();
+    await expect(select).toBeEnabled();
+    await expect(select).toHaveValue("claude:MEDIUM");
+  });
 
-  const box = page.getByTestId("quality-check-model");
-  await expect(box.getByRole("alert")).toContainText(
-    "저장된 값을 읽지 못해 확인이 실패해요",
-  );
-  await expect(box.getByLabel("확인에 쓰는 모델")).toHaveValue("unknown");
+  await test.step("저장된 값이 깨졌거나 고를 수 없게 됐으면 알린다", async () => {
+    let saved: unknown = { category: null, tier: null, unreadable: true };
+    await page.route("**/api/admin/quality/check-model", (route) =>
+      route.fulfill({ status: 200, json: saved }),
+    );
+    await page.goto("/admin/quality");
 
-  saved = { category: "other", tier: "HIGH", unreadable: false };
-  await page.reload();
-  await expect(box.getByRole("alert")).toContainText(
-    "쓸 수 없는 범주이거나 단계가 비었어요",
-  );
-});
+    await expect(box.getByRole("alert")).toContainText(
+      "저장된 값을 읽지 못해 확인이 실패해요",
+    );
+    await expect(select).toHaveValue("unknown");
 
-test("확인 결과는 모델과 그림 서비스의 까닭 코드를 한국어로, 모르는 코드는 그대로 보이고 실제로 돈 모델을 보인다 @both", async ({
-  page,
-}) => {
-  const reasons = [
-    ["MODEL_CREDENTIAL_MISSING", "평가 사용자에게 그 구독의 토큰이 없어요"],
-    ["MODEL_CREDENTIAL_REJECTED", "구독 토큰이 거절됐거나 만료됐어요"],
-    ["MODEL_QUOTA_EXHAUSTED", "모델 사용 한도가 찼어요"],
-    ["MODEL_UNAVAILABLE", "정한 모델을 쓸 수 없어요"],
-    ["MODEL_MISMATCH", "정한 모델이 아닌 모델로 돈 실행이 있어요"],
-    ["IMAGE_QUOTA_EXHAUSTED", "그림 서비스의 사용 한도가 찼어요"],
-    ["IMAGE_USES_OTHER_PROVIDER", "구독으로는 그림을 만들 수 없어"],
-    ["SOME_NEW_CODE", "SOME_NEW_CODE"],
-  ];
-  await fakeQuality(page, () => READY, [
-    {
-      ...FAILED_CHECK,
-      results: reasons.map(([reasonCode], index) => ({
-        feature: `FEATURE_${index}`,
-        status: "FAILED",
-        reasonCode,
-        elapsedMs: 1_000,
-        conversationPublicId: null,
-        executionIds: [],
-        servedModels:
-          reasonCode === "MODEL_MISMATCH"
-            ? [
-                {
-                  provider: "anthropic",
-                  model: "claude-example-other",
-                  reasoningEffort: "low",
-                },
-              ]
-            : [],
-      })),
-    },
-  ]);
-  await page.goto("/admin/quality");
-
-  const features = page.getByTestId("quality-feature");
-  await expect(features).toHaveCount(reasons.length);
-  for (const [index, [, text]] of reasons.entries()) {
-    await expect(features.nth(index)).toContainText(text);
-  }
-  await expect(features.nth(4)).toContainText(
-    "실제로 돈 모델: claude-example-other · low",
-  );
-  await expect(features.nth(0)).not.toContainText("실제로 돈 모델");
+    saved = { category: "other", tier: "HIGH", unreadable: false };
+    await page.reload();
+    await expect(box.getByRole("alert")).toContainText(
+      "쓸 수 없는 범주이거나 단계가 비었어요",
+    );
+  });
 });

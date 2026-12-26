@@ -53,23 +53,6 @@ public interface ConnectorConnectionRepository extends JpaRepository<ConnectorCo
     int deletePurged(@Param("id") Long id);
 
 
-    /**
-     * 연결 값 옮기기의 후보다. 해제하지 않았고, Hermes 쪽에 값이 남았을 수 있거나 암호문이 없는 연결이다. 카탈로그에 있는지는 부르는 쪽이
-     * 고른다(docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」).
-     */
-    @Query("select c.id from ConnectorConnection c where c.status <> :disconnected"
-        + " and (c.vaultStored = true or c.secretsSealed is null) order by c.id")
-    List<Long> findMigrationCandidates(@Param("disconnected") ConnectionStatus disconnected);
-
-
-    /**
-     * 원격 옮기기를 다시 여는 후보다. 해제하지 않았고 마지막 목록({@code relay_tools})이 빈 연결이다. 로컬 연결도 담기므로 부르는 쪽이 카탈로그로
-     * 칸 있는 원격 플러그인만 고른다(docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」).
-     */
-    @Query("select c.id from ConnectorConnection c where c.status <> :disconnected and c.relayTools is null order by c.id")
-    List<Long> findRelayCandidates(@Param("disconnected") ConnectionStatus disconnected);
-
-
     /** 암호문 칸 둘이다. 엔티티를 읽지 않고 지금 값을 본다. 연결이 없으면 빈 값이다. */
     @Query(value = "select secrets_sealed as sealed, secrets_key_id as keyId from connector_connection where id = :id", nativeQuery = true)
     Optional<SealedSecrets> readSecrets(@Param("id") Long id);
@@ -93,8 +76,19 @@ public interface ConnectorConnectionRepository extends JpaRepository<ConnectorCo
         @Param("approvedAt") Instant approvedAt, @Param("sealed") String sealed, @Param("keyId") Long keyId);
 
 
-    /** 해제할 때 연결 값과 마지막 결제 카드의 암호문을 함께 비운다. */
+    /**
+     * 마지막 사용 시각만 쓴다. 앞 시각이 {@code before} 이전이거나 비어 있을 때만 바꿔 잦은 호출이 쓰기로 이어지지 않는다. 해제한 연결에는 쓰지 않는다.
+     * {@code updated_at} 은 바꾸지 않는다. 바꾼 줄 수를 돌려준다. 문자열 안의 전체 이름은 Checkstyle 의 {@code fullyQualifiedName} 대상이 아니다.
+     */
+    @Modifying
+    @Query("update ConnectorConnection c set c.lastUsedAt = :usedAt"
+        + " where c.id = :id and c.status <> com.bifos.assistant.connector.connection.domain.type.ConnectionStatus.DISCONNECTED"
+        + " and (c.lastUsedAt is null or c.lastUsedAt <= :before)")
+    int recordUse(@Param("id") Long id, @Param("usedAt") Instant usedAt, @Param("before") Instant before);
+
+
+    /** 해제할 때 연결 값과 마지막 결제 카드의 암호문, 마지막 사용 시각을 함께 비운다. */
     @Modifying(flushAutomatically = true)
-    @Query(value = "update connector_connection set secrets_sealed = null, secrets_key_id = null, last_purchase_card = null, last_purchase_card_key_id = null, last_purchase_approved_at = null where id = :id", nativeQuery = true)
+    @Query(value = "update connector_connection set secrets_sealed = null, secrets_key_id = null, last_purchase_card = null, last_purchase_card_key_id = null, last_purchase_approved_at = null, last_used_at = null where id = :id", nativeQuery = true)
     int clearSecrets(@Param("id") Long id);
 }

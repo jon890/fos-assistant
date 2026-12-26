@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.CoverElement;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,6 +63,7 @@ class McpBrowserActPlanTest {
         var plan = new McpBrowserActPlan(RESOURCES, null, held.getBeanProvider(PaymentHandoffGuard.class), null);
 
         assertThat(String.valueOf(plan.paymentHeld(caller(7L)).orElseThrow())).contains("payment_handoff_open", "결제 화면을 마칠 때까지");
+        assertThat(plan.paymentHeld(caller(7L)).orElseThrow()).as("사람이 마치면 풀리는 상태다").containsEntry("isError", false);
         assertThat(plan.paymentHeld(caller(8L))).isEmpty();
         assertThat(PLAN.paymentHeld(caller(7L))).as("결제 묶음 구현이 없으면 막지 않는다").isEmpty();
     }
@@ -125,7 +127,8 @@ class McpBrowserActPlanTest {
         assertThat(String.valueOf(plan.paymentPopup(acts, caller(7L), view, List.of(PageStep.click("e3")), false, false, log).orElseThrow()))
             .contains("payment_popup", "done");
         var scope = caller(7L).browserTabScope();
-        Mockito.verify(acts).dismissPaymentPopup(7L, view, "e3", log, scope);
+        BrowserKey browserKey = caller(7L).browserKey();
+        Mockito.verify(acts).dismissPaymentPopup(browserKey, view, "e3", log, scope);
     }
 
 

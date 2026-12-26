@@ -27,8 +27,8 @@ class TopLevelPackageOrderTest {
     @Test
     @DisplayName("위반이 여럿이면 도착 패키지의 이름 순으로 낸다")
     void reportsViolationsInTargetNameOrder() {
-        assertThat(TopLevelPackageOrder.violations("hermes", List.of("user", "chat")))
-            .containsExactly("hermes -> chat 는 층 순서를 거스른다", "hermes -> user 는 층 순서를 거스른다");
+        assertThat(TopLevelPackageOrder.violations("hermes", List.of("usage", "chat")))
+            .containsExactly("hermes -> chat 는 층 순서를 거스른다", "hermes -> usage 는 층 순서를 거스른다");
     }
 
 
@@ -74,6 +74,16 @@ class TopLevelPackageOrderTest {
     @DisplayName("층 순서에 겹치는 이름이 없다")
     void orderHasNoDuplicatePackages() {
         assertThat(TopLevelPackageOrder.ORDER).doesNotHaveDuplicates();
+    }
+
+
+    @Test
+    @DisplayName("user 는 맨 아래라서 다른 패키지를 쓰면 모두 위반이고 crypto 는 user 를 쓸 수 있다")
+    void userSitsAtBottom() {
+        List<String> others = TopLevelPackageOrder.ORDER.stream().filter(name -> !name.equals("user")).toList();
+
+        assertThat(TopLevelPackageOrder.violations("user", others)).hasSameSizeAs(others);
+        assertThat(TopLevelPackageOrder.violations("crypto", List.of("user"))).isEmpty();
     }
 
 

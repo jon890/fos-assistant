@@ -11,9 +11,10 @@ import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.dto.TurnMark;
-import com.bifos.assistant.orchestration.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
+import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -100,7 +101,7 @@ class TurnDriver {
         // 실제 사용과 같은 흐르는 경로로 보내야 답 글이 흐른 시각이 남는다(응답 시간 추이 스펙 DECISION30)
         ReplyPick reply = replyTo == null ? null : new ReplyPick(replyTo, null, null);
         return drive(evaluation, conversationId, deadline,
-            () -> chat.stream(evaluation, conversationId, text, null, attachmentIds, null, reply, started(conversationId)), during);
+            () -> chat.streamEvaluation(evaluation, conversationId, text, attachmentIds, reply, started(conversationId)), during);
     }
 
 
@@ -111,7 +112,7 @@ class TurnDriver {
     BooleanSupplier whileRunning(CurrentUser evaluation, Long conversationId, MidTurnSend midTurn) {
         return () -> {
             if (!midTurn.sent() && steer.runningRoot(conversationId).isPresent()) {
-                midTurn.markSent(pending.enqueue(evaluation, conversationId, midTurn.text(), true).added().judgment() != null);
+                midTurn.markSent(pending.enqueueEvaluation(evaluation, conversationId, midTurn.text()).added().judgment() != null);
             }
             return midTurn.sent();
         };
@@ -146,7 +147,8 @@ class TurnDriver {
         return drive(evaluation, conversationId, deadline, () -> {
             TurnHandle handle = turns.open(evaluation.id(), conversationId);
             try {
-                chat.runScheduledTurn(evaluation, conversationId, handle, "예약 작업을 시작했어요", text, null, started(conversationId));
+                chat.runScheduledTurn(evaluation, conversationId, handle, text,
+                    new TurnIntent.Scheduled("예약 작업을 시작했어요", null, null, false, true), started(conversationId));
             } finally {
                 turns.close(handle);
             }
@@ -195,11 +197,18 @@ class TurnDriver {
 
 
     /**
-     * 도는 turn 을 멈추고, 대화의 루트마다 도는 위임 자식을 멈춘다. 이미 끝났으면 아무것도 하지 않는다.
+     * 도는 turn 을 멈추고, 대화의 루트마다 부모 없이 맡긴 실행과 도는 위임 자식을 멈춘다. 이미 끝났으면 아무것도 하지 않는다.
+     *
+     * <p>중지한 뒤에는 대기하던 글이 저절로 가므로, 남은 대기 글이 새 turn 을 열지 않게 먼저 대기 줄을 멈춘다.
      *
      * <p>turn 을 열었지만 실행 번호가 붙기 전이면 취소 표시만 켠다. Hermes run 이 제출되는 즉시 그 표시를 보고 멈춘다.
      */
     void stopConversation(CurrentUser evaluation, Long conversationId) {
+        try {
+            pending.hold(evaluation, conversationId);
+        } catch (RuntimeException ex) {
+            log.warn("평가 대화의 대기 줄을 멈추지 못했다 conversationId={}", conversationId, ex);
+        }
         TurnMark mark = turns.markOf(conversationId);
         if (mark.running() && mark.executionId() == null) {
             turns.findByConversation(conversationId).ifPresent(turns::cancel);
@@ -213,6 +222,7 @@ class TurnDriver {
         }
         for (AgentExecution root : observer.roots(conversationId)) {
             try {
+                delegations.stopUnparented(root.id());
                 delegations.stopRunningChildrenOf(root.id());
             } catch (RuntimeException ex) {
                 log.warn("평가 대화의 위임 자식을 멈추지 못했다 rootExecutionId={}", root.id(), ex);

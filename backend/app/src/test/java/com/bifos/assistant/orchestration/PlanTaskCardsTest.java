@@ -12,16 +12,16 @@ import com.bifos.assistant.connector.handoff.application.dto.FinishedTaskCard;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
-import com.bifos.assistant.orchestration.application.WorkDelegations;
-import com.bifos.assistant.orchestration.application.dto.WorkCreated;
-import com.bifos.assistant.orchestration.application.dto.WorkStep;
-import com.bifos.assistant.orchestration.domain.WorkPlan.Question;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.plan.application.WorkPlanDrafts;
-import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
-import com.bifos.assistant.orchestration.plan.application.dto.PlanDraft;
-import com.bifos.assistant.orchestration.plan.application.dto.PlanStep;
-import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView;
+import com.bifos.assistant.orchestration.work.application.WorkDelegations;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
+import com.bifos.assistant.orchestration.subtask.domain.WorkPlan.Question;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.work.application.WorkPlanDrafts;
+import com.bifos.assistant.orchestration.work.application.WorkPlanStarts;
+import com.bifos.assistant.orchestration.work.application.dto.PlanDraft;
+import com.bifos.assistant.orchestration.work.application.dto.PlanStep;
+import com.bifos.assistant.orchestration.work.application.dto.WorkPlanView;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -118,7 +118,7 @@ class PlanTaskCardsTest extends SubtaskTestSupport {
         Long workId = before.workId();
         Long compareId = before.subtaskIds().get(1);
         Long noticeId = before.subtaskIds().get(2);
-        assertThat(starts.automatic(dad, origin.conversationId(), workId, key + ":0").queued()).isTrue();
+        assertThat(starts.automatic(dad, origin.conversationId(), workId, key + ":0")).isTrue();
         release(count);
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED && submitted(oldCompare), "집계가 끝나고 비교가 시작된다");
         Long completedExecution = row(workId, 0).currentExecutionId();
@@ -204,7 +204,7 @@ class PlanTaskCardsTest extends SubtaskTestSupport {
 
     private WorkCreated save(AgentExecution origin, String key, List<PlanStep> steps,
         List<Question> questions) {
-        WorkCreated created = drafts.save(dad, origin, key, new PlanDraft(steps, questions, List.of(), false, null, null));
+        WorkCreated created = drafts.save(dad, origin, key, new PlanDraft(steps, questions, List.of(), null, null));
         assertThat(created.accepted()).as("결과: %s", created).isTrue();
         return created;
     }

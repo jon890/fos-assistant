@@ -10,6 +10,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { cn } from "cn";
 import { attachmentPlaceholder } from "./variants";
 import { DocumentChip } from "./document-chip";
 import {
@@ -66,7 +67,7 @@ export function AttachmentPreviews({
           ) : (
             <div className="relative h-16 w-16 overflow-hidden rounded-md border border-border bg-muted">
               {item.previewUrl ? (
-                // eslint 설정이 없는 저장소라 next/image 대신 object URL 을 바로 그린다.
+                // eslint-disable-next-line @next/next/no-img-element -- 올리기 전 사진의 object URL 이라 next/image 가 받지 못한다
                 <img
                   src={item.previewUrl}
                   alt=""
@@ -92,7 +93,13 @@ export function AttachmentPreviews({
             size="icon-xs"
             onClick={() => onRemove(item.key)}
             disabled={removeDisabled}
-            className="absolute -right-1.5 -top-1.5 size-5 rounded-full bg-background"
+            className={cn(
+              "absolute -right-1.5 -top-1.5 size-5 rounded-full bg-background",
+              // 미리보기 줄이 위와 오른쪽을 자르므로 누르는 자리를 칸 안쪽으로 넓힌다. 붙여넣은 글은 칸을 눌러 여므로 넓히지 않는다.
+              item.file.name === PASTED_TEXT_FILENAME
+                ? "after:hidden"
+                : "after:top-0 after:right-0 after:left-auto after:transform-none",
+            )}
           >
             <X aria-hidden="true" />
           </TooltipButton>

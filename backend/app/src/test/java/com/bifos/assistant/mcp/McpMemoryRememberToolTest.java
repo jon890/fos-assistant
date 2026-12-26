@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp;
 
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import java.util.Objects;
 import com.bifos.assistant.task.infra.TaskRunRepository;
@@ -18,7 +20,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -186,6 +187,9 @@ class McpMemoryRememberToolTest {
         jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
+        // 그룹 기억은 주인 칸이 비어 위에서 지워지지 않는다. 남으면 같은 그룹의 다른 검사가 읽는다
+        jdbc.update("DELETE FROM memory_revision WHERE memory_id IN (SELECT id FROM memory WHERE scope = 'GROUP' AND group_id = 1)");
+        jdbc.update("DELETE FROM memory WHERE scope = 'GROUP' AND group_id = 1");
         jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", dad.id());
         jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", dad.id());
@@ -222,7 +226,7 @@ class McpMemoryRememberToolTest {
 
         JsonNode result = call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"));
 
-        assertThat(text(result)).startsWith(REMEMBERED);
+        assertThat(text(result)).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(result.path("isError").asBoolean()).isFalse();
         Memory memory = onlyMemory();
         assertThat(memory.status()).isEqualTo(MemoryStatus.ACCEPTED);
@@ -243,7 +247,7 @@ class McpMemoryRememberToolTest {
         askedInThisTurn();
         ObjectNode arguments = remember("과일", "아빠는 사과를 좋아한다", "사과 좋아해").put("propose_only", true).put("sensitive", true);
 
-        assertThat(text(call(arguments))).startsWith(REMEMBERED);
+        assertThat(text(call(arguments))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(onlyMemory().status()).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(marks()).isEmpty();
     }
@@ -258,7 +262,7 @@ class McpMemoryRememberToolTest {
         ObjectNode arguments = remember("과일", "아빠는 배를 좋아한다", null)
             .put("memory_id", original.id()).put("propose_only", true);
 
-        assertThat(text(call(arguments))).startsWith("기존 기억을 고쳤다.");
+        assertThat(text(call(arguments))).startsWith("saved=true status=updated memory_id=").contains("기존 기억을 고쳤다.");
         assertThat(onlyMemory().content()).isEqualTo("아빠는 배를 좋아한다");
     }
 
@@ -273,13 +277,26 @@ class McpMemoryRememberToolTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(strings = {"\"title\": null", "\"content\": 3", "\"summary\": 3", "\"evidence\": 3", "\"sensitive\": \"true\"", "\"memory_id\": \"1\"",
+        "\"kinds\": []", "\"kinds\": [\"career\", \"career\"]", "\"replaces\": []", "\"replaces\": [1, 1]", "\"memory_id\": 1, \"replaces\": [2]", "\"unknown\": 1"})
+    @DisplayName("모양이 틀린 칸이나 모르는 칸이 하나라도 있으면 인자 오류이고 아무것도 저장하지 않는다")
+    void rejectsMalformedArguments(String fields) throws Exception {
+        ObjectNode arguments = remember("과일", "아빠는 배를 좋아한다", null);
+        arguments.setAll((ObjectNode)json.readTree("{" + fields + "}"));
+
+        assertThat(McpInvalidParams.is(body(send(signed(arguments))))).isTrue();
+        assertThat(memoriesOfDad()).isEmpty();
+    }
+
+
     @Test
     @DisplayName("근거가 없거나 질문에 없어도 다듬은 본문은 바로 저장한다")
     void remembersRefinedContentRegardlessOfEvidence() throws Exception {
         askedInThisTurn();
 
-        assertThat(text(call(remember("취미", "등산을 좋아한다", null)))).startsWith(REMEMBERED);
-        assertThat(text(call(remember("직업", "교사다", "나는 교사야")))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("취미", "등산을 좋아한다", null)))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
+        assertThat(text(call(remember("직업", "교사다", "나는 교사야")))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
 
         assertThat(memoriesOfDad())
             .extracting(Memory::status)
@@ -297,7 +314,7 @@ class McpMemoryRememberToolTest {
         askedInThisTurn();
 
         assertThat(text(call(remember("출장", "이번 주 부산 출장 중이다", null).put("archivable", true))))
-            .startsWith(REMEMBERED);
+            .startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
 
         assertThat(memoriesOfDad()).extracting(Memory::title).containsExactly("출장");
     }
@@ -308,7 +325,7 @@ class McpMemoryRememberToolTest {
     void remembersWhenContentDropsNegation() throws Exception {
         askedInThisTurn("매운 음식을 못 먹는다.");
 
-        assertThat(text(call(remember("매운 음식", "매운 음식을 좋아한다", "매운 음식")))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("매운 음식", "매운 음식을 좋아한다", "매운 음식")))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
 
         assertThat(onlyMemory().status()).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(marks()).isEmpty();
@@ -320,7 +337,7 @@ class McpMemoryRememberToolTest {
     void remembersWhenContentAddsNegation() throws Exception {
         askedInThisTurn("매운 음식 좋아해.");
 
-        assertThat(text(call(remember("매운 음식", "매운 음식을 못 먹는다", null)))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("매운 음식", "매운 음식을 못 먹는다", null)))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
 
         assertThat(onlyMemory().status()).isEqualTo(MemoryStatus.ACCEPTED);
     }
@@ -331,7 +348,7 @@ class McpMemoryRememberToolTest {
     void remembersWhenNegationKept() throws Exception {
         askedInThisTurn("나는 오이를 안 먹어.");
 
-        assertThat(text(call(remember("오이", "오이를 먹지 않는다", null)))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("오이", "오이를 먹지 않는다", null)))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
 
         assertThat(onlyMemory().status()).isEqualTo(MemoryStatus.ACCEPTED);
     }
@@ -342,8 +359,8 @@ class McpMemoryRememberToolTest {
     void remembersSensitiveLookingContent() throws Exception {
         askedInThisTurn("요즘 허리 디스크 치료 중이야. 주거래는 국민은행이야.");
 
-        assertThat(text(call(remember("허리 치료", "요즘 허리 디스크 치료 중이다", null)))).startsWith(REMEMBERED);
-        assertThat(text(call(remember("주거래 은행", "주거래 은행은 국민은행이다", null)))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("허리 치료", "요즘 허리 디스크 치료 중이다", null)))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
+        assertThat(text(call(remember("주거래 은행", "주거래 은행은 국민은행이다", null)))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
 
         assertThat(memoriesOfDad()).extracting(Memory::status).containsOnly(MemoryStatus.ACCEPTED);
     }
@@ -361,7 +378,7 @@ class McpMemoryRememberToolTest {
         JsonNode result = call(arguments);
 
         assertThat(result.path("isError").asBoolean()).isFalse();
-        assertThat(text(result)).startsWith("기존 기억을 고쳤다.");
+        assertThat(text(result)).startsWith("saved=true status=updated memory_id=").contains("기존 기억을 고쳤다.");
         assertThat(onlyMemory().content()).isEqualTo("다른 사람의 계좌는 국민은행이다");
     }
 
@@ -371,7 +388,7 @@ class McpMemoryRememberToolTest {
     void remembersWhenOnlyQuestionLooksSensitive() throws Exception {
         askedInThisTurn("어제 병원에 다녀왔어. 다른 사람은 홍길동이야.");
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이야", null)))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이야", null)))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
 
         assertThat(onlyMemory().status()).isEqualTo(MemoryStatus.ACCEPTED);
     }
@@ -384,7 +401,7 @@ class McpMemoryRememberToolTest {
         askedInThisTurn();
 
         assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null).put("summary", "다른 사람 홍길동"))))
-            .startsWith(REMEMBERED);
+            .startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
 
         Memory saved = onlyMemory();
         assertThat(saved.summary()).isEqualTo("다른 사람 홍길동");
@@ -400,7 +417,7 @@ class McpMemoryRememberToolTest {
         toolStarted("web_search");
 
         assertThat(text(call(remember("면접", "이 회사 면접은 12월 10일이다", null).put("summary", "면접요약-표식-6610"))))
-            .startsWith(REMEMBERED);
+            .startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
 
         assertThat(onlyMemory().status()).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(onlyMemory().provenance().marks()).singleElement().satisfies(mark -> {
@@ -420,7 +437,7 @@ class McpMemoryRememberToolTest {
 
         JsonNode tooLong = call(remember("다른 사람 셋", "다른 사람은 홍길동이다", null).put("summary", "가".repeat(201)));
         assertThat(tooLong.path("isError").asBoolean()).isTrue();
-        assertThat(text(tooLong)).isEqualTo("summary 는 200자까지다.\n다음 방법: 길이에 맞게 고쳐 다시 부른다");
+        assertThat(text(tooLong)).isEqualTo("saved=false status=invalid_arguments\nsummary 는 200자까지다.\n다음 방법: 길이에 맞게 고쳐 다시 부른다");
     }
 
 
@@ -435,7 +452,7 @@ class McpMemoryRememberToolTest {
         assertThat(onlyMemory().summary()).isEqualTo("첫 요약");
 
         assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이고 서울에 산다", null)
-            .put("memory_id", created.id()).put("summary", "둘째 요약")))).startsWith("기존 기억을 고쳤다.");
+            .put("memory_id", created.id()).put("summary", "둘째 요약")))).startsWith("saved=true status=updated memory_id=").contains("기존 기억을 고쳤다.");
         assertThat(onlyMemory().summary()).isEqualTo("둘째 요약");
         assertThat(memoryService.revisionsOf(currentDad(), created.id()))
             .extracting(MemoryRevision::summary)
@@ -454,11 +471,11 @@ class McpMemoryRememberToolTest {
         jdbc.update("UPDATE memory SET status = 'REJECTED' WHERE id = ?", rejected);
         askedInThisTurn();
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null).put("summary", "깨끗한 요약")))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null).put("summary", "깨끗한 요약")))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(memories.findById(proposal).orElseThrow().status()).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(memories.findById(proposal).orElseThrow().summary()).isEqualTo("깨끗한 요약");
 
-        assertThat(text(call(remember("취미", "등산을 좋아한다", null)))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("취미", "등산을 좋아한다", null)))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(memories.findById(rejected)).isEmpty();
         assertThat(memoriesOfDad()).extracting(Memory::status).containsOnly(MemoryStatus.ACCEPTED).hasSize(2);
     }
@@ -530,7 +547,7 @@ class McpMemoryRememberToolTest {
         messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), QUESTION, Instant.now()));
 
         assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"))))
-            .startsWith(REMEMBERED);
+            .startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).containsExactly(Kind.UNATTENDED);
     }
 
@@ -540,19 +557,35 @@ class McpMemoryRememberToolTest {
     void marksAfterOutsideTool() throws Exception {
         askedInThisTurn();
         toolStarted("mcp__fos_assistant__memory_read");
+        toolStarted("skills_list");
+        toolStarted("mcp__fos_assistant__agent_report");
 
         assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"))))
-            .startsWith(REMEMBERED);
+            .startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
 
         assertThat(marks()).isEmpty();
         toolStarted("web_search");
-        assertThat(text(call(remember("사는 곳", "서울에 산다", "홍길동이야")))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("사는 곳", "서울에 산다", "홍길동이야")))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(capturesOfDad())
             .as("바깥 글을 읽은 뒤의 기록만 externalRead 가 참이다")
             .extracting(MemoryCapture::kind, MemoryCapture::externalRead)
             .containsExactlyInAnyOrder(
                 tuple(MemoryCaptureKind.CREATED, false),
                 tuple(MemoryCaptureKind.CREATED, true));
+        assertThat(marksOf("사는 곳")).containsExactly(Kind.EXTERNAL);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업 목록만 부른 대화의 기억에는 표시가 없고, 작업의 지시문을 읽은 뒤의 기억에는 바깥 글 표시가 붙는다")
+    void marksAfterTaskRead() throws Exception {
+        askedInThisTurn();
+        toolStarted("mcp__fos_assistant__task_list");
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith("saved=true status=created memory_id=");
+        assertThat(marks()).isEmpty();
+
+        toolStarted("mcp__fos_assistant__task_read");
+        assertThat(text(call(remember("사는 곳", "서울에 산다", "홍길동이야")))).startsWith("saved=true status=created memory_id=");
         assertThat(marksOf("사는 곳")).containsExactly(Kind.EXTERNAL);
     }
 
@@ -569,12 +602,12 @@ class McpMemoryRememberToolTest {
         toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "read_file", pastedName + " L501");
         toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "terminal", "cat -- " + pasted);
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "홍길동이야")))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "홍길동이야")))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).isEmpty();
         assertThat(onlyCapture().externalRead()).isFalse();
 
         toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "terminal", "cat " + pasted + " " + ordinary);
-        assertThat(text(call(remember("사는 곳", "서울에 산다", "서울에 산다")))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("사는 곳", "서울에 산다", "서울에 산다")))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marksOf("사는 곳")).containsExactly(Kind.EXTERNAL);
     }
 
@@ -587,7 +620,7 @@ class McpMemoryRememberToolTest {
         toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, "read_file",
             ordinary.substring(ordinary.lastIndexOf('/') + 1) + " L1-500");
 
-        assertThat(text(call(remember("사는 곳", "서울에 산다", "서울에 산다")))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("사는 곳", "서울에 산다", "서울에 산다")))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marksOf("사는 곳")).containsExactly(Kind.EXTERNAL);
     }
 
@@ -614,7 +647,7 @@ class McpMemoryRememberToolTest {
         toolStarted("mcp__fos_assistant__memory_search");
 
         assertThat(text(call(remember("자전거 이름", "자전거 이름은 파랑돌이다", null).put("summary", "자전거 이름 파랑돌"))))
-            .startsWith(REMEMBERED);
+            .startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
 
         Memory saved = onlyMemory();
         assertThat(saved.status()).isEqualTo(MemoryStatus.ACCEPTED);
@@ -633,7 +666,7 @@ class McpMemoryRememberToolTest {
         askedInThisTurn();
         toolStarted("mcp__gmail__get_message");
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).containsExactly(Kind.EXTERNAL);
     }
 
@@ -645,7 +678,7 @@ class McpMemoryRememberToolTest {
         askedInThisTurn();
         toolStarted("mcp__fos_assistant__file_space_read");
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).containsExactly(Kind.EXTERNAL);
     }
 
@@ -658,10 +691,10 @@ class McpMemoryRememberToolTest {
         toolStarted("tool_describe");
 
         assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"))))
-            .startsWith(REMEMBERED);
+            .startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
 
         toolStarted("tool_call");
-        assertThat(text(call(remember("사는 곳", "서울에 산다", "홍길동이야")))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("사는 곳", "서울에 산다", "홍길동이야")))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marksOf("사는 곳")).containsExactly(Kind.EXTERNAL);
     }
 
@@ -675,7 +708,7 @@ class McpMemoryRememberToolTest {
         toolStarted(earlier.id(), ExecutionEventType.TOOL_STARTED, "mcp__gmail__read_message");
         askedInThisTurn();
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).containsExactly(Kind.EXTERNAL);
     }
 
@@ -686,7 +719,7 @@ class McpMemoryRememberToolTest {
         askedInThisTurn();
         toolStarted(dadRun.id(), ExecutionEventType.SUBAGENT_STARTED, null);
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).containsExactly(Kind.EXTERNAL);
     }
 
@@ -697,7 +730,7 @@ class McpMemoryRememberToolTest {
         askedInThisTurn();
         toolStarted(dadRun.id(), ExecutionEventType.TOOL_STARTED, null);
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).containsExactly(Kind.EXTERNAL);
     }
 
@@ -708,7 +741,7 @@ class McpMemoryRememberToolTest {
         askedInThisTurn();
         otherRootRun("run-delivery");
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).containsExactly(Kind.EXTERNAL);
     }
 
@@ -719,7 +752,7 @@ class McpMemoryRememberToolTest {
         askedInThisTurn();
         briefing(otherRootRun("run-briefing"));
 
-        assertThat(text(call(remember("생일", "생일은 3월 2일이다", "생일은 3월 2일이야")))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", "생일은 3월 2일이야")))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).isEmpty();
     }
 
@@ -730,7 +763,7 @@ class McpMemoryRememberToolTest {
         scheduledRootRun(otherRootRun("run-scheduled"));
         String root = askedInNewRootRun();
 
-        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).isEmpty();
     }
 
@@ -742,7 +775,7 @@ class McpMemoryRememberToolTest {
         scheduledRootRun(otherRootRun("run-scheduled-3"));
         String root = askedInNewRootRun();
 
-        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).isEmpty();
     }
 
@@ -767,7 +800,7 @@ class McpMemoryRememberToolTest {
             .build());
         toolStarted(delegated.id(), ExecutionEventType.TOOL_STARTED, "mcp__gmail__read_message");
 
-        assertThat(text(call(remember("생일", "생일은 3월 2일이다", "생일은 3월 2일이야")))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", "생일은 3월 2일이야")))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).containsExactly(Kind.EXTERNAL);
     }
 
@@ -780,7 +813,7 @@ class McpMemoryRememberToolTest {
         toolStarted(scheduled.id(), ExecutionEventType.TOOL_STARTED, "mcp__gmail__search");
         String root = askedInNewRootRun();
 
-        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).containsExactly(Kind.EXTERNAL);
         assertThat(onlyCapture().externalRead()).isTrue();
     }
@@ -796,7 +829,7 @@ class McpMemoryRememberToolTest {
         briefingThatReadMail(room, today, Instant.now().minusSeconds(3600));
         String root = askedInRoom(room, today);
 
-        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).containsExactly(Kind.EXTERNAL);
         assertThat(onlyCapture().externalRead()).isTrue();
     }
@@ -815,7 +848,7 @@ class McpMemoryRememberToolTest {
         conversations.save(room);
         String root = askedInRoom(room, today);
 
-        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).isEmpty();
     }
 
@@ -833,7 +866,7 @@ class McpMemoryRememberToolTest {
         conversations.save(room);
         String root = askedInRoom(room, today);
 
-        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", null), root))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).isEmpty();
     }
 
@@ -852,7 +885,7 @@ class McpMemoryRememberToolTest {
         AgentExecution run = executions.save(roomRun(room, today, Instant.now()).status(ExecutionStatus.RUNNING).build());
         questions.link(run.id(), question.id());
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null), today))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null), today))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).containsExactly(Kind.EXTERNAL);
         assertThat(onlyCapture().externalRead()).isTrue();
     }
@@ -865,7 +898,7 @@ class McpMemoryRememberToolTest {
         briefing(otherRootRun("run-briefing-2"));
         otherRootRun("run-delivery-2");
 
-        assertThat(text(call(remember("생일", "생일은 3월 2일이다", "생일은 3월 2일이야")))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("생일", "생일은 3월 2일이다", "생일은 3월 2일이야")))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).containsExactly(Kind.EXTERNAL);
     }
 
@@ -879,7 +912,7 @@ class McpMemoryRememberToolTest {
             ChatMessage.fromUser(conversation.id(), dad.id(), QUESTION, Instant.now()).replyTo(new ReplyRef(transfer.id(), null, null)));
         questions.link(dadRun.id(), question.id());
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null)))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null)))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).containsExactly(Kind.EXTERNAL);
         assertThat(onlyCapture().externalRead()).isTrue();
     }
@@ -891,7 +924,7 @@ class McpMemoryRememberToolTest {
         otherRootRun("run-legacy");
         String root = askedInNewRootRun();
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null), root))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null), root))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).containsExactly(Kind.EXTERNAL);
     }
 
@@ -901,7 +934,7 @@ class McpMemoryRememberToolTest {
     void remembersInNewRootRunWithoutLegacyRun() throws Exception {
         String root = askedInNewRootRun();
 
-        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null), root))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", null), root))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).isEmpty();
     }
 
@@ -913,7 +946,7 @@ class McpMemoryRememberToolTest {
         questions.link(dadRun.id(), foreign.id());
 
         assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"))))
-            .startsWith(REMEMBERED);
+            .startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         assertThat(marks()).containsExactly(Kind.UNATTENDED);
     }
 
@@ -924,7 +957,7 @@ class McpMemoryRememberToolTest {
         askedInThisTurn();
         call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야"));
         MemoryCapture capture = onlyCapture();
-        memoryService.update(currentDad(), capture.memoryId(), "다른 사람은 홍길동이고 열 살이다", false);
+        memoryService.update(currentDad(), capture.memoryId(), "다른 사람은 홍길동이고 열 살이다", false, 1);
 
         assertThatThrownBy(() -> captureService.undo(currentDad(), capture.id()))
             .isInstanceOfSatisfying(
@@ -934,20 +967,18 @@ class McpMemoryRememberToolTest {
 
 
     @Test
-    @DisplayName("민감한 내용도 바로 저장하고 본문은 암호문이며 중복 키는 평문의 해시가 아니다")
+    @DisplayName("민감한 내용도 바로 저장하고 본문은 암호문이며 중복 키를 남기지 않는다")
     void remembersSensitiveFactsSealed() throws Exception {
         askedInThisTurn();
         ObjectNode arguments = remember("건강", "다른 사람은 홍길동이고 당뇨가 있다", "다른 사람은 홍길동이야");
         arguments.put("sensitive", true);
 
-        assertThat(text(call(arguments))).startsWith(REMEMBERED);
+        assertThat(text(call(arguments))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
 
         Memory memory = onlyMemory();
         assertThat(memory.status()).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(memory.sealed()).isTrue();
-        assertThat(memory.proposalDedupKey())
-            .isNotNull()
-            .isNotEqualTo(Sha256.hex(memory.ownerUserId() + "\u0000건강\u0000다른 사람은 홍길동이고 당뇨가 있다"));
+        assertThat(memory.proposalDedupKey()).isNull();
     }
 
 
@@ -962,13 +993,13 @@ class McpMemoryRememberToolTest {
 
         for (JsonNode refused : List.of(card, summary, password)) {
             assertThat(refused.path("isError").asBoolean()).isFalse();
-            assertThat(text(refused)).startsWith("status=secret_refused.");
+            assertThat(text(refused)).startsWith("saved=false status=secret_refused\n");
         }
         assertThat(memoriesOfDad()).isEmpty();
         assertThat(capturesOfDad()).isEmpty();
-        assertThat(text(call(remember("카드", "카드 번호를 바꿨다", null)))).startsWith(REMEMBERED);
-        assertThat(text(call(remember("회원번호", "도서관 회원번호는 1234567890 이다", null)))).startsWith(REMEMBERED);
-        assertThat(text(call(remember("연락처", "엄마 전화번호는 010-1234-5678 이다", null)))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("카드", "카드 번호를 바꿨다", null)))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
+        assertThat(text(call(remember("회원번호", "도서관 회원번호는 1234567890 이다", null)))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
+        assertThat(text(call(remember("연락처", "엄마 전화번호는 010-1234-5678 이다", null)))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
     }
 
 
@@ -981,7 +1012,7 @@ class McpMemoryRememberToolTest {
 
         JsonNode refused = call(remember("급여 정보", "123456-78-901234", null).put("memory_id", created.id()));
 
-        assertThat(text(refused)).startsWith("status=secret_refused.");
+        assertThat(text(refused)).startsWith("saved=false status=secret_refused\n");
         assertThat(onlyMemory().content()).isEqualTo("월급 받는 곳");
     }
 
@@ -1057,7 +1088,7 @@ class McpMemoryRememberToolTest {
         call(arguments.deepCopy());
         JsonNode second = call(arguments);
 
-        assertThat(text(second)).isEqualTo("이미 같은 내용을 기억하고 있다. 새로 남기지 않았다.");
+        assertThat(text(second)).isEqualTo("saved=true status=already_saved memory_id=" + onlyMemory().id() + "\n이미 같은 내용이 저장돼 있다. 새로 남기지 않았다.");
         assertThat(memoriesOfDad()).hasSize(1);
         assertThat(capturesOfDad()).hasSize(1);
     }
@@ -1079,8 +1110,8 @@ class McpMemoryRememberToolTest {
         JsonNode updated = call(update);
 
         assertThat(again.path("isError").asBoolean()).isTrue();
-        assertThat(text(again)).startsWith("같은 내용의 기억이 있지만 다른 기억이 대신하고 있어 쓰이지 않는다.");
-        assertThat(text(updated)).isEqualTo("고칠 기억을 찾지 못했다.\n다음 방법: memory_id 없이 새로 남기고, 고치지 못해 새로 남겼다고 답에 한 줄 알린다");
+        assertThat(text(again)).startsWith("saved=false status=superseded_copy memory_id=" + old + "\n");
+        assertThat(text(updated)).startsWith("saved=false status=superseded_copy memory_id=" + old + "\n");
         assertThat(memories.findById(old).orElseThrow().content()).isEqualTo("다른 사람은 홍길동이다");
     }
 
@@ -1096,7 +1127,7 @@ class McpMemoryRememberToolTest {
 
         JsonNode result = call(arguments);
 
-        assertThat(text(result)).startsWith("기존 기억을 고쳤다.");
+        assertThat(text(result)).startsWith("saved=true status=updated memory_id=").contains("기존 기억을 고쳤다.");
         Memory updated = memories.findById(memoryId).orElseThrow();
         assertThat(updated.content()).isEqualTo("다른 사람은 홍길동이다");
         assertThat(updated.revision()).isEqualTo(2);
@@ -1120,7 +1151,7 @@ class McpMemoryRememberToolTest {
         askedInThisTurn();
         call(remember("다른 사람", "다른 사람은 김철수다", "다른 사람은 홍길동이야"));
         Memory old = onlyMemory();
-        memoryService.update(currentDad(), old.id(), old.content(), true);
+        memoryService.update(currentDad(), old.id(), old.content(), true, 1);
         ObjectNode arguments = remember("다른 사람", "다른 사람은 홍길동이다", null);
         arguments.put("memory_id", old.id());
         toolStarted("web_search");
@@ -1128,7 +1159,7 @@ class McpMemoryRememberToolTest {
         JsonNode result = call(arguments);
 
         assertThat(result.path("isError").asBoolean()).isFalse();
-        assertThat(text(result)).startsWith("기존 기억을 고쳤다.");
+        assertThat(text(result)).startsWith("saved=true status=updated memory_id=").contains("기존 기억을 고쳤다.");
         Memory updated = onlyMemory();
         assertThat(updated.content()).isEqualTo("다른 사람은 홍길동이다");
         assertThat(updated.retrieval()).as("사람이 켠 항상 싣기를 그대로 둔다").isEqualTo(MemoryRetrieval.ALWAYS);
@@ -1152,7 +1183,7 @@ class McpMemoryRememberToolTest {
         for (Long target : List.of(others, group, proposed, deleted)) {
             ObjectNode arguments = remember("바꾼 글", "바꾼 본문 " + target, null);
             arguments.put("memory_id", target);
-            assertThat(text(call(arguments, askedInNewRootRun()))).as("번호 %d", target).startsWith("고칠 기억을 찾지 못했다.");
+            assertThat(text(call(arguments, askedInNewRootRun()))).as("번호 %d", target).startsWith("saved=false status=target_not_found\n");
         }
 
         assertThat(memories.count()).as("제안을 만들지 않는다").isEqualTo(before);
@@ -1171,7 +1202,7 @@ class McpMemoryRememberToolTest {
         JsonNode result = call(remember("경력 요약", "백엔드 개발 8년, 결제와 정산 시스템을 맡았다", null)
             .put("summary", "백엔드 8년, 결제와 정산"));
 
-        assertThat(text(result)).startsWith(REMEMBERED);
+        assertThat(text(result)).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
         Memory saved = onlyMemory();
         assertThat(saved.status()).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(onlyCapture().externalRead()).isTrue();
@@ -1184,10 +1215,10 @@ class McpMemoryRememberToolTest {
     void remembersFourTopicsInOneAnswer() throws Exception {
         askedInThisTurn("내 소개에서 주제별로 기억해 줘");
 
-        assertThat(text(call(remember("음식 취향", "매운 음식을 못 먹는다", null)))).startsWith(REMEMBERED);
-        assertThat(text(call(remember("가족", "딸 이름은 김하늘이다", null)))).startsWith(REMEMBERED);
-        assertThat(text(call(remember("취미", "등산을 좋아한다", null)))).startsWith(REMEMBERED);
-        assertThat(text(call(remember("건강", "허리 치료를 받고 있다", null)))).startsWith(REMEMBERED);
+        assertThat(text(call(remember("음식 취향", "매운 음식을 못 먹는다", null)))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
+        assertThat(text(call(remember("가족", "딸 이름은 김하늘이다", null)))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
+        assertThat(text(call(remember("취미", "등산을 좋아한다", null)))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
+        assertThat(text(call(remember("건강", "허리 치료를 받고 있다", null)))).startsWith("saved=true status=created memory_id=").contains(REMEMBERED);
 
         // 다른 테스트 클래스가 남긴 줄과 섞이지 않게 이 실행이 남긴 기록과 그 기억만 센다
         List<Long> captured = capturesOfDad().stream()
@@ -1454,7 +1485,7 @@ class McpMemoryRememberToolTest {
 
 
     private static boolean similarFound(JsonNode result) {
-        return result.path("content").path(0).path("text").asString().startsWith("status=similar_found");
+        return result.path("content").path(0).path("text").asString().startsWith("saved=false status=similar_found\n");
     }
 
 

@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.runtime.domain.PersonalDataPatterns;
@@ -31,6 +32,8 @@ final class PageReadScript {
     private static final int MAX_FIELD_VALUES = 16_000;
     /** 모델에 줄 요소 수의 상한이다. */
     static final int MAX_ELEMENTS = 150;
+    /** 끼워진 화면에서 더하는 요소 수의 상한이다. {@link #MAX_ELEMENTS} 와 따로 센다. */
+    static final int MAX_FRAME_ELEMENTS = 50;
     /**
      * 요소가 상한을 넘은 화면에서 더 넣을 사람만 할 단추와 링크 수의 상한이다. 구매·결제 단추가 긴 메뉴 뒤에 있어도 넘기기 카드를 띄울 수 있게 한다(「PR3
      * 사람 몫 자동 멈춤」).
@@ -50,10 +53,14 @@ final class PageReadScript {
     private static final String CHROME_ERROR = "chrome-error://";
     private static final List<String> KINDS = List.of("link", "button", "input", "select", "textarea", "editor");
     /** 화면을 잠근 규칙의 코드 모양이다. */
-    private static final Pattern PAYMENT_RULE = Pattern.compile("^[a-z_]{1,40}(?::[a-z_]{1,40}(?:,[a-z_]{1,40}){0,15})?$");
-    /** 식이 문서 차례대로 매긴 요소 번호다. */
-    private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
+    private static final Pattern SCREEN_RULE = Pattern.compile("^[a-z_]{1,40}(?::[a-z_]{1,40})?(?:,[a-z_]{1,40}){0,15}$");
+    /** 화면에 보이는 인증번호의 모양이다. 다른 글이 이 칸으로 오면 버린다. */
+    private static final Pattern SHOWN_CODE_FORM = Pattern.compile("(?=.*\\d)[0-9A-Za-z][0-9A-Za-z -]{3,13}");
+    /** 식이 문서 차례대로 매긴 요소 번호다. 같은 등록 도메인의 끼워진 화면의 요소에는 화면 번호({@code f<화면>})가 앞에 붙는다. */
+    private static final Pattern REF = Pattern.compile("^(?:f[1-9][0-9]{0,5})?e[1-9][0-9]{0,3}$");
     private static final List<String> REASONS = List.of("secret", "payment", "blocked");
+    /** 지금 눌리지 않는 까닭이다. 다른 요소가 덮음, 접힌 상자 안, 꺼짐 차례다. */
+    private static final Set<String> BLOCKS = Set.of("covered", "folded", "disabled");
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** 읽기 식이 돌려주는 넓힌 누르기 종류다. 탭과 선택지 모양, 정할 수 없는 단추와 링크다. */
@@ -67,6 +74,14 @@ final class PageReadScript {
      */
     static PageRead parse(JsonNode result, String site) {
         return parse(result, site, url -> true);
+    }
+
+
+    /** 서비스가 나눠 준 글의 나머지를 읽는다. 모양이 다른 위치는 버린다. */
+    static ScreenRead.TextRest rest(JsonNode value) {
+        String next = value.path("text_next").asString("");
+        return new ScreenRead.TextRest(ScreenRead.TextRest.isPlace(next) ? next : "", value.path("text_restarted").asBoolean(false),
+            value.path("text_changed").asBoolean(false));
     }
 
 
@@ -104,13 +119,19 @@ final class PageReadScript {
             && value.path("authentication_required").isBoolean() && !value.path("authentication_required").asBoolean();
         int payments = 0;
         int others = 0;
+        int framed = 0;
         for (JsonNode row : value.path("elements")) {
             String kind = row.path("kind").asString("");
             String ref = row.path("ref").asString("");
             if (!KINDS.contains(kind) || !REF.matcher(ref).matches()) {
                 continue;
             }
-            if (elements.size() >= MAX_ELEMENTS) {
+            if (ref.startsWith("f")) {
+                if (framed >= MAX_FRAME_ELEMENTS) {
+                    continue;
+                }
+                framed++;
+            } else if (elements.size() - framed >= MAX_ELEMENTS) {
                 // 상품 아래쪽의 구매 준비 단추(위임 가능하고 사람 몫이 아닌 단추)도 읽기 식에서 결제 단추와 같은 몫으로 남긴다.
                 boolean purchase = row.path("delegatable").asBoolean(false) && !row.path("human_only").asBoolean(false);
                 boolean payment = purchase || "payment".equals(row.path("reason").asString(""));
@@ -176,11 +197,17 @@ final class PageReadScript {
             if (row.path("delegatable").asBoolean(false) && (href.isEmpty() || allowed.test(href))) {
                 element.put("delegatable", true);
             }
-            if (row.path(PageRead.COVERED).asBoolean(false)) {
-                element.put(PageRead.COVERED, true);
+            // 눌리지 않는 요소에만 붙인다. 요소마다 참을 붙이면 읽을 때마다 모델 입력이 커진다
+            if (!row.path(PageRead.PRESSABLE).asBoolean(true)) {
+                element.put(PageRead.PRESSABLE, false);
+                String blocked = row.path(PageRead.BLOCKED_BY).asString("");
+                if (BLOCKS.contains(blocked)) {
+                    element.put(PageRead.BLOCKED_BY, blocked);
+                }
             }
             states(row, kind, element, options);
-            if ("input".equals(kind) || "textarea".equals(kind) || "select".equals(kind)) {
+            // role=radio 로 만든 라디오는 종류가 단추로 온다. 끼워진 화면이면 골랐는지 표시가 있다
+            if ("input".equals(kind) || "textarea".equals(kind) || "select".equals(kind) || row.path("radio").asBoolean(false)) {
                 remainingValues -= fieldValue(row, kind, element, allowValues, remainingValues);
             }
             // 읽기 식이 펼치기 요소로 본 것에만 온다. 서비스가 번호가 밀린 그 요소를 다시 찾을 때 읽은 때와 같은지 본다
@@ -206,19 +233,24 @@ final class PageReadScript {
         }
         return new PageRead(PageReadStatus.OK, documentSite, clip(value.path("title").asString(""), MAX_TITLE), clip(text, MAX_TEXT),
             value.path("text_truncated").asBoolean(false) || text.length() > MAX_TEXT, elements,
-            value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")), shotUnsafe(value),
+            value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")),
             "", value.path("payment_screen").asBoolean(false), value.path("authentication_required").asBoolean(false),
-            paymentRule(value.path("payment_rule").asString("")));
+            screenRule(value.path("payment_rule").asString("")), screenRule(value.path("authentication_rule").asString("")));
     }
 
 
     /** 서비스가 정해 둔 코드 모양만 받는다. 화면 글이 로그와 실행 기록에 섞이지 않게 한다. */
-    private static String paymentRule(String rule) {
-        return PAYMENT_RULE.matcher(rule).matches() ? rule : "";
+    private static String screenRule(String rule) {
+        return SCREEN_RULE.matcher(rule).matches() ? rule : "";
     }
 
 
     private static int fieldValue(JsonNode row, String kind, Map<String, Object> element, boolean allowValues, int remaining) {
+        String code = row.path(PageRead.SHOWN_CODE).asString("");
+        if ("input".equals(kind) && SHOWN_CODE_FORM.matcher(code).matches()) {
+            element.put(PageRead.SHOWN_CODE, code);
+            return 0;
+        }
         String value = row.path("value").asString("");
         boolean withheld = row.path("value_withheld").asBoolean(false) || "secret".equals(element.get("reason"));
         if (withheld || (!allowValues && row.path("value").isString())) {
@@ -275,14 +307,6 @@ final class PageReadScript {
         if (truncated) {
             element.put("options_truncated", true);
         }
-    }
-
-
-    /** 비밀 칸에 값이 있거나 검사하지 못한 프레임이 있으면 사진을 막는다. 판정이 누락되거나 잘린 경우도 같다. */
-    private static boolean shotUnsafe(JsonNode value) {
-        JsonNode frames = value.path("frames");
-        return !value.path("secret_filled").isBoolean() || value.path("secret_filled").asBoolean()
-            || !frames.isArray() || !frames.isEmpty() || value.path("frames_truncated").asBoolean(true);
     }
 
 

@@ -97,9 +97,9 @@ public class ModelSettingStore {
         String defaultTier = setting.defaultTier() == null ? null : setting.defaultTier().name();
         Map<String, StoredPersonal> personal = new LinkedHashMap<>();
         setting.personal().forEach((id, category) -> personal.put(
-            id, new StoredPersonal(category.enabled(), storedTiers(category.tiers()))));
+            id, new StoredPersonal(category.enabled(), storedTiers(category.tiers()), category.addedModels())));
         return JSON.writeValueAsString(new Stored(
-            VERSION, null, defaultTier, storedHidden, new StoredShared(setting.sharedName(), storedTiers), personal));
+            VERSION, null, defaultTier, setting.defaultCategory(), storedHidden, new StoredShared(setting.sharedName(), storedTiers), personal));
     }
 
 
@@ -158,34 +158,11 @@ public class ModelSettingStore {
             if (category == null || category.tiers() == null) {
                 throw new IllegalStateException("stored model setting has an invalid personal category");
             }
-            personal.put(id, new ModelSetting.PersonalCategory(category.enabled(), withVersionedModels(id, decodeTiers(category.tiers()))));
+            personal.put(id, new ModelSetting.PersonalCategory(category.enabled(), decodeTiers(category.tiers()),
+                category.addedModels() == null ? List.of() : category.addedModels()));
         });
         return new ModelSetting(
-            decodeTiers(sharedTiers), defaultTier, new HiddenModels(hidden), stored.shared().name(), personal);
-    }
-
-
-    /**
-     * Claude 구독 선언에서 빠진 옛 저장값(별칭, 앞 버전 id)이 지금 선언의 id 로 돈다. 다음 저장 때 새 id 로 굳는다. 선언의
-     * 모델 버전을 올리면 앞 id 를 여기에 더하고 값도 함께 올린다.
-     */
-    private static final Map<String, String> CLAUDE_ALIASES = Map.of(
-        "opus", "claude-opus-5-6",
-        "claude-opus-5-5", "claude-opus-5-6",
-        "sonnet", "claude-sonnet-5-6",
-        "claude-sonnet-5-5", "claude-sonnet-5-6",
-        "haiku", "claude-haiku-5-5");
-
-
-    private static List<ModelSetting.Stop> withVersionedModels(String categoryId, List<ModelSetting.Stop> tiers) {
-        if (!"claude-subscription".equals(categoryId)) {
-            return tiers;
-        }
-        return tiers.stream()
-            .map(stop -> stop.model() != null && CLAUDE_ALIASES.containsKey(stop.model())
-                ? new ModelSetting.Stop(stop.tier(), stop.provider(), CLAUDE_ALIASES.get(stop.model()), stop.reasoningEffort())
-                : stop)
-            .toList();
+            decodeTiers(sharedTiers), defaultTier, stored.defaultCategory(), new HiddenModels(hidden), stored.shared().name(), personal);
     }
 
 
@@ -218,12 +195,15 @@ public class ModelSettingStore {
     /**
      * 저장하는 JSON 의 모양이다. 칸 이름과 키 이름이 저장되므로 바꾸려면 버전을 올린다. 버전 1 은 {@code tiers} 를, 버전 2 는
      * {@code shared} 와 {@code personal} 을 쓴다.
+     *
+     * @param defaultCategory 그룹 기본 범주. 공용이면 적지 않는다. 이 칸이 생기기 전의 줄도 없어서 공용으로 읽는다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record Stored(
         Integer version,
         List<StoredTier> tiers,
         String defaultTier,
+        String defaultCategory,
         List<StoredHidden> hidden,
         StoredShared shared,
         Map<String, StoredPersonal> personal) {
@@ -233,7 +213,8 @@ public class ModelSettingStore {
     private record StoredShared(String name, List<StoredTier> tiers) {
     }
 
-    private record StoredPersonal(boolean enabled, List<StoredTier> tiers) {
+    /** @param addedModels 관리자가 추가한 모델 이름. 이 칸이 생기기 전에 저장된 줄에는 없어 null 이다 */
+    private record StoredPersonal(boolean enabled, List<StoredTier> tiers, List<String> addedModels) {
     }
 
     private record StoredTier(String tier, String provider, String model, String reasoningEffort) {

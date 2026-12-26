@@ -19,8 +19,8 @@ import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -29,6 +29,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +52,9 @@ class AgentIntroductionApiTest {
     private static final ConnectorManifest SHOP_MANIFEST = new ConnectorManifest(
         SHOP, "검사용 쇼핑", "", List.of(), "list_scopes", "shop", 2,
         List.of(new ConnectorTool("list_scopes", "READ", "none", null, null)));
+
+    @Autowired
+    Clock clock;
 
     @Autowired
     AgentLifecycleService lifecycle;
@@ -163,6 +167,36 @@ class AgentIntroductionApiTest {
 
         assertThat(read.get(ready.id()).connectors()).containsExactly("검사용 쇼핑");
         assertThat(read.get(pending.id()).connectors()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("반영하는 중인 연결은 남은 분과 함께 싣고, 언제 끝날지 모르면 분을 빼며, 반영이 실패했거나 멈춘 연결은 싣지 않는다")
+    void capabilitiesListPreparingConnectors() {
+        when(connector.readCatalog()).thenReturn(List.of(SHOP_MANIFEST));
+        CurrentUser owner = user(UserRole.MEMBER);
+        ConnectorConnection connection = readyConnection(owner);
+        Instant now = clock.instant();
+        Agent scheduled = agent(owner.id(), AgentVisibility.PRIVATE);
+        ConnectorBinding due = ConnectorBinding.pending(scheduled, connection, "shop", now);
+        due.scheduleApply(now.plusSeconds(120));
+        Agent restarting = agent(owner.id(), AgentVisibility.PRIVATE);
+        ConnectorBinding restart = ConnectorBinding.pending(restarting, connection, "shop", now);
+        restart.installed(true, now);
+        Agent failing = agent(owner.id(), AgentVisibility.PRIVATE);
+        ConnectorBinding failed = ConnectorBinding.pending(failing, connection, "shop", now);
+        failed.scheduleApply(now.plusSeconds(120));
+        failed.markApplyFailed(now);
+        Agent stopped = agent(owner.id(), AgentVisibility.PRIVATE);
+        ConnectorBinding stalled = ConnectorBinding.pending(stopped, connection, "shop", now);
+        bindings.saveAll(List.of(due, restart, failed, stalled));
+
+        Map<Long, AgentCapabilities> read = capabilities.read(List.of(scheduled, restarting, failing, stopped));
+
+        assertThat(read.get(scheduled.id()).preparingConnectors()).containsExactly(new AgentCapabilities.Preparing("검사용 쇼핑", 3));
+        assertThat(read.get(restarting.id()).preparingConnectors()).containsExactly(new AgentCapabilities.Preparing("검사용 쇼핑", null));
+        assertThat(read.get(failing.id()).preparingConnectors()).isEmpty();
+        assertThat(read.get(stopped.id()).preparingConnectors()).isEmpty();
     }
 
 

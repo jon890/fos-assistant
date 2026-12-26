@@ -30,8 +30,7 @@ import com.bifos.assistant.chat.delivery.application.AutoTurnNoticeStatuses;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.presentation.ChatController;
 import com.bifos.assistant.chat.turn.presentation.ChatEventStreams;
-import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
-import com.bifos.assistant.orchestration.application.NativeDelegationResultSource;
+import com.bifos.assistant.orchestration.trace.application.NativeDelegationResultSource;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -214,6 +213,6 @@ class NativeResultHistoryTest {
 
     private ChatController controller() {
         return new ChatController(
-            chat, currentUser, agentService, access, new ChatEventStreams(Duration.ofSeconds(1)), mock(ModelTierService.class), List.of(), conversationEntry, new MessageHistoryViews(chat, userNames, mock(SourceReadSummaries.class), noticeStatuses, mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), resultDeliveries, messagePages));
+            chat, currentUser, agentService, access, new ChatEventStreams(Duration.ofSeconds(1)), List.of(), conversationEntry, new MessageHistoryViews(chat, userNames, mock(SourceReadSummaries.class), noticeStatuses, mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), resultDeliveries, messagePages));
     }
 }

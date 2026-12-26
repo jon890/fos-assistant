@@ -1,12 +1,12 @@
 package com.bifos.assistant.connector.workloop.application;
 
 import com.bifos.assistant.connector.handoff.application.dto.SiteChangeTarget;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import java.util.Collection;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import org.springframework.context.event.EventListener;
 import java.util.UUID;
@@ -29,10 +29,11 @@ public class WorkLoopLoginWaits {
     @EventListener
     public void onChanged(ConnectorActionChanged event) {
         handoffs.findByPublicId(event.actionId()).filter(a -> a.handoff() != null && a.handoff().closedAt() != null)
-            .filter(a -> a.handoff().outcome() == HandoffOutcome.DONE || a.handoff().outcome() == HandoffOutcome.STOPPED)
+            .filter(a -> HandoffOutcome.continues(a.handoff().outcome()) || a.handoff().outcome() == HandoffOutcome.STOPPED)
             .ifPresent(a -> tasks.start("login-waits", () -> subtasks.loginFollowers(a.userId(), a.publicId(), a.originExecutionId())
                 .forEach(row -> {
-                    if (a.handoff().outcome() == HandoffOutcome.DONE) {
+                    if (HandoffOutcome.continues(a.handoff().outcome()) || handoffs.droppedWithOtherConversation(a.id(), row.id())) {
+                        // 카드가 있던 다른 대화를 지워 닫혔으면 이 일을 그만둔 것이 아니다. 이어 가며 로그인을 다시 청한다
                         scheduler.requestResume(a.userId(), row.id());
                     } else {
                         scheduler.stopSubtask(a.userId(), row.id(), a.loginReplacementId() == null);

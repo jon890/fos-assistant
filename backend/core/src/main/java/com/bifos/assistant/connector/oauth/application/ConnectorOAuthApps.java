@@ -6,8 +6,8 @@ import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthAppStat
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Credentials;
 import com.bifos.assistant.crypto.domain.ServerSecretRecord;
 import com.bifos.assistant.crypto.domain.ServerSecrets;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration.AppScope;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration.AppScope;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Collection;
@@ -53,7 +53,7 @@ public class ConnectorOAuthApps {
     public ConnectorOAuthAppStatus save(String connectorId, String clientId, String clientSecret, String appSlug, Long adminId) {
         ConnectorManifest manifest = declaredApp(connectorId)
             .orElseThrow(() -> new ApiException(ErrorCode.CONNECTOR_NOT_FOUND, "connector has no OAuth app"));
-        Map<String, Object> metadata = Map.of(CLIENT_ID, credential(clientId));
+        Map<String, String> metadata = Map.of(CLIENT_ID, credential(clientId));
         if (manifest.oauth().appScope() == AppScope.PLUGIN) {
             if (appSlug == null || !appSlug.matches("[A-Za-z0-9][A-Za-z0-9-]{0,99}")) {
                 throw invalid();
@@ -76,9 +76,9 @@ public class ConnectorOAuthApps {
             return Optional.empty();
         }
         String name = secretName(manifest);
-        Map<String, Object> metadata = secrets.find(name).map(ServerSecretRecord::meta).orElse(Map.of());
-        String clientId = text(metadata, CLIENT_ID);
-        String slug = manifest.oauth().appScope() == AppScope.PLUGIN ? text(metadata, APP_SLUG) : null;
+        Map<String, String> metadata = secrets.find(name).map(ServerSecretRecord::meta).orElse(Map.of());
+        String clientId = metadata.get(CLIENT_ID);
+        String slug = manifest.oauth().appScope() == AppScope.PLUGIN ? metadata.get(APP_SLUG) : null;
         if (clientId == null || (slug == null && manifest.oauth().appScope() == AppScope.PLUGIN)) {
             return Optional.empty();
         }
@@ -98,7 +98,7 @@ public class ConnectorOAuthApps {
                 continue;
             }
             String clientId = secrets.find(secretName(manifest)).filter(ServerSecretRecord::set)
-                .map(row -> text(row.meta(), CLIENT_ID)).orElse(null);
+                .map(row -> row.meta().get(CLIENT_ID)).orElse(null);
             if (clientId != null) {
                 found.put(manifest.id(), clientId);
             }
@@ -134,10 +134,10 @@ public class ConnectorOAuthApps {
 
     private ConnectorOAuthAppStatus status(ConnectorManifest manifest) {
         ServerSecretRecord row = secrets.find(secretName(manifest)).orElse(null);
-        Map<String, Object> metadata = row == null ? Map.of() : row.meta();
+        Map<String, String> metadata = row == null ? Map.of() : row.meta();
         return new ConnectorOAuthAppStatus(
             manifest.id(), manifest.title(), manifest.oauth().provider(),
-            text(metadata, CLIENT_ID), text(metadata, APP_SLUG),
+            metadata.get(CLIENT_ID), metadata.get(APP_SLUG),
             row != null && row.set(), row == null ? null : row.prefix(),
             row == null ? null : row.updatedBy(), row == null ? null : row.updatedAt());
     }
@@ -160,11 +160,5 @@ public class ConnectorOAuthApps {
 
     private static ApiException invalid() {
         return new ApiException(ErrorCode.VALIDATION_FAILED, "connector values are invalid");
-    }
-
-
-    private static String text(Map<String, Object> metadata, String key) {
-        Object value = metadata.get(key);
-        return value instanceof String text ? text : null;
     }
 }

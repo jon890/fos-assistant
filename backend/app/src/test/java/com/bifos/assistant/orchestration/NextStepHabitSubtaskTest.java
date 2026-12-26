@@ -12,15 +12,15 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.memory.application.MemoryService;
-import com.bifos.assistant.orchestration.application.AgentDelegationService;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
-import com.bifos.assistant.orchestration.application.WorkDelegations;
-import com.bifos.assistant.orchestration.application.dto.AskOutcome;
-import com.bifos.assistant.orchestration.application.dto.WorkStep;
-import com.bifos.assistant.orchestration.domain.AskContent;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.application.dto.NewSubtask;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
+import com.bifos.assistant.orchestration.work.application.WorkDelegations;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskOutcome;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.application.dto.NewSubtask;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -51,7 +51,7 @@ class NextStepHabitSubtaskTest extends SubtaskTestSupport {
     AgentDelegationService delegations;
 
     @Autowired
-    DelegatedAsks asks;
+    DelegatedAskOpening askOpening;
 
     @Autowired
     DelegatedAskAnswers answers;
@@ -85,7 +85,7 @@ class NextStepHabitSubtaskTest extends SubtaskTestSupport {
         AgentExecution parent = delegate(origin, worker, "가계부를 정리한다");
         AgentExecution grandchild = delegate(parent, helper, "카드 내역을 확인한다");
 
-        assertThat(asks.ask(dad.id(), grandchild.id(), cardQuestion())).isEqualTo(AskOutcome.OPENED);
+        assertThat(askOpening.ask(dad.id(), grandchild.id(), cardQuestion())).isEqualTo(AskOutcome.OPENED);
         DelegatedSubtask work = subtasks.findAll().getFirst();
         finishDelegations.countDown();
         eventually(() -> row(work.id(), 0).status() == SubtaskStatus.PAUSED, "답을 기다린다");
@@ -141,10 +141,10 @@ class NextStepHabitSubtaskTest extends SubtaskTestSupport {
         Long workId = create(human, step(held("고르기")), step("보관하기", 0), step(held("다른일")));
         eventually(() -> submitted("고르기") && row(workId, 0).currentExecutionId() != null, "첫 단계가 돈다");
         Long askId = row(workId, 0).currentExecutionId();
-        assertThat(asks.ask(dad.id(), askId, cardQuestion())).isEqualTo(AskOutcome.OPENED);
+        assertThat(askOpening.ask(dad.id(), askId, cardQuestion())).isEqualTo(AskOutcome.OPENED);
         ChatMessage said = messages.save(ChatMessage.fromUser(human.conversationId(), dad.id(), "국민카드로 해 줘", Instant.now().plusSeconds(1)));
 
-        assertThat(answers.reply(dad.id(), human.conversationId(), said.id(), new RunOrigin(retriedSchedule, false), workId, askId, List.of(List.of("국민카드")))).isTrue();
+        assertThat(answers.reply(dad.id(), human.conversationId(), said.id(), new RunOrigin(retriedSchedule, false, false), workId, askId, List.of(List.of("국민카드")))).isTrue();
         release("고르기");
         eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "첫 단계가 답을 받아 끝나고 뒤 단계도 끝난다");
 

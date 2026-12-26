@@ -88,7 +88,7 @@ profile 을 사람마다 나누는 근거는 [ADR-002](../../../../backend/docs/
 | 요약 | `/admin` | 그룹 전체의 최근 7일 실패(남의 실행은 이름과 오류 코드만, 내 실행만 상세로 이어짐)와 이번 달 실행 수, 예상 추가 사용 요금 | 없음 |
 | 사용량과 비용 | `/admin/usage`, `/admin/executions/{id}` | 금액과 모델과 토큰, "사용량 내역", "설정별 사용량" 탭, 실행 상세의 내부 값. 요청한 관리자 자신의 실행만 센다 | 사용량은 관리자 영역에만 둔다. `/executions/{id}` 는 내부 값을 가린 작업 과정만 유지한다 |
 | 에이전트 | `/admin/agents`, `/admin/agents/{code}` | 다른 사람의 비공개와 꺼진 에이전트까지 든 목록, 운영 profile 등록, 에이전트가 받는 기억 영역과 사용 여부와 연결 주소 | `/agents` 의 관리자 목록과 등록 양식, `/agents/{code}` 의 "관리" 절 |
-| 모델 | `/admin/models` | 그룹 모델 설정(단계별 모델, 그룹 기본 단계), 모델 숨김 | 대화 입력창 모델 선택기 안의 "그룹 모델 설정" |
+| 모델 | `/admin/models` | 그룹 모델 설정(단계별 모델, 그룹 기본 모델), 모델 숨김 | 대화 입력창 모델 선택기 안의 "그룹 모델 설정" |
 | 도구 | `/admin/tools` | 그룹의 화면에 보일 도구, 켜진 에이전트 수와 관리 화면 링크 | 없음 |
 | 공통 지침 | `/admin/instructions`, `/admin/instructions/{key}` | 모든 에이전트 실행에 들어가는 공통 지침의 절 목록과 편집, 이력과 되돌리기, 실행 종류별 전체 미리보기([공통 지침](../../admin/shared-instructions/README.md)) | 없음 |
 | 사용자 | `/admin/people` | 사용자 추가, 사용 중지와 다시 허용, 마지막 로그인과 마지막 대화 시각 | 일반 화면의 "사용자 관리" 링크 |
@@ -184,7 +184,7 @@ profile 을 사람마다 나누는 근거는 [ADR-002](../../../../backend/docs/
 
 ## 사용자를 더할 때
 
-**`people` 이 순서를 안다.** 허용 목록에 넣고 profile 을 만들고 key 를 넣는 차례와, 중간에 실패했을 때 되돌리는 역순이 그 패키지 하나에 있다.
+**`user` 의 `PersonRegistrar` 가 허용 목록에 넣고 profile 을 만드는 차례와 되돌리기를 안다.** profile 하나를 만들고 key 를 넣는 차례와 그 역순은 `agent` 의 `HermesProfileProvisioner` 가 알고, `user` 는 port(`PersonProfiles`)로 부른다.
 `hermes` 는 부르는 방법만 알고 순서를 모른다.
 검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER`
 
@@ -195,7 +195,7 @@ profile 을 만드는 경로가 에이전트 만들기와 같아 MCP 등록과 �
 
 첫 로그인에 만드는 에이전트의 `cost_mode` 와 `credential_scope` 를 설정에서 읽는다. 키와 기본값은 `PeopleProperties` 가 갖는다.
 두 값이 사람마다 다르지 않은 근거는 [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 에 있다.
-설정 이름은 `assistant.people.*` 그대로이고 `PeopleProperties` 는 `agent.config` 가 갖는다. `agent` 가 `people` 을 import 하지 않게 하려는 것이다([ADR-20261202 / package-layer-direction](../../../../backend/docs/adr/ADR-20261202-package-layer-direction.md)).
+설정 이름은 `assistant.people.*` 그대로이고 `PeopleProperties` 는 `agent.config` 가 갖는다. 첫 에이전트를 만드는 곳이 `agent` 이기 때문이다([ADR-20261202 / package-layer-direction](../../../../backend/docs/adr/ADR-20261202-package-layer-direction.md)).
 에이전트는 실행에 쓸 모델을 갖지 않으므로, 첫 로그인에 에이전트를 만들 때도 Hermes 에서 모델을 읽지 않는다.
 
 ### 첫 에이전트의 기본 도구

@@ -2,7 +2,7 @@ package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.task.domain.TaskSchedule;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
-import com.bifos.assistant.orchestration.application.SkillDelegations;
+import com.bifos.assistant.orchestration.work.application.SkillDelegations;
 import com.bifos.assistant.skill.library.application.SkillCommandCatalog;
 import com.bifos.assistant.task.application.dto.ConnectorTaskRoute;
 import com.bifos.assistant.task.application.dto.ConnectorTaskRoute.Kind;
@@ -23,8 +23,8 @@ import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStatusView;
 import com.bifos.assistant.connector.connection.application.port.ConnectionLifecycleListener;
 import com.bifos.assistant.connector.connection.application.port.ScheduledTaskStates;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorScheduledTask;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorScheduledTask;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
@@ -129,7 +129,7 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
         if (declared.isEmpty()) {
             return List.of();
         }
-        boolean full = tasks.countByOwnerUserIdAndKindAndStateNot(user.id(), TaskKind.TURN, TaskState.ARCHIVED) >= properties.maxPerUser();
+        boolean full = tasks.countByOwnerUserIdAndKindInAndStateNot(user.id(), TaskKind.USER_KINDS, TaskState.ARCHIVED) >= properties.maxPerUser();
         List<ScheduledTaskStateView> states = new ArrayList<>();
         for (ConnectorScheduledTask task : declared) {
             Optional<Task> row = tasks.findByConnectorTask(user.id(), connectorId, task.id());
@@ -236,7 +236,7 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
             }
             return;
         }
-        if (tasks.countByOwnerUserIdAndKindAndStateNot(userId, TaskKind.TURN, TaskState.ARCHIVED) >= properties.maxPerUser()) {
+        if (tasks.countByOwnerUserIdAndKindInAndStateNot(userId, TaskKind.USER_KINDS, TaskState.ARCHIVED) >= properties.maxPerUser()) {
             log.info("작업 수 상한이라 정기 작업을 만들지 않았다 connector={} key={}", connectorId, declared.id());
             return;
         }

@@ -3,11 +3,11 @@ package com.bifos.assistant.orchestration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
-import com.bifos.assistant.orchestration.plan.application.WorkPlanDrafts;
-import com.bifos.assistant.orchestration.plan.application.dto.PlanDraft;
-import com.bifos.assistant.orchestration.plan.application.dto.PlanStep;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
+import com.bifos.assistant.orchestration.work.application.WorkPlanDrafts;
+import com.bifos.assistant.orchestration.work.application.dto.PlanDraft;
+import com.bifos.assistant.orchestration.work.application.dto.PlanStep;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
@@ -118,7 +118,7 @@ class PurchaseRequestsTest extends SubtaskTestSupport {
 
     private DelegatedSubtask plan(AgentExecution origin, Long workId, PurchaseScope scope) {
         var step = new PlanStep("shop", "쇼핑", "상품을 찾는다", WORKER, "컵을 찾는다", List.of(), scope);
-        var saved = drafts.save(dad, origin, "plan-" + UUID.randomUUID(), new PlanDraft(List.of(step), List.of(), List.of(), false, workId, null));
+        var saved = drafts.save(dad, origin, "plan-" + UUID.randomUUID(), new PlanDraft(List.of(step), List.of(), List.of(), workId, null));
         assertThat(saved.accepted()).as("%s", saved).isTrue();
         return row(saved.workId(), 0);
     }

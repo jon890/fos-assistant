@@ -33,7 +33,6 @@ function summary(change: Record<string, unknown> = {}) {
     linkKind: "service",
     tier: "experimental",
     standardPlugin: false,
-    singleBinding: false,
     ownerBrowser: false,
     oauth: null,
     startUseCase: null,
@@ -99,7 +98,7 @@ test("웹 카탈로그 라우트는 SVG와 PNG 아이콘, 링크를 유지하고
 });
 
 test("웹 카탈로그 라우트는 로그인 안내 주소와 선언하지 않은 칸을 브라우저로 보내지 않는다", async () => {
-  // 로그인 안내는 연결 화면에서 지웠다. 옛 Control Plane 이 그 칸을 내도 옮기지 않는다.
+  // 로그인 안내는 연결 화면에서 지웠다. 계약에 없는 그 칸이 와도 옮기지 않는다.
   const response = await getCatalog([
     summary({
       ownerBrowserLoginUrl: "https://example.com/login?return_to=%2Fblog",
@@ -320,21 +319,6 @@ test("웹 카탈로그 라우트는 표준 플러그인 표시를 참일 때만 
   assert.deepEqual(
     (await response.json()).map(
       (item: { standardPlugin: boolean }) => item.standardPlugin,
-    ),
-    [true, false, false],
-  );
-});
-
-test("웹 카탈로그 라우트는 single_binding 표시를 참일 때만 옮기고 다른 값은 거짓으로 읽는다", async () => {
-  const response = await getCatalog([
-    summary({ singleBinding: true }),
-    summary({ singleBinding: "true" }),
-    summary({ singleBinding: undefined }),
-  ]);
-  assert.equal(response.status, 200);
-  assert.deepEqual(
-    (await response.json()).map(
-      (item: { singleBinding: boolean }) => item.singleBinding,
     ),
     [true, false, false],
   );

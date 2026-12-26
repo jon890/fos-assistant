@@ -9,7 +9,7 @@ import {
   type SetStateAction,
 } from "react";
 import { useRouter } from "next/navigation";
-import { joinCardLists } from "@/lib/card-list";
+import { joinCardLists, looseInOrder } from "@/lib/card-list";
 import { activeAskAnswer, needsCount, progressLine } from "@/lib/todo";
 import { askDeadline } from "@/lib/ask-state";
 import { useAskExpired } from "./use-ask-expired";
@@ -17,13 +17,13 @@ import { scrollToFlowTodo, useFlowTodoSeek } from "./todo-entry-focus";
 import {
   taskActive,
   taskCardKey,
-  taskStoppable,
+  taskEnded,
   type TaskCard,
 } from "@/lib/task-card";
 import { cardNeedsCount } from "@/lib/work-card";
 import { useApprovalList } from "./approval-list";
 import type { ApprovalRetry } from "./use-approval-retry";
-import { visibleTurns } from "./visible-turns";
+import { visibleTurns, withoutQuietScheduled } from "./visible-turns";
 import type { SidePanelTarget } from "./conversation-session-types";
 import type { Turn } from "./message-types";
 import { useFlowEntry } from "./use-flow-entry";
@@ -49,7 +49,9 @@ import { lineOfferSets, useProductOffers } from "./use-product-offers";
 import { answerTaskSlots, failedDeliveryRows } from "./todo-task-slots";
 import {
   drawnLooseCards,
+  endedTaskPlaces,
   failedDeliveryPlaces,
+  looseTaskOrder,
   movedTaskPlaces,
   questionTaskCards,
   shownAnchors,
@@ -94,7 +96,7 @@ export function useConversationTodo({
   refreshKey: number;
   /** 맡긴 일 카드의 「진행 내역 보기」 가 작업 과정 패널을 연다 */
   setPanelTarget: Dispatch<SetStateAction<SidePanelTarget | null>>;
-  submit: (text: string) => void;
+  submit: (text: string, originExecutionId?: number) => void;
   turns: Turn[];
   selectedVersions: Record<number, number>;
   sending: boolean;
@@ -175,12 +177,30 @@ export function useConversationTodo({
     refreshKey: `${refreshKey}:${taskRefresh}`,
     shownAnswers: todoAnswers,
   });
+  // 예약 작업과 아침 브리핑의 일 카드가 끝난 뒤의 자리다. 결과 답 아래, 결과 답이 없으면 마지막으로 사람 차례가 된 메시지 아래다.
+  const ended = useMemo(
+    () =>
+      endedTaskPlaces(
+        tasks.cards,
+        turns,
+        visibleTurns(turns, selectedVersions).visible,
+        shownAnswers,
+        taskEnded,
+      ),
+    [tasks.cards, turns, selectedVersions, shownAnswers],
+  );
   // 맡긴 일 카드는 답 아래에 모두, 답이 화면에 없으면 진행 중과 확인 필요만 대화 맨 아래에 그린다. 그 카드에 딸린 승인은 카드 안에 그린다.
   const places = useMemo(
-    // 시간이 지난 카드도 끝나지 않은 일이라 답이 화면에 없으면 맨 아래에 그린다. 셈에는 들지 않는다.
+    // 시간이 지난 카드는 끝난 카드처럼 답이 화면에 있을 때만 그린다. 새로 고친 뒤 옛 카드가 지금 카드보다 아래로 내려오지 않게 한다.
     () =>
-      taskCardPlaces(tasks.cards, shownAnswers, shownQuestions, taskStoppable),
-    [tasks.cards, shownAnswers, shownQuestions],
+      taskCardPlaces(
+        tasks.cards,
+        shownAnswers,
+        shownQuestions,
+        taskActive,
+        ended,
+      ),
+    [tasks.cards, shownAnswers, shownQuestions, ended],
   );
   // 사람 차례가 되어 맨 아래로 옮긴 카드와 옮길 메시지다(work-in-view design "옮길 자리 계산"). 옮긴 카드는 원래 자리에 한 줄만 남는다.
   const moves = useMemo(
@@ -193,13 +213,14 @@ export function useConversationTodo({
     [tasks.cards, turns, selectedVersions, sending, liveExecutionId],
   );
   const freshMoves = useFreshMoves(moves.moved, tasks.ready);
-  // 답 없이 실패한 결과 전달은 실패한 때의 마지막 메시지 아래에 둔다. 그 메시지가 화면에 없으면 대화 끝이다.
+  // 답 없이 실패한 결과 전달은 실패한 때의 마지막 메시지 아래에 둔다. 그 뒤 대화가 이어졌으면 그리지 않는다.
   const failed = useMemo(
     () =>
       failedDeliveryPlaces(
         tasks.failedDeliveries,
         turns,
         visibleTurns(turns, selectedVersions).visible,
+        withoutQuietScheduled(turns),
       ),
     [tasks.failedDeliveries, turns, selectedVersions],
   );
@@ -261,7 +282,9 @@ export function useConversationTodo({
     submit,
     attached: attachedHandoffs,
     shownAnswers,
+    placesReady: !messagesLoading && tasks.answered,
     writable: conversation?.writable !== false,
+    onReopened: tasks.reload,
   });
   // 대화에 놓는 카드 목록이다. 종류를 더하면 그 훅을 부르고 놓을 자리의 묶음에 넣는다. 답 아래와 맨 아래의 자리, 셈, 알림 진입의 준비,
   // 변경 표시는 묶음에서 나온다. 맡긴 일 카드는 답과 질문, 옮긴 메시지를 함께 보아 묶음에 넣지 않는다.
@@ -324,7 +347,6 @@ export function useConversationTodo({
     shownAnswers,
     setPanelTarget,
     setDraft,
-    hasMessage: (messageId) => turns.some((turn) => turn.id === messageId),
     shownMessage: (messageId) =>
       visibleTurns(turns, selectedVersions).visible.some(
         ({ turn }) => turn.id === messageId,
@@ -358,6 +380,7 @@ export function useConversationTodo({
     handoffScreenFor: handoffs.screenFor,
     onDoneHandoff: handoffs.done,
     handoffErrorOf: handoffs.retryErrorOf,
+    onReopenLogin: handoffs.reopen,
     onResult: (card) => void navigation.onResult(card),
     onRetry: (card) => void navigation.onRetry(card),
     onRetryDelivery,
@@ -424,6 +447,7 @@ export function useConversationTodo({
   /** 그 답 아래에 그릴 맡긴 일 카드다. */
   const tasksFor = answerTaskSlots({
     cards: tasks.cards,
+    results: ended.byAnswer,
     offered,
     todos,
     taskView: slotView,
@@ -453,9 +477,13 @@ export function useConversationTodo({
       renderTasks: tasksFor,
       renderQuestionTasks: (messageId: number | string) =>
         questionTaskCards(tasks.cards, messageId).map(slotView),
-      movedVersion: [...moves.moved]
-        .map((card) => `${taskCardKey(card)}>${card.movedAfterMessageId}`)
-        .join(","),
+      // 끝난 카드가 대화 끝에서 결과 답 아래로 갈 때도 읽던 위치를 다시 맞춘다.
+      movedVersion: [
+        ...[...moves.moved].map(
+          (card) => `${taskCardKey(card)}>${card.movedAfterMessageId}`,
+        ),
+        ...[...ended.placed].map((card) => `${taskCardKey(card)}:ended`),
+      ].join(","),
       renderMovedTasks: (messageId: number | string) =>
         typeof messageId === "number"
           ? [
@@ -465,6 +493,7 @@ export function useConversationTodo({
                 deliveryRetrying,
               ),
               ...(moves.byMessage.get(messageId) ?? []).map(movedView),
+              ...(ended.byMessage.get(messageId) ?? []).map(taskView),
             ]
           : [],
       // 답 안에는 요청 카드 하나를 그린다. 로그인과 넘기기 카드는 그림 대신, 이어 간 답의 카드는 처음 요청 카드 자리에 보인다(chat-service-connection spec DECISION98).
@@ -476,14 +505,21 @@ export function useConversationTodo({
         ),
       // 띄운 답이 화면에 없는 카드는 대화 맨 아래에 그린다. 내부 점검에서 기다리는 카드는 그 아래에 그린다.
       looseCards: [
-        ...requests.loose,
-        // 진행 중 카드는 맡긴 답이 화면에 없어도 대화 끝에 따로 그리지 않고 진행 띠가 알린다(work-in-view spec DECISION18).
-        ...drawnLooseCards(places.loose)
-          .filter((card) => !moves.moved.has(card))
-          .map(taskView),
+        // 종류와 상관없이 띄운 답의 차례대로 놓아 옛 카드가 지금 카드보다 아래에 오지 않는다.
+        ...looseInOrder([
+          ...requests.loose,
+          // 진행 중 카드는 맡긴 답이 화면에 없어도 대화 끝에 따로 그리지 않고 진행 띠가 알린다(work-in-view spec DECISION18).
+          ...drawnLooseCards(places.loose)
+            .filter((card) => !moves.moved.has(card))
+            .map((card) => ({
+              answer: looseTaskOrder(card),
+              node: taskView(card),
+            })),
+          ...offered.loose,
+        ]),
         ...failedDeliveryRows(failed.tail, onRetryDelivery, deliveryRetrying),
-        ...todos.loose,
-        ...offered.loose,
+        // 할 일 제안은 만든 차례가 아니라 기한 순이라 섞지 않고 뒤에 모은다.
+        ...todos.loose.map(({ node }) => node),
         tasks.elsewhere.length > 0 ? (
           <ElsewhereSection
             key="elsewhere"
@@ -493,7 +529,7 @@ export function useConversationTodo({
           />
         ) : null,
       ],
-      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.movedAfterMessageId ?? ""}:${moves.moved.has(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}:${delivery.afterMessageId ?? ""}`).join(",")}|${deliveryRetrying}|${lists.version}|${browserCards.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
+      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.movedAfterMessageId ?? ""}:${moves.moved.has(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}${line.expiredLogin?.reopen ?? ""}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}:${delivery.afterMessageId ?? ""}`).join(",")}|${deliveryRetrying}|${lists.version}|${browserCards.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
     },
     progress,
     /** 입력창 위 진행 띠다. 화면 밖 진행 중이거나 확인 필요인 일 카드를 한 줄로 알린다(work-in-view spec REQ4, REQ5) */
@@ -511,6 +547,8 @@ export function useConversationTodo({
     /** 위 막대 "확인할 일" 이 1건 이상이다 */
     needsAction: needsCount(counts) > 0,
     status: browserCards.status,
+    /** 자리를 옮겨 다니는 로그인과 연결 카드다. 화면이 바뀌지 않는 한 곳에 둔다 */
+    dockedLogins: handoffs.dockedLogins,
   };
 }
 

@@ -7,7 +7,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
-import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -19,11 +19,11 @@ import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
-import com.bifos.assistant.orchestration.application.WorkViews;
-import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkSubtaskView;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -151,6 +151,42 @@ class McpWorkToolsTest {
 
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(id)).extracting(DelegatedSubtask::purchaseScope)
             .containsExactly(null, PurchaseScope.PREPARE);
+    }
+
+
+    @Test
+    @DisplayName("결제까지 맡기면 말한 사이트를 결과에 한 번만 알리고, 거절된 맡기기 뒤에는 다시 알리며, 사이트 칸의 모양이 틀려도 그대로 맡긴다")
+    void tellsUnpaidSiteWhenBuying() throws Exception {
+        holdRuns();
+        String root = McpCallSigner.newRoot();
+        turn(root);
+        var sites = json.createArrayNode().add("www.example.com").add(3);
+        var refused = json.createArrayNode().add(step("shop", "컵 사기", "컵을 산다").put("purchase_scope", "BUY").set("purchase_sites", sites));
+        ((ObjectNode)refused.get(0)).set("after", json.createArrayNode().add("none"));
+        refusal(call("agent_delegate_steps", stepsArguments(refused), root));
+
+        var buy = json.createArrayNode().add(step("shop", "컵 사기", "컵을 산다").put("purchase_scope", "BUY").set("purchase_sites", sites));
+        JsonNode told = result(call("agent_delegate_steps", stepsArguments(buy), root)).path("purchase_reach");
+        assertThat(told.path("sites")).extracting(site -> site.path("site").asString()).containsExactly("example.com");
+        assertThat(told.path("instruction").asString()).isNotBlank();
+
+        assertThat(result(call("agent_delegate_steps", stepsArguments(buy), root)).has("purchase_reach")).isFalse();
+        var broken = json.createArrayNode().add(step("shop", "컵 사기", "컵을 산다").put("purchase_scope", "BUY").put("purchase_sites", "example.org"));
+        assertThat(result(call("agent_delegate_steps", stepsArguments(broken), root)).has("work_id")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("조회나 주문서 준비까지만 맡기면 사이트를 말해도 알리지 않는다")
+    void doesNotTellWithoutBuying() throws Exception {
+        holdRuns();
+        String root = McpCallSigner.newRoot();
+        turn(root);
+        for (String scope : List.of("LOOKUP", "PREPARE")) {
+            var steps = json.createArrayNode().add(step("shop", "컵 찾기", "컵을 찾는다").put("purchase_scope", scope)
+                .set("purchase_sites", json.createArrayNode().add("example.com")));
+            assertThat(result(call("agent_delegate_steps", stepsArguments(steps), root)).has("purchase_reach")).as(scope).isFalse();
+        }
     }
 
 

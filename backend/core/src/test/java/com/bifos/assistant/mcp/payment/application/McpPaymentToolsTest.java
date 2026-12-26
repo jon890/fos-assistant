@@ -48,10 +48,22 @@ class McpPaymentToolsTest {
 
 
     @Test
-    @DisplayName("결제 넘기기 설명은 접수 전환 전에는 결제 단추 앞을 안내하고 전환 뒤에는 맡긴 구매의 인증 화면을 안내한다")
+    @DisplayName("결제 넘기기 설명은 접수 전환 전에는 결제 단추 앞을 안내하고 전환 뒤에는 맡긴 구매의 인증 화면과 먼저 잡은 좌석의 주문서만 안내한다")
     void handoffDescriptionFollowsIntake() {
         assertThat(McpPaymentTools.handoffDefinition(false).get("description").toString()).contains("결제 단추 앞").doesNotContain("마지막 선택");
-        assertThat(McpPaymentTools.handoffDefinition(true).get("description").toString()).contains("마지막 선택", "purchase 제출", "VERIFY");
+        assertThat(McpPaymentTools.handoffDefinition(true).get("description").toString()).contains("마지막 선택", "purchase 제출", "VERIFY",
+            "이미 좌석이나 자리를 잡았을 때만 type payment, stage ORDER_SHEET");
+        assertThat(McpPaymentTools.handoffDefinition(true).toString()).as("칸 설명도 언제나 주문서를 넘기라고 하지 않는다").doesNotContain("화면 조작으로 멈추지 말고 ORDER_SHEET");
+    }
+
+
+    @Test
+    @DisplayName("내역 보고의 시각 칸은 화면에 시각이 보이면 시간대까지 넣고, 날짜 칸은 시각이 없을 때만 넣으라고 설명한다")
+    void reportDescribesTimeFields() {
+        for (boolean choice : List.of(false, true)) {
+            String schema = McpPaymentTools.reportDefinition(choice).toString();
+            assertThat(schema).contains("시각이 보이면 반드시 넣는다", "같은 오프셋을 쓴다", "날짜만 보이고 시각이 없을 때만");
+        }
     }
 
 
@@ -231,6 +243,25 @@ class McpPaymentToolsTest {
         when(browser.choiceVerification(caller, "current")).thenReturn(new PaymentTabResult(null, "보낸 결제 뒤의 결제 인증 화면이 아니라 넘기지 않았다."));
         assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString()).contains("refused", "넘기지 않았다");
         verify(browser, never()).paymentTab(any(), any());
+        verify(handoffs, never()).open(any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("넘기기 전에 사람이 가져가 멈춘 답을 받으면 다시 부르라고 하지 않고 그 답을 그대로 돌려주며 카드를 열지 않는다")
+    void returnsStoppedAnswerAsIs() {
+        McpCaller caller = caller(false, null);
+        Map<String, Object> stopped = Map.of("isError", true);
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, null, stopped));
+        when(browser.paymentTab(caller, "current")).thenReturn(new PaymentTabResult(null, null, stopped));
+        when(browser.choiceVerification(caller, "current")).thenReturn(new PaymentTabResult(null, null, stopped));
+
+        assertThat(tools.screen(caller, "captcha", "current", null, null)).isSameAs(stopped);
+        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.ORDER_SHEET, ORDER)).isSameAs(stopped);
+        when(browser.usesChoice(caller)).thenReturn(true);
+        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY, null)).isSameAs(stopped);
+
+        verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean());
         verify(handoffs, never()).open(any(), any(), any(), any(), any());
     }
 

@@ -9,6 +9,7 @@ import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -162,8 +163,9 @@ public class ConnectorAction {
     private String dedupeKey;
 
     /** 승인 줄만 채운다. hook 이 보낸 글자 그대로다. */
+    @Convert(converter = StoredActionBodyConverter.class)
     @Column(name = "args_json", columnDefinition = "MEDIUMTEXT")
-    private String storedArgsJson;
+    private StoredActionBody storedArgsJson;
 
     @Column(name = "args_key_id")
     private Long argsKeyId;
@@ -219,6 +221,10 @@ public class ConnectorAction {
     @Embedded
     private ActionHandoff handoff;
 
+    /** 현재 열린 로그인 카드에서 처음 고른 공개 이름과 그림이다. */
+    @Column(name = "login_site_display", columnDefinition = "MEDIUMTEXT")
+    private String loginSiteDisplay;
+
     /** 승인한 실행이 사람 화면에서 멈춰 이어 갈 표식이다. 멈춘 적 없는 줄은 null 이다. */
     @Embedded
     private ActionWaiting waiting;
@@ -261,9 +267,19 @@ public class ConnectorAction {
     @Column(name = "login_dispatch", updatable = false, length = 16)
     private String loginDispatch;
 
+    /** 봉인한 인자에 사이트가 없는 로그인 카드의 사이트(등록 도메인)다. 저장한 뒤에는 조건부 갱신으로만 채운다. */
+    @Column(name = "login_site", updatable = false, length = 253)
+    private String loginSite;
+
 
     public Instant loginActivityAt() {
         return loginActivityAt == null ? handoff.at() : loginActivityAt;
+    }
+
+
+    /** 카드를 낼 때 아는 로그인 사이트를 적는다. 저장하기 전에만 부른다. 모르면 null 이다. */
+    public void rememberLoginSite(String site) {
+        this.loginSite = site;
     }
 
 
@@ -378,7 +394,19 @@ public class ConnectorAction {
 
     /** 결과 판정이 사람에게 화면을 넘긴다(ADR-20261113 / purchase-checkout). 열린 넘기기는 그대로 두고 닫힌 것은 바꾼다. 알림은 부르는 쪽이 낸다. */
     public void handOff(ActionHandoff next) {
-        handoff = handoff == null || handoff.need() == null || handoff.closedAt() != null ? next : handoff;
+        if (handoff == null || handoff.need() == null || handoff.closedAt() != null) {
+            handoff = next;
+            loginSiteDisplay = null;
+        }
+    }
+
+
+    /** 사람이 답해 닫은 넘기기에서 로그인 카드 표시도 비운다. */
+    public void closeHandoffByReply(Instant now) {
+        handoff.closeByReply(now);
+        if (handoff.closedAt() != null) {
+            loginSiteDisplay = null;
+        }
     }
 
 
@@ -468,13 +496,18 @@ public class ConnectorAction {
             return BODY_ERASED;
         }
         if (argsKeyId == null) {
-            return storedArgsJson;
+            return storedArgsText();
         }
         if (plainArgs == null) {
-            String opened = opener == null ? null : opener.open(this, "args_json", argsKeyId, storedArgsJson);
+            String opened = opener == null ? null : opener.open(this, "args_json", argsKeyId, storedArgsText());
             plainArgs = opened == null ? UNREADABLE_ARGS : opened;
         }
         return plainArgs;
+    }
+
+
+    private String storedArgsText() {
+        return storedArgsJson == null ? null : storedArgsJson.text();
     }
 
 
@@ -517,9 +550,9 @@ public class ConnectorAction {
     }
 
 
-    /** key가 null이면 이관 전이거나 암호화를 쓰지 않은 저장이다. 푼 글은 저장할 때마다 버린다. */
+    /** key가 null이면 암호화를 쓰지 않은 저장이다. 푼 글은 저장할 때마다 버린다. */
     public void sealArgs(String stored, Long keyId) {
-        this.storedArgsJson = stored;
+        this.storedArgsJson = StoredActionBody.of(stored);
         this.argsKeyId = keyId;
         this.plainArgs = null;
     }

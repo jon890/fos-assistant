@@ -13,8 +13,8 @@ import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionTicket;
 import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
 import com.bifos.assistant.crypto.domain.TextCipher;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
@@ -101,7 +101,7 @@ class FinancialConditionalProducerRoundTripTest extends FinancialConnectorTestBa
 
 
     ConnectorPolicyAnswer request(String tool, String args) {
-        return producer.request(profile, session, session, UUID.randomUUID().toString(), "mcp__tossinvest__" + tool, tool, args);
+        return producer.request(profile, session, session, UUID.randomUUID().toString(), "mcp__tossinvest__" + tool, tool, args, Duration.ZERO);
     }
 
 
@@ -255,14 +255,14 @@ class FinancialConditionalProducerRoundTripTest extends FinancialConnectorTestBa
 
 
     @Test
-    @DisplayName("준비 응답이 Spring 의 읽기 제한을 넘으면 줄과 snapshot, 알림을 남기지 않는다")
-    void slowPrepareStoresNothing() throws Exception {
+    @DisplayName("증권 API 가 느려 준비가 2초를 넘겨도 승인 카드 하나를 만들고 승인 대기라고 답한다")
+    void slowPrepareStillMakesTheCard() throws Exception {
         configure("slow-prepare");
-        assertThatThrownBy(() -> request(CREATE, model(CREATE))).isInstanceOf(ApiException.class);
-        // 늦게 끝난 준비 결과도 받을 쪽이 없다. 대역이 답을 마칠 때까지 기다린 뒤 다시 센다.
-        Thread.sleep(Duration.ofSeconds(1));
-        assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ?", Long.class, user.id())).isZero();
-        assertThat(notifications()).isZero();
+        var answer = request(CREATE, model(CREATE));
+        assertThat(answer.message()).isEqualTo(ConnectorFinancialProducer.APPROVAL_PENDING_MESSAGE);
+        assertThat(action(answer).status()).isEqualTo(ActionStatus.PENDING);
+        assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ?", Long.class, user.id())).isEqualTo(1);
+        assertThat(counters().path("prepare").intValue()).isEqualTo(1);
         assertThat(counters().path("financial").intValue()).isZero();
     }
 

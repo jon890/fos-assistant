@@ -4,6 +4,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
+import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
@@ -14,6 +19,7 @@ import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -58,6 +64,34 @@ final class JudgeDoubles {
 
     LoginFill fill(BrowserLoginDriver driver, LoginJudging judging) {
         return new LoginFill(driver, judging, mock(LoginReads.class), mock(BrowserLoginLink.class));
+    }
+
+
+    /** 사람이 그 화면에 낸 아이디와 비밀번호다. 비밀번호가 null 이면 아이디만 냈다. */
+    static ReceivedLogin sent(String site, String host, String username, String password, Instant at) {
+        return ReceivedLogin.of(site, host, bytes(username), bytes(password), at, ReceivedLogin.State.SUBMITTED);
+    }
+
+
+    /** 원격 화면에서, 판단이 로그인 비밀번호를 묻는다고 답한 화면에 낸 값이다. */
+    static LoginValues onLoginPage(LoginEntry entry, LoginValues values, Instant at) {
+        LoginScreenDigest page = new LoginScreenDigest("https://login.example.com/login", "로그인", 1, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호")), List.of());
+        entry.judgedPassword(LoginJudgmentReader.read("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}", page).orElseThrow(), page, at);
+        return values.fromPasswordScreen(page.passwordScreen(1).orElseThrow());
+    }
+
+
+    private static byte[] bytes(String text) {
+        return text == null ? null : text.getBytes(StandardCharsets.UTF_8);
+    }
+
+
+    /** 로그인하지 못한 값의 늦은 저장도 {@code save} 의 확인 안 됨으로 보이게 한다. 저장했는지와 저장하지 않았는지를 한 메서드로 본다. */
+    static SavedLogins lateSaves(SavedLogins saved) {
+        when(saved.saveUnfinished(any(), any(), any(), any(), any())).thenAnswer(call -> saved.save(call.getArgument(0), call.getArgument(1),
+            call.getArgument(2), call.getArgument(3), SavedLoginStatus.UNVERIFIED));
+        return saved;
     }
 
 

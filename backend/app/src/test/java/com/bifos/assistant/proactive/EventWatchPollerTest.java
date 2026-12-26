@@ -24,7 +24,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.connector.connection.domain.EventWatchState;
 import com.bifos.assistant.connector.connection.domain.type.EventWatchResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.application.dto.ConnectorEventListing;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -375,7 +375,7 @@ class EventWatchPollerTest extends EventWatchTestSupport {
         listing("m1");
         stub().willAnswer(command -> answer(eventFinding("m1")));
         ProactiveCheck event = wakeOnce();
-        assertThat(event.report()).as("알린 항목이 있어 보고를 남긴다").isNotNull();
+        assertThat(event.hasReport()).as("알린 항목이 있어 보고를 남긴다").isTrue();
 
         Long scheduled = wake(user, agent, nothingNewOutput());
 
@@ -394,6 +394,6 @@ class EventWatchPollerTest extends EventWatchTestSupport {
 
         wake(user, agent, nothingNewOutput());
 
-        assertThat(stub().received().getLast().input()).contains("- 지난 살펴보기: " + dailyEnded);
+        assertThat(stub().received().getLast().input()).contains("- 지난 살펴보기: " + serviceTime(dailyEnded));
     }
 }

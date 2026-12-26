@@ -106,7 +106,7 @@ export function AgentIntroductionSection({
         return;
       }
       // 빈 이름은 서버가 기본 이름으로 바꿔 저장하므로 응답의 이름을 칸과 제목에 쓴다.
-      // 저장하는 동안 칸을 다시 고쳤으면 새 입력을 지우지 않는다(rule-69).
+      // 저장하는 동안 칸을 다시 고쳤으면 새 입력을 지우지 않는다(rule-61).
       const savedName =
         ((await response.json()) as { name?: string }).name ?? trimmedName;
       setName((current) =>
@@ -255,7 +255,7 @@ function NameField({
 }
 
 /**
- * 아이콘과 색 고르기다. 아이콘을 고르지 않으면 배지 없는 색 젤리, 색을 고르지 않으면 자동 색으로 그린다. 전문 에이전트 만들기 화면도 쓴다.
+ * 아이콘과 색 고르기다. 아이콘을 고르지 않으면 배지 없는 색 젤리, 색을 고르지 않으면 자동 색으로 그린다.
  * 첫 칸 "이모지 없음" 은 지금 고르는 중인 색의 배지 없는 젤리라 색을 바꾸면 저장 전에도 바로 바뀐다
  * (docs/features/chat/assistant-presence/spec.md 의 DECISION20).
  */
@@ -279,7 +279,7 @@ export function IntroductionPickers({
         <div
           role="group"
           aria-label="아이콘"
-          className="mt-1 flex flex-wrap gap-1"
+          className="mt-1 flex flex-wrap gap-2"
         >
           <Choice
             label="이모지 없음"
@@ -312,7 +312,7 @@ export function IntroductionPickers({
       </fieldset>
       <fieldset>
         <legend className="text-sm">색</legend>
-        <div role="group" aria-label="색" className="mt-1 flex flex-wrap gap-1">
+        <div role="group" aria-label="색" className="mt-1 flex flex-wrap gap-2">
           <Choice
             label="자동"
             checked={color === null}
@@ -366,7 +366,7 @@ function Choice({
       aria-label={label}
       onClick={onSelect}
       className={cn(
-        "flex size-9 items-center justify-center rounded-md border text-base",
+        "touch-area flex size-9 items-center justify-center rounded-md border text-base",
         checked
           ? "border-primary bg-primary-soft"
           : "border-border hover:bg-accent",

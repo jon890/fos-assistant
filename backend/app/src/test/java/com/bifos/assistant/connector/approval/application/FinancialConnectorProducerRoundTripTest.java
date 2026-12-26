@@ -10,15 +10,16 @@ import static org.mockito.Mockito.doAnswer;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionTicket;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
-import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.notification.application.QuietHoursService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.testsupport.MysqlCase;
+import java.time.Duration;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -193,7 +194,7 @@ class FinancialConnectorProducerRoundTripTest extends FinancialConnectorTestBase
         assertThat(result.status()).as("목적지 관측=%s, ticket 전달=%s, 오류=%s", counters(), sent != null, action(requested).errorCode()).isEqualTo(ActionStatus.SUCCEEDED);
         assertThat(action(requested).resultText()).contains("new-official-id");
         assertThat(action(requested).argsKeyId()).isNotNull();
-        assertThat(action(requested).storedArgsJson()).startsWith("v1.").doesNotContain("symbol");
+        assertThat(action(requested).storedArgsJson().text()).startsWith("v1.").doesNotContain("symbol");
         assertThat(action(requested).resultKeyId()).isNotNull();
         assertThat(action(requested).storedResultText()).startsWith("v1.").doesNotContain("new-official-id");
         var row = contents.findById(action(requested).id()).orElseThrow();
@@ -262,7 +263,7 @@ class FinancialConnectorProducerRoundTripTest extends FinancialConnectorTestBase
             });
         var consent = ((ObjectNode)JSON.readTree(ARGS)).put("confirmHighValueOrder", true);
         var next = producer.request(profile, session, session, UUID.randomUUID().toString(),
-            "mcp__tossinvest__create_order", "create_order", consent.toString());
+            "mcp__tossinvest__create_order", "create_order", consent.toString(), Duration.ZERO);
         assertThat(summaries.displays(user, List.of(next.actionId())).get(next.actionId()).notices())
             .anySatisfy(notice -> assertThat(notice.text()).contains("1억원 이상 주문 동의"));
         assertThat(counters().path("financial").intValue()).isEqualTo(1);
@@ -355,7 +356,7 @@ class FinancialConnectorProducerRoundTripTest extends FinancialConnectorTestBase
                 }
             }
             var answer = post(pluginUrl + "/api/connectors/tossinvest/execute", Map.of("profile", profile,
-                "hermes_tool", "mcp__tossinvest__create_order", "args", args, "execution", Map.of("v", 1,
+                "hermes_tool", "mcp__tossinvest__create_order", "args", args, "values", FIELD_VALUES, "execution", Map.of("v", 1,
                     "protocol", "approval-claim-v2", "ticket", sent.ticket(), "argsJson", sent.argsJson(),
                     "argsSha256", "sha".equals(change) ? "0".repeat(64) : sent.argsSha256())),
                 properties.dashboardToken());

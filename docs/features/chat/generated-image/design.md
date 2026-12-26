@@ -47,7 +47,7 @@
 근거와 기각한 대안은 [ADR-20261119 / generated-image](../../../adr/ADR-20261119-generated-image.md) 가 갖는다.
 
 **Hermes core 는 고치지 않는다.** fos-ctx 가 이미 쓰는 `pre_tool_call` 의 인자 병합과 `transform_tool_result` 만 쓰고 Hermes 의 이름을 새로 import 하지 않는다.
-대신 Hermes 의 동작 셋에 새로 기댄다. `image_generate` 결과의 `success` 값과 `image` 값, 그림을 쓰는 캐시 폴더, 내장 도구에도 `modify` 의 `args` 가 원래 인자를 덮는다는 것이다. 이 셋을 [`extension-points.md`](../../../../hermes/docs/contract/extension-points.md) 에 적고 `hermes/tests` 의 계약 검사에 넣어, Hermes 를 올릴 때 다시 확인하게 한다.
+대신 Hermes 의 동작 셋에 새로 기댄다. `image_generate` 결과의 `success` 값과 `image` 값, 그림을 쓰는 캐시 폴더, 내장 도구에도 `modify` 의 `args` 가 원래 인자를 덮는다는 것이다. 이 셋을 [`extension-points.md`](../../../../hermes/docs/contract/extension-points.md) 에 적고 `hermes/tests/contract/` 의 계약 검사에 넣어, Hermes 를 올릴 때 다시 확인하게 한다.
 
 **요청 본문이 사용자나 대화를 정하지 못한다.** 올리기 요청에는 대화 식별자가 없다. Control Plane 이 서명한 session 에서 origin 실행을 찾고 그 실행의 사용자와 대화를 쓴다. 다른 에이전트에게 맡긴 실행과 Hermes 내장 위임의 자식도 같은 길로 부모 대화에 닿는다.
 
@@ -165,7 +165,7 @@ fos-ctx 가 결과를 바꾸기 전에 저장된 답과 hook 이 건너뛰어진
 | 대시보드 plugin | `PUT /api/config` 의 `ensure_image_service`. 이미지 서비스 값과 「이미 있으면 덮어쓰지 않는다」 를 갖는다 |
 | `backend` 의 `hermes` | `image_gen` 이 든 도구 저장에 그 칸을 넣어 보낸다 |
 | `backend` 의 `agent` | 기다리는 목록(`agent.pending_default_toolsets`)의 쓰기, 요청 밖에서 다시 켜기, 관리자 알림, 사람의 저장 뒤 정리 |
-| `backend` 의 `people` | 새 기본 비서를 만들 때 기다리는 목록에 적고, 기본 도구를 켠 뒤 한 번 켜 본다 |
+| `backend` 의 `agent` | 새 기본 비서를 만들 때 기다리는 목록에 적고, 기본 도구를 켠 뒤 한 번 켜 본다 |
 | `backend` 의 `orchestration` | 사람이 없는 실행도 그림 만들기를 허용하고 전용 기억을 읽는 실행은 격리한다 |
 | `web` | 알림 종류 하나를 더 안다. 화면은 바꾸지 않는다 |
 
@@ -244,7 +244,7 @@ Control Plane 이 스스로 하는 일은 앞의 둘을 일으키는 도구 저�
 
 ### Hermes 가 받는 것
 
-Hermes v0.23.2 의 `image_generate` 는 바탕 한 장 `image_url` 과 참고 목록 `reference_image_urls` 를 받는다. 이미지 서비스(openai-codex)는 둘을 이은 앞의 16장까지 `images/edits` 로 보내고 넘는 것은 말없이 버린다.
+Hermes v1.0.8 의 `image_generate` 는 바탕 한 장 `image_url` 과 참고 목록 `reference_image_urls` 를 받는다. 이미지 서비스(openai-codex)는 둘을 이은 앞의 16장까지 `images/edits` 로 보내고 넘는 것은 말없이 버린다.
 값은 주소, data URL, 파일 경로 가운데 하나다. 실행 공간이 있는 profile 은 파일 경로를 그 profile 의 media cache(Hermes 홈의 `cache/` 아래) 안에서만 호스트에서 읽고, 나머지는 실행 공간 안에서 읽는다.
 **실행 공간에는 그 사용자의 모든 대화의 사진이 붙어 있다**([ADR-091](../../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md)). 경로를 그대로 두면 다른 대화의 사진을 쓸 수 있어 REQ16 을 지키지 못한다.
 
@@ -502,7 +502,7 @@ PR3 의 `POST /internal/hermes/image-source` 에 오류 코드를 더한다. 200
 | --- | --- |
 | `backend` 의 `chat.artifact` | 그림 규칙에 인물 줄, 이어지는 장면 줄, 비율과 구도 줄을 더한다. 「이 대화에서 만든 그림」 줄에서 그림마다 참고한 링크를 제목 뒤에 붙인다 |
 | `backend` 의 `chat.conversation` | 링크의 호스트가 punycode 와 한글처럼 표기만 다르면 같은 주소로 본다 |
-| `hermes/tests` | `image_generate` 의 비율 값 셋과 기본값을 계약으로 고정한다. fos-ctx 가 바탕과 참고를 바꿀 때 `aspect_ratio` 와 인물 줄을 그대로 두는지 본다 |
+| `hermes/tests/contract/`, `hermes/plugins/fos-ctx/tests/` | `image_generate` 의 비율 값 셋과 기본값을 계약으로 고정한다. fos-ctx 가 바탕과 참고를 바꿀 때 `aspect_ratio` 와 인물 줄을 그대로 두는지 본다 |
 
 ### 그림 규칙(PR6)
 
@@ -588,18 +588,18 @@ PR1 의 배포 순서는 자유다. Control Plane 을 먼저 올리면 새 경�
 | --- | --- |
 | REQ1, REQ2, REQ6, REQ10 의 저장과 권한 | Control Plane 통합 테스트. 서명한 올리기 요청으로 파일과 행, 이름 번호, 되풀이 요청, 다른 사용자의 접근 거절, 끝난 실행의 거절을 본다 |
 | REQ1 의 답에 묶기, REQ7 의 자동 보관 | 기존 `ArtifactService` 와 자동 보관 테스트에 그림 행 사례를 더한다 |
-| Hermes 에 기대는 동작 | `hermes/tests` 의 계약 검사. 지정한 Hermes 소스에서 `image_generate` 결과의 모양과 캐시 폴더, 인자 병합이 그대로인지 본다 |
+| Hermes 에 기대는 동작 | `hermes/tests/contract/` 의 계약 검사. 지정한 Hermes 소스에서 `image_generate` 결과의 모양과 캐시 폴더, 인자 병합이 그대로인지 본다 |
 | REQ1, REQ4, REQ6 의 hook | fos-ctx 의 Python 단위 테스트. 제목 줄 떼기, 올리기 본문과 서명, 결과 바꾸기, 실패와 404 를 본다. 서명 확인 값은 Control Plane 테스트와 같은 값을 쓴다 |
 | REQ4 의 단락 | 실행 입력을 만드는 기존 테스트에서 단락의 규칙 문장을 본다 |
 | REQ2, REQ3, REQ5, REQ7, REQ9 의 화면 | 화면 단위 테스트와 브라우저 테스트. 넓은 화면과 휴대폰 폭에서 그림, 크게 보기, 지시문 펼치기, 지워진 그림의 링크를 본다 |
 | REQ8 | 보관함 목록의 화면 테스트 |
 | REQ11 | `FirstAgentCreatorTest` 가 새 기본 비서의 도구 목록과 기다리는 목록을, `AgentPendingToolsetsTest` 가 마이그레이션이 기본 비서만 고르는지를 본다. `MEMBER` 역할의 거절은 기존 `AgentToolPolicyTest` 가 본다 |
-| REQ12 | `hermes/tests` 의 `test_dashboard_profile_api_image_service.py` 가 서비스 넣기, 덮어쓰지 않기, 실패 때 되돌리기를 본다. `HermesToolsetRequestTest` 가 Control Plane 이 보내는 본문을 본다 |
+| REQ12 | `hermes/plugins/dashboard-profile-api/tests/test_image_service.py` 가 서비스 넣기, 덮어쓰지 않기, 실패 때 되돌리기를 본다. `HermesToolsetRequestTest` 가 Control Plane 이 보내는 본문을 본다 |
 | REQ13 | `AgentPendingToolsetsTest`. 실행 공간이 없을 때의 관리자 알림 한 건, 준비된 뒤 스스로 켜기, 관리자가 끈 뒤 다시 켜지 않기를 본다 |
 | REQ14 | `ToolGuardEndpointTest`. 사람이 없는 실행과 그 자식에서도 이미지 생성 도구가 통과하는지 본다 |
 | REQ15, REQ16 의 받기 | `ImageSourceEndpointTest`. 사진 세 장과 만든 그림을 원본 바이트 그대로 받고 받은 뒤에도 원본이 같은지, 다른 대화와 다른 사용자의 사진, 지운 사진, 없는 제목, 지워진 그림이 거절되고 어느 것도 404 가 아닌지 본다 |
-| REQ15, REQ16 의 hook | `hermes/tests/test_image_source.py`. 가짜 Control Plane 으로 세 장을 받아 인자를 사본 경로로 바꾸는지, 하나라도 못 받으면 막고 사본을 지우는지, 가리킴이 아닌 값과 16장 초과, 404 를 막는지, 결과 hook 이 사본을 지우는지 본다 |
-| REQ15 의 Hermes 쪽 | `hermes/tests/test_generated_image_contract.py`. 두 인자의 이름과 media cache 의 호스트 읽기, 16장 상한을 Hermes 소스에서 본다 |
+| REQ15, REQ16 의 hook | `hermes/plugins/fos-ctx/tests/test_image_source.py`. 가짜 Control Plane 으로 세 장을 받아 인자를 사본 경로로 바꾸는지, 하나라도 못 받으면 막고 사본을 지우는지, 가리킴이 아닌 값과 16장 초과, 404 를 막는지, 결과 hook 이 사본을 지우는지 본다 |
+| REQ15 의 Hermes 쪽 | `hermes/tests/contract/test_generated_image_contract.py`. 두 인자의 이름과 media cache 의 호스트 읽기, 16장 상한을 Hermes 소스에서 본다 |
 | REQ17 | 실행 입력을 만드는 기존 테스트에서 고치기 규칙과 그림 제목 줄을 본다 |
 | REQ18 | `ContentDraftImagesTest` 가 사본이 그림과 바이트가 같고 그 번호로 원고를 저장하는지, 같은 그림을 두 번 넣어도 사본이 하나인지, 사본이 사진 순번과 사진 참조 목록, 보내지 않은 사진 수, 메시지 묶기에 나오지 않는지 본다. `ContentDraftSnapshotsTest` 가 snapshot 입력에서 사본이 사진과 같은 폴더의 파일이고 그 파일이 그림과 같은지, `ContentDraftImageToolTest` 가 MCP 결과를 본다. `ContentDraftJobLoopbackTest` 가 사본을 넣은 원고를 승인해 합성 worker 가 가짜 네이버에 올린 바이트의 지문이 그림과 같은지 본다 |
 | REQ19 | `ContentDraftImagesTest` 가 보관 기간 정리로 파일을 지운 그림은 사본이 있어도 `IMAGE_SOURCE_GONE` 이고 사본을 만들지 않는지, 이미 넣은 원고는 그림 파일을 지운 뒤에도 남아 사본 번호로 고쳐 저장되고 사진의 보관 기간이 지나면 쓸 수 없는지 본다. `ContentDraftImageToolTest` 가 모델이 받는 고정 안내를 본다 |
@@ -607,14 +607,14 @@ PR1 의 배포 순서는 자유다. Control Plane 을 먼저 올리면 새 경�
 | 응답 해석 | `PinnedSocketTransport` 단위 테스트. 3xx 의 `Location`, 겹친 `set-cookie` 를 받고 겹친 `content-length` 와 `location` 을 거절하는지, 스티커 받기가 3xx 와 404 를 지금처럼 거절하는지 본다 |
 | 대화 확인의 경계 | 받기 통합 테스트. `https://` 없이 쓴 주소, 한글 조사가 붙은 주소, 끝에 마침표가 붙은 주소, 퍼센트 인코딩이 다른 주소가 맞고, 더 긴 주소의 앞부분은 맞지 않는지 본다. 받는 주소와 `X-Image-Source-Link` 가 정해진 꼴인지 본다 |
 | REQ21 의 보안 | 받기 객체의 단위 테스트로 고정한다. 금지 목록의 이름과 대역, 넘기기 끝에서 금지 목록으로 가는 주소, 엔티티가 든 대표 사진 주소와 `name="og:image"` 도 본다. http, IP 글자, 사용자 정보, 443 밖 포트, 내부망과 예약 주소로 풀리는 이름, 넘기기 끝의 내부망 주소, 6번째 넘기기, 사진이 아닌 형식과 머리 바이트가 틀린 사진, SVG, 20MiB 초과, 2MiB 를 넘는 페이지, 제한 시간이 모두 거절되는지 본다. 허용 주소 목록이 비어도 공개 주소는 받는지 본다 |
-| REQ20, REQ21 의 hook | `hermes/tests/test_image_source.py` 에 `link:` 가 받아들여지고, 새 오류 코드마다 까닭 글이 나오고, 첨부와 섞어 쓰는 사례를 더한다 |
+| REQ20, REQ21 의 hook | `hermes/plugins/fos-ctx/tests/test_image_source.py` 에 `link:` 가 받아들여지고, 새 오류 코드마다 까닭 글이 나오고, 첨부와 섞어 쓰는 사례를 더한다 |
 | REQ22 | fos-ctx 의 올리기 테스트가 `source_links` 와 서명을, Control Plane 의 올리기 통합 테스트가 칸의 암호화와 메시지 응답의 `sourceLinks` 를, 화면 단위 테스트가 링크 목록과 `rel` 을 본다. 서명 확인 값은 두 쪽이 같은 값을 쓴다 |
 | REQ23 | 받기 통합 테스트에서 받은 뒤 대화의 첨부와 결과물 폴더, 보관함에 새 파일이 없는지 본다. 사본 지우기는 PR3 의 hook 테스트가 이미 본다 |
 | REQ20 의 지침 | 실행 입력을 만드는 기존 테스트에서 링크 줄을 본다 |
 | REQ24, REQ25, REQ26 의 지침 | `ArtifactTest` 가 인물 줄, 이어지는 장면 줄, 비율과 구도 줄을 보고, 그림 제목 줄에 참고 링크가 붙고 상한을 넘는 링크와 파일이 지워진 그림의 링크는 빠지는지 본다 |
 | REQ25 의 링크 다시 받기 | `ImageSourceEndpointTest` 가 그림에 저장한 꼴의 링크(한글 경로, 한글 호스트)를 `link:` 로 다시 받는지 본다. `ConversationLinksTest` 가 punycode 와 한글 호스트를 같은 주소로 보는지 본다 |
-| REQ24, REQ25, REQ26 의 가짜 Hermes | `hermes/tests/test_image_source.py` 가 지침대로 쓴 호출(인물 줄이 든 지시문, `aspect_ratio`, 앞 그림과 링크 참고)을 fos-ctx 에 넣어 두 참고를 받고 지시문과 비율이 그대로 이미지 도구로 가는지 본다 |
-| REQ26 의 Hermes 쪽 | `hermes/tests/test_generated_image_contract.py` 가 비율 값 셋과 기본값 `landscape` 를 Hermes 소스에서 본다 |
+| REQ24, REQ25, REQ26 의 가짜 Hermes | `hermes/plugins/fos-ctx/tests/test_image_source.py` 가 지침대로 쓴 호출(인물 줄이 든 지시문, `aspect_ratio`, 앞 그림과 링크 참고)을 fos-ctx 에 넣어 두 참고를 받고 지시문과 비율이 그대로 이미지 도구로 가는지 본다 |
+| REQ26 의 Hermes 쪽 | `hermes/tests/contract/test_generated_image_contract.py` 가 비율 값 셋과 기본값 `landscape` 를 Hermes 소스에서 본다 |
 
 실제 이미지 서비스로 한 장을 만드는 왕복은 배포 뒤 운영에서 확인한다(AGENTS.md 「배포 뒤 기능 묶음을 돌려 보고, 묶음으로 못 보는 것만 왕복시켜 본다」).
 

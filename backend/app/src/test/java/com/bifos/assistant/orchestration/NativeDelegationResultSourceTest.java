@@ -10,7 +10,8 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
-import com.bifos.assistant.orchestration.application.NativeDelegationResultSource;
+import com.bifos.assistant.chat.delivery.application.dto.ResultOrigin;
+import com.bifos.assistant.orchestration.trace.application.NativeDelegationResultSource;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.NativeResultFixtures;
@@ -165,6 +166,20 @@ class NativeDelegationResultSourceTest {
         source.noticesSaved(Map.of(key, 22L));
         assertThat(jdbc.queryForObject("SELECT notice_message_id FROM hermes_session_binding WHERE id = ?", Long.class, result))
             .isEqualTo(11L);
+    }
+
+
+    @Test
+    @DisplayName("결과를 맡긴 실행과 성공 여부는 그 사용자의 그 대화에서 온 결과만 낸다")
+    void originsOfOwnResultsOnly() {
+        long done = stopped(NOW.minusSeconds(60), "SUCCEEDED", "결과", "장보기");
+        long failed = stopped(NOW.minusSeconds(30), "FAILED", "실패", "장보기");
+        List<String> keys = List.of(String.valueOf(done), String.valueOf(failed), "not-a-number");
+
+        assertThat(source.originsOf(conversation.id(), dad.id(), keys))
+            .containsExactlyInAnyOrder(new ResultOrigin(origin.id(), null, true), new ResultOrigin(origin.id(), null, false));
+        assertThat(source.originsOf(conversation.id(), dad.id() + 1000, keys)).isEmpty();
+        assertThat(source.originsOf(conversation.id() + 1000, dad.id(), keys)).isEmpty();
     }
 
 

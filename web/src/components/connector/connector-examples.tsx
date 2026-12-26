@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { ShowAllButton } from "@/components/connector/show-all-button";
 import { TemplateDetail } from "@/components/use-cases/use-case-detail";
 import { CardIcon } from "@/components/use-cases/use-case-look";
 import type { ConnectorSummary } from "@/lib/connection";
@@ -18,7 +19,6 @@ import {
   exampleAction,
   examplesByConnector,
   examplesFor,
-  examplesHeading,
   type ConnectorExample,
 } from "@/lib/connector-examples";
 import { fetchUseCases } from "@/lib/use-case-api";
@@ -147,18 +147,18 @@ export function useConnectorExamples(
  */
 export function ConnectorExamples({
   examples,
-  myStatus,
+  heading,
   onOpen,
 }: {
   examples: ConnectorExample[];
-  myStatus: string;
+  /** 묶음의 머리 글이다 */
+  heading: string;
   onOpen(example: ConnectorExample): void;
 }) {
   const [all, setAll] = useState(false);
   const headingId = useId();
   if (examples.length === 0) return null;
   const shown = all ? examples : examples.slice(0, EXAMPLES_SHOWN);
-  const hidden = examples.length - shown.length;
   return (
     <section
       aria-labelledby={headingId}
@@ -170,7 +170,7 @@ export function ConnectorExamples({
         className="text-xs font-medium text-muted-foreground"
         data-testid="connector-examples-heading"
       >
-        {examplesHeading(myStatus)}
+        {heading}
       </h3>
       <ul className="min-w-0">
         {shown.map((example) => (
@@ -179,7 +179,7 @@ export function ConnectorExamples({
               type="button"
               data-testid="connector-example"
               onClick={() => onOpen(example)}
-              className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-left text-sm hover:bg-background focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-left text-sm hover:bg-background focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <CardIcon card={example.card} small />
               <span className="min-w-0 flex-1 break-words">
@@ -193,16 +193,11 @@ export function ConnectorExamples({
           </li>
         ))}
       </ul>
-      {hidden > 0 ? (
-        <button
-          type="button"
-          data-testid="connector-examples-all"
-          onClick={() => setAll(true)}
-          className="cursor-pointer rounded-sm px-1 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          모두 보기 ({hidden}개 더)
-        </button>
-      ) : null}
+      <ShowAllButton
+        hidden={examples.length - shown.length}
+        testId="connector-examples-all"
+        onClick={() => setAll(true)}
+      />
     </section>
   );
 }

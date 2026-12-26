@@ -73,7 +73,7 @@ Hermes 는 이 기능에 닿지 않는다.
 
 **등록 주소는 알려진 푸시 서비스의 `https` 주소만 받는다.** Control Plane 이 사용자가 준 주소로 POST 하므로, 막지 않으면 내부망으로 요청을 보내는 길이 된다.
 
-- 호스트는 허용 목록의 항목과 정확히 같거나, 항목이 `.` 으로 시작하면 그 접미사로 끝나야 한다(`.notify.windows.com` 은 `a.notify.windows.com` 을 받고 `evilnotify.windows.com` 은 받지 않는다). 기본 목록(FCM, Mozilla, Apple, Microsoft)은 `PushProperties` 가 갖고 설정으로 바꾼다
+- 호스트는 허용 목록의 항목과 정확히 같거나, 항목이 `.` 으로 시작하면 그 접미사로 끝나야 한다(`.notify.windows.com` 은 `a.notify.windows.com` 을 받고 `evilnotify.windows.com` 은 받지 않는다). 기본 목록(FCM, Mozilla, Apple, Microsoft)은 `application.yml` 의 `assistant.push.allowed-endpoint-hosts` 가 갖는다
 - Chromium 이 쓰는 FCM 스테이징 호스트 `jmt17.google.com` 은 `/fcm/send/<구독 토큰>` 경로만 받는다. 토큰은 영문자, 숫자, `_`, `-`, `:` 로 이루어진 한 구간이며 쿼리와 fragment 는 받지 않는다. [Chromium 푸시 주소 정의](https://chromium.googlesource.com/chromium/src/+/refs/tags/148.0.7734.4/components/push_messaging/push_messaging_constants.cc)
 - 스킴은 `https`, 포트는 없거나 443, userinfo 와 IP 리터럴은 받지 않는다
 - 보낼 때 저장된 주소를 같은 규칙으로 다시 검사한다. 설정에서 호스트를 빼면 그때부터 보내지 않는다
@@ -99,7 +99,7 @@ Hermes 는 이 기능에 닿지 않는다.
 1. 그 사용자의 기기 목록을 잠그지 않고 읽는다. 비었거나 서버에 키가 없으면 끝낸다
 2. 받는 사람의 조용한 시간이면 끝낸다. 기기 목록보다 먼저 본다. (아직 없음) 끈 묶음이면 끝낸다
 3. 글 `{"title","body","url","tag"}` 를 만든다. `url` 은 `/n/<공개 식별자>`, `tag` 는 공개 식별자다. 글은 RFC 8291(`aes128gcm`)로 기기마다 암호화한다
-4. 기기마다 POST 한다. 머리는 VAPID(RFC 8292, ES256) `Authorization`, `TTL: 86400`, `Urgency: normal` 이다. 연결과 응답 제한 시간은 `PushProperties` 가 갖는다
+4. 기기마다 POST 한다. 머리는 VAPID(RFC 8292, ES256) `Authorization`, `TTL: 86400`, `Urgency: normal` 이다. 연결과 응답 제한 시간은 `application.yml` 의 `assistant.push` 가 갖는다
 
 | 응답 | 처리 |
 | --- | --- |
@@ -144,7 +144,7 @@ VAPID 키와 연락처는 설정이 아니라 서버 비밀값 `vapid` 에 있�
 | `web/src/app/settings/notifications/page.tsx` 와 부품, `web/src/components/shell/settings-area.ts` | 설정 묶음 「알림」. `SETTINGS_GROUPS` 에 묶음을 더하고, `/settings/...` 아래면 늘 「에이전트」 를 고르던 `selectedSettingsHref` 를 `/settings` 자체만 「에이전트」 로 고치게 바꾼다. [화면 틀 스펙](../../chat/app-shell/spec.md) 의 묶음 설명도 함께 고친다. PR1 은 이 기기 상태와 기기 목록, PR2 는 조용한 시간(`quiet-hours-settings.tsx`)과 (아직 없음) 기기 이름 고치기와 지우기, 묶음 스위치 | PR1, PR2 |
 | `web/src/lib/push.ts` | 지원과 허락 상태, iOS 판정, 기기 이름, 구독 만들기와 끊기, 주소 해시 | PR1 |
 | `web/src/app/api/push/**` | Control Plane 으로 넘기는 경로 | PR1, PR2 |
-| `web/src/app/n/[notificationId]/page.tsx` | 서버에서 읽음 표시를 부르고 `notificationHref` 로 `redirect`. 갈 곳이 없거나 읽기가 404 면 알림 목록(「지금 볼 것」 의 알림 탭 `/now?tab=notifications`. 전의 주소 `/notifications` 의 넘김을 거치지 않고 바로 연다). 로그인이 없으면 `/signin?next=` 로 보낸다 | PR1 |
+| `web/src/app/n/[notificationId]/page.tsx` | 서버에서 읽음 표시를 부르고 `notificationHref` 로 `redirect`. 갈 곳이 없거나 읽기가 404 면 [알림 화면](../../chat/notifications/README.md)(`/notifications`). 로그인이 없으면 `/signin?next=` 로 보낸다 | PR1 |
 | `web/src/app/signin/page.tsx` | `next` 를 받아 `redirectTo` 로 넘긴다. 디코딩한 값이 `/` 로 시작하고 `//`, `\`, 제어 문자가 없는 같은 사이트 경로만 받고 아니면 `/`. Auth.js 의 `redirectTo` 가 다른 출처를 거르는지도 테스트로 본다 | PR1 |
 | 이름 메뉴의 로그아웃 | 서비스 워커 구독이 있으면 해제 API 와 `unsubscribe()` 를 2초 안에서 기다린 뒤 지금처럼 `/signout` 을 부른다. 실패해도 로그아웃은 막지 않는다 | PR1 |
 

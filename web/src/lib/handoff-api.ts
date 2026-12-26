@@ -28,6 +28,13 @@ export const closeHandoff = (
     { method: "POST", body: { outcome } },
   );
 
+/** 시간이 지나 닫힌 로그인 카드를 다시 열어 멈춘 일을 이어 간다. 여러 번 보내도 한 번만 이어 간다. */
+export const reopenLogin = (conversationId: string, handoffId: string) =>
+  callConnectorApi<null>(
+    `/api/chat/conversations/${conversationId}/handoffs/${handoffId}/login/reopen`,
+    { method: "POST" },
+  );
+
 /**
  * 넘겨받은 화면을 펼치거나 접었다고 알린다. 결제 넘기기를 펼치면 서버가 결제 화면이 만료됐는지 판단한다. 판단 결과는 넘기기 변경 사건으로 온다
  * (`docs/features/connectors/payment-handoff/design.md` 의 「화면 판단(REQ1)」).

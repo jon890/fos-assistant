@@ -3,13 +3,14 @@ package com.bifos.assistant.connector.briefing.application;
 import com.bifos.assistant.connector.briefing.application.dto.BoundConnection;
 import com.bifos.assistant.connector.connection.application.ConnectorVerifier;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
+import com.bifos.assistant.connector.connection.application.dto.ConnectionUsed;
 import com.bifos.assistant.connector.connection.domain.BriefingBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
@@ -20,10 +21,13 @@ import java.util.function.Function;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 사용자 연결과 바인딩을 브리핑에 넘긴다. 줄 도구는 트랜잭션 밖에서 부른다. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class BriefingConnections {
@@ -31,6 +35,7 @@ public class BriefingConnections {
     private final ConnectorConnectionRepository connections;
     private final ConnectorVerifier verifier;
     private final ConnectorManifests connectorManifests;
+    private final ApplicationEventPublisher events;
 
 
     public Optional<Map<String, ConnectorManifest>> catalog() {
@@ -75,8 +80,17 @@ public class BriefingConnections {
     }
 
 
+    /** 줄 도구를 부른다. 성공하면 그 연결의 사용을 알린다. 사람에게 넘기고 멈춘 결과는 사용이 아니다. 알림이 실패해도 받은 줄은 그대로 쓴다. */
     public CallResult call(ConnectorConnection connection, ConnectorManifest manifest) {
-        return verifier.briefing(connection, manifest);
+        CallResult result = verifier.briefing(connection, manifest);
+        if (result.ok() && !result.handedOff()) {
+            try {
+                events.publishEvent(new ConnectionUsed(connection.id()));
+            } catch (RuntimeException ex) {
+                log.warn("브리핑이 연결을 쓴 것을 알리지 못했다 connectionId={} reason={}", connection.id(), ex.getClass().getSimpleName());
+            }
+        }
+        return result;
     }
 
 }

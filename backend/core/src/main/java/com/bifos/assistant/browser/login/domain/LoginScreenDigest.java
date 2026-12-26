@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -98,13 +99,20 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
 
     /**
      * 요소 하나다. {@code tag} 는 소문자 태그, {@code type} 은 입력 칸과 단추의 소문자 {@code type} 이고 없으면 빈 글이다. {@code role} 은
-     * {@code role} 속성이고 없으면 빈 글이다. {@code form} 은 그 문서 양식의 차례이고 양식 밖이면 -1, {@code href} 는 링크의 호스트다.
+     * {@code role} 속성이고 없으면 빈 글이다. {@code form} 은 그 문서 양식의 차례이고 양식 밖이면 -1, {@code href} 는 링크의 호스트이고 갈 곳이 없는 링크면 빈 글이다.
      * {@code frame} 은 요소가 든 같은 등록 도메인 끼워진 화면의 번호이고 최상위면 0 이다. 모델 입력에서 빈 속성과 최상위 화면 번호를 생략해 요약 한도 안에
-     * 요소를 더 많이 보낸다.
+     * 요소를 더 많이 보낸다. {@code pressable} 은 다른 요소에 덮이거나 접힌 곳 안에 있거나 꺼져 지금 눌리지 않을 때만 거짓이고, 눌리면 null 이다.
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record Element(int n, String tag, String type, String role, String label, String autocomplete, String name, String id, int form,
-        String href, boolean disabled, @JsonInclude(JsonInclude.Include.NON_DEFAULT) int frame) {
+        String href, boolean disabled, @JsonInclude(JsonInclude.Include.NON_DEFAULT) int frame, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean pressable) {
+
+        /** 지금 눌리는 요소다. */
+        public Element(int n, String tag, String type, String role, String label, String autocomplete, String name, String id, int form, String href,
+            boolean disabled, int frame) {
+            this(n, tag, type, role, label, autocomplete, name, id, form, href, disabled, frame, null);
+        }
+
 
         public Element(int n, String tag, String type, String role, String label) {
             this(n, tag, type, role, label, "", "", "", -1, "", false);
@@ -126,7 +134,8 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
 
         /** 끼워진 화면에서 읽은 요소를 그 화면 번호와 요약 번호로 옮긴 요소다. */
         public Element in(int frameIndex) {
-            return new Element(frameIndex * FRAME_STEP + n, tag, type, role, label, autocomplete, name, id, form, href, disabled, frameIndex);
+            return new Element(frameIndex * FRAME_STEP + n, tag, type, role, label, autocomplete, name, id, form, href, disabled, frameIndex,
+                pressable);
         }
 
 
@@ -157,6 +166,12 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         /** 링크인가. */
         public boolean link() {
             return tag.equals("a") || role.equals("link");
+        }
+
+
+        /** 입력 칸이거나 단추처럼 쓰는 요소인가. 그림과 다른 화면으로 가는 링크는 들지 않는다. 갈 곳이 없는 링크({@code href="#none"})는 단추처럼 쓰는 것이다. */
+        public boolean control() {
+            return !image() && (button() || !link() || href.isEmpty());
         }
 
 
@@ -235,6 +250,24 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
     /** 그 번호의 요소다. */
     public Optional<Element> element(Integer n) {
         return n == null ? Optional.empty() : elements.stream().filter(element -> element.n() == n).findFirst();
+    }
+
+
+    /**
+     * 이 화면 주소와 그 비밀번호 칸의 해시다. 브라우저 서비스의 제출 감지({@code login-form.ts} 의 {@code screenOf})가 같은 글로 만든 해시와 비교한다. 제출 감지는
+     * 최상위 문서만 보므로 끼워진 화면의 칸이면 빈 값이다. 이름표와 속성이 모두 빈 칸은 다른 화면의 칸과 구분할 수 없어 빈 값이다.
+     */
+    public Optional<String> passwordScreen(Integer n) {
+        return element(n).filter(element -> element.frame() == 0)
+            .map(element -> String.join("\n", element.label(), element.name(), element.id(), element.autocomplete())).filter(field -> !field.isBlank())
+            .map(field -> Sha256.hex(url + "\n" + field));
+    }
+
+
+    /** 최상위 문서에 있는 모든 비밀번호 칸의 {@link #passwordScreen} 이다. */
+    public Set<String> passwordScreens() {
+        return elements.stream().filter(element -> "password".equals(element.type())).map(element -> passwordScreen(element.n()))
+            .flatMap(Optional::stream).collect(Collectors.toSet());
     }
 
 
@@ -338,16 +371,46 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
 
 
     /**
-     * 요약의 지문이다. 주소, 문서 시각, 끼워진 화면의 주소와 문서 시각, 숫자를 지운 글, 숫자를 지운 요소 서명으로 만든다. 남은 시간처럼 1초마다 바뀌는 숫자로 흔들리지 않는다. 같은 지문이면 판단을 다시
+     * 화면의 글과 광고가 바뀌어도 그대로인 열쇠다. 주소, 문서 시각, 로그인에 쓰는 칸({@link #loginInput})만 본다. 지문이 계속 바뀌는 화면이 판단해도 될 만큼
+     * 그려졌는지 정할 때 쓴다.
+     */
+    public String formPrint() {
+        return url + "\n" + timeOrigin + "\n" + new TreeMap<>(counts(elements.stream().filter(LoginScreenDigest::loginInput).toList()));
+    }
+
+
+    /**
+     * 요약의 지문이다. 주소, 문서 시각, 끼워진 화면의 주소와 문서 시각, 숫자를 지운 글, 숫자를 지운 요소 서명, 눌리지 않는 칸과 단추({@link Element#control})의 서명으로 만든다. 남은 시간처럼 1초마다 바뀌는 숫자로 흔들리지 않는다. 같은 지문이면 판단을 다시
      * 부르지 않는다.
      */
     public String fingerprint() {
         StringBuilder all = new StringBuilder().append(url).append('\n').append(timeOrigin).append('\n');
         // 끼워진 화면만 다시 열리거나 옮겨 가도 지문이 바뀌게 그 화면의 주소와 문서 시각을 넣는다
         inner.forEach(each -> all.append(each.frameId()).append(' ').append(each.url()).append(' ').append(each.timeOrigin()).append('\n'));
+        return print(all);
+    }
+
+
+    /** 문서가 열린 때와 끼워진 화면의 번호를 뺀 지문이다. 다른 탭이나 새로 고친 문서라도 주소와 글, 요소가 같으면 같다. */
+    public String contentPrint() {
+        StringBuilder all = new StringBuilder().append(url).append('\n');
+        inner.forEach(each -> all.append(each.url()).append('\n'));
+        return print(all);
+    }
+
+
+    private String print(StringBuilder all) {
         texts.forEach(text -> all.append(text.text().replaceAll("\\d", "")).append('\n'));
         // "다시 받기 (02:59)" 처럼 매초 바뀌는 단추 글로도 흔들리지 않게 서명에서도 숫자를 뺀다.
-        signatures().values().stream().map(signature -> signature.replaceAll("\\d", "")).sorted().forEach(signature -> all.append(signature).append('\n'));
+        Map<Integer, String> signatures = signatures();
+        signatures.values().stream().map(signature -> signature.replaceAll("\\d", "")).sorted().forEach(signature -> all.append(signature).append('\n'));
+        // 사용자가 탭을 열거나 창을 닫은 뒤에는 앞 판단을 다시 쓰지 않는다. 모두 눌리는 화면의 지문은 그대로다
+        // 광고가 요소 번호를 밀어도 그대로이게 번호 대신 서명을 쓴다. 이름이 같은 단추는 서명 끝의 차례로 구분한다
+        // 돌아가는 배너는 넘어갈 때마다 그림과 링크가 접혔다 보였다 하므로 칸과 단추만 본다
+        elements.stream().filter(element -> Boolean.FALSE.equals(element.pressable()) && element.control()).map(element -> signatures.get(element.n())).map(signature -> {
+            int order = signature.lastIndexOf('\n');
+            return "blocked " + signature.substring(0, order).replaceAll("\\d", "") + signature.substring(order);
+        }).sorted().forEach(blocked -> all.append(blocked).append('\n'));
         return Sha256.hex16(all.toString());
     }
 
@@ -366,7 +429,7 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         List<Text> maskedTexts = texts.stream().map(text -> new Text(text.n(), mask(text.text(), held), text.within(), text.frame(), text.dialog())).toList();
         List<Element> maskedElements = elements.stream()
             .map(element -> new Element(element.n(), element.tag(), element.type(), element.role(), mask(element.label(), held), element.autocomplete(),
-                element.name(), element.id(), element.form(), mask(element.href(), held), element.disabled(), element.frame()))
+                element.name(), element.id(), element.form(), mask(element.href(), held), element.disabled(), element.frame(), element.pressable()))
             .toList();
         return new LoginScreenDigest(mask(url, held), mask(title, held), timeOrigin, maskedTexts, maskedElements, frames, inner);
     }
@@ -383,6 +446,27 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         List<Text> all = new ArrayList<>();
         all.add(new Text(0, message, -1, 0, true));
         texts.forEach(text -> all.add(new Text(text.n() + 1, text.text(), text.within(), text.frame(), text.dialog())));
+        return new LoginScreenDigest(url, title, timeOrigin, all, elements, frames, inner);
+    }
+
+
+    /** {@code after} 에는 없는 이 요약의 글이다. 남은 시간처럼 숫자만 바뀐 글은 같은 글로 본다. */
+    public List<Text> textsMissingIn(LoginScreenDigest after) {
+        Set<String> shown = after.texts.stream().map(text -> text.text().replaceAll("\\d", "")).collect(Collectors.toSet());
+        return texts.stream().filter(text -> !shown.contains(text.text().replaceAll("\\d", ""))).toList();
+    }
+
+
+    /**
+     * 서버가 칸을 비우며 사라진 글({@code lost})을 맨 앞에 되살리고 번호를 차례로 다시 매긴 요약이다. 새로 생긴 글은 빼지 않는다. 그 틈에 도착한 거절
+     * 안내일 수 있고, 칸을 채우라고만 하는 글은 판단이 까닭으로 보지 않는다. 판단 답의 번호가 이 요약을 가리키므로 지문과 판단이 모두 이 요약으로 한다. 요소와 칸은 지금 화면 그대로다.
+     */
+    public LoginScreenDigest beforeClear(List<Text> lost) {
+        Set<String> shown = texts.stream().map(Text::text).collect(Collectors.toSet());
+        List<Text> all = new ArrayList<>();
+        lost.stream().filter(text -> !shown.contains(text.text()))
+            .forEach(text -> all.add(new Text(all.size(), text.text(), -1, text.frame(), text.dialog())));
+        texts.forEach(text -> all.add(new Text(all.size(), text.text(), text.within(), text.frame(), text.dialog())));
         return new LoginScreenDigest(url, title, timeOrigin, all, elements, frames, inner);
     }
 

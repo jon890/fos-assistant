@@ -71,7 +71,7 @@ function adminHistory(
 
 test("모든 공용 원문을 그대로 내보내고 사라진 파일과 사이트를 지운 뒤 다시 실행해도 차이가 없다", async (t) => {
   const { dir } = fixture(t);
-  const root = join(dir, "playbook-history");
+  const root = join(dir, "playbook");
   const sites = {
     browser: { "PLAYBOOK.md": "# 공통\n" },
     "example-org": {
@@ -119,14 +119,14 @@ test("모든 공용 원문을 그대로 내보내고 사라진 파일과 사이�
   for (const mode of ["--export", "--check"]) {
     assert.equal(
       await savePlaybook([mode], env, updated, root),
-      "이력 사본과 DB 원문이 같다.",
+      "사본과 DB 원문이 같다.",
     );
   }
 });
 
 test("공개할 수 없는 정보가 있으면 종류와 파일명만 알려 주고 기존 사본에 손대지 않는다", async (t) => {
   const { dir } = fixture(t);
-  const root = join(dir, "playbook-history");
+  const root = join(dir, "playbook");
   const denylist = join(dir, "denylist.txt");
   writeFileSync(denylist, "# 예시\nfixture-only-operator\n");
   const settings = { ...env, PUBLIC_REPO_DENYLIST: denylist };
@@ -170,7 +170,7 @@ test("공개할 수 없는 정보가 있으면 종류와 파일명만 알려 주
 });
 
 test("키 접두사와 비슷한 일반 주소와 macOS 폴더 정보 파일 때문에 내보내기가 멈추지 않는다", async (t) => {
-  const root = join(fixture(t).dir, "playbook-history");
+  const root = join(fixture(t).dir, "playbook");
   mkdirSync(join(root, "example-org/references"), { recursive: true });
   for (const dir of [".", "example-org", "example-org/references"])
     writeFileSync(join(root, dir, ".DS_Store"), "");
@@ -189,7 +189,7 @@ test("키 접두사와 비슷한 일반 주소와 macOS 폴더 정보 파일 때
 
 test("공개 정보 검사 목록을 읽을 수 없으면 사본을 쓰지 않고 멈춘다", async (t) => {
   const { dir } = fixture(t);
-  const root = join(dir, "playbook-history");
+  const root = join(dir, "playbook");
   const api = adminHistory({ browser: { "PLAYBOOK.md": "# 공통\n" } });
   for (const settings of [
     { ...env, PUBLIC_REPO_DENYLIST: join(dir, "missing.txt") },
@@ -211,7 +211,7 @@ test("공개 정보 검사 목록을 읽을 수 없으면 사본을 쓰지 않�
 
 test("사본 경로를 벗어나는 API 응답과 로컬 심볼릭 링크를 거절한다", async (t) => {
   const { dir, file } = fixture(t);
-  const root = join(dir, "playbook-history");
+  const root = join(dir, "playbook");
   await assert.rejects(
     savePlaybook(
       ["--export"],
@@ -241,7 +241,7 @@ test("사본 경로를 벗어나는 API 응답과 로컬 심볼릭 링크를 거
 });
 
 test("내보내기가 진행 중이면 두 번째 명령은 API를 호출하거나 사본에 쓰지 않는다", async (t) => {
-  const root = join(fixture(t).dir, "playbook-history");
+  const root = join(fixture(t).dir, "playbook");
   const api = adminHistory({ browser: { "PLAYBOOK.md": "# 공통" } });
   const pending = Promise.withResolvers<void>();
   const first = savePlaybook(
@@ -389,6 +389,9 @@ test("해당 사이트의 열린 제안만 조회하고 다른 사이트 응답�
     kind: "NEW_PLAYBOOK",
     section: "flow",
     filePath: null,
+    includesHeard: true,
+    sectionChanged: false,
+    rejectedBefore: true,
     content,
   };
   const result = await savePlaybook(args, env, async (url, init) => {
@@ -405,6 +408,13 @@ test("해당 사이트의 열린 제안만 조회하고 다른 사이트 응답�
       Response.json([{ ...proposal, site: "other" }]),
     ),
     /조회 결과/,
+  );
+  await assert.rejects(
+    savePlaybook(args, env, async () =>
+      Response.json([{ ...proposal, includesHeard: undefined }]),
+    ),
+    /조회 결과/,
+    "표시가 빠진 응답을 표시 없는 제안으로 보이지 않는다",
   );
   for (const invalid of [
     [...args, "--apply", "anything"],
@@ -488,4 +498,69 @@ test("충돌과 통신 실패 때 재시도하지 않고 주소, 인증 값, 서
     );
   }
   assert.equal(calls, 4);
+});
+
+test("삭제는 검토한 조회 결과의 모든 버전을 승인한 해시와 함께 한 번만 보낸다", async (t) => {
+  const { dir } = fixture(t);
+  const shown = join(dir, "shown.json");
+  const paths = [
+    "PLAYBOOK.md",
+    "references/access.md",
+    "references/flow.md",
+    "references/blocks.md",
+    "references/handoff.md",
+  ];
+  const show = (site: string, revision: number, count = paths.length) =>
+    writeFileSync(
+      shown,
+      JSON.stringify({
+        site,
+        files: paths.slice(0, count).map((path) => ({
+          path,
+          revision,
+          content,
+        })),
+      }),
+    );
+  const args = ["--delete", "--site", "example-org", "--file", shown];
+  const never = async () => assert.fail();
+
+  show("example-org", 2);
+  const hash = await savePlaybook(args, env, never);
+  let calls = 0;
+  const done = await savePlaybook(
+    [...args, "--apply", hash],
+    env,
+    async (url, init) => {
+      calls++;
+      assert.equal(
+        url,
+        "https://example.invalid/api/v1/admin/task-knowledge/playbooks/example-org/delete",
+      );
+      assert.equal(init?.method, "POST");
+      assert.deepEqual(JSON.parse(String(init?.body)), {
+        expectedRevisions: Object.fromEntries(paths.map((path) => [path, 2])),
+      });
+      return new Response(null, { status: 204 });
+    },
+  );
+  assert.equal(calls, 1);
+  assert.match(done, /지웠다/);
+
+  show("example-org", 3);
+  await assert.rejects(
+    savePlaybook([...args, "--apply", hash], env, never),
+    /승인한 요청/,
+    "버전이 바뀌면 다시 승인받는다",
+  );
+  show("other", 2);
+  await assert.rejects(savePlaybook(args, env, never), /사이트, 경로와 버전/);
+  show("example-org", 2, 4);
+  await assert.rejects(savePlaybook(args, env, never), /사이트, 경로와 버전/);
+  for (const invalid of [
+    args.with(2, "browser"),
+    [...args, "--create", "--dir", dir],
+    [...args, "--revision", "2"],
+  ])
+    await assert.rejects(savePlaybook(invalid, env, never), /--site/);
 });

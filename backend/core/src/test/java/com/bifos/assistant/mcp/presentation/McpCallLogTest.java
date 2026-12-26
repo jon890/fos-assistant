@@ -37,7 +37,7 @@ class McpCallLogTest {
     void turnsInvalidParamsIntoToolResult() {
         Map<String, Object> rpc = McpRpc.invalidParams(JSON.valueToTree(3), McpRpc.INVALID_ARGUMENTS);
 
-        JsonNode answer = JSON.valueToTree(McpRpc.asToolResult(rpc));
+        JsonNode answer = JSON.valueToTree(McpRpc.asToolResult(rpc, Map.of()));
 
         assertThat(answer.has("error")).isFalse();
         assertThat(answer.path("id").asInt()).isEqualTo(3);
@@ -54,12 +54,12 @@ class McpCallLogTest {
     @DisplayName("사용자에게 알리는 끝 줄도 next 칸으로 옮기고 인자 오류가 아닌 답은 그대로 둔다")
     void keepsAskUserEndingAndOtherAnswers() {
         Map<String, Object> rpc = McpRpc.invalidParams(null, ToolFailureText.askUser("못 한다."), "bad_path");
-        JsonNode text = JSON.readTree(JSON.valueToTree(McpRpc.asToolResult(rpc)).at("/result/content/0/text").asString());
+        JsonNode text = JSON.readTree(JSON.valueToTree(McpRpc.asToolResult(rpc, Map.of())).at("/result/content/0/text").asString());
         Map<String, Object> notFound = McpRpc.error(null, -32601, ToolFailureText.askUser("Method not found"));
 
         assertThat(text.path("reason").asString()).isEqualTo("bad_path");
         assertThat(text.path("next").asString()).isEqualTo(ToolFailureText.ASK_USER);
-        assertThat(McpRpc.asToolResult(notFound)).isSameAs(notFound);
+        assertThat(McpRpc.asToolResult(notFound, Map.of())).isSameAs(notFound);
     }
 
 

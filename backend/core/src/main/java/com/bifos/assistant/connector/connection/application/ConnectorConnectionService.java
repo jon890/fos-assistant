@@ -1,7 +1,10 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.connector.connection.application.dto.ConnectorErrors;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.application.port.ConnectionApprovals;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorToolSummary;
 import com.bifos.assistant.connector.connection.application.dto.AdminConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
@@ -22,10 +25,10 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.application.port.ConnectorOAuthFlowConflict;
-import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
-import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorAppearance;
+import com.bifos.assistant.hermes.domain.ConnectorField;
+import com.bifos.assistant.hermes.domain.ConnectorFieldOptions;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -72,6 +75,7 @@ public class ConnectorConnectionService {
     private final ConnectionOAuth oauth;
     private final ConnectorSecretStore secrets;
     private final Clock clock;
+    private final ConnectorAttachRetries retries;
 
 
     /**
@@ -110,7 +114,8 @@ public class ConnectorConnectionService {
         ConnectorVerifier verifier,
         ConnectionOAuth oauth,
         ConnectorSecretStore secrets,
-        Clock clock) {
+        Clock clock,
+        ConnectorAttachRetries retries) {
         this.connections = connections;
         this.bindings = bindings;
         this.users = users;
@@ -123,6 +128,7 @@ public class ConnectorConnectionService {
         this.oauth = oauth;
         this.secrets = secrets;
         this.clock = clock;
+        this.retries = retries;
     }
 
 
@@ -146,7 +152,7 @@ public class ConnectorConnectionService {
                 manifest.description(),
                 manifest.appearance(),
                 manifest.fields().stream().map(ConnectorFieldSummary::from).toList(),
-                ConnectorToolPolicies.summaries(manifest),
+                ConnectorToolSummary.listOf(manifest),
                 connection == null ? ConnectionStatus.DISCONNECTED : connection.status(),
                 true,
                 connection == null ? List.of() : bindingService.boundAgents(connection),
@@ -239,7 +245,7 @@ public class ConnectorConnectionService {
      *
      * @param write 값을 암호문 칸에(옛 대시보드면 보관 파일에) 쓰고 단추 연결은 대시보드 commit 을 한다. {@code ConnectorOAuthFlowConflict} 는
      * 나중 흐름이 이긴 것이라 그대로 나가고, 저장 거절({@code ApiException})은 되돌린다. 그 밖의 실패는 연결을 {@code PENDING} 으로 남긴다
-     * @param vaultStored 보관 파일에 값을 썼는가. 거짓이어도 앞서 남은 파일이 있으면 옮기기가 지울 때까지 옮기기 대상으로 남는다
+     * @param vaultStored 보관 파일에 값을 썼는가. 거짓이어도 앞서 적은 표시는 해제할 때까지 남는다
      */
     public ConnectionSnapshot store(CurrentUser user, ConnectorManifest manifest, Consumer<ConnectorConnection> write,
         ConnectionFields fields, ListedTools listed, boolean vaultStored) {
@@ -312,13 +318,12 @@ public class ConnectorConnectionService {
         final ConnectionOAuthRevoke revoke;
         try {
             for (ConnectorBinding binding : bindings.findByConnectionId(connection.id())) {
-                bindingService.detach(binding);
+                bindingService.detachForDisconnect(user, binding);
             }
             // 바인딩 떼기가 실패했을 때 허락만 사라지지 않게 모두 뗀 뒤에 취소한다. 취소가 실패해도 해제는 잇는다(스펙 REQ8).
             revoke = oauth.revoke(connection, manifest);
             step = STEP_VAULT;
-            // Hermes 쪽 보관 파일은 지우지 않는다. 대시보드가 더 쓰지 않고, 남은 파일은 대시보드 기동 때 세어 알린다
-            // (docs/features/platform/user-secret-store/design.md 의 「PR3c 구현 개정」).
+            // Hermes 쪽에는 지울 값이 없다. 연결 값은 이 암호문 칸에만 있다(docs/features/platform/user-secret-store/design.md 의 「값 보관」).
             secrets.clear(connection);
         } catch (RuntimeException ex) {
             ConnectorVerifier.warn(step, connectorId, ex);
@@ -465,13 +470,13 @@ public class ConnectorConnectionService {
         return bindings.findByConnectionUserIdIn(List.copyOf(names.keySet())).stream()
             .filter(binding -> !ConnectorManifests.unavailable(binding.connection().connectorId()))
             .map(binding -> AdminConnectionSnapshot.from(
-                binding, names.get(binding.connection().userId()), now))
+                binding, names.get(binding.connection().userId()), retries.scheduled(binding, now), now))
             .toList();
     }
 
 
     private ConnectionSnapshot snapshot(ConnectorConnection connection) {
-        return ConnectionSnapshot.from(connection, bindings.findByConnectionId(connection.id()));
+        return ConnectionSnapshot.from(connection, bindingService.boundAgents(connection));
     }
 
 

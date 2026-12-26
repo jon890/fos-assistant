@@ -15,12 +15,18 @@ import java.util.Map;
  *
  * @param tiers 공용 범주의 칸 다섯. {@link ModelTier} 선언 차례이고 칸마다 하나다
  * @param defaultTier 그룹 기본 칸. 모든 범주가 함께 쓴다. 없으면 null
+ * @param defaultCategory 관리자가 저장한 그룹 기본 범주. null 이면 공용이다. 실행은 이 값 대신 {@link #groupDefault()} 를 읽는다
  * @param hidden 그룹이 숨긴 provider 와 모델
  * @param sharedName 관리자가 정한 공용 범주 이름. 정하지 않았으면 null 이고 화면이 첫 칸의 provider 로 이름을 만든다
  * @param personal 선언 id 마다 개인 구독 범주. 둔 적이 없으면 비었다
  */
 public record ModelSetting(
-    List<Stop> tiers, ModelTier defaultTier, HiddenModels hidden, String sharedName, Map<String, PersonalCategory> personal) {
+    List<Stop> tiers,
+    ModelTier defaultTier,
+    String defaultCategory,
+    HiddenModels hidden,
+    String sharedName,
+    Map<String, PersonalCategory> personal) {
 
     /**
      * 칸 하나가 가리키는 값이다. 셋이 모두 null 이면 빈 칸이다.
@@ -44,12 +50,19 @@ public record ModelSetting(
      * 개인 구독 범주 하나다.
      *
      * @param enabled 관리자가 켰는가
-     * @param tiers 칸 다섯. provider 는 비어 있다
+     * @param tiers 칸 다섯. provider 는 비어 있다. 모델이 있어도 강도는 null 일 수 있다
+     * @param addedModels 관리자가 추가한 모델 이름. 단계에서 빼도 후보로 남는다
      */
-    public record PersonalCategory(boolean enabled, List<Stop> tiers) {
+    public record PersonalCategory(boolean enabled, List<Stop> tiers, List<String> addedModels) {
 
         public PersonalCategory {
             tiers = List.copyOf(tiers);
+            addedModels = List.copyOf(addedModels);
+        }
+
+
+        public PersonalCategory(boolean enabled, List<Stop> tiers) {
+            this(enabled, tiers, List.of());
         }
 
 
@@ -70,6 +83,13 @@ public record ModelSetting(
     }
 
 
+    /** 그룹 기본 범주가 공용인 설정이다. */
+    public ModelSetting(
+        List<Stop> tiers, ModelTier defaultTier, HiddenModels hidden, String sharedName, Map<String, PersonalCategory> personal) {
+        this(tiers, defaultTier, null, hidden, sharedName, personal);
+    }
+
+
     /** 줄이 없는 그룹의 설정이다. 모든 칸이 비었다. */
     public static ModelSetting empty() {
         return new ModelSetting(emptyTiers(), null, HiddenModels.none());
@@ -87,18 +107,47 @@ public record ModelSetting(
     }
 
 
+    /**
+     * 고른 적이 없는 사용자가 지금 도는 그룹 기본 범주와 단계다. 저장된 범주를 껐거나 그 범주의 그 단계가 비었으면 공용 범주다. 저장된
+     * 값은 그대로라 다시 켜면 그 범주로 돌아온다.
+     */
+    public CategoryChoice groupDefault() {
+        boolean usable = defaultCategory != null && selectable(new CategoryChoice(defaultCategory, defaultTier));
+        return new CategoryChoice(usable ? defaultCategory : null, defaultTier);
+    }
+
+
+    /** 그룹 기본으로 새로 고를 수 있는 쌍인가. 켜진 범주의 채운 단계여야 한다. */
+    public boolean selectable(CategoryChoice choice) {
+        if (choice.tier() == null) {
+            return false;
+        }
+        if (choice.category() == null) {
+            return !stop(choice.tier()).isEmpty();
+        }
+        PersonalCategory category = personal.get(choice.category());
+        return category != null && category.enabled() && !category.tiers().get(choice.tier().ordinal()).isEmpty();
+    }
+
+
+    /** 저장할 그룹 기본 범주와 단계를 한 쌍으로 바꾼다. */
+    public ModelSetting withGroupDefault(CategoryChoice next) {
+        return new ModelSetting(tiers, next.tier(), next.category(), hidden, sharedName, personal);
+    }
+
+
     public ModelSetting withTiers(List<Stop> nextTiers, ModelTier nextDefault) {
-        return new ModelSetting(nextTiers, nextDefault, hidden, sharedName, personal);
+        return new ModelSetting(nextTiers, nextDefault, defaultCategory, hidden, sharedName, personal);
     }
 
 
     public ModelSetting withHidden(HiddenModels nextHidden) {
-        return new ModelSetting(tiers, defaultTier, nextHidden, sharedName, personal);
+        return new ModelSetting(tiers, defaultTier, defaultCategory, nextHidden, sharedName, personal);
     }
 
 
     public ModelSetting withSharedName(String nextName) {
-        return new ModelSetting(tiers, defaultTier, hidden, nextName, personal);
+        return new ModelSetting(tiers, defaultTier, defaultCategory, hidden, nextName, personal);
     }
 
 
@@ -110,6 +159,6 @@ public record ModelSetting(
         } else {
             next.put(id, category);
         }
-        return new ModelSetting(tiers, defaultTier, hidden, sharedName, next);
+        return new ModelSetting(tiers, defaultTier, defaultCategory, hidden, sharedName, next);
     }
 }

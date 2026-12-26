@@ -107,6 +107,20 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
     }
 
 
+    /** 준비 응답으로 선택 동작만 확인한다. 이전 이미지의 기동과 사용 판정은 바꾸지 않는다. */
+    boolean supports(BrowserScreenLink.Target target, ServiceOperation operation, Duration deadline) {
+        if (!(call(ServiceOperation.READY, target.containerId(), target.cdp(), deadline, false) instanceof ServiceReply.Ok ok)) {
+            return false;
+        }
+        for (JsonNode name : ok.result().path("operations")) {
+            if (operation.operationName().equals(name.asString(""))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
     @Override
     public Channel connect(BrowserScreenLink.Target target, Consumer<JsonNode> receive, Runnable lost) {
         return connect(ServiceOperation.SCREEN_STREAM, BrowserScreenLink.SCREEN, target, receive, lost);
@@ -137,7 +151,8 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
             return ServiceReply.UNREACHABLE;
         }
         if (operation.sealedBody() && response.status() != 200) {
-            return new ServiceReply.Failed("login_failed", JSON.createObjectNode());
+            // 마감을 넘긴 답(504)은 이미 눌렀을 수 있어 누르기 전의 거절과 나눈다. 그 밖의 원인은 알리지 않는다
+            return new ServiceReply.Failed(response.status() == 504 ? "timeout" : "login_failed", JSON.createObjectNode());
         }
         return read(response.body(), operation.sealedBody() ? new LoginCipher(key, request.method(), request.uri().getPath(), caller,
             request.headers().get(ServiceSignature.TIME), request.headers().get(ServiceSignature.DEADLINE), nonce) : null);

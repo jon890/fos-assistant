@@ -139,6 +139,8 @@ export class ScreenSession {
     const { asking, ...info } = screen;
     if (this.tab?.id === info.tabId) {
       this.tab.asking = asking;
+      // 창이 뜬 탭에는 창의 답만 보낸다. 창이 닫히면 다음 조회에서 건다
+      if (!asking) void this.tab.inputs.watch();
       this.emit({ type: "screen", generation: this.generation, ...info });
       return;
     }
@@ -166,7 +168,12 @@ export class ScreenSession {
           : { type: "dialog", generation, open: false },
       );
     });
-    const inputs = new TabInputs(cdp.send, this.sizes, dialogs.answer);
+    const inputs = new TabInputs(
+      cdp.send,
+      this.sizes,
+      dialogs.answer,
+      (...move) => this.windows.openings.open(info.tabId, ...move),
+    );
     const lost = () => {
       if (this.tab?.cdp !== cdp) return;
       this.detach();
@@ -176,6 +183,7 @@ export class ScreenSession {
     cdp.lost = lost;
     cdp.event = (method, params) => {
       if (this.tab?.cdp !== cdp) return;
+      inputs.event(method, params);
       if (method === "Page.screencastFrame") {
         this.retries = 0;
         const metadata = params.metadata as {
@@ -219,6 +227,7 @@ export class ScreenSession {
       asking,
       start: restore ? start : undefined,
     };
+    if (!asking) void inputs.watch();
     this.emit({ type: "attached", generation, ...info });
     if (!restore) start();
   }

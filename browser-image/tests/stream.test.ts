@@ -14,6 +14,7 @@ import {
 } from "../service/protocol.ts";
 import { request, StreamCodec, validInput } from "../service/stream-codec.ts";
 import { TabInputs } from "../service/stream-input.ts";
+import { typedCodes } from "../service/typed-codes.ts";
 import { ScreenOutput } from "../service/stream.ts";
 import { createService } from "../service/server.ts";
 import { BlockedTab } from "../service/blocked-tab.ts";
@@ -209,6 +210,7 @@ test("크기 변경을 합치고 차지와 탭 종료 때 예약을 취소한다
     }) as Command,
     {},
     async () => assert.fail("확인 창 응답이 없어야 한다"),
+    async () => assert.fail("이동이 없어야 한다"),
   );
   const resize = (width: number) =>
     inputs.run({ type: "resize", width, height: 500 });
@@ -231,6 +233,49 @@ test("크기 변경을 합치고 차지와 탭 종료 때 예약을 취소한다
     [600, 1920, 700],
   );
 });
+test("끼워진 화면이 많은 페이지가 멈춰도 입력 감시는 한 번에 하나만 보내고 글자는 모두 보낸다", async () => {
+  let waiting = 0;
+  let most = 0;
+  const typed: unknown[] = [];
+  const stopped = Promise.withResolvers<void>();
+  const input = new TabInputs(
+    async (method, params) => {
+      const reply = {
+        targetInfos: [],
+        entries: [],
+        currentIndex: 0,
+        executionContextId: 1,
+        frameTree: {
+          frame: { id: "top" },
+          childFrames: Array.from({ length: 40 }, (_, index) => ({
+            frame: { id: `f${index}` },
+          })),
+        },
+      };
+      if (method === "Input.insertText") typed.push(params?.text);
+      if (
+        method === "Page.getFrameTree" ||
+        params?.contextId ||
+        params?.frameId
+      ) {
+        most = Math.max(most, ++waiting);
+        await stopped.promise;
+        waiting--;
+      }
+      return reply;
+    },
+    {},
+    async () => {},
+    async () => true,
+  );
+  const words = Array.from({ length: 60 }, (_, index) => `글자${index}`);
+  for (const text of words) await input.run({ type: "text", text });
+  stopped.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(typed, words);
+  assert.equal(most, 1);
+  assert.equal(waiting, 0);
+});
 test("뒤로 가기 도중 탭이 바뀌면 이동을 버리고 앞 입력을 기다리지 않고 확인 창에 답한다", async () => {
   const history = Promise.withResolvers<Awaited<ReturnType<Command>>>();
   const methods: string[] = [];
@@ -245,11 +290,16 @@ test("뒤로 가기 도중 탭이 바뀌면 이동을 버리고 앞 입력을 �
     async () => {
       methods.push("Page.handleJavaScriptDialog");
     },
+    async () => assert.fail("이동을 보내지 않아야 한다"),
   );
   const back = input.run({ type: "back" });
   assert.equal(await input.run({ type: "dialog", action: "accept" }), "done");
   input.close();
-  history.resolve({ targetInfos: [], currentIndex: 1, entries: [{ id: 1 }] });
+  history.resolve({
+    targetInfos: [],
+    currentIndex: 1,
+    entries: [{ id: 1, url: "" }],
+  });
   assert.equal(await back, "discarded");
   assert.deepEqual(methods, [
     "Page.getNavigationHistory",
@@ -335,27 +385,32 @@ test("새 팝업의 부모를 가까운 순서로 보내고 다른 세대 입력
       webSocketDebuggerUrl: "ws://127.0.0.1:123/devtools/browser/test",
     }),
   );
-  t.mock.method(ScreenCdp, "connect", async (url: string) => ({
-    send: async (method: string) => {
-      methods.push(method);
-      if (method === "Input.insertText") return slow.promise;
-      return {
-        targetInfos: [
-          {
-            type: "page",
-            title: "",
-            url: "about:blank",
-            targetId: "A",
-            openerId: "B",
-          },
-          { type: "page", targetId: "B", openerId: "C" },
-        ],
-      };
-    },
-    close() {
-      stopped.push(new URL(url).pathname);
-    },
-  }));
+  const connected: { event?: InstanceType<typeof ScreenCdp>["event"] }[] = [];
+  t.mock.method(ScreenCdp, "connect", async (url: string) => {
+    const cdp = {
+      send: async (method: string) => {
+        methods.push(method);
+        if (method === "Input.insertText") return slow.promise;
+        return {
+          targetInfos: [
+            {
+              type: "page",
+              title: "",
+              url: "about:blank",
+              targetId: "A",
+              openerId: "B",
+            },
+            { type: "page", targetId: "B", openerId: "C" },
+          ],
+        };
+      },
+      close() {
+        stopped.push(new URL(url).pathname);
+      },
+    };
+    connected.push(cdp);
+    return cdp as unknown as InstanceType<typeof ScreenCdp>;
+  });
   const windows = {
     order: new WindowOrder(),
     cdp: { pages: async () => [{ id: "A", url: "about:blank" }] },
@@ -381,6 +436,12 @@ test("새 팝업의 부모를 가까운 순서로 보내고 다른 세대 입력
   const attached = events.find((e) => e.type === "attached");
   assert.ok(attached?.popup);
   assert.deepEqual(attached.openerTabIds, ["B", "C"]);
+  // 지켜보는 화면이 알린 넣은 값을 기억한다
+  connected.at(-1)!.event!("Runtime.bindingCalled", {
+    name: "fosTypedValue",
+    payload: "604817",
+  });
+  assert.ok(typedCodes.has("604817"));
   const input = {
     type: "input",
     generation: 1,

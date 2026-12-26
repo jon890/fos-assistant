@@ -9,7 +9,10 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
@@ -18,7 +21,11 @@ import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.financial.domain.PurchasePaymentEvidence;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.connector.handoff.application.StoppedWorkRelease;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
+import com.bifos.assistant.connector.handoff.application.dto.StopReleaseResult;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.payment.application.PaymentContinuations;
@@ -31,20 +38,29 @@ import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
-import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Function;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.QueryTimeoutException;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -76,6 +92,12 @@ class PaymentFlowsTest extends ProductOfferTestBase {
     PaymentHandoffGuards guards;
     @Autowired
     AgentExecutionRepository executions;
+    @Autowired
+    StoppedWorkRelease stoppedWork;
+    @Autowired
+    ChatService chat;
+    @Autowired
+    AppUserRepository appUsers;
 
 
     @BeforeEach
@@ -85,6 +107,14 @@ class PaymentFlowsTest extends ProductOfferTestBase {
             return null;
         }).when(judges).submit(any());
         doNothing().when(continuations).request(any(), any());
+    }
+
+
+    @AfterEach
+    void forgetSubtasks() {
+        // 하위 작업에 묶인 채 도는 실행이 남으면 뒤에 도는 하위 작업 테스트의 정리가 끝나지 않는다
+        jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where user_id = ?", user.id());
+        jdbc.update("delete from delegated_subtask where user_id = ?", user.id());
     }
 
 
@@ -168,6 +198,63 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         assertThat(reload(waiting).handoff().outcome()).isEqualTo(HandoffOutcome.SUPERSEDED);
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
         assertThat(JSON.readTree(sentArgs().get(1)).path("checkoutRef").stringValue()).isEqualTo("DRAFT2");
+    }
+
+
+    @Test
+    @DisplayName("인증이 만료돼 다시 제출하려는데 다른 구매가 제출 중이면 스레드를 쥐지 않고 미뤘다가, 그 제출이 끝난 뒤 한 번만 다시 누른다")
+    void resubmitWaitsForOtherPurchase() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+
+        openExpiredAndFindNothing(waiting);
+        lookForSubmissionTurn();
+        assertThat(sentArgs()).as("기다리는 동안 다시 보내지 않는다").hasSize(1);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.RESUBMITTING);
+
+        otherPurchaseEnded(other);
+        lookForSubmissionTurn();
+        assertThat(sentArgs()).as("처음 제출과 다시 누르기 한 번이다").hasSize(2);
+        assertThat(scheduler.drain()).as("남은 예약이 없다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다시 제출을 기다리는 동안 새 주문서의 금액이 바뀌면, 차례가 나도 누르지 않고 결과 모름으로 닫는다")
+    void resubmitChecksAmountAfterWaiting() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+        openExpiredAndFindNothing(waiting);
+
+        reprepareAs(sheet -> sheet.replace("18900", "19900"));
+        otherPurchaseEnded(other);
+        lookForSubmissionTurn();
+
+        assertThat(sentArgs()).hasSize(1);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("인증이 만료돼 다시 제출하려는데 다른 구매가 2분 안에 끝나지 않으면, 다시 누르지 않고 결과 모름으로 닫는다")
+    void resubmitGivesUpAfterTwoMinutes() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+        openExpiredAndFindNothing(waiting);
+
+        clock.advance(Duration.ofMinutes(2));
+        lookForSubmissionTurn();
+
+        assertThat(sentArgs()).as("처음 제출 한 번뿐이다").hasSize(1);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        otherPurchaseEnded(other);
+        assertThat(scheduler.drain()).as("나중에 차례가 나도 다시 누르지 않는다").isEmpty();
     }
 
 
@@ -379,6 +466,76 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
 
     @Test
+    @DisplayName("다시 누르기로 바뀐 뒤 봉인 전에 인증을 마쳤어요를 누르면 결제 단추를 다시 누르지 않고 결과 모름으로 닫는다")
+    void finishBeforeResubmitSealDoesNotResubmit() throws Exception {
+        var waiting = authenticationHanded();
+        doAnswer(invocation -> {
+            assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.RESUBMITTING);
+            handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+            assertThat(reload(waiting).handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
+            return CallResult.success(JSON.readTree(SHEET));
+        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
+
+        openExpiredAndFindNothing(waiting);
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertUnknownPayment(reload(waiting));
+        assertThat(contents.findById(waiting.id()).orElseThrow().resubmitEvidence()).as("새 증거를 봉인하지 않는다").isNull();
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = HandoffCloseOutcome.class, names = {"DONE", "STOP"})
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @DisplayName("만료로 본 화면 판단을 적으려고 기다리는 사이 인증을 마쳤어요나 인증하지 않을래요가 먼저 커밋되면, 그 응답을 덮어쓰지 않고 내역이 비어도 같은 승인으로 다시 누르지 않는다")
+    void answerCommittedWhileJudgementWaitsIsKept(HandoffCloseOutcome answer) throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        List<Runnable> queued = new ArrayList<>();
+        doAnswer(invocation -> queued.add(invocation.getArgument(0))).when(judges).submit(any());
+        judgeAs(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        assertThat(flowOf(waiting).checkFrom()).isEqualTo(PaymentEntry.OPEN);
+
+        PaymentLockRace.commitWhileWaiting(jdbc, manager, waiting.paymentRootId(),
+            () -> handoffButtons.close(user, conversationId(), waiting.publicId(), answer), queued.removeFirst());
+
+        var lookup = flowOf(waiting);
+        assertThat(lookup.phase()).isEqualTo(PaymentPhase.LOOKUP);
+        flows.report(user.id(), conversationId(), null, lookup.lookup().lookupId(), report(List.of()));
+        queued.forEach(Runnable::run);
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(lookup.lookup().entry()).as("사람의 응답이 남는다").isEqualTo(PaymentEntry.FINISH);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("다시 누르지 못한 결과를 적으려고 기다리는 사이 묶음이 이미 닫히고 다시 찾기로 새 승인을 기다리면, 옛 상태로 판단해 다시 결과 모름으로 덮어쓰지 않는다")
+    void givingUpKeepsStateCommittedWhileWaiting() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet.replace("READY", "CHANGED"));
+        List<Runnable> queued = new ArrayList<>();
+        doAnswer(invocation -> queued.add(invocation.getArgument(0))).when(judges).submit(any());
+        judgeAs(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        queued.removeFirst().run();
+        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of()));
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.RESUBMITTING);
+
+        PaymentLockRace.commitWhileWaiting(jdbc, manager, waiting.paymentRootId(), () -> tx().executeWithoutResult(status -> {
+            users.findByIdForUpdate(user.id()).orElseThrow();
+            flows.resubmitInterrupted(waiting.paymentRootId(), waiting.id());
+            flows.report(user.id(), conversationId(), null, null, report(List.of()));
+        }), queued.removeFirst());
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.REAPPROVING);
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
     @DisplayName("열어서 시작한 내역 읽기 중에 인증하지 않을래요를 누르면 들어온 길만 마침 단추로 바뀌고, 내역에 없어도 다시 누르지 않고 결과 모름으로 닫는다")
     void stopDuringOpenLookupSwitchesEntryWithoutResubmit() throws Exception {
         var waiting = authenticationHanded();
@@ -530,6 +687,156 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(contents.findById(waiting.id()).orElseThrow().resubmitClaimedAt()).as("다시 누르기를 시작하지 않는다").isNull();
         verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @ParameterizedTest(name = "띠의 다 했어요: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("화면을 판단하는 동안 대화에 글을 보낸 뒤 브라우저 띠의 다 했어요나 돌려주기로 인증 카드를 닫아도, 응답이 결제 묶음에 전달돼 내역이 비면 다시 누르지 않는다")
+    void finishFromBrowserBandAfterNewMessageDoesNotResubmit(boolean band) throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        List<Runnable> queued = new ArrayList<>();
+        doAnswer(invocation -> queued.add(invocation.getArgument(0))).when(judges).submit(any());
+        judgeAs(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        messages.save(ChatMessage.fromUser(conversationId(), user.id(), "배송은 언제 와?", reload(waiting).handoff().at().plusSeconds(1)));
+
+        var closed = band ? handoffButtons.finishFromBand(user, reload(waiting)) : handoffButtons.closeForGiveBack(user, reload(waiting));
+        assertThat(closed.result()).isEqualTo(HandoffCloseResult.CHECKING);
+        assertThat(reload(waiting).handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
+
+        queued.removeFirst().run();
+        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of()));
+        queued.forEach(Runnable::run);
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertUnknownPayment(reload(waiting));
+    }
+
+
+    @Test
+    @DisplayName("대화가 넘어간 것으로 이미 닫혀 저장된 인증 카드는 묶음이 아직 내역을 읽고 있어도, 내역이 비었다고 결제 단추를 다시 누르지 않는다")
+    void storedMovedOnCardDoesNotResubmit() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        judgeAs(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        assertThat(handoffCards.close(reload(waiting), false, HandoffOutcome.MOVED_ON)).isTrue();
+
+        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of()));
+
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("내역을 읽는 동안 이어 하기가 인증 카드를 놓고 같은 일을 다시 시키면, 내역이 비어도 앞선 승인으로 결제 단추를 다시 누르지 않는다")
+    void releasedForResumeDoesNotResubmit() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        judgeAs(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.LOOKUP);
+
+        assertThat(stoppedWork.release(user, waiting.publicId())).isEqualTo(StopReleaseResult.CLOSED);
+
+        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of()));
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("결제 인증 카드가 열린 대화를 지우면 카드는 닫히고 제출한 결제의 승인 기록과 묶음은 결과 모름으로 남는다")
+    void deletingConversationKeepsSubmittedPaymentRecord() throws Exception {
+        var waiting = authenticationHanded();
+        int before = messages.findByConversationIdOrderByIdAsc(conversationId()).size();
+
+        chat.delete(user, conversationId());
+        background.awaitIdle(Duration.ofSeconds(30));
+
+        var kept = reload(waiting);
+        assertThat(kept.status()).isEqualTo(ActionStatus.UNKNOWN);
+        assertThat(kept.handoff().closedAt()).as("기다림을 끝내며 새로 연 탭 확인 카드도 닫는다").isNotNull();
+        assertThat(kept.handoff().outcome()).isEqualTo(HandoffOutcome.STOPPED);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId())).as("지운 대화에 글을 남기지 않는다").hasSize(before);
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("카드를 닫지 못해도 대화 지우기는 끝나고, 남은 결제 카드는 훑기가 지운 대화에서도 찾아 닫는다")
+    void sweepClosesCardLeftByFailedRelease() throws Exception {
+        var waiting = authenticationHanded();
+        // 기다림 끝내기만 실패하고 그 뒤의 닫기는 할 수 있어도, 카드만 닫지 않는다
+        doThrow(new QueryTimeoutException("사용자 줄을 잠그지 못했다"))
+            .doAnswer(mockingDetails(appUsers).getMockCreationSettings().getDefaultAnswer()).when(appUsers).findByIdForUpdate(any());
+
+        chat.delete(user, conversationId());
+        background.awaitIdle(Duration.ofSeconds(30));
+
+        assertThat(jdbc.queryForObject("select deleted_at from conversation where id = ?", Instant.class, conversationId())).isNotNull();
+        assertThat(reload(waiting).status()).as("기다림을 끝내지 못했으면 카드도 닫지 않는다").isEqualTo(ActionStatus.WAITING);
+        assertThat(reload(waiting).handoff().need()).isEqualTo(HandoffNeed.PAYMENT_AUTH);
+        assertThat(reload(waiting).handoff().closedAt()).as("닫지 못한 카드가 남았다").isNull();
+
+        reset(appUsers);
+        stoppedWork.sweepDeleted();
+        background.awaitIdle(Duration.ofSeconds(30));
+
+        assertThat(reload(waiting).handoff().outcome()).isEqualTo(HandoffOutcome.STOPPED);
+        assertThat(reload(waiting).status()).isEqualTo(ActionStatus.UNKNOWN);
+    }
+
+
+    @ParameterizedTest(name = "같은 하위 작업의 다른 카드 {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("인증 카드를 닫아 결과를 확인하는 결제는 대화를 지우고 훑어도 기다림으로 남고, 확인이 끝나면 완료가 된다")
+    void deletingConversationKeepsPaymentBeingConfirmed(boolean otherCard) throws Exception {
+        var waiting = authenticationHanded();
+        Long other = otherCard ? otherCardOfSameSubtask(waiting) : null;
+        List<Runnable> judging = new ArrayList<>();
+        doAnswer(invocation -> judging.add(invocation.getArgument(0))).when(judges).submit(any());
+        judgeAs(new PaymentJudgement(PaymentJudgement.Screen.COMPLETED, true, 15900L, 2));
+        assertThat(handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE))
+            .isEqualTo(HandoffCloseResult.CHECKING);
+
+        chat.delete(user, conversationId());
+        background.awaitIdle(Duration.ofSeconds(30));
+        stoppedWork.sweepDeleted();
+        background.awaitIdle(Duration.ofSeconds(30));
+
+        assertThat(reload(waiting).status()).as("확인이 끝날 때까지 결과를 단정하지 않는다").isEqualTo(ActionStatus.WAITING);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.CHECKING);
+        if (otherCard) {
+            assertThat(actions.findById(other).orElseThrow().handoff().outcome()).as("다른 카드는 닫는다").isEqualTo(HandoffOutcome.STOPPED);
+        }
+
+        judging.forEach(Runnable::run);
+
+        assertThat(reload(waiting).status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
+    }
+
+
+    /** 결제를 승인받은 실행을 멈춘 하위 작업의 실행으로 바꾸고, 같은 실행이 띄운 열린 사람 확인 카드를 하나 더 넣는다. */
+    private Long otherCardOfSameSubtask(ConnectorAction waiting) {
+        String key = "deleted-payment-" + UUID.randomUUID();
+        Timestamp at = Timestamp.from(now);
+        jdbc.update("insert into delegated_subtask (work_id, seq, create_key, user_id, conversation_id, agent_id, name_text, task_text,"
+            + " depends_on, status, queued_at, paused_at, runtime_session_id, correlation_session_id, created_at, updated_at)"
+            + " values (?, 0, ?, ?, ?, ?, '구매', '구매 진행', '[]', 'PAUSED', ?, ?, ?, ?, ?, ?)", waiting.id(), key, user.id(), conversationId(),
+            waiting.agentId(), at, at, key, key, at, at);
+        jdbc.update("update agent_execution set subtask_id = (select id from delegated_subtask where create_key = ?) where id = ?", key,
+            waiting.originExecutionId());
+        jdbc.update("insert into connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision, passed,"
+            + " origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, handoff_need, handoff_tab, handoff_at)"
+            + " values (?, ?, ?, 'example-shop', 'search', 'mcp__example__search', 'READ', 'ALLOWED', true, ?, ?, ?, ?, ?, 'CAPTCHA', 'TAB9', ?)",
+            UUID.randomUUID(), user.id(), waiting.agentId(), waiting.originExecutionId(), conversationId(), key, "0".repeat(64), at, at);
+        return jdbc.queryForObject("select id from connector_action where dedupe_key = ?", Long.class, key);
     }
 
 

@@ -1,17 +1,18 @@
 package com.bifos.assistant.hermes.infra;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorEventWatch;
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
-import com.bifos.assistant.hermes.application.dto.ConnectorFieldGuide;
-import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration;
-import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration.AppScope;
-import com.bifos.assistant.hermes.application.dto.ConnectorRemote;
-import com.bifos.assistant.hermes.application.dto.ConnectorSnapshotDeclaration;
-import com.bifos.assistant.hermes.application.dto.ConnectorUnknownErrors;
-import com.bifos.assistant.hermes.application.dto.ConnectorScheduledTask;
-import com.bifos.assistant.hermes.application.dto.ConnectorUseCase;
+import com.bifos.assistant.hermes.domain.ConnectorTransport;
+import com.bifos.assistant.hermes.domain.ConnectorEventWatch;
+import com.bifos.assistant.hermes.domain.ConnectorField;
+import com.bifos.assistant.hermes.domain.ConnectorFieldGuide;
+import com.bifos.assistant.hermes.domain.ConnectorFieldOptions;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration;
+import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration.AppScope;
+import com.bifos.assistant.hermes.domain.ConnectorRemote;
+import com.bifos.assistant.hermes.domain.ConnectorSnapshotDeclaration;
+import com.bifos.assistant.hermes.domain.ConnectorUnknownErrors;
+import com.bifos.assistant.hermes.domain.ConnectorScheduledTask;
+import com.bifos.assistant.hermes.domain.ConnectorUseCase;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -147,9 +148,8 @@ final class ConnectorCatalogDecoder {
 
 
     /** 아는 방식만 읽는다. 칸이 없거나 모르는 값이면 null 이라 방식을 모르는 것으로 둔다. */
-    private static String transport(JsonNode item) {
-        String value = text(item, "transport");
-        return ConnectorManifest.TRANSPORT_LOCAL.equals(value) || ConnectorManifest.TRANSPORT_REMOTE.equals(value) ? value : null;
+    private static ConnectorTransport transport(JsonNode item) {
+        return ConnectorTransport.fromWord(text(item, "transport")).orElse(null);
     }
 
 

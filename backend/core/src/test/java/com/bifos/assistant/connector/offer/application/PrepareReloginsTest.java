@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.offer.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -41,6 +42,9 @@ class PrepareReloginsTest {
 
     PrepareReloginsTest() {
         when(caller.id()).thenReturn(11L);
+        when(caller.userId()).thenReturn(7L);
+        when(caller.treeRootId()).thenReturn(1L);
+        when(caller.subtaskId()).thenReturn(null);
         when(caller.conversationId()).thenReturn(40L);
     }
 
@@ -54,7 +58,7 @@ class PrepareReloginsTest {
     @DisplayName("시작 단계가 로그인 화면에서 멈추면 사용자에게 묻기 전에 그 탭으로 저장한 로그인을 해 보고 결과를 돌려준다")
     void triesSavedLoginFirst() {
         Relogin done = new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null);
-        when(relogin.attempt(7L, "TAB1", 11L)).thenReturn(done);
+        when(relogin.attempt(browser(7L), "TAB1", 11L)).thenReturn(done);
 
         assertThat(relogins.attempt(OWNER, caller, true, loginStop()).done()).isTrue();
 
@@ -84,9 +88,9 @@ class PrepareReloginsTest {
         UUID cardId = UUID.randomUUID();
         when(card.publicId()).thenReturn(cardId);
 
-        relogins.handOver(7L, () -> Optional.of(card), needsCode);
+        relogins.handOver(browser(7L), () -> Optional.of(card), needsCode);
 
-        verify(logins).adopt(cardId, 7L, needsCode);
+        verify(logins).adopt(cardId, browser(7L), needsCode);
         verify(relogin, never()).discard(any(), any());
     }
 
@@ -97,12 +101,12 @@ class PrepareReloginsTest {
         Relogin needsCode = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN, null,
             new LoginTab("LOGIN", "nid.naver.com", () -> {
             }));
-        when(relogin.attempt(7L, "TAB1", 11L)).thenReturn(Relogin.skipped("naver.com"));
+        when(relogin.attempt(browser(7L), "TAB1", 11L)).thenReturn(Relogin.skipped("naver.com"));
 
         assertThat(relogins.attempt(OWNER, caller, true, loginStop()).done()).isFalse();
-        relogins.handOver(7L, Optional::empty, needsCode);
+        relogins.handOver(browser(7L), Optional::empty, needsCode);
 
-        verify(relogin).discard(7L, needsCode);
+        verify(relogin).discard(browser(7L), needsCode);
         verify(logins, never()).adopt(any(), any(), any());
     }
 
@@ -112,11 +116,25 @@ class PrepareReloginsTest {
     void alertsBlockedWithoutTab() {
         Relogin blocked = Relogin.blocked("naver.com", SavedLoginReason.NOT_LOGIN_PAGE, true);
 
-        relogins.handOver(7L, () -> {
-            throw new AssertionError("남은 탭이 없으면 카드를 찾지 않는다");
-        }, blocked);
+        relogins.handOver(browser(7L), Optional::empty, blocked);
 
         verify(alerts).blocked(7L, blocked);
         verify(logins, never()).adopt(any(), any(), any());
+        verify(relogin, never()).discard(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("저장한 로그인을 해 보다 사이트가 막았으면 넘길 탭이 없어도 로그인 카드에 막힘을 남긴다")
+    void marksCardWhenSiteBlockedWithoutTab() {
+        Relogin blocked = Relogin.skipped("naver.com").withSiteBlocked();
+        ConnectorAction card = mock(ConnectorAction.class);
+        UUID cardId = UUID.randomUUID();
+        when(card.publicId()).thenReturn(cardId);
+
+        relogins.handOver(browser(7L), () -> Optional.of(card), blocked);
+
+        verify(logins).adopt(cardId, browser(7L), blocked);
+        verify(relogin, never()).discard(any(), any());
     }
 }

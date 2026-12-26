@@ -1,5 +1,9 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
+import java.util.List;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.LinkedHashMap;
@@ -12,14 +16,13 @@ import tools.jackson.databind.JsonNode;
 /** JSON-RPC 응답 본문을 만든다. MCP 도구 handler 들이 같은 모양으로 답하게 한 곳에 둔다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class McpRpc {
-    static final ToolFailureText INVALID_ARGUMENTS = ToolFailureText.alternative(
-        "인자 형식이 올바르지 않습니다.", "도구 설명의 인자 형식에 맞게 고쳐 다시 부른다");
+    static final ToolFailureText INVALID_ARGUMENTS = McpArgumentsRejected.MALFORMED;
     /** 인자 오류의 JSON-RPC 오류 번호다. handler 가 이 번호로 답하면 {@link #asToolResult} 가 도구 결과로 바꾼다. */
     static final int INVALID_PARAMS_CODE = -32602;
     /** 인자 오류 도구 결과의 {@code code} 칸이다. fos-ctx 실행 기록이 이 값을 오류 종류로 보낸다. */
     static final String INVALID_PARAMS = "invalid_params";
     /** 거절 사유를 따로 정하지 않은 인자 오류의 사유다. */
-    static final String INVALID_ARGUMENTS_REASON = "invalid_arguments";
+    static final String INVALID_ARGUMENTS_REASON = McpArgumentsRejected.MALFORMED_REASON;
     private static final String REASON = "reason";
 
 
@@ -56,8 +59,10 @@ final class McpRpc {
      *
      * <p>Hermes 는 JSON-RPC {@code error.data} 를 버리고 {@code MCPError: Invalid params} 만 모델에 넘겨, 모델이 고칠 방법을 받지 못한다.
      * 도구 결과의 글은 {@code {"code":"invalid_params","reason":…,"message":…,"next":…}} JSON 이고, {@code next} 가 REQ3 의 끝 줄이다.
+     *
+     * @param extra 그 도구의 결과에 더할 칸. 저장 도구면 저장 여부와 상태이고 아니면 비어 있다
      */
-    static Map<String, Object> asToolResult(Map<String, Object> body) {
+    static Map<String, Object> asToolResult(Map<String, Object> body, Map<String, Object> extra) {
         Optional<String> kind = invalidParamsReason(body);
         if (kind.isEmpty()) {
             return body;
@@ -68,6 +73,7 @@ final class McpRpc {
         fields.put("code", INVALID_PARAMS);
         fields.put(REASON, kind.get());
         fields.put("message", last < 0 ? text : text.substring(0, last));
+        fields.putAll(extra);
         String next = last < 0 ? "" : text.substring(last + 1);
         ToolFailureText ending = next.startsWith(ToolFailureText.NEXT_PREFIX)
             ? ToolFailureText.alternative("", next.substring(ToolFailureText.NEXT_PREFIX.length()))
@@ -80,6 +86,22 @@ final class McpRpc {
         Map<String, Object> body = base(id);
         body.put("result", result);
         return body;
+    }
+
+
+    /** 등록부로 부른 도구의 답이다. 도구 결과를 MCP 의 모양으로 바꾸는 일은 여기서만 한다. */
+    static Map<String, Object> response(JsonNode id, McpToolResult result) {
+        Map<String, Object> body = base(id);
+        body.put("result", new ToolContent(List.of(new TextContent("text", result.text())), result.error()));
+        return body;
+    }
+
+
+    /** MCP {@code tools/call} 의 결과 모양이다. */
+    private record ToolContent(List<TextContent> content, @JsonProperty("isError") boolean error) {
+    }
+
+    private record TextContent(String type, String text) {
     }
 
 

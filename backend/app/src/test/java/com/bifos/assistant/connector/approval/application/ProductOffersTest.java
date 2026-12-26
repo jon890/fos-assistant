@@ -1,5 +1,11 @@
 package com.bifos.assistant.connector.approval.application;
 
+import static org.mockito.Mockito.times;
+import org.springframework.beans.factory.annotation.Autowired;
+import com.bifos.assistant.connector.offer.domain.type.PurchaseTaskStatus;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
+import com.bifos.assistant.shared.contract.common.PurchaseApprovalStatus;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -11,6 +17,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
@@ -23,7 +33,7 @@ import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutio
 import com.bifos.assistant.connector.financial.domain.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
-import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.contract.common.OfferView;
@@ -57,6 +67,9 @@ import tools.jackson.databind.node.ObjectNode;
  * 카드 원문은 공유 사례 표의 첫 줄이고, 주문서 준비 응답은 주문서 사례 표의 첫 줄이다.
  */
 class ProductOffersTest extends ProductOfferTestBase {
+    @Autowired
+    BrowserQueuedApprovals queued;
+
 
     @Test
     @DisplayName("카드 도구 호출은 플러그인 원문으로 30분짜리 열린 카드를 만들고 같은 호출이 다시 와도 카드는 하나다")
@@ -666,7 +679,7 @@ class ProductOffersTest extends ProductOfferTestBase {
             .filteredOn(task -> task.conversationId().equals(conversationId()))
             .singleElement().satisfies(task -> {
                 assertThat(task.actionId()).isEqualTo(confirmed.id());
-                assertThat(task.status()).isEqualTo("PURCHASE_CONFIRMED");
+                assertThat(task.status()).isEqualTo(PurchaseTaskStatus.PURCHASE_CONFIRMED);
             });
     }
 
@@ -716,6 +729,133 @@ class ProductOffersTest extends ProductOfferTestBase {
         }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
         assertUnknownPayment(approveAndWait(ready));
         assertThat(paymentContexts.of(caller, manifest)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 구매가 제출 중일 때 승인하면 카드가 기다리는 상태로 바뀌고, 그 제출이 끝나면 사람이 다시 누르지 않아도 한 번 결제한다")
+    void paysAfterOtherSubmissionEnds() throws Exception {
+        var ready = prepareFinalPurchase();
+        waitForPaymentAuthentication();
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+
+        var waiting = offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval()));
+        assertThat(waiting.actionId()).as("기다리는 동안에는 승인도 적지 않는다").isNull();
+        assertThat(waiting.purchaseApproval().status()).isEqualTo(PurchaseApprovalStatus.WAITING);
+        lookForSubmissionTurn();
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+
+        otherPurchaseEnded(other);
+        lookForSubmissionTurn();
+        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(onlyCard().actionId()).isNotNull();
+        assertThat(onlyCard().purchaseApproval().status()).isNotEqualTo(PurchaseApprovalStatus.WAITING);
+    }
+
+
+    @Test
+    @DisplayName("기다리는 카드에서 같은 승인을 다시 보내면 기다리는 카드를 그대로 주고, 다른 조건의 승인과 직접 결제는 거절하며, 처음 승인한 조건으로만 결제한다")
+    void refusesOtherApprovalWhileWaiting() throws Exception {
+        var ready = prepareFinalPurchase();
+        waitForPaymentAuthentication();
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+        var first = approve(ready.purchaseApproval());
+        offers.decidePurchase(user, ready.offerId(), first);
+
+        assertThat(offers.decidePurchase(user, ready.offerId(), first).purchaseApproval().status()).isEqualTo(PurchaseApprovalStatus.WAITING);
+        var changed = new PurchaseApprovalDecision(first.revision(), first.decision(), first.pointsMode(), UUID.randomUUID());
+        var manual = new PurchaseApprovalDecision(first.revision(), PurchaseApprovalDecision.Decision.MANUAL, null, null);
+        for (var refused : List.of(changed, manual)) {
+            assertThatThrownBy(() -> offers.decidePurchase(user, ready.offerId(), refused)).isInstanceOfSatisfying(ApiException.class,
+                ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN));
+        }
+
+        otherPurchaseEnded(other);
+        lookForSubmissionTurn();
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("다른 구매를 기다리는 카드에서 그만두기를 누르면, 앞선 제출이 끝나도 결제하지 않는다")
+    void stopWhileWaitingNeverPays() throws Exception {
+        var ready = prepareFinalPurchase();
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+        offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval()));
+
+        offers.decidePurchase(user, ready.offerId(),
+            new PurchaseApprovalDecision(ready.purchaseApproval().revision(), PurchaseApprovalDecision.Decision.STOP, null, null));
+        otherPurchaseEnded(other);
+        lookForSubmissionTurn();
+
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(onlyCard().purchaseApproval().status()).isEqualTo(PurchaseApprovalStatus.FINISHED);
+    }
+
+
+    @Test
+    @DisplayName("기다린 승인의 차례가 났는데 같은 카드의 앞일이 아직 브라우저를 쥐고 있으면, 기다림을 잃지 않고 앞일이 끝난 뒤 한 번 결제한다")
+    void retriesWhenSameCardIsStillRunning() throws Exception {
+        var ready = prepareFinalPurchase();
+        waitForPaymentAuthentication();
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+        offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval()));
+        String key = BrowserTurnKeys.offer(ready.offerId());
+        var release = new CountDownLatch(1);
+        queued.enter(user.id(), key, () -> {
+            queued.handOff(user.id(), key, "still-running", () -> {
+                try {
+                    release.await(20, TimeUnit.SECONDS);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            return true;
+        }, () -> {
+        });
+
+        otherPurchaseEnded(other);
+        scheduler.drain().forEach(Runnable::run);
+        // 예약 시각은 쌓이므로 처음 확인과 그 뒤의 다음 확인까지 둘이 된다
+        for (int i = 0; i < 200 && scheduler.startTimes().size() < 2; i++) {
+            Thread.sleep(50);
+        }
+        assertThat(scheduler.startTimes()).as("다음 확인이 남아 있다").hasSize(2);
+        assertThat(onlyCard().purchaseApproval().status()).isEqualTo(PurchaseApprovalStatus.WAITING);
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+
+        release.countDown();
+        background.awaitIdle(Duration.ofSeconds(20));
+        lookForSubmissionTurn();
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(scheduler.drain()).as("결제한 뒤에는 남은 확인이 없다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("승인한 결제가 다른 구매를 5분 기다려도 차례가 나지 않으면 결제하지 않고 승인 전 카드로 두며, 사람이 다시 누르면 그때 한 번 결제한다")
+    void approvalGivesUpAfterFiveMinutes() throws Exception {
+        clock.set(now);
+        var ready = prepareFinalPurchase();
+        waitForPaymentAuthentication();
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+
+        offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval()));
+        clock.advance(Duration.ofMinutes(5));
+        lookForSubmissionTurn();
+        assertThat(onlyCard().actionId()).as("승인을 적지 않는다").isNull();
+        assertThat(onlyCard().purchaseApproval().status()).isEqualTo(PurchaseApprovalStatus.READY);
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+
+        otherPurchaseEnded(other);
+        offers.decidePurchase(user, ready.offerId(), approve(onlyCard().purchaseApproval()));
+        background.awaitIdle(Duration.ofSeconds(20));
+        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
     }
 
 
@@ -891,6 +1031,158 @@ class ProductOffersTest extends ProductOfferTestBase {
         assertThat(ended.handoff().outcome()).isEqualTo(HandoffOutcome.DEFERRED);
         verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
     }
+
+
+    @Test
+    @DisplayName("구매 준비가 로그인 화면에서 멈춰 낸 로그인 카드에는 고른 판매처의 사이트가 적힌다")
+    void loginCardOfPreparationKeepsSellerSite() throws Exception {
+        UUID id = chooseFinalPurchase("{\"status\":\"STOPPED\",\"need\":\"login\",\"tab\":\"TAB1\"}");
+
+        resumes.resume(user, owners.resolve(profile, session, session), null, false, id);
+
+        var site = jdbc.queryForList("select login_site from connector_action where user_id = ? and handoff_need = 'LOGIN'", String.class, user.id());
+        assertThat(site).containsExactly("naver.com");
+    }
+
+
+    @Test
+    @DisplayName("비서의 구매 준비가 낸 로그인 카드가 만료된 뒤 다시 열면 새 실행이 상품 탭부터 다시 준비하고, 그 실행이 상품 탭을 조작해 주문서까지 간다")
+    void reopenedPreparationStartsOver() throws Exception {
+        UUID id = stopAtLogin();
+        var before = owners.resolve(profile, session, session);
+        closePreparationLogin("LOGIN_EXPIRED", "REOPENED");
+        var next = continuedRun(before, true);
+        answerStart("{\"status\":\"NAVIGATE\",\"tab\":\"TAB9\",\"document\":\"PRODUCTDOC\"}");
+
+        assertThat(resumes.resume(user, next, null, false, id)).contains("상품 탭을 열었어요");
+        assertThat(grants.find(user.id(), next.conversationId(), next.treeRootId(), "TAB9", SELLER_URL)).as("새 실행이 상품 탭을 조작한다")
+            .hasValueSatisfying(grant -> assertThat(grant.writable()).isTrue());
+        assertThat(grants.find(user.id(), before.conversationId(), before.treeRootId(), "TAB9", SELLER_URL)).as("앞 실행은 조작하지 못한다")
+            .hasValueSatisfying(grant -> assertThat(grant.writable()).isFalse());
+
+        resumes.resume(user, next, null, false, id);
+        assertThat(offers.list(user, next.conversationId()).getLast().purchaseApproval()).isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("다시 연 구매 준비가 또 로그인 화면에서 멈추면 새 로그인 카드가 뜬다")
+    void reopenedPreparationAsksLoginAgain() throws Exception {
+        UUID id = stopAtLogin();
+        var before = owners.resolve(profile, session, session);
+        closePreparationLogin("LOGIN_EXPIRED", "REOPENED");
+
+        resumes.resume(user, continuedRun(before, true), null, false, id);
+
+        assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and handoff_need = 'LOGIN' and handoff_closed_at is null",
+            Long.class, user.id())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and handoff_need = 'LOGIN'", Long.class, user.id()))
+            .isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("비서의 구매 준비가 낸 로그인 카드에서 로그인을 마치면 새 실행이 준비를 이어 간다")
+    void finishedPreparationLoginContinues() throws Exception {
+        UUID id = stopAtLogin();
+        var before = owners.resolve(profile, session, session);
+        closePreparationLogin("DONE", null);
+        answerStart("{\"status\":\"NAVIGATE\",\"tab\":\"TAB9\",\"document\":\"PRODUCTDOC\"}");
+
+        assertThat(resumes.resume(user, continuedRun(before, true), null, false, id)).contains("상품 탭을 열었어요");
+    }
+
+
+    @Test
+    @DisplayName("상품을 고른 지 30분이 지난 뒤 다시 열면 준비하지 않고 상품을 다시 고르라고 알린다")
+    void reopenedPreparationAfterHalfHourAsksToChooseAgain() throws Exception {
+        UUID id = stopAtLogin();
+        var before = owners.resolve(profile, session, session);
+        closePreparationLogin("LOGIN_EXPIRED", "REOPENED");
+        var next = continuedRun(before, true);
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+        refusePreparation();
+
+        assertThat(resumes.resume(user, next, null, false, id)).contains("30분이 지나").contains("prepare_offer");
+    }
+
+
+    @Test
+    @DisplayName("다시 열지 않은 카드, 사용자가 새로 보낸 글의 실행은 만료된 구매 준비를 이어받지 못하고, 사이트가 막은 카드는 마쳤다고 눌러도 다시 로그인하지 않는다")
+    void refusesPreparationWithoutReopen() throws Exception {
+        UUID id = stopAtLogin();
+        var before = owners.resolve(profile, session, session);
+        refusePreparation();
+
+        closePreparationLogin("LOGIN_EXPIRED", "REOPENABLE");
+        assertThat(resumes.resume(user, before, null, false, id)).contains("다시 열기");
+        jdbc.update("update connector_action set login_site = null where user_id = ? and handoff_need = 'LOGIN'", user.id());
+        assertThat(resumes.resume(user, before, null, false, id)).as("단추가 없는 카드").contains("다시 열 수 없어").doesNotContain("누르면");
+        var other = continuedRun(before, false);
+        closePreparationLogin("LOGIN_EXPIRED", "REOPENED");
+        assertThatThrownBy(() -> resumes.resume(user, other, null, false, id)).as("질문이 다른 실행")
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN));
+        closePreparationLogin("DONE", "BLOCKED");
+        assertThat(resumes.resume(user, before, null, false, id)).contains("사이트가 로그인을 막아").contains("다시 로그인하지 말고").contains("상품을 다시 골라");
+    }
+
+
+    /** 구매 준비가 로그인 화면에서 멈춰 로그인 카드가 떠 있게 한다. */
+    private UUID stopAtLogin() throws Exception {
+        UUID id = chooseFinalPurchase("{\"status\":\"STOPPED\",\"need\":\"login\",\"tab\":\"TAB1\"}");
+        resumes.resume(user, owners.resolve(profile, session, session), null, false, id);
+        return id;
+    }
+
+
+    private void closePreparationLogin(String outcome, String dispatch) {
+        assertThat(jdbc.update("update connector_action set handoff_closed_at = ?, handoff_outcome = ?, login_dispatch = ? where user_id = ? and handoff_need = 'LOGIN'",
+            Timestamp.from(clock.instant()), outcome, dispatch, user.id())).isOne();
+    }
+
+
+    /**
+     * 앞 실행이 끝난 뒤 같은 대화에서 새로 도는 실행이다. 로그인 카드를 이어 가는 실행은 앞 실행의 질문을 물려받는다.
+     *
+     * @param sameQuestion 거짓이면 사용자가 새 글을 보내 시작한 실행이다
+     */
+    private AgentExecution continuedRun(AgentExecution before, boolean sameQuestion) {
+        seats.release(user.id(), BrowserTurnKeys.of(before));
+        jdbc.update("update agent_execution set status = 'SUCCEEDED', finished_at = ? where id = ?", Timestamp.from(clock.instant()), before.id());
+        var next = runs.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(before.agentId()).profileName(profile)
+            .conversationId(before.conversationId()).hermesSessionId("next-" + UUID.randomUUID()).costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.RUNNING).startedAt(clock.instant()).build());
+        Long question = sameQuestion ? questions.messageIdOf(before.id()).orElseThrow()
+            : messages.saveAndFlush(ChatMessage.fromUser(before.conversationId(), user.id(), "그 상품 계속 사 줘", clock.instant())).id();
+        assertThat(questions.link(next.id(), question)).isTrue();
+        return runs.findById(next.id()).orElseThrow();
+    }
+
+
+    /** 상품 탭을 처음 여는 단계는 {@code started} 를, 그 뒤 단계는 앞에서 정한 답을 준다. */
+    private void answerStart(String started) {
+        doAnswer(invocation -> JSON.readTree((String)invocation.getArgument(3)).path("stage").asString("").equals("START")
+            ? CallResult.success(JSON.readTree(started))
+            : CallResult.success(JSON.readTree("""
+                {"status":"READY","tab":"TAB2","document":"DOC1","checkoutRef":"DRAFT1","button":"BUTTON1","product":"1234567",
+                 "title":"두유","options":["빨강"],"quantity":2,"currency":"KRW","orderTotalKrw":18900,
+                 "usablePointsKrw":3000,"allAvailable":true,"noneAvailable":true,"requiresConsent":false,
+                 "cards":[{"ref":"ONLYINSERVER","label":"카드 ••12"}],"lastCardRef":"ONLYINSERVER"}
+                """))).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
+    }
+
+
+    private void refusePreparation() {
+        doAnswer(invocation -> {
+            throw new AssertionError("준비 도구를 부르지 않는다");
+        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
+    }
+
+
+    @Autowired
+    PurchasePreparationGrants grants;
+    @Autowired
+    BrowserTurnSeats seats;
 
 
     @Test

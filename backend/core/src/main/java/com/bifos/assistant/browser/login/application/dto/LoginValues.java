@@ -39,29 +39,47 @@ public final class LoginValues {
     private final Boolean keep;
     /** 이 값을 받은 카드가 보이던 사이트다. 사이트에 넣는 값이 아니라 {@link #fields()} 에 들지 않는다. 알리지 않은 요청이면 null 이다. */
     private final String shownSite;
+    /** 원격 화면 제출 감지가 값과 함께 받은 비밀번호 칸의 해시다. 같은 칸인지 견주기만 한다. 어느 칸인지 모르면 null 이다. */
+    private final String passwordField;
+    /** 원격 화면 제출 감지가 받은, 비밀번호를 낸 화면 주소와 칸의 해시다. 판단한 화면과 비교한다({@code LoginScreenDigest.passwordScreen}). 모르면 null 이다. */
+    private final String passwordScreen;
 
 
     public LoginValues(Map<String, byte[]> values) {
-        this(values, null, null);
+        this(values, null, null, null, null);
     }
 
 
-    private LoginValues(Map<String, byte[]> values, Boolean keep, String shownSite) {
+    private LoginValues(Map<String, byte[]> values, Boolean keep, String shownSite, String passwordField, String passwordScreen) {
         this.values = Map.copyOf(values);
         this.keep = keep;
         this.shownSite = shownSite;
+        this.passwordField = passwordField;
+        this.passwordScreen = passwordScreen;
     }
 
 
     /** 같은 값에 제출 감지가 받은 유지 선택의 켜짐을 붙인다. 값 바이트는 복사하지 않고 함께 쓴다. */
     public LoginValues withKeep(Boolean on) {
-        return new LoginValues(values, on, shownSite);
+        return new LoginValues(values, on, shownSite, passwordField, passwordScreen);
+    }
+
+
+    /** 같은 값에 제출 감지가 받은 비밀번호 칸의 해시를 붙인다. 값 바이트는 복사하지 않고 함께 쓴다. */
+    public LoginValues fromPasswordField(String field) {
+        return new LoginValues(values, keep, shownSite, field, passwordScreen);
+    }
+
+
+    /** 같은 값에 제출 감지가 받은, 비밀번호를 낸 화면의 해시를 붙인다. 값 바이트는 복사하지 않고 함께 쓴다. */
+    public LoginValues fromPasswordScreen(String screen) {
+        return new LoginValues(values, keep, shownSite, passwordField, screen);
     }
 
 
     /** 같은 값에 그 값을 받은 카드의 사이트를 붙인다. 값 바이트는 복사하지 않고 함께 쓴다. */
     public LoginValues shownOn(String site) {
-        return new LoginValues(values, keep, site);
+        return new LoginValues(values, keep, site, passwordField, passwordScreen);
     }
 
 
@@ -69,13 +87,31 @@ public final class LoginValues {
     public LoginValues plus(LoginValues more) {
         Map<String, byte[]> joined = new HashMap<>(more.values);
         joined.putAll(values);
-        return new LoginValues(joined, keep, shownSite);
+        return new LoginValues(joined, keep, shownSite, passwordField, passwordScreen);
     }
 
 
     /** 이 값을 받은 카드가 보이던 사이트다. 앞 버전의 웹처럼 알리지 않은 요청이면 빈 값이다. */
     public Optional<String> shownSite() {
         return Optional.ofNullable(shownSite);
+    }
+
+
+    /** 제출 감지가 받은 비밀번호 칸의 해시다. 어느 칸인지 모르면 빈 값이다. */
+    public Optional<String> passwordField() {
+        return Optional.ofNullable(passwordField);
+    }
+
+
+    /** 비밀번호를 낸 화면 주소와 칸의 해시다. 원격 화면에서 받은 값이 아니면 빈 값이다. */
+    public Optional<String> passwordScreen() {
+        return Optional.ofNullable(passwordScreen);
+    }
+
+
+    /** 값을 읽지 못한 비밀번호 칸의 제출이다. 값은 없다. */
+    public static LoginValues unread() {
+        return new LoginValues(Map.of());
     }
 
 

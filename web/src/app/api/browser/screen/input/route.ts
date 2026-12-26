@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { forwardControlPlane } from "@/lib/control-plane";
 import { readControlPlaneResult } from "@/lib/control-plane-result";
 import { errorResponse } from "@/lib/api-response";
+import { isActionId } from "@/lib/connector-action-route";
 import { rejectCrossOrigin } from "@/lib/same-origin";
 
 /** Control Plane 과 같은 본문 바이트 상한이다. */
@@ -31,7 +32,7 @@ async function readLimited(request: Request): Promise<Uint8Array[] | null> {
 }
 
 /**
- * 열린 로그인 화면에 입력 하나를 보낸다. 출처와 세션을 먼저 보고, 본문은 크기만 확인해 받은 바이트 그대로 넘긴다.
+ * 같은 카드 번호 `handoffId` 로 연 화면에 입력 하나를 보낸다. 카드 없이 연 화면이면 번호가 없다. 출처와 세션을 먼저 보고, 본문은 크기만 확인해 받은 바이트 그대로 넘긴다.
  * 성공하면 본문 없이 204 다.
  */
 export async function POST(request: Request) {
@@ -42,17 +43,24 @@ export async function POST(request: Request) {
   if (!session?.user?.email) {
     return errorResponse("UNAUTHENTICATED", "로그인이 필요해요.", 401);
   }
+  const handoffId = new URL(request.url).searchParams.get("handoffId");
+  if (handoffId !== null && !isActionId(handoffId))
+    return errorResponse("VALIDATION_FAILED", "열 카드를 찾지 못했어요.", 400);
+  const query = handoffId === null ? "" : `?handoffId=${handoffId}`;
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) {
     return tooLarge();
   }
   const chunks = await readLimited(request);
   if (chunks === null) return tooLarge();
 
-  const opened = await forwardControlPlane("/api/v1/browser/screen/input", {
-    method: "POST",
-    body: new Blob(chunks as BlobPart[]).stream(),
-    contentType: request.headers.get("content-type") ?? "application/json",
-  });
+  const opened = await forwardControlPlane(
+    `/api/v1/browser/screen/input${query}`,
+    {
+      method: "POST",
+      body: new Blob(chunks as BlobPart[]).stream(),
+      contentType: request.headers.get("content-type") ?? "application/json",
+    },
+  );
   if (!opened.ok) {
     return errorResponse(opened.code, opened.message, opened.status);
   }

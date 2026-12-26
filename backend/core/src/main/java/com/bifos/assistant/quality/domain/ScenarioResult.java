@@ -1,11 +1,15 @@
 package com.bifos.assistant.quality.domain;
 
+import com.bifos.assistant.quality.domain.type.ScenarioAction;
 import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -29,7 +33,7 @@ public record ScenarioResult(
 
     public static ScenarioResult started(ScenarioDefinition definition) {
         List<StepResult> steps = definition.steps().stream()
-            .map(step -> new StepResult(step.id(), step.action(), ScenarioStepStatus.NOT_RUN, null, List.of(), List.of(), null, null, null, null))
+            .map(step -> new StepResult(step.id(), step.action().key(), ScenarioStepStatus.NOT_RUN, null, List.of(), List.of(), null, null, null, null))
             .toList();
         return new ScenarioResult(definition.id(), definition.version(), definition.title(), definition.environment(), steps, false, null);
     }
@@ -61,6 +65,13 @@ public record ScenarioResult(
     /** 단계가 쓴 대화 번호다. 같은 대화는 한 번만 낸다. */
     public List<Long> conversationIds() {
         return steps.stream().map(StepResult::conversationId).filter(Objects::nonNull).distinct().toList();
+    }
+
+
+    /** 작업 단계가 쓴 대화 번호다. 예약 작업이면 기본 대화이고 비서 제안이면 지난 부탁을 담은 대화다. 부르는 쪽이 고쳐도 되는 새 집합이다. */
+    public Set<Long> taskConversationIds() {
+        return steps.stream().filter(step -> ScenarioAction.TASK.matches(step.action())).map(StepResult::conversationId).filter(Objects::nonNull)
+            .collect(Collectors.toCollection(HashSet::new));
     }
 
 

@@ -94,7 +94,7 @@ public class SavedLoginFill {
         Optional<Judged> last = forPerson(entry, humanRetry);
         last.ifPresent(judged -> {
             SavedLoginReason reason = result(userId, site, judged);
-            confirmed(entry, reason, judged);
+            confirmed(entry, site, reason, judged);
         });
         return last;
     }
@@ -198,7 +198,7 @@ public class SavedLoginFill {
             Judged last = fillLogged(entry, entry.site, executionId, workLog, humanRetry);
             // 끝은 판단이 정했다. 기억한 작업 주소로 돌아가고 다시 판정하지 않는다. 돌아간 화면에 로그인이 다시 보이면 비서가 고리를 처음부터 다시 연다.
             // 비서의 다시 로그인 동안 사람이 가져갔으면 작업 탭을 되돌리지 않는다. 사람이 쓰는 화면을 다시 열면 넣던 값을 잃는다
-            if (last.step() == LoginStep.DONE && !entry.taken.getAsBoolean() && !driver.resumeWork(entry.userId, entry.tab)) {
+            if (last.step() == LoginStep.DONE && !entry.taken.getAsBoolean() && !driver.resumeWork(entry.browserKey, entry.tab)) {
                 log.info("saved login could not return to the work page site={}", entry.site);
             }
             outcome = last.step() == LoginStep.DONE ? WorkLogResult.DONE : WorkLogResult.FAILED;
@@ -257,13 +257,14 @@ public class SavedLoginFill {
                 break;
             }
             entry.submits++;
+            entry.credentialsSite = site;
             entry.lastFilled = Set.copyOf(fields);
             entry.savedFilled |= site.equals(entry.site);
             usernameFilled |= fields.contains("username");
             passwordFilled |= fields.contains("password");
             if (fields.contains("password")) {
                 // 이 흐름이 그 사이트 줄의 비밀번호를 넣고 제출했다. 카드가 이어받아 추가 인증 뒤 끝나도 그 줄의 값이 확인된 것이다
-                entry.savedValuesSite = site;
+                entry.savedFilledOn(site);
             }
             if (entry.provider != null && judged.step() == LoginStep.LEFT) {
                 // 간편 로그인의 계정 탭이 계정 호스트를 떠났다. 계정 단계의 끝은 ProviderSteps 가 본다
@@ -282,7 +283,7 @@ public class SavedLoginFill {
     private Optional<JudgeSlot.Result> afterSubmit(LoginEntry entry, LoginTab tab, Optional<JudgeSlot.Result> shown) {
         Optional<JudgeSlot.Result> now = shown;
         for (int i = 0; i < MAX_AUTO && now.isPresent() && judging.autoPress(entry, tab, now.get()) != AutoPressResult.NONE; i++) {
-            driver.settle(entry.userId, tab.tab());
+            driver.settle(entry.browserKey, tab.tab());
             now = judgeNow(entry, tab.tab());
         }
         if (stage(now) == JudgeStage.APPROVAL) {
@@ -294,12 +295,13 @@ public class SavedLoginFill {
 
     /** 멈춘 탭에서도 단추를 고르지 못했으면 저장값을 열지 않고 현재 화면을 다시 묻는다. */
     Optional<JudgeSlot.Result> retrySiteLogin(LoginEntry entry, String tab, Map<String, Object> blocked) {
-        return elements.digest(entry.userId, tab).flatMap(read -> judging.again(entry, read, blocked, List.of()));
+        return elements.digest(entry.browserKey, tab).flatMap(read -> judging.again(entry, read, blocked, List.of()));
     }
 
 
-    /** 새 탭에 자체 로그인 칸이 없으면 단추를 고른다. 실패하면 최신 화면과 막힌 이유로 한 번만 다시 판단한다. */
+    /** 새 탭에 자체 로그인 칸이 없으면 단추를 고르고, 칸이 나올 때까지 이어서 누른다. 실패하면 최신 화면과 막힌 이유로 한 번만 다시 판단한다. */
     private Optional<JudgeSlot.Result> openSiteFields(LoginEntry entry, LoginTab tab, Optional<JudgeSlot.Result> shown) {
+        int presses = 0;
         for (int attempt = 0; attempt < MAX_AUTO && shown.isPresent(); attempt++) {
             LoginJudgment judgment = shown.get().judgment();
             if (!needsSiteButton(entry, judgment) || entry.taken.getAsBoolean() || entry.screenHeld) {
@@ -307,8 +309,17 @@ public class SavedLoginFill {
             }
             boolean chosen = opensSiteLogin(entry, judgment);
             if (chosen && judging.autoPress(entry, tab, shown.get()) == AutoPressResult.PRESSED) {
-                driver.settle(entry.userId, tab.tab());
-                return judgeNow(entry, tab.tab());
+                driver.settle(entry.browserKey, tab.tab());
+                shown = judgeNow(entry, tab.tab());
+                presses++;
+                boolean more = shown.map(JudgeSlot.Result::judgment).filter(next -> opensSiteLogin(entry, next)).isPresent();
+                if (more && presses < LoginEntrance.MAX_PRESSES && LoginSites.belongs(shown.get().digest().host(), entry.site)) {
+                    // 안내 창을 닫았거나 메뉴를 열었다. 로그인 칸이 나올 때까지 이어서 누르고, 누르지 못한 횟수는 세지 않는다
+                    attempt--;
+                    continue;
+                }
+                entered(entry, shown);
+                return shown;
             }
             Map<String, Object> blocked = chosen ? Map.of("reason", "site_login_press_failed", "picked", judgment.flow().auto())
                 : Map.of("reason", "site_login_not_chosen");
@@ -328,6 +339,17 @@ public class SavedLoginFill {
     }
 
 
+    /** 눌러 들어간 로그인 화면이 같은 사이트의 다른 호스트에 있으면 그 호스트에서 값을 넣고, 처음 주소를 다시 열면 다시 들어가게 적는다. */
+    private void entered(LoginEntry entry, Optional<JudgeSlot.Result> shown) {
+        String host = shown.map(result -> result.digest().host()).orElse(entry.tab.loginHost());
+        entry.entered = true;
+        if (!host.equals(entry.tab.loginHost()) && LoginSites.belongs(host, entry.site)) {
+            entry.tab = entry.tab.withLoginHost(host);
+            entry.progress = driver.progress(entry.browserKey, host, Optional.empty(), 0, Set.of());
+        }
+    }
+
+
     static boolean needsSiteButton(LoginEntry entry, LoginJudgment judgment) {
         return entry.savedSiteLogin && entry.provider == null && judgment != null && judgment.login() && judgment.stage() == JudgeStage.CREDENTIALS
             && judgment.username() == null && judgment.password() == null && judgment.captcha() == null && judgment.consent() == null;
@@ -337,7 +359,7 @@ public class SavedLoginFill {
     /** 모델이 자체 로그인 칸으로 가는 단추를 골랐다. 단추 번호는 새 탭에서 다시 판단하고 누르기 경계를 거친다. */
     static boolean opensSiteLogin(LoginEntry entry, LoginJudgment judgment) {
         return needsSiteButton(entry, judgment) && judgment.flow() != null
-            && judgment.flow().auto() != null && judgment.providers().stream().noneMatch(provider -> judgment.flow().auto().equals(provider.n()));
+            && judgment.flow().auto() != null && !LoginJudging.providerButton(judgment, judgment.flow().auto());
     }
 
 
@@ -351,7 +373,7 @@ public class SavedLoginFill {
      * 쓴다(설계 DECISION37). 이미 로그인돼 서비스 화면이 열렸거나 화면이 바뀌었으면 새 탭을 다시 판단한다.
      */
     private Optional<JudgeSlot.Result> first(LoginEntry entry, LoginTab tab) {
-        Optional<LoginScreenDigest> digest = elements.digest(entry.userId, tab.tab());
+        Optional<LoginScreenDigest> digest = elements.digest(entry.browserKey, tab.tab());
         if (digest.isEmpty()) {
             return Optional.empty();
         }
@@ -381,7 +403,7 @@ public class SavedLoginFill {
 
     /** 그 탭의 화면 요약을 판단한다. 카드가 이어받으면 그 판단을 보이도록 진행 기록에 둔다. 요약을 읽지 못하거나 판단이 없으면 빈 값이다. */
     Optional<JudgeSlot.Result> judgeNow(LoginEntry entry, String tab) {
-        return elements.digest(entry.userId, tab).flatMap(digest -> judgeOn(entry, tab, digest));
+        return elements.digest(entry.browserKey, tab).flatMap(digest -> judgeOn(entry, tab, digest));
     }
 
 
@@ -484,12 +506,16 @@ public class SavedLoginFill {
     }
 
 
-    /** 끝을 이미 {@link #result} 가 확인된 값으로 기록했으면 카드가 끝날 때 다시 기록하지 않게 표시를 지운다. */
-    static void confirmed(LoginEntry entry, SavedLoginReason reason, Judged last) {
+    /**
+     * 끝을 이미 {@link #result} 가 확인된 값으로 기록했으면 카드가 끝날 때 다시 기록하지 않게 표시를 지운다.
+     *
+     * @param site 저장값을 넣은 줄. 그 뒤 계정 로그인 탭이 옮겨 간 사이트가 아니다
+     */
+    static void confirmed(LoginEntry entry, String site, SavedLoginReason reason, Judged last) {
         if (reason == null && last.step() == LoginStep.DONE) {
             entry.savedValuesSite = null;
-            if (entry.provider != null && entry.provider.returned != null) {
-                entry.provider.savedAccountValues = false;
+            if (entry.provider != null && entry.provider.isAccount(site)) {
+                entry.provider.row(site).savedUsed = false;
             }
         }
     }

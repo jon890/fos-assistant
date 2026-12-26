@@ -1,12 +1,13 @@
 package com.bifos.assistant.hermes;
 
+import com.bifos.assistant.hermes.domain.ConnectorSnapshotCapabilities;
+import com.bifos.assistant.hermes.application.dto.ConnectorProbeFailure;
 import com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.port.ConnectorInstallConflict;
 import com.bifos.assistant.hermes.application.port.ConnectorProfileRejected;
 import com.bifos.assistant.hermes.application.port.ConnectorSandboxUnavailable;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,20 +23,21 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ProbeResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.SkippedSkill;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
-import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
-import com.bifos.assistant.hermes.application.dto.ConnectorFieldGuide;
-import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration;
-import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration.AppScope;
-import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
-import com.bifos.assistant.hermes.application.dto.ConnectorUnknownDetail;
-import com.bifos.assistant.hermes.application.dto.ConnectorUseCase;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorAppearance;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorErrorDetail;
+import com.bifos.assistant.hermes.domain.ConnectorField;
+import com.bifos.assistant.hermes.domain.ConnectorFieldGuide;
+import com.bifos.assistant.hermes.domain.ConnectorFieldOptions;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration;
+import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration.AppScope;
+import com.bifos.assistant.hermes.domain.ConnectorRecovery;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorUnknownDetail;
+import com.bifos.assistant.hermes.domain.ConnectorUseCase;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -86,7 +88,7 @@ class HttpHermesConnectorClientTest {
         var builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         client = new HttpHermesConnectorClient(
-            new HermesProperties("unused", BASE, "test-dashboard-token", BASE, null, null, null, null),
+            TestHermesProperties.of("unused", BASE, "test-dashboard-token", BASE),
             new SandboxAttachmentDirectory(attachmentRoot.toString()));
         ReflectionTestUtils.setField(client, "client", builder.build());
         // 실행 경로는 읽기 제한이 다른 클라이언트를 쓴다. 같은 대역 서버에 붙인다.
@@ -188,7 +190,7 @@ class HttpHermesConnectorClientTest {
         }
         assertThat(client.readCatalog().getFirst().snapshot()).isNull();
         var current = client.readCatalog().getFirst();
-        assertThat(current.snapshot().capabilities()).containsEntry("compile", true).containsEntry("start", false).containsEntry("status", false);
+        assertThat(current.snapshot().capabilities()).isEqualTo(new ConnectorSnapshotCapabilities(true, false, false));
         var old = new ConnectorManifest(current.id(), current.title(), current.description(), current.fields(), current.verifyTool(),
             current.mcpServer(), current.schema(), current.tools(), current.skills(),
             current.appearance(), current.singleBinding(), current.ownerBrowser(), current.ownerBrowserLoginUrl(),
@@ -743,6 +745,32 @@ class HttpHermesConnectorClientTest {
     }
 
 
+    @DisplayName("도구의 secret_arguments 는 칸이 없으면 빈 목록, 이름 배열이면 그 목록이고 읽을 수 없으면 null 이다")
+    @Test
+    void readsSecretArgumentsOfToolPolicies() {
+        String tail = "\"mcp_server\":\"demo\"";
+        String read = "{\"risk\":\"READ\",\"approval\":\"none\"";
+        server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard"))
+            .andRespond(withSuccess(
+                CATALOG.replace(
+                    tail,
+                    tail + ",\"schema\":2,\"tools\":{"
+                        + "\"absent\":" + read + "},"
+                        + "\"named\":" + read + ",\"secret_arguments\":[\"approvalNumber\"]},"
+                        + "\"word\":" + read + ",\"secret_arguments\":\"approvalNumber\"},"
+                        + "\"number\":" + read + ",\"secret_arguments\":[1]}}"),
+                MediaType.APPLICATION_JSON));
+
+        ConnectorManifest declared = client.readCatalog().get(0);
+
+        assertThat(declared.tools())
+            .extracting(ConnectorTool::name, ConnectorTool::secretArguments)
+            // 읽을 수 없는 선언을 빈 목록으로 읽으면 가리라고 한 값이 기록에 남는다.
+            .containsExactly(tuple("absent", List.of()), tuple("named", List.of("approvalNumber")), tuple("word", null), tuple("number", null));
+        server.verify();
+    }
+
+
     @DisplayName("도구의 payment_context 는 boolean 참일 때만 참이고, 칸이 없거나 그 밖의 모양은 거짓으로 읽는다")
     @Test
     void readsPaymentContextOfToolPolicies() {
@@ -1234,9 +1262,9 @@ class HttpHermesConnectorClientTest {
     }
 
 
-    @DisplayName("환경 변수 쓰기와 지우기는 profile 범위의 JSON 으로 보내고 재시작 필요 여부를 유지한다")
+    @DisplayName("환경 변수 쓰기는 profile 범위의 JSON 으로 보내고 재시작 필요 여부를 유지한다")
     @Test
-    void envWritesAndDeletesUseProfileScopedJsonAndPreserveRestart() {
+    void envWritesUseProfileScopedJsonAndPreserveRestart() {
         server.expect(requestTo(BASE + "/api/env"))
             .andExpect(method(HttpMethod.PUT))
             .andExpect(
@@ -1244,24 +1272,7 @@ class HttpHermesConnectorClientTest {
             .andRespond(withSuccess(
                 "{\"profile\":\"user-demo\",\"key\":\"DEMO_TOKEN\",\"restart_required\":true}",
                 MediaType.APPLICATION_JSON));
-        server.expect(requestTo(BASE + "/api/env"))
-            .andExpect(method(HttpMethod.DELETE))
-            .andExpect(content().json("{\"profile\":\"user-demo\",\"key\":\"DEMO_TOKEN\"}"))
-            .andRespond(withSuccess(
-                "{\"profile\":\"user-demo\",\"key\":\"DEMO_TOKEN\",\"restart_required\":true}",
-                MediaType.APPLICATION_JSON));
         assertThat(client.putEnv(PROFILE, "DEMO_TOKEN", "test-secret")).isTrue();
-        assertThat(client.deleteEnv(PROFILE, "DEMO_TOKEN")).isTrue();
-        server.verify();
-    }
-
-
-    @DisplayName("없는 환경 변수를 지우면 오류 본문이 있어도 실패하지 않고 지운 것이 없다고 답한다")
-    @Test
-    void missingEnvIsIdempotentEvenWithAnErrorBody() {
-        server.expect(requestTo(BASE + "/api/env"))
-            .andRespond(withStatus(HttpStatus.NOT_FOUND).body("missing key").contentType(MediaType.TEXT_PLAIN));
-        assertThat(client.deleteEnv(PROFILE, "DEMO_SCOPE")).isFalse();
         server.verify();
     }
 
@@ -1343,7 +1354,7 @@ class HttpHermesConnectorClientTest {
             .andRespond(withSuccess(
                 "{\"profile\":\"another-user\",\"key\":\"DEMO_TOKEN\",\"restart_required\":false}",
                 MediaType.APPLICATION_JSON));
-        assertThatThrownBy(() -> client.deleteEnv(PROFILE, "DEMO_TOKEN")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> client.putEnv(PROFILE, "DEMO_TOKEN", "test-secret")).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> client.putEnv(PROFILE, "DEMO_TOKEN", "test-secret"))
             .isInstanceOf(IllegalStateException.class);
         server.verify();
@@ -1377,9 +1388,9 @@ class HttpHermesConnectorClientTest {
         server.expect(requestTo(url)).andRespond(withSuccess(
             "{\"ok\":false,\"error\":\"synthetic-secret-01\",\"tools\":[]}", MediaType.APPLICATION_JSON));
 
-        assertThat(client.probe(PROFILE, "demo")).isEqualTo(new ProbeResult(false, List.of(), "connection_closed"));
-        assertThat(client.probe(PROFILE, "demo").failure()).isEqualTo(ProbeResult.FAILURE_UNKNOWN);
-        assertThat(client.probe(PROFILE, "demo").failure()).isEqualTo("error");
+        assertThat(client.probe(PROFILE, "demo")).isEqualTo(new ProbeResult(false, List.of(), ConnectorProbeFailure.CONNECTION_CLOSED));
+        assertThat(client.probe(PROFILE, "demo").failure()).isEqualTo(ConnectorProbeFailure.UNKNOWN);
+        assertThat(client.probe(PROFILE, "demo").failure()).isEqualTo(ConnectorProbeFailure.ERROR);
         server.verify();
     }
 

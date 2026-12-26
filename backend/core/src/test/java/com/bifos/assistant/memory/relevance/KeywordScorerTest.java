@@ -9,6 +9,7 @@ import com.bifos.assistant.memory.application.KeywordScorer;
 import com.bifos.assistant.memory.domain.KoreanBigramTokenizer;
 import com.bifos.assistant.memory.config.MemoryRelevanceProperties;
 import com.bifos.assistant.memory.application.dto.RelevanceCandidate;
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -108,18 +109,18 @@ class KeywordScorerTest {
 
 
     @Test
-    @DisplayName("관련 판정 설정은 비어 있으면 기본값이고 범위 밖 값은 거절한다")
+    @DisplayName("관련 판정 설정은 application.yml 의 값이 범위 안이고 범위 밖 값은 거절한다")
     void validatesRelevanceProperties() {
-        MemoryRelevanceProperties defaults = MemoryRelevanceProperties.defaults();
+        MemoryRelevanceProperties defaults = ApplicationSettings.of(MemoryRelevanceProperties.class);
         assertThat(defaults.keywordMinCoverage()).isBetween(0.0, 1.0);
         assertThat(defaults.semanticMinSimilarity()).isBetween(0.0, 1.0);
         assertThat(defaults.rrfK()).isPositive();
 
-        assertThatThrownBy(() -> new MemoryRelevanceProperties(1.5, null, null))
+        assertThatThrownBy(() -> new MemoryRelevanceProperties(1.5, 0.45, 60))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new MemoryRelevanceProperties(null, -0.1, null))
+        assertThatThrownBy(() -> new MemoryRelevanceProperties(0.3, -0.1, 60))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new MemoryRelevanceProperties(null, null, 0))
+        assertThatThrownBy(() -> new MemoryRelevanceProperties(0.3, 0.45, 0))
             .isInstanceOf(IllegalArgumentException.class);
     }
 

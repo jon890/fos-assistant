@@ -4,7 +4,7 @@
 - Date: 2026-10-09
 - 개정 2026-12-01: 기능 문서와 기능 폴더는 `docs/features/<영역>/<id>/` 에 둔다([ADR-20261201 / feature-areas](ADR-20261201-feature-areas.md)). 「결정」 표의 `docs/features/<id>/` 줄은 옛 자리의 기록이다.
 - 개정 2026-12-06: 여러 기능을 거치는 여정은 루트 `docs/flows/` 에 흐름 하나에 파일 하나로 둔다. "대안 기각" 의 `flow/` 아래 주제별 파일과 달리 기능 하나의 흐름은 기능 폴더가 갖고 이 폴더는 기능 셋 이상을 거치는 여정만 갖는다. 근거는 [ADR-20261206 / flow-docs](ADR-20261206-flow-docs.md) 가 갖는다.
-- 개정 2026-12-12: 파일 길이 검사(rule-44)를 폐지하면서 문서 길이 알림만 `scripts/checks/check-doc-length.mjs` 로 옮겼다. 아래의 `check-file-length.mjs` 는 옛 이름이고, 한도와 알림 동작은 그대로다.
+- 개정 2026-12-12: 파일 길이 검사를 폐지하면서 문서 길이 알림만 `scripts/checks/check-doc-length.mjs` 로 옮겼다. 아래의 `check-file-length.mjs` 는 옛 이름이고, 한도와 알림 동작은 그대로다.
 - [ADR-20261009 / adr-per-module](ADR-20261009-adr-per-module.md) 이 ADR 의 자리를 정한 것을 문서 전체로 넓힌다.
 - 개정 2026-12-01: 플러그인 모듈 루트 `connectors/` 를 더한다. 이 모듈은 `docs/` 를 두지 않고 입구 `AGENTS.md` 와 코드 옆 `README.md` 만 둔다. 근거는 [ADR-20261201 / connectors-root](ADR-20261201-connectors-root.md) 가 갖는다. 예외 표의 「`hermes/connectors/` 의 README」 는 `connectors/` 의 README 로 읽는다.
 - 개정 2026-12-03: 플러그인 폴더(`connectors/<id>/`, 커리어는 `connectors/career/`)에 그 플러그인 하나의 결정만 담는 `docs/adr/` 를 둘 수 있다. 다른 문서는 여전히 두지 않는다. 근거는 [ADR-20261201 / connectors-root](ADR-20261201-connectors-root.md) 의 개정 줄이 갖는다.
@@ -49,7 +49,7 @@
 **코드와 설정이 이미 가진 값을 문서에 옮겨 적지 않는다.**
 API 경로와 응답 칸의 목록, 설정 키 표, enum 값 목록, 마이그레이션의 칸 표, 상수와 클래스 값이 여기 든다.
 문서는 코드만 읽어서는 알 수 없는 것을 적는다. 왜 그렇게 했는지, 어느 분기에서 무엇이 갈리는지, 지울 때 무엇이 함께 지워지는지다.
-화면 문구처럼 확인 기준이 되는 값은 시험이 문서를 읽어 코드와 맞춰 볼 때만 남긴다(`attention.test.ts` 의 「이유 문구」 표).
+화면 문구처럼 확인 기준이 되는 값은 시험이 문서를 읽어 코드와 맞춰 볼 때만 남긴다.
 
 이 결정으로 `docs/frontend/` 의 여섯 파일을 `web/docs/` 의 셋으로, `docs/hermes/` 와 커넥터 문서를 hermes 모듈의 계약 문서와 코드 옆 README 로 옮겼다. backend 는 저장 모델과 패키지 문서를 `data-schema.md` 와 `code-architecture.md` 로, 기능 문서와 모델 단계 문서를 `flow.md` 로 옮겼다. 루트 문서는 같은 방식으로 이어 정리한다.
 

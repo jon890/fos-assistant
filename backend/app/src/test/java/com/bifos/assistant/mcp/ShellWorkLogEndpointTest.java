@@ -16,8 +16,8 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.mcp.application.AgentTokenService;
-import com.bifos.assistant.orchestration.application.RunWorkLogs;
-import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
+import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
+import com.bifos.assistant.orchestration.trace.application.dto.PluginCallEnded;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.InternalResponseContract;
@@ -68,7 +68,7 @@ class ShellWorkLogEndpointTest {
     private static final String PROFILE = "shell-log-main";
     private static final Instant NOW = Instant.parse("2026-12-04T00:00:00Z");
     private static final String ARGS = "{\"command\":\"ls -al\",\"password\":\"hunter2-secret\"}";
-    /** `hermes/tests/test_fos_ctx.py` 의 `TOOL_GUARD_V2_VECTOR_SIG` 와 같은 확인 값이다. */
+    /** `hermes/plugins/fos-ctx/tests/test_fos_ctx.py` 의 `TOOL_GUARD_V2_VECTOR_SIG` 와 같은 확인 값이다. */
     private static final String V2_VECTOR_SIG = "92b4451461e2823ad0a57ff6090ccc1d658a5ac2ec28296ba28ff5f68b4e0523";
 
     @LocalServerPort

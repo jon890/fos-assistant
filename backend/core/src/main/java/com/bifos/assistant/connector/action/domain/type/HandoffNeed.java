@@ -6,8 +6,9 @@ import java.util.Optional;
 /**
  * 사람에게 「내 브라우저」 화면을 넘긴 단계다. 플러그인 결과와 fos-ctx 의 알림에서는 소문자 {@link #wire} 로 온다.
  *
- * <p>종류마다 다른 서버 규칙(제목, 이름, 마침 글, 이어 가기)의 표이기도 하다. 한 줄이 한 종류이고 칸은 생성자가 모두 받으므로 종류를 더하면서 칸을 빠뜨리면
- * 컴파일되지 않는다. 다른 클래스는 종류별 글이나 이름을 따로 갖지 않고 여기서 읽는다. 결제 승인의 안전 규칙은 이 표가 아니라 결제 쪽이 갖는다.
+ * <p>종류마다 다른 서버 규칙(제목, 이름, 마침 글, 이어 가기, 비서가 넘길 수 있는지, 그만둔 글)의 표이기도 하다. 한 줄이 한 종류이고 칸은
+ * 생성자가 모두 받으므로 종류를 더하면서 칸을 빠뜨리면 컴파일되지 않는다. 다른 클래스는 종류별 글이나 이름을 따로 갖지 않고 여기서 읽는다. 결제 승인의 안전
+ * 규칙은 이 표가 아니라 결제 쪽({@code connector.approval} 의 {@code PaymentBundleHandoffs})이 갖는다.
  *
  * <p>어휘는 {@code docs/adr/ADR-20261111-connector-handoff.md} 의 「결정」 이 갖는다. 웹의 {@code handoff.ts} 가 같은 목록과 제목, 마침 글을
  * 쓰고, fos-ctx 의 {@code handoff.py} 는 플러그인이 낼 수 있는 단계만 쓴다. 결제와 탭 확인은 금융 승인의 결과 판정이 직접 적는다
@@ -16,35 +17,35 @@ import java.util.Optional;
 public enum HandoffNeed {
     LOGIN("login", true, "로그인 화면이 떴어요",
         "로그인", Place.WITH_SITE,
-        "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.SERVER_TURN, Tab.NEEDED),
+        "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.SERVER_TURN, Tab.NEEDED, Agent.NEVER, Stop.WORK),
     CAPTCHA("captcha", true, "그림 글자 확인이 떴어요",
         "보안 확인", Place.NAME_ONLY,
-        "그림 글자 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.MESSAGE, Tab.NEEDED),
+        "그림 글자 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.MESSAGE, Tab.NEEDED, Agent.MAY_HAND, Stop.WORK),
     DEVICE_CHECK("device_check", true, "본인 인증이 떴어요",
         "본인 인증", Place.NAME_ONLY,
-        "본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.MESSAGE, Tab.NEEDED),
+        "본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.MESSAGE, Tab.NEEDED, Agent.MAY_HAND, Stop.WORK),
     /** 사이트가 사람인지 의심해 막은 화면이다. 보안문자 그림을 푸는 {@link #CAPTCHA} 와 나눈다. */
     BOT_CHECK("bot_check", true, "사람 확인이 떴어요",
         "사람 확인", Place.NAME_ONLY,
-        "사람 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.MESSAGE, Tab.NEEDED),
+        "사람 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.MESSAGE, Tab.NEEDED, Agent.MAY_HAND, Stop.WORK),
     /** 플러그인이 기대한 자리나 칸을 찾지 못했거나 기대한 사이트가 아닌 화면이다. */
     UNEXPECTED_PAGE("unexpected_page", true, "화면을 넘겼어요",
         "화면 확인", Place.NAME_ONLY,
-        "화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.MESSAGE, Tab.NEEDED),
+        "화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.MESSAGE, Tab.NEEDED, Agent.MAY_HAND, Stop.WORK),
     /**
      * 사람이 「직접 할게요」 로 브라우저를 쥐어 중계가 플러그인을 거절했다(ADR-20261116 / browser-lock). 탭을 만들기 전에 거절됐으면 탭이
      * 없다.
      */
     HUMAN_BROWSER("human_browser", true, "직접 쓰시는 동안 비서가 멈췄어요",
         "직접 쓰는 중", Place.NAME_ONLY,
-        "화면을 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.GIVE_BACK, Tab.NEEDED),
+        "화면을 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.GIVE_BACK, Tab.NEEDED, Agent.NEVER, Stop.WORK),
     /**
      * 플러그인 연결 칸(token 같은 비밀값)이 비었거나 서비스가 그 값을 거절해 멈췄다. 탭이 없다. 대화의 연결 카드가 지금 연결 저장 경로로 받는다
      * (docs/features/browser/in-chat-login/design.md 의 「PR5 연결 칸을 대화에서 받기」).
      */
     CONNECTION("connection", true, "서비스 연결이 필요해요",
         "연결", Place.WITH_SITE,
-        "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.SERVER_TURN, Tab.NOT_NEEDED),
+        "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", AfterDone.SERVER_TURN, Tab.NOT_NEEDED, Agent.NEVER, Stop.WORK),
     /**
      * 본인 정보를 넣고 인증 앱에서 승인하는 간편인증 화면에서 멈췄다. 비서의 카드 요청을 Control Plane 이 판정해 직접 적는다. 대화의 간편인증 카드가 값을 받아
      * 새로 연 인증 탭에 넣는다(docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」). 마친 화면은 그 인증 탭에 남으므로
@@ -52,29 +53,30 @@ public enum HandoffNeed {
      */
     SIMPLE_AUTH("simple_auth", false, "간편인증이 필요해요",
         "간편인증", Place.WITH_SITE,
-        "간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요.", AfterDone.SERVER_TURN, Tab.NOT_NEEDED),
+        "간편인증 카드를 마쳤어요. 지금 화면을 다시 읽고 끝났는지 확인해 주세요. 안 끝났으면 다시 요청하지 말고 알려 주고, 끝났으면 멈춘 단계부터 이어서 해 주세요.",
+        AfterDone.SERVER_TURN, Tab.NOT_NEEDED, Agent.NEVER, Stop.WORK),
     /**
      * 주문서까지 채웠고 최종 금액이 승인한 예상 합계 안이다. 결제는 사람이 한다(ADR-20261113 / purchase-checkout). 결제한 뒤 탭을 닫아도 주문 확인을
      * 이어 간다.
      */
     PAYMENT("payment", false, "결제 차례예요",
         "결제", Place.NAME_ONLY,
-        "결제를 마쳤어요. 주문을 확인해 주세요.", AfterDone.MESSAGE, Tab.NOT_NEEDED),
+        "결제를 마쳤어요. 주문을 확인해 주세요.", AfterDone.MESSAGE, Tab.NOT_NEEDED, Agent.NEVER, Stop.PAYMENT),
     /** 결제를 제출한 뒤 인증만 사람이 한다. */
     PAYMENT_AUTH("payment_auth", false, "결제 인증 화면이 떴어요",
         "결제 인증", Place.NAME_ONLY,
-        "결제 인증을 마쳤어요. 주문을 확인해 주세요.", AfterDone.PAYMENT_RESULT, Tab.NEEDED),
+        "결제 인증을 마쳤어요. 주문을 확인해 주세요.", AfterDone.PAYMENT_RESULT, Tab.NEEDED, Agent.NEVER, Stop.WORK),
     /** 주문서를 채운 결과를 모른다. 다시 보내지 않고 사람이 열린 탭을 본다(spec DECISION33). 탭이 없을 수 있다. */
     TAB_CHECK("tab_check", false, "주문서 결과를 확인하지 못했어요",
         "탭 확인", Place.NAME_ONLY,
-        "탭을 확인했어요.", AfterDone.MESSAGE, Tab.NOT_NEEDED),
+        "탭을 확인했어요.", AfterDone.MESSAGE, Tab.NOT_NEEDED, Agent.NEVER, Stop.WORK),
     /**
      * 에이전트의 화면 조작이 결제·게시·전송·삭제처럼 사람만 할 단추 앞에서 멈췄다. Control Plane 의 화면 조작 승인 줄에 직접 적는다
      * (docs/features/browser/agent-browser/design.md 의 「PR3 사람 몫 자동 멈춤」). 단추를 누른 뒤 탭을 닫아도 이어 간다.
      */
     HUMAN_STEP("human_step", false, "마지막 단추 앞에서 멈췄어요",
         "마지막 단추", Place.NAME_ONLY,
-        "마지막 단추를 직접 눌렀어요. 그다음부터 이어서 해 주세요.", AfterDone.MESSAGE, Tab.NOT_NEEDED);
+        "마지막 단추를 직접 눌렀어요. 그다음부터 이어서 해 주세요.", AfterDone.MESSAGE, Tab.NOT_NEEDED, Agent.NEVER, Stop.WORK);
 
 
     /** 멈춘 자리를 한 줄로 적을 때 이름 앞에 사이트나 서비스 이름을 붙이는가. 사이트 이름을 읽는 일이 탭 주소를 볼 수 있어 필요한 종류만 붙인다. */
@@ -101,6 +103,28 @@ public enum HandoffNeed {
         NOT_NEEDED
     }
 
+    /** 비서가 사람 몫으로 막힌 화면을 보고 스스로 넘길 수 있는 종류인가. 그 밖은 서버나 플러그인의 판정만 연다. */
+    public enum Agent {
+        MAY_HAND,
+        NEVER
+    }
+
+    /** 그만뒀을 때 사람과 비서에게 주는 글이다. 결제 카드만 결제하지 않았다는 것을 적는다. */
+    private enum Stop {
+        PAYMENT("결제는 하지 않고 그만뒀어요.", "사용자가 카드에서 결제하지 않고 이 일을 그만뒀어요."),
+        WORK("일은 그만뒀어요.", "사용자가 카드에서 이 일을 그만뒀어요.");
+
+
+        private final String notice;
+        private final String reply;
+
+
+        Stop(String notice, String reply) {
+            this.notice = notice;
+            this.reply = reply;
+        }
+    }
+
 
     /** 대화에 멈춘 일이 여럿이어도 그 사이트의 일만 이어 가게 하는 끝 말이다. 웹 {@code handoffDoneText} 의 끝 말과 같다. */
     private static final String OTHERS_KEPT = "다른 일은 그대로 두세요.";
@@ -113,9 +137,12 @@ public enum HandoffNeed {
     private final String done;
     private final AfterDone afterDone;
     private final Tab tab;
+    private final Agent agent;
+    private final Stop stop;
 
 
-    HandoffNeed(String wire, boolean fromPlugin, String title, String label, Place place, String done, AfterDone afterDone, Tab tab) {
+    HandoffNeed(String wire, boolean fromPlugin, String title, String label, Place place, String done, AfterDone afterDone, Tab tab,
+        Agent agent, Stop stop) {
         this.wire = wire;
         this.fromPlugin = fromPlugin;
         this.title = title;
@@ -124,6 +151,8 @@ public enum HandoffNeed {
         this.done = done;
         this.afterDone = afterDone;
         this.tab = tab;
+        this.agent = agent;
+        this.stop = stop;
     }
 
 
@@ -180,6 +209,36 @@ public enum HandoffNeed {
     /** 이어 가려면 남긴 탭이 열려 있어야 하는 종류인가. */
     public boolean needsTab() {
         return tab == Tab.NEEDED;
+    }
+
+
+    /** 비서가 막힌 화면을 넘길 때 고를 수 있는 종류인가. */
+    public boolean agentMayHand() {
+        return agent == Agent.MAY_HAND;
+    }
+
+
+    /** 플러그인 알림이 탭 없이 와도 되는 종류인가. 사람이 브라우저를 쥐어 탭을 만들기 전에 거절됐거나, 탭이 없는 서비스 연결이다. */
+    public boolean noticeMayOmitTab() {
+        return this == HUMAN_BROWSER || this == CONNECTION;
+    }
+
+
+    /** 플러그인 알림이 탭을 담아도 되는 종류인가. 서비스 연결은 남길 탭이 없다. */
+    public boolean noticeMayCarryTab() {
+        return this != CONNECTION;
+    }
+
+
+    /** 그만둔 뒤 대화에 남는 알림 줄의 글이다. 부르는 쪽이 앞에 사이트 이름을 붙인다. */
+    public String stoppedNotice() {
+        return stop.notice;
+    }
+
+
+    /** 그만둔 뒤 마무리 답을 쓰는 비서에게 주는 글이다. */
+    public String stoppedReply() {
+        return stop.reply;
     }
 
 

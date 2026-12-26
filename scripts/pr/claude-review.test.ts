@@ -1,5 +1,15 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import {
   DEFAULT_MODEL,
@@ -10,13 +20,17 @@ import {
   modelsUsed,
   needsModel,
   openThreads,
+  outputsOf,
+  partInputs,
+  reviewPrompt,
+  singleResult,
   skipReason,
 } from "./claude-review.ts";
 
 const workflow = readFileSync(".github/workflows/claude-review.yml", "utf8");
-const [modelJob, publishJob] = workflow
-  .split(/^ {2}model:\n/m)[1]
-  .split(/^ {2}publish:\n/m);
+const [prepareJob, modelJob, publishJob] = workflow
+  .split(/^ {2}(?:prepare|model|publish):\n/m)
+  .slice(1);
 const marked = (sha: string) =>
   `<!-- claude-review {"reviewed":"${sha.repeat(40)}","requested":"${DEFAULT_MODEL}","settled":[1]} -->`;
 
@@ -131,8 +145,136 @@ test("모델을 부르지 않은 까닭에 생성 파일뿐인 PR 을 리뷰했�
   assert.match(skipReason("full", 1), /생성 파일뿐이라 리뷰하지 않았다/);
 });
 
+test("Draft 라 건너뛸 실행은 돌고 있는 리뷰를 취소하지 않고, 새 커밋의 리뷰는 앞 리뷰를 취소한다", () => {
+  const group = /^ {2}group: (.+)$/m.exec(workflow)![1];
+  const key = (draft: boolean) =>
+    group.replace(/\$\{\{ (.+?) \}\}/g, (_, expression) =>
+      new Function("github", "inputs", `return ${expression};`)(
+        { event: { pull_request: { number: 7, draft } } },
+        {},
+      ),
+    );
+  assert.equal(key(false), "claude-review-7");
+  assert.equal(key(true), "claude-review-7-draft");
+  assert.match(workflow, /^ {2}cancel-in-progress: true$/m);
+});
+
+const changed = (path: string, size: number) => ({
+  path,
+  hunks: [[{ kind: "+" as const, old: 0, now: 1, text: "가".repeat(size) }]],
+});
+
+test("나눈 부분은 자기 파일의 diff 와 지적만 받고 나머지 파일은 이름만 안다", () => {
+  const thread = (id: number, path: string) => ({
+    id,
+    url: "",
+    path,
+    line: 1,
+    resolved: false,
+    body: "",
+    replies: [],
+  });
+  const parts = partInputs(
+    [changed("a.ts", 100), changed("b.ts", 100), changed("pnpm-lock.yaml", 9)],
+    [thread(1, "a.ts"), thread(2, "b.ts"), thread(3, "이제 없는 파일.ts")],
+    400,
+  );
+  assert.deepEqual(
+    parts.map(({ threads }) => threads),
+    [[1, 3], [2]],
+  );
+  assert.match(parts[1].name, /^2\/2 부분\(b\.ts 부터 b\.ts 까지 1개\)$/);
+  assert.match(parts[1].diff, /^=== b\.ts\n/);
+  assert.doesNotMatch(parts[1].diff, /a\.ts/);
+  assert.match(
+    parts[1].index,
+    /^- b\.ts: diff\.txt 1~3줄\n- a\.ts: 다른 부분이 본다\n/,
+  );
+  assert.match(parts[1].index, /pnpm-lock\.yaml: 도구가 만든 파일/);
+});
+
+test("작은 PR 과 볼 파일이 없는 PR 은 부분 이름 없이 한 번만 부른다", () => {
+  for (const files of [[changed("a.ts", 1), changed("b.ts", 1)], []]) {
+    const parts = partInputs(files, []);
+    assert.deepEqual(
+      parts.map(({ number, name }) => ({ number, name })),
+      [{ number: 1, name: "" }],
+    );
+  }
+});
+
+test("다시 돌린 실행은 앞 준비에서 나온 부분의 결과를 쓰지 않는다", () => {
+  const record = (key: string, number: number, used: string) => ({
+    key,
+    number,
+    result: `${key}${number}`,
+    used,
+  });
+  const records = [
+    record("새", 1, "b, a"),
+    record("새", 2, "a"),
+    record("옛", 3, "c"),
+  ];
+  const { results, used } = outputsOf(records, "새");
+  assert.deepEqual(
+    [...results],
+    [
+      [1, "새1"],
+      [2, "새2"],
+    ],
+  );
+  assert.equal(used, "a, b");
+  assert.equal(outputsOf([record("", 1, "a")], "").results.size, 0);
+});
+
+test("모델을 한 번만 부르는 옛 워크플로의 결과는 모든 앞 지적을 맡은 한 부분으로 읽는다", () => {
+  const threads = openThreads(
+    [
+      {
+        isResolved: false,
+        path: "a.ts",
+        line: 1,
+        comments: {
+          nodes: [
+            {
+              databaseId: 7,
+              url: "",
+              body: "글",
+              author: { login: "github-actions", __typename: "Bot" },
+              authorAssociation: "NONE",
+            },
+          ],
+        },
+      },
+    ],
+    [],
+  );
+  const text = (previous: object[]) =>
+    JSON.stringify({ complete: true, summary: "", findings: [], previous });
+  const seen = [{ id: 7, status: "open", note: "남았다" }];
+  assert.equal(singleResult(text(seen), threads).complete, true);
+  assert.equal(singleResult(text([]), threads).complete, false);
+  assert.throws(() => singleResult(undefined, threads), /구조화 출력/);
+});
+
+test("워크플로가 부르는 명령과 읽는 출력을 도구가 모두 갖는다", () => {
+  const source = readFileSync("scripts/pr/claude-review.ts", "utf8");
+  const calls = [...workflow.matchAll(/claude-review\.ts (\w+)/g)].map(
+    (match) => match[1],
+  );
+  for (const command of [...calls, "record"])
+    assert.match(source, new RegExp(`command === "${command}"`), command);
+  for (const [, name] of workflow.matchAll(/steps\.prepare\.outputs\.(\w+)/g))
+    assert.match(source, new RegExp(`^ {4}${name}(?:,|:)`, "m"), name);
+});
+
+test("한 부분이 실패해도 나머지 부분을 멈추지 않고, 모든 부분이 준비한 커밋을 읽는다", () => {
+  assert.match(modelJob, /fail-fast: false/);
+  assert.match(modelJob, /ref: \$\{\{ needs\.prepare\.outputs\.head \}\}/);
+});
+
 test("버전만 올리는 봇이 연 PR 에는 돌지 않는다", () => {
-  assert.match(modelJob, /pull_request\.user\.type != 'Bot'/);
+  assert.match(prepareJob, /pull_request\.user\.type != 'Bot'/);
 });
 
 test("비밀값을 쓰는 workflow 의 action 은 커밋 SHA 로 고정한다", () => {
@@ -152,6 +294,7 @@ test("실행 기록에서 실제로 쓴 모델 이름을 읽는다", () => {
 });
 
 test("모델을 부르는 job 에는 쓰기 권한과 명령 실행 도구가 없다", () => {
+  assert.doesNotMatch(prepareJob, /: write|CLAUDE_CODE_OAUTH_TOKEN/);
   assert.doesNotMatch(modelJob, /: write/);
   assert.match(modelJob, /--tools Read,Grep,Glob\n/);
   assert.match(modelJob, /github_token: \$\{\{ github\.token \}\}/);
@@ -161,25 +304,58 @@ test("모델을 부르는 job 에는 쓰기 권한과 명령 실행 도구가 �
 test("PR 코드와 비밀값을 함께 쓰는 이벤트를 쓰지 않고, 도구는 기본 브랜치에서 받는다", () => {
   assert.doesNotMatch(workflow, /^ {2}pull_request_target:/m);
   assert.match(
-    modelJob,
+    prepareJob,
     /head\.repo\.full_name == github\.repository/,
     "포크 PR 은 자동으로 돌지 않는다",
   );
-  const tools = modelJob.split("- name: 리뷰 도구를 기본 브랜치에서 받기")[1];
-  assert.match(
-    tools.split("- uses:")[0],
-    /ref: \$\{\{ github\.event\.repository\.default_branch \}\}/,
-  );
+  for (const job of [prepareJob, modelJob]) {
+    const tools = job.split("- name: 리뷰 도구를 기본 브랜치에서 받기")[1];
+    assert.match(
+      tools.split("- uses:")[0],
+      /ref: \$\{\{ github\.event\.repository\.default_branch \}\}/,
+    );
+  }
   assert.doesNotMatch(publishJob, /refs\/pull/);
-  assert.doesNotMatch(workflow, /node scripts\/pr\/claude-review\.ts prepare/);
+  assert.doesNotMatch(
+    workflow,
+    /node scripts\/pr\/claude-review\.ts (?:prepare|record)/,
+  );
 });
 
 test("리뷰 작업이 실패해도 게시 job 이 돌아 claude-review 체크를 실패로 남긴다", () => {
   assert.match(publishJob, /^ {4}name: claude-review$/m);
   assert.match(
     publishJob,
-    /if: \$\{\{ !cancelled\(\) && needs\.model\.result != 'skipped' \}\}/,
+    /if: \$\{\{ !cancelled\(\) && needs\.prepare\.result != 'skipped' \}\}/,
   );
+});
+
+test("옛 workflow 가 지시문을 작업 폴더에 받지 않았어도 기본 브랜치 커밋에서 읽는다", () => {
+  const origin = mkdtempSync(join(tmpdir(), "review-origin-"));
+  const tools = mkdtempSync(join(tmpdir(), "review-tools-"));
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync(
+      "git",
+      ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args],
+      { cwd, stdio: "pipe" },
+    );
+  try {
+    git(origin, "init", "-q");
+    mkdirSync(join(origin, ".github/prompts"), { recursive: true });
+    mkdirSync(join(origin, "scripts/pr"), { recursive: true });
+    writeFileSync(join(origin, ".github/prompts/claude-review.md"), "지시문\n");
+    writeFileSync(join(origin, "scripts/pr/a.ts"), "\n");
+    git(origin, "add", "-A");
+    git(origin, "commit", "-qm", "main");
+    git(tools, "clone", "-q", "--no-checkout", origin, ".");
+    git(tools, "sparse-checkout", "set", "--no-cone", "/scripts/pr/");
+    git(tools, "checkout", "-q");
+    assert.ok(!existsSync(join(tools, ".github")));
+    assert.equal(reviewPrompt(tools), "지시문\n");
+  } finally {
+    rmSync(origin, { recursive: true, force: true });
+    rmSync(tools, { recursive: true, force: true });
+  }
 });
 
 test("워크플로가 받는 도구와 지시문의 기준 문서가 저장소에 있다", () => {
@@ -188,10 +364,7 @@ test("워크플로가 받는 도구와 지시문의 기준 문서가 저장소�
   );
   assert.ok(listed.length > 0);
   for (const file of listed) assert.ok(existsSync(file), file);
-  const prompt = readFileSync(
-    ".github/workflows/claude-review-prompt.txt",
-    "utf8",
-  );
+  const prompt = readFileSync(".github/prompts/claude-review.md", "utf8");
   const guide = /`\.claude-review\/tools\/([^`]+)`/.exec(prompt)?.[1] ?? "";
   assert.ok(listed.includes(guide), guide);
 });

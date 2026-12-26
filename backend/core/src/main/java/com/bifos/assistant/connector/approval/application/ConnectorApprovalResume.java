@@ -29,7 +29,7 @@ import com.bifos.assistant.connector.financial.application.ConnectorFinancialGat
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionCatalog;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionReadContext;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
 import com.bifos.assistant.notification.application.NotificationService;
@@ -37,7 +37,7 @@ import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
-import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
+import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.time.Clock;
@@ -344,7 +344,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         // 비서를 기다리던 줄은 주문서 확인 단계로 간다. 열린 멈춤 넘기기는 사람이 답한 것으로 닫는다(purchase-flow 설계 「PR1 구매 탭 허락」).
         var resume = new ConnectorApprovedExecution.Resume(action.handoff().tab(), agent ? SHEET_STEP : action.waiting().step());
         if (agent) {
-            action.handoff().closeByReply(now);
+            action.closeHandoffByReply(now);
         }
         action.resume(now);
         if (relogged) {

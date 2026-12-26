@@ -11,11 +11,14 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionExecution;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionExecutionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -32,9 +35,10 @@ import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialGate;
 import com.bifos.assistant.connector.financial.application.FinancialDigest;
 import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.crypto.application.DataKeyService;
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorField;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.contract.common.Row;
@@ -92,6 +96,8 @@ class ConnectorConditionalSnapshotTest {
     @Autowired
     ConnectorActionRepository actions;
     @Autowired
+    ConnectorHandoffRepository handoffs;
+    @Autowired
     ConnectorConnectionRepository connections;
     @Autowired
     ConnectorBindingRepository bindings;
@@ -114,6 +120,42 @@ class ConnectorConditionalSnapshotTest {
     @AfterEach
     void clearCipherCache() {
         cipher.forgetCachedKeys();
+    }
+
+
+    @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
+    @Test
+    @DisplayName("열린 로그인 카드는 처음 고른 이름을 보관하고 닫으면 지우며 늦은 쓰기는 막는다")
+    void remembersFirstLoginSiteDisplayUntilClose() {
+        ConnectorAction action = fixture().action();
+        action.handOff(ActionHandoff.open(HandoffNeed.LOGIN, "login-tab", NOW));
+        actions.saveAndFlush(action);
+        String first = "{\"site\":\"example.com\",\"display\":{\"name\":\"공개 이름\"}}";
+        String late = "{\"site\":\"example.com\",\"display\":{\"name\":\"늦은 이름\"}}";
+
+        assertThat(actions.rememberLoginSiteDisplay(action.id(), action.userId(), HandoffNeed.LOGIN, NOW, null, first)).isEqualTo(1);
+        assertThat(actions.rememberLoginSiteDisplay(action.id(), action.userId(), HandoffNeed.LOGIN, NOW, null, late)).isZero();
+        assertThat(actions.findById(action.id()).orElseThrow().loginSiteDisplay()).isEqualTo(first);
+
+        assertThat(actions.closeAndRedeliver(action.id(), NOW.plusSeconds(1), HandoffOutcome.DONE)).isEqualTo(1);
+        assertThat(actions.rememberLoginSiteDisplay(action.id(), action.userId(), HandoffNeed.LOGIN, NOW, null, late)).isZero();
+        assertThat(actions.findById(action.id()).orElseThrow().loginSiteDisplay()).isNull();
+    }
+
+
+    @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
+    @Test
+    @DisplayName("시간이 지나 닫힌 로그인 카드도 보관한 공개 이름을 지운다")
+    void expiryClearsLoginSiteDisplay() {
+        ConnectorAction action = fixture().action();
+        action.handOff(ActionHandoff.open(HandoffNeed.LOGIN, "login-tab", NOW));
+        actions.saveAndFlush(action);
+        jdbc.update("UPDATE connector_action SET status = NULL WHERE id = ?", action.id());
+        assertThat(actions.rememberLoginSiteDisplay(action.id(), action.userId(), HandoffNeed.LOGIN, NOW, null, "{\"site\":\"example.com\"}")).isEqualTo(1);
+
+        assertThat(handoffs.expireLogin(action.id(), action.userId(), NOW, NOW.plusSeconds(600), "REOPENABLE")).isEqualTo(1);
+
+        assertThat(actions.findById(action.id()).orElseThrow().loginSiteDisplay()).isNull();
     }
 
 
@@ -342,7 +384,7 @@ class ConnectorConditionalSnapshotTest {
     void rejectsStoredCipherContextTampering() {
         Fixture fixture = fixture();
         ConnectorActionExecution row = contents.saveAndFlush(capture(fixture.action(), fixture.binding(), BASE));
-        String sealed = row.executionArgsJson();
+        String sealed = row.executionArgsJson().text();
         for (String aad : new String[] {
             "connector_action_execution:" + fixture.action().id() + ":column:summary_json:user:" + fixture.action().userId(),
             "connector_action_execution:" + UUID.randomUUID() + ":column:execution_args_json:user:" + fixture.action().userId(),

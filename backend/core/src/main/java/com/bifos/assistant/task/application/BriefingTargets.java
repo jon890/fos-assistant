@@ -6,8 +6,8 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Guide;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Line;
@@ -144,7 +144,8 @@ class BriefingTargets implements BriefingDelegateGuides {
                 skip.accept(TaskRunReason.NO_CONNECTIONS);
                 return false;
             }
-            proactiveChecks.startBriefing(owner, primary.get().code(), delegates, context.withStops(stops), check -> {
+            boolean evaluation = briefing.map(Task::evaluation).orElse(false);
+            proactiveChecks.startBriefing(owner, primary.get().code(), delegates, context.withStops(stops), evaluation, check -> {
                 if (!link.test(check.id(), check.conversationId())) {
                     throw new IllegalStateException("morning briefing could not link its task run");
                 }
@@ -229,11 +230,11 @@ class BriefingTargets implements BriefingDelegateGuides {
 
 
     /** 그 에이전트의 profile 에 판정 plugin 이 있는가. 읽지 못하면 없는 것으로 본다. */
-    private boolean guarded(Agent agent) {
+    boolean guarded(Agent agent) {
         try {
             return installs.readToolGuard(agent.hermesProfile());
         } catch (RuntimeException ex) {
-            log.warn("아침 브리핑의 판정 plugin 을 읽지 못했다 agentId={}", agent.id(), ex);
+            log.warn("사람 없는 실행의 판정 plugin 을 읽지 못했다 agentId={}", agent.id(), ex);
             return false;
         }
     }

@@ -2,6 +2,7 @@ package com.bifos.assistant.connector;
 
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -20,6 +21,7 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.connector.connection.application.ConnectionAttachments;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
@@ -34,10 +36,10 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ProbeRe
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.SkippedSkill;
 import com.bifos.assistant.hermes.application.port.HermesSkillClient;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorField;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -92,6 +94,9 @@ class AgentConnectionControllerTest {
     TestPrimaryAgents primaries;
 
     @Autowired
+    ConnectionAttachments attachments;
+
+    @Autowired
     ConnectorBindingService service;
 
     @Autowired
@@ -138,7 +143,7 @@ class AgentConnectionControllerTest {
         when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(true, List.of("list_scopes")));
         when(skills.list(anyString())).thenReturn(List.of());
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web"));
-        mvc = MockMvcBuilders.standaloneSetup(new AgentConnectionController(service, primaryAgents, currentUser))
+        mvc = MockMvcBuilders.standaloneSetup(new AgentConnectionController(service, attachments, primaryAgents, currentUser))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(matchesContract("agent"))
             .build();
@@ -240,6 +245,31 @@ class AgentConnectionControllerTest {
 
 
     @Test
+    @DisplayName("첫 설치 호출이 실패해 멈춘 바인딩은 연결 목록이 installStalled 로 알리고 떼면 사라진다")
+    void listsStalledInstallOfBinding() throws Exception {
+        CurrentUser owner = user(UserRole.MEMBER);
+        connect(owner);
+        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        signIn(owner);
+        String path = "/api/v1/agents/" + agent.code() + "/connections";
+        mvc.perform(get(path)).andExpect(jsonPath("$.connections[0].installStalled").value(false));
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
+            .thenThrow(new IllegalStateException("응답이 끊겼다"));
+
+        assertThatThrownBy(() -> service.bind(owner, agent.code(), DEMO)).as("설치 호출이 실패한다").isInstanceOf(RuntimeException.class);
+        mvc.perform(get(path))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.connections[0].bound").value(true))
+            .andExpect(jsonPath("$.connections[0].status").value("PENDING"))
+            .andExpect(jsonPath("$.connections[0].installStalled").value(true))
+            .andExpect(jsonPath("$.connections[0].preparing").value(false));
+
+        mvc.perform(delete(path + "/" + DEMO)).andExpect(status().isNoContent());
+        mvc.perform(get(path)).andExpect(jsonPath("$.connections[0].installStalled").value(false));
+    }
+
+
+    @Test
     @DisplayName("남의 비공개 에이전트에 붙이면 AGENT_NOT_FOUND 다")
     void rejectsOthersPrivateAgentAsNotFound() throws Exception {
         CurrentUser owner = user(UserRole.MEMBER);
@@ -302,7 +332,7 @@ class AgentConnectionControllerTest {
 
 
     @Test
-    @DisplayName("기본 비서에 붙이면 PRIMARY_AGENT_NO_CONNECTIONS 이고 바인딩이 생기지 않으며, 목록의 까닭은 PRIMARY_AGENT 다(스펙 assistant-hub REQ9)")
+    @DisplayName("기본 비서에는 화면에서 붙이지도 떼지도 못하고 PRIMARY_AGENT_NO_CONNECTIONS 이며, 목록의 까닭은 PRIMARY_AGENT 다")
     void refusesPrimaryAgent() throws Exception {
         CurrentUser owner = user(UserRole.MEMBER);
         Agent primary = primaries.make(owner, agent(owner, AgentVisibility.PRIVATE));
@@ -317,6 +347,11 @@ class AgentConnectionControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.blockedReason").value("PRIMARY_AGENT"))
             .andExpect(jsonPath("$.connections[0].bound").value(false));
+        service.bind(owner, primary.code(), DEMO);
+        mvc.perform(delete(path + "/" + DEMO))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("PRIMARY_AGENT_NO_CONNECTIONS"));
+        mvc.perform(get(path)).andExpect(jsonPath("$.connections[0].bound").value(true));
     }
 
 

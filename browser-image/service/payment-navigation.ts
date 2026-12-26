@@ -10,17 +10,20 @@ function observeSubmission(found, notify) {
   const button = found.ok && found.el;
   const form = button?.form;
   if (!form || button.type !== "submit") return;
+  // 양식은 칸 이름을 자기 속성으로 내놓는다. 이름이 action 이나 method 인 칸에 가려지지 않게 원형에서 읽는다
+  const own = (name) => Reflect.get(HTMLFormElement.prototype, name, form);
+  const listen = own("addEventListener").bind(form);
   const destination = () => {
     const method = button.hasAttribute("formmethod")
       ? button.formMethod
-      : form.method;
+      : own("method");
     const target = button.hasAttribute("formtarget")
       ? button.formTarget
-      : form.target;
+      : own("target");
     if (method !== "post" || (target && target.toLowerCase() !== "_self"))
       return null;
     const url = new URL(
-      button.hasAttribute("formaction") ? button.formAction : form.action,
+      button.hasAttribute("formaction") ? button.formAction : own("action"),
     );
     url.hash = "";
     return url.href;
@@ -37,7 +40,7 @@ function observeSubmission(found, notify) {
     },
     options,
   );
-  form.addEventListener(
+  listen(
     "submit",
     (event) => {
       if (
@@ -52,7 +55,7 @@ function observeSubmission(found, notify) {
   );
   // new FormData(form)으로 값을 읽어도 formdata가 발생한다. submit 처리기가 끝나고
   // 취소되지 않은 양식의 데이터를 브라우저가 만들 때만 감시를 끝낸다.
-  form.addEventListener(
+  listen(
     "formdata",
     (event) => {
       if (
@@ -118,8 +121,8 @@ export function paymentNavigation(session: CDPSession, rules: SiteRules) {
         if (exceptionDetails) throw new Error("payment observation failed");
         return await work();
       } finally {
+        // 보낸 제출의 응답은 누르기보다 늦을 수 있다. 이어지는 리다이렉트를 끊지 않게 previous 는 남긴다
         destination = undefined;
-        previous = undefined;
         session.off("Runtime.bindingCalled", submitted);
         await session.send("Runtime.removeBinding", { name }).catch(() => {});
         await session

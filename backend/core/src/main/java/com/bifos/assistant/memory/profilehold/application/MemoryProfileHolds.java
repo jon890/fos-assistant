@@ -9,6 +9,7 @@ import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.profilehold.domain.MemoryProfileHold;
 import com.bifos.assistant.memory.profilehold.infra.MemoryProfileHoldCodec;
 import com.bifos.assistant.memory.profilehold.infra.MemoryProfileHoldRepository;
+import com.bifos.assistant.memory.profilehold.infra.StoredHoldRow;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Collection;
@@ -54,9 +55,8 @@ public class MemoryProfileHolds {
         }
         Map<Long, Memory> byId = memories.stream().collect(Collectors.toMap(Memory::id, Function.identity(), (a, b) -> a));
         Map<Long, MemoryProfileHold> result = new HashMap<>();
-        for (Object[] row : holds.findHolds(byId.keySet())) {
-            Long id = ((Number)row[0]).longValue();
-            result.put(id, open(byId.get(id), (String)row[1]));
+        for (StoredHoldRow row : holds.findHolds(byId.keySet())) {
+            result.put(row.getId(), open(byId.get(row.getId()), row.getProfileHold()));
         }
         return result;
     }

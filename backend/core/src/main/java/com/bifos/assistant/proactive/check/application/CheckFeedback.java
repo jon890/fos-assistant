@@ -36,7 +36,7 @@ public class CheckFeedback {
         if (check == null || check.status() == CheckStatus.RUNNING) {
             return;
         }
-        if (check.report() != null) {
+        if (check.hasReport()) {
             feedback.record(entry(check, FeedbackEventType.SURFACED));
         }
     }

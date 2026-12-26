@@ -96,14 +96,6 @@ public class TaskKnowledge {
     }
 
 
-    public Optional<String> resolveSite(CurrentUser user, ServicePlaybooks playbooks, String input) {
-        return playbooks.siteKey(input).or(() -> {
-            String key = input.strip().toLowerCase(Locale.ROOT);
-            return entries.owned(user.id()).stream().map(TaskKnowledge::siteOf).filter(key::equals).findFirst();
-        });
-    }
-
-
     @Transactional
     public KnowledgeResult write(CurrentUser user, KnowledgeWriteRequest request) {
         if (MemorySecrets.present(request.title(), request.content())) {
@@ -127,7 +119,7 @@ public class TaskKnowledge {
             memories.flush();
         }
         Memory created = Memory.remembered(user.id(), request.title(), request.content(),
-            new MemoryPlacement(TASK_KNOWLEDGE, MemoryRetrieval.SEARCH), request.executionId(), null, clock.instant())
+            new MemoryPlacement(TASK_KNOWLEDGE, MemoryRetrieval.SEARCH), request.executionId(), clock.instant())
             .asDocument(request.documentKey());
         created.provenance(created.provenance().with(request.provenance()));
         Memory saved = texts.insert(created);
@@ -162,7 +154,7 @@ public class TaskKnowledge {
         if (same.isPresent()) {
             return new KnowledgeResult(Outcome.KEY_EXISTS, same.get());
         }
-        Memory created = Memory.remembered(user.id(), title, content, new MemoryPlacement(TASK_KNOWLEDGE, MemoryRetrieval.SEARCH), null, null,
+        Memory created = Memory.remembered(user.id(), title, content, new MemoryPlacement(TASK_KNOWLEDGE, MemoryRetrieval.SEARCH), null,
             clock.instant()).asDocument(documentKey);
         return new KnowledgeResult(Outcome.CREATED, texts.insert(created).id());
     }

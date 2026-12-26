@@ -2,6 +2,7 @@ package com.bifos.assistant.architecture;
 
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackages;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.simpleName;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.simpleNameEndingWith;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
@@ -15,7 +16,7 @@ import com.bifos.assistant.chat.nextturn.config.DelegationWakeProperties;
 import com.bifos.assistant.chat.starter.config.StarterProperties;
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
 import com.bifos.assistant.hermes.config.HermesProperties;
-import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.usage.execution.config.UserExecutionProperties;
 import com.bifos.assistant.usage.pricing.config.PricingProperties;
@@ -49,7 +50,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Executors;
-import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.junit.jupiter.api.DisplayName;
@@ -80,8 +80,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBeans;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
 
 /**
  * backend 의 구조 규칙이다. 규범과 까닭은 docs/code-rules가, 실행 조건은 이 클래스가 갖는다.
@@ -113,7 +111,7 @@ public final class ArchitectureRules {
         .should(new TopLevelPackageOrder())
         .as("최상위 패키지는 층 순서의 아래쪽만 쓴다");
 
-    /** rule-4: 까닭과 예외는 docs/code-rules/rule-4.md를 본다. */
+    /** rule-3: 까닭과 예외는 docs/code-rules/rule-3.md를 본다. */
     public static final ArchRule SHARED_DOES_NOT_DEPEND_ON_DOMAINS = noClasses()
         .that()
         .resideInAPackage("com.bifos.assistant.shared..")
@@ -122,10 +120,19 @@ public final class ArchitectureRules {
             .and(resideOutsideOfPackage("com.bifos.assistant.shared..")))
         .as("shared 는 다른 최상위 패키지에 의존하지 않는다");
 
+    /** rule-3: 까닭과 예외는 docs/code-rules/rule-3.md를 본다. */
+    public static final ArchRule USER_USES_ONLY_SHARED = noClasses()
+        .that()
+        .resideInAPackage("com.bifos.assistant.user..")
+        .should()
+        .dependOnClassesThat(resideInAPackage("com.bifos.assistant.(*)..")
+            .and(resideOutsideOfPackages("com.bifos.assistant.user..", "com.bifos.assistant.shared..")))
+        .as("user 는 shared 밖의 기능에 의존하지 않는다");
+
     /** rule-5: 까닭과 예외는 docs/code-rules/rule-5.md를 본다. */
     public static final ArchRule LAYER_DIRECTION = PackageLayoutRules.layerDirection(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-6: 까닭과 예외는 docs/code-rules/rule-6.md를 본다. */
+    /** rule-5: 까닭과 예외는 docs/code-rules/rule-5.md를 본다. */
     public static final ArchRule DOMAIN_DOES_NOT_DEPEND_ON_WEB = noClasses()
         .that()
         .resideInAPackage("com.bifos.assistant..domain..")
@@ -137,246 +144,6 @@ public final class ArchitectureRules {
             "jakarta.servlet..",
             "com.bifos.assistant..presentation..")
         .as("domain 은 웹 계층에 의존하지 않는다");
-
-    /** rule-7: 까닭과 예외는 docs/code-rules/rule-7.md를 본다. */
-    public static final ArchRule AGENT_ADMIN_APPLICATION_PLACEMENT = agentAdminApplicationPlacement("com.bifos.assistant");
-
-    /** rule-8: 까닭과 예외는 docs/code-rules/rule-8.md를 본다. */
-    public static final ArchRule AGENT_ADMIN_HTTP_CONTRACT = agentAdminHttpContract("com.bifos.assistant");
-
-    /** rule-9: 까닭과 예외는 docs/code-rules/rule-9.md를 본다. */
-    public static final ArchRule AGENT_PURGE_CONTRACT_PLACEMENT = agentPurgeContractPlacement("com.bifos.assistant");
-
-
-    /** 전체 운영 루트에서 소유 타입을 찾으므로 옛 위치·다른 기능·누락·중복도 실패한다. */
-    static ArchRule agentPurgeContractPlacement(String root) {
-        Map<String, String> owners = Map.of(
-            "AgentPurger", "agent.application.AgentPurger",
-            "AgentPurgeWriter", "agent.application.AgentPurgeWriter",
-            "AgentPurgeParticipant", "agent.application.port.AgentPurgeParticipant",
-            "AgentPurgeOutcome", "agent.application.dto.AgentPurgeOutcome");
-        return classes()
-            .that()
-            .resideInAPackage(root + "..")
-            .should(ownedTypes(root, owners, true))
-            .andShould(agentPurgeRoles(root))
-            .as("AGENT_PURGE_CONTRACT_PLACEMENT: 정리 실행과 참여 계약의 소유·역할·방향을 지킨다");
-    }
-
-
-    private static ArchCondition<JavaClass> agentPurgeRoles(String root) {
-        return new ArchCondition<>("purge 의 실행과 공개 결과 역할 및 참여 구현을 import 하지 않는 방향을 지킨다") {
-            @Override
-            public void check(JavaClass item, ConditionEvents events) {
-                if (item.getEnclosingClass().isPresent()
-                    || !Set.of("AgentPurger", "AgentPurgeWriter", "AgentPurgeParticipant", "AgentPurgeOutcome")
-                        .contains(item.getSimpleName())) {
-                    return;
-                }
-                if (Set.of("AgentPurger", "AgentPurgeWriter").contains(item.getSimpleName())) {
-                    require(item, item.isAnnotatedWith(Component.class), "정리 실행은 Component 다", events);
-                }
-                if (item.getSimpleName().equals("AgentPurgeParticipant")) {
-                    require(item, item.isInterface(), "참여 port 는 interface 다", events);
-                }
-                if (item.getSimpleName().equals("AgentPurgeOutcome")) {
-                    require(item, item.isEnum(), "정리 결과는 enum 이다", events);
-                }
-                item.getDirectDependenciesFromSelf().forEach(dependency -> {
-                    String targetPackage = dependency.getTargetClass().getPackageName();
-                    if (targetPackage.startsWith(root + ".chat.")
-                        || targetPackage.startsWith(root + ".connector.") || targetPackage.startsWith(root + ".proactive.")) {
-                        events.add(SimpleConditionEvent.violated(item, dependency.getDescription() + " agent 는 참여 구현의 기능을 import 하지 않는다"));
-                    }
-                });
-            }
-        };
-    }
-
-
-    /** 정상·위반 fixture 도 운영 규칙과 같은 조건을 쓰며 바뀌는 것은 루트뿐이다. */
-    static ArchRule agentAdminApplicationPlacement(String root) {
-        Map<String, String> owners = Map.of(
-            "AgentAdminService", "admin.agent.application.AgentAdminService",
-            "AgentCreateCommand", "admin.agent.application.dto.AgentCreateCommand",
-            "AgentUpdateCommand", "admin.agent.application.dto.AgentUpdateCommand");
-        return classes()
-            .that()
-            .resideInAPackage(root + "..")
-            .should(ownedTypes(root, owners))
-            .andShould(adminApplicationRoles(root))
-            .as("AGENT_ADMIN_APPLICATION_PLACEMENT: 관리자 서비스와 명령의 소유 경계를 지킨다");
-    }
-
-
-    /** HTTP 타입을 기존 package 로 되돌리거나 중복·누락해도 전체 루트에서 찾는다. */
-    static ArchRule agentAdminHttpContract(String root) {
-        Map<String, String> owners = Map.of(
-            "AgentAdminController", "admin.agent.presentation.AgentAdminController",
-            "AgentAdminDtos", "admin.agent.presentation.AgentAdminDtos",
-            "CreateAgentRequest", "admin.agent.presentation.AgentAdminDtos$CreateAgentRequest",
-            "UpdateAgentRequest", "admin.agent.presentation.AgentAdminDtos$UpdateAgentRequest",
-            "AdminAgentView", "admin.agent.presentation.AgentAdminDtos$AdminAgentView");
-        return classes()
-            .that()
-            .resideInAPackage(root + "..")
-            .should(ownedTypes(root, owners))
-            .andShould(adminHttpRoles(root))
-            .as("AGENT_ADMIN_HTTP_CONTRACT: 관리자 HTTP 배치를 지킨다");
-    }
-
-
-    /** 이름으로 전체 루트를 골라 누락과 중복을 막고, 위치는 FQN 으로 따로 판정한다. */
-    static ArchCondition<JavaClass> ownedTypes(String root, Map<String, String> owners) {
-        return ownedTypes(root, owners, false);
-    }
-
-
-    private static ArchCondition<JavaClass> ownedTypes(String root, Map<String, String> owners, boolean topLevelOnly) {
-        return new ArchCondition<>("소유 타입이 기대한 FQN 에 각각 하나씩 있다") {
-            private final Map<String, Integer> counts = new HashMap<>();
-
-
-            @Override
-            public void init(Collection<JavaClass> allObjectsToTest) {
-                counts.clear();
-            }
-
-
-            @Override
-            public void check(JavaClass item, ConditionEvents events) {
-                String key = item.getSimpleName();
-                if (!owners.containsKey(key) || (topLevelOnly && item.getEnclosingClass().isPresent())) {
-                    return;
-                }
-                counts.merge(key, 1, Integer::sum);
-                String expected = root + "." + owners.get(key);
-                require(item, item.getName().equals(expected), expected + " 에 있어야 한다", events);
-            }
-
-
-            @Override
-            public void finish(ConditionEvents events) {
-                owners.forEach((key, expected) -> {
-                    int count = counts.getOrDefault(key, 0);
-                    if (count != 1) {
-                        String name = root + "." + expected;
-                        events.add(SimpleConditionEvent.violated(name, name + " 의 대상 수가 " + count + " 이다. 기대값은 1이다"));
-                    }
-                });
-            }
-        };
-    }
-
-
-    private static ArchCondition<JavaClass> adminApplicationRoles(String root) {
-        return new ArchCondition<>("admin 은 application 업무만 소유하고 domain 과 infra 가 admin 을 쓰지 않는다") {
-            @Override
-            public void check(JavaClass item, ConditionEvents events) {
-                String boundary = root + ".admin.agent.";
-                if (item.getPackageName().startsWith(boundary)) {
-                    require(
-                        item,
-                        !item.isAnnotatedWith(Entity.class)
-                            && !item.isAnnotatedWith(Embeddable.class)
-                            && !item.isAnnotatedWith(Repository.class)
-                            && !item.getSimpleName().endsWith("Repository"),
-                        "Entity, Embeddable, Repository 는 admin 밖에 있다",
-                        events);
-                    if (item.isAnnotatedWith(Service.class)) {
-                        require(
-                            item,
-                            item.getPackageName().equals(boundary + "application"),
-                            "Service 는 admin.application 에 있다",
-                            events);
-                    }
-                    if (item.isRecord()
-                        && item.getModifiers().contains(JavaModifier.PUBLIC)
-                        && item.getPackageName().contains(".application")) {
-                        require(
-                            item,
-                            item.getPackageName().equals(boundary + "application.dto"),
-                            "공개 application record 는 application.dto 에 있다",
-                            events);
-                    }
-                    if (item.isAnnotatedWith(ConfigurationProperties.class)) {
-                        require(item, item.getPackageName().equals(boundary + "config"), "설정 선언은 config 에 있다", events);
-                    }
-                }
-                if (item.getName().equals(boundary + "application.AgentAdminService")) {
-                    require(item, item.isAnnotatedWith(Service.class), "AgentAdminService 는 Service 다", events);
-                }
-                if (Set.of("AgentCreateCommand", "AgentUpdateCommand").contains(item.getSimpleName())) {
-                    require(
-                        item,
-                        item.isRecord() && item.getModifiers().contains(JavaModifier.PUBLIC),
-                        "관리 명령은 공개 record 다",
-                        events);
-                }
-                if (item.getPackageName().contains(".domain.")
-                    || item.getPackageName().endsWith(".domain")
-                    || item.getPackageName().contains(".infra.")
-                    || item.getPackageName().endsWith(".infra")) {
-                    item.getDirectDependenciesFromSelf().stream()
-                        .filter(dependency -> dependency.getTargetClass().getName().startsWith(boundary))
-                        .forEach(dependency -> events.add(SimpleConditionEvent.violated(
-                            item, dependency.getDescription() + ": domain 과 infra 는 admin 을 쓰지 않는다")));
-                }
-            }
-        };
-    }
-
-
-    private static ArchCondition<JavaClass> adminHttpRoles(String root) {
-        return new ArchCondition<>("관리 HTTP record 와 컨트롤러가 presentation 에 있고 mapped 메서드가 셋이다") {
-            @Override
-            public void check(JavaClass item, ConditionEvents events) {
-                String presentation = root + ".admin.agent.presentation";
-                if (item.getPackageName().startsWith(root + ".admin.agent.")
-                    && item.isRecord()
-                    && !item.isAnnotatedWith(ConfigurationProperties.class)
-                    && !item.getPackageName().contains(".application.")) {
-                    require(
-                        item,
-                        item.getPackageName().equals(presentation)
-                            && item.getEnclosingClass()
-                                .map(outer -> outer.getName().equals(presentation + ".AgentAdminDtos"))
-                                .orElse(false),
-                        "HTTP record 는 admin.presentation.AgentAdminDtos 안에 있다",
-                        events);
-                }
-                if (!item.getSimpleName().equals("AgentAdminController")) {
-                    return;
-                }
-                require(item, item.isAnnotatedWith(RestController.class), "관리 창구는 RestController 다", events);
-                require(
-                    item,
-                    item.tryGetAnnotationOfType(RequestMapping.class)
-                        .map(mapping -> List.of(mapping.value()).equals(List.of("/api/v1/admin/agents")))
-                        .orElse(false),
-                    "관리 HTTP 경로는 /api/v1/admin/agents 다",
-                    events);
-                List<JavaMethod> mapped = item.getMethods().stream()
-                    .filter(ArchitectureRules::mapped)
-                    .toList();
-                require(
-                    item,
-                    mapped.size() == 3
-                        && mapped.stream()
-                            .map(JavaMethod::getName)
-                            .collect(Collectors.toSet())
-                            .equals(Set.of("create", "list", "update")),
-                    "관리 mapped 메서드는 등록·목록·수정 3개다",
-                    events);
-            }
-        };
-    }
-
-
-    private static boolean mapped(JavaMethod method) {
-        return method.isAnnotatedWith(RequestMapping.class) || method.isMetaAnnotatedWith(RequestMapping.class);
-    }
-
 
     /** rule-11: 까닭과 예외는 docs/code-rules/rule-11.md를 본다. */
     public static final ArchRule MCP_DOES_NOT_CALL_HERMES = noClasses()
@@ -391,7 +158,7 @@ public final class ArchitectureRules {
                 .and(simpleName("AgentRuntime").or(simpleName("AgentRuntimes")))))
         .as("mcp 는 Hermes 를 부르는 타입에 의존하지 않는다");
 
-    /** rule-89: 까닭과 예외는 docs/code-rules/rule-89.md를 본다. */
+    /** rule-11: 까닭과 예외는 docs/code-rules/rule-11.md를 본다. */
     public static final ArchRule ONLY_HERMES_USES_HERMES_RUN_TYPES = noClasses()
         .that()
         .resideOutsideOfPackage("com.bifos.assistant.hermes..")
@@ -406,7 +173,7 @@ public final class ArchitectureRules {
                 .or(simpleName("HermesRunEvent"))))
         .as("hermes 밖은 Hermes 의 실행 port 와 실행 타입에 의존하지 않는다");
 
-    /** rule-90: 까닭과 예외는 docs/code-rules/rule-90.md를 본다. */
+    /** rule-11: 까닭과 예외는 docs/code-rules/rule-11.md를 본다. */
     public static final ArchRule ONLY_ACP_USES_ACP = noClasses()
         .that()
         .resideOutsideOfPackage("com.bifos.assistant.acp..")
@@ -415,7 +182,7 @@ public final class ArchitectureRules {
         .resideInAPackage("com.bifos.assistant.acp..")
         .as("acp 밖은 ACP 구현에 의존하지 않는다");
 
-    /** rule-12: 까닭과 예외는 docs/code-rules/rule-12.md를 본다. */
+    /** rule-11: 까닭과 예외는 docs/code-rules/rule-11.md를 본다. */
     public static final ArchRule ORCHESTRATION_DOES_NOT_CALL_CHAT_SERVICE = noClasses()
         .that()
         .resideInAPackage("com.bifos.assistant.orchestration..")
@@ -487,7 +254,7 @@ public final class ArchitectureRules {
     /** 메서드에 붙으면 컨텍스트를 나누거나 닫는 주석의 전체 이름이다. */
     private static final List<String> CONTEXT_SPLITTING_METHOD_ANNOTATIONS = List.of(DynamicPropertySource.class.getName(), DirtiesContext.class.getName());
 
-    /** rule-17: 까닭과 예외는 docs/code-rules/rule-17.md를 본다. */
+    /** rule-16: 까닭과 예외는 docs/code-rules/rule-16.md를 본다. */
     public static final ArchRule TESTS_DO_NOT_SPLIT_CONTEXT = classes()
         .that(resideOutsideOfPackage("com.bifos.assistant.testsupport.."))
         .and(notMysqlTest())
@@ -495,7 +262,7 @@ public final class ArchitectureRules {
         .allowEmptyShould(true)
         .as("검사 클래스는 Spring 컨텍스트를 나누는 선언을 두지 않는다");
 
-    /** rule-18: 까닭과 예외는 docs/code-rules/rule-18.md를 본다. */
+    /** rule-5: 까닭과 예외는 docs/code-rules/rule-5.md를 본다. */
     public static final ArchRule TRANSACTIONAL_ONLY_IN_APPLICATION = CompositeArchRule.of(noClasses()
         .that()
         .resideOutsideOfPackage("..application..")
@@ -520,10 +287,10 @@ public final class ArchitectureRules {
             .beAnnotatedWith(JAKARTA_TRANSACTIONAL))
         .as("Transactional 은 application 안에서만 쓴다");
 
-    /** rule-19: 까닭과 예외는 docs/code-rules/rule-19.md를 본다. */
+    /** rule-1: 까닭과 예외는 docs/code-rules/rule-1.md를 본다. */
     public static final ArchRule NO_DIRECT_INSTANT_NOW = noClasses().should().callMethod(Instant.class, "now").as("Instant.now() 를 직접 부르지 않는다");
 
-    /** rule-20: 까닭과 예외는 docs/code-rules/rule-20.md를 본다. */
+    /** rule-14: 까닭과 예외는 docs/code-rules/rule-14.md를 본다. */
     public static final ArchRule MESSAGE_DIGEST_ONLY_IN_SHA256 = noClasses()
         .that()
         .doNotHaveFullyQualifiedName("com.bifos.assistant.shared.util.Sha256")
@@ -554,16 +321,11 @@ public final class ArchitectureRules {
             .callMethod(Thread.class, "startVirtualThread", Runnable.class))
         .as("가상 스레드는 BackgroundTasks 와 SSE 연결만 직접 띄운다");
 
-    /** rule-22: 까닭과 예외는 docs/code-rules/rule-22.md를 본다. */
+    /** rule-21: 까닭과 예외는 docs/code-rules/rule-21.md를 본다. */
     public static final ArchRule NO_UNMANAGED_VIRTUAL_THREAD_EXECUTORS = noClasses()
         .should()
         .callMethod(Executors.class, "newVirtualThreadPerTaskExecutor")
         .as("가상 스레드 실행기는 직접 만들지 않는다");
-
-    /** rule-23: 까닭과 예외는 docs/code-rules/rule-23.md를 본다. */
-    public static final ArchRule FEATURE_CONFIG_PLACEMENT = classes()
-        .should(new AgentConfigPlacement())
-        .as("에이전트 설정은 agent.config에 유일하게 있고 config에는 설정만 둔다");
 
     /** rule-24: 까닭과 예외는 docs/code-rules/rule-24.md를 본다. */
     public static final ArchRule CONFIGURATION_PROPERTIES_ARE_VALIDATED = classes()
@@ -574,7 +336,7 @@ public final class ArchitectureRules {
         .allowEmptyShould(true)
         .as("ConfigurationProperties 클래스에는 Validated 가 붙는다");
 
-    /** rule-25: 까닭과 예외는 docs/code-rules/rule-25.md를 본다. */
+    /** rule-15: 까닭과 예외는 docs/code-rules/rule-15.md를 본다. */
     public static final ArchRule SERVICES_DO_NOT_EXPOSE_NESTED_TYPES = classes()
         .that()
         .areMemberClasses()
@@ -616,7 +378,7 @@ public final class ArchitectureRules {
     /** {@code HermesProperties} 가운데 {@code LiveProperties} 로 읽는 칸이다. */
     private static final Set<String> HERMES_LIVE_ACCESSORS = Set.of("runTimeout", "backgroundRunTimeout", "pollInterval");
 
-    /** rule-28: 까닭과 예외는 docs/code-rules/rule-28.md를 본다. */
+    /** rule-24: 까닭과 예외는 docs/code-rules/rule-24.md를 본다. */
     public static final ArchRule LIVE_SETTINGS_ONLY_THROUGH_LIVE_PROPERTIES = classes()
         .that()
         .doNotHaveFullyQualifiedName(LIVE_PROPERTIES_CONFIG)
@@ -625,7 +387,7 @@ public final class ArchitectureRules {
         .should(notHoldAny(LIVE_SETTINGS))
         .as("실행 중에 쓰는 설정 record 는 LivePropertiesConfig 만 주입받는다");
 
-    /** rule-29: 까닭과 예외는 docs/code-rules/rule-29.md를 본다. */
+    /** rule-24: 까닭과 예외는 docs/code-rules/rule-24.md를 본다. */
     public static final ArchRule HERMES_TIMEOUTS_ONLY_THROUGH_LIVE_PROPERTIES = classes()
         .that()
         .doNotHaveFullyQualifiedName("com.bifos.assistant.hermes.infra.HermesRunEventStream")
@@ -636,49 +398,71 @@ public final class ArchitectureRules {
         .should(notReadHermesTimeoutsFromInjectedProperties())
         .as("hermes 의 runTimeout 과 pollInterval 은 LiveProperties 로 읽는다");
 
-    /** rule-30: 까닭과 예외는 docs/code-rules/rule-30.md를 본다. */
+    /** rule-26: 까닭과 예외는 docs/code-rules/rule-26.md를 본다. */
     public static final ArchRule ENTITIES_IN_OWNED_ENTITY_PACKAGE = entitiesInOwnedEntityPackage("com.bifos.assistant");
 
-    /** rule-31: 까닭과 예외는 docs/code-rules/rule-31.md를 본다. */
+    /** rule-26: 까닭과 예외는 docs/code-rules/rule-26.md를 본다. */
     public static final ArchRule EMBEDDED_IDS_WITH_ENTITIES = embeddedIdsWithEntities("com.bifos.assistant");
+
+    /** rule-54: 까닭과 예외는 docs/code-rules/rule-54.md를 본다. */
+    public static final ArchRule HTTP_CLIENTS_SET_TIMEOUTS = classes()
+        .should(new HttpClientTimeouts())
+        .as("서버 HTTP 클라이언트는 연결과 응답 timeout 을 정한다");
 
     /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
     public static final ArchRule APPLICATION_ROOT_HOLDS_ONLY_BEANS = PackageLayoutRules.applicationRootHoldsOnlyBeans(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-71: 까닭과 예외는 docs/code-rules/rule-71.md를 본다. */
+    /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
+    public static final ArchRule MCP_ROOT_LAYERS_TAKE_NO_NEW_TYPES = PackageLayoutRules.mcpRootLayersTakeNoNewTypes(PackageLayoutRules.PRODUCTION_ROOT);
+
+    /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
+    public static final ArchRule MCP_TOOL_BEANS_PASS_NO_MAPS = PackageLayoutRules.mcpToolBeansPassNoMaps("com.bifos.assistant.mcp.registry.domain.McpToolBean");
+
+    /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
     public static final ArchRule APPLICATION_SUBPACKAGES_ARE_DTO_AND_PORT = PackageLayoutRules.applicationSubpackagesAreDtoAndPort(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-72: 까닭과 예외는 docs/code-rules/rule-72.md를 본다. */
+    /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
     public static final ArchRule PORT_PACKAGE_HOLDS_ONLY_INTERFACES = PackageLayoutRules.portPackageHoldsOnlyInterfaces(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-73: 까닭과 예외는 docs/code-rules/rule-73.md를 본다. */
+    /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
     public static final ArchRule DTO_PACKAGE_HOLDS_ONLY_VALUES = PackageLayoutRules.dtoPackageHoldsOnlyValues(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-74: 까닭과 예외는 docs/code-rules/rule-74.md를 본다. */
+    /** rule-24: 까닭과 예외는 docs/code-rules/rule-24.md를 본다. */
     public static final ArchRule CONFIGURATION_PROPERTIES_IN_CONFIG = PackageLayoutRules.configurationPropertiesInConfig(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-75: 까닭과 예외는 docs/code-rules/rule-75.md를 본다. */
+    /** rule-24: 까닭과 예외는 docs/code-rules/rule-24.md를 본다. */
+    public static final ArchRule CONFIG_HOLDS_ONLY_CONFIGURATION = PackageLayoutRules.configHoldsOnlyConfiguration(PackageLayoutRules.PRODUCTION_ROOT);
+
+    /** rule-24: 까닭과 예외는 docs/code-rules/rule-24.md를 본다. */
+    public static final ArchRule CONFIGURATION_PREFIXES_ARE_UNIQUE = PackageLayoutRules.configurationPrefixesAreUnique(PackageLayoutRules.PRODUCTION_ROOT,
+        Map.of("assistant.browser", Set.of(
+            "com.bifos.assistant.browser.config.BrowserProperties", "com.bifos.assistant.browser.login.config.SavedLoginProperties")));
+
+    /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
     public static final ArchRule APPLICATION_PACKAGE_SIZE = PackageLayoutRules.applicationPackageSize(PackageLayoutRules.PRODUCTION_ROOT);
 
     /** rule-76: 까닭과 예외는 docs/code-rules/rule-76.md를 본다. */
     public static final ArchRule SUB_FEATURES_FOLLOW_ORDER = PackageLayoutRules.subFeaturesFollowOrder(PackageLayoutRules.PRODUCTION_ROOT, SubFeatureOrder.ORDER);
 
-    /** rule-77: 까닭과 예외는 docs/code-rules/rule-77.md를 본다. */
+    /** rule-76: 까닭과 예외는 docs/code-rules/rule-76.md를 본다. */
     public static final ArchRule SPLIT_FEATURES_HAVE_NO_ROOT_ROLES = PackageLayoutRules.splitFeaturesHaveNoRootRoles(PackageLayoutRules.PRODUCTION_ROOT, SubFeatureOrder.ORDER);
 
-    /** rule-78: 까닭과 예외는 docs/code-rules/rule-78.md를 본다. */
+    /** rule-45: 까닭과 예외는 docs/code-rules/rule-45.md를 본다. */
     public static final ArchRule SIMPLE_CLASS_NAMES_ARE_UNIQUE = PackageLayoutRules.simpleClassNamesAreUnique(PackageLayoutRules.PRODUCTION_ROOT);
 
     /** rule-79: 까닭과 예외는 docs/code-rules/rule-79.md를 본다. */
     public static final ArchRule ADMIN_PACKAGE_SHAPE = PackageLayoutRules.adminPackageShape(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-81: 까닭과 예외는 docs/code-rules/rule-81.md를 본다. */
+    /** rule-79: 까닭과 예외는 docs/code-rules/rule-79.md를 본다. */
     public static final ArchRule ADMIN_USES_ONLY_FEATURE_APPLICATION = PackageLayoutRules.adminUsesOnlyFeatureApplication(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-82: 까닭과 예외는 docs/code-rules/rule-82.md를 본다. */
+    /** rule-79: 까닭과 예외는 docs/code-rules/rule-79.md를 본다. */
     public static final ArchRule ADMIN_ENDPOINTS_REQUIRE_ADMIN = PackageLayoutRules.adminEndpointsRequireAdmin(PackageLayoutRules.PRODUCTION_ROOT);
 
-    /** rule-83: 까닭과 예외는 docs/code-rules/rule-83.md를 본다. */
+    /** rule-79: 까닭과 예외는 docs/code-rules/rule-79.md를 본다. */
+    public static final ArchRule ADMIN_PATHS_ONLY_IN_ADMIN = PackageLayoutRules.adminPathsOnlyInAdmin(PackageLayoutRules.PRODUCTION_ROOT);
+
+    /** rule-79: 까닭과 예외는 docs/code-rules/rule-79.md를 본다. */
     public static final ArchRule REQUIRE_ADMIN_ONLY_IN_ADMIN = PackageLayoutRules.requireAdminOnlyInAdmin(PackageLayoutRules.PRODUCTION_ROOT);
 
     private static final Map<String, Map<String, String>> OWNED_PERSISTENT_TYPES = Map.of(
@@ -805,6 +589,8 @@ public final class ArchitectureRules {
                         events.add(SimpleConditionEvent.violated(root,
                             root + " 의 " + String.join(", ", owners) + " 엔티티 검사 대상이 0개다"));
                     }
+                    // 이 규칙은 static 칸에 남는다. 타입 하나가 클래스 그래프 전체를 붙잡으므로 검사가 끝나면 비운다.
+                    idClasses.clear();
                 }
             }).as("EMBEDDED_IDS_WITH_ENTITIES: " + owners + " 영속 ID 는 엔티티와 같은 패키지에 둔다");
     }

@@ -10,15 +10,17 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.bifos.assistant.hermes.application.dto.ModelProviderCredentialWrite;
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HttpHermesModelProviderCredentialClient;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.testsupport.TestHermesProperties;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -37,7 +39,7 @@ class HttpHermesModelProviderCredentialClientTest {
         var builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         client = new HttpHermesModelProviderCredentialClient(
-            new HermesProperties("unused", BASE + "/", "test-dashboard-token", BASE, null, null, null, null));
+            TestHermesProperties.of("unused", BASE + "/", "test-dashboard-token", BASE));
         ReflectionTestUtils.setField(client, "client", builder.build());
     }
 
@@ -109,6 +111,23 @@ class HttpHermesModelProviderCredentialClientTest {
         server.reset();
         server.expect(requestTo(URL + "/image-check")).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
         assertThat(client.allowsNativeImages("p1", "sub-provider", "m1")).isFalse();
+        server.verify();
+    }
+
+
+    @Test
+    @DisplayName("단계가 쓰는 모델은 새 plugin 에만 보내고, 네 칸 쓰기의 본문에는 모델 칸이 없다")
+    void putsTierModelsOnlyWhenGiven() {
+        String four = "{\"profile\":\"p1\",\"provider\":\"sub\",\"value\":\"" + TOKEN + "\",\"revision\":\"r1\"}";
+        server.expect(requestTo(URL)).andExpect(content().json(four, JsonCompareMode.STRICT))
+            .andRespond(withSuccess("{\"changed\":true,\"refused\":false,\"reason\":null}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(URL))
+            .andExpect(content().json(four.replace("}", ",\"models\":[\"claude-sonnet-9-9\"]}"), JsonCompareMode.STRICT))
+            .andRespond(withSuccess("{\"changed\":true,\"refused\":false,\"reason\":null}", MediaType.APPLICATION_JSON));
+
+        client.putCredential("p1", "sub", TOKEN, "r1");
+        client.putCredential("p1", "sub", TOKEN, "r1", List.of("claude-sonnet-9-9"));
+
         server.verify();
     }
 }

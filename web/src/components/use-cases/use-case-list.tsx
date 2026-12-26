@@ -25,6 +25,7 @@ import { HiddenNotice, SuggestionSection } from "./catalog-sections";
 import { catalogActions } from "./catalog-actions";
 import { UseCaseDetail, type DetailTarget } from "./use-case-detail";
 import { CardIcon, CategoryIcon } from "./use-case-look";
+import { useShownReport } from "./use-shown-suggestions";
 import { useTaskCatalog } from "./use-task-catalog";
 
 async function readUseCases(): Promise<UseCases | string> {
@@ -101,7 +102,7 @@ function CategoryChips({
     <div
       role="group"
       aria-label="범주"
-      className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
+      className="-mx-1 flex gap-2 overflow-x-auto px-1 py-1.5"
     >
       {categories.map((filter) => (
         <button
@@ -111,7 +112,7 @@ function CategoryChips({
           data-testid="use-case-category"
           onClick={() => onSelect(filter)}
           className={cn(
-            "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm",
+            "touch-area flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm",
             filter === selected
               ? "border-primary bg-primary text-primary-foreground"
               : "border-border bg-card hover:bg-accent",
@@ -183,6 +184,7 @@ export function RecommendList() {
     sendInChat(startText(card.prompt, card.steps), router.push);
   }
 
+  const reportShown = useShownReport();
   const catalog = useTaskCatalog();
   const actions = catalogActions({
     catalog,
@@ -245,6 +247,7 @@ export function RecommendList() {
             all={selected !== ALL_CATEGORIES}
             preparing={preparing}
             onOpen={openDetail}
+            onShown={reportShown}
           />
           {shown && shown.available.length > 0 ? (
             <section aria-labelledby="use-cases-available">

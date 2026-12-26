@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.port.SyntheticBrowser;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
@@ -7,6 +8,7 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
 import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
@@ -64,7 +66,7 @@ public class McpBrowserTabCalls {
      * 없이 한다(ADR-20261128 / agent-browser, ADR-20261201 / browser-write-approval). 살펴보기는 꺼진 브라우저를 켜지 않는다.
      */
     static final Set<String> NAMES = checkTreeNames();
-    private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
+    private static final Pattern REF = Pattern.compile("^(?:f[1-9][0-9]{0,5})?e[1-9][0-9]{0,3}$");
     /** 넘기는 까닭이다. {@code payment} 는 모델이 누르는 순간 돈이 나가는 단추로 판단한 것이다. 서버는 단추 이름으로 다시 판정하지 않는다. */
     static final String HANDOFF_REASON = "handoff_reason";
     private static final Set<String> HANDOFF_REASONS = Set.of("payment", "other");
@@ -165,10 +167,17 @@ public class McpBrowserTabCalls {
 
 
     Map<String, Object> read(McpCaller caller, JsonNode id, JsonNode arguments) {
-        return withoutPurpose(caller, arguments).filter(args -> args.isEmpty() || args.size() == 1 && findable(args.get("find")))
+        return withoutPurpose(caller, arguments).filter(args -> args.isEmpty() || args.size() == 1 && (findable(args.get("find")) || continuable(args.get("text_from"))))
             .map(args -> response(id, isolated(caller) ? synthetic.invoke(caller, List.of(), false)
-                : args.isEmpty() ? tools.read(caller) : tools.find(caller, args.get("find").asString().strip())))
+                : args.isEmpty() ? tools.read(caller)
+                    : args.has("find") ? tools.find(caller, args.get("find").asString().strip()) : tools.readOn(caller, args.get("text_from").asString())))
             .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+    }
+
+
+    /** 앞 읽기가 준 다음 위치다. 서비스가 만든 모양이 아니면 받지 않는다. */
+    private static boolean continuable(JsonNode place) {
+        return place != null && place.isString() && ScreenRead.TextRest.isPlace(place.asString());
     }
 
 
@@ -205,11 +214,14 @@ public class McpBrowserTabCalls {
         JsonNode reason = arguments.get(HANDOFF_REASON);
         JsonNode purchase = arguments.get("purchase");
         JsonNode submission = arguments.get("submission");
+        // 결제로 넘길 때만 받는 주문서 요약이다. browser_handoff 의 order 와 같은 모양이다
+        JsonNode sheet = arguments.get("order");
+        Optional<Optional<PaymentHandoffs.Order>> order = McpPaymentCalls.orderOf(sheet);
         Optional<List<PageStep>> steps = steps(arguments.get("steps"));
-        if (steps.isEmpty() || handoff != null && !handoff.isBoolean() || purchase != null && !purchase.isBoolean()
+        if (steps.isEmpty() || order.isEmpty() || handoff != null && !handoff.isBoolean() || purchase != null && !purchase.isBoolean()
             || reason != null && (!reason.isString() || !HANDOFF_REASONS.contains(reason.asString()))
             || arguments.size() != 1 + (handoff == null ? 0 : 1) + (reason == null ? 0 : 1) + (purchase == null ? 0 : 1)
-                + (submission == null ? 0 : 1)) {
+                + (submission == null ? 0 : 1) + (sheet == null ? 0 : 1)) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         boolean stop = handoff != null && handoff.asBoolean();
@@ -218,6 +230,9 @@ public class McpBrowserTabCalls {
         }
         // 모델이 누르는 순간 돈이 나가는 단추로 판단해 넘겼다. 넘긴 카드를 결제 묶음으로 만든다
         boolean payment = reason != null && "payment".equals(reason.asString());
+        if (sheet != null && !payment) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
         if (submission != null) {
             if (stop || purchase == null || !purchase.asBoolean()) {
                 return invalidParams(id, INVALID_ARGUMENTS);
@@ -229,7 +244,7 @@ public class McpBrowserTabCalls {
         if (purchase != null && purchase.asBoolean() && !isolated(caller)) {
             return stop ? invalidParams(id, INVALID_ARGUMENTS) : response(id, tools.purchase(caller, steps.get()));
         }
-        return response(id, isolated(caller) ? synthetic.invoke(caller, steps.get(), stop) : tools.act(caller, steps.get(), stop, payment));
+        return response(id, isolated(caller) ? synthetic.invoke(caller, steps.get(), stop) : tools.act(caller, steps.get(), stop, payment, order.get().orElse(null)));
     }
 
 

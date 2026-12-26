@@ -15,6 +15,7 @@ import com.bifos.assistant.task.domain.type.TaskState;
 import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.task.infra.TaskRepository;
 import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -45,6 +46,7 @@ public class TaskFiring {
     private final TaskRepository tasks;
     private final TaskRunRepository runs;
     private final ProactiveCheckRepository checks;
+    private final AppUserRepository users;
     private final TaskNotices notices;
     private final TaskProperties properties;
     private final TransactionTemplate transactions;
@@ -60,7 +62,9 @@ public class TaskFiring {
         int created = 0;
         for (Long taskId : due) {
             try {
-                if (Boolean.TRUE.equals(transactions.execute(status -> fireOne(taskId, now)))) {
+                // 트랜잭션 밖에서 읽는다. 안에서 먼저 읽으면 잠금을 기다린 뒤에도 기다리기 전의 값을 본다
+                Long ownerUserId = tasks.findOwnerUserIdById(taskId).orElseThrow();
+                if (Boolean.TRUE.equals(transactions.execute(status -> fireOne(taskId, ownerUserId, now)))) {
                     created++;
                 }
             } catch (RuntimeException ex) {
@@ -72,11 +76,13 @@ public class TaskFiring {
 
 
     /**
-     * 작업 하나를 잠그고 다시 읽어 발화한다. 부르는 쪽의 트랜잭션 안에서 돈다.
+     * 작업 하나를 잠그고 다시 읽어 발화한다. 부르는 쪽의 트랜잭션 안에서 돈다. 발화 줄과 알림의 외래 키가 사용자 줄을 잠그므로, 고치기와 다시 켜기({@link TaskService})처럼
+     * 사용자 줄을 먼저 잠근다.
      *
      * @return 새 줄을 만들었으면 true
      */
-    private boolean fireOne(Long taskId, Instant now) {
+    private boolean fireOne(Long taskId, Long ownerUserId, Instant now) {
+        users.findByIdForUpdate(ownerUserId);
         Task task = tasks.findByIdForUpdate(taskId).orElse(null);
         if (task == null
             || task.nextFireAt() == null
@@ -89,15 +95,18 @@ public class TaskFiring {
         ZoneId zone = serviceTime.zone();
         CronExpression cron = task.type() == TriggerType.CRON ? TaskSchedule.parseCron(task.cronExpr()) : null;
         Instant scheduled = task.nextFireAt();
-        boolean late = scheduled.plus(properties.missedGrace()).isBefore(now);
         TaskRunStatus outcome = TaskRunStatus.QUEUED;
         TaskRunReason reason = null;
-        if (late && task.missedPolicy() == MissedPolicy.SKIP) {
-            outcome = TaskRunStatus.SKIPPED;
-            reason = TaskRunReason.MISSED;
-        } else if (late && cron != null) {
-            Instant latest = TaskSchedule.latestAtOrBefore(cron, zone, scheduled, now);
-            scheduled = latest == null ? scheduled : latest;
+        if (isLate(scheduled, now)) {
+            // 여러 회차가 밀렸으면 가장 늦은 회차로 정한다. 그 회차가 유예 안이면 SKIP 이어도 놓친 것이 아니다
+            Instant latest = cron == null ? null : TaskSchedule.latestAtOrBefore(cron, zone, scheduled, now);
+            Instant last = latest == null ? scheduled : latest;
+            if (task.missedPolicy() == MissedPolicy.SKIP && isLate(last, now)) {
+                outcome = TaskRunStatus.SKIPPED;
+                reason = TaskRunReason.MISSED;
+            } else {
+                scheduled = last;
+            }
         }
         Instant next = cron == null ? null : TaskSchedule.nextAfter(cron, zone, now);
         task.advance(scheduled, next);
@@ -115,6 +124,12 @@ public class TaskFiring {
         runs.saveAndFlush(run);
         notices.announce(task, run);
         return true;
+    }
+
+
+    /** 예정 시각이 놓친 발화의 유예를 넘겼는가. */
+    private boolean isLate(Instant scheduled, Instant now) {
+        return scheduled.plus(properties.missedGrace()).isBefore(now);
     }
 
 

@@ -150,12 +150,12 @@ Naver 실행 선언의 `--no-env-file`로 Bun이 dashboard의 작업 디렉터�
 오류는 본문·경로·cause·stderr 없는 `{ok:false,error}`이며 compile timeout은 504다.
 compile·status MCP 왕복은 5초, start는 세션 확인과 spawn 대기를 포함해 60초다. 기존 call·execute와 동시 호출 4개 한도를 공유한다. 자동 재전송은 없다.
 adapter 자체는 원고와 인자·결과를 파일이나 로그에 남기지 않으며 자식 stderr를 버린다. HTTP 오류 응답에도 본문을 넣지 않는다.
-Python MCP SDK의 compile·start·status 진단은 `connector_diagnostics.py`가 호출별 ContextVar로 가린다. 본문과 ticket에 같은 정책을 적용한다.
-실제 emission logger 세 곳에 영구 Filter를 설치하고 stdio와 session 정리가 끝난 뒤 scope를 해제한다.
+Python MCP SDK의 compile·start·status 진단은 `connector/transport/diagnostics.py`가 호출별 ContextVar로 가린다. 본문과 ticket에 같은 정책을 적용한다.
+설치된 SDK 의 로거를 모두 찾아 영구 Filter를 설치하고 stdio와 session 정리가 끝난 뒤 scope를 해제한다.
 scope 안에서는 msg, args, 예외, stack과 formatter의 cached message를 제거해 고정 문자열만 남긴다.
 logger 이름, ERROR/WARNING 등급과 record 수, 정상 RPC 결과는 유지하며 scope 밖 로그는 바꾸지 않는다.
-지원 source와 필터 상태를 확인하지 못하면 자식 생성 전 고정 unavailable 503으로 끝난다.
-정확한 SDK source 계약과 갱신 절차는 [Hermes 계약](../../../../hermes/docs/contract/upgrade.md#private-snapshot-sdk-진단)이 갖는다.
+SDK 로거와 필터 상태를 확인하지 못하면 자식 생성 전 고정 unavailable 503으로 끝난다.
+보호 범위와 SDK 를 올릴 때의 확인은 [Hermes 계약](../../../../hermes/docs/contract/upgrade.md#private-snapshot-sdk-진단)이 갖는다.
 framework, 기존 gateway task, trajectory와 session 저장, 공개 A1 request_dump writer는 이 보호의 범위 밖이다.
 renderer는 기존 첨부 검사에 사용하며 생성한 HTML은 저장하거나 반환하지 않는다.
 
@@ -170,7 +170,7 @@ renderer는 기존 첨부 검사에 사용하며 생성한 HTML은 저장하거�
 
 기존 본문 20,000 code point 상한과 golden의 두 해시, caption·notes·반복 사진·미사용 asset 허용은 보존한다.
 사진의 권한과 지문 대응은 호출자가 검증한다. compile의 파일 검사만으로 실제 provider의 사진 identity를 증명하지 않는다.
-합성 stdio·HTTP 검사는 Python mcp 2.0.0과 TypeScript SDK 1.32.2으로 수행한다.
+합성 stdio·HTTP 검사는 Python mcp 2.3.0과 TypeScript SDK 1.32.2으로 수행한다.
 
 로컬 합성 테스트는 잘못된 stdout과 JSONRPC·notification validation, callback 예외의 전후 본문 노출을 검사한다.
 요청이 실패하면 고정 Hermes가 원고 본문과 사진을 진단 파일에 남길 수 있다. 이 위험을 감수한다. 본문 없는 writer 는 운영에 연결하지 않은 채 2026-12-02 에 지웠고, 공식 설정 추적은 [본문 없는 요청 진단](../../../../hermes/docs/contract/runs-api.md#본문-없는-요청-진단)과 [#518](https://github.com/jon890/fos-assistant/issues/518)이 갖는다.
@@ -419,7 +419,7 @@ FAILED는 명시적 저장 클릭 전 실패를 뜻하며 편집기 자동저장
 | `content_draft_preview` | `{draftId, revision, bindingId?}` | `ContentDraftSnapshotView`. canonical preview와 포함·빠진 사진 ID이며 파일명·경로·compiled payload는 없다 |
 | `content_draft_save` | `{snapshotId}` | `ContentDraftSaveRequestView`. 같은 snapshot의 재호출은 앞의 승인 줄과 job을 그대로 돌려준다 |
 
-정의와 처리는 `mcp.application.McpContentDraftSnapshots`가 맡고 등록 순서는 `content_draft_read` 뒤, `memory_remember` 앞이다.
+정의와 처리는 `mcp.tool.contentdraft.application.McpContentDraftSnapshots`가 맡고 등록 순서는 `content_draft_read` 뒤, `memory_remember` 앞이다.
 인자 검사와 오류 변환, 실행 전후 별도 읽기 트랜잭션의 현재 caller 검사는 「MCP와 배치」의 원고 도구와 같다. 사후 검사 실패는 이미 만든 snapshot·승인 줄을 되돌리지 않고 결과만 차단한다.
 bindingId는 선택 정수이고 소유자·profile·실행·파일 경로 인자는 받지 않는다. 실행할 profile과 플러그인은 그 바인딩에서 정한다.
 모델은 바인딩 번호를 알 경로가 없으므로 bindingId를 생략할 수 있다. 생략하면 서명된 origin의 에이전트에 붙은 요청자 연결 가운데 catalog가 snapshot을 선언한 플러그인의 바인딩이 정확히 하나일 때만 그것을 쓴다.
@@ -601,9 +601,9 @@ args, time과 nonce는 서명하지 않으며 현재 tool_call_id 중복 검사�
 
 예외 message와 cause를 결과로 보내거나 파싱하지 않으며 본문·revision을 로그 message에 넣지 않는다.
 catalog 등록 순서는 record_media_observation 뒤, memory_remember 앞에 write, read다.
-McpController는 두 위임 항목과 최소 공용 인자 오류 helper로 500줄 상한을 지킨다.
-인자 record와 파싱은 기존 McpDtos에 둔다.
-정의와 처리는 mcp.application.McpContentDraftTools가 맡고 범용 McpToolService에 원고 저장 책임을 추가하지 않는다.
+McpController는 원고 도구의 이름을 모르고 등록부(`McpToolRegistry`)로 부른다.
+인자 record는 도구마다 `mcp.tool.contentdraft.application.dto`에 두고, 본문은 ContentDraftInputReader가 검사한다.
+정의와 처리는 mcp.tool.contentdraft.application.McpContentDraftTools가 맡고 범용 McpToolService에 원고 저장 책임을 추가하지 않는다.
 fos-ctx REQUIRED_TOOLS, README의 계약·필수 목록, __init__.py 설명과 서명 실패 차단 시험을 함께 반영한다.
 catalog 생성자·순서, caller 불변 목록과 MCP 기능 문서의 전체 목록도 갱신한다.
 

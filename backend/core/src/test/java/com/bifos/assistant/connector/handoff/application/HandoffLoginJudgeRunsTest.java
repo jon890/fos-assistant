@@ -32,6 +32,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.TestModelAskRuns;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
@@ -70,8 +71,9 @@ class HandoffLoginJudgeRunsTest {
     private final LoginJudgePurge purge = mock(LoginJudgePurge.class);
     private final UserExecutionLimiter limiter = mock(UserExecutionLimiter.class);
     private final HandoffLoginJudgeRuns runs = new HandoffLoginJudgeRuns(executions, agents, profileChanges, users, modelTiers, judges,
-        new StaticListableBeanFactory(Map.of("recorder", recorder)).getBeanProvider(ExecutionRecorder.class), runtimes, purge,
-        new LoginJudgeProperties(ModelTier.INSTANT), limiter);
+        new StaticListableBeanFactory(Map.of("recorder", recorder)).getBeanProvider(ExecutionRecorder.class),
+        TestModelAskRuns.of(runtimes, limiter, recorder), purge,
+        new LoginJudgeProperties(ModelTier.INSTANT));
     private final Agent agent = mock(Agent.class);
     private final AgentExecution origin = mock(AgentExecution.class);
     private final AgentExecution judge = mock(AgentExecution.class);
@@ -95,8 +97,9 @@ class HandoffLoginJudgeRunsTest {
         when(users.findById(USER)).thenReturn(Optional.of(user));
         when(modelTiers.judgeChoice(any(CurrentUser.class), eq(agent), eq("personal-provider"), eq(ModelTier.INSTANT)))
             .thenReturn(new ResolvedModelTier(CHOICE, ModelTier.INSTANT));
-        when(recorder.startJudgment(any(), eq(agent), eq(CHOICE), eq(ModelTier.INSTANT), anyString(), any(ExecutionAdmission.class), eq(origin))).thenReturn(judge);
+        when(recorder.startJudgment(any(), eq(agent), eq(CHOICE), eq(ModelTier.INSTANT), anyString(), any(ExecutionAdmission.class), eq(origin), any())).thenReturn(judge);
         when(judge.id()).thenReturn(90L);
+        when(judge.userId()).thenReturn(USER);
         when(judge.hermesSessionId()).thenReturn("login-judge-x");
         when(runtimes.of(HERMES)).thenReturn(runtime);
         when(runtime.submit(any())).thenReturn("run-1");
@@ -109,7 +112,7 @@ class HandoffLoginJudgeRunsTest {
         ModelChoice personal = ModelChoice.of("personal-provider", "personal-fast", null);
         when(modelTiers.judgeChoice(any(CurrentUser.class), eq(agent), eq("personal-provider"), eq(ModelTier.INSTANT)))
             .thenReturn(new ResolvedModelTier(personal, ModelTier.INSTANT, "personal"));
-        when(recorder.startJudgment(any(), eq(agent), eq(personal), eq(ModelTier.INSTANT), anyString(), any(ExecutionAdmission.class), eq(origin)))
+        when(recorder.startJudgment(any(), eq(agent), eq(personal), eq(ModelTier.INSTANT), anyString(), any(ExecutionAdmission.class), eq(origin), any()))
             .thenReturn(judge);
         RunResult result = mock(RunResult.class);
         when(result.succeeded()).thenReturn(true);
@@ -137,7 +140,7 @@ class HandoffLoginJudgeRunsTest {
 
         assertThat(answer).contains("{\"login\": true}");
         ArgumentCaptor<String> session = ArgumentCaptor.forClass(String.class);
-        verify(recorder).startJudgment(any(), eq(agent), eq(CHOICE), eq(ModelTier.INSTANT), session.capture(), eq(ExecutionAdmission.CHILD), eq(origin));
+        verify(recorder).startJudgment(any(), eq(agent), eq(CHOICE), eq(ModelTier.INSTANT), session.capture(), eq(ExecutionAdmission.CHILD), eq(origin), any());
         assertThat(session.getValue()).startsWith("login-judge-");
         InOrder order = inOrder(judges, runtime);
         order.verify(judges).markJudge(90L);
@@ -183,7 +186,7 @@ class HandoffLoginJudgeRunsTest {
     @Test
     @DisplayName("사용자 실행 한도에 닿으면 실행을 보내지 않고 빈 값이다")
     void userBusyIsEmpty() {
-        when(recorder.startJudgment(any(), any(), any(), any(), anyString(), any(ExecutionAdmission.class), eq(origin)))
+        when(recorder.startJudgment(any(), any(), any(), any(), anyString(), any(ExecutionAdmission.class), eq(origin), any()))
             .thenThrow(new ApiException(ErrorCode.USER_BUSY, "busy"));
 
         assertThat(runs.run(request(false))).isEmpty();
@@ -202,7 +205,7 @@ class HandoffLoginJudgeRunsTest {
         when(agent.runtimeTarget()).thenReturn(new RuntimeTarget(RuntimeKind.ACP, "acp", "dad"));
         assertThat(runs.run(request(false))).isEmpty();
 
-        verify(recorder, never()).startJudgment(any(), any(), any(), any(), anyString(), any(ExecutionAdmission.class), eq(origin));
+        verify(recorder, never()).startJudgment(any(), any(), any(), any(), anyString(), any(ExecutionAdmission.class), eq(origin), any());
     }
 
 
@@ -213,7 +216,7 @@ class HandoffLoginJudgeRunsTest {
 
         assertThat(runs.run(request(true))).isEmpty();
         verify(runtime, never()).submit(any());
-        verify(recorder, never()).startJudgment(any(), any(), any(), any(), anyString(), any(), any());
+        verify(recorder, never()).startJudgment(any(), any(), any(), any(), anyString(), any(), any(), any());
     }
 
 
@@ -266,6 +269,25 @@ class HandoffLoginJudgeRunsTest {
 
         verify(runtime, never()).submit(any());
         verify(recorder).fail(judge, "LOGIN_JUDGE_STOPPED");
+    }
+
+
+    @Test
+    @DisplayName("끝난 판단의 기록을 지우는 동안 로그인을 그만둬도 이미 끝난 run 에 멈추라고 보내지 않는다")
+    void purgesAfterLeavingRunningJudges() {
+        RunResult result = mock(RunResult.class);
+        when(result.succeeded()).thenReturn(true);
+        when(result.output()).thenReturn("{}");
+        when(runtime.awaitCompletion(any(), eq("run-1"), eq(RunWait.LOGIN_JUDGMENT))).thenReturn(result);
+        doAnswer(invocation -> {
+            runs.stopFor(ORIGIN);
+            return null;
+        }).when(purge).purgeNow(judge, agent);
+
+        assertThat(runs.run(request(false))).contains("{}");
+
+        verify(purge).purgeNow(judge, agent);
+        verify(runtime, never()).stop(any(), anyString());
     }
 
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { loginExpiredText } from "@/lib/closed-login";
+import { ExpiredLogin } from "./expired-login";
 import { BrowserWaitRow } from "./browser-wait-row";
 import { ChevronRight } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
@@ -20,7 +20,6 @@ import type { Handoff } from "@/lib/handoff";
 import { DelegatedAskCard } from "./delegated-ask-card";
 import { HandoffCard } from "./handoff-list";
 import type { TaskCardActions } from "./task-card";
-import { touchTarget } from "./touch-target";
 import { WorkKindIcon, WorkReportSection } from "./work-report-view";
 import { handoffRetryProps, LineOffers } from "./work-steps-view";
 import { SubtaskStop } from "./work-subtask-stop";
@@ -50,11 +49,10 @@ export function WorkSubtaskRow({
   const look = rowLook(line.state);
   const active = taskActive(card);
   const rowRef = useRef<HTMLLIElement>(null);
-  // 화면은 라우트가 읽은 값을 그대로 받으므로 칸이 없을 수 있다.
-  const report = line.report ?? null;
+  const report = line.report;
   // 확인 필요인 줄과, 끝났는데 반영하지 않은 칸과 다음 할 일 단추가 남은 줄은 펼친 채 보인다(REQ13, DECISION53).
   // 시간이 지난 줄도 펼친 채 보여 그 단계의 카드와 그만두기를 보인다(multi-task-card design 「플러그인 카드 기다림과 단계 보기」).
-  // 단계 보고인 끝나지 않은 줄도 펼쳐 둔다. 고른 뒤 줄이 진행 중으로 바뀌어도 접히지 않아 단계 안의 카드가 줄 아래로 옮겨지지 않는다(rule-69).
+  // 단계 보고인 끝나지 않은 줄도 펼쳐 둔다. 고른 뒤 줄이 진행 중으로 바뀌어도 접히지 않아 단계 안의 카드가 줄 아래로 옮겨지지 않는다(rule-61).
   const defaultOpen =
     report !== null &&
     ((active && line.state === "NEEDS_ACTION") ||
@@ -110,7 +108,7 @@ export function WorkSubtaskRow({
       data-testid="work-subtask"
       data-subtask-id={line.subtaskId}
       data-state={line.state}
-      className="py-2 outline-none"
+      className="py-2.5 outline-none"
     >
       <div className="flex min-w-0 items-center gap-2">
         <AgentAvatar
@@ -144,7 +142,7 @@ export function WorkSubtaskRow({
           </div>
         ) : null}
       </div>
-      {!summaryFirst && <RowState line={line} />}
+      {!summaryFirst && <RowState line={line} actions={actions} />}
       <div className="pl-7">
         <RecentSteps card={card} line={line} actions={actions} />
       </div>
@@ -189,7 +187,13 @@ export function WorkSubtaskRow({
   );
 }
 
-function RowState({ line }: { line: SubtaskLine }) {
+function RowState({
+  line,
+  actions,
+}: {
+  line: SubtaskLine;
+  actions: TaskCardActions;
+}) {
   return (
     <>
       <p
@@ -199,7 +203,12 @@ function RowState({ line }: { line: SubtaskLine }) {
         {subtaskStateText(line)}
       </p>
       {line.timedOut === "LOGIN" && (
-        <p className="mt-1 pl-7 text-muted-foreground">{loginExpiredText}</p>
+        <p className="mt-1 pl-7 text-muted-foreground">
+          <ExpiredLogin
+            login={line.expiredLogin}
+            onReopen={actions.onReopenLogin}
+          />
+        </p>
       )}
       <BrowserWaitRow line={line} className="mt-1 pl-7" />
     </>
@@ -226,8 +235,7 @@ function RowName({
       aria-expanded={expanded}
       onClick={onToggle}
       className={cn(
-        touchTarget,
-        "flex min-w-0 items-center gap-1 rounded-sm text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+        "touch-area flex min-w-0 items-center gap-1 rounded-sm text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
       )}
     >
       <ChevronRight
@@ -272,7 +280,7 @@ function RowWaits({
   actions: TaskCardActions;
   renderApproval?: (actionId: string) => ReactNode;
 }) {
-  const asks = line.asks ?? [];
+  const asks = line.asks;
   return (
     <>
       {asks.length > 0 ? (

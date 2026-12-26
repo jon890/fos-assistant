@@ -18,7 +18,7 @@ import {
   runPositionCommand,
   type PositionRunOperations,
 } from "./position_run.ts";
-import { runDirectoryPaths } from "./run-dir.ts";
+import { runDirectoryPaths, type RunDirectoryPaths } from "./run-dir.ts";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "../lib/test-timeouts.ts";
 
 const directories: string[] = [];
@@ -242,14 +242,59 @@ function analysisResult(positionId: string) {
   };
 }
 
+function candidateContext(candidateContextVersion: string) {
+  return {
+    candidateContextVersion,
+    basisKey: "position-preferences" as const,
+    basisEmpty: false,
+    applicationStateReceived: false,
+    reused: false,
+  };
+}
+
+/** 수집이 끝난 실행 폴더에 빈 공고 묶음을 둔다. */
+function writePool(paths: RunDirectoryPaths): void {
+  writeJson(paths.postingCandidates, {
+    schemaVersion: 1,
+    collectionRunId: "collection-1",
+    collectedAt: "2026-09-23T00:00:00.000Z",
+    requestedSource: "all",
+    configuredSources: ["wanted"],
+    policy: {
+      selection: "llm",
+      activeDirectOnly: true,
+      fixedPreferenceKeywordsUsed: false,
+      sourcePriorityUsed: false,
+    },
+    candidates: [],
+    sourceDiagnostics: [],
+    errors: [],
+  });
+}
+
+/** 수집하고, 모델 대신 빈 순서를 고른 뒤 `prepare` 까지 돌린다. */
+async function collectAndPrepare(
+  directory: string,
+  options: Parameters<typeof runPositionCommand>[1],
+): Promise<number> {
+  await runPositionCommand(["collect", "--run", directory], options);
+  const { postingOrder } = runDirectoryPaths(directory);
+  writeJson(postingOrder, {
+    ...JSON.parse(readFileSync(postingOrder, "utf8")),
+    order: [],
+  });
+  return runPositionCommand(["prepare", "--run", directory], options);
+}
+
 function operations(
   overrides: Partial<PositionRunOperations> = {},
 ): PositionRunOperations {
   return {
     async prepareCandidateContext() {
-      return { candidateContextVersion: "position-preferences:v1" };
+      return candidateContext("position-preferences:v1");
     },
-    async collect() {
+    async collect(paths) {
+      writePool(paths);
       return 0;
     },
     async prepare(paths) {
@@ -257,6 +302,7 @@ function operations(
       return {
         passed: true,
         collectionRunId: "collection-1",
+        defaultPolicy: null,
         companyTierRunId: "company-tier-1",
         companyTierQueuedCount: 0,
         analysisRunId: "analysis-1",
@@ -303,6 +349,7 @@ function operations(
         analyzedNowCount: 1,
         reusedCount: 0,
         pendingCount: 0,
+        pendingSummary: "0건",
         personalExcludedCount: 0,
         failedCount: 0,
         warningSourceCount: 0,
@@ -329,7 +376,7 @@ test("collect는 후보자 맥락 확인이 실패하면 이유를 알리고 수
   const exitCode = await runPositionCommand(["collect", "--run", directory], {
     operations: operations({
       async prepareCandidateContext() {
-        throw new Error("후보자 맥락 문서가 없다: position-preferences");
+        throw new Error("--preferences 파일을 읽지 못했다");
       },
       async collect() {
         collected = true;
@@ -342,12 +389,49 @@ test("collect는 후보자 맥락 확인이 실패하면 이유를 알리고 수
 
   expect(exitCode).toBe(1);
   expect(collected).toBe(false);
-  // 스킬은 실패를 표준 오류 첫 줄로 전한다. 이유가 표준 출력으로만 나오면 어느 문서가 없는지 전하지 못한다.
+  // 스킬은 실패를 표준 오류 첫 줄로 전한다. 이유가 표준 출력으로만 나오면 어느 파일이 문제인지 전하지 못한다.
   expect(errors).toEqual([
-    "수집 전 확인 실패: 후보자 맥락 문서가 없다: position-preferences",
+    "수집 전 확인 실패: --preferences 파일을 읽지 못했다",
   ]);
-  expect(lines.join("\n")).not.toContain("후보자 맥락 문서가 없다");
+  expect(lines.join("\n")).not.toContain("--preferences");
   expect(existsSync(runDirectoryPaths(directory).analysisUpdates)).toBe(false);
+});
+
+test.each([
+  {
+    args: ["--preferences", "a.md", "--run-basis", "b.md"],
+    message: "하나만",
+  },
+  { args: ["--preferences"], message: "파일 경로가 필요" },
+  {
+    args: ["--application-state", "a.md", "--application-state", "b.md"],
+    message: "한 번만",
+  },
+])(
+  "collect는 기준 인자가 잘못되면 실행 폴더를 만들기 전에 거절한다: $args",
+  async ({ args, message }) => {
+    let created = false;
+    await expect(
+      runPositionCommand(["collect", ...args], {
+        operations: operations(),
+        createRunDirectory: () => {
+          created = true;
+          return workspace();
+        },
+        writeLine: () => undefined,
+      }),
+    ).rejects.toThrow(message);
+    expect(created).toBe(false);
+  },
+);
+
+test("기준 인자는 collect 만 받는다", async () => {
+  await expect(
+    runPositionCommand(
+      ["finalize", "--run", workspace(), "--preferences", "a.md"],
+      { operations: operations(), writeLine: () => undefined },
+    ),
+  ).rejects.toBeInstanceOf(PositionRunUsageError);
 });
 
 test("collect는 후보자 맥락 확인이 통과하면 수집한다", async () => {
@@ -360,9 +444,10 @@ test("collect는 후보자 맥락 확인이 통과하면 수집한다", async ()
     operations: operations({
       async prepareCandidateContext(paths) {
         preparedPath = paths.candidateContext;
-        return { candidateContextVersion: "position-preferences:v4" };
+        return candidateContext("position-preferences:v4");
       },
-      async collect() {
+      async collect(paths) {
+        writePool(paths);
         collected = true;
         return 0;
       },
@@ -389,22 +474,23 @@ test("collect는 --run이 없으면 임시 디렉터리를 만들고 첫 줄에 
   expect(exitCode).toBe(0);
   expect(existsSync(lines[0])).toBe(true);
   expect(lines[0]).toStartWith(tmpdir());
-  expect(lines.join("\n")).toContain(
-    runDirectoryPaths(lines[0]).analysisUpdates,
+  expect(lines).toContain(
+    `볼 순서 작성: ${runDirectoryPaths(lines[0]).postingOrder}`,
   );
+  expect(lines.at(-1)).toBe("다음 명령: prepare");
 });
 
 test.each([
   { companyCount: 1, expected: "companyTierQueue", absent: "analysisQueue" },
   { companyCount: 0, expected: "analysisQueue", absent: "companyTierQueue" },
 ] as const)(
-  "collect는 다음 단계 큐 하나만 남긴다: $expected",
+  "prepare는 다음 단계 큐 하나만 남긴다: $expected",
   async (current) => {
     const directory = workspace();
     const paths = runDirectoryPaths(directory);
     writeJson(paths[current.absent], { stale: true });
 
-    await runPositionCommand(["collect", "--run", directory], {
+    await collectAndPrepare(directory, {
       operations: operations({
         async prepare(runPaths) {
           writeJson(
@@ -416,6 +502,7 @@ test.each([
           return {
             passed: true,
             collectionRunId: "collection-1",
+            defaultPolicy: null,
             companyTierRunId: "company-tier-1",
             companyTierQueuedCount: current.companyCount,
             analysisRunId: current.companyCount === 0 ? "analysis-1" : null,
@@ -445,18 +532,19 @@ test.each([
   },
 );
 
-test("collect는 회사 판정 큐의 실행 ID로 결과 틀을 만들고 대상 수를 알린다", async () => {
+test("prepare는 회사 판정 큐의 실행 ID로 결과 틀을 만들고 대상 수를 알린다", async () => {
   const directory = workspace();
   const paths = runDirectoryPaths(directory);
   const lines: string[] = [];
 
-  await runPositionCommand(["collect", "--run", directory], {
+  await collectAndPrepare(directory, {
     operations: operations({
       async prepare(runPaths) {
         writeJson(runPaths.companyTierQueue, companyTierQueue());
         return {
           passed: true,
           collectionRunId: "collection-1",
+          defaultPolicy: null,
           companyTierRunId: "company-tier-1",
           companyTierQueuedCount: 1,
           analysisRunId: null,
@@ -483,17 +571,18 @@ test("collect는 회사 판정 큐의 실행 ID로 결과 틀을 만들고 대�
   );
 });
 
-test("collect는 실패한 수집기를 진단 코드별로 알리고 판정을 이어 가라고 안내한다", async () => {
+test("prepare는 실패한 수집기를 진단 코드별로 알리고 판정을 이어 가라고 안내한다", async () => {
   const directory = workspace();
   const lines: string[] = [];
 
-  const exitCode = await runPositionCommand(["collect", "--run", directory], {
+  const exitCode = await collectAndPrepare(directory, {
     operations: operations({
       async prepare(runPaths) {
         writeJson(runPaths.companyTierQueue, companyTierQueue());
         return {
           passed: true,
           collectionRunId: "collection-1",
+          defaultPolicy: null,
           companyTierRunId: "company-tier-1",
           companyTierQueuedCount: 1,
           analysisRunId: null,
@@ -563,12 +652,12 @@ test("schema는 모르는 이름이나 남는 인자를 거절한다", async () 
   }
 });
 
-test("collect는 공고 분석 큐의 실행 ID로 결과 틀을 만들고 대상 수를 알린다", async () => {
+test("prepare는 공고 분석 큐의 실행 ID로 결과 틀을 만들고 대상 수를 알린다", async () => {
   const directory = workspace();
   const paths = runDirectoryPaths(directory);
   const lines: string[] = [];
 
-  await runPositionCommand(["collect", "--run", directory], {
+  await collectAndPrepare(directory, {
     operations: operations(),
     writeLine: (line) => lines.push(line),
   });
@@ -862,7 +951,7 @@ test("네 하위 명령의 stdout은 회사명과 공고 본문을 내지 않는
     writeLine: (line: string) => lines.push(line),
   };
 
-  await runPositionCommand(["collect", "--run", directory], options);
+  await collectAndPrepare(directory, options);
   writeJson(paths.companyTierQueue, { secret });
   writeJson(paths.companyTierUpdates, { secret });
   await runPositionCommand(
@@ -877,7 +966,7 @@ test("네 하위 명령의 stdout은 회사명과 공고 본문을 내지 않는
   expect(readFileSync(paths.analysisQueue, "utf8")).toContain(secret);
 });
 
-test("앞 단계가 만든 큐가 없으면 직접 만들라고 하지 않고 collect 부터 다시 하라고 알린다", async () => {
+test("앞 단계가 만든 큐가 없으면 직접 만들라고 하지 않고 앞 단계 명령을 다시 하라고 알린다", async () => {
   // 실측(2026-11-23): collect 가 죽은 뒤 finalize 를 불렀고, 큐를 「작성한 뒤 다시 실행」 하라는 문구가 나왔다.
   const directory = workspace();
   writeJson(join(directory, "company-tier-updates.json"), {});

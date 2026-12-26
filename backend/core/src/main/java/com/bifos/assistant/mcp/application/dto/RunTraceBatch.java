@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.application.dto;
 
-import com.bifos.assistant.orchestration.application.dto.ToolTraceRecord;
+import com.bifos.assistant.orchestration.trace.application.dto.ToolTraceRecord;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -112,7 +112,8 @@ public final class RunTraceBatch {
             errorMessage,
             startedAt(item),
             describedToolNames(item),
-            arguments);
+            arguments,
+            handedOff(item));
     }
 
 
@@ -133,6 +134,13 @@ public final class RunTraceBatch {
             }
         }
         return names;
+    }
+
+
+    /** plugin 이 거짓이라고 알렸을 때만 끝난 호출이다. 칸이 없거나 모양이 틀리면 끝났는지 알 수 없어 참으로 본다. */
+    private static boolean handedOff(JsonNode item) {
+        JsonNode value = item.get("handed_off");
+        return value == null || !value.isBoolean() || value.booleanValue();
     }
 
 
