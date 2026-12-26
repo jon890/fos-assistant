@@ -43,8 +43,12 @@ import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
+import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
+import com.bifos.assistant.mcp.browser.application.MoneyActionJudge;
+import com.bifos.assistant.mcp.browser.application.MoneyPressGate;
 import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
+import com.bifos.assistant.mcp.browser.application.dto.MoneyPress;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
 import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
@@ -73,6 +77,7 @@ import org.junit.jupiter.api.Test;
  */
 class ChoiceOrderSheetActTest {
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
+    private static final MoneyPress MONEY = new MoneyPress(MoneyPress.Kind.NONE, false, "약관 칸을 켠다");
     private static final List<PageStep> AGREE = List.of(PageStep.click("e1"));
     private static final List<PageStep> PAY = List.of(PageStep.click("e3"));
 
@@ -117,7 +122,8 @@ class ChoiceOrderSheetActTest {
         var pages = new BrowserWorkPages();
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, frames, acts, access, grant, logs, trail, ownedSites,
             guard, TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
-            RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices());
+            RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(),
+            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty()), grant, new McpBrowserRetries(), RESOURCES, sites));
         shows(true, "[필수] 결제 대행 서비스 약관 동의");
         tools.read(caller);
     }
@@ -175,13 +181,13 @@ class ChoiceOrderSheetActTest {
     @Test
     @DisplayName("승인받은 주문서의 필수 약관은 purchase 를 빼고 켜도 화면이 바뀌었다고 하지 않고 바로 켠다. 누르기 도구와 묶음 조작이 같다")
     void agreesWithoutPurchase() {
-        assertThat(tools.act(caller, AGREE, false).toString()).contains("\"done\":1");
+        assertThat(tools.act(caller, AGREE, false, MONEY).toString()).contains("\"done\":1");
         assertThat(tools.click(caller, "e1").toString()).contains("\"done\":1");
-        assertThat(tools.purchase(caller, AGREE).toString()).as("purchase 를 붙인 조작").contains("\"done\":1");
+        assertThat(tools.purchase(caller, AGREE, MONEY).toString()).as("purchase 를 붙인 조작").contains("\"done\":1");
         pressed(3, AGREE);
 
         List<PageStep> both = List.of(PageStep.click("e1"), PageStep.click("e2"));
-        assertThat(tools.act(caller, both, false).toString()).contains("\"done\":1");
+        assertThat(tools.act(caller, both, false, MONEY).toString()).contains("\"done\":1");
         pressed(1, both);
         verify(acts, never()).act(any(), any(), any(), any(), anyBoolean(), any());
     }
@@ -190,8 +196,8 @@ class ChoiceOrderSheetActTest {
     @Test
     @DisplayName("승인받은 주문서의 결제 단추는 purchase 없이 누르지 않고, 화면이 바뀌었다는 답 대신 까닭과 제출하는 방법을 알린다. 약관과 묶어 보내도 하나도 누르지 않는다")
     void refusesPaymentButtonWithReason() {
-        for (String told : List.of(tools.act(caller, PAY, false).toString(), tools.click(caller, "e3").toString(),
-            tools.act(caller, List.of(PageStep.click("e1"), PageStep.click("e3")), false).toString())) {
+        for (String told : List.of(tools.act(caller, PAY, false, MONEY).toString(), tools.click(caller, "e3").toString(),
+            tools.act(caller, List.of(PageStep.click("e1"), PageStep.click("e3")), false, MONEY).toString())) {
             assertThat(told).contains("purchase_required", "purchase=true", "submission").doesNotContain("page_changed");
         }
         verify(acts, never()).assigned(any(), any(), any(), any(), any(), any());
@@ -203,8 +209,8 @@ class ChoiceOrderSheetActTest {
     @Test
     @DisplayName("일반 읽기가 결제라고 표시한 요소는 purchase 없이 누르지 않고 제출하는 방법을 알린다")
     void refusesElementMarkedAsPayment() {
-        for (String told : List.of(tools.act(caller, List.of(PageStep.click("e4")), false).toString(), tools.click(caller, "e4").toString(),
-            tools.act(caller, List.of(PageStep.click("e1"), PageStep.click("e4")), false).toString())) {
+        for (String told : List.of(tools.act(caller, List.of(PageStep.click("e4")), false, MONEY).toString(), tools.click(caller, "e4").toString(),
+            tools.act(caller, List.of(PageStep.click("e1"), PageStep.click("e4")), false, MONEY).toString())) {
             assertThat(told).contains("purchase_required").doesNotContain("\"done\":1");
         }
         verify(acts, never()).assigned(any(), any(), any(), any(), any(), any());
@@ -240,7 +246,7 @@ class ChoiceOrderSheetActTest {
     void reportsRealChange() {
         shows(true, "[선택] 광고 수신 동의");
 
-        for (String told : List.of(tools.act(caller, AGREE, false).toString(), tools.click(caller, "e1").toString(), tools.purchase(caller, AGREE).toString())) {
+        for (String told : List.of(tools.act(caller, AGREE, false, MONEY).toString(), tools.click(caller, "e1").toString(), tools.purchase(caller, AGREE, MONEY).toString())) {
             assertThat(told).contains("page_changed");
         }
         verify(acts, never()).assigned(any(), any(), any(), any(), any(), any());
@@ -255,7 +261,7 @@ class ChoiceOrderSheetActTest {
         tools.read(caller);
         List<PageStep> both = List.of(PageStep.click("e1"), PageStep.click("e2"));
 
-        assertThat(tools.act(caller, both, false).get("isError")).isEqualTo(false);
+        assertThat(tools.act(caller, both, false, MONEY).get("isError")).isEqualTo(false);
 
         verify(acts).act(any(), any(), any(), eq(both), eq(false), any());
     }

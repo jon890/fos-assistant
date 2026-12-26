@@ -469,6 +469,33 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /**
+     * 앞선 결제가 정리되지 않아 구매 단추를 누르지 않을 까닭이다. 보낸 결제의 결과를 기다리거나, 넘긴 주문서가 정리되지 않았거나, 승인한 뒤 돌려받은 화면이 있다. 없으면 비어 있다.
+     *
+     * <p>주문서를 다시 여는 중이면 같은 주문의 자리를 다시 잡아야 하므로, 승인에 묶이지 않은 화면은 막지 않는다.
+     */
+    public Optional<PurchaseActOutcome> unsettled(McpCaller caller, ScreenRead screen) {
+        if (!usesChoice(caller)) {
+            return Optional.empty();
+        }
+        var checking = checkingOrders(caller);
+        if (checking.isPresent()) {
+            return checking;
+        }
+        if (reopeningSheet(caller).isPresent() && !available(caller, screen)) {
+            return Optional.empty();
+        }
+        try {
+            submissions.requireReady(caller.originExecution());
+        } catch (PurchaseSubmissions.NotReady ex) {
+            return Optional.of(notReady(caller, ex));
+        } catch (PurchaseSubmissions.SheetHanded ex) {
+            return Optional.of(sheetHanded(ex));
+        }
+        return handedSheetEnded(caller).map(reason -> sheetHanded(new PurchaseSubmissions.SheetHanded("주문서를 이미 사람에게 넘겼다. " + reason)));
+    }
+
+
     private static PurchaseActOutcome sheetHanded(PurchaseSubmissions.SheetHanded why) {
         return new PurchaseActOutcome(true, Map.of("status", "purchase_already_handed", "message", why.getMessage() + " 결제 단추는 누르지 않았다."));
     }

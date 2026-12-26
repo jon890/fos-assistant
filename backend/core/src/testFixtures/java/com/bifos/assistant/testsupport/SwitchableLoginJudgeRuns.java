@@ -31,7 +31,7 @@ public final class SwitchableLoginJudgeRuns implements LoginJudgeRuns {
     }
 
 
-    /** 판단 실행이 도는 동안 할 일을 하고 답하게 한다. 판단 사이에 다른 요청이 끼어드는 순서를 만들 때 쓴다. */
+    /** 판단 실행이 도는 동안 할 일을 하고 답하게 한다. null 을 주면 시간이 넘은 판단처럼 답이 없다. 판단 사이에 다른 요청이 끼어드는 순서를 만들 때 쓴다. */
     public void answer(Function<LoginJudgeRun, String> run) {
         answer.set(run);
     }
@@ -46,7 +46,7 @@ public final class SwitchableLoginJudgeRuns implements LoginJudgeRuns {
     public Optional<String> run(LoginJudgeRun run) {
         Function<LoginJudgeRun, String> fixed = answer.get();
         if (fixed != null) {
-            return Optional.of(fixed.apply(run));
+            return Optional.ofNullable(fixed.apply(run));
         }
         if (PaymentOrderJudge.INSTRUCTIONS.equals(run.instructions())) {
             throw new AssertionError("결제 내역 판정의 답을 정하지 않았다. 내역 줄을 보고하는 테스트는 판정 답을 먼저 정한다");
