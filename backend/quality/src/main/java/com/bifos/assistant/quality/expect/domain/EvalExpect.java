@@ -37,6 +37,14 @@ public final class EvalExpect {
     }
 
 
+    /** 적은 칸의 이름과 값이다. 적은 순서다. */
+    public Map<String, Object> byName() {
+        Map<String, Object> named = new LinkedHashMap<>();
+        values.forEach((key, value) -> named.put(key.name(), value));
+        return named;
+    }
+
+
     /** 그 칸을 이 값으로 적은 기대다. null 이나 칸의 빈 값이면 적지 않은 것과 같다. */
     public <T> EvalExpect with(ExpectKey<T> key, T value) {
         Map<ExpectKey<?>, Object> next = new LinkedHashMap<>(values);

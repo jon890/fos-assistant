@@ -102,7 +102,7 @@ abstract class FinancialConnectorTestBase {
     static final Set<String> RESETTABLE = Set.of("configure", "counters");
     /** plugin 의 준비와 실행이 요청 본문 {@code values} 로 받을 칸 값이다. plugin 은 profile {@code .env} 를 읽지 않는다. */
     static final Map<String, String> FIELD_VALUES = Map.of("client_id", "fake-client-id-for-tests", "client_secret", "fake-client-secret-for-tests", "account", "7");
-    private static final ConnectorRequestValuesSource REQUEST_VALUES = (profile, connectorId) -> Optional.of(new ConnectorRequestValues(FIELD_VALUES, null));
+    private static final ConnectorRequestValuesSource REQUEST_VALUES = (profile, connectorId) -> Optional.of(new ConnectorRequestValues(FIELD_VALUES, null, null));
 
     /** 이 클래스의 검사가 함께 쓰는 plugin 프로세스다. JUnit 이 클래스를 차례로 돌리므로 한 번에 하나만 살아 있다. */
     static SharedPlugin shared;

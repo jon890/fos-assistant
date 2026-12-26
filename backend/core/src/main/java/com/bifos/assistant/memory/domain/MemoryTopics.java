@@ -4,6 +4,8 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
+import java.util.Objects;
+import java.util.Set;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -73,6 +75,13 @@ public final class MemoryTopics {
             && memory.status() == MemoryStatus.ACCEPTED
             && memory.supersededByMemoryId() == null
             && topicEntry(memory.entryType(), memory.collection());
+    }
+
+
+    /** 그 사용자의 그 collection 들에 남은 제안(개인 범위의 {@code PROPOSED} 줄)인가. */
+    public static boolean proposal(Memory memory, Long userId, Set<String> collections) {
+        return memory.scope() == MemoryScope.USER && Objects.equals(memory.ownerUserId(), userId)
+            && memory.status() == MemoryStatus.PROPOSED && collections.contains(memory.collection());
     }
 
 

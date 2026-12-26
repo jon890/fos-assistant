@@ -50,7 +50,7 @@ Control Plane 이 올린 스킬을 저장하고 게시하는 규칙은 [`docs/fe
 **Hermes 는 스킬 본문에서 `${HERMES_SKILL_DIR}` 와 `${HERMES_SESSION_ID}` 만 바꾸고, Claude Code 의 `${CLAUDE_PLUGIN_ROOT}` 같은 다른 `${이름}` 은 그대로 둔다.**
 근거는 [`agent/skill_preprocessing.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/skill_preprocessing.py#L17) 의 `_SKILL_TEMPLATE_RE` 이고 실측하지는 않았다. `skills.template_vars` 를 끄면 두 이름도 바꾸지 않는다.
 그대로 남은 `${이름}` 은 모델이 셸 명령에 옮겨 쓰면 셸이 실행 공간의 env 로 푼다. 그 env 는 셸 설정의 `docker_env` 로 들어간다([profile 별 실행 공간 설정](sandbox.md#profile-마다-다른-설정을-읽는다)).
-플러그인의 에이전트용 스킬은 이 동작에 기대어, 셸 설정이 요구 env 를 넘길 때만 설치된다([ADR-20261120 / plugin-agent-skills](../adr/ADR-20261120-plugin-agent-skills.md)). Hermes 를 올릴 때 치환 목록이 늘었는지 다시 본다.
+플러그인의 에이전트용 스킬은 이 동작에 기대어, 셸 설정이 요구 env 를 넘길 때만 설치된다([ADR-20261201 / plugin-sandbox-mount](../../../connectors/docs/adr/ADR-20261201-plugin-sandbox-mount.md)). Hermes 를 올릴 때 치환 목록이 늘었는지 다시 본다.
 
 #### `skill_manage` 만 빼는 설정
 

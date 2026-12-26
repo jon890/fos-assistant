@@ -4,6 +4,8 @@
 PR1(큰 비서)은 웹만 바꾼다. PR2(원 배지 없애기)는 웹과, 관리자용 에이전트 응답의 칸 하나(`primary`)를 바꾼다(스펙 DECISION24). Hermes, 사건 형식, 저장 데이터는 바뀌지 않는다.
 캐릭터 그림(`AgentJelly`), 에이전트 캐릭터(`AgentAvatar`), 상태 고르기(`lib/jelly-mood.ts`)는 [에이전트 아바타 설계](../agent-avatar/design.md)의 것을 그대로 쓰고, 이 설계는 놓는 자리와 크기, 이름 아래 한 줄, 원 배지 자리만 정한다.
 
+개정(2026-12-26, [골라 쓰는 비서 모습 설계](../assistant-avatars/design.md)): 아래의 `AgentJelly` 자리는 사용자가 고른 아바타 팩을 그리는 `AvatarFigure` 다. 로그인 화면은 기본 팩이다. `lib/jelly-mood.ts` 는 `lib/avatar-look.ts`, `useJellyFace` 는 `useAssistantFace` 다.
+
 ## 요구사항 연결
 
 | ID | 해결 방법 |

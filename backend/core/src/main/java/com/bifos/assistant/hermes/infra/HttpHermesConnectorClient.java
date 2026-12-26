@@ -21,6 +21,7 @@ import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorToolListing;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -164,8 +165,8 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         body.put(PROFILE, profile);
         body.put("hermes_tool", hermesTool);
         body.set("args", args);
-        HermesConnectorBodies.putValues(body, HermesConnectorBodies.lookup(requestValues, profile, connectorId));
-        return used(profile, connectorId, HttpHermesConnectorGuard.execute(executeClient, baseUrl, token, connectorId, body));
+        Instant revision = putBindingValues(body, profile, connectorId);
+        return used(profile, connectorId, revision, HttpHermesConnectorGuard.execute(executeClient, baseUrl, token, connectorId, body));
     }
 
 
@@ -175,31 +176,33 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         ObjectNode body = MAPPER.createObjectNode();
         body.putObject("file").put("address", address).put("name", name).put("type", type)
             .put("content_base64", Base64.getEncoder().encodeToString(content));
-        HermesConnectorBodies.putValues(body, Optional.of(new ConnectorRequestValues(values, tokenUrl)));
+        HermesConnectorBodies.putValues(body, Optional.of(new ConnectorRequestValues(values, tokenUrl, null)));
         return HttpHermesConnectorGuard.sendFile(executeClient, baseUrl, token, connectorId, body);
     }
 
 
     @Override
     public CallResult prepare(String profile, String connectorId, String hermesTool, String argsJson) {
-        return used(profile, connectorId, HttpHermesConnectorGuard.prepare(
-            prepareClient, baseUrl, token, connectorId, withValues(HttpHermesConnectorGuard.body(profile, hermesTool, argsJson), profile, connectorId)));
+        ObjectNode body = HttpHermesConnectorGuard.body(profile, hermesTool, argsJson);
+        Instant revision = putBindingValues(body, profile, connectorId);
+        return used(profile, connectorId, revision, HttpHermesConnectorGuard.prepare(prepareClient, baseUrl, token, connectorId, body));
     }
 
 
     @Override
     public CallResult prepareOffer(String profile, String connectorId, String hermesTool, String argsJson) {
-        return usedInPurchase(profile, connectorId, HttpHermesConnectorGuard.offer(
-            offerClient, baseUrl, token, connectorId, withValues(HttpHermesConnectorGuard.body(profile, hermesTool, argsJson), profile, connectorId)));
+        ObjectNode body = HttpHermesConnectorGuard.body(profile, hermesTool, argsJson);
+        Instant revision = putBindingValues(body, profile, connectorId);
+        return usedInPurchase(profile, connectorId, revision, HttpHermesConnectorGuard.offer(offerClient, baseUrl, token, connectorId, body));
     }
 
 
     @Override
     public CallResult executeApproved(
         String profile, String connectorId, String hermesTool, ConnectorApprovedExecution execution) {
-        return usedInPurchase(profile, connectorId, HttpHermesConnectorGuard.execute(
-            executeClient, baseUrl, token, connectorId,
-            withValues(HttpHermesConnectorGuard.approved(profile, hermesTool, execution), profile, connectorId)));
+        ObjectNode body = HttpHermesConnectorGuard.approved(profile, hermesTool, execution);
+        Instant revision = putBindingValues(body, profile, connectorId);
+        return usedInPurchase(profile, connectorId, revision, HttpHermesConnectorGuard.execute(executeClient, baseUrl, token, connectorId, body));
     }
 
 
@@ -208,18 +211,18 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
      * {@code AUTH_REQUIRED}, {@code UNKNOWN})를 낸다. 새 상태를 잘못 세지 않게 {@link PurchaseAnswer} 만 사용으로 본다.
      * 상품 카드 원문과 증권 주문처럼 {@code status} 칸이 없는 성공도 사용이다. 다른 도구의 {@code status} 는 뜻이 달라 이 두 경로에서만 본다.
      */
-    private CallResult usedInPurchase(String profile, String connectorId, CallResult result) {
+    private CallResult usedInPurchase(String profile, String connectorId, Instant revision, CallResult result) {
         boolean answered = result.result() == null || !result.result().has("status")
             || PurchaseAnswer.known(result.result().path("status").asString(""));
-        return answered ? used(profile, connectorId, result) : result;
+        return answered ? used(profile, connectorId, revision, result) : result;
     }
 
 
     /** 성공한 호출만 알리고 결과를 그대로 돌려준다. 사람에게 넘기고 멈춘 결과는 끝나지 않은 일이라 알리지 않는다. 이미 실행된 호출의 결과를 알림 실패로 잃지 않게 예외는 종류만 남긴다. */
-    private CallResult used(String profile, String connectorId, CallResult result) {
+    private CallResult used(String profile, String connectorId, Instant revision, CallResult result) {
         if (result.ok() && !result.handedOff()) {
             try {
-                events.publishEvent(new ConnectorCallSucceeded(profile, connectorId));
+                events.publishEvent(new ConnectorCallSucceeded(profile, connectorId, revision));
             } catch (RuntimeException ex) {
                 log.warn("커넥터 호출의 성공을 알리지 못했다 profile={} connector={} reason={}", profile, connectorId, ex.getClass().getSimpleName());
             }
@@ -228,12 +231,14 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     }
 
 
-    /** 만든 본문에 그 바인딩의 연결 값을 넣는다. 본문을 만들지 못했으면(null) 그대로 둔다. */
-    private ObjectNode withValues(ObjectNode body, String profile, String connectorId) {
-        if (body != null) {
-            HermesConnectorBodies.putValues(body, HermesConnectorBodies.lookup(requestValues, profile, connectorId));
+    /** 만든 본문에 그 바인딩의 연결 값을 넣고 그 값의 연결 개정을 돌려준다. 본문을 만들지 못했거나(null) 값이 없으면 null 이다. */
+    private Instant putBindingValues(ObjectNode body, String profile, String connectorId) {
+        if (body == null) {
+            return null;
         }
-        return body;
+        Optional<ConnectorRequestValues> values = HermesConnectorBodies.lookup(requestValues, profile, connectorId);
+        HermesConnectorBodies.putValues(body, values);
+        return values.map(ConnectorRequestValues::revision).orElse(null);
     }
 
 

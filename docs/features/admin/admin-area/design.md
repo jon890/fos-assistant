@@ -58,7 +58,7 @@
 | --- | --- |
 | `app/admin/page.tsx` | 넘기기 대신 요약 부품을 그린다 |
 | `app/api/admin/overview/failures/route.ts`, `.../monthly/route.ts` | Control Plane 으로 그대로 넘긴다(`app/api/admin/workspaces/route.ts` 와 같은 모양) |
-| `components/admin/admin-overview.tsx` | 머리와 카드 둘, 그 아래 「개발 문서」(`/dev-docs`) 링크. 카드마다 읽기, 실패, 다시 읽기 상태를 따로 갖는다 |
+| `components/admin/admin-overview.tsx` | 머리와 카드 둘. 카드마다 읽기, 실패, 다시 읽기 상태를 따로 갖는다 |
 | `components/shell/admin-shell.tsx` | 다섯 줄 메뉴와 탭, 서랍 |
 
 카드 안의 시각은 `formatWhen`, 에이전트 이름이 없을 때는 `agentLabel`(`web/packages/shared/src/lib/format.ts`)을 쓴다. 실행 기록 표와 같은 함수다. 금액은 `formatAmount` 로 쓴다(요약 탭과 같다).
@@ -92,4 +92,4 @@
 
 ## 결정 기록 연결
 
-없음: 되돌리기 어려운 장기 결정이 없다. 남의 실행을 열지 않는 규칙은 기존 실행 상세 API 의 권한과 [ADR-063](../../../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md) 을 그대로 따른다.
+없음: 되돌리기 어려운 장기 결정이 없다. 남의 실행을 열지 않는 규칙은 기존 실행 상세 API 의 권한과 [관리자 영역의 정한 규칙](../../platform/users/README.md#정한-규칙) 을 그대로 따른다.

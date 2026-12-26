@@ -41,6 +41,8 @@ public record WorkCreated(Long workId, List<Long> subtaskIds, Refusal refusal, S
         AGENT_UNAVAILABLE,
         AGENT_DISABLED,
         ORIGINAL_UNAVAILABLE,
+        /** 고른 모델 단계가 없거나 비었다. 글에 고를 수 있는 단계를 담는다 */
+        MODEL_TIER_UNAVAILABLE,
         /** 마무리했거나 그만둔 일에 더하려 했다 */
         WORK_FINISHED,
         /** 요청자의 그 대화의 일이나 하위 작업이 아니다. 없는 번호와 같다 */

@@ -10,7 +10,7 @@ import java.util.Optional;
  * 생성자가 모두 받으므로 종류를 더하면서 칸을 빠뜨리면 컴파일되지 않는다. 다른 클래스는 종류별 글이나 이름을 따로 갖지 않고 여기서 읽는다. 결제 승인의 안전
  * 규칙은 이 표가 아니라 결제 쪽({@code connector.approval} 의 {@code PaymentBundleHandoffs})이 갖는다.
  *
- * <p>어휘는 {@code docs/adr/ADR-20261111-connector-handoff.md} 의 「결정」 이 갖는다. 웹의 {@code handoff.ts} 가 같은 목록과 제목, 마침 글을
+ * <p>어휘는 {@code browser-image/docs/adr/ADR-20261111-connector-handoff.md} 의 「정한 것」 이 갖는다. 웹의 {@code handoff.ts} 가 같은 목록과 제목, 마침 글을
  * 쓰고, fos-ctx 의 {@code handoff.py} 는 플러그인이 낼 수 있는 단계만 쓴다. 결제와 탭 확인은 금융 승인의 결과 판정이 직접 적는다
  * ({@code docs/adr/ADR-20261113-purchase-checkout.md}). 플러그인 알림으로는 받지 않는다.
  */

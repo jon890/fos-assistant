@@ -78,6 +78,14 @@ public class ConnectorConnection extends CreatedAtEntity {
     private Instant lastUsedAt;
 
     /**
+     * 지금 계정의 값을 저장한 개정({@link #updatedAt})이다. 이보다 앞서 읽은 연결이나 앞서 시작한 호출의 성공은 앞 계정의 것일 수 있어
+     * {@link #lastUsedAt} 에 적지 않는다. 읽기만 한다. 쓰기는 {@code ConnectorConnectionRepository.startAccount} 가 한다. 이 칸을 더하기 전의
+     * 연결은 비어 있고 비면 경계가 없다.
+     */
+    @Column(name = "account_since", insertable = false, updatable = false)
+    private Instant accountSince;
+
+    /**
      * 값을 Hermes 쪽 보관 파일에 쓴 적이 있는 연결이다. 지금은 값을 암호문 칸에만 써서 새로 참이 되지 않고, 해제하면 거짓이 된다
      * (docs/features/platform/user-secret-store/design.md 의 「값 보관」).
      */
@@ -213,6 +221,13 @@ public class ConnectorConnection extends CreatedAtEntity {
     public void secretsWritten(String sealed, Long keyId) {
         this.secretsSealed = sealed;
         this.secretsKeyId = keyId;
+    }
+
+
+    /** 전용 update 로 새 계정의 시작을 적은 뒤 같은 트랜잭션의 이 엔티티도 그 상태를 보게 한다. */
+    public void accountStarted(Instant since) {
+        this.accountSince = since;
+        this.lastUsedAt = null;
     }
 
 

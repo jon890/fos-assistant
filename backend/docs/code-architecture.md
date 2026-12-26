@@ -39,7 +39,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | port | `application.port` | 구현을 바깥에 두는 인터페이스와 그 예외 |
 | config | `config` | `@ConfigurationProperties` 와 그 값 record |
 | domain | `domain` | 엔티티, 영속 ID, 도메인 정책, 저장 enum(`domain.type`) |
-| infra | `infra` | 저장소와 외부 시스템의 어댑터 |
+| infra | `infra` | 저장소와 외부 시스템의 어댑터. 저장소는 `infra.repository`, 쿼리 결과는 `infra.projection`, 외부 호출은 `infra.client` 로 나눈다([rule-26](../../docs/code-rules/rule-26.md)) |
 
 관리자 전용 화면과 API 는 루트 `admin.<하위 기능>` 으로 모은다. `admin` 은 `application`, `application.dto`, `presentation` 만 갖고, 기능의 `application` 과 `application.dto`(와 `domain.type`)만 부른다. 기능은 `admin` 을 모른다.
 `admin` 의 엔드포인트마다 `CurrentUserProvider.requireAdmin` 을 부르고 HTTP 권한 거절 회귀도 함께 검사한다. `requireAdmin` 은 `admin` 안에서만 부른다. 사용자 기능 안에서 권한에 따라 범위만 다른 것은 기능에 남긴다.
@@ -54,6 +54,9 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | `CONFIG_HOLDS_ONLY_CONFIGURATION` | `config` 에 설정과 `@Configuration` 이 아닌 타입이 있다 | 없음 |
 | `CONFIGURATION_PREFIXES_ARE_UNIQUE` | 설정 prefix 하나를 두 타입이 선언한다 | 없음 |
 | `APPLICATION_PACKAGE_SIZE` | `application` 직하가 [rule-70](../../docs/code-rules/rule-70.md)의 상한을 넘는다 | 얼림 |
+| `REPOSITORIES_IN_INFRA_REPOSITORY` | 저장소와 그 구현이 `infra.repository` 밖에 있다 | 얼림 |
+| `PROJECTIONS_IN_INFRA_PROJECTION` | 쿼리 결과를 받는 infra 의 타입이 `infra.projection` 밖에 있다 | 얼림 |
+| `INFRA_PACKAGE_SIZE` | `infra` 의 한 패키지가 [rule-26](../../docs/code-rules/rule-26.md)의 상한을 넘는다 | 얼림 |
 | `SUB_FEATURES_FOLLOW_ORDER` | 하위 기능이 위 하위 기능을 쓰거나 순서에 없다 | 얼림 |
 | `SPLIT_FEATURES_HAVE_NO_ROOT_ROLES` | 나눈 기능의 루트에 역할 패키지가 있다 | 얼림 |
 | `SIMPLE_CLASS_NAMES_ARE_UNIQUE` | 운영 클래스의 단순 이름이 겹친다 | 없음 |
@@ -63,7 +66,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | `ADMIN_PATHS_ONLY_IN_ADMIN` | 관리자 경로를 `admin` 의 `presentation` 밖에서 선언한다 | 없음 |
 | `REQUIRE_ADMIN_ONLY_IN_ADMIN` | `admin` 밖에서 `requireAdmin` 을 부른다 | 얼림 |
 
-판정 조건과 실패 메시지는 `PackageLayoutRules` 가 갖는다. 메시지는 어디에 두라고 알린다. 까닭과 예외는 [rule-5](../../docs/code-rules/rule-5.md), [rule-24](../../docs/code-rules/rule-24.md), [rule-45](../../docs/code-rules/rule-45.md), [rule-70](../../docs/code-rules/rule-70.md), [rule-76](../../docs/code-rules/rule-76.md), [rule-79](../../docs/code-rules/rule-79.md) 에 있다.
+판정 조건과 실패 메시지는 `PackageLayoutRules` 가 갖는다. 메시지는 어디에 두라고 알린다. 까닭과 예외는 [rule-5](../../docs/code-rules/rule-5.md), [rule-24](../../docs/code-rules/rule-24.md), [rule-26](../../docs/code-rules/rule-26.md), [rule-45](../../docs/code-rules/rule-45.md), [rule-70](../../docs/code-rules/rule-70.md), [rule-76](../../docs/code-rules/rule-76.md), [rule-79](../../docs/code-rules/rule-79.md) 에 있다.
 하위 기능의 경계, 한 서비스의 일이 관리자 전용인지, `dto` 의 타입이 서비스의 입출력인지는 규칙이 판정하지 못하고 리뷰가 본다([rule-79](../../docs/code-rules/rule-79.md)).
 
 ### 패키지와 책임
@@ -88,12 +91,13 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | `user` | 사용자와 첫 로그인 처리, 로그인 허용 목록과 사람을 더하고 끄는 흐름, 사용자 정리, 그룹 설정(`group_setting`) 줄을 읽고 쓰는 공통 저장소 |
 | `browser` | 사용자마다 하나씩 두는 브라우저의 상태와 전이, 브라우저 proxy 로 컨테이너 켜기와 끄기, 자동 중지와 상태 맞추기, 브라우저 중계의 접근 표식과 HTTP 창구, WebSocket([`docs/features/browser/user-browser/README.md`](../../docs/features/browser/user-browser/README.md)) |
 | `model` | 모델 선택을 담는 값과 모델 단계 값. 서비스는 아직 `chat` 에 있다 |
-| `agent` | 에이전트 등록과 사용자의 만들기·지우기, 첫 로그인에 그 사람의 에이전트 만들기, 공개 범위, Hermes profile 만들기와 거두기, 연결, 페르소나, 도구, 에이전트가 받는 Memory collection |
+| `agent` | 에이전트 등록과 사용자의 만들기·지우기, 첫 로그인에 그 사람의 에이전트 만들기, 공개 범위, Hermes profile 만들기와 거두기, 연결, 페르소나, 도구 |
 | `hermes` | Runs API 호출과 profile key 조회, 대시보드 호출 |
 | `chat` | 대화, 메시지, 한 번의 실행 흐름, 대화의 모델 선택, 추천 질문 생성, 첨부 관찰 revision |
 | `usage` | 실행 기록, 실행 사건, 비용 환산, 사용량 조회, 사용자 실행 한도, 모델에게 한 번 묻는 실행의 제출과 시간 제한, 답 읽기, 실패 구분, 실행 줄 끝내기, 결과를 받지 못한 원격 실행의 정리(`ModelAskRuns`)([`docs/features/agent/execution/README.md`](../../docs/features/agent/execution/README.md)) |
 | `feedback` | 제안에 대한 사용자 반응과 실행 결과의 사건 저장, 대화 삭제와 보관 기간의 정리([`docs/features/proactive/proactive/README.md`](../../docs/features/proactive/proactive/README.md)). 위 패키지가 부르기만 하고 이 패키지는 그 패키지를 모른다 |
 | `memory` | 개인과 그룹 공용 Memory, 제안과 승인, 판 기록, 그룹의 collection 목록, 에이전트의 실행에 보이는 항목 판정, 문서 쓰기와 고치기, 기존 개인 지식의 들이기, 관리자의 에이전트 collection 설정과 빠진 항목 수 |
+| `instruction` | DB 가 원본인 비서 지시문의 선언, 한 벌 읽기와 판 번호, 빈 DB 의 첫 채우기와 변경 파일, 기동할 때의 확인, 저장과 이력([`instructions/README.md`](../../instructions/README.md)). 실행의 종류와 절의 순서는 모른다 |
 | `context` | 실행에 넣을 `instructions` 조립과 문맥 묶음의 항목 모델, 그룹이 고친 공통 지침 절의 저장과 이력 |
 | `mcp` | Memory 본문 조회, 결과물 쓰기와 할 일 제안 도구의 인자 검사, 장기 토큰 인증과 profile 묶기, 요청자 판정 |
 | `orchestration` | 자식 실행, MCP `agent_*` 위임의 시작과 조회와 중지, 하위 작업과 그것을 묶은 일, 시작 전 계획, 하위 에이전트 session 등록과 실행 기록 받기 |
@@ -127,7 +131,8 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 `user_data_key` 표 계약으로 전체 운영 패키지에서 하나를 찾고 정확한 목적 패키지를 검사한다.
 표 계약은 중첩 타입도 포함하므로 다른 기능의 중첩 엔티티가 같은 표를 선언해도 중복이다.
 검사: `ArchitectureRules.ENTITIES_IN_OWNED_ENTITY_PACKAGE`와 `EMBEDDED_IDS_WITH_ENTITIES`.
-두 규칙은 기준 파일 없이 검사하며 다른 기능의 아직 이동하지 않은 엔티티는 제한하지 않는다.
+두 규칙은 기준 파일 없이 `ArchitectureRules`의 `OWNED_PERSISTENT_TYPES`에 적은 기능을 검사하며,
+다른 기능의 아직 이동하지 않은 엔티티는 제한하지 않는다. 엔티티를 옮긴 기능은 이 목록에 더한다.
 `@EmbeddedId` 필드·getter와 영속 상속 선언에 적용되는 `@IdClass`의 실제 타입은
 소유 엔티티와 같은 패키지에 둔다. 참조되지 않은 `@Embeddable`은 영속 ID로 허용하지 않는다.
 entity 하위 패키지는 만들지 않고 정책과 projection, event, DTO, model, enum, config는
@@ -137,7 +142,7 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 기존 타입은 운영 루트 전체에서 top-level 이름 또는 표 계약으로 선택하며 각 기대 수는 1이다.
 다른 기능 이동, 표를 유지한 이름 변경, 누락과 중복도 같은 두 규칙으로 거절한다.
 새 memory 엔티티와 실제 영속 ID에도 위 배치 규칙을 적용한다.
-`MemoryPlacement`, `MemoryCollectionCount`와 event는 `memory.domain`에,
+`MemoryPlacement`와 event는 `memory.domain`에,
 저장 enum은 `memory.domain.type`에 남는다. 표와 JPQL 엔티티 이름, 암호화 결합 값과 시각 계약은 유지한다.
 
 ## 의존 방향
@@ -168,6 +173,7 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 새 최상위 패키지를 만들면 이 순서의 자리를 정하고 `TopLevelPackageOrder.ORDER` 에 넣는다.
 `shared` 는 순서 밖이고 어느 패키지도 쓰지 않는다.
 `runtime` 은 `crypto` 바로 위다. 런타임에 묶이지 않는 실행 타입과 실행 port 를 갖고, `hermes` 와 `acp` 가 그 port 를 구현한다([ADR-20261121 / acp-runtime](../../docs/adr/ADR-20261121-acp-runtime.md)).
+`instruction` 은 `memory` 바로 위다. 지시문을 `memory` 의 표에 두므로 `memory` 를 쓰고, 지시문을 실행에 넣는 `context` 와 그 위의 패키지가 `instruction` 을 쓴다.
 `acp` 는 `runtime` 바로 위다. Agent Client Protocol 로 말하는 런타임의 실행 port 구현이고 `runtime` 과 `shared` 만 쓴다.
 `user` 는 맨 아래다. 거의 모든 기능이 사용자와 허용 목록을 읽으므로 `shared` 밖의 어느 기능도 쓰지 않는다. 위 기능의 일은 `user.application.port` 에 port 를 두고 그 기능이 구현한다. 첫 로그인(`FirstSignInListener`)은 `agent` 와 `task`, 사람을 더할 때의 profile(`PersonProfiles`)은 `agent`, 마지막 대화 시각(`LastUserMessages`)은 `chat` 이 구현한다. 검사: `ArchitectureRules.USER_USES_ONLY_SHARED`
 `crypto` 는 `user` 바로 위지만 `user` 를 쓰지 않고 `shared` 만 쓴다. 사용자 정리의 데이터 key 지우기는 `shared.purge.UserPurgeKeys` 를 구현한다. 사용자별·그룹별 데이터 key 와 KEK 를 갖고, 본문을 저장하는 패키지가 `crypto.domain` 의 `TextCipher` 로 암호화한다. 기억은 주인(사용자나 그룹)을 받는 `OwnedTextCipher` 로 암호화한다([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). 메시지 저장은 `infra` 에서 일어나 port 를 `application` 이 아니라 `domain` 에 둔다([ADR-20261008 / data-encryption](adr/ADR-20261008-data-encryption.md)). 서버 비밀값도 같은 까닭으로 `crypto.domain.ServerSecrets` 뒤에 두고, 값의 주인 기능이 부른다([ADR-20261120 / server-secret](../../docs/adr/ADR-20261120-server-secret.md)).
@@ -213,9 +219,9 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 ### connector
 
 `connector`는 플러그인 카탈로그와 사용자별 연결의 등록, 확인, 해제와 비밀값을 제외한 상태를 소유한다.
-연결을 에이전트에 붙이고 떼는 바인딩(`agent_connector_binding`)과 관리자 반영 완료도 이 패키지가 갖는다. `ConnectorConnectionService` 가 연결을, `ConnectorBindingService` 가 바인딩을 맡는다([ADR-20261204 / connector-binding](../../docs/adr/ADR-20261204-connector-binding.md)).
-Control Plane 은 서비스별 코드를 갖지 않는다. 연결에 필요한 선언과 원격 서버 주소는 대시보드 카탈로그에서 온다([ADR-20261204 / connector-generic-connection](adr/ADR-20261204-connector-generic-connection.md)).
-OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connector.connection` 의 카탈로그 검사를 재사용한다. Control Plane 은 제공자 이름과 서버 비밀값 줄의 이름 규칙을 안다. 서비스의 로그인·교환·취소 주소는 대시보드가 결정한다([ADR-20261120 / connector-oauth](../../docs/adr/ADR-20261120-connector-oauth.md)).
+연결을 에이전트에 붙이고 떼는 바인딩(`agent_connector_binding`)과 관리자 반영 완료도 이 패키지가 갖는다. `ConnectorConnectionService` 가 연결을, `ConnectorBindingService` 가 바인딩을 맡는다([ADR-20261204 / connector-binding](../../connectors/docs/adr/ADR-20261204-connector-binding.md)).
+Control Plane 은 서비스별 코드를 갖지 않는다. 연결에 필요한 선언과 원격 서버 주소는 대시보드 카탈로그에서 온다([ADR-20261204 / connector-generic-connection](../../connectors/docs/adr/ADR-20261204-connector-generic-connection.md)).
+OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connector.connection` 의 카탈로그 검사를 재사용한다. Control Plane 은 제공자 이름과 서버 비밀값 줄의 이름 규칙을 안다. 서비스의 로그인·교환·취소 주소는 대시보드가 결정한다([ADR-20261120 / connector-oauth](../../connectors/docs/adr/ADR-20261120-connector-oauth.md)).
 카탈로그, 도구 호출, 설치, env, MCP probe 는 `hermes`의 `HermesConnectorClient` 가 HTTP로 호출한다.
 연결 값의 원본은 `connector_connection` 의 암호문 칸이고 `connector.connection.infra.ConnectorSecretStore` 가 감싸고 푼다. 도구 판정의 일회용 값 표식과 실행기의 값 받기(`POST /internal/connector-values`), 실행 밖 호출에 넣을 값 찾기(`hermes.application.port.ConnectorRequestValuesSource` 의 구현)는 `connector.secret` 이 맡는다([사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md)).
 
@@ -228,7 +234,7 @@ port 마다의 약속은 그 인터페이스의 Javadoc 이 갖는다. 부르는
 - 플러그인 이름을 읽는 port 는 에이전트 목록과 `agent_list` 의 할 수 있는 일이 부른다.
 - 정리에 참여하는 port 는 지운 에이전트 정리가 부른다. `connector` 의 구현은 바인딩을 지우고 연결과 승인 줄의 `agent_id` 를 비운다.
 
-`connector` 는 플러그인 도구 호출의 판정과 그 기록도 소유한다([ADR-049](adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md)).
+`connector` 는 플러그인 도구 호출의 판정과 그 기록도 소유한다([ADR-049](../../connectors/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md)).
 
 승인 줄에 넘기기(사람에게 화면을 넘기는 카드)를 열고 `HANDOFF_REQUESTED` 알림을 내는 일은 `connector.action.application.HandoffOpenings` 로 한다.
 줄 저장, 알림을 낼지와 그 본문, 알림이 데려갈 대화, 카드를 다시 읽게 하는 변경 사건(`ConnectorActionChanged`)을 이 클래스가 맡는다.
@@ -270,8 +276,8 @@ port 마다의 약속은 그 인터페이스의 Javadoc 이 갖는다. 부르는
 ## JPA 생성 시각
 
 순수 저장 시각은 `shared.domain.CreatedAtEntity`와 `AuditedEntity`의 JPA auditing으로 기록한다.
-엔티티별 적용과 업무 시각 제외 판정은
-[ADR-20261016 / jpa-auditing-base](adr/ADR-20261016-jpa-auditing-base.md)가 소유한다.
+엔티티마다의 판정은 `JpaAuditingRules` 의 목록이, 판정 기준은
+[ADR-20261016 / jpa-auditing-base](adr/ADR-20261016-jpa-auditing-base.md)가 갖는다.
 base는 id·권한·행위자를 갖지 않는다. 생성 전용 엔티티에 변경 시각을 추가하지 않는다.
 
 기존 `shared.config.JpaAuditingConfig`의 `auditingDateTimeProvider`만 쓴다.
@@ -288,7 +294,6 @@ DB에 있는 ID에 C가 NULL인 새 factory 객체를 merge하는 경로는 허�
 JPQL/native bulk는 listener를 거치지 않는다. AppUser 모델 기본값과 Task 대화 연결 bulk는 U를 직접 기록한다.
 AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 U를 움직이지 않는다.
 나머지 생성 전용 엔티티의 사용·폐기·삭제·claim bulk는 각 업무 시각만 바꾸고 C를 보존한다.
-목록과 각 쓰기 경계는 위 ADR의 bulk 표가 갖는다.
 
 검사는 기준 파일 없는 `ArchitectureRules.AUDITING_LISTENERS_AND_CLOCK`과 `JpaAuditingPlacementTest`가 맡는다.
 두 base, 엔티티별 상속, created_at 판정, 설정, provider 각 1개와 업무 필드, getter의 annotation 금지를 확인한다.

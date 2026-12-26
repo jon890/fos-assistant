@@ -84,7 +84,7 @@ import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.notification.domain.Notification;
-import com.bifos.assistant.notification.infra.NotificationRepository;
+import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.orchestration.trace.application.dto.PluginCallEnded;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -143,7 +143,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 실제 HTTP 경계에서 화면 넘기기 알림의 인증과 판정 줄 대조, 한 번만 적기, 알림, 대화의 카드 목록을 보고, 카드의 단추와 같은 플러그인의 다음
  * 호출로 닫기를 본다(docs/features/chat/mobile-default-chat/design.md).
  *
- * <p>계약은 {@code docs/adr/ADR-20261111-connector-handoff.md} 의 「결정」 이다. 판정 줄은 판정 경로가 남긴 모양으로 직접 넣는다.
+ * <p>계약은 {@code browser-image/docs/adr/ADR-20261111-connector-handoff.md} 의 「정한 것」 이다. 판정 줄은 판정 경로가 남긴 모양으로 직접 넣는다.
  */
 @BackendIntegrationTest
 class ConnectorHandoffEndpointTest {

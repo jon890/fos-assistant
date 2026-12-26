@@ -1,12 +1,4 @@
 export const MINIMUM_BUN_VERSION = [1, 4, 5] as const;
-export const PROXY_ENVIRONMENT_KEYS = [
-  "HTTP_PROXY",
-  "HTTPS_PROXY",
-  "ALL_PROXY",
-  "http_proxy",
-  "https_proxy",
-  "all_proxy",
-] as const;
 export const API_BASE = "https://openapi.tossinvest.com";
 /** 대시보드가 확인 도구를 10초 기다리고 그 안에 토큰과 계좌 목록 두 요청이 든다. */
 export const REQUEST_TIMEOUT_MS = 4_000;

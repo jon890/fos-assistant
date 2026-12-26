@@ -1,5 +1,8 @@
 package com.bifos.assistant.usage.responsetime.domain;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.EnumMap;
 import java.util.Map;
 
@@ -8,16 +11,16 @@ import java.util.Map;
  *
  * <p>칸은 밀리초다. 앞 칸들의 합이 전체를 넘으면 뒤 칸부터 깎아 전체 안에 맞추고, 남는 시간은 그 밖({@code other})이다. 전체는 바꾸지 않는다.
  *
- * @param parts 칸마다의 밀리초. 새로 잰 값은 모든 칸을 갖고, 저장된 글에 없던 칸은 여기에도 없다
+ * <p>{@code response_prep_json} 의 모양 그대로다. 앞 여섯 칸의 뜻은 {@link PrepPart} 가 갖는다. 새로 잰 값은 모든 칸을 갖고, 저장된 글에 없던 칸은 null 이라
+ * 0 과 구별된다.
+ *
+ * @param waited {@code wait} 칸. {@code wait} 는 record 의 칸 이름으로 쓸 수 없다
  * @param other 전체에서 칸들을 뺀 나머지
  * @param total 질문을 보낸 때부터 제출까지
  */
-public record PrepBreakdown(Map<PrepPart, Long> parts, long other, long total) {
-
-    public PrepBreakdown {
-        parts = Map.copyOf(parts);
-    }
-
+@JsonIgnoreProperties(ignoreUnknown = true)
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public record PrepBreakdown(@JsonProperty("wait") Long waited, Long summary, Long save, Long context, Long memory, Long tier, long other, long total) {
 
     /** 잰 칸들을 전체 안에 맞춘다. 음수 칸은 0 으로, 전체가 음수면 0 으로 둔다. */
     public static PrepBreakdown of(Map<PrepPart, Long> measured, long total) {
@@ -30,23 +33,21 @@ public record PrepBreakdown(Map<PrepPart, Long> parts, long other, long total) {
             fitted.put(part, fit);
             used += fit;
         }
-        return new PrepBreakdown(fitted, budget - used, budget);
+        return new PrepBreakdown(fitted.get(PrepPart.WAIT), fitted.get(PrepPart.SUMMARY), fitted.get(PrepPart.SAVE),
+            fitted.get(PrepPart.CONTEXT), fitted.get(PrepPart.MEMORY), fitted.get(PrepPart.TIER), budget - used, budget);
     }
 
 
+    /** 그 칸의 밀리초다. 저장된 글에 없던 칸은 0 이다. */
     public long part(PrepPart part) {
-        return parts.getOrDefault(part, 0L);
-    }
-
-
-    /** {@code response_prep_json} 에 적는 글이다. 칸 순서는 {@link PrepPart} 순서이고 끝에 그 밖과 전체가 온다. 없는 칸은 적지 않는다. */
-    public String json() {
-        StringBuilder out = new StringBuilder("{");
-        for (PrepPart part : PrepPart.values()) {
-            if (parts.containsKey(part)) {
-                out.append('"').append(part.key()).append("\":").append(part(part)).append(',');
-            }
-        }
-        return out.append("\"other\":").append(other).append(",\"total\":").append(total).append('}').toString();
+        Long value = switch (part) {
+            case WAIT -> waited;
+            case SUMMARY -> summary;
+            case SAVE -> save;
+            case CONTEXT -> context;
+            case MEMORY -> memory;
+            case TIER -> tier;
+        };
+        return value == null ? 0 : value;
     }
 }

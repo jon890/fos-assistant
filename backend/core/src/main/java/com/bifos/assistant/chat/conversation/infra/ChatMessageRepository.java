@@ -90,6 +90,10 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     List<ChatMessage> findByConversationIdAndIdIn(Long conversationId, Collection<Long> ids);
 
 
+    /** 그 대화들의 그 번호 줄들이다. 다른 대화의 번호는 빠진다. */
+    List<ChatMessage> findByConversationIdInAndIdIn(Collection<Long> conversationIds, Collection<Long> ids);
+
+
     /** 그 대화에서 그 줄을 대신한 다음 버전이다. */
     Optional<ChatMessage> findFirstByConversationIdAndReplacesMessageId(Long conversationId, Long replacesMessageId);
 
@@ -97,6 +101,11 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     /** 그 대화에서 그 실행들이 남긴 그 역할의 줄이다. 번호 순이다. */
     List<ChatMessage> findByConversationIdAndExecutionIdInAndRoleOrderByIdAsc(
         Long conversationId, Collection<Long> executionIds, MessageRole role);
+
+
+    /** 그 대화들에서 그 실행들이 남긴 그 역할의 줄이다. 번호 순이다. */
+    List<ChatMessage> findByConversationIdInAndExecutionIdInAndRoleOrderByIdAsc(
+        Collection<Long> conversationIds, Collection<Long> executionIds, MessageRole role);
 
 
     /** 그 대화의 그 번호부터 끝까지의 줄이다. 번호 순이다. */

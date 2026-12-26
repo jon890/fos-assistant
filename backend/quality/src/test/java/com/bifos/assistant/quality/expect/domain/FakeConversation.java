@@ -24,6 +24,7 @@ public class FakeConversation implements ExpectSource {
     private List<String> guideVerdicts = List.of();
     private List<String> instructions = List.of();
     private String cardStatus;
+    private long approvalCards;
     private String planCard = "none";
     private List<String> planQuestions = List.of();
     private List<String> cardQuestions = List.of();
@@ -90,6 +91,13 @@ public class FakeConversation implements ExpectSource {
     @Tolerate
     public String cardStatus() {
         return cardStatus;
+    }
+
+
+    @Override
+    @Tolerate
+    public long approvalCards() {
+        return approvalCards;
     }
 
 

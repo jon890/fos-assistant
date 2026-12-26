@@ -43,7 +43,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import { fetchMe, type ClientMe } from "@/lib/me-client";
 import { hasBrowserSession } from "@/lib/sign-out-client";
-import { STILL_FACE, type FaceLook } from "@/lib/jelly-mood";
+import { STILL_FACE, type FaceLook } from "@/lib/avatar-look";
 
 /** 좁은 화면 위 막대의 제목이다. 화면이 정하지 않았으면 `null` 이고 앱 이름을 보인다 */
 const TitleContext = createContext<Dispatch<

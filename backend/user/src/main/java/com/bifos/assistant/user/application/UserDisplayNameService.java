@@ -2,6 +2,7 @@ package com.bifos.assistant.user.application;
 
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +32,17 @@ public class UserDisplayNameService {
     public Map<Long, String> namesInGroup(Long groupId) {
         Map<Long, String> names = new LinkedHashMap<>();
         for (AppUser user : users.findByGroupIdOrderByIdAsc(groupId)) {
+            names.put(user.id(), user.displayName());
+        }
+        return names;
+    }
+
+
+    /** 그 번호의 사용자 이름을 그룹과 상관없이 낸다. 설치 전체의 관리자가 함께 고치는 글처럼 그룹이 없는 기록에만 쓴다. 지운 사용자는 빠진다. */
+    @Transactional(readOnly = true)
+    public Map<Long, String> namesOf(Collection<Long> userIds) {
+        Map<Long, String> names = new LinkedHashMap<>();
+        for (AppUser user : users.findAllById(userIds)) {
             names.put(user.id(), user.displayName());
         }
         return names;

@@ -407,6 +407,7 @@ test("맡긴 일의 로그인 카드는 그 일 카드 안에 보이고 맡긴 �
 test("비서가 브라우저를 쓰는 동안 카드의 그림은 카드 폭을 꽉 채워 화면 비율대로 보이고, 화면이 다른 작업으로 바뀌면 그림 대신 알리고 눌러도 열지 않는다 @both", async ({
   page,
 }) => {
+  await page.clock.install();
   const { conversationId, executionId } = await createAnswer(
     page,
     "사이트에서 읽어 줘",
@@ -451,6 +452,7 @@ test("비서가 브라우저를 쓰는 동안 카드의 그림은 카드 폭을 
 
     // 카드는 2초마다 상태를 다시 읽는다. 다음 읽기부터 화면이 바뀌었다고 답한다.
     changed = true;
+    await page.clock.runFor(2_000);
     await expect(card.getByTestId("browser-card-changed")).toHaveText(
       "화면이 다른 작업으로 바뀌었어요",
       { timeout: 10_000 },

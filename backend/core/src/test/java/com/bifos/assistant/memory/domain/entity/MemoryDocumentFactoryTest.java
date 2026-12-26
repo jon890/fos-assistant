@@ -10,7 +10,7 @@ import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 문서를 만드는 팩토리가 정하는 값을 Spring 과 DB 없이 확인한다(ADR-057). */
+/** 문서를 만드는 팩토리가 정하는 값을 Spring 과 DB 없이 확인한다. */
 class MemoryDocumentFactoryTest {
 
     private static final Instant NOW = Instant.parse("2026-10-02T00:00:00Z");

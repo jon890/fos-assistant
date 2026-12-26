@@ -304,7 +304,7 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
         restart = restart and not keep_off and not off
         saved = _sandbox_binding_terminal(profile_dir, saved, sandbox_owner, {*state, plugin},
                                   requires_plugin_root=_requires_plugin_root(manifest))
-        # 붙이기 응답은 빠진 에이전트용 스킬(`skipped_skills`)을 함께 낸다. 떼기는 그 칸이 없다(ADR-20261120 plugin-agent-skills).
+        # 붙이기 응답은 빠진 에이전트용 스킬(`skipped_skills`)을 함께 낸다. 떼기는 그 칸이 없다.
         skills, skipped_field = _bind_skill_names(profile_dir, saved, manifest, previous_skills, owned is None)
         state[plugin] = {"server": server, "allowlist_added": True, "mcp_server": name,
                          "mode": BIND_MODE, "vault": vault, "skills": skills}

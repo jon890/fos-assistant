@@ -15,7 +15,7 @@ import { RoomTopBar, useRoomChrome } from "./live-line";
 import { cn } from "cn";
 import { useSideSlot } from "@/components/browser/use-side-slot";
 import { assistantNameOf, primaryCode } from "@/lib/agent";
-import { useJellyFace } from "./use-jelly-face";
+import { useAssistantFace } from "./use-assistant-face";
 import { useComposerInset } from "./use-composer-inset";
 import { useChatPlaceEntry } from "./use-chat-place-entry";
 import { useApprovalRetry, useRetryEntry } from "./use-approval-retry";
@@ -158,7 +158,13 @@ export function ConversationSessionView({
   });
   // 작업 과정과 결과물 패널은 넘겨받은 화면과 옆 자리를 함께 쓴다.
   useSideSlot(panelTarget !== null, () => setPanelTarget(null), panelTarget);
-  const face = useJellyFace({ currentAgent, room, sending, activity, todo });
+  const face = useAssistantFace({
+    currentAgent,
+    room,
+    sending,
+    activity,
+    todo,
+  });
   const resume = useResumeBriefing(room && !readOnly, pending, paging);
   const startedInChat = useFollowUpStarted(
     conversationId,

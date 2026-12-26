@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "cn";
 import { AssistantFace } from "./assistant-face";
 import { NotificationBell } from "@/components/notification/notification-bell";
-import type { FaceLook } from "@/lib/jelly-mood";
+import type { FaceLook } from "@/lib/avatar-look";
 
 /**
  * 떠 있는 묶음 아래에서 대화 첫 줄이 시작하는 여백이다(assistant-presence 스펙 DECISION26). 대화 화면에 달면 메시지 스크롤 상자가

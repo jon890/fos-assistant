@@ -20,6 +20,7 @@ from .connector_schema import (
     HERMES_TOOL_NAME_MAX_CHARS,
     OUTCOME_UNKNOWN,
     RETRY_KEY_RE,
+    SCHEDULED_WRITE_ASK_MAX_CHARS,
     SECRET_ARGUMENT_NAMES,
     SECRET_ARGUMENT_SUFFIXES,
     TOOL_APPROVALS,
@@ -89,6 +90,12 @@ def _hermes_tool_name(server: str, tool: str) -> str:
     return full[:HERMES_TOOL_NAME_MAX_CHARS - 9] + "_" + hashlib.sha256(full.encode("utf-8")).hexdigest()[:8]
 
 
+def _secret_argument_name(name: str) -> bool:
+    """Control Plane 이 비밀 키로 보고 값을 가리는 인자 이름인가."""
+    normalized = name.replace("_", "").lower()
+    return normalized in SECRET_ARGUMENT_NAMES or normalized.endswith(SECRET_ARGUMENT_SUFFIXES)
+
+
 def _tool_identifiers(declared_tool: dict, approval: str, risk: str | None = None) -> list:
     """`tools.<이름>.identifiers` 를 검증해 선언한 순서대로 낸다. 틀리면 예외다.
 
@@ -106,8 +113,7 @@ def _tool_identifiers(declared_tool: dict, approval: str, risk: str | None = Non
     if len(set(identifiers)) != len(identifiers):
         raise ValueError("identifiers 에 같은 이름이 두 번 있다")
     for item in identifiers:
-        normalized = item.replace("_", "").lower()
-        if normalized in SECRET_ARGUMENT_NAMES or normalized.endswith(SECRET_ARGUMENT_SUFFIXES):
+        if _secret_argument_name(item):
             raise ValueError("identifiers 에 비밀 키로 읽히는 이름을 둘 수 없다")
     return list(identifiers)
 
@@ -128,6 +134,41 @@ def _tool_secret_arguments(declared_tool: dict, identifiers: list) -> list:
     if set(names) & set(identifiers):
         raise ValueError("secret_arguments 와 identifiers 에 같은 이름을 둘 수 없다")
     return list(names)
+
+
+def _tool_scheduled_write(declared_tool: dict, risk: str) -> dict:
+    """`tools.<이름>.scheduled_write` 를 검증해 선언한 칸만 낸다. 틀리면 예외다.
+
+    사람이 허용하면 예약 작업에 열어도 되는, 되돌릴 수 있는 쓰기라는 선언이다. 이 선언만으로 쓰기가 열리지는 않는다.
+    `ask` 는 카드 문장이고 자리는 `{count}` 하나만 받는다. `items` 는 사람이 읽을 대상 이름이 든 인자다.
+    `ids` 와 `undone_by` 는 대상 번호가 든 인자와 되돌리는 도구이고 함께 적는다. `undone_by` 가 있는 도구인지는 부르는 쪽이 본다.
+    돈이 움직이는 도구, 되돌리기 어려운 도구, 밖으로 보내는 도구는 `risk` 와 `outbound` 로 거절한다.
+    """
+    declared = declared_tool["scheduled_write"]
+    if (not isinstance(declared, dict) or not {"ask", "items"} <= set(declared)
+            or set(declared) - {"ask", "items", "ids", "undone_by"}):
+        raise ValueError("scheduled_write 는 ask, items 와 선택 칸 ids, undone_by 만 갖는 객체다")
+    if risk != "WRITE" or declared_tool.get("outbound") is not False:
+        raise ValueError("scheduled_write 는 risk 가 WRITE 이고 outbound 를 false 로 적은 도구에만 선언한다")
+    if declared_tool.get("attended_only"):
+        raise ValueError("scheduled_write 와 attended_only 를 함께 선언할 수 없다")
+    ask = declared["ask"]
+    if (not isinstance(ask, str) or not ask.strip() or len(ask) > SCHEDULED_WRITE_ASK_MAX_CHARS or not ask.isprintable()
+            or any(brace in ask.replace("{count}", "", 1) for brace in "{}")):
+        raise ValueError("scheduled_write.ask 는 %d자까지의 한 줄이고 자리는 {count} 하나다" % SCHEDULED_WRITE_ASK_MAX_CHARS)
+    if ("ids" in declared) != ("undone_by" in declared):
+        raise ValueError("scheduled_write 의 ids 와 undone_by 는 함께 적는다")
+    arguments = [declared[key] for key in ("items", "ids") if key in declared]
+    if not all(isinstance(name, str) and TOOL_IDENTIFIER_RE.fullmatch(name) for name in arguments):
+        raise ValueError("scheduled_write 의 items 와 ids 는 인자 이름이다")
+    if len(set(arguments)) != len(arguments):
+        raise ValueError("scheduled_write 의 items 와 ids 는 다른 인자다")
+    # 가리는 값은 카드와 한 일 목록에 보일 수 없다. `secret_arguments` 를 선언한 도구는 기록의 모든 값을 가린다.
+    if "secret_arguments" in declared_tool or any(_secret_argument_name(name) for name in arguments):
+        raise ValueError("scheduled_write 는 값을 가리는 인자가 있는 도구에 선언할 수 없다")
+    if "undone_by" in declared and not isinstance(declared["undone_by"], str):
+        raise ValueError("scheduled_write 의 undone_by 는 도구 이름이다")
+    return dict(declared)
 
 
 def _default_tool_policy(declared: dict) -> str:
@@ -163,6 +204,8 @@ def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_se
     `pending` 은 그 도구의 새 승인 줄이 같은 사용자의 같은 도구의 앞선 승인 대기 줄을 닫는다는 선언이다. 값은 `"replace"`
     하나이고 `approval` 이 `required` 인 도구에만 둔다. 선언한 도구의 정책에만 싣는다.
     `secret_arguments` 는 기록에 남기면 안 되는 값을 받는 인자의 이름이다. 위험도와 상관없이 선언하고, 선언한 도구의 정책에만 싣는다.
+    `scheduled_write` 는 사람이 허용하면 예약 작업에 열어도 되는, 되돌릴 수 있는 쓰기라는 선언이다. 없으면 닫힌다. 선언한 도구의
+    정책에만 싣는다.
     """
     call_tools = {verify_tool} | set(option_tools)
     if declared["schema"] == 1:
@@ -185,10 +228,10 @@ def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_se
         if not isinstance(declared_tool, dict) or set(declared_tool) - {
                 "risk", "approval", "title", "grant", "outbound", "conversation_grant", "identifiers", "description",
                 "summary", "arg_labels", "attended_only", "payment_context", "pending", "control_plane_only",
-                "secret_arguments"}:
+                "secret_arguments", "scheduled_write"}:
             raise ValueError("tools 의 값은 risk, approval, title, grant, outbound, conversation_grant, identifiers, description,"
                              " summary, arg_labels, attended_only, payment_context, pending, control_plane_only,"
-                             " secret_arguments 만 갖는 객체다")
+                             " secret_arguments, scheduled_write 만 갖는 객체다")
         risk = declared_tool.get("risk")
         if not isinstance(risk, str) or risk not in TOOL_RISKS:
             raise ValueError("risk 는 정해 둔 위험도 가운데 하나다")
@@ -236,6 +279,8 @@ def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_se
                 policies[name]["attended_only"] = True
         if "secret_arguments" in declared_tool:
             policies[name]["secret_arguments"] = _tool_secret_arguments(declared_tool, identifiers)
+        if "scheduled_write" in declared_tool:
+            policies[name]["scheduled_write"] = _tool_scheduled_write(declared_tool, risk)
         if "control_plane_only" in declared_tool:
             if type(declared_tool["control_plane_only"]) is not bool:
                 raise ValueError("control_plane_only 는 true 나 false 다")
@@ -257,6 +302,11 @@ def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_se
                 raise ValueError("pending 은 approval 이 required 인 도구에만 선언한다")
             # 옛 Control Plane 과 옛 정책 비교가 칸 하나로 달라지지 않게 선언한 도구에만 싣는다.
             policies[name]["pending"] = "replace"
+    for name, policy in policies.items():
+        undone_by = policy.get("scheduled_write", {}).get("undone_by")
+        # 되돌린 기록은 이 이름의 호출에서 찾는다. 없는 도구를 가리키면 되돌린 대상을 다시 쓰는 것을 막지 못한다.
+        if undone_by is not None and (undone_by == name or policies.get(undone_by, {}).get("risk") != "WRITE"):
+            raise ValueError("scheduled_write 의 undone_by 는 tools 에 WRITE 로 선언한 다른 도구다")
     for name in call_tools:
         # 대시보드가 승인 없이 부르는 도구다. 읽기 전용이고 승인이 없는 선언만 맞는다.
         if policies.get(name, {}).get("risk") != "READ" or policies[name]["approval"] != "none":

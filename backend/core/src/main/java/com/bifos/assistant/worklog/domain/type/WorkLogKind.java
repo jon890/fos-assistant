@@ -4,7 +4,7 @@ package com.bifos.assistant.worklog.domain.type;
 public enum WorkLogKind {
     /** 플러그인 쓰기 */
     WRITE,
-    /** 밖으로 보내기. 플러그인이 상시 허락을 줄 수 없다고 선언한 도구다(ADR-065) */
+    /** 밖으로 보내기. 플러그인이 상시 허락을 줄 수 없다고 선언한 도구다 */
     SEND,
     /** "내 브라우저" 화면 조작의 쓰기 단계 */
     BROWSER,

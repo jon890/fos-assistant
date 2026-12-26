@@ -6,7 +6,7 @@
 - **areas**: `security, operations`
 - **현재 규칙의 원본**: 설계 [`docs/features/browser/browser-cowork/design.md`](../features/browser/browser-cowork/design.md) 의 「PR2 에이전트가 쥔 탭」, 「PR3 사람 잠금」, 「PR3 회수 중 에이전트 도구와 넘기기」, 「PR3 승인과 회수」, 스펙 [`spec.md`](../features/browser/browser-cowork/spec.md) 의 REQ4~REQ7(사용자 확인 2026-11-16)
 - 2026-12-08 개정: [ADR-20261208 / browser-owner](ADR-20261208-browser-owner.md) 가 이 결정의 핵심을 바꾼다. "에이전트가 쥔 탭" 은 브라우저 전체의 주인 판정이 되고, 넘기기 카드도 사람 차지로 본다. 사람이 쥔 동안 새 비서 일은 바로 거절되지 않고 상한까지 기다린다(이 ADR 이 기각한 "풀릴 때까지 기다린다" 를 상한을 두고 받는다). "잠금이 풀리는 때" 의 10분 풀림은 없어진다. 서버 쪽은 browser-lock PR1 에서 구현했다. 중계의 423 과 4423, 잠금 칸, 승인 중 회수 막기는 그대로다
-- [ADR-20261007 / user-browser](ADR-20261007-user-browser.md) 의 브라우저와 중계 위에 잠금을 더하고, [ADR-20261111 / connector-handoff](ADR-20261111-connector-handoff.md) 의 넘기기 어휘에 `human_browser` 하나와 탭 없는 넘기기를 더한다
+- [ADR-20261007 / user-browser](../../browser-image/docs/adr/ADR-20261007-user-browser.md) 의 브라우저와 중계 위에 잠금을 더하고, [ADR-20261111 / connector-handoff](../../browser-image/docs/adr/ADR-20261111-connector-handoff.md) 의 넘기기 어휘에 `human_browser` 하나와 탭 없는 넘기기를 더한다
 
 ### 결정
 
@@ -25,7 +25,7 @@
 
 ### 맥락
 
-사람과 에이전트가 같은 탭을 함께 건드리면 서로의 누르기가 섞인다([ADR-20261007 / user-browser](ADR-20261007-user-browser.md) 의 감수 항목). 사용자는 ego lite 처럼 잠금 주인이 늘 하나인 방식을 원했다(spec DECISION2).
+사람과 에이전트가 같은 탭을 함께 건드리면 서로의 누르기가 섞인다([ADR-20261007 / user-browser](../../browser-image/docs/adr/ADR-20261007-user-browser.md) 의 감수 항목). 사용자는 ego lite 처럼 잠금 주인이 늘 하나인 방식을 원했다(spec DECISION2).
 에이전트가 브라우저에 닿는 길은 플러그인의 코드와 중계 하나뿐이다. 그래서 중계가 막으면 모든 플러그인이 같이 멈춘다.
 회수한 동안 부른 도구가 오류로 끝나면 Hermes 의 같은 서버 연속 실패 정지에 걸린다. 넘기기 결과는 그 정지에 들지 않고, 사람이 돌려준 뒤 다음 메시지로 잇는 검증된 길이다(spec DECISION3).
 

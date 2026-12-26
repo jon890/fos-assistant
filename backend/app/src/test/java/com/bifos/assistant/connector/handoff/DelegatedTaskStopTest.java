@@ -445,7 +445,7 @@ class DelegatedTaskStopTest {
     private AgentExecution delegateFrom(AgentExecution from, String task) {
         String root = origin.hermesSessionId();
         DelegationResult result = delegations.delegate(
-            user(), from, DelegationKey.of(CHIEF, root, root, "call_" + UUID.randomUUID()), WORKER, task);
+            user(), from, DelegationKey.of(CHIEF, root, root, "call_" + UUID.randomUUID()), WORKER, task, null);
         assertThat(result.accepted()).as("결과: %s", result).isTrue();
         return executions.findById(result.executionId()).orElseThrow();
     }

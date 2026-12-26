@@ -13,7 +13,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 호출이 결과를 모르는 쓰기를 같은 재시도 식별자로 다시 보내는 것인지 본다(ADR-20261013 unknown-retry-key).
+ * 호출이 결과를 모르는 쓰기를 같은 재시도 식별자로 다시 보내는 것인지 본다.
  *
  * <p>그 사용자가 그 커넥터의 그 도구로 남긴 {@code UNKNOWN} 줄 가운데, 저장한 식별자 칸의 값이 이번 인자의 같은 칸 값과 같은 줄이
  * 있으면 다시 보내는 것이다. 판정은 그런 호출에 상시 허락과 대화 허락을 보지 않고 사람의 승인을 받게 한다.

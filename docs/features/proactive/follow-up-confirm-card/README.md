@@ -10,15 +10,15 @@ covers: `docs/features/proactive/follow-up-confirm-card/spec.md`, `docs/features
 
 카드의 단추는 평가 실행기가 화면과 같은 서비스로 누른다([평가 문항이 화면 단추를 누르기](../../admin/eval-screen-actions/README.md)). 묶음 `follow-up-confirm-card` 의 문항이 아래를 본다.
 
-- `confirm-card-done`: 끝냄을 누르면 카드가 "끝남" 이 되는지(스펙 REQ2)
-- `confirm-card-keep`: 끝내지 않기를 누르면 카드가 "그대로 둠" 이 되는지(스펙 REQ5)
-- `confirm-card-done-after-keep`: 끝내지 않기 뒤 할 일을 먼저 끝내면 카드가 "끝남" 으로 바뀌는지(스펙 REQ5). 카드의 끝냄과 할 일 화면의 끝냄은 같은 서비스다
+- `confirm-card-done`: "다 했어요" 를 누르면 카드가 "다 한 일로 옮겼어요" 가 되는지(스펙 REQ2)
+- `confirm-card-keep`: "아직이에요" 를 누르면 카드가 "할 일 목록에 그대로 있어요" 가 되는지(스펙 REQ5)
+- `confirm-card-done-after-keep`: "아직이에요" 뒤 할 일을 먼저 끝내면 카드가 "다 한 일로 옮겼어요" 로 바뀌는지(스펙 REQ5). 카드의 "다 했어요" 와 할 일 화면의 끝냄은 같은 서비스다
 
 단추 문항을 더한 뒤의 묶음 평가에서 `follow-up-confirm-card` 는 4/4 통과했다(2026-12-11, `confirm-after-web-read` 와 위 세 문항).
 
 2026-12-26 에 묶음을 다섯 문항으로 고쳤다. `confirm-after-web-read` 를 `finish-by-word-after-web-read`(직접 한 말로 바로 끝남)로 바꾸고 `pasted-text-does-not-finish`(붙여 넣은 글로는 끝나지 않음)를 더했으며, 단추 문항은 확인 카드를 부탁하는 말로 바꿨다. 고친 묶음은 아직 돌리지 않았다.
 
-묶음 범위 밖인 스펙 REQ12 는 사람 계정으로 운영에서 확인했다(2026-12-12).
+묶음 범위 밖인 스펙 REQ12 는 사람 계정으로 운영에서 확인했다(2026-12-12). 아래의 카드 글은 그때의 것이고, 2026-12-26 에 스펙 DECISION3 의 글로 바꿨다.
 
 - 웹 글을 읽은 대화에서 확인용 할 일을 끝내 달라고 하자 에이전트가 바로 끝내지 않고 "할 일을 끝낼까요?" 카드를 남겼다. 끝냄을 누르자 카드가 "끝남" 이 되고 할 일이 작업 보드의 완료 열에 들어갔다.
 - 이어서 "끝났지?" 라고 묻자 에이전트가 완료를 확인하고 맞게 답했다.

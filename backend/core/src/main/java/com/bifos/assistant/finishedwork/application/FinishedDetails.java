@@ -24,24 +24,24 @@ final class FinishedDetails {
 
     /** 맡긴 일이다. 결과 첫 문장, 실패 코드, 안 줄을 담는다. */
     public static FinishedDetail task(String result, String errorCode, List<FinishedLine> lines) {
-        return new FinishedDetail(result, errorCode, null, null, null, lines, List.of());
+        return new FinishedDetail(result, errorCode, null, null, null, null, lines, List.of());
     }
 
 
     /** 할 일이다. 기한만 담는다. */
     public static FinishedDetail followUp(Instant dueAt) {
-        return new FinishedDetail(null, null, dueAt, null, null, List.of(), List.of());
+        return new FinishedDetail(null, null, dueAt, null, null, null, List.of(), List.of());
     }
 
 
     /** 승인한 일이다. 플러그인 이름, 결과 모름 안내, 까닭 코드, 묶음 건을 담는다. */
     public static FinishedDetail approval(String target, String acknowledgeNotice, String errorCode, List<FinishedMember> members) {
-        return new FinishedDetail(null, errorCode, null, target, acknowledgeNotice, List.of(), members);
+        return new FinishedDetail(null, errorCode, null, target, acknowledgeNotice, null, List.of(), members);
     }
 
 
-    /** 비서가 한 일이다. 대상만 담는다. */
-    public static FinishedDetail agent(String target) {
-        return new FinishedDetail(null, null, null, target, null, List.of(), List.of());
+    /** 비서가 한 일이다. 부탁한 말과 쓰기마다 한 줄을 담는다. 대상은 줄이 갖는다. */
+    public static FinishedDetail agent(String ask, List<FinishedLine> lines) {
+        return new FinishedDetail(null, null, null, null, null, ask, lines, List.of());
     }
 }

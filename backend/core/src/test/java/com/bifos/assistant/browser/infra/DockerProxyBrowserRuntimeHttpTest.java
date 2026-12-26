@@ -2,9 +2,12 @@ package com.bifos.assistant.browser.infra;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.browser.domain.RuntimeContainer;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -19,12 +22,26 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.http.client.BufferingClientHttpRequestFactory;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+@ExtendWith(OutputCaptureExtension.class)
 class DockerProxyBrowserRuntimeHttpTest {
 
     private static final String KEY = "0123456789abcdef".repeat(4);
@@ -76,6 +93,79 @@ class DockerProxyBrowserRuntimeHttpTest {
     }
 
 
+    private static Stream<Arguments> calls() {
+        return Stream.of(call("create", runtime -> runtime.create(KEY)), call("start", runtime -> runtime.start("created")),
+            call("stop", runtime -> runtime.stop("created")), call("remove", runtime -> runtime.remove("created")),
+            call("inspect", runtime -> runtime.cdpAddress("created")), call("inspect", runtime -> runtime.image("created")),
+            call("inspect", runtime -> runtime.exitCode("created")), call("list", DockerProxyBrowserRuntime::list));
+    }
+
+
+    private static Arguments call(String action, Consumer<DockerProxyBrowserRuntime> request) {
+        return Arguments.of(action, request);
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("calls")
+    @DisplayName("proxy 가 연결을 거절하면 조회와 변경 모두 잠시 쓸 수 없다는 오류이고, 로그 한 줄에 주소와 넘긴 값을 남기지 않는다")
+    void reportsUnavailableWhenProxyRefusesConnection(String action, Consumer<DockerProxyBrowserRuntime> request, CapturedOutput output) throws Exception {
+        int closed;
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            closed = server.getLocalPort();
+        }
+        DockerProxyBrowserRuntime runtime = new DockerProxyBrowserRuntime(
+            LiveProperties.fixed(BrowserProperties.class, properties("http://127.0.0.1:" + closed)));
+
+        assertThatThrownBy(() -> request.accept(runtime)).isInstanceOfSatisfying(ApiException.class, ex -> {
+            assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_UNAVAILABLE);
+            assertThat(ex).hasMessageContaining("temporarily unavailable").hasMessageNotContaining("127.0.0.1").hasNoCause();
+        });
+        assertThat(output.getAll().lines().filter(line -> line.contains("browser proxy"))).singleElement().asString()
+            .contains("unreachable action=" + action + " kind=ConnectException").doesNotContain("127.0.0.1", String.valueOf(closed), KEY, "created");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("calls")
+    @DisplayName("proxy 가 요청을 받고 답하지 않으면 처리됐을 수 있다고 알리고 요청을 다시 보내지 않는다")
+    void neverRepeatsRequestWithoutAnswer(String action, Consumer<DockerProxyBrowserRuntime> request, CapturedOutput output) throws Exception {
+        try (SilentProxy proxy = new SilentProxy(false)) {
+            assertUncertain(proxy, action, request, output);
+        }
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("calls")
+    @DisplayName("proxy 가 요청을 받은 뒤 답 없이 끊으면 처리됐을 수 있다고 알리고 변경 요청을 다시 보내지 않는다")
+    void neverRepeatsChangeAfterDroppedConnection(String action, Consumer<DockerProxyBrowserRuntime> request, CapturedOutput output) throws Exception {
+        try (SilentProxy proxy = new SilentProxy(true)) {
+            assertUncertain(proxy, action, request, output);
+        }
+    }
+
+
+    private static void assertUncertain(SilentProxy proxy, String action, Consumer<DockerProxyBrowserRuntime> request, CapturedOutput output) {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(5));
+        factory.setReadTimeout(Duration.ofMillis(300));
+        DockerProxyBrowserRuntime runtime = new DockerProxyBrowserRuntime(
+            LiveProperties.fixed(BrowserProperties.class, properties("http://127.0.0.1:" + proxy.port())),
+            RestClient.builder().requestFactory(new BufferingClientHttpRequestFactory(factory)));
+
+        assertThatThrownBy(() -> request.accept(runtime)).isInstanceOfSatisfying(ApiException.class, ex -> {
+            assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_UNAVAILABLE);
+            assertThat(ex).hasMessageContaining("may have been carried out").hasNoCause();
+        });
+        assertThat(output.getAll()).contains("browser proxy did not answer action=" + action);
+        // 조회는 끊기면 JDK 가 한 번 더 보낸다. 변경은 처리됐을 수 있어 한 번만 간다
+        if (!List.of("inspect", "list").contains(action)) {
+            assertThat(proxy.received()).isEqualTo(1);
+        }
+    }
+
+
     private static BrowserProperties properties(String proxyUrl) {
         return new BrowserProperties(
             true,
@@ -103,6 +193,52 @@ class DockerProxyBrowserRuntimeHttpTest {
 
         String header(String name) {
             return headers.get(name);
+        }
+    }
+
+    /** 요청을 읽기만 하고 답하지 않는 proxy 다. {@code drop} 이면 읽은 뒤 연결을 끊는다. */
+    private static final class SilentProxy implements AutoCloseable {
+
+        private final ServerSocket server = new ServerSocket(0, 5, InetAddress.getLoopbackAddress());
+        private final List<Socket> sockets = new CopyOnWriteArrayList<>();
+        private final AtomicInteger received = new AtomicInteger();
+
+
+        SilentProxy(boolean drop) throws IOException {
+            CompletableFuture.runAsync(() -> {
+                while (!server.isClosed()) {
+                    try {
+                        Socket socket = server.accept();
+                        sockets.add(socket);
+                        ProxyServer.readRequest(socket);
+                        received.incrementAndGet();
+                        if (drop) {
+                            socket.close();
+                        }
+                    } catch (IOException ex) {
+                        // 테스트가 끝나 닫혔거나 상대가 끊었다. 닫혔으면 반복이 끝난다
+                    }
+                }
+            });
+        }
+
+
+        int port() {
+            return server.getLocalPort();
+        }
+
+
+        int received() {
+            return received.get();
+        }
+
+
+        @Override
+        public void close() throws IOException {
+            server.close();
+            for (Socket socket : sockets) {
+                socket.close();
+            }
         }
     }
 

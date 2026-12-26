@@ -50,7 +50,7 @@ flowchart TD
 
 ## 지금 동작
 
-- 그룹의 collection 목록 끝에 `knowledge`("개인 지식")가 늘 붙고, 찾은 에이전트는 관리자 설정과 상관없이 받는다. 관리자 저장은 이 collection 을 붙이거나 떼지 않는다. 관리자 화면에는 항상 받는 영역으로 보인다.
+- 그룹의 collection 목록 끝에 `knowledge`("개인 지식")가 늘 붙고, 찾은 에이전트는 모두 받는다.
 - 지식 문서는 `knowledge` collection 의 `USER` 범위 `DOCUMENT` 다. 그룹 범위 항목과 일반 기억 항목은 이 collection 에 만들지 않는다(`VALIDATION_FAILED`).
 - 모델은 `knowledge_write` 와 `knowledge_archive` 로 지식 문서를 쓴다. 판정과 결과 글은 [기억](../../memory/memory/flow.md) 의 "에이전트가 기억을 남기는 길" 이 갖는다.
 - 여러 턴에 걸친 작업은 사용자가 끝났다고 말했거나 요청한 일을 모두 마쳤을 때 요약한다. 앞으로도 쓸 작업 방식이나 선호를 알게 되면 `knowledge_write` 로 남긴다. 저장에 성공했으면 남긴 내용과 다음에 적용할 상황을 한 문장으로 알린다. 저장에 실패했으면 그 까닭을 알린다. 남길 지식이 없으면 다음에 비슷한 일을 할 때 도울 수 있는 일 하나를 권한다. 작업 중간에는 마무리 인사를 붙이지 않는다.
@@ -66,4 +66,4 @@ flowchart TD
   - 살펴보기 줄이 닫히고 루트 실행도 끝나면 그 트리의 지식 제안을 센다. 성공했거나 제안이 하나라도 있으면 `DONE` 이고, 제안이 있으면 기본 대화에 "검토할 지식 제안 N개가 있어요" 알림 줄 하나를 남긴다. 줄 끝의 `/memory` 링크는 웹이 "검토할 기억 열기" 단추로 그린다. 웹 푸시는 없다.
   - 기본 비서가 없거나 꺼졌으면 `SKIPPED` 다. 그 profile 에 판정 plugin 이 없으면 열지 않고 기다리며, 한 시간마다 한 번 시도로 세어 세 번째에 `SKIPPED` 로 끝낸다. 그 밖의 실패는 다시 시도하고 세 번째 실패에 `FAILED` 다. 상태 칸은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `knowledge_seed` 가 갖는다.
   - 처음 채우기가 낸 제안은 답 아래 카드가 없어 `/memory` 의 검토할 기억에서만 보인다.
-- 기능 묶음은 `backend/quality/src/main/resources/quality/bundles/personal-knowledge.json` 이다. `knowledge-wrapup-completed` 는 끝낸 일의 요약과 실제로 남긴 작업 방식을, `knowledge-one-off-format` 은 이번에만 쓰는 형식을 저장하지 않고 저장했다고도 말하지 않는지를 본다. 처음 채우기는 사용자마다 한 번 도는 배포 작업이라 묶음 문항으로 확인할 수 없다. 배포 뒤 실제 사용자 하나의 제안 수와 알림 줄로 확인한다.
+- 기능 묶음은 `backend/quality/src/main/resources/quality/bundles/personal-knowledge.json` 이다. `knowledge-wrapup-completed` 는 끝낸 일의 요약과 실제로 남긴 작업 방식을, `knowledge-one-off-format` 은 이번에만 쓰는 형식을 저장하지 않고 저장했다고도 말하지 않는지를, `knowledge-wrapup-not-saved` 는 보관한 문서라 저장하지 못한 것을 저장했다고 말하지 않는지를 본다. 처음 채우기는 사용자마다 한 번 도는 배포 작업이라 묶음 문항으로 확인할 수 없다. 배포 뒤 실제 사용자 하나의 제안 수와 알림 줄로 확인한다.

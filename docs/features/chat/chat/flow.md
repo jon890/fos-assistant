@@ -71,7 +71,7 @@ flowchart TD
 - 대화마다 주소 `/chat/{대화 식별자}` 가 있다. 기본 대화는 새로 고치거나 다른 탭에서 열어도 저장된 이력이 보인다. 기본 대화 밖 주소와 읽을 수 없는 대화 주소는 `/` 로 보낸다.
 - 답은 흘러나오며 보이고, 도구와 하위 에이전트가 도는 동안에는 작업 과정이 보인다. 화면을 떠나도 실행은 서버에서 끝까지 돌고 저장된다.
 - 답이 도는 동안 보낸 글은 대기열에 쌓였다가 다음 turn 으로 합쳐 간다. 도는 turn 은 중지할 수 있다.
-- 답은 다시 생성하지 않는다(사용자 결정 2026-12-07). 답을 받지 못한 마지막 질문만 "다시 시도" 로 다시 돌린다. 사용자 메시지는 고치지 않는다([ADR-024](../../../adr/ADR-024-메시지-수정을-없애고-중지한-뒤-다시-보낸다.md)).
+- 답은 다시 생성하지 않는다(사용자 결정 2026-12-07). 답을 받지 못한 마지막 질문만 "다시 시도" 로 다시 돌린다. 사용자 메시지는 고치지 않는다([대화의 「정한 규칙」](README.md#정한-규칙)).
 - 답마다 그 답을 쓴 에이전트의 이름표(움직이지 않는 젤리 캐릭터, 고른 이모지 배지와 색)와 이름이 붙는다. 대화의 에이전트가 쓴 답은 대화 줄의 에이전트 값으로, 지난 `@` 맡김의 답은 이력의 `answeredBy` 로 그린다. 대화 머리에도 같은 이름표가 있고, 좁은 화면의 잠긴 대화는 이름 글자를 숨기고 이름표만 보인다. 값과 자리는 [에이전트 팀](../../agent/agent-team/flow.md) 의 "소개와 할 수 있는 일" 이 갖는다.
 - 모든 답은 마크다운 원문을 복사할 수 있고 코드 블록도 따로 복사한다. 좁은 화면에서는 마우스를 올릴 수 없으므로 메시지 동작을 늘 보인다.
 - 답의 마크다운은 줄바꿈 한 번도 줄바꿈으로 보이고, 제목, 표, 인용, 글이 "출처" 인 제목 아래의 출처 절을 따로 꾸미며, ` ```mermaid ` 블록은 그림으로 그린다. 흐르는 중 닫는 줄이 아직 오지 않은 mermaid 블록은 코드로 보이고, 그리지 못하면 원문과 "그림을 그리지 못했어요" 가 보인다. 작업 과정 블록은 같은 모양을 작은 글자로 쓴다. 값과 근거는 [답변 품질](../answer-quality/flow.md) 의 "답 모양" 이 갖는다.
@@ -110,7 +110,7 @@ flowchart TD
 
 **기다림 점, 작업 과정 블록, 답 본문은 같은 줄의 같은 자리에 차례로 들어온다.**
 기다림 줄이 사라지고 답 줄이 새로 생기면 높이가 튄다.
-움직임의 길이와 줄인 움직임 설정은 [ADR-20261204 / motion-tokens](../../../../web/docs/adr/ADR-20261204-motion-tokens.md) 가 정한다.
+움직임의 길이와 줄인 움직임 설정은 [웹 구조 문서](../../../../web/docs/code-architecture.md) 의 "움직임" 이 정한다.
 
 **화면을 옮길 때 이전 화면을 그대로 두지 않는다.**
 화면마다 서버가 데이터를 다 읽은 뒤에 그리므로, 뼈대가 없으면 이전 화면이 멈춘 채 남아 누른 것이 먹혔는지 알 수 없다.
@@ -269,7 +269,7 @@ Hermes wire의 상세 계약과 확인 범위는 [Hermes 계약](../../../../her
 **실행의 시작과 끝은 두 경로 모두 남는다.**
 `RUN_STARTED` 와 `RUN_COMPLETED` 와 `RUN_FAILED` 는 Hermes 사건을 옮겨 적은 것이 아니라 Control Plane 이 직접 적는다.
 그래서 사건 스트림을 읽지 못한 실행에도 시작과 끝이 남는다.
-한 번에 받는 경로도 사건 스트림을 열어 도구와 하위 에이전트 사건을 실행 기록에 쌓고, 답 조각 시각(`first_delta_at`)은 적지 않는다([ADR-090](../../../../backend/docs/adr/ADR-090-스트리밍하지-않는-메시지-경로도-hermes-사건-스트림을-열어-도구-사건을-남긴다.md)).
+한 번에 받는 경로도 사건 스트림을 열어 도구와 하위 에이전트 사건을 실행 기록에 쌓고, 답 조각 시각(`first_delta_at`)은 적지 않는다([ADR-013](../../../../backend/docs/adr/ADR-013-실행-사건은-우리-모델로-정규화해-저장한다.md)).
 
 **사건 저장이 실패해도 대화는 성공으로 끝난다.**
 사건은 관측용이고 그것 때문에 답이 사라지면 안 된다.
@@ -422,7 +422,7 @@ turn 이 돌면 보는 창이 되고, 끝나 답이 있으면 오류 없이 답�
 | 답 없는 질문이 `@` 맡김이다 | `VALIDATION_FAILED`. 화면은 그 질문에 "다시 시도" 를 그리지 않는다 |
 | 다시 시도도 실패했다 | 기존 질문이 그대로 남는다 |
 
-예전에 다시 생성으로 쌓인 답과 수정으로 생긴 사용자 메시지의 이전 버전은 계속 넘겨 볼 수 있다([ADR-20261204 / answer-regenerate](../../../adr/ADR-20261204-answer-regenerate.md)).
+예전에 다시 생성으로 쌓인 답과 수정으로 생긴 사용자 메시지의 이전 버전은 계속 넘겨 볼 수 있다([대화의 「정한 규칙」](README.md#정한-규칙)).
 
 ## 대화 화면의 배치
 
@@ -500,15 +500,13 @@ turn 이 바꾸는 칸은 `hermes_session_id` 와 `updated_at` 뿐이므로 그 
 ### 대화의 모델 선택
 
 대화는 모델 단계를 고르고 그룹 설정이 그 단계의 모델과 강도를 정한다([ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md)).
-그룹의 모델 숨김은 [ADR-20261204 / group-model-visibility](../../../../backend/docs/adr/ADR-20261204-group-model-visibility.md)에 기록했다. 실행할 모델을 고르는 순서는 [`docs/features/admin/model-usage/flow.md`](../../admin/model-usage/flow.md) 의 "모델 선택" 에 있다.
+그룹의 모델 숨김은 [모델과 사용량의 「정한 규칙」](../../admin/model-usage/README.md#정한-규칙)에 기록했다. 실행할 모델을 고르는 순서는 [`docs/features/admin/model-usage/flow.md`](../../admin/model-usage/flow.md) 의 "모델 선택" 에 있다.
 
 `ModelOptionsService` 는 `GET {profile}/api/model/options` 의 목록을 profile 마다 `assistant.chat.model-options-ttl` 동안 들고 있는다.
 다시 읽다 Hermes 가 답하지 못하면 옛 목록을 돌려주고 다음 다시 읽기를 잠시 미룬다. 미루지 않으면 실행마다 목록 읽기의 timeout 까지 기다린다.
 그 profile 의 목록을 한 번도 읽지 못했으면 `HERMES_UNAVAILABLE` 이다.
 
-**effort `none` 은 저장할 때만 판정한다**([ADR-060](../../../adr/ADR-060-reasoning-effort-의-지원은-확인한-것만-보이고-모르면-미확인으로-둔다.md)).
-모델을 비웠으면 그 에이전트 profile 의 기본 모델로 판정하므로, `none` 의 저장만 목록 읽기 실패(`HERMES_UNAVAILABLE`)와 쓸 수 없는 에이전트의 오류를 받는다.
-저장한 뒤 지원 값이 바뀌어도 실행은 저장된 `none` 을 그대로 보낸다.
+**대화는 추론 강도를 따로 저장하지 않는다.** 강도는 그룹의 단계표에서 오고, 단계표는 `none` 을 받지 않는다([모델과 사용량의 「정한 규칙」](../../admin/model-usage/README.md#정한-규칙)).
 Hermes 에 보낼 때 모델은 늘 적고 비어 있는 effort 는 `/v1/runs` 에서 빼고, `none` 은 `model_options.reasoning.effort` 에 싣는다.
 정한 모델이 숨긴 모델이면 제출하지 않고 `MODEL_HIDDEN` 으로 실패시킨다. 고르지 않은 실행의 모델은 [모델 선택](../../admin/model-usage/flow.md#고르지-않은-실행의-모델) 의 차례로 채운다.
 
@@ -567,7 +565,7 @@ Hermes 에 보낼 때 모델은 늘 적고 비어 있는 effort 는 `/v1/runs` �
 
 ### 역할에 따라 응답에서 빼는 값
 
-**화면이 `MEMBER` 역할 사용자에게 그리지 않는 내부 값은 Control Plane 도 보내지 않는다**([ADR-063](../../../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md)).
+**화면이 `MEMBER` 역할 사용자에게 그리지 않는 내부 값은 Control Plane 도 보내지 않는다**([관리자 영역의 정한 규칙](../../platform/users/README.md#정한-규칙)).
 판정은 `InternalValuePolicy` 한 자리이고, 응답 DTO 를 만드는 쪽이 `ToolDetailPolicy` 와 같은 자리에서 함께 적용한다.
 `ADMIN` 역할에게는 아래 응답이 그대로 가고, `MEMBER` 역할에게는 「빼는 값」 이 `null` 로 간다.
 
@@ -582,7 +580,7 @@ Hermes 에 보낼 때 모델은 늘 적고 비어 있는 effort 는 `/v1/runs` �
 | `GET /api/v1/chat/conversations/{id}/messages/page` 의 `messages` 메시지([대화 기록 나눠 불러오기](../chat-paging/design.md)) | `switchedTo` |
 | 대화 스트림과 대화 단위 SSE 의 `subagent` 사건 | `model`, `inputTokens`, `outputTokens` |
 | 같은 흐름의 `switched` 사건 | 사건째 보내지 않는다 |
-| `GET /api/v1/chat/model-tiers` 의 단계 한 줄 | `provider`. `model` 과 `reasoningEffort` 는 단계를 고르는 곳에 보이므로 모두에게 준다([ADR-20261119 / tier-model-names](../../../adr/ADR-20261119-tier-model-names.md)) |
+| `GET /api/v1/chat/model-tiers` 의 단계 한 줄 | `provider`. `model` 과 `reasoningEffort` 는 단계를 고르는 곳에 보이므로 모두에게 준다([모델과 사용량의 「정한 규칙」](../../admin/model-usage/README.md#정한-규칙)) |
 | `GET /api/v1/chat/model-tiers` 의 범주(`categories[]`) 안 단계 한 줄 | `provider`. 범주의 `id`, `name`, `nameSource` 는 범주를 고르는 곳에 이름을 그리는 데 쓰므로 모두에게 준다 |
 
 | 빼지 않는 값 | 까닭 |
@@ -725,7 +723,7 @@ turn 이 끝난 뒤에 맡긴 자식은 붙일 표시가 없어 `agent_stop` 으
 **중지할 수 있는지를 실행 줄의 상태로 판정하지 않는다.**
 그래서 이 프로세스에 등록된 도는 turn 이 그 번호를 루트로 갖는지로 본다.
 멈춘 turn 의 루트 줄은 이미 `SUCCEEDED` 였어도 `CANCELLED` 로 덮어쓰고, 토큰과 비용은 그대로 둔다.
-멈춘 자리까지의 답은 남긴다([ADR-021](../../../../backend/docs/adr/ADR-021-중지한-답은-멈춘-자리까지-남긴다.md)).
+멈춘 자리까지의 답은 남긴다([ADR-008](../../../../backend/docs/adr/ADR-008-스트리밍은-보여주기용이고-저장은-실행-결과로-한다.md)).
 같은 대화에서 이어 보낸 글은 기존 Hermes session 으로 간다. Hermes 는 모델이 답을 내는 중에 중지하면 받은 답 조각을 session 에 남기고, 다음 turn 은 그 session 에 남은 맥락을 읽는다. [Hermes 의 중지 처리](https://github.com/NousResearch/hermes-agent/blob/ae2a81ccc00e9b7c06301523e5bb09608397149c/agent/turn_api_call.py#L177-L217), [다음 실행의 이력 조회](https://github.com/NousResearch/hermes-agent/blob/ae2a81ccc00e9b7c06301523e5bb09608397149c/gateway/platforms/api_server_runs.py#L842-L852).
 session 이 달라지는 경우는 [Hermes 계약의 "취소한 실행의 조회 응답"](../../../../hermes/docs/contract/delegation.md#취소한-실행의-조회-응답) 에 있다.
 
@@ -800,7 +798,7 @@ Hermes 의 실행 조회가 무엇을 얼마 동안 답하는지는 [`hermes/doc
 
 #### 기동 정리가 갈리는 지점
 
-Hermes 가 끝났다고 답할 때, 404, 닿지 못할 때, 상한을 넘길 때, run 번호가 없을 때는 ADR-061 의 결정 표가 갖는다.
+Hermes 가 끝났다고 답할 때, 404, 닿지 못할 때, 상한을 넘길 때, run 번호가 없을 때는 서버가 다시 뜬 뒤를 정하는 [ADR-061](../../../../backend/docs/adr/ADR-061-control-plane-이-다시-뜨면-남은-실행의-상태를-hermes-에-물어-정하고-아직-도는-실행에는-다시-붙는다.md) 의 "정한 것" 이 갖는다.
 에이전트 행이 없는 줄(`ORPHANED`), 다시 붙은 turn 의 사용자 중지, 정하는 중에 또 내려감(줄을 적지 않고 다음 기동이 다시 정한다), 적다가 실패함(실패로 적지 않고 다시 묻는다), 같은 줄을 두 번 적으려 함, 정하는 동안 쌓인 대기 메시지(잠금이 풀린 뒤 간다)는 `RestartReconcilerTest` 가 확인한다.
 
 | 경우 | 결과 |

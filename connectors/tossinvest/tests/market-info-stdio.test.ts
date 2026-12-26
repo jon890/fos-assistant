@@ -9,7 +9,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { buildBundle as buildPluginBundle } from "../../plugin-build.ts";
 import { OPERATIONS, matchesOperation } from "../src/api-contract.ts";
-import { proxyFreeEnvironment } from "../src/runtime.ts";
+import { proxyFreeEnvironment } from "../../mcp-runtime.ts";
 import { FakeToss, credentials, expectFailure, json, tool } from "./support.ts";
 
 // 공용 빌더로 이 플러그인의 MCP entry 를 만든다.

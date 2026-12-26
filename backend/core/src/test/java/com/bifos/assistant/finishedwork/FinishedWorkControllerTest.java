@@ -52,7 +52,7 @@ class FinishedWorkControllerTest {
             LocalDate.parse("2026-12-04"), true, List.of(
                 new FinishedItem("task:42", FinishedKindView.TASK, FinishedStateView.DONE, Instant.parse("2026-12-04T01:00:00Z"),
                     LocalDate.parse("2026-12-04"), null, new AgentLabelView("shop", "쇼핑 도우미", null, null),
-                    new FinishedDetail("찾았어요.", null, null, null, null, List.of(), List.of()), new ChatPlace(ROOM, 41L, null, "task:42"),
+                    new FinishedDetail("찾았어요.", null, null, null, null, null, List.of(), List.of()), new ChatPlace(ROOM, 41L, null, "task:42"),
                     List.of(new MessageFile(4294967297L, null, "", MessageFileType.FILE, true))))));
 
         mvc.perform(get("/api/v1/finished-work"))

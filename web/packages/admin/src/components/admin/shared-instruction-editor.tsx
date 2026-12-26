@@ -21,6 +21,7 @@ import {
   restoreSharedInstruction,
   saveSharedInstruction,
   scopeLabel,
+  sectionDescription,
   type SharedInstruction,
 } from "../../lib/shared-instructions-api.ts";
 
@@ -247,7 +248,7 @@ export function SharedInstructionEditor({
   return (
     <PageFrame
       title={section.title}
-      description={`${scopeLabel(section.scopes)}에 들어가요.`}
+      description={sectionDescription(section.key, section.scopes)}
       back={{ href: "/admin/instructions", label: "공통 지침" }}
     >
       <div className="space-y-6">

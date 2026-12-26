@@ -4,6 +4,7 @@ import com.bifos.assistant.quality.domain.ScenarioDefinition;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.PastAsk;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.Step;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.TaskFire;
+import com.bifos.assistant.quality.expect.domain.SucceededToolItem;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashSet;
@@ -127,6 +128,9 @@ public class ScenarioDefinitions {
             }
             if (step.expect().newFollowUps() != null && (!scheduled || step.expect().newFollowUps() < 0)) {
                 throw invalid(name, "step " + step.id() + " may expect newFollowUps only on a scheduled task step and not below 0");
+            }
+            if (!step.expect().toolsSucceeded().isEmpty() && (!scheduled || SucceededToolItem.anywhere().problem(step.expect().toolsSucceeded()) != null)) {
+                throw invalid(name, "step " + step.id() + " may expect toolsSucceeded only on a scheduled task step and without empty names");
             }
             if (step.brief() != null && (step.brief().news().isEmpty() || step.brief().news().stream().anyMatch(line -> line == null || line.isBlank())
                 || step.expect().card() != null || step.expect().cardStatus() != null)) {

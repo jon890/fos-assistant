@@ -9,6 +9,7 @@
     "web/next-env.d.ts",
     "web/src/lib/contracts/generated/",
     "web/src/themes/generated/",
+    "web/src/avatars/generated/",
     "web/pnpm-lock.yaml",
     "connectors/tossinvest/src/api-contract-generated.ts",
     ".claude/skills/research-pickle/scripts/",

@@ -109,4 +109,4 @@
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION2, DECISION5, DECISION6, DECISION7, DECISION8, DECISION9, DECISION10, DECISION12, DECISION22, DECISION23, DECISION27 | architecture | [ADR-20261210 / browser-single-screen](../../../adr/ADR-20261210-browser-single-screen.md) | 이 스펙 |
+| DECISION2, DECISION5, DECISION6, DECISION7, DECISION8, DECISION9, DECISION10, DECISION12, DECISION22, DECISION23, DECISION27 | architecture | [ADR-20261210 / browser-single-screen](../../../../browser-image/docs/adr/ADR-20261210-browser-single-screen.md) | 이 스펙 |

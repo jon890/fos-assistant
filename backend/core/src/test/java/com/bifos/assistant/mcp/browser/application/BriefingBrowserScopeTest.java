@@ -177,10 +177,10 @@ class BriefingBrowserScopeTest {
 
 
     @Test
-    @DisplayName("전용 기억 정리의 루트와 맡긴 실행은 브라우저를 거절한다")
+    @DisplayName("프로필 처음 나누기의 루트와 맡긴 실행은 브라우저를 거절한다")
     void restrictedMemoryTreeRefusesBrowser() {
-        assertThat(scope.access(caller(execution(53L, null), CheckTrigger.MEMORY_ORGANIZE)).refusal()).isNotNull();
-        assertThat(scope.access(caller(execution(54L, 53L), CheckTrigger.MEMORY_ORGANIZE)).refusal()).isNotNull();
+        assertThat(scope.access(caller(execution(53L, null), CheckTrigger.PROFILE_SEED)).refusal()).isNotNull();
+        assertThat(scope.access(caller(execution(54L, 53L), CheckTrigger.PROFILE_SEED)).refusal()).isNotNull();
     }
 
 

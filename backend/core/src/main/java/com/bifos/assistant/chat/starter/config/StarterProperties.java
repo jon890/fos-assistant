@@ -7,7 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * 새 대화 화면의 추천 질문을 언제 어떻게 만들지 정한다(ADR-036).
+ * 새 대화 화면의 추천 질문을 언제 어떻게 만들지 정한다.
  *
  * @param enabled 추천을 만들지. 거짓이면 늘 추천이 없다고 답한다
  * @param refreshAfter 대화를 마쳤을 때 이보다 오래된 추천만 다시 만든다

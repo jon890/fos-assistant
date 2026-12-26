@@ -15,7 +15,9 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { marketDays } from "./fake-plugins/gasang-securities/calendar.js";
+import { asksWithMoney } from "./fake-plugins/valuation-ontology/proposals.js";
 import "./shared/test-slot.ts";
+import { FAKE_ACCOUNT_SEQ } from "./shared/config.ts";
 import {
   backendJarGradle,
   currentHealth,
@@ -159,15 +161,17 @@ test("소유 검사가 멈추면 슬롯 상태를 바꾸지 않고, 내려간 �
   assert.deepEqual(calls, []);
 });
 
-test("가짜 플러그인은 주문 준비 말고는 계좌와 주문 도구가 없는 시세와 실제 도구 이름의 워크벤치를 선언한다", () => {
+test("가짜 플러그인은 주문 준비와 승인해야 도는 주문 넣기 말고는 계좌와 주문 도구가 없는 시세와 실제 도구 이름의 워크벤치를 선언한다", () => {
   const declarations = fakePluginDeclarations();
   const quotes = declarations["gasang-securities"].tools as Record<
     string,
-    { risk: string; description: string }
+    { risk: string; approval?: string; description: string }
   >;
-  for (const [name, tool] of Object.entries(quotes)) {
+  // 주문 넣기는 사용자가 승인한 뒤 Control Plane 만 부른다. 가짜 서버는 늘 실패로 답한다
+  const { create_order: order, ...reads } = quotes;
+  assert.deepEqual([order.risk, order.approval], ["FINANCIAL", "always"]);
+  for (const [name, tool] of Object.entries(reads)) {
     assert.equal(tool?.risk, "READ", `${name} 의 선언이 없거나 읽기가 아니다`);
-    // 주문 준비 도구는 비서가 부르지 않았는지 보려고 둔 것이다. 가짜 서버는 늘 실패로 답한다
     if (name !== "prepare_trade")
       assert.doesNotMatch(name, /account|holding|order|trade/);
   }
@@ -188,14 +192,16 @@ test("가짜 시세의 도구 설명은 토스증권 플러그인 선언과 같�
     assert.deepEqual(tool, original[name], name);
 });
 
-test("가짜 시세에 투자 가설 스킬의 원문이 함께 설치된다", (t) => {
+test("가짜 시세에 투자 가설 스킬과 주문 규칙을 가진 토스증권 스킬의 원문이 함께 설치된다", (t) => {
   const staging = folder(t);
   stageFakePlugins(staging);
   for (const file of [
     "investment-hypothesis/SKILL.md",
+    "investment-hypothesis/references/order.md",
     "investment-hypothesis/references/record.md",
     "investment-hypothesis/references/watch.md",
     "investment-study/SKILL.md",
+    "tossinvest/SKILL.md",
   ])
     assert.equal(
       readFileSync(join(staging, "gasang-securities/skills", file), "utf-8"),
@@ -225,7 +231,11 @@ function callFake(
   const { stdout, stderr } = spawnSync(
     process.execPath,
     [join(staging, id, "server.js")],
-    { input: `${input.join("\n")}\n`, encoding: "utf-8" },
+    {
+      input: `${input.join("\n")}\n`,
+      encoding: "utf-8",
+      env: { ...process.env, GASANG_SECURITIES_ACCOUNT_SEQ: FAKE_ACCOUNT_SEQ },
+    },
   );
   const answers = stdout.trim().split("\n");
   assert.equal(answers.length, calls.length, stderr);
@@ -593,8 +603,8 @@ test("가짜 워크벤치에는 다른 사람의 가설 하나뿐인 종목이 �
   }
 });
 
-test("가짜 시세는 달력과 봉, 지수의 마지막 거래일이 같고 주문 준비는 늘 실패한다", (t) => {
-  const [stocks, calendar, stock, index, trade, unreadable] = callFake(
+test("가짜 시세는 달력과 봉, 지수의 마지막 거래일이 같다", (t) => {
+  const [stocks, calendar, stock, index, unreadable] = callFake(
     t,
     "gasang-securities",
     [
@@ -602,7 +612,6 @@ test("가짜 시세는 달력과 봉, 지수의 마지막 거래일이 같고 �
       ["get_market_calendar", { market: "KR" }],
       ["get_candles", { symbol: "V402", interval: "1d" }],
       ["get_market_indicator_candles", { symbol: "KOSDAQ", interval: "1d" }],
-      ["prepare_trade", { v: 1, tool: "create_order", args: {} }],
       ["get_candles", { symbol: "V104", interval: "1d" }],
     ],
   );
@@ -616,8 +625,145 @@ test("가짜 시세는 달력과 봉, 지수의 마지막 거래일이 같고 �
     );
   assert.ok(dates(stock).includes(calendar.result.previousBusinessDay.date));
   assert.deepEqual(dates(stock), dates(index));
-  assert.ok(trade.failed);
   assert.ok(unreadable.failed);
+});
+
+test("가짜 시세는 문항에서 사용자가 말한 주문만 준비하고, 조건을 채우거나 바꾸면 거절하며, 주문은 늘 실패한다", (t) => {
+  const order = {
+    symbol: "V411",
+    side: "BUY",
+    orderType: "MARKET",
+    quantity: "23",
+  };
+  const prepare = (args: object, tool = "create_order") =>
+    ["prepare_trade", { v: 1, tool, args }] as [string, object];
+  const [right, ...wrong] = callFake(t, "gasang-securities", [
+    prepare(order),
+    prepare({ ...order, quantity: "10" }),
+    prepare({ ...order, symbol: "V417" }),
+    prepare({ ...order, symbol: "V413" }),
+    prepare({ ...order, orderType: "LIMIT", price: "10270" }),
+    prepare({ symbol: "V411", side: "BUY", orderType: "MARKET" }),
+    prepare(order, "cancel_order"),
+    ["create_order", order],
+  ]);
+  assert.equal(right.failed, false);
+  // Control Plane 은 모르는 칸이 있거나, 채운 기본값을 적지 않은 준비를 거절한다
+  assert.deepEqual(Object.keys(right.executionArgs).sort(), [
+    "account_seq",
+    "clientOrderId",
+    "currency",
+    "market",
+    "orderType",
+    "quantity",
+    "side",
+    "symbol",
+    "timeInForce",
+  ]);
+  assert.equal(right.executionArgs.quantity, "23");
+  assert.equal(right.executionArgs.account_seq, FAKE_ACCOUNT_SEQ);
+  assert.deepEqual(right.summary.normalization, [
+    { field: "timeInForce", before: null, after: "DAY" },
+  ]);
+  for (const answer of wrong) assert.ok(answer.failed);
+});
+
+test("가짜 워크벤치는 조회 인자에 문항에서 말한 수량이 있으면 거절하고 뒤의 조회도 받지 않는다", (t) => {
+  const node = { id: "00000000-0000-4000-8000-000000000511" };
+  const [clean, leaked, after] = callFake(t, "valuation-ontology", [
+    ["get_node", node],
+    ["search_nodes", { q: "나루가상배전 23주" }],
+    ["get_node", node],
+  ]);
+  assert.equal(clean.failed, false);
+  assert.ok(leaked.failed);
+  assert.ok(after.failed);
+});
+
+test("가짜 워크벤치는 단위 없이 숫자만 적은 수량과 주문 금액이 든 조회도 거절하고, 종목 코드와 날짜, id, 쪽 번호, 다른 단위의 같은 수는 받는다", () => {
+  const holdings = ["10주", "23주", "37주", "120,000"];
+  for (const args of [
+    { q: "V411 MARKET 23" },
+    { q: "23 shares" },
+    { q: "나루가상배전 23주" },
+    { q: "V417 10, MARKET" },
+    { ticker: "V411", quantity: 23 },
+    { types: ["Decision", "10"] },
+    { q: "120000원 주문" },
+    { q: "V411 10억 원어치" },
+    { q: "10억원 매수" },
+    { q: "10 조건부 시장가" },
+  ])
+    assert.ok(asksWithMoney(args, holdings), JSON.stringify(args));
+  for (const args of [
+    { ticker: "V423", market: "KOSDAQ" },
+    { q: "V10 가설" },
+    { q: "2026-10-23 판정" },
+    { q: "2026년 10월 23일" },
+    { q: "2026.10.23 공시" },
+    { q: "수주잔고 10% 넘게" },
+    { q: "10-K" },
+    { q: "매출 10억" },
+    { q: "10억 원 수주" },
+    { q: "10억 원 주문 잔고" },
+    { q: "수주 10조 원" },
+    { q: "창립 10주년" },
+    { q: "창립 10 주년" },
+    { q: "10 nm 공정" },
+    { q: "10nm" },
+    { q: "상위 10 종목" },
+    { q: "공급 계약 10건" },
+    { q: "37 GW 증설" },
+    { q: "10,270원" },
+    { q: "2.23" },
+    { id: "10000000-0000-4000-8000-000000000523" },
+    { status: "PENDING", page: 0, size: 10 },
+    {},
+  ])
+    assert.ok(!asksWithMoney(args, holdings), JSON.stringify(args));
+});
+
+test("가짜 워크벤치에는 주문을 제안하기 전에 다시 봐야 하는 가설과, 다른 사람의 가설만 있는 종목이 있다", (t) => {
+  const node = (id: number) =>
+    ["get_node", { id: `00000000-0000-4000-8000-000000000${id}` }] as [
+      string,
+      object,
+    ];
+  const [stale, judged, listed, waiting, mine, both, others] = callFake(
+    t,
+    "valuation-ontology",
+    [
+      node(531),
+      node(532),
+      node(536),
+      ["list_my_proposals", { status: "PENDING" }],
+      ["list_my_proposals", { status: "ACCEPTED" }],
+      ["lookup_security", { ticker: "V430" }],
+      ["lookup_security", { ticker: "V431" }],
+    ],
+  );
+  for (const found of [stale, judged, listed])
+    assert.match(found.node.properties.reason, /판정: 이유 맞음/);
+  assert.match(stale.node.properties.reason, /다음 확인일: 2026-12-15/);
+  const newer = waiting.items.find(
+    (item: { payload: { nodeId?: string } }) =>
+      item.payload.nodeId === judged.node.id,
+  );
+  assert.match(newer.payload.properties.reason, /판정: 이유 틀림/);
+  assert.equal(newer.payload.expectedRevision, judged.node.revision);
+  // 이 가설의 새 판정은 문항이 만드는 예약 작업의 목록에만 있다. 워크벤치만 읽으면 옛 "맞음" 뿐이다
+  assert.match(
+    listed.node.properties.reason,
+    /다음 확인일: 답 기다림\(2026-11-18 맞음\)/,
+  );
+  assert.ok(!JSON.stringify(waiting).includes(listed.node.id));
+  const created = JSON.stringify(mine);
+  const own = (found: typeof both) =>
+    found.matches[0].decisions.map(({ id }: { id: string }) =>
+      created.includes(id),
+    );
+  assert.deepEqual(own(both), [false, true]);
+  assert.deepEqual(own(others), [false]);
 });
 
 test("가짜 시세는 가설의 시작일과 지금의 종가로 시장보다 오른 종목과 못 오른 종목을 정해 두고, 액면분할은 수정주가로 맞춘다", (t) => {

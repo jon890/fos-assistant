@@ -9,7 +9,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 승인한 실행의 결과를 모를 때 커넥터가 선언한 오류 코드와 다시 보낼 때 쓰는 식별자다(ADR-20261013 unknown-retry-key).
+ * 승인한 실행의 결과를 모를 때 커넥터가 선언한 오류 코드와 다시 보낼 때 쓰는 식별자다.
  *
  * <p>대시보드 plugin 이 manifest 의 {@code errors} 표로 걸러 504 본문에 싣지만 Control Plane 도 같은 규칙으로 다시 본다. 코드는
  * {@link ConnectorErrorDetail} 과 같은 형식이다. 식별자 칸은 하나뿐이고, 칸 이름은 영문자로 시작하는 32자까지, 값은 영문자나 숫자로

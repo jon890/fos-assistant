@@ -1,7 +1,7 @@
 package com.bifos.assistant.chat.reply.application;
 
 import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
-import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
+import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.GeneratedImageTitle;
 import com.bifos.assistant.chat.artifact.domain.MediaPathMask;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;

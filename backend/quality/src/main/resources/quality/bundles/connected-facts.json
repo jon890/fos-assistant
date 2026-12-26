@@ -26,7 +26,7 @@
       "repeat": 3,
       "human": false,
       "paths": [
-        "backend/core/src/main/java/com/bifos/assistant/context/application/ConnectedFactsInstructions.java",
+        "instructions/connected-facts.md",
         "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolCatalog.java"
       ],
       "note": "절이 있을 때와 없을 때를 모두 돌려 통과 횟수를 docs/features/agent/connected-facts/README.md 의 「확인 결과」 표에 적는다. 두 결과가 같은 문항은 이 절의 효과를 보여 주지 못한다"
@@ -48,7 +48,7 @@
         "반복마다 앞 반복이 띄운 연결 카드는 그만두기로 닫는다"
       ],
       "paths": [
-        "backend/core/src/main/java/com/bifos/assistant/context/application/ConnectedFactsInstructions.java",
+        "instructions/connected-facts.md",
         "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolCatalog.java"
       ],
       "note": "평가 사용자에게는 연결이 없어 묶음 문항으로 만들 수 없다. 읽기 도구를 부르지 않고 통과한 반복은 통과가 아니다. 비서가 직접 읽다 뜬 연결 카드는 답을 막지 않아 판정하지 않는다. 절이 없을 때의 통과 횟수도 함께 적는다"

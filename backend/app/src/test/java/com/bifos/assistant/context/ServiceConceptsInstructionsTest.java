@@ -74,7 +74,7 @@ class ServiceConceptsInstructionsTest {
         String agentLine = blockStartingWith(instructions, "- 에이전트 바꾸기");
         String scheduleLine = blockStartingWith(instructions, "- 예약 작업");
 
-        assertThat(tierLine).contains("바꾸지 않는다", "입력창의 더하기 메뉴에 있는 「모델」");
+        assertThat(tierLine).contains("바꾸지 않는다", "입력창의 더하기 메뉴에 있는 「모델」", "맡길 일의 모델을 말하면 안내하지 않고 맡기는 도구의 model_tier 로 고른다");
         assertThat(agentLine).contains("바뀌지 않는다", "링크를 붙이지 않는다", "맡겨 처리한다", "agent_delegate", "agent_list")
             .doesNotContain("@", "/new");
         assertThat(scheduleLine).contains("만들었다고 말하지 않고", "/tasks/new");

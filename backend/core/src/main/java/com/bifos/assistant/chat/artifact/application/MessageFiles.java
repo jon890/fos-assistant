@@ -3,7 +3,7 @@ package com.bifos.assistant.chat.artifact.application;
 import com.bifos.assistant.shared.contract.common.MessageFile;
 import com.bifos.assistant.shared.contract.common.MessageFileType;
 import com.bifos.assistant.chat.artifact.application.dto.PutFileDetail;
-import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
+import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.VaultLabel;
 import com.bifos.assistant.chat.artifact.infra.ArtifactVaultMeta;
 import java.util.ArrayList;

@@ -7,6 +7,10 @@ import { fakeScreen } from "./fake-screen.ts";
  * `docs/features/connectors/chat-service-connection/design.md` 의 「PR8 간편인증 카드」 가 갖는다.
  */
 const ID = "0190f5b4-0000-7000-8000-0000000000bb";
+
+/** 승인을 기다리는 카드가 다시 읽는 주기와, 끝난 카드가 닫히기까지의 시간이다. 화면의 값과 같아야 한다. */
+const POLL_MS = 2_000;
+const DONE_DELAY_MS = 1_500;
 const HANDOFF = {
   handoffId: ID,
   connectorId: "browser",
@@ -95,6 +99,7 @@ async function cardWith(
 test("간편인증 카드는 빠진 칸만 묻고 요청한 뒤 승인 기다림과 다시 묻는 까닭을 보인다 @both", async ({
   page,
 }) => {
+  await page.clock.install();
   await test.step("앱을 고르고 화면이 묻는 칸을 채워 인증을 요청하면 승인 기다림을 보이고, 승인되면 카드를 닫아 맡긴 일을 이어 간다", async () => {
     /** 칸과 앱 없이 요청하거나, 주민등록번호 뒷자리가 보이는 칸이거나, 승인 뒤 카드가 닫히지 않으면 깨진다(스펙 REQ16). */
     const { card, posts, closes, set } = await cardWith(page, FORM);
@@ -139,7 +144,9 @@ test("간편인증 카드는 빠진 칸만 묻고 요청한 뒤 승인 기다림
 
     // 승인을 기다리는 동안 다시 읽어 끝을 알아챈다
     set(DONE);
+    await page.clock.runFor(POLL_MS);
     await expect(card).toContainText("본인 정보를 저장했어요");
+    await page.clock.runFor(DONE_DELAY_MS);
     await expect(page.getByTestId("simple-auth-card")).toHaveCount(0);
     expect(closes).toEqual([{ outcome: "DONE" }]);
     await expect(page.getByTestId("assistant-message").last()).toContainText(
@@ -214,6 +221,7 @@ test("간편인증 카드는 빠진 칸만 묻고 요청한 뒤 승인 기다림
 test("간편인증 카드를 채우지 못하거나 승인받지 못하거나 닫기에 실패하면 다음에 할 일을 보인다 @both", async ({
   page,
 }) => {
+  await page.clock.install();
   await test.step("카드로 넣지 못하는 화면이면 「화면 열기」 로 원격 화면을 열고 「다 했어요」 로 마친다", async () => {
     /** 원격 화면이 저절로 열리거나 열 단추가 없거나 마침이 닫기를 보내지 않으면 깨진다. */
     const fake = await fakeScreen(page);
@@ -273,6 +281,7 @@ test("간편인증 카드를 채우지 못하거나 승인받지 못하거나 �
       "요청이 갔는지 확인하지 못했어요",
     );
     set({ ...unsure, step: "EXPIRED" });
+    await page.clock.runFor(POLL_MS);
     await expect(card).toContainText("휴대폰을 먼저 확인");
     await expect(card).not.toContainText("승인을 받지 못했어요");
     await expect(card.getByRole("button", { name: "인증 요청" })).toHaveCount(
@@ -294,6 +303,8 @@ test("간편인증 카드를 채우지 못하거나 승인받지 못하거나 �
         json: { code: "INTERNAL_ERROR", message: "" },
       });
     });
+    await expect(card).toContainText("본인 정보를 저장했어요");
+    await page.clock.runFor(DONE_DELAY_MS);
     const again = card.getByRole("button", { name: "다 했어요" });
     await expect(again).toBeVisible();
     await expect(

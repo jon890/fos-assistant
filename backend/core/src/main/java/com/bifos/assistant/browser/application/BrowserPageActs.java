@@ -706,7 +706,7 @@ public class BrowserPageActs {
         raw.put("option", selecting ? step.option() : "");
         String target = host == null || host.isBlank() ? "내 브라우저" : host;
         String verb = typing ? "글자를 넣었다" : selecting ? "고르기를 했다" : "누르기를 했다";
-        return workLogs.record(new WorkLogEntry(actLog.context(), WorkLogKind.BROWSER, target, target + " 에서 " + verb, actLog.keyPrefix() + ":" + index,
+        return workLogs.record(new WorkLogEntry(actLog.context(), WorkLogKind.BROWSER, target, target + "에서 " + verb, actLog.keyPrefix() + ":" + index,
             ToolDetailRedactor.redactArguments(JSON.writeValueAsString(raw)))).id();
     }
 }

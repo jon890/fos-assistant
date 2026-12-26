@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.quality.application.dto.QuestionUsage;
 import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
+import com.bifos.assistant.quality.domain.EvalResult.ModelUsage;
 import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
@@ -15,6 +17,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -77,7 +80,7 @@ class EvalUsageReaderTest {
         when(observer.judgeIds(List.of(10L, 11L))).thenReturn(Set.of(11L));
         when(events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(List.of(10L, 11L))).thenReturn(found);
 
-        ItemUsage usage = new EvalUsageReader(observer, events).read(List.of(), 31L);
+        ItemUsage usage = new EvalUsageReader(observer, events).read(List.of(), 31L, List.of()).usage();
 
         assertThat(usage.executions()).isEqualTo(2);
         assertThat(usage.toolCalls()).isEqualTo(2);
@@ -86,6 +89,56 @@ class EvalUsageReaderTest {
         assertThat(usage.costMicros()).isEqualTo(10L);
         assertThat(usage.served()).containsExactly(new ServedModel("openrouter", "vendor/model:free", null));
         assertThat(EvalUsageReader.unjudgedReason(EvalItemStatus.PASSED, null, List.of(root), PINNED, usage, id -> false)).isNull();
+    }
+
+
+    @Test
+    @DisplayName("모델마다의 합을 모두 더하면 채점 모델을 뺀 문항 합계와 같고, 채점 모델은 따로 한 줄로 남는다")
+    void modelLinesAddUpToTheQuestionTotal() {
+        AgentExecution root = execution("openrouter", "vendor/model:free", ExecutionStatus.SUCCEEDED, null, 100L, 10L, null, 7L);
+        when(root.id()).thenReturn(10L);
+        AgentExecution child = execution("judge-provider", "judge-model", ExecutionStatus.SUCCEEDED, null, 20L, 2L, 3L, 9L);
+        when(child.id()).thenReturn(11L);
+        AgentExecution again = execution("openrouter", "vendor/model:free", ExecutionStatus.SUCCEEDED, null, 40L, 4L, null, 1L);
+        when(again.id()).thenReturn(12L);
+        AgentExecution unresolved = execution(null, null, ExecutionStatus.FAILED, "MODEL_NOT_CONFIGURED", null, null, null, null);
+        when(unresolved.id()).thenReturn(13L);
+        AgentExecution meaning = execution("judge-provider", "judge-model", ExecutionStatus.SUCCEEDED, null, 30L, 3L, null, 5L);
+        DeployCheckObserver observer = mock(DeployCheckObserver.class);
+        when(observer.roots(31L)).thenReturn(List.of(root, again));
+        when(observer.descendants(List.of(10L, 12L))).thenReturn(List.of(child, unresolved));
+        when(observer.executions(List.of(77L))).thenReturn(List.of(meaning));
+
+        QuestionUsage read = new EvalUsageReader(observer, mock(ExecutionEventRepository.class)).read(List.of(), 31L, List.of(77L));
+
+        assertThat(read.byModel()).containsExactly(
+            new ModelUsage("openrouter", "vendor/model:free", 2, 140, 14, 8L, false),
+            new ModelUsage("judge-provider", "judge-model", 1, 20, 2, 3L, false),
+            new ModelUsage(null, null, 1, 0, 0, null, false),
+            new ModelUsage("judge-provider", "judge-model", 1, 30, 3, 5L, true));
+        List<ModelUsage> answered = read.byModel().stream().filter(line -> !line.judge()).toList();
+        ItemUsage total = read.usage();
+        assertThat(answered.stream().mapToInt(ModelUsage::executions).sum()).isEqualTo(total.executions());
+        assertThat(answered.stream().mapToLong(ModelUsage::inputTokens).sum()).isEqualTo(total.inputTokens());
+        assertThat(answered.stream().mapToLong(ModelUsage::outputTokens).sum()).isEqualTo(total.outputTokens());
+        assertThat(answered.stream().map(ModelUsage::costMicros).filter(Objects::nonNull).mapToLong(Long::longValue).sum()).isEqualTo(total.costMicros());
+    }
+
+
+    @Test
+    @DisplayName("금액이 확정되지 않은 실행이 있는 모델만 금액을 비우고, 채점 실행의 금액도 확정되기를 기다린다")
+    void leavesOnlyTheUnsettledModelWithoutCost() {
+        AgentExecution settled = execution("openrouter", "vendor/model:free", ExecutionStatus.SUCCEEDED, null, 100L, 10L, null, 7L);
+        AgentExecution awaiting = execution("judge-provider", "judge-model", ExecutionStatus.SUCCEEDED, null, 30L, 3L, null, 5L);
+        when(awaiting.costBasis()).thenReturn(CostBasis.AWAITING_CALLS);
+        DeployCheckObserver observer = mock(DeployCheckObserver.class);
+        when(observer.roots(31L)).thenReturn(List.of(settled));
+        when(observer.executions(List.of(77L))).thenReturn(List.of(awaiting));
+        EvalUsageReader reader = new EvalUsageReader(observer, mock(ExecutionEventRepository.class));
+
+        assertThat(reader.costSettled(List.of(), 31L, List.of())).isTrue();
+        assertThat(reader.costSettled(List.of(), 31L, List.of(77L))).isFalse();
+        assertThat(reader.read(List.of(), 31L, List.of(77L)).byModel()).extracting(ModelUsage::costMicros).containsExactly(7L, null);
     }
 
 

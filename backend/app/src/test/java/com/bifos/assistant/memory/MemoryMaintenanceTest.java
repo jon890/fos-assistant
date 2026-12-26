@@ -7,7 +7,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.feedback.application.dto.FeedbackEntry;
-import com.bifos.assistant.feedback.domain.FeedbackEvent;
+import com.bifos.assistant.feedback.domain.entity.FeedbackEvent;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
@@ -45,7 +45,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 기억 정비 작업의 바로 보관을 확인한다(ADR-20261015 / memory-maintenance 의 2026-12-04 개정). 규칙에 걸린 개인 맥락 주제 문서는 보관되고
+ * 기억 정비 작업의 바로 보관을 확인한다. 규칙에 걸린 개인 맥락 주제 문서는 보관되고
  * {@code MAINTENANCE_APPLIED} 사건이 남는다. 계약은 {@code docs/features/memory/memory/flow.md} 의 「정비 루프」 가 갖는다.
  */
 @BackendIntegrationTest

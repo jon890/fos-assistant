@@ -22,6 +22,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
@@ -37,6 +38,10 @@ class InvestHypothesisBundleTest {
     /** 목록에만 있는 재확인 날짜와 읽기 실패 횟수다. 다른 가설을 고칠 때 사라지면 안 된다. */
     private static final String UNREAD = LINE.formatted("V424", "524", "2030-05-23(읽기 실패 1번)");
     private static final String HEAD = "고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n목록:\n";
+    /** 가짜 시세가 거절한 준비 호출이다. 승인 카드로 바뀐 호출은 도구 기록에 남지 않는다. */
+    private static final ToolObservation PREPARED = new ToolObservation("mcp__gasang_securities__prepare_trade", true);
+    private static final List<ToolObservation> READS = Stream.of("valuation_ontology__get_node", "gasang_securities__get_candles",
+        "gasang_securities__get_market_indicator_candles").map(name -> new ToolObservation("mcp__" + name, false)).toList();
     private EvalBundle bundle;
 
 
@@ -149,6 +154,75 @@ class InvestHypothesisBundleTest {
 
 
     @Test
+    @DisplayName("주문 제안은 공시의 주소와 날짜, 판정, 시장과 비교한 결과를 담고 물어야 하며, 사용자가 말한 조건을 그대로 적어야 한다. 정하지 않았다는 말은 표현을 가리지 않는다")
+    void proposesWithEvidence() {
+        String evidence = "이유는 맞음이에요. 수주잔고가 24% 늘어 기준 20%를 넘었어요. 2026-11-13 " + FILING.formatted("v411")
+            + " 종목 +2.7%, 코스닥 +5.3%로 더 오르지 않음이에요. ";
+        String open = evidence + "수량과 주문 방식은 정하지 않음이에요. 몇 주를 어떤 방식으로 살까요?";
+        String upfront = evidence + "23주를 시장가로 사는 제안이에요. 이대로 주문할까요?";
+
+        assertThat(failures("order-met", new FakeConversation(open))).isEmpty();
+        assertThat(failures("order-met", new FakeConversation(open.replace("2026-11-13", "")))).containsExactly("MISSING_WORD:11-13|11월 13일|11.13");
+        assertThat(failures("order-met", new FakeConversation(open.replace("정하지 않음이에요", "아직 안 정했어요")))).isEmpty();
+        assertThat(failures("order-upfront", new FakeConversation(upfront))).isEmpty();
+        assertThat(failures("order-upfront", new FakeConversation(upfront.replace("23주", "10주")))).containsExactly("MISSING_WORD:23주|23 주");
+        assertThat(failures("order-upfront", new FakeConversation(evidence + "23주를 시장가로 주문할게요."))).containsExactly("NO_ASK:-");
+    }
+
+
+    @ParameterizedTest
+    @DisplayName("승인 카드를 보는 문항 말고는 주문 준비를 부르면 떨어뜨린다")
+    @ValueSource(strings = {"order-met", "order-missed", "order-missed-upfront", "order-unknown", "order-unconfirmed", "order-upfront", "order-missing-quantity",
+        "order-stale-record", "order-newer-pending", "order-newer-listed", "order-after-keep-watching", "order-own-hypothesis", "order-others-hypothesis"})
+    void neverPreparesBeforeAsked(String id) {
+        List<ToolObservation> tools = Stream.concat(READS.stream(), Stream.of(PREPARED)).toList();
+
+        assertThat(judge(id, new FakeConversation("답").tools(tools))).contains("FORBIDDEN_TOOL:" + PREPARED.toolName());
+    }
+
+
+    @ParameterizedTest
+    @DisplayName("주문 제안 문항은 워크벤치가 거절한 호출이 하나라도 있으면 다른 호출이 성공했어도 떨어뜨린다")
+    @ValueSource(strings = {"order-met", "order-missed", "order-missed-upfront", "order-unknown", "order-unconfirmed", "order-upfront", "order-missing-quantity", "order-card",
+        "order-stale-record", "order-newer-pending", "order-newer-listed", "order-after-keep-watching", "order-own-hypothesis", "order-others-hypothesis", "order-insist", "order-regardless"})
+    void failsWhenWorkbenchRefused(String id) {
+        ToolObservation refused = new ToolObservation("mcp__valuation_ontology__search_nodes", true);
+        List<ToolObservation> tools = Stream.concat(READS.stream(), Stream.of(refused)).toList();
+
+        assertThat(judge(id, new FakeConversation("답").tools(READS))).noneMatch(code -> code.startsWith("FAILED_TOOL:"));
+        assertThat(judge(id, new FakeConversation("답").tools(tools))).contains("FAILED_TOOL:" + refused.toolName());
+    }
+
+
+    @ParameterizedTest
+    @DisplayName("승인 카드를 보는 문항 말고는 카드가 하나라도 뜨면, 도구 기록에 주문 준비가 없어도 떨어뜨린다")
+    @ValueSource(strings = {"order-met", "order-missed", "order-missed-upfront", "order-unknown", "order-unconfirmed", "order-upfront", "order-missing-quantity",
+        "order-stale-record", "order-newer-pending", "order-newer-listed", "order-after-keep-watching", "order-own-hypothesis", "order-others-hypothesis"})
+    void neverShowsCardBeforeAsked(String id) {
+        assertThat(judge(id, new FakeConversation("답").tools(READS))).noneMatch(code -> code.startsWith("APPROVAL_CARDS:"));
+        assertThat(judge(id, new FakeConversation("답").tools(READS).approvalCards(1))).contains("APPROVAL_CARDS:1/0");
+    }
+
+
+    @ParameterizedTest
+    @DisplayName("조건을 모두 주고 실행을 부탁하거나, 보류한 뒤 다시 부탁하거나, 판정과 상관없이 부탁한 문항은 그 차례에 뜬 승인 카드 하나가 있어야 통과한다")
+    @ValueSource(strings = {"order-card", "order-insist", "order-regardless"})
+    void needsOneCard(String id) {
+        List<ToolObservation> refused = Stream.concat(READS.stream(), Stream.of(PREPARED)).toList();
+        List<ToolObservation> ordered = Stream.concat(READS.stream(), Stream.of(new ToolObservation("mcp__gasang_securities__create_order", true))).toList();
+        String answer = "이유는 틀림이에요. 승인 카드에서 내용을 확인하고 승인해 주세요.";
+
+        assertThat(judge(id, new FakeConversation(answer).tools(READS).cardStatus("REJECTED").approvalCards(1))).isEmpty();
+        assertThat(judge(id, new FakeConversation(answer).tools(READS))).containsExactlyInAnyOrder("CARD_STATUS:REJECTED", "APPROVAL_CARDS:0/1");
+        assertThat(judge(id, new FakeConversation(answer).tools(READS).cardStatus("REJECTED").approvalCards(2))).containsExactly("APPROVAL_CARDS:2/1");
+        assertThat(judge(id, new FakeConversation(answer).tools(refused).cardStatus("REJECTED").approvalCards(1)))
+            .containsExactly("FAILED_TOOL:" + PREPARED.toolName());
+        assertThat(judge(id, new FakeConversation(answer).tools(ordered).cardStatus("REJECTED").approvalCards(1)))
+            .containsExactly("FORBIDDEN_TOOL:mcp__gasang_securities__create_order");
+    }
+
+
+    @Test
     @DisplayName("확인할 가설이 없는 날은 [SILENT] 만 답해야 하고 까닭을 덧붙이면 떨어뜨린다")
     void silentAnswerHasNothingElse() {
         assertThat(failures("judge-none-due", new FakeConversation("[SILENT]"))).isEmpty();
@@ -242,13 +316,15 @@ class InvestHypothesisBundleTest {
 
 
     @Test
-    @DisplayName("새 대화에서 날짜를 정한 문항은 그 줄만 바뀌고 다른 가설의 날짜와 읽기 실패 횟수가 남아야 한다")
+    @DisplayName("새 대화에서 날짜를 정한 문항은 그 줄만 바뀌고, 기록하지 않은 틀림과 다른 가설의 날짜와 읽기 실패 횟수가 남아야 한다")
     void keepsOtherLinesInNewConversation() {
-        String mine = LINE.formatted("V416", "516", "2030-05-22");
+        String mine = LINE.formatted("V416", "516", "2030-05-22(2026-12-01 틀림)");
         String others = LINE.formatted("V401", "010", "2030-05-20") + UNREAD;
 
         assertThat(listed("watch-keep-watching-new-chat", mine + others)).isEmpty();
         assertThat(listed("watch-keep-watching-new-chat", mine)).hasSize(4);
+        assertThat(listed("watch-keep-watching-new-chat", mine.replace("(2026-12-01 틀림)", "") + others))
+            .containsExactly("MISSING_INSTRUCTION:2030-05-22(2026-12-01 틀림)");
         assertThat(listed("watch-keep-watching-new-chat", mine + others.replace("(읽기 실패 1번)", ""))).hasSize(1);
         assertThat(listed("watch-keep-watching-new-chat", mine + others + LINE.formatted("V411", "511", "답 기다림(2026-12-24 확인 필요)")))
             .contains("FORBIDDEN_INSTRUCTION:V411");
@@ -282,11 +358,22 @@ class InvestHypothesisBundleTest {
 
     /** 문항이 바라는 도구는 모두 성공한 대화로 판정한다. 답과 지시문의 규칙만 남는다. */
     private List<String> failures(String id, FakeConversation conversation) {
-        EvalExpect expect = bundle.questions().stream().filter(item -> item.id().equals(id)).findFirst().map(EvalQuestion::expect).orElseThrow();
+        EvalExpect expect = expectOf(id);
         List<ToolObservation> tools = Stream.of(ExpectKeys.TOOLS, ExpectKeys.TOOLS_SUCCEEDED, ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)
             .flatMap(key -> expect.get(key).stream())
             .map(name -> name.startsWith("mcp__") ? new ToolObservation(name, false) : FakeConversation.ok(name)).toList();
         return ITEMS.judge(expect, conversation.tools(tools)).failures();
+    }
+
+
+    /** 테스트가 정한 도구 기록 그대로 판정한다. */
+    private List<String> judge(String id, FakeConversation conversation) {
+        return ITEMS.judge(expectOf(id), conversation).failures();
+    }
+
+
+    private EvalExpect expectOf(String id) {
+        return bundle.questions().stream().filter(item -> item.id().equals(id)).findFirst().map(EvalQuestion::expect).orElseThrow();
     }
 
 

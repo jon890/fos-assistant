@@ -1,6 +1,6 @@
 package com.bifos.assistant.agent.application.dto;
 
-/** 기다리는 기본 도구를 한 번 켜 본 결과다(ADR-20261119 / image-gen-defaults). */
+/** 기다리는 기본 도구를 한 번 켜 본 결과다. */
 public enum PendingToolsetOutcome {
     /** 켰다. 이미 켜져 있던 도구도 다시 저장해 딸린 설정을 넣었다. 더 기다리지 않는다. */
     ENABLED,

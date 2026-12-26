@@ -106,7 +106,7 @@ class McpProfileFieldSimilarityTest {
     @DisplayName("memory_remember 의 memory_id 고침도 프로필 칸 글이면 고치지 않고 돌려보낸다")
     void updatePathRefuses() {
         MemoryService memories = mock(MemoryService.class);
-        when(memories.accessOf(anyLong())).thenReturn(MemoryAccess.of(Set.of("core")));
+        when(memories.accessOf(any(), anyLong())).thenReturn(MemoryAccess.of(Set.of("core")));
         MemoryCaptureService captures = mock(MemoryCaptureService.class);
         McpMemoryRemember remember = new McpMemoryRemember(memories, captures, mock(McpCaptureJudge.class), topics);
 
@@ -121,7 +121,7 @@ class McpProfileFieldSimilarityTest {
     @DisplayName("knowledge_write 로 이미 있는 지식 문서를 고칠 때도 프로필 칸 글이면 고치지 않고 돌려보낸다")
     void knowledgeUpdateRefuses() {
         MemoryService memories = mock(MemoryService.class);
-        when(memories.accessOf(anyLong())).thenReturn(MemoryAccess.of(Set.of("core")));
+        when(memories.accessOf(any(), anyLong())).thenReturn(MemoryAccess.of(Set.of("core")));
         KnowledgeDocuments knowledge = mock(KnowledgeDocuments.class);
         McpKnowledgeTools tools = new McpKnowledgeTools(knowledge, memories, topics, mock(McpCaptureJudge.class));
 

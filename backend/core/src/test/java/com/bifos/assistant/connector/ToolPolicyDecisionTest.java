@@ -13,6 +13,7 @@ import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -415,5 +416,39 @@ class ToolPolicyDecisionTest {
             .denyReason()).isEqualTo(ActionDenyReason.ATTENDED_ONLY);
         assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, attendedWrite, false, false, false, tooLarge, NOT_CHECK, true)
             .denyReason()).isEqualTo(ActionDenyReason.ATTENDED_ONLY);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업에 여는 선언이 있어도 사람이 시작하지 않은 실행의 쓰기는 지금처럼 READ_ONLY_RUN 으로 거절한다")
+    void scheduledWriteDeclarationAloneDoesNotOpenWrites() {
+        for (ToolApproval approval : ToolApproval.values()) {
+            Optional<ToolPolicy> declared = Optional.of(scheduledWrite(ToolRisk.WRITE, approval));
+            for (ToolPolicyDecision.CheckBoundary boundary : List.of(VIEW_ONLY, READ_RISK_ONLY)) {
+                assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, declared, true, true, true, 2, boundary, true))
+                    .as("승인 방식 %s, 경계 %s", approval, boundary)
+                    .isEqualTo(new ToolPolicyDecision(
+                        ActionDecision.DENIED, ActionDenyReason.READ_ONLY_RUN, ToolRisk.WRITE, approval));
+            }
+        }
+    }
+
+
+    @Test
+    @DisplayName("결제와 주문 도구는 예약 작업에 여는 선언이 있어도 어느 실행에서나 RISK_NOT_OPEN 으로 거절한다")
+    void scheduledWriteDeclarationDoesNotOpenMoney() {
+        for (ToolRisk risk : List.of(ToolRisk.FINANCIAL, ToolRisk.PURCHASE)) {
+            Optional<ToolPolicy> declared = Optional.of(scheduledWrite(risk, ToolApproval.ALWAYS));
+            for (ToolPolicyDecision.CheckBoundary boundary : ToolPolicyDecision.CheckBoundary.values()) {
+                assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, declared, true, true, true, 2, boundary, true)
+                    .denyReason()).as("위험도 %s, 경계 %s", risk, boundary).isEqualTo(ActionDenyReason.RISK_NOT_OPEN);
+            }
+        }
+    }
+
+
+    private static ToolPolicy scheduledWrite(ToolRisk risk, ToolApproval approval) {
+        return new ToolPolicy(risk, approval, null, true, Set.of(), true, false, false, false, Set.of(),
+            new ConnectorScheduledWrite("메모 {count}개를 옮기려고 해요", "subjects", "note_ids", "restore_notes"));
     }
 }

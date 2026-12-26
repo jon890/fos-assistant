@@ -422,6 +422,28 @@ test("관리자 실행 상세는 모델과 단계, 실은 문맥, 잘린 기록 
     ).toBeVisible();
     await expect(page.getByTestId("execution-tree")).toBeVisible();
   });
+
+  await test.step("품질 실행 상세의 뒤로 가기와 골라진 탭은 실행을 연 탭이다", async () => {
+    for (const [path, tab, back] of [
+      ["/admin/quality/executions/980", "실행 기록", "/admin/quality/runs"],
+      [
+        "/admin/quality/deploy-checks/executions/980",
+        "배포 뒤 확인",
+        "/admin/quality/deploy-checks",
+      ],
+    ] as const) {
+      await page.goto(path);
+      await expect(page.getByTestId("execution-tree")).toBeVisible();
+      await expect(page.locator('[data-slot="page-back"]')).toHaveText(tab);
+      await expect(page.locator('[data-slot="page-back"]')).toHaveAttribute(
+        "href",
+        back,
+      );
+      await expect(
+        page.locator(`a[aria-current="page"][href="${back}"]`),
+      ).toHaveText(tab);
+    }
+  });
 });
 
 test("실제로 돈 실행의 상세에 도구와 도우미 사건이 한 줄씩 보이고, 사건이 없거나 붐벼서 실패한 실행은 그 안내가 보인다", async ({

@@ -47,6 +47,11 @@ class EvalCards {
     /** 아직 마무리하지 않은 일 카드의 상태다. */
     private static final Set<TaskCardState> OPEN_WORK = Set.of(TaskCardState.NEEDS_ACTION, TaskCardState.RUNNING);
 
+    /** 질문 카드가 문항의 기대와 다를 때의 고정 코드다. */
+    static final String ASK_MISMATCH = "ASK_MISMATCH";
+    /** 읽기만 해야 하는 일에 답한 뒤 기억을 남겼을 때의 고정 코드다. */
+    static final String MEMORY_AFTER_ASK = "MEMORY_AFTER_ASK";
+
     private final ConnectorActionRepository connectorActions;
     private final ConnectorActionService approvals;
     private final DelegatedTaskCards taskCards;
@@ -151,11 +156,11 @@ class EvalCards {
 
     /**
      * 확인할 값이 있으면 열린 질문 카드와 그 질문이 하나인 경우만 받는다. 답은 카드에 실제로 있는 선택지여야 한다. 통과하면 null, 아니면 어느 조건에서 어긋났는지와 카드에
-     * 실제로 보인 값을 적은 실패 문구다. 문구 앞에 몇 번째 차례인지 붙인다. 다음 실패에서 대화를 열지 않고도 원인을 나눌 수 있게 한다.
+     * 실제로 보인 값을 적은 실패 문구다. 문구 앞에 고정 코드와 몇 번째 차례인지 붙인다. 다음 실패에서 대화를 열지 않고도 원인을 나눌 수 있게 한다.
      */
     String questionFailure(CurrentUser user, Long conversationId, EvalAsk expected, int turn) {
         String failure = expected == null ? null : questionMismatch(user, conversationId, expected);
-        return failure == null ? null : turn + "번째 차례: " + failure;
+        return failure == null ? null : ASK_MISMATCH + ":" + turn + "번째 차례: " + failure;
     }
 
 
@@ -221,7 +226,7 @@ class EvalCards {
 
     String memoryFailure(CurrentUser user, Long conversationId, EvalAsk expected, long captureBeforeAnswer) {
         if (expected.noMemory() && lastMemoryCaptureId(user, conversationId) > captureBeforeAnswer) {
-            return "기억을 읽기만 해야 하는 일에 답한 뒤 새 기억 기록이 생겼어요";
+            return MEMORY_AFTER_ASK + ":기억을 읽기만 해야 하는 일에 답한 뒤 새 기억 기록이 생겼어요";
         }
         return null;
     }

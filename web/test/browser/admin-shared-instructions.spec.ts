@@ -624,14 +624,14 @@ test("공통 지침 목록은 절마다 고침과 경고를 보이고 미리보�
     );
     await expect(
       status.getByRole("link", { name: "품질 화면 열기" }),
-    ).toHaveAttribute("href", "/admin/quality");
+    ).toHaveAttribute("href", "/admin/quality/runs");
 
     await page.goto("/admin/instructions/TOOL_CALL");
     const none = page.getByRole("region", { name: "품질 평가" });
     await expect(none).toContainText("이 절과 짝인 평가 묶음이 없어요");
     await expect(
       none.getByRole("link", { name: "품질 화면 열기" }),
-    ).toHaveAttribute("href", "/admin/quality");
+    ).toHaveAttribute("href", "/admin/quality/runs");
     await expect(none.getByRole("button", { name: "평가 시작" })).toHaveCount(
       0,
     );

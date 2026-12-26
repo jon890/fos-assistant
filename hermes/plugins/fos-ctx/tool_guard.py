@@ -29,8 +29,7 @@ SAFE_TOOLS = frozenset({
     "tool_search", "tool_describe",
 })
 # 안전 목록 가운데 바깥에 닿는 도구다. session 마다 처음 한 번 Control Plane 에 묻고 허용 답을 그 session 동안 기억한다.
-# 하루 기억 정리 실행은 다른 에이전트 전용 기억을 읽으므로 그 실행에서만 막는다(fos-assistant 설계 memory-capture-rules 의
-# 「하루 정리 실행」). 사건 실행과 아침 브리핑의 웹 검색은 Control Plane 이 지금처럼 허용한다.
+# 프로필 처음 나누기 실행에서만 막는다. 하루 기억 정리와 사건 실행과 아침 브리핑의 웹 검색은 Control Plane 이 지금처럼 허용한다.
 OUTWARD_TOOLS = frozenset({"web_search", "web_extract", "vision_analyze"})
 # 안전 목록의 바깥 도구 질의는 도구 호출 번호에 이 접두사를 붙여 서명한다. Control Plane 은 이 접두사가 있을 때만 바깥 도구로 답하고,
 # 같은 이름이라도 안전 목록 밖의 호출(로컬 이미지를 읽는 vision_analyze)은 접두사 없이 보통 판정을 받는다.

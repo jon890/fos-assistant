@@ -17,12 +17,15 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
 @Entity
 @Table(name = "chat_message")
 @Accessors(fluent = true)
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ChatMessage {
 
     @Id
@@ -130,9 +133,6 @@ public class ChatMessage {
     @Column(name = "continues_message_id", updatable = false)
     @Getter
     private Long continuesMessageId;
-
-
-    protected ChatMessage() {}
 
 
     private ChatMessage(

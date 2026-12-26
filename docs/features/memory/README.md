@@ -2,7 +2,7 @@
 
 <!-- scripts/docs/area-index.ts 가 만든다. 고치지 말고 기능 README 를 고친 뒤 그 스크립트를 돌린다. -->
 
-상태 칸은 기능 README 맨 위 `상태:` 줄을 옮긴 것이다. 값의 뜻은 [ADR-20261201 / feature-areas](../../adr/ADR-20261201-feature-areas.md) 가 갖는다.
+상태 칸은 기능 README 맨 위 `상태:` 줄을 옮긴 것이다. 값의 뜻은 [기능 README 의 양식](../README.md#기능-readme-의-양식) 이 갖는다.
 
 | 기능 | 상태 | 스펙과 설계 |
 | --- | --- | --- |

@@ -27,6 +27,9 @@ public interface MemoryEmbeddingRepository {
     /** 세 칸이 모두 찬 줄만 벡터가 있는 것으로 본다. 직접 고쳐 한 칸만 빈 줄이 읽기를 깨뜨리지 않게 한다. */
     String HAS_VECTOR = " embedding_model is not null and embedding_fingerprint is not null and embedding_vector is not null";
 
+    /** 서비스 공용 글(공용 작업 지식, 비서 지시문)은 사용자의 기억 검색에 나오지 않으므로 임베딩하지 않는다. */
+    String NOT_SERVICE = " and m.scope <> com.bifos.assistant.memory.domain.type.MemoryScope.SERVICE";
+
 
     /** 임베딩 대상 항목을 번호 순으로 읽는다. */
     @Query("select m"
@@ -35,6 +38,7 @@ public interface MemoryEmbeddingRepository {
         + " and m.retrieval = com.bifos.assistant.memory.domain.type.MemoryRetrieval.SEARCH"
         + " and m.entryType <> com.bifos.assistant.memory.domain.type.MemoryEntryType.SOURCE"
         + " and m.supersededByMemoryId is null"
+        + NOT_SERVICE
         + MemoryQueries.NOT_TASK_KNOWLEDGE
         + " order by m.id")
     List<Memory> findEmbeddableMemories();
@@ -54,6 +58,7 @@ public interface MemoryEmbeddingRepository {
         + " and m.retrieval = com.bifos.assistant.memory.domain.type.MemoryRetrieval.SEARCH"
         + " and m.entryType <> com.bifos.assistant.memory.domain.type.MemoryEntryType.SOURCE"
         + " and m.supersededByMemoryId is null"
+        + NOT_SERVICE
         + MemoryQueries.NOT_TASK_KNOWLEDGE
         + " order by m.id")
     List<Memory> findEmbeddableMemoriesByIds(@Param("ids") Collection<Long> ids);

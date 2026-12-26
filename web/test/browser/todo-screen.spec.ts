@@ -73,6 +73,7 @@ function detail(extra: Record<string, unknown> = {}) {
     dueAt: null,
     target: null,
     acknowledgeNotice: null,
+    ask: null,
     lines: [],
     members: [],
     ...extra,
@@ -834,9 +835,30 @@ test("대기 열과 완료 열은 기한과 날짜로 나뉘고 앞 기록을 �
         title: null,
         agent: SHOPPING,
       }),
-      finished("log:x", "AGENT", "2026-12-02", {
+      finished("logs:x", "AGENT", "2026-12-02", {
         state: "UNKNOWN",
-        title: "블로그 글 올리기를 했다",
+        title: "허니플로 36,000원을 미분류에서 카페 & 간식으로 바꿨어",
+        detail: detail({
+          ask: "허니플로는 우리 크리스마스 케이크 전문점이야. 분류 좀 해줘 ".repeat(
+            4,
+          ),
+          lines: [
+            {
+              kind: "AGENT",
+              title: "지출 기록 수정",
+              target: "가계부",
+              state: "DONE",
+              finishedAt: "2026-12-02T02:00:00Z",
+            },
+            {
+              kind: "AGENT",
+              title: "분류 추가",
+              target: "가계부",
+              state: "UNKNOWN",
+              finishedAt: "2026-12-02T02:01:00Z",
+            },
+          ],
+        }),
       }),
       finished("task:3", "TASK", "2026-12-02", {
         state: "DROPPED",
@@ -912,9 +934,24 @@ test("대기 열과 완료 열은 기한과 날짜로 나뉘고 앞 기록을 �
     await expect(failed.getByTestId("finished-detail")).toContainText(
       "끝내지 못했어요",
     );
-    await expect(rowOf("블로그 글 올리기를 했다")).toContainText(
-      "비서가 한 일 · 결과 모름",
-    );
+    // 비서가 한 일은 답의 첫 문장이 제목이고, 펼치면 부탁한 말 두 줄과 쓰기마다 한 줄이다. 끝나지 않은 줄이 앞이다.
+    const written = rowOf("허니플로 36,000원을");
+    await expect(written).toContainText("비서가 한 일 · 결과 모름");
+    await written.getByRole("button").click();
+    const ask = written.getByText(/^부탁한 말: 허니플로는/);
+    await expect(ask).toBeVisible();
+    expect(
+      await ask.evaluate(
+        (node) =>
+          node.clientHeight / parseFloat(getComputedStyle(node).lineHeight),
+      ),
+    ).toBeLessThanOrEqual(2.1);
+    await expect(
+      written.getByTestId("finished-lines").getByRole("listitem"),
+    ).toHaveText([
+      "가계부 · 분류 추가 · 결과를 모르겠어요",
+      "가계부 · 지출 기록 수정 · 했어요",
+    ]);
     await expect(days.nth(2).locator('[data-kind="TASK"]')).toContainText(
       "맡긴 일 · 그만둠",
     );

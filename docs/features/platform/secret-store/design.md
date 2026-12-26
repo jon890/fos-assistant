@@ -6,7 +6,7 @@
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | `admin.secret.presentation` 의 관리자 API 와 `web/src/app/admin/secrets/` 화면. 권한은 기존 관리자 영역의 `requireAdmin` 을 쓴다(ADR-063) |
+| REQ1 | `admin.secret.presentation` 의 관리자 API 와 `web/src/app/admin/secrets/` 화면. 권한은 기존 관리자 영역의 `requireAdmin` 을 쓴다([관리자 영역의 정한 규칙](../users/README.md#정한-규칙)) |
 | REQ2 | 저장할 수 있는지(KEK 유무)는 `crypto.application.ServerSecretService` 가, 값마다의 상태(입력됨 여부, 앞부분, 마지막으로 바꾼 사용자 번호, 시각, 공개 값)는 그 값의 주인 기능의 application(VAPID 는 `VapidKeyService.status()`)이 원문 없는 dto 로 낸다. 앞부분 기준(16자 이상일 때 앞 4자)은 `ConnectorValues` 의 상수를 `crypto.domain` 으로 옮겨 두 곳이 함께 쓴다 |
 | REQ3 | 원문 읽기는 `crypto.domain.ServerSecrets` 인터페이스에만 있다. `admin` 은 규칙상 기능의 `application` 과 dto 만 부를 수 있어(`ADMIN_USES_ONLY_FEATURE_APPLICATION`) 원문에 닿지 못한다 |
 | REQ4 | `crypto.infra.DatabaseServerSecrets` 가 값을 `KeyEncryptionKeys.wrap` 으로 감싸 `server_secret.sealed_value` 에 쓴다. AAD 는 `server_secret:<이름>` 이다. KEK 가 없으면 `SECRET_STORE_UNAVAILABLE`(409)로 거절하고 줄을 만들지 않는다 |

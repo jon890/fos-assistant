@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 요청자의 아침 브리핑 설정을 읽고 바꾼다(ADR-20261130 / morning-briefing). */
+/** 요청자의 아침 브리핑 설정을 읽고 바꾼다. */
 @RestController
 @RequestMapping("/api/v1/briefing")
 @RequiredArgsConstructor

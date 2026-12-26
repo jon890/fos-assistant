@@ -1,6 +1,6 @@
 import type { ThemePack } from "@/themes/theme-pack";
 
-/** 살구. 2026-12-03 에 고른 "따뜻한 동반자" 의 색이다(web/docs/adr/ADR-20261203-warm-palette.md). */
+/** 살구. 2026-12-03 에 고른 "따뜻한 동반자" 의 색이다(docs/features/chat/warm-companion/README.md). */
 export const themePack = {
   name: "apricot",
   label: "살구",

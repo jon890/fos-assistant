@@ -1,7 +1,7 @@
 # 월말 지출 리뷰와 절감 목표 기술 설계
 
 스펙은 [spec.md](spec.md), 지금 동작은 [기능 파일](README.md)이 갖는다.
-플러그인이 선언한 정기 작업과 브리핑의 꼭 넣을 줄이라는 새 경계의 결정과 근거는 [ADR-20261130 / plugin-routines](../../../adr/ADR-20261130-plugin-routines.md) 가 갖는다.
+플러그인이 선언한 정기 작업과 브리핑의 꼭 넣을 줄이라는 새 경계의 결정과 근거는 [ADR-20261130 / plugin-routines](../../../../connectors/docs/adr/ADR-20261130-plugin-routines.md) 가 갖는다.
 
 **브리핑 줄 개정(2026-12-01).** 이 설계의 브리핑 줄 부분(「브리핑 줄 선언」, 「브리핑의 꼭 넣을 줄」, REQ5, F1b, AB7 의 줄 수·길이)은 [브리핑 줄 설계](../briefing-lines/design.md) 이 대신한다. 줄 수와 줄 길이 검사, 답 끝 덧붙이기는 없고, 플러그인 하나에 2,000자 상한과 참고 줄 표시가 있으며, 사용자가 「아침 브리핑」 화면에서 가계부를 끄면 줄을 받지 않는다. 아래 해당 줄에 개정을 적었다.
 
@@ -137,7 +137,7 @@ Control Plane 과 대시보드 plugin 은 가계부라는 이름을 갖지 않�
 
 줄은 플러그인이 사용자의 연결 값으로 만든 글이다. 바깥 사람이 쓴 글이 아니지만 카테고리 이름처럼 가족이 입력한 글이 섞이므로 지시가 아니라 자료로 감싼다.
 브리핑을 끈 사용자는 브리핑 줄이 `PAUSED` 라 도구를 부르지 않는다. 목표가 없거나, 넘은 항목이 없거나, 가족을 고르지 않아 목표를 읽지 못하면 도구가 빈 목록을 돌려주고, 다른 고를 것도 없으면 지금처럼 남기지 않는다(spec REQ5, DECISION20).
-이 규칙은 아침 브리핑의 "고를 것이 없으면 남기지 않는다" 와 "무엇을 넣을지 모델이 고른다" 에 예외를 둔다. [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 머리에 "꼭 넣을 줄 예외" 를 적었다. 지금 동작 문서 [`docs/features/proactive/proactive/flow.md`](../proactive/flow.md) 의 "아침 브리핑" 은 F1b 가 고친다.
+이 규칙은 아침 브리핑의 "고를 것이 없으면 남기지 않는다" 와 "무엇을 넣을지 모델이 고른다" 에 예외를 둔다. [아침 브리핑 규칙](../proactive/README.md#아침-브리핑-규칙) 이 이 예외를 갖는다. 지금 동작 문서 [`docs/features/proactive/proactive/flow.md`](../proactive/flow.md) 의 "아침 브리핑" 은 F1b 가 고친다.
 
 ### 앞 카드 닫기
 
@@ -237,7 +237,7 @@ spec DECISION23 의 세 PR 이다. F1 은 운영 코드가 PR 하나의 상한�
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 정기 작업 선언, 바인딩으로 맡기기, 꼭 넣을 줄의 길과 강제, 앞 카드 닫기 선언(아래 DECISION1, DECISION3, DECISION5, DECISION7, DECISION11) | architecture | [ADR-20261130 / plugin-routines](../../../adr/ADR-20261130-plugin-routines.md). 플러그인 선언이 사용자의 예약 작업을 만들고, Control Plane 이 실행 밖에서 플러그인 글을 받아 답에 넣는 새 경계다 | 이 설계의 「인터페이스와 데이터」 |
+| 정기 작업 선언, 바인딩으로 맡기기, 꼭 넣을 줄의 길과 강제, 앞 카드 닫기 선언(아래 DECISION1, DECISION3, DECISION5, DECISION7, DECISION11) | architecture | [ADR-20261130 / plugin-routines](../../../../connectors/docs/adr/ADR-20261130-plugin-routines.md). 플러그인 선언이 사용자의 예약 작업을 만들고, Control Plane 이 실행 밖에서 플러그인 글을 받아 답에 넣는 새 경계다 | 이 설계의 「인터페이스와 데이터」 |
 | 나머지 | 해당 없음 | 기존 관례(사용 사례 선언, 바인딩 port, 지금 예약 작업 규칙)를 따르는 내부 선택이다 | 이 설계 |
 
 | ID | 결정 | 답 | 누가 | 근거 |

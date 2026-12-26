@@ -12,7 +12,7 @@ import type {
   Page,
   Route,
 } from "../../node_modules/@playwright/test/index.js";
-import { advanceClockUntil } from "./helpers.ts";
+import { openStart, advanceClockUntil } from "./helpers.ts";
 
 /** 보는 창이 도는 turn 을 다시 묻는 주기다. 화면의 값과 같아야 한다. */
 const OBSERVE_INTERVAL_MS = 3_000;
@@ -27,7 +27,7 @@ async function startHeldTurn(
   text: string,
 ): Promise<string> {
   await hermes.holdNextRun();
-  await page.goto("/");
+  await openStart(page);
   await page.getByRole("textbox", { name: "메시지" }).fill(text);
   await page.getByRole("button", { name: "보내기" }).click();
   await hermes.waitForHeldRun();

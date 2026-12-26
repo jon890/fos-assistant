@@ -203,23 +203,23 @@ class McpMemoryReplacesToolTest {
         Memory mine = fact("내 운동 메모", "수영을 배운다");
         Memory others = memoryService.create(currentMom(), MemoryScope.USER, "엄마 운동 메모", "요가를 한다", false);
         Memory group = memoryService.create(currentDad(), MemoryScope.GROUP, "합치기 그룹 기억", "가족 산책은 일요일이다", false);
-        Memory health = fact("건강 운동 메모", "무릎이 아프다");
-        jdbc.update("UPDATE memory SET collection = 'health' WHERE id = ?", health.id());
+        Memory task = fact("운동 작업 요령", "무릎이 아프다");
+        jdbc.update("UPDATE memory SET collection = 'task-knowledge' WHERE id = ?", task.id());
         Memory proposed = memoryService.proposeUser(currentDad(), "제안 운동 메모", "달리기를 한다", 1L);
         Memory superseded = fact("대체된 운동 메모", "자전거를 탔다");
         MemorySupersedeRows.supersede(jdbc, superseded.id(), mine.id());
         long missing = 987_654_321L;
         askedInThisTurn();
 
-        JsonNode result = call(merge("운동", "수영을 배운다", mine.id(), others.id(), group.id(), health.id(), proposed.id(),
+        JsonNode result = call(merge("운동", "수영을 배운다", mine.id(), others.id(), group.id(), task.id(), proposed.id(),
             superseded.id(), missing));
 
         assertThat(result.path("isError").asBoolean()).isFalse();
         assertThat(text(result)).contains("옛 기억(번호 " + mine.id() + ")을 대신했다.")
-            .contains(" not_replaced=" + others.id() + "," + group.id() + "," + health.id() + "," + proposed.id() + ","
+            .contains(" not_replaced=" + others.id() + "," + group.id() + "," + task.id() + "," + proposed.id() + ","
                 + superseded.id() + "," + missing + "\n");
         assertThat(reread(mine.id()).status()).isEqualTo(MemoryStatus.FORGOTTEN);
-        for (Memory untouched : List.of(others, group, health, proposed)) {
+        for (Memory untouched : List.of(others, group, task, proposed)) {
             assertThat(reread(untouched.id()).status()).isNotEqualTo(MemoryStatus.FORGOTTEN);
         }
         assertThat(MemorySupersedeRows.supersededBy(jdbc, superseded.id())).as("이미 대체된 기억은 덮지 않는다").isEqualTo(mine.id());

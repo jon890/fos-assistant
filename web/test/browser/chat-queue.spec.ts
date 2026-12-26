@@ -6,7 +6,7 @@ import {
   type FakeHermesControl,
 } from "./fixtures.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
-import { advanceClockUntil } from "./helpers.ts";
+import { openStart, advanceClockUntil } from "./helpers.ts";
 
 const PENDING_ROUTE = "**/api/chat/conversations/*/pending";
 
@@ -41,7 +41,7 @@ async function beginHeldTurn(
   text: string,
 ): Promise<string> {
   await hermes.holdNextRun();
-  await page.goto("/");
+  await openStart(page);
   await messageBox(page).fill(text);
   await sendButton(page).click();
   await hermes.waitForHeldRun();

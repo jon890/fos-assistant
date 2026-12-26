@@ -175,8 +175,6 @@ class WatchTaskTest extends ProactiveTestSupport {
         jdbc.update("DELETE FROM delegated_subtask WHERE user_id = ?", user.id());
         jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", user.id());
         jdbc.update("DELETE FROM notification WHERE user_id = ?", user.id());
-        // MySQL 의 외래 키가 상위 클래스의 에이전트 지우기를 막지 않게 한다
-        jdbc.update("DELETE FROM agent_memory_collection WHERE agent_id IN (SELECT id FROM agent WHERE owner_user_id = ?)", user.id());
     }
 
 

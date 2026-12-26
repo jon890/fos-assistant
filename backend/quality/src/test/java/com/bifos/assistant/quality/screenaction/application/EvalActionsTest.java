@@ -70,7 +70,7 @@ class EvalActionsTest {
 
 
     @Test
-    @DisplayName("「끝내지 않기」 는 묻는 중인 카드에 그대로 둠 서비스를 부르고, 「끝냄」 은 그대로 둔 카드에도 할 일 끝냄 서비스를 불러 판정이 그 카드의 상태를 본다")
+    @DisplayName("「아직이에요」 는 묻는 중인 카드에 그대로 둠 서비스를 부르고, 「다 했어요」 는 그대로 둔 카드에도 할 일 끝냄 서비스를 불러 판정이 그 카드의 상태를 본다")
     void pressesConfirmCardWithScreenServices() {
         UUID followUp = UUID.randomUUID();
         when(confirmCards.list(USER, CONVERSATION_PUBLIC))

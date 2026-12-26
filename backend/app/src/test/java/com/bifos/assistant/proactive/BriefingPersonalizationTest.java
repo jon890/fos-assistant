@@ -357,7 +357,7 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
     private DelegationResult delegate(AgentExecution origin, Agent target, String text) {
         String session = origin.hermesSessionId();
         return delegations.delegate(user, origin, DelegationKey.of(origin.profileName(), session, session, "call_" + UUID.randomUUID()),
-            target.code(), text);
+            target.code(), text, null);
     }
 
 

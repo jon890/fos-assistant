@@ -5,7 +5,7 @@ package com.bifos.assistant.followup.application.dto;
  * 저장하지 않으므로 값을 바꿔도 마이그레이션이 없지만, 계약의 {@code FollowUpConfirmState} 와 값이 같아야 한다.
  */
 public enum ConfirmCardState {
-    /** 할 일이 챙기는 중이고 그대로 둠을 누르지 않았다. 끝냄과 끝내지 않기 단추를 그린다. */
+    /** 할 일이 챙기는 중이고 그대로 둠을 누르지 않았다. 「다 했어요」 와 「아직이에요」 단추를 그린다. */
     ASK,
     /** 할 일이 챙기는 중이고 그대로 둠을 눌렀다. */
     KEPT,

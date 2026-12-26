@@ -445,5 +445,5 @@ PR4 를 뺀 나머지는 카드 내역이 없어도 쓸모가 있어 먼저 낼 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | DECISION1 | security-policy | 되돌린 까닭을 [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 개정에 적는다 | [대화 안 로그인 스펙](../../browser/in-chat-login/spec.md)의 REQ10 |
-| DECISION5 | security-policy | 필요하다. 플러그인 선언의 새 칸이라 다른 플러그인도 따른다. [ADR-20261225 / plugin-secret-arguments](../../../adr/ADR-20261225-plugin-secret-arguments.md) | [플러그인 선언](../../../../connectors/README.md) |
+| DECISION5 | security-policy | 필요하다. 플러그인 선언의 새 칸이라 다른 플러그인도 따른다. [ADR-20261225 / plugin-secret-arguments](../../../../connectors/docs/adr/ADR-20261225-plugin-secret-arguments.md) | [플러그인 선언](../../../../connectors/README.md) |
 | DECISION2~DECISION4, DECISION6 | architecture | 필요 없음. 되돌려도 다른 기능의 계약이 바뀌지 않는다 | 이 설계 |

@@ -147,7 +147,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
             if (previous.status() != OfferStatus.RETRIED) {
                 require(previous.status() == OfferStatus.OPEN || previous.status() == OfferStatus.CHOSEN);
                 buying.addAll(buyingSites(validate(previous, task)));
-                return waiting(previous);
+                return ChoiceCards.priceDeclined(previous, cards.read(previous)) ? SubtaskOfferWaits.PRICE_DECLINED : waiting(previous);
             }
             require(previous.actionId() != null || !previous.originExecutionId().equals(caller.id()));
         }
@@ -362,11 +362,11 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
 
     /** 제출 직전 대조를 맡은 서버만 호출한다. 모델이나 화면이 인상 확인을 직접 만들 수 없다. */
-    public void compare(AgentExecution caller, UUID id, long revision, LastChoice.Price observed, boolean humanConfirms) {
+    public void compare(AgentExecution caller, UUID id, long revision, LastChoice.Price observed) {
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             var state = lock(caller.userId(), id, revision, OfferStatus.CHOSEN);
             require(current(caller, state.task()));
-            var compared = state.choice().compare(observed, humanConfirms);
+            var compared = state.choice().compare(observed);
             if (compared != state.choice()) {
                 cards.save(state.row(), compared);
             }
@@ -478,8 +478,11 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (last != null && last.lastChoice() && last.status() == OfferStatus.CHOSEN) {
             var choice = cards.read(last);
             if (last.actionId() == null || choice.reopening()) {
+                if (ChoiceCards.priceDeclined(last, choice)) {
+                    return Optional.of(ChoiceProgress.PRICE_DECLINED);
+                }
                 boolean approved = "BUY".equals(choice.intent()) && clock.instant().isBefore(choice.expiresAt())
-                    && (choice.change() == null || !choice.change().pending() && !choice.change().declined());
+                    && (choice.change() == null || !choice.change().pending()) && !choice.acceptedAfter(caller.startedAt());
                 return Optional.of(approved ? ChoiceProgress.APPROVED : ChoiceProgress.WAITING);
             }
         }
@@ -513,7 +516,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
             var choice = cards.read(row);
             if (row.actionId() != null && !choice.reopening() || !"BUY".equals(choice.intent()) || !clock.instant().isBefore(choice.expiresAt())
-                || choice.change() != null && (choice.change().pending() || choice.change().declined())) {
+                || choice.change() != null && (choice.change().pending() || choice.change().declined())
+                || choice.acceptedAfter(caller.startedAt())) {
                 return Optional.empty();
             }
             var state = lock(caller.userId(), row.publicId(), choice.revision(), row.status());
@@ -560,7 +564,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (!choice.matchesConfiguration(state.listing(), order.quantity(), order.matchedOptions())) {
             throw new ConfigurationMismatch();
         }
-        var compared = choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()), order.humanConfirms());
+        var compared = choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()));
         if (compared != choice) {
             cards.save(state.row(), compared);
             if (compared.change().pending()) {

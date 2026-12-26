@@ -21,7 +21,7 @@ const ENTER_DEDUP_MS = 100;
 
 /**
  * 내 브라우저의 지금 화면을 그리고 누르기, 끌기, 글자를 보낸다. 입력 변환은 `docs/features/browser/user-browser/flow.md` 의 「로그인 화면」 이,
- * 껍데기와 얇은 줄은 `web/docs/adr/ADR-20261210-handoff-stage.md` 가 갖는다. 도구 줄, 주소 칸, 「전체 화면」 은 없다.
+ * 껍데기와 얇은 줄은 `docs/features/browser/handoff-screen/README.md` 의 「정한 규칙」 이 갖는다. 도구 줄, 주소 칸, 「전체 화면」 은 없다.
  * 입력 내용은 로그에 남기지 않는다.
  */
 export function BrowserScreen({

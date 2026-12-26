@@ -11,6 +11,7 @@ import com.bifos.assistant.hermes.domain.ConnectorAppearance;
 import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorFieldOptions;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ConnectorToolPoliciesTest {
     private static final ConnectorTool VERIFY = new ConnectorTool("check", "READ", "none", null, null);
     private static final ConnectorTool OPTIONS = new ConnectorTool("list_scopes", "READ", "none", null, null);
+    private static final ConnectorScheduledWrite SCHEDULED_WRITE = new ConnectorScheduledWrite("메모 {count}개를 옮기려고 해요", "subjects", "note_ids", "restore_notes");
 
 
     @Test
@@ -235,6 +237,44 @@ class ConnectorToolPoliciesTest {
     private static ConnectorTool secret(List<String> names) {
         return new ConnectorTool("submit_rows", "WRITE", "none", null, null, List.of(), null, Map.of(), null, false, null, false, false,
             false, false, names);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업에 여는 선언은 밖으로 나가지 않는다고 적은 WRITE 도구에만 남고, 승인 방식은 보지 않는다")
+    void keepsScheduledWriteOnlyForReversibleWrites() {
+        for (String approval : List.of("none", "required", "always")) {
+            assertThat(ConnectorToolPolicies.policy(scheduled("WRITE", approval, false, false))).hasValueSatisfying(
+                policy -> assertThat(policy.scheduledWrite()).as(approval).isEqualTo(SCHEDULED_WRITE));
+        }
+        assertThat(ConnectorToolPolicies.policy(new ConnectorTool("write_note", "WRITE", "required", null, null))).hasValueSatisfying(
+            policy -> assertThat(policy.scheduledWrite()).as("선언 없음").isNull());
+    }
+
+
+    @Test
+    @DisplayName("결제와 주문, 영구 삭제, 다른 사람에게 보내기, 읽기, 사람이 연 대화 전용 도구는 선언해도 예약 작업에 열리지 않는다")
+    void dropsScheduledWriteOfClosedTools() {
+        List<ConnectorTool> closed = List.of(
+            scheduled("FINANCIAL", "always", false, false),
+            scheduled("PURCHASE", "always", false, false),
+            scheduled("DESTRUCTIVE", "always", false, false),
+            scheduled("SENSITIVE", "required", false, false),
+            scheduled("READ", "none", false, false),
+            scheduled("WRITE", "required", true, false),
+            scheduled("WRITE", "required", null, false),
+            scheduled("WRITE", "required", false, true));
+
+        for (ConnectorTool tool : closed) {
+            assertThat(ConnectorToolPolicies.policy(tool)).as("%s", tool).hasValueSatisfying(
+                policy -> assertThat(policy.scheduledWrite()).as("%s", tool).isNull());
+        }
+    }
+
+
+    private static ConnectorTool scheduled(String risk, String approval, Boolean outbound, boolean attendedOnly) {
+        return new ConnectorTool("trash_notes", risk, approval, null, null, List.of(), null, Map.of(), null, outbound, null, attendedOnly,
+            false, false, false, List.of(), SCHEDULED_WRITE);
     }
 
 

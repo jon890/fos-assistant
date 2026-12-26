@@ -91,23 +91,23 @@ export function badgeColorClass(color: unknown, code: string | null): string {
 }
 
 /**
- * 색마다 젤리 캐릭터의 색 class 다. 규칙은 `globals.css` 의 젤리 색 절에 있다(docs/features/chat/agent-avatar/design.md 의
- * 「캐릭터 색과 배지(PR3)」). 이름표와 같은 색 토큰을 쓴다.
+ * 색마다 캐릭터의 색 class 다. 모든 아바타 팩이 함께 읽는 색 변수를 정하고, 규칙은 `globals.css` 의 캐릭터 색 절에 있다
+ * (docs/features/chat/assistant-avatars/design.md 의 「색」). 이름표와 같은 색 토큰을 쓴다.
  */
-const JELLY_TINT_CLASSES: Record<AgentColor, string> = {
-  VIOLET: "jelly-tint-violet",
-  BLUE: "jelly-tint-blue",
-  TEAL: "jelly-tint-teal",
-  GREEN: "jelly-tint-green",
-  AMBER: "jelly-tint-amber",
-  ORANGE: "jelly-tint-orange",
-  ROSE: "jelly-tint-rose",
-  SLATE: "jelly-tint-slate",
+const AVATAR_TINT_CLASSES: Record<AgentColor, string> = {
+  VIOLET: "avatar-tint-violet",
+  BLUE: "avatar-tint-blue",
+  TEAL: "avatar-tint-teal",
+  GREEN: "avatar-tint-green",
+  AMBER: "avatar-tint-amber",
+  ORANGE: "avatar-tint-orange",
+  ROSE: "avatar-tint-rose",
+  SLATE: "avatar-tint-slate",
 };
 
-/** 전문 에이전트 젤리의 색 class 다. 이름표(`badgeColorClass`)와 같이 고른 색이 없으면 `code` 로 정한 자동 색이다. */
-export function jellyTintClass(color: unknown, code: string | null): string {
-  return JELLY_TINT_CLASSES[asAgentColor(color) ?? autoColor(code)];
+/** 전문 에이전트 캐릭터의 색 class 다. 이름표(`badgeColorClass`)와 같이 고른 색이 없으면 `code` 로 정한 자동 색이다. */
+export function avatarTintClass(color: unknown, code: string | null): string {
+  return AVATAR_TINT_CLASSES[asAgentColor(color) ?? autoColor(code)];
 }
 
 /** 할 수 있는 일을 한 줄로 이어 붙인다. 붙은 서비스가 먼저 온다. 없으면 빈 글이다. */

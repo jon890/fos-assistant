@@ -25,13 +25,13 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 새로 만든 에이전트에 운영이 정한 기본 도구를 켠다(ADR-20261008-default-toolsets, ADR-20261203 / open-tool-tiers).
+ * 새로 만든 에이전트에 운영이 정한 기본 도구를 켠다.
  *
  * <p>첫 로그인의 기본 비서, 사용자가 만든 에이전트, 관리자가 등록한 에이전트, 플러그인 전문 에이전트가 모두 이 쓰기를 쓴다.
  *
  * <p>사람이 고르지 않은 도구라 등급 판정 대신 운영 설정을 허락으로 본다. 대신 셸·파일·사진 도구는 실행 공간 정책에 등록된
  * profile 에서만 켠다. 등록되지 않았으면 그 도구를 빼고 나머지만 켜며 경고를 남긴다. local 로 켜면 그 셸이 다른 profile 의
- * {@code .env} 와 커넥터 값 파일에 닿는다(ADR-086, ADR-20261120 / no-local-shell).
+ * {@code .env} 와 커넥터 값 파일에 닿는다(ADR-086).
  *
  * <p>실패해도 예외를 올리지 않는다. 로그인은 이미 끝났고, 도구는 관리자가 에이전트 도구 화면에서 다시 켤 수 있다.
  */
@@ -118,13 +118,13 @@ public class AgentDefaultToolsets {
 
 
     /**
-     * 기다리던 기본 도구를 지금 켜진 도구에 더하고, 목록에 실행 공간 도구가 있을 때만 실행 공간 안에서 켠다(ADR-20261119 / image-gen-defaults).
+     * 기다리던 기본 도구를 지금 켜진 도구에 더하고, 목록에 실행 공간 도구가 있을 때만 실행 공간 안에서 켠다.
      *
      * <p>목록에 실행 공간 도구가 있으면 격리된 쓰기만 하고, 이미 켜져 있어도 쓴다. 나머지 기본 도구는 첫 로그인 때 이미 정했고,
      * 여기서는 기다리는 이름만 본다. 지금 켜진 원본 조회 도구는 사람의 저장처럼 남긴다.
      *
      * <p>그룹 공개 에이전트와 주인 없는 에이전트는 그룹 공개에서 켤 수 있는 이름(셸 계열)만 에이전트 전용 공간에 켜고, 사진 계열은
-     * 켜지 않는다(ADR-20261203 / open-tool-tiers). 켤 수 있는 이름이 없으면 기다리지 않는다.
+     * 켜지 않는다. 켤 수 있는 이름이 없으면 기다리지 않는다.
      *
      * @param pendingNames 기다리는 도구 이름. 비어 있지 않다
      * @return 그 profile 의 설정 때문에 Hermes 가 거절했으면 {@link PendingToolsetOutcome#PROFILE_CONFLICT} 다
@@ -138,7 +138,7 @@ public class AgentDefaultToolsets {
         if (names.isEmpty()) {
             return PendingToolsetOutcome.NOT_ALLOWED;
         }
-        // 셸 계열만 비밀값 요청 스킬과 함께 켜지 않는다. 그림과 영상 만들기는 스킬과 상관없이 켠다(ADR-20261203 / open-tool-tiers).
+        // 셸 계열만 비밀값 요청 스킬과 함께 켜지 않는다. 그림과 영상 만들기는 스킬과 상관없이 켠다.
         if (names.stream().anyMatch(AgentToolPolicy::isShellToolset)
             && !skillFiles.uploadedRequestingSecrets(agent.hermesProfile()).isEmpty()) {
             return PendingToolsetOutcome.SKILL_REQUESTS_SECRETS;
@@ -169,7 +169,7 @@ public class AgentDefaultToolsets {
 
 
     /**
-     * 내장 위임을 빼고, 실행 공간 도구가 켜져 있으면 실행 공간 쓰기로 다시 저장한다(ADR-20261120 / no-local-shell).
+     * 내장 위임을 빼고, 실행 공간 도구가 켜져 있으면 실행 공간 쓰기로 다시 저장한다.
      *
      * <p>이미 local 로 켜진 셸을 바로잡는 기동 작업이 부른다. 공개 범위와 올린 스킬로 제외하지 않는다. 그런 에이전트도 이미 셸이
      * 켜져 있다면 local 로 남아서는 안 되기 때문이다. 그룹 공개 에이전트는 에이전트 전용 공간 키로 다시 쓴다.
@@ -279,7 +279,7 @@ public class AgentDefaultToolsets {
         if (current.containsAll(fallbackWanted)) {
             return List.of();
         }
-        // 지금 켜진 것은 그대로 둔다. 그 안에 셸 계열이 있으면 plugin 이 정책 밖 저장을 거절하므로 쓰지 않는다(ADR-20261120 / no-local-shell).
+        // 지금 켜진 것은 그대로 둔다. 그 안에 셸 계열이 있으면 plugin 이 정책 밖 저장을 거절하므로 쓰지 않는다.
         List<String> fallback = desired(enabled, fallbackWanted, connectorServers);
         if (AgentToolPolicy.hasSandboxToolset(fallback)) {
             log.warn(
@@ -319,7 +319,7 @@ public class AgentDefaultToolsets {
                 .toList();
         }
         // 셸 도구가 켜지면 Hermes 가 스킬이 요청한 profile 의 환경 값과 파일을 실행 공간에 넣는다(ADR-086). 그 값에 닿는 셸 계열만
-        // 뺀다(ADR-20261203 / open-tool-tiers).
+        // 뺀다.
         if (result.stream().anyMatch(AgentToolPolicy::isShellToolset)
             && !skillFiles.uploadedRequestingSecrets(agent.hermesProfile()).isEmpty()) {
             log.warn(

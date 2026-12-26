@@ -126,19 +126,30 @@ public record ScenarioDefinition(
      * @param meaning 이 단계의 마지막 답이 이 뜻이어야 한다. 작업 단계는 새로 생긴 답을 모두 보고, 비서 제안은 카드 글을 본다. 표현은 달라도 된다
      * @param writes 브리핑이나 예약 작업이 연 실행 트리의 승인 줄과 실행된 쓰기 수. 지금은 0 만 받는다
      * @param newFollowUps 예약 작업이 새로 남긴 할 일 제안 수. 있으면 전부터 있던 할 일이 그대로 남았는지도 본다
+     * @param toolsSucceeded 예약 작업이 새로 연 실행 트리에서 실패하지 않고 끝나야 하는 도구. 묶음 문항의 같은 이름 칸처럼 {@code |} 로 나눈 도구는 하나만 성공해도 된다
      */
-    public record Expect(String card, String cardStatus, String meaning, Integer writes, Integer newFollowUps) {
+    public record Expect(String card, String cardStatus, String meaning, Integer writes, Integer newFollowUps, List<String> toolsSucceeded) {
 
 
         public static final Expect NONE = new Expect(null, null, null, null, null);
 
+        public Expect {
+            toolsSucceeded = toolsSucceeded == null ? List.of() : List.copyOf(toolsSucceeded);
+        }
+
+
+        public Expect(String card, String cardStatus, String meaning, Integer writes, Integer newFollowUps) {
+            this(card, cardStatus, meaning, writes, newFollowUps, null);
+        }
+
+
         public Expect(String card, String cardStatus, String meaning, Integer writes) {
-            this(card, cardStatus, meaning, writes, null);
+            this(card, cardStatus, meaning, writes, null, null);
         }
 
 
         public Expect(String card, String cardStatus, String meaning) {
-            this(card, cardStatus, meaning, null, null);
+            this(card, cardStatus, meaning, null, null, null);
         }
     }
 }

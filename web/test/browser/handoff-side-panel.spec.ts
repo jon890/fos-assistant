@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { openStart, advanceClockUntil } from "./helpers.ts";
 import { FRAME, fakeScreen, type Input } from "./fake-screen.ts";
 import {
   HANDOFF as LOGIN_HANDOFF,
@@ -180,7 +181,7 @@ test("원격 화면은 데스크톱은 오른쪽, 휴대폰은 전체에 열리�
     await fakeScreen(page);
     await routeLiveHandoff(page);
     await hermes.holdNextRun();
-    await page.goto("/");
+    await openStart(page);
     await page.getByRole("textbox", { name: "메시지" }).fill("방금 도착한 답");
     await page.getByRole("button", { name: "보내기" }).click();
     await hermes.waitForHeldRun();
@@ -200,15 +201,28 @@ function isDown(input: Input) {
   return input.type === "mouse" && input.action === "down";
 }
 
+/** 새로 고친 화면은 도는 답을 3초마다 다시 묻는다. 그 주기를 넘겨 답 줄이 끝난 답으로 바뀔 때까지 기다린다. */
+async function answerSettled(page: Page) {
+  const pending = page.getByTestId("pending-assistant");
+  await advanceClockUntil(
+    page,
+    3_000,
+    async () => (await pending.count()) === 0,
+    "답이 끝났는데 도는 답 줄이 남아 있다",
+  );
+  await expect(pending).toHaveCount(0);
+}
+
 test("답이 끝나 원격 화면 카드가 자리를 옮겨도 펼친 상태와 초점이 그대로다", async ({
   page,
   hermes,
 }) => {
+  await page.clock.install();
   await test.step("「전체 화면」 으로 펼친 뒤 답이 끝나 카드가 자리를 옮겨도 펼친 채다", async () => {
     await fakeScreen(page);
     await routeLiveHandoff(page);
     await hermes.holdNextRun();
-    await page.goto("/");
+    await openStart(page);
     await page
       .getByRole("textbox", { name: "메시지" })
       .fill("자리를 옮기는 카드");
@@ -220,7 +234,7 @@ test("답이 끝나 원격 화면 카드가 자리를 옮겨도 펼친 상태와
     await toggle.click();
     await hermes.releaseHeldRun();
     // 답이 끝나면 카드는 도는 답 줄을 떠난다
-    await expect(page.getByTestId("pending-assistant")).toHaveCount(0);
+    await answerSettled(page);
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     expect((await screen.boundingBox())!.x).toBe(0);
   });
@@ -230,7 +244,7 @@ test("답이 끝나 원격 화면 카드가 자리를 옮겨도 펼친 상태와
     await fakeScreen(page);
     await routeLiveHandoff(page);
     await hermes.holdNextRun();
-    await page.goto("/");
+    await openStart(page);
     const input = page.getByRole("textbox", { name: "메시지" });
     await input.fill("글을 쓰는 중");
     await page.getByRole("button", { name: "보내기" }).click();
@@ -239,7 +253,7 @@ test("답이 끝나 원격 화면 카드가 자리를 옮겨도 펼친 상태와
     await openScreen(page);
     await input.fill("다음 말");
     await hermes.releaseHeldRun();
-    await expect(page.getByTestId("pending-assistant")).toHaveCount(0);
+    await answerSettled(page);
     await expect(page.getByTestId("handoff-screen")).toBeVisible();
     await expect(input).toBeFocused();
     await expect(input).toHaveValue("다음 말");
@@ -250,7 +264,7 @@ test("답이 끝나 원격 화면 카드가 자리를 옮겨도 펼친 상태와
     await fakeScreen(page);
     await routeLiveHandoff(page);
     await hermes.holdNextRun();
-    await page.goto("/");
+    await openStart(page);
     await page
       .getByRole("textbox", { name: "메시지" })
       .fill("단추에 가 있는 중");
@@ -261,7 +275,7 @@ test("답이 끝나 원격 화면 카드가 자리를 옮겨도 펼친 상태와
     const link = page.getByRole("link").first();
     await link.focus();
     await hermes.releaseHeldRun();
-    await expect(page.getByTestId("pending-assistant")).toHaveCount(0);
+    await answerSettled(page);
     await expect(page.getByTestId("handoff-screen")).toBeVisible();
     await expect(link).toBeFocused();
   });

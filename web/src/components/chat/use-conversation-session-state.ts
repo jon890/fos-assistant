@@ -2,7 +2,7 @@
 
 import type { DelegationLine } from "@/lib/delegation";
 import type { ChatEvent } from "@/lib/chat-event";
-import type { DelegatedTools } from "@/lib/jelly-mood";
+import type { DelegatedTools } from "@/lib/avatar-look";
 import { useRef, useState, useEffect, useLayoutEffect } from "react";
 import { usePendingQueue } from "@/components/chat/use-pending-queue";
 import { useMemoryCaptures } from "./use-memory-captures";

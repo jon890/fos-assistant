@@ -246,6 +246,22 @@ public class FollowUp {
     }
 
 
+    /**
+     * 대화에서 시작했다고 잘못 내린 제안을 다시 띄운다. 비서가 이미 끝냈어도 되돌린다. 본문은 그대로 둔다.
+     *
+     * @param expiresAt 다시 띄운 제안이 화면에서 빠질 시각. 만료가 없는 제안이면 null
+     */
+    public void proposeAgain(Instant expiresAt, Instant now) {
+        require(FollowUpStatus.OPEN, FollowUpStatus.DONE);
+        this.status = FollowUpStatus.PROPOSED;
+        this.openMarker = OPEN_MARKER;
+        this.expiresAt = expiresAt == null ? null : expiresAt.truncatedTo(ChronoUnit.MICROS);
+        this.acceptedAt = null;
+        this.closedAt = null;
+        this.updatedAt = now;
+    }
+
+
     /** 제안을 거절했다. */
     public void reject(Instant now) {
         require(FollowUpStatus.PROPOSED);

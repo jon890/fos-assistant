@@ -67,6 +67,17 @@
           "key": {
             "type": "string"
           },
+          "model_tier": {
+            "description": "이 단계를 돌릴 모델 단계다. 비우면 나와 같은 단계다.",
+            "enum": [
+              "INSTANT",
+              "MEDIUM",
+              "HIGH",
+              "EXTRA_HIGH",
+              "PRO"
+            ],
+            "type": "string"
+          },
           "name": {
             "maxLength": 60,
             "type": "string"

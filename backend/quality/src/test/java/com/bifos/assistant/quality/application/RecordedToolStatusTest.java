@@ -36,6 +36,8 @@ class RecordedToolStatusTest {
 
         assertThat(misses(expected, recorded(name, "done"))).isEmpty();
         assertThat(misses(expected, DeployCheckObserver.observedTool(bridged))).isEmpty();
+        assertThat(misses("follow_up_done:started", recorded(name, "started"))).isEmpty();
+        assertThat(misses(expected, recorded(name, "started"))).as("제안을 내린 것은 끝낸 것이 아니다").isNotEmpty();
         assertThat(misses(expected, recorded(name, "confirm"), recorded(name, "confirm_exists"))).isNotEmpty();
         assertThat(misses(expected, recorded(name, "done 할 일 제목"))).isNotEmpty();
         assertThat(misses(expected, new ToolObservation(name, false))).isNotEmpty();

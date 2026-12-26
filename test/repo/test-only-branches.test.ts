@@ -22,12 +22,6 @@ const BACKEND_BRANCH =
 /** 테스트 profile 에서만 켜지는 운영 설정이다. */
 const CONFIG_BRANCH = /on-profile:.*test|spring\.profiles.*test/gi;
 
-/** 환경 이름을 읽어도 되는 파일과 까닭이다. 인증과 사용자 상태에 쓰는 것은 더하지 않는다. */
-const ALLOWED: Record<string, string> = {
-  "web/src/lib/dev-docs/catalog.ts":
-    "운영 이미지의 문서는 바뀌지 않아 목록을 한 번만 읽는다",
-};
-
 /** 문자열을 주석보다 먼저 맞춘다. 그러지 않으면 `"/health/**"` 의 `/*` 부터 다음 주석 끝까지의 코드가 검사에서 빠진다. */
 const STRING_OR_COMMENT =
   /"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\[\s\S])*`|(\/\*[\s\S]*?\*\/|(?<!:)\/\/[^\n]*)/g;
@@ -61,7 +55,6 @@ test("운영 코드는 테스트 환경인지 보고 갈라지지 않는다", ()
     const sources = files.filter((file) => kind.test(file));
     assert.ok(sources.length > 0, `검사할 파일이 없다: ${kind}`);
     for (const file of sources) {
-      if (file in ALLOWED) continue;
       const source = readFileSync(join(ROOT, file), "utf8");
       violations.push(
         ...branchesOf(source, pattern).map((found) => `${file}:${found}`),
@@ -69,15 +62,6 @@ test("운영 코드는 테스트 환경인지 보고 갈라지지 않는다", ()
     }
   }
   assert.deepEqual(violations, [], "테스트는 실제 로그인 세션을 만들어 쓴다");
-});
-
-test("허용한 파일은 지금도 환경 이름을 읽는다", () => {
-  for (const file of Object.keys(ALLOWED))
-    assert.notDeepEqual(
-      branchesOf(readFileSync(join(ROOT, file), "utf8"), WEB_BRANCH),
-      [],
-      `${file}: 예외 목록에서 뺀다`,
-    );
 });
 
 test("인증 우회로 쓰이는 환경 분기의 모양을 잡고 주석과 다른 이름은 지나친다", () => {

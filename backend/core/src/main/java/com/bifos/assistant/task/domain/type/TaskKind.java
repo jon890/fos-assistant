@@ -8,7 +8,7 @@ public enum TaskKind {
     TURN,
     /** 에이전트의 먼저 살펴보기 깨우기다. */
     CHECK,
-    /** 사용자의 아침 브리핑이다. 사용자마다 하나이고 기본 대화에서 돈다(ADR-20261130 / morning-briefing). */
+    /** 사용자의 아침 브리핑이다. 사용자마다 하나이고 기본 대화에서 돈다. */
     BRIEFING,
     /** 조건 지켜보기다. 회차마다 살펴보기로 확인하고 새 소식일 때만 알린다(docs/features/proactive/condition-watch/design.md). */
     WATCH;

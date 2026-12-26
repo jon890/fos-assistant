@@ -1,4 +1,4 @@
-"""에이전트용 스킬 가운데 설치할 것과 빠질 것을 정하는 판정을 검사한다(ADR-20261120 plugin-agent-skills)."""
+"""에이전트용 스킬 가운데 설치할 것과 빠질 것을 정하는 판정을 검사한다."""
 
 import pathlib
 import tempfile

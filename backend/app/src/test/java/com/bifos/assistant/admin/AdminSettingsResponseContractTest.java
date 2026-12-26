@@ -1,15 +1,12 @@
 package com.bifos.assistant.admin;
 
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.bifos.assistant.admin.memory.presentation.AgentMemorySettingController;
 import com.bifos.assistant.admin.memory.presentation.MemorySettingAdminController;
 import com.bifos.assistant.admin.toolset.presentation.AgentToolAdminController;
 import com.bifos.assistant.admin.toolset.presentation.ToolsetAdminController;
@@ -19,11 +16,7 @@ import com.bifos.assistant.agent.application.ToolsetVisibilityService;
 import com.bifos.assistant.agent.application.dto.AgentToolsetsView;
 import com.bifos.assistant.agent.application.dto.EnabledToolsetAgent;
 import com.bifos.assistant.agent.application.dto.ToolsetCatalogView;
-import com.bifos.assistant.memory.application.AgentMemorySettingService;
 import com.bifos.assistant.memory.application.MemoryContextSettings;
-import com.bifos.assistant.memory.application.dto.AgentMemoryCountScope;
-import com.bifos.assistant.memory.application.dto.AgentMemorySetting;
-import com.bifos.assistant.memory.application.dto.AgentMemorySettingCollection;
 import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -78,23 +71,14 @@ class AdminSettingsResponseContractTest {
 
 
     @Test
-    @DisplayName("에이전트에 붙인 기억 영역과 그룹 기억 상한을 읽고 저장할 때 계약대로 응답한다")
+    @DisplayName("그룹 기억 상한을 읽고 저장할 때 계약대로 응답한다")
     void readsAndSavesMemorySettings() throws Exception {
-        var agentMemory = mock(AgentMemorySettingService.class);
         var contextMemory = mock(MemoryContextSettings.class);
-        var setting = new AgentMemorySetting(AgentMemoryCountScope.GROUP, null,
-            List.of(new AgentMemorySettingCollection("daily", "일상", true, true, false, 1)), List.of());
-        when(agentMemory.settingOf(ADMIN, "dad")).thenReturn(setting);
-        when(agentMemory.replace(eq(ADMIN), eq("dad"), anyList())).thenReturn(setting);
         var budget = new MemoryContextBudget(1000, 6000);
         when(contextMemory.budgetFor(ADMIN.groupId())).thenReturn(budget);
         when(contextMemory.save(ADMIN, 1000L, 6000L)).thenReturn(budget);
-        var mvc = mvc(new AgentMemorySettingController(agentMemory, currentUser),
-            new MemorySettingAdminController(contextMemory, currentUser));
+        var mvc = mvc(new MemorySettingAdminController(contextMemory, currentUser));
 
-        mvc.perform(get(AGENT + "/memory-collections")).andExpect(status().isOk());
-        mvc.perform(put(AGENT + "/memory-collections").contentType(MediaType.APPLICATION_JSON)
-            .content("{\"collections\":[{\"collection\":\"daily\"}]}")).andExpect(status().isOk());
         mvc.perform(get("/api/v1/admin/memory-settings")).andExpect(status().isOk());
         mvc.perform(put("/api/v1/admin/memory-settings").contentType(MediaType.APPLICATION_JSON)
             .content("{\"summaryMaxChars\":1000,\"maxChars\":6000}")).andExpect(status().isOk());

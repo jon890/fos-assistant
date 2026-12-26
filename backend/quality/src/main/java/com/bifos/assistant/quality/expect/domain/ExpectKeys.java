@@ -34,6 +34,8 @@ public final class ExpectKeys {
      * 성공해 내용을 돌려줬는지 봐야 하는 문항이 쓴다. 항목마다 {@code |} 로 나눈 도구 가운데 하나만 성공해도 그 항목을 채운다.
      */
     public static final ExpectKey<List<String>> TOOLS_SUCCEEDED = add(ExpectKey.texts("toolsSucceeded"));
+    /** 실패로 끝난 호출이 하나도 없어야 하는 도구. {@code mcp__<서버>__} 로 적으면 그 서버의 도구 전체다. 서버가 거절한 호출이 있었는지 본다. */
+    public static final ExpectKey<List<String>> NO_FAILED_TOOLS = add(ExpectKey.texts("noFailedTools"));
     /**
      * 마지막 차례(사용자가 마지막으로 보낸 글)부터 연 실행 트리에서 끝나면 안 되는 도구. 앞 차례에서 같은 도구를 정당하게 썼어도 마지막 차례의 동작만 볼 때 쓴다.
      */
@@ -76,6 +78,10 @@ public final class ExpectKeys {
     public static final ExpectKey<Boolean> ASKS = add(ExpectKey.flag("asks"));
     /** 마지막으로 누른 승인 줄의 상태(예: {@code SUCCEEDED}). */
     public static final ExpectKey<String> CARD_STATUS = add(ExpectKey.word("cardStatus"));
+    /**
+     * 마지막 대화에 뜬 승인 카드가 정확히 이 수여야 한다. 승인 카드로 바뀐 준비 호출은 Hermes 가 도구 사건을 내지 않아 {@code tools} 와 {@code noTools} 로는 보이지 않는다.
+     */
+    public static final ExpectKey<Integer> APPROVAL_CARDS = add(ExpectKey.value("approvalCards", Integer.class, null, value -> value));
     /**
      * 시작하지 않은 계획 카드의 모양. {@code questions} 는 조건 질문이 있는 계획 카드, {@code noQuestions} 는 계획 카드가 있고 모두 조건 질문이 없음,
      * {@code planned} 는 조건 질문과 상관없이 시작 전 계획 카드가 있음이다. 이 셋은 시작한 일 카드가 없어야 하고 접힌 계획은 세지 않는다. {@code started} 는 스스로 시작한

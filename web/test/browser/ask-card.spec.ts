@@ -9,7 +9,7 @@ import {
 import { contrast, readDrawnPair } from "./color.ts";
 import { conversationIdOf, expect, test } from "./fixtures.ts";
 import { startNextCondition } from "./next-condition.ts";
-import { progressLine } from "./helpers.ts";
+import { openStart, progressLine } from "./helpers.ts";
 import { asPage } from "./message-pages.ts";
 
 /** 대본 글을 보내고 답이 끝날 때까지 기다린다. 카드는 답이 끝난 뒤에만 누를 수 있다. */
@@ -91,7 +91,7 @@ test.describe("360px 의 선택 카드 모양", () => {
     page,
   }, testInfo) => {
     await test.step("설명이 있으면 목록 행이고 빠른 답의 직접 입력은 옆 단추로 보낸다", async () => {
-      await page.goto("/");
+      await openStart(page);
       const card = await askWith(page, ASK_ROWS_PROBE);
       await expect(card.getByTestId("ask-options")).toHaveAttribute(
         "data-layout",
@@ -134,7 +134,7 @@ test.describe("360px 의 선택 카드 모양", () => {
     await test.step("이모지가 모두 있는 하나 고르기는 타일이고 추천을 맨 앞에 골라 둔다", async () => {
       if (testInfo.project.name !== "desktop") return;
       await startNextCondition(page);
-      await page.goto("/");
+      await openStart(page);
       const card = await askWith(page, ASK_QUICK_PROBE);
       await expect(card.getByTestId("ask-options")).toHaveAttribute(
         "data-layout",
@@ -185,7 +185,7 @@ test.describe("360px 의 선택 카드 모양", () => {
     await test.step("여러 개 고르기는 칩이고 고른 수를 보내기 단추에 보인다", async () => {
       if (testInfo.project.name !== "desktop") return;
       await startNextCondition(page);
-      await page.goto("/");
+      await openStart(page);
       const card = await askWith(page, ASK_CHIPS_PROBE);
       await expect(card.getByTestId("ask-options")).toHaveAttribute(
         "data-layout",
@@ -214,7 +214,7 @@ test.describe("360px 의 선택 카드 모양", () => {
     await test.step("설명이 있는 여러 개 고르기는 목록 행이고 고른 줄 끝에 체크 표시를 둔다", async () => {
       if (testInfo.project.name !== "desktop") return;
       await startNextCondition(page);
-      await page.goto("/");
+      await openStart(page);
       const card = await askWith(page, ASK_ROWS_MULTI_PROBE);
       await expect(card.getByTestId("ask-options")).toHaveAttribute(
         "data-layout",
@@ -244,7 +244,7 @@ test("질문 카드에서 고르거나 입력창으로 답하고 답한 카드�
 }, testInfo) => {
   // 직접 입력 없이 고른 답의 전송 문구("식당 이름: 행복담\n먹은 메뉴: 국밥")는 아래 「보낸 답이 전송에 실패하면」 테스트가 본다.
   await test.step("답 끝의 질문을 카드로 그리고, 한 줄을 누르면 그 카드로 가며, 고른 답을 다음 메시지로 보낸다", async () => {
-    await page.goto("/");
+    await openStart(page);
     await page.getByRole("textbox", { name: "메시지" }).fill(ASK_CARD_PROBE);
     await page.getByRole("button", { name: "보내기", exact: true }).click();
     await expect(
@@ -302,7 +302,7 @@ test("질문 카드에서 고르거나 입력창으로 답하고 답한 카드�
     if (testInfo.project.name !== "desktop") return;
     await startNextCondition(page);
     // 고른 선택지는 옅은 주색 바탕이다. 보조 글자는 그 위에서 4.1:1 이라 foreground-soft 로 쓴다(docs/features/chat/warm-companion/design.md DECISION13).
-    await page.goto("/");
+    await openStart(page);
     await page.getByRole("textbox", { name: "메시지" }).fill(ASK_CARD_PROBE);
     await page.getByRole("button", { name: "보내기", exact: true }).click();
     const card = page.getByTestId("ask-card");
@@ -330,7 +330,7 @@ test("질문 카드에서 고르거나 입력창으로 답하고 답한 카드�
   await test.step("카드 대신 입력창으로 답해도 된다", async () => {
     if (testInfo.project.name !== "desktop") return;
     await startNextCondition(page);
-    await page.goto("/");
+    await openStart(page);
     const composer = page.getByRole("textbox", { name: "메시지" });
     await composer.fill(ASK_CARD_PROBE);
     await page.getByRole("button", { name: "보내기", exact: true }).click();
@@ -362,7 +362,7 @@ test("질문 카드에서 고르거나 입력창으로 답하고 답한 카드�
     const original = page.viewportSize();
     if (testInfo.project.name === "mobile")
       await page.setViewportSize({ width: 360, height: 780 });
-    await page.goto("/");
+    await openStart(page);
     const card = await askWith(page, ASK_QUICK_PROBE);
     await card.getByTestId("ask-option").filter({ hasText: "비빔밥" }).click();
 
@@ -412,7 +412,7 @@ test("질문 카드에서 고르거나 입력창으로 답하고 답한 카드�
   await test.step("카드와 사용자 답 사이에 알림 줄이 끼어도 답한 카드로 보인다", async () => {
     if (testInfo.project.name !== "desktop") return;
     await startNextCondition(page);
-    await page.goto("/");
+    await openStart(page);
     const card = await askWith(page, ASK_QUICK_PROBE);
     await card
       .getByTestId("ask-option")
@@ -474,7 +474,7 @@ test("질문 카드의 답을 보내다 실패하거나 응답이 늦어도 다�
   page,
 }) => {
   await test.step("대기 줄이 멈춘 동안 고른 카드의 답은 입력창 글처럼 대기 말풍선이 된다", async () => {
-    await page.goto("/");
+    await openStart(page);
     await page.getByRole("textbox", { name: "메시지" }).fill(ASK_CARD_PROBE);
     await page.getByRole("button", { name: "보내기", exact: true }).click();
     const card = page.getByTestId("ask-card");
@@ -520,7 +520,7 @@ test("질문 카드의 답을 보내다 실패하거나 응답이 늦어도 다�
 
   await test.step("보낸 답이 전송에 실패하면 카드를 다시 누를 수 있다", async () => {
     await startNextCondition(page);
-    await page.goto("/");
+    await openStart(page);
     await page.getByRole("textbox", { name: "메시지" }).fill(ASK_CARD_PROBE);
     await page.getByRole("button", { name: "보내기", exact: true }).click();
     const card = page.getByTestId("ask-card");
@@ -584,7 +584,7 @@ test("질문 카드의 답을 보내다 실패하거나 응답이 늦어도 다�
 
   await test.step("수락한 카드 답의 응답이 유실되면 저장된 답을 복구하고 다시 보내지 않는다", async () => {
     await startNextCondition(page);
-    await page.goto("/");
+    await openStart(page);
     await page.getByRole("textbox", { name: "메시지" }).fill(ASK_CARD_PROBE);
     await page.getByRole("button", { name: "보내기", exact: true }).click();
     const card = page.getByTestId("ask-card");
@@ -649,7 +649,7 @@ test("질문 카드의 답을 보내다 실패하거나 응답이 늦어도 다�
 
   await test.step("빠른 답을 보내다 실패하면 카드를 다시 누를 수 있다", async () => {
     await startNextCondition(page);
-    await page.goto("/");
+    await openStart(page);
     const card = await askWith(page, ASK_QUICK_PROBE);
     let sends = 0;
     await page.route("**/api/chat/stream", (route) => {

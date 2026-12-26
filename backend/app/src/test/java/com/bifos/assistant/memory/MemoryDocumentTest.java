@@ -46,7 +46,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** 사용자가 문서를 쓰고 고치는 API 와 문서를 기존 Memory 경로에서 떼어 두는 것을 확인한다(ADR-057). */
+/** 사용자가 문서를 쓰고 고치는 API 와 문서를 기존 Memory 경로에서 떼어 두는 것을 확인한다. */
 @BackendIntegrationTest
 class MemoryDocumentTest {
 

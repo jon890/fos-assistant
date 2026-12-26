@@ -15,10 +15,8 @@ import { createMcp } from "./fake-hermes/mcp.ts";
 import { createLifecycle } from "./fake-hermes/lifecycle.ts";
 import { createDashboard } from "./fake-hermes/dashboard.ts";
 import { createControlRoutes } from "./fake-hermes/control-routes.ts";
-import {
-  createRuntimeRoutes,
-  createRunRoutes,
-} from "./fake-hermes/run-routes.ts";
+import { createRunRoutes } from "./fake-hermes/run-routes.ts";
+import { createRuntimeRoutes } from "./fake-hermes/runtime-routes.ts";
 import { createEventRoutes } from "./fake-hermes/event-routes.ts";
 import { type Server, createServer } from "node:http";
 import {

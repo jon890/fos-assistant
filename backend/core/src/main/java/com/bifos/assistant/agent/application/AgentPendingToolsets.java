@@ -26,7 +26,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 켜 주기로 했지만 아직 켜지 못한 기본 도구를 요청 밖에서 다시 켠다(ADR-20261119 / image-gen-defaults, ADR-20261203 / open-tool-tiers).
+ * 켜 주기로 했지만 아직 켜지 못한 기본 도구를 요청 밖에서 다시 켠다.
  *
  * <p>기다리는 이름은 {@code agent.pending_default_toolsets} 에 있다. 이미 있던 에이전트는 마이그레이션이 한 번, 새 기본 비서는
  * 첫 로그인이 적는다. 켜졌거나 주인이나 관리자가 그 도구를 끄면 비운다. 비운 뒤에는 배포와 재시작이 다시 켜지 않는다.

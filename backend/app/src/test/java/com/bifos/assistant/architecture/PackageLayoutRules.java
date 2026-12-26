@@ -21,6 +21,7 @@ import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.MappedSuperclass;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.HashSet;
@@ -35,6 +36,7 @@ import lombok.NoArgsConstructor;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
@@ -55,9 +57,13 @@ final class PackageLayoutRules {
     /** application 직하 클래스 수의 상한이다. */
     static final int APPLICATION_SIZE_LIMIT = 30;
 
+    /** infra 와 그 하위 패키지마다 두는 클래스 수의 상한이다. application 과 같다. */
+    static final int INFRA_SIZE_LIMIT = APPLICATION_SIZE_LIMIT;
+
     private static final Set<String> ROLE_PACKAGES = Set.of("application", "domain", "infra", "presentation", "config");
     private static final String ADMIN = "admin";
     private static final String ADMIN_PATH = "/api/v1/admin/";
+    private static final String SPRING_DATA_REPOSITORY = "org.springframework.data.repository.Repository";
     private static final String CURRENT_USER_PROVIDER = ".shared.auth.CurrentUserProvider";
 
 
@@ -372,6 +378,106 @@ final class PackageLayoutRules {
     }
 
 
+    /** rule-26: 저장소와 그 구현은 infra.repository 에 둔다. */
+    static ArchRule repositoriesInInfraRepository(String root) {
+        return classes()
+            .that()
+            .resideInAPackage(root + "..")
+            .should(new ArchCondition<JavaClass>("저장소와 그 구현을 infra.repository 에 둔다") {
+                @Override
+                public void check(JavaClass item, ConditionEvents events) {
+                    if (item.getEnclosingClass().isEmpty() && isRepositoryPart(root, item)
+                        && !item.getPackageName().endsWith(".infra.repository")) {
+                        report(item, events, item.getName() + " 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. "
+                            + "같은 기능의 infra.repository 로 옮긴다.");
+                    }
+                }
+            })
+            .as("저장소와 그 구현은 infra.repository 에 둔다");
+    }
+
+
+    /** rule-26: 저장소가 돌려주는 infra 의 인터페이스와 record 는 infra.projection 에 둔다. */
+    static ArchRule projectionsInInfraProjection(String root) {
+        return classes()
+            .that()
+            .resideInAPackage(root + "..")
+            .should(new ArchCondition<JavaClass>("쿼리 결과를 받는 타입을 infra.projection 에 둔다") {
+                private final Map<String, JavaClass> misplaced = new TreeMap<>();
+
+
+                @Override
+                public void init(Collection<JavaClass> allObjectsToTest) {
+                    misplaced.clear();
+                }
+
+
+                @Override
+                public void check(JavaClass item, ConditionEvents events) {
+                    if (!isRepositoryPart(root, item)) {
+                        return;
+                    }
+                    for (JavaMethod method : item.getMethods()) {
+                        for (JavaClass involved : method.getReturnType().getAllInvolvedRawTypes()) {
+                            JavaClass type = involved.getBaseComponentType();
+                            if (segments(root, type).contains("infra") && type.getEnclosingClass().isEmpty()
+                                && (type.isInterface() || type.isRecord()) && !isRepositoryPart(root, type)
+                                && !type.getPackageName().endsWith(".infra.projection")) {
+                                misplaced.put(type.getName(), type);
+                            }
+                        }
+                    }
+                }
+
+
+                @Override
+                public void finish(ConditionEvents events) {
+                    misplaced.forEach((name, type) -> report(type, events, name + " 는 저장소의 쿼리 결과를 받는데 infra.projection 밖에 있다. "
+                        + "같은 기능의 infra.projection 으로 옮긴다."));
+                }
+            })
+            .as("쿼리 결과를 받는 infra 의 타입은 infra.projection 에 둔다");
+    }
+
+
+    /**
+     * rule-26: infra 와 그 하위 패키지는 상한을 넘지 않는다.
+     *
+     * <p>넘은 패키지의 클래스마다 한 줄을 낸다. 패키지마다 한 줄이면 기준에 든 패키지에 파일이 더 늘어도 알지 못한다.
+     */
+    static ArchRule infraPackageSize(String root) {
+        return classes()
+            .that()
+            .resideInAPackage(root + "..")
+            .should(new ArchCondition<JavaClass>("infra 의 패키지마다 클래스가 상한을 넘지 않는다") {
+                private final Map<String, List<JavaClass>> byPackage = new TreeMap<>();
+
+
+                @Override
+                public void init(Collection<JavaClass> allObjectsToTest) {
+                    byPackage.clear();
+                }
+
+
+                @Override
+                public void check(JavaClass item, ConditionEvents events) {
+                    if (item.getEnclosingClass().isEmpty() && segments(root, item).contains("infra")) {
+                        byPackage.computeIfAbsent(item.getPackageName(), ignored -> new ArrayList<>()).add(item);
+                    }
+                }
+
+
+                @Override
+                public void finish(ConditionEvents events) {
+                    byPackage.values().stream().filter(items -> items.size() > INFRA_SIZE_LIMIT).flatMap(List::stream).forEach(item -> report(item, events,
+                        item.getName() + " 가 있는 infra 패키지의 클래스가 상한(" + INFRA_SIZE_LIMIT + ")을 넘었다. 저장소는 infra.repository, "
+                            + "쿼리 결과를 받는 타입은 infra.projection, 외부 호출 클라이언트는 infra.client 로 옮기고, 그래도 넘으면 하위 기능으로 나눈다."));
+                }
+            })
+            .as("infra 의 패키지마다 클래스는 상한을 넘지 않는다");
+    }
+
+
     /** rule-76: 하위 기능은 순서의 아래쪽만 쓴다. */
     static ArchRule subFeaturesFollowOrder(String root, Map<String, List<String>> order) {
         return classes()
@@ -629,6 +735,26 @@ final class PackageLayoutRules {
 
     private static boolean isBean(JavaClass item) {
         return item.isAnnotatedWith(Component.class) || item.isMetaAnnotatedWith(Component.class);
+    }
+
+
+    /** 저장소, infra 안에서 저장소가 이어받는 쿼리 인터페이스, 그 인터페이스의 infra 구현이다. 저장소가 구현하는 application.port 는 아니다. */
+    private static boolean isRepositoryPart(String root, JavaClass item) {
+        return isRepository(item)
+            || isRepositoryFragment(root, item)
+            || segments(root, item).contains("infra") && item.getAllRawInterfaces().stream().anyMatch(type -> isRepositoryFragment(root, type));
+    }
+
+
+    private static boolean isRepository(JavaClass item) {
+        return item.isAssignableTo(SPRING_DATA_REPOSITORY) || item.isAnnotatedWith(Repository.class);
+    }
+
+
+    private static boolean isRepositoryFragment(String root, JavaClass item) {
+        return item.isInterface()
+            && segments(root, item).contains("infra")
+            && item.getAllSubclasses().stream().anyMatch(type -> type.isAssignableTo(SPRING_DATA_REPOSITORY));
     }
 
 

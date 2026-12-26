@@ -1,7 +1,7 @@
 "use client";
 
 import { assistantNameOf, primaryCode, type AgentView } from "@/lib/agent";
-import { AgentJelly } from "@/components/agent/agent-jelly";
+import { AvatarFigure } from "@/components/agent/avatar-figure";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
@@ -94,7 +94,7 @@ function StartAssistant({
     >
       <div className="size-24">
         {ready ? (
-          <AgentJelly mood="idle" motion="blink" className="size-full" />
+          <AvatarFigure mood="idle" motion="blink" className="size-full" />
         ) : null}
       </div>
       <p

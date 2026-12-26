@@ -38,6 +38,7 @@ final class TopLevelPackageOrder extends ArchCondition<JavaClass> {
         "usage",
         "feedback",
         "memory",
+        "instruction",
         "context",
         "chat",
         "followup",

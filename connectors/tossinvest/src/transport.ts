@@ -1,5 +1,6 @@
 import { RESPONSE_MAX_BYTES } from "./constants.ts";
-import { errorClass, TossinvestError } from "./errors.ts";
+import { errorClass } from "../../mcp-errors.ts";
+import { TossinvestError } from "./errors.ts";
 import { isObject } from "./values.ts";
 
 /** HTTP 상태와 JSON 본문이다. 본문이 JSON 이 아니거나 계약과 다르면 `data` 가 undefined 이고 `malformed` 가 그 예외 종류다. */

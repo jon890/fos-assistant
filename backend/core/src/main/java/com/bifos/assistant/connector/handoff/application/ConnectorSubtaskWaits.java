@@ -126,7 +126,8 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         if (!read.delivered().isEmpty()) {
             results.markDelivered(read.delivered(), clock.instant());
         }
-        return String.join("\n\n", Stream.concat(read.state().inputs().stream(), endedPayment(subtaskId, since).stream()).toList());
+        return String.join("\n\n", Stream.of(read.state().inputs().stream(), endedPayment(subtaskId, since).stream())
+            .flatMap(part -> part).toList());
     }
 
 

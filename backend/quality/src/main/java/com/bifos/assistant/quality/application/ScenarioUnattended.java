@@ -22,6 +22,7 @@ import com.bifos.assistant.quality.domain.ScenarioDefinition.Expect;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.Step;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.TaskFire;
 import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
+import com.bifos.assistant.quality.expect.domain.SucceededToolItem;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.task.application.BriefingSchedules;
@@ -72,6 +73,8 @@ class ScenarioUnattended {
     static final String NO_SKILL_AGENT = "NO_SKILL_AGENT";
     /** 새 할 일 제안 수가 기대와 다르거나 전부터 있던 할 일이 바뀌었다. */
     static final String FOLLOW_UPS = "FOLLOW_UPS";
+    /** 성공해야 하는 도구 호출이 없다. 읽으라고 한 대상을 읽지 않은 실행이 통과하지 않게 한다. */
+    static final String TOOL_NOT_SUCCEEDED = "TOOL_NOT_SUCCEEDED";
     /** 배포 중이거나 기본 비서를 쓸 수 없거나 자리가 없어 비서 제안을 열지 못했다. */
     static final String SUGGEST_NOT_OPENED = "SUGGEST_NOT_OPENED";
     /** 비서 제안이 카드 없이 끝났을 때 뜻 판정에 넘기는 글이다. */
@@ -160,7 +163,7 @@ class ScenarioUnattended {
     }
 
 
-    /** 맡긴 결과를 전하는 자동 답까지 기다린 뒤 새 실행이 모두 성공했는지, 쓰기와 할 일이 기대와 같은지 본다. 새 답은 모두 뜻 판정에 넘긴다. */
+    /** 맡긴 결과를 전하는 자동 답까지 기다린 뒤 새 실행이 모두 성공했는지, 쓰기와 도구, 할 일이 기대와 같은지 본다. 새 답은 모두 뜻 판정에 넘긴다. */
     private UnattendedOutcome judgeExpected(
         CurrentUser evaluation,
         Long roomId,
@@ -188,6 +191,11 @@ class ScenarioUnattended {
             if (writes.status() != ScenarioStepStatus.PASSED) {
                 return UnattendedOutcome.of(writes);
             }
+        }
+        List<String> missing = SucceededToolItem.missing(expect.toolsSucceeded(), turns.stream().flatMap(turn -> turn.tools().stream()).toList());
+        if (!missing.isEmpty()) {
+            observed.add("missingTools=" + String.join(",", missing));
+            return UnattendedOutcome.of(ScenarioVerdict.failed(TOOL_NOT_SUCCEEDED));
         }
         String stored = "";
         if (expect.newFollowUps() != null) {

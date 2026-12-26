@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.fail;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.connector.approval.application.ConnectorActionResultSource;
 import com.bifos.assistant.chat.delivery.application.dto.ResultOrigin;
@@ -589,6 +590,7 @@ class ConnectorActionDeliveryTest {
         Long autoTurnExecutionId = history().getLast().executionId();
         assertThat(contextSources.findByIdExecutionIdOrderByIdPositionAsc(autoTurnExecutionId))
             .as("자동 turn 실행 %s 에 남은 문맥 참조", autoTurnExecutionId)
+            .filteredOn(row -> !row.source().equals(AssembledContext.INSTRUCTION_SET))
             .extracting(
                 ExecutionContextSource::source,
                 ExecutionContextSource::sourceRef,

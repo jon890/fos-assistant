@@ -1,6 +1,6 @@
 package com.bifos.assistant.agent.application.dto;
 
-/** 기동할 때 에이전트 도구를 다시 저장해 본 결과다(ADR-20261120 / no-local-shell). */
+/** 기동할 때 에이전트 도구를 다시 저장해 본 결과다. */
 public enum SandboxReapplyOutcome {
     /** 실행 공간 도구와 내장 위임이 모두 꺼져 있어 쓰지 않았다. */
     NOT_NEEDED,

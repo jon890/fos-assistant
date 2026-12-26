@@ -50,7 +50,7 @@ export function markdownComponents(density: MarkdownDensity): Components {
   const size = DENSITY[density];
   const heading = "font-semibold leading-snug first:mt-0";
   return {
-    // 링크는 둘러싼 글자색에 늘 밑줄이다. 안내 색이 본문과 색으로 구분되지 않는다(web/docs/adr/ADR-20261203-warm-palette.md).
+    // 링크는 둘러싼 글자색에 늘 밑줄이다. 안내 색이 본문과 색으로 구분되지 않는다(docs/features/platform/ui-redesign/README.md 의 "정한 규칙").
     a: ({ children: label, ...props }) => (
       <a
         {...props}

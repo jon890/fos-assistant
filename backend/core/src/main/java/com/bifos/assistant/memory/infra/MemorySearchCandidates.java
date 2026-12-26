@@ -24,7 +24,7 @@ public class MemorySearchCandidates {
 
 
     /**
-     * @param collections 에이전트가 받는 collection. null 이면 거르지 않는다
+     * @param collections 실행이 받는 collection. null 이면 거르지 않는다
      * @param executionView 실행에 보낼 글로 바꾸는 읽기. 가린 기억을 가린 글의 복사본으로 바꾸거나 뺀다
      */
     public List<MemorySearchCandidate> candidatesFor(
@@ -53,7 +53,7 @@ public class MemorySearchCandidates {
     /**
      * 그 사용자의 쓰는 중인 개인 기억과 문서를 번호 내림차순으로 낸다. 종류로 찾기가 쓴다.
      *
-     * @param collections 에이전트가 받는 collection. null 이면 거르지 않는다
+     * @param collections 실행이 받는 collection. null 이면 거르지 않는다
      */
     public List<Memory> personalNewestFirst(Long userId, Set<String> collections) {
         return memories.findAll(MemoryQueries.activePersonalTopics(userId, collections), Sort.by("id").descending());

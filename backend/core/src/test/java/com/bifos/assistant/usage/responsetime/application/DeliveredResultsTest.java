@@ -3,8 +3,8 @@ package com.bifos.assistant.usage.responsetime.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.usage.responsetime.domain.ResultState;
-import com.bifos.assistant.usage.responsetime.infra.DeliveryRow;
-import com.bifos.assistant.usage.responsetime.infra.ResultRow;
+import com.bifos.assistant.usage.responsetime.infra.projection.DeliveryRow;
+import com.bifos.assistant.usage.responsetime.infra.projection.ResultRow;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

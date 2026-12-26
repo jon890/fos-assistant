@@ -4,6 +4,7 @@ import {
 } from "../../../test/e2e/fake-hermes.ts";
 import { SignJWT } from "../../node_modules/jose/dist/webapi/index.js";
 import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
+import { openStart } from "./helpers.ts";
 import { CONTROL_PLANE_BASE_URL, JWT_SECRET, TEST_EMAIL } from "./settings.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
@@ -53,7 +54,7 @@ async function beginHeldSteerTurn(
   input = STEER_PROBE,
 ) {
   await hermes.holdNextRun();
-  await page.goto("/");
+  await openStart(page);
   await messageBox(page).fill(input);
   await composer(page).getByRole("button", { name: "보내기" }).click();
   await hermes.waitForHeldRun();

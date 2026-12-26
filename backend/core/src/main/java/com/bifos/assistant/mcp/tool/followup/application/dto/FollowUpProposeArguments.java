@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 /** 글의 길이와 기한의 모양은 도구가 어느 칸이 틀렸는지 알리며 거절하므로 받은 그대로 넘긴다. */
 public record FollowUpProposeArguments(
-    @ToolField(value = "사용자가 시킨 할 일이면 할 일 그대로, 스스로 낸 제안이면 " + ProposalText.TITLE_GUIDE, minLength = 1, maxLength = FollowUpService.TITLE_MAX, asGiven = true) String title,
+    @ToolField(value = ProposalText.TITLE_GUIDE + ". 사용자가 시킨 할 일이면 말한 내용을 바꾸지 않는다", minLength = 1, maxLength = FollowUpService.TITLE_MAX, asGiven = true) String title,
     @ToolField(name = "due_at", asGiven = true) @Nullable String dueAt,
     @Nullable Boolean waiting,
     @Nullable Boolean requested,

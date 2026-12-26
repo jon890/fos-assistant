@@ -79,11 +79,11 @@ flowchart TD
 
 가계부를 연결한 사용자에게 말일 저녁마다 그 달 지출 리뷰를 남기는 길은 아래 "연결이 만든 작업" 이 갖는다([월말 지출 리뷰 스펙](../spending-review/spec.md) DECISION1, DECISION11, DECISION12, 사용자 2026-11-30). 가계부 플러그인이 "말일 지출 리뷰"(`0 20 L * *`)를 선언해, 가계부를 연결한 사용자에게 그 작업이 생긴다.
 
-예약 작업은 작업의 대화 방식과 상관없이 기본 대화에서 돌고 결과를 거기에 남긴다. 실행마다 새 대화를 열지 않는다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION44, [ADR-20261130 / room-results](../../../adr/ADR-20261130-room-results.md), 사용자 2026-11-30). 대화 방식 칸(`conversation_mode`, `task.conversation_id`, `conversation.task_id`)은 옛 작업 대화의 목록 묶음이 읽으므로 남기고 새로 쓰지 않는다.
+예약 작업은 작업의 대화 방식과 상관없이 기본 대화에서 돌고 결과를 거기에 남긴다. 실행마다 새 대화를 열지 않는다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION44, [기본 대화 규칙](../../chat/single-chat-ui/README.md#정한-규칙), 사용자 2026-11-30). 대화 방식 칸(`conversation_mode`, `task.conversation_id`, `conversation.task_id`)은 옛 작업 대화의 목록 묶음이 읽으므로 남기고 새로 쓰지 않는다.
 
-근거는 [ADR-076](../../../../backend/docs/adr/ADR-076-예약-작업은-control-plane-이-갖고-발화한-실행은-대화-turn-경로로-돈다.md), [ADR-077](../../../../backend/docs/adr/ADR-077-발화는-trigger-와-예정-시각의-유일-제약으로-한-번만-만들고-놓친-발화는-작업마다-정한다.md), [ADR-20261130 / room-results](../../../adr/ADR-20261130-room-results.md)(대체된 [ADR-078](../../../adr/archive/ADR-078-예약-작업의-결과는-실행마다-새-대화가-기본이고-목록은-작업으로-묶는다.md)), [ADR-079](../../../../backend/docs/adr/ADR-079-예약-작업은-사용자당-10개-최소-간격-15분-하루-48번으로-제한한다.md) 이다.
-Hermes cron 을 대신하며 모델 단계와 「보고할 것 없음」 을 더한 근거는 [ADR-20261008 / cron-to-task](../../../adr/ADR-20261008-cron-to-task.md) 다.
-일정의 본체 컬럼 저장과 작업 기준 발화 잠금은 [ADR-20261016 / task-schedule-columns](../../../../backend/docs/adr/ADR-20261016-task-schedule-columns.md)가 정한다.
+근거는 [ADR-076](../../../../backend/docs/adr/ADR-076-예약-작업은-control-plane-이-갖고-발화한-실행은-대화-turn-경로로-돈다.md), [ADR-077](../../../../backend/docs/adr/ADR-077-발화는-trigger-와-예정-시각의-유일-제약으로-한-번만-만들고-놓친-발화는-작업마다-정한다.md), [기본 대화 규칙](../../chat/single-chat-ui/README.md#정한-규칙), [예약 작업의 상한](README.md#정한-규칙) 이다.
+Hermes cron 을 대신하며 모델 단계와 「보고할 것 없음」 을 더한 근거는 [ADR-076](../../../../backend/docs/adr/ADR-076-예약-작업은-control-plane-이-갖고-발화한-실행은-대화-turn-경로로-돈다.md) 과 [정한 규칙](README.md#정한-규칙) 이다.
+일정의 본체 컬럼 저장과 작업 기준 발화 잠금은 [ADR-077](../../../../backend/docs/adr/ADR-077-발화는-trigger-와-예정-시각의-유일-제약으로-한-번만-만들고-놓친-발화는-작업마다-정한다.md)가 정한다.
 칸은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 가 갖는다.
 
 **이 문서의 일반 예약 작업은 `task.kind = TURN` 이다.**
@@ -141,7 +141,7 @@ Hermes cron 을 대신하며 모델 단계와 「보고할 것 없음」 을 더
 
 #### 연결이 만든 작업
 
-플러그인이 `assistant.json` 의 `scheduled_tasks` 로 정기 작업을 선언하면(선언 형식은 [`connectors/README.md`](../../../../connectors/README.md) 의 「정기 작업 선언」), 사용자가 그 플러그인을 연결할 때 이 작업이 저절로 생긴다. 사용자는 보통 작업처럼 보고 고치고 멈추고 지운다. 규칙의 원본은 [월말 지출 리뷰 설계](../spending-review/design.md) 의 「연결이 만든 작업의 수명」 과 「발화」 이고, 결정은 [ADR-20261130 / plugin-routines](../../../adr/ADR-20261130-plugin-routines.md) 가 갖는다.
+플러그인이 `assistant.json` 의 `scheduled_tasks` 로 정기 작업을 선언하면(선언 형식은 [`connectors/README.md`](../../../../connectors/README.md) 의 「정기 작업 선언」), 사용자가 그 플러그인을 연결할 때 이 작업이 저절로 생긴다. 사용자는 보통 작업처럼 보고 고치고 멈추고 지운다. 규칙의 원본은 [월말 지출 리뷰 설계](../spending-review/design.md) 의 「연결이 만든 작업의 수명」 과 「발화」 이고, 결정은 [ADR-20261130 / plugin-routines](../../../../connectors/docs/adr/ADR-20261130-plugin-routines.md) 가 갖는다.
 
 - 연결이 `READY` 가 되면 선언마다 줄을 하나 만든다(서비스 시간대, `SKIP`, 늘 알림). 작업 수 상한에 닿으면 만들지 않고 연결 화면이 「예약 작업이 가득 차 「<제목>」 을 켜지 못했어요」 를 보인다. 이 작업도 상한에 센다
 - 연결을 해제하면 켜진 줄을 멈추고, 다시 연결하면 지금 뒤 다음 시각으로 다시 켠다. 사람이 멈추거나 지운 줄은 건드리지 않는다. 지운 선언은 다시 만들지 않는다. 늦게 온 해제나 준비 알림은 사용자 행을 잠근 뒤 지금 연결 상태를 다시 보고, 그 상태와 맞을 때만 멈추거나 만들거나 켠다. 반복 간격이 최소 간격보다 짧은 선언은 만들지 않는다

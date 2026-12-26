@@ -144,7 +144,7 @@ public class ConnectorWorkLogs {
         String raw = argsJson == null ? null : secretArguments.forWorkLog(action.connectorId(), action.hermesTool())
             .map(secrets -> ToolDetailRedactor.redactArguments(argsJson, identifiers == null ? Set.of() : identifiers, secrets))
             .orElse(ToolDetailRedactor.UNDECLARED_ARGUMENTS_HIDDEN);
-        return new WorkLogEntry(context, kind, plugin, plugin + " 에서 " + tool + object(tool) + " 했다", key, raw);
+        return new WorkLogEntry(context, kind, plugin, plugin + "에서 " + tool + object(tool) + " 했다", key, raw);
     }
 
 

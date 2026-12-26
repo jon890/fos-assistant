@@ -72,7 +72,7 @@ class ConnectorApprovalBrowserTest {
 
     @ParameterizedTest
     @EnumSource(value = ErrorCode.class,
-        names = {"BROWSER_CAPACITY", "BROWSER_START_FAILED", "BROWSER_BUSY", "BROWSER_STOP_FAILED", "BROWSER_NOT_FOUND"})
+        names = {"BROWSER_CAPACITY", "BROWSER_START_FAILED", "BROWSER_UNAVAILABLE", "BROWSER_BUSY", "BROWSER_STOP_FAILED", "BROWSER_NOT_FOUND"})
     @DisplayName("다시 승인하면 풀릴 수 있는 켜기 실패는 CONNECTOR_BROWSER_UNAVAILABLE 로 바꾼다")
     void mapsRetryableFailures(ErrorCode code) {
         row(7L, "naver-shopping", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));

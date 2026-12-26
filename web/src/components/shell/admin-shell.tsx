@@ -20,7 +20,12 @@ import { TooltipButton } from "@/components/ui/tooltip-button";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import { ScreenTransition } from "./screen-transition";
 
-type AdminTab = { href: string; label: string };
+type AdminTab = {
+  href: string;
+  label: string;
+  /** 이 탭에서 여는 상세 화면의 주소다. 탭의 주소 아래에 있지 않은 것만 적는다 */
+  details?: readonly string[];
+};
 type AdminRow = {
   href: string;
   label: string;
@@ -36,7 +41,22 @@ type AdminRow = {
  */
 const ROWS: readonly AdminRow[] = [
   { href: "/admin", label: "요약", icon: LayoutDashboard },
-  { href: "/admin/quality", label: "품질", icon: ShieldCheck },
+  {
+    href: "/admin/quality",
+    label: "품질",
+    icon: ShieldCheck,
+    tabs: [
+      { href: "/admin/quality", label: "막힌 곳" },
+      {
+        href: "/admin/quality/runs",
+        label: "실행 기록",
+        details: ["/admin/quality/conversations", "/admin/quality/executions"],
+      },
+      { href: "/admin/quality/questions", label: "문항" },
+      { href: "/admin/quality/deploy-checks", label: "배포 뒤 확인" },
+      { href: "/admin/quality/operations", label: "운영 지표" },
+    ],
+  },
   { href: "/admin/usage", label: "비용", icon: Receipt },
   {
     href: "/admin/agents",
@@ -81,6 +101,22 @@ function selected(pathname: string, row: AdminRow): boolean {
   return (row.tabs ?? [row]).some((tab) => under(pathname, tab.href));
 }
 
+/**
+ * 지금 경로의 탭이다. 주소가 겹치면 더 긴 쪽을 고른다. 품질의 첫 탭(`/admin/quality`)은 다른 탭의 앞부분과 같다.
+ */
+function currentTab(
+  pathname: string,
+  tabs: readonly AdminTab[],
+): AdminTab | undefined {
+  return tabs
+    .flatMap((tab) =>
+      [tab.href, ...(tab.details ?? [])]
+        .filter((href) => under(pathname, href))
+        .map((href) => ({ tab, length: href.length })),
+    )
+    .toSorted((left, right) => right.length - left.length)[0]?.tab;
+}
+
 /** 다섯 줄이다. 넓은 화면의 세로 메뉴와 휴대폰 서랍이 같은 것을 그린다. */
 function AdminMenu({
   pathname,
@@ -123,13 +159,14 @@ function AdminMenu({
 function AdminTabs({ pathname }: { pathname: string }) {
   const row = ROWS.find((candidate) => selected(pathname, candidate));
   if (!row?.tabs) return null;
+  const chosen = currentTab(pathname, row.tabs);
   return (
     <nav
       aria-label={`${row.label} 탭`}
       className="mb-5 flex w-fit max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1"
     >
       {row.tabs.map((tab) => {
-        const current = under(pathname, tab.href);
+        const current = tab === chosen;
         return (
           <Link
             key={tab.href}

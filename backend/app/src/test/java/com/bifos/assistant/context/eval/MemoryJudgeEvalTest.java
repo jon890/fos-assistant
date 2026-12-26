@@ -2,7 +2,6 @@ package com.bifos.assistant.context.eval;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.dto.InstructionScope;
@@ -67,9 +66,6 @@ class MemoryJudgeEvalTest {
     AgentRepository agents;
 
     @Autowired
-    AgentMemoryCollectionRepository grants;
-
-    @Autowired
     JdbcTemplate jdbc;
 
     @Autowired
@@ -92,7 +88,7 @@ class MemoryJudgeEvalTest {
         Optional<MemoryJudgeSettings> settings = MemoryJudgeSettings.fromEnv(System.getenv());
         Assumptions.assumeTrue(settings.isPresent(), MemoryJudgeSettings.BASE_URL + " 가 없어 답 판정을 건너뛴다");
         clock.set(BASE);
-        fixture = new MemoryEvalFixture(DATASET, memories, agents, grants, jdbc, clock, texts, transactionManager);
+        fixture = new MemoryEvalFixture(DATASET, memories, agents, jdbc, clock, texts, transactionManager);
         Map<String, Long> agentIds = fixture.createAgents();
         ContextAssembler assembler = TestContextAssemblers.of(memoryService, properties, clock);
         String withoutMemory = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, InstructionScope.PROACTIVE).instructions();

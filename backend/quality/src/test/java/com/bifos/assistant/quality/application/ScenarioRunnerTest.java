@@ -13,6 +13,7 @@ import com.bifos.assistant.orchestration.work.application.SkillDelegations;
 import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.room.application.RoomConversations;
+import com.bifos.assistant.quality.domain.ToolObservation;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.Brief;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
@@ -165,6 +166,8 @@ class ScenarioRunnerTest {
     private final PastAsks pastAsks = mock(PastAsks.class);
     /** 작업 단계의 발화와 그 결과를 전하는 자동 답이 기본 대화에 남긴 답이다. 있으면 관측이 이 답을 준다. */
     private final List<String> taskAnswers = new ArrayList<>();
+    /** 작업 단계의 답마다 그 실행 트리에서 끝난 도구다. */
+    private final List<ToolObservation> taskTools = new ArrayList<>();
     private ScenarioRunner runner;
 
 
@@ -463,6 +466,31 @@ class ScenarioRunnerTest {
 
 
     @Test
+    @DisplayName("성공해야 하는 도구를 적은 작업 단계는 그 도구가 실패했거나 부르지 않았으면 뜻을 묻지 않고 실패이고, 둘 가운데 하나라도 성공했으면 통과한다")
+    void taskNeedsSucceededTool() {
+        List<String> tools = List.of("browser_page_open|browser_page_read");
+        ScenarioDefinition reads = scheduled(new TaskFire("화면을 읽어"), new Expect(null, null, "읽었다", null, null, tools));
+        fires("이미 할 일이 있어요");
+        runner.run(RUN, 7L, reads);
+        assertThat(finalStep("task").reason()).as("부르지 않았다").isEqualTo(ScenarioUnattended.TOOL_NOT_SUCCEEDED);
+
+        taskAnswers.clear();
+        taskTools.add(new ToolObservation("mcp__fos_assistant__browser_page_open", true));
+        runner.run(RUN, 7L, reads);
+        assertThat(finalStep("task").reason()).as("실패했다").isEqualTo(ScenarioUnattended.TOOL_NOT_SUCCEEDED);
+        assertThat(finalStep("task").observed()).contains("answers=1", "missingTools=browser_page_open|browser_page_read");
+        verify(runtime, never()).submit(any());
+
+        taskAnswers.clear();
+        taskTools.add(new ToolObservation("mcp__fos_assistant__browser_page_read", false));
+        runner.run(RUN, 7L, scheduled(new TaskFire("화면을 읽어"), new Expect(null, null, null, null, null, tools)));
+        assertThat(finalStep("task").reason()).as("하나는 성공했다").isNull();
+        assertThat(finalStep("task").status()).isEqualTo(ScenarioStepStatus.PASSED);
+        assertThat(finalStep("task").expected()).contains("toolsSucceeded=browser_page_open|browser_page_read");
+    }
+
+
+    @Test
     @DisplayName("새 할 일 수가 기대와 같고 전부터 있던 할 일이 같은 번호와 제목으로 남아야 통과한다. 하나 더 생기거나 있던 줄이 바뀌면 실패다")
     void taskCountsFollowUpsAndKeepsOldOnes() {
         fires("이미 있어요");
@@ -584,7 +612,7 @@ class ScenarioRunnerTest {
             return found;
         });
         when(observer.observe(any(), eq(ROOM), eq(false))).thenAnswer(invocation -> new CheckObservation(taskAnswers.stream()
-            .map(answer -> new TurnObservation(answer, "SUCCEEDED", null, List.of(), List.of(), List.of(), false))
+            .map(answer -> new TurnObservation(answer, "SUCCEEDED", null, taskTools, List.of(), List.of(), false))
             .toList(), 0, true, null, null, false));
     }
 

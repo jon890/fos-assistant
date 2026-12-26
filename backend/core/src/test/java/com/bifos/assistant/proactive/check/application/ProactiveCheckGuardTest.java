@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 class ProactiveCheckGuardTest {
 
     @Test
-    @DisplayName("전용 기억 정리에서는 위임과 브라우저 켜기를 거절하고 일반 영역 정리에서는 허용한다")
+    @DisplayName("프로필 처음 나누기에서는 위임과 브라우저 켜기를 거절하고 하루 정리에서는 허용한다")
     @SuppressWarnings("unchecked")
     void restrictedMemoryCannotDelegateOrStartBrowser() {
         ProactiveCheckRepository repository = mock(ProactiveCheckRepository.class);
@@ -34,7 +34,7 @@ class ProactiveCheckGuardTest {
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.treeRootId()).thenReturn(31L);
         ProactiveCheck check = mock(ProactiveCheck.class);
-        when(check.trigger()).thenReturn(CheckTrigger.MEMORY_ORGANIZE);
+        when(check.trigger()).thenReturn(CheckTrigger.PROFILE_SEED);
         when(repository.findByRootExecutionId(31L)).thenReturn(Optional.of(check));
         Agent target = mock(Agent.class);
         when(target.hermesProfile()).thenReturn("test-profile");
@@ -44,7 +44,7 @@ class ProactiveCheckGuardTest {
         assertThat(browser.canStart(origin)).isFalse();
         verify(installs, never()).readToolGuard("test-profile");
 
-        when(check.organizesAllAreas()).thenReturn(true);
+        when(check.trigger()).thenReturn(CheckTrigger.MEMORY_ORGANIZE);
         assertThat(guard.delegateAllowed(origin, target)).isTrue();
         assertThat(browser.canStart(origin)).isTrue();
     }

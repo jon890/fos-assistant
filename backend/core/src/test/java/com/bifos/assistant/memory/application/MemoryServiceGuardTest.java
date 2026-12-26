@@ -9,7 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.agent.application.AgentMemoryCollectionService;
+import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
@@ -50,7 +50,7 @@ class MemoryServiceGuardTest {
     private final MemoryService service = new MemoryService(
         memories,
         mock(MemoryRevisionRepository.class),
-        mock(AgentMemoryCollectionService.class),
+        mock(AgentService.class),
         collections,
         texts,
         revisionWriter,

@@ -9,7 +9,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.testsupport.AdminHttpResponseContract;
-import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -97,9 +96,6 @@ class McpMemoryToolTest {
 
     @Autowired
     AgentRepository agents;
-
-    @Autowired
-    AgentMemoryCollectionRepository agentCollections;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -346,24 +342,19 @@ class McpMemoryToolTest {
 
 
     @Test
-    @DisplayName("에이전트가 받지 않는 collection 의 항목과 남의 항목은 없는 항목과 같은 응답이다")
-    void itemsOutsideTheAgentsCollectionsLookLikeMissingItems() throws Exception {
-        Memory career = memories.create(
-            current(dad),
-            MemoryScope.USER,
-            "커리어",
-            "커리어 본문",
-            "career",
-            MemoryRetrieval.SEARCH);
+    @DisplayName("작업 지식 영역의 항목과 남의 항목은 없는 항목과 같은 응답이다")
+    void taskKnowledgeAndOthersItemsLookLikeMissingItems() throws Exception {
+        Memory taskKnowledge = memories.create(current(dad), MemoryScope.USER, "요령", "요령 본문", "career", MemoryRetrieval.SEARCH);
+        jdbc.update("UPDATE memory SET collection = 'task-knowledge' WHERE id = ?", taskKnowledge.id());
         Memory hidden = memories.create(current(kid), MemoryScope.USER, "비밀", "아이 본문", false);
         Memory core = memories.create(current(dad), MemoryScope.USER, "기본", "기본 본문", false);
 
         JsonNode missing = body(call(dadToken, 999999L, null));
         assertThat(missing.path("result").path("isError").asBoolean()).isTrue();
-        for (Memory unreadable : List.of(career, hidden)) {
+        for (Memory unreadable : List.of(taskKnowledge, hidden)) {
             HttpResponse<String> response = call(dadToken, unreadable.id(), null);
             assertThat(body(response).path("result")).isEqualTo(missing.path("result"));
-            assertThat(response.body()).doesNotContain("커리어 본문", "아이 본문");
+            assertThat(response.body()).doesNotContain("요령 본문", "아이 본문");
         }
         assertThat(body(call(dadToken, core.id(), null))
             .path("result")

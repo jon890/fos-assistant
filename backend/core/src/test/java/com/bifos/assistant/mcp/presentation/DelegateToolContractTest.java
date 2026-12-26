@@ -188,7 +188,7 @@ class DelegateToolContractTest {
             calls -> single(calls, line(SubtaskStatus.RUNNING, 5L, null, null, false), true, false, false, false)));
         all.put("delegate: 기다리지 않음", new Case("agent_delegate",
             "{\"agent_code\":\" worker \",\"task\":\" 조회 \",\"wait\":false,\"with_user_message\":null,\"title\":\"  긴 이름 \"}", calls -> {
-                when(calls.works.createSingle(any(), any(), any(), any(), any(), any(), any())).thenReturn(WorkCreated.saved(1L, List.of(11L)));
+                when(calls.works.createSingle(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(WorkCreated.saved(1L, List.of(11L)));
                 when(calls.views.work(7L, 9L, 1L, 0)).thenReturn(Optional.of(List.of(line(SubtaskStatus.RUNNING, 5L, null, null, false))));
             }));
         all.put("delegate: 원문을 넘김", new Case("agent_delegate", "{\"agent_code\":\"worker\",\"task\":\"조회\",\"with_user_message\":true,\"wait\":null,\"title\":null}", calls -> {
@@ -199,14 +199,14 @@ class DelegateToolContractTest {
             calls -> handsOver(calls, SentTextHandover.rejected("NOT_ALLOWED", "넘길 수 없다.", "직접 한다"))));
         for (Refusal refusal : Refusal.values()) {
             all.put("delegate: 거절 " + refusal, new Case("agent_delegate", DELEGATE,
-                calls -> when(calls.works.createSingle(any(), any(), any(), any(), any(), any(), any())).thenReturn(WorkCreated.refused(refusal, "거절한 까닭"))));
+                calls -> when(calls.works.createSingle(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(WorkCreated.refused(refusal, "거절한 까닭"))));
         }
     }
 
 
     /** 일을 만들지 않는 실행의 맡기기다. */
     private static void plainDelegateCases(Map<String, Case> all) {
-        all.put("plain: 바로 돌아옴", new Case("agent_delegate", "{\"agent_code\":\"worker\",\"task\":\"조회\",\"wait\":false,\"title\":\"이름\"}", calls -> plain(calls, null)));
+        all.put("plain: 바로 돌아옴", new Case("agent_delegate", "{\"agent_code\":\"worker\",\"task\":\"조회\",\"wait\":false,\"title\":\"이름\",\"model_tier\":\"INSTANT\"}", calls -> plain(calls, null)));
         all.put("plain: 기다렸지만 도는 중", new Case("agent_delegate", DELEGATE,
             calls -> plain(calls, new DelegationWait(execution(ExecutionStatus.RUNNING), false, true, false))));
         all.put("plain: 질문 대기", new Case("agent_delegate", DELEGATE,
@@ -227,7 +227,8 @@ class DelegateToolContractTest {
         for (DelegationResult.Failure failure : DelegationResult.Failure.values()) {
             all.put("plain: 거절 " + failure, new Case("agent_delegate", DELEGATE, calls -> {
                 when(calls.works.kindOf(calls.origin)).thenReturn(WorkOrigin.PLAIN);
-                when(calls.delegations.delegate(any(), any(), any(), any(), any())).thenReturn(DelegationResult.rejected(failure));
+                when(calls.delegations.delegate(any(), any(), any(), any(), any(), any())).thenReturn(failure == DelegationResult.Failure.MODEL_TIER_UNAVAILABLE
+                    ? DelegationResult.tierRejected("고를 수 있는 단계") : DelegationResult.rejected(failure));
             }));
         }
     }
@@ -235,7 +236,7 @@ class DelegateToolContractTest {
 
     private static void stepsCases(Map<String, Case> all) {
         String full = "{\"steps\":[" + STEP + ",{\"key\":\"b\",\"name\":\"사기\",\"agent_code\":\"shop\",\"task\":\"산다\",\"after\":[\"a\",12],\"replaces\":13,"
-            + "\"purchase_scope\":\"BUY\",\"purchase_sites\":[\" example.com \",\"\",3,\"b\",\"c\",\"d\",\"e\",\"f\"]}],\"work_id\":1,\"title\":\" 장보기\\n둘째 줄\",\"with_user_message\":true,\"preview\":false}";
+            + "\"model_tier\":\"PRO\",\"purchase_scope\":\"BUY\",\"purchase_sites\":[\" example.com \",\"\",3,\"b\",\"c\",\"d\",\"e\",\"f\"]}],\"work_id\":1,\"title\":\" 장보기\\n둘째 줄\",\"with_user_message\":true,\"preview\":false}";
         all.put("steps: 끝남", new Case("agent_delegate_steps", full, calls -> {
             steps(calls, new WorkWait(List.of(line(SubtaskStatus.SUCCEEDED, 5L, "답", null, false),
                 new WorkLine(12L, 1L, "사기", null, SubtaskStatus.FAILED, List.of(11L), 6L, "까닭", null, true)), true, true, false, true));
@@ -414,7 +415,7 @@ class DelegateToolContractTest {
 
 
     private static void single(DelegateToolCalls calls, WorkLine line, boolean waited, boolean ended, boolean needsPerson, boolean delivered) {
-        when(calls.works.createSingle(any(), any(), any(), any(), any(), any(), any())).thenReturn(WorkCreated.saved(1L, List.of(11L)));
+        when(calls.works.createSingle(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(WorkCreated.saved(1L, List.of(11L)));
         when(calls.waiter.awaitWork(calls.origin, 1L)).thenReturn(new WorkWait(List.of(line), waited, ended, needsPerson, delivered));
     }
 
@@ -433,7 +434,7 @@ class DelegateToolContractTest {
 
     private static void plain(DelegateToolCalls calls, DelegationWait waited) {
         when(calls.works.kindOf(calls.origin)).thenReturn(WorkOrigin.PLAIN);
-        when(calls.delegations.delegate(any(), any(), any(), any(), any())).thenReturn(DelegationResult.started(5L, ExecutionStatus.RUNNING));
+        when(calls.delegations.delegate(any(), any(), any(), any(), any(), any())).thenReturn(DelegationResult.started(5L, ExecutionStatus.RUNNING));
         when(calls.waiter.await(calls.origin, 5L)).thenReturn(waited);
     }
 

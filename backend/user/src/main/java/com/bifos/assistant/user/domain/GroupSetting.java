@@ -49,11 +49,11 @@ public class GroupSetting {
     @EmbeddedId
     private GroupSettingId id;
 
-    /** 설정 JSON 문자열이다. MySQL {@code JSON} 타입이 아니라 문자열로 둔다. 공통 지침의 이력이 TEXT 를 넘어 {@code MEDIUMTEXT} 다. */
+    /** 설정 종류마다 모양이 다른 JSON 이다. */
     @Column(name = "setting_value", nullable = false, columnDefinition = "MEDIUMTEXT")
     private String settingValue;
 
-    /** 마지막으로 바꾼 시각이다. 옮겨 온 줄은 바꾼 시각을 몰라 비어 있다. */
+    /** 비면 바꾼 시각을 모른다. */
     @Column(name = "updated_at")
     private Instant updatedAt;
 

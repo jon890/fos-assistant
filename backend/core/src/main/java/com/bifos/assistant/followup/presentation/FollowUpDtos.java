@@ -1,8 +1,10 @@
 package com.bifos.assistant.followup.presentation;
 
+import com.bifos.assistant.followup.application.dto.ChatStart;
 import com.bifos.assistant.followup.application.dto.ConfirmCard;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.application.dto.FollowUpStart;
+import com.bifos.assistant.shared.contract.common.FollowUpChatStartView;
 import com.bifos.assistant.shared.contract.common.FollowUpConfirmState;
 import com.bifos.assistant.shared.contract.common.FollowUpConfirmView;
 import com.bifos.assistant.shared.contract.common.FollowUpStartOutcome;
@@ -61,6 +63,11 @@ public final class FollowUpDtos {
     static FollowUpStartView from(FollowUpStart start) {
         return new FollowUpStartView(
             start.started() ? FollowUpStartOutcome.STARTED : FollowUpStartOutcome.ALREADY_STARTED, start.conversationId());
+    }
+
+
+    static FollowUpChatStartView from(ChatStart start) {
+        return new FollowUpChatStartView(start.followUpId(), start.answerExecutionId(), start.title());
     }
 
 

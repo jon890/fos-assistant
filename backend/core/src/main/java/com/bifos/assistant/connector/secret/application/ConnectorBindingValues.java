@@ -58,6 +58,6 @@ public class ConnectorBindingValues implements ConnectorRequestValuesSource {
         }
         workLogs.finished(workLog, values.isPresent() ? WorkLogResult.DONE : WorkLogResult.FAILED);
         String tokenUrl = connection.fields().auth().usesOAuth() ? oauth.tokenUrl(connection.id()).orElse("") : null;
-        return values.map(found -> new ConnectorRequestValues(found, tokenUrl));
+        return values.map(found -> new ConnectorRequestValues(found, tokenUrl, connection.updatedAt()));
     }
 }

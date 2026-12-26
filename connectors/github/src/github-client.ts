@@ -8,9 +8,10 @@ import {
   REQUEST_TIMEOUT_MS,
   TOOL_DEADLINE_MS,
 } from "./constants.ts";
-import { errorClass, GithubError } from "./errors.ts";
+import { errorClass } from "../../mcp-errors.ts";
+import { GithubError } from "./errors.ts";
 import { wholeNumber } from "./inputs.ts";
-import { clearProxyEnvironment, type Env } from "./runtime.ts";
+import { clearProxyEnvironment, type Env } from "../../mcp-runtime.ts";
 import { bounded, readToken } from "./token.ts";
 
 export interface GithubOptions {

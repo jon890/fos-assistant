@@ -18,7 +18,7 @@ export default async function QualityConversationPage({
   await redirectMemberHome();
 
   const { id } = await params;
-  if (!PUBLIC_ID.test(id)) redirect("/admin/quality");
+  if (!PUBLIC_ID.test(id)) redirect("/admin/quality/runs");
 
   return <QualityEvalConversation publicId={id} />;
 }

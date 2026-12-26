@@ -23,7 +23,7 @@ public class MemoryCaptureLimit {
 
     private final MemoryCaptureRepository captures;
     private final AppUserRepository users;
-    private final MemoryMerges merges;
+    private final MemoryOrganizeProposals organizeProposals;
     private final MemoryLinks links;
 
 
@@ -47,14 +47,14 @@ public class MemoryCaptureLimit {
         if (organize.collections().isEmpty()) {
             return new Gate(Refusal.NO_SOURCE, List.of());
         }
-        OrganizeScope.Sources sources = merges.lockedSourcesAmong(user, organize.collections(), replaces);
+        OrganizeScope.Sources sources = organizeProposals.lockedSourcesAmong(user, organize.collections(), replaces);
         List<Long> proposals = sources.proposals();
         List<Long> olds = memoryId == null ? sources.olds() : List.of();
         boolean linkFix = !archive && memoryId != null && proposals.isEmpty() && links.fixable(user.id(), organize.collections(), memoryId);
         if (!archive && proposals.isEmpty() && olds.isEmpty() && !linkFix) {
             // 묶음을 가리켜 거절했으면 까닭을 따로 알린다. 출처를 바꿔 같은 문서를 다시 부르지 않게 한다
-            boolean linkedRecord = merges.linkedRecordAmong(user, organize.collections(), replaces)
-                || memoryId != null && merges.linkedRecordAmong(user, organize.collections(), List.of(memoryId));
+            boolean linkedRecord = organizeProposals.linkedRecordAmong(user, organize.collections(), replaces)
+                || memoryId != null && organizeProposals.linkedRecordAmong(user, organize.collections(), List.of(memoryId));
             return new Gate(linkedRecord ? Refusal.LINKED_RECORD : Refusal.NO_SOURCE, List.of());
         }
         boolean counts = archive || !olds.isEmpty() || linkFix;
