@@ -15,7 +15,8 @@ import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunRows;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -50,7 +51,7 @@ class DeployCheckCleanerTest {
     MemoryCaptureRepository captures;
 
     @Autowired
-    QualityRunRepository runs;
+    EvalRunStore runs;
 
 
     @BeforeEach
@@ -58,7 +59,7 @@ class DeployCheckCleanerTest {
         captures.deleteAll();
         revisions.deleteAll();
         memories.deleteAll();
-        runs.deleteAll();
+        EvalRunRows.clear(runs);
     }
 
 
@@ -139,7 +140,7 @@ class DeployCheckCleanerTest {
     @Test
     @DisplayName("하루 정리는 보관 기간이 지난 실패한 평가 줄을 배포 뒤 확인으로 읽지 않는다")
     void sweepIgnoresEvalRows() {
-        QualityRun eval = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 1, EvalResult.started("MEDIUM", List.of("service-concepts")),
+        QualityRun eval = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("service-concepts")),
             Instant.parse("2026-01-01T00:00:00Z"));
         eval.finish(QualityRunStatus.FAILED, Instant.parse("2026-01-01T00:10:00Z"));
         Long id = runs.save(eval).id();

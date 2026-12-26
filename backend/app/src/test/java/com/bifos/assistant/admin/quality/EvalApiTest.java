@@ -13,7 +13,10 @@ import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import org.springframework.test.util.ReflectionTestUtils;
+import com.bifos.assistant.quality.store.infra.EvalDatabase;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunRows;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
@@ -58,10 +61,13 @@ class EvalApiTest {
     int port;
 
     @Autowired
+    EvalDatabase evalDatabase;
+
+    @Autowired
     AppUserRepository users;
 
     @Autowired
-    QualityRunRepository runs;
+    EvalRunStore runs;
 
     @Autowired
     AgentRepository agents;
@@ -81,11 +87,27 @@ class EvalApiTest {
 
     @BeforeEach
     void setUp() {
-        runs.deleteAll();
+        EvalRunRows.clear(runs);
         agents.deleteAll();
         users.deleteAll();
         admin = users.save(AppUser.of("admin@example.com", "관리자", 1L, UserRole.ADMIN));
         member = users.save(AppUser.of("member@example.com", "사용자", 1L, UserRole.MEMBER));
+    }
+
+
+    @Test
+    @DisplayName("평가 DB 에 닿지 못하면 평가 주소만 503 이고 다른 관리자 주소는 그대로 답한다")
+    void evalStoreUnavailable() throws Exception {
+        ReflectionTestUtils.setField(evalDatabase, "open", false);
+        try {
+            HttpResponse<String> refused = api("GET", EVALS, admin, null);
+
+            assertThat(refused.statusCode()).isEqualTo(503);
+            assertThat(refused.body()).contains("QUALITY_STORE_UNAVAILABLE");
+            assertThat(api("GET", "/api/v1/admin/quality/eval-bundles", admin, null).statusCode()).isEqualTo(200);
+        } finally {
+            ReflectionTestUtils.setField(evalDatabase, "open", true);
+        }
     }
 
 
@@ -95,7 +117,7 @@ class EvalApiTest {
         assertThat(api("GET", "/api/v1/admin/quality/eval-bundles", member, null).statusCode()).isEqualTo(403);
         assertThat(api("POST", EVALS, member, "{}").statusCode()).isEqualTo(403);
         assertThat(api("GET", EVALS, member, null).statusCode()).isEqualTo(403);
-        assertThat(runs.findAll()).isEmpty();
+        assertThat(EvalRunRows.all(runs)).isEmpty();
     }
 
 
@@ -148,7 +170,7 @@ class EvalApiTest {
         assertThat(unknown.statusCode()).isEqualTo(400);
         assertThat(unknown.body()).contains("QUALITY_EVAL_BUNDLE_UNKNOWN");
         assertThat(api("POST", EVALS, admin, "{\"tier\":\"NO_SUCH_TIER\"}").statusCode()).isEqualTo(400);
-        assertThat(runs.findAll()).isEmpty();
+        assertThat(EvalRunRows.all(runs)).isEmpty();
     }
 
 
@@ -179,7 +201,7 @@ class EvalApiTest {
     @DisplayName("같은 그룹의 도는 평가가 실행 슬롯을 쥐었으면 새로 만들지 않고 200 과 그 줄을 돌려준다")
     void runningEvalIsReused() throws Exception {
         primaryAgentOf(evaluationUser());
-        QualityRun held = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, admin.id(), 1,
+        QualityRun held = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1,
             EvalResult.started("MEDIUM", List.of("service-concepts")), Instant.now());
         held.occupySlot();
         QualityRun running = runs.save(held);
@@ -188,7 +210,7 @@ class EvalApiTest {
 
         assertThat(second.statusCode()).isEqualTo(200);
         assertThat(json.readTree(second.body()).path("publicId").asString()).isEqualTo(running.publicId().toString());
-        assertThat(runs.findAll()).hasSize(1);
+        assertThat(EvalRunRows.all(runs)).hasSize(1);
     }
 
 
@@ -197,7 +219,7 @@ class EvalApiTest {
     void otherGroupHolderIsBusy() throws Exception {
         AppUser otherAdmin = users.save(AppUser.of("admin2@example.com", "관리자2", 2L, UserRole.ADMIN));
         primaryAgentOf(evaluationUser(2L));
-        QualityRun held = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, admin.id(), 1,
+        QualityRun held = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1,
             EvalResult.started("MEDIUM", List.of("service-concepts")), Instant.now());
         held.occupySlot();
         QualityRun running = runs.save(held);
@@ -206,7 +228,7 @@ class EvalApiTest {
 
         assertThat(busy.statusCode()).isEqualTo(409);
         assertThat(busy.body()).contains("QUALITY_RUN_BUSY").doesNotContain(running.publicId().toString());
-        assertThat(runs.findAll()).hasSize(1);
+        assertThat(EvalRunRows.all(runs)).hasSize(1);
     }
 
 
@@ -214,7 +236,7 @@ class EvalApiTest {
     @DisplayName("비우기를 마치지 못한 지난 줄이 슬롯을 쥐었어도 시작이 먼저 다시 비워 슬롯을 놓으면 202 로 새로 시작한다")
     void startRecleansPreviousHolder() throws Exception {
         primaryAgentOf(evaluationUser(1L));
-        QualityRun previous = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, admin.id(), 0, EvalResult.started("MEDIUM", List.of("service-concepts")),
+        QualityRun previous = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 0, EvalResult.started("MEDIUM", List.of("service-concepts")),
             Instant.now().minusSeconds(120));
         previous.occupySlot();
         previous.finish(QualityRunStatus.FAILED, Instant.now().minusSeconds(60));
@@ -234,14 +256,16 @@ class EvalApiTest {
     @DisplayName("실행 마감이 지난 채 도는 같은 그룹의 평가가 슬롯을 쥐었으면 그 줄을 실패로 끝내고 202 로 새로 시작한다. 마감 전이면 200 이다")
     void expiredRunningHolderIsClosed() throws Exception {
         primaryAgentOf(evaluationUser(1L));
-        QualityRun stuck = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, admin.id(), 1, EvalResult.started("MEDIUM", List.of("service-concepts")),
+        QualityRun stuck = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("service-concepts")),
             Instant.now().minusSeconds(7200));
         stuck.limitUntil(Instant.now().plusSeconds(3600));
         stuck.occupySlot();
         Long stuckId = runs.save(stuck).id();
 
         assertThat(api("POST", EVALS, admin, "{\"bundles\":[\"service-concepts\"]}").statusCode()).as("마감 전이면 도는 줄을 돌려준다").isEqualTo(200);
-        transactions.executeWithoutResult(status -> runs.findById(stuckId).orElseThrow().limitUntil(Instant.now().minusSeconds(1)));
+        QualityRun late = runs.findById(stuckId).orElseThrow();
+        late.limitUntil(Instant.now().minusSeconds(1));
+        runs.save(late);
 
         HttpResponse<String> started = api("POST", EVALS, admin, "{\"bundles\":[\"service-concepts\"]}");
         backgroundTasks.awaitIdle(Duration.ofSeconds(120));

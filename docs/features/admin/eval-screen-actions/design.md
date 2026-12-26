@@ -123,9 +123,9 @@
 
 정리 후보 문항은 있는 사이트의 없는 절에 overlay 하나를 준비한다. 붙일 공용 절이 없는 overlay 는 바로 정리 후보가 되므로(`TaskKnowledgeCleanup.personalCandidates`) 시간이나 요령 수에 기대지 않는다. 실행기는 준비 뒤 문항이 누를 요령만 후보인지 보고, 아니면 `ACTION_FAILED` 다. 단추를 누르지 않는 문항의 overlay 는 후보가 아니어도 된다.
 
-### 저장: `quality_run.result_json`
+### 저장: `eval_item.detail`
 
-새 칸은 없다. 문항 줄(`items[]`)에 `made` 를 더한다. 동작이나 준비가 무엇을 만들거나 바꿀 때마다 바로 적는다(지금 `conversationId` 를 시작 때 적는 것과 같다). 값은 `{kind, id}` 목록이고 `kind` 는 `vault-item`(가져온 내 파일), `workspace-path`(문항이 가져올 작업 폴더 파일 이름), `task-knowledge`(준비한 요령), `browser-hold`(사람이 쥔 브라우저)다. `workspace-path` 는 가져오기에 성공했을 때가 아니라 문항이 시작할 때 실제로 쓸 이름으로 적는다. 실행기는 문항을 돌릴 때마다 고유한 파일 이름을 정해 차례의 글과 `workspace-import` 의 `name` 에 함께 채운다. 확장자는 유지한다. 격리한 평가를 다시 비우더라도 다음 평가가 같은 문항에서 만든 파일은 이름이 달라 남는다. 새 이름을 쓰기 전에 남은 옛 파일은 기존 기록의 이름으로 계속 비운다. 까닭 코드에 `ACTION_FAILED` 를 더하고, 실패 문구는 `failures` 에 "n번째 차례 뒤 동작 <종류>: <까닭>" 으로 적는다. `EvalJudge.isError` 는 까닭이 `ACTION_FAILED` 인 줄도 오류로 센다.
+새 칸은 없다. 문항 결과에 `made` 를 더한다. 동작이나 준비가 무엇을 만들거나 바꿀 때마다 바로 적는다(지금 `conversationId` 를 시작 때 적는 것과 같다). 값은 `{kind, id}` 목록이고 `kind` 는 `vault-item`(가져온 내 파일), `workspace-path`(문항이 가져올 작업 폴더 파일 이름), `task-knowledge`(준비한 요령), `browser-hold`(사람이 쥔 브라우저)다. `workspace-path` 는 가져오기에 성공했을 때가 아니라 문항이 시작할 때 실제로 쓸 이름으로 적는다. 실행기는 문항을 돌릴 때마다 고유한 파일 이름을 정해 차례의 글과 `workspace-import` 의 `name` 에 함께 채운다. 확장자는 유지한다. 격리한 평가를 다시 비우더라도 다음 평가가 같은 문항에서 만든 파일은 이름이 달라 남는다. 새 이름을 쓰기 전에 남은 옛 파일은 기존 기록의 이름으로 계속 비운다. 까닭 코드에 `ACTION_FAILED` 를 더하고, 실패 문구는 `failures` 에 "n번째 차례 뒤 동작 <종류>: <까닭>" 으로 적는다. `EvalJudge.isError` 는 까닭이 `ACTION_FAILED` 인 줄도 오류로 센다.
 
 ### 비우기
 

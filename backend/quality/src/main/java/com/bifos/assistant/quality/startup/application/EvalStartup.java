@@ -1,0 +1,95 @@
+package com.bifos.assistant.quality.startup.application;
+
+import com.bifos.assistant.quality.application.DeployCheckCleaner;
+import com.bifos.assistant.quality.application.DeployCheckRuns;
+import com.bifos.assistant.quality.application.EvalCleaner;
+import com.bifos.assistant.quality.application.EvalRuns;
+import com.bifos.assistant.quality.application.QualityModelCalls;
+import com.bifos.assistant.quality.store.infra.EvalDatabase;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import java.util.concurrent.atomic.AtomicBoolean;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+/**
+ * 평가 DB 에 접속하고, 접속될 때마다 끊긴 평가를 닫은 뒤 평가를 받기 시작한다(docs/features/admin/admin-eval-service/design.md 의 「평가 DB」).
+ *
+ * <p>모두 요청과 기동 밖에서 한다. 평가 DB 가 없거나 느려도 비서 서버의 기동과 상태 검사는 기다리지 않는다. 쓰다가 연결을 잃으면 {@link EvalDatabase} 가 닫히고,
+ * 같은 순서를 다시 밟는다. 그때 도는 평가는 멈춰 비우기만 했으므로 끊긴 평가로 닫는다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class EvalStartup {
+
+    private final EvalDatabase database;
+    private final DeployCheckCleaner deployCheckCleaner;
+    private final DeployCheckRuns deployChecks;
+    private final EvalRuns evals;
+    private final QualityModelCalls modelCalls;
+    private final EvalCleaner cleaner;
+    private final LegacyEvalConversations legacy;
+    private final BackgroundTasks background;
+    private final AtomicBoolean connecting = new AtomicBoolean();
+    /** 같은 실패를 되풀이해 적지 않는다. */
+    private volatile boolean reported;
+
+
+    @EventListener(ApplicationReadyEvent.class)
+    void afterStart() {
+        if (!database.configured()) {
+            log.warn("평가 DB 주소가 없어 평가를 받지 않는다. 비서의 다른 기능은 그대로 돈다");
+        }
+        legacy.serverStarted();
+        connectInBackground();
+    }
+
+
+    @Scheduled(fixedDelayString = "${assistant.eval-db.retry-interval}", initialDelayString = "${assistant.eval-db.retry-interval}")
+    void connectInBackground() {
+        if (!database.configured() || database.open() || !connecting.compareAndSet(false, true)) {
+            return;
+        }
+        background.start("eval-db-connect", () -> {
+            try {
+                connect();
+            } finally {
+                connecting.set(false);
+            }
+        });
+    }
+
+
+    /** 한 번 붙어 본다. 실패하면 닫힌 채 두고 다음 간격에 다시 한다. 접속 값이 오류 글에 들 수 있어 종류만 적는다. */
+    public void connect() {
+        try {
+            database.connect(this::prepare);
+        } catch (RuntimeException ex) {
+            if (!reported) {
+                log.warn("평가 DB 에 접속하거나 기동 처리를 하지 못해 평가를 받지 않는다. 간격마다 다시 한다 error={}", ex.getClass().getSimpleName());
+                reported = true;
+            }
+            return;
+        }
+        reported = false;
+        log.info("평가 DB 에 접속해 평가를 받는다");
+        // 남은 것은 대화 번호로 찾으므로 새 평가와 함께 돌아도 된다
+        cleaner.recleanFinished();
+        legacy.drop();
+    }
+
+
+    /** 평가를 받기 전에 끊긴 실행을 모두 닫는다. 도는 평가가 없는 때라 남은 호출 순번도 비운다. */
+    private void prepare() {
+        deployCheckCleaner.cleanInterrupted();
+        deployChecks.interruptRunning();
+        evals.interruptRunning();
+        evals.interruptRunningScenarios();
+        modelCalls.clearAll();
+        legacy.cleanRooms();
+    }
+}

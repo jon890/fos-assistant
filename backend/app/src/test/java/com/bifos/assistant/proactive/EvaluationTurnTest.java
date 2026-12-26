@@ -179,7 +179,6 @@ class EvaluationTurnTest extends EventWatchTestSupport {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task WHERE owner_user_id = ? AND kind = 'TURN' AND state <> 'ARCHIVED'", Long.class,
                 evaluation.id())).as("단계의 작업은 보관한다").isZero();
         } finally {
-            jdbc.update("DELETE FROM quality_run WHERE group_id = ?", evaluation.groupId());
             jdbc.update("DELETE FROM app_user WHERE id = ?", admin.id());
         }
     }

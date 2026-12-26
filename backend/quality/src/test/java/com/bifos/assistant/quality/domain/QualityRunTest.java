@@ -23,7 +23,7 @@ class QualityRunTest {
 
 
     private static QualityRun running() {
-        return QualityRun.start(1L, QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.PIPELINE, 7L, START);
+        return QualityRun.start(1L, QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.PIPELINE, START);
     }
 
 
@@ -167,7 +167,7 @@ class QualityRunTest {
     @Test
     @DisplayName("평가 줄은 고른 문항 수를 그대로 두고 결과를 바꿔 적으며, 배포 뒤 확인 메서드는 거절한다")
     void evalRunKeepsItemCountAndRejectsDeployCheckMethods() {
-        QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 7L, 5, EvalResult.started("MEDIUM", List.of("service-concepts")), START);
+        QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 5, EvalResult.started("MEDIUM", List.of("service-concepts")), START);
         EvalResult.ItemResult item = new EvalResult.ItemResult("service-concepts", "files-put", EvalItemStatus.PASSED, null, List.of(), 1200,
             START, 31L, null, List.of(), false);
 
@@ -187,7 +187,7 @@ class QualityRunTest {
     @Test
     @DisplayName("같은 문항을 다시 적으면 앞 줄을 바꾸고, 끝난 평가도 비우기 끝남을 적을 수 있다")
     void evalItemIsReplacedAndCleanedAfterFinish() {
-        QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 7L, 1, EvalResult.started("MEDIUM", List.of("b")), START);
+        QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("b")), START);
         EvalResult.ItemResult started = new EvalResult.ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, START, 31L, null, List.of(), false);
         run.recordEval(run.evalResult().withItem(started));
         run.recordEval(run.evalResult().withItem(new EvalResult.ItemResult("b", "q", EvalItemStatus.FAILED, "MISSING_TOOL", List.of("MISSING_TOOL:task_create"),
@@ -205,7 +205,7 @@ class QualityRunTest {
     @Test
     @DisplayName("실행 슬롯은 도는 줄만 쥐고 끝난 뒤에도 놓기 전까지 남으며, 격리 시각은 처음 적은 값을 지킨다")
     void slotIsHeldUntilReleased() {
-        QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 7L, 1, EvalResult.started("MEDIUM", List.of("b")), START);
+        QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("b")), START);
         assertThat(run.holdsSlot()).isFalse();
 
         run.occupySlot();
@@ -231,7 +231,7 @@ class QualityRunTest {
     @Test
     @DisplayName("시나리오 줄은 단계를 모두 미실행으로 두고 시작하며, 결과를 적고 다시 읽으면 같은 값이다")
     void scenarioRunStartsWithNotRunSteps() {
-        QualityRun run = QualityRun.startScenario(1L, QualityRunTrigger.ADMIN, 7L, ScenarioResult.started(definition()), START.plusSeconds(600), START);
+        QualityRun run = QualityRun.startScenario(1L, QualityRunTrigger.ADMIN, ScenarioResult.started(definition()), START.plusSeconds(600), START);
 
         assertThat(run.kind()).isEqualTo(QualityRunKind.SCENARIO);
         assertThat(run.itemCount()).isEqualTo(2);
@@ -250,7 +250,7 @@ class QualityRunTest {
     @Test
     @DisplayName("마감이 지난 도는 시나리오를 끝내면 시작한 단계는 끊김, 시작하지 않은 단계는 미실행으로 남고 줄은 실패다")
     void expireClosesRunningSteps() {
-        QualityRun run = QualityRun.startScenario(1L, QualityRunTrigger.ADMIN, 7L, ScenarioResult.started(definition()), START.plusSeconds(600), START);
+        QualityRun run = QualityRun.startScenario(1L, QualityRunTrigger.ADMIN, ScenarioResult.started(definition()), START.plusSeconds(600), START);
         run.recordScenario(run.scenarioResult().withStep(new ScenarioResult.StepResult("ask", "send", ScenarioStepStatus.RUNNING, null, List.of(),
             List.of(), START, null, 31L, null)));
 
@@ -269,10 +269,10 @@ class QualityRunTest {
     @Test
     @DisplayName("마감이 없는 평가 줄은 오래 돌아도 마감이 지나지 않고, 마감이 지난 평가는 도는 문항을 끊김으로 닫는다")
     void evalDeadline() {
-        QualityRun old = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 7L, 1, EvalResult.started("MEDIUM", List.of("b")), START);
+        QualityRun old = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("b")), START);
         assertThat(old.pastDeadline(START.plusSeconds(365L * 24 * 3600))).isFalse();
 
-        QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 7L, 1, EvalResult.started("MEDIUM", List.of("b")), START);
+        QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("b")), START);
         run.limitUntil(START.plusSeconds(60));
         run.recordEval(run.evalResult().withItem(new EvalResult.ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, START, 31L,
             UUID.randomUUID(), List.of(), false)));

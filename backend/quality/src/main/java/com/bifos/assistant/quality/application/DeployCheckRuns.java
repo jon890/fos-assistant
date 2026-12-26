@@ -17,7 +17,7 @@ import com.bifos.assistant.quality.domain.type.QualityFeature;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.domain.AppUser;
@@ -34,13 +34,11 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 배포 뒤 확인 한 줄({@code quality_run})의 쓰기를 맡는다. 쓰기마다 짧은 트랜잭션 하나다.
+ * 배포 뒤 확인 한 줄({@code eval_run})의 쓰기를 맡는다. 쓰기마다 평가 DB 의 짧은 트랜잭션 하나다. 알림은 비서 DB 에 있어 줄을 끝내기 전에 따로 적는다.
  *
  * <p>실행기는 Hermes 를 기다리는 동안 트랜잭션을 쥐지 않는다. 기능이 끝날 때마다 {@link #record} 로 결과를 더해, 도중에 서버가 다시
  * 떠도 실패한 기능의 대화 번호가 남는다(docs/features/admin/agent-quality/design.md 의 「실행기 구현 메모」).
@@ -58,7 +56,9 @@ public class DeployCheckRuns {
         .map(Enum::name)
         .collect(Collectors.toUnmodifiableSet());
 
-    private final QualityRunRepository runs;
+    private final EvalRunStore runs;
+    private final QualityRunSlot slot;
+    private final TransactionTemplate transactions;
     private final AppUserRepository users;
     private final NotificationService notifications;
     private final SignInPolicy signInPolicy;
@@ -66,21 +66,18 @@ public class DeployCheckRuns {
 
 
     /**
-     * 도는 확인이 없으면 새 줄을 만든다. 평가 사용자 행을 잠근 뒤 찾으므로 두 요청이 겹쳐도 하나만 만든다.
+     * 도는 확인이 없으면 새 줄을 만든다. 공통 시작 잠금 안에서 찾으므로 두 요청이 겹쳐도 하나만 만든다. 실행 슬롯은 쥐지 않는다.
      *
-     * @param evaluationUserId 평가 전용 사용자. 그룹마다 하나라 시작 잠금으로 쓴다
+     * @param evaluationUserId 평가 전용 사용자. 그룹마다 하나다
      * @return 만든 줄이나 이미 도는 줄과, 만들었는지
      * @throws ApiException {@code EVALUATION_USER_MISSING}. 평가 사용자 행이 없다
      */
-    @Transactional
-    public OpenedDeployCheck open(Long evaluationUserId, QualityRunTrigger trigger, Long requestedByUserId) {
-        AppUser evaluation = users.findByIdForUpdate(evaluationUserId)
+    public OpenedDeployCheck open(Long evaluationUserId, QualityRunTrigger trigger) {
+        AppUser evaluation = users.findById(evaluationUserId)
             .orElseThrow(() -> new ApiException(ErrorCode.EVALUATION_USER_MISSING, "the evaluation user is missing"));
-        return runs.findFirstByGroupIdAndKindAndStatusOrderByIdDesc(
-            evaluation.groupId(), QualityRunKind.DEPLOY_CHECK, QualityRunStatus.RUNNING)
+        return slot.underLock(() -> runs.findRunning(evaluation.groupId(), QualityRunKind.DEPLOY_CHECK)
             .map(running -> opened(running, false))
-            .orElseGet(() -> opened(runs.save(QualityRun.start(
-                evaluation.groupId(), QualityRunKind.DEPLOY_CHECK, trigger, requestedByUserId, clock.instant())), true));
+            .orElseGet(() -> opened(runs.save(QualityRun.start(evaluation.groupId(), QualityRunKind.DEPLOY_CHECK, trigger, clock.instant())), true)));
     }
 
 
@@ -90,25 +87,30 @@ public class DeployCheckRuns {
 
 
     /** 기능 하나의 결과를 더한다. */
-    @Transactional
     public void record(Long runId, FeatureResult result, int modelCalls) {
-        runs.findById(runId).orElseThrow().record(result, modelCalls);
+        slot.underLock(() -> {
+            QualityRun run = runs.findById(runId).orElseThrow();
+            run.record(result, modelCalls);
+            return runs.save(run);
+        });
     }
 
 
     /** 보관 기간이 지나 대화를 지운 기능의 대화·실행 링크를 비운다. 지우지 못한 대화의 링크는 남긴다. */
-    @Transactional
     public void dropLinks(Long runId, Set<UUID> removed) {
-        runs.findById(runId).ifPresent(run -> run.dropLinks(removed));
+        slot.underLock(() -> runs.findById(runId).map(run -> {
+            run.dropLinks(removed);
+            return runs.save(run);
+        }));
     }
 
 
     /**
-     * 확인을 끝낸다. 실패한 기능이 있거나 통과한 기능이 하나도 없으면 {@code FAILED} 이고, 같은 트랜잭션에서 그룹의 관리자마다 알림을 남긴다.
+     * 확인을 끝낸다. 실패한 기능이 있거나 통과한 기능이 하나도 없으면 {@code FAILED} 이고 그룹의 관리자마다 알림을 남긴다. 알림을 먼저
+     * 적고 줄을 닫는다. 그 사이에 멈추면 줄이 도는 중으로 남아 다음 기동이 다시 끝내고, 이미 적은 알림은 겹쳐 적지 않는다.
      *
      * <p>다음 확인이 통과해도 앞 실패 알림을 읽음으로 바꾸지 않는다. 실패 기록은 사람이 보고 지운다.
      */
-    @Transactional
     public QualityRun finish(Long runId) {
         QualityRun run = runs.findById(runId).orElseThrow();
         if (!run.running()) {
@@ -118,31 +120,30 @@ public class DeployCheckRuns {
             .filter(result -> result.status().failed())
             .toList();
         boolean passed = failed.isEmpty() && run.results().stream().anyMatch(result -> result.status() == FeatureStatus.PASSED);
-        run.finish(passed ? QualityRunStatus.PASSED : QualityRunStatus.FAILED, clock.instant());
         if (!passed) {
             notifyAdmins(run, failed);
         }
-        return run;
+        run.finish(passed ? QualityRunStatus.PASSED : QualityRunStatus.FAILED, clock.instant());
+        return runs.save(run);
     }
 
 
     /**
-     * 서버가 다시 떠 끊긴 확인을 끝낸다. 끝내지 못한 기능은 {@code INTERRUPTED} 로 적고 다시 돌리지 않는다(이 기능 설계 DECISION7).
+     * 서버가 다시 뜨거나 평가 DB 를 잃어 끊긴 확인을 끝낸다. 끝내지 못한 기능은 {@code INTERRUPTED} 로 적고 다시 돌리지 않는다(이 기능 설계 DECISION7).
      *
      * <p>배포 자체가 재기동이라 다시 돌리면 같은 배포의 확인이 겹친다. 파이프라인은 실패로 보고 사람이 「다시 확인」 한다.
      */
-    @EventListener(ApplicationReadyEvent.class)
-    @Transactional
     public void interruptRunning() {
-        for (QualityRun run : runs.findByKindAndStatus(QualityRunKind.DEPLOY_CHECK, QualityRunStatus.RUNNING)) {
+        for (QualityRun run : runs.findRunning(QualityRunKind.DEPLOY_CHECK)) {
             Set<QualityFeature> done = run.results().stream().map(FeatureResult::feature).collect(Collectors.toSet());
             EnumSet<QualityFeature> left = EnumSet.allOf(QualityFeature.class);
             left.removeAll(done);
             for (QualityFeature feature : left) {
                 run.record(new FeatureResult(feature, FeatureStatus.FAILED, CheckReason.INTERRUPTED.name(), 0, null, List.of()), 0);
             }
-            run.finish(QualityRunStatus.FAILED, clock.instant());
             notifyAdmins(run, run.results().stream().filter(result -> result.status().failed()).toList());
+            run.finish(QualityRunStatus.FAILED, clock.instant());
+            runs.save(run);
             log.warn("서버가 다시 떠 끊긴 배포 뒤 확인을 실패로 끝냈다 runId={}", run.id());
         }
     }
@@ -152,12 +153,14 @@ public class DeployCheckRuns {
     private void notifyAdmins(QualityRun run, List<FeatureResult> failed) {
         NoticeBody body = failed.isEmpty() ? NoticeBody.sentence("확인한 기능이 없어요.", "확인한 기능이 없어.") : failedBody(failed);
         NotificationTarget target = new NotificationTarget(NotificationTargetType.ADMIN_QUALITY, null);
-        for (AppUser admin : users.findByGroupIdAndRole(run.groupId(), UserRole.ADMIN)) {
-            if (signInPolicy.revoked(admin.email())) {
-                continue;
+        transactions.executeWithoutResult(status -> {
+            for (AppUser admin : users.findByGroupIdAndRole(run.groupId(), UserRole.ADMIN)) {
+                if (signInPolicy.revoked(admin.email())) {
+                    continue;
+                }
+                notifications.notifyOnce(admin.id(), NotificationKind.QUALITY_CHECK_FAILED, FAILED_TITLE, body, target, run.publicId());
             }
-            notifications.notify(admin.id(), NotificationKind.QUALITY_CHECK_FAILED, FAILED_TITLE, body, target, run.publicId());
-        }
+        });
     }
 
 

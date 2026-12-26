@@ -137,7 +137,6 @@ class ScheduledScenarioTest extends EventWatchTestSupport {
     void cleanRuns() {
         jdbc.update("DELETE FROM agent_connector_binding WHERE agent_id = ?", primary.id());
         jdbc.update("DELETE FROM connector_connection WHERE user_id = ?", evaluation.id());
-        jdbc.update("DELETE FROM quality_run WHERE group_id = ?", evaluation.groupId());
         jdbc.update("DELETE FROM notification WHERE user_id = ?", evaluation.id());
         jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", evaluation.id());
         jdbc.update("DELETE FROM app_user WHERE id = ?", admin.id());

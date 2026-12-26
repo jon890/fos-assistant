@@ -57,7 +57,6 @@ com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository 는 저장소
 com.bifos.assistant.proactive.seed.infra.KnowledgeSeedRepository 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.
 com.bifos.assistant.quality.browserguide.infra.BrowserGuideRepository 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.
 com.bifos.assistant.quality.infra.QualityModelCallStore 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.
-com.bifos.assistant.quality.infra.QualityRunRepository 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.
 com.bifos.assistant.quality.taskoutcome.infra.TaskOutcomeRepository 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.
 com.bifos.assistant.skill.usage.infra.ExecutionSkillUseRepository 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.
 com.bifos.assistant.subscription.infra.ProviderCredentialRepository 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.
