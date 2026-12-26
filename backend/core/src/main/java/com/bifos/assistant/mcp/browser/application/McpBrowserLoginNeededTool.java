@@ -224,7 +224,7 @@ public class McpBrowserLoginNeededTool {
     }
 
 
-    private static String status(Map<String, Object> result) {
+    static String status(Map<String, Object> result) {
         String text = JSON.valueToTree(result.get("content")).path(0).path("text").asString("{}");
         return JSON.readTree(text).path("status").asString("");
     }
