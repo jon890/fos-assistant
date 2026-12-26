@@ -15,7 +15,7 @@ import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.quality.screenaction.application.EvalMadeCleaner;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
@@ -28,17 +28,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class EvalRunsCleanupTest {
 
     private static final Long RUN_ID = 1L;
     private static final Instant FINISHED_AT = Instant.parse("2026-12-11T06:00:00Z");
 
-    private final QualityRunRepository repository = mock(QualityRunRepository.class);
+    private final EvalRunStore repository = mock(EvalRunStore.class);
     private final QualityRunSlot slot = mock(QualityRunSlot.class);
     private final EvalRuns runs = new EvalRuns(repository, mock(AppUserRepository.class), slot, Clock.fixed(FINISHED_AT, ZoneOffset.UTC),
-        mock(QualityModelCalls.class), mock(ConversationWriter.class), mock(EvalResponseTimes.class));
-    private final QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 1,
+        mock(QualityModelCalls.class), mock(ConversationWriter.class), mock(EvalResponseTimes.class), mock(TransactionTemplate.class));
+    private final QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1,
         EvalResult.started(null, List.of("workspace")), FINISHED_AT.minusSeconds(60));
 
 
@@ -48,7 +49,7 @@ class EvalRunsCleanupTest {
         run.occupySlot();
         when(slot.underLock(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
         when(repository.findById(RUN_ID)).thenReturn(Optional.of(run));
-        when(repository.findByKindAndStatusNot(QualityRunKind.EVAL, QualityRunStatus.RUNNING)).thenReturn(List.of(run));
+        when(repository.findEnded(QualityRunKind.EVAL)).thenReturn(List.of(run));
     }
 
 

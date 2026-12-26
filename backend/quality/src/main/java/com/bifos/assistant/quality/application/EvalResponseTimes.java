@@ -6,7 +6,7 @@ import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemTiming;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.responsetime.application.ResponseTimeBundles;
 import com.bifos.assistant.usage.responsetime.domain.Percentiles;
@@ -15,9 +15,7 @@ import java.util.List;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 묶음 평가 문항의 응답 시간을 남기고 같은 묶음의 평가끼리 비교한다(응답 시간 추이 스펙 REQ11, DECISION4, DECISION19, DECISION32).
@@ -35,7 +33,7 @@ public class EvalResponseTimes {
 
     private final TurnDriver driver;
     private final ResponseTimeBundles responseTimes;
-    private final QualityRunRepository rows;
+    private final EvalRunStore rows;
 
 
     /** 문항 첫 차례의 실행 시간을 붙인다. 읽지 못하면 시간 없이 돌려준다. 문항이 쓴 대화마다 받아 둔 첫 실행 번호를 비운다. */
@@ -61,10 +59,9 @@ public class EvalResponseTimes {
 
 
     /** 그룹의 최근 평가 가운데 그 묶음의 문항 시간이 있는 평가를 최근 것부터 한 줄씩 낸다. */
-    @Transactional(readOnly = true)
     public List<EvalResponseTimeRow> compare(CurrentUser admin, String bundleId) {
         List<EvalResponseTimeRow> result = new ArrayList<>();
-        for (QualityRun run : rows.findByGroupIdAndKindOrderByIdDesc(admin.groupId(), QualityRunKind.EVAL, PageRequest.of(0, RECENT_RUNS))) {
+        for (QualityRun run : rows.findRecent(admin.groupId(), QualityRunKind.EVAL, RECENT_RUNS)) {
             EvalResult eval = run.evalResult();
             if (eval == null) {
                 continue;

@@ -27,7 +27,7 @@ import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.EvalTurnState;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.quality.overview.application.dto.EvalCauseCounts;
 import com.bifos.assistant.quality.overview.application.dto.EvalCauseRow;
 import com.bifos.assistant.quality.overview.application.dto.EvalOverview;
@@ -47,7 +47,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class EvalOverviewServiceTest {
 
-    private final QualityRunRepository rows = mock(QualityRunRepository.class);
+    private final EvalRunStore rows = mock(EvalRunStore.class);
     private final EvalBundles bundles = mock(EvalBundles.class);
     private final EvalOverviewService service = new EvalOverviewService(rows, bundles, Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -255,7 +255,7 @@ class EvalOverviewServiceTest {
         when(bundles.find("demo")).thenReturn(Optional.of(new EvalBundle("demo", "보기 묶음", null, null, List.of())));
         QualityRun running = run(9, 0, passed("a", null), skipped("b"),
             atTurn(item("c", EvalItemStatus.RUNNING, null, List.of(), null), 2, EvalTurnState.RUNNING));
-        when(rows.findFirstByGroupIdAndKindAndStatusOrderByIdDesc(ADMIN.groupId(), QualityRunKind.EVAL, QualityRunStatus.RUNNING))
+        when(rows.findRunning(ADMIN.groupId(), QualityRunKind.EVAL))
             .thenReturn(Optional.of(running));
 
         EvalOverview overview = overview(running);
@@ -280,7 +280,7 @@ class EvalOverviewServiceTest {
 
     /** 오래된 평가부터 준다. 저장소는 앞 기간의 시작부터 읽는다. */
     private EvalOverview overview(QualityRun... runs) {
-        when(rows.findByGroupIdAndKindAndStartedAtGreaterThanEqualOrderByStartedAtAscIdAsc(ADMIN.groupId(), QualityRunKind.EVAL,
+        when(rows.findStartedSince(ADMIN.groupId(), QualityRunKind.EVAL,
             NOW.minus(Duration.ofDays(28)))).thenReturn(List.of(runs));
         return service.overview(ADMIN, 14);
     }

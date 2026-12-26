@@ -159,6 +159,18 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
     Optional<Conversation> findFirstByUserIdAndPurposeAndDeletedAtIsNullOrderByIdDesc(Long userId, ConversationPurpose purpose);
 
 
+    /** 그 사용자의 지우지 않은 대화 가운데 루트 session 이 그 글로 시작하는 것이다. 평가가 번호를 적기 전에 멈춘 대화를 찾는다. */
+    List<Conversation> findByUserIdAndHermesRootSessionIdStartingWithAndDeletedAtIsNull(Long userId, String prefix);
+
+
+    /** 그 사용자가 그 시각부터 연 그 종류의 지우지 않은 대화다. */
+    List<Conversation> findByUserIdAndPurposeAndDeletedAtIsNullAndCreatedAtGreaterThanEqual(Long userId, ConversationPurpose purpose, Instant from);
+
+
+    /** 그 사용자가 그 시각보다 먼저 연 그 종류의 지우지 않은 대화다. 평가 전용 사용자의 지난 대화를 한 번 지울 때 쓴다. */
+    List<Conversation> findByUserIdAndPurposeAndDeletedAtIsNullAndCreatedAtBefore(Long userId, ConversationPurpose purpose, Instant before);
+
+
     /** 어느 대화가 그 값을 보낼 session 이나 루트 session 으로 쓰는지. 지운 대화도 센다. */
     boolean existsByHermesSessionIdOrHermesRootSessionId(String hermesSessionId, String hermesRootSessionId);
 

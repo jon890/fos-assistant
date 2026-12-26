@@ -74,7 +74,6 @@ final class JpaAuditingRules {
         Map.entry("com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask", new Contract("delegated_subtask", "C")),
         Map.entry("com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding", new Contract("hermes_session_binding", "C")),
         Map.entry("com.bifos.assistant.user.domain.AllowedPerson", new Contract("allowed_person", "C+U")),
-        Map.entry("com.bifos.assistant.quality.domain.QualityRun", new Contract("quality_run", "C")),
         Map.entry("com.bifos.assistant.task.domain.Task", new Contract("task", "C+U")),
         Map.entry("com.bifos.assistant.task.domain.TaskRun", new Contract("task_run", "제외")),
         Map.entry("com.bifos.assistant.usage.execution.domain.ExecutionContextSource", new Contract("execution_context_source", "C")),
