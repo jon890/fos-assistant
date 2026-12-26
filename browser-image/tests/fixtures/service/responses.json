@@ -44,7 +44,10 @@
           "login.close",
           "login.release",
           "login.marked",
-          "cookies.clear"
+          "cookies.clear",
+          "file.latest",
+          "file.read",
+          "file.remove"
         ],
         "chromium": true,
         "attached": true,
@@ -96,7 +99,10 @@
           "login.close",
           "login.release",
           "login.marked",
-          "cookies.clear"
+          "cookies.clear",
+          "file.latest",
+          "file.read",
+          "file.remove"
         ],
         "chromium": false,
         "attached": false,
