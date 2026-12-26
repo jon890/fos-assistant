@@ -20,6 +20,7 @@
 | [금융 워크벤치 플러그인](financial-workbench/README.md) | 구현됨 | [스펙](financial-workbench/spec.md) |
 | [GitHub 플러그인](github/README.md) | 구현됨 | [스펙](github/spec.md), [설계](github/design.md) |
 | [Gmail 플러그인](gmail-connector/README.md) | 구현됨 | 없음 |
+| [구글 드라이브 연결](google-drive/README.md) | 설계까지 | [스펙](google-drive/spec.md), [설계](google-drive/design.md) |
 | [투자 가설을 가상으로 실험하고 주문 제안으로 넘기기](invest-hypothesis/README.md) | 일부 구현 | [스펙](invest-hypothesis/spec.md), [설계](invest-hypothesis/design.md) |
 | [투자 자료를 찾아 온톨로지에 제안으로 남기고 새 후보 찾기](invest-study/README.md) | 일부 구현 | [스펙](invest-study/spec.md), [설계](invest-study/design.md) |
 | [결제 화면은 비서가 판단하기](money-screen-judgment/README.md) | 설계까지 | [스펙](money-screen-judgment/spec.md), [설계](money-screen-judgment/design.md) |
