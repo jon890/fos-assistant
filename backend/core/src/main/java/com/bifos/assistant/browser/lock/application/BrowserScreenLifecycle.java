@@ -82,7 +82,7 @@ public class BrowserScreenLifecycle {
     void trim(Long userId, boolean finishing) {
         login.exclusive(userId, () -> {
             if (!login.held(userId) && !charge.human(userId)) {
-                running(userId).filter(browser -> !browser.heldByHuman()).ifPresent(browser -> runtime.cdpAddress(browser.containerId()).ifPresent(cdp -> screens.trim(browser, cdp, properties.current().attachedWindowMax(), login.guarded(userId), finishing)));
+                running(userId).ifPresent(browser -> runtime.cdpAddress(browser.containerId()).ifPresent(cdp -> screens.trim(browser, cdp, properties.current().attachedWindowMax(), login.guarded(userId), finishing)));
             }
             return null;
         });

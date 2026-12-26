@@ -1,5 +1,7 @@
 # 비서 웹에서 원티드·LinkedIn 프로필 반영 기술 설계
 
+고침: 2026-12-25 [일마다 브라우저 스펙](../browser-per-subtask/spec.md) DECISION5 가 "직접 할게요" 와 "돌려주기" 를 없앤다. 사람은 비서가 입력을 부탁한 열린 카드로만 화면을 쓴다. 아래에서 그 단추와 사람 잠금(`human_held_at`)을 다루는 줄은 지난 기록이다.
+
 > 2026-12-17 사용자 결정으로 원티드 이력서 조회와 반영은 [공용 playbook 과 범용 브라우저 흐름](flow.md#원티드)으로 옮겼다. 원티드 전용 도구와 중계에 관한 아래 내용은 구현 당시의 기록이다.
 
 옮긴 출처: fos-agents 의 `career-os/docs/features/profile-browser-sync/design.md`. 원티드 PR 들이 머지된 지금 코드에 맞춰 경로와 동작을 고쳤다. <!-- ref-ignore: 닫은 fos-agents 저장소의 옛 경로다 -->
