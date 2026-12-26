@@ -149,6 +149,8 @@ async function site(t: TestContext, browser: Browser) {
     page,
     html,
     posting,
+    /** 사람의 입력이나 비서의 글 넣기가 들어온 것을 알린다. */
+    acted: () => service.acted(),
     actors,
     requests,
     read,
@@ -766,7 +768,10 @@ test(
           first?: string;
           next?: string;
           /** 값을 넣기 전에 사람이나 비서가 하는 일이다. */
-          then?: (page: Page) => Promise<unknown>;
+          then?: (
+            page: Page,
+            s: Awaited<ReturnType<typeof site>>,
+          ) => Promise<unknown>;
           /** 끼워진 화면이 옮기는 횟수다. */
           inside?: number;
           /** 비밀번호를 묻는 화면의 주소다. */
@@ -774,6 +779,12 @@ test(
           refused?: true;
         };
         const back = (page: Page) => page.goBack();
+        // 처음 낸 때는 화면을 옮기지 않는다
+        const stays = js("if(window.n)location.href='/next';window.n=1");
+        const again = async (page: Page) => {
+          await page.click("button");
+          await page.waitForURL(at("/next"));
+        };
         const cases: Record<string, Case> = {
           보통: {},
           "새로 고침": { then: (page) => page.reload() },
@@ -833,6 +844,41 @@ test(
             },
             refused: true,
           },
+          "비서가 뒤로 가 다른 계정을 고름": {
+            then: (page) => back(page).then(() => again(page)),
+            refused: true,
+          },
+          "옮기지 않은 화면에서 다른 아이디를 적어 냄": {
+            first: stays,
+            then: async (page, s) => {
+              s.acted();
+              await page.fill("[name=id]", "someone-else");
+              await again(page);
+            },
+            shown: "/",
+            refused: true,
+          },
+          "저장한 다른 아이디를 넣기만 하고 냄": {
+            first: stays,
+            then: async (page, s) => {
+              const other = "other@example.test";
+              await s.fill(
+                { username: "아이디" },
+                { account: other, values: { username: other } },
+              );
+              await again(page);
+            },
+            shown: "/",
+            refused: true,
+          },
+          "사람이 보안문자를 풂": {
+            then: async (_, s) => s.acted(),
+            refused: true,
+          },
+          "사람이 보안문자를 풀고 계정이 화면에 보임": {
+            next: secondStep(account),
+            then: async (_, s) => s.acted(),
+          },
           "다른 화면을 거침": {
             then: (page) =>
               page.goto(at("/middle")).then(() => page.goto(at("/other"))),
@@ -840,7 +886,7 @@ test(
           },
         };
         const check = async (full: boolean, name: string) => {
-          const { first, next, then, inside, shown, refused } = cases[name];
+          const { first, next, then, inside, shown } = cases[name];
           const s = await site(t, browser);
           const asks = secondStep("") + (inside ? framed(inside) : "");
           s.html.set("/", first ?? firstStep);
@@ -855,7 +901,7 @@ test(
           if (name === "같은 주소로 제출") s.posting.set("/", asks);
           await s.fill({ username: "아이디", submit: "다음" }, {}, now);
           await s.page.waitForURL(at(shown ?? "/next"));
-          await then?.(s.page);
+          await then?.(s.page, s);
           await s.page.waitForSelector("[type=password]");
           if (inside)
             await until(async () =>

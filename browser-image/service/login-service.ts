@@ -250,6 +250,10 @@ export class LoginService {
   readonly watching = new Map<string, { tab: string; stop: () => void }>();
   readonly keeping = new Set<string>();
   private readonly fills = new ValueFills();
+  /** 사람이나 비서가 화면을 직접 조작했다. */
+  acted() {
+    this.fills.forget();
+  }
   constructor(windows: BrowserWindows) {
     this.windows = windows;
   }

@@ -464,7 +464,9 @@ test("가려서 내보낸 주소와 이름으로 온 조작 요청은 원래 글
   const url = "https://screen.example/login?pw=service-pw-1";
   const label = "service-pw-1 다시 넣기";
   const bodies: Record<string, unknown>[] = [];
+  let acted = 0;
   const service = await startService(t, {
+    login: { acted: () => void acted++ } as unknown as LoginService,
     screen: {
       run: async (op, body) => {
         bodies.push(body as Record<string, unknown>);
@@ -487,6 +489,17 @@ test("가려서 내보낸 주소와 이름으로 온 조작 요청은 원래 글
     documentUrl: url,
     steps: [{ target: { label }, text: shown }],
   });
+  // 비서가 직접 적거나 고르면 저장한 아이디를 낸 기억을 지우고, 누르기만 하면 둔다
+  for (const [action, times] of [
+    ["click", 0],
+    ["type", 1],
+    ["select", 2],
+  ] as const) {
+    await service.call("screen.act", {
+      body: JSON.stringify({ steps: [{ action }] }),
+    });
+    assert.equal(acted, times, action);
+  }
 });
 
 test("조작의 기록에는 실제로 한 단계 수만 남고, 멈춤과 주소로 가기는 서명한 견본 모양으로 답한다", async (t) => {

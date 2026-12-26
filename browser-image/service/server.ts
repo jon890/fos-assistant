@@ -230,6 +230,15 @@ async function run(
       acted = options.files?.acted(
         JSON.parse(body.toString("utf8")).conversation,
       );
+    // 비서가 직접 적거나 고른 아이디로 옮겨 갈 수 있다
+    if (
+      operation === "screen.act" &&
+      JSON.parse(body.toString("utf8")).steps?.some(
+        (step: { action?: unknown }) =>
+          step.action === "type" || step.action === "select",
+      )
+    )
+      options.login?.acted();
     const screen = operation !== "ready" && operation !== "startup.trim";
     const work =
       operation === "evaluation.open" ||

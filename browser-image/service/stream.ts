@@ -9,6 +9,7 @@ import {
   STREAM,
   type CloseReason,
   type ScreenEvent,
+  type ScreenInput,
 } from "./protocol.ts";
 import { StreamCodec, request } from "./stream-codec.ts";
 import { loginWatch } from "./login-watch.ts";
@@ -69,6 +70,11 @@ export class ScreenOutput {
     });
   }
 }
+
+/** 화면을 보기만 하는 입력인가. */
+const looks = (input: ScreenInput) =>
+  ["wheel", "scroll", "resize", "reload"].includes(input.type) ||
+  (input.type === "mouse" && input.action === "move");
 
 export function installStream(
   server: Server,
@@ -188,8 +194,10 @@ export function installStream(
         else if (message.type === "nextFrame") output.nextFrame();
         else {
           // 화면을 열거나 탭 목록을 묻는 것, 화면 크기는 페이지를 움직인 일이 아니다
-          if (message.type === "input" && message.input.type !== "resize")
+          if (message.type === "input" && message.input.type !== "resize") {
             options.files?.touched();
+            if (!looks(message.input)) options.login?.acted();
+          }
           session!.receive(message);
         }
       } catch {

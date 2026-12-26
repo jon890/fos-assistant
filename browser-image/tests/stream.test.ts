@@ -13,6 +13,7 @@ import {
   type ScreenEvent,
 } from "../service/protocol.ts";
 import { request, StreamCodec, validInput } from "../service/stream-codec.ts";
+import type { LoginService } from "../service/login-service.ts";
 import { TabInputs } from "../service/stream-input.ts";
 import { typedCodes } from "../service/typed-codes.ts";
 import { ScreenOutput } from "../service/stream.ts";
@@ -309,6 +310,7 @@ test("뒤로 가기 도중 탭이 바뀌면 이동을 버리고 앞 입력을 �
 test("서명과 호출자를 확인하고 재사용과 잘못된 봉인을 거절하며 중단 때 한 번만 정리한다", async (t) => {
   const log: { kind?: string }[] = [];
   let touched = 0;
+  let acted = 0;
   const server = createService({
     key,
     allowed: "127.0.0.1",
@@ -317,6 +319,7 @@ test("서명과 호출자를 확인하고 재사용과 잘못된 봉인을 거�
       acted: () => () => {},
       touched: () => void touched++,
     },
+    login: { acted: () => void acted++ } as unknown as LoginService,
     clock: () => Number(sample.request.time),
     stream: {
       windows: { blocked: new BlockedTab() } as BrowserWindows,
@@ -378,10 +381,15 @@ test("서명과 호출자를 확인하고 재사용과 잘못된 봉인을 거�
     { type: "claim", generation: 1, claimed: false },
     input(1, { type: "resize", width: 500, height: 500 }),
     input(2, { type: "scroll", action: "top" }),
+    input(3, { type: "mouse", action: "move", x: 1, y: 1 }),
+    input(4, { type: "mouse", action: "down", x: 1, y: 1 }),
+    input(5, { type: "text", text: "a" }),
   ])
     live.send(outbound.seal(message));
-  while (touched === 0) await new Promise((done) => setTimeout(done, 5));
-  assert.equal(touched, 1);
+  while (touched < 4) await new Promise((done) => setTimeout(done, 5));
+  assert.equal(touched, 4);
+  // 보기만 한 입력은 비서가 낸 아이디의 기억을 지우지 않는다
+  assert.equal(acted, 2);
   const closed = once(live, "close");
   server.close();
   await closed;

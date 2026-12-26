@@ -164,14 +164,17 @@ function shownTexts() {
 type Active = { page: Page; session: CDPSession; drop: () => Promise<void> };
 type Picks = { fields: Picked[]; submit?: Picked; keep?: Picked };
 type Navigate = (page: LoginPage, url: string) => Promise<unknown>;
-/** 저장한 아이디를 넣어 제출한 화면이다. 바로 다음 화면이 비밀번호만 물을 때 같은 계정으로 본다. */
+/**
+ * 저장한 아이디를 넣어 제출한 기억이다. 바로 다음 화면이 비밀번호만 물을 때 같은 계정으로 본다. 그 뒤에 누가 화면을 직접 조작하면 다른
+ * 아이디를 냈을 수 있어 지운다(forget).
+ */
 type Entered = {
   account: string;
-  /** 제출한 화면의 방문 기록 번호다. */
-  entry: number;
-  /** 제출한 뒤 처음 옮겨 간 화면의 번호다. 처음부터 뒤로 갔으면 null 이고, 아직 옮기지 않았으면 없다. */
-  next?: number | null;
-  /** 최상위 화면이 지금 제출한 화면이거나 바로 다음 화면인가. */
+  /** 제출한 화면의 방문 기록 번호다. 옮겨 갔다가 돌아왔으면 없다. 거기서 다시 나간 화면은 다른 계정의 것일 수 있다. */
+  entry?: number;
+  /** 바로 다음 화면의 번호다. 아직 옮기지 않았으면 제출한 화면이다. */
+  next: number;
+  /** 최상위 화면이 지금 next 인가. */
   near: boolean;
 };
 type Fresh = {
@@ -196,20 +199,24 @@ async function entriesOf(session: CDPSession) {
 }
 
 /**
- * 최상위 화면이 옮겨 간 바로 그때의 기록으로 바로 다음 화면인지 정한다. 끼워진 화면의 이동도 기록에 번호를 더하고 앞으로 갈 화면을 지우므로,
- * 값을 넣을 때의 기록으로는 알 수 없다. 기록을 읽지 못했으면 아니라고 본다.
+ * 최상위 화면이 옮겨 간 바로 그때의 기록으로 바로 다음 화면을 정한다. 끼워진 화면의 이동도 기록에 번호를 더하고 앞으로 갈 화면을 지우므로,
+ * 값을 넣을 때의 기록으로는 알 수 없다.
+ *
+ * @returns 기억을 계속 둘 것인가. 다음 화면 없이 뒤로 갔으면 false 다
  */
 function follow(
   entered: Entered,
-  at: Awaited<ReturnType<typeof entriesOf>> | null,
+  { now, last, ahead }: Awaited<ReturnType<typeof entriesOf>>,
 ) {
-  if (entered.next === undefined)
-    entered.next = !at || at.ahead.includes(entered.entry) ? null : at.now;
-  entered.near =
-    !!at &&
-    (at.now === entered.entry ||
-      at.last === entered.entry ||
-      at.now === entered.next);
+  const { entry, next } = entered;
+  if (next === entry) {
+    if (ahead.includes(entry)) return false;
+    entered.next = now;
+  } else if (now === entry) entered.entry = undefined;
+  // 중간 화면이 자리를 넘겨주고 옮겼다
+  else if (entry !== undefined && last === entry) entered.next = now;
+  entered.near = now === entered.next;
+  return true;
 }
 
 export class ValueFills {
@@ -239,6 +246,11 @@ export class ValueFills {
     } finally {
       values.wipe();
     }
+  }
+
+  /** 사람이나 비서가 화면을 직접 조작했거나 값을 새로 넣는다. 앞서 낸 아이디로 이어지는 화면이라고 볼 수 없다. */
+  forget() {
+    for (const each of this.fresh.values()) each.entered = undefined;
   }
 
   private async steps(
@@ -302,20 +314,19 @@ export class ValueFills {
           throw error;
         });
     // 제출하는 동안 이미 옮겨 가므로 누르기 전에 적는다. 아이디를 넣어 제출한 화면만 기억한다
-    const username = r.fields.some((field) => field.secret === "username");
-    if (fresh && r.submit)
-      fresh.entered = username
-        ? { account: r.account, entry, near: true }
-        : undefined;
-    const forget = () => {
-      if (fresh && r.submit) fresh.entered = undefined;
-    };
+    this.forget();
+    if (
+      fresh &&
+      r.submit &&
+      r.fields.some((each) => each.secret === "username")
+    )
+      fresh.entered = { account: r.account, entry, next: entry, near: true };
     const result = await fill(page, values).catch((error) => {
-      forget();
+      this.forget();
       throw error;
     });
     if ("unknown" in result) {
-      forget();
+      this.forget();
       return { status: "submitted_unknown" };
     }
     return {
@@ -352,7 +363,11 @@ export class ValueFills {
       const { entered, followed } = fresh;
       if (!entered || frame !== active.page.mainFrame()) return;
       const at = entriesOf(guard).catch(() => null);
-      fresh.followed = followed.then(async () => follow(entered, await at));
+      fresh.followed = followed.then(async () => {
+        const seen = await at;
+        if (!(seen && follow(entered, seen)) && fresh.entered === entered)
+          fresh.entered = undefined;
+      });
     };
     active.page.on("framenavigated", moved);
     try {
