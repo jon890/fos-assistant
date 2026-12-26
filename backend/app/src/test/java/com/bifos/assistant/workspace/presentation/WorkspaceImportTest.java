@@ -3,7 +3,7 @@ package com.bifos.assistant.workspace.presentation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.artifact.config.ArtifactVaultProperties;
-import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
+import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.type.VaultOrigin;
 import com.bifos.assistant.chat.artifact.infra.ArtifactVaultBodies;
 import com.bifos.assistant.chat.artifact.infra.ChatArtifactRepository;
