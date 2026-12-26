@@ -67,7 +67,7 @@ import org.springframework.stereotype.Service;
  * 따른다. 채운 칸이 없으면 그 에이전트 profile 의 실제 기본 모델을 적어 보낸다.
  *
  * <p>Memory 는 실행마다 {@link ContextAssembler} 로 다시 조립한다. 부모에게 넣은 문자열을 복사하면
- * 그 사이에 바뀐 권한이 반영되지 않는다. 커넥터 에이전트의 실행에는 Memory 문맥을 주지 않는다(ADR-045).
+ * 그 사이에 바뀐 기억이 반영되지 않는다.
  *
  * <p>실패를 예외로 올리지 않는다. 실행 줄을 FAILED 로 갱신하고 {@link ChildResult} 로 돌려준다.
  * 부르는 쪽이 다른 실행을 중간에 끊지 않고 결과를 처리할 수 있게 한다.

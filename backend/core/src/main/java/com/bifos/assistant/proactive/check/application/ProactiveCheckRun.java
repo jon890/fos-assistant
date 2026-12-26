@@ -90,7 +90,7 @@ class ProactiveCheckRun implements CheckTurn {
      * @param suggestions 입력에 그 사용자와 에이전트의 살펴보기가 낸 최근 제안을 넣는다
      * @param reactions 최근 제안의 마지막 사용자 반응을 읽어 입력에 싣는다
      * @param rooms "그 뒤 사용자가 기본 대화에 보낸 메시지" 를 셀 기본 대화를 찾는다
-     * @param wakeMemory 그 에이전트가 받는 기억에서 지난 살펴보기 뒤에 바뀐 항목과 이어진 항목을 꺼내 입력에 싣는다
+     * @param wakeMemory 그 사용자의 기억에서 지난 살펴보기 뒤에 바뀐 항목과 이어진 항목을 꺼내 입력에 싣는다
      */
     record Deps(
         LiveProperties<ProactiveCheckProperties> properties,

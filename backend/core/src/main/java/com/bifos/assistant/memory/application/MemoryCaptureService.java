@@ -424,7 +424,7 @@ public class MemoryCaptureService {
     }
 
 
-    /** 고칠 항목은 요청자가 쓰는 중인 개인 MEMORY 항목이고 이 에이전트가 받는 collection 에 있다. 고친 항목에 이번 호출의 출처 표시를 더한다. */
+    /** 고칠 항목은 요청자가 쓰는 중인 개인 MEMORY 항목이고 이 실행이 받는 collection 에 있다. 고친 항목에 이번 호출의 출처 표시를 더한다. */
     private MemoryRememberResult update(
         CurrentUser user, MemoryAccess access, MemoryRememberRequest request, List<Long> proposals, boolean organizing) {
         Optional<Memory> found = memories.findByIdForUpdate(request.memoryId());

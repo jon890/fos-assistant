@@ -7,7 +7,7 @@
 - **areas**: `memory`, `security`
 - **개정(2026-12-04, 사용자 결정)**: 짐작한 지식도 제안 없이 바로 쓰고, 고치기는 새 문서의 대체가 아니라 같은 문서를 고쳐 쓰며 옛 값은 이력으로 내려간다([ADR-20261204 / memory-auto-save](ADR-20261204-memory-auto-save.md)). 처음 채우기는 멈추고 하루 기억 정리가 대신한다([ADR-20261204 / memory-job-runs](ADR-20261204-memory-job-runs.md)). 작업 사실은 작업 지식으로 옮겨 남긴다(그 기능의 개인 자리가 배포된 뒤). 지식 문서는 제목만 넣지 않고 요약 한 줄(없으면 제목)로 요약 구역에 들고, 합친 옛 문서는 대체로 남기지 않고 지운다([ADR-20261204 / memory-topic-document](ADR-20261204-memory-topic-document.md)). 짐작한 지식의 바로 쓰기와 처음 채우기 멈춤은 기억 저장 기준 PR1a 가 구현했고, 나머지는 아직 구현하지 않았다
 - **현재 규칙의 원본**: [사용자 개인 지식 그래프 스펙](../features/proactive/personal-knowledge/spec.md) 의 DECISION2, DECISION4, DECISION5, DECISION12, DECISION25 와 [설계](../features/proactive/personal-knowledge/design.md) 의 "`knowledge` collection", "모델이 지식 문서를 쓰는 길", "고치기 제안과 대체". 구현한 뒤에는 [기억](../features/memory/memory/flow.md) 의 "에이전트가 기억을 남기는 길"
-- [ADR-057](ADR-057-문서는-사람이-화면에서-직접-쓰고-고친다.md) 의 "에이전트가 문서를 쓰는 길은 두지 않는다" 를 `knowledge` collection 에 한해 개정하고, [ADR-012](../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 의 사용자가 직접 말한 사실의 예외를 지식 문서에 넓힌다. [ADR-053](../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md) 와 [ADR-20261008 / agent-memory-grants-admin](ADR-20261008-agent-memory-grants-admin.md) 에 `knowledge` 예외를 둔다. PR1 을 나눈 첫 PR(서버의 collection 과 모델 도구, key 옮기기)을 구현했고 `/memory` 화면과 처음 채우기는 아직이다.
+- [ADR-057](ADR-057-문서는-사람이-화면에서-직접-쓰고-고친다.md) 의 "에이전트가 문서를 쓰는 길은 두지 않는다" 를 `knowledge` collection 에 한해 개정하고, [ADR-012](../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 의 사용자가 직접 말한 사실의 예외를 지식 문서에 넓힌다. PR1 을 나눈 첫 PR(서버의 collection 과 모델 도구, key 옮기기)을 구현했고 `/memory` 화면과 처음 채우기는 아직이다.
 
 ### 결정
 
@@ -19,7 +19,7 @@
 - 바로 반영의 조건은 기억의 바로 저장 판정 그대로다. 바깥 글을 읽은 대화와 사람이 없는 실행은 늘 제안이다.
 - 모델 도구는 collection 과 범위를 인자로 받지 않는다. 그래서 `knowledge` 밖 문서와 그룹 범위 지식 문서를 쓰는 길이 없다. 일반 기억 항목의 저장은 바뀌지 않고, `knowledge` collection 에 일반 기억 항목을 두지 않는다.
 - 받아들이기 전 제안은 어느 실행에도 들어가지 않고 옛 문서가 그대로 들어간다.
-- `knowledge` 는 그룹의 collection 목록에 늘 붙고 관리자가 떼지 못한다. 다른 collection 의 받는 규칙은 그대로다.
+- `knowledge` 는 그룹의 collection 목록에 늘 붙는다.
 
 ### 맥락
 
@@ -37,7 +37,7 @@
 - **보관 제안을 대상 문서를 가리키는 기록 상태로 둔다**: 제안의 받아들이기, 거절, 버전 대조, 되돌리기를 따로 만들어야 한다. 대체 제안과 같은 길이면 다시 만들 것이 없다.
 - **지금 graph DB 를 둔다**: 지금 규모에서는 문서와 링크로 충분하고 운영할 것이 는다. 관계를 질의해야 할 때 넓힌다.
 - **이미 있는 기억을 이 그래프로 옮긴다**: 사용자가 확인하지 않은 옮김이 기억을 바꾼다. 사용자가 그대로 두기로 했다(2026-12-03).
-- **관리자가 에이전트마다 `knowledge` 를 붙인다**: 붙이지 않은 에이전트가 사용자의 목표를 모른 채 답한다. 스펙 DECISION12 가 모든 에이전트로 정했다.
+- **관리자가 에이전트마다 `knowledge` 를 붙인다**: 붙이지 않은 에이전트가 사용자의 목표를 모른 채 답한다. 스펙 DECISION12 가 모든 에이전트로 정했다. 2026-12-26 부터 다른 영역도 모든 에이전트가 읽는다([ADR-053](../../backend/docs/adr/ADR-053-어느-에이전트든-요청한-사람의-memory-를-모든-영역에서-읽는다.md)).
 
 ### 결과
 

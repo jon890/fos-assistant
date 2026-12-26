@@ -213,7 +213,7 @@ public class ChatTurnRunner {
                 conversation.id(), routed.attached(), embedded -> stoppedQuestion + reply.text().apply(embedded) + asking, reply.extras(), reply.labels(),
                 runtimes.maxImages(routed.agent().runtimeTarget()));
             // 사용자가 보낸 글만 질문으로 넘긴다. 자동 turn 의 글은 Control Plane 이 정한 것이라 기억을 고르는 데 쓰지 않는다
-            // 하루 정리 실행은 그 에이전트가 받는 collection 대신 그 실행의 collection 집합의 개인 기억만 받는다(ADR-20261214 / memory-organize-all-areas)
+            // 하루 정리 실행은 그룹 기억을 빼고 그 실행의 collection 집합의 개인 기억만 받는다(ADR-20261214 / memory-organize-all-areas)
             Set<String> organizeCollections = intent instanceof TurnIntent.ProactiveCheck check ? check.check().memoryCollections() : null;
             timing.start(PrepPart.CONTEXT);
             // 문맥 조립과 도구 호출이 같은 값을 보게 한 번만 정해 실행 줄에 함께 적는다
@@ -550,7 +550,7 @@ public class ChatTurnRunner {
     /**
      * 실행에 남길 문맥 항목의 참조다. 결과를 전하는 turn 이면 Memory 항목 뒤로 입력에 실은 결과 항목을 잇는다(ADR-071).
      *
-     * <p>커넥터 에이전트의 turn 은 Memory 항목이 없어 결과 항목만 남는다.
+     * <p>Memory 항목이 없는 turn 은 결과 항목만 남는다.
      */
     static List<ContextSourceRef> sourceRefs(AssembledContext context, TurnIntent intent) {
         if (!(intent instanceof TurnIntent.DelegationResults results)

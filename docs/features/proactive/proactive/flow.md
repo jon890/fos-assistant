@@ -116,7 +116,7 @@ flowchart TD
 
 | 계약 | 테스트 |
 | --- | --- |
-| 에이전트가 받지 않는 기억, 남의 기억, 대체된 기억은 연결이 있어도 깨우기 입력에 실리지 않는다 | `WakeMemoryContractTest` |
+| 작업 지식, 남의 기억, 대체된 기억은 연결이 있어도 깨우기 입력에 실리지 않는다 | `WakeMemoryContractTest` |
 | 단추 살펴보기의 승인 없는 플러그인 쓰기는 허용한다. 매일 깨우기, 사건 감지, 아침 브리핑과 그 밖의 계기는 플러그인 쓰기를 거절한다 | `WakeWriteBoundaryContractTest`, `ConnectorPolicyEndpointTest`, `ToolPolicyDecisionTest` |
 | 예산에 닿거나 Hermes 가 실패한 깨우기도 끝난 까닭과 실행 줄을 남긴다 | `WakeRunContractTest` |
 | 챙길 것이 없는 깨우기도 성공한 실행으로 남고 대화와 알림에는 아무것도 남지 않는다 | `WakeRunContractTest` |
@@ -126,7 +126,7 @@ flowchart TD
 
 `WakeMemoryRead` 가 입력의 「기억에서 꺼낸 최근 일」 절을 만든다. 변화 신호 뒤, 최근 제안 앞에 둔다.
 
-- 후보는 그 에이전트가 받는 항목뿐이다. `MemoryService.alwaysInjectedFor` 와 `indexedFor` 가 낸 목록이라 요청자의 읽기 권한, collection, 승인, 대체되지 않음을 이미 지났다
+- 후보는 요청자의 기억이고 신원까지 모든 영역을 본다. `MemoryService.alwaysInjectedFor` 와 `indexedFor` 가 낸 목록이라 요청자의 읽기 권한, collection, 승인, 대체되지 않음을 이미 지났다
 - 바뀐 항목은 받아들인 시각과 고친 시각 가운데 늦은 쪽이 마지막으로 성공한 살펴보기의 시작 시각 뒤인 항목이다. 앞 살펴보기가 도는 동안 바뀐 항목도 다음에 실린다. 실패하거나 멈춘 살펴보기는 경계를 옮기지 않는다. 성공한 살펴보기가 없으면 7일 앞부터 본다. 늦게 바뀐 것부터 싣는다
 - 번호와 제목만 싣고 본문은 싣지 않는다. 색인 항목은 모델이 번호로 `memory_read` 를 불러 읽는다. 항상 싣는 항목은 `memory_read` 로 읽지 말라고 안내한다. 본문이 Memory 문맥에 실렸으면 줄 끝에 「본문은 문맥에 있음」 을, 문맥 예산이 모자라 빠졌으면 「본문은 싣지 못함」 을 붙인다. 제목은 `<external-data>` 로 감싼다
 - 무엇이 목표인지는 Control Plane 이 정하지 않는다. 모델이 바뀐 항목의 제목을 보고 정한다

@@ -46,7 +46,6 @@ rollback한 행과 변경은 DB에 남지 않는다. 기존 행의 생성 시각
 | 테이블 / 엔티티 | 판정과 근거 | 남기는 업무 시각 / bulk 경로 |
 | --- | --- | --- |
 | `agent` / `Agent` | C+U: 등록·설정 행의 저장 시각 | deletedAt은 명시 전달. 새 U는 과거 NULL |
-| `agent_memory_collection` / `AgentMemoryCollection` | C: 권한 관계 행의 최초 저장. 변경 사건은 별도 change 표 | 복합 ID. 민감 허용 변경은 기존 managed 행을 수정. 삭제 뒤 재부여는 새 C |
 | `allowed_person` / `AllowedPerson` | C+U: 허용 설정의 저장 시각 | lastLoginAt은 로그인 bulk만 갱신. 새 U는 과거 NULL |
 | `app_user` / `AppUser` | C+U: 사용자 설정의 저장 시각 | 모델 기본값 bulk는 U 명시. 새 U는 과거 NULL |
 | `chat_artifact` / `ChatArtifact` | C: 결과물 행의 저장 시각. 목록·오래된 행 정리는 저장 순서를 사용 | deletedAt 및 삭제 bulk 유지 |
@@ -85,10 +84,9 @@ rollback한 행과 변경은 DB에 남지 않는다. 기존 행의 생성 시각
 
 ### 복합 키와 지정 ID
 
-`AgentMemoryCollection`, `ExecutionContextSource`는 복합 ID다. base는 ID와 Persistable 정책을 소유하지 않는다.
+`ExecutionContextSource`는 복합 ID다. base는 ID와 Persistable 정책을 소유하지 않는다.
 새 복합 ID를 save/merge할 때는 반환된 managed 객체를 사용하고, 기존 DB 객체의 detach/merge에서는 C를 보존한다.
-`AgentMemoryCollectionService.replace`는 현재 행을 먼저 읽어 민감 허용만 고치므로 C를 유지한다.
-삭제한 권한을 다시 붙이면 새 행의 C가 생긴다. `ExecutionContextSource`의 isNew와 PostLoad/PostPersist 정책을 유지해 같은 position의 재삽입을 PK 오류로 거절한다.
+`ExecutionContextSource`의 isNew와 PostLoad/PostPersist 정책을 유지해 같은 position의 재삽입을 PK 오류로 거절한다.
 기존 ID에 C가 NULL인 새 factory 객체를 merge해 덮어쓰는 경로는 허용하지 않는다.
 멱등 재시도는 기존 행을 읽어 반환하며, 불변 기록에 다른 값의 같은 ID를 넣는 요청은 거절한다.
 `updatable=false`만으로 merge 결과의 메모리 값까지 안전하다고 보지 않는다.
@@ -105,7 +103,6 @@ rollback한 행과 변경은 DB에 남지 않는다. 기존 행의 생성 시각
 | `ConnectorConnection.updatedAt`, `ConnectorBinding.updatedAt` | 금융 ticket, 원고 snapshot, 설치 시도와 현재 연결의 유효성 비교 |
 | `ConnectorActionExecution`, `ContentDraftSnapshot`의 연결·바인딩 시각 | 발급 당시의 비교 snapshot |
 | `Memory.updatedAt/acceptedAt`, `MemoryRevision.changedAt` | 업무 변경과 revision 기록의 시각, 수락과 문맥의 최신성 |
-| `AgentMemoryCollectionChange.changedAt` | 접근 설정 변경 사건과 그 행위자 |
 | `ExecutionEvent.occurredAt`, `FeedbackEvent.occurredAt`, `ExecutionSkillUse.occurredAt` | 사건이 실제 발생한 시각 |
 | `ContentDraftRevision.createdAt`, `MediaObservation.createdAt` | revision 생성·분석 조건과 유효기간의 기준 |
 | `TaskRun.createdAt/startedAt/finishedAt`, `ContentDraftJob.createdAt`과 claim 시각, `SubagentUsageJob.createdAt`과 재시도·기록 시각 | 큐 수락, 시작 제한, 독점 claim과 실행 수명 |
@@ -151,7 +148,7 @@ bulk 뒤에는 기존 영속성 문맥의 오래된 값을 다시 저장해 덮�
 `ArchitectureRules.AUDITING_LISTENERS_AND_CLOCK`은 대상 수 1 제한을 전수 표의 엔티티별 상속 목록과 두 base로 바꾼다.
 설정과 provider는 각각 하나만 허용한다. 누락·중복·다른 상속·업무 필드나 getter의 annotation도 실패시킨다.
 `Auditable`, `AbstractAuditable`, `@CreatedBy`, `@LastModifiedBy`는 계속 거절한다.
-복합 ID 엔티티(`AgentMemoryCollection`)의 callback·merge·rollback 검사를 유지하고 모든 적용 엔티티의 생성 및 C+U 대상의 변경·no-op과 bulk 검사를 더한다.
+복합 ID 엔티티의 callback·merge·rollback 검사를 유지하고 모든 적용 엔티티의 생성 및 C+U 대상의 변경·no-op과 bulk 검사를 더한다.
 전수 표의 46개 createdAt 선택 수를 검사해 누락·추가를 발견하면 표와 판정을 함께 고치게 한다.
 생성 전용 엔티티가 AuditedEntity를 상속하거나 불필요한 updated_at을 얻으면 구조·스키마 검사에서 실패한다.
 업무 시각 제외 목록은 필드와 getter의 annotation, 상속으로 유입되는 auditing을 모두 거절한다.
