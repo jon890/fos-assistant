@@ -225,8 +225,10 @@ public class McpServiceConnectTool {
             }
             case ServiceConnectRequests.SCREEN_UNJUDGED -> {
                 shown.put("message", "화면을 열었지만 로그인 화면인지 판단하지 못했다. browser_page_read 로 지금 화면을 읽고, 로그인 화면이면 browser_login_needed 를 바로 불러 로그인 카드를 띄운다. "
-                    + "로그인 화면이 아니면 로그인 단추나 공식 로그인 주소를 찾아 그 로그인 주소로 이 도구를 다시 부른다. "
-                    + (body.containsKey("code") ? BrowserShownCodes.TELL + "코드를 알리기 전에 로그인 카드부터 띄운다. " : "") + NOT_DONE);
+                    + "이미 로그인된 화면이면 로그인 주소를 열지 않고, 이미 로그인돼 있다고 알린 뒤 함께 부탁한 일을 그 화면에서 이어 간다. "
+                    + "둘 다 아니면 로그인 단추나 공식 로그인 주소를 찾아 그 로그인 주소로 이 도구를 한 번만 다시 부르고, 또 판단하지 못하면 사용자에게 알린다. "
+                    + (body.containsKey("code") ? BrowserShownCodes.TELL + "코드를 알리기 전에 로그인 카드부터 띄운다. " : "")
+                    + "로그인을 확인하지 못했으면 " + NOT_DONE);
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }
             case ServiceConnectRequests.CONNECTION_REQUESTED -> {
@@ -297,7 +299,7 @@ public class McpServiceConnectTool {
                 + "연결과 함께 부탁한 일이 있거나(「연결하고 일정 보여 줘」) 앞 대화와 기억, 작업 지식으로 하려는 일이 분명하면 then 을 true 로 준다. 사용자 요청의 업체나 서비스와 주소가 맞는지 확인한다. 특히 어느 매장인지 확인하지 못했거나 공용 앱 주소만 찾았으면 이 도구를 부르지 않고 해당 매장의 공식 웹 주소를 먼저 묻는다. "
                 + "주소를 플러그인이 맡는 사이트면 브라우저를 열지 않고 그 플러그인의 연결 카드를 띄운다(connection_requested). 아니면 「내 브라우저」 화면에서 열어 로그인 화면이면 "
                 + "대화에 로그인 카드를 띄운다(login_requested). site_change_pending 이면 사용자가 사이트를 고를 때까지 기다린다. 로그인 화면이 아니면 not_login_page 를 주므로 지금 화면을 읽어 로그인 주소를 찾아 다시 부른다. "
-                + "screen_unjudged 면 로그인 화면인지 판단하지 못한 것이므로 지금 화면을 읽고 로그인 화면이면 browser_login_needed 를 바로 부른다. "
+                + "screen_unjudged 면 로그인 화면인지 판단하지 못한 것이므로 지금 화면을 읽고 로그인 화면이면 browser_login_needed 를 바로 부르고, 이미 로그인된 화면이면 그 화면에서 일을 이어 간다. "
                 + "아이디와 비밀번호를 묻거나 인자로 넣지 않는다. 사용자가 카드에서 넣는다. 카드가 떴으면 연결했다고 말하지 않는다. "
                 + "isError 면 message 의 까닭을 알리고 link 가 있으면 그대로 마크다운 링크로 붙인다.",
             "inputSchema", schema);
