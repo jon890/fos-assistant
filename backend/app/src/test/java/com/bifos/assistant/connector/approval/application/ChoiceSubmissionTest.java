@@ -1936,6 +1936,31 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest(name = "내역을 보고하기 전에 돌려받음={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("내역 확인을 시작한 뒤 주문서를 다시 넘겨 돌려받았으면, 앞선 내역에 주문이 없고 사용자가 답했어도 새 카드를 열지 않고 내역을 새로 읽게 한다")
+    void oldOrderCheckDoesNotOpenNewCard(boolean beforeReport) {
+        acceptedAfterSheetReturned();
+        refusal = submissions.checkOrders(caller, null);
+        var old = checkId();
+        if (!beforeReport) {
+            checked(true, List.of());
+        }
+        clock.advance(Duration.ofMinutes(1));
+        conversationSheetReturned();
+        if (beforeReport) {
+            checked(true, List.of());
+        }
+        clock.advance(Duration.ofMinutes(1));
+        answered(clock.instant());
+
+        assertThat(candidates.receive(caller, cupListing())).contains("새 카드를 만들지 않았다", "먼저 주문 내역을 확인한다", "lookupId=").doesNotContain("를 표시했다", old);
+
+        assertThat(click(order("컵", 0, 19400, false), false)).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
     @ParameterizedTest(name = "내역을 읽음={0}")
     @ValueSource(booleans = {true, false})
     @DisplayName("승인한 뒤 주문서를 돌려받은 구매는 내역이 애매하거나 읽지 못했으면 사용자가 답했어도 새 카드를 열지 않는다")
