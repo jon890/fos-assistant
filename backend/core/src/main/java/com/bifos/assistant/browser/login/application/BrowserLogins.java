@@ -77,6 +77,8 @@ public class BrowserLogins {
     private final Map<UUID, Long> requestedKeys = new ConcurrentHashMap<>();
     /** 다시 로그인이 카드에 넘기려고 맡긴 진행 기록이다. 로그인 탭 번호가 열쇠이고 {@link #adopt} 나 {@link #dispose} 가 꺼낸다. */
     private final Map<String, LoginEntry> parked = new ConcurrentHashMap<>();
+    /** 사용자와 사이트마다 카드 로그인이 마지막으로 끝난 때다. 카드가 닫혀 진행 기록이 빠진 뒤에도 다른 대화의 로그인이 끝난 것을 안다. {@link #LIFETIME} 뒤에 뺀다. */
+    private final Map<String, Instant> loggedIn = new ConcurrentHashMap<>();
     /** 닫기를 확인하지 못한 로그인 탭이다. 잠금을 쥔 채 다음 점검에서 다시 닫는다. */
     private final LoginTabCleanup cleanup = new LoginTabCleanup();
 
@@ -103,10 +105,42 @@ public class BrowserLogins {
 
     private LoginEntry newEntry(UUID key, BrowserKey browserKey) {
         LoginEntry entry = new LoginEntry(browserKey, clock.instant());
-        entry.screenInput = () -> steps.screenInput(entry.userId);
+        watchOthers(entry);
         entry.card = key;
         entry.loginRequested = Objects.equals(requestedKeys.get(key), browserKey.userId());
         return entry;
+    }
+
+
+    /** 카드로 낸 값이 아니라 다른 곳에서 끝난 로그인인지 볼 수 있게 한다. */
+    private void watchOthers(LoginEntry entry) {
+        entry.screenInput = () -> steps.screenInput(entry.userId);
+        entry.otherLogin = since -> loginSites(entry).anyMatch(site -> loggedInElsewhere(entry, site, since));
+    }
+
+
+    /**
+     * 그때나 그 뒤에 같은 사용자의 다른 로그인이 그 사이트에서 값을 냈거나 끝났는가. 휴대폰 승인을 기다리는 다른 카드는 언제 끝날지 알 수 없어 참으로 본다. 같은
+     * 브라우저의 쿠키를 함께 쓰므로 다른 로그인이 끝나면 이 카드의 화면도 로그인된 화면이 된다.
+     */
+    private boolean loggedInElsewhere(LoginEntry entry, String site, Instant since) {
+        Instant ended = loggedIn.get(loggedInKey(entry.userId, site));
+        return ended != null && !ended.isBefore(since)
+            || entries.values().stream().filter(other -> other != entry && Objects.equals(other.userId, entry.userId) && !other.finished)
+                .filter(other -> other.pendingApproval() && other.approvalSeen || other.sentAt != null && !other.sentAt.isBefore(since))
+                .flatMap(BrowserLogins::loginSites).anyMatch(each -> LoginSites.key(each).equals(LoginSites.key(site)))
+            || cards.savedLoginUsed(entry.userId, site, since);
+    }
+
+
+    /** 그 로그인이 끝나면 로그인되는 사이트다. 원래 사이트와, 간편 로그인이면 계정 사이트다. */
+    private static Stream<String> loginSites(LoginEntry entry) {
+        return Stream.of(entry.site, entry.valuesSite()).filter(site -> site != null && !site.isEmpty()).distinct();
+    }
+
+
+    private static String loggedInKey(Long userId, String site) {
+        return userId + ":" + LoginSites.key(site);
     }
 
 
@@ -592,6 +626,8 @@ public class BrowserLogins {
         // 값을 넣는 화면의 줄은 넣기 전에 정한다. 넣은 뒤의 고리가 간편 로그인을 원래 사이트로 돌려놓으면 값을 넣는 탭이 바뀐다
         String filledSite = entry.workingSite();
         String filledHost = entry.working().loginHost();
+        Instant sentAt = clock.instant();
+        int returns = entry.provider == null ? 0 : entry.provider.returns;
         Judged filled = loginFill.fill(entry, values).orElseGet(() -> fillUnjudged(entry, values));
         entry.shown = null;
         if (credentials && filled.submitted()) {
@@ -632,18 +668,20 @@ public class BrowserLogins {
             }
             // 실제로 칸에 넣고 제출한 값만 둔다. 앞서 낸 값이 다른 줄(간편 로그인의 계정 사이트)의 것이면 끝까지 따로 두고, 이번 값은 넣은 화면의 줄에 둔다
             if (hold && credentials) {
-                entry.submitted(received(filledSite, filledHost, values, at).inPasswordField(filled.passwordField()));
+                entry.submittedByCard(received(filledSite, filledHost, values, at).inPasswordField(filled.passwordField()), sentAt);
             }
             // 인증번호나 답만 넣은 제출은 세지 않는다. 세면 틀린 인증번호 뒤에 서버가 요청 단추를 다시 눌러 앞 번호가 무효가 된다
             if (credentials) {
                 entry.submits++;
-                if (entry.provider != null && entry.provider.returned != null && entry.provider.isAccount(submittedSite)) {
+                // 돌아왔다가 다시 계정 화면이 됐으면 돌아온 탭은 비었어도 이번에 낸 값은 계정 단계를 통과했다
+                if (entry.provider != null && (entry.provider.returned != null || entry.provider.returns != returns)
+                    && entry.provider.isAccount(submittedSite)) {
                     // 넣은 뒤의 고리가 계정 사이트를 바꿨을 수 있다. 값을 넣은 사이트의 줄에만 둔다
                     ProviderStage.AccountRow row = entry.provider.row(submittedSite);
                     row.typed = true;
                     entry.provider.accountSubmits = entry.submits;
                     if (entry.provider.account != null) {
-                        entry.moveToAccountRow();
+                        entry.passedAccount();
                     }
                 }
                 // 글 없이 돌아옴을 알아보는 데 쓴다
@@ -1027,7 +1065,7 @@ public class BrowserLogins {
         LoginEntry entry = Optional.ofNullable(parked.remove(tab.tab())).filter(found -> Objects.equals(found.userId, browserKey.userId()))
             .orElseGet(() -> new LoginEntry(browserKey, clock.instant()));
         entry.tab = tab;
-        entry.screenInput = () -> steps.screenInput(entry.userId);
+        watchOthers(entry);
         return entry;
     }
 
@@ -1105,6 +1143,7 @@ public class BrowserLogins {
             }
         });
         closed.values().removeIf(at -> at.isBefore(cutoff));
+        loggedIn.values().removeIf(at -> at.isBefore(cutoff));
         cleanup.retry(driver, steps);
     }
 
@@ -1178,11 +1217,13 @@ public class BrowserLogins {
         }
         entry.reportKept(keepRecords);
         SaveOutcome outcome = SaveOutcome.UNAVAILABLE;
+        List<String> sites = loginSites(entry).toList();
         try {
             outcome = cards.save(entry);
             cards.saveClosed(entry);
             cards.rememberMethod(entry);
         } finally {
+            sites.forEach(site -> loggedIn.put(loggedInKey(entry.userId, site), clock.instant()));
             entry.notice = outcome.notice().orElse(null);
             entry.step = LoginStep.DONE;
             entry.finished = true;

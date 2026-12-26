@@ -55,6 +55,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
+import com.bifos.assistant.browser.login.application.dto.ReceivedLogin;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 
 /**
  * 승인 카드의 단추 누르기와 다시 요청이 사람이 고른 같은 문서의 단추만 누르고, 다시 요청은 다시 보내는 단추나 처음 로그인 화면으로 가며 10초에 한 번만
@@ -250,6 +254,26 @@ class LoginApprovalsTest {
         assertThat(entry.provider.method(false).account()).isEqualTo(entry.provider.chosenAccount);
         // 고른 계정이 있으면 값을 넣었어도 그 계정이 새 기억이다
         assertThat(entry.provider.method(true).account()).isEqualTo(entry.provider.chosenAccount);
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"human, code_login, false", "human, other_method, true", "approval, code_login, true"})
+    @DisplayName("사람 확인 카드에서 인증번호로 로그인하기를 누르고 끝나면 앞서 낸 값을 확인된 값으로 저장하지 않고, 다른 단추이거나 사이트가 이미 값을 받아들인 승인 화면이면 저장한다")
+    void codeLoginLeavesOutEarlierValues(String stage, String use, boolean stores) {
+        UUID key = UUID.randomUUID();
+        settled(key, approvalDigest(5, OTHER),
+            "{\"login\": true, \"stage\": \"" + stage + "\", \"guide\": [0], \"buttons\": [{\"n\": 2, \"use\": \"" + use + "\"}]}");
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        assertThat(entry.current.state()).isEqualTo(ReceivedLogin.State.SUBMITTED);
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(browser(OWNER), tab, new LoginScreenDigest.Doc(null, 5), OTHER);
+        when(driver.settle(eq(browser(OWNER)), eq(tab), any())).thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/code", 7), submitted()));
+
+        approvals.action(browser(OWNER), key, STUCK, entry.actions.keySet().iterator().next());
+        verify(elements).attempt(browser(OWNER), tab, new LoginScreenDigest.Doc(null, 5), OTHER);
+        logins.finish(entry);
+
+        verify(saved, times(stores ? 1 : 0)).save(eq(OWNER), eq("naver.com"), anyString(), any(), eq(SavedLoginStatus.READY));
     }
 
 

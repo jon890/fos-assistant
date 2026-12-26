@@ -1436,7 +1436,7 @@ public class LoginJudging {
         for (LoginScreenDigest.Element element : pressable) {
             List<String> chunks = items.chunks(element.n());
             String id = entry.elementId("account", tab, digest.timeOrigin(), element.n(), element.label());
-            entry.actions.put(id, new LoginEntry.Pick(element, digest.docOf(element).orElseThrow(), false, chunks));
+            entry.actions.put(id, new LoginEntry.Pick(element, digest.docOf(element).orElseThrow(), false, chunks, null));
             shown.add(new LoginCardState.Account(id, chunks));
         }
         boolean informed = consent != null && !consent.items().isEmpty();
