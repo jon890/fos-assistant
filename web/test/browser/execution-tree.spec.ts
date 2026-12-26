@@ -341,6 +341,89 @@ test("관리자는 도우미 줄에서 이름과 목표, 사용량 확인 상태
   });
 });
 
+/** 「모델 → 도구 → 도우미의 모델 → 모델」 차례로 돌고, 맡긴 자식 실행이 모델을 한 번 부른 트리다. */
+function modelCallsFixture() {
+  const at = (second: number) =>
+    new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
+  const call = (endedAt: string, durationMs: number, sessionId?: string) => ({
+    sessionId: sessionId ?? "fos-root",
+    child: sessionId !== undefined,
+    subagentName: null,
+    endedAt,
+    durationMs,
+    inputTokens: 12345,
+    cacheReadTokens: sessionId === undefined ? 10000 : null,
+    outputTokens: 678,
+  });
+  const tool = (sequence: number, second: number, durationMs?: number) => ({
+    sequence,
+    eventType: durationMs === undefined ? "TOOL_STARTED" : "TOOL_COMPLETED",
+    toolName: "web_search",
+    durationMs: durationMs ?? null,
+    detail: null,
+    occurredAt: at(second),
+  });
+  const node = {
+    truncated: false,
+    executionId: 955,
+    agentName: "부모 비서",
+    status: "SUCCEEDED",
+    model: "example-model",
+    inputTokens: 10,
+    outputTokens: 20,
+    latencyMs: 500,
+    startedAt: at(0),
+    modelCalls: [
+      call(at(2), 2000),
+      call(at(6), 1000, "20260101-helper-session"),
+      call(at(9), 4000),
+    ],
+    modelCallsMissing: true,
+    events: [
+      tool(1, 3),
+      tool(2, 4, 1200),
+      { ...tool(3, 5, 0), durationMs: null },
+    ],
+  };
+  const child = {
+    ...node,
+    executionId: 956,
+    agentName: "맡은 비서",
+    modelCalls: [],
+    modelCallsMissing: false,
+    events: [],
+    children: [],
+  };
+  return { truncated: false, root: { ...node, children: [child] } };
+}
+
+test("관리자 실행 상세는 모델 호출을 도구 줄 사이에 시각 순서로 끼우고 노드마다 요약과 빠진 기록을 보인다 @both", async ({
+  page,
+}) => {
+  await serveTrees(page, { 955: modelCallsFixture() });
+  await page.goto("/admin/executions/955");
+
+  const root = page.getByTestId("execution-node").first();
+  await expect(
+    root.locator(
+      '[data-testid="execution-model-call"], [data-testid="execution-event-row"]',
+    ),
+  ).toHaveText([
+    "모델 응답 · 2.0초 · 입력 12,345 · 캐시 10,000 · 출력 678",
+    /1\.2초/,
+    /모름/,
+    "도우미 20260101-helper- · 모델 응답 · 1.0초 · 입력 12,345 · 캐시 미보고 · 출력 678",
+    "모델 응답 · 4.0초 · 입력 12,345 · 캐시 10,000 · 출력 678",
+  ]);
+  // 기록이 없는 자식 노드는 부모의 요약에 더해지지 않고 없다는 한 줄만 보인다.
+  await expect(page.getByTestId("execution-node-model-calls")).toHaveText([
+    "모델 호출 3번 · 모델 시간 합 7.0초 · 도구 시간 합 1.2초 (모름 1개 제외) · 가장 느린 호출 4.0초",
+    "모델 호출 기록이 없어요",
+  ]);
+  await expect(page.getByTestId("execution-node-calls-missing")).toHaveCount(1);
+  expect(await overflowWidth(page)).toBeLessThanOrEqual(0);
+});
+
 test("관리자 실행 상세는 모델과 단계, 실은 문맥, 잘린 기록 안내를 보이고 품질 실행은 평가 실행 조회로 그린다", async ({
   page,
 }) => {
