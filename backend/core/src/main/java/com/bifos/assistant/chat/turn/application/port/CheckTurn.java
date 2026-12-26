@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.turn.application.port;
 
 import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import java.util.List;
 import java.util.Set;
 
@@ -14,6 +15,15 @@ public interface CheckTurn {
 
     /** Hermes 에 보내는 {@code instructions} 끝에 붙일 Control Plane 지시다. */
     String instructions();
+
+
+    /**
+     * 이 살펴보기의 글을 만든 지시문 한 벌이다. 공통 지침도 같은 한 벌로 만들어 실행 기록의 판이 하나가 된다. 글을 아직 DB 로 옮기지 않은 종류는 null 이다
+     * (ADR-20261226 / instructions-in-db).
+     */
+    default InstructionSet instructionSet() {
+        return null;
+    }
 
 
     /** Hermes 입력이다. 처음 부를 때 만들고 다시 불리면 같은 값을 돌려준다. */

@@ -119,6 +119,7 @@ class AgentRunnerSubmitFailureTest {
         ReflectionTestUtils.setField(contextAssembler, "profileInstructions", UserProfileInstructions.none());
         when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class))).thenCallRealMethod();
         when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean())).thenCallRealMethod();
+        when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), any())).thenCallRealMethod();
         when(started.id()).thenReturn(3L);
         when(failed.id()).thenReturn(3L);
         when(failed.status()).thenReturn(ExecutionStatus.FAILED);

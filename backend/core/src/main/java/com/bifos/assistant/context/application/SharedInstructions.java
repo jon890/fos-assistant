@@ -61,8 +61,18 @@ public class SharedInstructions {
      * @param personStartedAnswer 사람이 시작한 일의 대화 답이나 결과 답인가
      */
     public ComposedInstructions compose(Long groupId, InstructionScope scope, boolean personStartedAnswer) {
+        return compose(groupId, scope, personStartedAnswer, null);
+    }
+
+
+    /**
+     * 실행의 다른 글과 같은 한 벌로 만든 공통 지침 글이다.
+     *
+     * @param chosen 이 실행이 이미 고른 한 벌. null 이면 지금 판이다
+     */
+    public ComposedInstructions compose(Long groupId, InstructionScope scope, boolean personStartedAnswer, InstructionSet chosen) {
         Map<String, String> rows = groupId == null ? Map.of() : settings.readByPrefix(groupId, GroupSetting.INSTRUCTION_PREFIX);
-        InstructionSet set = instructionSets.current();
+        InstructionSet set = chosen == null ? instructionSets.current() : chosen;
         return new ComposedInstructions(compose(groupId, rows, scope, personStartedAnswer, set), set.sourceRef());
     }
 

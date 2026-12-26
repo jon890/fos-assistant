@@ -63,7 +63,7 @@ class InstructionStartupTest {
 
     @Test
     @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
-    @DisplayName("지시문이 한 줄도 없는 DB 로 뜨면 저장소의 사본이 모두 들어가고 판 번호는 1 이다")
+    @DisplayName("지시문이 한 줄도 없는 DB 로 뜨면 저장소의 사본이 모두 들어가고, 사본이 아직 없는 새 지시문은 변경 파일로 만든다")
     void seedsEmptyDatabase() {
         InstructionTestSupport.clear(jdbc);
         InstructionCatalog catalog = InstructionCatalog.current();
@@ -71,8 +71,10 @@ class InstructionStartupTest {
 
         image.start();
 
-        assertThat(image.sets.current().edition()).isEqualTo(1);
+        assertThat(image.sets.current().edition()).as("첫 채우기 뒤 변경 파일마다 하나씩 오른다").isEqualTo(1 + new InstructionChanges().read().size());
         new InstructionCopies().read().forEach((id, copy) -> assertThat(stored(id)).isEqualTo(copy.render()));
+        new InstructionChanges().read().values().stream().filter(InstructionChange::creates)
+            .forEach(change -> assertThat(stored(change.id())).isEqualTo(change.created().render()));
         assertThat(image.sets.current().body(InstructionCatalog.CONNECTED_FACTS)).isEqualTo(new InstructionCopies().read().get(InstructionCatalog.CONNECTED_FACTS.id()).body());
     }
 

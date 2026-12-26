@@ -1,6 +1,7 @@
 // 코드 규칙: rule-68. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.instruction.application.InstructionSets;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
@@ -140,7 +141,7 @@ class AgentDelegationServiceRaceTest {
             mock(SubtaskExecutionRepository.class), mock(UserExecutionLimiter.class),
             runs,
             new DelegationRunner(children, turns, events, checkGuard, runs),
-            mock(ObjectProvider.class));
+            mock(ObjectProvider.class), mock(InstructionSets.class));
     }
 
 

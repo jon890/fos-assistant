@@ -1,5 +1,7 @@
 package com.bifos.assistant.proactive.check.memoryjob.application;
 
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.proactive.check.application.dto.CheckKindAnswer;
 import com.bifos.assistant.proactive.check.application.dto.CheckNow;
 import com.bifos.assistant.proactive.check.application.dto.SuggestReceipt;
@@ -12,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class ProfileSeedCheck implements CheckKind {
 
+    private final InstructionSet set;
     private final ProfileSeedTurns turns;
 
 
@@ -22,14 +25,20 @@ class ProfileSeedCheck implements CheckKind {
 
 
     @Override
+    public InstructionSet instructionSet() {
+        return set;
+    }
+
+
+    @Override
     public String instructions(ProactiveCheck check) {
-        return MemoryJobInstructions.PROFILE_SEED_RULES;
+        return set.part(InstructionCatalog.PROFILE_SEED, "rules");
     }
 
 
     @Override
     public String input(ProactiveCheck check, CheckNow now) {
-        return turns.input(check);
+        return turns.input(check, set);
     }
 
 
