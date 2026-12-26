@@ -14,6 +14,7 @@ import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.memory.application.MemoryOrganizing;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
@@ -85,7 +86,7 @@ class AgentMemoryAccessTest {
             for (Memory memory : mine) {
                 assertThat(memories.bodyFor(DAD, access, memory.id()).content()).isEqualTo(memory.title() + " 본문");
             }
-            assertThat(memories.searchFor(DAD, access, "내표식 identity", 10, null, Optional.empty()).items()).as("에이전트 %s 의 검색", agentId).isNotEmpty();
+            assertThat(memories.searchFor(DAD, access, "내표식 identity", 10, MemorySearchCursor.first("내표식 identity"), Optional.empty()).items()).as("에이전트 %s 의 검색", agentId).isNotEmpty();
         }
     }
 
@@ -100,7 +101,7 @@ class AgentMemoryAccessTest {
             AssembledContext context = assembler.assemble(DAD, agentId, "남의표식 identity");
             assertThat(refs(context)).isEmpty();
             assertThat(context.instructions()).doesNotContain("남의표식");
-            assertThat(memories.searchFor(DAD, access, "남의표식 identity", 10, null, Optional.empty()).items()).isEmpty();
+            assertThat(memories.searchFor(DAD, access, "남의표식 identity", 10, MemorySearchCursor.first("남의표식 identity"), Optional.empty()).items()).isEmpty();
             for (Memory memory : others) {
                 assertThatThrownBy(() -> memories.bodyFor(DAD, access, memory.id()))
                     .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MEMORY_NOT_FOUND));

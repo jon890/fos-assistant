@@ -10,6 +10,7 @@ import com.bifos.assistant.context.eval.MemoryEvalDataset.Filler;
 import com.bifos.assistant.context.eval.MemoryEvalDataset.MemorySeed;
 import com.bifos.assistant.memory.MemorySupersedeRows;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
+import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
@@ -173,13 +174,14 @@ final class MemoryEvalFixture {
 
 
     /**
-     * 사례가 적은 요약을 적는다. 적지 않았으면 운영의 요약 규칙(설계 「요약 규칙」)과 같이, 꺼내는 방식이 {@code SEARCH} 인 개인 사실의
+     * 사례가 적은 요약을 적는다. 적지 않았으면 운영의 요약 규칙(설계 「요약 규칙」)과 같이, 작업 지식이 아니고 꺼내는 방식이 {@code SEARCH} 인 개인 사실의
      * 본문이 200자 이하일 때 요약 = 본문으로 둔다. 넣을 때 본문과 함께 암호화한다.
      */
     private static Memory withSummary(Memory memory, String summary) {
         if (summary != null) {
             memory.fillSummary(summary);
         } else if (memory.scope() == MemoryScope.USER
+            && MemoryTopics.topicEntry(memory.entryType(), memory.collection())
             && memory.entryType() == MemoryEntryType.MEMORY
             && memory.retrieval() == MemoryRetrieval.SEARCH
             && memory.content().length() <= Memory.SUMMARY_MAX) {

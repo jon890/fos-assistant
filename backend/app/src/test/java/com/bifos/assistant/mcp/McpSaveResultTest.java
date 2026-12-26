@@ -219,13 +219,14 @@ class McpSaveResultTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"memory_remember", "knowledge_write"})
-    @DisplayName("남의 번호와 받지 않는 영역의 번호는 종류와 상관없이 같은 target_not_found 이고 새로 남기라고 하지 않는다")
+    @DisplayName("남의 번호와 작업 지식의 번호는 종류와 상관없이 같은 target_not_found 이고 새로 남기라고 하지 않는다")
     void hidesUnreachableNumbers(String tool) throws Exception {
         AppUser mom = users.save(AppUser.of("mcp-save-result-mom-" + UUID.randomUUID() + "@example.com", "엄마", 1L, UserRole.MEMBER));
         CurrentUser other = new CurrentUser(mom.id(), mom.email(), "엄마", 1L, UserRole.MEMBER);
         Long othersFact = memoryService.create(other, MemoryScope.USER, "엄마 취미", "등산", false).id();
         Long othersDocument = memoryService.createDocument(other, "core", "mom-doc", "엄마 문서", "요가").id();
         Long hiddenDocument = memoryService.createDocument(current(), "health", "knee", "무릎", "아프다").id();
+        jdbc.update("UPDATE memory SET collection = 'task-knowledge' WHERE id = ?", hiddenDocument);
         try {
             for (Long id : List.of(othersFact, othersDocument, hiddenDocument)) {
                 String result = text(call(tool, fix(id, "제목", "바꾼 본문")));
@@ -241,15 +242,14 @@ class McpSaveResultTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"memory_remember", "knowledge_write"})
-    @DisplayName("받지 않는 영역에 같은 글이 있으면 있다는 사실과 번호를 알리지 않고 not_allowed 로 답한다")
-    void hidesSameTextInUnreceivedArea(String tool) throws Exception {
-        Long hidden = memoryService.createDocument(current(), "health", "knee", "무릎", "계단에서 아프다").id();
+    @DisplayName("다른 영역에 같은 글이 있으면 어느 영역이든 이미 저장했다고 그 번호로 답한다")
+    void findsSameTextInAnyArea(String tool) throws Exception {
+        Long kept = memoryService.createDocument(current(), "health", "knee", "무릎", "계단에서 아프다").id();
 
         String result = text(call(tool, fresh(tool, "무릎", "계단에서 아프다")));
 
-        assertThat(first(result)).isEqualTo("saved=false status=not_allowed");
-        assertThat(result).doesNotContain(hidden.toString(), "같은 글", "이미", "health");
-        assertThat(only().id()).isEqualTo(hidden);
+        assertThat(first(result)).isEqualTo("saved=true status=already_saved memory_id=" + kept);
+        assertThat(only().id()).isEqualTo(kept);
         assertThat(ownCaptures()).isEmpty();
     }
 
@@ -315,14 +315,14 @@ class McpSaveResultTest {
 
 
     @Test
-    @DisplayName("비슷한 주제, 비밀값, 받지 않는 영역, 길이 오류는 모두 저장하지 않았다고 첫 줄에 적는다")
+    @DisplayName("비슷한 주제, 비밀값, 없는 영역, 길이 오류는 모두 저장하지 않았다고 첫 줄에 적는다")
     void refusalsAreNotSaved() throws Exception {
         call("knowledge_write", write("moving", "이사 준비", "다음 달 판교로 이사 준비"));
         for (String tool : List.of("memory_remember", "knowledge_write")) {
             newTurn();
             assertThat(first(text(call(tool, fresh(tool, "이사 준비 일정", "판교로 이사 준비"))))).as(tool).isEqualTo("saved=false status=similar_found");
             assertThat(first(text(call(tool, fresh(tool, "로그인", "비밀번호는 abcd1234"))))).as(tool).isEqualTo("saved=false status=secret_refused");
-            assertThat(first(text(call(tool, fresh(tool, "검진", "내년 봄 건강검진").put("collection", "health"))))).as(tool)
+            assertThat(first(text(call(tool, fresh(tool, "검진", "내년 봄 건강검진").put("collection", "no-such-area"))))).as(tool)
                 .isEqualTo("saved=false status=not_allowed");
             assertThat(first(text(call(tool, fresh(tool, "요약", "본문").put("summary", "가".repeat(201)))))).as(tool)
                 .isEqualTo("saved=false status=invalid_arguments");
