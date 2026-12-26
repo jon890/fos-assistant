@@ -108,6 +108,23 @@ class AnswerSiteNoticesTest {
 
 
     @Test
+    @DisplayName("답 글에 이미 있는 약관 안내와 새로 붙일 약관 안내를 한 번에 적고, 새로 붙일 사이트만 줄로 붙인다")
+    void recordsShownAndNewTermsTogether() {
+        String naverTerms = "네이버는 약관으로 AI 접속을 금지해 계정 이용이 제한될 수 있어요";
+        when(keptRecords.keptSites(anyCollection())).thenReturn(List.of());
+        when(visits.visitedSites(EXECUTION)).thenReturn(Set.of("coupang", "naver"));
+        when(playbooks.allTerms(false)).thenReturn(
+            List.of(new SiteTerms("coupang", "coupang.com", COUPANG_TERMS), new SiteTerms("naver", "naver.com", naverTerms)));
+        when(notices.addTerms(USER, List.of("naver.com", "coupang.com"))).thenReturn(List.of("naver.com", "coupang.com"));
+
+        String answer = answerNotices.append(USER, new TurnIntent.Scheduled("예약 작업", null), EXECUTION, naverTerms);
+
+        assertThat(answer).isEqualTo(naverTerms + "\n\n" + COUPANG_TERMS);
+        verify(notices).addTerms(any(), anyCollection());
+    }
+
+
+    @Test
     @DisplayName("답 끝 안내를 답장으로 인용하면 모델 입력에 이름표와 주소만 들어간다")
     void replyQuoteKeepsLabelAndAddress() {
         when(keptRecords.keptSites(anyCollection())).thenReturn(List.of("coupang.com"));

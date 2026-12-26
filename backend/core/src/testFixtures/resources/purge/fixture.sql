@@ -156,3 +156,9 @@ VALUES (900000001, 900000001, 'coverage-900000001', LPAD('1', 64, '0'), 1, NULL)
 
 INSERT INTO work_log (id, public_id, user_id, agent_id, agent_name, conversation_public_id, execution_id, kind, target, summary, source_key, occurred_at, raw_sealed, raw_key_id)
 VALUES (900000001, UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 900000001, 'coverage-900000001', UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 'WRITE', 'coverage-900000001', 'coverage-900000001', 'coverage-900000001', '2020-01-01 00:00:00', 'v1.coverage', 900000001);
+
+INSERT INTO user_site_notice (user_id, kind, site)
+VALUES (900000001, 'KEEP', 'coverage-900000001');
+
+INSERT INTO user_purchase_reach (user_id, site, stage, reached_at)
+VALUES (900000001, 'coverage-900000001', 'ITEM', '2020-01-01 00:00:00');

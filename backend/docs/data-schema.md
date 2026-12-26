@@ -23,10 +23,6 @@ MySQL 에 둔다. 운영과 CI 의 MySQL 버전은 `scripts/checks/check-mysql-m
 
 개인 구독 토큰 항목도 같은 까닭으로 `app_user.provider_credentials` 의 JSON 컬럼에 둔다. 사용자 하나와 provider 선언 몇 개의 관계이고 사용자 정리가 사용자 줄과 함께 지운다([Claude 구독 설계](../../docs/features/admin/claude-subscription/design.md) DECISION2).
 
-사이트마다 한 번 보인 안내도 같은 까닭으로 `app_user.site_notices` 의 JSON 컬럼에 둔다. 사용자 하나에 사이트 몇십 개뿐이고 사용자와 수명이 같으며 SQL 로 안을 찾지 않는다([로그인 상태 오래 유지하기 설계](../../docs/features/browser/login-keep/design.md) 의 "사이트마다 한 번의 기록").
-
-맡은 구매가 사이트마다 이른 단계도 같은 까닭으로 `app_user.purchase_reach` 의 JSON 컬럼에 둔다([구매 단계 기록 설계](../../docs/features/connectors/purchase-site-reach/design.md) DECISION1).
-
 공통 지침의 절별 최근 20 버전 이력도 절과 1:N 이지만 `group_setting` 의 절별 줄(`INSTRUCTION.<열쇠>`) JSON 에 둔다. 버전 수가 20개로 묶여 줄이 끝없이 늘지 않고, 테이블을 늘리지 않는다는 결정(2026-11-01)을 따랐다([공통 지침 설계](../../docs/features/admin/shared-instructions/design.md) DECISION1).
 
 아침 브리핑이 짚은 멈춘 일도 브리핑 줄과 1:N 이지만 `proactive_check.resume_items` 의 JSON 컬럼에 둔다. 답을 남긴 브리핑만 짚은 것으로 친다는 규칙이 브리핑 줄의 끝 저장과 한 번에 맞고, 항목은 결과 블록 상한(50)으로 묶인다([어제 멈춘 일 설계](../../docs/features/proactive/resume-yesterday/design.md) DECISION1).
@@ -161,8 +157,8 @@ H2 용 `*MigrationTest` 가 데이터베이스를 만드는 메서드를 열어 
 | `browser_saved_login` | `username_sealed`, `password_sealed`, `identity_sealed` | 함. 한 줄의 칸이 같은 `content_key_id` 를 쓴다. KEK 를 쓸 수 없으면 줄을 만들지 않아 평문 줄이 없다([ADR-20261201 / saved-login](../../docs/adr/ADR-20261201-saved-login.md)) |
 | `app_user` | `provider_credentials` | 함. 항목마다 `keyId` 와 `sealed` 를 둔다. KEK 나 데이터 key 를 쓸 수 없으면 저장하지 않아 평문 항목이 없다. 토큰 앞부분이 있어 운영 조회 계정에서도 뺀다([Claude 구독 설계](../../docs/features/admin/claude-subscription/design.md) "토큰 보관") |
 | `app_user` | `push_devices` | 안 함. 모델이 만든 글은 아니지만 웹 푸시 기기의 주소와 인증 값이 있어 운영 조회 계정에서 뺀다. 이 값만으로는 보낼 수 없고 VAPID 비밀 키는 데이터베이스 밖에 있다([ADR-20261120 / web-push](../../docs/adr/ADR-20261120-web-push.md)) |
-| `app_user` | `site_notices` | 안 함. 사용자 글이 아니라 로그인 유지와 약관 안내를 보인 사이트의 등록 도메인 목록이다. 어느 사이트에 로그인했는지는 같은 사용자의 저장한 로그인 줄(`browser_saved_login.site`)이 이미 평문으로 갖고 있어 운영 조회 계정에서 가리지 않는다 |
-| `app_user` | `purchase_reach` | 안 함. 사용자 글이 아니라 등록 도메인마다 구매가 이른 단계와 시각이다. 상품과 금액이 없어 운영 조회 계정에서 가리지 않는다. 그룹의 단계를 읽을 때마다 다른 사용자의 키를 열지 않으려고 암호화하지 않는다([구매 단계 기록 설계](../../docs/features/connectors/purchase-site-reach/design.md) "저장") |
+| `user_site_notice` | `site` | 안 함. 사용자 글이 아니라 로그인 유지와 약관 안내를 보인 사이트의 등록 도메인이다. 어느 사이트에 로그인했는지는 같은 사용자의 저장한 로그인 줄(`browser_saved_login.site`)이 이미 평문으로 갖고 있어 운영 조회 계정에서 가리지 않는다 |
+| `user_purchase_reach` | `site`, `stage` | 안 함. 사이트마다 구매가 이른 단계다. 상품과 금액이 없어 운영 조회 계정에서 가리지 않는다. 그룹의 단계를 읽을 때마다 다른 사용자의 키를 열지 않으려고 암호화하지 않는다([구매 단계 기록 설계](../../docs/features/connectors/purchase-site-reach/design.md) "저장") |
 | `app_user` | `user_profile_text` | 함. 옆 칸 `user_profile_key_id`. AAD 는 `app_user:<id>:user_profile:user:<id>` 다. KEK 가 없는 설치는 평문이다. 켜져 있는데 봉인하지 못하면 저장하지 않는다. 호칭, 생일, 사는 곳, 직업이 있어 운영 조회 계정에서 뺀다([사용자 프로필 설계](../../docs/features/memory/user-profile/design.md) "저장(PR1)") |
 
 **운영 조회 계정의 계약.** 운영자가 데이터베이스를 살피는 계정에는 위 칸의 SELECT 를 주지 않는다.
@@ -289,6 +285,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 | 담는 것 | 정의 |
 | --- | --- |
 | 사용자, 로그인 허용, 그룹 설정 | [app_user](../user/src/main/java/com/bifos/assistant/user/domain/AppUser.java), [allowed_person](../user/src/main/java/com/bifos/assistant/user/domain/AllowedPerson.java), [group_setting](../user/src/main/java/com/bifos/assistant/user/domain/GroupSetting.java) |
+| 사용자의 사이트 안내와 구매 단계 | [user_site_notice](../user/src/main/java/com/bifos/assistant/user/domain/entity/UserSiteNotice.java), [user_purchase_reach](../user/src/main/java/com/bifos/assistant/user/domain/entity/UserPurchaseReach.java) |
 | 에이전트와 그 토큰 | [agent](../core/src/main/java/com/bifos/assistant/agent/domain/Agent.java), [agent_token](../core/src/main/java/com/bifos/assistant/mcp/domain/AgentToken.java) |
 | 대화와 메시지 | [conversation](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/Conversation.java), [chat_message](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/ChatMessage.java) |
 | 첨부와 관찰 | [chat_attachment](../core/src/main/java/com/bifos/assistant/chat/attachment/domain/ChatAttachment.java), [media_observation](../core/src/main/java/com/bifos/assistant/chat/attachment/domain/MediaObservation.java) |
@@ -393,12 +390,6 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 `provider_credentials` 는 TEXT NULL 이고 사용자가 넣은 개인 구독 토큰 항목의 JSON 글이다. 비면 항목이 없다.
 모양은 `{"version":1,"items":[{"provider","keyId","sealed","prefix","savedAt","revision","state","rejectedNoticeAt","expiryNoticeAt"}]}` 이고 읽고 쓰는 일은 `ProviderCredentialsCodec` 과 `ProviderCredentialRepository` 가 한다. `AppUser` 는 넣기와 고치기에서 빼고, 쓰는 쪽은 사용자 행을 잠그고 다시 읽은 뒤 그 항목만 바꾼다. 칸의 뜻은 [Claude 구독 설계](../../docs/features/admin/claude-subscription/design.md) 의 "토큰 보관" 이 갖는다.
 
-`site_notices` 는 TEXT NULL 이고 사이트마다 한 번 보인 안내의 JSON 글이다. 비면 보인 안내가 없다.
-모양은 `{"keep":["<등록 도메인>"],"terms":["<등록 도메인>"]}` 이고 읽고 쓰는 일은 `SiteNotices` 와 `SiteNoticeRepository` 가 한다. `AppUser` 는 넣기와 고치기에서 빼고, 쓰는 쪽은 사용자 행을 잠그고 다시 읽은 뒤 없는 사이트만 더한다. 모르는 칸은 그대로 둔다. 사용자 정리가 줄과 함께 지운다.
-
-`purchase_reach` 는 TEXT NULL 이고 맡은 구매가 사이트마다 가장 멀리 간 단계의 JSON 글이다. 비면 기록이 없다.
-모양은 `{"<등록 도메인>":{"stage","at"}}` 이고 읽고 쓰는 일은 `PurchaseReach` 와 `PurchaseReachRepository` 가 한다. `AppUser` 는 넣기와 고치기에서 빼고, 쓰는 쪽은 사용자 행을 잠그고 다시 읽은 뒤 뒤 단계일 때만 바꾼다. 읽지 못하는 글은 경고를 남기고 그대로 둔다. 사용자 정리가 줄과 함께 지운다. 단계의 뜻은 [구매 단계 기록 스펙](../../docs/features/connectors/purchase-site-reach/spec.md) 의 "단계" 가 갖는다.
-
 `theme_pack` 은 VARCHAR(32) NULL 이고 사용자가 고른 화면의 테마 팩 이름이다. 비면 고른 적이 없다.
 소문자 영문, 숫자, 하이픈만 쓰며 읽고 쓰는 일은 `ThemePackService` 와 `AppUserRepository` 가 한다. `AppUser` 를 저장할 때는 고치지 않는다. 이름이 팩 목록에 있는지는 서버가 보지 않고 웹이 확인한다. 저장 규칙은 [화면 테마 설계](../../docs/features/platform/ui-redesign/design.md) 의 "저장 API(2단계)" 가 갖는다.
 
@@ -428,6 +419,14 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 - 이 칸만 바꾸는 쓰기는 일반 감사 `updated_at` 을 바꾸지 않는다
 - 모르는 버전이거나 깨진 글은 빈 값으로 보지 않고 오류로 올린다. 실행 지시문과 알림은 그 사용자의 프로필이 없는 것으로 보고 이어 간다
 - 사용자 정리는 줄째 지우므로 함께 사라진다
+
+### user_site_notice
+
+사이트마다 한 번 보인 안내다. 한 줄이 사용자, 안내의 종류(`KEEP`, `TERMS`), 사이트(등록 도메인) 하나이고 셋이 기본 키라 같은 안내를 두 번 적지 못한다. `SiteNotices` 가 없는 줄만 더하고 새로 더한 사이트를 돌려준다. 고치는 길은 없다. `user_id` 외래 키가 사용자 줄과 함께 지운다.
+
+### user_purchase_reach
+
+맡은 구매가 사이트마다 가장 멀리 간 단계다. 사용자와 사이트(등록 도메인)가 기본 키이고 `PurchaseReach` 가 뒤 단계일 때만 `stage` 와 `reached_at` 을 한 문장으로 함께 바꾼다. `reached_at` 은 JSON 칸에서 옮길 때 시각을 읽지 못한 줄만 비어 있다. `user_id` 외래 키가 사용자 줄과 함께 지운다. 단계의 뜻은 [구매 단계 기록 스펙](../../docs/features/connectors/purchase-site-reach/spec.md) 의 "단계" 가 갖는다.
 
 ### allowed_person
 
