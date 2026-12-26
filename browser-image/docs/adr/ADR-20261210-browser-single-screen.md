@@ -35,5 +35,5 @@
 - **Date**: 2026-12-10
 - **status**: `accepted`
 - **정한 사람**: 사용자([스펙](../../../docs/features/browser/browser-single-screen/spec.md) 의 결정 표)
-- **관련 코드**: `browser-image/service/agent-tools.ts`, `backend/core/src/main/java/com/bifos/assistant/browser/service/application/BrowserServiceWindows.java`
+- **관련 코드**: [`agent-tools.ts`](../../service/agent-tools.ts), [`BrowserServiceWindows`](../../../backend/core/src/main/java/com/bifos/assistant/browser/service/application/BrowserServiceWindows.java)
 - **관련 문서**: [설계](../../../docs/features/browser/browser-single-screen/design.md), [ADR-20261208 / browser-owner](../../../docs/adr/ADR-20261208-browser-owner.md)

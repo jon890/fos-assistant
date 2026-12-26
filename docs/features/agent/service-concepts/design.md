@@ -148,7 +148,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 
 ### 지우기
 
-2026-12-20 개정: 지우기는 승인 카드 없이 바로 한다([ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md)).
+2026-12-20 개정: 지우기는 승인 카드 없이 바로 한다([돈이 나가는 일만 승인하는 규칙](../../connectors/connector-policy/README.md#돈이-나가는-일만-승인한다)).
 
 - `TaskAgentRequests.delete` 가 대상을 찾아 화면과 같은 `TaskService.archive` 를 부른다. 줄은 `ARCHIVED` 로 남고 지난 대화와 실행 기록은 그대로다.
 - 결과는 `status=deleted` 와 지우기 전의 작업 요약이다. 이름이 같은 작업이 여럿이면 지우지 않고 `ambiguous` 와 후보를, 없거나 남의 작업이면 `not_found` 를 돌려준다.

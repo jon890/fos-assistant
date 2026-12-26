@@ -145,7 +145,6 @@ node scripts/docs/adr-index.ts
 | [ADR-20261202 / memory-supersede](ADR-20261202-memory-supersede.md) | 옛 기억은 지우지 않고 대체 표시 하나로 주입과 검색에서 빼며, 저장할 때 LLM 이 이웃 기억을 덮어쓰지 않는다 | - | Accepted |
 | [ADR-20261202 / repo-and-runtime-boundary](ADR-20261202-repo-and-runtime-boundary.md) | 저장소 하나에 백엔드와 웹을 두고 백엔드는 Java 로 만든다 | 저장소 하나를 `backend/` 와 `web/` 으로 나눠 쓴다. | Accepted |
 | [ADR-20261203 / check-run-spot](ADR-20261203-check-run-spot.md) | 먼저 살펴보기는 한 번 쓰고 지우는 점검 자리에서 돌고 결과는 기본 대화의 요약 알림 줄로만 남긴다 | - | Accepted |
-| [ADR-20261203 / money-only-approval](ADR-20261203-money-only-approval.md) | 사람이 승인하는 것은 돈이 나가는 동작뿐이고, 나머지 쓰기는 묻지 않고 실행해 작업 기록에 남긴다 | - | Accepted |
 | [ADR-20261203 / personal-knowledge](ADR-20261203-personal-knowledge.md) | 개인 지식 그래프는 기억 문서와 링크로 만들어 모든 에이전트가 받고, 모델이 쓰는 유일한 문서이며, 고치기는 새 문서의 대체로 받는다 | - | Accepted |
 | [ADR-20261203 / result-block](ADR-20261203-result-block.md) | 결제 내역처럼 정리된 결과는 답 안의 태그로 받고, 화면이 카드로 그린다 | 세고 더한 결과와 아침 브리핑은 결론 문장 뒤에 `<result>` 블록을 둔다. | Accepted |
 | [ADR-20261203 / unattended-tools](ADR-20261203-unattended-tools.md) | 사용자가 없을 때 도는 실행은 바깥 서비스를 보기만 하고, 하려던 일은 할 일로 남긴다 | 대화와 같은 도구를 주되 바깥 서비스를 바꾸지 않는다. | Accepted |
