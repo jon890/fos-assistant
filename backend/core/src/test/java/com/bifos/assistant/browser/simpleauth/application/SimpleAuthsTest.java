@@ -57,6 +57,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -996,12 +997,13 @@ class SimpleAuthsTest {
 
 
     @Test
-    @DisplayName("켤 동의가 없고 켜진 채 보낸 라디오만 있어도 그 칸을 한 번 알리고, 받아들였지만 켜지지 않은 라디오는 알리지 않는다")
+    @DisplayName("켤 동의가 없고 켜진 채 보낸 라디오만 있어도 그 칸을 한 번 알리고, 받아들였지만 켜지지 않은 라디오는 알리지 않으며, 긴 이름은 고른 값을 남기고 자른다")
     void tellsKeptRadiosWithoutTerms() {
         SimpleAuthPlan.Radio gender = new SimpleAuthPlan.Radio("r0123456789ab", "성별 남 여 → 여");
+        List<SimpleAuthPlan.Radio> kept = new ArrayList<>(List.of(gender));
         SimpleAuthPlan radios = plan.withRadios(List.of(gender, new SimpleAuthPlan.Radio("r999999999999", "내외국인 → 내국인")));
         when(screens.request(eq(browser(OWNER)), any(), eq(radios), anyString(), any()))
-            .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", false).withKeptRadios(List.of(gender))));
+            .thenAnswer(call -> Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", false).withKeptRadios(kept)));
         when(screens.watch(eq(browser(OWNER)), any(), eq(radios), any())).thenReturn(SimpleAuthWatch.WAITING);
         auths.submit(browser(OWNER), key, SITE, radios, STUCK, full(), null, 40L);
 
@@ -1014,5 +1016,22 @@ class SimpleAuthsTest {
         auths.submit(browser(OWNER), unchecked, SITE, radios, STUCK, full(), null, 40L);
         auths.end(unchecked, false);
         verify(events).publishEvent(new SimpleAuthAgreed(unchecked, List.of(), List.of("성별 남 여 → 여")));
+
+        kept.set(0, new SimpleAuthPlan.Radio("r0123456789ab", "가".repeat(50) + " → 여"));
+        UUID longName = UUID.randomUUID();
+        auths.submit(browser(OWNER), longName, SITE, radios, STUCK, full(), null, 40L);
+        auths.end(longName, false);
+        verify(events).publishEvent(new SimpleAuthAgreed(longName, List.of(), List.of("가".repeat(40) + " → 여")));
+    }
+
+
+    @Test
+    @DisplayName("켠 동의의 이름을 화면에서 읽지 못했어도 알림을 빠뜨리지 않고 이름 없는 칸이라고 적는다")
+    void tellsNamelessTerm() {
+        submitAgreed(new SimpleAuthPlan(HOST, plan.apps(), plan.fields(), plan.submit(), null, null, List.of(new SimpleAuthPlan.Target("sig-term", ""))));
+
+        auths.end(key, false);
+
+        verify(events).publishEvent(new SimpleAuthAgreed(key, List.of("이름 없는 칸"), List.of()));
     }
 }

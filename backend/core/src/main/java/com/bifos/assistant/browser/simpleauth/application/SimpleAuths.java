@@ -88,6 +88,9 @@ public class SimpleAuths {
     /** 요청 뒤의 화면을 판단하는 횟수다. 그래도 모르면 요청이 갔는지 모르는 것으로 둔다. */
     private static final int MAX_CONFIRMS = 2;
     private static final int MAX_TERM = 40;
+    private static final String NAMELESS = "이름 없는 칸";
+    /** 브라우저 서비스가 라디오의 묻는 글과 고른 값 사이에 두는 글이다. */
+    private static final String RADIO_VALUE = " → ";
 
     private final BrowserLoginDriver driver;
     private final SimpleAuthScreens screens;
@@ -427,13 +430,26 @@ public class SimpleAuths {
 
     /** 켠 동의와 켜진 채 보낸 라디오를 대화에 한 번만 알린다. 화면을 확인하지 못하고 끝나도 이미 켠 것이므로, 거절이 아닌 모든 끝에서 부른다. */
     private void tellAgreed(UUID key, Entry entry) {
-        List<String> radios = entry.requested.keptRadios().stream().map(SimpleAuthPlan.Radio::label).toList();
+        List<String> radios = entry.requested.keptRadios().stream().map(radio -> brief(radio.label())).toList();
         if (entry.agreedTold || entry.plan.agree().isEmpty() && radios.isEmpty()) {
             return;
         }
         entry.agreedTold = true;
         publish(new SimpleAuthAgreed(key, entry.plan.agree().stream().map(term -> LoginScreenDigest.shownText(term.label(), List.of(), MAX_TERM))
-            .flatMap(Optional::stream).toList(), radios));
+            .map(name -> name.orElse(NAMELESS)).toList(), radios));
+    }
+
+
+    /** 알림에 적을 라디오의 이름이다. 켠 동의처럼 짧게 자르되, 끝의 고른 값이 잘려 나가지 않게 묻는 글과 따로 자른다. 본인 정보는 멈출 때 이미 가렸다. */
+    private static String brief(String label) {
+        int value = label.lastIndexOf(RADIO_VALUE);
+        return value < 0 ? cut(label) : cut(label.substring(0, value)) + RADIO_VALUE + cut(label.substring(value + RADIO_VALUE.length()));
+    }
+
+
+    private static String cut(String text) {
+        // 두 글자로 된 문자(이모지 등)의 가운데에서 자르지 않는다
+        return text.length() <= MAX_TERM ? text : text.substring(0, Character.isLowSurrogate(text.charAt(MAX_TERM)) ? MAX_TERM - 1 : MAX_TERM);
     }
 
 
