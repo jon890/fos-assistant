@@ -26,7 +26,7 @@ import com.bifos.assistant.chat.attachment.config.AttachmentProperties;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.attachment.domain.UnsentAttachmentsGoneException;
 import com.bifos.assistant.chat.attachment.infra.AttachmentStore;
-import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
+import com.bifos.assistant.chat.attachment.infra.repository.ChatAttachmentRepository;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.conversation.application.MessagePages;

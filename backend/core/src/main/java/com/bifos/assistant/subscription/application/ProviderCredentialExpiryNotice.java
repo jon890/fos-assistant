@@ -7,7 +7,7 @@ import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
-import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
+import com.bifos.assistant.subscription.infra.repository.ProviderCredentialRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;

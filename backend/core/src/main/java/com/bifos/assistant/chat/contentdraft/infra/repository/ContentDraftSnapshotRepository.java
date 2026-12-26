@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.contentdraft.infra;
+package com.bifos.assistant.chat.contentdraft.infra.repository;
 
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftJob;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftSnapshot;

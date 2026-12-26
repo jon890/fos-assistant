@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.artifact.infra;
+package com.bifos.assistant.chat.artifact.infra.repository;
 
 import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import java.util.List;

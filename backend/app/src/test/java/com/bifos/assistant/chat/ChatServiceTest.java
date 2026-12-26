@@ -81,7 +81,7 @@ import com.bifos.assistant.skill.library.application.dto.SkillSource;
 import com.bifos.assistant.skill.library.application.dto.SkillsChanged;
 import com.bifos.assistant.skill.usage.domain.entity.ExecutionSkillUse;
 import com.bifos.assistant.skill.usage.domain.type.SkillUseSource;
-import com.bifos.assistant.skill.usage.infra.ExecutionSkillUseRepository;
+import com.bifos.assistant.skill.usage.infra.repository.ExecutionSkillUseRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FinishedWorkFixture;
 import com.bifos.assistant.worktree.application.WorkTreeSection;

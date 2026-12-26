@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.artifact.infra;
+package com.bifos.assistant.chat.artifact.infra.projection;
 
 import com.bifos.assistant.chat.artifact.domain.type.VaultOrigin;
 import java.time.Instant;

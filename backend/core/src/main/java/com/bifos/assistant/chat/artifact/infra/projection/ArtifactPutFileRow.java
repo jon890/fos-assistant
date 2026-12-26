@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.artifact.infra;
+package com.bifos.assistant.chat.artifact.infra.projection;
 
 import java.time.Instant;
 

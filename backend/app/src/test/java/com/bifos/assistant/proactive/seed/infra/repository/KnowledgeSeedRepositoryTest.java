@@ -1,8 +1,7 @@
-package com.bifos.assistant.proactive.seed;
+package com.bifos.assistant.proactive.seed.infra.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.proactive.seed.infra.KnowledgeSeedRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlCase;

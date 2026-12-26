@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.contentdraft.infra;
+package com.bifos.assistant.chat.contentdraft.infra.projection;
 
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraft;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftAsset;

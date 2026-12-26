@@ -3,7 +3,7 @@ package com.bifos.assistant.followup.application;
 import com.bifos.assistant.chat.purge.application.port.ConversationSuggestionPurge;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
-import com.bifos.assistant.followup.infra.FollowUpRepository;
+import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
 import com.bifos.assistant.followup.infra.FollowUpStartDetails;
 import java.util.List;
 import lombok.RequiredArgsConstructor;

@@ -1,4 +1,4 @@
-package com.bifos.assistant.skill.usage.infra;
+package com.bifos.assistant.skill.usage.infra.repository;
 
 import com.bifos.assistant.skill.usage.domain.entity.ExecutionSkillUse;
 import com.bifos.assistant.skill.usage.domain.SkillUseCount;
