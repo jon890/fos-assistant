@@ -1,6 +1,9 @@
 package com.bifos.assistant.connector.action.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.mcp.application.dto.SimpleAuthResult;
+import com.bifos.assistant.connector.action.domain.HandoffGuides;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -141,7 +144,7 @@ class BrowserSimpleAuthRequesterTest {
     void handsEntryOverToRemoteScreen() {
         when(logins.requestLogin(USER, 99L, TAB, "안내")).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
 
-        assertThat(requester.openEntry(USER, 99L, TAB, "안내")).isEqualTo(SimpleAuthRequests.REMOTE);
+        assertThat(requester.openEntry(USER, 99L, TAB, "example.com", "안내", false).status()).isEqualTo(SimpleAuthRequests.REMOTE);
 
         verify(screens, never()).judge(any(), any(), any());
         verify(transactions, never()).execute(any());
@@ -155,7 +158,7 @@ class BrowserSimpleAuthRequesterTest {
         when(action.handoff()).thenReturn(mock(ActionHandoff.class));
         when(actions.findByDedupeKey(anyString())).thenReturn(Optional.of(action));
 
-        assertThat(requester.openEntry(USER, 99L, TAB, null)).isEqualTo(SimpleAuthRequests.REQUESTED);
+        assertThat(requester.openEntry(USER, 99L, TAB, "example.com", null, false).status()).isEqualTo(SimpleAuthRequests.REQUESTED);
 
         verify(logins, never()).requestLogin(any(), any(), any(), any());
     }
@@ -185,6 +188,40 @@ class BrowserSimpleAuthRequesterTest {
         assertThat(result.status()).isEqualTo(SimpleAuthRequests.REMOTE);
         assertThat(result.reason()).isEqualTo("unexpected_password");
 
+        verify(transactions, never()).execute(any());
+    }
+
+
+    @Test
+    @DisplayName("앞 요청이 갔는지 모르는 사이트를 원격 화면으로 넘기면 카드에 휴대폰을 먼저 확인하라고 보이고 보낸 때를 알리며, 정리됐다고 했으면 비서의 글을 그대로 보인다")
+    void asksToCheckPhoneOnRemoteScreen() {
+        Instant sentAt = Instant.parse("2026-12-25T01:00:00Z");
+        when(auths.unconfirmedAt(7L, "example.com")).thenReturn(Optional.of(sentAt));
+        when(screens.judge(browser(7L), TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, "example.com", "split_frames"));
+        String checkPhone = "휴대폰에 온 인증 요청이 없는지 먼저 확인하고 새로 요청해 주세요";
+        when(logins.requestLogin(USER, 99L, TAB, checkPhone)).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
+        when(logins.requestLogin(USER, 99L, TAB, "안내")).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
+
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, "안내", false)).isEqualTo(new SimpleAuthResult(SimpleAuthRequests.REMOTE, "split_frames", sentAt));
+        assertThat(requester.openEntry(USER, 99L, TAB, "example.com", "안내", false).previousAt()).as("여는 항목을 누르지 못함").isEqualTo(sentAt);
+        verify(logins, never()).requestLogin(USER, 99L, TAB, "안내");
+        assertThat(HandoffGuides.clean(checkPhone)).as("카드에서 잘리지 않는다").contains(checkPhone);
+
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, "안내", true).previousAt()).as("정리됐다고 함").isNull();
+        verify(logins).requestLogin(USER, 99L, TAB, "안내");
+    }
+
+
+    @Test
+    @DisplayName("비서가 고를 칸을 빠뜨렸으면 카드를 띄우지 않고 그 칸의 이름표를 돌려준다")
+    void writesNothingForMissingSelect() {
+        when(screens.judge(browser(7L), TAB, REQUEST))
+            .thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.MISSING_SELECT, null, "example.com", "휴대폰번호 앞자리 선택"));
+
+        var result = requester.request(USER, 99L, TAB, REQUEST, null, false);
+
+        assertThat(result.status()).isEqualTo(SimpleAuthRequests.MISSING_SELECT);
+        assertThat(result.reason()).isEqualTo("휴대폰번호 앞자리 선택");
         verify(transactions, never()).execute(any());
     }
 
@@ -304,5 +341,77 @@ class BrowserSimpleAuthRequesterTest {
         when(auths.known(7L, handoff)).thenReturn(Optional.of(
             new SimpleAuthCardState("example.com", "예시", step, List.of(), List.of(), null, false, notice, null)));
         return requester.request(USER, 99L, TAB, REQUEST, null, false).status();
+    }
+
+
+    @Test
+    @DisplayName("비서가 필수 동의를 고르지 않았으면 카드를 띄우지 않고 화면의 동의 칸을 돌려준다")
+    void returnsTogglesBeforeCard() {
+        List<SimpleAuthToggle> toggles = List.of(new SimpleAuthToggle("c0123456789ab", "[필수] 개인정보 수집"));
+        when(screens.judge(browser(7L), TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.MISSING_AGREE, null, "example.com", null, toggles));
+
+        SimpleAuthResult result = requester.request(USER, 99L, TAB, REQUEST, null, false);
+
+        assertThat(result.status()).isEqualTo(SimpleAuthRequests.MISSING_AGREE);
+        assertThat(result.toggles()).isEqualTo(toggles);
+        verify(transactions, never()).execute(any());
+    }
+
+
+    @Test
+    @DisplayName("고르지 않은 동의가 켜져 멈춘 카드는 사이트가 받지 않은 세 번에 넣지 않고, 그것만 세 번 되풀이하면 더 받지 않는다")
+    void countsChangedAgreeApart() {
+        UUID changed = UUID.randomUUID();
+        UUID refused = UUID.randomUUID();
+        ConnectorAction changedCard = mock(ConnectorAction.class);
+        ConnectorAction refusedCard = mock(ConnectorAction.class);
+        when(changedCard.publicId()).thenReturn(changed);
+        when(refusedCard.publicId()).thenReturn(refused);
+        when(auths.refusal(changed)).thenReturn(Optional.of("전체 동의"));
+        when(auths.agreeChanged(changed)).thenReturn(true);
+        when(auths.refusal(refused)).thenReturn(Optional.of("필수항목 동의 하여야 합니다"));
+        when(auths.auto(browser(7L), handoff, "example.com", PLAN, TAB, 99L)).thenReturn(SimpleAuthAuto.REQUESTED);
+
+        when(actions.findByDedupeKey(anyString())).thenReturn(Optional.of(changedCard), Optional.of(refusedCard), Optional.of(refusedCard), Optional.empty());
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).as("멈춤 한 번과 거절 두 번 뒤").isEqualTo(SimpleAuthRequests.APPROVAL);
+
+        when(actions.findByDedupeKey(anyString())).thenReturn(Optional.of(changedCard));
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).as("같은 멈춤 세 번").isEqualTo(SimpleAuthRequests.CLOSED);
+    }
+
+
+    @Test
+    @DisplayName("고르지 않은 동의가 켜져 멈췄으면 그 칸의 이름을 돌려주고, 대화에 요청했다고 적지 않는다")
+    void tellsChangedAgree() {
+        when(auths.auto(browser(7L), handoff, "example.com", PLAN, TAB, 99L)).thenReturn(SimpleAuthAuto.AGREE_CHANGED);
+        when(auths.refusal(handoff)).thenReturn(Optional.of("[선택] 소식 받기"));
+
+        SimpleAuthResult changed = requester.request(USER, 99L, TAB, REQUEST, null, false);
+
+        assertThat(changed.status()).isEqualTo(SimpleAuthRequests.AGREE_CHANGED);
+        assertThat(changed.reason()).isEqualTo("[선택] 소식 받기");
+        verify(conversations, never()).post(any(), contains("요청했어요"));
+    }
+
+
+    @Test
+    @DisplayName("사이트가 받지 않은 요청은 까닭을 돌려주고 같은 실행에서 고쳐 다시 청할 수 있으며, 세 번 받지 않았으면 더 요청하지 않는다")
+    void allowsRetryAfterRefusalUpToLimit() {
+        when(auths.auto(browser(7L), handoff, "example.com", PLAN, TAB, 99L)).thenReturn(SimpleAuthAuto.REFUSED);
+        when(auths.refusal(handoff)).thenReturn(Optional.of("필수항목 동의 하여야 합니다"));
+
+        SimpleAuthResult refused = requester.request(USER, 99L, TAB, REQUEST, null, false);
+        assertThat(refused.status()).isEqualTo(SimpleAuthRequests.REFUSED);
+        assertThat(refused.reason()).isEqualTo("필수항목 동의 하여야 합니다");
+        verify(conversations, never()).post(any(), contains("요청했어요"));
+
+        ConnectorAction closed = mock(ConnectorAction.class);
+        when(closed.publicId()).thenReturn(handoff);
+        when(actions.findByDedupeKey(anyString())).thenReturn(Optional.of(closed), Optional.empty());
+        when(auths.auto(browser(7L), handoff, "example.com", PLAN, TAB, 99L)).thenReturn(SimpleAuthAuto.REQUESTED);
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).as("고쳐 다시 청함").isEqualTo(SimpleAuthRequests.APPROVAL);
+
+        when(actions.findByDedupeKey(anyString())).thenReturn(Optional.of(closed));
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null, false).status()).as("세 번 받지 않음").isEqualTo(SimpleAuthRequests.CLOSED);
     }
 }

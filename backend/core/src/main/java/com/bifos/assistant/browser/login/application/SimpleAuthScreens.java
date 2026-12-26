@@ -13,6 +13,7 @@ import com.bifos.assistant.browser.login.application.dto.SimpleAuthEntry;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
 import com.bifos.assistant.browser.login.application.port.SimpleAuthOpeners;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -20,6 +21,9 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
 import com.bifos.assistant.shared.error.FailureCause;
+import com.bifos.assistant.shared.util.Sha256;
+import java.nio.CharBuffer;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -30,6 +34,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -54,6 +59,17 @@ public class SimpleAuthScreens {
     private static final Set<String> OTHER_TEXT_TYPES = Set.of("", "text", "tel", "number", "email", "password", "search", "url");
     /** 앱을 누르기 전에는 보이지 않는 칸과 단추에 주는 자리 번호의 시작이다. 서비스가 앱을 누른 뒤 서명으로 다시 찾아 바꾼다. */
     private static final int UNSEEN = 100_000;
+    /** 브라우저 서비스가 받는 선택지의 수와 글자 수 상한이다(browser-image/service/login-request.ts). */
+    private static final int MAX_OPTIONS = 30;
+    private static final int MAX_OPTION_CHARS = 40;
+    /** 비서에게 알리는 빠진 칸의 수와 이름표 글자 수 상한이다. */
+    private static final int MAX_MISSING = 3;
+    private static final int MAX_MISSING_LABEL = 40;
+
+    /** 비서에게 보이는 켜고 끄는 칸의 수다. 넘으면 모두 보이지 못하므로 사람이 화면에서 한다. */
+    private static final int MAX_TOGGLES = 20;
+    /** 누른 뒤의 화면을 다시 읽을 때 사이트가 화면을 바꿀 틈이다. */
+    private static final Duration AGAIN = Duration.ofSeconds(2);
 
     private final BrowserLoginDriver driver;
     private final SimpleAuthOpeners openers;
@@ -108,9 +124,8 @@ public class SimpleAuthScreens {
         request.fields().forEach(field -> refs.add(field.ref()));
         List<String> authRefs = new ArrayList<>(refs);
         refs.add(request.submit());
-        if (request.fields().isEmpty()) {
-            authRefs.add(request.submit());
-        }
+        // 서비스는 값을 넣기 직전에 요청 단추까지 담는 범위의 칸을 본다. 카드를 띄우기 전에도 같은 범위를 본다
+        authRefs.add(request.submit());
         if (request.entry() != null) {
             refs.add(request.entry());
         }
@@ -167,18 +182,63 @@ public class SimpleAuthScreens {
         if (refused.isPresent()) {
             return refused.get();
         }
+        List<LoginScreenDigest.Element> toggles = toggles(digest, found, screen, frame);
+        Map<String, LoginScreenDigest.Element> byId = new LinkedHashMap<>();
+        toggles.forEach(element -> byId.put(toggleId(screen, element), element));
+        if (byId.size() != toggles.size() || toggles.size() > MAX_TOGGLES) {
+            // 서명이 같은 칸이 둘이면 비서가 고른 칸을 하나로 정하지 못한다
+            return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, site, "ambiguous_agree");
+        }
+        if (request.agree() == null && !toggles.isEmpty()) {
+            log.info("simple auth card stopped stage=missing_agree count={}", toggles.size());
+            return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.MISSING_AGREE, null, site, null,
+                byId.entrySet().stream().map(each -> new SimpleAuthToggle(each.getKey(), shortLabel(each.getValue()))).toList());
+        }
+        List<String> agreed = request.agree() == null ? List.of() : request.agree();
+        if (!byId.keySet().containsAll(agreed)) {
+            return SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, site);
+        }
+        SimpleAuthPlan.Field prefix = null;
         List<SimpleAuthPlan.Field> fields = new ArrayList<>();
         for (SimpleAuthRequest.Field field : request.fields()) {
             LoginScreenDigest.Element element = found.get(field.ref());
             List<String> choices = screen.options().getOrDefault(element.n(), List.of());
-            if (element.tag().equals("select") && (choices.isEmpty() || new HashSet<>(choices).size() != choices.size())) {
-                // 고를 것이 없거나 같은 글의 선택지가 둘이면 카드가 고른 글로 하나를 정하지 못한다
+            if (element.tag().equals("select") && !choosable(choices)) {
+                // 고를 것이 없거나 같은 글의 선택지가 둘이면 카드가 고른 글로 하나를 정하지 못한다. 서비스가 받지 않는 선택지도 누른 뒤 실패하게 두지 않는다
                 return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, site, "ambiguous_options");
             }
-            fields.add(new SimpleAuthPlan.Field(field.kind(), target(screen, element), element.tag().equals("select") ? choices : List.of()));
+            SimpleAuthPlan.Field planned = new SimpleAuthPlan.Field(field.kind(), target(screen, element), element.tag().equals("select") ? choices : List.of());
+            if (SimpleAuthPlan.PHONE_PREFIX.equals(field.kind())) {
+                prefix = planned;
+            } else {
+                fields.add(planned);
+            }
         }
-        SimpleAuthPlan plan = new SimpleAuthPlan(digest.host(), apps, fields, target(screen, submit), opening);
+        SimpleAuthPlan plan = new SimpleAuthPlan(digest.host(), apps, fields, target(screen, submit), opening, prefix,
+            agreed.stream().distinct().map(id -> target(screen, byId.get(id))).toList());
         return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, plan, site, null);
+    }
+
+
+    /** 간편인증 범위에 있고 비서가 다른 쓰임으로 적지 않은 켜고 끄는 칸이다. 이름표만 그리는 숨은 체크 상자도 요약에 들어 있다. */
+    private static List<LoginScreenDigest.Element> toggles(LoginScreenDigest digest, Map<String, LoginScreenDigest.Element> found, LoginServiceScreen screen,
+        int frame) {
+        Set<Integer> listed = found.values().stream().map(LoginScreenDigest.Element::n).collect(Collectors.toSet());
+        return digest.elements().stream()
+            .filter(element -> element.frame() == frame && screen.authFields().contains(element.n()) && !listed.contains(element.n()))
+            .filter(element -> !element.disabled() && screen.pick(element.n()).isPresent())
+            .filter(element -> "checkbox".equals(element.type()) || "checkbox".equals(element.role()) || "switch".equals(element.role())).toList();
+    }
+
+
+    private static String toggleId(LoginServiceScreen screen, LoginScreenDigest.Element element) {
+        return "c" + Sha256.hex16(screen.pick(element.n()).orElseThrow().signature()).substring(0, 12);
+    }
+
+
+    private static boolean choosable(List<String> choices) {
+        return !choices.isEmpty() && choices.size() <= MAX_OPTIONS && new HashSet<>(choices).size() == choices.size()
+            && choices.stream().allMatch(choice -> !choice.isEmpty() && choice.length() <= MAX_OPTION_CHARS);
     }
 
 
@@ -197,7 +257,11 @@ public class SimpleAuthScreens {
             LoginScreenDigest.Element element = found.get(field.ref());
             boolean select = element.tag().equals("select");
             boolean text = element.tag().equals("input") && TEXT_TYPES.contains(element.type());
-            if (!SimpleAuthValues.KINDS.contains(field.kind()) || !kinds.add(field.kind()) || (!select && !text && !element.password())) {
+            boolean prefix = SimpleAuthPlan.PHONE_PREFIX.equals(field.kind());
+            if (prefix && !select) {
+                return Optional.of(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, site));
+            }
+            if (!SimpleAuthValues.FIELD_KINDS.contains(field.kind()) || !kinds.add(field.kind()) || (!select && !text && !element.password())) {
                 return Optional.of(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, site));
             }
             if (element.password() && !SimpleAuthValues.SECRET.equals(field.kind())) {
@@ -206,14 +270,39 @@ public class SimpleAuthScreens {
             }
             listed.add(element.n());
         }
+        if (kinds.contains(SimpleAuthPlan.PHONE_PREFIX) && request.fields().stream()
+            .noneMatch(field -> SimpleAuthPlan.PHONE.equals(field.kind()) && !found.get(field.ref()).tag().equals("select"))) {
+            // 앞자리만 고르고 나머지 번호를 넣을 글자 칸이 없으면 번호를 나눠 넣지 못한다
+            return Optional.of(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, site));
+        }
         // 요약 상한으로 빠진 칸은 종류를 확인하지 못하므로 카드에 값을 받지 않는다.
         if (scope.stream().anyMatch(n -> digest.element(n).isEmpty())) {
             return Optional.of(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, site, "incomplete_fields"));
         }
-        return digest.elements().stream().filter(element -> element.frame() == frame && !listed.contains(element.n()) && !element.disabled())
-            .filter(element -> scope.contains(element.n()))
+        // 서비스는 넣기 직전에 이 범위의 값 칸이 모두 요청에 있는지 본다(login-fill.ts 의 checkAuth). 꺼진 칸도 세므로 여기서도 센다
+        List<LoginScreenDigest.Element> left = digest.elements().stream()
+            .filter(element -> element.frame() == frame && !listed.contains(element.n()) && scope.contains(element.n())).toList();
+        Optional<SimpleAuthVerdict> text = left.stream()
             .filter(element -> element.tag().equals("textarea") || (element.tag().equals("input") && OTHER_TEXT_TYPES.contains(element.type())))
             .findFirst().map(element -> new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, site, unlisted(element)));
+        List<LoginScreenDigest.Element> selects = left.stream().filter(element -> element.tag().equals("select")).toList();
+        if (text.isPresent() || selects.isEmpty()) {
+            return text;
+        }
+        if (selects.stream().anyMatch(LoginScreenDigest.Element::disabled)) {
+            // 꺼진 칸은 비서가 더해도 받지 못한다. 앞 단계를 마쳐야 켜지는 칸일 수 있어 사람이 화면에서 한다
+            return Optional.of(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, site, "disabled_select"));
+        }
+        log.info("simple auth card stopped stage=missing_select count={}", selects.size());
+        return Optional.of(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.MISSING_SELECT, null, site,
+            selects.stream().limit(MAX_MISSING).map(SimpleAuthScreens::shortLabel).collect(Collectors.joining(", "))));
+    }
+
+
+    /** 사이트가 쓴 이름표를 한 줄로 줄여 짧게 자른다. */
+    private static String shortLabel(LoginScreenDigest.Element element) {
+        String label = element.label().replaceAll("[\\p{Cntrl}\\p{Cf}<>\\s]+", " ").strip();
+        return label.isEmpty() ? "이름 없는 칸" : label.length() > MAX_MISSING_LABEL ? label.substring(0, MAX_MISSING_LABEL) : label;
     }
 
 
@@ -258,6 +347,7 @@ public class SimpleAuthScreens {
     private Optional<SimpleAuthRequested> request(Target target, LoginTab tab, SimpleAuthPlan plan, SimpleAuthPlan.Target app, SimpleAuthValues values) {
         LoginServiceScreen screen = read(target, tab, plan);
         if (!allowed(screen.digest(), plan)) {
+            log.info("simple auth request stopped stage=screen");
             return Optional.empty();
         }
         Optional<LoginElementPick> appPick = pick(screen, app);
@@ -265,6 +355,8 @@ public class SimpleAuthScreens {
         Optional<LoginElementPick> entry = appPick.isPresent() || plan.entry() == null ? Optional.empty() : pick(screen, plan.entry());
         Optional<LoginElementPick> anchor = appPick.or(() -> entry);
         if (anchor.isEmpty()) {
+            // 앱도 여는 항목도 새 문서에 없다. 화면 글은 남기지 않는다
+            log.info("simple auth request stopped stage=app entry={}", plan.entry() != null);
             return Optional.empty();
         }
         Map<String, Object> request = new HashMap<>();
@@ -290,15 +382,40 @@ public class SimpleAuthScreens {
             fields.add(each);
             sent.put(field.kind(), LoginFill.chars(values.get(field.kind()).orElseThrow()));
         }
+        if (plan.phonePrefix() != null) {
+            // 서비스가 휴대폰 번호 하나를 앞 세 자리와 나머지로 나눈다. 앞자리 값은 따로 보내지 않는다
+            Map<String, Object> prefix = new HashMap<>(pick(screen, plan.phonePrefix().target()).map(LoginElementPick::request)
+                .orElse(unseen(plan.phonePrefix().target(), slot)));
+            prefix.put("kind", SimpleAuthPlan.PHONE_PREFIX);
+            prefix.put("options", plan.phonePrefix().options());
+            fields.add(prefix);
+            sent.computeIfPresent(SimpleAuthPlan.PHONE, (kind, chars) -> digits(chars));
+            if (!sent.containsKey(SimpleAuthPlan.PHONE) || !plan.takesPhone(CharBuffer.wrap(sent.get(SimpleAuthPlan.PHONE)))) {
+                sent.values().forEach(chars -> Arrays.fill(chars, '\0'));
+                log.info("simple auth request stopped stage=phone");
+                return Optional.empty();
+            }
+        }
+        List<Map<String, Object>> agree = new ArrayList<>();
+        for (SimpleAuthPlan.Target term : plan.agree()) {
+            slot++;
+            agree.add(pick(screen, term).map(LoginElementPick::request).orElse(unseen(term, slot)));
+        }
+        if (!agree.isEmpty()) {
+            request.put("agree", agree);
+        }
         request.put("fields", fields);
         request.put("values", sent);
         try {
             JsonNode answer = service.call(target, BrowserLoginLink.Action.AUTH, request);
+            if (answer.path("agree_changed").isArray() && !answer.path("agree_changed").isEmpty()) {
+                return Optional.of(SimpleAuthRequested.stopped(answer.path("agree_changed").valueStream().map(name -> name.asString("")).toList()));
+            }
             if (!answer.path("submitted").asBoolean(false) || !answer.path("timeOrigin").isNumber() || !answer.path("url").isString()) {
                 return Optional.of(unsure(screen, anchor.get().frameId()));
             }
             return Optional.of(new SimpleAuthRequested(answer.path("timeOrigin").asDouble(), LoginScreenDigest.pathOnly(answer.path("url").asString()),
-                anchor.get().frameId(), false));
+                anchor.get().frameId(), false, answer.path("alert").asString(null)));
         } catch (BrowserLoginLink.Refused refused) {
             log.info("simple auth request refused code={}", refused.code());
             // 시간 초과는 누른 뒤일 수 있다. 다시 요청하지 않게 모름으로 둔다
@@ -309,6 +426,22 @@ public class SimpleAuthScreens {
         } finally {
             sent.values().forEach(chars -> Arrays.fill(chars, '\0'));
         }
+    }
+
+
+    /** 번호에서 숫자만 남기고 받은 배열은 지운다. {@code 010-0000-0000} 처럼 적은 번호도 나눠 넣는다. */
+    private static char[] digits(char[] chars) {
+        char[] kept = new char[chars.length];
+        int count = 0;
+        for (char each : chars) {
+            if (each >= '0' && each <= '9') {
+                kept[count++] = each;
+            }
+        }
+        char[] result = Arrays.copyOf(kept, count);
+        Arrays.fill(kept, '\0');
+        Arrays.fill(chars, '\0');
+        return result;
     }
 
 
@@ -345,6 +478,28 @@ public class SimpleAuthScreens {
     }
 
 
+    /**
+     * 요청 단추를 누른 뒤의 인증 탭 요약이다. 다른 호스트로 옮겨 갔어도 읽는다. 사이트가 띄웠다 닫힌 알림 창의 글을 창 글로 더한다. 요청이 나갔는지 판단하는 데만 쓴다.
+     *
+     * @param again 두 번째 읽기인가. 사이트가 화면을 바꿀 틈을 두고 읽는다
+     * @return 읽지 못했으면 빈 값이다. 던지지 않는다
+     */
+    public Optional<LoginScreenDigest> after(BrowserKey browserKey, LoginTab tab, SimpleAuthRequested requested, boolean again) {
+        if (again) {
+            BrowserLoginDriver.sleep(AGAIN);
+        }
+        try {
+            return driver.onService(browserKey, target -> {
+                String host = reads.top(target, tab.tab(), "login", BrowserScreenLink.LOGIN).host();
+                return reads.readAt(target, tab.tab(), "auth", host, List.of(), List.of(), BrowserScreenLink.LOGIN).digest().withDialog(requested.alert());
+            });
+        } catch (RuntimeException ex) {
+            log.info("simple auth screen after request unread cause={}", FailureCause.trace(ex));
+            return Optional.empty();
+        }
+    }
+
+
     private SimpleAuthWatch moved(Target target, LoginTab tab, SimpleAuthRequested requested) {
         for (JsonNode each : service.call(target, BrowserLoginLink.Action.TABS, Map.of("tabId", tab.tab(), "purpose", "auth")).path("tabs")) {
             if (tab.tab().equals(each.path("id").asString(""))) {
@@ -373,6 +528,19 @@ public class SimpleAuthScreens {
             log.debug("simple auth tab clear failed cause={}", FailureCause.trace(ex));
         }
         return driver.close(browserKey, tab.tab(), Set.of());
+    }
+
+
+    /**
+     * 끝난 인증 탭을 일반 탭으로 바꿔 비서가 그 탭에서 다음 간편인증도 요청할 수 있게 한다({@code login.release}). 서비스가 값을 넣은 문서를 떠난 것을 확인했을 때만
+     * 바꾸고, 확인하지 못하면 전용 탭으로 남긴다. 던지지 않는다. 잠금은 부르는 쪽이 놓는다.
+     */
+    public void backToWork(BrowserKey browserKey, LoginTab tab) {
+        try {
+            driver.onService(browserKey, target -> service.call(target, BrowserLoginLink.Action.RELEASE, Map.of("tabId", tab.tab(), "purpose", "login")));
+        } catch (RuntimeException ex) {
+            log.info("simple auth tab stays dedicated cause={}", FailureCause.trace(ex));
+        }
     }
 
 
