@@ -3,6 +3,7 @@ package com.bifos.assistant.user.infra;
 import com.bifos.assistant.user.domain.entity.UserPurchaseReach;
 import com.bifos.assistant.user.domain.entity.UserPurchaseReachId;
 import com.bifos.assistant.user.domain.type.PurchaseStage;
+import com.bifos.assistant.user.infra.projection.SiteStageRow;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
