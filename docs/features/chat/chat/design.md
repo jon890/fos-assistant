@@ -70,7 +70,7 @@
 | `Fresh`(사람이 보낸 질문, 대기 글로 연 turn) | 끼운다 |
 | `Regenerate` | 끼운다 |
 | `DelegationResults`(위임 결과 자동 turn, 다시 전하기) | 끼운다 |
-| `Mention`(`@` 맡김) | 끼우지 않는다. 맡은 에이전트가 새 session 에서 돈다([ADR-20261112 / mention-delegation](../../../adr/archive/ADR-20261112-mention-delegation.md)) |
+| `Mention`(`@` 맡김) | 끼우지 않는다. 맡은 에이전트가 새 session 에서 돈다 |
 | `Scheduled`, `ProactiveCheck` | 끼우지 않는다. 사람이 보낸 turn 이 아니고, 살펴보기는 결과 블록 계약이 있다 |
 
 ### Hermes
@@ -187,5 +187,5 @@ enqueue(steer=true)
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 스펙 DECISION1, DECISION2, DECISION4, DECISION6, 이 설계 DECISION2 | architecture | [ADR-20261116 / run-steer](../../../adr/ADR-20261116-run-steer.md). ADR-048 의 "적용 범위" 를 개정한다 | 이 설계와 [`chat.md`](flow.md) 의 "대기열과 중지" |
+| 스펙 DECISION1, DECISION2, DECISION4, DECISION6, 이 설계 DECISION2 | architecture | [ADR-20261116 / run-steer](../../../adr/ADR-20261116-run-steer.md). ADR-048 의 대기열 위에 얹는다 | 이 설계와 [`chat.md`](flow.md) 의 "대기열과 중지" |
 | 이 설계 DECISION1 | architecture | ADR 에 함께 적는다. 칸 정의는 `backend/docs/data-schema.md` | `backend/docs/data-schema.md` 의 `chat_message` |
