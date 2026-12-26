@@ -175,7 +175,7 @@ components:
         lastChoice:
           $ref: '#/components/schemas/LastChoiceView'
     LastChoiceView:
-      description: 비서가 선택과 주문서를 비교하고 서버는 보고받은 조건을 기록한다. 제출 직전 금액이 변하면 변경 전후 금액을 표시한다. 비서가 인증 없는 즉시 결제로 판단하고 금액이 오른 경우에만 같은 개정에서 확인받는다. 제출 뒤에는 다시 고르거나 취소할 수 없다.
+      description: 비서가 선택과 주문서를 비교하고 서버는 보고받은 조건을 기록한다. 제출 직전 금액이 변하면 변경 전후 금액을 표시한다. 주문 합계나 청구액이 승인한 금액보다 1원이라도 오르면 인증이 있는지와 상관없이 같은 카드에서 확인받는다. 제출 뒤에는 다시 고르거나 취소할 수 없다.
       type: object
       x-log-fields: [stage, revision]
       required: [stage, revision, expiresAt, intent, candidates, quantity, optionIds, loading, pointsKrw, canPreview, canCommit, canConfirmPrice, canCancel, canRetry]
