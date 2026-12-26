@@ -167,6 +167,114 @@ class BriefingStopsTest {
 
 
     @Test
+    @DisplayName("시간이 지나 닫힌 로그인 카드의 일은 넘기기를 적은 때에 멈춘 일로 들고 자리 글이 사이트 로그인이다")
+    void collectsExpiredLogin() {
+        AgentExecution shopping = turn(room, "두유 주문해 줘");
+        Instant opened = shopping.startedAt().plusSeconds(1);
+        UUID login = fixture.expiredLogin(shopping, opened, opened.plusSeconds(20));
+
+        assertThat(collect()).singleElement().satisfies(stop -> {
+            assertThat(stop.keys()).containsExactly("action:" + login);
+            assertThat(stop.work()).isEqualTo("answer:" + shopping.id());
+            assertThat(stop.place()).isEqualTo("naver-shopping 로그인");
+            assertThat(stop.name()).isEqualTo("두유 주문해 줘");
+            assertThat(stop.stoppedAt()).isEqualTo(opened);
+        });
+    }
+
+
+    @Test
+    @DisplayName("만료된 로그인 카드는 다시 열었거나 여는 중이거나 사이트가 막았거나 사람이 없는 실행이 띄웠으면 빠지고, 다시 열기에 실패해 되돌아온 카드는 든다")
+    void skipsReopenedLogin() {
+        for (String dispatch : List.of("REOPENING", "REOPENED", "BLOCKED")) {
+            fixture.loginDispatch(expired(turn(archive(), dispatch)), dispatch);
+        }
+        AgentExecution scheduled = turn(archive(), "예약 작업");
+        fixture.unattended(scheduled);
+        expired(scheduled);
+        UUID givenBack = expired(turn(archive(), "되돌아온 일"));
+
+        assertThat(collect()).extracting(Stop::keys).containsExactly(List.of("action:" + givenBack));
+
+        fixture.loginDispatch(givenBack, "REOPENED");
+        assertThat(collect()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("만료된 로그인 뒤 같은 일에 새 판정 줄이 있거나 바로 다음 내 글의 turn 이 같은 플러그인을 썼으면 이어진 일로 빼고, 다른 플러그인이나 사람이 없는 turn 이면 든다")
+    void skipsContinuedLogin() {
+        AgentExecution retried = turn(archive(), "같은 일에서 다시 한 일");
+        expired(retried);
+        fixture.action(retried, "naver-shopping", "search_products", "READ", "SUCCEEDED", retried.startedAt().plusSeconds(600), null);
+        Conversation continued = archive();
+        expired(turn(continued, "두유 주문해 줘"));
+        AgentExecution reply = turn(continued, "로그인했어 이어서 해 줘");
+        fixture.action(reply, "naver-shopping", "search_products", "READ", "SUCCEEDED", reply.startedAt().plusSeconds(61), null);
+        Conversation other = archive();
+        UUID otherLogin = expired(turn(other, "우유 주문해 줘"));
+        AgentExecution mail = turn(other, "메일 찾아 줘");
+        fixture.action(mail, "gmail", "search_mail", "READ", "SUCCEEDED", mail.startedAt().plusSeconds(61), null);
+        Conversation checked = archive();
+        UUID checkedLogin = expired(turn(checked, "빵 주문해 줘"));
+        AgentExecution briefing = turn(checked, null);
+        fixture.unattended(briefing);
+        fixture.action(briefing, "naver-shopping", "search_products", "READ", "SUCCEEDED", briefing.startedAt().plusSeconds(61), null);
+
+        assertThat(collect()).extracting(Stop::keys)
+            .containsExactly(List.of("action:" + otherLogin), List.of("action:" + checkedLogin));
+    }
+
+
+    @Test
+    @DisplayName("비서의 브라우저 로그인이 만료된 뒤 다음 내 글의 turn 이 같은 사이트를 썼을 때만 이어진 일로 빼고, 다른 사이트의 로그인 카드를 띄웠으면 둘 다 든다")
+    void expiredBrowserLoginNeedsSameSite() {
+        Conversation same = archive();
+        AgentExecution sameTurn = turn(same, "네이버에서 찾아 줘");
+        browserSite(sameTurn, "nid.naver.com");
+        browserLogin(expired(sameTurn));
+        browserSite(turn(same, "로그인했어"), "shopping.naver.com");
+        Conversation other = archive();
+        AgentExecution otherTurn = turn(other, "네이버에서 찾아 줘");
+        browserSite(otherTurn, "nid.naver.com");
+        UUID naver = browserLogin(expired(otherTurn));
+        AgentExecution eleven = turn(other, "11번가에서 찾아 줘");
+        browserSite(eleven, "www.11st.co.kr");
+        UUID elevenLogin = browserLogin(expired(eleven));
+
+        assertThat(collect()).extracting(Stop::keys).containsExactly(List.of("action:" + naver), List.of("action:" + elevenLogin));
+    }
+
+
+    @Test
+    @DisplayName("하위 작업이 띄운 만료된 로그인 카드는 옆 하위 작업이 더 돌았어도 들고, 일을 그만뒀거나 그 하위 작업이 다시 돌았거나 사람이 없는 실행에서 올라온 일이면 빠진다")
+    void collectsExpiredSubtaskLogin() {
+        AgentExecution answer = turn(room, "장보기 맡겨 줘");
+        AgentExecution waiting = workRun(answer, "두유 주문", "LOGIN_EXPIRED");
+        UUID login = expired(waiting);
+        AgentExecution sibling = workRun(answer, "메일 정리", "SUCCEEDED");
+        fixture.action(sibling, "gmail", "search_mail", "READ", "SUCCEEDED", sibling.startedAt().plusSeconds(600), null);
+        AgentExecution stopped = workRun(turn(archive(), "그만둔 일"), "우유 주문", "LOGIN_EXPIRED");
+        UUID stoppedLogin = expired(stopped);
+        jdbc.update("UPDATE delegated_subtask SET work_stopped_at = ? WHERE id = (SELECT subtask_id FROM agent_execution WHERE id = ?)",
+            Timestamp.from(NOW), stopped.id());
+        expired(workRun(turn(archive(), "다시 돈 일"), "빵 주문", "SUCCEEDED"));
+        AgentExecution promoted = workRun(turn(archive(), "올라온 일"), "과일 주문", "LOGIN_EXPIRED");
+        expired(promoted);
+        jdbc.update("UPDATE delegated_subtask SET origin_execution_id = NULL WHERE id = (SELECT subtask_id FROM agent_execution WHERE id = ?)",
+            promoted.id());
+
+        assertThat(collect()).singleElement().satisfies(stop -> {
+            assertThat(stop.keys()).containsExactly("action:" + login);
+            assertThat(stop.name()).isEqualTo("두유 주문");
+        });
+        assertThat(briefingStops.revisit(owner, List.of("action:" + stoppedLogin), NOW.minus(WINDOW), room.id()))
+            .extractingByKey("action:" + stoppedLogin)
+            .satisfies(revisit -> assertThat(revisit.state()).isEqualTo(RevisitState.CARD_STOPPED));
+    }
+
+
+    @Test
     @DisplayName("플러그인이나 내 브라우저를 쓴 답의 답하지 않은 선택 카드는 들고, 답 꼴로 답했거나 입력창 답으로 같은 플러그인 일이 이어졌거나 도구가 일이 아니면 빠진다")
     void collectsAskStops() {
         Conversation plugin = archive();
@@ -423,6 +531,19 @@ class BriefingStopsTest {
 
     private List<Stop> collect() {
         return briefingStops.collect(owner, NOW, WINDOW);
+    }
+
+
+    /** 그 실행이 띄웠고 20초 뒤 시간이 지나 닫힌 로그인 카드다. */
+    private UUID expired(AgentExecution run) {
+        return fixture.expiredLogin(run, run.startedAt().plusSeconds(1), run.startedAt().plusSeconds(21));
+    }
+
+
+    /** 그 카드를 비서가 「내 브라우저」 에서 낸 로그인 카드로 바꾼다. 사이트와 상관없이 플러그인 번호가 같다. */
+    private UUID browserLogin(UUID card) {
+        jdbc.update("UPDATE connector_action SET connector_id = 'fos-assistant' WHERE public_id = ?", FinishedWorkFixture.bytes(card));
+        return card;
     }
 
 

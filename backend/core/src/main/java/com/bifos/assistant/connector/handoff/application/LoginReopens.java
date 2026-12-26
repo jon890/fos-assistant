@@ -6,6 +6,7 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.handoff.application.dto.ExpiredLoginState;
 import com.bifos.assistant.connector.handoff.application.dto.ExpiredLoginView;
 import com.bifos.assistant.connector.handoff.application.dto.LoginReopen;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
@@ -23,6 +24,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -220,6 +222,39 @@ public class LoginReopens implements LoginCardReopenable {
         blockedByNewer(cards.stream().filter(card -> states.get(card.id()) == LoginReopen.AVAILABLE).toList())
             .forEach(id -> states.put(id, LoginReopen.BLOCKED));
         return states;
+    }
+
+
+    /** 시간이 지나 닫힌 로그인 카드마다 기다리던 일의 지금 상태를 공개 번호로 찾게 돌려준다. 만료되지 않은 카드는 넣지 않는다. */
+    Map<UUID, ExpiredLoginState> waiting(List<ConnectorAction> cards) {
+        var closed = cards.stream().filter(LoginReopens::expired).toList();
+        Map<Long, LoginReopen> reopens = of(closed);
+        return closed.stream().collect(Collectors.toMap(ConnectorAction::publicId, card -> waiting(card, reopens.get(card.id()))));
+    }
+
+
+    private ExpiredLoginState waiting(ConnectorAction card, LoginReopen reopen) {
+        String dispatch = card.loginDispatch();
+        if (LoginCardDispatch.REOPENING.equals(dispatch) || LoginCardDispatch.REOPENED.equals(dispatch)) {
+            return ExpiredLoginState.CONTINUED;
+        }
+        if (!LoginCardDispatch.REOPENABLE.equals(dispatch) || reopen == LoginReopen.BLOCKED) {
+            return ExpiredLoginState.BLOCKED;
+        }
+        Long subtaskId = executions.findSubtaskId(card.originExecutionId());
+        return subtaskId == null ? ExpiredLoginState.ANSWER
+            : subtasks.findById(subtaskId).map(LoginReopens::waiting).orElse(ExpiredLoginState.CONTINUED);
+    }
+
+
+    private static ExpiredLoginState waiting(DelegatedSubtask row) {
+        if (row.promoted()) {
+            return ExpiredLoginState.UNATTENDED;
+        }
+        if (row.workStoppedAt() != null || row.status() == SubtaskStatus.STOPPED) {
+            return ExpiredLoginState.STOPPED;
+        }
+        return row.status() == SubtaskStatus.LOGIN_EXPIRED ? ExpiredLoginState.SUBTASK : ExpiredLoginState.CONTINUED;
     }
 
 

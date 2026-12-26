@@ -13,6 +13,7 @@ import com.bifos.assistant.chat.reply.domain.AnswerBlocks;
 import com.bifos.assistant.chat.turn.application.OwnConversations;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
+import com.bifos.assistant.connector.handoff.application.dto.ExpiredLoginState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
@@ -55,6 +56,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -217,6 +219,8 @@ public class BriefingStops {
         private Set<String> boardKeys = Set.of();
         private List<StopActionRow> rows = List.of();
         private Map<Long, Conversation> active = Map.of();
+        /** 시간이 지나 닫힌 로그인 카드마다 기다리던 일의 지금 상태다. */
+        private Map<UUID, ExpiredLoginState> expiredLogins = Map.of();
         /** 답하지 않은 채 하위 작업이 끝난 질문의 열쇠와 그 까닭이다. 다시 볼 때 답함과 구분한다. */
         private final Map<String, RevisitState> closedQuestions = new HashMap<>();
 
@@ -341,8 +345,9 @@ public class BriefingStops {
             active = conversations.activeOf(owner, interest);
             active.values().stream().filter(conversation -> !conversation.purpose().isCheck()).forEach(this::cards);
 
+            expiredLogins = works.expiredLogins(owner.id(), rows.stream().filter(StopActionRow::expiredLogin).map(StopActionRow::publicId).toList());
             rows.stream().filter(row -> row.stop() || wanted.contains(ACTION + row.publicId())).forEach(this::action);
-            rows.stream().filter(row -> row.need() != null && row.handoffClosedAt() != null)
+            rows.stream().filter(row -> row.need() != null && row.handoffClosedAt() != null && !row.expiredLogin())
                 .forEach(row -> verdicts.add(new Verdict(ACTION + row.publicId(), workOf(row), "HANDOFF_CLOSED_" + row.handoffOutcome())));
             judgedConversations.stream().filter(active::containsKey).forEach(this::asks);
         }
@@ -397,10 +402,12 @@ public class BriefingStops {
 
 
         private void action(StopActionRow row) {
+            Instant expiredAt = row.expired() ? row.decidedAt()
+                : expiredLogins.get(row.publicId()) == ExpiredLoginState.ANSWER ? row.handoffClosedAt() : null;
             Card card = cardOfAction.get(row.publicId());
             Long root = root(row.originExecutionId());
             found.add(new Found(ACTION + row.publicId(), row.stoppedAt(), row.conversationId(), workOf(row), card,
-                root == null ? Set.of() : Set.of(root), root, row.publicId(), null, row.expired() ? row.decidedAt() : null, null));
+                root == null ? Set.of() : Set.of(root), root, row.publicId(), null, expiredAt, null));
         }
 
 
@@ -465,6 +472,10 @@ public class BriefingStops {
             if (stop.card() != null && stop.card().state() == TaskCardState.STOPPED && !released.containsKey(stop.key())) {
                 return RevisitState.CARD_STOPPED;
             }
+            RevisitState login = expiredLogin(stop);
+            if (login != RevisitState.OPEN) {
+                return login;
+            }
             boolean continued = stop.expiredAt() != null && rows.stream()
                 .anyMatch(row -> row.createdAt().isAfter(stop.expiredAt()) && stop.work().equals(workOf(row)));
             if (continued) {
@@ -479,12 +490,40 @@ public class BriefingStops {
 
 
         /**
-         * 열린 넘기기 뒤 같은 일에서 같은 플러그인의 승인한 쓰기가 성공했는가. 성공했으면 그 일은 넘기기를 지나 끝났다. 승인 대기와 만료 승인은 보지 않는다. 한
+         * 시간이 지나 닫힌 로그인 카드가 풀린 까닭이다. 만료된 로그인이 아니거나 아직 멈춤이면 {@link RevisitState#OPEN} 이다. 하위 작업의 카드는 옆 하위 작업이
+         * 더 돌아 새 판정 줄을 남겨도 그 하위 작업이 만료로 끝난 채면 멈춤이다.
+         */
+        private RevisitState expiredLogin(Found stop) {
+            ExpiredLoginState login = stop.actionId() == null ? null : expiredLogins.get(stop.actionId());
+            if (login == null) {
+                return RevisitState.OPEN;
+            }
+            return switch (login) {
+                case CONTINUED -> RevisitState.EXPIRED_CONTINUED;
+                case BLOCKED -> RevisitState.LOGIN_BLOCKED;
+                case STOPPED -> RevisitState.CARD_STOPPED;
+                case UNATTENDED -> RevisitState.UNATTENDED;
+                case ANSWER, SUBTASK -> nextTurnContinued(stop) ? RevisitState.EXPIRED_CONTINUED : RevisitState.OPEN;
+            };
+        }
+
+
+        /** 카드가 만료된 뒤 바로 다음 내 글로 돈 turn 이 같은 플러그인이나 같은 사이트의 일을 했는가. */
+        private boolean nextTurnContinued(Found stop) {
+            Instant closedAt = rows.stream().filter(row -> stop.actionId().equals(row.publicId())).map(StopActionRow::handoffClosedAt)
+                .findFirst().orElse(null);
+            return closedAt != null && BriefingStopTypes.loginContinued(stop.roots(),
+                queries.findOwnTurnsSince(stop.conversationId(), closedAt, Limit.of(1)), plugins, browserSites);
+        }
+
+
+        /**
+         * 넘기기(열린 것과 만료된 로그인) 뒤 같은 일에서 같은 플러그인의 승인한 쓰기가 성공했는가. 성공했으면 그 일은 넘기기를 지나 끝났다. 승인 대기와 만료 승인은 보지 않는다. 한
          * 일에서 메일 두 통을 보내다 하나만 승인한 것처럼, 다른 승인의 성공이 그 승인을 풀지 않는다. 선택 카드와 질문도 보지 않는다.
          */
         private boolean laterSucceeded(Found stop) {
             Optional<StopActionRow> handoff = stop.actionId() == null ? Optional.empty() : rows.stream()
-                .filter(row -> stop.actionId().equals(row.publicId()) && row.openHandoff())
+                .filter(row -> stop.actionId().equals(row.publicId()) && (row.openHandoff() || row.expiredLogin()))
                 .findFirst();
             return handoff.isPresent() && rows.stream().anyMatch(row -> row.status() == ActionStatus.SUCCEEDED
                 && !row.publicId().equals(stop.actionId())

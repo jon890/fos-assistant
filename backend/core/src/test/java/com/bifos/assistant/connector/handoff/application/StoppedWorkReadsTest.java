@@ -31,7 +31,7 @@ class StoppedWorkReadsTest {
     private final HandoffLoginDisplays displays = mock(HandoffLoginDisplays.class);
     private final HandoffSiteNames siteNames = new HandoffSiteNames(handoffs, tabs, cardKeys(), displays);
     private final StoppedWorkReads reads = new StoppedWorkReads(mock(DelegatedTaskCards.class), actions, siteNames, handoffs,
-        mock(HandoffButtons.class));
+        mock(HandoffButtons.class), mock(LoginReopens.class));
 
 
     @Test

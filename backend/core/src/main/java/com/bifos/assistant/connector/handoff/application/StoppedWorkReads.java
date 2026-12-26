@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.handoff.application.dto.ExpiredLoginState;
 import com.bifos.assistant.connector.handoff.application.dto.StopActionState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
@@ -10,6 +11,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +32,7 @@ public class StoppedWorkReads {
     private final HandoffSiteNames siteNames;
     private final ConnectorHandoffs handoffs;
     private final HandoffButtons buttons;
+    private final LoginReopens reopens;
 
 
     /** 그 대화의 맡긴 일 카드와 일 카드마다 판정 줄과 묶인 실행이다. 화면의 카드와 같은 계산이다. */
@@ -46,6 +49,13 @@ public class StoppedWorkReads {
             return List.of();
         }
         return actions.findByUserIdAndPublicIdIn(userId, publicIds).stream().map(StopActionState::of).toList();
+    }
+
+
+    /** 그 사용자의 시간이 지나 닫힌 로그인 카드마다 기다리던 일의 지금 상태다. 남의 줄과 만료되지 않은 줄은 빠진다. */
+    @Transactional(readOnly = true)
+    public Map<UUID, ExpiredLoginState> expiredLogins(Long userId, Collection<UUID> publicIds) {
+        return publicIds.isEmpty() ? Map.of() : reopens.waiting(actions.findByUserIdAndPublicIdIn(userId, publicIds));
     }
 
 
