@@ -1400,7 +1400,7 @@ action을 지우면 실행 내용도 지운다.
 
 ### 지운 발견·문제 후보 표
 
-`proactive_check_finding`(결과 블록의 발견 하나)과 `proactive_check_problem`(버전 3 의 문제 후보 하나, [ADR-093](adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md))은 `V20261105040322` 가 지웠다. 쓰임이던 다음 입력은 제안 줄과 `proactive_check.report_json` 이 갖고, 받아들인 문제 키는 `report_json` 에 남는다([`docs/features/proactive/proactive/design.md`](../../docs/features/proactive/proactive/design.md)).
+`proactive_check_finding`(결과 블록의 발견 하나)과 `proactive_check_problem`(버전 3 의 문제 후보 하나, [문제 후보 규칙](../../docs/features/proactive/proactive/README.md#문제-후보-규칙))은 `V20261105040322` 가 지웠다. 쓰임이던 다음 입력은 제안 줄과 `proactive_check.report_json` 이 갖고, 받아들인 문제 키는 `report_json` 에 남는다([`docs/features/proactive/proactive/design.md`](../../docs/features/proactive/proactive/design.md)).
 
 ## 품질 확인 표
 
