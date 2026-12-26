@@ -169,7 +169,7 @@ class ConnectorRelayOAuthTest {
         remote.start();
         when(connector.readCatalog()).thenReturn(List.of(new ConnectorManifest(
             REMOTE, "원격 파일", "", List.of(), "search", "remote", 1,
-            List.of(new ConnectorTool("search", "READ", "NONE", "찾기", null), new ConnectorTool("create", "WRITE", "ASK", "만들기", null)),
+            List.of(new ConnectorTool("search", "READ", "none", "찾기", null), new ConnectorTool("create", "WRITE", "required", "만들기", null)),
             List.of(), null, false, false, null, null, null, null, null, null, null,
             new ConnectorOAuthDeclaration("google", AppScope.SHARED, List.of(), "https://accounts.example.test/settings", null),
             List.of(), List.of(), null, null, false, ConnectorTransport.REMOTE,
