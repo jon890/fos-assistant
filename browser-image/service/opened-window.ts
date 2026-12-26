@@ -56,6 +56,8 @@ class Child {
   private allowed: (url: string) => boolean = () => false;
   /** 보내도 되는지 정하기 전에 멈춘 문서 요청이다. 정하면 없앤다. */
   private held?: unknown[] = [];
+  /** 문서 요청이 한 번이라도 멈췄는가. */
+  private seen = false;
   // 양식으로 연 창은 첫 요청이 POST 다. 그 뒤에 문서가 스스로 보내는 양식은 누르기가 보낸 것이 아니라 막는다
   private first = true;
   private readonly written = new Set<string>();
@@ -78,13 +80,14 @@ class Child {
     return (this.starting ??= this.guardAndRun());
   }
 
-  /** 닫아도 요청이 나가지 않을 때까지 기다린다. 이미 요청을 보내기로 한 창이면 바로 끝난다. */
+  /** 닫아도 요청이 나가지 않을 때까지 기다린다. 첫 요청이 아직 오지 않았으면 와도 보내지 않고 붙잡는다. */
   async caught(): Promise<void> {
     await this.starting;
+    if (!this.seen) this.held = [];
     while (
       this.ran !== undefined &&
       !this.gone &&
-      this.held?.length === 0 &&
+      !this.seen &&
       performance.now() - this.ran < FIRST_MS
     )
       await pause(TICK_MS);
@@ -117,9 +120,9 @@ class Child {
   }
 
   event(method: string, params: Record<string, unknown>): void {
-    if (method === "Fetch.requestPaused" && this.held) {
-      this.held.push(params);
-      return;
+    if (method === "Fetch.requestPaused") {
+      this.seen = true;
+      if (this.held) return void this.held.push(params);
     }
     if (method === "Page.frameNavigated") {
       const frame = params.frame as { parentId?: string; url: string };
@@ -203,6 +206,8 @@ export class OpenedWindows {
   private kept?: Child;
   private done = false;
   private taken = () => false;
+  /** 연결을 끊었는가. */
+  private cut = false;
 
   private constructor(
     cdp: ScreenCdp,
@@ -280,6 +285,16 @@ export class OpenedWindows {
     await this.cdp.send("Target.getTargets").catch(() => {});
   }
 
+  private disconnect(): void {
+    this.cdp.close();
+    this.cut = true;
+  }
+
+  /** 닫기를 시작했으면 연결이 끊길 때까지 기다린다. */
+  async ended(signal?: AbortSignal): Promise<void> {
+    while (this.done && !this.cut) await pause(TICK_MS, undefined, { signal });
+  }
+
   /** 누르기가 창을 열었는가. */
   get any(): boolean {
     return this.children.size > 0;
@@ -342,8 +357,8 @@ export class OpenedWindows {
         }
       }),
     ).finally(() => {
-      if (this.kept) setTimeout(() => this.cdp.close(), LEAVE_MS).unref();
-      else this.cdp.close();
+      if (this.kept) setTimeout(() => this.disconnect(), LEAVE_MS).unref();
+      else this.disconnect();
     });
     await Promise.race([
       closing.catch(() => {}),

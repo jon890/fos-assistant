@@ -70,7 +70,17 @@ async function faked(refuse?: string) {
       remaining: () => remaining,
     });
   const closed = () => sent.filter((each) => /^(닫기|연결)/.test(each));
-  return { sent, attach, request, open, settle, close, closed, hidden };
+  return {
+    sent,
+    attach,
+    request,
+    open,
+    settle,
+    close,
+    closed,
+    hidden,
+    opened,
+  };
 }
 
 test("누르기가 끝났을 때 창이 둘이면 어느 창의 요청도 보내지 않고 둘 다 닫은 뒤에 연결을 끊는다", async () => {
@@ -97,6 +107,22 @@ test("버릴 창이 아직 첫 요청을 보내지 않았으면 그 요청을 �
   assert.ok(!sent.some((each) => each.endsWith("Fetch.continueRequest")));
 });
 
+test("판정을 시작한 창도 첫 요청을 보내지 않았으면 그 요청을 붙잡은 뒤에 닫는다", async () => {
+  const { sent, open, attach, request, settle, close } = await faked();
+  await attach("B", "A");
+  const settling = settle();
+  await pause(100);
+  await open("C", "A");
+  assert.equal(await settling, false);
+  const closing = close();
+  await pause(300);
+  assert.ok(!sent.includes("닫기 B"), "요청을 붙잡기 전에 닫았다");
+  request("B");
+  await closing;
+  assert.ok(sent.includes("닫기 B"));
+  assert.ok(!sent.some((each) => each.endsWith("Fetch.continueRequest")));
+});
+
 test("요청을 보내지 않는 빈 창은 상한까지만 기다리고 닫는다", async () => {
   const { attach, close, closed } = await faked();
   await attach("B", "A");
@@ -119,15 +145,21 @@ test("닫기를 시작한 뒤에 열린 창은 붙잡지도 닫지도 않는다"
 });
 
 test("남은 시간이 모자라면 먼저 답하고, 닫힐 창은 숨긴 채 요청을 붙잡은 뒤에 닫는다", async () => {
-  const { attach, request, close, closed, hidden } = await faked();
+  const { attach, request, close, closed, hidden, opened } = await faked();
   await attach("B", "A");
   await close(100);
   assert.deepEqual(closed(), []);
   assert.deepEqual([...hidden], ["B"]);
+  // 다음 누르기의 감시는 이 연결이 끊긴 뒤에 켠다. 겹치면 이 연결이 다음 창을 먼저 풀어 요청이 나간다
+  let ended = false;
+  const ending = opened.ended().then(() => (ended = true));
+  await pause(20);
+  assert.equal(ended, false, "연결이 남았는데 끝났다고 알렸다");
   request("B");
   await until(async () => closed().length === 2);
   assert.deepEqual(closed(), ["닫기 B", "연결 끊기"]);
   assert.equal(hidden.size, 0);
+  await ending;
 });
 
 test("검사를 걸지 못한 새 창은 풀지 않고 닫는다", async () => {
