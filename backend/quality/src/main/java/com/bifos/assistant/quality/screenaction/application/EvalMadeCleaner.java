@@ -42,7 +42,9 @@ public class EvalMadeCleaner {
     public static final String REJECTED_WORKSPACE_PATH = "rejected-workspace-path";
     /** 문항 준비가 만든 개인 요령. 값은 요령 번호다. 만든 직후 적는다. 같은 열쇠가 이미 있어 만들지 않았으면 적지 않아, 원래 있던 요령을 지우지 않는다. */
     public static final String TASK_KNOWLEDGE = "task-knowledge";
-    /** 문항 준비가 만든 기억. 값은 기억 번호다. 만든 직후 적는다. 만들지 못한 기억은 적지 않아, 원래 있던 기억을 지우지 않는다. */
+    /** 문항 준비가 만들 기억의 제목. 만들기 전에 적어, 번호를 적기 전에 멈춰도 지운다. 같은 제목이 이미 있으면 적지 않아, 원래 있던 기억을 지우지 않는다. */
+    public static final String MEMORY_TITLE = "memory-title";
+    /** 문항 준비가 만든 기억. 값은 기억 번호다. 만든 직후 적는다. 문항이 제목을 고쳐도 이 번호로 지운다. */
     public static final String MEMORY = "memory";
     /** 문항이 「직접 할게요」 로 쥔 브라우저. 값은 가져온 대화의 공개 번호다. */
     public static final String BROWSER_HOLD = "browser-hold";
@@ -79,6 +81,10 @@ public class EvalMadeCleaner {
                     case VAULT_ITEM -> gone(() -> vault.delete(user.id(), Long.valueOf(thing.id())), ErrorCode.ARTIFACT_NOT_FOUND);
                     case WORKSPACE_PATH -> made.contains(rejectedPath(thing)) || cleanWorkspacePath(user, thing.id());
                     case TASK_KNOWLEDGE -> gone(() -> knowledge.delete(user, Long.valueOf(thing.id())), ErrorCode.MEMORY_NOT_FOUND);
+                    case MEMORY_TITLE -> {
+                        memories.eraseTitled(user, thing.id());
+                        yield true;
+                    }
                     case MEMORY -> {
                         // 대화가 지웠거나 합친 기억도 그 메서드가 끝까지 지우고, 이미 없으면 아무것도 하지 않는다
                         memories.erase(user, Long.valueOf(thing.id()));

@@ -106,7 +106,8 @@ class EvalMemoriesTest {
 
         assertThat(actions.prepare(user, question(PREFERENCE, ARCHIVED), trail)).isNull();
 
-        assertThat(made).extracting(MadeThing::kind).containsExactly(EvalMadeCleaner.MEMORY, EvalMadeCleaner.MEMORY);
+        assertThat(made).extracting(MadeThing::kind).containsExactly(EvalMadeCleaner.MEMORY_TITLE, EvalMadeCleaner.MEMORY,
+            EvalMadeCleaner.MEMORY_TITLE, EvalMadeCleaner.MEMORY);
         assertThat(trail.prepared()).as("정리 후보가 고르는 개인 요령의 차례와 섞이지 않는다").isEmpty();
         Memory preference = memories.findById(trail.preparedMemories().getFirst()).orElseThrow();
         assertThat(preference.title()).isEqualTo(PREFERENCE.title());
@@ -134,10 +135,28 @@ class EvalMemoriesTest {
 
         assertThat(actions.prepare(user, question(PREFERENCE, ARCHIVED), trail)).isEqualTo("기억 2 을 준비하지 못했어요 MEMORY_DOCUMENT_EXISTS");
 
-        assertThat(made).hasSize(1);
+        assertThat(made).as("원래 있던 기억의 제목은 적지 않는다").hasSize(2);
         assertThat(cleaner.clean(user, made, false)).isTrue();
         assertThat(memories.findById(trail.preparedMemories().getFirst())).isEmpty();
         assertThat(memories.findById(existing)).isPresent();
+    }
+
+
+    @Test
+    @DisplayName("기억을 만든 뒤 번호를 적지 못하고 멈춰도 먼저 적은 제목으로 지운다")
+    void cleansMemoryWhoseNumberWasNotRecorded() {
+        trail.recordsTo(thing -> {
+            if (thing.kind().equals(EvalMadeCleaner.MEMORY)) {
+                throw new IllegalStateException("the run has ended");
+            }
+            made.add(thing);
+        });
+        assertThatThrownBy(() -> actions.prepare(user, question(PREFERENCE), trail)).isInstanceOf(IllegalStateException.class);
+        assertThat(prepared.exists(user, PREFERENCE.title())).isTrue();
+
+        assertThat(cleaner.clean(user, made, true)).isTrue();
+
+        assertThat(prepared.exists(user, PREFERENCE.title())).isFalse();
     }
 
 
@@ -186,6 +205,7 @@ class EvalMemoriesTest {
         assertThatThrownBy(() -> prepared.erase(person, own))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.FORBIDDEN));
         assertThat(cleaner.clean(person, List.of(new MadeThing(EvalMadeCleaner.MEMORY, own.toString())), true)).isFalse();
+        assertThat(cleaner.clean(person, List.of(new MadeThing(EvalMadeCleaner.MEMORY_TITLE, "사람의 기억")), true)).isFalse();
 
         assertThat(memories.findByScopeAndOwnerUserIdAndStatusOrderByIdAsc(MemoryScope.USER, person.id(), MemoryStatus.ACCEPTED))
             .extracting(Memory::id).containsExactly(own);
@@ -200,7 +220,8 @@ class EvalMemoriesTest {
         Long shared = memories.save(Memory.accepted(MemoryScope.GROUP, null, GROUP, "그룹의 기억", "본문", MemoryPlacement.core(MemoryRetrieval.SEARCH),
             person.id(), Instant.now())).id();
 
-        cleaner.clean(user, List.of(new MadeThing(EvalMadeCleaner.MEMORY, own.toString()), new MadeThing(EvalMadeCleaner.MEMORY, shared.toString())), true);
+        cleaner.clean(user, List.of(new MadeThing(EvalMadeCleaner.MEMORY, own.toString()), new MadeThing(EvalMadeCleaner.MEMORY, shared.toString()),
+            new MadeThing(EvalMadeCleaner.MEMORY_TITLE, "사람의 기억"), new MadeThing(EvalMadeCleaner.MEMORY_TITLE, "그룹의 기억")), true);
 
         assertThat(memories.findById(own)).isPresent();
         assertThat(memories.findById(shared)).isPresent();

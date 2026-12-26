@@ -14,6 +14,7 @@ import com.bifos.assistant.quality.expect.domain.SavedKinds;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -31,22 +32,32 @@ public class EvalMemories {
 
 
     /**
-     * 적은 순서로 기억을 만들고 만들 때마다 번호를 문항 줄에 적는다. 중간에 실패해도 앞에서 만든 것은 비우기가 지운다.
+     * 적은 순서로 기억을 만든다. 만들기 전에 제목을, 만든 뒤에 번호를 문항 줄에 적는다. 번호를 적기 전에 멈춰도 비우기가 제목으로 찾아 지운다. 원래 있던
+     * 기억을 지우지 않게, 같은 제목이 이미 있으면 제목을 적지 않고 끝낸다.
      *
      * @return 준비하지 못한 까닭. 했으면 null
      */
     String prepare(CurrentUser user, EvalQuestion question, EvalActionTrail trail) {
         for (EvalMemorySetup item : question.setup().memories()) {
+            if (memories.exists(user, item.title())) {
+                return problem(trail, ErrorCode.MEMORY_DOCUMENT_EXISTS);
+            }
+            trail.made(EvalMadeCleaner.MEMORY_TITLE, item.title());
             Long id;
             try {
                 id = memories.prepare(user, new EvaluationMemory(item.title(), item.content(), item.collection(), new MemoryKinds(item.kinds()), item.archived()));
             } catch (ApiException ex) {
-                return "기억 " + (trail.preparedMemories().size() + 1) + " 을 준비하지 못했어요 " + ex.code().name();
+                return problem(trail, ex.code());
             }
             trail.made(EvalMadeCleaner.MEMORY, String.valueOf(id));
             trail.preparedMemory(id);
         }
         return null;
+    }
+
+
+    private static String problem(EvalActionTrail trail, ErrorCode code) {
+        return "기억 " + (trail.preparedMemories().size() + 1) + " 을 준비하지 못했어요 " + code.name();
     }
 
 
