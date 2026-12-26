@@ -10,7 +10,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.ProviderCredentials;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
-import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
+import com.bifos.assistant.subscription.infra.repository.ProviderCredentialRepository;
 import com.bifos.assistant.subscription.infra.ProviderCredentialsCodec;
 import java.time.Clock;
 import java.util.List;

@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.contentdraft.infra;
+package com.bifos.assistant.chat.contentdraft.infra.projection;
 
 /**
  * 정리할 원고가 있는 대화 하나다.

@@ -1,4 +1,4 @@
-package com.bifos.assistant.proactive.seed;
+package com.bifos.assistant.proactive.seed.infra.repository;
 
 import com.bifos.assistant.testsupport.MysqlIntegrationTest;
 

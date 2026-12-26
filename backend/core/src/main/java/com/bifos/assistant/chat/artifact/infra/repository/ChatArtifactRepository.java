@@ -1,5 +1,9 @@
-package com.bifos.assistant.chat.artifact.infra;
+package com.bifos.assistant.chat.artifact.infra.repository;
 
+import com.bifos.assistant.chat.artifact.infra.projection.ArtifactVaultRow;
+import com.bifos.assistant.chat.artifact.infra.projection.ArtifactVaultPart;
+import com.bifos.assistant.chat.artifact.infra.projection.ArtifactVaultMetaRow;
+import com.bifos.assistant.chat.artifact.infra.projection.ArtifactPutFileRow;
 import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.type.AutoVaultState;
 import com.bifos.assistant.chat.artifact.domain.type.VaultOrigin;

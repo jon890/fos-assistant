@@ -38,7 +38,7 @@ import com.bifos.assistant.followup.application.dto.FollowUpPatch;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.followup.domain.FollowUp;
-import com.bifos.assistant.followup.infra.FollowUpRepository;
+import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
 import com.bifos.assistant.followup.presentation.ConversationFollowUpController;
 import com.bifos.assistant.followup.presentation.FollowUpController;
 import com.bifos.assistant.shared.auth.CurrentUser;
