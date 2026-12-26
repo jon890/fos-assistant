@@ -544,7 +544,7 @@ class NextStepHabitTurnTest {
     private void cardDone(Long originExecutionId) {
         stub().willReturn(result("run", "failed", null));
         assertThatThrownBy(() -> chat.stream(dad, conversation.id(), "다 했어요", null, List.of(), null, null, PlanEdit.NONE, TextSource.CARD,
-            originExecutionId, event -> {
+            originExecutionId, null, event -> {
             })).isInstanceOf(ApiException.class);
     }
 

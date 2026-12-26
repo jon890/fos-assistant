@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.conversation.application;
 
+import com.bifos.assistant.chat.conversation.domain.Followed;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
@@ -81,21 +82,22 @@ public class PendingMessageStore {
     }
 
 
-    /** 대화의 대기 줄을 모두 멈추거나 푼다. */
+    /** 대화의 대기 줄을 모두 멈추거나 푼다. 멈추면 서버가 넣은 글도 먼저 보내지 않는다. 사용자가 멈춘 직후 그 글이 저절로 돌지 않게 한다. */
     @Transactional
     public PendingMessages hold(Long conversationId, boolean held) {
-        return change(conversationId, queue -> queue.withHeld(held));
+        return change(conversationId, queue -> held ? queue.withHeld(true).withoutSendFirst(queue.ids()) : queue.withHeld(false));
     }
 
 
     /**
-     * {@code ids} 의 글이 하나라도 남아 있으면 대기 줄을 멈춘다. 남았는지 보는 것과 멈추는 것이 한 트랜잭션이다.
+     * {@code ids} 의 글이 하나라도 남아 있으면 대기 줄을 멈춘다. 남았는지 보는 것과 멈추는 것이 한 트랜잭션이다. 보내지 못한 그 글은 멈춘
+     * 줄에서 먼저 보내지 않는다. 같은 실패를 되풀이하지 않게 한다.
      *
      * @return 남은 글이 있어 멈췄다
      */
     @Transactional
     public boolean holdIfAnyLeft(Long conversationId, Collection<Long> ids) {
-        return change(conversationId, queue -> queue.containsAny(ids) ? queue.withHeld(true) : queue).containsAny(ids);
+        return change(conversationId, queue -> queue.containsAny(ids) ? queue.withHeld(true).withoutSendFirst(ids) : queue).containsAny(ids);
     }
 
 
@@ -139,7 +141,8 @@ public class PendingMessageStore {
             List<StoredItem> items = queue.items().stream()
                 .map(item -> new StoredItem(item.id(), item.content(), item.createdAt().toString(), item.replyMessageId(), item.resume(),
                     nameOf(item.judgment()), item.judgedExecutionId(), textOf(item.judgedSince()), choicesOf(item.planEdit()), item.planEdit().workId(), item.beforeRun() ? true : null,
-                    item.directQuestion() ? true : null, item.source().card(), item.source().button(), item.originExecutionId(), item.evaluation() ? true : null))
+                    item.directQuestion() ? true : null, item.source().card(), item.source().button(), item.originExecutionId(), item.evaluation() ? true : null,
+                    item.followed().executionId(), item.followed().serverAdded() ? true : null, item.followed().sendFirst() ? true : null))
                 .toList();
             return JSON.writeValueAsString(new Stored(VERSION, queue.held(), items));
         }
@@ -148,7 +151,8 @@ public class PendingMessageStore {
                 item.id(), item.content(), item.createdAt().toString(), item.messageId(), item.steering() ? true : null,
                 item.replyMessageId(), item.resume(), nameOf(item.judgment()), item.judgedExecutionId(), textOf(item.judgedSince()),
                 choicesOf(item.planEdit()), item.planEdit().workId(), item.beforeRun() ? true : null, item.directQuestion() ? true : null,
-                item.source().card(), item.source().button(), item.originExecutionId(), item.evaluation() ? true : null))
+                item.source().card(), item.source().button(), item.originExecutionId(), item.evaluation() ? true : null,
+                item.followed().executionId(), item.followed().serverAdded() ? true : null, item.followed().sendFirst() ? true : null))
             .toList();
         return JSON.writeValueAsString(new StoredSteer(judgment ? JUDGMENT_VERSION : STEER_VERSION, queue.held(), items));
     }
@@ -193,7 +197,8 @@ public class PendingMessageStore {
                     item.judgedExecutionId(),
                     item.judgedSince() == null ? null : Instant.parse(item.judgedSince()),
                     new PlanEdit(item.planWorkId(), item.planChoices()), Boolean.TRUE.equals(item.beforeRun()), Boolean.TRUE.equals(item.directQuestion()),
-                    TextSource.of(item.card(), item.button()), item.originExecutionId(), Boolean.TRUE.equals(item.evaluation())))
+                    TextSource.of(item.card(), item.button()), item.originExecutionId(), Boolean.TRUE.equals(item.evaluation()),
+                    new Followed(item.followedExecutionId(), Boolean.TRUE.equals(item.serverAdded()), Boolean.TRUE.equals(item.sendFirst()))))
                 .toList();
             return new PendingMessages(stored.held(), items);
         } catch (DateTimeParseException ex) {
@@ -238,7 +243,8 @@ public class PendingMessageStore {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record StoredItem(
         Long id, String content, String createdAt, Long replyMessageId, ResumeRef resume, String judgment, Long judgedExecutionId,
-        String judgedSince, List<PlanChoice> planChoices, Long planWorkId, Boolean beforeRun, Boolean directQuestion, Boolean card, Boolean button, Long originExecutionId, Boolean evaluation) {
+        String judgedSince, List<PlanChoice> planChoices, Long planWorkId, Boolean beforeRun, Boolean directQuestion, Boolean card, Boolean button, Long originExecutionId, Boolean evaluation,
+        Long followedExecutionId, Boolean serverAdded, Boolean sendFirst) {
     }
 
     /** 버전 2 와 3 의 모양이다. 버전 1 도 이 모양으로 읽고 steer 칸은 버린다. 비어 있는 칸은 쓰지 않는다. */
@@ -250,7 +256,8 @@ public class PendingMessageStore {
     private record StoredSteerItem(
         Long id, String content, String createdAt, Long messageId, Boolean steering, Long replyMessageId, ResumeRef resume,
         String judgment, Long judgedExecutionId, String judgedSince, List<PlanChoice> planChoices, Long planWorkId, Boolean beforeRun, Boolean directQuestion,
-        Boolean card, Boolean button, Long originExecutionId, Boolean evaluation) {
+        Boolean card, Boolean button, Long originExecutionId, Boolean evaluation,
+        Long followedExecutionId, Boolean serverAdded, Boolean sendFirst) {
 
         boolean incomplete() {
             return id == null || content == null || createdAt == null;

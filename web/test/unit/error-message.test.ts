@@ -23,6 +23,7 @@ test("일반 사용자에게는 서버 원문 대신 할 일을 알리는 해요
     "AGENT_SKILL_REQUESTS_SECRETS",
     "MODEL_NOT_CONFIGURED",
     "BROWSER_UNAVAILABLE",
+    "SHARED_QUOTA_EXHAUSTED",
   ];
   const raw = "server raw message";
   for (const code of codes) {

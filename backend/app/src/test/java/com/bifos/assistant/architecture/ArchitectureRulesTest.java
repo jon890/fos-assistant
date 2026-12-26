@@ -11,6 +11,8 @@ import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftJobView
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSaveRequestView;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftJobQueries;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftSaveRequests;
+import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
+import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveStart;
@@ -773,6 +775,20 @@ class ArchitectureRulesTest {
             .should().callMethod(WorkLog.class, "started", Long.class, Long.class, String.class, UUID.class, Long.class,
                 WorkLogKind.class, String.class, String.class, String.class,
                 Instant.class, String.class, Long.class)
+            .check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("한도 구분을 직접 정하는 자리는 시작 종류를 받는 ModelExecutionStart 와 늘 도는 실행의 일부인 판단 실행뿐이다")
+    void onlyStartKindAwarePlacesDecideQuotaScope() {
+        noClasses()
+            .that().doNotHaveFullyQualifiedName(ModelExecutionStart.class.getName())
+            .and().doNotHaveFullyQualifiedName("com.bifos.assistant.chat.nextturn.application.MidTurnJudgeRuns")
+            .and().doNotHaveFullyQualifiedName("com.bifos.assistant.connector.handoff.application.HandoffLoginJudgeRuns")
+            .and().doNotHaveFullyQualifiedName("com.bifos.assistant.task.directedwrite.application.DirectedWriteJudge")
+            .should().callMethod(ResolvedModelTier.class, "quotaScope", boolean.class)
+            .because("새 실행은 ModelExecutionStart 에 시작 종류를 주어 하루 한도를 볼지 정한다")
             .check(mainClasses);
     }
 

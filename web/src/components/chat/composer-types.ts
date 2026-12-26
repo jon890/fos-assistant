@@ -4,20 +4,28 @@ import type { MessageAttachment } from "./message-types";
 import type { ReplyTarget } from "@/lib/reply";
 import type { OutgoingMessage } from "./composer-attachment-utils";
 
+/** 보내는 도중에 입력창이 알아야 할 일이다. */
+export type SendNotices = {
+  /** 하루 정리로 지운 첨부를 빼고 다시 보냈다. 뺀 번호를 준다 */
+  onAttachmentsGone(ids: number[]): void;
+  /** 하루 한도를 다 써 거절됐고 글은 입력창에 되돌렸다. 첨부도 입력창에 되돌린다 */
+  onReturned(): void;
+};
+
 export type Props = {
   value: string;
   disabled: boolean;
   onChange(value: string): void;
   /**
    * 메시지가 받아들여졌는지 돌려준다. 거절되면 내 메시지에서 다시 보낼 수 있게 남긴다.
-   * 하루 정리로 지운 첨부를 빼고 보냈으면 뺀 번호로 `onAttachmentsGone` 을 부른다.
+   * 도중에 뺀 첨부와 입력창으로 되돌린 것은 `notices` 로 알린다.
    */
   onSend(
     attachmentIds: number[],
     text?: string,
     attachments?: MessageAttachment[],
     reply?: ReplyTarget,
-    onAttachmentsGone?: (ids: number[]) => void,
+    notices?: SendNotices,
   ): Promise<boolean>;
   onOutgoingChange(message: OutgoingMessage | null): void;
   /** 대화가 아직 없으면 null. 사진을 고르면 이 값이 없는 채로 첫 사진을 올릴 수 없다 */

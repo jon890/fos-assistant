@@ -134,7 +134,7 @@ export function useSkillDelegation({
     replacementText,
     attachments,
     reply,
-    onAttachmentsGone,
+    notices,
     pressed,
   ) =>
     (await delegate(attachmentIds, replacementText, reply, pressed)) ??
@@ -143,7 +143,7 @@ export function useSkillDelegation({
       replacementText,
       attachments,
       reply,
-      onAttachmentsGone,
+      notices,
       pressed,
     );
 

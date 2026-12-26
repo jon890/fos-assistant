@@ -3,7 +3,7 @@ import { requestControlPlane } from "@/lib/control-plane";
 import { readJsonBody } from "@/lib/json-body";
 import { isConversationId } from "@/lib/conversation-id";
 import { errorResponse } from "@/lib/api-response";
-import { cardFields } from "@/lib/pending-messages";
+import { askFields, cardFields } from "@/lib/pending-messages";
 import { safePlanChoices, safePlanWorkId } from "@/lib/work-plan";
 
 export async function POST(request: Request) {
@@ -24,6 +24,7 @@ export async function POST(request: Request) {
     card?: unknown;
     originExecutionId?: unknown;
     button?: unknown;
+    askMessageId?: unknown;
   };
   if (
     (!body.text || body.text.trim().length === 0) &&
@@ -75,6 +76,8 @@ export async function POST(request: Request) {
       ...(planWorkId === undefined ? {} : { planWorkId }),
       // 카드 단추가 만든 이어 가기 글이다. 화면이 그 말풍선을 그리지 않는다
       ...cardFields(body),
+      // 질문 카드의 답이면 그 카드가 든 답의 번호다. 서버가 정말 그 카드의 답인지 확인한다
+      ...askFields(body),
       // 제안의 「시작하기」 처럼 단추가 대신 넣은 글이다. 저장한 글에 표시만 남는다
       ...(body.button === true ? { button: true } : {}),
     },

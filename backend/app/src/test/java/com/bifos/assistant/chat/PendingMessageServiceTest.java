@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 
+import com.bifos.assistant.chat.conversation.domain.Followed;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -651,6 +652,39 @@ class PendingMessageServiceTest {
         assertThat(queued.held()).isTrue();
         assertThat(rowsOf(conversation)).extracting(PendingQueueFixtures.Row::held).containsExactly(true, true);
         assertThat(stub().received()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("가득 차 멈춘 줄에도 서버의 마침 글은 들어가 혼자 먼저 나가고, 사람의 글은 멈춘 채 남는다")
+    void sendsFinishTextAloneFromFullHeldQueue() {
+        for (int i = 0; i < 5; i++) {
+            PendingQueueFixtures.queue(pendingRows, conversation.id(), "멈춘 글 " + i, true, QUEUED_AT);
+        }
+
+        pending.afterAppend(pending.appendFinish(dad, conversation.id(), "마침 글", 7L, false));
+        awaitIdle(conversation.id());
+
+        assertThat(stub().received()).singleElement().satisfies(sent -> assertThat(sent.input()).endsWith("마침 글").doesNotContain("멈춘 글"));
+        assertThat(rowsOf(conversation)).hasSize(5).extracting(PendingQueueFixtures.Row::held).containsOnly(true);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 멈추면 기다리던 마침 글도 먼저 나가지 않고 「보내기」 를 기다린다")
+    void holdClearsSendFirst() {
+        TurnHandle running = turns.open(dad.id(), conversation.id());
+        try {
+            pending.afterAppend(pending.appendFinish(dad, conversation.id(), "마침 글", 7L, false));
+            pendingRows.hold(conversation.id(), true);
+        } finally {
+            turns.close(running);
+        }
+        awaitIdle(conversation.id());
+
+        assertThat(stub().received()).isEmpty();
+        assertThat(pendingRows.read(conversation.id()).items()).singleElement()
+            .extracting(PendingMessage::followed).isEqualTo(new Followed(7L, true, false));
     }
 
 
