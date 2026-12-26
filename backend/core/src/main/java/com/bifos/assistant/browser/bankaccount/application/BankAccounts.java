@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.bankaccount.application;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountInput;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountView;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountsView;
+import com.bifos.assistant.browser.bankaccount.domain.AccountLabels;
 import com.bifos.assistant.browser.bankaccount.domain.AccountNotes;
 import com.bifos.assistant.browser.bankaccount.domain.BankAccount;
 import com.bifos.assistant.browser.bankaccount.domain.BankAccountEntries;
@@ -74,7 +75,8 @@ public class BankAccounts {
                 throw BankAccountInput.invalid();
             }
             String holder = Objects.requireNonNullElse(input.holder(), "");
-            return change(userId, entries -> BankAccountView.of(entries.add(input.owner(), holder, input.bank(), input.nickname(), input.number())));
+            return change(userId, entries -> BankAccountView.of(
+                AccountLabels.requireNoNumber(entries.add(input.owner(), holder, input.bank(), input.nickname(), input.number()))));
         } finally {
             input.wipe();
         }
@@ -89,7 +91,8 @@ public class BankAccounts {
             }
             requireListed(userId, id);
             return change(userId,
-                entries -> BankAccountView.of(entries.change(find(entries, id), input.owner(), input.holder(), input.bank(), input.nickname(), input.number())));
+                entries -> BankAccountView.of(AccountLabels.requireNoNumber(
+                    entries.change(find(entries, id), input.owner(), input.holder(), input.bank(), input.nickname(), input.number()))));
         } finally {
             input.wipe();
         }
@@ -275,14 +278,15 @@ public class BankAccounts {
     }
 
 
-    /** 버전이 어긋났거나 첫 저장 둘이 유일 키에서 부딪쳤으면 새로 읽어 한 번 더 한다. */
+    /** 버전이 어긋났거나 첫 저장 둘이 유일 키에서 부딪쳤으면 새로 읽어 한 번 더 한다. 또 부딪치면 다시 해 달라고 알린다. */
     private static <T> T retrying(Supplier<T> work) {
         for (int attempt = 1;; attempt++) {
             try {
                 return work.get();
             } catch (ConcurrencyFailureException | DataIntegrityViolationException ex) {
                 if (attempt >= TRIES) {
-                    throw ex;
+                    log.warn("저장한 계좌를 바꾸는 요청이 거듭 부딪쳤다 kind={}", ex.getClass().getSimpleName());
+                    throw new ApiException(ErrorCode.SAVED_ACCOUNT_CONFLICT, "다른 곳에서 계좌를 함께 바꾸고 있어 저장하지 않았어요. 잠시 뒤 다시 해 주세요.");
                 }
             }
         }

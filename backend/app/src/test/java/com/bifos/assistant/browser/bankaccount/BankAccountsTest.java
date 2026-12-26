@@ -3,8 +3,13 @@ package com.bifos.assistant.browser.bankaccount;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -23,6 +28,8 @@ import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountInput;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountView;
 import com.bifos.assistant.browser.bankaccount.presentation.BankAccountController;
 import com.bifos.assistant.browser.login.application.SavedLogins;
+import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.simpleauth.application.SavedIdentities;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
@@ -38,6 +45,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -45,10 +53,13 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -285,6 +296,59 @@ class BankAccountsTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(strings = {"holder", "bank", "nickname"})
+    @DisplayName("예금주, 은행, 별명의 어느 칸이든 계좌번호를 적으면 더하기와 고치기를 거절하고, 받은 값은 안내에 없으며, 날짜와 짧은 숫자는 그대로 저장한다")
+    void rejectsNumberInLabels(String field) {
+        String id = add("생활비", "7654321").id();
+        for (String held : List.of("110-000-004821", "신한 110.000.004821", "１１０／０００／００４８２１", "110\u200b000\u3164004821", "٣٣٣٠٠٠٠٠٠", "월세 765-4321 통장")) {
+            assertThatThrownBy(() -> accounts.edit(owner, id, input("{\"" + field + "\":\"" + held + "\"}"))).hasMessageContaining("목록에 그대로 보여서")
+                .hasMessageNotContaining(held).isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+            assertCode(ErrorCode.VALIDATION_FAILED, () -> accounts.add(owner, input(labeled(field, held, "7654321"))));
+        }
+        assertThat(accounts.list(owner).accounts()).extracting(BankAccountView::nickname).containsExactly("생활비");
+
+        for (String fine : List.of("2026-12-27", "１호 통장 12345678")) {
+            BankAccountView added = accounts.add(owner, input(labeled(field, fine, NUMBER)));
+            assertThat(List.of(added.holder(), added.bank(), added.nickname())).as("저장하는 값은 바꾸지 않는다").contains(fine);
+            accounts.delete(owner, added.id());
+            accounts.edit(owner, id, input("{\"" + field + "\":\"" + fine + "\"}"));
+        }
+        assertCode(ErrorCode.VALIDATION_FAILED, () -> accounts.edit(owner, id, input("{\"number\":\"12345678\"}")));
+        assertThat(number(id)).as("이름표에 있는 번호로는 바꾸지 못한다").isEqualTo("7654321");
+    }
+
+
+    private static String labeled(String field, String label, String number) {
+        Map<String, String> labels = new HashMap<>(Map.of("holder", "가짜이름", "bank", "가짜은행", "nickname", "새 계좌"));
+        labels.put(field, label);
+        return "{\"owner\":\"SELF\",\"holder\":\"" + labels.get("holder") + "\",\"bank\":\"" + labels.get("bank") + "\",\"nickname\":\"" + labels.get("nickname")
+            + "\",\"number\":\"" + number + "\"}";
+    }
+
+
+    @Test
+    @DisplayName("저장이 두 번 이어서 다른 저장과 부딪치면 409 로 다시 해 달라고 알리고 아무것도 바꾸지 않는다")
+    void reportsRepeatedConflict() throws Exception {
+        String id = add("생활비", NUMBER).id();
+        BinaryCipher racing = mock(BinaryCipher.class, delegatesTo(cipher));
+        AtomicInteger seals = new AtomicInteger();
+        doAnswer(call -> {
+            seals.incrementAndGet();
+            jdbc.update("UPDATE browser_saved_login SET version = version + 1 WHERE user_id = ?", owner);
+            return cipher.sealBytes(call.getArgument(0), call.getArgument(1), call.getArgument(2));
+        }).when(racing).sealBytes(any(), any(), any());
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new BankAccountController(accounts(racing, workLogs), new CurrentUserProvider()))
+            .setControllerAdvice(new GlobalExceptionHandler()).build();
+
+        mvc.perform(json(patch(PATH + "/" + id), "{\"bank\":\"바꾼은행\"}")).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("SAVED_ACCOUNT_CONFLICT"));
+
+        assertThat(seals).as("한 번 더 하고 멈춘다").hasValue(4);
+        assertThat(accounts.list(owner).accounts()).singleElement().satisfies(account -> assertThat(account.bank()).isEqualTo("가짜은행"));
+    }
+
+
     @Test
     @DisplayName("모든 칸이 가장 긴 열 개까지 저장하고, 열한 번째는 하나를 지우라고 알린다")
     void storesTenLongestAccounts() {
@@ -335,17 +399,23 @@ class BankAccountsTest {
 
 
     @Test
-    @DisplayName("작업 기록을 남기지 못하면 번호를 풀지 않아 보기와 고치기를 거절하고, 저장한 계좌는 그대로다")
+    @DisplayName("작업 기록을 남기지 못하면 번호의 암호문을 푸는 호출 없이 보기와 고치기, 지우기를 거절하고, 저장한 계좌는 그대로다")
     void doesNotOpenWithoutWorkLog() {
         String id = add("생활비", NUMBER).id();
         BankAccountWorkLogs broken = mock(BankAccountWorkLogs.class);
         when(broken.revealing(any())).thenThrow(new IllegalStateException("db"));
         when(broken.editing(any())).thenThrow(new IllegalStateException("db"));
-        BankAccounts withoutLog = accounts(cipher, broken);
+        BinaryCipher watched = mock(BinaryCipher.class, delegatesTo(cipher));
+        BankAccounts withoutLog = accounts(watched, broken);
+        String numbers = SavedLogins.aad(repository.findByUserIdAndKindAndSite(owner, SavedLoginKind.BANK_ACCOUNT, BrowserSavedLogin.EVERY_SITE).orElseThrow(),
+            "identity_sealed");
 
         assertCode(ErrorCode.SAVED_ACCOUNT_UNAVAILABLE, () -> withoutLog.reveal(owner, id));
         assertCode(ErrorCode.SAVED_ACCOUNT_UNAVAILABLE, () -> withoutLog.edit(owner, id, input("{\"bank\":\"바꾼은행\"}")));
         assertCode(ErrorCode.SAVED_ACCOUNT_UNAVAILABLE, () -> withoutLog.delete(owner, id));
+        verify(watched, never()).openBytes(any(), any(), eq(numbers), any());
+        accounts(watched, workLogs).reveal(owner, id);
+        verify(watched).openBytes(any(), any(), eq(numbers), any());
 
         assertThat(accounts.list(owner).accounts()).singleElement().satisfies(account -> assertThat(account.bank()).isEqualTo("가짜은행"));
     }
@@ -361,6 +431,11 @@ class BankAccountsTest {
         assertThat(off.list(owner).available()).isFalse();
 
         add("생활비", NUMBER);
+        assertThat(off.list(owner)).as("key 를 잠시 쓸 수 없을 때는 둘 다 거짓이라 지우기를 안내하지 않는다").satisfies(list -> {
+            assertThat(list.available()).isFalse();
+            assertThat(list.readable()).isFalse();
+        });
+        assertThat(accounts.list(owner).accounts()).hasSize(1);
         off.deleteAll(owner);
         assertThat(row().get("IDENTITY_SEALED")).isNull();
     }
