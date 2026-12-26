@@ -149,9 +149,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
             if (previous.status() != OfferStatus.RETRIED) {
                 require(previous.status() == OfferStatus.OPEN || previous.status() == OfferStatus.CHOSEN);
                 buying.addAll(buyingSites(validate(previous, task)));
-                return waiting(previous);
+                return ChoiceCards.priceDeclined(previous, cards.read(previous)) ? SubtaskOfferWaits.PRICE_DECLINED : waiting(previous);
             }
-            // 결제 전 내역 확인이 승인을 거둔 카드는 같은 실행이 곧바로 새 카드를 연다
+            // 결제 전 내역 확인이 승인을 거둔 카드는 같은 실행도 새 카드를 열 수 있다. 이번 주문인지 애매했으면 비서가 사람에게 먼저 묻는다
             var check = cards.read(previous).orderCheck();
             require(previous.actionId() != null || check != null && !check.absent() || !previous.originExecutionId().equals(caller.id()));
         }
@@ -366,11 +366,11 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
 
     /** 제출 직전 대조를 맡은 서버만 호출한다. 모델이나 화면이 인상 확인을 직접 만들 수 없다. */
-    public void compare(AgentExecution caller, UUID id, long revision, LastChoice.Price observed, boolean humanConfirms) {
+    public void compare(AgentExecution caller, UUID id, long revision, LastChoice.Price observed) {
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             var state = lock(caller.userId(), id, revision, OfferStatus.CHOSEN);
             require(current(caller, state.task()));
-            var compared = state.choice().compare(observed, humanConfirms);
+            var compared = state.choice().compare(observed);
             if (compared != state.choice()) {
                 cards.save(state.row(), compared);
             }
@@ -485,8 +485,11 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (last != null && last.lastChoice() && last.status() == OfferStatus.CHOSEN) {
             var choice = cards.read(last);
             if (last.actionId() == null || choice.reopening()) {
+                if (ChoiceCards.priceDeclined(last, choice)) {
+                    return Optional.of(ChoiceProgress.PRICE_DECLINED);
+                }
                 boolean approved = "BUY".equals(choice.intent()) && clock.instant().isBefore(choice.expiresAt())
-                    && (choice.change() == null || !choice.change().pending() && !choice.change().declined());
+                    && (choice.change() == null || !choice.change().pending()) && !choice.acceptedAfter(caller.startedAt());
                 return Optional.of(approved ? ChoiceProgress.APPROVED : ChoiceProgress.WAITING);
             }
         }
@@ -520,7 +523,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
             var choice = cards.read(row);
             if (row.actionId() != null && !choice.reopening() || !"BUY".equals(choice.intent()) || !clock.instant().isBefore(choice.expiresAt())
-                || choice.change() != null && (choice.change().pending() || choice.change().declined())) {
+                || choice.change() != null && (choice.change().pending() || choice.change().declined())
+                || choice.acceptedAfter(caller.startedAt())) {
                 return Optional.empty();
             }
             var state = lock(caller.userId(), row.publicId(), choice.revision(), row.status());
@@ -573,7 +577,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (!choice.matchesConfiguration(state.listing(), order.quantity(), order.matchedOptions())) {
             throw new ConfigurationMismatch();
         }
-        var compared = choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()), order.humanConfirms());
+        var compared = choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()));
         if (compared != choice) {
             cards.save(state.row(), compared);
             if (compared.change().pending()) {
@@ -616,7 +620,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var item = choice.selection();
         var candidate = listing.candidate(item.candidateId());
         var options = choice.selectedOptions(listing);
-        var price = choice.price();
+        // 내린 금액으로 제출하려 했으면 그 금액으로 내역과 대조한다
+        var price = choice.orderPrice(null);
         String card = choice.terms().cards().stream().filter(found -> found.id().equals(item.cardId())).findFirst().map(LastChoice.Card::label).orElse(null);
         return Optional.of(new ApprovedPurchase(row, choice, new Order(row.publicId(), choice.revision(), candidate.title(), candidate.store(), options, options,
             item.quantity(), item.pointsFor(price.orderTotalKrw()), card, choice.terms().destination(), price.orderTotalKrw(), price.chargeKrw(), null)));
@@ -636,6 +641,18 @@ public class LastChoiceOffers implements PurchaseCandidates {
         // 닫힌 카드는 봉인할 수 없어 화면에 알리는 저장을 먼저 한다
         cards.save(approved.row(), approved.choice());
         approved.row().retry("{}");
+    }
+
+
+    /** 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거둔 뒤 아직 새 카드를 열지 않았는가. */
+    @Transactional(readOnly = true)
+    public boolean maybeOrdered(Long subtaskId) {
+        var rows = subtaskId == null ? List.<ProductOffer>of() : offers.findOfSubtask(subtaskId);
+        if (rows.isEmpty() || !rows.getLast().lastChoice() || rows.getLast().status() != OfferStatus.RETRIED) {
+            return false;
+        }
+        var check = cards.read(rows.getLast()).orderCheck();
+        return check != null && check.maybeOrdered();
     }
 
 

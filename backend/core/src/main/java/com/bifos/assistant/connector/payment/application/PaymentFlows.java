@@ -642,9 +642,13 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    /** 구매가 맡은 탭이다. 아직 맡은 탭이 없으면 비어 있다. */
+    /** 구매가 맡은 탭과 맡았다가 놓은 탭이다. 아직 맡은 탭이 없으면 비어 있다. */
     static Set<String> tabsOf(LastChoice choice) {
-        return choice.tab() == null ? Set.of() : new HashSet<>(List.of(choice.tab().first(), choice.tab().current()));
+        var tabs = new HashSet<>(choice.pastTabs());
+        if (choice.tab() != null) {
+            tabs.addAll(List.of(choice.tab().first(), choice.tab().current()));
+        }
+        return tabs;
     }
 
 
@@ -1186,7 +1190,8 @@ public class PaymentFlows implements PaymentFlowHooks {
         boolean retry = lookup.entry() == PaymentEntry.OPEN && lookup.withinResubmit() && deadline != null && now.isBefore(deadline)
             && !sheetHanded(locked);
         choices.recover(first.userId(), flow.choice().current().offerId(), first.id(), now, retry ? deadline : null,
-            new LastChoice.OrderCheck(lookup.lookupId(), lookup.startedAt(), true));
+            LastChoice.OrderCheck.of(lookup.lookupId(), lookup.startedAt(), true,
+                new LastChoice.Price(flow.choice().current().orderTotalKrw(), flow.choice().current().chargeKrw())));
         var next = retry ? flow.withPhase(PaymentPhase.REOPENING) : flow.reapproving();
         seal(first, next, now);
         return retry ? "인증이 만료됐고 두 내역에 주문이 없다. 같은 선택으로 주문서를 다시 준비하고 제출 직전에 금액을 대조한다."
