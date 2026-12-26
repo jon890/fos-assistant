@@ -1,1 +1,0 @@
-평가 문항 결과(`ItemView`)에 차례마다의 상태와 시간, 마지막으로 하던 일을 담는 `turns` 와 모델마다의 실행 수, 토큰, 금액을 담는 `usageByModel` 을 더한다. `judge` 가 참인 줄은 답의 뜻을 채점한 모델이고 `usage` 에는 넣지 않은 값이다. 이 칸이 생기기 전의 기록은 두 칸이 빈 목록이다. 통과하지 못한 까닭의 나눔 `cause` 도 더한다. 평가 모아 보기의 `lastStoppedTurn`, `stoppedTurn`, `turn` 은 이제 저장한 차례의 번호다. 문항 결과의 `usage.served` 는 실제 응답대로 provider, 모델, 강도가 null 일 수 있다고 적는다.

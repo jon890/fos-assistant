@@ -588,7 +588,7 @@ flowchart TD
 
 2026-12-02 뒤 구매 흐름 PR1 이 들어와, 승인 뒤 주문서까지의 길은 이미 비서가 화면 도구로 찾는다. 플러그인이 직접 실패하는 곳은 가격 다시 보기와 claim(`start`), 주문서 대조(`sheet`), 주문서 준비 거절, 모델이 직접 부른 읽기 도구다.
 
-1. **플러그인 선언.** 네이버 쇼핑의 `errors` 에 위 단계마다 코드를 두고, `details` 로 화면 폭 `viewport_width`(정수)와 `narrow_layout`(boolean)을 낸다. 둘은 탭의 창 크기에서 정하고 화면 구조를 코드로 맞추지 않는다([ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md)). [ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md) 의 형식 그대로라 글은 넘기지 않는다
+1. **플러그인 선언.** 네이버 쇼핑의 `errors` 에 위 단계마다 코드를 두고, `details` 로 화면 폭 `viewport_width`(정수)와 `narrow_layout`(boolean)을 낸다. 둘은 탭의 창 크기에서 정하고 화면 구조를 코드로 맞추지 않는다([ADR-20261213 / api-plugins-browser-playbooks](../../../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md)). [ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md) 의 형식 그대로라 글은 넘기지 않는다
 2. **복구 어휘 `workaround`.** Control Plane(`ConnectorRecovery`)과 대시보드 플러그인(`ERROR_RECOVERIES`)이 함께 쓴다. 서버 안내는 해당 사이트의 우회 절과 브라우저 공통 요령을 읽고 화면 도구로 같은 일을 이어 가게 한다. 안내의 다음 방법 칸(`next_step.alternative`)과 구분해 복구 어휘는 `workaround` 로 둔다
 3. **모델이 직접 부른 도구.** 네이버 쇼핑 플러그인이 실패 결과에 오류 코드와 화면 폭을 담고 같은 뜻의 다음 방법을 안내한다
 4. **보안 검사와 안전 경계.** 사용자 확인, 인자 대조, `policy_blocked`, 금액 비교와 결제 경계의 거절은 `workaround` 를 쓰지 않고 지금처럼 "사용자에게 바로 알린다" 로 끝난다. 어느 검사인지 숨기는 것은 그대로다([구매 흐름](../../connectors/purchase-flow/README.md))

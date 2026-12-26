@@ -47,7 +47,7 @@ type ErrorPayload = { code: string; message: string };
  * 에이전트의 이름, 한 줄 소개, 아이콘, 색을 고치는 절이다(docs/features/agent/agent-team/flow.md 「소개와 할 수 있는 일」).
  * 고칠 수 없는 사람에게는 읽기만 보인다. 할 수 있는 일은 붙인 서비스와 스킬에서 모으므로 여기서 고치지 않는다.
  * 기본 비서는 이름을 비워 저장할 수 있고, 서버가 기본 이름 "비서" 로 되돌린다(docs/features/chat/agent-avatar/spec.md 의 REQ1).
- * 비서는 어디서나 살구빛 젤리라 이모지와 색 고르기를 그리지 않는다. 이미 저장된 값은 지우지 않고 저장할 때 그대로 다시 보낸다
+ * 비서는 어디서나 고른 아바타 팩의 본래 색이라 이모지와 색 고르기를 그리지 않는다. 이미 저장된 값은 지우지 않고 저장할 때 그대로 다시 보낸다
  * (docs/features/chat/assistant-presence/spec.md 의 DECISION14).
  */
 export function AgentIntroductionSection({
@@ -255,8 +255,8 @@ function NameField({
 }
 
 /**
- * 아이콘과 색 고르기다. 아이콘을 고르지 않으면 배지 없는 색 젤리, 색을 고르지 않으면 자동 색으로 그린다.
- * 첫 칸 "이모지 없음" 은 지금 고르는 중인 색의 배지 없는 젤리라 색을 바꾸면 저장 전에도 바로 바뀐다
+ * 아이콘과 색 고르기다. 아이콘을 고르지 않으면 배지 없는 색 캐릭터, 색을 고르지 않으면 자동 색으로 그린다.
+ * 첫 칸 "이모지 없음" 은 지금 고르는 중인 색의 배지 없는 캐릭터라 색을 바꾸면 저장 전에도 바로 바뀐다
  * (docs/features/chat/assistant-presence/spec.md 의 DECISION20).
  */
 export function IntroductionPickers({

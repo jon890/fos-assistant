@@ -1,6 +1,6 @@
 # 맡은 에이전트의 질문 카드 기술 설계
 
-네이버 블로그 스킬 변경은 [제거 전 기록](../../connectors/naver-blog-connector/README.md)이다.
+네이버 블로그 플러그인은 제거해 그 스킬 변경은 지금 쓰지 않는다.
 
 스펙은 [`spec.md`](spec.md)(확인 2026-12-05)다. 구현한 범위는 [기능 README](README.md) 가 갖는다.
 
@@ -412,7 +412,7 @@ Control Plane 은 작업 계획 문서를 고치지 않는다. 문서는 맡은 
 | 맡은 실행의 묻는 카드 모양 | [맡긴 일의 계획과 진행 스펙](../delegated-work/spec.md) REQ1 의 고침 줄 | PR3 |
 | 형식 안내는 위임한 자식에게 붙이지 않는다, 답은 다음 메시지로 나간다 | [대화와 대기열](../../chat/chat/flow.md) 의 "에이전트가 물을 때" 에 맡은 실행의 질문 카드를 가리키는 줄 | PR4 |
 | ADR-026 의 "Control Plane 의 MCP 서버에 `ask_user` 도구를 둔다" 를 맡은 실행에 쓴다 | 새 ADR 이 ADR-026 을 부분 대체한다(아래 "결정") | PR1 |
-| 블로그 문체 저장의 확인 방법, 맡긴 실행이 물을 길 | [기억 저장 기준 스펙](../../memory/memory-capture-rules/spec.md) 의 고침 줄(이 설계 PR 에서 적었다, 스펙 DECISION22), 같은 설계의 "블로그 문체 스킬", [블로그 문체 설계](../../connectors/naver-blog-connector/design.md) | PR4 |
+| 블로그 문체 저장의 확인 방법, 맡긴 실행이 물을 길 | [기억 저장 기준 스펙](../../memory/memory-capture-rules/spec.md) 의 고침 줄(이 설계 PR 에서 적었다, 스펙 DECISION22), 같은 설계의 "블로그 문체 스킬" | PR4 |
 | 브리핑이 끝날 때 물은 맡긴 일을 멈추지 않는다, 조용한 시간의 질문 알림 미루기, 답한 뒤 도구 경계와 기억 쓰기 막기 | [먼저 살펴보기](../../proactive/proactive/flow.md) 의 "아침 브리핑", "끝날 때" | PR5 |
 | 예약 작업의 스킬 맡기기가 질문으로 끝났을 때 발화 닫기 | [예약 작업](../../proactive/schedule/flow.md) 의 "시작" | PR5 |
 | 예약 작업에서 올린 일은 답한 뒤 사람이 맡긴 일의 도구 경계를 받고 기억을 쓰지 않는다 | [예약 작업](../../proactive/schedule/README.md) | PR5 |
