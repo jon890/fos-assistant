@@ -71,7 +71,7 @@ public class McpAgentDelegateTool implements McpTool<AgentDelegateArguments> {
         DelegationProperties current = properties.current();
         long waitSeconds = current.delegateWaitMax().toSeconds();
         boolean waits = waitSeconds > 0;
-        List<String> files = new ArrayList<>(List.of(waits ? "agent_delegate_wait_lead" : "agent_delegate_nowait_lead", name().wire(),
+        List<String> files = new ArrayList<>(List.of(waits ? "agent_delegate_wait_lead" : "agent_delegate_nowait_lead", name().wire(), DelegateCalls.TIER,
             waits ? "agent_delegate_wait_end" : "agent_delegate_nowait_end"));
         if (current.planPreview()) {
             files.add("agent_delegate_plan");
@@ -92,7 +92,7 @@ public class McpAgentDelegateTool implements McpTool<AgentDelegateArguments> {
             return singles.delegate(caller, key, arguments, sent == null ? "" : sent.prefix());
         }
         WorkCreated created = works.createSingle(caller.user(), caller.originExecution(), DelegateCalls.workKey(key), arguments.agentCode(), arguments.task(), arguments.title(),
-            sent == null ? Map.of() : Map.of(arguments.agentCode(), sent.prefix()));
+            arguments.modelTier(), sent == null ? Map.of() : Map.of(arguments.agentCode(), sent.prefix()));
         return created.accepted() ? delegated(caller, created, arguments.waitsForResult()) : DelegateCalls.refusal(created);
     }
 

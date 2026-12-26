@@ -76,8 +76,8 @@ public class McpAgentDelegateStepsTool implements McpTool<AgentDelegateStepsArgu
         String waits = waitSeconds > 0 ? "agent_delegate_steps_wait" : "agent_delegate_steps_nowait";
         var variant = ToolVariant.builder().fills(ToolVariant.fill("waitSeconds", waitSeconds));
         return current.planPreview()
-            ? variant.instructions(List.of(name().wire(), waits, "agent_delegate_steps_plan")).lead(PLAN_LEAD).schema(AgentDelegateStepsArguments.SCHEMA_WITH_PLAN).build()
-            : variant.instructions(List.of(name().wire(), waits)).build();
+            ? variant.instructions(List.of(name().wire(), DelegateCalls.TIER, waits, "agent_delegate_steps_plan")).lead(PLAN_LEAD).schema(AgentDelegateStepsArguments.SCHEMA_WITH_PLAN).build()
+            : variant.instructions(List.of(name().wire(), DelegateCalls.TIER, waits)).build();
     }
 
 

@@ -33,9 +33,9 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
     static final String CHECK_FINISHED = "카드를 띄운 할 일이 끝났는지 물으면 work_tree_list 를 column finished, query 에 그 title 로 불러 "
         + "완료 열에서 보고, 결과의 state 로 끝남과 그만둠을 구분해 답한다.";
     static final String CONFIRM = "끝내지 않았다. 이 대화는 바깥 글을 읽어 할 일을 바로 끝내지 못하고, 답 아래에 이 할 일의 확인 카드를 띄웠다. "
-        + "끝냈다고 말하지 않고, 답 아래 카드에서 「끝냄」 을 눌러 달라고 안내한다. " + CHECK_FINISHED;
+        + "끝냈다고 말하지 않고, 답 아래 카드에서 「다 했어요」 를 눌러 달라고 안내한다. " + CHECK_FINISHED;
     static final String CONFIRM_EXISTS = "끝내지 않았고 새 카드도 만들지 않았다. 이 대화에 이 할 일의 누르지 않은 확인 카드가 이미 있다. "
-        + "끝냈다고 말하지 않고, 앞의 카드에서 「끝냄」 을 눌러 달라고 안내한다. " + CHECK_FINISHED;
+        + "끝냈다고 말하지 않고, 앞의 카드에서 「다 했어요」 를 눌러 달라고 안내한다. " + CHECK_FINISHED;
 
     private final FollowUpRights rights;
     private final FollowUpAgentRequests requests;

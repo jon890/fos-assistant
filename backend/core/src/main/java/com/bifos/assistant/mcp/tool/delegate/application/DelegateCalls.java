@@ -17,6 +17,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class DelegateCalls {
+    /** 두 맡기기 도구가 함께 쓰는, 모델 단계를 고르는 기준의 지시문 파일이다. */
+    static final String TIER = "agent_delegate_choice";
     private static final String NOT_FOUND = "일이나 하위 작업을 찾을 수 없습니다.";
     private static final String NOT_ALLOWED = "work_id 와 subtask_id 는 대화 답에서 맡긴 일에만 쓴다.";
 
