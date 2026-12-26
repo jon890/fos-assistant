@@ -1,5 +1,9 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.mcp.registry.domain.NoArguments;
+import com.bifos.assistant.mcp.tool.userprofile.application.UserProfileReplies;
+import com.bifos.assistant.mcp.tool.userprofile.application.McpUserProfileUpdateTool;
+import com.bifos.assistant.mcp.tool.userprofile.application.McpUserProfileReadTool;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -13,7 +17,6 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
-import com.bifos.assistant.mcp.tool.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.mcp.tool.userprofile.application.dto.UserProfileUpdateArguments;
 import com.bifos.assistant.memory.userprofile.application.UserProfileService;
 import com.bifos.assistant.memory.userprofile.application.dto.UserProfileSnapshot;
@@ -62,7 +65,8 @@ class McpUserProfileToolTest {
     AppUserRepository users;
 
     private final TurnQuestions questions = mock(TurnQuestions.class);
-    private McpUserProfileTools tools;
+    private McpUserProfileReadTool read;
+    private McpUserProfileUpdateTool update;
     private CurrentUser user;
 
 
@@ -71,7 +75,9 @@ class McpUserProfileToolTest {
         String email = "profile-tool-" + UUID.randomUUID() + "@example.test";
         AppUser saved = users.saveAndFlush(AppUser.of(email, "사용자", 1L, UserRole.MEMBER));
         user = new CurrentUser(saved.id(), email, "사용자", 1L, UserRole.MEMBER);
-        tools = new McpUserProfileTools(profiles, questions);
+        var replies = new UserProfileReplies();
+        read = new McpUserProfileReadTool(profiles, replies);
+        update = new McpUserProfileUpdateTool(profiles, questions, replies);
     }
 
 
@@ -81,7 +87,7 @@ class McpUserProfileToolTest {
         activate();
         McpCaller caller = humanTurn("앞으로 지수라고 불러");
 
-        McpToolResult result = tools.update(caller, args("{\"name\":\"지수\"}"));
+        McpToolResult result = update.call(caller, args("{\"name\":\"지수\"}"));
 
         assertThat(result.error()).isEqualTo(false);
         assertThat(text(result)).contains("반영했다");
@@ -98,8 +104,8 @@ class McpUserProfileToolTest {
         McpCaller scheduled = new McpCaller(user, execution(null, 77L), mock(McpCallContext.class));
         when(questions.saidByUser(EXECUTION, user.id())).thenReturn(Optional.empty());
 
-        assertThat(tools.update(child, args("{\"name\":\"지수\"}")).error()).isEqualTo(true);
-        assertThat(text(tools.update(scheduled, args("{\"name\":\"지수\"}")))).contains("사람이 직접 말한 대화에서만");
+        assertThat(update.call(child, args("{\"name\":\"지수\"}")).error()).isEqualTo(true);
+        assertThat(text(update.call(scheduled, args("{\"name\":\"지수\"}")))).contains("사람이 직접 말한 대화에서만");
         assertThat(profiles.read(user.id()).profile().slot(UserProfileField.NAME)).isEmpty();
     }
 
@@ -112,7 +118,7 @@ class McpUserProfileToolTest {
         when(questions.saidByUser(EXECUTION, user.id())).thenReturn(Optional.empty());
         McpCaller caller = new McpCaller(user, execution(null, 77L), mock(McpCallContext.class));
 
-        assertThat(text(tools.update(caller, args("{\"name\":\"지수\"}")))).contains("사람이 직접 말한 대화에서만");
+        assertThat(text(update.call(caller, args("{\"name\":\"지수\"}")))).contains("사람이 직접 말한 대화에서만");
         assertThat(profiles.read(user.id()).profile().slot(UserProfileField.NAME)).isEmpty();
     }
 
@@ -123,9 +129,9 @@ class McpUserProfileToolTest {
         activate();
         McpCaller caller = humanTurn("이 메일 요약해 줘");
 
-        assertThat(text(tools.update(caller, args("{\"name\":\"사장님\"}")))).contains("직접 말한 값이 아니다");
+        assertThat(text(update.call(caller, args("{\"name\":\"사장님\"}")))).contains("직접 말한 값이 아니다");
         McpCaller dated = humanTurn("내 생일은 3월이야");
-        assertThat(tools.update(dated, args("{\"birthday\":{\"month\":3,\"day\":2}}")).error()).isEqualTo(true);
+        assertThat(update.call(dated, args("{\"birthday\":{\"month\":3,\"day\":2}}")).error()).isEqualTo(true);
         assertThat(profiles.read(user.id()).profile().slot(UserProfileField.NAME)).isEmpty();
         assertThat(profiles.read(user.id()).profile().slot(UserProfileField.DATES)).isEmpty();
     }
@@ -136,9 +142,9 @@ class McpUserProfileToolTest {
     void birthdayAndInvalidDate() {
         activate();
 
-        assertThat(tools.update(humanTurn("참고로 내 생일은 3월 2일이야"), args("{\"birthday\":{\"month\":3,\"day\":2}}")).error())
+        assertThat(update.call(humanTurn("참고로 내 생일은 3월 2일이야"), args("{\"birthday\":{\"month\":3,\"day\":2}}")).error())
             .isEqualTo(false);
-        McpToolResult invalid = tools.update(humanTurn("내 생일은 2월 30일이야"), args("{\"birthday\":{\"month\":2,\"day\":30}}"));
+        McpToolResult invalid = update.call(humanTurn("내 생일은 2월 30일이야"), args("{\"birthday\":{\"month\":2,\"day\":30}}"));
 
         assertThat(invalid.error()).isEqualTo(true);
         assertThat(text(invalid)).contains("DATE_INVALID").contains("바꿨다고 말하지 않고");
@@ -152,10 +158,10 @@ class McpUserProfileToolTest {
     @DisplayName("결혼기념일을 더한 뒤 생일만 바꿔도 이미 저장된 기념일 때문에 막히지 않고, 읽기 도구가 날짜까지 낸다")
     void anniversariesAndRead() {
         activate();
-        tools.update(humanTurn("우리 결혼기념일은 5월 20일이야"), args("{\"anniversaries_set\":[{\"name\":\"결혼기념일\",\"month\":5,\"day\":20}]}"));
+        update.call(humanTurn("우리 결혼기념일은 5월 20일이야"), args("{\"anniversaries_set\":[{\"name\":\"결혼기념일\",\"month\":5,\"day\":20}]}"));
 
-        assertThat(tools.update(humanTurn("내 생일은 3월 2일"), args("{\"birthday\":{\"month\":3,\"day\":2}}")).error()).isEqualTo(false);
-        assertThat(text(tools.read(humanTurn("우리 결혼기념일이 언제지?")))).contains("결혼기념일 5월 20일").contains("생일: 3월 2일");
+        assertThat(update.call(humanTurn("내 생일은 3월 2일"), args("{\"birthday\":{\"month\":3,\"day\":2}}")).error()).isEqualTo(false);
+        assertThat(text(read.call(humanTurn("우리 결혼기념일이 언제지?"), NoArguments.NONE))).contains("결혼기념일 5월 20일").contains("생일: 3월 2일");
     }
 
 
@@ -164,7 +170,7 @@ class McpUserProfileToolTest {
     void marksAsked() {
         activate();
 
-        assertThat(tools.update(humanTurn("생일 선물 골라 줘"), args("{\"asked\":\"dates\"}")).error()).isEqualTo(false);
+        assertThat(update.call(humanTurn("생일 선물 골라 줘"), args("{\"asked\":\"dates\"}")).error()).isEqualTo(false);
 
         assertThat(profiles.read(user.id()).progress().asked()).containsExactly("dates");
     }
@@ -175,8 +181,8 @@ class McpUserProfileToolTest {
     void inactiveUserRefused() {
         McpCaller caller = humanTurn("앞으로 지수라고 불러");
 
-        assertThat(text(tools.update(caller, args("{\"name\":\"지수\"}")))).contains("아직 이 사람의 프로필을 쓸 수 없다");
-        assertThat(text(tools.read(caller))).contains("아직 이 사람의 프로필을 쓸 수 없다");
+        assertThat(text(update.call(caller, args("{\"name\":\"지수\"}")))).contains("아직 이 사람의 프로필을 쓸 수 없다");
+        assertThat(text(read.call(caller, NoArguments.NONE))).contains("아직 이 사람의 프로필을 쓸 수 없다");
     }
 
 
@@ -197,9 +203,9 @@ class McpUserProfileToolTest {
     @DisplayName("null 을 준 칸만 비우고 주지 않은 칸은 그대로 둔다")
     void nullClearsOnlyGivenField() {
         activate();
-        tools.update(humanTurn("앞으로 지수라고 불러. 직업은 요리사야"), args("{\"name\":\"지수\",\"work\":{\"job\":\"요리사\"}}"));
+        update.call(humanTurn("앞으로 지수라고 불러. 직업은 요리사야"), args("{\"name\":\"지수\",\"work\":{\"job\":\"요리사\"}}"));
 
-        assertThat(tools.update(humanTurn("이름은 지워 줘"), args("{\"name\":null}")).error()).isFalse();
+        assertThat(update.call(humanTurn("이름은 지워 줘"), args("{\"name\":null}")).error()).isFalse();
 
         UserProfile profile = profiles.read(user.id()).profile();
         assertThat(profile.value(UserProfileField.NAME, String.class)).isEmpty();
@@ -219,9 +225,9 @@ class McpUserProfileToolTest {
             Map<UserProfileField, Object> changes = ((Function<UserProfile, Map<UserProfileField, Object>>)invocation.getArgument(1)).apply(fresh);
             return new UserProfileSnapshot(true, fresh.with(UserProfileField.TONE, Slot.confirmed(changes.get(UserProfileField.TONE))), UserProfileProgress.empty());
         });
-        McpUserProfileTools tool = new McpUserProfileTools(mocked, questions);
+        var tool = new McpUserProfileUpdateTool(mocked, questions, new UserProfileReplies());
 
-        McpToolResult result = tool.update(humanTurn("앞으로 짧게 답해"), args("{\"tone\":{\"length\":\"SHORT\"}}"));
+        McpToolResult result = tool.call(humanTurn("앞으로 짧게 답해"), args("{\"tone\":{\"length\":\"SHORT\"}}"));
 
         assertThat(text(result)).contains("말투: 반말, 짧게");
     }
@@ -264,10 +270,10 @@ class McpUserProfileToolTest {
     void retriesProfileReadOnce() {
         UserProfileService unavailable = mock(UserProfileService.class);
         when(unavailable.activeQuietly(user.id())).thenThrow(new IllegalStateException("private-data"));
-        var reader = new McpUserProfileTools(unavailable, questions);
+        var reader = new McpUserProfileReadTool(unavailable, new UserProfileReplies());
         var caller = humanTurn("내 프로필을 읽어 줘");
 
-        assertThat(text(reader.read(caller))).contains("remaining_attempts", "user_profile_read").doesNotContain("private-data");
-        assertThat(text(reader.read(caller))).contains("retry_exhausted");
+        assertThat(text(reader.call(caller, NoArguments.NONE))).contains("remaining_attempts", "user_profile_read").doesNotContain("private-data");
+        assertThat(text(reader.call(caller, NoArguments.NONE))).contains("retry_exhausted");
     }
 }

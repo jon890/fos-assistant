@@ -58,7 +58,7 @@
         "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkResultSource.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/report/application/McpReportTool.java",
         "backend/core/src/main/resources/mcp/tools/agent_report.md",
-        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/McpDelegateTools.java",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/McpAgentDelegateStepsTool.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/WorkStates.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/SingleDelegations.java",
         "backend/core/src/main/resources/mcp/tools/agent_delegate"

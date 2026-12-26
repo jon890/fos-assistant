@@ -3,8 +3,6 @@ package com.bifos.assistant.mcp.tool.delegate.application;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
-import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentAskAnswerArguments;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.DelegateFailure;
 import com.bifos.assistant.mcp.tool.delegate.application.port.WaitingAskReplies;
@@ -17,6 +15,8 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import lombok.RequiredArgsConstructor;
+import com.bifos.assistant.mcp.registry.application.port.McpTool;
+import org.springframework.stereotype.Component;
 
 /**
  * 사용자가 대화에 쓴 답을 맡은 에이전트의 질문에 넘기는 도구 {@code agent_ask_answer} 다(docs/features/agent/delegated-ask/design.md 의 「대화로 답하기」).
@@ -25,9 +25,9 @@ import lombok.RequiredArgsConstructor;
  * 질문이 올라온 뒤 사람이 보낸 글의 turn 만 부를 수 있다. 맡긴 그 turn 이 추측한 값을 넣거나, 결과를 전하는 자동 turn 이 바깥 글을 읽고 대신 답하지
  * 못하게 한다.
  */
-@McpToolBean
+@Component
 @RequiredArgsConstructor
-public class McpAskAnswerTool {
+public class McpAskAnswerTool implements McpTool<AgentAskAnswerArguments> {
     private static final String ANSWERED = "답을 넘겼다. 그 에이전트가 멈춘 곳부터 이어 가고 결과는 이 대화에 따로 온다. 무엇으로 전했는지 한 줄로 알리고 답을 마친다. "
         + "답하지 않은 질문이 있었어도 사용자에게 다시 묻지 않는다. 그것은 맡은 에이전트가 정하거나 결과와 함께 알린다.";
     private static final String NOT_ALLOWED = "질문이 올라온 뒤 사용자가 보낸 글에 답하는 중에만 쓴다.";
@@ -36,9 +36,33 @@ public class McpAskAnswerTool {
     private final WaitingAskReplies replies;
 
 
+    @Override
+    public McpToolName name() {
+        return McpToolName.AGENT_ASK_ANSWER;
+    }
+
+
+    @Override
+    public int order() {
+        return 111;
+    }
+
+
+    @Override
+    public String lead() {
+        return "Pass the user chat answer to a question a delegated agent is waiting on.";
+    }
+
+
+    @Override
+    public Class<AgentAskAnswerArguments> arguments() {
+        return AgentAskAnswerArguments.class;
+    }
+
+
     /** 사용자가 말한 답을 그 질문에 넘긴다. */
-    @McpTool(name = McpToolName.AGENT_ASK_ANSWER, order = 111, lead = "Pass the user chat answer to a question a delegated agent is waiting on.")
-    public McpToolResult answer(McpCaller caller, AgentAskAnswerArguments arguments) {
+    @Override
+    public McpToolResult call(McpCaller caller, AgentAskAnswerArguments arguments) {
         AgentExecution origin = caller.originExecution();
         if (works.kindOf(origin) != WorkOrigin.WORK || origin.questionMessageId() == null) {
             return notAllowed();

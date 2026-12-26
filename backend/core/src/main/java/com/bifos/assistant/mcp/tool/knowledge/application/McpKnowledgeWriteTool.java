@@ -3,15 +3,11 @@ package com.bifos.assistant.mcp.tool.knowledge.application;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
-import com.bifos.assistant.mcp.registry.domain.McpToolBean;
-import com.bifos.assistant.mcp.tool.knowledge.application.dto.KnowledgeArchiveArguments;
 import com.bifos.assistant.mcp.tool.knowledge.application.dto.KnowledgeWriteArguments;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.application.McpSimilarTopics;
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
-
 import com.bifos.assistant.mcp.application.dto.CaptureOrigin;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
@@ -20,7 +16,6 @@ import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.MemoryTopics;
-import com.bifos.assistant.memory.application.dto.KnowledgeArchiveRequest;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult.Outcome;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
@@ -33,9 +28,12 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import com.bifos.assistant.mcp.registry.application.port.McpTool;
+import java.util.Set;
+import org.springframework.stereotype.Component;
 
 /**
- * 모델이 개인 지식 문서를 쓰고 보관하는 Control Plane MCP 도구 {@code knowledge_write}, {@code knowledge_archive} 의 정의와 처리다
+ * 모델이 개인 지식 문서를 쓰고 고치는 도구다
  * (ADR-20261203 / personal-knowledge). 계약은 {@code docs/features/memory/memory/flow.md} 의 「지식 문서」 가 갖는다.
  *
  * <p>주인과 범위를 인자로 받지 않는다. 주인은 origin 실행의 사용자, 범위는 {@code USER} 다. 그래서 모델이 그룹 문서를 쓰는 길이 없다. 새 문서의 collection 은
@@ -43,13 +41,12 @@ import org.springframework.dao.DataIntegrityViolationException;
  * ({@code docs/features/memory/memory-topic-thread/design.md} 의 「모델이 영역을 고르는 길(PR1)」). 출처와 상관없이 바로 쓰고, 출처 표시는 {@code memory_remember} 와 같은 {@link McpCaptureJudge} 로
  * 정한다(ADR-20261204 / memory-auto-save).
  */
-@McpToolBean
+@Component
 @Slf4j
 @RequiredArgsConstructor
-public class McpKnowledgeTools {
-
-    private static final ToolFailureText ENCRYPTION_UNAVAILABLE = ToolFailureText.askUser("지금은 지식 문서를 저장할 수 없다.");
-    private static final ToolFailureText DAILY_LIMIT = ToolFailureText.askUser("오늘 정리의 상한에 닿았다. 남은 합치기와 보관은 다음 날 이어서 한다.");
+public class McpKnowledgeWriteTool implements McpTool<KnowledgeWriteArguments> {
+    static final ToolFailureText ENCRYPTION_UNAVAILABLE = ToolFailureText.askUser("지금은 지식 문서를 저장할 수 없다.");
+    static final ToolFailureText DAILY_LIMIT = ToolFailureText.askUser("오늘 정리의 상한에 닿았다. 남은 합치기와 보관은 다음 날 이어서 한다.");
 
     private final KnowledgeDocuments knowledge;
     private final MemoryService memories;
@@ -57,10 +54,39 @@ public class McpKnowledgeTools {
     private final McpCaptureJudge judge;
 
 
+    @Override
+    public McpToolName name() {
+        return McpToolName.KNOWLEDGE_WRITE;
+    }
+
+
+    @Override
+    public int order() {
+        return 580;
+    }
+
+
+    @Override
+    public String lead() {
+        return "Write, update, or merge a personal document of the user in a chosen memory area.";
+    }
+
+
+    @Override
+    public Set<McpToolRule> rules() {
+        return Set.of(McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB, McpToolRule.REPORTS_SAVE);
+    }
+
+
+    @Override
+    public Class<KnowledgeWriteArguments> arguments() {
+        return KnowledgeWriteArguments.class;
+    }
+
+
     /** 새 문서를 만들거나 {@code memory_id} 의 문서를 고친다. */
-    @McpTool(name = McpToolName.KNOWLEDGE_WRITE, order = 580, lead = "Write, update, or merge a personal document of the user in a chosen memory area.",
-        rules = {McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB, McpToolRule.REPORTS_SAVE})
-    public McpToolResult write(McpCaller caller, KnowledgeWriteArguments arguments) {
+    @Override
+    public McpToolResult call(McpCaller caller, KnowledgeWriteArguments arguments) {
         // 합치기는 새 문서를 만드는 길이다. 하루 정리만 고치기 제안을 옮기려고 번호와 함께 준다
         if (arguments.replaces() != null && arguments.memoryId() != null && !caller.organizing()) {
             throw new McpArgumentsRejected();
@@ -108,19 +134,6 @@ public class McpKnowledgeTools {
         }
         log.info("knowledge write userId={} executionId={} outcome={}", caller.user().id(), origin.id(), result.outcome());
         return writeResult(result).after(statusOf(result.outcome()).line(result.memoryId(), result.kinds().keys(), result.notReplaced()));
-    }
-
-
-    /** 문서 하나를 보관한다. */
-    @McpTool(name = McpToolName.KNOWLEDGE_ARCHIVE, order = 590, lead = "Archive a knowledge document or memory so it can be restored later.",
-        rules = {McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB})
-    public McpToolResult archive(McpCaller caller, KnowledgeArchiveArguments arguments) {
-        AgentExecution origin = caller.originExecution();
-        KnowledgeResult result = knowledge.archive(caller.user(), caller.memoryAccess(memories::accessOf), new KnowledgeArchiveRequest(
-            arguments.memoryId(), origin.id(), origin.conversationId(), origin.conversationId() != null && judge.externalRead(origin.conversationId())),
-            judge.organizeScopeOf(caller));
-        log.info("knowledge archive userId={} executionId={} outcome={}", caller.user().id(), origin.id(), result.outcome());
-        return archiveResult(result);
     }
 
 
@@ -188,21 +201,6 @@ public class McpKnowledgeTools {
             case LINKED_RECORD -> McpToolResult.failed(McpMemoryRemember.LINKED_RECORD_KEPT);
             case DAILY_LIMIT -> McpToolResult.failed(DAILY_LIMIT);
             case ARCHIVED, ALREADY_ARCHIVED, RESTORED_KEPT -> throw new IllegalStateException("not a write outcome: " + result.outcome());
-        };
-    }
-
-
-    /** 보관 결과마다의 글과 {@code isError} 다. 저장 도구가 아니므로 저장 여부 줄이 없다. */
-    private static McpToolResult archiveResult(KnowledgeResult result) {
-        return switch (result.outcome()) {
-            case ARCHIVED -> done("보관했다. 이제 어느 실행에도 들어가지 않는다. 사용자 화면에 「보관했어요」 와 되돌리기가 보인다. 답에서 보관했다고 알린다.");
-            case ALREADY_ARCHIVED -> done("이미 보관한 것이다.");
-            case RESTORED_KEPT -> done("사람이 되살린 문서라 보관하지 않았다. 그대로 둔다.");
-            case TARGET_NOT_FOUND -> McpToolResult.failed(ToolFailureText.alternative(
-                "보관할 지식 문서나 기억을 찾지 못했다.", "memory_search 로 번호를 찾아 다시 부른다"));
-            case ENCRYPTION_UNAVAILABLE -> McpToolResult.failed(ENCRYPTION_UNAVAILABLE);
-            case DAILY_LIMIT -> McpToolResult.failed(DAILY_LIMIT);
-            default -> throw new IllegalStateException("not an archive outcome: " + result.outcome());
         };
     }
 

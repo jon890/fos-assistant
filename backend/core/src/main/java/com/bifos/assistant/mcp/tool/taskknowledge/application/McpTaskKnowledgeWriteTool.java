@@ -1,26 +1,20 @@
 package com.bifos.assistant.mcp.tool.taskknowledge.application;
 
 import com.bifos.assistant.shared.domain.type.McpToolName;
-import java.util.Objects;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeWrite;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeWriteArguments;
-import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeResultArguments;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
-import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import java.util.stream.Collectors;
 import java.util.ArrayList;
 import com.bifos.assistant.memory.taskknowledge.domain.TaskOverlay;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
-import com.bifos.assistant.memory.taskknowledge.domain.PlaybookReadRef;
 import com.bifos.assistant.memory.taskknowledge.application.dto.ProposalRequest;
 import com.bifos.assistant.memory.taskknowledge.application.dto.ProposalSubmission;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.application.dto.OverlayWriteResult;
 import com.bifos.assistant.memory.taskknowledge.application.dto.OverlayWriteRequest;
-import com.bifos.assistant.memory.taskknowledge.application.OwnTaskProposals;
 import com.bifos.assistant.memory.taskknowledge.application.TaskOverlays;
 import com.bifos.assistant.memory.taskknowledge.application.PersonalLayers;
 import com.bifos.assistant.memory.taskknowledge.application.PlaybookRoutes;
@@ -38,25 +32,25 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
+import com.bifos.assistant.mcp.registry.application.port.McpTool;
+import org.springframework.stereotype.Component;
 
-/** 작업 지식 쓰기와 사용 결과 도구의 인자를 검사하고 호출자의 실행을 연결한다. */
-@McpToolBean
+/** 개인 요령을 쓰고 공용 작업 지식의 변경을 제안하는 도구다. 인자를 검사하고 호출자의 실행을 연결한다. */
+@Component
 @Slf4j
 @RequiredArgsConstructor
-public class McpTaskKnowledgeWrites {
+public class McpTaskKnowledgeWriteTool implements McpTool<TaskKnowledgeWriteArguments> {
     private final ServicePlaybooks playbooks;
     private final PlaybookRoutes routes;
     private final PurchaseRequests purchases;
     private final PersonalLayers layers;
     private final TaskOverlays overlays;
-    private final OwnTaskProposals ownProposals;
     private final TaskKnowledge knowledge;
     private final TaskKnowledgeTrail trail;
     private final McpCaptureJudge judge;
@@ -64,8 +58,38 @@ public class McpTaskKnowledgeWrites {
     private final TaskProposalWriter proposals;
 
 
-    @McpTool(name = McpToolName.TASK_KNOWLEDGE_WRITE, order = 610, lead = "Write a personal task tip or propose a change to shared task knowledge.", rules = McpToolRule.WRITES_MEMORY)
-    public McpToolResult write(McpCaller caller, TaskKnowledgeWriteArguments arguments) {
+    @Override
+    public McpToolName name() {
+        return McpToolName.TASK_KNOWLEDGE_WRITE;
+    }
+
+
+    @Override
+    public int order() {
+        return 610;
+    }
+
+
+    @Override
+    public String lead() {
+        return "Write a personal task tip or propose a change to shared task knowledge.";
+    }
+
+
+    @Override
+    public Set<McpToolRule> rules() {
+        return Set.of(McpToolRule.WRITES_MEMORY);
+    }
+
+
+    @Override
+    public Class<TaskKnowledgeWriteArguments> arguments() {
+        return TaskKnowledgeWriteArguments.class;
+    }
+
+
+    @Override
+    public McpToolResult call(McpCaller caller, TaskKnowledgeWriteArguments arguments) {
         try {
             return switch (arguments.write()) {
                 case TaskKnowledgeWrite.Topic topic -> writeTopic(caller, topic);
@@ -254,72 +278,4 @@ public class McpTaskKnowledgeWrites {
             return failure == null;
         }
     }
-
-
-    /** 검토 전 제안의 막힘은 까닭 없이도 먼저 적는다. 공용 절의 막힘은 관리자가 고칠 수 있게 까닭을 받아야 적는다. */
-    @McpTool(name = McpToolName.TASK_KNOWLEDGE_RESULT, order = 620, lead = "Record whether the task knowledge you followed actually worked.", rules = McpToolRule.WRITES_MEMORY)
-    public McpToolResult record(McpCaller caller, TaskKnowledgeResultArguments arguments) {
-        List<String> refs = arguments.refs().stream().distinct().toList();
-        boolean followed = arguments.outcome() == TaskKnowledgeResultArguments.Outcome.FOLLOWED;
-        String reason = Objects.requireNonNullElse(arguments.reason(), "");
-        int count = 0;
-        List<String> notes = new ArrayList<>();
-        try {
-            var origin = caller.originExecution();
-            Set<String> reads = trail.readsOf(origin.treeRootId());
-            Set<String> proposalReads = new HashSet<>(reads);
-            if (origin.conversationId() != null) {
-                proposalReads.addAll(trail.readsInConversation(origin.conversationId()));
-            }
-            count = ownProposals.record(caller.user(), proposalReads, refs, followed);
-            if (!followed && refs.stream().anyMatch(ref -> reads.contains(ref) && sharedSection(ref))) {
-                Optional<ToolFailureText> problem = reasonProblem(caller, reason, count);
-                if (problem.isPresent()) {
-                    return McpToolResult.failed(problem.get());
-                }
-            }
-            var usage = knowledge.record(caller.user(), reads, refs, followed);
-            count += usage.changed();
-            proposals.recordBlocks(caller.user(), origin.treeRootId(), usage.blocked(), reason);
-            List<String> unread = refs.stream().filter(ref -> !(OwnTaskProposals.proposal(ref) ? proposalReads : reads).contains(ref)).toList();
-            if (!unread.isEmpty()) {
-                notes.add("읽은 기록이 없어 적지 않은 ref: " + String.join(", ", unread) + ". task_knowledge_read 로 다시 읽고 받은 ref 로 부른다.");
-            }
-            List<String> unreported = ownProposals.unreported(caller.user(), reads, refs);
-            if (!unreported.isEmpty()) {
-                notes.add("읽은 검토 전 제안 가운데 이번에 결과를 받지 않은 것: " + String.join(", ", unreported)
-                    + ". 그대로 하다 막혔고 아직 적지 않았으면 그 ref 로 failed 를 쓴다. 써 보지 않았으면 그대로 둔다.");
-            }
-        } catch (DataAccessException | ApiException e) {
-            log.warn("작업 지식 사용 결과 저장 실패 executionId={} type={}", caller.executionId(), e.getClass().getSimpleName());
-        }
-        notes.addFirst("표시를 바꾼 작업 지식은 " + count + "개다.");
-        return McpToolResult.text(String.join("\n", notes));
-    }
-
-
-    private static boolean sharedSection(String ref) {
-        return PlaybookReadRef.parse(ref).filter(PlaybookReadRef::isFile).filter(item -> !item.isIndex()).isPresent();
-    }
-
-
-    /** @param recorded 이미 적은 검토 전 제안 수 */
-    private Optional<ToolFailureText> reasonProblem(McpCaller caller, String reason, int recorded) {
-        String done = recorded > 0 ? " 검토 전 제안의 막힘은 적었다." : "";
-        if (reason.isEmpty()) {
-            return Optional.of(ToolFailureText.alternative("공용 절의 막힘을 적지 않았다. reason 이 없다." + done,
-                "막힌 화면과 까닭을 한 문장으로 reason 에 적어 같은 refs 로 다시 부른다"));
-        }
-        try {
-            proposals.requireBlockReason(caller.user(), reason);
-            return Optional.empty();
-        } catch (ApiException ex) {
-            if (ex.code() != ErrorCode.TASK_KNOWLEDGE_PROPOSAL_PRIVATE && ex.code() != ErrorCode.TASK_KNOWLEDGE_PROPOSAL_INVALID) {
-                throw ex;
-            }
-            return Optional.of(ToolFailureText.alternative("공용 절의 막힘을 적지 않았다. " + ex.getMessage() + done,
-                "개인 정보를 빼고 막힌 화면과 까닭만 reason 에 적어 한 번 다시 부른다. 또 걸리면 남기지 않는다"));
-        }
-    }
-
 }

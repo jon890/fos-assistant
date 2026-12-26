@@ -5,7 +5,7 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 /**
- * 지금 설정에서 도구 하나의 정의가 {@code @McpTool} 과 인자 record 에서 달라지는 부분이다. 비운 칸은 그대로 쓴다.
+ * 지금 설정에서 도구 하나의 정의가 {@code McpTool} 과 인자 record 에서 달라지는 부분이다. 비운 칸은 그대로 쓴다.
  *
  * @param lead 대신 쓸 영어 요지
  * @param instructions 이 순서로 빈칸 하나를 두고 이을 지시문 파일 이름. 비우면 도구 이름의 파일 하나다
@@ -14,6 +14,10 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record ToolVariant(@Nullable String lead, List<String> instructions, @Nullable String schema, List<Fill> fills) {
+
+
+    /** 설정에 따라 달라지지 않는 도구의 값이다. */
+    public static final ToolVariant FIXED = builder().build();
 
     /** 지시문의 자리 하나다. */
     public record Fill(String name, String value) {

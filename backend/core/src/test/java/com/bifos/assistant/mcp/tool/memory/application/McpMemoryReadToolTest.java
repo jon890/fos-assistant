@@ -83,10 +83,10 @@ class McpMemoryReadToolTest {
         MemorySearchCursor cursor = MemorySearchCursor.first("바퀴 언제 바꿨지");
 
         toolWith(new QueryEmbedder(enabled, (inputs, timeout) -> List.of(new float[] {1f, 0f})))
-            .search(caller, new MemorySearchArguments("바퀴 언제 바꿨지", null, 10, null));
+            .call(caller, new MemorySearchArguments("바퀴 언제 바꿨지", null, 10, null));
         toolWith(new QueryEmbedder(enabled, (inputs, timeout) -> {
             throw new EmbeddingUnavailableException("fake failure");
-        })).search(caller, new MemorySearchArguments("바퀴 언제 바꿨지", null, 10, null));
+        })).call(caller, new MemorySearchArguments("바퀴 언제 바꿨지", null, 10, null));
 
         ArgumentCaptor<Optional<float[]>> vectors = ArgumentCaptor.captor();
         verify(memories, times(2)).searchFor(any(), any(), eq("바퀴 언제 바꿨지"), eq(10), eq(cursor), vectors.capture());
@@ -101,7 +101,7 @@ class McpMemoryReadToolTest {
         when(memories.searchFor(any(), any(), any(), anyInt(), any(), any())).thenReturn(new MemorySearchPage(
             List.of(new MemorySearchItem(3L, "바퀴", 2, Instant.parse("2026-12-13T13:40:00Z"), List.of("career"))), null, MemoryRelevance.SEARCH_KEYWORD));
 
-        assertThat(toolWith(DISABLED).search(caller, new MemorySearchArguments("바퀴", null, 10, null)).text())
+        assertThat(toolWith(DISABLED).call(caller, new MemorySearchArguments("바퀴", null, 10, null)).text())
             .contains("2026-12-13T22:40+09:00", "\"kinds\":[\"career\"]").doesNotContain("13:40");
     }
 
@@ -118,7 +118,7 @@ class McpMemoryReadToolTest {
         toolWith(new QueryEmbedder(enabled, (inputs, timeout) -> {
             embedded.addAll(inputs);
             return List.of(new float[] {1f});
-        })).search(caller, new MemorySearchArguments("바퀴", null, 10, keywordNext.encode()));
+        })).call(caller, new MemorySearchArguments("바퀴", null, 10, keywordNext.encode()));
 
         assertThat(embedded).isEmpty();
         verify(memories).searchFor(any(), any(), eq("바퀴"), eq(10), eq(keywordNext), eq(Optional.empty()));
@@ -133,7 +133,7 @@ class McpMemoryReadToolTest {
         when(memory.kinds()).thenReturn(MemoryKinds.NONE);
         when(memories.bodyFor(eq(user), any(), eq(5L))).thenReturn(memory);
 
-        assertThat(toolWith(DISABLED).read(caller, new MemoryReadArguments(JsonMapper.shared().createObjectNode().put("id", 5))).error()).isFalse();
+        assertThat(new McpMemoryReadTool(memories, mock(KnowledgeDocuments.class, invocation -> ""), mock(ExecutionContextSourceWriter.class)).call(caller, new MemoryReadArguments(JsonMapper.shared().createObjectNode().put("id", 5))).error()).isFalse();
 
         assertThat(logs.list)
             .singleElement()
@@ -142,13 +142,12 @@ class McpMemoryReadToolTest {
     }
 
 
-    private McpMemoryReadTool toolWith(QueryEmbedder embedder) {
-        return new McpMemoryReadTool(memories, mock(KnowledgeDocuments.class, invocation -> ""), embedder, mock(ExecutionContextSourceWriter.class),
-            new ServiceTimeProperties("Asia/Seoul"));
+    private McpMemorySearchTool toolWith(QueryEmbedder embedder) {
+        return new McpMemorySearchTool(memories, embedder, new ServiceTimeProperties("Asia/Seoul"));
     }
 
 
     private static Logger logger() {
-        return (Logger)LoggerFactory.getLogger(McpMemoryReadTool.class);
+        return (Logger)LoggerFactory.getLogger("com.bifos.assistant.mcp.tool.memory.application");
     }
 }

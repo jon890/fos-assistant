@@ -205,7 +205,7 @@
 
 | PR | 항목 |
 | --- | --- |
-| 2 | 묶음 읽기(`EvalBundles`)가 `setup.taskKnowledge` 의 `section` 형식과 제목, 본문, 구역 이름 길이를 쓰기 도구 검사(`McpTaskKnowledgeWrites`)와 같은 상수로 본다. 상수는 두 벌을 만들지 않고 가져다 쓴다. `site`, `section` 의 비밀값도 막는다 |
+| 2 | 묶음 읽기(`EvalBundles`)가 `setup.taskKnowledge` 의 `section` 형식과 제목, 본문, 구역 이름 길이를 쓰기 도구 검사(`McpTaskKnowledgeWriteTool`)와 같은 상수로 본다. 상수는 두 벌을 만들지 않고 가져다 쓴다. `site`, `section` 의 비밀값도 막는다 |
 | 2 | 준비 전용 메서드는 같은 열쇠의 줄이 어떤 상태(살아 있음, 보관, 지우기 대기)로든 있으면 만들지 않고 실패를 돌려준다. 쓰기 도구 길처럼 보관 줄을 되살리지 않는다 |
 | 3 | 대기 글 넣기를 나눌 때 줄에 더하는 메서드는 더한 결과(`PendingMessages`)와 판단 표시를 돌려주고 커밋 뒤 메서드가 그것을 받는다. 이어 하기(`enqueueResume`) 길은 지금 모양을 지키고, 그 기존 테스트가 그대로 통과해야 한다 |
 | 3 | `ApprovalRetries.retry` 와 그 컨트롤러에는 `@Transactional` 을 붙이지 않고, 앞 단계(잠금, 대기 줄에 더하기, 확인)를 `TransactionTemplate` 으로 묶는다. 붙이면 커밋 뒤 단계가 커밋 전에 돈다. 검증 전략 REQ6 의 "커밋 전에는 turn 이 열리지 않는다" 테스트가 이 순서를 지킨다 |

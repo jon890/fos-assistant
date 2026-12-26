@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.mcp.tool.knowledge.application.McpKnowledgeWriteTool;
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryRememberArguments;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.tool.knowledge.application.dto.KnowledgeWriteArguments;
@@ -12,7 +13,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
-import com.bifos.assistant.mcp.tool.knowledge.application.McpKnowledgeTools;
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.application.McpSimilarTopics;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
@@ -110,7 +110,7 @@ class McpProfileFieldSimilarityTest {
         MemoryCaptureService captures = mock(MemoryCaptureService.class);
         McpMemoryRemember remember = new McpMemoryRemember(memories, captures, mock(McpCaptureJudge.class), topics);
 
-        McpToolResult result = remember.remember(caller, new MemoryRememberArguments("호칭", "앞으로 지수라고 불러 달라고 했다", "앞으로 지수라고 불러 달라고 했다", 12L, null, null, null, null, null, null, null));
+        McpToolResult result = remember.call(caller, new MemoryRememberArguments("호칭", "앞으로 지수라고 불러 달라고 했다", "앞으로 지수라고 불러 달라고 했다", 12L, null, null, null, null, null, null, null));
 
         assertThat(result.text()).contains("status=profile_field");
         verify(captures, never()).remember(any(), any(), any());
@@ -123,9 +123,9 @@ class McpProfileFieldSimilarityTest {
         MemoryService memories = mock(MemoryService.class);
         when(memories.accessOf(anyLong())).thenReturn(MemoryAccess.of(Set.of("core")));
         KnowledgeDocuments knowledge = mock(KnowledgeDocuments.class);
-        McpKnowledgeTools tools = new McpKnowledgeTools(knowledge, memories, topics, mock(McpCaptureJudge.class));
+        McpKnowledgeWriteTool tool = new McpKnowledgeWriteTool(knowledge, memories, topics, mock(McpCaptureJudge.class));
 
-        McpToolResult result = tools.write(caller, new KnowledgeWriteArguments(null, "커리어: 현재 경력", "지금 다니는 회사는 오름회사이고 직업은 백엔드 개발자다", "지금 회사 오름회사, 직업 백엔드 개발자", 40L, null, null, null, null));
+        McpToolResult result = tool.call(caller, new KnowledgeWriteArguments(null, "커리어: 현재 경력", "지금 다니는 회사는 오름회사이고 직업은 백엔드 개발자다", "지금 회사 오름회사, 직업 백엔드 개발자", 40L, null, null, null, null));
 
         assertThat(result.text()).contains("status=profile_field").contains("직업과 회사");
         verify(knowledge, never()).write(any(), any());

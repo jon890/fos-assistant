@@ -2,8 +2,6 @@ package com.bifos.assistant.mcp.tool.file.application;
 
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
-import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpacePutArguments;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceSaved;
@@ -23,6 +21,9 @@ import java.time.Duration;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import com.bifos.assistant.mcp.registry.application.port.McpTool;
+import java.util.Set;
+import org.springframework.stereotype.Component;
 
 /**
  * 에이전트가 실행 공간이나 대화 폴더의 파일을 요청자의 「내 파일」 에 넣는 MCP 도구다(ADR-20261119 / file-space-put).
@@ -31,10 +32,9 @@ import lombok.extern.slf4j.Slf4j;
  * 결과와 로그에 호스트 경로와 내부 번호를 담지 않는다.
  */
 @Slf4j
-@McpToolBean
+@Component
 @RequiredArgsConstructor
-public class McpFileSpacePut {
-
+public class McpFileSpacePut implements McpTool<FileSpacePutArguments> {
     private static final String WORKSPACE_PREFIX = "/workspace/";
     /** 자동 보관이 도는 동안 바로 거절되지 않게 보관 자리를 기다리는 시간이다. */
     private static final Duration WAIT = Duration.ofSeconds(10);
@@ -67,8 +67,38 @@ public class McpFileSpacePut {
     }
 
 
-    @McpTool(name = McpToolName.FILE_SPACE_PUT, order = 240, lead = "Put an artifact or workspace file into the user file space (my files).", rules = McpToolRule.CHECK_CONVERSATION_ONLY)
-    public McpToolResult put(McpCaller caller, FileSpacePutArguments arguments) {
+    @Override
+    public McpToolName name() {
+        return McpToolName.FILE_SPACE_PUT;
+    }
+
+
+    @Override
+    public int order() {
+        return 240;
+    }
+
+
+    @Override
+    public String lead() {
+        return "Put an artifact or workspace file into the user file space (my files).";
+    }
+
+
+    @Override
+    public Set<McpToolRule> rules() {
+        return Set.of(McpToolRule.CHECK_CONVERSATION_ONLY);
+    }
+
+
+    @Override
+    public Class<FileSpacePutArguments> arguments() {
+        return FileSpacePutArguments.class;
+    }
+
+
+    @Override
+    public McpToolResult call(McpCaller caller, FileSpacePutArguments arguments) {
         AgentExecution origin = caller.originExecution();
         Long conversationId = origin.conversationId();
         Long userId = caller.user().id();

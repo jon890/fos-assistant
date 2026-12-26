@@ -1,7 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
-import com.bifos.assistant.mcp.tool.knowledge.application.McpKnowledgeTools;
+import com.bifos.assistant.mcp.tool.knowledge.application.McpKnowledgeWriteTool;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -38,12 +38,12 @@ class MemorySaveStatusTest {
     @DisplayName("knowledge_write 의 모든 결과는 짝이 있고, 보관 도구만 내는 결과는 저장 여부로 답하지 않는다")
     void coversKnowledgeOutcomes(Outcome outcome) {
         if (ARCHIVE_ONLY.contains(outcome)) {
-            assertThatThrownBy(() -> McpKnowledgeTools.statusOf(outcome)).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> McpKnowledgeWriteTool.statusOf(outcome)).isInstanceOf(IllegalStateException.class);
             return;
         }
         boolean stored = Set.of("CREATED", "KINDS_UPDATED", "UPDATED", "UPDATED_HELD", "ALREADY_KNOWN").contains(outcome.name());
 
-        assertThat(McpKnowledgeTools.statusOf(outcome).saved()).isEqualTo(stored);
+        assertThat(McpKnowledgeWriteTool.statusOf(outcome).saved()).isEqualTo(stored);
     }
 
 

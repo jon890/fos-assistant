@@ -33,7 +33,7 @@ class McpDelegateToolsTest {
     private final WorkDelegations works = mock(WorkDelegations.class);
     private final DelegationWaiter waiter = mock(DelegationWaiter.class);
     private final WorkViews views = mock(WorkViews.class);
-    private final McpDelegateTools tools = DelegateToolBeans.builder().works(works).waiter(waiter).views(views).build().delegate();
+    private final McpAgentDelegateTool tool = DelegateToolBeans.builder().works(works).waiter(waiter).views(views).build().delegate();
 
 
     @BeforeEach
@@ -67,6 +67,6 @@ class McpDelegateToolsTest {
 
     private String delegate() {
         var caller = new McpCaller(user, parent, new McpCallContext("root", "root", "call_1"));
-        return tools.delegate(caller, new AgentDelegateArguments("worker", "조회", null, null, null)).toString();
+        return tool.call(caller, new AgentDelegateArguments("worker", "조회", null, null, null)).toString();
     }
 }

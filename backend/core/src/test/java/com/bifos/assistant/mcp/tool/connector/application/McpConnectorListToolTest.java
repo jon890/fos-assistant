@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.connector.application;
 
+import com.bifos.assistant.mcp.registry.domain.NoArguments;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -38,7 +39,7 @@ class McpConnectorListToolTest {
             new ConnectorListItem("calendar", "캘린더", true, Attachment.READY, null, null, "/connections/calendar"),
             new ConnectorListItem("mail", "메일", false, Attachment.STOPPED, "까닭", 3, "/connections/mail")));
 
-        McpToolResult result = tool.list(caller);
+        McpToolResult result = tool.call(caller, NoArguments.NONE);
 
         assertThat(result.error()).isFalse();
         assertThat(result.text()).isEqualTo("""
@@ -52,11 +53,11 @@ class McpConnectorListToolTest {
     void failureTellsToGuideConnectionsScreen() {
         when(listing.list(any(), any())).thenThrow(new IllegalStateException("catalog"));
 
-        McpToolResult result = tool.list(caller());
+        McpToolResult result = tool.call(caller(), NoArguments.NONE);
 
         assertThat(result.error()).isTrue();
         assertThat(result.text()).contains("/connections", "연결했다고 말하지 않는다", "remaining_attempts");
-        assertThat(tool.list(caller()).text()).contains("retry_exhausted");
+        assertThat(tool.call(caller(), NoArguments.NONE).text()).contains("retry_exhausted");
     }
 
 

@@ -419,7 +419,7 @@ FAILED는 명시적 저장 클릭 전 실패를 뜻하며 편집기 자동저장
 | `content_draft_preview` | `{draftId, revision, bindingId?}` | `ContentDraftSnapshotView`. canonical preview와 포함·빠진 사진 ID이며 파일명·경로·compiled payload는 없다 |
 | `content_draft_save` | `{snapshotId}` | `ContentDraftSaveRequestView`. 같은 snapshot의 재호출은 앞의 승인 줄과 job을 그대로 돌려준다 |
 
-정의와 처리는 `mcp.tool.contentdraft.application.McpContentDraftSnapshots`가 맡고 등록 순서는 `content_draft_read` 뒤, `memory_remember` 앞이다.
+정의와 처리는 `mcp.tool.contentdraft.application` 의 `McpContentDraftPreviewTool` 과 `McpContentDraftSaveTool` 이 맡고 등록 순서는 `content_draft_read` 뒤, `memory_remember` 앞이다.
 인자 검사와 오류 변환, 실행 전후 별도 읽기 트랜잭션의 현재 caller 검사는 「MCP와 배치」의 원고 도구와 같다. 사후 검사 실패는 이미 만든 snapshot·승인 줄을 되돌리지 않고 결과만 차단한다.
 bindingId는 선택 정수이고 소유자·profile·실행·파일 경로 인자는 받지 않는다. 실행할 profile과 플러그인은 그 바인딩에서 정한다.
 모델은 바인딩 번호를 알 경로가 없으므로 bindingId를 생략할 수 있다. 생략하면 서명된 origin의 에이전트에 붙은 요청자 연결 가운데 catalog가 snapshot을 선언한 플러그인의 바인딩이 정확히 하나일 때만 그것을 쓴다.
@@ -603,7 +603,7 @@ args, time과 nonce는 서명하지 않으며 현재 tool_call_id 중복 검사�
 catalog 등록 순서는 record_media_observation 뒤, memory_remember 앞에 write, read다.
 McpController는 원고 도구의 이름을 모르고 등록부(`McpToolRegistry`)로 부른다.
 인자 record는 도구마다 `mcp.tool.contentdraft.application.dto`에 두고, 본문은 ContentDraftInputReader가 검사한다.
-정의와 처리는 mcp.tool.contentdraft.application.McpContentDraftTools가 맡고 범용 McpToolService에 원고 저장 책임을 추가하지 않는다.
+정의와 처리는 `mcp.tool.contentdraft.application` 의 `McpContentDraftWriteTool`, `McpContentDraftReadTool`, `McpContentDraftImageTool` 이 맡고 범용 McpToolService에 원고 저장 책임을 추가하지 않는다.
 fos-ctx REQUIRED_TOOLS, README의 계약·필수 목록, __init__.py 설명과 서명 실패 차단 시험을 함께 반영한다.
 catalog 생성자·순서, caller 불변 목록과 MCP 기능 문서의 전체 목록도 갱신한다.
 

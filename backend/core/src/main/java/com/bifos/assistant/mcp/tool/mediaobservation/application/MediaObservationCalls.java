@@ -4,81 +4,29 @@ import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
-import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import org.jspecify.annotations.Nullable;
 import com.bifos.assistant.mcp.tool.mediaobservation.application.dto.MediaObservationFailure;
-import com.bifos.assistant.mcp.tool.mediaobservation.application.dto.MediaObservationItem;
-import com.bifos.assistant.mcp.tool.mediaobservation.application.dto.MediaObservationListArguments;
-import com.bifos.assistant.mcp.tool.mediaobservation.application.dto.MediaObservationRecordArguments;
-import com.bifos.assistant.mcp.tool.mediaobservation.application.dto.MediaObservationsFound;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.McpCurrentCallerGuard;
 import com.bifos.assistant.mcp.registry.application.ServiceTimeJson;
-import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.chat.attachment.application.MediaObservationInputReader;
-import com.bifos.assistant.chat.attachment.application.MediaObservationPages;
-import com.bifos.assistant.chat.attachment.application.MediaObservationService;
-import com.bifos.assistant.chat.attachment.application.dto.ObservationProvenance;
-import com.bifos.assistant.chat.attachment.domain.type.ObservationProvenanceKind;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
 
-/** 서명된 현재 대화의 모델 선언을 저장한다. 실행 출처와 실제 모델의 검증 여부는 구분한다. */
+/** 사진 관찰 도구가 함께 쓰는 호출자 재확인과 실패의 답이다. */
+@Component
 @Slf4j
-@McpToolBean
 @RequiredArgsConstructor
-public class McpMediaObservationTools {
+public class MediaObservationCalls {
     private final RunRetryBudget retries = new RunRetryBudget();
-    private final MediaObservationPages pages;
-    private final MediaObservationService observations;
-    private final MediaObservationInputReader reader;
     private final McpCurrentCallerGuard guard;
     private final ServiceTimeJson json;
-
-
-    @McpTool(name = McpToolName.LIST_MEDIA_OBSERVATIONS, order = 120, lead = "List the photo observations recorded in this conversation.", rules = McpToolRule.RETRYABLE)
-    public McpToolResult list(McpCaller caller, MediaObservationListArguments arguments) {
-        return guarded(caller, McpToolName.LIST_MEDIA_OBSERVATIONS, () -> {
-            if (arguments.afterAssetId() != null) {
-                MediaObservationInputReader.assetId(arguments.afterAssetId());
-            }
-            return MediaObservationsFound.of(pages.list(
-                caller.user(), caller.originExecution().conversationId(), arguments.afterAssetId(), arguments.limitOrDefault()));
-        });
-    }
-
-
-    @McpTool(name = McpToolName.RECORD_MEDIA_OBSERVATION, order = 130, lead = "Record what you observed in an attached photo.", rules = McpToolRule.RETRYABLE)
-    public McpToolResult record(McpCaller caller, MediaObservationRecordArguments arguments) {
-        return guarded(caller, McpToolName.RECORD_MEDIA_OBSERVATION, () -> {
-            var source = new ObservationProvenance(
-                ObservationProvenanceKind.MODEL_RESULT,
-                caller.executionId(),
-                "UNKNOWN",
-                null,
-                "UNKNOWN",
-                null,
-                ObservationProvenance.SCHEMA_VERSION,
-                ObservationProvenance.PROMPT_VERSION,
-                null);
-            var input = reader.read(arguments.observation(), source);
-            return MediaObservationItem.of(observations.record(
-                caller.user(),
-                caller.originExecution().conversationId(),
-                MediaObservationInputReader.assetId(arguments.assetId()),
-                arguments.expectedRevision(),
-                arguments.requestId(),
-                input,
-                source));
-        });
-    }
 
 
     /**
@@ -86,7 +34,7 @@ public class McpMediaObservationTools {
      *
      * @throws McpArgumentsRejected 관찰 본문이나 첨부 번호를 받지 않을 때
      */
-    private McpToolResult guarded(McpCaller caller, McpToolName tool, Supplier<Record> action) {
+    McpToolResult guarded(McpCaller caller, McpToolName tool, Supplier<Record> action) {
         try {
             guard.requireCurrent(caller);
             Record result = action.get();

@@ -75,7 +75,7 @@ mcp__fos_assistant__ 로 시작하는 도구가 연달아 두 번 오류로 끝�
 
 Java 의 `ToolFailureText` 는 글 하나를 감싼 값이고 factory 가 둘이다. `alternative(String failure, String next)` 와 `askUser(String failure)` 다. 생성자는 막는다.
 `McpToolService.result(String, boolean)` 을 `success(String)` 와 `failure(ToolFailureText)` 로 나누고, `McpRpc.invalidParams` 와 `McpRpc.error` 도 `ToolFailureText` 를 받게 한다. 그러면 두 길 모두 끝 줄 없는 실패가 컴파일되지 않는다. 결과 모양(`content`, `isError`, JSON-RPC `error`)은 그대로다. JSON-RPC 오류 가운데 모델에게 가지 않는 것(파싱 실패 `-32700`, 인증 실패)은 대상이 아니다.
-실패 결과가 JSON 글인 도구(`McpContentDraftTools`, `McpMediaObservationTools` 의 `{"code": …}`)는 글 끝에 줄을 붙이면 JSON 이 깨진다. 그 JSON 에 같은 끝 줄 글을 담은 `next` 칸 하나를 더한다. 칸을 더할 뿐 있던 칸은 그대로이고 읽는 쪽은 모델뿐이다. 그 도구의 결과 계약 문서([`content-draft.md`](../../chat/content-draft/README.md), [`attachment.md`](../../chat/attachment/README.md))에 칸을 함께 적는다.
+실패 결과가 JSON 글인 도구(`ContentDraftCalls`, `MediaObservationCalls` 의 `{"code": …}`)는 글 끝에 줄을 붙이면 JSON 이 깨진다. 그 JSON 에 같은 끝 줄 글을 담은 `next` 칸 하나를 더한다. 칸을 더할 뿐 있던 칸은 그대로이고 읽는 쪽은 모델뿐이다. 그 도구의 결과 계약 문서([`content-draft.md`](../../chat/content-draft/README.md), [`attachment.md`](../../chat/attachment/README.md))에 칸을 함께 적는다.
 판정 글을 상수로 두는 클래스는 상수를 `ToolFailureText` 로 바꾸고 응답에 넣을 때 글을 꺼낸다. 판정 응답의 JSON 모양은 바꾸지 않는다.
 
 Python 의 `next_step.py` 는 `alternative(message, next)` 와 `ask_user(message)` 함수와 두 끝 줄 상수를 갖는다. 각 모듈의 실패 글 상수는 이 함수로 만든다.

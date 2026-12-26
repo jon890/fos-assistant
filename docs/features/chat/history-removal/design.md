@@ -43,7 +43,7 @@
 
 **새 자리는 대화 종류 `CHECK_RUN` 이다.** PR1 앞에 만든 점검 대화(`CHECK`)와 구분하기 위해서다. PR1 은 옛 점검 대화를 다시 쓰지 않고 지우지도 않는다. 옛 점검 대화는 PR2 마이그레이션이 피드백, 제안, 보고 본문과 함께 지운다. 같은 열에 같은 이름을 다시 쓰면 PR1 의 첫 살펴보기가 옛 대화를 이어 쓰다 지워 마이그레이션 대상에서 빠진다.
 
-- 읽기 경계가 `purpose == CHECK` 로 보던 곳(`EventToolGuard`, `McpFollowUpTools`, `SubagentSessionRegistrar`, `ContentDraftImages`, `ContentDraftService`, `FollowUpService`, `ChatConversationQueries`)은 `ConversationPurpose.isCheck()` 로 바꿔 두 값을 같게 본다. `EventToolGuard` 가 쓰는 `existsSessionWithPurpose` 질의도 두 값을 받는다. 빠뜨린 곳이 없는지는 `ConversationPurpose.CHECK` 를 직접 비교하는 코드를 막는 ArchUnit 규칙이나 테스트로 지킨다. 방법은 구현 계획에서 정함.
+- 읽기 경계가 `purpose == CHECK` 로 보던 곳(`EventToolGuard`, `FollowUpRights`, `SubagentSessionRegistrar`, `ContentDraftImages`, `ContentDraftService`, `FollowUpService`, `ChatConversationQueries`)은 `ConversationPurpose.isCheck()` 로 바꿔 두 값을 같게 본다. `EventToolGuard` 가 쓰는 `existsSessionWithPurpose` 질의도 두 값을 받는다. 빠뜨린 곳이 없는지는 `ConversationPurpose.CHECK` 를 직접 비교하는 코드를 막는 ArchUnit 규칙이나 테스트로 지킨다. 방법은 구현 계획에서 정함.
 - 열 `conversation.purpose` 는 문자열이라 마이그레이션이 필요한지 구현 계획에서 확인한다.
 - 웹은 상태 응답과 시작 응답으로 `CHECK_RUN` 대화를 받지 않는다. PR2 전까지 "지난 대화" 목록 API 는 `CHECK_RUN` 을 빼고 낸다. 기본 대화의 옆 패널이 그 자리의 승인 카드에 다른 대화 링크를 그릴 수 있으므로, 웹의 대화 종류 타입(`chat-chrome.tsx`, `conversations-provider.tsx`)에 값을 더할지와 그 링크가 어디로 갈지는 구현 계획에서 확인한다.
 
@@ -88,7 +88,7 @@ Hermes session 은 살펴보기마다 새로 연다. 같은 session 을 `session
 | 길 | 지금 | 바꾼 뒤 |
 | --- | --- | --- |
 | 결과 블록의 제안 | `FollowUpSuggestions.propose` 가 실행의 대화를 넣는다 | 실행의 대화가 점검 종류면 그 사용자의 기본 대화를 넣는다 |
-| `follow_up_propose` 도구 | `McpFollowUpTools.save` 가 `FollowUpService.propose(owner, origin.conversationId(), ...)` 를 부른다 | 같은 판단으로 기본 대화를 넣는다 |
+| `follow_up_propose` 도구 | `McpFollowUpProposeTool` 이 `FollowUpService.propose(owner, origin.conversationId(), ...)` 를 부른다 | 같은 판단으로 기본 대화를 넣는다 |
 
 두 길 모두 `proposed_by_execution_id` 는 지금처럼 그 실행이다. 그래서 **세는 열쇠는 "제안을 낸 실행의 에이전트"** 다.
 

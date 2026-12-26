@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.tool.conversation.application.dto.ConversationSearchArguments;
-import com.bifos.assistant.chat.search.application.PastConversationReader;
 import com.bifos.assistant.chat.search.application.PastConversationSearch;
 import com.bifos.assistant.chat.search.application.dto.PastSearchResult;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
@@ -27,7 +26,7 @@ class McpConversationToolsTest {
     private static final CurrentUser OWNER = new CurrentUser(7L, "owner@example.com", "주인", 1L, UserRole.MEMBER);
     private final PastConversationSearch search = mock(PastConversationSearch.class);
     private final UserTaskRuns userTasks = mock(UserTaskRuns.class);
-    private final McpConversationTools tools = new McpConversationTools(search, mock(PastConversationReader.class), userTasks);
+    private final McpConversationSearchTool tool = new McpConversationSearchTool(search, new PastConversationCalls(userTasks));
 
 
     @Test
@@ -35,8 +34,8 @@ class McpConversationToolsTest {
     void reportsDatabaseFailureAsRetryable() {
         when(search.search(any(), any(), any())).thenThrow(new QueryTimeoutException("표본낱말"));
 
-        McpToolResult first = tools.search(caller(null), query());
-        McpToolResult second = tools.search(caller(null), query());
+        McpToolResult first = tool.call(caller(null), query());
+        McpToolResult second = tool.call(caller(null), query());
 
         assertThat(first.error()).isTrue();
         assertThat(first.text()).contains("\"remaining_attempts\":1").doesNotContain("표본낱말", "items");
@@ -47,7 +46,7 @@ class McpConversationToolsTest {
     @Test
     @DisplayName("부모 없이 맡긴 번호만 가진 실행도 거절한다")
     void refusesRunWithDelegationKey() {
-        assertThat(tools.search(caller("work-1"), query()).text()).contains("NOT_ALLOWED");
+        assertThat(tool.call(caller("work-1"), query()).text()).contains("NOT_ALLOWED");
     }
 
 
@@ -56,19 +55,19 @@ class McpConversationToolsTest {
     void allowsOnlyUserTurnsAndUserTasks() {
         when(search.search(any(), any(), any())).thenReturn(new PastSearchResult(List.of(), null, 0, 0, null));
 
-        assertThat(tools.search(caller(null), query()).error()).isFalse();
-        assertThat(tools.search(caller(null, null), query()).text()).as("결과를 전하는 turn 이나 새 실행 종류").contains("NOT_ALLOWED");
+        assertThat(tool.call(caller(null), query()).error()).isFalse();
+        assertThat(tool.call(caller(null, null), query()).text()).as("결과를 전하는 turn 이나 새 실행 종류").contains("NOT_ALLOWED");
         when(userTasks.startedByUserTask(31L)).thenReturn(true);
-        assertThat(tools.search(caller(null, null), query()).error()).isFalse();
-        assertThat(tools.search(caller("work-1", null), query()).text()).as("예약 작업이 맡긴 실행").contains("NOT_ALLOWED");
+        assertThat(tool.call(caller(null, null), query()).error()).isFalse();
+        assertThat(tool.call(caller("work-1", null), query()).text()).as("예약 작업이 맡긴 실행").contains("NOT_ALLOWED");
     }
 
 
     @Test
     @DisplayName("두 도구의 이름이 본문을 가릴 도구 목록에 있어 실패한 인자와 오류 글을 남기지 않는다")
     void withholdsBothTools() {
-        assertThat(WithheldToolContent.CONVERSATION_TOOLS).containsExactlyInAnyOrderElementsOf(McpConversationTools.NAMES);
-        for (McpToolName tool : McpConversationTools.NAMES) {
+        assertThat(WithheldToolContent.CONVERSATION_TOOLS).containsExactlyInAnyOrder(McpToolName.CONVERSATION_SEARCH, McpToolName.CONVERSATION_READ);
+        for (McpToolName tool : WithheldToolContent.CONVERSATION_TOOLS) {
             assertThat(WithheldToolContent.withholdsErrorText(tool.runName())).isTrue();
         }
     }

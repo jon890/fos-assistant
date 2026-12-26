@@ -1,10 +1,13 @@
 package com.bifos.assistant.mcp.registry.application;
 
+import com.bifos.assistant.mcp.registry.domain.NoArguments;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.domain.ToolOneOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import static org.assertj.core.api.Assertions.assertThatCode;
+import java.util.Set;
 import java.time.LocalDate;
 import com.bifos.assistant.mcp.registry.domain.ToolBody;
 import com.bifos.assistant.mcp.registry.domain.ToolField;
@@ -16,10 +19,8 @@ import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
-import com.bifos.assistant.mcp.registry.application.port.VariableTools;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
-import com.bifos.assistant.mcp.registry.domain.McpToolBean;
+import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -256,15 +257,15 @@ class McpToolRegistryTest {
     @Test
     @DisplayName("지시문 파일이 없으면 시작하지 않고 찾은 자리를 알린다")
     void refusesMissingInstructions() {
-        assertThatThrownBy(() -> TestToolCatalogs.registryOf(new NoInstructions()))
-            .isInstanceOf(IllegalStateException.class).hasMessageContaining("mcp/tools/task_read.md");
+        assertThatThrownBy(() -> TestToolCatalogs.registryOf(new NoArgumentTool(ToolVariant.FIXED)))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("mcp/tools/task_list.md");
     }
 
 
     @Test
     @DisplayName("지시문에 채우지 않은 자리가 남으면 시작하지 않고 그 자리를 알린다")
     void refusesUnfilledPlaceholder() {
-        assertThatThrownBy(() -> TestToolCatalogs.registryOf(new Placeholder()))
+        assertThatThrownBy(() -> TestToolCatalogs.registryOf(new NoArgumentTool(instructions("sample_placeholder"))))
             .isInstanceOf(IllegalStateException.class).hasMessageContaining("{sampleMax}");
     }
 
@@ -272,7 +273,7 @@ class McpToolRegistryTest {
     @Test
     @DisplayName("설정에 따라 정의가 달라지는 도구는 목록을 낼 때마다 지금 설정의 요지와 지시문, 스키마를 내고 자리를 채운다")
     void followsVariant() {
-        var tool = new Variable();
+        var tool = new NoArgumentTool(ToolVariant.builder().instructions(List.of("sample_placeholder")).fills(ToolVariant.fill("sampleMax", 3)).build());
         McpToolRegistry registry = TestToolCatalogs.registryOf(tool);
         assertThat(registry.definitions().getFirst().description()).isEqualTo("Sample. 한 번에 3건까지 받는다.");
 
@@ -287,14 +288,33 @@ class McpToolRegistryTest {
 
 
     @Test
-    @DisplayName("Map 을 받거나 돌려주는 메서드, 요청자를 받지 않는 메서드, Map 칸이 있는 인자는 시작하지 않는다")
-    void refusesWrongMethodShape() {
-        for (Object tool : List.of(new MapResult(), new MapArguments(), new NoCaller())) {
-            assertThatThrownBy(() -> TestToolCatalogs.registryOf(tool))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("도구 메서드는 public 이고");
-        }
+    @DisplayName("Map 칸이 있는 인자 record 는 시작하지 않는다")
+    void refusesMapField() {
         assertThatThrownBy(() -> TestToolCatalogs.registryOf(new MapField()))
             .isInstanceOf(IllegalStateException.class).hasMessageContaining("도구 인자로 쓸 수 없는 타입이다");
+    }
+
+
+    @Test
+    @DisplayName("인자를 받지 않는 도구는 빈 필수 목록을 알리고, 칸이 든 인자를 보내면 인자 오류다")
+    void refusesArgumentsForNoArgumentTool() {
+        McpToolRegistry registry = TestToolCatalogs.registryOf(new NoArgumentTool(instructions("sample_order")));
+
+        assertThat(JSON.readTree(JSON.writeValueAsString(registry.definitions().getFirst().inputSchema()))).isEqualTo(JSON.readTree("""
+            {"type": "object", "properties": {}, "required": []}"""));
+        assertThat(registry.call(McpToolName.TASK_LIST, null, JSON.createObjectNode()).text()).isEqualTo("불렀다");
+        assertThatThrownBy(() -> registry.call(McpToolName.TASK_LIST, null, JSON.readTree("{\"memo\": \"x\"}"))).isInstanceOf(McpArgumentsRejected.class);
+    }
+
+
+    @Test
+    @DisplayName("실제 도구가 모두 있으면 시작하고, 이름만 있고 구현이 없는 도구가 있거나 옮긴 도구를 예외 목록에 남기면 시작하지 않는다")
+    void refusesNameWithoutImplementation() {
+        assertThatCode(() -> new McpToolCoverage(TestToolCatalogs.registry())).doesNotThrowAnyException();
+        assertThatThrownBy(() -> new McpToolCoverage(TestToolCatalogs.registryOf(new SampleOrderTool())))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("구현이 없는 도구 이름이다").hasMessageContaining("memory_read");
+        assertThatThrownBy(() -> new McpToolCoverage(TestToolCatalogs.registryWith(new SampleOrderTool())))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("예외 목록에서 빼지 않았다: [task_list]");
     }
 
 
@@ -333,18 +353,67 @@ class McpToolRegistryTest {
     private record WrongChoice(String site) {
     }
 
-    /** 도구 클래스와 인자 record, 지시문 파일만으로 더한 견본 도구다. 테스트 클래스 밖에 두면 app 테스트의 bean 검색에 잡혀 실제 도구 목록에 섞인다. */
-    @McpToolBean
-    public static class SampleOrderTool implements VariableTools {
+    /** 이름과 요지, 인자를 준 대로 답하는 견본 도구의 바탕이다. 테스트 클래스 밖에 두면 app 테스트의 bean 검색에 잡혀 실제 도구 목록에 섞인다. */
+    private abstract static class Sample<A extends Record> implements McpTool<A> {
 
         @Override
-        public ToolVariant variantOf(McpToolName tool) {
-            return ToolVariant.builder().instructions(List.of("sample_order")).build();
+        public McpToolName name() {
+            return McpToolName.TASK_LIST;
         }
 
 
-        @McpTool(name = McpToolName.TASK_LIST, order = 20, lead = "Take a sample order.", rules = McpToolRule.RETRYABLE)
-        public McpToolResult order(McpCaller caller, SampleOrderArguments arguments) {
+        @Override
+        public int order() {
+            return 1;
+        }
+
+
+        @Override
+        public String lead() {
+            return "Sample.";
+        }
+
+
+        @Override
+        public McpToolResult call(McpCaller caller, A arguments) {
+            return McpToolResult.text("불렀다");
+        }
+    }
+
+
+    private static ToolVariant instructions(String name) {
+        return ToolVariant.builder().instructions(List.of(name)).build();
+    }
+
+
+    private static final class SampleOrderTool extends Sample<SampleOrderArguments> {
+
+        @Override
+        public String lead() {
+            return "Take a sample order.";
+        }
+
+
+        @Override
+        public Set<McpToolRule> rules() {
+            return Set.of(McpToolRule.RETRYABLE);
+        }
+
+
+        @Override
+        public Class<SampleOrderArguments> arguments() {
+            return SampleOrderArguments.class;
+        }
+
+
+        @Override
+        public ToolVariant variant() {
+            return instructions("sample_order");
+        }
+
+
+        @Override
+        public McpToolResult call(McpCaller caller, SampleOrderArguments arguments) {
             return McpToolResult.json(new Taken(arguments.title(), arguments.size(), arguments.items().size(), arguments.dueDay()));
         }
 
@@ -391,84 +460,43 @@ class McpToolRegistryTest {
         }
     }
 
-    @McpToolBean
-    public static class NoInstructions {
-        @McpTool(name = McpToolName.TASK_READ, order = 1, lead = "Sample.")
-        public McpToolResult call(McpCaller caller) {
-            return null;
-        }
-    }
-
-    @McpToolBean
-    public static class Placeholder implements VariableTools {
-        @Override
-        public ToolVariant variantOf(McpToolName tool) {
-            return ToolVariant.builder().instructions(List.of("sample_placeholder")).build();
-        }
+    /** 인자를 받지 않고, 정의를 준 대로 답한다. */
+    private static final class NoArgumentTool extends Sample<NoArguments> {
+        private ToolVariant variant;
 
 
-        @McpTool(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
-        public McpToolResult call(McpCaller caller) {
-            return null;
-        }
-    }
-
-    @McpToolBean
-    public static class Variable implements VariableTools {
-        private ToolVariant variant = ToolVariant.builder().instructions(List.of("sample_placeholder")).fills(ToolVariant.fill("sampleMax", 3)).build();
-
-
-        @McpTool(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
-        public McpToolResult call(McpCaller caller) {
-            return null;
+        private NoArgumentTool(ToolVariant variant) {
+            this.variant = variant;
         }
 
 
         @Override
-        public ToolVariant variantOf(McpToolName tool) {
+        public Class<NoArguments> arguments() {
+            return NoArguments.class;
+        }
+
+
+        @Override
+        public ToolVariant variant() {
             return variant;
         }
     }
 
-    @McpToolBean
-    public static class MapResult {
-        @McpTool(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
-        public Map<String, Object> call(McpCaller caller) {
-            return Map.of();
-        }
-    }
-
-    @McpToolBean
-    public static class MapArguments {
-        @McpTool(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
-        public McpToolResult call(McpCaller caller, Map<String, Object> arguments) {
-            return null;
-        }
-    }
-
-    @McpToolBean
-    public static class NoCaller {
-        @McpTool(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
-        public McpToolResult call(SampleOrderArguments arguments) {
-            return null;
-        }
-    }
-
-    @McpToolBean
-    public static class MapField implements VariableTools {
-        @Override
-        public ToolVariant variantOf(McpToolName tool) {
-            return ToolVariant.builder().instructions(List.of("sample_order")).build();
-        }
-
+    private static final class MapField extends Sample<MapField.Arguments> {
 
         public record Arguments(Map<String, Object> values) {
         }
 
 
-        @McpTool(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
-        public McpToolResult call(McpCaller caller, Arguments arguments) {
-            return null;
+        @Override
+        public Class<Arguments> arguments() {
+            return Arguments.class;
+        }
+
+
+        @Override
+        public ToolVariant variant() {
+            return instructions("sample_order");
         }
     }
 }

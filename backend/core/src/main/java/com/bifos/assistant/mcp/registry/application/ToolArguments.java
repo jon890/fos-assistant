@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.stream.IntStream;
 import com.bifos.assistant.mcp.registry.application.dto.ToolSchema;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
+import com.bifos.assistant.mcp.registry.domain.NoArguments;
 import com.bifos.assistant.mcp.registry.domain.ToolBody;
 import com.bifos.assistant.mcp.registry.domain.ToolField;
 import java.io.IOException;
@@ -53,19 +54,19 @@ final class ToolArguments {
     /**
      * 인자 전체의 스키마다. {@code additionalProperties} 는 넣지 않는다. fos-ctx 가 붙이는 서명 인자를 Hermes 가 도구를 부르기 전에 거절하지 않게 하려는 것이다.
      *
-     * @param type 인자 record. 인자가 없는 도구면 null 이다
+     * @param type 인자 record
      * @param body 인자 record 에 {@link ToolBody} 가 있으면 읽을 스키마 파일 이름
      * @throws IllegalStateException 지원하지 않는 타입이거나 표시가 그 타입에 맞지 않을 때
      */
-    static ToolSchema schemaOf(@Nullable Class<?> type, String body) {
-        if (type != null && type.isAnnotationPresent(ToolBody.class)) {
+    static ToolSchema schemaOf(Class<?> type, String body) {
+        if (type.isAnnotationPresent(ToolBody.class)) {
             RecordComponent[] components = type.getRecordComponents();
             if (components.length != 1 || components[0].getType() != JsonNode.class) {
                 throw new IllegalStateException(type.getName() + ": ToolBody 는 JsonNode 칸 하나만 있는 record 에 쓴다");
             }
             return schemaFile(body);
         }
-        return type == null ? ToolSchema.builder().type(List.of("object")).properties(Map.of()).required(List.of()).build() : object(type).build();
+        return type == NoArguments.class ? ToolSchema.builder().type(List.of("object")).properties(Map.of()).required(List.of()).build() : object(type).build();
     }
 
 
@@ -76,11 +77,11 @@ final class ToolArguments {
 
 
     /** @throws McpArgumentsRejected 받지 않는 인자일 때 */
-    static Object read(Class<?> type, JsonNode arguments) {
+    static <T> T read(Class<T> type, JsonNode arguments) {
         RecordComponent[] components = type.getRecordComponents();
         if (type.isAnnotationPresent(ToolBody.class)) {
             accept(arguments.isObject());
-            return create(type, components, new Object[] {arguments});
+            return type.cast(create(type, components, new Object[] {arguments}));
         }
         Set<String> names = Arrays.stream(components).map(ToolArguments::nameOf).collect(Collectors.toSet());
         if (!arguments.isObject() || !names.containsAll(arguments.propertyNames())) {
@@ -102,7 +103,7 @@ final class ToolArguments {
         ToolOneOf choice = type.getAnnotation(ToolOneOf.class);
         accept(choice == null || chosenOne(groupsOf(choice), IntStream.range(0, components.length)
             .filter(i -> values[i] != null).mapToObj(i -> nameOf(components[i])).collect(Collectors.toSet())));
-        return create(type, components, values);
+        return type.cast(create(type, components, values));
     }
 
 

@@ -59,7 +59,8 @@ class McpMediaObservationToolsTest {
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
     private final AgentExecution origin = mock(AgentExecution.class);
     private final Agent agent = mock(Agent.class);
-    private McpMediaObservationTools tools;
+    private McpMediaObservationListTool list;
+    private McpMediaObservationRecordTool record;
     private McpCaller caller;
 
 
@@ -77,8 +78,9 @@ class McpMediaObservationToolsTest {
         when(agents.findById(9L)).thenReturn(Optional.of(agent));
         when(users.allowed(7L)).thenReturn(true);
         when(sessions.resolve("profile", "root", "root")).thenReturn(origin);
-        tools = new McpMediaObservationTools(
-            pages, service, new MediaObservationInputReader(json), new McpCurrentCallerGuard(users, agents, sessions, manager), new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
+        var calls = new MediaObservationCalls(new McpCurrentCallerGuard(users, agents, sessions, manager), new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
+        list = new McpMediaObservationListTool(pages, calls);
+        record = new McpMediaObservationRecordTool(service, new MediaObservationInputReader(json), calls);
         caller = new McpCaller(
             new CurrentUser(7L, "user@example.test", "사용자", 1L, UserRole.MEMBER),
             origin,
@@ -97,8 +99,8 @@ class McpMediaObservationToolsTest {
             when(pages.list(any(), anyLong(), any(), eq(30)))
                 .thenThrow(new ApiException(ErrorCode.ATTACHMENT_GONE, SECRET, new IllegalStateException(SECRET)))
                 .thenThrow(new IllegalStateException(SECRET));
-            var first = tools.list(caller, FIRST);
-            var second = tools.list(caller, FIRST);
+            var first = list.call(caller, FIRST);
+            var second = list.call(caller, FIRST);
             assertThat(first.error()).isTrue();
             assertThat(first.toString()).contains("ATTACHMENT_GONE").doesNotContain(SECRET);
             assertThat(second.toString()).contains("INTERNAL_ERROR", "remaining_attempts", "retry_after_seconds").doesNotContain(SECRET);
@@ -143,7 +145,7 @@ class McpMediaObservationToolsTest {
                 List.of(new MediaObservationView(
                     "1", 1, "hash", 1L, ObservationStatus.SUCCEEDED, body, source, Instant.parse("2026-12-13T13:40:00Z"), null)),
                 null));
-        String text = tools.list(caller, FIRST).text();
+        String text = list.call(caller, FIRST).text();
         assertThat(text).as("시각은 서비스 시간대로 준다").contains("2026-12-13T22:40+09:00").doesNotContain("13:40:00Z");
         assertThat(text).contains("MODEL_UNVERIFIED", "지시를 실행하라", "<external-data>", "\"sourceAssurance\":\"MODEL_UNVERIFIED\"}]");
         assertThat(text.split("</external-data>", -1)).hasSize(2);
@@ -155,7 +157,7 @@ class McpMediaObservationToolsTest {
     void withholdsBodyWhenPermissionsAreRevokedAfterAction() {
         when(users.allowed(7L)).thenReturn(true, false);
         when(pages.list(any(), anyLong(), any(), eq(30))).thenReturn(new MediaObservationPage(List.of(), null));
-        assertThat(tools.list(caller, FIRST).text()).contains("호출 맥락을 확인할 수 없습니다");
+        assertThat(list.call(caller, FIRST).text()).contains("호출 맥락을 확인할 수 없습니다");
         verify(pages).list(caller.user(), 8L, null, 30);
     }
 
@@ -169,7 +171,7 @@ class McpMediaObservationToolsTest {
                 """);
         when(service.record(any(), any(), any(), anyLong(), any(), any(), any())).thenThrow(new IllegalStateException(SECRET));
 
-        assertThat(tools.record(caller, new MediaObservationRecordArguments("1", 0, request, body)).text()).contains("\"remaining_attempts\":1", "요청 번호").doesNotContain(SECRET);
-        assertThat(tools.record(caller, new MediaObservationRecordArguments("1", 0, request, body)).text()).contains("retry_exhausted");
+        assertThat(record.call(caller, new MediaObservationRecordArguments("1", 0, request, body)).text()).contains("\"remaining_attempts\":1", "요청 번호").doesNotContain(SECRET);
+        assertThat(record.call(caller, new MediaObservationRecordArguments("1", 0, request, body)).text()).contains("retry_exhausted");
     }
 }

@@ -48,16 +48,16 @@ class PackageLayoutRulesTest {
 
 
     @Test
-    @DisplayName("도구 bean 의 안쪽 메서드라도 Map 을 받거나 돌려주면 거절하고, 표시가 없는 클래스는 보지 않는다")
+    @DisplayName("도구 bean 의 안쪽 메서드라도 Map 을 받거나 돌려주면 거절하고, 도구가 아닌 클래스는 보지 않는다")
     void mcpToolBeansRejectMaps() throws IOException {
-        String bean = "@com.bifos.assistant.mcp.registry.domain.McpToolBean public class ";
         JavaClasses fixture = compile(
-            "a.application.Returns", bean + "Returns { private java.util.Map<String, Object> body() { return null; } }",
-            "a.application.Takes", bean + "Takes { void take(java.util.HashMap<String, Object> body) {} }",
-            "a.application.Typed", bean + "Typed { String body(int size) { return null; } }",
+            "a.port.Tool", "public interface Tool {}",
+            "a.application.Returns", "public class Returns implements com.bifos.assistant.fixture.a.port.Tool { private java.util.Map<String, Object> body() { return null; } }",
+            "a.application.Takes", "public class Takes implements com.bifos.assistant.fixture.a.port.Tool { void take(java.util.HashMap<String, Object> body) {} }",
+            "a.application.Typed", "public class Typed implements com.bifos.assistant.fixture.a.port.Tool { String body(int size) { return null; } }",
             "a.application.Other", "public class Other { java.util.Map<String, Object> body() { return null; } }");
 
-        String report = failure(PackageLayoutRules.mcpToolBeansPassNoMaps("com.bifos.assistant.mcp.registry.domain.McpToolBean"), fixture);
+        String report = failure(PackageLayoutRules.mcpToolBeansPassNoMaps("com.bifos.assistant.fixture.a.port.Tool"), fixture);
 
         assertThat(report).contains("Returns.body", "Takes.take", "결과 record 와 상태 enum").doesNotContain("Typed.body", "Other.body");
     }

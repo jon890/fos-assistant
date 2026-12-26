@@ -2,83 +2,40 @@ package com.bifos.assistant.mcp.tool.contentdraft.application;
 
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
-import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftFailure;
-import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftImageArguments;
-import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftReadArguments;
-import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftWriteArguments;
 import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import org.jspecify.annotations.Nullable;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.McpCurrentCallerGuard;
 import com.bifos.assistant.mcp.registry.application.ServiceTimeJson;
-import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftImages;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftService;
-import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftCreationContext;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftBindingChoiceException;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftException;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
-import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
 
-/** 현재 origin 권한으로 원고를 저장하고 읽는다. */
+/** 원고 도구가 함께 쓰는 사전·사후 권한 검사와 실패의 답이다. */
+@Component
 @Slf4j
-@McpToolBean
 @RequiredArgsConstructor
-public class McpContentDraftTools {
-    private final RunRetryBudget retries = new RunRetryBudget();
+public class ContentDraftCalls {
     static final String IMAGE_UNKNOWN_MESSAGE = "이 대화에서 만든 그림 가운데 그 제목이 없습니다. 실행 입력의 「이 대화에서 만든 그림」 제목을 글자 그대로 쓰고, 없으면 사용자에게 어느 그림인지 묻습니다.";
     static final String IMAGE_GONE_MESSAGE = "그 그림은 보관 기간이 지나 대화에서 지워져 원고에 넣을 수 없습니다. 원고를 바꾸지 말고 사용자에게 그 까닭을 알립니다.";
-    private final ContentDraftService drafts;
-    private final ContentDraftImages images;
-    private final ContentDraftInputReader reader;
+
+    private final RunRetryBudget retries = new RunRetryBudget();
     private final McpCurrentCallerGuard guard;
     private final ServiceTimeJson json;
 
 
-    @McpTool(name = McpToolName.CONTENT_DRAFT_WRITE, order = 140, lead = "Write or revise the content draft of this conversation.")
-    public McpToolResult write(McpCaller caller, ContentDraftWriteArguments arguments) {
-        UUID draftId = arguments.draftId();
-        return guarded(caller, draftId == null ? McpToolName.CONTENT_DRAFT_WRITE : null, () -> {
-            var input = reader.read(arguments.draft());
-            var origin = caller.originExecution();
-            if (draftId != null) {
-                return drafts.revise(caller.user(), origin.conversationId(), draftId, arguments.expectedRevision(), input);
-            }
-            var ctx = caller.context();
-            var scope = new ContentDraftCreationContext(caller.user().id(), origin.conversationId(), origin.profileName(),
-                origin.id(), origin.rootExecutionId() == null ? origin.id() : origin.rootExecutionId(),
-                ctx.rootSessionId(), ctx.sessionId(), ctx.toolCallId());
-            return drafts.createIdempotent(caller.user(), scope, arguments.requestId(), input);
-        });
-    }
-
-
-    /** 그 대화에서 만든 그림을 원고에 넣을 수 있게 사진 첨부 사본으로 꺼낸다(ADR-20261120 / generated-image-draft). */
-    @McpTool(name = McpToolName.CONTENT_DRAFT_IMAGE, order = 160, lead = "Turn an image made in this conversation into a draft photo.")
-    public McpToolResult image(McpCaller caller, ContentDraftImageArguments arguments) {
-        return guarded(caller, () -> images.attach(caller.user(), caller.originExecution().conversationId(), arguments.title()));
-    }
-
-
-    @McpTool(name = McpToolName.CONTENT_DRAFT_READ, order = 150, lead = "Read the content draft of this conversation, optionally at a revision.", rules = McpToolRule.RETRYABLE)
-    public McpToolResult read(McpCaller caller, ContentDraftReadArguments arguments) {
-        return guarded(caller, McpToolName.CONTENT_DRAFT_READ, () -> drafts.read(
-            caller.user(), caller.originExecution().conversationId(), arguments.draftId(), arguments.revision()));
-    }
-
-
-    /** 원고 snapshot 도구도 같은 사전·사후 검사와 오류 변환을 쓴다. */
+    /** 같은 인자로 다시 부르라고 하지 않는 도구의 처리다. */
     McpToolResult guarded(McpCaller caller, Supplier<? extends Record> work) {
         return guarded(caller, null, work);
     }

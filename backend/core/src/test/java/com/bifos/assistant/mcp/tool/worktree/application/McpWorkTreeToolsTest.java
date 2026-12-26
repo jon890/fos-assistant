@@ -47,7 +47,8 @@ class McpWorkTreeToolsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final WorkTreeReads reads = mock(WorkTreeReads.class);
-    private final McpToolRegistry tools = TestToolCatalogs.registryOf(new McpWorkTreeTools(reads));
+    private final WorkTreeCalls calls = new WorkTreeCalls();
+    private final McpToolRegistry tools = TestToolCatalogs.registryOf(new McpWorkTreeListTool(reads, calls), new McpWorkTreeReadTool(reads, calls));
 
 
     @Test
@@ -199,7 +200,7 @@ class McpWorkTreeToolsTest {
         var caller = caller(null, "root", "root");
         when(reads.list(any(), any())).thenThrow(new IllegalStateException("private-data"));
         when(reads.read(any(), any())).thenThrow(new IllegalStateException("private-data"));
-        try (var logs = LogCapture.of(McpWorkTreeTools.class)) {
+        try (var logs = LogCapture.of(WorkTreeCalls.class)) {
             assertThat(call(caller, McpToolName.WORK_TREE_LIST, "{}").text()).contains("\"remaining_attempts\":1");
             assertThat(logs.messages(Level.WARN)).singleElement().asString().contains("executionId=5").doesNotContain("private-data");
             assertThat(call(caller, McpToolName.WORK_TREE_READ, "{\"key\":\"task:8\"}").text()).contains("\"remaining_attempts\":1");

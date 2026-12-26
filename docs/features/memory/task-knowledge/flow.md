@@ -55,7 +55,7 @@ flowchart TD
 | 브라우저 공통 요령 | Hermes, Control Plane, 화면 | [브라우저 공통 요령 흐름](../../browser/browser-playbook/flow.md) |
 | 한 번에 끝났는지 재기 | Control Plane | [맡긴 일이 한 번에 끝났는지 재기](#맡긴-일이-한-번에-끝났는지-재기) |
 
-공용 제안은 쓰기 도구의 `proposal` 칸으로 들어온다(`McpTaskKnowledgeWrites`).
+공용 제안은 쓰기 도구의 `proposal` 칸으로 들어온다(`McpTaskKnowledgeWriteTool`).
 
 ## 멈춤과 실패
 

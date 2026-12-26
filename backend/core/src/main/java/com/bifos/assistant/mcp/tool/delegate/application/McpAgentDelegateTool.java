@@ -1,0 +1,110 @@
+package com.bifos.assistant.mcp.tool.delegate.application;
+
+import com.bifos.assistant.shared.domain.type.McpToolName;
+import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentDelegateArguments;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.DelegatedWork;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkLine;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
+import com.bifos.assistant.orchestration.work.application.WorkDelegations;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.work.application.dto.WorkOrigin;
+import com.bifos.assistant.orchestration.work.application.dto.WorkWait;
+import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.usage.execution.domain.DelegationKey;
+import java.util.List;
+import java.util.Map;
+import lombok.RequiredArgsConstructor;
+import com.bifos.assistant.mcp.registry.application.port.McpTool;
+import org.springframework.stereotype.Component;
+import java.util.ArrayList;
+
+/**
+ * 일 하나를 다른 에이전트에 맡기는 도구다(docs/features/agent/multi-task-card/design.md 의 「맡기는 도구」).
+ *
+ * <p>사람의 turn 과 결과 답 자동 turn 의 루트가 맡기면 일을 만들고 일 단위로 기다린다. 그 밖(하위 작업 안의 손자, 먼저 살펴보기, 사람이 없는 실행)은
+ * {@link SingleDelegations} 로 실행 하나를 맡긴다(설계 DECISION14).
+ */
+@Component
+@RequiredArgsConstructor
+public class McpAgentDelegateTool implements McpTool<AgentDelegateArguments> {
+    private final SingleDelegations singles;
+    private final WorkStates states;
+    private final WorkDelegations works;
+    private final DelegationWaiter waiter;
+    private final DelegateCalls calls;
+    private final LiveProperties<DelegationProperties> properties;
+
+
+    @Override
+    public McpToolName name() {
+        return McpToolName.AGENT_DELEGATE;
+    }
+
+
+    @Override
+    public int order() {
+        return 31;
+    }
+
+
+    @Override
+    public String lead() {
+        return "Delegate one task per unrelated result to another agent.";
+    }
+
+
+    @Override
+    public Class<AgentDelegateArguments> arguments() {
+        return AgentDelegateArguments.class;
+    }
+
+
+    /** 설명은 결과를 기다리는 상한과 계획 카드 설정에 따라 달라진다. */
+    @Override
+    public ToolVariant variant() {
+        DelegationProperties current = properties.current();
+        long waitSeconds = current.delegateWaitMax().toSeconds();
+        boolean waits = waitSeconds > 0;
+        List<String> files = new ArrayList<>(List.of(waits ? "agent_delegate_wait_lead" : "agent_delegate_nowait_lead", name().wire(),
+            waits ? "agent_delegate_wait_end" : "agent_delegate_nowait_end"));
+        if (current.planPreview()) {
+            files.add("agent_delegate_plan");
+        }
+        return ToolVariant.builder().fills(ToolVariant.fill("waitSeconds", waitSeconds)).instructions(files).build();
+    }
+
+
+    /** 하나를 맡긴다. 일을 만드는 실행이면 하위 작업 하나인 일이고, 아니면 실행 하나다. */
+    @Override
+    public McpToolResult call(McpCaller caller, AgentDelegateArguments arguments) {
+        SentTextHandover sent = arguments.handsUserMessage() ? calls.handOver(caller, arguments.agentCode()) : null;
+        if (sent != null && !sent.accepted()) {
+            return DelegateCalls.handoverFailure(sent);
+        }
+        DelegationKey key = DelegateCalls.keyOf(caller);
+        if (works.kindOf(caller.originExecution()) != WorkOrigin.WORK) {
+            return singles.delegate(caller, key, arguments, sent == null ? "" : sent.prefix());
+        }
+        WorkCreated created = works.createSingle(caller.user(), caller.originExecution(), DelegateCalls.workKey(key), arguments.agentCode(), arguments.task(), arguments.title(),
+            sent == null ? Map.of() : Map.of(arguments.agentCode(), sent.prefix()));
+        return created.accepted() ? delegated(caller, created, arguments.waitsForResult()) : DelegateCalls.refusal(created);
+    }
+
+
+    private McpToolResult delegated(McpCaller caller, WorkCreated created, boolean wait) {
+        Long subtaskId = created.subtaskIds().getFirst();
+        WorkWait waited = wait ? waiter.awaitWork(caller.originExecution(), created.workId()) : null;
+        List<WorkLine> lines = waited != null && waited.waited() ? waited.lines() : states.attached(caller, created.workId());
+        WorkLine line = lines.stream().filter(it -> it.subtaskId().equals(subtaskId)).findFirst().orElse(lines.getFirst());
+        boolean failed = line.status() == SubtaskStatus.FAILED;
+        return McpToolResult.json(DelegatedWork.builder().workId(created.workId()).subtaskId(subtaskId).executionId(line.executionId()).status(line.status())
+            .error(failed ? line.result() : null).output(failed ? null : line.result()).waitingFor(states.waitingFor(lines).orElse(null))
+            .note(states.note(created.workId(), waited, lines).orElse(null)).build());
+    }
+}

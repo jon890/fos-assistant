@@ -4,74 +4,43 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
-import com.bifos.assistant.mcp.registry.application.port.VariableTools;
+import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.NoArguments;
 import java.io.IOException;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
-import java.lang.reflect.UndeclaredThrowableException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import lombok.AccessLevel;
-import lombok.RequiredArgsConstructor;
-import org.springframework.aop.support.AopUtils;
 import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.JsonNode;
 
-/** 도구 메서드 하나에 정의와 호출을 묶은 것이다. */
-@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
-final class BoundTool {
+/** 도구 하나에 만들어 둔 정의와 인자 검사를 묶은 것이다. */
+final class BoundTool<A extends Record> {
     private static final String INSTRUCTIONS = "mcp/tools/";
     /** 채우지 않은 자리다. 예: {@code {statusWaitMax}} */
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{[A-Za-z][A-Za-z0-9_]*}");
 
-    private final Object bean;
-    private final Method method;
-    /** 인자가 없는 도구면 null 이다. */
-    private final Class<?> arguments;
-    private final McpTool tool;
-    /** 설정에 따라 정의가 달라지지 않으면 늘 같은 값을 준다. */
-    private final Supplier<ToolVariant> variant;
+    private final McpTool<A> tool;
     private final Map<ToolVariant, McpToolDefinition> definitions = new ConcurrentHashMap<>();
 
 
-    /**
-     * @param method 대상 클래스의 메서드. 호출은 {@code bean} 의 프록시를 거친다
-     * @throws IllegalStateException 메서드의 모양, 인자 record, 요지나 지시문이 맞지 않을 때. 서버가 시작하지 않는다
-     */
-    static BoundTool of(Object bean, Method method, McpTool tool) {
-        Class<?>[] parameters = method.getParameterTypes();
-        boolean shaped = Modifier.isPublic(method.getModifiers()) && !Modifier.isStatic(method.getModifiers())
-            && method.getReturnType() == McpToolResult.class
-            && (parameters.length == 1 || parameters.length == 2 && parameters[1].isRecord())
-            && parameters[0] == McpCaller.class;
-        if (!shaped) {
-            throw new IllegalStateException("도구 메서드는 public 이고 McpCaller 와 인자 record 하나까지 받아 McpToolResult 를 돌려준다: " + method);
-        }
+    /** @throws IllegalStateException 인자 record, 요지나 지시문이 맞지 않을 때. 서버가 시작하지 않는다 */
+    BoundTool(McpTool<A> tool) {
         if (tool.lead().isBlank()) {
-            throw new IllegalStateException("도구의 영어 요지가 비었다: " + method);
+            throw new IllegalStateException("도구의 영어 요지가 비었다: " + tool.name());
         }
-        Class<?> arguments = parameters.length == 2 ? parameters[1] : null;
-        ToolVariant fixed = ToolVariant.builder().build();
-        BoundTool bound = new BoundTool(bean, AopUtils.selectInvocableMethod(method, bean.getClass()), arguments, tool,
-            bean instanceof VariableTools variable ? () -> variable.variantOf(tool.name()) : () -> fixed);
-        bound.definition();
-        return bound;
+        this.tool = tool;
+        definition();
     }
 
 
     /** 지금 설정의 정의다. 같은 설정이면 다시 만들지 않는다. */
     McpToolDefinition definition() {
-        return definitions.computeIfAbsent(variant.get(), this::build);
+        return definitions.computeIfAbsent(tool.variant(), this::build);
     }
 
 
@@ -80,25 +49,24 @@ final class BoundTool {
         List<String> files = current.instructions().isEmpty() ? List.of(tool.name().wire()) : current.instructions();
         String instruction = files.stream().map(file -> instructionOf(file, current.fills())).collect(Collectors.joining(" "));
         return new McpToolDefinition(tool.name(), tool.order(), lead + " " + instruction,
-            current.schema() == null ? ToolArguments.schemaOf(arguments, tool.name().wire()) : ToolArguments.schemaFile(current.schema()), Set.of(tool.rules()));
+            current.schema() == null ? ToolArguments.schemaOf(tool.arguments(), tool.name().wire()) : ToolArguments.schemaFile(current.schema()), tool.rules());
     }
 
 
     /** @throws McpArgumentsRejected 인자를 받지 않을 때 */
     McpToolResult call(McpCaller caller, JsonNode received) {
-        if (arguments == null && !received.isEmpty()) {
+        return tool.call(caller, read(received));
+    }
+
+
+    private A read(JsonNode received) {
+        if (tool.arguments() != NoArguments.class) {
+            return ToolArguments.read(tool.arguments(), received);
+        }
+        if (!received.isEmpty()) {
             throw new McpArgumentsRejected();
         }
-        try {
-            return (McpToolResult)(arguments == null ? method.invoke(bean, caller) : method.invoke(bean, caller, ToolArguments.read(arguments, received)));
-        } catch (InvocationTargetException ex) {
-            if (ex.getCause() instanceof Error error) {
-                throw error;
-            }
-            throw ex.getCause() instanceof RuntimeException cause ? cause : new UndeclaredThrowableException(ex.getCause());
-        } catch (IllegalAccessException ex) {
-            throw new IllegalStateException("도구 메서드를 부르지 못했다: " + tool.name().wire(), ex);
-        }
+        return tool.arguments().cast(NoArguments.NONE);
     }
 
 

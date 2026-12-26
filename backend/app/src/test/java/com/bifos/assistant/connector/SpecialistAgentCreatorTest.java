@@ -196,7 +196,7 @@ class SpecialistAgentCreatorTest {
         Agent stored = made(creator.createIfUnbound(owner, SHELL));
 
         jdbc.update("UPDATE agent_connector_binding SET status = 'READY'");
-        String listed = agentList.list(
+        String listed = agentList.call(
             new McpCaller(owner, mock(AgentExecution.class), mock(McpCallContext.class)), new AgentListArguments()).text();
         assertThat(listed)
             .contains("\"code\":\"" + stored.code() + "\",\"name\":\"셸 메모 담당\",\"description\":\"셸 메모 일을 맡아요\","

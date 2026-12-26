@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.mcp.tool.delegate.application.McpAgentStatusTool;
 import java.util.concurrent.TimeoutException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -72,7 +73,6 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.mcp.tool.delegate.application.McpDelegateStatusTools;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentStatusArguments;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -159,7 +159,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     @Autowired
     LastChoiceOffers lastChoices;
     @Autowired
-    McpDelegateStatusTools statusTools;
+    McpAgentStatusTool statusTool;
     @Autowired
     LoginCardReopens loginReopens;
     @Autowired
@@ -1548,7 +1548,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
             .conversationId(base.conversationId()).hermesSessionId(answerSession).costMode(CostMode.SUBSCRIPTION)
             .status(ExecutionStatus.RUNNING).startedAt(clock.instant()).build());
         var actor = new McpCaller(user, answer, new McpCallContext(answerSession, answerSession, "status"));
-        var status = statusTools.status(actor, new AgentStatusArguments(null, subtaskId, null));
+        var status = statusTool.call(actor, new AgentStatusArguments(null, subtaskId, null));
         var line = JSON.readTree(status.text()).path("subtasks").get(0);
         assertThat(line.path("status").asString()).isEqualTo("TIMED_OUT");
         assertThat(line.path("note").asString()).contains("새 사용자 구매 요청은 새 일로 바로 맡긴다");

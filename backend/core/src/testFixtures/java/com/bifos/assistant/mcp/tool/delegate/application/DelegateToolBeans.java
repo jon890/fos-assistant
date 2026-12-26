@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.delegate.application;
 
+import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -31,18 +32,20 @@ public record DelegateToolBeans(AgentDelegationService delegations, AgentCapabil
     WorkDelegations works, WorkViews views, SubtaskScheduler scheduler, DelegatedAsks asks, WorkMembership membership, SubtaskWaits waits, PurchaseReachNotices notices,
     WorkPlanDrafts drafts, WorkPlanStarts starts, WaitingAskReplies replies, LiveProperties<DelegationProperties> properties, Clock clock) {
 
-    public McpDelegateTools delegate() {
-        return new McpDelegateTools(singles(), plans(), states(), works, waiter, sentTexts, notices, properties);
+    public McpAgentDelegateTool delegate() {
+        return new McpAgentDelegateTool(singles(), states(), works, waiter, new DelegateCalls(sentTexts), properties);
     }
 
 
-    public McpDelegateStatusTools status() {
-        return new McpDelegateStatusTools(singles(), plans(), states(), works, views, scheduler, properties);
+    public McpAgentDelegateStepsTool delegateSteps() {
+        return new McpAgentDelegateStepsTool(plans(), states(), works, waiter, notices, new DelegateCalls(sentTexts), properties);
     }
 
 
-    public Object[] all() {
-        return new Object[] {new McpAgentListTool(delegations, capabilities), delegate(), status(), new McpAskAnswerTool(works, replies)};
+    public McpTool<?>[] all() {
+        return new McpTool<?>[] {new McpAgentListTool(delegations, capabilities), delegate(), delegateSteps(),
+            new McpAgentStatusTool(singles(), states(), works, views, properties), new McpAgentStopTool(singles(), plans(), works, scheduler, properties),
+            new McpAskAnswerTool(works, replies)};
     }
 
 

@@ -78,7 +78,7 @@ public class McpToolCatalog {
     private record Block(int order, List<Map<String, Object>> tools) {
     }
 
-    /** 아직 등록부로 옮기지 않은 도구 가운데 이어지는 것과 그 첫 자리다. 자리는 {@code McpTool.order} 와 같은 수를 쓴다. */
+    /** 아직 등록부로 옮기지 않은 도구 가운데 이어지는 것과 그 첫 자리다. 자리는 {@code McpTool.order()} 와 같은 수를 쓴다. */
     private record KeptBlock(int order, List<McpToolDeclaration> tools) {
     }
 

@@ -45,7 +45,7 @@ class McpEventStreamLineTest {
         McpToolListSessions sessions = mock(McpToolListSessions.class);
         when(sessions.notifyChange(any(), anyBoolean())).thenReturn(true);
         McpFileSpaceRead fileSpace = mock(McpFileSpaceRead.class);
-        when(fileSpace.read(any(), any())).thenReturn(new McpToolResult(text, false));
+        when(fileSpace.call(any(), any())).thenReturn(new McpToolResult(text, false));
 
         Object answer = controller(sessions, fileSpace).handle(null, "session", new McpPrincipal(1L, "profile", "hash"), json.readTree(
             "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"file_space_read\",\"arguments\":{\"link\":\"/files?item=1\",\"_fos_ctx\":{\"sig\":\"signed\"}}}}")).getBody();

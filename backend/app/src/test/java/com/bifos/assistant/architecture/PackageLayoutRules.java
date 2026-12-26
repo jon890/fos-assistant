@@ -61,12 +61,12 @@ final class PackageLayoutRules {
     private static final String CURRENT_USER_PROVIDER = ".shared.auth.CurrentUserProvider";
 
 
-    /** 도구 bean 은 입력과 결과를 타입으로 주고받는다. 안쪽 메서드도 {@code Map} 을 넘기지 않는다. */
-    static ArchRule mcpToolBeansPassNoMaps(String toolBean) {
+    /** {@code tool} 을 구현한 도구 bean 은 입력과 결과를 타입으로 주고받는다. 안쪽 메서드도 {@code Map} 을 넘기지 않는다. */
+    static ArchRule mcpToolBeansPassNoMaps(String tool) {
         return methods()
             .that()
             .areDeclaredInClassesThat()
-            .areAnnotatedWith(toolBean)
+            .areAssignableTo(tool)
             .should(new ArchCondition<JavaMethod>("Map 을 받거나 돌려주지 않는다") {
                 @Override
                 public void check(JavaMethod item, ConditionEvents events) {

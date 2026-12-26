@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp.application;
 
-import com.bifos.assistant.mcp.tool.followup.application.McpFollowUpTools;
+import com.bifos.assistant.mcp.registry.domain.NoArguments;
+import com.bifos.assistant.mcp.tool.followup.application.FollowUpReplies;
+import com.bifos.assistant.mcp.tool.followup.application.McpFollowUpListTool;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -42,12 +44,12 @@ class McpRetryLoggingTest {
         when(caller.executionId()).thenReturn(31L);
         var requests = mock(FollowUpAgentRequests.class);
         when(requests.openOf(caller.user())).thenThrow(new IllegalStateException("private-data"));
-        var tools = new McpFollowUpTools(null, requests, null, null, null, null);
+        var tools = new McpFollowUpListTool(requests, new FollowUpReplies(null));
 
-        try (var logs = LogCapture.of(McpFollowUpTools.class)) {
-            assertThat(tools.list(caller).toString()).contains("\"remaining_attempts\":1");
+        try (var logs = LogCapture.of(FollowUpReplies.class)) {
+            assertThat(tools.call(caller, NoArguments.NONE).toString()).contains("\"remaining_attempts\":1");
             assertThat(logs.messages(Level.WARN)).singleElement().asString().contains("executionId=31").doesNotContain("private-data");
-            assertThat(tools.list(caller).toString()).contains("retry_exhausted");
+            assertThat(tools.call(caller, NoArguments.NONE).toString()).contains("retry_exhausted");
         }
     }
 }

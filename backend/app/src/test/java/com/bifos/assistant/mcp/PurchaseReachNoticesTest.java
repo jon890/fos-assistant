@@ -211,13 +211,13 @@ class PurchaseReachNoticesTest {
             List.of(new WorkLine(1L, 1L, "컵 사기", null, SubtaskStatus.PAUSED, List.of(), null, null, null, false)), true, false, true, false));
         var waits = mock(SubtaskWaits.class);
         when(waits.of(any(), any())).thenThrow(new IllegalStateException("기다리는 일을 읽지 못했다"));
-        var tools = DelegateToolBeans.builder().works(works).waiter(waiter).clock(Clock.systemUTC()).waits(waits).notices(notices).build().delegate();
+        var tool = DelegateToolBeans.builder().works(works).waiter(waiter).clock(Clock.systemUTC()).waits(waits).notices(notices).build().delegateSteps();
         var caller = new McpCaller(new CurrentUser(me.id(), me.email(), me.displayName(), me.groupId(), me.role()), origin,
             new McpCallContext("root", "session", "call"));
         var buy = new AgentDelegateStepsArguments(JSON.readTree("""
             {"steps": [{"key": "shop", "name": "컵 사기", "agent_code": "shop", "task": "컵을 산다", "purchase_scope": "BUY", "purchase_sites": ["example.com"]}]}"""));
 
-        assertThatThrownBy(() -> tools.delegateSteps(caller, buy)).hasMessage("기다리는 일을 읽지 못했다");
+        assertThatThrownBy(() -> tool.call(caller, buy)).hasMessage("기다리는 일을 읽지 못했다");
 
         assertThat(notices.claim(origin, List.of("example.com")).sites()).containsExactly("example.com");
     }

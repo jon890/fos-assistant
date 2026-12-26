@@ -15,18 +15,18 @@ import com.bifos.assistant.chat.artifact.application.ArtifactWriteService;
 import com.bifos.assistant.chat.artifact.domain.ArtifactSourceRejectedException;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
-import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ErrorCode;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import com.bifos.assistant.mcp.registry.application.port.McpTool;
+import org.springframework.stereotype.Component;
 
 /** 대화 폴더에 HTML, CSS, 이미지 파일을 쓰는 도구다. 소유권은 쓰기 서비스가 본다. */
-@McpToolBean
+@Component
 @Slf4j
 @RequiredArgsConstructor
-public class McpArtifactTool {
+public class McpArtifactTool implements McpTool<ArtifactWriteArguments> {
     /** 로그에 그대로 남겨도 되는 문구다. 경로와 주소가 들어 있지 않다. */
     private static final Set<String> SAFE_ARTIFACT_FAILURE_MESSAGES = Set.of(
         "this conversation does not exist",
@@ -51,8 +51,32 @@ public class McpArtifactTool {
     private final ConversationAccess conversations;
 
 
-    @McpTool(name = McpToolName.ARTIFACT_WRITE, order = 20, lead = "Write an HTML, CSS, or image file as a conversation artifact.")
-    public McpToolResult write(McpCaller caller, ArtifactWriteArguments arguments) {
+    @Override
+    public McpToolName name() {
+        return McpToolName.ARTIFACT_WRITE;
+    }
+
+
+    @Override
+    public int order() {
+        return 20;
+    }
+
+
+    @Override
+    public String lead() {
+        return "Write an HTML, CSS, or image file as a conversation artifact.";
+    }
+
+
+    @Override
+    public Class<ArtifactWriteArguments> arguments() {
+        return ArtifactWriteArguments.class;
+    }
+
+
+    @Override
+    public McpToolResult call(McpCaller caller, ArtifactWriteArguments arguments) {
         UUID chosen = arguments.conversationId();
         UUID conversation = chosen == null ? currentConversation(caller) : chosen;
         if (conversation == null) {

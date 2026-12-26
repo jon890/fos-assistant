@@ -336,7 +336,7 @@ PR3 이 인자와 함께 아래 글을 고친다. 지금의 분석 지시와 RUL
 
 | PR | 바뀌는 자리 | 테스트 |
 | --- | --- | --- |
-| PR1 저장 결과 | `McpMemoryRemember`, `McpKnowledgeTools`, `McpSimilarTopics`, `McpToolService`, `McpController`, `McpRpc`, `MemoryCaptureService`, `KnowledgeDocuments`, `MemoryRepository`, `MemoryRevisionWriter`, `MemoryForgetting`(중복 키를 다시 내던 코드를 지운다), 저장 결과의 enum, 기억 지시문 | 도구마다 모든 결과의 첫 줄, 보관한 같은 글, 도구를 바꿔 부른 번호, 남의 번호, 서버 오류, 본문 그대로 영역만 옮기기 |
+| PR1 저장 결과 | `McpMemoryRemember`, `McpKnowledgeWriteTool`, `McpSimilarTopics`, `McpToolService`, `McpController`, `McpRpc`, `MemoryCaptureService`, `KnowledgeDocuments`, `MemoryRepository`, `MemoryRevisionWriter`, `MemoryForgetting`(중복 키를 다시 내던 코드를 지운다), 저장 결과의 enum, 기억 지시문 | 도구마다 모든 결과의 첫 줄, 보관한 같은 글, 도구를 바꿔 부른 번호, 남의 번호, 서버 오류, 본문 그대로 영역만 옮기기 |
 | PR2 종류 | 새 마이그레이션, `Memory`, 종류 enum 과 변환기, 전용 쓰기, `MemoryCaptureService`, `KnowledgeDocuments`, `MemoryMerges`, `MemoryService`, 검색 커서와 후보, `McpToolCatalog`, `McpController`, `WithheldToolContent`, `UserProfileInstructions`(옛 회사를 남길 때 "경력" 종류도 붙인다), 웹의 `tool-label-table.ts` 와 `tool-kind.ts` | 아래 "검증 전략" 의 REQ1~REQ5, 실제 MySQL 의 칸과 전용 `UPDATE` |
 | PR3 실행기 | `position-recommender/` 의 `candidate-context.ts`, `position_run.ts`, `run-dir.ts`, `prepare_position_analysis.ts`, `career-store` 의 `positions/`, `context.ts`. `position-recommender/SKILL.md` 의 분석 지시("판단 근거"), 입력 폴더와 `collect` 명령 줄, 기본값을 알리는 줄. `references/judgment.md` 의 RULE-ROLE-FIT, `references/failures.md`, `career-connector/SKILL.md` 의 `context/` 설명, 바뀐 점 조각 | 받은 글마다의 기준 버전, 두 기준을 함께 주면 거절, 가정 실행 뒤 확정 실행이 분석을 섞지 않음, 정책 없는 새 저장소, 묶음 실행, 이번 말로 직무와 지역을 바꾸는 문항(로컬 실제 검증) |
 | PR4 평가 준비 | 품질 묶음의 `setup.memories` 와 기대 칸 `savedKinds`, 비우기. `savedKinds` 는 `setup.memories` 로 만든 문서의 지금 종류도 읽는다 | 묶음 읽기, 준비한 기억이 문항 뒤 지워짐 |
@@ -498,7 +498,7 @@ PR1, PR2, PR3 의 문항은 그 PR 에서 로컬 스택으로 돌린다. 문서�
 - **PR4 만 배포됐을 때.** 평가 묶음만 새 칸을 읽는다.
 - **PR5 만 배포됐을 때.** 새로 만드는 문서가 지금 제목을 써 나머지 스킬이 계속 찾는다.
 - **#2371 과 겹치는 파일.** PR1, PR2, PR4 는 그 PR 이 머지된 main 에서 시작한다.
-  - 도구: `McpToolCatalog`, `McpCaptureJudge`, `McpTaskKnowledgeWrites`
+  - 도구: `McpToolCatalog`, `McpCaptureJudge`, `McpTaskKnowledgeWriteTool`
   - 품질 묶음: `EvalTaskKnowledgeSetup`, `EvalObservations`, `EvalActionChecks`, `ExpectItems`, `ExpectKeys`, `ExpectSource`
   - 문서: [기억 흐름](../memory/flow.md), [MCP 흐름](../../platform/mcp/flow.md), [저장 모델](../../../../backend/docs/data-schema.md), [품질 평가 설계](../../admin/agent-quality/design.md)
 - 플러그인을 바꾸는 PR3, PR5, PR6 은 [바뀐 점 조각](../../../../connectors/README.md#버전과-바뀐-점)을 더한다. PR3, PR5, PR6 모두 `minor` 다.

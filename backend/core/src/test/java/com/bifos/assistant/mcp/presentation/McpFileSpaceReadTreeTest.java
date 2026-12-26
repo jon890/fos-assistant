@@ -83,7 +83,7 @@ class McpFileSpaceReadTreeTest {
         when(checks.checkOf(any())).thenReturn(Optional.of(check));
         when(tools.notAllowedInCheck()).thenReturn(result("살펴보기 막힘"));
         when(tools.notAllowedInOrganize()).thenReturn(result("정리 막힘"));
-        when(fileSpace.read(any(), any())).thenReturn(new McpToolResult("읽음", false));
+        when(fileSpace.call(any(), any())).thenReturn(new McpToolResult("읽음", false));
     }
 
 
@@ -103,7 +103,7 @@ class McpFileSpaceReadTreeTest {
         when(check.trigger()).thenReturn(CheckTrigger.TASK_SUGGEST);
 
         assertThat(text(call())).isEqualTo("읽음");
-        verify(fileSpace).read(any(), any());
+        verify(fileSpace).call(any(), any());
     }
 
 
@@ -116,7 +116,7 @@ class McpFileSpaceReadTreeTest {
         when(check.trigger()).thenReturn(CheckTrigger.PROFILE_SEED);
         when(check.organizesMemory()).thenReturn(false);
         assertThat(text(call())).isEqualTo("정리 막힘");
-        verify(fileSpace, never()).read(any(), any());
+        verify(fileSpace, never()).call(any(), any());
     }
 
 
@@ -128,7 +128,7 @@ class McpFileSpaceReadTreeTest {
         when(check.organizesAllAreas()).thenReturn(true);
 
         assertThat(text(call())).isEqualTo("읽음");
-        verify(fileSpace).read(any(), any());
+        verify(fileSpace).call(any(), any());
     }
 
 
@@ -140,14 +140,14 @@ class McpFileSpaceReadTreeTest {
         when(check.organizesAllAreas()).thenReturn(true);
         when(check.organizeCollections()).thenReturn(Set.of("core", "knowledge"));
         when(origin.treeRootId()).thenReturn(31L);
-        when(memoryRead.read(any(), any())).thenReturn(new McpToolResult("기억", false));
+        when(memoryRead.call(any(), any())).thenReturn(new McpToolResult("기억", false));
 
         call("memory_read", json.createObjectNode().put("id", 1));
         when(origin.treeRootId()).thenReturn(30L);
         call("memory_read", json.createObjectNode().put("id", 1));
 
         ArgumentCaptor<McpCaller> captured = ArgumentCaptor.forClass(McpCaller.class);
-        verify(memoryRead, times(2)).read(captured.capture(), any());
+        verify(memoryRead, times(2)).call(captured.capture(), any());
         assertThat(captured.getAllValues().getFirst().organizeCollections()).containsExactlyInAnyOrder("core", "knowledge");
         assertThat(captured.getAllValues().getLast().organizing()).isFalse();
     }
@@ -157,7 +157,7 @@ class McpFileSpaceReadTreeTest {
     @DisplayName("살펴보기의 file_space_put 은 그 점검 대화의 실행만 받고, 대화가 없거나 다른 대화면 거절한다")
     void putsOnlyFromCheckConversation() {
         when(check.trigger()).thenReturn(CheckTrigger.MANUAL);
-        when(fileSpacePut.put(any(), any())).thenReturn(new McpToolResult("넣음", false));
+        when(fileSpacePut.call(any(), any())).thenReturn(new McpToolResult("넣음", false));
         ObjectNode arguments = json.createObjectNode().put("path", "/workspace/a.csv");
         when(check.conversationId()).thenReturn(null);
         when(origin.conversationId()).thenReturn(null);
@@ -166,7 +166,7 @@ class McpFileSpaceReadTreeTest {
         when(check.conversationId()).thenReturn(5L);
         when(origin.conversationId()).thenReturn(6L);
         assertThat(text(call(McpToolName.FILE_SPACE_PUT.wire(), arguments.deepCopy()))).isEqualTo("살펴보기 막힘");
-        verify(fileSpacePut, never()).put(any(), any());
+        verify(fileSpacePut, never()).call(any(), any());
         when(origin.conversationId()).thenReturn(5L);
         assertThat(text(call(McpToolName.FILE_SPACE_PUT.wire(), arguments.deepCopy()))).isEqualTo("넣음");
     }
@@ -201,7 +201,7 @@ class McpFileSpaceReadTreeTest {
     void retriesReadOnce() {
         when(check.trigger()).thenReturn(CheckTrigger.MANUAL);
         var cause = new IllegalArgumentException("inner-secret", new IllegalStateException("root-secret"));
-        when(fileSpace.read(any(), any())).thenThrow(new RuntimeException("private-data", cause));
+        when(fileSpace.call(any(), any())).thenThrow(new RuntimeException("private-data", cause));
 
         try (var logs = LogCapture.of(McpCallLog.class)) {
             assertThat(text(call())).contains("server_error", "remaining_attempts", "retry_after_seconds").doesNotContain("private-data");
@@ -217,7 +217,7 @@ class McpFileSpaceReadTreeTest {
     @DisplayName("권한 오류에는 같은 요청의 재시도와 예외 원문을 주지 않는다")
     void doesNotRetryDeniedRead() {
         when(check.trigger()).thenReturn(CheckTrigger.MANUAL);
-        when(fileSpace.read(any(), any())).thenThrow(new ApiException(ErrorCode.MCP_CALL_CONTEXT_INVALID, "private-data"));
+        when(fileSpace.call(any(), any())).thenThrow(new ApiException(ErrorCode.MCP_CALL_CONTEXT_INVALID, "private-data"));
 
         when(tools.invalidContext()).thenCallRealMethod();
         assertThat(text(call())).contains("호출 맥락을 확인할 수 없습니다").doesNotContain("private-data", "다음 방법");
@@ -229,7 +229,7 @@ class McpFileSpaceReadTreeTest {
     @DisplayName("기억 쓰기와 결제 화면 넘기기, 결과물 저장 중 예외가 나면 재시도 횟수는 0이다")
     void neverRepeatsUncertainWrites() {
         when(checks.checkOf(any())).thenReturn(Optional.empty());
-        when(artifacts.write(any(), any())).thenThrow(new IllegalStateException("private-data"));
+        when(artifacts.call(any(), any())).thenThrow(new IllegalStateException("private-data"));
         when(payments.handoff(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
 
         // memory_remember 는 등록부의 도구라 서비스를 비워 둔 채로 불러 실패한다
