@@ -111,13 +111,13 @@ public final class BrowserEffects {
             return false;
         }
         if ("approved".equals(step.effect()) || "write".equals(step.effect())) {
-            return !step.free() && !step.wide() && List.of(BrowserScreenLink.TYPE, BrowserScreenLink.SELECT, BrowserScreenLink.CLICK).contains(step.action());
+            return !step.free() && List.of(BrowserScreenLink.TYPE, BrowserScreenLink.SELECT, BrowserScreenLink.CLICK).contains(step.action());
         }
         Kind kind = Kind.of(step.effect());
         return switch (step.action()) {
             case BrowserScreenLink.GOTO -> kind == Kind.LINK && readable(step.href()) || kind == Kind.CHECKOUT;
             case BrowserScreenLink.CLICK -> kind == Kind.DETAILS || kind == Kind.SEARCH
-                || step.free() && (kind == Kind.EXPAND || step.wide() && kind == Kind.WIDE);
+                || step.free() && kind == Kind.EXPAND;
             case BrowserScreenLink.TYPE -> kind == Kind.QUERY || kind == Kind.QUANTITY;
             case BrowserScreenLink.SELECT -> kind == Kind.OPTION;
             default -> false;
@@ -132,7 +132,6 @@ public final class BrowserEffects {
         DETAILS,
         SEARCH,
         EXPAND,
-        WIDE,
         QUERY,
         QUANTITY,
         OPTION,
@@ -146,7 +145,6 @@ public final class BrowserEffects {
                 case "details" -> DETAILS;
                 case "search" -> SEARCH;
                 case "expand" -> EXPAND;
-                case "wide" -> WIDE;
                 case "query" -> QUERY;
                 case "quantity" -> QUANTITY;
                 case "option" -> OPTION;

@@ -48,7 +48,7 @@ class PageReadScriptTest {
             """), "example.com", url -> true);
 
         assertThat(read.modelElements().getFirst()).doesNotContainKeys("value", "value_truncated");
-        var elements = read.modelElements(false, null, Set.of("e1", "e2", "e3", "e4"));
+        var elements = read.modelElements(false, false, Set.of("e1", "e2", "e3", "e4"));
         assertThat(elements.getFirst()).containsEntry("value", "작성한 글").containsEntry("value_truncated", true);
         assertThat(elements.get(1)).containsEntry("value_withheld", true).containsEntry("value_present", true)
             .doesNotContainKeys("value", "value_truncated", "human_only");
@@ -85,7 +85,7 @@ class PageReadScriptTest {
                 {"url":"https://example.com/",%s"elements":[{"ref":"e1","kind":"input","value":"보호할 글","value_truncated":true}]}
                 """.formatted(flags)), "example.com", url -> true);
 
-            assertThat(read.modelElements(false, null, Set.of("e1")).getFirst()).doesNotContainKeys("value", "value_truncated");
+            assertThat(read.modelElements(false, false, Set.of("e1")).getFirst()).doesNotContainKeys("value", "value_truncated");
         }
     }
 
@@ -142,7 +142,7 @@ class PageReadScriptTest {
         assertThat(read.target("e2").orElseThrow().expanded()).isNull();
         assertThat(read.target("e3").orElseThrow().expanded()).isNull();
         assertThat(read.modelElements()).noneMatch(row -> row.containsKey("expanded"));
-        assertThat(read.modelElements(true, null, Set.of())).noneMatch(row -> row.containsKey("expanded"));
+        assertThat(read.modelElements(true, false, Set.of())).noneMatch(row -> row.containsKey("expanded"));
     }
 
 
@@ -211,7 +211,7 @@ class PageReadScriptTest {
 
 
     @Test
-    @DisplayName("목적지가 공개 웹 주소가 아닌 링크는 사람만 할 요소로 바꾸고 목적지는 옮기지 않는다")
+    @DisplayName("목적지가 공개 웹 주소가 아닌 링크는 사람만 할 요소로 바꾸고, 어느 링크의 목적지도 모델에 주는 요소에 넣지 않는다")
     void blocksLinksToNonPublicAddresses() {
         PageRead read = PageReadScript.parse(JSON.readTree("""
             {"result":{"value":{"url":"https://a.example.com/","elements":[
@@ -222,7 +222,9 @@ class PageReadScriptTest {
 
         assertThat(read.elements()).extracting(element -> element.get("human_only")).containsExactly(true, true, null);
         assertThat(read.elements().get(0)).containsEntry("reason", "blocked").doesNotContainKey("href");
-        assertThat(read.elements().get(2)).doesNotContainKey("href");
+        // 누르기 전에 주문서로 가는 링크인지 보려고 안에만 남긴다
+        assertThat(read.elements().get(2)).containsEntry("href", "https://a.example.com/2");
+        assertThat(read.modelElements()).as("모델에 주는 요소").allSatisfy(element -> assertThat(element).doesNotContainKey("href"));
     }
 
 

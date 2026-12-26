@@ -182,7 +182,7 @@ class ExecutionEventRecorderTest {
     @DisplayName("정해진 규칙 코드의 모양이 아닌 화면 글, 상품 정보, 주소는 거절한 까닭으로 받지 않는다")
     void acceptsOnlyFixedRuleCodes() {
         var rules = new BrowserToolSites();
-        for (String code : List.of("observation:kind,label,click_kind", "click_observation:document", "payment_screen:payment_submit:order_signal,due", "payment_screen:unknown")) {
+        for (String code : List.of("observation:kind,label,free_click", "click_observation:document", "payment_screen:payment_submit:order_signal,due", "payment_screen:unknown")) {
             rules.recordRule(31L, "call_1", code);
             assertThat(rules.rule(31L, "call_1")).contains(code);
         }

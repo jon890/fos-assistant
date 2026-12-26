@@ -40,13 +40,7 @@ export interface InnerFrame {
 const MAX_FRAMES = 5;
 const FRAME_REF = /^f([1-9][0-9]{0,5})(e[1-9][0-9]{0,3})$/;
 /** 최상위 문서만 보고 정한 완화다. 끼워진 화면의 요소에는 붙이지 않아 일반 쓰기의 누르기로만 다룬다. */
-const RELAXED = [
-  "free_click",
-  "click_kind",
-  "click_key",
-  "expanded",
-  "delegatable",
-];
+const RELAXED = ["free_click", "click_key", "expanded", "delegatable"];
 
 /** 끼워진 화면의 번호다. 같은 화면이라도 문서가 새로 열리면 달라진다. */
 export function frameNumber(id: string, loader: string): number {

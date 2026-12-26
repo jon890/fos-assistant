@@ -89,7 +89,6 @@ async function screen(t: TestContext) {
               },
               effect,
               free: false,
-              wide: false,
               allowHuman: false,
             },
           ],

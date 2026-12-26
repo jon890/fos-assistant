@@ -693,7 +693,7 @@ class BrowserPurchaseGrantTest {
         when(tabs.list(browserKey, scope)).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "상품", PRODUCT))));
         when(acts.shop(eq(browserKey), eq(view), anyString(), eq(steps), eq(log), eq(scope))).thenReturn(new PageActResult(PageActStatus.DONE, 1));
         assertThat(gate.available(caller, seen)).isTrue();
-        assertThat(read.modelElements(true, null, Set.of()).getFirst()).doesNotContainKeys("human_only", "delegatable");
+        assertThat(read.modelElements(true, false, Set.of()).getFirst()).doesNotContainKeys("human_only", "delegatable");
         assertThat(gate.available(caller, new ScreenRead("T1", read, null, PRODUCT + "4", "1"))).isFalse();
         assertThat(gate.delegated(caller, view, steps, log).refused()).isFalse();
         verify(acts).shop(eq(browserKey), eq(view), anyString(), eq(steps), eq(log), eq(scope));

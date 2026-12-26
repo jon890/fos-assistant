@@ -77,7 +77,7 @@ class BrowserServiceScreensTest {
     void sendsPurchaseAssignmentToSelectedTab() {
         var target = new ActTarget("e1", "button", "결제", true, "", null);
         var act = new Act("act-1", "A", "https://screen.example/", "1", List.of(
-            new ActStep(BrowserScreenLink.CLICK, target, null, null, null, false, false, false, "delegated")));
+            new ActStep(BrowserScreenLink.CLICK, target, null, null, null, false, false, "delegated")));
         screens.read(TARGET, RULES);
         screens.act(TARGET, act, RULES);
         screens.read(TARGET, RULES.assigned("A"));

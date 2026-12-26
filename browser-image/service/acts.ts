@@ -72,11 +72,6 @@ export interface ActStep {
   href?: string;
   effect?: string;
   free: boolean;
-  /**
-   * 읽기만 하는 범위의 넓힌 누르기인가. free 와 함께 온다. 요소가 free 가 아니어도 넓힌 누르기 종류(wide)가 그대로면 받는다
-   * (docs/features/proactive/briefing-personalization/design.md 의 「브리핑 트리의 브라우저 경계(PR3)」).
-   */
-  wide: boolean;
   allowHuman: boolean;
 }
 
@@ -115,7 +110,6 @@ export interface ElementCommand {
   kind: string;
   label: string;
   free?: boolean;
-  wide?: boolean;
   effect?: string;
   payment?: { url: string; human: boolean };
   clickKey?: string;
@@ -154,7 +148,6 @@ function validEffect(step: ActStep, actual: unknown) {
   if (effect === "approved" || effect === "write")
     return (
       !step.free &&
-      !step.wide &&
       step.action !== "goto" &&
       typeof actual === "string" &&
       !actual.startsWith("purchase-") &&
@@ -170,9 +163,7 @@ function validEffect(step: ActStep, actual: unknown) {
     case "click":
       return (
         /^(search|details):/.test(effect) ||
-        (step.free &&
-          (effect.startsWith("expand:") ||
-            (step.wide && effect.startsWith("wide:"))))
+        (step.free && effect.startsWith("expand:"))
       );
     case "type":
       return /^(query|quantity):/.test(effect);
@@ -200,7 +191,7 @@ export function parseAct(body: Record<string, unknown>): ActRequest | null {
     if (!target || !action) return null;
     for (const name of ["text", "option", "href", "effect"])
       if (step[name] !== undefined && !isString(step[name])) return null;
-    for (const name of ["free", "wide", "allowHuman"])
+    for (const name of ["free", "allowHuman"])
       if (step[name] !== undefined && typeof step[name] !== "boolean")
         return null;
     if (
@@ -218,7 +209,7 @@ export function parseAct(body: Record<string, unknown>): ActRequest | null {
         target.state !== "" ||
         step.allowHuman === true ||
         (step.effect !== "write" &&
-          !/^(expand|details|wide):/.test(String(step.effect))))
+          !/^(expand|details):/.test(String(step.effect))))
     )
       return null;
     steps.push({
@@ -229,7 +220,6 @@ export function parseAct(body: Record<string, unknown>): ActRequest | null {
       href: step.href as string | undefined,
       effect: step.effect as string | undefined,
       free: step.free === true,
-      wide: step.wide === true,
       allowHuman: step.allowHuman === true,
     });
   }
@@ -254,7 +244,6 @@ async function perform(
     kind: row.kind,
     label: row.label,
     ...(step.free ? { free: true } : {}),
-    ...(step.wide ? { wide: true } : {}),
     ...(step.effect && step.effect !== "approved"
       ? { effect: step.effect }
       : {}),
@@ -444,9 +433,7 @@ export async function runAct(
         ? !(row.reason === "payment" || (paymentScreen && !row.human))
         : row.human) ||
       step.allowHuman ||
-      (step.free &&
-        !row.free &&
-        !(step.wide && step.action === "click" && row.wide))
+      (step.free && !row.free)
     ) {
       if (match) changedClick("human_only,free_click");
       return stop("changed", row ? "human_only,free_click" : "target");
@@ -475,7 +462,6 @@ export async function runAct(
         request.steps.length !== 1 ||
         step.action !== "click" ||
         step.free ||
-        step.wide ||
         row.kind !== "button" ||
         !url.startsWith("https://") ||
         url !== request.documentUrl ||
@@ -486,7 +472,6 @@ export async function runAct(
       if (
         !self?.delegatable ||
         step.free ||
-        step.wide ||
         step.action === "goto" ||
         url !== request.documentUrl
       )

@@ -462,7 +462,6 @@ class StoreTools {
               ({
                 effect: _effect,
                 href: _href,
-                click_kind: _clickKind,
                 delegatable: _delegatable,
                 ...row
               }) => row,
@@ -576,7 +575,6 @@ class StoreTools {
             option: step.option,
             href: row.href,
             free: action === "goto",
-            wide: false,
             allowHuman: false,
           };
           if (preparing) await this.store.captureSelection(this.page);
