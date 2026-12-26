@@ -46,12 +46,7 @@ for (const source of loginScreenSources) {
     return found;
   }
 
-  async function keep(
-    page: Page,
-    read: Digest,
-    element: Element,
-    op = "keep",
-  ) {
+  async function keep(page: Page, read: Digest, element: Element, op = "keep") {
     return (await source.evaluate(
       page,
       command({
