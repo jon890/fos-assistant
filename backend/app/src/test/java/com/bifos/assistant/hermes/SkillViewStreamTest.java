@@ -5,7 +5,7 @@ import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
-import com.bifos.assistant.hermes.infra.HermesRunEventStream;
+import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;

@@ -1,4 +1,4 @@
-package com.bifos.assistant.hermes.infra;
+package com.bifos.assistant.hermes.infra.client;
 
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderClient;

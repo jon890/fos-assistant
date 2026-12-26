@@ -10,7 +10,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.bifos.assistant.hermes.application.dto.ModelProviderCredentialWrite;
-import com.bifos.assistant.hermes.infra.HttpHermesModelProviderCredentialClient;
+import com.bifos.assistant.hermes.infra.client.HttpHermesModelProviderCredentialClient;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.util.List;

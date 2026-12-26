@@ -1,4 +1,4 @@
-package com.bifos.assistant.hermes.infra;
+package com.bifos.assistant.hermes.infra.client;
 
 import java.time.Clock;
 import java.time.Duration;

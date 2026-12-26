@@ -1,9 +1,10 @@
-package com.bifos.assistant.hermes.infra;
+package com.bifos.assistant.hermes.infra.client;
 
 import com.bifos.assistant.hermes.application.dto.UnselectedProvider;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.ReasoningCapability;
+import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Duration;

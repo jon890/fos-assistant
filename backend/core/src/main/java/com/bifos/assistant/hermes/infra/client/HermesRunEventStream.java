@@ -1,7 +1,9 @@
-package com.bifos.assistant.hermes.infra;
+package com.bifos.assistant.hermes.infra.client;
 
 import com.bifos.assistant.hermes.application.dto.HermesSkillName;
 import com.bifos.assistant.hermes.config.HermesProperties;
+import com.bifos.assistant.hermes.infra.HermesCallFailure;
+import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
