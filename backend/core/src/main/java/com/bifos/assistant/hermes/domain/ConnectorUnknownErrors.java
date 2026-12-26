@@ -15,19 +15,23 @@ import tools.jackson.databind.JsonNode;
  * 실어도 에이전트 입력에 가지 않는다.
  *
  * @param retryKeys 코드마다 선언한 재시도 식별자 칸 이름. 선언하지 않은 코드는 빈 글이다
+ * @param readable 선언을 읽었는가. 읽지 못했으면 어느 코드가 결과 모름인지 알 수 없다
  */
-public record ConnectorUnknownErrors(Map<String, String> retryKeys, Set<String> upstreamCodes) {
+public record ConnectorUnknownErrors(Map<String, String> retryKeys, Set<String> upstreamCodes, boolean readable) {
+
 
     /** 선언이 없다. 옛 대시보드 plugin 의 카탈로그이거나 칸의 모양이 틀렸다. 어느 코드도 받지 않는다. */
-    public static final ConnectorUnknownErrors NONE = new ConnectorUnknownErrors(Map.of());
+    public static final ConnectorUnknownErrors NONE = new ConnectorUnknownErrors(Map.of(), Set.of(), false);
 
     private static final Pattern CODE = Pattern.compile("[A-Z][A-Z0-9_]{0,63}");
 
+    /** 도구가 돌기 전에 인자를 거절한 실패에 hook 이 붙이는 종류다. */
+    private static final String INVALID_PARAMS = "invalid_params";
+
     private static final Pattern RETRY_KEY = Pattern.compile("[A-Za-z][A-Za-z0-9_]{0,31}");
 
-
     public ConnectorUnknownErrors(Map<String, String> retryKeys) {
-        this(retryKeys, Set.of());
+        this(retryKeys, Set.of(), true);
     }
 
 
@@ -56,6 +60,19 @@ public record ConnectorUnknownErrors(Map<String, String> retryKeys, Set<String> 
     }
 
 
+    /**
+     * 실행 기록 hook 이 고른 오류 종류로 보아 쓰기가 되지 않은 것이 분명한가. 플러그인이 선언한 코드 가운데 결과 모름이 아닌 것과 인자 거절({@code
+     * invalid_params})만 그렇다. 쓰기를 보낸 뒤 답을 받지 못한 호출은 플러그인이 결과 모름으로 선언한 코드로, Hermes 가 기다리다 끊은 호출은 {@code tool_error} 나 예외
+     * 이름으로 온다. 플러그인의 선언을 읽지 못했으면 어느 코드가 결과 모름인지 몰라 됐는지 알 수 없다.
+     */
+    public boolean certainFailure(String errorType) {
+        if (errorType == null) {
+            return false;
+        }
+        return INVALID_PARAMS.equals(errorType) || readable && CODE.matcher(errorType).matches() && !retryKeys.containsKey(errorType);
+    }
+
+
     public ConnectorUnknownErrors withUpstreamCodes(JsonNode declared) {
         Set<String> codes = new HashSet<>();
         if (declared != null && declared.isArray()) {
@@ -66,7 +83,7 @@ public record ConnectorUnknownErrors(Map<String, String> retryKeys, Set<String> 
                 codes.add(code.stringValue());
             }
         }
-        return new ConnectorUnknownErrors(retryKeys, codes);
+        return new ConnectorUnknownErrors(retryKeys, codes, readable);
     }
 
 

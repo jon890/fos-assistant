@@ -22,6 +22,8 @@ final class SecretContentRedactor {
     private static final Pattern ASSIGNMENT = Pattern.compile("(?i)([\"']?[A-Za-z][A-Za-z0-9_-]*[\"']?\\s*[:=]\\s*)"
         + "(\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"|'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+'|[^\\s,;}&]+)");
 
+    private static final Pattern LINE_BREAK = Pattern.compile("\\R");
+
     static final Pattern AUTH_HEADER = Pattern.compile("(?im)\\b(authorization|cookie)\\s*[:=]\\s*[^\\r\\n]+");
 
 
@@ -59,6 +61,49 @@ final class SecretContentRedactor {
             return MAPPER.getNodeFactory().stringNode(redactAssignments(SecretTokenShapes.redactText(node.asText(), identifiers)));
         }
         return node;
+    }
+
+
+    /** 비밀 이름 뒤에서 여는 대괄호나 중괄호로 시작하는 값을 그 값이 닫히는 줄의 끝까지 가린다. 닫히지 않으면 그 줄만 가린다. */
+    static String hideStructuredValues(String text) {
+        text = AUTH_HEADER.matcher(text).replaceAll(match -> match.group(1) + ": " + ToolDetailRedactor.HIDDEN);
+        StringBuilder result = new StringBuilder();
+        Matcher matcher = ASSIGNMENT.matcher(text);
+        int from = 0;
+        while (matcher.find(from)) {
+            String value = matcher.group(2);
+            boolean structuredValue = value.startsWith("{") || value.startsWith("[");
+            int end = matcher.end();
+            if (structuredValue && !ToolDetailRedactor.HIDDEN.equals(value) && SecretKeyNames.isSecretKey(matcher.group(1).replaceAll("[\"'\\s:=]", ""))) {
+                end = lineEnd(text, closing(text, matcher.start(2)));
+                result.append(text, from, matcher.start(2)).append(ToolDetailRedactor.HIDDEN);
+            } else {
+                result.append(text, from, end);
+            }
+            from = end;
+        }
+        return result.append(text, from, text.length()).toString();
+    }
+
+
+    /** 여는 괄호와 짝이 맞는 닫는 괄호의 자리다. 짝이 없으면 여는 자리다. */
+    private static int closing(String text, int open) {
+        int depth = 0;
+        for (int at = open; at < text.length(); at++) {
+            char each = text.charAt(at);
+            if (each == '[' || each == '{') {
+                depth++;
+            } else if ((each == ']' || each == '}') && --depth == 0) {
+                return at;
+            }
+        }
+        return open;
+    }
+
+
+    private static int lineEnd(String text, int from) {
+        Matcher line = LINE_BREAK.matcher(text);
+        return line.find(from) ? line.start() : text.length();
     }
 
 
