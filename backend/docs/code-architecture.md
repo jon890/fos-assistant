@@ -97,7 +97,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | `usage` | 실행 기록, 실행 사건, 비용 환산, 사용량 조회, 사용자 실행 한도, 모델에게 한 번 묻는 실행의 제출과 시간 제한, 답 읽기, 실패 구분, 실행 줄 끝내기, 결과를 받지 못한 원격 실행의 정리(`ModelAskRuns`)([`docs/features/agent/execution/README.md`](../../docs/features/agent/execution/README.md)) |
 | `feedback` | 제안에 대한 사용자 반응과 실행 결과의 사건 저장, 대화 삭제와 보관 기간의 정리([`docs/features/proactive/proactive/README.md`](../../docs/features/proactive/proactive/README.md)). 위 패키지가 부르기만 하고 이 패키지는 그 패키지를 모른다 |
 | `memory` | 개인과 그룹 공용 Memory, 제안과 승인, 판 기록, 그룹의 collection 목록, 에이전트의 실행에 보이는 항목 판정, 문서 쓰기와 고치기, 기존 개인 지식의 들이기, 관리자의 에이전트 collection 설정과 빠진 항목 수 |
-| `instruction` | DB 가 원본인 비서 지시문의 선언, 한 벌 읽기와 판 번호, 빈 DB 의 첫 채우기와 변경 파일, 기동할 때의 확인, 저장과 이력([`instructions/README.md`](../../instructions/README.md)). 실행의 종류와 절의 순서는 모른다 |
+| `instruction` | DB 가 원본인 비서 지시문의 선언, 한 벌 읽기와 판 번호, 빈 DB 의 첫 채우기와 변경 파일, 기동할 때와 배포 전의 확인, 저장과 이력([`instructions/README.md`](../../instructions/README.md)). 실행의 종류와 절의 순서는 모른다 |
 | `context` | 실행에 넣을 `instructions` 조립과 문맥 묶음의 항목 모델, 그룹이 고친 공통 지침 절의 저장과 이력 |
 | `mcp` | Memory 본문 조회, 결과물 쓰기와 할 일 제안 도구의 인자 검사, 장기 토큰 인증과 profile 묶기, 요청자 판정 |
 | `orchestration` | 자식 실행, MCP `agent_*` 위임의 시작과 조회와 중지, 하위 작업과 그것을 묶은 일, 시작 전 계획, 하위 에이전트 session 등록과 실행 기록 받기 |
@@ -383,6 +383,11 @@ class UserExecutionLimitBackgroundTest { ... }
 
 컨텍스트와 H2 DB 를 앞뒤 검사와 함께 쓴다.
 
+- **DB 에 남긴 줄은 `DatabaseCleanupListener` 가 지운다.** `@AfterEach` 에서 `DELETE FROM` 을 부르지 않는다.
+  `@BackendIntegrationTest` 가 이 리스너를 건다. H2 와 `@MysqlIntegrationTest` 검사에서 모두 돈다.
+  컨텍스트가 뜬 직후의 줄을 기준으로, 검사가 더한 줄은 지우고 고치거나 지운 줄은 되돌린다. 새 표를 더해도 고칠 곳이 없다.
+  백그라운드 작업의 join 과 `@Transactional` 검사의 되돌리기가 끝난 뒤에 돈다.
+  검사가 붙잡은 대역(`holdSubmits()` 등), 메모리 상태, 파일은 지금처럼 `@AfterEach` 가 정리한다.
 - **검사가 띄운 백그라운드 작업은 그 검사 안에서 끝난다.**
   운영 코드는 요청 밖 작업을 `BackgroundTasks` 로 띄운다([ADR-20261007 / background-tasks](adr/ADR-20261007-background-tasks.md)).
   기반은 그 자리에 띄운 스레드를 쥐는 `TrackingBackgroundTasks` 를 넣고, 공통 확장 `IntegrationTestIsolation` 이 검사가 끝날 때 모두 join 한다.

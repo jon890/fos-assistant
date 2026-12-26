@@ -27,15 +27,12 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 기본 대화가 보일 할 일과 제안의 자리를 본다(docs/features/chat/single-chat-ui/design.md 의 「할 일과 알림의 새 자리(PR1)」).
@@ -66,10 +63,6 @@ class RoomFollowUpsTest {
     @Autowired
     AgentExecutionRepository executions;
 
-    @Autowired
-    JdbcTemplate jdbc;
-
-    private final List<Long> createdUsers = new ArrayList<>();
     private CurrentUser owner;
     private Agent agent;
     private Conversation room;
@@ -83,18 +76,6 @@ class RoomFollowUpsTest {
         agent = agentOf(owner);
         room = conversations.save(Conversation.startedForRoom(owner.id(), "대화방", agent.id(), NOW));
         archived = conversations.save(Conversation.startedBy(owner.id(), "지난 대화", agent.id(), NOW));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        for (Long userId : createdUsers) {
-            jdbc.update("DELETE FROM follow_up WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM conversation WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM agent WHERE owner_user_id = ?", userId);
-        }
-        createdUsers.clear();
     }
 
 
@@ -157,7 +138,6 @@ class RoomFollowUpsTest {
     private CurrentUser member() {
         String email = "room-follow-up-" + UUID.randomUUID() + "@example.com";
         AppUser user = users.save(AppUser.of(email, email, 1L, UserRole.MEMBER));
-        createdUsers.add(user.id());
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
     }
 

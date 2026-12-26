@@ -12,6 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
@@ -31,6 +32,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -134,7 +136,7 @@ class LoginCardExpirySweepTest {
     void keepsCardWhileHumanUsesBrowser() {
         ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
         when(gate.enterExpiry(action.userId())).thenReturn(true);
-        when(human.read(action.userId())).thenReturn(new HumanCharge(true, false, NOW.minusSeconds(900), null, NOW));
+        when(human.read(action.userId())).thenReturn(new HumanCharge(true, false, NOW.minusSeconds(900), NOW, Set.of(new HumanCard("turn:1", 99L))));
 
         assertThat(sweep.expire(action, NOW.minus(LoginCardExpirySweep.LIFETIME))).isFalse();
 

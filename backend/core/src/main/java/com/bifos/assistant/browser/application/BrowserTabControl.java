@@ -144,7 +144,7 @@ public class BrowserTabControl {
     }
 
 
-    /** 그 사용자의 브라우저가 지금 화면으로 켜진 시각이다. 꺼져 있거나 화면 시각을 모르면 빈 값이다. 화면을 가져갔다 돌려주면 새로 적힌다. */
+    /** 그 사용자의 브라우저가 지금 화면으로 켜진 시각이다. 꺼져 있거나 화면 시각을 모르면 빈 값이다. 화면을 사람이 넘겨받았다 마치면 새로 적힌다. */
     public Optional<Instant> screenSince(BrowserKey browserKey) {
         return running(browserKey).map(browser -> browser.browser().screenSince());
     }
@@ -179,7 +179,7 @@ public class BrowserTabControl {
      *
      * @return 간 창의 번호와 도착 주소. 꺼져 있고 켜지 않았으면 빈 값이다
      * @throws IllegalArgumentException 주소가 공개 웹 주소가 아니다
-     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}. 여는 사이 가져갔을 때도 던진다. 로그인 진행 중이면 {@code BROWSER_LOGIN_BUSY}
+     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}. 여는 사이 카드로 넘겨받았을 때도 던진다. 로그인 진행 중이면 {@code BROWSER_LOGIN_BUSY}
      * @throws IllegalStateException 서비스에 닿지 못했거나 그 주소에 접속하지 못했다. 닿지 못해도 다시 보내지 않는다. 렌더러가 죽었으면 {@link CrashedTabException} 이다
      */
     public Optional<CdpTarget> navigate(BrowserKey browserKey, String url, boolean start) {
@@ -192,7 +192,7 @@ public class BrowserTabControl {
      * 쥔 화면의 창은 닫지 않는다.
      *
      * @param ownedSites 플러그인이 맡는 사이트. 요청한 주소가 여기 걸리면 서비스가 가지 않는다
-     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}. 여는 사이 가져갔을 때도 던진다. 그때는 화면이 이미 열렸을 수 있다
+     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}. 여는 사이 카드로 넘겨받았을 때도 던진다. 그때는 화면이 이미 열렸을 수 있다
      */
     public Optional<PageOpened> open(BrowserKey browserKey, BrowserTabScope scope, String url, boolean start, List<OwnedSite> ownedSites) {
         return withScreenAccess(browserKey, () -> navigateCurrent(browserKey, url, start, ownedSites,
@@ -213,7 +213,7 @@ public class BrowserTabControl {
             try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
                 reply = service.navigate(target, url, List.copyOf(ownedSites), excluded == null ? null : excluded.apply(browser));
             }
-            // 여는 사이 사람이 가져갔으면 성공이든 실패든 도착한 화면을 비서에게 주지 않고 멈춘 일로 답하게 한다
+            // 여는 사이 사람이 카드로 넘겨받았으면 성공이든 실패든 도착한 화면을 비서에게 주지 않고 멈춘 일로 답하게 한다
             requireNotHeld(browserKey);
             return switch (reply) {
                 case BrowserScreenLink.Unreachable<BrowserScreenLink.Navigated> unreachable -> throw new IllegalStateException("browser service unreachable");
@@ -373,19 +373,6 @@ public class BrowserTabControl {
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null)
             .filter(browser -> !startupCookies.pending(browserKey.userId()))
             .flatMap(browser -> runtime.cdpAddress(browser.containerId()).map(cdp -> new RunningBrowser(browser, cdp))));
-    }
-
-
-    /** 요청한 탭이 부모 탭에서 직접 열린 자식인지 확인한다. 연결을 읽지 못하면 허락하지 않는다. */
-    public boolean directlyOpenedBy(BrowserKey browserKey, String tabId, String parentTabId) {
-        return running(browserKey).map(browser -> {
-            try {
-                return targets.windows(browser.target()).stream().anyMatch(tab -> tab.id().equals(tabId) && !tab.openerTabId().isEmpty() && parentTabId.equals(tab.openerTabId()));
-            } catch (RuntimeException ex) {
-                log.debug("browser opener lookup failed kind={}", ex.getClass().getSimpleName());
-                return false;
-            }
-        }).orElse(false);
     }
 
 

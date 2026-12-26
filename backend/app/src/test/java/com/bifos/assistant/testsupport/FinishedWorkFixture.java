@@ -219,6 +219,20 @@ public final class FinishedWorkFixture {
     }
 
 
+    /** 시간이 지나 닫혔고 다시 열 수 있는 로그인 카드다. 만료 점검이 남기는 모양과 같다. */
+    public UUID expiredLogin(AgentExecution origin, Instant at, Instant closedAt) {
+        UUID publicId = handoff(origin, at, closedAt, "LOGIN_EXPIRED");
+        loginDispatch(publicId, "REOPENABLE");
+        return publicId;
+    }
+
+
+    /** 로그인 카드의 진행 표시를 바꾼다. 만료된 카드면 다시 열기 상태다. */
+    public void loginDispatch(UUID actionId, String dispatch) {
+        jdbc.update("UPDATE connector_action SET login_dispatch = ? WHERE public_id = ?", dispatch, bytes(actionId));
+    }
+
+
     /**
      * 작업 기록 한 줄이다. {@code result} 가 null 이면 확인 중이다.
      *

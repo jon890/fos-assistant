@@ -14,6 +14,6 @@ public interface HandedSheets {
     Optional<String> refusal(AgentExecution caller, boolean differentOrder);
 
 
-    /** 사용자가 닫은 결제를 새 카드에 알릴 글이다. 닫은 결제가 없으면 비어 있다. */
+    /** 사용자가 그만뒀거나 마쳤다고 한 앞선 결제를 새 카드에 알릴 글이다. 다른 메시지로 부탁한 구매도 본다. 없으면 비어 있다. */
     Optional<String> closedNote(AgentExecution caller);
 }

@@ -9,7 +9,7 @@ import java.util.Optional;
 /** 누르기 도구가 다른 화면 도구와 같은 글로 답하려고 쓰는 도구 결과다. 화면 도구가 구현한다. */
 public interface BrowserClickReplies {
 
-    /** 도구가 도는 도중 사람이 쥐어 끝난 결과다. 가져가서 멈췄으면 멈춘 일을 적고, 이미 돌려줬으면 다시 하라고 답한다. */
+    /** 도구가 도는 도중 사람이 쥐어 끝난 결과다. 아직 쓰는 중이면 기다리게 하고, 이미 마쳤으면 화면부터 읽고 이어 하라고 답한다. */
     Map<String, Object> humanHeld(McpCaller caller, String done);
 
 
