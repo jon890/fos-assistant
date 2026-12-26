@@ -95,7 +95,7 @@ profile 관리와 설정 저장, 플러그인 도구 호출과 승인, 실행 �
 
 provider 를 바꿔도 Control Plane 은 profile 바인딩, 요청한 모델과 effort, 실제 실행 경로와 사용량을 같은 뜻으로 다룬다.
 지원 여부와 credential 선택, 토큰 보고 방식은 provider 에 따라 달라질 수 있다.
-[ADR-060](../../../docs/adr/ADR-060-reasoning-effort-의-지원은-확인한-것만-보이고-모르면-미확인으로-둔다.md),
+[모델과 사용량의 「정한 규칙」](../../../docs/features/admin/model-usage/README.md#정한-규칙),
 [ADR-067](../../../backend/docs/adr/ADR-067-native-하위-에이전트의-provider-는-대시보드-plugin-이-session-저장소에서-읽어-준다.md),
 [ADR-088](../adr/ADR-088-대시보드-plugin-은-감싸는-경로의-바꿔-끼우기를-두고-기대는-hermes-내부-지점을-계약-테스트로-확인한다.md)과 현재 구현을 기준으로 아래 범위를 확인한다.
 

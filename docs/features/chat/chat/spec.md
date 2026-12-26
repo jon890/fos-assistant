@@ -95,10 +95,10 @@
 
 ## 도메인 규칙 변경
 
-도메인 규칙 변경 없음: 실행 중 보낸 글을 다루는 규칙은 ADR-048 이 갖고, 이 변경은 그 ADR 의 「적용 범위」 가 미뤄 둔 steer 를 얹는다. 여러 기능이 참조하는 RULE ID 는 바뀌지 않는다.
+도메인 규칙 변경 없음: 실행 중 보낸 글을 다루는 규칙은 ADR-048 이 갖고, 이 변경은 그 위에 steer 를 얹는다. 여러 기능이 참조하는 RULE ID 는 바뀌지 않는다.
 
 ## 결정 기록 연결
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1, DECISION2, DECISION4, DECISION6 | 실행 모델, 보안 경계 | [ADR-20261116 / run-steer](../../../adr/ADR-20261116-run-steer.md). ADR-048 의 "적용 범위" 를 개정했다 | 새 ADR 과 [`chat.md`](flow.md) 의 "대기열과 중지" |
+| DECISION1, DECISION2, DECISION4, DECISION6 | 실행 모델, 보안 경계 | [ADR-20261116 / run-steer](../../../adr/ADR-20261116-run-steer.md). ADR-048 의 대기열 위에 얹었다 | 새 ADR 과 [`chat.md`](flow.md) 의 "대기열과 중지" |
