@@ -54,7 +54,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class MemoryService {
 
     private static final Sort BY_ID = Sort.by("id");
-    /** 문서 이름은 소문자나 숫자로 시작하고 소문자, 숫자, 하이픈만 쓴다. 128자까지다(ADR-057). */
+    /** 문서 이름은 소문자나 숫자로 시작하고 소문자, 숫자, 하이픈만 쓴다. 128자까지다. */
     private static final Pattern DOCUMENT_KEY = Pattern.compile("[a-z0-9][a-z0-9-]{0,127}");
 
     private final MemoryRepository memories;
@@ -98,7 +98,7 @@ public class MemoryService {
 
 
     /**
-     * 문서를 바로 승인하고 검색 대상으로 둔다(ADR-057). key 는 사용자 안에서 하나라 다른 collection 에 같은 key 의 쓰는 중 주제 문서가 있어도 거절한다. 검사와 저장을
+     * 문서를 바로 승인하고 검색 대상으로 둔다. key 는 사용자 안에서 하나라 다른 collection 에 같은 key 의 쓰는 중 주제 문서가 있어도 거절한다. 검사와 저장을
      * 도구 쓰기와 같은 사용자 잠금 안에서 해 동시에 다른 collection 에 같은 key 가 생기지 않게 한다({@code docs/features/memory/memory-topic-thread/design.md}).
      */
     @Transactional
@@ -133,7 +133,7 @@ public class MemoryService {
     }
 
 
-    /** 화면이 읽은 버전과 같을 때 문서를 고친다(ADR-057). */
+    /** 화면이 읽은 버전과 같을 때 문서를 고친다. */
     @Transactional
     public Memory reviseDocument(CurrentUser user, Long id, String content, int expectedRevision) {
         Memory memory = lockedDocument(user, id, expectedRevision);
@@ -258,7 +258,7 @@ public class MemoryService {
             throw new ApiException(ErrorCode.MEMORY_SCOPE_REQUIRED, "memory scope is required");
         }
         if (MemoryCollection.KNOWLEDGE.key().equals(collection)) {
-            // 개인 지식은 사용자의 문서로만 둔다. 그룹 범위와 일반 기억 항목을 두지 않는다(ADR-20261203 / personal-knowledge)
+            // 개인 지식은 사용자의 문서로만 둔다. 그룹 범위와 일반 기억 항목을 두지 않는다
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "the knowledge collection only holds user documents");
         }
         MemoryPlacement placement = placement(collection, retrieval);
@@ -432,7 +432,7 @@ public class MemoryService {
 
     /**
      * 종류가 MEMORY 인 항목만 잠가 읽는다. 문서는 이 경로로 승인하거나 고치지 못한다. 문서는 문서 API 가 고치고, 이
-     * 경로는 항상 싣기를 켤 수 있다(ADR-057).
+     * 경로는 항상 싣기를 켤 수 있다.
      */
     private Memory requireMemoryForUpdate(CurrentUser user, Long id) {
         Memory memory = requireWritableForUpdate(user, id);
@@ -443,7 +443,7 @@ public class MemoryService {
     }
 
 
-    /** 받아들이거나 거절할 항목이다. 기억 항목에 더해 지식 문서의 제안도 받는다(ADR-20261203 / personal-knowledge). */
+    /** 받아들이거나 거절할 항목이다. 기억 항목에 더해 지식 문서의 제안도 받는다. */
     private Memory requireDecidableForUpdate(CurrentUser user, Long id) {
         Memory memory = requireWritableForUpdate(user, id);
         boolean knowledgeProposal = memory.status() == MemoryStatus.PROPOSED && MemoryCollection.KNOWLEDGE.key().equals(memory.collection());

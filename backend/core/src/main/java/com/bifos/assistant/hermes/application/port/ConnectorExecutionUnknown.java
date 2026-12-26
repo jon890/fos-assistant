@@ -8,7 +8,7 @@ import java.util.Optional;
  *
  * <p>응답이 시간 안에 오지 않았거나 연결이 끊겼거나 읽을 수 없는 답이 왔을 때다. 받은 쪽은 다시 실행하지 않는다.
  * 원격 응답에는 실행 결과가 섞일 수 있어 메시지와 cause 를 담지 않는다. 커넥터가 선언한 코드와 재시도 식별자만
- * 다시 검증한 값으로 담는다(ADR-20261013 unknown-retry-key).
+ * 다시 검증한 값으로 담는다.
  */
 public class ConnectorExecutionUnknown extends RuntimeException {
 

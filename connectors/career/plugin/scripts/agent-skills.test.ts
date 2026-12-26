@@ -577,7 +577,7 @@ test("LinkedIn 반영은 저장 직전에 화면 값을 표와 대조하고, 다
   const stop = linkedinPart("멈추기");
   expect(stop).toContain("넣은 절, 멈춘 절과 까닭");
   expect(stop).toContain("남은 절을 알린다");
-  expect(stop).toContain("앞의 승인을 쓰지 않는다");
+  expect(stop).toContain("스스로 다시 시작하지 않는다");
 });
 
 test("LinkedIn 반영을 이어 받으면 승인받은 표를 다시 묻지 않고 저장된 절을 두 번 넣지 않는다", () => {
@@ -589,6 +589,38 @@ test("LinkedIn 반영을 이어 받으면 승인받은 표를 다시 묻지 않�
   const ask = linkedinPart("맡겨져 돌 때 묻기");
   expect(ask).toContain("줄이거나 앞부분만 적지 않는다");
   expect(ask).toContain("결과 글에 표 전체와 질문");
+});
+
+test("LinkedIn 반영 중 로그인 화면이 나오면 승인을 남긴 채 사용자에게 넘기고, 마치면 다시 묻지 않고 잇는다", () => {
+  // 사용자 결정(2026-12-26): 로그인만 하고 왔는데 같은 표를 또 물으면 처음 한 번만 확인받는 것이 아니다.
+  expect(linkedinPart("읽고 표 보이기")).toContain("「로그인하고 이어 가기」");
+  const login = linkedinPart("로그인하고 이어 가기");
+  expect(login).toContain("승인 상태도 바꾸지 않는다");
+  expect(login).toContain("표를 다시 보이거나 묻지 않는다");
+  expect(login).toContain("다른 계정이면 멈춘다");
+  // 넣어 둔 값이 그대로면 다시 넣지 않고, 사람이 고친 값은 덮지 않는다.
+  expect(login).toContain("다시 넣지 않고 「절마다 넣기」 6번 대조부터 한다");
+  expect(login).toContain("덮지 않고 멈춘다");
+  // 사이트가 막은 화면은 사람이 풀 일이 아니다. 같은 계정으로 되풀이해 열지 않는다.
+  expect(login).toContain("LinkedIn 을 다시 열지 않는다");
+});
+
+test("LinkedIn 반영이 멈춘 뒤에는 표와 사이트의 값이 모두 그대로일 때만 다시 묻지 않는다", () => {
+  const resume = linkedinPart("멈춘 뒤 이어 가기");
+  expect(resume).toContain("사용자가 이어 달라고 했을 때만 한다");
+  expect(resume).toContain("모두 표의 변경 전 값 그대로면");
+  expect(resume).toContain("하나라도 다르거나");
+  expect(resume).toContain("앞의 승인을 쓰지 않는다");
+  // 보이지 않은 절과 승인 전에 멈춘 표가 「승인함」 이 되면 보지 못한 글을 저장하게 된다.
+  expect(resume).toContain("「아직 안 보임」 인 절은 승인받은 적이 없으므로");
+  expect(linkedinPart("멈추기")).toContain(
+    "승인 상태가 「승인함」 이었을 때만",
+  );
+  // 「그만」 은 승인을 받은 적이 없는 것이라 「멈춤」 과 섞이면 묻지 않고 저장하게 된다.
+  expect(linkedinPart("한 번 확인받기")).toContain(
+    "「그만」 을 고르면 승인 상태를 「그만둠」 으로 적고",
+  );
+  expect(linkedinPart("이어서 맡겨질 때")).toContain("「그만둠」 이거나");
 });
 
 test("LinkedIn 표를 결과 글로 넘길 때 서버 상한보다 작게 묶고, 사용자에게 전부 보인 절만 저장한다", () => {
@@ -947,6 +979,16 @@ test("지원 준비 스킬이 적은 package, resume, workspace 하위 명령은
     "resume build-bundle",
   ])
     expect([...seen], command).toContain(command);
+});
+
+test("프로필 스킬의 설명은 비서의 목록에 보이는 앞부분에 LinkedIn 이 나온다", () => {
+  const skill = readFileSync(
+    join(agentRoot, "career-connector", "SKILL.md"),
+    "utf8",
+  );
+  const description = skill.match(/^description: (.+)$/m)?.[1] ?? "";
+  // 비서의 스킬 목록은 description 을 약 50자에서 자른다. 뒤에 적으면 LinkedIn 을 물어도 이 스킬을 읽지 않는다.
+  expect(description.slice(0, 50)).toContain("LinkedIn");
 });
 
 test("본문이 가리키는 references 파일이 모두 있고, 다른 스킬의 문서를 가리키면 skill_view 로 읽으라고 적는다", () => {

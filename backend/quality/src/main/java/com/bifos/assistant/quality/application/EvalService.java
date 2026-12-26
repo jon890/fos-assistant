@@ -165,7 +165,7 @@ public class EvalService {
         Conversation conversation = chat.conversationOf(user, conversationPublicId);
         List<EvalMessageView> views = new ArrayList<>();
         for (ChatMessage message : chat.history(user, conversation.id(), MessageCursor.ALL).messages()) {
-            // 사용자 화면과 같이 답 본문의 Hermes 그림 경로를 가린다(ADR-20261119).
+            // 사용자 화면과 같이 답 본문의 Hermes 그림 경로를 가린다.
             String content = message.role() == MessageRole.ASSISTANT ? MediaPathMask.strip(message.content()) : message.content();
             views.add(new EvalMessageView(message.role().name(), content, message.executionId(), message.createdAt()));
         }

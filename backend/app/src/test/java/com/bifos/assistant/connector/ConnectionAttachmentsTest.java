@@ -125,7 +125,7 @@ class ConnectionAttachmentsTest {
         false,
         null);
     private static final String SHELL = "demo-shell";
-    /** 에이전트용 스킬이 셸 env 를 요구하는 플러그인이다(ADR-20261201 / specialist-sandbox). */
+    /** 에이전트용 스킬이 셸 env 를 요구하는 플러그인이다. */
     private static final ConnectorManifest SHELL_MANIFEST = new ConnectorManifest(
         SHELL, "셸 메모", "", DEMO_MANIFEST.fields(), "list_scopes", "shell", 2, DEMO_MANIFEST.tools(), List.of(),
         ConnectorAppearance.NONE, false, false, null, null, null, null, null, null, null, null, List.of(), List.of(), null,

@@ -55,7 +55,7 @@ public class UsageController {
      * <p>루트만 낸다. 흐름 하나가 실행 넷을 남기므로 전부 내면 목록이 중간 산출물로 찬다. 자식은 실행
      * 트리 화면에서 본다.
      *
-     * <p>{@code MEMBER} 역할에게는 내부 값을 비워 보낸다(ADR-063).
+     * <p>{@code MEMBER} 역할에게는 내부 값을 비워 보낸다.
      */
     @GetMapping("/executions")
     public List<ExecutionView> myExecutions(@RequestParam(defaultValue = "50") int limit) {
@@ -134,7 +134,7 @@ public class UsageController {
      * <p>구독료와 견줄 숫자라서 화면이 목록과 함께 보여 준다. 저장된 금액을 더하기만 하고 여기서 다시
      * 환산하지 않는다. native 자식의 금액을 포함하고, 금액을 확인하지 못한 자식 수를 함께 낸다(ADR-062).
      *
-     * <p>{@code MEMBER} 역할에게는 실행 건수만 싣고 금액과 건수 구분은 비운다(ADR-063).
+     * <p>{@code MEMBER} 역할에게는 실행 건수만 싣고 금액과 건수 구분은 비운다.
      */
     @GetMapping("/monthly-cost")
     public MonthlyCostView thisMonthCost() {
