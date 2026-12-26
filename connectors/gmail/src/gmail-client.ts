@@ -7,7 +7,7 @@ import {
 } from "./constants.ts";
 import { errorClass, GmailError } from "./errors.ts";
 import type { GmailResponse, Label } from "./resources.ts";
-import { clearProxyEnvironment, type Env } from "./runtime.ts";
+import { clearProxyEnvironment, type Env } from "../../mcp-runtime.ts";
 
 export interface GmailOptions {
   tokenUrl?: string;

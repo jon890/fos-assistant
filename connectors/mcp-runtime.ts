@@ -1,4 +1,13 @@
-import { MINIMUM_BUN_VERSION, PROXY_ENVIRONMENT_KEYS } from "./constants.ts";
+// 플러그인의 stdio MCP 서버가 함께 쓰는 실행 준비다. 빌드가 플러그인마다의 묶음 파일에 넣는다.
+// 이 자리에는 node_modules 가 없으므로 npm 패키지를 import 하지 않는다.
+const PROXY_ENVIRONMENT_KEYS = [
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "ALL_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "all_proxy",
+] as const;
 
 export type Env = Record<string, string | undefined>;
 
@@ -18,8 +27,11 @@ export function clearProxyEnvironment() {
   for (const key of PROXY_ENVIRONMENT_KEYS) delete process.env[key];
 }
 
-/** 실행 하한 MINIMUM_BUN_VERSION 의 release 이상인지 SemVer 숫자로 비교한다. */
-export function isSupportedBunVersion(version: string) {
+/** 플러그인이 정한 실행 하한 `minimum` 의 release 이상인지 SemVer 숫자로 비교한다. */
+export function isSupportedBunVersion(
+  version: string,
+  minimum: readonly [number, number, number],
+) {
   const match =
     /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(
       version,
@@ -30,8 +42,8 @@ export function isSupportedBunVersion(version: string) {
   const minor = Number(match[2]);
   const patch = Number(match[3]);
   const prerelease = match[4] !== undefined;
-  if (major !== MINIMUM_BUN_VERSION[0]) return major > MINIMUM_BUN_VERSION[0];
-  if (minor !== MINIMUM_BUN_VERSION[1]) return minor > MINIMUM_BUN_VERSION[1];
-  if (patch !== MINIMUM_BUN_VERSION[2]) return patch > MINIMUM_BUN_VERSION[2];
+  if (major !== minimum[0]) return major > minimum[0];
+  if (minor !== minimum[1]) return minor > minimum[1];
+  if (patch !== minimum[2]) return patch > minimum[2];
   return !prerelease;
 }

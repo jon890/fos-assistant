@@ -10,7 +10,7 @@ import {
 } from "./constants.ts";
 import { errorClass, GithubError } from "./errors.ts";
 import { wholeNumber } from "./inputs.ts";
-import { clearProxyEnvironment, type Env } from "./runtime.ts";
+import { clearProxyEnvironment, type Env } from "../../mcp-runtime.ts";
 import { bounded, readToken } from "./token.ts";
 
 export interface GithubOptions {

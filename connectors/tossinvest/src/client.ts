@@ -22,7 +22,7 @@ import {
   executeFinancial,
   type FinancialAuthorization,
 } from "./financial-transport.ts";
-import { clearProxyEnvironment, type Env } from "./runtime.ts";
+import { clearProxyEnvironment, type Env } from "../../mcp-runtime.ts";
 import {
   operationFor,
   parseApiResponse,

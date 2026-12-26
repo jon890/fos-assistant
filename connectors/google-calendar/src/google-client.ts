@@ -9,7 +9,7 @@ import {
 } from "./constants.ts";
 import { errorClass, GoogleCalendarError } from "./errors.ts";
 import type { GoogleResponse } from "./resources.ts";
-import { clearProxyEnvironment, type Env } from "./runtime.ts";
+import { clearProxyEnvironment, type Env } from "../../mcp-runtime.ts";
 
 export interface GoogleCalendarOptions {
   tokenUrl?: string;

@@ -6,7 +6,7 @@ import {
   hasProxyEnvironment,
   proxyFreeEnvironment,
   isSupportedBunVersion,
-} from "./runtime.ts";
+} from "../../mcp-runtime.ts";
 import { MINIMUM_BUN_VERSION, STDIN_MAX_BYTES } from "./constants.ts";
 import { createToolRegistration } from "./tool-registration.ts";
 import { registerReadTools } from "./read-tools.ts";
@@ -19,7 +19,6 @@ import { registerFileTools } from "./file-tools.ts";
 import { registerTrashTools } from "./trash-tools.ts";
 
 export { confirmComposedMessage } from "./compose.ts";
-export { isSupportedBunVersion } from "./runtime.ts";
 export type { GmailOptions } from "./gmail-client.ts";
 
 export function createGmailServer(options: GmailOptions = {}) {
@@ -71,7 +70,7 @@ export async function runGmailServer(options: GmailOptions = {}) {
 if (import.meta.main) {
   if (isExtractProcess(process.argv)) {
     runExtractProcess();
-  } else if (!isSupportedBunVersion(Bun.version)) {
+  } else if (!isSupportedBunVersion(Bun.version, MINIMUM_BUN_VERSION)) {
     process.stderr.write(
       `GMAIL_MCP_UNSUPPORTED_BUN_VERSION: expected Bun ${MINIMUM_BUN_VERSION.join(".")} or later, got ${Bun.version}\n`,
     );

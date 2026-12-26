@@ -8,11 +8,10 @@ import {
   hasProxyEnvironment,
   isSupportedBunVersion,
   proxyFreeEnvironment,
-} from "./runtime.ts";
+} from "../../mcp-runtime.ts";
 import { createToolRegistration } from "./tool-registration.ts";
 import { registerWriteTools } from "./write-tools.ts";
 
-export { isSupportedBunVersion } from "./runtime.ts";
 export type { GoogleCalendarOptions } from "./google-client.ts";
 
 /** 값 없이 떠서 도구 목록을 낸다. 토큰은 도구를 부를 때 env 에서 읽는다. */
@@ -58,7 +57,7 @@ export async function runGoogleCalendarServer(
 }
 
 if (import.meta.main) {
-  if (!isSupportedBunVersion(Bun.version)) {
+  if (!isSupportedBunVersion(Bun.version, MINIMUM_BUN_VERSION)) {
     process.stderr.write(
       `GOOGLE_CALENDAR_MCP_UNSUPPORTED_BUN_VERSION: expected Bun ${MINIMUM_BUN_VERSION.join(".")} or later, got ${Bun.version}\n`,
     );
