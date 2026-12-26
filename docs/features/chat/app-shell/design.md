@@ -69,8 +69,8 @@ PR1, PR2, PR4 는 모두 `web` 안의 화면 틀이다. PR3 은 Control Plane �
 | 경로 | 틀 |
 | --- | --- |
 | `/signin`, 로그인하지 않은 `/privacy` | 로그인 전 화면 |
-| `/admin` 아래 | 관리자 틀(그대로) |
-| `/settings`, `/agents`, `/connections`, `/files`, `/dev-docs` 와 그 아래, 로그인한 `/privacy` | 설정 틀 |
+| `/admin` 아래, `/dev-docs` 와 그 아래(ui-redesign 스펙 REQ11) | 관리자 틀(그대로) |
+| `/settings`, `/agents`, `/connections`, `/files` 와 그 아래, 로그인한 `/privacy` | 설정 틀 |
 | `/browser` | 옛 주소다. 틀을 고르지 않고 `/connections#browser` 로 보낸다 |
 | 그 밖(`/`, `/new`, `/chat/{id}`, `/now`, `/tasks`, `/memory`, `/notifications` 등) | 사이드바 틀 |
 
@@ -85,7 +85,7 @@ PR1, PR2, PR4 는 모두 `web` 안의 화면 틀이다. PR3 은 Control Plane �
 | 비서 | 에이전트(`/agents`) |
 | 연결 | 개정(handoff-screen 스펙 2026-12-09): 이 묶음을 지웠다. 외부 서비스 연결(`/connections`)은 메뉴의 "연결" 로 가고, 내 브라우저(`/browser`)는 그 화면의 브라우저 칸으로 옮겼다 |
 | 내 데이터 | 파일 공간(`/files`) |
-| 도움말 | 개발 문서(`/dev-docs`), 데이터 보관 안내(`/privacy`) |
+| 도움말 | 데이터 보관 안내(`/privacy`) |
 
 골라진 줄은 경로의 접두로 정한다. `/settings` 는 「에이전트」 다. 실행 상세는 설정 틀 밖에서 보인다.
 `/settings` 에서 「에이전트」 의 골라진 표시는 넓은 화면에서만 보이게 `md:` 클래스로 둔다. 휴대폰의 목록 화면에는 지금 화면이 없기 때문이다. `aria-current` 는 `/settings` 에서 붙이지 않는다.
