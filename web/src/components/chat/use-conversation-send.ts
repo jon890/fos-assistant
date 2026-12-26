@@ -114,8 +114,8 @@ export function useConversationSend({
         senderName: null,
         attachments,
         reply,
-        // 저장 전에 띄우는 줄도 서버가 저장할 줄과 같은 표시를 갖는다
-        ...(pressed
+        // 저장 전에 띄우는 줄도 서버가 저장할 줄과 같은 표시를 갖는다. 질문 카드 답의 표시는 저장하지 않는다
+        ...(pressed && !("askMessageId" in pressed)
           ? {
               parts: [
                 {

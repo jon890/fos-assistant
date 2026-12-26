@@ -319,8 +319,8 @@ export function ConversationSessionView({
               onAnswer={
                 readOnly
                   ? undefined
-                  : (text, replyMessageId) => {
-                      void answerCard(text, replyMessageId);
+                  : (text, replyMessageId, askMessageId) => {
+                      void answerCard(text, replyMessageId, askMessageId);
                     }
               }
               onReply={readOnly ? undefined : setReplyTo}

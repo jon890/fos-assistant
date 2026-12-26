@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  askFields,
   cardFields,
   hasUnsettledJudgment,
   heldSteerItems,
@@ -66,4 +67,10 @@ test("카드 글에만 그 카드를 띄운 실행 번호를 함께 넘기고, �
     card: true,
   });
   assert.deepEqual(cardFields({ originExecutionId: 7 }), {});
+});
+
+test("질문 카드 답의 번호는 양의 정수일 때만 넘긴다", () => {
+  assert.deepEqual(askFields({ askMessageId: 7 }), { askMessageId: 7 });
+  for (const askMessageId of [undefined, null, "7", 0, -1, 1.5])
+    assert.deepEqual(askFields({ askMessageId }), {});
 });

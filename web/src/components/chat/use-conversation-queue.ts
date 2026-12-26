@@ -190,15 +190,29 @@ export function useConversationQueue({
    *
    * <p>지난 카드의 답은 그 카드가 든 답을 가리킨다. 답이 도는 중이거나 대기 줄이 멈춰 있으면 대기 줄로, 아니면 답장으로 보낸다.
    * 입력창의 답장과 달리 답이 도는 중에도 보낸다(스펙 DECISION3).
+   *
+   * @param askMessageId 카드가 든 답의 번호다. 마지막 카드의 답에도 붙인다. 아직 번호를 모르는 답이면 null 이다
    */
   async function answerCard(
     text: string,
     replyTo: number | null,
+    askMessageId: number | null,
   ): Promise<boolean> {
-    if (replyTo === null) return submit([], text);
+    const mark = askMessageId === null ? undefined : { askMessageId };
+    if (replyTo === null)
+      return submit([], text, undefined, undefined, undefined, mark);
     if (sending || pending.queue.held || hasUnsettledJudgment(pending.queue))
-      return queueMessage(text, false, "other", undefined, replyTo);
-    return send([], text, undefined, {
+      return queueMessage(
+        text,
+        false,
+        "other",
+        undefined,
+        replyTo,
+        undefined,
+        undefined,
+        mark,
+      );
+    const target: ReplyTarget = {
       messageId: replyTo,
       role: "ASSISTANT",
       excerpt: "",
@@ -207,7 +221,8 @@ export function useConversationQueue({
       attachmentId: null,
       imagePath: null,
       cardAnswer: true,
-    });
+    };
+    return send([], text, undefined, target, undefined, mark);
   }
 
   /**
