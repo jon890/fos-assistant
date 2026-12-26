@@ -993,6 +993,33 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/tasks/{taskId}/runs
+  /api/v1/tasks/runs/{runId}/writes:
+    get:
+      tags:
+      - proactive
+      operationId: runWrites
+      description: 그 발화가 바깥 서비스에 한 일을 부른 순으로 준다. 모델의 답이 아니라 작업 기록에서 만든다. 남의 발화는 없는 것으로 답한다
+      parameters:
+      - name: runId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskRunWriteList'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/tasks/runs/{runId}/writes
 components:
   schemas:
     ResumeRequest:
@@ -1674,6 +1701,57 @@ components:
           type: string
           format: date-time
           nullable: true
+    TaskRunWriteList:
+      type: object
+      required:
+      - writes
+      properties:
+        writes:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskRunWriteView'
+    TaskRunWriteView:
+      type: object
+      required:
+      - service
+      - title
+      - items
+      - result
+      - undo
+      - occurredAt
+      properties:
+        service:
+          type: string
+          description: 플러그인 이름이다
+        title:
+          type: string
+          description: 무엇을 했는지다. 도구 이름이 아니라 플러그인이 선언한 제목이다
+        items:
+          type: array
+          description: 대상 이름이다. 대화를 지워 원문이 없거나 지금 선언을 읽지 못하면 비어 있다
+          items:
+            type: string
+        result:
+          $ref: '#/components/schemas/TaskRunWriteResult'
+        undo:
+          $ref: '#/components/schemas/TaskRunWriteUndo'
+        occurredAt:
+          type: string
+          format: date-time
+    TaskRunWriteResult:
+      type: string
+      description: DONE 은 완료, FAILED 는 되지 않은 것이 분명한 실패다. UNKNOWN 은 연결이 끊기거나 시간이 지나 됐는지 모르는 것이고 서버는 다시 하지 않는다
+      enum:
+      - DONE
+      - FAILED
+      - UNKNOWN
+    TaskRunWriteUndo:
+      type: string
+      description: TOOL 은 대화에서 부탁하면 되돌리는 도구가 있다. MANUAL 은 되돌리는 도구를 따로 선언하지 않아 반대로 바꾸거나 그 서비스의 화면에서 되돌린다. NONE 은 되돌릴 것이 없거나 되돌릴 수 있는지 모른다
+      enum:
+      - TOOL
+      - MANUAL
+      - NONE
     CheckStatusLastCheckView:
       type: object
       nullable: true

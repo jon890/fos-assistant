@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.turn.application.port.ScheduledRunIds;
 import com.bifos.assistant.chat.conversation.application.MessagePages;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
@@ -166,7 +167,7 @@ class ReadOnlyConversationTest {
         CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenReturn(dad);
         controller = new ChatController(
-            chat, currentUser, agentService, access, new ChatEventStreams(Duration.ofSeconds(20)), List.of(), entry, new MessageHistoryViews(chat, new UserDisplayNameService(users), mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), resultDeliveries, messagePages));
+            chat, currentUser, agentService, access, new ChatEventStreams(Duration.ofSeconds(20)), List.of(), entry, new MessageHistoryViews(chat, new UserDisplayNameService(users), mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), resultDeliveries, messagePages, mock(ScheduledRunIds.class)));
         pendingController = new PendingMessageController(pending, currentUser, access, entry);
     }
 

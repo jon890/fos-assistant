@@ -5322,7 +5322,7 @@ components:
           type: boolean
     MessageView:
       type: object
-      required: [id, role, content, senderName, executionId, hasChildren, switchedTo, replacesMessageId, createdAt, attachments, artifacts, activity, status, delivery, sourceReads, delegations, deliveredResults, answeredBy, delegatedTo, steer, nativeResult, reply, notice, parts, continuesMessageId]
+      required: [id, role, content, senderName, executionId, hasChildren, switchedTo, replacesMessageId, createdAt, attachments, artifacts, activity, status, delivery, sourceReads, delegations, deliveredResults, answeredBy, delegatedTo, steer, nativeResult, reply, notice, parts, continuesMessageId, taskRunId]
       properties:
         id:
           type: integer
@@ -5415,6 +5415,11 @@ components:
           nullable: true
           format: int64
           description: 로그인이나 연결을 마친 뒤 사용자 메시지 없이 이어 간 답이면 잇는 앞 답의 번호다. 아니면 null 이다
+        taskRunId:
+          type: string
+          format: uuid
+          nullable: true
+          description: 예약 작업의 발화가 만든 답이면 그 발화의 번호다. GET /api/v1/tasks/runs/{runId}/writes 로 한 일을 읽는다. 아니면 null 이다
     NativeResultView:
       type: object
       required: [status]
