@@ -5,6 +5,7 @@ import { Label } from "@/components/ui/label";
 import {
   simpleAuthFieldName,
   simpleAuthKeepText,
+  simpleAuthSaveBlocked,
   type SimpleAuthField,
 } from "@/lib/handoff-simple-auth";
 import { cn } from "@/lib/utils";
@@ -23,13 +24,15 @@ export function SimpleAuthForm({
   if (!state) return null;
   const set = (key: string, value: string) =>
     setValues((current) => ({ ...current, [key]: value }));
+  const blocked = simpleAuthSaveBlocked(state);
   const asked = state.apps.length > 0 || state.fields.length > 0;
   return (
     <form
       className="space-y-3"
       onSubmit={(event) => {
         event.preventDefault();
-        void auth.submit();
+        if (blocked) auth.reload();
+        else void auth.submit();
       }}
     >
       {auth.asked ? (
@@ -118,11 +121,11 @@ export function SimpleAuthForm({
       <Button
         type="submit"
         className={BRAND_BUTTON}
-        disabled={!auth.ready || sending}
+        disabled={(!blocked && !auth.ready) || sending}
         loading={sending}
         loadingText="인증을 요청하는 중이에요"
       >
-        인증 요청
+        {blocked ? "다시 확인" : "인증 요청"}
       </Button>
     </form>
   );

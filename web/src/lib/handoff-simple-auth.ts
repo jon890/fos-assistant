@@ -232,6 +232,14 @@ function doneText(state: SimpleAuthCardState): string {
   return "간편인증을 마쳤어요.";
 }
 
+/** 저장만 하는 카드인데 지금 저장할 수 없는가. 값을 보내도 서버가 거절하므로 보내지 않고, 저장을 켠 뒤 다시 확인하게 한다. */
+export function simpleAuthSaveBlocked(state: SimpleAuthCardState): boolean {
+  return state.savesOnly && !state.saving;
+}
+
+const SAVE_BLOCKED_TEXT =
+  "지금은 본인 정보를 저장할 수 없어요. 내 프로필에서 본인 정보 저장이 켜져 있는지 확인한 뒤 다시 해 주세요.";
+
 /**
  * 넣은 값을 저장하는지 알리는 글이다. 저장하지 않는데 저장한다고 하지 않는다(스펙 REQ16, REQ17). 무엇을 저장하는지는 서버가 정하고 여기서는 고른 선택지만
  * 견준다.
@@ -240,6 +248,7 @@ export function simpleAuthKeepText(
   state: SimpleAuthCardState,
   values: SimpleAuthValues,
 ): string {
+  if (simpleAuthSaveBlocked(state)) return SAVE_BLOCKED_TEXT;
   const once = state.fields.filter(
     (field) =>
       !field.saving || field.onceOptions.includes(values[field.kind] ?? ""),
@@ -273,6 +282,7 @@ const SIMPLE_AUTH_ERROR_MESSAGES: Record<string, string> = {
     "다른 카드에서 화면을 직접 쓰는 중이에요. 그 카드를 마친 뒤 다시 해 주세요.",
   CONVERSATION_NOT_FOUND: "이 간편인증 카드는 이미 닫혔어요.",
   VALIDATION_FAILED: "넣은 값을 다시 확인해 주세요.",
+  MEMORY_ENCRYPTION_UNAVAILABLE: SAVE_BLOCKED_TEXT,
   INTERNAL_ERROR: "간편인증을 요청하지 못했어요. 잠시 뒤 다시 해 주세요.",
 };
 

@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { callContract, forwardControlPlane } from "@/lib/control-plane";
 import { isActionId } from "@/lib/connector-action-route";
 import { isConversationId } from "@/lib/conversation-id";
-import { loginFailure, readLimited } from "@/lib/handoff-login-route";
+import { readLimited } from "@/lib/handoff-login-route";
+import { simpleAuthFailure } from "@/lib/handoff-simple-auth-route";
 import {
   SIMPLE_AUTH_BODY_LIMIT,
   safeSimpleAuthCardState,
@@ -14,7 +15,7 @@ type Context = {
 };
 
 function invalid() {
-  return loginFailure("VALIDATION_FAILED", 400);
+  return simpleAuthFailure("VALIDATION_FAILED", 400);
 }
 
 /**
@@ -33,13 +34,13 @@ export async function GET(request: Request, { params }: Context) {
       "/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/simple-auth",
       { params: { conversationId, handoffId } },
     );
-    if (!result.ok) return loginFailure(result.code, result.status);
+    if (!result.ok) return simpleAuthFailure(result.code, result.status);
     const state = safeSimpleAuthCardState(result.data);
     return state === null
-      ? loginFailure("INTERNAL_ERROR", 502)
+      ? simpleAuthFailure("INTERNAL_ERROR", 502)
       : NextResponse.json(state);
   } catch {
-    return loginFailure("INTERNAL_ERROR", 502);
+    return simpleAuthFailure("INTERNAL_ERROR", 502);
   }
 }
 
@@ -71,7 +72,8 @@ export async function POST(request: Request, { params }: Context) {
         }),
       },
     );
-    if (!forwarded.ok) return loginFailure(forwarded.code, forwarded.status);
+    if (!forwarded.ok)
+      return simpleAuthFailure(forwarded.code, forwarded.status);
     const response = forwarded.response;
     const data: unknown = await response.json().catch(() => null);
     if (!response.ok) {
@@ -79,14 +81,14 @@ export async function POST(request: Request, { params }: Context) {
         typeof data === "object" && data !== null && "code" in data
           ? String((data as { code: unknown }).code)
           : "INTERNAL_ERROR";
-      return loginFailure(code, response.status);
+      return simpleAuthFailure(code, response.status);
     }
     const state = safeSimpleAuthCardState(data);
     return state === null
-      ? loginFailure("INTERNAL_ERROR", 502)
+      ? simpleAuthFailure("INTERNAL_ERROR", 502)
       : NextResponse.json(state);
   } catch {
-    return loginFailure("INTERNAL_ERROR", 502);
+    return simpleAuthFailure("INTERNAL_ERROR", 502);
   } finally {
     body.fill(0);
   }

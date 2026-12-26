@@ -9,6 +9,7 @@ import {
   simpleAuthExpiredText,
   simpleAuthFieldName,
   simpleAuthKeepText,
+  simpleAuthSaveBlocked,
 } from "../../src/lib/handoff-simple-auth.ts";
 
 const FORM = {
@@ -187,6 +188,26 @@ test("카드의 저장 안내는 모든 사이트에 다시 쓴다고 알리고,
       simpleAuthKeepText({ ...state, apps: [], fields: [field] }, {}),
       once,
     );
+});
+
+test("저장만 하는 카드는 저장이 꺼져 있으면 이번에만 쓴다고 하지 않고 저장을 켜라고 알린다", () => {
+  /** 저장할 수 없는데 이번 인증에만 쓴다고 하거나, 저장 실패를 인증 요청 실패로 알리면 깨진다. */
+  const state = safeSimpleAuthCardState({
+    ...FORM,
+    apps: [],
+    saving: false,
+    savesOnly: true,
+  });
+  assert.ok(state);
+  assert.equal(simpleAuthSaveBlocked(state), true);
+  assert.match(simpleAuthKeepText(state, {}), /내 프로필에서 .*저장이 켜져/);
+  assert.doesNotMatch(simpleAuthKeepText(state, {}), /이번 인증에만/);
+  assert.equal(simpleAuthSaveBlocked({ ...state, saving: true }), false);
+  assert.equal(simpleAuthSaveBlocked({ ...state, savesOnly: false }), false);
+  assert.match(
+    simpleAuthErrorMessage("MEMORY_ENCRYPTION_UNAVAILABLE"),
+    /저장할 수 없어요/,
+  );
 });
 
 test("알뜰폰을 따로 고를 수 있는 화면에서는 고른 통신사에 따라 저장 안내가 바뀐다", () => {

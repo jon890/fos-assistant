@@ -310,6 +310,35 @@ test("간편인증 카드를 채우지 못하거나 승인받지 못하거나 �
     expect(posts).toHaveLength(0);
   });
 
+  await test.step("저장만 하는 카드는 저장이 꺼져 있으면 값을 보내지 않고, 저장을 켠 뒤 다시 확인하면 넣은 값으로 이어 간다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    /** 저장할 수 없는데 값을 보내거나, 저장을 켜도 카드가 계속 막혀 있으면 깨진다. */
+    const off = {
+      ...FORM,
+      apps: [],
+      fields: [FORM.fields[1]],
+      saving: false,
+      savesOnly: true,
+    };
+    const { card, posts, set } = await cardWith(page, off, {
+      ...DONE,
+      savesOnly: true,
+    });
+    await card.getByRole("button", { name: /정부24 간편인증하기/ }).click();
+    await card.getByLabel("생년월일").fill("19900101");
+    await expect(card.getByTestId("simple-auth-keep")).toContainText(
+      "내 프로필에서 본인 정보 저장이 켜져 있는지",
+    );
+    await expect(card.getByRole("button", { name: "인증 요청" })).toHaveCount(
+      0,
+    );
+    set({ ...off, saving: true });
+    await card.getByRole("button", { name: "다시 확인" }).click();
+    await card.getByRole("button", { name: "인증 요청" }).click();
+    await expect(card).toContainText("본인 정보를 저장했어요");
+    expect(posts).toEqual([{ birth: "19900101" }]);
+  });
+
   await test.step("끝난 카드의 저절로 닫기가 실패하면 오류와 함께 다시 닫을 단추를 두고, 누르면 닫혀 이어 간다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     /** 닫기 요청이 한 번 실패한 뒤 끝난 카드에 누를 단추가 없어 맡긴 일을 이어 가지 못하면 깨진다. */
