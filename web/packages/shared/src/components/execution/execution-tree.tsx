@@ -56,7 +56,12 @@ export function ExecutionTree({
     </p>
   ) : null;
 
-  if (!hasRenderableEvent(tree.root)) {
+  // 도구를 쓰지 않은 실행도 관리자 실행 상세에는 모델 호출이 있다.
+  const hasModelCalls =
+    showRuntime &&
+    ((tree.root.modelCalls ?? []).length > 0 ||
+      tree.root.modelCallsMissing === true);
+  if (!hasRenderableEvent(tree.root) && !hasModelCalls) {
     return (
       <>
         {aboveNotice}

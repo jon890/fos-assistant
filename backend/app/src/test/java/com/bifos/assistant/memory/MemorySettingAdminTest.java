@@ -17,7 +17,6 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import java.util.concurrent.atomic.AtomicLong;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -49,12 +48,6 @@ class MemorySettingAdminTest {
         admin = new CurrentUser(1L, "admin@example.com", "admin", groupId, UserRole.ADMIN);
         when(currentUser.requireAdmin()).thenReturn(admin);
         controller = new MemorySettingAdminController(settings, currentUser);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        MemorySummaryRows.clearBudget(jdbc, groupId);
     }
 
 

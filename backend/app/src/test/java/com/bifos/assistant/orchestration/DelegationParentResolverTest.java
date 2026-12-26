@@ -21,7 +21,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 /** 토큰의 profile 과 서명한 루트 session 으로 도는 부모 실행을 정확히 하나만 고르는 것을 고정한다. */
 @BackendIntegrationTest
@@ -41,26 +40,13 @@ class DelegationParentResolverTest {
     @Autowired
     AppUserRepository users;
 
-    @Autowired
-    JdbcTemplate jdbc;
-
     private AppUser dad;
     private AppUser kid;
     private String root;
 
 
-    /**
-     * 같은 H2 를 다른 검사 클래스와 함께 쓰므로 이 검사의 사용자와 이 검사가 쓰는 profile 의 실행 줄만 지운다.
-     *
-     * <p>부모는 사용자로 거르지 않으므로 남은 {@code RUNNING} 줄이 「둘 이상」 으로 걸린다. 검사 때문에 운영
-     * 레포지토리에 메서드를 더하지 않으려고 SQL 로 지운다.
-     */
     @BeforeEach
     void setUp() {
-        for (String profile : List.of(PROFILE, OTHER_PROFILE)) {
-            jdbc.update("DELETE FROM agent_execution WHERE profile_name = ?", profile);
-        }
-        MY_EMAILS.forEach(email -> users.findByEmail(email).ifPresent(users::delete));
         dad = users.save(AppUser.of(MY_EMAILS.get(0), "아빠", 1L, UserRole.MEMBER));
         kid = users.save(AppUser.of(MY_EMAILS.get(1), "아이", 1L, UserRole.MEMBER));
         root = "fos-" + UUID.randomUUID();

@@ -45,8 +45,6 @@ class ResponseTimeBundlesTest {
     @BeforeEach
     void setUp() {
         rows = new ResponseTimeRows(jdbc, PROFILE);
-        rows.clear();
-        jdbc.update("DELETE FROM app_user WHERE email IN (?, ?)", "rt-bundles@example.com", "rt-bundles-other@example.com");
         userId = users.save(AppUser.of("rt-bundles@example.com", "묶음", 1L, UserRole.ADMIN)).id();
     }
 

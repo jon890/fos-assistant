@@ -206,7 +206,7 @@ contracts/
 | REQ6 | 2단계 영역 PR 의 컴파일과 응답 검사 |
 | REQ7 | `scripts/contracts/changes.ts` 의 Node 테스트(조각 누락, 직접 버전 수정, 적용 순서). workflow 는 버전 봇 PR 머지 뒤 첫 계약 PR 로 확인한다 |
 
-CI 경로 판정(`scripts/ci/ci-paths.mjs`)에 `contracts/**` 를 backend, web, quality 출력으로 넣는다. 계약 lint 는 `quality` 잡 안에서 `quality` 출력이 참일 때 돈다. 그래서 `contracts/**` 만 바뀐 PR 도 lint 가 돌게 하고, 그 경우를 `scripts/ci/ci-paths.test.ts` 에 더한다. `quality` 는 필수 검사이고, 필수 검사 `required` 의 `web` 판정도 `quality` 성공을 요구한다(`scripts/ci/ci-required.ts`). `contracts/changes/**` 만 바뀐 버전 PR 도 같은 잡이 돈다.
+CI 경로 판정(`scripts/ci/select/ci-paths.mjs`)에 `contracts/**` 를 backend, web, quality 출력으로 넣는다. 계약 lint 는 `quality` 잡 안에서 `quality` 출력이 참일 때 돈다. 그래서 `contracts/**` 만 바뀐 PR 도 lint 가 돌게 하고, 그 경우를 `scripts/ci/select/ci-paths.test.ts` 에 더한다. `quality` 는 필수 검사이고, 필수 검사 `required` 의 `web` 판정도 `quality` 성공을 요구한다(`scripts/ci/run/ci-required.ts`). `contracts/changes/**` 만 바뀐 버전 PR 도 같은 잡이 돈다.
 
 ## 사람 할 일
 
