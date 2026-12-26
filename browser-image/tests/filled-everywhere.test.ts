@@ -68,6 +68,35 @@ test(
   },
 );
 
+test(
+  "이름이 서로 다른 비밀번호인 단추 둘은 가린 이름이 같아 누르기를 거절하고, 하나만 남은 화면을 다시 읽으면 누른다",
+  {
+    skip: !process.env.TEST_CHROMIUM,
+    timeout: 60_000,
+  },
+  async (t) => {
+    const { live, go, read, act, fresh } = await desk(t);
+    await fresh();
+    const names = [SHAPES.글자만, SHAPES.숫자만];
+    for (const name of names) await live.remember(name);
+    const button = (name: string) =>
+      `<button onclick="document.title='눌림 ' + this.dataset.n" data-n="${names.indexOf(name)}">${name}</button>`;
+    live.pages.set("/p", names.map(button).join(""));
+    await go("p");
+    const refused = await act((await read()).answer, ["[가린 값]"]);
+    assert.equal(refused.answer.code, "page_changed");
+    const title = async () => (await read()).answer.result!.page.title;
+    assert.equal(await title(), "");
+    for (const [at, name] of names.entries()) {
+      live.pages.set("/p", button(name));
+      await go("p");
+      const pressed = await act((await read()).answer, ["[가린 값]"]);
+      assert.equal(pressed.answer.ok, true, JSON.stringify(pressed.answer));
+      assert.equal(await title(), "눌림 " + at);
+    }
+  },
+);
+
 test("답에 새 칸이 생겨도 저절로 가리고, 서비스가 만든 번호는 비밀번호와 겹쳐도 그대로 둔다", () => {
   const filled = new FilledValues();
   filled.note("1234");
@@ -85,6 +114,22 @@ test("답에 새 칸이 생겨도 저절로 가리고, 서비스가 만든 번�
       elements: [{ id: "x[가린 값]", 새칸: { 안: ["[가린 값]"] } }],
     },
   );
+});
+
+test("한 화면에서 가린 이름이 겹치면 다시 읽을 때까지 되돌리지 않는다", () => {
+  const filled = new FilledValues();
+  filled.note("first-pw");
+  filled.note("other-pw");
+  const read = (...labels: string[]) =>
+    filled.mask({ elements: labels.map((label) => ({ label })) });
+  const back = () => filled.restore({ label: "[가린 값]" }).label;
+  read("first-pw", "other-pw", "first-pw");
+  assert.throws(back, /page_changed/);
+  // 요소를 읽은 답이 아니면 하나로 정하지 않는다
+  filled.mask({ label: "other-pw" });
+  assert.throws(back, /page_changed/);
+  read("first-pw", "first-pw");
+  assert.equal(back(), "first-pw");
 });
 
 test("요소를 다시 찾는 칸은 안의 글을 가려 내보내고 되돌아오면 원래 글로 바꾼다", () => {

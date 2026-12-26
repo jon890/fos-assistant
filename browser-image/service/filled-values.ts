@@ -1,6 +1,7 @@
 // 서버가 넣은 비밀번호를 비서에게 가는 글에서 가린다(docs/features/browser/assistant-login/design.md 의 "넣은 값 가리기").
 // 사이트는 넣은 값을 오류 글이나 주소에 다시 보이기도 한다. 값은 이 서비스의 메모리에만 두고 기록하지 않는다.
 
+import { ScreenFailure } from "./sites.ts";
 import { clip } from "./targets.ts";
 
 /** 넣은 값을 기억하는 시간이다. 로그인을 마치고 그 일이 이어질 때까지다. */
@@ -33,12 +34,14 @@ const MAX_GIVEN = 5000;
 const MAX_LABEL = 80;
 /**
  * 가리지 않고 내보내는 칸이다. 서비스가 만든 번호와 정해진 상태 값, 그림과 파일의 바이트만 적는다. 여기 없는 칸은 새로 생겨도 저절로 가린다.
- * 사이트의 글이 담기는 칸과 이름이 겹치면 앞 칸의 이름을 붙여 적는다.
+ * 사이트의 글이 담기는 칸과 이름이 겹치면 앞 칸의 이름을 붙여 적는다. values 의 두 칸은 사람이 원격 화면에서 낸 값이다. 저장하려고 원문을
+ * 봉인해 Control Plane 에만 넘기고, 가리면 틀린 비밀번호가 저장된다.
  */
 const OURS = new Set(
   `ref was text_next passwordField commit kept_radios changed_radios document documentId tabId currentTabId openerTabIds tabs.id documents.id file.id loader parent frameId identity formIdentity
   signature timeOrigin subscription connectorId service operations kind reason click_kind blocked_by payment_rule authentication_rule
-  basic code status stopped state expanded host fields.host picture data dataBase64 iv ciphertext event.type event.reason event.result`.split(
+  basic code status stopped state expanded host fields.host
+  values.username values.password picture data dataBase64 iv ciphertext event.type event.reason event.result`.split(
     /\s+/,
   ),
 );
@@ -66,8 +69,8 @@ function pattern(value: string) {
 
 export class FilledValues {
   private readonly values = new Map<string, { at: number; found: RegExp }>();
-  /** 가려서 내보낸 글의 원래 글이다. */
-  private readonly given = new Map<string, string>();
+  /** 가려서 내보낸 글의 원래 글이다. 한 답에서 원래 글이 둘 이상이면 어느 것인지 알 수 없어 null 이다. */
+  private readonly given = new Map<string, string | null>();
   /** 자른 자리에 넣은 값이 걸린 글과, 그 값을 가린 글이다. */
   private readonly cut = new Map<string, string>();
   private readonly now: () => number;
@@ -175,6 +178,8 @@ export class FilledValues {
             : part;
       return (kind ?? "") + JSON.stringify(inside(parts));
     };
+    const reals = new Map<string, Set<string>>();
+    let read = false;
     const visit = (each: unknown, key: string, above: string): unknown => {
       if (typeof each === "string") {
         if (OURS.has(key) || OURS.has(`${above}.${key}`)) return each;
@@ -182,11 +187,19 @@ export class FilledValues {
         const masked = PROOFS.has(key)
           ? proof(each)
           : text(each, URLS.has(key));
-        if (masked !== each && RETURNED.has(key)) this.remember(masked, each);
+        if (masked !== each && RETURNED.has(key)) {
+          const add = (from: string, to: string) =>
+            reals.set(from, (reals.get(from) ?? new Set()).add(to));
+          add(masked, each);
+          if (masked.length > MAX_LABEL)
+            add(clip(masked, MAX_LABEL), clip(each, MAX_LABEL));
+        }
         return masked;
       }
-      if (Array.isArray(each))
+      if (Array.isArray(each)) {
+        read ||= key === "elements";
         return each.map((item) => visit(item, key, above));
+      }
       if (!each || typeof each !== "object") return each;
       return Object.fromEntries(
         Object.entries(each).map(([name, value]) => [
@@ -195,7 +208,9 @@ export class FilledValues {
         ]),
       );
     };
-    return visit(answer, "", "") as T;
+    const masked = visit(answer, "", "") as T;
+    this.remember(reals, read);
+    return masked;
   }
   /** 문서 원문은 문자 집합을 모르므로 바이트로 찾아 가린다. */
   private maskBytes(base64: string) {
@@ -209,25 +224,30 @@ export class FilledValues {
       );
     return Buffer.from(bytes, "latin1").toString("base64");
   }
-  private remember(masked: string, real: string) {
-    const given = [[masked, real]];
-    if (masked.length > MAX_LABEL)
-      given.push([clip(masked, MAX_LABEL), clip(real, MAX_LABEL)]);
-    for (const [from, to] of given) {
+  /** read 는 화면의 요소를 다시 읽은 답인가이다. 후보가 둘이던 글은 다시 읽어야 하나로 정해진다. */
+  private remember(reals: Map<string, Set<string>>, read: boolean) {
+    for (const [from, found] of reals) {
+      const unsure = found.size > 1 || (!read && this.given.get(from) === null);
       this.given.delete(from);
-      this.given.set(from, to);
+      this.given.set(from, unsure ? null : [...found][0]);
     }
     for (const oldest of this.given.keys()) {
       if (this.given.size <= MAX_GIVEN) break;
       this.given.delete(oldest);
     }
   }
-  /** 가려서 내보낸 주소와 이름이 요청으로 되돌아오면 원래 글로 바꾼다. 그 뒤의 비교는 가리지 않은 화면과 같다. */
+  /**
+   * 가려서 내보낸 주소와 이름이 요청으로 되돌아오면 원래 글로 바꾼다. 그 뒤의 비교는 가리지 않은 화면과 같다. 원래 글의 후보가 둘 이상이면
+   * 고르지 않고 거절해, 비서가 화면을 다시 읽게 한다.
+   */
   restore<T>(request: T): T {
     if (this.empty || !this.given.size) return request;
     const visit = (each: unknown, key: string): unknown => {
-      if (typeof each === "string")
-        return RETURNED.has(key) ? (this.given.get(each) ?? each) : each;
+      if (typeof each === "string") {
+        const real = RETURNED.has(key) ? this.given.get(each) : undefined;
+        if (real === null) throw new ScreenFailure("page_changed");
+        return real ?? each;
+      }
       if (each && typeof each === "object") {
         const parts = each as Record<string, unknown>;
         for (const [name, value] of Object.entries(parts))

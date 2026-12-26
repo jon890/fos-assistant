@@ -173,6 +173,8 @@ async function run(
       { once: true },
     ),
   );
+  // 동작을 시작하기 전에 거절하면 아무도 마감을 기다리지 않는다. 받지 않은 거절은 서비스 프로세스를 끝낸다
+  deadline.catch(() => {});
   try {
     if (/^(?:login|secret)\.|^cookies\.clear$/.test(operation)) {
       const parts = {
