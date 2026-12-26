@@ -481,6 +481,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `single_binding` | 선택 boolean. 참이면 사용자의 그 연결은 에이전트 하나에만 붙는다. 없으면 거짓이다. 서비스가 계정마다 유효한 토큰을 하나만 두어 바인딩끼리 토큰을 깨는 플러그인이 선언한다([ADR-20261008 / connector-binding-guards](../docs/adr/ADR-20261008-connector-binding-guards.md)) |
 | `sandbox_required` | 선택 boolean. 참이면 실행 공간 정책이 적용되는 profile 에만 붙는다. 없으면 거짓이다. 키에 권한 범위가 없어 셸이 읽으면 안 되는 플러그인이 선언한다([ADR-20261008 / connector-binding-guards](../docs/adr/ADR-20261008-connector-binding-guards.md)) |
 | `event_watch` | 선택. 사건 감지 선언이다. Control Plane 이 모델 없이 새 항목이 있는지 볼 때 대시보드의 `POST /api/connectors/<id>/events` 가 이 선언대로 조회 도구를 부른다. 칸과 검증은 아래 「사건 감지 선언」 이 갖는다([ADR-20261105 / event-watch](../docs/adr/ADR-20261105-event-watch.md)) |
+| `file_send` | 선택. 사용자의 파일을 연결한 계정 자신에게 보내는 선언이다. 칸과 검증은 아래 "파일 보내기 선언" 이 갖는다 |
 | `use_cases` | 선택. 사용 사례 탭의 「이런 일을 맡길 수 있어요」 카드 목록이다. 칸과 검사는 아래 「사용 사례 선언」 이 갖는다 |
 | `start_use_case` | 선택. `use_cases` 의 `id` 하나다. 연결 완료 안내가 그 사례의 제목으로 시작 단추를 그리고, 누르면 사례의 글을 기본 대화에 보낸다. 문자열이 아니거나 검사를 통과한 사례의 `id` 가 아니면 이 칸만 버리고 경고 로그를 남긴다 |
 | `operator_secrets` | 운영자가 주는 비밀의 env 이름 목록. 지금은 지원하지 않는다. 비어 있지 않으면 그 플러그인을 카탈로그에 내지 않는다([ADR-046](../backend/docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)) |
@@ -558,6 +559,19 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `link` | 원문 링크 틀. `https://` 로 시작하고 `{id}` 자리가 하나 있다. 에이전트가 답에 원문 링크를 붙일 때 쓴다 |
 
 틀린 선언은 그 플러그인을 카탈로그에서 뺀다. 카탈로그에는 `tool`, `noun`, `link` 만 실린다.
+
+### 파일 보내기 선언
+
+`file_send` 를 선언한 플러그인으로만 "내 파일" 의 파일을 연결한 계정 자신에게 보낼 수 있다. 사용자가 화면에서 확인한 파일만 보내고 비서는 이 도구를 부르지 못한다.
+
+| 칸 | 뜻 |
+| --- | --- |
+| `tool` | 보내는 도구. `tools` 에 `WRITE` 와 `control_plane_only: true` 로 선언한다. 인자는 `name`, `type`, `content_base64`, `address` 다. `address` 는 사용자가 확인한 주소다. 보내기 직전에 읽은 본인 주소와 다르면 보내지 않고, 받는 사람으로 쓰지 않는다 |
+| `label` | 단추에 쓰는 이름. 30자까지 |
+| `max_bytes` | 보낼 수 있는 파일의 바이트 수. 25MiB 까지 |
+| `address` | 확인 도구(`verify.tool`)의 결과에서 본인 주소를 읽을 칸 이름. 확인 창에 보인다 |
+
+로컬 플러그인만 선언한다. 틀린 선언은 그 플러그인을 카탈로그에서 뺀다. 카탈로그에는 `label`, `max_bytes`, `address` 만 넣는다.
 
 ### 아이콘과 링크
 

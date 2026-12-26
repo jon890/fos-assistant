@@ -299,6 +299,14 @@ class McpServiceConnectToolTest {
 
 
     @Test
+    @DisplayName("도구 설명은 작업 지식에 로그인 화면까지 가는 길이 없을 때만 주소로 부르고, 있으면 그 길을 간 뒤 로그인 알림 도구를 부르게 한다")
+    void descriptionYieldsToKnownLoginPath() {
+        assertThat(tool.definition().get("description").toString())
+            .containsSubsequence("길이 없을 때만 공식 웹 주소(url)로 부른다", "길이 있으면", "browser_login_needed");
+    }
+
+
+    @Test
     @DisplayName("로그인 화면이 아니면 현재 화면을 읽어 로그인 주소를 찾으라고 안내한다")
     void notLoginPagePointsToCurrentScreen() {
         when(requests.connect(eq(OWNER), eq(31L), eq("https://timetreeapp.com/"), eq(false), eq(true), any()))

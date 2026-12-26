@@ -45,8 +45,10 @@ export const CODEX_AUTH_ROOT =
 export const BUILD_LOCK = join(SHARE_ROOT, "local-stack-build.lock");
 /** 새 슬롯의 메모리 검사부터 compose up 까지를 슬롯끼리 한 번에 하나만 하게 하는 잠금 폴더다. */
 export const SLOT_START_LOCK = join(SHARE_ROOT, "local-stack-start.lock");
-/** 워크트리와 슬롯이 달라도 회귀 평가를 이 머신에서 한 번에 한 건만 돌게 하는 잠금 폴더다. */
-export const EVAL_LOCK = join(SHARE_ROOT, "local-regress-eval.lock");
+/** 회귀 평가의 슬롯별 잠금과 이 머신의 자리 잠금을 두는 폴더다. 워크트리가 달라도 같은 곳을 본다. */
+export const EVAL_LOCK_ROOT = join(SHARE_ROOT, "local-regress-eval");
+/** 이 머신에서 함께 돌 수 있는 평가 수다. 한 건의 부담은 infra/local/README.md 의 "띄우는 구간과 평가 구간" 에 쟀다. */
+export const EVAL_SEATS = 3;
 /** 쉬게 한 provider 를 적는 파일이다. 모든 슬롯의 감시가 같은 파일을 읽는다. 쓰는 쪽은 `local-stack.ts rest` 다. */
 export const REST_FILE = join(SHARE_ROOT, "local-stack-rest.json");
 /** 기본 슬롯이 아닌 슬롯의 데이터 자리와 번호 표가 있는 곳이다. */

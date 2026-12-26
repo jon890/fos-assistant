@@ -209,34 +209,42 @@ test("두 밝기 모드에서 색 토큰이 모두 값과 대비를 갖고, 다�
     }
   });
 
-  await test.step("밝음에서 탭 바와 옆 막대의 글자가 바탕과 대비 4.5 이상이다", async () => {
+  await test.step("밝음에서 떠 있는 메뉴의 글자가 뒤에 무엇이 지나가도 바탕과 대비 4.5 이상이다", async () => {
     await page.addInitScript(() => localStorage.setItem("theme", "light"));
     await page.goto("/");
 
-    // 좁은 폭은 아래 탭 바, 넓은 폭은 옆 막대다. 숨긴 쪽은 접근성 트리에 없다.
     const surface = page.getByRole("navigation", { name: "주요 화면" });
     const links = surface.getByRole("link");
     await expect(links.first()).toBeVisible();
 
-    const background = await surface.evaluate(
-      (element) => getComputedStyle(element).backgroundColor,
-    );
-    expect(background, "탭 바 바탕이 칠해져 있어야 한다").not.toBe(
-      "rgba(0, 0, 0, 0)",
-    );
     const texts = await links.evaluateAll((elements) =>
       elements.map((element) => ({
         label: element.textContent ?? "",
         color: getComputedStyle(element).color,
       })),
     );
-    expect(texts.length, "탭 링크 수").toBeGreaterThan(0);
-    for (const { label, color } of texts) {
-      expect(
-        contrast(color, background),
-        `「${label}」 글자 ${color} / 탭 바탕 ${background}`,
-      ).toBeGreaterThanOrEqual(4.5);
-    }
+    expect(texts.length, "메뉴 링크 수").toBe(4);
+    // 메뉴의 면은 비친다. 그려진 색을 얻으려고 가장 어두운 바탕과 가장 밝은 바탕에 겹쳐 칠한 화소를 읽는다.
+    const backgrounds = await surface.evaluate((element) => {
+      const context = document.createElement("canvas").getContext("2d")!;
+      return ["black", "white"].map((behind) => {
+        for (const color of [
+          behind,
+          getComputedStyle(element).backgroundColor,
+        ]) {
+          context.fillStyle = color;
+          context.fillRect(0, 0, 1, 1);
+        }
+        const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+        return `rgb(${red}, ${green}, ${blue})`;
+      });
+    });
+    for (const background of backgrounds)
+      for (const { label, color } of texts)
+        expect(
+          contrast(color, background),
+          `「${label}」 글자 ${color} / 메뉴 바탕 ${background}`,
+        ).toBeGreaterThanOrEqual(4.5);
   });
 });
 
@@ -409,7 +417,7 @@ test("흐린 글자와 바탕, 대화 입력창 테두리, 보내기 단추의 �
     await page.addInitScript(() => localStorage.setItem("theme", "dark"));
     await page.goto("/");
     await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-    const attach = page.getByRole("button", { name: "사진 첨부" });
+    const attach = page.getByRole("button", { name: "더하기" });
     await expect(attach).toHaveAttribute("data-variant", "outline");
 
     const colors = await attach.evaluate((button) => {
@@ -435,7 +443,7 @@ test("흐린 글자와 바탕, 대화 입력창 테두리, 보내기 단추의 �
   });
 });
 
-type BorderSide = "left" | "right" | "top";
+type BorderSide = "left";
 
 /**
  * 두 밝기 모드에서 그 요소의 한쪽 테두리 색과 `--border` 를 읽는다. 끝나면 처음 밝기로 돌려 둔다.
@@ -492,7 +500,7 @@ async function readSemanticColors(element: Locator, name: string) {
   }, name);
 }
 
-test("탭 바와 옆 막대, 작업 과정 패널의 테두리는 border 색이고 실행 기록의 성공 배지는 success 색이다 @both", async ({
+test("작업 과정 패널의 테두리는 border 색이고 실행 기록의 성공 배지는 success 색이다 @both", async ({
   page,
 }, testInfo) => {
   await test.step("두 밝기 모드에서 테두리가 border 색이다", async () => {
@@ -510,26 +518,6 @@ test("탭 바와 옆 막대, 작업 과정 패널의 테두리는 border 색이�
     await expect(panel).toBeVisible();
     // 좁은 폭은 Sheet, 넓은 폭은 대화 옆에 붙는 aside 다. 어느 쪽이든 왼쪽 테두리를 가진다.
     expectBorderToken(await readBorder(panel, "left"), "작업 과정 패널");
-
-    if (testInfo.project.name === "mobile") {
-      await panel.getByRole("button", { name: "작업 과정 닫기" }).click();
-      await expect(panel).toHaveCount(0);
-      expectBorderToken(
-        await readBorder(
-          page.getByRole("navigation", { name: "주요 화면" }),
-          "top",
-        ),
-        "아래 탭 바",
-      );
-    } else {
-      expectBorderToken(
-        await readBorder(
-          page.getByRole("navigation", { name: "주요 화면" }),
-          "right",
-        ),
-        "옆 막대",
-      );
-    }
   });
 
   await test.step("성공 배지는 글자가 success, 바탕이 success-soft 다", async () => {

@@ -2,7 +2,8 @@
 // 글자로 바뀌어 화면의 격리된 실행 공간에서 돈다. 바깥 모듈의 이름을 쓰지 않고 page-read.ts 가 넘긴 값만 쓴다.
 export const pageSecret = ({ submittableAddress, parts, traits }) => {
   const { dom, visible } = parts;
-  const { keySelector, kindOf, labelOf, formAction, reasonOf } = traits;
+  const { keySelector, kindOf, labelOf, formAction, reasonOf, lockReasonOf } =
+    traits;
 
   // 로그인 양식이 있어도 그 옆의 본문은 그대로 쓴다. form 속성으로 연결된 바깥 단추도 같은 양식으로 본다.
   const protectedGroups = new Set();
@@ -34,6 +35,7 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     )
       continue;
     hasSecret = true;
+    if (!lockReasonOf(field, kind, labelOf(field, kind))) continue;
     const form = field.form || field.closest("[role=form],fieldset");
     protectedGroups.add(field);
     if (form) protectedGroups.add(form);

@@ -92,6 +92,21 @@ test("요청이 갔는지 모르는 카드는 요청했거나 마쳤거나 승�
   );
 });
 
+test("사이트가 요청을 받지 않은 카드는 마쳤다고 하지 않고 비서가 까닭을 보고 이어 간다고 한다", () => {
+  /** 요청이 나가지 않았는데 마쳤다거나 휴대폰을 보라고 하면 깨진다. 모르는 안내로 보고 응답을 버려도 깨진다. */
+  const state = safeSimpleAuthCardState({
+    ...FORM,
+    step: "DONE",
+    app: "네이버",
+    notice: "refused",
+  });
+  assert.ok(state);
+  const done = simpleAuthDoneLine(state, "정부24");
+  assert.match(done.title, /나가지 않았어요/);
+  assert.match(done.sub, /비서가/);
+  assert.doesNotMatch(done.title + done.sub, /마쳤어요|휴대폰/);
+});
+
 test("칸 이름표가 비면 칸 종류의 이름을 쓰고, 끝난 안내와 오류 문구는 코드로 정한다", () => {
   /** 이름표 없는 칸이 빈 이름으로 그려지거나 저장 결과 안내가 틀리면 깨진다. */
   const state = safeSimpleAuthCardState(FORM);

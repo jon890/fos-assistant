@@ -1,0 +1,25 @@
+# 어드민과 평가를 비서에서 떼어 낸 서비스
+
+상태: 설계까지
+
+평가가 어디서 막히는지, 어떤 모델이 답했는지, 시간과 토큰, 비용이 얼마나 들었는지를 화면에서 보고, 평가의 문항과 결과를 비서와 다른 DB 와 서버로 옮기는 기능이다. 마지막에는 어드민 화면과 평가가 비서와 따로 뜨는 한 서비스가 된다.
+
+covers: `web/src/app/admin/quality/page.tsx`, `web/packages/admin/src/components/admin/quality-checks.tsx`, `web/packages/admin/src/components/admin/quality-evals.tsx`, `web/packages/admin/src/lib/quality-api.ts`, `contracts/control-plane/admin.yaml`
+
+아직 구현하지 않았다. 지금 평가를 돌리고 결과를 읽는 일은 [에이전트 품질](../agent-quality/README.md) 과 [시나리오 검증](../scenario-checks/README.md) 이 갖는다. 관리자 화면의 틀은 [관리자 영역](../admin-area/README.md) 이 갖는다.
+
+네 단계로 나눠 만든다. 단계마다 혼자 머지해도 쓸모가 있다.
+
+| 단계 | 끝나면 달라지는 것 |
+| --- | --- |
+| 1 새 평가 화면 | 계속 막히는 문항과 까닭, 모델, 시간, 비용을 지금 관리자 화면에서 본다 |
+| 2 평가 DB 와 문항 이동 | 문항을 화면에서도 고치고 되돌린다. 이 맥에서 돌린 평가도 같은 화면에 모인다 |
+| 3 평가용 주소와 평가 서버 | 평가 서버를 따로 배포한다. 평가 코드를 고쳐도 비서를 다시 띄우지 않는다 |
+| 4 어드민 웹 이동 | 어드민 화면이 평가 서버와 함께 한 서비스로 뜬다. 비서 웹에는 관리자 코드가 없다 |
+
+처음 볼 곳은 이렇다.
+
+- 요구와 결정: [스펙](spec.md)
+- 구조, 계약, PR 나눔, 첫 단계 구현 인계: [설계](design.md)
+- 단계마다의 흐름 그림: [흐름](flow.md)
+- 옛 결정을 바꾼 까닭: [ADR-20261226 / admin-eval-service](../../../adr/ADR-20261226-admin-eval-service.md)

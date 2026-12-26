@@ -31,6 +31,7 @@ export const SIMPLE_AUTH_NOTICES = [
   "save_unavailable",
   "expired",
   "unsure",
+  "refused",
 ] as const;
 export type SimpleAuthNotice = (typeof SIMPLE_AUTH_NOTICES)[number];
 
@@ -193,6 +194,11 @@ export function simpleAuthDoneLine(
     return {
       title: `${name} 화면이 바뀌었어요`,
       sub: "간편인증이 끝났는지 비서가 화면을 보고 확인해요.",
+    };
+  if (state.notice === "refused")
+    return {
+      title: `${name} 인증 요청이 나가지 않았어요`,
+      sub: "사이트가 요청을 받지 않았어요. 비서가 까닭을 확인하고 이어서 해요.",
     };
   return { title: `${name} 간편인증을 마쳤어요`, sub: doneText(state) };
 }

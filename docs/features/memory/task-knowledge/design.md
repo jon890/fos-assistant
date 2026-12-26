@@ -431,7 +431,7 @@ flowchart TD
 
 ## 검증 전략
 
-공용 원문을 고친 뒤에는 평가 전용 사용자로 [품질 묶음](../../../../backend/core/src/main/resources/quality/bundles/) 가운데 바꾼 사이트와 절을 `sectionsRead` 로 기대하는 문항을 돌린다. 공통 요령 전체는 `playbook:browser#all` 이다. 절 이름을 바꾸면 문항과 참조, 그 절에 붙은 overlay 에 미치는 영향도 확인한다. 읽은 기록만으로 내용의 정확성을 알 수 없어 답과 실제 수행 결과도 대조한다.
+공용 원문을 고친 뒤에는 평가 전용 사용자로 [품질 묶음](../../../../backend/quality/src/main/resources/quality/bundles/) 가운데 바꾼 사이트와 절을 `sectionsRead` 로 기대하는 문항을 돌린다. 공통 요령 전체는 `playbook:browser#all` 이다. 절 이름을 바꾸면 문항과 참조, 그 절에 붙은 overlay 에 미치는 영향도 확인한다. 읽은 기록만으로 내용의 정확성을 알 수 없어 답과 실제 수행 결과도 대조한다.
 
 | 요구 | 경계와 확인 |
 | --- | --- |

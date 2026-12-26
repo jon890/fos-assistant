@@ -92,7 +92,7 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261216 / migration-baseline](ADR-20261216-migration-baseline.md) | 옛 마이그레이션을 기준 스냅샷 두 파일로 합치고 운영 Flyway 이력을 새로 시작한다 | Accepted. 옛 파일을 지우고 이력을 새로 시작하는 단계(PR-B)는 아직 하지 않았다 |
 | [ADR-20261224 / cost-settlement](ADR-20261224-cost-settlement.md) | 실행의 금액은 모델 호출마다 환산하고, 끝난 뒤에 온 호출 기록으로 다시 정산한다 | Accepted. ADR-004 의 "종료 때 한 번만 계산한다" 와 실행 전체 입력으로 구간을 고르는 것을 대체한다 |
 | [ADR-20261225 / mcp-tool-registry](ADR-20261225-mcp-tool-registry.md) | 비서 도구는 애노테이션을 붙인 메서드 하나로 등록하고 입력과 결과를 타입으로 만든다 | Accepted |
-| [ADR-20261225 / shared-crypto-modules](ADR-20261225-shared-crypto-modules.md) | 공통 코드 `shared` 와 `crypto` 를 Gradle 모듈로 떼고, 다음 기능은 부르는 패키지가 모두 아래 모듈에 있을 때 나눈다 | Accepted |
+| [ADR-20261225 / shared-crypto-modules](ADR-20261225-shared-crypto-modules.md) | 공통 코드 `shared` 와 `crypto` 를 Gradle 모듈로 떼고, 다음 기능은 부르는 패키지가 모두 아래 모듈에 있을 때 나눈다 | Accepted. `crypto` 를 따로 두는 부분은 바뀌어 `shared` 모듈에 합쳤다 |
 
 ## 보관
 

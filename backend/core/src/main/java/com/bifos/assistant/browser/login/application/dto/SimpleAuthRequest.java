@@ -9,12 +9,28 @@ import java.util.List;
  * @param fields 본인 정보 칸
  * @param submit 인증 요청 단추
  * @param entry 간편인증 화면을 여는 단추나 탭. 없으면 null 이다
+ * @param agree 켤 필수 동의의 {@link SimpleAuthToggle#id()}. 비서가 아직 고르지 않았으면 null 이고, 켤 것이 없다고 골랐으면 빈 목록이다
+ * @param radios 사이트가 스스로 골라도 켜진 채 보낼 라디오의 번호. 비서가 앞 답의 라디오를 보고 골랐다
  */
-public record SimpleAuthRequest(List<String> apps, List<Field> fields, String submit, String entry) {
+public record SimpleAuthRequest(List<String> apps, List<Field> fields, String submit, String entry, List<String> agree, List<String> radios) {
 
     public SimpleAuthRequest {
         apps = List.copyOf(apps);
         fields = List.copyOf(fields);
+        agree = agree == null ? null : List.copyOf(agree);
+        radios = List.copyOf(radios);
+    }
+
+
+    /** 켜진 채 둘 라디오를 적지 않은 요청이다. */
+    public SimpleAuthRequest(List<String> apps, List<Field> fields, String submit, String entry, List<String> agree) {
+        this(apps, fields, submit, entry, agree, List.of());
+    }
+
+
+    /** 동의 칸을 아직 고르지 않은 요청이다. */
+    public SimpleAuthRequest(List<String> apps, List<Field> fields, String submit, String entry) {
+        this(apps, fields, submit, entry, null);
     }
 
 

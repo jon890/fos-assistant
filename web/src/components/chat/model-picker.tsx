@@ -5,12 +5,13 @@ import {
   useRef,
   useState,
   type Dispatch,
+  type RefObject,
   type SetStateAction,
 } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check } from "lucide-react";
 import { Popover } from "radix-ui";
 import { cn } from "cn";
-import { Button } from "@/components/ui/button";
+import { focusWithoutTooltip } from "@/components/ui/tooltip-button";
 import {
   MODEL_TIER_LABELS,
   tierModelLine,
@@ -28,20 +29,18 @@ import {
 import { SHARED_QUOTA_RESET } from "./shared-quota-notice";
 
 /**
- * 저장한 결과다. 실패하면 단추가 이전 값으로 돌아간다.
+ * 저장한 결과다. 실패하면 고른 값이 이전 값으로 돌아간다.
  *
  * <p>`reported` 는 실패했지만 부르는 쪽이 이미 알렸다는 뜻이다. 빈 대화를 만들지 못하면 입력창이 알리므로
  * 이 부품은 안내를 더 띄우지 않는다. 두 안내가 겹치면 무엇이 실패했는지 읽기 어렵다.
  */
 export type ModelTierSaveResult = "saved" | "failed" | "reported";
 
-type Props = {
-  /** 고를 단계와 범주, 오늘 공용 사용량이다. 아직 읽지 못했으면 null 이고 단추를 막는다 */
+type ChoiceProps = {
+  /** 고를 단계와 범주, 오늘 공용 사용량이다. 아직 읽지 못했으면 null 이고 고르지 못한다 */
   data: ModelTiers | null;
   /** 저장한 선택을 읽어 둔 목록에 반영한다 */
   onDataChange: Dispatch<SetStateAction<ModelTiers | null>>;
-  /** 목록을 열었다. 부르는 쪽이 오늘 공용 사용량을 다시 읽는다 */
-  onOpen(): void;
   mode: ModelSelectionMode | null;
   tier: ModelTierCode | null;
   disabled: boolean;
@@ -52,8 +51,7 @@ type Props = {
     category: string,
   ): Promise<ModelTierSaveResult>;
   /**
-   * 저장 실패 안내를 보일지 알린다. 안내는 부르는 쪽이 단추 줄 밖에 그린다. 입력창 아래 줄 안에 그리면 좁은 폭에서
-   * 줄이 늘어나 「＋」 와 보내기가 밀린다(docs/features/chat/app-shell/spec.md 의 REQ8).
+   * 저장 실패 안내를 보일지 알린다. 고르는 동안 메뉴는 닫혀 있어 안내는 부르는 쪽이 입력창 안에 그린다.
    */
   onFailedChange(failed: boolean): void;
 };
@@ -108,31 +106,27 @@ function afterSave(data: ModelTiers, target: TierPick): ModelTiers {
 }
 
 /**
- * 입력창 아래의 모델 단추다. 누르면 칸을 고르는 세로 목록이 열린다.
+ * 더하기 메뉴의 「모델」 줄과 그 목록이 함께 쓰는 선택 상태다. 지금 값의 이름과 고르기를 돌려준다.
  *
- * <p>관리자가 비운 칸은 보이지 않고, 칸이 하나도 없으면 단추를 그리지 않는다. 줄마다 그 칸의 모델과 effort 를
- * 역할과 상관없이 보인다(ADR-20261119 / tier-model-names). provider 는 그리지 않는다. 닫힌 단추는 칸 이름만 보인다.
+ * <p>관리자가 비운 칸은 보이지 않고, 범주가 하나뿐인데 칸도 하나도 없으면 고를 것이 없어 `offered` 가 거짓이다. 그때는 Hermes profile
+ * 의 값으로 돈다.
  *
- * <p>칸은 radio 묶음으로 그린다. 방향키로 움직이면 고른 칸이 바로 저장되고, 앞 저장이 끝나기 전에 또 고르면 마지막
- * 칸만 이어서 저장한다. 저장이 겹쳐 늦게 끝난 요청이 마지막 선택을 덮지 않게 한다.
+ * <p>방향키로 움직이면 고른 칸이 바로 저장되고, 앞 저장이 끝나기 전에 또 고르면 마지막 칸만 이어서 저장한다. 저장이 겹쳐 늦게 끝난
+ * 요청이 마지막 선택을 덮지 않게 한다. 목록을 닫아도 저장이 이어지도록 목록이 아니라 늘 남는 부품에서 부른다.
  */
-export function ModelTierPicker({
+export function useModelTierChoice({
   data,
   onDataChange,
-  onOpen,
   mode,
   tier,
   disabled,
   onChange,
   onFailedChange,
-}: Props) {
-  const [open, setOpen] = useState(false);
+}: ChoiceProps) {
   /** 저장하는 동안 먼저 보이는 칸이다. 저장이 끝나면 비우고 대화에 적힌 칸을 다시 보인다 */
   const [draft, setDraft] = useState<TierPick | null>(null);
   const pending = useRef<TierPick | null>(null);
   const saving = useRef(false);
-  const groupName = useId();
-  const categoryGroup = useId();
 
   const categories = data?.categories ?? [];
   const selectedKey = draft?.category ?? data?.selectedCategory ?? "";
@@ -142,19 +136,15 @@ export function ModelTierPicker({
     selected === null || selected.kind === "SHARED"
       ? (data?.tiers ?? [])
       : selected.tiers;
-  // 범주가 하나뿐이고 관리자가 칸을 하나도 채우지 않았으면 고를 것이 없다. 단추를 그리지 않고 Hermes profile 의 값으로 돈다.
-  if (data !== null && tiers.length === 0 && categories.length <= 1)
-    return null;
-
   const shown =
     draft !== null
       ? draft.tier
       : categoryTier(selected, initialTier(mode, tier, data));
-  const tierLabel = shown === null ? "모델" : MODEL_TIER_LABELS[shown];
-  // 범주가 둘 이상이면 닫힌 단추에 범주 이름도 보인다. 하나면 지금처럼 칸 이름만 보인다(스펙 DECISION30).
+  const tierLabel = shown === null ? "" : MODEL_TIER_LABELS[shown];
+  // 범주가 둘 이상이면 범주 이름도 보인다. 하나면 칸 이름만 보인다(Claude 구독 스펙 DECISION30).
   const label =
     categories.length > 1 && selected !== null
-      ? `${categoryName(selected)} · ${tierLabel}`
+      ? [categoryName(selected), tierLabel].filter(Boolean).join(" · ")
       : tierLabel;
 
   async function choose(next: TierPick) {
@@ -180,95 +170,121 @@ export function ModelTierPicker({
     setDraft(null);
   }
 
+  return {
+    offered: data === null || tiers.length > 0 || categories.length > 1,
+    disabled: disabled || data === null,
+    label,
+    categories,
+    selectedKey,
+    selectedAvailable: selected === null || selected.available,
+    tiers,
+    shown,
+    sharedQuota: data?.sharedQuota ?? null,
+    choose: (next: TierPick) => void choose(next),
+  };
+}
+
+/**
+ * 모델 범주와 단계를 고르는 목록이다. 더하기 메뉴의 「모델」 줄이 열고 더하기 단추 위에 뜬다.
+ *
+ * <p>칸은 radio 묶음으로 그린다. 줄마다 그 칸의 모델과 effort 를 역할과 상관없이 보인다(ADR-20261119 / tier-model-names).
+ * provider 는 그리지 않는다.
+ */
+export function ModelTierPopover({
+  choice,
+  open,
+  onOpenChange,
+  anchorRef,
+}: {
+  choice: ReturnType<typeof useModelTierChoice>;
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  /** 목록이 붙고, 닫으면 초점이 돌아가는 단추다 */
+  anchorRef: RefObject<HTMLButtonElement | null>;
+}) {
+  const groupName = useId();
+  const categoryGroup = useId();
+  const interactedOutside = useRef(false);
+  const { categories, disabled, selectedKey, sharedQuota, shown } = choice;
   return (
-    <div className="flex min-w-0 max-w-full flex-col items-start gap-1">
-      <Popover.Root
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (next) onOpen();
-        }}
-      >
-        <Popover.Trigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            data-testid="model-tier-picker"
-            aria-label={`모델 단계 고르기, 지금 ${label}`}
-            disabled={disabled || data === null}
-            className="max-w-full min-w-0 text-xs text-muted-foreground"
+    <Popover.Root open={open} onOpenChange={onOpenChange}>
+      <Popover.Anchor virtualRef={anchorRef as RefObject<HTMLButtonElement>} />
+      <Popover.Portal>
+        <Popover.Content
+          side="top"
+          align="start"
+          sideOffset={6}
+          collisionPadding={8}
+          aria-labelledby={`${groupName}-title`}
+          // 열리는 순간에는 아직 자리를 잡기 전이라, 기본 초점 이동이 화면을 그 자리로 스크롤한다. 스크롤 없이
+          // 고른 칸에 초점을 둔다. 방향키로 바로 옮길 수 있다.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            const content = event.currentTarget as HTMLElement;
+            const target =
+              content.querySelector<HTMLInputElement>("input:checked") ??
+              content.querySelector<HTMLInputElement>("input");
+            target?.focus({ preventScroll: true });
+          }}
+          onInteractOutside={() => {
+            interactedOutside.current = true;
+          }}
+          onCloseAutoFocus={(event) => {
+            // 바깥(글 칸 등)을 눌러 닫았으면 그쪽 초점을 둔다. 아니면 풀이를 열지 않고 더하기 단추로 돌아간다.
+            event.preventDefault();
+            const keepFocus = interactedOutside.current;
+            interactedOutside.current = false;
+            if (!keepFocus) focusWithoutTooltip(anchorRef.current);
+          }}
+          data-testid="model-tier-list"
+          className="z-50 max-h-(--radix-popover-content-available-height) w-[min(22rem,calc(100vw-1rem))] overflow-x-hidden overflow-y-auto rounded-lg border bg-popover p-4 text-popover-foreground shadow-float outline-none"
+        >
+          <p
+            id={`${groupName}-title`}
+            className="text-sm font-medium text-foreground"
           >
-            <span className="truncate">{label}</span>
-            <ChevronDown aria-hidden="true" />
-          </Button>
-        </Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Content
-            side="top"
-            align="start"
-            sideOffset={6}
-            collisionPadding={8}
-            // 열리는 순간에는 아직 자리를 잡기 전이라, 기본 초점 이동이 화면을 그 자리로 스크롤한다. 스크롤 없이
-            // 고른 칸에 초점을 둔다. 방향키로 바로 옮길 수 있다.
-            onOpenAutoFocus={(event) => {
-              event.preventDefault();
-              const content = event.currentTarget as HTMLElement;
-              const target =
-                content.querySelector<HTMLInputElement>("input:checked") ??
-                content.querySelector<HTMLInputElement>("input");
-              target?.focus({ preventScroll: true });
-            }}
-            data-testid="model-tier-list"
-            className="z-50 max-h-(--radix-popover-content-available-height) w-[min(22rem,calc(100vw-1rem))] overflow-x-hidden overflow-y-auto rounded-lg border bg-popover p-4 text-popover-foreground shadow-float outline-none"
-          >
-            <p
-              id={`${groupName}-title`}
-              className="text-sm font-medium text-foreground"
-            >
-              모델 단계
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              고른 단계는 이 대화와 다음 새 대화에 쓰여요.
-            </p>
-            {categories.length > 1 ? (
-              <ModelCategoryList
-                categories={categories}
-                selected={selectedKey}
-                disabled={disabled}
-                name={categoryGroup}
-                labelledBy={`${groupName}-title`}
-                onPick={(next) => void choose({ tier: shown, category: next })}
-              />
-            ) : null}
-            <TierList
-              tiers={tiers}
-              shown={shown}
-              disabled={disabled || (selected !== null && !selected.available)}
-              name={groupName}
+            모델 단계
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            고른 단계는 이 대화와 다음 새 대화에 쓰여요.
+          </p>
+          {categories.length > 1 ? (
+            <ModelCategoryList
+              categories={categories}
+              selected={selectedKey}
+              disabled={disabled}
+              name={categoryGroup}
               labelledBy={`${groupName}-title`}
-              onPick={(next) =>
-                void choose({ tier: next, category: selectedKey })
-              }
+              onPick={(next) => choice.choose({ tier: shown, category: next })}
             />
-            {data === null || data.sharedQuota === null ? null : (
-              <p
-                data-testid="shared-quota"
-                className="mt-4 border-t pt-3 text-xs text-muted-foreground"
-              >
-                <span className="flex justify-between gap-3 text-sm text-foreground">
-                  <span>오늘 공용 사용량</span>
-                  <span className="shrink-0 font-medium">
-                    {data.sharedQuota.remainingPercent}% 남음
-                  </span>
+          ) : null}
+          <TierList
+            tiers={choice.tiers}
+            shown={shown}
+            disabled={disabled || !choice.selectedAvailable}
+            name={groupName}
+            labelledBy={`${groupName}-title`}
+            onPick={(next) =>
+              choice.choose({ tier: next, category: selectedKey })
+            }
+          />
+          {sharedQuota === null ? null : (
+            <p
+              data-testid="shared-quota"
+              className="mt-4 border-t pt-3 text-xs text-muted-foreground"
+            >
+              <span className="flex justify-between gap-3 text-sm text-foreground">
+                <span>오늘 공용 사용량</span>
+                <span className="shrink-0 font-medium">
+                  {sharedQuota.remainingPercent}% 남음
                 </span>
-                {SHARED_QUOTA_RESET}
-              </p>
-            )}
-          </Popover.Content>
-        </Popover.Portal>
-      </Popover.Root>
-    </div>
+              </span>
+              {SHARED_QUOTA_RESET}
+            </p>
+          )}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 

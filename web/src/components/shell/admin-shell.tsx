@@ -6,19 +6,12 @@ import { usePathname } from "next/navigation";
 import {
   ArrowLeft,
   Bot,
-  BookOpen,
-  Cpu,
-  Globe,
-  HardDrive,
-  KeyRound,
   LayoutDashboard,
   Menu,
-  Plug,
   Receipt,
-  ScrollText,
   ShieldCheck,
   Users,
-  Wrench,
+  type LucideIcon,
 } from "lucide-react";
 import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
@@ -27,63 +20,68 @@ import { TooltipButton } from "@/components/ui/tooltip-button";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import { ScreenTransition } from "./screen-transition";
 
+type AdminTab = { href: string; label: string };
+type AdminRow = {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  /** 있으면 화면 위에 이 탭들을 보인다. 줄은 첫 탭의 주소를 연다 */
+  tabs?: readonly AdminTab[];
+};
+
 /**
- * 관리자 메뉴의 묶음과 줄이다. 순서는 `docs/features/admin/admin-area/spec.md` 의 REQ1 이 정한다.
+ * 관리자 메뉴의 다섯 줄과 그 탭이다. 순서는 `docs/features/platform/ui-redesign/spec.md` 의 REQ9 가 정한다.
  *
- * <p>기억 줄은 그 화면을 만드는 PR 이 「비서 설정」 의 「공통 지침」 앞에 더한다(공통 지침 설계 DECISION12).
+ * <p>탭마다 전부터 쓰던 주소를 그대로 둔다. 저장해 둔 주소와 알림 링크가 같은 화면을 연다.
  */
-const GROUPS = [
+const ROWS: readonly AdminRow[] = [
+  { href: "/admin", label: "요약", icon: LayoutDashboard },
+  { href: "/admin/quality", label: "품질", icon: ShieldCheck },
+  { href: "/admin/usage", label: "비용", icon: Receipt },
   {
-    id: "overview",
-    label: "살펴보기",
-    links: [
-      { href: "/admin", label: "요약", icon: LayoutDashboard },
-      { href: "/admin/quality", label: "품질", icon: ShieldCheck },
-      { href: "/admin/usage", label: "사용량과 비용", icon: Receipt },
+    href: "/admin/agents",
+    label: "비서",
+    icon: Bot,
+    tabs: [
+      { href: "/admin/agents", label: "에이전트" },
+      { href: "/admin/models", label: "모델" },
+      { href: "/admin/tools", label: "도구" },
+      { href: "/admin/task-knowledge", label: "작업 지식" },
+      { href: "/admin/instructions", label: "공통 지침" },
     ],
   },
   {
-    id: "assistant",
-    label: "비서 설정",
-    links: [
-      { href: "/admin/agents", label: "에이전트", icon: Bot },
-      { href: "/admin/models", label: "모델", icon: Cpu },
-      { href: "/admin/tools", label: "도구", icon: Wrench },
-      { href: "/admin/task-knowledge", label: "작업 지식", icon: BookOpen },
-      { href: "/admin/instructions", label: "공통 지침", icon: ScrollText },
-    ],
-  },
-  {
-    id: "resources",
+    href: "/admin/people",
     label: "사용자와 자원",
-    links: [
-      { href: "/admin/people", label: "사용자", icon: Users },
-      { href: "/admin/connections", label: "외부 서비스 연결", icon: Plug },
-      { href: "/admin/browsers", label: "브라우저", icon: Globe },
-      { href: "/admin/workspaces", label: "파일 공간", icon: HardDrive },
-      { href: "/admin/secrets", label: "서버 비밀값", icon: KeyRound },
+    icon: Users,
+    tabs: [
+      { href: "/admin/people", label: "사용자" },
+      { href: "/admin/browsers", label: "브라우저" },
+      { href: "/admin/workspaces", label: "파일 공간" },
+      { href: "/admin/connections", label: "외부 서비스 연결" },
+      { href: "/admin/secrets", label: "서버 비밀값" },
     ],
   },
-] as const;
+];
 
 function under(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 /**
- * 지금 경로에서 골라진 줄인가.
+ * 지금 경로에서 골라진 줄인가. 탭이 있는 줄은 탭 가운데 하나의 화면이면 고른다.
  *
  * <p>「요약」(`/admin`)은 주소가 같을 때만 고른다. 하위 주소까지 고르면 모든 관리자 화면에서 함께 골라진다.
- * 실행 상세는 사용량의 실행 기록에서 열므로 「사용량과 비용」 을 고른 것으로 친다.
+ * 실행 상세는 사용량의 실행 기록에서 열므로 「비용」 을 고른 것으로 친다.
  */
-export function selected(pathname: string, href: string): boolean {
-  if (href === "/admin") return pathname === "/admin";
-  if (href === "/admin/usage" && under(pathname, "/admin/executions"))
+function selected(pathname: string, row: AdminRow): boolean {
+  if (row.href === "/admin") return pathname === "/admin";
+  if (row.href === "/admin/usage" && under(pathname, "/admin/executions"))
     return true;
-  return under(pathname, href);
+  return (row.tabs ?? [row]).some((tab) => under(pathname, tab.href));
 }
 
-/** 묶음 제목과 줄들이다. 넓은 화면의 세로 메뉴와 휴대폰 서랍이 같은 것을 그린다. */
+/** 다섯 줄이다. 넓은 화면의 세로 메뉴와 휴대폰 서랍이 같은 것을 그린다. */
 function AdminMenu({
   pathname,
   onNavigate,
@@ -92,41 +90,62 @@ function AdminMenu({
   onNavigate?: () => void;
 }) {
   return (
-    <nav aria-label="관리자 메뉴" className="flex flex-col gap-4">
-      {GROUPS.map((group) => (
-        <section
-          key={group.id}
-          aria-labelledby={`admin-menu-${group.id}`}
-          className="flex flex-col"
-        >
-          <p
-            id={`admin-menu-${group.id}`}
-            className="px-3 text-xs font-medium text-muted-foreground"
+    <nav aria-label="관리자 메뉴" className="flex flex-col">
+      {ROWS.map((row) => {
+        const current = selected(pathname, row);
+        return (
+          <Link
+            key={row.href}
+            href={row.href}
+            onClick={onNavigate}
+            aria-current={current ? "page" : undefined}
+            className={cn(
+              "flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm whitespace-nowrap hover:bg-accent hover:text-foreground",
+              current
+                ? "bg-accent font-medium text-foreground"
+                : "text-muted-foreground",
+            )}
           >
-            {group.label}
-          </p>
-          {group.links.map((link) => {
-            const current = selected(pathname, link.href);
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                onClick={onNavigate}
-                aria-current={current ? "page" : undefined}
-                className={cn(
-                  "flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm whitespace-nowrap hover:bg-accent hover:text-foreground",
-                  current
-                    ? "bg-accent font-medium text-foreground"
-                    : "text-muted-foreground",
-                )}
-              >
-                <link.icon aria-hidden="true" className="size-4 shrink-0" />
-                {link.label}
-              </Link>
-            );
-          })}
-        </section>
-      ))}
+            <row.icon aria-hidden="true" className="size-4 shrink-0" />
+            {row.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+/**
+ * 고른 줄의 탭이다. 탭이 없는 줄에서는 그리지 않는다.
+ *
+ * <p>좁은 폭에서는 옆으로 밀지 않고 줄을 바꾼다. 밀어야 보이는 탭은 있는지 알기 어렵다.
+ */
+function AdminTabs({ pathname }: { pathname: string }) {
+  const row = ROWS.find((candidate) => selected(pathname, candidate));
+  if (!row?.tabs) return null;
+  return (
+    <nav
+      aria-label={`${row.label} 탭`}
+      className="mb-5 flex w-fit max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1"
+    >
+      {row.tabs.map((tab) => {
+        const current = under(pathname, tab.href);
+        return (
+          <Link
+            key={tab.href}
+            href={tab.href}
+            aria-current={current ? "page" : undefined}
+            className={cn(
+              "flex min-h-11 min-w-11 items-center justify-center rounded-md px-3 py-2 text-sm whitespace-nowrap hover:bg-accent hover:text-foreground",
+              current
+                ? "bg-accent font-medium text-foreground"
+                : "text-muted-foreground",
+            )}
+          >
+            {tab.label}
+          </Link>
+        );
+      })}
     </nav>
   );
 }
@@ -135,6 +154,7 @@ function AdminMenu({
  * 관리자 영역(`/admin` 아래)의 틀이다. 사이드바 대신 머리와 관리자 메뉴를 그린다.
  *
  * <p>넓은 화면은 메뉴가 왼쪽에 세로로 선다. 좁은 화면은 머리 맨 왼쪽의 단추로 같은 메뉴를 서랍으로 연다.
+ * 고른 줄에 탭이 있으면 두 폭 모두 화면 위에 보인다.
  */
 export function AdminShell({
   children,
@@ -180,7 +200,7 @@ export function AdminShell({
         <SheetContent
           side="left"
           closeLabel="관리자 메뉴 닫기"
-          className="gap-0 bg-muted px-3 py-4 data-[side=left]:w-72 data-[side=left]:sm:max-w-72"
+          className="gap-0 px-3 py-4 data-[side=left]:w-72 data-[side=left]:sm:max-w-72"
         >
           <SheetTitle className="sr-only">관리자 메뉴</SheetTitle>
           <AdminMenu
@@ -200,6 +220,8 @@ export function AdminShell({
           aria-busy={!ready}
           className="mx-auto min-h-0 w-full min-w-0 flex-1 overflow-y-auto px-4 py-5"
         >
+          {/* 탭은 화면 전환 밖에 둔다. 탭을 옮길 때 탭 줄이 함께 움직이지 않는다. */}
+          <AdminTabs pathname={pathname} />
           <ScreenTransition>{children}</ScreenTransition>
         </main>
       </div>

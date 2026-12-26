@@ -203,6 +203,38 @@ async function cookies(
   return { cleared: true };
 }
 
+/**
+ * 값을 넣은 문서가 이 탭에 더는 없으면 지금 문서의 번호를 돌려준다. 넣은 문서의 번호와 최상위에 남긴 표시를 본다. 뒤로 가기로 연 새 문서는 번호도 표시도 없이
+ * 넣은 값을 되살리므로, 끼워진 화면까지 뒤로 가기로 연 문서가 있으면 떠난 것으로 보지 않는다. 새로 고친 문서는 칸이 비어 있어 막지 않는다.
+ */
+async function leftFor(session: CDPSession, filled: string[]) {
+  const { frameTree } = await session.send("Page.getFrameTree");
+  const frames: (typeof frameTree)["frame"][] = [];
+  const visit = (tree: typeof frameTree) => {
+    frames.push(tree.frame);
+    for (const child of tree.childFrames ?? []) visit(child);
+  };
+  visit(frameTree);
+  if (frames.some((frame) => filled.includes(frame.loaderId))) return null;
+  for (const frame of frames) {
+    const { executionContextId } = await session.send(
+      "Page.createIsolatedWorld",
+      { frameId: frame.id, worldName: "fos-login" },
+    );
+    const kept = await invoke(session, executionContextId, () => {
+      const [entry] = performance.getEntriesByType("navigation");
+      return (
+        (entry as PerformanceNavigationTiming | undefined)?.type ===
+          "back_forward" ||
+        (window === window.top &&
+          document.documentElement.hasAttribute("data-fos-login"))
+      );
+    });
+    if (kept) return null;
+  }
+  return frameTree.frame.loaderId;
+}
+
 export class LoginService {
   readonly windows: BrowserWindows;
   readonly watching = new Map<string, { tab: string; stop: () => void }>();
@@ -353,6 +385,22 @@ export class LoginService {
         active.drop(),
       );
       switch (op) {
+        case "login.release": {
+          // 팝업이 남았거나 값을 넣은 기록이 없으면 값이 어디 있는지 알 수 없다. 확인하지 못하면 전용 창으로 둔다
+          const filled = w.filled(tab.id);
+          check(
+            filled.length &&
+              !tabs.some((t) => w.order.ancestors(t.id).includes(tab.id)),
+          );
+          const next = await leftFor(session, filled);
+          check(next);
+          // 뒤로 가기로 값이 든 문서가 되살아나지 않게 기록을 지우고, 그사이 문서가 바뀌었는지 다시 본다
+          await session.send("Page.resetNavigationHistory");
+          check((await leftFor(session, filled)) === next);
+          signal.throwIfAborted();
+          w.release(tab.id);
+          return { released: true };
+        }
         case "login.reopen":
           check(dedicated);
           return untilAborted(
@@ -405,7 +453,9 @@ export class LoginService {
         case "login.fill":
         case "login.auth":
           this.watching.get(tab.id + ":human")?.stop();
-          return fill(page, values!);
+          return fill(page, values!, (loaders) =>
+            w.markFilled(tab.id, loaders),
+          );
         default:
           invalid();
       }

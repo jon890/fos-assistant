@@ -5,12 +5,7 @@
 //   node claude-review.ts record <폴더>     부분 하나의 모델 출력과 실제로 쓴 모델 id 를 폴더에 쓴다
 //   node claude-review.ts publish <폴더>    부분마다 낸 JSON 을 합쳐 리뷰 한 건으로 게시한다. 실패하면 체크가 실패한다
 //
-//   node claude-review.ts model <실행 기록>  옛 워크플로가 부른다. 실제로 쓴 모델 id 를 출력으로 남긴다
-//
-// 옛 워크플로는 폴더 바로 아래의 입력을 한 번에 읽히고, publish 를 폴더 없이 불러 결과를 환경 변수로 준다.
-// 새 워크플로(PR 2751)가 main 에 들어가면 그 길(model, singleResult, prompt 출력, 폴더 바로 아래의 입력)을 지운다.
-//
-// 새 워크플로는 diff 가 크면 파일 단위로 나눠 부분마다 모델을 따로 부른다. 작으면 부분이 하나라 한 번만 부른다.
+// diff 가 크면 파일 단위로 나눠 부분마다 모델을 따로 부른다. 작으면 부분이 하나라 한 번만 부른다.
 // 모델은 읽기만 하고 게시는 이 스크립트가 한다. 모델을 부르는 job 에는 쓰기 권한이 없다.
 // 의존 설치 없이 돌아 Node 내장 모듈과 gh, git 만 쓴다.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -42,7 +37,6 @@ import {
   readMark,
   type Mark,
   type Part,
-  type Result,
   type Thread,
 } from "./review-report.ts";
 
@@ -160,15 +154,6 @@ export function outputsOf(records: Recorded[], key: string) {
       .toSorted()
       .join(", "),
   };
-}
-
-/** 옛 워크플로가 한 번 불러 받은 결과. 앞 지적을 모두 맡은 한 부분으로 읽어 같은 검사를 거친다. */
-export function singleResult(
-  text: string | undefined,
-  threads: Thread[],
-): Result {
-  const part = { number: 1, name: "", threads: threads.map(({ id }) => id) };
-  return mergeResults([part], new Map([[1, text ?? ""]]), threads);
 }
 
 /** 우리 봇이 남긴 가장 최근 기록. 누구나 리뷰를 달 수 있어 작성자를 먼저 본다. */
@@ -317,29 +302,23 @@ function prepare(directory: string): void {
     spawnSync("git", ["fetch", "--quiet", "--no-tags", "origin", again]);
   const range = reviewRange(".", pull.base.sha, head, again);
   const changes = readDiff(".", range.from, head);
-  const { diff, index, count } = renderDiff(changes);
+  const { count } = renderDiff(changes);
   const threads = loadThreads(repo, number, last?.settled ?? []);
   const scope =
     range.mode === "full" ? "PR 전체" : `${again!.slice(0, 7)} 뒤의 변경`;
 
   const inputs = partInputs(changes, threads);
-  const writeInput = (
-    folder: string,
-    input: { diff: string; index: string; threads: number[] },
-  ) => {
+  for (const part of inputs) {
+    const folder = join(directory, String(part.number));
     mkdirSync(folder, { recursive: true });
     const write = (name: string, text: string) =>
       writeFileSync(join(folder, name), text);
-    const mine = threads.filter(({ id }) => input.threads.includes(id));
-    write("diff.txt", input.diff);
-    write("files.txt", input.index);
+    const mine = threads.filter(({ id }) => part.threads.includes(id));
+    write("diff.txt", part.diff);
+    write("files.txt", part.index);
     write("previous.json", JSON.stringify(mine, null, 2) + "\n");
     write("pr.md", `# ${pull.title}\n\n${pull.body ?? ""}\n`);
-  };
-  for (const part of inputs)
-    writeInput(join(directory, String(part.number)), part);
-  const all = threads.map(({ id }) => id);
-  writeInput(directory, { diff, index, threads: all });
+  }
   const prompt = reviewPrompt().replaceAll(
     "{{RISK_LABELS}}",
     labels.filter((label) => label.startsWith("위험:")).join(", ") || "없음",
@@ -354,9 +333,6 @@ function prepare(directory: string): void {
     model,
     scope,
     schema: JSON.stringify(RESULT_SCHEMA),
-    prompt: prompt
-      .replaceAll("{{INPUT}}", directory)
-      .replaceAll("{{SCOPE}}", scope),
     key: randomUUID(),
     parts: JSON.stringify(
       inputs.map(({ number, name, threads }) => ({ number, name, threads })),
@@ -438,12 +414,11 @@ function readParts(directory: string, threads: Thread[]) {
   return { result, used };
 }
 
-function publish(directory: string | undefined): void {
+function publish(directory: string): void {
   const { repo, number } = target();
   const env = process.env;
-  const before = directory ? env.REVIEW_PREPARE : env.REVIEW_JOB;
-  if (before !== "success")
-    throw new Error(`리뷰 작업이 성공하지 못했다(${before})`);
+  if (env.REVIEW_PREPARE !== "success")
+    throw new Error(`리뷰 작업이 성공하지 못했다(${env.REVIEW_PREPARE})`);
   const pull = JSON.parse(gh(["api", `repos/${repo}/pulls/${number}`])) as Pull;
   const head = env.REVIEW_HEAD ?? "";
   if (pull.head.sha !== head)
@@ -457,12 +432,7 @@ function publish(directory: string | undefined): void {
     pages(`repos/${repo}/pulls/${number}/reviews?per_page=100`),
   );
   const threads = loadThreads(repo, number, last?.settled ?? []);
-  const { result, used } = directory
-    ? readParts(directory, threads)
-    : {
-        result: singleResult(env.REVIEW_RESULT, threads),
-        used: env.REVIEW_MODEL ?? "",
-      };
+  const { result, used } = readParts(directory, threads);
   const ancestor = git(".", ["merge-base", pull.base.sha, head]).trim();
   const review = buildReview({
     result,
@@ -525,11 +495,10 @@ if (
   try {
     if (command === "prepare" && argument) prepare(argument);
     else if (command === "record" && argument) record(argument);
-    else if (command === "model") output({ used: readModels(argument) });
-    else if (command === "publish") publish(argument);
+    else if (command === "publish" && argument) publish(argument);
     else
       throw new Error(
-        "사용법: claude-review.ts prepare <폴더> | record <폴더> | model <실행 기록> | publish [폴더]",
+        "사용법: claude-review.ts prepare <폴더> | record <폴더> | publish <폴더>",
       );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

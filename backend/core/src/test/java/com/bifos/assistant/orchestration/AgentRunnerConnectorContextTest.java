@@ -445,10 +445,33 @@ class AgentRunnerConnectorContextTest {
 
 
     @Test
+    @DisplayName("단계 없이 profile 의 기본 모델로 돈 부모가 맡긴 실행은 provider 가 개인 구독이어도 공용 범주로 풀어 부모와 같은 모델로 돈다")
+    void parentWithoutTierKeepsSharedCategory() {
+        AgentExecution parent = mock(AgentExecution.class);
+        when(parent.provider()).thenReturn("personal-provider");
+        when(parent.model()).thenReturn("personal-mid");
+        when(executionRepository.findById(9L)).thenReturn(Optional.of(parent));
+        when(categories.categoryOfProvider("personal-provider")).thenReturn(Optional.of("personal-sub"));
+        when(modelTiers.resolveDelegated(any(), any(), any(), any()))
+            .thenReturn(new ResolvedModelTier(ModelChoice.of("personal-provider", "personal-fast", null), ModelTier.INSTANT));
+        when(modelTiers.resolveShared(any(), any(), any(), any()))
+            .thenReturn(new ResolvedModelTier(ModelChoice.of("personal-provider", "personal-mid", null), null));
+
+        runWith(9L, null, false);
+
+        assertThat(submitted().provider()).isEqualTo(parent.provider());
+        assertThat(submitted().model()).isEqualTo(parent.model());
+        verify(modelTiers).resolveShared(any(), any(), any(), isNull());
+        verify(modelTiers, never()).resolveDelegated(any(), any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("부모가 공용 provider 로 돌았으면 공용 범주로 해석하고 부모 없는 사람의 맡김은 대화의 범주를 따른다")
     void sharedParentAndUnparentedRuns() {
         AgentExecution parent = mock(AgentExecution.class);
         when(parent.provider()).thenReturn("openai-codex");
+        when(parent.modelTier()).thenReturn("HIGH");
         when(executionRepository.findById(8L)).thenReturn(Optional.of(parent));
         when(categories.categoryOfProvider("openai-codex")).thenReturn(Optional.empty());
 

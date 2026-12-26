@@ -253,6 +253,18 @@ final class HttpHermesConnectorGuard {
      * cause 는 남기지 않고 선언된 오류 코드만 남긴다.
      */
     static CallResult execute(RestClient client, String base, String token, String connector, ObjectNode body) {
+        return executeAt("execute", client, base, token, connector, body);
+    }
+
+
+    /** 파일 보내기다. 실행과 같은 규칙으로 답을 읽는다. 크기 상한을 넘은 413 도 플러그인을 띄우기 전의 거절이다. */
+    static CallResult sendFile(RestClient client, String base, String token, String connector, ObjectNode body) {
+        return executeAt("send-file", client, base, token, connector, body);
+    }
+
+
+    private static CallResult executeAt(
+        String route, RestClient client, String base, String token, String connector, ObjectNode body) {
         if (body == null) {
             log.warn("커넥터 실행 HTTP 를 보내지 않았다 connector={} reason=body", connector);
             return CallResult.failure(ConnectorCallError.INVALID_INPUT);
@@ -260,7 +272,7 @@ final class HttpHermesConnectorGuard {
         int status = 0;
         try {
             var response = client.post()
-                .uri(base + "/api/connectors/{id}/execute", connector)
+                .uri(base + "/api/connectors/{id}/" + route, connector)
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(body.toString().getBytes(StandardCharsets.UTF_8))
@@ -269,7 +281,7 @@ final class HttpHermesConnectorGuard {
                 })
                 .toEntity(String.class);
             status = response.getStatusCode().value();
-            if (Set.of(400, 401, 404).contains(status) || (status == 409 && body.has("execution"))) {
+            if (Set.of(400, 401, 404, 413).contains(status) || (status == 409 && body.has("execution"))) {
                 // 대시보드가 플러그인을 띄우기 전에 거절했다. 상태로 어느 검사인지 가린다(400 본문 모양, 401 profile, 404 설치, 409 금융 보호 맥락).
                 log.warn("커넥터 실행 HTTP 가 실행 전에 거절됐다 connector={} status={} reason=rejected", connector, status);
                 return CallResult.failure(ConnectorCallError.UNAVAILABLE);

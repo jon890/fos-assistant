@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.application.BrowserScreenReplies.Sent;
 import com.bifos.assistant.browser.domain.WriteClickNames;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageActLog;
+import com.bifos.assistant.browser.application.dto.PageActBlock;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
@@ -67,6 +68,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class BrowserPageActs {
+    /** 주문서 주소 목록을 읽지 못했을 때의 판정이다. 모든 주소를 막는다. 막은 까닭을 주문서 주소와 나누려고 같은 객체를 쓴다. */
+    private static final Predicate<String> UNCHECKED = url -> true;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -231,7 +234,9 @@ public class BrowserPageActs {
         List<ActStep> sending = sendable.subList(0,
             service.fitting(new Act(UUID.randomUUID().toString(), tabId, seen.documentUrl(), seen.documentOpened(), sendable), rules));
         if (sending.isEmpty() && !steps.isEmpty()) {
-            return notSent(sendable.isEmpty() ? "no_sendable_step" : "too_large", tabId);
+            PageActBlock block = sendable.isEmpty() ? block(seen, approved, checkout) : PageActBlock.TOO_LARGE;
+            log.info("browser page act not sent stage=blocked reason={}", block);
+            return PageActResult.blocked(tabId, block);
         }
         PageActResult result = sending.isEmpty() ? new PageActResult(PageActStatus.DONE, 0, tabId)
             : send(browserKey, browser, seen, rules, sending, approved.actLog(), ownedSites);
@@ -249,6 +254,38 @@ public class BrowserPageActs {
     }
 
 
+    /**
+     * 첫 단계를 보내지 않은 까닭이다. 막을지는 {@link #sendable} 과 {@link #checked} 가 정하고, 이것은 막은 뒤에 같은 차례로 까닭만 찾는다. 화면 글과 주소는
+     * 돌려주지 않는다.
+     */
+    private static PageActBlock block(ScreenRead seen, Approved approved, Predicate<String> checkout) {
+        PageRead read = seen.read();
+        String ref = approved.steps().getFirst().ref();
+        Map<String, Object> row = read.element(ref).orElse(null);
+        if (row == null || read.target(ref).isEmpty()) {
+            return PageActBlock.ELEMENT_MISSING;
+        }
+        if (read.target(ref).get().human()) {
+            return PageActBlock.HUMAN_ONLY;
+        }
+        if (checkout.test(seen.documentUrl())) {
+            return checkout == UNCHECKED ? PageActBlock.CHECKOUT_UNCHECKED : PageActBlock.CHECKOUT_PAGE;
+        }
+        String effect = row.get("effect") instanceof String value ? value : "";
+        if ("locked".equals(effect)) {
+            return read.paymentScreen() ? PageActBlock.PAYMENT_SCREEN : PageActBlock.PROTECTED_FORM;
+        }
+        if (!BrowserEffects.readable(seen.documentUrl())) {
+            return PageActBlock.PAGE_ADDRESS;
+        }
+        if (effect.startsWith("purchase-") || BrowserEffects.shopping(effect, read.paymentScreen(), read.elements())) {
+            return PageActBlock.PURCHASE;
+        }
+        return row.get(PageRead.HREF) instanceof String href && (checkout.test(href) || BrowserTabControl.nonPublicAddress(href) || !BrowserEffects.readable(href))
+            ? PageActBlock.LINK_ADDRESS : PageActBlock.NOT_ALLOWED;
+    }
+
+
     /** 조작 요청을 보내기 전에 화면이 달라졌다고 끝낸다. 어느 대조에서 걸렸는지만 남긴다. */
     private static PageActResult notSent(String stage, String tabId) {
         log.info("browser page act not sent stage={}", stage);
@@ -262,7 +299,7 @@ public class BrowserPageActs {
             return checkoutPages.blocked();
         } catch (RuntimeException ex) {
             log.warn("주문서 주소 목록을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
-            return url -> true;
+            return UNCHECKED;
         }
     }
 

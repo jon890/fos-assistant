@@ -10,8 +10,7 @@ import {
   SAMPLE_SPEC_TITLE,
   SAMPLE_TITLE,
 } from "./dev-docs-fixture.ts";
-import { expect, setSession, test } from "./fixtures.ts";
-import { openAccountMenu } from "./helpers.ts";
+import { expect, HOME_URL, setSession, test } from "./fixtures.ts";
 
 const REPO = "https://github.com/jon890/fos-assistant";
 
@@ -23,20 +22,93 @@ function article(page: Page) {
   return page.locator("article");
 }
 
-test("MEMBER 역할도 개발 문서를 열고 로그인하지 않으면 로그인 화면으로 간다", async ({
+/** 문서 하나의 주소다. 기능 폴더 아래의 문서도 첫 화면과 같은 문을 지난다. */
+const DOC_URLS = ["/dev-docs", "/dev-docs/docs/features/chat/sample/README.md"];
+
+/** 화면을 옮길 때와 미리 읽을 때 브라우저가 붙이는 헤더다. 빈 것은 주소를 바로 여는 요청이다. */
+const REQUEST_KINDS: Record<string, Record<string, string>> = {
+  "주소 열기": {},
+  "화면 옮기기": { RSC: "1" },
+  "미리 읽기": { RSC: "1", "Next-Router-Prefetch": "1" },
+  "조각 미리 읽기": {
+    RSC: "1",
+    "Next-Router-Prefetch": "1",
+    "Next-Router-Segment-Prefetch": "/_tree",
+  },
+};
+
+/** 문서와 목록에만 있는 글자다. 하나라도 응답에 있으면 문서가 나간 것이다. */
+const DOC_TEXTS = [
+  ROADMAP_ITEM,
+  SAMPLE_TITLE,
+  SAMPLE_SPEC_TITLE,
+  OTHER_TITLE,
+  SAMPLE_SECTION,
+  KOREAN_ADR_TITLE,
+];
+
+/** 넘기는 응답 자체의 본문을 본다. 서버가 넘긴 곳까지 따라가면 앞 응답에 실린 글을 놓친다. */
+async function leakedTexts(
+  page: Page,
+  url: string,
+  headers: Record<string, string>,
+): Promise<string[]> {
+  const leaked: string[] = [];
+  let next = url;
+  for (let hop = 0; hop < 5; hop += 1) {
+    const response = await page.request.get(next, { headers, maxRedirects: 0 });
+    const body = await response.text();
+    leaked.push(...DOC_TEXTS.filter((text) => body.includes(text)));
+    const location = response.headers()["location"];
+    if (!location) return leaked;
+    next = location;
+  }
+  throw new Error(`${url} 이 계속 넘어간다`);
+}
+
+test("관리자가 아니면 개발 문서의 주소가 대화로, 로그인하지 않았으면 로그인 화면으로 가고 어느 응답에도 문서 내용이 없다 @both", async ({
   context,
   page,
   isolatedMember,
 }) => {
-  await setSession(context, isolatedMember);
-  await page.goto("/dev-docs");
-  await expect(
-    article(page).getByRole("cell", { name: ROADMAP_ITEM }),
-  ).toBeVisible();
+  await test.step("관리자에게는 같은 요청이 문서 내용을 돌려준다", async () => {
+    for (const url of DOC_URLS)
+      for (const kind of ["주소 열기", "화면 옮기기"])
+        expect(
+          await leakedTexts(page, url, REQUEST_KINDS[kind]!),
+          `${url} ${kind}`,
+        ).toContain(SAMPLE_TITLE);
+  });
 
-  await context.clearCookies();
-  await page.goto("/dev-docs");
-  await expect(page).toHaveURL(/\/signin/);
+  await test.step("관리자가 아닌 사용자는 설정에 줄이 없고 주소를 열면 대화로 간다", async () => {
+    await setSession(context, isolatedMember);
+    await page.goto("/settings");
+    const menu = page.getByRole("navigation", { name: "설정 메뉴" });
+    await expect(
+      menu.getByRole("link", { name: "데이터 보관 안내" }),
+    ).toBeVisible();
+    await expect(menu.getByRole("link", { name: "개발 문서" })).toHaveCount(0);
+    for (const url of [...DOC_URLS, "/dev-docs/docs/nope.md"]) {
+      await page.goto(url);
+      await expect(page).toHaveURL(HOME_URL);
+      for (const [kind, headers] of Object.entries(REQUEST_KINDS))
+        expect(await leakedTexts(page, url, headers), `${url} ${kind}`).toEqual(
+          [],
+        );
+    }
+  });
+
+  await test.step("로그인하지 않았으면 로그인 화면으로 간다", async () => {
+    await context.clearCookies();
+    for (const url of DOC_URLS) {
+      await page.goto(url);
+      await expect(page).toHaveURL(/\/signin/);
+      for (const [kind, headers] of Object.entries(REQUEST_KINDS))
+        expect(await leakedTexts(page, url, headers), `${url} ${kind}`).toEqual(
+          [],
+        );
+    }
+  });
 });
 
 test("개발 문서는 찾기와 링크, 그림을 화면 안에서 보이고 본문의 HTML 은 돌지 않는다 @both", async ({
@@ -86,17 +158,17 @@ test("개발 문서는 찾기와 링크, 그림을 화면 안에서 보이고 �
     expect(missing.status()).toBe(404);
   });
 
-  await test.step("이름 메뉴의 설정에서 「개발 문서」 로 로드맵과 커밋이 보이고 고치는 단추가 없다", async () => {
-    if (testInfo.project.name !== "desktop") return;
+  await test.step("관리자 요약 화면의 「개발 문서」 로 로드맵과 커밋이 관리자 틀에 보이고 고치는 단추가 없다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    await page.goto("/");
-    await openAccountMenu(page, testInfo);
-    await expect(page).toHaveURL(/\/settings$/);
+    await page.goto("/admin");
     await page
-      .getByRole("navigation", { name: "설정 메뉴" })
+      .getByRole("main")
       .getByRole("link", { name: "개발 문서", exact: true })
       .click();
     await expect(page).toHaveURL(/\/dev-docs$/);
+    await expect(
+      page.getByRole("link", { name: "사용 화면으로 돌아가기" }),
+    ).toBeVisible();
 
     await expect(
       article(page).getByRole("heading", { name: "로드맵" }),

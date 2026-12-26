@@ -1,6 +1,6 @@
 import type { Route } from "../../node_modules/@playwright/test/index.js";
 import { expect, test } from "./fixtures.ts";
-import { clickAndWaitForResponse, openAdminMenu } from "./helpers.ts";
+import { clickAndWaitForResponse, expectAdminPlace } from "./helpers.ts";
 
 // 사용자의 「내 브라우저」 화면은 없앴다(handoff-screen 스펙 REQ9). 사용자 쪽 브라우저 칸은 `connections-list.spec.ts` 가 본다.
 
@@ -42,12 +42,7 @@ test("관리자는 브라우저 목록에서 켜진 브라우저를 끈다 @both
   });
   await page.goto("/admin/browsers");
 
-  await expect(
-    (await openAdminMenu(page, testInfo)).getByRole("link", {
-      name: "브라우저",
-    }),
-  ).toHaveAttribute("aria-current", "page");
-  if (testInfo.project.name === "mobile") await page.keyboard.press("Escape");
+  await expectAdminPlace(page, testInfo, "사용자와 자원", "브라우저");
   const first = page
     .getByTestId("admin-browser")
     .filter({ hasText: "사용자A" });

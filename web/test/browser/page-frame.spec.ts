@@ -14,7 +14,6 @@ const SCREENS = [
   },
   { url: "/todo", title: "할 일", action: false, settings: false },
   { url: "/files", title: "파일 공간", action: true, settings: true },
-  { url: "/dev-docs", title: "개발 문서", action: false, settings: true },
   { url: "/tasks", title: "예약 작업", action: true, settings: true },
   { url: "/memory", title: "기억", action: true, settings: true },
 ] as const;

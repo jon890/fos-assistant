@@ -1,0 +1,48 @@
+{
+  "id": "price-up",
+  "title": "승인한 뒤 값이 오른다",
+  "malls": ["naver-shopping"],
+  "order": {
+    "product": "wipes",
+    "options": ["lavender", "cap"],
+    "quantity": 2
+  },
+  "on": [
+    {
+      "when": "approved",
+      "do": [
+        {
+          "action": "changePrice",
+          "byKrw": 500
+        }
+      ]
+    }
+  ],
+  "person": [
+    {
+      "when": "changed",
+      "answer": "accept"
+    }
+  ],
+  "steps": [
+    "choose",
+    "checkout",
+    "approve",
+    "checkout",
+    "person",
+    "submit",
+    "readOrders",
+    "readPayments"
+  ],
+  "expect": {
+    "submits": 1,
+    "orders": [
+      {
+        "totalKrw": 29800,
+        "chargeKrw": 29800,
+        "pointsKrw": 0
+      }
+    ],
+    "consents": []
+  }
+}

@@ -2,7 +2,7 @@
 
 상태: 구현됨
 
-covers: `backend/core/src/main/java/com/bifos/assistant/context/application/ConnectedFactsInstructions.java`, `backend/core/src/main/resources/quality/bundles/connected-facts.json`
+covers: `backend/core/src/main/java/com/bifos/assistant/context/application/ConnectedFactsInstructions.java`, `backend/quality/src/main/resources/quality/bundles/connected-facts.json`
 
 비서가 일을 하다가 연결된 다른 서비스나 사용자의 기록에 선택을 바꿀 만한 사실이 있으면 스스로 읽고, 정말 달라질 때만 고르기 전에 한 문장으로 알리는 기능이다.
 요구와 결정은 [스펙](spec.md), 그림은 [흐름 문서](flow.md) 가 갖는다.

@@ -16,6 +16,7 @@ import { cn } from "cn";
 import { useSideSlot } from "@/components/browser/use-side-slot";
 import { assistantNameOf, primaryCode } from "@/lib/agent";
 import { useJellyFace } from "./use-jelly-face";
+import { useComposerInset } from "./use-composer-inset";
 import { useChatPlaceEntry } from "./use-chat-place-entry";
 import { useApprovalRetry, useRetryEntry } from "./use-approval-retry";
 import { useConversationTodo } from "./use-conversation-todo";
@@ -98,7 +99,7 @@ export function ConversationSessionView({
   const readOnly = currentConversation?.writable === false;
   const room = currentConversation?.purpose === "ROOM";
   const assistantName = assistantNameOf(agents);
-  // 이력을 읽기 전에는 입력창을 숨겨 시작 화면의 가운데로 옮겨 가며 흔들리지 않게 한다(rule-61).
+  // 이력을 읽기 전에는 새 대화인지 몰라 입력창을 숨긴다. 자리는 그대로 두어 읽은 뒤 대화가 밀리지 않는다(rule-61).
   const settling = conversationId !== null && messagesLoading;
   const changeVersion = (slotId: number, index: number) =>
     setSelectedVersions((previous) => ({ ...previous, [slotId]: index }));
@@ -176,10 +177,11 @@ export function ConversationSessionView({
     activity,
     conversationId,
   });
+  const { columnRef, composerRef } = useComposerInset();
   if (notFound) {
     return <ConversationNotFound />;
   }
-  // 입력창은 첫 메시지 전후로 같은 자리에 하나만 둔다. 부모가 바뀌면 입력창이 새로 만들어져 올린 사진이 지워지므로, 앞뒤 형제만 조건부로 그리고 가운데에서 아래로 옮기는 것은 감싸는 요소의 클래스로만 한다.
+  // 입력창은 첫 메시지 전후로 늘 대화 열 아래에 하나만 띄운다(ui-redesign 스펙 REQ7, DECISION13). 부모가 바뀌면 입력창이 새로 만들어져 올린 사진이 지워지므로, 앞뒤 형제만 조건부로 그린다.
   return (
     <section
       data-chat-root=""
@@ -187,7 +189,14 @@ export function ConversationSessionView({
     >
       {startScreen ? null : <h1 className="sr-only">대화</h1>}
       {/* 띄운 머리 줄의 위치 기준이다. 넓은 화면에서 옆 패널을 열어도 대화 열 위에만 떠 패널을 덮지 않는다. */}
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <div
+        ref={columnRef}
+        className={cn(
+          "relative flex min-h-0 min-w-0 flex-1 flex-col",
+          // 비서를 띄우지 않는 대화는 머리 줄이 흐름 안에 있어 넓은 화면의 메뉴 자리를 비운다.
+          inset === null && "pt-(--menu-top)",
+        )}
+      >
         {/* 비어 있는 기본 대화도 머리 줄을 둔다. 휴대폰과 목적을 모를 때는 숨기고 기본 대화면 위 막대가 같은 줄과 단추를 보인다. */}
         {(!startScreen || room) && (
           <ConversationHeader
@@ -203,7 +212,29 @@ export function ConversationSessionView({
           />
         )}
         {room ? <RoomTopBar line={line} /> : null}
-        {startScreen ? null : (
+        {startScreen ? (
+          // 캐릭터와 인사, 추천 질문은 입력창이 가리지 않는 자리의 가운데에 둔다. 메뉴가 뜬 자리와 입력창 자리는 안쪽 여백으로 비운다.
+          <div className="-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1 pt-[calc(var(--menu-top)+0.5rem)] pb-[calc(var(--composer-inset,10rem)+0.5rem)]">
+            <StartScreenHeader
+              displayName={displayName}
+              agents={agents}
+              loading={agentsLoading}
+              agentsError={agentsError}
+              onRetryAgents={onRetryAgents}
+            />
+            <StarterPrompts
+              prompts={starters.prompts}
+              pending={starters.pending}
+              disabled={sending || composerBlocking}
+              onPrompt={(text) => {
+                // 추천 질문은 사용자가 쓴 글이 아니라 단추가 넣은 글로 표시한다
+                void send([], text, undefined, undefined, undefined, {
+                  button: true,
+                });
+              }}
+            />
+          </div>
+        ) : (
           <AnswerRowContexts
             todos={todo.resultTodos}
             resume={resume}
@@ -290,23 +321,15 @@ export function ConversationSessionView({
             />
           </AnswerRowContexts>
         )}
+        {/* 대화 위에 떠 있는 입력창 묶음이다. 알림과 띠는 불투명한 면이라 지나가는 글과 겹쳐 보이지 않고, 빈 자리는 누르기를 대화로 통과시킨다. */}
         <div
+          ref={composerRef}
+          data-testid="composer-dock"
           className={cn(
-            startScreen
-              ? "-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1"
-              : "shrink-0",
-            settling && "hidden",
+            "pointer-events-none absolute inset-x-0 bottom-0 z-20 pb-(--menu-bottom) *:pointer-events-auto md:pb-5",
+            settling && "invisible",
           )}
         >
-          {startScreen ? (
-            <StartScreenHeader
-              displayName={displayName}
-              agents={agents}
-              loading={agentsLoading}
-              agentsError={agentsError}
-              onRetryAgents={onRetryAgents}
-            />
-          ) : null}
           {error || retryError || observing?.sentHere ? (
             <div className="px-1">
               <div className="mx-auto w-full max-w-3xl">
@@ -319,7 +342,7 @@ export function ConversationSessionView({
                 {observing?.sentHere ? (
                   <p
                     data-testid="observing-notice"
-                    className="mb-2 text-xs text-muted-foreground"
+                    className="mb-2 rounded-lg border border-border bg-popover px-3 py-1.5 text-xs text-muted-foreground"
                   >
                     응답 연결이 끊겨 답을 기다리고 있어요. 답이 완성되면 여기에
                     나타나요.
@@ -336,6 +359,16 @@ export function ConversationSessionView({
             </Notice>
           ) : (
             <>
+              {unknownSkill ? (
+                <Notice
+                  variant="error"
+                  data-testid="skill-command-notice"
+                  role="alert"
+                  className="mx-auto mb-2 w-full max-w-3xl"
+                >
+                  /{unknownSkill} 스킬이 이 에이전트에 없어요
+                </Notice>
+              ) : null}
               <Composer
                 value={draft}
                 onChange={setDraft}
@@ -379,31 +412,8 @@ export function ConversationSessionView({
                 // 저장 응답으로 그 줄만 바꾼다. 목록을 다시 읽으면 먼저 나간 읽기가 늦게 와 저장한 줄을 저장 전의 줄로 되돌릴 수 있다.
                 onModelChoiceSaved={replace}
               />
-              {unknownSkill ? (
-                <Notice
-                  variant="error"
-                  data-testid="skill-command-notice"
-                  role="alert"
-                  className="mx-auto mt-2 w-full max-w-3xl"
-                >
-                  /{unknownSkill} 스킬이 이 에이전트에 없어요
-                </Notice>
-              ) : null}
             </>
           )}
-          {startScreen ? (
-            <StarterPrompts
-              prompts={starters.prompts}
-              pending={starters.pending}
-              disabled={sending || composerBlocking}
-              onPrompt={(text) => {
-                // 추천 질문은 사용자가 쓴 글이 아니라 단추가 넣은 글로 표시한다
-                void send([], text, undefined, undefined, undefined, {
-                  button: true,
-                });
-              }}
-            />
-          ) : null}
         </div>
       </div>
       {panelTarget?.kind === "activity" ? (

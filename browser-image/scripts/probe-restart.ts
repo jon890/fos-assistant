@@ -85,6 +85,8 @@ export function checkServiceRestart(
     JSON.stringify(cookiesBefore) !== JSON.stringify(cookiesAfter)
   )
     problems.push("synthetic cookie changed after the service restarted");
+  if (!inside(browser, "downloads"))
+    problems.push("서비스가 다시 뜬 뒤 내려받은 파일이 없어지거나 달라졌다");
   if (containerExited(browser.identifier))
     problems.push("browser container exited while the service restarted");
   return {

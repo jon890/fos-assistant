@@ -7,7 +7,7 @@ import {
   proxyFreeEnvironment,
   isSupportedBunVersion,
 } from "./runtime.ts";
-import { MINIMUM_BUN_VERSION } from "./constants.ts";
+import { MINIMUM_BUN_VERSION, STDIN_MAX_BYTES } from "./constants.ts";
 import { createToolRegistration } from "./tool-registration.ts";
 import { registerReadTools } from "./read-tools.ts";
 import { registerAttachmentTool } from "./attachment-tool.ts";
@@ -15,6 +15,7 @@ import { isExtractProcess, runExtractProcess } from "./attachment-process.ts";
 import { registerDraftTool, registerSendTools } from "./mail-tools.ts";
 import { registerModifyLabelsTool, registerLabelTools } from "./label-tools.ts";
 import { registerFilterTools } from "./filter-tools.ts";
+import { registerFileTools } from "./file-tools.ts";
 import { registerTrashTools } from "./trash-tools.ts";
 
 export { confirmComposedMessage } from "./compose.ts";
@@ -33,6 +34,7 @@ export function createGmailServer(options: GmailOptions = {}) {
   registerLabelTools(register, gmail);
   registerFilterTools(register, gmail);
   registerTrashTools(register, gmail);
+  registerFileTools(register, gmail);
   return server;
 }
 
@@ -59,7 +61,11 @@ export async function runGmailServer(options: GmailOptions = {}) {
     return;
   }
 
-  await createGmailServer(options).connect(new StdioServerTransport());
+  await createGmailServer(options).connect(
+    new StdioServerTransport(undefined, undefined, {
+      maxBufferSize: STDIN_MAX_BYTES,
+    }),
+  );
 }
 
 if (import.meta.main) {

@@ -13,7 +13,7 @@ type Props = {
 
 export function AgentCard({ agent, currentUserId }: Props) {
   return (
-    <article className="rounded-md border border-border p-4">
+    <article className="rounded-md border border-border bg-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h2 className="font-semibold">{agent.name}</h2>
         <div className="flex flex-wrap gap-2">

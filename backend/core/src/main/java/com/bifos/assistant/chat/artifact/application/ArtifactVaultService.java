@@ -139,9 +139,13 @@ public class ArtifactVaultService implements UserPurgeVault {
         if (!type.matches(bytes)) {
             throw unsupported("this file does not match its kind");
         }
-        // 실행 공간과 대화 폴더의 같은 상대 경로가 한 건으로 묶이지 않게 지문의 경로를 나눈다. 가져온 행은 대화 번호가 null 이다.
+        // 실행 공간과 대화 폴더, 브라우저의 같은 상대 경로가 한 건으로 묶이지 않게 지문의 경로를 나눈다. 가져온 행은 대화 번호가 null 이다.
         String fingerprint = ArtifactVaultBodies.fingerprint(
-            conversationId, origin == VaultOrigin.PUT ? normalized : "/workspace/" + normalized, bytes);
+            conversationId, switch (origin) {
+                case PUT -> normalized;
+                case PUT_WORKSPACE, IMPORT_WORKSPACE -> "/workspace/" + normalized;
+                case PUT_BROWSER -> "/browser/" + normalized;
+            }, bytes);
         return withSlot(wait, () -> locked(ownerUserId, fingerprint, true, true, existing -> {
             if (rows.sumVaultBytes(ownerUserId) + bytes.length > properties.userQuotaBytes()) {
                 throw new ApiException(ErrorCode.ARTIFACT_VAULT_FULL, "the vault of this user is full");

@@ -232,7 +232,13 @@ test("카드의 「화면 열기」 는 넘겨받은 화면을 휴대폰은 전�
     if (isMobile) expect(box?.width).toBe(full);
     else expect(box?.width).toBeGreaterThan(full / 2);
     expect(box?.height).toBe(page.viewportSize()?.height);
-    await expect(tabBar).toBeHidden();
+    // 화면 전체를 덮는 휴대폰은 메뉴를 숨기고, 넓은 화면은 남은 대화 자리로 메뉴를 옮긴다.
+    if (isMobile) await expect(tabBar).toBeHidden();
+    else {
+      const menu = (await tabBar.boundingBox())!;
+      expect(menu.x).toBeGreaterThanOrEqual(0);
+      expect(menu.x + menu.width).toBeLessThanOrEqual(box!.x);
+    }
     // 원격 화면 칸이 화면 높이의 절반을 넘고, 얇은 줄은 그 아래 화면 안에 남는다.
     if (isMobile) {
       const remote = (await image.locator("..").boundingBox())!;
@@ -281,7 +287,7 @@ test("카드의 「화면 열기」 는 넘겨받은 화면을 휴대폰은 전�
     for (const width of [1024, 1023]) {
       await page.setViewportSize({ width, height: 800 });
       await expect.poll(position, `${width}px`).toBe("fixed");
-      await expect(tabBar).toBeHidden();
+      await expect(tabBar).toBeVisible({ visible: width >= 1024 });
     }
     await page.setViewportSize(wide);
   }
@@ -679,6 +685,25 @@ const AUTH_AGAIN = {
   createdAt: "2026-11-10T00:10:00Z",
   reopened: true,
 };
+
+test("앞서 보낸 인증 요청이 갔는지 모르면 결제 인증 카드에 휴대폰을 먼저 확인하라는 안내와 결제 확인 안내가 함께 보인다 @both", async ({
+  page,
+}, testInfo) => {
+  await narrowToPhone(page, testInfo.project.name);
+  const conversationId = await createConversation(page);
+  let open: unknown[] = [{ ...AUTH, authUnconfirmed: true }];
+  await routeHandoffs(page, conversationId, () => open);
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("handoff-card");
+  await expect(card.getByTestId("handoff-check-phone")).toContainText(
+    "휴대폰에 인증 요청이 왔는지 먼저 확인해 주세요",
+  );
+  await expect(card.getByTestId("handoff-note")).toContainText(AUTH_NOTE);
+  open = [AUTH];
+  await page.reload();
+  await expect(card.getByTestId("handoff-note")).toContainText(AUTH_NOTE);
+  await expect(card.getByTestId("handoff-check-phone")).toHaveCount(0);
+});
 
 test("만료된 인증 화면을 접어 두거나 펼쳐 둔 사이 새 인증 화면이 뜨면 한 줄이 「결제 화면이 만료돼 새로 띄웠어요」 이고 카드의 확인 안내는 그대로다 @both", async ({
   page,

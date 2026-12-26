@@ -16,7 +16,7 @@ import type { PlaceKey } from "./place-of";
 type Place = { key: PlaceKey; href: string; label: string; icon: LucideIcon };
 
 /**
- * 아래 탭 바와 옆 막대가 함께 그리는 네 곳이다. 순서는 single-chat-ui spec DECISION4 에 todo-screen spec DECISION3 의 「할 일」 을 둘째로 넣고
+ * 떠 있는 메뉴의 네 곳이다. 순서는 single-chat-ui spec DECISION4 에 todo-screen spec DECISION3 의 「할 일」 을 둘째로 넣고
  * task-catalog spec DECISION38 로 「맡길 일」 을 뺀 것이다.
  * 어느 곳이 골라졌는지는 `place-of.ts` 가 정한다.
  */
@@ -28,29 +28,26 @@ export const PLACES: readonly Place[] = [
 ];
 
 /**
- * 네 곳의 링크다. 넓은 화면은 왼쪽 옆 막대(`rail`), 휴대폰은 아래 탭 바(`tabs`)이고 넓이는 CSS 로만 나눈다.
- * 숨긴 쪽은 낭독기에도 보이지 않으므로 두 막대의 이름이 같다.
+ * 화면 위에 떠 있는 메뉴다(docs/features/platform/ui-redesign/spec.md 의 REQ7). 휴대폰은 화면 아래에 폭을 채우고, 넓은 화면은
+ * 위쪽 가운데에 아이콘과 이름을 한 줄로 둔다. 넓이는 CSS 로만 나눈다. 레이아웃 흐름 밖이라 본문을 밀어내지 않으므로, 가리는 만큼은
+ * 본문이 `--menu-top` 과 `--menu-bottom` 으로 비운다(`globals.css`).
  */
 export function PlaceNav({
-  variant,
   current,
   dots = [],
 }: {
-  variant: "rail" | "tabs";
   current: PlaceKey | null;
   /** 점을 붙일 곳이다. 「할 일」 곳은 챙기는 할 일이 있을 때다(todo-screen spec DECISION9) */
   dots?: readonly PlaceKey[];
 }) {
-  const rail = variant === "rail";
   const pathname = usePathname();
   return (
     <nav
       aria-label="주요 화면"
-      data-tab-bar={rail ? undefined : ""}
+      data-tab-bar=""
       className={cn(
-        rail
-          ? "hidden w-20 shrink-0 flex-col gap-1 border-r border-border bg-muted px-2 py-3 md:flex"
-          : "grid shrink-0 grid-cols-4 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden",
+        "glass absolute inset-x-4 bottom-2 z-40 mx-auto grid h-(--menu-height) max-w-md grid-cols-4 rounded-full p-1",
+        "md:inset-x-0 md:top-2 md:bottom-auto md:flex md:w-fit md:max-w-none md:p-0.5",
       )}
     >
       {PLACES.map((place) => {
@@ -79,37 +76,25 @@ export function PlaceNav({
               );
               scroller?.scrollTo({ top: scroller.scrollHeight });
             }}
-            data-selected-pill={rail && selected ? "" : undefined}
+            data-selected-pill={selected ? "" : undefined}
             className={cn(
-              // 초점 테두리도 골라진 알약처럼 둥글다.
-              "relative flex flex-col items-center justify-center rounded-full text-xs",
-              // 탭은 누르는 자리 44px 를 지키며 위아래 여백만 줄인다(warm-companion 스펙 DECISION24).
-              rail ? "gap-1 py-2.5" : "min-h-11 gap-0.5 py-1",
+              // 초점 테두리도 골라진 알약처럼 둥글다. 누르는 자리는 두 폭 모두 세로 44px 이상이다(warm-companion 스펙 DECISION24).
+              "relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-full text-xs whitespace-nowrap",
+              "md:flex-row md:gap-2 md:px-4 md:text-sm",
               selected
-                ? "font-semibold text-foreground"
+                ? "bg-primary-soft font-semibold text-foreground"
                 : "text-muted-foreground hover:text-foreground",
-              rail && selected && "bg-primary-soft",
             )}
           >
-            {/* 골라진 탭만 아이콘 뒤에 옅은 주색 알약을 둔다. 옆 막대는 줄 전체가 알약이다. */}
-            <span
-              data-selected-pill={!rail && selected ? "" : undefined}
-              className={cn(
-                "flex shrink-0 items-center justify-center rounded-full",
-                !rail && "h-7 w-11",
-                !rail && selected && "bg-primary-soft",
-              )}
-            >
-              <span className="relative">
-                <place.icon aria-hidden="true" className="size-5 shrink-0" />
-                {dot ? (
-                  <span
-                    aria-hidden="true"
-                    data-testid="place-dot"
-                    className="absolute -top-0.5 -right-1 size-2 rounded-full bg-primary"
-                  />
-                ) : null}
-              </span>
+            <span className="relative">
+              <place.icon aria-hidden="true" className="size-5 shrink-0" />
+              {dot ? (
+                <span
+                  aria-hidden="true"
+                  data-testid="place-dot"
+                  className="absolute -top-0.5 -right-1 size-2 rounded-full bg-primary"
+                />
+              ) : null}
             </span>
             {place.label}
             <NavPending />

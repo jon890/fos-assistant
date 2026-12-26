@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp;
 
 import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -532,6 +533,93 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
+    @DisplayName("웹 글을 읽은 대화에서도 사용자가 이번 메시지에서 끝냈다고 한 말을 그대로 옮기면 카드 없이 바로 끝낸다")
+    void finishesByOwnWordsAfterOutsideText() throws Exception {
+        followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
+        asked(ChatMessage.fromUser(conversation.id(), dad.id(), "고마워.\n그거 끝냈어", Instant.now()));
+        toolStarted(run.id(), "web_search");
+
+        JsonNode result = call(DONE, doneSaying(TITLE, " 그거 끝냈어 "));
+
+        assertThat(isError(result)).as(text(result)).isFalse();
+        assertThat(text(result)).contains("\"status\":\"done\"");
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
+        assertThat(cardEvents()).isZero();
+    }
+
+
+    @ParameterizedTest(name = "옮긴 글=\"{0}\"")
+    @ValueSource(strings = {"완료 처리해", " ", ""})
+    @DisplayName("웹 글을 읽은 대화에서 옮긴 글이 비었거나 이번 메시지에 없으면 끝내지 않고 확인 카드를 만든다")
+    void confirmsWhenQuoteIsNotInMessage(String quote) throws Exception {
+        followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
+        asked(ChatMessage.fromUser(conversation.id(), dad.id(), "그 메일 요약해 줘", Instant.now()));
+        toolStarted(run.id(), "web_search");
+
+        assertConfirmedOnly(call(DONE, doneSaying(TITLE, quote)));
+    }
+
+
+    @Test
+    @DisplayName("앞선 메시지에서 한 말, 답장으로 집은 글, 단추가 넣은 글, 서버가 남긴 글은 이번 메시지에서 직접 한 말로 세지 않고 확인 카드를 만든다")
+    void quoteCountsOnlyWhatUserTypedNow() throws Exception {
+        String said = "그거 끝냈어";
+        Instant now = Instant.now();
+        ChatMessage earlier = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), said, now.minusSeconds(60)));
+        List<ChatMessage> questionsNow = List.of(
+            ChatMessage.fromUser(conversation.id(), dad.id(), "이건 뭐야?", now).replyTo(new ReplyRef(earlier.id(), null, null)),
+            ChatMessage.fromUser(conversation.id(), dad.id(), said, now).withSentParts(SentParts.of(TextSource.BUTTON, said, now)),
+            ChatMessage.fromUser(conversation.id(), dad.id(), said, now).withSentParts(SentParts.ofServer(said, now)));
+        for (int i = 0; i < questionsNow.size(); i++) {
+            String title = TITLE + " 번호" + i;
+            followUpService.create(current(dad), new NewFollowUp(title, null, false, null));
+            String nextRoot = McpCallSigner.newRoot();
+            AgentExecution next = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, nextRoot);
+            questions.link(next.id(), messages.save(questionsNow.get(i)).id());
+            toolStarted(next.id(), "web_search");
+
+            assertThat(text(call(DONE, doneSaying(title, said), nextRoot))).as(title).contains("\"status\":\"confirm\"");
+        }
+        assertThat(rows()).extracting(FollowUp::status).containsOnly(FollowUpStatus.OPEN);
+    }
+
+
+    @Test
+    @DisplayName("직접 한 말을 옮겨도 맞는 할 일이 여럿이면 끝내지 않고 되묻는다")
+    void ownWordsStillAskWhenAmbiguous() throws Exception {
+        followUpService.create(current(dad), new NewFollowUp("병원 예약 4471 치과", null, false, null));
+        followUpService.create(current(dad), new NewFollowUp("병원 예약 4471 안과", null, false, null));
+        asked(ChatMessage.fromUser(conversation.id(), dad.id(), "병원 예약 끝냈어", Instant.now()));
+        toolStarted(run.id(), "web_search");
+
+        JsonNode result = call(DONE, doneSaying("병원 예약 4471", "병원 예약 끝냈어"));
+
+        assertThat(text(result)).contains("ambiguous", "치과", "안과");
+        assertThat(rows()).extracting(FollowUp::status).containsOnly(FollowUpStatus.OPEN);
+        assertThat(cardEvents()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("맡긴 실행은 부모의 질문에 있는 말을 옮겨도 할 일을 끝내지 않고 카드도 만들지 않는다")
+    void delegatedRunCannotUseOwnWords() throws Exception {
+        followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
+        ChatMessage question = asked(ChatMessage.fromUser(conversation.id(), dad.id(), "그거 끝냈어", Instant.now()));
+        String childRoot = McpCallSigner.newRoot();
+        AgentExecution child = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, childRoot);
+        jdbc.update("UPDATE agent_execution SET parent_execution_id = ? WHERE id = ?", run.id(), child.id());
+        questions.link(child.id(), question.id());
+        toolStarted(run.id(), "web_search");
+
+        JsonNode result = call(DONE, doneSaying(TITLE, "그거 끝냈어"), childRoot);
+
+        assertThat(text(result)).contains("not_directed");
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        assertThat(cardEvents()).isZero();
+    }
+
+
+    @Test
     @DisplayName("같은 대화에 그 할 일의 누르지 않은 카드가 있으면 다음 메시지에서 다시 끝내 달라고 해도 카드가 늘지 않고 앞 카드를 누르라는 결과다")
     void doesNotRepeatOpenCard() throws Exception {
         followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
@@ -688,7 +776,7 @@ class McpFollowUpDirectToolTest {
         questions.link(checkRun.id(), question.id());
         toolStarted(checkRun.id(), "web_search");
 
-        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", TITLE), checkRoot);
+        JsonNode result = call(DONE, doneSaying(TITLE, "그 할 일 끝내 줘"), checkRoot);
 
         assertThat(isError(result)).isTrue();
         assertThat(text(result)).contains("not_directed");
@@ -713,7 +801,7 @@ class McpFollowUpDirectToolTest {
             .findFirst().orElseThrow()
             .path("description").asString();
 
-        assertThat(description).contains("confirm", "끝냈다고 말하지 않고", "work_tree_list", "column finished")
+        assertThat(description).contains("user_said", "confirm", "끝냈다고 말하지 않고", "work_tree_list", "column finished")
             .doesNotContain("그 할 일을 바로 끝낸다");
     }
 
@@ -909,8 +997,28 @@ class McpFollowUpDirectToolTest {
 
 
     private void askedByHuman() {
-        ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "할 일로 적어 줘", Instant.now()));
+        asked(ChatMessage.fromUser(conversation.id(), dad.id(), "할 일로 적어 줘", Instant.now()));
+    }
+
+
+    /** 그 메시지를 지금 실행의 질문으로 남긴다. */
+    private ChatMessage asked(ChatMessage message) {
+        ChatMessage question = messages.save(message);
         questions.link(run.id(), question.id());
+        return question;
+    }
+
+
+    private ObjectNode doneSaying(String reference, String userSaid) {
+        return json.createObjectNode().put("follow_up", reference).put("user_said", userSaid);
+    }
+
+
+    private void assertConfirmedOnly(JsonNode result) {
+        assertThat(isError(result)).as(text(result)).isFalse();
+        assertThat(text(result)).contains("\"status\":\"confirm\"");
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        assertThat(cardEvents()).isEqualTo(1);
     }
 
 

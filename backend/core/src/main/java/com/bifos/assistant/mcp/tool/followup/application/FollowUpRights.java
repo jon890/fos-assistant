@@ -17,6 +17,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpRight;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /** 이 실행이 요청자의 할 일을 바로 바꾸거나 시작 글을 정해도 되는지 정한다. 기준은 {@code docs/features/agent/service-concepts/design.md} 가 갖는다. */
@@ -51,17 +52,19 @@ public class FollowUpRights {
      * 전체를 본다. 날이 바뀌면 앞 session 의 요약이 새 session 의 입력에 붙기 때문이다(follow-up-confirm-card 스펙 DECISION16).
      */
     public boolean userDirected(McpCaller caller) {
-        FollowUpRight right = rightOf(caller);
+        FollowUpRight right = rightOf(caller, null);
         return right.run() == FollowUpRight.Run.DIRECT && right.only() == null;
     }
 
 
     /**
      * 끝내기 도구가 이 실행에서 무엇을 하는가(follow-up-confirm-card 설계의 「실행 나누기」). {@link #userDirected} 가 참이면 바로 바꾸고,
-     * 그 밖에 사람의 질문이 있는 루트 실행이 바깥 글을 읽은 대화(점검 대화가 아님)에서 돌면 할 일을 바꾸지 않고 확인 카드를 만든다. 할 일의 「지금 하기」 로 시작한 일의
+     * 그 밖에 사람의 질문이 있는 루트 실행이 바깥 글을 읽은 대화(점검 대화가 아님)에서 돌면, 옮긴 말이 그 질문에 있을 때만 바로 바꾸고 아니면 할 일을 바꾸지 않고 확인 카드를 만든다(스펙 DECISION17). 할 일의 「지금 하기」 로 시작한 일의
      * 성공한 결과를 전하는 실행과 그 일의 로그인이나 결제 카드를 마치고 이어 간 실행은 그 할 일에만 같은 두 길을 쓴다. 나머지는 바꾸지 않는다.
+     *
+     * @param userSaid 모델이 사용자가 끝냈다고 한 부분이라며 옮긴 글. 이번 질문에 그대로 있는지만 보고, 무슨 뜻인지는 모델이 판단한다
      */
-    FollowUpRight rightOf(McpCaller caller) {
+    FollowUpRight rightOf(McpCaller caller, @Nullable String userSaid) {
         AgentExecution origin = caller.originExecution();
         if (!conversationRoot(origin)) {
             return FollowUpRight.NOTHING;
@@ -71,7 +74,11 @@ public class FollowUpRights {
             if (!externalRead(conversationId)) {
                 return new FollowUpRight(FollowUpRight.Run.DIRECT, null);
             }
-            return outsideCheck(conversationId) ? new FollowUpRight(FollowUpRight.Run.CONFIRM, null) : FollowUpRight.NOTHING;
+            if (!outsideCheck(conversationId)) {
+                return FollowUpRight.NOTHING;
+            }
+            boolean said = turnQuestions.typedInQuestion(origin.id(), caller.user().id(), userSaid);
+            return new FollowUpRight(said ? FollowUpRight.Run.DIRECT : FollowUpRight.Run.CONFIRM, null);
         }
         if (!outsideCheck(conversationId)) {
             return FollowUpRight.NOTHING;

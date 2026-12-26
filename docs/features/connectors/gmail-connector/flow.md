@@ -107,6 +107,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `trash_messages` | `WRITE` | 필요 | 닫았다 | 메일 휴지통으로 옮기기 | 고른 메일 최대 25통을 휴지통으로 옮긴다 |
 | `restore_messages` | `WRITE` | 필요 | 닫았다 | 휴지통의 메일 되살리기 | 휴지통의 메일 최대 25통을 꺼낸다 |
 | `send_message` | `WRITE` | 필요 | 닫았다 | 메일 보내기 | 새 메일을 보낸다 |
+| `send_file_to_self` | `WRITE` | 화면에서 확인 | 닫았다 | 내 Gmail 로 파일 보내기 | 비서에게 보이지 않는다. "내 파일" 의 파일을 연결한 계정의 주소로만 보낸다([설계](../../browser/browser-files/design.md#본인에게-보내기)) |
 | `reply_to_message` | `WRITE` | 필요 | 닫았다 | 답장 보내기 | 받은 메일의 스레드에 답장을 보낸다 |
 
 분류의 까닭이다.
@@ -144,6 +145,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `trash_messages` | `message_ids`(쉼표로 나눈 1~25개), `subjects`(같은 순서로 한 줄에 제목 하나) | `{count, message_ids}` |
 | `restore_messages` | `message_ids`, `subjects`(`trash_messages` 와 같은 모양) | `{count, message_ids}` |
 | `send_message` | `to`, `subject`, `body`, `cc`, `bcc` | `{id, thread_id}` |
+| `send_file_to_self` | `name`, `type`, `content_base64`, `address`(확인한 주소, 대조용) | `{id, email}` |
 | `reply_to_message` | `message_id`, `to`, `subject`, `body`, `cc` | `{id, thread_id}` |
 
 - **받는 사람(`to`, `cc`, `bcc`)은 쉼표로 나눈 주소만 받는다. 표시 이름을 받지 않는다.** `a@example.com, b@example.net` 모양이다. 카드에 보이는 글과 실제 받는 주소가 다르게 읽힐 길을 없앤다. 주소 하나는 ASCII 영문자, 숫자, `.!#$%&'*+/=?^_{|}~-` 로 된 이름과 `@` 와 점으로 이은 도메인이다. 그 밖의 모양은 Gmail 을 부르지 않고 `GMAIL_INVALID_INPUT` 으로 거절한다. `이름 <주소>`, 따옴표, 괄호 주석, 꺾쇠, `:` 와 `;` 가 든 그룹 문법, ASCII 밖 글자, 인코딩된 낱말(`=?utf-8?b?...?=`)이 모두 여기 든다
@@ -205,6 +207,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `GMAIL_FILTER_SCOPE_REQUIRED` | `forbidden` | `reconnect` | 필터 API 가 한도 초과가 아닌 403 으로 답했다. 두 scope 로 토큰을 다시 받아 연결 값을 바꾼다 |
 | `GMAIL_TARGET_COUNT_CHANGED` | `invalid_input` | `recheck`, 세부 `actual_count` | 승인한 수와 검색한 수가 다르다. 변경하지 않고 `actual_count` 를 알린다 |
 | `GMAIL_INVALID_INPUT` | `invalid_input` | `fix_input` | 인자가 비었거나 모양이 틀리다. 막은 라벨을 더하려 했다. Gmail API 가 400 이나 404 로 답했다 |
+| `GMAIL_ACCOUNT_CHANGED` | `forbidden` | `recheck` | 파일을 본인에게 보내기 직전에 읽은 주소가 사용자가 확인한 주소와 다르다. 보내지 않았다 |
 | `GMAIL_SEND_UNKNOWN` | `outcome_unknown` | | 보내기나 답장의 보내는 요청(`messages/send`)을 보낸 뒤 시간 안에 답이 없거나, 연결이 끊겼거나, 응답을 읽지 못했거나, Gmail API 가 5xx 로 답했다. 메일이 나갔는지 모른다. 승인 줄은 실패가 아니라 `UNKNOWN` 으로 남는다 |
 | `GMAIL_UNAVAILABLE` | `unavailable` | `retry_later` | 연결하지 못했다. 시간 안에 답이 없다. Gmail API 가 3xx, 429, 5xx 나 위에 없는 4xx 로 답했다. 403 이어도 본문의 까닭이 `userRateLimitExceeded`, `rateLimitExceeded`, `dailyLimitExceeded` 이면 호출 한도 초과라 여기 든다. 응답을 읽지 못했다. 토큰 endpoint 가 `invalid_grant` 와 `invalid_client` 밖의 오류로 답했다. 토큰 통로가 503 이나 그 밖의 실패로 답했거나 토큰 없는 본문을 줬다 |
 

@@ -602,6 +602,8 @@ function OptionPicker({
         <Button
           type="button"
           size="sm"
+          // 글자를 키우면 단추 이름이 카드보다 길어진다. 넘치지 않고 줄을 바꾼다.
+          className="max-w-full whitespace-normal"
           disabled={disabled || missing !== null}
           data-testid="purchase-choice-options-done"
           onClick={onSubmit}

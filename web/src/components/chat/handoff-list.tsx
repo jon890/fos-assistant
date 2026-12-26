@@ -134,6 +134,13 @@ export function HandoffCard({
         <p className="text-muted-foreground">
           {handoffLead(handoff)} {handoffDoneHint(handoff.need)}
         </p>
+        {handoff.authUnconfirmed ? (
+          <p data-testid="handoff-check-phone" className="break-words">
+            앞서 보낸 인증 요청이 갔는지 확인하지 못했어요. 휴대폰에 인증 요청이
+            왔는지 먼저 확인해 주세요. 왔으면 화면에서 다시 누르지 말고
+            휴대폰에서 이어 가 주세요.
+          </p>
+        ) : null}
         {handoff.note && handoff.note !== USER_ASKED_NOTE ? (
           <p data-testid="handoff-note" className="break-words">
             <span className="text-muted-foreground">

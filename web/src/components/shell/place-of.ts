@@ -1,5 +1,5 @@
 /**
- * 아래 탭 바와 옆 막대의 네 곳 가운데 지금 화면이 어느 곳인지 정한다(single-chat-ui design 「화면 틀(PR1)」).
+ * 떠 있는 메뉴의 네 곳 가운데 지금 화면이 어느 곳인지 정한다(single-chat-ui design 「화면 틀(PR1)」).
  *
  * <p>Node 테스트가 읽으므로 아이콘을 import 하지 않는다. 아이콘과 이름은 `places.ts` 가 붙인다.
  */

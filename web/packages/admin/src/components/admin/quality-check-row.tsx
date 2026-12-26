@@ -127,7 +127,10 @@ export function QualityCheckRow({
           ? PARTLY_ENVIRONMENT
           : STATUS.FAILED;
   return (
-    <li data-testid="quality-check" className="rounded-md border border-border">
+    <li
+      data-testid="quality-check"
+      className="rounded-md border border-border bg-card"
+    >
       <details
         className="group"
         open={check.status === "FAILED" ? true : undefined}

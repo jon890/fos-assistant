@@ -35,6 +35,13 @@ public interface ExecutionQuestionRepository extends Repository<AgentExecution, 
     Optional<Long> findMessageId(@Param("id") Long id);
 
 
+    /** 그 대화에서 그 질문을 이은 실행의 번호다. 다시 시도와 로그인 뒤 이어 간 실행은 원래 실행과 질문이 같다. */
+    @Query(
+        value = "select id from agent_execution where conversation_id = :conversationId and question_message_id = :messageId",
+        nativeQuery = true)
+    List<Long> findIdsByQuestion(@Param("conversationId") Long conversationId, @Param("messageId") Long messageId);
+
+
     /**
      * 그 대화에 사람의 질문 없이 Hermes 로 보낸 루트 실행이 몇 개인가(ADR-20261204 / memory-auto-save).
      *

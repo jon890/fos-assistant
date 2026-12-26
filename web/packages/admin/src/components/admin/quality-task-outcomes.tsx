@@ -100,7 +100,7 @@ export function QualityTaskOutcomes() {
                 판정 대기 {NUMBER.format(connector.pending)}건
               </span>
             </div>
-            <div className="min-w-0 rounded-md border border-border">
+            <div className="min-w-0 rounded-md border border-border bg-card">
               <Table aria-label={`${connector.title} 주별 판정`}>
                 <TableHeader className="bg-muted">
                   <TableRow className="hover:bg-transparent">

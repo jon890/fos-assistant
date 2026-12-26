@@ -1,9 +1,9 @@
 # Java / Gradle
 backend/build/
 backend/shared/build/
-backend/crypto/build/
 backend/user/build/
 backend/core/build/
+backend/quality/build/
 backend/admin/build/
 backend/app/build/
 backend/.gradle/

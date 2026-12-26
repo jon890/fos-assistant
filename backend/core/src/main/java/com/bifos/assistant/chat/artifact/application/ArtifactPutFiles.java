@@ -93,6 +93,22 @@ public class ArtifactPutFiles {
     }
 
 
+    /**
+     * 사용자의 브라우저가 받은 파일을 요청자의 「내 파일」 에 넣는다. 거절은 {@link ArtifactVaultService#keep} 과 같다.
+     *
+     * @param name 받은 파일의 이름. 폴더로 읽히는 글자는 밑줄로 바꾼다
+     */
+    public ArtifactKept putFromBrowser(Long ownerUserId, Long conversationId, String name, byte[] bytes, String title, Duration wait) {
+        return vault.keep(ownerUserId, conversationId, VaultOrigin.PUT_BROWSER, name.replaceAll("[/\\\\\\p{Cntrl}]", "_"), bytes, title, null, wait);
+    }
+
+
+    /** 이름의 확장자로 보아 받는 형식인가. 본문이 형식과 맞는지는 넣을 때 본다. */
+    public boolean accepts(String name) {
+        return VaultFileType.of(name).isPresent();
+    }
+
+
     /** 파일 하나의 상한이다. 실행 공간에서 읽을 때 이보다 큰 파일은 읽지 않는다. */
     public long maxFileBytes() {
         return properties.maxFileBytes();

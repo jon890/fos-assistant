@@ -97,6 +97,7 @@ test("도구를 나누어도 MCP 목록의 등록 순서를 유지한다", async
       "apply_labels_to_query",
       "trash_messages",
       "restore_messages",
+      "send_file_to_self",
     ]);
   });
 });

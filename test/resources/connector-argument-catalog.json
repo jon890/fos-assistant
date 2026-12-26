@@ -126,8 +126,15 @@
         ]
       }
     ],
-    "version": "0.3.1",
+    "version": "0.4.0",
     "changes": [
+      {
+        "version": "0.4.0",
+        "date": "2026-12-26",
+        "items": [
+          "내 파일에 저장한 문서를 연결한 내 Gmail 주소로 보낼 수 있어요. 누를 때마다 확인하고 다른 주소로는 보내지 않아요"
+        ]
+      },
       {
         "version": "0.3.1",
         "date": "2026-12-25",
@@ -141,13 +148,6 @@
         "items": [
           "메일에 붙은 PDF, 텍스트, CSV, HTML, 일정, 워드, 엑셀 파일의 글자를 읽어요. 사진이나 암호가 걸린 파일처럼 읽지 못하면 까닭을 알려 줘요"
         ]
-      },
-      {
-        "version": "0.2.7",
-        "date": "2026-12-24",
-        "items": [
-          "비서가 메일 일에 맞는 도구를 더 잘 찾아요"
-        ]
       }
     ],
     "changelog_url": "https://github.com/jon890/fos-assistant/blob/main/connectors/gmail/CHANGELOG.md",
@@ -155,6 +155,11 @@
       "tool": "search_messages",
       "noun": "메일",
       "link": "https://mail.google.com/mail/#all/{id}"
+    },
+    "file_send": {
+      "label": "내 Gmail 로 보내기",
+      "max_bytes": 17825792,
+      "address": "email"
     },
     "tools": {
       "get_profile": {
@@ -284,6 +289,24 @@
           "body": "본문",
           "cc": "참조",
           "bcc": "숨은 참조"
+        }
+      },
+      "send_file_to_self": {
+        "risk": "WRITE",
+        "approval": "required",
+        "title": "내 Gmail 로 파일 보내기",
+        "grant": false,
+        "outbound": true,
+        "conversation_grant": false,
+        "identifiers": [],
+        "control_plane_only": true,
+        "description": "Send one of the user's own files to the connected Gmail address itself. 사용자가 화면에서 확인한 파일 하나를 연결한 계정 자신의 주소로 보냅니다. 받는 사람을 정하는 칸이 없습니다. name은 파일 이름, type은 파일 형식, content_base64는 파일 내용입니다. address는 사용자가 확인한 주소이고, 연결한 계정의 주소와 다르면 보내지 않습니다. 보낸 메일의 id와 받은 주소 email을 돌려줍니다.",
+        "summary": "내 파일의 파일을 연결한 내 Gmail 주소로만 보내요. 화면에서 누를 때마다 확인하고, 비서는 쓸 수 없어요.",
+        "arg_labels": {
+          "name": "파일 이름",
+          "type": "파일 형식",
+          "content_base64": "파일 내용",
+          "address": "확인한 주소"
         }
       },
       "reply_to_message": {

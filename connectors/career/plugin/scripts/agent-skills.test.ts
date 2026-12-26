@@ -535,8 +535,102 @@ test("LinkedIn 반영은 저장을 넘기기 카드로 넘기지 않고 선택 �
   expect(section).toContain("다른 확인 방법이 적혀 있어도 이 순서를 따른다");
   expect(section).toContain("`ask_user`");
   expect(section).toContain("답을 받기 전에는 「저장」 을 누르지 않는다");
-  expect(section).not.toContain("7번의 질문을 결과 끝에 남기고 실행을 끝낸다.");
   expect(section).toContain("승인 카드나 넘기기 카드를 띄워 대신하지 않는다");
+});
+
+/** `career-connector` 의 LinkedIn 절에서 `### 제목` 아래 글만 꺼낸다. */
+function linkedinPart(title: string): string {
+  const connector = readFileSync(
+    join(agentRoot, "career-connector", "SKILL.md"),
+    "utf8",
+  );
+  const section =
+    connector.split("## LinkedIn 프로필 반영")[1]?.split("\n## ")[0] ?? "";
+  const part = section.split(`### ${title}\n`)[1]?.split("\n### ")[0];
+  expect(part, title).toBeDefined();
+  return part!;
+}
+
+test("LinkedIn 반영은 모든 절의 표를 보이고 한 번만 묻고, 절 사이에는 묻지 않는다", () => {
+  // 사용자 결정(2026-12-26): 절마다 물으면 다섯 절에 다섯 번 답해야 했다.
+  const confirm = linkedinPart("한 번 확인받기");
+  expect(confirm).toContain("모든 절의 변경 전후 표를 한 번에 보인다");
+  expect(confirm).toContain("「모두 저장」 과 「그만」");
+  expect(confirm).toContain("절 사이에는 묻지 않는다");
+  expect(confirm).toContain("아무것도 저장하지 않는다");
+  expect(confirm).toContain("승인을 받은 뒤에 고쳐도 같다");
+  expect(confirm).toContain("표에 없던 값과 새로 지은 글은 넣지 않는다");
+  const save = linkedinPart("절마다 넣기");
+  expect(save).not.toContain("<question");
+  expect(save).not.toContain("ask_user");
+  expect(save).not.toContain("저장 확인 대기");
+});
+
+test("LinkedIn 반영은 저장 직전에 화면 값을 표와 대조하고, 다르면 저장하지 않고 멈춘다", () => {
+  const save = linkedinPart("절마다 넣기");
+  const compare = save.indexOf("저장하기 직전에 편집 화면을");
+  const press = save.indexOf("「저장」 하나만 담아");
+  expect(compare).toBeGreaterThan(-1);
+  expect(press).toBeGreaterThan(compare);
+  expect(save).toContain("하나라도 다르면 「저장」 을 누르지 않고 멈춘다");
+  expect(save).toContain("표를 만든 뒤 사이트의 값이 바뀌었으면 멈춘다");
+  const stop = linkedinPart("멈추기");
+  expect(stop).toContain("넣은 절, 멈춘 절과 까닭");
+  expect(stop).toContain("남은 절을 알린다");
+  expect(stop).toContain("앞의 승인을 쓰지 않는다");
+});
+
+test("LinkedIn 반영을 이어 받으면 승인받은 표를 다시 묻지 않고 저장된 절을 두 번 넣지 않는다", () => {
+  const resume = linkedinPart("이어서 맡겨질 때");
+  expect(resume).toContain("표를 다시 보이거나 묻지 않는다");
+  expect(resume).toContain("「넣음」 인 절은 다시 넣지 않는다");
+  expect(resume).toContain("「저장 중」 인 절은 저장됐는지 모르는 것이다");
+  // 맡겨져 돌 때 결과 글은 질문 카드에 보이지 않는다. 표를 줄이면 사용자가 보지 못한 글을 승인하게 된다.
+  const ask = linkedinPart("맡겨져 돌 때 묻기");
+  expect(ask).toContain("줄이거나 앞부분만 적지 않는다");
+  expect(ask).toContain("결과 글에 표 전체와 질문");
+});
+
+test("LinkedIn 표를 결과 글로 넘길 때 서버 상한보다 작게 묶고, 사용자에게 전부 보인 절만 저장한다", () => {
+  // 서버는 맡긴 결과를 step-input-max-chars 에서 자른다. 스킬의 상한은 그 절반보다 작아야 한다.
+  const settings = readFileSync(
+    join(
+      import.meta.dir,
+      "../../../../backend/core/src/main/resources/application.yml",
+    ),
+    "utf8",
+  );
+  const server = Number(settings.match(/step-input-max-chars: (\d+)/)?.[1]);
+  const ask = linkedinPart("맡겨져 돌 때 묻기");
+  const limit = Number(
+    ask.match(/합쳐 ([\d,]+)자까지만/)?.[1]?.replaceAll(",", ""),
+  );
+  expect(limit).toBeGreaterThan(0);
+  expect(limit).toBeLessThan(server / 2);
+  expect(ask).toContain("나머지 절은 「아직 안 보임」 으로 적는다");
+  expect(ask).toContain("「모두 저장」 은 이름이 적힌 절에만 쓴다");
+  expect(ask).toContain("묶음마다 한 번 확인받는다");
+  expect(ask).toContain("앞 묶음의 승인을 다음 묶음에 쓰지 않는다");
+  expect(linkedinPart("절마다 넣기")).toContain(
+    "상태가 「대기」 인 절만 넣는다",
+  );
+  // 사용자에게 바로 답하는 대화는 나누지 않고 한 번만 묻는다.
+  expect(linkedinPart("한 번 확인받기")).not.toContain("묶음");
+});
+
+test("LinkedIn 저장이 넘기기 카드로 간 절은 이어 받을 때 비교만 하고 다시 저장하지 않는다", () => {
+  const handoff = linkedinPart("절마다 넣기")
+    .split("\n")
+    .find((line) => line.includes("`handed_off`"));
+  expect(handoff).toContain("그 절을 「넘김」 으로 바꿔 적고");
+  const resume = linkedinPart("이어서 맡겨질 때")
+    .split("\n")
+    .find((line) => line.includes("「넘김」 인 절은"));
+  expect(resume).toContain("비교만 한다");
+  expect(resume).toContain("값이 그대로거나 다르면 「실패」 로 적고 멈춘다");
+  expect(resume).toContain(
+    "「저장」 을 다시 누르거나 넘기기 카드를 다시 띄우지 않는다",
+  );
 });
 
 // 정식 분석이 아니라고 밝히고 웹 검색으로 이어 가는 스킬이다(코디네이터 대리 2026-12-26, 사용자 확인 전).

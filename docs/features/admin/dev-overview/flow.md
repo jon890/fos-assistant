@@ -1,8 +1,8 @@
 # 개발 현황의 흐름
 
-웹 이미지를 만들 때 배포 커밋의 문서를 이미지에 넣고, 로그인한 사용자가 "개발 문서" 화면에서 로드맵과 문서 목록을 열어 읽을 때까지의 흐름이다.
+웹 이미지를 만들 때 배포 커밋의 문서를 이미지에 넣고, 관리자가 "개발 문서" 화면에서 로드맵과 문서 목록을 열어 읽을 때까지의 흐름이다.
 
-대조: 2026-12-08 (main d4d538a55)
+대조: 2026-12-26 (main 1af562c3d)
 
 기능의 핵심과 처음 볼 곳은 [README](README.md) 가, 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md) 가 갖는다.
 
@@ -13,9 +13,12 @@ config:
 ---
 flowchart TD
   build[웹 이미지가 배포 커밋의 네 docs 폴더를 복사하고 SOURCE_COMMIT 을 받는다]:::web
-  open[로그인한 사용자가 설정에서 개발 문서를 연다]:::web
+  open[관리자가 요약 화면에서 개발 문서를 연다]:::web
   login{로그인했나}:::web
   toLogin[로그인 화면으로 간다]:::web
+  role{관리자인가}:::web
+  toChat[문서를 읽지 않고 대화로 간다]:::web
+  unknown[문서 대신 안내를 보인다]:::web
   roadmap[첫 화면은 prd.md 의 로드맵, 옆에 문서 목록과 커밋 링크]:::web
   pick{고른 경로가 목록에 있나}:::web
   render[react-markdown 으로 그리고 mermaid 는 그 문서를 열 때만 불러 그린다]:::web
@@ -26,7 +29,10 @@ flowchart TD
 
   build --> open --> login
   login -- 아니오 --> toLogin
-  login -- 예 --> roadmap --> pick
+  login -- 예 --> role
+  role -- 아니오 --> toChat
+  role -- 읽지 못함 --> unknown
+  role -- 예 --> roadmap --> pick
   pick -- 예 --> render --> link
   pick -- 아니오 --> notFound
   link -- 예 --> inside
@@ -38,7 +44,7 @@ flowchart TD
   classDef plugin fill:#fce7f3,stroke:#be185d
 ```
 
-색은 층이다. 파랑은 웹 화면과 그 이미지다. Control Plane 과 Hermes 는 거치지 않는다.
+색은 층이다. 파랑은 웹 화면과 그 이미지다. 문서는 Control Plane 과 Hermes 를 거치지 않는다. 역할만 Control Plane 의 내 정보에서 읽는다.
 
 | 단계 | 맡는 층 | 자세한 절 |
 | --- | --- | --- |
@@ -48,13 +54,16 @@ flowchart TD
 
 ## 멈춤과 실패
 
-- 목록에 없는 경로는 404 다.
+- 관리자가 아니면 어느 주소든 대화로 간다. 목록에 없는 경로도 같다.
+- 역할을 읽지 못하면 "계정 정보를 읽지 못했어요" 안내만 보인다.
+- 목록에 없는 경로는 관리자에게 404 다.
 - `SOURCE_COMMIT` 이 40자리 소문자 16진수가 아니면 커밋 링크 대신 "커밋 정보 없음" 을 보인다.
 - mermaid 문법이 틀린 블록만 원문과 "그림을 그리지 못했어요" 가 보인다.
 
 ## 개발 문서 화면
 
-로그인한 사용자는 역할과 상관없이 이름 메뉴의 「설정」 에서 「개발 문서」(`/dev-docs`)를 연다. 로그인하지 않았으면 로그인 화면으로 간다.
+관리자는 관리자 요약 화면(`/admin`)의 「개발 문서」 로 `/dev-docs` 를 열고, 화면은 관리자 틀에서 보인다. 관리자가 아닌 사용자의 설정에는 줄이 없고, 주소를 직접 열면 대화로 간다. 로그인하지 않았으면 로그인 화면으로 간다.
+서버는 page 마다 문서 폴더를 읽기 전에 역할을 확인하므로(`web/src/lib/dev-docs/access.ts`) 화면을 옮기거나 미리 읽는 요청의 응답에도 문서 내용이 없다.
 첫 화면은 [`docs/prd.md`](../../../prd.md) 의 「로드맵」 절이고, 옆(좁은 화면은 위)에 문서 목록이 있다. 머리에 그 문서를 담은 커밋의 앞 7자리가 GitHub 커밋 링크로 보인다. 고치는 단추는 없고 고치기는 PR 로 한다.
 
 | 묶음 | 담는 것 |
@@ -69,7 +78,7 @@ flowchart TD
 - 본문은 react-markdown 의 기본값으로 그려 문서 안의 HTML 이 돌지 않는다. 목록 안 문서를 가리키는 링크는 화면 안으로 가고 `#절` 로 내려간다. 목록 밖 파일(코드, README, 그림)은 같은 커밋의 GitHub 파일을 새 탭으로 연다. 그림은 그리지 않고 「그림: <이름>」 링크로 바꾼다.
 - mermaid 블록은 그 문서를 열 때만 mermaid 를 불러 그린다. 손그림을 지원하는 그림 종류(flowchart, state 등)는 손그림과 `classDef` 색, sequence 는 기본 모양이다. 어두운 테마에서도 흰 바탕에 그린다. 문법이 틀린 블록만 원문과 「그림을 그리지 못했어요」 가 보인다. 그림을 누르면 화면을 덮는 창에서 원래 크기로 보인다([app-shell spec](../../chat/app-shell/spec.md) 의 DECISION26).
 
-`web/test/unit/dev-docs-*.test.ts` 와 `web/test/browser/dev-docs.spec.ts` 가 확인한다.
+`web/test/unit/dev-docs-*.test.ts`, `web/test/node/dev-docs-access.test.ts` 와 `web/test/browser/dev-docs.spec.ts` 가 확인한다.
 
 ## 이미지에 담는 방식
 

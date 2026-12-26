@@ -2,14 +2,14 @@
 
 상태: 구현됨
 
-PC 와 휴대폰 모두 기본 대화 하나로 일을 맡기고, 휴대폰은 아래 탭 바(대화, 할 일, 연결, 설정)로 오가는 기능이다. 합의한 변경과 단계는 [스펙](spec.md)과 [설계](design.md)가 갖고, 이 파일은 지금 동작하는 것만 적는다.
+PC 와 휴대폰 모두 기본 대화 하나로 일을 맡기고, 떠 있는 메뉴(대화, 할 일, 연결, 설정)로 오가는 기능이다. 합의한 변경과 단계는 [스펙](spec.md)과 [설계](design.md)가 갖고, 이 파일은 지금 동작하는 것만 적는다.
 
 covers: `web/src/components/shell/places.tsx`, `web/src/components/shell/place-of.ts`, `web/src/components/shell/mobile-top-bar.tsx`, `web/src/components/shell/chat-chrome.tsx`, `web/src/components/shell/use-keyboard-viewport.ts`, `web/src/components/shell/settings-account.tsx`, `web/src/components/use-cases/use-case-list.tsx`, `web/src/components/use-cases/use-case-look.tsx`, `web/src/lib/use-cases.ts`, `web/src/lib/todo.ts`
 
 ## 요구
 
 - 대화는 기본 대화(대화방) 하나다. 대화 목록, "새 대화", 대화 검색, 새 대화 단축키가 없다. `/now` 는 `/` 로 넘기고 `/` 가 기본 대화를 연다. `/new` 넘기기는 2026-12-15 에 지웠다(사용자 결정). `/notifications` 는 [알림 화면](../notifications/README.md) 이다. 서버 판정은 [대화와 대기열](../chat/flow.md) 의 "이어 쓸 수 없는 대화" 가 갖는다
-- 휴대폰(`md` 미만)은 아래 탭 바, 넓은 화면은 왼쪽 옆 막대에 같은 네 곳을 같은 순서로 둔다. 옛 "맡길 일" 곳(`/use-cases`)은 2026-12-18 에 없앴고 그 주소는 찾을 수 없는 화면이다([맡길 일 목록](../../agent/task-catalog/README.md)). 둘째 곳 "할 일" 은 [할 일 화면](../todo-screen/README.md) 이다. 화면 틀의 규칙은 [`web/docs/code-architecture.md`](../../../../web/docs/code-architecture.md) 의 "화면 틀" 이 갖는다
+- 메뉴는 화면 위에 떠 있다. 휴대폰(`md` 미만)은 아래, 넓은 화면은 위쪽 가운데이고 같은 네 곳을 같은 순서로 둔다. 옛 "맡길 일" 곳(`/use-cases`)은 2026-12-18 에 없앴고 그 주소는 찾을 수 없는 화면이다([맡길 일 목록](../../agent/task-catalog/README.md)). 둘째 곳 "할 일" 은 [할 일 화면](../todo-screen/README.md) 이다. 화면 틀의 규칙은 [`web/docs/code-architecture.md`](../../../../web/docs/code-architecture.md) 의 "화면 틀" 이 갖는다
 - 설정에 "대화" 묶음(작업 기록, 예약 작업, 기억)과 "계정" 묶음(`ADMIN` 만 관리자 화면, 로그아웃)이 있다. 화면 밝기는 [화면 모양](../../platform/ui-redesign/README.md) 화면에 있다. 옛 지난 대화 주소는 [지난 대화 정리](../history-removal/README.md)가 다룬다
 - 맡긴 일의 진행 중과 확인 필요는 휴대폰 위 막대(넓은 화면은 대화 머리 줄)의 이름 아래 한 줄로 센다. 확인할 카드는 모두 대화 흐름에 있다([확인할 카드는 대화 흐름에 두기](../chat-flow-only/README.md)). 챙기는 할 일과 끝난 일은 메인 내비게이션의 [할 일 화면](../todo-screen/README.md) 이 보이고 대화 옆 할 일 패널과 "할 일" 단추는 없다. 휴대폰의 기본 대화에는 머리 줄이 없다. 아래 "위 막대 한 줄"
 - 사용 사례(템플릿) 카드는 할 일 화면의 "추천" 탭과 연결 화면의 서비스 카드 예시에 있다. 아래 "템플릿 카드"

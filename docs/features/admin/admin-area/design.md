@@ -6,7 +6,7 @@
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | `web/src/components/shell/admin-shell.tsx` 의 평평한 `LINKS` 를 묶음 셋의 목록으로 바꾼다. 묶음 제목은 링크가 아닌 글자로 그린다. 「요약」(`/admin`)은 주소가 정확히 같을 때만 골라진 것으로 친다. 하위 주소까지 고르면 모든 관리자 화면에서 「요약」 이 함께 골라진다. 실행 하나의 화면을 「사용량과 비용」 으로 치는 규칙은 그대로 둔다 |
+| REQ1 | `web/src/components/shell/admin-shell.tsx` 가 다섯 줄과 줄마다의 탭을 목록 하나로 갖는다. 탭은 저장한 주소를 그대로 여는 링크이고, 화면 전환 밖의 본문 위쪽에 한 번 그린다. 줄은 그 탭 가운데 하나의 주소이면 골라진 것으로 친다. 「요약」(`/admin`)은 주소가 정확히 같을 때만 골라진 것으로 친다. 하위 주소까지 고르면 모든 관리자 화면에서 「요약」 이 함께 골라진다. 실행 하나의 화면을 「비용」 으로 치는 규칙은 그대로 둔다 |
 | REQ2 | 같은 파일에서 `md` 미만은 가로 줄 대신 `components/ui/sheet.tsx` 의 서랍을 쓴다. 일반 화면 틀(`app-shell.tsx`)의 서랍과 같은 부품, 같은 방향(왼쪽)이다. 링크를 누르면 서랍을 닫는다. 바깥 누르기와 `Esc` 는 Radix 가 처리한다. 넓은 화면의 세로 메뉴는 지금 그대로다 |
 | REQ3 | `web/src/app/admin/page.tsx` 의 넘기기를 없애고 요약 화면을 그린다. 머리(제목 「요약」, 설명 한 줄)와 카드 둘은 클라이언트 부품이 그린다. 이름 메뉴의 「관리자 화면」 은 이미 `/admin` 으로 간다(바꾸지 않는다) |
 | REQ4 | Control Plane 에 `GET /api/v1/admin/overview/failures` 를 더한다. 그룹 사용자들의 루트 실행 가운데 7일 안의 실패를 세고 최근 세 건을 낸다. 웹은 `/api/admin/overview/failures` 경유로 읽는다 |
@@ -17,7 +17,7 @@
 
 ## 책임과 경계
 
-- **web `admin-shell.tsx`** 가 관리자 메뉴의 목록, 골라진 줄 판단, 서랍을 갖는다. 메뉴 목록을 다른 파일에 나누지 않는다. 지금도 이 파일이 목록의 원본이다([`web/docs/code-architecture.md`](../../../../web/docs/code-architecture.md) 의 「관리자 영역의 틀」).
+- **web `admin-shell.tsx`** 가 관리자 메뉴의 목록과 탭, 골라진 줄 판단, 서랍을 갖는다. 메뉴 목록을 다른 파일에 나누지 않는다. 지금도 이 파일이 목록의 원본이다([`web/docs/code-architecture.md`](../../../../web/docs/code-architecture.md) 의 「관리자 영역의 틀」).
 - **web 요약 부품**(`components/admin/` 아래)이 카드 둘의 읽기와 다시 읽기를 갖는다. `AdminWorkspaceList` 의 「읽기, 실패면 안내와 다시 읽기」 모양을 따른다.
 - **backend `admin.usage`** 가 두 엔드포인트와 그룹 범위를 정한다. `admin` 은 기능의 `application` 과 `application.dto` 만 부른다([`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 `ADMIN_USES_ONLY_FEATURE_APPLICATION`). 새 하위 기능을 만들지 않고 기존 `admin.usage` 에 `application` 을 더한다. 두 카드 모두 사용량 기록을 읽는 화면이기 때문이다.
 - **`usage`** 가 실패의 정의와 질의, 월 합계 계산을 갖는다. 그룹이라는 개념은 모르고 사용자 번호 목록만 받는다. 그룹의 사용자를 고르는 일은 `user` 가 한다.
@@ -58,8 +58,8 @@
 | --- | --- |
 | `app/admin/page.tsx` | 넘기기 대신 요약 부품을 그린다 |
 | `app/api/admin/overview/failures/route.ts`, `.../monthly/route.ts` | Control Plane 으로 그대로 넘긴다(`app/api/admin/workspaces/route.ts` 와 같은 모양) |
-| `components/admin/admin-overview.tsx` | 머리와 카드 둘. 카드마다 읽기, 실패, 다시 읽기 상태를 따로 갖는다 |
-| `components/shell/admin-shell.tsx` | 묶음 메뉴와 서랍 |
+| `components/admin/admin-overview.tsx` | 머리와 카드 둘, 그 아래 「개발 문서」(`/dev-docs`) 링크. 카드마다 읽기, 실패, 다시 읽기 상태를 따로 갖는다 |
+| `components/shell/admin-shell.tsx` | 다섯 줄 메뉴와 탭, 서랍 |
 
 카드 안의 시각은 `formatWhen`, 에이전트 이름이 없을 때는 `agentLabel`(`web/packages/shared/src/lib/format.ts`)을 쓴다. 실행 기록 표와 같은 함수다. 금액은 `formatAmount` 로 쓴다(요약 탭과 같다).
 
@@ -75,7 +75,7 @@
 
 | 요구사항 | 경계와 환경 |
 | --- | --- |
-| REQ1, REQ2 | 브라우저 테스트(`web/test/browser/admin-area.spec.ts`)를 넓은 화면과 휴대폰 두 프로젝트로 돌린다. 묶음 제목과 줄 순서, 골라진 줄, 서랍 열고 닫기, 가로 넘침 없음 |
+| REQ1, REQ2 | 브라우저 테스트(`web/test/browser/admin-area.spec.ts`)를 넓은 화면과 휴대폰 두 프로젝트로 돌린다. 줄과 탭의 순서, 기능마다 메뉴와 저장한 주소로 열기, 골라진 줄과 탭, 서랍 열고 닫기, 가로 넘침 없음 |
 | REQ3, REQ6 | 같은 브라우저 테스트. `/admin` 이 넘어가지 않고 카드 둘이 보이는지, 이름 메뉴 입구가 요약으로 오는지, `MEMBER` 역할이 홈으로 가는지. 한 카드 실패는 테스트에서 그 API 경로만 가로채 실패시켜 본다 |
 | REQ4 | backend 통합 테스트(H2)가 실패 조건(상태 실패, 오류 코드만 있음, 도는 중, 자식 실행), 기간 경계(서울 날짜 6일 전 0시 앞뒤), 다른 그룹 제외, `mine` 을 본다. 컨트롤러 테스트가 `MEMBER` 역할의 403 을 본다. 브라우저 테스트가 다른 사용자의 줄이 링크가 아닌지 본다 |
 | REQ5 | backend 테스트가 두 사용자의 월 합계가 사용자별 합계의 합인지, 사용자 한 명이면 기존 `monthly-cost` 와 같은지 본다. backend 테스트가 `incomplete` 가 세 경우마다 참이 되는지 본다. 웹 단위 테스트나 브라우저 테스트가 `incomplete` 일 때만 안내 줄이 보이는지 본다 |

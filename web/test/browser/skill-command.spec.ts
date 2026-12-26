@@ -151,7 +151,7 @@ test.describe("스킬을 올린 에이전트", () => {
   test("슬래시 목록에서 스킬을 고르거나 이름을 적어 커맨드로 보내고 없는 이름은 알린다 @both", async ({
     page,
   }, testInfo) => {
-    await test.step("없는 이름은 입력창 아래에 알리고 글을 남기며, 다음 보내기에서 지운다. /usr/bin 은 칩 없이 보낸다", async () => {
+    await test.step("없는 이름은 입력창 위에 알리고 글을 남기며, 다음 보내기에서 지운다. /usr/bin 은 칩 없이 보낸다", async () => {
       await startWith(page, SKILL_AGENT_CODE);
       const input = composer(page);
 
@@ -168,9 +168,9 @@ test.describe("스킬을 올린 에이전트", () => {
       expect(inputBox, "입력창의 자리를 읽지 못했다").not.toBeNull();
       expect(noticeBox, "알림의 자리를 읽지 못했다").not.toBeNull();
       expect(
-        noticeBox!.y,
-        "알림이 입력창 아래에 있지 않다",
-      ).toBeGreaterThanOrEqual(inputBox!.y + inputBox!.height);
+        noticeBox!.y + noticeBox!.height,
+        "알림이 입력창 위에 있지 않다",
+      ).toBeLessThanOrEqual(inputBox!.y);
 
       await input.fill("/usr/bin 은 뭐야");
       await input.press("Enter");

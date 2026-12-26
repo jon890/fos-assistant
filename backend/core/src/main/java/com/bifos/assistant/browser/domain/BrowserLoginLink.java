@@ -22,6 +22,8 @@ public interface BrowserLoginLink {
         RESUME,
         CLEAR,
         CLOSE,
+        /** 값을 넣은 문서를 떠난 전용 로그인 창을 일반 탭으로 바꾼다. 떠난 것을 확인하지 못하면 거절한다. */
+        RELEASE,
         MARKED
     }
 

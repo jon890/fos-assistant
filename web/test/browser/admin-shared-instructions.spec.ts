@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
-import { clickAndWaitForResponse, openAdminMenu } from "./helpers.ts";
+import { clickAndWaitForResponse, expectAdminPlace } from "./helpers.ts";
 
 /**
  * 관리자 「공통 지침」 화면(docs/features/admin/shared-instructions/spec.md 의 REQ8 부터 REQ13)을 본다.
@@ -444,16 +444,11 @@ test("공통 지침 저장은 충돌, 재시작, 늦은 응답에도 쓰던 글�
 test("공통 지침 목록은 절마다 고침과 경고를 보이고 미리보기와 평가 시작으로 이어진다 @both", async ({
   page,
 }, testInfo) => {
-  await test.step("비서 설정 아래 공통 지침 줄이 있고 목록은 절마다 한 줄, 고친 절은 고침과 고친 사람을 보인다", async () => {
+  await test.step("관리자 메뉴의 비서 아래 공통 지침 탭이 있고 목록은 절마다 한 줄, 고친 절은 고침과 고친 사람을 보인다", async () => {
     await stub(page);
     await page.goto("/admin/instructions");
 
-    const menu = await openAdminMenu(page, testInfo);
-    await expect(menu.getByRole("link", { name: "공통 지침" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    await page.keyboard.press("Escape");
+    await expectAdminPlace(page, testInfo, "비서", "공통 지침");
 
     const table = page.getByRole("table", { name: "공통 지침 절" });
     await expect(table.locator("tbody tr")).toHaveCount(sections().length);

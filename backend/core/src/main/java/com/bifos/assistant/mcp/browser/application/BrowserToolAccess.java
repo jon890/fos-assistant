@@ -14,10 +14,12 @@ import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -166,6 +168,26 @@ public class BrowserToolAccess {
         }
         return Optional.of(McpToolService.jsonFailure(Map.of("status", "read_only", "message", "브리핑의 웹 서비스를 읽기만 하는 일이라 " + what + "."),
             ToolFailureText.alternative("read_only", "이 서비스는 그만 읽고 읽지 못했다고 알린다")));
+    }
+
+
+    /**
+     * 등록부의 브라우저 도구가 일을 시작하기 전에 막힌 까닭이다. 읽기만 하는 범위, 브라우저 사용 설정, 차례를 이 순서로 본다. 막히지 않았으면 비어 있다.
+     *
+     * @param what 읽기만 하는 범위라서 하지 않은 일의 글. 마침표를 붙이지 않는다
+     */
+    public Optional<McpToolResult> closed(McpCaller caller, AgentControlStatus status, String what) {
+        return readOnlyScope(caller, what)
+            .or(() -> status.allowed() ? turn(caller)
+                : Optional.of(McpToolService.jsonFailure(refusal(caller, status), ToolFailureText.askUser(status.name().toLowerCase(Locale.ROOT)))))
+            .map(BrowserToolAccess::typed);
+    }
+
+
+    /** 옛 도구가 쓰는 결과의 꼴을 등록부의 결과로 바꾼다. */
+    private static McpToolResult typed(Map<String, Object> result) {
+        Map<?, ?> content = (Map<?, ?>)((List<?>)result.get("content")).getFirst();
+        return new McpToolResult((String)content.get("text"), Boolean.TRUE.equals(result.get("isError")));
     }
 
 

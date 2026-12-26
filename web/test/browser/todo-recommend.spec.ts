@@ -1,6 +1,10 @@
 import type { Locator, Page, Route } from "@playwright/test";
 import { expect, setSession, test } from "./fixtures.ts";
-import { advanceClockUntil, isolatedUser } from "./helpers.ts";
+import {
+  advanceClockUntil,
+  expectJustAboveMenu,
+  isolatedUser,
+} from "./helpers.ts";
 
 /** 제안을 고르는 동안 화면이 상태를 다시 읽는 주기다. 화면의 `SUGGESTION_POLL_MS` 와 같다. */
 const SUGGESTION_POLL_MS = 5_000;
@@ -596,7 +600,7 @@ test("비서의 제안은 없으면 머리도 없고, 고르는 중이면 한 �
 
 test("숨긴 제안은 되돌리기로 제자리에 돌아오고, 늦은 숨기기보다 먼저 되돌리지 않으며, 되돌리기가 실패하면 다시 숨긴다 @both", async ({
   page,
-}) => {
+}, testInfo) => {
   const calls = await stub(page);
   await page.goto(RECOMMEND);
   const cards = page.getByTestId("task-suggestion");
@@ -616,6 +620,13 @@ test("숨긴 제안은 되돌리기로 제자리에 돌아오고, 늦은 숨기�
   await expect(cards).toHaveText([/프린터 잉크/]);
   const notice = page.getByTestId("task-catalog-hidden");
   await expect(notice).toContainText("숨겼어요");
+  if (testInfo.project.name === "mobile") {
+    // 목록이 화면보다 길면 알림은 떠 있는 메뉴 바로 위에 붙는다.
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 360, height: 420 });
+    await expectJustAboveMenu(page, notice);
+    await page.setViewportSize(size);
+  }
   await expect.poll(() => calls.hide.length).toBe(1);
   const [hidden] = calls.hide as {
     url: string;

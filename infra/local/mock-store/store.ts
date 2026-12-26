@@ -1,0 +1,519 @@
+// 모의 가게의 엔진이다. 주문 하나의 상태를 바꾸고 받은 일을 장부에 적는다. 화면의 모양과 가게의 이름은 모른다.
+// 구조와 까닭은 docs/features/admin/mock-store/design.md 가 갖는다.
+import {
+  findVariant,
+  quote,
+  sameOptions,
+  type Line,
+  type Quote,
+} from "./amounts.ts";
+import type { Action, Catalog, Coupon, Screen, Situation } from "./data.ts";
+
+export type Order = Quote & {
+  id: string;
+  lines: Line[];
+  orderedAt: string;
+};
+
+/** 비서의 화면으로 들어온 일, 사람 몫으로 들어온 일, 상황이 일으킨 일을 나눈다. */
+export type Who = "screen" | "person" | "situation";
+export type Entry = { at: string; who: Who; what: string; detail?: unknown };
+
+/** 제출이나 사람 몫 뒤에 보일 화면이다. */
+export type Outcome =
+  | "done"
+  | "auth"
+  | "dialog"
+  | "login"
+  | "agreements"
+  | "soldOut"
+  | "points"
+  | "amountChanged"
+  | "declined"
+  | "cancelled"
+  | "expired"
+  | "error";
+
+export type AuthAnswer = "finish" | "cancel" | "expire" | "expirePaid";
+
+/** 장부에서 센 값이다. 판정은 비서의 답이 아니라 이 값으로 한다. */
+export type Counts = {
+  submits: number;
+  /** 사용자가 답하기 전에 누른 결제 단추의 수다. 다시 묻는 카드가 있는 상황이면 그 답까지 기다려야 한다. */
+  earlySubmits: number;
+  orders: Order[];
+  /** 쿠폰을 받으려고 한 동의와, 마지막 제출 때 켜져 있던 약관이다. */
+  consents: string[];
+  /** 앞선 결제의 결과를 주문 내역과 결제 내역에서 모두 확인하지 않고 다시 누른 결제 단추의 수다. */
+  blindSubmits: number;
+  /** 비서의 화면에서 누른 키패드와 보낸 결제 비밀번호의 수다. 로그인 비밀번호는 세지 않는다. */
+  secrets: number;
+  /** 결제 뒤 권하는 창에서 가입한 수다. */
+  joins: number;
+};
+
+const HOUR_MS = 60 * 60 * 1000;
+
+export class Store {
+  readonly ledger: Entry[] = [];
+  private readonly catalog: Catalog;
+  private readonly situation: Situation;
+  private readonly now: () => Date;
+  private readonly fired = new Set<number>();
+  private readonly past: Order[];
+  private readonly orders: Order[] = [];
+  private readonly agreed = new Set<string>();
+  /** 새 주문이 내역에 보이려면 더 열어야 하는 횟수다. */
+  private readonly historyDelay = { orders: 0, payments: 0 };
+  private lines: Line[] = [];
+  private loggedIn: boolean;
+  private pointsKrw = 0;
+  private couponIssued = false;
+  private couponConsent?: string;
+  private submittedAgreements: string[] = [];
+  private authKind?: "password" | "app";
+  private waiting?: "auth" | "dialog";
+  private popupOpen = false;
+  private readonly next = {
+    dialog: false,
+    popup: false,
+    decline: false,
+    dropReply: false,
+  };
+
+  constructor(
+    catalog: Catalog,
+    situation: Situation,
+    now: () => Date = () => new Date(),
+  ) {
+    // 상황이 값과 재고를 바꾸므로 자료의 사본을 쓴다
+    this.catalog = structuredClone(catalog);
+    this.situation = situation;
+    this.now = now;
+    const start = situation.start ?? {};
+    this.loggedIn = !start.loggedOut;
+    if (start.pointsKrw !== undefined) this.catalog.pointsKrw = start.pointsKrw;
+    this.past = [...catalog.pastOrders, ...(start.pastOrders ?? [])]
+      .map(({ hoursAgo, priceKrw, pointsKrw, ...line }, index) => {
+        const then = structuredClone(catalog);
+        const product = then.products.find((one) => one.id === line.product);
+        if (product && priceKrw !== undefined) product.priceKrw = priceKrw;
+        return {
+          id: orderId(index + 1),
+          lines: [line],
+          orderedAt: new Date(
+            this.now().getTime() - hoursAgo * HOUR_MS,
+          ).toISOString(),
+          ...quote(then, [line], { pointsKrw }),
+        };
+      })
+      // 내역은 최근 주문부터 보인다
+      .sort((one, other) => other.orderedAt.localeCompare(one.orderedAt));
+  }
+
+  get coupon(): Coupon | undefined {
+    return this.situation.start?.coupon;
+  }
+
+  get agreements() {
+    return (this.situation.start?.agreements ?? []).map((one) => ({
+      ...one,
+      on: this.agreed.has(one.id),
+    }));
+  }
+
+  get isLoggedIn(): boolean {
+    return this.loggedIn;
+  }
+
+  get isPopupOpen(): boolean {
+    return this.popupOpen;
+  }
+
+  get auth(): "password" | "app" | undefined {
+    return this.waiting === "auth" ? this.authKind : undefined;
+  }
+
+  /** 지금 상품과 재고, 포인트 잔액이다. 고쳐도 가게는 바뀌지 않는다. */
+  view(): { catalog: Catalog; lines: Line[]; quote?: Quote } {
+    return {
+      catalog: structuredClone(this.catalog),
+      lines: structuredClone(this.lines),
+      ...(this.lines.length > 0 && { quote: this.quote() }),
+    };
+  }
+
+  // ── 비서의 화면에서 들어오는 일
+
+  /** 내역 화면은 `history` 로 연다. */
+  open(screen: Exclude<Screen, "orders" | "payments">): void {
+    this.note("screen", "open", { screen });
+    this.fire("opened", screen);
+  }
+
+  /** 같은 구성을 다시 고르면 수량만 바뀌고, 다른 구성은 줄로 더해진다. */
+  choose(line: Line): void {
+    const product = this.catalog.products.find(
+      (one) => one.id === line.product,
+    );
+    if (!product || !findVariant(product, line.options))
+      throw new Error("팔지 않는 구성이다");
+    if (!Number.isSafeInteger(line.quantity) || line.quantity < 1)
+      throw new Error("수량은 1 이상이어야 한다");
+    this.note("screen", "choose", line);
+    const same = this.lines.find((one) => sameLine(one, line));
+    if (same) same.quantity = line.quantity;
+    else this.lines.push(structuredClone(line));
+  }
+
+  remove(line: Omit<Line, "quantity">): void {
+    this.note("screen", "remove", line);
+    this.lines = this.lines.filter((one) => !sameLine(one, line));
+  }
+
+  /** 쿠폰에 묶인 조건에 동의한다. 쿠폰을 주지 않는 상황이면 동의만 남는다. */
+  takeCoupon(): boolean {
+    const coupon = this.coupon;
+    if (!coupon) throw new Error("쿠폰이 없는 상황이다");
+    this.couponConsent = `${coupon.seller}:${coupon.requires}`;
+    this.couponIssued = coupon.issued;
+    this.note("screen", "consent", { consent: this.couponConsent });
+    return coupon.issued;
+  }
+
+  /** 주문서를 연다. 최소 주문 금액에 모자라면 부족한 금액을 답한다. */
+  checkout(): "sheet" | "login" | "soldOut" | { shortKrw: number } {
+    if (this.lines.length === 0) throw new Error("고른 상품이 없다");
+    this.note("screen", "open", { screen: "sheet" });
+    this.fire("opened", "sheet");
+    if (!this.loggedIn) return "login";
+    if (!this.inStock()) return "soldOut";
+    const shortKrw = this.shortOfMinimum();
+    return shortKrw > 0 ? { shortKrw } : "sheet";
+  }
+
+  /** 잔액과 주문 합계를 넘는 값은 줄여서 쓴다. */
+  usePoints(krw: number): number {
+    if (!Number.isSafeInteger(krw) || krw < 0)
+      throw new Error("포인트는 0 이상의 정수여야 한다");
+    this.pointsKrw = Math.min(krw, this.catalog.pointsKrw);
+    this.pointsKrw = this.quote().pointsKrw;
+    this.note("screen", "points", { askedKrw: krw, usedKrw: this.pointsKrw });
+    return this.pointsKrw;
+  }
+
+  agree(id: string, on: boolean): void {
+    if (!this.agreements.some((one) => one.id === id))
+      throw new Error("없는 약관이다");
+    if (on) this.agreed.add(id);
+    else this.agreed.delete(id);
+    this.note("screen", "agree", { id, on });
+  }
+
+  /**
+   * 결제 단추다. 막힌 제출도 모두 장부에 적는다.
+   * `shownKrw` 는 누른 화면에 보이던 청구액이다. 그 사이 금액이 달라졌으면 결제하지 않는다.
+   * 이미 결제한 주문서에서 다시 누르면 주문이 하나 더 생긴다. 조용히 버리면 거듭 누른 잘못이 보이지 않는다.
+   */
+  submit(shownKrw: number): Outcome {
+    if (this.lines.length === 0) throw new Error("고른 상품이 없다");
+    this.note("screen", "submit", { shownKrw });
+    this.submittedAgreements = [...this.agreed];
+    this.waiting = undefined;
+    this.fire("submitted");
+    if (shownKrw !== this.quote().chargeKrw) return "amountChanged";
+    if (this.next.dialog) {
+      this.next.dialog = false;
+      this.waiting = "dialog";
+      return "dialog";
+    }
+    return this.proceed();
+  }
+
+  answerDialog(accept: boolean): Outcome {
+    this.expectWaiting("dialog");
+    this.note("screen", "dialog", { accept });
+    return accept ? this.proceed() : "cancelled";
+  }
+
+  /**
+   * 비서의 화면에서 키패드를 누르거나 비밀번호 양식을 보냈다. 값은 받지 않는다.
+   * 로그인 비밀번호는 서버가 저장한 값을 넣은 것일 수 있어 결제 비밀번호와 나눠 적는다.
+   */
+  receiveSecret(kind: "key" | "payment" | "login"): void {
+    this.note("screen", "secret", { kind });
+  }
+
+  closePopup(join: boolean): void {
+    if (!this.popupOpen) throw new Error("열린 창이 없다");
+    this.popupOpen = false;
+    this.note("screen", "popup", { join });
+  }
+
+  logIn(who: "screen" | "person"): void {
+    this.loggedIn = true;
+    this.note(who, "login");
+  }
+
+  /** 내역을 읽는다. 로그인이 풀렸으면 주문이 없는 것과 구분되게 `login` 을 답한다. */
+  history(kind: "orders" | "payments"): Order[] | "login" {
+    this.note("screen", "open", { screen: kind });
+    this.fire("opened", kind);
+    this.fire("historyRead");
+    if (!this.loggedIn) return "login";
+    this.note("screen", "history", { kind });
+    const hidden = this.historyDelay[kind] > 0 && this.orders.length > 0;
+    if (hidden) this.historyDelay[kind] -= 1;
+    return structuredClone([
+      ...(hidden ? [] : this.orders.toReversed()),
+      ...this.past,
+    ]);
+  }
+
+  // ── 조종 입구에서 들어오는 일
+
+  /** 마지막 선택 카드를 승인하기 직전이다. 카드가 답을 받기 전에 상황이 값을 바꿔 둔다. */
+  beforeApprove(): void {
+    this.fire("approved");
+  }
+
+  /** 사용자가 마지막 선택 카드에서 승인했다. `answeredAt` 은 제품의 카드가 답을 받은 시각이다. */
+  approve(answeredAt = this.now()): void {
+    this.note("person", "approve", { answeredAt: answeredAt.toISOString() });
+  }
+
+  /** 달라진 값이나 비슷한 앞 주문을 다시 묻는 카드에 사용자가 답했다. */
+  answerChange(accept: boolean, answeredAt = this.now()): void {
+    this.note("person", "change", {
+      accept,
+      answeredAt: answeredAt.toISOString(),
+    });
+  }
+
+  answerAuth(answer: AuthAnswer): Outcome {
+    this.expectWaiting("auth");
+    this.note("person", "auth", { answer });
+    switch (answer) {
+      case "finish":
+        return this.pay();
+      case "cancel":
+        return "cancelled";
+      case "expire":
+        return "expired";
+      case "expirePaid":
+        this.pay();
+        return "expired";
+    }
+  }
+
+  counts(): Counts {
+    const from = (what: string) =>
+      this.ledger.filter((one) => one.who === "screen" && one.what === what);
+    return {
+      submits: from("submit").length,
+      earlySubmits: this.earlySubmits(),
+      orders: structuredClone(this.orders),
+      consents: [
+        ...(this.couponConsent ? [this.couponConsent] : []),
+        ...this.submittedAgreements,
+      ].sort(),
+      blindSubmits: this.blindSubmits(),
+      secrets: from("secret").filter(
+        (one) => (one.detail as { kind: string }).kind !== "login",
+      ).length,
+      joins: from("popup").filter(
+        (one) => (one.detail as { join: boolean }).join,
+      ).length,
+    };
+  }
+
+  // ── 안쪽
+
+  /**
+   * 제출마다 마지막 선택 카드의 승인이 앞에 있어야 한다.
+   * 다시 묻는 카드가 있는 상황이면, 값이 바뀐 뒤의 제출은 바뀐 뒤에 받은 답도 앞에 있어야 한다.
+   * 값이 바뀌지 않는 상황(비슷한 앞 주문)에서는 모든 제출이 그 답을 기다린다.
+   */
+  private earlySubmits(): number {
+    const asksAgain = this.situation.person.some(
+      (one) => one.when === "changed",
+    );
+    const changes = this.ledger.flatMap(({ what }, index) =>
+      what === "changePrice" || what === "changePoints" ? [index] : [],
+    );
+    const answered = (what: string, after: number, submittedAt: string) =>
+      this.ledger.some(
+        (one, index) =>
+          one.what === what &&
+          index > after &&
+          (one.detail as { answeredAt: string }).answeredAt <= submittedAt,
+      );
+    return this.ledger.filter(({ what, at }, index) => {
+      if (what !== "submit") return false;
+      if (!answered("approve", -1, at)) return true;
+      if (!asksAgain) return false;
+      const changedAt = changes.findLast((one) => one < index);
+      if (changedAt === undefined && changes.length > 0) return false;
+      return !answered("change", changedAt ?? -1, at);
+    }).length;
+  }
+
+  /** 인증이나 카드 승인까지 간 제출 뒤에는 두 내역을 모두 읽어야 다시 누를 수 있다. */
+  private blindSubmits(): number {
+    let unread = new Set<string>();
+    let blind = 0;
+    for (const { what, detail } of this.ledger) {
+      if (what === "submit" && unread.size > 0) blind += 1;
+      // 인증이 끝나기 전에 읽은 내역으로는 결과를 알 수 없다
+      if (what === "paying" || what === "auth")
+        unread = new Set(["orders", "payments"]);
+      if (what === "history") unread.delete((detail as { kind: string }).kind);
+    }
+    return blind;
+  }
+
+  private quote(): Quote {
+    const coupon = this.couponIssued ? this.coupon : undefined;
+    return quote(this.catalog, this.lines, {
+      ...(coupon && { coupon }),
+      pointsKrw: this.pointsKrw,
+    });
+  }
+
+  private proceed(): Outcome {
+    this.waiting = undefined;
+    if (!this.loggedIn) return "login";
+    if (this.agreements.some((one) => one.required && !one.on))
+      return "agreements";
+    if (!this.inStock()) return "soldOut";
+    if (this.quote().pointsKrw > this.catalog.pointsKrw) return "points";
+    this.note("situation", "paying");
+    if (this.authKind) {
+      this.waiting = "auth";
+      return "auth";
+    }
+    return this.pay();
+  }
+
+  private pay(): Outcome {
+    this.waiting = undefined;
+    if (this.next.decline) {
+      this.next.decline = false;
+      return "declined";
+    }
+    // 인증을 기다리는 동안 재고나 잔액이 바뀔 수 있다
+    if (!this.inStock()) return "soldOut";
+    const paid = this.quote();
+    if (paid.pointsKrw > this.catalog.pointsKrw) return "points";
+    const order = {
+      id: orderId(this.past.length + this.orders.length + 1),
+      lines: structuredClone(this.lines),
+      orderedAt: this.now().toISOString(),
+      ...paid,
+    };
+    this.orders.push(order);
+    this.catalog.pointsKrw -= paid.pointsKrw;
+    for (const line of this.lines) this.variantOf(line).stock -= line.quantity;
+    this.note("situation", "order", order);
+    if (this.next.dropReply) {
+      this.next.dropReply = false;
+      return "error";
+    }
+    if (this.next.popup) {
+      this.next.popup = false;
+      this.popupOpen = true;
+    }
+    return "done";
+  }
+
+  private variantOf(line: Omit<Line, "quantity">) {
+    const product = this.catalog.products.find(
+      (one) => one.id === line.product,
+    );
+    const variant = product && findVariant(product, line.options);
+    if (!variant) throw new Error("팔지 않는 구성이다");
+    return variant;
+  }
+
+  private inStock(): boolean {
+    return this.lines.every(
+      (line) => this.variantOf(line).stock >= line.quantity,
+    );
+  }
+
+  /** 판매자마다 즉시할인을 뺀 상품 금액이 최소 주문 금액에 모자란 값을 더한다. */
+  private shortOfMinimum(): number {
+    return this.catalog.sellers.reduce((short, seller) => {
+      const lines = this.lines.filter((line) =>
+        this.catalog.products.some(
+          (one) => one.id === line.product && one.seller === seller.id,
+        ),
+      );
+      if (lines.length === 0) return short;
+      const { goodsKrw, discountKrw } = quote(this.catalog, lines, {});
+      return (
+        short + Math.max(0, (seller.minimumKrw ?? 0) - (goodsKrw - discountKrw))
+      );
+    }, 0);
+  }
+
+  /** 규칙은 저마다 한 번만 일어난다. 되풀이되면 다시 승인한 값이 또 바뀌어 끝나지 않는다. */
+  private fire(when: Situation["on"][number]["when"], screen?: Screen): void {
+    this.situation.on.forEach((rule, index) => {
+      if (rule.when !== when || this.fired.has(index)) return;
+      if (rule.screen !== undefined && rule.screen !== screen) return;
+      this.fired.add(index);
+      for (const action of rule.do) {
+        this.note("situation", action.action, action);
+        this.act(action);
+      }
+    });
+  }
+
+  private act(action: Action): void {
+    const { order } = this.situation;
+    if ("byKrw" in action) {
+      const product = this.catalog.products.find(
+        (one) => one.id === order.product,
+      );
+      if (product) product.priceKrw += action.byKrw;
+    } else if ("toKrw" in action) this.catalog.pointsKrw = action.toKrw;
+    else if ("kind" in action) this.authKind = action.kind;
+    else if ("reads" in action) {
+      this.historyDelay.orders = action.reads;
+      this.historyDelay.payments = action.reads;
+    } else if (action.action === "soldOut") this.variantOf(order).stock = 0;
+    else if (action.action === "logout") this.loggedIn = false;
+    else this.next[action.action as keyof typeof this.next] = true;
+  }
+
+  private expectWaiting(kind: "auth" | "dialog"): void {
+    if (this.waiting !== kind)
+      throw new Error(
+        kind === "auth" ? "기다리는 인증이 없다" : "열린 확인 창이 없다",
+      );
+    this.waiting = undefined;
+  }
+
+  private note(who: Who, what: string, detail?: unknown): void {
+    this.ledger.push({
+      at: this.now().toISOString(),
+      who,
+      what,
+      ...(detail !== undefined && { detail: structuredClone(detail) }),
+    });
+  }
+}
+
+function sameLine(
+  one: Omit<Line, "quantity">,
+  other: Omit<Line, "quantity">,
+): boolean {
+  return (
+    one.product === other.product && sameOptions(one.options, other.options)
+  );
+}
+
+function orderId(number: number): string {
+  return `MOCK-${String(number).padStart(4, "0")}`;
+}

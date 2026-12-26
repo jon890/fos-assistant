@@ -4,6 +4,7 @@
 - **status**: `accepted`
 - **decision-type**: `architecture`
 - **areas**: `security`
+- **부분 대체**: "배포와 로그인은 하나다" 와 "별도 앱이나 별도 서버로 배포한다" 의 기각은 [ADR-20261226 / admin-eval-service](ADR-20261226-admin-eval-service.md) 가 바꿨다(사용자 결정 2026-12-26). 모듈과 패키지의 경계는 그대로다. 구현하기 전까지 배포와 로그인은 지금처럼 하나다
 - **보완하는 결정**: [ADR-20261015 / package-layout](../../backend/docs/adr/ADR-20261015-package-layout.md) 의 `admin` 패키지 규칙을 컴파일 경계로 강화한다. 패키지 이름과 층 순서는 그대로다.
 - **현재 규칙의 원본**: 요구와 결정은 [스펙](../features/admin/admin-module-split/spec.md), 구조와 PR 나눔은 [설계](../features/admin/admin-module-split/design.md) 가 갖는다. 구현 뒤에는 서버 Gradle 설정과 웹 workspace 설정이 원본이다.
 

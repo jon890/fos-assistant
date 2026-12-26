@@ -35,6 +35,7 @@ import tools.jackson.databind.JsonNode;
  * 「PR3 원격 중계」). 로컬 플러그인이거나 칸을 내지 않는 옛 대시보드 plugin 이거나 모양이 틀리면 null
  * @param ownedSites 플러그인이 맡는 소문자 호스트. 적은 호스트와 그 아래 호스트를 맡는다(ADR-20261203 / plugin-owned-sites). 선언하지 않았거나 옛 대시보드
  * plugin 이면 빈 목록
+ * @param fileSend 파일을 본인에게 보내는 선언. 선언하지 않았거나 모양이 틀리면 null
  */
 public record ConnectorManifest(
     String id,
@@ -64,7 +65,8 @@ public record ConnectorManifest(
     boolean needsShell,
     ConnectorTransport transport,
     ConnectorRemote remoteServer,
-    List<String> ownedSites) {
+    List<String> ownedSites,
+    ConnectorFileSend fileSend) {
 
     /** 브리핑에 줄이나 안내를 주는 선언이다. */
     public record Briefing(String tool, String instruction) {
@@ -101,6 +103,22 @@ public record ConnectorManifest(
             appearance, singleBinding, ownerBrowser, ownerBrowserLoginUrl, executionGuard, executionGuardManifestSha256, snapshot,
             unknownErrors, defaultToolPolicy, eventWatch, oauth, useCases, scheduledTasks, briefing, startUseCase, needsShell, transport,
             null, List.of());
+    }
+
+
+    /** 파일 보내기 선언을 모르는 기존 생성자다. 누락은 선언하지 않은 것이다. */
+    public ConnectorManifest(String id, String title, String description, List<ConnectorField> fields,
+        String verifyTool, String mcpServer, int schema,
+        List<ConnectorTool> tools, List<String> skills, ConnectorAppearance appearance, boolean singleBinding,
+        boolean ownerBrowser, String ownerBrowserLoginUrl, JsonNode executionGuard, String executionGuardManifestSha256,
+        ConnectorSnapshotDeclaration snapshot, ConnectorUnknownErrors unknownErrors, String defaultToolPolicy,
+        ConnectorEventWatch eventWatch, ConnectorOAuthDeclaration oauth, List<ConnectorUseCase> useCases,
+        List<ConnectorScheduledTask> scheduledTasks, Briefing briefing, ConnectorUseCase startUseCase, boolean needsShell,
+        ConnectorTransport transport, ConnectorRemote remoteServer, List<String> ownedSites) {
+        this(id, title, description, fields, verifyTool, mcpServer, schema, tools, skills,
+            appearance, singleBinding, ownerBrowser, ownerBrowserLoginUrl, executionGuard, executionGuardManifestSha256, snapshot,
+            unknownErrors, defaultToolPolicy, eventWatch, oauth, useCases, scheduledTasks, briefing, startUseCase, needsShell, transport,
+            remoteServer, ownedSites, null);
     }
 
 

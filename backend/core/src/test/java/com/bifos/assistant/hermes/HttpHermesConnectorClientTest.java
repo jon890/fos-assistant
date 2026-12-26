@@ -1146,6 +1146,28 @@ class HttpHermesConnectorClientTest {
     }
 
 
+    @DisplayName("파일 보내기는 전용 경로에 파일과 연결 값만 보내고, 결과를 모르는 답과 보내기 전의 거절을 구분한다")
+    @Test
+    void sendFileCarriesOnlyFileAndValues() {
+        String url = BASE + "/api/connectors/demo-notes/send-file";
+        server.expect(requestTo(url)).andExpect(content().json("""
+            {"file":{"address":"me@example.com","name":"확인서.pdf","type":"application/pdf","content_base64":"AQID"},"values":{"token":"demo_ok_0123456789"}}
+            """, JsonCompareMode.STRICT)).andRespond(withSuccess("{\"ok\":true,\"result\":{\"id\":\"m1\"}}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withStatus(HttpStatus.CONTENT_TOO_LARGE));
+        server.expect(requestTo(url)).andRespond(withStatus(HttpStatus.GATEWAY_TIMEOUT));
+
+        assertThat(sendNote().ok()).isTrue();
+        assertThat(sendNote().error()).isEqualTo(ConnectorCallError.UNAVAILABLE);
+        assertThatThrownBy(this::sendNote).isInstanceOf(ConnectorExecutionUnknown.class);
+        server.verify();
+    }
+
+
+    private CallResult sendNote() {
+        return client.sendFile(DEMO, "me@example.com", "확인서.pdf", "application/pdf", new byte[] {1, 2, 3}, Map.of("token", TOKEN), null);
+    }
+
+
     @DisplayName("실행의 504 와 5xx 와 읽을 수 없는 본문은 원문 없는 ConnectorExecutionUnknown 이다")
     @Test
     void executeTreatsTimeoutServerErrorAndUnreadableBodyAsUnknown() {

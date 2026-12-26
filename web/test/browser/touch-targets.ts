@@ -169,11 +169,23 @@ export function touchProblems(
 
         // 둥근 모서리를 빼고 보이는 단추 안을 눌렀을 때 이웃이 받으면 안 된다.
         const inset = 4;
+        const radius = Math.min(
+          Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0,
+          box.width / 2,
+          box.height / 2,
+        );
+        /** 알약처럼 크게 둥근 단추는 네 귀퉁이가 보이는 모양 밖이다. 떠 있는 메뉴의 귀퉁이에서는 뒤의 본문이 눌리는 것이 맞다. */
+        const inShape = (x: number, y: number) => {
+          const dx = Math.abs(x - cx) - (box.width / 2 - radius);
+          const dy = Math.abs(y - cy) - (box.height / 2 - radius);
+          return dx <= 0 || dy <= 0 || Math.hypot(dx, dy) <= radius;
+        };
         const covering = new Set<string>();
         for (const fx of [0, 0.25, 0.5, 0.75, 1])
           for (const fy of [0, 0.25, 0.5, 0.75, 1]) {
             const x = box.x + inset + (box.width - inset * 2) * fx;
             const y = box.y + inset + (box.height - inset * 2) * fy;
+            if (!inShape(x, y)) continue;
             const owner = ownerAt(x, y);
             if (!owner || el.contains(owner) || owner.contains(el)) continue;
             const other = owner.getBoundingClientRect();

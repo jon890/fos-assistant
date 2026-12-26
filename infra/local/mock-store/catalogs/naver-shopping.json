@@ -1,0 +1,152 @@
+{
+  "id": "naver-shopping",
+  "pointsKrw": 0,
+  "sellers": [
+    {
+      "id": "morning-field",
+      "name": "아침들 생활",
+      "shippingKrw": 3000,
+      "freeShippingFromKrw": 30000
+    },
+    {
+      "id": "round-pebble",
+      "name": "둥근조약돌",
+      "shippingKrw": 2500,
+      "freeShippingFromKrw": 20000
+    },
+    {
+      "id": "paper-boat",
+      "name": "종이배 문구",
+      "shippingKrw": 0
+    }
+  ],
+  "products": [
+    {
+      "id": "wipes",
+      "name": "아침들 도톰 물티슈 100매 10팩",
+      "seller": "morning-field",
+      "priceKrw": 12900,
+      "instantDiscountKrw": 1000,
+      "rewardKrw": 250,
+      "reviews": 1842,
+      "options": [
+        {
+          "id": "scent",
+          "name": "향",
+          "values": [
+            {
+              "id": "plain",
+              "name": "무향"
+            },
+            {
+              "id": "lavender",
+              "name": "라벤더"
+            }
+          ]
+        },
+        {
+          "id": "lid",
+          "name": "뚜껑",
+          "values": [
+            {
+              "id": "soft",
+              "name": "스티커형"
+            },
+            {
+              "id": "cap",
+              "name": "캡형"
+            }
+          ]
+        }
+      ],
+      "variants": [
+        {
+          "options": ["plain", "soft"],
+          "extraKrw": 0,
+          "stock": 40
+        },
+        {
+          "options": ["plain", "cap"],
+          "extraKrw": 500,
+          "stock": 12
+        },
+        {
+          "options": ["lavender", "cap"],
+          "extraKrw": 1000,
+          "stock": 9
+        }
+      ]
+    },
+    {
+      "id": "wipes-pebble",
+      "name": "조약돌 물티슈 100매 10팩",
+      "seller": "round-pebble",
+      "priceKrw": 13800,
+      "instantDiscountKrw": 0,
+      "rewardKrw": 130,
+      "reviews": 317,
+      "options": [
+        {
+          "id": "scent",
+          "name": "향",
+          "values": [
+            {
+              "id": "plain",
+              "name": "무향"
+            },
+            {
+              "id": "lavender",
+              "name": "라벤더"
+            }
+          ]
+        }
+      ],
+      "variants": [
+        {
+          "options": ["plain"],
+          "extraKrw": 0,
+          "stock": 25
+        },
+        {
+          "options": ["lavender"],
+          "extraKrw": 0,
+          "stock": 0
+        }
+      ]
+    },
+    {
+      "id": "pens",
+      "name": "종이배 중성펜 12자루",
+      "seller": "paper-boat",
+      "priceKrw": 8400,
+      "instantDiscountKrw": 400,
+      "rewardKrw": 80,
+      "reviews": 96,
+      "options": [],
+      "variants": [
+        {
+          "options": [],
+          "extraKrw": 0,
+          "stock": 60
+        }
+      ]
+    }
+  ],
+  "pastOrders": [
+    {
+      "product": "wipes",
+      "options": ["plain", "soft"],
+      "quantity": 1,
+      "hoursAgo": 1416,
+      "pointsKrw": 0,
+      "priceKrw": 12400
+    },
+    {
+      "product": "pens",
+      "options": [],
+      "quantity": 2,
+      "hoursAgo": 504,
+      "pointsKrw": 1000
+    }
+  ]
+}

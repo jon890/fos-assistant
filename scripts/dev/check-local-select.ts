@@ -12,7 +12,7 @@ const FAST_TEST_PATHS = {
     "backend/core/src/main/java/db/migration/",
     "backend/core/src/testFixtures/resources/purge/",
   ],
-  "eval-bundles": ["backend/core/src/main/resources/quality/bundles/"],
+  "eval-bundles": ["backend/quality/src/main/resources/quality/bundles/"],
   "profile-install": [
     "hermes/plugins/dashboard-profile-api/",
     "hermes/plugins/fos-ctx/",

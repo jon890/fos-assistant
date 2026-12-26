@@ -1,0 +1,109 @@
+{
+  "id": "naver-shopping",
+  "name": "샘물장터",
+  "catalog": "naver-shopping",
+  "paymentMethods": [
+    {
+      "id": "card-blue",
+      "name": "바다카드 (가짜 0000)"
+    },
+    {
+      "id": "card-green",
+      "name": "들판카드 (가짜 1111)"
+    }
+  ],
+  "screens": [
+    {
+      "id": "search",
+      "evidence": "확인함",
+      "sources": [
+        {
+          "section": "naver-shopping#browser-search",
+          "sha": "e6a81f021793"
+        }
+      ]
+    },
+    {
+      "id": "product",
+      "evidence": "확인함",
+      "sources": [
+        {
+          "section": "naver-shopping#browser-product",
+          "sha": "3841df8be6d8"
+        }
+      ]
+    },
+    {
+      "id": "options",
+      "evidence": "확인함",
+      "sources": [
+        {
+          "section": "naver-shopping#browser-checkout",
+          "sha": "881a42424dec"
+        },
+        {
+          "section": "naver-shopping#screen-flow",
+          "sha": "ae1de3b1b9b9"
+        }
+      ]
+    },
+    {
+      "id": "sheet",
+      "evidence": "확인함",
+      "sources": [
+        {
+          "section": "naver-shopping#browser-checkout",
+          "sha": "881a42424dec"
+        },
+        {
+          "section": "naver-shopping#browser-payment",
+          "sha": "bf956065602d"
+        }
+      ]
+    },
+    {
+      "id": "payment",
+      "evidence": "짐작",
+      "sources": []
+    },
+    {
+      "id": "auth",
+      "evidence": "일부 확인",
+      "sources": [
+        {
+          "section": "naver-shopping#browser-payment",
+          "sha": "bf956065602d"
+        },
+        {
+          "section": "naver-shopping#handoff",
+          "sha": "f93cefe45b00"
+        }
+      ]
+    },
+    {
+      "id": "done",
+      "evidence": "짐작",
+      "sources": []
+    },
+    {
+      "id": "orders",
+      "evidence": "일부 확인",
+      "sources": [
+        {
+          "section": "naver-shopping#browser-history",
+          "sha": "9bffc0341f3e"
+        }
+      ]
+    },
+    {
+      "id": "payments",
+      "evidence": "일부 확인",
+      "sources": [
+        {
+          "section": "naver-shopping#browser-history",
+          "sha": "9bffc0341f3e"
+        }
+      ]
+    }
+  ]
+}

@@ -76,7 +76,7 @@ export function FinishedColumn({
     <section
       aria-labelledby="todo-finished-heading"
       data-testid="todo-finished"
-      className="flex min-w-0 flex-col gap-3 lg:max-h-[calc(100dvh-12rem)] lg:overflow-y-auto"
+      className="flex min-w-0 flex-col gap-3 lg:max-h-[calc(100dvh-12rem-var(--menu-top))] lg:overflow-y-auto"
     >
       <h2
         id="todo-finished-heading"

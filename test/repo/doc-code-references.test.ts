@@ -32,14 +32,14 @@ const TOP_LEVEL = new Set([
 /** backend 의 Java 패키지 root 다. `hermes/HermesModelClient` 처럼 확장자 없이 패키지 기준으로 줄여 쓴 표기를 여기서 찾는다. */
 const JAVA_PACKAGE_ROOTS = [
   "backend/shared/src/main/java/com/bifos/assistant",
-  "backend/crypto/src/main/java/com/bifos/assistant",
   "backend/user/src/main/java/com/bifos/assistant",
   "backend/core/src/main/java/com/bifos/assistant",
+  "backend/quality/src/main/java/com/bifos/assistant",
   "backend/admin/src/main/java/com/bifos/assistant",
   "backend/app/src/main/java/com/bifos/assistant",
   "backend/shared/src/test/java/com/bifos/assistant",
-  "backend/crypto/src/test/java/com/bifos/assistant",
   "backend/core/src/test/java/com/bifos/assistant",
+  "backend/quality/src/test/java/com/bifos/assistant",
   "backend/app/src/test/java/com/bifos/assistant",
   "backend/shared/src/testFixtures/java/com/bifos/assistant",
   "backend/core/src/testFixtures/java/com/bifos/assistant",
@@ -430,7 +430,7 @@ function codeIndex(): CodeIndex {
       ]);
     }
     if (
-      /^backend\/(?:shared|crypto|user|core|admin|app)\/src\/main\//.test(file)
+      /^backend\/(?:shared|user|core|quality|admin|app)\/src\/main\//.test(file)
     ) {
       backend.push(text);
       if (isJava) {

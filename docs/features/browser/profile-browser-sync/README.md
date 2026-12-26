@@ -2,7 +2,7 @@
 
 상태: 구현됨
 
-비서 웹의 대화에서 프로필 원고와 사이트의 지금 값을 비교해 변경 전후 표를 보인다. 사용자가 승인하면 "내 브라우저" 에서 칸을 넣고 다시 읽는다. 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md) 에 있다.
+비서 웹의 대화에서 프로필 원고와 사이트의 지금 값을 비교해 변경 전후 표를 보인다. 사용자가 승인하면 "내 브라우저" 에서 칸을 넣고 다시 읽는다. LinkedIn 은 모든 절의 표를 보이고 처음 한 번만 확인받는다. 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md) 에 있다.
 
 covers: `connectors/career/plugin/agent-skills/career-connector/SKILL.md`
 
@@ -18,3 +18,5 @@ covers: `connectors/career/plugin/agent-skills/career-connector/SKILL.md`
 
 배포 뒤 사람 계정으로 원티드와 LinkedIn 을 처음 반영해 보는 확인은 아직 하지 않았다. 확인 절차는 운영 저장소가 갖는다.
 원티드 이력서 접근과 로그인 카드는 품질 묶음 `profile-browser-sync` 에서, LinkedIn 저장 확인은 `career-evidence` 에서 본다.
+
+LinkedIn 의 한 번 확인은 실제 모델과 실제 화면으로 아직 보지 않았다. 볼 칸은 두 절을 고칠 때 한 번만 묻는지, 둘째 절에서 화면 값이 다르면 멈추는지, 그만두면 아무것도 저장하지 않는지다. 실제 공개 프로필은 사용자가 시킬 때만 바꾼다.
