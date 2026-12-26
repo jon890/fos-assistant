@@ -317,7 +317,7 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 
 ### 묶음 파일
 
-`backend/quality/src/main/resources/quality/bundles/<묶음 id>.json` 하나가 묶음 하나다. 읽는 자리는 설정 `assistant.quality.bundle-location`(기본 `classpath*:quality/bundles/`)이고, e2e 는 테스트 묶음 폴더로 바꾼다. 새 묶음은 파일을 더해 만들고 실행기를 고치지 않는다(REQ5). 기동 때 모두 읽어 형식을 검사하고, 틀린 파일이 있으면 기동을 멈춘다. 저장소 테스트가 같은 검사를 CI 에서 돌린다.
+`backend/quality/src/main/resources/quality/bundles/<묶음 id>.json` 하나가 묶음 하나다. 읽는 자리는 설정 `assistant.quality.bundle-location`(기본 `classpath*:quality/bundles/`)이고, e2e 는 테스트 묶음 폴더로 바꾼다. 새 묶음은 파일을 더해 만들고 실행기를 고치지 않는다(REQ5). 평가는 파일이 아니라 평가 DB 의 글로 돈다. 서버가 평가 DB 에 붙을 때 형식을 검사해 새 글을 반영하고, 틀린 문항은 그것만 빼고 로그에 남긴다. 고친 문항은 `rev` 를 올려야 반영된다. 규칙은 [개발 PR 의 문항이 들어가는 길](../admin-eval-service/design.md#개발-pr-의-문항이-들어가는-길) 이 갖는다. 저장소 테스트가 같은 검사를 CI 에서 돌린다.
 
 부르면 안 되는 도구(`noTools`, `lastTurnNoTools`)는 실행 기록에 남는 이름으로 적는다. 짧은 이름으로 적은 플러그인 도구나 없어진 도구는 불러도 위반으로 잡히지 않으므로, [금지 목록 검사](../../../../scripts/dev/eval-tool-names.test.ts)가 등록하는 곳에 없는 이름을 거절한다. 다른 저장소가 갖는 플러그인의 도구를 금지하려면 그 플러그인의 `assistant.json` 과 `.mcp.json` 사본의 자리를 검사에 더한다.
 
@@ -326,13 +326,16 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 | `id`, `title` | 묶음 id(파일 이름과 같다)와 화면에 보일 이름 |
 | `timeoutMinutes` | 문항 하나의 상한. 없으면 10(스펙 DECISION40) |
 | `pass` | 묶음 통과 규칙. `{"type":"ratio","ratio":0.85}` 는 통과 문항 비율, `{"type":"answer-quality"}` 는 옛 `answer/score.ts` 의 `scoreSet` 기준(출처 15/17 비율, 열린 링크 90%, 날짜 문항, 사진 요청 문항, 맡기기 문항)이고 `AnswerQualityJudge` 가 판정한다. 기준을 넘으면 묶음 결과는 `PENDING_COMPARE`(사람 비교 대기)이고 평가 전체에서는 통과로 센다. 옛 TypeScript 채점기를 지울 때 밖에서 채점하는 규칙(`external`)도 없앴다. 그 전에 끝난 줄에는 묶음 결과 `EXTERNAL` 이 남아 있다. 없으면 `ratio` 0.85 |
+| `rev`, `resting` | 묶음의 글에 대한 것이다. 뜻은 문항의 칸과 같다. 쉬는 묶음은 문항도 돌지 않는다 |
 | `questions[]` | 문항. 아래 표 |
 | `localScenarios` | 로컬 실행기가 읽는 시나리오 설정. 키는 `--scenario` 에 주는 이름이다. |
 
 | 문항 칸 | 뜻 |
 | --- | --- |
 | `id` | 묶음 안에서 유일 |
-| `local` | 참이면 로컬 전용 문항이다. 운영 묶음을 읽을 때 빼며, 모든 문항이 로컬 전용이면 묶음도 목록과 실행 대상에서 빠진다. 없거나 거짓이면 운영에서 돈다. |
+| `rev` | 글의 번호. 1 이상의 정수이고 없으면 1. 글을 고치면 올린다. CI 가 올리지 않은 것을 거절한다 |
+| `resting` | 참이면 평가가 고르지 않는다. 문항을 빼려면 지우지 않고 이 칸을 적고 `rev` 를 올린다 |
+| `local` | 참이면 로컬 전용 문항이다. 운영 평가는 고르지 않으며, 모든 문항이 로컬 전용이면 묶음도 목록과 실행 대상에서 빠진다. 없거나 거짓이면 운영에서 돈다. |
 | `setup.syntheticStore` | [쇼핑 주문 평가](../../connectors/shopping-order-by-model/design.md#관리자-편집-뒤-반복-확인)의 합성 자료다. `naver-store`와 `naver-delivery`는 `naver-shopping`, `coupang`과 `oliveyoung`은 각각 같은 이름의 사이트를 쓴다. 주소와 세션은 받지 않는다. `{store}`를 지정하면 브라우저 이미지와 공유하는 판매처마다 문항을 만든다. 문항의 `{store}`, `{site}`, `{label}`은 각각 판매처 키와 사이트 키, 화면 이름으로 채운다. 격리 세션은 문항의 남은 시간과 60분 중 짧은 쪽을 적용한다. 개인 요령 준비, 새 대화 전환, 예약, 승인 카드와 화면 동작을 함께 지정할 수 없다 |
 | `expect.syntheticOrder` | 합성 자료와 함께 상품명 `product`, 옵션 `option`, 수량 `quantity`(1~10), 도달 단계 `stage`를 적는다. `sectionsRead`에는 해당 사이트의 `browser-` 절이 필요하다. 선택으로 `playbook:browser#all`도 넣을 수 있다. `scenario`를 생략하면 `stage`는 `handoff`이고 제출 0건을 기대한다. [마지막 선택 문항](../../connectors/purchase-flow/design.md#검증-전략)은 `scenario`에 맞춰 제출 횟수와 결과를 판정한다. 세션 유실과 요령 버전 변경은 실패로 남긴다 |
 | `tag` | 문항을 분류하는 이름. 빈 문자열은 받을 수 없다 |
@@ -533,7 +536,7 @@ Hermes 는 `openrouter` 를 모델 카탈로그를 주는 provider 로 이미 �
 | --- | --- |
 | 평가를 두 번 시작 | 평가 사용자 행 잠금 안에서 `RUNNING` 인 `EVAL` 을 찾아 하나만 만들고, 둘째 요청에는 200 과 그 줄을 돌려준다 |
 | 함께 도는 배포 뒤 확인 | 막지 않는다. 둘 다 자기 대화 번호로 만든 것을 찾아 서로의 것을 지우지 않는다 |
-| 묶음 파일 형식 오류 | 기동을 멈춘다. CI 의 저장소 테스트가 먼저 막는다 |
+| 묶음 파일 형식 오류 | 그 문항만 반영하지 않고 로그에 남긴다. 평가는 평가 DB 의 앞 글로 돈다. CI 의 저장소 테스트가 먼저 막는다 |
 | 링크 열기 실패, 시간 초과 | 그 링크는 「확인 못 함」. 문항 판정은 계속한다 |
 | 승인 호출 실패 | 그 문항 `FAILED`, 까닭 `CARD_FAILED` |
 | 비우기 실패 | 결과는 바꾸지 않고 경고 로그. 재기동 처리, 다음 시작, 하루 정리가 다시 지운다. 작업 폴더 파일 삭제의 형식 오류는 비우기 절의 예외를 따른다 |

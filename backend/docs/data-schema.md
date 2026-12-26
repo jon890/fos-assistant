@@ -1314,7 +1314,7 @@ action을 지우면 실행 내용도 지운다.
 
 ## 품질 확인 표
 
-평가, 시나리오, 배포 뒤 확인의 기록은 비서 DB 가 아니라 평가 DB 에 있다. 이름과 계정이 다르고 두 DB 사이에 외래 키가 없다. 표와 칸은 `backend/quality/src/main/resources/db/eval-migration/` 이, 두 DB 에 쓰는 순서는 [평가 DB 설계](../../docs/features/admin/admin-eval-service/design.md#평가-db) 가 갖는다.
+평가의 문항과 평가, 시나리오, 배포 뒤 확인의 기록은 비서 DB 가 아니라 평가 DB 에 있다. 이름과 계정이 다르고 두 DB 사이에 외래 키가 없다. 표와 칸은 `backend/quality/src/main/resources/db/eval-migration/` 이, 두 DB 에 쓰는 순서는 [평가 DB 설계](../../docs/features/admin/admin-eval-service/design.md#평가-db) 가 갖는다.
 
 ### eval_run
 
@@ -1323,6 +1323,14 @@ action을 지우면 실행 내용도 지운다.
 ### eval_item
 
 평가 DB 의 표다. 묶음 평가의 문항 하나를 한 번 돌린 결과가 한 줄이다. `detail` 이 원본이고 나머지 칸은 거기서 뽑는다.
+
+### eval_definition
+
+평가 DB 의 표다. 묶음이나 문항 하나의 지금 상태가 한 줄이다. 글은 버전 표가 갖고 이 줄은 지금 버전과 저장소 파일을 어디까지 반영했는지를 갖는다. [`EvalDefinitionStore`](../quality/src/main/java/com/bifos/assistant/quality/question/infra/repository/EvalDefinitionStore.java) 가 읽고 쓴다.
+
+### eval_definition_version
+
+평가 DB 의 표다. 묶음이나 문항의 글을 고친 기록 하나가 한 줄이다. 고치거나 지우지 않는다. `eval_item.definition_version` 이 이 표의 `version` 이다.
 
 ### quality_model_call
 
