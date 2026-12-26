@@ -28,4 +28,4 @@ covers: `backend/core/src/main/java/com/bifos/assistant/connector/`, `web/src/co
 - **「모두 승인」 은 펼친 묶음의 모든 건이 일반 쓰기이고 가려진 인자가 없을 때만 보인다.** 보지 않은 내용을 승인하지 않게 하기 위해서다. 일반 쓰기는 이제 승인 카드를 만들지 않으므로 전에 만든 카드에만 해당한다. (2026-10-06)
 - **한 번 허락하고 계속 실행하는 상시 허락과 대화 허락은 두지 않는다.** 일반 쓰기는 묻지 않고, 돈이 나가는 일은 매번 묻기 때문이다. 까닭은 [돈이 나가는 일만 승인받는 결정](../../../adr/ADR-20261203-money-only-approval.md) 이 갖는다. (사용자 결정 2026-12-03)
 
-실행을 나누는 코드는 `ToolPolicyDecision`, 「모두 승인」 의 조건은 `web/src/lib/connector-action.ts` 의 `bulkApprovable` 이다.
+도구 호출을 판정하는 코드는 `ToolPolicyDecision`, 「모두 승인」 의 조건은 `web/src/lib/connector-action.ts` 의 `bulkApprovable` 이다.
