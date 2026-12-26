@@ -9,6 +9,12 @@ import {
   steps,
   table,
 } from "./review-markdown.ts";
+import {
+  candidateLines,
+  gradeLine,
+  mergeFirstLine,
+  type report,
+} from "./pr-size.mjs";
 import { nearestSpot, type DiffFile, type Spot } from "./review-range.ts";
 
 export const SEVERITIES = ["P0", "P1", "P2", "P3"] as const;
@@ -69,6 +75,7 @@ const STATUS: Record<PreviousStatus, string> = {
 };
 const CHANGES_SHOWN = 5;
 const PREVIOUS_SHOWN = 3;
+const CANDIDATES_SHOWN = 8;
 // docs/code-review.md 가 정한 리뷰 하나의 P3 상한이다.
 const ADVICE_SHOWN = 3;
 
@@ -288,6 +295,8 @@ type Input = {
   scope: string;
   model: string;
   requested: string;
+  /** sizeSection 의 글. 재지 못했으면 비어 있다. */
+  size: string;
 };
 type Previous = Result["previous"][number] & { thread: Thread };
 
@@ -323,6 +332,7 @@ export function buildReview(input: Input): {
     `## ${verdict([...now, ...left], result.complete)}`,
     tally(now, left),
     plain(result.summary),
+    ...(input.size ? [input.size] : []),
     ...(result.complete
       ? []
       : [
@@ -414,6 +424,36 @@ function firstLine({ body }: Thread): {
   };
 }
 
+/** 크기는 결함이 아니라 지적으로 세지 않는다. D 면 넘은 기준과 나눌 경계 후보를 보인다. */
+export function sizeSection(size: ReturnType<typeof report>): string {
+  const line = gradeLine(size);
+  if (size.grade !== "D") return line;
+  // 계획서 후보가 많아도 폴더 후보가 잘리지 않게 폴더를 먼저 보인다.
+  const candidates = candidateLines({
+    split_candidates: size.split_candidates.toSorted(
+      (a, b) => Number(b.kind === "area") - Number(a.kind === "area"),
+    ),
+  });
+  const hidden = candidates.length - CANDIDATES_SHOWN;
+  return [
+    `${line}. 넘은 기준: ${size.over.join(", ")}`,
+    ...[mergeFirstLine(size)].filter((text) => text !== null),
+    folded(
+      "나눌 경계 후보",
+      [
+        ...candidates
+          .slice(0, CANDIDATES_SHOWN)
+          .map((text: string) => `- ${inline(text.replace(/^- /, ""))}`),
+        ...(hidden > 0
+          ? [
+              `- 그 밖의 후보 ${hidden}개는 \`node scripts/pr/pr-size.mjs origin/main HEAD\` 가 보입니다.`,
+            ]
+          : []),
+      ].join("\n"),
+    ),
+  ].join("\n\n");
+}
+
 /** 머지 판단은 모델에게 묻지 않고 건수로 정한다. 덜 본 리뷰라도 이미 찾은 P0, P1 은 고쳐야 한다. */
 function verdict(severities: Severity[], complete: boolean): string {
   if (severities.some((severity) => severity === "P0" || severity === "P1"))
@@ -490,10 +530,7 @@ function adviceNote(finding: Finding, input: Input): string {
     [
       locationLink(finding, input),
       described(finding),
-      // 크기 예외를 확인한 지적은 고칠 것이 없다.
-      ...(filled(finding.fix)
-        ? [labeled("**수정**:", plain(finding.fix))]
-        : []),
+      labeled("**수정**:", plain(finding.fix)),
     ].join("\n\n"),
   );
 }
