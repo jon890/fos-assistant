@@ -184,7 +184,7 @@ metadata 없는 선언을 읽는 옛 plugin과 옛 Control Plane 응답은 원�
 | `tools.<이름>.title` | 승인 카드와 알림 줄에 보일 사람 말. 없으면 `이름 없는 동작` 으로 보인다 |
 | `tools.<이름>.grant` | 기존 플러그인 선언을 읽기 위해 받는 칸이다. 새 허락은 만들지 않는다 |
 | `tools.<이름>.outbound` | 참이면 데이터를 계정 밖의 사람에게 보낸다는 선언이다. 참인 도구는 `approval` 이 `required` 이고 `grant` 가 거짓이어야 한다. `READ` 가 아니고 `approval` 이 `required` 인 도구가 빠뜨리면 manifest 를 거절한다. 그 밖의 도구는 거짓으로 채운다 |
-| `tools.<이름>.conversation_grant` | 참이면 승인 카드의 「이 대화에서 계속 허용」 을 받는다. 없으면 거짓이다. `approval` 이 `required` 이고 `outbound` 가 거짓인 도구에만 선언한다([ADR-20261012 / conversation-grant](../../../adr/ADR-20261012-conversation-grant.md)) |
+| `tools.<이름>.conversation_grant` | 대화 허락을 받아도 되는 도구라는 선언이다. 없으면 거짓이다. `approval` 이 `required` 이고 `outbound` 가 거짓인 도구에만 선언한다. 대화 허락을 거둔 뒤로 판정에 쓰지 않는다([정한 규칙](README.md#정한-규칙)) |
 | `tools.<이름>.identifiers` | 승인 카드가 길이로 가리지 않을 맨 위 인자 이름. `approval` 이 `required` 인 도구에만 선언한다([식별자 인자 규칙](README.md#정한-규칙)) |
 | `tools.<이름>.secret_arguments` | 기록에 남기면 안 되는 값을 받는 인자 이름의 배열. 선언한 도구는 작업 기록과 실패한 호출의 기록, WARN 로그에 값을 모두 가리고 칸 이름과 배열의 모양만 남긴다. 위험도와 상관없이 선언하고 `identifiers` 와 겹칠 수 없다. Control Plane 이 읽을 수 없는 선언이면 그 플러그인을 없는 플러그인으로 다룬다([ADR-20261225 / plugin-secret-arguments](../../../../connectors/docs/adr/ADR-20261225-plugin-secret-arguments.md)) |
 | `tools.<이름>.payment_context` | 참이면 판정이 허용할 때 그 대화의 마지막 결제 넘기기 맥락을 응답에 싣고 hook 이 인자 `_fos_payment` 로 넣는다. 없으면 거짓이다. `READ` 도구에만 선언한다(아래 「도구 호출 판정」) |
@@ -301,7 +301,7 @@ manifest 와 맞는 서버가 금융 준비 도구(`execution_guard.prepare_tool
 - 상품 고르기 카드를 쓰는 구매는 사람이 판매처 단추를 눌러 승인한다. Control Plane 이 그 카드의 예상 합계 안에서 준비와 실행을 연다.
 - `PURCHASE` 도구는 `FINANCIAL` 과 같이 직접 호출을 `RISK_NOT_OPEN` 으로 거절하고 상시 허락과 대화 허락을 만들지 않는다. 금융 보호 선언의 `operations` 에 든 도구만 연다(선언 검사가 본다).
 - 금융 준비 도구가 `attended_only` 이고 호출한 실행이 사람이 없는 실행이면 금융 준비로 넘기지 않고 아래 판정이 `ATTENDED_ONLY` 로 거절한다. 같은 키의 금융 줄이 이미 있는 다시 오기는 지금처럼 금융 준비가 맡는다([ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md))
-- `attended_only` 를 선언한 도구를 사람이 없는 실행이 부르면 위험도와 상관없이 `ATTENDED_ONLY` 로 거절하고 승인 줄을 만들지 않는다. 사람이 없는 실행은 호출한 실행의 트리 루트 줄의 `agent_execution.unattended` 가 참인 것이다. 예약 작업 turn, 먼저 살펴보기 turn(매일 깨우기와 사건 감지 포함), 그 트리가 맡긴 일의 결과를 전하는 turn 이 참이다. 사람이 누른 결과 다시 전달은 거짓이다. 트리 루트 줄을 찾지 못하면 참으로 본다. 순서는 `RISK_NOT_OPEN` 뒤, 아래 살펴보기 읽기 경계 앞이다. Control Plane 은 boolean 이 아닌 값을 참으로 읽는다([ADR-20261110 / naver-shopping-connector](../../../adr/ADR-20261110-naver-shopping-connector.md))
+- `attended_only` 를 선언한 도구를 사람이 없는 실행이 부르면 위험도와 상관없이 `ATTENDED_ONLY` 로 거절하고 승인 줄을 만들지 않는다. 사람이 없는 실행은 호출한 실행의 트리 루트 줄의 `agent_execution.unattended` 가 참인 것이다. 예약 작업 turn, 먼저 살펴보기 turn(매일 깨우기와 사건 감지 포함), 그 트리가 맡긴 일의 결과를 전하는 turn 이 참이다. 사람이 누른 결과 다시 전달은 거짓이다. 트리 루트 줄을 찾지 못하면 참으로 본다. 순서는 `RISK_NOT_OPEN` 뒤, 아래 살펴보기 읽기 경계 앞이다. Control Plane 은 boolean 이 아닌 값을 참으로 읽는다([정한 규칙](README.md#정한-규칙))
 - 사람이 시작하지 않은 실행과 그것이 맡긴 실행은 위험도가 `READ` 인 도구만 허용한다. 실행 줄의 `view_only` 로 판정한다. 승인 방식이 `none` 인 쓰기도 거절하고 카드로 제안하라고 알리며, 승인 줄을 만들지 않는다. 플러그인이 선언하지 않은 도구는 읽기인지 알 수 없어 거절한다. 질문 카드에 답하거나 계획 카드에서 시작한 뒤의 실행도 이 경계를 받는다. 할 일 카드나 제안 카드를 눌러 사람이 시작한 실행은 받지 않는다. 실행 종류와 까닭은 [기본 열린 도구 설계](../../agent/open-agent-tools/design.md)의 "제안만 하는 실행" 이 갖는다.
 - 살펴보기 트리에서는 거기에 더해 승인 방식이 `none` 이 아닌 도구를 읽기도 거절한다. 사용자가 단추로 연 살펴보기는 승인 방식이 `none` 인 쓰기를 허용한다. 계정 안에서 되돌릴 수 있는 일반 쓰기는 명시적으로 `none` 을 선언할 수 있다. 하루 정리(계기 `MEMORY_ORGANIZE`) 트리의 호출이 로그인 화면에서 멈춰도 넘기기를 남기지 않는다. 로그인 뒤 이어 가는 실행이 새 루트로 열려 이 트리를 벗어나기 때문이다. 예약 작업은 살펴보기 트리가 아니라 승인 방식이 `none` 이 아닌 읽기 도구도 허용한다([ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md))
 - 허용한 호출의 플러그인이 `owner_browser_env` 를 선언했으면(사용자의 브라우저를 쓴다) 줄을 남기기 전에 브라우저 차례를 청한다(`BrowserTurnRequests`). 사용자마다 브라우저가 하나라 한 건씩 쓴다. 차례가 아니면 줄 없이 막고 작업 과정에 막은 줄을 남긴다. 막는 글은 사유마다 다르다. 다른 일이 쓰거나 사람이 쓰는 중이면 하위 작업에는 지금 단계에서 멈추라는 글을, 그 밖의 실행에는 `browser_turn_wait` 로 기다린 뒤 다시 부르라는 글을 준다. 사람이 가져갔으면(`TAKEN`) 브라우저를 다시 부르지 않고 짧게 끝내라는 글이고, 사람에게 넘긴 카드가 열렸으면(`HANDED`) 카드를 마칠 때까지 기다리라는 글이며, 너무 오래 기다렸으면(`GAVE_UP`) 포기했다고 알리라는 글이다. 승인한 실행은 판정이 아니라 승인 길에서 줄에 선다. 줄과 사유는 [브라우저 잠금 설계](../../browser/browser-lock/design.md) 의 "차례 줄의 바뀜", "승인한 실행의 줄 서기" 가 갖는다
@@ -390,7 +390,7 @@ manifest 와 맞는 서버가 금융 준비 도구(`execution_guard.prepare_tool
 | 같은 승인을 두 번 누른다 | 둘째는 `CONNECTOR_ACTION_NOT_PENDING` 이다. 실행은 한 번이다 |
 | "내 브라우저"를 쓰는 플러그인의 줄을 승인했는데 브라우저를 켜지 못한다 | 승인 트랜잭션 전에 켜 보고(`ConnectorApprovalBrowser`), 못 켜면 409 `CONNECTOR_BROWSER_UNAVAILABLE` 이다. 줄은 `PENDING` 그대로라 다시 승인할 수 있고, 승인 피드백 사건도 생기지 않는다. 기능이 꺼졌으면 `BROWSER_DISABLED` 다([browser-cowork 스펙](../../browser/browser-cowork/spec.md) 의 REQ2) |
 | 실행 요청이 시간 안에 답하지 않거나 연결이 끊긴다 | `UNKNOWN`. 다시 실행하지 않는다 |
-| 도구가 `errors` 표에서 `outcome_unknown` 인 코드로 끝난다 | `UNKNOWN`. 다시 실행하지 않는다. 그 코드와 선택으로 선언한 `retry_key` 의 값 하나를 `result_text` 에 남겨 자동 turn 입력에 싣는다([ADR-20261013 / unknown-retry-key](../../../adr/ADR-20261013-unknown-retry-key.md)). 에이전트가 그 값을 실어 같은 도구를 다시 부르면 상시 허락과 대화 허락을 보지 않고 새 승인을 받는다 |
+| 도구가 `errors` 표에서 `outcome_unknown` 인 코드로 끝난다 | `UNKNOWN`. 다시 실행하지 않는다. 그 코드와 선택으로 선언한 `retry_key` 의 값 하나를 `result_text` 에 남겨 자동 turn 입력에 싣는다([ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md)). 에이전트가 그 값을 실어 일반 쓰기를 다시 부르면 승인 카드 없이 실행하고 작업 기록에 남긴다 |
 | 실행을 보낸 뒤 서버가 다시 뜬다 | 기동 정리(`ConnectorActionSweeper`)가 `EXECUTING` 을 `UNKNOWN` 으로 바꾸고 대화에 전한다 |
 | 실행의 시간 제한보다 오래 `EXECUTING` 으로 남았다 | 주기 정리(`ConnectorActionExpirer`)가 결과를 적지 못한 것으로 보고 `UNKNOWN` 으로 바꾼다 |
 | 사용자가 거절한다 | `REJECTED`. 알림 줄만 남긴다 |

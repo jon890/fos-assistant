@@ -618,7 +618,7 @@ Control Plane 이 대시보드 plugin(`hermes/plugins/dashboard-profile-api`)의
 - 카탈로그의 `owned_sites` 는 맡는 사이트가 있을 때만 온다. 없거나 모양이 틀리면 빈 목록으로 읽고 플러그인은 카탈로그에 남긴다. 대화의 사이트 연결이 이 칸으로 맡는 플러그인을 찾는다([맡는 사이트 규칙](../chat-service-connection/README.md#정한-규칙))
 - 카탈로그의 `single_binding` 이 없으면 거짓으로 읽고, boolean 이 아니면 카탈로그 읽기를 실패로 다룬다
 - 카탈로그의 `upstream_errors` 는 `errors` 에서 `upstream: true` 를 선언한 코드 목록이다. 없거나 모양이 틀리면 외부 오류를 전달하지 않는다.
-- 카탈로그의 `unknown_errors` 는 `outcome_unknown` 코드마다 선언한 `retry_key` 이름이나 null 이다. 없거나 모양이 틀리면 어느 코드도 받지 않는 것으로 읽고 플러그인은 카탈로그에 남긴다([ADR-20261013 / unknown-retry-key](../../../adr/ADR-20261013-unknown-retry-key.md))
+- 카탈로그의 `unknown_errors` 는 `outcome_unknown` 코드마다 선언한 `retry_key` 이름이나 null 이다. 없거나 모양이 틀리면 어느 코드도 받지 않는 것으로 읽고 플러그인은 카탈로그에 남긴다([ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md))
 - 운영 목록에서 빠진 플러그인도 그 profile 에 소유 기록이 남아 있으면 `enabled: false` 를 받고 그 기록이 참조하던 env 를 지운다. 소유 기록도 없으면 끌 것이 없어 `changed: false` 로 성공한다. 카탈로그에서 빠진 연결의 해제와 관리자 다시 확인이 끝까지 가게 하기 위해서다
 - `GET /api/connectors` 의 `mode` 는 설치 여부와 관계없이 `bind` 다. 목록에 없는 플러그인은 설치 안 됨으로 읽는다
 - 플러그인 표식만 있는 profile 의 떼기는 소유 기록에 그 항목이 없어도 `changed: false` 로 답한다. 다시 보낸 떼기가 401 로 실패하면 Control Plane 의 바인딩 행이 지워지지 않기 때문이다
