@@ -12,12 +12,10 @@ import com.bifos.assistant.usage.responsetime.application.dto.ResponseTimeRoundT
 import com.bifos.assistant.usage.responsetime.application.dto.RunTiming;
 import com.bifos.assistant.usage.responsetime.domain.Percentiles;
 import com.bifos.assistant.usage.responsetime.domain.PrepBreakdown;
-import com.bifos.assistant.usage.responsetime.domain.PrepBreakdownConverter;
 import com.bifos.assistant.usage.responsetime.domain.PrepPart;
 import com.bifos.assistant.usage.responsetime.domain.ResponseKind;
 import com.bifos.assistant.usage.responsetime.domain.ResultState.Outcome;
 import com.bifos.assistant.usage.responsetime.domain.RoundTripSummary;
-import com.bifos.assistant.usage.responsetime.domain.RoundTripSummaryConverter;
 import com.bifos.assistant.usage.responsetime.infra.projection.BundleEndRow;
 import com.bifos.assistant.usage.responsetime.infra.projection.BundleMemberRow;
 import com.bifos.assistant.usage.responsetime.infra.projection.KindCountRow;
@@ -39,6 +37,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 한 사용자의 측정한 실행을 종류마다 20건씩 묶어 읽는다(응답 시간 추이 스펙 REQ5~REQ7, REQ10, 설계 「종류, 결과 전달과 묶음」).
@@ -54,8 +53,7 @@ public class ResponseTimeBundles {
     public static final int PAGE_SIZE = 10;
     /** 묶음의 마지막 실행이 끝난 뒤 이만큼 기다린 보고까지 왕복 집계에 넣는다. */
     public static final Duration ROUND_TRIP_GRACE = Duration.ofSeconds(5);
-    private static final PrepBreakdownConverter PREP = new PrepBreakdownConverter();
-    private static final RoundTripSummaryConverter ROUND_TRIPS = new RoundTripSummaryConverter();
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final ResponseTimeBundleQueries queries;
     private final ModelRoundTrips roundTrips;
@@ -108,8 +106,8 @@ public class ResponseTimeBundles {
         List<Long> waits = new ArrayList<>();
         List<Long> preps = new ArrayList<>();
         for (BundleMemberRow row : rows) {
-            PrepBreakdown prep = PREP.convertToEntityAttribute(row.getPrepJson());
-            if (prep != null) {
+            if (row.getPrepJson() != null) {
+                PrepBreakdown prep = JSON.readValue(row.getPrepJson(), PrepBreakdown.class);
                 long wait = prep.part(PrepPart.WAIT);
                 preps.add(prep.total() - wait);
                 if (wait > 0) {
@@ -141,10 +139,7 @@ public class ResponseTimeBundles {
     private RoundTripSummary roundTrips(List<BundleMemberRow> rows, Instant lastDone) {
         for (BundleMemberRow row : rows) {
             if (row.getSeq() % BUNDLE_SIZE == 0 && row.getModelCallsJson() != null) {
-                RoundTripSummary stored = ROUND_TRIPS.convertToEntityAttribute(row.getModelCallsJson());
-                if (stored != null) {
-                    return stored;
-                }
+                return JSON.readValue(row.getModelCallsJson(), RoundTripSummary.class);
             }
         }
         Instant deadline = rows.size() == BUNDLE_SIZE && lastDone != null ? lastDone.plus(ROUND_TRIP_GRACE) : null;
@@ -182,7 +177,8 @@ public class ResponseTimeBundles {
         if (rows.size() < BUNDLE_SIZE || lastDone == null || now.isBefore(lastDone.plus(ROUND_TRIP_GRACE))) {
             return;
         }
-        String json = summarize(rows.stream().map(BundleMemberRow::getId).toList(), lastDone.plus(ROUND_TRIP_GRACE)).json();
+        String json = JSON.writeValueAsString(
+            summarize(rows.stream().map(BundleMemberRow::getId).toList(), lastDone.plus(ROUND_TRIP_GRACE)));
         if (tier) {
             queries.recordTier(end.getId(), json);
         } else {
