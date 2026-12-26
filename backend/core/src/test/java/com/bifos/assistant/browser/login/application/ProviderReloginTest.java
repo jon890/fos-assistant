@@ -152,6 +152,25 @@ class ProviderReloginTest {
 
 
     @Test
+    @DisplayName("사람이 카드의 화면을 열어 간편 로그인 단추를 누르지 않았으면, 단추를 찾지 못했다고 적지 않고 사람 차례로 적은 뒤 다음 방식도 해 보지 않는다")
+    void openedScreenIsNotMissingButton() {
+        when(steps.press(any(), eq(GOOGLE), any(), anyBoolean(), anyBoolean())).thenAnswer(call -> {
+            entry.taken = () -> true;
+            return Optional.empty();
+        });
+
+        Relogin result = attempt();
+
+        assertThat(result.done()).isFalse();
+        assertThat(result.next()).isFalse();
+        assertThat(result.tab()).isNull();
+        verify(logins).discard(entry);
+        verify(fill).record(OWNER, "linkedin.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
+        verify(fill, never()).record(any(), any(), any(), eq(SavedLoginReason.METHOD_MISSING));
+    }
+
+
+    @Test
     @DisplayName("끝나면 사이트 줄의 제공자 방식과 사용 기록을 갱신하고 켠 사이트를 적은 뒤 탭을 닫는다")
     void doneRemembersProvider() {
         pressed(LoginStep.DONE, false);
