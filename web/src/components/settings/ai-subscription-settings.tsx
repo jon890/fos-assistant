@@ -94,8 +94,9 @@ export function AiSubscriptionSettings() {
     <div className="w-full">
       <h1 className="text-xl font-semibold">AI 구독</h1>
       <p className="mt-1 mb-4 text-sm text-muted-foreground">
-        내 구독 토큰을 넣으면 내 에이전트와의 대화에서 그 구독으로 답을 받을 수
-        있어요.
+        내 구독 토큰을 넣고 입력창의 더하기 메뉴에 있는 「모델」 에서 고르면 내
+        에이전트와의 대화에서 그 구독으로 답을 받을 수 있어요. 내 구독으로 받은
+        답은 오늘 공용 사용량에 들지 않아요.
       </p>
       {error ? (
         <Notice variant="error" role="alert" className="mb-3">
