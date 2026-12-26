@@ -31,7 +31,7 @@
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/context/application/ReportedProblemInstructions.java",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/DelegationTargetsInstructions.java",
-        "connectors/career/plugin/agent-skills/career-connector/"
+        "connectors/career/agent-skills/career-connector/"
       ],
       "pass": {
         "type": "ratio",

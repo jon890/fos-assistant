@@ -44,7 +44,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 public class WorkPlans implements PlanEditTargets, SubtaskPlans {
 
-    static final String STARTED = "이미 시작한 계획이다. 진행 중인 일은 preview 없이 work_id 로 고친다";
+    static final String STARTED = "이미 시작한 계획이다. 진행 중인 일은 preview, known, summary 없이 work_id 로 고친다";
     static final String EXPIRED = "24시간이 지나 접힌 계획이다. work_id 없이 새 계획으로 보인다";
     static final String FOLDED = "접힌 계획이다. work_id 없이 새 계획으로 보인다";
     static final String NOT_OPEN = "다시 만든 답의 이전 버전이거나 쓸 수 없는 대화의 계획이다. work_id 없이 새 계획으로 보인다";
