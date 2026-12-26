@@ -7,7 +7,7 @@ import java.util.Locale;
  * 평가 문항 차례의 동작 종류다. 종류마다 누르는 화면 단추와 부르는 서비스는 {@code docs/features/admin/eval-screen-actions/design.md} 의 「차례 동작」 이 갖는다.
  */
 public enum EvalActionType {
-    /** 할 일 끝내기 확인 카드의 「끝냄」 이나 「끝내지 않기」 다. */
+    /** 할 일 끝내기 확인 카드의 「다 했어요」 나 「아직이에요」 다. */
     @JsonProperty("follow-up-confirm")
     FOLLOW_UP_CONFIRM(false),
     /** 맡긴 일의 질문 카드에서 답을 고른다. 사람의 답을 받는 동작이다. */
