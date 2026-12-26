@@ -123,7 +123,7 @@ class ConnectorEventsTest(base.ConnectorGateCase):
     def events(self, body=None, **request):
         """Control Plane 처럼 칸 값을 본문 `values` 에 넣어 부른다. `body` 를 주면 그대로 보낸다."""
         if body is None:
-            body = {"profile": PROFILE, "since": SINCE, "values": {"token": getattr(self, "token", call_base.OK_TOKEN)}}
+            body = {"profile": PROFILE, "since": SINCE, "known": [], "values": {"token": getattr(self, "token", call_base.OK_TOKEN)}}
         return self.request(EVENTS, "POST", body, **request)
 
     def test_returns_only_identifier_received_time_and_labels(self):
@@ -147,6 +147,22 @@ class ConnectorEventsTest(base.ConnectorGateCase):
         self.assertTrue(body["truncated"])
         self.assertEqual([item["id"] for item in body["items"]], ["m", "mx", "mxx", "mxxx"])
 
+    def test_known_items_are_left_out_and_do_not_use_up_the_page_limit(self):
+        """이미 본 항목은 답에서 빼고, 그런 항목만 든 쪽은 쪽 상한에 세지 않아 더 오래된 쪽까지 읽는다."""
+        self.install(token="demo_many_0123456789")
+        body = {"profile": PROFILE, "since": SINCE, "known": ["m", "mx", "mxx", "mxxx"], "values": {"token": self.token}}
+        status, answer = self.events(body)
+        self.assertEqual(status, 200, answer)
+        self.assertTrue(answer["truncated"])
+        self.assertEqual([item["id"] for item in answer["items"]], ["m" + "x" * count for count in range(4, 8)])
+
+    def test_pages_of_known_items_still_end(self):
+        """이미 본 항목만 이어져도 전체 쪽 상한에서 멈춘다."""
+        self.install(token="demo_many_0123456789")
+        known = ["m" + "x" * count for count in range(100)]
+        body = {"profile": PROFILE, "since": SINCE, "known": known, "values": {"token": self.token}}
+        self.assertEqual(self.events(body), (200, {"ok": True, "items": [], "truncated": True}))
+
     def test_tool_error_becomes_the_declared_word(self):
         """조회 도구의 오류 코드는 `errors` 표의 공통 어휘로만 돌려준다."""
         self.install(token="demo_bad_0123456789")
@@ -156,23 +172,25 @@ class ConnectorEventsTest(base.ConnectorGateCase):
         """본문 `values` 로만 조회한다. 값은 응답과 로그에 없다. 본문에 값이 없으면 `.env` 의 옛 사본을 읽지 않고 `unavailable` 이다."""
         self.install()
         with call_base.collected_logs() as logs:
-            status, body = self.events({"profile": PROFILE, "since": SINCE, "values": {"token": call_base.OK_TOKEN}})
+            status, body = self.events({"profile": PROFILE, "since": SINCE, "known": [], "values": {"token": call_base.OK_TOKEN}})
         self.assertEqual(status, 200, body)
         self.assertTrue(body["ok"], body)
         self.assertFalse([line for line in logs if call_base.OK_TOKEN in line])
-        self.assertEqual(self.events({"profile": PROFILE, "since": SINCE}), (200, {"ok": False, "error": "unavailable"}))
-        bad = {"profile": PROFILE, "since": SINCE, "values": {"token": "a\nb"}}
+        self.assertEqual(self.events({"profile": PROFILE, "since": SINCE, "known": []}), (200, {"ok": False, "error": "unavailable"}))
+        bad = {"profile": PROFILE, "since": SINCE, "known": [], "values": {"token": "a\nb"}}
         self.assertEqual(self.events(bad), (200, {"ok": False, "error": "unavailable"}))
-        self.assertEqual(self.events({"profile": PROFILE, "since": SINCE, "oauth_token_url": "https://a"}),
+        self.assertEqual(self.events({"profile": PROFILE, "since": SINCE, "known": [], "oauth_token_url": "https://a"}),
                          (200, {"ok": False, "error": "unavailable"}))
 
     def test_rejects_requests_outside_the_contract(self):
         """선언이 없거나, 본문이 계약 밖이거나, 설치하지 않은 profile 이거나, 토큰이 없으면 도구를 부르지 않는다."""
         self.install()
-        self.assertEqual(self.events({"profile": PROFILE, "since": True})[0], 400)
-        self.assertEqual(self.events({"profile": PROFILE, "since": -1})[0], 400)
-        self.assertEqual(self.events({"profile": PROFILE, "since": SINCE, "query": "x"})[0], 400)
-        self.assertEqual(self.events({"profile": "bob", "since": SINCE})[0], 404)
+        self.assertEqual(self.events({"profile": PROFILE, "since": True, "known": []})[0], 400)
+        self.assertEqual(self.events({"profile": PROFILE, "since": -1, "known": []})[0], 400)
+        self.assertEqual(self.events({"profile": PROFILE, "since": SINCE, "known": [], "query": "x"})[0], 400)
+        self.assertEqual(self.events({"profile": PROFILE, "since": SINCE, "known": ["bad id!"]})[0], 400)
+        self.assertEqual(self.events({"profile": PROFILE, "since": SINCE, "known": "m1"})[0], 400)
+        self.assertEqual(self.events({"profile": "bob", "since": SINCE, "known": []})[0], 404)
         self.assertEqual(self.events(token="wrong")[0], 401)
         self.declare(None)
         self.assertEqual(self.events()[0], 404)

@@ -25,6 +25,12 @@ from .connector_state import _connector_state
 # 한 번의 조회가 부르는 쪽 수의 상한이다. 넘으면 최근 쪽까지만 돌려주고 `truncated` 를 참으로 둔다.
 EVENT_PAGES = 4
 
+# 이미 본 항목만 든 쪽은 위 상한에 세지 않는다. 그런 쪽까지 합친 상한이다.
+EVENT_PAGES_TOTAL = 24
+
+# 본문의 `known`(이미 본 식별자) 수의 상한이다.
+EVENT_KNOWN_MAX = 1000
+
 # 한 번의 조회 전체의 시간 제한이다. 도구 호출 한 번의 제한은 `call` 과 같다.
 EVENT_TIMEOUT_SECONDS = 30
 
@@ -36,7 +42,7 @@ EVENT_LABELS_MAX = 50
 async def _connector_events_request(request, connector_id: str):
     """그 profile 의 값으로 조회 도구를 불러 `{"ok": true, "items", "truncated"}` 나 `{"ok": false, "error"}` 로 답한다.
 
-    본문은 `profile` 과 `since`(0 이상의 정수 초)를 갖고, 새 Control Plane 은 그 연결의 `values` 와 `oauth_token_url` 을 더한다. 확인은 `execute` 와 같다. 관리 표식이 없는 profile 은 바인딩 설치만 받는다.
+    본문은 `profile` 과 `since`(0 이상의 정수 초), 답에서 뺄 이미 본 식별자 `known` 을 갖고, 새 Control Plane 은 그 연결의 `values` 와 `oauth_token_url` 을 더한다. 확인은 `execute` 와 같다. 관리 표식이 없는 profile 은 바인딩 설치만 받는다.
     동시 호출 한도는 `call`, `execute` 와 함께 쓴다.
     """
     from starlette.responses import JSONResponse
@@ -48,9 +54,9 @@ async def _connector_events_request(request, connector_id: str):
     if manifest is None or manifest.get("event_watch") is None:
         return _rejected("사건 감지를 선언한 connector 가 아니다", 404)
     body = await _json_object(request)
-    if (body is None or set(body) - REQUEST_VALUE_KEYS != {"profile", "since"} or type(body["since"]) is not int
-            or not 0 <= body["since"] < 2 ** 40):
-        return _rejected("profile 과 0 이상의 정수 since 만 필요하다")
+    if (body is None or set(body) - REQUEST_VALUE_KEYS != {"profile", "since", "known"} or type(body["since"]) is not int
+            or not 0 <= body["since"] < 2 ** 40 or not _known_ids(body["known"])):
+        return _rejected("profile, 0 이상의 정수 since, 식별자 배열 known 만 필요하다")
     rejected = _profile_rejection(body["profile"], request)
     if rejected is not None:
         return rejected
@@ -95,7 +101,7 @@ async def _connector_events_request(request, connector_id: str):
         return failed("unavailable")
     connector_run._connector_calls += 1
     try:
-        answer = await asyncio.wait_for(_list_events(manifest, env, body["since"]), EVENT_TIMEOUT_SECONDS)
+        answer = await asyncio.wait_for(_list_events(manifest, env, body["since"], set(body["known"])), EVENT_TIMEOUT_SECONDS)
     except asyncio.TimeoutError:
         logger.warning("dashboard-profile-api: 플러그인 %s 의 사건 조회가 시간 제한을 넘겼다", connector_id)
         return failed("unavailable")
@@ -108,18 +114,26 @@ async def _connector_events_request(request, connector_id: str):
     return JSONResponse(answer, status_code=200)
 
 
-async def _list_events(manifest: dict, env: dict, since: int) -> dict:
-    """한 번 붙어 조회 도구를 쪽마다 부르고 항목을 고른다. 도구가 `tools/list` 에서 읽기 전용이 아니면 부르지 않는다."""
+def _known_ids(value) -> bool:
+    return (isinstance(value, list) and len(value) <= EVENT_KNOWN_MAX
+            and all(isinstance(item, str) and EVENT_ID_RE.match(item) for item in value))
+
+
+async def _list_events(manifest: dict, env: dict, since: int, known: set) -> dict:
+    """한 번 붙어 조회 도구를 쪽마다 부르고 항목을 고른다. 도구가 `tools/list` 에서 읽기 전용이 아니면 부르지 않는다.
+
+    이미 본 항목은 답에서 뺀다. 그런 항목만 든 쪽은 쪽 상한에 세지 않아, 밀린 항목이 많아도 다음 조회가 더 오래된 쪽에 닿는다.
+    """
     watch = manifest["event_watch"]
     args = {key: value.replace("{since}", str(since)) if isinstance(value, str) else value
             for key, value in watch["args"].items()}
-    items, seen, truncated = [], set(), False
+    items, seen, truncated, counted = [], set(), False, 0
     async with _open_connector_session(manifest, env, connector_run.CONNECTOR_CALL_TIMEOUT_SECONDS) as session:
         listed = await session.list_tools()
         annotations = next((item.annotations for item in listed.tools if item.name == watch["tool"]), None)
         if annotations is None or annotations.read_only_hint is not True:
             return {"ok": False, "error": "unavailable"}
-        for page in range(EVENT_PAGES):
+        for page in range(EVENT_PAGES_TOTAL):
             result = await session.call_tool(watch["tool"], args)
             payload = _tool_payload(result)
             if payload is _UNREADABLE or not isinstance(payload, dict):
@@ -127,15 +141,18 @@ async def _list_events(manifest: dict, env: dict, since: int) -> dict:
             if result.is_error:
                 _, code = _tool_error(payload)
                 return {"ok": False, "error": manifest["errors"].get(code, "unavailable") if code else "unavailable"}
-            for raw in payload.get(watch["items"]) or []:
-                item = _event_item(raw, watch)
-                if item is not None and item["id"] not in seen:
+            listed_items = [item for item in (_event_item(raw, watch) for raw in payload.get(watch["items"]) or [])
+                            if item is not None]
+            if not listed_items or any(item["id"] not in known for item in listed_items):
+                counted += 1
+            for item in listed_items:
+                if item["id"] not in seen and item["id"] not in known:
                     seen.add(item["id"])
                     items.append(item)
             token = payload.get(watch["page_token"]["result"]) if watch["page_token"] else None
             if not isinstance(token, str) or not token:
                 break
-            if page == EVENT_PAGES - 1:
+            if counted >= EVENT_PAGES or page == EVENT_PAGES_TOTAL - 1:
                 truncated = True
                 break
             args = {**args, watch["page_token"]["arg"]: token}
