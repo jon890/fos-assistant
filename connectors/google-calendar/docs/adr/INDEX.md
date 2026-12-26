@@ -1,11 +1,12 @@
 # 구글 캘린더 플러그인 ADR 목록
 
 구글 캘린더 플러그인 하나의 코드가 지키는 결정이다.
-여러 모듈과 플러그인에 걸친 결정과 둘 곳, 작성 규칙은 [`docs/adr/INDEX.md`](../../../../docs/adr/INDEX.md) 가 갖는다.
+무엇을 ADR 로 두는지와 문서의 모양, 둘 곳은 [`docs/adr/INDEX.md`](../../../../docs/adr/INDEX.md) 가 갖는다.
 
-지금은 이 폴더에 남은 결정이 없다. 일정을 지우는 규칙은 [일정 연동 README](../../../../docs/features/connectors/calendar-link/README.md#정한-규칙) 가 갖는다.
+<!-- adr-list begin: scripts/docs/adr-index.ts 가 만든다. 고치지 말고 ADR 을 고친 뒤 그 스크립트를 돌린다. -->
 
 ## 결정 목록
 
-| 식별자 | 제목 | 상태 |
-| --- | --- | --- |
+아직 없다.
+
+<!-- adr-list end -->

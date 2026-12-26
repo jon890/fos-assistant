@@ -309,6 +309,10 @@ test("브라우저 이미지 입력은 browser-image 아래가 바뀔 때만 달
   const other = commit("backend/a.txt", "b\n");
   assert.equal(browserImageInputs(dir, other), value);
 
+  // 이미지에 들어가지 않는 문서만 바꾸면 이미지를 다시 만들지 않는다.
+  const documented = commit("browser-image/docs/adr/INDEX.md", "d\n");
+  assert.equal(browserImageInputs(dir, documented), value);
+
   const changed = commit("browser-image/service/a.ts", "c\n");
   assert.notEqual(browserImageInputs(dir, changed), value);
 });

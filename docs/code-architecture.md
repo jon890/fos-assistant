@@ -23,7 +23,23 @@
 1. 서비스 하나에만 쓰는 도구, 스킬, 선언은 `connectors/` 의 그 플러그인에 둔다. 공통 장치는 `backend/`, `web/`, `hermes/plugins/` 에 둔다. 가르는 기준은 아래 「Control Plane 과 플러그인이 맡는 것」 이다.
 2. 한 모듈만 쓰는 파일은 그 모듈에 둔다. 모듈 안의 자리는 위 하위 문서가 정한다.
 3. 테스트는 확인하는 대상의 모듈에 두고, 여러 모듈의 파일을 읽으면 `test/repo/` 에 둔다. 아래 「화면을 검증하는 방법」 의 표를 본다.
-4. 문서의 자리는 [ADR-20261102 / feature-loop](adr/ADR-20261102-feature-loop.md) 와 [ADR-20261201 / feature-areas](adr/ADR-20261201-feature-areas.md) 가 정하고 [문서 배치 검사](../test/repo/doc-files.test.ts) 가 지킨다.
+4. 문서는 아래 「문서를 둘 자리」 를 따른다.
+
+### 문서를 둘 자리
+
+허용하는 이름과 자리, 예외와 그 까닭은 [문서 배치 검사](../test/repo/doc-files.test.ts) 가 갖는다. 검사가 말해 주지 않는 것만 아래에 적는다.
+
+| 적을 것 | 둘 곳 |
+| --- | --- |
+| 기능 하나의 요구와 흐름, 정한 규칙 | 루트 `docs/features/` 의 기능 폴더. 기능은 여러 모듈을 가로질러 모듈 아래에 두지 않는다. 양식은 [기능 문서](features/README.md#기능-readme-의-양식) 가 갖는다 |
+| 기능 셋 이상을 거치는 여정 | [`docs/flows/`](flows/INDEX.md) |
+| 디렉터리와 패키지 배치, 모듈 경계, 여러 기능에 걸친 공통 규약 | 이 문서와 모듈의 `code-architecture.md` |
+| 되돌리기 어려운 기술 결정의 까닭 | [ADR](adr/INDEX.md) |
+| 플러그인 하나의 개발 내용 | `docs/features/connectors/<id>-connector/`. 플러그인의 `README.md` 는 연결 화면이 여는 사용자 안내라 개발 내용을 두지 않는다 |
+
+- **코드와 설정이 이미 가진 값을 문서에 옮겨 적지 않는다.** API 경로와 응답 칸, 설정 키, enum 값, 테이블의 칸 목록이 여기 든다. 낡은 문서를 조사했을 때 낡은 대목은 모두 옮겨 적은 값이었다.
+- 새 주제가 생기면 새 파일보다 있는 문서의 절로 더한다.
+- `connectors/` 와 `browser-image/` 의 `docs/` 에는 ADR 만 둔다.
 
 ### Control Plane 과 플러그인이 맡는 것
 

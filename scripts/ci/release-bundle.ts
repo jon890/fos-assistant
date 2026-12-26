@@ -45,6 +45,7 @@ export const GATEWAY_INPUT_PATHS = [
 // 사용자 브라우저 이미지의 입력이다. 운영 저장소가 지난 배포의 값과 다를 때 그 commit 으로 이미지를 빌드한다.
 // gateway 입력과 같은 `경로=tree id` 모양이고 항목은 하나다. 경로가 없으면 게시를 실패로 둔다.
 export const BROWSER_IMAGE_INPUT_PATH = "browser-image";
+const BROWSER_IMAGE_DOCS_DIR = "docs";
 
 export const MIGRATION_SOURCES = {
   sql: "backend/core/src/main/resources/db/migration",
@@ -170,6 +171,7 @@ export function gatewayInputs(root: string, commit: string): string {
 
 /**
  * commit 의 브라우저 이미지 경로를 `browser-image=<tree id>` 로 낸다. 경로가 없거나 디렉터리가 아니면 던진다.
+ * 이미지에 들어가지 않는 `docs/` 를 뺀 tree id 다. 문서만 고친 변경이 이미지를 다시 만들지 않게 한다.
  * 같은 commit 이면 언제나 같은 값이다.
  */
 export function browserImageInputs(root: string, commit: string): string {
@@ -190,7 +192,10 @@ export function browserImageInputs(root: string, commit: string): string {
     throw new Error(
       `브라우저 이미지 입력이 디렉터리가 아니다: ${BROWSER_IMAGE_INPUT_PATH}`,
     );
-  return `${BROWSER_IMAGE_INPUT_PATH}=${tree}`;
+  const built = treeEntries(root, tree).filter(
+    (entry) => entry.name !== BROWSER_IMAGE_DOCS_DIR,
+  );
+  return `${BROWSER_IMAGE_INPUT_PATH}=${makeTree(root, built)}`;
 }
 
 const BROWSER_IMAGE_INPUTS = new RegExp(
