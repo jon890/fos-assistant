@@ -95,7 +95,7 @@ public class ConnectorVerifier {
         if (token.failure() != null) {
             return new ConnectorVerified(ConnectorErrors.of(token.failure()), null);
         }
-        Optional<String> snapshot = relay.snapshot(manifest.id(), manifest.remoteServer(), values, token.value());
+        Optional<String> snapshot = relay.snapshot(manifest, values, token.value());
         return snapshot.isEmpty() ? new ConnectorVerified(ConnectorErrors.unavailable(), null)
             : new ConnectorVerified(null, verified.listed(), snapshot.get());
     }
@@ -112,7 +112,7 @@ public class ConnectorVerifier {
         if (!manifest.relayed()) {
             return null;
         }
-        return relay.snapshot(manifest.id(), manifest.remoteServer(), values, accessToken).orElseThrow(ConnectorErrors::unavailable);
+        return relay.snapshot(manifest, values, accessToken).orElseThrow(ConnectorErrors::unavailable);
     }
 
 

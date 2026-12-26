@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorCatalogCach
 import com.bifos.assistant.connector.connection.application.dto.ConnectionAccessToken;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
@@ -11,6 +12,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorRelayTokens;
 import com.bifos.assistant.connector.secret.application.dto.CredentialRedeemed;
 import com.bifos.assistant.connector.secret.application.dto.RelayAnswer;
 import com.bifos.assistant.connector.secret.application.dto.RelayRequest;
+import com.bifos.assistant.connector.connection.domain.RelayTools;
 import com.bifos.assistant.connector.secret.infra.RemoteMcpFailure;
 import com.bifos.assistant.connector.secret.infra.RemoteMcpProbe;
 import com.bifos.assistant.connector.secret.infra.RemoteMcpReply;
@@ -18,7 +20,6 @@ import com.bifos.assistant.connector.secret.infra.RemoteMcpTransport;
 import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorRemote;
-import com.bifos.assistant.hermes.domain.ConnectorTool;
 import java.io.IOException;
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -26,14 +27,13 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -43,6 +43,8 @@ import tools.jackson.databind.node.ObjectNode;
  * 없이 보내고, 원격 서버가 401 이나 403 으로 거절하면 마지막 목록({@code relay_tools})으로 답한다. 그때 원격 session 이 없으므로 중계가 만든
  * {@value #RELAY_SESSION} session 을 주고, 그 session 의 도구 호출은 원격 session 을 따로 열어 보낸다. 값, 표식, 주소, 본문은 로그에 남기지
  * 않는다.
+ *
+ * <p>도구 목록은 {@link RelayTools} 로 걸러 주고, 도구 호출도 저장한 마지막 목록을 같은 규칙으로 걸러 남는 도구만 보낸다.
  *
  * <p>단추로 연결한 플러그인의 도구 호출에는 그 연결의 access token 을 {@code Authorization: Bearer} 로 넣는다. 401 이면 토큰을 한 번 새로 받고,
  * 읽기로 선언한 도구만 한 번 다시 보낸다(docs/features/connectors/google-drive/design.md 의 「토큰 넣기와 갱신」).
@@ -64,11 +66,12 @@ public class ConnectorRelay {
     private final RemoteMcpTransport transport;
     private final TransactionTemplate transactions;
     private final RelayConnectSignals signals;
+    private final RelayToolRecorder recorder;
 
 
     public ConnectorRelay(ConnectorRelayTokens tokens, ConnectorBindingRepository bindings, ConnectorCatalogCache catalog,
         ConnectorCredentials credentials, ConnectionOAuth oauth, RemoteMcpTransport transport, PlatformTransactionManager transactionManager,
-        RelayConnectSignals signals) {
+        RelayConnectSignals signals, RelayToolRecorder recorder) {
         this.tokens = tokens;
         this.bindings = bindings;
         this.catalog = catalog;
@@ -78,17 +81,21 @@ public class ConnectorRelay {
         this.transactions = new TransactionTemplate(transactionManager);
         this.transactions.setReadOnly(true);
         this.signals = signals;
+        this.recorder = recorder;
     }
 
 
     /**
      * 중계 바인딩이 가리키는 것이다.
      *
-     * @param button 단추로 연결하는 플러그인인가. 참이면 access token 을 헤더에 넣는다
-     * @param reads 위험도를 읽기로 선언한 도구 이름
+     * @param stored 저장한 {@code relay_tools} 의 글. 새 목록을 쓸 때 그대로인지 대조한다
+     * @param cached {@code stored} 를 읽은 것. 없거나 읽지 못하면 null
      */
-    private record Target(long bindingId, long connectionId, String connectorId, String profile, ConnectorRemote remote, JsonNode cached,
-        boolean button, Set<String> reads) {
+    private record Target(long bindingId, long ownerId, long connectionId, String connectorId, String profile, ConnectorManifest manifest, String stored,
+        JsonNode cached) {
+        ConnectorRemote remote() {
+            return manifest.remoteServer();
+        }
     }
 
 
@@ -133,8 +140,9 @@ public class ConnectorRelay {
         String word = message.path("method").asString("");
         RpcMethod method = RpcMethod.of(word);
         JsonNode id = message.get("id");
-        if (method == RpcMethod.CALL_TOOL && id != null) {
-            return call(target, request, (ObjectNode)message, relaySession);
+        if (method == RpcMethod.CALL_TOOL) {
+            // id 없는 도구 호출은 답을 받을 수 없다. 확인을 거치지 않고 원격 서버에 닿지 않게 받지 않는다.
+            return id == null ? RelayAnswer.status(400) : call(target, request, (ObjectNode)message, relaySession);
         }
         if (relaySession) {
             if (method == RpcMethod.LIST_TOOLS && id != null && target.cached() != null) {
@@ -156,7 +164,7 @@ public class ConnectorRelay {
                 .orElseThrow();
         }
         if (method == RpcMethod.LIST_TOOLS && id != null && answer.status() / 100 == 2 && answer.stream() != null) {
-            return listed(target, answer, id);
+            return listed(target, request, (ObjectNode)message, answer);
         }
         if (method == RpcMethod.INITIALIZE && id != null && answer.status() / 100 == 2) {
             signals.opened(target.bindingId());
@@ -209,12 +217,22 @@ public class ConnectorRelay {
     }
 
 
-    /** 원격 서버의 {@code tools/list} 답에서 그 id 의 응답을 읽어 스키마를 열고 JSON 으로 답한다. */
-    private RelayAnswer listed(Target target, RelayAnswer answer, JsonNode id) throws IOException {
-        try (RemoteMcpReply reply = new RemoteMcpReply(answer.status(), answer.contentType(), answer.sessionId(), answer.stream())) {
-            JsonNode response = RemoteMcpTransport.message(reply, id.asString());
-            if (response.path("result").isObject()) {
-                openSchemas((ObjectNode)response.get("result"));
+    /**
+     * 원격 서버의 {@code tools/list} 답에서 그 id 의 응답을 읽어 마지막 목록을 새로 쓰고, 열린 도구만 JSON 으로 답한다. 목록을 거르는 플러그인이면
+     * 남은 쪽도 이어 받아 한 번에 답한다. 한 쪽만 저장하면 다른 쪽의 도구를 부를 수 없기 때문이다.
+     */
+    private RelayAnswer listed(Target target, RelayRequest request, ObjectNode message, RelayAnswer answer)
+        throws IOException, InterruptedException {
+        try {
+            JsonNode response = response(answer, message.get("id"));
+            if (response.path("result") instanceof ObjectNode result) {
+                if (RelayTools.filtered(target.manifest()) && !message.path("params").has("cursor")) {
+                    appendPages(target, request, message, result);
+                    if (target.cached() != null && result.path("tools").isArray()) {
+                        recorder.record(target.ownerId(), target.connectionId(), target.manifest(), target.stored(), result);
+                    }
+                }
+                show(target, result);
                 signalListed(target);
             }
             return json(response, answer.sessionId());
@@ -222,6 +240,49 @@ public class ConnectorRelay {
             log.warn("connector-relay failed binding={} reason={}", target.bindingId(), ex.getMessage());
             return RelayAnswer.status(502);
         }
+    }
+
+
+    private static JsonNode response(RelayAnswer answer, JsonNode id) throws IOException, RemoteMcpFailure {
+        try (RemoteMcpReply reply = new RemoteMcpReply(answer.status(), answer.contentType(), answer.sessionId(), answer.stream())) {
+            return RemoteMcpTransport.message(reply, id.asString());
+        }
+    }
+
+
+    /** 다음 쪽이 있으면 {@value RemoteMcpProbe#TOOL_PAGES} 쪽까지 이어 받아 첫 쪽에 붙인다. */
+    private void appendPages(Target target, RelayRequest request, ObjectNode message, ObjectNode result)
+        throws IOException, InterruptedException, RemoteMcpFailure {
+        JsonNode cursor = result.remove("nextCursor");
+        for (int page = 1; cursor != null && cursor.isString(); page++) {
+            if (page == RemoteMcpProbe.TOOL_PAGES) {
+                throw new RemoteMcpFailure("too_many_pages");
+            }
+            ObjectNode next = message.deepCopy();
+            ObjectNode params = next.path("params") instanceof ObjectNode given ? given : next.putObject("params");
+            params.set("cursor", cursor);
+            RelayAnswer answer = forward(target, request, "POST", Map.of(), JSON.writeValueAsBytes(next), RpcMethod.LIST_TOOLS.wire);
+            if (answer.status() / 100 != 2 || answer.stream() == null) {
+                closeQuietly(answer);
+                throw new RemoteMcpFailure("status_" + answer.status());
+            }
+            JsonNode more = response(answer, message.get("id")).path("result");
+            if (!(result.path("tools") instanceof ArrayNode tools) || !(more.path("tools") instanceof ArrayNode added)) {
+                throw new RemoteMcpFailure("malformed");
+            }
+            tools.addAll(added);
+            cursor = more.get("nextCursor");
+        }
+    }
+
+
+    /** 비서에게 줄 목록으로 고친다. 원격 서버의 답과 저장한 목록이 함께 쓴다. */
+    private static void show(Target target, ObjectNode result) {
+        for (String tool : RelayTools.lostReadMarks(target.manifest(), result)) {
+            log.warn("connector-relay hides connector={} tool={} reason=not_read_only", target.connectorId(), tool);
+        }
+        RelayTools.show(target.manifest(), result);
+        openSchemas(result);
     }
 
 
@@ -241,7 +302,7 @@ public class ConnectorRelay {
             }
             case LIST_TOOLS -> {
                 ObjectNode listed = (ObjectNode)target.cached().path("tools").deepCopy();
-                openSchemas(listed);
+                show(target, listed);
                 yield listed;
             }
             case PING -> JSON.createObjectNode();
@@ -257,12 +318,17 @@ public class ConnectorRelay {
 
 
     /**
-     * 도구 호출이다. 인자의 값 표식을 떼고 값 받기와 같이 확인한다. 통과하면 헤더 틀에 값을 넣어 보내고, 아니면 원격 서버에 보내지 않고 오류 결과를
-     * 답한다. 원격 서버가 값을 거절하면 상태를 넘기지 않고 오류 결과로 답한다.
+     * 도구 호출이다. 저장한 목록에서 열린 도구가 아니면 값을 꺼내지 않고 오류 결과를 답한다. 열린 도구면 인자의 값 표식을 떼고 값 받기와 같이
+     * 확인한다. 통과하면 헤더 틀에 값을 넣어 보내고, 아니면 원격 서버에 보내지 않고 오류 결과를 답한다. 원격 서버가 값을 거절하면 상태를 넘기지
+     * 않고 오류 결과로 답한다.
      */
     private RelayAnswer call(Target target, RelayRequest request, ObjectNode message, boolean relaySession)
         throws IOException, InterruptedException {
         JsonNode id = message.get("id");
+        JsonNode cached = target.cached() == null ? JSON.createObjectNode() : target.cached().path("tools");
+        if (!RelayTools.callable(target.manifest(), cached, message.path("params").path("name").asString(""))) {
+            return refused(target, id, "tool_not_open", request.sessionId());
+        }
         JsonNode arguments = message.path("params").get("arguments");
         JsonNode ticket = arguments instanceof ObjectNode args ? args.remove(CREDENTIAL_ARG) : null;
         if (ticket == null || !ticket.isString()) {
@@ -278,8 +344,9 @@ public class ConnectorRelay {
             return refused(target, id, "reconnect_required", request.sessionId());
         }
         byte[] body = JSON.writeValueAsBytes(message);
-        if (target.button()) {
-            boolean read = target.reads().contains(message.path("params").path("name").asString(""));
+        if (target.manifest().remoteOAuth()) {
+            boolean read = ConnectorToolPolicies.find(target.manifest(), message.path("params").path("name").asString(""))
+                .filter(policy -> policy.risk() == ToolRisk.READ).isPresent();
             return callWithToken(target, request, headers.get(), body, id, relaySession, read);
         }
         RelayAnswer answer = sendCall(target, request, headers.get(), body, id, relaySession);
@@ -434,11 +501,13 @@ public class ConnectorRelay {
     private RelayAnswer refused(Target target, JsonNode id, String reason, String session) {
         log.warn("connector-relay rejected binding={} reason={}", target.bindingId(), reason);
         String head = switch (reason) {
+            case "tool_not_open" -> "이 플러그인이 열지 않은 도구다";
             case "forbidden" -> "서비스가 이 호출을 거절했다";
             case "unconfirmed" -> "서비스가 토큰을 거절해 실행됐는지 확인하지 못했다";
             default -> "연결 값을 받지 못했다";
         };
         String next = switch (reason) {
+            case "tool_not_open" -> "도구 목록에 있는 다른 도구를 쓰고, 없으면 사용자에게 이 일은 할 수 없다고 알린다";
             case "reconnect_required", "credential_rejected" -> "사용자에게 연결 화면에서 이 연결을 다시 연결해 달라고 알린다";
             case "forbidden" -> "지금은 하지 못했다고 알린다. 권한이 모자라거나 서비스의 사용 한도를 넘었을 수 있다";
             case "unavailable" -> "잠시 뒤 다시 해 본다. 되풀이되면 지금은 하지 못했다고 알린다";
@@ -458,8 +527,8 @@ public class ConnectorRelay {
     private Optional<Target> target(long bindingId) {
         Optional<Target> read = transactions.execute(status -> bindings.findById(bindingId)
             .filter(binding -> binding.connection().status() != ConnectionStatus.DISCONNECTED)
-            .map(binding -> new Target(bindingId, binding.connection().id(), binding.connection().connectorId(),
-                binding.agent().hermesProfile(), null, cached(binding.connection().relayTools()), false, Set.of())));
+            .map(binding -> new Target(bindingId, binding.connection().userId(), binding.connection().id(), binding.connection().connectorId(),
+                binding.agent().hermesProfile(), null, binding.connection().relayTools(), cached(binding.connection().relayTools()))));
         if (read == null || read.isEmpty()) {
             return Optional.empty();
         }
@@ -470,9 +539,8 @@ public class ConnectorRelay {
             return Optional.empty();
         }
         return manifest.filter(ConnectorManifest::relayed).filter(found -> found.remoteServer() != null)
-            .map(found -> new Target(bindingId, read.get().connectionId(), read.get().connectorId(), read.get().profile(),
-                found.remoteServer(), read.get().cached(), found.remoteOAuth(), found.tools().stream()
-                    .filter(tool -> ToolRisk.READ.name().equals(tool.risk())).map(ConnectorTool::name).collect(Collectors.toSet())));
+            .map(found -> new Target(bindingId, read.get().ownerId(), read.get().connectionId(), read.get().connectorId(), read.get().profile(),
+                found, read.get().stored(), read.get().cached()));
     }
 
 

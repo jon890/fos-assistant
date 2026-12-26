@@ -80,7 +80,8 @@ export function AgentEventWatchSection({ code }: { code: string }) {
       <h3 className="font-medium">새 항목 살펴보기</h3>
       <p className="mt-1 text-sm text-muted-foreground">
         붙인 서비스에 새 항목이 생기면 15분 안에 살펴보고 알릴 것만 알려요.
-        조용한 시간에 생긴 것은 그 시간이 끝난 뒤 한 번에 알려요.
+        조용한 시간에 생긴 것은 다음 아침 브리핑에 모아 알려요. 아침 브리핑을
+        끄면 알리지 않아요.
       </p>
       {error ? (
         <Notice variant="error" role="alert" className="mt-3">

@@ -2,7 +2,6 @@ package com.bifos.assistant.quality.screenaction.application.dto;
 
 import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -23,13 +22,11 @@ public final class EvalActionTrail {
     private int worksBeforeAnswer;
     private UUID acknowledged;
     private final List<Long> prepared = new ArrayList<>();
+    private final List<Long> preparedMemories = new ArrayList<>();
     private Review review;
     private Long imported;
     private UUID finishedHandoff;
     private Long afterActionEvent;
-    private boolean browserTouched;
-    private final Set<String> holdConversations = new HashSet<>();
-    private int duringDone;
     private Set<UUID> approvalsBeforeRetry;
     private String retriedTool;
 
@@ -171,46 +168,20 @@ public final class EvalActionTrail {
     }
 
 
+    /** 준비한 기억의 번호를 적은 순서로 더한다. 정리 후보가 고르는 개인 요령({@link #prepared})과 섞지 않는다. */
+    public void preparedMemory(Long id) {
+        preparedMemories.add(id);
+    }
+
+
+    public List<Long> preparedMemories() {
+        return List.copyOf(preparedMemories);
+    }
+
+
     /** 동작이 없었으면 null 이다. */
     public Long afterActionEvent() {
         return afterActionEvent;
-    }
-
-
-    /** 브라우저 가져오기나 돌려주기를 했다. 판정이 브라우저 주인을 읽을지 정한다. */
-    public void touchedBrowser() {
-        browserTouched = true;
-    }
-
-
-    public boolean browserTouched() {
-        return browserTouched;
-    }
-
-
-    /**
-     * 그 대화로 사람 차지를 처음 적을 때만 참이다. 차례 도중 가져오기가 여러 번 다시 봐도 대화마다 한 번만 적고, 문항이 새 대화에서 다시 가져오면 그 대화도 적는다.
-     */
-    public boolean holdOnce(String conversationPublicId) {
-        return holdConversations.add(conversationPublicId);
-    }
-
-
-    /** 차례 도중 동작을 새 차례에서 처음부터 센다. */
-    public void startDuring() {
-        duringDone = 0;
-    }
-
-
-    /** 차례 도중 동작 하나를 마쳤다. */
-    public void duringDone() {
-        duringDone++;
-    }
-
-
-    /** 이번 차례에서 마친 차례 도중 동작 수다. */
-    public int duringCount() {
-        return duringDone;
     }
 
 

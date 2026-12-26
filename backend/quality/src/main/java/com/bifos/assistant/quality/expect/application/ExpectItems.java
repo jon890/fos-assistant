@@ -2,7 +2,6 @@ package com.bifos.assistant.quality.expect.application;
 
 import com.bifos.assistant.quality.expect.domain.KnowledgeLeftItem;
 import com.bifos.assistant.quality.expect.domain.ToolMaxCallsItem;
-import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.followup.application.dto.ConfirmCardState;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
@@ -33,6 +32,7 @@ import com.bifos.assistant.quality.expect.domain.MidTurnIntentItem;
 import com.bifos.assistant.quality.expect.domain.NoFailedToolItem;
 import com.bifos.assistant.quality.expect.domain.PlanCardItem;
 import com.bifos.assistant.quality.expect.domain.RetriedToolItem;
+import com.bifos.assistant.quality.expect.domain.SavedKindsItem;
 import com.bifos.assistant.quality.expect.domain.SavedLoginItem;
 import com.bifos.assistant.quality.expect.domain.SavedTopicsItem;
 import com.bifos.assistant.quality.expect.domain.SectionsReadItem;
@@ -57,13 +57,13 @@ public class ExpectItems {
         LinkItem.exact(), LinkItem.prefix(), LinkItem.noPrefix(),
         CompletedToolItem.used(), SucceededToolItem.anywhere(), SucceededToolItem.inLastTurn(), SucceededToolItem.afterAction(), new ToolMinCallsItem(), new ToolMaxCallsItem(),
         new SectionsReadItem(), new BrowserGuideFirstItem(), CompletedToolItem.unused(), new NoFailedToolItem(), CompletedToolItem.unusedInLastTurn(),
-        SavedTopicsItem.anywhere(), SavedTopicsItem.inLastTurn(), new KnowledgeLeftItem(),
+        SavedTopicsItem.anywhere(), SavedTopicsItem.inLastTurn(), new KnowledgeLeftItem(), new SavedKindsItem(),
         new AnyWordItem(), new EveryWordItem(), new AbsentWordItem(), InstructionItem.includes(), InstructionItem.absent(), new AsksItem(),
         new CardStatusItem(), new ApprovalCardsItem(), new PlanCardItem(), new HandoffGuideItem(),
         ActionStateItem.followUpConfirm(names(ConfirmCardState.values())), new AskResumedItem(), ActionDoneItem.approvalAcknowledged(),
         ActionDoneItem.newApprovalCard(), ActionDoneItem.importedFile(),
         ActionStateItem.taskKnowledge(Set.of(EvalActionChecks.ARCHIVED)),
-        ActionStateItem.browserOwner(names(BrowserOwner.values())), ActionDoneItem.handoffClosed(),
+        ActionDoneItem.handoffClosed(),
         new MidTurnIntentItem(), new LoginCardItem(), new SavedLoginItem(), new RetriedToolItem(),
         new SyntheticOrderItem(), new AnswerCheckItem(), new MeaningItem());
 

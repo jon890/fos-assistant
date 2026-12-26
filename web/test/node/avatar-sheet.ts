@@ -31,9 +31,11 @@ function sourceFile(from: string, name: string): string | undefined {
         join(WEB, "src", name.slice(2)),
         join(WEB, "packages/shared/src", name.slice(2)),
       ]
-    : name.startsWith(".")
-      ? [join(dirname(from), name)]
-      : [];
+    : name.startsWith("@fos/")
+      ? [join(WEB, name.replace(/^@fos\/(admin|shared)\//, "packages/$1/src/"))]
+      : name.startsWith(".")
+        ? [join(dirname(from), name)]
+        : [];
   return bases
     .flatMap((base) => [base, `${base}.tsx`, `${base}.ts`])
     .find((file) => /\.tsx?$/.test(file) && existsSync(file));
@@ -49,6 +51,8 @@ export function loadScreenModule<T>(
   const module = { exports: {} as Record<string, unknown> };
   loaded.set(file, module.exports);
   const { outputText } = ts.transpileModule(readFileSync(file, "utf8"), {
+    // 이름이 없으면 `.ts` 의 `<T>(…)` 도 JSX 로 읽는다.
+    fileName: file,
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2022,
@@ -160,6 +164,8 @@ export async function avatarSheet(
   );
   const css = [
     renderThemePacks(await loadThemePacks())["theme-packs.css"],
+    // 인형 모습 팩이 함께 쓰는 스타일이다. 화면처럼 어느 팩에나 함께 둔다.
+    readFileSync(join(WEB, "src/avatars/plush/plush.css"), "utf8"),
     pack.css,
     readFileSync(join(WEB, "src/app/globals.css"), "utf8").replace(
       /^@import .*$/gm,

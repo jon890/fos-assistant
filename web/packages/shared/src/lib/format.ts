@@ -12,6 +12,15 @@ export function subagentLabel(
     : label;
 }
 
+/**
+ * 긴 Hermes session 번호는 끝 여덟 글자만 보인다. 전체는 title 로 둔다.
+ *
+ * <p>번호는 `날짜_시각_난수` 모양이라 앞부분은 같은 초에 만든 session 끼리 같다.
+ */
+export function shortSession(sessionId: string): string {
+  return sessionId.length > 8 ? `…${sessionId.slice(-8)}` : sessionId;
+}
+
 /** 에이전트 행이 없어 이름을 알 수 없는 대화와 실행은 지운 에이전트로 그린다. */
 export function agentLabel(name: string | null): string {
   return name ?? "지운 에이전트";

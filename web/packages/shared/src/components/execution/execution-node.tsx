@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { ExecutionEventRow, type MergedEventRow } from "./execution-event-row";
 import type { ExecutionEventView, ExecutionTreeNode } from "./execution-tree";
+import { ModelCallRow, ModelCallSummary } from "./model-calls";
 import {
   agentLabel,
   formatDuration,
   formatDurationFor,
   formatTokens,
 } from "../../lib/format.ts";
+import { placeCalls } from "../../lib/model-calls.ts";
 import { recordedTierLabel } from "../../lib/model-tiers.ts";
 import { executionProviderLabel } from "../../lib/provider-label.ts";
 import {
@@ -154,6 +156,11 @@ export function ExecutionNode({
     return null;
   const stoppedByScreen = depth >= MAX_DEPTH;
   const rows = mergeEvents(node.events);
+  // 모델 호출은 관리자 실행 상세에만 그린다. 대화 안 작업 과정은 관리자가 열어도 그리지 않는다.
+  const calls = showRuntime ? (node.modelCalls ?? []) : [];
+  const startedAt = new Map(
+    node.events.map((event) => [event.sequence, event.occurredAt]),
+  );
   // 에이전트 코드는 내부 값이라 관리자에게만 이름 대신 쓴다.
   const label = judge
     ? "답 중 글 판단"
@@ -212,6 +219,13 @@ export function ExecutionNode({
                 ? ""
                 : ` · ${formatDuration(node.latencyMs)}`}
             </p>
+            <ModelCallSummary
+              calls={calls}
+              missing={node.modelCallsMissing ?? false}
+              toolDurations={rows.flatMap((row) =>
+                row.kind === "tool" ? [row.durationMs] : [],
+              )}
+            />
           </>
         ) : (
           <p className="text-xs text-muted-foreground">
@@ -222,9 +236,18 @@ export function ExecutionNode({
           </p>
         )}
         <ul className="min-w-0">
-          {rows.map((row) => (
-            <ExecutionEventRow key={row.key} row={row} isAdmin={isAdmin} />
-          ))}
+          {placeCalls(rows, calls, (row) => startedAt.get(row.key)).map(
+            (item, index) =>
+              item.kind === "call" ? (
+                <ModelCallRow key={`call-${index}`} call={item.call} />
+              ) : (
+                <ExecutionEventRow
+                  key={item.row.key}
+                  row={item.row}
+                  isAdmin={isAdmin}
+                />
+              ),
+          )}
           {!stoppedByScreen &&
             node.children.map((child) => (
               <ExecutionNode

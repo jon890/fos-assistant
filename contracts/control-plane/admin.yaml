@@ -4302,7 +4302,7 @@ components:
           type: boolean
     ExecutionNode:
       type: object
-      required: [truncated, executionId, agentCode, agentName, status, provider, providerLabel, model, reasoningEffort, reasoningEffortSource, modelTier, inputTokens, cachedInputTokens, outputTokens, totalTokens, estimatedCostMicros, latencyMs, requestReceivedAt, submittedAt, firstDeltaAt, startedAt, finishedAt, contextSources, events, children, delegated]
+      required: [truncated, executionId, agentCode, agentName, status, provider, providerLabel, model, reasoningEffort, reasoningEffortSource, modelTier, inputTokens, cachedInputTokens, outputTokens, totalTokens, estimatedCostMicros, latencyMs, requestReceivedAt, submittedAt, firstDeltaAt, startedAt, finishedAt, contextSources, modelCalls, modelCallsMissing, events, children, delegated]
       properties:
         truncated:
           type: boolean
@@ -4383,6 +4383,16 @@ components:
           nullable: true
           items:
             $ref: '#/components/schemas/ContextSourceRef'
+        modelCalls:
+          type: array
+          nullable: true
+          description: 이 실행에 붙은 모델 호출. 끝난 시각 순이고 관리자가 아니면 null 이다
+          items:
+            $ref: '#/components/schemas/ModelCallView'
+        modelCallsMissing:
+          type: boolean
+          nullable: true
+          description: 받지 못한 모델 호출이 있는 것을 알면 참. 관리자가 아니면 null 이다
         events:
           type: array
           items:
@@ -4393,6 +4403,39 @@ components:
             $ref: '#/components/schemas/ExecutionNode'
         delegated:
           type: boolean
+    ModelCallView:
+      type: object
+      required: [sessionId, child, subagentName, endedAt, durationMs, inputTokens, cacheReadTokens, outputTokens]
+      properties:
+        sessionId:
+          type: string
+        child:
+          type: boolean
+          description: 이 실행이 만든 Hermes 내장 하위 에이전트의 호출이면 참
+        subagentName:
+          type: string
+          nullable: true
+        endedAt:
+          type: string
+          format: date-time
+          description: 끝난 시각. 끝을 모르면 시작 시각
+        durationMs:
+          type: integer
+          nullable: true
+          format: int64
+        inputTokens:
+          type: integer
+          nullable: true
+          format: int64
+          description: 캐시를 더한 전체 입력 토큰
+        cacheReadTokens:
+          type: integer
+          nullable: true
+          format: int64
+        outputTokens:
+          type: integer
+          nullable: true
+          format: int64
     ExecutionTree:
       type: object
       required: [root, truncated]

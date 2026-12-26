@@ -3,7 +3,10 @@ package com.bifos.assistant.connector.connection.application;
 import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorConnectionRef;
+import com.bifos.assistant.connector.connection.application.dto.ScheduledWriteTool;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
+import com.bifos.assistant.connector.connection.domain.HermesToolName;
+import com.bifos.assistant.connector.connection.domain.ToolPolicy;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
@@ -86,6 +89,26 @@ public class ConnectorBindingLookup implements AgentConnectorBindings {
                 .map(tool -> ConnectorToolPolicies.find(manifest, tool.name()))
                 .flatMap(Optional::stream)
                 .anyMatch(policy -> policy.risk() != ToolRisk.READ));
+    }
+
+
+    /**
+     * 그 에이전트에 {@code READY} 로 붙은 연결의 도구 가운데 예약 작업에 열어도 된다고 선언한({@code scheduled_write}) 것이다. 카탈로그를 읽지 못하면
+     * 예외가 그대로 나간다.
+     */
+    @Transactional(readOnly = true)
+    public List<ScheduledWriteTool> scheduledWriteTools(Long agentId) {
+        return bindings.findByAgentId(agentId).stream()
+            .filter(binding -> binding.status() == BindingStatus.READY && binding.connection().status() == ConnectionStatus.READY)
+            .map(binding -> binding.connection().connectorId())
+            .distinct()
+            .map(catalog::find)
+            .flatMap(Optional::stream)
+            .flatMap(manifest -> manifest.tools().stream()
+                .filter(tool -> ConnectorToolPolicies.find(manifest, tool.name()).filter(ToolPolicy::opensForDirectedRun).isPresent())
+                .map(tool -> new ScheduledWriteTool(HermesToolName.of(manifest.mcpServer(), tool.name()), tool.title(),
+                    tool.summary() == null ? tool.description() : tool.summary())))
+            .toList();
     }
 
 

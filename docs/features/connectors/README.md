@@ -13,6 +13,7 @@
 | [연결하기 전과 뒤에 할 수 있는 일과 비밀값 보관 설명](connection-explain/README.md) | 구현됨 | [스펙](connection-explain/spec.md), [설계](connection-explain/design.md) |
 | [연결마다 할 수 있는 일과 안전 장치 설명](connection-guide/README.md) | 구현됨 | [스펙](connection-guide/spec.md), [설계](connection-guide/design.md) |
 | [플러그인 연결](connector/README.md) | 구현됨 | [스펙](connector/spec.md), [설계](connector/design.md) |
+| [새 플러그인을 쉽게 만드는 기본 플러그인](connector-base/README.md) | 일부 구현 | [설계](connector-base/design.md) |
 | [플러그인 계정 연결 단추](connector-oauth/README.md) | 구현됨 | [스펙](connector-oauth/spec.md), [설계](connector-oauth/design.md) |
 | [플러그인 도구 정책과 승인](connector-policy/README.md) | 구현됨 | [스펙](connector-policy/spec.md) |
 | [안정 플러그인과 실험 플러그인](connector-tiers/README.md) | 일부 구현 | [스펙](connector-tiers/spec.md), [설계](connector-tiers/design.md) |
@@ -20,7 +21,7 @@
 | [금융 워크벤치 플러그인](financial-workbench/README.md) | 구현됨 | [스펙](financial-workbench/spec.md) |
 | [GitHub 플러그인](github/README.md) | 구현됨 | [스펙](github/spec.md), [설계](github/design.md) |
 | [Gmail 플러그인](gmail-connector/README.md) | 구현됨 | 없음 |
-| [구글 드라이브 연결](google-drive/README.md) | 설계까지 | [스펙](google-drive/spec.md), [설계](google-drive/design.md) |
+| [구글 드라이브 연결](google-drive/README.md) | 일부 구현 | [스펙](google-drive/spec.md), [설계](google-drive/design.md) |
 | [투자 가설을 가상으로 실험하고 주문 제안으로 넘기기](invest-hypothesis/README.md) | 일부 구현 | [스펙](invest-hypothesis/spec.md), [설계](invest-hypothesis/design.md) |
 | [투자 자료를 찾아 온톨로지에 제안으로 남기고 새 후보 찾기](invest-study/README.md) | 일부 구현 | [스펙](invest-study/spec.md), [설계](invest-study/design.md) |
 | [결제 화면은 비서가 판단하기](money-screen-judgment/README.md) | 설계까지 | [스펙](money-screen-judgment/spec.md), [설계](money-screen-judgment/design.md) |

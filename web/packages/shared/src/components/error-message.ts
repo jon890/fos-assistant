@@ -109,6 +109,8 @@ const MESSAGES: Record<string, string> = {
   TASK_DAILY_LIMIT_REACHED:
     "하루에 확인할 수 있는 횟수를 넘어요. 지켜보는 일을 멈추거나 간격을 넓혀 주세요.",
   TASK_WATCH_INSTRUCTION_LOCKED: "지켜보는 일의 조건은 대화에서 바꿔 주세요.",
+  TASK_INSTRUCTION_HIDDEN_CHARACTERS:
+    "지시에 눈에 보이지 않는 글자가 섞여 있어 저장하지 못했어요. 붙여 넣은 글을 지우고 직접 적어 주세요.",
   TASK_SCHEDULE_INVALID:
     "실행 시각을 다시 확인해 주세요. 반복 간격은 15분보다 짧을 수 없어요.",
   FOLLOW_UP_NOT_FOUND: "이미 지워졌거나 없는 할 일이에요.",
@@ -190,6 +192,8 @@ const ADMIN_MESSAGES: Record<string, string> = {
     "없는 평가 묶음을 골랐어요. 화면을 새로 읽어 다시 골라 주세요.",
   QUALITY_RUN_BUSY:
     "다른 평가가 돌고 있거나 지난 평가를 정리하는 중이에요. 끝난 뒤 다시 시작해 주세요.",
+  QUALITY_STORE_UNAVAILABLE:
+    "평가 기록을 두는 곳에 연결하지 못했어요. 비서는 그대로 쓸 수 있어요. 잠시 뒤 다시 열어 주세요.",
   SHARED_INSTRUCTION_UNREADABLE:
     "저장된 공통 지침 가운데 읽지 못한 절이 있어 화면을 열 수 없어요. 비서가 그 절을 저장한 글과 다른 글로 쓰고 있을 수 있어요. 개발자에게 알려 주세요.",
   SHARED_INSTRUCTION_CONFLICT:

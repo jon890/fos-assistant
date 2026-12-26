@@ -179,6 +179,12 @@ public class ChatMessage {
     }
 
 
+    /** 사용자가 직접 쓴 글로만 된 메시지인가. 대기 줄에서 단추가 넣은 글과 합쳐졌으면 어느 쪽의 부탁인지 나눌 수 없어 거짓이다. */
+    public boolean typedOnly() {
+        return role == MessageRole.USER && (sentParts == null || sentParts.typedOnly());
+    }
+
+
     /**
      * 사용자의 말로 보아도 되는 본문이다. 비서가 쓴 제안의 시작 글은 사용자가 눌러 보냈어도 뺀다. 그 글은 메일이나 웹을 읽은 실행이 썼을 수 있어, 사용자가 말했는지를 근거로
      * 허락하는 곳이 본문 대신 이것을 본다. 남는 글이 없으면 비어 있다.

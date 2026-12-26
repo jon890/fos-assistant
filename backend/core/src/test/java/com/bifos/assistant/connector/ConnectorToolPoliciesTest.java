@@ -24,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ConnectorToolPoliciesTest {
     private static final ConnectorTool VERIFY = new ConnectorTool("check", "READ", "none", null, null);
     private static final ConnectorTool OPTIONS = new ConnectorTool("list_scopes", "READ", "none", null, null);
-    private static final ConnectorScheduledWrite SCHEDULED_WRITE = new ConnectorScheduledWrite("메모 {count}개를 옮기려고 해요", "subjects", "note_ids", "restore_notes");
+    private static final ConnectorScheduledWrite SCHEDULED_WRITE = new ConnectorScheduledWrite("subjects", "note_ids", "restore_notes");
 
 
     @Test

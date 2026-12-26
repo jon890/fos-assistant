@@ -1,4 +1,4 @@
-import type { ReadFailure } from "../../../retry.ts";
+import type { ReadFailure } from "../../../core/runtime/retry.ts";
 export type FetchLike = (
   input: string | URL | Request,
   init?: RequestInit,

@@ -38,6 +38,7 @@ import com.bifos.assistant.hermes.domain.ConnectorAppearance;
 import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Authorization;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Exchange;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Grant;
@@ -66,6 +67,8 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -77,6 +80,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.domain.PageRequest;
@@ -110,6 +114,9 @@ class ConnectorOAuthFlowTest {
     private static final String REMOTE = "remote-files";
     private static final ConnectorRemote REMOTE_SERVER = new ConnectorRemote("https://remote.example.test/mcp", List.of());
     private static final ObjectMapper JSON = new ObjectMapper();
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     @Autowired
     ConnectorOAuthController controller;
@@ -629,7 +636,7 @@ class ConnectorOAuthFlowTest {
     @DisplayName("칸 없는 원격 플러그인을 단추로 연결하면 방금 받은 토큰으로 마지막 목록을 받아 함께 저장하고, 직접 등록은 거절한다")
     void remoteConnectorStoresTheListReadWithTheNewToken(CapturedOutput output) throws Exception {
         remoteCatalog();
-        when(relayProbe.snapshot(REMOTE, REMOTE_SERVER, Map.of(), ACCESS_TOKEN)).thenReturn(Optional.of("{\"v\":1}"));
+        when(relayProbe.snapshot(any(), eq(Map.of()), eq(ACCESS_TOKEN))).thenReturn(Optional.of("{\"v\":1}"));
         mvc.perform(post("/api/v1/connections/" + REMOTE).contentType(MediaType.APPLICATION_JSON).content("{\"values\":{}}"))
             .andExpect(status().isBadRequest());
 
@@ -644,10 +651,35 @@ class ConnectorOAuthFlowTest {
 
 
     @Test
+    @DisplayName("다시 연결하며 목록을 받는 사이 중계가 새 목록을 썼으면 두 목록에서 모두 열린 도구만 남긴다")
+    void reconnectMergesTheListTheRelayWroteMeanwhile() throws Exception {
+        remoteCatalog();
+        String received = relayTools("verify", "write");
+        when(relayProbe.snapshot(any(), any(), any())).thenReturn(Optional.of(received)).thenAnswer(call -> {
+            jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE connector_id = ?", relayTools("verify"), REMOTE);
+            return Optional.of(received);
+        });
+        for (int round = 0; round < 2; round++) {
+            mvc.perform(start(REMOTE, REDIRECT, "{}")).andExpect(status().isOk());
+            mvc.perform(complete(authorization().state(), CODE, null, null)).andExpect(jsonPath("$.outcome").value("CONNECTED"));
+        }
+
+        String stored = connections.findByUserIdAndConnectorId(owner.id(), REMOTE).orElseThrow().relayTools();
+        assertThat(JSON.readTree(stored).path("tools").path("tools").findValuesAsString("name")).containsExactly("verify");
+    }
+
+
+    private static String relayTools(String... names) {
+        return "{\"v\":1,\"initialize\":{},\"tools\":{\"tools\":[" + Stream.of(names)
+            .map(name -> "{\"name\":\"" + name + "\",\"annotations\":{\"readOnlyHint\":true}}").collect(Collectors.joining(",")) + "]}}";
+    }
+
+
+    @Test
     @DisplayName("원격 플러그인의 목록을 받지 못하면 연결을 저장하지 않고 받은 토큰을 취소한다")
     void remoteConnectorWithoutAListIsNotStored() throws Exception {
         remoteCatalog();
-        when(relayProbe.snapshot(any(), any(), any(), any())).thenReturn(Optional.empty());
+        when(relayProbe.snapshot(any(), any(), any())).thenReturn(Optional.empty());
 
         mvc.perform(start(REMOTE, REDIRECT, "{}")).andExpect(status().isOk());
         mvc.perform(complete(authorization().state(), CODE, null, null))
@@ -665,7 +697,8 @@ class ConnectorOAuthFlowTest {
     /** 칸 없이 단추로만 연결하는 원격 플러그인 하나를 카탈로그로 낸다. */
     private void remoteCatalog() {
         when(hermes.readCatalog()).thenReturn(List.of(new ConnectorManifest(
-            REMOTE, "원격 파일", "", List.of(), "verify", "remote", 1, List.of(), List.of(), ConnectorAppearance.NONE, false, false,
+            REMOTE, "원격 파일", "", List.of(), "verify", "remote", 2,
+            List.of(new ConnectorTool("verify", "READ", "none", null, null), new ConnectorTool("write", "WRITE", "none", null, null)), List.of(), ConnectorAppearance.NONE, false, false,
             null, null, null, null, null, null, null,
             new ConnectorOAuthDeclaration("google", AppScope.SHARED, List.of(), "https://accounts.example.test/settings", null),
             List.of(), List.of(), null, null, false, ConnectorTransport.REMOTE, REMOTE_SERVER)));

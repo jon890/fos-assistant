@@ -272,6 +272,19 @@ class DelegateToolContractTest {
             all.put("plan: 거절 " + refusal, new Case("agent_delegate_steps", "{\"preview\":true,\"steps\":[" + PLAN_STEP + "]}",
                 calls -> when(calls.drafts.save(any(), any(), any(), any())).thenReturn(WorkCreated.refused(refusal, "거절한 까닭"))));
         }
+        String known = "\"known\":[\"우유\"]";
+        String replaced = with(STEP, "\"summary\":\"찾기만\",\"replaces\":13");
+        all.put("plan: preview 없이 조건과 단계 설명", new Case("agent_delegate_steps", "{\"preview\":false,\"steps\":[" + PLAN_STEP + "]," + known + "}", DelegateToolContractTest::planned));
+        all.put("plan: preview 없이 단계 설명만", new Case("agent_delegate_steps", steps(PLAN_STEP), DelegateToolContractTest::planned));
+        all.put("plan: 단계 설명을 지시로 채움", new Case("agent_delegate_steps", "{\"steps\":[" + STEP + "]," + known + "}", DelegateToolContractTest::planned));
+        all.put("plan: preview 없이 work_id", new Case("agent_delegate_steps", "{\"work_id\":1,\"steps\":[" + PLAN_STEP + "]," + known + "}", DelegateToolContractTest::planned));
+        all.put("plan: 조건과 다시 할 단계", new Case("agent_delegate_steps", "{\"steps\":[" + replaced + "]," + known + "}", DelegateToolContractTest::planned));
+        all.put("plan: preview 와 번호로 적은 after", new Case("agent_delegate_steps", plan(with(PLAN_STEP, "\"after\":[1]")), DelegateToolContractTest::planned));
+        all.put("steps: 단계 설명이 붙은 다시 할 단계", new Case("agent_delegate_steps", steps(replaced),
+            calls -> steps(calls, new WorkWait(List.of(line(SubtaskStatus.RUNNING, 5L, null, null, false)), true, false, false, false))));
+        all.put("steps: 빈 계획 칸", new Case("agent_delegate_steps", "{\"plan_only\":false,\"questions\":[],\"known\":[],\"steps\":[" + STEP + "]}",
+            calls -> steps(calls, new WorkWait(List.of(line(SubtaskStatus.RUNNING, 5L, null, null, false)), true, false, false, false))));
+        all.put("plan: 설정이 꺼졌는데 preview 없이 조건", new Case("agent_delegate_steps", "{\"steps\":[" + STEP + "]," + known + "}", calls -> calls.planPreview = false));
         all.put("plan: 설정이 꺼짐", new Case("agent_delegate_steps", "{\"preview\":true,\"steps\":[" + PLAN_STEP + "]}", calls -> calls.planPreview = false));
     }
 
@@ -315,13 +328,13 @@ class DelegateToolContractTest {
         }));
         all.put("status: 일 목록", new Case("agent_status", "{}", calls -> {
             when(calls.views.open(7L, 9L)).thenReturn(List.of(List.of(line(SubtaskStatus.PAUSED, 5L, null, null, false)), List.of(line(SubtaskStatus.WAITING, null, null, null, false))));
-            when(calls.waits.of(eq(11L), any())).thenReturn(new SubtaskWaitState(false, false, List.of(), true, false, null));
+            when(calls.waits.of(eq(11L), any())).thenReturn(new SubtaskWaitState(false, false, List.of(), true, false, null, null));
         }));
         all.put("status: 빈 일 목록", new Case("agent_status", "{\"work_id\":null}", calls -> {
         }));
         all.put("status: 일 하나", new Case("agent_status", "{\"work_id\":1}", calls -> {
             when(calls.views.work(7L, 9L, 1L, 500)).thenReturn(Optional.of(List.of(line(SubtaskStatus.PAUSED, 5L, null, null, false))));
-            when(calls.waits.of(eq(11L), any())).thenReturn(new SubtaskWaitState(true, false, List.of(), true, false, null));
+            when(calls.waits.of(eq(11L), any())).thenReturn(new SubtaskWaitState(true, false, List.of(), true, false, null, null));
             when(calls.waits.waitingOn(11L)).thenReturn(List.of("승인"));
         }));
         all.put("status: 없는 일", new Case("agent_status", "{\"work_id\":1}", calls -> when(calls.views.work(anyLong(), anyLong(), anyLong(), anyInt())).thenReturn(Optional.empty())));
@@ -375,10 +388,10 @@ class DelegateToolContractTest {
             "{\"agent_code\":1,\"task\":\"b\"}", "{\"agent_code\":\"a\",\"task\":\"b\",\"x\":1}", "{\"agent_code\":\"a\",\"task\":\"b\",\"wait\":\"no\"}",
             "{\"agent_code\":\"a\",\"task\":\"b\",\"with_user_message\":1}", "{\"agent_code\":\"a\",\"task\":\"b\",\"title\":1}", "{\"agent_code\":\"a\",\"task\":\"" + longTask + "\"}"));
         rejected.put("agent_delegate_steps", List.of("{}", "{\"steps\":[]}", "{\"steps\":{}}", steps("1"), steps("{\"key\":\"a\"}"), steps(with(STEP, "\"x\":1")),
-            steps(with(STEP, "\"summary\":\"s\"")), steps(with(STEP, "\"purchase_scope\":null")), steps(with(STEP, "\"purchase_scope\":\"ALL\"")), steps(with(STEP, "\"replaces\":\"1\"")),
-            steps(with(STEP, "\"after\":\"a\"")), steps(with(STEP, "\"after\":[1.5]")), "{\"steps\":[" + STEP + "],\"questions\":[]}", "{\"steps\":[" + STEP + "],\"work_id\":\"1\"}",
+            steps(with(STEP, "\"summary\":1")), steps(with(STEP, "\"purchase_scope\":null")), steps(with(STEP, "\"purchase_scope\":\"ALL\"")), steps(with(STEP, "\"replaces\":\"1\"")),
+            steps(with(STEP, "\"after\":\"a\"")), steps(with(STEP, "\"after\":[1.5]")), "{\"steps\":[" + STEP + "],\"questions\":{\"q\":1}}", "{\"steps\":[" + STEP + "],\"work_id\":\"1\"}",
             "{\"steps\":[" + STEP + "],\"title\":1}", "{\"steps\":[" + STEP + "],\"with_user_message\":1}", steps(String.join(",", Collections.nCopies(51, STEP))),
-            "{\"preview\":null,\"steps\":[" + STEP + "]}", "{\"preview\":\"true\",\"steps\":[" + PLAN_STEP + "]}", plan(STEP), plan(with(PLAN_STEP, "\"replaces\":1")), plan(with(PLAN_STEP, "\"after\":[1]")),
+            "{\"preview\":null,\"steps\":[" + STEP + "]}", "{\"preview\":\"true\",\"steps\":[" + PLAN_STEP + "]}", plan(with(STEP, "\"summary\":1")), plan(with(PLAN_STEP, "\"replaces\":1")), plan(with(PLAN_STEP, "\"after\":[1]")),
             plan(with(PLAN_STEP, "\"agent_code\":1")), plan(with(PLAN_STEP, "\"purchase_scope\":null")), "{\"preview\":true,\"steps\":[]}",
             "{\"preview\":true,\"plan_only\":1,\"steps\":[" + PLAN_STEP + "]}", "{\"preview\":true,\"known\":[1],\"steps\":[" + PLAN_STEP + "]}",
             "{\"preview\":true,\"questions\":[{\"key\":\"q\"}],\"steps\":[" + PLAN_STEP + "]}", "{\"preview\":true,\"questions\":{},\"steps\":[" + PLAN_STEP + "]}",

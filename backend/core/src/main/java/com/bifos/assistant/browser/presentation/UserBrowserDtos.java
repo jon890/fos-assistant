@@ -3,16 +3,11 @@ package com.bifos.assistant.browser.presentation;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput.Kind;
 import com.bifos.assistant.browser.application.dto.UserBrowserSnapshot;
-import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerView;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.Locale;
-import java.util.UUID;
-import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.databind.json.JsonMapper;
@@ -24,43 +19,24 @@ public final class UserBrowserDtos {
     /**
      * 내 브라우저다. 기능이 꺼져 있으면 {@code enabled} 만 싣고, 브라우저가 없으면 {@code exists} 가 거짓이다.
      *
-     * @param idleTimeoutSeconds 자동 중지까지의 유휴 시간(초). 화면이 안내 문구에 쓴다
+     * @param status 켜거나 끄는 중이면 화면이 로그아웃 단추를 막는다
      * @param agentControl 에이전트 조작 스위치. 기능이 켜져 있을 때 싣는다
-     * @param owner 지금 브라우저를 누가 조작하는지(browser-lock 설계 「PR2 화면과 API」). 기능이 켜져 있을 때 싣는다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record BrowserView(
-        boolean enabled,
-        Boolean exists,
-        String status,
-        @JsonInclude(JsonInclude.Include.ALWAYS) String lastError,
-        @JsonInclude(JsonInclude.Include.ALWAYS) Instant startedAt,
-        @JsonInclude(JsonInclude.Include.ALWAYS) Instant lastActiveAt,
-        Long idleTimeoutSeconds,
-        AgentControlView agentControl,
-        BrowserOwnerView owner) {
+    public record BrowserView(boolean enabled, Boolean exists, String status, AgentControlView agentControl) {
 
         static BrowserView disabled() {
-            return new BrowserView(false, null, null, null, null, null, null, null, null);
+            return new BrowserView(false, null, null, null);
         }
 
 
-        static BrowserView missing(Duration idleTimeout, AgentControlView agentControl) {
-            return new BrowserView(true, false, null, null, null, null, idleTimeout.toSeconds(), agentControl, BrowserOwnerView.NOBODY);
+        static BrowserView missing(AgentControlView agentControl) {
+            return new BrowserView(true, false, null, agentControl);
         }
 
 
-        static BrowserView of(UserBrowserSnapshot browser, Duration idleTimeout, AgentControlView agentControl, BrowserOwnerView owner) {
-            return new BrowserView(
-                true,
-                true,
-                browser.status().name(),
-                browser.lastError(),
-                browser.startedAt(),
-                browser.lastActiveAt(),
-                idleTimeout.toSeconds(),
-                agentControl,
-                owner);
+        static BrowserView of(UserBrowserSnapshot browser, AgentControlView agentControl) {
+            return new BrowserView(true, true, browser.status().name(), agentControl);
         }
     }
 
@@ -82,35 +58,6 @@ public final class UserBrowserDtos {
                 throw new ApiException(ErrorCode.VALIDATION_FAILED, "enabled is required");
             }
             return enabled;
-        }
-    }
-
-    /**
-     * 「직접 할게요」 의 본문이다. 대화 패널에서 누르면 그 대화의 공개 번호를 싣는다. 넘기기 알림을 낼지 고를 때만 쓴다(spec DECISION18).
-     */
-    public record TakeoverRequest(String conversationId) {
-
-        private static final Pattern CONVERSATION_ID = Pattern.compile("^[A-Za-z0-9-]{1,64}$");
-
-
-        /** 본문이 없거나 대화 번호가 없으면 {@code null} 이다. 모양이 틀리면 {@code VALIDATION_FAILED} 다. */
-        static String origin(TakeoverRequest body) {
-            if (body == null || body.conversationId() == null) {
-                return null;
-            }
-            if (!CONVERSATION_ID.matcher(body.conversationId()).matches()) {
-                throw new ApiException(ErrorCode.VALIDATION_FAILED, "conversationId is not valid");
-            }
-            return body.conversationId();
-        }
-    }
-
-    /** 「돌려주기」 의 본문이다. 멈춘 일의 카드에서 눌렀으면 그 넘기기 번호를 준다. */
-    public record GiveBackRequest(UUID handoffId) {
-
-        /** 본문이 없거나 번호가 없으면 {@code null} 이다. */
-        static UUID handoff(GiveBackRequest body) {
-            return body == null ? null : body.handoffId();
         }
     }
 

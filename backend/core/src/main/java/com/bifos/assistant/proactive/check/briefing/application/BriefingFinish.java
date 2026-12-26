@@ -6,10 +6,13 @@ import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Held;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
+import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -35,6 +38,14 @@ class BriefingFinish {
     private final ConversationNotices notices;
     private final NotificationService notifications;
     private final TransactionTemplate transactions;
+
+
+    /** 끝까지 돈 브리핑이 받은 미뤄 둔 살펴보기를 다음 브리핑이 다시 받지 않게 한다. 실패하거나 멈춘 브리핑의 것은 남겨 다음 날 다시 넣는다. */
+    void received(ProactiveCheck check, List<Held> held) {
+        if (check.status() == CheckStatus.SUCCEEDED && !held.isEmpty()) {
+            transactions.executeWithoutResult(status -> checks.releaseHeld(held.stream().map(Held::checkId).toList()));
+        }
+    }
 
 
     /**

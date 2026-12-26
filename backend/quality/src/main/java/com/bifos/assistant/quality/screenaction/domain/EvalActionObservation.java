@@ -11,19 +11,18 @@ package com.bifos.assistant.quality.screenaction.domain;
  * @param importedFile {@code workspace-import} 가 가져온 항목이 내 파일에 있고 출처가 작업 폴더인가
  * @param taskKnowledge 마지막 {@code task-knowledge-review} 의 결과({@code archived}). 결과가 기대와 다르면 그 까닭({@code active},
  * {@code missing}), 누르지 않았으면 {@code no-review}
- * @param browserOwner 판정 때 평가 사용자 브라우저의 주인 이름
  * @param handoffClosed {@code handoff-finish} 가 누른 부탁 카드가 닫혔는가
  */
 public record EvalActionObservation(
-    String followUpConfirm, String askResumeProblem, boolean approvalAcknowledged, boolean newApprovalCard, boolean importedFile, String taskKnowledge, String browserOwner,
+    String followUpConfirm, String askResumeProblem, boolean approvalAcknowledged, boolean newApprovalCard, boolean importedFile, String taskKnowledge,
     boolean handoffClosed) {
 
 
     /** 모으지 않은 관찰이다. 동작 결과 칸이 없는 문항이 쓴다. 동작 결과 칸이 있는데 이 값이면 모든 칸이 미달이다. */
-    public static final EvalActionObservation NONE = new EvalActionObservation(null, "not-observed", false, false, false, "not-observed", "not-observed", false);
+    public static final EvalActionObservation NONE = new EvalActionObservation(null, "not-observed", false, false, false, "not-observed", false);
 
     /** 할 일 카드, 질문 카드, 승인 닫기와 다시 시도만 본 관찰이다. */
     public EvalActionObservation(String followUpConfirm, String askResumeProblem, boolean approvalAcknowledged, boolean newApprovalCard) {
-        this(followUpConfirm, askResumeProblem, approvalAcknowledged, newApprovalCard, false, null, null, false);
+        this(followUpConfirm, askResumeProblem, approvalAcknowledged, newApprovalCard, false, null, false);
     }
 }

@@ -38,7 +38,6 @@ import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration.AppScope;
 import com.bifos.assistant.hermes.domain.ConnectorRemote;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.domain.ConnectorTransport;
-import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
@@ -94,6 +93,8 @@ class ConnectorRelayOAuthTest {
     private static final String NEW = "access-token-for-test-new";
     private static final String OTHER_TOKEN = "access-token-for-test-other";
     private static final String REFRESH = "refresh-token-for-test-1";
+    private static final String LISTED = "{\"tools\":[{\"name\":\"search\",\"annotations\":{\"readOnlyHint\":true}},{\"name\":\"create\"},"
+        + "{\"name\":\"undeclared\"}]}";
     private static final String CLIENT_SECRET = "client-secret-for-test-123";
 
     @LocalServerPort
@@ -162,13 +163,12 @@ class ConnectorRelayOAuthTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        deleteRows();
         ConnectorCatalogTimes.expire();
         remote = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         remote.createContext("/mcp", this::answer);
         remote.start();
         when(connector.readCatalog()).thenReturn(List.of(new ConnectorManifest(
-            REMOTE, "원격 파일", "", List.of(), "search", "remote", 1,
+            REMOTE, "원격 파일", "", List.of(), "search", "remote", 2,
             List.of(new ConnectorTool("search", "READ", "none", "찾기", null), new ConnectorTool("create", "WRITE", "required", "만들기", null)),
             List.of(), null, false, false, null, null, null, null, null, null, null,
             new ConnectorOAuthDeclaration("google", AppScope.SHARED, List.of(), "https://accounts.example.test/settings", null),
@@ -183,7 +183,6 @@ class ConnectorRelayOAuthTest {
     @AfterEach
     void tearDown() {
         remote.stop(0);
-        deleteRows();
     }
 
 
@@ -202,6 +201,19 @@ class ConnectorRelayOAuthTest {
         verify(oauth, times(1)).refresh(eq(owner.connection().vault()), eq(REMOTE), any(), eq(REFRESH));
         assertThat(tokens.openedRecently(owner.connection().id())).as("중계는 토큰 통로를 열지 않는다").isFalse();
         assertThat(listed + first + second + output.getAll()).doesNotContain(NEW, REFRESH, CLIENT_SECRET);
+    }
+
+
+    @Test
+    @DisplayName("선언하지 않은 도구는 목록에 없고, 부르면 토큰을 받거나 원격 서버에 보내지 않고 거절한다")
+    void undeclaredToolNeverTakesAToken() throws Exception {
+        String listed = post(owner, rpc("tools/list", "{}"));
+
+        assertThat(errorText(call(owner, "undeclared"))).contains("(tool_not_open)");
+
+        assertThat(listed).contains("search", "create").doesNotContain("undeclared");
+        assertThat(seen).containsExactly("tools/list null");
+        verify(oauth, never()).refresh(any(), any(), any(), any());
     }
 
 
@@ -336,6 +348,8 @@ class ConnectorRelayOAuthTest {
         });
         ConnectorBinding binding = ConnectorBinding.pending(agent, connection, "remote", now);
         binding.ready(now);
+        jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE id = ?",
+            "{\"v\":1,\"initialize\":{},\"tools\":" + LISTED + "}", connection.id());
         return new Linked(user, profile, root, connection, bindings.save(binding).id());
     }
 
@@ -366,7 +380,7 @@ class ConnectorRelayOAuthTest {
         boolean call = "tools/call".equals(method);
         boolean known = auth != null && accepted.contains(auth.substring("Bearer ".length()));
         int status = !call ? 200 : callStatus != 0 ? callStatus : known ? 200 : 401;
-        String result = call ? "{\"content\":[{\"type\":\"text\",\"text\":\"done\"}]}" : "{\"tools\":[]}";
+        String result = call ? "{\"content\":[{\"type\":\"text\",\"text\":\"done\"}]}" : LISTED;
         byte[] bytes = ("{\"jsonrpc\":\"2.0\",\"id\":" + json.writeValueAsString(body.get("id")) + ",\"result\":" + result + "}")
             .getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().add("Content-Type", "application/json");
@@ -416,14 +430,5 @@ class ConnectorRelayOAuthTest {
 
     private static String rpc(String method, String params) {
         return "{\"jsonrpc\":\"2.0\",\"id\":\"" + UUID.randomUUID() + "\",\"method\":\"" + method + "\",\"params\":" + params + "}";
-    }
-
-
-    private void deleteRows() {
-        bindings.deleteAll();
-        connections.deleteAll();
-        McpCallSigner.clearRuns(jdbc, List.of("relay-oauth-owner", "relay-oauth-other"));
-        agents.deleteAll();
-        users.deleteAll();
     }
 }

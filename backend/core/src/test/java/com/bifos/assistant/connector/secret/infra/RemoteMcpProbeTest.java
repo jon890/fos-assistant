@@ -4,7 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import com.bifos.assistant.hermes.domain.ConnectorField;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorRemote;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorTransport;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -60,7 +64,7 @@ class RemoteMcpProbeTest {
             default -> new Answer(202, null, "");
         });
 
-        Optional<String> snapshot = probe.snapshot("remote-notes", remote(), Map.of("api_key", SECRET), null);
+        Optional<String> snapshot = probe.snapshot(manifest(), Map.of("api_key", SECRET), null);
 
         assertThat(snapshot).isPresent();
         JsonNode read = JSON.readTree(snapshot.get());
@@ -72,7 +76,7 @@ class RemoteMcpProbeTest {
         assertThat(seen).allSatisfy(line -> assertThat(line).contains("auth=Bearer " + SECRET));
         assertThat(seen).anySatisfy(line -> assertThat(line).startsWith("DELETE session=s-1"));
         assertThat(seen).anySatisfy(line -> assertThat(line).contains("version=2025-03-26"));
-        assertThat(output).doesNotContain(SECRET);
+        assertThat(output).contains("lacks 1 declared tools: [gone]").doesNotContain(SECRET);
     }
 
 
@@ -83,7 +87,7 @@ class RemoteMcpProbeTest {
             ? new Answer(200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":\"fos-relay-initialize\",\"result\":{\"capabilities\":{}}}")
             : new Answer(200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":\"fos-relay-tools-0\",\"result\":{\"tools\":[]}}"));
 
-        Optional<String> snapshot = probe.snapshot("remote-files", new ConnectorRemote(remote().url(), List.of()), Map.of(), SECRET);
+        Optional<String> snapshot = probe.snapshot(manifest(List.of(), new ConnectorRemote(remote().url(), List.of())), Map.of(), SECRET);
 
         assertThat(snapshot).hasValueSatisfying(text -> assertThat(text).doesNotContain(SECRET));
         assertThat(seen).isNotEmpty().allSatisfy(line -> assertThat(line).contains("auth=Bearer " + SECRET));
@@ -96,8 +100,8 @@ class RemoteMcpProbeTest {
     void snapshotFailsQuietly(CapturedOutput output) throws IOException {
         start(request -> new Answer(401, "application/json", "{\"error\":\"unauthorized\"}"));
 
-        assertThat(probe.snapshot("remote-notes", remote(), Map.of("api_key", SECRET), null)).isEmpty();
-        assertThat(probe.snapshot("remote-notes", remote(), Map.of(), null)).isEmpty();
+        assertThat(probe.snapshot(manifest(), Map.of("api_key", SECRET), null)).isEmpty();
+        assertThat(probe.snapshot(manifest(), Map.of(), null)).isEmpty();
 
         assertThat(output).contains("relay snapshot failed: status_401").contains("relay snapshot failed: missing_values")
             .doesNotContain(SECRET).doesNotContain("127.0.0.1");
@@ -137,6 +141,19 @@ class RemoteMcpProbeTest {
 
 
     private record Answer(int status, String contentType, String body) {
+    }
+
+
+    private ConnectorManifest manifest() {
+        return manifest(List.of(new ConnectorField("api_key", "REMOTE_API_KEY", "키", "", true, true, null, null)), remote());
+    }
+
+
+    private ConnectorManifest manifest(List<ConnectorField> fields, ConnectorRemote remote) {
+        return new ConnectorManifest("remote-notes", "원격 메모", "", fields, "a", "remote", 2,
+            List.of(new ConnectorTool("a", "READ", "none", null, null), new ConnectorTool("gone", "READ", "none", null, null)),
+            List.of(), null, false, false, null, null, null, null, null, null, null, null, List.of(), List.of(), null, null, false,
+            ConnectorTransport.REMOTE, remote);
     }
 
 

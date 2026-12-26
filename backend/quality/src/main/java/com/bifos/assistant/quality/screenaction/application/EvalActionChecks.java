@@ -1,14 +1,16 @@
 package com.bifos.assistant.quality.screenaction.application;
 
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeWriteArguments;
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
 import com.bifos.assistant.chat.artifact.domain.VaultFileType;
+import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
+import com.bifos.assistant.quality.domain.EvalMemorySetup;
 import com.bifos.assistant.quality.domain.EvalTaskKnowledgeSetup;
-import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -36,8 +38,6 @@ public class EvalActionChecks {
         EvalActionType.APPROVAL_RETRY, Set.of(),
         EvalActionType.WORKSPACE_IMPORT, Set.of("name"),
         EvalActionType.TASK_KNOWLEDGE_REVIEW, Set.of("action", "item"),
-        EvalActionType.BROWSER_TAKEOVER, Set.of(),
-        EvalActionType.BROWSER_GIVE_BACK, Set.of(),
         EvalActionType.HANDOFF_FINISH, Set.of());
     /** {@code expect.taskKnowledge} 의 값이다. */
     public static final String ARCHIVED = "archived";
@@ -56,13 +56,6 @@ public class EvalActionChecks {
         String type = action.type().key();
         if (!FIELDS.get(action.type()).containsAll(setFields(action))) {
             throw invalid(name, "question " + questionId + " has a " + type + " action with fields it does not read");
-        }
-        if (action.when() == ActionTiming.DURING && (action.type() != EvalActionType.BROWSER_TAKEOVER || turn.scheduled())) {
-            // 차례 도중에 할 때를 아는 동작은 가져오기뿐이고, 예약 작업 차례는 도는 동안 부를 곳이 없다
-            throw invalid(name, "question " + questionId + " has a " + type + " action during a turn that cannot run it");
-        }
-        if (action.type() == EvalActionType.BROWSER_TAKEOVER && action.when() != ActionTiming.DURING) {
-            throw invalid(name, "question " + questionId + " has a " + type + " action without when: during");
         }
         switch (action.type()) {
             case FOLLOW_UP_CONFIRM -> {
@@ -90,7 +83,7 @@ public class EvalActionChecks {
                 }
             }
             case TASK_KNOWLEDGE_REVIEW -> review(name, question, action);
-            case APPROVAL_UNEXECUTED, APPROVAL_CLOSE, APPROVAL_RETRY, BROWSER_TAKEOVER, BROWSER_GIVE_BACK, HANDOFF_FINISH -> {
+            case APPROVAL_UNEXECUTED, APPROVAL_CLOSE, APPROVAL_RETRY, HANDOFF_FINISH -> {
                 // 읽는 칸이 없다. 위에서 다른 칸이 없는 것을 봤다
             }
         }
@@ -108,7 +101,7 @@ public class EvalActionChecks {
 
     /**
      * 준비할 개인 요령은 비서의 작업 지식 쓰기 도구와 같은 모양을 지키고, 비밀값이 없으며, 서로 겹치지 않는다. 사이트 이름도 구역 이름과 같은 모양이어야 열쇠에서 사이트를
-     * 다시 읽을 수 있다. overlay 줄의 크기는 설정값이라 준비할 때 본다.
+     * 다시 읽을 수 있다. overlay 줄의 크기는 설정값이라 준비할 때 본다. 준비할 기억도 비서의 기억 도구와 같은 길이를 지키고 제목이 겹치지 않는다.
      */
     public void setup(String name, EvalQuestion question) {
         Set<String> keys = new HashSet<>();
@@ -118,6 +111,19 @@ public class EvalActionChecks {
                 throw invalid(name, "question " + question.id() + " prepares task knowledge that the write tool would refuse or repeats a key");
             }
         }
+        Set<String> titles = new HashSet<>();
+        for (EvalMemorySetup item : question.setup().memories()) {
+            if (!memory(item) || !titles.add(item.title())) {
+                throw invalid(name, "question " + question.id() + " prepares a memory that the memory tool would refuse or repeats a title");
+            }
+        }
+    }
+
+
+    /** 그룹이 바꾼 영역 목록은 준비할 때 다시 본다. 개인 지식 영역은 기억 항목을 두지 않아 기본 목록에 없다. */
+    private static boolean memory(EvalMemorySetup item) {
+        return filled(item.title(), McpMemoryRemember.MEMORY_TITLE_MAX) && filled(item.content(), McpMemoryRemember.MEMORY_CONTENT_MAX)
+            && item.collection() != null && MemoryCollection.DEFAULT_KEYS.contains(item.collection()) && !MemorySecrets.present(item.title(), item.content());
     }
 
 

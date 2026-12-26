@@ -97,12 +97,23 @@ public interface ConnectorConnectionRepository extends JpaRepository<ConnectorCo
     int recordUse(@Param("id") Long id, @Param("usedAt") Instant usedAt, @Param("before") Instant before, @Param("asOf") Instant asOf);
 
 
-    /** 해제할 때 연결 값과 마지막 결제 카드의 암호문, 마지막 사용 시각을 함께 비운다. */
+    /** 저장된 마지막 도구 목록의 글이다. 먼저 읽은 엔티티가 아니라 DB 의 값을 준다. */
+    @Query("select c.relayTools from ConnectorConnection c where c.id = :id")
+    Optional<String> findRelayTools(@Param("id") Long id);
+
+
+    /** 마지막 도구 목록을 쓴다. 겹친 저장을 맞추는 {@code RelayToolStore} 만 부른다. 부르는 쪽이 주인 행을 잠갔다. */
+    @Modifying(flushAutomatically = true)
+    @Query("update ConnectorConnection c set c.relayTools = :tools where c.id = :id")
+    int writeRelayTools(@Param("id") Long id, @Param("tools") String tools);
+
+
+    /** 해제할 때 연결 값과 마지막 결제 카드의 암호문, 마지막 사용 시각, 마지막 도구 목록을 함께 비운다. */
     @Modifying(flushAutomatically = true)
     @Query("""
         update ConnectorConnection c
         set c.secretsSealed = null, c.secretsKeyId = null, c.lastPurchaseCard = null, c.lastPurchaseCardKeyId = null,
-            c.lastPurchaseApprovedAt = null, c.lastUsedAt = null
+            c.lastPurchaseApprovedAt = null, c.lastUsedAt = null, c.relayTools = null
         where c.id = :id
         """)
     int clearSecrets(@Param("id") Long id);

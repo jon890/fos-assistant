@@ -1,5 +1,6 @@
 package com.bifos.assistant.task;
 
+import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.testsupport.ConversationTierChoice;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -303,8 +304,12 @@ class TaskRunStarterTest {
         assertThat(stub().received().getLast().instructions())
             .as("Hermes 에 간 지시")
             .contains(TurnIntent.SCHEDULED_INSTRUCTION)
+            .as("시킨 쓰기가 없으면 보기만 하는 기준 그대로다")
+            .contains(UnattendedInstructions.SECTION)
+            .doesNotContain("지시가 시켜서 묻지 않고 하는 일")
             .as("서비스 개념 목록(스펙 service-concepts REQ1)")
             .contains("# 이 서비스의 기능", "/tasks/new");
+        assertThat(stub().judged()).as("시킨 쓰기 판단").isEmpty();
         assertThat(notificationsOf(fixture.owner().id())).singleElement().satisfies(notification -> {
             assertThat(notification.kind()).isEqualTo(NotificationKind.TASK_SUCCEEDED);
             assertThat(notification.title()).isEqualTo("「" + TITLE + "」 실행을 마쳤어요");

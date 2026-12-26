@@ -36,6 +36,7 @@ import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.BriefingWebReads;
+import com.bifos.assistant.task.application.TaskFiring;
 import com.bifos.assistant.task.application.TaskRunStarter;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
@@ -54,7 +55,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -84,6 +84,9 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
 
     @Autowired
     BriefingWebReads webSettings;
+
+    @Autowired
+    TaskFiring firing;
 
     @Autowired
     TaskRunStarter starter;
@@ -121,12 +124,6 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
         primary = primaries.make(user, newAgent(user));
         when(connector.readToolGuard(anyString())).thenReturn(true);
         task = briefings.ensure(user.id()).orElseThrow();
-    }
-
-
-    @AfterEach
-    void cleanRuns() {
-        jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", user.id());
     }
 
 
@@ -321,7 +318,7 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
 
 
     private MockMvc mvc(CurrentUserProvider currentUser) {
-        return MockMvcBuilders.standaloneSetup(new BriefingController(currentUser, briefings, webSettings))
+        return MockMvcBuilders.standaloneSetup(new BriefingController(currentUser, briefings, webSettings, firing))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(matchesContract("proactive"))
             .build();

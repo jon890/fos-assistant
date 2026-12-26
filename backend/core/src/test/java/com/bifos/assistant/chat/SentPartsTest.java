@@ -234,6 +234,25 @@ class SentPartsTest {
 
 
     @Test
+    @DisplayName("단추가 넣은 조각이 하나라도 섞이거나 서버가 남긴 글이면 사용자가 직접 쓴 글로만 된 메시지가 아니다")
+    void mixedMessageIsNotTypedOnly() {
+        Instant at = Instant.parse("2026-12-03T01:02:03Z");
+        SentParts.Part typed = new SentParts.Part(1L, 4, at);
+        ChatMessage message = ChatMessage.fromUser(1L, 2L, "직접 씀", at);
+        assertThat(message.typedOnly()).isTrue();
+        assertThat(message.withSentParts(new SentParts(List.of(typed, typed))).typedOnly()).isTrue();
+
+        for (SentParts mixed : List.of(
+            SentParts.of(TextSource.BUTTON, "직접 씀", at), SentParts.of(TextSource.CARD, "직접 씀", at), SentParts.ofServer("직접 씀", at),
+            new SentParts(List.of(typed, SentParts.of(TextSource.BUTTON, "비서 글", at).parts().getFirst())),
+            new SentParts(List.of(typed, new SentParts.Part(2L, 4, at, null, ResumeRef.proposal(UUID.randomUUID())))))) {
+            ChatMessage sent = ChatMessage.fromUser(1L, 2L, "직접 씀", at).withSentParts(SentParts.decode(mixed.encode()));
+            assertThat(sent.typedOnly()).as(mixed.encode()).isFalse();
+        }
+    }
+
+
+    @Test
     @DisplayName("지켜보기의 이어서 하기 조각만 처음 부탁으로 바꾸고 함께 보낸 사용자의 글은 남긴다. 경계가 맞지 않으면 바꿀 글만 준다")
     void replacesOnlyWatchPart() {
         Instant now = Instant.parse("2026-11-02T00:00:00Z");

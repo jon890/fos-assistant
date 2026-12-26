@@ -12,33 +12,23 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.WeakHashMap;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.mockito.Mockito;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** 지시문이 든 DB 를 검사마다 처음 상태로 되돌리고, DB 없이 조립하는 검사에 사본과 변경 파일로 만든 한 벌을 준다. */
+/** 검사마다 지시문의 메모리 사본을 DB 에 맞추고, DB 없이 조립하는 검사에 사본과 변경 파일로 만든 한 벌을 준다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class InstructionTestSupport {
 
-    /** 컨텍스트마다 첫 채우기 뒤의 줄이다. 줄 번호도 함께 봐 지웠다 다시 넣은 줄을 구분한다. */
-    private static final Map<ApplicationContext, List<String>> SEEDED = new WeakHashMap<>();
-
-
-    /** 앞 검사가 {@code memory} 를 비웠거나 지시문을 고쳤으면 지우고 다시 채운다. 지시문을 쓰지 않는 작은 컨텍스트에서는 아무것도 하지 않는다. */
-    public static synchronized void restore(ApplicationContext context) {
-        InstructionStartup startup = context.getBeanProvider(InstructionStartup.class).getIfAvailable();
-        if (startup == null) {
-            return;
-        }
-        JdbcTemplate jdbc = context.getBean(JdbcTemplate.class);
-        if (!rows(jdbc).equals(SEEDED.get(context))) {
-            clear(jdbc);
-            startup.afterSingletonsInstantiated();
-            SEEDED.put(context, rows(jdbc));
-        }
+    /**
+     * 앞 검사가 고친 판을 읽어 둔 메모리 사본을 지금 DB 의 판으로 맞춘다. 줄은 고치지 않는다. 줄은 {@code DatabaseCleanupListener} 만 되돌린다.
+     *
+     * <p>여기서도 줄을 채우면 같은 DB 를 쓰는 다른 컨텍스트가 뜬 기준 상태와 줄 번호가 달라진다. 지시문을 쓰지 않는 작은 컨텍스트에서는 아무것도 하지 않는다.
+     */
+    public static void refresh(ApplicationContext context) {
+        context.getBeanProvider(InstructionSets.class).ifAvailable(InstructionSets::current);
     }
 
 
@@ -81,10 +71,5 @@ public final class InstructionTestSupport {
 
     private static InstructionDocument made(InstructionChange change, InstructionDocument previous) {
         return change.creates() ? change.created() : change.apply(previous, 1);
-    }
-
-
-    private static List<String> rows(JdbcTemplate jdbc) {
-        return jdbc.queryForList("SELECT CONCAT(id, ' ', document_key, ' ', revision) FROM memory WHERE collection = 'instructions' ORDER BY id", String.class);
     }
 }

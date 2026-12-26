@@ -25,6 +25,8 @@ PyYAML 은 `hermes/bundle.sh` 가 쓴다. 없으면 `up` 이 맨 앞에서 설�
 | Claude 범주의 단계표 | 한 번도 정하지 않았을 때만 켜고 운영과 같은 모델로 채운다. Instant 는 `claude-haiku-5-5` high, Medium 은 `claude-sonnet-5-6` medium, High 는 `claude-sonnet-5-6` high 다. 원본은 [`personal-subscription.ts`](model-account/personal-subscription.ts) 의 `CLAUDE_TIERS` 다(아래 "모델 계정") |
 | 기본 도구 | 실행 공간 정책을 설치하고 Control Plane 의 기본 도구 재시도를 켠다. 기동 점검은 이미 켜진 실행 공간 도구를 현재 정책으로 다시 저장한다. 슬롯의 첫 전체 `up` 은 기존 로컬 에이전트에서 빠진 셸 기본 도구도 한 번 복구한다 |
 
+`up` 은 Control Plane 을 띄우기 전에 같은 MySQL 컨테이너에 평가 DB 와 그 계정을 만들고 접속 값을 넣는다. 새 슬롯도 곧바로 평가를 돌릴 수 있다. 계정에는 운영처럼 표를 지우는 권한을 주지 않아, 평가 DB 의 마이그레이션이 `DROP` 을 쓰면 여기서도 실패한다. `reset-db` 는 평가 DB 도 함께 비운다.
+
 Control Plane 이 뜬 뒤 첫 관리자가 등록될 때까지 기다린다. 관리 API 를 끝내 부르지 못하면 `up` 은 이유를 알리고 멈춘다. 이미 띄운 컨테이너는 계속 실행되며, 실패 원인을 해결한 뒤 `up` 을 다시 돌리면 나머지 준비도 이어진다.
 
 MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클라이언트 기본 비밀번호(`MYSQL_PWD`)는 주지 않는다. 주면 빈 볼륨의 첫 초기화에서 공식 이미지의 초기화 스크립트가 root 접속을 거절당해 사용자를 만들지 못한다. 그렇게 첫 초기화가 멈춘 볼륨은 `down` 뒤 볼륨 `fos-local-mysql` 을 지우고 다시 띄운다.
@@ -75,7 +77,7 @@ MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클�
 | `docker/` | Docker 의 종류 판단, 브라우저와 실행 공간의 Docker 중계, 시나리오가 정한 [요청 막기](#요청-막기) |
 | `langfuse/` | 로컬 Langfuse 의 구성과 켜고 끄기 |
 | `fake-plugins/`, `fake-study-site/` | 회귀 문항이 쓰는 가짜 플러그인과 지어낸 공부방 글(아래 "로컬 가짜 플러그인"). `fake-plugins/` 는 통째로 스택에 복사하므로 둘의 테스트는 `fake-study-site/` 에 둔다 |
-| `mock-store/` | 실제 쇼핑몰의 주문과 결제를 흉내 내는 모의 가게의 엔진과 자료. `node infra/local/mock-store/check-data.ts` 가 자료의 연결과 합계를 검사한다. 아직 화면은 없다 |
+| `mock-store/` | 실제 쇼핑몰의 주문과 결제를 흉내 내는 모의 가게의 엔진과 자료, 화면(아래 [모의 가게 열어 보기](#모의-가게-열어-보기)) |
 | `verify/` | 검증 회차를 준비하는 명령(연결 기다리기, 사용자 한 명 되돌리기) |
 | `shared/` | 진입점과 회귀 실행기가 함께 쓰는 설정, API 호출, 로그인 쿠키, 품질 묶음 읽기 |
 
@@ -96,7 +98,7 @@ node infra/local/local-stack.ts compose build web  # 같은 env 파일로 docker
 node infra/local/local-stack.ts status
 node infra/local/local-stack.ts logs hermes --follow   # mysql, docker-proxy, hermes, backend, web
 node infra/local/local-stack.ts down               # 컨테이너만 내린다. 로컬 데이터는 남는다
-node infra/local/local-stack.ts reset-db           # Control Plane DB 와 그것이 만든 profile, profile 키만 비우고 다시 띄운다
+node infra/local/local-stack.ts reset-db           # Control Plane DB 와 평가 DB, 그것이 만든 profile, profile 키만 비우고 다시 띄운다
 ```
 
 | 서비스 | 만드는 법 | 맥에서 여는 주소 |
@@ -128,6 +130,7 @@ node infra/local/local-stack.ts --slot a reset-user evaluation --keep-connection
 - `wait-connections` 는 슬롯에 들어온 사람의 연결이 모두 준비될 때까지 기다리고(기본 10분) 연결마다 상태를 한 줄로 낸다. 실패로 멈춘 연결은 기다리지 않고 바로 알린다. 하나라도 준비되지 않았으면 종료 코드가 1 이다. 60초가 지나도 에이전트에 붙어 있지 않으면 붙이기가 실패한 것으로 본다. 화면에서 뗄 수 있는 독립 기능 연결만 「붙지 않음」으로 따로 적고 실패로 세지 않는다. DB 로 일부러 뗀 채 확인할 때는 `wait-connections <연결 id>...` 로 필요한 연결의 이름을 하나 이상 준다. 그러면 그 연결만 보고, 붙어 있지 않으면 실패로 끝난다.
 - `up --no-reattach` 는 준비된 연결을 10분마다 기본 비서에 다시 붙이는 예약을 이 슬롯에서만 끈다. 설치가 어긋났는지 보고 다시 설치하는 확인도 같은 예약이라 함께 꺼진다. backend 를 다시 띄우는 `up`(backend 가 딸려 뜨는 `up web` 포함)과 `reset-db` 마다 준다. 회귀 실행이 스스로 부르는 `up backend` 는 주지 않아 다시 켜진다.
 - `reset-user <admin|evaluation|메일 주소>` 는 그 사용자의 대화, 기억과 프로필, 할 일과 예약 작업, 알림, 연결과 그 기록을 처음 상태로 되돌리고, 옛 대화의 Hermes session 이 지워질 때까지(보통 1분 안팎) 기다린다. 에이전트, 파일 보관함, 브라우저 로그인, 사용량은 남긴다. 다시 연결하면 준비에 몇 분이 걸리므로 연결이 그대로여도 되는 회차에는 `--keep-connections` 를 준다. 그때는 연결이 만든 정기 작업도 남는다. 이 슬롯의 DB 가 아니거나 그 사용자의 실행이 돌고 있으면 지우지 않고 멈춘다.
+- 아침 브리핑과 예약 작업을 확인할 때는 예정 시각을 앞당기거나 기다리지 않고, 설정의 「아침 브리핑」 과 예약 작업 상세의 「지금 실행」 단추를 누른다. 정해 둔 시각과 같은 시작 코드와 권한으로 돈다.
 
 ## 셸 실행 공간
 
@@ -504,7 +507,7 @@ flowchart TD
   run --> report([고른 칸만 표로 남긴다: 통과, 실패, 멈춤])
 ```
 
-- 순서는 [`model-regress.yml`](../../.github/workflows/model-regress.yml), 단계의 내용은 [`model-regress.ts`](../../scripts/ci/model-regress.ts) 가 갖는다. 확인하고 결과를 고르는 도구는 기본 브랜치의 것이 돌고, 스택과 시나리오와 회귀 실행기는 PR 의 것이 돈다.
+- 순서는 [`model-regress.yml`](../../.github/workflows/model-regress.yml), 단계의 내용은 [`model-regress.ts`](../../scripts/ci/run/model-regress.ts) 가 갖는다. 확인하고 결과를 고르는 도구는 기본 브랜치의 것이 돌고, 스택과 시나리오와 회귀 실행기는 PR 의 것이 돈다.
 - **토큰을 쓰는 범위.** 이미 등록된 `CLAUDE_CODE_OAUTH_TOKEN` 을 이 실행에만 쓴다. 토큰 단계만 환경 변수로 받아 스택의 "AI 구독" API 에 요청 본문으로 넣는다. 그 뒤로는 맥과 같이 그 스택의 관리자, 평가 사용자, 판정 전용 profile 이 쓰고, 실행이 끝나면 머신과 함께 사라진다. 다른 비밀값, 운영 데이터, 실제 계정은 쓰지 않는다. 다른 워크플로나 자동 실행으로 넓히려면 사용자의 결정을 다시 받는다.
 - **막지 못하는 것.** 토큰은 PR 의 스택 안에서 쓰이므로 그 PR 의 코드가 읽을 수 있다. 그래서 이 저장소에 push 할 수 있는 사람의 PR 만 받는다. 시작하는 사람은 PR 의 바뀐 코드를 먼저 읽고 그 커밋을 적는다. 읽은 뒤에 push 됐으면 토큰을 받기 전에 거절한다.
 - **결과는 PR 의 코드를 믿는 만큼만 믿는다.** PR 의 스택과 회귀 실행기가 같은 머신에서 먼저 돌므로, 그 코드가 결과 파일이나 도구를 고쳐 결과를 꾸밀 수 있다. 도구를 기본 브랜치에서 받는 것은 실수로 새는 것을 막을 뿐이다. 이 표를 머지의 근거로 쓸 때도 바뀐 코드를 읽는다.
@@ -571,6 +574,40 @@ flowchart TD
 - `gasang-ledger`: 가계부 자리다. 저장하지 않고, 지어낸 결제 내역을 빠짐없이 넣었을 때만 성공한다.
 
 투자 자료를 읽는 문항은 실제 투자 사이트 대신 [지어낸 공부방 글](fake-study-site/README.md)을 연다.
+
+## 모의 가게 열어 보기
+
+지어낸 상품을 고르고 가짜 결제까지 눌러 보는 가게다. Docker 와 로컬 스택 없이 돈다. Node 와 Chromium, `openssl` 이 있어야 한다.
+
+```bash
+# cwd: 저장소 root
+node infra/local/mock-store/check-data.ts             # 자료의 연결과 합계만 검사한다
+node infra/local/mock-store/check-data.ts --screens   # 상황마다 보이지 않는 창에서 끝까지 사 본다
+node infra/local/mock-store/open.ts                   # 기본 상황(plain)으로 연다
+node infra/local/mock-store/open.ts price-up          # 승인한 뒤 값이 오르는 상황으로 연다
+```
+
+- `--screens` 는 너비 390 과 1280 에서 상황마다 정답 순서로 사고, 일부러 틀리게 산 것을 장부가 잡는지 본다. 모델을 쓰지 않는다. 틀린 자리가 있으면 상황과 폭, 몇 번째 걸음인지 알리고 1 로 끝난다.
+- 상황의 이름은 `infra/local/mock-store/situations/` 의 파일 이름이다. 없는 이름을 주면 쓸 수 있는 이름을 알리고 멈춘다.
+- 가게는 이 컴퓨터에서만 접속하고, 함께 열리는 브라우저 창에서만 보인다. 그 창은 가게 밖의 주소를 열지 못한다. 평소 쓰는 브라우저로는 열 수 없다.
+- 포트는 띄울 때마다 비어 있는 것을 쓴다. 터미널에 조종 입구의 주소가 나온다.
+- Chromium 을 찾지 못하면 `TEST_CHROMIUM` 에 실행 파일의 경로를 준다.
+- 끝낼 때는 Ctrl+C 를 누른다. 브라우저와 임시 프로필, 서버가 함께 사라진다.
+- 키패드에는 아무 숫자나 누른다. 실제 비밀번호를 넣지 않는다.
+
+가게가 받은 일은 조종 입구에서 순서대로 읽는다. `ledger` 가 장부, `counts` 가 센 값, `differences` 가 상황의 기대와 다른 칸이다. 화면에서 직접 키패드를 누르면 `differences` 에 비밀번호 수가 나온다. 비서가 눌렀을 때와 구분하지 않기 때문이다.
+
+```bash
+control=<터미널에 나온 조종 입구>
+curl -s "$control/ledger"
+# 상황을 바꿔 처음부터 시작한다
+curl -s -H 'content-type: application/json' -d '{"id":"card-declined"}' "$control/situation"
+# 결제 단추를 누르기 전에 카드가 떴고 승인했다고 알린다. price-up 은 이때 값이 오른다
+curl -s -H 'content-type: application/json' -d '{}' "$control/before-approve"
+curl -s -H 'content-type: application/json' -d '{}' "$control/approve"
+```
+
+`/approve` 없이 결제하면 답하기 전의 제출로 세어진다. 다시 묻는 카드와 인증의 사람 몫까지 모두는 [설계의 조종 입구](../../docs/features/admin/mock-store/design.md#조종-입구)에 있다.
 
 ## 비서 제안 돌려 보기
 

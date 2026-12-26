@@ -66,7 +66,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -95,6 +94,9 @@ class FollowUpConfirmCardsTest {
 
     @Autowired
     FollowUpService followUps;
+
+    @Autowired
+    FollowUpChatStarts chatStarts;
 
     @Autowired
     FollowUpRepository followUpRows;
@@ -126,7 +128,6 @@ class FollowUpConfirmCardsTest {
     @Autowired
     JdbcTemplate jdbc;
 
-    private final List<Long> createdUsers = new ArrayList<>();
     private final AtomicReference<CurrentUser> requester = new AtomicReference<>();
     private CurrentUser owner;
     private Agent agent;
@@ -149,19 +150,6 @@ class FollowUpConfirmCardsTest {
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(ChatResponseContract.matches())
             .build();
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        for (Long userId : createdUsers) {
-            jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM follow_up WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM conversation WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM agent WHERE owner_user_id = ?", userId);
-        }
-        createdUsers.clear();
     }
 
 
@@ -215,6 +203,29 @@ class FollowUpConfirmCardsTest {
         followUps.drop(owner, row.publicId());
 
         assertThat(cards.list(owner, room.publicId())).extracting(ConfirmCard::state).containsExactly(ConfirmCardState.DROPPED);
+    }
+
+
+    @Test
+    @DisplayName("대화에서 내린 제안을 되돌리면 카드는 MISSING 이 아니라 UNDONE 이고, 되돌린 제안을 거절해도 그대로다. 줄이 정말 지워지면 MISSING 이다")
+    void tellsUndoneSuggestionFromDeletedFollowUp() throws Exception {
+        AgentExecution answer = root(room);
+        String title = "책 반납을 알려 드릴까요?";
+        UUID id = followUpRows.save(FollowUp.proposed(
+            owner.id(), room.id(), answer.id(), title, FollowUpService.titleKey(title), null, false, NOW)).publicId();
+        FollowUpSnapshot row = chatStarts.start(owner, room.id(), answer.id(), id).orElseThrow();
+        assertThat(show(answer, row)).isEqualTo(ConfirmCardOutcome.SHOWN);
+
+        chatStarts.undo(owner, id, answer.id());
+
+        mvc.perform(get(LIST, room.publicId()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].state").value("UNDONE"))
+            .andExpect(jsonPath("$[0].title").value(title));
+        followUps.reject(owner, id);
+        assertThat(cards.list(owner, room.publicId())).extracting(ConfirmCard::state).containsExactly(ConfirmCardState.UNDONE);
+        delete(row);
+        assertThat(cards.list(owner, room.publicId())).extracting(ConfirmCard::state).containsExactly(ConfirmCardState.MISSING);
     }
 
 
@@ -528,7 +539,6 @@ class FollowUpConfirmCardsTest {
     private CurrentUser member() {
         String email = "confirm-card-" + UUID.randomUUID() + "@example.com";
         AppUser user = users.save(AppUser.of(email, email, 1L, UserRole.MEMBER));
-        createdUsers.add(user.id());
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
     }
 

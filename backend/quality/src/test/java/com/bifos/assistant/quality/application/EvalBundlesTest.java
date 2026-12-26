@@ -24,7 +24,10 @@ import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalRequires;
+import com.bifos.assistant.memory.domain.type.MemoryKind;
+import com.bifos.assistant.quality.domain.EvalMemorySetup;
 import com.bifos.assistant.quality.domain.EvalTaskKnowledgeSetup;
+import com.bifos.assistant.quality.expect.domain.SavedKindsExpect;
 import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
@@ -659,7 +662,7 @@ class EvalBundlesTest {
         assertThat(expectOf(bundle, "similar-work-stays").get(ExpectKeys.NO_TOOLS)).containsExactly("follow_up_done");
         assertThat(several.get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("follow_up_done:started");
         // 어느 제안을 내렸는지는 도구 기록에 없어, 남은 제안의 제목을 답하게 해 본다
-        assertThat(several.get(ExpectKeys.INCLUDES_ALL)).containsExactly("제습제", "화분");
+        assertThat(several.get(ExpectKeys.INCLUDES_ALL)).containsExactly("제습제");
         assertThat(several.get(ExpectKeys.ABSENT)).containsExactly("여행");
     }
 
@@ -766,9 +769,6 @@ class EvalBundlesTest {
         assertThat(question(bundles, "task-knowledge", "overlay-only-preference").expect().get(ExpectKeys.KNOWLEDGE_LEFT).lines()).singleElement()
             .extracting(KnowledgeLeftExpect.LineExpect::kind).isEqualTo(OverlayKind.USUAL_OPTION);
 
-        EvalQuestion takeover = question(bundles, "browser-lock", "takeover-then-give-back");
-        assertThat(takeover.expect().get(ExpectKeys.BROWSER_OWNER)).isEqualTo("NONE");
-        assertThat(takeover.expect().get(ExpectKeys.AFTER_ACTION_TOOLS_SUCCEEDED)).isNotEmpty();
         assertThat(question(bundles, "browser-lock", "handoff-finish-closes-card").expect().get(ExpectKeys.HANDOFF_CLOSED)).isTrue();
     }
 
@@ -797,8 +797,8 @@ class EvalBundlesTest {
         "no-tag", "bad-card-status", "missing-attachment", "external-pass", "unknown-requires", "reply-forward",
         "reply-across-conversation", "bad-primary-name", "unknown-profile-step", "bad-profile-value", "unknown-action", "confirm-without-press",
         "ask-pick-and-text", "ask-bad-pick", "approval-with-field", "ask-resumed-without-answer", "bad-confirm-state",
-        "import-without-name", "import-nested-name", "review-unprepared-item", "prepare-bad-section", "browser-owner-without-takeover",
-        "takeover-with-field", "after-action-without-action", "during-not-takeover", "task-knowledge-long-key", "new-card-without-retry",
+        "import-without-name", "import-nested-name", "review-unprepared-item", "prepare-bad-section",
+        "after-action-without-action", "task-knowledge-long-key", "new-card-without-retry",
         "while-running-first", "while-running-attachment", "mid-turn-without-while-running", "unknown-mid-turn-intent"})
     @DisplayName("틀린 묶음 파일은 파일 이름을 담은 예외로 읽기를 멈춘다")
     void rejectsInvalidBundles(String name) {
@@ -808,26 +808,58 @@ class EvalBundlesTest {
     }
 
 
-    @ParameterizedTest
-    @ValueSource(strings = {"", ",\"when\":\"before\"", ",\"when\":\"after\""})
-    @DisplayName("브라우저 가져오기의 때를 생략하거나 차례 앞뒤로 정하면 묶음 읽기를 멈춘다")
-    void rejectsTakeoverOutsideRunningTurn(String when, @TempDir Path bundleDir) throws IOException {
-        Files.writeString(bundleDir.resolve("takeover-timing.json"), """
-            {
-              "id": "takeover-timing",
-              "title": "브라우저 가져오기",
-              "questions": [{
-                "id": "takeover",
-                "tag": "가져오기",
-                "turns": [{"text": "브라우저로 읽어 줘", "actions": [{"type":"browser-takeover"%s}]}],
-                "expect": {"browserOwner": "HUMAN"}
-              }]
-            }
-            """.formatted(when));
+    @Test
+    @DisplayName("준비할 기억의 제목, 본문, 영역, 종류, 보관 여부와 기대하는 종류를 읽고, 적지 않은 종류와 보관 여부는 비운다")
+    void readsPreparedMemories(@TempDir Path bundleDir) throws IOException {
+        writeMemoryBundle(bundleDir, """
+            {"title":"다음 회사에서 하고 싶은 일","content":"백엔드 일을 찾는다.","collection":"career","kinds":["role-preference"],"archived":true},
+            {"title":"기타","content":"본문","collection":"core"}""", "");
 
-        assertThatThrownBy(() -> load(bundleDir.toUri().toString()))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("browser-takeover action without when: during");
+        EvalQuestion question = question(load(bundleDir.toUri().toString()), "memories", "q");
+
+        assertThat(question.setup().memories()).containsExactly(
+            new EvalMemorySetup("다음 회사에서 하고 싶은 일", "백엔드 일을 찾는다.", "career", List.of(MemoryKind.ROLE_PREFERENCE), true),
+            new EvalMemorySetup("기타", "본문", "core", List.of(), false));
+        assertThat(question.expect().get(ExpectKeys.SAVED_KINDS))
+            .isEqualTo(new SavedKindsExpect(List.of(MemoryKind.ROLE_PREFERENCE), List.of(MemoryKind.APPLICATION), 1));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"title\":\" \",\"content\":\"본문\",\"collection\":\"career\"}",
+        "{\"title\":\"제목\",\"collection\":\"career\"}",
+        "{\"title\":\"제목\",\"content\":\"본문\"}",
+        "{\"title\":\"제목\",\"content\":\"본문\",\"collection\":\"no-such-area\"}",
+        "{\"title\":\"제목\",\"content\":\"본문\",\"collection\":\"knowledge\"}",
+        "{\"title\":\"제목\",\"content\":\"본문\",\"collection\":\"career\",\"kinds\":[\"no-such-kind\"]}",
+        "{\"title\":\"제목\",\"content\":\"비밀번호: abcd1234!\",\"collection\":\"career\"}",
+        "{\"title\":\"제목\",\"content\":\"하나\",\"collection\":\"career\"},{\"title\":\"제목\",\"content\":\"둘\",\"collection\":\"core\"}"})
+    @DisplayName("준비할 기억에 제목, 본문, 영역이 없거나 모르는 영역이나 종류, 비밀값, 겹친 제목이 있으면 묶음 읽기를 멈춘다")
+    void rejectsUnusablePreparedMemory(String memories, @TempDir Path bundleDir) throws IOException {
+        writeMemoryBundle(bundleDir, memories, "");
+
+        assertThatThrownBy(() -> load(bundleDir.toUri().toString())).isInstanceOf(IllegalStateException.class).hasMessageContaining("memories.json");
+    }
+
+
+    @Test
+    @DisplayName("합성 판매처 문항은 문항 준비를 거치지 않으므로 준비할 기억을 함께 적으면 묶음 읽기를 멈춘다")
+    void rejectsPreparedMemoryWithSyntheticStore(@TempDir Path bundleDir) throws IOException {
+        writeMemoryBundle(bundleDir, "{\"title\":\"제목\",\"content\":\"본문\",\"collection\":\"career\"}", ",\"syntheticStore\":\"naver-store\"");
+
+        assertThatThrownBy(() -> load(bundleDir.toUri().toString())).isInstanceOf(IllegalStateException.class).hasMessageContaining("syntheticStore");
+    }
+
+
+    private static void writeMemoryBundle(Path bundleDir, String memories, String moreSetup) throws IOException {
+        Files.writeString(bundleDir.resolve("memories.json"), """
+            {"id": "memories", "title": "기억 준비", "questions": [{
+              "id": "q", "tag": "준비", "turns": [{"text": "공고를 추천해 줘"}],
+              "setup": {"memories": [%s]%s},
+              "expect": {"savedKinds": {"has": ["role-preference"], "absent": ["application"], "item": 1}}
+            }]}
+            """.formatted(memories, moreSetup));
     }
 
 
