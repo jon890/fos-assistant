@@ -10,6 +10,7 @@ import asyncio
 import json
 import os
 import re
+import time
 from datetime import timezone
 from email.utils import parsedate_to_datetime
 
@@ -36,6 +37,9 @@ EVENT_TIMEOUT_SECONDS = 30
 
 # 다음 쪽을 더 기다리지 않고 그때까지 모은 항목으로 답하는 시간(초)이다. 위 제한보다 짧아야 모은 것을 잃지 않는다.
 EVENT_READ_SECONDS = 22
+
+# 위 시간을 재는 시계다. 테스트가 바꿔 끼운다.
+_event_clock = time.monotonic
 
 # 돌려줄 식별자의 모양이다. 모양이 다른 항목은 버린다.
 EVENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
@@ -131,7 +135,7 @@ async def _list_events(manifest: dict, env: dict, since: int, known: set) -> dic
     watch = manifest["event_watch"]
     args = {key: value.replace("{since}", str(since)) if isinstance(value, str) else value
             for key, value in watch["args"].items()}
-    deadline = asyncio.get_running_loop().time() + EVENT_READ_SECONDS
+    deadline = _event_clock() + EVENT_READ_SECONDS
     items, seen, truncated, counted = [], set(), False, 0
     async with _open_connector_session(manifest, env, connector_run.CONNECTOR_CALL_TIMEOUT_SECONDS) as session:
         listed = await session.list_tools()
@@ -143,7 +147,7 @@ async def _list_events(manifest: dict, env: dict, since: int, known: set) -> dic
                 result = await session.call_tool(watch["tool"], args)
             else:
                 try:
-                    async with asyncio.timeout_at(deadline):
+                    async with asyncio.timeout(max(0, deadline - _event_clock())):
                         result = await session.call_tool(watch["tool"], args)
                 except TimeoutError:
                     truncated = True

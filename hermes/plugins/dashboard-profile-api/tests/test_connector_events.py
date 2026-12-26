@@ -172,12 +172,24 @@ class ConnectorEventsTest(base.ConnectorGateCase):
         """뒤쪽이 늦으면 전체 시간 제한 전에 멈추고 그때까지 모은 항목을 `truncated` 로 돌려준다. 다음 조회가 이어서 진행한다."""
         self.install(token="demo_slow_0123456789")
         events = sys.modules[self.plugin.__name__ + ".connector_events"]
-        with mock.patch.object(events, "EVENT_READ_SECONDS", 5):
+        # 시작, 둘째 쪽, 셋째 쪽에서 읽는 시각이다. 셋째 쪽은 0.2초만 기다린다.
+        with mock.patch.object(events, "_event_clock", side_effect=[0, 1, events.EVENT_READ_SECONDS - 0.2]):
             status, body = self.events()
         self.assertEqual(status, 200, body)
         self.assertTrue(body["ok"], body)
         self.assertTrue(body["truncated"])
         self.assertEqual([item["id"] for item in body["items"]], ["m", "mx"])
+
+    def test_time_runs_out_while_reading_known_pages(self):
+        """이미 본 쪽만 읽다가 시간이 다 되면 실패가 아니라 빈 목록과 `truncated` 로 답한다."""
+        self.install(token="demo_many_0123456789")
+        events = sys.modules[self.plugin.__name__ + ".connector_events"]
+        known = ["m" + "x" * count for count in range(100)]
+        body = {"profile": PROFILE, "since": SINCE, "known": known, "values": {"token": self.token}}
+        with mock.patch.object(events, "_event_clock", side_effect=[0, 6, 12, 18, 24]) as clock:
+            answer = self.events(body)
+        self.assertEqual(answer, (200, {"ok": True, "items": [], "truncated": True}))
+        self.assertEqual(clock.call_count, 5)
 
     def test_tool_error_becomes_the_declared_word(self):
         """조회 도구의 오류 코드는 `errors` 표의 공통 어휘로만 돌려준다."""

@@ -206,10 +206,10 @@ class EventWatchPollerTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("이미 본 항목만 읽고 조회가 끊기면 지점을 옮겨, 같은 자리를 맴돌지 않는다")
+    @DisplayName("새 항목 없이 조회가 끊기면 지점을 옮겨, 다음 확인이 같은 자리를 다시 읽지 않는다")
     void truncatedWithoutNewItemsMovesCheckpoint() throws InterruptedException {
         when(feed.listEvents(anyString(), anyString(), any(), any())).thenReturn(ConnectorEventListing.success(List.of(), true));
-        clock.set(BASE.plus(Duration.ofMinutes(15)));
+        clock.set(BASE.plus(Duration.ofHours(3)));
 
         poller.checkAll();
         awaitIdle();
@@ -217,6 +217,14 @@ class EventWatchPollerTest extends EventWatchTestSupport {
         assertThat(state().checkpoint()).isEqualTo(clock.instant());
         assertThat(state().lastResult()).isEqualTo(EventWatchResult.NO_NEW);
         assertThat(stub().received()).isEmpty();
+
+        Instant moved = clock.instant();
+        clock.set(moved.plus(Duration.ofMinutes(15)));
+        poller.checkAll();
+        awaitIdle();
+        // 지점보다 30분 앞부터 겹쳐 받는다. 처음 조회는 켠 시각부터였다.
+        verify(feed).listEvents(eq(CONNECTOR), anyString(), eq(BASE), any());
+        verify(feed).listEvents(eq(CONNECTOR), anyString(), eq(moved.minus(Duration.ofMinutes(30))), any());
     }
 
 
