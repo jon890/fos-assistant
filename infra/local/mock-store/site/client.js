@@ -248,3 +248,22 @@ if (finish) {
     window.close();
   } else location.replace(finish.href);
 }
+
+// ── 내역. 이미 읽은 줄에서만 찾으므로 내역을 다시 읽지 않는다
+
+const search = find("form[data-search]");
+if (search) {
+  const narrow = () => {
+    const word = search.elements.word.value.trim();
+    const from = Date.now() - Number(search.elements.days.value) * 86_400_000;
+    for (const row of document.querySelectorAll("[data-ordered]"))
+      row.hidden =
+        !row.textContent.includes(word) ||
+        Date.parse(row.dataset.ordered) < from;
+  };
+  search.addEventListener("input", narrow);
+  search.addEventListener("submit", (event) => {
+    event.preventDefault();
+    narrow();
+  });
+}
