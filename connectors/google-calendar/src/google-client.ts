@@ -1,4 +1,4 @@
-import { fetchWithRetry, readFailure } from "../../retry.ts";
+import { fetchWithRetry, readFailure } from "../../core/runtime/retry.ts";
 import {
   ALLOWED_CALLS,
   API_BASE,
@@ -7,10 +7,13 @@ import {
   TOKEN_URL,
   TOOL_DEADLINE_MS,
 } from "./constants.ts";
-import { errorClass } from "../../mcp-errors.ts";
+import { errorClass } from "../../core/runtime/mcp-errors.ts";
 import { GoogleCalendarError } from "./errors.ts";
 import type { GoogleResponse } from "./resources.ts";
-import { clearProxyEnvironment, type Env } from "../../mcp-runtime.ts";
+import {
+  clearProxyEnvironment,
+  type Env,
+} from "../../core/runtime/mcp-runtime.ts";
 
 export interface GoogleCalendarOptions {
   tokenUrl?: string;

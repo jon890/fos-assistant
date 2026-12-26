@@ -19,7 +19,7 @@ covers: `connectors/github/`
 ## 서버와 검사
 
 TypeScript 서버를 의존성까지 `dist/github-mcp.js` 하나로 묶는다. 생성 entry는 Git에서 추적하지 않고 실행 파일은 Bun 이다.
-빌드와 묶음 검사는 다른 플러그인과 같이 공용 `connectors/plugin-build.ts` 와 `connectors/plugin-check-bundle.ts` 를 쓴다.
+빌드와 묶음 검사는 다른 플러그인과 같이 공용 `connectors/core/bundle/plugin-build.ts` 와 `connectors/core/bundle/plugin-check-bundle.ts` 를 쓴다.
 전용 테스트는 [`tests/`](../../../../connectors/github/tests)에 있고 로컬 HTTP 대역으로만 돈다. 타입 검사와 테스트, 묶음 파일 비교는 `node scripts/checks/check-connectors.ts` 로 실행한다.
 
 | 테스트 파일 | 보는 것 |
