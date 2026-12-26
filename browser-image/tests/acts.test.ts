@@ -3001,6 +3001,46 @@ test(
             ] as const;
           }),
         ),
+        // 누를 수 있다고 표시된 요소는 크기와 감싼 것에 상관없이 센다
+        ...(
+          [
+            ["button type='button'", ""],
+            ["a href='#'", ""],
+            ["div role='button'", ""],
+            ["input readonly onclick='1' aria-label='키'", "입력"],
+          ] as const
+        ).flatMap(([tag, field]) => {
+          const pad = (width: (digit: number) => number) =>
+            Array.from({ length: 10 }, (_, digit) => {
+              const open = `<${tag} style="display:inline-block;width:${width(digit)}px;height:36px">`;
+              return field
+                ? open
+                : `${open}숫자 ${digit}</${tag.split(" ")[0]}>`;
+            }).join("");
+          const even = pad(() => 36);
+          return [
+            ["label 로 감싼", `${password}<label>${even}</label>`],
+            [
+              "비밀번호 칸과 한 label 에 든",
+              `<label>비밀번호<input type="password">${even}</label>`,
+            ],
+            ["메뉴 안의", `${password}<nav>${even}</nav>`],
+            ["둘만 넓은", password + pad((digit) => (digit % 5 ? 36 : 110))],
+            ["너비가 모두 다른", password + pad((digit) => 30 + digit * 25)],
+          ].map(
+            ([name, body]) =>
+              [
+                `${name} 키패드 ${tag}`,
+                `<form>${body}${buttons}</form>`,
+                null,
+              ] as const,
+          );
+        }),
+        [
+          "단추 하나하나에 숨은 요소가 든 키패드",
+          `<form>${password}${`<button type="button">키<i hidden tabindex="0"></i></button>`.repeat(10)}${buttons}</form>`,
+          null,
+        ],
         // 키가 아닌 것이 여럿 있는 보통 양식은 그대로 열린다
         ...(
           [

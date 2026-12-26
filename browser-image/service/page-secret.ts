@@ -131,111 +131,143 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
           visible(key),
       ),
     );
-  // 비슷한 크기의 단추가 이만큼 모이면 이름과 상관없이 키패드로 본다. 보기 아이콘, 중복 확인, 제출 단추는 이보다 적다
+  // 키가 이만큼 모이면 이름과 상관없이 키패드로 본다. 보통 양식의 보기 아이콘, 중복 확인, 제출 단추는 이보다 적다
   const MIN_KEYS = 9;
+  // 누를 수 있다고 표시된 요소다
+  const handled =
+    "[onclick],[onmousedown],[onmouseup],[onpointerdown],[ontouchstart]";
+  const named = `${keypadSelector},a,area,[role=link],summary,[role=tab],[role=menuitem],${handled}`;
+  const pressable = `${named},[tabindex]`;
+  const toggles =
+    "input[type=radio],input[type=checkbox],[role=radio],[role=checkbox],[role=switch]";
   const withShadow = (elements) =>
     Array.from(elements).flatMap((el) => {
       const inner = dom.shadow(el);
       return inner ? [el, ...withShadow(inner.querySelectorAll("*"))] : [el];
     });
-  // 비밀번호 양식에 키가 여럿 모여 있는가. 키를 무엇으로 만들었고 무엇이라 부르는지는 보지 않는다
+  // 비밀번호 양식에 키가 여럿 모여 있는가. 누를 수 있다고 표시된 요소는 크기, 이름, 만든 방법, 감싼 것과 상관없이 모두 센다
   const crowded = (form) => {
-    const marked = `${keypadSelector},${linkedKeys},[role=tab]`;
-    const outside = Array.from(
-      document.querySelectorAll(keypadSelector),
-    ).filter((el) => dom.get(el, "form") === form && !dom.contains(form, el));
-    // 양식을 감싼 모달 같은 바깥 요소는 보지 않는다
-    const wrapperOf = (el, selector) => {
-      const found = el && dom.closest(el, selector);
-      return found && !dom.contains(found, form) ? found : null;
-    };
-    // 글이나 그림만 든 맨 안쪽 요소인가
+    const outside = Array.from(document.querySelectorAll(pressable)).filter(
+      (el) => dom.get(el, "form") === form && !dom.contains(form, el),
+    );
+    const wordsOf = (el) => (dom.text(el) || "").trim();
+    // 글을 바로 품었거나 안에 다른 요소가 없는 요소인가
     const innermost = (el) =>
-      !dom.one(el, ":scope > :not(img,svg)") &&
-      !dom.matches(el, "img,svg,svg *,br,hr");
-    // 이미 센 단추의 글인가. 누르기를 받는 상자가 키 여럿을 감쌌으면 그 상자는 단추가 아니다
-    const insideKey = (el) => {
-      const key = wrapperOf(dom.parent(el), marked);
-      return (
-        !!key &&
-        (dom.matches(key, `${keypadSelector},a,[role=link],[role=tab]`) ||
-          Array.from(dom.all(key, "*")).filter(innermost).length < 3)
+      !dom.one(el, ":scope > :not(img,svg)") ||
+      Array.from(dom.get(el, "childNodes")).some(
+        (node) => node.nodeType === 3 && !!node.data.trim(),
+      );
+    // 글이 든 맨 안쪽 요소인가. 필수 표시(*) 같은 기호는 뺀다
+    const textual = (el) =>
+      innermost(el) && /[\p{L}\p{N}]/u.test(wordsOf(el)) && visible(el);
+    const keySized = (el) => {
+      const box = dom.box(el);
+      return [box.width, box.height].every((side) => side >= 12 && side <= 120);
+    };
+    // 짧은 글이 들었거나, 그림을 배경으로 깔아 글이 없는 키인가
+    const keyLike = (el) =>
+      visible(el) &&
+      innermost(el) &&
+      (wordsOf(el) ? textual(el) && wordsOf(el).length <= 8 : keySized(el));
+    const countIn = (el, found) =>
+      Array.from(dom.all(el, "*")).filter(found).length;
+    // 상자 하나가 키 여럿을 감싸기도 한다. 상자의 가운데를 누르면 그 자리의 키가 눌리므로 안의 글이나 그림을 센다.
+    // 초점만 받는 상자는 약관처럼 긴 글을 굴려 보는 자리일 수 있어 짧은 글만 센다
+    const keysIn = (el) => {
+      const inner = countIn(el, keyLike);
+      return Math.max(
+        1,
+        countIn(el, dom.matches(el, named) ? textual : keyLike),
+        // 단추와 링크에 든 빈 요소 몇 개는 아이콘이다
+        dom.matches(el, "button,a") && inner < MIN_KEYS ? 0 : inner,
+        countIn(el, (each) => dom.matches(each, "img")),
       );
     };
-    // 제목 칸이 있는 표의 칸은 시간표나 요금표의 글이다
+    // 칸의 이름표인가. 키패드를 감싼 것은 이름표로 보지 않는다
+    const labels = (el) => {
+      const label = dom.closest(el, "label");
+      return (
+        !!label &&
+        !!dom.get(label, "control") &&
+        countIn(label, keyLike) < MIN_KEYS
+      );
+    };
+    // 제목 칸이 있는 표의 글은 시간표나 요금표다
     const tableText = (el) => {
       const cell = dom.matches(el, "td") ? el : dom.parent(el);
       if (!cell || !dom.matches(cell, "td")) return false;
       if (cell !== el && cell.childElementCount !== 1) return false;
       const table = dom.closest(cell, "table");
       return Array.from(dom.all(table, "th")).some(
-        (head) => dom.closest(head, "table") === table,
+        (head) =>
+          dom.closest(head, "table") === table &&
+          visible(head) &&
+          !!wordsOf(head),
       );
     };
-    const pressed = [];
+    let count = 0;
     const plain = [];
     const digits = new Set();
     for (const el of [...withShadow(dom.all(form, "*")), ...outside]) {
-      // 고르는 칸과 이름표, 선택지, 메뉴, 표 제목은 키가 아니다
-      if (
-        wrapperOf(
-          el,
-          "nav,[role=navigation],label,th,option,[role=listbox],[role=option],[role=radio],[role=checkbox],[role=switch]",
-        ) ||
-        (dom.matches(el, "input,select,textarea,fieldset,legend") &&
-          !dom.matches(el, keypadSelector))
-      )
-        continue;
+      // 라디오와 체크 칸, 거기에 딸린 이름표, 펼친 선택지는 키가 아니다
+      if (dom.matches(el, `${toggles},option`)) continue;
+      if (dom.closest(el, "[role=listbox] [role=option]")) continue;
+      if (dom.matches(el, "label") && labels(el)) continue;
       if (dom.matches(el, "area")) {
-        pressed.push({ width: 0, height: 0 });
+        count += 1;
         continue;
       }
       if (!visible(el)) continue;
-      const box = dom.box(el);
-      if (dom.matches(el, marked)) {
-        // 겹친 것은 맨 안쪽 하나만 센다
-        if (!dom.one(el, marked)) pressed.push(box);
+      if (dom.matches(el, pressable)) {
+        // 글을 넣는 칸은 누르기를 받거나 읽기 전용일 때만 키로 쓰인 것으로 본다
+        const field =
+          dom.matches(el, "input,select,textarea") &&
+          !dom.matches(el, keypadSelector);
+        if (!field || dom.matches(el, `${handled},[readonly]`))
+          count += dom.one(el, pressable) ? 1 : keysIn(el);
         continue;
       }
-      // 누르는 표시를 스크립트로만 단 키는 글이나 그림만 든 맨 안쪽 요소다
-      if (!innermost(el) || insideKey(el)) continue;
-      const words = (dom.text(el) || "").trim();
-      if (getComputedStyle(el).cursor === "pointer") {
-        pressed.push(box);
-        continue;
-      }
-      if (tableText(el)) continue;
-      if (/^[0-9]$/.test(words)) digits.add(words);
+      // 누르는 표시를 스크립트로만 단 키는 글이나 그림만 든 맨 안쪽 요소다. 이미 센 것의 글은 다시 세지 않는다
+      const holder = dom.closest(el, `${pressable},${toggles}`);
       if (
-        words.length <= 8 &&
-        [box.width, box.height].every((side) => side >= 12 && side <= 120)
+        (holder &&
+          visible(holder) &&
+          !dom.contains(holder, form) &&
+          !dom.one(holder, pressable)) ||
+        !innermost(el) ||
+        dom.matches(el, "svg *,br,hr,input,select,textarea") ||
+        (dom.matches(el, "img,svg") &&
+          dom.parent(el)?.childElementCount === 1) ||
+        dom.closest(el, "[role=listbox]") ||
+        labels(el)
       )
-        plain.push(box);
+        continue;
+      if (getComputedStyle(el).cursor === "pointer") {
+        count += 1;
+        continue;
+      }
+      const words = wordsOf(el);
+      if (words.length > 8 || dom.matches(el, "legend,th") || tableText(el))
+        continue;
+      if (/^[0-9]$/.test(words)) digits.add(words);
+      if (keySized(el)) plain.push(dom.box(el));
     }
     const near = (a, b) => Math.abs(a - b) <= Math.max(8, a / 4);
-    const alike = (boxes, enough) => {
-      const tried = new Set();
-      return boxes.some((box) => {
-        const size = `${Math.round(box.width)},${Math.round(box.height)}`;
-        if (tried.has(size)) return false;
-        tried.add(size);
-        const group = boxes.filter(
+    return (
+      count >= MIN_KEYS ||
+      // 0 부터 9 까지 모두 따로 놓였으면 크기와 자리를 보지 않는다. 줄 번호에는 0 이 없다
+      digits.size === 10 ||
+      // 표시가 없는 글자는 비슷한 크기로 세 칸 이상 나란히 모였을 때만 키로 본다. 세로로 늘어놓은 항목 이름과 구분한다
+      plain.some((box) => {
+        const group = plain.filter(
           (each) =>
             near(box.width, each.width) && near(box.height, each.height),
         );
-        return group.length >= MIN_KEYS && enough(group);
-      });
-    };
-    return (
-      alike(pressed, () => true) ||
-      // 0 부터 9 까지 모두 따로 놓였으면 크기와 자리를 보지 않는다. 줄 번호에는 0 이 없다
-      digits.size === 10 ||
-      // 누르는 표시가 없으면 세로로 늘어놓은 항목 이름과 구분되게 세 칸 이상 나란히 놓였을 때만 키로 본다
-      alike(
-        plain,
-        (group) =>
-          new Set(group.map((box) => Math.round(box.left / 12))).size >= 3,
-      )
+        return (
+          group.length >= MIN_KEYS &&
+          new Set(group.map((each) => Math.round(each.left / 12))).size >= 3
+        );
+      })
     );
   };
   let hasSecret = false;
