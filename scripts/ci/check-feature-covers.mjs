@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 기능 README 머리의 `covers:` 경로를 PR 이 바꿨는데 그 기능 파일은 바꾸지 않았으면 경고만 낸다(ADR-20261009 / feature-docs).
+// 기능 README 머리의 `covers:` 경로를 PR 이 바꿨는데 그 기능 파일은 바꾸지 않았으면 경고만 낸다.
 // 이름 바꾸기나 포맷처럼 문서를 고칠 일이 없는 변경도 그 경로를 바꾸므로 실패로 막지 않는다. 종료 코드는 늘 0 이다.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
@@ -65,7 +65,7 @@ export function coveredBy(file, path) {
 /**
  * covers 아래 파일이 바뀌었는데 기능 파일 자체는 바뀌지 않은 기능을 기능 파일 이름 순서로 낸다.
  * 기능 파일을 지우거나 이름을 바꾼 것도 `changed` 에 들어 있으므로 고친 것으로 본다.
- * 같은 기능 폴더의 흐름 문서 `flow.md` 를 고쳐도 고친 것으로 본다. covers 줄은 README 에 두고 흐름은 `flow.md` 가 갖기 때문이다(ADR-20261206 / flow-docs).
+ * 같은 기능 폴더의 흐름 문서 `flow.md` 를 고쳐도 고친 것으로 본다. covers 줄은 README 에 두고 흐름은 `flow.md` 가 갖기 때문이다.
  * @param {string[]} changed 바뀐 파일의 저장소 root 기준 경로
  * @param {Map<string, string[]>} features 기능 파일 경로와 그 covers 경로
  * @returns {Array<{ feature: string; files: string[] }>}

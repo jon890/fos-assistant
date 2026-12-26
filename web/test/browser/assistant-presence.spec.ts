@@ -127,7 +127,7 @@ async function finish(
 test("떠 있는 비서의 얼굴과 이름은 대화가 있는지와 이름을 지었는지, 화면 폭에 맞게 보인다 @both", async ({
   page,
 }, testInfo) => {
-  await test.step("이름을 지은 사용자는 새 대화 화면 인사 위에 96px 캐릭터와 이름이 있고, 첫 메시지 뒤 가운데 묶음으로 옮겨 간다", async () => {
+  await test.step("이름을 지은 사용자는 새 대화 화면 인사 위에 96px 캐릭터와 이름이 있고, 첫 메시지 뒤 위쪽 묶음으로 옮겨 간다", async () => {
     await open(page, testInfo, "토리");
     // REQ5: 새 대화 화면에서는 인사 위에 96px 캐릭터와 이름이 있고 위 막대와 머리 줄 가운데는 비었다.
     const start = page.getByTestId("start-assistant");
@@ -148,23 +148,27 @@ test("떠 있는 비서의 얼굴과 이름은 대화가 있는지와 이름을 
     await expect(page.getByTestId("todo-entry")).toHaveCount(0);
     await shoot(page, testInfo, "start");
 
-    // DECISION21: 첫 메시지를 보내면 큰 캐릭터가 사라지고 가운데에 얼굴과 이름이 나타난다.
+    // DECISION21: 첫 메시지를 보내면 큰 캐릭터가 사라지고 위쪽에 얼굴과 이름이 나타난다.
     await exchange(page, `큰 비서 검사 ${testInfo.project.name}`);
     await expect(start).toHaveCount(0);
     await expect(title(page, testInfo)).toHaveText("토리");
-    // REQ1, REQ3: 얼굴은 60px 이고 묶음의 가로 가운데가 화면(넓은 화면은 대화 화면) 가운데와 같다.
+    // REQ1, REQ3: 얼굴은 60px 이다. 휴대폰은 묶음의 가로 가운데가 화면 가운데와 같고, 넓은 화면은 대화 화면 왼쪽 위다.
     const faceBox = (await face(page, testInfo).boundingBox())!;
     expect(Math.round(faceBox.width)).toBe(60);
     const box = (await presence(page, testInfo).boundingBox())!;
     const frame = mobile(testInfo)
       ? { x: 0, width: page.viewportSize()!.width }
       : (await bar(page, testInfo).boundingBox())!;
-    expect(
-      Math.abs(box.x + box.width / 2 - (frame.x + frame.width / 2)),
-    ).toBeLessThanOrEqual(1);
-    expect(
-      Math.abs(faceBox.x + faceBox.width / 2 - (frame.x + frame.width / 2)),
-    ).toBeLessThanOrEqual(1);
+    if (mobile(testInfo))
+      for (const item of [box, faceBox])
+        expect(
+          Math.abs(item.x + item.width / 2 - (frame.x + frame.width / 2)),
+        ).toBeLessThanOrEqual(1);
+    else
+      for (const item of [box, faceBox]) {
+        expect(item.x).toBeGreaterThanOrEqual(frame.x);
+        expect(item.x + item.width).toBeLessThan(frame.x + frame.width / 4);
+      }
     // REQ8: 캐릭터는 읽기 프로그램에 숨고 이름은 글로 읽힌다.
     await expect(face(page, testInfo)).toHaveAttribute("aria-hidden", "true");
     await expect(
@@ -179,9 +183,12 @@ test("떠 있는 비서의 얼굴과 이름은 대화가 있는지와 이름을 
         .evaluate((node) => node.scrollTo({ top: 0 }));
       await expect(face(page, testInfo)).toBeInViewport();
     } else {
-      // REQ3: 왼쪽 끝에는 얼굴이 없다. 얼굴은 가운데 칸 하나뿐이다.
+      // REQ3: 얼굴은 왼쪽 위 하나뿐이고 위쪽 가운데의 메뉴와 겹치지 않는다.
       await expect(page.getByTestId("header-assistant-face")).toHaveCount(1);
-      expect(faceBox.x - frame.x).toBeGreaterThan(frame.width / 4);
+      const menu = (await page
+        .getByRole("navigation", { name: "주요 화면" })
+        .boundingBox())!;
+      expect(box.x + box.width).toBeLessThan(menu.x);
     }
   });
 
@@ -244,7 +251,12 @@ test("떠 있는 비서의 얼굴과 이름은 대화가 있는지와 이름을 
         },
         [x, y] as const,
       );
-    expect(await hit(box.x + 2, box.y + box.height - 2)).toBe("below");
+    // 넓은 화면의 묶음은 얼굴과 이름에 꼭 맞아 빈 자리가 없으므로 얼굴 바로 오른쪽을 누른다.
+    expect(
+      mobile(testInfo)
+        ? await hit(box.x + 2, box.y + box.height - 2)
+        : await hit(box.x + box.width + 8, faceBox.y + 8),
+    ).toBe("below");
     expect(
       await hit(faceBox.x + faceBox.width / 2, faceBox.y + faceBox.height / 2),
     ).toBe("presence");

@@ -49,6 +49,7 @@ class PurchaseSubmissionRetriesTest {
             executor.shutdown();
         }
 
+        assertThat(executor.awaitTermination(5, TimeUnit.SECONDS)).as("기다리는 일을 모두 넣은 뒤에 센다").isTrue();
         assertThat(retries.waiting()).isEqualTo(5);
         scheduler.drain().forEach(Runnable::run);
         assertThat(retries.waiting()).as("아직 차례가 아니면 계속 기다린다").isEqualTo(5);

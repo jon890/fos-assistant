@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 사용자가 자기 문서를 쓰고 고치는 API 다(ADR-057). 웹의 JWT 로 부르고 요청자가 주인인 USER 범위의 문서만 다룬다.
+ * 사용자가 자기 문서를 쓰고 고치는 API 다. 웹의 JWT 로 부르고 요청자가 주인인 USER 범위의 문서만 다룬다.
  * 삭제는 {@code DELETE /api/v1/memories/{id}} 를 그대로 쓴다.
  */
 @RestController

@@ -33,7 +33,7 @@ public final class MemoryDtos {
     public record UndoForgetByProvenanceRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids) {
     }
 
-    /** 문서를 만든다. 꺼내는 방식은 받지 않는다. 늘 SEARCH 다(ADR-057). */
+    /** 문서를 만든다. 꺼내는 방식은 받지 않는다. 늘 SEARCH 다. */
     public record CreateDocumentRequest(
         @NotBlank String collection,
         @NotBlank String documentKey,

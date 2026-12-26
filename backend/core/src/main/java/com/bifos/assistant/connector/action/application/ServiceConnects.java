@@ -276,7 +276,7 @@ class ServiceConnects implements ServiceConnectRequests {
             if (owner.isEmpty()) {
                 return Optional.empty();
             }
-            body = connectPlugin(user, origin.id(), owner.get().connectorId());
+            body = owner.get().isOwnService() ? status(OWN_SERVICE) : connectPlugin(user, origin.id(), owner.get().connectorId());
         } catch (IllegalArgumentException ex) {
             body = status(INVALID_URL);
         } catch (RuntimeException ex) {

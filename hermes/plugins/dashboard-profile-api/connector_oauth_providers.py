@@ -1,6 +1,6 @@
 """플러그인 OAuth 연결의 제공자 표와 `assistant.json` 의 `oauth` 선언 검사다.
 
-제공자 주소와 오류 낱말은 플러그인 선언이 아니라 이 표가 갖는다(docs/adr/ADR-20261120-connector-oauth.md).
+제공자 주소와 오류 낱말은 플러그인 선언이 아니라 이 표가 갖는다(connectors/docs/adr/ADR-20261120-connector-oauth.md).
 테스트가 주소를 가짜 서버로 바꿀 수 있게 표를 모듈 변수로 둔다. 표준 라이브러리만 쓴다.
 """
 

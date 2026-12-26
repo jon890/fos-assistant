@@ -31,6 +31,7 @@ public sealed interface TurnIntent {
         + "위임 결과의 검색 근거를 쓰면 결과 본문에서 확인한 원문 주소를 답 끝의 「출처」 목록에 넣는다. 확인한 주소가 없으면 목록을 두지 않는다. "
         + "위임 결과에 상품 주소가 결과 카드의 href 에만 있어도 최종 답에 상품 주소와 확인된 가격·수량·배송비를 함께 옮긴다. "
         + "사용자가 받아들인 기억과 외부 결과가 어긋나면 기억을 고치지 말고, 바꿀 것이 있으면 사용자에게 묻는다. "
+        + "내가 예매나 구매마다 남긴 딸린 기록 문서는 결과대로 고친다. "
         + "신선도가 오래됨인 결과는 지금 상태와 다를 수 있다고 알린다.";
 
     /**
@@ -110,6 +111,12 @@ public sealed interface TurnIntent {
     String SCHEDULED_INSTRUCTION = "예약 작업으로 연 turn 이다. 이 작업의 시각과 주기는 이미 등록되어 있으니 같은 작업을 다시 만들지 않는다. "
         + "답에는 이 작업이 시킨 일의 결과만 쓴다. 이 대화의 앞 답(아침 브리핑 같은 것)을 다시 쓰거나 이 결과와 합치지 않는다. "
         + NOTICE_LINE_RULE;
+
+
+    /** 예약 turn 이 이 turn 에만 쓸 모델 단계다. 다른 turn 과 단계를 고르지 않은 작업은 null 이다. */
+    static ModelTier tierOf(TurnIntent intent) {
+        return intent instanceof Scheduled scheduled ? scheduled.tier() : null;
+    }
 
 
     /**
@@ -248,8 +255,21 @@ public sealed interface TurnIntent {
      * @param inputSuffix Hermes 입력 끝에만 붙이는 글. 질문으로 저장하지 않는다. 연결이 만든 작업의 실행 시각 두 줄이다. 없으면 null
      * @param userTask 사용자가 만든 예약 작업이면 결과 답에 셸 사용을 표시한다
      * @param evaluation 품질 평가가 연 예약 turn 이다
+     * @param directedWrites 사용자의 지시가 시켜 묻지 않고 할 쓰기 도구의 등록 이름. 비면 바깥 서비스를 보기만 한다
      */
-    record Scheduled(String notice, ModelTier tier, String inputSuffix, boolean userTask, boolean evaluation) implements TurnIntent {
+    record Scheduled(String notice, ModelTier tier, String inputSuffix, boolean userTask, boolean evaluation, List<String> directedWrites)
+        implements
+            TurnIntent {
+        public Scheduled {
+            directedWrites = List.copyOf(directedWrites);
+        }
+
+
+        public Scheduled(String notice, ModelTier tier, String inputSuffix, boolean userTask, boolean evaluation) {
+            this(notice, tier, inputSuffix, userTask, evaluation, List.of());
+        }
+
+
         public Scheduled(String notice, ModelTier tier) {
             this(notice, tier, null, false, false);
         }

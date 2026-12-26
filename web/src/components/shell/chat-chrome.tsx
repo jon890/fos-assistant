@@ -10,7 +10,7 @@ import {
   type SetStateAction,
 } from "react";
 import { createPortal } from "react-dom";
-import { STILL_FACE, type FaceLook } from "@/lib/jelly-mood";
+import { STILL_FACE, type FaceLook } from "@/lib/avatar-look";
 
 /**
  * 위 막대와 머리 줄 가운데 비서 묶음을 보일지다(docs/features/chat/assistant-presence/design.md 의 「묶음을 보일지(PR1)」).

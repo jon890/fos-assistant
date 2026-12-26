@@ -232,7 +232,13 @@ test("카드의 「화면 열기」 는 넘겨받은 화면을 휴대폰은 전�
     if (isMobile) expect(box?.width).toBe(full);
     else expect(box?.width).toBeGreaterThan(full / 2);
     expect(box?.height).toBe(page.viewportSize()?.height);
-    await expect(tabBar).toBeHidden();
+    // 화면 전체를 덮는 휴대폰은 메뉴를 숨기고, 넓은 화면은 남은 대화 자리로 메뉴를 옮긴다.
+    if (isMobile) await expect(tabBar).toBeHidden();
+    else {
+      const menu = (await tabBar.boundingBox())!;
+      expect(menu.x).toBeGreaterThanOrEqual(0);
+      expect(menu.x + menu.width).toBeLessThanOrEqual(box!.x);
+    }
     // 원격 화면 칸이 화면 높이의 절반을 넘고, 얇은 줄은 그 아래 화면 안에 남는다.
     if (isMobile) {
       const remote = (await image.locator("..").boundingBox())!;
@@ -281,7 +287,7 @@ test("카드의 「화면 열기」 는 넘겨받은 화면을 휴대폰은 전�
     for (const width of [1024, 1023]) {
       await page.setViewportSize({ width, height: 800 });
       await expect.poll(position, `${width}px`).toBe("fixed");
-      await expect(tabBar).toBeHidden();
+      await expect(tabBar).toBeVisible({ visible: width >= 1024 });
     }
     await page.setViewportSize(wide);
   }
@@ -712,11 +718,7 @@ test("만료된 인증 화면을 접어 두거나 펼쳐 둔 사이 새 인증 �
     `**/api/chat/conversations/${conversationId}/handoffs/*/view`,
     (route: Route) => route.fulfill({ status: 204 }),
   );
-  // 두 번째 사건 연결은 화면이 다시 잇는 5초를 가상 시계로 앞당긴다.
-  await page.clock.install();
-  const events = await routeHandoffEvents(page, conversationId, {
-    clock: true,
-  });
+  const events = await routeHandoffEvents(page, conversationId);
   await page.goto(`/chat/${conversationId}`);
   const card = page.getByTestId("handoff-card");
   const opener = card.getByRole("button", { name: "화면 열기" });
@@ -786,11 +788,7 @@ test("새 넘기기가 생겨도 화면을 저절로 펼치거나 작업 과정 
   const conversationId = await createConversation(page);
   let open: unknown[] = [];
   await routeHandoffs(page, conversationId, () => open);
-  // 두 번째 사건 연결은 화면이 다시 잇는 5초를 가상 시계로 앞당긴다.
-  await page.clock.install();
-  const events = await routeHandoffEvents(page, conversationId, {
-    clock: true,
-  });
+  const events = await routeHandoffEvents(page, conversationId);
   await page.goto(`/chat/${conversationId}`);
   const screen = page.getByTestId("handoff-screen");
   const activity = page.getByTestId("activity-panel");
@@ -907,6 +905,44 @@ test("알림에서 들어오면 가장 최근 넘기기 카드에 화면을 펼�
   }
 });
 
+test("대화의 위쪽을 보다가 직접 쓰는 중 카드의 알림을 누르면, 열 화면이 없어도 그 카드가 보이는 자리로 간다 @both", async ({
+  page,
+}, testInfo) => {
+  await narrowToPhone(page, testInfo.project.name);
+  const conversationId = await createConversation(page);
+  const waiting = {
+    ...NEWER,
+    handoffId: "0190f5b4-0000-7000-8000-0000000000d0",
+    need: "HUMAN_BROWSER",
+    tab: null,
+  };
+  const others = Array.from({ length: 8 }, (_, index) => ({
+    ...HANDOFF,
+    handoffId: `0190f5b4-0000-7000-8000-0000000000e${index}`,
+  }));
+  await routeHandoffs(page, conversationId, () => [waiting, ...others]);
+  await page.goto(`/chat/${conversationId}`);
+  await expect(page.getByTestId("handoff-card")).toHaveCount(9);
+  const card = page
+    .getByTestId("handoff-card")
+    .filter({ hasText: "먼저 뜬 카드에서 부탁한 일을 해 주세요." });
+  await expect(async () => {
+    await page
+      .getByTestId("message-scroll")
+      .evaluate((scroll) => scroll.scrollTo({ top: 0, behavior: "instant" }));
+    await expect(card).not.toBeInViewport({ timeout: 500 });
+  }).toPass();
+
+  // 같은 대화를 보는 중에 알림을 누르면 주소의 검색어만 바뀐다
+  await page.evaluate(
+    (id) => window.history.pushState(null, "", `/chat/${id}?handoff=${id}`),
+    conversationId,
+  );
+
+  await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
+  await expect(card).toBeInViewport();
+});
+
 test("글을 쓸 수 없는 예약 작업 대화의 카드도 화면을 열어 마칠 수 있고, 거절되면 카드가 남아 까닭을 보이며, 이어 가는 글은 웹이 보내지 않는다 @both", async ({
   page,
 }, testInfo) => {
@@ -941,7 +977,7 @@ test("글을 쓸 수 없는 예약 작업 대화의 카드도 화면을 열어 �
   page.on("request", (request) => {
     if (
       request.method() === "POST" &&
-      /\/api\/chat(\/conversations\/[^/]+\/(pending|messages))?$/.test(
+      /\/api\/chat(\/stream|\/conversations\/[^/]+\/(pending|messages))?$/.test(
         new URL(request.url()).pathname,
       )
     )
@@ -959,8 +995,21 @@ test("글을 쓸 수 없는 예약 작업 대화의 카드도 화면을 열어 �
   await expect(screen).toHaveCount(0);
   await expect(card.getByRole("alert")).toHaveText(refusal);
 
+  const closed = page.waitForResponse(
+    (response) =>
+      /\/handoffs\/[^/]+\/close$/.test(new URL(response.url()).pathname) &&
+      response.ok(),
+  );
   await card.getByRole("button", { name: "다 했어요" }).click();
   await expect(card).toHaveCount(0);
+  // 카드는 닫기 응답 전에 감춰지고 글은 응답 뒤에 보낸다. 응답을 받고 화면이 두 번 그려진 뒤에 본다
+  await (await closed).finished();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
   expect(closes).toEqual([{ outcome: "DONE" }, { outcome: "DONE" }]);
   expect(sent).toEqual([]);
 });

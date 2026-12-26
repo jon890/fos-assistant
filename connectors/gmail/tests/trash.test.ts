@@ -33,9 +33,15 @@ function setup() {
 }
 
 /** 메일 한 통의 제목 머리만 있는 metadata 응답을 대역에 둔다. */
-function onSubject(fake: FakeGoogle, messageId: string, subject: string) {
+function onSubject(
+  fake: FakeGoogle,
+  messageId: string,
+  subject: string,
+  labelIds: string[] = ["INBOX"],
+) {
   fake.on("GET", `/gmail/messages/${messageId}`, {
     id: messageId,
+    labelIds,
     payload: { headers: [{ name: "Subject", value: subject }] },
   });
 }
@@ -53,7 +59,11 @@ describe("Gmail 휴지통 도구", () => {
           subjects: "광고: 겨울 할인\n뉴스레터 12월호",
         });
         expect(result.isError).toBeFalsy();
-        expect(body).toEqual({ count: 2, message_ids: ["m1", "m2"] });
+        expect(body).toEqual({
+          moved: true,
+          count: 2,
+          message_ids: ["m1", "m2"],
+        });
       });
       const sent = fake.seen("POST", "/gmail/messages/batchModify");
       expect(sent).toHaveLength(1);
@@ -62,6 +72,80 @@ describe("Gmail 휴지통 도구", () => {
         addLabelIds: ["TRASH"],
         removeLabelIds: [],
       });
+    } finally {
+      fake.stop();
+    }
+  });
+
+  test.each([
+    ["모두 별표면", ["STARRED"], "", ["하나", "둘"]],
+    ["일부만 별표면", ["INBOX", "IMPORTANT"], "", ["둘"]],
+    ["include_starred 가 true 가 아니면", ["INBOX"], "false", ["둘"]],
+  ])(
+    "%s 오류 없이 아무 메일도 옮기지 않고 별표 메일의 제목을 답한다",
+    async (_, firstLabels, include_starred, starred) => {
+      const { fake, server } = setup();
+      onSubject(fake, "m1", "하나", firstLabels);
+      onSubject(fake, "m2", "둘", ["INBOX", "STARRED"]);
+      try {
+        await withMcp(server, async (client) => {
+          const { result, body } = await tool(client, "trash_messages", {
+            message_ids: "m1,m2",
+            subjects: "하나\n둘",
+            include_starred,
+          });
+          expect(result.isError).toBeFalsy();
+          expect(body).toEqual({
+            moved: false,
+            reason: "starred",
+            starred_count: starred.length,
+            starred_subjects: starred,
+          });
+        });
+        expect(fake.seen("POST", "/gmail/messages/batchModify")).toHaveLength(
+          0,
+        );
+      } finally {
+        fake.stop();
+      }
+    },
+  );
+
+  test.each([
+    ["별표 메일은 include_starred 가 true 이면", "STARRED", "true"],
+    ["중요 표시만 있는 메일은 include_starred 없이도", "IMPORTANT", ""],
+  ])("%s 옮긴다", async (_, label, include_starred) => {
+    const { fake, server } = setup();
+    onSubject(fake, "m1", "하나", ["INBOX", label]);
+    fake.on("POST", "/gmail/messages/batchModify", {});
+    try {
+      await withMcp(server, async (client) => {
+        const { body } = await tool(client, "trash_messages", {
+          message_ids: "m1",
+          subjects: "하나",
+          include_starred,
+        });
+        expect(body).toEqual({ moved: true, count: 1, message_ids: ["m1"] });
+      });
+      expect(fake.seen("POST", "/gmail/messages/batchModify")).toHaveLength(1);
+    } finally {
+      fake.stop();
+    }
+  });
+
+  test("별표 메일도 되살리기는 별표를 보지 않고 되살린다", async () => {
+    const { fake, server } = setup();
+    onSubject(fake, "m1", "하나", ["TRASH", "STARRED"]);
+    fake.on("POST", "/gmail/messages/batchModify", {});
+    try {
+      await withMcp(server, async (client) => {
+        const { body } = await tool(client, "restore_messages", {
+          message_ids: "m1",
+          subjects: "하나",
+        });
+        expect(body).toEqual({ count: 1, message_ids: ["m1"] });
+      });
+      expect(fake.seen("POST", "/gmail/messages/batchModify")).toHaveLength(1);
     } finally {
       fake.stop();
     }
@@ -156,7 +240,11 @@ describe("Gmail 휴지통 도구", () => {
   );
 
   test("휴지통 도구는 grant 를 닫은 WRITE 로 선언하고 안내에 승인한다고 적지 않는다", () => {
-    for (const name of ["trash_messages", "restore_messages"]) {
+    for (const name of [
+      "trash_messages",
+      "trash_messages_by_query",
+      "restore_messages",
+    ]) {
       const declared = manifest.tools[name];
       // 카드 없이 실행된다(2026-12-22). grant false 는 작업 기록 종류를 SEND 로 남기는 지금 동작을 지킨다.
       expect(declared.risk).toBe("WRITE");
@@ -164,6 +252,8 @@ describe("Gmail 휴지통 도구", () => {
       expect(declared.outbound).toBe(false);
       expect(declared.conversation_grant).toBeUndefined();
       expect(declared.approval).toBeUndefined();
+      // 예약 작업에 여는 선언이 없으면 닫힌다.
+      expect(declared.scheduled_write).toBeUndefined();
       expect(declared.summary).not.toContain("승인");
     }
   });

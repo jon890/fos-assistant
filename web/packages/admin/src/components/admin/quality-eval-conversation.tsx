@@ -66,7 +66,7 @@ export function QualityEvalConversation({ publicId }: { publicId: string }) {
     <PageFrame
       title="평가 대화"
       description="평가 사용자가 문항을 보내고 받은 답이에요. 읽기만 할 수 있어요."
-      back={{ href: "/admin/quality", label: "품질" }}
+      back={{ href: "/admin/quality/runs", label: "실행 기록" }}
     >
       {state.kind === "loading" ? (
         <ListSkeleton />
@@ -83,7 +83,7 @@ export function QualityEvalConversation({ publicId }: { publicId: string }) {
             <li
               key={`${message.createdAt}-${index}`}
               data-testid="quality-eval-message"
-              className="rounded-md border border-border p-3 text-sm"
+              className="rounded-md border border-border bg-card p-3 text-sm"
             >
               <div className="mb-2 flex flex-wrap items-baseline gap-x-3 text-muted-foreground">
                 <span className="font-medium text-foreground">

@@ -43,6 +43,7 @@ public class ConnectorApprovalBrowser {
     private static final Set<ErrorCode> UNAVAILABLE = Set.of(
         ErrorCode.BROWSER_CAPACITY,
         ErrorCode.BROWSER_START_FAILED,
+        ErrorCode.BROWSER_UNAVAILABLE,
         ErrorCode.BROWSER_BUSY,
         ErrorCode.BROWSER_STOP_FAILED,
         ErrorCode.BROWSER_NOT_FOUND);

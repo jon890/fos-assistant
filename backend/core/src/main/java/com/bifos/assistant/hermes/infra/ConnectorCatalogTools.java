@@ -1,6 +1,7 @@
 package com.bifos.assistant.hermes.infra;
 
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
+import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import java.util.ArrayList;
 import java.util.List;
@@ -72,14 +73,15 @@ final class ConnectorCatalogTools {
                 paymentContext(policy),
                 replacesPending(policy),
                 policy.has("control_plane_only") && !Boolean.FALSE.equals(policy.path("control_plane_only").booleanValue()),
-                secretArguments(policy)));
+                secretArguments(policy),
+                ConnectorScheduledWrite.read(policy.get("scheduled_write"))));
         }
         return List.copyOf(tools);
     }
 
 
     /**
-     * 상시 허락을 줄 수 있는지의 선언이다(ADR-065). 칸이 없으면 null 이고 받는 쪽이 승인 방식으로 정한다.
+     * 상시 허락을 줄 수 있는지의 선언이다. 칸이 없으면 null 이고 받는 쪽이 승인 방식으로 정한다.
      *
      * <p>boolean 이 아닌 값은 거절하지 않고 거짓으로 읽는다. 형식은 대시보드 plugin 이 검사하고, 여기서는 읽을 수 없는
      * 선언이 상시 허락을 여는 쪽으로 읽히지 않게만 한다.
@@ -94,7 +96,7 @@ final class ConnectorCatalogTools {
 
 
     /**
-     * 밖으로 나가는 도구인지의 선언이다(ADR-065). 칸이 없으면 null 이다.
+     * 밖으로 나가는 도구인지의 선언이다. 칸이 없으면 null 이다.
      *
      * <p>boolean 이 아닌 값은 거절하지 않고 참으로 읽는다. 읽을 수 없는 선언이 대화 허락을 여는 쪽으로 읽히지 않게 한다.
      */
@@ -108,7 +110,7 @@ final class ConnectorCatalogTools {
 
 
     /**
-     * 한 대화에서 계속 허용할 수 있다는 선언이다(ADR-20261012 / conversation-grant). 칸이 없으면 null 이고 받는 쪽이 닫힌 것으로
+     * 한 대화에서 계속 허용할 수 있다는 선언이다. 칸이 없으면 null 이고 받는 쪽이 닫힌 것으로
      * 읽는다.
      *
      * <p>boolean 이 아닌 값은 거절하지 않고 거짓으로 읽는다. 읽을 수 없는 선언이 대화 허락을 여는 쪽으로 읽히지 않게 한다.
@@ -161,7 +163,7 @@ final class ConnectorCatalogTools {
 
 
     /**
-     * 식별자 인자의 선언이다(ADR-089). 칸이 없으면 빈 목록이다.
+     * 식별자 인자의 선언이다. 칸이 없으면 빈 목록이다.
      *
      * <p>문자열 배열이 아니면 거절하지 않고 빈 목록으로 읽는다. 형식은 대시보드 plugin 이 검사하고, 여기서는 읽을 수
      * 없는 선언이 가림을 푸는 쪽으로 읽히지 않게만 한다.

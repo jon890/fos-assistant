@@ -25,6 +25,7 @@ import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.contract.common.ChoiceStage;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
@@ -72,6 +73,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
         + "함께 쓸 수 없는 조합은 금액 없이 unavailableReason 만 넣는다. 포인트로 전액을 내는 줄은 card 를 비운다. 같은 조합을 두 번 넣지 않고 pointsKrw 는 쓸 수 있는 포인트를 넘지 않는다. 고른 포인트가 최상위 orderTotalKrw 와 같으면 전액 결제이므로 card 를 비운 줄을 읽어 넣는다. 그보다 작지만 그 카드의 합계 이상이면 그 카드의 줄을 pointsKrw 없이 넣는다. 짐작해 채우지 말고 화면에서 읽어 나머지 칸과 함께 다시 보고한다.";
     private static final String READ_ONLY = "이번에는 조회만 했어요. 구매나 예매를 원하시면 다시 부탁해 주세요.";
     private static final String LOGIN_WAITING = "로그인을 기다리는 중이라 보고를 받지 않았다. 로그인한 뒤 이어서 조건을 읽는다.";
+    /** 사람이 고를 것이 남지 않은 카드다. 카드를 표시했다고 답하면 비서가 없는 카드를 승인하라고 전한다. */
+    private static final String ALREADY_APPROVED = "이 구매에는 사람이 이미 승인한 카드가 있어 새 카드를 만들지 않았다. 새 카드가 떠 있다고 말하지 않는다. "
+        + "그 승인으로 이어 갈 수 있으면 이어 간다. 이어 갈 수 없으면 새 카드가 없고 이 구매를 이어 가려면 새로 부탁해야 한다고 사용자에게 사실대로 알린다.";
     private final PurchaseRequests requests;
     private final PurchaseOrigins origins;
     private final AppUserRepository users;
@@ -149,9 +153,14 @@ public class LastChoiceOffers implements PurchaseCandidates {
             if (previous.status() != OfferStatus.RETRIED) {
                 require(previous.status() == OfferStatus.OPEN || previous.status() == OfferStatus.CHOSEN);
                 buying.addAll(buyingSites(validate(previous, task)));
-                return waiting(previous);
+                var choice = cards.read(previous);
+                if (ChoiceCards.priceDeclined(previous, choice)) {
+                    return SubtaskOfferWaits.PRICE_DECLINED;
+                }
+                // 승인한 카드에서 사람이 더 누를 것은 오른 금액의 확인뿐이다
+                return previous.status() == OfferStatus.CHOSEN && ChoiceCards.stage(previous, choice, clock.instant()) != ChoiceStage.PRICE ? ALREADY_APPROVED : waiting(previous);
             }
-            // 결제 전 내역 확인이 승인을 거둔 카드는 같은 실행이 곧바로 새 카드를 연다
+            // 결제 전 내역 확인이 승인을 거둔 카드는 같은 실행도 새 카드를 열 수 있다. 이번 주문인지 애매했으면 비서가 사람에게 먼저 묻는다
             var check = cards.read(previous).orderCheck();
             require(previous.actionId() != null || check != null && !check.absent() || !previous.originExecutionId().equals(caller.id()));
         }
@@ -366,11 +375,11 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
 
     /** 제출 직전 대조를 맡은 서버만 호출한다. 모델이나 화면이 인상 확인을 직접 만들 수 없다. */
-    public void compare(AgentExecution caller, UUID id, long revision, LastChoice.Price observed, boolean humanConfirms) {
+    public void compare(AgentExecution caller, UUID id, long revision, LastChoice.Price observed) {
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             var state = lock(caller.userId(), id, revision, OfferStatus.CHOSEN);
             require(current(caller, state.task()));
-            var compared = state.choice().compare(observed, humanConfirms);
+            var compared = state.choice().compare(observed);
             if (compared != state.choice()) {
                 cards.save(state.row(), compared);
             }
@@ -485,8 +494,11 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (last != null && last.lastChoice() && last.status() == OfferStatus.CHOSEN) {
             var choice = cards.read(last);
             if (last.actionId() == null || choice.reopening()) {
+                if (ChoiceCards.priceDeclined(last, choice)) {
+                    return Optional.of(ChoiceProgress.PRICE_DECLINED);
+                }
                 boolean approved = "BUY".equals(choice.intent()) && clock.instant().isBefore(choice.expiresAt())
-                    && (choice.change() == null || !choice.change().pending() && !choice.change().declined());
+                    && (choice.change() == null || !choice.change().pending()) && !choice.acceptedAfter(caller.startedAt());
                 return Optional.of(approved ? ChoiceProgress.APPROVED : ChoiceProgress.WAITING);
             }
         }
@@ -520,7 +532,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
             var choice = cards.read(row);
             if (row.actionId() != null && !choice.reopening() || !"BUY".equals(choice.intent()) || !clock.instant().isBefore(choice.expiresAt())
-                || choice.change() != null && (choice.change().pending() || choice.change().declined())) {
+                || choice.change() != null && (choice.change().pending() || choice.change().declined())
+                || choice.acceptedAfter(caller.startedAt())) {
                 return Optional.empty();
             }
             var state = lock(caller.userId(), row.publicId(), choice.revision(), row.status());
@@ -573,7 +586,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (!choice.matchesConfiguration(state.listing(), order.quantity(), order.matchedOptions())) {
             throw new ConfigurationMismatch();
         }
-        var compared = choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()), order.humanConfirms());
+        var compared = choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()));
         if (compared != choice) {
             cards.save(state.row(), compared);
             if (compared.change().pending()) {
@@ -616,7 +629,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var item = choice.selection();
         var candidate = listing.candidate(item.candidateId());
         var options = choice.selectedOptions(listing);
-        var price = choice.price();
+        // 내린 금액으로 제출하려 했으면 그 금액으로 내역과 대조한다
+        var price = choice.orderPrice(null);
         String card = choice.terms().cards().stream().filter(found -> found.id().equals(item.cardId())).findFirst().map(LastChoice.Card::label).orElse(null);
         return Optional.of(new ApprovedPurchase(row, choice, new Order(row.publicId(), choice.revision(), candidate.title(), candidate.store(), options, options,
             item.quantity(), item.pointsFor(price.orderTotalKrw()), card, choice.terms().destination(), price.orderTotalKrw(), price.chargeKrw(), null)));
@@ -636,6 +650,18 @@ public class LastChoiceOffers implements PurchaseCandidates {
         // 닫힌 카드는 봉인할 수 없어 화면에 알리는 저장을 먼저 한다
         cards.save(approved.row(), approved.choice());
         approved.row().retry("{}");
+    }
+
+
+    /** 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거둔 뒤 아직 새 카드를 열지 않았는가. */
+    @Transactional(readOnly = true)
+    public boolean maybeOrdered(Long subtaskId) {
+        var rows = subtaskId == null ? List.<ProductOffer>of() : offers.findOfSubtask(subtaskId);
+        if (rows.isEmpty() || !rows.getLast().lastChoice() || rows.getLast().status() != OfferStatus.RETRIED) {
+            return false;
+        }
+        var check = cards.read(rows.getLast()).orderCheck();
+        return check != null && check.maybeOrdered();
     }
 
 

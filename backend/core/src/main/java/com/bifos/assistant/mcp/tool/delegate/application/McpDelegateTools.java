@@ -54,6 +54,9 @@ public class McpDelegateTools implements VariableTools {
     /** 계획 카드를 켰을 때 {@code agent_delegate_steps} 의 영어 요지다. 매 실행 목록에는 이 문장만 들어간다. */
     private static final String STEPS_PLAN_LEAD = "Delegate a task split into steps, shown on a work card and started right away.";
 
+    /** 두 도구가 함께 쓰는, 모델 단계를 고르는 기준이다. */
+    private static final String TIER = "agent_delegate_choice";
+
     private final SingleDelegations singles;
     private final PlannedWorks plans;
     private final WorkStates states;
@@ -76,7 +79,7 @@ public class McpDelegateTools implements VariableTools {
             return singles.delegate(caller, key, arguments, sent == null ? "" : sent.prefix());
         }
         WorkCreated created = works.createSingle(caller.user(), caller.originExecution(), workKey(key), arguments.agentCode(), arguments.task(), arguments.title(),
-            sent == null ? Map.of() : Map.of(arguments.agentCode(), sent.prefix()));
+            arguments.modelTier(), sent == null ? Map.of() : Map.of(arguments.agentCode(), sent.prefix()));
         return created.accepted() ? delegated(caller, created, arguments.waitsForResult()) : refusal(created);
     }
 
@@ -102,10 +105,10 @@ public class McpDelegateTools implements VariableTools {
         boolean plan = current.planPreview();
         var variant = ToolVariant.builder().fills(ToolVariant.fill("waitSeconds", waitSeconds));
         if (DELEGATE.equals(tool)) {
-            return variant.instructions(files(waits ? "agent_delegate_wait_lead" : "agent_delegate_nowait_lead", DELEGATE,
+            return variant.instructions(files(waits ? "agent_delegate_wait_lead" : "agent_delegate_nowait_lead", DELEGATE, TIER,
                 waits ? "agent_delegate_wait_end" : "agent_delegate_nowait_end", plan ? "agent_delegate_plan" : "")).build();
         }
-        return variant.instructions(files(DELEGATE_STEPS, waits ? "agent_delegate_steps_wait" : "agent_delegate_steps_nowait", plan ? "agent_delegate_steps_plan" : ""))
+        return variant.instructions(files(DELEGATE_STEPS, TIER, waits ? "agent_delegate_steps_wait" : "agent_delegate_steps_nowait", plan ? "agent_delegate_steps_plan" : ""))
             .lead(plan ? STEPS_PLAN_LEAD : null).schema(plan ? AgentDelegateStepsArguments.SCHEMA_WITH_PLAN : null).build();
     }
 

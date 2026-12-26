@@ -214,7 +214,7 @@ export function checks(
       "--tests",
       "*PurgeClassificationTest",
     ]),
-    "eval-bundles": gradle([":core:test", "--tests", "*EvalBundlesTest"]),
+    "eval-bundles": gradle([":quality:test", "--tests", "*EvalBundlesTest"]),
     "profile-install": checkHermes(
       [HERMES_YAML_REQUIREMENT],
       "hermes/plugins/dashboard-profile-api/tests",

@@ -18,7 +18,7 @@ public record StepsRequest(List<WorkStep> steps, @Nullable Long workId, @Nullabl
 
 
     private static final Set<String> FIELDS = Set.of("preview", "steps", "work_id", "title", "with_user_message");
-    private static final Set<String> STEP_FIELDS = Set.of("purchase_scope", "purchase_sites", "key", "name", "agent_code", "task", "after", "replaces");
+    private static final Set<String> STEP_FIELDS = Set.of("purchase_scope", "purchase_sites", "key", "name", "agent_code", "task", "after", "replaces", "model_tier");
 
     /** @throws McpArgumentsRejected 모르는 칸이나 틀린 모양일 때 */
     public static StepsRequest of(AgentDelegateStepsArguments arguments) {
@@ -46,6 +46,6 @@ public record StepsRequest(List<WorkStep> steps, @Nullable Long workId, @Nullabl
             }
         }
         return new WorkStep(GivenFields.text(step, "key"), GivenFields.text(step, "name"), GivenFields.text(step, "agent_code"), GivenFields.text(step, "task"),
-            afterKeys, afterSubtasks, GivenFields.optionalLong(step, "replaces"), GivenFields.purchaseScope(step), GivenFields.purchaseSites(step));
+            afterKeys, afterSubtasks, GivenFields.optionalLong(step, "replaces"), GivenFields.purchaseScope(step), GivenFields.purchaseSites(step), GivenFields.optionalText(step, "model_tier"));
     }
 }

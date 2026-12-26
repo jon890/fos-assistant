@@ -24,6 +24,8 @@ import com.bifos.assistant.skill.usage.domain.type.SkillUseSource;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
+import com.bifos.assistant.user.domain.type.PurchaseStage;
+import com.bifos.assistant.user.domain.type.SiteNoticeKind;
 import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.util.Arrays;
@@ -74,7 +76,8 @@ class StoredEnumNamesTest {
                 "LOGIN_KEPT",
                 "INSTRUCTIONS_SENT",
                 "CONTINUED_FROM",
-                "STOPPED_FROM")),
+                "STOPPED_FROM",
+                "CARRIED_MESSAGE")),
         Map.entry(CheckTrigger.class, List.of("MANUAL", "SCHEDULED", "EVENT", "BRIEFING", "KNOWLEDGE_SEED", "MEMORY_ORGANIZE", "TASK_SUGGEST", "PROFILE_SEED", "WATCH")),
         Map.entry(CheckStatus.class, List.of("RUNNING", "SUCCEEDED", "FAILED", "STOPPED")),
         Map.entry(CheckOutcome.class, List.of("FINDINGS", "NOTHING_NEW", "INVALID_RESULT")),
@@ -117,8 +120,11 @@ class StoredEnumNamesTest {
                 "ATTENTION_ITEM",
                 "TASK_CATALOG_STOP",
                 "TASK_CATALOG_BASIS",
-                "FOLLOW_UP_CONFIRM")),
+                "FOLLOW_UP_CONFIRM",
+                "FOLLOW_UP_STARTED")),
         Map.entry(FeedbackActor.class, List.of("USER", "AGENT", "SYSTEM")),
+        Map.entry(SiteNoticeKind.class, List.of("KEEP", "TERMS")),
+        Map.entry(PurchaseStage.class, List.of("LOGIN", "ITEM", "ORDER_SHEET", "PAY_CARD", "PAID")),
         Map.entry(WorkLogKind.class, List.of("WRITE", "SEND", "BROWSER", "SHELL", "SECRET")),
         Map.entry(WorkLogResult.class, List.of("DONE", "FAILED", "UNKNOWN")));
 

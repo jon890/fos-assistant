@@ -10,7 +10,7 @@ import java.util.List;
  * @param notifyPolicy {@code always}, {@code on_failure}, {@code never}
  * @param startText 이 작업이 남긴 할 일에서 "지금 하기" 를 누르면 사용자 메시지로 보낼 글. 고칠 때 빈 글이면 지운다
  * @param watch 조건 지켜보기로 만드는가. 고치기에서는 늘 거짓이다
- * @param requestQuotes 지켜보기의 처음 부탁이나 바뀐 조건을 그대로 인용한 글. 없으면 빈 목록
+ * @param requestQuotes 지켜보기의 처음 부탁이나 바뀐 조건을 그대로 인용한 글. 빈 목록이면 서버가 사용자의 이번 글을 붙인다
  * @param dropRequestIds 고치기에서 저장한 부탁 가운데 뺄 메시지 번호. 없으면 빈 목록
  * @param baseHash 고치기에서 {@code task_read} 로 읽은 작업의 지문. 지시문을 바꿀 때 꼭 있어야 한다
  */

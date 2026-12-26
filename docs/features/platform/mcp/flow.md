@@ -174,7 +174,7 @@ session이 없는 실행 안에서는 사용자가 걸린 도구를 쓸 수 없�
 | 경우 | 결과 |
 | --- | --- |
 | 토큰이 없거나, 모르는 토큰이거나, 폐기됐다 | HTTP 401 |
-| profile 이 빈 토큰이다 | HTTP 401. 옛 토큰을 사용자로 돌리던 경로는 지웠다([ADR-032](../../../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) 의 "옛 토큰에서 옮겨 가는 길") |
+| profile 이 빈 토큰이다 | HTTP 401. 옛 토큰을 사용자로 돌리던 경로는 지웠다([ADR-032](../../../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md)) |
 | `_fos_ctx` 가 없거나 모양이 틀렸거나 서명이 맞지 않는다 | 거절한다 |
 | 서명이 맞고 그 호출의 session 에 하위 에이전트 등록이 있다 | 등록의 origin 실행의 사용자로 돈다. origin 실행이 `SUCCEEDED` 나 `FAILED` 로 끝났어도, 같은 대화의 다음 turn 이 돌고 있어도 같다 |
 | 등록이 있는데 origin 실행이나 그 실행 트리의 루트 실행이 `CANCELLED` 다 | 거절한다. 사용자가 turn 이나 흐름을 중지해도 Hermes 하위 에이전트는 계속 돌 수 있어서다. Control Plane MCP 도구만 막고, 하위 에이전트의 Hermes 자체 도구와 run 은 멈추지 못한다([ADR-037](../../../../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md)) |
@@ -224,12 +224,12 @@ fos-ctx 는 Hermes 의 `image_generate` 가 만든 그림을 `POST /internal/her
 Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기와 지우기, 작업 지식 읽고 쓰기, 사용자 프로필 읽고 바꾸기, 결과물 쓰기, 할 일 남기기와 끝내기, 다른 에이전트에게 맡기기와 맡은 일의 보고와 질문, 플러그인 목록 읽기, 예약 작업 다루기, "내 브라우저" 다루기(`McpBrowserTabCalls.NAMES`), 서비스 연결 카드 띄우기, 사진 관찰 읽고 남기기, 멈춘 승인 이어 가기(`approval_resume`)를 Control Plane 의 MCP 서버 하나가 맡는다.
 서버 이름, 경로, 프로토콜 버전, 도구 목록은 `McpController` 와 `McpToolService` 가 갖는다. Hermes 는 이 서버의 도구를 `mcp__fos_assistant__<도구>` 로 보인다.
 
-**사람이 없는 실행의 도구 경계.** 2026-12-20 사용자 결정으로 도구를 실행 종류만으로 제한하지 않되, 예약 작업 지우기와 원고 임시저장은 예외다(2026-12-21 개정). `McpController` 는 승인이 필요한 쓰기와 결제, 권한 밖 기억 정리의 외부 도구를 거절하고 해당 점검 대화에 결과물을 쓰도록 확인한다.
+**사람이 없는 실행의 도구 경계.** 2026-12-20 사용자 결정으로 도구를 실행 종류만으로 제한하지 않되, 예약 작업 지우기와 원고 임시저장은 예외다(2026-12-21 개정). `McpController` 는 승인이 필요한 쓰기와 결제, 프로필 처음 나누기의 도구를 거절하고 해당 점검 대화에 결과물을 쓰도록 확인한다.
 
 - 읽기와 위임, 작업 지식과 기억 쓰기, 내 파일 찾기와 읽기, 예약 작업 만들기와 변경을 도구 자체의 권한에 따라 받는다.
 - 예약 작업 지우기와 원고 임시저장은 살펴보기와 사람이 없는 예약 실행에서 막는다. 그 실행이 맡긴 일도 막고, 사람이 대화에서 맡긴 일은 받는다.
 - 브라우저 열기와 읽기는 사용자 스위치, 차례와 공개 웹 주소의 경계를 따른다. 비서 제안에서는 질문과 로그인 카드를 올리지 않는다.
-- 기본 비서가 읽을 수 없는 기억 영역의 정리는 기억 도구만 받고 프로필 처음 나누기는 도구를 받지 않는다.
+- 프로필 처음 나누기는 도구를 받지 않는다.
 - 맡은 에이전트의 질문에 답하는 `agent_ask_answer` 는 질문이 올라온 뒤 같은 사용자가 같은 대화에 쓴 글로 시작한 실행에서만 받는다.
 
 자세한 규칙은 [먼저 살펴보기의 읽기 경계](../../proactive/proactive/flow.md#읽기-경계)와 [사람이 없는 실행의 도구 경계](../../agent/open-agent-tools/spec.md#사람이-없는-실행의-도구-경계)를 따른다.
@@ -247,7 +247,7 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 | `memory_set_kinds` | [커리어 문서의 종류 설계](../../memory/career-doc-types/design.md) 의 "종류만 바꾸기". 요청자의 개인 기억과 문서의 종류만 바꾸고 본문과 판 번호는 그대로 둔다 |
 | `artifact_write` | 아래 "결과물 쓰기 도구" |
 | `agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_status`, `agent_stop` | [`docs/features/agent/agent-skill/flow.md`](../../agent/agent-skill/flow.md) 의 "다른 에이전트에게 맡기기" |
-| `follow_up_propose`, `follow_up_list`, `follow_up_done` | [`docs/features/proactive/attention/flow.md`](../../proactive/attention/flow.md) 의 "제안 도구" 와 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR3 할 일과 기억 도구". 사용자가 직접 시킨 할 일만 바로 만들고 끝낸다. 대화가 바깥 글을 읽었으면 바로 하지 않는다. 그때 사람 메시지 실행의 끝내기는 할 일을 바꾸지 않고 확인 카드를 만든다(`confirm`). 기본 대화는 지금과 바로 앞 session 에서, 그 밖의 대화는 대화 전체에서 본다([확인 카드 설계](../../proactive/follow-up-confirm-card/design.md) 의 "실행 나누기") |
+| `follow_up_propose`, `follow_up_list`, `follow_up_done` | [`docs/features/proactive/attention/flow.md`](../../proactive/attention/flow.md) 의 "제안 도구" 와 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR3 할 일과 기억 도구". 사용자가 직접 시킨 할 일만 바로 만들고 끝낸다. 대화가 바깥 글을 읽었으면 바로 하지 않는다. 그때 사람 메시지 실행의 끝내기는 사용자가 이번 메시지에서 직접 한 말(`user_said`)이 확인되면 바로 끝내고, 아니면 할 일을 바꾸지 않고 확인 카드를 만든다(`confirm`). 기본 대화는 지금과 바로 앞 session 에서, 그 밖의 대화는 대화 전체에서 본다([확인 카드 설계](../../proactive/follow-up-confirm-card/design.md) 의 "실행 나누기") |
 | `work_tree_list`, `work_tree_read` | [작업 트리 설계](../../agent/work-tree/design.md) 의 "조회 도구(PR1)". 요청자의 작업 보드(대기, 진행 중, 완료)를 찾고 작업 하나의 단계와 결과 한 줄, 링크 글을 읽는다. 실행 트리의 루트에서 부른 호출만 받는다. 결과는 바깥 글로 감싸고 출처 판정과 할 일 바로 만들기 판정의 내부 도구가 아니다 |
 | `conversation_search`, `conversation_read` | [지난 대화 찾기 설계](../../chat/conversation-search/design.md) 의 "인터페이스와 데이터". 요청자 자신의 지난 메시지를 찾고 그 앞뒤를 읽는다. 사용자가 시작한 turn 과 사용자가 등록한 예약 작업의 루트에서 부른 호출만 받고, 맡긴 일의 결과를 전하는 turn 과 살펴보기 트리를 비롯한 나머지는 거절한다. 남의 것, 없는 것, 지운 것은 응답이 같다. 결과는 바깥 글로 감싸고 출처 판정의 내부 도구가 아니다. 검색어와 찾은 글은 실행 기록과 로그에 남기지 않는다 |
 | `memory_forget` | [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "대화에서 기억 지우기". 사람이 직접 지우라고 한 turn 에서만 승인 카드 없이 지운다. 결과에 기억의 글이 없다 |
@@ -300,7 +300,7 @@ MCP 서버를 등록하는 설정 틀은 `hermes/profile-template/` 가 갖는�
 | 바인딩(에이전트에 붙인 연결) | `connector_list` 의 `thisAgent` | `connector_list` | 길 없음. 연결하면 저절로 붙는다([플러그인 연결](../../connectors/connector/flow.md) 의 「연결 뒤 붙이기」) | 길 없음(정하지 않음) | 길 없음(막음, 같은 DECISION6) |
 | 에이전트 | `agent_list` | `agent_list`, 맡긴 일은 `agent_status` | 길 없음(막음, [서비스 개념 스펙](../../agent/service-concepts/spec.md)) | 길 없음(막음, 같은 스펙) | 길 없음(막음, 같은 스펙) |
 | 맡기기(위임) | `work_tree_list`, `agent_status` | `agent_status`, `work_tree_read` | `agent_delegate`, `agent_delegate_steps`. Hermes 내장 `delegate_task` 도 있다 | `agent_report`(진행 보고) | `agent_stop` |
-| 내 브라우저 | — | `browser_page_read`, `browser_page_screenshot` | `browser_page_open`, `service_connect` | `browser_page_act`, `browser_page_click`. 돈이 걸린 단추만 사람에게 넘긴다([ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md)) | 카드 없음 |
+| 내 브라우저 | — | `browser_page_read`, `browser_page_screenshot` | `browser_page_open`, `service_connect` | `browser_page_act`, `browser_page_click`. 돈이 걸린 단추만 사람에게 넘긴다([돈이 나가는 일만 승인하는 규칙](../../connectors/connector-policy/README.md#돈이-나가는-일만-승인한다)) | 카드 없음 |
 | 작업 트리 | `work_tree_list` | `work_tree_read` | 길 없음(정하지 않음). 다른 도구의 결과로만 생긴다 | `agent_stop`, `agent_report` | 길 없음(정하지 않음) |
 | 맡길 일 제안 | 길 없음(막음, [ADR-20261208 / task-suggestions](../../../../backend/docs/adr/ADR-20261208-task-suggestions.md)가 새 MCP 도구를 기각했다) | 길 없음(같은 ADR) | 제안은 살펴보기 실행의 답 블록으로만 낸다 | 길 없음(같은 ADR) | 길 없음(같은 ADR) |
 | 작업 지식 | `task_knowledge_read` 의 절 목록 | `task_knowledge_read` | `task_knowledge_write`. overlay 와 주제 요령은 바로, 사이트의 길은 `proposal` 로 관리자에게 제안한다 | overlay 는 `site`, `section`, `expected_revision`, 주제 요령은 `item_id`, `expected_revision`. 결과는 `task_knowledge_result` 로 적는다 | overlay 는 빈 배열로 보관한다. 주제 요령은 `memory_forget` 과 `knowledge_archive` 가 닿는지 확인하지 못했다. 공용은 길 없음(막음, [작업 지식 스펙](../../memory/task-knowledge/spec.md) DECISION13, 관리자만 고친다) |

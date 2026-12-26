@@ -2,7 +2,7 @@ package com.bifos.assistant.chat.artifact.application;
 
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactFile;
 import com.bifos.assistant.chat.artifact.application.dto.GeneratedImageMention;
-import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
+import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.artifact.infra.ArtifactFoundFile;
 import com.bifos.assistant.chat.artifact.infra.ArtifactStore;

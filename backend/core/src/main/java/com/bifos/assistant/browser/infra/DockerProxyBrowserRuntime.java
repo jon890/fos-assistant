@@ -4,8 +4,14 @@ import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.RuntimeContainer;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import java.io.IOException;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +26,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
@@ -29,6 +36,8 @@ import tools.jackson.databind.JsonNode;
  *
  * <p>생성 본문의 규칙은 proxy 가 강제한다. 여기서는 그 규칙에 맞는 본문만 만든다. {@code Entrypoint}, {@code Cmd},
  * {@code Env}, 이름은 보내지 않는다. 실패는 상태 코드만 로그에 남기고 응답 본문은 남기지 않는다.
+ *
+ * <p>proxy 에 닿지 못했거나 답을 받지 못하면 {@link ErrorCode#BROWSER_UNAVAILABLE} 이다. 변경 요청은 이미 처리됐을 수 있어 여기서 다시 보내지 않는다.
  */
 @Slf4j
 @Component
@@ -265,7 +274,25 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
             throw failed(action, ex);
         } catch (RestClientResponseException ex) {
             throw failed(action, ex);
+        } catch (RestClientException ex) {
+            throw unanswered(action, ex);
         }
+    }
+
+
+    /**
+     * 응답을 받지 못한 실패를 옮긴다. 연결하지 못했으면 요청이 닿지 않은 것이 확실하고, 그 밖(시간 초과, 도중에 끊김)은 처리됐을 수 있어 글과 로그에서 나눈다.
+     * 연결 시간 초과는 읽기 시간 초과와 같은 예외라 처리됐을 수 있는 쪽에 둔다. 원래 예외는 메시지에 proxy 주소가 있어 원인으로 붙이지 않는다.
+     */
+    private static RuntimeException unanswered(String action, RestClientException ex) {
+        if (!(ex.getMostSpecificCause() instanceof IOException cause)) {
+            return ex;
+        }
+        boolean reached = !(cause instanceof ConnectException || cause instanceof NoRouteToHostException || cause instanceof UnknownHostException);
+        log.warn("browser proxy {} action={} kind={}", reached ? "did not answer" : "unreachable", action, cause.getClass().getSimpleName());
+        return new ApiException(ErrorCode.BROWSER_UNAVAILABLE, reached
+            ? "the browser manager did not answer and the request may have been carried out, try again shortly"
+            : "the browser is temporarily unavailable, try again shortly");
     }
 
 

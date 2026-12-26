@@ -160,6 +160,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 return actPlan.loginInProgress();
             }
+            if (ex.code() == ErrorCode.BROWSER_UNAVAILABLE) {
+                return unavailable();
+            }
             throw ex;
         } catch (RuntimeException ex) {
             return cdpFailure(caller, ex, failed);
@@ -656,7 +659,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         try {
             // 로그인 화면이면 누르거나 넣지 않는다. 승인 카드 없이 도는 길이라 구매 탭 허락보다 먼저 본다(in-chat-login 설계 「PR9 비서 도구 거절」)
             Optional<Map<String, Object>> login = actPlan.oauthLink(read, steps).or(() -> loginGuard.refusal(caller, tabId, McpBrowserActPlan.refs(steps),
-                read.codeClickable(McpBrowserActPlan.refs(steps)) && steps.stream().allMatch(step -> step.action() == PageStep.Action.CLICK)));
+                withoutLoginCheck(read, steps, handoff)));
             if (login.isPresent()) {
                 return login.get();
             }
@@ -705,6 +708,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(read, tabId, steps, handoff, handoff && (paymentHandoff || read.paymentScreen()), sheet), actLog, view,
                 cover -> purchase.shown(caller, cover));
         } catch (ApiException ex) {
+            if (ex.code() == ErrorCode.BROWSER_UNAVAILABLE) {
+                // 조작을 보낸 뒤에도 나올 수 있어 어디까지 했는지 화면에서 확인하게 한다
+                return actUnavailable();
+            }
             return ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld(caller, resources.text(BrowserToolText.DONE_NOT_DONE)) : unavailable();
         } catch (RuntimeException ex) {
             log.warn("browser page act tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
@@ -713,9 +720,25 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 tabs.crashed(caller.browserKey(), ex instanceof CrashedTabException crashed ? crashed.tabId() : tabId);
                 return actPlan.crashed(caller, resources.text(BrowserToolText.DONE_ACT_UNFINISHED), true, repeated);
             }
-            return McpToolService.jsonFailure(Map.of("status", "act_unavailable", "message", resources.text(BrowserToolText.ACT_UNAVAILABLE_MESSAGE)),
-                ToolFailureText.alternative("act_unavailable", resources.text(BrowserToolText.ACT_UNAVAILABLE_NEXT)));
+            return actUnavailable();
         }
+    }
+
+
+    /** 조작이 어디까지 됐는지 모르는 실패다. */
+    private Map<String, Object> actUnavailable() {
+        return McpToolService.jsonFailure(Map.of("status", "act_unavailable", "message", resources.text(BrowserToolText.ACT_UNAVAILABLE_MESSAGE)),
+            ToolFailureText.alternative("act_unavailable", resources.text(BrowserToolText.ACT_UNAVAILABLE_NEXT)));
+    }
+
+
+    /**
+     * 로그인 화면이어도 받는 조작인가. 앱에 넣을 코드가 보이는 화면의 누르기와, 결제 화면에서 아무것도 누르지 않고 사람에게 넘기기만 하는 조작이다. 가게가 비밀번호를 다시 묻는 화면은
+     * 로그인 화면으로도 결제 화면으로도 읽힌다. 넘기기까지 막으면 어느 도구로도 사람에게 넘기지 못한다. 결제 화면이 아니면 로그인 카드로 가야 하므로 받지 않는다.
+     */
+    private static boolean withoutLoginCheck(PageRead read, List<PageStep> steps, boolean handoff) {
+        boolean onlyHands = handoff && steps.size() == 1 && read.paymentScreen();
+        return onlyHands || read.codeClickable(McpBrowserActPlan.refs(steps)) && steps.stream().allMatch(step -> step.action() == PageStep.Action.CLICK);
     }
 
 

@@ -187,7 +187,7 @@ class ProfileApiSandboxPolicyTest(support.ProfileApiRouteTest):
         self.assertEqual(self.request("/api/config", "PUT", token="valid", body=self.file_body("a" * 64)), 200)
 
     def test_unlisted_profile_rejects_shell_save_with_reason(self):
-        """유효한 정책에 없는 profile 의 셸 저장은 local 로 켜지 않고 409 와 reason 으로 거절한다(ADR-20261120 / no-local-shell)."""
+        """유효한 정책에 없는 profile 의 셸 저장은 local 로 켜지 않고 409 와 reason 으로 거절한다."""
         path = self.root / "owner/config.yaml"
         config = self.saved_config()
         config["terminal"] = {"backend": "local", "cwd": "/tmp", "timeout": 90}

@@ -26,7 +26,7 @@ PR 마다 그 PR 의 요구사항 절만 구현 근거로 삼는다. PR2 와 PR3
 - `memory` 모듈이 요약 칸의 저장, 암호화, revision 기록, 대체, 그룹 설정 `MEMORY_CONTEXT` 의 모양과 검사를 갖는다. 새 모듈은 만들지 않는다.
 - `context` 모듈의 `ContextAssembler` 가 요약 구역을 조립한다. 예산은 `MemoryService` 를 거쳐 `MemoryContextSettings` 에서 받는다. `context` 가 `user` 를 새로 import 하지 않게 한다(패키지 순환을 늘리지 않는다).
 - `mcp` 모듈의 `McpMemoryRemember` 가 도구 인자와 조건 1~5 를 본다. 조건 3 과 6, 7 은 지금처럼 각 자리가 본다.
-- 관리자 API 는 이미 있는 `admin/memory/presentation`(`AgentMemorySettingController` 옆)에 둔다. 서비스는 `memory` 모듈의 것을 쓴다. 키 상수 `MEMORY_CONTEXT` 는 `user.domain.GroupSetting` 에 `MEMORY_COLLECTIONS` 와 같은 방식으로 더한다.
+- 관리자 API 는 이미 있는 `admin/memory/presentation`에 둔다. 서비스는 `memory` 모듈의 것을 쓴다. 키 상수 `MEMORY_CONTEXT` 는 `user.domain.GroupSetting` 에 `MEMORY_COLLECTIONS` 와 같은 방식으로 더한다.
 - `mcp` 의 인자 경로 전체(`McpDtos.MemoryRememberArguments.FIELDS`, `McpController.remember`, `McpToolService.remember`, `McpMemoryRemember`)와 `MemoryRememberRequest` 가 새 인자를 받는다. 모르는 인자와 모양 오류의 인자 오류는 지금처럼 `McpController` 가 낸다.
 - 그룹 설정 줄의 읽기와 쓰기는 `user.application.GroupSettingStore` 를 쓴다. 모델 설정과 도구 숨김이 같은 방식이다.
 
@@ -156,7 +156,7 @@ PR3 을 시작할 때 이 절을 자세히 쓴다. 지금 정한 것만 적는�
 - 요약을 암호화하지 못하면 지금 제목·본문과 같이 `MEMORY_ENCRYPTION_UNAVAILABLE` 로 저장을 거절한다. 평문으로 내려 저장하지 않는다
 - 합치기의 대체 칸은 새 기억 저장과 같은 트랜잭션에서 쓴다. 저장이 실패하면 대체도 남지 않는다
 - 배포 순서: 마이그레이션과 코드가 한 이미지다. 직전 이미지로 되돌려도 새 칸만 남고 옛 코드는 읽지 않는다. 되돌린 동안 만든 기억은 `summary` 가 `NULL` 이라 고칠 때까지 요약 구역에 들지 않는다. 되돌린 동안 본문을 고친 기억은 요약이 옛 사실로 남을 수 있다. 되돌리기는 드물고 사용자가 화면과 대화에서 고칠 수 있어 이 위험을 받아들인다. 되돌렸다가 다시 올렸으면 운영 확인에서 `updated_at` 이 배포 시각 뒤이고 요약이 있는 줄을 확인한다
-- 관리자 설정 저장 둘이 동시에 오면 줄 잠금으로 하나씩 돈다. 줄이 없던 첫 저장 둘은 한쪽이 실패한다(`GroupSettingStore` 의 지금 동작)
+- 관리자 설정 저장 둘이 동시에 오면 줄 잠금으로 하나씩 돈다. 줄이 없던 첫 저장 둘은 한쪽이 409 `AGENT_BUSY` 로 실패한다. 서로 다른 설정이나 다른 그룹의 첫 저장은 둘 다 저장된다(`GroupSettingStore`)
 
 ## 검증 전략
 
@@ -193,6 +193,6 @@ MySQL 의 새 칸은 PR CI 의 `backend-mysql` 로 확인한다.
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 요약 구역(스펙 DECISION2, DECISION4) | 기억 조립 | [ADR-20261008 / memory-facts](../../../adr/ADR-20261008-memory-facts.md) 를 PR1 에서 갱신한다 | [`docs/features/memory/memory/flow.md`](flow.md) "요약 구역" |
-| 정비 루프의 LLM 제안(스펙 DECISION9) | 정비 정책 | [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md) 를 PR3 에서 갱신한다 | [`docs/features/memory/memory/flow.md`](flow.md) "정비 루프" |
+| 요약 구역(스펙 DECISION2, DECISION4) | 기억 조립 | [ADR-015](../../../../backend/docs/adr/ADR-015-memory-는-항상-넣는-층과-제목만-넣는-층으로-나눠-실행에-주입한다.md) 가 갖는다 | [`docs/features/memory/memory/flow.md`](flow.md) "요약 구역" |
+| 정비 루프의 LLM 제안(스펙 DECISION9) | 정비 정책 | [기억의 정한 규칙](README.md#정한-규칙) 이 갖는다 | [`docs/features/memory/memory/flow.md`](flow.md) "정비 루프" |
 | 설계 DECISION1~7 | 내부 구조 | 필요 없음. 되돌리기 쉬운 배치이고 이 설계와 기능 파일이 원본이다 | 이 문서 |

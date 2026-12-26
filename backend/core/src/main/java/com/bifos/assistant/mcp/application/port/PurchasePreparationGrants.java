@@ -53,6 +53,8 @@ public interface PurchasePreparationGrants {
         WAITING,
         /** 사람이 고르고 구매를 승인했다 */
         APPROVED,
+        /** 사람이 오른 금액으로 결제하지 않기로 했다. 새 카드를 받지 않는다 */
+        PRICE_DECLINED,
         /** 사람이 카드를 취소했다. 새 카드를 받지 않는다 */
         CANCELLED,
         /** 카드가 시간이 지났거나 다른 카드로 바뀌어 끝났다. 새 카드를 받지 않는다 */

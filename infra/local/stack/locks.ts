@@ -141,14 +141,19 @@ export function tryBuildLock(
     : undefined;
 }
 
-/** 기다린다고 알리는 함수다. 거듭 불러도 처음 한 번과, 쥔 쪽이 바뀐 때만 알린다. */
-function waitNotice(name: string, lock: string): () => void {
+/**
+ * 기다린다고 알리는 함수다. 거듭 불러도 처음 한 번과, 쥔 쪽이 바뀐 때만 알린다.
+ * 자리가 여럿이면 쥔 쪽을 모두 적는다. 막 풀린 자리가 있으면 곧 다시 차므로 바뀐 것으로 알리지 않는다.
+ */
+function waitNotice(name: string, seats: string[]): () => void {
   let announced: string | undefined;
   return () => {
-    const held = lockHolder(lock);
-    if (announced !== undefined && (!held || held === announced)) return;
+    const holders = seats.map(lockHolder);
+    const held = holders.filter(Boolean).join(" | ");
+    if (announced !== undefined && (holders.includes("") || held === announced))
+      return;
     log(
-      `${name} 차례를 기다린다. ${held ? `쥐고 있는 쪽: ${held}` : `잠금: ${lock}`}`,
+      `${name} 차례를 기다린다. ${held ? `쥐고 있는 쪽: ${held}` : `잠금: ${seats.join(", ")}`}`,
     );
     announced = held;
   };
@@ -158,7 +163,7 @@ const LOCK_POLL_MS = 2_000;
 
 /** 잠금을 잡고, 푸는 함수를 돌려준다. */
 export function acquireLock(name: string, lock: string): () => void {
-  const notice = waitNotice(name, lock);
+  const notice = waitNotice(name, [lock]);
   while (!tryLock(lock)) {
     notice();
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_POLL_MS);
@@ -181,24 +186,34 @@ function firstInLine(line: string, mine: string): boolean {
  * 온 순서대로 잠금을 잡고, 푸는 함수를 돌려준다. 풀자마자 다시 잡으려는 프로세스가 먼저 온 쪽을 앞지르지 못한다.
  * 줄은 `<잠금>.line` 폴더이고 번호표 하나가 `<온 시각>-<pid>` 파일이다. 오래 기다리는 동안 Ctrl+C 와 연결 정리가 되게 비동기로 쉰다.
  * `holder` 는 잡은 뒤 불러 적는 한 줄이고, 기다리는 쪽이 누가 쥐고 있는지로 보인다.
+ * `count` 가 2 이상이면 그 수만큼 함께 잡을 수 있다. 자리마다 `<잠금>.<번호>` 폴더 하나이고 줄은 모든 자리가 함께 쓴다.
  */
 export async function acquireLockInTurn(
   name: string,
   lock: string,
   holder: () => string,
+  count = 1,
 ): Promise<() => void> {
+  const seats =
+    count === 1
+      ? [lock]
+      : Array.from({ length: count }, (_, index) => `${lock}.${index + 1}`);
   const line = `${lock}.line`;
   mkdirSync(line, { recursive: true });
   const ticket = `${Date.now()}-${process.pid}`;
   writeFileSync(join(line, ticket), "");
-  const notice = waitNotice(name, lock);
+  const notice = waitNotice(name, seats);
   try {
-    while (!firstInLine(line, ticket) || !tryLock(lock, holder)) {
+    for (;;) {
+      const seat = firstInLine(line, ticket)
+        ? seats.find((candidate) => tryLock(candidate, holder))
+        : undefined;
+      if (seat !== undefined)
+        return () => rmSync(seat, { recursive: true, force: true });
       notice();
       await new Promise((done) => setTimeout(done, LOCK_POLL_MS));
     }
   } finally {
     rmSync(join(line, ticket), { force: true });
   }
-  return () => rmSync(lock, { recursive: true, force: true });
 }

@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.turn.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -14,13 +15,19 @@ import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
+import com.bifos.assistant.chat.modelchoice.application.dto.OfferedTiers;
+import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.context.application.dto.AssembledContext;
+import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -33,10 +40,20 @@ import org.springframework.test.util.ReflectionTestUtils;
 class DelegationTargetsInstructionsTest {
 
     private static final CurrentUser DAD = new CurrentUser(1L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
+    private static final TurnIntent ASKED = new TurnIntent.Fresh();
+    private static final OfferedTiers NO_TIERS = new OfferedTiers(null, List.of());
 
     private final AgentService agents = mock(AgentService.class);
     private final AgentCapabilitiesReader capabilities = mock(AgentCapabilitiesReader.class);
-    private final DelegationTargetsInstructions instructions = new DelegationTargetsInstructions(agents, capabilities);
+    private final DelegatedModelTiers delegatedTiers = mock(DelegatedModelTiers.class);
+    private final Conversation conversation = mock(Conversation.class);
+    private final DelegationTargetsInstructions instructions = new DelegationTargetsInstructions(agents, capabilities, delegatedTiers);
+
+
+    @BeforeEach
+    void offersNoTiers() {
+        when(delegatedTiers.offeredIn(any(), any(), any(), anyBoolean(), any())).thenReturn(NO_TIERS);
+    }
 
 
     private static Agent agent(long id, String code, String name, String description) {
@@ -60,7 +77,7 @@ class DelegationTargetsInstructionsTest {
         when(capabilities.read(List.of(shopping)))
             .thenReturn(Map.of(shopping.id(), new AgentCapabilities(List.of("네이버 쇼핑"), List.of())));
 
-        AssembledContext result = instructions.appendTo(new AssembledContext("공통 지침", 5), DAD, assistant.id());
+        AssembledContext result = instructions.appendTo(new AssembledContext("공통 지침", 5), DAD, conversation, assistant, ASKED);
 
         assertThat(result.instructions())
             .startsWith("공통 지침\n\n# 맡길 수 있는 에이전트")
@@ -82,7 +99,7 @@ class DelegationTargetsInstructionsTest {
         when(agents.readableBy(DAD)).thenReturn(List.of(assistant, helper));
         when(capabilities.read(List.of(helper))).thenReturn(Map.of());
 
-        String section = instructions.section(DAD, assistant.id());
+        String section = instructions.section(DAD, assistant.id(), null, () -> NO_TIERS);
 
         assertThat(section)
             .as("이름을 말한 맡김이 도구를 agent_delegate 하나로 못박지 않는다")
@@ -110,7 +127,7 @@ class DelegationTargetsInstructionsTest {
             shopping.id(), new AgentCapabilities(List.of("네이버 쇼핑"), List.of()),
             train.id(), new AgentCapabilities(List.of(), List.of(), true, List.of())));
 
-        String section = instructions.section(DAD, assistant.id());
+        String section = instructions.section(DAD, assistant.id(), null, () -> NO_TIERS);
 
         assertThat(section).contains("[a0000000002]").doesNotContain("[a0000000003]", "기차 담당");
     }
@@ -126,7 +143,7 @@ class DelegationTargetsInstructionsTest {
             .thenReturn(Map.of(train.id(), new AgentCapabilities(List.of(), List.of(), true, List.of())));
         AssembledContext context = new AssembledContext("공통 지침", 5);
 
-        assertThat(instructions.appendTo(context, DAD, assistant.id())).isSameAs(context);
+        assertThat(instructions.appendTo(context, DAD, conversation, assistant, ASKED)).isSameAs(context);
     }
 
 
@@ -149,7 +166,7 @@ class DelegationTargetsInstructionsTest {
         when(agents.readableBy(DAD)).thenReturn(List.of(assistant));
         AssembledContext context = new AssembledContext("공통 지침", 5);
 
-        assertThat(instructions.appendTo(context, DAD, assistant.id())).isSameAs(context);
+        assertThat(instructions.appendTo(context, DAD, conversation, assistant, ASKED)).isSameAs(context);
     }
 
 
@@ -159,7 +176,7 @@ class DelegationTargetsInstructionsTest {
         when(agents.readableBy(any())).thenThrow(new IllegalStateException("db down"));
         AssembledContext context = new AssembledContext("공통 지침", 5);
 
-        assertThat(instructions.appendTo(context, DAD, 10L)).isSameAs(context);
+        assertThat(instructions.appendTo(context, DAD, conversation, agent(10L, "a0000000001", "비서", null), ASKED)).isSameAs(context);
     }
 
 
@@ -169,7 +186,7 @@ class DelegationTargetsInstructionsTest {
         when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "투자 담당", null)));
         when(capabilities.read(anyList())).thenReturn(Map.of());
 
-        assertThat(instructions.section(DAD, 10L))
+        assertThat(instructions.section(DAD, 10L, null, () -> NO_TIERS))
             .contains("비교표를 답에 옮길 때는 칸과 칸 머리에 적힌 날짜, 출처를 빼지 않는다",
                 "사용자가 보일 칸을 정했으면 그것을 따르고", "판단이라고 표시한 칸도 남긴다");
     }
@@ -181,7 +198,7 @@ class DelegationTargetsInstructionsTest {
         when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "투자 담당", null)));
         when(capabilities.read(anyList())).thenReturn(Map.of());
 
-        assertThat(instructions.section(DAD, 10L))
+        assertThat(instructions.section(DAD, 10L, null, () -> NO_TIERS))
             .contains("그 기록에 남길지 답의 마지막에 한 번 묻는다", "답하기 전에는 저장을 맡기지 않는다",
                 "이미 남겨 달라고 했거나 이 대화에서 남기지 않겠다고 했으면 묻지 않는다",
                 "어느 기록에 붙였는지 그 기록의 이름을 적는다", "저장하지 않은 것이 저장된 것처럼 읽히게 쓰지 않는다",
@@ -195,7 +212,7 @@ class DelegationTargetsInstructionsTest {
         when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "투자 담당", null)));
         when(capabilities.read(anyList())).thenReturn(Map.of());
 
-        assertThat(instructions.section(DAD, 10L))
+        assertThat(instructions.section(DAD, 10L, null, () -> NO_TIERS))
             .contains("수치만 옮길 때도 기준 날짜와 자료를 준 서비스나 글의 이름을 함께 적는다");
     }
 
@@ -206,7 +223,7 @@ class DelegationTargetsInstructionsTest {
         when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "투자 담당", null)));
         when(capabilities.read(anyList())).thenReturn(Map.of());
 
-        assertThat(instructions.section(DAD, 10L))
+        assertThat(instructions.section(DAD, 10L, null, () -> NO_TIERS))
             .contains("보유한다는 사실까지 task 와 요약에서 빼고, 뺐다고 답에 알린다", "그것이 빠졌다고 다시 맡기지 않는다");
     }
 
@@ -217,7 +234,7 @@ class DelegationTargetsInstructionsTest {
         when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "가계부 담당", null)));
         when(capabilities.read(anyList())).thenReturn(Map.of());
 
-        assertThat(instructions.section(DAD, 10L))
+        assertThat(instructions.section(DAD, 10L, null, () -> NO_TIERS))
             .containsSubsequence(
                 "글이나 해설을 읽고 배운 점을 남길 때는 두세 문장 요약과 자료의 링크만 남긴다",
                 "자료의 문장을 옮기거나 끝만 바꾸지 않고 새로 쓰고",
@@ -236,10 +253,10 @@ class DelegationTargetsInstructionsTest {
             .thenReturn(Map.of(shopping.id(), new AgentCapabilities(List.of(), List.of("장보기"), false, List.of("예시 쇼핑"))))
             .thenReturn(Map.of(shopping.id(), new AgentCapabilities(List.of("예시 쇼핑"), List.of())));
 
-        assertThat(instructions.section(DAD, 10L))
+        assertThat(instructions.section(DAD, 10L, null, () -> NO_TIERS))
             .contains(DelegationTargetsInstructions.DETACHED_MEANING)
             .endsWith("- [a0000000002] 쇼핑 담당 (스킬: 장보기 / 연결이 떨어짐: 예시 쇼핑)");
-        assertThat(instructions.section(DAD, 10L)).doesNotContain("연결이 떨어짐");
+        assertThat(instructions.section(DAD, 10L, null, () -> NO_TIERS)).doesNotContain("연결이 떨어짐");
     }
 
 
@@ -253,10 +270,10 @@ class DelegationTargetsInstructionsTest {
                 new AgentCapabilities.Preparing("예시 메모", null), new AgentCapabilities.Preparing("예시 쇼핑", 3)))))
             .thenReturn(Map.of(shopping.id(), new AgentCapabilities(List.of("예시 쇼핑"), List.of())));
 
-        assertThat(instructions.section(DAD, 10L))
+        assertThat(instructions.section(DAD, 10L, null, () -> NO_TIERS))
             .contains(DelegationTargetsInstructions.PREPARING_MEANING)
             .endsWith("- [a0000000002] 쇼핑 담당 (준비하는 중: 예시 메모, 예시 쇼핑(3분))");
-        assertThat(instructions.section(DAD, 10L)).doesNotContain("준비하는 중");
+        assertThat(instructions.section(DAD, 10L, null, () -> NO_TIERS)).doesNotContain("준비하는 중");
     }
 
 
@@ -269,10 +286,43 @@ class DelegationTargetsInstructionsTest {
         when(agents.readableBy(DAD)).thenReturn(many);
         when(capabilities.read(anyList())).thenReturn(Map.of());
 
-        String section = instructions.section(DAD, 1L);
+        String section = instructions.section(DAD, 1L, null, () -> NO_TIERS);
 
         assertThat(section.lines().filter(line -> line.startsWith("- [")).count())
             .isEqualTo(DelegationTargetsInstructions.MAX_TARGETS);
         assertThat(section).as("잘린 것을 모델이 알게 한다").endsWith("\n" + DelegationTargetsInstructions.TRUNCATED);
+    }
+
+
+    @Test
+    @DisplayName("부모 범주에서 채워진 단계와 그 모델 이름, 지금 내 단계를 맡길 곳 앞에 넣는다")
+    void tellsTiersThatCanBePicked() {
+        Agent assistant = agent(10L, "a0000000001", "비서", null);
+        when(agents.readableBy(DAD)).thenReturn(List.of(assistant, agent(11L, "a0000000002", "도우미", null)));
+        when(capabilities.read(anyList())).thenReturn(Map.of());
+        when(delegatedTiers.offeredIn(DAD, conversation, assistant, true, null)).thenReturn(new OfferedTiers(ModelTier.HIGH, List.of(
+            new OfferedTiers.Offer(ModelTier.INSTANT, "fast-model"), new OfferedTiers.Offer(ModelTier.HIGH, "deep-model"))));
+
+        String text = instructions.appendTo(new AssembledContext("공통 지침", 5), DAD, conversation, assistant, ASKED).instructions();
+
+        assertThat(text).contains("model_tier 로 고를 수 있는 모델 단계", "INSTANT(fast-model), HIGH(deep-model)", "지금 나는 HIGH 단계로 돈다")
+            .endsWith("- [a0000000002] 도우미");
+    }
+
+
+    @Test
+    @DisplayName("고를 수 있는 단계가 없거나 단계를 읽지 못하면 그 줄만 빼고 맡길 곳은 그대로 넣는다")
+    void leavesTierLineOutWhenNoneOrUnreadable() {
+        Agent assistant = agent(10L, "a0000000001", "비서", null);
+        when(agents.readableBy(DAD)).thenReturn(List.of(assistant, agent(11L, "a0000000002", "도우미", null)));
+        when(capabilities.read(anyList())).thenReturn(Map.of());
+        AssembledContext context = new AssembledContext("공통 지침", 5);
+
+        String none = instructions.appendTo(context, DAD, conversation, assistant, ASKED).instructions();
+        when(delegatedTiers.offeredIn(any(), any(), any(), anyBoolean(), any())).thenThrow(new IllegalStateException("db down"));
+        String unreadable = instructions.appendTo(context, DAD, conversation, assistant, ASKED).instructions();
+
+        assertThat(none).doesNotContain("model_tier").endsWith("- [a0000000002] 도우미");
+        assertThat(unreadable).isEqualTo(none);
     }
 }

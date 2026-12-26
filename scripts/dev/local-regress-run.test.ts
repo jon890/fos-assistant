@@ -10,17 +10,27 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
-import test, { type TestContext } from "node:test";
+import nodeTest, { describe, type TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const COMMIT = "c".repeat(40);
+
+/** 띄우는 실행기가 함께 쓰는 Node 의 컴파일 캐시다. 실행마다 TypeScript 를 다시 풀지 않는다. */
+const compileCache = mkdtempSync(join(tmpdir(), "regress-run-cache-"));
+nodeTest.after(() => rmSync(compileCache, { recursive: true, force: true }));
+
+/** 테스트마다 임시 폴더, 가짜 서버, 가짜 명령을 따로 두므로 모아 두었다가 파일 끝에서 함께 돌린다. */
+const cases: [string, (t: TestContext) => Promise<void>][] = [];
+const test = (...one: (typeof cases)[number]) => void cases.push(one);
 
 const ask = (id: string, more: object = {}) => ({
   bundle: { id: `local-${id}`, questions: [] },
@@ -131,7 +141,7 @@ async function setUp(
     writeFileSync(join(bin, name), text);
     chmodSync(join(bin, name), 0o755);
   }
-  // 모델 계정을 맞추는 일과 묶음 파일만 가짜로 바꾸고, 잠금과 MCP 읽기는 실제 것을 쓴다. 기다림은 짧게 줄인다
+  // 모델 계정을 맞추는 일과 묶음 파일만 가짜로 바꾸고, 잠금과 MCP 읽기는 실제 것을 쓴다. 평가를 다시 읽는 0.5초부터의 기다림은 짧게 줄인다
   const real = (path: string) => pathToFileURL(join(ROOT, path)).href;
   const stubs = {
     [real("infra/local/local-stack.ts")]: `
@@ -165,7 +175,7 @@ async function setUp(
        return swap && context.parentURL !== swap ? { ...found, url: swap, format: "module" } : found;
      } });
      const later = globalThis.setTimeout;
-     globalThis.setTimeout = (run, ms, ...rest) => later(run, ms >= 1000 ? 10 : ms, ...rest);`,
+     globalThis.setTimeout = (run, ms, ...rest) => later(run, ms >= 500 ? 10 : ms, ...rest);`,
   );
 
   const requests: Request[] = [];
@@ -214,6 +224,7 @@ async function setUp(
             ...inherited,
             PATH: `${bin}${delimiter}${process.env.PATH}`,
             HOME: home,
+            NODE_COMPILE_CACHE: compileCache,
             FOS_LOCAL_SLOT: "default",
             FOS_LOCAL_STACK_HOME: stack,
             FOS_LOCAL_ENV: join(home, "env"),
@@ -271,7 +282,7 @@ test("고른 시나리오를 준 횟수와 고정한 모델로 돌리고, 끝날
     if (path.endsWith("/quality/evals/e1"))
       return ++polls % 2 === 0
         ? evalOf(item("PASSED"))
-        : { body: { publicId: "e1", status: "RUNNING" } };
+        : { body: { publicId: "e1", status: "RUNNING", items: [] } };
     return undefined;
   });
   const { code, out, err } = await at.run([
@@ -315,6 +326,113 @@ test("고른 시나리오를 준 횟수와 고정한 모델로 돌리고, 끝날
       join(at.home, ".local/share/fos-assistant/local-regress-eval.lock"),
     ),
   );
+});
+
+test("통과한 답은 대화가 지워지기 전에 읽어 answers.json 에만 남기고, 보고와 화면 출력에는 넣지 않는다", async (t) => {
+  const secret = "내일 일정은 치과입니다";
+  let polls = 0;
+  const running = {
+    ...item("RUNNING"),
+    conversationPublicId: "c1",
+    usage: null,
+  };
+  const at = await setUp(t, ({ method, path }) => {
+    if (method === "POST" && path.endsWith("/quality/evals"))
+      return {
+        status: 202,
+        body: { publicId: "e1", status: "RUNNING", items: [] },
+      };
+    if (path.endsWith("/quality/evals/e1"))
+      return ++polls === 1
+        ? { body: { publicId: "e1", status: "RUNNING", items: [running] } }
+        : evalOf({ ...item("PASSED"), conversationPublicId: null });
+    if (path.endsWith("/quality/conversations/c1/messages"))
+      return {
+        body: [
+          { role: "USER", content: "내일 뭐 있어?", executionId: 1 },
+          { role: "ASSISTANT", content: secret, executionId: 1 },
+        ],
+      };
+    return undefined;
+  });
+  const { code, out, err } = await at.run(["--scenario", "date"]);
+  assert.equal(code, 0, err);
+  assert.deepEqual(JSON.parse(at.latest("answers.json")), [
+    {
+      scenario: "date",
+      question: "q",
+      round: 1,
+      messages: [
+        { role: "USER", content: "내일 뭐 있어?" },
+        { role: "ASSISTANT", content: secret },
+      ],
+      settled: false,
+    },
+  ]);
+  for (const text of [
+    out,
+    err,
+    at.latest("report.md"),
+    at.latest("result.json"),
+  ])
+    assert.ok(!text.includes(secret));
+
+  const [name] = readdirSync(at.results);
+  const compared = await at.run(["compare", name, name]);
+  assert.equal(compared.code, 0, compared.err);
+  assert.ok(!compared.out.includes(secret));
+  const file = compared.out.trim();
+  assert.equal(dirname(file), join(at.results, "compare"));
+  assert.ok(readFileSync(file, "utf-8").includes(secret));
+  assert.equal(statSync(file).mode & 0o077, 0, "다른 사용자가 읽지 못한다");
+  for (const args of [
+    ["compare", name, name, "--slot", "default"],
+    ["--slot=default", "compare", name, name],
+  ]) {
+    const slotted = await at.run(args);
+    assert.equal(slotted.code, 0, slotted.err);
+    assert.equal(slotted.out.trim(), file);
+  }
+});
+
+test("답을 읽지 못해도 평가는 그대로 통과로 끝난다", async (t) => {
+  let polls = 0;
+  const at = await setUp(t, ({ method, path }) => {
+    if (method === "POST" && path.endsWith("/quality/evals"))
+      return {
+        status: 202,
+        body: { publicId: "e1", status: "RUNNING", items: [] },
+      };
+    if (path.endsWith("/quality/evals/e1"))
+      return ++polls === 1
+        ? {
+            body: {
+              publicId: "e1",
+              status: "RUNNING",
+              items: [{ ...item("RUNNING"), conversationPublicId: "c1" }],
+            },
+          }
+        : evalOf(item("PASSED"));
+    if (path.includes("/quality/conversations/"))
+      return { status: 500, body: {} };
+    return undefined;
+  });
+  const { code, err } = await at.run(["--scenario", "date"]);
+  assert.equal(code, 0, err);
+  assert.deepEqual(JSON.parse(at.latest("answers.json")), []);
+});
+
+test("compare 는 결과를 둘 주지 않거나 없는 결과를 주면 2 로 거절한다", async (t) => {
+  const at = await setUp(t);
+  for (const [args, message] of [
+    [["compare", "a"], /앞 결과와 뒤 결과 둘을 준다/],
+    [["compare", "a", "b"], /a: result\.json 이 없다/],
+  ] as [string[], RegExp][]) {
+    const { code, err } = await at.run(args);
+    assert.equal(code, 2);
+    assert.match(err, message);
+  }
+  assert.deepEqual(at.requests, []);
 });
 
 test("밤 실행은 앞 실행에서 통과한 칸이 틀리면 원래 checkout 에 알림을 남기고 1 로 끝난다", async (t) => {
@@ -548,3 +666,11 @@ test("밤 실행 예약은 원래 checkout 에서만 하고, 걸면 예약 파�
     "launchctl unload",
   ]);
 });
+
+describe(
+  "회귀 실행기",
+  { concurrency: Math.min(4, availableParallelism()) },
+  () => {
+    for (const [name, run] of cases) nodeTest(name, run);
+  },
+);

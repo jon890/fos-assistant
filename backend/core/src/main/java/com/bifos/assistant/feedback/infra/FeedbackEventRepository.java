@@ -1,6 +1,6 @@
 package com.bifos.assistant.feedback.infra;
 
-import com.bifos.assistant.feedback.domain.FeedbackEvent;
+import com.bifos.assistant.feedback.domain.entity.FeedbackEvent;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import java.time.Instant;

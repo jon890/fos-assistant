@@ -1,7 +1,7 @@
 # 브리핑 줄 기술 설계
 
 스펙은 [spec.md](spec.md), 지금 동작은 [기능 파일](README.md)이 갖는다.
-줄을 받는 길과 선언 칸의 결정은 [ADR-20261130 / plugin-routines](../../../adr/ADR-20261130-plugin-routines.md) 가 갖고, 이 기능이 바꾼 부분은 그 ADR 머리의 「브리핑 줄 개정」 이 갖는다.
+줄을 받는 길과 선언 칸의 결정은 [ADR-20261130 / plugin-routines](../../../../connectors/docs/adr/ADR-20261130-plugin-routines.md) 가 갖고, 이 기능이 바꾼 부분은 그 ADR 머리의 「브리핑 줄 개정」 이 갖는다.
 
 ## 브리핑 순서 개정
 
@@ -54,7 +54,7 @@
 | 토스증권 플러그인(`connectors/tossinvest`, PR2) | 줄 도구, `briefing` 선언, 뉴스 안내 글 |
 
 Control Plane 과 대시보드 plugin 은 서비스 이름을 갖지 않는다(rule-65). 선언 칸 이름과 뜻이 일반 플러그인 계약이다.
-새 테이블은 없다. 연결에는 `briefing_enabled`를, 살펴보기에는 `delegate_agent_ids`를 더한다. 두 컬럼의 뜻은 [데이터 스키마](../../../../backend/docs/data-schema.md)에 적는다.
+새 테이블은 없다. 연결에는 `briefing_enabled`를, 살펴보기에는 `delegate_agent_ids`를 더한다. 앞 컬럼의 뜻은 [데이터 스키마](../../../../backend/docs/data-schema.md)에, 뒤 컬럼의 뜻은 [`ProactiveCheck`](../../../../backend/core/src/main/java/com/bifos/assistant/proactive/check/domain/ProactiveCheck.java)에 적는다.
 줄 검사를 대시보드가 아니라 backend 에 두는 까닭은 `call` 이 확인 도구와 선택지 도구에도 쓰는 범용 길이라 결과 모양을 모르기 때문이다. 카탈로그를 읽고 줄을 받는 쪽이 검사한다.
 
 ## 인터페이스와 데이터
@@ -273,14 +273,14 @@ PR1 은 운영 코드가 대시보드(선언 검사), backend(컬럼, API, 발�
 | --- | --- | --- |
 | [월말 지출 리뷰 스펙](../spending-review/spec.md) 의 DECISION21, REQ5 | 80% 줄은 사용자가 「아침 브리핑」 화면에서 가계부를 켜 둔 동안만 들어간다. 줄을 글자 그대로 넣지 않고 모델이 말을 다듬을 수 있다. 80% 줄은 참고 줄로 표시하지 않으므로 다른 고를 것이 없어도 줄 하나로 답과 푸시가 생기는 것은 그대로다 | 사용자 2026-12-01(spec DECISION18, DECISION19), 작성자(spec DECISION21) |
 | [월말 지출 리뷰 설계](../spending-review/design.md) 의 「브리핑 줄 선언」 의 줄 수·줄 길이 규칙, 「브리핑의 꼭 넣을 줄」 의 덧붙이기, 「요구사항 연결」 의 REQ5, 「실패와 일관성」 의 덧붙이기 줄, 「검증 전략」 의 REQ5, 「PR 나눔」 의 F1b, AB7 의 「플러그인당 3줄과 줄당 200자」, 결정 DECISION5 와 DECISION7 | 줄 수와 길이 검사, 답 끝 덧붙이기를 없애고 플러그인당 2,000자 상한 하나를 둔다. 결과에 참고 줄 표시를 더한다. F1b 는 이 기능의 PR1 이 대신한다 | 사용자 2026-12-01(spec DECISION19), 작성자(spec DECISION21), 사용자 2026-12-01(spec DECISION22) |
-| [ADR-20261130 / plugin-routines](../../../adr/ADR-20261130-plugin-routines.md) 의 결정 가운데 줄을 답에 꼭 넣고 빠뜨리면 덧붙인다는 줄, 「감당할 것」 의 줄 수·길이 제한과 덧붙이기, 「확인 방법」 의 덧붙이기 | 답이 `[SILENT]` 일 때만 참고 줄이 아닌 줄을 답으로 쓰고, 덧붙이기는 없앤다. 사용자가 끈 플러그인은 부르지 않는다 | 사용자 2026-12-01(spec DECISION17, DECISION19), 작성자(spec DECISION21) |
-| [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 의 결정 가운데 무엇을 넣을지 모델이 고른다는 줄, 머리의 「꼭 넣을 줄 예외」(참고 줄은 답과 푸시를 만들지 않는다), [기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) 의 DECISION14 | 사용자가 끈 플러그인은 브리핑이 보지 않는다. 켜 둔 서비스 안에서는 지금처럼 모델이 고른다 | 사용자 2026-12-01(spec DECISION17) |
+| [ADR-20261130 / plugin-routines](../../../../connectors/docs/adr/ADR-20261130-plugin-routines.md) 의 결정 가운데 줄을 답에 꼭 넣고 빠뜨리면 덧붙인다는 줄, 「감당할 것」 의 줄 수·길이 제한과 덧붙이기, 「확인 방법」 의 덧붙이기 | 답이 `[SILENT]` 일 때만 참고 줄이 아닌 줄을 답으로 쓰고, 덧붙이기는 없앤다. 사용자가 끈 플러그인은 부르지 않는다 | 사용자 2026-12-01(spec DECISION17, DECISION19), 작성자(spec DECISION21) |
+| [아침 브리핑 규칙](../proactive/README.md#아침-브리핑-규칙) 의 결정 가운데 무엇을 넣을지 모델이 고른다는 줄, 머리의 「꼭 넣을 줄 예외」(참고 줄은 답과 푸시를 만들지 않는다), [기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) 의 DECISION14 | 사용자가 끈 플러그인은 브리핑이 보지 않는다. 켜 둔 서비스 안에서는 지금처럼 모델이 고른다 | 사용자 2026-12-01(spec DECISION17) |
 
 ## 결정
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 꼭 넣을 줄의 덧붙이기를 없애고 참고 줄과 플러그인별 켜짐을 더한다(spec DECISION17, DECISION19, DECISION21) | domain-policy | 새 ADR 을 만들지 않는다. [ADR-20261130 / plugin-routines](../../../adr/ADR-20261130-plugin-routines.md) 와 [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 머리에 개정 줄을 달았다 | 이 설계와 [먼저 살펴보기](../proactive/flow.md) 의 "아침 브리핑"(PR1 이 고친다) |
+| 꼭 넣을 줄의 덧붙이기를 없애고 참고 줄과 플러그인별 켜짐을 더한다(spec DECISION17, DECISION19, DECISION21) | domain-policy | 새 ADR 을 만들지 않는다. [ADR-20261130 / plugin-routines](../../../../connectors/docs/adr/ADR-20261130-plugin-routines.md) 와 [아침 브리핑 규칙](../proactive/README.md#아침-브리핑-규칙) 머리에 개정 줄을 달았다 | 이 설계와 [먼저 살펴보기](../proactive/flow.md) 의 "아침 브리핑"(PR1 이 고친다) |
 | 브리핑 안내 선언(DECISION2) | architecture | 새 ADR 을 만들지 않는다. 플러그인 선언으로 브리핑에 넣을 것을 주는 같은 경계의 칸 하나라 plugin-routines 의 개정 줄에 함께 적었다 | 이 설계의 「브리핑 선언」, PR1 뒤 `connectors/README.md` |
 | 나머지 | 해당 없음 | 기존 관례(사건 감지의 연결 컬럼과 조건부 쓰기, 사용 사례 선언 검사, `ConnectorVerifier` 의 보관 파일 호출)를 따르는 내부 선택이다 | 이 설계 |
 

@@ -20,7 +20,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 사용자가 {@code @} 로 바로 맡긴 실행을 가리고 읽는다(ADR-20261112 / mention-delegation).
+ * 사용자가 {@code @} 로 바로 맡긴 실행을 가리고 읽는다.
  *
  * <p>맡김 실행은 대화의 실행 가운데 부모가 없고 에이전트가 대화의 에이전트와 다른 실행이다. 대화의 에이전트는 바뀌지 않으므로 보통
  * turn, 자동 turn, 예약 turn, 먼저 살펴보기는 모두 대화의 에이전트로 돈다. 칸을 따로 두지 않는다.

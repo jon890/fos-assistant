@@ -3,8 +3,14 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chromium, selectors } from "playwright-core";
-import { failureCause, playwrightDriver, runAct } from "../service/acts.ts";
+import { chromium, type Page, selectors } from "playwright-core";
+import {
+  failureCause,
+  playwrightDriver,
+  runAct,
+  STEP_MARGIN_MS,
+  STEP_TIMEOUT_MS,
+} from "../service/acts.ts";
 import { selectorEngine } from "../service/page-read.ts";
 import { screenRows } from "../service/targets.ts";
 
@@ -18,6 +24,37 @@ const CLOSE = `<button onclick="for(const e of document.querySelectorAll('.pop')
 const POPUP = `<div class="pop dim" style="${DIM}"></div>
   <div class="pop" role="dialog" aria-label="오늘의 광고" style="${BOX}"><p>할인 안내</p>
     <button>오늘 그만 보기</button>${CLOSE}</div>`;
+
+/** Playwright 가 가려진 요소를 굴려 보는 자리의 수다. 네 번 모두 가렸으면 다시 해도 같다. */
+const SCROLL_TRIES = 4;
+
+/**
+ * 누르기를 시간이 아니라 시도한 횟수로 끝낸다. 굴려 볼 자리를 다 써도 누르지 못했으면 다음 시도 직전에 끊는다.
+ * 짧은 시간으로 끊으면 컴퓨터가 바쁠 때 첫 시도가 가림을 확인하기도 전에 끝나 `covered` 가 아니라 `timeout` 이 되고, 누를 수 있는 단추도 눌리지 않는다.
+ */
+async function stopClickAfterTries(page: Page): Promise<void> {
+  let calls = 0;
+  let blocked = new AbortController();
+  // Playwright 는 요소를 찾기 전에 한 번, 그 뒤 누르기를 시도할 때마다 그 직전에 이 처리기를 부른다. html 은 늘 보인다
+  await page.addLocatorHandler(
+    page.locator("html"),
+    async () => {
+      if (++calls > 1 + SCROLL_TRIES) blocked.abort();
+    },
+    { noWaitAfter: true },
+  );
+  const locator = page.locator.bind(page);
+  page.locator = (...args) => {
+    const target = locator(...args);
+    const click = target.click.bind(target);
+    target.click = (options) => {
+      calls = 0;
+      blocked = new AbortController();
+      return click({ ...options, signal: blocked.signal });
+    };
+    return target;
+  };
+}
 
 test("누르기를 시작한 뒤 끝을 보지 못한 시도가 있으면 가려져서 누르지 않은 것으로 보지 않는다", () => {
   const cause = (...log: string[]) => failureCause(new Error(log.join("\n")));
@@ -59,9 +96,10 @@ test(
       }),
     );
     const page = await context.newPage();
+    await stopClickAfterTries(page);
     const session = await context.newCDPSession(page);
-    // 누르기의 기다림을 줄인다. 남은 마감이 1초면 누르기는 0.7초만 기다린다
-    const remaining = () => 1_000;
+    // 누르기의 상한은 제품과 같게 둔다. 가려진 누르기는 시도한 횟수로 먼저 끝난다
+    const remaining = () => STEP_TIMEOUT_MS + STEP_MARGIN_MS;
     const driver = playwrightDriver(
       page,
       session,

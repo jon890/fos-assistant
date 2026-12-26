@@ -1,5 +1,5 @@
 /**
- * PR 을 읽고 댓글 종류의 리뷰를 다는 도구다(design.md 의 "코드 리뷰 도구(PR2)").
+ * PR 을 읽고 댓글 종류의 리뷰와 리뷰 답글을 다는 도구다(design.md 의 "코드 리뷰 도구(PR2)").
  * 리뷰 종류는 서버가 `COMMENT` 로 고정하고, 모델이 읽은 커밋과 지금 PR 의 마지막 커밋이 같을 때만 올린다.
  */
 import { z } from "zod";
@@ -37,6 +37,8 @@ import type { RegisterTool } from "./tool-registration.ts";
 const STATES = new Set(["open", "closed", "all"]);
 const SIDES = new Set(["LEFT", "RIGHT"]);
 const REVIEWS_PAGE_SIZE = 10;
+/** 줄 댓글 한 쪽의 개수다. 본문과 경로, 링크의 상한을 곱해도 결과가 MCP 상한 안이다. */
+const REVIEW_COMMENTS_PAGE_SIZE = 10;
 // 긴 총평과 이스케이프 문자가 많은 링크를 함께 담아도 한 쪽이 Hermes 의 MCP 상한을 넘지 않게 한다.
 const REVIEW_BODY_MEASURED_MAX = 2_500;
 const REVIEW_URL_MEASURED_MAX = 600;
@@ -347,6 +349,136 @@ export function registerPullTools(register: RegisterTool) {
         has_more: response.hasNext,
         notice: EXTERNAL_NOTICE,
       };
+    },
+  );
+
+  register(
+    "list_github_pull_request_review_comments",
+    {
+      repo: z.string().default(""),
+      number: z.number().int().default(0),
+      page: z.number().int().default(1),
+    },
+    async ({ repo, number, page }, call) => {
+      const target = repoArg(repo);
+      const response = await call.api(
+        "GET",
+        `/repos/${target}/pulls/${numberArg(number)}/comments`,
+        {
+          repo: target,
+          query: { per_page: REVIEW_COMMENTS_PAGE_SIZE, page: pageArg(page) },
+        },
+      );
+      if (!Array.isArray(response.data))
+        throw new GithubError("GITHUB_UNAVAILABLE", {
+          stage: "api",
+          reason: "not_array",
+        });
+      return {
+        comments: response.data
+          .slice(0, REVIEW_COMMENTS_PAGE_SIZE)
+          .map((item) => {
+            const comment = asObject(item);
+            const body = typeof comment.body === "string" ? comment.body : "";
+            const preview = fitMeasured(
+              Array.from(body),
+              REVIEW_BODY_MEASURED_MAX,
+            );
+            const url = link(comment.html_url);
+            const id = wholeNumber(comment.id, 0);
+            return {
+              // GitHub 은 스레드의 첫 댓글에만 답글을 받는다. 답글이면 그 첫 댓글의 번호를 준다.
+              thread_id: wholeNumber(comment.in_reply_to_id, id),
+              is_reply: wholeNumber(comment.in_reply_to_id, 0) > 0,
+              author: short(comment.user?.login, 100),
+              path: short(comment.path),
+              line: wholeNumber(comment.line, 0) || null,
+              created_at: short(comment.created_at, 40),
+              body: preview,
+              body_truncated: preview.length < body.length,
+              url:
+                url && measuredLength(url) <= REVIEW_URL_MEASURED_MAX
+                  ? url
+                  : null,
+            };
+          }),
+        has_more: response.hasNext,
+        notice: EXTERNAL_NOTICE,
+      };
+    },
+  );
+
+  register(
+    "reply_github_pull_request_review_comment",
+    {
+      repo: z.string().default(""),
+      number: z.number().int().default(0),
+      thread_id: z.number().int().default(0),
+      body: z.string().default(""),
+    },
+    async ({ repo, number, thread_id, body }, call) => {
+      const target = repoArg(repo);
+      const pullPath = `/repos/${target}/pulls/${numberArg(number)}`;
+      const threadId = numberArg(thread_id);
+      const content = textArg(body, WRITE_BODY_MAX_CHARS);
+      const startedAt = Date.now();
+      let posted: GithubData;
+      try {
+        posted = asObject(
+          (
+            await call.api("POST", `${pullPath}/comments/${threadId}/replies`, {
+              repo: target,
+              body: { body: content },
+            })
+          ).data,
+        );
+      } catch (error) {
+        if (!(error instanceof GithubError) || !error.outcomeUnknown)
+          throw error;
+        // 답을 받지 못했다. 다시 보내지 않고 이 사용자가 그 스레드에 방금 단 같은 본문을 찾는다.
+        const made = await (async () => {
+          const author = await login(call);
+          const recent = (
+            await call.api("GET", `${pullPath}/comments`, {
+              repo: target,
+              query: {
+                sort: "created",
+                direction: "desc",
+                per_page: PAGE_SIZE,
+              },
+            })
+          ).data;
+          return (Array.isArray(recent) ? (recent as GithubData[]) : []).find(
+            (comment) =>
+              comment?.in_reply_to_id === threadId &&
+              comment?.user?.login === author &&
+              comment?.body === content &&
+              Date.parse(comment?.created_at ?? "") >=
+                startedAt - CLOCK_SKEW_MS,
+          );
+        })().catch(() => undefined);
+        if (!made)
+          throw new GithubError("GITHUB_WRITE_UNKNOWN", {
+            stage: "review_reply",
+            ...error.diagnostic,
+          });
+        return { url: link(made.html_url), verified: true };
+      }
+      const replyId = wholeNumber(posted.id, 0);
+      if (replyId < 1)
+        throw new GithubError("GITHUB_WRITE_UNKNOWN", {
+          stage: "review_reply",
+          reason: "no_id",
+        });
+      const verified = await call
+        .api("GET", `/repos/${target}/pulls/comments/${replyId}`, {
+          repo: target,
+        })
+        .then(
+          (response) => response.data?.id === replyId,
+          () => false,
+        );
+      return { url: link(posted.html_url), verified };
     },
   );
 

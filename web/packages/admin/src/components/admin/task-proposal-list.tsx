@@ -198,7 +198,7 @@ function ProposalDetails({
 
   return (
     <section className="min-w-0 space-y-4" aria-label="공용 제안 검토">
-      <div className="space-y-2 rounded-md border border-border p-4">
+      <div className="space-y-2 rounded-md border border-border bg-card p-4">
         <h2 className="break-all font-semibold">
           {KIND[proposal.kind]} · {proposal.section}
         </h2>

@@ -172,6 +172,28 @@ test("화면 밖의 진행 중 카드는 띠 한 줄로 알리고 누르면 앞 
     await strip.click();
     await expect(card.getByTestId("task-card-name")).toBeInViewport();
     await expect(strip).toHaveCount(0);
+
+    // 카드 머리가 입력창 바로 위에 보일 때 여러 줄을 써 입력창이 커지면 머리가 그 뒤로 가린다. 스크롤하지 않아도 띠가 다시 뜬다.
+    const shell = page.getByTestId("composer-shell");
+    await expect
+      .poll(async () => {
+        const top = (await shell.boundingBox())!.y;
+        const gap = await card
+          .getByTestId("task-card-name")
+          .evaluate((head, top) => {
+            const off = top - 24 - head.getBoundingClientRect().bottom;
+            head.closest('[data-testid="message-scroll"]')!.scrollTop -= off;
+            return Math.abs(off);
+          }, top);
+        return gap;
+      })
+      .toBeLessThan(2);
+    await expect(strip).toHaveCount(0);
+    await page
+      .getByRole("textbox", { name: "메시지" })
+      .fill("한 줄\n두 줄\n세 줄\n네 줄\n다섯 줄");
+    await expect(strip).toBeVisible();
+    await page.getByRole("textbox", { name: "메시지" }).fill("");
   });
 
   await test.step("앞 기록에 있는 진행 중 카드는 대화 끝에 그리지 않고 띠가 알리며, 띠를 누르면 앞 기록을 불러와 그 카드로 간다", async () => {

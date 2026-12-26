@@ -1,7 +1,6 @@
 package com.bifos.assistant.proactive.organize.application;
 
 import com.bifos.assistant.agent.application.PrimaryAgents;
-import com.bifos.assistant.agent.application.dto.AgentMemoryGrants;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.nextturn.application.RoomNotices;
 import com.bifos.assistant.deploy.application.DeployIntake;
@@ -31,7 +30,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -48,12 +46,11 @@ import org.springframework.stereotype.Component;
  *
  * <p>한 시간마다 한 차례 돈다. 한 차례는 먼저 그날 끝난 정리를 마무리하고(성공한 실행의 영역 집합의 남은 제안 지우기, 더 열 것이 없는 사용자의 그날 알림 줄),
  * 도는 정리가 없을 때만 사용자의 실행 하나를 골라 그 영역마다 코드 단계를 돌린 뒤 그 사용자의 기본 비서로 살펴보기 계기 {@code MEMORY_ORGANIZE} 를 연다. 한 번에
- * 하나만 연다. 실행은 사용자마다 둘이다. 전체 실행은 기본 비서가 받는 영역 전부를 보고({@code target_collection} 이 null), 기본 비서가 받지 않는 신원 영역은 그
- * 영역만 보는 실행을 따로 연다(ADR-20261214 / memory-organize-all-areas). 끝남을 사건이 아니라 다음 차례에서 보므로 서버가 다시 떠 기동 정리가 닫은 실행도 같은 길로 정리된다. 실행마다 새 점검 자리라 새 Hermes session 을 쓰고,
+ * 하나만 연다. 사용자마다 실행 하나가 신원까지 모든 영역을 본다. 끝남을 사건이 아니라 다음 차례에서 보므로 서버가 다시 떠 기동 정리가 닫은 실행도 같은 길로 정리된다. 실행마다 새 점검 자리라 새 Hermes session 을 쓰고,
  * 그 자리를 닫으면 대화 정리가 그 session 을 지운다.
  *
  * <ul>
- * <li>그날 성공한 줄이 있거나, 그날 실패한 줄이 {@link #MAX_ATTEMPTS} 개면 그 실행은 그날 열지 않는다. 배포 전의 영역별 줄은 전체 실행의 셈에 들지 않는다
+ * <li>그날 성공한 줄이 있거나, 그날 실패한 줄이 {@link #MAX_ATTEMPTS} 개면 그날 열지 않는다
  * <li>영역 가운데 하나라도 남은 제안이 있거나, 마지막 성공 뒤 바뀐 문서가 있거나, 한 번도 정리하지 않았거나, 마지막 성공 날에 하루 상한을 다 썼으면 정리가 필요하다
  * <li>그날 하루 상한을 다 쓴 사용자는 더 열지 않는다
  * <li>기본 비서가 없거나, 판정 plugin 이 없거나, 사용자가 자리를 쥐고 있으면 그 사용자를 건너뛰고 다음 사용자를 본다. 시도로 세지 않아 다음 차례에 다시 본다
@@ -64,7 +61,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class MemoryOrganizeRunner {
 
-    /** 한 실행 종류를 하루에 여는 시도의 상한이다. 이 수만큼 실패하면 그날은 더 열지 않는다. */
+    /** 사용자마다 하루에 여는 시도의 상한이다. 이 수만큼 실패하면 그날은 더 열지 않는다. */
     static final int MAX_ATTEMPTS = 3;
     /** 그날 알림 줄 끝의 링크다. 같은 날 알림 줄을 한 번만 남기려고 이 끝맺음으로 찾는다. */
     static final String LINK = " [정리한 기억 보기](/memory)";
@@ -128,11 +125,10 @@ public class MemoryOrganizeRunner {
             for (AppUser user : candidates) {
                 CurrentUser owner = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
                 Optional<Agent> primary = primaryAgents.of(owner);
-                Set<String> allAreas = primary.map(agent -> organizing.allAreasOf(agent.id())).orElse(Set.of());
-                List<OrganizeRun> needed = needed(user.id(), allAreas, dayStart);
-                if (needed.isEmpty()) {
+                Set<String> allAreas = primary.map(agent -> organizing.allAreasOf(owner, agent.id())).orElse(Set.of());
+                if (!needed(user.id(), allAreas, dayStart)) {
                     notifyIfDone(user.id(), dayStart);
-                } else if (primary.isPresent() && start(owner, primary.get(), needed.getFirst())) {
+                } else if (start(owner, primary.orElseThrow(), allAreas)) {
                     return;
                 }
             }
@@ -140,52 +136,27 @@ public class MemoryOrganizeRunner {
     }
 
 
-    /**
-     * 하루 정리 실행 하나의 범위다.
-     *
-     * @param collection 영역 하나만 보는 실행의 영역. 전체 실행은 null 이다
-     * @param collections 그 실행이 읽고 쓰는 영역 집합
-     */
-    private record OrganizeRun(String collection, Set<String> collections) {
-    }
-
-
-    /** 그 사용자의 그날 열 실행이다. 전체 실행이 먼저다. 그날 하루 상한을 다 썼으면 비어 있다. */
-    List<OrganizeRun> needed(Long userId, Set<String> allAreas, Instant dayStart) {
+    /** 그 사용자의 정리를 그날 더 열어야 하는가. 받는 영역이 없거나(기본 비서가 없다) 그날 하루 상한을 다 썼으면 거짓이다. */
+    boolean needed(Long userId, Set<String> allAreas, Instant dayStart) {
         List<ProactiveCheck> today = checks.findByUserIdAndTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(
             userId, CheckTrigger.MEMORY_ORGANIZE, dayStart);
         // 자정을 넘겨 도는 어제 실행이 자정 뒤 남긴 기록도 오늘 상한에 센다
         Set<Long> recentRoots = roots(checks.findByUserIdAndTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(
             userId, CheckTrigger.MEMORY_ORGANIZE, dayStart.minus(Duration.ofDays(1))));
         if (capped(recentRoots, dayStart)) {
-            return List.of();
+            return false;
         }
-        List<OrganizeRun> runs = new ArrayList<>();
-        List<String> withRows = organizing.collectionsOf(userId);
-        // 전체 실행은 개인 줄이 있는 영역 하나라도 정리가 필요하면 연다. 실행은 줄이 없는 영역도 받아 그리로 옮길 수 있다
-        // 배포 전의 영역별 줄은 셈에도 마지막 성공에도 들지 않는다
-        if (!allAreas.isEmpty() && openToday(today.stream().filter(ProactiveCheck::organizesAllAreas).toList())) {
-            Optional<ProactiveCheck> last = checks.findFirstByUserIdAndTriggerAndTargetCollectionIsNullAndStatusOrderByIdDesc(
-                userId, CheckTrigger.MEMORY_ORGANIZE, CheckStatus.SUCCEEDED);
-            if (withRows.stream().filter(allAreas::contains).anyMatch(collection -> needsOrganizing(userId, collection, last))) {
-                runs.add(new OrganizeRun(null, allAreas));
-            }
+        if (allAreas.isEmpty() || !openToday(today)) {
+            return false;
         }
-        // 기본 비서가 받지 않는 신원 영역은 그 영역만 보는 실행으로 따로 연다. 그 실행은 신원 영역 밖으로 옮기지 못한다
-        String identity = AgentMemoryGrants.IDENTITY;
-        if (!allAreas.contains(identity) && withRows.contains(identity)
-            && openToday(today.stream().filter(check -> identity.equals(check.targetCollection())).toList())) {
-            Optional<ProactiveCheck> last = checks.findFirstByUserIdAndTriggerAndTargetCollectionAndStatusOrderByIdDesc(
-                userId, CheckTrigger.MEMORY_ORGANIZE, identity, CheckStatus.SUCCEEDED);
-            if (needsOrganizing(userId, identity, last)) {
-                runs.add(new OrganizeRun(identity, Set.of(identity)));
-            }
-        }
-        return runs;
+        // 개인 줄이 있는 영역 하나라도 정리가 필요하면 연다. 실행은 줄이 없는 영역도 받아 그리로 옮길 수 있다
+        Optional<ProactiveCheck> last = checks.findFirstByUserIdAndTriggerAndStatusOrderByIdDesc(
+            userId, CheckTrigger.MEMORY_ORGANIZE, CheckStatus.SUCCEEDED);
+        return organizing.collectionsOf(userId).stream().anyMatch(collection -> needsOrganizing(userId, collection, last));
     }
 
 
-    /** 그 실행 종류의 그날 줄들이 아직 성공하지 않았고 실패가 상한 아래다. */
+    /** 그날 줄들이 아직 성공하지 않았고 실패가 상한 아래다. */
     private static boolean openToday(List<ProactiveCheck> mine) {
         return mine.stream().noneMatch(check -> check.status() == CheckStatus.SUCCEEDED)
             && mine.stream().filter(check -> check.status() != CheckStatus.RUNNING).count() < MAX_ATTEMPTS;
@@ -193,9 +164,9 @@ public class MemoryOrganizeRunner {
 
 
     /**
-     * 그 영역에 남은 제안이나 쓰는 중인 문서가 있거나, 그 실행 종류의 마지막 성공 뒤 바뀐 문서가 있거나, 한 번도 정리하지 않았거나, 마지막 성공 날에 상한을 다 썼다.
+     * 그 영역에 남은 제안이나 쓰는 중인 문서가 있거나, 마지막 성공 뒤 바뀐 문서가 있거나, 한 번도 정리하지 않았거나, 마지막 성공 날에 상한을 다 썼다.
      *
-     * @param last 그 실행 종류의 마지막 성공. 전체 실행은 {@code target_collection} 이 null 인 줄이다
+     * @param last 그 사용자의 마지막 성공한 정리
      */
     private boolean needsOrganizing(Long userId, String collection, Optional<ProactiveCheck> last) {
         // 날짜에 따라 끝나는 일과 지난 마감을 보려고 쓰는 중인 문서가 있으면 날마다 연다(설계 「자동 보관(PR3)」)
@@ -219,15 +190,15 @@ public class MemoryOrganizeRunner {
 
 
     /** 그 사용자의 실행 하나를 연다. 열었으면 참이다. 건너뛰었으면 거짓이고 다음 사용자를 본다. */
-    private boolean start(CurrentUser owner, Agent primary, OrganizeRun run) {
+    private boolean start(CurrentUser owner, Agent primary, Set<String> areas) {
         if (!guarded(primary) || limiter.used(owner.id()) > 0) {
             return false;
         }
         try {
-            run.collections().stream().sorted().forEach(collection -> organizing.clean(owner.id(), collection));
-            proactiveChecks.startMemoryOrganize(owner, primary.code(), run.collection(), run.collections(), check -> {
+            areas.stream().sorted().forEach(collection -> organizing.clean(owner.id(), collection));
+            proactiveChecks.startMemoryOrganize(owner, primary.code(), areas, check -> {
             });
-            log.info("하루 정리를 열었다 userId={} collection={} collections={}", owner.id(), run.collection(), run.collections());
+            log.info("하루 정리를 열었다 userId={} collections={}", owner.id(), areas);
             return true;
         } catch (ApiException ex) {
             // 바쁨, 꺼진 비서, 살펴보기를 할 수 없는 상태는 다음 차례에 다시 본다

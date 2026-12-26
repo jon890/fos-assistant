@@ -17,7 +17,7 @@ import {
 
 const QUALITY_LINK = (
   <Link
-    href="/admin/quality"
+    href="/admin/quality/runs"
     prefetch={false}
     className="underline underline-offset-4"
   >

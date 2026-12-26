@@ -6,7 +6,7 @@ import com.bifos.assistant.notification.application.NotificationCleaner;
 import com.bifos.assistant.notification.config.NotificationProperties;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
-import com.bifos.assistant.notification.infra.NotificationRepository;
+import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
 import java.time.Clock;

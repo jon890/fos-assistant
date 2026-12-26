@@ -1,5 +1,6 @@
 // 하루 정리로 지운 첨부를 보내면 그 파일만 빼고 안내한 뒤 글과 나머지 첨부를 보낸다(attachment 스펙 REQ7).
 import { expect, test } from "./fixtures.ts";
+import { openStart } from "./helpers.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
 const PNG = Buffer.from(
@@ -44,7 +45,7 @@ const sentIds = (route: Route) =>
 test("하루 지나 지운 사진은 빼고 안내한 뒤 글과 남은 사진을 한 번 다시 보낸다", async ({
   page,
 }) => {
-  await page.goto("/");
+  await openStart(page);
   await uploadTwo(page);
   const requests: number[][] = [];
   await page.route("**/api/chat/stream", (route) => {
@@ -74,7 +75,7 @@ test("하루 지나 지운 사진은 빼고 안내한 뒤 글과 남은 사진�
 test("다시 보낸 요청이 또 거절되면 일반 실패로 멈추고 뺀 사진은 되돌리지 않는다", async ({
   page,
 }) => {
-  await page.goto("/");
+  await openStart(page);
   await uploadTwo(page);
   const requests: number[][] = [];
   await page.route("**/api/chat/stream", (route) => {
@@ -102,7 +103,7 @@ test("다시 보낸 요청이 또 거절되면 일반 실패로 멈추고 뺀 �
 test("다시 보내기를 기다리던 메시지도 지운 사진을 빼고 보낸다", async ({
   page,
 }) => {
-  await page.goto("/");
+  await openStart(page);
   await uploadTwo(page);
   const requests: number[][] = [];
   await page.route("**/api/chat/stream", (route) => {

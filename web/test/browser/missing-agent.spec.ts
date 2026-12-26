@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { openAddMenu } from "./helpers.ts";
 import { asPage } from "./message-pages.ts";
 
 const MISSING_ID = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
@@ -58,6 +59,9 @@ test("에이전트 행이 없는 기본 대화에는 다른 에이전트의 모�
   );
 
   await expect(page.getByRole("textbox", { name: "메시지" })).toBeVisible();
-  await expect(page.getByTestId("model-tier-picker")).toBeDisabled();
-  await expect(page.getByRole("button", { name: "사진 첨부" })).toHaveCount(0);
+  await openAddMenu(page);
+  await expect(page.getByTestId("model-tier-picker")).toHaveAttribute(
+    "data-disabled",
+  );
+  await expect(page.getByRole("menuitem", { name: "사진" })).toHaveCount(0);
 });

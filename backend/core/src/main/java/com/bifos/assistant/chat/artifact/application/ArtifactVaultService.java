@@ -7,7 +7,7 @@ import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultContent;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultItem;
 import com.bifos.assistant.chat.artifact.config.ArtifactVaultProperties;
 import com.bifos.assistant.chat.artifact.domain.ArtifactReferences;
-import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
+import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.VaultDownloadName;
 import com.bifos.assistant.chat.artifact.domain.VaultLabel;
 import com.bifos.assistant.chat.artifact.domain.VaultFileType;

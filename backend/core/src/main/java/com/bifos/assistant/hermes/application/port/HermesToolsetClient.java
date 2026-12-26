@@ -20,7 +20,7 @@ public interface HermesToolsetClient {
      *
      * <p>보내기 전에 주인의 첨부 디렉터리를 만든다. Hermes 는 그 디렉터리를 만들지 않는다(ADR-091).
      * 목록에 {@code image_gen} 이 있으면 같은 쓰기에서 그 profile 에 이미지 서비스 설정을 넣게 한다. 이미 있는 설정은
-     * 덮어쓰지 않는다. 넣지 못하면 목록도 바뀌지 않고 예외가 난다(ADR-20261119 / image-gen-defaults).
+     * 덮어쓰지 않는다. 넣지 못하면 목록도 바뀌지 않고 예외가 난다.
      *
      * @param sandboxOwner 셸·파일·사진 도구를 돌릴 격리 실행 공간의 주인 키. 목록에 셸·파일·사진 도구가 있을 때만 Hermes 가 쓴다
      * @throws com.bifos.assistant.shared.error.ApiException 실행 공간이 준비되지 않았으면 {@code
@@ -32,7 +32,7 @@ public interface HermesToolsetClient {
     /**
      * {@link #writeApiServer} 와 같되, 본문에 {@code require_sandbox} 를 넣는다.
      *
-     * <p>plugin 은 이제 이 값과 상관없이 정책 밖 profile 의 셸 저장을 거절한다(ADR-20261120 / no-local-shell). 옛 plugin 위에서도
+     * <p>plugin 은 이제 이 값과 상관없이 정책 밖 profile 의 셸 저장을 거절한다. 옛 plugin 위에서도
      * local 로 켜지 않도록 기본 도구와 기동 때 다시 저장이 계속 이 쓰기를 쓴다. 정책 밖 거절이면
      * {@link HermesRequestRejected#profileUnlisted()} 가 참이다.
      *

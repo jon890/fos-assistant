@@ -264,6 +264,28 @@ class ModelCategoryResolutionTest {
 
 
     @Test
+    @DisplayName("공용 단계표가 비면 공용 범주로 맡긴 실행은 부모처럼 단계 없이 맡은 에이전트 profile 의 기본 모델로 돈다")
+    void sharedDelegationUsesProfileDefaultWhenTiersAreEmpty() {
+        use(CategoryUse.USABLE);
+        store.setting(setting(stops(), stops(stop(ModelTier.INSTANT, null, "personal-fast"), stop(ModelTier.MEDIUM, null, "personal-mid")), null));
+        Agent sameDefault = mock(Agent.class);
+        Agent otherDefault = mock(Agent.class);
+        ModelChoice profileModel = ModelChoice.stored(PERSONAL_PROVIDER, "personal-mid", null);
+        ModelChoice otherModel = ModelChoice.stored("shared-provider", "shared-deep", null);
+        when(options.profileDefaultOf(agent)).thenReturn(profileModel);
+        when(options.profileDefaultOf(sameDefault)).thenReturn(profileModel);
+        when(options.profileDefaultOf(otherDefault)).thenReturn(otherModel);
+        Conversation conversation = mock(Conversation.class);
+
+        ResolvedModelTier parent = service.resolve(USER, conversation, agent);
+
+        assertThat(parent).isEqualTo(new ResolvedModelTier(profileModel, null));
+        assertThat(service.resolveShared(USER, conversation, sameDefault, null)).isEqualTo(parent);
+        assertThat(service.resolveShared(USER, conversation, otherDefault, null)).isEqualTo(new ResolvedModelTier(otherModel, null));
+    }
+
+
+    @Test
     @DisplayName("토큰을 지운 대화의 목록에만 쓸 수 없는 범주가 고른 상태로 남는다")
     void unavailableCategoryStaysOnlyInItsConversation() {
         use(CategoryUse.NO_CREDENTIAL);

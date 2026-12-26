@@ -29,7 +29,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 대화 turn 의 루트 실행이 {@code agent_delegate} 로 맡긴 일을 그 도구 호출 안에서 기다린다(ADR-20261121 / delegate-wait).
+ * 대화 turn 의 루트 실행이 {@code agent_delegate} 로 맡긴 일을 그 도구 호출 안에서 기다린다.
  *
  * <p>한 답에서 기다리는 시간은 그 루트가 처음 기다리기 시작한 때부터 흐른 시간으로 세고, 상한은
  * {@link DelegationProperties#delegateWaitMax()} 다. Hermes 는 Control Plane 도구를 하나씩 부르므로 같은 답의 맡김은 차례로 같은

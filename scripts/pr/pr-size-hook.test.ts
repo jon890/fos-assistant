@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { LAYER_MIX_LINES, MAX_LINES, classify } from "./pr-size.mjs";
+import { GRADES, LAYER_MIX_LINES, METRICS, classify } from "./pr-size.mjs";
 import {
   WARN_RATIO,
   advice,
@@ -13,6 +13,7 @@ import {
   shouldSkip,
 } from "./pr-size-hook.mjs";
 
+const { production: MAX_LINES, files: MAX_FILES } = GRADES.D;
 const SCRIPT = fileURLToPath(new URL("./pr-size-hook.mjs", import.meta.url));
 const WARN_AT = Math.ceil(MAX_LINES * WARN_RATIO);
 // 테스트 자식이 CI 출력이나 다른 저장소의 PR 을 보지 않게 한다.
@@ -25,12 +26,20 @@ for (const key of [
 ])
   delete ENV[key];
 // pr-size.mjs --json 과 같은 모양의 결과를 만든다.
-const size = (production: number, layers = { server: 0, web: 0 }) => ({
-  counts: { production },
-  layers,
-  max_lines: MAX_LINES,
-  ...classify(production, layers),
-});
+const size = (
+  production: number,
+  layers = { server: 0, web: 0 },
+  files = 1,
+) => {
+  const measured = { production, total: production, files };
+  return {
+    size: measured,
+    limits: GRADES,
+    metrics: METRICS,
+    layers,
+    ...classify(measured, layers),
+  };
+};
 
 test("git commit 이 든 명령만 잡는다", () => {
   for (const command of [
@@ -58,17 +67,21 @@ test("main 과 분리된 HEAD 는 건너뛴다", () => {
   assert.equal(shouldSkip({ branch: "jon890/a" }), false);
 });
 
-test("경고 기준의 80% 부터 층을 확인하라고 안내하고, 넘거나 층이 섞이면 PR 본문에 까닭을 적으라고 더한다", () => {
+test("기준의 80% 부터 알리고, 넘으면 다음 단계로 가기 전에 나누거나 예외 줄을 적으라고 한다", () => {
   assert.equal(advice(size(WARN_AT - 1)), null);
-  const near = advice(size(WARN_AT));
-  assert.match(near ?? "", new RegExp(`${WARN_AT}줄.*${MAX_LINES}줄`));
-  assert.match(near ?? "", /한 층만 담는지/);
-  assert.match(near ?? "", /남은 범위/);
-  assert.doesNotMatch(near ?? "", /PR 본문에 까닭/);
-  assert.doesNotMatch(advice(size(MAX_LINES)) ?? "", /PR 본문에 까닭/);
+  const near = advice(size(WARN_AT)) ?? "";
+  assert.match(near, new RegExp(`${WARN_AT}줄\\(기준 ${MAX_LINES}줄\\)`));
+  assert.match(near, /한 층의 한 관심사만/);
+  assert.match(near, /남은 범위/);
+  assert.doesNotMatch(near, /크기 예외/);
+  assert.doesNotMatch(advice(size(MAX_LINES)) ?? "", /크기 예외/);
   const over = advice(size(MAX_LINES + 1)) ?? "";
-  assert.match(over, /막지는 않는다.*PR 본문에 까닭/);
-  assert.doesNotMatch(over, /규모:예외|결정 블록/);
+  assert.match(over, /다음 단계로 가기 전에 나눈다/);
+  assert.match(over, /막지는 않는다.*크기 예외: <까닭>/);
+  // 줄 수가 적어도 파일이 많으면 알린다.
+  const files = advice(size(1, undefined, MAX_FILES + 1)) ?? "";
+  assert.match(files, new RegExp(`파일 ${MAX_FILES + 1}개`));
+  assert.doesNotMatch(files, /운영 코드/);
 });
 
 test("줄 수가 적어도 서버 쪽과 web 을 함께 크게 바꾸면 층을 나누라고 안내한다", () => {
@@ -139,7 +152,7 @@ test("분리된 HEAD, commit 이 아닌 명령, 잘못된 입력에서는 조용
   const { dir, git } = repoWith(MAX_LINES + 1, "feature");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   assert.equal(runHook(dir, "git status"), null);
-  assert.match(runHook(dir).additionalContext, /PR 본문에 까닭/);
+  assert.match(runHook(dir).additionalContext, /크기 예외/);
   git("switch", "-q", "--detach");
   assert.equal(runHook(dir), null);
   const broken = spawnSync(process.execPath, [SCRIPT], {
@@ -149,4 +162,19 @@ test("분리된 HEAD, commit 이 아닌 명령, 잘못된 입력에서는 조용
   });
   assert.equal(broken.status, 0);
   assert.equal(broken.stdout, "");
+});
+
+test("크기 스크립트를 읽지 못해도 오류를 내지 않고 끝난다", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "size-hook-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const hook = join(dir, "pr-size-hook.mjs");
+  copyFileSync(new URL("./pr-size-hook.mjs", import.meta.url), hook);
+  const { status, stdout, stderr } = spawnSync(process.execPath, [hook], {
+    encoding: "utf8",
+    input: JSON.stringify({ tool_input: { command: "git commit -m x" } }),
+  });
+  assert.deepEqual(
+    { status, stdout, stderr },
+    { status: 0, stdout: "", stderr: "" },
+  );
 });

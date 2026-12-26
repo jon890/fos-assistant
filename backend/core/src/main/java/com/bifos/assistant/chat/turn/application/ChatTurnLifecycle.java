@@ -284,7 +284,7 @@ class ChatTurnLifecycle {
             pending.onEvent().accept(ChatEvent.system(conversation.publicId(), message.id(), message.content()));
             return new ChatTurn(conversation.id(), conversation.publicId(), executionId, checked.text(), message.id(), false);
         }
-        // 답 줄로 남기면 처음 켠 사이트의 유지 안내를 붙이고 같은 트랜잭션에서 사용자 줄에 적는다. 알림 줄에는 붙이지 않는다(login-keep 설계 DECISION17)
+        // 답 줄로 남기면 처음 켠 사이트의 유지 안내를 붙이고 같은 트랜잭션에서 보인 사이트를 적는다. 알림 줄에는 붙이지 않는다(login-keep 설계 DECISION17)
         String[] text = new String[1];
         message = transactions.execute(status -> {
             text[0] = siteNotices.append(pending.user().id(), pending.intent(), executionId, checked.text());
@@ -357,12 +357,16 @@ class ChatTurnLifecycle {
 
     /**
      * 사람이 보낸 turn 의 실행에 질문을 잇는다(ADR-20261204 / memory-auto-save). 잇지 못해도 turn 은 잇는다. 그 실행에서 남긴 기억에는 사람이 묻지 않은 실행
-     * 표시가 붙는다. 질문 없는 실행을 이어 연 turn 과 카드에서 그만둔 뒤의 마무리 turn 은 질문 대신 그 앞 실행을 서로 다른 종류로 적는다.
+     * 표시가 붙는다. 질문 없는 실행을 이어 연 turn 과 카드에서 그만둔 뒤의 마무리 turn 은 질문 대신 그 앞 실행을 서로 다른 종류로 적는다. 넘어온 말풍선
+     * 여러 개로 연 turn 은 질문으로 잇지 못한 말풍선도 적는다.
      */
     void recordQuestion(Long executionId, Long questionId, TurnIntent intent) {
         try {
             if (questionId != null) {
                 executionQuestions.link(executionId, questionId);
+                if (intent instanceof TurnIntent.Fresh fresh) {
+                    executionQuestions.carry(executionId, fresh.carriedMessageIds().stream().filter(id -> !id.equals(questionId)).toList());
+                }
             } else if (intent instanceof TurnIntent.LoginContinuation(Long origin) && origin != null) {
                 executionQuestions.continueFrom(executionId, origin);
             } else if (intent instanceof TurnIntent.StopReply(Long origin) && origin != null) {

@@ -16,7 +16,7 @@ public record FollowUpRight(Run run, @Nullable Set<String> only) {
     public enum Run {
         /** 바로 끝낸다. */
         DIRECT,
-        /** 할 일을 바꾸지 않고 확인 카드를 만든다. */
+        /** 할 일을 바꾸지 않고 확인 카드를 만든다. 비서가 시작한 일이면 카드 없이 끝낸다. */
         CONFIRM,
         /** 바꾸지 않는다. */
         NONE

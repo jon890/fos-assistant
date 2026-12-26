@@ -2,10 +2,8 @@ package com.bifos.assistant.memory.domain.entity;
 
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
-import com.bifos.assistant.memory.domain.ReplacedMemoryIdsConverter;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -19,6 +17,8 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
  * 에이전트가 {@code memory_remember} 로 남긴 기록 한 줄이다(ADR-20261204 / memory-auto-save).
@@ -75,12 +75,12 @@ public class MemoryCapture extends CreatedAtEntity {
 
     /**
      * 합치기에서 새 기억이 대신한 옛 기억 번호다. 바로 저장은 실제로 대신한 번호, 제안은 받아들일 때 대신할 번호이고, 받아들이면 실제로 대신한 번호로 고친다.
-     * 합치기가 아니면 빈 목록이다.
+     * 합치기가 아니면 null 이고 빈 목록은 저장하지 않는다.
      */
-    @Convert(converter = ReplacedMemoryIdsConverter.class)
-    @Column(name = "replaced_memory_ids", length = 512)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "replaced_memory_ids", columnDefinition = "VARCHAR(512)")
     @Getter(AccessLevel.NONE)
-    private List<Long> replacedMemoryIds = List.of();
+    private List<Long> replacedMemoryIds;
 
 
     public static MemoryCapture of(
@@ -113,7 +113,7 @@ public class MemoryCapture extends CreatedAtEntity {
 
     /** 대신한(제안이면 대신할) 옛 기억 번호를 적는다. */
     public MemoryCapture replacing(List<Long> ids) {
-        replacedMemoryIds = List.copyOf(ids);
+        replacedMemoryIds = ids.isEmpty() ? null : List.copyOf(ids);
         return this;
     }
 

@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { stopWatch } from "../model-account/provider-route.ts";
+import { stopWatch } from "../model-account/route-watch.ts";
 import { CONTAINER_PREFIX, SLOT } from "../shared/config.ts";
 import {
   parseResetArgs,

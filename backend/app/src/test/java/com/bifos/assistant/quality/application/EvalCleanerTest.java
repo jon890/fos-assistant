@@ -70,7 +70,7 @@ import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
-import com.bifos.assistant.notification.infra.NotificationRepository;
+import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.task.domain.TaskRun;
 import org.springframework.jdbc.core.JdbcTemplate;
 import com.bifos.assistant.task.domain.type.ConversationMode;

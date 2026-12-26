@@ -5,7 +5,7 @@
 covers: `docs/features/browser/browser-service/spec.md`
 
 "내 브라우저" 를 다루는 기본 동작(탭 관리, 화면 읽기, 조작, 화면 사진, 원격 화면, 로그인 칸 채우기)을 브라우저 컨테이너 안의 TypeScript 서비스가 맡고, 해도 되는지를 정하는 안전 경계는 Control Plane 이 맡게 하는 기능이다.
-요구와 결정은 [스펙](spec.md) 이, 구조와 PR 나눔은 [설계](design.md) 가, 결정의 근거와 버린 대안은 [ADR-20261209 / browser-service](../../../adr/ADR-20261209-browser-service.md) 가 갖는다.
+요구와 결정은 [스펙](spec.md) 이, 구조와 PR 나눔은 [설계](design.md) 가, 결정의 근거와 버린 대안은 [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md) 가 갖는다.
 서비스의 계약(동작, 원인 code, 서명)과 지금 흐름은 [흐름](flow.md) 이 갖는다.
 
 1단계와 2단계(읽는 동작), 3단계(바꾸는 동작)를 구현했다. 이미지 안에 서비스(`browser-image/service/`)가 떠서 서명한 요청만 받는다.

@@ -53,7 +53,14 @@ export function jumpToMessage(
   });
 }
 
-/** 대화 목록이 맨 아래에서 100px 안에 있는가. 안에 있으면 새 답을 따라 내려간다. */
-export function nearBottom(element: HTMLElement): boolean {
-  return element.scrollHeight - element.scrollTop - element.clientHeight <= 100;
+/**
+ * 대화 목록이 맨 아래에서 100px 안에 있는가. 안에 있으면 새 답을 따라 내려간다.
+ *
+ * <p>목록 칸의 높이가 막 바뀌었으면 `height` 에 바뀌기 전 높이를 주어 그때 맨 아래였는지 본다.
+ */
+export function nearBottom(
+  element: HTMLElement,
+  height = element.clientHeight,
+): boolean {
+  return element.scrollHeight - element.scrollTop - height <= 100;
 }

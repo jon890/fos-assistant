@@ -20,16 +20,6 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-/** 설정 묶음 목록이다. 휴대폰은 `/settings` 에서만 보인다. */
-async function openSettingsMenu(page: Page) {
-  await page
-    .getByRole("navigation", { name: "주요 화면" })
-    .getByRole("link", { name: "설정" })
-    .click();
-  await expect(page).toHaveURL(/\/settings$/);
-  return page.getByRole("navigation", { name: "설정 메뉴" });
-}
-
 async function createTaskByApi(
   page: Page,
   title: string,
@@ -46,15 +36,76 @@ async function createTaskByApi(
   return ((await created.json()) as { id: string }).id;
 }
 
-test("설정의 예약 작업으로 가면 빈 목록 문구가 보인다", async ({ page }) => {
-  await page.goto("/");
-  await (
-    await openSettingsMenu(page)
-  )
-    .getByRole("link", { name: "예약 작업" })
-    .click();
-  await expect(page).toHaveURL(/\/tasks$/);
-  await expect(page.getByText("아직 예약 작업이 없어요.")).toBeVisible();
+test("할 일에 예약 묶음이 있고 예약 목록의 주소는 보드가 길어도 그 묶음이 보이는 자리에서 열린다 @both", async ({
+  page,
+}) => {
+  await test.step("메뉴의 할 일에서 보드 아래에 예약 묶음이 보인다", async () => {
+    await page.goto("/");
+    await page
+      .getByRole("navigation", { name: "주요 화면" })
+      .getByRole("link", { name: /^할 일/ })
+      .click();
+    await expect(page).toHaveURL(/\/todo$/);
+    const group = page.getByRole("region", { name: "예약 작업" });
+    await expect(group.getByText("아직 예약 작업이 없어요.")).toBeVisible();
+    await expect(group.getByRole("link", { name: "새 작업" })).toHaveAttribute(
+      "href",
+      "/tasks/new",
+    );
+  });
+
+  await test.step("보드를 늦게 읽어 길어져도 예약 묶음의 제목이 보인다", async () => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const days = ["04", "03", "02", "01"].map((day) => `2026-12-${day}`);
+    await page.route(
+      (url) => url.pathname === "/api/finished-work",
+      async (route: Route) => {
+        await held;
+        await route.fulfill({
+          json: {
+            today: "2026-12-04",
+            from: "2026-11-28",
+            to: "2026-12-04",
+            earlier: false,
+            items: days.flatMap((day) =>
+              Array.from({ length: 8 }, (_, index) => ({
+                key: `follow-up:${day}-${index}`,
+                kind: "FOLLOW_UP",
+                state: "DONE",
+                finishedAt: `${day}T03:00:00Z`,
+                day,
+                title: `끝낸 일 ${index}`,
+                agent: null,
+                detail: null,
+                chat: null,
+                files: [],
+              })),
+            ),
+          },
+        });
+      },
+    );
+    await page.goto("/tasks");
+    const heading = page.getByRole("heading", {
+      name: "예약 작업",
+      exact: true,
+    });
+    await expect(page.getByText("아직 예약 작업이 없어요.")).toBeVisible();
+    release();
+    await expect(page.getByTestId("finished-day")).toHaveCount(days.length);
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    // 넓은 화면의 메뉴는 위에 떠 있다. 옮긴 자리의 제목이 그 뒤에 숨지 않는다.
+    const menu = (await page
+      .getByRole("navigation", { name: "주요 화면" })
+      .boundingBox())!;
+    const box = (await heading.boundingBox())!;
+    expect(box.y >= menu.y + menu.height || box.y + box.height <= menu.y).toBe(
+      true,
+    );
+  });
 });
 
 test("작업 만들기에 에이전트 칸이 없고 저장한 작업은 기본 비서로 돈다", async ({
@@ -80,7 +131,7 @@ test("작업 만들기에 에이전트 칸이 없고 저장한 작업은 기본 
   );
 });
 
-test("새 작업을 저장하면 상세로 가고 목록에 시각이 사람 말로 보인다 @both", async ({
+test("새 작업을 저장하면 상세로 가고 목록에 시각이 사람 말로 보인다", async ({
   page,
 }) => {
   await page.goto("/tasks/new");
@@ -153,6 +204,65 @@ test("단계 목록을 읽지 못하면 모델 단계 선택지가 단계 이름
     page.getByLabel("모델 단계", { exact: true }).locator("option"),
   ).toHaveText(["기본값", "Instant", "Medium", "High", "Extra High", "Pro"]);
 });
+
+test("예약 작업의 지금 실행은 기록을 남기고, 진행 중과 막힌 까닭을 보이며, 멈추면 누를 수 없다 @both", async ({
+  page,
+}) => {
+  const id = await createTaskByApi(page, "지금 돌릴 작업");
+  const run = page.getByRole("button", { name: "지금 실행" });
+  const status = page.getByRole("main").getByRole("status");
+
+  await test.step("누르면 실제로 한 번 돌고 최근 실행에 한 줄이 남으며 다음 예정 시각은 그대로다", async () => {
+    const before = await nextFireAt(page, id);
+    await page.goto(`/tasks/${id}`);
+    await run.click();
+
+    await expect(status).toHaveText(
+      /^(실행을 시작했어요|다른 대화가 끝나면 바로 시작해요)/,
+    );
+    await expect(page.getByTestId("task-run")).toHaveCount(1);
+    expect(await nextFireAt(page, id)).toBe(before);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+  });
+
+  await test.step("이미 도는 중이면 진행 중이라고, 상한에 막히면 까닭을 보인다", async () => {
+    const answers = [
+      { outcome: "ALREADY_RUNNING", reason: null },
+      { outcome: "SKIPPED", reason: "DAILY_LIMIT" },
+    ];
+    await page.route(`**/api/tasks/${id}/runs*`, async (route: Route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      await route.fulfill({ status: 202, json: answers.shift() });
+    });
+
+    await run.click();
+    await expect(status).toHaveText(
+      "이미 진행 중이에요. 끝난 뒤 다시 실행할 수 있어요.",
+    );
+    await run.click();
+    await expect(status).toHaveText("하루 실행 횟수를 다 썼어요");
+  });
+
+  await test.step("멈추면 누를 수 없고 다시 켜면 실행할 수 있다고 알린다", async () => {
+    await page.getByRole("button", { name: "멈추기" }).click();
+    await expect(run).toBeDisabled();
+    await expect(
+      page.getByText("작업을 다시 켜면 지금 실행할 수 있어요."),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "다시 켜기" }).click();
+    await expect(run).toBeEnabled();
+  });
+});
+
+async function nextFireAt(page: Page, id: string): Promise<string | null> {
+  const fetched = await page.request.get(`/api/tasks/${id}`);
+  expect(fetched.ok()).toBeTruthy();
+  return ((await fetched.json()) as { nextFireAt: string | null }).nextFireAt;
+}
 
 test("멈추기와 다시 켜기가 배지를 바꾼다", async ({ page }) => {
   const id = await createTaskByApi(page, "아침 요약");

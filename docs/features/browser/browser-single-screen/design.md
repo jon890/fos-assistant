@@ -3,7 +3,7 @@
 고침: 2026-12-25 [일마다 브라우저 스펙](../browser-per-subtask/spec.md) DECISION5 가 "직접 할게요" 와 "돌려주기" 를 없앤다. 사람은 비서가 입력을 부탁한 열린 카드로만 화면을 쓴다. 아래에서 그 단추와 사람 잠금(`human_held_at`)을 다루는 줄은 지난 기록이다.
 
 스펙은 [spec.md](spec.md)(사용자 확인 2026-12-08)다. 이 문서는 PR1(backend 와 비서 도구 안내), PR2(web 과 그 API), 플러그인마다 PR 의 경계와 상세를 갖는다.
-결정의 이유와 기각한 대안은 [ADR-20261210 / browser-single-screen](../../../adr/ADR-20261210-browser-single-screen.md) 이 갖는다.
+결정의 이유와 기각한 대안은 [ADR-20261210 / browser-single-screen](../../../../browser-image/docs/adr/ADR-20261210-browser-single-screen.md) 이 갖는다.
 이 설계는 [브라우저 잠금 설계](../browser-lock/design.md) 의 주인 판정과 차례 줄 위에서 돈다. 주인 판정, 가져오기와 돌려주기, 승인한 실행의 줄 서기는 그 설계 그대로이고, 이 문서는 탭이 걸린 부분과 붙잡기만 바꾼다.
 
 코드 근거는 이 설계를 쓸 때의 main 과 브라우저 잠금 PR1([#1554](https://github.com/jon890/fos-assistant/pull/1554))의 head 다. 그 head 는 이미 탭 부분(비서 일의 탭, `browser_tab_keep`, 일 끝의 탭 닫기)을 뺀 상태였다.
@@ -321,7 +321,7 @@
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 이 설계의 DECISION1, DECISION3, DECISION4, DECISION8 | architecture | [ADR-20261210 / browser-single-screen](../../../adr/ADR-20261210-browser-single-screen.md) 의 "딸린 창", "붙잡기", "로그인" 을 구현하는 구조다. 새 ADR 은 두지 않는다 | 이 문서의 "지금 화면", "화면이 넘어간 때", "붙잡기", "로그인하는 화면" |
+| 이 설계의 DECISION1, DECISION3, DECISION4, DECISION8 | architecture | [ADR-20261210 / browser-single-screen](../../../../browser-image/docs/adr/ADR-20261210-browser-single-screen.md) 의 "딸린 창", "붙잡기", "로그인" 을 구현하는 구조다. 새 ADR 은 두지 않는다 | 이 문서의 "지금 화면", "화면이 넘어간 때", "붙잡기", "로그인하는 화면" |
 | 이 설계의 DECISION2, DECISION5, DECISION6, DECISION7, DECISION10, DECISION11, DECISION12, DECISION13, DECISION14, DECISION15 | architecture | 필요 없음. 위 ADR 안의 이름, 값, 호환의 선택이고 설정과 한 곳의 코드로 되돌린다 | 이 문서 |
 | 이 설계의 DECISION9 | domain-policy | 필요 없음. 스펙이 [로그인 스펙](../in-chat-login/spec.md) 의 DECISION71 가운데 다른 탭을 여는 부분을 바꾸는 규칙으로 들었고, 이 결정은 그 뒤의 동작을 정한다. 그 스펙의 DECISION48 과 DECISION71 에 개정 줄로 남긴다 | 이 문서의 "로그인하는 화면" |
 

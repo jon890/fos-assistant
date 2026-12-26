@@ -32,10 +32,10 @@ const EXCLUDED = new Set([
   "web/src/lib/service-marks.ts",
   "backend/core/src/main/resources/connector/removed.txt",
   "backend/core/src/main/resources/db/migration/V20261215081548__baseline_playbooks.sql",
-  "backend/core/src/main/resources/quality/bundles/tossinvest-conditional-order.json",
-  "backend/core/src/main/resources/quality/bundles/task-knowledge.json",
-  "backend/core/src/main/resources/quality/bundles/purchase-flow.json",
-  "backend/core/src/main/resources/quality/bundles/naver-shopping-live.json",
+  "backend/quality/src/main/resources/quality/bundles/tossinvest-conditional-order.json",
+  "backend/quality/src/main/resources/quality/bundles/task-knowledge.json",
+  "backend/quality/src/main/resources/quality/bundles/purchase-flow.json",
+  "backend/quality/src/main/resources/quality/bundles/naver-shopping-live.json",
   "hermes/plugins/dashboard-profile-api/connector_oauth_providers.py",
   "web/src/app/connections/accountbook/page.tsx",
 ]);
@@ -82,7 +82,7 @@ export function findForbidden(
       return false;
     const content = withoutPushHosts(file, read(file));
     const text = (
-      /^backend\/core\/src\/main\/resources\/quality\/bundles\/[^/]+\.json$/.test(
+      /^backend\/quality\/src\/main\/resources\/quality\/bundles\/[^/]+\.json$/.test(
         file,
       )
         ? productionContent(content)
@@ -117,9 +117,9 @@ function productionContent(text: string): string {
 test("운영 코드에 특정 서비스의 이름이 없다", () => {
   const files = trackedWorktreeFiles(ROOT, [
     "backend/shared/src/main",
-    "backend/crypto/src/main",
     "backend/user/src/main",
     "backend/core/src/main",
+    "backend/quality/src/main",
     "backend/admin/src/main",
     "backend/app/src/main",
     "web/src",
@@ -201,7 +201,7 @@ test("예외 목록의 파일은 금지 낱말이 있어도 걸리지 않는다"
 });
 
 test("로컬 전용 문항과 실행 설정의 서비스 이름은 허용하고 운영 문항의 이름은 검사한다", () => {
-  const file = "backend/core/src/main/resources/quality/bundles/demo.json";
+  const file = "backend/quality/src/main/resources/quality/bundles/demo.json";
   const bundle = {
     localScenarios: { demo: { title: "네이버 로그인" } },
     questions: [

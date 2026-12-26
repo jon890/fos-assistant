@@ -11,8 +11,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import com.bifos.assistant.agent.domain.AgentMemoryCollection;
-import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.ContextAssembler;
@@ -86,9 +84,6 @@ class McpMemorySearchToolTest {
     AgentRepository agents;
 
     @Autowired
-    AgentMemoryCollectionRepository grants;
-
-    @Autowired
     AgentExecutionRepository executions;
 
     @Autowired
@@ -123,7 +118,6 @@ class McpMemorySearchToolTest {
         token = tokens.issue(PROFILE, "합성 검사").rawToken();
         root = McpCallSigner.newRoot();
         run = McpCallSigner.running(executions, agents, user.id(), 1L, PROFILE, root);
-        grants.save(AgentMemoryCollection.of(run.agentId(), "core"));
         mvc = MockMvcBuilders.webAppContextSetup(context)
             .apply(springSecurity())
             .build();
@@ -189,7 +183,7 @@ class McpMemorySearchToolTest {
 
 
     @Test
-    @DisplayName("검색 뒤에도 권한 철회 거절 대체 삭제를 검사하고 버전이 바뀌면 최신 본문을 읽는다")
+    @DisplayName("검색 뒤에도 받지 않는 영역으로 옮김, 거절, 대체, 삭제를 검사하고 버전이 바뀌면 최신 본문을 읽는다")
     void rechecksReadPermissionsAndReturnsCurrentRevision() throws Exception {
         Memory memory = memories.create(user, MemoryScope.USER, TITLE, BODY, false);
         assertThat(searchData(call("memory_search", arguments().put("query", QUERY)))
@@ -200,12 +194,12 @@ class McpMemorySearchToolTest {
         assertThat(latest.path("items").get(0).path("revision").asInt()).isEqualTo(2);
         assertThat(text(call("memory_read", arguments().put("id", memory.id()))))
             .isEqualTo("바뀐 본문");
-        jdbc.update("DELETE FROM agent_memory_collection WHERE agent_id = ?", run.agentId());
+        jdbc.update("UPDATE memory SET collection = 'task-knowledge' WHERE id = ?", memory.id());
         assertUnavailable(memory.id());
         assertThat(searchData(call("memory_search", arguments().put("query", QUERY)))
             .path("items"))
                 .isEmpty();
-        grants.save(AgentMemoryCollection.of(run.agentId(), "core"));
+        jdbc.update("UPDATE memory SET collection = 'core' WHERE id = ?", memory.id());
         jdbc.update("UPDATE memory SET status = 'REJECTED' WHERE id = ?", memory.id());
         assertUnavailable(memory.id());
         jdbc.update("UPDATE memory SET status = 'ACCEPTED' WHERE id = ?", memory.id());

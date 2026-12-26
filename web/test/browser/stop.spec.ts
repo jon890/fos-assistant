@@ -7,7 +7,12 @@ import {
 } from "./fixtures.ts";
 import { startNextCondition } from "./next-condition.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
-import { waitForViewTransition, waitForStartComposer } from "./helpers.ts";
+import {
+  openStart,
+  openAddMenu,
+  waitForViewTransition,
+  waitForStartComposer,
+} from "./helpers.ts";
 
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -15,7 +20,7 @@ const PNG_1X1 = Buffer.from(
 );
 
 async function beginHeldTurn(page: Page, text: string) {
-  await page.goto("/");
+  await openStart(page);
   await page.getByRole("textbox", { name: "메시지" }).fill(text);
   await page.getByRole("button", { name: "보내기" }).click();
 }
@@ -113,7 +118,7 @@ test("중지 단추는 만들던 답을 남기고 실패하면 다시 누를 수
       stopRequests += 1;
       await route.fallback();
     });
-    await page.goto("/");
+    await openStart(page);
     await waitForStartComposer(page);
     await page
       .getByRole("textbox", { name: "메시지" })
@@ -146,7 +151,7 @@ test("중지 단추는 만들던 답을 남기고 실패하면 다시 누를 수
   await test.step("답과 코드 블록의 원문을 복사한다", async () => {
     await startNextCondition(page);
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await page.goto("/");
+    await openStart(page);
     await page.getByRole("textbox", { name: "메시지" }).fill("코드 블록 검사");
     await page.getByRole("button", { name: "보내기" }).click();
     const answerCopy = page.getByRole("button", { name: "답 복사" }).last();
@@ -169,7 +174,7 @@ test("답을 만드는 동안 Esc 로 멈추고 보낸 사진은 내 메시지�
   hermes,
 }, testInfo) => {
   await test.step("실행 중 보낸 사진은 내 메시지에 남고 다음 사진을 고를 수 없다", async () => {
-    await page.goto("/");
+    await openStart(page);
     const uploaded = page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
@@ -191,26 +196,14 @@ test("답을 만드는 동안 Esc 로 멈추고 보낸 사진은 내 메시지�
     await hermes.waitForHeldRun();
     await waitForAnswerFragment(page);
     await expect(page.getByTestId("attachment-input")).toBeDisabled();
-    await expect(
-      page.getByRole("button", { name: "사진 첨부" }),
-    ).toBeDisabled();
-    // 꺼진 「＋」 자리를 눌러도 메뉴가 열리지 않는다.
-    const attachBox = await page
-      .getByRole("button", { name: "사진 첨부" })
-      .boundingBox();
-    expect(attachBox).not.toBeNull();
-    await page.mouse.click(
-      attachBox!.x + attachBox!.width / 2,
-      attachBox!.y + attachBox!.height / 2,
-    );
-    // 열림 상태가 그려질 두 frame 을 보낸 뒤 본다.
-    await page.evaluate(
-      () =>
-        new Promise((done) =>
-          requestAnimationFrame(() => requestAnimationFrame(done)),
-        ),
-    );
-    await expect(page.getByRole("menu")).toHaveCount(0);
+    // 답을 만드는 동안에도 더하기 메뉴는 열리고 사진과 파일만 막힌다(ui-redesign 스펙의 REQ12).
+    const menu = await openAddMenu(page);
+    for (const item of [/^사진/, /^파일/])
+      await expect(menu.getByRole("menuitem", { name: item })).toHaveAttribute(
+        "data-disabled",
+      );
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
     await expect(page.getByTestId("attachment-previews")).toHaveCount(0);
     const sentPhoto = page.getByTestId("user-message").getByRole("img");
     await expect(sentPhoto).toBeVisible();
@@ -226,7 +219,6 @@ test("답을 만드는 동안 Esc 로 멈추고 보낸 사진은 내 메시지�
     });
     await expect(sentPhoto).toBeVisible();
     await expect(page.getByTestId("attachment-input")).toBeEnabled();
-    await expect(page.getByRole("button", { name: "사진 첨부" })).toBeEnabled();
     const attachment = await page.request.get(
       `/api/chat/conversations/${conversationId}/attachments/${attachmentId}`,
     );

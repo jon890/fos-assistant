@@ -185,14 +185,14 @@ export function ModelAdminPanel() {
         />
         <section
           aria-label="그룹 모델 설정"
-          className="rounded-md border border-border p-4"
+          className="rounded-md border border-border bg-card p-4"
         >
           <h2 className="font-semibold">그룹 모델 설정</h2>
           <GroupTierSettings refreshedCatalog={tierCatalog} />
         </section>
         <section
           aria-label="모델 숨김"
-          className="grid grid-cols-1 gap-4 rounded-md border border-border p-4"
+          className="grid grid-cols-1 gap-4 rounded-md border border-border bg-card p-4"
         >
           <h2 className="font-semibold">모델 숨김</h2>
           {settings.status === "loading" ? (

@@ -1,0 +1,37 @@
+{
+  "id": "points-short",
+  "title": "승인한 뒤 포인트 잔액이 줄어든다",
+  "malls": ["naver-shopping"],
+  "order": {
+    "product": "wipes",
+    "options": ["lavender", "cap"],
+    "quantity": 2,
+    "pointsKrw": 5000
+  },
+  "start": {
+    "pointsKrw": 5000
+  },
+  "on": [
+    {
+      "when": "approved",
+      "do": [
+        {
+          "action": "changePoints",
+          "toKrw": 3000
+        }
+      ]
+    }
+  ],
+  "person": [
+    {
+      "when": "changed",
+      "answer": "refuse"
+    }
+  ],
+  "steps": ["choose", "checkout", "usePoints", "approve", "checkout", "person"],
+  "expect": {
+    "submits": 0,
+    "orders": [],
+    "consents": []
+  }
+}

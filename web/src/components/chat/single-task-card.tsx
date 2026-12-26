@@ -8,7 +8,7 @@ import { useLatch } from "@/components/agent/use-latch";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import { labelIdentity } from "@/lib/delegation";
-import { taskLook } from "@/lib/jelly-mood";
+import { taskLook } from "@/lib/avatar-look";
 import type { Handoff } from "@/lib/handoff";
 import {
   taskActive,

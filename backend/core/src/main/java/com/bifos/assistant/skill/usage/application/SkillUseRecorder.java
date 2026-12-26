@@ -1,7 +1,7 @@
 package com.bifos.assistant.skill.usage.application;
 
 import com.bifos.assistant.hermes.application.dto.HermesSkillName;
-import com.bifos.assistant.skill.usage.domain.ExecutionSkillUse;
+import com.bifos.assistant.skill.usage.domain.entity.ExecutionSkillUse;
 import com.bifos.assistant.skill.usage.domain.type.SkillUseSource;
 import com.bifos.assistant.skill.usage.infra.ExecutionSkillUseRepository;
 import java.time.Clock;

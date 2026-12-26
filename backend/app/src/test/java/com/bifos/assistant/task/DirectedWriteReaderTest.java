@@ -1,0 +1,306 @@
+package com.bifos.assistant.task;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.task.directedwrite.application.dto.DirectedWriteScope;
+import com.bifos.assistant.mcp.application.dto.TaskToolInput;
+import com.bifos.assistant.task.application.TaskAgentRequests;
+import com.bifos.assistant.task.domain.type.MissedPolicy;
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
+import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.task.directedwrite.application.DirectedWriteReader;
+import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.task.domain.TaskRun;
+import com.bifos.assistant.task.domain.type.ConversationMode;
+import com.bifos.assistant.task.domain.type.InstructionSource;
+import com.bifos.assistant.task.domain.type.NotifyPolicy;
+import com.bifos.assistant.task.domain.type.TriggerType;
+import com.bifos.assistant.task.infra.TaskRepository;
+import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
+import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.ReflectionTestUtils;
+
+/**
+ * 발화가 시작한 뒤 지시가 시킨 쓰기를 읽어 줄에 적는 것을 실제 DB 와 가짜 Hermes 로 본다(docs/features/proactive/scheduled-write-permission/design.md 의 「시킨 쓰기
+ * 읽기」).
+ */
+@BackendIntegrationTest
+@OverrideProperties("assistant.own-service.hosts=assistant.example")
+class DirectedWriteReaderTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-26T00:00:00Z");
+    private static final String INSTRUCTION = "광고 메일을 휴지통으로 옮겨 줘";
+    private static final String TRASH = "mcp__demo_mail__trash";
+    private static final String ANSWER = "{\"writes\": [\"" + TRASH + "\", \"mcp__demo_mail__send\"]}";
+
+    @Autowired
+    DirectedWriteReader reader;
+
+    @Autowired
+    TaskAgentRequests requests;
+
+    @Autowired
+    HermesRunsClient hermes;
+
+    @Autowired
+    HermesConnectorClient connector;
+
+    @Autowired
+    LoginJudgeExecutions judges;
+
+    @Autowired
+    TestPrimaryAgents primaries;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    ConnectorConnectionRepository connections;
+
+    @Autowired
+    ConnectorBindingRepository bindings;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    TaskRepository tasks;
+
+    @Autowired
+    TaskRunRepository runs;
+
+    private CurrentUser owner;
+    private Agent agent;
+    private Task task;
+    private TaskRun run;
+
+
+    private StubHermesRunsClient stub() {
+        return (StubHermesRunsClient)hermes;
+    }
+
+
+    @BeforeEach
+    void setUp() {
+        clean();
+        stub().reset();
+        stub().willJudge(ANSWER);
+        ConnectorCatalogTimes.expire();
+        when(connector.readCatalog()).thenReturn(List.of(manifest(new ConnectorScheduledWrite("subjects", "ids", "restore"))));
+        AppUser user = users.save(AppUser.of("directed-" + UUID.randomUUID() + "@example.com", "주인", 1L, UserRole.MEMBER));
+        owner = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
+        String code = "directed-" + UUID.randomUUID().toString().substring(0, 8);
+        agent = agents.save(Agent.of(code, "비서", code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION,
+            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id()));
+        primaries.make(user, agent);
+        ConnectorConnection connection = ConnectorConnection.pending(user.id(), "demo-mail", NOW);
+        connection.ready(NOW);
+        ConnectorBinding binding = ConnectorBinding.pending(agent, connections.save(connection), "demo-mail", NOW);
+        binding.ready(NOW);
+        bindings.save(binding);
+        task = Task.create(user.id(), agent.id(), "메일 정리", INSTRUCTION, ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
+        task.reschedule(TriggerType.CRON, "0 9 1 * *", null, Instant.parse("2099-12-01T00:00:00Z"));
+        task.changeMissedPolicy(MissedPolicy.SKIP);
+        task.instructedBy(InstructionSource.SCREEN, true, NOW.minusSeconds(60));
+        task = tasks.save(task);
+        run = TaskRun.queued(task.id(), user.id(), NOW, NOW);
+        run.start(NOW);
+        run = runs.save(run);
+    }
+
+
+    @AfterEach
+    void tearDown() {
+        clean();
+        bindings.deleteAll();
+        connections.deleteAll();
+    }
+
+
+    @Test
+    @DisplayName("지시와 열린 도구만 새 session 에 물어, 목록에 있는 답만 발화 줄에 적고 판단 줄은 보기만 하는 실행으로 남긴다")
+    void recordsDirectedWrites() {
+        assertThat(read()).containsExactly(TRASH);
+
+        assertThat(stored()).containsExactly(TRASH);
+        assertThat(stub().judged()).singleElement().satisfies(sent -> {
+            assertThat(RunSession.withoutTools(sent.sessionId())).isTrue();
+            assertThat(sent.input()).contains(INSTRUCTION, TRASH).doesNotContain("restore\"", "__list", "__send");
+        });
+        AgentExecution judged = judgeRow();
+        assertThat(judged.status()).isEqualTo(ExecutionStatus.SUCCEEDED);
+        assertThat(judged.viewOnly()).isTrue();
+        assertThat(judged.conversationId()).isNull();
+        assertThat(judged.parentExecutionId()).isNull();
+        assertThat(judges.judgeIds(List.of(judged.id()))).containsExactly(judged.id());
+        assertThat(stub().deletedSessions()).extracting(StubHermesRunsClient.SessionLookup::profileName).contains(agent.hermesProfile());
+    }
+
+
+    @Test
+    @DisplayName("열린 도구가 없거나 사용자가 정한 지시가 아니면 모델에게 묻지 않는다")
+    void asksOnlyWhenSomethingCanOpen() {
+        ConnectorCatalogTimes.expire();
+        when(connector.readCatalog()).thenReturn(List.of(manifest(null)));
+        assertThat(read()).isEmpty();
+        assertThat(reader.openTools(owner)).isEmpty();
+
+        ConnectorCatalogTimes.expire();
+        when(connector.readCatalog()).thenReturn(List.of(manifest(new ConnectorScheduledWrite("subjects", "ids", "restore"))));
+        assertThat(reader.openTools(owner)).hasSize(1);
+        Task unknown = tasks.findById(task.id()).orElseThrow();
+        unknown.instructedBy(InstructionSource.ASSISTANT, true, NOW);
+        tasks.saveAndFlush(unknown);
+        assertThat(read()).isEmpty();
+        assertThat(stub().judged()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("판단이 도구를 부른 기록이 있으면 답이 맞아도 버린다")
+    void dropsAnswerThatCalledTool() {
+        stub().willJudge(command -> {
+            assertThat(judges.recordTool(judgeRow().id(), command.sessionId(), "call_1", "web_search", true, 1L)).isTrue();
+            return ANSWER;
+        });
+
+        assertThat(read()).isEmpty();
+        assertThat(stored()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("판단이 실패하거나 모양이 다른 답을 주면 던지지 않고 빈 목록이다")
+    void failureLeavesReadOnly() {
+        stub().willJudge("휴지통으로 옮기라고 했어요");
+        assertThat(read()).isEmpty();
+        assertThat(judgeRow().status()).isEqualTo(ExecutionStatus.FAILED);
+
+        stub().willJudge(command -> null);
+        assertThat(read()).isEmpty();
+        assertThat(stored()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("판단하는 사이에 지시가 바뀌거나 작업을 멈추면 적지 않는다")
+    void dropsAnswerWhenTaskChangedMeanwhile() {
+        stub().willJudge(command -> {
+            Task changed = tasks.findById(task.id()).orElseThrow();
+            changed.edit(changed.agentId(), changed.title(), "메일을 요약해 줘", changed.conversationMode(), changed.notifyPolicy());
+            changed.instructedBy(InstructionSource.SCREEN, true, NOW.plusSeconds(5));
+            tasks.saveAndFlush(changed);
+            return ANSWER;
+        });
+
+        assertThat(read()).isEmpty();
+        assertThat(stored()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("예약을 고친 결과는 이 작업이 쓰는지 읽기만 하는지를 담고, 비서가 적은 지시라 닫혔으면 여는 방법을 준다")
+    void toolResultTellsWhetherTaskWrites() {
+        TaskToolInput rename = new TaskToolInput("광고 메일 정리", null, null, null, null, null);
+
+        assertThat(requests.update(owner, 0L, task.publicId().toString(), rename, false, true).body())
+            .containsEntry("outside_access", "directed_writes").containsEntry("scheduled_writes", List.of("휴지통으로 옮기기"));
+
+        Task written = tasks.findById(task.id()).orElseThrow();
+        written.instructedBy(InstructionSource.ASSISTANT, true, NOW);
+        tasks.saveAndFlush(written);
+        assertThat(requests.update(owner, 0L, task.publicId().toString(), rename, false, true).body())
+            .containsEntry("outside_access", "read_only").doesNotContainKey("scheduled_writes")
+            .extractingByKey("message").asString().contains("할 일로 남긴다고 알린다", "묻지 않고 한다고 말하지 않는다", "작업 화면에서 지시를 보고 확인하거나 고쳐야");
+    }
+
+
+    @Test
+    @DisplayName("지켜보기, 에이전트에게 맡기는 지시, 보이지 않는 문자가 든 지시는 사용자가 정한 때가 있어도 읽기만 하고 여는 방법을 주지 않는다")
+    void neverOpensOtherTasks() {
+        Task watch = Task.watch(owner.id(), agent.id(), "표 지켜보기", "표가 나오면 알려 줘", List.of(1L));
+        ReflectionTestUtils.setField(watch, "userInstructedAt", NOW);
+        assertThat(DirectedWriteScope.of(watch).openable()).isFalse();
+        TaskToolInput rename = new TaskToolInput("이름", null, null, null, null, null);
+
+        for (String instruction : List.of("/메일 비서 · clean 광고를 정리해 줘", "메일을 요약해 줘\u200B광고를 지워 줘")) {
+            Task changed = tasks.findById(task.id()).orElseThrow();
+            changed.edit(changed.agentId(), changed.title(), instruction, changed.conversationMode(), changed.notifyPolicy());
+            changed.instructedBy(InstructionSource.SCREEN, true, NOW.minusSeconds(60));
+            tasks.saveAndFlush(changed);
+
+            assertThat(requests.update(owner, 0L, task.publicId().toString(), rename, false, true).body()).as(instruction)
+                .containsEntry("outside_access", "read_only").doesNotContainKeys("scheduled_writes", "message");
+            assertThat(reader.read(owner, run.id(), instruction, false)).as(instruction).isEmpty();
+        }
+        assertThat(stub().judged()).isEmpty();
+    }
+
+
+    private List<String> read() {
+        return reader.read(owner, run.id(), INSTRUCTION, false);
+    }
+
+
+    private List<String> stored() {
+        return runs.findById(run.id()).orElseThrow().directedWrites();
+    }
+
+
+    private AgentExecution judgeRow() {
+        return executions.findAll().stream().filter(row -> owner.id().equals(row.userId())).findFirst().orElseThrow();
+    }
+
+
+    private void clean() {
+        runs.deleteAll();
+        tasks.deleteAll();
+    }
+
+
+    private static ConnectorManifest manifest(ConnectorScheduledWrite opened) {
+        return new ConnectorManifest("demo-mail", "검사용 메일", "", List.of(), "list", "demo-mail", 2, List.of(
+            new ConnectorTool("list", "READ", "none", null, null),
+            new ConnectorTool("send", "WRITE", "required", "보내기", null),
+            new ConnectorTool("trash", "WRITE", "required", "휴지통으로 옮기기", null, List.of(), "메일을 휴지통으로 옮긴다", null, null, false, null, false, false, false,
+                false, List.of(), opened)),
+            List.of(), null, false, false, null, null, null);
+    }
+}

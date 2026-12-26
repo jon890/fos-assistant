@@ -212,7 +212,7 @@ public enum ErrorCode {
      * (ADR-20261120 / link-image-source). 풀리지 않는 이름과 막힌 주소를 가르지 않는다. 가르면 서버 쪽 DNS 의 내부 이름을 알아낼 수 있다.
      */
     IMAGE_SOURCE_LINK_BLOCKED(HttpStatus.UNPROCESSABLE_ENTITY),
-    /** 링크가 받는 사진 형식이 아니고 페이지에 대표 사진도 없거나, 대표 사진이 받는 형식이 아니다. */
+    /** 링크가 받는 사진 형식이 아니고 페이지에 사진 후보도 없거나, 후보를 모두 받지 못했다. */
     IMAGE_SOURCE_LINK_NO_IMAGE(HttpStatus.UNPROCESSABLE_ENTITY),
     /** 링크의 사진이 받기 상한을 넘는다. */
     IMAGE_SOURCE_LINK_TOO_LARGE(HttpStatus.UNPROCESSABLE_ENTITY),
@@ -401,6 +401,8 @@ public enum ErrorCode {
     TASK_WATCH_BLOCKED(HttpStatus.CONFLICT),
     /** 지켜보기의 지시문은 대화에서만 바꾼다. */
     TASK_WATCH_INSTRUCTION_LOCKED(HttpStatus.CONFLICT),
+    /** 예약 작업의 지시에 화면에 보이지 않는 문자가 있다. 사용자가 보지 못한 글을 확인하게 되므로 저장하지 않는다. */
+    TASK_INSTRUCTION_HIDDEN_CHARACTERS(HttpStatus.BAD_REQUEST),
     /** 예약 작업의 시각을 읽지 못했거나, 다음 시각이 없거나, 최소 간격보다 짧거나, 이미 지났다(ADR-079). */
     TASK_SCHEDULE_INVALID(HttpStatus.BAD_REQUEST),
     /** 아침 브리핑 줄의 서비스 지침 칸을 풀지 못해 고칠 수 없다(briefing-personalization 설계 「저장」). */
@@ -431,6 +433,8 @@ public enum ErrorCode {
     BROWSER_BUSY(HttpStatus.CONFLICT),
     /** 컨테이너를 만들거나 켰지만 CDP 가 답하지 않았다. 남은 컨테이너는 지우고 {@code FAILED} 로 둔다. */
     BROWSER_START_FAILED(HttpStatus.BAD_GATEWAY),
+    /** 브라우저를 관리하는 proxy 에 닿지 못했거나 답을 받지 못했다. 배포로 proxy 가 다시 만들어지는 동안이 그렇다. 조금 뒤 다시 시도할 수 있다. */
+    BROWSER_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE),
     /** 요청자에게 브라우저가 이미 있다. 사용자 하나에 브라우저 하나다. */
     BROWSER_EXISTS(HttpStatus.CONFLICT),
     /** proxy 가 컨테이너를 멈추거나 지우지 못했다. 줄은 {@code FAILED} 로 두고 다시 끌 수 있다. */

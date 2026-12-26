@@ -78,7 +78,7 @@ export function ResponseTimeBundles({
 }) {
   return (
     <>
-      <Table className="hidden text-left md:table">
+      <Table className="hidden rounded-md bg-card text-left md:table">
         <TableHeader className="text-xs">
           <TableRow className="hover:bg-transparent">
             <TableHead>묶음</TableHead>

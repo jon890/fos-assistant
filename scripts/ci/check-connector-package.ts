@@ -4,7 +4,7 @@
 // 묶음 안 자리는 저장소 경로와 달리 hermes/connectors/<id>/ 다(connectors/package.ts 의 BUNDLE_DIR).
 // 커리어 플러그인의 의존성(plugin/, scripts/)은 CI 가 이 스크립트 앞에서 설치한다.
 //
-// 사용법: bun scripts/ci/check-connector-package.ts (CI 의 hermes-connectors job 은 Bun 만 준비한다)
+// 사용법: bun scripts/ci/check-connector-package.ts (CI 의 hermes-python job 이 부르고, 그 job 은 Node 를 준비하지 않는다)
 // 종료 코드는 처음 실패한 명령의 종료 코드다. 실패하면 생성 파일을 원래 상태로 돌린다.
 import { spawnSync } from "node:child_process";
 import {

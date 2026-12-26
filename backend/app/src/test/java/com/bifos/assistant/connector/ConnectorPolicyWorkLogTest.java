@@ -221,7 +221,7 @@ class ConnectorPolicyWorkLogTest {
         assertThat(rows()).hasSize(1);
         assertThat(row.get("kind")).isEqualTo("WRITE");
         assertThat(row.get("target")).isEqualTo("검사용 메모");
-        assertThat(row.get("summary")).isEqualTo("검사용 메모 에서 메모 쓰기를 했다");
+        assertThat(row.get("summary")).isEqualTo("검사용 메모에서 메모 쓰기를 했다");
         assertThat(row.get("agent_name")).isEqualTo("기록 비서");
         assertThat(row.get("result")).isEqualTo("DONE");
         String raw = opened(row);
@@ -240,7 +240,7 @@ class ConnectorPolicyWorkLogTest {
         assertThat(rows()).singleElement().satisfies(row -> {
             assertThat(row.get("kind")).isEqualTo("WRITE");
             assertThat(row.get("result")).isNull();
-            assertThat(row.get("summary")).isEqualTo("검사용 메모 에서 메모 쓰기를 했다");
+            assertThat(row.get("summary")).isEqualTo("검사용 메모에서 메모 쓰기를 했다");
             assertThat(opened(row)).contains("안녕").doesNotContain("hunter2-secret");
         });
         ConnectorPolicyAnswer replayed = ask(callId, WRITE);
@@ -342,7 +342,7 @@ class ConnectorPolicyWorkLogTest {
 
         assertThat(rows()).singleElement().satisfies(row -> {
             assertThat(row.get("kind")).isEqualTo("SEND");
-            assertThat(row.get("summary")).isEqualTo("검사용 메모 에서 메모 보내기를 했다");
+            assertThat(row.get("summary")).isEqualTo("검사용 메모에서 메모 보내기를 했다");
         });
     }
 

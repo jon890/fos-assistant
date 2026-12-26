@@ -15,6 +15,7 @@
 //   node infra/local/local-stack.ts rest codex|grok... # 모든 슬롯에서 그 공용 계정을 쉬게 한다. resume 으로 푼다
 //   node infra/local/local-stack.ts compose <인자...> # 같은 env 파일로 docker compose 를 그대로 부른다
 //   node infra/local/local-stack.ts --slot <이름> remove # 기본 슬롯이 아닌 슬롯을 내리고 그 데이터와 번호를 지운다
+//   node infra/local/local-stack.ts remove-owned <워크트리 절대 경로>... # 그 워크트리가 주인인 내려간 슬롯을 remove 로 지우고 빌드 캐시 상한을 본다. orch 의 정리 핸들러가 부른다
 //   node infra/local/local-stack.ts langfuse up|down|status  # 로컬 Langfuse 를 켜고 끈다. 켜면 모든 에이전트 profile 의 모델 호출이 거기 남는다
 //
 // 어느 명령이든 `--slot <이름>` 을 주면 그 슬롯의 스택을 다룬다. 없으면 메인 체크아웃에서는 기본 슬롯이고, 연결된 워크트리에서는 멈춘다. 슬롯은 README 의 "슬롯" 이 갖는다.
@@ -22,7 +23,7 @@
 import { spawnSync } from "node:child_process";
 
 import { DockerHostError } from "./docker/docker-host.ts";
-import { watchRoute } from "./model-account/provider-route.ts";
+import { watchRoute } from "./model-account/route-watch.ts";
 import { LocalApiError } from "./shared/api.ts";
 import {
   DATA_ROOT,
@@ -43,6 +44,7 @@ import {
 } from "./stack/model-route.ts";
 import { openWeb } from "./stack/open-web.ts";
 import { StackError, log } from "./stack/process.ts";
+import { removeOwnedSlots } from "./stack/remove-owned.ts";
 import { resetDb, resetSlotUser } from "./stack/reset.ts";
 import { logs, status } from "./stack/status.ts";
 import { down, removeSlot } from "./stack/tear-down.ts";
@@ -106,7 +108,7 @@ export {
 export { type TearDownSteps, tearDown } from "./stack/tear-down.ts";
 export { parseUpArgs, pyYamlProblem } from "./stack/up.ts";
 
-const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps] [--take-over] [--no-reattach]|down|open [경로] [--file-only]|reset-db [--take-over] [--no-reattach]|reset-user <admin|evaluation|메일 주소> [--keep-connections]|wait-connections [연결 id...] [--minutes <분>]|status|logs <서비스> [--follow]|login codex/grok|rest <codex|grok>...|resume <codex|grok>...|compose <인자...>|remove|langfuse up|down [--take-over]|langfuse status>
+const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps] [--take-over] [--no-reattach]|down|open [경로] [--file-only]|reset-db [--take-over] [--no-reattach]|reset-user <admin|evaluation|메일 주소> [--keep-connections]|wait-connections [연결 id...] [--minutes <분>]|status|logs <서비스> [--follow]|login codex/grok|rest <codex|grok>...|resume <codex|grok>...|compose <인자...>|remove|remove-owned <워크트리 절대 경로>...|langfuse up|down [--take-over]|langfuse status>
 슬롯: ${SLOT.name} (없으면 기본 슬롯. 연결된 워크트리에서는 꼭 적고, 기본 슬롯은 default 다. FOS_LOCAL_SLOT 으로도 준다. langfuse 는 기본 슬롯만 쓴다)
 서비스: ${SERVICES.join(", ")}
 사용자 파일: ${USER_ENV_FILE} (FOS_LOCAL_ENV 로 바꾼다)
@@ -153,6 +155,9 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     case "remove":
       removeSlot();
+      return 0;
+    case "remove-owned":
+      removeOwnedSlots(rest);
       return 0;
     case "langfuse":
       return langfuse(rest);

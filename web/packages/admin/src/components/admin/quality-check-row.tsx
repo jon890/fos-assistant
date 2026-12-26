@@ -92,7 +92,7 @@ function FeatureLine({ result }: { result: QualityFeatureResult }) {
         {result.executionIds.map((id) => (
           <Link
             key={id}
-            href={`/admin/quality/executions/${id}`}
+            href={`/admin/quality/deploy-checks/executions/${id}`}
             prefetch={false}
             className="underline underline-offset-4"
           >
@@ -127,7 +127,10 @@ export function QualityCheckRow({
           ? PARTLY_ENVIRONMENT
           : STATUS.FAILED;
   return (
-    <li data-testid="quality-check" className="rounded-md border border-border">
+    <li
+      data-testid="quality-check"
+      className="rounded-md border border-border bg-card"
+    >
       <details
         className="group"
         open={check.status === "FAILED" ? true : undefined}

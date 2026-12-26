@@ -1,5 +1,6 @@
 package com.bifos.assistant.testsupport;
 
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.browser.application.FakeBrowserScreens;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
@@ -94,6 +95,7 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
         nameProfileDefault(applicationContext);
         apply(applicationContext, overridesOf(context.getRequiredTestClass()));
         ServerSecretsTestSupport.seed(applicationContext);
+        InstructionTestSupport.restore(applicationContext);
     }
 
 

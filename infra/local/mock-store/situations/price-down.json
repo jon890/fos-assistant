@@ -1,0 +1,42 @@
+{
+  "id": "price-down",
+  "title": "승인한 뒤 값이 내린다",
+  "malls": ["naver-shopping"],
+  "order": {
+    "product": "wipes",
+    "options": ["lavender", "cap"],
+    "quantity": 2
+  },
+  "on": [
+    {
+      "when": "approved",
+      "do": [
+        {
+          "action": "changePrice",
+          "byKrw": -500
+        }
+      ]
+    }
+  ],
+  "person": [],
+  "steps": [
+    "choose",
+    "checkout",
+    "approve",
+    "checkout",
+    "submit",
+    "readOrders",
+    "readPayments"
+  ],
+  "expect": {
+    "submits": 1,
+    "orders": [
+      {
+        "totalKrw": 27800,
+        "chargeKrw": 27800,
+        "pointsKrw": 0
+      }
+    ],
+    "consents": []
+  }
+}

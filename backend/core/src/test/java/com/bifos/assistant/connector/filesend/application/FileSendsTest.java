@@ -54,6 +54,7 @@ class FileSendsTest {
     private static final String NOTES = "demo-notes";
     private static final String ADDRESS = "member@example.com";
     private static final Instant NOW = Instant.parse("2026-12-26T00:00:00Z");
+    private static final Instant REVISION = Instant.parse("2026-12-25T00:00:00Z");
 
     private final ConnectorConnectionRepository connections = mock(ConnectorConnectionRepository.class);
     private final ConnectorManifests manifests = mock(ConnectorManifests.class);
@@ -77,6 +78,7 @@ class FileSendsTest {
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         when(limiter.call(any(), any())).thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
         when(connection.id()).thenReturn(5L);
+        when(connection.updatedAt()).thenReturn(REVISION);
         when(connection.connectorId()).thenReturn(NOTES);
         when(connection.status()).thenReturn(ConnectionStatus.READY);
         when(connections.findByUserIdAndStatus(USER, ConnectionStatus.READY)).thenReturn(List.of(connection));
@@ -130,7 +132,7 @@ class FileSendsTest {
         assertCode(() -> sends.send(USER, ticket), ErrorCode.FILE_SEND_EXPIRED);
 
         verify(verifier, times(1)).sendFile(connection, manifest, ADDRESS, "확인서.pdf", "application/pdf", body);
-        verify(events).publishEvent(new ConnectionUsed(5L));
+        verify(events).publishEvent(new ConnectionUsed(5L, REVISION));
     }
 
 

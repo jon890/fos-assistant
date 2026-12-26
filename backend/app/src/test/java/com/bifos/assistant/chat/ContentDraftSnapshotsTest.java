@@ -153,7 +153,6 @@ class ContentDraftSnapshotsTest extends ContentDraftFixture {
         bindings.deleteById(binding.id());
         connections.deleteById(binding.connection().id());
         executions.deleteById(origin.id());
-        jdbc.update("delete from agent_memory_collection where agent_id=?", binding.agent().id());
         agents.deleteById(binding.agent().id());
         people.deleteById(person.id());
     }

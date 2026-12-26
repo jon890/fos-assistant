@@ -4,7 +4,6 @@ import com.bifos.assistant.shared.domain.CreatedAtEntity;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -18,6 +17,8 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
  * 자동 turn 하나가 부모 대화에 넘긴 결과들의 묶음과 그 마지막 전달 시도다(ADR-075, ADR-20261202 / table-drop-steps).
@@ -55,7 +56,7 @@ public class ResultDelivery extends CreatedAtEntity {
     private Instant updatedAt;
 
     /** 묶음에 든 결과들이다. 넣은 순서다. */
-    @Convert(converter = DeliveryItemsConverter.class)
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "items_json", nullable = false, columnDefinition = "TEXT")
     @Getter(AccessLevel.NONE)
     private DeliveryItems items;
@@ -153,15 +154,9 @@ public class ResultDelivery extends CreatedAtEntity {
     }
 
 
-    /** 묶음에 든 결과들이다. 넣은 순서다. 저장된 글을 읽지 못하면 비어 있다. */
+    /** 묶음에 든 결과들이다. 넣은 순서다. */
     public List<DeliveryItem> items() {
         return items.items();
-    }
-
-
-    /** 저장된 글이다. 칸의 모양을 확인하는 검사가 쓴다. */
-    public String itemsJson() {
-        return items.json();
     }
 
 

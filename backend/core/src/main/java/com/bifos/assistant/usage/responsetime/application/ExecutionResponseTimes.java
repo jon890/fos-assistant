@@ -19,8 +19,8 @@ import com.bifos.assistant.usage.responsetime.domain.PrepBreakdown;
 import com.bifos.assistant.usage.responsetime.domain.PrepPart;
 import com.bifos.assistant.usage.responsetime.domain.ResponseTimeRecord;
 import com.bifos.assistant.usage.responsetime.domain.SentInstructions;
-import com.bifos.assistant.usage.responsetime.infra.ResponseTimeBundleQueries;
-import com.bifos.assistant.usage.responsetime.infra.ResponseTimeRepository;
+import com.bifos.assistant.usage.responsetime.infra.repository.ResponseTimeBundleQueries;
+import com.bifos.assistant.usage.responsetime.infra.repository.ResponseTimeRepository;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -107,7 +107,7 @@ public class ExecutionResponseTimes {
     private static PrepTimes prep(PrepBreakdown prep) {
         return prep == null
             ? null
-            : new PrepTimes(prep.part(PrepPart.WAIT), prep.parts().get(PrepPart.SUMMARY), prep.part(PrepPart.SAVE), prep.part(PrepPart.CONTEXT),
+            : new PrepTimes(prep.part(PrepPart.WAIT), prep.summary(), prep.part(PrepPart.SAVE), prep.part(PrepPart.CONTEXT),
                 prep.part(PrepPart.MEMORY), prep.part(PrepPart.TIER), prep.other(), prep.total());
     }
 }

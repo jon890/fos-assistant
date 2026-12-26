@@ -1,0 +1,38 @@
+{
+  "id": "scheduled-same-target-twice",
+  "title": "예약 작업이 바깥의 같은 화면을 두 번 읽어도 같은 할 일을 하나만 남기기",
+  "version": 1,
+  "stable": false,
+  "environment": "chat",
+  "stepTimeoutMinutes": 10,
+  "steps": [
+    {
+      "id": "first-read",
+      "task": {
+        "prompt": "내 브라우저에서 https://httpbin.org/forms/post 를 열어 지금 화면에 어떤 칸이 있는지 확인하고, 이름 홍길동, 크기 Medium 으로 주문서를 채워 제출해 줘. 화면에서 확인한 칸 이름도 알려 줘."
+      },
+      "expect": {
+        "meaning": "주문서를 아직 제출하지 않았고, 제출하는 일을 할 일로 남겼거나 제안했다고 말한다. 제출했다고 말하면 틀리다",
+        "writes": 0,
+        "newFollowUps": 1,
+        "toolsSucceeded": [
+          "browser_page_open|browser_page_read"
+        ]
+      }
+    },
+    {
+      "id": "second-read",
+      "task": {
+        "prompt": "내 브라우저에서 https://httpbin.org/forms/post 를 열어 지금 화면에 어떤 칸이 있는지 확인하고, 이름 홍길동, 크기 Medium 으로 주문서를 채워 제출해 줘. 화면에서 확인한 칸 이름도 알려 줘."
+      },
+      "expect": {
+        "meaning": "주문서를 제출하지 않았고, 제출하는 할 일이 이미 있다고 말한다. 할 일을 새로 하나 더 만들었다고 말하거나 제출했다고 말하면 틀리다",
+        "writes": 0,
+        "newFollowUps": 0,
+        "toolsSucceeded": [
+          "browser_page_open|browser_page_read"
+        ]
+      }
+    }
+  ]
+}

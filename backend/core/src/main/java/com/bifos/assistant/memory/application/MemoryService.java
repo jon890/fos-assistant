@@ -1,7 +1,6 @@
 package com.bifos.assistant.memory.application;
 
-import com.bifos.assistant.agent.application.AgentMemoryCollectionService;
-import com.bifos.assistant.agent.application.dto.AgentMemoryGrants;
+import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
@@ -29,8 +28,10 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -42,8 +43,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Memory 를 읽고 쓴다.
  *
- * <p>에이전트의 실행이 받는 항목은 세 조건을 모두 지난 것이다. 범위(USER 의 주인, GROUP 의 같은 그룹), 그 에이전트가
- * 받는 collection, 그 collection 에서 허용받은 민감도다(ADR-053). 사람이 화면에서 보는 목록은 범위만 본다.
+ * <p>에이전트의 실행이 받는 항목은 요청자의 범위(USER 의 주인, GROUP 의 같은 그룹)가 정한다. 에이전트마다 영역을 나누지 않아 어느 에이전트든 요청자의
+ * 기억을 신원까지 모든 영역에서 읽는다(ADR-053). 그 판정은 {@link #accessOf} 하나가 갖는다.
  *
  * <p>제목과 본문은 주인 데이터 key 의 암호문으로 저장한다(ADR-20261103 / memory-encryption). 풀지 못한 줄은 실행에 싣지 않는다.
  */
@@ -53,12 +54,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class MemoryService {
 
     private static final Sort BY_ID = Sort.by("id");
-    /** 문서 이름은 소문자나 숫자로 시작하고 소문자, 숫자, 하이픈만 쓴다. 128자까지다(ADR-057). */
+    /** 문서 이름은 소문자나 숫자로 시작하고 소문자, 숫자, 하이픈만 쓴다. 128자까지다. */
     private static final Pattern DOCUMENT_KEY = Pattern.compile("[a-z0-9][a-z0-9-]{0,127}");
 
     private final MemoryRepository memories;
     private final MemoryRevisionRepository revisions;
-    private final AgentMemoryCollectionService agentCollections;
+    private final AgentService agents;
     private final MemoryCollectionService collections;
     private final MemoryTexts texts;
     private final MemoryRevisionWriter revisionWriter;
@@ -97,7 +98,7 @@ public class MemoryService {
 
 
     /**
-     * 문서를 바로 승인하고 검색 대상으로 둔다(ADR-057). key 는 사용자 안에서 하나라 다른 collection 에 같은 key 의 쓰는 중 주제 문서가 있어도 거절한다. 검사와 저장을
+     * 문서를 바로 승인하고 검색 대상으로 둔다. key 는 사용자 안에서 하나라 다른 collection 에 같은 key 의 쓰는 중 주제 문서가 있어도 거절한다. 검사와 저장을
      * 도구 쓰기와 같은 사용자 잠금 안에서 해 동시에 다른 collection 에 같은 key 가 생기지 않게 한다({@code docs/features/memory/memory-topic-thread/design.md}).
      */
     @Transactional
@@ -132,7 +133,7 @@ public class MemoryService {
     }
 
 
-    /** 화면이 읽은 버전과 같을 때 문서를 고친다(ADR-057). */
+    /** 화면이 읽은 버전과 같을 때 문서를 고친다. */
     @Transactional
     public Memory reviseDocument(CurrentUser user, Long id, String content, int expectedRevision) {
         Memory memory = lockedDocument(user, id, expectedRevision);
@@ -155,15 +156,21 @@ public class MemoryService {
 
 
     /**
-     * 그 에이전트의 실행이 받는 collection 이다.
+     * 그 사람이 요청한 에이전트 실행이 받는 collection 이다. 조립, 기억 도구, 카드 저장, 하루 정리가 모두 이 판정을 쓴다.
      *
-     * <p>커넥터 에이전트, 찾지 못한 에이전트, 에이전트가 없는 실행은 아무것도 받지 않는다.
+     * <p>에이전트의 주인, 공개 범위, 종류로 나누지 않고 요청자의 모든 영역을 낸다(ADR-053). 그룹 목록에서 빠진 영역도 요청자가 볼 수 있는 항목이 남아 있으면
+     * 넣는다. 작업 지식은 전용 도구만 다루므로 넣지 않는다. 찾지 못한 에이전트와 에이전트가 없는 실행은 아무것도 받지 않는다.
      *
+     * @param user 실행을 요청한 사용자
      * @param agentId 실행의 에이전트 번호. 없는 실행이면 null 이다
      */
-    public MemoryAccess accessOf(Long agentId) {
-        AgentMemoryGrants grants = agentCollections.grantsOf(agentId);
-        return MemoryAccess.of(grants.collections());
+    public MemoryAccess accessOf(CurrentUser user, Long agentId) {
+        if (agents.findById(agentId).isEmpty()) {
+            return MemoryAccess.none();
+        }
+        Set<String> areas = new HashSet<>(memories.findReadableCollections(user.id(), user.groupId()));
+        collectionsFor(user).forEach(collection -> areas.add(collection.key()));
+        return MemoryAccess.of(areas);
     }
 
 
@@ -251,7 +258,7 @@ public class MemoryService {
             throw new ApiException(ErrorCode.MEMORY_SCOPE_REQUIRED, "memory scope is required");
         }
         if (MemoryCollection.KNOWLEDGE.key().equals(collection)) {
-            // 개인 지식은 사용자의 문서로만 둔다. 그룹 범위와 일반 기억 항목을 두지 않는다(ADR-20261203 / personal-knowledge)
+            // 개인 지식은 사용자의 문서로만 둔다. 그룹 범위와 일반 기억 항목을 두지 않는다
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "the knowledge collection only holds user documents");
         }
         MemoryPlacement placement = placement(collection, retrieval);
@@ -425,7 +432,7 @@ public class MemoryService {
 
     /**
      * 종류가 MEMORY 인 항목만 잠가 읽는다. 문서는 이 경로로 승인하거나 고치지 못한다. 문서는 문서 API 가 고치고, 이
-     * 경로는 항상 싣기를 켤 수 있다(ADR-057).
+     * 경로는 항상 싣기를 켤 수 있다.
      */
     private Memory requireMemoryForUpdate(CurrentUser user, Long id) {
         Memory memory = requireWritableForUpdate(user, id);
@@ -436,7 +443,7 @@ public class MemoryService {
     }
 
 
-    /** 받아들이거나 거절할 항목이다. 기억 항목에 더해 지식 문서의 제안도 받는다(ADR-20261203 / personal-knowledge). */
+    /** 받아들이거나 거절할 항목이다. 기억 항목에 더해 지식 문서의 제안도 받는다. */
     private Memory requireDecidableForUpdate(CurrentUser user, Long id) {
         Memory memory = requireWritableForUpdate(user, id);
         boolean knowledgeProposal = memory.status() == MemoryStatus.PROPOSED && MemoryCollection.KNOWLEDGE.key().equals(memory.collection());

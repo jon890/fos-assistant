@@ -9,7 +9,7 @@
 스펙은 [spec.md](spec.md)(사용자 확인 2026-12-08)다. 이 문서는 PR1(backend 와 Hermes 도구 안내)과 PR2(web 과 그 API)의 경계와 상세를 갖는다.
 지금 코드에는 탭마다 판정하는 "에이전트가 쥔 탭"과 비서끼리의 차례 줄이 따로 있다. 앞의 것은 [browser-cowork 설계](../browser-cowork/design.md) 의 "PR2 에이전트가 쥔 탭" 이, 뒤의 것은 [큰 작업 카드 설계](../../agent/multi-task-card/design.md) 의 "브라우저 차례" 절이 갖는다.
 이 설계는 그 둘 위에 "브라우저의 주인" 판정 하나를 두고, 비서 일마다 탭 하나를 쓰고 닫게 한다.
-결정의 이유와 기각한 대안은 [ADR-20261208 / browser-owner](../../../adr/ADR-20261208-browser-owner.md)(주인 판정)와 [ADR-20261208 / browser-work-tabs](../../../adr/ADR-20261208-browser-work-tabs.md)(비서 일의 탭 수명)가 갖는다.
+결정의 이유와 기각한 대안은 [ADR-20261208 / browser-owner](../../../adr/ADR-20261208-browser-owner.md)(주인 판정)와 [ADR-20261210 / browser-single-screen](../../../../browser-image/docs/adr/ADR-20261210-browser-single-screen.md)(화면 하나)이 갖는다.
 코드 근거는 이 설계를 쓸 때의 main(브라우저 되살리기 상한 [#1513](https://github.com/jon890/fos-assistant/pull/1513) 이 머지된 뒤)이다. 계획 단계는 그때의 최신 main 으로 이 문서의 클래스와 호출 자리를 다시 맞춘다.
 
 ## 요구사항 연결
@@ -87,7 +87,7 @@ BrowserOwnership.owner(userId) =
 
 - **중계**(`BrowserGateway.open`, `watchHuman`, `created`): 지금 순서를 그대로 둔다. 사람 차지면 423 과 4423 이 먼저이고, 그다음 Control Plane 이 로그인 칸을 채우는 중이면 409 `BROWSER_LOGIN_BUSY` 다. 저장 로그인 다시 로그인은 비서 일이 차례를 쥔 채 하므로 사람 차지가 아니고 지금처럼 409 를 받는다(대화 안 로그인 설계 DECISION5 그대로). 사람 차지 동안은 차례 줄이 비서의 플러그인 호출을 판정에서 먼저 막으므로 중계의 거절은 방어다. 사람 차지가 시작되는 순간(넘기기 카드가 열린 때 포함) 열린 중계 연결을 닫는다(`BrowserHumanHold.kick` 을 `BrowserOwnerChanged` 에서 부른다). 다만 넘기기 카드만 열린 동안(가져오기 없음)은 Control Plane 의 연결 확인이 쓰는 호출 표식은 거절하지 않고 플러그인 설치에 넣은 바인딩 표식만 거절한다. 로그인 카드의 "다 했어요" 가 카드를 닫기 전에 그 연결 확인을 돌리기 때문이다. 비서의 플러그인 호출은 바인딩 표식을 쓰므로, 카드가 열리기 전에 판정을 지난 호출이 끊긴 뒤 다시 붙으려 해도 중계가 막는다. 연결 확인이 만든 탭은 확인이 도는 동안 에이전트가 쥔 탭이다.
 - **Control Plane 브라우저 도구**(`BrowserTabControl`, `BrowserPageActs`, `BrowserHtmlRead`): 지금 `holds.held` 를 `BrowserOwnership.human` 으로 바꾼다.
-- **카드에서 사람이 하는 로그인**(스펙 DECISION19): 로그인 카드의 요청(아이디와 비밀번호 넣기, 화면 조작, 다시 시도, 방법 고르기)이 부르는 `LoginFill`, `LoginElements`, `BrowserLoginDriver` 의 사람 잠금 확인을 뺀다. 사람이 누른 것이다. 비서의 저장 로그인 다시 로그인(`BrowserRelogin`, `ProviderRelogin`)은 비서 일이 차례를 쥔 채 부르므로 사람이 가져갔으면 지금처럼 건너뛴다. 넘기기 카드의 사람 차지는 보지 않는다. 차례를 쥔 동안 열린 카드는 그 일이 띄운 로그인 카드뿐이라(승인한 주문서 채우기가 로그인 카드를 적은 뒤 저장 로그인으로 다시 해 본다) 그 카드로 막으면 다시 로그인이 늘 건너뛰어진다.
+- **카드에서 사람이 하는 로그인**(스펙 DECISION19): 로그인 카드의 요청(아이디와 비밀번호 넣기, 화면 조작, 다시 시도, 방법 고르기)이 부르는 `LoginFill`, `LoginElements`, `BrowserLoginDriver` 의 사람 잠금 확인을 뺀다. 사람이 누른 것이다. 비서의 저장 로그인 다시 로그인(`BrowserRelogin`, `ProviderRelogin`)은 비서 일이 차례를 쥔 채 부른다. 시작한 뒤 사람이 카드의 원격 화면을 열면 저장한 값을 더 넣거나 누르지 않고 멈춘다. 승인한 실행이 도는 동안 보기 전용으로 연 화면과, 카드가 열려 있기만 한 사람 차지는 보지 않는다. 차례를 쥔 동안 열린 카드는 그 일이 띄운 로그인 카드뿐이라(승인한 주문서 채우기가 로그인 카드를 적은 뒤 저장 로그인으로 다시 해 본다) 그 카드로 막으면 다시 로그인이 늘 건너뛰어진다.
 - **되살리기**(`UserBrowserRevival`): 지금 "사람이 쥐고 있다" 면 다시 켜지 않는 자리를 사람 차지 판정으로 넓힌다. 되살리기는 비서 도구가 부르므로 사람 차지 동안은 부를 일이 없고, 이 확인은 방어다.
 
 ### 차례 줄의 바뀜
@@ -447,8 +447,8 @@ PR1 은 모델 도구 안내를 바꾸므로 구현 PR 에 `검사:전체` 라�
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 이 설계의 DECISION1~DECISION4, DECISION7, DECISION13 | architecture | [ADR-20261208 / browser-owner](../../../adr/ADR-20261208-browser-owner.md). [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md) 의 쥔 탭, 사람이 쥔 동안의 거절, 10분 풀림과 [ADR-20261205 / browser-turn](../../../../backend/docs/adr/ADR-20261205-browser-turn.md) 의 로그인 5분, "사람은 줄 밖", 승인 실행이 차례를 청하지 않는 것을 개정한다 | 이 문서의 "주인 판정", "차례 줄의 바뀜", "승인한 실행의 줄 서기" |
-| 이 설계의 DECISION9~DECISION12 | architecture | [ADR-20261208 / browser-work-tabs](../../../adr/ADR-20261208-browser-work-tabs.md) | 이 문서의 "비서 일의 탭", "탭을 닫는 때" |
+| 이 설계의 DECISION1~DECISION4, DECISION7, DECISION13 | architecture | [ADR-20261208 / browser-owner](../../../adr/ADR-20261208-browser-owner.md). [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md) 의 쥔 탭, 사람이 쥔 동안의 거절, 10분 풀림과 [ADR-20261205 / browser-turn](../../../../browser-image/docs/adr/ADR-20261205-browser-turn.md) 의 로그인 5분, "사람은 줄 밖", 승인 실행이 차례를 청하지 않는 것을 개정한다 | 이 문서의 "주인 판정", "차례 줄의 바뀜", "승인한 실행의 줄 서기" |
+| 이 설계의 DECISION9~DECISION12 | architecture | 구현하지 않았다. [ADR-20261210 / browser-single-screen](../../../../browser-image/docs/adr/ADR-20261210-browser-single-screen.md) 이 대신한다 | [브라우저 화면 하나 스펙](../browser-single-screen/spec.md) |
 | 이 설계의 DECISION5, DECISION6, DECISION8, DECISION14~DECISION18, DECISION20~DECISION23 | architecture | 필요 없음. 위 ADR 안의 부품 자리, 값, 화면 호환의 선택이다 | 이 문서 |
 | 이 설계의 DECISION19 | domain-policy | 필요 없음. 스펙 DECISION31 을 결제 카드에 적용한 사용자 결정이고 되돌릴 때 코드 한 곳만 바뀐다 | 이 문서의 "돌려주기와 이어 가기", [함께 보기 스펙](../browser-cowork/spec.md) 의 고침 줄 |
 

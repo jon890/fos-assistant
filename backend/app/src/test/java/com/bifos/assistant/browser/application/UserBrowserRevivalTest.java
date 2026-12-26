@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.domain.ServiceFailure;
 import com.bifos.assistant.browser.domain.BrowserUse;
@@ -38,6 +39,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.BrokenBarrierException;
@@ -54,7 +57,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 켜짐으로 보이지만 CDP 에 닿지 못하는 브라우저를 끄고 다시 켜는 것을 실제 DB 와 대역 proxy 로 본다. 규칙은
@@ -431,6 +436,24 @@ class UserBrowserRevivalTest {
         assertThat(runtime.containers()).as("새 컨테이너는 하나다").containsOnlyKeys("c2");
         assertThat(runtime.removed()).as("지운 컨테이너 %s", runtime.removed()).containsOnlyOnce("c1");
         assertThat(repository.findByUserId(USER).orElseThrow().containerId()).isEqualTo("c2");
+    }
+
+
+    @Test
+    @DisplayName("서비스가 죽어 끝난 브라우저는 줄을 FAILED 로 저장한 뒤에 주인 변경을 알려, 듣는 쪽이 앞 상태를 읽지 않는다")
+    void tellsOwnerChangeAfterSavingFailure() {
+        service.create(USER);
+        service.start(USER);
+        runtime.exit("c1", 76);
+        List<UserBrowserStatus> seen = new ArrayList<>();
+        ReflectionTestUtils.setField(service, "events", (ApplicationEventPublisher)event -> {
+            assertThat(event).isEqualTo(new BrowserOwnerChanged(USER));
+            seen.add(repository.findByUserId(USER).orElseThrow().status());
+        });
+
+        revival.serviceFailed(repository.findByUserId(USER).orElseThrow());
+
+        assertThat(seen).containsExactly(UserBrowserStatus.FAILED);
     }
 
 

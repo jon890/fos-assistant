@@ -14,7 +14,7 @@ import tools.jackson.databind.JsonNode;
  */
 public record PlanRequest(PlanDraft draft, boolean planOnly) {
     private static final Set<String> FIELDS = Set.of("preview", "plan_only", "steps", "work_id", "title", "questions", "known", "with_user_message");
-    private static final Set<String> STEP_FIELDS = Set.of("purchase_scope", "purchase_sites", "key", "name", "summary", "agent_code", "task", "after");
+    private static final Set<String> STEP_FIELDS = Set.of("purchase_scope", "purchase_sites", "key", "name", "summary", "agent_code", "task", "after", "model_tier");
     private static final Set<String> QUESTION_FIELDS = Set.of("key", "label", "chips");
 
 
@@ -34,7 +34,7 @@ public record PlanRequest(PlanDraft draft, boolean planOnly) {
         GivenFields.only(step, STEP_FIELDS);
         return new PlanStep(GivenFields.text(step, "key"), GivenFields.text(step, "name"), GivenFields.text(step, "summary"),
             GivenFields.optionalText(step, "agent_code"), GivenFields.text(step, "task"), GivenFields.texts(step, "after"), GivenFields.purchaseScope(step),
-            GivenFields.purchaseSites(step));
+            GivenFields.purchaseSites(step), GivenFields.optionalText(step, "model_tier"));
     }
 
 

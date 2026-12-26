@@ -115,7 +115,7 @@ const LINK_TITLE = {
   sourceUrl: "https://example.org/e2e/proactive/link",
 };
 const CHANGE = "새 판이 나와 다룬 범위가 넓어졌어요";
-/** 웹에서 찾은 자료를 근거로 낸 문제 후보다. 대화에 그리지 않고 다음 살펴보기 입력에만 실린다(ADR-093). */
+/** 웹에서 찾은 자료를 근거로 낸 문제 후보다. 대화에 그리지 않고 다음 살펴보기 입력에만 실린다. */
 const PROBLEM = {
   problemKey: "study:e2e-queue-gap",
   problem: "메시지 큐 재처리 방식을 설명할 근거가 부족하다",

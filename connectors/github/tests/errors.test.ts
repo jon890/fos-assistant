@@ -365,10 +365,11 @@ describe("그 밖의 GitHub 응답", () => {
 describe("허용 목록", () => {
   test.each([
     ["DELETE", `${ISSUES}/5`],
-    ["PATCH", `${ISSUES}/5`],
+    ["PATCH", `/repos/${REPO}/pulls/5`],
     ["PUT", `/repos/${REPO}/contents/README.md`],
     ["PUT", `/repos/${REPO}/pulls/5/merge`],
-    ["POST", `/repos/${REPO}/labels`],
+    ["POST", `/repos/${REPO}/pulls`],
+    ["DELETE", `/repos/${REPO}/labels/bug`],
     ["DELETE", `/repos/${REPO}`],
     ["GET", `/repos/${REPO}/contents/README.md`],
   ])("서버는 목록 밖의 %s %s 를 보내지 않는다", async (method, path) => {

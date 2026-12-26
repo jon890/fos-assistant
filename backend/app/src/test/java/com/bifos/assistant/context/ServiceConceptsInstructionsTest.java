@@ -31,8 +31,8 @@ class ServiceConceptsInstructionsTest {
         String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
 
         assertThat(instructions)
-            .contains(HEADER, "파일 공간", "예약 작업", "기억", "할 일과 지금 볼 것", "외부 서비스 연결", "모델 단계", "에이전트 바꾸기")
-            .contains("/files", "/tasks/new", "/memory", "/now", "/connections")
+            .contains(HEADER, "파일 공간", "예약 작업", "기억", "할 일(", "「보관함」", "외부 서비스 연결", "모델 단계", "에이전트 바꾸기")
+            .contains("/files", "/tasks/new", "/memory", "/todo", "/connections")
             .doesNotContain("사용량", "/usage", "/new?agent=")
             .containsSubsequence("# 답변 형식", "# 도구 호출", HEADER);
         // 기억 지우기는 승인 카드 없이 바로 지운다(docs/features/memory/memory-capture-rules/spec.md 의 REQ4)
@@ -74,7 +74,7 @@ class ServiceConceptsInstructionsTest {
         String agentLine = blockStartingWith(instructions, "- 에이전트 바꾸기");
         String scheduleLine = blockStartingWith(instructions, "- 예약 작업");
 
-        assertThat(tierLine).contains("바꾸지 않는다", "입력창의 모델 단계 단추");
+        assertThat(tierLine).contains("바꾸지 않는다", "입력창의 더하기 메뉴에 있는 「모델」", "맡길 일의 모델을 말하면 안내하지 않고 맡기는 도구의 model_tier 로 고른다");
         assertThat(agentLine).contains("바뀌지 않는다", "링크를 붙이지 않는다", "맡겨 처리한다", "agent_delegate", "agent_list")
             .doesNotContain("@", "/new");
         assertThat(scheduleLine).contains("만들었다고 말하지 않고", "/tasks/new");
@@ -101,9 +101,22 @@ class ServiceConceptsInstructionsTest {
         String connectionLine = blockStartingWith(instructions, "- 외부 서비스 연결");
 
         assertThat(connectionLine)
-            .contains("목록에 없으면 공식 웹 주소를 찾고", "주소를 모르면 먼저 task_knowledge_read 의 site 에", "code 가 있으면 답의 첫 줄에", "공식 사이트를 확인했으면 그 주소로 service_connect", "browser_page_read",
+            .contains("목록에 없으면 공식 웹 주소를 찾고", "주소를 모르면 먼저 task_knowledge_read 의 site 에", "code 가 있으면 답의 첫 줄에", "browser_page_read",
                 "로그인 카드", "연결했다고 말하지 않는다", "그 매장의 공식 웹 주소를 먼저 묻고 답을 기다린다", "/connections")
             .doesNotContain("없다고 알리고");
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(InstructionScope.class)
+    @DisplayName("요령에 로그인 길이 적힌 사이트는 그 길을 끝까지 간 뒤 지금 화면에서 로그인 카드를 띄우고, 길이 없을 때만 주소로 연결하게 한다")
+    void knownLoginPathGoesBeforeServiceConnect(InstructionScope scope) {
+        String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
+
+        assertThat(blockStartingWith(instructions, "- 외부 서비스 연결"))
+            .containsSubsequence("task_knowledge_read", "카드를 띄운 답에 이어서 할 일로 한 줄 적고", "계정 화면을 볼 일이 있어도 요령에 적힌 로그인 길", "끝까지 간 뒤 url 없이 browser_login_needed",
+                "길이 없을 때만 그 주소로 service_connect")
+            .doesNotContain("공식 사이트를 확인했으면 그 주소로 service_connect");
     }
 
 

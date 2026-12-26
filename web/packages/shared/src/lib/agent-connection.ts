@@ -18,7 +18,7 @@ export type AgentConnectionsList =
   components["schemas"]["AgentConnectionsResponse"];
 
 /**
- * 셸이나 파일에 닿는 도구다. 사용자별 실행 공간에서만 돌지만 읽은 내용을 인터넷으로 보낼 수 있다(ADR-086, ADR-20261120 / no-local-shell).
+ * 셸이나 파일에 닿는 도구다. 사용자별 실행 공간에서만 돌지만 읽은 내용을 인터넷으로 보낼 수 있다(ADR-086).
  */
 export const SHELL_OR_FILE_TOOLSETS = ["terminal", "file", "code_execution"];
 

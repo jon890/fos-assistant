@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 사람이 보낸 turn 의 실행과 그 질문 메시지를 잇는다(ADR-20261204 / memory-auto-save, ADR-20261202 / table-drop-steps).
+ * 사람이 보낸 turn 의 실행과 그 질문 메시지를 잇는다(ADR-20261204 / memory-auto-save).
  *
  * <p>잇는 값은 실행 줄의 {@code question_message_id} 하나다. 질문 메시지의 내용과 보낸 사람은 대화 쪽이 읽는다.
  */
@@ -54,6 +54,35 @@ public class ExecutionQuestions {
         if (executions.lockById(executionId).isPresent()) {
             events.save(ExecutionEvent.stoppedFrom(executionId, events.firstNegativeSequence(executionId) - 1, originExecutionId, clock.instant()));
         }
+    }
+
+
+    /** 앞 turn 에서 넘어와 이 실행을 함께 연 말풍선을 적는다. */
+    @Transactional
+    public void carry(Long executionId, List<Long> messageIds) {
+        if (messageIds.isEmpty() || executions.lockById(executionId).isEmpty()) {
+            return;
+        }
+        int sequence = events.firstNegativeSequence(executionId);
+        for (Long messageId : messageIds) {
+            sequence--;
+            events.save(ExecutionEvent.carriedMessage(executionId, sequence, messageId, clock.instant()));
+        }
+    }
+
+
+    /** 그 실행들을 함께 연 넘어온 말풍선의 메시지 번호다. */
+    @Transactional(readOnly = true)
+    public List<Long> carriedInto(List<Long> executionIds) {
+        return events.findByExecutionIdInAndEventTypeOrderByExecutionIdAscSequenceAsc(executionIds, ExecutionEventType.CARRIED_MESSAGE).stream()
+            .map(ExecutionEvent::detail).filter(Objects::nonNull).map(Long::valueOf).distinct().toList();
+    }
+
+
+    /** 그 대화에서 그 질문에 답한 실행들이다. 다시 시도와 로그인을 마친 뒤 이어 간 실행이 원래 실행과 함께 든다. */
+    @Transactional(readOnly = true)
+    public List<Long> runsOf(Long conversationId, Long messageId) {
+        return questions.findIdsByQuestion(conversationId, messageId);
     }
 
 

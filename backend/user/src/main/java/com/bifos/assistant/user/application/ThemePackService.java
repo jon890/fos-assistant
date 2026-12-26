@@ -2,7 +2,8 @@ package com.bifos.assistant.user.application;
 
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.user.infra.ThemePackRepository;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,20 +16,20 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ThemePackService {
 
-    private final ThemePackRepository themePacks;
+    private final AppUserRepository users;
 
 
     /** 고른 적이 없으면 null 이다. */
     @Transactional(readOnly = true)
     public String find(Long userId) {
-        return themePacks.find(userId).orElse(null);
+        return users.findById(userId).map(AppUser::themePack).orElse(null);
     }
 
 
     /** 이름을 저장하고 저장된 이름을 돌려준다. 그 사이 사용자가 지워졌으면 UNAUTHENTICATED 다. */
     @Transactional
     public String choose(Long userId, String themePack) {
-        if (themePacks.store(userId, themePack) == 0) {
+        if (users.updateThemePack(userId, themePack) == 0) {
             throw userGone();
         }
         return themePack;
@@ -38,10 +39,10 @@ public class ThemePackService {
     /** 고른 적이 없을 때만 저장한다. 이미 골랐으면 바꾸지 않고 저장돼 있던 이름을 돌려준다. 그 사이 사용자가 지워졌으면 UNAUTHENTICATED 다. */
     @Transactional
     public String chooseIfUnset(Long userId, String themePack) {
-        if (themePacks.storeIfUnset(userId, themePack) > 0) {
+        if (users.updateThemePackIfUnset(userId, themePack) > 0) {
             return themePack;
         }
-        return themePacks.lockAndFind(userId).orElseThrow(ThemePackService::userGone);
+        return users.findByIdForUpdate(userId).map(AppUser::themePack).orElseThrow(ThemePackService::userGone);
     }
 
 

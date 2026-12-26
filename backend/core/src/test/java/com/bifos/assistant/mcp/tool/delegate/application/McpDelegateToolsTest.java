@@ -40,7 +40,7 @@ class McpDelegateToolsTest {
     void setUp() {
         when(parent.profileName()).thenReturn("assistant");
         when(works.kindOf(parent)).thenReturn(WorkOrigin.WORK);
-        when(works.createSingle(eq(user), eq(parent), any(), eq("worker"), eq("조회"), eq(null), eq(Map.of()))).thenReturn(WorkCreated.saved(1L, List.of(1L)));
+        when(works.createSingle(eq(user), eq(parent), any(), eq("worker"), eq("조회"), eq(null), any(), eq(Map.of()))).thenReturn(WorkCreated.saved(1L, List.of(1L)));
     }
 
 
@@ -67,6 +67,6 @@ class McpDelegateToolsTest {
 
     private String delegate() {
         var caller = new McpCaller(user, parent, new McpCallContext("root", "root", "call_1"));
-        return tools.delegate(caller, new AgentDelegateArguments("worker", "조회", null, null, null)).toString();
+        return tools.delegate(caller, new AgentDelegateArguments("worker", "조회", null, null, null, null)).toString();
     }
 }

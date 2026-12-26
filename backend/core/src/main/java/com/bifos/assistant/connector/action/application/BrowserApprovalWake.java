@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 범용 「내 브라우저」 승인 카드의 결과를 자동 turn 으로 이어 갈지 정한다(docs/features/browser/profile-browser-sync/design.md 의 「두 번째 PR 승인한
- * 카드로 이어 가기」, ADR-20261201 / browser-approval-wake).
+ * 카드로 이어 가기」).
  *
  * <p>줄만 보는 조건은 {@link ControlPlaneActions#continues} 가 갖고, 여기서는 그 줄을 띄운 실행 트리에 사람이 있는지와 깨우기 설정을 더한다.
  * 먼저 살펴보기, 매일 깨우기, 예약 작업과 그 결과를 전하는 turn 이 띄운 카드는 이어 가지 않는다. 플러그인 도구의 사람 없는 실행 판정과 같은

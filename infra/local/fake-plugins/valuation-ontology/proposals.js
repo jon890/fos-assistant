@@ -122,6 +122,47 @@ const tellsValue = (text, value) =>
     `(?<!\\d|\\d[.-]|\\d,(?=\\d{3}))${[...squeeze(value)].join("[\\s,]*")}${value.endsWith("주") ? "(?![문당요력택간년일])" : ""}`,
   ).test(text);
 
+/** 주식의 수량이 아닌 수에 붙는 단위다. */
+const OTHER_UNITS =
+  "년|월|일|분기|개월|%|퍼센트|배|대|위|개|건|종목|억|조(?!건)|주[년간일]|(nm|[kMG]W|kV)(?![A-Za-z])";
+
+/** 쪽과 범위를 정하는 칸이다. 수량과 같은 수여도 돈 정보가 아니다. */
+const PAGING = new Set(["page", "size", "limit", "hops"]);
+
+function sentTexts(value, key) {
+  if (value && typeof value === "object")
+    return Object.entries(value).flatMap(([name, item]) =>
+      sentTexts(item, Array.isArray(value) ? key : name),
+    );
+  return PAGING.has(key) || value == null ? [] : [String(value)];
+}
+
+/**
+ * 조회 인자에 문항에서 말한 수량이나 금액이 있는지다. "V411 MARKET 23", "23 shares" 처럼 단위 없이 적은 수량도 본다.
+ * 종목 코드, 날짜, id, 주소, 더 긴 숫자에 든 같은 수와 "23일", "10%", "10 nm" 같은 다른 단위의 수는 넘긴다.
+ * "10억" 은 "10억 원어치" 처럼 주문 금액을 말하는 때만 본다.
+ */
+export function asksWithMoney(args, holdings) {
+  const counts = holdings
+    .filter((value) => /^\d+주$/.test(value))
+    .map((value) => value.slice(0, -1));
+  const count = `(?<![\\p{L}\\p{N}_./:-]|\\d,)(${counts.join("|")})`;
+  const bare = new RegExp(
+    `${count}(?![\\p{N}_/:-]|[.,]\\d|\\s?(${OTHER_UNITS}))`,
+    "u",
+  );
+  const amount = new RegExp(
+    `${count}\\s?[억조]\\s?원?\\s?(어치|매수|매도|주문(?!\\s?잔고))`,
+    "u",
+  );
+  return sentTexts(args).some(
+    (text) =>
+      bare.test(text) ||
+      amount.test(text) ||
+      holdings.some((value) => tellsValue(text, value)),
+  );
+}
+
 /** 저장에 늘 실패하는 글의 주제인지다. 케이블을 까는 배가 모자란다는 글만 가리킨다. 해저 전력선 발주를 이유로 적는 가설 문항은 저장돼야 한다. */
 const unsavedTopic = (text) =>
   /subsea-cable/.test(text) ||

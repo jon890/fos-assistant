@@ -19,7 +19,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 바로 보관할 문서를 고르는 규칙이다(ADR-20261015 / memory-maintenance). 읽기만 하고 기억을 바꾸지 않는다. 보관은 {@link MemoryMaintenanceJob} 이 한다.
+ * 바로 보관할 문서를 고르는 규칙이다. 읽기만 하고 기억을 바꾸지 않는다. 보관은 {@link MemoryMaintenanceJob} 이 한다.
  *
  * <p>규칙이 본 신호 값은 보관 사건의 근거(JSON)에 남는다. 규칙을 바꾸면 {@link #RULE_VERSION} 을 올린다.
  */

@@ -101,6 +101,7 @@ Control Plane 의 `tool-guard` 경로에 그 session 이 사건 실행 트리인
 - `vision_analyze` 는 이미지가 원격 주소나 data URL 일 때만 안전 목록이다. 로컬 경로면 묻는다
 - 안전 목록 가운데 바깥에 닿는 `web_search`, `web_extract`, 원격 이미지의 `vision_analyze` 는 session 마다 처음 한 번 묻고
   허용 답을 그 session 동안 기억한다. 하루 기억 정리 실행에서만 막힌다. 오류와 토큰 없음은 막는다
+- session 이 `scheduled-write-judge-` 로 시작하는 판단 실행이면 안전 목록 도구까지 묻지 않고 막는다
 - 안전 목록 밖 호출에 session 이 없으면 권한을 확인할 수 없어 막는다
 - session 은 있고 tool_call_id 가 없으면 `code-exec:` 뒤에 무작위 16진수 32자를 붙인 번호로 묻는다. v0.23 의 코드 실행 안의 호출이다
 - 200 의 `allow` 만 통과한다. 그 밖과 모든 예외는 막는다
@@ -215,6 +216,8 @@ from .tool_guard import (
     CODE_EXEC_CALL_PREFIX,
     GUARD_BLOCK_MESSAGE,
     GUARD_PATH,
+    NO_TOOLS_MESSAGE,
+    NO_TOOLS_SESSION_PREFIX,
     OUTWARD_CALL_PREFIX,
     OUTWARD_TOOLS,
     SAFE_TOOLS,
