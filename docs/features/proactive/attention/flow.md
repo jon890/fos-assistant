@@ -196,7 +196,7 @@ flowchart TD
 - **제안 목록은 있을 때만 싣는다.** `WorkTreeSection` 이 작업 보드 글 뒤에 최근 것부터 붙이고, 열린 제안이 없으면 지시도 붙이지 않는다. 늘 붙는 지시문은 늘지 않는다
 - **거절이 아니라 받아들임으로 적는다.** 할 일의 반응은 `ACCEPTED`(이유 `STARTED_IN_CHAT`)라 [제안 억제](#제안-억제)에 걸리지 않는다. 내린 자리는 `decision_feedback_event` 의 `FOLLOW_UP_STARTED` 사건이 갖고, 테이블은 늘지 않는다. 열쇠는 `follow_up_started:<답 루트 실행 번호>:<할 일 공개 식별자>` 이고 내림은 `SURFACED`, 되돌림은 `RESTORED` 다. `(user_id, event_key)` 유일로 한 답이 같은 제안을 한 번만 내리고 한 번만 되돌린다. 제목은 담지 않는다
 - **끝나는 길은 "지금 바로 진행하기" 로 시작한 일과 같다.** 같은 답이나 뒤의 답에서 끝내고, 일을 맡겼으면 자동으로 온 결과에서도 끝낸다(`DeliveredStarts`). 앞서 시작한 일의 선택 카드에 답하면서 다른 제안을 내렸으면 앞 할 일도 함께 끝낼 수 있고, 어느 결과가 어느 할 일의 것인지는 비서가 고른다
-- **되돌리면 `PROPOSED` 로 돌아간다.** 비서가 이미 끝낸 할 일도 되돌린다. 살펴보기 제안의 만료는 되돌린 때부터 다시 세고, 반응은 `RESTORED` 다. 이미 시작한 일은 멈추지 않는다. 같은 답은 되돌린 제안을 다시 내리지 못한다
+- **되돌리면 `PROPOSED` 로 돌아간다.** 비서가 이미 끝낸 할 일도 되돌린다. 살펴보기 제안의 만료는 되돌린 때부터 다시 세고, 반응은 `RESTORED` 다. 그 할 일의 [확인 카드](../follow-up-confirm-card/design.md#카드-상태)가 있으면 "되돌린 제안이에요" 로 바뀐다. 이미 시작한 일은 멈추지 않는다. 같은 답은 되돌린 제안을 다시 내리지 못한다
 - 사용자가 그만둔 할 일, 이미 되돌린 줄, 같은 제목의 다른 할 일이 열려 있는 끝난 할 일은 되돌리지 못한다(409)
 - 줄은 그 답이 화면에 있을 때만 그린다. 다시 생성해 숨은 답의 줄은 보이지 않고, 그 제안은 받아들인 할 일로 남는다. 판단 피드백의 보관 기간이 지나면 줄도 없어진다
 - 경로는 `GET /api/v1/chat/conversations/{conversationId}/follow-up-chat-starts` 와 `POST /api/v1/follow-ups/{id}/chat-starts/{answerExecutionId}/undo` 다. 규칙은 `FollowUpChatStarts` 가, 화면은 `follow-up-chat-start-line.tsx` 가, 평가 문항은 품질 묶음 `suggestion-started-in-chat` 이 갖는다

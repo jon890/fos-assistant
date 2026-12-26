@@ -96,6 +96,9 @@ class FollowUpConfirmCardsTest {
     FollowUpService followUps;
 
     @Autowired
+    FollowUpChatStarts chatStarts;
+
+    @Autowired
     FollowUpRepository followUpRows;
 
     @Autowired
@@ -200,6 +203,29 @@ class FollowUpConfirmCardsTest {
         followUps.drop(owner, row.publicId());
 
         assertThat(cards.list(owner, room.publicId())).extracting(ConfirmCard::state).containsExactly(ConfirmCardState.DROPPED);
+    }
+
+
+    @Test
+    @DisplayName("대화에서 내린 제안을 되돌리면 카드는 MISSING 이 아니라 UNDONE 이고, 되돌린 제안을 거절해도 그대로다. 줄이 정말 지워지면 MISSING 이다")
+    void tellsUndoneSuggestionFromDeletedFollowUp() throws Exception {
+        AgentExecution answer = root(room);
+        String title = "책 반납을 알려 드릴까요?";
+        UUID id = followUpRows.save(FollowUp.proposed(
+            owner.id(), room.id(), answer.id(), title, FollowUpService.titleKey(title), null, false, NOW)).publicId();
+        FollowUpSnapshot row = chatStarts.start(owner, room.id(), answer.id(), id).orElseThrow();
+        assertThat(show(answer, row)).isEqualTo(ConfirmCardOutcome.SHOWN);
+
+        chatStarts.undo(owner, id, answer.id());
+
+        mvc.perform(get(LIST, room.publicId()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].state").value("UNDONE"))
+            .andExpect(jsonPath("$[0].title").value(title));
+        followUps.reject(owner, id);
+        assertThat(cards.list(owner, room.publicId())).extracting(ConfirmCard::state).containsExactly(ConfirmCardState.UNDONE);
+        delete(row);
+        assertThat(cards.list(owner, room.publicId())).extracting(ConfirmCard::state).containsExactly(ConfirmCardState.MISSING);
     }
 
 
