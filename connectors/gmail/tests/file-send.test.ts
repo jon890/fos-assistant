@@ -74,8 +74,6 @@ describe("내 Gmail 로 파일 보내기", () => {
 
   test.each([
     { name: "" },
-    { name: "a.pdf\r\nBcc: other@example.com" },
-    { name: "a\u202efdp.exe" },
     { type: "application/pdf\r\nX: y" },
     { address: "" },
     { content_base64: "" },
@@ -100,6 +98,80 @@ describe("내 Gmail 로 파일 보내기", () => {
       }
     },
   );
+
+  test.each([
+    {
+      scenario: "200자 제목에 확장자가 붙은 이름은 확장자를 남기고 줄인다",
+      name: `${"가".repeat(200)}.pdf`,
+      sent: `${"가".repeat(196)}.pdf`,
+    },
+    {
+      scenario: "결합 이모지의 보이지 않는 이음 글자는 지운다",
+      name: "가족 👨\u200d👩\u200d👧 사진.pdf",
+      sent: "가족 👨👩👧 사진.pdf",
+    },
+    {
+      scenario: "줄바꿈은 빈칸으로 바꿔 머리글을 더하지 못한다",
+      name: "a.pdf\r\nBcc: other@example.com",
+      sent: "a.pdf Bcc: other@example.com",
+    },
+    {
+      scenario: "글의 방향을 뒤집는 글자는 지운다",
+      name: "a\u202efdp.exe",
+      sent: "afdp.exe",
+    },
+    {
+      scenario: "상한에 걸친 이모지는 반쪽을 남기지 않고 통째로 뺀다",
+      name: `${"가".repeat(195)}👍🏽${"나".repeat(9)}.pdf`,
+      sent: `${"가".repeat(195)}.pdf`,
+    },
+    {
+      scenario: "상한에 걸친 풀어 쓴 한글은 반쪽을 남기지 않고 통째로 뺀다",
+      name: `${"가".repeat(195)}${"각".normalize("NFD")}.pdf`,
+      sent: `${"가".repeat(195)}.pdf`,
+    },
+    {
+      scenario: "짝을 잃은 반쪽 글자는 지운다",
+      name: "증명서\ud83d.pdf",
+      sent: "증명서.pdf",
+    },
+    {
+      scenario: "보이는 글자가 없으면 기본 이름을 쓴다",
+      name: "\u200d\u200b.pdf",
+      sent: "파일.pdf",
+    },
+  ])("파일 이름 다듬기: $scenario", async ({ name, sent }) => {
+    const { fake, server } = setup();
+    try {
+      await withMcp(server, async (client) => {
+        const result = await tool(client, "send_file_to_self", {
+          ...input,
+          name,
+        });
+        expect(result.body).toEqual({ id: "sent-1", email: "me@example.com" });
+      });
+      const mail = fake.seen("POST", SEND)[0]!.body;
+      expect(mail.match(/^To: .*$/gm)).toEqual(["To: me@example.com"]);
+      expect(mail).not.toMatch(/^(?:Cc|Bcc):/m);
+      const encoded = mail.match(/filename\*=UTF-8''(.*)\r\n/)![1]!;
+      expect(decodeURIComponent(encoded)).toBe(sent);
+      // 제목도 같은 이름이다
+      const subject = mail.match(/^Subject: (.*(?:\r\n .*)*)/m)![1]!;
+      expect(
+        subject.startsWith("=?")
+          ? new TextDecoder().decode(
+              Uint8Array.from(
+                Array.from(subject.matchAll(/=\?UTF-8\?B\?([^?]*)\?=/g)).flatMap(
+                  ([, word]) => Array.from(Uint8Array.fromBase64(word!)),
+                ),
+              ),
+            )
+          : subject,
+      ).toBe(sent);
+    } finally {
+      fake.stop();
+    }
+  });
 
   test("연결한 계정의 주소를 알 수 없으면 보내지 않는다", async () => {
     const { fake, server } = setup({

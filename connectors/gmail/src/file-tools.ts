@@ -1,7 +1,6 @@
 import { z } from "zod";
 import {
   ADDRESS,
-  CONTROL,
   FILE_NAME_MAX_CHARS,
   FILE_SEND_MAX_BYTES,
   FILE_SEND_TIMEOUT_MS,
@@ -17,6 +16,35 @@ const base64 = (value: string) =>
   new TextEncoder().encode(value).toBase64({ alphabet: "base64" });
 /** MIME 본문의 한 줄 상한에 맞춰 나눈다. */
 const lines = (value: string) => value.replace(/.{76}(?=.)/g, "$&\r\n");
+
+const HIDDEN = new RegExp(INVISIBLE.source, "gu");
+const graphemes = new Intl.Segmenter("ko", { granularity: "grapheme" });
+
+/**
+ * 메일에 쓸 파일 이름이다. 확인 창까지 열린 파일이 이름 때문에 가지 않는 일이 없게 거절하지 않고 다듬는다.
+ * 제어 글자는 빈칸으로 바꿔 메일 머리글을 더하지 못하게 하고, 보이지 않는 글자는 지운다.
+ * 상한을 넘으면 확장자를 남기고 이름의 뒤를 줄인다. 보이는 글자 하나를 반으로 나누지 않는다.
+ */
+export function fileName(raw: string): string {
+  const name = raw
+    .toWellFormed()
+    .replace(/[\p{Cc}\u2028\u2029]+/gu, " ")
+    .replace(HIDDEN, "")
+    .replaceAll("\ufffd", "")
+    .trim();
+  const extension = name.match(/\.[^.\s]{1,20}$/u)?.[0] ?? "";
+  const room = FILE_NAME_MAX_CHARS - codePoints(extension);
+  let base = "";
+  let used = 0;
+  for (const { segment } of graphemes.segment(
+    name.slice(0, name.length - extension.length),
+  )) {
+    used += codePoints(segment);
+    if (used > room) break;
+    base += segment;
+  }
+  return `${base.trim() || "파일"}${extension}`;
+}
 
 /** 받은 파일 하나를 첨부로 넣은 메일이다. 파일 이름은 머리글을 깨지 않게 인코딩해 넣는다. */
 export function composeFile(
@@ -77,13 +105,8 @@ export function registerFileTools(register: RegisterTool, gmail: Gmail) {
     },
     { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     async (input) => {
-      const name = input.name.trim();
       if (
-        !name ||
-        codePoints(name) > FILE_NAME_MAX_CHARS ||
-        CONTROL.test(name) ||
-        INVISIBLE.test(name) ||
-        !name.isWellFormed() ||
+        !input.name ||
         !FILE_TYPE.test(input.type) ||
         !input.address
       )
@@ -106,7 +129,7 @@ export function registerFileTools(register: RegisterTool, gmail: Gmail) {
       // 주소를 읽은 토큰으로 그대로 보내므로 대조한 뒤에 계정이 바뀌지 않는다
       if (to !== input.address) throw new GmailError("GMAIL_ACCOUNT_CHANGED");
       const value = await gmail.sendRaw(
-        composeFile(to, name, input.type, content),
+        composeFile(to, fileName(input.name), input.type, content),
         accessToken,
         FILE_SEND_TIMEOUT_MS,
       );
