@@ -134,9 +134,13 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
-    /** 결제 카드가 만든 사람 차례가 끝났을 수 있다. 다른 카드가 열려 있으면 다시 읽어도 사람 차례로 남는다. */
+    /** 결제 카드가 만든 사람 차례가 끝났을 수 있다. 다른 카드가 열려 있으면 다시 읽어도 사람 차례로 남는다. 다시 읽지 못해도 비서에게 시키는 일은 그대로 한다. */
     private void readOwnerAgain(ConnectorAction first) {
-        events.publishEvent(new BrowserOwnerChanged(first.userId()));
+        try {
+            events.publishEvent(new BrowserOwnerChanged(first.userId()));
+        } catch (RuntimeException ex) {
+            log.warn("결제를 이어 가기 전에 브라우저 차례를 다시 읽지 못했다 rootId={} kind={}", first.id(), ex.getClass().getSimpleName());
+        }
     }
 
 

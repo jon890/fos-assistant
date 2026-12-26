@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -145,6 +146,18 @@ class PaymentScreenTurnsTest {
         order.verify(events).publishEvent(new BrowserOwnerChanged(OWNER));
         order.verify(conversations).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
         turns.closed(OWNER, CARD);
+
+        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("브라우저 차례를 다시 읽다가 실패해도 비서에게 결제 내역을 읽으라는 지시는 그대로 보낸다")
+    void continuesWhenReadingOwnerFails() {
+        reading(null);
+        doThrow(new IllegalStateException("차례 읽기 실패")).when(events).publishEvent(any(Object.class));
+
+        continuations.request(ROOT, ORDERS);
 
         verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
     }
