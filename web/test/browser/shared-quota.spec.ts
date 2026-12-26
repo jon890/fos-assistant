@@ -391,6 +391,88 @@ test("화면을 끈 동안 다시 읽기가 멈췄어도 돌아오면 바로 읽
   });
 });
 
+test("답이 끝난 뒤 한도 안내가 늦게 떠도 마지막 답의 답 복사를 누를 수 있고, 다른 곳을 읽는 중이면 화면을 움직이지 않는다 @both", async ({
+  page,
+}, testInfo) => {
+  if (testInfo.project.name === "mobile")
+    await page.setViewportSize({ width: 360, height: 780 });
+  await page.clock.install();
+  const served = await serveQuota(page, quota(62, "AVAILABLE"));
+  await openConversation(page);
+  const scroll = page.getByTestId("message-scroll");
+  const copy = page
+    .getByTestId("assistant-message")
+    .last()
+    .getByRole("button", { name: "답 복사" });
+  /** 높이 변화를 화면이 처리한 뒤의 스크롤 위치다 */
+  const settledTop = () =>
+    scroll.evaluate(
+      (element) =>
+        new Promise<number>((resolve) => {
+          const observer = new ResizeObserver(() => {
+            observer.disconnect();
+            setTimeout(() => resolve(element.scrollTop), 0);
+          });
+          observer.observe(element);
+        }),
+    );
+  /** 모델 단추를 열어 사용량을 다시 읽는다 */
+  const reread = async (next: Quota, shown: number) => {
+    served.quota = next;
+    await page.getByTestId("model-tier-picker").click();
+    await expect(notice(page)).toHaveCount(shown);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("model-tier-list")).toHaveCount(0);
+  };
+
+  await ask(page, "긴 답 스트림 검사", 1);
+  await ask(page, "작업 과정 펼침 검사", 2);
+  // 답이 길게 흐르는 동안 따라가기를 놓쳤어도 맨 아래를 보던 상태에서 시작한다.
+  await scroll.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+    element.dispatchEvent(new Event("scroll"));
+  });
+  await expect(copy).toBeInViewport({ ratio: 1 });
+
+  await test.step("맨 아래를 보던 중이면 답 복사 줄이 안내 위에 온전히 보인다", async () => {
+    served.quota = quota(20, "LOW");
+    await page.clock.fastForward(80_000);
+    await expect(notice(page)).toBeVisible();
+    await expect(copy).toBeInViewport({ ratio: 1 });
+    await copy.click();
+  });
+
+  await test.step("작업 과정을 펼쳐 읽는 중이면 안내가 떠도 그 자리에 있다", async () => {
+    await reread(quota(62, "AVAILABLE"), 0);
+    const toggle = page.getByTestId("activity-toggle").last();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect
+      .poll(
+        () =>
+          scroll.evaluate(
+            (element) =>
+              element.scrollHeight - element.scrollTop - element.clientHeight,
+          ),
+        "펼친 만큼 아래에 남은 높이",
+      )
+      .toBeGreaterThan(100);
+    const reading = await settledTop();
+    await reread(quota(20, "LOW"), 1);
+    expect(await settledTop()).toBe(reading);
+  });
+
+  await test.step("위로 올려 읽는 중이면 안내가 떠도 그 자리에 있다", async () => {
+    await reread(quota(62, "AVAILABLE"), 0);
+    await scroll.evaluate((element) => {
+      element.scrollTop = 0;
+      element.dispatchEvent(new Event("scroll"));
+    });
+    await reread(quota(20, "LOW"), 1);
+    expect(await settledTop()).toBe(0);
+  });
+});
+
 test("좁은 화면에서 글자를 200% 로 키워도 첫 단계와 남은 사용량에 모두 갈 수 있다 @both", async ({
   page,
 }) => {
