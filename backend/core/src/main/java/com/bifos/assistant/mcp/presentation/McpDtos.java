@@ -1,7 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
-import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Set;
@@ -13,34 +12,6 @@ import tools.jackson.databind.JsonNode;
 /** MCP 도구가 받는 JSON 인자 모양과 하위 에이전트 session 등록의 응답 모양을 한곳에 둔다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class McpDtos {
-    /** 맡길 에이전트와 지시를 받는다. profile 과 사용자는 서명한 호출에서 정한다. */
-    record AgentDelegateArguments(String agentCode, String task, boolean withUserMessage, boolean waitForResult, String title) {
-        static AgentDelegateArguments from(JsonNode arguments) {
-            var withUserMessage = arguments.path("with_user_message");
-            var wait = arguments.path("wait");
-            if (!Set.of("agent_code", "task", "with_user_message", "wait", "title").containsAll(arguments.propertyNames())
-                || !optionalBoolean(withUserMessage) || !optionalBoolean(wait) || !optionalText(arguments.path("title"))
-                || !McpRpc.text(arguments, "agent_code") || !McpRpc.text(arguments, "task")) {
-                return null;
-            }
-            String task = arguments.get("task").asString();
-            return task.isBlank() || task.length() > McpToolService.TASK_MAX_CHARS ? null
-                : new AgentDelegateArguments(arguments.get("agent_code").asString(), task,
-                    withUserMessage.asBoolean(false), wait.asBoolean(true),
-                    arguments.path("title").isString() ? arguments.get("title").asString() : null);
-        }
-
-
-        private static boolean optionalText(JsonNode value) {
-            return value.isMissingNode() || value.isNull() || value.isString();
-        }
-
-
-        private static boolean optionalBoolean(JsonNode value) {
-            return value.isMissingNode() || value.isNull() || value.isBoolean();
-        }
-    }
-
     /**
      * 이어 가기의 선택 인자다. {@code stuck} 은 비서가 주문서에 닿지 못한 단계를 적은 한 줄(200자까지), {@code end} 는 그 승인을 끝내는 것이다
      * (docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). 둘을 함께 받지 않는다. 모르는 키는 거절한다.

@@ -3,6 +3,8 @@ package com.bifos.assistant.mcp.registry.application;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
+import com.bifos.assistant.mcp.registry.application.port.VariableTools;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.registry.domain.McpTool;
 import java.io.IOException;
@@ -11,7 +13,11 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.UndeclaredThrowableException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -32,7 +38,10 @@ final class BoundTool {
     private final Method method;
     /** 인자가 없는 도구면 null 이다. */
     private final Class<?> arguments;
-    private final McpToolDefinition definition;
+    private final McpTool tool;
+    /** 설정에 따라 정의가 달라지지 않으면 늘 같은 값을 준다. */
+    private final Supplier<ToolVariant> variant;
+    private final Map<ToolVariant, McpToolDefinition> definitions = new ConcurrentHashMap<>();
 
 
     /**
@@ -52,14 +61,26 @@ final class BoundTool {
             throw new IllegalStateException("도구의 이름이나 영어 요지가 비었다: " + method);
         }
         Class<?> arguments = parameters.length == 2 ? parameters[1] : null;
-        McpToolDefinition definition = new McpToolDefinition(tool.name(), tool.order(), tool.lead() + " " + instructionOf(tool.name()),
-            ToolArguments.schemaOf(arguments), Set.of(tool.rules()));
-        return new BoundTool(bean, AopUtils.selectInvocableMethod(method, bean.getClass()), arguments, definition);
+        ToolVariant fixed = ToolVariant.builder().build();
+        BoundTool bound = new BoundTool(bean, AopUtils.selectInvocableMethod(method, bean.getClass()), arguments, tool,
+            bean instanceof VariableTools variable ? () -> variable.variantOf(tool.name()) : () -> fixed);
+        bound.definition();
+        return bound;
     }
 
 
+    /** 지금 설정의 정의다. 같은 설정이면 다시 만들지 않는다. */
     McpToolDefinition definition() {
-        return definition;
+        return definitions.computeIfAbsent(variant.get(), this::build);
+    }
+
+
+    private McpToolDefinition build(ToolVariant current) {
+        String lead = current.lead() == null ? tool.lead() : current.lead();
+        List<String> files = current.instructions().isEmpty() ? List.of(tool.name()) : current.instructions();
+        String instruction = files.stream().map(file -> instructionOf(file, current.fills())).collect(Collectors.joining(" "));
+        return new McpToolDefinition(tool.name(), tool.order(), lead + " " + instruction,
+            current.schema() == null ? ToolArguments.schemaOf(arguments) : ToolArguments.schemaFile(current.schema()), Set.of(tool.rules()));
     }
 
 
@@ -76,13 +97,13 @@ final class BoundTool {
             }
             throw ex.getCause() instanceof RuntimeException cause ? cause : new UndeclaredThrowableException(ex.getCause());
         } catch (IllegalAccessException ex) {
-            throw new IllegalStateException("도구 메서드를 부르지 못했다: " + definition.name(), ex);
+            throw new IllegalStateException("도구 메서드를 부르지 못했다: " + tool.name(), ex);
         }
     }
 
 
     /** 한 문장마다 줄을 바꿔 적은 지시문을 빈칸 하나로 이어 한 줄로 만든다. 모델에게 줄바꿈으로 보일 곳은 글자 {@code \n} 으로 적는다. */
-    private static String instructionOf(String name) {
+    private static String instructionOf(String name, List<ToolVariant.Fill> fills) {
         ClassPathResource file = new ClassPathResource(INSTRUCTIONS + name + ".md");
         String text;
         try {
@@ -93,6 +114,9 @@ final class BoundTool {
         }
         if (text.isEmpty()) {
             throw new IllegalStateException("도구 지시문이 비었다: " + file.getPath());
+        }
+        for (ToolVariant.Fill fill : fills) {
+            text = text.replace("{" + fill.name() + "}", fill.value());
         }
         Matcher placeholder = PLACEHOLDER.matcher(text);
         if (placeholder.find()) {

@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 /**
@@ -423,15 +424,18 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         // 한 값이 다른 값의 앞부분이면 짧은 값을 먼저 바꿔 긴 값의 나머지가 드러나지 않게 긴 값부터 바꾼다.
         List<String> held = values.stream().filter(value -> value != null && !value.isEmpty())
             .sorted(Comparator.comparingInt(String::length).reversed()).toList();
-        if (held.isEmpty()) {
-            return this;
-        }
-        List<Text> maskedTexts = texts.stream().map(text -> new Text(text.n(), mask(text.text(), held), text.within(), text.frame(), text.dialog())).toList();
+        return held.isEmpty() ? this : masked(text -> mask(text, held));
+    }
+
+
+    /** @param hide 화면 글 하나에서 값을 가리는 것 */
+    public LoginScreenDigest masked(UnaryOperator<String> hide) {
+        List<Text> maskedTexts = texts.stream().map(text -> new Text(text.n(), hide.apply(text.text()), text.within(), text.frame(), text.dialog())).toList();
         List<Element> maskedElements = elements.stream()
-            .map(element -> new Element(element.n(), element.tag(), element.type(), element.role(), mask(element.label(), held), element.autocomplete(),
-                element.name(), element.id(), element.form(), mask(element.href(), held), element.disabled(), element.frame(), element.pressable()))
+            .map(element -> new Element(element.n(), element.tag(), element.type(), element.role(), hide.apply(element.label()), element.autocomplete(),
+                element.name(), element.id(), element.form(), hide.apply(element.href()), element.disabled(), element.frame(), element.pressable()))
             .toList();
-        return new LoginScreenDigest(mask(url, held), mask(title, held), timeOrigin, maskedTexts, maskedElements, frames, inner);
+        return new LoginScreenDigest(hide.apply(url), hide.apply(title), timeOrigin, maskedTexts, maskedElements, frames, inner);
     }
 
 

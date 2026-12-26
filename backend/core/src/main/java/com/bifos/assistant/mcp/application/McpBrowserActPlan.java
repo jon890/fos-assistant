@@ -25,6 +25,7 @@ import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.dto.PageActLog;
+import com.bifos.assistant.browser.application.dto.PageActBlock;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
@@ -57,6 +58,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class McpBrowserActPlan {
 
+    private static final String ACT_BLOCKED = "act_blocked";
+    private static final String ACT_UNCHECKED = "act_unchecked";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final TypeReference<LinkedHashMap<String, Object>> RESULT_BODY = new TypeReference<>() {
     };
@@ -583,6 +586,16 @@ public class McpBrowserActPlan {
         if (result.status() == PageActStatus.COVERED) {
             return covered(resources, Map.of("done", result.done(), "site", request.site()), shown.apply(result.cover()),
                 result.toldDialogs(), false);
+        }
+        if (result.block() == PageActBlock.CHECKOUT_UNCHECKED) {
+            return McpToolService.jsonFailure(withDialogs(Map.of("status", ACT_UNCHECKED, "done", 0, "site", request.site(), "message",
+                resources.text(BrowserToolText.ACT_UNCHECKED_MESSAGE)), result.toldDialogs()),
+                ToolFailureText.alternative(ACT_UNCHECKED, resources.text(BrowserToolText.ACT_UNCHECKED_NEXT)));
+        }
+        if (result.block() != null) {
+            return McpToolService.jsonFailure(withDialogs(Map.of("status", ACT_BLOCKED, "reason", result.block().name().toLowerCase(Locale.ROOT), "done", 0, "site",
+                request.site(), "message", resources.text(BrowserToolText.ACT_BLOCKED_MESSAGE)), result.toldDialogs()),
+                ToolFailureText.alternative(ACT_BLOCKED, resources.text(BrowserToolText.ACT_BLOCKED_NEXT)));
         }
         Map<String, Object> body = withDialogs(Map.of("status", status, "done", result.done(), "site", request.site(), "message",
             resources.text(BrowserToolText.ACT_RESULT_MESSAGE)), result.toldDialogs());

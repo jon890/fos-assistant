@@ -957,6 +957,12 @@ function fakeWindows(
         return 0;
       };
     },
+    watchOpened: async () => ({
+      any: false,
+      sync: async () => {},
+      settle: async () => false,
+      close: async () => {},
+    }),
     session: async () => ({
       page,
       session,
@@ -2603,6 +2609,94 @@ test(
           "yes",
         );
       }
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
+  "라디오와 체크 칸은 이름에 유효기간이 들어도 누를 수 있고, 같은 양식의 비밀번호나 유효기간을 적는 칸은 그 칸만 비밀 칸으로 막으며, 결제 화면이면 계속 잠근다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium, selectors } = await import("playwright-core");
+    const engine = "fosformtoggle";
+    await selectors.register(
+      engine,
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({
+        offline: true,
+        serviceWorkers: "block",
+      });
+      await context.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: "<!doctype html><title>신청서</title>",
+        }),
+      );
+      const page = await context.newPage();
+      await page.goto("https://apply.example.org/form");
+      const driver = playwrightDriver(
+        page,
+        await context.newCDPSession(page),
+        engine,
+      );
+      const choices = `<label><input type="radio" name="kind">선택 발급</label>
+        <label><input type="radio" name="valid">유효기간 표시</label>
+        <label><input type="checkbox" name="home">세대 구성 정보</label>`;
+      for (const [field, secret] of [
+        ["", ""],
+        ['<label>비밀번호<input type="password"></label>', "비밀번호"],
+        ["<label>카드 유효기간<input></label>", "카드 유효기간"],
+      ] as const) {
+        await page.setContent(
+          `<!doctype html><form>${choices}${field}<button>신청하기</button></form>`,
+        );
+        const raw = (await driver.read()) as {
+          url: string;
+          document: string;
+          elements: (Element & { reason?: string })[];
+        };
+        const rows = screenRows(raw, publicUrl);
+        assert.equal(rows.length, field ? 5 : 4);
+        for (const [idx, row] of rows.entries()) {
+          const name = field + " " + row.label;
+          assert.equal(
+            raw.elements[idx].reason === "secret",
+            row.label === secret,
+            name,
+          );
+          assert.notEqual(raw.elements[idx].effect, "locked", name);
+        }
+        for (const row of rows.filter((each) =>
+          /발급|표시|정보/.test(each.label),
+        )) {
+          const result = await run(driver, {
+            ...request([
+              { action: "click", target: targetRow(row), effect: "write" },
+            ]),
+            documentUrl: raw.url,
+            document: raw.document,
+          });
+          assert.equal(result.done, 1, field + " " + row.label);
+        }
+        assert.equal(await page.locator(":checked").count(), 3);
+      }
+      // 카드번호가 든 선택지는 결제 제목이 있으면 결제 화면의 신호다
+      await page.setContent(
+        '<!doctype html><h1>결제 방법</h1><label><input type="checkbox">저장한 카드번호로 결제</label><button>다음</button>',
+      );
+      const payment = (await driver.read()) as { elements: Element[] };
+      assert.deepEqual(
+        payment.elements.map((el) => el.effect),
+        ["locked", "locked"],
+      );
     } finally {
       await browser.close();
     }
