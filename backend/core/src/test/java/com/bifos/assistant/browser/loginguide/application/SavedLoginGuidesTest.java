@@ -9,7 +9,6 @@ import com.bifos.assistant.browser.login.application.dto.SavedLoginList.Item;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginList.SafetyLine;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
-import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginSafety;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.loginguide.domain.SiteGuide;
@@ -129,25 +128,6 @@ class SavedLoginGuidesTest {
 
 
     @Test
-    @DisplayName("간편인증 줄은 작업 지식 없이 스위치와 상태에 맞는 공통 글 하나와 본인 정보 안전 줄 세 개를 보인다")
-    void simpleAuthByState() {
-        Item ready = identity(SavedLoginStatus.READY, true);
-        Item off = identity(SavedLoginStatus.READY, false);
-        Item notReady = identity(SavedLoginStatus.UNVERIFIED, true);
-        Map<String, List<SiteGuide>> guides = Map.of("cert.example", List.of(new SiteGuide("예시 인증", "무시할 요약", "무시할 약관")));
-
-        assertThat(only(list(ready), Set.of(), guides, false).abilities()).containsExactly(new Ability(null, SavedLoginGuides.IDENTITY_READY));
-        assertThat(only(list(off), Set.of(), guides, false).abilities()).containsExactly(new Ability(null, SavedLoginGuides.IDENTITY_OFF));
-        assertThat(only(list(notReady), Set.of(), guides, false).abilities())
-            .containsExactly(new Ability(null, SavedLoginGuides.IDENTITY_NOT_READY));
-        Guide guide = only(list(ready), Set.of(), guides, false);
-        assertThat(guide.notices()).isEmpty();
-        assertThat(ids(guide)).containsExactly(SavedLoginSafety.IDENTITY_SEALED, SavedLoginSafety.IDENTITY_THIS_SITE,
-            SavedLoginSafety.AUTH_APP_BY_PERSON);
-    }
-
-
-    @Test
     @DisplayName("결제 줄은 구매의 신규 접수 전환 전에는 주문서 넘기기 글, 전환 뒤에는 마지막 선택 글이다")
     void paymentLineFollowsIntake() {
         Item row = login("shop.example", null);
@@ -235,10 +215,5 @@ class SavedLoginGuidesTest {
 
     private static Item item(String site, String name, SavedLoginStatus status, boolean enabled, LoginMethod method) {
         return new Item(site, name, "", NOW, null, status, enabled, List.of(), method);
-    }
-
-
-    private static Item identity(SavedLoginStatus status, boolean enabled) {
-        return new Item("cert.example", "cert.example", SavedLoginKind.SIMPLE_AUTH, "", NOW, null, status, enabled, List.of(), null, null);
     }
 }

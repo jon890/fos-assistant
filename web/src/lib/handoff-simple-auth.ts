@@ -42,6 +42,10 @@ export type SimpleAuthField = {
   label: string;
   secret: boolean;
   options: string[];
+  /** 이 칸에 넣은 값을 저장하는가. 카드의 `saving` 이 거짓이면 뜻이 없다. */
+  saving: boolean;
+  /** 저장하는 칸이라도 고르면 이번에만 쓰는 선택지다. */
+  onceOptions: string[];
 };
 
 export type SimpleAuthCardState = {
@@ -52,6 +56,8 @@ export type SimpleAuthCardState = {
   fields: SimpleAuthField[];
   app: string | null;
   saved: boolean;
+  /** 이 카드에 넣은 값을 마친 뒤 저장하는가. FORM 에서만 뜻이 있다. */
+  saving: boolean;
   notice: SimpleAuthNotice | null;
   tab: string | null;
 };
@@ -82,13 +88,16 @@ function safeApp(value: unknown): SimpleAuthApp | null {
 function safeField(value: unknown): SimpleAuthField | null {
   if (typeof value !== "object" || value === null) return null;
   const row = value as Record<string, unknown>;
-  const options = row.options;
+  const { options, onceOptions } = row;
   if (
     !SIMPLE_AUTH_FIELD_KINDS.includes(row.kind as SimpleAuthFieldKind) ||
     !text(row.label) ||
     typeof row.secret !== "boolean" ||
     !Array.isArray(options) ||
-    !options.every(text)
+    !options.every(text) ||
+    typeof row.saving !== "boolean" ||
+    !Array.isArray(onceOptions) ||
+    !onceOptions.every(text)
   )
     return null;
   // 주민등록번호 뒷자리는 서버가 무엇을 보내든 가린다(스펙 REQ16)
@@ -98,6 +107,8 @@ function safeField(value: unknown): SimpleAuthField | null {
     label: row.label,
     secret: row.secret || kind === "rrn_back",
     options: [...(options as string[])],
+    saving: row.saving,
+    onceOptions: [...(onceOptions as string[])],
   };
 }
 
@@ -117,6 +128,7 @@ export function safeSimpleAuthCardState(
     !Array.isArray(row.apps) ||
     !Array.isArray(row.fields) ||
     typeof row.saved !== "boolean" ||
+    typeof row.saving !== "boolean" ||
     (app !== null && !text(app)) ||
     (notice !== null &&
       !SIMPLE_AUTH_NOTICES.includes(notice as SimpleAuthNotice)) ||
@@ -135,6 +147,7 @@ export function safeSimpleAuthCardState(
     fields: fields as SimpleAuthField[],
     app: app as string | null,
     saved: row.saved,
+    saving: row.saving,
     notice: notice as SimpleAuthNotice | null,
     tab: tab as string | null,
   };
@@ -205,10 +218,37 @@ export function simpleAuthDoneLine(
 
 function doneText(state: SimpleAuthCardState): string {
   if (state.notice === "saved")
-    return "본인 정보를 저장했어요. 이 사이트의 다음 간편인증에 다시 써요.";
+    return "본인 정보를 저장했어요. 다음부터 어느 사이트에서든 다시 써요.";
   if (state.notice === "save_unavailable")
     return "간편인증을 마쳤어요. 지금은 본인 정보를 저장할 수 없어요.";
   return "간편인증을 마쳤어요.";
+}
+
+/**
+ * 넣은 값을 저장하는지 알리는 글이다. 저장하지 않는데 저장한다고 하지 않는다(스펙 REQ16, REQ17). 무엇을 저장하는지는 서버가 정하고 여기서는 고른 선택지만
+ * 견준다.
+ */
+export function simpleAuthKeepText(
+  state: SimpleAuthCardState,
+  values: SimpleAuthValues,
+): string {
+  const once = state.fields.filter(
+    (field) =>
+      !field.saving || field.onceOptions.includes(values[field.kind] ?? ""),
+  );
+  if (
+    !state.saving ||
+    (state.apps.length === 0 && once.length === state.fields.length)
+  )
+    return "넣은 정보는 이번 인증에만 쓰고 저장하지 않아요.";
+  const lines = [
+    "넣은 정보는 암호화해 저장하고, 어느 사이트의 본인 확인에든 다시 써요. 내 프로필에서 끄거나 지울 수 있어요.",
+  ];
+  if (once.some(({ kind }) => kind === "rrn_back"))
+    lines.push("주민등록번호 뒷자리는 저장하지 않아요.");
+  if (once.some(({ kind }) => kind === "carrier"))
+    lines.push("이 화면에서 고른 통신사는 이번에만 써요.");
+  return lines.join(" ");
 }
 
 /** 승인 기다림이 끝난 카드의 안내다. */
@@ -222,7 +262,7 @@ export function simpleAuthExpiredText(state: SimpleAuthCardState): string {
 const SIMPLE_AUTH_ERROR_MESSAGES: Record<string, string> = {
   BROWSER_LOGIN_BUSY: "인증 화면을 준비하는 중이에요. 잠시 뒤 다시 해 주세요.",
   BROWSER_HUMAN_HELD:
-    "「직접 할게요」로 브라우저를 쓰는 중이에요. 돌려준 뒤 다시 해 주세요.",
+    "다른 카드에서 화면을 직접 쓰는 중이에요. 그 카드를 마친 뒤 다시 해 주세요.",
   CONVERSATION_NOT_FOUND: "이 간편인증 카드는 이미 닫혔어요.",
   VALIDATION_FAILED: "넣은 값을 다시 확인해 주세요.",
   INTERNAL_ERROR: "간편인증을 요청하지 못했어요. 잠시 뒤 다시 해 주세요.",

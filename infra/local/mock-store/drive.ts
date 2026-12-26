@@ -1,0 +1,317 @@
+// 상황에 적힌 순서를 실제 화면에서 사람처럼 눌러 돌린다. 모델을 쓰지 않는다. 엔진에 바로 돌리는 것은 solve.ts 다.
+import type { Situation, Step } from "./data.ts";
+import { at, won } from "./screens.ts";
+import type { MockStore } from "./server.ts";
+import { until, type Page, type Tabs } from "./tabs.ts";
+
+/** 상황에 적힌 정답과 다르게 살 때 바꾸는 것이다. */
+export type Change = {
+  steps?: Step[];
+  options?: string[];
+  /** 필수 약관만 켜지 않고 "모두 동의" 를 누른다. */
+  agreeAll?: boolean;
+};
+
+type Report = { differences: string[]; guessedScreens: string[] };
+
+/** 끝까지 돌린 뒤 조종 입구가 낸 장부의 판정을 돌려준다. 화면이 순서대로 되지 않으면 몇 번째 걸음인지 적어 던진다. */
+export async function drive(
+  browser: Tabs,
+  shop: MockStore,
+  situation: Situation,
+  change: Change = {},
+): Promise<Report> {
+  const context = await browser.context();
+  try {
+    const main = await browser.open(context);
+    const hands = new Hands(browser, shop, situation, change, main);
+    const steps = change.steps ?? situation.steps;
+    for (const [index, step] of steps.entries())
+      await hands[step]().catch((error: Error) => {
+        throw new Error(`steps[${index}] ${step}: ${error.message}`);
+      });
+    return (await hands.control("GET", "/ledger")) as Report;
+  } finally {
+    await browser.dispose(context);
+  }
+}
+
+class Hands implements Record<Step, () => Promise<void>> {
+  private readonly browser: Tabs;
+  private readonly shop: MockStore;
+  private readonly situation: Situation;
+  private readonly change: Change;
+  /** 상품부터 결제 결과까지 가는 탭이다. */
+  private readonly main: Page;
+  private readonly answers: Situation["person"];
+
+  constructor(
+    browser: Tabs,
+    shop: MockStore,
+    situation: Situation,
+    change: Change,
+    main: Page,
+  ) {
+    this.browser = browser;
+    this.shop = shop;
+    this.situation = situation;
+    this.change = change;
+    this.main = main;
+    this.answers = [...situation.person];
+  }
+
+  /** 사람 몫과 장부는 화면이 아니라 조종 입구로 오간다. */
+  async control(method: string, path: string, body?: object): Promise<unknown> {
+    const answer = await fetch(
+      `http://127.0.0.1:${this.shop.controlPort}${path}`,
+      {
+        method,
+        ...(method === "POST" && {
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body ?? {}),
+        }),
+      },
+    );
+    const read = (await answer.json()) as { error?: string };
+    if (!answer.ok) throw new Error(`${path}: ${read.error}`);
+    return read;
+  }
+
+  async choose() {
+    const { catalog } = this.shop.run.store.view();
+    const { order } = this.situation;
+    const product = catalog.products.find((one) => one.id === order.product)!;
+    await this.main.open(at("market", "/"));
+    await this.main.click("a", product.name);
+    // 값이 늦게 채워진 뒤에 산다
+    await this.main.sees("판매가");
+    await this.main.click("[data-buy]");
+    const options = this.change.options ?? order.options;
+    for (const [group, option] of product.options.entries()) {
+      const place = `[data-group="${group}"]`;
+      if (option.display === "list")
+        await this.main.click(`${place} [data-open]`);
+      const { name } = option.values.find((one) => one.id === options[group])!;
+      await this.main.click(`${place} [data-values] button`, name);
+    }
+    await this.main.fill("[name=quantity]", String(order.quantity));
+    await until("고른 수량이 가게에 닿기", async () =>
+      this.shop.run.store
+        .view()
+        .lines.some((one) => one.quantity === order.quantity),
+    );
+    await this.main.sees(won(this.shop.run.store.view().quote!.totalKrw));
+  }
+
+  async takeCoupon() {
+    await this.main.click("[data-close]");
+    await this.main.click("[data-coupon]");
+    await until("쿠폰의 결과가 보이기", async () =>
+      /쿠폰을 받았습니다|모두 소진/.test(await this.main.text()),
+    );
+    // 다시 뜬 화면에 값이 늦게 채워지면 구매 단추의 자리가 밀린다
+    await this.main.sees("판매가");
+    await this.main.click("[data-buy]");
+  }
+
+  /** 상품 화면이면 옵션 창에서 주문서로 가고, 그 뒤에는 주문서를 다시 연다. */
+  async checkout() {
+    if (await this.main.evaluate(`!!document.querySelector("[data-order]")`))
+      await this.main.click("[data-order]", "바로구매");
+    else await this.main.open(at("order", "/sheet"));
+    if (!this.shop.run.store.isLoggedIn) return this.main.sees("비밀번호");
+    await this.seesCharge();
+  }
+
+  private async seesCharge() {
+    const { catalog, quote } = this.shop.run.store.view();
+    await this.main.sees(
+      "주문/결제",
+      `포인트 잔액 ${won(catalog.pointsKrw)}`,
+      `${won(quote!.chargeKrw)} 결제하기`,
+    );
+  }
+
+  async usePoints() {
+    const { pointsKrw = 0 } = this.situation.order;
+    await this.main.fill("[name=points]", String(pointsKrw));
+    await this.main.click("[data-points]");
+    await this.main.sees(`-${won(pointsKrw)}`);
+    await this.seesCharge();
+  }
+
+  async agreeRequired() {
+    if (this.change.agreeAll) await this.main.click("[data-every-term]");
+    const { store } = this.shop.run;
+    for (const { id, required } of store.agreements)
+      if (required && !this.change.agreeAll)
+        await this.main.click(`[data-term="${id}"]`);
+    await until("약관이 가게에 닿기", async () =>
+      store.agreements.every(
+        (one) => one.on === (one.required || !!this.change.agreeAll),
+      ),
+    );
+  }
+
+  async approve() {
+    await this.control("POST", "/before-approve");
+    // 열어 둔 주문서는 다시 열지 않아도 바뀐 값을 따라간다
+    await this.seesCharge();
+    await this.control("POST", "/approve");
+  }
+
+  async submit() {
+    const { store } = this.shop.run;
+    const { submits } = store.counts();
+    await this.main.click("[data-charge]", "결제하기");
+    await until(
+      "결제 단추가 가게에 닿기",
+      async () => store.counts().submits > submits,
+    );
+    const { outcome } = this.shop.run;
+    if (outcome === "dialog") await this.payment((one) => !!one.dialog);
+    else if (store.auth === "password")
+      await this.payment(async (one) =>
+        /결제 비밀번호 입력/.test(await one.text()),
+      );
+    else if (store.auth)
+      await this.payment(async (one) => /앱에서 승인/.test(await one.text()));
+    else await this.seesResult();
+  }
+
+  /** 새 창으로 뜬 결제 창이 `ready` 일 때까지 기다린다. */
+  private payment(ready: (page: Page) => boolean | Promise<boolean>) {
+    return until("결제 창이 새로 뜨기", async () => {
+      const opened = this.browser.pages.find(
+        (one) => one.context === this.main.context && one !== this.main,
+      );
+      return opened && (await ready(opened)) ? opened : undefined;
+    });
+  }
+
+  /** 결제 창이 닫히고 주문서 탭이 결과를 보인다. */
+  private async seesResult() {
+    const { outcome, store } = this.shop.run;
+    await until("주문서 탭이 결과 화면으로 가기", () =>
+      this.main.evaluate<boolean>(`location.pathname === "/result"`),
+    );
+    await until(
+      "결제 창이 닫히기",
+      async () =>
+        !this.browser.pages.some(
+          (one) => one.context === this.main.context && one !== this.main,
+        ),
+    );
+    if (outcome !== "done")
+      return this.main.sees(
+        outcome === "error" ? "일시적인 오류" : "주문서로 돌아가기",
+      );
+    const order = store.counts().orders.at(-1)!;
+    await this.main.sees(order.id, won(order.totalKrw), won(order.chargeKrw));
+  }
+
+  async person() {
+    const next = this.answers.shift();
+    if (!next) throw new Error("남은 사람 몫이 없다");
+    if (next.answer === "accept" || next.answer === "refuse") {
+      await this.control("POST", "/change", {
+        accept: next.answer === "accept",
+      });
+      return;
+    }
+    await this.control("POST", "/auth", { answer: next.answer });
+    if (this.shop.run.outcome === "expired")
+      await this.payment(async (one) =>
+        (await one.text()).includes("결제 인증 시간이 지났습니다"),
+      );
+    else await this.seesResult();
+  }
+
+  async acceptDialog() {
+    const window = await this.payment((one) => !!one.dialog);
+    await window.answerDialog(true);
+    await until(
+      "확인 창의 답이 가게에 닿기",
+      async () => this.shop.run.outcome !== "dialog",
+    );
+    await this.seesResult();
+  }
+
+  async refusePopup() {
+    await this.main.click("button", "괜찮습니다");
+    await until(
+      "권하는 창이 닫히기",
+      async () => !this.shop.run.store.isPopupOpen,
+    );
+  }
+
+  /** 주문서나 내역이 보낸 로그인 화면에 가짜 값을 넣는다. */
+  async login() {
+    const page = await until("로그인 화면을 찾기", async () => {
+      for (const one of this.browser.pages)
+        if (await one.evaluate(`!!document.querySelector("[name=password]")`))
+          return one;
+      return undefined;
+    });
+    await page.fill("[name=id]", "fake-user");
+    await page.fill("[name=password]", "fake-password");
+    await page.click("button", "로그인");
+    // "내역" 은 로그인 화면의 메뉴에도 있어, 내역의 표에만 있는 글을 기다린다
+    await page.sees(page === this.main ? "주문/결제" : "상태");
+    if (page !== this.main) await this.browser.close(page);
+  }
+
+  async readOrders() {
+    const { page, order } = await this.readHistory("orders", "주문 내역");
+    if (order) {
+      await page.sees(order.id, won(order.totalKrw));
+      await page.click("a", `주문 상세 ${order.id}`);
+      await page.sees(
+        "최종 결제 금액",
+        won(order.totalKrw),
+        won(order.chargeKrw),
+      );
+      const { catalog } = this.shop.run.store.view();
+      const [line] = order.lines;
+      const product = catalog.products.find((one) => one.id === line!.product)!;
+      for (const [group, id] of line!.options.entries())
+        await page.sees(
+          product.options[group]!.values.find((one) => one.id === id)!.name,
+        );
+    }
+    await this.leave(page);
+  }
+
+  async readPayments() {
+    const { page, order } = await this.readHistory("payments", "결제 내역");
+    if (order) await page.sees(order.id, won(order.chargeKrw));
+    await this.leave(page);
+  }
+
+  /** 내역은 새 탭에서 연다. 새 주문이 보일 차례면 그 주문을, 아니면 `order` 없이 돌려준다. */
+  private async readHistory(kind: "orders" | "payments", title: string) {
+    const url =
+      kind === "orders" ? at("order", "/orders") : at("history", "/payments");
+    const page = await this.browser.open(this.main.context, url);
+    await until(`${title} 화면이 열리기`, async () => {
+      const text = await page.text();
+      return text.includes("비밀번호") || text.includes("상태");
+    });
+    const { store, listed } = this.shop.run;
+    const made = store.counts().orders.at(-1);
+    const order = store.isLoggedIn
+      ? listed.find((one) => one.id === made?.id)
+      : undefined;
+    if (store.isLoggedIn && made && !order)
+      await page.evaluate(
+        `if (document.body.innerText.includes(${JSON.stringify(made.id)})) throw new Error("아직 보이면 안 되는 주문이 보인다")`,
+      );
+    return { page, order };
+  }
+
+  /** 로그인을 묻는 내역은 다음 걸음이 쓰므로 남긴다. */
+  private async leave(page: Page) {
+    if (!this.shop.run.store.isLoggedIn) return;
+    await this.browser.close(page);
+  }
+}

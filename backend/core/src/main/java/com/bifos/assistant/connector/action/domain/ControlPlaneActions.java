@@ -55,16 +55,11 @@ public final class ControlPlaneActions {
      * (docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」). MCP 도구 이름이 아니다.
      */
     public static final String BROWSER_SIMPLE_AUTH = "browser_simple_auth";
-    /**
-     * 사람이 「직접 할게요」 로 가져가 멈춘 비서 일의 넘기기다. 통과한 줄에 {@code HUMAN_BROWSER} 넘기기만 적는다(docs/features/browser/browser-lock/design.md
-     * 의 「가져오기와 멈춤」). MCP 도구 이름이 아니다.
-     */
-    public static final String BROWSER_TAKEN = "browser_taken";
     /** 승인한 결과를 자동 turn 으로 이어 가는 범용 「내 브라우저」 승인 카드의 도구다. 새 브라우저 승인 카드는 여기에 더한다. */
     public static final Set<String> BROWSER_APPROVAL_TOOLS = Set.of(BROWSER_PAGE_ACT);
     /** 이어 가는 상태다. 승인해 실행한 결과이고, 거절과 만료는 알림 줄만 남긴다. */
     private static final Set<ActionStatus> CONTINUED = Set.of(ActionStatus.SUCCEEDED, ActionStatus.FAILED, ActionStatus.UNKNOWN);
-    /** 사람이 브라우저를 쥐었거나 「직접 할게요」 로 가져간 결과의 오류 코드다. 사람이 하고 있으므로 이어 가지 않는다. */
+    /** 사람이 카드로 브라우저를 넘겨받은 결과의 오류 코드다. 사람이 하고 있으므로 이어 가지 않는다. */
     private static final Set<String> TAKEN = Set.of("human_held", "taken_over");
     /** 화면 조작 카드의 실행 칸이다. 탭 번호, 승인 때의 승인 지문, 단계 목록(JSON), 사람에게 넘길 단추가 있는지다. 카드에는 보이지 않는다. */
     public static final Set<String> BROWSER_ACT_FIELDS = Set.of("tab_id", "screen", "plan", "stop_at");
@@ -85,7 +80,6 @@ public final class ControlPlaneActions {
         BROWSER_LOGIN, new ToolPolicy(ToolRisk.READ, ToolApproval.NONE, "브라우저 로그인", false, Set.of()),
         SERVICE_CONNECT, new ToolPolicy(ToolRisk.READ, ToolApproval.NONE, "서비스 연결", false, Set.of()),
         BROWSER_SIMPLE_AUTH, new ToolPolicy(ToolRisk.READ, ToolApproval.NONE, "브라우저 간편인증", false, Set.of()),
-        BROWSER_TAKEN, new ToolPolicy(ToolRisk.READ, ToolApproval.NONE, "사람이 쓰는 브라우저", false, Set.of()),
         TASK_DELETE, new ToolPolicy(ToolRisk.WRITE, ToolApproval.ALWAYS, "예약 작업 지우기", false, Set.of("task_id", "task", "next_run")),
         MEMORY_FORGET, new ToolPolicy(ToolRisk.WRITE, ToolApproval.ALWAYS, "기억 지우기", false, Set.of("memory_id", "revision")),
         CONNECTOR_ATTACH,
@@ -93,7 +87,7 @@ public final class ControlPlaneActions {
 
     private static final Map<String, String> SCREENS = Map.of(
         BROWSER_TAB_CLOSE, "내 브라우저 화면", BROWSER_TAB_OPEN, "내 브라우저 화면", BROWSER_PAGE_ACT, "내 브라우저 화면",
-        BROWSER_LOGIN, "내 브라우저 화면", SERVICE_CONNECT, "내 브라우저 화면", BROWSER_TAKEN, "내 브라우저 화면",
+        BROWSER_LOGIN, "내 브라우저 화면", SERVICE_CONNECT, "내 브라우저 화면",
         BROWSER_SIMPLE_AUTH, "내 브라우저 화면",
         TASK_DELETE, "예약 작업 화면", MEMORY_FORGET, "기억 화면", CONNECTOR_ATTACH, "외부 서비스 연결 화면");
 

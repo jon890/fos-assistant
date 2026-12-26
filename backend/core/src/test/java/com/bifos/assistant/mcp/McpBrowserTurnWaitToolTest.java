@@ -73,7 +73,7 @@ class McpBrowserTurnWaitToolTest {
 
 
     @Test
-    @DisplayName("사람이 쥔 동안이면 다시 부르라고 답하고 도구 줄에 돌려주기를 부탁하는 글과 사람 종류를 적는다")
+    @DisplayName("사람이 쥔 동안이면 다시 부르라고 답하고 도구 줄에 카드를 마쳐 달라는 글과 사람 종류를 적는다")
     void humanAnswer() {
         McpCaller caller = caller(null);
         when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0));
@@ -81,7 +81,20 @@ class McpBrowserTurnWaitToolTest {
         Map<String, Object> result = tool.await(caller);
 
         assertThat(text(result)).contains("\"status\":\"waiting\"");
-        verify(toolSites).record(31L, "call_1", "브라우저를 돌려주시면 이어 할게요", BrowserToolSites.HUMAN);
+        verify(toolSites).record(31L, "call_1", "먼저 뜬 카드를 마치시면 이어 할게요", BrowserToolSites.HUMAN);
+    }
+
+
+    @Test
+    @DisplayName("같은 대화의 앞 카드로 막혔으면 기다리지 말고 끝내며 다시 말해 달라고 안내하고, 이어 한다고 약속하지 않는다")
+    void earlierCardAnswer() {
+        McpCaller caller = caller(null);
+        when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.EARLIER_CARD, 0));
+
+        Map<String, Object> result = tool.await(caller);
+
+        assertThat(result.get("isError")).isEqualTo(true);
+        assertThat(text(result)).contains("다시 말해 달라", "짧게 끝낸다").doesNotContain("이어 한다", "이어 간다");
     }
 
 

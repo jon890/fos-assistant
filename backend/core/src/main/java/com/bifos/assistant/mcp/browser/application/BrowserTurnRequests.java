@@ -1,14 +1,11 @@
 package com.bifos.assistant.mcp.browser.application;
 
-import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
-import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.hermes.config.HermesProperties;
-import com.bifos.assistant.mcp.application.port.BrowserTakenNotices;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -25,10 +22,6 @@ import org.springframework.stereotype.Component;
  *
  * <p>하위 작업은 막는 글을 받고 짧게 끝난 뒤 브라우저 대기로 멈췄다가 차례가 오면 같은 session 으로 이어 간다. 그 밖의 실행(사람의 turn, 예약 작업, 먼저
  * 살펴보기)은 {@code browser_turn_wait} 를 되풀이해 그 답 안에서 기다린다.
- *
- * <p>사람이 이 일에게서 브라우저를 가져갔으면({@code TAKEN}) 사용자 잠금 안에서 가져오기가 아직 있는지 다시 보고 「사람이 브라우저를 쓰는 중」 넘기기를
- * 적는다. 그사이 돌려줬으면 넘기기를 적지 않고 차례를 다시 청한다(docs/features/browser/browser-lock/design.md 의 「멈춤과 돌려주기의 경합」). 차례를 받은 도구가
- * 도는 도중에 가져간 때({@link #interrupted})도 같은 판정을 지난다.
  */
 @Component
 @RequiredArgsConstructor
@@ -41,13 +34,10 @@ public class BrowserTurnRequests {
     public static final String TURN_BLOCKED = "브라우저 차례가 아니다. 다른 일이 사용자의 브라우저를 쓰고 있다. browser_turn_wait 도구를 불러 차례를 "
         + "기다린 뒤 같은 호출을 다시 한다.";
     /** 사람이 브라우저를 쥔 동안 하위 작업이 받는 글이다. */
-    public static final String SUBTASK_HUMAN = "사용자가 브라우저를 쓰는 중이다. 지금 단계에서 멈추고 짧게 끝낸다. 사용자가 브라우저를 돌려주면 이어 간다.";
+    public static final String SUBTASK_HUMAN = "사용자가 다른 카드로 브라우저를 쓰는 중이다. 지금 단계에서 멈추고 짧게 끝낸다. 사용자가 그 카드를 마치면 이어 간다.";
     /** 사람이 브라우저를 쥔 동안 하위 작업이 아닌 실행이 받는 글이다. */
-    public static final String TURN_HUMAN = "사용자가 브라우저를 쓰는 중이다. browser_turn_wait 도구로 기다린 뒤 같은 호출을 다시 한다. 사용자가 그만 기다리라고 하면 "
+    public static final String TURN_HUMAN = "사용자가 다른 카드로 브라우저를 쓰는 중이다. browser_turn_wait 도구로 기다린 뒤 같은 호출을 다시 한다. 사용자가 그만 기다리라고 하면 "
         + "멈춘다.";
-    /** 사람이 이 일에게서 브라우저를 가져갔을 때의 글이다. */
-    public static final String TAKEN = "사용자가 브라우저를 가져갔다. 돌려줄 때까지 브라우저 도구를 다시 부르지 않고 지금 단계에서 짧게 끝낸다. 사용자가 브라우저를 "
-        + "직접 쓰는 중이라 멈췄고, 「돌려주기」 를 누르면 멈춘 단계부터 이어 한다고 알린다.";
     /** 너무 오래 기다려 포기했을 때의 글이다(browser-lock 스펙 REQ10). */
     public static final String GAVE_UP = "브라우저를 오래 쓸 수 없어 포기했다. 브라우저 도구를 다시 부르지 않는다. 사용자에게 「브라우저를 오래 쓸 수 없어 멈췄어요. "
         + "다시 말씀해 주시면 이어 할게요」 처럼 까닭을 알리고 끝낸다.";
@@ -55,12 +45,17 @@ public class BrowserTurnRequests {
     static final Duration RUN_MARGIN = Duration.ofMinutes(1);
     /** 이 일이 사람에게 넘긴 카드가 열려 있을 때의 글이다. */
     public static final String HANDED = "사용자에게 넘긴 카드가 열려 있다. 브라우저 도구를 다시 부르지 않고 지금 단계에서 짧게 끝낸다. 사용자가 카드를 마치면 이어 간다.";
+    /** 하위 작업이 아닌 실행이 제가 띄운 카드로 막혔을 때의 글이다. 카드를 마치면 그 답이 이어 간다. */
+    public static final String TURN_HANDED = HANDED + " 이번 부탁에서 아직 하지 못한 일이 있으면 무엇을 못 했는지와, 카드를 마치면 이어 한다는 것을 사용자에게 알린다.";
+    /**
+     * 같은 대화의 앞 답이 띄운 카드로 막혔을 때의 글이다. 그 카드를 마치면 앞 답의 일이 이어지고 새 부탁은 이어진다는 보장이 없으므로, 이어 한다고 약속하지 않고 다시 말해
+     * 달라고 하게 한다.
+     */
+    public static final String EARLIER_CARD = "사용자가 이 대화에서 먼저 넘긴 카드로 브라우저를 쓰는 중이다. 브라우저 도구를 다시 부르지 않고 지금 단계에서 짧게 끝낸다. 이번 부탁은 저절로 이어지지 "
+        + "않는다. 무엇을 못 했는지와, 카드를 마친 뒤 이번 부탁을 다시 말해 달라는 것을 사용자에게 알린다.";
 
     private final BrowserTurns turns;
     private final LiveProperties<BrowserTurnProperties> properties;
-    private final BrowserTakenNotices takenNotices;
-    private final BrowserLoginHold userLocks;
-    private final BrowserHumanCharge charge;
     private final BrowserTurnSeats seats;
     private final LiveProperties<HermesProperties> hermes;
     private final Clock clock;
@@ -80,37 +75,17 @@ public class BrowserTurnRequests {
     }
 
 
-    /** 차례를 청한 답이다. 가져가서 멈춘 일이면 사용자 잠금 안에서 다시 보고 넘기기를 적는다. */
+    /** 차례를 청한 답이다. */
     public BrowserTurnAnswer request(AgentExecution caller) {
-        String key = BrowserTurnKeys.of(caller);
-        boolean subtask = caller.subtaskId() != null;
-        BrowserTurnAnswer answer = turns.request(caller.userId(), key, caller.conversationId(), subtask);
-        if (answer.reason() != BrowserTurnReason.TAKEN) {
-            return answer;
-        }
-        return stopOrRequest(caller);
+        return turns.request(caller.userId(), BrowserTurnKeys.of(caller), caller.conversationId(), caller.subtaskId() != null);
     }
 
 
     /**
-     * 차례를 받은 도구가 도는 도중에 사람이 브라우저를 쥐어 끝났다. 가져가서 멈췄으면 넘기기를 적고 {@code TAKEN} 을, 그사이 돌려줬으면 차례를 다시 청한 답을 준다.
+     * 차례를 받은 도구가 도는 도중에 사람이 카드로 브라우저를 넘겨받아 끝났다. 차례를 다시 청한 답을 준다. 사람이 벌써 마쳤으면 그대로 이어 간다.
      */
     public BrowserTurnAnswer interrupted(AgentExecution caller) {
-        return stopOrRequest(caller);
-    }
-
-
-    /** 사용자 잠금 안에서 가져오기가 아직 있는지 다시 보고, 있으면 멈춘 일을 적고 없으면 차례를 다시 청한다. */
-    private BrowserTurnAnswer stopOrRequest(AgentExecution caller) {
-        // 잠금 순서: 사용자 잠금을 먼저 잡고 차례 줄의 잠금은 그 안에서만 잡는다
-        return userLocks.exclusive(caller.userId(), () -> {
-            if (charge.read(caller.userId()).taken()) {
-                takenNotices.record(caller);
-                return BrowserTurnAnswer.refused(BrowserTurnReason.TAKEN, 0);
-            }
-            // 그사이 돌려줬다. 멈추지 않고 차례를 다시 청한다
-            return turns.request(caller.userId(), BrowserTurnKeys.of(caller), caller.conversationId(), caller.subtaskId() != null);
-        });
+        return request(caller);
     }
 
 
@@ -119,8 +94,8 @@ public class BrowserTurnRequests {
         return switch (reason) {
             case HELD -> "다른 작업이 확인을 기다리며 브라우저 화면을 쓰고 있다. " + (subtask ? SUBTASK_BLOCKED : TURN_BLOCKED);
             case HUMAN -> subtask ? SUBTASK_HUMAN : TURN_HUMAN;
-            case TAKEN -> TAKEN;
-            case HANDED -> HANDED;
+            case HANDED -> subtask ? HANDED : TURN_HANDED;
+            case EARLIER_CARD -> EARLIER_CARD;
             case GAVE_UP -> GAVE_UP;
             case GRANTED, OTHER -> subtask ? SUBTASK_BLOCKED : TURN_BLOCKED;
         };
@@ -134,11 +109,7 @@ public class BrowserTurnRequests {
             return giveUp(caller, key);
         }
         BrowserTurnAnswer answer = turns.await(caller.userId(), key, caller.conversationId(), properties.current().waitMax());
-        if (answer.reason() == BrowserTurnReason.TAKEN) {
-            // 기다리는 사이 받은 차례를 사람이 가져갔다. 청하기와 같은 길로 넘기기를 적는다
-            return request(caller);
-        }
-        return !answer.granted() && answer.reason() != BrowserTurnReason.HANDED && expired(caller, key) ? giveUp(caller, key) : answer;
+        return !answer.granted() && answer.reason() != BrowserTurnReason.HANDED && answer.reason() != BrowserTurnReason.EARLIER_CARD && expired(caller, key) ? giveUp(caller, key) : answer;
     }
 
 
@@ -167,12 +138,12 @@ public class BrowserTurnRequests {
 
 
     /**
-     * 기다리는 줄과 작업 과정에 보일 글이다(browser-lock 스펙 REQ8, REQ9, DECISION12). 사람이 쥐었으면 돌려달라는 글이고, 다른 일이 쓰면 앞에 선 수를
+     * 기다리는 줄과 작업 과정에 보일 글이다(browser-lock 스펙 REQ8, REQ9, DECISION12). 사람이 다른 카드로 쓰는 중이면 그 카드를 마쳐 달라는 글이고, 다른 일이 쓰면 앞에 선 수를
      * 붙인다. 앞에 선 일이 없으면 건수를 붙이지 않는다.
      */
     public static String waitingText(int ahead, boolean human) {
         if (human) {
-            return "브라우저를 돌려주시면 이어 할게요";
+            return "먼저 뜬 카드를 마치시면 이어 할게요";
         }
         return ahead > 0 ? "다른 작업이 브라우저를 쓰는 중이에요 · 앞에 " + ahead + "건" : "다른 작업이 브라우저를 쓰는 중이에요";
     }
