@@ -10,6 +10,8 @@ import { MessageList } from "./message-list";
 import { ActivityPanel } from "./activity/activity-panel";
 import { ArtifactPanel } from "./artifact/artifact-panel";
 import { Notice } from "@/components/ui/notice";
+import { SHARED_QUOTA_EXHAUSTED_MESSAGE } from "@/components/error-message";
+import { ConnectSubscription } from "./connect-subscription";
 import { ConversationNotFound } from "./conversation-not-found";
 import { RoomTopBar, useRoomChrome } from "./live-line";
 import { cn } from "cn";
@@ -342,6 +344,9 @@ export function ConversationSessionView({
                 {error || retryError ? (
                   <Notice variant="error" className="mb-2">
                     {error ?? retryError}
+                    {error === SHARED_QUOTA_EXHAUSTED_MESSAGE ? (
+                      <ConnectSubscription />
+                    ) : null}
                   </Notice>
                 ) : null}
                 {/* 다른 창이 보낸 turn 을 보는 중이면 안내 없이 기다리는 표시만 보인다(사용자 결정 2026-12-03). */}

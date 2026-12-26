@@ -6,6 +6,7 @@ import type { ReplyTarget } from "@/lib/reply";
 import type { ConversationSessionState } from "./use-conversation-session-state";
 import type { ConversationSend } from "./use-conversation-send";
 import type { MessageAttachment } from "./message-types";
+import type { SendNotices } from "./composer-types";
 import {
   hasUnsettledJudgment,
   queueSourceOf,
@@ -136,7 +137,7 @@ export function useConversationQueue({
     replacementText?: string,
     attachments?: MessageAttachment[],
     reply?: ReplyTarget,
-    onAttachmentsGone?: (ids: number[]) => void,
+    notices?: SendNotices,
     pressed?: PressedText,
   ): Promise<boolean> {
     if (!sending && !pending.queue.held && !hasUnsettledJudgment(pending.queue))
@@ -145,7 +146,7 @@ export function useConversationQueue({
         replacementText,
         attachments,
         reply,
-        onAttachmentsGone,
+        notices,
         pressed,
       );
     // 계획 카드의 「고칠게요」 는 지난 선택 카드의 답처럼 그 계획이 붙은 답을 가리켜 대기 줄로 보낸다(plan-preview design 「계획 고치기」).

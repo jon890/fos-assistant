@@ -19,6 +19,7 @@ import {
   readPayload,
 } from "./conversation-session-helpers";
 import type { MessageAttachment } from "./message-types";
+import type { SendNotices } from "./composer-types";
 import { replyRequestOf, type ReplyTarget } from "@/lib/reply";
 import { createGoneDropper, withoutGoneAttachments } from "./gone-attachments";
 
@@ -59,14 +60,14 @@ export function useConversationSend({
   /**
    * 메시지가 받아들여졌는지 돌려준다. 거절된 사진 메시지는 말풍선에서 다시 보낼 수 있게 남긴다.
    *
-   * @param onAttachmentsGone 하루 정리로 지운 첨부를 빼고 다시 보낼 때 뺀 번호로 부른다. 입력창이 안내를 보이고 되돌릴 첨부에서 뺀다
+   * @param notices 첨부가 있던 입력창의 글을 보낼 때 준다. 뺀 첨부와 입력창으로 되돌린 것을 알린다
    */
   async function send(
     attachmentIds: number[],
     replacementText?: string,
     attachments?: MessageAttachment[],
     reply?: ReplyTarget,
-    onAttachmentsGone?: (ids: number[]) => void,
+    notices?: SendNotices,
     pressed?: PressedText,
   ): Promise<boolean> {
     const text = (replacementText ?? draft).trim();
@@ -138,6 +139,23 @@ export function useConversationSend({
           (turn) => turn.id !== pendingId && turn.id !== assistantPendingId,
         ),
       );
+    };
+    /**
+     * 하루 한도를 다 써 거절된 글을 입력창에 되돌린다. 내일까지 다시 보낼 수 없어 말풍선에 남기지 않는다. 기다리는 동안 쓴 글은 뒤에 붙인다.
+     * 카드와 단추가 넣은 글은 입력창에서 온 것이 아니라 되돌리지 않는다.
+     */
+    const returnToComposer = () => {
+      if (selectionVersion.current !== version) return;
+      restoreFailedMessage();
+      if (replacementText !== undefined && !notices) return;
+      setDraft((current) =>
+        current === text || text.length === 0
+          ? current
+          : current.trim().length === 0
+            ? text
+            : `${text}\n${current}`,
+      );
+      notices?.onReturned();
     };
     const refreshAfterStartedFailure = async (): Promise<boolean> => {
       if (conversationIdRef.current === null) return false;
@@ -223,7 +241,7 @@ export function useConversationSend({
     };
 
     const goneDropper = createGoneDropper(attachmentIds, (gone) => {
-      onAttachmentsGone?.(gone);
+      notices?.onAttachmentsGone(gone);
       setTurns((previous) => withoutGoneAttachments(previous, pendingId, gone));
       setActivity(emptyActivity(Date.now()));
     });
@@ -273,7 +291,8 @@ export function useConversationSend({
         restoreFailedMessage();
         return false;
       }
-      restoreFailedMessage();
+      if (code === "SHARED_QUOTA_EXHAUSTED") returnToComposer();
+      else restoreFailedMessage();
       reportRejected(code, message);
       return false;
     };
