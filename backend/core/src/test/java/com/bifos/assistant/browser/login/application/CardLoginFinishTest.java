@@ -4,6 +4,7 @@ import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -91,13 +92,18 @@ class CardLoginFinishTest {
     }
 
 
-    @Test
-    @DisplayName("브라우저를 잠시 쓸 수 없어 카드 화면을 읽지 못하면 로그인을 확인하지 못했다고 하지 않고 그 까닭을 그대로 알린다")
-    void keepsUnavailableBrowserReason() {
-        when(logins.view(any(), any(), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_UNAVAILABLE, "unavailable"));
+    @ParameterizedTest(name = "화면 {0}")
+    @EnumSource(value = Screen.class, names = {"LOGIN_TAB", "STUCK_TAB"})
+    @DisplayName("브라우저를 잠시 쓸 수 없어 화면을 판단하지 못하면 로그인을 확인하지 못했다고 하지 않고 그 까닭을 알리며 카드를 끝내지 않는다")
+    void keepsUnavailableBrowserReason(Screen screen) {
+        LoginEntry entry = entry(screen, LoginStep.UNKNOWN);
+        viewed(LoginStep.UNKNOWN, false);
+        judged(null);
+        doThrow(new ApiException(ErrorCode.BROWSER_UNAVAILABLE, "unavailable")).when(logins).requireReachable(browser(OWNER));
 
-        assertThat(press(Screen.STUCK_TAB)).isEqualTo(ErrorCode.BROWSER_UNAVAILABLE);
-        verifyNoInteractions(judging);
+        assertThat(press(screen)).isEqualTo(ErrorCode.BROWSER_UNAVAILABLE);
+        assertThat(entry.finished || entry.ended).isFalse();
+        assertThat(entry.lock.isLocked()).isFalse();
     }
 
 

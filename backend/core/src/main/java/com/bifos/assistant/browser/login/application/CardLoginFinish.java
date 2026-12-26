@@ -40,7 +40,8 @@ public class CardLoginFinish {
      * @param origin 그 넘기기를 낸 실행. 판단을 그 실행으로 돌린다. 없으면 판단하지 않는다
      * @param stuckGone 넘기기가 남긴 탭이 닫혔는가. 닫혔으면 확인할 화면이 없어 확인하지 못한 채 지나간다
      * @return 지나갔을 때 로그인됐는지를 무엇으로 아는가. 값 칸을 보인 카드가 아닌데 진행 기록이나 볼 화면이 없으면 {@code UNCONFIRMED} 다
-     * @throws ApiException 앞선 판단이 {@link LoginEntry#CLOSE_WAIT} 안에 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}
+     * @throws ApiException 앞선 판단이 {@link LoginEntry#CLOSE_WAIT} 안에 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}, 브라우저를 잠시 쓸 수 없어 화면을 판단하지 못했으면
+     * {@code BROWSER_UNAVAILABLE}
      */
     public LoginProof confirmApproval(BrowserKey browserKey, UUID key, String stuckTab, Long origin, BooleanSupplier stuckGone) {
         LoginStep shown = stuckTab != null && origin != null ? prepare(browserKey, key, stuckTab, origin) : null;
@@ -152,10 +153,6 @@ public class CardLoginFinish {
             }
             return shown;
         } catch (ApiException ex) {
-            if (ex.code() == ErrorCode.BROWSER_UNAVAILABLE) {
-                // 화면을 볼 수 없는 것이지 로그인을 확인하지 못한 것이 아니다. 잠시 뒤 다시 누르게 그대로 던진다
-                throw ex;
-            }
             log.debug("card login view before finish skipped code={}", ex.code());
             return null;
         }
@@ -196,14 +193,20 @@ public class CardLoginFinish {
     }
 
 
-    /** 새로 판단한 답이 끝이 아니면 거절한다. 판단하지 못했으면 null 이다. */
-    private static void requireDone(LoginEntry entry, JudgeStatus status) {
+    /**
+     * 새로 판단한 답이 끝이 아니면 거절한다. 판단하지 못했으면 null 이다. 화면 읽기는 브라우저에 닿지 못한 것도 빈 값으로 바꾸므로, 그때는 닿는지 먼저 확인해 로그인을 확인하지
+     * 못했다고 하지 않고 {@code BROWSER_UNAVAILABLE} 을 그대로 던진다.
+     */
+    private void requireDone(LoginEntry entry, JudgeStatus status) {
         if (status == JudgeStatus.DONE) {
             return;
         }
         boolean waiting = status == JudgeStatus.HUMAN && !entry.unclearHuman;
         if (waiting || status == JudgeStatus.NEEDS_VALUES || status == JudgeStatus.WRONG_VALUES) {
             throw notDone(entry, "login step remains");
+        }
+        if (status == null) {
+            logins.requireReachable(entry.browserKey);
         }
         throw unconfirmed(entry, status);
     }
