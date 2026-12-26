@@ -12,7 +12,7 @@
 | 무엇 | 지금(2026-12-01 main) |
 | --- | --- |
 | 브리핑 발화 | `task` 의 `BriefingTargets.start` 가 기본 비서와 판정 plugin 을 보고, 요청자가 주인인 켜진 전문 에이전트 가운데 `READY` 연결이 붙고 판정 plugin 이 있는 것의 code 를 모아 `ProactiveCheckService.startBriefing` 에 넘긴다. 없으면 `NO_CONNECTIONS` 로 건너뛴다 |
-| 브리핑 입력과 지시 | `BriefingCheck.input` 이 시작 문구, 지금 시각(Asia/Seoul), 맡길 수 있는 에이전트 code 를 넣는다. 지시는 고정 글 `BriefingInstructions.BRIEFING_RULES` 하나다 |
+| 브리핑 입력과 지시 | `BriefingCheck.input` 이 시작 문구, 지금 시각(Asia/Seoul), 맡길 수 있는 에이전트 code 를 넣는다. 지시는 `briefing` 지시문의 `rules` 하나다 |
 | 답 처리 | `BriefingCheck.answer` 가 비었거나 `[SILENT]` 면 `NOTHING_NEW`, 아니면 답 그대로 `FINDINGS` 다. `BriefingFinish` 가 `FINDINGS` 일 때 `MORNING_BRIEFING` 알림을 만든다 |
 | 설정 | `BriefingController`(`GET`·`PUT /api/v1/briefing`)와 `BriefingSchedules` 가 켜짐과 시각만 다룬다. 화면은 `web/src/components/settings/briefing-settings.tsx` 다 |
 | 실행 밖 도구 호출 | 대시보드 `POST /api/connectors/<id>/call` 이 `manifest["call_tools"]`(확인 도구와 선택지 도구)만 받는다. 시간 제한 10초, 대시보드 전체 동시 4개이고 넘치면 기다리지 않고 `unavailable` 이다(`connector_run.py`). backend 는 `HermesConnectorClient.call` 로 연결의 암호문 칸에서 푼 값을 본문 `values` 에 넣어 부른다(`ConnectorVerifier`) |
@@ -144,7 +144,7 @@ backend 가 다시 검사한다. 줄 수와 줄 길이의 상한은 없다(spec 
 | 플러그인 브리핑 안내 | `guides` 가 있을 때 | 플러그인 제목, 그 서비스를 맡길 곳(줄 구역과 같은 꼴), 안내 글 |
 | 브리핑에서 보지 않는 서비스 | `excluded` 가 있을 때 | 제목을 쉼표로 잇는다 |
 
-지시는 `BRIEFING_RULES` 뒤에 구역이 있을 때만 해당 줄을 더한다. 글은 `BriefingInstructions` 가 갖는다.
+지시는 `rules` 뒤에 구역이 있을 때만 해당 줄을 더한다. 글은 `briefing` 지시문이, 조립은 `BriefingInstructions` 가 갖는다.
 
 | 구역 | 더하는 지시 |
 | --- | --- |

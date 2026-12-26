@@ -1,6 +1,6 @@
 """이름만 있는 기본 제공자의 profile 틀과 고정 Hermes 의 기대는 자리를 본다(hermes/docs/contract/runs-api.md 「기본 제공자가 먼저 준비된다」).
 
-Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/check-hermes-contract.ts` 가 이 값을 준다.
+Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/hermes/check-hermes-contract.ts` 가 이 값을 준다.
 """
 import ast
 import os

@@ -159,6 +159,9 @@ function startControlPlane(
       DB_URL: `jdbc:h2:file:${databaseFile};MODE=MySQL;WRITE_DELAY=0`,
       DB_USERNAME: "sa",
       DB_PASSWORD: "",
+      EVAL_DB_URL: `jdbc:h2:file:${databaseFile}-eval;MODE=MySQL;WRITE_DELAY=0`,
+      EVAL_DB_USERNAME: "sa",
+      EVAL_DB_PASSWORD: "",
       SERVER_PORT: String(appPort),
       ASSISTANT_JWT_SECRET: JWT_SECRET,
       // 관찰 본문 저장은 공개 검사 전용 KEK만 쓴다.

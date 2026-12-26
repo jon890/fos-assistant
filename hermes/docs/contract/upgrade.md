@@ -6,7 +6,7 @@ Hermes 버전과 provider 를 바꿀 때의 순서와 확인 목록, 대시보�
 
 ### 올리는 순서
 
-1. 새 버전의 tag 로 `node scripts/checks/check-hermes-contract.ts <tag>` 를 돌린다. 실패마다 파일만 옮겨진 것인지 동작이 달라진 것인지 나눈다.
+1. 새 버전의 tag 로 `node scripts/checks/hermes/check-hermes-contract.ts <tag>` 를 돌린다. 실패마다 파일만 옮겨진 것인지 동작이 달라진 것인지 나눈다.
 2. 아래 "버전을 올릴 때 달라지는 계약" 의 확인 목록과 "플러그인 정책이 기대는 계약" 을 새 소스로 본다.
 3. 실패한 항목을 버전을 올리는 PR 에서 함께 고친다. 앞 버전을 위한 길은 남기지 않고 Hermes, plugin, Control Plane 을 짝을 맞춰 배포한다([rule-66](../../../docs/code-rules/rule-66.md)).
 4. `HERMES_VERSION`, `HERMES_COMMIT` 과 계약 선언, 공유 SSE 표본, 이 폴더의 문서를 새 버전으로 고친다. 새 사건이 있으면 `HermesRunEventType` 도 고친다. provider 플러그인을 다른 commit 으로 받으면 `PROVIDER_PLUGIN_COMMIT` 도 바꾼다.
