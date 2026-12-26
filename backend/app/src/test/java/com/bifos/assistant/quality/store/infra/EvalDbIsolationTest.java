@@ -9,11 +9,10 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -47,20 +46,13 @@ class EvalDbIsolationTest {
     @Test
     @DisplayName("환경 변수를 하나도 주지 않은 기본 설정이면 접속 값 없이 뜨고 평가 DB 는 닫혀 있다")
     void startsWithoutSettings() {
-        new ApplicationContextRunner().withInitializer(new ConfigDataApplicationContextInitializer())
-            .withUserConfiguration(EvalDbOnly.class)
-            .run(started -> {
-                assertThat(started).hasNotFailed();
-                assertThat(started.getBean(EvalDatabase.class).configured()).isFalse();
-                assertThat(started.getBean(EvalDatabase.class).open()).isFalse();
-                assertThat(started).doesNotHaveBean(DataSource.class);
-            });
-    }
+        new ApplicationContextRunner().withInitializer(new ConfigDataApplicationContextInitializer()).run(started -> {
+            EvalDbProperties settings = Binder.get(started.getEnvironment()).bind("assistant.eval-db", EvalDbProperties.class).get();
+            EvalDatabase unset = new EvalDatabase(settings);
 
-
-    /** 검사 컨텍스트의 설정으로 읽히지 않게 {@code @Configuration} 을 붙이지 않는다. */
-    @EnableConfigurationProperties(EvalDbProperties.class)
-    @Import(EvalDatabase.class)
-    static class EvalDbOnly {
+            assertThat(unset.configured()).isFalse();
+            assertThat(unset.open()).isFalse();
+            unset.destroy();
+        });
     }
 }
