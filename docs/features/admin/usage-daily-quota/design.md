@@ -94,7 +94,7 @@ covers: `docs/features/admin/usage-daily-quota/spec.md`
 - Hermes 가 답을 끝낸 뒤 혼자 도는 되돌아보기(background review)의 호출은 답의 금액과 하루 한도에 넣지 않는다(사용자 결정 2026-12-24). 같은 session 으로 종료 직후에 시작해, 그대로 두면 방금 끝난 실행에 더해진다. `fos-ctx` 가 이 턴의 왕복을 보내지 않는다. 호출 자체도 [profile 설정으로 끈다](../../../../hermes/docs/contract/settings-api.md#대화-뒤의-되돌아보기). 설정을 읽지 못해 돌면 그 비용은 사용량 어디에도 나오지 않는다.
 - 완료, 실패, 중지가 모두 같은 정산을 거친다. 종료를 적는 쪽과 왕복을 받는 쪽이 같은 실행 줄을 잠가 뒤에 온 쪽이 앞의 결과를 본다. 두 쪽 모두 트랜잭션의 첫 조회가 이 잠금이어야 한다. 앞에서 일반 조회를 하면 MySQL 의 반복 읽기 때문에 그 사이 저장된 왕복을 보지 못한다. Hermes 조회는 그 트랜잭션 전에 끝낸다.
 - 정산 근거가 빈 줄은 배포 전에 끝난 줄이라 다시 계산하지 않는다.
-- 가격은 정산할 때의 가격표를 쓰고 버전을 함께 바꾼다. 늦은 기록은 종료 직후에 오므로 [ADR-004](../../../../backend/docs/adr/ADR-004-구독제에서도-실행-비용을-api-가격으로-환산해-보인다.md) 가 막으려던 지난 기록의 흔들림은 생기지 않는다.
+- 가격은 정산할 때의 가격표를 쓰고 버전을 함께 바꾼다. 늦은 기록은 종료 직후에 오므로, 오늘 가격표로 지난 기록이 흔들리는 일은 생기지 않는다([ADR-20261224 / cost-settlement](../../../../backend/docs/adr/ADR-20261224-cost-settlement.md)).
 - 대화방 요약과 추천 질문은 실행 줄에 session 이 없어 왕복이 붙지 않는다. 기다리지 않고 지금처럼 캐시 할인 없이 전체 사용량으로 센다.
 
 ### 오늘 금액
@@ -221,7 +221,7 @@ PR1 부터 PR3 까지는 판정을 부르는 자리가 없어 아무도 멈추�
 
 | 바뀌는 규칙 | 고칠 파일 | PR |
 | --- | --- | --- |
-| 금액은 종료 때 한 번만 계산한다, 구간은 실행 전체 입력으로 고른다 | [ADR-004](../../../../backend/docs/adr/ADR-004-구독제에서도-실행-비용을-api-가격으로-환산해-보인다.md) 의 대체된 부분, 새 backend ADR | PR1 |
+| 금액은 종료 때 한 번만 계산한다, 구간은 실행 전체 입력으로 고른다 | [ADR-20261224 / cost-settlement](../../../../backend/docs/adr/ADR-20261224-cost-settlement.md) | PR1 |
 | 관리자가 남의 금액을 보지 않는다 | [관리자 영역 스펙](../admin-area/spec.md) DECISION10 | PR2 |
 | 표의 새 칸 | [저장 모델](../../../../backend/docs/data-schema.md) 의 해당 표 | PR1, PR2, PR4 |
 | `usage` 의 하위 기능 순서 | `SubFeatureOrder` 와 [ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md) | PR2 |
@@ -230,7 +230,7 @@ PR1 부터 PR3 까지는 판정을 부르는 자리가 없어 아무도 멈추�
 | 모델 선택과 오류의 지금 동작 | [모델과 사용량 흐름](../model-usage/flow.md), [실행 흐름](../../agent/execution/flow.md) | PR1, PR3, PR4 |
 | 예약 작업의 건너뜀과 알림 | [예약 작업 흐름](../../proactive/schedule/flow.md) | PR4 |
 | 넘기기 카드의 마침 글을 웹이 보낸다 | [모바일 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 "단추 닫기 API", [사용자 브라우저 흐름](../../browser/user-browser/flow.md) 과 "다 했어요" 를 적은 다른 흐름 문서 | PR4 |
-| 대기 글은 모두 한 turn 으로 합친다, 상한은 모든 글을 센다, 멈춘 줄은 사람이 "보내기" 를 누를 때까지 남는다 | [ADR-048](../../../adr/ADR-048-응답-중에-보낸-메시지는-control-plane-이-쌓아-두고-다음-turn-으로-합쳐-보낸다.md) 의 대체된 부분, [대화와 대기열 흐름](../../chat/chat/flow.md), [답 중 글 설계](../../chat/mid-turn-message/design.md) 의 "이번에 보낼 글 묶음", [저장 모델](../../../../backend/docs/data-schema.md) 의 `pending_messages` | PR4 |
+| 대기 글은 모두 한 turn 으로 합친다, 상한은 모든 글을 센다, 멈춘 줄은 사람이 "보내기" 를 누를 때까지 남는다 | [ADR-048](../../../adr/ADR-048-응답-중에-보낸-메시지는-control-plane-이-쌓아-두고-다음-turn-으로-합쳐-보낸다.md), [대화와 대기열 흐름](../../chat/chat/flow.md), [답 중 글 설계](../../chat/mid-turn-message/design.md) 의 "이번에 보낼 글 묶음", [저장 모델](../../../../backend/docs/data-schema.md) 의 `pending_messages` | PR4 |
 | 마지막 질문 카드의 답은 평범한 글이다 | [지난 선택 카드 설계](../../chat/open-ask-cards/design.md) | PR4 |
 
 ## 검증 전략

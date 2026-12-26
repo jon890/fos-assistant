@@ -125,7 +125,9 @@ test("전문 에이전트의 이모지 없음 칸은 글자 없는 색 젤리이
     .getByRole("button", { name: "파랑" })
     .click();
   // 저장하기 전에도 고르는 중인 색이 칸의 젤리에 바로 보인다(스펙 DECISION20).
-  await expect(noEmoji.locator(".agent-avatar")).toHaveClass(/jelly-tint-blue/);
+  await expect(noEmoji.locator(".agent-avatar")).toHaveClass(
+    /avatar-tint-blue/,
+  );
   await section.getByRole("button", { name: "소개 저장" }).click();
   await expect(section.getByText("저장했어요.")).toBeVisible();
 
@@ -134,7 +136,7 @@ test("전문 에이전트의 이모지 없음 칸은 글자 없는 색 젤리이
   await expect(list.getByTestId("agent-badge")).toHaveCount(0);
   const specialist = list.getByRole("link").filter({ hasText: SPECIALIST });
   await expect(specialist.locator(".agent-avatar")).toHaveClass(
-    /jelly-tint-blue/,
+    /avatar-tint-blue/,
   );
   await expect(specialist.getByTestId("agent-avatar-badge")).toHaveCount(0);
   await expect(specialist.locator(".agent-avatar")).toHaveText("");

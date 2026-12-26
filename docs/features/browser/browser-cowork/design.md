@@ -327,16 +327,16 @@ PR3 은 플러그인 결과와 fos-ctx 알림을 바꾼다. 배포 뒤 실계정
 | DECISION28 | 이어 가기를 받는 때(PR4) | 넘기기 카드가 닫힌 뒤, 즉 멈춘 뒤 사람이 그 대화에 메시지를 보낸 뒤 | 작성자 | spec DECISION27 의 「다음 사람 메시지」 를 서버가 확인한다. 멈춤을 전하는 자동 turn 에서 모델이 곧바로 이어 가며 같은 화면을 되풀이하지 않는다 |
 | DECISION29 | 탭과 단계를 플러그인에 건네는 길(PR4) | 대시보드 execute 본문의 `execution.resume` 과 env `FOS_APPROVAL_RESUME_JSON` | 작성자 | 실행 원문과 ticket 의 해시는 바꾸지 않는다. 대시보드가 모양을 다시 보고 다른 권한 env 와 같이 서버를 만들 때 지운다 |
 | DECISION30 | 쇼핑 채우기의 claim 전 로그인 확인(PR4) | 로그인 쿠키가 없으면 그 탭을 로그인 화면으로 옮기고 `login` 으로 멈춘다 | 작성자 | 로그아웃 상태의 「구매하기」 는 로그인 화면으로 가 claim 만 쓰고 결과를 모른다. 이어 갈 수 있는 자리(claim 전)에서 멈추게 한다. 쿠키가 있는데 만료된 경우는 지금처럼 결과를 모르는 것이다 |
-| DECISION31 | 이어 가기 직전 상한의 날짜(PR4) | 사용자 결정 2026-11-21 로 없앰. [ADR-20261121 / purchase-approval](../../../adr/archive/ADR-20261121-purchase-approval.md) | 사용자 2026-11-21 | 같은 승인으로 주문서 채우기를 이어 간다 |
+| DECISION31 | 이어 가기 직전 상한의 날짜(PR4) | 사용자 결정 2026-11-21 로 없앰 | 사용자 2026-11-21 | 같은 승인으로 주문서 채우기를 이어 간다 |
 | DECISION32 | 지킬 탭 닫기의 응답(PR4) | 빈 409. 판정하지 못하면 닫지 않는다 | 작성자 | 플러그인은 닫기 실패를 무시한다. 남은 탭은 브라우저가 꺼질 때 사라지고, 사람이 풀던 화면이 사라지는 쪽보다 낫다 |
 
 ## 결정 기록 연결
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| spec DECISION10, 이 설계의 DECISION1~DECISION4 | operations | PR1 에서 [ADR-20261007 / user-browser](../../../adr/ADR-20261007-user-browser.md) 결정 표의 "자동 중지" 행을 고친다 | `docs/features/browser/user-browser/flow.md` 의 "상태 전이", `application.yml` 의 `assistant.browser` |
+| spec DECISION10, 이 설계의 DECISION1~DECISION4 | operations | PR1 에서 [ADR-20261007 / user-browser](../../../../browser-image/docs/adr/ADR-20261007-user-browser.md) 결정 표의 "자동 중지" 행을 고친다 | `docs/features/browser/user-browser/flow.md` 의 "상태 전이", `application.yml` 의 `assistant.browser` |
 | 이 설계의 DECISION5~DECISION7 | architecture | 필요 없음. 기존 승인 오류 코드 관례를 따르는 내부 선택이다 | `ConnectorApprovalBrowser`, `connector-action-error.ts` |
 | 이 설계의 DECISION8~DECISION10, DECISION18, DECISION19 | architecture | [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md) | 이 문서의 「PR2 에이전트가 쥔 탭」, 「PR3 사람 잠금」, 「PR3 회수 중 에이전트 도구와 넘기기」 |
 | 이 설계의 DECISION20~DECISION24 | architecture | 필요 없음. 잠금 ADR 안의 값과 화면 자리의 선택이다 | 이 문서의 「PR3 사람 잠금」 |
-| 이 설계의 DECISION25~DECISION32 | domain-policy, architecture | [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md) 결정 표의 사람 기다림, 결과 불명 행과 [ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md) 결정 표의 남긴 탭 행 | 이 문서의 「PR4 이어 가기」, 「PR4 열린 넘기기의 탭 지키기」 |
+| 이 설계의 DECISION25~DECISION32 | domain-policy, architecture | [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md) 결정 표의 사람 기다림, 결과 불명 행과 [ADR-20261111 / connector-handoff](../../../../browser-image/docs/adr/ADR-20261111-connector-handoff.md) 결정 표의 남긴 탭 행 | 이 문서의 「PR4 이어 가기」, 「PR4 열린 넘기기의 탭 지키기」 |
 | 이 설계의 DECISION13~DECISION17 | architecture | 필요 없음. 쥔 탭 판정 안의 값과 방법이고, 같은 ADR 이 PR3 에서 쥔 탭의 정의를 함께 남긴다 | 이 문서의 「PR2 에이전트가 쥔 탭」, 「PR2 에이전트 화면 보기」 |

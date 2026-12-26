@@ -15,7 +15,7 @@ import com.bifos.assistant.connector.handoff.application.HandoffLoginTurns;
 import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
-import com.bifos.assistant.notification.infra.NotificationRepository;
+import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebServices.ResumeScope;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.sql.Timestamp;

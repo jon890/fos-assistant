@@ -42,6 +42,26 @@ class ChoicePaymentTest {
 
 
     @Test
+    @DisplayName("제출 횟수는 두 번 이상일 때만 적고, 누르기 전에 멈춘 시도는 세지 않는다")
+    void submitCount() {
+        var once = submitted();
+        assertThat(once.submitCountFact()).isEmpty();
+        var next = once.choice().current();
+        var twice = once.withPhase(PaymentPhase.REOPENING).sendingAgain(next);
+        assertThat(twice.submitCountFact()).isEqualTo("결제를 2번 제출했다. ");
+        assertThat(twice.withPhase(PaymentPhase.UNKNOWN).submitCountFact()).isEqualTo("결제를 2번 제출했다. ");
+        assertThat(twice.notSent().submitCountFact()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사람이 화면에서 결제하는 주문서처럼 제출을 기록하지 않는 결제는 횟수를 적지 않는다")
+    void submitCountUnrecorded() {
+        assertThat(PaymentFlow.orderSheet(new PaymentFlow.Scope(1L, 2L), NOW, null).submitCountFact()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("주문 내역을 읽지 못했거나 읽기 표시가 없거나 readable 과 어긋나면 판정 없이 읽지 못함이다")
     void unreadableWithoutJudging() {
         var flow = submitted();

@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doReturn;
 
-import com.bifos.assistant.agent.domain.AgentMemoryCollection;
-import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
@@ -78,15 +76,11 @@ class DelegatedRunMemoryTest extends SubtaskTestSupport {
     @Autowired
     MemoryService memoryService;
 
-    @Autowired
-    AgentMemoryCollectionRepository grants;
-
     private final CountDownLatch finish = new CountDownLatch(1);
 
 
     @BeforeEach
     void rememberAllergy() {
-        grants.save(AgentMemoryCollection.of(worker.id(), "health"));
         memoryService.create(dad, MemoryScope.USER, "둘째 알레르기", ALLERGY, "health", MemoryRetrieval.SEARCH);
     }
 
