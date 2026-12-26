@@ -70,7 +70,7 @@ flowchart TD
 | 10, 11 저장한 로그인으로 다시 로그인 | Control Plane | [대화 안 로그인 흐름의 저장한 로그인으로 다시 로그인](../features/browser/in-chat-login/flow.md#저장한-로그인으로-다시-로그인), 승인한 주문서는 [승인한 주문서 채우기의 다시 로그인](../features/browser/in-chat-login/flow.md#승인한-주문서-채우기의-다시-로그인) |
 | 12 대화 안 로그인 카드 | 화면, Hermes, Control Plane | [대화 안 로그인 흐름의 카드로 넣는 로그인](../features/browser/in-chat-login/flow.md#카드로-넣는-로그인), [화면 판단](../features/browser/in-chat-login/flow.md#화면-판단), [휴대폰 앱 승인 카드](../features/browser/in-chat-login/flow.md#휴대폰-앱-승인-카드), [간편 로그인](../features/browser/in-chat-login/flow.md#간편-로그인), [원격 화면으로 하는 로그인](../features/browser/in-chat-login/flow.md#원격-화면으로-하는-로그인) |
 | 13 로그인 저장 | Control Plane | [대화 안 로그인 흐름의 저장과 기록](../features/browser/in-chat-login/flow.md#저장과-기록), [대화로 하는 서비스 연결의 저장한 로그인 꺼내기 기록](../features/connectors/chat-service-connection/flow.md#저장한-로그인-꺼내기-기록) |
-| 14 이어 가기 | Control Plane | [대화 안 로그인 README](../features/browser/in-chat-login/README.md), 연결만 부탁한 때는 [대화로 하는 서비스 연결의 대화의 사이트 연결](../features/connectors/chat-service-connection/flow.md#대화의-사이트-연결) |
+| 14 이어 가기 | Control Plane | [대화 안 로그인 README](../features/browser/in-chat-login/README.md), 플러그인을 연결한 때는 [대화로 하는 서비스 연결의 연결을 마친 뒤 이어 가기](../features/connectors/chat-service-connection/flow.md#연결을-마친-뒤-이어-가기) |
 | 15 토큰 갱신과 다시 연결 | Control Plane, 화면 | [플러그인 OAuth 연결 설계의 갱신 주기](../features/connectors/connector-oauth/design.md#갱신-주기), [끊김과 알림](../features/connectors/connector-oauth/design.md#끊김과-알림) |
 
 2단계는 대화에서 모델이 플러그인 목록을 보고 고르지만, 코드가 강제하는 것도 있다. 플러그인이 맡는 사이트는 브라우저로 열지 않고 그 플러그인의 연결 칸 카드로 보낸다.
@@ -79,7 +79,7 @@ flowchart TD
 
 - 플러그인 연결 카드와 로그인 카드는 그 답 아래에 뜨고, 사람이 마치면 Control Plane 이 정해 둔 글로 내 메시지 없이 같은 답을 이어 간다. 큰 작업 카드의 하위 작업이 낸 카드는 같은 session 으로 그 하위 작업을 다시 실행한다([맡긴 일이 끝나기까지](delegated-work.md)).
 - 저장한 로그인으로 다시 로그인하면 카드 없이 알림 줄만 남기고 같은 실행이 이어 간다. 다시 로그인이 길어지면 카드가 그 진행을 보이고, 뒤에서 마치면 이어 가는 turn 을 연다.
-- 연결만 부탁한 연결은 마치면 이어 가지 않고 "연결됐어요" 알림 줄을 남긴다.
+- 연결만 부탁한 연결도 마치면 비서가 처음 메시지를 다시 읽고, 남은 일이 없으면 이제 쓸 수 있다고 짧게 답한다. 플러그인을 쓸 준비가 남았으면 끝난 뒤에 답한다.
 - 로그인을 기다리는 동안의 브라우저 차례와 로그인 탭의 수명은 [대화 안 로그인 흐름의 카드로 넣는 로그인](../features/browser/in-chat-login/flow.md#카드로-넣는-로그인) 이 갖는다.
 - Control Plane 이 다시 뜨면 진행 중인 로그인과 미룬 알림이 사라지고 기동 뒤 점검이 남은 카드를 다시 알린다. 규칙은 [대화 안 로그인 흐름의 다시 뜬 뒤](../features/browser/in-chat-login/flow.md#다시-뜬-뒤) 가 갖는다.
 
@@ -103,4 +103,4 @@ flowchart TD
 2026-12-08 대조에서 기능 문서 두 곳이 코드보다 늦었다. 이 문서는 코드를 따랐다.
 
 - [플러그인 연결의 연결의 등록, 확인, 해제](../features/connectors/connector/flow.md#연결의-등록-확인-해제) 에 있는 "바뀔 예정" 단락은 대화의 플러그인 연결 카드를 아직 구현하지 않았다고 적었다. 코드(`ConnectorHandoffController` 의 연결 넘기기 경로, `HandoffConnections`)와 [대화 안 로그인 흐름의 플러그인 연결 카드](../features/browser/in-chat-login/flow.md#플러그인-연결-카드) 는 구현됐다고 한다.
-- [대화 안 로그인 README](../features/browser/in-chat-login/README.md) 에 있는 "바뀔 예정" 단락은 저장한 값을 풀 때의 작업 기록과 연결만 부탁한 뒤의 "연결됐어요" 알림 줄을 앞으로 할 일로 적었다. 코드(`SavedLoginWorkLogs`, `ServiceConnects`)에는 둘 다 있다. 로그인 저장에는 사이트별 저장 스위치와 공개 주소 검사를 적용한다.
+- [대화 안 로그인 README](../features/browser/in-chat-login/README.md) 에 있는 "바뀔 예정" 단락은 저장한 값을 풀 때의 작업 기록을 앞으로 할 일로 적었다. 코드(`SavedLoginWorkLogs`)에는 이미 있다. 로그인 저장에는 사이트별 저장 스위치와 공개 주소 검사를 적용한다.
