@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@fos/shared/components/ui/button.tsx";
 import { EmptyState } from "@fos/shared/components/ui/empty-state.tsx";
@@ -133,7 +134,7 @@ function useQualityEvals() {
 /**
  * 품질의 「실행 기록」 탭의 평가 기록과 「지금 돌리기」 다(docs/features/admin/agent-quality/design.md 의 「화면」).
  *
- * <p>도는 평가가 있으면 단추를 막고 「평가가 돌고 있다」 와 그 줄로 가는 길을 보인다.
+ * <p>도는 평가가 있으면 단추를 막고 「평가가 돌고 있다」 와 그 평가의 화면으로 가는 길을 보인다.
  */
 export function QualityEvals() {
   const { loaded, failed, running, loadingMore, reload, more } =
@@ -178,12 +179,13 @@ export function QualityEvals() {
       {running !== null ? (
         <Notice variant="info" role="status">
           평가가 돌고 있어요.{" "}
-          <a
-            href={`#eval-${running.publicId}`}
+          <Link
+            href={`/admin/quality/runs/${running.publicId}`}
+            prefetch={false}
             className="underline underline-offset-4"
           >
             도는 평가 보기
-          </a>
+          </Link>
         </Notice>
       ) : null}
       {message ? (

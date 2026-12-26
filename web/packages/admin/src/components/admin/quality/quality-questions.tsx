@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Badge } from "@fos/shared/components/ui/badge.tsx";
 import { EmptyState } from "@fos/shared/components/ui/empty-state.tsx";
@@ -14,6 +15,7 @@ import { formatWhen } from "@fos/shared/lib/format.ts";
 import { EVAL_CAUSES, causeText } from "../../../lib/eval-overview.ts";
 import {
   EVAL_ITEM_STATUS_LABELS,
+  evalQuestionHref,
   fetchEvalBundles,
   fetchEvalQuestions,
   type EvalBundle,
@@ -21,8 +23,14 @@ import {
 } from "../../../lib/quality-api.ts";
 import { readJson } from "../../../lib/read-json.ts";
 
-/** 문항 하나와 마지막 결과의 줄이다. */
-function QuestionRow({ row }: { row: EvalQuestionRow }) {
+/** 문항 하나와 마지막 결과의 줄이다. 누르면 문항 하나의 화면을 연다. */
+function QuestionRow({
+  bundleId,
+  row,
+}: {
+  bundleId: string;
+  row: EvalQuestionRow;
+}) {
   const last = row.lastResult;
   return (
     <li
@@ -30,7 +38,13 @@ function QuestionRow({ row }: { row: EvalQuestionRow }) {
       className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2"
     >
       <span className="min-w-0">
-        <span className="font-medium wrap-anywhere">{row.question}</span>
+        <Link
+          href={evalQuestionHref(bundleId, row.question)}
+          prefetch={false}
+          className="touch-area font-medium wrap-anywhere underline underline-offset-4"
+        >
+          {row.question}
+        </Link>
         <span className="text-muted-foreground">{` · 차례 ${row.turnCount}개`}</span>
         {last?.cause ? (
           <span className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-muted-foreground">
@@ -93,14 +107,18 @@ function QuestionList({ bundleId }: { bundleId: string }) {
   return (
     <ul className="divide-y divide-border rounded-md border border-border bg-card px-3 text-sm">
       {rows.map((row) => (
-        <QuestionRow key={row.question} row={row} />
+        <QuestionRow key={row.question} bundleId={bundleId} row={row} />
       ))}
     </ul>
   );
 }
 
-/** 품질의 「문항」 탭이다. 묶음을 골라 문항과 마지막 결과를 본다. */
-export function QualityQuestions() {
+/** 품질의 「문항」 탭이다. 묶음을 골라 문항과 마지막 결과를 본다. `initialBundle` 은 문항 화면에서 돌아올 때 고를 묶음이다. */
+export function QualityQuestions({
+  initialBundle,
+}: {
+  initialBundle: string | null;
+}) {
   const [bundles, setBundles] = useState<EvalBundle[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -118,7 +136,8 @@ export function QualityQuestions() {
     };
   }, [attempt]);
 
-  const bundleId = chosen ?? bundles?.[0]?.id ?? null;
+  const initial = bundles?.find((bundle) => bundle.id === initialBundle);
+  const bundleId = chosen ?? initial?.id ?? bundles?.[0]?.id ?? null;
 
   return (
     <PageFrame
