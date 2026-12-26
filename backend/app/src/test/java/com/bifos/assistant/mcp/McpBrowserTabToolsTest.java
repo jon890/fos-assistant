@@ -2665,7 +2665,7 @@ class McpBrowserTabToolsTest {
 
     /** 그 하위 작업이 마지막으로 넘긴 주문서 카드의 한 줄이다. */
     private String sheetNote(Long subtaskId) {
-        return bodies.handoffNote(actions.findPaymentRootsOfSubtask(subtaskId).getLast());
+        return bodies.handoffNote(actions.findPaymentRootsOfSubtask(subtaskId).getFirst());
     }
 
 
