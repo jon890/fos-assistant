@@ -18,9 +18,8 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-015](ADR-015-memory-는-항상-넣는-층과-제목만-넣는-층으로-나눠-실행에-주입한다.md) | Memory 는 항상 넣는 층과 제목만 넣는 층으로 나눠 실행에 주입한다 | Accepted. ADR-003 의 조회 방식을 보완. `always_inject` 칸은 ADR-052 이 `retrieval` 로 넓힌다. 짧은 개인 `SEARCH` 항목의 본문을 싣는 예외는 [ADR-20261008 / memory-facts](../../../docs/adr/ADR-20261008-memory-facts.md) 이 둔다. 색인 층을 질문 관련도로 고르는 것은 [ADR-20261015 / memory-hybrid-selection](ADR-20261015-memory-hybrid-selection.md) 이 정한다 |
 | [ADR-018](ADR-018-사용자-추가는-control-plane-이-끝까지-한다.md) | 사람을 더하는 일은 Control Plane 이 Hermes 를 HTTP 로 불러 끝까지 한다 | Accepted |
 | [ADR-019](ADR-019-페르소나는-hermes-가-갖고-control-plane-은-화면만-준다.md) | 에이전트의 성격은 Hermes 의 SOUL.md 에만 두고 데이터베이스에 사본을 두지 않는다 | Accepted |
-| [ADR-020](ADR-020-사진은-공유-디렉터리에-두고-에이전트가-파일로-읽는다.md) | 사진은 공유 디렉터리에 두고 에이전트가 파일로 읽는다 | Accepted. 대화 본문에 사진을 싣지 못한다는 맥락은 [ADR-20261009 / native-image-input](ADR-20261009-native-image-input.md) 이 바꾼다. 저장 경로는 ADR-091 이 사용자별 디렉터리로 바꾼다 |
 | [ADR-021](ADR-021-중지한-답은-멈춘-자리까지-남긴다.md) | 중지한 답은 멈춘 자리까지 남긴다 | Accepted. ADR-008 에 예외를 둔다 |
-| [ADR-028](ADR-028-결과물은-사용자의-대화-폴더에-mcp-도구로-쓴다.md) | 결과물은 사용자의 대화 폴더에 MCP 도구로 쓴다 | Accepted. MCP 토큰이 정한 사용자는 ADR-032 가 대체한다 |
+| [ADR-028](ADR-028-결과물은-사용자의-대화-폴더에-mcp-도구로-쓴다.md) | 에이전트는 결과물을 MCP 도구로 맡기고 Control Plane 이 대화 폴더에 대신 쓴다 | Accepted |
 | [ADR-029](ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) | 에이전트 도구는 Control Plane 이 등급으로 판정하고 Hermes 설정 API 로 쓴다 | Accepted. Control Plane 이 도구를 켤 권한을 판정한다. 연결용 에이전트의 도구 목록과 그 예외 부분은 [ADR-20261204 / connector-binding](../../../docs/adr/ADR-20261204-connector-binding.md) 이 대체한다 |
 | [ADR-031](ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md) | 어느 실행이 MCP 도구를 불렀는지는 profile plugin 이 서명한 값으로 찾는다 | Accepted |
 | [ADR-032](ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) | MCP 토큰은 어느 profile 인지만 증명하고 사용자는 도구를 부른 실행에서 정한다 | Accepted |
@@ -52,8 +51,8 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261008 / conversation-purge](ADR-20261008-conversation-purge.md) | 지운 대화는 정리 작업이 본문과 Hermes session 까지 지우고, 대화 줄과 실행 줄은 본문 없이 남긴다 | Accepted. `backend/docs/data-schema.md` 의 「대화를 지워도 메시지와 Hermes session 은 남긴다」 를 바꾼다 |
 | [ADR-20261008 / data-encryption](ADR-20261008-data-encryption.md) | 사용자 본문은 서버 KEK 로 감싼 사용자별 데이터 key 로 저장할 때 암호화하고, 대화 메시지부터 적용한다 | Accepted. KEK 교체 때 다시 감싸는 대상에 `server_secret` 을 [ADR-20261120 / server-secret](../../../docs/adr/ADR-20261120-server-secret.md) 이 더한다 |
 | [ADR-20261009 / agent-purge](ADR-20261009-agent-purge.md) | 지운 에이전트는 7일 뒤 정리 작업이 데이터베이스에서 지운다 | Accepted |
-| [ADR-20261009 / native-image-input](ADR-20261009-native-image-input.md) | 사진마다 줄인 사본 파일을 원본 옆에 두고, 이번 메시지의 사진은 그 사본을 실행 입력에 직접 넣는다 | Accepted. ADR-020 의 "대화 본문에 사진을 실을 수 없다" 를 바꾼다 |
-| [ADR-20261010 / attachment-deletion-request](ADR-20261010-attachment-deletion-request.md) | 첨부 삭제 요청을 파일 작업 전에 커밋한다 | Accepted |
+| [ADR-20261009 / native-image-input](ADR-20261009-native-image-input.md) | 이번 메시지의 사진은 줄인 사본을 실행 입력에 직접 넣는다 | Accepted |
+| [ADR-20261010 / attachment-deletion-request](ADR-20261010-attachment-deletion-request.md) | 첨부 삭제 요청을 파일을 지우기 전에 먼저 저장한다 | Accepted |
 | [ADR-20261013 / financial-digest-key-rotation](ADR-20261013-financial-digest-key-rotation.md) | 금융 해시 key 를 바꾸면 이전 key 로 만든 열린 줄이 끝날 때까지 금융 실행을 막는다 | Accepted 하루 합계의 key 교체 처리는 [ADR-20261201 / financial-no-limits](../../../docs/adr/ADR-20261201-financial-no-limits.md) 가 대체했다. |
 | [ADR-20261015 / memory-eval-gate](ADR-20261015-memory-eval-gate.md) | 기억 선별을 바꾸기 전에 측정을 세 층으로 두고 조립 측정을 악화 금지 게이트로 건다 | Accepted. ADR-071 의 실행마다 남기는 참조에 선택 근거 컬럼을 더한다 |
 | [ADR-20261015 / memory-hybrid-selection](ADR-20261015-memory-hybrid-selection.md) | 색인 층은 매 turn 질문으로 키워드와 의미 점수를 섞어 고르고, 임베딩은 별도 서비스가 만든다 | Accepted. ADR-015 의 색인 층을 번호 순에서 관련도 순으로 바꾼다. 민감 항목을 빼는 부분은 [ADR-20261103 / memory-sensitivity-removal](../../../docs/adr/ADR-20261103-memory-sensitivity-removal.md) 이 대체한다. |
@@ -72,14 +71,12 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261204 / connector-setup-probes](ADR-20261204-connector-setup-probes.md) | 연결 확인과 입력 선택지에는 승인 없는 읽기 도구만 쓴다 | Accepted |
 | [ADR-20261204 / finished-work](ADR-20261204-finished-work.md) | 완료한 일은 저장하지 않고 네 기록을 읽어 새 최상위 패키지 finishedwork 가 모은다 | Accepted |
 | [ADR-20261204 / group-model-visibility](ADR-20261204-group-model-visibility.md) | 그룹의 모델 숨김을 목록과 실행에 함께 적용한다 | Accepted |
-| [ADR-20261204 / media-observation-body-encryption](ADR-20261204-media-observation-body-encryption.md) | 사진 관찰 본문은 암호화에 성공한 뒤 커밋한다 | Accepted |
-| [ADR-20261204 / media-observation-retention](ADR-20261204-media-observation-retention.md) | 사진 관찰은 원본 첨부의 수명을 따른다 | Accepted |
-| [ADR-20261204 / media-observation-revision](ADR-20261204-media-observation-revision.md) | 사진 관찰은 저장 요청마다 불변 revision으로 남긴다 | Accepted |
+| [ADR-20261204 / media-observation-body-encryption](ADR-20261204-media-observation-body-encryption.md) | 사진 관찰 본문은 암호화에 성공했을 때만 저장한다 | Accepted |
+| [ADR-20261204 / media-observation-revision](ADR-20261204-media-observation-revision.md) | 사진 관찰은 고칠 때마다 새 버전 한 줄로 쌓는다 | Accepted |
 | [ADR-20261204 / subtask-scheduling](ADR-20261204-subtask-scheduling.md) | Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | Accepted. [ADR-20261204 / agent-boundary](../../../docs/adr/ADR-20261204-agent-boundary.md) 의 "Control Plane 은 workflow engine 이 되지 않는다" 를 부분 대체한다. 일을 만드는 도구는 아직 켜지 않았다 |
 | [ADR-20261205 / delegated-ask](ADR-20261205-delegated-ask.md) | 맡은 실행은 MCP 도구로 질문을 올리고 실행을 끝내며, 답은 같은 session 의 다시 실행으로 받는다 | Accepted. ADR-026 을 맡은 실행에서 부분 대체한다. 질문 저장과 이어 가기는 구현했고 질문을 올리는 도구는 아직 켜지 않았다 |
 | [ADR-20261207 / work-tree](ADR-20261207-work-tree.md) | 작업 트리는 저장하지 않고 새 최상위 패키지 worktree 가 읽을 때마다 지금 기록에서 조립한다 | Accepted |
 | [ADR-20261208 / task-suggestions](ADR-20261208-task-suggestions.md) | 맡길 일 탭의 비서 제안은 살펴보기 계기 하나의 읽기 실행이 만들어 그 줄의 봉인 칸에 두고, 숨김과 시작은 근거 해시의 판단 피드백 사건으로 둔다 | Accepted. 설정을 켜는 화면은 아직 구현하지 않았다 |
-| [ADR-20261209 / delegated-file-read](ADR-20261209-delegated-file-read.md) | 맡은 에이전트와 사람이 없는 실행도 내 파일을 읽게 하고 그 글이 밖으로 나가는 흐름은 막는 장치 없이 감수한다 | Accepted. 읽기 도구는 아직 구현하지 않았다 |
 | [ADR-20261216 / migration-baseline](ADR-20261216-migration-baseline.md) | 옛 마이그레이션은 기준 스냅샷 두 파일로 합치고 그 앞 버전은 쓰지 않는다 | Accepted |
 | [ADR-20261224 / cost-settlement](ADR-20261224-cost-settlement.md) | 실행의 금액은 모델 호출마다 환산하고, 끝난 뒤에 온 호출 기록으로 다시 정산한다 | Accepted. ADR-004 의 "종료 때 한 번만 계산한다" 와 실행 전체 입력으로 구간을 고르는 것을 대체한다 |
 | [ADR-20261225 / mcp-tool-registry](ADR-20261225-mcp-tool-registry.md) | 비서 도구는 애노테이션을 붙인 메서드 하나로 등록하고 입력과 결과를 타입으로 만든다 | Accepted |

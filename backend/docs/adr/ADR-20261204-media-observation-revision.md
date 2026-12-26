@@ -1,15 +1,27 @@
-## ADR-20261204 / media-observation-revision: 사진 관찰은 저장 요청마다 불변 revision으로 남긴다
+# ADR-20261204 / media-observation-revision: 사진 관찰은 고칠 때마다 새 버전 한 줄로 쌓는다
 
-- **Date**: 2026-12-04
+**관찰을 저장할 때마다 이전 줄을 덮지 않고 새 버전을 한 줄 더한다.**
+요청 번호와 내용의 해시도 같은 줄에 적어, 다시 보낸 요청인지 그 줄만 보고 안다.
+
+## 왜
+
+사진 관찰은 모델도 쓰고 사용자도 고친다. 최신 한 줄만 두면 모델이 다시 분석한 결과가 사용자가 바로잡은 내용을 덮어 버린다.
+응답을 받지 못해 같은 요청을 다시 보냈을 때 처음 결과를 돌려줄 수도 없다.
+
+## 정한 것
+
+- **새 요청**: 요청자가 본 버전이 지금 버전과 같을 때만 새 버전을 만든다. 분석 결과가 같아도 새로 만든다.
+- **사용자의 정정**: 모델이 덮지 못한다.
+- **같은 요청 번호**: 내용이 같으면 처음 만든 버전을 돌려주고, 다르면 충돌로 거절한다.
+- **해시에서 빼는 값**: 서버가 적는 관측 시각은 넣지 않는다. 넣으면 같은 요청도 매번 달라진다.
+
+## 고르지 않은 방법
+
+- **최신 한 줄을 덮는다**: 사용자의 정정과 앞선 요청의 응답이 사라진다.
+- **요청을 담는 표를 따로 둔다**: 쓰지 않는 저장 길과 동시 저장 검사가 하나 더 생긴다.
+
 - **status**: `accepted`
-- **decision-type**: `architecture`
-
-### 결정
-
-새 요청 UUID는 현재 revision이 요청자가 본 값과 같을 때 새 revision을 만든다. 모델 제출은 현재 사용자의 정정을 덮을 수 없다. 같은 첨부의 요청 UUID와 내용의 해시는 관찰 줄에 저장한다. 같은 UUID와 같은 내용은 최초 revision을 반환하고 내용이 달라졌으면 충돌로 처리한다. 서버 관측 시각은 마이크로초 단위로 저장하고 요청 해시에서 제외한다.
-
-### 이유와 결과
-
-최신 한 줄을 덮으면 사용자의 정정과 이전 요청의 응답이 사라진다. 별도 요청 테이블로 완료 결과를 재사용하는 방식은 쓰지 않는 저장 경로와 경합 검사를 남겼다. 요청과 revision을 한 줄로 두어 재시도를 처리하고, 새 UUID라면 분석 결과가 같아도 revision을 하나 더 만든다.
-
-현재 원본은 [관찰 저장](../../core/src/main/java/com/bifos/assistant/chat/attachment/application/MediaObservationService.java)과 [관찰의 유일 제약](../../core/src/main/java/com/bifos/assistant/chat/attachment/domain/MediaObservation.java)에 있다.
+- 날짜: 2026-12-04
+- 정한 사람: 기록 없음
+- 코드: [관찰 저장](../../core/src/main/java/com/bifos/assistant/chat/attachment/application/MediaObservationService.java), [유일 제약](../../core/src/main/java/com/bifos/assistant/chat/attachment/domain/MediaObservation.java)
+- 스펙과 흐름: [관찰 저장과 사용자 정정](../../../docs/features/chat/attachment/flow.md#관찰-저장과-사용자-정정)

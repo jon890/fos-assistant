@@ -334,7 +334,7 @@ client secret, refresh token, access token, 서비스 응답 원문은 파일과
 #### 이미지 서비스
 
 `image_gen` toolset 만 켜면 Hermes 가 `image_generate` 를 모델에 보이지 않는다. profile 설정에 이미지 서비스(`image_gen.provider`)가 있어야 한다([`sandbox.md`](../../docs/contract/sandbox.md#image_generate-의-결과와-그림-파일) 의 "`image_generate` 의 결과와 그림 파일").
-Control Plane 은 `image_gen` 이 든 도구 저장에 `ensure_image_service: true` 를 넣어 보낸다(fos-assistant [ADR-20261119 / image-gen-defaults](../../../docs/adr/ADR-20261119-image-gen-defaults.md)).
+Control Plane 은 `image_gen` 이 든 도구 저장에 `ensure_image_service: true` 를 넣어 보낸다(fos-assistant [그림 만들기의 정한 규칙](../../../docs/features/chat/generated-image/README.md#정한-규칙)).
 
 - 참이면 `api_server` 목록에 `image_gen` 이 있어야 한다. 없거나 도구 목록 없이 오면 400 이다. 참 거짓 값이 아니어도 400 이다
 - 저장된 `image_gen.provider` 가 비었을 때만 `IMAGE_SERVICE_PROVIDER`(`image_service.py`)를 넣는다. 이미 있는 서비스와 `image_gen` 의 다른 키는 덮어쓰지 않는다
