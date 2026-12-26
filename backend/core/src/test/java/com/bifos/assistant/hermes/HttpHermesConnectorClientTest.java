@@ -777,28 +777,22 @@ class HttpHermesConnectorClientTest {
     @Test
     void readsScheduledWriteOfToolPolicies() {
         String write = "{\"risk\":\"WRITE\",\"approval\":\"required\",\"outbound\":false";
-        String ask = "\"ask\":\"메모 {count}개를 옮기려고 해요\"";
         String items = "\"items\":\"subjects\"";
         Map<String, String> closed = new LinkedHashMap<>();
         closed.put("bool", "true");
         closed.put("nothing", "null");
         closed.put("empty", "{}");
-        closed.put("unknown_key", "{" + ask + "," + items + ",\"money\":true}");
-        closed.put("no_ask", "{" + items + "}");
-        closed.put("no_items", "{" + ask + "}");
-        closed.put("blank_ask", "{\"ask\":\" \"," + items + "}");
-        closed.put("long_ask", "{\"ask\":\"" + "가".repeat(121) + "\"," + items + "}");
-        closed.put("two_lines", "{\"ask\":\"메모를\\n옮겨요\"," + items + "}");
-        closed.put("unknown_place", "{\"ask\":\"{name} 을 옮겨요\"," + items + "}");
-        closed.put("two_places", "{\"ask\":\"{count}{count}\"," + items + "}");
-        closed.put("list_items", "{" + ask + ",\"items\":[\"subjects\"]}");
-        closed.put("path_items", "{" + ask + ",\"items\":\"notes[].subject\"}");
-        closed.put("ids_only", "{" + ask + "," + items + ",\"ids\":\"note_ids\"}");
-        closed.put("undone_only", "{" + ask + "," + items + ",\"undone_by\":\"restore_notes\"}");
-        closed.put("same_ids", "{" + ask + "," + items + ",\"ids\":\"subjects\",\"undone_by\":\"restore_notes\"}");
+        closed.put("unknown_key", "{" + items + ",\"money\":true}");
+        closed.put("card_text", "{" + items + ",\"ask\":\"메모를 옮기려고 해요\"}");
+        closed.put("no_items", "{\"ids\":\"note_ids\",\"undone_by\":\"restore_notes\"}");
+        closed.put("list_items", "{\"items\":[\"subjects\"]}");
+        closed.put("path_items", "{\"items\":\"notes[].subject\"}");
+        closed.put("ids_only", "{" + items + ",\"ids\":\"note_ids\"}");
+        closed.put("undone_only", "{" + items + ",\"undone_by\":\"restore_notes\"}");
+        closed.put("same_ids", "{" + items + ",\"ids\":\"subjects\",\"undone_by\":\"restore_notes\"}");
         StringBuilder tools = new StringBuilder("\"absent\":" + write + "}"
-            + ",\"create\":" + write + ",\"scheduled_write\":{" + ask + "," + items + "}}"
-            + ",\"trash\":" + write + ",\"scheduled_write\":{" + ask + "," + items
+            + ",\"create\":" + write + ",\"scheduled_write\":{" + items + "}}"
+            + ",\"trash\":" + write + ",\"scheduled_write\":{" + items
             + ",\"ids\":\"note_ids\",\"undone_by\":\"restore_notes\"}}");
         closed.forEach((name, value) -> tools.append(",\"" + name + "\":" + write + ",\"scheduled_write\":" + value + "}"));
         String tail = "\"mcp_server\":\"demo\"";
@@ -812,8 +806,8 @@ class HttpHermesConnectorClientTest {
             .filteredOn(tool -> tool.scheduledWrite() != null)
             .extracting(ConnectorTool::name, ConnectorTool::scheduledWrite)
             .containsExactly(
-                tuple("create", new ConnectorScheduledWrite("메모 {count}개를 옮기려고 해요", "subjects", null, null)),
-                tuple("trash", new ConnectorScheduledWrite("메모 {count}개를 옮기려고 해요", "subjects", "note_ids", "restore_notes")));
+                tuple("create", new ConnectorScheduledWrite("subjects", null, null)),
+                tuple("trash", new ConnectorScheduledWrite("subjects", "note_ids", "restore_notes")));
         server.verify();
     }
 

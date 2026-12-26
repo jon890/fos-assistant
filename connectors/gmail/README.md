@@ -112,3 +112,7 @@ Google 비밀번호를 바꾸거나 6개월 동안 쓰지 않으면 토큰이 �
 ---
 
 인자와 오류 코드, scope, 보안 설계 같은 개발 내용은 [Gmail 플러그인 개발 문서](../../docs/features/connectors/gmail-connector/README.md)에 있어요.
+
+## 아이콘
+
+`icon.svg` 는 [Simple Icons 의 Gmail 아이콘](https://github.com/simple-icons/simple-icons/blob/98820a4dc8c363ca72fa2c0d294ea4a0a9bba75d/icons/gmail.svg)이에요. 라이선스는 CC0-1.0 이에요.

@@ -109,7 +109,7 @@ class TaskAgentRequestsTest {
         Conversation conversation = conversationOf(owner, agent);
         AgentExecution origin = rootOf(owner, agent, conversation);
 
-        TaskToolResult result = requests.create(owner, origin.id(), input("아침 날씨", "0 7 * * *", null));
+        TaskToolResult result = requests.create(owner, origin.id(), input("아침 날씨", "0 7 * * *", null), false);
 
         assertThat(result.error()).isFalse();
         assertThat(result.body()).containsEntry("status", "created");
@@ -132,7 +132,7 @@ class TaskAgentRequestsTest {
         Agent agent = agentOf(owner);
         AgentExecution origin = rootOf(owner, agent, conversationOf(owner, agent));
 
-        TaskToolResult result = requests.create(owner, origin.id(), new TaskToolInput("내일 알려줘", "확인한다", null, "2026-11-21T09:00", null, null));
+        TaskToolResult result = requests.create(owner, origin.id(), new TaskToolInput("내일 알려줘", "확인한다", null, "2026-11-21T09:00", null, null), false);
 
         assertThat(result.error()).isFalse();
         Task task = tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(owner.id(), TaskKind.TURN, TaskState.ARCHIVED).getFirst();
@@ -150,7 +150,7 @@ class TaskAgentRequestsTest {
         AgentExecution root = rootOf(owner, parentAgent, conversation);
         AgentExecution child = executions.save(execution(owner, childAgent, conversation).parentExecutionId(root.id()).build());
 
-        TaskToolResult result = requests.create(owner, child.id(), input("주간 정리", "0 9 * * 1", null));
+        TaskToolResult result = requests.create(owner, child.id(), input("주간 정리", "0 9 * * 1", null), false);
 
         assertThat(result.error()).isFalse();
         Task task = only(owner);
@@ -168,9 +168,9 @@ class TaskAgentRequestsTest {
         Agent agent = agentOf(owner);
         AgentExecution origin = rootOf(owner, agent, conversationOf(owner, agent));
 
-        TaskToolResult frequent = requests.create(owner, origin.id(), input("촘촘한 감시", "*/15 * * * *", null));
-        TaskToolResult invalid = requests.create(owner, origin.id(), input("틀린 시각", "*/5 * * * *", null));
-        TaskToolResult past = requests.create(owner, origin.id(), new TaskToolInput("지난 시각", "확인한다", null, "2026-11-19T07:00", null, null));
+        TaskToolResult frequent = requests.create(owner, origin.id(), input("촘촘한 감시", "*/15 * * * *", null), false);
+        TaskToolResult invalid = requests.create(owner, origin.id(), input("틀린 시각", "*/5 * * * *", null), false);
+        TaskToolResult past = requests.create(owner, origin.id(), new TaskToolInput("지난 시각", "확인한다", null, "2026-11-19T07:00", null, null), false);
 
         assertThat(frequent.error()).isTrue();
         assertThat(frequent.body()).containsEntry("status", "daily_limit");
@@ -186,12 +186,12 @@ class TaskAgentRequestsTest {
         CurrentUser owner = member();
         Agent agent = agentOf(owner);
         AgentExecution origin = rootOf(owner, agent, conversationOf(owner, agent));
-        requests.create(owner, origin.id(), input("아침 날씨", "0 7 * * *", null));
+        requests.create(owner, origin.id(), input("아침 날씨", "0 7 * * *", null), false);
         Task created = only(owner);
         created.chooseModelTier(ModelTier.PRO);
         tasks.save(created);
 
-        TaskToolResult result = requests.update(owner, null, "아침 날씨", new TaskToolInput(null, null, "30 6 * * *", null, "never", null), false);
+        TaskToolResult result = requests.update(owner, null, "아침 날씨", new TaskToolInput(null, null, "30 6 * * *", null, "never", null), false, false);
 
         assertThat(result.error()).isFalse();
         Task updated = only(owner);
@@ -211,8 +211,8 @@ class TaskAgentRequestsTest {
         CurrentUser owner = member();
         Agent agent = agentOf(owner);
         AgentExecution origin = rootOf(owner, agent, conversationOf(owner, agent));
-        requests.create(owner, origin.id(), input("뉴스", "0 7 * * *", null));
-        requests.create(owner, origin.id(), input("뉴스", "0 19 * * *", null));
+        requests.create(owner, origin.id(), input("뉴스", "0 7 * * *", null), false);
+        requests.create(owner, origin.id(), input("뉴스", "0 19 * * *", null), false);
 
         TaskToolResult ambiguous = requests.setPaused(owner, "뉴스", true, false);
 
@@ -238,7 +238,7 @@ class TaskAgentRequestsTest {
         CurrentUser other = member();
         Agent agent = agentOf(owner);
         Agent otherAgent = agentOf(other);
-        requests.create(other, rootOf(other, otherAgent, conversationOf(other, otherAgent)).id(), input("남의 작업", "0 7 * * *", null));
+        requests.create(other, rootOf(other, otherAgent, conversationOf(other, otherAgent)).id(), input("남의 작업", "0 7 * * *", null), false);
         UUID othersTask = only(other).publicId();
         Task check = Task.check(owner.id(), agent.id(), "매일 깨우기");
         check.reschedule(TriggerType.CRON, "0 8 * * *", null, null);
@@ -261,7 +261,7 @@ class TaskAgentRequestsTest {
         Agent agent = agentOf(owner);
         Conversation conversation = conversationOf(owner, agent);
         AgentExecution origin = rootOf(owner, agent, conversation);
-        requests.create(owner, origin.id(), input("아침 날씨", "0 7 * * *", null));
+        requests.create(owner, origin.id(), input("아침 날씨", "0 7 * * *", null), false);
 
         TaskToolResult deleted = requests.delete(owner, "아침 날씨");
 
@@ -281,8 +281,8 @@ class TaskAgentRequestsTest {
         CurrentUser other = member();
         Agent agent = agentOf(owner);
         AgentExecution origin = rootOf(owner, agent, conversationOf(owner, agent));
-        requests.create(owner, origin.id(), input("날씨", "0 7 * * *", null));
-        requests.create(owner, origin.id(), input("날씨", "0 21 * * *", null));
+        requests.create(owner, origin.id(), input("날씨", "0 7 * * *", null), false);
+        requests.create(owner, origin.id(), input("날씨", "0 21 * * *", null), false);
 
         TaskToolResult ambiguous = requests.delete(owner, "날씨");
         UUID first = tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(owner.id(), TaskKind.TURN, TaskState.ARCHIVED).getFirst().publicId();
@@ -303,9 +303,9 @@ class TaskAgentRequestsTest {
         Agent agent = agentOf(owner);
         AgentExecution origin = rootOf(owner, agent, conversationOf(owner, agent));
 
-        TaskToolResult weekdays = requests.create(owner, origin.id(), input("평일 감시", "*/15 * * * 1-5", null));
-        TaskToolResult first = requests.create(owner, origin.id(), input("아침 날씨", "0 7 * * *", null));
-        TaskToolResult again = requests.create(owner, origin.id(), input(" 아침 날씨 ", "0 7 * * *", null));
+        TaskToolResult weekdays = requests.create(owner, origin.id(), input("평일 감시", "*/15 * * * 1-5", null), false);
+        TaskToolResult first = requests.create(owner, origin.id(), input("아침 날씨", "0 7 * * *", null), false);
+        TaskToolResult again = requests.create(owner, origin.id(), input(" 아침 날씨 ", "0 7 * * *", null), false);
 
         assertThat(weekdays.body()).containsEntry("status", "daily_limit");
         assertThat(first.body()).containsEntry("status", "created");
@@ -321,11 +321,11 @@ class TaskAgentRequestsTest {
         CurrentUser owner = member();
         Agent agent = agentOf(owner);
         AgentExecution origin = rootOf(owner, agent, conversationOf(owner, agent));
-        requests.create(owner, origin.id(), withStartText("처음 글"));
+        requests.create(owner, origin.id(), withStartText("처음 글"), false);
 
-        TaskToolResult other = requests.create(owner, origin.id(), withStartText("다른 글"));
-        TaskToolResult same = requests.create(owner, origin.id(), withStartText("처음 글"));
-        TaskToolResult none = requests.create(owner, origin.id(), withStartText(null));
+        TaskToolResult other = requests.create(owner, origin.id(), withStartText("다른 글"), false);
+        TaskToolResult same = requests.create(owner, origin.id(), withStartText("처음 글"), false);
+        TaskToolResult none = requests.create(owner, origin.id(), withStartText(null), false);
 
         assertThat(other.error()).isFalse();
         assertThat(other.body()).containsEntry("status", "exists");

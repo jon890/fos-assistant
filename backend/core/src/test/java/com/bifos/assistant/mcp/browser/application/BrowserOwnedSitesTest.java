@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
@@ -57,6 +58,21 @@ class BrowserOwnedSitesTest {
         when(owners.owner(OWNER, "https://example.com/")).thenReturn(Optional.empty());
 
         assertThat(sites.refusal(caller, "https://example.com/")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("이 서비스의 화면이면 카드 없이 거절하고, 서비스가 지금 화면을 거절했을 때도 같다")
+    void ownServiceRefusesWithoutCard() {
+        when(owners.owner(OWNER, "https://assistant.example/tasks/1")).thenReturn(Optional.of(SiteOwner.ownService()));
+        when(owners.byId(OWNER, SiteOwner.OWN_SERVICE)).thenReturn(Optional.of(SiteOwner.ownService()));
+
+        for (Map<String, Object> result : List.of(sites.refusal(caller, "https://assistant.example/tasks/1").orElseThrow(),
+            sites.refusalFor(caller, SiteOwner.OWN_SERVICE))) {
+            assertThat(result.toString()).contains("own_service", "이 서비스의 화면").doesNotContain("연결");
+            assertThat(result.get("isError")).isEqualTo(true);
+        }
+        verifyNoInteractions(requests);
     }
 
 

@@ -98,7 +98,7 @@ public class PaymentHandoffReminders {
         }
         // 일정이 몇 분 멈췄다 돌아도 알림은 한 번만 낸다
         first.markPaymentReminded(due);
-        openings.renotify(open.getLast(), HandoffNotice.of(REMINDER).evenWhenWatching());
+        openings.renotify(open.getLast(), HandoffNotice.of(REMINDER));
         log.info("결제 넘기기를 다시 알림 userId={} rootId={} count={}", first.userId(), rootId, due);
     }
 }

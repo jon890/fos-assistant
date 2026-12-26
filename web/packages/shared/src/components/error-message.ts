@@ -109,6 +109,8 @@ const MESSAGES: Record<string, string> = {
   TASK_DAILY_LIMIT_REACHED:
     "하루에 확인할 수 있는 횟수를 넘어요. 지켜보는 일을 멈추거나 간격을 넓혀 주세요.",
   TASK_WATCH_INSTRUCTION_LOCKED: "지켜보는 일의 조건은 대화에서 바꿔 주세요.",
+  TASK_INSTRUCTION_HIDDEN_CHARACTERS:
+    "지시에 눈에 보이지 않는 글자가 섞여 있어 저장하지 못했어요. 붙여 넣은 글을 지우고 직접 적어 주세요.",
   TASK_SCHEDULE_INVALID:
     "실행 시각을 다시 확인해 주세요. 반복 간격은 15분보다 짧을 수 없어요.",
   FOLLOW_UP_NOT_FOUND: "이미 지워졌거나 없는 할 일이에요.",

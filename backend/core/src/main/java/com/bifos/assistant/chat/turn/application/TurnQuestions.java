@@ -65,6 +65,14 @@ public class TurnQuestions {
     }
 
 
+    /**
+     * 그 질문이 사용자가 직접 쓴 글로만 되어 있는가({@link ChatMessage#typedOnly}). 비서가 쓴 글을 단추로 받은 것까지 거르는 곳이 {@link #saidByUser} 대신 본다.
+     */
+    public boolean typedOnly(Long executionId, Long userId) {
+        return question(executionId, userId).filter(ChatMessage::typedOnly).isPresent();
+    }
+
+
     private Optional<ChatMessage> question(Long executionId, Long userId) {
         return questions
             .messageIdOf(executionId)

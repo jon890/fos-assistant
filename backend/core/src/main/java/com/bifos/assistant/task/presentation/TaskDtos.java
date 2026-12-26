@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.presentation;
 
+import com.bifos.assistant.task.directedwrite.application.dto.DirectedWriteScope;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.proactive.check.application.dto.CheckBlocker;
@@ -180,6 +181,7 @@ public final class TaskDtos {
      * 작업을 고치는 요청이다. {@code baseHash} 밖의 칸은 {@link TaskRequest} 와 같다.
      *
      * @param baseHash 화면이 읽은 {@link TaskView#contentHash()}. 그사이 내용이 바뀌었으면 저장하지 않는다
+     * @param confirmInstruction 비서가 적은 지시를 보고 맞다고 확인했으면 참. 비우면 확인하지 않은 것이다
      */
     public record UpdateTaskRequest(
         @NotBlank @Size(max = Task.TITLE_MAX) String title,
@@ -189,7 +191,8 @@ public final class TaskDtos {
         MissedPolicy missedPolicy,
         @JsonProperty("notify") NotifyPolicy notifyPolicy,
         ModelTier modelTier,
-        @NotBlank String baseHash) {
+        @NotBlank String baseHash,
+        Boolean confirmInstruction) {
 
         public TaskInput toInput() {
             return new TaskInput(
@@ -267,6 +270,7 @@ public final class TaskDtos {
      * @param kind {@code TURN} 보통 작업, {@code WATCH} 조건 지켜보기
      * @param dailyRuns 가장 많이 도는 하루의 횟수. 한 번 도는 작업은 null
      * @param lastCheck 지켜보기의 마지막 확인. 보통 작업이거나 아직 확인하지 않았으면 null
+     * @param instructionUnconfirmed 비서가 적은 지시를 사용자가 아직 확인하지 않았고, 확인하면 바깥 서비스에 쓸 수 있는 작업인가
      */
     public record TaskView(
         UUID id,
@@ -286,7 +290,8 @@ public final class TaskDtos {
         String contentHash,
         TaskKind kind,
         Integer dailyRuns,
-        WatchCheckView lastCheck) {
+        WatchCheckView lastCheck,
+        boolean instructionUnconfirmed) {
 
         public static TaskView from(TaskDetail detail, ZoneId zone) {
             Task task = detail.task();
@@ -310,7 +315,8 @@ public final class TaskDtos {
                 task.contentHash(),
                 task.kind(),
                 detail.dailyRuns(),
-                seen == null ? null : new WatchCheckView(seen.at(), seen.state(), seen.blocked()));
+                seen == null ? null : new WatchCheckView(seen.at(), seen.state(), seen.blocked()),
+                DirectedWriteScope.of(task).awaitsConfirmation());
         }
     }
 

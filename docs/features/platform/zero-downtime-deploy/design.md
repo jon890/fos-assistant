@@ -77,6 +77,7 @@ Hermes 제출 네 자리를 부르는 쪽과 갈래는 아래와 같다.
 | `PaymentHandoffController` 넘긴 화면의 열기 신호(`/handoffs/{handoffId}/view`) | 이어지는 실행으로 확인 | 결제 넘기기를 열면 서버가 화면 만료를 판단한다. 입장권을 받지 못하면 판단하지 않고 넘긴 상태로 두며 요청은 성공으로 답한다. 다시 뜬 뒤 사람이 다시 열면 판단한다 |
 | `SkillDelegationController` 위임 다시 시도(`POST`) | 막음 | 위임 실행을 연다 |
 | `ProactiveCheckController` 살펴보기 수동 시작(`POST /runs`) | 막음 | 살펴보기 실행을 연다 |
+| `TaskController` 예약 작업의 지금 실행(`POST /{taskId}/runs`), `BriefingController` 아침 브리핑의 지금 실행(`POST /runs`) | 막음 | 예약 발화를 만들고 바로 연다 |
 | `QualityAdminController` 배포 뒤 확인(`POST /checks`), 다시 확인(`POST /checks/{publicId}/retry`), 평가 시작(`POST /evals`), 시나리오 시작(`POST /scenario-runs`) | 막음 | 평가 사용자로 실행을 연다 |
 | `ChatController` 중지(`POST /executions/{executionId}/stop`), 대기 글 삭제, 조회, 로그인, `/internal/hermes/...` 와 `/internal/connector-executions/...` | 막지 않음 | 돌던 일을 끝내거나 돌던 에이전트의 도구 호출이다 |
 

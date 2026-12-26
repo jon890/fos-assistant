@@ -255,8 +255,21 @@ public sealed interface TurnIntent {
      * @param inputSuffix Hermes 입력 끝에만 붙이는 글. 질문으로 저장하지 않는다. 연결이 만든 작업의 실행 시각 두 줄이다. 없으면 null
      * @param userTask 사용자가 만든 예약 작업이면 결과 답에 셸 사용을 표시한다
      * @param evaluation 품질 평가가 연 예약 turn 이다
+     * @param directedWrites 사용자의 지시가 시켜 묻지 않고 할 쓰기 도구의 등록 이름. 비면 바깥 서비스를 보기만 한다
      */
-    record Scheduled(String notice, ModelTier tier, String inputSuffix, boolean userTask, boolean evaluation) implements TurnIntent {
+    record Scheduled(String notice, ModelTier tier, String inputSuffix, boolean userTask, boolean evaluation, List<String> directedWrites)
+        implements
+            TurnIntent {
+        public Scheduled {
+            directedWrites = List.copyOf(directedWrites);
+        }
+
+
+        public Scheduled(String notice, ModelTier tier, String inputSuffix, boolean userTask, boolean evaluation) {
+            this(notice, tier, inputSuffix, userTask, evaluation, List.of());
+        }
+
+
         public Scheduled(String notice, ModelTier tier) {
             this(notice, tier, null, false, false);
         }
