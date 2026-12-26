@@ -425,6 +425,40 @@ class McpTaskToolsTest {
 
 
     @Test
+    @DisplayName("사람이 보낸 메시지로 시작한 실행이 만들거나 바꾼 지시만 사용자가 정한 때를 갖는다. 사람 없는 실행과 맡긴 실행이 지시를 바꾸면 비우고, 이름만 바꾸면 둔다")
+    void recordsWhenPersonInstructed() throws Exception {
+        askedByPerson();
+        JsonNode created = call("task_create", create("명세서 알림", "0 7 * * *"));
+        assertThat(text(created)).as("연 도구가 없다").contains("\"outside_access\":\"read_only\"").doesNotContain("scheduled_writes");
+        assertThat(instructedAt()).isNotNull();
+
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE, from_unattended_work = TRUE, question_message_id = NULL WHERE id = ?", run.id());
+        assertThat(isError(call("task_update", update().put("cron", "0 8 * * *")))).isFalse();
+        assertThat(instructedAt()).as("시각만 바꿨다").isNotNull();
+        assertThat(isError(call("task_update", update().put("instruction", "명세서 메일을 지운다").put("base_hash", baseHash("명세서 알림"))))).isFalse();
+        assertThat(instructedAt()).as("예약 실행이 지시를 바꿨다").isNull();
+
+        jdbc.update("UPDATE agent_execution SET unattended = FALSE, from_unattended_work = FALSE WHERE id = ?", run.id());
+        askedByPerson();
+        call("task_update", update().put("instruction", "명세서 메일을 보관한다").put("base_hash", baseHash("명세서 알림")));
+        assertThat(instructedAt()).as("비서가 적은 지시는 대화에서 고쳐도 화면에서 확인할 때까지 닫혀 있다").isNull();
+        Task stored = tasks.findAll().getFirst();
+        stored.instructionConfirmed(Instant.now());
+        tasks.saveAndFlush(stored);
+        startChild();
+        call("task_update", update().put("instruction", "명세서 메일을 모두 지운다").put("base_hash", baseHash("명세서 알림")));
+        assertThat(instructedAt()).as("맡긴 실행이 바꿨다").isNull();
+        call("task_create", create("맡긴 알림", "0 9 * * *"));
+        assertThat(tasks.findAll()).hasSize(2).allSatisfy(task -> assertThat(task.userInstructedAt()).isNull());
+    }
+
+
+    private Instant instructedAt() {
+        return tasks.findAll().getFirst().userInstructedAt();
+    }
+
+
+    @Test
     @DisplayName("비서가 쓴 제안의 시작 글로 시작한 실행은 예약 작업의 시작 글을 만들거나 고치거나 지우지 못한다")
     void proposalRunNeverSetsStartText() throws Exception {
         askedByPerson();

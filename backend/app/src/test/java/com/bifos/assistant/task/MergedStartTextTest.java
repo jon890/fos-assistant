@@ -2,6 +2,7 @@ package com.bifos.assistant.task;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.task.domain.type.InstructionSource;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
@@ -175,7 +176,7 @@ class MergedStartTextTest {
     /** 끝난 예약 발화가 남긴, 그 시작 글이 붙은 챙기는 할 일이다. */
     private UUID startable(String title, String startText) {
         Task task = tasks.createWithStartText(owner, new TaskInput(title + " 알림", "때가 되면 할 일을 남긴다",
-            new ScheduleInput(TriggerType.CRON, "0 9 1 * *", null, null), null, null, null, null), startText).task();
+            new ScheduleInput(TriggerType.CRON, "0 9 1 * *", null, null), null, null, null, null), startText, InstructionSource.ASSISTANT).task();
         AgentExecution run = fixture.root(owner, agent, room, Instant.now(), null, ExecutionStatus.RUNNING);
         fixture.unattended(run);
         TaskRun row = runs.save(TaskRun.queued(task.id(), owner.id(), Instant.now().minusSeconds(60), Instant.now()));

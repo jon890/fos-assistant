@@ -3,6 +3,7 @@ package com.bifos.assistant.task.domain;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -13,6 +14,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -85,6 +87,11 @@ public class TaskRun {
     @Column(name = "proactive_check_id")
     private Long proactiveCheckId;
 
+    /** 이 발화의 지시가 시킨 쓰기 도구의 등록 이름이다. 시킨 것이 없거나 읽지 못했으면 빈 목록이고 발화는 읽기만 한다. */
+    @Convert(converter = DirectedWritesConverter.class)
+    @Column(name = "directed_writes", columnDefinition = "TEXT")
+    private List<String> directedWrites = List.of();
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -119,6 +126,15 @@ public class TaskRun {
     /** 이 발화가 결과를 남길 대화를 적는다. 열지 못해 다음 tick 에 다시 볼 때 같은 대화를 쓴다. */
     public void useConversation(Long conversationId) {
         this.conversationId = Objects.requireNonNull(conversationId, "conversationId");
+    }
+
+
+    /** 도는 발화의 지시가 시킨 쓰기를 적는다. */
+    public void directWrites(List<String> tools) {
+        if (status != TaskRunStatus.RUNNING) {
+            throw new IllegalStateException("only a running task run can hold directed writes");
+        }
+        directedWrites = List.copyOf(tools);
     }
 
 

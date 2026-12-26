@@ -1,0 +1,100 @@
+package com.bifos.assistant.task.directedwrite.application;
+
+import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.agent.application.PrimaryAgents;
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.connector.connection.application.ConnectorBindingLookup;
+import com.bifos.assistant.connector.connection.application.dto.ScheduledWriteTool;
+import com.bifos.assistant.connector.site.config.OwnServiceProperties;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.task.domain.TaskRun;
+import com.bifos.assistant.task.domain.type.TaskRunStatus;
+import com.bifos.assistant.task.infra.TaskRepository;
+import com.bifos.assistant.task.infra.TaskRunRepository;
+import java.util.List;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 발화가 바깥 글을 읽기 전에, 사용자가 정한 지시가 시킨 쓰기를 읽어 발화 줄에 적는다(docs/features/proactive/scheduled-write-permission/design.md 의 「시킨 쓰기
+ * 읽기」).
+ *
+ * <p>하나라도 확인하지 못하면 빈 목록이고, 그 발화는 읽기만 하며 계속한다. 던지지 않는다. 트랜잭션 밖에서 부른다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class DirectedWriteReader {
+
+    private final PrimaryAgents primaryAgents;
+    private final ConnectorBindingLookup connectors;
+    private final LiveProperties<OwnServiceProperties> ownService;
+    private final DirectedWriteJudge judge;
+    private final TaskRunRepository runs;
+    private final TaskRepository tasks;
+    private final TransactionTemplate transactions;
+
+
+    /**
+     * 그 사용자의 기본 비서에 붙은 도구 가운데 예약 작업에 열어도 된다고 선언한 것이다. 이 서비스의 화면을 막을 수 없으면 사용자가 정한 지시를 믿을 수 없어 비어 있다.
+     */
+    public List<ScheduledWriteTool> openTools(CurrentUser user) {
+        if (!ownService.current().known()) {
+            return List.of();
+        }
+        try {
+            return primaryAgents.of(user).map(Agent::id).map(connectors::scheduledWriteTools).orElse(List.of());
+        } catch (RuntimeException ex) {
+            log.warn("예약 작업에 연 도구를 읽지 못했다 kind={}", ex.getClass().getSimpleName());
+            return List.of();
+        }
+    }
+
+
+    /**
+     * 도는 발화의 지시가 시킨 쓰기를 읽고 줄에 적는다.
+     *
+     * @param instruction 이 발화가 받은 지시
+     * @param evaluation 품질 평가가 연 발화인가
+     * @return 줄에 적은 도구의 등록 이름. 없으면 읽기만 한다
+     */
+    public List<String> read(CurrentUser owner, Long runId, String instruction, boolean evaluation) {
+        try {
+            if (!Boolean.TRUE.equals(transactions.execute(status -> directing(runId, instruction).isPresent()))) {
+                return List.of();
+            }
+            List<ScheduledWriteTool> open = openTools(owner);
+            if (open.isEmpty()) {
+                return List.of();
+            }
+            Agent agent = primaryAgents.of(owner).orElseThrow();
+            List<String> directed = judge.judge(owner, agent.id(), instruction, open, evaluation);
+            if (directed.isEmpty()) {
+                return List.of();
+            }
+            // 판단하는 사이에 멈췄거나 지시가 바뀌었으면 적지 않는다
+            return transactions.execute(status -> directing(runId, instruction).map(run -> {
+                run.directWrites(directed);
+                return directed;
+            }).orElse(List.of()));
+        } catch (RuntimeException ex) {
+            log.warn("예약 발화가 시킨 쓰기를 읽지 못해 읽기만 한다 taskRunId={} kind={}", runId, ex.getClass().getSimpleName());
+            return List.of();
+        }
+    }
+
+
+    /** 줄을 잠그고 읽어, 도는 발화이고 사용자가 정한 지시가 그대로면 그 줄이다. */
+    private Optional<TaskRun> directing(Long runId, String instruction) {
+        return runs.findByIdForUpdate(runId)
+            .filter(run -> run.status() == TaskRunStatus.RUNNING)
+            .filter(run -> {
+                Task task = tasks.findById(run.taskId()).orElseThrow();
+                return DirectedWriteChecks.stillDirects(task, run) && instruction.equals(task.instruction());
+            });
+    }
+}

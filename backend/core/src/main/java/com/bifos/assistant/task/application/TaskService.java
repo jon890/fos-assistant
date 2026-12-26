@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.shared.util.HiddenCharacters;
 import com.bifos.assistant.task.domain.TaskSchedule;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.task.config.TaskProperties;
@@ -22,6 +23,7 @@ import com.bifos.assistant.task.domain.DailyRuns;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.ConversationMode;
+import com.bifos.assistant.task.domain.type.InstructionSource;
 import com.bifos.assistant.task.domain.type.MissedPolicy;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.TaskKind;
@@ -80,7 +82,8 @@ public class TaskService {
     /**
      * 작업과 그 시각을 한 트랜잭션에 저장한다.
      *
-     * <p>주인 행을 잠그고 센다. 동시에 두 요청이 와도 보관하지 않은 작업이 상한을 넘지 않는다.
+     * <p>주인 행을 잠그고 센다. 동시에 두 요청이 와도 보관하지 않은 작업이 상한을 넘지 않는다. 사용자가 정한 지시로 적지 않는다. 화면은
+     * {@link #createOnScreen} 을 부른다.
      */
     @Transactional
     public TaskDetail create(CurrentUser user, TaskInput input) {
@@ -95,7 +98,14 @@ public class TaskService {
      */
     @Transactional
     public TaskDetail create(CurrentUser user, TaskInput input, Long conversationId) {
-        return create(user, input, conversationId, null);
+        return create(user, input, conversationId, null, InstructionSource.ASSISTANT);
+    }
+
+
+    /** 사용자가 작업 화면에서 만든다. 지시를 사용자가 정한 것으로 적는다. */
+    @Transactional
+    public TaskDetail createOnScreen(CurrentUser user, TaskInput input) {
+        return create(user, input, null, null, InstructionSource.SCREEN);
     }
 
 
@@ -104,14 +114,16 @@ public class TaskService {
      * 실행인지는 부르는 쪽이 판정한다.
      *
      * @param startText 이 작업의 발화가 처음 만든 할 일에 붙일 글. 없으면 null
+     * @param source 지시를 저장하는 쪽
      */
     @Transactional
-    public TaskDetail createWithStartText(CurrentUser user, TaskInput input, String startText) {
-        return create(user, input, null, startText);
+    public TaskDetail createWithStartText(CurrentUser user, TaskInput input, String startText, InstructionSource source) {
+        return create(user, input, null, startText, source);
     }
 
 
-    private TaskDetail create(CurrentUser user, TaskInput input, Long conversationId, String startText) {
+    private TaskDetail create(CurrentUser user, TaskInput input, Long conversationId, String startText, InstructionSource source) {
+        requireVisible(input.instruction());
         Instant now = clock.instant();
         lockForNewTask(user);
         Agent agent = requirePrimary(user);
@@ -121,6 +133,7 @@ public class TaskService {
             user.id(), agent.id(), title(input.title()), input.instruction(), modeOf(input), notifyOf(input));
         task.chooseModelTier(input.modelTier());
         task.changeStartText(startText);
+        task.instructedBy(source, true, now);
         if (conversationId != null) {
             task.presetConversation(conversationId);
         }
@@ -139,6 +152,7 @@ public class TaskService {
      */
     @Transactional
     public TaskDetail createWatch(CurrentUser user, String title, String instruction, ScheduleInput input, List<Long> requestMessageIds) {
+        requireVisible(instruction);
         lockForNewTask(user);
         Agent agent = requirePrimary(user);
         Schedule schedule = validated(input, clock.instant());
@@ -205,13 +219,31 @@ public class TaskService {
      * 작업을 고친다. 작업 수 상한은 보지 않는다.
      *
      * <p>시각(종류, cron, {@code fireAt})이 저장된 값과 다를 때만 시각을 검사하고 다음 예정 시각을 다시 계산한다. 그래서
-     * 이미 발화한 {@code ONCE} 작업도 같은 시각을 보내며 이름을 고칠 수 있다.
+     * 이미 발화한 {@code ONCE} 작업도 같은 시각을 보내며 이름을 고칠 수 있다. 지시를 바꾸면 사용자가 정한 지시가 아닌 것으로 적는다. 화면은
+     * {@link #updateOnScreen} 을 부른다.
      *
      * @param baseHash 부르는 쪽이 읽은 작업의 {@link Task#contentHash()}. 지금 값과 다르면 고치지 않고 {@code TASK_STALE} 이다
      */
     @Transactional
     public TaskDetail update(CurrentUser user, UUID taskId, TaskInput input, String baseHash) {
-        return update(user, taskId, input, baseHash, List.of());
+        return update(user, taskId, input, baseHash, List.of(), InstructionSource.ASSISTANT);
+    }
+
+
+    /**
+     * 사용자가 작업 화면에서 저장한다. {@link #update(CurrentUser, UUID, TaskInput, String)} 와 같고 지시를 사용자가 정한 것으로 적는다.
+     *
+     * @param confirmInstruction 비서가 적은 지시를 사용자가 보고 맞다고 확인했는가
+     */
+    @Transactional
+    public TaskDetail updateOnScreen(CurrentUser user, UUID taskId, TaskInput input, String baseHash, boolean confirmInstruction) {
+        Instant now = clock.instant();
+        return edit(user, taskId, input, baseHash, List.of(), InstructionSource.SCREEN, task -> {
+            if (confirmInstruction) {
+                requireVisible(input.instruction());
+                task.instructionConfirmed(now);
+            }
+        });
     }
 
 
@@ -220,11 +252,13 @@ public class TaskService {
      * 부탁과 어긋나므로, 부탁을 함께 주지 않으면 지켜보기의 지시문을 바꾸지 못한다(condition-watch 설계 「만들기」).
      *
      * @param requestMessageIds 새로 저장할 부탁 메시지 번호 전부. 부르는 쪽이 확인했다. 부탁을 바꾸지 않으면 빈 목록
+     * @param source 지시를 저장하는 쪽
      * @throws ApiException 부탁 없이 지켜보기의 지시문을 바꾸면 {@code TASK_WATCH_INSTRUCTION_LOCKED}
      */
     @Transactional
-    public TaskDetail update(CurrentUser user, UUID taskId, TaskInput input, String baseHash, List<Long> requestMessageIds) {
-        return edit(user, taskId, input, baseHash, requestMessageIds, task -> {
+    public TaskDetail update(CurrentUser user, UUID taskId, TaskInput input, String baseHash, List<Long> requestMessageIds,
+        InstructionSource source) {
+        return edit(user, taskId, input, baseHash, requestMessageIds, source, task -> {
         });
     }
 
@@ -233,15 +267,17 @@ public class TaskService {
      * {@link #update(CurrentUser, UUID, TaskInput, String)} 와 같고 할 일의 시작 글도 바꾼다. 화면의 고치기는 시작 글을 받지 않아 저장된 글을 그대로 둔다.
      *
      * @param startText 새 시작 글. null 이면 지운다
+     * @param source 지시를 저장하는 쪽
      */
     @Transactional
-    public TaskDetail updateWithStartText(CurrentUser user, UUID taskId, TaskInput input, String baseHash, String startText) {
-        return edit(user, taskId, input, baseHash, List.of(), task -> task.changeStartText(startText));
+    public TaskDetail updateWithStartText(CurrentUser user, UUID taskId, TaskInput input, String baseHash, String startText,
+        InstructionSource source) {
+        return edit(user, taskId, input, baseHash, List.of(), source, task -> task.changeStartText(startText));
     }
 
 
     private TaskDetail edit(CurrentUser user, UUID taskId, TaskInput input, String baseHash, List<Long> requestMessageIds,
-        Consumer<Task> startText) {
+        InstructionSource source, Consumer<Task> more) {
         Instant now = clock.instant();
         lockOwner(user);
         Task task = requireTaskForUpdate(user, taskId);
@@ -258,10 +294,15 @@ public class TaskService {
         } else if (watch && !input.instruction().equals(task.instruction())) {
             throw new ApiException(ErrorCode.TASK_WATCH_INSTRUCTION_LOCKED, "the instruction of a watch changes only in the conversation");
         }
+        boolean instructionChanged = !input.instruction().equals(task.instruction());
+        if (instructionChanged) {
+            requireVisible(input.instruction());
+        }
         // 지켜보기의 대화 방식, 알림, 놓친 실행은 종류가 정하므로 받은 값을 쓰지 않는다
         task.edit(agent.id(), title(input.title()), input.instruction(), watch ? task.conversationMode() : modeOf(input),
             watch ? task.notifyPolicy() : notifyOf(input));
-        startText.accept(task);
+        task.instructedBy(source, instructionChanged, now);
+        more.accept(task);
         // 고친 글이 평문으로 flush 되기 전에 바로 암호화한다. 같은 트랜잭션이다.
         contents.seal(task);
         if (!watch) {
@@ -437,6 +478,14 @@ public class TaskService {
      * 같은 코드로 알려 지시를 고치게 한다. 스킬 목록을 읽지 못하면 그 예외가 그대로 올라간다. 이름을 확인하지 못한 지시를 저장하지
      * 않는다.
      */
+    /** 사용자가 화면에서 보고 확인할 지시에 보이지 않는 글이 섞이지 않게 한다. */
+    private static void requireVisible(String instruction) {
+        if (HiddenCharacters.in(instruction)) {
+            throw new ApiException(ErrorCode.TASK_INSTRUCTION_HIDDEN_CHARACTERS, "the instruction has characters that are not shown");
+        }
+    }
+
+
     private void requireRunnableCommand(Agent agent, String instruction) {
         // 「/에이전트 이름 · 스킬」 은 발화 때 그 에이전트에게 맡기고 거기서 판정한다(비서 중심 대화 스펙 DECISION27).
         if (DelegatedSkillCommand.parse(instruction).isPresent()) {

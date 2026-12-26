@@ -59,8 +59,9 @@ public class McpTaskTools {
     private static final String TASK_ARG = "task_list 의 id 나 작업 이름. 이름이 같은 작업이 여럿이면 status ambiguous 와 후보만 돌려주고 "
         + "바꾸지 않으므로 사용자에게 어느 것인지 되묻는다.";
     /** 예약 작업은 바깥 서비스를 보기만 한다(ADR-20261203 / unattended-tools). 때가 되기 전에 사용자가 알게 한다. */
-    private static final String VIEW_ONLY = "예약 작업은 사용자가 없을 때 돌아 바깥 서비스를 보기만 한다. 메일 보내기와 옮기기, 이슈와 댓글 쓰기, 신청과 저장처럼 "
-        + "바깥 서비스에 보내거나 만들거나 바꾸거나 지우는 일이 들어 있으면, 작업은 만들되 답에서 때가 되면 직접 하지 않고 할 일로 남긴다고 미리 알린다. ";
+    private static final String VIEW_ONLY = "예약 작업은 사용자가 없을 때 돈다. 메일 보내기와 옮기기, 이슈와 댓글 쓰기, 신청과 저장처럼 바깥 서비스에 보내거나 만들거나 바꾸거나 지우는 일을 "
+        + "이 작업이 하는지는 짐작하지 않고 결과의 outside_access 값대로 말한다. read_only 면 보기만 하므로, 그런 일이 들어 있으면 때가 되면 직접 하지 않고 할 일로 남긴다고 알린다. "
+        + "directed_writes 면 scheduled_writes 의 도구로 하는, 지시문이 시킨 일은 묻지 않고 하고 나머지는 할 일로 남긴다고 나눠 알린다. ";
     /** 사용자가 작업 화면에서 읽고 고치는 글이라 짧은 마크다운으로 쓰게 한다(docs/features/proactive/schedule/flow.md 의 「지시문의 꼴」). */
     private static final String TASK_INSTRUCTION = "instruction 은 「할 일」, 「알릴 것」, 「뺄 것」, 「결과 모양」 가운데 필요한 제목만 둔 짧은 마크다운으로, 한 줄에 한 가지만 쓴다. "
         + "대화에서 대상과 사용자가 정한 개수·한도·범위·제외 조건을 빠짐없이 옮긴다. 조건이 바뀌면 뒤에 덧붙이지 않고 같은 뜻의 줄을 합쳐 다시 쓴다. "
@@ -99,13 +100,13 @@ public class McpTaskTools {
 
     public Map<String, Object> create(McpCaller caller, TaskToolInput input) {
         return guarded(caller, CREATE, () -> startTextProblem(caller, input)
-            .orElseGet(() -> requests.create(caller.user(), caller.originExecution().id(), input)));
+            .orElseGet(() -> requests.create(caller.user(), caller.originExecution().id(), input, rights.fromPerson(caller))));
     }
 
 
     public Map<String, Object> update(McpCaller caller, String task, TaskToolInput changes, boolean unattended) {
         return guarded(caller, UPDATE, () -> startTextProblem(caller, changes)
-            .orElseGet(() -> requests.update(caller.user(), caller.originExecution().id(), task, changes, unattended)));
+            .orElseGet(() -> requests.update(caller.user(), caller.originExecution().id(), task, changes, unattended, rights.fromPerson(caller))));
     }
 
 

@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -711,5 +712,19 @@ class ToolGuardEndpointTest {
         } catch (Exception ex) {
             throw new IllegalStateException(ex);
         }
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 시킨 쓰기를 읽는 판단은 도는 동안에도 웹 검색을 포함한 모든 도구가 막힌다")
+    void directedWriteJudgeCannotUseTools() throws Exception {
+        String session = RunSession.newDirectedWriteJudgeSession();
+        AgentExecution judgment = running(session, null, null);
+        judges.markJudge(judgment.id());
+
+        for (String tool : List.of("browser_navigate", "delegate_task", "web_search")) {
+            assertBlocked(ask(tool, session, session), "도구를 쓸 수 없다");
+        }
+        assertBlocked(ask("browser_navigate", session, "child-" + UUID.randomUUID()), "도구를 쓸 수 없다");
     }
 }
