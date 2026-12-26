@@ -117,6 +117,7 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
     ProviderCredentialStore credentials;
 
     private AgentExecution origin;
+    private UUID handoff;
 
 
     /** MEDIUM 과 EXTRA_HIGH 는 비워 둔다. 비서는 HIGH 로 돈다. */
@@ -316,6 +317,78 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
         assertThat(modelsOf("[더함]")).containsExactly(FAST);
         answers.answer(dad.id(), promoted.conversationId(), promoted.id(), delegated.executionId(), List.of(List.of("파랑")));
         eventually(() -> row(promoted.workId(), 0).status() == SubtaskStatus.SUCCEEDED, "답을 받아 끝난다");
+    }
+
+
+    @Test
+    @DisplayName("공용으로 돌던 하위 작업은 멈춘 사이 대화와 부모가 개인 구독으로 바뀌어도 이어 갈 때와 다시 시도할 때 공용이다")
+    void resumeKeepsSharedAccount() {
+        assertResumeKeeps(false);
+    }
+
+
+    @Test
+    @DisplayName("개인 구독으로 돌던 하위 작업은 멈춘 사이 대화와 부모가 공용으로 바뀌어도 이어 갈 때와 다시 시도할 때 개인 구독이다")
+    void resumeKeepsPersonalAccount() {
+        choosePersonalCategory();
+        origin = executions.findById(chat.send(dad, origin.conversationId(), "구독으로 맡긴다", CHIEF).executionId()).orElseThrow();
+        assertThat(origin.provider()).isEqualTo(PERSONAL_PROVIDER);
+        assertResumeKeeps(true);
+    }
+
+
+    @Test
+    @DisplayName("개인 구독으로 돌던 하위 작업을 이어 갈 때 토큰이 없어졌으면 공용으로 돌지 않고 실패한다")
+    void resumeFailsWithoutSubscription() {
+        choosePersonalCategory();
+        origin = executions.findById(chat.send(dad, origin.conversationId(), "구독으로 맡긴다", CHIEF).executionId()).orElseThrow();
+        String mark = held("[구독 끊김]");
+        Long work = accepted(create(List.of(picked(mark, "INSTANT")), null));
+        String session = pauseForLogin(work, mark);
+        credentials.markRemoving(dad.id(), PERSONAL);
+
+        answerLogin();
+
+        eventually(() -> row(work, 0).status() == SubtaskStatus.FAILED, "공용으로 바꾸지 않고 실패한다");
+        assertThat(modelsIn(session)).containsExactly(PERSONAL_MODEL);
+    }
+
+
+    /** 멈춘 사이 맡긴 실행의 줄을 반대 계정으로 바꾼다. 부모를 따르면 다른 계정으로 돈다. */
+    private void assertResumeKeeps(boolean personal) {
+        String mark = held("[계정 유지]");
+        Long work = accepted(create(List.of(picked(mark, "INSTANT")), null));
+        String session = pauseForLogin(work, mark);
+        if (!personal) {
+            choosePersonalCategory();
+        }
+        jdbc.update("UPDATE agent_execution SET provider = ?, quota_scope = ? WHERE id = ?",
+            personal ? "example-provider" : PERSONAL_PROVIDER, personal ? "SHARED" : "PERSONAL", origin.id());
+        AtomicInteger calls = new AtomicInteger();
+        stub().willAnswer(command -> result(command.sessionId(),
+            session.equals(command.sessionId()) && calls.getAndIncrement() == 0 ? "failed" : "completed", "답"));
+
+        answerLogin();
+
+        eventually(() -> row(work, 0).status() == SubtaskStatus.SUCCEEDED, "한 번 실패한 뒤 다시 해 끝난다");
+        String model = personal ? PERSONAL_MODEL : FAST;
+        assertThat(modelsIn(session)).containsExactly(model, model, model);
+    }
+
+
+    private String pauseForLogin(Long work, String mark) {
+        eventually(() -> submitted(mark), "하위 작업이 시작한다");
+        DelegatedSubtask running = row(work, 0);
+        handoff = insertAction(running.currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        release(mark);
+        eventually(() -> row(work, 0).status() == SubtaskStatus.PAUSED, "로그인을 기다린다");
+        return running.runtimeSessionId();
+    }
+
+
+    private void answerLogin() {
+        loggedIn(handoff);
+        buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE);
     }
 
 

@@ -93,6 +93,12 @@ public class ModelCategoryAvailability {
     }
 
 
+    /** 선언을 한 번이라도 읽었는가. */
+    public boolean readable() {
+        return declarations.current().isPresent();
+    }
+
+
     /** 그 Hermes provider 를 쓰는 선언의 id 다. 공용 provider 이거나 선언을 읽지 못했으면 비어 있다. */
     public Optional<String> categoryOfProvider(String provider) {
         if (provider == null) {

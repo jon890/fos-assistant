@@ -96,6 +96,23 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
 
 
     /**
+     * 그 하위 작업이 마지막으로 줄 선 뒤에 모델을 정하고 시작한 그 하위 작업 자신의 마지막 실행이다. 재개와 자동 재시도가 이 실행의 AI 계정을 따른다. 다시 맡긴 실행과 모델을 정하지
+     * 못한 시도는 뺀다. 고쳐 다시 시킨 줄은 앞 실행을 따르지 않는다. 없으면 null 이다.
+     */
+    @Query(value = """
+            select e.id from agent_execution e join delegated_subtask s on s.id = e.subtask_id
+            left join agent_execution p on p.id = e.parent_execution_id
+            where e.subtask_id = :subtaskId and e.started_at >= s.queued_at
+              and (e.quota_scope in ('SHARED', 'PERSONAL') or e.provider is not null or e.model_tier is not null)
+              and (p.subtask_id is null or p.subtask_id <> :subtaskId)
+              and (e.parent_execution_id is not null or s.origin_execution_id is not null or s.question_message_id is not null
+                   or e.hermes_session_id = s.correlation_session_id)
+            order by e.id desc limit 1
+            """, nativeQuery = true)
+    Long findLastOwnSinceQueued(@Param("subtaskId") Long subtaskId);
+
+
+    /**
      * 그 하위 작업에서 그 session 으로 {@code since} 이후에 시작한 실행 수다. Hermes 가 바빴거나 제출 전에 멈췄거나 브라우저 차례를 기다리는 시도는
      * 세지 않는다. 손자 질문을 이미 이어 갔는지 본다(docs/features/agent/delegated-ask/design.md 의 「손자의 질문」).
      */
