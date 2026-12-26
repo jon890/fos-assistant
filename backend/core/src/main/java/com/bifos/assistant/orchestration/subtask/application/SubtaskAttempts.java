@@ -4,6 +4,7 @@ import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskWaitState;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.subtask.application.port.UnconfirmedPayments;
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
@@ -20,6 +21,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.stereotype.Component;
 
@@ -44,6 +46,8 @@ class SubtaskAttempts {
     private final LiveProperties<DelegationProperties> properties;
     private final TransactionTemplate transactions;
     private final SubtaskWaits waits;
+    /** 결제 쪽이 하위 작업의 차례를 부르므로 늦게 찾는다. */
+    private final ObjectProvider<UnconfirmedPayments> payments;
     private final DelegatedAskResumes resumes;
     private final DelegatedAskOpening askOpening;
     private final BrowserTurns browserTurns;
@@ -137,6 +141,11 @@ class SubtaskAttempts {
                         subtasks.requeue(subtaskId, subtask.updatedAt(), now);
                         return false;
                     }
+                    if (payments.getObject().unconfirmed(subtaskId, subtask.queuedAt())) {
+                        // 결제가 됐는지 모르면 맡은 에이전트가 무엇이라 답했든 끝낸 일이 아니다. 다시 하면 두 번 결제할 수 있어 바로 실패로 끝낸다
+                        fail(userId, subtask, now);
+                        break;
+                    }
                     // 실행이 답을 돌려줘도 맡은 목표를 이루지 못할 수 있다. 이어 가기 전의 보고는 쓰지 않는다. 상한 안이면 까닭을 주고 다시 한다.
                     if (views.report(subtask).filter(report -> current.id().equals(report.executionId()))
                         .filter(report -> Boolean.FALSE.equals(report.achieved())).isPresent()) {
@@ -197,9 +206,14 @@ class SubtaskAttempts {
             log.info("실패한 하위 작업을 까닭과 함께 다시 줄 세운다 subtaskId={} retry={}", subtask.id(), subtask.retryCount() + 1);
             return true;
         }
+        fail(userId, subtask, now);
+        return false;
+    }
+
+
+    private void fail(Long userId, DelegatedSubtask subtask, Instant now) {
         subtasks.end(subtask.id(), SubtaskStatus.RUNNING, SubtaskStatus.FAILED, subtask.updatedAt(), now);
         askOpening.resolveClosed(userId, subtask.id());
-        return false;
     }
 
 
