@@ -19,6 +19,8 @@ import java.util.TreeMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -33,7 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <li>모든 선언에 맞는 글이 있는지 본다.</li>
  * </ol>
  *
- * <p>한 트랜잭션이라 일부만 들어가지 않는다.
+ * <p>한 트랜잭션이라 일부만 들어가지 않는다. 다른 서버의 첫 채우기와 겹치면 한 번만 처음부터 다시 한다.
  */
 @Slf4j
 @Component
@@ -54,7 +56,13 @@ class InstructionStartup implements SmartInitializingSingleton {
         TransactionTemplate transaction = new TransactionTemplate(manager);
         // 아직 없는 줄을 잠그려 할 때 색인의 빈 자리까지 잠그지 않아, 그동안 기억을 넣을 수 있다
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        transaction.executeWithoutResult(status -> prepare());
+        try {
+            transaction.executeWithoutResult(status -> prepare());
+        } catch (DataIntegrityViolationException | PessimisticLockingFailureException ex) {
+            // 빈 DB 에 두 서버가 함께 처음 뜨면 한쪽의 채우기가 유일 제약이나 잠금에 밀린다. 이긴 쪽의 줄을 다시 읽어 잇는다
+            log.warn("instructions prepared by another server, retrying once error={}", ex.getClass().getSimpleName());
+            transaction.executeWithoutResult(status -> prepare());
+        }
         log.info("instructions ready edition={}", sets.reload().edition());
     }
 

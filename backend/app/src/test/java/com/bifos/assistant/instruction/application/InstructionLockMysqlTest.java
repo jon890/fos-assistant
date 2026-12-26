@@ -1,6 +1,8 @@
 package com.bifos.assistant.instruction.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.instruction.infra.InstructionRepository;
@@ -12,8 +14,13 @@ import com.bifos.assistant.testsupport.MysqlIntegrationTest;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +28,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** 지시문과 사용자의 기억이 같은 표에 있어도 서로의 잠금을 기다리지 않는지 본다. 색인과 줄 잠금의 범위는 실제 MySQL 에만 있다. */
@@ -37,6 +45,15 @@ class InstructionLockMysqlTest {
 
     @Autowired
     InstructionStartup startup;
+
+    @Autowired
+    InstructionCatalog catalog;
+
+    @Autowired
+    InstructionChanges changes;
+
+    @Autowired
+    PlatformTransactionManager manager;
 
     @Autowired
     InstructionDocuments documents;
@@ -122,6 +139,35 @@ class InstructionLockMysqlTest {
         });
 
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM memory WHERE owner_user_id = ?", Integer.class, userId)).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("지시문이 없는 DB 에 새 서버 둘이 동시에 처음 떠도 둘 다 뜨고 지시문은 한 번만 채워진다")
+    void twoServersSeedEmptyDatabaseTogether() throws Exception {
+        InstructionTestSupport.clear(jdbc);
+        CyclicBarrier bothSawEmpty = new CyclicBarrier(2);
+        Callable<Integer> server = () -> {
+            InstructionCopies copies = mock(InstructionCopies.class);
+            when(copies.read()).thenAnswer(call -> {
+                // 두 서버가 모두 빈 DB 를 본 뒤에 넣기 시작한다
+                bothSawEmpty.await(WAIT_SECONDS, TimeUnit.SECONDS);
+                return new InstructionCopies().read();
+            });
+            InstructionSets sets = new InstructionSets(catalog, instructions);
+            new InstructionStartup(catalog, copies, changes, store, instructions, sets, manager).afterSingletonsInstantiated();
+            return sets.current().edition();
+        };
+        try (ExecutorService servers = Executors.newFixedThreadPool(2)) {
+            List<Integer> editions = new ArrayList<>();
+            for (Future<Integer> started : servers.invokeAll(List.of(server, server))) {
+                editions.add(started.get());
+            }
+            assertThat(editions).containsExactly(1, 1);
+        }
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM memory WHERE collection = 'instructions'", Integer.class))
+            .as("선언한 지시문마다 한 줄과 판 번호 문서").isEqualTo(catalog.declarations().size() + 1);
     }
 
 

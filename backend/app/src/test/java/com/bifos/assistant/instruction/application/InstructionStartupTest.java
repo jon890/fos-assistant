@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.instruction.application.dto.InstructionVersion;
@@ -23,6 +25,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -213,6 +216,26 @@ class InstructionStartupTest {
         Image next = image(third, COPY, Map.of(SECOND, CHANGE.get(SECOND), third.id(), change(3, "new_tool", "third_tool")));
         next.start();
         assertThat(next.sets.current().body(third)).isEqualTo("도구는 third_tool 이다.\n새 이미지에서 고친 문장.");
+    }
+
+
+    @Test
+    @DisplayName("첫 채우기가 다른 서버와 겹쳐 밀리면 한 번 더 읽어 이어 가고, 다시 밀리면 멈춘다")
+    void retriesSeedingOnceWhenAnotherServerWins() {
+        InstructionTestSupport.clear(jdbc);
+        InstructionCopies copies = mock(InstructionCopies.class);
+        when(copies.read()).thenThrow(new DataIntegrityViolationException("겹침")).thenReturn(COPY);
+        Image late = new Image(new InstructionCatalog(List.of(BEFORE)), copies, changes(Map.of()));
+
+        late.start();
+
+        assertThat(late.sets.current().edition()).isEqualTo(1);
+        InstructionTestSupport.clear(jdbc);
+        InstructionCopies failing = mock(InstructionCopies.class);
+        when(failing.read()).thenThrow(new DataIntegrityViolationException("겹침"));
+        assertThatThrownBy(new Image(new InstructionCatalog(List.of(BEFORE)), failing, changes(Map.of()))::start)
+            .isInstanceOf(DataIntegrityViolationException.class);
+        verify(failing, times(2)).read();
     }
 
 
