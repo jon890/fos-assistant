@@ -191,7 +191,8 @@ public final class LoginJudgmentReader {
         }
         List<LoginJudgment.Button> buttons = buttons(root.path("buttons"), screen);
         List<Integer> codeRequests = screen.pressables(root.path("codeRequests"), "codeRequests", MAX_CODE_REQUESTS);
-        Integer username = screen.optionalElement(root.path("username"), Use.USERNAME, "username");
+        // 비밀번호를 카드로 받을 수 없으므로 아이디 칸만 있는 카드가 되지 않게 아이디 칸도 뺀다
+        Integer username = secondPassword ? null : screen.optionalElement(root.path("username"), Use.USERNAME, "username");
         // Hermes 가 마지막 답의 `password` 값을 비밀값으로 보고 `***` 로 바꾸므로 다른 이름을 쓴다(hermes/docs/contract/runs-api.md)
         Integer password = secondPassword ? null : screen.optionalElement(root.path("passwordField"), Use.PASSWORD, "passwordField");
         // 입력 전 비활성인 제출 단추는 화면 요약에 없다. 검증한 로그인 칸은 살리고 마지막 칸에서 Enter 로 제출한다.
@@ -212,7 +213,7 @@ public final class LoginJudgmentReader {
             screen.optionalText(root.path("question"), "question"), screen.optionalElement(root.path("answer"), Use.CODE, "answer"), picture,
             screen.keep(root.path("keep"), stage), line(root.path("method")), line(root.path("message")), screen.shownText(root.path("title")),
             flow(root, buttons, stage), ways(root, screen, cut(providers, MAX_PROVIDERS),
-                !secondPassword && (username != null || password != null), secondPassword));
+                username != null || password != null, secondPassword));
     }
 
 

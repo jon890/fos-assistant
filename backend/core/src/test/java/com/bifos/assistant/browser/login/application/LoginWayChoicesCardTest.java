@@ -339,6 +339,23 @@ class LoginWayChoicesCardTest {
 
 
     @Test
+    @DisplayName("아이디를 고른 뒤 코드와 2차 비밀번호 칸이 함께 있는 화면이 오면, 아이디 칸만 있는 카드가 아니라 고를 수 있는 방법을 다시 보인다")
+    void secondPasswordAfterChoosingId() {
+        entry.ways.choose(WayKind.ID);
+        String second = THREE.replace("\"stage\"", "\"secondPasswordScreen\": true, \"stage\"");
+        LoginCardState shown = null;
+        for (int i = 0; i < 3; i++) {
+            shown = card(second, screen("482 913"));
+            clock.advance(Duration.ofSeconds(5));
+            assertThat(shown.fields()).isEmpty();
+        }
+
+        assertThat(shown.step()).isEqualTo(LoginStep.METHOD);
+        assertThat(shown.ways().options()).extracting(LoginWays.Option::kind).containsExactly(WayKind.CODE, WayKind.QR);
+    }
+
+
+    @Test
     @DisplayName("사람이 원격 화면을 쥔 동안에는 승인이 끝났다고 알려도 서버가 확인을 누르지 않는다")
     void leavesConfirmWhileHeld() {
         entry.screenHeld = true;
