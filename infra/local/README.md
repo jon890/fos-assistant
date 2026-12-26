@@ -75,6 +75,7 @@ MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클�
 | `docker/` | Docker 의 종류 판단, 브라우저와 실행 공간의 Docker 중계, 시나리오가 정한 [요청 막기](#요청-막기) |
 | `langfuse/` | 로컬 Langfuse 의 구성과 켜고 끄기 |
 | `fake-plugins/`, `fake-study-site/` | 회귀 문항이 쓰는 가짜 플러그인과 지어낸 공부방 글(아래 "로컬 가짜 플러그인"). `fake-plugins/` 는 통째로 스택에 복사하므로 둘의 테스트는 `fake-study-site/` 에 둔다 |
+| `mock-store/` | 실제 쇼핑몰의 주문과 결제를 흉내 내는 모의 가게의 엔진과 자료. `node infra/local/mock-store/check-data.ts` 가 자료의 연결과 합계를 검사한다. 아직 화면은 없다 |
 | `verify/` | 검증 회차를 준비하는 명령(연결 기다리기, 사용자 한 명 되돌리기) |
 | `shared/` | 진입점과 회귀 실행기가 함께 쓰는 설정, API 호출, 로그인 쿠키, 품질 묶음 읽기 |
 

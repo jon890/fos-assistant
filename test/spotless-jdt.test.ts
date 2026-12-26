@@ -41,7 +41,7 @@ test(
         cpSync(join(root, "backend", name), join(backend, name), {
           recursive: true,
         });
-      for (const name of ["shared", "crypto", "user", "core", "admin", "app"])
+      for (const name of ["shared", "user", "core", "quality", "admin", "app"])
         mkdirSync(join(backend, name), { recursive: true });
       const file = join(backend, "core/src/main/java/FormatFixture.java");
       mkdirSync(dirname(file), { recursive: true });

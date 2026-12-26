@@ -654,7 +654,7 @@ provider별 이미지 지원, 재시도·재생성·다음 턴 재주입, 만료
 ### 사진 이해 평가
 
 사용자가 올린 사진을 비서가 읽는지 실제 모델로 재는 문항이다. 사진의 쓰임(글쓰기, 쇼핑, 안내문)으로 나누지 않고 사진 일반을 본다.
-문항은 [`attachment.json`](../../../../backend/core/src/main/resources/quality/bundles/attachment.json) 의 `photo-` 로 시작하는 문항이고, 실행기와 칸의 뜻은 [agent-quality 설계](../../admin/agent-quality/design.md#묶음-파일) 가 갖는다.
+문항은 [`attachment.json`](../../../../backend/quality/src/main/resources/quality/bundles/attachment.json) 의 `photo-` 로 시작하는 문항이고, 실행기와 칸의 뜻은 [agent-quality 설계](../../admin/agent-quality/design.md#묶음-파일) 가 갖는다.
 
 | 문항 | 보는 것 | 판정 |
 | --- | --- | --- |

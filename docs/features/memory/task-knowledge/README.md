@@ -17,7 +17,7 @@ covers: `docs/features/memory/task-knowledge/spec.md`
 - overlay 와 검토 전 제안을 공용 절에 붙이기: `backend/core/src/main/java/com/bifos/assistant/memory/taskknowledge/application/PersonalLayers.java`
 - 기억 화면의 작업 지식: `web/src/components/memory/task-knowledge-list.tsx`
 - 관리자 화면: `web/src/app/admin/task-knowledge/page.tsx`
-- 구매 일 판정: `backend/core/src/main/java/com/bifos/assistant/quality/taskoutcome/application/TaskOutcomeJob.java`
+- 구매 일 판정: `backend/quality/src/main/java/com/bifos/assistant/quality/taskoutcome/application/TaskOutcomeJob.java`
 
 ## 공용 playbook 추가와 수정
 
