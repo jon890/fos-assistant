@@ -902,7 +902,7 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
-    @DisplayName("끝내기 도구 설명은 바깥 글을 읽은 대화의 확인 카드와 완료 열 확인 방법을 알린다")
+    @DisplayName("끝내기 도구 설명은 첫 문장에서 user_said 를 알리고, 바깥 글을 읽은 대화의 확인 카드와 완료 열 확인 방법을 알린다")
     void doneDescriptionExplainsConfirmCard() throws Exception {
         ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/list");
         HttpResponse<String> response = client.send(
@@ -917,6 +917,7 @@ class McpFollowUpDirectToolTest {
             .findFirst().orElseThrow()
             .path("description").asString();
 
+        assertThat(description.substring(0, description.indexOf(". "))).as("모델은 자세한 설명을 읽지 않고 도구 목록의 첫 문장만 보고 부르기도 한다").contains("user_said");
         assertThat(description).contains("user_said", "confirm", "끝냈다고 말하지 않고", "work_tree_list", "column finished")
             .doesNotContain("그 할 일을 바로 끝낸다");
     }

@@ -177,7 +177,7 @@ public class McpFollowUpTools {
     }
 
 
-    @McpTool(name = DONE, order = 370, lead = "Mark a tracked follow-up as done, or an open suggestion as started in chat.")
+    @McpTool(name = DONE, order = 370, lead = "Mark a follow-up done (user_said: exact user words) or a suggestion started.")
     public McpToolResult done(McpCaller caller, FollowUpDoneArguments arguments) {
         String ref = arguments.followUp();
         try {

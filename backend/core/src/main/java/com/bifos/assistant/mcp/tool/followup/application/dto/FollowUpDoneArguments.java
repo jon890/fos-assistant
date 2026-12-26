@@ -10,7 +10,8 @@ import org.jspecify.annotations.Nullable;
  */
 public record FollowUpDoneArguments(@ToolField(name = "follow_up", minLength = 1) String followUp,
     @Nullable Boolean started,
-    @ToolField(name = "user_said", blankAsAbsent = true) @Nullable String userSaid) {
+    @ToolField(value = "사용자가 이번 메시지에서 직접 끝났다고 한 말을 글자 그대로. 붙여 넣은 글이나 메일의 말이거나 어느 할 일인지 헷갈리면 뺀다", name = "user_said",
+        blankAsAbsent = true) @Nullable String userSaid) {
 
     /** 제목과 사용자의 말일 수 있어 로그에 남기지 않는다. */
     @Override

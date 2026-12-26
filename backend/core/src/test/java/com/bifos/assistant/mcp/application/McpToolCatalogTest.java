@@ -257,7 +257,7 @@ class McpToolCatalogTest {
         var plain = catalog.tools();
         when(properties.current()).thenReturn(on);
         var nameWords = Pattern.compile("[a-z][a-z0-9]*(_[a-z0-9]+)+");
-        var englishLead = Pattern.compile("([A-Za-z0-9 ,'()/-]+)\\.(\\s|$)");
+        var englishLead = Pattern.compile("([A-Za-z0-9_ :,'()/-]+)\\.(\\s|$)");
         var word = Pattern.compile("[A-Za-z]{3,}");
 
         var names = new HashSet<Object>();
