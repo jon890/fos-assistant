@@ -2018,6 +2018,42 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest(name = "대화의 비서가 주문서를 넘겼다 돌려받음={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("이미 승인한 카드가 있어 새 카드를 만들지 않았으면, 카드를 표시했다고 하지 않고 만들지 않은 까닭을 비서에게 준다")
+    void doesNotClaimNewCardWhenAlreadyApproved(boolean handed) {
+        approvedOnTab();
+        if (handed) {
+            assertThat(click(order("컵", 0, 19400, false), false)).as("오른 금액 확인").isFalse();
+            clock.advance(Duration.ofMinutes(1));
+            conversationSheetReturned();
+            offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+            nextScreenTurn();
+            nextRun();
+        }
+
+        assertThat(candidates.receive(caller, cupListing())).contains("이미 승인한 카드", "새 카드를 만들지 않았다").doesNotContain("를 표시했다");
+
+        assertThat(onlyCard().lastChoice().stage()).as("승인한 카드는 그대로다").isEqualTo(ChoiceStage.CHOSEN);
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("승인한 카드의 기한이 지났어도 새 카드를 만들지 않았으면 카드를 표시했다고 하지 않고, 오른 금액의 확인을 기다리는 카드는 표시했다고 답한다")
+    void tellsWhetherApprovedCardStillNeedsPerson() {
+        approvedOnTab();
+        assertThat(click(order("컵", 0, 19400, false), false)).as("오른 금액 확인").isFalse();
+        assertThat(candidates.receive(caller, cupListing())).contains("를 표시했다");
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+
+        clock.advance(Duration.ofHours(2));
+
+        assertThat(candidates.receive(caller, cupListing())).contains("새 카드를 만들지 않았다").doesNotContain("를 표시했다");
+        assertThat(clicks).hasValue(0);
+    }
+
+
     @Test
     @DisplayName("금액 확인을 기다리는 사이 대화의 비서가 일반 카드로 넘긴 화면을 돌려받았으면, 오른 금액을 수락하고 새 탭에서 이어도 내역을 확인한 뒤에만 결제한다")
     void acceptingPriceThenNewTabChecksOrdersFirst() {
