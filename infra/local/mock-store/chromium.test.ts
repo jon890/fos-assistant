@@ -74,8 +74,15 @@ async function openTab(browser: Chromium, url: string) {
     browser.send(method, params, sessionId as string);
   const until = async (expression: string) => {
     for (let left = 300; left > 0; left -= 1) {
-      const { result } = await send("Runtime.evaluate", { expression });
-      if ((result as { value?: unknown }).value === true) return;
+      // 화면이 넘어가는 사이에 물으면 답 대신 오류가 온다. 새 화면에서 다시 묻는다
+      const answer = await send("Runtime.evaluate", { expression }).catch(
+        (error: Error) => {
+          if (!error.message.includes("Inspected target navigated"))
+            throw error;
+        },
+      );
+      const result = answer?.result as { value?: unknown } | undefined;
+      if (result?.value === true) return;
       await setTimeout(50);
     }
     assert.fail(`화면이 이렇게 되지 않았다: ${expression}`);
@@ -136,8 +143,9 @@ test(
     const { shop, browser } = await openShop(t, "plain");
     const product = (id: string) =>
       openTab(browser, `https://market.example.com/products/${id}`);
+    // 답을 보낸 뒤에 누른다. 누르면 화면이 넘어가는 단추에서 답을 잃고 한 번 더 누르지 않게 한다
     const press = (selector: string) =>
-      `document.readyState === "complete" && !!document.querySelector(${JSON.stringify(selector)}) && (document.querySelector(${JSON.stringify(selector)}).click(), true)`;
+      `document.readyState === "complete" && !!document.querySelector(${JSON.stringify(selector)}) && (setTimeout(() => document.querySelector(${JSON.stringify(selector)}).click()), true)`;
     const shows = (quantity: number) =>
       `document.querySelector("[data-lines] input")?.value === "${quantity}"`;
     const first = await product("pens");
