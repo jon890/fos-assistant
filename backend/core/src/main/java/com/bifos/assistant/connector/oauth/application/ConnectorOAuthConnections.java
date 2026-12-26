@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.oauth.application;
 
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
+import com.bifos.assistant.connector.connection.application.dto.ConnectionAccessToken;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke.Status;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
@@ -10,6 +12,7 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthApp;
+import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthRefresh;
 import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Outcome;
@@ -29,6 +32,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ConnectorOAuthConnections implements ConnectionOAuth {
     private final ConnectorConnectionRepository connections;
+    private final ConnectorManifests connectorManifests;
     private final HermesConnectorOAuthClient oauth;
     private final ConnectorOAuthApps apps;
     private final ConnectorOAuthSigner signer;
@@ -54,6 +58,26 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
         Optional<String> url = signer.currentUrl(connectionId);
         url.ifPresent(found -> tokens.opened(connectionId));
         return url;
+    }
+
+
+    @Override
+    public ConnectionAccessToken accessToken(long connectionId, String rejected) {
+        boolean usable = connections.findById(connectionId)
+            .filter(found -> found.status() != ConnectionStatus.DISCONNECTED && found.fields().auth().usesOAuth()
+                && !found.fields().auth().reconnectRequired())
+            .isPresent();
+        if (!usable) {
+            return ConnectionAccessToken.failed(ConnectorCallError.CREDENTIAL_REJECTED);
+        }
+        ConnectorOAuthRefresh answer = rejected == null
+            ? tokens.refresh(connectionId, ConnectorOAuthPassage.FRESH) : tokens.replace(connectionId, rejected, ConnectorOAuthPassage.FRESH);
+        return switch (answer.outcome()) {
+            case OK -> ConnectionAccessToken.of(answer.token().accessToken());
+            // 암호문에 refresh token 이 없거나(MISSING) 서비스가 갱신을 거절했다. 다시 연결해야 받을 수 있다.
+            case MISSING, GRANT_REVOKED -> ConnectionAccessToken.failed(ConnectorCallError.CREDENTIAL_REJECTED);
+            default -> ConnectionAccessToken.failed(ConnectorCallError.UNAVAILABLE);
+        };
     }
 
 
@@ -98,7 +122,7 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
             if (app == null) {
                 return failed;
             }
-            if (sharedByAnother(connection, declared.appScope(), app)) {
+            if (sharedByAnother(connection, declared.appScope(), app) || sharedByManual(connection, app)) {
                 return new ConnectionOAuthRevoke(Status.FAILED, declared.settingsUrl(), declared.installSettingsUrl(), true);
             }
             // 메모리의 access token 은 넘기지 않는다. 그 사이 갱신으로 무효가 됐거나 만료됐을 수 있다. 대시보드가 최신 refresh token 으로
@@ -135,6 +159,34 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
             return !others.isEmpty();
         }
         return apps.clientIds(others).containsValue(app.credentials().clientId());
+    }
+
+
+    /**
+     * 같은 사용자가 앱 자격을 직접 입력한 다른 쓸 수 있는 연결이 같은 앱을 쓰는가. 플러그인 선언의 제공자가 같고 client ID 칸이 있는 연결만
+     * 본다. 그 안에서 값을 읽지 못한 연결은 같은 앱으로 본다. 토큰만 입력하는 플러그인은 그 칸이 없어 세지 않는다.
+     */
+    private boolean sharedByManual(ConnectorConnection connection, ConnectorOAuthApp app) {
+        String provider = connection.fields().auth().provider();
+        return connections.findByUserId(connection.userId()).stream()
+            .filter(other -> !other.id().equals(connection.id()) && other.status() == ConnectionStatus.READY
+                && !other.fields().auth().usesOAuth())
+            .anyMatch(other -> connectorManifests.find(other.connectorId()).map(ConnectorManifest::oauth)
+                .filter(declared -> provider.equals(declared.provider()) && declared.clientIdField() != null)
+                .filter(declared -> sameApp(other, declared.clientIdField(), app))
+                .isPresent());
+    }
+
+
+    private boolean sameApp(ConnectorConnection manual, String clientIdField, ConnectorOAuthApp app) {
+        try {
+            String clientId = secrets.open(manual).map(values -> values.get(clientIdField)).orElse(null);
+            return clientId == null || clientId.isBlank() || clientId.trim().equals(app.credentials().clientId());
+        } catch (IllegalStateException ex) {
+            // 풀지 못한 값이 섞이지 않게 예외 종류만 남긴다.
+            log.warn("connector OAuth client id read failed connection={} exception={}", manual.id(), ex.getClass().getSimpleName());
+            return true;
+        }
     }
 
 

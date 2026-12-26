@@ -5,6 +5,7 @@ import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
+import com.bifos.assistant.connector.connection.application.dto.ConnectionAccessToken;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorLoginRequired;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorVerified;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
@@ -90,23 +91,28 @@ public class ConnectorVerifier {
         if (verified.failure() != null || !manifest.relayed()) {
             return verified;
         }
-        Optional<String> snapshot = relay.snapshot(manifest.id(), manifest.remoteServer(), values);
+        ConnectionAccessToken token = usesOAuth ? oauth.accessToken(connectionId, null) : ConnectionAccessToken.of(null);
+        if (token.failure() != null) {
+            return new ConnectorVerified(ConnectorErrors.of(token.failure()), null);
+        }
+        Optional<String> snapshot = relay.snapshot(manifest.id(), manifest.remoteServer(), values, token.value());
         return snapshot.isEmpty() ? new ConnectorVerified(ConnectorErrors.unavailable(), null)
             : new ConnectorVerified(null, verified.listed(), snapshot.get());
     }
 
 
     /**
-     * 칸 있는 원격 플러그인이면 후보 값으로 원격 서버의 마지막 목록을 받는다. Control Plane 중계가 값 없는 목록 요청을 거절당할 때 답할 것이다
+     * 중계하는 원격 플러그인이면 후보 값으로 원격 서버의 마지막 목록을 받는다. Control Plane 중계가 값 없는 목록 요청을 거절당할 때 답할 것이다
      * (docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」). 그 밖의 플러그인은 null 이다.
      *
+     * @param accessToken 단추 연결이면 방금 받은 access token. 직접 입력이면 null
      * @throws com.bifos.assistant.shared.error.ApiException 원격 서버에 붙지 못했다. 중계도 붙지 못하므로 쓸 수 없는 값이다
      */
-    String relayTools(ConnectorManifest manifest, Map<String, String> values) {
+    public String relayTools(ConnectorManifest manifest, Map<String, String> values, String accessToken) {
         if (!manifest.relayed()) {
             return null;
         }
-        return relay.snapshot(manifest.id(), manifest.remoteServer(), values).orElseThrow(ConnectorErrors::unavailable);
+        return relay.snapshot(manifest.id(), manifest.remoteServer(), values, accessToken).orElseThrow(ConnectorErrors::unavailable);
     }
 
 

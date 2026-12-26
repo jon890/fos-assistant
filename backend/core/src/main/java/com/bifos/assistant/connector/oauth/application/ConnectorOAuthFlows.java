@@ -234,6 +234,14 @@ public class ConnectorOAuthFlows {
             ConnectorOAuthCompletion failed = discarded(Outcome.VERIFY_FAILED, flow, connectorId, app, token.accessToken());
             return new ConnectorOAuthCompletion(failed.outcome(), connectorId, null, verified.failure().code().name());
         }
+        final String relayTools;
+        try {
+            // 중계하는 원격 플러그인은 목록 요청을 거절당할 때 답할 마지막 목록이 있어야 붙는다. 그 밖의 플러그인은 null 이다.
+            relayTools = verifier.relayTools(manifest, flow.values(), token.accessToken());
+        } catch (ApiException ex) {
+            ConnectorOAuthCompletion failed = discarded(Outcome.VERIFY_FAILED, flow, connectorId, app, token.accessToken());
+            return new ConnectorOAuthCompletion(failed.outcome(), connectorId, null, ex.code().name());
+        }
         AtomicBoolean promoted = new AtomicBoolean();
         try {
             connectionService.store(user, manifest, connection -> {
@@ -245,6 +253,7 @@ public class ConnectorOAuthFlows {
                     throw new ConnectorOAuthFlowConflict();
                 }
                 // 칸 값과 refresh token 을 연결 커밋과 같은 트랜잭션에서 쓴다. 대시보드에는 남는 파일이 없다.
+                connection.recordRelayTools(relayTools);
                 secrets.seal(connection, flow.values(), new OAuthGrant(manifest.oauth().provider(), grant.refreshToken(), grant.grantedScopes()));
                 promoted.set(true);
                 tokens.promote(flow.connectionId(), flow.nonce());
