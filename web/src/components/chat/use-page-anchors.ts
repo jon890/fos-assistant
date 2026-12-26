@@ -54,13 +54,15 @@ function outOfView(field: HTMLElement, scroll: HTMLElement): boolean {
   return at.top < box.top + inset || at.bottom > box.bottom;
 }
 
-/** 목록 안의 글 칸(로그인 카드 등)에 글을 넣는 중인가. */
+/** 목록 안의 글 칸(로그인 카드 등)에 글을 넣는 중인가. 선택 카드의 라디오와 체크 칸은 눌러도 초점만 남으므로 세지 않는다. */
 function typingInside(scroll: HTMLElement): boolean {
   const focused = document.activeElement;
   return (
     focused !== null &&
     scroll.contains(focused) &&
-    focused.matches("input, textarea, select")
+    focused.matches(
+      'input:not([type="radio"], [type="checkbox"]), textarea, select',
+    )
   );
 }
 

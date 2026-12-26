@@ -525,7 +525,15 @@ test("답이 끝난 뒤 한도 안내가 늦게 떠도 마지막 답의 답 복�
   });
   await expect(copy).toBeInViewport({ ratio: 1 });
 
-  await test.step("맨 아래를 보던 중이면 답 복사 줄이 안내 위에 온전히 보인다", async () => {
+  await test.step("맨 아래를 보던 중이면 선택지에 초점이 남아 있어도 답 복사 줄이 안내 위에 온전히 보인다", async () => {
+    // 선택 카드의 라디오를 누른 뒤처럼 목록 안의 라디오에 초점을 둔다. 자리를 차지하지 않게 놓아 배치는 그대로다.
+    await copy.evaluate((button) => {
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.style.cssText = "position:absolute;opacity:0";
+      button.after(radio);
+      radio.focus({ preventScroll: true });
+    });
     served.quota = quota(20, "LOW");
     await page.clock.fastForward(80_000);
     await expect(notice(page)).toBeVisible();
