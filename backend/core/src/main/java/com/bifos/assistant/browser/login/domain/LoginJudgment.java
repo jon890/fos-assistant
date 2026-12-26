@@ -138,6 +138,12 @@ public record LoginJudgment(
     }
 
 
+    /** 아이디나 비밀번호를 받는 화면이라면서 넣을 칸도 간편 로그인 단추도 서버가 누를 단추도 고르지 않은 답이다. 이 답만으로는 카드에 보일 것이 없다. */
+    public boolean emptyCredentials() {
+        return login && stage == JudgeStage.CREDENTIALS && username == null && password == null && providers.isEmpty() && (flow == null || flow.auto() == null);
+    }
+
+
     /** 로그인 화면이 아닌데 로그인됐다는 근거도 없다. 비서가 로그인을 요청한 화면에서는 로그인 화면을 아직 열지 못했다는 뜻이다. */
     public boolean unopened() {
         return !login && !flow.done() && !flow.moving();

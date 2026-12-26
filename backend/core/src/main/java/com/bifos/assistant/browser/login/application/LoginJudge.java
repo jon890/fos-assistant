@@ -193,10 +193,10 @@ public class LoginJudge {
     }
 
 
-    /** 화면 요약과 맞는지 확인을 지난 로그인 화면의 답만 다음 판단에 남긴다. */
+    /** 화면 요약과 맞는지 확인을 지난 로그인 화면의 답만 다음 판단에 남긴다. 카드에 보일 것이 없는 답은 남기지 않아 카드가 새로 묻는다. */
     private void keep(LoginJudgeAsk ask, LoginScreenDigest masked, LoginScreenDigest shown, JsonNode answer) {
         LoginJudgment judged = LoginJudgmentReader.reading(answer, shown).judgment();
-        if (ask.screenOnly() && judged != null && judged.login()) {
+        if (ask.screenOnly() && judged != null && judged.login() && !judged.emptyCredentials()) {
             handover.keep(ask.userId(), ask.loginRequested(), masked, answer);
         }
     }

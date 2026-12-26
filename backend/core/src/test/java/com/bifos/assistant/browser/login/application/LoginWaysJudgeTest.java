@@ -244,6 +244,18 @@ class LoginWaysJudgeTest {
     }
 
 
+    @Test
+    @DisplayName("저장한 로그인의 확인이 넣을 칸도 간편 로그인 단추도 고르지 않은 답을 받았으면 카드에 넘기지 않고 카드가 새로 묻는다")
+    void doesNotKeepAnswerWithNothingToShow() {
+        stageAnswer = "{\"login\": true, \"stage\": \"credentials\", \"providers\": [], \"buttons\": [{\"n\": 3, \"use\": \"continue\"}]}";
+        savedLogin();
+        stageAnswer = "{\"login\": true, \"stage\": \"credentials\", \"providers\": [{\"n\": 3, \"site\": \"example.org\"}]}";
+
+        assertThat(card().orElseThrow().providers()).as("새로 받은 답의 간편 로그인 단추").hasSize(1);
+        assertThat(stages).hasValue(2);
+    }
+
+
     @ParameterizedTest
     @ValueSource(strings = {"로그인 화면입니다", "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 3}"})
     @DisplayName("저장한 로그인의 확인이 받은 답이 깨졌거나 화면의 칸과 맞지 않으면 카드에 넘기지 않는다")
