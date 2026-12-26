@@ -9,6 +9,7 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorBinding
 import com.bifos.assistant.connector.connection.application.dto.CycleStep;
 import com.bifos.assistant.connector.connection.domain.type.CyclePhase;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorInstallResult;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorInstallSettled;
 import com.bifos.assistant.connector.connection.application.dto.ResyncOutcome;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
@@ -28,6 +29,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -49,6 +51,7 @@ public class ConnectorInstallAttempts {
     private final SignInRevocation access;
     private final TransactionTemplate transactions;
     private final ConnectionExecutionGuards guards;
+    private final ApplicationEventPublisher events;
 
 
     /** 호출자가 잠금과 권한 검사를 마친 뒤 불변 입력만 반환하도록 시작 트랜잭션을 연다. 상위 트랜잭션은 허용하지 않는다. */
@@ -192,11 +195,13 @@ public class ConnectorInstallAttempts {
     /**
      * 결과 트랜잭션에서 현재 설치 맥락과 UUID를 대조하고 한 번만 적용한다. 연결 revision은 변경하지 않는다.
      *
+     * <p>적용했으면 커밋한 뒤 {@link ConnectorInstallSettled} 를 낸다.
+     *
      * <p>거절이 아니어서 바인딩이 남으므로 직접 뗀 기록을 여기서 지운다. 붙이기를 시작할 때 지우면 겹친 붙이기가 모두 거절됐을 때 기록이 사라진다.
      */
     public Optional<ResyncOutcome> complete(ConnectorBindingAttempt attempt, ConnectorInstallResult result) {
         requireOutsideTransaction();
-        return transactions.execute(status -> {
+        Optional<ResyncOutcome> applied = transactions.execute(status -> {
             ConnectorBinding current = current(attempt);
             if (current == null || !current.consumeInstall(attempt.attemptId())) {
                 return Optional.empty();
@@ -206,6 +211,9 @@ public class ConnectorInstallAttempts {
             bindings.save(current);
             return Optional.of(result.outcome());
         });
+        // 커밋한 뒤에 알려 받는 쪽이 바뀐 상태를 읽게 한다. 이 사이에 서버가 내려가면 예약 확인이 대신 찾는다
+        applied.ifPresent(outcome -> events.publishEvent(new ConnectorInstallSettled(attempt.ownerId())));
+        return applied;
     }
 
 

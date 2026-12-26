@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector;
 
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -78,6 +79,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -304,7 +306,7 @@ class ConnectorGuardBindingRoundTripTest {
         remote.release.set(new CountDownLatch(1));
         var result = new ConnectorInstallResult(null, failure ? ResyncOutcome.CALL_FAILED : ResyncOutcome.READY, null);
         var recreated = new ConnectorInstallAttempts(bindings, agents, users, installs, access,
-            new TransactionTemplate(manager), new ConnectorExecutionGuard());
+            new TransactionTemplate(manager), new ConnectorExecutionGuard(), mock(ApplicationEventPublisher.class));
         try (var pool = Executors.newSingleThreadExecutor()) {
             var first = pool.submit(() -> attempts.execute(previous));
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
