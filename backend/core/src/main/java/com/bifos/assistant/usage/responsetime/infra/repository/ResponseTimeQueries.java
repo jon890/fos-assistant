@@ -1,7 +1,11 @@
-package com.bifos.assistant.usage.responsetime.infra;
+package com.bifos.assistant.usage.responsetime.infra.repository;
 
 import com.bifos.assistant.shared.util.SqlInstants;
 import com.bifos.assistant.usage.responsetime.domain.ResponseTimeRecord;
+import com.bifos.assistant.usage.responsetime.infra.projection.DeliveryRow;
+import com.bifos.assistant.usage.responsetime.infra.projection.ResultRow;
+import com.bifos.assistant.usage.responsetime.infra.projection.SettleRow;
+import com.bifos.assistant.usage.responsetime.infra.projection.ToolUseRow;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;

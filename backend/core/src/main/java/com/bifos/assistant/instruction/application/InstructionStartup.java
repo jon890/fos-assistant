@@ -9,7 +9,7 @@ import com.bifos.assistant.instruction.domain.InstructionEdition;
 import com.bifos.assistant.instruction.domain.InstructionId;
 import com.bifos.assistant.instruction.domain.InstructionReason;
 import com.bifos.assistant.instruction.domain.InstructionSet;
-import com.bifos.assistant.instruction.infra.InstructionRepository;
+import com.bifos.assistant.instruction.infra.repository.InstructionRepository;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import java.util.List;
 import java.util.Map;

@@ -1,6 +1,10 @@
-package com.bifos.assistant.usage.responsetime.infra;
+package com.bifos.assistant.usage.responsetime.infra.repository;
 
 import com.bifos.assistant.usage.responsetime.domain.ResponseTimeRecord;
+import com.bifos.assistant.usage.responsetime.infra.projection.BundleEndRow;
+import com.bifos.assistant.usage.responsetime.infra.projection.BundleMemberRow;
+import com.bifos.assistant.usage.responsetime.infra.projection.KindCountRow;
+import com.bifos.assistant.usage.responsetime.infra.projection.ToolTimeRow;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;

@@ -1,4 +1,4 @@
-package com.bifos.assistant.notification.infra;
+package com.bifos.assistant.notification.infra.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
+import com.bifos.assistant.notification.infra.NotificationContents;
 import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
 import java.util.List;

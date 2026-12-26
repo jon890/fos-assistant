@@ -1,4 +1,4 @@
-package com.bifos.assistant.notification.infra;
+package com.bifos.assistant.notification.infra.client;
 
 import com.bifos.assistant.notification.config.PushProperties;
 import java.io.IOException;
