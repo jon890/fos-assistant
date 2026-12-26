@@ -206,7 +206,7 @@ profile 을 만드는 경로가 에이전트 만들기와 같아 MCP 등록과 �
 이 에이전트가 그 사용자의 기본 비서이고, 이름 "비서" 와 고정 소개(`AgentIntroduction.PRIMARY_DESCRIPTION`)로 만든다. 사용자 표시 이름을 쓰면 답 이름표에 사람 이름이 뜨기 때문이다([에이전트 팀](../../agent/agent-team/spec.md) 의 DECISION5).
 주인 등급이거나 실행 공간에서만 도는 도구가 아니면 기동하지 않는다.
 결정과 감당할 것은 [ADR-20261008 / default-toolsets](../../../adr/ADR-20261008-default-toolsets.md) 가 갖는다.
-기본 도구 가운데 `image_gen` 은 켜지 못했을 때 Control Plane 이 기억해 두고 스스로 다시 켠다([ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md)).
+기본 도구 가운데 `image_gen` 은 켜지 못했을 때 Control Plane 이 기억해 두고 스스로 다시 켠다([그림 만들기의 정한 규칙](../../chat/generated-image/README.md#정한-규칙)).
 
 `FirstAgentCreator` 가 첫 로그인의 트랜잭션이 커밋된 뒤 백그라운드 작업으로 `AgentDefaultToolsets` 를 부른다. 첫 요청은 Hermes 호출을 기다리지 않는다.
 실행 공간 주인 키 `u<사용자 번호>` 가 이때 처음 생기므로 profile 을 만들 때 켜지 않는다. 로그인이 되돌려지면 부르지 않는다.
