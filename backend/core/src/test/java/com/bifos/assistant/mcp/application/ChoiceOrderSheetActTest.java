@@ -12,13 +12,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
-import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
+import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageRead;
@@ -43,6 +44,7 @@ import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
+import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
 import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
@@ -50,6 +52,8 @@ import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import java.net.URI;
@@ -210,6 +214,28 @@ class ChoiceOrderSheetActTest {
 
 
     @Test
+    @DisplayName("약관과 결제 단추를 묶어 사람에게 넘기려 하면 제출하는 방법을 알리지 않고, 약관을 먼저 켠 뒤 결제 단추 하나만 넘기게 한다")
+    void handsPaymentButtonAlone() {
+        assertThat(tools.act(caller, List.of(PageStep.click("e1"), PageStep.click("e3")), true).toString())
+            .contains("handoff_alone_required", "handoff_required=true").doesNotContain("purchase=true", "submission", "page_changed");
+        verify(acts, never()).assigned(any(), any(), any(), any(), any(), any());
+        verify(acts, never()).act(any(), any(), any(), any(), anyBoolean(), any());
+    }
+
+
+    @Test
+    @DisplayName("두 번째로 읽는 사이 사람이 화면을 넘겨받으면 서버 오류로 끝내지 않고, 하지 않았다고 알린다")
+    void stopsWhenPersonTakesOverBetweenReads() {
+        when(tabs.readAssigned(any(), any(), any(), any(), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+
+        assertThat(tools.act(caller, AGREE, false).toString()).contains(RESOURCES.text(BrowserToolText.DONE_NOT_READ)).doesNotContain("page_changed", "\"done\":1");
+        assertThat(tools.click(caller, "e1").toString()).contains(RESOURCES.text(BrowserToolText.DONE_NOT_CLICKED)).doesNotContain("page_changed", "\"done\":1");
+        verify(acts, never()).assigned(any(), any(), any(), any(), any(), any());
+        verify(acts, never()).act(any(), any(), any(), any(), anyBoolean(), any());
+    }
+
+
+    @Test
     @DisplayName("비서가 읽은 뒤 약관의 이름이 정말 바뀌었으면 지금처럼 누르지 않고 화면이 바뀌었다고 알린다")
     void reportsRealChange() {
         shows(true, "[선택] 광고 수신 동의");
@@ -239,6 +265,7 @@ class ChoiceOrderSheetActTest {
     private static BrowserTurnRequests grantedTurns() {
         BrowserTurnRequests turns = mock(BrowserTurnRequests.class);
         when(turns.request(any())).thenReturn(BrowserTurnAnswer.GRANTED);
+        when(turns.interrupted(any())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HANDED, 0));
         return turns;
     }
 }

@@ -108,8 +108,7 @@ public class McpBrowserClicks {
             if (seen.read().status() == PageReadStatus.OK && (expectedTab == null || expectedTab.equals(seen.tabId()))) {
                 // 비서가 읽을 때와 같은 읽기로 비교한다. 읽는 방식이 다르면 그대로인 화면을 바뀌었다고 답한다
                 ScreenRead observed = root == null && expectedTab == null ? replies.observedView(caller, seen, sites.get()) : seen;
-                if (observed != seen && (observed.read().status() != PageReadStatus.OK || !observed.dialogs().closed().isEmpty()
-                    || !BrowserPurchaseGrant.sameTargets(observed.read(), seen.read(), List.of(ref)))) {
+                if (observed != seen && !BrowserPurchaseGrant.sameScreen(observed, seen, List.of(ref))) {
                     return replies.readFailure(PageReadStatus.PAGE_CHANGED, observed.dialogs());
                 }
                 // 구매용으로 읽어도 결제 화면이면 승인으로 누를 수 없는 화면이라 아래의 안내를 준다

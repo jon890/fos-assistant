@@ -210,6 +210,15 @@ public class McpBrowserActPlan {
     }
 
 
+    /** 맡은 구매의 주문서에서 결제 단추를 다른 단계와 묶어 사람에게 넘기려 했다. 사람이 직접 하려는 결제라 비서가 제출하는 방법은 알리지 않는다. */
+    static Map<String, Object> handoffAlone() {
+        return McpToolService.jsonFailure(Map.of("status", "handoff_alone_required",
+            "message", "사용자에게 넘길 결제 단추가 다른 단계와 묶여 있어 아무것도 하지 않았다. 화면이 바뀐 것이 아니다. 결제는 사용자가 직접 하므로 비서가 제출하지 않는다."),
+            ToolFailureText.alternative("handoff_alone_required", "체크 칸과 고르기, 글자 넣기를 넘기지 않는 조작으로 먼저 보낸다. "
+                + "화면을 다시 읽은 뒤 결제 단추 클릭 하나만 handoff_required=true, handoff_reason=payment 로 보내 넘긴다"));
+    }
+
+
     public static Map<String, Object> verificationRequired(McpBrowserTabDefinitions resources) {
         return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "추가 인증은 사용자가 직접 한다."),
             ToolFailureText.alternative("payment_handoff_required", resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE)));

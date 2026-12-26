@@ -595,8 +595,15 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 구매용으로 다시 읽은 화면이 앞서 일반 읽기로 읽은 화면 그대로인가. 다시 읽는 동안 알림창을 닫았으면 비서가 그 글을 보지 못해 바뀐 것으로 본다. */
+    public static boolean sameScreen(ScreenRead observed, ScreenRead screen, List<String> refs) {
+        return observed.read().status() == PageReadStatus.OK && observed.dialogs().closed().isEmpty()
+            && sameTargets(observed.read(), screen.read(), refs);
+    }
+
+
     /** 일반 읽기와 구매용 읽기의 같은 번호가 같은 요소인가. 두 읽기는 요소에 붙는 표시만 다르다. */
-    public static boolean sameTargets(PageRead one, PageRead other, List<String> refs) {
+    private static boolean sameTargets(PageRead one, PageRead other, List<String> refs) {
         return refs.stream().allMatch(ref -> one.element(ref).flatMap(before -> other.element(ref)
             .filter(now -> Stream.of("kind", "label", "toggle", "checked").allMatch(field -> Objects.equals(before.get(field), now.get(field))))).isPresent());
     }

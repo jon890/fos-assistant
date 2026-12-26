@@ -619,10 +619,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return actPlan.readFailure(PageReadStatus.PAGE_CHANGED, screen.dialogs());
         }
         // 비서가 읽을 때와 같은 읽기로 비교한다. purchase 를 붙였는지에 따라 읽는 방식이 다르면 그대로인 화면을 바뀌었다고 답한다
-        ScreenRead observed = delegated || expectedTab != null ? screen : observedView(caller, screen, sites.get());
+        ScreenRead observed = delegated || expectedTab != null ? screen : reading(caller, failure, () -> observedView(caller, screen, sites.get()));
+        if (observed == null) {
+            return failure;
+        }
         if (observed != screen) {
-            if (observed.read().status() != PageReadStatus.OK || !observed.dialogs().closed().isEmpty()
-                || !BrowserPurchaseGrant.sameTargets(observed.read(), screen.read(), McpBrowserActPlan.refs(requested))) {
+            if (!BrowserPurchaseGrant.sameScreen(observed, screen, McpBrowserActPlan.refs(requested))) {
                 return actPlan.readFailure(PageReadStatus.PAGE_CHANGED, observed.dialogs());
             }
             // 결제 단추 하나를 사람에게 넘기는 것은 누르지 않으므로 아래의 넘기기가 맡는다. 구매용으로 읽어도 결제 화면이면 승인으로 누를 수 없는 화면이라 아래의 안내를 준다
@@ -757,7 +759,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (purchase.stale(caller, observed, McpBrowserActPlan.refs(steps))) {
             return actPlan.readFailure(PageReadStatus.PAGE_CHANGED);
         }
-        boolean presses = handoff || steps.stream().anyMatch(step -> step.action() == PageStep.Action.CLICK
+        if (handoff) {
+            return McpBrowserActPlan.handoffAlone();
+        }
+        boolean presses = steps.stream().anyMatch(step -> step.action() == PageStep.Action.CLICK
             && !(observed.read().element(step.ref()).filter(row -> Boolean.TRUE.equals(row.get("toggle"))).isPresent()
                 && screen.read().element(step.ref()).filter(row -> !"payment".equals(row.get("reason"))).isPresent()));
         return presses ? McpBrowserActPlan.purchaseRequired() : actPage(caller, null, steps, false, false, true, null, null);
@@ -876,12 +881,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
-    /** 읽은 화면을 도구에 줄 수 있는지 판정하고 기록한다. 줄 수 없으면 {@code failure} 에 까닭을 채우고 {@code null} 이다. */
-    private ScreenRead accept(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure, boolean screenshot,
-        BrowserScopeRoot root, Supplier<ScreenRead> reading) {
-        ScreenRead screen;
+    /** 화면을 읽는다. 사람이 넘겨받았거나 브라우저가 고장 나 읽지 못하면 {@code failure} 에 까닭을 채우고 {@code null} 이다. */
+    private ScreenRead reading(McpCaller caller, Map<String, Object> failure, Supplier<ScreenRead> reading) {
         try {
-            screen = reading.get();
+            return reading.get();
         } catch (ApiException ex) {
             log.info("browser page read tool stopped executionId={} kind={}", caller.executionId(), ex.code());
             failure.putAll(ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld(caller, resources.text(BrowserToolText.DONE_NOT_READ)) : unavailable());
@@ -892,6 +895,16 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 tabs.crashed(caller.browserKey(), crashed.tabId());
             }
             failure.putAll(cdpFailure(caller, ex, resources.text(BrowserToolText.DONE_UNREAD)));
+            return null;
+        }
+    }
+
+
+    /** 읽은 화면을 도구에 줄 수 있는지 판정하고 기록한다. 줄 수 없으면 {@code failure} 에 까닭을 채우고 {@code null} 이다. */
+    private ScreenRead accept(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure, boolean screenshot,
+        BrowserScopeRoot root, Supplier<ScreenRead> reading) {
+        ScreenRead screen = reading(caller, failure, reading);
+        if (screen == null) {
             return null;
         }
         if (screen.connectorId() != null) {
