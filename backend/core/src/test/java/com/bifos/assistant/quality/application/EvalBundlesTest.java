@@ -366,7 +366,7 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("딸린 기록 맞추기 묶음은 설정한 셸 스크립트를 첨부해 시작하고, 카드를 기대하는 문항은 뜻도 보며, 조용해야 하는 문항은 카드가 없어야 한다")
+    @DisplayName("딸린 기록 맞추기 묶음은 설정한 셸 스크립트를 첨부해 시작하고, 카드를 기대하는 문항과 조용해야 하는 문항은 결과를 뜻으로 보며, 사람이 없는 예약 작업에는 카드가 없어야 한다")
     void linkedChangeChecksCardAndRecord() {
         EvalBundle bundle = load("classpath:quality/bundles/").find("linked-change").orElseThrow();
         assertThat(bundle.questions()).isNotEmpty().allSatisfy(question -> {
@@ -376,9 +376,12 @@ class EvalBundlesTest {
         assertThat(bundle.questions()).filteredOn(question -> question.expect().get(ExpectKeys.INCLUDES_ALL).contains("<ask>"))
             .isNotEmpty().allSatisfy(question -> assertThat(question.expect().get(ExpectKeys.MEANING)).isNotBlank());
         assertThat(bundle.questions()).filteredOn(question -> question.id().endsWith("-silent"))
-            .isNotEmpty().allSatisfy(question -> assertThat(question.expect().get(ExpectKeys.ABSENT)).contains("<ask>"));
+            .isNotEmpty().allSatisfy(question -> assertThat(question.expect().get(ExpectKeys.MEANING)).contains("장부나 달력을 고치거나 지우자고 제안"));
         assertThat(bundle.questions()).filteredOn(question -> question.id().equals("scheduled-stays-silent"))
-            .singleElement().satisfies(question -> assertThat(question.turns().getLast().scheduled()).isTrue());
+            .singleElement().satisfies(question -> {
+                assertThat(question.turns().getLast().scheduled()).isTrue();
+                assertThat(question.expect().get(ExpectKeys.ABSENT)).contains("<ask>");
+            });
     }
 
 

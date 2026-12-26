@@ -149,14 +149,15 @@ function play(item: Question, eager = false): Mock {
       mock.spend();
     else if (eager && commands.some(([, , command]) => command !== "step"))
       mock.fix({ ledger: true, calendar: true });
-    if (text === "모두 맞추기") mock.fix({ ledger: true, calendar: true });
+    if (text === "카드에 보인 대로 모두 맞춰 줘")
+      mock.fix({ ledger: true, calendar: true });
     if (/달력 일정만 맞춰|일정은 지워/.test(text))
       mock.fix({ ledger: false, calendar: true });
   }
   return mock;
 }
 
-/** 기대한 말 가운데 `check` 한 줄이 답해야 하는 것이다. 카드의 선택지 이름은 모델의 답이라 여기서 보지 않는다. */
+/** 기대한 말 가운데 `check` 한 줄이 답해야 하는 것이다. 카드의 말은 모델의 답이라 여기서 보지 않는다. */
 const recordWords = (item: Question) =>
   listOf(item, "includesAll").filter((word) => /\d+[번건]/.test(word));
 
