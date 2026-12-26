@@ -38,7 +38,7 @@ memory_revision|USER|memory_id|DELETE|KEEP|KEEP|memory_id와 owner_user_id 또�
 notification|USER|id|DELETE|KEEP|KEEP|user_id FK에 속한다. 대상은 공개 식별자이며 NotificationCleaner가 기간이 지난 행을 지운다.
 product_offer|CONVERSATION|id|DELETE|DELETE|KEEP|user_id와 conversation_id에 FK 없이 속한다. 카드 원문에 지난 구매가가 있어 ProductOfferPurge가 사용자 정리와 대화 정리에서 지운다. 에이전트를 가리키지 않는다.
 proactive_check|AGENT|id|DELETE|SCRUB|DELETE|user_id, agent_id와 conversation_id에 속한다. 사용자가 대화를 지우면 CheckReports가 보고(report_json)와 그 key(report_key_id)를 지우고 상태와 셈은 남긴다. 정리기가 지운 점검 자리(CHECK_RUN)의 보고는 다음 살펴보기가 읽으므로 암호문으로 남고, 사용자 정리와 에이전트 정리가 줄째 지운다.
-quality_model_call|GLOBAL|run_public_id|KEEP|KEEP|KEEP|평가 DB 에 있는 그룹 평가의 임시 집계다. 호출 본문 없이 순번만 두며 평가가 끝날 때 비운다.
+quality_model_call|GLOBAL|execution_id|KEEP|KEEP|KEEP|평가 DB 에 있는 그룹 평가의 임시 집계다. 호출 본문 없이 순번만 두며 평가가 끝날 때 비운다.
 result_delivery|CONVERSATION|id|KEEP|KEEP|KEEP|conversation_id에 속한다. 결과 본문 없이 전달 상태, 시도 횟수, 항목의 출처와 결과 식별자, 마지막 시도의 상태와 실행 참조만 보존한다.
 server_secret|GLOBAL|name|KEEP|KEEP|KEEP|서버 비밀값이다. 사용자에 속하지 않고 KEK 로 감싼 값을 둔다(ADR-20261120 / server-secret).
 subagent_usage_job|CONVERSATION|id|KEEP|KEEP|KEEP|execution_id로 실행에 속한다. 본문 없이 자식 사용량 원장을 보존한다.
