@@ -30,7 +30,7 @@ import org.springframework.stereotype.Component;
 public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
     /** 작업 보드 구역과 조회 도구가 할 일 줄에 붙이는 key 의 앞머리다. 뒤가 할 일의 공개 번호다(WorkTreeItem 의 key). */
     static final String WORK_TREE_KEY = "follow-up:";
-    static final String NOT_DIRECTED = "이 실행은 할 일을 끝내지 못한다. 바꾸지 않았다. 끝냈다고 말하지 않고, 사용자에게 끝났는지 묻고 /now 에서 끝낼 수 있다고 안내한다.";
+    static final String NOT_DIRECTED = "이 실행은 할 일을 끝내지 못한다. 바꾸지 않았다. 끝냈다고 말하지 않고, 사용자에게 끝났는지 묻고 /todo 에서 끝낼 수 있다고 안내한다.";
     static final String ALREADY_CLOSED = "이 결과가 나온 할 일은 이미 끝났거나 지워졌다. 더 바꿀 것이 없다. 끝났는지 되묻거나 다시 부르지 않고 결과만 답한다.";
     static final String FINISHED = "할 일을 끝냈다. 화면에는 끝낸 할 일을 되돌리는 단추가 없다. 사용자가 잘못 끝냈다고 하면 "
         + "follow_up_propose 에 이 title 과 due_at 을 그대로, requested 를 true 로 주어 다시 적는다.";
@@ -149,7 +149,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
     private McpToolResult finish(McpCaller caller, String ref) {
         FollowUpFinish finished = requests.finish(caller.user(), withoutWorkTreeKey(ref));
         return switch (finished.status()) {
-            case DONE -> completed(caller, new FollowUpReply(FollowUpReplyStatus.DONE, FINISHED, replies.item(finished.matches().getFirst()), "/now"));
+            case DONE -> completed(caller, new FollowUpReply(FollowUpReplyStatus.DONE, FINISHED, replies.item(finished.matches().getFirst()), "/todo"));
             case AMBIGUOUS -> ambiguous(finished.matches());
             case NOT_ACCEPTED -> notAccepted();
             case NOT_FOUND -> notFound();

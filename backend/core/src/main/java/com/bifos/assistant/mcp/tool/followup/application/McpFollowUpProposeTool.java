@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class McpFollowUpProposeTool implements McpTool<FollowUpProposeArguments> {
-    private static final String FOLLOW_UP_OPENED = "할 일로 적었다. 바로 챙긴다. 답에 /now 링크를 붙인다.";
+    private static final String FOLLOW_UP_OPENED = "할 일로 적었다. 바로 챙긴다. 답에 /todo 링크를 붙인다.";
     /** 이 도구의 결과를 보고 바로 답을 끝내느라 습관을 남기지 않는 일이 있어, 절을 받은 실행에만 붙인다. 남기라는 지시가 아니라 절에 맞는지 보라는 말이다. */
     private static final String NEXT_STEP_HABIT_CHECK = " 답을 쓰기 전에, 이 할 일이 앞 답에서 끝낸 일에 이어 시킨 것인지 공통 지침의 이어서 할 일 절에 비춰 본다. "
         + "해당하고 아직 남기지 않았으면 그 절대로 하고, 해당하지 않으면 그대로 답한다.";

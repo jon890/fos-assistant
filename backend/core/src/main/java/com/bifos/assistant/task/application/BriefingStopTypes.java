@@ -2,6 +2,7 @@ package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.conversation.application.AnswerTexts;
+import com.bifos.assistant.chat.conversation.domain.SuggestionStartText;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
@@ -33,12 +34,12 @@ final class BriefingStopTypes {
     private static final int NAME_LIMIT = 30;
 
 
-    /** 이름 후보에 쓰는 글의 첫 줄을 코드 포인트 수로 자른다. */
+    /** 이름 후보에 쓰는 글의 첫 줄을 코드 포인트 수로 자른다. 비서의 제안으로 시작한 글은 목표 글의 첫 줄이다. */
     static String firstLine(String text, int limit) {
         if (text == null || text.isBlank()) {
             return null;
         }
-        String line = text.strip().lines().findFirst().orElse("").strip();
+        String line = SuggestionStartText.withoutHead(text.strip()).lines().findFirst().orElse("").strip();
         return line.codePointCount(0, line.length()) <= limit ? line : line.substring(0, line.offsetByCodePoints(0, limit));
     }
 
