@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { signInAsNewPerson } from "./new-person.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
 // 알림 단위 SSE 가 열려 있으면 networkidle 이 오지 않는다. 빈 응답으로 끝낸다.
@@ -207,7 +208,9 @@ test("단계 목록을 읽지 못하면 모델 단계 선택지가 단계 이름
 
 test("예약 작업의 지금 실행은 기록을 남기고, 진행 중과 막힌 까닭을 보이며, 멈추면 누를 수 없다 @both", async ({
   page,
-}) => {
+}, testInfo) => {
+  // 실제로 돈 작업은 지워도 알림이 남는다. 같은 사용자의 화면을 재는 다른 spec 에 섞이지 않게 새 사용자로 돈다.
+  await signInAsNewPerson(page, testInfo, "taskrun");
   const id = await createTaskByApi(page, "지금 돌릴 작업");
   const run = page.getByRole("button", { name: "지금 실행" });
   const status = page.getByRole("main").getByRole("status");
