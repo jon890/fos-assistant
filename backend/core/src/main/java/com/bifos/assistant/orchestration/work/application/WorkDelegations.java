@@ -1,5 +1,8 @@
 package com.bifos.assistant.orchestration.work.application;
 
+import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
+import com.bifos.assistant.chat.modelchoice.application.dto.PickedTier;
+import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskCreation;
@@ -68,6 +71,7 @@ public class WorkDelegations {
     private final ProactiveCheckGuard checkGuard;
     private final SubtaskExecutionRepository subtaskExecutions;
     private final UnattendedOrigins origins;
+    private final DelegatedModelTiers delegatedTiers;
 
 
     /** 맡기기를 부른 실행의 종류다. 일은 사람의 turn 과 결과 답 자동 turn 의 루트만 만든다(설계 DECISION14). */
@@ -83,11 +87,12 @@ public class WorkDelegations {
     }
 
 
-    /** {@code agent_delegate} 하나를 하위 작업 하나인 일로 만든다. 줄 이름은 {@code title}, 비었으면 지시의 첫 줄이다. {@code handovers} 는 {@link #create} 와 같다. */
+    /** {@code agent_delegate} 하나를 하위 작업 하나인 일로 만든다. 줄 이름은 {@code title}, 비었으면 지시의 첫 줄이다. {@code modelTier} 와 {@code handovers} 는 {@link #create} 와 같다. */
     public WorkCreated createSingle(CurrentUser user, AgentExecution origin, String createKey, String agentCode, String task, String title,
-        Map<String, String> handovers) {
+        String modelTier, Map<String, String> handovers) {
         String name = WorkStep.nameOf(title == null || title.isBlank() ? task : title, NAME_MAX_CHARS);
-        return create(user, origin, createKey, List.of(new WorkStep("1", name, agentCode, task, List.of(), List.of(), null)), null, null, handovers);
+        WorkStep step = new WorkStep("1", name, agentCode, task, List.of(), List.of(), null, null, List.of(), modelTier);
+        return create(user, origin, createKey, List.of(step), null, null, handovers);
     }
 
 
@@ -125,7 +130,7 @@ public class WorkDelegations {
             if (target.workId() == null && written.size() > MAX_STEPS) {
                 throw refused(Refusal.TOO_MANY_STEPS, TOO_MANY);
             }
-            Plan plan = planOf(user, written, checked.order(), handovers);
+            Plan plan = planOf(user, origin, target, written, checked.order(), handovers);
             if (target.workId() == null) {
                 // 같은 결과 답에서 두 호출이 겹쳐도 앞 호출이 저장한 일을 상한에 센다. 같은 도구 호출을 재전송하면 원래 결과를 준다.
                 Long created = store.locked(user.id(), now -> {
@@ -267,7 +272,7 @@ public class WorkDelegations {
     }
 
 
-    private Plan planOf(CurrentUser user, List<WorkStep> steps, List<Integer> order, Map<String, String> handovers) {
+    private Plan planOf(CurrentUser user, AgentExecution origin, Target target, List<WorkStep> steps, List<Integer> order, Map<String, String> handovers) {
         Map<String, Integer> newIndex = new HashMap<>();
         Map<String, Long> redoId = new HashMap<>();
         for (Integer index : order) {
@@ -289,13 +294,34 @@ public class WorkDelegations {
             step.afterKeys().stream().filter(redoId::containsKey).map(redoId::get).forEach(afterExisting::add);
             String task = handovers.getOrDefault(step.agentCode(), "") + step.task();
             if (step.replaces() == null) {
-                news.add(new NewSubtask(step.name().strip(), agent.id(), task, afterNew, afterExisting, step.purchaseScope()));
+                news.add(new NewSubtask(step.name().strip(), agent.id(), task, afterNew, afterExisting, step.purchaseScope(),
+                    pickedTier(user, origin, target, agent, step.modelTier())));
             } else {
                 String summary = WorkStep.nameOf(step.task(), WorkPlan.MAX_SUMMARY);
-                redoes.add(new SubtaskRedo(step.replaces(), step.name().strip(), agent.id(), task, summary, afterNew, afterExisting));
+                // 칸을 비우면 줄에 적힌 단계를 그대로 쓴다. 에이전트를 바꾸면 그 단계가 새 에이전트에게는 없을 수 있어 함께 확인한다
+                boolean given = !WorkStepOrder.blank(step.modelTier());
+                ModelTier tier = pickedTier(user, origin, target, agent, given ? step.modelTier() : storedTier(target, step.replaces()));
+                redoes.add(new SubtaskRedo(step.replaces(), step.name().strip(), agent.id(), task, summary, afterNew, afterExisting, given ? tier : null));
             }
         }
         return new Plan(news, redoes);
+    }
+
+
+    /** 비서가 고른 단계를 확인한다. 열린 일에 더하거나 고치는 줄은 이 turn 이 아니라 그 일을 맡긴 실행의 범주로 돈다. */
+    private ModelTier pickedTier(CurrentUser user, AgentExecution origin, Target target, Agent agent, String name) {
+        Long from = target.workId() == null ? origin.id() : target.rows().getFirst().categoryExecutionId();
+        PickedTier picked = delegatedTiers.pick(user, origin.conversationId(), from, agent, name);
+        if (!picked.accepted()) {
+            throw refused(Refusal.MODEL_TIER_UNAVAILABLE, picked.problem());
+        }
+        return picked.tier();
+    }
+
+
+    private static String storedTier(Target target, Long subtaskId) {
+        return target.rows().stream().filter(row -> row.id().equals(subtaskId)).findFirst()
+            .map(DelegatedSubtask::modelTier).map(ModelTier::name).orElse(null);
     }
 
 
