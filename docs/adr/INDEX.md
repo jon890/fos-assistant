@@ -111,7 +111,7 @@ node scripts/docs/adr-index.ts
 | [ADR-20261008 / read-data-flow](ADR-20261008-read-data-flow.md) | 외부 서비스에서 읽은 글은 가는 곳마다 따로 판정하고, 막지 못하는 곳은 위험으로 적어 둔다 | 서비스를 읽을 권한이 있다고 읽은 글을 보내거나 오래 남길 권한까지 있는 것은 아니다. | Accepted |
 | [ADR-20261009 / skill-package](ADR-20261009-skill-package.md) | 스킬은 zip 묶음으로도 올리고, 스크립트가 든 스킬은 실행 공간이 있는 에이전트에만 받는다 | zip 하나로 `SKILL.md`, 참고 파일, `scripts/` 를 함께 올린다. | Accepted |
 | [ADR-20261009 / workspace-explorer](ADR-20261009-workspace-explorer.md) | 작업 폴더는 Control Plane 이 읽기만 하고 지우기는 운영의 도우미에 맡긴다 | Control Plane 은 에이전트 작업 폴더를 읽기 전용으로 붙여 로그인한 사용자 자신의 폴더만 보여 준다. | Accepted |
-| [ADR-20261010 / financial-execution-guard](ADR-20261010-financial-execution-guard.md) | 사용자가 승인한 금융 주문의 내용은 저장한 뒤 바꾸지 않는다 | - | Accepted |
+| [ADR-20261010 / financial-execution-guard](ADR-20261010-financial-execution-guard.md) | 사용자가 승인한 금융 주문의 내용은 저장한 뒤 바꾸지 않는다 | 준비할 때 실제로 보낼 내용과 카드에 보일 내용을 함께 저장하고, 승인과 전송은 그 저장한 내용만 쓴다. | Accepted |
 | [ADR-20261011 / content-snapshot-job](ADR-20261011-content-snapshot-job.md) | 원고 하나의 임시저장은 미리 정한 작업 번호로 한 번만 시작한다 | 저장할 원고의 내용을 고정하고, 외부에 저장을 시작하기 전에 작업 번호(jobId)를 먼저 예약한다. | Accepted |
 | [ADR-20261012 / financial-unsent-proof](ADR-20261012-financial-unsent-proof.md) | 전송 권한을 쓰지 않은 금융 주문은 보내지 않은 것으로 보고 실패로 끝낸다 | 금융 실행이 중간에 끊기면 일회용 전송 권한을 썼는지로 판정한다. | Accepted |
 | [ADR-20261013 / financial-order-opening](ADR-20261013-financial-order-opening.md) | 모델은 주문을 준비만 하고, 실제 주문은 사용자가 승인해야 나간다 | 모델에게는 준비 도구 하나만 준다. | Accepted |
@@ -157,7 +157,7 @@ node scripts/docs/adr-index.ts
 | [ADR-20261204 / memory-job-runs](ADR-20261204-memory-job-runs.md) | 하루 기억 정리는 collection 마다 그 collection 만 기억 도구로 다루는 버리는 session 에서 돈다 | - | Accepted |
 | [ADR-20261204 / memory-topic-document](ADR-20261204-memory-topic-document.md) | 기억과 개인 지식 문서는 `memory` 테이블 위의 주제 문서 한 꼴로 본다 | - | Accepted |
 | [ADR-20261204 / task-knowledge](ADR-20261204-task-knowledge.md) | 작업 지식은 기억 안의 새 collection 과 서비스 공용 범위에 두고 Control Plane 도구로만 읽으며, 개인 작업 지식은 승인 없이 바로 쓴다 | - | Accepted |
-| [ADR-20261205 / admin-module-split](ADR-20261205-admin-module-split.md) | 관리자 코드는 서버 Gradle 모듈과 웹 pnpm 패키지로 나눠 사용자 기능이 부르지 못하게 한다 | - | Accepted |
+| [ADR-20261205 / admin-module-split](ADR-20261205-admin-module-split.md) | 관리자 코드는 서버 모듈과 웹 패키지로 떼어 사용자 기능이 부르지 못하게 한다 | 서버의 관리자 코드는 Gradle 모듈 `admin` 에, 웹의 관리자 화면은 pnpm 패키지 `@fos/admin` 에 둔다. | Accepted |
 | [ADR-20261207 / mid-turn-intent](ADR-20261207-mid-turn-intent.md) | 답이 도는 중 보낸 글의 뜻은 모델이 판단하고, 멈추는 일은 서버가 한다 | 글을 받으면 모델을 따로 한 번 불러 새 요청, 방향 바꾸기, 중지 가운데 하나로 판단한다. | Accepted |
 | [ADR-20261207 / user-profile-source](ADR-20261207-user-profile-source.md) | 프로필 칸의 사실은 사용자 프로필 하나에서만 실행에 들어간다 | - | Accepted |
 | [ADR-20261208 / browser-owner](ADR-20261208-browser-owner.md) | 브라우저는 사람 차지와 차례 줄의 쥔 쪽으로 정한 주인 하나만 조작한다 | - | Accepted |
@@ -165,7 +165,7 @@ node scripts/docs/adr-index.ts
 | [ADR-20261214 / playbook-admin-managed](ADR-20261214-playbook-admin-managed.md) | 공용 playbook은 관리자 기능으로만 만들고 고친다 | - | Accepted |
 | [ADR-20261214 / purchase-last-choice](ADR-20261214-purchase-last-choice.md) | 구매의 마지막 선택을 한 주문의 결제 권한으로 쓴다 | - | Accepted |
 | [ADR-20261225 / career-document-kinds](ADR-20261225-career-document-kinds.md) | 커리어 문서의 종류는 Control Plane 이 정한 여섯 가지만 쓰고 기억 줄에 평문으로 적는다 | 경력, 역할 선호, 지원 이력, 이력서, 공부, 면접 준비의 여섯 종류를 Control Plane 코드가 갖는다. | Accepted |
-| [ADR-20261226 / admin-eval-service](ADR-20261226-admin-eval-service.md) | 어드민과 평가를 비서와 따로 배포하는 한 서비스로 떼고 평가는 자기 DB 를 갖는다 | - | Accepted |
+| [ADR-20261226 / admin-eval-service](ADR-20261226-admin-eval-service.md) | 어드민과 평가를 비서와 따로 배포하는 한 서비스로 떼어 낸다 | 어드민 화면과 평가 서버를 비서와 따로 배포하는 한 서비스로 만들고, 평가의 문항과 결과는 비서와 다른 DB 에 둔다. | Accepted |
 | [ADR-20261226 / instructions-in-db](ADR-20261226-instructions-in-db.md) | 비서의 지시문은 DB 하나를 원본으로 하고 소스에 두지 않는다 | - | Accepted |
 
 <!-- adr-list end -->

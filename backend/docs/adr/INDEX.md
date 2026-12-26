@@ -42,13 +42,13 @@ Control Plane(`backend/`)의 코드가 지키는 결정이다.
 | [ADR-093](ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md) | 문제 찾기는 살펴보기 결과의 문제 후보로 받고 Control Plane 이 근거와 중복을 결정적으로 검사한다 | - | Accepted |
 | [ADR-20261007 / background-tasks](ADR-20261007-background-tasks.md) | 요청 밖에서 도는 작업은 `BackgroundTasks` 하나로 띄운다 | Control Plane 이 HTTP 요청 밖에서 돌리는 작업은 모두 `BackgroundTasks` 빈으로 띄운다. | Accepted |
 | [ADR-20261007 / decision-feedback](ADR-20261007-decision-feedback.md) | 제안에 대한 사용자 반응은 고치지 않는 사건으로 덧붙이고, 원문은 복제하지 않는다 | 반응은 `decision_feedback_event` 표에 사건 하나씩 쌓는다. | Accepted |
-| [ADR-20261007 / live-properties](ADR-20261007-live-properties.md) | 실행 중에 쓰는 설정은 `LiveProperties` 로 그때그때 읽는다 | - | Accepted |
+| [ADR-20261007 / live-properties](ADR-20261007-live-properties.md) | 실행 중에 쓰는 설정은 `LiveProperties` 로 그때그때 읽는다 | 요청을 처리하면서 읽는 설정은 설정 객체를 직접 주입받지 않고 `LiveProperties<T>` 의 `current()` 로 읽는다. | Accepted |
 | [ADR-20261007 / test-context-base](ADR-20261007-test-context-base.md) | backend 통합 테스트는 Spring 컨텍스트 하나를 함께 쓴다 | 통합 테스트는 공통 주석 `@BackendIntegrationTest` 로 Spring 컨텍스트 하나를 함께 쓰고, 다른 것은 테스트마다 바꿔 끼운 뒤 되돌린다. | Accepted |
 | [ADR-20261008 / conversation-purge](ADR-20261008-conversation-purge.md) | 지운 대화는 화면에서 바로 숨기고, 본문은 정리 작업이 뒤이어 모두 지운다 | 정리 작업이 지운 대화의 메시지, 파일, 실행 본문, Hermes session 을 지우고 `conversation.purged_at` 을 적는다. | Accepted |
 | [ADR-20261008 / data-encryption](ADR-20261008-data-encryption.md) | 사용자 본문은 서버 KEK 로 감싼 사용자별 데이터 key 로 저장할 때 암호화하고, 대화 메시지부터 적용한다 | - | Accepted |
 | [ADR-20261009 / agent-purge](ADR-20261009-agent-purge.md) | 지운 에이전트는 7일 뒤 정리 작업이 데이터베이스에서 지운다 | - | Accepted |
 | [ADR-20261009 / native-image-input](ADR-20261009-native-image-input.md) | 이번 메시지의 사진은 줄인 사본을 실행 입력에 직접 넣는다 | 사진을 올릴 때 줄인 JPEG 사본을 원본 옆에 만들고, 메시지를 보낼 때 그 사본을 `/v1/runs` 입력에 이미지로 넣는다. | Accepted |
-| [ADR-20261010 / attachment-deletion-request](ADR-20261010-attachment-deletion-request.md) | 첨부 삭제 요청을 파일을 지우기 전에 먼저 저장한다 | - | Accepted |
+| [ADR-20261010 / attachment-deletion-request](ADR-20261010-attachment-deletion-request.md) | 첨부 삭제 요청을 파일을 지우기 전에 먼저 저장한다 | 삭제 요청을 먼저 커밋해 접근을 막고, 원본과 사본을 지운 뒤 완료 시각을 따로 적는다. | Accepted |
 | [ADR-20261013 / financial-digest-key-rotation](ADR-20261013-financial-digest-key-rotation.md) | 금융 해시 key 를 바꾸면 이전 key 의 열린 줄이 끝날 때까지 금융을 닫는다 | 이전 key 로 만든 줄 가운데 끝나지 않은 것이 하나라도 있으면 금융의 준비, 승인, 전송을 모두 거절한다. | Accepted |
 | [ADR-20261015 / memory-eval-gate](ADR-20261015-memory-eval-gate.md) | 기억 선별을 바꾸기 전에 측정을 세 층으로 두고 조립 측정을 악화 금지 게이트로 건다 | - | Accepted |
 | [ADR-20261015 / memory-hybrid-selection](ADR-20261015-memory-hybrid-selection.md) | 색인 층은 매 turn 질문으로 키워드와 의미 점수를 섞어 고르고, 임베딩은 별도 서비스가 만든다 | - | Accepted |
@@ -61,8 +61,8 @@ Control Plane(`backend/`)의 코드가 지키는 결정이다.
 | [ADR-20261203 / deploy-intake](ADR-20261203-deploy-intake.md) | 배포 중 새 실행을 막는 상태는 DB 에 두고, 실행을 시작하는 자리에서 막는다 | 배포가 시작되면 새 Hermes 실행을 잠깐 받지 않고, 그 상태를 DB 의 한 줄로 남긴다. | Accepted |
 | [ADR-20261203 / quality-run-slot](ADR-20261203-quality-run-slot.md) | 시나리오 확인과 묶음 평가는 설치 전체에서 한 번에 하나만 돌고, 그 자리를 데이터베이스에 적는다 | 실행 자리 하나를 `quality_run` 의 유일 제약으로 지킨다. | Accepted |
 | [ADR-20261204 / finished-work](ADR-20261204-finished-work.md) | 완료한 일은 따로 저장하지 않고, 이미 있는 네 기록을 읽을 때마다 모은다 | 닫은 할 일, 맡긴 일 카드, 끝난 승인, 비서의 쓰기 기록을 요청마다 읽어 한 목록으로 만든다. | Accepted |
-| [ADR-20261204 / media-observation-body-encryption](ADR-20261204-media-observation-body-encryption.md) | 사진 관찰 본문은 암호화에 성공했을 때만 저장한다 | - | Accepted |
-| [ADR-20261204 / media-observation-revision](ADR-20261204-media-observation-revision.md) | 사진 관찰은 고칠 때마다 새 버전 한 줄로 쌓는다 | - | Accepted |
+| [ADR-20261204 / media-observation-body-encryption](ADR-20261204-media-observation-body-encryption.md) | 사진 관찰 본문은 암호화에 성공했을 때만 저장한다 | 사진 관찰 본문은 사용자별 데이터 key 로 암호화하고, 암호화하지 못하면 저장 전체를 되돌린다. | Accepted |
+| [ADR-20261204 / media-observation-revision](ADR-20261204-media-observation-revision.md) | 사진 관찰은 고칠 때마다 새 버전 한 줄로 쌓는다 | 관찰을 저장할 때마다 이전 줄을 덮지 않고 새 버전을 한 줄 더한다. | Accepted |
 | [ADR-20261204 / subtask-scheduling](ADR-20261204-subtask-scheduling.md) | Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | - | Accepted |
 | [ADR-20261205 / delegated-ask](ADR-20261205-delegated-ask.md) | 맡은 실행은 MCP 도구로 질문을 올리고 실행을 끝내며, 답은 같은 session 의 다시 실행으로 받는다 | - | Accepted |
 | [ADR-20261207 / work-tree](ADR-20261207-work-tree.md) | 작업 트리는 저장하지 않고 새 최상위 패키지 worktree 가 읽을 때마다 지금 기록에서 조립한다 | - | Accepted |
