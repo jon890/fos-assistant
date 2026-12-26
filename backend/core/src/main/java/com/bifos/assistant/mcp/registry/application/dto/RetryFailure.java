@@ -44,11 +44,11 @@ public record RetryFailure(ErrorCode code, Status status, String reason, String 
 
 
     /**
-     * 권한 거절 같은 업무 오류는 서버의 일시 장애로 처리하지 않는다.
+     * 권한 거절 같은 업무 오류는 서버의 일시 장애로 처리하지 않는다. 브라우저를 잠시 쓸 수 없는 것은 거절이 아니라 일시 장애다.
      * 그 밖의 예외는 원문으로 원인을 추측할 수 없어 읽기나 중복 방지가 보장된 요청에서만 한 번 더 시도할 후보로 본다.
      */
     public static boolean temporary(RuntimeException failure) {
-        return !(failure instanceof ApiException api) || api.code() == ErrorCode.INTERNAL_ERROR;
+        return !(failure instanceof ApiException api) || api.code() == ErrorCode.INTERNAL_ERROR || api.code() == ErrorCode.BROWSER_UNAVAILABLE;
     }
 
 

@@ -22,7 +22,7 @@
 import { spawnSync } from "node:child_process";
 
 import { DockerHostError } from "./docker/docker-host.ts";
-import { watchRoute } from "./model-account/provider-route.ts";
+import { watchRoute } from "./model-account/route-watch.ts";
 import { LocalApiError } from "./shared/api.ts";
 import {
   DATA_ROOT,

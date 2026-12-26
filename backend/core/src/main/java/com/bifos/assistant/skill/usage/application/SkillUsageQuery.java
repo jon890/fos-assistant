@@ -5,7 +5,7 @@ import com.bifos.assistant.skill.usage.application.dto.UserSkillUsage;
 import com.bifos.assistant.skill.usage.application.port.ActiveConversationPublicIds;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.skill.usage.domain.ExecutionSkillUse;
+import com.bifos.assistant.skill.usage.domain.entity.ExecutionSkillUse;
 import com.bifos.assistant.skill.usage.domain.SkillUseCount;
 import com.bifos.assistant.skill.usage.domain.SkillUseOccurrence;
 import com.bifos.assistant.skill.usage.infra.ExecutionSkillUseRepository;
