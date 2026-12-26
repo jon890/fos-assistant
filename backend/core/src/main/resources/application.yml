@@ -669,3 +669,5 @@ logging:
     com.bifos.assistant: INFO
     # 로그인 사이트의 SVG 아이콘을 그리는 라이브러리다. 깨진 그림의 내용과 스택을 로그에 남기지 않는다. 실패는 표시 확인 로그가 적는다
     com.github.weisj.jsvg: "OFF"
+    # 접속할 때마다 DB 의 호스트와 이름이 든 주소를 INFO 로 남긴다. 마이그레이션의 결과는 다른 로거가 적는다
+    org.flywaydb.core.FlywayExecutor: WARN
