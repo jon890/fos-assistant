@@ -485,6 +485,22 @@ Checkstyle 의 기존 위반 목록은 두지 않는다([rule-45](../../docs/cod
 - 내장 규칙은 `checks` 로 걸고 끝을 `(Check)?$` 로 고정한다. 고정하지 않으면 `ParameterName` 이 `LambdaParameterName` 까지 억제한다
 - 정규식 규칙과 `id` 를 붙인 규칙(`RightCurly` 둘)은 `id` 로 건다. `checks` 로 걸면 같은 종류의 규칙이 모두 억제된다. `RightCurly` 를 `checks` 로 걸면 `rightCurlyAlone` 과 `rightCurlySame` 이 함께 꺼진다
 
+### 타입 없는 코드의 기준 파일
+
+`config/untyped-code/baseline.json` 이 타입 없는 Map 과 글자 비교의 지금 수를 파일마다 갖는다([rule-45](../../docs/code-rules/rule-45.md)).
+기준에 없는 파일의 상한은 0 이다. 파일의 수가 늘어도 종류마다 전체 합이 늘지 않으면 늘어난 것으로 보지 않는다. 타입 없는 Map 이 늘면 실패하고, 글자 비교가 늘면 알리기만 한다. 무엇을 어떻게 세는지는 `scripts/checks/check-untyped-code.ts` 가 갖는다.
+
+| 언제 | 어떻게 |
+| --- | --- |
+| 수를 줄였다 | 기준을 고치지 않는다. 검사는 알리기만 하고 통과한다 |
+| 타입 정리가 모두 끝났다 | 저장소 root 에서 `node scripts/checks/check-untyped-code.ts fix` 로 기준을 한 번에 낮춘다 |
+| 파일을 이름 그대로 다른 패키지나 Gradle 모듈로 옮겼다 | 기준을 고치지 않는다. 앞 경로의 수와 예외를 이어받는다 |
+| 파일을 나누거나 합치거나 이름까지 바꿔 옮겼다 | 기준을 고치지 않는다. 종류마다 전체 합이 늘지 않으면 늘어난 파일이 줄어든 수를 이어받는다. 예외 파일이면 `exceptions` 의 경로를 직접 고친다 |
+| 이 검사를 처음 넣거나 여러 PR 을 한 묶음으로 합친다 | `node scripts/checks/check-untyped-code.ts rebuild` 로 기준 전체를 지금 수로 새로 쓴다. 출력된 늘어난 파일과 앞뒤 수를 확인한다. 다른 때에는 쓰지 않는다 |
+| 타입 없는 Map 이 늘었다 | 실패 메시지대로 record 로 바꾼다. `fix` 도 실패하고 기준을 쓰지 않는다 |
+| 글자 비교가 늘었다 | 검사는 통과한다. 알림대로 enum 으로 바꿀 수 있는지 본다. `fix` 는 줄어든 파일만 낮추고 늘어난 파일의 기준을 올리지 않는다 |
+| 외부 JSON 을 우리 타입으로 바꾸는 경계 파일이다 | `exceptions` 에 경로와 까닭을 직접 적는다. `counts` 의 줄은 뒤에 `fix` 가 뺀다 |
+
 ### 파일 길이
 
 파일 줄 수 상한은 두지 않는다.
