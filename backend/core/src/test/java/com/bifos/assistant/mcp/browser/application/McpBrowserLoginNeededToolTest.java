@@ -98,10 +98,10 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
-    @DisplayName("로그인 도구는 현재 화면을 쓰므로 탭을 받지 않고, 선택 문자열 message, url, account 만 받으며 message 설명이 40자와 금지 값을 알린다")
+    @DisplayName("로그인 도구는 현재 화면을 쓰므로 탭을 받지 않고, 선택 문자열 message, url, account 와 직전 로그인의 결과 login_result 만 받으며 message 설명이 40자와 금지 값을 알린다")
     void onlyOptionalMessage() {
         var schema = JSON.valueToTree(tool.definition()).path("inputSchema");
-        assertThat(schema.path("properties").propertyNames()).containsExactly("message", "url", "account");
+        assertThat(schema.path("properties").propertyNames()).containsExactly("message", "url", "account", "login_result");
         assertThat(schema.path("properties").path("message").path("type").asString()).isEqualTo("string");
         assertThat(schema.path("properties").path("message").path("description").asString()).contains("40자", "카드 번호", "비밀번호", "옮기지");
         assertThat(schema.path("required").isMissingNode()).isTrue();

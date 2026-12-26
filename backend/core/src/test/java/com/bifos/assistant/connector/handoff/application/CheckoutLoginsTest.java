@@ -64,6 +64,8 @@ class CheckoutLoginsTest {
         when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.parse("2026-12-26T01:00:00Z")));
         when(actions.findByPublicId(CARD)).thenReturn(Optional.of(action));
         when(keys.of(action)).thenReturn(KEY);
+        // 대역은 Long 을 0 으로 돌려줘 하위 작업으로 보인다
+        when(subtasks.findSubtaskId(ORIGIN)).thenReturn(null);
         when(handoffs.close(action, false, HandoffOutcome.SUPERSEDED)).thenReturn(true);
     }
 

@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.handoff;
 
+import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
+import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.chat.nextturn.application.NextTurnDispatcher;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -197,6 +200,9 @@ class ConnectorHandoffEndpointTest {
 
     @Autowired
     BrowserLeftTabs tabs;
+
+    @Autowired
+    BrowserTabControl tabControl;
 
     @Autowired
     LoginScreens loginScreens;
@@ -430,6 +436,27 @@ class ConnectorHandoffEndpointTest {
             .isEqualTo("{}");
         assertThat(post(McpCallSigner.handoffBody(token, TOOL, "root-42", "root-42", "call-42", "DEMO_CAPTCHA", "captcha", "TAB2")).body())
             .isEqualTo("{}");
+        assertThat(handoffs.open(user(), conversation.id())).extracting(HandoffView::need).containsExactly(HandoffNeed.LOGIN);
+    }
+
+
+    @Test
+    @DisplayName("저장한 로그인이 있는 사이트에서 플러그인이 멈추면 카드 대신 login_needed 로 답해 비서가 로그인하게 하고, 값을 넣지 않은 채 다시 멈추면 카드를 띄운다")
+    void leavesLoginToAssistantBeforeCard() throws Exception {
+        savedLogins.save(owner.id(), "example.com", "login.example.com",
+            new LoginCredentials("synthetic-user".getBytes(StandardCharsets.UTF_8), "synthetic-value".getBytes(StandardCharsets.UTF_8)));
+        doReturn(Optional.of(new CdpTarget("TAB1", "로그인", "https://login.example.com/"))).when(tabControl).current(any());
+        Long run = running("root-45", null).id();
+        insertAction("root-45", "call-45", true, conversation.id(), "sample-shopping", run);
+        insertAction("root-45", "call-46", true, conversation.id(), "sample-shopping", run);
+
+        assertThat(post(McpCallSigner.handoffBody(token, TOOL, "root-45", "root-45", "call-45", CODE, "login", "TAB1")).body())
+            .isEqualTo("{\"login_needed\":true}");
+        assertThat(handoffs.open(user(), conversation.id())).as("비서가 로그인하는 동안 카드가 없다").isEmpty();
+        assertThat(notifications.findAll()).isEmpty();
+
+        assertThat(post(McpCallSigner.handoffBody(token, TOOL, "root-45", "root-45", "call-46", CODE, "login", "TAB1")).body())
+            .isEqualTo("{\"login_card\":true}");
         assertThat(handoffs.open(user(), conversation.id())).extracting(HandoffView::need).containsExactly(HandoffNeed.LOGIN);
     }
 

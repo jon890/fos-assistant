@@ -1,5 +1,11 @@
 package com.bifos.assistant.connector.approval.application;
 
+import static org.mockito.Mockito.doReturn;
+import java.nio.charset.StandardCharsets;
+import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
+import com.bifos.assistant.browser.login.application.SavedLogins;
+import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.application.BrowserTabControl;
 import org.springframework.beans.factory.annotation.Autowired;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import static org.mockito.Mockito.times;
@@ -67,6 +73,13 @@ import tools.jackson.databind.node.ObjectNode;
  * 카드 원문은 공유 사례 표의 첫 줄이고, 주문서 준비 응답은 주문서 사례 표의 첫 줄이다.
  */
 class ProductOffersTest extends ProductOfferTestBase {
+
+    @Autowired
+    SavedLogins savedLogins;
+
+    @Autowired
+    BrowserTabControl tabControl;
+
     @Autowired
     BrowserQueuedApprovals queued;
 
@@ -1051,6 +1064,23 @@ class ProductOffersTest extends ProductOfferTestBase {
 
         var site = jdbc.queryForList("select login_site from connector_action where user_id = ? and handoff_need = 'LOGIN'", String.class, user.id());
         assertThat(site).containsExactly("naver.com");
+    }
+
+
+    @Test
+    @DisplayName("저장한 로그인이 있는 판매처에서 구매 준비가 멈추면 카드 대신 비서에게 로그인하라고 답하고, 값을 넣지 않은 채 다시 멈추면 카드를 띄운다")
+    void leavesPreparationLoginToAssistant() throws Exception {
+        UUID id = chooseFinalPurchase("{\"status\":\"STOPPED\",\"need\":\"login\",\"tab\":\"TAB1\"}");
+        savedLogins.save(user.id(), "naver.com", "nid.naver.com",
+            new LoginCredentials("synthetic-user".getBytes(StandardCharsets.UTF_8), "synthetic-value".getBytes(StandardCharsets.UTF_8)));
+        doReturn(Optional.of(new CdpTarget("TAB1", "로그인", "https://nid.naver.com/nidlogin.login"))).when(tabControl).current(any());
+        String cards = "select count(*) from connector_action where user_id = ? and handoff_need = 'LOGIN'";
+
+        assertThat(resumes.resume(user, owners.resolve(profile, session, session), null, false, id)).contains("[로그인 필요]", "browser_secret_fill");
+        assertThat(jdbc.queryForObject(cards, Long.class, user.id())).as("비서가 로그인하는 동안 카드가 없다").isZero();
+
+        resumes.resume(user, owners.resolve(profile, session, session), null, false, id);
+        assertThat(jdbc.queryForObject(cards, Long.class, user.id())).isEqualTo(1);
     }
 
 
