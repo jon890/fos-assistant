@@ -55,7 +55,8 @@ flowchart TD
 - 외부 호출은 호출마다 15초 제한이고 어느 호출도 다시 부르지 않는다. 보내기가 시간 안에 답하지 않았을 때 다시 부르면 메일이 두 번 나갈 수 있기 때문이다.
 - 휴지통 이동과 되살리기는 승인 카드 없이 실행하고, 도구가 받은 제목이 실제 메일과 다르면 아무 메일도 바꾸지 않는다. 영구 삭제와 스팸 처리는 서버 코드가 거절한다.
 - 검색식으로 휴지통에 옮기다 중간 묶음이 실패하면 거기서 멈추고, 옮긴 수와 모르는 수, 옮기지 않은 수를 나눠 돌려준다.
-- 검색한 메일의 라벨 바꾸기와 휴지통으로 옮기기는 다시 센 수가 `expected_count` 와 다르면 아무것도 바꾸지 않고 `GMAIL_TARGET_COUNT_CHANGED` 로 끝난다.
+- 검색식으로 휴지통에 옮기기는 수만 세었거나 센 수가 달라졌거나 501통 이상이면 아무것도 옮기지 않고 `moved: false` 인 결과로 끝난다. 오류가 아니다.
+- 검색한 메일의 라벨 바꾸기는 다시 센 수가 `expected_count` 와 다르면 아무것도 바꾸지 않고 `GMAIL_TARGET_COUNT_CHANGED` 로 끝난다.
 - 토큰이 죽으면 도구 호출이 자격 증명 거절로 끝나고 연결 확인도 실패한다.
 
 
@@ -145,7 +146,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `delete_filter` | `filter_id` | `{deleted, filter_id}` |
 | `apply_labels_to_query` | `query`, `add_labels`, `remove_labels`, `expected_count` | `{count, query, add_label_ids, remove_label_ids}` |
 | `trash_messages` | `message_ids`(쉼표로 나눈 1~25개), `subjects`(같은 순서로 한 줄에 제목 하나) | `{count, message_ids}` |
-| `trash_messages_by_query` | `query`, `expected_count` | `{complete, count, matched_count, skipped_count, skipped_by_label, senders: [{address, count}], other_senders_count, sample_subjects, message_ids, batch_hash}`. `message_ids` 는 쉼표로 이은 글이다. 중간에 실패하면 `unconfirmed_count`, `unconfirmed_message_ids`, `unconfirmed_batch_hash`, `not_moved_count` 를 더한다 |
+| `trash_messages_by_query` | `query`, `expected_count` | 옮기면 `{moved: true, complete, count, matched_count, skipped_count, skipped_by_label, senders: [{address, count}], other_senders_count, sample_subjects, message_ids, batch_hash}`. `message_ids` 는 쉼표로 이은 글이다. 중간에 실패하면 `unconfirmed_count`, `unconfirmed_message_ids`, `unconfirmed_batch_hash`, `not_moved_count` 를 더한다. 옮기지 않으면 `{moved: false, reason, matched_count, ...}` 이고 아래 「검색식으로 한꺼번에 옮기기」 가 갖는다 |
 | `restore_messages` | `message_ids`, `subjects`(`trash_messages` 와 같은 모양) | `{count, message_ids}` |
 | `restore_messages` (묶음) | `message_ids`(1~500개), `batch_hash` | `{complete, count}`. 중간에 실패하면 `unconfirmed_count`, `remaining_count`, `remaining_message_ids`, `remaining_batch_hash` 를 더한다 |
 | `send_message` | `to`, `subject`, `body`, `cc`, `bcc` | `{id, thread_id}` |
@@ -209,7 +210,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `GMAIL_UNAUTHORIZED` | `credential_rejected` | `reconnect` | 토큰 endpoint 가 `invalid_grant` 나 `invalid_client` 로 답했다. 토큰 통로가 401, 404, 409 로 답했다(표식이 틀림, 연결 없음, 다시 연결 필요). Gmail API 가 401 로 답했다. 통로 주소 없이 세 값 가운데 하나가 비었다 |
 | `GMAIL_FORBIDDEN` | `forbidden` | | Gmail API 가 한도 초과가 아닌 403 으로 답했다. scope 가 모자라거나 프로젝트에서 Gmail API 를 켜지 않았다 |
 | `GMAIL_FILTER_SCOPE_REQUIRED` | `forbidden` | `reconnect` | 필터 API 가 한도 초과가 아닌 403 으로 답했다. 두 scope 로 토큰을 다시 받아 연결 값을 바꾼다 |
-| `GMAIL_TARGET_COUNT_CHANGED` | `invalid_input` | `recheck`, 세부 `actual_count` | 미리 센 수와 검색한 수가 다르다. 변경하지 않고 `actual_count` 를 알린다 |
+| `GMAIL_TARGET_COUNT_CHANGED` | `invalid_input` | `recheck`, 세부 `actual_count` | `apply_labels_to_query` 에서 미리 센 수와 검색한 수가 다르다. 변경하지 않고 `actual_count` 를 알린다 |
 | `GMAIL_INVALID_INPUT` | `invalid_input` | `fix_input` | 인자가 비었거나 모양이 틀리다. 막은 라벨을 더하려 했다. Gmail API 가 400 이나 404 로 답했다 |
 | `GMAIL_ACCOUNT_CHANGED` | `forbidden` | `recheck` | 파일을 본인에게 보내기 직전에 읽은 주소가 사용자가 확인한 주소와 다르다. 보내지 않았다 |
 | `GMAIL_SEND_UNKNOWN` | `outcome_unknown` | | 보내기나 답장의 보내는 요청(`messages/send`)을 보낸 뒤 시간 안에 답이 없거나, 연결이 끊겼거나, 응답을 읽지 못했거나, Gmail API 가 5xx 로 답했다. 메일이 나갔는지 모른다. 승인 줄은 실패가 아니라 `UNKNOWN` 으로 남는다 |
@@ -254,7 +255,9 @@ flowchart TD
   look{앞부분을 읽고 뺄 메일이 섞였는지 본다}:::hermes
   narrow[검색식을 좁힌다]:::hermes
   count{센 수와 지금 수가 같은가}:::plugin
-  now[아무것도 옮기지 않고 actual_count 를 알린다]:::plugin
+  now[옮기지 않고 moved: false 와 지금 수를 답한다]:::plugin
+  over[옮기지 않고 moved: false, over_limit 을 답한다]:::plugin
+  split[기간으로 나눈다]:::hermes
   more{앞부분에 없던 종류가 섞일 만하면 뒤쪽도 조금 읽는다}:::hermes
   keep[별표, 중요, 보낸 메일, 임시보관 메일을 뺀다]:::plugin
   move{100통씩 휴지통으로 옮긴다}:::plugin
@@ -268,9 +271,10 @@ flowchart TD
   ask --> look
   look -- 섞였다 --> narrow --> look
   look -- "query, expected_count" --> count
-  count -- 다르다 --> now --> more
+  count -- "0 이거나 다르다" --> now --> more
+  count -- 501통 이상 --> over --> split --> look
   more -- 섞였다 --> narrow
-  more -- "query, actual_count" --> count
+  more -- "query, matched_count" --> count
   count -- 같다 --> keep --> move
   move -- 모두 옮김 --> done --> tell
   move -- 중간 실패 --> part --> tell
@@ -283,7 +287,16 @@ flowchart TD
   classDef plugin fill:#fce7f3,stroke:#be185d
 ```
 
-- 대상 수를 모르면 `expected_count` 를 `0` 으로 불러 `actual_count` 를 받는다. 검색 한 쪽이 25통이라 500통을 쪽마다 세면 토큰이 많이 든다.
+- 대상 수를 모르면 `expected_count` 를 `0` 으로 불러 `matched_count` 를 받는다. 검색 한 쪽이 25통이라 500통을 쪽마다 세면 토큰이 많이 든다.
+- 아무것도 옮기지 않은 것이 확실하면 `moved` 가 거짓이고 `message_ids` 와 `batch_hash` 가 없다. 까닭은 `reason` 이 가른다. 이어지는 오류 때문에 Hermes 가 플러그인을 잠시 막지 않도록, 다시 세거나 나누면 되는 일은 오류로 내지 않는다. 입력 모양이 틀린 것과 되살리기의 해시 불일치는 오류다.
+
+  | `reason` | 뜻 | 함께 주는 칸 |
+  | --- | --- | --- |
+  | `count_only` | `expected_count` 가 `0` 이라 수만 셌다 | `matched_count`, `matched_count_is_minimum`, `over_limit`, `max_count` |
+  | `count_changed` | 센 수와 지금 수가 다르다 | 위와 같다 |
+  | `over_limit` | 501통 이상이다. 끝까지 세지 않아 `matched_count_is_minimum` 이 참이면 실제 수는 더 많다 | 위와 같다 |
+  | `all_skipped` | 걸린 메일이 모두 뺄 메일이다 | `matched_count`, `skipped_count`, `skipped_by_label` |
+
 - 받은 수로 옮기기 전에, 읽은 앞부분에 없던 종류의 메일이 섞일 만하면 다음 쪽이나 오래된 쪽도 조금 읽는다. 센 수를 넣었는데 달라졌을 때도 같다.
 - 숨은 지시에 속아 많은 메일이 한 번에 옮겨지는 위험은 스킬과 도구 설명이 "사용자가 이번 대화에서 직접 시킨 정리에만 쓴다" 고 적어 줄인다. 서버가 막지는 못하고, 옮긴 묶음은 되살릴 수 있다.
 - 뺄 메일은 같은 검색식에 라벨(`labelIds`)을 더한 목록 조회로 찾는다. 이미 휴지통이나 스팸에 있는 메일도 뺀다. 묶음을 되살릴 때 전부터 휴지통에 있던 메일이 함께 나오지 않게 한다.

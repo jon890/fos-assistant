@@ -83,10 +83,10 @@ PDF, 텍스트, CSV, HTML, 일정(.ics), 워드(.docx), 엑셀(.xlsx)을 읽는�
 
 1. 옮길 메일만 걸리는 검색식을 정하고 `search_messages` 에 `max_results` 25 로 앞부분을 읽는다.
 2. 뺄 메일(개인 메일, 예약과 결제 확인, 보안 알림처럼 사용자가 지우라고 하지 않은 것)이 섞였는지 본다. 섞였으면 `from:`, `-subject:`, `older_than:` 같은 조건으로 검색식을 좁히고 다시 읽는다. 섞인 채로 옮기지 않는다.
-3. `trash_messages_by_query` 에 읽은 것과 같은 `query` 와, 대상 수를 글자로 적은 `expected_count` 를 넣는다. 한 쪽에 다 나왔으면 그 수를 쓴다. 다음 쪽이 있으면 `expected_count` 에 `0` 을 넣어 먼저 부른다. 아무것도 옮기지 않고 `GMAIL_TARGET_COUNT_CHANGED` 의 `actual_count` 로 지금 수를 알려 주므로, 이때는 사용자에게 다시 묻지 않는다.
-4. 그 수로 다시 부르기 전에, 읽은 앞부분에 없던 종류의 메일이 뒤쪽에 섞일 만한지 본다. 보낸 사람 하나로 좁힌 검색식이 아니거나 기간이 길면 섞일 만하다. 그러면 `page_token` 으로 다음 쪽을 읽거나 같은 검색식에 `before:` 를 더해 오래된 쪽도 조금 읽는다. 뺄 메일이 있으면 2번으로 돌아가고, 없으면 받은 수로 부른다.
-5. 센 수를 넣었는데 `GMAIL_TARGET_COUNT_CHANGED` 이면 그사이 메일이 늘거나 줄었다. 앞부분을 다시 읽어 확인한 뒤 새 수로 부른다.
-6. 대상이 501통 이상이면 `GMAIL_INVALID_INPUT` 이다. `before:` 와 `after:` 로 기간을 나눠 부른다.
+3. `trash_messages_by_query` 에 읽은 것과 같은 `query` 와, 대상 수를 글자로 적은 `expected_count` 를 넣는다. 한 쪽에 다 나왔으면 그 수를 쓴다. 다음 쪽이 있으면 `expected_count` 에 `0` 을 넣어 수만 센다. 결과는 `moved: false` 이고 `matched_count` 가 지금 수다. **`moved` 가 거짓이면 아무것도 옮기지 않은 것이니 옮겼다고 말하지 않는다.** 이때는 사용자에게 다시 묻지 않는다.
+4. `reason` 이 `over_limit` 이면 501통 이상이다. `before:` 와 `after:` 로 기간을 나눠 500통 이내로 하나씩 부른다. `matched_count_is_minimum` 이 참이면 실제 수는 더 많으니 전체 수로 말하지 않는다. 한 기간만 옮기고 모두 옮겼다고 말하지 않는다.
+5. 센 수로 부르기 전에, 읽은 앞부분에 없던 종류의 메일이 뒤쪽에 섞일 만한지 본다. 보낸 사람 하나로 좁힌 검색식이 아니거나 기간이 길면 섞일 만하다. 그러면 `page_token` 으로 다음 쪽을 읽거나 같은 검색식에 `before:` 를 더해 오래된 쪽도 조금 읽는다. 뺄 메일이 있으면 2번으로 돌아가고, 없으면 받은 수로 부른다.
+6. 센 수를 넣었는데 `reason` 이 `count_changed` 이면 그사이 메일이 늘거나 줄었다. 앞부분을 다시 읽어 확인한 뒤 `matched_count` 로 부른다. `all_skipped` 이면 모두 뺄 메일이라 옮길 것이 없다.
 
 옮긴 뒤에는 결과의 `count` 와 `senders`, `sample_subjects` 로 몇 통을 누구의 메일로 옮겼는지 답한다. `senders` 는 주소와 수다. 이름을 짐작해 붙이지 않는다. `other_senders_count` 가 0 이 아니면 그 밖의 보낸 사람 메일 수로 말한다.
 별표나 중요 표시가 붙은 메일, 보낸 메일, 임시보관 메일은 검색식에 걸려도 옮기지 않는다. `skipped_count` 가 0 이 아니면 몇 통을 왜 뺐는지(`skipped_by_label`) 알린다.

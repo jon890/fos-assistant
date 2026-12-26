@@ -21,8 +21,11 @@ export function expectedCount(input: {
   return expected;
 }
 
-/** 검색식에 맞는 메일 번호를 모든 쪽에서 모은다. 상한을 넘으면 거절한다. `labelId` 를 주면 그 라벨이 붙은 메일만 모은다. */
-export async function listMessageIds(
+/**
+ * 검색식에 맞는 메일 번호를 모든 쪽에서 모은다. `labelId` 를 주면 그 라벨이 붙은 메일만 모은다.
+ * 상한을 넘으면 거기서 멈춘다. 이때 뒤쪽이 더 있으면 `more` 가 참이고 `ids` 는 전체가 아니다.
+ */
+export async function collectMessageIds(
   gmail: Gmail,
   query: string,
   accessToken: string,
@@ -66,6 +69,14 @@ export async function listMessageIds(
       typeof listed.nextPageToken === "string" ? listed.nextPageToken : "";
     if (ids.length > QUERY_MAX_MESSAGES) break;
   } while (pageToken);
+  return { ids, more: Boolean(pageToken) };
+}
+
+/** `collectMessageIds` 와 같되 상한을 넘으면 거절한다. */
+export async function listMessageIds(
+  ...args: Parameters<typeof collectMessageIds>
+) {
+  const { ids } = await collectMessageIds(...args);
   if (ids.length > QUERY_MAX_MESSAGES)
     throw new GmailError("GMAIL_INVALID_INPUT");
   return ids;

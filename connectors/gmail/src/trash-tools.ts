@@ -6,8 +6,7 @@ import type { Gmail } from "./gmail-client.ts";
 import type { RegisterTool } from "./tool-registration.ts";
 import { header } from "./message.ts";
 import {
-  countedTargets,
-  expectedCount,
+  collectMessageIds,
   listMessageIds,
   QUERY_MAX_MESSAGES,
 } from "./query-targets.ts";
@@ -223,19 +222,55 @@ function senderCounts(moved: string[], senders: Map<string, string>) {
     .sort((left, right) => right.count - left.count);
 }
 
-/** 검색식에 맞는 메일을 휴지통으로 옮긴다. 메일을 옮기기 전에 셀 것과 읽을 것을 모두 끝내, 읽기가 실패하면 아무것도 옮기지 않는다. */
+/**
+ * 검색식에 맞는 메일을 휴지통으로 옮긴다. 메일을 옮기기 전에 셀 것과 읽을 것을 모두 끝내, 읽기가 실패하면 아무것도 옮기지 않는다.
+ * 수만 세었거나, 센 수가 달라졌거나, 상한을 넘은 것은 오류가 아니라 `moved: false` 인 결과다.
+ * Hermes 는 한 플러그인의 오류가 이어지면 그 플러그인을 잠시 막으므로, 다시 세거나 나누면 되는 일을 오류로 내지 않는다.
+ */
 async function trashByQuery(
   gmail: Gmail,
   input: { query: string; expected_count: string },
 ) {
-  const expected = expectedCount(input);
-  const accessToken = await gmail.token();
   const { query } = input;
-  const matched = await countedTargets(gmail, query, expected, accessToken);
-  const { kept, byLabel } = matched.length
-    ? await keptMessages(gmail, query, matched, accessToken)
-    : { kept: new Set<string>(), byLabel: {} };
+  if (!query.trim() || !/^(?:0|[1-9][0-9]{0,5})$/.test(input.expected_count))
+    throw new GmailError("GMAIL_INVALID_INPUT");
+  const expected = Number(input.expected_count);
+  const accessToken = await gmail.token();
+  const { ids: matched, more } = await collectMessageIds(
+    gmail,
+    query,
+    accessToken,
+  );
+  const overLimit = matched.length > QUERY_MAX_MESSAGES;
+  if (overLimit || expected === 0 || matched.length !== expected)
+    return {
+      moved: false,
+      reason: overLimit
+        ? "over_limit"
+        : expected === 0
+          ? "count_only"
+          : "count_changed",
+      matched_count: matched.length,
+      // 상한을 넘으면 끝까지 세지 않는다. 참이면 실제 수는 이보다 많다.
+      matched_count_is_minimum: more,
+      over_limit: overLimit,
+      max_count: QUERY_MAX_MESSAGES,
+    };
+  const { kept, byLabel } = await keptMessages(
+    gmail,
+    query,
+    matched,
+    accessToken,
+  );
   const ids = matched.filter((messageId) => !kept.has(messageId));
+  if (!ids.length)
+    return {
+      moved: false,
+      reason: "all_skipped",
+      matched_count: matched.length,
+      skipped_count: kept.size,
+      skipped_by_label: byLabel,
+    };
   const { samples, senders } = await describeTargets(
     gmail,
     query,
@@ -251,6 +286,8 @@ async function trashByQuery(
   );
   const counted = senderCounts(moved, senders);
   return {
+    // 첫 묶음의 답을 받지 못했으면 count 가 0 이어도 옮겨졌을 수 있어 참으로 둔다. 거짓은 확실히 옮기지 않은 결과에만 쓴다.
+    moved: true,
     complete: moved.length === ids.length,
     count: moved.length,
     matched_count: matched.length,

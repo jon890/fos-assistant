@@ -96,6 +96,7 @@ describe("검색식으로 휴지통에 옮기기", () => {
         });
         expect(result.isError).toBeFalsy();
         expect(body).toEqual({
+          moved: true,
           complete: true,
           count: 7,
           matched_count: 7,
@@ -125,28 +126,71 @@ describe("검색식으로 휴지통에 옮기기", () => {
   });
 
   test.each([
-    ["센 수가 다르면", "2"],
-    ["수를 몰라 0 을 넣으면", "0"],
-  ])("%s 아무것도 옮기지 않고 지금 수를 알려 준다", async (_, expected) => {
-    const { fake, server } = setup(mails(3));
-    try {
-      await withMcp(server, async (client) => {
-        const { result, body } = await tool(client, NAME, {
-          query: QUERY,
-          expected_count: expected,
+    ["수를 몰라 0 을 넣으면", 3, "0", "count_only"],
+    ["0 을 넣었는데 걸린 메일이 없으면", 0, "0", "count_only"],
+    ["센 수보다 늘었으면", 3, "2", "count_changed"],
+    ["센 수보다 줄었으면", 3, "501", "count_changed"],
+  ])(
+    "%s 오류 없이 옮기지 않았다는 것과 지금 수를 답한다",
+    async (_, found, expected, reason) => {
+      const { fake, server } = setup(mails(found));
+      try {
+        await withMcp(server, async (client) => {
+          const { result, body } = await tool(client, NAME, {
+            query: QUERY,
+            expected_count: expected,
+          });
+          expect(result.isError).toBeFalsy();
+          // 번호와 해시가 없어 옮긴 결과로 착각하지 않는다.
+          expect(body).toEqual({
+            moved: false,
+            reason,
+            matched_count: found,
+            matched_count_is_minimum: false,
+            over_limit: false,
+            max_count: 500,
+          });
         });
-        expect(result.isError).toBe(true);
-        expect(body).toEqual({
-          error: { code: "GMAIL_TARGET_COUNT_CHANGED", actual_count: 3 },
-        });
-      });
-      expect(batches(fake)).toHaveLength(0);
-    } finally {
-      fake.stop();
-    }
-  });
+        expect(batches(fake)).toHaveLength(0);
+      } finally {
+        fake.stop();
+      }
+    },
+  );
 
-  test("여러 쪽의 500통은 모두 옮기고 501통은 아무것도 옮기지 않는다", async () => {
+  test.each([
+    ["0", 501, 501, false],
+    ["501", 501, 501, false],
+    ["500", 900, 600, true],
+    ["1200", 900, 600, true],
+  ])(
+    "센 수가 %s 이고 대상이 %d통이면 오류 없이 상한을 넘었다고 답한다",
+    async (expected, found, counted, minimum) => {
+      const { fake, server } = setup(mails(found), 200);
+      try {
+        await withMcp(server, async (client) => {
+          const { result, body } = await tool(client, NAME, {
+            query: QUERY,
+            expected_count: expected,
+          });
+          expect(result.isError).toBeFalsy();
+          expect(body).toEqual({
+            moved: false,
+            reason: "over_limit",
+            matched_count: counted,
+            matched_count_is_minimum: minimum,
+            over_limit: true,
+            max_count: 500,
+          });
+        });
+        expect(batches(fake)).toHaveLength(0);
+      } finally {
+        fake.stop();
+      }
+    },
+  );
+
+  test("여러 쪽의 500통은 모두 옮긴다", async () => {
     const exact = setup(mails(500), 200);
     try {
       await withMcp(exact.server, async (client) => {
@@ -171,19 +215,6 @@ describe("검색식으로 휴지통에 옮기기", () => {
       ).toHaveLength(5);
     } finally {
       exact.fake.stop();
-    }
-
-    const over = setup(mails(501), 200);
-    try {
-      await withMcp(over.server, (client) =>
-        expectFailure(client, "GMAIL_INVALID_INPUT", NAME, {
-          query: QUERY,
-          expected_count: "500",
-        }),
-      );
-      expect(batches(over.fake)).toHaveLength(0);
-    } finally {
-      over.fake.stop();
     }
   });
 
@@ -225,7 +256,7 @@ describe("검색식으로 휴지통에 옮기기", () => {
     }
   });
 
-  test("걸린 메일이 모두 뺄 메일이면 쓰기 없이 0통으로 끝난다", async () => {
+  test("걸린 메일이 모두 뺄 메일이면 쓰기 없이 옮기지 않았다고 답한다", async () => {
     const { fake, server } = setup([{ ...mails(1)[0]!, labels: ["STARRED"] }]);
     try {
       await withMcp(server, async (client) => {
@@ -233,11 +264,12 @@ describe("검색식으로 휴지통에 옮기기", () => {
           query: QUERY,
           expected_count: "1",
         });
-        expect(body).toMatchObject({
-          complete: true,
-          count: 0,
+        expect(body).toEqual({
+          moved: false,
+          reason: "all_skipped",
+          matched_count: 1,
           skipped_count: 1,
-          message_ids: "",
+          skipped_by_label: { STARRED: 1 },
         });
       });
       expect(batches(fake)).toHaveLength(0);
@@ -389,7 +421,7 @@ describe("검색식으로 휴지통에 옮기기", () => {
   test.each([
     ["검색식이 비었다", { query: " ", expected_count: "1" }],
     ["센 수가 없다", { query: QUERY }],
-    ["센 수가 상한을 넘는다", { query: QUERY, expected_count: "501" }],
+    ["센 수가 숫자가 아니다", { query: QUERY, expected_count: "약 30" }],
   ])("입력이 틀리면(%s) 요청 없이 거절한다", async (_, args) => {
     const { fake, server } = setup([]);
     try {
