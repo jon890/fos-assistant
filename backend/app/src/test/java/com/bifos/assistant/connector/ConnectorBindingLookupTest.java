@@ -3,6 +3,8 @@ package com.bifos.assistant.connector;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.bifos.assistant.connector.connection.application.dto.ScheduledWriteTool;
+import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -136,6 +138,36 @@ class ConnectorBindingLookupTest {
         assertThat(bindingLookup.bindsWriteTool(readOnly.id())).as("읽기 도구만 선언한 플러그인").isFalse();
         assertThat(bindingLookup.bindsWriteTool(writer.id())).isTrue();
         assertThat(bindingLookup.bindsWriteTool(pending.id())).as("준비되지 않은 바인딩").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("예약 작업에 연 도구는 준비된 연결이 되돌릴 수 있다고 선언한 쓰기만 등록 이름과 요약으로 준다")
+    void listsToolsOpenedForScheduledTasks() {
+        var opened = new ConnectorScheduledWrite("subjects", "ids", "restore");
+        when(connector.readCatalog()).thenReturn(List.of(manifest("demo-mail",
+            new ConnectorTool("list", "READ", "none", null, null),
+            new ConnectorTool("restore", "WRITE", "none", "되살리기", null),
+            openedTool("trash", "WRITE", false, opened),
+            openedTool("send", "WRITE", true, opened),
+            openedTool("purge", "DESTRUCTIVE", false, opened))));
+        ReflectionTestUtils.setField(catalogCache, "readAt", null);
+        AppUser owner = user();
+        Agent ready = agent(owner);
+        bindReady(ready, connection(owner, "demo-mail"));
+        AppUser other = user();
+        Agent pending = agent(other);
+        bind(pending, connection(other, "demo-mail"), "demo-mail");
+
+        assertThat(bindingLookup.scheduledWriteTools(ready.id()))
+            .containsExactly(new ScheduledWriteTool("mcp__demo_mail__trash", "휴지통으로 옮기기", "메일을 휴지통으로 옮긴다"));
+        assertThat(bindingLookup.scheduledWriteTools(pending.id())).isEmpty();
+    }
+
+
+    private static ConnectorTool openedTool(String name, String risk, boolean outbound, ConnectorScheduledWrite opened) {
+        return new ConnectorTool(name, risk, "DESTRUCTIVE".equals(risk) ? "always" : "required", "휴지통으로 옮기기", null, List.of(), "긴 설명", null, "메일을 휴지통으로 옮긴다", outbound, null,
+            false, false, false, false, List.of(), opened);
     }
 
 

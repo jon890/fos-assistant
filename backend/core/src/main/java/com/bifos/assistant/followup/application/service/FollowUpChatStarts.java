@@ -185,6 +185,12 @@ public class FollowUpChatStarts {
     }
 
 
+    /** 그 대화의 어느 답이든 그 할 일을 시작했고 되돌리지 않았는가. */
+    boolean startedIn(Long userId, Long conversationId, UUID followUpId) {
+        return places(userId, conversationId).anyMatch(place -> place.followUpId().equals(followUpId));
+    }
+
+
     private Stream<Place> places(Long userId, Long conversationId) {
         List<ReactionRecord> events = ledger.eventsOfConversation(userId, conversationId, TYPE);
         Set<String> undone = events.stream().filter(event -> event.type() == FeedbackEventType.RESTORED)

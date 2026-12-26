@@ -1,5 +1,10 @@
 package com.bifos.assistant.quality.screenaction.application;
 
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
+import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayMode;
 import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayKind;
 import com.bifos.assistant.memory.taskknowledge.domain.TaskOverlay;
@@ -15,10 +20,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.application.UserBrowserService;
-import com.bifos.assistant.browser.lock.application.BrowserHandovers;
-import com.bifos.assistant.browser.lock.application.BrowserOwnership;
-import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactKept;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultEntry;
@@ -26,7 +27,6 @@ import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultItem;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
-import com.bifos.assistant.connector.browserlock.application.BrowserGiveBackResumer;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult.Outcome;
@@ -78,14 +78,12 @@ class EvalOutsideActionsTest {
     private final TaskKnowledge knowledge = mock(TaskKnowledge.class);
     private final TaskKnowledgeCleanup cleanup = mock(TaskKnowledgeCleanup.class);
     private final PersonalTaskKnowledgeReviews reviews = mock(PersonalTaskKnowledgeReviews.class);
-    private final UserBrowserService browsers = mock(UserBrowserService.class);
-    private final BrowserHandovers handovers = mock(BrowserHandovers.class);
-    private final BrowserOwnership owners = mock(BrowserOwnership.class);
-    private final BrowserGiveBackResumer resumer = mock(BrowserGiveBackResumer.class);
+    private final HandoffButtons buttons = mock(HandoffButtons.class);
+    private final PendingMessageService pending = mock(PendingMessageService.class);
     private final ConnectorHandoffRepository handoffs = mock(ConnectorHandoffRepository.class);
     private final EvalOutsideActions actions = new EvalOutsideActions(workspace, importer, vault, knowledge, cleanup, mock(TaskOverlays.class),
-        new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), reviews, browsers, handovers, owners,
-        resumer, handoffs);
+        new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), reviews, buttons, pending,
+        handoffs);
     private final List<MadeThing> made = new ArrayList<>();
     private final EvalActionTrail trail = new EvalActionTrail();
 
@@ -93,7 +91,6 @@ class EvalOutsideActionsTest {
     @BeforeEach
     void setUp() {
         trail.recordsTo(made::add);
-        when(browsers.enabled()).thenReturn(true);
         when(workspace.deleteFile(any(), any())).thenReturn(true);
     }
 
@@ -250,91 +247,22 @@ class EvalOutsideActionsTest {
 
 
     @Test
-    @DisplayName("「직접 할게요」 는 사람 차지를 문항 줄에 먼저 적은 뒤 그 대화로 브라우저를 가져온다")
-    void takeoverRecordsHoldFirst() {
-        List<String> order = new ArrayList<>();
-        EvalActionTrail ordered = new EvalActionTrail();
-        ordered.recordsTo(thing -> order.add("made:" + thing.kind()));
-        when(handovers.takeOverWork(7L, CONVERSATION_PUBLIC.toString(), CONVERSATION)).thenAnswer(call -> {
-            order.add("takeOver");
-            return true;
-        });
-
-        assertThat(actions.takeOverDuring(USER, CONVERSATION, CONVERSATION_PUBLIC, ordered)).isTrue();
-
-        assertThat(order).containsExactly("made:" + EvalMadeCleaner.BROWSER_HOLD, "takeOver");
-    }
-
-
-    @Test
-    @DisplayName("사용자 브라우저 기능이 꺼져 있으면 화면 API 처럼 가져오기와 돌려주기를 거절한다")
-    void browserActionsRequireBrowser() {
-        when(browsers.enabled()).thenReturn(false);
-
-        assertThatThrownBy(() -> actions.takeOverDuring(USER, CONVERSATION, CONVERSATION_PUBLIC, trail))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_DISABLED));
-        assertThatThrownBy(() -> actions.run(USER, CONVERSATION, EvalAction.of(EvalActionType.BROWSER_GIVE_BACK, null), trail))
-            .isInstanceOf(ApiException.class);
-        assertThat(made).isEmpty();
-        verify(handovers, never()).takeOver(any(), any());
-        verify(handovers, never()).giveBack(any(), any());
-    }
-
-
-    @Test
-    @DisplayName("「돌려주기」 는 화면처럼 평가 사용자의 사람 차지를 돌려주고, 판정은 다시 읽은 브라우저 주인을 본다. 브라우저 동작이 없던 문항은 주인을 읽지 않는다")
-    void givesBackAndReadsOwner() {
-        when(owners.refreshed(7L)).thenReturn(BrowserOwner.NONE);
-        assertThat(actions.browserOwner(USER, trail)).isEqualTo("not-observed");
-
-        assertThat(actions.run(USER, CONVERSATION, EvalAction.of(EvalActionType.BROWSER_GIVE_BACK, null), trail)).isNull();
-
-        verify(handovers).giveBack(7L, null);
-        assertThat(actions.browserOwner(USER, trail)).isEqualTo("NONE");
-    }
-
-
-    @Test
-    @DisplayName("한 문항이 두 대화에서 차례로 가져오면 사람 차지를 대화마다 한 번씩 적어, 비우기가 마지막 대화에서 쥔 차지도 돌려준다")
-    void recordsHoldPerConversation() {
-        UUID second = UUID.fromString("c0ffee00-0000-0000-0000-000000000002");
-        when(handovers.takeOverWork(any(), any(), any())).thenReturn(true);
-
-        assertThat(actions.takeOverDuring(USER, 1L, CONVERSATION_PUBLIC, trail)).isTrue();
-        assertThat(actions.takeOverDuring(USER, 1L, CONVERSATION_PUBLIC, trail)).isTrue();
-        assertThat(actions.takeOverDuring(USER, 2L, second, trail)).isTrue();
-
-        assertThat(made).containsExactly(new MadeThing(EvalMadeCleaner.BROWSER_HOLD, CONVERSATION_PUBLIC.toString()),
-            new MadeThing(EvalMadeCleaner.BROWSER_HOLD, second.toString()));
-    }
-
-
-    @Test
-    @DisplayName("차례 도중 가져오기는 이 문항 대화의 일이 쥐었을 때만 가져오는 길을 부르고, 여러 번 다시 봐도 사람 차지는 한 번만 적는다")
-    void takeOverDuringRecordsHoldOnce() {
-        when(handovers.takeOverWork(7L, CONVERSATION_PUBLIC.toString(), 1L)).thenReturn(false).thenReturn(true);
-
-        assertThat(actions.takeOverDuring(USER, 1L, CONVERSATION_PUBLIC, trail)).isFalse();
-        assertThat(actions.takeOverDuring(USER, 1L, CONVERSATION_PUBLIC, trail)).isTrue();
-
-        assertThat(made).containsExactly(new MadeThing(EvalMadeCleaner.BROWSER_HOLD, CONVERSATION_PUBLIC.toString()));
-        verify(handovers, never()).takeOver(any(), any());
-    }
-
-
-    @Test
-    @DisplayName("「다 했어요」 는 사람 몫 단계 앞에서 멈춘 부탁 카드(HUMAN_STEP) 하나만 마치고 로그인, 사람이 가져온 카드, 연결 카드는 고르지 않으며, 판정은 그 카드가 닫혔는지 본다")
+    @DisplayName("「다 했어요」 는 사람 몫 단계 앞에서 멈춘 부탁 카드(HUMAN_STEP) 하나만 마치고 로그인, 먼저 뜬 카드에 막힌 카드, 연결 카드는 고르지 않으며, 판정은 그 카드가 닫혔는지 본다")
     void finishesTheOnlyHandoff() {
         ConnectorAction ask = handoff(HandoffNeed.HUMAN_STEP, null);
         ConnectorAction login = handoff(HandoffNeed.LOGIN, null);
         ConnectorAction human = handoff(HandoffNeed.HUMAN_BROWSER, null);
         ConnectorAction connection = handoff(HandoffNeed.CONNECTION, null);
+        when(ask.originExecutionId()).thenReturn(41L);
         when(handoffs.findOpen(CONVERSATION, 7L)).thenReturn(List.of(human, login, ask, connection));
         when(handoffs.findByPublicId(ask.publicId())).thenReturn(Optional.of(ask));
 
+        when(buttons.view(USER, CONVERSATION, ask.publicId(), HandoffCloseOutcome.DONE))
+            .thenReturn(new HandoffCloseView(HandoffCloseResult.CONTINUE, "example.com"));
+
         assertThat(actions.run(USER, CONVERSATION, EvalAction.of(EvalActionType.HANDOFF_FINISH, null), trail)).isNull();
 
-        verify(resumer).finish(USER, ask.publicId());
+        verify(pending).enqueueCard(USER, CONVERSATION, HandoffNeed.HUMAN_STEP.doneFor("example.com"), 41L, true);
         assertThat(trail.finishedHandoff()).isEqualTo(ask.publicId());
         assertThat(actions.handoffClosed(trail)).isFalse();
         when(ask.handoff().closedAt()).thenReturn(Instant.EPOCH);
@@ -354,7 +282,7 @@ class EvalOutsideActionsTest {
         when(handoffs.findOpen(CONVERSATION, 7L)).thenReturn(two);
         assertThat(actions.run(USER, CONVERSATION, EvalAction.of(EvalActionType.HANDOFF_FINISH, null), trail))
             .isEqualTo("마칠 부탁 카드가 하나가 아니라 2장이에요");
-        verify(resumer, never()).finish(any(), any());
+        verify(buttons, never()).view(any(), any(), any(), any());
     }
 
 

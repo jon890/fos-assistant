@@ -116,19 +116,23 @@ class MysqlMigrationTest {
 
 
     @Test
-    @DisplayName("폐기한 서비스 토큰 표 둘을 제거하고 기억과 에이전트 토큰 표는 보존한다")
-    void removesServiceTokenTablesAndKeepsMemoryAndAgentTokens() {
+    @DisplayName("폐기한 서비스 토큰 표 둘과 에이전트마다 고른 기억 영역 표 둘, 하루 정리의 영역 칸을 제거하고 기억과 에이전트 토큰 표는 보존한다")
+    void removesServiceTokenAndAgentMemoryTablesAndKeepsMemoryAndAgentTokens() {
         assertThat(jdbc.queryForList("""
                 SELECT table_name FROM information_schema.tables
                 WHERE table_schema = DATABASE()
-                  AND table_name IN ('service_token', 'service_token_collection')
+                  AND table_name IN ('service_token', 'service_token_collection', 'agent_memory_collection', 'agent_memory_collection_change')
                 """, String.class)).isEmpty();
         assertThat(jdbc.queryForList("""
                 SELECT table_name FROM information_schema.tables
                 WHERE table_schema = DATABASE()
-                  AND table_name IN ('memory', 'memory_collection', 'agent_memory_collection', 'agent_token')
-                """, String.class)).containsExactlyInAnyOrder(
-            "memory", "agent_memory_collection", "agent_token");
+                  AND table_name IN ('memory', 'memory_collection', 'agent_token')
+                """, String.class)).containsExactlyInAnyOrder("memory", "agent_token");
+        assertThat(jdbc.queryForList("""
+                SELECT column_name FROM information_schema.columns
+                WHERE table_schema = DATABASE() AND table_name = 'proactive_check'
+                  AND column_name IN ('target_collection', 'target_collections')
+                """, String.class)).containsExactly("target_collections");
     }
 
 
@@ -178,6 +182,13 @@ class MysqlMigrationTest {
     @DisplayName("옛 개인 사이트 요령을 지우는 파일이 실제 MySQL 에서도 주제 요령, 공용 파일, 제안, 다른 영역의 기억을 남긴다")
     void dropsOnlySiteTaskKnowledge() {
         SiteTaskKnowledgeDropCheck.verify(jdbc);
+    }
+
+
+    @Test
+    @DisplayName("사이트마다 저장한 본인 정보를 지우는 파일이 실제 MySQL 에서도 로그인 줄과 끈 스위치를 남긴다")
+    void dropsOnlySiteIdentities() {
+        IdentityPerPersonCheck.verify(jdbc);
     }
 
 

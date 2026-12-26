@@ -30,6 +30,6 @@
 ## 기록
 
 - **status**: `accepted`
-- 날짜: 2026-12-04. 앞의 7일을 더 읽는 것은 2026-12-07 에 더했다.
+- 날짜: 2026-12-04. 앞의 7일을 더 읽는 것은 2026-12-07 에, 답의 첫 문장과 부탁한 말은 2026-12-26 에 더했다.
 - 코드: `FinishedWorkService`, `FinishedItems`
 - 스펙과 설계: [할 일 화면 스펙](../../../docs/features/chat/todo-screen/spec.md), [설계](../../../docs/features/chat/todo-screen/design.md), [작업 트리 설계](../../../docs/features/agent/work-tree/design.md)

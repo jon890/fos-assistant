@@ -37,7 +37,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 대화의 답마다 그 실행이 {@code memory_read} 로 본문을 읽은 기억을 지금 볼 수 있는 것만 내는지 확인한다. 계약은 {@code docs/features/memory/memory/flow.md} 의
- * 「답마다 참고한 기억」 이 갖는다(ADR-20261008 / memory-facts).
+ * 「답마다 참고한 기억」 이 갖는다.
  */
 @BackendIntegrationTest
 class MemoryUseServiceTest {
@@ -285,13 +285,14 @@ class MemoryUseServiceTest {
 
 
     @Test
-    @DisplayName("읽은 항목은 그 에이전트가 받지 않는 collection 과 항상 싣는 항목이면 빠진다")
+    @DisplayName("읽은 항목은 지금 작업 지식으로 옮겨졌거나 항상 싣는 항목이면 빠진다")
     void dropsReadItemsTheAgentCannotReadNow() {
-        Memory career = memory(dad, "career", MemoryRetrieval.SEARCH, "커리어");
+        Memory moved = memory(dad, "career", MemoryRetrieval.SEARCH, "옮긴 기억");
+        jdbc.update("UPDATE memory SET collection = 'task-knowledge' WHERE id = ?", moved.id());
         Memory always = memory(dad, "core", MemoryRetrieval.ALWAYS, "항상");
         Memory readable = memory(dad, "core", MemoryRetrieval.SEARCH, "읽힘");
         AgentExecution run = answeredRun(conversation, true);
-        List<Memory> reads = List.of(career, always, readable);
+        List<Memory> reads = List.of(moved, always, readable);
         for (int position = 0; position < reads.size(); position++) {
             source(run, position, "MEMORY_READ", reads.get(position), "INLINE");
         }

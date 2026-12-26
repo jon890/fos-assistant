@@ -1,0 +1,283 @@
+{
+  "backend/app/src/test/java/com/bifos/assistant/architecture/PackageLayoutRules.java": [
+    "ADR-20261015"
+  ],
+  "backend/app/src/test/java/com/bifos/assistant/chat/ControlPlaneBrowserWakeTest.java": [
+    "ADR-20261201-browser-approval-wake"
+  ],
+  "backend/app/src/test/java/com/bifos/assistant/connector/ConnectorActionServiceTest.java": [
+    "ADR-089",
+    "ADR-20261013-unknown-retry-key"
+  ],
+  "backend/app/src/test/java/com/bifos/assistant/connector/ConnectorBindingDriftTest.java": [
+    "ADR-20261009-connector-install-drift"
+  ],
+  "backend/app/src/test/java/com/bifos/assistant/connector/SpecialistAgentCreatorTest.java": [
+    "ADR-20261201-specialist-sandbox"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/chat/delivery/application/ResultDeliveryRecorder.java": [
+    "ADR-20261202-table-drop-steps"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/chat/delivery/domain/ResultDelivery.java": [
+    "ADR-20261202-table-drop-steps"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelTierService.java": [
+    "ADR-063",
+    "ADR-20261119-tier-model-names"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/ChatService.java": [
+    "ADR-063"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/ChatTurnLifecycle.java": [
+    "ADR-021"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/ChatTurnRunner.java": [
+    "ADR-090",
+    "ADR-20261214-memory-organize-all-areas"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TurnIntent.java": [
+    "ADR-20261130-room-results"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/connector/action/application/ConnectorActionDetails.java": [
+    "ADR-065",
+    "ADR-089",
+    "ADR-20261012-conversation-grant"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/connector/action/domain/ActionGrant.java": [
+    "ADR-20261202-table-drop-steps"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/connector/action/domain/ConnectorAction.java": [
+    "ADR-065",
+    "ADR-20261012-conversation-grant",
+    "ADR-20261013-unknown-retry-key",
+    "ADR-20261202-table-drop-steps"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/connector/action/domain/ControlPlaneActions.java": [
+    "ADR-20261203-money-only-approval"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/connector/action/domain/type/GrantScope.java": [
+    "ADR-20261012-conversation-grant",
+    "ADR-20261202-table-drop-steps"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/connector/approval/application/ConnectorActionLifecycle.java": [
+    "ADR-065",
+    "ADR-20261012-conversation-grant"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/connector/approval/application/ConnectorActionResultSource.java": [
+    "ADR-20261013-unknown-retry-key",
+    "ADR-20261201-browser-approval-wake"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/connector/approval/application/ConnectorActionService.java": [
+    "ADR-065",
+    "ADR-20261012-conversation-grant"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/connector/connection/domain/ConnectorBinding.java": [
+    "ADR-20261120-plugin-agent-skills"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/connector/connection/domain/ToolPolicy.java": [
+    "ADR-065",
+    "ADR-089",
+    "ADR-20261012-conversation-grant"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/connector/connection/infra/ConnectorBindingRepository.java": [
+    "ADR-20261009-connector-install-drift"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/connector/site/application/CatalogSiteOwners.java": [
+    "ADR-20261203-plugin-owned-sites"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java": [
+    "ADR-20261214-memory-organize-all-areas"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java": [
+    "ADR-20261203-personal-knowledge"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/followup/application/service/FollowUpService.java": [
+    "ADR-073"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/followup/domain/FollowUp.java": [
+    "ADR-073"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/hermes/application/port/HermesConnectorClient.java": [
+    "ADR-20261120-plugin-agent-skills"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/hermes/domain/ConnectorManifest.java": [
+    "ADR-20261013-unknown-retry-key",
+    "ADR-20261201-specialist-sandbox",
+    "ADR-20261203-plugin-owned-sites"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/hermes/domain/ConnectorTool.java": [
+    "ADR-065",
+    "ADR-089",
+    "ADR-20261012-conversation-grant"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/hermes/infra/ConnectorCatalogDecoder.java": [
+    "ADR-20261201-specialist-sandbox"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/hermes/infra/HttpHermesConnectorGuard.java": [
+    "ADR-20261013-unknown-retry-key"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpBrowserTabCalls.java": [
+    "ADR-20261201-browser-write-approval"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/SingleDelegations.java": [
+    "ADR-20261121-delegate-wait"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/McpKnowledgeTools.java": [
+    "ADR-20261203-personal-knowledge"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/memory/application/KnowledgeDocuments.java": [
+    "ADR-057",
+    "ADR-20261203-personal-knowledge"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/memory/application/MemoryOrganizing.java": [
+    "ADR-20261214-memory-organize-all-areas"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/memory/domain/MemoryEmbeddingVector.java": [
+    "ADR-20261202-table-drop-steps"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/memory/domain/entity/Memory.java": [
+    "ADR-057",
+    "ADR-20261202-table-drop-steps",
+    "ADR-20261203-personal-knowledge"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/memory/infra/MemoryEmbeddingRepository.java": [
+    "ADR-20261202-table-drop-steps"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkResultSource.java": [
+    "ADR-20261204-work-result-answer"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/proactive/check/application/ProactiveCheckInput.java": [
+    "ADR-093"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/proactive/check/application/ProactiveCheckService.java": [
+    "ADR-20261130-morning-briefing",
+    "ADR-20261203-personal-knowledge",
+    "ADR-20261214-memory-organize-all-areas"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/proactive/check/briefing/application/BriefingCheck.java": [
+    "ADR-20261130-morning-briefing"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/proactive/check/briefing/application/BriefingFinish.java": [
+    "ADR-20261130-morning-briefing"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/proactive/check/briefing/application/BriefingInstructions.java": [
+    "ADR-20261130-morning-briefing"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/proactive/check/domain/ProactiveCheck.java": [
+    "ADR-20261214-memory-organize-all-areas"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/proactive/check/memoryjob/application/KnowledgeSeedCheck.java": [
+    "ADR-20261203-personal-knowledge"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/proactive/check/memoryjob/application/MemoryJobInstructions.java": [
+    "ADR-20261203-personal-knowledge",
+    "ADR-20261214-memory-organize-all-areas"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/runtime/domain/WithheldToolContent.java": [
+    "ADR-20261203-personal-knowledge"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/task/application/TaskAgentRequests.java": [
+    "ADR-20261130-room-results",
+    "ADR-20261203-money-only-approval"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/task/application/TaskRunStarter.java": [
+    "ADR-20261130-room-results"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/task/application/TaskService.java": [
+    "ADR-079"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/task/domain/Task.java": [
+    "ADR-20261130-morning-briefing"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/usage/execution/domain/AgentExecution.java": [
+    "ADR-20261202-table-drop-steps"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/usage/tree/application/ExecutionTreeService.java": [
+    "ADR-063"
+  ],
+  "backend/core/src/main/java/com/bifos/assistant/worktree/application/WorkTreeItems.java": [
+    "ADR-20261203-money-only-approval"
+  ],
+  "backend/core/src/main/resources/application.yml": [
+    "ADR-036",
+    "ADR-079",
+    "ADR-20261008-default-toolsets",
+    "ADR-20261009-connector-install-drift",
+    "ADR-20261119-image-gen-defaults",
+    "ADR-20261120-no-local-shell",
+    "ADR-20261121-delegate-wait",
+    "ADR-20261130-morning-briefing"
+  ],
+  "backend/core/src/testFixtures/resources/memory-embedding-columns.sql": [
+    "ADR-20261202-table-drop-steps"
+  ],
+  "backend/core/src/testFixtures/resources/purge/tables.tsv": [
+    "ADR-20261203-personal-knowledge"
+  ],
+  "backend/docs/data-schema.md": [
+    "ADR-20261203"
+  ],
+  "backend/shared/src/main/java/com/bifos/assistant/shared/error/ErrorCode.java": [
+    "ADR-057",
+    "ADR-073",
+    "ADR-079",
+    "ADR-20261204-connector-setup-probes",
+    "ADR-20261204-group-model-visibility"
+  ],
+  "connectors/gmail/src/trash-tools.ts": [
+    "ADR-20261214-gmail-trash-approval"
+  ],
+  "docs/adr/ADR-20261204-api-contracts.md": [
+    "ADR-094"
+  ],
+  "docs/features/browser/profile-browser-sync/design.md": [
+    "ADR-145"
+  ],
+  "docs/features/chat/mobile-default-chat/design.md": [
+    "ADR-20261111"
+  ],
+  "docs/features/connectors/connector-policy/flow.md": [
+    "ADR-20261204-naver-blog-draft-reading"
+  ],
+  "docs/features/connectors/connector/flow.md": [
+    "ADR-20261111"
+  ],
+  "docs/features/memory/task-knowledge/design.md": [
+    "ADR-20261204"
+  ],
+  "docs/features/platform/api-contracts/design.md": [
+    "ADR-022"
+  ],
+  "hermes/docs/contract/tool-hooks.md": [
+    "ADR-20261111"
+  ],
+  "hermes/plugins/dashboard-profile-api/connector_policy.py": [
+    "ADR-065",
+    "ADR-089",
+    "ADR-20261012-conversation-grant",
+    "ADR-20261013-unknown-retry-key"
+  ],
+  "hermes/plugins/dashboard-profile-api/connector_schema.py": [
+    "ADR-089",
+    "ADR-20261013-unknown-retry-key"
+  ],
+  "hermes/plugins/dashboard-profile-api/tests/test_connector_manifest.py": [
+    "ADR-065",
+    "ADR-089",
+    "ADR-20261120-plugin-agent-skills"
+  ],
+  "hermes/tests/connectors/test_connectors_contract.py": [
+    "ADR-20261025",
+    "ADR-20261203-general-purpose-plugins"
+  ],
+  "hermes/tests/hermes_contract.py": [
+    "ADR-20261119-image-gen-defaults"
+  ],
+  "scripts/checks/plugin-versions.test.ts": [
+    "ADR-20261203-career",
+    "ADR-20261203-mail"
+  ],
+  "scripts/docs/adr-old-form.json": [
+    "ADR-068"
+  ]
+}

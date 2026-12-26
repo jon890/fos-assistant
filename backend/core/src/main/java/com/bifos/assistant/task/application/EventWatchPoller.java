@@ -231,7 +231,7 @@ public class EventWatchPoller {
 
 
     /**
-     * 사용자의 하루 발화 상한(ADR-079)에 닿았는가. 예약 작업의 발화와 모델을 부른 사건 실행을 함께 센다. 모델 없이 끝난 확인은 세지 않는다.
+     * 사용자의 하루 발화 상한에 닿았는가. 예약 작업의 발화와 모델을 부른 사건 실행을 함께 센다. 모델 없이 끝난 확인은 세지 않는다.
      */
     private boolean userDailyLimitReached(CurrentUser owner, Instant now) {
         long fired = runs.countRecentExcludingKind(owner.id(), now.minus(DAY), TaskRunStatus.SKIPPED, TaskKind.BRIEFING);

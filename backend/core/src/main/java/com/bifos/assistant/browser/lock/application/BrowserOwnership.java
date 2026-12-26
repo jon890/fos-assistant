@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.lock.application.port.BrowserOwnerLabels;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,7 +20,7 @@ import org.springframework.stereotype.Component;
  * 사용자마다 브라우저의 주인(비서, 승인한 실행, 사람, 없음)을 답한다(docs/features/browser/browser-lock/design.md 의 「주인 판정」,
  * ADR-20261208 / browser-owner).
  *
- * <p>사람 차지가 가장 앞이고, 그다음 가져오기를 막는 승인한 실행, 그다음 차례 줄의 쥔 쪽이다. 사람 차지와 승인 실행은 {@link BrowserHumanCharge} 의
+ * <p>사람 차지가 가장 앞이고, 그다음 승인한 실행, 그다음 차례 줄의 쥔 쪽이다. 사람 차지와 승인 실행은 {@link BrowserHumanCharge} 의
  * 마지막 판정을, 비서는 차례 줄의 메모리를 읽어 원격 화면의 입력마다 바로 답한다.
  */
 @Slf4j
@@ -72,12 +73,6 @@ public class BrowserOwnership {
     }
 
 
-    /** 사람이 "직접 할게요" 로 가져갔는가. DB 를 읽는다. 넘기기 카드의 사람 차지는 들지 않는다. 그 카드를 닫으며 이어 가는 길이 쓴다. */
-    public boolean taken(Long userId) {
-        return charge.read(userId).taken();
-    }
-
-
     /**
      * 화면 사건 {@code owner} 와 {@code GET /api/v1/browser} 의 {@code owner} 다(설계 「PR2 화면과 API」). 마지막 판정을 쓴다. 이름은 DB 를 읽으므로
      * 부르는 쪽이 주인이 바뀌었을 때만 부른다. 이름을 읽지 못하면 이름 없이 주인만 보낸다.
@@ -93,6 +88,15 @@ public class BrowserOwnership {
     }
 
 
+    /**
+     * 카드가 넘긴 화면이 이미 없는가. 카드가 뜬 뒤 다른 일이 브라우저를 새로 받았거나 브라우저를 다시 켰으면 참이다. 그 카드는 화면을 다시 열어도 사람 차지가 되지 않아 입력을 받지 못한다. 마지막 판정을 쓰고, 카드를 읽지 못하면 거짓이다.
+     */
+    public boolean screenPassed(Long userId, UUID card) {
+        Instant since = charge.cached(userId).startedAt();
+        return since != null && named(() -> labels().handedAt(userId, card)).filter(at -> at.isBefore(since)).isPresent();
+    }
+
+
     /** 쥔 열쇠다. 화면이 이름을 다시 읽을지 정한다. */
     public Optional<String> holder(Long userId) {
         return turns.holder(userId);
@@ -101,8 +105,8 @@ public class BrowserOwnership {
 
     private BrowserOwnerView humanView(Long userId) {
         HumanCharge known = charge.cached(userId);
-        if (known.taken() || known.startedAt() == null) {
-            return new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.TAKEN, null, 0);
+        if (known.startedAt() == null) {
+            return new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.HANDED, null, 0);
         }
         return named(() -> labels().handed(userId, known.startedAt(), known.activeAt()))
             .map(handed -> new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.HANDED, handed.work(), handed.more()))
@@ -134,8 +138,14 @@ public class BrowserOwnership {
     }
 
 
+    /** 사람이 카드에서 원격 화면을 열었다. 카드 종류와 상관없이 이때부터 10분을 다시 세고 주인을 다시 읽어, 뜬 지 오래된 카드의 화면에도 입력이 들어가게 한다. 승인한 실행이 도는 동안은 보기 전용으로 연다. */
+    public void screenOpened(Long userId) {
+        charge.screenOpened(userId);
+    }
+
+
     /**
-     * 사람이 원격 화면에 마지막으로 입력한 시각이다. 어느 화면으로 넣었든 세고, 브라우저를 돌려주거나 카드가 닫혀도 지우지 않는다. 서버가 켜진 뒤 입력이 없었으면 빈 값이다.
+     * 사람이 원격 화면에 마지막으로 입력한 시각이다. 어느 화면으로 넣었든 세고, 카드가 닫혀도 지우지 않는다. 서버가 켜진 뒤 입력이 없었으면 빈 값이다.
      */
     public Optional<Instant> lastHumanInput(Long userId) {
         return turns.lastHumanInput(userId);

@@ -8,7 +8,7 @@ import org.springframework.validation.annotation.Validated;
  * 대화에 올리는 사진을 어디에 얼마나 둘지 정한다.
  *
  * <p>{@code root} 에 기본값을 두지 않는다. 기본값이 있으면 공유 디렉터리를 붙이지 않은 채 배포해도
- * 기동이 성공하고, 사진이 컨테이너 안에만 쌓여 에이전트가 보지 못한다. 근거는 ADR-020 에 있다.
+ * 기동이 성공하고, 사진이 컨테이너 안에만 쌓여 에이전트가 보지 못한다.
  *
  * @param root 사진을 두는 디렉터리 루트. Control Plane 컨테이너에서 보이는 경로다. 비어 있으면 기동을
  * 멈춘다

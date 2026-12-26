@@ -405,7 +405,7 @@ public final class ArchitectureRules {
         "deploy", Map.of("DeployPause", "deploy_pause"),
         "feedback", Map.of("FeedbackEvent", "decision_feedback_event"),
         "memory", Map.of(
-            "Memory", "memory", "MemoryCapture", "memory_capture", "MemoryRevision", "memory_revision",
+            "Memory", "memory", "MemoryEmbedding", "memory", "MemoryCapture", "memory_capture", "MemoryRevision", "memory_revision",
             "MemoryRevisionId", ""),
         "orchestration.trace", Map.of("HermesSessionBinding", "hermes_session_binding"),
         "proactive.seed", Map.of("KnowledgeSeed", "knowledge_seed"),
@@ -517,7 +517,10 @@ public final class ArchitectureRules {
                         String entityPackage = root + "." + feature + ".domain.entity";
                         for (var owner : OWNED_PERSISTENT_TYPES.get(feature).entrySet()) {
                             String key = feature + "." + owner.getKey();
-                            boolean ownsTable = !owner.getValue().isEmpty() && item.tryGetAnnotationOfType(Table.class)
+                            // 한 표를 나눠 매핑한 다른 소유 타입은 그 타입의 차례에 센다
+                            boolean other = !item.getSimpleName().equals(owner.getKey())
+                                && owner.getValue().equals(OWNED_PERSISTENT_TYPES.get(feature).get(item.getSimpleName()));
+                            boolean ownsTable = !owner.getValue().isEmpty() && !other && item.tryGetAnnotationOfType(Table.class)
                                 .map(table -> table.name().equals(owner.getValue())).orElse(false);
                             boolean named = item.getEnclosingClass().isEmpty() && item.getSimpleName().equals(owner.getKey());
                             if (ownsTable) {

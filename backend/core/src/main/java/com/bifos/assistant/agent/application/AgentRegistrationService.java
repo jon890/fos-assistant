@@ -39,8 +39,7 @@ public class AgentRegistrationService {
 
 
     /**
-     * 이미 있는 profile 을 에이전트로 등록한다. 커밋한 뒤 요청 밖에서 운영 설정의 기본 도구를 켠다(ADR-20261203 /
-     * open-tool-tiers). 그룹 공개로 등록하면 그룹 공개에 켤 수 없는 도구는 빠진다. 이미 켜진 실행 공간 도구는 커밋 전에 이 에이전트의
+     * 이미 있는 profile 을 에이전트로 등록한다. 커밋한 뒤 요청 밖에서 운영 설정의 기본 도구를 켠다. 그룹 공개로 등록하면 그룹 공개에 켤 수 없는 도구는 빠진다. 이미 켜진 실행 공간 도구는 커밋 전에 이 에이전트의
      * 실행 공간 키로 다시 저장한다.
      */
     @Transactional
@@ -88,7 +87,7 @@ public class AgentRegistrationService {
 
 
     /**
-     * 에이전트의 사용 여부와 공개 범위, 주소를 고친다. 주인은 바꾸지 못한다(ADR-20261205 / no-owner-change).
+     * 에이전트의 사용 여부와 공개 범위, 주소를 고친다. 주인은 바꾸지 못한다.
      *
      * <p>연결이 붙은 에이전트는 그룹으로 바꾸지 못한다(ADR-20261204 / connector-binding). 바인딩은 에이전트 행을 잠근 뒤에 읽는다. 잠금은 경합하면 곧바로
      * {@code AGENT_BUSY} 로 거절하므로 붙이기가 잠금을 쥔 동안에는 이 수정이 거절되고, 이 수정이 먼저 잠그면 붙이기가 기다렸다가
@@ -104,7 +103,7 @@ public class AgentRegistrationService {
 
     private Agent updateLocked(String code, AgentRevision revision) {
         Agent agent = requireAgentForUpdate(code);
-        // 주인은 바꾸지 못한다. 그룹으로 바꿔도 지금 주인이 남는다(ADR-033).
+        // 주인은 바꾸지 못한다. 그룹으로 바꿔도 지금 주인이 남는다.
         Long ownerId = agent.ownerUserId();
         if (revision.visibility() == AgentVisibility.PRIVATE && ownerId == null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "a private agent needs an owner");

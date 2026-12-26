@@ -80,12 +80,6 @@ VALUES (900000001, 'DONE', 0, 900000001, '2020-01-01 00:00:00');
 INSERT INTO user_data_key (id, user_id, kek_id, wrapped_key, created_at)
 VALUES (900000001, 900000001, 'coverage-900000001', 'coverage-900000001', '2020-01-01 00:00:00');
 
-INSERT INTO agent_memory_collection (agent_id, collection, created_at)
-VALUES (900000001, 'coverage-900000001', '2020-01-01 00:00:00');
-
-INSERT INTO agent_memory_collection_change (id, agent_id, collection, change_type, changed_by_user_id, changed_at)
-VALUES (900000001, 900000001, 'coverage-900000001', 'GRANTED', 900000001, '2020-01-01 00:00:00');
-
 INSERT INTO connector_action (id, public_id, user_id, connector_id, hermes_tool, decision, passed, status, origin_execution_id, conversation_id, dedupe_key, args_json, args_sha256, result_text, created_at, check_tree)
 VALUES (900000001, UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 'coverage-900000001', 'coverage-900000001', 'ALLOWED', 1, 'EXECUTED', 900000001, 900000001, 'coverage-900000001', '{"private":"지울 인자"}', 'coverage-900000001', '지울 결과', '2020-01-01 00:00:00', 1);
 
@@ -162,3 +156,9 @@ VALUES (900000001, 900000001, 'coverage-900000001', LPAD('1', 64, '0'), 1, NULL)
 
 INSERT INTO work_log (id, public_id, user_id, agent_id, agent_name, conversation_public_id, execution_id, kind, target, summary, source_key, occurred_at, raw_sealed, raw_key_id)
 VALUES (900000001, UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 900000001, 'coverage-900000001', UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 'WRITE', 'coverage-900000001', 'coverage-900000001', 'coverage-900000001', '2020-01-01 00:00:00', 'v1.coverage', 900000001);
+
+INSERT INTO user_site_notice (user_id, kind, site)
+VALUES (900000001, 'KEEP', 'coverage-900000001');
+
+INSERT INTO user_purchase_reach (user_id, site, stage, reached_at)
+VALUES (900000001, 'coverage-900000001', 'ITEM', '2020-01-01 00:00:00');

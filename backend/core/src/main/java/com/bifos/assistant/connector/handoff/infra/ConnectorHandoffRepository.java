@@ -118,28 +118,6 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
         @Param("rootId") Long rootId, @Param("since") Instant since);
 
 
-    /** 그 하위 작업의 실행이 띄운 그 단계의 열린 넘기기가 있는가. 브라우저 차례 줄이 로그인을 기다리는 하위 작업의 차례를 쥘지 본다. */
-    @Query("""
-            select count(a) > 0 from ConnectorAction a
-            where a.handoff.need = :need and a.handoff.closedAt is null
-              and exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId)
-            """)
-    boolean existsOpenOfSubtask(@Param("subtaskId") Long subtaskId, @Param("need") HandoffNeed need);
-
-
-    /** 그 루트 실행 트리의 하위 작업이 아닌 실행이 띄운 그 단계의 열린 넘기기가 있는가. 닫힌 turn 이 로그인을 기다리며 차례를 쥘지 본다. */
-    @Query("""
-            select count(a) > 0 from ConnectorAction a
-            where a.handoff.need = :need and a.handoff.closedAt is null
-              and exists (
-                select e.id from AgentExecution e
-                where e.id = a.originExecutionId and e.userId = a.userId and e.subtaskId is null
-                  and (e.id = :rootId or e.rootExecutionId = :rootId)
-              )
-            """)
-    boolean existsOpenInTree(@Param("rootId") Long rootId, @Param("need") HandoffNeed need);
-
-
     /** 같은 작업의 이전 시도와 현재 시도가 다시 위임한 실행을 구분한다. 부모는 자식보다 먼저 저장된다. */
     default boolean inCurrentAttempt(Long subtaskId, Long originId) {
         Long current = currentRun(subtaskId);
@@ -249,13 +227,17 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     List<ConnectorAction> findOpenOfNeeds(@Param("needs") Collection<HandoffNeed> needs);
 
 
-    /** 열린 결제 카드에 연결된 탭이다. 기동 점검이 사람이 쓰는 창을 닫지 않도록 한다. */
+    /**
+     * 열린 결제 카드에 연결된 탭이다. 기동 점검이 사람이 쓰는 창을 닫지 않도록 한다. 주문서는 {@code HUMAN_STEP} 으로 넘기므로, 게시나 전송 앞에서 멈춘 같은 종류의 카드와
+     * 결제 묶음으로 가린다.
+     */
     @Query("""
             select distinct a.handoff.tab from ConnectorAction a
-            where a.userId = :userId and a.handoff.need in :needs
+            where a.userId = :userId
+              and (a.handoff.need in (PAYMENT, PAYMENT_AUTH) or a.handoff.need = HUMAN_STEP and a.paymentRootId is not null)
               and a.handoff.closedAt is null and a.handoff.tab is not null
             """)
-    Set<String> findOpenTabs(@Param("userId") Long userId, @Param("needs") Collection<HandoffNeed> needs);
+    Set<String> findOpenPaymentTabs(@Param("userId") Long userId);
 
 
     /** 대화에서 그 시각 전에 적혀 아직 닫히지 않은 그 단계의 넘기기다. 기동 뒤 점검이 알림이 빠진 넘기기를 고른다. */
