@@ -75,9 +75,14 @@ export function passRate(passed: number, ran: number): number {
   return ran === 0 ? 0 : Math.round((passed / ran) * 100);
 }
 
-function difference(value: number, format: (size: number) => string): string {
-  if (value === 0) return "앞 기간과 같아요";
-  return `앞 기간보다 ${value > 0 ? "+" : "-"}${format(Math.abs(value))}`;
+/** 견준 값의 차이다. `base` 는 무엇과 견줬는지다. */
+export function difference(
+  value: number,
+  format: (size: number) => string,
+  base: "앞 기간" | "지난번" = "앞 기간",
+): string {
+  if (value === 0) return `${base}과 같아요`;
+  return `${base}보다 ${value > 0 ? "+" : "-"}${format(Math.abs(value))}`;
 }
 
 export type TotalsChange = {
@@ -127,7 +132,8 @@ export function totalsChange(
   };
 }
 
-function modelName(model: ServedModel): string {
+/** 모델 하나의 이름이다. 제공사, 모델, 강도 가운데 남은 것만 잇는다. */
+export function modelName(model: ServedModel): string {
   return [
     providerLabel(model.provider),
     model.model ?? "모델 모름",

@@ -217,7 +217,7 @@ JSON 은 버전 번호 `v` 를 갖는다. 화면과 Control Plane 이 모르는 
 | PR1 | [먼저 살펴보기 README](../proactive/flow.md) 의 "대화에 남는 것" | 요약 알림 줄을 결과 메시지로 바꾸고, 남기는 때를 다섯 칸 판정으로 고친다 |
 | PR1 | [지난 대화 정리 설계](../../chat/history-removal/design.md) 의 "기본 대화의 요약 알림 줄(PR1)" | 이 설계로 바뀌었다는 줄을 단다 |
 | PR1 | [ADR-20261203 / check-run-spot](../../../adr/ADR-20261203-check-run-spot.md) | 개정 줄: 결과는 요약 알림 줄 대신 결과 메시지로 남고, 자세히 보기에 검사를 마친 블록의 렌더링을 둔다. 모델의 답 전문은 지금처럼 옮기지 않는다 |
-| PR1 | [ADR-20261130 / room-results](../../../adr/ADR-20261130-room-results.md) | 개정 줄: 살펴보기의 옮긴 줄은 결과 메시지가 바꾼다(PR1, PR2). 보관함 대화의 옮긴 줄은 그대로다 |
+| PR1 | [기본 대화 규칙](../../chat/single-chat-ui/README.md#정한-규칙) | 개정 줄: 살펴보기의 옮긴 줄은 결과 메시지가 바꾼다(PR1, PR2). 보관함 대화의 옮긴 줄은 그대로다 |
 | PR1 | [개인 지식 그래프 설계](../personal-knowledge/design.md) 의 근거 지식 문서 | 근거 이름은 요약 알림 줄 대신 결과 메시지의 줄 종류 하나와 링크 종류 하나(`/memory?memory=<번호>`)로 더한다. 그 PR 이 화면의 줄 종류와 링크 종류도 함께 더한다 |
 | PR1 | [ADR-081](../../../../backend/docs/adr/ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md) | 개정 줄: 단추 살펴보기도 새로 알릴 것이 없으면 기본 대화에 남기지 않는다(스펙 DECISION10). 점검 자리에서 승인 뒤 이어진 답은 블록이 없어도 앞부분을 보인다(스펙 DECISION29, PR2) |
 | PR1 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 옮긴 줄 설명 | 옮긴 줄은 `[옮긴 결과] ` 와 `[결과 메시지] ` 두 머리로 알아본다고 고친다 |

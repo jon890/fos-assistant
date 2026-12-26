@@ -35,7 +35,7 @@ pnpm 서명 확인이 실패하면 저장소 루트에서 `node scripts/dev/chec
 # cwd: web/
 pnpm lint
 pnpm format:check
-# 계약 타입과 테마 팩의 CSS 를 만들고 빌드와 개발 서버가 남긴 라우트 타입을 지운 뒤 현재 라우트 타입을 다시 만든다.
+# 계약 타입과 테마 팩, 아바타 팩의 생성물을 만들고 빌드와 개발 서버가 남긴 라우트 타입을 지운 뒤 현재 라우트 타입을 다시 만든다.
 pnpm typecheck
 pnpm test:node
 # 관련 spec 은 Ready PR 의 CI 가 골라 돌린다. 로컬에서는 실패한 spec 을 고칠 때만 돌린다(루트 「로컬 검사와 PR」)

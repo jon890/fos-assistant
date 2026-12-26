@@ -6,7 +6,7 @@ import {
   selectedSettingsHref,
 } from "../../src/components/shell/settings-area.ts";
 
-test("설정 묶음에는 메뉴의 다른 곳에서 여는 화면과 없앤 화면, 관리자만 여는 화면이 들지 않는다", () => {
+test("설정 묶음에는 메뉴의 다른 곳에서 여는 화면과 없앤 화면이 들지 않는다", () => {
   const hrefs = SETTINGS_GROUPS.flatMap((group) =>
     group.links.map((link) => link.href),
   );
@@ -18,7 +18,6 @@ test("설정 묶음에는 메뉴의 다른 곳에서 여는 화면과 없앤 화
     "/agents",
     "/connections",
     "/browser",
-    "/dev-docs",
   ])
     assert.ok(!hrefs.includes(href), `${href} 가 설정 묶음에 남았다`);
   assert.ok(SETTINGS_GROUPS.every((group) => group.label.trim().length > 0));

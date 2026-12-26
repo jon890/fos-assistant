@@ -272,7 +272,7 @@ flowchart TD
 | PR2 | 서버 쪽(`connectors/`) | 코드 리뷰 도구 넷, 스킬의 리뷰 절, 테스트, 사용 사례, 바뀐 점 조각(`minor`), 문서의 PR2 줄 |
 
 PR1 이 `connectors/` 와 `backend/` 를 함께 바꾸지만 둘 다 서버 쪽 층이고 `backend/` 변경은 판정 하나, 응답 칸 하나와 그 테스트다. 웹 변경은 "PR1 화면" 으로 나눈다.
-PR1 은 `oauth` 선언을 가진 새 플러그인이라 위험 라벨을 ADR-20261102 4절의 기준표로 고르고, 기능 루프 PR 로 독립 verify 를 받는다.
+PR1 은 `oauth` 선언을 가진 새 플러그인이라 위험 라벨을 [리뷰 기준의 위험 라벨 표](../../../code-review.md#위험-라벨마다-더-볼-것)로 고르고, 기능 루프 PR 로 독립 verify 를 받는다.
 
 ## 문서와 ADR
 
@@ -305,5 +305,5 @@ PR1 은 `oauth` 선언을 가진 새 플러그인이라 위험 라벨을 ADR-202
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION8 | architecture(areas: security) | 필요 없음. [ADR-20261120 / connector-oauth](../../../adr/ADR-20261120-connector-oauth.md) 의 제공자 계약을 바꾸지 않고, 이미 있는 건너뛰기 판정의 조건 하나를 넓힌다 | [연결 단추 설계](../connector-oauth/design.md)의 "취소 범위" |
+| DECISION8 | architecture(areas: security) | 필요 없음. [ADR-20261120 / connector-oauth](../../../../connectors/docs/adr/ADR-20261120-connector-oauth.md) 의 제공자 계약을 바꾸지 않고, 이미 있는 건너뛰기 판정의 조건 하나를 넓힌다 | [연결 단추 설계](../connector-oauth/design.md)의 "취소 범위" |
 | DECISION1~DECISION7, DECISION9 | architecture | 필요 없음. 플러그인 안의 선택이고 되돌릴 때 외부 계약이 바뀌지 않는다 | 이 설계, 구현 뒤에는 `connectors/github/assistant.json` 과 플러그인 문서 |
