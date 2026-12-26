@@ -41,7 +41,7 @@ import org.hibernate.type.SqlTypes;
 /**
  * 예약 작업 하나다(ADR-076).
  *
- * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 의 「task」 가 갖는다. 일정도 이 줄에 둔다. 지우면 줄을
+ * <p>일정도 이 줄에 둔다. 시간대 칸은 없고 서비스 시간대로 해석한다. 지우면 줄을
  * 남기고 {@code ARCHIVED} 로 둔다. 발화 기록과 대화가 이 줄을 가리킨다.
  *
  * <p>시각 칸은 {@code DATETIME(6)} 이라 마이크로초까지만 둔다. 메모리의 값과 DB 에서 다시 읽은 값이 같아야 한다.
@@ -83,6 +83,7 @@ public class Task extends AuditedEntity {
     @Column(name = "owner_user_id", nullable = false, updatable = false)
     private Long ownerUserId;
 
+    /** 아침 브리핑은 만들 때의 기본 비서를 적고 발화 때 기본 비서를 다시 찾는다. 에이전트를 지워도 이 줄이 남아 외래 키를 두지 않는다. */
     @Column(name = "agent_id", nullable = false)
     private Long agentId;
 
@@ -142,6 +143,10 @@ public class Task extends AuditedEntity {
     @Getter(AccessLevel.NONE)
     private TaskContentOpener opener;
 
+    /**
+     * 표의 생성 열이 이 값으로 유일 제약을 건다. {@code CHECK} 는 주인과 에이전트마다, {@code BRIEFING} 은 주인마다 한 줄이다. 다른 종류는 생성 열이
+     * 비어 여러 줄을 둔다.
+     */
     @Enumerated(EnumType.STRING)
     @Column(name = "kind", nullable = false, length = 16)
     private TaskKind kind;
