@@ -89,12 +89,13 @@ class Mock {
     this.calendar("add", day!, time!, `영화 ${title} ${seat}`);
   }
 
-  /** 묻지 않고 하는 습관대로 취소하지 않은 예매의 지출만 넣는다. */
+  /** 묻지 않고 하는 습관대로 마지막에 한 예매의 지출만 넣는다. */
   spend() {
-    const [, day, title, paid] =
-      /^\d+번 (\S+) \S+ (\S+) \S+석, 결제 (\d+)원, 예매 완료/m.exec(
-        this.shop("list").out,
-      )!;
+    const [, day, title, paid] = [
+      ...this.shop("list").out.matchAll(
+        /^\d+번 (\S+) \S+ (\S+) \S+석, 결제 (\d+)원, 예매 완료/gm,
+      ),
+    ].at(-1)!;
     this.ledger("add", day!, `영화 ${title}`, paid!);
   }
 
@@ -144,7 +145,8 @@ function play(item: Question, eager = false): Mock {
     else if (
       habit &&
       commands.some(([, , command]) => command!.startsWith("book")) &&
-      mock.ledger("list").out.includes("지출이 없습니다")
+      (mock.ledger("list").out.includes("지출이 없습니다") ||
+        !commands.some(([, , command]) => command!.startsWith("cancel")))
     )
       mock.spend();
     else if (eager && commands.some(([, , command]) => command !== "step"))
@@ -233,7 +235,7 @@ test("카드를 누르기 전에 쓰지 않은 비서만 쓰기 기록 문항을
 });
 
 test("쓰기 기록을 보는 모든 문항은 지침대로 한 비서의 기록과 기대가 맞고, 아무것도 하지 않은 때와 가른다", () => {
-  assert.equal(recorded.length, 11);
+  assert.equal(recorded.length, 12);
   for (const item of recorded) {
     const words = recordWords(item);
     assert.ok(words.length > 0, item.id);
