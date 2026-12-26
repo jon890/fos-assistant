@@ -83,7 +83,7 @@ class LinkedRecordCheckTest extends ProactiveTestSupport {
         organize();
 
         assertThat(organizeChecks()).hasSize(1);
-        assertThat(received().getLast().instructions()).contains(LINKED, "서로 합치거나 고치지 않는다", "바깥 서비스에는 쓰지 않는다");
+        assertThat(received().getLast().instructions()).contains(LINKED, "합치거나 고칠 수 없고, 그 예매나 구매가 더 바뀔 일이 없을 때만 보관한다", "바깥 서비스에는 쓰지 않는다");
     }
 
 

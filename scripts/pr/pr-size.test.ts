@@ -11,10 +11,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  GRADES,
   LAYER_MIX_LINES,
-  MAX_FILES,
-  MAX_LINES,
-  MAX_TOTAL_LINES,
   area,
   category,
   classify,
@@ -24,6 +22,7 @@ import {
   report,
 } from "./pr-size.mjs";
 
+const { production: MAX_LINES } = GRADES.D;
 type Size = { production: number; total: number; files: number };
 
 const SCRIPT = new URL("./pr-size.mjs", import.meta.url).pathname;
@@ -147,29 +146,31 @@ const small = { production: 0, total: 0, files: 0 };
 const codesOf = (verdict: { warnings: { code: string }[] }) =>
   verdict.warnings.map(({ code }) => code);
 
-test("운영 코드 줄, 전체 줄, 파일 수가 기준과 같으면 보통이고 하나라도 넘으면 큼이다", () => {
-  const limit = {
-    production: MAX_LINES,
-    total: MAX_TOTAL_LINES,
-    files: MAX_FILES,
-  };
-  assert.deepEqual(limit, { production: 1600, total: 3000, files: 100 });
-  assert.deepEqual(classify(limit), {
-    grade: "보통",
-    large: false,
-    warnings: [],
-  });
-  for (const key of ["production", "total", "files"] as const) {
-    const verdict = classify({ ...small, [key]: limit[key] + 1 });
-    assert.equal(verdict.grade, "큼", key);
-    assert.equal(verdict.large, true, key);
-    assert.deepEqual(codesOf(verdict), ["over_limit"]);
-    assert.match(
-      verdict.warnings[0].message,
-      new RegExp(`${limit[key] + 1}(줄|개)\\(기준 ${limit[key]}\\1\\)`),
-    );
-    assert.match(verdict.warnings[0].message, /크기 예외: <까닭>/);
+test("운영 코드 줄, 전체 줄, 파일 수를 모두 보고 A 부터 D 까지 등급을 매긴다", () => {
+  const cases: [number, number, number, string][] = [
+    [400, 1600, 20, "A"],
+    [401, 401, 1, "B"],
+    [0, 1601, 1, "C"],
+    [1, 1, 21, "B"],
+    [800, 1600, 40, "B"],
+    [801, 801, 1, "C"],
+    [401, 1601, 1, "C"],
+    [1, 1, 41, "C"],
+    [1600, 3000, 100, "C"],
+    [1601, 1601, 1, "D"],
+    [0, 3001, 1, "D"],
+    [0, 0, 101, "D"],
+  ];
+  for (const [production, total, files, grade] of cases) {
+    const verdict = classify({ production, total, files });
+    assert.equal(verdict.grade, grade, `${production} ${total} ${files}`);
+    assert.deepEqual(codesOf(verdict), grade === "D" ? ["over_limit"] : []);
+    assert.equal(verdict.over.length, grade === "D" ? 1 : 0);
   }
+  const { message } = classify({ production: 1601, total: 3001, files: 1 })
+    .warnings[0];
+  assert.match(message, /운영 코드 1601줄\(기준 1600줄\), 전체 3001줄/);
+  assert.match(message, /크기 예외: <까닭>/);
 });
 
 test("층 섞임은 등급과 상관없이 두 층이 모두 클 때만 경고한다", () => {
@@ -180,7 +181,7 @@ test("층 섞임은 등급과 상관없이 두 층이 모두 클 때만 경고�
   );
   const mixed = classify(small, { server: over, web: over });
   assert.deepEqual(codesOf(mixed), ["layer_mix"]);
-  assert.equal(mixed.grade, "보통");
+  assert.equal(mixed.grade, "A");
 });
 
 test("잘못된 numstat는 조용히 통과시키지 않는다", () => {
@@ -242,7 +243,7 @@ test("공통 조상부터 세므로 base의 새 변경은 포함하지 않고 �
       boundary.stdout.includes(`운영 코드 ${MAX_LINES}줄`),
       boundary.stdout,
     );
-    assert.match(boundary.stdout, /^PR 크기: 보통/);
+    assert.match(boundary.stdout, /^PR 크기: C/);
     assert.doesNotMatch(boundary.stdout, /경고|나눌 경계 후보/);
     writeFileSync(join(cwd, "large.ts"), "change\n".repeat(MAX_LINES + 1));
     git("add", ".");
@@ -254,13 +255,10 @@ test("공통 조상부터 세므로 base의 새 변경은 포함하지 않고 �
       env: CLI_ENV,
     });
     assert.equal(over.status, 0, over.stderr);
-    assert.match(over.stdout, /^PR 크기: 큼/);
-    assert.match(over.stdout, /^경고: PR 이 큽니다: 운영 코드/m);
-    // 열린 PR 을 조회할 수 없는 저장소다. 전체 크기로 판정하고 그렇다고 적는다.
-    assert.match(
-      over.stdout,
-      /겹치는지 알 수 없어 전체 크기로 판정했다\(열린 PR 목록을 읽지 못함\)/,
-    );
+    assert.match(over.stdout, /^PR 크기: D/);
+    assert.match(over.stdout, /^경고: PR 크기가 D 입니다: 운영 코드/m);
+    // 열린 PR 을 조회할 수 없는 저장소다. 등급은 그대로 매긴다.
+    assert.match(over.stderr, /먼저 머지할 PR 을 찾지 못했다/);
     assert.doesNotMatch(over.stderr, /::warning::/);
     const ci = spawnSync("node", [SCRIPT, head], {
       cwd,
@@ -268,7 +266,7 @@ test("공통 조상부터 세므로 base의 새 변경은 포함하지 않고 �
       env: { ...CLI_ENV, GITHUB_ACTIONS: "true" },
     });
     assert.equal(ci.status, 0, ci.stderr);
-    assert.match(ci.stderr, /^::warning::PR 이 큽니다/m);
+    assert.match(ci.stderr, /^::warning::PR 크기가 D 입니다/m);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
@@ -340,15 +338,10 @@ test("JSON 계약과 phase, 이동, 폴더 후보를 실제 git diff로 확인�
     assert.equal(result.status, 0, result.stderr);
     const json = report(base, "HEAD", cwd, null);
     assert.deepEqual(JSON.parse(result.stdout), json);
-    assert.equal(json.schema_version, 3);
-    assert.equal(json.grade, "큼");
-    assert.deepEqual(json.limits, {
-      production: MAX_LINES,
-      total: MAX_TOTAL_LINES,
-      files: MAX_FILES,
-    });
-    assert.equal(json.overlap.status, "skipped");
-    assert.deepEqual(json.overlap.full, json.size);
+    assert.equal(json.schema_version, 4);
+    assert.equal(json.grade, "D");
+    assert.deepEqual(json.limits, GRADES);
+    assert.deepEqual(json.merge_first, []);
     assert.equal(json.size.production, MAX_LINES + 2);
     // 옮기기만 한 파일은 세지 않는다. App.java, page.tsx, 계획서 셋이다.
     assert.equal(json.size.files, 5);
@@ -398,8 +391,12 @@ test("JSON 계약과 phase, 이동, 폴더 후보를 실제 git diff로 확인�
       encoding: "utf8",
       env: CLI_ENV,
     });
-    for (const kind of ["phase", "move", "area"])
-      assert.ok(text.stdout.includes(`- ${kind}:`));
+    for (const name of [
+      "tasks/plan-test/phase-01.md (",
+      "옮기기만 한 파일 1개",
+      "backend/chat (",
+    ])
+      assert.ok(text.stdout.includes(`- ${name}`), name);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

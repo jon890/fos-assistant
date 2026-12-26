@@ -462,7 +462,7 @@ public class BrowserRelogin {
             logins.park(entry);
             return new Relogin(ReloginOutcome.NO_LOGIN_SCREEN, null, false, site, LoginStep.UNKNOWN, last.progress(), entry.tab);
         }
-        SavedLoginReason reason = fill.result(userId, site, last);
+        SavedLoginReason reason = fill.result(entry, site, last);
         if (last.step() == LoginStep.DONE) {
             logins.discard(entry);
             log.info("relogin finished site={}", site);
@@ -526,6 +526,12 @@ public class BrowserRelogin {
         } catch (CompletionException ex) {
             return Relogin.skipped(site);
         }
+    }
+
+
+    /** 사람이 카드에서 원격 화면을 연 횟수다. 다시 로그인을 부르기 전의 값과 다르면 그사이 사람이 화면을 열었다. */
+    public long screenOpens(Long userId) {
+        return owners.screenOpens(userId);
     }
 
 

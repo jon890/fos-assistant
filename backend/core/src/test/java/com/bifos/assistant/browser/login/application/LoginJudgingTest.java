@@ -243,6 +243,21 @@ class LoginJudgingTest {
 
 
     @Test
+    @DisplayName("비서가 다시 로그인하는 사이 사람이 카드의 화면을 열었으면 승인 화면의 기기 기억을 켜지 않는다")
+    void openedScreenDoesNotTurnOnRemember() {
+        BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+        LoginEntry entry = keepEntry(true);
+        entry.taken = () -> true;
+
+        keepJudging(JudgeDoubles.screens(), "{\"login\": true, \"stage\": \"approval\", \"guide\": [0], \"keep\": 1}", driver)
+            .card(entry, "T1", form(), true);
+
+        verify(driver, never()).keep(any(), any(), anyBoolean());
+        assertThat(entry.keptSites).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("사람이 원격 화면을 쥔 동안에는 우리가 제출한 뒤라도 승인 화면의 기기 기억과 유지 질문을 누르지 않는다")
     void screenHeldPressesNothing() {
         BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
