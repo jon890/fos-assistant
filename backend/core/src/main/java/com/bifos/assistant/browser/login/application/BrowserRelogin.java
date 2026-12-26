@@ -529,6 +529,12 @@ public class BrowserRelogin {
     }
 
 
+    /** 사람이 카드에서 원격 화면을 연 횟수다. 다시 로그인을 부르기 전의 값과 다르면 그사이 사람이 화면을 열었다. */
+    public long screenOpens(Long userId) {
+        return owners.screenOpens(userId);
+    }
+
+
     /** 다시 로그인한 뒤 멈춘 탭을 새로 고친다. 에이전트 도구가 같은 탭을 다시 읽기 전에 쓴다. 던지지 않는다. */
     public void reload(BrowserKey browserKey, String tab) {
         try {

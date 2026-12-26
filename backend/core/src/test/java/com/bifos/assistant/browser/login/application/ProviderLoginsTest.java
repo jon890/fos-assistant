@@ -2683,6 +2683,24 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("비서가 기억한 방식으로 다시 로그인하려는데 그 사이 사람이 카드의 화면을 열었으면 간편 로그인 단추를 누르지 않는다")
+    void openedScreenStopsProviderPress() {
+        remembered(LABEL);
+        // 방식을 정하고 시도를 센 뒤, 단추를 누르기 전에 사람이 화면을 열었다
+        doAnswer(call -> {
+            when(humans.screenOpens(OWNER)).thenReturn(1L);
+            return null;
+        }).when(saved).markAttempt(eq(OWNER), anyString());
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 45L);
+
+        verify(saved).markAttempt(eq(OWNER), anyString());
+        assertThat(result.done()).isFalse();
+        assertThat(service.requests(Action.PRESS)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("이미 단추를 누른 진행 기록에 다시 와도 누르지 않고, 같은 글의 단추가 없으면 누르지 않고 선택지를 돌려준다")
     void pressesOnceAndOnlyExistingLabel() {
         LoginCardState missing = choose("없는로 로그인");

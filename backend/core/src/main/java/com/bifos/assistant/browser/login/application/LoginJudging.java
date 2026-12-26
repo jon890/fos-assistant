@@ -827,8 +827,8 @@ public class LoginJudging {
      * 「켜고 누르는 경계」 5). 서버가 눌러 켰으면 켠 사이트에 넣은 화면의 등록 도메인을 더한다. 던지지 않는다.
      */
     KeepPress keep(LoginEntry entry, String tab, JudgeSlot.Result result) {
-        // 사람이 원격 화면을 쥔 동안에는 서버가 아무것도 누르지 않는다(login-keep 스펙 REQ4)
-        if (!entry.submittedInFlow() || entry.screenHeld) {
+        // 사람이 원격 화면을 쥔 동안에는 서버가 아무것도 누르지 않는다(login-keep 스펙 REQ4). 다시 로그인하는 사이 사람이 카드의 화면을 열었을 때도 같다
+        if (!entry.submittedInFlow() || entry.screenHeld || entry.taken.getAsBoolean()) {
             return KeepPress.NONE;
         }
         return press(entry, tab, result, false);

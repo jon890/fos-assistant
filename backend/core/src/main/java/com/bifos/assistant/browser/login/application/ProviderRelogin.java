@@ -97,6 +97,12 @@ public class ProviderRelogin {
             fill.record(userId, entry.site, SavedLoginEvent.FAILED, SavedLoginReason.TIMEOUT);
             return stopped(new Relogin(ReloginOutcome.FAILED, SavedLoginReason.TIMEOUT, false, entry.site, LoginStep.UNKNOWN, null, null), chosen);
         }
+        if (pressed.isEmpty() && entry.taken.getAsBoolean()) {
+            // 사람이 카드의 화면을 열어 누르지 않았다. 단추가 없는 것이 아니므로 다음 방식도 해 보지 않는다
+            logins.discard(entry);
+            fill.record(userId, entry.site, SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
+            return stopped(new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, entry.site, LoginStep.UNKNOWN, null, null), chosen);
+        }
         if (pressed.isEmpty()) {
             // 그 방식의 단추를 찾지 못했다. 다음 방식으로 간다
             logins.discard(entry);
