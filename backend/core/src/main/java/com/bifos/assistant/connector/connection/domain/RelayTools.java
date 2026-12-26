@@ -1,0 +1,185 @@
+package com.bifos.assistant.connector.connection.domain;
+
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Predicate;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * 원격 서버의 {@code tools/list} 결과에서 비서에게 여는 도구를 고른다(docs/features/connectors/google-drive/design.md 의 「도구 목록 거르기」).
+ *
+ * <p>목록을 줄 때와 도구를 부를 때 {@link #opens} 하나로 정한다. 선언하지 않은 도구를 거절하는 플러그인({@code default_tool_policy: deny})에만
+ * 걸고, 그 밖의 플러그인은 받은 목록을 그대로 둔다.
+ */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+public final class RelayTools {
+    /** {@code relay_tools} 칸({@code TEXT})에 들어가는 바이트 수의 상한이다. */
+    static final int STORED_MAX_BYTES = 65_535;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+
+    /** 선언하지 않은 도구를 거절하는 플러그인인가. */
+    public static boolean filtered(ConnectorManifest manifest) {
+        return ConnectorToolPolicies.declaresTools(manifest) && !ConnectorToolPolicies.undeclaredAsk(manifest);
+    }
+
+
+    /**
+     * 비서에게 여는 도구인가. 선언한 도구만 열고, {@code READ} 로 선언했으면 서버도 {@code readOnlyHint} 를 참으로 표시해야 연다.
+     *
+     * @param tool {@code tools/list} 결과의 도구 하나
+     */
+    private static boolean opens(ConnectorManifest manifest, JsonNode tool) {
+        return declared(manifest, tool) && !lostReadMark(manifest, tool);
+    }
+
+
+    /** 비서에게 줄 목록으로 고친다. 열지 않은 도구와 {@code outputSchema} 를 뺀다. */
+    public static void show(ConnectorManifest manifest, ObjectNode result) {
+        if (filtered(manifest)) {
+            keep(result, tool -> opens(manifest, tool));
+            dropOutputSchemas(result);
+        }
+    }
+
+
+    /** 저장한 목록으로 볼 때 부를 수 있는 도구인가. 저장한 목록이 없으면 서버의 읽기 표시를 알 수 없어 거짓이다. */
+    public static boolean callable(ConnectorManifest manifest, JsonNode result, String name) {
+        if (!filtered(manifest)) {
+            return true;
+        }
+        for (JsonNode tool : result.path("tools")) {
+            if (name.equals(name(tool)) && opens(manifest, tool)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    /** {@code READ} 로 선언했는데 서버가 읽기 전용으로 표시하지 않아 닫는 도구의 이름이다. */
+    public static List<String> lostReadMarks(ConnectorManifest manifest, JsonNode result) {
+        List<String> names = new ArrayList<>();
+        if (filtered(manifest)) {
+            for (JsonNode tool : result.path("tools")) {
+                if (lostReadMark(manifest, tool)) {
+                    names.add(name(tool));
+                }
+            }
+        }
+        return names;
+    }
+
+
+    /** 선언했지만 서버의 목록에 없는 도구의 이름이다. */
+    public static List<String> missing(ConnectorManifest manifest, JsonNode result) {
+        if (!filtered(manifest)) {
+            return List.of();
+        }
+        List<String> names = new ArrayList<>(manifest.tools().stream().map(ConnectorTool::name).toList());
+        for (JsonNode tool : result.path("tools")) {
+            names.remove(name(tool));
+        }
+        return names;
+    }
+
+
+    /**
+     * {@code relay_tools} 칸에 쓸 JSON 이다. {@code outputSchema} 를 빼고, 그래도 상한을 넘을 때만 선언한 도구로 줄인다. 상한 안이면 선언하지
+     * 않은 도구도 남긴다. 목록 요청에 인증을 요구하는 서버에서, 뒤에 더한 선언이 다시 확인하지 않아도 보이게 하려는 것이다.
+     *
+     * @return 줄여도 상한을 넘으면 빈 값
+     */
+    public static Optional<String> stored(ConnectorManifest manifest, JsonNode initialize, JsonNode result) {
+        ObjectNode tools = (ObjectNode)result.deepCopy();
+        ObjectNode snapshot = JSON.createObjectNode().put("v", 1);
+        snapshot.set("initialize", initialize);
+        snapshot.set("tools", tools);
+        if (filtered(manifest)) {
+            dropOutputSchemas(tools);
+            if (bytes(snapshot) > STORED_MAX_BYTES) {
+                keep(tools, tool -> declared(manifest, tool));
+            }
+        }
+        return bytes(snapshot) > STORED_MAX_BYTES ? Optional.empty() : Optional.of(JSON.writeValueAsString(snapshot));
+    }
+
+
+    /**
+     * 겹쳐 받은 두 목록에서 모두 열린 도구만 남긴다. {@code initialize} 는 저장된 것을 둔다. 도구를 거르지 않는 플러그인이나 저장된 목록이
+     * 없으면 받은 것 그대로다.
+     *
+     * @param current 저장된 {@code relay_tools} 의 글. 없으면 null
+     * @param received 받은 목록으로 만든 글
+     */
+    public static String agreed(ConnectorManifest manifest, String current, String received) {
+        if (!filtered(manifest) || current == null) {
+            return received;
+        }
+        JsonNode stored = JSON.readTree(current);
+        ObjectNode kept = (ObjectNode)JSON.readTree(received);
+        kept.set("initialize", stored.path("initialize"));
+        keep((ObjectNode)kept.path("tools"), tool -> opens(manifest, tool) && callable(manifest, stored.path("tools"), name(tool)));
+        return bytes(kept) > STORED_MAX_BYTES ? closed(received) : JSON.writeValueAsString(kept);
+    }
+
+
+    /** 도구를 모두 닫은 글이다. */
+    private static String closed(String received) {
+        ObjectNode closed = (ObjectNode)JSON.readTree(received);
+        keep((ObjectNode)closed.path("tools"), tool -> false);
+        return JSON.writeValueAsString(closed);
+    }
+
+
+    private static boolean declared(ConnectorManifest manifest, JsonNode tool) {
+        return ConnectorToolPolicies.find(manifest, name(tool)).isPresent();
+    }
+
+
+    private static boolean lostReadMark(ConnectorManifest manifest, JsonNode tool) {
+        JsonNode mark = tool.path("annotations").path("readOnlyHint");
+        return ConnectorToolPolicies.find(manifest, name(tool)).filter(policy -> policy.risk() == ToolRisk.READ).isPresent()
+            && !(mark.isBoolean() && mark.asBoolean());
+    }
+
+
+    private static String name(JsonNode tool) {
+        return tool.path("name").isString() ? tool.get("name").asString() : null;
+    }
+
+
+    private static void keep(ObjectNode result, Predicate<JsonNode> kept) {
+        ArrayNode tools = JSON.createArrayNode();
+        for (JsonNode tool : result.path("tools")) {
+            if (kept.test(tool)) {
+                tools.add(tool);
+            }
+        }
+        result.set("tools", tools);
+    }
+
+
+    private static void dropOutputSchemas(ObjectNode result) {
+        for (JsonNode tool : result.path("tools")) {
+            if (tool instanceof ObjectNode open) {
+                open.remove("outputSchema");
+            }
+        }
+    }
+
+
+    private static int bytes(JsonNode node) {
+        return JSON.writeValueAsString(node).getBytes(StandardCharsets.UTF_8).length;
+    }
+}

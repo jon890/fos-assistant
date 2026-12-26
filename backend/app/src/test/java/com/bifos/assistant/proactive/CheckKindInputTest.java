@@ -40,7 +40,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -93,15 +92,6 @@ class CheckKindInputTest extends ProactiveTestSupport {
         ((StubHermesRunsClient)hermes).willAnswer(command -> answer("[SILENT]"));
         followUps.save(FollowUp.opened(user.id(), 1L, "세탁소 들르기", "laundry", null, false, BASE));
         memories.proposeUser(user, "이사 날짜", "이사는 1월 15일", 990_401L);
-    }
-
-
-    @AfterEach
-    void cleanMemory() {
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", user.id());
-        jdbc.update("DELETE FROM follow_up WHERE user_id = ?", user.id());
-        jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", user.id());
-        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", user.id());
     }
 
 
