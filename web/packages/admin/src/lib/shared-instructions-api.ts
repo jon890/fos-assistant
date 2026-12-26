@@ -28,8 +28,15 @@ export type SharedInstruction = components["schemas"]["SectionView"];
 
 export type SharedInstructionPreview = components["schemas"]["PreviewView"];
 
-/** 사람이 아닌 쓰기의 까닭이다. 지금은 배포로 고친 글이 새 기본값과 같아진 것 하나다. */
+/** 사람이 아닌 쓰기의 까닭이다. 배포로 고친 글이 새 기본값과 같아졌다. */
 export const DEFAULT_CAUGHT_UP = "DEFAULT_CAUGHT_UP";
+
+/** DB 로 옮긴 절의 첫 버전과, 배포가 바꾼 버전의 까닭이다. */
+const DEPLOY_REASON_LABELS: Record<string, string> = {
+  [DEFAULT_CAUGHT_UP]: "배포로 기본값과 같아짐",
+  SEED: "첫 채우기",
+  CHANGE: "배포로 바뀜",
+};
 
 const STATE_LABELS: Record<SharedInstructionState, string> = {
   DEFAULT: "기본값",
@@ -59,7 +66,8 @@ export function savedByLabel(
   savedAt: string | null,
   reason: string | null,
 ): string {
-  if (reason === DEFAULT_CAUGHT_UP) return "배포로 기본값과 같아짐";
+  const deployed = reason === null ? undefined : DEPLOY_REASON_LABELS[reason];
+  if (deployed) return deployed;
   if (savedAt === null) return "-";
   return name ?? "지운 사용자";
 }

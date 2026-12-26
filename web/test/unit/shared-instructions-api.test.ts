@@ -33,6 +33,8 @@ test("마지막으로 고친 사람은 배포, 지운 사용자, 고친 적 없�
     savedByLabel(null, at, "DEFAULT_CAUGHT_UP"),
     "배포로 기본값과 같아짐",
   );
+  assert.equal(savedByLabel(null, at, "SEED"), "첫 채우기");
+  assert.equal(savedByLabel(null, at, "CHANGE"), "배포로 바뀜");
   assert.equal(savedByLabel(null, null, null), "-");
 });
 
