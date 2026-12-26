@@ -45,7 +45,6 @@ import tools.jackson.databind.JsonNode;
 @Slf4j
 @RequiredArgsConstructor
 public class ImageSourceService {
-    /** 호출 맥락을 서명할 때 넣는 도구 이름이다. fos-ctx 가 이 이름으로 맥락을 만든다. */
     /** 바꾸지 않고 그대로 내는 코드다. 링크의 까닭은 모델이 사용자에게 알릴 수 있게 나눠 둔다. */
     private static final Set<ErrorCode> PASS_THROUGH = Set.of(
         ErrorCode.IMAGE_SOURCE_UNKNOWN,

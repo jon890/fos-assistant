@@ -28,7 +28,6 @@ import tools.jackson.databind.JsonNode;
 @Slf4j
 @RequiredArgsConstructor
 public class FoundLinkService {
-    /** 호출 맥락을 서명할 때 넣는 도구 이름이다. fos-ctx 가 이 이름으로 맥락을 만든다. */
     /** 한 호출이 알릴 수 있는 후보의 수다. fos-ctx 의 {@code found_links.MAX_LINKS} 와 같다. */
     static final int MAX_LINKS = 2_000;
     /** 한 호출이 보낼 수 있는 페이지의 수다. 읽기 도구 한 번이 읽는 주소의 수보다 넉넉하다. */
