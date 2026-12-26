@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { DeleteBrowserDialog } from "@/components/browser/delete-browser-dialog";
+import type { AccountFailure } from "@/components/profile/account-failure";
 import { AccountForm } from "@/components/profile/account-form";
 import { AccountNumber } from "@/components/profile/account-number";
 import { useSavedAccounts } from "@/components/profile/use-saved-accounts";
@@ -16,7 +17,7 @@ import {
 } from "@/lib/saved-accounts";
 
 /** 초점을 옮길 자리다. 계좌 id 는 그 줄의 「고치기」 다 */
-type FocusSpot = "heading" | "add" | (string & {});
+type FocusSpot = "heading" | "add" | "submit" | (string & {});
 
 /**
  * 설정의 「내 프로필」 에 두는 저장한 계좌 카드다(docs/features/memory/account-numbers/design.md 의 「API 와 화면」). 목록에는 뒤 네 자리만 있고, 번호 전체는
@@ -26,7 +27,7 @@ export function SavedAccountsCard() {
   const section = useRef<HTMLElement>(null);
   const nextFocus = useRef<FocusSpot | null>(null);
   const accounts = useSavedAccounts();
-  const { view, error, message, busy } = accounts;
+  const { view, unreadable, error, message, busy } = accounts;
   /** 열린 양식이다. `new` 면 더하고, 아니면 그 id 의 계좌를 고친다 */
   const [opened, setForm] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<SavedAccount | "ALL" | null>(null);
@@ -36,6 +37,11 @@ export function SavedAccountsCard() {
     opened === "new" || view?.accounts.some(({ id }) => id === opened)
       ? opened
       : null;
+
+  // 번호를 풀지 못하면 줄과 양식이 사라지므로 안내 앞의 제목으로 옮긴다. 확인 창이 열려 있으면 닫힌 뒤에 옮긴다
+  useEffect(() => {
+    if (unreadable && deleting === null) nextFocus.current = "heading";
+  }, [unreadable, deleting]);
 
   // 누른 단추가 사라지거나 잠기면 초점을 잃는다. 옮길 자리가 다시 눌릴 수 있게 된 그림에서 옮긴다
   useEffect(() => {
@@ -49,6 +55,7 @@ export function SavedAccountsCard() {
   });
 
   function openForm(target: string) {
+    nextFocus.current = null;
     setForm(target);
     accounts.clearNotices();
   }
@@ -64,6 +71,8 @@ export function SavedAccountsCard() {
       closeForm();
       return;
     }
+    // 보내는 동안 잠긴 저장 단추로 돌아온다. 저장됐으면 아래에서 그 줄로 바꾼다
+    nextFocus.current = "submit";
     const saved = await accounts.save(form === "new" ? null : form, input);
     if (!saved) return;
     nextFocus.current = saved.id;
@@ -75,7 +84,7 @@ export function SavedAccountsCard() {
     setDeleting(null);
   }
 
-  const state = view ? accountsState(view) : null;
+  const state = view ? accountsState(view, unreadable) : null;
   const locked = busy || form !== null;
   return (
     <section
@@ -114,7 +123,7 @@ export function SavedAccountsCard() {
         ) : null}
         {state === "BROKEN" ? (
           <>
-            <Notice variant="warning">
+            <Notice variant="warning" role="alert">
               저장한 계좌를 읽지 못해요. 모두 지우면 다시 넣을 수 있어요.
             </Notice>
             <div>
@@ -165,7 +174,7 @@ export function SavedAccountsCard() {
                           locked={locked}
                           onEdit={() => openForm(account.id)}
                           onDelete={() => setDeleting(account)}
-                          onFailed={(reason) => void accounts.fail(reason)}
+                          onFailed={(failure) => void accounts.fail(failure)}
                         />
                       )}
                     </li>
@@ -239,7 +248,7 @@ function AccountRow({
   locked: boolean;
   onEdit(): void;
   onDelete(): void;
-  onFailed(message: string): void;
+  onFailed(failure: AccountFailure): void;
 }) {
   return (
     <div className="flex flex-col gap-2">

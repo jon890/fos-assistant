@@ -1,11 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { describeFailure } from "@/components/error-message";
+import {
+  readAccountFailure,
+  type AccountFailure,
+} from "@/components/profile/account-failure";
 import { useWipeOnLeave } from "@/components/profile/use-wipe-on-leave";
 import { Button } from "@/components/ui/button";
 import {
-  ACCOUNT_MESSAGES,
   readAccountNumber,
   revealAccountNumber,
   type SavedAccount,
@@ -23,7 +25,7 @@ export function AccountNumber({
 }: {
   account: SavedAccount;
   /** 번호를 받지 못했다. 계좌가 그사이 없어졌을 수 있어 까닭은 카드가 보인다 */
-  onFailed(message: string): void;
+  onFailed(failure: AccountFailure): void;
 }) {
   const shown = useRef<HTMLSpanElement>(null);
   const request = useRef<AbortController | null>(null);
@@ -47,10 +49,10 @@ export function AccountNumber({
     try {
       const response = await revealAccountNumber(account.id, controller.signal);
       if (!response.ok) {
-        const message = await describeFailure(response, ACCOUNT_MESSAGES);
+        const failure = await readAccountFailure(response);
         if (controller.signal.aborted) return;
         setPhase("HIDDEN");
-        onFailed(message);
+        onFailed(failure);
         return;
       }
       const number = await readAccountNumber(response);
@@ -60,7 +62,7 @@ export function AccountNumber({
     } catch {
       if (controller.signal.aborted) return;
       setPhase("HIDDEN");
-      onFailed(FAILED);
+      onFailed({ message: FAILED, unreadable: false });
     }
   }
 
@@ -84,12 +86,18 @@ export function AccountNumber({
         size="sm"
         variant="outline"
         aria-label={`${account.nickname} ${phase === "SHOWN" ? "번호 숨기기" : "번호 보기"}`}
-        loading={phase === "LOADING"}
-        onClick={() =>
-          phase === "SHOWN" ? hide(shown.current) : void reveal()
-        }
+        // 받는 동안 단추를 잠그면 키보드 초점이 빠져, 잠그지 않고 누른 것만 무시한다
+        aria-busy={phase === "LOADING" || undefined}
+        onClick={() => {
+          if (phase === "SHOWN") hide(shown.current);
+          else if (phase === "HIDDEN") void reveal();
+        }}
       >
-        {phase === "SHOWN" ? "번호 숨기기" : "번호 보기"}
+        {phase === "SHOWN"
+          ? "번호 숨기기"
+          : phase === "LOADING"
+            ? "받는 중"
+            : "번호 보기"}
       </Button>
       {phase === "SHOWN" ? (
         <Button

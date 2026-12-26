@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
-import { describeFailure } from "@/components/error-message";
+import { useEffect, useRef, useState } from "react";
 import {
-  ACCOUNT_MESSAGES,
+  readAccountFailure,
+  type AccountFailure,
+} from "@/components/profile/account-failure";
+import {
   deleteAccount,
   deleteAllAccounts,
   fetchSavedAccounts,
@@ -29,11 +31,16 @@ export function useSavedAccounts() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** 서버가 번호를 풀지 못했다고 답했다. 목록은 요약만 풀어 읽힌다고 답하므로, 모두 지울 때까지 목록의 값으로 되돌리지 않는다 */
+  const [unreadable, setUnreadable] = useState(false);
+  /** 목록을 읽거나 바꿀 때마다 올린다. 읽는 사이 달라졌으면 그 답은 옛 목록이다 */
+  const version = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
+    const started = ++version.current;
     void readAccounts().then((read) => {
-      if (cancelled) return;
+      if (cancelled || started !== version.current) return;
       if (read) setView(read);
       else setError(READ_FAILED);
     });
@@ -47,21 +54,29 @@ export function useSavedAccounts() {
     setMessage(null);
   }
 
+  /** 목록을 다시 읽는다. 읽는 사이 목록이 바뀌었으면 그 답을 버린다. 읽지 못했으면 거짓이고 있던 목록을 둔다. */
+  async function refresh() {
+    const started = ++version.current;
+    const read = await readAccounts();
+    if (started !== version.current) return true;
+    if (read) setView(read);
+    return read !== null;
+  }
+
   async function reload() {
     setBusy(true);
     clearNotices();
-    const read = await readAccounts();
-    if (read) setView(read);
-    else setError(READ_FAILED);
+    if (!(await refresh())) setError(READ_FAILED);
     setBusy(false);
   }
 
-  /** 거절된 까닭을 보이고, 그사이 달라졌을 수 있는 목록을 다시 읽는다. 읽지 못하면 있던 목록을 둔다. */
-  async function fail(reason: string) {
+  /** 거절된 까닭을 보이고, 그사이 달라졌을 수 있는 목록을 다시 읽는다. */
+  async function fail(failure: AccountFailure) {
     setMessage(null);
-    setError(reason);
-    const read = await readAccounts();
-    if (read) setView(read);
+    // 번호를 풀지 못한 것은 카드의 안내가 알린다
+    setError(failure.unreadable ? null : failure.message);
+    if (failure.unreadable) setUnreadable(true);
+    await refresh();
   }
 
   /** 바꾸는 요청을 보내고 됐으면 응답을 준다. */
@@ -72,10 +87,10 @@ export function useSavedAccounts() {
     try {
       const response = await request();
       if (response.ok) return response;
-      const reason = await describeFailure(response, ACCOUNT_MESSAGES);
+      const failure = await readAccountFailure(response);
       // 입력이 틀린 것은 목록과 상관없다
-      if (response.status === 400) setError(reason);
-      else await fail(reason);
+      if (response.status === 400) setError(failure.message);
+      else await fail(failure);
       return null;
     } catch {
       setError(SEND_FAILED);
@@ -88,6 +103,7 @@ export function useSavedAccounts() {
   function showAccounts(
     change: (before: readonly SavedAccount[]) => readonly SavedAccount[],
   ) {
+    version.current++;
     setView(
       (before) =>
         before && {
@@ -117,9 +133,11 @@ export function useSavedAccounts() {
       target === "ALL" ? deleteAllAccounts() : deleteAccount(target.id),
     );
     if (!response) return false;
-    if (target === "ALL")
+    if (target === "ALL") {
+      version.current++;
+      setUnreadable(false);
       setView({ available: true, readable: true, accounts: [] });
-    else
+    } else
       showAccounts((before) =>
         before.filter((account) => account.id !== target.id),
       );
@@ -129,6 +147,7 @@ export function useSavedAccounts() {
 
   return {
     view,
+    unreadable,
     error,
     message,
     busy,

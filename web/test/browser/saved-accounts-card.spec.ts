@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { bundleComponent } from "./component-bundle.ts";
 
 /*
@@ -23,13 +23,20 @@ const ACCOUNT = {
 type Answer = { status: number; body: unknown };
 type Stage = Window & {
   answers: Record<string, Answer>;
-  /** 붙잡아 둔 번호 응답을 놓아준다 */
+  /** 목록 응답을 준 횟수다 */
+  listReads: number;
+  /** 이 `메서드 경로` 의 답을 `release` 까지 붙잡는다. 답의 내용은 요청할 때 정해진다 */
+  hold?: string;
   release?: () => void;
   leaveScreen(): void;
 };
 
-/** 카드를 띄운다. `answers` 는 `메서드 경로` 마다의 답이다. `hold` 면 번호 응답을 `release` 까지 붙잡는다. */
-async function open(page: Page, answers: Record<string, Answer>, hold = false) {
+/** 카드를 띄운다. `answers` 는 `메서드 경로` 마다의 답이고, `hold` 는 붙잡을 답이다. */
+async function open(
+  page: Page,
+  answers: Record<string, Answer>,
+  hold?: string,
+) {
   // 저장소를 쓸 수 있는 출처가 필요하다. 요청은 밖으로 나가지 않는다
   await page.route("https://card.test/", (route) =>
     route.fulfill({
@@ -42,11 +49,14 @@ async function open(page: Page, answers: Record<string, Answer>, hold = false) {
     ({ given, held }) => {
       const stage = window as unknown as Stage;
       stage.answers = given;
+      stage.hold = held;
+      stage.listReads = 0;
       window.fetch = async (input, init) => {
         const key = `${init?.method ?? "GET"} ${String(input)}`;
-        if (held && key.endsWith("/number"))
-          await new Promise<void>((resolve) => (stage.release = resolve));
         const { status, body } = stage.answers[key];
+        if (key === stage.hold)
+          await new Promise<void>((resolve) => (stage.release = resolve));
+        if (key === "GET /api/me/accounts") stage.listReads++;
         return new Response(body === null ? null : JSON.stringify(body), {
           status,
         });
@@ -126,6 +136,7 @@ test("본 번호는 화면의 글자로만 있고, 숨기거나 화면을 떠나
     expect((await traces(page)).screen).not.toContain(NUMBER);
     await show.click();
     await expect(card.getByText(NUMBER, { exact: true })).toBeVisible();
+    await expect(hide).toBeFocused();
   });
 
   await test.step("보이는 동안에도 상태, 저장소, 주소, 콘솔에는 없다", async () => {
@@ -164,15 +175,15 @@ test("본 번호는 화면의 글자로만 있고, 숨기거나 화면을 떠나
 test("번호가 오는 중에 화면을 떠나면 늦게 온 번호를 버린다", async ({
   page,
 }) => {
-  const card = await open(page, READY, true);
+  const card = await open(page, READY, NUMBER_PATH);
   const show = card.getByRole("button", { name: "생활비 번호 보기" });
   await show.click();
-  await expect(show).toBeDisabled();
+  await expect(show).toHaveAttribute("aria-busy", "true");
   await page.evaluate(() => {
     window.dispatchEvent(new Event("pagehide"));
     (window as unknown as Stage).release?.();
   });
-  await expect(show).toBeEnabled();
+  await expect(show).not.toHaveAttribute("aria-busy");
   // 늦은 답을 읽을 틈을 준 뒤에도 비어 있어야 한다
   await page.evaluate(
     () => new Promise((resolve) => requestAnimationFrame(resolve)),
@@ -212,6 +223,7 @@ test("적은 번호는 상태에 두지 않고 저장하면 사라지며, 초점
     await expect(card.getByLabel("계좌번호", { exact: true })).toHaveValue(
       TYPED,
     );
+    await expect(card.getByRole("button", { name: "저장" })).toBeFocused();
     const found = await traces(page);
     expect(found.react).toContain("생활비");
     expect(found.react).not.toContain(typed);
@@ -244,6 +256,112 @@ test("적은 번호는 상태에 두지 않고 저장하면 사라지며, 초점
       card.getByRole("heading", { name: "저장한 계좌" }),
     ).toBeFocused();
   });
+});
+
+test("번호를 받지 못해 목록을 다시 읽는 사이 지운 계좌는 늦게 온 옛 목록으로 되살아나지 않는다", async ({
+  page,
+}) => {
+  const card = await open(page, {
+    ...READY,
+    [NUMBER_PATH]: {
+      status: 409,
+      body: { code: "SAVED_ACCOUNT_UNAVAILABLE", message: "" },
+    },
+    [`DELETE /api/me/accounts/${ACCOUNT.id}`]: { status: 204, body: null },
+  });
+  const show = card.getByRole("button", { name: "생활비 번호 보기" });
+  await expect(show).toBeVisible();
+  await page.evaluate(() => {
+    (window as unknown as Stage).hold = "GET /api/me/accounts";
+  });
+  await show.click();
+  await expect(card.getByRole("alert")).toContainText("잠시 뒤 다시");
+  await card.getByRole("button", { name: "생활비 지우기" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "지우기" })
+    .click();
+  await expect(card).toContainText("아직 저장한 계좌가 없어요");
+  await page.evaluate(async () => {
+    (window as unknown as Stage).release!();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
+  await expect(card).toContainText("아직 저장한 계좌가 없어요");
+});
+
+test("번호를 풀지 못했다는 답은 목록이 읽혀도 모두 지우기로 이어지고, key 가 잠겼다는 답은 이어지지 않는다", async ({
+  page,
+}) => {
+  const refused = (code: string) => ({
+    status: 409,
+    body: { code, message: "모두 지운 뒤 다시 넣어 주세요." },
+  });
+  const press = (name: string) => (card: Locator) =>
+    card.getByRole("button", { name }).click();
+  const actions: [string, string, (card: Locator) => Promise<void>][] = [
+    ["번호 보기", NUMBER_PATH, press("생활비 번호 보기")],
+    [
+      "저장",
+      `PATCH /api/me/accounts/${ACCOUNT.id}`,
+      async (card) => {
+        await press("생활비 고치기")(card);
+        await card.getByLabel("별명").fill("월급");
+        await press("저장")(card);
+      },
+    ],
+    [
+      "지우기",
+      `DELETE /api/me/accounts/${ACCOUNT.id}`,
+      async (card) => {
+        await press("생활비 지우기")(card);
+        await press("지우기")(page.getByRole("alertdialog"));
+      },
+    ],
+  ];
+  for (const [name, path, act] of actions) {
+    await test.step(`${name}: 번호를 풀지 못했다`, async () => {
+      const card = await open(page, {
+        ...READY,
+        "DELETE /api/me/accounts": { status: 204, body: null },
+        [path]: refused("SAVED_ACCOUNT_UNREADABLE"),
+      });
+      await act(card);
+      const deleteAll = card.getByRole("button", { name: "모두 지우기" });
+      await expect(deleteAll).toBeVisible();
+      await expect(card.getByRole("alert")).toHaveText(
+        "저장한 계좌를 읽지 못해요. 모두 지우면 다시 넣을 수 있어요.",
+      );
+      await expect(
+        card.getByRole("heading", { name: "저장한 계좌" }),
+      ).toBeFocused();
+      // 목록은 뒤이어 다시 읽혔고 읽을 수 있다고 답했다
+      await expect
+        .poll(() => page.evaluate(() => (window as unknown as Stage).listReads))
+        .toBe(2);
+      await expect(deleteAll).toBeVisible();
+      await deleteAll.click();
+      await press("지우기")(page.getByRole("alertdialog"));
+      await expect(card).toContainText("아직 저장한 계좌가 없어요");
+      await expect(
+        card.getByRole("button", { name: "계좌 더하기" }),
+      ).toBeEnabled();
+      await expect(deleteAll).toHaveCount(0);
+    });
+    await test.step(`${name}: key 가 잠겼다`, async () => {
+      const card = await open(page, {
+        ...READY,
+        [path]: refused("SAVED_ACCOUNT_UNAVAILABLE"),
+      });
+      await act(card);
+      await expect(card.getByRole("alert")).toHaveText(
+        "지금은 저장한 계좌를 열거나 바꿀 수 없어요. 잠시 뒤 다시 해 주세요.",
+      );
+      await expect(
+        card.getByRole("button", { name: "모두 지우기" }),
+      ).toHaveCount(0);
+    });
+  }
 });
 
 test("모두 지우기는 key 가 있는데 읽지 못할 때만 보이고, key 가 잠겼으면 다시 해 보라고만 알린다", async ({

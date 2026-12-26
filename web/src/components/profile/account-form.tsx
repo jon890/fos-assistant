@@ -113,7 +113,12 @@ export function AccountForm({
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" loading={busy} loadingText="저장하는 중">
+        <Button
+          type="submit"
+          data-account-focus="submit"
+          loading={busy}
+          loadingText="저장하는 중"
+        >
           저장
         </Button>
         <Button variant="outline" disabled={busy} onClick={onCancel}>

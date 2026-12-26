@@ -24,10 +24,31 @@ function form(values: Record<string, string>) {
 }
 
 test("모두 지우기는 암호화 key 가 있는데 읽지 못할 때만 보이고, key 가 잠겼으면 보이지 않는다", () => {
-  assert.equal(accountsState({ available: true, readable: true }), "READY");
-  assert.equal(accountsState({ available: true, readable: false }), "BROKEN");
-  assert.equal(accountsState({ available: false, readable: false }), "LOCKED");
-  assert.equal(accountsState({ available: false, readable: true }), "LOCKED");
+  assert.equal(
+    accountsState({ available: true, readable: true }, false),
+    "READY",
+  );
+  assert.equal(
+    accountsState({ available: true, readable: false }, false),
+    "BROKEN",
+  );
+  assert.equal(
+    accountsState({ available: false, readable: false }, false),
+    "LOCKED",
+  );
+  assert.equal(
+    accountsState({ available: false, readable: true }, false),
+    "LOCKED",
+  );
+  // 목록은 읽히는데 번호만 풀리지 않았다
+  assert.equal(
+    accountsState({ available: true, readable: true }, true),
+    "BROKEN",
+  );
+  assert.equal(
+    accountsState({ available: false, readable: false }, true),
+    "LOCKED",
+  );
 });
 
 test("새 계좌는 모든 칸을 보내고 앞뒤 빈칸을 뺀다", () => {

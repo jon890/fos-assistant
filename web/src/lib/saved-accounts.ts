@@ -33,26 +33,21 @@ export const ACCOUNT_OWNERS = [
 export const ACCOUNT_MESSAGES = {
   SAVED_ACCOUNT_UNAVAILABLE:
     "지금은 저장한 계좌를 열거나 바꿀 수 없어요. 잠시 뒤 다시 해 주세요.",
-  SAVED_ACCOUNT_UNREADABLE:
-    "저장한 계좌를 열지 못했어요. 화면을 다시 열어 확인해 주세요.",
 };
 
 /**
  * 카드가 보일 모습이다.
  *
  * - `READY`: 보고 바꿀 수 있다
- * - `BROKEN`: 암호화 key 는 쓸 수 있는데 저장한 값을 읽지 못한다. 이때만 모두 지우기를 보인다
+ * - `BROKEN`: 암호화 key 는 쓸 수 있는데 저장한 값을 읽지 못한다. 이때만 모두 지우기를 보인다. 목록은 읽히는데 번호만 풀리지 않은 것(`unreadable`)도 같다
  * - `LOCKED`: 암호화 key 를 쓸 수 없다. key 가 돌아오면 계좌도 살아나므로 지우라고 안내하지 않는다
  */
-export function accountsState({
-  available,
-  readable,
-}: Pick<SavedAccounts, "available" | "readable">):
-  | "READY"
-  | "BROKEN"
-  | "LOCKED" {
+export function accountsState(
+  { available, readable }: Pick<SavedAccounts, "available" | "readable">,
+  unreadable: boolean,
+): "READY" | "BROKEN" | "LOCKED" {
   if (!available) return "LOCKED";
-  return readable ? "READY" : "BROKEN";
+  return readable && !unreadable ? "READY" : "BROKEN";
 }
 
 /** 주인 구분으로 묶는다. 계좌가 없는 묶음은 뺀다. */
