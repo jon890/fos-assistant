@@ -46,11 +46,11 @@ public class AllowedPerson extends AuditedEntity {
     @Column(name = "enabled", nullable = false)
     private boolean enabled;
 
-    /** 로그인 완료 기록만 조건부 갱신하므로 관리자 변경이 이 값을 덮어쓰지 않는다. */
+    /** 비면 로그인한 기록이 없다. */
     @Column(name = "last_login_at", updatable = false)
     private Instant lastLoginAt;
 
-    /** 정리를 예약한 시각이다. 비어 있으면 예약이 없다. 이 시각에서 30일이 지나면 정리 작업이 데이터를 지운다. */
+    /** 정리를 예약한 시각이다. 비면 예약이 없다. */
     @Column(name = "purge_scheduled_at")
     private Instant purgeScheduledAt;
 
