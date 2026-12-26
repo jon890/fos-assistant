@@ -1,5 +1,11 @@
 package com.bifos.assistant.mcp;
 
+import java.util.Map;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.util.AopTestUtils;
+import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.connector.handoff.application.HandoffViewSites;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
@@ -260,6 +266,10 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     ConnectorHandoffs handoffs;
+    @Autowired
+    HandoffViewSites viewSites;
+    @Autowired
+    SimpleAuths simpleAuths;
 
     @Autowired
     BrowserTurns browserTurns;
@@ -1394,7 +1404,7 @@ class McpBrowserTabToolsTest {
     @ParameterizedTest
     @ValueSource(strings = {"https://orders.pay.naver.com/ordersheet/seller/00000000-0000-4000-8000-000000000123",
         "https://pay.example.org/custom/session?step=checkout"})
-    @DisplayName("이대로 시작한 구매에서 옵션을 고르고 스크립트 단추로 연 다른 출처의 새 주문서 탭을 결제 단추 앞에서 넘긴다")
+    @DisplayName("이대로 시작한 구매에서 옵션을 고르고 스크립트 단추로 연 다른 출처의 새 주문서 탭을 결제 단추 앞에서 넘기고, 앞서 보낸 인증 요청이 갔는지 모르면 휴대폰 확인 안내를 붙인다")
     void handsOffPlannedPurchase(String sheet) throws Exception {
         startPurchasePlan();
         String url = "https://smartstore.naver.com/example/products/123";
@@ -1425,6 +1435,7 @@ class McpBrowserTabToolsTest {
             assertThat(open.tab()).isEqualTo("NEW");
         });
         assertThat(service.acts).flatExtracting(sent -> sent.steps()).extracting(step -> step.action()).containsExactly("select", "click");
+        assertPhoneGuide(HandoffNeed.PAYMENT);
     }
 
 
@@ -1534,6 +1545,44 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_page_act", submission(UUID.randomUUID())))).contains("payment_handoff_open");
         assertThat(text(call("browser_handoff", orderSheet()))).contains("refused", "이미 사람에게 넘겼다");
         assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("앞서 보낸 간편인증 요청이 갔는지 모르는 사이트의 주문서를 결제 단추 앞에서 넘기면, 카드에 휴대폰 확인 안내가 함께 나온다")
+    void sheetCardAsksToCheckPhone() throws Exception {
+        startPurchasePlan();
+        takeChoicePurchase("BUY");
+        openPaymentScreen();
+        call("browser_page_read", json.createObjectNode());
+        assertThat(text(call("browser_page_act", stopAtPayment()))).contains("handed_off");
+        assertPhoneGuide(HandoffNeed.HUMAN_STEP);
+    }
+
+
+    /** 카드의 사이트에 보낸 간편인증 요청이 갔는지 모를 때만 휴대폰 확인 안내가 붙는지 본다. */
+    private void assertPhoneGuide(HandoffNeed need) throws Exception {
+        var open = handoffs.open(current(dad), conversation.id());
+        assertThat(viewSites.fill(dad.id(), open)).singleElement().satisfies(card -> assertThat(card.authUnconfirmed()).as("보낸 요청이 없으면").isFalse());
+        String site = LoginSites.urlSite(cdp.pages.stream().filter(page -> page.id().equals(open.getFirst().tab())).findFirst().orElseThrow().url()).orElseThrow();
+
+        rememberUnconfirmedAuth(site);
+
+        assertThat(viewSites.fill(dad.id(), open)).singleElement().satisfies(card -> {
+            assertThat(card.need()).isEqualTo(need);
+            assertThat(card.authUnconfirmed()).isTrue();
+        });
+    }
+
+
+    /** 요청이 갔는지 모르는 기억은 실제 인증 화면을 거쳐야 생겨 직접 넣는다. */
+    private void rememberUnconfirmedAuth(String site) throws Exception {
+        var type = Class.forName(SimpleAuths.class.getName() + "$Target").getDeclaredConstructor(Long.class, String.class);
+        type.setAccessible(true);
+        Object auths = AopTestUtils.getTargetObject(simpleAuths);
+        @SuppressWarnings("unchecked")
+        var unconfirmed = (Map<Object, Instant>)ReflectionTestUtils.getField(auths, "unconfirmed");
+        unconfirmed.put(type.newInstance(dad.id(), site), Instant.now());
     }
 
 
