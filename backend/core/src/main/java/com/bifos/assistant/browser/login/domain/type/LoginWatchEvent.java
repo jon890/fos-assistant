@@ -8,6 +8,7 @@ public enum LoginWatchEvent {
     CHOICE("choice"),
     ALERT("alert"),
     SUBMITTED("submitted"),
+    UNREAD("unread"),
     POPUP("popup"),
     DESTROYED("destroyed"),
     NAVIGATED("navigated"),

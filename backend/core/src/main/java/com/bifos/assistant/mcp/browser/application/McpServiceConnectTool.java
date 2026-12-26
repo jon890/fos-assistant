@@ -56,6 +56,7 @@ public class McpServiceConnectTool {
     private final BrowserRunFrames runFrames;
     private final McpBrowserRetries retries;
     private final McpBrowserTabDefinitions resources;
+    private final BrowserShownCodes shownCodes;
 
 
     /**
@@ -141,7 +142,8 @@ public class McpServiceConnectTool {
         }
         Map<String, Object> body;
         try {
-            body = requests.connect(caller.user(), caller.originExecution().id(), request.url(), request.then(), access.canStart(caller));
+            body = requests.connect(caller.user(), caller.originExecution().id(), request.url(), request.then(), access.canStart(caller),
+                (tab, site) -> shownCodes.read(caller, tab, site));
         } catch (BrowserNavigationException ex) {
             if ("site_refused".equals(ex.code()) || "site_refused_screen".equals(ex.code())) {
                 return McpToolService.jsonFailure(
@@ -206,7 +208,7 @@ public class McpServiceConnectTool {
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }
             case ServiceConnectRequests.LOGIN_REQUESTED -> {
-                shown.put("message", "대화에 로그인 카드를 띄웠다. 사용자가 카드에서 로그인을 마치면 연결이 끝나고, 함께 부탁한 일이 있으면 이어 가라는 메시지가 온다. "
+                shown.put("message", "대화에 로그인 카드를 띄웠다. " + (body.containsKey("code") ? BrowserShownCodes.TELL : "") + "사용자가 카드에서 로그인을 마치면 연결이 끝나고, 함께 부탁한 일이 있으면 이어 가라는 메시지가 온다. "
                     + "그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 카드에서 로그인해 달라고 알리고 " + NOT_DONE);
                 return McpToolService.success(JSON.writeValueAsString(shown));
             }
@@ -246,7 +248,7 @@ public class McpServiceConnectTool {
         return switch (status) {
             case ServiceConnectRequests.CLOSED -> "이 실행에서 띄운 연결 카드가 이미 닫혔다. " + NOT_DONE;
             case ServiceConnectRequests.NO_CONVERSATION -> "카드를 보일 대화가 없는 실행이라 연결하지 않았다.";
-            case ServiceConnectRequests.BROWSER_STOPPED -> "「내 브라우저」 가 꺼져 있어 열지 않았다.";
+            case ServiceConnectRequests.BROWSER_STOPPED -> "브라우저가 꺼져 열지 못했다. 이 도구를 다시 부르면 브라우저가 켜진다.";
             case ServiceConnectRequests.UNKNOWN_CONNECTOR -> "그 번호의 플러그인이 없다. connector_list 로 번호를 확인한다.";
             case ServiceConnectRequests.INVALID_URL -> "옮겨 간 주소가 공개 웹 주소가 아니라 열었던 화면을 닫았다.";
             default -> "지금 연결하지 못했다. " + NOT_DONE;
@@ -255,7 +257,7 @@ public class McpServiceConnectTool {
 
 
     private static ToolFailureText next(String status) {
-        return ServiceConnectRequests.UNAVAILABLE.equals(status) || "unavailable".equals(status)
+        return ServiceConnectRequests.UNAVAILABLE.equals(status) || ServiceConnectRequests.BROWSER_STOPPED.equals(status)
             ? ToolFailureText.alternative(status, "잠시 뒤 한 번 더 부르고, 또 실패하면 사용자에게 알린다")
             : ToolFailureText.askUser(status);
     }
