@@ -10,7 +10,7 @@
 | REQ1 | (PR1) 그룹의 collection 목록에 늘 붙는 고정 collection `knowledge` 를 둔다. 지식 문서는 그 collection 의 `DOCUMENT` 줄이다. `/memory` 의 문서 보기가 본문의 `[[key]]` 를 같은 주인의 지식 문서 링크로 그린다. 아래 "`knowledge` collection" 과 "`/memory` 화면" |
 | REQ2 | (PR1) 새 MCP 도구 `knowledge_write` 가 `memory_remember` 의 바로 저장 판정을 그대로 써서 문서를 바로 만들거나 고치고 `memory_capture` 기록을 남긴다. 기록은 지금 기억 카드로 답 아래 보이고 되돌린다. 아래 "모델이 지식 문서를 쓰는 길" |
 | REQ3 | (PR1) 바로 저장 조건이 아니면 `knowledge_write` 가 제안 줄을 만든다. 고치기는 옛 문서를 대신할 새 문서 제안이고, 받아들이면 `superseded_by_memory_id` 와 문서 key 를 새 문서로 옮긴다. `memory_remember` 는 `knowledge` collection 을 거절한다. 아래 "고치기 제안과 대체" |
-| REQ4 | (PR1) `AgentMemoryCollectionService.grantsOf` 가 찾은 에이전트의 허용에 `knowledge` 를 늘 더한다. 조립, 예산, 빠진 항목 표시, `memory_search`, `memory_read` 는 이 허용을 읽으므로 바꾸지 않는다 |
+| REQ4 | 어느 에이전트든 요청한 사람의 모든 영역을 받으므로 `knowledge` 도 받는다([ADR-053](../../../../backend/docs/adr/ADR-053-어느-에이전트든-요청한-사람의-memory-를-모든-영역에서-읽는다.md)). 조립, 예산, 빠진 항목 표시, `memory_search`, `memory_read` 는 `MemoryService.accessOf` 를 읽는다 |
 | REQ5 | (PR1) 문서 서비스가 `knowledge` collection 의 `GROUP` 범위 문서를 `VALIDATION_FAILED` 로 거절한다. 모델 도구는 범위를 받지 않고 늘 `USER` 다 |
 | REQ6 | (PR1) 보관은 `retrieval = ARCHIVE` 다. 새 도구 `knowledge_archive` 가 바로 저장 조건이면 바로 보관하고 아니면 보관 제안을 만든다. `/memory` 에 보관한 지식 문서 목록과 보관, 되살리기 단추를 둔다. 아래 "보관" |
 | REQ7 | (PR1) 배포 마이그레이션이 그때 있는 사용자마다 처음 채우기 줄을 넣고, 백그라운드 작업이 사용자마다 한 번 살펴보기 계기 `KNOWLEDGE_SEED` 로 기본 비서를 돌린다. 아래 "처음 채우기" |
@@ -28,7 +28,6 @@
 | 모듈 | 이번에 갖는 것 |
 | --- | --- |
 | `memory` | `knowledge` collection 의 고정, 지식 문서 쓰기와 보관, 고치기 제안의 받아들이기와 key 옮기기, 문서 API 의 보관과 되살리기, 지식 문서 목록 읽기(PR1). 근거 지식 문서 확인과 이름 읽기(PR2) |
-| `agent` | `grantsOf` 가 `knowledge` 를 더한다. 관리자 저장(`replace`)은 `knowledge` 를 붙이거나 떼지 않는다(PR1) |
 | `mcp` | `knowledge_write`, `knowledge_archive` 도구. 바로 저장 판정(조건 1\~5)을 `McpMemoryRemember` 에서 꺼내 두 도구가 함께 쓴다. `memory_remember` 의 `knowledge` 거절. `memory_read` 가 지식 문서의 링크 key 를 번호로 풀어 덧붙인다(PR1). `follow_up_propose` 의 근거 지식 문서 인자(PR2) |
 | `proactive.check` | 계기 `KNOWLEDGE_SEED` 와 그 지시(PR1). `KnowledgeDigest`, 결과 블록의 근거 지식 문서, 하루 3번 판정, 조용한 시간 보류, 대화 중 판정, 브리핑 입력의 보류 절(PR2) |
 | `followup` | 제안 줄의 근거 지식 문서 저장과 응답 칸(PR2). 최근 30일 반응 읽기(PR2) |
@@ -43,8 +42,7 @@
 ### `knowledge` collection(PR1)
 
 - `MemoryCollection` 에 `KNOWLEDGE`(key `knowledge`)를 둔다. `MemoryCollectionService.collectionsOf` 가 그룹 목록 끝에 늘 붙이고, 그룹 설정 줄에 같은 key 가 있으면 한 번만 낸다. 화면 이름은 구현 계획에서 정함.
-- `grantsOf` 는 에이전트를 찾았으면 `knowledge` 를 더해 돌려준다. 에이전트를 찾지 못했거나 에이전트가 없는 실행은 지금처럼 아무것도 받지 않는다. 그래서 `memory_read`, `memory_search` 판정은 바뀌지 않는다(REQ4). 조립에서는 기억 저장 기준 PR2a 부터 지식 문서가 기억과 같은 주제 문서로 요약 구역에 주제 한 줄(요약이 없으면 제목만)로 들어간다. 그 규칙은 [기억 README](../../memory/memory/flow.md) 의 "요약 구역" 이 갖는다.
-- 관리자 화면의 받는 collection 목록은 `knowledge` 를 늘 켠 채 바꿀 수 없게 보인다. `replace` 는 요청의 `knowledge` 를 무시하고 줄을 만들지 않는다. 기록 테이블에도 남기지 않는다.
+- 에이전트를 찾은 실행은 모두 `knowledge` 를 받는다. 에이전트를 찾지 못했거나 에이전트가 없는 실행은 아무것도 받지 않는다(REQ4). 조립에서는 기억 저장 기준 PR2a 부터 지식 문서가 기억과 같은 주제 문서로 요약 구역에 주제 한 줄(요약이 없으면 제목만)로 들어간다. 그 규칙은 [기억 README](../../memory/memory/flow.md) 의 "요약 구역" 이 갖는다.
 - `memory_remember` 는 `collection = knowledge` 를 "지식은 knowledge_write 로 남긴다" 는 결과 글로 거절한다. `knowledge` collection 에 `MEMORY` 줄이 생기지 않게 한다.
 
 ### 모델이 지식 문서를 쓰는 길(PR1)
@@ -195,7 +193,7 @@
 | REQ1 | `memory` 서비스 통합 테스트(MySQL Testcontainers)로 지식 문서 쓰기와 다른 사용자 격리. 웹 컴포넌트 테스트로 `[[key]]` 링크가 그 문서를 열고 없는 key 는 링크가 아니다 |
 | REQ2 | `knowledge_write` MCP 도구 테스트. 바깥 글을 읽지 않은 사람 turn 에서 바로 만들고 기록이 생긴다. 조건 1\~7 의 각 어긋남이 제안이 되는지는 `memory_remember` 의 판정 테스트를 판정기 테스트로 옮겨 두 도구에 함께 건다. 되돌린 문서가 다음 조립에 없다 |
 | REQ3 | 도구 테스트로 고치기 제안 전후의 조립 결과(받아들이기 전 옛 문서만, 뒤 새 문서만)와 key 옮기기, 링크 풀이, 새 문서 되돌리기 뒤 key 복귀. MCP 도구 목록에서 `knowledge` 밖 문서를 쓰는 도구가 없고 `memory_remember` 가 `knowledge` 를 거절하는 테스트 |
-| REQ4 | `ContextAssembler` 통합 테스트로 `knowledge` 를 붙이지 않은 에이전트의 입력에 그 사용자의 지식 문서가 있고 같은 에이전트의 다른 사용자 문서는 없다. 예산을 넘긴 지식 문서가 빠진 항목으로 세어진다. 관리자 `replace` 가 `knowledge` 를 떼지 못한다 |
+| REQ4 | `ContextAssembler` 통합 테스트로 어느 에이전트의 입력에든 그 사용자의 지식 문서가 있고 같은 에이전트의 다른 사용자 문서는 없다. 예산을 넘긴 지식 문서가 빠진 항목으로 세어진다. |
 | REQ5 | 문서 서비스 테스트로 `GROUP` 지식 문서 거절. 같은 그룹 다른 사용자의 조립과 문서 목록에 없다 |
 | REQ6 | 도구 테스트로 바로 보관과 보관 제안, 문서 API 테스트로 보관과 되살리기의 버전 대조. 보관한 문서가 조립과 `memory_read` 에서 빠지고 되살리면 돌아온다 |
 | REQ7 | 마이그레이션 테스트로 평가 전용 사용자를 뺀 줄이 생기는지. `KnowledgeSeedRunner` 통합 테스트(fake Hermes)로 제안 5개 상한, 제안이 있을 때만 알림 줄 하나, 다시 돌려도 `DONE` 줄은 돌지 않음, 줄 없는 사용자는 돌지 않음 |
@@ -212,9 +210,9 @@
 | 바뀌는 규칙 | 고칠 곳 | 언제 |
 | --- | --- | --- |
 | 문서는 사람만 쓴다(ADR-057), 에이전트 스스로 쓰는 길(ADR-012) | ADR-057, ADR-012 의 개정 줄과 목록 상태 칸 | 이 설계 PR |
-| collection 은 관리자가 붙인다 | [ADR-20261008 / agent-memory-grants-admin](../../../adr/ADR-20261008-agent-memory-grants-admin.md), [ADR-053](../../../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md) 의 개정 줄 | 이 설계 PR |
+| 에이전트가 받는 collection | [ADR-053](../../../../backend/docs/adr/ADR-053-어느-에이전트든-요청한-사람의-memory-를-모든-영역에서-읽는다.md) | 이 설계 PR |
 | 사건 감지의 밤사이 묶음 알림, 매일 깨우기의 조용한 시간, 브리핑 입력 | [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md), [ADR-085](../../../adr/ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md), [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 의 개정 줄 | 이 설계 PR |
-| 기억 문서의 동작("에이전트가 기억을 남기는 길", "관리자가 에이전트의 collection 을 바꿀 때", "기억의 대체") | [기억 README](../../memory/memory/README.md) | PR1 |
+| 기억 문서의 동작("에이전트가 기억을 남기는 길", "에이전트의 실행에 보이는 항목", "기억의 대체") | [기억 README](../../memory/memory/README.md) | PR1 |
 | `knowledge_seed`, 새 컬럼 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | 각 PR |
 | 사건 감지, 매일 깨우기, 브리핑의 입력과 알림 | [먼저 살펴보기 README](../proactive/flow.md) 의 "사건 감지", "매일 깨우기", "아침 브리핑", "Control Plane 지시" | PR2 |
 
