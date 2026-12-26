@@ -16,9 +16,17 @@ covers: `backend/core/src/main/java/com/bifos/assistant/context/application/Cont
 - 공통 답변 지침: `ContextAssembler`, `VerifyBeforeAnswerInstructions`, `TurnDate`
 - 답의 마크다운 그리기: `web/packages/shared/src/components/chat/markdown.tsx`
 
+## 정한 규칙
+
+- **검색 서비스를 정해 두지 않는다**: profile 의 `web.search_backend` 를 비워 Hermes 가 스스로 고르게 한다. 검색어와 횟수가 실행 기록에 남고, 측정에서 출처가 붙은 답이 가장 많았다(2026-11-18).
+- **OpenAI 내장 검색은 쓰지 않는다**: 같은 평가에서 답에 출처 링크가 하나도 없었고 검색한 기록도 남지 않았다. 까닭은 확인하지 못했으므로 Hermes 버전이 바뀌면 다시 잴 수 있다(2026-11-18).
+- **유료 검색 key 를 넣어도 값은 비워 둔다**: 무료 등급의 호출 한도를 넘으려고 key 를 넣을 수 있다. Hermes 가 key 있는 서비스를 스스로 고른다(2026-11-21).
+- **바꾸기 전에 잰다**: 지침이나 검색 서비스를 바꾸면 아래 평가를 다시 돌려 비교한다(2026-11-18).
+
+
 ## 답변 품질 평가
 
-정해진 질문을 운영 Control Plane, Hermes, 모델을 그대로 거쳐 돌리고 규칙으로 센다. 실제 실행을 그대로 거치는 틀은 [사진 이해 평가](../attachment/flow.md#사진-이해-평가)와 같다.
+정해진 질문을 운영 Control Plane, Hermes, 모델을 그대로 거쳐 돌리고 규칙으로 센다. 모델을 직접 부르면 Hermes 의 지시와 도구 루프를 재현하지 못하고, 판정 모델은 실행마다 결과가 흔들리기 때문이다.
 CI 와 배포에서는 돌지 않는다. 지침이나 검색 서비스를 바꾸기 전과 바꾼 뒤에 돌린다.
 Control Plane 의 평가 실행기가 평가 전용 사용자로 돌리고 판정한다. 실행기와 묶음 형식은 [`agent-quality/design.md`](../../admin/agent-quality/design.md) 의 「PR2a: 평가 사용자로 묶음 문항 돌리기」 가 갖는다.
 

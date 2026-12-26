@@ -275,7 +275,7 @@ REQ3, REQ4 의 책임이다. 테이블은 늘리지 않고 `result_delivery` 에
 
 ## PR3 마법사
 
-2026-12-25 개정: 이 절의 API 와 화면, 떼기는 없앴다([ADR-20261224 / primary-uses-connections](../../../adr/ADR-20261224-primary-uses-connections.md), 연결한 서비스는 비서가 직접 쓴다는 결정). 독립 기능 플러그인을 연결하면 서버가 만드는 차례만 남았고 [흐름 문서](flow.md#전문-에이전트-만들기)가 갖는다. 아래는 처음 만들 때의 설계다.
+2026-12-25 개정: 이 절의 API 와 화면, 떼기는 없앴다([기본 비서가 직접 쓰는 규칙](../../connectors/primary-connections/README.md#정한-규칙), 연결한 서비스는 비서가 직접 쓴다는 결정). 독립 기능 플러그인을 연결하면 서버가 만드는 차례만 남았고 [흐름 문서](flow.md#전문-에이전트-만들기)가 갖는다. 아래는 처음 만들 때의 설계다.
 
 REQ5, REQ6 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 지금 있는 만들기, 성격 쓰기, 붙이기, 떼기를 한 요청이 차례로 부른다.
 
@@ -294,7 +294,7 @@ REQ5, REQ6 의 책임이다. 테이블과 컬럼을 늘리지 않는다. 지금 
 | `connector.connection.application.SpecialistAgentCreator` (새 빈) | 아래 「순서와 거두기」. 만들기, 성격 틀, 붙이기, 떼기를 부르고 실패하면 역순으로 거둔다. 자기 트랜잭션은 없다. 부르는 단계가 각자 잠그고 커밋한다 |
 | `connector.connection.presentation.SpecialistAgentController` | `POST /api/v1/connections/{connectorId}/specialist` |
 | `ConnectorSummary`, `ConnectionDtos.ConnectorView` | `singleBinding` 칸. 화면이 떼기 칸을 잠그는 데 썼다. 그 화면을 지워 2026-12-25 에 응답(`ConnectorView`)에서 뺐고, 서버 안의 `ConnectorSummary` 에만 남는다 |
-| 화면의 만들기 부품 | 2026-12-24 에 지웠다([ADR-20261224 / primary-uses-connections](../../../adr/ADR-20261224-primary-uses-connections.md)). 아래 「화면」 의 만들기도 없다 |
+| 화면의 만들기 부품 | 2026-12-24 에 지웠다([기본 비서가 직접 쓰는 규칙](../../connectors/primary-connections/README.md#정한-규칙)). 아래 「화면」 의 만들기도 없다 |
 
 ### API
 
@@ -1019,7 +1019,7 @@ PR6 이 운영에 있어야 한다. PR6 전의 서버는 `/stop` 경로가 없�
 
 | 결정 | 종류 | ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1 과 할 수 있는 일을 읽을 때 모으기 | architecture | [ADR-20261110 / agent-introduction](../../../adr/ADR-20261110-agent-introduction.md). ADR-036 의 소개를 없앤 부분을 대체한다 | [에이전트 팀](flow.md) 의 "소개와 할 수 있는 일" |
+| DECISION1 과 할 수 있는 일을 읽을 때 모으기 | architecture | [에이전트 소개의 정한 규칙](README.md#정한-규칙). 전에 없앤 소개를 다시 둔다 | [에이전트 팀](flow.md) 의 "소개와 할 수 있는 일" |
 | DECISION18, DECISION19, DECISION21 | architecture | 당시 [ADR-20261204 / agent-boundary](../../../adr/ADR-20261204-agent-boundary.md) 의 "무엇을 할지는 Hermes 가 정한다" 에 예외를 뒀다. 지금은 예외가 없다 | [에이전트 팀](flow.md) 의 "지난 `@` 맡김" |
 | DECISION24 부터 DECISION31 | feature | 필요 없음. 대화 목적의 새 값과 실행 줄로 판정하는 규칙이라 기능 파일이 원본이고, 코드 한 곳(`RoomConversations`, `RoomContext`)을 바꾸면 되돌린다 | [에이전트 팀](flow.md) 의 "대화방" |
 | DECISION32 부터 DECISION40, DECISION45, DECISION46 | architecture | [ADR-20261117 / native-delegation-wake](../../../adr/ADR-20261117-native-delegation-wake.md). ADR-040 의 깨우기를 Hermes 내장 위임으로 넓힌다 | 이 문서의 「PR6 내장 위임 결과」. 구현 PR 이 [에이전트 팀](README.md) 에 절을 더한다 |

@@ -12,7 +12,7 @@
 ### profile 별 적용
 
 대시보드 plugin 은 유효한 `FOS_ASSISTANT_SANDBOX` 정책의 `profiles` 에 등록된 profile 만 docker 실행 공간으로 보낸다.
-미등록 profile 의 셸 도구 저장은 409 `sandbox_unavailable` 이고 본문에 `reason: unlisted` 를 넣는다. 정책 자체가 없거나 잘못됐으면 `reason` 없는 409 다. 어느 경우도 local 로 켜지 않는다([ADR-20261120 / no-local-shell](../../../docs/adr/ADR-20261120-no-local-shell.md)).
+미등록 profile 의 셸 도구 저장은 409 `sandbox_unavailable` 이고 본문에 `reason: unlisted` 를 넣는다. 정책 자체가 없거나 잘못됐으면 `reason` 없는 409 다. 어느 경우도 local 로 켜지 않는다([ADR-086](../../../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)).
 도구 저장 때 backend 가 바뀌므로 정책만 수정해서 이미 저장된 profile 의 실행 공간이 바뀌지는 않는다. Control Plane 은 기동할 때 실행 공간 도구가 켜진 에이전트를 다시 저장해 지금 정책을 반영한다.
 정책에서 profile 을 빼면 다음 셸 저장이 409 `unlisted` 이고, Control Plane 의 기동 작업이 그 에이전트의 실행 공간 도구를 끈다.
 정책 형식과 env, 망, 마운트 검증은 [`hermes/README.md`](../../README.md)의 "셸 실행 공간"이 갖는다.
@@ -22,7 +22,7 @@ token 파일을 실행 공간에 읽기 전용으로 붙인 profile 의 셸은 �
 
 ### Hermes 예약 작업
 
-**기존 Hermes 예약 작업은 Control Plane 예약 작업으로 이관을 마쳤다**([ADR-20261008 / cron-to-task](../../../docs/adr/ADR-20261008-cron-to-task.md)).
+**기존 Hermes 예약 작업은 Control Plane 예약 작업으로 이관을 마쳤다**([ADR-076](../../../backend/docs/adr/ADR-076-예약-작업은-control-plane-이-갖고-발화한-실행은-대화-turn-경로로-돈다.md)).
 Hermes 자체의 예약 작업은 gateway 하나가 켜진 profile 모두의 cron 저장소를 차례로 돌린다([`_cron_tick_profile_homes`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/run.py#L1518)). 실행기를 고르는 `cron.provider` 는 기본 profile 의 설정에서 읽는다.
 `cronjob` 도구 차단은 유지한다.
 
@@ -50,7 +50,7 @@ Control Plane 예약 작업과 매일 깨우기는 각 에이전트의 profile �
 
 **스크립트는 플러그인 MCP 도구를 부르지 못한다.** RPC 로 부를 수 있는 도구는 위 일곱 개(`SANDBOX_ALLOWED_TOOLS`)와 그 profile 에 켜진 도구의 교집합이다. 교집합이 비면 하나도 부르지 못하고, 켜진 도구 목록을 받지 못했을 때만 일곱 개 전부다(`_sandbox_tools_for`).
 스텁 모듈(`hermes_tools.py`)이 그 교집합만 만들고, RPC 처리기(`tools/code_execution_rpc.py` 의 `_handle_rpc_request`)가 목록 밖 이름을 거절한다. docker 실행 공간의 원격 커널(`tools/code_kernel_remote.py`)도 같은 목록이다.
-목록은 모듈 상수라 core 를 고치지 않고는 늘지 않는다. 플러그인 데이터를 계산하는 길은 [ADR-20261008 / connector-output-files](../adr/ADR-20261008-connector-output-files.md) 가 정한다.
+목록은 모듈 상수라 core 를 고치지 않고는 늘지 않는다. 플러그인 데이터를 계산하는 길은 [ADR-20261008 / connector-output-files](../../../connectors/docs/adr/ADR-20261008-connector-output-files.md) 가 정한다.
 
 플러그인 MCP 서버가 컨테이너 밖에서 도는 것이 비밀 격리의 근거다.
 플러그인 토큰은 MCP 프로세스의 환경에만 있고, 셸은 그 프로세스와 profile 파일을 보지 못한다.

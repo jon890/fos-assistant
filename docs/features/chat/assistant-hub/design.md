@@ -8,7 +8,7 @@
 | --- | --- |
 | REQ1 | `SingleDelegations.delegate` 가 실행 번호를 받은 뒤, 대화 turn 의 루트가 바로 맡긴 위임이면 새 `DelegationWaiter` 가 남은 예산만큼 `RunningDelegation.awaitEnded` 를 기다린다. 끝났으면 `agent_status` 와 같은 모양(`ExecutionState`)으로 결과를 넣고 `markResultDelivered` 를 적어 자동 답이 열리지 않게 한다 |
 | REQ2 | 예산 안에 끝나지 않으면 `RUNNING` 과 「짧게 답을 끝내고 결과를 짐작하지 않는다」 지시 한 줄을 넣는다. 결과는 지금 깨우기(ADR-040)가 그대로 전한다. 상한은 `assistant.delegation.delegate-wait-max`(기본 2분, 0 이면 기다리지 않음) |
-| REQ3 | `AgentRunner` 가 맡긴 실행도 Hermes 사건 스트림을 열어 도구 사건을 그 자식 실행 줄에 적는다(ADR-090 과 같은 경로). 트리와 `uses` 는 `root_execution_id` 로 자식을 이미 읽어 그대로 보인다. 도는 동안의 줄은 자식 사건을 Spring 사건으로 내고 `chat` 이 대화 단위 SSE 의 새 사건 `delegation_activity` 로 보낸다 |
+| REQ3 | `AgentRunner` 가 맡긴 실행도 Hermes 사건 스트림을 열어 도구 사건을 그 자식 실행 줄에 적는다(한 번에 받는 답과 같은 경로, ADR-013). 트리와 `uses` 는 `root_execution_id` 로 자식을 이미 읽어 그대로 보인다. 도는 동안의 줄은 자식 사건을 Spring 사건으로 내고 `chat` 이 대화 단위 SSE 의 새 사건 `delegation_activity` 로 보낸다 |
 | REQ4 | (PR2) 새 대화 만들기와 보내기가 대화의 에이전트를 요청자의 기본 비서로 정한다(`PrimaryAgents`). 웹은 `/new` 의 이름표 목록, `?agent=`, 「대화하기」 단추를 지운다 |
 | REQ5 | (PR2) 대화 응답에 「이어 쓸 수 있는가」 를 내고, 보내기·다시 생성·결과 다시 전달이 기본 비서가 아닌 대화면 거절한다. 자동 turn 과 예약 turn 은 막지 않는다 |
 | REQ6 | (PR2) `TurnIntent.Mention` 경로와 `delegateTo` 를 지우고 거절한다. 지난 맡김을 그리는 읽기 경로(`MentionLines`)는 남긴다. 지시문 구역 「맡길 수 있는 에이전트」 에 이름을 말하면 맡긴다는 줄을 더한다 |
@@ -43,9 +43,9 @@
 
 ### PR1 맡긴 실행의 사건
 
-- `AgentRunner.run` 은 지금 `submit` 뒤 `awaitCompletion` 만 한다. 대화 turn 의 한 번에 받는 경로(`ChatRunEvents`)처럼 제출 뒤 사건 스트림을 열어 그 자식 실행 줄에 적는다. 스트림을 열지 못해도 실행은 이어 가고 사건만 없다(ADR-090 과 같다).
+- `AgentRunner.run` 은 지금 `submit` 뒤 `awaitCompletion` 만 한다. 대화 turn 의 한 번에 받는 경로(`ChatRunEvents`)처럼 제출 뒤 사건 스트림을 열어 그 자식 실행 줄에 적는다. 스트림을 열지 못해도 실행은 이어 가고 사건만 없다(한 번에 받는 답과 같다, ADR-013).
 - 순서 번호: 지금 `AgentRunner` 는 시작 1, 끝 2 를 직접 넣는다. 스트림 사건과 겹치면 `(execution_id, sequence)` 유일 제약에 걸려 사건이 조용히 사라진다. 실행마다 counter 하나를 두고 시작, 스트림 사건, 끝을 모두 그 counter 로 적는다(`ChatRunEvents` 의 `pending.counter()` 와 같은 꼴).
-- 가리기: 기록기가 아니라 스트림을 열 때 넘기는 `ToolDetailScope` 가 연결 도구 내용을 가린다. 자식 스트림에도 그 에이전트의 연결 도구 접두사와 트리 이력을 넘긴다(대화 turn 과 같은 값, ADR-047, [ADR-20261204 / connector-binding](../../../adr/ADR-20261204-connector-binding.md)).
+- 가리기: 기록기가 아니라 스트림을 열 때 넘기는 `ToolDetailScope` 가 연결 도구 내용을 가린다. 자식 스트림에도 그 에이전트의 연결 도구 접두사와 트리 이력을 넘긴다(대화 turn 과 같은 값, ADR-047, [ADR-20261204 / connector-binding](../../../../connectors/docs/adr/ADR-20261204-connector-binding.md)).
 - 관측 상태: 제출 전에 관측을 시작한다(`beginEventObservation`). 결과가 스트림보다 먼저 끝났을 때의 수집 범위는 아래 「실패와 일관성」에서 정한다.
 - 사건마다 `DelegatedRunActivity(conversationId, rootExecutionId, executionId, event)` Spring 사건을 낸다. `chat` 의 리스너는 대화 단위 SSE(`ConversationEventHub`)로 `delegation_activity` 사건을 publish 만 한다. 보는 사람마다의 가리기는 구독 쪽 `ChatEvent.forViewer` 가 하므로, 그 메서드에 `delegation_activity` 의 도구 칸 가리기(`ToolDetailPolicy`)와 내부 값 빼기를 더한다. 칸은 자식 실행 번호, 맡은 에이전트 이름표, 도구 사건 하나(대화 스트림의 `tool` 사건과 같은 칸)다.
 - 웹: 도는 답의 작업 과정 상태에 자식 실행 번호를 열쇠로 「도우미」 줄을 만들고 그 아래에 도구 줄을 넣는다. 끝난 뒤나 새로 고친 뒤는 지금처럼 트리(`fromTree`)가 같은 줄을 만든다. `fromTree` 는 이미 자식 노드의 사건을 도우미 줄과 도구 줄로 그린다.
@@ -112,7 +112,7 @@
 | DECISION1 | 기다리는 자리 | `agent_delegate` 도구 안에서 Control Plane 이 기다린다. 모델에게 `agent_status` 의 `wait_seconds` 를 부르게 하지 않는다 | 작성자 | 모델이 부르지 않으면 답이 나뉜다. 기다림을 정해진 동작으로 둬야 스펙 REQ1 이 늘 성립한다 |
 | DECISION2 | 예산을 두는 곳 | 루트 실행별 메모리 맵 | 작성자 | 표를 늘리지 않는다. 루트 잠금과 중지 표시도 서버 하나를 전제로 메모리에 있다 |
 | DECISION3 | 자식 사건의 실시간 중계 | 새 SSE 사건 `delegation_activity` 를 대화 단위 SSE 로 보낸다. 웹이 트리를 주기적으로 읽지 않는다 | 작성자 | 도는 답은 흘러온 사건으로 그리는 지금 규칙(`docs/features/agent/execution/flow.md` "작업 과정 패널")과 맞다. 맡긴 줄도 같은 길(`DelegationLineNotifier`)로 간다 |
-| DECISION4 | 장기 결정 기록 | [ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md) 를 남기고 ADR-040 「부모는 맡긴 뒤 기다리지 않는다」 를 대화 turn 에서 대체한다 | 작성자 | 되돌리면 도구 계약과 결과 전달 규칙을 함께 바꿔야 한다 |
+| DECISION4 | 장기 결정 기록 | [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 에 대화 turn 의 맡김을 기다리는 결정을 둔다 | 작성자 | 되돌리면 도구 계약과 결과 전달 규칙을 함께 바꿔야 한다 |
 | DECISION5 | PR2 나눔 | 앞 PR 은 REQ4, REQ6, REQ8, 뒤 PR 은 REQ5, REQ7 | 작성자 | 계획의 운영 코드 추정이 상한을 넘었다. 새 대화와 `@` 는 서버와 화면이 함께 바뀌어야 끊기지 않고, 읽기 전용과 예약 작업은 앞 PR 없이도 서로 독립이다 |
 | DECISION6 | 스킬 맡기기 실행의 부모 | 부모 없는 실행(지난 `@` 맡김과 같은 모양)에 위임 키를 적는다. 대화 turn 을 열거나 가짜 루트 실행을 만들지 않는다 | 작성자 | 스펙의 「나 → 커리어에게 맡김」 줄을 `MentionLines` 가 이미 그린다. 결과 전달은 위임 키로 고르는 지금 조회에 부모 없는 실행만 더하면 된다. 가짜 루트는 실행 기록과 사용량에 빈 실행을 남긴다 |
 | DECISION7 | 스킬 맡기기를 보내는 API | 보내기(`/chat/messages`)에 칸을 더하지 않고 새 API 를 둔다 | 작성자 | 보내기는 turn 을 여는 길이고 응답이 답이다. 이 길은 turn 을 열지 않고 `orchestration` 이 갖는다. `chat` 은 `orchestration` 을 부를 수 없다(층 순서) |
@@ -123,4 +123,4 @@
 
 | 결정 | 종류 | ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1, DECISION2 | architecture | [ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md) | `AgentDelegationService`, `DelegationProperties`, `docs/features/agent/agent-skill/flow.md` "다른 에이전트에게 맡기기" |
+| DECISION1, DECISION2 | architecture | [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) | `AgentDelegationService`, `DelegationProperties`, `docs/features/agent/agent-skill/flow.md` "다른 에이전트에게 맡기기" |

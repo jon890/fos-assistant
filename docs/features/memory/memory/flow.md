@@ -327,7 +327,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 ### 기억의 대체
 
-한 기억을 다른 기억이 대신했다는 사실을 `memory.superseded_by_memory_id`(NULL 허용, 대신한 새 항목의 번호)에 둔다. 근거는 [ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md) 의 기억 연결 묶음(D4)이다. 처음 만든 `RELATED` 연결, 연결 제안, 자동 찾기, 연결된 기억 구역, `memory_link` 도구는 지웠다. 테이블은 `backend/docs/data-schema.md` 의 "memory 의 대체 칸" 이 갖는다.
+한 기억을 다른 기억이 대신했다는 사실을 `memory.superseded_by_memory_id`(NULL 허용, 대신한 새 항목의 번호)에 둔다. 근거는 [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md) 가 갖는다. 처음 만든 `RELATED` 연결, 연결 제안, 자동 찾기, 연결된 기억 구역, `memory_link` 도구는 지웠다. 테이블은 `backend/docs/data-schema.md` 의 "memory 의 대체 칸" 이 갖는다.
 
 - 「대체됨」 은 `memory` 의 상태가 아니라 이 칸이 차 있는지로만 판정한다. 칸이 찬 항목은 조립의 모든 층과 `memory_search`, `memory_read`, 임베딩 대상, 「참고한 기억」, 먼저 살펴보기 입력에서 빠진다. 사람이 보는 목록(`GET /api/v1/memories`)에는 남는다
 - **이 칸은 더 새로 쓰지 않는다**(기억 저장 기준 PR2b, [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md)). 합친 옛 문서는 대체 표시로 남기지 않고 지우기 대기를 거쳐 지운다(아래 "합치기"). 이 기능 전에 칸이 찬 옛 줄은 하루 정리의 코드 단계가 지운다(아래 "하루 정리"). 칸을 지우는 마이그레이션은 테이블 지우기 순서 ADR 대로 뒤 PR 이 한다
@@ -602,7 +602,7 @@ Control Plane 이 여러 기록에서 모은 문맥의 항목 모델, source 마
 **묶음은 source 의 기존 판정을 통과한 것만 받는다.** 판정을 다시 하거나 넓히지 않고, 항목을 합치거나 요약하지 않는다. 그래서 `USER` 와 `GROUP` 이 한 항목으로 섞이지 않는다.
 **`SENSITIVE` 본문은 `instructions` 에 싣지 않는다.** 결과 항목은 `input` 에만 싣고, `EXTERNAL` 은 `ExternalData.wrap` 하나로 감싼다.
 
-**`EXECUTION_STATE` 와 `FOLLOW_UP` 은 대화 turn 에 싣지 않는다.** 대화마다 실으면 할 일이 지식처럼 쓰여 새 Memory 층이 된다([ADR-073](../../../adr/ADR-073-할-일은-에이전트가-제안하고-사람이-받아들인-것만-챙긴다.md)).
+**`EXECUTION_STATE` 와 `FOLLOW_UP` 은 대화 turn 에 싣지 않는다.** 대화마다 실으면 할 일이 지식처럼 쓰여 새 Memory 층이 된다([할 일 규칙](../../proactive/attention/README.md#정한-규칙)).
 
 **플러그인의 실시간 데이터는 source 가 아니다.** Control Plane 은 플러그인을 직접 부르지 않는다.
 일정 같은 플러그인 데이터는 연결을 붙인 에이전트가 turn 안에서 직접 부른 도구의 결과로 들어오고, 묶음을 거치지 않고 `fos-ctx` 가 `<external-data>` 로 감싼다([`hermes/plugins/fos-ctx/README.md`](../../../../hermes/plugins/fos-ctx/README.md)).

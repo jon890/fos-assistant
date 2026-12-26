@@ -23,6 +23,15 @@ covers: `docs/features/proactive/personal-knowledge/spec.md`, `docs/features/pro
 
 문서를 고치고 합치는 구조는 [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md) 가 갖는다.
 
+### 아직 만들지 않은 규칙
+
+아래 세 규칙은 정했지만 아직 구현하지 않았다. 요구는 [스펙](spec.md) 의 REQ11, REQ12, REQ13 이, 만들 방법은 [설계](design.md) 가 갖는다.
+지금 동작은 [먼저 살펴보기 흐름](../proactive/flow.md) 의 "매일 깨우기" 와 "사건 감지" 를 본다.
+
+- **매일 깨우기와 사건 감지는 하루에 3번 알리면 그날 멈춘다**(사용자 결정 2026-12-03). 말할 거리가 늘어도 귀찮지 않게 하는 안전망이다. 단추와 아침 브리핑은 세지 않는다. 그날 본 적 없는 새 항목은 버리지 않고 다음 날 함께 본다.
+- **조용한 시간에 생긴 결과는 다음 아침 브리핑이 받는다**(사용자 결정 2026-12-03). 밤사이 알림을 따로 내지 않고 아침에 하나로 모은다. 브리핑을 끈 사용자에게는 알리지 않는다.
+- **사용자의 대화가 도는 동안에는 시작하지 않는다**(사용자 결정 2026-12-03). 새 대기열을 만들지 않고 다음 확인에서 다시 본다.
+
 ## 처음 볼 곳
 
 - 지식 문서 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/McpKnowledgeTools.java`

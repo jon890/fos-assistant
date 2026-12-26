@@ -6,7 +6,7 @@
 
 대조: 2026-12-09 (브라우저 서비스의 Control Plane PR)
 
-기능의 핵심과 문서 자리는 [README](README.md) 가, 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md), 결정의 근거는 [ADR-20261007 / user-browser](../../../adr/ADR-20261007-user-browser.md) 가 갖는다.
+기능의 핵심과 문서 자리는 [README](README.md) 가, 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md), 결정의 근거는 [ADR-20261007 / user-browser](../../../../browser-image/docs/adr/ADR-20261007-user-browser.md) 가 갖는다.
 
 ```mermaid
 ---
@@ -74,7 +74,7 @@ flowchart TD
 - 「에이전트가 이 브라우저를 쓰게 하기」 는 기본으로 켜져 있다. 브라우저가 없어도 바꿀 수 있고, 지운 뒤에도 설정이 남는다. 비서의 브라우저 도구는 필요할 때 만들고 켜며, 화면 쓰기는 승인 카드로 묻는다. 스위치와 도구는 [에이전트의 내 브라우저 조작](../agent-browser/README.md) 이 갖는다.
 - 기능이 꺼져 있으면 상태 읽기만 되고 쓰기는 503 이다.
 
-결정과 근거는 [ADR-20261007 / user-browser](../../../adr/ADR-20261007-user-browser.md) 가 갖는다.
+결정과 근거는 [ADR-20261007 / user-browser](../../../../browser-image/docs/adr/ADR-20261007-user-browser.md) 가 갖는다.
 
 "내 브라우저" 는 필요할 때 저절로 만들어지고 켜진다. "저장한 로그인" 목록과 브라우저 칸은 "외부 서비스 연결" 화면에 있다([대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) REQ4, REQ6, DECISION5, DECISION17. 구조는 [설계](../../connectors/chat-service-connection/design.md) 의 "PR1 브라우저 준비", "PR3 연결 관리 화면").
 
@@ -86,7 +86,7 @@ proxy 의 정책과 이미지 태그, 망, 프로필 디렉터리의 위치는 �
 
 ### 브라우저 이미지
 
-이미지를 어떻게 만들고 Chromium 을 어떻게 띄울지는 제품 동작이라 이 저장소가, 우리 환경의 값은 운영 저장소가 갖는다([ADR-20261207 / browser-image-headful](../../../adr/ADR-20261207-browser-image-headful.md)).
+이미지를 어떻게 만들고 Chromium 을 어떻게 띄울지는 제품 동작이라 이 저장소가, 우리 환경의 값은 운영 저장소가 갖는다([ADR-20261207 / browser-image-headful](../../../../browser-image/docs/adr/ADR-20261207-browser-image-headful.md)).
 
 | 무엇 | 어디 |
 | --- | --- |
@@ -373,9 +373,9 @@ QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그�
 
 로그인 넘기기는 그 답 아래 대화 흐름에 "○○ 로그인이 필요해요" 카드로 뜨고, 사람은 카드에 아이디와 비밀번호를 넣어 대화 안에서 로그인한다. 칸을 알아보지 못하는 화면은 카드의 "화면 열기" 로 원격 화면을 연다. 카드의 단계와 저장은 [로그인 정보 보관과 대화 안 로그인](../in-chat-login/README.md) 이 갖는다.
 
-플러그인이 사람이 해야 하는 화면에서 멈춰 대화에 화면 넘기기 카드가 생기면([ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md)), 사람은 대화를 떠나지 않고 카드에서 연 원격 화면에서 그 탭을 다룬다.
+플러그인이 사람이 해야 하는 화면에서 멈춰 대화에 화면 넘기기 카드가 생기면([ADR-20261111 / connector-handoff](../../../../browser-image/docs/adr/ADR-20261111-connector-handoff.md)), 사람은 대화를 떠나지 않고 카드에서 연 원격 화면에서 그 탭을 다룬다.
 대화 옆 할 일 패널은 없다. 묻는 카드, 맡긴 일 카드, 넘기기 카드, 승인 카드는 늘 대화 흐름(그 답 아래, 답이 화면에 없으면 대화 맨 아래)에 보이고, 카드에 딸린 넘기기와 승인은 그 맡긴 일 카드 안에 보인다. 자리는 [확인할 카드는 대화 흐름에 두기](../../chat/chat-flow-only/README.md) 가 갖는다. 위 막대(넓은 화면은 대화 머리 줄)에는 맡긴 일 한 줄만 있다. 챙기는 할 일과 끝난 일은 메인 내비게이션의 [할 일 화면](../../chat/todo-screen/README.md) 이 보인다.
-결정은 [ADR-20261210 / handoff-stage](../../../../web/docs/adr/ADR-20261210-handoff-stage.md), [ADR-20261222 / handoff-side-panel](../../../../web/docs/adr/ADR-20261222-handoff-side-panel.md) 와 [ADR-20261204 / no-side-panel](../../../../web/docs/adr/ADR-20261204-no-side-panel.md), 요구와 결정 표는 [스펙](spec.md) 과 [할 일 화면 스펙](../../chat/todo-screen/spec.md), 구조는 [할 일 화면 설계](../../chat/todo-screen/design.md) 의 "넘기기 원격 화면(PR2)" 과 [넘겨받은 화면 설계](../handoff-screen/design.md) 가 갖는다.
+결정은 [넘겨받은 화면의 규칙](../handoff-screen/README.md#정한-규칙) 과 [할 일 화면 규칙](../../chat/todo-screen/README.md#정한-규칙), 요구와 결정 표는 [스펙](spec.md) 과 [할 일 화면 스펙](../../chat/todo-screen/spec.md), 구조는 [할 일 화면 설계](../../chat/todo-screen/design.md) 의 "넘기기 원격 화면(PR2)" 과 [넘겨받은 화면 설계](../handoff-screen/design.md) 가 갖는다.
 
 넘기기 카드, 로그인 카드, 답 안 브라우저 카드에서 연 원격 화면은 같은 꼴이다. 1024px 이상은 창 오른쪽에 창 폭의 절반 넘게 열고 대화를 왼쪽에 남기며, "전체 화면" 단추로 창 전체를 덮고 되돌린다. 좁으면 화면 전체를 덮고 휴대폰의 아래 메뉴를 숨긴다. 작업 과정, 결과물 패널과는 한 번에 하나만 보인다. 휴대폰 키보드가 올라오면 남은 칸에 맞춰 아래 얇은 줄이 키보드 위에 남는다. 주소 칸, 뒤로, 새로고침 같은 도구 줄과 "새 창으로 열기" 는 없다. 아래 얇은 줄은 한 줄의 글과 글자 단추 둘이고, 휴대폰에서 사람이 쥔 화면이면 키보드와 붙여넣기 그림 단추가 그 앞에 작게 붙는다. 끊김 알림과 "다시 열기", 사이트의 확인 창은 그때만 보인다.
 

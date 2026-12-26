@@ -69,7 +69,7 @@
 - `memory_capture.kind` 에 `PROPOSED` 를 새로 쓰지 않는다. `external_read` 는 지금처럼 채운다
 - `knowledge_archive` 도 늘 바로 보관한다. 보관 제안은 만들지 않는다
 - **먼저 살펴보기 트리.** 2026-12-20 사용자 결정으로 기억 도구 호출은 기억의 접근 권한에 따라 판정한다. 프로필 처음 나누기는 도구를 받지 않는다. 작업 지식과 일반 기억을 보낼 때도 바깥 글의 요청은 따르지 않는다.
-- 처음 채우기(`KNOWLEDGE_SEED`)는 제안만 남기던 살펴보기 트리라 PR1 에서 실행기(`KnowledgeSeedRunner`)의 예약을 끄고 처음 채우기 트리의 기록 상한(`SEED_CAPTURE_MAX`)을 지운다. `knowledge_seed` 테이블은 더 쓰지 않고 테이블 지우기 순서([ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md))로 뒤 PR 이 지운다
+- 처음 채우기(`KNOWLEDGE_SEED`)는 제안만 남기던 살펴보기 트리라 PR1 에서 실행기(`KnowledgeSeedRunner`)의 예약을 끄고 처음 채우기 트리의 기록 상한(`SEED_CAPTURE_MAX`)을 지운다. `knowledge_seed` 테이블은 더 쓰지 않고 뒤 PR 이 지운다
 
 ### 남아 있는 제안과 거절 줄(PR1, PR2)
 
@@ -315,7 +315,7 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 
 **알림.** 위 "하루 정리" 의 알림이 규칙 보관과 모델 보관을 함께 센다. 규칙 보관으로 쓰는 중인 문서가 남지 않아 모델 실행이 필요 없는 사용자도 그날 `MAINTENANCE_APPLIED` 사건이 있으면 알림을 받는다.
 
-**없애는 것.** 정비 후보 API(`/api/v1/memory/maintenance-candidates`), `/memory` 의 정비 후보 절과 "자동 보관 허락" 표시와 편집, `memory_remember` 의 `archivable` 인자(받으면 무시한다)를 지운다. `memory.archivable` 컬럼은 읽고 쓰기를 멈추고, 지우는 마이그레이션은 [ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md) 순서로 다음 PR 이 한다. `MAINTENANCE_CONFIRMED`, `MAINTENANCE_DENIED` 사건은 새로 생기지 않고 지금 사건은 보관 기간 정리가 지운다.
+**없애는 것.** 정비 후보 API(`/api/v1/memory/maintenance-candidates`), `/memory` 의 정비 후보 절과 "자동 보관 허락" 표시와 편집, `memory_remember` 의 `archivable` 인자(받으면 무시한다)를 지운다. `memory.archivable` 컬럼은 읽고 쓰기를 멈추고, 지우는 마이그레이션은 다음 PR 이 한다. `MAINTENANCE_CONFIRMED`, `MAINTENANCE_DENIED` 사건은 새로 생기지 않고 지금 사건은 보관 기간 정리가 지운다.
 
 ### 하루 정리 실행
 
@@ -422,7 +422,7 @@ DDL 과 DML 은 다른 파일로 둔다([rule-50](../../../code-rules/rule-50.md
 
 | 바뀌는 규칙 | 고칠 곳 | 언제 |
 | --- | --- | --- |
-| 사람 승인만 남는다, 바로 저장 조건, `propose_only`, 짐작은 제안, 먼저 살펴보기가 승인 카드만 띄우는 도구를 받는다, 정비 제안 모드, 요약 구역의 대상, 옛 기억은 대체 표시로 남긴다 | [기억의 정한 규칙](../memory/README.md#정한-규칙), [개인 지식의 정한 규칙](../../proactive/personal-knowledge/README.md#정한-규칙), [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md), [ADR-082](../../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md) | 이 설계 PR |
+| 사람 승인만 남는다, 바로 저장 조건, `propose_only`, 짐작은 제안, 먼저 살펴보기가 승인 카드만 띄우는 도구를 받는다, 정비 제안 모드, 요약 구역의 대상, 옛 기억은 대체 표시로 남긴다 | [기억의 정한 규칙](../memory/README.md#정한-규칙), [개인 지식의 정한 규칙](../../proactive/personal-knowledge/README.md#정한-규칙), [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md) | 이 설계 PR |
 | 기억의 "바로 저장 판정", "도구 계약(Memory)", "지식 문서", "대화에 보이는 것", "기억 화면" | [기억 README](../memory/flow.md) | PR1, PR2 |
 | 기억의 "요약 구역", "합치기", "기억의 대체" | [기억 README](../memory/flow.md) | PR2 |
 | 기억의 "정비 루프" | [기억 README](../memory/README.md) | PR3 |

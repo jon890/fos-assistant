@@ -6,7 +6,7 @@
 - **decision-type**: `domain-policy`
 - **areas**: `memory`, `security`
 - **현재 규칙의 원본**: [기억 저장 기준 스펙](../features/memory/memory-capture-rules/spec.md) 의 DECISION1, DECISION8, DECISION37, DECISION39, DECISION40, DECISION43 과 [설계](../features/memory/memory-capture-rules/design.md) 의 "저장 판정을 출처 표시로 바꾼다", "바로 지우기와 되돌리기", "비밀값 막기". 구현한 뒤에는 [기억](../features/memory/memory/flow.md) 의 "에이전트가 기억을 남기는 길"
-- 조건을 어긴 바로 저장을 제안으로 내리던 판정을 모두 없앤다. 사람이 승인한 것만 남기던 원칙, 기억 도구의 `propose_only`, 짐작한 지식의 제안을 거둔다([기억의 정한 규칙](../features/memory/memory/README.md#정한-규칙), [개인 지식의 정한 규칙](../features/proactive/personal-knowledge/README.md#정한-규칙)). [ADR-082](ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md) 의 승인 카드만 띄우는 기억 지우기 도구도 개정한다. 바로 저장, 출처 표시의 저장, 비밀값 막기, 먼저 살펴보기의 쓰기 막기는 PR1a 가, 바로 지우기는 PR1b 가, `/memory` 의 출처 표시는 PR1c 가 구현했다.
+- 조건을 어긴 바로 저장을 제안으로 내리던 판정을 모두 없앤다. 사람이 승인한 것만 남기던 원칙, 기억 도구의 `propose_only`, 짐작한 지식의 제안을 거둔다([기억의 정한 규칙](../features/memory/memory/README.md#정한-규칙), [개인 지식의 정한 규칙](../features/proactive/personal-knowledge/README.md#정한-규칙)). 먼저 살펴보기에서 승인 카드만 띄우던 기억 지우기 도구도 없앤다. 바로 저장, 출처 표시의 저장, 비밀값 막기, 먼저 살펴보기의 쓰기 막기는 PR1a 가, 바로 지우기는 PR1b 가, `/memory` 의 출처 표시는 PR1c 가 구현했다.
 
 ### 결정
 

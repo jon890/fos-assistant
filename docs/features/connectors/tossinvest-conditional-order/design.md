@@ -228,7 +228,7 @@ Control Plane 에는 이미 토스 주문의 모양을 아는 코드가 있다. 
 | 오류 선언의 새 칸 `upstream` | 옛 대시보드 plugin 은 모르는 칸이 있는 `errors` 항목을 거절해 토스 플러그인을 카탈로그에서 뺀다. 대시보드 plugin 과 플러그인은 지금처럼 한 배포로 올린다([ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md) 의 같은 제약). 옛 Control Plane 은 `upstream` 을 읽지 않고 코드만 전한다 |
 | 외부 글이 지시로 읽힘 | 토스의 설명은 결과 turn 입력에서 `<external-data>` 안에만 둔다. 길이와 칸 수를 묶는다. 카드와 알림에는 그리지 않는다 |
 | 기본 만료일과 같은 의도 | 기본 만료일은 의도 키에 든다. KST 자정을 사이에 두고 같은 부탁을 두 번 하면 다른 의도가 되어 카드가 둘 생길 수 있다. 둘 다 승인하면 토스가 같은 그룹 조건주문(OCO, OTO)은 `duplicate-conditional-order` 로 거절한다. SINGLE 은 둘 다 걸릴 수 있고, 사용자가 두 카드를 각각 승인해야만 그렇게 된다 |
-| PR4 의 manifest 변경 | 보호 선언의 해시가 바뀐다. 바인딩이 새 선언을 받기 전에는 준비가 거절된다. 연결 자동 반영([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md))이 맞추지 못하면 첫 실제 확인 전에 연결을 다시 동기화한다 |
+| PR4 의 manifest 변경 | 보호 선언의 해시가 바뀐다. 바인딩이 새 선언을 받기 전에는 준비가 거절된다. 연결 자동 반영([ADR-20261204 / connector-apply](../../../../connectors/docs/adr/ADR-20261204-connector-apply.md))이 맞추지 못하면 첫 실제 확인 전에 연결을 다시 동기화한다 |
 | 조건주문 정정 | 서버에 도구가 없고, 준비 도구의 `tool` 목록에 없고, 운영 선언에 없다. 선언이 없으면 준비 가로채기와 승인, claim 의 선언 대조가 막는다. 셋 중 하나만 남아도 송신은 없다 |
 | 같은 조건주문의 동시 요청 | 기존 같은 의도 차단(`ConnectorFinancialConflicts`)과 사용자 잠금이 그대로 막는다. 의도 키는 이미 조건주문 경로가 있다 |
 | 결과 모름 | 지금처럼 다시 보내지 않고 ticket 도 다시 내지 않는다. 같은 의도의 새 준비를 막는다. 토스의 code 와 설명은 전한다(spec DECISION30) |
@@ -272,8 +272,8 @@ ADR 은 그 결정을 지키는 코드와 한 PR 에 넣는다. 이 설계 PR �
 | PR | ADR | 내용 |
 | --- | --- | --- |
 | PR2 | [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) 의 개정 절 | 승인 카드가 보일 내용은 플러그인이 표시 블록으로 만들고, Control Plane 은 서비스를 모른 채 모양과 `ref` 행을 실행 원문에 대조하고 실행 scope 를 붙여 보인다. 「승인 카드는 저장한 summary 와 실행 scope 의 계좌를 보인다」 절의 뜻이 바뀌므로 그 절이 이 개정을 가리키게 한다 |
-| PR3a | 새 `docs/adr/ADR-20261201-financial-no-limits.md`(domain-policy) | 주문 금액 상한 두 층을 없애고 금액의 동의는 카드와 토스의 고액 동의가 맡는다. PR3b 가 같은 ADR 에 고액 동의를 거절 뒤 새 카드로 받는 선택, `consent_args` 로 동의가 카드에 보이게 하는 검사, 버린 대안을 절로 더한다. [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) 에서 상한을 여는 조건으로 둔 문장, 금액 주문을 USD 상한하고만 비교하는 결정 절, 가격 없는 주문을 닫는 규칙을 대체 부분으로 적는다 |
-| PR3b | 새 `docs/adr/ADR-20261201-connector-upstream-rejection.md`(architecture, areas security) | 승인한 실행이 외부 서비스에서 거절되면 선언한 플러그인만 그 code 와 설명을 외부 글로 감싸 에이전트에 전한다. [ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md) 에서 실패 줄의 글을 `<external-data>` 로 넣지 않는다는 칸과, 세부 값에 짧은 글을 허용하는 대안의 기각을 대체 부분으로 적는다. ADR-092 표의 "`outcome_unknown` 은 복구 어휘와 세부를 쓸 수 없다" 행과 `ConnectorUnknownDetail` 머리 주석의 보장 문구도 대체 범위에 넣는다. 결과 모름 경로의 [ADR-20261013 / unknown-retry-key](../../../adr/ADR-20261013-unknown-retry-key.md) 에도 같은 칸과 `retry_key` 를 선택으로 바꾸는 것을 적는다 |
+| PR3a | 금액 상한을 없애는 결정(지금은 [토스증권 플러그인의 정한 규칙](../tossinvest-connector/README.md#정한-규칙)) | 주문 금액 상한 두 층을 없애고 금액의 동의는 카드와 토스의 고액 동의가 맡는다. PR3b 가 같은 ADR 에 고액 동의를 거절 뒤 새 카드로 받는 선택, `consent_args` 로 동의가 카드에 보이게 하는 검사, 버린 대안을 절로 더한다. [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) 에서 상한을 여는 조건으로 둔 문장, 금액 주문을 USD 상한하고만 비교하는 결정 절, 가격 없는 주문을 닫는 규칙을 대체 부분으로 적는다 |
+| PR3b | 새 `docs/adr/ADR-20261201-connector-upstream-rejection.md`(architecture, areas security) | 승인한 실행이 외부 서비스에서 거절되면 선언한 플러그인만 그 code 와 설명을 외부 글로 감싸 에이전트에 전한다. [ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md) 에서 실패 줄의 글을 `<external-data>` 로 넣지 않는다는 칸과, 세부 값에 짧은 글을 허용하는 대안의 기각을 대체 부분으로 적는다. ADR-092 표의 "`outcome_unknown` 은 복구 어휘와 세부를 쓸 수 없다" 행과 `ConnectorUnknownDetail` 머리 주석의 보장 문구도 대체 범위에 넣는다. 결과 모름 경로의 결정(지금은 ADR-092 에 합쳤다)에도 같은 칸과 `retry_key` 를 선택으로 바꾸는 것을 적는다 |
 | PR4 | [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) 의 개정 절 | 조건주문의 만들기와 취소를 같은 준비 도구로 연다. 열 동작은 플러그인 선언이 정하고 준비, 승인, claim 이 그 선언과 대조한다는 것으로 가로채기 조건을 바꾼다. 정정은 열지 않고 조건주문만 닫는 장치는 두지 않는다(spec DECISION22). 결과 절에서 정정과 조건주문 쓰기를 열지 않는다고 적은 문장이 이 개정 절을 가리키게 한다 |
 
 문서별 변경은 아래 PR 에서 반영한다.

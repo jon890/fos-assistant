@@ -67,7 +67,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/memory/`, `web/src/compo
 | --- | --- | --- |
 | 0 | 측정 세 층과 악화 금지 게이트, 실행 기록의 선택 근거 컬럼("Memory 회수 측정"). 서버의 임베딩 지연은 운영 저장소가 재고 결과 수치만 여기 적는다 | [ADR-20261015 / memory-eval-gate](../../../../backend/docs/adr/ADR-20261015-memory-eval-gate.md) |
 | 1 | 임베딩 서비스와 질문 기반 하이브리드 선별(한국어 키워드와 의미, RRF). 그때의 개인 사실 구역(지금의 요약 구역)은 그대로였다 | [ADR-20261015 / memory-hybrid-selection](../../../../backend/docs/adr/ADR-20261015-memory-hybrid-selection.md) |
-| 2 | `memory_link` 의 연결과 대체, 외부 글을 읽은 저장의 출처 기록. 연결 기능은 지웠고 대체만 `memory.superseded_by_memory_id` 로 남았다("기억의 대체") | [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md), [ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md) |
+| 2 | `memory_link` 의 연결과 대체, 외부 글을 읽은 저장의 출처 기록. 연결 기능은 지웠고 대체만 `memory.superseded_by_memory_id` 로 남았다("기억의 대체") | [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md) |
 | 3 | "참고한 기억" 의 "관련 없음", "틀림" 단추와 정비 루프. 만들었다("참고한 기억의 단추", "정비 루프"). 제안 모드와 자동 보관 허락 표시(`archivable`)는 4 단계가 없앴다 | 위 "정한 규칙" 의 "고치기와 정비" |
 | 4 | 정비 규칙에 걸린 문서를 사람 확인 없이 바로 보관한다. 만들었다("정비 루프"). 정비 후보 화면과 자동 보관 허락 표시는 없앴다 | 위 "정한 규칙" 의 "고치기와 정비", [기억 저장 기준 설계](../memory-capture-rules/design.md) 의 "자동 보관(PR3)" |
 

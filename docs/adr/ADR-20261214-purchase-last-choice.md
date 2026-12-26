@@ -5,8 +5,8 @@
 - **decision-type**: `architecture`
 - **areas**: `security, connector, browser`
 - **현재 규칙의 원본**: [구매 흐름](../features/connectors/purchase-flow/spec.md), [기본 비서의 공통 안전 경계](../features/connectors/shopping-order-by-model/spec.md#공통-안전-경계), [결제 넘기기](../features/connectors/payment-handoff/spec.md#구매와-예매에서-마지막-선택을-받은-경우)
-- [ADR-20261213 / api-plugins-browser-playbooks](ADR-20261213-api-plugins-browser-playbooks.md)의 로그인과 주문서 즉시 넘기기, 비서의 제출 금지도 이 결정이 대체한다. 사이트 요령과 공통 보호의 구분은 유지한다.
-- **부분 대체**. [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md)의 돈이 오가는 화면에서 조작 카드를 받는 규칙은 사람이 구매를 맡긴 탭에는 적용하지 않는다. 그 밖의 화면과 증권 주문 규칙은 유지한다. [ADR-20261129 / plugin-safety-boundary](ADR-20261129-plugin-safety-boundary.md)의 구매 승인 카드와 결제 직전 멈춤, 승인 금액 비교도 이 탭에서는 마지막 선택과 금액 안내로 대체한다.
+- [ADR-20261213 / api-plugins-browser-playbooks](../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md)의 로그인과 주문서 즉시 넘기기, 비서의 제출 금지도 이 결정이 대체한다. 사이트 요령과 공통 보호의 구분은 유지한다.
+- **부분 대체**. [ADR-20261128 / agent-browser](../../browser-image/docs/adr/ADR-20261128-agent-browser.md)의 돈이 오가는 화면에서 조작 카드를 받는 규칙은 사람이 구매를 맡긴 탭에는 적용하지 않는다. 그 밖의 화면과 증권 주문 규칙은 유지한다. [ADR-20261213 / api-plugins-browser-playbooks](../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md)의 구매 승인 카드와 결제 직전 멈춤, 승인 금액 비교도 이 탭에서는 마지막 선택과 금액 안내로 대체한다.
 - 개정 2026-12-24(사용자 결정, 아직 구현하지 않았다): 금액이 1원이라도 오르거나 포인트가 승인과 다르면 인증이 있는지와 상관없이 늘 다시 묻는다. 필수 약관은 비서가 동의한다. 쿠폰을 받는 판매처 소식 받기를 뺀 선택 동의는 하지 않는다. 인증 화면은 화면 구조가 아니라 비서가 판단한다. 아래의 금액 변동과 인증 화면 문장보다 [새 스펙](../features/connectors/money-screen-judgment/spec.md)이 먼저다.
 
 ### 맥락
@@ -27,7 +27,7 @@
 - **인증과 결과**는 구분한다. 결제 비밀번호, 인증, 키패드와 그 화면의 확정은 사람이 맡는다. 인증 없이 바로 끝나도 주문이나 예매 내역에서 이번 건을 확인해야 완료를 알린다. 화면의 완료 문구만으로 판정하지 않는다.
 - **재시도**는 인증 화면을 열 때 만료된 경우에 한한다. [결제 넘기기의 시간과 횟수 조건](../features/connectors/payment-handoff/spec.md#구매와-예매에서-마지막-선택을-받은-경우)을 지키고 결제와 주문 내역 모두에 해당 건이 없을 때만 한 번 다시 누른다. 첫 제출 시각과 각 제출 금액을 보존한다. 마침 뒤, 응답 유실이나 결과 불명만으로는 다시 누르지 않는다.
 
-[ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md)의 구매 위험도와 주문서 구분은 유지한다. 별도의 한 건과 하루 구매 상한이나 최종 승인 카드 설정은 두지 않는다. 요청의 예산은 후보를 고르는 기준이다. [금융 주문](ADR-20261201-financial-no-limits.md)은 별도 결정이다.
+[ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md)의 구매 위험도와 주문서 구분은 유지한다. 별도의 한 건과 하루 구매 상한이나 최종 승인 카드 설정은 두지 않는다. 요청의 예산은 후보를 고르는 기준이다. [금융 주문](ADR-20261013-financial-order-opening.md)은 별도 결정이다.
 
 ### 버린 대안
 
