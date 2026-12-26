@@ -12,7 +12,7 @@ import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
-import com.bifos.assistant.notification.infra.NotificationRepository;
+import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.subscription.application.ProviderCredentialExpiryNotice;
 import com.bifos.assistant.subscription.application.ProviderCredentialStore;

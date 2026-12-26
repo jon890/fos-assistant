@@ -798,6 +798,7 @@ const FINISHED_EVAL = {
   trigger: "ADMIN",
   status: "FAILED",
   tier: "HIGH",
+  model: null,
   startedAt: "2026-11-28T01:00:00Z",
   finishedAt: "2026-11-28T01:30:00Z",
   elapsedMs: 1_800_000,
@@ -871,7 +872,7 @@ async function fakeEvals(page: Page, evals: () => unknown[]): Promise<void> {
   );
 }
 
-test("「지금 돌리기」 는 고른 묶음과 단계로 평가를 시작하고, 평가 기록은 묶음과 문항 결과를 보이며, 도는 평가가 있으면 막는다", async ({
+test("「지금 돌리기」 는 고른 묶음과 단계로 평가를 시작하고, 평가 기록은 결과를 한 줄로 보이며, 도는 평가가 있으면 막는다", async ({
   page,
 }) => {
   let current: unknown[] = [];
@@ -933,33 +934,21 @@ test("「지금 돌리기」 는 고른 묶음과 단계로 평가를 시작하�
     await expect(page.getByTestId("quality-eval")).toHaveCount(1);
   });
 
-  await test.step("기록은 묶음 결과와 문항 결과를 보이고 남긴 대화와 실행 트리로 잇는다", async () => {
+  await test.step("기록은 묶음과 단계, 결과를 한 줄로 보이고 누르면 그 평가의 화면으로 간다", async () => {
     const row = page.getByTestId("quality-eval");
     await expect(row).toHaveCount(1);
     await expect(row.getByText("실패", { exact: true })).toBeVisible();
     await expect(row).toContainText("답변 품질, 서비스 개념");
     await expect(row).toContainText("High");
+    await expect(row).toContainText("걸린 시간 30분 0초");
     await expect(row.getByText("모델 호출 4회")).toBeVisible();
-    const bundles = row.getByTestId("quality-eval-bundle");
-    await expect(bundles.nth(0)).toContainText("사람 비교 대기");
-    await expect(bundles.nth(1)).toContainText("미달");
-    const items = row.getByTestId("quality-eval-item");
-    await expect(items.nth(0)).toContainText("사람 비교");
-    await expect(
-      items.nth(0).getByRole("link", { name: "대화 보기" }),
-    ).toHaveAttribute(
+    await expect(row.getByRole("link")).toHaveAttribute(
       "href",
-      "/admin/quality/conversations/0195f1aa-0000-7000-8000-0000000000c2",
+      `/admin/quality/runs/${FINISHED_EVAL.publicId}`,
     );
-    await expect(items.nth(1)).toContainText(
-      "규칙에 미달했어요, MISSING_WORD:파일 공간",
-    );
-    await expect(
-      items.nth(1).getByRole("link", { name: "실행 #52" }),
-    ).toHaveAttribute("href", "/admin/quality/executions/52");
   });
 
-  await test.step("도는 평가가 있으면 「지금 돌리기」 를 막고 그 줄로 가는 길을 보인다", async () => {
+  await test.step("도는 평가가 있으면 「지금 돌리기」 를 막고 그 평가의 화면으로 가는 길을 보인다", async () => {
     const running = {
       ...FINISHED_EVAL,
       status: "RUNNING",
@@ -984,7 +973,7 @@ test("「지금 돌리기」 는 고른 묶음과 단계로 평가를 시작하�
       .filter({ hasText: "평가가 돌고 있어요" });
     await expect(
       notice.getByRole("link", { name: "도는 평가 보기" }),
-    ).toHaveAttribute("href", `#eval-${running.publicId}`);
+    ).toHaveAttribute("href", `/admin/quality/runs/${running.publicId}`);
     await expect(
       page.getByTestId("quality-eval").getByText("평가 중", { exact: true }),
     ).toBeVisible();

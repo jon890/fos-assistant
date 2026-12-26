@@ -8,7 +8,11 @@ import {
   setSession,
   test,
 } from "./fixtures.ts";
-import { openConversationWith, restorePrimaries } from "./helpers.ts";
+import {
+  openStart,
+  openConversationWith,
+  restorePrimaries,
+} from "./helpers.ts";
 
 /** 스킬을 올려 둘 에이전트다. 스킬 화면 검사가 쓰는 에이전트와 같아 다른 에이전트의 도구 상태를 바꾸지 않는다. */
 const SKILL_AGENT_CODE = PERSONA_AGENT_CODE;
@@ -344,7 +348,7 @@ test("슬래시 목록은 설명을 한 줄로 보이고 쓸 스킬이 없거나
       ],
       skillsToolsetEnabled: true,
     });
-    await page.goto("/");
+    await openStart(page);
     const input = composer(page);
     await input.fill("/");
     const list = skillList(page);
@@ -376,7 +380,7 @@ test("슬래시 목록은 설명을 한 줄로 보이고 쓸 스킬이 없거나
     if (testInfo.project.name !== "desktop") return;
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await routeSkills(page, { skills: [], skillsToolsetEnabled: true });
-    await page.goto("/");
+    await openStart(page);
     const input = composer(page);
     await input.fill("/");
     await expect(skillList(page)).toHaveText("이 에이전트에는 스킬이 없어요");
@@ -400,7 +404,7 @@ test("슬래시 목록은 설명을 한 줄로 보이고 쓸 스킬이 없거나
       ],
       skillsToolsetEnabled: false,
     });
-    await page.goto("/");
+    await openStart(page);
     await composer(page).fill("/");
     await expect(skillList(page)).toHaveText("이 에이전트에는 스킬이 없어요");
   });
@@ -427,7 +431,7 @@ test("슬래시 목록은 설명을 한 줄로 보이고 쓸 스킬이 없거나
         }),
       }),
     );
-    await page.goto("/");
+    await openStart(page);
     const input = composer(page);
     await input.fill("/nope 해 줘");
     await input.press("Enter");
@@ -452,7 +456,7 @@ test("슬래시 목록은 설명을 한 줄로 보이고 쓸 스킬이 없거나
         }),
       }),
     );
-    await page.goto("/");
+    await openStart(page);
     const input = composer(page);
     await input.fill("/nope");
     await input.press("Enter");
