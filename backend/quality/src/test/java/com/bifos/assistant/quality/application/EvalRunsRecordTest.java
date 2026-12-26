@@ -1,6 +1,7 @@
 package com.bifos.assistant.quality.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -8,8 +9,11 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
+import com.bifos.assistant.quality.domain.EvalResult.TurnTrace;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.EvalTurnState;
+import com.bifos.assistant.quality.domain.type.EvalTurnStep;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -21,13 +25,14 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
-/** 평가 줄에 문항 결과를 적는 것을 본다. */
+/** 평가 줄에 문항 결과와 차례를 적는 것을 본다. */
 @ExtendWith(OutputCaptureExtension.class)
 class EvalRunsRecordTest {
 
@@ -68,6 +73,27 @@ class EvalRunsRecordTest {
         assertThat(output.getAll().contains(WARNING)).isEqualTo(warned);
         assertThat(output.getAll()).doesNotContain("권장 선택지가");
         assertThat(line().failures()).isEqualTo(failures);
+    }
+
+
+    @Test
+    @DisplayName("차례를 적은 뒤 문항이 새 대화를 열어 줄을 다시 적어도 지난 차례가 남는다")
+    void keepsTurnsWhenQuestionOpensAnotherConversation() {
+        List<TurnTrace> turns = List.of(new TurnTrace(1, NOW, 100L, EvalTurnState.DONE, EvalTurnStep.ANSWER),
+            new TurnTrace(2, NOW, null, EvalTurnState.RUNNING, EvalTurnStep.PREPARE));
+        runs.record(RUN_ID, item(EvalItemStatus.RUNNING, null, List.of()));
+        runs.recordTurns(RUN_ID, "b", "q", turns);
+
+        runs.record(RUN_ID, item(EvalItemStatus.RUNNING, null, List.of()));
+
+        assertThat(line().turns()).isEqualTo(turns);
+    }
+
+
+    @Test
+    @DisplayName("시작한 적이 없는 문항의 차례는 적지 않고 거절한다")
+    void refusesTurnsOfUnknownQuestion() {
+        assertThatThrownBy(() -> runs.recordTurns(RUN_ID, "b", "none", List.of())).isInstanceOf(IllegalStateException.class);
     }
 
 

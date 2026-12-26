@@ -1,6 +1,8 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.quality.application.dto.QuestionUsage;
 import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
+import com.bifos.assistant.quality.domain.EvalResult.ModelUsage;
 import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
@@ -11,11 +13,14 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -34,18 +39,25 @@ class EvalUsageReader {
     private final ExecutionEventRepository events;
 
 
-    /** 문항의 앞 대화와 판정한 대화의 루트와 자손 실행을 센다. */
-    ItemUsage read(List<Long> setupConversationIds, Long judgedConversationId) {
+    /**
+     * 문항의 앞 대화와 판정한 대화의 루트와 자손 실행을 센다. 채점 실행은 대화에 붙지 않아 번호로 읽고, 합계에는 넣지 않고 모델마다의 줄에만 따로 둔다.
+     *
+     * @param judgeRunIds 답의 뜻을 채점한 실행의 번호. 묻지 않은 문항이면 비어 있다
+     */
+    QuestionUsage read(List<Long> setupConversationIds, Long judgedConversationId, List<Long> judgeRunIds) {
         List<AgentExecution> executions = executions(setupConversationIds, judgedConversationId);
         List<Long> ids = executions.stream().map(AgentExecution::id).toList();
         List<ExecutionEvent> found = ids.isEmpty() ? List.of() : events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(ids);
-        return count(executions, found, observer.judgeIds(ids));
+        List<ModelUsage> byModel = new ArrayList<>(byModel(executions, false));
+        byModel.addAll(byModel(observer.executions(judgeRunIds), true));
+        return new QuestionUsage(count(executions, found, observer.judgeIds(ids)), byModel);
     }
 
 
     /** {@link #read} 가 셀 실행의 금액이 모두 확정됐는가. 왕복을 기다리는 동안의 금액은 최종 금액보다 작다. */
-    boolean costSettled(List<Long> setupConversationIds, Long judgedConversationId) {
-        return executions(setupConversationIds, judgedConversationId).stream().noneMatch(EvalUsageReader::awaitingCost);
+    boolean costSettled(List<Long> setupConversationIds, Long judgedConversationId, List<Long> judgeRunIds) {
+        return executions(setupConversationIds, judgedConversationId).stream().noneMatch(EvalUsageReader::awaitingCost)
+            && observer.executions(judgeRunIds).stream().noneMatch(EvalUsageReader::awaitingCost);
     }
 
 
@@ -79,11 +91,9 @@ class EvalUsageReader {
         for (AgentExecution execution : executions) {
             input += execution.inputTokens() == null ? 0 : execution.inputTokens();
             output += execution.outputTokens() == null ? 0 : execution.outputTokens();
-            Long micros = execution.actualCostMicros() != null ? execution.actualCostMicros() : execution.estimatedCostMicros();
-            if (micros != null) {
-                cost = (cost == null ? 0 : cost) + micros;
-                currency = currency == null ? execution.costCurrency() : currency;
-            }
+            Long micros = costOf(execution);
+            cost = plus(cost, micros);
+            currency = micros != null && currency == null ? execution.costCurrency() : currency;
             // Control Plane 이 부른 화면 판단(로그인, 결제, 주문)과 답 중 글 판단은 고정 모델과 상관없이 판단 단계로 돌아 실제로 돈 모델에 넣지 않는다
             if (!judgeIds.contains(execution.id()) && (execution.provider() != null || execution.model() != null)) {
                 served.add(new ServedModel(execution.provider(), execution.model(), execution.reasoningEffort()));
@@ -97,6 +107,40 @@ class EvalUsageReader {
             currency = null;
         }
         return new ItemUsage(executions.size(), toolCalls, input, output, cost, currency, List.copyOf(served), List.copyOf(errors));
+    }
+
+
+    /** 실행을 provider 와 모델마다 나눠 더한다. 처음 나온 순서다. 모델이 적히지 않은 실행도 한 줄로 두어 줄을 모두 더하면 전체 합과 같다. */
+    static List<ModelUsage> byModel(List<AgentExecution> executions, boolean judge) {
+        Map<ServedModel, List<AgentExecution>> byModel = executions.stream().collect(Collectors.groupingBy(
+            execution -> new ServedModel(execution.provider(), execution.model(), null), LinkedHashMap::new, Collectors.toList()));
+        List<ModelUsage> lines = new ArrayList<>();
+        byModel.forEach((model, runs) -> {
+            long input = 0;
+            long output = 0;
+            Long cost = null;
+            for (AgentExecution run : runs) {
+                input += run.inputTokens() == null ? 0 : run.inputTokens();
+                output += run.outputTokens() == null ? 0 : run.outputTokens();
+                cost = plus(cost, costOf(run));
+            }
+            boolean unsettled = runs.stream().anyMatch(EvalUsageReader::awaitingCost);
+            lines.add(new ModelUsage(model.provider(), model.model(), runs.size(), input, output, unsettled ? null : cost, judge));
+        });
+        return lines;
+    }
+
+
+    private static Long costOf(AgentExecution execution) {
+        return execution.actualCostMicros() != null ? execution.actualCostMicros() : execution.estimatedCostMicros();
+    }
+
+
+    private static Long plus(Long sum, Long micros) {
+        if (micros == null) {
+            return sum;
+        }
+        return sum == null ? micros : Long.valueOf(sum + micros);
     }
 
 

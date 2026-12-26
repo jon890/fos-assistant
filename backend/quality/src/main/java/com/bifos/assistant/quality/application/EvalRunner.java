@@ -12,6 +12,7 @@ import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
 import com.bifos.assistant.quality.screenaction.domain.EvalActionRejected;
 import com.bifos.assistant.quality.application.AnswerQualityJudge.AnswerMeaning;
 import com.bifos.assistant.quality.application.dto.MidTurnSend;
+import com.bifos.assistant.quality.application.dto.QuestionUsage;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
 import com.bifos.assistant.quality.application.dto.EvalView;
@@ -33,14 +34,16 @@ import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.domain.EvalResult.AnswerScore;
 import com.bifos.assistant.quality.domain.EvalResult.BundleResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
-import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
 import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
+import com.bifos.assistant.quality.domain.EvalResult.TurnTrace;
+import com.bifos.assistant.quality.domain.EvalTurnLog;
 import com.bifos.assistant.quality.application.dto.EvalModelPick;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.EvalTurnStep;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
@@ -221,12 +224,15 @@ class EvalRunner {
         long answeredNanos = 0;
         boolean duringRejected = false;
         boolean stoppedAtQuestion = false;
+        EvalTurnLog turns = new EvalTurnLog(clock, value -> saveTurns(runId, bundleId, question.id(), value));
+        List<Long> judgeRuns = new ArrayList<>();
         try {
-            Attempt attempt = converse(evaluation, opened, question, deadline, thing -> runs.recordMade(runId, bundleId, question.id(), thing));
+            Attempt attempt = converse(evaluation, opened, question, deadline, turns, thing -> runs.recordMade(runId, bundleId, question.id(), thing));
             stoppedAtQuestion = attempt.questionFailure != null;
             driver.settle(evaluation, opened.current(), question.turns().getLast().afterAnswer());
             // 걸린 시간은 답을 받을 때까지다. 출처 링크를 열어 보는 시간은 넣지 않는다.
             answeredNanos = System.nanoTime();
+            turns.answered();
             if (attempt.skipped) {
                 status = EvalItemStatus.SKIPPED;
             } else if (attempt.outcome == TurnOutcome.TIMED_OUT) {
@@ -244,10 +250,11 @@ class EvalRunner {
                 reason = attempt.approvalFailed ? CARD_FAILED : RULES;
                 failures = attempt.approvalFailed ? List.of() : List.of(attempt.questionFailure);
             } else {
+                turns.step(EvalTurnStep.JUDGE);
                 ExpectSource source = observations.open(new JudgedConversation(evaluation, opened.current(), opened.currentPublicId(), attempt.lastCard,
                     attempt.toolsFrom, attempt.lastTurnFrom, attempt.trail, startedAt));
                 if (bundle.pass().answerQuality()) {
-                    Optional<AnswerMeaning> meaning = observations.answerMeaning(runId, evaluation, primary, question, source.conversation());
+                    Optional<AnswerMeaning> meaning = observations.answerMeaning(runId, evaluation, primary, question, source.conversation(), judgeRuns::add);
                     answerScore = meaning.isEmpty() ? null : observations.scoreAnswer(question, source.conversation(), startedAt, meaning.get());
                     failures = answerScore == null ? List.of() : AnswerQualityJudge.failures(answerScore);
                     boolean passed = answerScore != null && failures.isEmpty();
@@ -260,7 +267,7 @@ class EvalRunner {
                     failures = verdict.failures();
                     if (verdict.passed() && question.expect().has(ExpectKeys.MEANING)) {
                         // 규칙을 모두 채운 답만 묻는다. 이미 미달인 문항에 모델 호출을 더 쓰지 않는다
-                        Optional<ScenarioJudgement> judged = observations.meaning(runId, evaluation, primary, question, source.conversation());
+                        Optional<ScenarioJudgement> judged = observations.meaning(runId, evaluation, primary, question, source.conversation(), judgeRuns::add);
                         boolean same = judged.isPresent() && judged.get().match();
                         status = same ? EvalItemStatus.PASSED : EvalItemStatus.FAILED;
                         reason = same ? null : judged.isEmpty() ? JUDGE_FAILED : RULES;
@@ -270,11 +277,14 @@ class EvalRunner {
             }
         } catch (EvalActionRejected ex) {
             duringRejected = true;
+            turns.step(EvalTurnStep.ACTION);
+            turns.answered();
             status = EvalItemStatus.FAILED;
             reason = ACTION_FAILED;
             failures = List.of(ex.getMessage());
         } catch (RuntimeException ex) {
             log.warn("평가 문항이 예외로 끝났다 bundle={} question={}", bundleId, question.id(), ex);
+            turns.answered();
             driver.stopConversation(evaluation, opened.current());
             status = EvalItemStatus.FAILED;
             reason = RUN_FAILED;
@@ -286,23 +296,24 @@ class EvalRunner {
             reason = ENVIRONMENT;
             failures = List.of();
             answerScore = null;
+            turns.discardJudgement();
         }
         long elapsedMs = Duration.ofNanos((answeredNanos == 0 ? System.nanoTime() : answeredNanos) - startedNanos).toMillis();
         EvalCleanupOutcome cleanup = EvalCleanupOutcome.RETRY;
         boolean dropped = false;
         List<Long> executionIds = List.of();
         Long conversationId = opened.current();
-        ItemUsage usage = null;
+        QuestionUsage usage = QuestionUsage.UNKNOWN;
         try {
             if (duringRejected) {
                 cards.stopOpenWork(evaluation, conversationId);
                 driver.stopConversation(evaluation, conversationId);
             }
             // 비우기의 카드 거절이 다시 돌리는 turn 은 문항의 답이 아니라 세기 전에 센다
-            usage = !duringRejected || driver.awaitStopped(conversationId) ? readUsage(opened.setupIds(), conversationId) : null;
+            usage = !duringRejected || driver.awaitStopped(conversationId) ? readUsage(opened.setupIds(), conversationId, judgeRuns) : usage;
             List<AgentExecution> roots = observer.roots(conversationId);
             executionIds = roots.stream().map(AgentExecution::id).toList();
-            String unjudged = duringRejected ? null : EvalUsageReader.unjudgedReason(status, reason, roots, pick.pinned(), usage,
+            String unjudged = duringRejected ? null : EvalUsageReader.unjudgedReason(status, reason, roots, pick.pinned(), usage.usage(),
                 executionId -> observer.answerMissing(evaluation, conversationId, executionId));
             if (unjudged != null) {
                 // 실행이 실패했거나 다른 모델로 돈 답은 고정한 모델의 품질이 아니다. 판정까지 가지 못한 문항으로 센다
@@ -310,6 +321,7 @@ class EvalRunner {
                 reason = unjudged;
                 failures = List.of();
                 answerScore = null;
+                turns.discardJudgement();
             }
             boolean cleaned = true;
             boolean stopWork = duringRejected || stoppedAtQuestion || expectItems.judgedWhileOpen(question.expect())
@@ -334,17 +346,27 @@ class EvalRunner {
         }
         runs.record(runId, new ItemResult(bundleId, question.id(), status, reason, failures, elapsedMs, startedAt, conversationId,
             dropped ? null : opened.currentPublicId(), dropped ? List.of() : executionIds, question.keepConversation(), opened.setupIds(),
-            answerScore, question.tag(), usage));
+            answerScore, question.tag(), usage.usage()).withTurns(turns.close(status)).withUsageByModel(usage.byModel()));
         return new QuestionEnd(cleanup, environment);
     }
 
 
     /** 금액이 확정되기를 기다렸다 센다. 결과는 한 번만 저장하므로 확정 전 금액을 적으면 고칠 수 없다. 끝내 확정되지 않으면 금액만 비운다. */
-    private ItemUsage readUsage(List<Long> setupIds, Long conversationId) {
-        if (!driver.waitUntil(clock.instant().plus(COST_WAIT), () -> usageReader.costSettled(setupIds, conversationId))) {
+    private QuestionUsage readUsage(List<Long> setupIds, Long conversationId, List<Long> judgeRuns) {
+        if (!driver.waitUntil(clock.instant().plus(COST_WAIT), () -> usageReader.costSettled(setupIds, conversationId, judgeRuns))) {
             log.warn("평가 문항의 금액이 확정되지 않아 비워 둔다 conversationId={}", conversationId);
         }
-        return usageReader.read(setupIds, conversationId);
+        return usageReader.read(setupIds, conversationId, judgeRuns);
+    }
+
+
+    /** 도는 문항의 차례를 적는다. 화면이 지금 자리를 보는 값이라 적지 못해도 문항은 이어 간다. 마지막 모양은 문항 결과와 함께 다시 적는다. */
+    private void saveTurns(Long runId, String bundleId, String questionId, List<TurnTrace> turns) {
+        try {
+            runs.recordTurns(runId, bundleId, questionId, turns);
+        } catch (RuntimeException ex) {
+            log.warn("평가 문항의 차례를 적지 못했다 runId={} bundle={} question={}", runId, bundleId, questionId, ex);
+        }
     }
 
 
@@ -373,10 +395,11 @@ class EvalRunner {
     }
 
 
-    /** 문항을 준비하고 차례를 보내 승인 카드와 차례 동작을 처리한다. 대화 밖에 만든 것은 {@code made} 로 바로 적는다. 시간 초과나 거절, 준비나 동작 실패면 남은 차례를 보내지 않는다. 앞 답만 기다린 뒤 맡긴 일이 이미 끝났으면 건너뛴다. 마지막 차례가 답만 기다리면 그 답으로 판정한다(mid-turn-message). */
-    private Attempt converse(CurrentUser evaluation, QuestionConversations opened, EvalQuestion question, Instant deadline, Consumer<MadeThing> made) {
-        Attempt attempt = new Attempt();
+    /** 문항을 준비하고 차례를 보내 승인 카드와 차례 동작을 처리한다. 대화 밖에 만든 것은 {@code made} 로 바로 적는다. 시간 초과나 거절, 준비나 동작 실패면 남은 차례를 보내지 않는다. 앞 답만 기다린 뒤 맡긴 일이 이미 끝났으면 건너뛴다. 마지막 차례가 답만 기다리면 그 답으로 판정한다(mid-turn-message). 차례가 어디까지 갔는지는 {@code turns} 에 적는다. */
+    private Attempt converse(CurrentUser evaluation, QuestionConversations opened, EvalQuestion question, Instant deadline, EvalTurnLog turns, Consumer<MadeThing> made) {
+        Attempt attempt = new Attempt(turns);
         attempt.expect = question.expect();
+        turns.start();
         if (question.setup().syntheticStore() != null) {
             if (evaluation.id() == null || evaluationUsers.idIn(evaluation.groupId()).filter(evaluation.id()::equals).isEmpty()) {
                 throw new IllegalStateException("평가 전용 사용자가 아닙니다.");
@@ -384,14 +407,17 @@ class EvalRunner {
             String mismatch = syntheticOrders.evaluate(evaluation.id(), opened.current(), question, deadline, advance -> {
                 for (int index = 0; index < question.turns().size(); index++) {
                     if (index > 0) {
+                        turns.start();
                         advance.run();
                     }
                     var turn = question.turns().get(index);
+                    turns.step(EvalTurnStep.ANSWER);
                     attempt.outcome = driver.send(evaluation, opened.current(), turn.text(), List.of(), null, deadline);
                     if (attempt.outcome != TurnOutcome.DONE) {
                         return;
                     }
                 }
+                turns.step(EvalTurnStep.JUDGE);
             });
             attempt.questionFailure = mismatch == null ? null : SYNTHETIC_ORDER + ":" + mismatch;
             return attempt;
@@ -410,6 +436,9 @@ class EvalRunner {
                 attempt.skipped = true;
                 return attempt;
             }
+            if (index > 0) {
+                turns.start();
+            }
             // 앞 답만 기다린 준비 차례의 도구는 판정에서 빼고, 이 차례부터 연 루트의 도구만 본다
             attempt.toolsFrom = afterSetup ? observer.roots(opened.current()).size() : attempt.toolsFrom;
             if (index > 0 && turn.newConversation()) {
@@ -425,6 +454,7 @@ class EvalRunner {
             }
             List<EvalAction> during = turn.actions(ActionTiming.DURING);
             if (turn.whileRunning()) {
+                turns.step(EvalTurnStep.ANSWER);
                 // 앞 차례를 보내며 이미 넣었다. 판단을 타지 않았으면 문항의 뜻이 사라져 건너뛴다. 판단과 반영, 기록이 끝나기를 기다린다
                 attempt.skipped = attempt.midTurn == null || !attempt.midTurn.judged();
                 attempt.during = null;
@@ -434,6 +464,7 @@ class EvalRunner {
                 }
             } else if (turn.answerIfAsked() && cards.waiting(evaluation, conversationId)) {
                 attempt.lastTurnFrom = observer.roots(conversationId).size();
+                turns.step(EvalTurnStep.CARD);
                 EvalAction answer = new EvalAction(EvalActionType.ASK_ANSWER, null, null, null, turn.text());
                 attempt.actionFailure = actions.run(evaluation, conversationId, opened.currentPublicId(), answer, attempt.trail);
                 if (attempt.actionFailure != null) {
@@ -447,6 +478,7 @@ class EvalRunner {
                     attempt.outcome = TurnOutcome.REJECTED;
                     return attempt;
                 }
+                turns.step(EvalTurnStep.ANSWER);
                 // 다음 차례를 이 답이 도는 중에 보내면 도중 동작 자리에서 그 글을 넣는다. 묶음 검사가 도중 동작과 함께 쓰지 못하게 막는다
                 boolean nextWhileRunning = index + 1 < question.turns().size() && question.turns().get(index + 1).whileRunning();
                 attempt.midTurn = nextWhileRunning ? new MidTurnSend(question.turns().get(index + 1).text()) : null;
@@ -468,7 +500,11 @@ class EvalRunner {
             }
             attempt.actionFailure = actions.duringFailure(index, during, attempt.trail);
             if (attempt.actionFailure != null) {
+                turns.step(EvalTurnStep.ACTION);
                 return attempt;
+            }
+            if (questionAction != null || turn.card() != null) {
+                turns.step(EvalTurnStep.CARD);
             }
             answers.add(observer.lastAnswerId(evaluation, conversationId));
             long captureBeforeAnswer = questionAction != null && questionAction.noMemory() ? cards.lastMemoryCaptureId(evaluation, conversationId) : 0;
@@ -497,6 +533,7 @@ class EvalRunner {
                 }
                 attempt.questionFailure = cards.memoryFailure(evaluation, conversationId, questionAction, captureBeforeAnswer);
                 if (attempt.questionFailure != null) {
+                    turns.step(EvalTurnStep.CARD);
                     return attempt;
                 }
             }
@@ -513,6 +550,7 @@ class EvalRunner {
         Attempt attempt, boolean allowQuestion, boolean allowApproval) {
         Long conversationId = opened.current();
         for (EvalAction action : turn.actions(timing)) {
+            attempt.turns.step(EvalTurnStep.ACTION);
             int rootsBefore = observer.roots(conversationId).size();
             long eventsBefore = observer.lastEventId(conversationId);
             String failure = actions.run(evaluation, conversationId, opened.currentPublicId(), action, attempt.trail);
@@ -538,6 +576,7 @@ class EvalRunner {
                 attempt.during.getAsBoolean();
             }
             if (driver.running(conversationId)) {
+                attempt.turns.step(EvalTurnStep.ANSWER);
                 return false;
             }
             if (afterAnswer || observer.delegationSettled(conversationId) || allowApproval && cards.waitingApproval(evaluation, conversationId)) {
@@ -547,12 +586,17 @@ class EvalRunner {
                 return true;
             }
             if (cards.waiting(evaluation, conversationId)) {
+                attempt.turns.step(EvalTurnStep.CARD);
                 if (!allowQuestion && !attempt.nextAnswers) {
                     attempt.questionFailure = UNEXPECTED_ASK + ":위임 질문에서 멈춤. 문항에 정해 둔 답이 없어요";
                 }
                 return true;
             }
-            return allowQuestion && actions.handedOff(evaluation, conversationId);
+            if (allowQuestion && actions.handedOff(evaluation, conversationId)) {
+                return true;
+            }
+            attempt.turns.step(EvalTurnStep.DELEGATED);
+            return false;
         });
         if (!settled) {
             attempt.outcome = TurnOutcome.TIMED_OUT;
@@ -563,7 +607,9 @@ class EvalRunner {
 
 
     /** 문항 하나가 도는 동안 모으는 값이다. */
+    @RequiredArgsConstructor
     private static final class Attempt {
+        private final EvalTurnLog turns;
         private TurnOutcome outcome = TurnOutcome.DONE;
         private boolean approvalFailed;
         private boolean skipped;

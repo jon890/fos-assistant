@@ -10,6 +10,7 @@ import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.EvalResult.BundleResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
+import com.bifos.assistant.quality.domain.EvalResult.TurnTrace;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
 import com.bifos.assistant.quality.domain.ScenarioResult.StepResult;
@@ -32,6 +33,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -167,13 +169,24 @@ public class EvalRuns {
      * 「저장」). 문항 줄은 시작 때 이미 있다. 줄이 끝났으면 {@code IllegalStateException} 이다.
      */
     public void recordMade(Long runId, String bundle, String question, MadeThing thing) {
+        changeRunning(runId, bundle, question, line -> line.withMade(thing));
+    }
+
+
+    /** 도는 문항의 차례가 어디까지 왔는지 그 문항 줄에 적는다. 줄이 끝났으면 {@code IllegalStateException} 이다. */
+    void recordTurns(Long runId, String bundle, String question, List<TurnTrace> turns) {
+        changeRunning(runId, bundle, question, line -> line.withTurns(turns));
+    }
+
+
+    private void changeRunning(Long runId, String bundle, String question, UnaryOperator<ItemResult> change) {
         slot.underLock(() -> {
             QualityRun run = runs.findById(runId).orElseThrow();
             ItemResult line = run.evalResult().items().stream()
                 .filter(item -> item.bundle().equals(bundle) && item.question().equals(question))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("no running eval item " + bundle + "/" + question));
-            run.recordEval(run.evalResult().withItem(line.withMade(thing)));
+            run.recordEval(run.evalResult().withItem(change.apply(line)));
             return null;
         });
     }

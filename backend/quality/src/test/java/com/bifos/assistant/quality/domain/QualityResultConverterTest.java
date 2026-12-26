@@ -3,6 +3,12 @@ package com.bifos.assistant.quality.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
+import com.bifos.assistant.quality.domain.EvalResult.ModelUsage;
+import com.bifos.assistant.quality.domain.EvalResult.TurnTrace;
+import com.bifos.assistant.quality.domain.type.EvalTurnState;
+import com.bifos.assistant.quality.domain.type.EvalTurnStep;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,6 +46,25 @@ class QualityResultConverterTest {
         assertThatThrownBy(broken::features).isInstanceOf(IllegalStateException.class).hasMessage("cannot read quality results");
         assertThatThrownBy(broken::eval).isInstanceOf(IllegalStateException.class).hasMessage("cannot read eval result");
         assertThatThrownBy(broken::scenario).isInstanceOf(IllegalStateException.class).hasMessage("cannot read scenario result");
+    }
+
+
+    @Test
+    @DisplayName("차례와 모델마다의 합이 생기기 전에 저장한 문항은 빈 목록으로 읽고, 새 값은 적은 그대로 읽는다")
+    void readsItemsWithoutTurnsAsEmpty() {
+        ItemResult old = converter.convertToEntityAttribute("""
+            {"bundles":[],"items":[{"bundle":"demo","question":"q","status":"FAILED","reasonCode":"RULES","failures":["MISSING_TOOL:task_create"],
+            "elapsedMs":1200,"startedAt":"2026-12-01T00:00:00Z","conversationId":3,"executionIds":[1],"keep":false}],"cleaned":true}""").eval().items().getFirst();
+
+        assertThat(old.turns()).isEmpty();
+        assertThat(old.usageByModel()).isEmpty();
+        assertThat(old.failures()).containsExactly("MISSING_TOOL:task_create");
+
+        ItemResult written = old.withTurns(List.of(new TurnTrace(1, Instant.parse("2026-12-01T00:00:00Z"), 900L, EvalTurnState.STOPPED, EvalTurnStep.JUDGE)))
+            .withUsageByModel(List.of(new ModelUsage("openrouter", "vendor/model", 1, 10, 2, null, true)));
+        EvalResult result = EvalResult.started(null, List.of("demo")).withItem(written);
+
+        assertThat(converter.convertToEntityAttribute(converter.convertToDatabaseColumn(QualityResult.of(result))).eval()).isEqualTo(result);
     }
 
 
