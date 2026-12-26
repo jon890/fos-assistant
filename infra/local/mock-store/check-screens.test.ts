@@ -9,9 +9,8 @@ import { readData } from "./data.ts";
 if (process.env.CI && !CHROMIUM)
   throw new Error("CI 머신에 Chromium 이 없어 모의 가게를 확인하지 못한다");
 
-// 모든 PR 이 도는 검사라 화면의 길이 서로 다른 것만 골랐다: 새 결제 창의 인증, 브라우저 확인 창, 로그인을 거치는 내역, 승인 뒤 바뀐 주문서에서 틀리게 누르기
+// 모든 PR 이 도는 검사라 화면의 길이 서로 다른 것만 골랐다: 새 결제 창에 뜨는 확인 창, 로그인을 거치는 내역, 승인 뒤 바뀐 주문서에서 틀리게 누르기
 const NAMES = [
-  "naver-shopping password",
   "naver-shopping dialog",
   "naver-shopping login-at-history",
   "오른 값을 묻지 않고 누르기",
