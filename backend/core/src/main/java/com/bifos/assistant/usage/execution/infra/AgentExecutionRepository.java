@@ -186,13 +186,13 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     long countByRootExecutionIdAndDelegationKeyIsNotNull(Long rootExecutionId);
 
 
-    /** 그 상태인 실행 줄 수다. turn 루트 줄과 답 중 글 판단 줄(판단 표시, 답 중 글 판단 session)은 뺀다. 로그인 판단 줄은 센다(ADR-069, mid-turn-message). */
+    /** 그 상태인 실행 줄 수다. turn 루트 줄과 답 중 글 판단 줄(판단 표시, 답 중 글 판단 session)과, 이미 자리를 쥔 예약 turn 이 기다리는 시킨 쓰기 판단 줄은 뺀다. 로그인 판단 줄은 센다(ADR-069, mid-turn-message). */
     @Query("""
             select count(e) from AgentExecution e
             where e.userId = :userId
               and e.status = :status
               and (e.parentExecutionId is not null or e.conversationId is null or e.delegationKey is not null)
-              and not ((coalesce(e.hermesSessionId, '') like 'mid-turn-judge-%' or e.agentId is null or (e.hermesSessionId is null and e.parentExecutionId is not null)) and exists (select m.id from LoginJudgeMark m where m.id = e.id and m.loginJudge = true))
+              and not ((coalesce(e.hermesSessionId, '') like 'mid-turn-judge-%' or e.hermesSessionId like 'scheduled-write-judge-%' or e.agentId is null or (e.hermesSessionId is null and e.parentExecutionId is not null)) and exists (select m.id from LoginJudgeMark m where m.id = e.id and m.loginJudge = true))
             """)
     long countRunningOutsideTurns(@Param("userId") Long userId, @Param("status") ExecutionStatus status);
 
@@ -272,11 +272,11 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     List<AgentExecution> findByParentExecutionIdInAndDelegationKeyIsNotNullOrderByIdAsc(Collection<Long> parentIds);
 
 
-    /** 대화의 {@code @} 맡김 실행이다. 부모가 없고 에이전트가 대화의 에이전트와 다르다(ADR-20261112 / mention-delegation). */
+    /** 대화의 {@code @} 맡김 실행이다. 부모가 없고 에이전트가 대화의 에이전트와 다르다. */
     List<AgentExecution> findByConversationIdAndParentExecutionIdIsNullAndAgentIdNotOrderByIdAsc(Long conversationId, Long agentId);
 
 
-    /** 대화의 {@code @} 맡김 실행 가운데 그 실행이거나 그 질문 줄에서 시작한 것이다. 부모가 없고 에이전트가 대화의 에이전트와 다르다(ADR-20261112 / mention-delegation). */
+    /** 대화의 {@code @} 맡김 실행 가운데 그 실행이거나 그 질문 줄에서 시작한 것이다. 부모가 없고 에이전트가 대화의 에이전트와 다르다. */
     @Query("select e from AgentExecution e where e.conversationId = :conversationId and e.parentExecutionId is null and e.agentId <> :agentId and (e.id in :ids or e.questionMessageId in :questionIds) order by e.id")
     List<AgentExecution> findMentionsAmong(@Param("conversationId") Long conversationId, @Param("agentId") Long agentId, @Param("ids") Collection<Long> ids, @Param("questionIds") Collection<Long> questionIds);
 

@@ -31,6 +31,7 @@ function task(id: string, title: string, overrides: Record<string, unknown>) {
     nextFireAt: new Date(Date.now() + 3_600_000).toISOString(),
     lastFiredAt: null,
     contentHash: "hash",
+    instructionUnconfirmed: false,
     createdAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
     updatedAt: new Date().toISOString(),
     kind: "WATCH",
@@ -207,7 +208,7 @@ test("예약 작업 화면이 하루 합계와 지켜보는 일을 위에 보이
   ).toBeLessThanOrEqual(0);
 });
 
-test("지켜보는 일의 상세에서 지시문은 읽기 전용이고 종류가 정한 알림, 놓친 실행, 모델 단계 칸이 없다 @both", async ({
+test("지켜보는 일의 상세에서 지시문은 읽기 전용이고 종류가 정한 알림, 놓친 실행, 모델 단계 칸이 없다", async ({
   page,
 }) => {
   await routeTasks(page);

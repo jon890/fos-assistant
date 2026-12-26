@@ -116,7 +116,7 @@ CI 의 `quality` job 에서 PR 일 때 체크아웃한 merge 커밋의 첫째 �
 | `connectors/<id>/` | 그 폴더의 파일 가운데 아래 제외 목록이 아닌 것 |
 | 커리어 `connectors/career/plugin/` | 같은 규칙. 여기에 `connectors/career/` 아래 `plugin/` 밖의 파일(`scripts/`, `config/`, `public/`)도 더한다. 로컬 실행기 번들(`career-local.js`)이 `scripts/plugin-local/main.ts` 에서 `config/` 의 출처 설정과 `public/` 의 질문 JSON 까지 가져와 묶기 때문이다. 이 파일들은 테스트 파일과 `.md` 만 뺀다 |
 
-제외 목록은 `tests/` 아래, `*.test.ts`, 플러그인 root 의 `README.md`, `CHANGELOG.md`, `ICON-SOURCE.md`, `.gitignore` 다. 스킬의 `.md` 는 설치본에서 동작을 바꾸므로 들어간다(스펙 DECISION14).
+제외 목록은 `tests/` 아래, `*.test.ts`, 플러그인 root 의 `.md` 와 `.gitignore` 다. 스킬의 `.md` 는 설치본에서 동작을 바꾸므로 들어간다(스펙 DECISION14).
 목록에 없는 파일은 올림을 요구하는 쪽이 기본이다. 빌드 스크립트와 `tsconfig.json` 처럼 묶음 결과를 바꿀 수 있는 파일을 빠뜨리지 않기 위해서다. 커리어의 `plugin/` 밖을 폴더째 넣는 것은 번들에 들지 않는 파일까지 덮는 넓은 선택이다. 묶음의 Docker context(`Dockerfile.dockerignore`)도 `connectors/career` 전체다. 대가는 가끔 필요 없는 올림이고, 빠뜨려 화면 버전이 코드와 어긋나는 것보다 낫다.
 여러 플러그인이 함께 쓰는 `connectors/package.ts`, `Dockerfile` 같은 묶음 도구는 플러그인 폴더 밖이라 대상이 아니다.
 
@@ -177,7 +177,7 @@ CI 의 `quality` job 에서 PR 일 때 체크아웃한 merge 커밋의 첫째 �
 | 변경 | 고칠 파일 |
 | --- | --- |
 | 정의 파일의 버전, `CHANGELOG.md` 꼴, `changelog_url`, 버전 올림 규칙 | [`connectors/README.md`](../../../../connectors/README.md) 의 「디렉터리」, 「PR 에 필요한 것」, 「assistant.json」 과 새 「버전과 바뀐 점」 절 |
-| 카드 칸 `changelog_url` | [ADR-20261008 / connector-card](../../../adr/ADR-20261008-connector-card.md) 의 칸 표에 `readme_url` 과 같은 규칙의 한 줄을 더한다. 새 ADR 은 만들지 않는다 |
+| 카드 칸 `changelog_url` | [ADR-20261008 / connector-card](../../../../connectors/docs/adr/ADR-20261008-connector-card.md) 의 칸 표에 `readme_url` 과 같은 규칙의 한 줄을 더한다. 새 ADR 은 만들지 않는다 |
 | 카탈로그 응답의 세 칸 | [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) |
 | 연결 화면에 보이는 것 | 이 기능의 [`README.md`](README.md). [플러그인 연결](../connector/flow.md) 의 화면 설명에는 이 기능을 가리키는 한 줄만 더한다 |
 
@@ -187,7 +187,7 @@ CI 의 `quality` job 에서 PR 일 때 체크아웃한 merge 커밋의 첫째 �
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 버전과 바뀐 점을 플러그인 파일에서 읽어 카탈로그로 전한다 | architecture | 필요 없음. 스펙 DECISION9 와 [ADR-20261008 / connector-card](../../../adr/ADR-20261008-connector-card.md) 의 카드 칸 처리 안의 선택이다 | `hermes/connectors/README.md` 의 「버전과 바뀐 점」(구현 PR 이 쓴다) |
+| 버전과 바뀐 점을 플러그인 파일에서 읽어 카탈로그로 전한다 | architecture | 필요 없음. 스펙 DECISION9 와 [ADR-20261008 / connector-card](../../../../connectors/docs/adr/ADR-20261008-connector-card.md) 의 카드 칸 처리 안의 선택이다 | `hermes/connectors/README.md` 의 「버전과 바뀐 점」(구현 PR 이 쓴다) |
 | 설치되는 파일이 바뀌면 버전을 올린다 | domain-policy | 필요 없음. 스펙 DECISION3 과 DECISION14 가 정했고 검사 스크립트가 지킨다 | 검사 스크립트와 `connectors/README.md` 의 「PR 에 필요한 것」 |
 
 ## 결정

@@ -4,7 +4,7 @@ import com.bifos.assistant.crypto.application.dto.BackfillDirection;
 import com.bifos.assistant.crypto.config.DataEncryptionProperties;
 import com.bifos.assistant.crypto.domain.BackfillColumn;
 import com.bifos.assistant.crypto.domain.TextCipher;
-import com.bifos.assistant.notification.infra.NotificationRepository;
+import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;

@@ -175,8 +175,6 @@ class WatchTaskTest extends ProactiveTestSupport {
         jdbc.update("DELETE FROM delegated_subtask WHERE user_id = ?", user.id());
         jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", user.id());
         jdbc.update("DELETE FROM notification WHERE user_id = ?", user.id());
-        // MySQL 의 외래 키가 상위 클래스의 에이전트 지우기를 막지 않게 한다
-        jdbc.update("DELETE FROM agent_memory_collection WHERE agent_id IN (SELECT id FROM agent WHERE owner_user_id = ?)", user.id());
     }
 
 
@@ -291,7 +289,7 @@ class WatchTaskTest extends ProactiveTestSupport {
     @DisplayName("지켜보기는 할 일을 남기지 않으므로 시작 글을 함께 주면 만들지도 고치지도 않고 까닭을 알린다")
     void startTextIsRefusedOnWatch() {
         TaskToolResult refused = requests.create(user, origin(),
-            new TaskToolInput(TITLE, INSTRUCTION, HOURLY, null, null, "표를 예매해 줘", true, List.of(ASK), List.of(), null));
+            new TaskToolInput(TITLE, INSTRUCTION, HOURLY, null, null, "표를 예매해 줘", true, List.of(ASK), List.of(), null), false);
         assertThat(refused.error()).isTrue();
         assertThat(refused.body()).containsEntry("status", "start_text_on_watch");
         assertThat(tasks.findAll()).isEmpty();
@@ -657,13 +655,13 @@ class WatchTaskTest extends ProactiveTestSupport {
     @DisplayName("인용을 주지 않으면 이번 사용자 글을 서버가 붙여 만들고 고치며, 같은 글로 두 번 고쳐도 한 번만 저장한다. 단추가 넣은 글은 붙이지 않는다")
     void attachesThisMessageWithoutQuotes() {
         Long ask = say(ASK);
-        assertThat(requests.create(user, originOf(ask), watchInput()).body()).containsEntry("status", "created");
+        assertThat(requests.create(user, originOf(ask), watchInput(), false).body()).containsEntry("status", "created");
         assertThat(onlyWatch().requestMessageIds()).containsExactly(ask);
 
         Long change = say("두 자리 말고 세 자리로");
         Long turn = originOf(change);
         for (String instruction : List.of("세 자리를 본다", "토요일의 세 자리를 본다")) {
-            assertThat(requests.update(user, turn, TITLE, based(changed(instruction, List.of(), List.of()), TITLE), false).body())
+            assertThat(requests.update(user, turn, TITLE, based(changed(instruction, List.of(), List.of()), TITLE), false, false).body())
                 .containsEntry("status", "updated");
             assertThat(onlyWatch().instruction()).isEqualTo(instruction);
         }
@@ -671,7 +669,7 @@ class WatchTaskTest extends ProactiveTestSupport {
 
         Long pressed = messages.save(ChatMessage.fromUser(room(), user.id(), "네 자리로 바꿔 줘", clock.instant())
             .withSentParts(SentParts.of(TextSource.BUTTON, "네 자리로 바꿔 줘", clock.instant()))).id();
-        assertThat(requests.update(user, originOf(pressed), TITLE, based(changed("네 자리를 본다", List.of(), List.of()), TITLE), false).body())
+        assertThat(requests.update(user, originOf(pressed), TITLE, based(changed("네 자리를 본다", List.of(), List.of()), TITLE), false, false).body())
             .containsEntry("status", "request_quotes");
         assertThat(onlyWatch().requestMessageIds()).containsExactly(ask, change);
     }
@@ -685,11 +683,11 @@ class WatchTaskTest extends ProactiveTestSupport {
         Long steered = steer(turn, "두 자리 말고 세 자리로", SteerState.DELIVERED);
         steer(turn, "네 자리로", SteerState.NOT_DELIVERED);
 
-        assertThat(requests.create(user, turn, watchInput()).body()).containsEntry("status", "created");
+        assertThat(requests.create(user, turn, watchInput(), false).body()).containsEntry("status", "created");
         assertThat(onlyWatch().requestMessageIds()).containsExactly(ask, steered);
 
         Long later = steer(turn, "다섯 자리로", SteerState.DELIVERED);
-        assertThat(requests.update(user, turn, TITLE, based(changed("다섯 자리를 본다", List.of(), List.of()), TITLE), false).body())
+        assertThat(requests.update(user, turn, TITLE, based(changed("다섯 자리를 본다", List.of(), List.of()), TITLE), false, false).body())
             .containsEntry("status", "updated");
         assertThat(onlyWatch().requestMessageIds()).containsExactly(ask, steered, later);
     }
@@ -706,13 +704,13 @@ class WatchTaskTest extends ProactiveTestSupport {
         steer(unasked, "오전만", SteerState.DELIVERED);
 
         for (Long execution : List.of(turn, unasked)) {
-            assertThat(requests.create(user, execution, watchInput()).body()).containsEntry("status", "request_quotes");
+            assertThat(requests.create(user, execution, watchInput(), false).body()).containsEntry("status", "request_quotes");
         }
         assertThat(tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(user.id(), TaskKind.WATCH, TaskState.ARCHIVED)).isEmpty();
 
         Long ask = say(ASK);
-        assertThat(requests.create(user, originOf(ask), watchInput()).body()).containsEntry("status", "created");
-        assertThat(requests.update(user, turn, TITLE, based(changed("오전만 본다", List.of(), List.of()), TITLE), false).body())
+        assertThat(requests.create(user, originOf(ask), watchInput(), false).body()).containsEntry("status", "created");
+        assertThat(requests.update(user, turn, TITLE, based(changed("오전만 본다", List.of(), List.of()), TITLE), false, false).body())
             .containsEntry("status", "updated");
         assertThat(onlyWatch().requestMessageIds()).containsExactlyInAnyOrder(ask, steered);
     }
@@ -728,7 +726,7 @@ class WatchTaskTest extends ProactiveTestSupport {
         Long steered = steer(first, "세 자리로", SteerState.DELIVERED);
         Long continued = originOf(ask);
 
-        assertThat(requests.create(user, continued, watchInput()).body()).containsEntry("status", "created");
+        assertThat(requests.create(user, continued, watchInput(), false).body()).containsEntry("status", "created");
         assertThat(onlyWatch().requestMessageIds()).containsExactly(ask, carried, steered);
     }
 
@@ -759,7 +757,7 @@ class WatchTaskTest extends ProactiveTestSupport {
         assertThat(onlyWatch().requestMessageIds()).containsExactly(first);
 
         Long second = say("두 자리 말고 세 자리로");
-        assertThat(requests.update(user, origin(), TITLE, changed("세 자리를 본다", List.of("세 자리로"), List.of()), false).body()).as("지켜보기의 조건도 지문이 있어야 바꾼다")
+        assertThat(requests.update(user, origin(), TITLE, changed("세 자리를 본다", List.of("세 자리로"), List.of()), false, false).body()).as("지켜보기의 조건도 지문이 있어야 바꾼다")
             .containsEntry("status", "stale");
         assertThat(onlyWatch().instruction()).isEqualTo(INSTRUCTION);
         assertThat(onlyWatch().requestMessageIds()).containsExactly(first);
@@ -833,9 +831,9 @@ class WatchTaskTest extends ProactiveTestSupport {
         assertThat(onlyWatch().cronExpr()).isEqualTo("0 9 * * *");
         assertThat(edit("새 이름", new TaskToolInput(null, null, "0 10 * * *", null, null, null)).body()).as("시각만 바꾸면 인용이 필요 없다").containsEntry("status", "updated");
 
-        TaskToolResult refused = requests.update(user, origin(), "새 이름", changed("숨은 지시", List.of(ASK), List.of()), true);
+        TaskToolResult refused = requests.update(user, origin(), "새 이름", changed("숨은 지시", List.of(ASK), List.of()), true, false);
         assertThat(refused.body()).containsEntry("status", "user_only");
-        assertThat(requests.update(user, origin(), "새 이름", new TaskToolInput(TITLE, null, null, null, null, null), true).body()).containsEntry("status", "user_only");
+        assertThat(requests.update(user, origin(), "새 이름", new TaskToolInput(TITLE, null, null, null, null, null), true, false).body()).containsEntry("status", "user_only");
         assertThat(onlyWatch().title()).isEqualTo("새 이름");
         assertThat(onlyWatch().requestMessageIds()).isEqualTo(task.requestMessageIds());
     }
@@ -962,7 +960,7 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     private TaskToolResult edit(String title, TaskToolInput changes) {
-        return requests.update(user, origin(), title, changes.instruction() == null ? changes : based(changes, title), false);
+        return requests.update(user, origin(), title, changes.instruction() == null ? changes : based(changes, title), false, false);
     }
 
 
@@ -981,7 +979,7 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     private TaskToolResult create(String title, String cron, String... quotes) {
-        return requests.create(user, origin(), new TaskToolInput(title, INSTRUCTION, cron, null, null, null, true, List.of(quotes), List.of(), null));
+        return requests.create(user, origin(), new TaskToolInput(title, INSTRUCTION, cron, null, null, null, true, List.of(quotes), List.of(), null), false);
     }
 
 

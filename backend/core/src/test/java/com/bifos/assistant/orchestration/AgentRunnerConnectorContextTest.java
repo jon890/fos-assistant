@@ -1,5 +1,10 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.chat.FakeModelSettingStore;
+import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
+import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
+import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
+import com.bifos.assistant.orchestration.delegation.application.dto.PickedModel;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -28,6 +33,7 @@ import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -103,6 +109,7 @@ class AgentRunnerConnectorContextTest {
     private final ExecutionRecorder executions = mock(ExecutionRecorder.class);
     private final ModelTierService modelTiers = mock(ModelTierService.class);
     private final ModelCategoryAvailability categories = mock(ModelCategoryAvailability.class);
+    private final FakeModelSettingStore settings = new FakeModelSettingStore();
     private final ProactiveCheckRepository proactiveChecks = mock(ProactiveCheckRepository.class);
     private final AgentExecutionRepository executionRepository = mock(AgentExecutionRepository.class);
     private static final String DATE_LINE = "오늘은 2026년 10월 1일 목요일이다(한국 시간). " + TurnDate.NO_SEARCH;
@@ -160,7 +167,7 @@ class AgentRunnerConnectorContextTest {
                 DelegationProperties.class,
                 new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 100, Duration.ofSeconds(20), Duration.ZERO))),
             modelTiers,
-            categories,
+            new DelegatedModelTiers(settings, modelTiers, categories, new EvaluationModelPins(), executionRepository, mock(ConversationRepository.class)),
             Clock.fixed(REQUEST_RECEIVED_AT, ZoneOffset.UTC),
             mock(UserExecutionLimiter.class),
             proactiveChecks,
@@ -478,17 +485,40 @@ class AgentRunnerConnectorContextTest {
         runWith(8L, null, false);
         runWith(null, null, false);
 
-        verify(modelTiers).resolveShared(any(), any(), any(), isNull());
+        verify(modelTiers).resolveShared(any(), any(), any(), eq(ModelTier.HIGH));
         verify(modelTiers).resolveDelegated(any(), any(), any(), isNull());
     }
 
 
+    @Test
+    @DisplayName("맡기며 고른 단계는 부모의 공용 범주에서 풀고, 예약 작업의 단계가 있어도 고른 단계가 먼저다")
+    void pickedTierResolvesInParentCategory() {
+        AgentExecution parent = mock(AgentExecution.class);
+        when(parent.provider()).thenReturn("openai-codex");
+        when(parent.modelTier()).thenReturn("HIGH");
+        when(executionRepository.findById(8L)).thenReturn(Optional.of(parent));
+        when(categories.categoryOfProvider("openai-codex")).thenReturn(Optional.empty());
+        settings.tiers(new ModelSetting.Stop(ModelTier.INSTANT, "openai-codex", "example-fast", null));
+
+        runWith(8L, RunInput.of("일").on(PickedModel.of(ModelTier.INSTANT)), null, false);
+        runWith(8L, RunInput.of("일").on(PickedModel.of(ModelTier.INSTANT)), ModelTier.HIGH, true);
+
+        verify(modelTiers, times(2)).resolveShared(any(), any(), any(), eq(ModelTier.INSTANT));
+        verify(modelTiers, never()).resolveAutomatic(any(), any(), any(), any());
+    }
+
+
     private void runWith(Long parentExecutionId, ModelTier tier, boolean unattended) {
+        runWith(parentExecutionId, RunInput.of("일"), tier, unattended);
+    }
+
+
+    private void runWith(Long parentExecutionId, RunInput input, ModelTier tier, boolean unattended) {
         runner.run(
             user,
             Conversation.startedBy(user.id(), "대화", 2L, Instant.now()),
             agent(),
-            RunInput.of("일"),
+            input,
             parentExecutionId,
             parentExecutionId,
             RunSession.fresh(),

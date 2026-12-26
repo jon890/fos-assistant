@@ -31,7 +31,7 @@ public final class AgentToolPolicy {
      */
     public static final String VISION = "vision";
     /**
-     * 「그림 만들기」 toolset 이다. 켜는 저장은 profile 에 이미지 서비스 설정을 함께 넣는다(ADR-20261119 / image-gen-defaults).
+     * 「그림 만들기」 toolset 이다. 켜는 저장은 profile 에 이미지 서비스 설정을 함께 넣는다.
      */
     public static final String IMAGE_GEN = "image_gen";
     /**
@@ -62,7 +62,7 @@ public final class AgentToolPolicy {
     private static final String WEB = "web";
 
     /**
-     * 주인이 켜고 끄는 toolset 이다. 실행 공간 안에서 돌거나 다른 사용자의 데이터에 닿지 않는다(ADR-20261203 / open-tool-tiers).
+     * 주인이 켜고 끄는 toolset 이다. 실행 공간 안에서 돌거나 다른 사용자의 데이터에 닿지 않는다.
      */
     private static final Set<String> OWNER_TOOLSETS = Set.of(
         WEB, VISION, "todo", "clarify", SKILLS, TERMINAL, FILE, CODE_EXECUTION, IMAGE_GEN, VIDEO_GEN);
@@ -92,7 +92,7 @@ public final class AgentToolPolicy {
         "computer_use",
         "session_search");
     /**
-     * 사용자별 실행 공간에서 도는 toolset 이다. 주인이 바뀌면 새 주인의 공간으로 다시 저장한다(ADR-20261203 / open-tool-tiers).
+     * 사용자별 실행 공간에서 도는 toolset 이다. 주인이 바뀌면 새 주인의 공간으로 다시 저장한다.
      * 목록은 배포 묶음과 함께 {@link ToolsetGroups} 의 리소스 하나에서 읽는다.
      */
     private static final Set<String> SANDBOX_TOOLSETS = ToolsetGroups.SANDBOXED;

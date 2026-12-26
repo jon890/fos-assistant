@@ -6,7 +6,7 @@
 
 covers: `backend/core/src/main/java/com/bifos/assistant/agent/**/AgentPendingToolsets*`, `backend/core/src/main/java/com/bifos/assistant/agent/**/PendingToolsetOutcome*`, `hermes/plugins/dashboard-profile-api/image_service.py`, `backend/core/src/main/java/com/bifos/assistant/chat/**/GeneratedImage*`, `backend/core/src/main/java/com/bifos/assistant/chat/**/MediaPathMask*`, `backend/core/src/main/java/com/bifos/assistant/mcp/**/GeneratedImage*`, `backend/core/src/main/java/com/bifos/assistant/mcp/**/ImageSource*`, `backend/core/src/main/java/com/bifos/assistant/chat/**/DraftImageCopies*`, `hermes/plugins/fos-ctx/generated_image.py`, `hermes/plugins/fos-ctx/image_source.py`, `web/src/components/chat/artifact/generated-images.tsx`, `web/src/lib/media-path.ts`
 
-요구와 결정은 스펙 [`generated-image/spec.md`](spec.md), 구조는 설계 [`generated-image/design.md`](design.md), 결정의 근거는 [ADR-20261119 / generated-image](../../../adr/ADR-20261119-generated-image.md), [ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md), [ADR-20261120 / image-source](../../../adr/ADR-20261120-image-source.md), [ADR-20261120 / generated-image-draft](../../../adr/ADR-20261120-generated-image-draft.md) 가 갖는다.
+요구와 결정은 스펙 [`generated-image/spec.md`](spec.md), 구조는 설계 [`generated-image/design.md`](design.md), 결정의 근거는 [ADR-20261119 / generated-image](../../../adr/ADR-20261119-generated-image.md), [ADR-20261120 / image-source](../../../adr/ADR-20261120-image-source.md), [ADR-20261120 / generated-image-draft](../../../adr/ADR-20261120-generated-image-draft.md) 가 갖는다.
 
 모든 사용자의 기본 비서에 "그림 만들기" 가 켜지고, 만든 그림이 답 안에 보이고 보관함에 남는다. 지금 대화의 사진과 그림을 바탕으로 고치고, 만든 그림을 다시 열어 검수하거나 블로그 원고의 사진 자리에 넣는다.
 
@@ -17,6 +17,16 @@ covers: `backend/core/src/main/java/com/bifos/assistant/agent/**/AgentPendingToo
 - 그림 올리기와 받기: [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) 의 "만든 그림을 올린다"
 - 그림 규칙 글: `ArtifactService.IMAGE_RULES`
 - 답 글의 경로 가리기: `MediaPathMask`, `web/src/lib/media-path.ts`
+
+## 정한 규칙
+
+- **기본으로 켠다**: 가족이 따로 설정하지 않아도 자기 비서에서 그림을 만들 수 있게 한다. (사용자 2026-11-19)
+- **끈 것은 다시 켜지 않는다**: 사람이 끈 뒤에는 배포나 재시작이 되돌리지 않는다. 에이전트의 주인과 관리자가 켜고 끌 수 있다. 그룹 공개 에이전트에서는 켤 수 없다. (사용자 2026-11-19, 주인에게 연 것은 2026-12-03)
+- **이미지 서비스를 함께 넣는다**: 도구를 켤 때 같은 저장에서 서비스 설정도 넣고, 넣지 못하면 도구도 켜지 않는다. 도구만 켜지면 비서가 "도구가 없다" 고 답하기 때문이다. 이미 있는 설정은 덮어쓰지 않는다. (사용자 2026-11-19)
+- **실행 공간이 아직 없으면 기다린다**: 기본 비서는 주기마다 다시 켜 보고, 계속 실패하면 관리자에게 알린다. (사용자 2026-11-19)
+- **실행 공간 정책은 운영이 등록한다**: Control Plane 이 대신 등록하지 않는다. 그러려면 Hermes 를 다시 띄우는 권한을 줘야 하고, 도는 대화가 끊기며 운영의 승인도 건너뛴다. (2026-11-19)
+- **사람이 없는 실행에서도 만든다**: 실행 공간이 나뉘어 있어 예약 작업과 먼저 살펴보기에서도 막지 않는다. (사용자 2026-12-20)
+- **장수 상한을 두지 않는다**: 구독 한도를 다 쓰면 비서의 답까지 멈출 수 있다는 것을 알고 정했다. (사용자 2026-11-19)
 
 ## 배포 뒤 확인
 

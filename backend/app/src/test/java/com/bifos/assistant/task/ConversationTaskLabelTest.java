@@ -55,7 +55,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * 배포 전 옛 작업 대화가 대화 응답에 작업의 공개 식별자와 이름을 넣는지 본다(ADR-20261130 / room-results).
+ * 배포 전 옛 작업 대화가 대화 응답에 작업의 공개 식별자와 이름을 넣는지 본다.
  *
  * <p>단건 조회와 모델 고르기 응답은 같은 줄 모양을 쓴다. 웹이 이름 바꾸기 응답으로 목록의 줄을 통째로 바꾸므로 모두
  * 작업 칸을 실어야 한다.

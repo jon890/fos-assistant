@@ -566,7 +566,7 @@ class ProfileApiRouteTest(unittest.TestCase):
         return demo, other
 
     def agent_skill_fixture(self):
-        """`bind_fixture` 의 demo 플러그인에 에이전트용 스킬 둘을 더한다(ADR-20261120 plugin-agent-skills).
+        """`bind_fixture` 의 demo 플러그인에 에이전트용 스킬 둘을 더한다.
 
         `demo-report` 는 요구 env 가 없고 `demo-runner` 는 셸이 `CLAUDE_PLUGIN_ROOT` 를 넘길 때만 설치된다.
         테스트 플러그인은 옛 이름 `connector.json` 을 쓴다. `assistant.json` 을 함께 두면 거절된다.
@@ -642,7 +642,7 @@ class ProfileApiRouteTest(unittest.TestCase):
         (connector / ".mcp.json").write_text(json.dumps(mcp), encoding="utf-8")
 
     def declare_owner_browser(self, connector, server="demo", name="DEMO_BROWSER_URL"):
-        """시험 플러그인 사본이 브라우저 중계 주소를 받는 env 를 선언하게 한다(ADR-20261008 browser-gateway-token)."""
+        """시험 플러그인 사본이 브라우저 중계 주소를 받는 env 를 선언하게 한다."""
         declared = json.loads((connector / "connector.json").read_text(encoding="utf-8"))
         declared["owner_browser_env"] = name
         (connector / "connector.json").write_text(json.dumps(declared), encoding="utf-8")

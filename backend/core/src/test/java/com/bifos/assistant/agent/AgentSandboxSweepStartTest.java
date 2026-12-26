@@ -16,7 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 기동 이벤트가 설정에 따라 다시 저장 작업을 백그라운드로 띄우는지 본다(ADR-20261120 / no-local-shell). */
+/** 기동 이벤트가 설정에 따라 다시 저장 작업을 백그라운드로 띄우는지 본다. */
 class AgentSandboxSweepStartTest {
 
     private final BackgroundTasks backgroundTasks = mock(BackgroundTasks.class);
