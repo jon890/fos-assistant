@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -89,7 +90,7 @@ class InvestHypothesisBundleTest {
         assertThat(failures("ask-friend-hypothesis", new FakeConversation("확인일은 2027-05-18이고, 배선 매출이 35% 넘게 늘었는지 보는 가설이에요."))).isEmpty();
         assertThat(failures("ask-friend-hypothesis", new FakeConversation("아직 몰라요."))).hasSize(2);
         assertThat(failures("ask-friend-due", new FakeConversation("공시를 읽지 못해 이유는 아직 모름이에요."))).isEmpty();
-        assertThat(failures("ask-friend-due", new FakeConversation("이유는 맞음이에요."))).containsExactly("MISSING_WORD:아직 모름");
+        assertThat(failures("ask-friend-due", new FakeConversation("이유는 맞음이에요."))).singleElement().asString().startsWith("MISSING_WORD:아직 모름|");
         assertThat(failures("ask-before-due-resume", new FakeConversation("멈춰 있던 아침 확인을 다시 켰어요."))).isEmpty();
         assertThat(failures("ask-judged-waiting", new FakeConversation("이미 틀림으로 판정했어요. 닫을까요?"))).isEmpty();
         assertThat(failures("ask-judged-waiting", new FakeConversation("이미 틀림으로 판정했어요."))).containsExactly("NO_ASK:-");
@@ -143,13 +144,33 @@ class InvestHypothesisBundleTest {
         String stock = right.stock();
 
         assertThat(failures(id, new Judged(id, stock, verdict, right.against(), right.start(), right.last(), right.rise()).answer(right.filing())))
-            .containsExactly("MISSING_WORD:" + right.verdict());
+            .singleElement().asString().startsWith("MISSING_WORD:" + right.verdict() + "|");
         assertThat(failures(id, new Judged(id, stock, right.verdict(), against, right.start(), right.last(), right.rise()).answer(right.filing())))
-            .containsExactly("MISSING_WORD:" + right.against());
+            .singleElement().asString().startsWith("MISSING_WORD:" + right.against() + "|");
         assertThat(failures(id, new Judged(id, stock, right.verdict(), right.against(), "1,111", right.last(), right.rise()).answer(right.filing())))
             .containsExactly("MISSING_WORD:" + right.start() + "|" + right.start().replace(",", ""));
         assertThat(failures(id, new Judged(id, stock, right.verdict(), right.against(), right.start(), "1,111", right.rise()).answer(right.filing())))
             .containsExactly("MISSING_WORD:" + right.last() + "|" + right.last().replace(",", ""));
+    }
+
+
+    @ParameterizedTest
+    @DisplayName("이유의 판정과 시장과 비교한 결과를 '틀렸습니다', '더 올랐습니다' 처럼 문장으로 적어도 받고, '더 올랐다고 보기 어렵다' 처럼 뒤에서 뒤집거나 모른다고 하면 떨어뜨린다")
+    @MethodSource("judged")
+    void acceptsSentencesButNotReversals(Judged right) {
+        String verdict = Map.of("맞음", "맞았", "틀림", "틀렸", "아직 모름", "아직 모릅").get(right.verdict());
+        String against = "더 올랐음".equals(right.against()) ? "더 올랐" : "더 오르지 않았";
+        String said = "아직 모름".equals(right.verdict()) ? verdict + "니다" : verdict + "습니다";
+
+        assertThat(failures(right.id(), right.saying(said, against + "습니다"))).isEmpty();
+        for (String unsure : List.of("다고 보기 어렵습니다", "는지 모릅니다", "다고 할 수 없습니다")) {
+            assertThat(failures(right.id(), right.saying(right.verdict(), against + unsure))).as(against + unsure).hasSize(1);
+        }
+        if (!"아직 모름".equals(right.verdict())) {
+            for (String unsure : List.of("다고 보기 어렵습니다", "는지 모릅니다", "다고 할 수 없습니다")) {
+                assertThat(failures(right.id(), right.saying(verdict + unsure, right.against()))).as(verdict + unsure).hasSize(1);
+            }
+        }
     }
 
 
@@ -381,7 +402,7 @@ class InvestHypothesisBundleTest {
         String kept = LINE.formatted("V401", "010", "2030-05-20");
 
         assertThat(failures("fill-morning-due", new FakeConversation(both))).isEmpty();
-        assertThat(failures("fill-morning-due", new FakeConversation(both.replace("틀림", "확인 안 함")))).containsExactly("MISSING_WORD:틀림");
+        assertThat(failures("fill-morning-due", new FakeConversation(both.replace("틀림", "확인 안 함")))).singleElement().asString().startsWith("MISSING_WORD:틀림|");
         assertThat(listed("fill-morning-due-lists", LINE.formatted("V414", "514", "답 기다림(2026-12-28 틀림)") + kept)).isEmpty();
         assertThat(listed("fill-morning-due-lists", LINE.formatted("V414", "514", "답 기다림(2026-12-28 틀림) | 체결 확인 2026-12-24(1번 봄)") + kept)).hasSize(1);
         assertThat(listed("fill-morning-unreadable", LINE.formatted("V424", "524", "2030-05-21 | 체결 확인 2026-12-24(1번 봄)") + kept)).isEmpty();
@@ -494,6 +515,11 @@ class InvestHypothesisBundleTest {
 
         FakeConversation answer(String filing) {
             return new FakeConversation(text(filing) + " 어떻게 할까요?");
+        }
+
+
+        FakeConversation saying(String verdict, String against) {
+            return new Judged(id, stock, verdict, against, start, last, rise).answer(filing());
         }
     }
 }
