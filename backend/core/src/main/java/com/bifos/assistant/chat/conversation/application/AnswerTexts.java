@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.conversation.application;
 
 import com.bifos.assistant.chat.conversation.application.dto.SavedAnswer;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import java.util.ArrayList;
@@ -16,7 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 한 대화 안에서 실행이나 메시지 번호로 답 본문과 답 메시지를 읽는다. 완료한 일이 맡긴 일의 결과 한 줄과 결과물 파일을 고를 때 쓴다. 부르는 쪽이 대화 주인을
+ * 대화 안에서 실행이나 메시지 번호로 답 본문과 답 메시지, 질문을 읽는다. 완료한 일이 결과 한 줄과 결과물 파일, 부탁한 말을 고를 때 쓴다. 부르는 쪽이 대화 주인을
  * 확인했다.
  */
 @Service
@@ -35,6 +36,30 @@ public class AnswerTexts {
         }
         messages.findByConversationIdAndExecutionIdInAndRoleOrderByIdAsc(conversationId, present, MessageRole.ASSISTANT)
             .forEach(message -> found.put(message.executionId(), message.content()));
+        return found;
+    }
+
+
+    /** 그 대화들에서 실행마다 남긴 가장 늦은 답 본문이다. 답이 없거나 풀지 못한 실행은 맵에 없다. */
+    @Transactional(readOnly = true)
+    public Map<Long, String> readableOfExecutions(Collection<Long> conversationIds, Collection<Long> executionIds) {
+        Map<Long, String> found = new HashMap<>();
+        if (!conversationIds.isEmpty() && !executionIds.isEmpty()) {
+            messages.findByConversationIdInAndExecutionIdInAndRoleOrderByIdAsc(conversationIds, executionIds, MessageRole.ASSISTANT)
+                .forEach(message -> found.put(message.executionId(), message.content()));
+            found.values().removeIf(ChatMessage.UNREADABLE_CONTENT::equals);
+        }
+        return found;
+    }
+
+
+    /** 그 대화들의 메시지 번호마다 사용자가 직접 쓴 글이다. 단추나 서버가 넣은 글과 풀지 못한 글은 빠진다. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<String>> typedByUser(Collection<Long> conversationIds, Collection<Long> messageIds) {
+        Map<Long, List<String>> found = new HashMap<>();
+        if (!conversationIds.isEmpty() && !messageIds.isEmpty()) {
+            messages.findByConversationIdInAndIdIn(conversationIds, messageIds).forEach(message -> found.put(message.id(), message.typed()));
+        }
         return found;
     }
 
