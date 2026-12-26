@@ -20,7 +20,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("agent_report", "connection_not_needed"));
 
     /**
-     * 아침 브리핑(ADR-20261130 / morning-briefing)의 시작 문구와 지시, 브리핑이 맡기는 글에 붙이는 줄이다. {@code opening}, {@code rules} 말고는 그 재료가 있는 날에만 붙는다.
+     * 아침 브리핑의 시작 문구와 지시, 브리핑이 맡기는 글에 붙이는 줄이다. {@code opening}, {@code rules} 말고는 그 재료가 있는 날에만 붙는다.
      *
      * <p>살펴보기의 결과 블록({@code <fos-check-result>})과 직접 도구 호출 안내를 넣지 않는다. 답은 공통 지시의 정리된 결과 블록({@code <result>}) 하나에 담는다(ADR-20261203 /
      * result-block). 웹 서비스의 경계는 Control Plane 의 브라우저 도구가 코드로 지키고, {@code web} 은 모델이 거절을 받는 왕복을 줄인다. 사이트 이름은 없다(rule-65).
@@ -56,7 +56,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("task-suggestions", "cards", "title", "evidence", "why", "offer", "goal", "steps", "category", "basis", "readIds", "readFrom", "skipped", "asks", "memory_search", "memory_read", "browser_page_open", "browser_page_read", "agent_delegate", "agent_status", "execution_id", "browser_login_needed", "clarify", "읽지 못함"));
 
     /**
-     * 개인 지식 처음 채우기(ADR-20261203 / personal-knowledge)의 시작 문구와 지시다. 결과 블록을 받지 않고 답은 대화에 남기지 않는다. 5개까지라는 수는 지시로만 알리고 Control Plane 은 세지
+     * 개인 지식 처음 채우기의 시작 문구와 지시다. 결과 블록을 받지 않고 답은 대화에 남기지 않는다. 5개까지라는 수는 지시로만 알리고 Control Plane 은 세지
      * 않는다. 지금은 예약하지 않아 돌지 않는다.
      */
     public static final InstructionDeclaration KNOWLEDGE_SEED = new InstructionDeclaration(
