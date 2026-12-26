@@ -248,7 +248,7 @@ final class PackageLayoutRules {
                     }
                     if (!item.isInterface() && !item.isAssignableTo(Throwable.class)) {
                         report(item, events, item.getName() + " 는 port 패키지에 있지만 인터페이스가 아니다. "
-                            + "값은 application.dto 로, 빈은 application 으로 옮긴다.");
+                            + "값은 application.dto 로, 빈은 application.service 나 application.support 로 옮긴다.");
                     }
                 }
             })
@@ -269,7 +269,7 @@ final class PackageLayoutRules {
                     }
                     if (isBean(item) || item.isAnnotatedWith(Entity.class) || (item.isInterface() && !item.isSealed())) {
                         report(item, events, item.getName() + " 는 dto 패키지에 있지만 값이 아니다. "
-                            + "빈은 application 으로, 인터페이스는 application.port 로 옮긴다.");
+                            + "빈은 application.service 나 application.support 로, 인터페이스는 application.port 로 옮긴다.");
                     }
                 }
             })
@@ -316,7 +316,7 @@ final class PackageLayoutRules {
                     boolean unrelated = item.getEnclosingClass().isEmpty() && !configuration && !item.isAnnotatedWith(ConfigurationProperties.class);
                     if (otherRole || unrelated) {
                         report(item, events, item.getName() + " 는 config 패키지에 있지만 설정이 아니다. config 에는 @ConfigurationProperties 와 "
-                            + "그 안의 값, @Configuration 만 둔다. 빈은 application 이나 infra 로, 엔티티와 값은 domain 이나 application.dto 로 옮긴다.");
+                            + "그 안의 값, @Configuration 만 둔다. 빈은 application.service 나 application.support, infra 로, 엔티티와 값은 domain 이나 application.dto 로 옮긴다.");
                     }
                 }
             })

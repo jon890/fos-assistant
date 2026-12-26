@@ -3,6 +3,7 @@
 //
 //   node scripts/checks/package-size.ts   표준 출력에 표를 내고, CI 에서는 실행 요약에도 쓴다
 //
+// `application` 직하와 `service`, `support` 는 더해 센다. 폴더만 나눠서 알림을 피하지 못하게 한다.
 // 막는 상한은 ArchUnit 규칙 APPLICATION_PACKAGE_SIZE 가 갖는다. 이 스크립트는 그 앞에서 나눌 후보만 보인다.
 import { appendFileSync, readdirSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -16,7 +17,7 @@ export const NOTICE_LIMIT = 15;
 
 export type PackageSize = { name: string; count: number };
 
-/** java 파일 경로(`com/bifos/assistant` 아래의 상대 경로)를 패키지마다 세어 기준을 넘은 것만 많은 순서로 돌려준다. */
+/** java 파일 경로(`com/bifos/assistant` 아래의 상대 경로)를 패키지마다 세어 기준을 넘은 것만 많은 순서로 돌려준다. `service` 와 `support` 는 `application` 에 더한다. */
 export function oversized(
   files: string[],
   limit = NOTICE_LIMIT,
@@ -25,7 +26,9 @@ export function oversized(
   for (const file of files) {
     if (!file.endsWith(".java") || basename(file) === "package-info.java")
       continue;
-    const name = dirname(file).replaceAll("/", ".");
+    const name = dirname(file)
+      .replace(/(^|\/)application\/(service|support)$/, "$1application")
+      .replaceAll("/", ".");
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   return [...counts]

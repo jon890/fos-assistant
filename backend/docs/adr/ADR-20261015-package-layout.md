@@ -176,7 +176,7 @@
 
 규칙의 판정과 실패 메시지는 `PackageLayoutRules.java` 가 갖고, 까닭과 예외는 [코드 규칙 목록](../../../docs/code-rules/INDEX.md) 의 rule-24, rule-45, rule-70, rule-76, rule-79 가 갖는다. 얼림 여부는 [`code-architecture.md`](../code-architecture.md) 의 「패키지 배치 규칙」 표가 갖는다.
 
-패키지 하나가 15개를 넘으면 실패시키지 않고 CI 요약에 "나눌 때가 됐다" 고 알린다. 알림은 `scripts/checks/package-size.ts` 가 낸다.
+직하와 `service`, `support` 를 더한 수나 다른 패키지 하나가 15개를 넘으면 실패시키지 않고 CI 요약에 "나눌 때가 됐다" 고 알린다. 알림은 `scripts/checks/package-size.ts` 가 낸다.
 
 판정할 수 없는 것은 문서와 [리뷰 기준](../../../docs/code-review.md)에 둔다.
 

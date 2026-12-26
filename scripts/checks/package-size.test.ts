@@ -15,15 +15,28 @@ test("기준을 넘은 패키지만 많은 순서로 알리고 package-info 와 
         ...files("a/application/service", 2),
         "a/application/service/package-info.java",
         "a/application/service/note.md",
-        ...files("a/application/support", 3),
+        ...files("a/application/dto", 3),
         ...files("b/infra", 4),
       ],
       2,
     ),
     [
       { name: "b.infra", count: 4 },
-      { name: "a.application.support", count: 3 },
+      { name: "a.application.dto", count: 3 },
     ],
+  );
+});
+
+test("application 직하와 service, support 는 더해 세고 dto 와 port 는 따로 센다", () => {
+  assert.deepEqual(
+    oversized([
+      ...files("a/b/application", 1),
+      ...files("a/b/application/service", 9),
+      ...files("a/b/application/support", 6),
+      ...files("a/b/application/dto", 15),
+      ...files("a/b/application/port", 2),
+    ]),
+    [{ name: "a.b.application", count: 16 }],
   );
 });
 
