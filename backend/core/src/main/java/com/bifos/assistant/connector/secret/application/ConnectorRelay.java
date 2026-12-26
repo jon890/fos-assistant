@@ -75,8 +75,14 @@ public class ConnectorRelay {
     }
 
 
-    /** 중계 바인딩이 가리키는 것이다. */
-    private record Target(long bindingId, long connectionId, String connectorId, String profile, ConnectorManifest manifest, JsonNode cached) {
+    /**
+     * 중계 바인딩이 가리키는 것이다.
+     *
+     * @param stored 저장한 {@code relay_tools} 의 글. 새 목록을 쓸 때 그대로인지 대조한다
+     * @param cached {@code stored} 를 읽은 것. 없거나 읽지 못하면 null
+     */
+    private record Target(long bindingId, long connectionId, String connectorId, String profile, ConnectorManifest manifest, String stored,
+        JsonNode cached) {
         ConnectorRemote remote() {
             return manifest.remoteServer();
         }
@@ -213,7 +219,7 @@ public class ConnectorRelay {
                 if (RelayTools.filtered(target.manifest()) && !message.path("params").has("cursor")) {
                     appendPages(target, request, message, result);
                     if (target.cached() != null && result.path("tools").isArray()) {
-                        recorder.record(target.connectionId(), target.manifest(), target.cached(), result);
+                        recorder.record(target.connectionId(), target.manifest(), target.stored(), result);
                     }
                 }
                 show(target, result);
@@ -461,7 +467,7 @@ public class ConnectorRelay {
         Optional<Target> read = transactions.execute(status -> bindings.findById(bindingId)
             .filter(binding -> binding.connection().status() != ConnectionStatus.DISCONNECTED)
             .map(binding -> new Target(bindingId, binding.connection().id(), binding.connection().connectorId(),
-                binding.agent().hermesProfile(), null, cached(binding.connection().relayTools()))));
+                binding.agent().hermesProfile(), null, binding.connection().relayTools(), cached(binding.connection().relayTools()))));
         if (read == null || read.isEmpty()) {
             return Optional.empty();
         }
@@ -473,7 +479,7 @@ public class ConnectorRelay {
         }
         return manifest.filter(ConnectorManifest::relayed).filter(found -> found.remoteServer() != null)
             .map(found -> new Target(bindingId, read.get().connectionId(), read.get().connectorId(), read.get().profile(),
-                found, read.get().cached()));
+                found, read.get().stored(), read.get().cached()));
     }
 
 

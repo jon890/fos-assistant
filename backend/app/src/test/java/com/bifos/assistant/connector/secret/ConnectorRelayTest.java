@@ -146,6 +146,9 @@ class ConnectorRelayTest {
     private volatile List<String> pages;
     /** 참이면 대역 원격 서버가 값 없는 요청을 401 로 거절한다. */
     private volatile boolean locked;
+    /** 원격 서버가 목록 요청을 받은 뒤 답하기 전에 끼어드는 일이다. */
+    private volatile Runnable beforeListing = () -> {
+    };
     /** 참이면 대역 원격 서버가 모든 요청에 302 로 답한다. */
     private volatile boolean redirecting;
     private AppUser owner;
@@ -451,6 +454,24 @@ class ConnectorRelayTest {
     }
 
 
+    @Test
+    @DisplayName("중계가 목록을 기다리는 사이 연결 확인이 새 목록을 썼으면 먼저 받은 목록으로 덮지 않아 읽기 표시를 잃은 도구가 불리지 않는다")
+    void olderRelayListDoesNotReplaceNewerCheck() throws Exception {
+        catalog(2, READ_SEARCH);
+        jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE id = ?", SNAPSHOT, connection.id());
+        String newer = "{\"v\":1,\"initialize\":{\"protocolVersion\":\"2025-11-25\"},\"tools\":{\"tools\":[" + tool("search", false) + "]}}";
+        pages = List.of(tool("search", true));
+        beforeListing = () -> jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE id = ?", newer, connection.id());
+
+        int status = post(rpc("tools/list", "{}"), "s-1").statusCode();
+        String refused = errorText(post(call(ticket(PROFILE)), "s-1"));
+
+        assertThat(status).isEqualTo(200);
+        assertThat(connections.findById(connection.id()).orElseThrow().relayTools()).isEqualTo(newer);
+        assertThat(refused).contains("(tool_not_open)");
+    }
+
+
     private static String tool(String name, boolean readOnly) {
         return "{\"name\":\"" + name + "\",\"inputSchema\":{\"type\":\"object\"},\"outputSchema\":{\"type\":\"object\"},"
             + "\"annotations\":{\"readOnlyHint\":" + readOnly + "}}";
@@ -500,6 +521,7 @@ class ConnectorRelayTest {
             case "initialize" -> reply(exchange, 200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":" + id
                 + ",\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"tools\":{}}}}");
             case "tools/list" -> {
+                beforeListing.run();
                 int page = body.path("params").path("cursor").asInt(0);
                 reply(exchange, 200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":{\"tools\":["
                     + pages.get(page) + "]" + (page + 1 < pages.size() ? ",\"nextCursor\":\"" + (page + 1) + "\"" : "") + "}}");

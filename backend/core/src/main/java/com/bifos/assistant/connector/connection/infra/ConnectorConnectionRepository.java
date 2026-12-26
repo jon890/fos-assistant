@@ -97,11 +97,14 @@ public interface ConnectorConnectionRepository extends JpaRepository<ConnectorCo
     int recordUse(@Param("id") Long id, @Param("usedAt") Instant usedAt, @Param("before") Instant before, @Param("asOf") Instant asOf);
 
 
-    /** 중계가 새로 받은 도구 목록만 쓴다. 해제했거나 목록이 없던 연결에는 쓰지 않는다. 부르는 쪽이 주인 행을 잠갔다. */
+    /**
+     * 중계가 새로 받은 도구 목록만 쓴다. 목록이 {@code previous} 그대로일 때만 바꿔, 그 사이 연결 확인이나 다른 중계 요청이 쓴 목록을 덮지 않는다.
+     * 해제한 연결에는 쓰지 않는다. 부르는 쪽이 주인 행을 잠갔다. 바꾼 줄 수를 돌려준다.
+     */
     @Modifying(flushAutomatically = true)
-    @Query("update ConnectorConnection c set c.relayTools = :tools where c.id = :id and c.relayTools is not null"
+    @Query("update ConnectorConnection c set c.relayTools = :tools where c.id = :id and c.relayTools = :previous"
         + " and c.status <> com.bifos.assistant.connector.connection.domain.type.ConnectionStatus.DISCONNECTED")
-    int replaceRelayTools(@Param("id") Long id, @Param("tools") String tools);
+    int replaceRelayTools(@Param("id") Long id, @Param("previous") String previous, @Param("tools") String tools);
 
 
     /** 해제할 때 연결 값과 마지막 결제 카드의 암호문, 마지막 사용 시각을 함께 비운다. */

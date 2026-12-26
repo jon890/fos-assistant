@@ -370,6 +370,39 @@ class ConnectorSecretsRegistrationTest {
 
 
     @Test
+    @DisplayName("마지막 목록이 비어 있는 연결도 확인하면 받은 목록을 처음 쓴다")
+    void checkStoresTheFirstList() {
+        CurrentUser user = user();
+        service.register(user, REMOTE, Map.of("token", TOKEN));
+        jdbc.update("UPDATE connector_connection SET relay_tools = NULL WHERE id = ?", stored(user, REMOTE).id());
+
+        service.check(user, REMOTE);
+
+        assertThat(stored(user, REMOTE).relayTools()).isEqualTo(SNAPSHOT);
+    }
+
+
+    @Test
+    @DisplayName("연결을 확인하는 사이 중계가 새 목록을 썼으면 확인이 먼저 받은 목록으로 덮지 않고 확인은 성공한다")
+    void olderCheckListDoesNotReplaceNewerRelay() {
+        CurrentUser user = user();
+        service.register(user, REMOTE, Map.of("token", TOKEN));
+        long id = stored(user, REMOTE).id();
+        String older = "{\"v\":1,\"initialize\":{},\"tools\":{\"tools\":[{\"name\":\"older\"}]}}";
+        String newer = "{\"v\":1,\"initialize\":{},\"tools\":{\"tools\":[{\"name\":\"newer\"}]}}";
+        when(relayProbe.snapshot(manifestOf(REMOTE), anyMap())).thenAnswer(call -> {
+            jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE id = ?", newer, id);
+            return Optional.of(older);
+        });
+
+        service.check(user, REMOTE);
+
+        assertThat(stored(user, REMOTE).relayTools()).isEqualTo(newer);
+        assertThat(stored(user, REMOTE).status()).isEqualTo(ConnectionStatus.READY);
+    }
+
+
+    @Test
     @DisplayName("카탈로그가 방식을 알려 주지 않아도 보관 파일에 쓰지 않고 암호문 칸에 쓴다")
     void unknownTransportStillSeals() {
         CurrentUser user = user();

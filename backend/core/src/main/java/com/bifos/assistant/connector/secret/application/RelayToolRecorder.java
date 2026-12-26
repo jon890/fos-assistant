@@ -34,12 +34,14 @@ public class RelayToolRecorder {
 
 
     /**
-     * 목록이 앞의 것과 다르면 쓴다. 등록과 연결 확인이 같은 줄을 통째로 저장하므로 주인 행을 잠그고 쓴다. 너무 크거나 쓰지 못하면 앞의 목록을 둔다.
+     * 목록이 앞의 것과 다르면 쓴다. 등록과 연결 확인이 같은 줄을 통째로 저장하므로 주인 행을 잠그고 쓴다. 원격 서버를 기다리는 사이 저장한 목록이
+     * 바뀌었으면 어느 쪽이 새것인지 알 수 없어 버린다. 너무 크거나 쓰지 못해도 저장한 목록을 둔다.
      *
-     * @param previous 저장한 마지막 목록. {@code initialize} 결과는 이것을 이어 쓴다
+     * @param stored 원격 서버에 묻기 전에 읽은 {@code relay_tools} 의 글. {@code initialize} 결과는 이것을 이어 쓴다
      * @param tools 원격 서버가 준 {@code tools/list} 결과 전체
      */
-    void record(long connectionId, ConnectorManifest manifest, JsonNode previous, JsonNode tools) {
+    void record(long connectionId, ConnectorManifest manifest, String stored, JsonNode tools) {
+        JsonNode previous = JSON.readTree(stored);
         Optional<String> text = RelayTools.stored(manifest, previous.path("initialize"), tools);
         if (text.isEmpty()) {
             log.warn("connector {} relay tools kept: too_large", manifest.id());
@@ -49,9 +51,12 @@ public class RelayToolRecorder {
             return;
         }
         try {
-            transactions.executeWithoutResult(status -> connections.findById(connectionId)
+            Integer replaced = transactions.execute(status -> connections.findById(connectionId)
                 .flatMap(connection -> users.findByIdForUpdate(connection.userId()))
-                .ifPresent(owner -> connections.replaceRelayTools(connectionId, text.get())));
+                .map(owner -> connections.replaceRelayTools(connectionId, stored, text.get())).orElse(0));
+            if (replaced == null || replaced == 0) {
+                log.info("connector {} relay tools kept: changed_meanwhile", manifest.id());
+            }
         } catch (RuntimeException ex) {
             log.warn("connector {} relay tools kept: {}", manifest.id(), ex.getClass().getSimpleName());
         }
