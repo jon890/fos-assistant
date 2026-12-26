@@ -167,3 +167,39 @@ test("기본 대화의 결과 메시지를 집으면 JSON 이 아니라 읽을 �
     null,
   );
 });
+
+test("비서의 제안으로 시작한 내 글을 집으면 머리와 근거를 떼고 목표 글부터 보인다", () => {
+  // 서버 ReplyViewsTest 와 같은 입력이다. 보내기 전 인용 상자와 보낸 뒤 상자가 같아야 한다.
+  const excerpt = (content: string, role: "USER" | "ASSISTANT" = "USER") =>
+    replyTargetOf({ id: 31, role, content })?.excerpt;
+  const suggested =
+    "비서의 제안\n교환 기한이 금요일이에요\n\n교환 방법을 확인해 줘\n\n이렇게 해 줘\n1) 조건 보기";
+  assert.equal(excerpt(suggested), "교환 방법을 확인해 줘\n이렇게 해 줘");
+  assert.equal(
+    excerpt("비서의 제안\n근거\n\n목표 첫 줄\n목표 둘째 줄"),
+    "목표 첫 줄\n목표 둘째 줄",
+  );
+  // 사용자 글의 머리라서 비서의 답은 떼지 않는다.
+  assert.equal(
+    excerpt(suggested, "ASSISTANT"),
+    "비서의 제안\n교환 기한이 금요일이에요",
+  );
+});
+
+test("제안의 꼴이 아닌 내 글은 앞 두 줄을 그대로 보인다", () => {
+  for (const [content, expected] of [
+    // 근거 없이 저장된 옛 제안은 머리 없이 목표 글과 단계만 보낸다.
+    [
+      "교환 방법을 확인해 줘\n\n이렇게 해 줘\n1) 조건 보기",
+      "교환 방법을 확인해 줘\n이렇게 해 줘",
+    ],
+    ["내일 날씨 알려 줘", "내일 날씨 알려 줘"],
+    // 사용자가 직접 쓴 글이다.
+    ["비서의 제안", "비서의 제안"],
+    ["비서의 제안\n그게 뭐야?\n알려 줘", "비서의 제안\n그게 뭐야?"],
+  ])
+    assert.equal(
+      replyTargetOf({ id: 32, role: "USER", content })?.excerpt,
+      expected,
+    );
+});

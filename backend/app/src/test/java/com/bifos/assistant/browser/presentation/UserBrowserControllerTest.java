@@ -1,16 +1,17 @@
 package com.bifos.assistant.browser.presentation;
 
+import java.util.UUID;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.application.FakeRemoteScreen;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.browser.application.TestBrowserOwners;
-import com.bifos.assistant.browser.lock.application.BrowserHandovers;
-import com.bifos.assistant.shared.error.ApiException;
 import org.springframework.http.MediaType;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.verify;
 import com.bifos.assistant.admin.browser.presentation.UserBrowserAdminController;
 import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -20,7 +21,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.browser.application.BrowserUsage;
@@ -28,6 +28,7 @@ import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.port.BrowserScreenCards;
 import com.bifos.assistant.browser.application.UserBrowserServiceTestFactory;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.RuntimeContainer;
 import com.bifos.assistant.browser.config.BrowserProperties;
@@ -51,7 +52,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -148,41 +148,6 @@ class UserBrowserControllerTest {
 
 
     @Test
-    @DisplayName("직접 할게요는 대화 번호를 넘겨 잠그고, 돌려주기는 멈춘 일의 카드 번호를 함께 넘길 수 있다. 승인한 실행 중이면 409, 대화 번호 모양이 틀리면 400 이다")
-    void takesOverAndGivesBack() throws Exception {
-        MockMvc mvc = mvc(true);
-
-        mvc.perform(post("/api/v1/browser/takeover").contentType(MediaType.APPLICATION_JSON)
-            .content("{\"conversationId\":\"conv-1\"}")).andExpect(status().isNoContent())
-            .andExpect(matchesContract("browser"));
-        verify(holds).takeOver(MEMBER.id(), "conv-1");
-        mvc.perform(post("/api/v1/browser/takeover")).andExpect(status().isNoContent())
-            .andExpect(matchesContract("browser"));
-        verify(holds).takeOver(MEMBER.id(), null);
-        mvc.perform(post("/api/v1/browser/give-back")).andExpect(status().isNoContent())
-            .andExpect(matchesContract("browser"));
-        verify(holds).giveBack(MEMBER.id(), null);
-        UUID card = UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7");
-        mvc.perform(post("/api/v1/browser/give-back").contentType(MediaType.APPLICATION_JSON)
-            .content("{\"handoffId\":\"" + card + "\"}")).andExpect(status().isNoContent())
-            .andExpect(matchesContract("browser"));
-        verify(holds).giveBack(MEMBER.id(), card);
-
-        mvc.perform(post("/api/v1/browser/takeover").contentType(MediaType.APPLICATION_JSON)
-            .content("{\"conversationId\":\"../x\"}")).andExpect(status().isBadRequest())
-            .andExpect(matchesContract("browser"));
-        doThrow(new ApiException(ErrorCode.BROWSER_APPROVAL_RUNNING, "running")).when(holds).takeOver(MEMBER.id(), "conv-2");
-        mvc.perform(post("/api/v1/browser/takeover").contentType(MediaType.APPLICATION_JSON)
-            .content("{\"conversationId\":\"conv-2\"}"))
-            .andExpect(status().isConflict())
-            .andExpect(jsonPath("$.code").value("BROWSER_APPROVAL_RUNNING"))
-            .andExpect(matchesContract("browser"));
-        mvc(false).perform(post("/api/v1/browser/give-back")).andExpect(status().isServiceUnavailable())
-            .andExpect(matchesContract("browser"));
-    }
-
-
-    @Test
     @DisplayName("기능이 꺼져 있으면 GET 은 200 으로 enabled 만 주고 쓰기는 503 이다")
     void answersDisabledFeature() throws Exception {
         MockMvc mvc = mvc(false);
@@ -193,7 +158,7 @@ class UserBrowserControllerTest {
             .andExpect(jsonPath("$.exists").doesNotExist())
             .andExpect(jsonPath("$.status").doesNotExist())
             .andExpect(matchesContract("browser"));
-        mvc.perform(post("/api/v1/browser/takeover"))
+        mvc.perform(put("/api/v1/browser/agent-control").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
             .andExpect(status().isServiceUnavailable())
             .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_DISABLED.name()))
             .andExpect(matchesContract("browser"));
@@ -296,7 +261,38 @@ class UserBrowserControllerTest {
     }
 
 
-    private final BrowserHandovers holds = mock(BrowserHandovers.class);
+    @Test
+    @DisplayName("카드의 화면을 열면 카드 종류와 상관없이 사람이 쓰기 시작했다고 먼저 남긴다")
+    void openingScreenMarksHumanActivity() throws Exception {
+        MockMvc mvc = mvc(true);
+        UUID handoffId = UUID.randomUUID();
+        when(cards.find(MEMBER.id(), handoffId)).thenReturn(Optional.of(BrowserKeys.browser(MEMBER.id())));
+        browsers.create(MEMBER.id());
+        browsers.start(MEMBER.id());
+
+        mvc.perform(get("/api/v1/browser/screen").param("handoffId", handoffId.toString())).andExpect(status().isOk());
+
+        verify(owners).screenOpened(MEMBER.id());
+    }
+
+
+    @Test
+    @DisplayName("연결이 끊겨 웹이 스스로 다시 이은 화면은 사람이 연 것으로 세지 않아 비서의 차례를 빼앗지 않는다")
+    void reconnectingScreenIsNotHumanActivity() throws Exception {
+        MockMvc mvc = mvc(true);
+        UUID handoffId = UUID.randomUUID();
+        when(cards.find(MEMBER.id(), handoffId)).thenReturn(Optional.of(BrowserKeys.browser(MEMBER.id())));
+        browsers.create(MEMBER.id());
+        browsers.start(MEMBER.id());
+
+        mvc.perform(get("/api/v1/browser/screen").param("handoffId", handoffId.toString()).param("reconnect", "true")).andExpect(status().isOk());
+
+        verify(owners, never()).screenOpened(anyLong());
+    }
+
+
+    private final BrowserOwnership owners = TestBrowserOwners.nobody();
+    private final BrowserScreenCards cards = mock(BrowserScreenCards.class);
     private UserBrowserService browsers;
 
 
@@ -320,12 +316,11 @@ class UserBrowserControllerTest {
             new UserBrowserController(
                 browsers,
                 currentUser,
-                holds,
                 control,
                 new SseShutdown(),
-                UserBrowserServiceTestFactory.revival(browsers, repository, runtime, mock(BrowserHumanHold.class)),
-                TestBrowserOwners.nobody(),
-                mock(BrowserScreenCards.class)),
+                UserBrowserServiceTestFactory.revival(browsers, repository, runtime),
+                owners,
+                cards),
             new UserBrowserAdminController(browsers, names, currentUser, control))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();

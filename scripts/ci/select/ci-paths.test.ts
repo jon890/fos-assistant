@@ -152,6 +152,16 @@ test("브라우저 이미지와 그 workflow 는 CI 의 무거운 job 을 돌리
   );
 });
 
+test("모의 가게와 그 workflow 는 CI 의 무거운 job 을 돌리지 않는다", () => {
+  assert.deepEqual(
+    running([
+      ".github/workflows/mock-store.yml",
+      "infra/local/mock-store/check-screens.ts",
+    ]),
+    [],
+  );
+});
+
 test("지시문의 사본과 변경 파일은 서버의 입력이고 그 README 는 아니다", () => {
   for (const file of [
     "instructions/connected-facts.md",

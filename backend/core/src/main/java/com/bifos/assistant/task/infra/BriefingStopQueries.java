@@ -4,6 +4,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -62,6 +63,13 @@ public interface BriefingStopQueries extends Repository<AgentExecution, Long> {
 
     /** 그 대화에서 그 질문 메시지로 돈 실행이다. 대화 번호로 대화 색인을 탄다. */
     List<AgentExecution> findByConversationIdAndQuestionMessageIdIn(Long conversationId, Collection<Long> messageIds);
+
+
+    /** 그 대화에서 그 시각부터 내 글로 돈 루트 실행이다. 이른 것부터다. 예약 작업이나 브리핑처럼 사람이 없는 실행은 뺀다. */
+    @Query("select e from AgentExecution e where e.conversationId = :conversationId and e.startedAt >= :since"
+        + " and e.parentExecutionId is null and e.questionMessageId is not null and e.unattended = false"
+        + " order by e.startedAt, e.id")
+    List<AgentExecution> findOwnTurnsSince(@Param("conversationId") Long conversationId, @Param("since") Instant since, Pageable page);
 
 
     /** 그 사용자가 그 시각 뒤에 올리고 아직 답하지 않은 맡은 에이전트의 질문이 있는 대화다. */

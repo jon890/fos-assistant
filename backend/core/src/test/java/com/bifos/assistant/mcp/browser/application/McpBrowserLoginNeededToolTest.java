@@ -641,7 +641,7 @@ class McpBrowserLoginNeededToolTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"human_held", "not_your_turn", "given_back"})
-    @DisplayName("계정 화면을 여는 도중 사람이 가져가 멈춘 답은 버리지 않고 그대로 돌려주며 로그인 주소를 열지 않는다")
+    @DisplayName("계정 화면을 여는 도중 사람이 카드로 화면을 써 멈춘 답은 버리지 않고 그대로 돌려주며 로그인 주소를 열지 않는다")
     void takenWhileOpeningAccountStops(String status) {
         var stopped = McpToolService.jsonFailure(Map.of("status", status), ToolFailureText.alternative(status, "멈춘다"));
         when(pageTools.openAccount(caller, ORDERS)).thenReturn(stopped);

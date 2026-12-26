@@ -21,7 +21,7 @@ flowchart TD
   human[사람이 원격 화면에서 로그인하고 다 했어요를 누른다]:::web
   watch[제출 감지가 표시한 선택의 켜짐을 값과 함께 받는다]:::cp
   doneAsk[다 했어요 뒤 판단이 auto 로 고른 유지 단추를 누른다]:::cp
-  guard{누르기 직전 글에 동의 낱말이 있나}:::cp
+  guard{모델이 고른 유지 선택이 있나}:::cp
   skip[누르지 않고 켰다고 세지 않는다]:::cp
   kept[로그인이 끝나면 켠 사이트를 넘긴 실행의 사건 LOGIN_KEPT 로 적는다]:::cp
   answer[그 일의 결과를 전하는 답을 저장한다]:::cp
@@ -31,8 +31,8 @@ flowchart TD
 
   judge --> path
   path -- 카드, 저장한 로그인, 간편 로그인 --> guard
-  guard -- 없음 --> fill --> device --> ask --> kept
-  guard -- 있음 --> skip
+  guard -- 있음 --> fill --> device --> ask --> kept
+  guard -- 없음 --> skip
   path -- 원격 화면 --> screen --> human --> watch --> doneAsk --> kept
   kept --> answer --> first
   first -- 예 --> line
@@ -49,7 +49,7 @@ flowchart TD
 
 - 로그인 판단 결과의 `keep` 이 유지 선택이고, 단계가 `keep_ask` 면 로그인 뒤 유지 질문의 유지 단추다. 유지 질문의 단추는 판단이 `auto` 로도 골랐을 때만 누른다([로그인 고리](../in-chat-login/flow.md#로그인-고리)).
 - 누르는 일은 `BrowserLoginDriver` 가 한다. 이미 켜져 있으면 누르지 않고, 누른 뒤 켜짐을 다시 읽어 켜졌을 때만 켠 것으로 센다(`KeepPress`).
-- 누르기 직전 그 요소의 글과, 유지 질문이면 그 단추가 든 대화 상자의 글에 동의 낱말(`ConsentWords`)이 있으면 누르지 않는다.
+- 동의, 약관, 마케팅 문구가 섞인 선택은 모델이 고르지 않는다. 브라우저 서비스는 고른 요소의 글을 다시 판단하지 않는다. 유지 질문의 단추는 `LoginJudging` 이 단추의 글에 동의 낱말(`ConsentWords`)이 있는지 함께 본다.
 - 누른 선택이 확인 창을 띄우면 `alert` 은 확인으로, `confirm` 과 `prompt` 는 취소로 닫고 켜짐을 다시 읽는다. 원격 화면 길도 같다. 창이 뜬 뒤 붙은 연결은 그 창을 받지 못하기 때문이다.
 - 켜기나 다시 읽기가 실패해도 로그인은 그대로 이어 간다. 켜지 못한 사이트는 알리지 않는다.
 

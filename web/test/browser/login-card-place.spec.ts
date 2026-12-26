@@ -18,8 +18,18 @@ const SIMPLE_AUTH = {
   siteName: "정부24",
   step: "FORM",
   apps: [{ id: "app-naver", name: "네이버" }],
-  fields: [{ kind: "name", label: "이름", secret: false, options: [] }],
+  fields: [
+    {
+      kind: "name",
+      label: "이름",
+      secret: false,
+      options: [],
+      saving: true,
+      onceOptions: [],
+    },
+  ],
   saved: false,
+  saving: true,
 };
 const CONNECTION = {
   connectorId: "career",
