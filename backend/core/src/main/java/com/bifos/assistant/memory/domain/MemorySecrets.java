@@ -113,7 +113,7 @@ public final class MemorySecrets {
             before = redacted;
             List<int[]> spans = passwordValues(before);
             spans.addAll(documentNumbers(before));
-            spans.addAll(secretNumbers(before));
+            spans.addAll(secretNumbers(before, suspectsAccount(before)));
             redacted = replace(before, spans);
         } while (!redacted.equals(before));
         return redacted;
@@ -121,22 +121,29 @@ public final class MemorySecrets {
 
 
     /**
-     * 문서 한 줄의 칸마다 {@link #redact} 한 글을 낸다. 칸을 이어 보아 번호가 다시 걸리면 모든 칸의 긴 번호를 바꾼다. 비밀번호처럼 이름으로 찾는 비밀값이 칸에 나뉘어 있으면 어느
+     * 문서 한 줄의 칸마다 {@link #redact} 한 글을 낸다. 칸을 이어 보아 계좌로 의심한 자리가 있으면 모든 칸의 긴 번호를 바꾼다. 비밀번호처럼 이름으로 찾는 비밀값이 칸에 나뉘어 있으면 어느
      * 칸을 지워야 할지 알 수 없어 빈 목록을 낸다. 부르는 쪽은 줄을 통째로 지운다. null 인 칸은 null 이다.
      */
     public static List<String> redactFields(String... fields) {
+        // 한 칸의 번호를 가리면 다른 칸의 번호가 의심에서 빠질 수 있어 가리기 전의 글로 정한다
+        boolean account = suspectsAccount(joined(Arrays.stream(fields).map(field -> field == null ? null : Normalizer.normalize(field, Normalizer.Form.NFKC)).toList()));
         List<String> before;
         List<String> redacted = Arrays.stream(fields).map(MemorySecrets::redact).toList();
         do {
             before = redacted;
-            String joined = before.stream().filter(Objects::nonNull).collect(Collectors.joining(" "));
+            String joined = joined(before);
             if (!passwordValues(joined).isEmpty()) {
                 return List.of();
             }
-            List<int[]> numbers = secretNumbers(joined);
+            List<int[]> numbers = secretNumbers(joined, account || suspectsAccount(joined));
             redacted = replaceJoined(before, numbers.isEmpty() ? documentNumbers(joined) : numbers);
         } while (!redacted.equals(before));
         return redacted;
+    }
+
+
+    private static String joined(List<String> fields) {
+        return fields.stream().filter(Objects::nonNull).collect(Collectors.joining(" "));
     }
 
 
@@ -185,9 +192,8 @@ public final class MemorySecrets {
 
 
     /** 카드와 신분번호의 자리다. 계좌로 의심한 자리가 있으면 날짜와 전화번호가 아닌 긴 번호의 자리를 모두 더한다. */
-    private static List<int[]> secretNumbers(String text) {
+    private static List<int[]> secretNumbers(String text, boolean account) {
         List<MatchResult> dates = dates(text);
-        boolean account = suspectsAccount(text);
         return numberRuns(text, dates).stream().filter(run -> cardOrResident(run) || account && numberOutsideDates(text, run, dates))
             .map(run -> span(withoutEdgeDates(run, dates))).toList();
     }
@@ -222,7 +228,7 @@ public final class MemorySecrets {
         if (PASSWORDS.stream().anyMatch(pattern -> pattern.matcher(text).find())) {
             return true;
         }
-        return !secretNumbers(text).isEmpty();
+        return !secretNumbers(text, suspectsAccount(text)).isEmpty();
     }
 
 
