@@ -154,6 +154,17 @@ class ConnectorHandoffsLoginEndTest {
 
 
     @Test
+    @DisplayName("카드에서 보낸 요청을 사이트가 받지 않았으면 이어 가는 글이 화면을 새로 읽고, 보내지 못했다는 안내에는 묻지 않고 한 번만 다시 요청하게 하며, 횟수 제한과 차단에는 멈추게 한다")
+    void tellsToRetryOnceAfterRefusedCard() {
+        UUID card = UUID.randomUUID();
+        when(simpleAuths.refusal(card)).thenReturn(Optional.of("인증 요청을 보내지 못했습니다"));
+
+        assertThat(handoffs.simpleAuthRefusal(action(HandoffNeed.SIMPLE_AUTH, card)).orElseThrow()).contains("먼저 지금 화면을 다시 읽어", "요청 횟수 제한, 차단, 비정상 접근을 알리는 글이면 다시 부르지 말고 바로 멈춰",
+            "넣은 값의 문제가 아니면, 사용자에게 묻지 말고 한 번만 다시 불러", "다시 부른 것도 받지 않으면 더 되풀이하지 말고", "\"인증 요청을 보내지 못했습니다\"");
+    }
+
+
+    @Test
     @DisplayName("로그인이 아닌 넘기기와 이미 닫힌 넘기기는 진행 기록을 건드리지 않는다")
     void leavesOthersAlone() {
         runScheduled();

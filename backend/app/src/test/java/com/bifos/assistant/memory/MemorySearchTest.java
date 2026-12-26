@@ -48,7 +48,8 @@ public class MemorySearchTest {
 
     /** 읽은 후보의 가림을 찾는 질의의 앞부분이다. 후보를 읽지 못하면 돌지 않는다. */
     private static final String HOLD_SELECT = "select m1_0.id,m1_0.profile_hold from memory ";
-    static final CurrentUser USER = new CurrentUser(811L, "search@example.test", "검색 검사", 10L, UserRole.ADMIN);
+    /** 자동으로 매기는 사용자 번호가 닿지 않게 큰 번호를 쓴다. 닿으면 같은 DB 를 쓰는 다른 테스트의 새 사용자와 겹친다. */
+    static final CurrentUser USER = new CurrentUser(930_811L, "search@example.test", "검색 검사", 10L, UserRole.ADMIN);
     static final MemoryAccess CORE = MemoryAccess.of(Set.of("core"));
     static final Instant NOW = Instant.parse("2026-10-11T00:00:00Z");
 
@@ -102,7 +103,7 @@ public class MemorySearchTest {
             "core",
             MemoryRetrieval.SEARCH);
         List<Memory> hidden = List.of(
-            save("다른 사용자 경계", MemoryScope.USER, 812L, null, "core", MemoryRetrieval.SEARCH),
+            save("다른 사용자 경계", MemoryScope.USER, 930_812L, null, "core", MemoryRetrieval.SEARCH),
             save("다른 그룹 경계", MemoryScope.GROUP, null, 20L, "core", MemoryRetrieval.SEARCH),
             save(
                 "다른 collection 경계",

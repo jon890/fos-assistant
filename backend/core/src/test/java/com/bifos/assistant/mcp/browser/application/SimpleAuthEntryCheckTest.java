@@ -134,7 +134,7 @@ class SimpleAuthEntryCheckTest {
 
 
     @Test
-    @DisplayName("사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 일반 거절로 바꾸지 않고 그 오류를 그대로 던져 도구가 까닭을 알리게 한다")
+    @DisplayName("사람이 카드로 브라우저를 쓰고 있으면 일반 거절로 바꾸지 않고 그 오류를 그대로 던져 도구가 까닭을 알리게 한다")
     void rethrowsHumanHeld() {
         BrowserKey browserKey = caller.browserKey();
         when(tabs.readLeavingAlerts(eq(browserKey), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
