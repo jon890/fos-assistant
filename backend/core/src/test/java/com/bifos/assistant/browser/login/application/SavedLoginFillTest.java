@@ -405,6 +405,22 @@ class SavedLoginFillTest {
 
 
     @Test
+    @DisplayName("아이디만 낸 뒤 비밀번호 화면에서 사람이 화면을 열었으면 적지 않아, 다음 브리핑이 저장한 방식으로 다시 해 본다")
+    void openedScreenAfterUsernameOnlyIsNotRecorded() {
+        // 아이디를 낸 뒤, 비밀번호를 넣기 전에 화면을 열었다
+        entry.taken = () -> !filled.isEmpty();
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, null), screen(true, JudgeStage.CREDENTIALS, null, 4));
+
+        Judged last = fill.fillAll(entry, 11L);
+
+        assertThat(entry.submits).as("아이디는 냈다").isEqualTo(1);
+        assertThat(entry.savedPasswordSent).isFalse();
+        assertThat(fill.result(entry, "naver.com", last)).isEqualTo(SavedLoginReason.NEEDS_HUMAN);
+        verify(saved, never()).record(any(), any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("비밀번호를 이미 제출한 뒤 결과를 모르는 채 사람이 화면을 열었으면 전처럼 실패로 적어, 다음 브리핑이 같은 비밀번호를 또 내지 않는다")
     void openedScreenAfterSubmitIsRecorded() {
         // 넣기 전에는 열지 않았고, 제출한 뒤에 화면을 열었다
@@ -413,7 +429,7 @@ class SavedLoginFillTest {
 
         Judged last = fill.fillAll(entry, 11L);
 
-        assertThat(entry.submits).isEqualTo(1);
+        assertThat(entry.savedPasswordSent).isTrue();
         assertThat(fill.result(entry, "naver.com", last)).isEqualTo(SavedLoginReason.NEEDS_HUMAN);
         verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
     }
