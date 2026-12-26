@@ -99,16 +99,15 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
      * 그 하위 작업이 마지막으로 줄 선 뒤에 모델을 정하고 시작한 그 하위 작업 자신의 마지막 실행이다. 재개와 자동 재시도가 이 실행의 AI 계정을 따른다. 다시 맡긴 실행과 모델을 정하지
      * 못한 시도는 뺀다. 고쳐 다시 시킨 줄은 앞 실행을 따르지 않는다. 없으면 null 이다.
      */
-    @Query(value = """
-            select e.id from agent_execution e join delegated_subtask s on s.id = e.subtask_id
-            left join agent_execution p on p.id = e.parent_execution_id
-            where e.subtask_id = :subtaskId and e.started_at >= s.queued_at
-              and (e.quota_scope in ('SHARED', 'PERSONAL') or e.provider is not null or e.model_tier is not null)
-              and (p.subtask_id is null or p.subtask_id <> :subtaskId)
-              and (e.parent_execution_id is not null or s.origin_execution_id is not null or s.question_message_id is not null
-                   or e.hermes_session_id = s.correlation_session_id)
-            order by e.id desc limit 1
-            """, nativeQuery = true)
+    @Query("""
+        select max(e.id) from AgentExecution e join DelegatedSubtask s on s.id = e.subtaskId
+        left join AgentExecution p on p.id = e.parentExecutionId
+        where e.subtaskId = :subtaskId and e.startedAt >= s.queuedAt
+          and (e.quotaScope in (QuotaScope.SHARED, QuotaScope.PERSONAL) or e.provider is not null or e.modelTier is not null)
+          and (p.subtaskId is null or p.subtaskId <> :subtaskId)
+          and (e.parentExecutionId is not null or s.originExecutionId is not null or s.questionMessageId is not null
+               or e.hermesSessionId = s.correlationSessionId)
+        """)
     Long findLastOwnSinceQueued(@Param("subtaskId") Long subtaskId);
 
 
