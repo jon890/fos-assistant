@@ -3,12 +3,13 @@ import { join } from "node:path";
 
 import {
   type Slot,
+  SLOT_REMOVE_LOCK,
   SLOT_START_LOCK,
   dataPaths,
   knownSlots,
 } from "../shared/config.ts";
 import { DOCKER_CACHE_STEPS, pruneBuildCache } from "./build-cache.ts";
-import { tryBuildLock } from "./locks.ts";
+import { tryBuildLock, withBuildLock } from "./locks.ts";
 import { ENTRY } from "./paths.ts";
 import { StackError, log, reason, sh } from "./process.ts";
 import { linkFreePath, readSlotOwner } from "./slot-owner.ts";
@@ -79,6 +80,7 @@ function removeIfOwned(slot: Slot, worktrees: Set<string>): void {
 
 /**
  * 받은 워크트리가 주인인 슬롯을 지우고 빌드 캐시를 상한까지 줄인다. 슬롯마다 지우지 않은 까닭을 알린다.
+ * 정리끼리는 차례로 돈다. 겹치면 상대가 쥔 시작 잠금을 `up` 의 것으로 보고 지울 슬롯을 남긴다.
  * 정리의 실패는 알리기만 하고 던지지 않는다. 던지는 것은 인자가 틀렸을 때뿐이다.
  */
 export function removeOwnedSlots(paths: string[]): void {
@@ -93,9 +95,15 @@ export function removeOwnedSlots(paths: string[]): void {
   if (worktrees.size === 0)
     throw new StackError("사용법: remove-owned <워크트리 절대 경로>...");
   try {
-    for (const slot of knownSlots()) removeIfOwned(slot, worktrees);
+    withBuildLock(
+      "슬롯 정리",
+      () => {
+        for (const slot of knownSlots()) removeIfOwned(slot, worktrees);
+      },
+      SLOT_REMOVE_LOCK,
+    );
   } catch (error) {
-    log(`슬롯 목록을 읽지 못했다: ${reason(error)}`);
+    log(`슬롯을 정리하지 못했다: ${reason(error)}`);
   }
   pruneBuildCache(DOCKER_CACHE_STEPS, process.env.FOS_LOCAL_BUILD_CACHE_GB);
 }

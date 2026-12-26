@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 
-import { SLOT } from "../shared/config.ts";
+import { SLOT, holdsSlotIndex } from "../shared/config.ts";
 import { projectRunning } from "./containers.ts";
 import { PATHS, ROOT } from "./paths.ts";
 import { StackError, sh } from "./process.ts";
@@ -94,8 +94,15 @@ export function markSlotDown(): void {
   writeFileSync(OWNER_FILE, `${JSON.stringify({ ...owner, down })}\n`);
 }
 
-/** 이 슬롯을 지금 워크트리의 것으로 적는다. 다른 워크트리가 쓰는 중이면 `takeOver` 가 아닌 한 멈춘다. */
+/**
+ * 이 슬롯을 지금 워크트리의 것으로 적는다. 다른 워크트리가 쓰는 중이면 `takeOver` 가 아닌 한 멈춘다.
+ * 번호는 프로세스가 뜰 때 정해진다. 시작 잠금을 기다리는 사이 슬롯이 지워졌으면 번호 표에 없는 번호로 뜨지 않게 멈춘다.
+ */
 export function claimSlot(takeOver: boolean): void {
+  if (!holdsSlotIndex(SLOT))
+    throw new StackError(
+      `기다리는 사이 슬롯 ${SLOT.name} 이 지워져 번호 ${SLOT.index} 를 쓸 수 없다. 같은 명령을 다시 실행하면 번호를 새로 잡는다`,
+    );
   const previous = readSlotOwner(OWNER_FILE);
   const problem = slotOwnerProblem(previous, {
     worktree: ROOT,

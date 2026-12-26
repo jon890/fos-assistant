@@ -1,7 +1,8 @@
 // 진입점의 명령을 가짜 docker 와 임시 집 폴더로 돌려, 부르는 Docker 명령과 종료 코드, 만드는 파일의 자리와 권한을 고정한다.
 // 실제 Docker 와 사용자의 슬롯 데이터는 건드리지 않는다.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -75,6 +76,15 @@ function stack(t: TestContext) {
     ([key]) => !/^(GIT_|FOS_LOCAL_|DOCKER_)/.test(key),
   );
   const share = join(home, ".local/share/fos-assistant");
+  const env = (extra: Record<string, string>) => ({
+    ...Object.fromEntries(inherited),
+    PATH: `${bin}${delimiter}${process.env.PATH}`,
+    HOME: home,
+    FOS_LOCAL_ENV: userEnv,
+    FAKE_DOCKER_LOG: calls,
+    FAKE_DOCKER_PS: "",
+    ...extra,
+  });
   return {
     /** 기본 슬롯의 데이터 자리다. */
     data: join(share, "local-stack"),
@@ -84,21 +94,42 @@ function stack(t: TestContext) {
       writeFileSync(calls, "");
       const result = spawnSync(process.execPath, [ENTRY, ...args], {
         encoding: "utf-8",
-        env: {
-          ...Object.fromEntries(inherited),
-          PATH: `${bin}${delimiter}${process.env.PATH}`,
-          HOME: home,
-          FOS_LOCAL_ENV: userEnv,
-          FAKE_DOCKER_LOG: calls,
-          FAKE_DOCKER_PS: "",
-          ...extra,
-        },
+        env: env(extra),
       });
       return {
         code: result.status,
         output: result.stdout + result.stderr,
         docker: readFileSync(calls, "utf-8").split("\n").filter(Boolean),
       };
+    },
+    /** 이 테스트가 잠금을 쥔다. 돌려준 함수로 푼다. */
+    hold(name: string): () => void {
+      const lock = join(share, name);
+      mkdirSync(lock, { recursive: true });
+      writeFileSync(join(lock, "pid"), String(process.pid));
+      return () => rmSync(lock, { recursive: true });
+    },
+    /** 명령이 잠금을 기다린다고 알릴 때까지 돌린다. 돌려준 함수는 끝까지 기다려 결과를 낸다. */
+    async runUntilWaiting(args: string[]) {
+      const child = spawn(process.execPath, [ENTRY, ...args], {
+        env: env({}),
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      t.after(() => child.kill());
+      const closed = once(child, "close");
+      let output = "";
+      await new Promise<void>((resolve, reject) => {
+        const read = (chunk: Buffer) => {
+          output += chunk;
+          if (output.includes("차례를 기다린다")) resolve();
+        };
+        child.stdout.on("data", read);
+        child.stderr.on("data", read);
+        child.on("close", () =>
+          reject(new Error(`기다리지 않고 끝났다: ${output}`)),
+        );
+      });
+      return async () => ({ code: (await closed)[0], output });
     },
   };
 }
@@ -501,4 +532,43 @@ test("remove-owned 는 경로가 없거나 상대 경로이거나 .. 이 들었�
     assert.equal(code, 2);
     assert.deepEqual(docker, []);
   }
+});
+
+test("시작 잠금을 기다리는 사이 슬롯이 지워지면 up 은 지워진 번호로 띄우지 않고, 다시 실행하라고 알리고 멈춘다", async (t) => {
+  const s = stack(t);
+  const data = addSlot(s, "a", 2, { worktree: worktree(s, "mine") });
+  const release = s.hold("local-stack-start.lock");
+  const finish = await s.runUntilWaiting(["--slot", "a", "up", "hermes"]);
+  assert.equal(s.run(["--slot", "a", "remove"]).code, 0);
+  release();
+
+  const { code, output } = await finish();
+  assert.equal(code, 2, output);
+  assert.match(output, /슬롯 a 이 지워져 번호 2 를 쓸 수 없다.*다시 실행/);
+  assert.ok(!existsSync(data));
+  assert.deepEqual(readdirSync(join(s.slots, ".claims")), []);
+});
+
+test("remove-owned 둘이 겹치면 뒤의 것이 앞의 정리를 기다렸다가 자기 슬롯을 지운다", async (t) => {
+  const s = stack(t);
+  const mine = worktree(s, "mine");
+  const data = addSlot(s, "a", 1, { worktree: mine });
+  // 앞의 정리가 슬롯을 지우는 동안에는 두 잠금을 함께 쥔다
+  const releaseRemove = s.hold("local-stack-remove.lock");
+  const releaseStart = s.hold("local-stack-start.lock");
+  const finish = await s.runUntilWaiting([
+    "--slot",
+    "default",
+    "remove-owned",
+    mine,
+  ]);
+  assert.ok(existsSync(data));
+  releaseStart();
+  releaseRemove();
+
+  const { code, output } = await finish();
+  assert.equal(code, 0, output);
+  assert.match(output, /슬롯 a 을 MySQL 볼륨과 데이터까지 지웠다/);
+  assert.doesNotMatch(output, /띄우는 중인 up/);
+  assert.ok(!existsSync(data));
 });
