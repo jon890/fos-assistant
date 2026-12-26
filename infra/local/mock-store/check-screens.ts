@@ -45,9 +45,15 @@ type Job = { where: string; id: string; mall?: string } & (
   | { change: Change; expected: RegExp }
 );
 
-/** 어긋난 자리를 모두 돌려준다. `data` 는 자료 검사를 통과한 것이어야 한다. */
-export async function checkScreens(data: StoreData): Promise<string[]> {
-  const jobs: Job[] = [
+/** 상황은 `가게 상황` 으로, 틀린 순서는 `WRONG` 의 이름으로 가리킨다. */
+type Part = { widths: number[]; names: string[] };
+
+/** 어긋난 자리를 모두 돌려준다. `data` 는 자료 검사를 통과한 것이어야 한다. `part` 를 주면 그 폭과 이름만 돌린다. */
+export async function checkScreens(
+  data: StoreData,
+  part?: Part,
+): Promise<string[]> {
+  const all: Job[] = [
     ...data.situations.flatMap(({ id, malls }) =>
       malls.map((mall) => ({ where: `${mall} ${id}`, id, mall })),
     ),
@@ -58,7 +64,13 @@ export async function checkScreens(data: StoreData): Promise<string[]> {
       change,
     })),
   ];
-  const lanes = WIDTHS.flatMap((width) =>
+  const jobs =
+    part?.names.map((name) => {
+      const job = all.find((one) => one.where === name);
+      if (!job) throw new Error(`없는 상황이나 틀린 순서다: ${name}`);
+      return job;
+    }) ?? all;
+  const lanes = (part?.widths ?? WIDTHS).flatMap((width) =>
     Array.from({ length: LANES }, (_, lane) =>
       runLane(
         data,
