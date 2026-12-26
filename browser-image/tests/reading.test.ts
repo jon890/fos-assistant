@@ -542,3 +542,141 @@ test(
     }
   },
 );
+
+test(
+  "격리 Chromium에서 칸에 이름이 없어도 제목, 창 이름, 옆 글, 키패드가 비밀번호나 인증번호를 물으면 값만 가리고 단추는 잠그지 않는다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const page = await browser.newPage({ offline: true });
+      await page.route("**/*", (route) =>
+        route.fulfill({ contentType: "text/html", body: "<html></html>" }),
+      );
+      await page.goto("https://example.org/form");
+      type Row = {
+        kind: string;
+        label: string;
+        value?: string;
+        value_withheld?: boolean;
+        value_present?: boolean;
+        human_only?: boolean;
+      };
+      const read = async (html: string) => {
+        await page.setContent("<!doctype html>" + html);
+        return (await page.evaluate(
+          pageExpression({ op: "read", fieldValues: true }),
+        )) as { elements: Row[] };
+      };
+      const typed = "583920";
+      const field = `<input value="${typed}">`;
+      const split = Array.from(
+        typed,
+        (digit) => `<input maxlength="1" value="${digit}">`,
+      ).join("");
+      const keys = (names: string[], columns: number) =>
+        `<div style="display:grid;grid-template-columns:repeat(${columns},40px)">${names
+          .map(
+            (name) =>
+              `<button style="width:40px;height:40px;padding:0">${name}</button>`,
+          )
+          .join("")}</div>`;
+      const next = "<button>다음</button>";
+      const asking: [string, string][] = [
+        ["인증번호 제목", `<h2>인증번호 입력</h2>${field}`],
+        ["결제 비밀번호 제목", `<h1>결제 비밀번호 입력</h1>${field}`],
+        ["작은 제목", `<h5>인증번호 입력</h5>${field}`],
+        ["문서 제목", `<title>결제 비밀번호 입력</title>${field}`],
+        ["앱 승인 제목", `<h2>앱에서 승인해 주세요</h2>${field}`],
+        [
+          "제목이 있고 이름이 다른 칸",
+          `<h2>인증번호 입력</h2><label>이름${field}</label>`,
+        ],
+        ["한 글자씩 나눈 칸", `<h2>인증번호 입력</h2>${split}`],
+        [
+          "창 이름",
+          `<div role="dialog" aria-label="인증번호 확인">${field}</div>`,
+        ],
+        [
+          "창 이름을 다른 요소로 단 창",
+          `<div role="dialog" aria-labelledby="name"><p id="name">OTP 입력</p>${field}</div>`,
+        ],
+        ["묶음 제목", `<fieldset><legend>인증번호</legend>${field}</fieldset>`],
+        ["앞의 옆 글", `<div><span>인증번호</span>${field}</div>`],
+        ["뒤의 옆 글", `<div>${field}<p>결제 비밀번호 6자리</p></div>`],
+        [
+          "두 단계 밖의 옆 글",
+          `<div><p>핀번호 입력</p><div><div>${field}</div></div></div>`,
+        ],
+        [
+          "표의 행 제목",
+          `<table><tr><th>인증번호</th><td>${field}</td></tr></table>`,
+        ],
+        [
+          "설명으로 단 글",
+          `<p id="help">인증번호를 넣어 주세요</p><section><p>안내</p><input aria-describedby="help" value="${typed}"></section>`,
+        ],
+        [
+          "이름이 비밀 칸인 다른 칸",
+          `<label>이름${field}</label><input aria-label="인증번호">`,
+        ],
+        ["숫자 키패드", field + keys(Array.from("3817405926"), 3)],
+        [
+          "그림으로 만든 키패드",
+          field +
+            keys(
+              Array.from("0123456789", (digit) => `<img alt="${digit}">`),
+              3,
+            ),
+        ],
+        ["이름 없는 키패드", field + keys(Array(12).fill(""), 3)],
+      ];
+      for (const [name, html] of asking) {
+        const { elements } = await read(html + next);
+        const fields = elements.filter((row) => row.kind === "input");
+        assert.ok(fields.length > 0, name);
+        assert.ok(
+          fields.every((row) => row.value === undefined && row.value_withheld),
+          name,
+        );
+        assert.ok(
+          fields.some((row) => row.value_present),
+          name,
+        );
+        assert.ok(!JSON.stringify(elements).includes(typed), name);
+        // 화면을 잠그는 판단은 비서가 한다. 단추는 사람 몫으로 바뀌지 않는다
+        const buttons = elements.filter((row) => row.kind === "button");
+        assert.ok(buttons.length > 0, name);
+        assert.ok(
+          buttons.every((row) => !row.human_only),
+          name,
+        );
+      }
+
+      for (const [name, html] of [
+        ["상품 화면", `<h2>상품 안내</h2><label>수량${field}</label>`],
+        ["이름 없는 칸", `<h2>상품 안내</h2>${field}`],
+        [
+          "한 줄 그림 단추",
+          `<label>검색어${field}</label>${keys(Array(14).fill(""), 14)}`,
+        ],
+        [
+          "인원 단추",
+          `<label>이름${field}</label>${keys(Array.from("12345678"), 8)}`,
+        ],
+      ] as const) {
+        const { elements } = await read(html + next);
+        assert.equal(
+          elements.find((row) => row.kind === "input")?.value,
+          typed,
+          name,
+        );
+      }
+    } finally {
+      await browser.close();
+    }
+  },
+);

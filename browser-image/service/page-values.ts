@@ -8,6 +8,7 @@ export const pageValues = ({
   text,
   traits,
   secret,
+  asks,
   press,
   list,
 }) => {
@@ -15,6 +16,7 @@ export const pageValues = ({
   const { cut, maskPrivate } = text;
   const { textField, protectedValue, fieldContext } = traits;
   const { hasSecret } = secret;
+  const { asksScreen, asksNear } = asks;
   const { orderScreen } = press;
   const { elements, nodes } = list;
 
@@ -37,6 +39,7 @@ export const pageValues = ({
     const hardBlocked =
       inner ||
       hasSecret ||
+      asksScreen() ||
       orderScreen() ||
       !submittableAddress(location.href) ||
       uninspected(document, 0);
@@ -73,7 +76,9 @@ export const pageValues = ({
         continue;
       }
       if (!el || !["input", "textarea", "select"].includes(row.kind)) continue;
-      const secretValue = protectedValue(el, row);
+      // 칸에 이름이 없어도 옆 글이 비밀번호나 인증번호를 물으면 비밀 칸처럼 값만 가린다
+      const secretValue =
+        protectedValue(el, row) || (textField(el) && asksNear(el));
       if (!hardBlocked) loginFields.push(fieldContext(el, row));
       if (secretValue || (hardBlocked && textField(el))) {
         row.value_withheld = true;

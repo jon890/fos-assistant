@@ -3,6 +3,7 @@ import { loginScreen } from "./login-screen.ts";
 import { readableAddress, submittableAddress } from "./page-address.ts";
 import { pageAround } from "./page-around.ts";
 import { pageCommand } from "./page-command.ts";
+import { pageAsks } from "./page-asks.ts";
 import { pageCover } from "./page-cover.ts";
 import { pageElement } from "./page-element.ts";
 import { pageHeading } from "./page-heading.ts";
@@ -32,6 +33,7 @@ const readPage = (command, functions) => {
   const cover = functions.pageCover({ parts });
 
   const secret = functions.pageSecret({ submittableAddress, parts, traits });
+  const asks = functions.pageAsks({ parts, traits });
   const heading = functions.pageHeading({ parts, text, traits });
   const payment = functions.pagePayment({
     purchaseAssigned,
@@ -95,6 +97,7 @@ const readPage = (command, functions) => {
     text,
     traits,
     secret,
+    asks,
     press,
     list,
   });
@@ -145,6 +148,7 @@ const pageFunctions = {
   pageText,
   pageElement,
   pageCover,
+  pageAsks,
   pageSecret,
   pageHeading,
   pagePayment,

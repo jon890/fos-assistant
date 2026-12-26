@@ -558,6 +558,7 @@ export const screenParts = () => {
     wasPassword,
     codeName,
     headings,
+    plainText,
     shownCode,
     above,
     holds,
