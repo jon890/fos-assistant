@@ -48,6 +48,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -442,6 +443,28 @@ class BankAccountsTest {
 
 
     @Test
+    @DisplayName("KEK 는 있는데 그 사용자의 데이터 key 만 풀리지 않으면 지우라고 안내하지 않고 쓸 수 없다고 알리며, key 를 되돌리면 계좌가 그대로 있다")
+    void doesNotAdviseDeletingWhenKeyIsLocked() {
+        String id = add("생활비", NUMBER).id();
+        BinaryCipher locked = mock(BinaryCipher.class);
+        when(locked.enabled()).thenReturn(true);
+        when(locked.sealBytes(any(), any(), any())).thenThrow(new IllegalStateException("key encryption key is missing"));
+        when(locked.openBytes(any(), any(), any(), any())).thenReturn(Optional.empty());
+        BankAccounts withoutKey = accounts(locked, workLogs);
+
+        assertThat(withoutKey.list(owner)).satisfies(list -> {
+            assertThat(list.available()).isFalse();
+            assertThat(list.readable()).isFalse();
+        });
+        assertCode(ErrorCode.SAVED_ACCOUNT_UNAVAILABLE, () -> withoutKey.reveal(owner, id));
+        assertCode(ErrorCode.SAVED_ACCOUNT_UNAVAILABLE, () -> withoutKey.add(owner, input(body("새 계좌", OTHER_NUMBER))));
+        assertCode(ErrorCode.SAVED_ACCOUNT_UNAVAILABLE, () -> withoutKey.delete(owner, id));
+
+        assertThat(number(id)).isEqualTo(NUMBER);
+    }
+
+
+    @Test
     @DisplayName("저장한 값을 풀지 못하면 덮어쓰지 않고 거절하며, 모두 지운 뒤에는 다시 저장된다")
     void doesNotOverwriteUnreadable() {
         String id = add("생활비", NUMBER).id();
@@ -451,7 +474,10 @@ class BankAccountsTest {
         assertCode(ErrorCode.SAVED_ACCOUNT_UNREADABLE, () -> accounts.reveal(owner, id));
         assertThat(row().get("IDENTITY_SEALED")).isEqualTo("v1.broken");
         jdbc.update("UPDATE browser_saved_login SET history = '{}' WHERE user_id = ?", owner);
-        assertThat(accounts.list(owner).readable()).isFalse();
+        assertThat(accounts.list(owner)).as("값만 깨졌으면 지우기를 안내한다").satisfies(list -> {
+            assertThat(list.available()).isTrue();
+            assertThat(list.readable()).isFalse();
+        });
         assertCode(ErrorCode.SAVED_ACCOUNT_UNREADABLE, () -> accounts.delete(owner, id));
 
         accounts.deleteAll(owner);

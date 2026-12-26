@@ -64,7 +64,7 @@ public class BankAccounts {
     public BankAccountsView list(Long userId) {
         Optional<BrowserSavedLogin> filled = filled(userId);
         Optional<List<BankAccountView>> accounts = filled.isEmpty() ? Optional.of(List.of()) : summary(filled.get());
-        return new BankAccountsView(cipher.enabled(), accounts.isPresent(), accounts.orElse(List.of()));
+        return new BankAccountsView(accounts.isPresent() ? cipher.enabled() : keyWorks(userId), accounts.isPresent(), accounts.orElse(List.of()));
     }
 
 
@@ -203,13 +203,26 @@ public class BankAccounts {
     /** 번호까지 푼다. 부르기 전에 작업 기록이 있어야 한다. */
     private BankAccountEntries open(BrowserSavedLogin row) {
         byte[] plain = cipher.openBytes(row.contentKeyId(), row.userId(), SavedLogins.aad(row, ACCOUNTS), row.identitySealed())
-            .orElseThrow(BankAccounts::unreadable);
+            .orElseThrow(() -> keyWorks(row.userId()) ? unreadable() : unavailable());
         try {
             return BankAccountEntries.read(plain);
         } catch (IllegalArgumentException ex) {
             throw unreadable();
         } finally {
             Arrays.fill(plain, (byte)0);
+        }
+    }
+
+
+    /**
+     * 그 사용자의 데이터 key 를 지금 쓸 수 있는가. 값을 풀지 못했을 때 key 의 문제를 값이 깨진 것과 가른다. key 의 문제면 되돌릴 때 계좌도 살아나므로 지우라고 안내하지
+     * 않는다.
+     */
+    private boolean keyWorks(Long userId) {
+        try {
+            return cipher.sealBytes(userId, "browser_saved_login:account_key_check", new byte[0]).isPresent();
+        } catch (IllegalStateException ex) {
+            return false;
         }
     }
 
