@@ -166,7 +166,6 @@ test("처음 접속해 프로필 안내가 떠 있어도 입력란과 보내기�
   const { code } = (await agent.json()) as { code: string };
   await usePrimary(isolatedMember.email, code);
   try {
-    // 첫 화면 주소는 기본 대화 주소로 문서째 넘어가며 창을 닫는다. 창이 떠 있는 동안을 보려고 대화 주소로 바로 들어간다.
     const room = await openRoom(isolatedMember.email);
     const page = await visitInNewTab(context, `/chat/${room}`);
     if (testInfo.project.name === "mobile")
@@ -187,6 +186,38 @@ test("처음 접속해 프로필 안내가 떠 있어도 입력란과 보내기�
     await expectReachable(page, page.getByRole("button", { name: "보내기" }));
     await expect(page.getByRole("button", { name: "보내기" })).toBeEnabled();
     await page.close();
+  } finally {
+    await clearPrimary(isolatedMember.email);
+    expect((await context.request.delete(`/api/agents/${code}`)).status()).toBe(
+      204,
+    );
+  }
+});
+
+test("첫 주소로 들어와 기본 대화로 넘어가도 프로필 안내 창이 사라지지 않고 접속도 한 번만 센다 @both", async ({
+  context,
+  isolatedMember,
+}) => {
+  await setSession(context, isolatedMember);
+  const agent = await context.request.post("/api/agents", {
+    data: { name: "첫 주소 비서" },
+  });
+  expect(agent.status()).toBe(201);
+  const { code } = (await agent.json()) as { code: string };
+  await usePrimary(isolatedMember.email, code);
+  try {
+    // 창은 두 번째 접속까지만 뜬다. 넘어가는 동안 한 번이라도 더 세면 두 번째 접속에 뜨지 않는다.
+    for (const visit of ["첫 번째", "두 번째"]) {
+      const page = await visitInNewTab(context);
+      await expect(page, `${visit} 접속의 주소`).toHaveURL(/\/chat\/[^/]+$/);
+      await expect(dialog(page), `${visit} 접속의 창`).toBeVisible();
+      await closeDialog(page);
+      await page.close();
+    }
+    const third = await visitInNewTab(context);
+    await expect(banner(third)).toBeVisible();
+    await expect(dialog(third)).toHaveCount(0);
+    await third.close();
   } finally {
     await clearPrimary(isolatedMember.email);
     expect((await context.request.delete(`/api/agents/${code}`)).status()).toBe(
