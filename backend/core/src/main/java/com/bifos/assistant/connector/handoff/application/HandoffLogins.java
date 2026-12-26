@@ -137,6 +137,7 @@ public class HandoffLogins implements LoginCardSignals, LoginMethodRequests {
             values.wipe();
             throw ex;
         }
+        wished.remove(handoffId);
         if (!gate.enterCard(user.id())) {
             values.wipe();
             throw busy();
@@ -173,6 +174,7 @@ public class HandoffLogins implements LoginCardSignals, LoginMethodRequests {
      */
     public LoginCardState action(CurrentUser user, Long conversationId, UUID handoffId, String actionId) {
         ConnectorAction opened = open(user, conversationId, handoffId);
+        wished.remove(handoffId);
         return followed(opened, card(user, handoffId, opened, () -> approvals.action(keys.of(opened), handoffId, opened.handoff().tab(), actionId)));
     }
 
@@ -180,6 +182,7 @@ public class HandoffLogins implements LoginCardSignals, LoginMethodRequests {
     /** 시간이 지난 승인을 다시 요청한다(설계 「PR6 다시 요청」). 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     public LoginCardState retry(CurrentUser user, Long conversationId, UUID handoffId) {
         ConnectorAction opened = open(user, conversationId, handoffId);
+        wished.remove(handoffId);
         return followed(opened, card(user, handoffId, opened, () -> approvals.retry(keys.of(opened), handoffId, opened.handoff().tab())));
     }
 
@@ -203,7 +206,7 @@ public class HandoffLogins implements LoginCardSignals, LoginMethodRequests {
      */
     @Override
     public LoginMethodResult choose(CurrentUser user, Long conversationId, UUID handoffId, WayKind kind) {
-        // 새로 말한 방법이 앞서 말한 방법을 대신한다. 사람이 카드에서 고르면 method() 가 이 표를 지워 서버가 그 뒤로 누르지 않는다
+        // 새로 말한 방법이 앞서 말한 방법을 대신한다. 사람이 카드에서 고르거나 값을 내거나 단추를 누르면 이 표가 지워져 서버가 그 뒤로 누르지 않는다
         Object wish = new Object();
         wished.put(handoffId, wish);
         BooleanSupplier still = () -> wished.get(handoffId) == wish;
@@ -246,7 +249,7 @@ public class HandoffLogins implements LoginCardSignals, LoginMethodRequests {
                 return new LoginMethodResult(LoginMethodRequests.NOT_OFFERED, offered, null);
             }
             if (!still.getAsBoolean()) {
-                return new LoginMethodResult(LoginMethodRequests.NOT_SHOWN, offered, null);
+                return new LoginMethodResult(LoginMethodRequests.PERSON_CHOSE, offered, null);
             }
             Optional<LoginCardState> pressed = pressed(user, conversationId, handoffId, refresh ? approval.refresh() : LoginWays.choiceId(kind));
             if (pressed.isEmpty()) {

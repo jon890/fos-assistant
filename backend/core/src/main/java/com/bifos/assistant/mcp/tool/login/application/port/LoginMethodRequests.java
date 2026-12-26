@@ -14,6 +14,8 @@ public interface LoginMethodRequests {
     String NOT_OFFERED = "method_not_offered";
     /** 그 방법을 골랐지만 화면에서 나오지 않아 카드가 목록이나 화면 열기로 돌아갔다. */
     String NOT_SHOWN = "method_not_shown";
+    /** 기다리는 사이 사람이 카드에서 먼저 골랐거나 이어 가고 있어 아무것도 누르지 않았다. */
+    String PERSON_CHOSE = "method_chosen_on_card";
     /** 화면을 아직 읽는 중이다. 읽기가 끝나면 카드를 그 방법으로 바꾼다. */
     String READING = "method_reading";
     /** 카드가 그 방법을 보인다. 앞서 보이던 것도 든다. */

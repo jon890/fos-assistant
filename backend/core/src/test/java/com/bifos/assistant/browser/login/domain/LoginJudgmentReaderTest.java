@@ -683,7 +683,7 @@ class LoginJudgmentReaderTest {
 
 
     @Test
-    @DisplayName("2차 비밀번호를 묻는 화면이면 판단이 아이디 방법이나 아이디 칸을 골랐어도 아이디로 하는 방법은 권하지 않는다")
+    @DisplayName("2차 비밀번호를 묻는 화면이면 판단이 아이디 방법이나 아이디 칸을 골랐어도 아이디로 하는 방법은 권하지 않는다. 따로 눌러 여는 아이디 탭은 남긴다")
     void dropsIdWayBesideSecondPassword() {
         String answer = "{\"login\": true, \"paymentScreen\": false, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, "
             + "\"secondPasswordScreen\": %s, \"ways\": [{\"kind\": \"code\", \"n\": null}, {\"kind\": \"id\", \"n\": null}], "
@@ -692,6 +692,8 @@ class LoginJudgmentReaderTest {
         assertThat(read(answer.formatted(true)).orElseThrow().ways().options()).extracting(JudgedWays.Option::kind).containsExactly(WayKind.CODE);
         assertThat(read(answer.formatted(false)).orElseThrow().ways().options()).extracting(JudgedWays.Option::kind)
             .containsExactly(WayKind.CODE, WayKind.ID);
+        assertThat(read(answer.formatted(true).replace("\"id\", \"n\": null", "\"id\", \"n\": 3")).orElseThrow().ways().options())
+            .as("따로 누르는 아이디 탭은 남긴다").extracting(JudgedWays.Option::kind).containsExactly(WayKind.CODE, WayKind.ID);
     }
 
 

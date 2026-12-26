@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -503,9 +504,30 @@ class HandoffLoginsTest {
             throw BrowserLogins.busy();
         });
 
-        api.choose(OWNER, CONVERSATION, HANDOFF, WayKind.CODE);
+        LoginMethodResult result = api.choose(OWNER, CONVERSATION, HANDOFF, WayKind.CODE);
 
+        assertThat(result.status()).as("나오지 않았다고 하지 않는다").isEqualTo(LoginMethodRequests.PERSON_CHOSE);
         verify(providers, times(1)).method(browser(OWNER.id()), HANDOFF, "TAB1", code);
         verify(tasks, never()).start(anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("읽는 동안 코드를 말한 뒤 마음을 바꿔 값을 내거나 승인 단추를 누르거나 다시 요청하면, 서버가 뒤에서 코드로 바꾸지 않는다")
+    void submitOverridesWish() {
+        List<Runnable> person = List.of(() -> api.submit(OWNER, CONVERSATION, HANDOFF, values()),
+            () -> api.action(OWNER, CONVERSATION, HANDOFF, "0123456789abcdef"), () -> api.retry(OWNER, CONVERSATION, HANDOFF));
+        LoginCardState next = wayCard(LoginStep.CREDENTIALS, null);
+        when(logins.submit(any(), any(), anyString(), any(), any())).thenReturn(next);
+        when(approvals.action(any(), any(), anyString(), anyString())).thenReturn(next);
+        when(approvals.retry(any(), any(), anyString())).thenReturn(next);
+        for (Runnable act : person) {
+            clearInvocations(tasks);
+            Runnable later = wishCodeWhileReading(wayCard(LoginStep.METHOD, codeAndId()));
+            act.run();
+            later.run();
+        }
+
+        verifyNoInteractions(providers);
     }
 }

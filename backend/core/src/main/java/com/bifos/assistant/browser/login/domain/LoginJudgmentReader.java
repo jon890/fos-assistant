@@ -229,8 +229,8 @@ public final class LoginJudgmentReader {
         JudgedWays.Confirm confirm = confirm(root, screen);
         List<JudgedWays.Option> options = new ArrayList<>();
         for (JsonNode row : root.path("ways")) {
-            // 비밀번호 칸을 카드로 받을 수 없는 화면이라 아이디로 하는 방법은 권하지 않는다. 사람은 "화면 열기" 로 직접 넣는다
-            way(row, screen, providers).filter(way -> !secondPassword || way.kind() != WayKind.ID).filter(way -> options.stream().noneMatch(seen -> sameWay(seen, way))).ifPresent(options::add);
+            // 이 화면의 비밀번호 칸은 카드로 받을 수 없어 아이디로 하는 방법을 권하지 않는다. 따로 눌러 여는 아이디 탭은 다른 화면이라 남긴다
+            way(row, screen, providers).filter(way -> !secondPassword || way.kind() != WayKind.ID || way.press() != null).filter(way -> options.stream().noneMatch(seen -> sameWay(seen, way))).ifPresent(options::add);
         }
         if (options.isEmpty() && code.isEmpty() && refresh == null && qr == null) {
             // 앱에서 마치면 코드와 QR 이 사라지고 이 단추만 남는 화면도 있다
