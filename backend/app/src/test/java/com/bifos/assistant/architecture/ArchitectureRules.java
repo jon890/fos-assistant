@@ -441,6 +441,15 @@ public final class ArchitectureRules {
     /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
     public static final ArchRule APPLICATION_PACKAGE_SIZE = PackageLayoutRules.applicationPackageSize(PackageLayoutRules.PRODUCTION_ROOT);
 
+    /** rule-26: 까닭과 예외는 docs/code-rules/rule-26.md를 본다. */
+    public static final ArchRule REPOSITORIES_IN_INFRA_REPOSITORY = PackageLayoutRules.repositoriesInInfraRepository(PackageLayoutRules.PRODUCTION_ROOT);
+
+    /** rule-26: 까닭과 예외는 docs/code-rules/rule-26.md를 본다. */
+    public static final ArchRule PROJECTIONS_IN_INFRA_PROJECTION = PackageLayoutRules.projectionsInInfraProjection(PackageLayoutRules.PRODUCTION_ROOT);
+
+    /** rule-26: 까닭과 예외는 docs/code-rules/rule-26.md를 본다. */
+    public static final ArchRule INFRA_PACKAGE_SIZE = PackageLayoutRules.infraPackageSize(PackageLayoutRules.PRODUCTION_ROOT);
+
     /** rule-76: 까닭과 예외는 docs/code-rules/rule-76.md를 본다. */
     public static final ArchRule SUB_FEATURES_FOLLOW_ORDER = PackageLayoutRules.subFeaturesFollowOrder(PackageLayoutRules.PRODUCTION_ROOT, SubFeatureOrder.ORDER);
 
