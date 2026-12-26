@@ -1,11 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
 import { loadThemePacks } from "../../scripts/generate-theme-packs.mts";
 import { AGENT_COLORS } from "../../packages/shared/src/lib/agent-badge.ts";
+import type { AvatarMotion } from "../../packages/shared/src/lib/avatar-look.ts";
 import {
-  AVATAR_MOODS,
-  type AvatarMotion,
-} from "../../packages/shared/src/lib/avatar-look.ts";
-import {
+  avatarMoods,
   avatarSheet,
   type SheetCell,
   type SheetPack,
@@ -27,6 +25,7 @@ const BRIGHTNESS = [
 ];
 /** 기본 비서와 색마다의 전문 에이전트다. */
 const COLORS = [undefined, ...AGENT_COLORS];
+const AVATAR_MOODS = avatarMoods();
 
 test.use({ deviceScaleFactor: 2 });
 

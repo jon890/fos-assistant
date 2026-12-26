@@ -68,6 +68,16 @@ export function loadScreenModule<T>(
   return module.exports as T;
 }
 
+/**
+ * 그림이 구분하는 상태의 목록이다. Playwright 검사는 `avatar-look.ts` 를 바로 가져오지 않고 이것을 부른다.
+ * 바로 가져오면 화면 코드(`tool-label.ts`)를 다른 방식으로 읽는 검사와 한 번에 돌 때 모듈을 읽지 못해 전체가 실패한다.
+ */
+export function avatarMoods(): readonly AvatarMood[] {
+  return loadScreenModule<{ AVATAR_MOODS: readonly AvatarMood[] }>(
+    join(WEB, "packages/shared/src/lib/avatar-look.ts"),
+  ).AVATAR_MOODS;
+}
+
 export type SheetPack = {
   name: string;
   label: string;
