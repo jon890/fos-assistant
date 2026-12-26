@@ -24,7 +24,7 @@ flowchart TD
   human{사람 몫 단추나 칸인가}:::cp
   handoff[9 넘기기 카드로 사람에게 넘긴다]:::web
   live[10 답 안 브라우저 카드에서 같은 브라우저를 실시간 화면으로 본다]:::web
-  takeover[직접 할게요로 넘겨받고 돌려주기로 돌려준다]:::web
+  takeover[입력을 부탁한 카드로 화면을 열어 넘겨받는다]:::web
   answer[11 결과를 답 하나로 알린다]:::hermes
 
   ask --> pick
@@ -63,7 +63,7 @@ flowchart TD
 | 7 읽기와 조작 | Control Plane | [에이전트의 내 브라우저 조작 흐름의 도구](../features/browser/agent-browser/flow.md#도구) |
 | 8 로그인 | Control Plane, 화면 | [대화 안 로그인 흐름의 에이전트 도구의 로그인 카드](../features/browser/in-chat-login/flow.md#에이전트-도구의-로그인-카드), [저장한 로그인으로 다시 로그인](../features/browser/in-chat-login/flow.md#저장한-로그인으로-다시-로그인) |
 | 9 사람 몫에서 멈춤 | Control Plane, 화면 | [에이전트의 내 브라우저 조작 흐름의 사람 몫 자동 멈춤](../features/browser/agent-browser/flow.md#사람-몫-자동-멈춤) |
-| 10 함께 보기와 넘겨받기 | 화면, Control Plane | [실행 중 브라우저 함께 보기 흐름의 함께 보기의 입구](../features/browser/browser-cowork/flow.md#함께-보기의-입구), [사용자 브라우저 흐름의 사람 잠금](../features/browser/user-browser/flow.md#사람-잠금), [대화로 하는 서비스 연결의 브라우저 카드](../features/connectors/chat-service-connection/flow.md#브라우저-카드) |
+| 10 카드로 넘겨받기 | 화면, Control Plane | [실행 중 브라우저 함께 보기 흐름의 화면을 여는 입구](../features/browser/browser-cowork/flow.md#화면을-여는-입구), [사용자 브라우저 흐름의 사람 차례](../features/browser/user-browser/flow.md#사람-차례), [대화로 하는 서비스 연결의 브라우저 카드](../features/connectors/chat-service-connection/flow.md#브라우저-카드) |
 | 11 결과 | Hermes | [에이전트의 내 브라우저 조작 흐름의 도구](../features/browser/agent-browser/flow.md#도구) 의 결과 글 |
 
 2단계에서 플러그인을 먼저 쓸지는 모델이 실행 지시문과 플러그인 목록을 보고 정한다. 코드가 강제하는 것은 4단계 하나다. 플러그인이 맡는 사이트는 브라우저 도구가 열거나 읽지 않고 그 플러그인으로 보낸다.
@@ -72,7 +72,7 @@ flowchart TD
 
 - 다른 일이 브라우저를 쓰는 중이면 차례를 기다린다. 맡긴 하위 작업은 멈췄다가 차례가 오면 이어 간다. 규칙은 [큰 작업 카드 흐름의 브라우저 차례](../features/agent/multi-task-card/flow.md#브라우저-차례) 가 갖는다.
 - 로그인 카드와 넘기기 카드는 사람이 마칠 때까지 그 탭을 지키고, 마치면 내 메시지 없이 같은 일을 이어 간다. 규칙은 [대화 안 로그인 흐름](../features/browser/in-chat-login/flow.md) 과 [실행 중 브라우저 함께 보기 흐름](../features/browser/browser-cowork/flow.md) 이 갖는다.
-- 사람이 "직접 할게요" 로 넘겨받은 동안 비서의 조작은 거절되고, "돌려주기" 를 누르면 멈춘 단계부터 이어 간다.
+- 입력을 부탁한 카드가 열려 있는 동안 비서의 조작은 거절되고, 카드를 마치면 멈춘 단계부터 이어 간다.
 - 사람을 기다리는 동안은 브라우저를 일찍 끄지 않는다. 기준은 [실행 중 브라우저 함께 보기 흐름의 사람을 기다리는 동안 브라우저 유지](../features/browser/browser-cowork/flow.md#사람을-기다리는-동안-브라우저-유지) 가 갖는다.
 
 ## 실패와 그만두기

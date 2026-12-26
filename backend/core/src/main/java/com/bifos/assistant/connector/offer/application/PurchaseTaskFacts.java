@@ -15,6 +15,7 @@ import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -113,6 +114,18 @@ public class PurchaseTaskFacts {
             current = next;
         }
         return current;
+    }
+
+
+    /**
+     * 비서가 화면 조작으로 주문서를 사람에게 넘겼으면 그 넘기기를 담은 일이다. 이 카드는 일의 승인 줄이 아닌 따로 만든 줄에 있어 {@link #startedSince} 가 읽지 못한다. 여러 번
+     * 넘겼으면 마지막 카드를 본다. 넘긴 주문서가 없으면 받은 일 그대로다.
+     *
+     * @param executionIds 그 일에 든 실행
+     */
+    public PurchaseTask withHandedSheet(PurchaseTask task, Collection<Long> executionIds) {
+        List<ConnectorAction> sheets = actions.findHandedSheets(executionIds, task.originExecutionId(), task.startedAt());
+        return sheets.isEmpty() ? task : task.handedSheet(sheets.getLast().handoff());
     }
 
 
