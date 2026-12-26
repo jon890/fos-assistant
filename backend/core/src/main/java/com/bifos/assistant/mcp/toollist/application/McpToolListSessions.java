@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.toollist.application;
 
 import com.bifos.assistant.mcp.application.McpToolCatalog;
+import com.bifos.assistant.mcp.toollist.config.McpToolListProperties;
 import com.bifos.assistant.shared.util.Sha256;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -23,25 +24,23 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class McpToolListSessions {
 
-    /** 알린 뒤 이 시간 안에 온 {@code tools/list} 를 알림의 답으로 본다. 안 오면 알림이 사라진 것으로 보고 다시 알린다. keepalive 기본 간격 180초보다 짧아야 한다. */
-    static final Duration REFRESH_WAIT = Duration.ofSeconds(60);
-    /** 기억하는 연결 수의 상한이다. 넘치면 덜 쓴 것부터 잊는다. 정확히 오래된 순서는 아니지만, 잊은 연결은 한 번 더 알릴 뿐이다. */
-    static final int MAX_REMEMBERED = 1000;
-
     private static final Pattern SESSION = Pattern.compile("[0-9a-f-]{36}");
     /** 키를 정렬해 순서만 다른 정의를 바뀐 것으로 보지 않는다. */
     private static final JsonMapper SORTED = JsonMapper.builder().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).build();
 
     private final McpToolCatalog catalog;
     private final Clock clock;
+    private final Duration refreshWait;
+    /** 상한을 넘으면 덜 쓴 연결부터 잊는다. 정확히 오래된 순서는 아니지만, 잊은 연결은 한 번 더 알릴 뿐이다. */
     private final Cache<String, Notice> notices;
 
 
-    public McpToolListSessions(McpToolCatalog catalog, Clock clock) {
+    public McpToolListSessions(McpToolCatalog catalog, Clock clock, McpToolListProperties properties) {
         this.catalog = catalog;
         this.clock = clock;
+        this.refreshWait = properties.refreshWait();
         // 버리는 일을 넣은 스레드에서 바로 해, 상한을 넘은 채로 두지 않는다.
-        this.notices = Caffeine.newBuilder().maximumSize(MAX_REMEMBERED).executor(Runnable::run).build();
+        this.notices = Caffeine.newBuilder().maximumSize(properties.maxRemembered()).executor(Runnable::run).build();
     }
 
 
@@ -82,7 +81,7 @@ public class McpToolListSessions {
 
 
     /** 그 연결에 남길 기억이다. {@code sending} 을 그대로 돌려주면 이번 답에 알림을 보낸다. */
-    private static Notice next(Notice last, Notice sending, boolean listing) {
+    private Notice next(Notice last, Notice sending, boolean listing) {
         if (last == Notice.CONNECTING && listing) {
             return Notice.CONNECTED;
         }
@@ -92,7 +91,7 @@ public class McpToolListSessions {
         if (last.refreshed()) {
             return last;
         }
-        if (!sending.sentAt().isBefore(last.sentAt().plus(REFRESH_WAIT))) {
+        if (!sending.sentAt().isBefore(last.sentAt().plus(refreshWait))) {
             return sending;
         }
         return listing ? new Notice(last.fingerprint(), last.sentAt(), true) : last;

@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.McpToolCatalog;
+import com.bifos.assistant.mcp.toollist.config.McpToolListProperties;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -24,6 +25,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class McpToolListSessionsTest {
+
+    private static final Duration REFRESH_WAIT = Duration.ofSeconds(60);
+    private static final int MAX_REMEMBERED = 100;
 
     private final McpToolCatalog catalog = mock(McpToolCatalog.class);
     private final Clock clock = mock(Clock.class);
@@ -99,7 +103,7 @@ class McpToolListSessionsTest {
         McpToolListSessions next = restarted();
         assertThat(next.notifyChange(session, false)).isTrue();
 
-        now = now.plus(McpToolListSessions.REFRESH_WAIT).minusSeconds(1);
+        now = now.plus(REFRESH_WAIT).minusSeconds(1);
         assertThat(next.notifyChange(session, false)).isFalse();
         now = now.plusSeconds(1);
         assertThat(next.notifyChange(session, true)).isTrue();
@@ -145,7 +149,7 @@ class McpToolListSessionsTest {
     @DisplayName("기억하는 연결이 상한을 넘으면 넘친 만큼 잊고, 잊은 연결에는 한 번 더 알린다")
     void connectionsOverTheLimitAreForgotten() {
         int extra = 50;
-        List<String> opened = Stream.generate(this::refreshed).limit(McpToolListSessions.MAX_REMEMBERED + extra).toList();
+        List<String> opened = Stream.generate(this::refreshed).limit(MAX_REMEMBERED + extra).toList();
 
         long notifiedAgain = opened.stream().filter(session -> sessions.notifyChange(session, false)).count();
 
@@ -180,7 +184,7 @@ class McpToolListSessionsTest {
 
 
     private McpToolListSessions restarted() {
-        return new McpToolListSessions(catalog, clock);
+        return new McpToolListSessions(catalog, clock, new McpToolListProperties(REFRESH_WAIT, MAX_REMEMBERED));
     }
 
 
