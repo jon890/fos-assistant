@@ -12,6 +12,12 @@ import java.nio.ByteOrder;
  */
 public record MemoryEmbeddingVector(Long memoryId, String model, byte[] textFingerprint, float[] vector) {
 
+    /** 저장한 칸 값에서 만든다. 쿼리의 생성자 식이 부른다. */
+    public MemoryEmbeddingVector(Long memoryId, String model, byte[] textFingerprint, byte[] stored) {
+        this(memoryId, model, textFingerprint, decode(stored));
+    }
+
+
     /** 저장할 바이트로 바꾼다. */
     public static byte[] encode(float[] vector) {
         ByteBuffer buffer = ByteBuffer.allocate(vector.length * Float.BYTES).order(ByteOrder.LITTLE_ENDIAN);
