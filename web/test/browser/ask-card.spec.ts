@@ -181,7 +181,7 @@ test.describe("360px 의 선택 카드 모양", () => {
   });
 });
 
-test("질문 카드에서 고르거나 입력창으로 답하고 답한 카드는 한 줄로 줄며 누르면 원래 질문을 펼친다 @both", async ({
+test("질문 카드에서 고르거나 직접 입력해 답하고 답한 카드는 한 줄로 줄며 누르면 원래 질문을 펼친다 @both", async ({
   page,
 }, testInfo) => {
   if (testInfo.project.name === "mobile")

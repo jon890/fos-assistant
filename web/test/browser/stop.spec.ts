@@ -150,7 +150,7 @@ test("답을 만드는 동안 Esc 로 멈추고 보낸 사진은 내 메시지�
   const stop = stopButton(page);
   await openStart(page);
 
-  await test.step("실행 중 보낸 사진은 내 메시지에 남고 다음 사진을 고를 수 없으며, 입력칸에 초점이 있어도 Esc 로 멈춘다", async () => {
+  await test.step("실행 중 보낸 사진은 내 메시지에 남고 다음 사진을 고를 수 없으며, 휴대폰은 중지 단추로 데스크톱은 입력칸에 초점이 있어도 Esc 로 멈춘다", async () => {
     const uploaded = page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
@@ -185,8 +185,12 @@ test("답을 만드는 동안 Esc 로 멈추고 보낸 사진은 내 메시지�
     );
     // 대역이 실행을 받은 뒤에도 화면은 `started` 사건을 받아야 실행 번호를 안다. 그전의 Esc 는 멈출 실행이 없다.
     await expect(stop).toBeEnabled();
-    await page.getByRole("textbox", { name: "메시지" }).focus();
-    await page.keyboard.press("Escape");
+    if (testInfo.project.name === "mobile") {
+      await stop.click();
+    } else {
+      await page.getByRole("textbox", { name: "메시지" }).focus();
+      await page.keyboard.press("Escape");
+    }
     await expect(page.getByTestId("stopped-mark")).toBeVisible({
       timeout: 30_000,
     });
