@@ -284,7 +284,7 @@ class SubtaskRetryTest extends SubtaskTestSupport {
             .singleElement().satisfies(command -> assertThat(command.input())
                 .contains("결제 내역: 15:22 19,900원 결제완료", "주문 상세 접근이 막혔다.", "구매나 결제가 실패했다고 답하지 않는다",
                     "서버가 적은 결제 결과가 없으면 맡은 에이전트가 확인한 금액과 결제완료 사실을 먼저 말하고",
-                    "사용자에게 눌러 보라고 권하지 않고", "합계를 보려면 직접 눌러야 한다거나 누르면 주문서가 열린다고도 말하지 않는다"));
+                    "확인하지 못한 값, 누르면 바로 결제될 수 있어 누르지 않은 것을 말하고, 사고 싶으면 구매를 맡기면 된다고 알린다"));
     }
 
 
