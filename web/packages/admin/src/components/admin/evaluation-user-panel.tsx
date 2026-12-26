@@ -65,7 +65,7 @@ export function EvaluationUserPanel({
     <section
       aria-label="평가 사용자"
       data-testid="evaluation-user"
-      className="space-y-3 rounded-md border border-border p-4 text-sm"
+      className="space-y-3 rounded-md border border-border bg-card p-4 text-sm"
     >
       {missingUser ? (
         <p>

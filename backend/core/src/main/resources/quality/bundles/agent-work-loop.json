@@ -9,8 +9,9 @@
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/context/application/",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/",
-        "backend/core/src/main/java/com/bifos/assistant/mcp/plan/",
-        "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpWorkTools.java",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/",
+        "backend/core/src/main/resources/mcp/tools/agent_delegate",
+        "backend/core/src/main/resources/mcp/tools/agent_ask_answer.md",
         "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpAskTool.java",
         "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/PlanPreviewSetting.java",
         "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/PlanRoomCards.java",

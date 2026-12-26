@@ -64,6 +64,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.sql.Timestamp;
 
@@ -135,6 +136,9 @@ class SteerSettleTest {
 
     @Autowired
     ExecutionEventRepository executionEvents;
+
+    @Autowired
+    ExecutionQuestions questions;
 
     @Autowired
     MemoryRepository memories;
@@ -243,6 +247,9 @@ class SteerSettleTest {
         assertThat(bubbles()).extracting(ChatMessage::steerState)
             .containsExactly(SteerState.CARRIED_OVER, SteerState.CARRIED_OVER);
         assertThat(stub().received().get(1).input()).endsWith("첫째\n\n둘째");
+        AgentExecution next = executions.findAll().stream().max(Comparator.comparing(AgentExecution::id)).orElseThrow();
+        assertThat(next.questionMessageId()).isEqualTo(bubbles().getFirst().id());
+        assertThat(questions.carriedInto(List.of(next.id()))).as("질문으로 잇지 못한 말풍선").containsExactly(bubbles().getLast().id());
     }
 
 

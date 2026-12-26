@@ -50,7 +50,7 @@ function ProviderHiddenFields({
   const name =
     row.name === row.provider ? editableProviderName(row.provider) : row.name;
   return (
-    <fieldset className="grid min-w-0 grid-cols-1 rounded-md border border-border p-3">
+    <fieldset className="grid min-w-0 grid-cols-1 rounded-md border border-border bg-card p-3">
       <legend className="px-1 text-sm font-medium">{name}</legend>
       <label className="flex min-h-11 items-center gap-2 text-sm">
         <input
@@ -176,7 +176,7 @@ export function ModelHiddenForm({
         />
       ))}
       {unlisted.length > 0 ? (
-        <fieldset className="grid min-w-0 grid-cols-1 rounded-md border border-border p-3">
+        <fieldset className="grid min-w-0 grid-cols-1 rounded-md border border-border bg-card p-3">
           <legend className="px-1 text-sm font-medium">후보에 없는 숨김</legend>
           {unlisted.map((entry) => (
             <label

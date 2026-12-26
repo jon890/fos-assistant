@@ -18,7 +18,6 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
 import {
   fieldPill,
-  reportFieldCountText,
   reportLinks,
   type ReportField,
   type ReportFieldState,
@@ -71,18 +70,15 @@ export function WorkKindIcon({
   );
 }
 
-/** 부제다. 무엇을 기준으로 했는지와 칸 셈을 잇는다. 둘 다 없으면 그리지 않는다 */
+/** 부제다. 무엇을 기준으로 했는지다. 없으면 그리지 않는다. 반영한 칸 수는 칸 목록이 이미 보여 세지 않는다(DECISION37) */
 export function WorkReportBasis({ report }: { report: WorkReport }) {
-  const parts = [report.basis, reportFieldCountText(report)].filter(
-    (part): part is string => part !== null,
-  );
-  if (parts.length === 0) return null;
+  if (report.basis === null) return null;
   return (
     <p
       data-testid="work-report-basis"
       className="min-w-0 break-words text-xs text-muted-foreground"
     >
-      {parts.join(" · ")}
+      {report.basis}
     </p>
   );
 }
