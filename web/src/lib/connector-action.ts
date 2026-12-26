@@ -200,7 +200,7 @@ export function approvalArgLabel(
 }
 
 /**
- * 가려진 글이 든 맨 위 인자의 키다. 승인할 수 없는 까닭으로 어느 칸이 가려졌는지 보인다(ADR-089).
+ * 가려진 글이 든 맨 위 인자의 키다. 승인할 수 없는 까닭으로 어느 칸이 가려졌는지 보인다.
  *
  * <p>가렸는지는 Control Plane 이 정하고 화면은 그 표시만 찾는다. 키가 가려진 칸은 가려진 이름 그대로 낸다.
  */
@@ -267,7 +267,7 @@ export type ApprovalArgs = {
  *
  * <p>표시 이름과 무관하게 키는 원래 이름 그대로 두고, 값이 비어 있지 않은
  * 인자 가운데 앞에서부터 한 줄로 짧게 읽히는 값 둘을 위에 보인다. 그런 값이 없으면 모든 인자를 위에 보인다.
- * 무엇을 접을지는 화면이 정하고, 상시 허락을 닫은 도구는 접지 않는다(ADR-065).
+ * 무엇을 접을지는 화면이 정하고, 상시 허락을 닫은 도구는 접지 않는다.
  */
 export function approvalArgs(argsJson: string | null): ApprovalArgs | null {
   const parsed = argsObject(argsJson);
@@ -293,7 +293,7 @@ export function approvalArgs(argsJson: string | null): ApprovalArgs | null {
  *
  * <p>상시 허락을 줄 수 있는 `WRITE` 도구의 기다리는 줄만 넣는다. 그 도구는 이미 기간을 정해 묻지 않게 할 수
  * 있으므로, 화면에 펼친 줄을 한 번에 승인해도 승인의 뜻이 약해지지 않는다. 상시 허락을 닫은 도구, 되돌리기
- * 어렵거나 결제인 위험도, 위험도를 모르는 줄, 가려진 인자가 있는 줄은 한 건씩 승인한다(ADR-087).
+ * 어렵거나 결제인 위험도, 위험도를 모르는 줄, 가려진 인자가 있는 줄은 한 건씩 승인한다.
  */
 export function bulkApprovable(action: ConnectorAction): boolean {
   return (

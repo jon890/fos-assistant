@@ -1,31 +1,29 @@
 #!/usr/bin/env node
-// PR의 base와 head의 공통 조상부터 추가·삭제 줄을 센다.
-// PR 은 줄 수가 아니라 층(backend 기능, web 연동)으로 나눈다. 이 스크립트는 막지 않고 경고만 낸다.
+// PR의 base와 head의 공통 조상부터 추가·삭제 줄을 세어 A 부터 D 까지 등급을 매기고, D 면 나눌 경계 후보를 보인다.
+// PR 은 층(backend 기능, web 연동)으로 나눈다. 이 스크립트는 막지 않고 알리기만 한다.
 // 판정 결과와 상관없이 0 으로 끝난다. git 이나 입력이 잘못됐을 때만 실패한다.
-import { execFileSync } from "node:child_process";
+//
+//   node scripts/pr/pr-size.mjs origin/main HEAD [--json] [--offline]
+//
+// --offline 은 열린 PR 을 조회하지 않아 먼저 머지할 PR 을 알리지 않는다.
 import { appendFileSync } from "node:fs";
 import { matchesGlob } from "node:path";
 import { pathToFileURL } from "node:url";
+import { generated } from "./generated-files.ts";
+import { movedFiles } from "./pr-size-moves.ts";
+import { firstToMerge, openPulls } from "./pr-size-overlap.ts";
+import { git as runGit } from "./review-range.ts";
 
 // 수치와 제외 규칙은 이 파일에서 관리한다.
-// 운영 코드 변경 줄의 경고 기준이다. 넘으면 경고하고 PR 본문에 까닭을 적게 한다.
-export const MAX_LINES = 3000;
+// 운영 코드 줄, 전체 줄(시험과 문서 포함), 파일 수. 하나라도 D 를 넘으면 D, B 를 넘으면 C, A 를 넘으면 B, 모두 A 이하면 A 다.
+export const GRADES = {
+  A: { production: 400, files: 20 },
+  B: { production: 800, total: 1600, files: 40 },
+  D: { production: 1600, total: 3000, files: 100 },
+};
 // 서버 쪽(backend, hermes, connectors)과 web 의 운영 코드가 둘 다 이 값을 넘으면 층이 섞인 것으로 본다.
 // 타입이나 라우트 하나 같은 작은 연결은 이 값 아래에 든다.
 export const LAYER_MIX_LINES = 300;
-
-// 도구가 만들어 사람이 읽지 않는 파일이다. PR 리뷰도 이 목록을 건너뛴다.
-export function generated(file) {
-  return (
-    /(^|\/)(pnpm-lock\.yaml|bun\.lockb?|package-lock\.json|yarn\.lock|npm-shrinkwrap\.json|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|composer\.lock|Gemfile\.lock)$/.test(
-      file,
-    ) ||
-    /(^|\/)(dist|build|\.next|coverage|__snapshots__|[^/]+-snapshots)\//.test(
-      file,
-    ) ||
-    /\.(snap|min\.js|bundle\.js|js\.map|css\.map)$/.test(file)
-  );
-}
 
 // 기준 파일은 규모에서만 뺀다. 위반을 새로 넣었는지는 리뷰가 봐야 한다.
 export function excluded(file) {
@@ -54,7 +52,12 @@ export function category(file) {
 }
 
 // wholeDeletedFiles 는 diff 에서 파일째 지운 경로 집합이다. 남는 파일 안의 삭제는 포함하지 않는다.
-function parseChanges(numstat, wholeDeletedFiles = new Set()) {
+// moved 는 옮기기만 한 파일의 새 경로 집합이다.
+function parseChanges(
+  numstat,
+  wholeDeletedFiles = new Set(),
+  moved = new Set(),
+) {
   const changes = [];
   const records = numstat.split("\0");
   for (let i = 0; i < records.length; i++) {
@@ -82,24 +85,39 @@ function parseChanges(numstat, wholeDeletedFiles = new Set()) {
       changed,
       kind,
       wholeDeleted: files.length === 1 && wholeDeletedFiles.has(files[0]),
+      moved: moved.has(files.at(-1)),
     });
   }
   return changes;
 }
 
-export function countChanges(numstat, deleted) {
-  return sumChanges(parseChanges(numstat, deleted));
+export function countChanges(numstat, deleted, moved) {
+  return sumChanges(parseChanges(numstat, deleted, moved));
 }
 
-// 파일째 지운 운영 코드는 경고 기준에 넣지 않는다. 시험과 문서는 어차피 기준 밖이라 그대로 둔다.
+// 파일째 지운 운영 코드는 기준에 넣지 않는다. 시험과 문서는 삭제도 센다.
 const isExcludedDeletion = (change) =>
   change.wholeDeleted && change.kind === "production";
+// 줄과 파일 수에 넣을 변경이다. 옮기기만 한 파일은 읽을 것이 없어 뺀다.
+const isCounted = (change) => !change.moved && !isExcludedDeletion(change);
 
 function sumChanges(changes) {
   const counts = { production: 0, tests: 0, docs: 0, ignored: 0 };
   for (const change of changes)
-    if (!isExcludedDeletion(change)) counts[change.kind] += change.changed;
+    if (isCounted(change)) counts[change.kind] += change.changed;
   return counts;
+}
+
+// 등급을 정하는 세 값이다.
+function measure(changes) {
+  const { production, tests, docs } = sumChanges(changes);
+  return {
+    production,
+    total: production + tests + docs,
+    files: changes.filter(
+      (change) => isCounted(change) && change.kind !== "ignored",
+    ).length,
+  };
 }
 
 function sumDeleted(changes) {
@@ -120,92 +138,104 @@ const LAYER_OF = {
 function sumLayers(changes) {
   const layers = { server: 0, web: 0 };
   for (const change of changes) {
-    if (change.kind !== "production" || isExcludedDeletion(change)) continue;
+    if (change.kind !== "production" || !isCounted(change)) continue;
     const layer = LAYER_OF[change.files.at(-1).split("/")[0]];
     if (layer) layers[layer] += change.changed;
   }
   return layers;
 }
 
-// 경고 목록을 돌려준다. 비어 있으면 경고가 없다. 어느 경고도 머지를 막지 않는다.
-export function classify(production, layers = { server: 0, web: 0 }) {
+export const METRICS = {
+  production: ["운영 코드", "줄"],
+  total: ["전체", "줄"],
+  files: ["파일", "개"],
+};
+
+const exceeded = (size, limits) =>
+  Object.keys(limits).filter((key) => size[key] > limits[key]);
+
+function gradeOf(size) {
+  if (exceeded(size, GRADES.D).length) return "D";
+  if (exceeded(size, GRADES.B).length) return "C";
+  return exceeded(size, GRADES.A).length ? "B" : "A";
+}
+
+// 등급과 경고를 돌려준다. 어느 경고도 머지를 막지 않는다. over 는 넘은 D 기준이다.
+export function classify(size, layers = { server: 0, web: 0 }) {
+  const over = exceeded(size, GRADES.D).map((key) => {
+    const [name, unit] = METRICS[key];
+    return `${name} ${size[key]}${unit}(기준 ${GRADES.D[key]}${unit})`;
+  });
   const warnings = [];
-  if (production > MAX_LINES)
+  if (over.length)
     warnings.push({
       code: "over_limit",
-      message: `운영 코드 변경이 ${production}줄로 경고 기준 ${MAX_LINES}줄을 넘었습니다. 한 층(backend 기능 또는 web 연동)만 담았는지 확인하고, 나누지 않으면 PR 본문에 까닭을 적으세요.`,
+      message: `PR 크기가 D 입니다: ${over.join(", ")}. 다음 단계로 가기 전에 나누세요. 나누지 않으면 PR 본문에 "크기 예외: <까닭>" 줄을 적으세요. 예외를 적어도 등급은 D 로 남습니다.`,
     });
   if (Math.min(layers.server, layers.web) > LAYER_MIX_LINES)
     warnings.push({
       code: "layer_mix",
       message: `서버 쪽(backend, hermes, connectors) 운영 코드 ${layers.server}줄과 web 운영 코드 ${layers.web}줄을 함께 바꿨습니다(둘 다 ${LAYER_MIX_LINES}줄 초과). backend 기능 PR 과 web 연동 PR 로 나누거나, 나누지 않으면 PR 본문에 까닭을 적으세요.`,
     });
-  return { large: production > MAX_LINES, warnings };
+  return { grade: gradeOf(size), over, warnings };
 }
 
-function git(args, cwd) {
-  return execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
-}
+const git = (args, cwd = ".") => runGit(cwd, args);
 
-function deletedFiles(base, head, cwd) {
+// 새 경로(지운 파일은 옛 경로)마다의 `--name-status` 표시다.
+function statuses(from, head, cwd) {
   const records = git(
-    [
-      "diff",
-      "--name-status",
-      "-z",
-      "--find-renames",
-      `${base}...${head}`,
-      "--",
-    ],
+    ["diff", "--name-status", "-z", "--find-renames", from, head, "--"],
     cwd,
   ).split("\0");
-  const deleted = new Set();
+  const status = new Map();
   for (let i = 0; i < records.length && records[i];) {
-    const status = records[i++];
-    const first = records[i++];
-    if (/^[RC]/.test(status)) i++;
-    else if (status === "D") deleted.add(first);
+    const mark = records[i++];
+    if (/^[RC]/.test(mark)) i++;
+    status.set(records[i++], mark);
   }
-  return deleted;
+  return status;
 }
 
-function changesBetween(base, head, cwd) {
+function changesBetween(from, head, cwd) {
   const numstat = git(
-    ["diff", "--numstat", "-z", "--find-renames", `${base}...${head}`, "--"],
+    ["diff", "--numstat", "-z", "--find-renames", from, head, "--"],
     cwd,
   );
-  return parseChanges(numstat, deletedFiles(base, head, cwd));
+  const status = statuses(from, head, cwd);
+  const deleted = [...status].filter(([, mark]) => mark === "D");
+  return parseChanges(
+    numstat,
+    new Set(deleted.map(([file]) => file)),
+    movedFiles(from, head, status, cwd),
+  );
 }
+
+const ancestorOf = (base, head, cwd) =>
+  git(["merge-base", base, head], cwd).trim();
 
 export function compare(base, head, cwd) {
-  return sumChanges(changesBetween(base, head, cwd));
+  return sumChanges(changesBetween(ancestorOf(base, head, cwd), head, cwd));
 }
 
-function area(file) {
+// 나눌 경계로 볼 폴더다. 백엔드는 모듈과 시험을 가리지 않고 기능 패키지로 묶는다.
+export function area(file) {
   const feature =
-    /^(backend\/(?:src|(?:shared|user|core|quality|admin|app)\/src)\/(?:main|test|testFixtures)\/java\/com\/bifos\/assistant\/[^/]+|web\/src\/(?:app|features)\/[^/]+|connectors\/[^/]+)(?=\/)/.exec(
+    /^backend\/(?:[^/]+\/)?src\/[^/]+\/java\/com\/bifos\/assistant\/([^/]+)\//.exec(
       file,
     );
-  return feature?.[1] || file.split("/")[0];
+  return feature ? `backend/${feature[1]}` : file.split("/")[0];
 }
 
 // 후보는 서로 겹칠 수 있다. 각 묶음은 독립 PR 확정안이 아니라 나눌 곳의 단서다.
-function splitCandidates(base, head, changes, cwd) {
+function splitCandidates(from, head, changes, cwd) {
+  const candidate = (kind, name, selected) => ({
+    kind,
+    name,
+    files: [...new Set(selected.flatMap((change) => change.files))].sort(),
+    size: measure(selected),
+  });
   const candidates = [];
-  const add = (kind, name, selected) => {
-    if (selected.length)
-      candidates.push({
-        kind,
-        name,
-        files: [...new Set(selected.flatMap((change) => change.files))].sort(),
-        counts: sumChanges(selected),
-      });
-  };
-  const ancestor = git(["merge-base", base, head], cwd).trim();
   for (const file of [
     ...new Set(changes.flatMap((change) => change.files)),
   ].sort()) {
@@ -221,7 +251,7 @@ function splitCandidates(base, head, changes, cwd) {
       ["ls-tree", "--name-only", head, "--", file],
       cwd,
     ).trim();
-    const content = git(["show", `${exists ? head : ancestor}:${file}`], cwd);
+    const content = git(["show", `${exists ? head : from}:${file}`], cwd);
     const section =
       /^## 변경 파일[^\n]*\n([\s\S]*?)(?=^## |$(?![\s\S]))/m.exec(
         content,
@@ -229,70 +259,107 @@ function splitCandidates(base, head, changes, cwd) {
     const patterns = [...section.matchAll(/`([^`]+)`/g)].map(
       (match) => match[1],
     );
-    add(
-      "phase",
-      file,
-      changes.filter((change) =>
-        change.files.some((name) =>
-          patterns.some(
-            (pattern) => name === pattern || matchesGlob(name, pattern),
-          ),
+    const selected = changes.filter((change) =>
+      change.files.some((name) =>
+        patterns.some(
+          (pattern) => name === pattern || matchesGlob(name, pattern),
         ),
       ),
     );
+    if (selected.length) candidates.push(candidate("phase", file, selected));
   }
-  const statuses = git(
-    [
-      "diff",
-      "--name-status",
-      "-z",
-      "--find-renames",
-      `${base}...${head}`,
-      "--",
-    ],
-    cwd,
-  ).split("\0");
-  for (let i = 0; i < statuses.length && statuses[i];) {
-    const status = statuses[i++];
-    const before = statuses[i++];
-    const after = /^[RC]/.test(status) ? statuses[i++] : before;
-    if (status === "R100")
-      add(
-        "move",
-        `${before} → ${after}`,
-        changes.filter(
-          (change) => change.files[0] === before && change.files[1] === after,
-        ),
-      );
-  }
-  const areas = new Map();
-  for (const change of changes) {
-    const name = area(change.files.at(-1));
-    if (!areas.has(name)) areas.set(name, []);
-    areas.get(name).push(change);
-  }
-  for (const [name, selected] of [...areas].sort(([a], [b]) =>
-    a.localeCompare(b),
-  ))
-    add("area", name, selected);
-  return candidates;
+  const moved = changes.filter((change) => change.moved);
+  if (moved.length)
+    candidates.push(
+      candidate("move", `옮기기만 한 파일 ${moved.length}개`, moved),
+    );
+  const areas = Map.groupBy(
+    changes.filter((change) => isCounted(change) && change.kind !== "ignored"),
+    (change) => area(change.files.at(-1)),
+  );
+  return [
+    ...candidates,
+    ...[...areas]
+      .map(([name, selected]) => candidate("area", name, selected))
+      .sort(
+        (a, b) =>
+          b.size.total - a.size.total ||
+          b.size.files - a.size.files ||
+          a.name.localeCompare(b.name),
+      ),
+  ];
 }
 
-export function report(base, head, cwd) {
-  const changes = changesBetween(base, head, cwd);
-  const counts = sumChanges(changes);
+/**
+ * 다른 열린 PR 의 커밋을 담고 있어도 크기에서 빼지 않는다. PR 화면에 보이는 변경이 모두 리뷰할 양이다.
+ * @param {string} base
+ * @param {string} head
+ * @param {string} [cwd]
+ * @param {typeof openPulls | null} [pulls] 열린 PR 목록을 읽는 함수. null 이면 먼저 머지할 PR 을 찾지 않는다.
+ */
+export function report(base, head, cwd, pulls = openPulls) {
+  const from = ancestorOf(base, head, cwd);
+  const changes = changesBetween(from, head, cwd);
+  const size = measure(changes);
   const layers = sumLayers(changes);
+  const verdict = classify(size, layers);
   return {
-    schema_version: 2,
-    total_lines: counts.production + counts.tests + counts.docs,
-    counts,
+    schema_version: 4,
+    ...verdict,
+    size,
+    limits: GRADES,
+    metrics: METRICS,
+    merge_first: pulls
+      ? firstToMerge(base, head, {
+          cwd,
+          list: pulls,
+          big: verdict.grade === "D",
+        })
+      : [],
+    counts: sumChanges(changes),
     layers,
-    deleted_lines: sumDeleted(changes),
-    max_lines: MAX_LINES,
     layer_mix_lines: LAYER_MIX_LINES,
-    ...classify(counts.production, layers),
-    split_candidates: splitCandidates(base, head, changes, cwd),
+    deleted_lines: sumDeleted(changes),
+    moved_files: changes.filter((change) => change.moved).length,
+    split_candidates: splitCandidates(from, head, changes, cwd),
   };
+}
+
+const describe = ({ production, total, files }) =>
+  `운영 코드 ${production}줄, 전체 ${total}줄, 파일 ${files}개`;
+
+/** 등급 한 줄. 리뷰 본문도 쓴다. */
+export const gradeLine = ({ grade, size }) =>
+  `PR 크기: ${grade} (${describe(size)})`;
+
+export const mergeFirstLine = ({ merge_first: pulls }) =>
+  pulls.length
+    ? `먼저 머지할 PR: ${pulls.map((number) => `#${number}`).join(", ")}`
+    : null;
+
+/** 나눌 경계 후보 목록 */
+export const candidateLines = ({ split_candidates: candidates }) =>
+  candidates.map(({ kind, name, files, size }) => {
+    if (kind === "move") return `- ${name}`;
+    return `- ${name} (${kind === "area" ? describe(size) : `운영 코드 ${size.production}줄, 파일 ${files.length}개`})`;
+  });
+
+export function renderReport(verdict) {
+  const { counts, layers } = verdict;
+  return [
+    gradeLine(verdict),
+    `운영 코드 ${counts.production}줄(서버 쪽 ${layers.server}줄, web ${layers.web}줄), 시험 ${counts.tests}줄, 문서 ${counts.docs}줄. 세지 않은 것: 생성 파일 ${counts.ignored}줄, 파일째 삭제 ${verdict.deleted_lines}줄, 옮기기만 한 파일 ${verdict.moved_files}개`,
+    mergeFirstLine(verdict),
+    ...verdict.warnings.map((warning) => `경고: ${warning.message}`),
+    ...(verdict.warnings.length
+      ? [
+          "나눌 경계 후보 (큰 폴더부터, 묶음끼리 겹칠 수 있음):",
+          ...candidateLines(verdict),
+        ]
+      : []),
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 if (
@@ -300,33 +367,21 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   const args = process.argv.slice(2);
-  const json = args.includes("--json");
-  const [base, head = "HEAD"] = args.filter((arg) => arg !== "--json");
+  const [base, head = "HEAD"] = args.filter((arg) => !arg.startsWith("--"));
   if (!base)
     throw new Error(
-      "사용법: node scripts/pr/pr-size.mjs <base> [head] [--json]",
+      "사용법: node scripts/pr/pr-size.mjs <base> [head] [--json] [--offline]",
     );
-  const verdict = report(base, head);
-  const result = verdict.counts;
-  const summary = `PR 변경: 운영 코드 ${result.production}줄(서버 쪽 ${verdict.layers.server}줄, web ${verdict.layers.web}줄), 시험 ${result.tests}줄, 문서 ${result.docs}줄 (생성 파일 제외 ${result.ignored}줄), 운영 코드 경고 기준 ${MAX_LINES}줄, 파일째 삭제 ${verdict.deleted_lines}줄(기준 제외), ${verdict.warnings.length ? `경고 ${verdict.warnings.length}건` : "경고 없음"}`;
-  const candidates = verdict.split_candidates.map(
-    (candidate) =>
-      `- ${candidate.kind}: ${candidate.name} (운영 코드 ${candidate.counts.production}줄, 파일 ${candidate.files.length}개)`,
+  const verdict = report(
+    base,
+    head,
+    ".",
+    args.includes("--offline") ? null : openPulls,
   );
-  const detail = [
-    summary,
-    ...verdict.warnings.map((warning) => `경고: ${warning.message}`),
-    ...(verdict.warnings.length ||
-    verdict.split_candidates.some((candidate) => candidate.kind === "move")
-      ? ["나눌 경계 후보 (묶음끼리 겹칠 수 있음):", ...candidates]
-      : []),
-  ].join("\n");
-  console.log(json ? JSON.stringify(verdict) : detail);
+  const detail = renderReport(verdict);
+  console.log(args.includes("--json") ? JSON.stringify(verdict) : detail);
   if (process.env.GITHUB_OUTPUT)
-    appendFileSync(
-      process.env.GITHUB_OUTPUT,
-      `large=${verdict.large}\nproduction=${result.production}\ntests=${result.tests}\ndocs=${result.docs}\ndeleted=${verdict.deleted_lines}\n`,
-    );
+    appendFileSync(process.env.GITHUB_OUTPUT, `grade=${verdict.grade}\n`);
   if (process.env.GITHUB_STEP_SUMMARY)
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${detail}\n`);
   // CI 에서는 경고를 주석으로 남긴다. 실패시키지 않는다.

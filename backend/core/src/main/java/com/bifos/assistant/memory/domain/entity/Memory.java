@@ -188,6 +188,11 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     @Column(name = "superseded_by_memory_id", insertable = false, updatable = false)
     private Long supersededByMemoryId;
 
+    /** 프로필로 옮기는 중인 칸 조각의 가림 글이다. {@link #dataKeyId} 가 있으면 암호문이고, 비면 가림이 없다. */
+    @Getter(AccessLevel.NONE)
+    @Column(name = "profile_hold", columnDefinition = "TEXT", insertable = false, updatable = false)
+    private String profileHold;
+
     /** 어디서 알았는지의 표시다. 실행에 넣지 않는다. 더하고 비우는 규칙은 부르는 쪽이 {@link MemoryProvenance} 로 정한다. */
     @Convert(converter = MemoryProvenanceConverter.class)
     @JdbcTypeCode(SqlTypes.JSON)

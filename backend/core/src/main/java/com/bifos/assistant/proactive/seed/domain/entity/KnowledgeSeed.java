@@ -14,7 +14,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
 /**
- * 처음 채우기 대상 사용자 한 사람의 작업 상태다(ADR-20261203 / personal-knowledge). 줄은 배포 마이그레이션만 넣는다. 상태는
+ * 처음 채우기 대상 사용자 한 사람의 작업 상태다. 줄은 배포 마이그레이션만 넣는다. 상태는
  * {@code KnowledgeSeedRepository} 의 조건부 갱신으로만 바꿔, 두 차례가 같은 줄을 함께 고치지 않게 한다.
  */
 @Entity

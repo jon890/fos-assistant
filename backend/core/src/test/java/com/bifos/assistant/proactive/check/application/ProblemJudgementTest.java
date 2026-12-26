@@ -11,7 +11,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 문제 후보는 칸 모양만 검사하고 목표와 근거는 모델 판단으로 두는 것을 합성 후보로 고정한다(ADR-093). */
+/** 문제 후보는 칸 모양만 검사하고 목표와 근거는 모델 판단으로 두는 것을 합성 후보로 고정한다. */
 class ProblemJudgementTest {
 
     private static final Next ACTION = new Next("ACTION", "예제를 한 번 돌려 보기");

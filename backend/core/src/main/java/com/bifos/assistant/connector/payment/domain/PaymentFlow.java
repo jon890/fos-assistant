@@ -137,6 +137,15 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     }
 
 
+    /**
+     * 비서가 결제를 두 번 이상 제출했으면 그 횟수를 적은 글이다. 결과를 모르는 결제를 전할 때 앞세워, 두 번 제출한 결제를 한 번이라고 전하지 않게 한다. 한 번이거나 횟수를
+     * 기록하지 않는 결제면 빈 글이다. 누르기 전에 멈춘 시도는 {@link #notSent} 가 빼서 세지 않는다.
+     */
+    public String submitCountFact() {
+        return choice == null || choice.attempts().size() < 2 ? "" : "결제를 " + choice.attempts().size() + "번 제출했다. ";
+    }
+
+
     /** 인증 넘기기로 시작한 묶음이다. 첫 시도는 묶음 첫 줄인 승인 줄이다. */
     public static PaymentFlow authentication(Scope scope, Instant firstClaim, long approvalActionId) {
         return new PaymentFlow(PaymentKind.AUTH, scope, firstClaim, null, null, approvalActionId, false, PaymentPhase.HANDED, null, false, null, 0,

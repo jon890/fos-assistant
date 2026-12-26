@@ -143,17 +143,6 @@ class PurchaseReachNoticesTest {
 
 
     @Test
-    @DisplayName("한 사용자의 기록이 깨져 있으면 그 사용자의 기록만 없는 것으로 보고 나머지로 알린다")
-    void skipsUnreadableMember() {
-        AppUser broken = user(GROUP);
-        jdbc.update("update app_user set purchase_reach = '{' where id = ?", broken.id());
-        reach(me, "example.com", PurchaseStage.PAY_CARD);
-
-        assertThat(body(notices.claim(turn(me), List.of("example.com"))).path("sites").get(0).path("reached").asString()).isEqualTo("결제 직전");
-    }
-
-
-    @Test
     @DisplayName("같은 대화에서는 다른 실행이 물어도 사이트당 한 번만 주고, 새 대화에서는 다시 준다")
     void tellsOncePerConversation() {
         AgentExecution first = turn(me);

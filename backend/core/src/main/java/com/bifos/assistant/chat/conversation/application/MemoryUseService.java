@@ -29,8 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 대화의 답마다 그 실행이 {@code memory_read} 로 본문을 읽은 기억을 지금 볼 수 있는 것만 제목과 함께 낸다(ADR-20261008 /
- * memory-facts). 조립이 넣은 기억은 내지 않는다(사용자 결정 2026-11-21).
+ * 대화의 답마다 그 실행이 {@code memory_read} 로 본문을 읽은 기억을 지금 볼 수 있는 것만 제목과 함께 낸다. 조립이 넣은 기억은 내지 않는다(사용자 결정 2026-11-21).
  *
  * <p>실행 당시의 권한이 아니라 지금 권한으로 거른다. 지운 항목, 남의 항목, 되돌려 제안으로 돌아간 항목은 빠진다. 본문은 내지
  * 않는다.
@@ -88,7 +87,7 @@ public class MemoryUseService {
 
 
     /**
-     * 「참고한 기억」 의 항목 단추 하나를 판단 피드백 사건으로 남긴다(ADR-20261015 / memory-maintenance). 기억 내용과 주입은 바꾸지 않는다.
+     * 「참고한 기억」 의 항목 단추 하나를 판단 피드백 사건으로 남긴다. 기억 내용과 주입은 바꾸지 않는다.
      *
      * <p>그 대화의 그 답이 지금 보이는 목록에 그 기억을 실었을 때만 받는다. 남의 기억이나 그 답이 쓰지 않은 기억을 가리키면 없는 것과 같은
      * 응답이다. 열쇠는 {@code memory:<번호>}, {@code subject_version} 은 누른 때의 revision 번호, 실행은 그 답의 실행이다.

@@ -133,15 +133,28 @@ test("고른 적이 없거나 목록에 없는 이름이면 기본 팩이고, �
   }
 });
 
+/** 인형 모습 팩이 함께 쓰는 그림의 이름이다. 폴더, 변수, 움직임과 바깥 `g` 의 class 가 모두 이 이름이다. */
+const PLUSH = "plush";
+
 test("팩의 스타일은 자기 그림과 자기 이름만 쓰고, 정한 색은 두 밝기에 모두 있다", async () => {
   // 모든 팩의 스타일이 한 화면에 함께 있어, 이름이 겹치거나 그림 밖을 고르면 다른 팩과 화면이 바뀐다.
-  for (const { name } of await loadAvatarPacks()) {
-    const css = (
-      await readFile(
-        join(WEB_ROOT, AVATARS, "packs", name, "figure.css"),
-        "utf8",
-      )
-    ).replace(/\/\*[\s\S]*?\*\//g, "");
+  const styles = [
+    ...(await loadAvatarPacks()).map(({ name }) => ({
+      name,
+      file: `packs/${name}/figure.css`,
+      own: new RegExp(`\\[data-avatar-pack="${name}"\\]`),
+    })),
+    {
+      name: PLUSH,
+      file: `${PLUSH}/${PLUSH}.css`,
+      own: new RegExp(`\\.${PLUSH}(?:-floating)? |^(?:\\.dark )?\\.${PLUSH}$`),
+    },
+  ];
+  for (const { name, file, own } of styles) {
+    const css = (await readFile(join(WEB_ROOT, AVATARS, file), "utf8")).replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
     const tokens = (selector: string) =>
       [
         ...(css
@@ -162,6 +175,7 @@ test("팩의 스타일은 자기 그림과 자기 이름만 쓰고, 정한 색�
 
     const selectors = css
       .replace(/@keyframes [\w-]+ \{(?:[^{}]*\{[^}]*\})*\s*\}/g, "")
+      .replace(/@container [^{]*\{/g, "")
       .split("}")
       .flatMap((rule) => rule.split("{")[0].split(/,(?![^[]*\])/))
       .map((selector) => selector.trim())
@@ -169,8 +183,7 @@ test("팩의 스타일은 자기 그림과 자기 이름만 쓰고, 정한 색�
     assert.deepEqual(
       selectors.filter(
         (selector) =>
-          ![":root", ".dark"].includes(selector) &&
-          !selector.includes(`[data-avatar-pack="${name}"]`),
+          ![":root", ".dark"].includes(selector) && !own.test(selector),
       ),
       [],
       `${name} 의 그림 밖을 고르는 규칙`,

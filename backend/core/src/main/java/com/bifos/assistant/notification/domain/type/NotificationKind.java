@@ -16,7 +16,7 @@ public enum NotificationKind {
     TASK_FAILED,
     /** 예약 작업의 발화를 열지 않고 건너뛰었다. */
     TASK_SKIPPED,
-    /** 정의 어긋남 점검이 다시 맞춘 연결에 관리자가 할 일이 남았다(ADR-20261009 / connector-install-drift). */
+    /** 정의 어긋남 점검이 다시 맞춘 연결에 관리자가 할 일이 남았다. */
     CONNECTOR_REINSTALLED,
     /** 사건 감지가 연 살펴보기가 알릴 항목을 골랐다. 조용한 시간에 미룬 것을 아침에 묶어 낸 것도 이 종류다(ADR-20261105 / event-watch). */
     EVENT_CHECK_REPORTED,
@@ -24,7 +24,7 @@ public enum NotificationKind {
     EVENT_WATCH_FAILED,
     /** 플러그인이 사람이 해야 하는 화면에서 멈춰 「내 브라우저」 화면을 넘겼다. 그 카드가 닫히면 읽음이 된다. */
     HANDOFF_REQUESTED,
-    /** Control Plane 이 기본 비서에 스스로 켜려던 기본 도구를 켜지 못했다. 관리자가 할 일이 남았다(ADR-20261119 / image-gen-defaults). */
+    /** Control Plane 이 기본 비서에 스스로 켜려던 기본 도구를 켜지 못했다. 관리자가 할 일이 남았다. */
     DEFAULT_TOOLS_PENDING,
     /** 단추로 만든 연결의 갱신을 서비스가 거절했다. 다시 연결하면 읽음이 된다(ADR-20261120 / connector-oauth). */
     CONNECTOR_RECONNECT_REQUIRED,

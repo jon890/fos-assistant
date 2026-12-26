@@ -222,7 +222,7 @@ def _connector_error_answer(manifest: dict, result, answer: dict) -> dict:
 
     `errors` 표에 있는 코드만 더한다. 세부 칸은 그 코드의 `details` 가 적은 이름이고 값이 정수나 boolean 인 것만 옮긴다.
     외부 오류는 선언한 코드에서만 별도 upstream 칸으로 옮긴다. 복구 어휘는 manifest 에서 꺼낸다.
-    `outcome_unknown` 인 코드가 `retry_key` 를 선언했으면 그 칸 하나만 `retry` 로 옮긴다(ADR-20261013 unknown-retry-key).
+    `outcome_unknown` 인 코드가 `retry_key` 를 선언했으면 그 칸 하나만 `retry` 로 옮긴다.
     """
     payload = _tool_payload(result)
     error, code = _tool_error(payload) if payload is not _UNREADABLE else ({}, None)

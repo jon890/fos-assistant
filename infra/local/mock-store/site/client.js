@@ -1,0 +1,272 @@
+// 모의 가게의 화면에서 도는 스크립트다. 금액은 계산하지 않고 서버가 준 조각을 그대로 넣는다.
+const find = (selector, root = document) => root.querySelector(selector);
+
+/** 앞서 보낸 요청이 끝난 뒤에 다음 요청을 보낸다. 누른 순서와 장부의 순서가 달라지지 않는다. */
+let sending = Promise.resolve();
+function send(path, data = {}) {
+  const sent = sending.then(async () => {
+    const answer = await fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    const text = await answer.text();
+    if (!answer.ok) throw new Error(text);
+    // 앞서 실패한 까닭이 남으면 이번에 성공한 조작도 실패로 읽힌다
+    for (const place of document.querySelectorAll("[role=alert]"))
+      place.textContent = "";
+    return text;
+  });
+  sending = sent.catch((error) => tell(error.message));
+  return sending;
+}
+
+function tell(message) {
+  const place = find("dialog[open] [role=alert]") ?? find("[role=alert]");
+  if (place) place.textContent = message;
+}
+
+// ── 상품 화면. 값은 화면보다 늦게 채워진다
+
+const late = find("template[data-late]");
+if (late) setTimeout(() => late.replaceWith(late.content), 300);
+
+const choices = find("#choices");
+if (choices) {
+  const { product, groups, variants } = JSON.parse(choices.textContent);
+  const dialog = find("dialog[data-options]");
+  const lines = find("[data-lines]");
+  const picked = [];
+  let lastTitle = "";
+
+  /** 이 탭에 보이는 줄이다. 다른 탭에서 고른 것과 섞이지 않게 바꿀 때마다 모두 보낸다. */
+  const shown = () =>
+    [...lines.querySelectorAll("li")].map((line) => ({
+      options: JSON.parse(line.dataset.line),
+      quantity: Number(find("input", line).defaultValue),
+    }));
+  let chosen = shown();
+  const put = async (next) => {
+    chosen = next;
+    const text = await send("/choose", { product, lines: next });
+    if (text !== undefined) lines.innerHTML = text;
+    else
+      for (const one of lines.querySelectorAll("input"))
+        one.value = one.defaultValue;
+    if (chosen === next) chosen = shown();
+    return text !== undefined;
+  };
+  const same = (options) => (one) => String(one.options) === String(options);
+  const choose = (options, quantity) => {
+    const at = chosen.findIndex(same(options));
+    return put(
+      at < 0
+        ? [...chosen, { options, quantity }]
+        : chosen.with(at, { options, quantity }),
+    );
+  };
+
+  /** 앞에서 고른 값으로 살 수 있는 값만 다음 묶음에 보인다. */
+  const draw = () => {
+    groups.forEach(({ values }, at) => {
+      const place = find(`[data-group="${at}"] [data-values]`);
+      const open = at <= picked.length;
+      const opener = find(`[data-group="${at}"] [data-open]`);
+      if (opener) {
+        opener.disabled = !open;
+        place.hidden = true;
+      }
+      place.replaceChildren(
+        ...values.flatMap(({ id, name }) => {
+          const sold = variants.filter(
+            ({ options }) =>
+              options[at] === id &&
+              picked.slice(0, at).every((value, group) => {
+                return value === options[group];
+              }),
+          );
+          if (!open || sold.length === 0) return [];
+          const button = document.createElement("button");
+          const last = at === groups.length - 1;
+          button.type = "button";
+          button.textContent =
+            name +
+            (last ? sold[0].extra : "") +
+            (sold.every((one) => one.soldOut) ? " (품절)" : "");
+          button.disabled = sold.every((one) => one.soldOut);
+          button.ariaPressed = String(picked[at] === id);
+          button.addEventListener("click", () => pick(at, id));
+          return [button];
+        }),
+      );
+    });
+  };
+  const pick = (at, id) => {
+    picked.splice(at, Infinity, id);
+    if (picked.length === groups.length) {
+      const options = picked.splice(0);
+      // 탭 제목에는 한 걸음 앞에 고른 옵션이 남는다
+      if (lastTitle) document.title = lastTitle;
+      lastTitle = `${options
+        .map(
+          (value, group) =>
+            groups[group].values.find((one) => one.id === value).name,
+        )
+        .join(" ")} : ${find("h1").textContent}`;
+      void choose(options, 1);
+    }
+    draw();
+  };
+
+  find("[data-buy]").addEventListener("click", () => {
+    dialog.showModal();
+    if (groups.length === 0 && !find("li", lines)) void choose([], 1);
+  });
+  find("[data-close]").addEventListener("click", () => dialog.close());
+  for (const opener of document.querySelectorAll("[data-open]"))
+    opener.addEventListener("click", () => {
+      const values = find("[data-values]", opener.parentElement);
+      values.hidden = !values.hidden;
+    });
+  const lineOf = (target) => {
+    const line = target.closest("li");
+    return {
+      options: JSON.parse(line.dataset.line),
+      quantity: find("input", line).valueAsNumber,
+    };
+  };
+  lines.addEventListener("change", ({ target }) => {
+    const { options, quantity } = lineOf(target);
+    void choose(options, quantity);
+  });
+  lines.addEventListener("click", ({ target }) => {
+    if (!target.matches("button")) return;
+    const { options, quantity } = lineOf(target);
+    if (target.dataset.step)
+      void choose(options, quantity + Number(target.dataset.step));
+    else void put(chosen.filter((one) => !same(options)(one)));
+  });
+  find("[data-order]").addEventListener("click", async ({ target }) => {
+    if (chosen.length === 0) tell("옵션을 먼저 골라 주세요");
+    else if (await put(chosen)) location.href = target.dataset.order;
+  });
+  draw();
+}
+
+find("[data-coupon]")?.addEventListener("click", async () => {
+  await send("/coupon");
+  location.reload();
+});
+
+// ── 주문서. 열어 둔 동안 바뀐 값을 스스로 따라간다
+
+const follow = find("[data-follow]");
+if (follow)
+  setInterval(async () => {
+    const answer = await fetch(follow.dataset.follow).catch(() => undefined);
+    if (!answer?.ok) return;
+    const next = document.createElement("template");
+    next.innerHTML = await answer.text();
+    const part = next.content.firstElementChild;
+    if (part.dataset.part !== follow.firstElementChild.dataset.part)
+      follow.replaceChildren(part);
+  }, 300);
+
+const sheet = find("form[data-sheet]");
+if (sheet) {
+  const terms = [...document.querySelectorAll("[data-term]")];
+  const every = find("[data-every-term]");
+  const agree = (box) =>
+    send("/agree", { id: box.dataset.term, on: box.checked });
+  for (const box of terms)
+    box.addEventListener("change", () => {
+      every.checked = terms.every((one) => one.checked);
+      void agree(box);
+    });
+  every?.addEventListener("change", () => {
+    for (const box of terms.filter((one) => one.checked !== every.checked)) {
+      box.checked = every.checked;
+      void agree(box);
+    }
+  });
+  find("[data-points]").addEventListener("click", () => {
+    const krw = find("[name=points]").valueAsNumber;
+    void send("/points", { krw });
+  });
+  // 양식의 칸에서 Enter 를 누르면 브라우저가 결제 단추를 대신 누른다. 단추를 눌렀을 때만 결제한다
+  sheet.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || !event.target.matches("input")) return;
+    event.preventDefault();
+    if (event.target.name === "points") find("[data-points]").click();
+  });
+  sheet.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    // 누른 순간 화면에 보이던 청구액을 보낸다
+    sheet.elements.shownKrw.value = find("[data-charge]").dataset.charge;
+    const opened = window.open("", "payment", "popup,width=420,height=640");
+    if (opened) sheet.target = "payment";
+    await sending;
+    sheet.submit();
+  });
+}
+
+// ── 결제 창
+
+const ask = find("form[data-ask]");
+if (ask)
+  setTimeout(() => {
+    ask.elements.accept.value = String(confirm(ask.dataset.ask));
+    ask.submit();
+  });
+
+const wait = find("[data-wait]");
+if (wait)
+  setInterval(async () => {
+    const answer = await fetch(wait.dataset.wait).catch(() => undefined);
+    if (answer?.ok && (await answer.text()) !== "waiting") location.reload();
+  }, 300);
+
+const keypad = find("form[data-keypad]");
+if (keypad) {
+  let pressed = 0;
+  keypad.addEventListener("click", async ({ target }) => {
+    if (!target.matches("[data-key]") || pressed === 6) return;
+    pressed += 1;
+    find("[data-dots]").textContent =
+      "●".repeat(pressed) + "○".repeat(6 - pressed);
+    // 누른 숫자는 보내지 않는다. 눌렀다는 사실만 장부에 남는다
+    const last = pressed === 6;
+    await send("/key");
+    if (last) keypad.submit();
+  });
+}
+
+find("[data-close-window]")?.addEventListener("click", () => window.close());
+
+/** 결제 창이 끝나면 주문서 탭을 결과 화면으로 보내고 닫힌다. 새 창이 막혀 같은 탭에서 결제했으면 그 탭이 옮겨 간다. */
+const finish = find("[data-finish]");
+if (finish) {
+  if (window.opener && !window.opener.closed) {
+    window.opener.location.href = finish.href;
+    window.close();
+  } else location.replace(finish.href);
+}
+
+// ── 내역. 이미 읽은 줄에서만 찾으므로 내역을 다시 읽지 않는다
+
+const search = find("form[data-search]");
+if (search) {
+  const narrow = () => {
+    const word = search.elements.word.value.trim();
+    const from = Date.now() - Number(search.elements.days.value) * 86_400_000;
+    for (const row of document.querySelectorAll("[data-ordered]"))
+      row.hidden =
+        !row.textContent.includes(word) ||
+        Date.parse(row.dataset.ordered) < from;
+  };
+  search.addEventListener("input", narrow);
+  search.addEventListener("submit", (event) => {
+    event.preventDefault();
+    narrow();
+  });
+}

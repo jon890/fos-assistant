@@ -1,0 +1,20 @@
+/* 아기곰 비서 꼬미의 본래 색이다. 표정과 소품, 상태마다의 움직임은 공용 스타일(../../plush/plush.css)이 갖는다. */
+:root {
+  --komi-light: #ffd9a6;
+  --komi-fill: #e9a765;
+  --komi-deep: #b56a2e;
+  --komi-belly: #fff3df;
+  --komi-ear: #ffc9b5;
+  --komi-nose: #4a3030;
+  --komi-mic: #ff7d6e;
+}
+
+.dark {
+  --komi-light: #ffd9a6;
+  --komi-fill: #e9a765;
+  --komi-deep: #b56a2e;
+  --komi-belly: #fff3df;
+  --komi-ear: #ffc9b5;
+  --komi-nose: #4a3030;
+  --komi-mic: #ff7d6e;
+}

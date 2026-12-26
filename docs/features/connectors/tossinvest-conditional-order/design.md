@@ -298,7 +298,7 @@ ADR 은 그 결정을 지키는 코드와 한 PR 에 넣는다. 이 설계 PR �
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 상한 제거와 고액 동의(이 설계의 DECISION1, DECISION3, DECISION5) | domain-policy | PR3a 와 PR3b 의 `ADR-20261201-financial-no-limits` | `ConnectorFinancialGate`, [플러그인 도구 정책](../connector-policy/flow.md) |
+| 상한 제거와 고액 동의(이 설계의 DECISION1, DECISION3, DECISION5) | domain-policy | PR3a 와 PR3b | `ConnectorFinancialGate`, [플러그인 도구 정책](../connector-policy/flow.md) |
 | 외부 거절 이유 전달(이 설계의 DECISION2) | architecture | PR3b 의 `ADR-20261201-connector-upstream-rejection` | `ConnectorErrorDetail`, `ConnectorActionResultSource` |
 | 조건주문 개방과 서비스 경계(이 설계의 DECISION4, DECISION12) | architecture | PR4 의 [ADR-20261013 / financial-order-opening](../../../adr/ADR-20261013-financial-order-opening.md) 개정 절 | `assistant.json` 의 `execution_guard`, `ConnectorFinancialIntake` |
 

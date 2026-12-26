@@ -862,11 +862,18 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return FinishResult.CHECKING;
             }
             PaymentFlow switched = flow.finishedWhileChecking();
+            Instant waited = first.paymentWaitSince();
             if (switched != flow) {
                 seal(first, switched, now);
             }
-            // 카드를 열 때 시작한 판단이 아직 돌면 그 판단이 이 마침을 처리한다. 그때까지 자리를 지킨다
-            after[0] = () -> judging[0] = held.filter(seat -> judgeSeats.join(handoff.paymentRootId(), seat)).isPresent();
+            boolean reading = flow.phase() == PaymentPhase.LOOKUP && flow.lookup() != null && flow.lookup().entry() == PaymentEntry.OPEN;
+            after[0] = () -> {
+                // 카드를 열 때 시작한 판단이 아직 돌면 그 판단이 이 마침을 처리한다. 그때까지 자리를 지킨다
+                judging[0] = held.filter(seat -> judgeSeats.join(handoff.paymentRootId(), seat)).isPresent();
+                if (reading) {
+                    continuations.finishedWhileReading(handoff.paymentRootId(), waited);
+                }
+            };
             return FinishResult.CHECKING;
         }));
         if (after[0] != null) {
@@ -1134,7 +1141,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             .map(flow -> switch (flow.phase()) {
                 case DONE -> " 이 결제는 이미 완료로 확인됐다.";
                 case PAYMENT_CONFIRMED -> " 이 결제는 이미 완료로 확인됐고 주문 상세만 확인하지 못했다.";
-                case UNKNOWN -> " 이 결제는 결과를 확인하지 못한 채 닫혔다. " + PaymentContinuations.UNKNOWN_RULE;
+                case UNKNOWN -> " " + flow.submitCountFact() + "이 결제는 결과를 확인하지 못한 채 닫혔다. " + PaymentContinuations.UNKNOWN_RULE;
                 default -> "";
             }).orElse("");
     }
@@ -1182,13 +1189,13 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return REPORT_RESUME_UNCLEAR;
             }
             close(locked, false, now);
-            return REPORT_UNKNOWN;
+            return flow.submitCountFact() + REPORT_UNKNOWN;
         }
         Instant deadline = handedAt(first.id(), flow).map(at -> at.plus(properties.resubmitWithin())).orElse(null);
         if (lookup.entry() == PaymentEntry.OPEN && answeredAttempt(first.id(), flow)) {
             // 사람이 응답한 뒤 같은 시도의 인증 화면이 또 떴다. 새 화면이 만료됐어도 앞선 응답을 따라 다시 보내지 않고, 30분이 지났어도 새 선택을 저절로 띄우지 않는다
             close(locked, false, now);
-            return REPORT_UNKNOWN;
+            return flow.submitCountFact() + REPORT_UNKNOWN;
         }
         boolean retry = lookup.entry() == PaymentEntry.OPEN && lookup.withinResubmit() && deadline != null && now.isBefore(deadline)
             && !sheetHanded(locked);
@@ -1391,7 +1398,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             seal(locked.first(), next, now);
             return PaymentContinuations.instruction(next, serviceTime.zone());
         }
-        return REPORT_UNKNOWN;
+        return locked.flow().submitCountFact() + REPORT_UNKNOWN;
     }
 
 

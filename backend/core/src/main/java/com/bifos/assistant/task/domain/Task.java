@@ -5,6 +5,7 @@ import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
+import com.bifos.assistant.task.domain.type.InstructionSource;
 import com.bifos.assistant.task.domain.type.MissedPolicy;
 import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.task.domain.type.TaskKind;
@@ -40,7 +41,7 @@ import org.hibernate.type.SqlTypes;
 /**
  * 예약 작업 하나다(ADR-076).
  *
- * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 의 「task」 가 갖는다. 일정도 이 줄에 둔다. 지우면 줄을
+ * <p>일정도 이 줄에 둔다. 시간대 칸은 없고 서비스 시간대로 해석한다. 지우면 줄을
  * 남기고 {@code ARCHIVED} 로 둔다. 발화 기록과 대화가 이 줄을 가리킨다.
  *
  * <p>시각 칸은 {@code DATETIME(6)} 이라 마이크로초까지만 둔다. 메모리의 값과 DB 에서 다시 읽은 값이 같아야 한다.
@@ -82,6 +83,7 @@ public class Task extends AuditedEntity {
     @Column(name = "owner_user_id", nullable = false, updatable = false)
     private Long ownerUserId;
 
+    /** 아침 브리핑은 만들 때의 기본 비서를 적고 발화 때 기본 비서를 다시 찾는다. 에이전트를 지워도 이 줄이 남아 외래 키를 두지 않는다. */
     @Column(name = "agent_id", nullable = false)
     private Long agentId;
 
@@ -141,6 +143,10 @@ public class Task extends AuditedEntity {
     @Getter(AccessLevel.NONE)
     private TaskContentOpener opener;
 
+    /**
+     * 표의 생성 열이 이 값으로 유일 제약을 건다. {@code CHECK} 는 주인과 에이전트마다, {@code BRIEFING} 은 주인마다 한 줄이다. 다른 종류는 생성 열이
+     * 비어 여러 줄을 둔다.
+     */
     @Enumerated(EnumType.STRING)
     @Column(name = "kind", nullable = false, length = 16)
     private TaskKind kind;
@@ -206,6 +212,16 @@ public class Task extends AuditedEntity {
     /** 멈춘 지켜보기를 사용자가 마지막으로 다시 켠 시각이다. 한 번도 다시 켜지 않았으면 비어 있다. */
     @Column(name = "resumed_at")
     private Instant resumedAt;
+
+    /** 사용자가 지금 지시를 정한 때다. 비어 있으면 누가 정했는지 모르는 지시라 이 작업의 발화는 바깥 서비스를 읽기만 한다. */
+    @Column(name = "user_instructed_at")
+    private Instant userInstructedAt;
+
+    /**
+     * 비서가 적은 지시를 사용자가 아직 확인하지 않았는가다. {@link #userInstructedAt} 이 비어 있는 까닭을 나눈다. 거짓이면서 비어 있으면 기록이 없는 옛 작업이다.
+     */
+    @Column(name = "instruction_unconfirmed", nullable = false)
+    private boolean instructionUnconfirmed;
 
     /** 지켜보기의 처음 부탁과 그 뒤에 바꾼 조건이 담긴 사용자 메시지 번호다. 모르면 null 이고 빈 목록은 저장하지 않는다. */
     @JdbcTypeCode(SqlTypes.JSON)
@@ -528,6 +544,54 @@ public class Task extends AuditedEntity {
     public void edit(
         Long agentId, String title, String instruction, ConversationMode mode, NotifyPolicy notify) {
         apply(agentId, title, instruction, mode, notify);
+    }
+
+
+    /**
+     * 지금 지시를 누가 정했는지 적는다. 지시를 만들거나 저장한 뒤에 부른다. 사용자가 만든 보통 작업만 시각을 갖고 지켜보기와 연결이 만든 작업은 늘 비어 있다
+     * (docs/features/proactive/scheduled-write-permission/design.md 의 「사용자가 정한 지시」).
+     *
+     * @param changed 이번 저장이 지시를 만들거나 바꿨는가
+     */
+    public void instructedBy(InstructionSource source, boolean changed, Instant now) {
+        if (kind != TaskKind.TURN || connectorOrigin != null) {
+            userInstructedAt = null;
+            return;
+        }
+        switch (source) {
+            case SCREEN -> {
+                // 비서가 적은 지시는 이름이나 시각만 고친 저장으로 열지 않는다. 사용자가 그 지시를 보지 않았을 수 있다
+                if (changed || userInstructedAt == null && !instructionUnconfirmed) {
+                    confirmInstruction(now);
+                }
+            }
+            case MESSAGE -> {
+                // 비서가 적은 지시의 일부만 고쳐 달라고 했을 수 있어 화면에서 확인할 때까지 닫아 둔다
+                if (changed && !instructionUnconfirmed) {
+                    userInstructedAt = micros(Objects.requireNonNull(now, "now"));
+                }
+            }
+            case ASSISTANT -> {
+                if (changed) {
+                    userInstructedAt = null;
+                    instructionUnconfirmed = true;
+                }
+            }
+        }
+    }
+
+
+    /** 사용자가 화면에서 지금 지시를 보고 맞다고 확인했다. 이미 정한 지시면 그대로 둔다. */
+    public void instructionConfirmed(Instant now) {
+        if (instructionUnconfirmed) {
+            confirmInstruction(now);
+        }
+    }
+
+
+    private void confirmInstruction(Instant now) {
+        userInstructedAt = micros(Objects.requireNonNull(now, "now"));
+        instructionUnconfirmed = false;
     }
 
 

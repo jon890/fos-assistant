@@ -20,7 +20,7 @@ public record MemoryCollection(String key, String displayName) {
         new MemoryCollection("home", "집"),
         new MemoryCollection("identity", "신원"));
 
-    /** 그룹 목록 끝에 늘 붙는 개인 지식 collection 이다(ADR-20261203 / personal-knowledge). 그룹 설정 줄에 두지 않는다. */
+    /** 그룹 목록 끝에 늘 붙는 개인 지식 collection 이다. 그룹 설정 줄에 두지 않는다. */
     public static final MemoryCollection KNOWLEDGE = new MemoryCollection("knowledge", "개인 지식");
 
     /** 작업 지식 도구와 전용 화면이 다루는 개인 문서다. */

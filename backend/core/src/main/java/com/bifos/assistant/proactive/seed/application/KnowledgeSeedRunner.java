@@ -34,11 +34,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 개인 지식 처음 채우기 작업이다(ADR-20261203 / personal-knowledge). 규칙은 {@code docs/features/proactive/personal-knowledge/design.md} 의
+ * 개인 지식 처음 채우기 작업이다. 규칙은 {@code docs/features/proactive/personal-knowledge/design.md} 의
  * 「처음 채우기(PR1)」 가 갖는다.
  *
  * <p>예약해 돌리지 않는다. 이 트리도 지식 도구를 받아 바로 저장하지만 아래의 끝남 판정은 옛 제안만 센다(ADR-20261204 / memory-auto-save). 테이블과 함께
- * 지우는 일은 테이블 지우기 순서(ADR-20261202 / table-drop-steps)대로 뒤 PR 이 한다.
+ * 지우는 일은 테이블 지우기 순서대로 뒤 PR 이 한다.
  *
  * <p>배포 마이그레이션이 넣은 {@code knowledge_seed} 줄을 한 번에 하나씩 돌린다. 한 차례는 먼저 도는 줄의 살펴보기가 끝났는지 보고 끝났으면 결과를 적는다.
  * 도는 줄이 없을 때만 기다리는 줄 하나를 골라 그 사용자의 기본 비서로 살펴보기 계기 {@code KNOWLEDGE_SEED} 를 연다. 끝남을 사건이 아니라 다음

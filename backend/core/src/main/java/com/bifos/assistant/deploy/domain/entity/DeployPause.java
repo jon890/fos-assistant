@@ -17,7 +17,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
 /**
- * 배포 중 새 실행을 받지 않은 한 번이다(ADR-20261203 / deploy-intake). 칸의 뜻은 {@code backend/docs/data-schema.md} 의 「배포 받지 않기 표」 가 갖는다.
+ * 배포 중 새 실행을 받지 않은 한 번이다(ADR-20261203 / deploy-intake). 상태의 뜻은 {@code docs/features/platform/zero-downtime-deploy/design.md} 의 「상태와 데이터」 가 갖는다.
  *
  * <p>시각은 모두 업무 시각이라 auditing 을 쓰지 않고 {@code DeployIntake} 가 주입된 시계로 적는다.
  */

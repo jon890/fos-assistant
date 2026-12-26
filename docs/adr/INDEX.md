@@ -144,7 +144,7 @@ node scripts/docs/adr-index.ts
 | [ADR-20261204 / agent-boundary](ADR-20261204-agent-boundary.md) | 무엇을 할지는 Hermes 가 정하고 Control Plane 은 할 수 있는 범위를 정한다 | 일을 나누고 맡길 에이전트를 고르는 판단은 Hermes 에서 도는 모델이 한다. | Accepted |
 | [ADR-20261204 / agent-delegate-tools](ADR-20261204-agent-delegate-tools.md) | 다른 에이전트는 Control Plane 의 MCP 도구로 부르고 한도는 서버가 센다 | 모델은 Control Plane 의 도구로 다른 에이전트에게 일을 맡긴다. | Accepted |
 | [ADR-20261204 / api-contracts](ADR-20261204-api-contracts.md) | Control Plane API 는 저장소의 OpenAPI 계약이 원본이고 서버는 API 문서를 내지 않는다 | - | Accepted |
-| [ADR-20261204 / memory-auto-save](ADR-20261204-memory-auto-save.md) | 에이전트가 남기고 지우는 기억은 사람 승인 없이 바로 반영한다 | - | Accepted |
+| [ADR-20261204 / memory-auto-save](ADR-20261204-memory-auto-save.md) | 비서가 남기는 기억은 승인 없이 저장하고, 출처 표시와 되돌리기로 지킨다 | 비서가 남기는 개인 기억과 지식 문서는 어디서 알았든 사람 승인 없이 바로 저장한다. | Accepted |
 | [ADR-20261204 / memory-job-runs](ADR-20261204-memory-job-runs.md) | 하루 기억 정리는 사용자마다 한 번, 쓰고 버리는 session 에서 모든 개인 영역을 본다 | 하루 기억 정리는 기본 비서의 profile 로 돌되 새 Hermes session 을 쓰고, 끝나면 그 session 을 지운다. | Accepted |
 | [ADR-20261204 / memory-topic-document](ADR-20261204-memory-topic-document.md) | 기억과 개인 문서는 주제마다 문서 하나로 보고, 새 테이블 없이 고쳐 쓴다 | 기억과 개인 지식 문서를 「주제 문서」 라는 한 꼴로 다루고, 새 테이블 없이 `memory` 의 줄에서 조건으로 고른다. | Accepted |
 | [ADR-20261204 / task-knowledge](ADR-20261204-task-knowledge.md) | 사이트의 사실은 모두가 쓰는 공용 요령 하나에 두고, 개인은 덧붙일 것만 갖는다 | 사이트를 다루는 요령의 원본은 데이터베이스의 공용 playbook 하나이고, 개인은 공용에 덧대는 overlay 와 사이트가 없는 일의 주제 요령만 갖는다. | Accepted |

@@ -566,7 +566,7 @@ class ProfileApiRouteTest(unittest.TestCase):
         return demo, other
 
     def agent_skill_fixture(self):
-        """`bind_fixture` 의 demo 플러그인에 에이전트용 스킬 둘을 더한다(ADR-20261120 plugin-agent-skills).
+        """`bind_fixture` 의 demo 플러그인에 에이전트용 스킬 둘을 더한다.
 
         `demo-report` 는 요구 env 가 없고 `demo-runner` 는 셸이 `CLAUDE_PLUGIN_ROOT` 를 넘길 때만 설치된다.
         테스트 플러그인은 옛 이름 `connector.json` 을 쓴다. `assistant.json` 을 함께 두면 거절된다.

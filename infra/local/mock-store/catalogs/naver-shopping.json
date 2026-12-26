@@ -33,6 +33,7 @@
         {
           "id": "scent",
           "name": "향",
+          "display": "chips",
           "values": [
             {
               "id": "plain",
@@ -47,6 +48,7 @@
         {
           "id": "lid",
           "name": "뚜껑",
+          "display": "list",
           "values": [
             {
               "id": "soft",
@@ -89,6 +91,7 @@
         {
           "id": "scent",
           "name": "향",
+          "display": "chips",
           "values": [
             {
               "id": "plain",

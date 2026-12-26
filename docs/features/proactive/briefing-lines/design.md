@@ -54,7 +54,7 @@
 | 토스증권 플러그인(`connectors/tossinvest`, PR2) | 줄 도구, `briefing` 선언, 뉴스 안내 글 |
 
 Control Plane 과 대시보드 plugin 은 서비스 이름을 갖지 않는다(rule-65). 선언 칸 이름과 뜻이 일반 플러그인 계약이다.
-새 테이블은 없다. 연결에는 `briefing_enabled`를, 살펴보기에는 `delegate_agent_ids`를 더한다. 두 컬럼의 뜻은 [데이터 스키마](../../../../backend/docs/data-schema.md)에 적는다.
+새 테이블은 없다. 연결에는 `briefing_enabled`를, 살펴보기에는 `delegate_agent_ids`를 더한다. 앞 컬럼의 뜻은 [데이터 스키마](../../../../backend/docs/data-schema.md)에, 뒤 컬럼의 뜻은 [`ProactiveCheck`](../../../../backend/core/src/main/java/com/bifos/assistant/proactive/check/domain/ProactiveCheck.java)에 적는다.
 줄 검사를 대시보드가 아니라 backend 에 두는 까닭은 `call` 이 확인 도구와 선택지 도구에도 쓰는 범용 길이라 결과 모양을 모르기 때문이다. 카탈로그를 읽고 줄을 받는 쪽이 검사한다.
 
 ## 인터페이스와 데이터

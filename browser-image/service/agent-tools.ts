@@ -50,6 +50,13 @@ const MONEY_HANDOFF =
   "그 밖에 누르는 순간 돈이 나가는 단추이거나 돈이 나가는지 불분명하면 browser_page_act 의 마지막 단계에 두고 handoff_required 를 true, handoff_reason 을 payment 로 보낸다. ";
 const HANDOFF_CARD =
   "넘기기 카드는 사용자가 그 단추를 직접 누르게 하는 것이고 승인 카드가 아니다. ";
+/** 필수가 아닌 동의를 비서가 대신 하지 않게 한다. 무엇이 필수인지는 비서가 화면을 읽고 판단하고 서버는 낱말로 막지 않는다. */
+const CONSENT_JUDGMENT =
+  "신청이나 가입에 꼭 필요한 필수 동의는 켠다. 사용자가 말하지 않은 선택 동의와 광고, 소식 수신은 켜지 않고, 전체 동의가 그것까지 켜면 필수 동의를 하나씩 켠다. " +
+  "필수인지 화면으로 알 수 없는 동의는 켜지 말고 사용자에게 묻는다. 구매를 맡은 일에서 고른 판매처의 소식 받기 쿠폰은 그 일의 지시를 따른다. ";
+/** 비밀번호 칸이 있는 신청서의 순서다. 로그인 화면은 로그인 도구가 맡는다. */
+const PASSWORD_FORM =
+  "로그인 화면이 아닌 신청서에 비밀번호 칸이 있으면 그 칸은 사용자가 채운다. 사용자가 신청까지 부탁했으면 채운 뒤에 제출 단추를 한 번만 누르고, 부탁하지 않았으면 제출하지 않는다. ";
 const WRITE_RESULT =
   "쓰기를 마치면 화면이나 조회로 결과를 확인하고 확인한 사실을 한 번만 알린다. ";
 
@@ -269,6 +276,8 @@ export const tools: readonly AgentTool[] = [
       "쓰기를 마치면 browser_page_read 나 조회로 결과를 확인한다. 확인한 사실과 함께 한 번만 알린다. 확인할 수 없으면 그렇게 알린다. " +
       "text 의 \\n 은 편집기와 여러 줄 칸에서 문단 나눔이 되고, " +
       "한 줄 입력 칸에는 넣지 않는다. 체크 칸과 스위치는 지금 checked 가 원하는 상태와 다를 때만 누른다. " +
+      CONSENT_JUDGMENT +
+      PASSWORD_FORM +
       PURCHASE_ACTION +
       HANDOFF_CARD.trimEnd(),
     inputSchema: {
@@ -536,7 +545,7 @@ export const texts: Readonly<Record<string, string>> = {
 
   // 화면은 그대로인데 서버가 보내지 않은 조작
   "act.blocked.message":
-    "화면이 바뀐 것이 아니라 서버가 이 조작을 허락하지 않아 아무것도 하지 않았다. 같은 조작을 다시 부르지 않는다. reason 은 까닭이다. protected_form 은 비밀번호 같은 비밀 칸과 한 양식이라 잠긴 것, payment_screen 과 checkout_page 는 결제 화면, purchase 는 구매로 이어지는 요소, human_only 는 사람만 할 요소, element_missing 은 화면에 없는 요소, link_address 와 page_address 는 열거나 읽을 수 없는 주소, too_large 는 너무 긴 요청, not_allowed 는 그 밖이다.",
+    "화면이 바뀐 것이 아니라 서버가 이 조작을 허락하지 않아 아무것도 하지 않았다. 같은 조작을 다시 부르지 않는다. reason 은 까닭이다. protected_form 은 비밀 칸이거나 그 칸과 한 양식이라 잠긴 것, payment_screen 과 checkout_page 는 결제 화면, purchase 는 구매로 이어지는 요소, human_only 는 사람만 할 요소, element_missing 은 화면에 없는 요소, link_address 와 page_address 는 열거나 읽을 수 없는 주소, too_large 는 너무 긴 요청, not_allowed 는 그 밖이다.",
   "act.blocked.next":
     "element_missing 이면 browser_page_read 로 다시 읽고, too_large 면 단계를 나눈다. 그 밖에는 browser_handoff 로 지금 화면을 넘겨 사용자가 직접 하게 하고 어느 칸을 골라야 하는지 알린다",
   "act.unchecked.message":
@@ -647,6 +656,11 @@ export const texts: Readonly<Record<string, string>> = {
   // 결제를 마친 화면에서 판단이 고른 팝업 단추를 한 번 누른 결과
   "payment_popup.done.message":
     "결제를 마친 화면의 팝업 단추를 한 번 눌렀다. 화면을 다시 읽어 주문 완료 화면인지 본다.",
+  // 비서가 사용자의 화면에서 저장한 것을 사용자가 정한 것으로 읽지 않게 한다
+  "own_service.message":
+    "이 서비스의 화면은 비서가 브라우저로 열거나 읽거나 조작하지 않는다. 다시 부르지 않는다.",
+  "own_service.next":
+    "예약 작업, 할 일, 기억처럼 도구가 있는 일은 그 도구로 하고, 화면에서만 할 수 있는 일은 사용자에게 알린다",
   "plugin_site.connected.message":
     "이 사이트는 {title} 플러그인으로 한다. 이미 연결돼 있으니 그 플러그인 도구로 일을 한다. 브라우저로 열거나 읽지 않았다.",
   "plugin_site.connected.next": "{title} 플러그인 도구로 일을 한다",

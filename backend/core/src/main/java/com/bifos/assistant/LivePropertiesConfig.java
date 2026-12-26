@@ -1,5 +1,6 @@
 package com.bifos.assistant;
 
+import com.bifos.assistant.connector.site.config.OwnServiceProperties;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.chat.nextturn.config.DelegationWakeProperties;
@@ -36,6 +37,12 @@ public class LivePropertiesConfig {
     @Bean
     public LiveProperties<MidTurnProperties> midTurnPropertiesLive(MidTurnProperties value) {
         return LiveProperties.fixed(MidTurnProperties.class, value);
+    }
+
+
+    @Bean
+    public LiveProperties<OwnServiceProperties> ownServicePropertiesLive(OwnServiceProperties value) {
+        return LiveProperties.fixed(OwnServiceProperties.class, value);
     }
 
 

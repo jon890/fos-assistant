@@ -198,8 +198,8 @@ async def _check_config_update(request):
     owner = body.get("sandbox_owner")
     if "sandbox_owner" in body and not (isinstance(owner, str) and SANDBOX_OWNER_RE.match(owner)):
         return _rejected("sandbox_owner 형식이 올바르지 않다")
-    # 도구 저장의 판정은 바꾸지 않는다. 정책에 없는 profile 의 실행 공간 도구 저장은 이 값과 상관없이 거절한다
-    # (ADR-20261120 / no-local-shell). 옛 Control Plane 호환으로 받고, 스크립트 스킬 게시의 skill_root 검사에만 쓴다.
+    # 도구 저장의 판정은 바꾸지 않는다. 정책에 없는 profile 의 실행 공간 도구 저장은 이 값과 상관없이 거절한다.
+    # 옛 Control Plane 호환으로 받고, 스크립트 스킬 게시의 skill_root 검사에만 쓴다.
     require_sandbox = body.get("require_sandbox", False)
     if not isinstance(require_sandbox, bool):
         return _rejected("require_sandbox 는 참 거짓 값이다")

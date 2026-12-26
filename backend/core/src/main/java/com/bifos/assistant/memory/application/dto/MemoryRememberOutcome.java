@@ -15,7 +15,7 @@ public enum MemoryRememberOutcome {
     /** 같은 제목과 본문이 이미 저장돼 있다. */
     ALREADY_KNOWN,
     /**
-     * 같은 글이나 고칠 항목이 있지만 다른 기억이 대체해 실리지 않는다(ADR-20261202 / table-drop-steps).
+     * 같은 글이나 고칠 항목이 있지만 다른 기억이 대체해 실리지 않는다.
      */
     SUPERSEDED_BEFORE,
     /** 같은 글이나 고칠 항목이 보관돼 있다. 아무것도 바꾸지 않았다. */

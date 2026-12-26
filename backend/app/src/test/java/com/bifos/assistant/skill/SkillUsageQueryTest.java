@@ -242,7 +242,7 @@ class SkillUsageQueryTest {
         when(currentUser.require()).thenReturn(kid);
         List<UsageDtos.MySkillUsageView> kidView = controller.mySkillUsage();
 
-        // 둘 다 MEMBER 역할이라 에이전트 코드는 비어 온다(ADR-063).
+        // 둘 다 MEMBER 역할이라 에이전트 코드는 비어 온다.
         assertThat(dadView)
             .containsExactly(
                 new UsageDtos.MySkillUsageView(null, "가족 비서", "shopping", 2, T2, dadSecond.publicId()));

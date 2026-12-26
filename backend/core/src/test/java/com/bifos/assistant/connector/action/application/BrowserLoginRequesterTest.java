@@ -39,6 +39,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.util.concurrent.atomic.AtomicLong;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -387,6 +388,30 @@ class BrowserLoginRequesterTest {
 
         verify(relogin).reload(browser(OWNER.id()), "TAB1");
         verify(actions, never()).saveAndFlush(any());
+    }
+
+
+    @Test
+    @DisplayName("다시 로그인하는 사이 사람이 카드의 화면을 열었으면, 로그인을 마쳤거나 로그인 칸이 없었어도 사람이 쓰는 탭을 새로 고치지 않는다")
+    void openedScreenIsNotReloaded() {
+        AtomicLong opens = new AtomicLong();
+        when(relogin.screenOpens(OWNER.id())).thenAnswer(call -> opens.get());
+        for (ReloginOutcome outcome : List.of(ReloginOutcome.DONE, ReloginOutcome.NO_LOGIN_SCREEN)) {
+            Relogin result = new Relogin(outcome, null, false, "example.com", LoginStep.DONE, null, null);
+            when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenAnswer(call -> {
+                opens.incrementAndGet();
+                return result;
+            });
+            when(relogin.attemptUnattended(browser(OWNER.id()), "TAB1", ORIGIN)).thenAnswer(call -> {
+                opens.incrementAndGet();
+                return result;
+            });
+
+            requester.requestLogin(OWNER, ORIGIN, "TAB1", null);
+            requester.reloginOnly(OWNER, ORIGIN, "TAB1");
+        }
+
+        verify(relogin, never()).reload(any(), anyString());
     }
 
 

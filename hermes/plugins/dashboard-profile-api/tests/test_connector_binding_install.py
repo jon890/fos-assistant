@@ -665,7 +665,7 @@ class ProfileApiConnectorBindingBrowserTest(support.ProfileApiRouteTest):
 
 
 class AgentSkillBindingTest(support.ProfileApiRouteTest):
-    """플러그인의 에이전트용 스킬을 셸 조건과 이름 겹침에 따라 설치하고 맞춘다(ADR-20261120 plugin-agent-skills)."""
+    """플러그인의 에이전트용 스킬을 셸 조건과 이름 겹침에 따라 설치하고 맞춘다."""
 
     def setUp(self):
         super().setUp()

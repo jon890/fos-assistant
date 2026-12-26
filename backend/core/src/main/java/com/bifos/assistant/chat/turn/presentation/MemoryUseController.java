@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 대화의 답마다 그 실행이 본문을 받은 기억을 읽는다(ADR-20261008 / memory-facts).
+ * 대화의 답마다 그 실행이 본문을 받은 기억을 읽는다.
  *
  * <p>누구의 대화인지는 로그인에서만 정한다. 응답은 제목과 범위만 싣고 본문은 싣지 않는다.
  */
@@ -61,7 +61,7 @@ public class MemoryUseController {
 
 
     /**
-     * 「참고한 기억」 항목의 「관련 없음」, 「틀림」 단추다(ADR-20261015 / memory-maintenance). 사건 하나만 남기고 기억 내용은 바꾸지 않는다. 같은
+     * 「참고한 기억」 항목의 「관련 없음」, 「틀림」 단추다. 사건 하나만 남기고 기억 내용은 바꾸지 않는다. 같은
      * 단추를 다시 누르면 사건이 하나 더 남는다.
      */
     @PostMapping("/chat/conversations/{conversationId}/memory-uses/reactions")
@@ -78,7 +78,7 @@ public class MemoryUseController {
 
 
     /**
-     * 작업 과정의 「기억을 떠올렸어요」 줄에 보일 기억 하나다(ADR-20261008 / memory-facts). 본문은 내지 않는다. {@code toolCallIds}
+     * 작업 과정의 「기억을 떠올렸어요」 줄에 보일 기억 하나다. 본문은 내지 않는다. {@code toolCallIds}
      * 로 그 줄을 찾는다.
      */
     private static MemoryUseView view(MemoryUse use) {

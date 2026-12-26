@@ -31,7 +31,7 @@ import java.util.Map;
  * @param controlPlaneOnly Control Plane 에서만 부를 수 있는 도구인가
  * @param secretArguments 기록과 로그에서 값을 가릴 인자의 이름(ADR-20261225 / plugin-secret-arguments). 배열과 객체 안의 같은 이름도
  * 뜻한다. 선언하지 않았으면 빈 목록이고, 선언을 읽을 수 없으면 null 이다
- * @param scheduledWrite 사람이 허용하면 예약 작업에 열어도 되는 쓰기라는 선언. 선언하지 않았거나 읽을 수 없으면 null 이고 닫힌 것이다
+ * @param scheduledWrite 사용자가 시키면 예약 작업이 해도 되는 쓰기라는 선언. 선언하지 않았거나 읽을 수 없으면 null 이고 닫힌 것이다
  */
 public record ConnectorTool(
     String name, String risk, String approval, String title, Boolean grant, List<String> identifiers, String description,

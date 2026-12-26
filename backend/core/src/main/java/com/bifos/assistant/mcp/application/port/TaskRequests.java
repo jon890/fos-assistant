@@ -26,16 +26,21 @@ public interface TaskRequests {
     TaskToolResult read(CurrentUser user, String task);
 
 
-    /** @param originExecutionId 호출자가 검증한 현재 실행 번호. 작업의 에이전트와 대화를 정한다 */
-    TaskToolResult create(CurrentUser user, Long originExecutionId, TaskToolInput input);
+    /**
+     * @param originExecutionId 호출자가 검증한 현재 실행 번호. 작업의 에이전트와 대화를 정한다
+     * @param instructedByPerson 사용자가 직접 쓴 글로만 시작한 루트 실행이 불렀는가. 거짓이면 사용자가 정한 지시로 적지 않는다
+     */
+    TaskToolResult create(CurrentUser user, Long originExecutionId, TaskToolInput input, boolean instructedByPerson);
 
 
     /**
      * @param originExecutionId 호출자가 검증한 현재 실행 번호. 지켜보기의 처음 부탁을 그 대화에서 찾는다
      * @param task 작업 번호나 이름
      * @param unattended 사용자가 없는 실행이 불렀는가. 그 실행은 지켜보기를 고치지 못한다
+     * @param instructedByPerson 사용자가 직접 쓴 글로만 시작한 루트 실행이 불렀는가. 거짓이면 바꾼 지시를 사용자가 정한 것으로 적지 않는다
      */
-    TaskToolResult update(CurrentUser user, Long originExecutionId, String task, TaskToolInput changes, boolean unattended);
+    TaskToolResult update(
+        CurrentUser user, Long originExecutionId, String task, TaskToolInput changes, boolean unattended, boolean instructedByPerson);
 
 
     /**
