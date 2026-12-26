@@ -1150,6 +1150,8 @@ class LoginValueSavingTest {
     void refillingCardMayFinishUntilJudged(LoginStep before) {
         LoginEntry entry = sentByCard(UUID.randomUUID(), BOT);
         entry.step = before;
+        // 앞 제출 뒤의 판단에는 넣을 칸이 없다. 새 화면으로 보고 넣게 한다
+        entry.shown = null;
         Instant later = NOW.plusSeconds(1);
         assertThat(entry.mayFinish(later)).as("다시 내기 전").isFalse();
         List<Boolean> seen = new ArrayList<>();
@@ -1157,17 +1159,48 @@ class LoginValueSavingTest {
             assertThat(each.step).as("넣는 동안 남은 앞 단계").isEqualTo(before);
             seen.add(each.mayFinish(later));
         };
-        when(driver.fill(eq(BROWSER), eq(tab), any(), any(), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(), LoginForm.Progress.FRESH, true));
+        LoginForm.Progress sent = entry.progress;
+        when(driver.fill(eq(BROWSER), eq(tab), any(), any(), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(), sent, true));
         judge.answer.set("{\"login\": true, \"stage\": \"rejected\"}");
         judgesLater = new ArrayList<>();
 
         LoginCardState state = logins.fillAndApply(entry, BROWSER, values(), NOW);
 
+        assertThat(entry.submits).as("값을 두 번 냈다").isEqualTo(2);
         assertThat(seen).containsOnly(true).isNotEmpty();
         assertThat(state.step()).isEqualTo(LoginStep.JUDGING);
         assertThat(entry.mayFinish(later)).as("판정 식이 로그인 칸으로 봤어도 판단이 끝나지 않았다").isTrue();
 
         judgesLater.forEach(Runnable::run);
+        logins.followTab(entry, BROWSER);
+
+        assertThat(entry.step).isEqualTo(LoginStep.REJECTED);
+        assertThat(entry.mayFinish(later)).as("다시 거부됐다").isFalse();
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = LoginStep.class, names = {"CREDENTIALS", "WRONG"})
+    @DisplayName("값을 다시 낸 뒤 화면을 읽지 못해 판단하지 못했으면 다른 카드는 끝날 수 있는 로그인으로 보고, 다시 읽어 거부로 판단하면 세지 않는다")
+    void refilledCardMayFinishWhenScreenIsUnread(LoginStep formStep) {
+        LoginEntry entry = sentByCard(UUID.randomUUID(), BOT);
+        entry.step = LoginStep.REJECTED;
+        // 앞 제출 뒤의 판단에는 넣을 칸이 없다. 새 화면으로 보고 넣게 한다
+        entry.shown = null;
+        Instant later = NOW.plusSeconds(1);
+        LoginScreenDigest screen = elements.digest(BROWSER, "LOGIN1").orElseThrow();
+        followed = each -> when(elements.digest(BROWSER, "LOGIN1")).thenReturn(Optional.empty());
+        LoginForm.Progress sent = entry.progress;
+        when(driver.fill(eq(BROWSER), eq(tab), any(), any(), any())).thenReturn(new Judged(formStep, form(), sent, true));
+        judge.answer.set("{\"login\": true, \"stage\": \"rejected\"}");
+
+        logins.fillAndApply(entry, BROWSER, values(), NOW);
+
+        assertThat(entry.submits).as("값을 두 번 냈다").isEqualTo(2);
+        assertThat(entry.step).as("판정 식의 단계만 있다").isEqualTo(formStep);
+        assertThat(entry.mayFinish(later)).isTrue();
+
+        when(elements.digest(BROWSER, "LOGIN1")).thenReturn(Optional.of(screen));
         logins.followTab(entry, BROWSER);
 
         assertThat(entry.step).isEqualTo(LoginStep.REJECTED);

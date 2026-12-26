@@ -699,8 +699,8 @@ public class BrowserLogins {
             entry.forgetApproval();
         }
         LoginCardState state = unfilled(entry, applied(entry, judged));
-        // 판단이 뒤에서 이어지면 그 판단이 단계를 정할 때 지운다
-        entry.unsettled &= state.step() == LoginStep.JUDGING;
+        // 단계는 판단이 정할 때 지운다. 화면을 읽지 못해 판정 식의 단계만 있으면 남긴다. 판단을 부를 실행이 없는 기록은 판정 식의 단계가 마지막이다
+        entry.unsettled &= entry.judgeOrigin != null;
         return state;
     }
 
