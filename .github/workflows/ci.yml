@@ -64,6 +64,7 @@ jobs:
       js-quality: ${{ steps.paths.outputs.js-quality }}
       gradle-quality: ${{ steps.paths.outputs.gradle-quality }}
       light: ${{ steps.paths.outputs.light }}
+      draft: ${{ steps.pr-label.outputs.draft }}
       already-passed: ${{ steps.paths.outputs.already-passed }}
       browser-related: ${{ steps.related.outputs.run || 'false' }}
       browser-related-specs: ${{ steps.related.outputs.specs }}
@@ -516,13 +517,13 @@ jobs:
   # 판정 규칙과 이름 목록은 scripts/ci/ci-required.ts 가 갖는다. 새 검사 job 은 그 목록과 이 needs 에 함께 넣고,
   # 빠뜨리면 scripts/ci/ci-paths.test.ts 가 실패한다. scripts/ci 만 받아 준비를 줄였다.
   # main push 에서는 돌지 않는다. 브랜치 보호가 읽지 않는 이름이고, 이 실행을 기다리는 이미지 게시가 늦어진다.
-  # Draft 실행은 이름을 바꿔 필수 체크 `required` 를 만들지 않는다. 브랜치 보호는 성공과 건너뜀을 통과로 보지만
+  # Draft 실행은 「검사:전체」 라벨이 있어도 이름을 바꿔 필수 체크 `required` 를 만들지 않는다. Draft 에서는 실제 검증 기록을 보지 않는다. 브랜치 보호는 성공과 건너뜀을 통과로 보지만
   # 없는 체크는 기다리므로, Ready 로 바꾼 뒤 새 실행이 판정을 낼 때까지 머지가 막힌다.
   # 취소된 실행에서도 돌아 `required` 실패로 끝낸다. 시작하지 못한 job 은 이름 식이 풀리지 않은 cancelled 체크로 남는데,
   # 뒤 실행에 같은 이름이 없어 모두 통과한 PR 에서도 실패처럼 계속 보였다(2026-12-24). 시간 초과도 cancelled 로 오므로 취소라고
   # 이름을 바꾸지 않는다. 까닭은 ADR-20261202 의 「취소된 실행의 판정」 이 갖는다.
   required:
-    name: ${{ needs.changes.outputs.light == 'true' && 'draft-checks' || 'required' }}
+    name: ${{ needs.changes.outputs.draft == 'true' && 'draft-checks' || 'required' }}
     needs:
       - changes
       - quality

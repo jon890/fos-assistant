@@ -95,8 +95,12 @@ jobs:
             async function runToRecheck() {
               const { action, changes, pull_request } = context.payload;
               // 절 앞의 글만 고쳤으면 판정이 그대로다. 절이 끝나는 자리는 따지지 않고 뒤의 글이 바뀌면 다시 본다.
-              const record = (body) =>
-                /^ {0,3}#{1,6}\s.*로컬 실제 검증[\s\S]*/m.exec((body ?? '').replace(/<!--[\s\S]*?(?:-->|$)/g, ''))?.[0] ?? '';
+              // 앞의 코드 블록을 여닫으면 절을 찾는지가 달라지므로 그 줄도 견준다.
+              const record = (body) => {
+                const text = (body ?? '').replace(/<!--[\s\S]*?(?:-->|$)/g, '');
+                const at = text.search(/^ {0,3}#{1,6}\s.*로컬 실제 검증/m);
+                return at < 0 ? '' : [...(text.slice(0, at).match(/^ {0,3}(?:`{3,}|~{3,})/gm) ?? []), text.slice(at)].join('\n');
+              };
               if (action === 'edited' && record(changes.body.from) === record(pull_request.body)) {
                 core.notice('실제 검증 기록은 바뀌지 않았다.');
                 return;

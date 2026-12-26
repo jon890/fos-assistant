@@ -42,15 +42,26 @@ export function sections(body: string): string[][] {
   return found;
 }
 
-// `3/3` 처럼 적은 통과 횟수다. 0/3 은 통과한 적이 없고, 2026/12/25 같은 날짜는 횟수가 아니다.
-const PASS_COUNT = /(?<![\d/])[1-9]\d*\s*\/\s*[1-9]\d*(?![\d/])/;
+// `3/3 통과` 처럼 적거나 표의 칸을 `3/3` 으로 시작한 통과 횟수다. 0/3 은 통과한 적이 없다.
+// `12/26 에 확인` 같은 날짜와 섞이지 않게, 글에서는 바로 뒤에 통과라는 말이 있어야 한다.
+const COUNT = String.raw`[1-9]\d*\s*\/\s*[1-9]\d*(?![\d/])`;
+const PASS_COUNT = new RegExp(
+  String.raw`(?<![\d/])${COUNT}\s*(?:번|회)?\s*(?:모두\s*)?통과|^\s*\|.*\|\s*${COUNT}\s*(?:통과\s*)?(?:[|(,.]|$)`,
+  "m",
+);
+const ZERO_COUNT = /(?<![\d/])0\s*\/\s*\d+/;
+const TABLE_ROW = /^\s*\|.*$/gm;
 const EXEMPT = /해당\s*없(?:음|다|습니다)/;
 // 절이 본문의 끝이면 작성 표시가 절 안에 들어온다. 까닭으로 세지 않는다.
 const ATTRIBUTION = /^.*Generated (?:with|by) \[Claude Code\].*$/gm;
 
 function judgeSection(lines: string[]): Verdict {
-  const text = lines.join("\n").replace(ATTRIBUTION, "");
-  if (PASS_COUNT.test(text)) return { pass: true, reason: "통과 횟수가 있다" };
+  const all = lines.join("\n").replace(ATTRIBUTION, "").replace(/[*_`]/g, "");
+  if (PASS_COUNT.test(all)) return { pass: true, reason: "통과 횟수가 있다" };
+  if (ZERO_COUNT.test(all))
+    return { pass: false, reason: "통과 횟수가 0 이다" };
+  // 표의 한 칸에 적은 「해당 없음」 은 그 칸만의 말이다. 면제는 절 전체에 대한 글에서만 받는다.
+  const text = all.replace(TABLE_ROW, "");
   if (!EXEMPT.test(text))
     return { pass: false, reason: "통과 횟수도 「해당 없음」 도 없다" };
   // `해당 없음 (까닭)` 처럼 자리만 남긴 글은 다섯 글자가 안 된다.

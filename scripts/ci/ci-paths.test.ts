@@ -869,6 +869,7 @@ test("CI 는 최초 이벤트의 값 대신 각 시도에서 조회한 라벨과
   );
   assert.ok(changes.includes("PR_DRAFT: ${{ steps.pr-label.outputs.draft }}"));
   assert.match(changes, /light: \$\{\{ steps\.paths\.outputs\.light \}\}/);
+  assert.match(changes, /draft: \$\{\{ steps\.pr-label\.outputs\.draft \}\}/);
   assert.ok(changes.includes("FULL_LABEL: ${{ steps.pr-label.outputs.full }}"));
   assert.doesNotMatch(
     readFileSync(".github/workflows/ci.yml", "utf8"),
@@ -1359,6 +1360,15 @@ test("위험 PR 의 기록을 고치면 끝난 CI 에서 quality 만 다시 돌�
     done,
   );
   assert.deepEqual(await simulateRecheck({ action: "unlabeled" }), done);
+  // 절 앞의 코드 블록을 닫으면 절을 찾을 수 있게 된다.
+  const section = "## 로컬 실제 검증\n\n3/3 통과";
+  assert.deepEqual(
+    await simulateRecheck({
+      from: `\`\`\`bash\nls\n${section}`,
+      body: `\`\`\`bash\nls\n\`\`\`\n${section}`,
+    }),
+    done,
+  );
   // 끝난 직후의 거절은 다시 요청한다.
   assert.deepEqual(await simulateRecheck({ jobRerunFailures: 2 }), done);
   const refused = await simulateRecheck({ jobRerunFailures: 1000 });
@@ -1873,20 +1883,20 @@ test("웹 빌드는 같은 입력의 캐시를 쓰고 캐시가 비면 각 검�
   );
 });
 
-test("Draft 실행은 필수 체크 required 를 만들지 않고, 판정 값이 없거나 Ready 면 required 이름으로 판정한다", () => {
+test("Draft 실행은 전체 검사 라벨이 있어도 필수 체크 required 를 만들지 않고, 판정 값이 없거나 Ready 면 required 이름으로 판정한다", () => {
   const body = workflowJobs().get("required")!;
   const expression =
     /^ {4}name: \$\{\{ (.+) \}\}$/m.exec(body)?.[1] ??
     assert.fail("required 의 이름 식이 없다");
   // GitHub 식의 needs.*.result 를 쓰면 이 테스트의 배열로 바꿔 계산한다.
-  const nameFor = (light?: string, ...results: string[]) =>
+  const nameFor = (draft?: string, ...results: string[]) =>
     new Function(
       "needs",
       "results",
       "contains",
       `return ${expression.replaceAll("needs.*.result", "results")};`,
     )(
-      { changes: { outputs: { light } } },
+      { changes: { outputs: { draft } } },
       results,
       (list: string[], item: string) => list.includes(item),
     );
