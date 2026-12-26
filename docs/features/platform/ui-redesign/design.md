@@ -156,7 +156,7 @@ flowchart LR
 - `GET /api/v1/me` 의 응답에 `themePack` 을 더한다. 늘 오고 고르지 않았으면 `null` 이다.
 - `PUT /api/v1/me/theme-pack` 은 `themePack` 과 선택 칸 `onlyIfUnset` 을 받고 저장된 이름을 돌려준다. `onlyIfUnset` 이 참이면 비어 있을 때만 쓰고, 이미 있으면 있는 값을 돌려준다. 0줄을 바꿨을 때는 잠금 읽기로 다시 읽는다. 같은 트랜잭션의 일반 조회는 다른 기기가 방금 저장한 값을 보지 못할 수 있다.
 - 이름은 소문자 영문, 숫자, 하이픈 32자까지다. 꼴이 틀리면 `VALIDATION_FAILED` 다. 서버가 목록을 확인하면 팩을 더할 때마다 서버를 배포해야 해 REQ6 이 깨진다.
-- `app_user` 에 `VARCHAR(32) NULL` 컬럼 하나를 더하고 전용 쿼리로만 읽고 쓴다. 사용자에 하나씩인 값을 본체에 두는 [데이터 스키마](../../../../backend/docs/data-schema.md)의 규칙과, 다른 저장이 덮지 않게 하는 `push_settings` 의 방식을 따른다.
+- `app_user` 에 `VARCHAR(32) NULL` 컬럼 하나를 더하고 고치는 일은 전용 쿼리로만 한다. 사용자에 하나씩인 값을 본체에 두는 [데이터 스키마](../../../../backend/docs/data-schema.md)의 규칙과, 다른 저장이 덮지 않게 하는 `push_settings` 의 방식을 따른다.
 - 요청자의 행만 바꾼다. 사용자를 가리키는 값은 요청에 없다. 인증을 지난 뒤 사용자가 지워져 바꿀 행이 없으면 `UNAUTHENTICATED` 다.
 
 ## 실패와 일관성
