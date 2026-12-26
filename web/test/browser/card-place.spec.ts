@@ -290,6 +290,8 @@ test.describe("옮겨져도 치던 칸의 초점이 남는다", () => {
     );
     await set({ tasks: [task(1, { movedAfter: LAST })] });
     await expect(moved()).toHaveCount(1);
+    // 초점을 받지 못하는 동안에도 프레임이 여럿 지나간다
+    await page.clock.runFor(100);
     await expect(password).not.toBeFocused();
     await set({ css: "" });
     await settle(page);
