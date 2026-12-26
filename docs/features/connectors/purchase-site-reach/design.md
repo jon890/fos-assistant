@@ -114,7 +114,7 @@ flowchart TD
 | `connector.offer` | 상품 선택, 주문서, 결제 카드를 남긴다. 후보 카드에서 사이트를 정한다(`LastChoiceOffers`) |
 | `connector.payment` | 결제 묶음이 내역 확인으로 닫힐 때 `LastChoiceOffers` 에 알린다(`PaymentFlows.close`) |
 | `connector.handoff`, `connector.action` | 로그인이 끝나면 `SiteLoggedIn` 을 내고, 커밋 뒤 `PurchaseLoginReach` 가 구매 하위 작업이 띄웠거나 함께 기다린 것만 남긴다 |
-| `mcp` | 안내할 사실을 골라 도구 결과에 넣는다(`McpPlanTools`, `McpWorkTools`, 후보 도구) |
+| `mcp` | 안내할 사실을 골라 도구 결과에 넣는다(`PlannedWorks`, `McpDelegateTools`, 후보 도구) |
 | 비서 | 사용자가 말한 사이트를 알아듣고, 주문서를 열었는지 보고하고, 안내 문장을 쓴다 |
 
 서버에 사이트 목록이나 사이트별 분기를 두지 않는다. 사이트는 [`LoginSites`](../../../../backend/core/src/main/java/com/bifos/assistant/browser/login/domain/LoginSites.java)의 등록 도메인으로 정한다. 같은 등록 도메인을 쓰는 여러 판매처는 한 사이트로 본다.
@@ -130,7 +130,7 @@ flowchart TD
 ```
 
 - `stage` 는 `LOGIN`, `ITEM`, `ORDER_SHEET`, `PAY_CARD`, `PAID` 이고 적은 순서가 곧 앞뒤다. 지금보다 뒤 단계일 때만 단계와 시각을 함께 바꾼다.
-- 쓰는 법은 [`SiteNotices`](../../../../backend/core/src/main/java/com/bifos/assistant/user/application/SiteNotices.java)와 같다. 부르는 쪽 트랜잭션에서 사용자 줄을 잠그고 다시 읽은 뒤 고친다. `AppUser` 의 넣기와 고치기에서는 뺀다.
+- 쓰는 법은 [`SiteNotices`](../../../../backend/user/src/main/java/com/bifos/assistant/user/application/SiteNotices.java)와 같다. 부르는 쪽 트랜잭션에서 사용자 줄을 잠그고 다시 읽은 뒤 고친다. `AppUser` 의 넣기와 고치기에서는 뺀다.
 - 사용자마다 사이트 몇십 개뿐이고 사용자와 수명이 같아 [테이블을 늘리지 않는다](../../../../backend/docs/data-schema.md#테이블을-추가하는-기준). 사용자 정리가 줄과 함께 지운다.
 - `site_notices` 에 섞지 않는다. 그 칸은 안내를 보인 사이트의 목록이고, 이 칸은 구매가 어디까지 갔는지를 담는다. 상품과 금액이 없어 암호화하지 않는다. 그룹의 단계를 읽을 때마다 다른 사용자의 키를 여는 구조를 만들지 않으려는 것이다. 운영 조회 계정에서 가리지 않는다.
 
@@ -173,7 +173,7 @@ flowchart TD
 - 기록이 없는 사이트에는 `reached` 가 없다. 사람, 시각, 기록한 사람 수는 어느 경우에도 넣지 않는다.
 - 지시문은 자원 파일 하나(`backend/core/src/main/resources/mcp/purchase-reach.json`)에 둔다. 한 문장으로 알리고 계속 진행한다, 묻거나 멈추지 않는다, 사이트가 여럿이면 한 문장으로 합친다, "처음" 이라거나 누가 했다고 말하지 않는다는 내용이다.
 - 이미 알린 사이트는 `execution_context_source` 의 `PURCHASE_REACH_NOTICE` 줄로 안다. `source_ref` 에는 등록 도메인만 적는다. 메인 실행과 하위 작업 실행이 같은 대화에 속하므로, 맡길 때 알렸으면 후보를 올릴 때 다시 주지 않는다.
-- 맡기기 도구는 하위 작업을 만들기 전에 안내할 사이트를 정해 줄을 남기고, 정한 값을 들고 있다가 결과에 넣는다. `McpWorkTools.delegateSteps` 는 하위 작업을 만든 뒤 `awaitWork` 로 기다렸다가 답하므로, 답할 때 정하면 그사이 올라온 후보가 먼저 사실을 받아 안내가 두 번 나오거나 맡겼다는 답에서 빠진다. 시작 전에 계획을 먼저 보이는 맡기기도 계획을 저장하기 전에 정한다.
+- 맡기기 도구는 하위 작업을 만들기 전에 안내할 사이트를 정해 줄을 남기고, 정한 값을 들고 있다가 결과에 넣는다. `McpDelegateTools.delegateSteps` 는 하위 작업을 만든 뒤 `awaitWork` 로 기다렸다가 답하므로, 답할 때 정하면 그사이 올라온 후보가 먼저 사실을 받아 안내가 두 번 나오거나 맡겼다는 답에서 빠진다. 시작 전에 계획을 먼저 보이는 맡기기도 계획을 저장하기 전에 정한다.
 - 맡기기가 거절되거나 저장에 실패하면 이번에 남긴 줄을 지운다. 다시 맡길 때 안내가 빠지지 않게 하려는 것이다. 하위 작업을 만들거나 계획을 저장한 뒤 예외로 끝나 도구 결과를 돌려주지 못했을 때도 지운다. 기다리는 시간이 지난 것은 결과에 안내가 들어가므로 줄을 둔다.
 - 중지되거나 실패한 실행이 남긴 줄은 알린 것으로 세지 않는다. 답을 중지하면 안내가 든 답이 나오지 않고 [그 답이 만든 일도 그만두므로](../../agent/multi-task-card/design.md), 같은 대화에서 다시 맡길 때 알리려는 것이다. 답이 실패하면 맡긴 일은 계속되므로 그 뒤에 올리는 후보에 알린다. 답 도중에 보낸 새 글은 기다림을 끊지 않는다. 답이 끝난 뒤 보내거나 같은 실행에 더하고, 멈추라는 글이면 중지와 같다.
 - 사이트를 정하고 줄을 남기는 일은 사용자 줄을 잠근 짧은 트랜잭션 하나로 한다. 같은 대화의 두 실행이 함께 정해도 한쪽만 사실을 받는다. 기다리는 동안에는 잠그지 않는다.

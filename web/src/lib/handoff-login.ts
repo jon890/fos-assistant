@@ -8,6 +8,7 @@ import {
   type LoginChoice,
   type LoginCodeRequest,
 } from "./handoff-login-steps.ts";
+import { loginFace, loginTarget, type LoginFaceState } from "./login-face.ts";
 
 /**
  * 로그인 카드의 칸 API(`/api/chat/conversations/:id/handoffs/:handoffId/login`)가 돌려주는 상태다.
@@ -71,6 +72,8 @@ export type LoginApproval = {
 export type LoginProvider = {
   site: string;
   siteName: string;
+  /** 공개로 확인한 제공자 이름이다. 이름표나 도메인과 같으면 없다. 카드의 이름은 `loginFace` 가 고른다 */
+  publicSiteName?: string;
   name: string;
   faviconDataUri?: string;
   /** `site` 가 고른 단추의 서비스인지 서버가 확인하지 못했으면 `true` 다. 카드가 실제 도메인을 보인다. */
@@ -81,7 +84,10 @@ export type LoginCardState = {
   site: string;
   /** 카드 색을 고르는 이름표의 주소다. 옛 서버에는 없다. */
   markSite?: string;
+  /** 이름표이고, 이름표가 없으면 등록 도메인이다. */
   siteName: string;
+  /** 공개로 확인한 사이트 이름이다. 이름표나 도메인과 같으면 없다. 카드의 이름은 `loginFace` 가 고른다. */
+  publicSiteName?: string;
   faviconDataUri?: string;
   step: LoginStep;
   fields: LoginField[];
@@ -121,24 +127,14 @@ export type LoginCardState = {
   siteMessage: string | null;
   /** 사이트가 받지 않은 카드 값을 카드가 닫힐 때 확인 안 됨으로 저장할 것이면 `unverified` 다. 아직 저장한 것은 아니다. */
   saved: "unverified" | null;
-  /** 이 로그인의 값을 저장하는지다. 없으면 `null` 이고 저장 안내를 보이지 않는다. */
-  valueSaving: LoginValueSaving | null;
+  /** 이 로그인의 아이디와 비밀번호를 저장하는가. 응답에 없으면 거짓이고 저장 안내를 보이지 않는다. */
+  savesLogin: boolean;
   /** 사람 할 일(`HUMAN`)의 방식을 판단이 쓴 글이다(예: 휴대폰 앱 승인). 그 밖이거나 옛 서버면 `null` 이다. */
   humanMethod: string | null;
   /** 사람 할 일(`HUMAN`)에서 판단이 고른 그 화면의 이름 글이다. 카드 제목이 화면 글 그대로 무엇이 떴는지를 보인다. 없으면 `null` 이다. */
   humanTitle: string | null;
   /** 승인 화면 밖의 사람 할 일에서 판단이 고른 화면 단추다. 누르면 그 번호로 `action` 을 부른다. */
   choices: LoginApprovalAction[];
-};
-
-/**
- * 받은 아이디와 비밀번호를 저장하는지다. `unknown` 은 화면을 아직 판단하지 않아 모른다. `storedUnused` 는 전에 저장한 값이 있는데 넣지
- * 않았다는 뜻이다(docs/features/connectors/card-statement/design.md 의 「화면을 읽기 전에 뜨는 카드」).
- */
-export type LoginValueSaving = {
-  state: (typeof SAVING_STATES)[number];
-  reason: (typeof SAVING_REASONS)[number] | null;
-  storedUnused: boolean;
 };
 
 /** 접힌 줄에 보일 누른 종류다. 계약은 설계 「PR11 접힌 줄과 서버 단계」 가 갖는다. */
@@ -188,19 +184,19 @@ const HINTS = [
  * 이름(`providerName`)을 따로 받는다.
  */
 export function workingText(
-  state: Pick<LoginCardState, "siteName" | "provider">,
+  state: LoginFaceState,
   working: LoginWorking,
   providerName?: string | null,
 ): string {
   switch (working) {
     case "credentials":
-      return `${state.siteName || "사이트"} 로그인 정보를 확인했어요. 로그인해 볼게요.`;
+      return `${loginFace(state).name || "사이트"} 로그인 정보를 확인했어요. 로그인해 볼게요.`;
     case "code":
       return "인증번호를 확인했어요. 로그인해 볼게요.";
     case "answer":
       return "입력한 내용을 확인했어요. 로그인해 볼게요.";
     case "provider":
-      return `${state.provider?.siteName ?? providerName ?? "간편"} 로그인을 확인했어요. 로그인해 볼게요.`;
+      return `${state.provider ? loginFace(state).name : (providerName ?? "간편")} 로그인을 확인했어요. 로그인해 볼게요.`;
     case "consent":
       return "동의를 확인했어요. 계속해 볼게요.";
     case "account":
@@ -228,12 +224,12 @@ export function pressedWorking(fields: readonly LoginField[]): LoginWorking {
   return fields.includes("code") ? "code" : "answer";
 }
 
-/** 사이트 거부 문장이다(스펙 DECISION120). 문구가 있으면 콜론 뒤에 그대로 붙인다. */
+/** 사이트 거부 문장이다(스펙 DECISION120). 사이트는 `이름 (주소)` 로 부르고(스펙 REQ41), 문구가 있으면 콜론 뒤에 그대로 붙인다. */
 export function rejectedText(
-  siteName: string,
+  state: LoginFaceState,
   siteMessage: string | null,
 ): string {
-  const refused = `${siteName || "사이트"} 사이트가 로그인을 받지 않았어요`;
+  const refused = `${loginFace(state).address || "사이트"} 사이트가 로그인을 받지 않았어요`;
   return siteMessage ? `${refused}: ${siteMessage}` : `${refused}.`;
 }
 
@@ -250,8 +246,6 @@ const USES = [
 /** 승인 단추 글의 글자 상한이다. Control Plane 이 요소 글을 자르는 길이와 같다. */
 const ACTION_LABEL_LENGTH = 80;
 const FIELDS = ["username", "password", "code", "answer", "captcha"] as const;
-const SAVING_STATES = ["saved", "not_saved", "unknown"] as const;
-const SAVING_REASONS = ["financial", "unjudged"] as const;
 const NOTICES: readonly LoginNotice[] = [
   "wrong",
   "saved",
@@ -343,10 +337,8 @@ function safeActions(value: unknown): LoginApprovalAction[] | undefined {
 function safeProvider(value: unknown): LoginProvider | null | undefined {
   if (value === undefined || value === null) return null;
   if (typeof value !== "object") return undefined;
-  const { site, siteName, name, faviconDataUri, confirmSite } = value as Record<
-    string,
-    unknown
-  >;
+  const { site, siteName, publicSiteName, name, faviconDataUri, confirmSite } =
+    value as Record<string, unknown>;
   if (
     !isText(site, 253) ||
     !isText(siteName, 253) ||
@@ -357,28 +349,21 @@ function safeProvider(value: unknown): LoginProvider | null | undefined {
     site,
     siteName,
     name,
+    ...safePublicName(publicSiteName),
     ...safeFavicon(faviconDataUri),
     ...(confirmSite === true ? { confirmSite } : {}),
   };
+}
+
+/** 공개 이름은 화면 표시라 모양이 다르면 카드를 버리지 않고 그 이름만 뺀다. 글의 규칙은 `loginFace` 가 본다. */
+function safePublicName(value: unknown) {
+  return isText(value, 253) ? { publicSiteName: value } : {};
 }
 
 /** Control Plane의 PNG 24 KiB 상한을 base64 주소 길이로 검사한다. */
 function safeFavicon(value: unknown) {
   const maxLength = "data:image/png;base64,".length + ((24 * 1024) / 3) * 4;
   return isLoginPngDataUri(value, maxLength) ? { faviconDataUri: value } : {};
-}
-
-/** 저장 안내만 정하는 칸이라 모양이 달라도 카드를 버리지 않는다. 저장한다고 잘못 알리지 않게 안내 없이 그린다. */
-function safeValueSaving(value: unknown): LoginValueSaving | null {
-  if (typeof value !== "object" || value === null) return null;
-  const row = value as Record<string, unknown>;
-  const state = SAVING_STATES.find((known) => known === row.state);
-  if (!state || typeof row.storedUnused !== "boolean") return null;
-  return {
-    state,
-    reason: SAVING_REASONS.find((known) => known === row.reason) ?? null,
-    storedUnused: row.storedUnused,
-  };
 }
 
 /** 응답의 모양을 보고 계약 안이면 그 값을, 아니면 `null` 을 돌려준다. */
@@ -436,6 +421,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     site: row.site,
     siteName: row.siteName,
     ...(typeof row.markSite === "string" ? { markSite: row.markSite } : {}),
+    ...safePublicName(row.publicSiteName),
     ...safeFavicon(row.faviconDataUri),
     step: row.step as LoginStep,
     fields: fields as LoginField[],
@@ -456,7 +442,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     working: working as LoginWorking | null,
     siteMessage: siteMessage as string | null,
     saved: saved as "unverified" | null,
-    valueSaving: safeValueSaving(row.valueSaving),
+    savesLogin: row.savesLogin === true,
     humanMethod: humanMethod as string | null,
     humanTitle: humanTitle as string | null,
     choices,
@@ -534,46 +520,6 @@ export function hintText(state: LoginCardState): string | null {
     : null;
 }
 
-/**
- * 비밀번호 칸 아래에 둘 저장 안내다. 저장하는 로그인일 때만 저장한다고 말하고, 화면을 판단하기 전이면 금융 사이트가 아닐 때만 저장한다고
- * 한다. 금융 사이트면 저장하지 않는다고 말한다. 그 밖에 저장하지 않으면(사용자가 끈 스위치) 안내가 없다.
- */
-export function savingText(state: LoginCardState): string | null {
-  if (state.valueSaving?.state === "saved")
-    return "로그인 정보를 저장해 다음부터 자동으로 로그인해요.";
-  if (state.valueSaving?.state === "unknown")
-    return "금융 사이트가 아니면 다음에 다시 쓰게 저장해요.";
-  return state.valueSaving?.reason === "financial"
-    ? "금융 사이트라 저장하지 않고 이번 로그인에만 써요."
-    : null;
-}
-
-/** 전에 저장한 값을 넣지 않은 카드의 안내다. 금융 사이트로 판단했을 때만 그 까닭을 말한다. */
-export function storedUnusedText(state: LoginCardState): string | null {
-  if (!state.valueSaving?.storedUnused) return null;
-  return state.valueSaving.reason === "financial"
-    ? "금융 사이트라 저장한 값을 넣지 않았어요."
-    : "저장한 값을 넣지 않았어요.";
-}
-
-/** 끝난 로그인의 저장 안내다. 저장했는지 알릴 것이 없으면 `null` 이다. */
-export function doneSavingText(state: LoginCardState): string | null {
-  // 원래 사이트와 간편 로그인 계정 가운데 어느 쪽이 금융 사이트인지 응답이 알리지 않으므로 단정하지 않는다
-  if (
-    state.valueSaving?.state === "saved" &&
-    state.valueSaving.reason === "financial"
-  )
-    return "금융 사이트의 로그인 정보는 저장하지 않고, 다른 로그인 정보만 저장했어요.";
-  if (state.notice === "saved" || state.notice === "save_unavailable")
-    return loginCardText(state);
-  if (state.valueSaving?.state !== "not_saved") return null;
-  if (state.valueSaving.reason === "financial")
-    return "금융 사이트라 저장하지 않았어요.";
-  return state.valueSaving.reason === "unjudged"
-    ? "로그인 정보를 저장하지 않았어요."
-    : null;
-}
-
 /** 단계와 직전 결과로 카드에 보일 안내다. 모델이 쓴 글로 그리지 않는다(설계 DECISION19). */
 export function loginCardText(state: LoginCardState): string | null {
   if (state.notice === "relogging")
@@ -615,11 +561,10 @@ export function loginCardText(state: LoginCardState): string | null {
     return "로그인 화면을 찾지 못했어요. 화면에서 직접 로그인하거나, 이미 마쳤으면 「로그인을 마쳤어요」를 눌러 주세요.";
   if (state.step === "WORKING") return workingLineText(state);
   if (state.step === "REJECTED" && state.hint === "no_response")
-    return `${state.siteName || "사이트"} 사이트가 응답하지 않아요. 잠시 뒤 다시 해 보기를 눌러 주세요.`;
+    return `${loginFace(state).address || "사이트"} 사이트가 응답하지 않아요. 잠시 뒤 다시 해 보기를 눌러 주세요.`;
   if (state.step === "REJECTED" && state.hint === "no_response_blocked")
-    return `${state.siteName || "사이트"} 사이트가 응답하지 않아요. 화면에서 직접 확인해 주세요.`;
-  if (state.step === "REJECTED")
-    return rejectedText(state.siteName, state.siteMessage);
+    return `${loginFace(state).address || "사이트"} 사이트가 응답하지 않아요. 화면에서 직접 확인해 주세요.`;
+  if (state.step === "REJECTED") return rejectedText(state, state.siteMessage);
   return null;
 }
 
@@ -629,7 +574,7 @@ export type LoginCallResult =
 
 /** 카드가 값을 받는다고 보이는 사이트다. 간편 로그인의 계정 화면이면 계정 사이트다. */
 export function shownLoginSite(state: LoginCardState): string {
-  return state.provider?.site ?? state.site;
+  return loginTarget(state).site;
 }
 
 /**

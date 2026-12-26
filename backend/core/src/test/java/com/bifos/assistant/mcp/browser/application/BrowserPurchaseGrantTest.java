@@ -61,7 +61,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.orchestration.application.DelegationOutput;
+import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -398,10 +398,22 @@ class BrowserPurchaseGrantTest {
         when(preparation.bind(execution, "T1", Instant.EPOCH, "S1", true)).thenReturn(Optional.of(new Bound(null, 1L, "T1", Instant.EPOCH, "S1")));
         var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false, List.of(), false, "S1", "S1", false, false),
             null, PRODUCT, "1");
-        when(tabs.readAssigned(eq(browserKey), any(), any(), eq("T1"), eq(Instant.EPOCH))).thenReturn(seen.with(alert("둘째")));
+        when(tabs.readAssigned(eq(browserKey), any(), any(), eq("T1"), eq(Instant.EPOCH), any())).thenReturn(seen.with(alert("둘째")));
 
-        assertThat(gate.assignedRead(caller, seen.with(alert("첫째")), List.of()).dialogs().closed()).extracting(PageDialog::message)
+        assertThat(gate.assignedRead(caller, seen.with(alert("첫째")), List.of(), null).dialogs().closed()).extracting(PageDialog::message)
             .containsExactly("첫째", "둘째");
+
+        // 이어 읽을 위치를 다시 읽기에 넘기고, 다음 위치는 버린 앞 읽기가 아니라 돌려준 읽기의 것이다
+        String place = "0a1b2c3d-19990";
+        when(tabs.readAssigned(eq(browserKey), any(), any(), eq("T1"), eq(Instant.EPOCH), eq(place)))
+            .thenReturn(rest(seen, new ScreenRead.TextRest("0a1b2c3d-39980", false, false)));
+        var thrown = rest(seen, new ScreenRead.TextRest("ffffffff-19990", true, false));
+        assertThat(gate.assignedRead(caller, thrown, List.of(), place).textRest()).isEqualTo(new ScreenRead.TextRest("0a1b2c3d-39980", false, false));
+    }
+
+
+    private static ScreenRead rest(ScreenRead seen, ScreenRead.TextRest rest) {
+        return new ScreenRead(seen.tabId(), seen.read(), null, seen.documentUrl(), seen.documentOpened(), null, PageDialogs.NONE, rest);
     }
 
 
@@ -445,7 +457,7 @@ class BrowserPurchaseGrantTest {
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.PAGE_WAITING, 0, "T1"));
         var waiting = gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
         assertThat(waiting.body()).containsEntry("status", "page_waiting");
-        assertThat(waiting.body().get("message").toString()).contains("아직 답하지 않아");
+        assertThat(waiting.body().get("message").toString()).contains("이번 조작은 하지 않았다", "아직 답하지 않아");
         verify(submissions, times(2)).notSent(execution, claim);
 
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1").with(alert("쿠폰을 적용했습니다")));
@@ -935,6 +947,45 @@ class BrowserPurchaseGrantTest {
         }
         verifyNoInteractions(acts);
         verify(submissions, never()).claim(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("결제를 보내고 결과를 기다리는 동안 앱에 넣을 코드가 보이면 인증 화면 표시가 없어도 결제 인증으로 보아 비서가 확인을 누르지 않는다")
+    void codeScreenWhileAwaitingResultIsPaymentAuthentication() {
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var submissions = mock(PurchaseSubmissions.class);
+        var gate = boundGate(execution, mock(BrowserPageActs.class), submissions, new BrowserToolSites(), UUID.randomUUID());
+        var code = clickScreen(Map.of("ref", "e1", "kind", "input", "label", "", "readonly", true, "shown_code", "1234567"));
+
+        assertThat(gate.paymentAuthentication(caller, code)).isFalse();
+        when(submissions.awaitingResult(execution)).thenReturn(true);
+        assertThat(gate.paymentAuthentication(caller, code)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("맡긴 주문서에 본인 확인을 마친 인증번호 칸이 남아 있어도 결제 인증으로 보지 않는다")
+    void finishedVerificationOnOrderSheetIsNotPaymentAuthentication() {
+        var caller = clickCaller(mock(AgentExecution.class));
+        var preparation = mock(PurchasePreparationGrants.class);
+        when(preparation.allows(anyLong(), any(), any())).thenReturn(true);
+        var grants = mock(PurchaseTabGrants.class);
+        when(grants.find(any(), any(), eq("T1"))).thenReturn(Optional.of(GRANT));
+        var gate = new BrowserPurchaseGrant(grants, preparation, mock(BrowserTabControl.class), null, RESOURCES, mock(DelegationOutput.class),
+            mock(PurchaseSubmissions.class), new BrowserToolSites());
+
+        for (var done : List.of("disabled", "readonly")) {
+            var sheet = codeScreen(Map.of("ref", "e1", "kind", "input", "label", "인증번호", done, true, PageRead.SHOWN_CODE, "787878"));
+            assertThat(gate.available(caller, sheet)).isTrue();
+            assertThat(gate.paymentAuthentication(caller, sheet)).as(done).isFalse();
+        }
+    }
+
+
+    private static ScreenRead codeScreen(Map<String, Object> code) {
+        return new ScreenRead("T1", clickScreen(code).read(), null, PRODUCT, "1");
     }
 
 

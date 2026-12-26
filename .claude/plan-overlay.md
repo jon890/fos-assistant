@@ -5,7 +5,7 @@
 | 값 | 값 |
 | --- | --- |
 | 패키지 클래스 상한 | `30` |
-| 패키지 클래스 대상 | `backend/core/src/main/java/**/application/*.java`, `backend/admin/src/main/java/**/application/*.java`, `backend/app/src/main/java/**/application/*.java` |
+| 패키지 클래스 대상 | `backend/shared/src/main/java/**/application/*.java`, `backend/user/src/main/java/**/application/*.java`, `backend/core/src/main/java/**/application/*.java`, `backend/quality/src/main/java/**/application/*.java`, `backend/admin/src/main/java/**/application/*.java`, `backend/app/src/main/java/**/application/*.java` |
 | 느린 e2e | `web/test/browser/**/*.spec.ts` |
 
 ## 저장소 배치

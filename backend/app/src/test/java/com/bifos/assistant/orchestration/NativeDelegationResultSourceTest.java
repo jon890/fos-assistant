@@ -11,7 +11,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.delivery.application.dto.ResultOrigin;
-import com.bifos.assistant.orchestration.application.NativeDelegationResultSource;
+import com.bifos.assistant.orchestration.trace.application.NativeDelegationResultSource;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.NativeResultFixtures;

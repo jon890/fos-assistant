@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.dto.PageActLog;
+import com.bifos.assistant.browser.application.dto.PageActBlock;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
@@ -63,8 +64,37 @@ class McpBrowserActPlanTest {
         var plan = new McpBrowserActPlan(RESOURCES, null, held.getBeanProvider(PaymentHandoffGuard.class), null);
 
         assertThat(String.valueOf(plan.paymentHeld(caller(7L)).orElseThrow())).contains("payment_handoff_open", "결제 화면을 마칠 때까지");
+        assertThat(plan.paymentHeld(caller(7L)).orElseThrow()).as("사람이 마치면 풀리는 상태다").containsEntry("isError", false);
         assertThat(plan.paymentHeld(caller(8L))).isEmpty();
         assertThat(PLAN.paymentHeld(caller(7L))).as("결제 묶음 구현이 없으면 막지 않는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("비밀 칸과 한 양식이라 보내지 않은 조작이면 화면이 바뀌었다고 하지 않고 까닭을 알리며, 다시 부르지 말고 사용자에게 넘기라고 한다")
+    void tellsWhyActWasBlocked() {
+        var acts = Mockito.mock(BrowserPageActs.class);
+        Mockito.when(acts.act(Mockito.any(), Mockito.any(PageActScreen.class), Mockito.any(), Mockito.any(), Mockito.anyBoolean(), Mockito.any()))
+            .thenReturn(PageActResult.blocked("T1", PageActBlock.PROTECTED_FORM));
+
+        String reply = String.valueOf(PLAN.execute(acts, null, caller(7L), new BrowserActRequest("T1", "s", "신청서", "example.com", List.of(), null, false, null),
+            null, PageActScreen.unread("T1", List.of()), cover -> cover));
+
+        assertThat(reply).contains("isError=true", "act_blocked", "protected_form", "같은 조작을 다시 부르지 않는다", "browser_handoff").doesNotContain("screen_changed");
+    }
+
+
+    @Test
+    @DisplayName("결제 화면인지 지금 확인하지 못해 보내지 않은 조작이면 결제 화면이라고 하지 않고, 화면을 다시 읽고 한 번만 더 하라고 한다")
+    void tellsToRetryWhenCheckoutIsUnchecked() {
+        var acts = Mockito.mock(BrowserPageActs.class);
+        Mockito.when(acts.act(Mockito.any(), Mockito.any(PageActScreen.class), Mockito.any(), Mockito.any(), Mockito.anyBoolean(), Mockito.any()))
+            .thenReturn(PageActResult.blocked("T1", PageActBlock.CHECKOUT_UNCHECKED));
+
+        String reply = String.valueOf(PLAN.execute(acts, null, caller(7L), new BrowserActRequest("T1", "s", "신청서", "example.com", List.of(), null, false, null),
+            null, PageActScreen.unread("T1", List.of()), cover -> cover));
+
+        assertThat(reply).contains("isError=true", "act_unchecked", "browser_page_read", "한 번만 더").doesNotContain("act_blocked", "checkout_page", "browser_handoff");
     }
 
 

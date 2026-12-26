@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.turn.application;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,12 +38,39 @@ public class TurnQuestions {
      * @param userId 그 실행의 사용자
      */
     public Optional<String> questionOf(Long executionId, Long userId) {
+        return question(executionId, userId).map(ChatMessage::content);
+    }
+
+
+    /**
+     * 그 질문 가운데 사용자의 말이다. 비서가 쓴 제안의 시작 글을 뺀다({@link ChatMessage#saidByUser}). 사용자가 무엇이라고 했는지를 근거로 허락하는 도구는
+     * {@link #questionOf} 대신 이것을 본다. 사람이 시작한 실행인지만 보는 곳은 {@link #questionOf} 를 본다.
+     */
+    public Optional<String> saidByUser(Long executionId, Long userId) {
+        return question(executionId, userId).flatMap(ChatMessage::saidByUser);
+    }
+
+
+    /**
+     * 옮긴 글이 그 질문 가운데 사용자가 직접 쓴 글에 그대로 있는가. 단추나 서버가 대신 넣은 글과 답장으로 집은 글은 직접 쓴 글이 아니다({@link ChatMessage#typed}).
+     * 입력창에 붙여 넣은 글은 직접 쓴 글과 따로 저장하지 않아 여기서 가리지 못한다.
+     *
+     * @param quote 모델이 옮긴 글. 없거나 빈 글이면 거짓이다
+     */
+    public boolean typedInQuestion(Long executionId, Long userId, @Nullable String quote) {
+        if (quote == null || quote.isBlank()) {
+            return false;
+        }
+        return question(executionId, userId).stream().flatMap(message -> message.typed().stream()).anyMatch(text -> text.contains(quote.strip()));
+    }
+
+
+    private Optional<ChatMessage> question(Long executionId, Long userId) {
         return questions
             .messageIdOf(executionId)
             .flatMap(messages::findById)
             .filter(message -> message.role() == MessageRole.USER)
-            .filter(message -> Objects.equals(message.senderUserId(), userId))
-            .map(ChatMessage::content);
+            .filter(message -> Objects.equals(message.senderUserId(), userId));
     }
 
 
@@ -51,11 +80,31 @@ public class TurnQuestions {
      *
      * @param since 이 시각 뒤의 메시지만 본다. null 이면 대화 전체다
      */
-    public boolean repliedToTransfer(Long conversationId, Instant since) {
+    private boolean repliedToTransfer(Long conversationId, Instant since) {
         List<Long> picked = since == null
             ? messages.findReplyMessageIdsOf(conversationId)
             : messages.findReplyMessageIdsSince(conversationId, since);
         return !picked.isEmpty() && messages.findAllById(picked).stream().anyMatch(RoomLines::isTransfer);
+    }
+
+
+    /**
+     * 도구를 부르지 않고도 바깥 글이 그 대화의 입력에 들어왔는가. 옮긴 줄에 답장했거나, 비서가 쓴 제안의 시작 글을 사용자가 눌러 보낸 때다. 제안은 다른
+     * 대화에서 메일이나 웹을 읽은 실행이 쓴 글일 수 있어, 사용자가 직접 한 말로 보지 않는다.
+     *
+     * @param since 이 시각 뒤의 메시지만 본다. null 이면 대화 전체다
+     */
+    public boolean outsideTextArrived(Long conversationId, Instant since) {
+        return repliedToTransfer(conversationId, since) || startedFromProposal(conversationId, since);
+    }
+
+
+    private boolean startedFromProposal(Long conversationId, Instant since) {
+        List<ChatMessage> sent = since == null
+            ? messages.findByConversationIdAndRoleAndSentPartsIsNotNull(conversationId, MessageRole.USER)
+            : messages.findByConversationIdAndRoleAndSentPartsIsNotNullAndCreatedAtGreaterThanEqual(conversationId, MessageRole.USER, since);
+        return sent.stream().filter(message -> message.sentParts() != null)
+            .anyMatch(message -> message.sentParts().resumes().stream().anyMatch(ResumeRef::writtenByAssistant));
     }
 
 

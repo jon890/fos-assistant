@@ -29,8 +29,8 @@ import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
 import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
-import com.bifos.assistant.orchestration.application.dto.SubtaskStopResult;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskStopResult;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -279,7 +279,8 @@ public class HandoffButtons {
             String notDone = siteBlocked ? named(siteReference, LOGIN_BLOCKED) : unconfirmed ? named(siteReference, LOGIN_UNCONFIRMED) : null;
             String text = screenNote.map(note -> notDone != null ? notDone + " " + note + " 사용자에게 그 까닭도 알려 주세요."
                 : "[" + siteReference + "] 사용자가 확인 카드를 마쳤어요. " + note + " 지금 화면을 다시 읽고 할 수 있는 데부터 이어 가세요. 사용자에게 그 까닭도 알려 주세요.")
-                .orElseGet(() -> notDone != null ? notDone : need.doneFor(siteReference));
+                .orElseGet(() -> notDone != null ? notDone : handoffs.simpleAuthRefusal(action).map(refused -> named(siteReference, refused))
+                    .orElseGet(() -> need.doneFor(siteReference)));
             LoginContinuationRequest request = new LoginContinuationRequest(user, conversationId, action.originExecutionId(), text, () -> {
                 boolean didClose = handoffs.close(action, false, closed);
                 if (didClose) {

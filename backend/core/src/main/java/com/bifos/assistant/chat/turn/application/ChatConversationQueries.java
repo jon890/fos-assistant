@@ -19,7 +19,7 @@ import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
+import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
 import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
 import com.bifos.assistant.usage.execution.application.port.ConnectorToolNames;
 import com.bifos.assistant.usage.execution.domain.InternalValuePolicy;
@@ -52,7 +52,7 @@ class ChatConversationQueries {
     private final ConversationRepository conversations;
     private final ConversationAccess access;
     private final MessagePages pages;
-    private final ExecutionRecorder executions;
+    private final ExecutionAgentQuery executions;
     private final ExecutionEventRepository executionEvents;
     private final AgentExecutionRepository executionRepository;
     private final AttachmentService attachments;

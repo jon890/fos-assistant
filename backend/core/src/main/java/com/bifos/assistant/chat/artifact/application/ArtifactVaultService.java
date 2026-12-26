@@ -22,6 +22,7 @@ import com.bifos.assistant.chat.artifact.infra.ChatArtifactRepository;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.user.application.port.UserPurgeVault;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.time.Clock;
@@ -60,7 +61,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @Slf4j
 @RequiredArgsConstructor
-public class ArtifactVaultService {
+public class ArtifactVaultService implements UserPurgeVault {
 
     private static final int LOCK_COUNT = 64;
     private static final int VAULT_SLOTS = 2;
@@ -138,9 +139,13 @@ public class ArtifactVaultService {
         if (!type.matches(bytes)) {
             throw unsupported("this file does not match its kind");
         }
-        // 실행 공간과 대화 폴더의 같은 상대 경로가 한 건으로 묶이지 않게 지문의 경로를 나눈다. 가져온 행은 대화 번호가 null 이다.
+        // 실행 공간과 대화 폴더, 브라우저의 같은 상대 경로가 한 건으로 묶이지 않게 지문의 경로를 나눈다. 가져온 행은 대화 번호가 null 이다.
         String fingerprint = ArtifactVaultBodies.fingerprint(
-            conversationId, origin == VaultOrigin.PUT ? normalized : "/workspace/" + normalized, bytes);
+            conversationId, switch (origin) {
+                case PUT -> normalized;
+                case PUT_WORKSPACE, IMPORT_WORKSPACE -> "/workspace/" + normalized;
+                case PUT_BROWSER -> "/browser/" + normalized;
+            }, bytes);
         return withSlot(wait, () -> locked(ownerUserId, fingerprint, true, true, existing -> {
             if (rows.sumVaultBytes(ownerUserId) + bytes.length > properties.userQuotaBytes()) {
                 throw new ApiException(ErrorCode.ARTIFACT_VAULT_FULL, "the vault of this user is full");
@@ -339,6 +344,7 @@ public class ArtifactVaultService {
      *
      * @return 지운 행 수
      */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int purgeUser(Long ownerUserId) {
         return rows.deleteAllVaultOf(ownerUserId);

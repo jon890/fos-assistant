@@ -15,6 +15,7 @@ import java.io.ByteArrayInputStream;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.SocketTimeoutException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.RejectedExecutionException;
@@ -64,7 +65,7 @@ class GlobalExceptionHandlerLogTest {
     @ValueSource(ints = {403, 404, 429, 500, 503})
     @DisplayName("외부 사진 서버가 200 이 아닌 HTTP 응답을 주면 기존 502 응답과 오류 코드를 유지하고 WARN 으로 남긴다")
     void externalImageHttpRejectionIsWarn(int status) {
-        var properties = new LinkImageProperties(null, null, null, null, null, null, null, List.of(), List.of(), true);
+        var properties = new LinkImageProperties(Duration.ofSeconds(3), Duration.ofSeconds(5), Duration.ofSeconds(10), 5, 2_097_152, 20_971_520, 65_536, List.of(), List.of(), true);
         var fetcher = new LinkImageFetcher(properties,
             host -> new InetAddress[] {InetAddress.getByAddress(new byte[] {93, (byte)184, (byte)216, 34})},
             (address, host, request, cancellation) -> new PinnedResponse(status, Map.of(), new ByteArrayInputStream(new byte[0])));

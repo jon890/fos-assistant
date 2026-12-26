@@ -357,12 +357,16 @@ class ChatTurnLifecycle {
 
     /**
      * 사람이 보낸 turn 의 실행에 질문을 잇는다(ADR-20261204 / memory-auto-save). 잇지 못해도 turn 은 잇는다. 그 실행에서 남긴 기억에는 사람이 묻지 않은 실행
-     * 표시가 붙는다. 질문 없는 실행을 이어 연 turn 과 카드에서 그만둔 뒤의 마무리 turn 은 질문 대신 그 앞 실행을 서로 다른 종류로 적는다.
+     * 표시가 붙는다. 질문 없는 실행을 이어 연 turn 과 카드에서 그만둔 뒤의 마무리 turn 은 질문 대신 그 앞 실행을 서로 다른 종류로 적는다. 넘어온 말풍선
+     * 여러 개로 연 turn 은 질문으로 잇지 못한 말풍선도 적는다.
      */
     void recordQuestion(Long executionId, Long questionId, TurnIntent intent) {
         try {
             if (questionId != null) {
                 executionQuestions.link(executionId, questionId);
+                if (intent instanceof TurnIntent.Fresh fresh) {
+                    executionQuestions.carry(executionId, fresh.carriedMessageIds().stream().filter(id -> !id.equals(questionId)).toList());
+                }
             } else if (intent instanceof TurnIntent.LoginContinuation(Long origin) && origin != null) {
                 executionQuestions.continueFrom(executionId, origin);
             } else if (intent instanceof TurnIntent.StopReply(Long origin) && origin != null) {
@@ -420,15 +424,14 @@ class ChatTurnLifecycle {
 
     /**
      * turn 전용 지시다. 실행 기록의 지문을 뜬 뒤에 붙는다. 질문 카드의 형식 안내, turn 종류의 지시, 사람이 보낸 turn 이면 단계가 붙은 부탁의 안내,
-     * 비서의 루트 turn 이면 「지금 맡았거나 챙기는 일」 구역, 대화 turn 이면 오늘 날짜 줄의 차례다.
+     * 비서의 루트 turn 이면 「지금 맡았거나 챙기는 일」 구역, 오늘 날짜 줄의 차례다.
      */
     private String turnInstructions(CurrentUser user, String instructions, TurnIntent intent) {
         String appended = TurnIntent.appendTo(AskFormat.appendTo(instructions), intent);
         if (intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.RetryQuestion) {
             appended = TaskStepsGuide.appendTo(appended);
         }
-        appended = openWork.appendTo(appended, user, intent);
-        return TurnIntent.scope(intent).conversation() ? turnDate.appendTo(appended) : appended;
+        return turnDate.appendTo(openWork.appendTo(appended, user, intent));
     }
 
 

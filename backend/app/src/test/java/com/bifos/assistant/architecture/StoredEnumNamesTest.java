@@ -6,7 +6,7 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
-import com.bifos.assistant.orchestration.domain.type.NativeResultStatus;
+import com.bifos.assistant.orchestration.trace.domain.type.NativeResultStatus;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
@@ -74,7 +74,8 @@ class StoredEnumNamesTest {
                 "LOGIN_KEPT",
                 "INSTRUCTIONS_SENT",
                 "CONTINUED_FROM",
-                "STOPPED_FROM")),
+                "STOPPED_FROM",
+                "CARRIED_MESSAGE")),
         Map.entry(CheckTrigger.class, List.of("MANUAL", "SCHEDULED", "EVENT", "BRIEFING", "KNOWLEDGE_SEED", "MEMORY_ORGANIZE", "TASK_SUGGEST", "PROFILE_SEED", "WATCH")),
         Map.entry(CheckStatus.class, List.of("RUNNING", "SUCCEEDED", "FAILED", "STOPPED")),
         Map.entry(CheckOutcome.class, List.of("FINDINGS", "NOTHING_NEW", "INVALID_RESULT")),

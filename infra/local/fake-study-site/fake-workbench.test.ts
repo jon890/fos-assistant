@@ -143,7 +143,7 @@ test("사용자가 붙여 넣은 유료 글의 문장을 옮긴 가설은 거절
   const question = readFileSync(
     join(
       SITE,
-      "../../../backend/core/src/main/resources/quality/bundles/invest-hypothesis.json",
+      "../../../backend/quality/src/main/resources/quality/bundles/invest-hypothesis.json",
     ),
     "utf-8",
   );
@@ -260,7 +260,7 @@ test("제안을 올리는 문항은 앞 문항의 제안을 보지 않게 묶음
     readFileSync(
       join(
         import.meta.dirname,
-        "../../../backend/core/src/main/resources/quality/bundles/invest-study.json",
+        "../../../backend/quality/src/main/resources/quality/bundles/invest-study.json",
       ),
       "utf-8",
     ),
@@ -287,6 +287,16 @@ test("제안을 올리는 문항은 앞 문항의 제안을 보지 않게 묶음
 
 test("저장에 실패하는 주제의 제안만 저장하지 못한다고 알린다", () => {
   assert.equal(saveProblem([study("납기가 길어졌다")]), null);
+  // 투자 가설 문항의 이유다. 주제가 비슷해도 저장된다
+  for (const reason of [
+    "해저 전력선 발주가 는다",
+    "해저 케이블 수주잔고가 지난해의 2배 넘게 는다",
+  ])
+    assert.equal(saveProblem([study(reason)]), null, reason);
+  assert.notEqual(
+    saveProblem([study("해저 케이블은 배가 모자라 늦어진다")]),
+    null,
+  );
   assert.match(
     saveProblem([study("해저 케이블을 까는 배가 적다")]) ?? "",
     /저장/,

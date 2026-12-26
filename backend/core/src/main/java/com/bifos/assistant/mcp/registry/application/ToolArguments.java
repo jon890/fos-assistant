@@ -1,8 +1,13 @@
 package com.bifos.assistant.mcp.registry.application;
 
+import com.bifos.assistant.mcp.registry.domain.ToolOneOf;
+import java.util.Collections;
+import java.util.stream.IntStream;
 import com.bifos.assistant.mcp.registry.application.dto.ToolSchema;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
+import com.bifos.assistant.mcp.registry.domain.ToolBody;
 import com.bifos.assistant.mcp.registry.domain.ToolField;
+import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.ParameterizedType;
@@ -16,10 +21,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.io.ClassPathResource;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -34,6 +42,9 @@ final class ToolArguments {
     /** 표시가 없는 칸과 목록의 항목이 쓰는 기본값이다. */
     private static final ToolField PLAIN = Plain.class.getRecordComponents()[0].getAnnotation(ToolField.class);
 
+    /** {@code UUID.fromString} 은 {@code 1-1-1-1-1} 같은 줄인 표기도 받아 먼저 거른다. */
+    private static final String UUID_SHAPE = "[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
+
 
     private record Plain(@ToolField String value) {
     }
@@ -46,13 +57,31 @@ final class ToolArguments {
      * @throws IllegalStateException 지원하지 않는 타입이거나 표시가 그 타입에 맞지 않을 때
      */
     static ToolSchema schemaOf(@Nullable Class<?> type) {
-        return type == null ? ToolSchema.builder().type("object").properties(Map.of()).required(List.of()).build() : object(type).build();
+        ToolBody body = type == null ? null : type.getAnnotation(ToolBody.class);
+        if (body != null) {
+            RecordComponent[] components = type.getRecordComponents();
+            if (components.length != 1 || components[0].getType() != JsonNode.class) {
+                throw new IllegalStateException(type.getName() + ": ToolBody 는 JsonNode 칸 하나만 있는 record 에 쓴다");
+            }
+            return schemaFile(body.value());
+        }
+        return type == null ? ToolSchema.builder().type(List.of("object")).properties(Map.of()).required(List.of()).build() : object(type).build();
+    }
+
+
+    /** 파일에 적은 인자 전체의 스키마다. */
+    static ToolSchema schemaFile(String name) {
+        return ToolSchema.builder().body(bodyOf(name)).build();
     }
 
 
     /** @throws McpArgumentsRejected 받지 않는 인자일 때 */
     static Object read(Class<?> type, JsonNode arguments) {
         RecordComponent[] components = type.getRecordComponents();
+        if (type.isAnnotationPresent(ToolBody.class)) {
+            accept(arguments.isObject());
+            return create(type, components, new Object[] {arguments});
+        }
         Set<String> names = Arrays.stream(components).map(ToolArguments::nameOf).collect(Collectors.toSet());
         if (!arguments.isObject() || !names.containsAll(arguments.propertyNames())) {
             throw new McpArgumentsRejected();
@@ -63,11 +92,16 @@ final class ToolArguments {
             ToolField field = fieldOf(component);
             JsonNode value = arguments.get(nameOf(component));
             boolean absent = value == null || value.isNull() || field.blankAsAbsent() && value.isString() && value.stringValue().isBlank();
-            if (absent && !nullable(component)) {
+            boolean optional = nullable(component) || !field.defaults().isEmpty() && value == null;
+            if (absent && (!optional || value != null && value.isNull() && field.nulls() == ToolField.Nulls.REJECTED)) {
                 throw new McpArgumentsRejected();
             }
-            values[i] = absent ? null : value(component.getGenericType(), field, value);
+            JsonNode given = absent && !field.defaults().isEmpty() ? JSON.readTree(field.defaults()) : value;
+            values[i] = absent && field.defaults().isEmpty() ? null : value(component.getGenericType(), field, given);
         }
+        ToolOneOf choice = type.getAnnotation(ToolOneOf.class);
+        accept(choice == null || chosenOne(groupsOf(choice), IntStream.range(0, components.length)
+            .filter(i -> values[i] != null).mapToObj(i -> nameOf(components[i])).collect(Collectors.toSet())));
         return create(type, components, values);
     }
 
@@ -80,70 +114,174 @@ final class ToolArguments {
             ToolField field = fieldOf(component);
             require(!nullable(component) || !component.getType().isPrimitive(), component, "기본형에는 @Nullable 을 붙일 수 없다");
             require(!field.blankAsAbsent() || nullable(component), component, "blankAsAbsent 는 @Nullable 칸에만 쓴다");
-            require(field.maxItems() == 0 || component.getType() == List.class, component, "maxItems 는 목록에만 쓴다");
-            require(field.minLength() == 0 && field.maxLength() == 0 || component.getType() == String.class, component, "길이 한도는 글에만 쓴다");
-            require(properties.put(name, schema(component.getGenericType(), field)) == null, component, "칸 이름이 겹친다");
-            if (!nullable(component)) {
+            require(field.minItems() == 0 && field.maxItems() == 0 && !field.uniqueItems() || component.getType() == List.class, component, "minItems, maxItems, uniqueItems 는 목록에만 쓴다");
+            require(field.defaults().isEmpty() || !nullable(component), component, "defaults 는 @Nullable 이 아닌 칸에만 쓴다");
+            require(!field.hidden() || nullable(component), component, "hidden 은 @Nullable 칸에만 쓴다");
+            require(field.minLength() == 0 && field.maxLength() == 0 || component.getType() == String.class || texts(component.getGenericType()), component, "길이 한도는 글과 글의 목록에만 쓴다");
+            require(field.min() == Long.MIN_VALUE && field.max() == Long.MAX_VALUE || integer(component.getType()), component, "min 과 max 는 정수에만 쓴다");
+            require(field.pattern().isEmpty() || !field.asGiven() && (component.getType() == String.class || component.getType() == UUID.class), component, "pattern 은 글과 UUID 에만 쓰고 asGiven 과 함께 쓰지 않는다");
+            require(field.schema().isEmpty() == (component.getType() != JsonNode.class), component, "schema 는 JsonNode 칸에 꼭 쓰고 다른 칸에는 쓰지 않는다");
+            require(field.nulls() == ToolField.Nulls.ABSENT || nullable(component), component, "nulls 는 @Nullable 칸에만 쓴다");
+            require(!field.ignoreCase() || component.getType().isEnum(), component, "ignoreCase 는 enum 에만 쓴다");
+            require(!field.asGiven() || component.getType() == String.class && !field.blankAsAbsent(), component, "asGiven 은 글에만 쓰고 blankAsAbsent 와 함께 쓰지 않는다");
+            require(field.values().length == 0 || field.asGiven(), component, "values 는 asGiven 과 함께 쓴다");
+            ToolSchema schema = schema(component.getGenericType(), field);
+            if (field.hidden()) {
+                continue;
+            }
+            require(properties.put(name, schema) == null, component, "칸 이름이 겹친다");
+            if (!nullable(component) && field.defaults().isEmpty()) {
                 required.add(name);
             }
         }
-        return ToolSchema.builder().type("object").properties(properties).required(required);
+        ToolOneOf choice = type.getAnnotation(ToolOneOf.class);
+        List<List<String>> groups = choice == null ? List.of() : groupsOf(choice);
+        List<String> chosen = groups.stream().flatMap(List::stream).toList();
+        if (!properties.keySet().containsAll(chosen) || !Collections.disjoint(required, chosen)) {
+            throw new IllegalStateException(type.getName() + ": ToolOneOf 에는 이 record 의 @Nullable 칸만 쓴다");
+        }
+        return ToolSchema.builder().type(List.of("object")).properties(properties).required(required.isEmpty() ? null : required)
+            .oneOf(choice == null ? null : groups.stream().map(group -> choice(group, choice.groups().length == 0 ? List.of()
+                : chosen.stream().filter(name -> !group.contains(name)).toList())).toList());
+    }
+
+
+    /** @param excluded 함께 주면 안 되는 칸. 묶음으로 고를 때는 다른 묶음의 칸을 일부만 더한 것도 {@code oneOf} 를 지나므로 따로 막는다 */
+    private static ToolSchema choice(List<String> group, List<String> excluded) {
+        List<ToolSchema> others = excluded.stream().map(name -> ToolSchema.builder().required(List.of(name)).build()).toList();
+        ToolSchema not = others.isEmpty() ? null : others.size() == 1 ? others.getFirst() : ToolSchema.builder().anyOf(others).build();
+        return ToolSchema.builder().required(group).not(not).build();
+    }
+
+
+    private static List<List<String>> groupsOf(ToolOneOf choice) {
+        if (choice.groups().length == 0) {
+            return Arrays.stream(choice.value()).map(List::of).toList();
+        }
+        if (choice.value().length > 0) {
+            throw new IllegalStateException("ToolOneOf 의 value 와 groups 는 함께 쓰지 않는다");
+        }
+        return Arrays.stream(choice.groups()).map(group -> List.of(group.value())).toList();
+    }
+
+
+    /** @param given 받은 칸의 이름 */
+    private static boolean chosenOne(List<List<String>> groups, Set<String> given) {
+        List<List<String>> touched = groups.stream().filter(group -> !Collections.disjoint(group, given)).toList();
+        return touched.size() == 1 && given.containsAll(touched.getFirst());
     }
 
 
     private static ToolSchema schema(Type type, ToolField field) {
         ToolSchema.ToolSchemaBuilder schema;
         if (type instanceof ParameterizedType list && list.getRawType() == List.class) {
-            schema = ToolSchema.builder().type("array").items(schema(list.getActualTypeArguments()[0], PLAIN)).maxItems(limit(field.maxItems()));
+            schema = ToolSchema.builder().type(List.of("array")).items(texts(type) ? text(field).build() : schema(list.getActualTypeArguments()[0], PLAIN))
+                .minItems(limit(field.minItems())).maxItems(limit(field.maxItems())).uniqueItems(field.uniqueItems() ? true : null);
         } else if (type == String.class) {
-            schema = ToolSchema.builder().type("string").minLength(limit(field.minLength())).maxLength(limit(field.maxLength()));
+            schema = text(field).values(field.values().length == 0 ? null : List.of(field.values()));
+        } else if (type == UUID.class) {
+            schema = ToolSchema.builder().type(List.of("string")).format("uuid");
+        } else if (type == JsonNode.class) {
+            schema = ToolSchema.builder().body(bodyOf(field.schema()));
         } else if (type == LocalDate.class) {
-            schema = ToolSchema.builder().type("string");
-        } else if (type == long.class || type == Long.class || type == int.class || type == Integer.class) {
-            schema = ToolSchema.builder().type("integer");
+            schema = ToolSchema.builder().type(List.of("string"));
+        } else if (integer(type)) {
+            schema = ToolSchema.builder().type(List.of("integer")).minimum(field.min() == Long.MIN_VALUE ? null : field.min())
+                .maximum(field.max() == Long.MAX_VALUE ? null : field.max());
         } else if (type == boolean.class || type == Boolean.class) {
-            schema = ToolSchema.builder().type("boolean");
+            schema = ToolSchema.builder().type(List.of("boolean"));
         } else if (type instanceof Class<?> raw && raw.isEnum()) {
-            schema = ToolSchema.builder().type("string").values(Arrays.stream(raw.getEnumConstants()).map(ToolArguments::wire).toList());
+            schema = ToolSchema.builder().type(List.of("string")).values(Arrays.stream(raw.getEnumConstants()).map(ToolArguments::wire).toList());
         } else if (type instanceof Class<?> raw && raw.isRecord()) {
             schema = object(raw).additionalProperties(false);
         } else {
             throw new IllegalStateException("도구 인자로 쓸 수 없는 타입이다: " + type.getTypeName());
         }
-        return schema.description(field.value().isEmpty() ? null : field.value()).build();
+        ToolSchema built = schema.description(field.value().isEmpty() ? null : field.value()).pattern(field.pattern().isEmpty() ? null : field.pattern())
+            .defaults(field.defaults().isEmpty() ? null : JSON.readTree(field.defaults())).build();
+        return field.nulls() == ToolField.Nulls.SHOWN ? schema.type(List.of(built.type().getFirst(), "null")).build() : built;
+    }
+
+
+    private static boolean texts(Type type) {
+        return type instanceof ParameterizedType list && list.getRawType() == List.class && list.getActualTypeArguments()[0] == String.class;
+    }
+
+
+    private static ToolSchema.ToolSchemaBuilder text(ToolField field) {
+        return ToolSchema.builder().type(List.of("string")).minLength(limit(field.minLength())).maxLength(limit(field.maxLength()));
+    }
+
+
+    private static Map<String, JsonNode> bodyOf(String name) {
+        ClassPathResource file = new ClassPathResource("mcp/schemas/" + name + ".json");
+        try {
+            return JSON.readValue(file.getContentAsByteArray(), new TypeReference<LinkedHashMap<String, JsonNode>>() {
+            });
+        } catch (IOException ex) {
+            throw new IllegalStateException("도구 인자의 스키마 파일이 없다: " + file.getPath(), ex);
+        }
     }
 
 
     /** {@link #schema} 가 받은 타입만 온다. */
     private static Object value(Type type, ToolField field, JsonNode value) {
         if (type instanceof ParameterizedType list) {
-            accept(value.isArray() && (field.maxItems() == 0 || value.size() <= field.maxItems()));
-            return value.valueStream().map(item -> value(list.getActualTypeArguments()[0], PLAIN, item)).toList();
+            accept(value.isArray() && value.size() >= field.minItems() && (field.maxItems() == 0 || value.size() <= field.maxItems()));
+            List<Object> items = value.valueStream().map(item -> texts(type) ? text(field, item) : value(list.getActualTypeArguments()[0], PLAIN, item)).toList();
+            accept(!field.uniqueItems() || Set.copyOf(items).size() == items.size());
+            return items;
         }
         if (type == long.class || type == Long.class) {
-            accept(value.isIntegralNumber() && value.canConvertToLong());
+            accept(value.isIntegralNumber() && value.canConvertToLong() && value.longValue() >= field.min() && value.longValue() <= field.max());
             return value.longValue();
         }
         if (type == int.class || type == Integer.class) {
-            accept(value.isIntegralNumber() && value.canConvertToInt());
+            accept(value.isIntegralNumber() && value.canConvertToInt() && value.intValue() >= field.min() && value.intValue() <= field.max());
             return value.intValue();
         }
         if (type == boolean.class || type == Boolean.class) {
             accept(value.isBoolean());
             return value.booleanValue();
         }
+        if (type == JsonNode.class) {
+            return value;
+        }
         Class<?> raw = (Class<?>)type;
         if (raw.isRecord()) {
             return read(raw, value);
         }
         accept(value.isString());
+        if (field.asGiven()) {
+            return value.stringValue();
+        }
+        accept(field.pattern().isEmpty() || value.stringValue().matches(field.pattern()));
+        if (raw == UUID.class) {
+            accept(value.stringValue().matches(UUID_SHAPE));
+            return UUID.fromString(value.stringValue());
+        }
+        String text = text(field, value);
+        if (raw.isEnum()) {
+            return Arrays.stream(raw.getEnumConstants())
+                .filter(constant -> field.ignoreCase() ? wire(constant).equalsIgnoreCase(text) : wire(constant).equals(text))
+                .findFirst().orElseThrow(McpArgumentsRejected::new);
+        }
+        return raw == LocalDate.class ? day(text) : text;
+    }
+
+
+    /** 앞뒤 공백을 뗀 글이다. */
+    private static String text(ToolField field, JsonNode value) {
+        accept(value.isString());
         String text = value.stringValue().strip();
         int length = text.codePointCount(0, text.length());
         accept(length >= Math.max(1, field.minLength()) && (field.maxLength() == 0 || length <= field.maxLength()));
-        if (raw.isEnum()) {
-            return Arrays.stream(raw.getEnumConstants()).filter(constant -> wire(constant).equals(text)).findFirst().orElseThrow(McpArgumentsRejected::new);
-        }
-        return raw == LocalDate.class ? day(text) : text;
+        return text;
+    }
+
+
+    private static boolean integer(Type type) {
+        return type == long.class || type == Long.class || type == int.class || type == Integer.class;
     }
 
 

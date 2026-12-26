@@ -19,6 +19,7 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionExecution;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.action.domain.StoredActionBody;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
@@ -29,6 +30,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.crypto.application.DataKeyWriter;
+import com.bifos.assistant.crypto.application.dto.BackfillDirection;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.crypto.config.DataEncryptionProperties;
@@ -321,9 +323,9 @@ class ConnectorActionExecutionTest {
         Fixture fixture = fixture();
         ConnectorActionExecution row = save(fixture, cipher);
         assertThat(row.contentKeyId()).isPositive();
-        assertThat(row.executionArgsJson()).startsWith("v1.").isNotEqualTo(value(BASE, "executionArgsJson"));
-        assertThat(row.summaryJson()).startsWith("v1.");
-        assertThat(row.scopeJson()).startsWith("v1.");
+        assertThat(row.executionArgsJson().text()).startsWith("v1.").isNotEqualTo(value(BASE, "executionArgsJson"));
+        assertThat(row.summaryJson().text()).startsWith("v1.");
+        assertThat(row.scopeJson().text()).startsWith("v1.");
         assertThat(row.ticketId()).isNull();
         assertThat(row.consumedAt()).isNull();
         assertThat(row.supersedesUnknownActionId()).isNull();
@@ -428,7 +430,7 @@ class ConnectorActionExecutionTest {
         assertThat(ConnectorExecutionSnapshot.open(fixture.action(), row, new ForcedCipher(cipher, false), digest)
             .scopeJson())
                 .isEqualTo(value(BASE, "scopeJson"));
-        DataEncryptionProperties disabled = new DataEncryptionProperties("", "", false, Duration.ofMinutes(1), 20, null, 0);
+        DataEncryptionProperties disabled = new DataEncryptionProperties("", "", false, Duration.ofMinutes(1), 20, BackfillDirection.SEAL, 200);
         DataKeyService withoutKek = new DataKeyService(new FileKeyEncryptionKeys(disabled), writer, keys, disabled, Clock.systemUTC());
         assertThat(withoutKek.enabled()).isFalse();
         assertThatThrownBy(() -> ConnectorExecutionSnapshot.open(fixture.action(), row, withoutKek, digest))
@@ -599,7 +601,7 @@ class ConnectorActionExecutionTest {
     void rejectsCiphertextAndScopeHashTampering() {
         Fixture fixture = fixture();
         ConnectorActionExecution row = save(fixture, cipher);
-        String broken = row.executionArgsJson().substring(0, row.executionArgsJson().length() - 8) + "AAAAAAAA";
+        String broken = row.executionArgsJson().text().substring(0, row.executionArgsJson().text().length() - 8) + "AAAAAAAA";
         jdbc.update(
             "UPDATE connector_action_execution SET execution_args_json = ? WHERE action_id = ?",
             broken,
@@ -610,7 +612,7 @@ class ConnectorActionExecutionTest {
                 .isInstanceOf(IllegalStateException.class);
         jdbc.update(
             "UPDATE connector_action_execution SET execution_args_json = ?, scope_sha256 = ? WHERE action_id = ?",
-            row.executionArgsJson(),
+            row.executionArgsJson().text(),
             "0".repeat(64),
             row.actionId());
         em.clear();
@@ -717,11 +719,11 @@ class ConnectorActionExecutionTest {
     void immutableContentIsNotOverwritten() {
         Fixture fixture = fixture();
         ConnectorActionExecution row = save(fixture, cipher);
-        String sealed = row.executionArgsJson();
-        ReflectionTestUtils.setField(row, "executionArgsJson", "changed");
+        String sealed = row.executionArgsJson().text();
+        ReflectionTestUtils.setField(row, "executionArgsJson", new StoredActionBody("changed"));
         contents.flush();
         em.clear();
-        assertThat(contents.findById(row.actionId()).orElseThrow().executionArgsJson())
+        assertThat(contents.findById(row.actionId()).orElseThrow().executionArgsJson().text())
             .isEqualTo(sealed);
     }
 

@@ -3,6 +3,11 @@ package com.bifos.assistant.worktree;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.bifos.assistant.mcp.tool.worktree.application.dto.BoardColumn;
+import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeListArguments;
+import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeReadArguments;
+import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeReply;
+import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.artifact.infra.ArtifactStore;
@@ -10,8 +15,6 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeListQuery;
-import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeToolResult;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FinishedWorkFixture;
@@ -24,6 +27,7 @@ import com.bifos.assistant.worktree.application.WorkTreeToolReads;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.UUID;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +45,7 @@ import org.assertj.core.api.InstanceOfAssertFactories;
 @BackendIntegrationTest
 class WorkTreeToolReadsTest {
     private static final Instant NOW = Instant.parse("2026-12-04T03:00:00Z");
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final LocalDate TODAY = LocalDate.parse("2026-12-04");
 
     @Autowired
@@ -103,11 +108,11 @@ class WorkTreeToolReadsTest {
         CurrentUser stranger = fixture.user();
         fixture.followUp(stranger, null, null, "남의 병원 예약", "OPEN", null);
 
-        WorkTreeToolResult all = reads.list(owner, new WorkTreeListQuery(null, null, null, null));
-        WorkTreeToolResult finishedOnly = reads.list(owner, new WorkTreeListQuery("finished", null, null, null));
-        WorkTreeToolResult searched = reads.list(owner, new WorkTreeListQuery(null, "병원예약", null, null));
+        Map<String, Object> all = body(reads.list(owner, new WorkTreeListArguments(null, null, null, null)));
+        Map<String, Object> finishedOnly = body(reads.list(owner, new WorkTreeListArguments(BoardColumn.FINISHED, null, null, null)));
+        Map<String, Object> searched = body(reads.list(owner, new WorkTreeListArguments(null, "병원예약", null, null)));
 
-        assertThat(all.error()).isFalse();
+        assertThat(all).doesNotContainKey("status");
         assertThat(items(all)).extracting(item -> item.get("key"), item -> item.get("column")).contains(
             tuple("task:" + running.id(), "running"),
             tuple("task:" + finished.task().id(), "finished"));
@@ -117,17 +122,17 @@ class WorkTreeToolReadsTest {
         assertThat(items(finishedOnly)).extracting(item -> item.get("column")).containsOnly("finished");
         assertThat(items(finishedOnly).getFirst()).containsEntry("state", "DONE").containsEntry("day", "2026-12-02");
         assertThat(items(searched)).extracting(item -> item.get("title")).containsExactly("병원 예약");
-        assertThat(all.body()).containsEntry("finished_range", Map.of("from", "2026-11-21", "to", "2026-12-04"));
+        assertThat(all).containsEntry("finished_range", Map.of("from", "2026-11-21", "to", "2026-12-04"));
     }
 
 
     @Test
     @DisplayName("완료 범위가 오늘 뒤이거나 31일을 넘으면 읽지 않고 invalid 다")
     void rejectsInvalidRange() {
-        assertThat(reads.list(owner, new WorkTreeListQuery("finished", null, null, TODAY.plusDays(1))).body()).containsEntry("status", "invalid");
-        assertThat(reads.list(owner, new WorkTreeListQuery("finished", null, TODAY.minusDays(31), TODAY)).body())
+        assertThat(body(reads.list(owner, new WorkTreeListArguments(BoardColumn.FINISHED, null, null, TODAY.plusDays(1))))).containsEntry("status", "invalid");
+        assertThat(body(reads.list(owner, new WorkTreeListArguments(BoardColumn.FINISHED, null, TODAY.minusDays(31), TODAY))))
             .containsEntry("status", "invalid");
-        assertThat(reads.list(owner, new WorkTreeListQuery("finished", null, TODAY.minusDays(30), TODAY)).error()).isFalse();
+        assertThat(body(reads.list(owner, new WorkTreeListArguments(BoardColumn.FINISHED, null, TODAY.minusDays(30), TODAY)))).doesNotContainKey("status");
     }
 
 
@@ -137,17 +142,28 @@ class WorkTreeToolReadsTest {
         Finished finished = finishedTask(NOW.minusSeconds(2 * 86400));
         String key = "task:" + finished.task().id();
 
-        WorkTreeToolResult byDay = reads.read(owner, key, LocalDate.parse("2026-12-02"), null);
-        WorkTreeToolResult recent = reads.read(owner, key, null, null);
+        Map<String, Object> byDay = body(reads.read(owner, new WorkTreeReadArguments(key, LocalDate.parse("2026-12-02"), null)));
+        Map<String, Object> recent = body(reads.read(owner, new WorkTreeReadArguments(key, null, null)));
 
-        assertThat(byDay.error()).isFalse();
-        assertThat(byDay.body()).containsEntry("result", "두유 2개를 장바구니에 담았어요.").containsEntry("agent", "쇼핑 도우미");
+        assertThat(byDay).doesNotContainKey("status");
+        assertThat(byDay).containsEntry("result", "두유 2개를 장바구니에 담았어요.").containsEntry("agent", "쇼핑 도우미");
         assertThat(links(byDay)).containsExactly("answer:" + finished.answer().id(), "file:" + finished.html(), "file:" + finished.put());
-        assertThat(recent.body()).isEqualTo(byDay.body());
-        assertThat(reads.read(fixture.user(), key, null, null).body()).containsEntry("status", "not_found");
-        assertThat(reads.read(owner, "task:999999", null, null).body()).containsEntry("status", "not_found");
-        assertThat(reads.read(owner, key, LocalDate.parse("2026-12-01"), null).body()).as("다른 날로는 찾지 못한다")
+        assertThat(recent).isEqualTo(byDay);
+        assertThat(body(reads.read(fixture.user(), new WorkTreeReadArguments(key, null, null)))).containsEntry("status", "not_found");
+        assertThat(body(reads.read(owner, new WorkTreeReadArguments("task:999999", null, null)))).containsEntry("status", "not_found");
+        assertThat(body(reads.read(owner, new WorkTreeReadArguments(key, LocalDate.parse("2026-12-01"), null)))).as("다른 날로는 찾지 못한다")
             .containsEntry("status", "not_found");
+    }
+
+
+    @Test
+    @DisplayName("끝난 할 일의 기한은 UTC 가 아니라 서비스 시간대로 초까지 적어 준다")
+    void finishedDueAtUsesServiceTime() {
+        UUID done = fixture.followUp(owner, room, null, "병원 예약", "DONE", NOW.minusSeconds(3600));
+        jdbc.update("UPDATE follow_up SET due_at = ? WHERE public_id = ?", Timestamp.from(Instant.parse("2026-12-03T13:40:00Z")),
+            FinishedWorkFixture.bytes(done));
+
+        assertThat(body(reads.read(owner, new WorkTreeReadArguments("follow-up:" + done, null, null)))).containsEntry("due_at", "2026-12-03T22:40:00+09:00");
     }
 
 
@@ -158,15 +174,15 @@ class WorkTreeToolReadsTest {
         String key = "task:" + finished.task().id();
         store.write(room.id(), "report/summary.html", "<h1>주문 요약</h1><script>x()</script><p>두유 2개</p>".getBytes(StandardCharsets.UTF_8));
 
-        WorkTreeToolResult answer = reads.read(owner, key, null, "answer:" + finished.answer().id());
-        WorkTreeToolResult html = reads.read(owner, key, null, "file:" + finished.html());
-        WorkTreeToolResult sheet = reads.read(owner, key, null, "file:" + finished.put());
+        Map<String, Object> answer = body(reads.read(owner, new WorkTreeReadArguments(key, null, "answer:" + finished.answer().id())));
+        Map<String, Object> html = body(reads.read(owner, new WorkTreeReadArguments(key, null, "file:" + finished.html())));
+        Map<String, Object> sheet = body(reads.read(owner, new WorkTreeReadArguments(key, null, "file:" + finished.put())));
 
-        assertThat(answer.body()).containsEntry("text", "두유 2개를 장바구니에 담았어요. 결제는 직접 해 주세요.");
-        assertThat(html.body()).containsEntry("text", "주문 요약\n두유 2개").containsEntry("type", "HTML");
-        assertThat(sheet.body()).containsEntry("title", "가계부.xlsx").doesNotContainKey("text").containsKey("note");
-        assertThat(reads.read(owner, key, null, "file:" + finished.deleted()).body()).containsEntry("status", "not_found");
-        assertThat(reads.read(owner, key, null, "answer:1").body()).containsEntry("status", "not_found");
+        assertThat(answer).containsEntry("text", "두유 2개를 장바구니에 담았어요. 결제는 직접 해 주세요.");
+        assertThat(html).containsEntry("text", "주문 요약\n두유 2개").containsEntry("type", "HTML");
+        assertThat(sheet).containsEntry("title", "가계부.xlsx").doesNotContainKey("text").containsKey("note");
+        assertThat(body(reads.read(owner, new WorkTreeReadArguments(key, null, "file:" + finished.deleted())))).containsEntry("status", "not_found");
+        assertThat(body(reads.read(owner, new WorkTreeReadArguments(key, null, "answer:1")))).containsEntry("status", "not_found");
     }
 
 
@@ -180,13 +196,13 @@ class WorkTreeToolReadsTest {
             "a".repeat(64));
         Long image = jdbc.queryForObject("SELECT MAX(id) FROM chat_artifact WHERE conversation_id = ?", Long.class, room.id());
 
-        WorkTreeToolResult picture = reads.read(owner, key, null, "file:" + image);
+        Map<String, Object> picture = body(reads.read(owner, new WorkTreeReadArguments(key, null, "file:" + image)));
 
-        assertThat(picture.body()).containsEntry("type", "IMAGE").containsEntry("title", "poster.png").doesNotContainKey("text")
+        assertThat(picture).containsEntry("type", "IMAGE").containsEntry("title", "poster.png").doesNotContainKey("text")
             .containsEntry("note", "그림이라 제목만 준다.");
         CurrentUser stranger = fixture.user();
-        assertThat(reads.read(stranger, key, null, "answer:" + finished.answer().id()).body()).containsEntry("status", "not_found");
-        assertThat(reads.read(stranger, key, null, "file:" + finished.html()).body()).containsEntry("status", "not_found");
+        assertThat(body(reads.read(stranger, new WorkTreeReadArguments(key, null, "answer:" + finished.answer().id())))).containsEntry("status", "not_found");
+        assertThat(body(reads.read(stranger, new WorkTreeReadArguments(key, null, "file:" + finished.html())))).containsEntry("status", "not_found");
     }
 
 
@@ -198,13 +214,13 @@ class WorkTreeToolReadsTest {
         fixture.action(asking, "gmail", "send_mail", "WRITE", "PENDING", null, null);
         String key = "task:" + asking.id();
 
-        WorkTreeToolResult read = reads.read(owner, key, null, null);
+        Map<String, Object> read = body(reads.read(owner, new WorkTreeReadArguments(key, null, null)));
 
-        assertThat(read.error()).isFalse();
-        assertThat(read.body()).containsEntry("column", "waiting").containsEntry("links", List.of());
-        assertThat(String.valueOf(read.body().get("line"))).contains("승인을 기다린다", "key=" + key);
-        assertThat(read.body().get("steps")).asInstanceOf(InstanceOfAssertFactories.LIST).hasSize(1);
-        assertThat(reads.read(owner, key, null, "answer:1").body()).containsEntry("status", "not_found");
+        assertThat(read).doesNotContainKey("status");
+        assertThat(read).containsEntry("column", "waiting").containsEntry("links", List.of());
+        assertThat(String.valueOf(read.get("line"))).contains("승인을 기다린다", "key=" + key);
+        assertThat(read.get("steps")).asInstanceOf(InstanceOfAssertFactories.LIST).hasSize(1);
+        assertThat(body(reads.read(owner, new WorkTreeReadArguments(key, null, "answer:1")))).containsEntry("status", "not_found");
     }
 
 
@@ -220,15 +236,22 @@ class WorkTreeToolReadsTest {
     }
 
 
+    /** 모델이 받는 JSON 이다. */
     @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> items(WorkTreeToolResult result) {
-        return (List<Map<String, Object>>)result.body().get("items");
+    private static Map<String, Object> body(WorkTreeReply reply) {
+        return JSON.readValue(JSON.writeValueAsString(reply), Map.class);
     }
 
 
     @SuppressWarnings("unchecked")
-    private static List<String> links(WorkTreeToolResult result) {
-        return ((List<Map<String, Object>>)result.body().get("links")).stream().map(link -> String.valueOf(link.get("link"))).toList();
+    private static List<Map<String, Object>> items(Map<String, Object> result) {
+        return (List<Map<String, Object>>)result.get("items");
+    }
+
+
+    @SuppressWarnings("unchecked")
+    private static List<String> links(Map<String, Object> result) {
+        return ((List<Map<String, Object>>)result.get("links")).stream().map(link -> String.valueOf(link.get("link"))).toList();
     }
 
 

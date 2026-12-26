@@ -77,7 +77,7 @@ export class FakeGoogle {
 
 /**
  * Gmail 도구가 계약 밖의 삭제·휴지통 endpoint를 부르면 모든 시험이 실패한다.
- * 첨부 endpoint 는 파일 이름 없는 본문 조각을 받는 GET 만 허용하고, 이름 있는 첨부를 받지 않는지는 각 시험이 본다.
+ * 첨부 endpoint 는 GET 만 허용한다. 메일을 읽는 도구가 이름 있는 첨부를 받지 않는지는 각 시험이 본다.
  */
 function isAllowed(method: string, path: string) {
   const exact = new Set([
@@ -87,6 +87,7 @@ function isAllowed(method: string, path: string) {
     "POST /gmail/labels",
     "GET /gmail/messages",
     "POST /gmail/messages/send",
+    "POST /upload/messages/send",
     "POST /gmail/messages/batchModify",
     "GET /gmail/settings/filters",
     "POST /gmail/settings/filters",

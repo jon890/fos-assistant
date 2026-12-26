@@ -80,22 +80,24 @@ profile 을 사람마다 나누는 근거는 [ADR-002](../../../../backend/docs/
 근거는 [ADR-063](../../../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md) 이 갖는다.
 틀과 입구, 돌아가는 길은 [`web/docs/code-architecture.md`](../../../../web/docs/code-architecture.md) 의 "관리자 입구" 와 "관리자 영역의 틀" 절이 갖는다.
 
-메뉴는 세 묶음이다. "살펴보기" 는 요약과 사용량과 비용, "비서 설정" 은 에이전트와 모델과 도구와 공통 지침, "사용자와 자원" 은 사용자와 외부 서비스 연결과 브라우저와 파일 공간과 서버 비밀값이다. 아래 표는 그 순서다.
+메뉴는 요약, 품질, 비용, 비서, 사용자와 자원 다섯 줄이다. 비서와 사용자와 자원은 화면 위의 탭으로 나뉘고, 줄을 누르면 첫 탭이 열린다. 아래 표는 그 순서다.
 요구와 결정은 [`admin-area/spec.md`](../../admin/admin-area/spec.md) 가 갖는다.
 
 | 메뉴 | 경로 | 담는 것 | 일반 화면에서 옮겨 온 것 |
 | --- | --- | --- | --- |
-| 요약 | `/admin` | 그룹 전체의 최근 7일 실패(남의 실행은 이름과 오류 코드만, 내 실행만 상세로 이어짐)와 이번 달 실행 수, 예상 추가 사용 요금 | 없음 |
-| 사용량과 비용 | `/admin/usage`, `/admin/executions/{id}` | 금액과 모델과 토큰, "사용량 내역", "설정별 사용량" 탭, 실행 상세의 내부 값. 요청한 관리자 자신의 실행만 센다 | 사용량은 관리자 영역에만 둔다. `/executions/{id}` 는 내부 값을 가린 작업 과정만 유지한다 |
-| 에이전트 | `/admin/agents`, `/admin/agents/{code}` | 다른 사람의 비공개와 꺼진 에이전트까지 든 목록, 운영 profile 등록, 에이전트가 받는 기억 영역과 사용 여부와 연결 주소 | `/agents` 의 관리자 목록과 등록 양식, `/agents/{code}` 의 "관리" 절 |
-| 모델 | `/admin/models` | 그룹 모델 설정(단계별 모델, 그룹 기본 모델), 모델 숨김 | 대화 입력창 모델 선택기 안의 "그룹 모델 설정" |
-| 도구 | `/admin/tools` | 그룹의 화면에 보일 도구, 켜진 에이전트 수와 관리 화면 링크 | 없음 |
-| 공통 지침 | `/admin/instructions`, `/admin/instructions/{key}` | 모든 에이전트 실행에 들어가는 공통 지침의 절 목록과 편집, 이력과 되돌리기, 실행 종류별 전체 미리보기([공통 지침](../../admin/shared-instructions/README.md)) | 없음 |
-| 사용자 | `/admin/people` | 사용자 추가, 사용 중지와 다시 허용, 마지막 로그인과 마지막 대화 시각 | 일반 화면의 "사용자 관리" 링크 |
-| 외부 서비스 연결 | `/admin/connections` | 자동 반영이 실패했거나 24시간 넘게 남은 바인딩의 "다시 확인". 재시작은 운영 정기 작업이 한다([플러그인 연결](../../connectors/connector/flow.md)) | `/connections` 아래의 관리자 패널 |
-| 브라우저 | `/admin/browsers` | 모든 사용자 브라우저의 상태와 오류 코드, 끄기와 지우기 | 없음. 사용자의 브라우저 칸(`/connections#browser`)은 스위치와 로그아웃만 보이고 오류 코드를 그리지 않는다 |
-| 파일 공간 | `/admin/workspaces` | 실행 공간마다 용량과 항목 수 | 없음. `/files` 는 내 공간만 보이고 관리자도 남의 공간을 열지 못한다 |
-| 서버 비밀값 | `/admin/secrets` | 서버 비밀값마다 입력됨 여부, 앞부분, 마지막 변경과 새로 만들기, 지우기. 원문은 보이지 않는다([`secret-store.md`](../secret-store/README.md)) | 없음 |
+| 요약 | `/admin` | 그룹 전체의 최근 7일 실패(남의 실행은 이름과 오류 코드만, 내 실행만 상세로 이어짐)와 이번 달 실행 수, 예상 추가 사용 요금, [개발 문서](../../admin/dev-overview/README.md)(`/dev-docs`)로 가는 링크 | 설정의 「개발 문서」 |
+| 품질 | `/admin/quality` 와 그 아래 | 배포 뒤 확인과 평가의 기록, 지금 돌리기([품질](../../admin/agent-quality/README.md)) | 없음 |
+| 비용 | `/admin/usage`, `/admin/executions/{id}` | 금액과 모델과 토큰, "사용량 내역", "설정별 사용량" 탭, 실행 상세의 내부 값. 요청한 관리자 자신의 실행만 센다 | 사용량은 관리자 영역에만 둔다. `/executions/{id}` 는 내부 값을 가린 작업 과정만 유지한다 |
+| 비서의 에이전트 | `/admin/agents`, `/admin/agents/{code}` | 다른 사람의 비공개와 꺼진 에이전트까지 든 목록, 운영 profile 등록, 에이전트가 받는 기억 영역과 사용 여부와 연결 주소 | `/agents` 의 관리자 목록과 등록 양식, `/agents/{code}` 의 "관리" 절 |
+| 비서의 모델 | `/admin/models` | 그룹 모델 설정(단계별 모델, 그룹 기본 모델), 모델 숨김 | 대화 입력창 모델 선택기 안의 "그룹 모델 설정" |
+| 비서의 도구 | `/admin/tools` | 그룹의 화면에 보일 도구, 켜진 에이전트 수와 관리 화면 링크 | 없음 |
+| 비서의 작업 지식 | `/admin/task-knowledge` | 공용 playbook 의 원문과 이력, 정리 후보와 공용 제안([작업 지식](../../memory/task-knowledge/README.md)) | 없음 |
+| 비서의 공통 지침 | `/admin/instructions`, `/admin/instructions/{key}` | 모든 에이전트 실행에 들어가는 공통 지침의 절 목록과 편집, 이력과 되돌리기, 실행 종류별 전체 미리보기([공통 지침](../../admin/shared-instructions/README.md)) | 없음 |
+| 사용자와 자원의 사용자 | `/admin/people` | 사용자 추가, 사용 중지와 다시 허용, 마지막 로그인과 마지막 대화 시각 | 일반 화면의 "사용자 관리" 링크 |
+| 사용자와 자원의 브라우저 | `/admin/browsers` | 모든 사용자 브라우저의 상태와 오류 코드, 끄기와 지우기 | 없음. 사용자의 브라우저 칸(`/connections#browser`)은 스위치와 로그아웃만 보이고 오류 코드를 그리지 않는다 |
+| 사용자와 자원의 파일 공간 | `/admin/workspaces` | 실행 공간마다 용량과 항목 수 | 없음. `/files` 는 내 공간만 보이고 관리자도 남의 공간을 열지 못한다 |
+| 사용자와 자원의 외부 서비스 연결 | `/admin/connections` | 자동 반영이 실패했거나 24시간 넘게 남은 바인딩의 "다시 확인". 재시작은 운영 정기 작업이 한다([플러그인 연결](../../connectors/connector/flow.md)) | `/connections` 아래의 관리자 패널 |
+| 사용자와 자원의 서버 비밀값 | `/admin/secrets` | 서버 비밀값마다 입력됨 여부, 앞부분, 마지막 변경과 새로 만들기, 지우기. 원문은 보이지 않는다([`secret-store.md`](../secret-store/README.md)) | 없음 |
 
 대화 화면도 같다. 작업 과정의 "원본 보기", 모델이 바뀌었다는 표시, 오류 코드는 일반 화면에 그리지 않는다.
 실패한 실행의 원인은 `/admin/usage` 의 실행 기록에서 그 실행을 열어 본다.
@@ -184,7 +186,7 @@ profile 을 사람마다 나누는 근거는 [ADR-002](../../../../backend/docs/
 
 ## 사용자를 더할 때
 
-**`people` 이 순서를 안다.** 허용 목록에 넣고 profile 을 만들고 key 를 넣는 차례와, 중간에 실패했을 때 되돌리는 역순이 그 패키지 하나에 있다.
+**`user` 의 `PersonRegistrar` 가 허용 목록에 넣고 profile 을 만드는 차례와 되돌리기를 안다.** profile 하나를 만들고 key 를 넣는 차례와 그 역순은 `agent` 의 `HermesProfileProvisioner` 가 알고, `user` 는 port(`PersonProfiles`)로 부른다.
 `hermes` 는 부르는 방법만 알고 순서를 모른다.
 검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER`
 
@@ -195,7 +197,7 @@ profile 을 만드는 경로가 에이전트 만들기와 같아 MCP 등록과 �
 
 첫 로그인에 만드는 에이전트의 `cost_mode` 와 `credential_scope` 를 설정에서 읽는다. 키와 기본값은 `PeopleProperties` 가 갖는다.
 두 값이 사람마다 다르지 않은 근거는 [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 에 있다.
-설정 이름은 `assistant.people.*` 그대로이고 `PeopleProperties` 는 `agent.config` 가 갖는다. `agent` 가 `people` 을 import 하지 않게 하려는 것이다([ADR-20261202 / package-layer-direction](../../../../backend/docs/adr/ADR-20261202-package-layer-direction.md)).
+설정 이름은 `assistant.people.*` 그대로이고 `PeopleProperties` 는 `agent.config` 가 갖는다. 첫 에이전트를 만드는 곳이 `agent` 이기 때문이다([ADR-20261202 / package-layer-direction](../../../../backend/docs/adr/ADR-20261202-package-layer-direction.md)).
 에이전트는 실행에 쓸 모델을 갖지 않으므로, 첫 로그인에 에이전트를 만들 때도 Hermes 에서 모델을 읽지 않는다.
 
 ### 첫 에이전트의 기본 도구

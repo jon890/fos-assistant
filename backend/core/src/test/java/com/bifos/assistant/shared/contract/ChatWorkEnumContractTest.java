@@ -4,7 +4,6 @@ import com.bifos.assistant.connector.handoff.application.dto.LoginReopen;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
-import com.bifos.assistant.browser.login.application.dto.ValueSavingState;
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
@@ -24,11 +23,11 @@ import com.bifos.assistant.worktree.domain.type.WorkTreeColumn;
 import com.bifos.assistant.worktree.domain.type.WorkTreeKind;
 import com.bifos.assistant.worktree.domain.type.WorkTreeStepKind;
 import com.bifos.assistant.worktree.domain.type.WorkTreeWait;
-import com.bifos.assistant.orchestration.application.dto.AskClosedReason;
-import com.bifos.assistant.orchestration.application.dto.AskState;
-import com.bifos.assistant.orchestration.domain.SubtaskReport;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskClosedReason;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
+import com.bifos.assistant.orchestration.subtask.domain.SubtaskReport;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.work.application.dto.WorkPlanView;
 import com.bifos.assistant.taskcatalog.application.dto.SuggestionsView;
 import io.swagger.v3.oas.models.media.Schema;
 import java.lang.reflect.Field;
@@ -165,16 +164,6 @@ class ChatWorkEnumContractTest {
         Schema<?> reason = (Schema<?>)shared("LoginCardState").getProperties().get("refusedReason");
 
         assertThat(values(reason)).containsExactlyInAnyOrderElementsOf(constants(LoginCardState.RefusedReason.class));
-    }
-
-
-    @Test
-    @DisplayName("로그인 값 저장 상태와 까닭의 계약 값이 ValueSavingState 의 문자열 상수와 같다")
-    void loginValueSavingMatchesJava() {
-        Map<String, Schema> properties = shared("LoginValueSaving").getProperties();
-
-        assertThat(values(properties.get("state"))).containsExactlyInAnyOrderElementsOf(constants(ValueSavingState.class));
-        assertThat(values(properties.get("reason"))).containsExactlyInAnyOrderElementsOf(constants(ValueSavingState.Reason.class));
     }
 
 

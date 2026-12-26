@@ -40,8 +40,8 @@ covers: `docs/features/proactive/linked-change/spec.md`
 | 비슷한 주제 막기는 습관 문서와 다른 글을 서로 비교하지 않는다. 걸린 뒤 같은 답에서 다시 부르면 만든다 | `MemoryTopicSimilarity.similarTo`, `McpSimilarTopics.refuse` | 같은 방식으로 묶음은 묶음끼리만 비교한다 |
 | 정비 규칙은 모델 없이 문서를 보관한다. 90일 동안 문맥에 들어가지도 읽히지도 않고 "관련 없음" 이나 "틀림" 이 눌린 문서와, 제목과 본문이 같은 사본이다 | `MemoryMaintenanceRules.archive`, `dedup` | 몇 달 뒤의 예매가 끝나기 전에 치워질 수 있어 묶음을 뺀다 |
 | 하루 정리는 합치기, 남은 제안 옮기기, 깨진 연결 고치기로만 문서를 쓴다 | `MemoryCaptureLimit.organizeGate` | 이 길을 막아도 보관은 남는다 |
-| 맡긴 일이 질문을 올리면 사람이 맡긴 일이어도 그 결과 답은 기억을 쓰지 못한다 | `DelegatedAsks.memoryReadOnly`, `McpController` | 지출의 분류를 물은 일의 결과 답에서 묶음을 남기지 못한다. PR2 가 묶음만 열었다 |
-| 기본 비서의 영역 전체를 보는 하루 정리는 기억 도구 밖의 도구도 부른다. 기억 도구만 받는 것은 신원 영역의 정리다 | `ProactiveCheckGuard.restrictedMemory`, `ProactiveCheck.organizesAllAreas`, `ProactiveCheckRun.instructions` | 묶음을 읽는 실행이 바깥 서비스에 쓸 수 있어 따로 막는다 |
+| 맡긴 일이 질문을 올리면 사람이 맡긴 일이어도 그 결과 답은 기억을 쓰지 못한다 | `WorkMembership.memoryReadOnly`, `McpController` | 지출의 분류를 물은 일의 결과 답에서 묶음을 남기지 못한다. PR2 가 묶음만 열었다 |
+| 기본 비서의 영역 전체를 보는 하루 정리는 기억 도구 밖의 도구도 부른다. 기억 도구만 받는 것은 신원 영역의 정리다 | `ProactiveCheckGuard.restrictedMemory`, `ProactiveCheck.organizesAllAreas`, `MemoryOrganizeCheck.instructions` | 묶음을 읽는 실행이 바깥 서비스에 쓸 수 있어 따로 막는다 |
 | 읽기 전용 표시(`view_only`)는 지시문을 고르고, 2026-12-25 부터 플러그인 쓰기도 막는다. 하루 정리도 이 표시를 받는다 | `AgentExecution.viewOnly`, `UnattendedInstructions`, `CheckTrigger.viewOnly`, `ConnectorPolicyService.checkBoundary` | 하루 정리의 플러그인 쓰기를 이 표시로 막는다 |
 | 살펴보기 트리의 플러그인 호출은 승인 방식이 `none` 이 아닌 도구를 읽기도 거절한다. 하루 정리도 이 트리다 | `ConnectorPolicyService.checkBoundary`, `ToolPolicyDecision.decide` | 위 표시의 쓰기 거절과 함께 걸린다 |
 | 사람이 시작한 일인지는 실행 줄의 `from_unattended_work` 가 갖는다 | `UnattendedOrigins`, `McpCaller.fromUnattendedWork` | 새 판정을 만들지 않는다 |
@@ -137,7 +137,7 @@ flowchart LR
 | `KnowledgeDocuments.write`, `MemoryCaptureService.remember` | 하루 정리는 묶음을 새로 쓰지도 고치지도 못한다. `LINKED_RECORD` 로 거절하고 결과의 첫 줄은 `saved=false status=linked_record` 다. 보관은 된다 |
 | `MemoryLinks.brokenIn`, `fixable` | 묶음을 뺀다. 하루 정리가 연결을 고치며 본문을 다시 쓰지 않는다 |
 | `MemoryMaintenanceJob` | 정비 규칙 둘의 대상에서 묶음을 뺀다. `RULE_VERSION` 을 올린다 |
-| `ProactiveCheckInstructions.MEMORY_ORGANIZE_RULES` | "제목이 「딸린 기록:」 으로 시작하는 문서는 예매나 구매마다 하나다. 서로 합치거나 고치지 않는다. 본문의 상태가 끝남이거나, 관람 시각이나 반품 기한이 지나 더 바뀔 수 없으면 보관하고, 아직 바뀔 수 있거나 확실하지 않으면 남긴다" 를 더한다 |
+| `MemoryJobInstructions.MEMORY_ORGANIZE_RULES` | "제목이 「딸린 기록:」 으로 시작하는 문서는 예매나 구매마다 하나다. 서로 합치거나 고치지 않는다. 본문의 상태가 끝남이거나, 관람 시각이나 반품 기한이 지나 더 바뀔 수 없으면 보관하고, 아직 바뀔 수 있거나 확실하지 않으면 남긴다" 를 더한다 |
 
 - **묶음끼리는 비교하는 까닭.** 다음 날 새 대화에서 같은 예매의 묶음을 하나 더 만드는 것을 줄인다. 걸리면 비슷한 묶음의 제목과 번호를 돌려주고, 모델이 다른 예매라고 보면 같은 호출을 다시 불러 만든다. 제목에 날짜와 시간이 있어 구분할 수 있다.
 - **같은 key.** 같은 key 의 쓰는 중 문서가 있으면 지금처럼 만들지 않고 번호를 알린다. 다른 예매면 다른 key 로 다시 부른다.
@@ -180,7 +180,7 @@ flowchart LR
   - `task_create`, `task_update`, `task_set_state` 를 거절한다. 다시 켜기도 바깥 서비스에 쓰는 예약 작업을 돌게 할 수 있다. `task_list` 와 `task_read` 는 받는다.
   - 질문 카드, 계획과 일로 맡기기, 결제 넘기기는 살펴보기 트리 전체에서 이미 받지 않는다.
 - 기억 문서의 쓰기와 보관은 플러그인이 아니라 Control Plane 의 도구라 지금처럼 된다. 단추 살펴보기, 매일 깨우기, 예약 작업의 판정도 바뀌지 않는다.
-- `ProactiveCheckRun` 의 "다른 도구도 쓸 수 있다" 는 지시에 "바깥 서비스에는 쓰지 않는다" 를 더한다.
+- `MemoryOrganizeCheck` 의 "다른 도구도 쓸 수 있다" 는 지시에 "바깥 서비스에는 쓰지 않는다" 를 더한다.
 - 브라우저의 글 넣기와 조작(`browser_page_act`)은 서버가 거절한다. 하루 정리는 쓰기를 허용하지 않는 살펴보기로 시작하기 때문이다. `browser_page_click` 은 화면 읽기가 읽기로 분류한 요소만 누른다. 서버가 막지 않는 것은 읽기로 분류한 누르기와 셸 명령이다. 이 둘은 바깥을 바꾸는지 도구 이름으로 알 수 없다([ADR-20261203 / unattended-tools](../../../adr/ADR-20261203-unattended-tools.md)). 하루 정리가 이미 받는 "바깥 서비스는 보기만 한다" 는 지시와 M21 로 확인한다.
 
 ### 결과 답에서 묶음 쓰기

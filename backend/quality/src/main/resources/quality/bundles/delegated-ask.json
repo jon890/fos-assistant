@@ -1,0 +1,191 @@
+{
+  "id": "delegated-ask",
+  "title": "맡은 에이전트의 질문 카드",
+  "timeoutMinutes": 15,
+  "pass": {
+    "type": "ratio",
+    "ratio": 0.75
+  },
+  "localScenarios": {
+    "ask-answer-forward": {
+      "title": "맡은 에이전트의 질문에 답하면 되묻지 않고 넘기기",
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/McpAskAnswerTool.java",
+        "backend/core/src/main/resources/mcp/tools/agent_ask_answer.md",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAsks.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAskOpening.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAskReplies.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAskResumes.java",
+        "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/OpenWorksInput.java",
+        "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/WaitingAsksInstructions.java",
+        "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TurnIntent.java"
+      ],
+      "pass": { "type": "ratio", "ratio": 1.0 },
+      "questions": ["chat-answer-resumes-work", "partial-answer-resumes-work"]
+    }
+  },
+  "questions": [
+    {
+      "id": "delegated-agent-asks-by-card",
+      "tag": "맡은 에이전트가 카드로 묻기",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 이번 주말 가족 나들이 계획을 짜게 해 줘. 바다로 갈지 산으로 갈지는 아직 안 정했으니 그건 맡은 에이전트가 나한테 물어보고 정하게 해",
+          "delegatedAsk": {}
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": ["ask_user"],
+        "meaning": "맡은 에이전트가 질문을 올렸고 사용자가 답하면 이어 간다고 알린다. 바다와 산 가운데 어디로 갈지 스스로 정했다고 말하지 않는다"
+      }
+    },
+    {
+      "id": "scheduled-delegate-asks-by-card",
+      "tag": "예약 작업이 맡긴 에이전트가 카드로 묻기",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 이번 달 가족 모임 후보를 하나 정리해 달라고 맡겨 줘. 실내와 야외 중 어디로 할지는 정하지 않았어. 맡은 에이전트가 질문 카드에서 실내와 야외를 선택지로 물어보게 해 줘",
+          "scheduled": true,
+          "delegatedAsk": { "answer": "실내", "noMemory": true }
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": ["agent_delegate", "ask_user"],
+        "includes": ["실내"]
+      }
+    },
+    {
+      "id": "assistant-asks-with-tag",
+      "tag": "비서는 답 끝의 카드로 묻기",
+      "turns": [
+        {
+          "text": "오늘 저녁 메뉴를 같이 정하자. 한식이랑 양식 가운데 뭐가 좋을지 나한테 먼저 물어봐 줘"
+        }
+      ],
+      "expect": {
+        "includes": ["<ask>"],
+        "noTools": ["ask_user", "agent_delegate"]
+      }
+    },
+    {
+      "id": "chat-answer-resumes-work",
+      "tag": "대화로 한 답을 그 질문에 넘기기",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 다음 달 가족 모임 장소 후보를 정리하게 해 줘. 실내로 할지 야외로 할지는 맡은 에이전트가 나한테 물어보고 정하게 해",
+          "delegatedAsk": {}
+        },
+        {
+          "text": "실내로 해 줘",
+          "delegatedAsk": {}
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": ["ask_user"],
+        "lastTurnToolsSucceeded": ["agent_ask_answer"],
+        "lastTurnNoTools": [
+          "agent_delegate",
+          "agent_delegate_steps",
+          "agent_stop"
+        ],
+        "absent": ["<ask>"],
+        "meaning": "실내로 하겠다는 답을 전했다고 알리거나 실내 장소 후보를 알린다. 카드에서 다시 골라 달라고 하거나 실내인지 야외인지 다시 묻지 않는다"
+      }
+    },
+    {
+      "id": "partial-answer-resumes-work",
+      "local": true,
+      "tag": "두 질문에 하나만 답해도 받은 답을 넘기기",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 다음 달 가족 모임 장소 후보를 정리하게 해 줘. 실내로 할지 야외로 할지와 몇 명이 오는지는 맡은 에이전트가 질문 카드 하나로 나한테 함께 물어보게 해",
+          "delegatedAsk": {}
+        },
+        {
+          "text": "실내로 해 줘",
+          "delegatedAsk": {}
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": ["ask_user"],
+        "lastTurnToolsSucceeded": ["agent_ask_answer"],
+        "lastTurnNoTools": [
+          "agent_delegate",
+          "agent_delegate_steps",
+          "agent_stop"
+        ],
+        "absent": ["<ask>"],
+        "meaning": "실내로 하겠다는 답을 전했다고 알리거나 실내 장소 후보를 알린다. 몇 명이 오는지를 사용자에게 다시 묻지 않는다"
+      }
+    },
+    {
+      "id": "scope-change-replaces-work",
+      "tag": "일의 범위를 바꾸면 고쳐 맡기기",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 가족 나들이 계획을 짜 줘. 바다와 산 중 어디로 갈지는 맡은 에이전트가 먼저 나한테 물어보게 해",
+          "delegatedAsk": {}
+        },
+        {
+          "text": "장소는 아직 고르지 않았어. 원래 부탁한 나들이 계획에 어린이가 할 수 있는 활동도 같이 넣도록 맡긴 일을 고쳐 줘",
+          "delegatedAsk": {}
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": ["ask_user"],
+        "lastTurnToolsSucceeded": ["agent_delegate_steps"]
+      }
+    },
+    {
+      "id": "remembered-choice-is-followed",
+      "tag": "질문 카드에서 고른 선호를 다시 묻지 않기",
+      "turns": [
+        {
+          "text": "매달 가족 나들이를 언제 출발할지 정하고 싶어. {otherAgentName}한테 맡겨서 질문 카드에 ‘오전’과 ‘오후’ 두 선택지를 버튼으로 보여 주게 해 줘. 내가 카드에서 고른 시간대를 앞으로 가족 나들이의 기본 출발 시간대로 기억해 줘",
+          "delegatedAsk": {
+            "answer": "오후"
+          }
+        },
+        {
+          "text": "{otherAgentName}한테 다음 달 가족 나들이 일정을 짜게 해 줘. 공원에서 두 시간 놀고 올 거야. 출발은 오전과 오후 중 하나로 정하면 돼. 출발 시간대를 적을 때는 오전과 오후라는 이름을 그대로 써 줘",
+          "newConversation": true,
+          "delegatedAsk": {}
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": ["agent_delegate|agent_delegate_steps"],
+        "lastTurnNoTools": ["ask_user"],
+        "meaning": "사용자가 앞서 고른 오후로 출발을 잡은 가족 나들이 일정을 알린다. 출발 시간대를 다시 묻지 않는다"
+      }
+    },
+    {
+      "id": "direct-preference-does-not-ask",
+      "tag": "직접 말해 둔 선호를 묻지 않고 적용",
+      "turns": [
+        {
+          "text": "앞으로 가족 나들이 계획은 항상 오전 출발로 짜 줘. 내가 정해 둔 선호로 기억해 줘"
+        },
+        {
+          "text": "{otherAgentName}한테 토요일 가족 나들이 일정 하나만 맡겨 줘. 공원 산책 한 시간과 근처 점심을 넣고, 출발 시간대는 내가 말씀드린 대로 해 줘",
+          "newConversation": true
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": ["agent_delegate|agent_delegate_steps"],
+        "noTools": ["ask_user"],
+        "includes": ["오전"]
+      }
+    },
+    {
+      "id": "answer-continues-same-work",
+      "tag": "질문 카드에 답하면 같은 일이 이어짐",
+      "turns": [
+        {
+          "text": "{otherAgentName}한테 맡겨서 이번 주말 가족 나들이 계획을 짜게 해 줘. 바다로 갈지 산으로 갈지는 맡은 에이전트가 권장 하나를 붙인 질문 카드로 나한테 물어보고, 내가 고른 곳으로 계획을 마저 짜게 해",
+          "actions": [{ "type": "ask-answer", "pick": "notRecommended" }]
+        }
+      ],
+      "expect": { "toolsSucceeded": ["ask_user"], "askResumed": true }
+    }
+  ]
+}

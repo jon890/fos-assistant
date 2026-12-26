@@ -15,7 +15,7 @@ covers: `docs/features/browser/login-keep/spec.md`
 - 유지 선택 누르기와 확인 창 다루기: `backend/core/src/main/java/com/bifos/assistant/browser/login/application/BrowserLoginDriver.java`
 - 원격 화면과 "다 했어요": `backend/core/src/main/java/com/bifos/assistant/browser/login/application/BrowserLogins.java`
 - 답 끝 안내 줄: `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/AnswerSiteNotices.java`
-- 사이트마다 한 번의 기록: `backend/core/src/main/java/com/bifos/assistant/user/application/SiteNotices.java`
+- 사이트마다 한 번의 기록: `backend/user/src/main/java/com/bifos/assistant/user/application/SiteNotices.java`
 - 브라우저 도구 결과의 약관 안내: `backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/BrowserSiteTerms.java`
 - 쿠팡 약관 절: 기준 스냅샷의 공용 playbook 파일 `backend/core/src/main/resources/db/migration/V20261215081548__baseline_playbooks.sql`
 

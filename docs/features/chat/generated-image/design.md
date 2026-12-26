@@ -165,7 +165,7 @@ fos-ctx 가 결과를 바꾸기 전에 저장된 답과 hook 이 건너뛰어진
 | 대시보드 plugin | `PUT /api/config` 의 `ensure_image_service`. 이미지 서비스 값과 「이미 있으면 덮어쓰지 않는다」 를 갖는다 |
 | `backend` 의 `hermes` | `image_gen` 이 든 도구 저장에 그 칸을 넣어 보낸다 |
 | `backend` 의 `agent` | 기다리는 목록(`agent.pending_default_toolsets`)의 쓰기, 요청 밖에서 다시 켜기, 관리자 알림, 사람의 저장 뒤 정리 |
-| `backend` 의 `people` | 새 기본 비서를 만들 때 기다리는 목록에 적고, 기본 도구를 켠 뒤 한 번 켜 본다 |
+| `backend` 의 `agent` | 새 기본 비서를 만들 때 기다리는 목록에 적고, 기본 도구를 켠 뒤 한 번 켜 본다 |
 | `backend` 의 `orchestration` | 사람이 없는 실행도 그림 만들기를 허용하고 전용 기억을 읽는 실행은 격리한다 |
 | `web` | 알림 종류 하나를 더 안다. 화면은 바꾸지 않는다 |
 

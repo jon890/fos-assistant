@@ -1,3 +1,3 @@
 rootProject.name = "fos-assistant-backend"
 
-include("core", "admin", "app")
+include("shared", "user", "core", "quality", "admin", "app")

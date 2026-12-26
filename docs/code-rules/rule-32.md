@@ -23,8 +23,8 @@
 
 ## 이 저장소의 사례
 
-[Sha256.java](../../backend/core/src/main/java/com/bifos/assistant/shared/util/Sha256.java)는 NoArgsConstructor로 인스턴스 생성을 닫는 utility다.
-[GroupSetting.java](../../backend/core/src/main/java/com/bifos/assistant/user/domain/GroupSetting.java)는 필드 접근자를 Getter와 fluent Accessors로 제공한다.
+[Sha256.java](../../backend/shared/src/main/java/com/bifos/assistant/shared/util/Sha256.java)는 NoArgsConstructor로 인스턴스 생성을 닫는 utility다.
+[GroupSetting.java](../../backend/user/src/main/java/com/bifos/assistant/user/domain/GroupSetting.java)는 필드 접근자를 Getter와 fluent Accessors로 제공한다.
 [HttpHermesRunsClient.java](../../backend/core/src/main/java/com/bifos/assistant/hermes/infra/HttpHermesRunsClient.java)처럼 클라이언트를 구성하는 생성자는 계산 없는 단순 주입과 구별한다.
 [SourceCodeRulesTest.java](../../backend/app/src/test/java/com/bifos/assistant/architecture/SourceCodeRulesTest.java)의 fixture가 필드 주입과 엔티티의 금지 annotation을 거절하고, 생성자·파라미터·메서드 주입과 엔티티의 Getter·생성자를 허용한다.
 

@@ -101,9 +101,22 @@ class ServiceConceptsInstructionsTest {
         String connectionLine = blockStartingWith(instructions, "- 외부 서비스 연결");
 
         assertThat(connectionLine)
-            .contains("목록에 없으면 공식 웹 주소를 찾고", "공식 사이트를 확인했으면 그 주소로 service_connect", "browser_page_read",
+            .contains("목록에 없으면 공식 웹 주소를 찾고", "주소를 모르면 먼저 task_knowledge_read 의 site 에", "code 가 있으면 답의 첫 줄에", "browser_page_read",
                 "로그인 카드", "연결했다고 말하지 않는다", "그 매장의 공식 웹 주소를 먼저 묻고 답을 기다린다", "/connections")
             .doesNotContain("없다고 알리고");
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(InstructionScope.class)
+    @DisplayName("요령에 로그인 길이 적힌 사이트는 그 길을 끝까지 간 뒤 지금 화면에서 로그인 카드를 띄우고, 길이 없을 때만 주소로 연결하게 한다")
+    void knownLoginPathGoesBeforeServiceConnect(InstructionScope scope) {
+        String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
+
+        assertThat(blockStartingWith(instructions, "- 외부 서비스 연결"))
+            .containsSubsequence("task_knowledge_read", "카드를 띄운 답에 이어서 할 일로 한 줄 적고", "계정 화면을 볼 일이 있어도 요령에 적힌 로그인 길", "끝까지 간 뒤 url 없이 browser_login_needed",
+                "길이 없을 때만 그 주소로 service_connect")
+            .doesNotContain("공식 사이트를 확인했으면 그 주소로 service_connect");
     }
 
 

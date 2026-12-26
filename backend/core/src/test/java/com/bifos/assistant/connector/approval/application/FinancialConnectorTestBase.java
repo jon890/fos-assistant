@@ -32,8 +32,8 @@ import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
-import com.bifos.assistant.people.domain.AllowedPerson;
-import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.domain.AllowedPerson;
+import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
@@ -43,6 +43,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -185,8 +186,7 @@ abstract class FinancialConnectorTestBase {
             shared = SharedPlugin.start(pluginScript(), springPort, properties.dashboardToken());
         }
         pluginUrl = shared.url();
-        client = new HttpHermesConnectorClient(new HermesProperties(properties.profileKeyDir(), pluginUrl,
-            properties.dashboardToken(), properties.sharedListenerBaseUrl(), null, null, Duration.ofSeconds(2), Duration.ofSeconds(5)), attachmentDirectory,
+        client = new HttpHermesConnectorClient(TestHermesProperties.of(properties.profileKeyDir(), pluginUrl, properties.dashboardToken(), properties.sharedListenerBaseUrl(), Duration.ofMillis(700), Duration.ofMinutes(5), Duration.ofSeconds(2), Duration.ofSeconds(5)), attachmentDirectory,
             new StaticListableBeanFactory(Map.of("source", REQUEST_VALUES)).getBeanProvider(ConnectorRequestValuesSource.class), event -> {
             });
         doAnswer(invocation -> client.readCatalog()).when(hermes).readCatalog();

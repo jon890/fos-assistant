@@ -34,11 +34,11 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
 import com.bifos.assistant.mcp.McpCallSigner;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.application.Subtasks;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.application.Subtasks;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -56,6 +56,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import com.bifos.assistant.connector.handoff.application.dto.SiteChangeTarget;
 import com.bifos.assistant.connector.workloop.application.WorkLoopLoginWaits;
@@ -82,6 +83,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -845,7 +847,7 @@ class WorkTaskCardsTest {
 
     private Map<String, Object> serviceConnect(AgentExecution run, String tab, boolean then) {
         return ServiceConnectFixture.loginScreen(beans, tab, "https://example.org/login", "example.org")
-            .connect(user(), run.id(), "https://example.org/login", then, false);
+            .connect(user(), run.id(), "https://example.org/login", then, false, (opened, site) -> Optional.empty());
     }
 
 
@@ -1396,6 +1398,54 @@ class WorkTaskCardsTest {
     }
 
 
+    @ParameterizedTest(name = "{0}, 지금 실행이 남긴 보고 {1}, 마지막 전이 뒤 보고 {2} 이면 보임 {3}")
+    @CsvSource({
+        "PAUSED, true, false, true",
+        "BROWSER_WAIT, true, false, true",
+        "WAITING, true, false, false",
+        "RUNNING, true, false, false",
+        "RUNNING, false, false, false",
+        "BROWSER_WAIT, false, false, false",
+        "PAUSED, false, false, false",
+        "RUNNING, true, true, true",
+        "FAILED, false, false, true",
+        "STOPPED, false, false, true"})
+    @DisplayName("멈춘 줄은 멈출 때의 보고를 보이고, 이어서 도는 줄은 새 보고가 올 때까지 옛 보고를 보이지 않는다. 끝난 줄은 마지막 보고를 그대로 보인다")
+    void hidesReportFromBeforeTheResume(String status, boolean byCurrentRun, boolean afterTransition, boolean shown) {
+        DelegatedSubtask row = work(2, List.of(List.of(), List.of())).getFirst();
+        AgentExecution before = execution(answer, row, NOW.minusSeconds(120), NOW.minusSeconds(60), ExecutionStatus.SUCCEEDED);
+        AgentExecution current = byCurrentRun ? before : execution(answer, row, NOW.minusSeconds(30), null, ExecutionStatus.RUNNING);
+        moveTo(row, status, current);
+
+        report(row, loginWaitReport(false, before, afterTransition ? NOW.plusSeconds(1) : NOW.minusSeconds(61)));
+
+        SubtaskReportView report = onlyCard().subtasks().getFirst().report();
+        assertThat(report != null).isEqualTo(shown);
+        if (shown) {
+            assertThat(report.summary()).isEqualTo("CGV 로그인: 로그인 대기");
+        }
+    }
+
+
+    @Test
+    @DisplayName("단계 보고를 남기고 이어서 도는 줄은 단계는 그대로 보이고 멈추기 전의 결과 한 줄만 보이지 않는다")
+    void keepsStagesButHidesOldSummaryWhileResumed() {
+        DelegatedSubtask row = work(2, List.of(List.of(), List.of())).getFirst();
+        AgentExecution before = execution(answer, row, NOW.minusSeconds(120), NOW.minusSeconds(60), ExecutionStatus.SUCCEEDED);
+        AgentExecution current = execution(answer, row, NOW.minusSeconds(30), null, ExecutionStatus.RUNNING);
+        report(row, loginWaitReport(true, before, NOW.minusSeconds(61)));
+
+        moveTo(row, "PAUSED", before);
+        assertThat(onlyCard().subtasks().getFirst().report().summary()).isEqualTo("CGV 로그인: 로그인 대기");
+
+        moveTo(row, "RUNNING", current);
+        SubtaskReportView resumed = onlyCard().subtasks().getFirst().report();
+        assertThat(resumed.steps()).isTrue();
+        assertThat(resumed.summary()).isNull();
+        assertThat(resumed.fields()).extracting(SubtaskReportView.Field::name).containsExactly("CGV 로그인");
+    }
+
+
     @Test
     @DisplayName("둘 이상인 일은 일 이름을 내고 맡긴 시각은 다시 줄 서도 첫 줄을 만든 시각이다. 조작 수와 마지막 조작 시각은 손자 실행까지 마친 도구 호출로 센다")
     void workTitleStartedAtAndStepCount() {
@@ -1525,6 +1575,22 @@ class WorkTaskCardsTest {
     /** 보고 JSON 을 암호화하지 않고 넣는다. 가림과 암호화를 거치는 길은 {@code McpReportToolTest} 가 본다. */
     private void report(DelegatedSubtask row, String json) {
         jdbc.update("UPDATE delegated_subtask SET report_text = ?, report_key_id = NULL WHERE id = ?", json, row.id());
+    }
+
+
+    /** 로그인을 기다리며 멈추기 직전에 남긴 보고다. */
+    private static String loginWaitReport(boolean steps, AgentExecution by, Instant at) {
+        return """
+            {"summary":"CGV 로그인: 로그인 대기","steps":%s,"executionId":%d,"reportedAt":"%s",
+             "fields":[{"name":"CGV 로그인","state":"waiting","waitLabel":"로그인 대기","sensitive":false}]}
+            """.formatted(steps, by.id(), at);
+    }
+
+
+    /** 줄을 {@code NOW} 에 그 상태로 바꾼다. */
+    private void moveTo(DelegatedSubtask row, String status, AgentExecution current) {
+        jdbc.update("UPDATE delegated_subtask SET status = ?, current_execution_id = ?, updated_at = ? WHERE id = ?",
+            status, current.id(), Timestamp.from(NOW), row.id());
     }
 
 

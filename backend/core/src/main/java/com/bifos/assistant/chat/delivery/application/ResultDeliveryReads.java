@@ -78,7 +78,7 @@ public class ResultDeliveryReads {
         List<ResultDelivery> last = deliveries.findByConversationIdAndLastAttemptExecutionIdIn(conversationId, List.of(executionId));
         List<ResultDelivery> found = !last.isEmpty() ? last
             : deliveries.findByConversationIdAndAttemptCountGreaterThan(conversationId, 1).stream()
-                .filter(delivery -> ResultDeliveryRecorder.attemptedBy(delivery, executionId)).toList();
+                .filter(delivery -> delivery.attemptedBefore(executionId)).toList();
         return found.stream()
             .flatMap(delivery -> ResultDeliveryRecorder.itemsOf(delivery).stream())
             .toList();

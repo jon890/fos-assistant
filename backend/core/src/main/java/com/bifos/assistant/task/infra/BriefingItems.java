@@ -4,14 +4,13 @@ import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.util.RandomTokens;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.BriefingWebService;
-import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,7 +47,9 @@ public class BriefingItems {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String CONNECTORS = "connectors";
     private static final String WEB = "web";
-    private static final SecureRandom RANDOM = new SecureRandom();
+    /** 줄 번호의 글자표와 {@code w} 뒤의 글자 수다. */
+    private static final String ID_ALPHABET = "0123456789abcdef";
+    private static final int ID_LENGTH = 8;
 
     private final TaskRepository tasks;
     private final TextCipher cipher;
@@ -212,9 +213,7 @@ public class BriefingItems {
 
 
     private static String newId() {
-        byte[] bytes = new byte[4];
-        RANDOM.nextBytes(bytes);
-        return "w" + HexFormat.of().formatHex(bytes);
+        return "w" + RandomTokens.of(ID_ALPHABET, ID_LENGTH);
     }
 
 

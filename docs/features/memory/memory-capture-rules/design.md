@@ -36,7 +36,7 @@
 | `hermes` 의 fos-ctx | 권한 밖 기억을 읽는 정리 실행에서 바깥에 닿는 안전 목록 도구를 막는 판정 질의(PR2) |
 | `web` | 답 아래 기억 줄의 새 종류("지웠어요"), `/memory` 의 출처 표시(PR1), 한 목록과 이력, 보관과 되살리기, 합치기 되돌리기, 출처별 지우기(PR2), 정비 후보 절 없애기(PR3) |
 | `connectors/naver-blog` | 블로그 문체 스킬의 저장 방법(PR1) |
-| 품질 묶음 | `backend/core/src/main/resources/quality/bundles/memory-capture-rules.json` 새 묶음, `personal-knowledge.json` 의 문항 고치기 |
+| 품질 묶음 | `backend/quality/src/main/resources/quality/bundles/memory-capture-rules.json` 새 묶음, `personal-knowledge.json` 의 문항 고치기 |
 
 의존 방향은 지금과 같다. `mcp`, `context`, `proactive`, `chat` 이 `memory` 를 부르고 `memory` 는 위 층을 부르지 않는다.
 `memory` 가 위 층의 값이 필요한 곳은 `memory` 에 port 를 두고 위 층이 구현한다. 출처 표시의 대화 링크(`ConversationRefs`, `chat` 이 구현)가 여기 든다. 지금 `UnaskedRootRuns` 를 `task` 가 구현하는 것과 같은 모양이다.
@@ -334,7 +334,7 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 **계기 묶음.** `CheckTrigger` 에 "기억 작업 계기" 묶음(`KNOWLEDGE_SEED`, `MEMORY_ORGANIZE`)을 두고, 지금 `KNOWLEDGE_SEED` 하나만 따로 다루는 자리를 이 묶음으로 바꾼다. 확인한 자리는 아래다.
 
 - 마지막 살펴보기 조회(`ProactiveScheduleService`, `ProactiveCheckService` 의 `TriggerNot(KNOWLEDGE_SEED)`)
-- 성공 때의 요약 알림 줄과 실패 알림 줄(`ProactiveCheckService`)
+- 성공 때의 요약 알림 줄과 실패 알림 줄(`ProactiveCheckRunner`)
 - 쓰기 허용 계산(`ProactiveCheckService` 의 `writesAllowed`). 이 묶음은 늘 거짓이다
 - 도는 중 판정(`ProactiveCheckGuard`)과 권한 밖 기억을 읽는 트리 판정(`restrictedMemoryTree`)을 둔다
 - `EventToolGuard` 의 막음과 문구

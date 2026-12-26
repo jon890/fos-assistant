@@ -21,7 +21,8 @@ from .common import (
     logger,
 )
 
-from .connector.binding.launch import _launcher_current, _launcher_inner, _relay_server, _relay_values_url
+from .connector.binding.launch import (_launcher_current, _launcher_inner, _recorded_attach_mark, _relay_server,
+                                       _relay_values_url)
 from .connector_manifest import _connector_manifest, _connector_roots, _server_matches
 from .connector.transport.remote import _is_remote
 from .connector_schema import CONNECTOR_STATE, OWNER_BROWSER_VALUE_RE
@@ -154,7 +155,7 @@ def _migrate_binding(profile_dir, plugin: str, entry: dict) -> str:
         # 운영자가 바꾼 정의는 그 정의가 `.env` 를 참조할 수 있어 손대지 않는다.
         return "left"
     target = (server if not has_retired_env and _launcher_current(manifest, server)
-              else _relay_server(manifest, inner, entry["vault"], values_url))
+              else _relay_server(manifest, inner, entry["vault"], values_url, _recorded_attach_mark(server)))
     result = _write_target(profile_dir, plugin, entry, target, originals, kept_lines, detached_path)
     return "retired_browser" if has_retired_env and result == "moved" else result
 

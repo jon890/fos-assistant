@@ -67,7 +67,7 @@ flowchart TD
 | 모듈 | 이번에 갖는 것 |
 | --- | --- |
 | `orchestration` | 계획의 저장과 상태 전이. 새 클래스 둘(이름은 plan 이 정한다)을 둔다. 하나(예 `WorkPlanDrafts`)는 계획 만들기와 고치기, 다른 하나(예 `WorkPlans`)는 열린 계획 판정, 시작 요청과 시작, 되돌리기, 접기, 기한 정리다. `WorkDelegations`(499줄), `SubtaskScheduler`(496줄), `Subtasks`(490줄)는 그때의 파일 길이 상한(500줄, 지금은 폐지)에 닿아 있어 새 클래스로 넘기는 한두 줄과 거절 검사만 더한다. 하위 작업 입력에 조건 구역을 붙이는 일은 `SubtaskRunner` 가 한다. turn 은 모른다 |
-| `mcp` | `agent_delegate_steps` 의 새 인자 검사, `agent_stop` 의 `work_id`. `McpWorkTools` 가 496줄이라 계획 인자의 해석과 새 도구는 새 클래스로 나눈다 |
+| `mcp` | `agent_delegate_steps` 의 새 인자 검사, `agent_stop` 의 `work_id`. 계획 인자의 해석은 `PlanRequest`, 저장과 그만두기는 `PlannedWorks` 가 갖는다 |
 | `connector` | 카드 응답의 `plan` 과 `conditions` 칸(계획 칸 조립은 새 클래스, `DelegatedTaskCards` 가 490줄이다), 계획 카드를 완료한 일 목록(`FinishedTaskCards`)과 그 밖의 카드 소비자에서 빼기, 시작 API(새 컨트롤러) |
 | `quality` | 평가 실행기가 계획 카드를 누르거나 두기(`EvalCards`), 시작하지 않은 계획을 끝난 일로 보기(`DeployCheckObserver`) |
 | `chat.turn` | 보내기 요청과 대기 저장 요청의 `planChoices` 를 Hermes 입력 구역으로 넣는다. `ChatService` 가 498줄이라 입력 구역은 입력을 만드는 쪽(지금 답장 구역 `ReplyInput` 옆)에 둔다. |
@@ -168,7 +168,7 @@ stateDiagram-v2
 
 | 지금 경로 | 계획을 만나면 |
 | --- | --- |
-| `agent_delegate_steps` 의 `work_id` 더하기(`preview` 없음) | 거절한다. "시작하지 않은 계획이다. preview: true 와 work_id 로 단계 목록 전체를 다시 준다". 지금 `WorkDelegations.edit` 의 잠금 안 검사에 더한다. 그대로 두면 `DelegatedSubtask.waiting` 이 `WAITING` 줄을 넣어 단추 없이 돈다 |
+| `agent_delegate_steps` 의 `work_id` 더하기(`preview` 없음) | 거절한다. "시작하지 않은 계획이다. preview: true 와 work_id 로 단계 목록 전체를 다시 준다". 지금 `WorkEdits.edit` 의 잠금 안 검사에 더한다. 그대로 두면 `DelegatedSubtask.waiting` 이 `WAITING` 줄을 넣어 단추 없이 돈다 |
 | `replaces` | 같은 거절. 지금 `requeueAsNew` 는 `STOPPED` 가 아닌 줄을 `WAITING` 으로 바꾸므로 `PLANNED` 줄도 시작된다 |
 | `agent_stop` 의 `subtask_id`, 줄 그만두기 API, 일 그만두기 API | 계획 전체를 접는다(`UNSTARTED`). 계획의 한 줄만 그만두는 것은 계획 고치기로 한다 |
 | 맡긴 답의 중지(`stopWorksOfStoppedAnswers`) | 계획 전체를 접는다 |
@@ -293,7 +293,7 @@ stateDiagram-v2
 - 구역은 설정이 켜져 있고 사람과 대화하는 turn 에만 넣는다. 사람이 없는 실행(예약 작업, 먼저 살펴보기, 그 결과를 전하는 turn)과 맡은 하위 작업에는 넣지 않는다. 공통 지침, 사용자 프로필 구역, 기억 글 뒤이고 맡길 곳 구역 앞이다. 모든 사용자에게 같은 고정 글이라 대화 안에서 바뀌지 않는다
 - 시킨 일은 계획을 승인받지 않고 바로 시작한다. 화면 도구를 막지 않는다
 - 사용자만 정할 수 있고 결과가 크게 달라지는 조건만 묻는다. 그 밖에는 가정을 밝히고 진행한다
-- 주문서 준비나 구매는 `preview: true` 와 단계의 `purchase_scope` 로 맡겨야 주문 준비 권한이 생긴다. `agent_delegate` 설명도 이 길을 가리킨다(`McpPlanTools.DELEGATE_PURCHASE`)
+- 주문서 준비나 구매는 `preview: true` 와 단계의 `purchase_scope` 로 맡겨야 주문 준비 권한이 생긴다. `agent_delegate` 설명도 이 길을 가리킨다(`resources/mcp/tools/agent_delegate_plan.md`)
 - 사용자가 실행하지 말고 계획만 보여 달라고 하면 `plan_only: true` 다
 - 특정 플러그인으로만 할 수 있고 그 플러그인이 비서의 도구와 맡길 에이전트의 서비스에 없으면 맡기지 않고 안내한다(스펙 DECISION32). 현재 지원하는 플러그인은 연결을 안내하고, 지원하지 않는 플러그인은 지금 쓸 수 없다고 알린다. 예전 연결을 언급한 사용자는 외부 서비스 연결 화면에서 기록을 확인할 수 있다. 사이트 연결 요청은 플러그인이 없어도 [서비스 연결](../../connectors/chat-service-connection/README.md) 절차를 따른다
 - 내게 연결된 플러그인 도구로 쓰기 한 건을 처리할 때는 위임 없이 비서가 직접 한다. 첨부 읽기, 사전 조회, 등록 확인은 그 한 건에 든다(사용자 결정 2026-12-13)

@@ -4,7 +4,7 @@ import { classify, needsJsQuality } from "../ci/ci-paths.mjs";
 /**
  * 특정 경로에 한정된 빠른 테스트와 그 입력이다. 문자열은 경로 접두, 정규식은 경로 전체에 맞춘다.
  * plugin-catalog 는 인자 카탈로그 계약 자료(test/resources/connector-argument-catalog.json)가 기대는 플러그인 파일이다.
- * contract-fragments 는 CI unit job 의 계약 변경 조각 검사(scripts/contracts/changes.ts check)가 보는 계약과 조각이다.
+ * contract-fragments 는 CI quality job 의 계약 변경 조각 검사(scripts/contracts/changes.ts check)가 보는 계약과 조각이다.
  */
 const FAST_TEST_PATHS = {
   "purge-classification": [
@@ -12,7 +12,7 @@ const FAST_TEST_PATHS = {
     "backend/core/src/main/java/db/migration/",
     "backend/core/src/testFixtures/resources/purge/",
   ],
-  "eval-bundles": ["backend/core/src/main/resources/quality/bundles/"],
+  "eval-bundles": ["backend/quality/src/main/resources/quality/bundles/"],
   "profile-install": [
     "hermes/plugins/dashboard-profile-api/",
     "hermes/plugins/fos-ctx/",

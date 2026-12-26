@@ -57,6 +57,10 @@ export const LABELS: Record<string, Label> = {
   memory_read: { running: "기억을 떠올리고 있어요", done: "기억을 떠올렸어요" },
   memory_search: { running: "기억을 찾고 있어요", done: "기억을 찾았어요" },
   memory_remember: { running: "기억해 두고 있어요", done: "기억해 뒀어요" },
+  memory_set_kinds: {
+    running: "기억의 종류를 바꾸고 있어요",
+    done: "기억의 종류를 바꿨어요",
+  },
   // 바로 남기거나 제안으로 남긴다. 둘 다 맞게 읽히도록 쓴다.
   knowledge_write: {
     running: "지식을 정리하고 있어요",
@@ -326,6 +330,11 @@ export const LABELS: Record<string, Label> = {
   browser_simple_auth_request: {
     running: "간편인증 화면을 확인하고 있어요",
     done: "간편인증 카드를 요청했어요",
+  },
+  // 브라우저가 받은 파일을 「내 파일」 에 넣는다(browser-files 「비서 도구」).
+  browser_file_save: {
+    running: "받은 파일을 저장하고 있어요",
+    done: "받은 파일을 저장했어요",
   },
   // 비서가 진행할 수 없는 화면이나 결제 화면을 사람에게 넘긴다(agent-browser 「사람에게 화면 넘기기」). 옛 이름 payment_handoff 는 서버가 받지 않아 이름표를 두지 않는다
   browser_handoff: {

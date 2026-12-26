@@ -37,7 +37,10 @@ export function ExecutionTable({
 }) {
   const router = useRouter();
   return (
-    <Table className="hidden text-left md:table" data-testid="execution-table">
+    <Table
+      className="hidden rounded-md bg-card text-left md:table"
+      data-testid="execution-table"
+    >
       <TableHeader className="text-xs">
         <TableRow className="hover:bg-transparent">
           <TableHead>시각</TableHead>

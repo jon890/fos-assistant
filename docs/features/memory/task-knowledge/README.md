@@ -12,16 +12,16 @@ covers: `docs/features/memory/task-knowledge/spec.md`
 
 처음 볼 곳은 이렇다.
 
-- 읽기와 쓰기 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/taskknowledge/application/McpTaskKnowledgeRead.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/taskknowledge/application/McpTaskKnowledgeWrites.java`
+- 읽기와 쓰기 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/taskknowledge/application/McpTaskKnowledgeRead.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/tool/taskknowledge/application/McpTaskKnowledgeWrites.java`
 - 공용 playbook 과 제안: `backend/core/src/main/java/com/bifos/assistant/memory/taskknowledge/application/ServicePlaybooks.java`, `backend/core/src/main/java/com/bifos/assistant/memory/taskknowledge/application/TaskProposalReviews.java`
 - overlay 와 검토 전 제안을 공용 절에 붙이기: `backend/core/src/main/java/com/bifos/assistant/memory/taskknowledge/application/PersonalLayers.java`
 - 기억 화면의 작업 지식: `web/src/components/memory/task-knowledge-list.tsx`
 - 관리자 화면: `web/src/app/admin/task-knowledge/page.tsx`
-- 구매 일 판정: `backend/core/src/main/java/com/bifos/assistant/quality/taskoutcome/application/TaskOutcomeJob.java`
+- 구매 일 판정: `backend/quality/src/main/java/com/bifos/assistant/quality/taskoutcome/application/TaskOutcomeJob.java`
 
 ## 공용 playbook 추가와 수정
 
-**비서 설정 → 작업 지식**에서 기존 파일을 열어 원문을 고치거나 이전 버전으로 되돌린다. 새 사이트는 공용 제안의 **새 사이트**에서 본문과 참고 파일을 함께 저장한다. 제안이 없으면 관리자가 아래 `--create` 명령으로 직접 등록한다. 새 시드 마이그레이션을 만들지 않는다. 더 쓰지 않는 사이트는 같은 화면에서 지운다. 지우는 단위와 막는 경우는 [공용 파일 편집](flow.md#공용-파일-편집)에 있다.
+**비서 → 작업 지식**에서 기존 파일을 열어 원문을 고치거나 이전 버전으로 되돌린다. 새 사이트는 공용 제안의 **새 사이트**에서 본문과 참고 파일을 함께 저장한다. 제안이 없으면 관리자가 아래 `--create` 명령으로 직접 등록한다. 새 시드 마이그레이션을 만들지 않는다. 더 쓰지 않는 사이트는 같은 화면에서 지운다. 지우는 단위와 막는 경우는 [공용 파일 편집](flow.md#공용-파일-편집)에 있다.
 
 실측한 요령을 반영할 때는 다음 순서를 따른다.
 

@@ -68,11 +68,22 @@ class BrowserServiceGateTest {
 
 
     @Test
-    @DisplayName("파비콘 읽기 동작이 없는 기존 브라우저 이미지도 자동 조작을 시작할 수 있다")
+    @DisplayName("파비콘 읽기와 받은 파일 동작이 없는 기존 브라우저 이미지도 자동 조작을 시작할 수 있다")
     void displayIsOptionalForAutomation() {
         transport = readyAnswering("null", true, OPERATIONS);
 
         assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).isEqualTo(ServiceState.READY);
+    }
+
+
+    @Test
+    @DisplayName("끝난 인증 탭을 일반 탭으로 바꾸는 동작이 없는 옛 이미지도 도는 브라우저를 끄지 않고 자동 조작과 새 기동에 쓴다")
+    void readyWithoutTabRelease() {
+        assertThat(OPERATIONS).doesNotContain("login.release");
+        transport = readyAnswering("null", true, OPERATIONS.replace("]", ",\"screen.dialog\",\"screen.stream\"]"));
+
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).isEqualTo(ServiceState.READY);
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.STARTUP, false)).isEqualTo(ServiceState.READY);
     }
 
 
@@ -291,11 +302,11 @@ class BrowserServiceGateTest {
             secret, request -> transport.send(request),
             LiveProperties.fixed(BrowserProperties.class, new BrowserProperties(
                 false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
-                Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, null)),
+                Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, Duration.ofSeconds(10), 4, null)),
             clock);
         BrowserProperties settings = new BrowserProperties(
             false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
-            Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, null)
+            Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, Duration.ofSeconds(10), 4, null)
                 .withImageCommit(expectedCommit);
         return new BrowserServiceGate(client, secret, new NoopBrowserProfileStore() {
             @Override

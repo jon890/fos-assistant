@@ -21,6 +21,7 @@ import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.ApplicationSettings;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ChatResponseContract;
 import com.bifos.assistant.user.domain.AppUser;
@@ -211,8 +212,8 @@ class ArtifactVaultFileTypeTest {
     @Test
     @DisplayName("파일 하나는 기본 25MiB 까지이고 상한의 파일은 들어가며 1바이트 크면 거절된다")
     void enforcesFileLimit() {
-        assertThat(ArtifactVaultProperties.defaults().maxFileBytes()).isEqualTo(25L * 1024 * 1024);
-        ArtifactVaultService small = service(new ArtifactVaultProperties(null, 4096L, null, null, null));
+        assertThat(ApplicationSettings.of(ArtifactVaultProperties.class).maxFileBytes()).isEqualTo(25L * 1024 * 1024);
+        ArtifactVaultService small = service(new ArtifactVaultProperties(5_368_709_120L, 4096L, 104_857_600L, 1_000, Duration.ofSeconds(60)));
 
         ArtifactKept atLimit = small.keep(
             dad.id(), conversation.id(), VaultOrigin.PUT_WORKSPACE, "limit.xlsx", zip(4096), null, null, null);
@@ -256,7 +257,7 @@ class ArtifactVaultFileTypeTest {
     @Test
     @DisplayName("용량이 차면 새 파일만 거절하고 있던 파일은 그대로 열린다")
     void rejectsOnlyNewFileOverQuota() {
-        ArtifactVaultService small = service(new ArtifactVaultProperties(100L, null, null, null, null));
+        ArtifactVaultService small = service(new ArtifactVaultProperties(100L, 26_214_400L, 104_857_600L, 1_000, Duration.ofSeconds(60)));
         ArtifactKept first = small.keep(
             dad.id(), conversation.id(), VaultOrigin.PUT_WORKSPACE, "a.csv", "a".repeat(60).getBytes(), null, null, null);
 

@@ -52,6 +52,7 @@ const KINDS: Record<
       "task_knowledge_result",
       "memory_search",
       "memory_remember",
+      "memory_set_kinds",
       "memory_link",
       "memory_forget",
       "user_profile_read",
@@ -88,6 +89,7 @@ const KINDS: Record<
       "file_space_put",
       "file_space_search",
       "file_space_read",
+      "browser_file_save",
     ],
   },
   "follow-up": {

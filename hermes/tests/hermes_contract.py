@@ -344,6 +344,10 @@ LIVE_RELOAD = {
     "reconcile_chore": ("gateway/run.py", "MCP config reconcile"),
     # 맞추기 작업을 만드는 함수와, 그 안에서 부르는 맞추기 함수다.
     "reconciler": ("gateway/run_profile_reconcile.py", "_mcp_config_reconciler", "reconcile_mcp_servers_with_config"),
+    # 맞추기 함수가 같은 이름의 서버를 다시 연결할지 정하며 견주는 값이다. 뗀 플러그인을 껐다 켜지 않고 다시 붙이는 근거다.
+    "reconcile_changed": ("tools/mcp/runtime.py", "reconcile_mcp_servers_with_config", "transport_identity"),
+    # 그 값을 설정에서 만드는 class 와, 만드는 데 쓰는 이름들이다. args, env, url 이 다르면 값도 달라야 한다.
+    "reconcile_identity": ("tools/mcp/models.py", "ServerSpec", ("TransportIdentity", "_canonical_digest", "_VIEW_POLICY_KEYS")),
     # 스킬 색인을 만드는 함수, 꺼진 스킬 이름을 읽는 함수, 그 결과를 담는 이름, 캐시 키를 담는 이름이다.
     "skill_index_key": ("agent/prompt_builder.py", "_build_skills_system_prompt_inner", "get_disabled_skill_names",
                         "disabled", "cache_key"),
@@ -672,7 +676,7 @@ AUTH_STORE_LOCK = ("hermes_cli/auth_store_paths.py", "store_lock_path", ("hermes
 ATOMIC_PUBLISH_PATH = ("utils/files.py", "_publish_path")
 ATOMIC_WRITE = ("utils/files.py", "_atomic_write", ("mkstemp_beside", "atomic_replace"))
 
-# 로컬 실제 검증 스택이 backend 를 다시 만든 뒤 Hermes 의 MCP 연결이 쉬는 상태로 남았는지 기록으로 읽으며 기대는 문구다(infra/local/local-stack.ts 의 fosMcpState).
+# 로컬 실제 검증 스택이 backend 를 다시 만든 뒤 Hermes 의 MCP 연결이 쉬는 상태로 남았는지 기록으로 읽으며 기대는 문구다(infra/local/stack/mcp-ready.ts 의 fosMcpState).
 # 쉬게 두는 기록은 "parking" 을 쓰고, 다시 붙은 기록은 "revived" 를 쓴다.
 MCP_PARK_LOGS = (
     "tools/mcp/connection.py",

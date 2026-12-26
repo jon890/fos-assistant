@@ -21,11 +21,13 @@ import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
-import com.bifos.assistant.orchestration.application.AgentDelegationService;
-import com.bifos.assistant.orchestration.application.ChildExecutionRunner;
-import com.bifos.assistant.orchestration.config.DelegationProperties;
-import com.bifos.assistant.orchestration.application.dto.DelegationResult;
-import com.bifos.assistant.orchestration.domain.ChildResult;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
+import com.bifos.assistant.orchestration.delegation.application.DelegationRunner;
+import com.bifos.assistant.orchestration.delegation.application.DelegationRuns;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
+import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
+import com.bifos.assistant.orchestration.delegation.domain.ChildResult;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
@@ -111,8 +113,11 @@ class AgentDelegationServiceRaceTest {
     /** 서버 전체 한도를 1 로 둬, 거절한 요청이 자리를 돌려주지 않고 남기면 다음 요청이 BUSY 가 된다. */
     @SuppressWarnings("unchecked")
     private AgentDelegationService service(BackgroundTasks backgroundTasks) {
+        AgentService agents = mock(AgentService.class);
+        TurnCancellation turns = mock(TurnCancellation.class);
+        DelegationRuns runs = new DelegationRuns(turns, TestAgentRuntimes.hermes(mock(HermesRunsClient.class)), agents);
         return new AgentDelegationService(
-            mock(AgentService.class),
+            agents,
             executions,
             mock(ExecutionDeliveryWriter.class),
             children,
@@ -129,13 +134,13 @@ class AgentDelegationServiceRaceTest {
                     return DelegationProperties.class;
                 }
             },
-            mock(TurnCancellation.class),
-            TestAgentRuntimes.hermes(mock(HermesRunsClient.class)),
-            events,
             checkGuard,
             Clock.systemUTC(),
             backgroundTasks,
-            mock(SubtaskExecutionRepository.class), mock(UserExecutionLimiter.class), mock(ObjectProvider.class));
+            mock(SubtaskExecutionRepository.class), mock(UserExecutionLimiter.class),
+            runs,
+            new DelegationRunner(children, turns, events, checkGuard, runs),
+            mock(ObjectProvider.class));
     }
 
 

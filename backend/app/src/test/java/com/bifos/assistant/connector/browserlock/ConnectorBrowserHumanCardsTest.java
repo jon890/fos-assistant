@@ -24,7 +24,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.browser.application.port.BrowserScreenCards;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import java.nio.ByteBuffer;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -168,7 +168,7 @@ class ConnectorBrowserHumanCardsTest {
         auths.view(browser(owner.id()), key, "example.com", plan);
 
         assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
-        assertThat(auths.submit(browser(owner.id()), key, "example.com", plan, null, new SimpleAuthValues(Map.of()), origin.id()).step())
+        assertThat(auths.submit(browser(owner.id()), key, "example.com", plan, null, new SimpleAuthValues(Map.of()), origin.id(), origin.id()).step())
             .isEqualTo(Step.FORM);
 
         assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();

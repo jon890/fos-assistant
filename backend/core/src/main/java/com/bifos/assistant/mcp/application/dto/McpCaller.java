@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.application.dto;
 
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.shared.auth.CurrentUser;

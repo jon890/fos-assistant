@@ -187,7 +187,7 @@ export function compare(base, head, cwd) {
 
 function area(file) {
   const feature =
-    /^(backend\/(?:src|(?:core|admin|app)\/src)\/(?:main|test|testFixtures)\/java\/com\/bifos\/assistant\/[^/]+|web\/src\/(?:app|features)\/[^/]+|connectors\/[^/]+)(?=\/)/.exec(
+    /^(backend\/(?:src|(?:shared|user|core|quality|admin|app)\/src)\/(?:main|test|testFixtures)\/java\/com\/bifos\/assistant\/[^/]+|web\/src\/(?:app|features)\/[^/]+|connectors\/[^/]+)(?=\/)/.exec(
       file,
     );
   return feature?.[1] || file.split("/")[0];

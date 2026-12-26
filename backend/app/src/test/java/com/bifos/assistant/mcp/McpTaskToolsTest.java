@@ -7,6 +7,8 @@ import com.bifos.assistant.task.application.dto.TaskInput;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -198,7 +200,7 @@ class McpTaskToolsTest {
 
 
     @Test
-    @DisplayName("watch 를 주면 조건 지켜보기로 만들고, 한 번 도는 시각이나 알림 방식을 함께 주면 인자 오류다. 처음 부탁을 그대로 인용해야 만들고, 사용자가 없는 실행은 막혀 멈춘 지켜보기를 켜지도 고치지도 못한다")
+    @DisplayName("watch 를 주면 조건 지켜보기로 만들고, 한 번 도는 시각이나 알림 방식을 함께 주면 인자 오류다. 사용자가 직접 쓴 글로 시작한 실행이 아니면 앞선 부탁을 그대로 인용해야 만들고, 사용자가 없는 실행은 막혀 멈춘 지켜보기를 켜지도 고치지도 못한다")
     void createsWatchAndKeepsBlockedOneStopped() throws Exception {
         ObjectNode once = json.createObjectNode().put("title", "가상극장 표").put("instruction", "표를 본다").put("fire_at", "2027-01-02T07:00").put("watch", true);
         assertThat(McpInvalidParams.is(call("task_create", once))).isTrue();
@@ -206,7 +208,7 @@ class McpTaskToolsTest {
         assertThat(McpInvalidParams.is(call("task_create", create("가상극장 표", "0 * * * *").put("watch", "true")))).isTrue();
 
         ObjectNode quoted = create("가상극장 표", "0 * * * *").put("watch", true);
-        assertThat(text(call("task_create", quoted))).contains("request_quotes", "직접 다시 써 달라고");
+        assertThat(text(call("task_create", quoted))).contains("request_quotes", "그런 글이 없을 때만 무엇을 지켜볼지 묻는다").doesNotContain("다시 써 달라");
         quoted.putArray("request_quotes").add("표가 나오면");
         assertThat(isError(call("task_create", quoted))).as("이 대화의 사용자 메시지에 없다").isTrue();
         messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "가상극장 표가 나오면 알려 줘", Instant.now()));
@@ -418,6 +420,20 @@ class McpTaskToolsTest {
         assertStartTextRefused();
         jdbc.update("UPDATE agent_execution SET unattended = FALSE WHERE id = ?", run.id());
         startChild();
+        assertStartTextRefused();
+    }
+
+
+    @Test
+    @DisplayName("비서가 쓴 제안의 시작 글로 시작한 실행은 예약 작업의 시작 글을 만들거나 고치거나 지우지 못한다")
+    void proposalRunNeverSetsStartText() throws Exception {
+        askedByPerson();
+        call("task_create", create("명세서 알림", "0 7 * * *").put("start_text", START_TEXT));
+        String offered = "명세서 알림을 바꿔 줘";
+        ChatMessage pressed = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), offered, Instant.now()).withSentParts(
+            new SentParts(List.of(new SentParts.Part(1L, offered.length(), Instant.now(), null, ResumeRef.proposal(UUID.randomUUID()))))));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", pressed.id(), run.id());
+
         assertStartTextRefused();
     }
 

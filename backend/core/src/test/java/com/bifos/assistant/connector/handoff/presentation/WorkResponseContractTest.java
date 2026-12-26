@@ -51,6 +51,7 @@ import com.bifos.assistant.connector.handoff.application.dto.DeliveryRef;
 import com.bifos.assistant.connector.handoff.application.dto.ElsewhereWaiting;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.connector.handoff.application.dto.ExpiredLoginView;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
 import com.bifos.assistant.connector.handoff.application.dto.LoginReopen;
@@ -65,14 +66,14 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskStopResult;
 import com.bifos.assistant.connector.handoff.application.dto.TaskStopView;
 import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
-import com.bifos.assistant.orchestration.application.dto.AskClosedReason;
-import com.bifos.assistant.orchestration.application.dto.AskState;
-import com.bifos.assistant.orchestration.application.dto.DelegatedAskView;
-import com.bifos.assistant.orchestration.application.dto.SubtaskStopResult;
-import com.bifos.assistant.orchestration.domain.AskContent;
-import com.bifos.assistant.orchestration.domain.WorkPlan;
-import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskClosedReason;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
+import com.bifos.assistant.orchestration.subtask.application.dto.DelegatedAskView;
+import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskStopResult;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.domain.WorkPlan;
+import com.bifos.assistant.orchestration.work.application.dto.WorkPlanView;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -139,7 +140,7 @@ class WorkResponseContractTest {
         mvc = MockMvcBuilders.standaloneSetup(
             new ConnectorHandoffController(handoffs, new HandoffViewSites(mock(BrowserLeftTabs.class), cardKeys(),
                 new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)), mock(HandoffLoginDisplays.class),
-                mock(ConnectorActionRepository.class)), buttons, logins, connections, relogins, tasks, stops, subtasks, elsewhere, access,
+                mock(ConnectorActionRepository.class), mock(SimpleAuths.class)), buttons, logins, connections, relogins, tasks, stops, subtasks, elsewhere, access,
                 currentUser, Clock.systemUTC(), loginDisplays(), mock(HandoffLoginTurns.class)),
             new WorkSubtaskController(reads, access, currentUser),
             new DelegatedAskController(answers, access, currentUser),
@@ -182,8 +183,9 @@ class WorkResponseContractTest {
         when(handoffs.open(USER, 10L)).thenReturn(List.of(
             new HandoffView(HANDOFF, "shop", "쇼핑몰", HandoffNeed.PAYMENT, "TAB1", NOW, 10_000L, 12_000L, 3L, "결제를 확인해 주세요", null, null),
             new HandoffView(UUID.randomUUID(), "shop", "shop", HandoffNeed.LOGIN, "TAB2", NOW, null, null, 3L, null, "인증 번호를 넣어 주세요", "네이버"),
+            new HandoffView(UUID.randomUUID(), "shop", "쇼핑몰", HandoffNeed.UNEXPECTED_PAGE, "TAB3", NOW, null, null, 3L, null, null, null).asAuthUnconfirmed(),
             new HandoffView(UUID.randomUUID(), "shop", "shop", HandoffNeed.LOGIN, null, NOW, null, null, 3L, null, null, "네이버", "LOGIN_EXPIRED", null, false,
-                LoginReopen.BLOCKED, null)));
+                LoginReopen.BLOCKED, null, false)));
         when(buttons.view(eq(USER), eq(10L), eq(HANDOFF), any())).thenReturn(new HandoffCloseView(HandoffCloseResult.CONTINUE, null));
         when(connections.view(USER, 10L, HANDOFF)).thenReturn(
             new ConnectionCardView("shop", "쇼핑몰", "DISCONNECTED", false, true, new ConnectionCardView.OAuth("google", true, List.of("token")),

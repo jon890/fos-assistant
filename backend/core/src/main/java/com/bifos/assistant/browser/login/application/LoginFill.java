@@ -287,7 +287,7 @@ public class LoginFill {
         if (judged.step() != LoginStep.LEFT && judged.form() != null && judged.form().timeOrigin() == screen.form().timeOrigin()) {
             clearAfterSubmit(target, entry, tab, frameId);
         }
-        return new Attempt(new Judged(judged.step(), judged.form(), judged.progress(), true), null);
+        return new Attempt(new Judged(judged.step(), judged.form(), judged.progress(), true, Judged.passwordField(answer)), null);
     }
 
 
@@ -297,8 +297,7 @@ public class LoginFill {
      * 제출은 그대로 한다.
      */
     private static Optional<LoginElementPick> keep(LoginEntry entry, JudgeSlot.Result source, LoginServiceScreen screen, String frameId) {
-        // 값을 저장하지 않는 사이트는 유지 선택도 켜지 않는다(docs/features/connectors/card-statement/design.md 의 「지키는 규칙」)
-        if (source == null || source.judgment() == null || !entry.saving.allowed(entry.workingSite()) || source.judgment().keep() == null || !KEEP_STAGES.contains(source.judgment().stage())
+        if (source == null || source.judgment() == null || source.judgment().keep() == null || !KEEP_STAGES.contains(source.judgment().stage())
             || !source.digest().url().equals(screen.digest().url())) {
             return Optional.empty();
         }

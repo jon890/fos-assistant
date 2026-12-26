@@ -211,7 +211,7 @@ Control Plane 의 안내는 이렇게 둔다.
 - `AnswerFormatInstructions` 의 "셋 이상을 두 기준 이상으로 비교하면 표로 쓴다" 줄에 "가져온 기록을 세고 더하는 답은 표 대신 결과 블록을 쓴다" 는 예외를 같은 PR 에서 더한다. 그러지 않으면 결제 3건을 날짜와 금액으로 보이는 답이 두 지시에 함께 걸린다.
 - 안내 글은 형식, 상한, 쓰는 자리(도구로 가져오거나 사용자가 대화에 준 기록을 세고 더하는 답과 아침 브리핑), 쓰지 않는 자리(계획 답의 비용 표, 비교 표, 바뀐 내용 표는 지금처럼 표), 결론 문장을 블록 앞에 쓴다는 것, 합계와 차이는 계산한 값을 쓴다는 것을 담는다. 기준은 이 기능의 스펙이고, 답 모양의 나머지 규칙은 지금처럼 `AnswerFormatInstructions` 가 갖는다.
 - 기록을 보여 주는 답의 `focus` 는 모델이 블록마다 적고 서버가 답 원문으로 전달한다. 아침 브리핑과 상품 후보에는 `focus` 를 두지 않는다.
-- `ProactiveCheckInstructions.BRIEFING_RULES` 의 답 줄을 "짧은 인사 한 줄 뒤에 고른 것을 결과 블록 하나에 중요한 순서로 담는다. 항목은 값 없이 이모지, 이름, 왜 지금 봐야 하는지 한 문장이다" 로 바꾼다. 모델이 비우거나 `[SILENT]` 로 답해 Control Plane 이 브리핑 줄로 만드는 답은 지금처럼 글 목록이다.
+- `BriefingInstructions.BRIEFING_RULES` 의 답 줄을 "짧은 인사 한 줄 뒤에 고른 것을 결과 블록 하나에 중요한 순서로 담는다. 항목은 값 없이 이모지, 이름, 왜 지금 봐야 하는지 한 문장이다" 로 바꾼다. 모델이 비우거나 `[SILENT]` 로 답해 Control Plane 이 브리핑 줄로 만드는 답은 지금처럼 글 목록이다.
 - 옮긴 줄(`system-message.tsx`)의 펼친 본문은 지금 `Markdown` 을 바로 쓴다. PR3 은 이 본문도 `AnswerBody` 를 답할 수 없는 상태로 써서 결과 카드와 선택 카드가 원문 태그로 보이지 않게 한다. PR3 은 `AnswerBody` 에 `density` 속성만 더하고 옮긴 줄은 지금처럼 `compact` 로 그린다. 말풍선을 고르는 `bubbles` 속성은 PR4 가 더하고 옮긴 줄에서는 켜지 않는다. 관리자 품질 화면의 대화(`quality-eval-conversation.tsx`)는 모델이 쓴 원문을 보는 곳이라 그대로 둔다.
 
 ### 대화 화면(PR4)
@@ -266,7 +266,7 @@ Control Plane 의 안내는 이렇게 둔다.
 **스크린샷 기준.** 화면 PR(PR2, PR3, PR4)의 브라우저 테스트는 360px 와 넓은 화면, 라이트와 다크에서 바뀐 부품의 스크린샷을 `testInfo.outputPath` 로 `warm-` 으로 시작하는 이름으로 남긴다(`use-cases.spec.ts` 와 같은 방법). 지금 CI 는 브라우저 결과 폴더를 실패하거나 취소된 때만 올리므로, PR1 이 `.github/workflows/ci.yml` 의 브라우저 job 에 통과해도 `warm-*.png` 만 올리는 단계를 더한다. PR 본문에는 그 산출물 이름을 적는다. Playwright 는 실행마다 결과 폴더를 비우고 CI 의 바뀐 spec 반복 단계가 같은 폴더를 다시 쓰므로, 올라가는 사진은 그 PR 이 고친 spec 이 반복 단계에서 찍은 것이다. 사진을 남기는 테스트는 그 PR 이 고친 spec 에 둔다. 픽셀 비교 기준 이미지는 저장소에 두지 않는다. 글꼴 렌더링이 로컬과 CI 에서 달라 실패만 늘고, 모양은 위 표의 토큰 비교, 그린 짝의 대비, 경계 상자 비교로 본다.
 PR1 은 모든 화면을 바꾸므로 브라우저 검사 전체를 돌리게 `검사:전체` 라벨을 붙인다.
 
-**품질 묶음.** 기능 폴더 id 인 `warm-companion` 묶음(`backend/core/src/main/resources/quality/bundles/warm-companion.json`)을 PR2 가 만들고 PR3 이 문항을 더한다. 평가 사용자에게는 연결한 서비스가 없으므로 문항이 자료를 직접 준다.
+**품질 묶음.** 기능 폴더 id 인 `warm-companion` 묶음(`backend/quality/src/main/resources/quality/bundles/warm-companion.json`)을 PR2 가 만들고 PR3 이 문항을 더한다. 평가 사용자에게는 연결한 서비스가 없으므로 문항이 자료를 직접 준다.
 
 | PR | 문항 | 판정 |
 | --- | --- | --- |

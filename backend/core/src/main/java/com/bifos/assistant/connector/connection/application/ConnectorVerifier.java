@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.connector.connection.application.dto.ConnectorErrors;
 import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.shared.error.ApiException;
@@ -128,6 +129,48 @@ public class ConnectorVerifier {
     /** 이 연결과 브리핑 선언의 값으로 줄 도구를 한 번 부른다. */
     public CallResult briefing(ConnectorConnection connection, ConnectorManifest manifest) {
         return callStored(connection, manifest, manifest.briefing().tool());
+    }
+
+
+    /**
+     * 연결한 계정 자신의 주소다. 확인 도구를 저장한 값으로 불러 {@code file_send.address} 가 가리키는 칸을 읽는다.
+     *
+     * @throws ApiException 확인 도구가 실패했거나 주소를 주지 않았다
+     */
+    public String ownAddress(ConnectorConnection connection, ConnectorManifest manifest) {
+        final CallResult result;
+        try {
+            result = callStored(connection, manifest, manifest.verifyTool());
+        } catch (RuntimeException ex) {
+            warn(STEP_TOOL_CALL, manifest.id(), ex);
+            throw ConnectorErrors.unavailable();
+        }
+        if (!result.ok()) {
+            throw ConnectorErrors.of(result.error());
+        }
+        String address = result.result().path(manifest.fileSend().address()).asString("");
+        if (address.isBlank()) {
+            throw ConnectorErrors.unavailable();
+        }
+        return address;
+    }
+
+
+    /**
+     * 파일 하나를 연결한 계정 자신에게 한 번 보낸다.
+     *
+     * @param address 사용자가 확인한 주소. 그사이 계정이 바뀌었는지 플러그인이 대조할 때만 쓴다
+     * @throws ApiException 보내지 않은 것이 분명하다
+     * @throws com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown 보냈는지 모른다. 다시 보내지 않는다
+     */
+    public void sendFile(
+        ConnectorConnection connection, ConnectorManifest manifest, String address, String name, String type, byte[] content) {
+        Map<String, String> values = (connection.valuesInBody() ? secrets.open(connection) : Optional.<Map<String, String>>empty())
+            .orElseThrow(ConnectorErrors::unavailable);
+        CallResult result = connector.sendFile(manifest.id(), address, name, type, content, values, tokenUrl(connection));
+        if (!result.ok()) {
+            throw ConnectorErrors.of(result.error());
+        }
     }
 
 

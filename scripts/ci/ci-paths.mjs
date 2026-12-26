@@ -10,13 +10,14 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-// unit, public-safe 와 quality 의 문서 길이 알림은 언제나 돌아 여기에 두지 않는다.
+// public-safe 와 quality 의 저장소 단위 검사, 문서 길이 알림은 언제나 돌아 여기에 두지 않는다.
+// 여기의 quality 는 그 job 안의 품질 검사(Gradle, lint, 포맷)를 돌릴지만 정한다.
 export const JOBS = ["backend", "web", "browser", "e2e", "hermes", "quality"];
 const ALL = JOBS;
 // main push 에서 돌리는 가벼운 검사. quality job 이 웹 테스트, typecheck, 빌드를 함께 돈다.
 // Draft PR 도 이것만 돈다.
 const LIGHT_JOBS = ["web", "quality"];
-// PR 과 main push 에서 건너뛰는 느린 검사. 정기 실행(6시간마다), 수동 실행, 전체 검사 라벨이 붙은 PR 에서만 돈다.
+// PR 과 main push 에서 건너뛰는 느린 검사. 정기 실행(매시간), 수동 실행, 전체 검사 라벨이 붙은 PR 에서만 돈다.
 export const SLOW_JOBS = ["browser", "e2e"];
 export const FULL_LABEL = "검사:전체";
 // 서버 없는 브라우저 spec(web/test/browser/shard-files.ts 의 PURE_SPECS)을 돌릴지 내는 출력 이름.
@@ -24,8 +25,10 @@ export const PURE_OUTPUT = "browser-pure";
 // quality job 에서 Gradle 없이 lint 와 포맷을 돌릴지 내는 출력 이름.
 export const JS_QUALITY_OUTPUT = "js-quality";
 export const GRADLE_QUALITY_OUTPUT = "gradle-quality";
-// Draft 라 가벼운 검사만 도는 실행인지 내는 출력 이름. true 면 판정 job 이 필수 체크 이름을 쓰지 않는다.
+// Draft 라 가벼운 검사만 도는 실행인지 내는 출력 이름. true 면 관련 브라우저 테스트를 고르지 않는다.
 export const LIGHT_OUTPUT = "light";
+// 같은 main 커밋이 전체 검사를 이미 통과해 아무 검사도 돌리지 않는 정기 실행인지 내는 출력 이름.
+export const ALREADY_PASSED_OUTPUT = "already-passed";
 const NONE = [];
 
 // 위에서부터 처음 맞는 규칙 하나만 쓴다. 좁은 규칙을 넓은 규칙보다 위에 둔다.
@@ -47,26 +50,26 @@ export const RULES = [
   [/^connectors\/(?!career\/)[^/]+\/README\.md$/, ["hermes"]],
   [/^\.github\/CODEOWNERS$/, ["hermes"]],
 
-  // 어느 job 의 입력도 아닌 문서다. 문서를 읽는 테스트는 언제나 도는 unit 에 있다.
+  // 어느 job 의 입력도 아닌 문서다. 문서를 읽는 테스트는 언제나 도는 저장소 단위 검사에 있다.
   [/^(docs|tasks|\.claude)\//, NONE],
-  // 플러그인 바뀐 점 조각은 언제나 도는 unit job 의 플러그인 버전 조각 검사만 읽는다.
+  // 플러그인 바뀐 점 조각은 언제나 도는 플러그인 버전 조각 검사만 읽는다.
   [/^plugin-changes\//, NONE],
   // 공용 playbook 사본은 서버와 빌드가 읽지 않는다. 공개 정보와 문서 자리 검사는 언제나 돈다.
   [/^playbook\//, NONE],
   [/(^|\/)(README(?:\.[^/.]+)?|AGENTS|CLAUDE|ICON-SOURCE)\.md$/, NONE],
   [/^(LICENSE|\.gitignore)$/, NONE],
   [/^(backend|web|hermes)\/docs\//, NONE],
-  // 다른 workflow 와 리뷰 지시문은 CI job 이 읽지 않는다. 이것을 검사하는 테스트는 unit 에 있다.
+  // 다른 workflow 와 리뷰 지시문은 CI job 이 읽지 않는다. 이것을 검사하는 테스트는 저장소 단위 검사에 있다.
   [
-    /^\.github\/workflows\/(claude-architecture-audit|claude-review|pr-size)\.yml$/,
+    /^\.github\/workflows\/(claude-architecture-audit|claude-review)\.yml$/,
     NONE,
   ],
   [/^\.github\/prompts\//, NONE],
-  // 정기 실행과 수동 실행에서만 도는 별도 workflow 다. 내용은 unit 의 테스트가 검사한다.
+  // 정기 실행과 수동 실행에서만 도는 별도 workflow 다. 내용은 저장소 단위 테스트가 검사한다.
   [/^\.github\/workflows\/bun-audit\.yml$/, NONE],
-  // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 unit 의 테스트가 검사한다.
+  // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 저장소 단위 테스트가 검사한다.
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],
-  // main 의 CI 가 끝난 뒤 캐시만 지운다. 모양과 명령은 unit 의 테스트가 검사한다.
+  // main 의 CI 가 끝난 뒤 캐시만 지운다. 모양과 명령은 저장소 단위 테스트가 검사한다.
   [/^\.github\/workflows\/trim-gradle-cache\.yml$/, NONE],
   // 손으로 부를 때만 고른 테스트를 돌린다. CI job 이 읽지 않고, 모양과 입력 검사는 unit 의 테스트가 검사한다.
   [/^\.github\/workflows\/pick-tests\.yml$/, NONE],
@@ -76,7 +79,7 @@ export const RULES = [
   [/^scripts\/ci\/model-regress\.ts$/, NONE],
   [/^scripts\/ci\/release-bundle\.(?:ts|Dockerfile)$/, NONE],
   [/^scripts\/ci\/wait-ci\.ts$/, NONE],
-  // 사용자 브라우저 이미지는 browser-image workflow 가 빌드하고 띄워 본다. 그 단위 테스트는 언제나 도는 unit 이 돌린다.
+  // 사용자 브라우저 이미지는 browser-image workflow 가 빌드하고 띄워 본다. 그 단위 테스트는 언제나 도는 저장소 단위 검사가 돌린다.
   [/^\.github\/workflows\/browser-image\.yml$/, NONE],
   // 브라우저 서비스의 응답과 서명 견본은 Control Plane 의 서비스 대역 테스트도 읽는다. 아래 넓은 규칙보다 위에 둔다.
   [/^browser-image\/tests\/fixtures\//, ["backend"]],
@@ -85,7 +88,7 @@ export const RULES = [
 
   // 계약은 backend 의 경로 대조 테스트와 web 의 타입 생성, quality 의 계약 lint 가 읽는다.
   [/^contracts\//, ["backend", "web", "quality"]],
-  // 조각 검사 스크립트와 그 테스트는 언제나 도는 unit 이 돌린다.
+  // 조각 검사 스크립트와 그 테스트는 언제나 도는 저장소 단위 검사가 돌린다.
   [/^scripts\/contracts\//, NONE],
 
   // 브라우저가 쓰는 테스트 지원 API 와 리소스는 smokeRun 의 입력이다.
@@ -94,21 +97,21 @@ export const RULES = [
     ["backend", "browser", "e2e", "hermes", "quality"],
   ],
   [
-    /^backend\/core\/src\/testFixtures\/java\/com\/bifos\/assistant\/testsupport\//,
+    /^backend\/(?:shared|core)\/src\/testFixtures\/java\/com\/bifos\/assistant\/testsupport\//,
     ["backend", "browser", "e2e", "hermes", "quality"],
   ],
   [
-    /^backend\/core\/src\/testFixtures\/resources\//,
+    /^backend\/(?:shared|core)\/src\/testFixtures\/resources\//,
     ["backend", "browser", "e2e", "hermes", "quality"],
   ],
   // 그 밖의 backend 테스트 소스만 바꾸면 브라우저 shard 는 건너뛴다.
   [/^backend\/src\/test\//, ["backend", "e2e", "hermes", "quality"]],
   [
-    /^backend\/(?:core|admin|app)\/src\/test\//,
+    /^backend\/(?:shared|user|core|quality|admin|app)\/src\/test\//,
     ["backend", "e2e", "hermes", "quality"],
   ],
   [
-    /^backend\/core\/src\/testFixtures\//,
+    /^backend\/(?:shared|core)\/src\/testFixtures\//,
     ["backend", "e2e", "hermes", "quality"],
   ],
   // 웹 테스트는 주인 모듈 안에 있다. 단위 테스트는 web 검사만, 화면 테스트는 브라우저 검사만 입력으로 본다.
@@ -133,7 +136,7 @@ export const RULES = [
   [/^connectors\//, ["hermes", "backend", "e2e", "quality"]],
   [/^hermes\//, ["hermes", "backend", "e2e", "quality"]],
 
-  // 저장소 규칙 검사와 가짜 Hermes·테스트 부품의 단위 테스트, 스크립트 옆의 테스트는 언제나 도는 unit 에 있다.
+  // 저장소 규칙 검사와 가짜 Hermes·테스트 부품의 단위 테스트, 스크립트 옆의 테스트는 언제나 도는 저장소 단위 검사에 있다.
   [/^test\/(?:repo|e2e\/unit)\//, NONE],
   [/^(?:test\/support|scripts\/(?:ci|checks|dev|pr))\/[^/]*\.test\.ts$/, NONE],
   // 운영에서 사람이 돌리는 평가의 판정 함수와 데이터 테스트다. 평가마다 폴더가 하나씩 있다.
@@ -160,7 +163,7 @@ export const RULES = [
   [/^scripts\/(?:ci\/)?browser-[^/]+\.mjs$/, ["browser"]],
   // 정기 E2E 실패 이슈 스크립트는 e2e-failures job 이 부른다. 그 job 은 정기·수동 실행에서만 돈다.
   [/^scripts\/ci\/e2e-ci\.mjs$/, ["e2e"]],
-  // unit 과 public-safe 가 언제나 부르는 검사와, CI job 이 부르지 않는 로컬 입구와 PR 스크립트다.
+  // 저장소 단위 검사와 public-safe 가 언제나 부르는 검사와, CI job 이 부르지 않는 로컬 입구와 PR 스크립트다.
   [
     /^scripts\/checks\/(check-public-safe\.ts|check-migration-versions\.mjs)$/,
     NONE,
@@ -171,7 +174,7 @@ export const RULES = [
     /^infra\/local\/(?:hermes\.Dockerfile|claude-code\/package\.json)$/,
     ["hermes"],
   ],
-  // 로컬 스택 자체는 CI 에서 띄우지 않고, 옆에 둔 테스트만 unit 이 돌린다.
+  // 로컬 스택 자체는 CI 에서 띄우지 않고, 옆에 둔 테스트만 저장소 단위 검사가 돌린다.
   [/^infra\/local\//, NONE],
   // 실제 서버 이미지의 파비콘 변환 검사는 backend-login-icon-image job 이 부른다. 아래 넓은 규칙보다 위에 둔다.
   [/^scripts\/dev\/check-login-icon-image\.ts$/, ["backend"]],
@@ -268,7 +271,7 @@ export function gate({ changes, run, result }) {
 
 /**
  * PR 판정에서 느린 검사를 뺀다. 전체 검사 라벨이 붙었으면 그대로 둔다.
- * 느린 검사는 6시간마다 도는 정기 실행이 main 에서 잡는다. 결정과 까닭은 ADR-20261202-ci-job-selection 이 갖는다.
+ * 느린 검사는 매시간 도는 정기 실행이 main 에서 잡는다. 결정과 까닭은 ADR-20261202-ci-job-selection 이 갖는다.
  */
 export function withoutSlow(result, full) {
   if (full) return result;
@@ -324,13 +327,16 @@ function main() {
   const [command] = process.argv.slice(2);
   if (command === "changes") {
     // main 에 들어온 커밋은 PR CI 를 이미 통과했다. push 는 빌드가 깨졌는지만 보고,
-    // 6시간마다 도는 정기 실행과 수동 실행이 느린 검사를 포함한 모든 검사를 돌려 판정 규칙이 놓친 것을 잡는다.
+    // 매시간 도는 정기 실행과 수동 실행이 느린 검사를 포함한 모든 검사를 돌려 판정 규칙이 놓친 것을 잡는다.
     const event = process.env.GITHUB_EVENT_NAME;
     let result;
     let pure;
     let jsQuality = true;
     let gradleQuality = true;
     let light = false;
+    // 표시는 정기 실행에서만 본다. 사람이 시작한 수동 실행은 같은 커밋이어도 다시 돌린다.
+    const alreadyPassed =
+      event === "schedule" && process.env.ALREADY_PASSED === "true";
     if (event === "pull_request") {
       const files = changedFiles();
       const classified = classify(files);
@@ -347,6 +353,14 @@ function main() {
         result = lightOnly(result);
         pure = false;
       }
+    } else if (alreadyPassed) {
+      const because = "(이 커밋의 전체 검사가 이미 통과함)";
+      result = Object.fromEntries(
+        JOBS.map((job) => [job, { run: false, because }]),
+      );
+      pure = false;
+      jsQuality = false;
+      gradleQuality = false;
     } else {
       result = Object.fromEntries(
         JOBS.map((job) => [
@@ -368,6 +382,7 @@ function main() {
       `${JS_QUALITY_OUTPUT}=${jsQuality}`,
       `${GRADLE_QUALITY_OUTPUT}=${gradleQuality}`,
       `${LIGHT_OUTPUT}=${light}`,
+      `${ALREADY_PASSED_OUTPUT}=${alreadyPassed}`,
     ];
     if (process.env.GITHUB_OUTPUT)
       appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);

@@ -2,6 +2,8 @@ package com.bifos.assistant.mcp;
 
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.notification.application.QuietHoursService;
 import com.bifos.assistant.notification.application.dto.NotificationCreated;
@@ -24,17 +26,19 @@ import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
-import com.bifos.assistant.orchestration.application.AgentDelegationService;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskReplies;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
-import com.bifos.assistant.orchestration.domain.AskContent;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -115,6 +119,10 @@ class McpAskToolTest {
     @Autowired
     DelegatedSubtaskRepository subtasks;
 
+    @Autowired
+    DelegatedAskOpening askOpening;
+    @Autowired
+    DelegatedAskReplies askReplies;
     @Autowired
     DelegatedAsks asks;
 
@@ -492,7 +500,7 @@ class McpAskToolTest {
             assertThat(subtasks.findAll()).filteredOn(row -> conversation.id().equals(row.conversationId()))
                 .hasSize(3).allSatisfy(row -> assertThat(row.status()).isEqualTo(SubtaskStatus.PAUSED));
             assertThat(asks.find(secondSubtaskId, second.id()).orElseThrow().getNotifiedAt()).isEqualTo(seven);
-            asks.answer(user.id(), beforeNotice, asks.content(beforeNotice).orElseThrow().answered(List.of(List.of("국민카드"))), RunOrigin.INHERITED);
+            askReplies.answer(user.id(), beforeNotice, asks.content(beforeNotice).orElseThrow().answered(List.of(List.of("국민카드"))), RunOrigin.INHERITED);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE user_id = ? AND kind = 'DELEGATED_QUESTION' AND read_at IS NULL",
                 Long.class, user.id())).as("둘째 질문에 답하면 묶은 알림만 읽음이 된다").isEqualTo(1);
         } finally {
@@ -567,7 +575,7 @@ class McpAskToolTest {
 
     private void open(AgentExecution execution, String header) {
         AskContent content = AskContent.of(List.of(new AskContent.Question(header, "어느 카드인가요?", "카드가 둘이에요", false, List.of(), null)));
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> assertThat(asks.open(execution.id(), content)).isTrue());
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> assertThat(askOpening.open(execution.id(), content)).isTrue());
     }
 
 
@@ -614,6 +622,24 @@ class McpAskToolTest {
 
 
     /** 질문이 올라온 뒤 사용자가 새로 보낸 글의 turn 이다. 그 turn 의 root session 을 준다. */
+    @Test
+    @DisplayName("질문 뒤에 비서의 제안을 눌러 연 turn 은 사용자가 답한 것이 아니라 답을 넘기지 못하고, 질문은 그대로 기다린다")
+    void refusesProposalStartText() throws Exception {
+        Line line = runningLine();
+        text(call("ask_user", cardArguments(), targetToken, line.session(), line.session()));
+        String root = laterTurn(line);
+        String offered = "국민카드로 결제해 줘";
+        var pressed = messages.saveAndFlush(ChatMessage.fromUser(line.conversationId(), user.id(), offered, Instant.now()).withSentParts(
+            new SentParts(List.of(new SentParts.Part(1L, offered.length(), Instant.now(), null, ResumeRef.proposal(UUID.randomUUID()))))));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE hermes_session_id = ?", pressed.id(), root);
+
+        JsonNode refused = refusal(call("agent_ask_answer", replyArguments(line, "국민카드"), sharedToken, root, root));
+
+        assertThat(refused.path("code").asString()).isEqualTo("NOT_ALLOWED");
+        assertThat(asks.waiting(user.id(), line.conversationId())).hasSize(1);
+    }
+
+
     private String laterTurn(Line line) {
         String root = McpCallSigner.newRoot();
         question(McpCallSigner.running(executions, user.id(), line.conversationId(), SHARED, root).id(), line.conversationId(), user.id());

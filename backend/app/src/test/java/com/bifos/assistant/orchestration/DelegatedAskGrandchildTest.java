@@ -11,16 +11,17 @@ import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
-import com.bifos.assistant.orchestration.application.AgentDelegationService;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
-import com.bifos.assistant.orchestration.application.WorkViews;
-import com.bifos.assistant.orchestration.application.dto.AskState;
-import com.bifos.assistant.orchestration.application.dto.DelegatedAskView;
-import com.bifos.assistant.orchestration.application.dto.DelegationResult;
-import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
-import com.bifos.assistant.orchestration.domain.AskContent;
-import com.bifos.assistant.orchestration.domain.SubtaskReport;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
+import com.bifos.assistant.orchestration.subtask.application.dto.DelegatedAskView;
+import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
+import com.bifos.assistant.orchestration.subtask.application.dto.ReportOutcome;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.domain.SubtaskReport;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -50,7 +51,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 하위 작업 안에서 맡긴 실행(손자)의 질문에 답하면 손자 session 부터 이어 가고, 그 결과를 받아 하위 작업 자신이 이어 가는 것을 본다
  * (docs/features/agent/delegated-ask/design.md 의 「손자의 질문」, 스펙 REQ3, REQ4).
  *
- * <p>질문을 올리는 도구는 아직 켜지 않았으므로 손자 실행이 도는 동안 {@link DelegatedAsks#open} 으로 질문을 연다. 하위 작업 자리를 2로 낮춰, 다른 일이
+ * <p>질문을 올리는 도구는 아직 켜지 않았으므로 손자 실행이 도는 동안 {@link DelegatedAskOpening#open} 으로 질문을 연다. 하위 작업 자리를 2로 낮춰, 다른 일이
  * 자리를 쥐고 있어도 손자 이어 가기가 멈춘 하위 작업의 자리를 쓰는지 본다.
  */
 @BackendIntegrationTest
@@ -63,6 +64,8 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
         List.of(new AskContent.Option("국민카드", null, null, true), new AskContent.Option("현대카드", null, null, false)),
         "지난달 내역이 국민카드 위주예요")));
 
+    @Autowired
+    DelegatedAskOpening askOpening;
     @Autowired
     DelegatedAsks asks;
 
@@ -377,7 +380,7 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
                 AgentExecution resuming = executions.findAll().stream()
                     .filter(e -> grandchildSession.equals(e.hermesSessionId()) && e.status() == ExecutionStatus.RUNNING)
                     .findFirst().orElseThrow();
-                transactions.execute(status -> asks.open(resuming.id(), CARD));
+                transactions.execute(status -> askOpening.open(resuming.id(), CARD));
                 return result(command.sessionId(), "completed", "다시 물었다");
             }
             return result(command.sessionId(), "completed", "마지막 답");
@@ -488,7 +491,7 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
             .filter(e -> parent.id().equals(e.parentExecutionId()) && helper.id().equals(e.agentId()) && e.status() == ExecutionStatus.RUNNING)
             .filter(e -> stub().received().stream().anyMatch(c -> c.sessionId().equals(e.hermesSessionId()) && c.input().contains(mark)))
             .findFirst().orElseThrow();
-        assertThat(Boolean.TRUE.equals(transactions.execute(status -> asks.open(asked.id(), CARD)))).isTrue();
+        assertThat(Boolean.TRUE.equals(transactions.execute(status -> askOpening.open(asked.id(), CARD)))).isTrue();
         release(mark);
         assertThat(grandchild.get(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS).accepted()).isTrue();
         return executions.findById(asked.id()).orElseThrow();

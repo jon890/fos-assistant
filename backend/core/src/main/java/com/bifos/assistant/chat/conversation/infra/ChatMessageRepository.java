@@ -117,6 +117,10 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     List<ChatMessage> findBySteerExecutionIdAndSteerStateOrderByIdAsc(Long steerExecutionId, SteerState steerState);
 
 
+    /** 그 turn 들에 끼워 넣은 말풍선 가운데 그 상태인 것이다. 실행 번호가 비어 있으면 부르지 않는다. */
+    List<ChatMessage> findBySteerExecutionIdInAndSteerState(Collection<Long> steerExecutionIds, SteerState steerState);
+
+
     /**
      * 대화의 답 메시지가 가리키는 실행 번호를 번호 순으로 읽는다. 메시지 본문은 읽지 않는다.
      *
@@ -187,6 +191,15 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
 
     /** 그 대화의 그 역할 줄을 최근 것부터 읽는다. 개수는 {@code pageable} 이 정한다. 대화방이 최근 알림 줄에서 요약을 찾는다. */
     List<ChatMessage> findByConversationIdAndRoleOrderByIdDesc(Long conversationId, MessageRole role, Pageable pageable);
+
+
+    /** 대화에서 대기 줄을 거쳐 보낸 글이다. 바깥 글 판정이 제안의 시작 글을 찾는다. */
+    List<ChatMessage> findByConversationIdAndRoleAndSentPartsIsNotNull(Long conversationId, MessageRole role);
+
+
+    /** 대화에서 그 시각부터 대기 줄을 거쳐 보낸 글이다. 바깥 글 판정이 제안의 시작 글을 찾는다. */
+    List<ChatMessage> findByConversationIdAndRoleAndSentPartsIsNotNullAndCreatedAtGreaterThanEqual(
+        Long conversationId, MessageRole role, Instant since);
 
 
     /** 그 대화에서 사용자가 답장으로 집은 메시지 번호들이다. 기억 판정이 옮긴 줄을 집었는지 본다. */

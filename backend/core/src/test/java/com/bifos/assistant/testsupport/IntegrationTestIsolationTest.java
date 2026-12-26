@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
-import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageContents;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -70,6 +70,7 @@ class IntegrationTestIsolationTest {
         context.getBeanFactory().registerSingleton("browsers", browsers);
         context.getBeanFactory().registerSingleton("liveEvents", liveEvents);
         context.getBeanFactory().registerSingleton("cdpTargets", new FakeCdpTargets());
+        context.getBeanFactory().registerSingleton("browserFiles", new FakeBrowserFiles());
         context.getBeanFactory().registerSingleton("browserScreens", new FakeBrowserScreens(List::of, tab -> null, Map::of, url -> null));
         context.getBeanFactory().registerSingleton("loginJudgeRuns", new SwitchableLoginJudgeRuns(null));
         context.getBeanFactory().registerSingleton("contentStarter", new RecordingContentDraftJobStarter());
@@ -170,6 +171,7 @@ class IntegrationTestIsolationTest {
             broken.getBeanFactory().registerSingleton("results", new TestAutoTurnResultSource());
             broken.getBeanFactory().registerSingleton("browsers", browsers);
             broken.getBeanFactory().registerSingleton("cdpTargets", new FakeCdpTargets());
+            broken.getBeanFactory().registerSingleton("browserFiles", new FakeBrowserFiles());
             broken.getBeanFactory().registerSingleton("browserScreens", new FakeBrowserScreens(List::of, tab -> null, Map::of, url -> null));
             broken.getBeanFactory().registerSingleton("loginJudgeRuns", new SwitchableLoginJudgeRuns(null));
             broken.getBeanFactory().registerSingleton("contentStarter", new RecordingContentDraftJobStarter());

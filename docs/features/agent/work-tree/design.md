@@ -60,7 +60,7 @@ flowchart LR
 | `chat.conversation`, `chat.reply` | (PR1) 기본 대화의 열린 선택 카드는 지금 `chat.reply.application.OpenAsks` 를 쓴다(아래 "답의 선택 카드"). 링크 읽기에 쓰는 답 본문 조회는 지금 `AnswerTexts` 다 |
 | `chat.artifact` | (PR1) 메시지 번호 목록으로 결과물 행(경로, 종류, 제목, 지운 여부)을 읽는 조회(넣은 파일은 지금 `ArtifactPutFiles.byMessage`)와, 결과물 하나의 글을 상한까지 읽는 조회. 제목은 `artifact_write` 가 받아 `vault_meta` 에 암호화해 둔 것을 주인의 데이터 key 로 풀고, 없으면 경로의 파일 이름이다 |
 | `chat.turn` | (PR1) 포트 `OpenWorkSection` 을 두고 `ChatTurnLifecycle.turnInstructions` 가 비서의 루트 turn(아래 "매 실행 구역")에서 `OpenWorkInstructions` 를 거쳐 부른다. 살펴보기 turn 을 빼고, 조립 실패를 삼키고, 결과를 전하는 맡긴 실행 번호를 넘기는 일은 `OpenWorkInstructions` 가 한다 |
-| `mcp` | (PR1) `McpWorkTreeTools` 와 포트 `WorkTreeReads`, `McpController` 의 등록과 살펴보기 트리 허용 목록. `mcp.application` 이 클래스 수 상한([rule-70](../../../code-rules/rule-70.md))에 닿아 있어 도구는 하위 패키지 `mcp.tool.worktree.application` 에 둔다. 개정(2026-12-08, 구현): 처음에는 `mcp.application` 에 두기로 했다 |
+| `mcp` | (PR1) `McpWorkTreeTools` 와 포트 `WorkTreeReads`. 도구의 등록과 부를 수 있는 조건은 도구 메서드의 `@McpTool` 이 갖는다. `mcp.application` 이 클래스 수 상한([rule-70](../../../code-rules/rule-70.md))에 닿아 있어 도구는 하위 패키지 `mcp.tool.worktree.application` 에 둔다. 개정(2026-12-08, 구현): 처음에는 `mcp.application` 에 두기로 했다 |
 | 웹(PR1 의 작은 연결) | (PR1) 작업 과정 블록의 도구 문장(`tool-label.ts`, `tool-kind.ts`)에 새 도구 둘, 완료한 일의 확인한 결과 모름 줄에서 확인 안내 빼기. 서버 PR 에 붙이는 작은 연결이다 |
 | `quality` | (PR1) 기능 묶음 `work-tree.json` |
 | 웹 | (PR2) `/todo` 보드, 서버 라우트 `web/src/app/api/work-tree/route.ts`, 완료 열의 "이전 7일 더 보기", 메뉴 점 provider(`TodoDotProvider`)에 열린 할 일 수 알리기 |
@@ -306,7 +306,7 @@ work_tree_list 와 work_tree_read 로 여기 없는 끝난 일이나 넘친 작�
 
 - 2026-12-08 에 목록의 제목과 단계로 바로 답하도록 안내했다. 예전 안내("단계와 결과, 끝난 일은 work_tree_list 와 work_tree_read 로 읽는다")만 있을 때 운영 평가에서 비서가 "지금 챙기는 일 있어?" 에 목록 조회 2번과 상세 조회 8번을 불렀다(74초). 두 도구는 아래 "조회 도구" 대로 바깥 글이라, 그 대화에서 이어진 "그 할 일 끝내 줘" 가 바로 끝내기 판정에 걸려 끝내지 못했다. 2026-12-20 사용자 결정에 따라 필요한 도구를 쓸 수 있게 안내하고, 바깥 글을 읽은 뒤 할 일을 바꿀 때의 안전 판정은 유지한다
 - 줄은 위 "지금 단계" 의 모델 글이다. 제목과 지금 단계 한 줄, 열쇠만 넣고 단계 목록과 연결은 넣지 않는다(스펙 DECISION7)
-- **목록은 `ExternalData.wrap` 으로 감싼다.** 할 일 제목은 예약 작업이 바깥 글을 읽고 바로 만든 것일 수 있고 맡긴 일 제목은 모델이 지은 것이다. "카드에서 답을 기다리는 질문" 구역과 같은 처리다([ADR-20261008 / read-data-flow](../../../adr/ADR-20261008-read-data-flow.md)). 자리는 다르다. 그 구역은 `ChatTurnRunner` 가 문맥 조립(`AssembledContext`)에 붙여 지문(`instructions_hash`)에 들고, 이 구역은 지문을 뜬 뒤의 turn 전용 지시다. 그 구역처럼 감싸기만 하고, 구역을 넣었다고 turn 을 바깥 글을 읽은 turn 으로 세지 않는다. 감싸기는 모델에게 지시가 아니라고 알릴 뿐 판정 경계가 아니다([ADR-20261008 / read-data-flow](../../../adr/ADR-20261008-read-data-flow.md) 가 감싸기를 경계로 세지 않는 것과 같다). 할 일 바로 끝내기의 판정(`McpFollowUpTools.userDirected`)은 바깥 도구 호출 사건과 루트 실행만 보므로, 감싼 목록의 글이 모델을 이끌어 바로 끝내기나 기억 저장을 부를 위험이 남는다. 예약 작업 turn 은 지금도 바로 끝낼 수 있다. 이 위험은 질문 구역이 이미 지닌 것과 같아 받아들이고, PR1 의 새 ADR 에 남긴다
+- **목록은 `ExternalData.wrap` 으로 감싼다.** 할 일 제목은 예약 작업이 바깥 글을 읽고 바로 만든 것일 수 있고 맡긴 일 제목은 모델이 지은 것이다. "카드에서 답을 기다리는 질문" 구역과 같은 처리다([ADR-20261008 / read-data-flow](../../../adr/ADR-20261008-read-data-flow.md)). 자리는 다르다. 그 구역은 `ChatTurnRunner` 가 문맥 조립(`AssembledContext`)에 붙여 지문(`instructions_hash`)에 들고, 이 구역은 지문을 뜬 뒤의 turn 전용 지시다. 그 구역처럼 감싸기만 하고, 구역을 넣었다고 turn 을 바깥 글을 읽은 turn 으로 세지 않는다. 감싸기는 모델에게 지시가 아니라고 알릴 뿐 판정 경계가 아니다([ADR-20261008 / read-data-flow](../../../adr/ADR-20261008-read-data-flow.md) 가 감싸기를 경계로 세지 않는 것과 같다). 할 일 바로 끝내기의 판정(`FollowUpRights.userDirected`)은 바깥 도구 호출 사건과 루트 실행만 보므로, 감싼 목록의 글이 모델을 이끌어 바로 끝내기나 기억 저장을 부를 위험이 남는다. 예약 작업 turn 은 지금도 바로 끝낼 수 있다. 이 위험은 질문 구역이 이미 지닌 것과 같아 받아들이고, PR1 의 새 ADR 에 남긴다
 - 순서는 스펙 DECISION15 다. 대기 먼저, 같은 열은 `changedAt` 최근 것부터 10개다. 10 은 스펙의 임시 값이라 `worktree` 설정 하나로 둔다
 - 대기와 진행 중 작업이 없으면 머리와 "지금 대기와 진행 중인 작업이 없다. 끝난 일은 work_tree_list 로 읽는다." 한 줄만 둔다. 스펙 REQ3 의 "그 구역이 비어 있다" 를 목록이 빈 구역으로 읽은 해석이다. 구역을 아예 빼면 모델이 "없다" 와 "모른다" 를 구분하지 못해 도구를 부르기 때문이다
 - 맡긴 일이 카드가 되기 전(30초)에는 목록에 없다. 같은 turn 과 바로 다음 turn 은 대화 기록에 맡긴 호출이 있어 다시 맡기는 일을 막는다
@@ -327,7 +327,7 @@ Control Plane MCP 에 둘을 더한다. 요청자는 MCP 요청자 판정(`McpCa
 - 개정(2026-12-08, 구현): 처음 문장은 "열쇠의 원본 한 줄을 다시 읽어 같은 규칙으로 만든다" 였다. `work_tree_read` 는 대기와 진행 중을 다시 만들어 열쇠를 찾고, 없으면 완료한 일의 범위 계산에서 찾는다. 범위는 `day` 를 주면 그 하루, 없으면 오늘까지 31일이다. 열쇠만으로는 끝난 날을 모르고 원본마다 따로 찾는 입구를 두지 않으려는 것이다. 목록이 완료 작업마다 `day` 를 주므로 31일보다 오래된 일도 목록에서 찾은 뒤 읽을 수 있다. 남의 열쇠와 없는 열쇠는 같은 "찾지 못했다" 결과다
 - 개정(2026-12-08, 구현): 결과 답 링크는 실행 번호가 아니라 결과를 전한 답의 메시지 번호다. 결과 도착 알림 줄로 전한 일은 결과 답이 그 뒤 첫 답이라 실행 번호로는 바로 가리키지 못하기 때문이다. 대기와 진행 중 작업은 결과가 없어 링크가 없다
 - 링크 글은 답 본문(`AnswerTexts`)과 결과물 파일 글이다. HTML 결과물은 태그를 뺀 글이고 그림은 제목만 준다. 링크도 그 작업의 링크 목록에 있는 것만 받는다
-- **결과는 바깥 글로 다룬다.** 제목, 결과 한 줄, 링크 글은 외부 서비스의 글을 담을 수 있어 `ExternalData.wrap` 으로 감싼다([ADR-20261008 / read-data-flow](../../../adr/ADR-20261008-read-data-flow.md)). 두 도구를 출처 판정의 내부 도구 목록(`McpCaptureJudge.INTERNAL_TOOLS`)과 할 일 바로 만들기 판정의 내부 도구 목록(`McpFollowUpTools` 의 `INTERNAL_TOOLS`)에 넣지 않는다. 그래서 두 도구를 부른 대화는 바깥 글을 읽은 대화다. `agent_status` 와 같은 처리다
+- **결과는 바깥 글로 다룬다.** 제목, 결과 한 줄, 링크 글은 외부 서비스의 글을 담을 수 있어 `ExternalData.wrap` 으로 감싼다([ADR-20261008 / read-data-flow](../../../adr/ADR-20261008-read-data-flow.md)). 두 도구를 출처 판정의 내부 도구 목록(`McpCaptureJudge.INTERNAL_TOOLS`)과 할 일 바로 만들기 판정의 내부 도구 목록(`FollowUpRights` 의 `INTERNAL_TOOLS`)에 넣지 않는다. 그래서 두 도구를 부른 대화는 바깥 글을 읽은 대화다. `agent_status` 와 같은 처리다
 - 먼저 살펴보기 트리도 받는다. 읽기 도구라 화면이나 기록을 바꾸지 않는다
 - 도구 설명에는 진행을 물으면 먼저 지시의 "지금 맡았거나 챙기는 일" 을 보고, 거기 없는 끝난 일이나 단계가 필요할 때 부르라고 적는다
 

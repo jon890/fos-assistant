@@ -1,6 +1,6 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { expect, test } from "./fixtures.ts";
-import { clickAndWaitForResponse, openAdminMenu } from "./helpers.ts";
+import { clickAndWaitForResponse, openAdminScreen } from "./helpers.ts";
 
 /**
  * 관리자 「품질」 화면의 첫 칸(배포 뒤 확인 기록)이다. 확인 기록과 평가 사용자 상태는 대역으로 답한다.
@@ -225,11 +225,7 @@ test("관리자 메뉴의 품질은 확인 기록을 최근 순으로 보이고 
   ]);
   await page.goto("/admin/people");
 
-  await (
-    await openAdminMenu(page, testInfo)
-  )
-    .getByRole("link", { name: "품질", exact: true })
-    .click();
+  await openAdminScreen(page, testInfo, "품질");
   await expect(page).toHaveURL(/\/admin\/quality$/);
   await expect(page).toHaveTitle(/품질/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("품질");
@@ -568,7 +564,7 @@ test("서버가 막은 플러그인 도구를 이유별로 많은 것부터 보�
     await expect(reasons).toHaveCount(2);
     await expect(
       reasons.nth(0).getByRole("heading", {
-        name: "비서가 스스로 살펴보는 중이라 바꾸는 도구를 막았어요",
+        name: "살펴보기나 예약 작업처럼 읽기만 하는 실행이라 막았어요",
       }),
     ).toBeVisible();
     await expect(reasons.nth(0)).toContainText("1,234번");

@@ -13,7 +13,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 const ROOT = join(import.meta.dirname, "../..");
-const QUALITY = join(ROOT, "backend/core/src/main/resources/quality");
+const QUALITY = join(ROOT, "backend/quality/src/main/resources/quality");
 const MOCK = "eval-linked-change.txt";
 const CHECK = "점검: ";
 

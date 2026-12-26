@@ -1,5 +1,8 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.tool.knowledge.application.LinkedRecordWrites;
+import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -9,23 +12,13 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
-import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
-import com.bifos.assistant.mcp.application.McpContentDraftTools;
-import com.bifos.assistant.mcp.application.McpFollowUpTools;
-import com.bifos.assistant.mcp.application.McpMediaObservationTools;
-import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
-import com.bifos.assistant.mcp.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
-import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
-import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
-import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
-import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -33,7 +26,6 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.info.BuildProperties;
@@ -52,12 +44,11 @@ class McpEventStreamLineTest {
         String text = "가\u0085나\u2028다\u2029라\n마 \\u2028";
         McpToolListSessions sessions = mock(McpToolListSessions.class);
         when(sessions.notifyChange(any(), anyBoolean())).thenReturn(true);
-        McpFileSpaceCalls fileSpace = mock(McpFileSpaceCalls.class);
-        when(fileSpace.read(any(), any(), any())).thenReturn(Map.of("jsonrpc", "2.0", "id", 1, "result",
-            Map.of("content", List.of(Map.of("type", "text", "text", text)), "isError", false)));
+        McpFileSpaceRead fileSpace = mock(McpFileSpaceRead.class);
+        when(fileSpace.read(any(), any())).thenReturn(new McpToolResult(text, false));
 
         Object answer = controller(sessions, fileSpace).handle(null, "session", new McpPrincipal(1L, "profile", "hash"), json.readTree(
-            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"file_space_read\",\"arguments\":{\"_fos_ctx\":{\"sig\":\"signed\"}}}}")).getBody();
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"file_space_read\",\"arguments\":{\"link\":\"/files?item=1\",\"_fos_ctx\":{\"sig\":\"signed\"}}}}")).getBody();
 
         List<String> lines = Arrays.stream(((String)answer).split(PYTHON_LINE_BREAK)).filter(line -> !line.isEmpty()).toList();
         assertThat(lines).hasSize(4).allMatch(line -> line.startsWith("event: ") || line.startsWith("data: "));
@@ -65,13 +56,13 @@ class McpEventStreamLineTest {
     }
 
 
-    private McpController controller(McpToolListSessions sessions, McpFileSpaceCalls fileSpace) {
-        return new McpController(mock(McpToolService.class), mock(DelegatedAsks.class), mock(McpTaskKnowledgeRead.class), mock(McpTaskKnowledgeWrites.class),
-            mock(McpArtifactCalls.class), fileSpace, callers(), mock(McpMediaObservationTools.class),
-            mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
-            mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
-            mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpBrowserTabCalls.class),
-            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), mock(McpWorkTreeTools.class), TestToolCatalogs.registry(), mock(ProactiveCheckGuard.class), mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), sessions, json);
+    private McpController controller(McpToolListSessions sessions, McpFileSpaceRead fileSpace) {
+        return new McpController(mock(McpToolService.class), mock(WorkMembership.class),
+            callers(),
+            mock(McpApprovalResumeTool.class),
+            mock(McpTaskCalls.class),
+            mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
+            mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(fileSpace), mock(ProactiveCheckGuard.class), mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), sessions, json);
     }
 
 

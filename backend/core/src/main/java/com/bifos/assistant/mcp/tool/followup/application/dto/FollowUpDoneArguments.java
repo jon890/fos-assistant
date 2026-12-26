@@ -1,0 +1,17 @@
+package com.bifos.assistant.mcp.tool.followup.application.dto;
+
+import com.bifos.assistant.mcp.registry.domain.ToolField;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * @param followUp 할 일 목록의 id, 작업 보드 구역의 key({@code follow-up:<id>}), 제목
+ * @param userSaid 사용자가 그 할 일을 끝냈다고 한 부분을 이번 메시지에서 그대로 옮긴 글. 모델이 확신하지 못하면 뺀다
+ */
+public record FollowUpDoneArguments(@ToolField(name = "follow_up", minLength = 1) String followUp, @ToolField(name = "user_said", blankAsAbsent = true) @Nullable String userSaid) {
+
+    /** 제목과 사용자의 말일 수 있어 로그에 남기지 않는다. */
+    @Override
+    public String toString() {
+        return "FollowUpDoneArguments[]";
+    }
+}

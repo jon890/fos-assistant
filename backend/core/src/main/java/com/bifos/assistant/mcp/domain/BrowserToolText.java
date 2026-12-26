@@ -8,6 +8,9 @@ import lombok.experimental.Accessors;
 @Getter
 @Accessors(fluent = true)
 public enum BrowserToolText {
+    PAGE_TEXT_RESTARTED("page_text.restarted"),
+    PAGE_TEXT_CHANGED("page_text.changed"),
+    PAGE_TEXT_UNREAD("page_text.unread"),
     NOTICE_PAGE("notice.page"),
     NOTICE_PAGE_AGAIN("notice.page_again"),
     NOTICE_SHOT("notice.shot"),
@@ -28,6 +31,7 @@ public enum BrowserToolText {
     PAGE_UNREACHABLE_MESSAGE("page_unreachable.message"),
     PAGE_UNREACHABLE_NEXT("page_unreachable.next"),
     PAGE_WAITING_MESSAGE("page_waiting.message"),
+    PAGE_WAITING_ACT_MESSAGE("page_waiting.act.message"),
     PAGE_WAITING_NEXT("page_waiting.next"),
     SITE_REFUSED_MESSAGE("site_refused.message"),
     SITE_REFUSED_SCREEN_MESSAGE("site_refused.screen.message"),
@@ -95,6 +99,10 @@ public enum BrowserToolText {
     ACT_NOT_SELECT_MESSAGE("act.not_select.message", "step"),
     ACT_OPTION_MESSAGE("act.option.message", "step"),
     ACT_REFUSED_NEXT("act.refused.next"),
+    ACT_BLOCKED_MESSAGE("act.blocked.message"),
+    ACT_BLOCKED_NEXT("act.blocked.next"),
+    ACT_UNCHECKED_MESSAGE("act.unchecked.message"),
+    ACT_UNCHECKED_NEXT("act.unchecked.next"),
     ACT_RESULT_MESSAGE("act.result.message"),
     ACT_RESULT_NEXT("act.result.next"),
     ACT_HANDED_OFF_MESSAGE("act.handed_off.message"),
