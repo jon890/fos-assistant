@@ -428,7 +428,9 @@ function startControlPlane(
       // 시나리오가 결과 자동 답을 기대한다. 맡긴 일 기다리기는 backend 통합 테스트가 본다
       ASSISTANT_DELEGATION_DELEGATE_WAIT_MAX: "0s",
       SPRING_FLYWAY_ENABLED: "true",
-      SPRING_JPA_HIBERNATE_DDL_AUTO: "validate",
+      // 스키마는 Flyway 가 만든다. H2 는 글자 칸의 타입 이름을 MySQL 과 다르게 답해 JSON 매핑 칸의 대조가 실패한다.
+      // 엔티티와 스키마의 대조는 backend 의 MysqlMigrationTest 가 본다.
+      SPRING_JPA_HIBERNATE_DDL_AUTO: "none",
       SPRING_DATASOURCE_DRIVER_CLASS_NAME: "org.h2.Driver",
     },
     // 프로세스 그룹으로 묶어 끝낼 때 JVM 이 띄운 자식까지 함께 내려가게 한다.
