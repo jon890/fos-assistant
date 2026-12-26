@@ -148,9 +148,10 @@ pnpm --dir web test:browser chat.spec.ts
 
 ## 머지는 PR 로 한다
 
-PR 은 관심사 하나만 담고 층(backend 다음 web 연동)으로 나눈다. Hermes 변경은 backend PR 에 붙여도 되고, 타입이나 라우트 하나는 섞어도 된다. 크기 경고(`scripts/pr/pr-size.mjs`)가 나면 까닭을 본문에 적는다. 리팩터링은 이동과 동작 변경의 커밋을 나눈다.
+PR 은 관심사 하나만 담고 층(backend 다음 web 연동)으로 나눈다. Hermes 변경은 backend PR 에 붙여도 되고, 타입이나 라우트 하나는 섞어도 된다. 리팩터링은 이동과 동작 변경의 커밋을 나눈다.
 
-- 단계를 커밋할 때마다 `node scripts/pr/pr-size.mjs origin/main HEAD` 로 크기를 잰다. "큼" 이면 다음 단계로 가기 전에 나누고, 나누지 않으면 PR 본문에 `크기 예외: <까닭>` 줄을 쓴다. CI 는 크기로 실패하지 않는다.
+- 단계를 커밋할 때마다 `node scripts/pr/pr-size.mjs origin/main HEAD` 로 크기 등급(A 부터 D)을 잰다. 기준값은 그 스크립트가 갖는다. D 면 다음 단계로 가기 전에 나누고, 나누지 않으면 PR 본문에 `크기 예외: <까닭>` 줄을 쓴다. 예외를 적어도 등급과 `size/D` 라벨은 그대로다. CI 는 크기로 실패하지 않는다.
+- 다른 PR 의 브랜치 위에 PR 을 쌓지 않고 main 에서만 연다. 앞 PR 이 필요하면 그 PR 이 머지된 뒤 연다(사용자 결정 2026-12-27).
 - 서로 다른 기능을 한 PR 로 합치지 않는다. 머지를 기다리는 동안 생긴 후속 고침은 그 PR 이 만든 결함이 아니면 다음 PR 로 보낸다.
 
 ## Code Review Rules
