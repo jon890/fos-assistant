@@ -179,7 +179,10 @@ async function entriesOf(session: CDPSession) {
   const { currentIndex, entries } = await session.send(
     "Page.getNavigationHistory",
   );
-  return { now: entries[currentIndex].id, last: entries[currentIndex - 1]?.id };
+  return {
+    next: [entries[currentIndex].id, entries[currentIndex - 1]?.id],
+    all: entries.map((each) => each.id),
+  };
 }
 
 export class ValueFills {
@@ -248,15 +251,16 @@ export class ValueFills {
     }
     const { page, picks } = now;
     const fresh = this.fresh.get(key);
-    const { now: entry, last } = await entriesOf(session);
+    const { next, all } = await entriesOf(session);
     const before = fresh?.entered;
     const moves = fresh?.moves ?? 0;
     await allowedScreen(
       page,
       r,
       before?.account === r.account &&
-        // 기록을 남기지 않고 옮기는 사이트는 번호가 새로 바뀐다. 제출 뒤 한 번만 옮겼으면 바로 다음 화면이다
-        ([entry, last].includes(before.entry) || moves === before.moves + 1),
+        // 기록을 남기지 않고 옮기는 사이트는 제출한 화면의 번호가 기록에서 없어진다. 번호가 남아 있으면 뒤로 갔을 수도 있다
+        (next.includes(before.entry) ||
+          (!all.includes(before.entry) && moves === before.moves + 1)),
     );
     Object.assign(page.request, {
       documents: page.documents,
@@ -283,7 +287,7 @@ export class ValueFills {
       fresh.entered =
         !("unknown" in result) &&
         r.fields.some((field) => field.secret === "username")
-          ? { account: r.account, entry, moves }
+          ? { account: r.account, entry: next[0], moves }
           : undefined;
     if ("unknown" in result) return { status: "submitted_unknown" };
     return {

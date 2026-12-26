@@ -36,6 +36,13 @@ test(
         const seen = (await read()).answer;
         assert.equal(seen.ok, true, where);
         assert.match(JSON.stringify(seen), /가린 값/);
+        // 판단 모델로 가는 입력칸 설명에도 비밀번호가 든 이름표가 있어야 이 화면이 그 칸을 확인한다
+        assert.ok(
+          seen.result.page.login_context.fields.some((field) =>
+            /가린 값/.test(field.context.join()),
+          ),
+          where,
+        );
         clean(seen, where + ", 읽기");
         clean((await timed("screen.tabs", {})).answer, where + ", 탭 목록");
         const pressed = (await act(seen, ["누르기"])).answer;
@@ -105,12 +112,18 @@ test("답에 새 칸이 생겨도 저절로 가리고, 서비스가 만든 번�
       ref: "e1234",
       document: "1234.5",
       tabs: [{ id: "A1234" }],
+      marked: ["B1234"],
+      event: { id: "C1234", 글: "1234" },
+      changed_radios: [{ id: "a1234", label: "1234" }],
       elements: [{ id: "x1234", 새칸: { 안: ["1234"] } }],
     }),
     {
       ref: "e1234",
       document: "1234.5",
       tabs: [{ id: "A1234" }],
+      marked: ["B1234"],
+      event: { id: "C1234", 글: "[가린 값]" },
+      changed_radios: [{ id: "a1234", label: "[가린 값]" }],
       elements: [{ id: "x[가린 값]", 새칸: { 안: ["[가린 값]"] } }],
     },
   );
@@ -162,4 +175,30 @@ test("문서 원문으로 내보내는 바이트에서도 넣은 비밀번호를
     Buffer.from(htmlBase64, "base64").toString(),
     "<p>hidden-value 는 틀렸습니다</p>",
   );
+});
+
+test("문서 원문에 기호를 HTML 이나 주소의 꼴로 바꿔 적은 비밀번호도 가리고, 다른 글은 그대로 둔다", () => {
+  const value = `a&b"c<한'1`;
+  const filled = new FilledValues();
+  filled.note(value);
+  const numbered = (form: (code: number) => string) =>
+    Array.from(value, (each) => form(each.codePointAt(0)!)).join("");
+  for (const written of [
+    value,
+    "a&amp;b&quot;c&lt;한&apos;1",
+    "a&amp;b&#34;c&lt;&#54620;&#x27;1",
+    numbered((code) => `&#${code};`),
+    numbered((code) => `&#x00${code.toString(16).toUpperCase()};`),
+    encodeURIComponent(value),
+  ]) {
+    const html = `<p>R&amp;D ${written} 한글 &#54620;</p>`;
+    const { htmlBase64 } = filled.mask({
+      htmlBase64: Buffer.from(html).toString("base64"),
+    });
+    assert.equal(
+      Buffer.from(htmlBase64, "base64").toString(),
+      "<p>R&amp;D hidden-value 한글 &#54620;</p>",
+      written,
+    );
+  }
 });

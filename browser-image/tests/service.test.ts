@@ -47,6 +47,7 @@ import {
 } from "../service/protocol.ts";
 import { filledValues } from "../service/filled-values.ts";
 import { DialogGuard } from "../service/dialog-guard.ts";
+import { QUIET_MS, ReceivedFiles } from "../service/files.ts";
 import type { ScreenService } from "../service/screen-service.ts";
 import {
   HEALTH_PATH,
@@ -311,6 +312,7 @@ async function startService(
     allowed = "127.0.0.1",
     cdp = new FakeCdp(),
     screen = undefined as ServiceOptions["screen"],
+    files = undefined as ServiceOptions["files"],
     commit = responses.ready.body.result.commit as string | null,
   } = {},
 ) {
@@ -324,6 +326,7 @@ async function startService(
     rejects: { rejected: (reason) => void rejected.push(reason) },
     trimGapMs: 1,
     screen,
+    files,
     attached: () => !cdp.down,
     commit,
   });
@@ -988,4 +991,24 @@ test("기록 폴더나 .fos-service 가 링크이면 쓰지 않고 실패의 종
       "browser service action log skipped kind=not_directory",
     ]);
   }
+});
+
+test("받은 파일의 이름에 넣은 비밀번호와 겹치는 글자가 있어 가려도, 비서가 그 이름으로 파일을 고른다", async (t) => {
+  const directory = tempDir(t);
+  let now = Date.now() - 20;
+  const files = new ReceivedFiles(directory, () => now);
+  files.acted();
+  const service = await startService(t, { files });
+  const latest = async (name?: string) =>
+    (
+      await service.call("file.latest", {
+        body: JSON.stringify(name === undefined ? {} : { name }),
+      })
+    ).body.result.file;
+  filledValues.note("7391");
+  writeFileSync(join(directory, "명세서-7391.pdf"), "%PDF-1.4");
+  now = Date.now() + QUIET_MS + 100;
+  const { name, id } = await latest();
+  assert.equal(name, "명세서-[가린 값].pdf");
+  assert.equal((await latest(name))?.id, id);
 });

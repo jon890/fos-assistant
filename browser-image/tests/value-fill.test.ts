@@ -152,6 +152,14 @@ async function site(t: TestContext, browser: Browser) {
         site: "example.test",
         host: "id.example.test",
       }),
+    /** 로그인 카드에 보일 사이트 이름과 제목이다. */
+    display: () =>
+      call("login.site-display", {
+        tabId,
+        purpose: "login",
+        site: "example.test",
+        host: "id.example.test",
+      }),
     posted,
     dedicate: () => (dedicated = true),
   };
@@ -702,6 +710,26 @@ test(
     );
 
     await t.test(
+      "로그인 카드에 보일 사이트 이름과 제목이 잘리는 자리에 넣은 비밀번호가 걸려도 조각이 남지 않는다",
+      async (t) => {
+        const s = await site(t, browser);
+        s.html.set("/", secondStep(account));
+        await s.page.goto(at("/"));
+        await s.fill({ password: "비밀번호" });
+        const long = "가".repeat(250) + password;
+        s.html.set(
+          "/shown",
+          `<meta property="og:site_name" content="${long}"><title>${long}</title>`,
+        );
+        await s.page.goto(at("/shown"));
+        s.dedicate();
+        const { siteName, title } = await s.display();
+        assert.equal(title, "가".repeat(250) + "[가린 값]");
+        assert.equal(siteName, title);
+      },
+    );
+
+    await t.test(
       "방문 기록이 가득 찬 탭에서도 바로 다음 화면에만 비밀번호를 넣고, 기록을 남기지 않고 옮기는 사이트에도 넣는다",
       async (t) => {
         for (const [how, status] of [
@@ -709,12 +737,24 @@ test(
           ["replaced", "submitted"],
           ["other_link", "other_account"],
           ["back_and_link", "other_account"],
+          ["back", "other_account"],
         ]) {
           const s = await site(t, browser);
           s.html.set("/", firstStep);
           s.html.set("/next", secondStep(""));
           s.html.set("/later", secondStep(""));
           for (let i = 0; i < 52; i++) await s.page.goto(at("/p" + i));
+          if (how === "back") {
+            // 아이디를 내도 화면을 옮기지 않는 사이트에서 앞의 비밀번호 화면으로 돌아간다
+            await s.page.goto(at("/later"));
+            s.html.set(
+              "/",
+              firstStep.replace(
+                "<form",
+                '<form onsubmit="event.preventDefault()"',
+              ),
+            );
+          }
           if (how === "replaced")
             s.html.set(
               "/",
@@ -725,7 +765,8 @@ test(
             );
           await s.page.goto(at("/"));
           await s.fill({ username: "아이디", submit: "다음" });
-          await s.page.waitForURL(at("/next"));
+          if (how === "back") await s.page.goBack();
+          else await s.page.waitForURL(at("/next"));
           if (how === "other_link") {
             await s.page.goto(at("/middle"));
             await s.page.goto(at("/later"));

@@ -58,6 +58,8 @@ type Doc = {
 };
 const worldName = "fos-login";
 const maxDocuments = 32;
+/** 사이트 이름과 제목을 자르는 글자 수다. */
+const MAX_NAME = 256;
 
 // 격리된 실행 공간의 최상위 문서 머리에서 표시 후보만 읽는다.
 function readSiteDisplay(url: string) {
@@ -65,15 +67,7 @@ function readSiteDisplay(url: string) {
   const head = document.head;
   const pageUrl = new URL(url);
   pageUrl.hash = "";
-  const text = (value: string | null | undefined) => {
-    let result = "";
-    let count = 0;
-    for (const character of value?.trim() ?? "") {
-      result += character;
-      if (++count === 256) break;
-    }
-    return result || null;
-  };
+  const text = (value: string | null | undefined) => value?.trim() || null;
   let siteName: string | null = null;
   const iconUrls = new Set<string>();
   for (const meta of head?.querySelectorAll("meta[property], meta[name]") ??
@@ -463,7 +457,15 @@ export class LoginPage {
         after.url + (after.urlFragment ?? "") === url,
     );
     this.signal.throwIfAborted();
-    return result;
+    // 자르기 전에 가린다. 화면에서 자르면 자른 자리에 걸친 값이 조각으로 남는다
+    const short = (text: string | null) =>
+      text &&
+      Array.from(filledValues.mask({ text }).text).slice(0, MAX_NAME).join("");
+    return {
+      ...result,
+      siteName: short(result.siteName),
+      title: short(result.title),
+    };
   }
   find(p: Picked) {
     const el = this.target.screen.elements.find((e) => e.n === p.n);

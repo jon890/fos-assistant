@@ -197,7 +197,7 @@ async function run(
       const result = await Promise.race([
         options.files!.run(
           operation,
-          JSON.parse(body.toString("utf8")),
+          filledValues.restore(JSON.parse(body.toString("utf8")), "file"),
           controller.signal,
         ),
         deadline,

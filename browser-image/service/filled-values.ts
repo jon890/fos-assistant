@@ -23,10 +23,11 @@ const URLS = new Set([
   "location",
   "iconUrls",
 ]);
-/** 비서가 고른 요소와 화면을 가리키려고 요청에 되돌아오는 칸이다. */
+/** 비서가 고른 요소와 화면, 받은 파일을 가리키려고 요청에 되돌아오는 칸이다. */
 const RETURNED = new Set([
   ...URLS,
   ...["label", "option", "options", "rows", "click_key", "key", "effect"],
+  "file.name",
 ]);
 /** 되돌릴 글을 기억하는 수다. */
 const MAX_GIVEN = 5000;
@@ -38,18 +39,30 @@ const MAX_LABEL = 80;
  * 봉인해 Control Plane 에만 넘기고, 가리면 틀린 비밀번호가 저장된다.
  */
 const OURS = new Set(
-  `ref was text_next passwordField commit kept_radios changed_radios document documentId tabId currentTabId openerTabIds tabs.id documents.id file.id loader parent frameId identity formIdentity
+  `ref was text_next passwordField commit kept_radios changed_radios.id marked document documentId tabId currentTabId openerTabIds tabs.id documents.id file.id loader parent frameId identity formIdentity
   signature timeOrigin subscription connectorId service operations kind reason click_kind blocked_by payment_rule authentication_rule
   basic code status stopped state expanded host fields.host
-  values.username values.password picture data dataBase64 iv ciphertext event.type event.reason event.result`.split(
+  values.username values.password picture data dataBase64 iv ciphertext event.id event.type event.reason event.result`.split(
     /\s+/,
   ),
 );
 /** 요소를 다시 찾는 데 쓰는 칸이다. JSON 배열 안에 화면의 글이 들어 있어 풀어서 가린다. */
 const PROOFS = new Set(["click_key", "effect"]);
 
-/** 그 값을 찾는 식이다. 주소에 담기며 글자마다 다르게 바뀐 꼴도 같은 값으로 본다. */
-function pattern(value: string) {
+/** HTML 원문에서 이름으로 바꿔 적는 글자다. */
+const NAMED: Record<string, string> = {
+  "&": "amp",
+  "<": "lt",
+  ">": "gt",
+  '"': "quot",
+  "'": "apos",
+};
+
+/**
+ * 그 값을 찾는 식이다. 주소에 담기며 글자마다 다르게 바뀐 꼴도 같은 값으로 본다. html 이면 바이트로 읽은 HTML 원문에서 찾는 식이고,
+ * 글자를 번호나 이름으로 바꿔 적은 꼴도 찾는다.
+ */
+function pattern(value: string, html = false) {
   return new RegExp(
     Array.from(value)
       .map((each) => {
@@ -57,10 +70,20 @@ function pattern(value: string) {
           .map((byte) => "%" + byte.toString(16).padStart(2, "0"))
           .join("")
           .replace(/[a-f]/g, (hex) => `[${hex}${hex.toUpperCase()}]`);
-        const same = each.replace(/[\\^$.*+?()[\]{}|/]/, "\\$&");
+        const code = each.codePointAt(0)!;
+        const hex = [...code.toString(16)]
+          .map((digit) => `[${digit}${digit.toUpperCase()}]`)
+          .join("");
+        // 원문에 적힌 바꾼 꼴을 먼저 본다. & 글자만 먼저 가리면 뒤의 이름이 남는다
+        const written = html
+          ? `&#0*${code}(?!\\d);?|&#[xX]0*${hex}(?![\\da-fA-F]);?|${NAMED[each] ? `&(?:${NAMED[each]}|${NAMED[each].toUpperCase()});?|` : ""}`
+          : "";
+        const same = (
+          html ? Buffer.from(each).toString("latin1") : each
+        ).replace(/[\\^$.*+?()[\]{}|/]/, "\\$&");
         // 빈칸은 양식이 + 로, 역슬래시는 주소가 / 로 바꾼다
         const also = { " ": "|\\+", "\\": "|\\/" }[each] ?? "";
-        return `(?:${same}|${bytes}${also})`;
+        return `(?:${written}${same}|${bytes}${also})`;
       })
       .join(""),
     "gu",
@@ -187,7 +210,10 @@ export class FilledValues {
         const masked = PROOFS.has(key)
           ? proof(each)
           : text(each, URLS.has(key));
-        if (masked !== each && RETURNED.has(key)) {
+        if (
+          masked !== each &&
+          (RETURNED.has(key) || RETURNED.has(`${above}.${key}`))
+        ) {
           const add = (from: string, to: string) =>
             reals.set(from, (reals.get(from) ?? new Set()).add(to));
           add(masked, each);
@@ -218,10 +244,7 @@ export class FilledValues {
     for (const value of [...this.values.keys()].sort(
       (one, other) => other.length - one.length,
     ))
-      bytes = bytes.replace(
-        pattern(Buffer.from(value).toString("latin1")),
-        HIDDEN_IN_URL,
-      );
+      bytes = bytes.replace(pattern(value, true), HIDDEN_IN_URL);
     return Buffer.from(bytes, "latin1").toString("base64");
   }
   /** read 는 화면의 요소를 다시 읽은 답인가이다. 후보가 둘이던 글은 다시 읽어야 하나로 정해진다. */
@@ -239,12 +262,17 @@ export class FilledValues {
   /**
    * 가려서 내보낸 주소와 이름이 요청으로 되돌아오면 원래 글로 바꾼다. 그 뒤의 비교는 가리지 않은 화면과 같다. 원래 글의 후보가 둘 이상이면
    * 고르지 않고 거절해, 비서가 화면을 다시 읽게 한다.
+   *
+   * @param above 요청이 가리키는 것의 칸이다. 받은 파일의 요청은 file 이다
    */
-  restore<T>(request: T): T {
+  restore<T>(request: T, above = ""): T {
     if (this.empty || !this.given.size) return request;
     const visit = (each: unknown, key: string): unknown => {
       if (typeof each === "string") {
-        const real = RETURNED.has(key) ? this.given.get(each) : undefined;
+        const real =
+          RETURNED.has(key) || RETURNED.has(`${above}.${key}`)
+            ? this.given.get(each)
+            : undefined;
         if (real === null) throw new ScreenFailure("page_changed");
         return real ?? each;
       }
