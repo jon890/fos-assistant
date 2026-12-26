@@ -106,7 +106,6 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
     void closePool() {
         gates.values().forEach(latch -> latch.countDown());
         pool.close();
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", dad.id());
     }
 
 

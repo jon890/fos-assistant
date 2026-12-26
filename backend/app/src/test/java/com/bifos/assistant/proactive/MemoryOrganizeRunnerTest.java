@@ -49,7 +49,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -116,17 +115,6 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
         when(connector.readToolGuard(anyString())).thenReturn(true);
         user = newUser();
         primaries.make(user, newAgent(user));
-        // 다른 테스트 클래스가 같은 사용자 번호로 남긴 줄이 있으면 고정 시계보다 늦은 변경으로 읽혀 정리가 다시 열린다
-        cleanOrganize();
-    }
-
-
-    @AfterEach
-    void cleanOrganize() {
-        jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", user.id());
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", user.id());
-        jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", user.id());
-        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", user.id());
     }
 
 
