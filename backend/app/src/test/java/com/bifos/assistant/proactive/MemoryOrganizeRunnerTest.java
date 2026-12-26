@@ -189,6 +189,22 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("날짜와 회원번호가 다른 칸에 있어 이어 보면 걸리는 줄은 통째로 지우지 않고 긴 번호만 가린다")
+    void keepsRowWhenOnlyDateAndMemberNumberJoin() {
+        Memory account = fact("도서관 회원번호 1234567890", "국민은행 123456-78-901234 2026-12-26 10:30 개설");
+        Memory visit = fact("회원번호 1234567890", "우체국 2026-12-26 10:30 방문");
+
+        organizing.clean(user.id(), "core");
+
+        assertThat(memories.findById(account.id()).orElseThrow().title()).isEqualTo("도서관 회원번호 [지움]");
+        assertThat(memories.findById(account.id()).orElseThrow().content()).contains("개설").doesNotContain("901234");
+        assertThat(memories.findById(visit.id()).orElseThrow().title()).isEqualTo("회원번호 [지움]");
+        assertThat(memories.findById(visit.id()).orElseThrow().content()).isEqualTo("우체국 2026-12-26 10:30 방문");
+        assertThat(organizing.clean(user.id(), "core")).as("다시 돌려도 바뀌지 않는다").isZero();
+    }
+
+
+    @Test
     @DisplayName("제목이 비밀번호이고 본문이 값만인 줄처럼 칸을 이어야 걸리는 비밀값은 칸마다 지울 수 없어 줄째 지운다")
     void cleanStepErasesSecretSplitAcrossFields() {
         Memory split = fact("비밀번호", "abcd1234!");

@@ -1,4 +1,4 @@
-package com.bifos.assistant.deploy.domain;
+package com.bifos.assistant.deploy.domain.entity;
 
 import com.bifos.assistant.deploy.domain.type.PauseCloseReason;
 import jakarta.persistence.Column;
