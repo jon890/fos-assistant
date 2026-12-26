@@ -251,7 +251,7 @@ class ProviderLoginsTest {
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
         cards = new LoginCards(driver, JudgeDoubles.lateSaves(saved), Clock.systemUTC(), mock(LoginCardBlocks.class));
         judgeClock.set(Instant.parse("2026-12-05T00:00:00Z"));
-        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
+        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> {
             judgeInputs.add(run.input());
             if (judged != null && !judged.url.contains("shop.example.com") && failedJudges.getAndUpdate(left -> Math.max(0, left - 1)) > 0) {
                 return Optional.empty();

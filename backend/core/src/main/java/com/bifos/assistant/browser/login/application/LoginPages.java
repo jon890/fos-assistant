@@ -11,6 +11,7 @@ import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
+import com.bifos.assistant.browser.login.domain.type.JudgeUse;
 import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -217,8 +218,9 @@ public class LoginPages {
             if (!take(calls, rootExecutionId, now)) {
                 seen = Seen.of(ScreenVerdict.LIMIT);
             } else {
-                LoginJudgeAsk ask = new LoginJudgeAsk(browserKey.userId(), originExecutionId, true, JudgeQuestion.FIRST, site, null, null, false, null, List.of());
-                Optional<LoginJudgment> judgment = judge.judgeScreen(loginRequested ? ask.withLoginRequested().withPageErrorAsked() : ask, digest);
+                LoginJudgeAsk ask = new LoginJudgeAsk(browserKey.userId(), originExecutionId, true, JudgeQuestion.FIRST, site, null, null, false, null, List.of())
+                    .withLoginRequested(loginRequested).withUse(loginRequested ? JudgeUse.LOGIN_REQUEST : JudgeUse.SCREEN);
+                Optional<LoginJudgment> judgment = judge.judgeScreen(ask, digest);
                 if (judgment.isPresent()) {
                     LoginJudgment read = judgment.get();
                     boolean siteBlocked = read.login() && read.blocked();

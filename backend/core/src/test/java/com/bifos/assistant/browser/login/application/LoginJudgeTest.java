@@ -10,11 +10,13 @@ import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.browser.login.domain.type.JudgeUse;
 import com.bifos.assistant.browser.login.domain.type.WayKind;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.testsupport.LogCapture;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -40,7 +42,7 @@ class LoginJudgeTest {
 
 
     private LoginJudge judge(String answer) {
-        return new LoginJudge(run -> {
+        return JudgeDoubles.judge(run -> {
             runs.add(run);
             return Optional.ofNullable(answer);
         });
@@ -96,7 +98,7 @@ class LoginJudgeTest {
         LoginJudgeAsk submitted = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.AFTER_SUBMIT, "example.com", null, null, true, null, List.of())
             .withLoginRequested();
 
-        assertThat(LoginJudge.instructions(first(null).withLoginRequested().withPageErrorAsked()))
+        assertThat(LoginJudge.instructions(first(null).withLoginRequested().withUse(JudgeUse.LOGIN_REQUEST)))
             .contains("답에 `pageError` 칸도 쓴다", "위 `loginRequested` 지침이 먼저다", "글이 함께 있어도 사람이 풀어야 하는 화면이다").doesNotContain("{{");
         assertThat(LoginJudge.instructions(first(null).withLoginRequested().withSavedSiteLogin(true))).as("다시 로그인")
             .contains("`savedSiteLogin` 지침을 먼저 따른다").doesNotContain("`pageError`", "{{");
@@ -106,15 +108,32 @@ class LoginJudgeTest {
 
 
     @Test
-    @DisplayName("로그인 방법과 앱에 넣을 코드, QR 은 사이트의 로그인 화면에서 값을 내기 전에만 묻고, 간편 로그인을 따라가는 중이거나 값을 낸 뒤에는 묻지 않는다")
-    void asksWaysOnlyBeforeSubmitOnSite() {
+    @DisplayName("로그인 방법과 앱에 넣을 코드, QR 은 카드가 사이트의 로그인 화면에서 값을 내기 전에만 묻고, 간편 로그인을 따라가는 중이거나 값을 낸 뒤, 비서 화면이나 저장한 로그인의 확인에서는 묻지 않는다")
+    void asksWaysOnlyForCardBeforeSubmitOnSite() {
         LoginJudgeAsk submitted = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.AFTER_SUBMIT, "example.com", null, null, true, null, List.of());
         LoginJudgeAsk provider = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", "idp.example", null, false, null, List.of());
+        List<String> asked = Collections.synchronizedList(new ArrayList<>());
+        LoginJudge judge = new LoginJudge(run -> {
+            asked.add(JudgeDoubles.asksWays(run) ? "ways" : "stage");
+            return Optional.empty();
+        }, JudgeDoubles.THREADS);
 
-        assertThat(LoginJudge.instructions(first(null))).contains("\"paymentScreen\": false", "- `paymentScreen`:", "\"ways\": []", "- `ways`:", "- `appCode`:", "- `qr`:").doesNotContain("{{");
-        assertThat(List.of(submitted, provider, first(null).withPressedProvider(new LoginMethod.Option("모모", "모모로 계속")),
-            first(null).withProviderReturned(true))).map(LoginJudge::instructions)
-                .allSatisfy(text -> assertThat(text).doesNotContain("ways", "- `paymentScreen`:", "appCode", "whyEasy", "{{").contains("- `captcha`:"));
+        List.of(submitted, provider, first(null).withPressedProvider(new LoginMethod.Option("모모", "모모로 계속")), first(null).withProviderReturned(true),
+            first(null).withUse(JudgeUse.SCREEN), first(null).withUse(JudgeUse.LOGIN_REQUEST), first(null).withUse(JudgeUse.SAVED_LOGIN))
+            .forEach(ask -> judge.judge(ask, SCREEN));
+        assertThat(asked).hasSize(7).containsOnly("stage");
+        asked.clear();
+        judge.judge(first(null), SCREEN);
+        assertThat(asked).containsExactlyInAnyOrder("stage", "ways");
+    }
+
+
+    @Test
+    @DisplayName("단계와 칸을 묻는 지시문에는 방법, 코드, QR 의 규칙이 없고, 방법을 묻는 지시문에는 그 규칙과 결제 화면 확인만 있다")
+    void splitsInstructions() {
+        assertThat(LoginJudge.instructions(first(null))).doesNotContain("- `ways`:", "- `appCode`:", "- `qr`:", "- `paymentScreen`:", "whyEasy", "{{").contains("- `captcha`:");
+        assertThat(LoginJudge.waysInstructions(first(null))).contains("\"paymentScreen\": false", "- `paymentScreen`:", "- `ways`:", "- `appCode`:", "- `qr`:")
+            .doesNotContain("- `captcha`:", "{{");
     }
 
 
@@ -123,9 +142,8 @@ class LoginJudgeTest {
     void asksOnlyChosenWayAfterOpening() {
         LoginJudgeAsk chosen = first(null).withChosenWay(WayKind.CODE);
 
-        assertThat(LoginJudge.instructions(chosen)).contains("`chosenWay` 는 사용자가 이미 고른", "- `appCode`:", "- `qr`:")
-            .doesNotContain("쉬운 차례는", "{{");
-        assertThat(LoginJudge.instructions(first(null))).contains("쉬운 차례는").doesNotContain("`chosenWay`");
+        assertThat(LoginJudge.waysInstructions(chosen)).contains("`chosenWay` 는 사용자가 이미 고른", "- `appCode`:", "- `qr`:").doesNotContain("쉬운 차례는", "{{");
+        assertThat(LoginJudge.waysInstructions(first(null))).contains("쉬운 차례는").doesNotContain("`chosenWay`");
         judge(null).judge(chosen, SCREEN);
         assertThat(runs.getFirst().input()).contains("\"chosenWay\":\"code\"");
     }
@@ -275,7 +293,7 @@ class LoginJudgeTest {
         assertThat(runs).isEmpty();
         assertThat(judge(null).judge(ask(11L, List.of()), SCREEN)).isEmpty();
         assertThat(judge("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 2}").judge(ask(11L, List.of()), SCREEN)).isEmpty();
-        assertThat(new LoginJudge(run -> {
+        assertThat(JudgeDoubles.judge(run -> {
             throw new IllegalStateException("fos-test-secret");
         }).judge(ask(11L, List.of()), SCREEN)).isEmpty();
     }

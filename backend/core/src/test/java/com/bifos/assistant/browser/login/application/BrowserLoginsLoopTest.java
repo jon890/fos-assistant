@@ -89,7 +89,7 @@ class BrowserLoginsLoopTest {
         when(clock.instant()).thenReturn(Instant.parse("2026-12-14T00:00:00Z"));
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         LoginCards cards = BrowserLoginsTest.cards(driver, saved, clock);
-        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
+        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> {
             runs.incrementAndGet();
             if (slowJudge.get()) {
                 LockSupport.parkNanos(Duration.ofMillis(200).toNanos());

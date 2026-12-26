@@ -80,7 +80,7 @@ class LoginWayChoicesCardTest {
         entry.judgeOrigin = 11L;
         entry.site = "example.com";
         entry.tab = new LoginTab("T1", "login.example.com", null);
-        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
+        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> {
             calls++;
             return Optional.of(answer);
         }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), driver, clock);

@@ -20,6 +20,7 @@ import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
+import com.bifos.assistant.browser.login.domain.type.JudgeUse;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
@@ -692,6 +693,7 @@ public class LoginJudging {
         return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, rememberedProvider(entry),
             held).withProviderReturned(entry.provider != null && entry.provider.returned != null)
                 .withLoginRequested(entry.loginRequested)
+                .withUse(entry.savedLoginCheck ? JudgeUse.SAVED_LOGIN : JudgeUse.CARD)
                 .withSavedSiteLogin(entry.savedSiteLogin && entry.provider == null && !submitted)
                 .withPressedProvider(entry.provider == null ? null : entry.provider.pressed(entry.site, host))
                 .withChosenWay(entry.provider == null && !submitted ? entry.ways.opened : null);

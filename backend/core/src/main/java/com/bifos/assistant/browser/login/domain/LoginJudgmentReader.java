@@ -19,6 +19,7 @@ import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.MissingNode;
 
 /**
  * 모델이 답한 로그인 판단을 화면 요약과 맞춰 확인한다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」 의 결과 확인).
@@ -95,12 +96,20 @@ public final class LoginJudgmentReader {
 
 
     /** {@link #read} 와 같되, 실패하면 어느 칸이 거절됐는지, 성공하면 어느 후보 칸에서 번호를 뺐는지 함께 알린다. */
-    public static Reading reading(String answer, LoginScreenDigest digest) {
-        if (answer == null || answer.length() > MAX_ANSWER) {
-            return Reading.rejected("length");
-        }
-        JsonNode root = ModelAnswerJson.object(answer).orElse(null);
-        if (root == null) {
+    static Reading reading(String answer, LoginScreenDigest digest) {
+        return reading(parsed(answer), digest);
+    }
+
+
+    /** 답 글의 JSON 객체다. 길이가 상한을 넘거나 JSON 객체가 아니면 확인을 지나지 못하는 빈 노드다. */
+    public static JsonNode parsed(String answer) {
+        return answer == null || answer.length() > MAX_ANSWER ? MissingNode.getInstance() : ModelAnswerJson.object(answer).orElse(MissingNode.getInstance());
+    }
+
+
+    /** {@link #parsed} 로 읽은 답을 화면 요약과 맞춰 확인한다. */
+    public static Reading reading(JsonNode root, LoginScreenDigest digest) {
+        if (!root.isObject()) {
             return Reading.rejected("json");
         }
         try {

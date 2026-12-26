@@ -1,15 +1,20 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.domain.JudgeHandover;
 import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
+import com.bifos.assistant.browser.login.application.port.LoginJudgeBusy;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.LoginWaysAnswer;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.browser.login.domain.type.JudgeUse;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.FailureCause;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
@@ -26,6 +31,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -51,14 +58,14 @@ public class LoginJudge {
     /** 보내는 입력의 바이트 상한이다. */
     static final int MAX_INPUT = 16 * 1024;
     /** 맥락 칸마다의 구간 표시가 든 지시문 원본이다. 모델에는 {@link #instructions} 가 맞춘 글만 보낸다. */
-    private static final String INSTRUCTIONS = load();
+    private static final String INSTRUCTIONS = load("login-judge.txt");
+    /** 로그인 방법과 앱에 옮길 코드, QR 만 묻는 지시문이다. */
+    private static final String WAYS_INSTRUCTIONS = load("login-ways.txt");
     /** 지시문에서 구간의 처음과 끝을 알리는 줄이다. 구간 이름은 맥락 칸 이름이다. */
     private static final Pattern SECTION = Pattern.compile("\\{\\{([#/])(\\w+)}}");
     /** 오류 페이지인지 묻는 지시문 구간의 이름이다. 입력의 맥락 칸은 아니다. */
     private static final String PAGE_ERROR_ASKED = "pageErrorAsked";
-    /** 앱에 넣을 코드와 QR 을 묻는 구간의 이름이다. */
-    private static final String PHONE_ASKED = "phoneAsked";
-    /** 고를 로그인 방법의 목록을 묻는 구간의 이름이다. */
+    /** 고를 로그인 방법의 목록을 묻는 구간의 이름이다. 사용자가 이미 방법을 골랐으면 묻지 않는다. */
     private static final String WAYS_ASKED = "waysAsked";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String OPEN = "<external-data>";
@@ -83,6 +90,9 @@ public class LoginJudge {
         """;
 
     private final LoginJudgeRuns runs;
+    private final BackgroundTasks tasks;
+    /** 저장한 로그인을 확인하며 받은 답이다. 이어서 뜨는 카드가 같은 화면을 다시 묻지 않게 한 번 넘긴다. */
+    private final JudgeHandover handover = new JudgeHandover();
 
 
     /**
@@ -99,14 +109,14 @@ public class LoginJudge {
         LoginScreenDigest masked = digest.masked(ask.held());
         Optional<LoginScreenDigest> fitted = fit(ask, masked);
         if (fitted.isPresent()) {
-            return call(ask, input(ask, fitted.get()), fitted.get());
+            return call(ask, fitted.get(), () -> ask.waysAsked() ? withWays(ask, digest, fitted.get()) : stageLeft(ask, digest, fitted.get()));
         }
         Optional<LoginScreenDigest> fewer = fitElements(ask, masked).filter(kept -> keepsInputs(masked, kept));
         if (fewer.isEmpty()) {
             log.warn("로그인 판단 실패: kind=card, site={}, question={}, ms=0, failure=too_large", ask.site(), ask.question());
             return Optional.empty();
         }
-        Optional<LoginJudgment> judged = call(ask, input(ask, fewer.get()), fewer.get());
+        Optional<LoginJudgment> judged = call(ask, fewer.get(), () -> stage(ask, fewer.get()));
         if (judged.isPresent() && !endAnswer(judged.get())) {
             log.warn("로그인 판단 실패: kind=card_trimmed, site={}, question={}, failure=filling_stage", ask.site(), ask.question());
             return Optional.empty();
@@ -130,18 +140,94 @@ public class LoginJudge {
             log.warn("로그인 판단 실패: kind=screen, site={}, ms=0, failure=too_large", ask.site());
             return Optional.empty();
         }
-        return call(ask, input(ask, fitted.get()), fitted.get());
+        return call(ask, fitted.get(), () -> stage(ask, fitted.get()));
     }
 
 
-    private Optional<LoginJudgment> call(LoginJudgeAsk ask, String input, LoginScreenDigest shown) {
+    /** 물음 하나의 답이다. {@code busy} 는 사용자의 실행 자리가 없어 묻지 못했다는 뜻이다. */
+    private record Reply(Optional<JsonNode> answer, boolean busy) {
+    }
+
+
+    private Reply reply(LoginJudgeAsk ask, String instructions, LoginScreenDigest shown) {
+        try {
+            return new Reply(runs.runOrBusy(new LoginJudgeRun(ask.userId(), ask.originExecutionId(), ask.child(), instructions, input(ask, shown)))
+                .map(LoginJudgmentReader::parsed), false);
+        } catch (LoginJudgeBusy ex) {
+            return new Reply(Optional.empty(), true);
+        }
+    }
+
+
+    /** 로그인 화면인지와 단계, 칸을 묻는다. */
+    private Optional<JsonNode> stage(LoginJudgeAsk ask, LoginScreenDigest shown) {
+        return reply(ask, instructions(ask), shown).answer();
+    }
+
+
+    /** {@link #stage} 와 같고, 저장한 로그인의 확인이 로그인 화면을 보았으면 이어서 뜰 카드에 답을 남긴다. */
+    private Optional<JsonNode> stageLeft(LoginJudgeAsk ask, LoginScreenDigest digest, LoginScreenDigest shown) {
+        Optional<JsonNode> answer = stage(ask, shown);
+        if (ask.use() == JudgeUse.SAVED_LOGIN) {
+            answer.filter(found -> !LoginWaysAnswer.notLogin(found)).ifPresent(found -> keep(ask, digest, found));
+        }
+        return answer;
+    }
+
+
+    private void keep(LoginJudgeAsk ask, LoginScreenDigest digest, JsonNode answer) {
+        if (ask.screenOnly()) {
+            handover.keep(ask.userId(), ask.loginRequested(), digest, answer);
+        }
+    }
+
+
+    /**
+     * 단계와 칸, 로그인 방법을 두 실행에 나눠 함께 묻고 한 답으로 합친다. 한 번에 물으면 규칙이 서로 겹쳐 모델이 오래 따지고 30초 상한을 넘긴다. 저장한 로그인을
+     * 확인하며 같은 화면의 단계와 칸을 이미 물었으면 방법만 묻는다. 사용자의 실행 자리가 하나만 남아 한쪽이 거절됐으면 다른 쪽이 끝난 뒤 묻는다. 방법의 답을 받지
+     * 못했으면 로그인 화면이 아니라는 답만 쓰고, 받은 답은 다음 판단에 남긴다.
+     */
+    private Optional<JsonNode> withWays(LoginJudgeAsk ask, LoginScreenDigest digest, LoginScreenDigest shown) {
+        CompletableFuture<Reply> asking = new CompletableFuture<>();
+        tasks.start("login-ways-judge", () -> {
+            try {
+                asking.complete(reply(ask, waysInstructions(ask), shown));
+            } catch (RuntimeException ex) {
+                log.warn("로그인 방법 판단 실패: site={}, failure={}", ask.site(), FailureCause.trace(ex));
+            } finally {
+                asking.complete(new Reply(Optional.empty(), false));
+            }
+        });
+        Optional<JsonNode> left = ask.screenOnly() ? handover.take(ask.userId(), ask.loginRequested(), digest) : Optional.empty();
+        Reply stage = left.map(kept -> new Reply(Optional.of(kept), false)).orElseGet(() -> reply(ask, instructions(ask), shown));
+        Reply ways = asking.join();
+        if (stage.busy()) {
+            stage = reply(ask, instructions(ask), shown);
+        }
+        if (ways.busy()) {
+            ways = reply(ask, waysInstructions(ask), shown);
+        }
+        Optional<JsonNode> answer = stage.answer();
+        // 깨진 답은 받지 못한 답이다. 방법이 없다고 보면 코드가 있는 화면을 아이디 카드로 보인다
+        Optional<JsonNode> found = ways.answer().filter(JsonNode::isObject);
+        if (answer.isEmpty() || !answer.get().isObject() || found.isEmpty() && LoginWaysAnswer.notLogin(answer.get())) {
+            return answer;
+        }
+        if (found.isEmpty()) {
+            keep(ask, digest, answer.get());
+            return Optional.empty();
+        }
+        return Optional.of(LoginWaysAnswer.merge(answer.get(), found.get()));
+    }
+
+
+    private Optional<LoginJudgment> call(LoginJudgeAsk ask, LoginScreenDigest shown, Supplier<Optional<JsonNode>> asking) {
         long started = System.nanoTime();
         Optional<LoginJudgment> judged;
         String failure = null;
         String dropped = "";
         try {
-            Optional<String> answer = runs.run(new LoginJudgeRun(ask.userId(), ask.originExecutionId(), ask.child(), instructions(ask), input));
-            Optional<LoginJudgmentReader.Reading> reading = answer.map(text -> LoginJudgmentReader.reading(text, shown));
+            Optional<LoginJudgmentReader.Reading> reading = asking.get().map(answer -> LoginJudgmentReader.reading(answer, shown));
             judged = reading.map(LoginJudgmentReader.Reading::judgment);
             if (ask.providerReturned()) {
                 judged = judged.filter(judgment -> judgment.login() || judgment.flow().done());
@@ -177,24 +263,26 @@ public class LoginJudge {
      *
      * <p>오류 페이지인지({@code pageError})는 비서의 로그인 알림에서만 묻는다. 카드와 다시 로그인의 판단에 넣으면 끝난 로그인을 오류 페이지로 답하거나, 저장한 로그인으로
      * 이어 갈 로그인 링크를 고르지 않을 수 있다.
-     *
-     * <p>로그인 방법({@code ways})과 앱에 넣을 코드, QR 은 카드가 쓰는 화면에서만 묻는다({@link LoginJudgeAsk#waysAsked}). 쓰지 않는 화면에서도 물으면 모델이 다른
-     * 서비스의 로그인 화면에 방법을 적을지 오래 따져 판단이 늦어진다. 사용자가 이미 방법을 골라 그 자리를 열었으면({@code chosenWay}) 목록은 묻지 않고 그 방법의 코드나 QR 만 묻는다.
      */
     static String instructions(LoginJudgeAsk ask) {
         Set<String> given = new HashSet<>(JSON.valueToTree(Context.of(ask)).propertyNames());
         if (ask.pageErrorAsked()) {
             given.add(PAGE_ERROR_ASKED);
         }
-        if (ask.phoneAsked()) {
-            given.add(PHONE_ASKED);
-        }
-        if (ask.waysAsked()) {
-            given.add(WAYS_ASKED);
-        }
+        return sections(INSTRUCTIONS, given);
+    }
+
+
+    /** 로그인 방법과 앱에 옮길 코드, QR 만 묻는 지시문이다. 사용자가 이미 방법을 골라 그 자리를 열었으면({@code chosenWay}) 목록은 묻지 않는다. */
+    static String waysInstructions(LoginJudgeAsk ask) {
+        return sections(WAYS_INSTRUCTIONS, Set.of(ask.chosenWay() == null ? WAYS_ASKED : "chosenWay"));
+    }
+
+
+    private static String sections(String text, Set<String> given) {
         List<String> kept = new ArrayList<>();
         boolean keep = true;
-        for (String line : INSTRUCTIONS.split("\n", -1)) {
+        for (String line : text.split("\n", -1)) {
             Matcher section = SECTION.matcher(line);
             if (section.matches()) {
                 keep = section.group(1).equals("/") || given.contains(section.group(2));
@@ -510,10 +598,10 @@ public class LoginJudge {
     }
 
 
-    private static String load() {
-        try (InputStream in = LoginJudge.class.getResourceAsStream("/browser/login-judge.txt")) {
+    private static String load(String name) {
+        try (InputStream in = LoginJudge.class.getResourceAsStream("/browser/" + name)) {
             if (in == null) {
-                throw new IllegalStateException("browser/login-judge.txt 가 없다");
+                throw new IllegalStateException("browser/" + name + " 가 없다");
             }
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException ex) {

@@ -23,6 +23,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -45,6 +49,20 @@ final class JudgeDoubles {
         }
     };
 
+    /** 뒤에서 돌 일을 따로 돌린다. 단계와 방법을 함께 묻는 판단은 서로 기다리므로 {@link #NOW} 로는 돌지 못한다. */
+    static final BackgroundTasks THREADS = new BackgroundTasks() {
+        @Override
+        public Thread start(String name, Runnable task) {
+            return Thread.ofVirtual().name(name).start(task);
+        }
+
+
+        @Override
+        public Thread unstarted(String name, Runnable task) {
+            return Thread.ofVirtual().name(name).unstarted(task);
+        }
+    };
+
     /** 판단이 유지 선택과 유지 단추를 누를 때 쓰는 드라이버다. */
     final BrowserLoginDriver keepDriver = mock(BrowserLoginDriver.class);
     /** 판단 실행이 돌려줄 답이다. null 이면 실행 실패다. */
@@ -57,8 +75,41 @@ final class JudgeDoubles {
     };
 
 
+    /**
+     * 답 하나로 단계와 방법을 모두 답하는 판단이다. 카드는 둘을 따로 묻지만 테스트의 답은 한 덩어리라, 방법 물음에는 같은 화면의 단계 물음이 받은 답을 준다.
+     * {@code answers} 는 단계 물음에만 불린다.
+     */
+    static LoginJudge judge(LoginJudgeRuns answers) {
+        Map<String, CompletableFuture<Optional<String>>> given = new ConcurrentHashMap<>();
+        return new LoginJudge(run -> {
+            String screen = run.input().substring(run.input().indexOf('\n'));
+            // 앞 물음의 끝난 답은 새 단계 물음이 바꾼다
+            CompletableFuture<Optional<String>> answer = given.compute(screen,
+                (key, old) -> old == null || old.isDone() && !asksWays(run) ? new CompletableFuture<>() : old);
+            if (asksWays(run)) {
+                Optional<String> same = answer.orTimeout(60, TimeUnit.SECONDS).join();
+                given.remove(screen, answer);
+                return same;
+            }
+            Optional<String> found = Optional.empty();
+            try {
+                found = answers.run(run);
+                return found;
+            } finally {
+                answer.complete(found);
+            }
+        }, THREADS);
+    }
+
+
+    /** 로그인 방법과 코드, QR 만 묻는 실행인가. */
+    static boolean asksWays(LoginJudgeRun run) {
+        return run.instructions().contains("휴대폰 앱에 옮길 코드와 QR 을 고르는 판단자");
+    }
+
+
     LoginJudging judging(LoginScreens elements, LoginCards cards, Clock clock) {
-        return new LoginJudging(elements, new LoginJudge(port), cards, NOW, JudgeDoubles.accountPicks(), keepDriver, clock);
+        return new LoginJudging(elements, judge(port), cards, NOW, JudgeDoubles.accountPicks(), keepDriver, clock);
     }
 
 

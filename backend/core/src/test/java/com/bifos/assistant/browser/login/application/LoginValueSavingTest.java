@@ -106,7 +106,7 @@ class LoginValueSavingTest {
     @BeforeEach
     void setUp() {
         cards = new LoginCards(driver, saved, clock, mock(LoginCardBlocks.class));
-        LoginJudging judging = new LoginJudging(elements, new LoginJudge(judge.port), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), judge.keepDriver, clock);
+        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(judge.port), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), judge.keepDriver, clock);
         ProviderSteps steps = mock(ProviderSteps.class);
         when(steps.settle(any(), any())).thenAnswer(call -> call.getArgument(1));
         when(steps.screenInput(OWNER)).thenAnswer(call -> screenInput);

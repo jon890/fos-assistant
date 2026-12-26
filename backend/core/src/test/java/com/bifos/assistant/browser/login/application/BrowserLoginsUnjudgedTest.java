@@ -1147,7 +1147,7 @@ class BrowserLoginsUnjudgedTest {
                 return Thread.ofVirtual().unstarted(task);
             }
         };
-        LoginJudging judging = new LoginJudging(elements, new LoginJudge(slow), cards, threads, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), clock);
+        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(slow), cards, threads, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), clock);
         logins = new BrowserLogins(driver, judging, fill, watcher, mock(LoginKeepRecords.class), cards, BrowserLoginsTest.passthroughSteps(), clock);
         UUID key = UUID.randomUUID();
         logins.unjudged(key, browser(OWNER), "coupang.com");

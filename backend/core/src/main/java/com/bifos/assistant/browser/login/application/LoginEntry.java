@@ -122,6 +122,8 @@ final class LoginEntry {
     boolean child;
     /** 비서가 로그인 카드를 요청해 시작한 저장 로그인 시도인가. */
     volatile boolean loginRequested;
+    /** 저장한 로그인을 해 보기 전에 멈춘 탭만 보는 기록인가. 카드에 보일 로그인 방법은 묻지 않는다. */
+    boolean savedLoginCheck;
     /** 로그인 입구를 눌러 들어온 로그인 탭이다. 처음 주소로 다시 열면 입구부터 다시 들어간다({@link LoginEntrance#reenter}). */
     boolean entered;
     /**

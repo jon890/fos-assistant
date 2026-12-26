@@ -253,6 +253,7 @@ public class BrowserRelogin {
         base.judgeOrigin = origin;
         base.originExecutionId = origin;
         base.child = inRun;
+        base.savedLoginCheck = true;
         base.loginRequested = atLoginUrl || loginRequested;
         // 방식 안의 단계 사이(아이디를 넣고 다음 화면을 보는 동안)에 사람이 가져가면 다음 입력과 제출을 멈춘다
         base.taken = () -> owners.taken(browserKey.userId());
