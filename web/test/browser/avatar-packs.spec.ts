@@ -1,3 +1,5 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { loadThemePacks } from "../../scripts/generate-theme-packs.mts";
 import { AGENT_COLORS } from "../../packages/shared/src/lib/agent-badge.ts";
@@ -135,16 +137,30 @@ function animations(page: Page): Promise<number[]> {
     );
 }
 
-async function eachPack(check: (pack: SheetPack) => Promise<void>) {
-  for (const pack of await sheetPacks())
-    await test.step(pack.label, () => check(pack));
+/** 팩 폴더의 이름이다. 테스트를 늘어놓을 때 이름이 바로 필요해 폴더만 읽는다. 값은 테스트 안에서 `sheetPacks` 로 읽는다. */
+const PACK_NAMES = readdirSync(
+  join(import.meta.dirname, "../../src/avatars/packs"),
+  { withFileTypes: true },
+)
+  .filter((entry) => entry.isDirectory())
+  .map(({ name }) => name);
+
+/** 팩마다 테스트 하나를 만든다. 팩이 늘어도 한 테스트의 시간이 늘지 않고 나란히 돈다. */
+function eachPack(
+  title: string,
+  check: (page: Page, pack: SheetPack) => Promise<void>,
+) {
+  for (const name of PACK_NAMES)
+    test(`${name} 팩은 ${title}`, async ({ page }) => {
+      const pack = (await sheetPacks()).find((found) => found.name === name);
+      await check(page, pack!);
+    });
 }
 
-test("모든 팩은 멈춘 그림에서 일곱 상태가 색 없이도 서로 다르다", async ({
-  page,
-}) => {
-  const [theme] = await loadThemePacks();
-  await eachPack(async (pack) => {
+eachPack(
+  "멈춘 그림에서 일곱 상태가 색 없이도 서로 다르다",
+  async (page, pack) => {
+    const [theme] = await loadThemePacks();
     for (const { dark, label } of BRIGHTNESS)
       for (const size of SMALL) {
         const cells = stillCells(size);
@@ -160,15 +176,14 @@ test("모든 팩은 멈춘 그림에서 일곱 상태가 색 없이도 서로 �
           );
         expect(same, `${pack.name} ${label}`).toEqual([]);
       }
-  });
-});
+  },
+);
 
-test("모든 팩은 어느 테마의 두 밝기에서도 윤곽이 바탕과 구분된다", async ({
-  page,
-}) => {
-  const cells = stillCells(28);
-  const themes = await loadThemePacks();
-  await eachPack(async (pack) => {
+eachPack(
+  "어느 테마의 두 밝기에서도 윤곽이 바탕과 구분된다",
+  async (page, pack) => {
+    const cells = stillCells(28);
+    const themes = await loadThemePacks();
     for (const theme of themes)
       for (const { dark, label } of BRIGHTNESS) {
         await page.setContent(
@@ -181,24 +196,23 @@ test("모든 팩은 어느 테마의 두 밝기에서도 윤곽이 바탕과 구
           .map(({ cell, share }) => `${nameOf(cell)}: ${share.toFixed(2)}`);
         expect(hidden, `${pack.name} ${theme.name} ${label}`).toEqual([]);
       }
-  });
-});
+  },
+);
 
-test("모든 팩은 도는 상태마다 움직이고, 멈춘 그림과 움직임 줄이기에서는 움직이지 않는다", async ({
-  page,
-}) => {
-  const [theme] = await loadThemePacks();
-  const moving: SheetCell[] = [
-    ...AVATAR_MOODS.map((mood) => ({ mood, motion: "loop" as const })),
-    { mood: "idle" as const, motion: "blink" as const },
-    { mood: "done" as const, motion: "once" as const },
-    { mood: "failed" as const, motion: "once" as const },
-  ].map((cell) => ({ ...cell, size: 48 }));
-  const still = moving.map((cell) => ({
-    ...cell,
-    motion: "still" as AvatarMotion,
-  }));
-  await eachPack(async (pack) => {
+eachPack(
+  "도는 상태마다 움직이고, 멈춘 그림과 움직임 줄이기에서는 움직이지 않는다",
+  async (page, pack) => {
+    const [theme] = await loadThemePacks();
+    const moving: SheetCell[] = [
+      ...AVATAR_MOODS.map((mood) => ({ mood, motion: "loop" as const })),
+      { mood: "idle" as const, motion: "blink" as const },
+      { mood: "done" as const, motion: "once" as const },
+      { mood: "failed" as const, motion: "once" as const },
+    ].map((cell) => ({ ...cell, size: 48 }));
+    const still = moving.map((cell) => ({
+      ...cell,
+      motion: "still" as AvatarMotion,
+    }));
     const open = async (cells: SheetCell[]) =>
       page.setContent(
         await avatarSheet(pack, cells, { themePack: theme.name }),
@@ -217,5 +231,5 @@ test("모든 팩은 도는 상태마다 움직이고, 멈춘 그림과 움직임
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(moving);
     expect(new Set(await animations(page)), pack.name).toEqual(new Set([0]));
-  });
-});
+  },
+);
