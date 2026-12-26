@@ -123,7 +123,7 @@ class ChoiceOrderSheetActTest {
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, frames, acts, access, grant, logs, trail, ownedSites,
             guard, TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
             RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(),
-            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty()), grant, new McpBrowserRetries(), RESOURCES, sites));
+            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty()), grant, new McpBrowserRetries(), RESOURCES, sites, null));
         shows(true, "[필수] 결제 대행 서비스 약관 동의");
         tools.read(caller);
     }

@@ -3137,6 +3137,21 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("판단하는 동안 사용자가 실행을 멈췄으면 눌러도 된다는 답이 와도 누르지 않는다")
+    void refusesWhenRunStoppedWhileJudging() throws Exception {
+        List<LoginJudgeRun> asked = productScreen(ask -> {
+            jdbc.update("UPDATE agent_execution SET status = 'CANCELLED' WHERE id = ?", run.id());
+            return PRESSABLE;
+        });
+
+        assertThat(isError(call("browser_page_act", buy()))).isTrue();
+
+        assertThat(asked).hasSize(1);
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("두 번 모르면 승인 카드로 안내한다")
     void guidesToCardWhenUnsureTwice() throws Exception {
         List<LoginJudgeRun> asked = productScreen(run -> "{\"reason\": \"모르겠다\", \"verdict\": \"unsure\"}");

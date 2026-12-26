@@ -138,7 +138,7 @@ class McpBrowserActGrantTest {
         tools = new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
             loginGuard, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), new BrowserWorkPages(), new BrowserReadNotices(),
-            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty()), purchase, new McpBrowserRetries(), RESOURCES, toolSites));
+            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty()), purchase, new McpBrowserRetries(), RESOURCES, toolSites, null));
     }
 
 

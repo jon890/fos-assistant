@@ -1170,7 +1170,7 @@ class McpBrowserPageReadTest {
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
             loginGuard, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, workPages), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, workPages, new BrowserReadNotices(),
-            new MoneyPressGate(null, purchase, null, RESOURCES, sites));
+            new MoneyPressGate(null, purchase, null, RESOURCES, sites, null));
     }
 
 

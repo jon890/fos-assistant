@@ -14,6 +14,7 @@ import com.bifos.assistant.mcp.browser.application.dto.MoneyActionVerdict;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyPressAsk;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyPressChecked;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
+import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.shared.util.ToolFailureText;
@@ -50,6 +51,7 @@ public class MoneyPressGate {
     private final McpBrowserRetries retries;
     private final McpBrowserTabDefinitions resources;
     private final BrowserToolSites toolSites;
+    private final SessionOwnerResolver sessions;
 
 
     /** 실제로 누르거나 고를 단계다. 사람에게 넘기는 마지막 단추는 누르지 않으므로 뺀다. */
@@ -86,6 +88,7 @@ public class MoneyPressGate {
      * 여기서 판단하지 않는다.
      *
      * @param reread 지금 화면을 다시 읽는다. 읽지 못하면 받은 표에 도구 결과를 채우고 null 이다
+     * @throws com.bifos.assistant.shared.error.ApiException 판단하는 동안 원래 실행이나 루트가 멈췄을 때
      */
     public MoneyPressChecked check(MoneyPressAsk ask, Function<Map<String, Object>, ScreenRead> reread) {
         MoneyPress money = ask.money();
@@ -148,6 +151,8 @@ public class MoneyPressGate {
             return MoneyPressChecked.refused(failure);
         }
         if (same(before, after, ref) && input.text().equals(MoneyActionJudge.input(after.read(), ref, ask.money().effect()).text())) {
+            // 판단을 기다리는 사이 사용자가 멈췄으면 누르지 않는다. 도구 호출을 받을 때와 같은 확인이 예외로 끝낸다
+            sessions.resolve(caller.originExecution().profileName(), caller.context().rootSessionId(), caller.context().sessionId());
             return MoneyPressChecked.press(after);
         }
         log.info("구매 단추 판단을 버렸다 executionId={} cause=purchase_button page_changed=true", caller.executionId());
