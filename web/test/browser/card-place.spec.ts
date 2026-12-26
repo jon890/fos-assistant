@@ -9,27 +9,20 @@ import {
 } from "./card-place-view.ts";
 import type { RoomTask, Scene } from "./card-place-room.tsx";
 import { bundleComponent } from "./component-bundle.ts";
+import { HANDOFF, ID, STATE } from "./login-card-values.ts";
 
 /*
  * 로그인과 연결 카드가 놓이거나 옮겨질 때의 스크롤과 초점을 서버 없이 본다. 근거는 docs/features/browser/in-chat-login/design.md 의
  * 「자리를 옮겨도 남는 카드」 다. 카드와 스크롤은 제품 코드이고 화면 틀은 card-place-room.tsx 가 갖는다. 앱에서 이어져야만 보이는 것은
  * login-card-place.spec.ts 가 본다. worker 마다 한 페이지를 열어 차례로 쓰며, 시나리오마다 `open` 이 화면을 지우고 처음부터 다시 띄운다.
  */
-const [FIRST, SECOND] = ["aa", "ab"].map(
-  (end) => `0190f5b4-0000-7000-8000-0000000000${end}`,
-);
+const FIRST = ID;
+const SECOND = "0190f5b4-0000-7000-8000-0000000000ab";
 const ROWS = [1, 2, 3, 4, 5, 6].map((id) => ({ id, height: 260 }));
 const LAST = 6;
 const SECRET = "fos-test-secret-Wb1";
 const STATES = {
-  login: {
-    site: "naver.com",
-    siteName: "네이버",
-    step: "CREDENTIALS",
-    fields: ["username", "password"],
-    notice: null,
-    tab: "ABC123",
-  },
+  login: STATE,
   "simple-auth": {
     site: "gov.kr",
     siteName: "정부24",
@@ -99,15 +92,7 @@ test.beforeAll(async ({ browser }, testInfo) => {
 test.afterAll(() => page.close());
 
 function handoff(origin: number, id = FIRST, need = "LOGIN") {
-  return {
-    handoffId: id,
-    connectorId: "naver-shopping",
-    connectorTitle: "네이버 쇼핑",
-    need,
-    tab: "ABC123",
-    createdAt: "2026-11-10T00:00:00Z",
-    originExecutionId: origin,
-  };
+  return { ...HANDOFF, handoffId: id, need, originExecutionId: origin };
 }
 
 function task(answer: number, extra: Partial<RoomTask> = {}): RoomTask {
