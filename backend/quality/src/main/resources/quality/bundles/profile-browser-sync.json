@@ -7,7 +7,9 @@
     "career-wanted-browser": {
       "title": "원티드 이력서 목록과 로그인",
       "paths": [
-        "connectors/career/plugin/",
+        "connectors/career/agent-skills/",
+        "connectors/career/src/",
+        "connectors/career/assistant.json",
         "instructions/relogin.md",
         "instructions/changes/relogin/",
         "instructions/task-knowledge.md",

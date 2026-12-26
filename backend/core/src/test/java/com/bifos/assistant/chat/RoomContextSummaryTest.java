@@ -17,7 +17,9 @@ import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
+import com.bifos.assistant.chat.modelchoice.application.port.ModelRunBegin;
 import com.bifos.assistant.chat.room.application.RoomContext;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.model.domain.ModelChoice;
@@ -35,6 +37,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.LostRunRelease;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.ConversationSessionExecutions;
 import com.bifos.assistant.usage.responsetime.domain.PrepPart;
 import com.bifos.assistant.usage.responsetime.domain.PrepTimer;
@@ -43,7 +46,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -86,11 +88,11 @@ class RoomContextSummaryTest {
         when(executions.startDetached(any(), any(), any(), any(), any())).thenReturn(execution);
         when(tiers.resolveAutomatic(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(
             ModelChoice.of("personal-provider", "personal-model", "medium"), ModelTier.MEDIUM, "personal-sub"));
-        when(starts.start(eq(USER), eq(agent), any(), any())).thenAnswer(call -> {
-            Function<Agent, ResolvedModelTier> resolve = call.getArgument(2);
-            BiFunction<Agent, ResolvedModelTier, AgentExecution> begin = call.getArgument(3);
+        when(starts.start(eq(USER), eq(agent), eq(StartKind.PART_OF_RUN), any(), any())).thenAnswer(call -> {
+            Function<Agent, ResolvedModelTier> resolve = call.getArgument(3);
+            ModelRunBegin<AgentExecution> begin = call.getArgument(4);
             ResolvedModelTier resolved = resolve.apply(agent);
-            return new StartedModelExecution<>(resolved, begin.apply(agent, resolved));
+            return new StartedModelExecution<>(resolved, begin.begin(agent, resolved, QuotaScope.PERSONAL));
         });
         when(runtimes.of(any())).thenReturn(runtime);
         when(runtime.submit(any())).thenReturn("run");
