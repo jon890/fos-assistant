@@ -1575,24 +1575,116 @@ test("MySQL 갈래도 상속한 금융 왕복 테스트에 필요한 Python과 �
   }
 });
 
-test("필수 검사 이름 hermes 는 나눈 두 job 이 모두 있어야 하고 Python 테스트 job 은 커넥터 entry 를 직접 만든다", () => {
+/** 단계의 if 를 앞 단계의 결과와 env 로 계산한다. if 가 없으면 GitHub 처럼 앞 단계가 모두 성공했을 때만 돈다. */
+function stepRuns(
+  step: string,
+  outcomes: Record<string, string>,
+  env: Record<string, string> = {},
+): boolean {
+  const condition = /^ {8}if: \$\{\{ (.+) \}\}$/m.exec(step)?.[1];
+  if (!condition) return !Object.values(outcomes).includes("failure");
+  // GitHub 식은 하이픈이 든 id 도 점으로 읽는다.
+  const expression = condition.replace(
+    /steps\.([\w-]+)\.outcome/g,
+    'steps["$1"].outcome',
+  );
+  return new Function("cancelled", "steps", "env", `return ${expression}`)(
+    () => false,
+    new Proxy({}, { get: (_, id: string) => ({ outcome: outcomes[id] }) }),
+    env,
+  );
+}
+
+const stepsOf = (body: string) =>
+  body
+    .slice(body.indexOf("    steps:"))
+    .split(/^ {6}- /m)
+    .slice(1);
+const stepWith = (body: string, text: string) =>
+  stepsOf(body).find((step) => step.includes(text)) ??
+  assert.fail(`${text} 단계가 없다`);
+
+test("hermes job 하나가 커넥터와 Python 검사를 모두 돌리고, 하나가 실패해도 나머지를 돌려 결과를 요약에 낸다", () => {
   const jobs = workflowJobs("ci-hermes.yml");
-  const python =
-    jobs.get("hermes-python") ?? assert.fail("hermes-python job 이 없다");
-  // 새 checkout 에서 도는 Python 테스트는 커넥터의 dist 와 node_modules 를 읽으므로 설치와 빌드가 unittest 보다 앞서야 한다.
-  const unittest = python.indexOf("run-hermes-python-tests.ts");
-  assert.ok(unittest >= 0, "Python 테스트 단계가 없다");
-  for (const step of ["bun install --cwd", "bun run --cwd"]) {
-    const index = python.indexOf(step);
-    assert.ok(index >= 0 && index < unittest, `${step} 가 unittest 앞에 없다`);
+  assert.deepEqual([...jobs.keys()], ["hermes-python"]);
+  const body = jobs.get("hermes-python")!;
+  const checks = {
+    chrome: "/usr/bin/google-chrome --version",
+    "career-local": "working-directory: connectors/career/scripts",
+    "career-plugin": "working-directory: connectors/career/plugin",
+    package: "check-connector-package.ts",
+    entries: "bun run --cwd",
+    unittest: "run-hermes-python-tests.ts",
+    contract: "check-hermes-contract.ts",
+    live: "claude_subscription/run.py",
+  };
+  const order = Object.values(checks).map((text) => body.indexOf(text));
+  // Python 테스트는 커넥터의 dist 와 node_modules 를 읽어 entry 준비 뒤에, 배포 묶음 비교는 Python 이 캐시를 남기기 전에 돈다.
+  assert.deepEqual(
+    order,
+    order.toSorted((a, b) => a - b),
+  );
+  assert.doesNotMatch(body, /continue-on-error/);
+  const last = stepsOf(body).at(-1)!;
+  assert.match(last, /name: 검사별 결과 요약/);
+  for (const [id, text] of Object.entries(checks)) {
+    const step = stepWith(body, text);
+    assert.ok(step.includes(`id: ${id}\n`), id);
+    assert.ok(last.includes(`steps.${id}.outcome`), `${id} 가 요약에 없다`);
+    for (const failed of Object.keys(checks)) {
+      if (failed === id) continue;
+      const outcomes = Object.fromEntries(
+        Object.keys(checks).map((key) => [
+          key,
+          key === failed ? "failure" : "success",
+        ]),
+      );
+      // Python 테스트만 커넥터 entry 가 있어야 돈다.
+      assert.equal(
+        stepRuns(step, { ready: "success", ...outcomes }),
+        !(id === "unittest" && failed === "entries"),
+        `${failed} 실패 뒤 ${id}`,
+      );
+    }
+    assert.equal(
+      stepRuns(step, { ready: "failure", entries: "skipped" }),
+      false,
+    );
   }
-  assert.match(python, /check-hermes-contract\.ts/);
-  assert.doesNotMatch(python, /check-connector-package\.ts/);
-  const connectors =
-    jobs.get("hermes-connectors") ??
-    assert.fail("hermes-connectors job 이 없다");
-  assert.match(connectors, /check-connector-package\.ts/);
-  assert.doesNotMatch(connectors, /run-hermes-python-tests|python -m unittest/);
+  assert.equal(stepRuns(last, { ready: "failure" }), true);
+});
+
+test("로그인 파비콘 검사는 MySQL 첫 갈래에서만 돌고, MySQL 검사가 실패해도 돌아 결과를 요약에 낸다", () => {
+  const jobs = workflowJobs("ci-backend.yml");
+  assert.deepEqual(
+    [...jobs]
+      .filter(([, job]) => job.includes('BACKEND_LOGIN_ICON_IMAGE: "true"'))
+      .map(([id]) => id),
+    ["backend-mysql-1"],
+  );
+  const body = jobs.get("backend-unit-core")!;
+  const on = { BACKEND_LOGIN_ICON_IMAGE: "true" };
+  const outcomes = {
+    gradle: "success",
+    mysql: "failure",
+    "icon-node": "success",
+    "icon-jar": "success",
+  };
+  const steps = [
+    "actions/setup-node@",
+    "run: ./gradlew :app:bootJar",
+    "check-login-icon-image.ts --image",
+    "name: 검사별 결과 요약",
+  ].map((text) => stepWith(body, text));
+  for (const step of steps) {
+    assert.equal(stepRuns(step, outcomes, on), true, step);
+    assert.equal(stepRuns(step, outcomes), false, step);
+    assert.doesNotMatch(step, /continue-on-error/);
+  }
+  for (const id of ["gradle", "mysql", "icon-jar", "icon"]) {
+    assert.ok(body.includes(`id: ${id}\n`), id);
+    assert.ok(steps.at(-1)!.includes(`steps.${id}.outcome`), id);
+  }
 });
 
 test("quality 는 판정 job 이 실패해도 생략되지 않고, 무거운 단계만 판정 값으로 건너뛴다", () => {
