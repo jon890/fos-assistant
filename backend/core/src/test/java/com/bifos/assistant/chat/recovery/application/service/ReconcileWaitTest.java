@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.recovery.application;
+package com.bifos.assistant.chat.recovery.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
