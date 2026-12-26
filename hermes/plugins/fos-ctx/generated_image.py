@@ -166,11 +166,12 @@ def _upload(url, body, content_type, token):
         return 0, None
 
 
-def publish(args, result, session_id, tool_call_id, source_links=None, found_links=None):
+def publish(args, result, session_id, tool_call_id, source_links=None, found_links=None, note=""):
     """`image_generate` 의 성공 결과에서 그림을 올리고 모델이 받을 글을 돌려준다. 바꾸지 않을 결과면 None 이다.
 
     None 은 실패한 결과, 원격 주소, 캐시 폴더 밖 경로다. 그 밖의 실패는 모두 경로 없는
     오류 글로 바꾼다. 예외를 던지면 Hermes 가 원래 결과(경로)를 모델에게 주므로 부르는 쪽이 모든 예외를 잡아 `_failed` 로 바꾼다.
+    `note` 는 올린 그림의 결과 글 끝에 덧붙인다. 결과가 JSON 이라 그 밖에 붙이지 않는다.
     """
     with _titles_lock:
         remembered = _titles.pop((session_id, tool_call_id), "")
@@ -225,5 +226,6 @@ def publish(args, result, session_id, tool_call_id, source_links=None, found_lin
         logger.warning("fos-ctx: 올린 그림의 캐시 파일을 지우지 못했다: %s", type(exc).__name__)
     saved = answer.get("title")
     return json.dumps(
-        {"success": True, "saved": True, "title": saved if isinstance(saved, str) else title, "message": SAVED_MESSAGE},
+        {"success": True, "saved": True, "title": saved if isinstance(saved, str) else title,
+         "message": SAVED_MESSAGE + (" " + note if note else "")},
         ensure_ascii=False)

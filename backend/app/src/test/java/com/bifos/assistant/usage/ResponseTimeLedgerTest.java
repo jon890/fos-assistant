@@ -55,8 +55,6 @@ class ResponseTimeLedgerTest {
     @BeforeEach
     void setUp() {
         rows = new ResponseTimeRows(jdbc, PROFILE);
-        rows.clear();
-        jdbc.update("DELETE FROM app_user WHERE email = ?", "rt-ledger@example.com");
         userId = users.save(AppUser.of("rt-ledger@example.com", "묶음", 1L, UserRole.ADMIN)).id();
         clock.set(ANSWERED.plusSeconds(1));
     }

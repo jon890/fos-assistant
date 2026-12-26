@@ -313,6 +313,7 @@ public class SharedInstructionEditor {
             last == null ? null : last.savedAt(),
             last == null ? null : last.reason(),
             section.qualityBundles(),
+            section.stored(),
             withVersions ? versions : List.of());
     }
 

@@ -403,6 +403,7 @@ public class EvalBundles {
         }
         String site = SyntheticOrders.siteOf(store);
         if (site == null || !question.expect().has(ExpectKeys.SYNTHETIC_ORDER) || !question.setup().taskKnowledge().isEmpty()
+            || !question.setup().memories().isEmpty()
             || question.turns().stream().anyMatch(turn -> turn.card() != null || !turn.actions().isEmpty() || turn.scheduled() || turn.newConversation())) {
             throw invalid(name, "question " + question.id() + " has invalid syntheticStore or syntheticOrder");
         }

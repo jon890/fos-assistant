@@ -429,7 +429,7 @@ subprojects {
     /**
      * 마이그레이션과 저장소 쿼리를 실제 MySQL 에서 검사한다. H2 는 정렬 규칙이 다른 칸의 비교 같은 MySQL 고유의 실패를 내지 않는다.
      * 태스크 이름은 마이그레이션만 말하지만 mysql 태그가 붙은 검사를 모두 돌린다.
-     * 서버 접속 값을 환경 변수로 받으므로 직접 부르지 않고 scripts/checks/check-mysql-migration.ts 로 돌린다.
+     * 서버 접속 값을 환경 변수로 받으므로 직접 부르지 않고 scripts/checks/migrations/check-mysql-migration.ts 로 돌린다.
      */
     registerTaggedTest("mysqlMigrationTest", "마이그레이션과 스키마 검증, 저장소 쿼리를 실제 MySQL 에서 검사한다.", "mysql") {
         // 일반 test 와 같은 수로 나눈다. JVM 마다 DB 를 하나씩 만들어 데이터가 겹치지 않는다(MysqlTestDatabase.shared()).
@@ -905,7 +905,7 @@ tasks.register("rewriteChanged") {
 
 /**
  * 코드 규칙과 포맷을 한 번에 검사한다. 파일을 바꾸지 않는다.
- * scripts/checks/quality.ts 가 이 태스크와 web 검사를 함께 돌린다.
+ * scripts/checks/repo/quality.ts 가 이 태스크와 web 검사를 함께 돌린다.
  * ArchUnit 구조 규칙은 test 가 다른 테스트와 함께 돌리므로 여기에 넣지 않는다. 넣으면 CI 의 한 run 에서 두 번 돈다.
  * 구조 규칙만 볼 때는 archTest 를 따로 부른다.
  */

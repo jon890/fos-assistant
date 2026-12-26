@@ -282,7 +282,7 @@ Docker proxy 는 chunked 요청을 거절한다. 그래서 Control Plane 은 작
 응답에는 컨테이너 번호와 프로필 키를 싣지 않는다.
 
 원격 화면(`GET /api/v1/browser/screen`)과 입력(`POST /api/v1/browser/screen/input`)은 화면을 넘긴 카드의 번호 `handoffId` 를 반드시 받는다. 없으면 400 이고, 남의 카드이거나 닫힌 카드면 `BROWSER_SCREEN_CLOSED`(409)다.
-`GET /api/v1/browser` 의 `owner` 는 지금 주인과 얇은 줄에 보일 일이다. 모양은 아래 `owner` 사건과 같다.
+`GET /api/v1/browser` 는 연결 화면이 쓰는 칸만 준다. 지금 주인은 화면 SSE 의 `owner` 사건으로만 알린다.
 
 웹에서 브라우저 상태를 바꾸는 라우트(`/api/browser` 아래의 지우기, 화면 열기, 입력과 관리자의 끄기, 지우기)는 Control Plane 을 부르기 전에 출처를 본다.
 세션 쿠키의 SameSite 기본값에만 기대지 않으려는 것이고, 판정은 `web/src/lib/same-origin.ts` 가 갖는다.

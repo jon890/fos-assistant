@@ -38,7 +38,6 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -110,19 +109,6 @@ class MemoryUseReactionTest {
         run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
         messages.save(ChatMessage.fromAssistant(conversation.id(), "답", run.id(), Instant.now()));
         contextSources.save(ExecutionContextSource.of(run.id(), 0, "MEMORY_READ", "memory:" + used.id(), "INLINE", "FRESH"));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", dad.id());
-        jdbc.update("DELETE FROM execution_context_source WHERE execution_id = ?", run.id());
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id = ?", conversation.id());
-        jdbc.update("DELETE FROM agent_execution WHERE id = ?", run.id());
-        jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM app_user WHERE id = ?", dad.id());
     }
 
 

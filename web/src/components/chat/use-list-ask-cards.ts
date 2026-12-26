@@ -33,7 +33,11 @@ export function useListAskCards({
   queued: QueuedItem[] | undefined;
   sending: boolean;
   latestView: boolean;
-  onAnswer?(text: string, replyTo: number | null): void;
+  onAnswer?(
+    text: string,
+    replyTo: number | null,
+    askMessageId: number | null,
+  ): void;
 }) {
   const answerCard = useStableHandler(onAnswer);
   /** 누른 카드 인용 상자다. 옮길 때 원래 답 안의 몇 번째 카드로 갈지 정한다(스펙 REQ8) */

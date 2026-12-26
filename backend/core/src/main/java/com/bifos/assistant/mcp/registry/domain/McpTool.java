@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.registry.domain;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
@@ -15,8 +16,8 @@ import java.lang.annotation.Target;
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface McpTool {
-    /** 영어 낱말 둘 이상의 snake_case 이름이다. */
-    String name();
+    /** 비서가 부르는 이름이다. 새 도구는 이 enum 에 값을 하나 더한다. */
+    McpToolName name();
 
 
     /** 모델이 받는 목록의 자리다. 작은 것이 먼저이고 같으면 이름순이다. */

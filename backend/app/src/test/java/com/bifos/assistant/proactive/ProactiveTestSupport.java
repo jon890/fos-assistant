@@ -31,18 +31,16 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 깨우기와 제안 통합 검사가 함께 쓰는 준비와 정리다. 설치 설정은 검사 클래스 단위로만 바꿀 수 있어, 설정 조합마다 검사 클래스를 나누고 이 클래스를
+ * 깨우기와 제안 통합 검사가 함께 쓰는 준비다. 설치 설정은 검사 클래스 단위로만 바꿀 수 있어, 설정 조합마다 검사 클래스를 나누고 이 클래스를
  * 이어받는다.
  *
  * <p>매일 깨우기는 {@link ProactiveCheckService#startScheduled} 를 직접 부르고, 대역 Hermes 가 버전 3 결과 블록을 답한다. 깨운 뒤에는
@@ -88,8 +86,6 @@ abstract class ProactiveTestSupport {
     @Autowired
     AgentConnectorBindings connectorBindings;
 
-    private final List<Long> createdUsers = new ArrayList<>();
-
 
     @BeforeEach
     void setUp() {
@@ -101,31 +97,9 @@ abstract class ProactiveTestSupport {
     }
 
 
-    @AfterEach
-    void tearDown() {
-        for (Long userId : createdUsers) {
-            jdbc.update("DELETE FROM task WHERE owner_user_id = ?", userId);
-            jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM proactive_check WHERE user_id = ?", userId);
-            jdbc.update(
-                "DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE user_id = ?)",
-                userId);
-            jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", userId);
-            jdbc.update(
-                "DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)",
-                userId);
-            jdbc.update("DELETE FROM conversation WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM agent WHERE owner_user_id = ?", userId);
-            jdbc.update("DELETE FROM app_user WHERE id = ?", userId);
-        }
-        createdUsers.clear();
-    }
-
-
     CurrentUser newUser() {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         AppUser user = users.save(AppUser.of("loop-" + suffix + "@example.com", "사용자A", 1L, UserRole.MEMBER));
-        createdUsers.add(user.id());
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
     }
 

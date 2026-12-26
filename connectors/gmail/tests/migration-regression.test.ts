@@ -1026,7 +1026,7 @@ describe("조립한 메일 확인과 전송 경계", () => {
     ).toThrow("GMAIL_INVALID_INPUT");
   });
 
-  test("응답 없는 send만 unknown이고 draft와 modify는 unavailable이다", async () => {
+  test("응답 없는 send, draft, modify는 모두 결과 모름이고 send만 코드가 다르다", async () => {
     // 토큰 교환이 먼저 끝나고 쓰기 요청에서 시간 제한에 걸리도록 여유를 둔다.
     const { fake, server } = setup({ timeoutMs: 250 });
     fake.routes.set("POST /gmail/messages/send", async () => {
@@ -1051,12 +1051,12 @@ describe("조립한 메일 확인과 전송 경계", () => {
           subject: "s",
           body: "b",
         });
-        await expectFailure(client, "GMAIL_UNAVAILABLE", "create_draft", {
+        await expectFailure(client, "GMAIL_WRITE_UNKNOWN", "create_draft", {
           to: "a@example.com",
           subject: "s",
           body: "b",
         });
-        await expectFailure(client, "GMAIL_UNAVAILABLE", "modify_labels", {
+        await expectFailure(client, "GMAIL_WRITE_UNKNOWN", "modify_labels", {
           message_id: "m1",
           remove_labels: "INBOX",
         });

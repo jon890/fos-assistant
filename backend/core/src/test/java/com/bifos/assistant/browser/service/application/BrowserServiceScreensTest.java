@@ -375,6 +375,25 @@ class BrowserServiceScreensTest {
 
 
     @Test
+    @DisplayName("파일을 받을 수 있는 가기와 조작, 여는 항목 누르기에만 시킨 대화의 번호를 싣고, 모르면 싣지 않는다")
+    void sendsConversationOfTheWork() {
+        ActTarget button = new ActTarget("e1", "button", "내려받기", false, "", null);
+        Act act = new Act("act-9", "A", "https://screen.example/", "1", List.of(
+            new ActStep(BrowserScreenLink.CLICK, button, null, null, null, false, false)));
+        Entry entry = new Entry("act-10", "A", "https://screen.example/", "1", button, "screen.example");
+        for (Target target : List.of(TARGET.of(9_007_199_254_740_993L), TARGET)) {
+            screens.navigate(target, "https://screen.example/", OWNED, Set.of());
+            screens.act(target, act, RULES);
+            screens.entry(target, entry, RULES);
+        }
+        screens.read(TARGET.of(7L), RULES);
+
+        assertThat(service.bodies().subList(0, 3)).extracting(body -> body.path("conversation").asString()).containsOnly("9007199254740993");
+        assertThat(service.bodies().subList(3, 7)).noneMatch(body -> body.has("conversation"));
+    }
+
+
+    @Test
     @DisplayName("이름이 겹치는 요소가 많은 화면의 긴 묶음은 본문이 서비스의 상한(1MiB) 안에 드는 앞 단계 수만 돌려주고, 작은 묶음은 모든 단계를 돌려준다")
     void fittingKeepsBodyUnderServiceLimit() {
         String label = "가".repeat(80);

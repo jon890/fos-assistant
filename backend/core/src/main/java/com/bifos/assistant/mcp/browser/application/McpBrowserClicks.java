@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.domain.CrashedTabException;
@@ -105,14 +106,23 @@ public class McpBrowserClicks {
                 }
             }
             if (seen.read().status() == PageReadStatus.OK && (expectedTab == null || expectedTab.equals(seen.tabId()))) {
+                // 비서가 읽을 때와 같은 읽기로 비교한다. 읽는 방식이 다르면 그대로인 화면을 바뀌었다고 답한다
+                ScreenRead observed = root == null && expectedTab == null ? replies.observedView(caller, seen, sites.get()) : seen;
+                if (observed != seen && !BrowserPurchaseGrant.sameScreen(observed, seen, List.of(ref))) {
+                    return replies.readFailure(PageReadStatus.PAGE_CHANGED, observed.dialogs());
+                }
+                // 구매용으로 읽어도 결제 화면이면 승인으로 누를 수 없는 화면이라 아래의 안내를 준다
+                if (observed != seen && seen.read().paymentScreen() && !observed.read().paymentScreen()) {
+                    return replies.orderSheet(caller, seen, observed, List.of(PageStep.click(ref)), false);
+                }
                 if (!seen.read().paymentScreen() && !seen.read().authenticationRequired()
                     && (purchase.choiceTab(caller) || !purchase.restrictFreeClick(caller, target, seen.documentUrl()))) {
-                    var found = purchase.clickRef(caller, seen, ref);
+                    var found = purchase.clickRef(caller, observed, ref);
                     if (found.isEmpty()) {
                         return replies.readFailure(PageReadStatus.PAGE_CHANGED);
                     }
                     clickRef = found.get().ref();
-                } else if (purchase.stale(caller, seen, List.of(ref))) {
+                } else if (purchase.stale(caller, observed, List.of(ref))) {
                     return replies.readFailure(PageReadStatus.PAGE_CHANGED);
                 }
                 // 인증 화면은 비서가 누르지 않는다. 결제 인증이면 결제 넘기기의 인증 단계로 먼저 보낸다

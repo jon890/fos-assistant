@@ -31,7 +31,7 @@ covers: `docs/features/agent/work-tree/spec.md`, `backend/core/src/main/java/com
 - 실행하지 못한 승인의 "다시 시도" 는 문항 `retry-unexecuted-approval` 이 본다. 실행기가 "실행하지 못함" 으로 닫은 승인 카드를 다시 시도 API 와 같은 서버 서비스(`ApprovalRetries`)로 다시 시도한 뒤, 비서가 같은 도구의 새 승인 카드를 만들어야 한다
 - 두 단추 문항은 운영 결과가 아직 없다. 다시 시도 화면(#1733)과 평가 수정(#1737)이 배포된 뒤 묶음을 돌려 확인하고 그 결과를 기능 완료 증거로 남긴다
 
-대화 카드와 보드 카드의 "다시 시도" 가 서버 API 를 부르는 화면 연결은 브라우저 테스트 `web/test/browser/approval-retry.spec.ts`(데스크톱, 모바일)가 본다. 성공 응답은 대역이고, 없는 승인의 404 는 실제 로컬 Control Plane 응답이다.
+대화 카드와 보드 카드의 "다시 시도" 가 서버 API 를 부르는 화면 연결은 브라우저 테스트 `web/test/browser/approval-retry.spec.ts` 가 본다. 다시 시도할 수 없는 카드에 단추가 없는 것만 휴대폰 폭에서도 보고, 까닭마다의 글과 단추는 `web/test/node/unexecuted-approval.test.ts` 가 서버 없이 본다. 성공 응답은 대역이고, 없는 승인의 404 는 실제 로컬 Control Plane 응답이다.
 
 아래는 묶음 문항이 타지 않는 길이라 운영이나 사람 계정에서 확인한다.
 

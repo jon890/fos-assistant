@@ -24,7 +24,9 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -51,6 +53,16 @@ class SharedInstructionAdminTest {
     private static final AtomicLong NEXT_GROUP = new AtomicLong(7_414_000_000L);
 
     private static final InstructionSectionKey KEY = InstructionSectionKey.SERVICE_CONCEPTS;
+
+    /** 글을 DB 로 옮긴 절이다. */
+    private static final Set<InstructionSectionKey> STORED = EnumSet.of(
+        InstructionSectionKey.TOOL_CALL,
+        InstructionSectionKey.TOOL_FAILURE,
+        InstructionSectionKey.APPROVAL_CARD,
+        InstructionSectionKey.RELOGIN,
+        InstructionSectionKey.CONNECTION_CARD,
+        InstructionSectionKey.TASK_KNOWLEDGE,
+        InstructionSectionKey.CONNECTED_FACTS);
 
     private static final Pattern HEADING = Pattern.compile("^# ", Pattern.MULTILINE);
 
@@ -107,12 +119,14 @@ class SharedInstructionAdminTest {
 
         assertThat(sections).hasSize(InstructionSectionKey.values().length);
         // 글을 DB 로 옮긴 절은 첫 버전부터 이력이 있다. InstructionDocumentsTest 가 본다
-        assertThat(sections).filteredOn(section -> section.key() != InstructionSectionKey.CONNECTED_FACTS).allSatisfy(section -> {
+        assertThat(sections).filteredOn(section -> !STORED.contains(section.key())).allSatisfy(section -> {
             assertThat(section.state()).isEqualTo(SharedInstructionState.DEFAULT);
             assertThat(section.body()).isEqualTo(section.defaultBody());
             assertThat(section.revision()).isZero();
             assertThat(section.versions()).isEmpty();
         });
+        assertThat(sections).filteredOn(SharedInstructionSection::installationWide).as("저장하면 모든 그룹에 적용되는 절").extracting(SharedInstructionSection::key)
+            .containsExactlyInAnyOrderElementsOf(STORED);
         assertThat(sections.getFirst().scopes()).containsExactly(InstructionScope.values());
         assertThat(sections.get(1).warning()).contains("결과 카드가 그려지지 않을 수 있다");
         assertThat(sections.getFirst().warning()).isNull();

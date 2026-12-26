@@ -278,6 +278,7 @@ test("VERSION_* 를 주면 플러그인 조각을 plugin-version 브랜치와 �
           import.meta.dirname,
           "..",
           "checks",
+          "plugins",
           "plugin-changes.ts",
         ),
         VERSION_PATHS: "connectors plugin-changes",

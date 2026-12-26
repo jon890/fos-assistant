@@ -37,6 +37,8 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     public final List<String> navigated = new CopyOnWriteArrayList<>();
     /** 마지막 주소로 가기가 받은 지킬 창이다. 비서의 열기가 아니면 {@code null} 이다. */
     public volatile Set<String> navigateExcluded;
+    /** 마지막으로 화면을 바꾼 요청의 대화 번호다. 대화를 모르는 요청이면 {@code null} 이다. */
+    public volatile Long actedBy;
     /** 받은 조작 요청이다. 받은 차례대로 담는다. */
     public final List<Act> acts = new CopyOnWriteArrayList<>();
     /** 조작이 받은 판정 목록이다. */
@@ -115,6 +117,7 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
         calls.clear();
         navigated.clear();
         navigateExcluded = null;
+        actedBy = null;
         acts.clear();
         actRules.clear();
         stops.clear();
@@ -221,6 +224,7 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     @Override
     public synchronized Reply<Navigated> navigate(Target target, String url, List<OwnedSite> ownedSites, Set<String> excludedTabIds) {
         calls.add("screen.navigate");
+        actedBy = target.conversationId();
         navigated.add(url);
         navigateExcluded = excludedTabIds;
         if (navigateAnswer != null) {
@@ -261,6 +265,7 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     public Reply<Acted> act(Target target, Act act, Rules sent) {
         synchronized (this) {
             calls.add("screen.act");
+            actedBy = target.conversationId();
             acts.add(act);
             actRules.add(sent);
             if (actAnswer != null) {
@@ -325,6 +330,7 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     public Reply<Entered> entry(Target target, Entry entry, Rules sent) {
         synchronized (this) {
             calls.add("screen.entry");
+            actedBy = target.conversationId();
             entries.add(entry);
             if (unreachable) {
                 return new Unreachable<>();

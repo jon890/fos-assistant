@@ -1731,6 +1731,7 @@ components:
       - HERMES_BUSY
       - PROVIDER_BLOCKED
       - MODEL_QUOTA_EXHAUSTED
+      - SHARED_QUOTA_EXHAUSTED
       - EMPTY_ANSWER
       - ORCHESTRATION_STEP_FAILED
       - PERSONA_STALE
@@ -1846,6 +1847,12 @@ components:
       - BROWSER_APPROVAL_RUNNING
       - BROWSER_AGENT_CONTROL_OFF
       - SAVED_LOGIN_NOT_FOUND
+      - SAVED_ACCOUNT_NOT_FOUND
+      - SAVED_ACCOUNT_LIMIT
+      - SAVED_ACCOUNT_NICKNAME_TAKEN
+      - SAVED_ACCOUNT_UNAVAILABLE
+      - SAVED_ACCOUNT_UNREADABLE
+      - SAVED_ACCOUNT_CONFLICT
       - WORKSPACE_UNAVAILABLE
       - WORKSPACE_ENTRY_NOT_FOUND
       - WORKSPACE_ENTRY_UNREADABLE
@@ -1893,12 +1900,13 @@ components:
       enum: [UPLOADED, CONNECTOR, HERMES]
     FollowUpConfirmState:
       type: string
-      description: 확인 카드의 상태다. 할 일 상태가 앞서고, 할 일이 OPEN 일 때만 그대로 둠(KEPT)과 물음(ASK)을 나눈다. 할 일을 읽을 수 없으면 MISSING 이다
+      description: 확인 카드의 상태다. 할 일 상태가 앞서고, 할 일이 OPEN 일 때만 그대로 둠(KEPT)과 물음(ASK)을 나눈다. 챙기던 할 일을 제안으로 되돌렸으면 UNDONE, 할 일을 읽을 수 없으면 MISSING 이다
       enum:
       - ASK
       - KEPT
       - DONE
       - DROPPED
+      - UNDONE
       - MISSING
     FollowUpStatusView:
       type: string
