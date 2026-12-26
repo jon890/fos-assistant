@@ -103,7 +103,7 @@ class OrderChecks {
             }
             return "[결제 전 주문 확인] 승인한 뒤 화면을 사람에게 넘겼다가 돌려받았다. 사람이 거기서 이미 주문했을 수 있어 결제 단추를 누르지 않았다. "
                 + "browser_page_open 으로 그 사이트의 주문이나 예매 내역을 직접 열어 읽는다. 이 구매를 처음 넘긴 시각은 " + expected(caller, approved, check).orderSince().atZone(serviceTime.zone()).toOffsetDateTime()
-                + " 이고, 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다. payment_orders_report 에 lookupId=" + check.lookupId() + " 와 ordersReadable, paymentsReadable, 둘 다 읽었는지 readable 을 적는다. "
+                + " 이고, 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다. " + PaymentContinuations.PERIOD_FIRST + "payment_orders_report 에 lookupId=" + check.lookupId() + " 와 ordersReadable, paymentsReadable, 둘 다 읽었는지 readable 을 적는다. "
                 + "결제 내역은 읽지 않아도 되고 읽지 않았으면 paymentsReadable 은 false 다. 각 줄에 source, orderKey, product, options, quantity, orderedAt 이나 orderedOn, "
                 + "status(주문이 성립했으면 CONFIRMED, 아니면 보이는 상태), amountKrw 와 amountKind(주문 합계 ORDER_TOTAL, 청구액 CHARGE)를 보이는 대로 적는다. "
                 + "내역 화면을 열어 그보다 하루 앞선 때부터 지금까지 줄이 없는 것을 본 때만 orders 를 비우고, 열지 못했으면 ordersReadable 을 false 로 둔다. 결제와 주문 단추는 누르지 않는다.";

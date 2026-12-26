@@ -927,7 +927,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         approvedOnTab();
         plainReturned(HandoffNeed.LOGIN);
         assertThat(pay()).as("확인하기 전").isFalse();
-        assertThat(refusal).contains("+09:00 이고, 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다", "하루 앞선 때부터 지금까지 줄이 없는 것을 본 때만");
+        assertThat(refusal).contains("+09:00 이고, 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다. 작업 지식에 적힌 기간과 다르면 이 기간을 따른다", "하루 앞선 때부터 지금까지 줄이 없는 것을 본 때만");
         judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"일치하는 주문이 없다\"}");
         var earlier = new PaymentHandoffs.Line("컵", 18900L, 1, clock.instant().minus(Duration.ofHours(9)), null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL");
 
@@ -1835,6 +1835,58 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    private static final String LEAVE_SCREEN = "사람을 더 기다리지 않고 지금 내역을 연다. 화면은 이미 끝나 내역을 열어도 인증이 끊기지 않는다. 결제가 됐는지는 내역으로만 정한다.";
+
+
+    private String lookupInput() {
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        return continuations.of(subtaskId).orElseThrow().input();
+    }
+
+
+    @Test
+    @DisplayName("결제를 보낸 뒤 인증 화면을 사람에게 넘기지 않았으면, 늦게 뜬 인증을 비서가 넘길 수 있게 화면이 끝났다고 적지 않는다")
+    void lookupInstructionWithoutHandoffDoesNotLeaveScreen() {
+        choose(2000);
+        click(order("컵", 2000, 18900, false), false);
+        assertThat(lookupInput()).startsWith("[주문 확인]").doesNotContain("기다리지 않고", "만료", "차례를 돌려줬다");
+    }
+
+
+    @Test
+    @DisplayName("인증이 만료돼 다시 누른 뒤 새 인증 화면을 넘기지 않았으면, 앞서 넘긴 화면이 있어도 화면이 끝났다고 적지 않는다")
+    void lookupInstructionIgnoresEarlierHandoff() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        empty(expired());
+        clock.advance(Duration.ofMinutes(1));
+        click(order("컵", 0, 18900, true), false);
+        assertThat(lookupInput()).startsWith("[주문 확인]").doesNotContain("기다리지 않고", "만료", "차례를 돌려줬다");
+    }
+
+
+    @Test
+    @DisplayName("넘긴 인증 화면이 만료됐으면 주문 확인 지시에 만료 사실을 적어, 비서가 사람을 기다리지 않고 내역을 열게 한다")
+    void lookupInstructionTellsExpiry() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        expired();
+        assertThat(lookupInput()).contains("넘겼던 결제 화면은 만료됐고", LEAVE_SCREEN, "그보다 하루 앞선 줄부터 지금까지의 줄", "작업 지식에 적힌 기간과 다르면 이 기간을 따른다").doesNotContain("차례를 돌려줬다");
+    }
+
+
+    @ParameterizedTest(name = "다 했어요={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("사용자가 다 했어요나 인증하지 않을래요를 눌렀으면 주문 확인 지시에 차례를 돌려받은 사실만 적고, 결제 여부는 내역으로만 정하게 한다")
+    void lookupInstructionTellsFinish(boolean done) {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        expired();
+        flows.finished(handoff(), done);
+        assertThat(lookupInput()).contains("차례를 돌려줬다", LEAVE_SCREEN).doesNotContain("만료됐고", "결제를 마쳤");
+    }
+
+
     private PaymentOrderReport.Line dated() {
         return new PaymentOrderReport.Line("컵", 16900L, 1, null, today(), PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
     }
@@ -2053,6 +2105,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(pending).hasSize(1);
         todos.resume(user.id(), pending.getFirst().publicId());
         assertThat(flow().lookup().entry()).isEqualTo(PaymentEntry.RESUME);
+        assertThat(lookupInput()).contains("할 일에서 이어 가라고 했다", LEAVE_SCREEN);
         empty(flow().lookup().lookupId());
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
         assertThat(clicks).hasValue(1);
