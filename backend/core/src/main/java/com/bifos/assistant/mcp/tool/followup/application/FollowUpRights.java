@@ -124,6 +124,19 @@ public class FollowUpRights {
 
 
     /**
+     * 이 실행이 적는 예약 작업의 지시를 사용자가 정한 것으로 보아도 되는가. 그런 지시가 시킨 바깥 쓰기는 묻지 않고 하므로 {@link #fromPerson} 보다 좁다
+     * (docs/features/proactive/scheduled-write-permission/design.md 의 「사용자가 정한 지시」).
+     *
+     * <p>사용자가 직접 쓴 글로만 시작한 실행이어야 한다. 추천의 「시작하기」 처럼 단추가 넣은 글이 하나라도 섞이면 거짓이다. Hermes 내장 위임의 자식은 부모 실행으로
+     * 풀리므로 session 을 견주어 뺀다.
+     */
+    public boolean instructedByPerson(McpCaller caller) {
+        return fromPerson(caller) && caller.context().sessionId().equals(caller.context().rootSessionId())
+            && turnQuestions.typedOnly(caller.originExecution().id(), caller.user().id());
+    }
+
+
+    /**
      * 사용자가 시킨 할 일이라는 모델의 말을 받아도 되는 실행인가. 사람이 시작한 일이거나 {@link #userDirected} 가 참인 예약 작업이다. 먼저 살펴보기와 예약
      * 작업이 맡긴 실행에는 시킨 사람이 없으므로, 시켰다고 해도 스스로 낸 제안으로 본다.
      */
