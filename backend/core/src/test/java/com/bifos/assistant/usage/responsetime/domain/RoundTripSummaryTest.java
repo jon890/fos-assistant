@@ -7,6 +7,7 @@ import com.bifos.assistant.usage.responsetime.domain.RoundTripSummary.Run;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 묶음의 모델 왕복 지표와 누락 수 계산을 고정한다(응답 시간 추이 스펙 REQ10, DECISION24). */
 class RoundTripSummaryTest {
@@ -54,7 +55,7 @@ class RoundTripSummaryTest {
         assertThat(summary.perRunMedian()).isNull();
         assertThat(summary.durationMedianMs()).isNull();
         assertThat(summary.missingRuns()).isEqualTo(2);
-        assertThat(summary.json()).isEqualTo(
+        assertThat(JsonMapper.shared().writeValueAsString(summary)).isEqualTo(
             "{\"perRunMedian\":null,\"durationMedianMs\":null,\"cacheReadTokens\":0,\"cacheInputTokens\":0,\"missingRuns\":2,\"cacheUnknownCalls\":0,"
                 + "\"toolTimeMedianMs\":0,\"toolTimeUnknownCalls\":0,\"describeRoundTrips\":null}");
     }
@@ -88,7 +89,7 @@ class RoundTripSummaryTest {
         RoundTripSummary summary = new RoundTripSummary(Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE, Integer.MAX_VALUE,
             Integer.MAX_VALUE, Long.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE);
 
-        assertThat(summary.json()).hasSizeLessThanOrEqualTo(512);
+        assertThat(JsonMapper.shared().writeValueAsString(summary)).hasSizeLessThanOrEqualTo(512);
     }
 
 
