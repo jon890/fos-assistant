@@ -9,6 +9,7 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     formAction,
     reasonOf,
     lockReasonOf,
+    fieldContext,
     toggleOf,
     submitsForm,
   } = traits;
@@ -35,10 +36,53 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
   };
   // 비밀 칸이 비밀번호 칸뿐인 양식만 참이다. 카드와 인증번호 칸이 든 양식의 단추는 돈이나 본인 확인으로 이어져 열지 않는다
   const passwordOnly = new Map();
+  // 돈이나 본인 확인에 쓰는 비밀번호의 이름이다. 양식을 잠그는 쪽으로만 쓴다
+  const GUARDED_PASSWORD =
+    /카드|계좌|통장|인증서|이체|송금|출금|거래|결제|핀\s*번호|\bpin\b|card|acct|(?<!con)cert/i;
+  // 이름표 없이 칸 앞에 글만 둔 양식이 많아, 바로 앞의 글과 표 제목, 묶음 제목도 이름으로 본다
+  const passwordNames = (field, name) => {
+    const { context, name: key, id } = fieldContext(field, {});
+    const before = dom.get(field, "previousSibling");
+    const holder = dom.parent(field);
+    const beside = holder && dom.previous(holder);
+    return [
+      name,
+      key,
+      id,
+      dom.attr(field, "placeholder"),
+      dom.attr(field, "title"),
+      before && dom.content(before),
+      beside && !dom.one(beside, "input,select,textarea") && dom.text(beside),
+      ...context,
+    ]
+      .map((text) => (text || "").trim())
+      .filter((text) => text && text.length <= 80);
+  };
   const passwordField = (field, name) =>
     field.type === "password" &&
     !/cc-|one-time-code/i.test(dom.attr(field, "autocomplete") || "") &&
-    !parts.secretName(name.replace(/비밀번호|password|passcode/gi, ""));
+    !passwordNames(field, name).some(
+      (text) =>
+        GUARDED_PASSWORD.test(text) ||
+        parts.secretName(text.replace(/비밀\s*번호|password|passcode/gi, "")),
+    );
+  // 링크나 누르기를 받는 다른 요소로 만든 키패드가 양식 안에 있는가. 단추로 만든 것은 protectKeypad 가 잠근다
+  const linkedKeypad = (form) => {
+    const names = Array.from(
+      dom.all(form, "a,area,[role=link],[onclick],[tabindex]"),
+    )
+      .filter(
+        (key) =>
+          !dom.matches(key, "input,select,textarea") &&
+          !dom.closest(key, "nav,[role=navigation]") &&
+          visible(key),
+      )
+      .map((key) => labelOf(key, "button"));
+    return (
+      names.some((name) => /^[0-9]$/.test(name)) ||
+      names.filter((name) => !name).length > 1
+    );
+  };
   let hasSecret = false;
   for (const field of document.querySelectorAll("input,select,textarea")) {
     const kind = kindOf(field);
@@ -57,7 +101,8 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
       passwordOnly.set(
         form,
         passwordOnly.get(form) !== false &&
-          passwordField(field, labelOf(field, kind)),
+          passwordField(field, labelOf(field, kind)) &&
+          !linkedKeypad(form),
       );
       // 양식 안의 키패드는 양식의 단추를 열어도 따로 잠근다
       protectKeypad(form);
@@ -135,14 +180,18 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
   // 비밀 칸, 키패드의 단추, 제출 단추와 그 안의 요소, 보낼 곳이 막힌 양식은 여기에 들지 않는다
   const choosable = (el) =>
     toggleOf(el, kindOf(el)) && !submitterOf(el) && !sealed(el);
-  // 비밀번호 칸과 한 양식이라는 까닭만으로 잠긴 단추인가. 제출 단추도 비서가 누를 수 있다(사용자 결정 2026-12-26).
+  // 비밀번호 칸과 한 양식이라는 까닭만으로 잠긴 단추나 이름, 연락처 같은 칸인가. 비서가 칸을 채우고 제출 단추도 누를 수 있다(사용자 결정 2026-12-26).
   // 결제와 주문서, 인증 화면인지는 부르는 쪽(page-press.ts)이 본다
-  const pressable = (el) => {
+  const usable = (el) => {
+    const kind = kindOf(el);
     const submitter = submitterOf(el);
     return (
-      kindOf(el) === "button" &&
+      (kind === "button" ||
+        (["input", "select", "textarea"].includes(kind) &&
+          reasonOf(el, kind, labelOf(el, kind)) !== "secret" &&
+          !parts.wasPassword(el))) &&
       // 켜고 끄는 칸처럼 꾸민 제출 단추는 고르려다 제출하게 되므로 열지 않는다
-      !toggleOf(el, "button") &&
+      !toggleOf(el, kind) &&
       passwordOnly.get(
         formOf(el) || dom.closest(el, "[role=form],fieldset"),
       ) === true &&
@@ -155,7 +204,7 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     );
   };
 
-  return { hasSecret, protectedTarget, choosable, pressable };
+  return { hasSecret, protectedTarget, choosable, usable };
 };
 
 export const pageAuthentication = ({ parts, traits }) => {

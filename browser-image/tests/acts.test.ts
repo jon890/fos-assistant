@@ -2038,7 +2038,10 @@ test(
       await page.evaluate(() =>
         document
           .querySelector("form")!
-          .insertAdjacentHTML("beforeend", '<input type="password">'),
+          .insertAdjacentHTML(
+            "beforeend",
+            '<input autocomplete="one-time-code">',
+          ),
       );
       assert.equal(
         (await perform([step(0, "type", { text: "바뀜" })])).done,
@@ -2526,7 +2529,7 @@ test(
 );
 
 test(
-  "격리 Chromium에서 비밀 칸과 양식 밖의 키패드, 카드와 인증번호 양식의 단추를 승인 카드로 조작하지 못하고, 비밀번호 양식의 제출 단추만 누른다",
+  "격리 Chromium에서 비밀 칸과 양식 밖의 키패드, 카드와 인증번호 양식의 단추를 승인 카드로 조작하지 못하고, 비밀번호 양식에서는 이름 칸과 제출 단추만 연다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -2594,10 +2597,10 @@ test(
         const rows = screenRows(raw, publicUrl);
         assert.ok(rows.length > 0, field);
         for (const [idx, row] of rows.entries()) {
-          // 비밀 칸이 비밀번호 칸뿐인 양식의 제출 단추는 비서가 누를 수 있다(사용자 결정 2026-12-26). 누르는 것은 다른 테스트가 본다
+          // 비밀 칸이 비밀번호 칸뿐인 양식의 글자 칸과 제출 단추는 비서가 다룰 수 있다(사용자 결정 2026-12-26). 누르는 것은 다른 테스트가 본다
           if (
             field === 'type="password"' &&
-            ["다음", "제출"].includes(row.label)
+            ["이름", "다음", "제출"].includes(row.label)
           ) {
             assert.equal(raw.elements[idx].effect, "blocked", row.label);
             continue;
@@ -2651,7 +2654,7 @@ test(
 );
 
 test(
-  "라디오와 체크 칸은 이름에 유효기간이 들거나 같은 양식에 비밀번호 칸이 있어도 고를 수 있고, 비밀번호 양식의 제출 단추도 누를 수 있다. 비밀 칸, 카드 양식의 단추, 결제와 주문서 화면은 계속 잠근다",
+  "라디오와 체크 칸은 이름에 유효기간이 들거나 같은 양식에 비밀번호 칸이 있어도 고를 수 있고, 비밀번호 양식의 이름 칸과 제출 단추도 다룰 수 있다. 비밀 칸, 돈이나 본인 확인으로 이어지는 양식, 결제와 주문서 화면은 계속 잠근다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -2818,6 +2821,41 @@ test(
           `<form><label>인증번호<input></label>${buttons}</form>`,
           [true, true, true],
         ],
+        ...[
+          '<label>카드 비밀번호<input type="password"></label>',
+          '<label>계좌 비밀번호<input type="password"></label>',
+          '<label>보안카드 앞 두 자리<input type="password"></label>',
+          '<label>공동인증서 비밀번호<input type="password"></label>',
+          '<p>계좌 비밀번호</p><div><input type="password"></div>',
+          '<table><tr><th>카드 비밀번호</th><td><input type="password"></td></tr></table>',
+          '<input type="password" name="cardPw" placeholder="4자리">',
+        ].map(
+          (field) =>
+            [
+              field,
+              `<form>${field}<label>이름<input></label>${buttons}</form>`,
+              null,
+            ] as const,
+        ),
+        ...["a href='#'", "div onclick='1'"].map(
+          (key) =>
+            [
+              `${key} 로 만든 키패드`,
+              `<form>${password}<p>${[1, 2, 3].map((n) => `<${key}>${n}</${key.split(" ")[0]}>`).join("")}</p>${buttons}</form>`,
+              null,
+            ] as const,
+        ),
+        [
+          "이름과 연락처, 남길 말이 있는 신청서",
+          `<form>${password}<label>이름<input></label><label>통신사<select><option>가</option></select></label>
+            <label>연락처<input type="tel"></label><label>남길 말<textarea></textarea></label>${buttons}</form>`,
+          [false, false, false, false, false, false],
+        ],
+        [
+          "결제 주소로 보내는 양식의 이름",
+          `<form ${pay}>${password}<label>이름<input></label></form>`,
+          [true],
+        ],
         [
           "양식 안의 숫자 키패드",
           `<form>${password}<div>${[1, 2, 3].map((n) => `<button type="button">${n}</button>`).join("")}</div>${buttons}</form>`,
@@ -2828,6 +2866,48 @@ test(
         if (expected) assert.deepEqual(locks, expected, name);
         else assert.ok(!locks.includes(false), name);
       }
+      // 이름은 실제로 넣고, 비밀번호 칸에는 넣지 않는다. "비밀번호 보기" 로 글자가 보이게 된 칸도 같다
+      await page.setContent(
+        `<!doctype html><form>${password}<label>이름<input name="n"></label></form>`,
+      );
+      for (const [label, done] of [
+        ["이름", 1],
+        ["비밀번호", 0],
+      ] as const) {
+        const seen = (await driver.read()) as {
+          url: string;
+          document: string;
+          elements: Element[];
+        };
+        const row = screenRows(seen, publicUrl).find(
+          (each) => each.label === label,
+        )!;
+        const typed = await run(driver, {
+          ...request([
+            {
+              action: "type",
+              target: targetRow(row),
+              text: "홍길동",
+              effect: "write",
+            },
+          ]),
+          documentUrl: seen.url,
+          document: seen.document,
+        });
+        assert.equal(typed.done, done, label);
+      }
+      assert.equal(await page.locator("[name=n]").inputValue(), "홍길동");
+      assert.equal(await page.locator("[type=password]").inputValue(), "");
+      await page.evaluate(() => {
+        const field = document.querySelector("[type=password]")!;
+        field.setAttribute("type", "text");
+      });
+      const shown = (await driver.read()) as { elements: Element[] };
+      assert.equal(
+        shown.elements.find((el) => el.label === "비밀번호")?.effect,
+        "locked",
+        "보이게 바꾼 비밀번호",
+      );
       // 읽기만 하는 범위의 누르기 종류를 주지 않는다. 이 양식의 단추는 늘 쓰기다
       await page.setContent(
         `<!doctype html><fieldset>${password}<button type="button" aria-expanded="false">더 보기</button>${buttons}</fieldset>`,
