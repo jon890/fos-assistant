@@ -177,7 +177,7 @@ CI 의 `quality` job 에서 PR 일 때 체크아웃한 merge 커밋의 첫째 �
 | 변경 | 고칠 파일 |
 | --- | --- |
 | 정의 파일의 버전, `CHANGELOG.md` 꼴, `changelog_url`, 버전 올림 규칙 | [`connectors/README.md`](../../../../connectors/README.md) 의 「디렉터리」, 「PR 에 필요한 것」, 「assistant.json」 과 새 「버전과 바뀐 점」 절 |
-| 카드 칸 `changelog_url` | [ADR-20261008 / connector-card](../../../adr/ADR-20261008-connector-card.md) 의 칸 표에 `readme_url` 과 같은 규칙의 한 줄을 더한다. 새 ADR 은 만들지 않는다 |
+| 카드 칸 `changelog_url` | [ADR-20261008 / connector-card](../../../../connectors/docs/adr/ADR-20261008-connector-card.md) 의 칸 표에 `readme_url` 과 같은 규칙의 한 줄을 더한다. 새 ADR 은 만들지 않는다 |
 | 카탈로그 응답의 세 칸 | [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) |
 | 연결 화면에 보이는 것 | 이 기능의 [`README.md`](README.md). [플러그인 연결](../connector/flow.md) 의 화면 설명에는 이 기능을 가리키는 한 줄만 더한다 |
 
@@ -187,7 +187,7 @@ CI 의 `quality` job 에서 PR 일 때 체크아웃한 merge 커밋의 첫째 �
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 버전과 바뀐 점을 플러그인 파일에서 읽어 카탈로그로 전한다 | architecture | 필요 없음. 스펙 DECISION9 와 [ADR-20261008 / connector-card](../../../adr/ADR-20261008-connector-card.md) 의 카드 칸 처리 안의 선택이다 | `hermes/connectors/README.md` 의 「버전과 바뀐 점」(구현 PR 이 쓴다) |
+| 버전과 바뀐 점을 플러그인 파일에서 읽어 카탈로그로 전한다 | architecture | 필요 없음. 스펙 DECISION9 와 [ADR-20261008 / connector-card](../../../../connectors/docs/adr/ADR-20261008-connector-card.md) 의 카드 칸 처리 안의 선택이다 | `hermes/connectors/README.md` 의 「버전과 바뀐 점」(구현 PR 이 쓴다) |
 | 설치되는 파일이 바뀌면 버전을 올린다 | domain-policy | 필요 없음. 스펙 DECISION3 과 DECISION14 가 정했고 검사 스크립트가 지킨다 | 검사 스크립트와 `connectors/README.md` 의 「PR 에 필요한 것」 |
 
 ## 결정

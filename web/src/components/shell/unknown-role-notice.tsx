@@ -1,6 +1,6 @@
 import { Notice } from "@/components/ui/notice";
 
-/** 역할을 읽지 못해 관리자만 여는 화면을 열지 못했을 때의 안내다. 관리자 영역과 「개발 문서」 가 함께 쓴다. */
+/** 역할을 읽지 못해 관리자 영역을 열지 못했을 때의 안내다. */
 export function UnknownRoleNotice() {
   return (
     <Notice variant="error" role="alert">

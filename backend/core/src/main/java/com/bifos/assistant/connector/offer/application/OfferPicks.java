@@ -14,7 +14,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 쇼핑 담당이 {@code prepare_offer} 의 {@code pick} 으로 카드를 같은 호출에서 고르는 규칙이다(docs/features/connectors/purchase-flow/design.md 의
- * 「담당이 고를 때」, ADR-20261207 / purchase-agent-pick).
+ * 「담당이 고를 때」).
  *
  * <p>고르기를 맡겼는지와 후보가 하나인지는 담당이 {@code reason} 으로 정한다. 여기서는 낱말이나 사이트로 판단하지 않고, 고른 판매처가 봉인한 원문의 바로 사는
  * 판매처 가운데 있고 옵션과 수량으로 예상 합계를 계산할 수 있는지만 본다. 고른 값에는 {@code final_purchase} 를 적어 사람의 판매처 승인이 되지 않게 한다.

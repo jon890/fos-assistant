@@ -96,15 +96,15 @@ Hermes 의 `tool_descriptions` 와 `tool_summaries` 는 정책과 분리하고 �
 ## 요구
 
 **플러그인은 에이전트에게 도구를 쥐어 주는 것이고, 에이전트의 역할을 넓혀 주는 것이다.**
-플러그인은 따로 도는 실행 주체가 아니라 에이전트가 쓰는 외부 서비스의 MCP 도구 묶음이다([ADR-20261204 / connector-binding](../../../adr/ADR-20261204-connector-binding.md)).
+플러그인은 따로 도는 실행 주체가 아니라 에이전트가 쓰는 외부 서비스의 MCP 도구 묶음이다([ADR-20261204 / connector-binding](../../../../connectors/docs/adr/ADR-20261204-connector-binding.md)).
 
 - 사용자는 「외부 서비스 연결」 화면에서 플러그인마다 계정을 한 번 연결한다. 이것이 **연결**이고 사용자와 플러그인마다 하나다
 - 연결하면 기본 비서나 독립 기능의 에이전트에 저절로 붙는다. 다른 에이전트에는 그 에이전트의 상세에서 붙이고 뗀다. 이것이 **바인딩**이고 에이전트와 연결은 다대다다
 - 붙인 에이전트는 그 플러그인의 도구를 같은 turn 에서 직접 부른다. 호출의 판정과 승인은 [플러그인 도구 정책](../connector-policy/flow.md) 이 갖는다
 - 붙이고 떼는 사람은 그 에이전트의 주인이고 자기 연결만 붙인다. 관리자도 남의 에이전트에 붙이거나 떼지 못하고 「다시 확인」 만 누른다
-- 어떤 플러그인이 있고 무엇을 입력받는지는 plugin 의 `assistant.json` 이 선언하고, Control Plane 은 연결의 공통 흐름을 맡는다. 원격 서버 주소는 대시보드 카탈로그에서 받는다([ADR-20261204 / connector-generic-connection](../../../../backend/docs/adr/ADR-20261204-connector-generic-connection.md))
+- 어떤 플러그인이 있고 무엇을 입력받는지는 plugin 의 `assistant.json` 이 선언하고, Control Plane 은 연결의 공통 흐름을 맡는다. 원격 서버 주소는 대시보드 카탈로그에서 받는다([ADR-20261204 / connector-generic-connection](../../../../connectors/docs/adr/ADR-20261204-connector-generic-connection.md))
 - 임의 plugin 을 설치하는 화면은 없다. 연결할 수 있는 플러그인은 운영자가 대시보드 plugin 에 준 목록뿐이다
-- 이 저장소가 갖는 범용 플러그인은 `connectors/` 에 있다([ADR-20261203 / general-purpose-plugins](../../../../hermes/docs/adr/ADR-20261203-general-purpose-plugins.md)). 만드는 방법과 칸은 [플러그인 만들기](../../../../connectors/README.md) 가, 도구 목록은 플러그인마다의 `assistant.json` 이 갖는다. 플러그인 하나의 개발 내용은 [Gmail 플러그인](../gmail-connector/README.md), [토스증권 플러그인](../tossinvest-connector/README.md) 처럼 `<id>-connector.md` 가 갖는다
+- 이 저장소가 갖는 범용 플러그인은 `connectors/` 에 있다([이 저장소에 두는 플러그인 규칙](README.md#정한-규칙)). 만드는 방법과 칸은 [플러그인 만들기](../../../../connectors/README.md) 가, 도구 목록은 플러그인마다의 `assistant.json` 이 갖는다. 플러그인 하나의 개발 내용은 [Gmail 플러그인](../gmail-connector/README.md), [토스증권 플러그인](../tossinvest-connector/README.md) 처럼 `<id>-connector.md` 가 갖는다
 
 충족은 두 상태로 관측한다.
 
@@ -118,7 +118,7 @@ Hermes 의 `tool_descriptions` 와 `tool_summaries` 는 정책과 분리하고 �
 
 ### 플러그인 코드의 범위
 
-근거는 [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 가 갖는다.
+근거는 [ADR-20261213 / api-plugins-browser-playbooks](../../../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md) 가 갖는다.
 
 - 플러그인 코드는 틀리면 돈이나 계정에 해가 가는 안전 경계(금액과 재고 확인, 구매 승인 카드, 결제 직전 멈춤과 승인 금액 비교, 주문 확인)만 맡는다. 사이트 화면을 찾아 다니는 일은 에이전트가 범용 「내 브라우저」 도구(`browser_page_read`, `browser_page_act`)로 한다
 - 새 플러그인 PR 이 화면 탐색용 선택자를 더하면 리뷰가 범용 도구로 대신할 수 있는지 묻는다
@@ -144,7 +144,7 @@ Hermes 의 `tool_descriptions` 와 `tool_summaries` 는 정책과 분리하고 �
 「붙이기」 는 확인 창을 거친다. 실패하면 창이 남아 까닭을 보인다.
 확인 창은 「이 에이전트가 이 서비스의 도구를 직접 써요. 명령 실행이나 파일 도구를 함께 쓰면 연결 정보에 접근할 수 있어요. 읽은 내용이 다른 도구를 통해 인터넷으로 나갈 수도 있어요.」를 늘 알린다.
 셸, 파일, 코드 실행 도구가 켜져 있으면 "셸이 켜진 에이전트는 실행 공간 안에서 읽은 내용을 인터넷으로 보낼 수 있어요."를 더한다.
-셸은 사용자별 실행 공간에서만 돈다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md), [ADR-20261120 / no-local-shell](../../../adr/ADR-20261120-no-local-shell.md)).
+셸은 사용자별 실행 공간에서만 돈다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)).
 READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../connector-policy/flow.md#플러그인-read-데이터의-흐름)이 갖는다.
 
 「바인딩」 은 화면에 보이지 않는다. 「붙이기」, 「떼기」, 「이 에이전트가 쓰는 연결」, 「붙이는 중」 이라 쓴다.
@@ -194,7 +194,7 @@ READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../con
 
 ### 연결 뒤 붙이기
 
-연결을 마치면 고르는 화면 없이 저절로 붙는다. 보통 플러그인은 기본 비서에, 독립 기능 플러그인은 그 기능의 에이전트에 붙는다([ADR-20261224 / primary-uses-connections](../../../adr/ADR-20261224-primary-uses-connections.md)). 독립 기능인지는 셸이 필요한 플러그인인지(`needsShell`)로 정한다.
+연결을 마치면 고르는 화면 없이 저절로 붙는다. 보통 플러그인은 기본 비서에, 독립 기능 플러그인은 그 기능의 에이전트에 붙는다([기본 비서가 직접 쓰는 규칙](../primary-connections/README.md#정한-규칙)). 독립 기능인지는 셸이 필요한 플러그인인지(`needsShell`)로 정한다.
 
 **서버.** 값 등록과 "연결 다시 확인" 이 끝나면 연결 화면의 컨트롤러가 `ConnectionAttachments.attachReady` 를 부른다. 단추 연결의 돌아오기와, 대화 카드에서 칸 없는 플러그인을 직접 등록하거나 로그인 뒤 다시 확인해 연결이 `READY` 가 된 때는 `ConnectionReadyFollowUps` 가 같은 메서드를 부른다.
 
@@ -265,7 +265,7 @@ READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../con
 에이전트 상세도 같은 규칙으로 연결 목록을 다시 읽어, 붙인 뒤 서버가 반영을 마치면 새로 고치지 않아도 「붙음」 으로 바뀐다. 붙이거나 떼는 요청이 도는 동안에는 읽지 않는다.
 붙이기가 실패해도 서버에 바인딩이 남을 수 있으므로 목록을 다시 읽어 상태를 맞춘다.
 
-셸, 파일, 코드 실행 도구는 주인 등급이라 확인 창 없이 켠다([ADR-20261203 / open-tool-tiers](../../../adr/ADR-20261203-open-tool-tiers.md)).
+셸, 파일, 코드 실행 도구는 주인 등급이라 확인 창 없이 켠다([에이전트 도구 기본 열기의 정한 규칙](../../agent/open-agent-tools/README.md#정한-규칙)).
 에이전트 상세는 도구를 읽지 못하면 켜져 있다고 보고 붙이기 확인 창에서 경고한다. 연결 뒤 저절로 만든 전문 에이전트도 운영 설정의 기본 도구를 켠 채 만들어진다.
 확인 창은 항상 승인받는다고 보장하지 않는다. READ·WRITE의 승인과 FINANCIAL·DESTRUCTIVE의 거절 정책은 바꾸지 않는다.
 
@@ -280,13 +280,13 @@ READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../con
 5. 이미 있던 서버가 바뀌었으면 대시보드가 `restart_required` 를 답한다. 바인딩은 `PENDING`, 재시작 대기이고 Control Plane 이 그 서버만 껐다 켠다(fos-ctx 변경이면 재시작 감지). 설치를 다시 보내 상태와 MCP probe 를 본 뒤 `READY` 로 둔다.
 6. 화면이 `DELETE /api/v1/agents/{code}/connections/{connectorId}` 로 떼면 그 에이전트가 판정한 `PENDING` 승인 줄을 끝내고 대시보드에 `enabled false` 를 보낸 뒤 204 를 준다. 다음 실행부터 그 도구가 막힌다.
 
-- 새 이름을 더하거나 뗀 이름을 다시 붙이는 것은 공유 gateway 를 재시작하지 않는다. Control Plane 이 반영 예정 시각이 지나면 스스로 확인한다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md))
+- 새 이름을 더하거나 뗀 이름을 다시 붙이는 것은 공유 gateway 를 재시작하지 않는다. Control Plane 이 반영 예정 시각이 지나면 스스로 확인한다([ADR-20261204 / connector-apply](../../../../connectors/docs/adr/ADR-20261204-connector-apply.md))
 - 관리자 「다시 확인」 은 자동 반영이 실패했거나 하루 넘게 끝나지 않은 바인딩에만 쓴다. 자세한 흐름은 「껐다 켜기」, 「재시작 감지」, 「관리자 알림」 이 갖는다
 - 바인딩이 `READY` 가 되기 전의 호출은 판정이 `NOT_READY` 로 막는다. 그 에이전트의 다른 도구는 그대로 돈다
 
 ## 설치와 실패 처리
 
-연결은 에이전트를 만들지 않는다([ADR-20261204 / connector-binding](../../../adr/ADR-20261204-connector-binding.md)).
+연결은 에이전트를 만들지 않는다([ADR-20261204 / connector-binding](../../../../connectors/docs/adr/ADR-20261204-connector-binding.md)).
 연결의 등록, 확인, 해제는 값의 원본인 연결 줄의 암호문 칸을 다루고, 에이전트에 닿는 것은 붙이기와 떼기가 하는 바인딩 설치다.
 재시작 대기는 profile 마다 생기므로 연결이 아니라 바인딩이 갖는다.
 Control Plane 은 도구 목록을 직접 쓰지 않는다. 바인딩 설치가 서버 이름을 더하고 빼며, 도구 저장과 스킬 게시는 붙은 플러그인 서버 이름을 함께 보낸다(아래 「대시보드 plugin 계약」).
@@ -327,7 +327,7 @@ Control Plane 은 도구 목록을 직접 쓰지 않는다. 바인딩 설치가 
 | 브리핑의 줄 도구, 원고 저장 | 결과가 성공이고 줄 도구의 결과에 넘기기가 없다 | 연결 번호 |
 
 - 실패하거나 막힌 호출, 연결 확인, 선택지 읽기, 사건 감지의 새 항목 조회는 세지 않는다. 비서가 일하며 쓴 것이 아니기 때문이다
-- 연결이 거절되거나 로그인, 보안문자, 본인 인증에서 멈춘 호출도 세지 않는다. 플러그인은 이때 오류가 아니라 `status: "HUMAN_ACTION_REQUIRED"` 와 `handoff` 를 돌려주지만([ADR-20261111](../../../adr/ADR-20261111-connector-handoff.md)) 요청한 일은 끝나지 않았기 때문이다
+- 연결이 거절되거나 로그인, 보안문자, 본인 인증에서 멈춘 호출도 세지 않는다. 플러그인은 이때 오류가 아니라 `status: "HUMAN_ACTION_REQUIRED"` 와 `handoff` 를 돌려주지만([ADR-20261111](../../../../browser-image/docs/adr/ADR-20261111-connector-handoff.md)) 요청한 일은 끝나지 않았기 때문이다
 - 도구 기록에 `handed_off` 칸이 없으면 끝났는지 알 수 없어 세지 않는다
 - 주문서 준비와 승인한 결제는 멈춤과 결과 모름을 다른 모양으로 낸다. 그래서 상품 고르기 경로와 승인한 실행 경로에서는 결과에 `status` 가 있으면 아래 표에서 센다고 적은 것만 센다. `status` 칸이 없는 성공(상품 카드 원문, 증권 주문)은 센다
 
@@ -355,7 +355,7 @@ Control Plane 은 도구 목록을 직접 쓰지 않는다. 바인딩 설치가 
 | 에이전트가 `PRIVATE` 가 아니다 | `AGENT_CONNECTIONS_REQUIRE_PRIVATE` |
 | 내 연결이 `READY` 가 아니거나 암호문 칸에 값이 없다 | `CONNECTOR_NOT_CONNECTED` |
 | 플러그인이 카탈로그에 없다 | `CONNECTOR_NOT_FOUND` |
-| `single_binding` 플러그인이고 그 연결이 다른 에이전트에 붙어 있다 | `CONNECTOR_SINGLE_BINDING`. 사용자 행 잠금 안에서 보므로 같은 사용자의 다른 붙이기와 겹치지 않는다([ADR-20261008 / connector-binding-guards](../../../adr/ADR-20261008-connector-binding-guards.md)) |
+| `single_binding` 플러그인이고 그 연결이 다른 에이전트에 붙어 있다 | `CONNECTOR_SINGLE_BINDING`. 사용자 행 잠금 안에서 보므로 같은 사용자의 다른 붙이기와 겹치지 않는다([ADR-20261008 / connector-binding-guards](../../../../connectors/docs/adr/ADR-20261008-connector-binding-guards.md)) |
 | 플러그인의 스킬 이름이 그 profile 의 스킬과 겹친다 | `SKILL_NAME_TAKEN` |
 | 대시보드가 409 `sandbox_unavailable` 로 거절한다 | `AGENT_SANDBOX_UNAVAILABLE`. 아래 「바인딩 설치」 의 실행 공간 조건이다 |
 | 대시보드가 그 밖의 409 로 거절한다. `fos-ctx` 가 꺼진 profile 도 여기 든다 | `CONNECTOR_BIND_CONFLICT` |
@@ -366,7 +366,7 @@ Control Plane 은 도구 목록을 직접 쓰지 않는다. 바인딩 설치가 
 붙인 바인딩은 늘 `PENDING` 이다. 답의 `restart_required` 가 참이고 `cycle_available` 이면 재시작 대기 대신 그 서버만 껐다 켜는 단계(`IDLE_WAIT`)로 둔다(아래 「껐다 켜기」). 그 밖에 `restart_required` 나 `plugin_updated` 가 참이면 재시작 대기로 두고 그 시각을 적는다. 둘 다 거짓이고 `reload_pending` 이 참이면 `assistant.connector.binding.apply-delay` 뒤를 반영 예정 시각으로 적는다.
 답의 `skipped_skills`(설치하지 못한 에이전트용 스킬과 까닭)는 바인딩의 `skipped_skills` 에 덮어쓰고 연결 목록 응답의 `skippedSkills` 로 낸다. 칸이 없는 옛 대시보드 plugin 의 답은 빈 목록이고, 설치가 실패하면 옛 기록을 둔다.
 설치 상태 조회(`GET /api/connectors`)도 바인딩한 항목마다 지금 profile 기준의 `skipped_skills` 를 낸다. 정의 어긋남 점검이 설치가 반영된 바인딩에서 그 답으로 기록을 맞춘다. 이름이 겹친 스킬은 설치 판정이 어긋남으로 보지 않아 재설치가 없으므로, 설치 응답만으로는 까닭이 남지 않기 때문이다. 조회 응답에 칸이 없으면 기록을 두고, 빈 목록이면 비운다.
-그 시간을 정한 까닭은 `ConnectorBindingProperties` 의 주석과 [ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md) 가 갖는다.
+그 시간을 정한 까닭은 `ConnectorBindingProperties` 의 주석과 [ADR-20261204 / connector-apply](../../../../connectors/docs/adr/ADR-20261204-connector-apply.md) 가 갖는다.
 
 떼기는 이렇게 갈린다.
 
@@ -418,7 +418,7 @@ Control Plane 은 도구 목록을 직접 쓰지 않는다. 바인딩 설치가 
 
 ### 반영 예정 확인
 
-재시작 없이 반영될 바인딩 설치를 Control Plane 이 스스로 확인한다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md)).
+재시작 없이 반영될 바인딩 설치를 Control Plane 이 스스로 확인한다([ADR-20261204 / connector-apply](../../../../connectors/docs/adr/ADR-20261204-connector-apply.md)).
 `ConnectorBindingApplier.applyDue` 가 `assistant.connector.binding.apply-cron` 마다 예정 시각이 지난 바인딩을 읽고, 바인딩마다 연결 사용자 행, 에이전트 행 차례로 잠근 뒤 다시 읽는다.
 
 | 갈리는 지점 | 처리 |
@@ -442,7 +442,7 @@ Control Plane 은 도구 목록을 직접 쓰지 않는다. 바인딩 설치가 
 
 ### 정의 어긋남 점검
 
-manifest 가 바뀐 뒤 설치가 다시 보내지지 않은 바인딩을 Control Plane 이 찾아 다시 맞춘다([ADR-20261009 / connector-install-drift](../../../adr/ADR-20261009-connector-install-drift.md)).
+manifest 가 바뀐 뒤 설치가 다시 보내지지 않은 바인딩을 Control Plane 이 찾아 다시 맞춘다([ADR-20261204 / connector-apply](../../../../connectors/docs/adr/ADR-20261204-connector-apply.md)).
 `ConnectorBindingApplier` 가 `assistant.connector.binding.drift-cron` 마다 `READY` 바인딩을 앞 주기가 멈춘 번호 뒤부터 `assistant.connector.binding.drift-batch` 개씩 읽는다. 배포나 플러그인 동기화 뒤 운영자가 할 일은 없다.
 
 | 갈리는 지점 | 처리 |
@@ -459,7 +459,7 @@ manifest 가 바뀐 뒤 설치가 다시 보내지지 않은 바인딩을 Contro
 
 ### 껐다 켜기
 
-이미 있던 서버의 정의나 값이 바뀐 설치와, 중계하지 않는 원격 플러그인을 다시 붙인 설치는 공유 gateway 를 재시작하지 않고 그 profile 의 그 서버만 껐다 켠다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md)).
+이미 있던 서버의 정의나 값이 바뀐 설치와, 중계하지 않는 원격 플러그인을 다시 붙인 설치는 공유 gateway 를 재시작하지 않고 그 profile 의 그 서버만 껐다 켠다([ADR-20261204 / connector-apply](../../../../connectors/docs/adr/ADR-20261204-connector-apply.md)).
 `ConnectorBindingCycles` 가 반영 예정 확인과 같은 주기에 돈다. `IDLE_WAIT` 바인딩은 주인의 실행이 비거나 `assistant.connector.binding.cycle-idle-max`(10분)가 지나면 끄기 설치를 보내고, `OFF` 바인딩은 `apply-delay` 가 지나면 보통 설치로 켠다. 켠 설치의 반영 예정은 반영 예정 확인이 `READY` 로 만든다.
 도는 답을 지키는 것은 `IDLE_WAIT` 다. 끈 뒤의 `apply-delay` 는 gateway 가 옛 연결을 실제로 끊을 시간이고, 끊었는지 확인할 신호가 없어 중계하는 플러그인도 줄이지 않는다.
 단계는 보낸 요청이 아니라 설치의 답이 정하고, 자동 시도가 실패하면 실패 표시를 남기고 다시 집지 않는다. 단계 표와 실패 처리는 [연결 반영 자동화 설계](design.md) 가 갖는다.
@@ -483,7 +483,7 @@ manifest 가 바뀐 뒤 설치가 다시 보내지지 않은 바인딩을 Contro
 
 ### 재시작 감지
 
-재시작 대기 바인딩은 공유 gateway 가 다시 뜬 것을 Control Plane 이 알아채고 스스로 반영 맞춘다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md)). 재시작은 운영의 배포 단계와 정기 작업이 한다.
+재시작 대기 바인딩은 공유 gateway 가 다시 뜬 것을 Control Plane 이 알아채고 스스로 반영 맞춘다([ADR-20261204 / connector-apply](../../../../connectors/docs/adr/ADR-20261204-connector-apply.md)). 재시작은 운영의 배포 단계와 정기 작업이 한다.
 `ConnectorGatewayRestarts` 가 반영 예정 확인과 같은 주기에 돈다. 실패 표시가 없고 껐다 켜기 단계가 아니며 반영 예정 시각이 없거나 지난 재시작 대기 바인딩이 있을 때만 대시보드 plugin 의 `GET /api/gateway` 로 기동 시각을 읽는다.
 `restart_required_since`(결과 트랜잭션 시각)가 기동 시각보다 2초 넘게 앞선 바인딩마다 잠근 뒤 다시 확인하고 `afterRestart` 로 반영 맞추기를 돌린다. 자동 경로라 실패하면 실패 표시를 남긴다.
 
@@ -496,7 +496,7 @@ manifest 가 바뀐 뒤 설치가 다시 보내지지 않은 바인딩을 Contro
 
 ### 관리자 알림
 
-`ConnectorBindingAlerts` 가 반영 예정 확인과 같은 주기의 마지막에 돈다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md)).
+`ConnectorBindingAlerts` 가 반영 예정 확인과 같은 주기의 마지막에 돈다([ADR-20261204 / connector-apply](../../../../connectors/docs/adr/ADR-20261204-connector-apply.md)).
 `admin_notified_at` 이 빈 `PENDING` 바인딩 가운데 실패 표시가 있거나 `waiting_since` 에서 `assistant.connector.binding.admin-alert-after`(24시간)가 지난 것을 바인딩마다 잠근 뒤 다시 확인하고, 연결 주인의 그룹의 차단되지 않은 관리자마다 `CONNECTOR_REINSTALLED` 알림 한 건을 남긴다. 실패한 첫 설치를 서버가 다시 할 예정인 바인딩은 멈출 때까지 알리지 않는다. 본문은 「연결 반영 확인」 에서 「다시 확인」 을 누르라고 쓴다.
 자동으로 끝날 대기(껐다 켜기, 재시작 대기, 반영 예정)에는 바로 알리지 않는다. 한 대기에 한 번만 보내고, `READY` 나 사람이 시작한 설치가 두 칸을 비워 새 대기를 처음부터 센다. 칸의 뜻은 [`data-schema.md`](../../../../backend/docs/data-schema.md) 가 갖는다.
 
@@ -589,7 +589,7 @@ support POST와 다른 경로는 금융 계수에 넣지 않으며, 독립 loopb
 
 이미 떠 있는 MCP 프로세스는 env 파일이 바뀌어도 옛 값을 쓴다.
 바인딩 설치가 `restart_required`, `plugin_updated`, `reload_pending` 을 돌려받는 조건은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 플러그인 표가 갖는다.
-profile 하나의 MCP 를 다시 붙이는 다른 경로를 쓰지 않는 까닭은 [ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md) 의 "대안 기각" 이 갖는다.
+profile 하나의 MCP 를 다시 붙이는 다른 경로를 쓰지 않는 까닭은 [ADR-20261204 / connector-apply](../../../../connectors/docs/adr/ADR-20261204-connector-apply.md) 의 "대안 기각" 이 갖는다.
 
 - 공유 gateway 재시작은 사용자 요청에서 실행하지 않는다
 - 저장된 대기 값과 설치 응답의 `restart_required`, `plugin_updated` 는 논리 OR 로 누적한다. 도중 호출이 실패해도 앞선 참을 보존한다
@@ -606,19 +606,19 @@ profile 하나의 MCP 를 다시 붙이는 다른 경로를 쓰지 않는 까닭
 Control Plane 이 대시보드 plugin(`hermes/plugins/dashboard-profile-api`)의 플러그인 경로에 기대는 약속이다.
 경로마다의 요청과 응답, 바인딩 표식은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 「dashboard-profile-api 가 여는 것」 과 그 아래 「플러그인」 이 갖는다. 카탈로그를 읽는 쪽은 `HttpHermesConnectorClient` 다.
 
-설치는 일반 에이전트의 profile 에 연결을 붙이는 **바인딩 설치** 하나다([ADR-20261204 / connector-binding](../../../adr/ADR-20261204-connector-binding.md)).
+설치는 일반 에이전트의 profile 에 연결을 붙이는 **바인딩 설치** 하나다([ADR-20261204 / connector-binding](../../../../connectors/docs/adr/ADR-20261204-connector-binding.md)).
 `PUT /api/connectors` 는 `enabled: true` 일 때 `bind: {vault}` 를 반드시 받고, 없거나 모양이 맞지 않으면 400 이다. `enabled: false` 는 `bind` 없이 그 바인딩을 뗀다.
 
 - 원격 플러그인의 `bind.relay_url` 은 그 바인딩의 Control Plane 중계 주소다. plugin 은 값 사본 없이 그 주소를 가리키는 헤더 없는 정의를 쓴다. 중계가 원격 서버에 붙을 주소와 헤더 틀은 카탈로그의 `remote` 로 받는다. 모양은 plugin README 와 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 의 "PR3 원격 중계" 가 갖는다
-- `bind.cycle` 은 `"off"` 만 받는다. 답의 `cycle_available`, `cycle_off` 가 없는 옛 응답은 거짓으로 읽는다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md)). 뜻은 위 "껐다 켜기" 와 plugin README 가 갖는다
+- `bind.cycle` 은 `"off"` 만 받는다. 답의 `cycle_available`, `cycle_off` 가 없는 옛 응답은 거짓으로 읽는다([ADR-20261204 / connector-apply](../../../../connectors/docs/adr/ADR-20261204-connector-apply.md)). 뜻은 위 "껐다 켜기" 와 plugin README 가 갖는다
 - `call` 은 `options.tool` 과 `verify.tool` 만 받고 디스크에 쓰지 않는다. 칸 값은 Control Plane 이 넣은 본문의 `values` 에서만 온다
 - `call` 과 `tools` 의 시간 제한과 동시 한도는 `CONNECTOR_CALL_TIMEOUT_SECONDS`, `CONNECTOR_CALL_LIMIT` 이다. 넘거나 차 있으면 기다리지 않고 `unavailable` 이다
 - 카탈로그의 `icon`, `link`, `readme_url`은 Control Plane이 [플러그인 만들기](../../../../connectors/README.md)의 「아이콘과 링크」 규칙으로 다시 검사하고, 어긋난 칸만 null로 읽는다
 - Control Plane은 웹에 `readmeUrl`, `linkKind`를 전달한다. 옛 응답의 README 주소는 null이고, `link_kind`가 없거나 `project`, `own`이 아니면 `service`로 읽는다. 목록 카드와 상세 머리는 `link`를 "공식 사이트", "프로젝트 GitHub", "서비스 열기"(`own`)로, `readmeUrl`을 "플러그인 README"로 표시하고 각각 새 탭으로 연다. 두 링크와 카드의 도구 수와 위험도별 수는 "자세히" 로 접어 두고 펼쳐야 보인다. 다만 `own`의 `link`는 목록 카드 아래 "서비스 열기" 단추로 바로 보이고 "자세히" 에는 넣지 않는다. 에이전트 화면의 연결 줄에 있는 도구 수도 같다
-- 카탈로그의 `owned_sites` 는 맡는 사이트가 있을 때만 온다. 없거나 모양이 틀리면 빈 목록으로 읽고 플러그인은 카탈로그에 남긴다. 대화의 사이트 연결이 이 칸으로 맡는 플러그인을 찾는다([ADR-20261203 / plugin-owned-sites](../../../adr/ADR-20261203-plugin-owned-sites.md))
+- 카탈로그의 `owned_sites` 는 맡는 사이트가 있을 때만 온다. 없거나 모양이 틀리면 빈 목록으로 읽고 플러그인은 카탈로그에 남긴다. 대화의 사이트 연결이 이 칸으로 맡는 플러그인을 찾는다([맡는 사이트 규칙](../chat-service-connection/README.md#정한-규칙))
 - 카탈로그의 `single_binding` 이 없으면 거짓으로 읽고, boolean 이 아니면 카탈로그 읽기를 실패로 다룬다
 - 카탈로그의 `upstream_errors` 는 `errors` 에서 `upstream: true` 를 선언한 코드 목록이다. 없거나 모양이 틀리면 외부 오류를 전달하지 않는다.
-- 카탈로그의 `unknown_errors` 는 `outcome_unknown` 코드마다 선언한 `retry_key` 이름이나 null 이다. 없거나 모양이 틀리면 어느 코드도 받지 않는 것으로 읽고 플러그인은 카탈로그에 남긴다([ADR-20261013 / unknown-retry-key](../../../adr/ADR-20261013-unknown-retry-key.md))
+- 카탈로그의 `unknown_errors` 는 `outcome_unknown` 코드마다 선언한 `retry_key` 이름이나 null 이다. 없거나 모양이 틀리면 어느 코드도 받지 않는 것으로 읽고 플러그인은 카탈로그에 남긴다([ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md))
 - 운영 목록에서 빠진 플러그인도 그 profile 에 소유 기록이 남아 있으면 `enabled: false` 를 받고 그 기록이 참조하던 env 를 지운다. 소유 기록도 없으면 끌 것이 없어 `changed: false` 로 성공한다. 카탈로그에서 빠진 연결의 해제와 관리자 다시 확인이 끝까지 가게 하기 위해서다
 - `GET /api/connectors` 의 `mode` 는 설치 여부와 관계없이 `bind` 다. 목록에 없는 플러그인은 설치 안 됨으로 읽는다
 - 플러그인 표식만 있는 profile 의 떼기는 소유 기록에 그 항목이 없어도 `changed: false` 로 답한다. 다시 보낸 떼기가 401 로 실패하면 Control Plane 의 바인딩 행이 지워지지 않기 때문이다
@@ -632,14 +632,14 @@ Hermes 처리기가 목록을 통째로 바꾸므로 조용히 지워지는 길�
 
 ### 플러그인 형식과 원격 MCP
 
-대시보드 plugin 은 운영 목록의 디렉터리를 Claude Code 플러그인이나 Codex 플러그인으로 읽고, assistant 쪽 정보는 `assistant.json`(옛 이름 `connector.json`)에서 읽는다([ADR-20261026 / plugin-standard-format](../../../../hermes/docs/adr/ADR-20261026-plugin-standard-format.md)).
-MCP 서버가 `type: http` 이면 자식 프로세스 대신 그 원격 서버에 붙고, 연결의 칸 값은 헤더로만 간다([ADR-20261026 / remote-mcp-plugin](../../../../hermes/docs/adr/ADR-20261026-remote-mcp-plugin.md)).
+대시보드 plugin 은 운영 목록의 디렉터리를 Claude Code 플러그인이나 Codex 플러그인으로 읽고, assistant 쪽 정보는 `assistant.json`(옛 이름 `connector.json`)에서 읽는다([ADR-20261026 / plugin-standard-format](../../../../connectors/docs/adr/ADR-20261026-plugin-standard-format.md)).
+MCP 서버가 `type: http` 이면 자식 프로세스 대신 그 원격 서버에 붙고, 연결의 칸 값은 헤더로만 간다([ADR-20261026 / remote-mcp-plugin](../../../../connectors/docs/adr/ADR-20261026-remote-mcp-plugin.md)).
 Control Plane 이 보는 카탈로그, 연결, 바인딩, 승인의 흐름은 전송과 무관하게 같다.
 도구 오류는 `{"error": {...}}` 와 함께 원격 서버가 흔히 쓰는 맨 위 `{code, message, details}` 모양도 읽는다. 선언한 코드와 복구 계약을 넘긴다. `upstream: true` 를 선언한 코드는 제한한 외부 오류도 전한다([ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md)).
 배포한 묶음 루트의 플러그인은 운영 목록에 저절로 들고, 다른 저장소의 플러그인과 운영자 값이 필요한 플러그인은 환경 변수에 적는다. 읽기 규칙과 운영 목록 항목은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
 다른 저장소의 원격 플러그인을 받은 예는 [금융 워크벤치 플러그인](../financial-workbench/README.md) 이다.
 
-**`assistant.json` 이 없는 표준 플러그인도 카탈로그에 `schema: 3` 으로 오른다**([ADR-20261101 / plugin-without-assistant-json](../../../../hermes/docs/adr/ADR-20261101-plugin-without-assistant-json.md)).
+**`assistant.json` 이 없는 표준 플러그인도 카탈로그에 `schema: 3` 으로 오른다**([ADR-20261101 / plugin-without-assistant-json](../../../../connectors/docs/adr/ADR-20261101-plugin-without-assistant-json.md)).
 입력 칸은 MCP 정의의 env 와 헤더 참조에서 추론하고, 확인 도구(`verify`)는 null 이고 `tools` 는 비어 있다.
 Claude Code, Codex, ChatGPT 플러그인 형식의 비교와 받지 않는 것은 그 ADR 이 갖는다.
 ChatGPT 이식형 묶음의 root `plugin.json`, `mcp.json`, `skills/` 도 읽는다. `streamable-http` 는 기존 원격 전송으로 바꾸고 `auth.api_key` 의 bearer·custom header 는 입력 칸으로 만든다. 파일의 주소 대신 운영 목록의 `url` 만 쓰며, 지원하지 않는 인증이나 manifest 이름 불일치, MCP 정의 파일 중복은 항목 전체를 카탈로그에서 뺀다.
@@ -659,7 +659,7 @@ ChatGPT 이식형 묶음의 root `plugin.json`, `mcp.json`, `skills/` 도 읽는
 - `platform_toolsets.api_server` 목록이 있고 그 안에 Control Plane MCP 가 있다. 목록이 없는 profile 에 이름 하나만 든 목록을 만들면 내장 도구와 Control Plane MCP 가 모두 닫히고, MCP 이름이 없던 목록에 이름을 더하면 운영자의 다른 MCP 서버가 막히기 때문이다
 - `fos-ctx` 가 켜져 있다. 설치는 plugin 파일만 맞추고 profile 의 plugin 설정은 쓰지 않으므로, 꺼진 profile 에 붙이면 도구 호출이 판정 없이 나간다. 이 조건은 새로 붙일 때만 본다. 이미 붙은 플러그인의 재설치는 받고, 그 바인딩은 `policy_hook` 이 거짓이라 `PENDING` 에 남는다
 - 플러그인의 env 이름, 서버 이름, 스킬 디렉터리가 그 플러그인의 소유 기록 없이 이미 있거나 다른 것과 겹치지 않는다
-- manifest 가 `sandbox_required` 를 선언했으면 그 profile 이 실행 공간 정책에 있다. 아니면 409 `sandbox_unavailable` 이다. 다시 설치할 때도 보므로 정책에서 빠진 profile 의 바인딩은 그때 `PENDING` 이 된다([ADR-20261008 / connector-binding-guards](../../../adr/ADR-20261008-connector-binding-guards.md))
+- manifest 가 `sandbox_required` 를 선언했으면 그 profile 이 실행 공간 정책에 있다. 아니면 409 `sandbox_unavailable` 이다. 다시 설치할 때도 보므로 정책에서 빠진 profile 의 바인딩은 그때 `PENDING` 이 된다([ADR-20261008 / connector-binding-guards](../../../../connectors/docs/adr/ADR-20261008-connector-binding-guards.md))
 
 원격 플러그인에 보낸 값의 키 가운데 지금 칸 선언에 없는 것은 버린다. 칸을 뺀 플러그인의 연결도 연결 확인으로 다시 설치되게 하려는 것이다. 남은 값이 칸 선언과 맞지 않으면 400 이다.
 
@@ -669,8 +669,8 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 
 | 선언 | 넣는 값 | 갈리는 지점 |
 | --- | --- | --- |
-| `owner_attachments_env` | 그 주인의 첨부 디렉터리([ADR-20261007 / connector-owner-attachments](../../../adr/ADR-20261007-connector-owner-attachments.md)) | 정책이 없거나 디렉터리를 중간 링크 없이 확인하지 못하면 409 `sandbox_unavailable` 이고 붙이기는 `AGENT_SANDBOX_UNAVAILABLE` 이다 |
-| `owner_output_env` | 그 profile 과 플러그인의 출력 디렉터리([ADR-20261008 / connector-output-files](../../../../hermes/docs/adr/ADR-20261008-connector-output-files.md)) | 만들 수 없으면 빈 값을 넣고 붙이기는 그대로 한다. 플러그인은 파일 출력만 거절한다. 떼면 그 디렉터리를 지운다 |
+| `owner_attachments_env` | 그 주인의 첨부 디렉터리([ADR-20261007 / connector-owner-attachments](../../../../connectors/docs/adr/ADR-20261007-connector-owner-attachments.md)) | 정책이 없거나 디렉터리를 중간 링크 없이 확인하지 못하면 409 `sandbox_unavailable` 이고 붙이기는 `AGENT_SANDBOX_UNAVAILABLE` 이다 |
+| `owner_output_env` | 그 profile 과 플러그인의 출력 디렉터리([ADR-20261008 / connector-output-files](../../../../connectors/docs/adr/ADR-20261008-connector-output-files.md)) | 만들 수 없으면 빈 값을 넣고 붙이기는 그대로 한다. 플러그인은 파일 출력만 거절한다. 떼면 그 디렉터리를 지운다 |
 | `owner_browser_env` | 옛 선언과 호환하는 빈 값 | 대시보드가 띄우는 확인, 승인 실행, 스냅샷, 사건 조회에는 중계 주소를 넘기지 않는다. 대화 중 쓰는 기존 실행기 정의의 값은 다시 붙일 때 비운다. |
 
 붙이고 뗄 때의 파일 변경에서 지켜야 하는 것이다.
@@ -680,7 +680,7 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 - `assistant.json` 의 `agent_skills` 가 선언한 에이전트용 스킬도 같이 복사하되, 셸 env 를 요구하는 스킬은 그 에이전트의 셸 설정이 이름을 모두 넘길 때만 복사한다. 빠진 스킬은 응답의 `skipped_skills` 로 낸다. 요구와 결정은 [에이전트용 스킬 스펙](../../agent/agent-skill/spec.md) 이 갖는다
 - 떼기는 소유 기록을 지금 manifest 와 견주지 않고 형식만 본다. 운영자가 실행 정의를 바꾼 뒤에도 떼어야 `.env` 에 비밀이 남지 않는다. 기본 key 는 지우지 않는다
 - 떼기는 서버를 이름 대응에서 빼지 않고 뗀 서버 기록에 남긴다. 까닭은 [플러그인 도구 정책](../connector-policy/flow.md) 의 "이름 대응" 이 갖는다
-- 서버 정의나 이름 대응이 지금 manifest 와 어긋난 바인딩 항목은 그 항목만 `configured: false` 이고 `policy_hook` 을 거짓으로 만들지 않는다. 같은 profile 의 다른 플러그인은 붙이기, probe, 실행이 그대로 된다([ADR-20261009 / connector-install-drift](../../../adr/ADR-20261009-connector-install-drift.md))
+- 서버 정의나 이름 대응이 지금 manifest 와 어긋난 바인딩 항목은 그 항목만 `configured: false` 이고 `policy_hook` 을 거짓으로 만들지 않는다. 같은 profile 의 다른 플러그인은 붙이기, probe, 실행이 그대로 된다([ADR-20261204 / connector-apply](../../../../connectors/docs/adr/ADR-20261204-connector-apply.md))
 
 ### 연결 값을 두는 곳
 
@@ -692,7 +692,7 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 - **실행 밖 호출**: 확인, 선택지, 브리핑 줄, 사건 감지, 원고 스냅샷, 승인 실행, 금융 준비는 Control Plane 이 요청 본문에 그 연결의 값을 넣는다. 본문에 값이 없으면 대시보드가 부르지 않고 거절한다
 - **암호문이 없는 연결**: 보관 파일로 확인하거나 실행 밖에서 부르지 않는다. 바인딩은 `bind.vault` 만으로 설치를 보내고 대시보드가 400 으로 거절한다. 다시 등록하면 풀린다
 
-대시보드는 옛 보관 파일과 OAuth 파일을 쓰지도 읽지도 세지도 않는다([`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "실행기 정의와 옛 보관 파일"). 옛 암호화 결정은 [ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/archive/ADR-20261103-connector-vault-key.md) 에 남아 있다.
+대시보드는 옛 보관 파일과 OAuth 파일을 쓰지도 읽지도 세지도 않는다([`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "실행기 정의와 옛 보관 파일").
 옛 값을 옮기지 못한 연결은 `PENDING` 과 "다시 연결 필요"(`auth.reconnectRequired`)로 남아 있다. 화면은 직접 입력 연결에도 "값을 다시 넣어 연결해 주세요" 를 보이고, 다시 등록하면 표시가 지워진다.
 평문으로 되돌리는 경로는 두지 않는다.
 
