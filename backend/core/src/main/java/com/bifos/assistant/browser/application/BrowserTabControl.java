@@ -13,6 +13,7 @@ import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
+import com.bifos.assistant.browser.application.port.BrowserWorkConversations;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
@@ -72,6 +73,7 @@ public class BrowserTabControl {
     private final BrowserCurrentScreen screens;
     private final UserBrowserRevival revival;
     private final BrowserScreenLink service;
+    private final BrowserWorkConversations conversations;
 
 
     /** 렌더러가 죽은 창만 정리한다. 복구 실패가 원래 도구의 결과를 가리지 않는다. */
@@ -200,6 +202,18 @@ public class BrowserTabControl {
     }
 
 
+    /** 화면을 바꾸는 요청이 부를 컨테이너다. 그 뒤에 받은 파일이 어느 대화의 것인지 가리도록 이 일을 시킨 대화를 함께 담는다. */
+    BrowserScreenLink.Target acting(BrowserKey browserKey, RunningBrowser browser) {
+        try {
+            return browser.target().of(conversations.conversationOf(browserKey).orElse(null));
+        } catch (RuntimeException ex) {
+            // 대화를 몰라도 화면은 쓸 수 있다. 그때 받은 파일만 저장하지 못한다
+            log.warn("browser work conversation lookup failed kind={}", ex.getClass().getSimpleName());
+            return browser.target();
+        }
+    }
+
+
     private Optional<PageOpened> navigateCurrent(BrowserKey browserKey, String url, boolean start, List<OwnedSite> ownedSites,
         Function<RunningBrowser, Set<String>> excluded) {
         requireWebAddress(url);
@@ -208,7 +222,7 @@ public class BrowserTabControl {
             revival.ensureUsable(browserKey.userId(), BrowserUse.AUTOMATION);
         }
         return running(browserKey).map(browser -> {
-            BrowserScreenLink.Target target = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
+            BrowserScreenLink.Target target = acting(browserKey, browser);
             BrowserScreenLink.Reply<BrowserScreenLink.Navigated> reply;
             try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
                 reply = service.navigate(target, url, List.copyOf(ownedSites), excluded == null ? null : excluded.apply(browser));
