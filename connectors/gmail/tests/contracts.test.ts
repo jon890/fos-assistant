@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { createGmailServer, isSupportedBunVersion } from "../src/server.ts";
+import { isSupportedBunVersion } from "../../mcp-runtime.ts";
+import { MINIMUM_BUN_VERSION } from "../src/constants.ts";
+import { createGmailServer } from "../src/server.ts";
 import { withMcp } from "./support.ts";
 
 const root = join(import.meta.dir, "..");
@@ -110,7 +112,7 @@ test.each([
   ["1.5.0", true],
   ["2.0.0", true],
 ])("Bun %s의 최소 1.4.5 지원 여부를 숫자로 비교한다", (version, expected) => {
-  expect(isSupportedBunVersion(version)).toBe(expected);
+  expect(isSupportedBunVersion(version, MINIMUM_BUN_VERSION)).toBe(expected);
 });
 
 test("Google 단추 선언의 토큰 env 는 서버 env 에 있고 단추가 세 칸을 대신한다", () => {

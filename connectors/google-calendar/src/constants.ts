@@ -1,12 +1,4 @@
 export const MINIMUM_BUN_VERSION = [1, 4, 5] as const;
-export const PROXY_ENVIRONMENT_KEYS = [
-  "HTTP_PROXY",
-  "HTTPS_PROXY",
-  "ALL_PROXY",
-  "http_proxy",
-  "https_proxy",
-  "all_proxy",
-] as const;
 export const TOKEN_URL = "https://oauth2.googleapis.com/token";
 export const API_BASE = "https://www.googleapis.com/calendar/v3";
 export const RESPONSE_MAX_BYTES = 10 * 1024 * 1024;
