@@ -6,13 +6,13 @@
 - **areas**: `security`
 - 개정 2026-12-15: 서버가 단추 이름의 낱말(결제, 구매, 주문, 송금, 매수, 매도)로 사람 몫을 정하던 규칙을 없앤다. 일반 사이트에서 누르는 순간 돈이 나가는 단추인지는 모델이 판단해 넘긴다. 서버는 결제 화면 판정, 결제와 주문서 주소 판정, 비밀 칸과 키패드 잠금, 금융 사이트 목록의 제출 판정으로만 막는다. 이름 목록이 "주문 내역 모아보기" 같은 보기용 링크까지 사람에게 넘겨 비서가 일을 끝내지 못했다(사용자 결정 2026-12-15). 아래 결정의 "서버도 결제와 주문으로 보이는 요소를 사람 몫으로 판정한다" 는 이 개정 전의 규칙이다.
 - **현재 규칙의 원본**: [에이전트 도구 기본 열기 스펙](../features/agent/open-agent-tools/spec.md) 의 REQ9, REQ10 과 DECISION4, DECISION11, DECISION17, DECISION18, DECISION21, DECISION29, [설계](../features/agent/open-agent-tools/design.md) 의 "PR4 돈만 승인". 구현한 뒤에는 `ToolPolicyDecision` 과 [플러그인 정책](../features/connectors/connector-policy/flow.md) 의 "도구 호출 판정"
-- [ADR-049](../../backend/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md) 의 판정 표에서 승인 필요 갈래, [ADR-065](ADR-065-외부로-보내는-도구는-선언으로-상시-허락을-막을-수-있다.md) 와 [ADR-20261012 / conversation-grant](ADR-20261012-conversation-grant.md) 의 허락, [ADR-20261201 / browser-write-approval](../../backend/docs/adr/ADR-20261201-browser-write-approval.md) 의 쓰기 단계 카드, [ADR-20261013 / unknown-retry-key](ADR-20261013-unknown-retry-key.md) 의 "결과를 모르는 쓰기를 다시 보내면 사람이 다시 본다" 를 대체한다. 아직 구현하지 않았다.
+- [ADR-049](../../connectors/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md) 의 판정 표에서 승인 필요 갈래, [밖으로 보내는 도구 규칙](../features/connectors/connector-policy/README.md#정한-규칙) 와 [ADR-20261012 / conversation-grant](ADR-20261012-conversation-grant.md) 의 허락, [ADR-20261201 / browser-write-approval](../../backend/docs/adr/ADR-20261201-browser-write-approval.md) 의 쓰기 단계 카드, [ADR-20261013 / unknown-retry-key](ADR-20261013-unknown-retry-key.md) 의 "결과를 모르는 쓰기를 다시 보내면 사람이 다시 본다" 를 대체한다. 아직 구현하지 않았다.
 - 개정 2026-12-17: 금융 도메인 목록에 따른 제출과 확인 단추 차단과 호스트와 경로 이름에 따른 화면 열기 제한을 없앤다. 공개 HTTP와 HTTPS 화면에서 일반 조회와 입력을 한다. 결제와 이체의 마지막 확인, 결제 양식의 실제 제출, 구매 승인, 비밀 칸과 키패드, 계정 정보가 든 URL 은 기존 안전 경계에서 처리한다. 모델이 조작의 결과를 판단하기 어려우면 사람에게 넘긴다.
 
 - 개정 2026-12-20(사용자 결정): Control Plane 이 하는 동작 가운데 예약 작업 지우기(`task_delete`), 연결 붙이기(`connector_attach`), 원고 임시저장(`content_draft_save`)도 승인 카드 없이 바로 한다. 무엇을 할지 분명하지 않을 때만 모델이 대화로 묻는다. 사람이 없는 먼저 살펴보기에서는 세 동작을 계속 거절한다.
 - 2026-12-21 개정(코디네이터 결정): 예약 작업 지우기, 연결 붙이기, 원고 임시저장은 도구를 호출한 실행이나 트리 루트가 사람이 없는 실행이면 거절한다. 사람이 대화에서 맡긴 일은 허용한다.
 - 개정 2026-12-24(사용자 결정, 아직 구현하지 않았다): 서버가 화면과 단추 이름으로 결제와 인증 화면을 막던 규칙을 없애고, 비서가 돈과 관계있다고 본 화면에서 "결제 아님" 이라고 한 단추는 누르기 전에 빠른 모델이 다시 본다(다시 보는 범위는 2026-12-25 사용자 결정). [새 스펙](../features/connectors/money-screen-judgment/spec.md)이 순서와 인수 조건을 갖는다. 함께 정했던 "송금은 카드로 승인받아 비서가 보낸다" 는 2026-12-25 사용자 결정으로 거뒀다. 송금은 지금처럼 비서가 누르지 않고 화면을 넘기며, 사람이 직접 누른다.
-- 2026-12-24 개정: 연결 붙이기 도구(`connector_attach`)를 없앴다. 연결하면 저절로 붙는다([ADR-20261224 / primary-uses-connections](ADR-20261224-primary-uses-connections.md)). 위 두 개정의 연결 붙이기는 더 해당하지 않는다.
+- 2026-12-24 개정: 연결 붙이기 도구(`connector_attach`)를 없앴다. 연결하면 저절로 붙는다([기본 비서가 직접 쓰는 규칙](../features/connectors/primary-connections/README.md#정한-규칙)). 위 두 개정의 연결 붙이기는 더 해당하지 않는다.
 
 ### 결정
 
@@ -27,7 +27,7 @@
 
 - 사용자 결정(2026-12-03): "사람이 요청한 작업은 최대한 묻지 않고 진행한다. 사람이 너무 자주 개입하면 귀찮다. 대신 작업 기록이 안전하게 보관되어 늘 에이전트를 신뢰할 수 있게 한다."
 - 계정 탈퇴와 해지는 밤사이 코디네이터가 되돌릴 수 없다는 까닭으로 사람에게 넘기기로 닫았으나, 사용자가 아침 재확인에서 묻지 않고 기록하는 쪽으로 바꿨다(2026-12-03).
-- 플러그인 코드의 금액 확인과 결제 직전 멈춤은 그대로다([ADR-20261129 / plugin-safety-boundary](ADR-20261129-plugin-safety-boundary.md)).
+- 플러그인 코드의 금액 확인과 결제 직전 멈춤은 그대로다([ADR-20261213 / api-plugins-browser-playbooks](../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md)).
 
 ### 대안 기각
 

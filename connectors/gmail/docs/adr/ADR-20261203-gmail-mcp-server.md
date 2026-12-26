@@ -6,7 +6,7 @@
 
 ### 결정
 
-이 저장소가 Gmail MCP 서버의 도구와 인자, Gmail REST API 호출을 직접 구현한다. 서버 원본은 TypeScript 로 쓰고 Bun 에서 stdio 로 실행한다. JavaScript 실행 파일의 빌드와 배포는 [ADR-20261011 / connector-source-build](../../../../hermes/docs/adr/ADR-20261011-connector-source-build.md) 를 따른다.
+이 저장소가 Gmail MCP 서버의 도구와 인자, Gmail REST API 호출을 직접 구현한다. 서버 원본은 TypeScript 로 쓰고 Bun 에서 stdio 로 실행한다. JavaScript 실행 파일의 빌드와 배포는 [ADR-20261201 / connectors-root](../../../docs/adr/ADR-20261201-connectors-root.md) 를 따른다.
 
 ### 이유와 결과
 

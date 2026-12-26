@@ -4,7 +4,7 @@
 - Date: 2026-10-13
 - [ADR-20261010 / financial-execution-guard](ADR-20261010-financial-execution-guard.md) 의 snapshot 과 claim, [ADR-20261012 / financial-unsent-proof](ADR-20261012-financial-unsent-proof.md) 의 미전송 판정 위에 선다.
   금융 해시 key 교체는 [ADR-20261013 / financial-digest-key-rotation](../../backend/docs/adr/ADR-20261013-financial-digest-key-rotation.md) 을 그대로 따른다.
-- [ADR-049](../../backend/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md) 의 「`FINANCIAL` 은 FOS 소유 MCP wrapper 를 둔 뒤에 연다」 를 개정한다. wrapper 대신 커넥터가 claim 으로 ticket 을 한 번 소비하지 못하면 전송하지 않는 것이 hook 이 빠졌을 때 닫는 장치다.
+- [ADR-049](../../connectors/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md) 의 「`FINANCIAL` 은 FOS 소유 MCP wrapper 를 둔 뒤에 연다」 를 개정한다. wrapper 대신 커넥터가 claim 으로 ticket 을 한 번 소비하지 못하면 전송하지 않는 것이 hook 이 빠졌을 때 닫는 장치다.
 - [ADR-20261010 / financial-execution-guard](ADR-20261010-financial-execution-guard.md) 의 「적용 범위」 에 적은 「이 결정은 해당 경로를 열지 않는다」 를 개정한다. 이 결정이 일반 주문의 생성과 취소에 한해 그 경로를 연다.
 
 [ADR-20261201 / financial-no-limits](ADR-20261201-financial-no-limits.md)가 금액 상한의 개방 조건과 USD 상한 비교, 가격 없는 시장가 수량 주문의 제한을 대체한다.
@@ -134,7 +134,7 @@ manifest 의 `execution_guard.operations` 도 두 도구만 선언한다.
 - 준비 도구가 플러그인이 `errors` 표에 선언한 코드로 거절하면 그 코드와 선언된 복구 어휘를 모델에게 준다(단계 `prepare_tool`). 옵션 불일치, 품절, 로그인 화면처럼 상품이나 주문의 상태라 숨길 까닭이 없다. 승인한 실행의 실패가 선언 코드를 전하는 [ADR-092](ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md)와 같은 경계다. 대시보드가 `errors` 표에 있는 코드만 보내고, Control Plane 이 코드 모양을 다시 본다. SDK 입력 거절처럼 선언하지 않은 코드는 지금처럼 로그에만 남긴다
 - 바인딩 상태, 연결 상태, Hermes 설치 상태, 금융 보호 확인(지원 확인, revision, 선언 해시)에서 거절되면 "연결 설정이 맞춰지지 않았다. 외부 서비스 연결 화면에서 연결 확인을 눌러 달라고 안내한다" 를 준다. 어느 검사인지는 밝히지 않는다. 그 상태는 사용자 자신의 연결 화면에 보이고, 연결 확인이 바인딩을 지금 선언으로 다시 설치해 풀 수 있다. 대시보드 일시 장애와 재시작 대기도 같은 단계로 와 연결 확인으로 풀리지 않으므로, 연결 확인 뒤에도 같으면 잠시 뒤 다시 요청해 달라는 안내를 붙인다
 - 주인 불일치, 선언 검증, 인자와 실행 원문의 대조 같은 나머지 검사는 지금처럼 숨긴다
-- 선언 해시가 낡은 바인딩은 정의 어긋남 점검이 다시 설치한다([ADR-20261009 / connector-install-drift](ADR-20261009-connector-install-drift.md)). 연결 확인 안내는 배포 직후 그 점검이 돌기 전과 다시 설치가 실패한 때를 위한 것이다
+- 선언 해시가 낡은 바인딩은 정의 어긋남 점검이 다시 설치한다([ADR-20261204 / connector-apply](../../connectors/docs/adr/ADR-20261204-connector-apply.md)). 연결 확인 안내는 배포 직후 그 점검이 돌기 전과 다시 설치가 실패한 때를 위한 것이다
 
 ### 개정: 조건주문의 만들기와 취소를 같은 준비 도구로 열고, 여는 동작은 플러그인 선언이 정한다
 

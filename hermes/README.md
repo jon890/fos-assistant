@@ -51,7 +51,7 @@ plugin 디렉터리의 모든 `*.py` 와 하위 패키지, `plugin.yaml`, 주소
 | `workspace_root` | 예 | 사용자 디렉터리를 둘 절대 경로. **Docker 호스트와 Hermes 컨테이너에서 같은 경로**여야 한다. 사용자 디렉터리 `<workspace_root>/<sandbox_owner>` 가 `/workspace` 에 붙는다 |
 | `attachment_root` | 예 | Docker 호스트에서 첨부를 사용자별로 둔 절대 경로. Hermes에서도 그 경로를 검증할 수 있어야 한다. `<attachment_root>/users/<sha256(sandbox_owner UTF-8)>` 만 읽기 전용으로 붙는다 |
 | `attachment_agent_root` | 예 | Hermes와 실행 컨테이너가 함께 보는 첨부 절대 경로. `<attachment_agent_root>/users/<sha256(sandbox_owner UTF-8)>` 가 위 원본의 실행 공간 경로다. Docker 호스트와 Hermes의 경로는 달라도 된다 |
-| `connector_output_root` | 아니오 | 플러그인이 계산할 목록을 파일로 쓰는 절대 경로. **Docker 호스트와 Hermes 컨테이너에서 같은 경로**여야 한다. `<connector_output_root>/users/<sha256(sandbox_owner UTF-8)>/<profile>` 이 같은 경로에 읽기 전용으로 붙는다. 없으면 붙이지 않고 플러그인의 `owner_output_env` 는 빈 값이다([ADR-20261008 / connector-output-files](docs/adr/ADR-20261008-connector-output-files.md)) |
+| `connector_output_root` | 아니오 | 플러그인이 계산할 목록을 파일로 쓰는 절대 경로. **Docker 호스트와 Hermes 컨테이너에서 같은 경로**여야 한다. `<connector_output_root>/users/<sha256(sandbox_owner UTF-8)>/<profile>` 이 같은 경로에 읽기 전용으로 붙는다. 없으면 붙이지 않고 플러그인의 `owner_output_env` 는 빈 값이다([ADR-20261008 / connector-output-files](../connectors/docs/adr/ADR-20261008-connector-output-files.md)) |
 | `skill_root` | 아니오 | Docker 호스트에서 올린 스킬 루트의 절대 경로. Hermes 쪽 경로 `FOS_ASSISTANT_SKILL_AGENT_ROOT` 와 같은 디렉터리여야 한다. 있으면 `<skill_root>/<profile>` 을 `<FOS_ASSISTANT_SKILL_AGENT_ROOT>/<profile>` 에 읽기 전용으로 붙인다. 없으면 붙이지 않고 `scripts/` 가 든 스킬의 게시를 409 로 거절한다([ADR-20261009 / skill-package](../docs/adr/ADR-20261009-skill-package.md)) |
 | `connector_root` | 아니오 | Docker 호스트에서 본 플러그인 묶음의 절대 경로다. 대시보드는 에이전트에 붙은 플러그인 중 `CLAUDE_PLUGIN_ROOT` 를 요구하는 설치본 하나를 Hermes 와 같은 경로에 읽기 전용으로 붙인다 |
 | `network` | 아니오 | 실행 공간을 붙일 Docker 망 이름. 없으면 Docker 기본 망이다 |
@@ -85,7 +85,7 @@ token 과 API key 값 자체는 받지 않는다. 파일을 읽게 할 경우 �
 스킬 마운트는 Hermes 쪽 `<FOS_ASSISTANT_SKILL_AGENT_ROOT>/<profile>` 이 링크 없는 디렉터리일 때만 붙인다. 없는 원본을 붙이면 Docker 가 빈 디렉터리를 만들거나 socket proxy 가 컨테이너 생성을 거절하기 때문이다. Control Plane 은 스킬을 처음 저장할 때 그 디렉터리를 만들고 에이전트를 지울 때까지 남긴다.
 `connector_root` 와 Hermes 쪽 묶음 루트는 workspace, 첨부, 출력, 스킬 루트와 `/workspace`, `/root` 를 피한다. 공통 또는 profile 별 읽기 전용 마운트는 전환 중에도 함께 둘 수 있다. 설치본과 대상이 같으면 새 마운트가 그 자리를 쓴다.
 바인딩을 붙이거나 떼면 기존 docker 셸 설정을 갱신한다. `CLAUDE_PLUGIN_ROOT` 는 묶음 바로 아래의 링크 없는 플러그인 디렉터리를 가리킨다. 옛 보관 파일 디렉터리가 그 안에 있거나, 해당 경로를 검증하지 못하거나, 둘 이상의 플러그인이 같은 env 를 요구하면 새 마운트와 정책의 같은 env 를 적용하지 않는다. 새 키를 두지 않은 정책은 충돌이 없을 때 기존 env 를 계속 쓴다.
-대시보드 배포를 확인한 뒤 운영 정책에 `connector_root` 를 넣는다. 이 변경을 되돌릴 때는 키를 먼저 뺀다([ADR-20261201 / plugin-sandbox-mount](docs/adr/ADR-20261201-plugin-sandbox-mount.md)).
+대시보드 배포를 확인한 뒤 운영 정책에 `connector_root` 를 넣는다. 이 변경을 되돌릴 때는 키를 먼저 뺀다([ADR-20261201 / plugin-sandbox-mount](../connectors/docs/adr/ADR-20261201-plugin-sandbox-mount.md)).
 `connector_output_root` 를 넣거나 빼면 정책이 적용되는 profile 의 `terminal:` 이 바뀌어 다음 셸 저장에서 컨테이너 키가 바뀐다. 그 저장 전까지는 출력 디렉터리가 붙지 않는다.
 셸 저장과 사진 도구 옛 설치는 그 profile 의 출력 디렉터리를 링크 없이 만들지 못하면 409 로 거절한다. 바인딩 설치는 같은 실패를 빈 값으로 넘긴다.
 이 검사는 경로 조각 기준으로 한다. 다른 사용자의 workspace나 첨부를 공통 마운트로 보이게 하면 안 되기 때문이다.

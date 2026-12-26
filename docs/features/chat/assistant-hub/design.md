@@ -45,7 +45,7 @@
 
 - `AgentRunner.run` 은 지금 `submit` 뒤 `awaitCompletion` 만 한다. 대화 turn 의 한 번에 받는 경로(`ChatRunEvents`)처럼 제출 뒤 사건 스트림을 열어 그 자식 실행 줄에 적는다. 스트림을 열지 못해도 실행은 이어 가고 사건만 없다(ADR-090 과 같다).
 - 순서 번호: 지금 `AgentRunner` 는 시작 1, 끝 2 를 직접 넣는다. 스트림 사건과 겹치면 `(execution_id, sequence)` 유일 제약에 걸려 사건이 조용히 사라진다. 실행마다 counter 하나를 두고 시작, 스트림 사건, 끝을 모두 그 counter 로 적는다(`ChatRunEvents` 의 `pending.counter()` 와 같은 꼴).
-- 가리기: 기록기가 아니라 스트림을 열 때 넘기는 `ToolDetailScope` 가 연결 도구 내용을 가린다. 자식 스트림에도 그 에이전트의 연결 도구 접두사와 트리 이력을 넘긴다(대화 turn 과 같은 값, ADR-047, [ADR-20261204 / connector-binding](../../../adr/ADR-20261204-connector-binding.md)).
+- 가리기: 기록기가 아니라 스트림을 열 때 넘기는 `ToolDetailScope` 가 연결 도구 내용을 가린다. 자식 스트림에도 그 에이전트의 연결 도구 접두사와 트리 이력을 넘긴다(대화 turn 과 같은 값, ADR-047, [ADR-20261204 / connector-binding](../../../../connectors/docs/adr/ADR-20261204-connector-binding.md)).
 - 관측 상태: 제출 전에 관측을 시작한다(`beginEventObservation`). 결과가 스트림보다 먼저 끝났을 때의 수집 범위는 아래 「실패와 일관성」에서 정한다.
 - 사건마다 `DelegatedRunActivity(conversationId, rootExecutionId, executionId, event)` Spring 사건을 낸다. `chat` 의 리스너는 대화 단위 SSE(`ConversationEventHub`)로 `delegation_activity` 사건을 publish 만 한다. 보는 사람마다의 가리기는 구독 쪽 `ChatEvent.forViewer` 가 하므로, 그 메서드에 `delegation_activity` 의 도구 칸 가리기(`ToolDetailPolicy`)와 내부 값 빼기를 더한다. 칸은 자식 실행 번호, 맡은 에이전트 이름표, 도구 사건 하나(대화 스트림의 `tool` 사건과 같은 칸)다.
 - 웹: 도는 답의 작업 과정 상태에 자식 실행 번호를 열쇠로 「도우미」 줄을 만들고 그 아래에 도구 줄을 넣는다. 끝난 뒤나 새로 고친 뒤는 지금처럼 트리(`fromTree`)가 같은 줄을 만든다. `fromTree` 는 이미 자식 노드의 사건을 도우미 줄과 도구 줄로 그린다.

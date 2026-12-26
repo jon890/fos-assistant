@@ -83,7 +83,7 @@
 - 셸 실행 공간의 망에서는 지금의 CDP 중계에 닿지 않는다. Hermes 가 브라우저에 닿으려면 망을 더 열거나 중계가 있어야 한다
 - 웹은 Next.js 라우트로 Control Plane 을 부르고 SSE 를 그대로 흘린다. WebSocket upgrade 를 받는 자리가 없다
 - Chrome 의 CDP 창구는 `Host` 가 IP 나 `localhost` 가 아니면 거절한다
-- 커넥터 MCP 서버는 Hermes 프로세스의 자식이라 셸 실행 공간 밖에서 돈다. 바인딩 설치가 넣는 env 는 profile `.env` 를 거치지 않고 서버 정의에 들어간다([ADR-20261007 / connector-owner-attachments](ADR-20261007-connector-owner-attachments.md))
+- 커넥터 MCP 서버는 Hermes 프로세스의 자식이라 셸 실행 공간 밖에서 돈다. 바인딩 설치가 넣는 env 는 profile `.env` 를 거치지 않고 서버 정의에 들어간다([ADR-20261007 / connector-owner-attachments](../../connectors/docs/adr/ADR-20261007-connector-owner-attachments.md))
 - Hermes 내장 browser 도구는 profile `config.yaml` 의 `browser.cdp_url` 로 외부 Chrome 에 붙을 수 있다. 그러나 실행 도구(`agent-browser`)가 운영 이미지에 없고, 모델이 로그인된 세션으로 아무 사이트나 다니게 된다
 
 ### 대안 기각

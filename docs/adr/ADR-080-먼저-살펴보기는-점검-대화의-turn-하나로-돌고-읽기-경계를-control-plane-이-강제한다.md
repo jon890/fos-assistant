@@ -57,7 +57,7 @@
   session 이 바뀌어도 지난 결과를 다시 알리지 않도록, 살펴보기마다 최근 보고가 알린 발견의 제목과 원문 주소를 입력에 싣는다.
   한 session 안에서 문맥이 커지는 것은 Hermes 의 압축 교체가 맡는다.
 
-- **대체된 부분**: "맡길 수 있는 곳은 요청자의 커넥터 에이전트뿐" 은 [ADR-20261204 / connector-binding](ADR-20261204-connector-binding.md) 이 대체한다. 살펴보기 turn 이 붙은 연결의 도구를 직접 부르고, 커넥터 도구 판정의 살펴보기 경계가 그 호출에 그대로 걸린다. 옛 커넥터 에이전트가 지워질 때까지 그 에이전트에는 이 결정이 그대로 걸린다.
+- **대체된 부분**: "맡길 수 있는 곳은 요청자의 커넥터 에이전트뿐" 은 [ADR-20261204 / connector-binding](../../connectors/docs/adr/ADR-20261204-connector-binding.md) 이 대체한다. 살펴보기 turn 이 붙은 연결의 도구를 직접 부르고, 커넥터 도구 판정의 살펴보기 경계가 그 호출에 그대로 걸린다. 옛 커넥터 에이전트가 지워질 때까지 그 에이전트에는 이 결정이 그대로 걸린다.
 - **맥락**: 지금까지 에이전트는 사용자가 묻거나 스킬을 불러야 움직였다.
   사용자는 에이전트가 자기 맥락을 보고 할 일을 먼저 제시하는 비서를 원한다(#165). 첫 분야는 커리어다.
   `/v1/runs` 는 toolset 을 받지 않고 toolset 은 profile 설정이다([`hermes/docs/contract/settings-api.md`](../../hermes/docs/contract/settings-api.md), [`hermes/docs/contract/settings-api.md`](../../hermes/docs/contract/settings-api.md)).

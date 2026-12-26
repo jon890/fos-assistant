@@ -86,7 +86,7 @@ CDP client 는 네이버 블로그 플러그인의 것과 같은 계약(중계 �
 
 코드를 고치지 않는다. 커리어 플러그인의 에이전트 스킬 `connectors/career/plugin/agent-skills/career-connector/SKILL.md` 와 `connectors/career/plugin/assistant.json` 의 `description` 만 고친다(스펙 DECISION35).
 LinkedIn 화면을 아는 것은 그 스킬의 글뿐이다. 편집 화면 주소, 소개 문단을 `\n\n` 으로 넣는 요령, 「저장」 과 인맥 알림 스위치의 처리가 모두 그 스킬에 있다.
-두 번째 PR 의 Control Plane 코드와 `browser-image/service/page-read.ts` 에는 사이트 이름과 사이트별 분기를 넣지 않는다. 판정은 요소의 성질(링크, `aria-expanded`, 체크 칸, 고르기 칸)로만 한다([ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md), 사용자 방향 2026-12-01 `backend 는 에이전트를 쓰고 관리하는 추상 영역, 구체 기능은 플러그인`).
+두 번째 PR 의 Control Plane 코드와 `browser-image/service/page-read.ts` 에는 사이트 이름과 사이트별 분기를 넣지 않는다. 판정은 요소의 성질(링크, `aria-expanded`, 체크 칸, 고르기 칸)로만 한다([ADR-20261213 / api-plugins-browser-playbooks](../../../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md), 사용자 방향 2026-12-01 `backend 는 에이전트를 쓰고 관리하는 추상 영역, 구체 기능은 플러그인`).
 로그인은 Control Plane 의 대화 안 로그인이 맡고, 스킬은 로그인 화면에서 멈추기만 한다(스펙 DECISION28).
 LinkedIn 반영은 커리어 플러그인이 붙은 전문 에이전트(커리어 담당)가 한다. 기본 비서는 그 에이전트에게 맡기고, 카드 결과의 자동 turn 을 받으면 같은 에이전트에게 이어 맡긴다(DECISION18).
 
@@ -350,7 +350,7 @@ flowchart TD
 - 쓰기의 원자성은 없다. 원티드는 칸을 벗어날 때 바로 저장된다. 그래서 칸 단위로 확인하고 첫 실패에서 멈춘다(스펙 DECISION5).
 - 경쟁: 승인과 실행 사이에 다른 곳에서 고친 값은 지문으로 잡는다. 같은 칸을 동시에 고치는 두 실행은 막지 않는다. 한 사람이 쓰는 기능이고, 두 번째 실행은 첫 실행이 바꾼 값 때문에 지문이 달라 멈춘다.
 - 재시도: 도구는 자동으로 다시 보내지 않는다. 실행 결과가 오지 않으면 비서는 `get_wanted_resume` 으로 다시 읽어 확인한다.
-- 원티드 화면이나 API 가 바뀌면 읽기는 `stage` 를 남기고 멈춘다. 화면 탐색을 범용 읽기로 옮기는 일은 [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 의 「옮길 순서의 방향」 을 따라 따로 한다.
+- 원티드 화면이나 API 가 바뀌면 읽기는 `stage` 를 남기고 멈춘다. 화면 탐색을 범용 읽기로 옮기는 일은 [ADR-20261213 / api-plugins-browser-playbooks](../../../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md) 의 방향을 따라 따로 한다.
 
 ### 두 번째 PR 의 실패와 일관성
 
@@ -510,7 +510,7 @@ fos-agents 이력의 `sync-profile/references/linkedin.md` 와 `linkedin_set_par
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 비서 웹의 사이트 반영은 MCP 서버가 "내 브라우저" 중계로 한다 | architecture | 옮기기 전 fos-agents 의 ADR-145 가 남겼고 이 저장소로는 옮기지 않았다. 지금 방향은 [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 가 갖는다. 그 ADR 은 화면 탐색을 범용 도구로 옮기고 플러그인에는 안전 경계만 두기로 했다 | [지금의 원티드 반영 흐름](flow.md#원티드) |
+| 비서 웹의 사이트 반영은 MCP 서버가 "내 브라우저" 중계로 한다 | architecture | 옮기기 전 fos-agents 의 ADR-145 가 남겼고 이 저장소로는 옮기지 않았다. 지금 방향은 [ADR-20261213 / api-plugins-browser-playbooks](../../../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md) 가 갖는다. 그 ADR 은 화면 탐색을 범용 도구로 옮기고 플러그인에는 안전 경계만 두기로 했다 | [지금의 원티드 반영 흐름](flow.md#원티드) |
 | 스펙 DECISION60 부터 DECISION64, 이 설계의 DECISION7 부터 DECISION11 | architecture | 새 ADR [ADR-20261201 / browser-write-approval](../../../../backend/docs/adr/ADR-20261201-browser-write-approval.md). [ADR-20261128 / agent-browser](../../../adr/ADR-20261128-agent-browser.md) 이 정한 "탭이나 화면을 바꾸는 동작은 늘 승인 카드로 한다" 와 [ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 에 둔 브라우저 예외를 일부 대체하고, 두 ADR 의 "대체된 부분" 에 적는다 | 이 설계의 "두 번째 PR 쓰기 판정과 승인 없는 동작", 구현한 뒤에는 [에이전트의 내 브라우저 조작](../agent-browser/flow.md) 의 "도구" |
 | 스펙 DECISION44, DECISION47, 이 설계의 DECISION15, DECISION16 | architecture | 새 ADR [ADR-20261201 / browser-approval-wake](../../../../backend/docs/adr/ADR-20261201-browser-approval-wake.md). [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 결정 표의 연속 상한 행을 일부 대체하고 그 ADR 의 "대체된 부분" 에 적는다 | 이 설계의 "두 번째 PR 승인한 카드로 이어 가기", 구현한 뒤에는 [플러그인 정책](../../connectors/connector-policy/flow.md) 의 "플러그인 승인" |
 | DECISION12 부터 DECISION14, DECISION17 부터 DECISION25 | 필요 없음 | 범용 조작의 동작 방법과 지침의 자리라 이 설계와 기능 파일이 갖는다. 되돌릴 때 데이터나 외부 계약을 바꾸지 않는다 | 이 설계, 구현한 뒤에는 [에이전트의 내 브라우저 조작](../agent-browser/README.md) 과 [기능 파일](README.md) |

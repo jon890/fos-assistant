@@ -18,7 +18,7 @@ native 이미지·coverage의 선언 의미는 바꾸지 않는다.
 
 `pre_tool_call` hook 으로 MCP 도구 호출을 막을 때 Hermes 가 지키는 것과 지키지 않는 것이다.
 동작 설명과 근거 링크는 v1.0.8 소스로 확인했다. "실행" 이라고 적은 것은 2026-10-01 에 v0.21.5 를 격리한 환경에서 stdio 대역 MCP 서버로 돌린 결과다. 이 실행과 날짜를 적은 다른 실측은 v1.0.8 에서는 다시 재지 않았다.
-이 계약 위에 세운 결정은 [ADR-049](../../../backend/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md) 과 [ADR-050](../../../backend/docs/adr/ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md) 에 있다.
+이 계약 위에 세운 결정은 [ADR-049](../../../connectors/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md) 과 [ADR-050](../../../backend/docs/adr/ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md) 에 있다.
 
 실제 모델 turn, native `delegate_task` 의 전체 왕복, 공유 gateway 의 전체 HTTP 왕복은 그때 실행하지 않았다. 그 셋은 소스로만 확인했다.
 
@@ -140,7 +140,7 @@ profile 둘의 callback 을 동시에 돌렸을 때 한쪽이 0.4초 걸리는 �
 
 `transform_tool_result` hook 은 도구 결과가 모델의 문맥에 들어가기 전에 그 글을 바꾼다.
 소스로 확인했고 실행으로는 확인하지 않았다.
-바인딩 profile 의 `fos-ctx` 가 이 hook 으로 플러그인 도구 결과를 `<external-data>` 로 감싸고, 결과의 화면 넘기기 칸을 Control Plane 에 알린다([ADR-20261204 / connector-binding](../../../docs/adr/ADR-20261204-connector-binding.md)).
+바인딩 profile 의 `fos-ctx` 가 이 hook 으로 플러그인 도구 결과를 `<external-data>` 로 감싸고, 결과의 화면 넘기기 칸을 Control Plane 에 알린다([ADR-20261204 / connector-binding](../../../connectors/docs/adr/ADR-20261204-connector-binding.md)).
 
 | 확인한 것 | 내용 |
 | --- | --- |

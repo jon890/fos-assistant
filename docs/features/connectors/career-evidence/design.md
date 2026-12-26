@@ -17,7 +17,7 @@
 | REQ6 | MCP 서버가 연결한 token 으로 `GET /user` 를 불러 `<login>/<login>` 을 프로필 저장소로 쓴다. 운영 값 `CAREER_GITHUB_PROFILE_REPO` 와 `operator_env` 를 지운다. 저장소가 없거나 권한 밖이면 지금의 `CAREER_GITHUB_FORBIDDEN` 으로 끝내고 도구 설명이 안내를 시킨다 |
 | REQ7 | 공고 수집 필터(`live-postings/policy/role.ts`, `keywords.ts`)를 「기술 직무면 통과, 알려진 비기술 직무와 계약직·인턴만 제외」 로 바꾼다. 적합 판단은 `position-recommender` 스킬이 이번 요청의 기준과 「커리어: 역할 선호」 기억으로 기준 글 하나를 준비해 실행기에 넘긴 뒤 한다([실행기의 후보자 맥락](../../memory/career-doc-types/design.md#실행기의-후보자-맥락)). 기억 자체는 시작 조건으로 쓰지 않고, 꼭 필요한 조건이 빠졌으면 답 끝 질문 카드로 묻고 다음 사용자 답으로 이어 간다. 명시 조건으로 공개 공고 몇 개를 조사하는 일회성 조회는 `position-recommender` 스킬에서 웹 검색으로 진행하며 개인 맞춤 분석 정책과 실행기를 사용하지 않는다. 판정 기준 문서의 「AI 업무가 없는 백엔드는 제외」 를 지우고, 그 조건은 기존 사용자의 동의를 받아 역할 선호 기억으로 옮긴다(스펙 DECISION30) |
 | REQ8 | 대화 첨부를 문서 네 형식으로 넓힌다. Control Plane 의 `AttachmentStore`, `AttachmentService`, 화면의 첨부 메뉴와 입력창이 바뀐다. 사진 전용 처리(사본, 원본 조회, 이미지 파트)는 사진에만 적용한다(「대화 문서 첨부」) |
-| REQ9 | 대시보드 plugin 이 붙인 플러그인의 설치본을 실행 공간에 읽기 전용으로 붙이고 `CLAUDE_PLUGIN_ROOT` 를 그 자리로 준다(새 ADR [ADR-20261201 / plugin-sandbox-mount](../../../../hermes/docs/adr/ADR-20261201-plugin-sandbox-mount.md)). 커리어 스킬이 요구하는 env 는 `CLAUDE_PLUGIN_ROOT` 하나로 줄인다. 작업 폴더는 사용자별 `/workspace` 아래 기본 자리를 쓴다 |
+| REQ9 | 대시보드 plugin 이 붙인 플러그인의 설치본을 실행 공간에 읽기 전용으로 붙이고 `CLAUDE_PLUGIN_ROOT` 를 그 자리로 준다(새 ADR [ADR-20261201 / plugin-sandbox-mount](../../../../connectors/docs/adr/ADR-20261201-plugin-sandbox-mount.md)). 커리어 스킬이 요구하는 env 는 `CLAUDE_PLUGIN_ROOT` 하나로 줄인다. 작업 폴더는 사용자별 `/workspace` 아래 기본 자리를 쓴다 |
 | REQ10 | 근거는 사용자별 `/workspace` 아래에 있으므로 지금의 「에이전트 작업 폴더」 화면이 그대로 보이고 지운다. 새 코드는 없다. 지운 파일이 목록에 남으면 스킬이 다음에 목록을 읽을 때 파일과 맞춘다 |
 | REQ11 | 대시보드 plugin 의 정책 env 허용 목록은 PR1 부터 PR4 까지 그대로 둔다. 플러그인이 준 `CLAUDE_PLUGIN_ROOT` 가 정책 값보다 앞선다. 운영이 옛 설정을 걷은 뒤 마지막 PR 이 허용 목록에서 옛 이름을 뺀다. 스킬은 `CAREER_EVIDENCE_DIR` 을 읽지 않으므로 옛 근거를 쓰지 않는다 |
 | REQ12 | `assistant.json` 에 `start_use_case`(사용 사례 `id` 하나)를 더한다. 연결 완료 안내가 그 사례의 제목으로 단추를 그리고, 누르면 사용 사례 탭의 「시작하기」 와 같은 길로 그 `prompt` 를 기본 대화에 보낸다. 바인딩이 준비되고 스킬이 빠지지 않았을 때만 누를 수 있다 |
@@ -35,7 +35,7 @@
 근거 파일의 주인은 사용자별 실행 공간 `/workspace` 다. 같은 사용자의 모든 에이전트가 같은 `/workspace` 를 쓴다(`sandbox.py` 의 `_sandbox_workspace` 가 주인 키 `u<사용자 번호>` 로 정한다). 그래서 기본 비서는 그 사용자의 근거 파일과 첨부를 자기 실행 공간에서 읽는다.
 Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않는다(스펙 DECISION6). 새 테이블과 컬럼은 없다.
 
-의존 방향은 지금과 같다. 커리어 플러그인은 Control Plane 을 부르지 않고, Control Plane 과 대시보드 plugin 은 manifest 칸으로만 플러그인을 안다([ADR-20261204 / connector-generic-connection](../../../../backend/docs/adr/ADR-20261204-connector-generic-connection.md), rule-65).
+의존 방향은 지금과 같다. 커리어 플러그인은 Control Plane 을 부르지 않고, Control Plane 과 대시보드 plugin 은 manifest 칸으로만 플러그인을 안다([ADR-20261204 / connector-generic-connection](../../../../connectors/docs/adr/ADR-20261204-connector-generic-connection.md), rule-65).
 
 ## 인터페이스와 데이터
 
@@ -189,7 +189,6 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 | [`connectors/README.md`](../../../../connectors/README.md) | `start_use_case` 칸, `agent_skills.sandbox_env` 가 전문 에이전트의 셸을 정한다는 문장, `sandbox_env` 의 `CLAUDE_PLUGIN_ROOT` 를 대시보드가 준다는 문장 | PR3, PR4 |
 | [`hermes/README.md`](../../../../hermes/README.md) | 「셸 실행 공간」 표의 `connector_root`, 대시보드 env 표의 `FOS_ASSISTANT_CONNECTOR_AGENT_ROOT` | PR3 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | 「chat_attachment」 의 `content_type` 값 | PR2 |
-| [ADR-20261120 / plugin-agent-skills](../../../../hermes/docs/adr/ADR-20261120-plugin-agent-skills.md) | 「실행기는 운영이 붙인다」 부분을 새 ADR 이 대체한다는 줄 | 이 PR |
 | [ADR-20261008 / default-toolsets](../../../adr/ADR-20261008-default-toolsets.md) | 「사용자가 만드는 에이전트는 이 설정을 쓰지 않는다」 에 선언한 플러그인의 전문 에이전트 예외를 새 ADR 로 둔다는 개정 줄 | 이 PR |
 | [ADR-091](../../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md) | 같은 저장과 권한 규칙을 문서 첨부에도 쓴다는 개정 줄 | 이 PR |
 | `backend/quality/src/main/resources/quality/bundles/career-evidence.json` | 새 묶음과 문서 첨부와 원문 전달 문항 | PR1, PR2 |
@@ -216,7 +215,7 @@ LinkedIn·원티드 반영은 [profile-browser-sync 설계](../../browser/profil
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 플러그인 설치본을 대시보드 plugin 이 붙인다 | architecture | [ADR-20261201 / plugin-sandbox-mount](../../../../hermes/docs/adr/ADR-20261201-plugin-sandbox-mount.md). [ADR-20261120 / plugin-agent-skills](../../../../hermes/docs/adr/ADR-20261120-plugin-agent-skills.md) 의 한 부분을 대체한다 | `hermes/README.md` 「셸 실행 공간」, `sandbox.py` |
+| 플러그인 설치본을 대시보드 plugin 이 붙인다 | architecture | [ADR-20261201 / plugin-sandbox-mount](../../../../connectors/docs/adr/ADR-20261201-plugin-sandbox-mount.md) | `hermes/README.md` 「셸 실행 공간」, `sandbox.py` |
 | 선언한 플러그인의 전문 에이전트를 셸과 함께 만든다 | architecture | [ADR-20261201 / specialist-sandbox](../../../adr/ADR-20261201-specialist-sandbox.md). 관리자 등급 도구를 사람의 고르기 없이 켜는 예외다 | `agent-team.md` 「전문 에이전트 만들기」 |
 | 문서 첨부 | domain-policy | 필요 없음. ADR-091 의 저장과 권한 규칙을 그대로 쓰고 형식만 넓힌다. 개정 줄만 단다 | `attachment.md` |
 | 시작 단추 | architecture | 필요 없음. 기존 `use_cases` 와 사용 사례 탭의 길을 쓴다 | `connectors/README.md` |

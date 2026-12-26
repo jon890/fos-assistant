@@ -215,7 +215,7 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 - 코드가 정하는 것은 위 안전 경계와 모델이 판단할 재료를 모으는 일이다. 로그인에는 금융 호스트 목록이 없고, 금융 사이트의 로그인 값도 다른 사이트와 같은 기준으로 저장한다.
 - 서버는 모델이 낸 판단을 자기 규칙(주소 변화, 화면의 입력 칸 값)으로 다시 판정해 덮어쓰지 않는다(사용자 결정 2026-12-14). 모델 판단이 틀릴 수 있으면 다음 화면을 다시 모델에 보여 판단하게 한다. 반례는 로그인에서 "로그인 주소를 벗어나면 끝" 으로 보고 모델 판단을 건너뛰던 규칙과, 모델이 끝이라고 본 뒤 작업 탭을 다시 열어 그 결과로 판단을 뒤집던 확인이다.
 
-플러그인은 공식 API 호출을 연결하는 데 쓴다. 사용자 브라우저의 사이트 화면은 범용 도구와 작업 지식으로 다루고, 구매와 외부 게시의 안전 경계는 공통으로 적용한다. 화면 플러그인에서 옮기는 기준과 순서는 [ADR-20261213 / api-plugins-browser-playbooks](adr/ADR-20261213-api-plugins-browser-playbooks.md)와 [쇼핑 주문 스펙](features/connectors/shopping-order-by-model/spec.md)이 갖는다.
+플러그인은 공식 API 호출을 연결하는 데 쓴다. 사용자 브라우저의 사이트 화면은 범용 도구와 작업 지식으로 다루고, 구매와 외부 게시의 안전 경계는 공통으로 적용한다. 화면 플러그인에서 옮기는 기준과 순서는 [ADR-20261213 / api-plugins-browser-playbooks](../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md)와 [쇼핑 주문 스펙](features/connectors/shopping-order-by-model/spec.md)이 갖는다.
 
 **첫 실패에서 실행을 끝내지 않는다**(사용자 결정 2026-12-15, 2026-12-16). 서버는 실패 까닭을 구조화해 모델에 돌려준다. 모델은 그 까닭과 최신 상태를 보고 기다리거나 다음 행동을 골라 다시 시도한다. 서버는 횟수나 시간의 상한을 지킨다. 로그인 시도 상한은 3번이다.
 
@@ -235,7 +235,7 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 | 사용자의 AI credential | Hermes 쪽. provider API key 는 profile `.env` 에 둔다. OAuth 로그인은 profile 에 자기 `auth.json` 이 없으면 여러 profile 이 Hermes 루트의 것을 함께 쓴다([Hermes 의 OAuth credential](../hermes/docs/contract/extension-points.md#oauth-credential-은-여기서-빠진다)) |
 | profile 의 API server key | 운영 서버의 mode 600 파일. 파일 이름이 profile 이름이다 |
 | Hermes 대시보드를 부를 토큰 | Control Plane 의 환경 변수와 그 plugin 의 환경 변수 |
-| 운영 정기 작업이 재시작 조회를 부를 토큰 | Control Plane 의 환경 변수(`CONNECTOR_OPS_TOKEN`)와 운영 정기 작업 쪽([ADR-20261204 / connector-apply](adr/ADR-20261204-connector-apply.md)) |
+| 운영 정기 작업이 재시작 조회를 부를 토큰 | Control Plane 의 환경 변수(`CONNECTOR_OPS_TOKEN`)와 운영 정기 작업 쪽([ADR-20261204 / connector-apply](../connectors/docs/adr/ADR-20261204-connector-apply.md)) |
 | 웹과 Control Plane 이 나눠 가지는 HMAC 비밀값 | 두 서비스의 환경 변수 |
 | 사용자 본문을 감싸는 KEK | 운영 서버의 파일. 데이터베이스 백업과 다른 자리에 둔다([ADR-20261008 / data-encryption](../backend/docs/adr/ADR-20261008-data-encryption.md)). Hermes 에는 주지 않는다. 주면 Hermes 의 플러그인과 셸이 대화와 기억까지 풀 수 있다 |
 | 사용자별·그룹별 데이터 key | `user_data_key` 에 KEK 로 감싼 채로 둔다. 그룹 key 는 그룹 기억을 암호화한다([ADR-20261103 / memory-encryption](../backend/docs/adr/ADR-20261103-memory-encryption.md)). 푼 key 는 Control Plane 메모리에만 있다 |
@@ -256,9 +256,9 @@ profile key 와 AI credential 은 아직 운영 서버의 파일과 Hermes 쪽�
 
 요청 record 의 문자열 표현, 외부 오류, 로그와 응답에 비밀 원문을 남기지 않는다.
 `connector_action` 은 도구 호출마다의 판정과 승인 줄을 저장한다. 인자 원문은 승인 줄에만 두고 주인에게만 보인다. 관리자 목록에는 넣지 않는다.
-실패한 도구 호출의 인자만 비밀값, 토큰 모양, 식별자, 개인 식별 값 형식을 가린 값으로 실행 기록(`execution_event.failed_arguments`)과 Control Plane 로그의 실패 한 줄에 남긴다(사용자 결정 2026-12-14). 플러그인이 비밀 인자를 선언한 도구는 이 두 곳과 작업 기록에 값을 모두 가린 인자의 모양만 남긴다. 실패한 플러그인 도구의 선언을 찾지 못하면 인자를 통째로 가린다([ADR-20261225 / plugin-secret-arguments](adr/ADR-20261225-plugin-secret-arguments.md)). 원문은 어디에도 남기지 않는다. 규칙은 [실행 추적 설계](features/agent/run-trace/design.md) 의 "실패한 호출의 인자" 가 갖는다.
+실패한 도구 호출의 인자만 비밀값, 토큰 모양, 식별자, 개인 식별 값 형식을 가린 값으로 실행 기록(`execution_event.failed_arguments`)과 Control Plane 로그의 실패 한 줄에 남긴다(사용자 결정 2026-12-14). 플러그인이 비밀 인자를 선언한 도구는 이 두 곳과 작업 기록에 값을 모두 가린 인자의 모양만 남긴다. 실패한 플러그인 도구의 선언을 찾지 못하면 인자를 통째로 가린다([ADR-20261225 / plugin-secret-arguments](../connectors/docs/adr/ADR-20261225-plugin-secret-arguments.md)). 원문은 어디에도 남기지 않는다. 규칙은 [실행 추적 설계](features/agent/run-trace/design.md) 의 "실패한 호출의 인자" 가 갖는다.
 
-**칸 값의 원본은 `connector_connection` 의 암호문 칸이다.** 주인의 데이터 key 로 감싸 둔다([ADR-20261202 / connector-secrets](adr/ADR-20261202-connector-secrets.md), [사용자 비밀값 보관 설계](features/platform/user-secret-store/design.md)).
+**칸 값의 원본은 `connector_connection` 의 암호문 칸이다.** 주인의 데이터 key 로 감싸 둔다([ADR-20261202 / connector-secrets](../connectors/docs/adr/ADR-20261202-connector-secrets.md), [사용자 비밀값 보관 설계](features/platform/user-secret-store/design.md)).
 중계 대상이 아닌 원격 플러그인(칸이 없거나 카탈로그가 원격 선언을 내지 않음)의 사본만 Hermes 쪽에 남는다. 대시보드 plugin 은 옛 보관 파일과 OAuth 파일을 쓰지도 읽지도 않는다.
 
 | 어디 | 무엇 | 언제 지워지는가 |

@@ -457,7 +457,7 @@ Java HTTP parser 검사는 이 공유 표본부터 쓴다.
 | 모든 사건의 `run_id`, `timestamp` | 있다 |
 | 정책 hook 이 막은 호출 | 시작도 완료도 오지 않는다. Control Plane 이 막은 호출은 Control Plane 이 대신 줄을 넣는다([실행 추적의 막힌 도구 호출](../../../docs/features/agent/run-trace/flow.md#막힌-도구-호출)) |
 
-외부 서비스의 글이 실행 기록과 화면에 남지 않게 Control Plane 이 붙은 서버의 도구 내용을 통째로 가린다([ADR-20261204 / connector-binding](../../../docs/adr/ADR-20261204-connector-binding.md)).
+외부 서비스의 글이 실행 기록과 화면에 남지 않게 Control Plane 이 붙은 서버의 도구 내용을 통째로 가린다([ADR-20261204 / connector-binding](../../../connectors/docs/adr/ADR-20261204-connector-binding.md)).
 도구 이름, 걸린 시간, 실패 여부만 남는다.
 
 **사건은 우리가 `GET /v1/runs/{run_id}/events` 를 열어야 받는다.**

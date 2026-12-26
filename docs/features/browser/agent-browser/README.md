@@ -2,7 +2,7 @@
 
 상태: 구현됨
 
-사용자가 로그인한 「내 브라우저」 에서 에이전트가 탭을 정리하고 화면을 읽으며, 승인받은 화면에서 양식과 글 초안을 채우는 기능이다. 요구와 결정은 [스펙](spec.md), 모듈 경계와 단계별 설계는 [설계](design.md), 결정의 근거는 [ADR-20261128 / agent-browser](../../../adr/ADR-20261128-agent-browser.md) 가 갖는다. 플러그인이 화면 탐색을 이 도구에 넘기고 안전 경계만 맡는 방향은 [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 가 갖는다.
+사용자가 로그인한 「내 브라우저」 에서 에이전트가 탭을 정리하고 화면을 읽으며, 승인받은 화면에서 양식과 글 초안을 채우는 기능이다. 요구와 결정은 [스펙](spec.md), 모듈 경계와 단계별 설계는 [설계](design.md), 결정의 근거는 [ADR-20261128 / agent-browser](../../../adr/ADR-20261128-agent-browser.md) 가 갖는다. 플러그인이 화면 탐색을 이 도구에 넘기고 안전 경계만 맡는 방향은 [ADR-20261213 / api-plugins-browser-playbooks](../../../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md) 가 갖는다.
 
 covers: `docs/features/browser/agent-browser/spec.md`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpBrowserTabTools.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpBrowserTabCalls.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/port/BrowserTabRequests.java`, `backend/core/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRequester.java`, `backend/core/src/main/java/com/bifos/assistant/connector/action/application/BrowserTabRunners.java`, `backend/core/src/main/java/com/bifos/assistant/connector/action/application/BrowserPageActRunner.java`, `backend/core/src/main/java/com/bifos/assistant/browser/application/BrowserPageActs.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpBrowserActPlan.java`, `backend/core/src/main/java/com/bifos/assistant/runtime/application/BrowserToolSites.java`, `browser-image/service/page-*.ts`
 
@@ -29,4 +29,4 @@ covers: `docs/features/browser/agent-browser/spec.md`, `backend/core/src/main/ja
   - 관리자 화면에서 사이트 하나를 더한 뒤 그 사이트를 여는 요청이 막히는지, 도구 줄과 실행 기록에 호스트 이름만 보이는지 본다
 - 2026-11-30 운영 확인에서 네이버 첫 화면의 `browser_page_read` 가 오류로 끝났다. 원인은 확인 중이다.
 - 배포 뒤 LinkedIn 이 아닌 공개 페이지에서 접힌 글 펼치기, 링크로 옮기기, 탭 열기·닫기가 카드 없이 되는지 본다.
-- 네이버 쇼핑 화면 탐색은 [기본 비서의 브라우저 쇼핑](../../connectors/shopping-order-by-model/README.md)이 맡는다. 커리어 플러그인의 화면 탐색 전환은 해당 기능에서 다룬다. 순서는 [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 의 「옮길 순서의 방향」 이 갖는다.
+- 네이버 쇼핑 화면 탐색은 [기본 비서의 브라우저 쇼핑](../../connectors/shopping-order-by-model/README.md)이 맡는다. 커리어 플러그인의 화면 탐색 전환은 해당 기능에서 다룬다. 방향은 [ADR-20261213 / api-plugins-browser-playbooks](../../../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md) 가 갖는다.

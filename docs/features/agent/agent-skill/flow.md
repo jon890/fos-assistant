@@ -77,7 +77,7 @@ flowchart TD
 역할을 격리하거나 나눠야 할 때만 일반 에이전트를 하나 더 만들어 그쪽에만 붙이고, 다른 에이전트는 `agent_delegate` 로 그 에이전트에 맡긴다.
 플러그인을 위한 특별한 에이전트 종류는 만들지 않는다.
 
-1. **터미널이나 파일 계열 도구가 켜진 에이전트에는 외부 글이 들어오는 플러그인(예: 메일)를 붙이지 않기를 권한다.** 실행 공간을 적용하지 않은 profile 에서는 외부 글의 숨은 지시가 모델을 속여 승인 카드를 비켜 갈 수 있다. 실행 공간을 적용한 profile 에서도 읽은 글을 셸이 인터넷으로 보낼 수 있다. 근거는 [ADR-20261204 / connector-binding](../../../adr/ADR-20261204-connector-binding.md) 의 "감당할 것" 이고, 붙이는 화면의 위험 안내도 같은 근거로 띄운다
+1. **터미널이나 파일 계열 도구가 켜진 에이전트에는 외부 글이 들어오는 플러그인(예: 메일)를 붙이지 않기를 권한다.** 실행 공간을 적용하지 않은 profile 에서는 외부 글의 숨은 지시가 모델을 속여 승인 카드를 비켜 갈 수 있다. 실행 공간을 적용한 profile 에서도 읽은 글을 셸이 인터넷으로 보낼 수 있다. 근거는 [ADR-20261204 / connector-binding](../../../../connectors/docs/adr/ADR-20261204-connector-binding.md) 의 "감당할 것" 이고, 붙이는 화면의 위험 안내도 같은 근거로 띄운다
 2. **붙인 플러그인의 도구 정의 때문에 입력이 크게 늘면 나눈다.** 도구 정의는 그 에이전트의 모든 turn 에 들어간다. 에이전트 상세의 연결 목록이 보이는 도구 수를 기준으로 삼는다
 3. **그룹에 공개할 에이전트는 따로 둔다.** 연결은 비공개 에이전트에만 붙고, 연결이 붙은 에이전트는 그룹에 공개하지 못한다
 4. **성격, Memory, 대화 맥락을 따로 두고 싶을 때 나눈다**
@@ -168,7 +168,7 @@ flowchart TD
 기존 그룹 공개 에이전트(주인이 없는 것 포함)에는 PR2 배포 때 같은 칸에 셸, 파일, 코드 실행만 한 번 더한다. 다시 시도 작업은 그룹 공개 에이전트에서 기다리는 사진 계열은 켜지 않고 버린다.
 기본 비서의 "그림 만들기" 를 Control Plane 이 스스로 켜고 다시 시도하는 규칙은 [비서가 만든 이미지](../../chat/generated-image/flow.md) 의 "기본 비서에 켜기" 가 갖는다.
 
-- 쓸 때는 켤 toolset 과 Control Plane MCP `fos-assistant`, 그 에이전트에 붙은 플러그인 서버 이름으로 `platform_toolsets.api_server` 를 통째로 쓴다. 대시보드 plugin 은 허용 목록 밖의 이름과 플러그인 서버 이름이 빠진 목록을 거절한다([ADR-20261204 / connector-binding](../../../adr/ADR-20261204-connector-binding.md)). `agent.disabled_toolsets` 는 모든 platform 에 적용되므로 보내지 않는다
+- 쓸 때는 켤 toolset 과 Control Plane MCP `fos-assistant`, 그 에이전트에 붙은 플러그인 서버 이름으로 `platform_toolsets.api_server` 를 통째로 쓴다. 대시보드 plugin 은 허용 목록 밖의 이름과 플러그인 서버 이름이 빠진 목록을 거절한다([ADR-20261204 / connector-binding](../../../../connectors/docs/adr/ADR-20261204-connector-binding.md)). `agent.disabled_toolsets` 는 모든 platform 에 적용되므로 보내지 않는다
 - 화면은 바꾼 도구 하나와 켤지 끌지만 보낸다(`PUT …/tools/{name}/enabled`). 나머지는 서버가 에이전트 행을 잠근 뒤 읽은 상태를 그대로 쓴다. 그래서 오래 열어 둔 화면이 다른 곳에서 끈 도구를 다시 켜지 않는다. 목록 전체를 받는 `PUT …/tools` 는 로컬 스택 준비와 E2E 처럼 전체를 정하는 곳이 쓴다
 - 쓴 뒤 공유 listener 로 내장 도구를 다시 읽어 요청과 비교한다. 이 응답에는 MCP 서버 이름이 없어 Control Plane MCP 는 비교하지 않는다. 대시보드 목록의 `enabled` 는 CLI 기준이라 쓰지 않는다
 - 그룹 공개에서 막는 toolset 은 `AgentToolPolicy` 의 `PRIVATE_ONLY_TOOLSETS` 다. 사진 계열(사진 읽기, 그림 만들기, 영상 만들기)과 실행 공간 밖 위험 도구(`browser`, `computer_use`, `session_search`)다. 셸 계열은 그룹 공개에서도 켠다. 꺼진 에이전트의 공개 범위 변경은 검사하지 않고 켤 때 검사한다. 목록을 읽지 못하면 변경하지 않는다

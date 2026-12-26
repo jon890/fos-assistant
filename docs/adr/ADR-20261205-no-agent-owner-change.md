@@ -4,7 +4,7 @@
 - Date: 2026-12-05
 - **decision-type**: `domain-policy`
 - **areas**: `security`
-- [ADR-20261203 / open-tool-tiers](ADR-20261203-open-tool-tiers.md) 의 "주인을 바꿀 수 있고 새 주인의 공간으로 다시 저장한다" 를 대체한다. [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 주인 바꾸기 금지와 [ADR-20261204 / connector-binding](ADR-20261204-connector-binding.md) 의 연결 붙은 에이전트 주인 변경 금지는 주인 바꾸기가 없어져 따로 지킬 일이 없어졌다.
+- [ADR-20261203 / open-tool-tiers](ADR-20261203-open-tool-tiers.md) 의 "주인을 바꿀 수 있고 새 주인의 공간으로 다시 저장한다" 를 대체한다. [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 주인 바꾸기 금지와 [ADR-20261204 / connector-binding](../../connectors/docs/adr/ADR-20261204-connector-binding.md) 의 연결 붙은 에이전트 주인 변경 금지는 주인 바꾸기가 없어져 따로 지킬 일이 없어졌다.
 
 ### 결정
 

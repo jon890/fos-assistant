@@ -6,7 +6,7 @@
 
 ### 결정
 
-토스증권 플러그인의 조회 도구는 계좌의 보유 종목, 주문 가능 금액, 주문과 거래 내역까지 모두 `READ` 이고 호출마다 승인받지 않는다. 연결 확인과 바인딩 제한은 `single_binding: true`, `sandbox_required: true` 다([ADR-20261008 / connector-binding-guards](../../../../docs/adr/ADR-20261008-connector-binding-guards.md)).
+토스증권 플러그인의 조회 도구는 계좌의 보유 종목, 주문 가능 금액, 주문과 거래 내역까지 모두 `READ` 이고 호출마다 승인받지 않는다. 연결 확인과 바인딩 제한은 `single_binding: true`, `sandbox_required: true` 다([ADR-20261008 / connector-binding-guards](../../../docs/adr/ADR-20261008-connector-binding-guards.md)).
 
 토스증권 키에는 권한 범위가 없어 조회만 하는 연결의 키로도 주문할 수 있다. 그래서 키가 셸에 닿지 않게 실행 공간을 요구한다.
 

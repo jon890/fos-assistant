@@ -56,8 +56,8 @@ flowchart TD
 | --- | --- | --- |
 | 1 부탁 | 화면 | [대화](../features/chat/chat/README.md) |
 | 2 플러그인 먼저 고르기 | Hermes | [대화로 하는 서비스 연결의 대화의 사이트 연결](../features/connectors/chat-service-connection/flow.md#대화의-사이트-연결) |
-| 3 플러그인 도구와 화면 탐색 넘기기 | 플러그인 | [플러그인 연결의 플러그인 코드의 범위](../features/connectors/connector/flow.md#플러그인-코드의-범위), [ADR-20261129 / plugin-safety-boundary](../adr/ADR-20261129-plugin-safety-boundary.md) |
-| 4 플러그인이 맡는 사이트 | Control Plane, 화면 | [대화로 하는 서비스 연결의 플러그인 연결 칸 카드](../features/connectors/chat-service-connection/flow.md#플러그인-연결-칸-카드), [ADR-20261203 / plugin-owned-sites](../adr/ADR-20261203-plugin-owned-sites.md) |
+| 3 플러그인 도구와 화면 탐색 넘기기 | 플러그인 | [플러그인 연결의 플러그인 코드의 범위](../features/connectors/connector/flow.md#플러그인-코드의-범위), [ADR-20261213 / api-plugins-browser-playbooks](../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md) |
+| 4 플러그인이 맡는 사이트 | Control Plane, 화면 | [대화로 하는 서비스 연결의 플러그인 연결 칸 카드](../features/connectors/chat-service-connection/flow.md#플러그인-연결-칸-카드), [맡는 사이트 규칙](../features/connectors/chat-service-connection/README.md#정한-규칙) |
 | 5 내 브라우저 도구 | Hermes, Control Plane | [에이전트의 내 브라우저 조작 흐름의 도구](../features/browser/agent-browser/flow.md#도구), [ADR-20261128 / agent-browser](../adr/ADR-20261128-agent-browser.md) |
 | 6 스위치, 차례, 켜기 | Control Plane | [에이전트의 내 브라우저 조작 흐름의 켜기 스위치](../features/browser/agent-browser/flow.md#켜기-스위치), [사용자 브라우저 흐름](../features/browser/user-browser/flow.md), [ADR-20261007 / user-browser](../adr/ADR-20261007-user-browser.md) |
 | 7 읽기와 조작 | Control Plane | [에이전트의 내 브라우저 조작 흐름의 도구](../features/browser/agent-browser/flow.md#도구) |

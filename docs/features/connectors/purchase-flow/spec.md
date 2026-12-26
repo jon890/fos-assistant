@@ -397,4 +397,4 @@
 
 ## 결정 기록 연결
 
-[구매 승인 경계](../../../adr/ADR-20261214-purchase-last-choice.md)에 기존 결제 권한과 새 선택의 구분을 남긴다. 사이트별 판단과 공통 보호를 나누는 근거는 [플러그인과 작업 지식](../../../adr/ADR-20261213-api-plugins-browser-playbooks.md)이 갖는다.
+[구매 승인 경계](../../../adr/ADR-20261214-purchase-last-choice.md)에 기존 결제 권한과 새 선택의 구분을 남긴다. 사이트별 판단과 공통 보호를 나누는 근거는 [플러그인과 작업 지식](../../../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md)이 갖는다.
