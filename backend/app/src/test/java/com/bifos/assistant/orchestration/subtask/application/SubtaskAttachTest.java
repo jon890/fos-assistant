@@ -12,7 +12,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,14 +37,6 @@ class SubtaskAttachTest {
     JdbcTemplate jdbc;
 
     private final Long userId = NEXT_ID.incrementAndGet();
-
-
-    /** 붙인 실행은 {@code RUNNING} 으로 남는다. 도는 하위 작업 실행이 없어지기를 기다리는 다른 검사가 멈추지 않게 만든 줄을 지운다. */
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM delegated_subtask WHERE user_id = ?", userId);
-        jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", userId);
-    }
 
 
     @Test

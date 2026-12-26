@@ -93,6 +93,8 @@ export function useComposerOutgoing({
     let succeeded = false;
     /** 하루 정리로 지워 보내기에서 뺀 첨부다. 실패해 되돌릴 때도 다시 넣지 않는다(attachment 스펙 REQ7) */
     let gone: number[] = [];
+    /** 하루 한도를 다 써 글이 입력창으로 돌아갔다. 첨부도 말풍선 대신 입력창에 되돌린다 */
+    let returned = false;
     try {
       const attachments = message.items.map((item) => ({
         id: item.attachmentId!,
@@ -110,9 +112,14 @@ export function useComposerOutgoing({
         message.text,
         attachments,
         message.reply,
-        (ids) => {
-          gone = ids;
-          if (mountedRef.current) setPickNotice(GONE_ATTACHMENT_NOTICE);
+        {
+          onAttachmentsGone: (ids) => {
+            gone = ids;
+            if (mountedRef.current) setPickNotice(GONE_ATTACHMENT_NOTICE);
+          },
+          onReturned: () => {
+            returned = true;
+          },
         },
       );
     } finally {
@@ -127,7 +134,10 @@ export function useComposerOutgoing({
           (succeeded || !mountedRef.current || !kept.includes(item))
         )
           URL.revokeObjectURL(item.previewUrl);
-      if (
+      if (returned && mountedRef.current) {
+        itemsRef.current = [...kept, ...itemsRef.current];
+        setItems(itemsRef.current);
+      } else if (
         !succeeded &&
         mountedRef.current &&
         (message.text !== "" || kept.length > 0)
@@ -147,6 +157,8 @@ export function useComposerOutgoing({
     mountedRef,
     publish,
     setPickNotice,
+    itemsRef,
+    setItems,
   ]);
 
   function trySend() {

@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.delegation.application;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -97,7 +98,7 @@ public class ChildExecutionRunner {
         Consumer<AgentExecution> onStarted,
         BiConsumer<AgentExecution, String> onSubmitted,
         BooleanSupplier cancelled) {
-        return delegate(user, conversation, parent, agent, RunInput.of(task), delegationKey, RunSession.fresh(), onStarted, onSubmitted, cancelled, RunOrigin.INHERITED).result();
+        return delegate(user, conversation, parent, agent, RunInput.of(task), delegationKey, RunSession.fresh(), onStarted, onSubmitted, cancelled, RunOrigin.INHERITED, StartKind.PART_OF_RUN).result();
     }
 
 
@@ -107,6 +108,7 @@ public class ChildExecutionRunner {
      * 의 DECISION4). 압축으로 Hermes 가 다른 session 을 돌려주면 부르는 쪽이 기억하도록 그 session 을 함께 돌려준다.
      *
      * @param known 부모와 상관없이 부르는 쪽이 아는 출처. 거짓인 값은 부모의 값을 물려받는다
+     * @param kind 하루 한도를 볼지 정하는 시작 종류
      */
     public AgentRun delegate(
         CurrentUser user,
@@ -119,7 +121,8 @@ public class ChildExecutionRunner {
         Consumer<AgentExecution> onStarted,
         BiConsumer<AgentExecution, String> onSubmitted,
         BooleanSupplier cancelled,
-        RunOrigin known) {
+        RunOrigin known,
+        StartKind kind) {
         return runner.run(
             user,
             conversation,
@@ -137,7 +140,8 @@ public class ChildExecutionRunner {
             false,
             false,
             null,
-            known);
+            known,
+            kind);
     }
 
 
@@ -149,6 +153,7 @@ public class ChildExecutionRunner {
      *
      * @param agent {@link #startableAgent} 를 지난 에이전트
      * @param known 부르는 쪽이 아는 출처. 이어받을 부모가 없어 평가인지도 이 값이 정한다. 질문을 올린 뒤 재개하는 일은 {@code unattended} 가 거짓이어도 참일 수 있다
+     * @param kind 하루 한도를 볼지 정하는 시작 종류
      */
     public AgentRun runUnparented(
         CurrentUser user,
@@ -164,10 +169,11 @@ public class ChildExecutionRunner {
         BooleanSupplier cancelled,
         boolean memoryReadOnly,
         Long resumedGrandchildOf,
-        RunOrigin known) {
+        RunOrigin known,
+        StartKind kind) {
         // tier 는 예약 작업이 고른 모델 단계다. 없으면 대화의 선택으로 돈다. 예약 작업의 실행은 사용자 기본 범주로 돈다(unattended)
         return runner.run(
             user, conversation, agent, input, null, null, session, onStarted, onSubmitted, cancelled, ASK_INSTRUCTION, delegationKey, tier,
-            unattended, memoryReadOnly, resumedGrandchildOf, known);
+            unattended, memoryReadOnly, resumedGrandchildOf, known, kind);
     }
 }

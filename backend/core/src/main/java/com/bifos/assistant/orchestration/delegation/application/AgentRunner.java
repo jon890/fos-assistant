@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.delegation.application;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.orchestration.delegation.application.dto.PickedModel;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
@@ -126,7 +127,7 @@ public class AgentRunner {
         String instructionAddition,
         DelegationKey delegationKey) {
         return run(user, conversation, agent, input, parentExecutionId, rootExecutionId, session, onStarted, onSubmitted, cancelled,
-            instructionAddition, delegationKey, null, false, false, null, new RunOrigin(parentExecutionId == null, false, false));
+            instructionAddition, delegationKey, null, false, false, null, new RunOrigin(parentExecutionId == null, false, false), StartKind.PART_OF_RUN);
     }
 
 
@@ -135,6 +136,7 @@ public class AgentRunner {
      * 실행이 작업의 모델 단계를 쓰게 한다(single-chat-ui 설계 DECISION27).
      *
      * @param known 부르는 쪽이 아는 출처. 부모가 있으면 부모의 값과 함께 보고 하나라도 참이면 참이다
+     * @param kind 부르는 쪽이 아는 시작 종류. 평가이거나 자기 구독 부모가 맡긴 일이면 여기서 바꾼다
      */
     public AgentRun run(
         CurrentUser user,
@@ -153,7 +155,8 @@ public class AgentRunner {
         boolean unattended,
         boolean memoryReadOnly,
         Long resumedGrandchildOf,
-        RunOrigin known) {
+        RunOrigin known,
+        StartKind kind) {
         Instant requestReceivedAt = clock.instant();
         RunSession runSession = conversation == null ? session : session.inQualityRunOf(conversation.hermesRootSessionId());
         Optional<ProactiveCheck> check = rootExecutionId == null ? Optional.empty() : proactiveChecks.findByRootExecutionId(rootExecutionId);
@@ -177,11 +180,11 @@ public class AgentRunner {
             viewOnly);
         StartedModelExecution<ChildStart> started;
         try {
-            started = modelExecutionStart.start(user, agent,
+            started = modelExecutionStart.start(user, agent, startKind(kind, known, parentExecutionId),
                 current -> resolveModel(user, conversation, current, parentExecutionId, input.picked(), tier, unattended),
-                (current, resolved) -> new ChildStart(current, startExecution(
+                (current, resolved, quota) -> new ChildStart(current, startExecution(
                     user, conversation, current, parentExecutionId, rootExecutionId,
-                    snapshot.withQuotaScope(resolved.quotaScope(known.evaluation())),
+                    snapshot.withQuotaScope(quota),
                     resolved.choice(), runSession.correlationSessionId(), delegationKey, resolved.tier(), requestReceivedAt, resumedGrandchildOf)));
         } catch (ModelResolutionFailure failure) {
             AgentExecution execution = startExecution(user, conversation, agent, parentExecutionId, rootExecutionId,
@@ -312,6 +315,19 @@ public class AgentRunner {
         } catch (RuntimeException ex) {
             log.warn("실패로 끝내는 실행의 Hermes run 을 멈추지 못했다 executionId={} runId={}", execution.id(), runId, ex);
         }
+    }
+
+
+    /** 자기 구독으로 도는 부모가 맡긴 일은 공용으로 갈 차례에 한도를 보므로 공용 부모가 맡긴 일과 나눈다. */
+    private StartKind startKind(StartKind kind, RunOrigin known, Long parentExecutionId) {
+        if (known.evaluation()) {
+            return StartKind.EVALUATION;
+        }
+        if (kind != StartKind.PART_OF_RUN || parentExecutionId == null) {
+            return kind;
+        }
+        QuotaScope parent = executionRepository.findById(parentExecutionId).map(AgentExecution::quotaScope).orElse(null);
+        return parent == QuotaScope.PERSONAL ? StartKind.DELEGATED_FROM_PERSONAL : kind;
     }
 
 

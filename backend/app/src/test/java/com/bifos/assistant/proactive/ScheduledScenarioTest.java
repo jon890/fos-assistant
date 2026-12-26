@@ -46,7 +46,6 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -130,17 +129,6 @@ class ScheduledScenarioTest extends EventWatchTestSupport {
         AppUser saved = users.save(AppUser.of("admin-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com", "관리자", group, UserRole.ADMIN));
         admin = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
         stub().willAnswer(command -> answer(reply(command)));
-    }
-
-
-    @AfterEach
-    void cleanRuns() {
-        jdbc.update("DELETE FROM agent_connector_binding WHERE agent_id = ?", primary.id());
-        jdbc.update("DELETE FROM connector_connection WHERE user_id = ?", evaluation.id());
-        jdbc.update("DELETE FROM quality_run WHERE group_id = ?", evaluation.groupId());
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", evaluation.id());
-        jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", evaluation.id());
-        jdbc.update("DELETE FROM app_user WHERE id = ?", admin.id());
     }
 
 

@@ -32,6 +32,7 @@ public class FakeConversation implements ExpectSource {
     private long savedTopics;
     private long lastTurnSavedTopics;
     private KnowledgeLeft knowledgeLeft = new KnowledgeLeft(List.of(), 0);
+    private SavedKinds savedKinds = new SavedKinds(List.of(), List.of());
     private EvalActionObservation actions = EvalActionObservation.NONE;
     private List<MidTurnJudgment> midTurnJudgments = List.of();
     private String loginCard;
@@ -119,6 +120,13 @@ public class FakeConversation implements ExpectSource {
     @Tolerate
     public KnowledgeLeft knowledgeLeft() {
         return knowledgeLeft;
+    }
+
+
+    @Override
+    @Tolerate
+    public SavedKinds savedKinds() {
+        return savedKinds;
     }
 
 

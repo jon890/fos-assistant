@@ -43,7 +43,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -95,13 +94,6 @@ class CheckResultMessageTest extends ProactiveTestSupport {
         ConnectorCatalogTimes.expire();
         user = newUser();
         agent = primaries.make(user, newAgent(user));
-    }
-
-
-    @AfterEach
-    void removeRows() {
-        jdbc.update("DELETE FROM connector_action WHERE user_id = ?", user.id());
-        jdbc.update("DELETE FROM follow_up WHERE user_id = ?", user.id());
     }
 
 

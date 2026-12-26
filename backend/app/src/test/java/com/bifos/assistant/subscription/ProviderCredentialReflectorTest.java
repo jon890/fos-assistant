@@ -29,6 +29,7 @@ import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.dto.PersonalModelsChanged;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
@@ -337,12 +338,12 @@ class ProviderCredentialReflectorTest {
         // 요청이 비공개일 때 에이전트를 읽었고, 실행을 시작하기 전에 공개됐다.
         lifecycle.changeVisibility(user, first.code(), AgentVisibility.GROUP);
 
-        var started = modelExecutionStart.start(user, first, agent -> {
+        var started = modelExecutionStart.start(user, first, StartKind.NEW_REQUEST, agent -> {
             if (agent.visibility() == AgentVisibility.GROUP) {
                 return sharedModel;
             }
             return personal;
-        }, (agent, model) -> {
+        }, (agent, model, scope) -> {
             assertThat(agent.visibility()).isEqualTo(AgentVisibility.GROUP);
             assertThat(model).isEqualTo(sharedModel);
             return execution(agent, ExecutionStatus.RUNNING);
@@ -367,7 +368,7 @@ class ProviderCredentialReflectorTest {
         ResolvedModelTier personal = new ResolvedModelTier(
             ModelChoice.of("personal-sub-provider", "m1", null), ModelTier.MEDIUM, PROVIDER);
 
-        var started = modelExecutionStart.start(user, first, agent -> personal, (agent, model) -> {
+        var started = modelExecutionStart.start(user, first, StartKind.NEW_REQUEST, agent -> personal, (agent, model, scope) -> {
             AgentExecution running = execution(agent, ExecutionStatus.RUNNING);
             assertThatThrownBy(() -> lifecycle.changeVisibility(user, agent.code(), AgentVisibility.GROUP))
                 .isInstanceOf(ApiException.class)

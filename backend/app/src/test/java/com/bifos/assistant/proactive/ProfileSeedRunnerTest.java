@@ -35,7 +35,6 @@ import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -87,13 +86,6 @@ class ProfileSeedRunnerTest extends ProactiveTestSupport {
         when(connector.readToolGuard(anyString())).thenReturn(true);
         user = newUser();
         primaries.make(user, newAgent(user));
-    }
-
-
-    @AfterEach
-    void cleanSeed() {
-        jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", user.id());
-        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", user.id());
     }
 
 

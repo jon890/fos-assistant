@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { fetchWithRetry, retryDelay } from "../../retry.ts";
+import { fetchWithRetry, retryDelay } from "../../core/runtime/retry.ts";
 
 test("429 대기 시간은 초와 HTTP 날짜를 읽고 기한보다 길면 다시 보내지 않는다", async () => {
   expect(retryDelay("2", 0)).toBe(2000);

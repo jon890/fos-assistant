@@ -8,7 +8,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * 응답 시간 테스트가 실행 줄과 결과 쪽 줄(맡긴 실행, 하위 에이전트 등록, 하위 작업, 전달 묶음, 도구 사건)을 표에 바로 넣는 도구다.
  *
- * <p>대화 흐름을 거치지 않고 결과 쪽 상태 조합을 만들려고 SQL 로 넣는다. 한 테스트의 줄은 {@code profile} 로 묶어 지운다.
+ * <p>대화 흐름을 거치지 않고 결과 쪽 상태 조합을 만들려고 SQL 로 넣는다. 한 테스트의 줄은 {@code profile} 로 묶는다.
  */
 final class ResponseTimeRows {
 
@@ -21,15 +21,6 @@ final class ResponseTimeRows {
     ResponseTimeRows(JdbcTemplate jdbc, String profile) {
         this.jdbc = jdbc;
         this.profile = profile;
-    }
-
-
-    void clear() {
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", profile);
-        jdbc.update("DELETE FROM hermes_session_binding WHERE profile_name = ?", profile);
-        jdbc.update("DELETE FROM delegated_subtask WHERE runtime_session_id = ?", profile);
-        jdbc.update("DELETE FROM result_delivery WHERE last_attempt_error_code = ?", profile);
-        jdbc.update("DELETE FROM agent_execution WHERE profile_name = ?", profile);
     }
 
 
