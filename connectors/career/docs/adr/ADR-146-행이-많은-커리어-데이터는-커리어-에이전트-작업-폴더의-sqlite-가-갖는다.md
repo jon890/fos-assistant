@@ -45,5 +45,5 @@
 - **날짜**: 2026-11-21, 행 단위 읽기와 쓰기는 2026-12-02
 - **status**: `accepted`
 - **정한 사람**: 사용자(저장 자리와 백업하지 않는 것)
-- **관련 코드**: [저장소 열기와 잠금](../../scripts/lib/career-store/database.ts), [테이블](../../scripts/lib/career-store/ddl.ts), [기준 버전](../../scripts/lib/career-store/context.ts), [공고 저장](../../scripts/lib/career-store/positions/collection-repository.ts)
+- **관련 코드**: [저장소 열기와 잠금](../../scripts/lib/career-store/database.ts), [테이블](../../scripts/lib/career-store/ddl.ts), [기준 버전](../../scripts/lib/career-store/context.ts), [공고 저장](../../scripts/lib/career-store/positions/)
 - **관련 문서**: [커리어 문서의 종류와 종합 추천 설계](../../../../docs/features/memory/career-doc-types/design.md)

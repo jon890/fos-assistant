@@ -86,7 +86,13 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | `/tasks/{id}` | 예약 작업 하나. 고치기, 멈추기와 다시 켜기, 지우기, 최근 실행 |
 | `/notifications` | 지난 알림. 기본 대화의 이름 옆 종 단추와 갈 곳 없는 푸시가 연다([`docs/features/chat/notifications/README.md`](../../docs/features/chat/notifications/README.md)) |
 | `/admin` | 관리자 영역의 첫 화면(요약). 그룹 전체의 최근 7일 실패와 이번 달 사용량 카드 둘. 카드마다 따로 읽는다([`docs/features/admin/admin-area/README.md`](../../docs/features/admin/admin-area/README.md)). 평가 전용 사용자는 두 카드의 합계에서 빠지고 사용량 카드에 「평가」 한 줄로 따로 보인다 |
-| `/admin/quality` | 품질. 첫 칸은 배포 뒤 확인 기록이다. 시각, 계기, 결과, 걸린 시간을 한 줄로, 펼치면 기능별 결과와 까닭을 보인다. 실패 기능은 남겨 둔 평가 대화의 실행 트리(`/admin/quality/executions/{id}`)로 잇는다. "확인 시작", "다시 확인". 둘째 칸은 평가 기록이다. 시각, 고른 묶음, 모델 단계, 결과, 걸린 시간을 한 줄로, 펼치면 묶음 결과와 문항 결과를 보이고, 남긴 대화(`/admin/quality/conversations/{publicId}`, 읽기 전용)와 실행 트리로 잇는다. "지금 돌리기" 는 묶음과 모델 단계를 고르는 작은 창이고, 도는 평가가 있으면 막힌다. 셋째 칸은 시나리오다. 목록에서 시나리오 하나를 골라 "시나리오 시작" 으로 돌리고, 실행을 최근 순으로 보인다. 펼치면 단계마다 상태와 까닭, 기대와 관측 요약을 보이고 남긴 대화로 잇는다. 제품 실패("실패")와 서버 재시작으로 끊긴 실행("끊김"), 판정이나 실행기 오류("실행 오류")를 나눠 보인다([`docs/features/admin/scenario-checks/README.md`](../../docs/features/admin/scenario-checks/README.md)). 평가 사용자가 없거나 덜 준비됐으면 "평가 사용자 준비" 칸을 보인다([`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md)) |
+| `/admin/quality` | 품질의 "막힌 곳" 탭. 맨 위에 도는 중인 평가의 묶음, 문항, 차례를 5초마다 읽어 보이고, 끝나면 그 평가로 가는 결과 줄로 바뀐다. 그 아래에 고른 기간(7, 14, 30, 90일)에 계속 막히는 문항을 맨 위에 보이고, 합계(통과율, 시간, 비용, 토큰), 막힌 까닭, 모델 표를 잇는다. 세는 일과 까닭 나누기는 서버가 하고 화면은 말만 붙인다([`docs/features/admin/admin-eval-service/design.md`](../../docs/features/admin/admin-eval-service/design.md)) |
+| `/admin/quality/runs` | 품질의 "실행 기록" 탭. 위 칸은 평가 기록이다. 시각, 고른 묶음, 모델 단계, 결과, 걸린 시간을 한 줄로 보이고, 누르면 평가 하나의 화면으로 간다. "지금 돌리기" 는 묶음과 모델 단계를 고르는 작은 창이고, 도는 평가가 있으면 막힌다. 아래 칸은 시나리오다. 목록에서 시나리오 하나를 골라 "시나리오 시작" 으로 돌리고, 실행을 최근 순으로 보인다. 펼치면 단계마다 상태와 까닭, 기대와 관측 요약을 보이고 남긴 대화로 잇는다. 제품 실패("실패")와 서버 재시작으로 끊긴 실행("끊김"), 판정이나 실행기 오류("실행 오류")를 나눠 보인다([`docs/features/admin/scenario-checks/README.md`](../../docs/features/admin/scenario-checks/README.md)). 평가 사용자가 없거나 덜 준비됐으면 "평가 사용자 준비" 칸을 보인다([`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md)) |
+| `/admin/quality/runs/{publicId}` | 평가 하나. 문항마다 까닭, 멈춘 차례와 하던 일, 지난번 결과와의 차이를 보이고, 펼치면 차례와 모델마다 쓴 양을 보인다. 채점 모델은 따로 나눈다. 도는 동안 5초마다 다시 읽는다. 남긴 대화(`/admin/quality/conversations/{publicId}`, 읽기 전용)와 실행 트리(`/admin/quality/executions/{id}`)로 잇는다. 차례를 저장하기 전의 옛 평가는 기록이 없다고 적는다 |
+| `/admin/quality/questions` | 품질의 "문항" 탭. 묶음을 고르면 문항과 마지막 결과를 보인다. 문항을 누르면 문항 하나의 화면으로 간다 |
+| `/admin/quality/questions/{bundle}/{question}` | 문항 하나. 마지막 결과(또는 `?run=` 으로 고른 평가의 결과)의 차례와 비용, 문항의 글과 기대, 최근 90일 결과 |
+| `/admin/quality/deploy-checks` | 품질의 "배포 뒤 확인" 탭. 시각, 계기, 결과, 걸린 시간을 한 줄로, 펼치면 기능별 결과와 까닭을 보인다. 실패 기능은 남겨 둔 평가 대화의 실행 트리(`/admin/quality/deploy-checks/executions/{id}`)로 잇는다. "확인 시작", "다시 확인", 확인에 쓰는 모델 |
+| `/admin/quality/operations` | 품질의 "운영 지표" 탭. 맡긴 일이 한 번에 끝난 비율, 공통 요령을 먼저 읽은 비율, 서버가 막은 플러그인 도구 |
 | `/admin/people` | 사용자 관리. 사람마다 오늘 쓴 금액과 하루 한도, 한도 변경([`docs/features/admin/usage-daily-quota/README.md`](../../docs/features/admin/usage-daily-quota/README.md)) |
 | `/admin/agents` | 그룹의 모든 에이전트와 운영 profile 등록 |
 | `/admin/agents/{code}` | 에이전트 하나의 관리. 일반 상세의 절에 「모델」, 「관리」 절이 더해진다 |
@@ -236,7 +242,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 └────────────────────────────┘
 ```
 
-메뉴는 "요약", "품질", "비용", "비서", "사용자와 자원" 다섯 줄이다. "비서" 와 "사용자와 자원" 은 본문 맨 위에 탭이 있고, 탭마다 자기 주소를 그대로 연다. 탭은 화면 전환 밖에 그려 옮겨도 움직이지 않고, 좁은 폭에서는 줄을 바꾼다. 줄과 탭의 순서는 [`docs/features/platform/users/flow.md`](../../docs/features/platform/users/flow.md) "관리자 영역" 의 표와 같고, 목록은 `components/shell/admin-shell.tsx` 가 갖는다.
+메뉴는 "요약", "품질", "비용", "비서", "사용자와 자원" 다섯 줄이다. "품질" 과 "비서", "사용자와 자원" 은 본문 맨 위에 탭이 있고, 탭마다 자기 주소를 그대로 연다. 탭은 화면 전환 밖에 그려 옮겨도 움직이지 않고, 좁은 폭에서는 줄을 바꾼다. 줄과 탭의 순서는 [`docs/features/platform/users/flow.md`](../../docs/features/platform/users/flow.md) "관리자 영역" 의 표와 같고, 목록은 `components/shell/admin-shell.tsx` 가 갖는다.
 「요약」 줄은 `/admin` 과 주소가 같을 때만 골라진다. 좁은 화면의 서랍은 줄을 고르거나 바깥을 누르거나 `Esc` 로 닫힌다.
 
 머리의 「관리자」 는 배지다. 색과 부품은 일반 화면과 같은 토큰을 쓴다.

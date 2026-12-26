@@ -6,7 +6,7 @@ import {
   setSession,
   test,
 } from "./fixtures.ts";
-import { clearPrimary, usePrimary } from "./helpers.ts";
+import { openStart, clearPrimary, usePrimary } from "./helpers.ts";
 import { DEMO_CONNECTOR } from "../../../test/e2e/fake-hermes.ts";
 
 /**
@@ -50,7 +50,7 @@ test("/ 목록에 「에이전트 · 스킬」 이 보이고, 골라 보내면 �
   await usePrimary(isolatedMember.email, chief);
   try {
     await putSkill(page, career, SKILL);
-    await page.goto("/");
+    await openStart(page);
     const input = page.getByRole("textbox", { name: "메시지" });
 
     await input.fill("/커리");

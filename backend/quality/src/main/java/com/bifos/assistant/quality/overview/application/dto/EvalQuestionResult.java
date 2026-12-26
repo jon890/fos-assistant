@@ -13,7 +13,7 @@ import java.util.UUID;
  *
  * @param cause 통과했거나 건너뛰었으면 null
  * @param rule {@code RULES} 일 때 처음 어긴 규칙의 이름
- * @param stoppedTurn 멈춘 차례의 번호. 차례를 저장하기 전이라 늘 null 이다
+ * @param stoppedTurn 멈춘 차례의 번호. 멈춘 차례가 없거나 차례를 적기 전의 기록이면 null
  * @param mismatched 정한 모델과 다른 모델이 답했는가
  * @param costMicros 확정되지 않았거나 기록이 없으면 null
  */

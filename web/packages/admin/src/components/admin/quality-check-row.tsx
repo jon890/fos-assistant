@@ -92,7 +92,7 @@ function FeatureLine({ result }: { result: QualityFeatureResult }) {
         {result.executionIds.map((id) => (
           <Link
             key={id}
-            href={`/admin/quality/executions/${id}`}
+            href={`/admin/quality/deploy-checks/executions/${id}`}
             prefetch={false}
             className="underline underline-offset-4"
           >

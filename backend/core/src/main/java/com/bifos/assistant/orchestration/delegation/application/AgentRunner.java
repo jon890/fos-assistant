@@ -1,11 +1,11 @@
 package com.bifos.assistant.orchestration.delegation.application;
 
+import com.bifos.assistant.orchestration.delegation.application.dto.PickedModel;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
-import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
+import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
-import java.util.Arrays;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.application.dto.RunOutcome;
@@ -89,7 +89,7 @@ public class AgentRunner {
     private final ChildRunEvents childRunEvents;
     private final DelegationOutput delegationOutput;
     private final ModelTierService modelTiers;
-    private final ModelCategoryAvailability categories;
+    private final DelegatedModelTiers delegatedTiers;
     private final Clock clock;
     private final UserExecutionLimiter limiter;
     private final ProactiveCheckRepository proactiveChecks;
@@ -178,7 +178,7 @@ public class AgentRunner {
         StartedModelExecution<ChildStart> started;
         try {
             started = modelExecutionStart.start(user, agent,
-                current -> resolveModel(user, conversation, current, parentExecutionId, tier, unattended),
+                current -> resolveModel(user, conversation, current, parentExecutionId, input.picked(), tier, unattended),
                 (current, resolved) -> new ChildStart(current, startExecution(
                     user, conversation, current, parentExecutionId, rootExecutionId,
                     snapshot.withQuotaScope(resolved.quotaScope(known.evaluation())),
@@ -316,15 +316,16 @@ public class AgentRunner {
 
 
     /**
-     * 맡긴 실행의 범주와 단계를 정한다(Claude 구독 스펙 REQ18). 예약 작업이 연 실행은 사용자 기본 범주다. 부모가 있으면 부모 실행이 쓴
-     * provider 로 부모의 범주를 찾아 따르고, 부모가 공용 범주였으면 범주가 생기기 전처럼 대화의 단계로 돈다. 부모가 없는 사람의 맡김은
-     * 대화의 범주를 따른다. 맡은 에이전트에서 그 범주를 쓸 수 없으면 공용 범주다.
-     *
-     * <p>개인 구독 범주로 돈 실행에는 늘 단계가 있다. 부모에 단계가 없으면 공용 단계표가 비어 profile 의 기본 모델로 돈 것이므로
-     * provider 가 개인 구독이어도 공용 범주다.
+     * 맡긴 실행의 범주와 단계를 정한다(Claude 구독 스펙 REQ18). 맡기며 고른 단계가 있으면 부모의 범주에서 그 단계로 돈다. 예약 작업이 연 실행은
+     * 사용자 기본 범주다. 고르지 않았고 부모가 있으면 부모 실행의 범주와 단계를 따른다. 부모가 없는 사람의 맡김은 대화의 범주를 따른다. 맡은
+     * 에이전트에서 그 범주를 쓸 수 없으면 공용 범주다.
      */
     private ResolvedModelTier resolveModel(
-        CurrentUser user, Conversation conversation, Agent agent, Long parentExecutionId, ModelTier tier, boolean unattended) {
+        CurrentUser user, Conversation conversation, Agent agent, Long parentExecutionId, PickedModel picked, ModelTier tier, boolean unattended) {
+        if (picked != null) {
+            Long from = parentExecutionId != null ? parentExecutionId : picked.categoryFrom();
+            return delegatedTiers.resolve(user, conversation, agent, from, picked.tier());
+        }
         if (unattended || tier != null) {
             return modelTiers.resolveAutomatic(user, conversation, agent, tier);
         }
@@ -332,17 +333,11 @@ public class AgentRunner {
             return modelTiers.resolveDelegated(user, conversation, agent, null);
         }
         AgentExecution parent = executionRepository.findById(parentExecutionId).orElse(null);
-        String category = parent == null || parent.modelTier() == null ? null : categories.categoryOfProvider(parent.provider()).orElse(null);
-        if (category == null) {
-            return modelTiers.resolveShared(user, conversation, agent, null);
-        }
-        return modelTiers.resolveDelegated(user, conversation, agent, new CategoryChoice(category, tierOf(parent.modelTier())));
-    }
-
-
-    /** 실행 줄에 남은 단계 이름이다. 지난 단계 이름이거나 없으면 null 이다. */
-    private static ModelTier tierOf(String stored) {
-        return Arrays.stream(ModelTier.values()).filter(it -> it.name().equals(stored)).findFirst().orElse(null);
+        ModelTier followed = parent == null ? null : DelegatedModelTiers.tierOf(parent.modelTier());
+        String category = delegatedTiers.categoryOf(parent);
+        return category == null
+            ? modelTiers.resolveShared(user, conversation, agent, followed)
+            : modelTiers.resolveDelegated(user, conversation, agent, new CategoryChoice(category, followed));
     }
 
 

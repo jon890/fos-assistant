@@ -177,7 +177,7 @@ class WorkDelegationsTest extends SubtaskTestSupport {
     void singleDelegationIsWorkOfOneSubtask() {
         AgentExecution origin = originTurn();
 
-        WorkCreated created = works.createSingle(dad, origin, "single-" + UUID.randomUUID(), WORKER, held("[One]") + " 을 한다\n자세히는 이렇다", null, Map.of());
+        WorkCreated created = works.createSingle(dad, origin, "single-" + UUID.randomUUID(), WORKER, held("[One]") + " 을 한다\n자세히는 이렇다", null, null, Map.of());
 
         assertThat(created.subtaskIds()).hasSize(1);
         assertThat(store.name(row(created.workId(), 0))).isEqualTo("[One] 을 한다");
