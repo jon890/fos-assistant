@@ -99,6 +99,8 @@ public enum BrowserToolText {
     ACT_NOT_SELECT_MESSAGE("act.not_select.message", "step"),
     ACT_OPTION_MESSAGE("act.option.message", "step"),
     ACT_REFUSED_NEXT("act.refused.next"),
+    ACT_BLOCKED_MESSAGE("act.blocked.message"),
+    ACT_BLOCKED_NEXT("act.blocked.next"),
     ACT_RESULT_MESSAGE("act.result.message"),
     ACT_RESULT_NEXT("act.result.next"),
     ACT_HANDED_OFF_MESSAGE("act.handed_off.message"),

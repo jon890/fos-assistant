@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.application.BrowserScreenReplies.Sent;
 import com.bifos.assistant.browser.domain.WriteClickNames;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageActLog;
+import com.bifos.assistant.browser.application.dto.PageActBlock;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
@@ -231,7 +232,9 @@ public class BrowserPageActs {
         List<ActStep> sending = sendable.subList(0,
             service.fitting(new Act(UUID.randomUUID().toString(), tabId, seen.documentUrl(), seen.documentOpened(), sendable), rules));
         if (sending.isEmpty() && !steps.isEmpty()) {
-            return notSent(sendable.isEmpty() ? "no_sendable_step" : "too_large", tabId);
+            PageActBlock block = sendable.isEmpty() ? block(seen, approved, checkout) : PageActBlock.TOO_LARGE;
+            log.info("browser page act not sent stage=blocked reason={}", block);
+            return PageActResult.blocked(tabId, block);
         }
         PageActResult result = sending.isEmpty() ? new PageActResult(PageActStatus.DONE, 0, tabId)
             : send(browserKey, browser, seen, rules, sending, approved.actLog(), ownedSites);
@@ -247,6 +250,38 @@ public class BrowserPageActs {
             return new PageActResult(PageActStatus.STOPPED, result.done(), tabId, result.openedTabId()).with(result.dialogs());
         }
         return approved.stop() ? new PageActResult(PageActStatus.HANDED_OFF, result.done(), tabId).with(result.dialogs()) : result;
+    }
+
+
+    /**
+     * 첫 단계를 보내지 않은 까닭이다. 막을지는 {@link #sendable} 과 {@link #checked} 가 정하고, 이것은 막은 뒤에 같은 차례로 까닭만 찾는다. 화면 글과 주소는
+     * 돌려주지 않는다.
+     */
+    private static PageActBlock block(ScreenRead seen, Approved approved, Predicate<String> checkout) {
+        PageRead read = seen.read();
+        String ref = approved.steps().getFirst().ref();
+        Map<String, Object> row = read.element(ref).orElse(null);
+        if (row == null || read.target(ref).isEmpty()) {
+            return PageActBlock.ELEMENT_MISSING;
+        }
+        if (read.target(ref).get().human()) {
+            return PageActBlock.HUMAN_ONLY;
+        }
+        if (checkout.test(seen.documentUrl())) {
+            return PageActBlock.CHECKOUT_PAGE;
+        }
+        String effect = row.get("effect") instanceof String value ? value : "";
+        if ("locked".equals(effect)) {
+            return read.paymentScreen() ? PageActBlock.PAYMENT_SCREEN : PageActBlock.PROTECTED_FORM;
+        }
+        if (!BrowserEffects.readable(seen.documentUrl())) {
+            return PageActBlock.PAGE_ADDRESS;
+        }
+        if (effect.startsWith("purchase-") || BrowserEffects.shopping(effect, read.paymentScreen(), read.elements())) {
+            return PageActBlock.PURCHASE;
+        }
+        return row.get(PageRead.HREF) instanceof String href && (checkout.test(href) || BrowserTabControl.nonPublicAddress(href) || !BrowserEffects.readable(href))
+            ? PageActBlock.LINK_ADDRESS : PageActBlock.NOT_ALLOWED;
     }
 
 
