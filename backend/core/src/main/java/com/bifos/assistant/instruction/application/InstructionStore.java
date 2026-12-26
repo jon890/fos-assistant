@@ -4,7 +4,7 @@ import com.bifos.assistant.instruction.domain.InstructionDocument;
 import com.bifos.assistant.instruction.domain.InstructionEdition;
 import com.bifos.assistant.instruction.domain.InstructionId;
 import com.bifos.assistant.instruction.domain.InstructionReason;
-import com.bifos.assistant.instruction.infra.InstructionRepository;
+import com.bifos.assistant.instruction.infra.repository.InstructionRepository;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.entity.Memory;

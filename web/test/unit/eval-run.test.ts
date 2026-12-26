@@ -55,20 +55,34 @@ test("멈춘 차례는 번호와 하던 일을 적고, 판정에서 미달했거
   assert.equal(
     stopText({
       status: "TIMED_OUT",
+      cause: "TIMED_OUT",
       turns: [DONE, { ...stopped, step: "DELEGATED" }],
     }),
     "2번째 차례에서 맡긴 일을 기다리다 멈췄어요",
   );
   assert.equal(
-    stopText({ status: "FAILED", turns: [{ ...stopped, step: "JUDGE" }] }),
+    stopText({
+      status: "FAILED",
+      cause: "ANSWER",
+      turns: [{ ...stopped, step: "JUDGE" }],
+    }),
     "모든 차례를 마친 뒤 답이 기대와 달랐어요",
   );
   assert.equal(
-    stopText({ status: "FAILED", turns: [] }),
+    stopText({
+      status: "FAILED",
+      cause: "ENVIRONMENT",
+      turns: [{ ...stopped, step: "JUDGE" }],
+    }),
+    "모든 차례를 마쳤지만 답을 판정하지 못했어요",
+    "채점 모델이 답하지 못했거나 판정하다 끊긴 문항은 비서의 답이 틀렸다고 적지 않는다",
+  );
+  assert.equal(
+    stopText({ status: "FAILED", cause: "ENVIRONMENT", turns: [] }),
     "멈춘 차례 기록 없음",
   );
-  assert.equal(stopText({ status: "PASSED", turns: [] }), null);
-  assert.equal(stopText({ status: "SKIPPED", turns: [] }), null);
+  assert.equal(stopText({ status: "PASSED", cause: null, turns: [] }), null);
+  assert.equal(stopText({ status: "SKIPPED", cause: null, turns: [] }), null);
 });
 
 test("도는 차례와 언제 멈췄는지 모르는 차례는 0초로 적지 않는다", () => {
