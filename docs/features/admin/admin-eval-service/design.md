@@ -96,7 +96,7 @@ GET  eval-bundles/{bundleId}/questions
 GET  eval-bundles/{bundleId}/questions/{questionId}?days=90
 ```
 
-`days` 는 1 부터 90 까지다. 벗어나면 400 `VALIDATION_FAILED` 다. `source` 는 2단계에서 로컬 결과가 들어올 때 더한다.
+`days` 는 1 부터 90 까지다. 벗어나면 400 `VALIDATION_FAILED` 다. `source` 는 `OPERATIONS`(기본)와 `ALL` 이다. `ALL` 이면 로컬 결과도 함께 센다.
 
 `EvalOverview`
 
@@ -195,7 +195,7 @@ GET  eval-bundles/{bundleId}/questions/{questionId}?days=90
 - 유일 제약은 `(bundle_key, question_key)`, `(definition_id, version)`, `(source, external_key)`, `(run_id, bundle_key, question_key, attempt)`, `run_slot` 이다. 묶음 줄의 `question_key` 는 빈 글자로 둔다. NULL 이면 유일 제약이 막지 못한다.
 - 사람은 표시 이름이나 메일이 아니라 비서 사용자의 공개 번호로 적는다. 두 DB 사이에 외래 키를 두지 않는다.
 - `detail` 과 `result_json` 이 결과의 원본이고 나머지 칸은 저장할 때 거기서 뽑는다. 읽을 때는 원본만 쓴다. 시나리오의 단계와 배포 뒤 확인의 기능은 `eval_item` 이 아니라 `result_json` 에 둔다. 묶음과 문항이 없어 집계에 들지 않는다.
-- 이 서버가 돌린 실행의 `external_key` 는 공개 번호와 같고 `commit_sha` 는 비어 있다. 결과 올리기(2-2)가 두 칸을 채운다.
+- 이 서버가 돌린 실행의 `external_key` 는 공개 번호와 같고 `commit_sha` 는 비어 있다. 올라온 로컬 결과는 `source` 가 `LOCAL` 이고, 로컬이 만든 번호와 커밋이 두 칸에 들어간다.
 - 시작한 사람의 칸은 두지 않는다. 옛 `requested_by_user_id` 는 읽는 곳이 없었고, 비서 사용자에게 아직 공개 번호가 없다.
 - 결과는 지우지 않고 쌓는다. 한 해에 몇만 줄이고, 지난번과의 비교에 쓴다. 실패 대화의 보관 기간은 지금 규칙 그대로다.
 
@@ -298,27 +298,31 @@ POST   eval-definitions/{bundleKey}/{questionKey}/pending
 
 ## 로컬 결과 모으기
 
+받는 서버와 인증값의 API 는 있다. 보내는 스크립트와 화면의 "로컬" 표시, "로컬도 함께" 선택은 아직 없다.
+
 로컬 평가는 지금처럼 이 맥의 폴더에 결과를 먼저 쓴다. 그 다음 `scripts/dev/upload-eval.ts` 가 운영의 받기 주소로 보낸다. 로컬에서 평가 DB 에 직접 붙지 않는다.
 
 ```text
-POST eval-imports
+POST /internal/eval-imports
 { externalKey, startedAt, finishedAt, commitSha, tier, plannedModel,
-  items: [{ bundle, question, rev, bodyHash, attempt, status, reasonCode, rule, stoppedTurn, elapsedMs, usage, usageByModel, turns }] }
+  items: [{ bundle, question, attempt, status, reasonCode, rule, startedAt, elapsedMs, usage, usageByModel, turns }] }
 ```
 
-- `externalKey` 는 로컬 실행을 시작할 때 만든 UUID 다. 같은 값이 다시 오면 새 줄을 만들지 않고 앞 줄을 200 으로 돌려준다. 새 줄은 201 이다. 같은 값인데 내용의 해시가 다르면 409 다.
+- `externalKey` 는 로컬 실행을 시작할 때 만든 UUID 다. 같은 값이 다시 오면 새 줄을 만들지 않고 앞 줄을 200 으로 돌려준다. 새 줄은 201 이다. 같은 값인데 저장한 내용과 다르거나 다른 그룹의 것이면 409 다.
 - 보낸 결과에는 표시 파일을 남긴다. 보내지 못한 폴더는 다음 실행이 다시 보낸다. 보내지 못한 것은 평가의 실패가 아니고 한 줄로 알린다.
 - 지금 로컬 기록(`Cell`)에는 비용, 정한 모델, 회차마다의 값이 없다. 로컬 평가도 서버의 `EvalView` 를 읽으므로 `cells.ts` 가 세 값을 버리지 않고 적게 한다.
 - 규칙 미달의 이름만 보내고 채점 모델이 쓴 까닭 글은 보내지 않는다. 로컬은 실제 사이트와 계정으로도 돌아 그 글에 개인 사실이 섞일 수 있다. 질문과 답, 화면 그림, 브랜치 이름, 컴퓨터 이름과 폴더 경로도 보내지 않는다.
 - 요청의 문항 수는 1000개, 본문은 2MB 까지다. 넘으면 413 이다. 모르는 문항은 받고 화면에 식별자로 보인다.
-- 문항마다 그때 돈 글의 `rev` 와 해시를 보낸다. 서버는 해시가 같은 버전을 찾아 `definition_version` 을 적는다. 해시는 칸의 순서와 빈칸을 없앤 글로 만든다.
-- 맞는 버전이 없으면 비워 두고 화면에 "버전 모름" 으로 보인다. 고치는 중인 PR 의 글로 돈 결과다. 합계에는 넣고, 계속 막힘을 세는 이어진 횟수에서는 건너뛴다. 나중에 그 글이 배포돼도 지난 줄을 고치지 않는다.
+- 서버도 칸마다 식별자의 모양만 받는다. 문장이나 폴더 경로, 비밀값 모양이면 400 이고, 거절하는 글에는 칸의 이름만 적는다. 모르는 칸은 저장하지 않는다.
+- 로컬 결과는 계속 막힘의 이어진 횟수와 응답 시간의 평균, 문항 목록의 마지막 결과에 들지 않는다. 지난번과의 비교는 온 곳이 같은 결과끼리만 한다.
+- 문항의 버전을 잇는 일은 문항이 DB 로 옮겨진(2-3) 뒤에 더한다. 문항마다 그때 돈 글의 `rev` 와 해시를 보낸다. 서버는 해시가 같은 버전을 찾아 `definition_version` 을 적는다. 해시는 칸의 순서와 빈칸을 없앤 글로 만든다.
+- 맞는 버전이 없으면 비워 두고 화면에 "버전 모름" 으로 보인다. 고치는 중인 PR 의 글로 돈 결과다. "로컬도 함께" 를 고른 합계에는 넣는다. 나중에 그 글이 배포돼도 지난 줄을 고치지 않는다.
 
 인증값
 
 - 결과를 올리는 일만 할 수 있는 값을 새로 둔다. 관리자 토큰을 쓰지 않는다. 로컬에 남는 값이라 노출돼도 할 수 있는 일이 결과를 더하는 것뿐이어야 한다.
 - 로컬은 환경 변수로만 읽는다. 명령 인자로 받지 않고, 출력과 오류, 결과 파일에 적지 않는다. 지금 `run-eval.ts` 가 토큰을 다루는 규칙과 같다. 값이 없으면 올리지 않고 끝낸다.
-- 서버는 [서버 비밀값](../../../adr/ADR-20261120-server-secret.md) 의 방식으로 갖는다. 값을 바꾸면 앞 값은 바로 거절한다.
+- 서버는 [서버 비밀값](../../../adr/ADR-20261120-server-secret.md) 의 방식으로 갖는다. 값을 바꾸면 앞 값은 바로 거절한다. 관리자가 `PUT /api/v1/admin/quality/eval-import-token` 으로 넣고, 읽기는 넣었는지와 바꾼 때만 준다. 값은 영문자, 숫자, `-`, `_` 로 32자부터 200자다.
 - 인증값은 그룹 하나에 묶는다. 받은 실행은 그 그룹의 것이고, 요청에 그룹을 적는 칸이 없다. 그룹의 관리자가 운영 실행과 같은 규칙으로 본다. 문항의 글은 지금처럼 설치 전체가 함께 쓴다.
 - 받은 결과의 `source` 는 늘 `LOCAL` 로 서버가 적는다. 요청이 운영 결과인 척할 수 없다.
 

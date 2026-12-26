@@ -265,6 +265,7 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 | 사이트 로그인 아이디와 비밀번호 | `browser_saved_login` 에 주인의 데이터 key 로 감싼 암호문만 둔다. KEK 를 쓸 수 없으면 저장하지 않는다. 비밀번호는 어느 웹 응답에도 없고, 주인의 「저장한 로그인」 목록만 아이디를 보인다([ADR-20261201 / saved-login](adr/ADR-20261201-saved-login.md)) |
 | 간편인증 본인 정보(이름, 생년월일, 주민등록번호 뒷자리, 휴대폰 번호 등) | 같은 표의 `SIMPLE_AUTH` 줄에 주인의 데이터 key 로 감싼 암호문 하나로 둔다. 저장한 사이트의 화면에만 넣고, 목록은 이름과 휴대폰 뒤 네 자리, 앱 이름만 보인다. 주민등록번호 뒷자리는 어느 웹 응답에도 없다([서비스 연결 설계](features/connectors/chat-service-connection/design.md) 의 "PR8 본인 정보 저장"). 사람마다 한 줄로 바꾸고 주민등록번호 뒷자리를 저장하지 않기로 정했으며 아직 구현하지 않았다(같은 설계의 "PR9 본인 정보 한 벌과 인증 요청") |
 | 플러그인 OAuth 앱 client secret | 서버 비밀값 `server_secret` 의 `oauth_app:` 줄. 관리자가 넣는다. 줄 이름은 [플러그인 OAuth 연결 설계](features/connectors/connector-oauth/design.md) 의 「서버 비밀값 줄」 이 갖는다 |
+| 로컬 평가 결과를 올리는 인증값 | 서버 비밀값 `server_secret` 의 `eval_import:` 줄. 그룹마다 하나이고 관리자가 넣는다. 결과를 더하는 일만 할 수 있다. 로컬은 환경 변수로만 읽는다([평가 서비스 설계](features/admin/admin-eval-service/design.md) 의 「로컬 결과 모으기」) |
 | 단추 연결 서명 비밀 | 서버 비밀값 `server_secret` 의 `connector_oauth_signing`. 처음 쓸 때 Control Plane 이 만든다(같은 「서버 비밀값 줄」) |
 
 데이터베이스에는 어떤 비밀값도 원문으로 넣지 않는다.
