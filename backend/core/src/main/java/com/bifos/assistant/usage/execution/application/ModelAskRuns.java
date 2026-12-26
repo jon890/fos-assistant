@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.execution.application;
 
+import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
@@ -63,6 +64,7 @@ public class ModelAskRuns {
         AgentExecution execution = question.execution();
         RunResult result = null;
         String code;
+        boolean rejected = false;
         try {
             ModelAsk ask = new ModelAsk(execution, prepare.get(), question.runWait(), question.unfinished());
             result = run(ask, onSubmitted, waiting -> within(question, waiting));
@@ -79,10 +81,11 @@ public class ModelAskRuns {
             code = TIMED_OUT;
         } catch (RuntimeException ex) {
             code = ex instanceof ApiException api ? api.code().name() : question.errorCode();
+            rejected = ex instanceof HermesRequestRejected;
             log.info("모델에게 한 번 묻는 실행이 실패했다 executionId={} code={} kind={}", execution.id(), code, ex.getClass().getSimpleName());
         }
         failQuietly(execution, code);
-        return new ModelAnswer<>(null, result, code);
+        return new ModelAnswer<>(null, result, code, rejected);
     }
 
 

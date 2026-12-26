@@ -333,7 +333,7 @@ public class HttpHermesRunsClient implements HermesRunsClient {
                 .body(JsonNode.class);
         } catch (RestClientException ex) {
             log.warn("hermes run submit failed profile={}", command.profileName(), ex);
-            throw HermesCallFailure.of(ex, "could not reach the Hermes runtime");
+            throw HermesCallFailure.ofDistinguishingRejection(ex, "could not reach the Hermes runtime");
         }
     }
 
@@ -372,8 +372,11 @@ public class HttpHermesRunsClient implements HermesRunsClient {
                 .header("Authorization", "Bearer " + apiKey)
                 .retrieve()
                 .body(JsonNode.class);
-        } catch (RestClientException ex) {
+        } catch (HttpClientErrorException.NotFound ex) {
+            // 받은 run 을 Hermes 가 잃었다. 요청을 거절한 것이 아니다
             throw HermesCallFailure.of(ex, "could not read the run status");
+        } catch (RestClientException ex) {
+            throw HermesCallFailure.ofDistinguishingRejection(ex, "could not read the run status");
         }
     }
 

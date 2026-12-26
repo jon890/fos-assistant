@@ -9,6 +9,7 @@ import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunEventType;
 import com.bifos.assistant.hermes.application.dto.HermesRunLookup;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.runtime.application.dto.SubagentSessionLookup;
 import com.bifos.assistant.shared.error.ApiException;
@@ -87,6 +88,22 @@ class HttpHermesRunsClientCompatTest {
     void stop() {
         server.stop(0);
         executor.shutdownNow();
+    }
+
+
+    @Test
+    @DisplayName("제출을 4xx 로 거절하면 거절로, 5xx 면 닿지 못한 것으로 올리고, 돌던 실행의 404 는 거절로 보지 않는다")
+    void distinguishesRejectedRun() {
+        var runnable = new HermesRunCommand("dad", baseUrl, "안녕", null, null, "provider", "model", null);
+        for (int status : List.of(400, 401, 409)) {
+            on("POST /v1/runs", status, "{}");
+            assertThatThrownBy(() -> client.submit(runnable)).as("제출 " + status).isInstanceOfSatisfying(HermesRequestRejected.class,
+                rejected -> assertThat(rejected.code()).isEqualTo(ErrorCode.HERMES_UNAVAILABLE));
+        }
+        on("POST /v1/runs", 503, "{}");
+        assertThatThrownBy(() -> client.submit(runnable)).isInstanceOf(ApiException.class).isNotInstanceOf(HermesRequestRejected.class);
+        on("GET /v1/runs/run-1", 404, "{}");
+        assertThatThrownBy(() -> client.awaitCompletion(command(), "run-1")).isInstanceOf(ApiException.class).isNotInstanceOf(HermesRequestRejected.class);
     }
 
 

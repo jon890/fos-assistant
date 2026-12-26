@@ -956,6 +956,29 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("결제 전 확인의 판정을 다시 묻는 사이 그 구매를 그만두면, 늦은 있음 답으로 완료하거나 승인을 거두지 않고 결제도 하지 않는다")
+    void stoppedWhileJudgingBeforePaymentChangesNothing() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        assertThat(pay()).isFalse();
+        var asked = new AtomicInteger();
+        judgeRuns.answer(run -> {
+            if (asked.incrementAndGet() == 1) {
+                return null;
+            }
+            jdbc.update("update delegated_subtask set status = 'STOPPED' where id = ?", subtaskId);
+            return "{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}";
+        });
+
+        assertThat(checked(true, List.of(seen("컵", 18900L)))).contains("멈춰 보고를 반영하지 않았다");
+
+        assertThat(asked).hasValue(2);
+        assertThat(reached("example.com")).isNotEqualTo("PAID");
+        assertThat(clicks).hasValue(0);
+    }
+
+
     /** 결제를 보낸 뒤 인증이 만료돼 다시 준비하다가 다른 화면을 넘기고 돌려받는다. 앞서 보낸 결제의 주문은 화면을 넘기기 10분쯤 전에 들어갔다. */
     private PaymentHandoffs.Line paidBeforeHandoff() {
         approvedOnTab();

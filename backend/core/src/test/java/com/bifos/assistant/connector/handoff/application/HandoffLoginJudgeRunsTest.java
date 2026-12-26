@@ -15,19 +15,23 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.application.AgentProfileChanges;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeAnswer;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.connector.handoff.config.LoginJudgeProperties;
+import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
+import com.bifos.assistant.hermes.infra.HermesRunOutcomes;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.application.port.AgentRuntime;
-import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
+import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -50,7 +54,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
@@ -197,24 +203,26 @@ class HandoffLoginJudgeRunsTest {
     }
 
 
-    @Test
-    @DisplayName("실패로 끝난 실행은 답을 받지 못한 것이고, 계정이 막힌 실패와 취소, 빈 답은 아니다")
-    void failedRunIsUnanswered() {
-        RunResult result = mock(RunResult.class);
+    @ParameterizedTest(name = "상태={0}, 오류={1}")
+    @CsvSource({"failed, provider said: quota exhausted (429)", "failed, ⚠️ Provider authentication failed: key", "failed, insufficient balance",
+        "failed, model not found", "cancelled, ", "interrupted, "})
+    @DisplayName("Hermes 가 끝났다고 답한 실행은 사용 한도, 막힌 계정, 잔액, 없는 모델, 취소 가운데 무엇이든 다시 물을 일로 알리지 않는다")
+    void finishedRunIsNotUnanswered(String status, String error) {
+        RunResult result = HermesRunOutcomes.toRunResult(new HermesRunResult("run-1", "s", status, null, "m1", "p1", error, TokenUsage.empty(), null));
+        assertThat(result.succeeded()).isFalse();
         when(runtime.awaitCompletion(any(), eq("run-1"), eq(RunWait.LOGIN_JUDGMENT))).thenReturn(result);
-        when(result.outcome()).thenReturn(RunOutcome.FAILED);
-        assertThat(runs.ask(request(true)).unanswered()).isTrue();
 
-        when(result.providerBlocked()).thenReturn(true);
-        assertThat(runs.ask(request(true)).unanswered()).as("계정이 막힘").isFalse();
+        assertThat(runs.ask(request(true))).isEqualTo(LoginJudgeAnswer.NONE);
+    }
 
-        when(result.providerBlocked()).thenReturn(false);
-        when(result.outcome()).thenReturn(RunOutcome.CANCELLED);
-        assertThat(runs.ask(request(true)).unanswered()).as("취소").isFalse();
 
-        when(result.outcome()).thenReturn(RunOutcome.SUCCEEDED);
-        when(result.succeeded()).thenReturn(true);
-        assertThat(runs.ask(request(true)).unanswered()).as("빈 답").isFalse();
+    @ParameterizedTest
+    @ValueSource(ints = {400, 401, 409})
+    @DisplayName("Hermes 가 요청을 거절했으면 다시 보내도 같으므로 다시 물을 일로 알리지 않는다")
+    void rejectedRequestIsNotUnanswered(int status) {
+        when(runtime.submit(any())).thenThrow(new HermesRequestRejected(ErrorCode.HERMES_UNAVAILABLE, "rejected", status, null));
+
+        assertThat(runs.ask(request(true))).isEqualTo(LoginJudgeAnswer.NONE);
     }
 
 

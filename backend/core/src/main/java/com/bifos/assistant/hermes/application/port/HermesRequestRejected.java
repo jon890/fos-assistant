@@ -5,7 +5,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import org.springframework.web.client.RestClientResponseException;
 
 /**
- * Hermes 대시보드가 요청을 4xx 로 분명히 거절했다.
+ * Hermes 대시보드나 Runs API 가 요청을 4xx 로 분명히 거절했다.
  *
  * <p>timeout 이나 5xx, 연결 실패와 다르다. 그때는 Hermes 가 이미 반영했을 수 있지만, 4xx 는 반영하지
  * 않은 것이다. 스킬 게시가 이 차이로 새 버전 디렉터리를 지울지 정한다. 오류 코드는 {@link

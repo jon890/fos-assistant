@@ -91,6 +91,7 @@ public class PaymentOrderJudge {
         """;
 
     private final LoginJudgeRuns runs;
+    private final OriginStops stops;
 
 
     /**
@@ -102,31 +103,37 @@ public class PaymentOrderJudge {
     public PaymentOrderVerdict judge(Long userId, Long executionId, Map<String, Object> expected, PaymentOrderReport report, ZoneId zone) {
         long started = System.nanoTime();
         PaymentOrderVerdict verdict;
+        boolean unanswered = false;
         try {
             Optional<String> input = input(expected, report, zone);
             if (input.isEmpty()) {
                 log.warn("결제 내역 판정 실패: failure=too_large");
                 return PaymentOrderVerdict.unsure();
             }
-            verdict = Optional.ofNullable(ask(new LoginJudgeRun(userId, executionId, true, INSTRUCTIONS, input.get())).text()).map(PaymentOrderJudge::parse)
-                .orElseGet(PaymentOrderVerdict::unsure);
+            var run = new LoginJudgeRun(userId, executionId, true, INSTRUCTIONS, input.get());
+            LoginJudgeAnswer answer = runs.ask(run);
+            unanswered = answer.text() == null;
+            if (answer.unanswered()) {
+                answer = askAgain(run);
+            }
+            verdict = Optional.ofNullable(answer.text()).map(PaymentOrderJudge::parse).orElseGet(PaymentOrderVerdict::unsure);
         } catch (RuntimeException ex) {
             // 예외 글에는 내역 글이 들 수 있어 종류만 남긴다
             log.warn("결제 내역 판정 실패: failure={}", ex.getClass().getSimpleName());
             verdict = PaymentOrderVerdict.unsure();
         }
         log.info("결제 내역 판정: verdict={}, ms={}", verdict.result(), (System.nanoTime() - started) / 1_000_000);
-        return verdict;
+        return unanswered ? verdict.afterUnanswered() : verdict;
     }
 
 
     /**
-     * 답을 받지 못한 때만 한 번 더 묻는다. 잠깐 느렸을 뿐인데 사용자가 주문 내역을 직접 확인하지 않게 한다. 받은 답은 애매하거나 모양이 틀려도 다시 묻지 않는다.
+     * 첫 물음에 답을 받지 못한 때만 한 번 더 묻는다. 잠깐 느렸을 뿐인데 사용자가 주문 내역을 직접 확인하지 않게 한다. 사람이 그사이 일을 멈췄으면 다시 묻지 않는다.
      */
-    private LoginJudgeAnswer ask(LoginJudgeRun run) {
-        LoginJudgeAnswer answer = runs.ask(run);
-        if (!answer.unanswered()) {
-            return answer;
+    private LoginJudgeAnswer askAgain(LoginJudgeRun run) {
+        if (stops.stopped(run.originExecutionId())) {
+            log.info("결제 내역 판정이 답을 받지 못했지만 사람이 일을 멈춰 다시 묻지 않는다 userId={} executionId={}", run.userId(), run.originExecutionId());
+            return LoginJudgeAnswer.NONE;
         }
         log.info("결제 내역 판정이 답을 받지 못해 한 번 더 묻는다 userId={} executionId={}", run.userId(), run.originExecutionId());
         return runs.ask(run);

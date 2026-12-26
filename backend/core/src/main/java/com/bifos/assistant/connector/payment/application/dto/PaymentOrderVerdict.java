@@ -11,12 +11,26 @@ import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch;
  * @param matchedOrder 있음일 때 그 줄과 같다고 본 기대 주문의 번호(1부터). 없으면 null 이다. 금액 상한을 이 주문의 승인값으로 좁힌다
  * @param matchedSite 있음일 때 그 주문을 낸 사이트. 모델이 가리지 못했으면 null 이다. 구매 단계 기록에만 쓰고 결제 결과를 바꾸지 않는다
  * @param reason 고른 까닭 한 문장. 내역 글로 만든 글이라 비서에게 돌려줄 때는 외부 글로 감싼다. 없으면 빈 글이다
+ * @param unanswered 첫 물음에 답을 받지 못했는가. 참이면 그사이 사람이 일을 멈췄을 수 있어, 적기 전에 멈췄는지 다시 본다
  */
-public record PaymentOrderVerdict(PaymentOrderMatch.Result result, Integer matchedLine, Integer matchedOrder, String matchedSite, String reason) {
+public record PaymentOrderVerdict(PaymentOrderMatch.Result result, Integer matchedLine, Integer matchedOrder, String matchedSite, String reason,
+    boolean unanswered) {
+
+    /** 첫 물음에 받은 답이다. */
+    public PaymentOrderVerdict(PaymentOrderMatch.Result result, Integer matchedLine, Integer matchedOrder, String matchedSite, String reason) {
+        this(result, matchedLine, matchedOrder, matchedSite, reason, false);
+    }
+
 
     /** 판정 없이 정해진 결과다. */
     public static PaymentOrderVerdict settled(PaymentOrderMatch.Result result) {
         return new PaymentOrderVerdict(result, null, null, null, "");
+    }
+
+
+    /** 첫 물음에 답을 받지 못한 판정이다. */
+    public PaymentOrderVerdict afterUnanswered() {
+        return new PaymentOrderVerdict(result, matchedLine, matchedOrder, matchedSite, reason, true);
     }
 
 

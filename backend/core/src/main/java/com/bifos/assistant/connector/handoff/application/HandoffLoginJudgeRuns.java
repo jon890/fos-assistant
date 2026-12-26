@@ -10,8 +10,6 @@ import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.connector.handoff.config.LoginJudgeProperties;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
-import com.bifos.assistant.runtime.application.dto.RunOutcome;
-import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
@@ -207,15 +205,11 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
 
 
     /**
-     * 물었지만 답을 받지 못했는가. 사람이 멈춘 판단, 붐벼서 거절당한 것({@code HERMES_BUSY}), 계정이 막힌 것은 다시 물어도 소용없거나 한도를 더 밀어붙이므로
-     * 들지 않는다.
+     * 물었지만 시간 초과나 연결 실패로 결과를 받지 못했는가. 실패로 끝난 실행은 한도, 잔액, 없는 모델이 섞여 있고 글로 나누지 않으므로 들지 않는다. 사람이 멈춘 판단과
+     * 거절당한 요청도 다시 물어도 소용없거나 한도를 더 밀어붙이므로 들지 않는다.
      */
     private static boolean unanswered(RunningJudge judge, ModelAnswer<String> answer) {
-        if (judge.stopped() || answer.failureCode() == null) {
-            return false;
-        }
-        RunResult result = answer.result();
-        return result == null ? NO_ANSWER.contains(answer.failureCode()) : result.outcome() == RunOutcome.FAILED && !result.providerBlocked();
+        return !judge.stopped() && answer.result() == null && !answer.rejected() && answer.failureCode() != null && NO_ANSWER.contains(answer.failureCode());
     }
 
 

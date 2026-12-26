@@ -119,6 +119,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     static final String CHECK_ORDERS_FIRST = "결제 화면이 만료됐어요. 주문 내역을 먼저 확인해 주세요.";
     static final String EXPIRED_AGAIN = "결제 화면이 다시 만료됐어요.";
     static final String REPORT_IGNORED = "이 보고를 기다리는 결제 확인이 없어 받지 않았다. 다시 보고하지 않는다.";
+    static final String REPORT_STOPPED = "사용자가 이 일을 멈춰 보고를 반영하지 않았다. 결제 결과는 확인되지 않았다. 결제 단추를 누르지 않고 다시 보고하지 않는다.";
     static final String REPORT_DONE = "결제 완료로 닫았다. 사용자에게 결제가 끝났다고 알린다.";
     static final String PAYMENT_CONFIRMED_NOTICE = "결제 완료 내역을 확인했어요. 주문 상세는 확인하지 못했어요.";
     static final String PAYMENT_CONFIRMED_RESULT = "이번 결제의 결제완료 내역을 확인했다. 결제는 완료됐고 주문 상세만 확인하지 못했다. 다시 결제하거나 구매하지 않는다.";
@@ -162,6 +163,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final PaymentApprovals approvals;
     private final PaymentScreens screens;
     private final PaymentOrderJudge orderJudge;
+    private final OriginStops stops;
     private final PaymentOrderLookup lookups;
     /** 구현이 이 클래스를 쓰므로 늦게 꺼낸다. */
     private final ObjectProvider<PaymentSubmission> submissions;
@@ -1065,6 +1067,11 @@ public class PaymentFlows implements PaymentFlowHooks {
         Runnable[] after = new Runnable[1];
         String reply = new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(userId).orElseThrow();
+            if (verdict.unanswered() && stops.stopped(target.judgeExecutionId())) {
+                // 묶음은 그대로 둔다. 기다리던 확인은 시간 제한이 닫는다
+                log.info("판정을 다시 묻는 사이 사람이 일을 멈춰 보고를 반영하지 않는다 userId={} rootId={}", userId, target.rootId());
+                return REPORT_STOPPED;
+            }
             PaymentRoot locked = lock(target.rootId()).filter(root -> waitsFor(root, expected, lookupId)).orElse(null);
             boolean choice = locked != null && locked.flow().kind() == PaymentKind.LAST_CHOICE;
             if (locked == null || choice && !currentExecution(subtaskId, executionId)) {
