@@ -680,3 +680,29 @@ test("크기가 D 면 넘은 기준과 먼저 머지할 PR, 나눌 경계 후보
     ].join("\n\n"),
   );
 });
+
+test("경계 후보가 많으면 폴더를 먼저 보이고 나머지는 개수와 보는 명령을 적는다", () => {
+  const size = { production: 1601, total: 1601, files: 2 };
+  const candidate = (kind: string, name: string) => ({
+    kind,
+    name,
+    files: ["a"],
+    size,
+  });
+  const section = sizeSection({
+    ...classify(size),
+    size,
+    merge_first: [],
+    split_candidates: [
+      ...Array.from({ length: 9 }, (_, n) => candidate("phase", `phase-${n}`)),
+      candidate("area", "web"),
+    ],
+  } as unknown as Parameters<typeof sizeSection>[0]);
+  const lines = section.split("\n").filter((line) => line.startsWith("- "));
+  assert.equal(lines.length, 9);
+  assert.match(lines[0], /^- web /);
+  assert.match(
+    lines[8],
+    /^- 그 밖의 후보 2개는 `node scripts\/pr\/pr-size\.mjs /,
+  );
+});

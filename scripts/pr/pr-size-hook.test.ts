@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { GRADES, LAYER_MIX_LINES, classify } from "./pr-size.mjs";
+import { GRADES, LAYER_MIX_LINES, METRICS, classify } from "./pr-size.mjs";
 import {
   WARN_RATIO,
   advice,
@@ -35,6 +35,7 @@ const size = (
   return {
     size: measured,
     limits: GRADES,
+    metrics: METRICS,
     layers,
     ...classify(measured, layers),
   };
@@ -161,4 +162,19 @@ test("분리된 HEAD, commit 이 아닌 명령, 잘못된 입력에서는 조용
   });
   assert.equal(broken.status, 0);
   assert.equal(broken.stdout, "");
+});
+
+test("크기 스크립트를 읽지 못해도 오류를 내지 않고 끝난다", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "size-hook-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const hook = join(dir, "pr-size-hook.mjs");
+  copyFileSync(new URL("./pr-size-hook.mjs", import.meta.url), hook);
+  const { status, stdout, stderr } = spawnSync(process.execPath, [hook], {
+    encoding: "utf8",
+    input: JSON.stringify({ tool_input: { command: "git commit -m x" } }),
+  });
+  assert.deepEqual(
+    { status, stdout, stderr },
+    { status: 0, stdout: "", stderr: "" },
+  );
 });

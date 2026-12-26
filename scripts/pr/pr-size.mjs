@@ -308,6 +308,7 @@ export function report(base, head, cwd, pulls = openPulls) {
     ...verdict,
     size,
     limits: GRADES,
+    metrics: METRICS,
     merge_first: pulls
       ? firstToMerge(base, head, {
           cwd,

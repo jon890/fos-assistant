@@ -8,7 +8,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { METRICS } from "./pr-size.mjs";
 
 export const WARN_RATIO = 0.8;
 const SIZE_SCRIPT = fileURLToPath(new URL("./pr-size.mjs", import.meta.url));
@@ -28,20 +27,20 @@ export function shouldSkip({ branch }) {
 
 // verdict 는 pr-size.mjs --json 의 결과다. 안내할 것이 없으면 null 이다.
 export function advice(verdict) {
-  const { size, layers } = verdict;
+  const { size, layers, metrics } = verdict;
   const limits = verdict.limits.D;
   const large = verdict.grade === "D";
   const mixed = verdict.warnings.some(
     (warning) => warning.code === "layer_mix",
   );
-  const near = Object.keys(METRICS).filter(
+  const near = Object.keys(metrics).filter(
     (key) => size[key] >= limits[key] * WARN_RATIO,
   );
   if (!near.length && !mixed) return null;
   const lines = [];
   if (near.length) {
     const values = near.map((key) => {
-      const [name, unit] = METRICS[key];
+      const [name, unit] = metrics[key];
       return `${name} ${size[key]}${unit}(기준 ${limits[key]}${unit})`;
     });
     lines.push(
