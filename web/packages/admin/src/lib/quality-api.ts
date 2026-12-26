@@ -5,6 +5,9 @@ import type { components } from "@fos/shared/contracts/control-plane";
 export const PUBLIC_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** 평가 묶음과 문항의 식별자 형식이다. 주소에서 받은 값을 화면이 쓰기 전에 본다. */
+export const EVAL_ID = /^[a-z0-9][a-z0-9-]*$/;
+
 /** 기능 하나의 결과다. 대화와 실행 번호는 실패한 기능에만 30일 동안 있다. */
 export type QualityFeatureResult = components["schemas"]["FeatureResultView"];
 
@@ -262,6 +265,43 @@ export function fetchEvalBundles(): Promise<Response> {
 export function fetchQualityEvals(cursor?: string): Promise<Response> {
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
   return fetch(`/api/admin/quality/evals${query}`, { cache: "no-store" });
+}
+
+/** 평가 하나다. 없거나 다른 그룹의 평가면 404 다. */
+export function fetchQualityEval(publicId: string): Promise<Response> {
+  return fetch(`/api/admin/quality/evals/${publicId}`, { cache: "no-store" });
+}
+
+/** 평가 하나의 문항마다 같은 문항을 같은 모델로 돌린 바로 앞 결과다. */
+export type EvalComparison = components["schemas"]["EvalComparison"];
+
+export function fetchEvalComparison(publicId: string): Promise<Response> {
+  return fetch(`/api/admin/quality/evals/${publicId}/comparison`, {
+    cache: "no-store",
+  });
+}
+
+/** 문항 하나의 글과 90일 안의 결과다. 묶음 파일에 없는 옛 문항이면 `text` 가 null 이다. */
+export type EvalQuestionDetail = components["schemas"]["EvalQuestionDetail"];
+
+export function fetchEvalQuestion(
+  bundleId: string,
+  questionId: string,
+): Promise<Response> {
+  return fetch(
+    `/api/admin/quality/eval-bundles/${encodeURIComponent(bundleId)}/questions/${encodeURIComponent(questionId)}`,
+    { cache: "no-store" },
+  );
+}
+
+/** 문항 하나의 화면 주소다. `runPublicId` 를 주면 그 평가의 결과를 펼쳐 보인다. */
+export function evalQuestionHref(
+  bundleId: string,
+  questionId: string,
+  runPublicId?: string,
+): string {
+  const path = `/admin/quality/questions/${encodeURIComponent(bundleId)}/${encodeURIComponent(questionId)}`;
+  return runPublicId ? `${path}?run=${runPublicId}` : path;
 }
 
 /** 평가를 시작한다. `bundles` 가 비면 전체, `tier` 가 null 이면 평가 사용자에게 걸리는 기본 단계다. */
