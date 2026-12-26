@@ -91,17 +91,24 @@ test(
       const down = { type: "keyDown", text: "\r", ...key };
       await tab.send("Input.dispatchKeyEvent", down);
       await tab.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+      // 제출은 키 입력을 처리하는 중에 바로 일어나므로, 가게에 닿기를 기다리지 않고 화면에서 센다
+      const { result } = await tab.send("Runtime.evaluate", {
+        expression: "window.submits",
+      });
+      assert.equal((result as { value?: unknown }).value, 0);
     };
     const focus = (name: string) =>
       tab.until(
         `document.readyState === "complete" && (document.querySelector("[name=${name}]").focus(), document.activeElement.name === "${name}")`,
       );
     await focus("method");
+    await tab.until(
+      `window.submits = 0, document.querySelector("[data-sheet]").addEventListener("submit", () => { window.submits += 1; }), true`,
+    );
     await enter();
     await focus("points");
     await tab.until(`!!(document.activeElement.value = "1000")`);
     await enter();
-    // 뒤에 보낸 포인트가 반영됐으면 앞의 Enter 가 보낸 것도 이미 가게에 닿았다
     await tab.until(`document.body.innerText.includes("-1,000원")`);
     assert.equal(store.view().quote?.pointsKrw, 1000);
     assert.equal(store.counts().submits, 0);
