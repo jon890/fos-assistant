@@ -13,12 +13,12 @@ import org.springframework.data.repository.query.Param;
 public interface PushSettingsRepository extends Repository<AppUser, Long> {
 
     /** 사용자가 없거나 칸이 비면 빈 값이다. */
-    @Query(nativeQuery = true, value = "SELECT push_settings FROM app_user WHERE id = :userId")
+    @Query("select u.pushSettings from AppUser u where u.id = :userId")
     Optional<String> findSettingsJson(@Param("userId") Long userId);
 
 
     /** 글을 쓰고 고친 줄 수를 돌려준다. */
     @Modifying(flushAutomatically = true)
-    @Query(nativeQuery = true, value = "UPDATE app_user SET push_settings = :json WHERE id = :userId")
+    @Query("update AppUser u set u.pushSettings = :json where u.id = :userId")
     int storeSettings(@Param("userId") Long userId, @Param("json") String json);
 }

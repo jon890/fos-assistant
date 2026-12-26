@@ -161,10 +161,12 @@ const guideOf = (name: string) =>
 /** 예약 실행과 대화가 함께 읽는 판정, 대화에서만 읽는 목록과 기록이다. */
 const watch = guideOf("watch");
 const record = guideOf("record");
+const order = guideOf("order");
 const inGuide = (guide: string, title: string) =>
   guide.split(`## ${title}\n`)[1]?.split("\n## ")[0] ?? "";
 const watchSection = (title: string) => inGuide(watch, title);
 const recordSection = (title: string) => inGuide(record, title);
+const orderSection = (title: string) => inGuide(order, title);
 /** 예약 작업에 그대로 넣는 지시문이다. */
 const watchTask =
   recordSection("예약 작업의 지시문").match(/```text\n([\s\S]+?)```/)?.[1] ??
@@ -194,7 +196,7 @@ test("투자 가설 스킬은 확인일의 판정과 목록을 비서가 직접 
   expect(watchTask).toContain("그대로 직접 판정한다");
   expect(watchTask).toContain("도구를 부르지 않고 다른 글 없이 [SILENT]");
   expect(watchSection("알리기")).toContain("답 끝의 `<ask>` 에 한 줄로");
-  for (const guide of [watch, record]) {
+  for (const guide of [watch, record, order]) {
     const [direct, delegated] = guide.split("## 다른 에이전트가 맡긴 일이면\n");
     expect(direct).not.toMatch(/ask_user|agent_report|achieved/);
     expect(delegated).toContain("`achieved` 를 `true` 로 둔다");
@@ -263,6 +265,7 @@ test("투자 가설 스킬은 같은 종목의 가설이 여럿이면 내 제안
 test("투자 가설 스킬은 판정하기 전에 가설 전문을 읽게 한다", () => {
   const order = watchSection("판정 순서");
   expect(order).toContain("`get_node` 로 가설 전문을 읽는다");
+  expect(order).toContain("`get_node` 를 대신하지 못한다");
   expect(order.indexOf("`get_node`")).toBeLessThan(
     order.indexOf("조건마다 공시를 읽는다"),
   );
@@ -311,6 +314,9 @@ test("투자 가설 스킬은 기록에도 체결, 금액, 수량, 보유 여부
   );
   expect(recordSection("기록하기")).toContain('닫을 때는 "없음" 을 적는다');
   expect(recordSection("기록하기")).toContain("뺐다는 말은 제안에 적지 않는다");
+  expect(recordSection("기록하기")).toContain(
+    "앞 차례에 읽었어도 `list_my_proposals`",
+  );
 });
 
 test("투자 가설 스킬은 예약 실행에서 제안과 할 일을 만들지 않게 한다", () => {
@@ -343,6 +349,18 @@ test("투자 가설 스킬은 공시 읽기 실패를 보고서가 없는 것과
   expect(lines).toContain("`<다음 평일>(읽기 실패 <횟수>번)`");
   expect(lines).toContain("`답 기다림(<오늘> 읽기 실패)`");
   expect(lines).toContain("`답 기다림(<오늘> 찾지 못함)`");
+});
+
+test("투자 가설 스킬은 기록하지 않은 판정을 날짜를 미뤄도 괄호에 남기고, 주문을 제안하기 전에 그 판정을 보게 한다", () => {
+  const lines = watchSection("목록 줄");
+  expect(lines).toContain("날짜를 미뤄도 괄호에 남긴다");
+  expect(lines).toContain("`2030-05-22(2026-12-01 틀림)`");
+  expect(recordSection("사용자가 답하면")).toContain(
+    "기록하지 않은 판정은 괄호에 남긴다",
+  );
+  const order = orderSection("제안할 수 있는지 보기");
+  expect(order).toContain("날짜 뒤 괄호에 적힌 판정도 본다");
+  expect(order).toContain("확인일이 아직 오지 않았어도 여기서는 판정한다");
 });
 
 test("투자 가설 스킬은 대화에서 목록을 고칠 때 지금 지시문을 읽어 그 가설의 줄만 바꾸게 한다", () => {
@@ -387,4 +405,132 @@ test("투자 가설 스킬의 고치기 키 꼴은 100자를 넘지 않는다", 
     .replace("<judge, condition, date, close 가운데 하나>", "condition-2");
   expect(key).toMatch(/^hypothesis:update:0+:r99999:2027-05-18:condition-2$/);
   expect(key.length).toBeLessThanOrEqual(100);
+});
+
+test("투자 가설 스킬은 사자고 하면 주문 제안 파일을 읽게 하고, 토스증권 스킬도 가설의 종목이면 그 파일을 가리킨다", () => {
+  const path = "`references/order.md`";
+  expect(sectionOf("하지 않는 것")).toContain(path);
+  expect(recordSection("사용자가 답하면")).toContain(path);
+  expect(watchSection("알리기")).toContain(path);
+  expect(inGuide(guide, "주문")).toContain(path);
+});
+
+test("투자 가설 스킬은 맞음이고 조건마다 연 공시가 있을 때만 주문을 제안하게 한다", () => {
+  const section = orderSection("제안할 수 있는지 보기");
+  expect(section).toContain('이유의 판정이 "맞음" 이고');
+  expect(section).toContain("직접 연 공시의 링크와 날짜가 있을 때만 제안한다");
+  expect(section).toContain('"틀림" 이나 "아직 모름" 이거나');
+});
+
+test("투자 가설 스킬은 오래된 맞음 기록을 쓰지 않고, 기록을 쓸 때는 판정한 날을 보이고 시세를 새로 읽게 한다", () => {
+  const section = orderSection("제안할 수 있는지 보기");
+  expect(section).toContain('"다음 확인일" 이 오늘이거나 지났다');
+  expect(section).toContain("`PENDING` 제안에 더 새로운 판정이 있다");
+  expect(section).toContain(
+    "`task_read` 로 읽은 이 가설의 줄에 기록보다 새로운 판정이 있다",
+  );
+  expect(section).toContain("전이면 판정하지 않는다");
+  expect(section).toContain("확인일과 확인할 조건을 알리고 제안을 보류한다");
+  expect(section).toContain("`references/watch.md` 대로 다시 판정한다");
+  expect(section).toContain("답을 기다리는 가설은 다시 판정하지 말라고 해도");
+  expect(section).toContain("판정한 날을 보이고");
+  expect(section).toContain("새로 읽는다");
+  expect(section).toContain(
+    "그 판정의 날짜와 결과도 마지막 답의 본문에 적는다",
+  );
+});
+
+test("투자 가설 스킬은 대화의 판정을 오늘 한 것만 쓰고, 대화에 기록보다 새로운 판정이 있으면 옛 맞음으로 제안하지 않고 다시 판정하게 한다", () => {
+  const section = orderSection("제안할 수 있는지 보기");
+  expect(section).toContain("이 대화의 판정은 오늘 한 것만 쓴다");
+  expect(section).toContain('지난 판정은 "맞음" 이어도 쓰지 않는다');
+  expect(section).toContain("이 대화에 기록보다 새로운 판정이 있다");
+  expect(section).toContain("대화나 제안, 줄, 괄호에 더 새로운 판정이 있어");
+  expect(section).toContain("다시 판정한 결과가 같아도");
+  expect(section).toContain("2의 더 새로운 판정을 알린다");
+  // 판정한 날이 답에 없으면 다음 날의 대화 요약에도 남지 않아 언제 한 판정인지 모른다
+  expect(watchSection("알리기")).toContain("판정한 날(오늘)");
+});
+
+test("투자 가설 스킬은 날이 바뀐 제안에 실행을 부탁받으면 새 제안을 먼저 보이고 주문을 준비하지 않게 한다", () => {
+  const section = orderSection("실행을 부탁받으면");
+  expect(section).toContain("제안을 보인 날이 오늘이 아니면");
+  expect(section).toContain(
+    "새 제안을 보이고, 그 차례에는 주문을 준비하지 않는다",
+  );
+});
+
+test("투자 가설 스킬은 내 가설로만 제안하고, 내 것을 찾지 못하면 단정하지 않고 내 것인지 묻게 한다", () => {
+  const section = orderSection("제안할 수 있는지 보기");
+  expect(section).toContain("다른 사람 것이 함께 있으면 내 것을 쓴다");
+  expect(section).toContain("내 것을 찾지 못하면 제안하지 않는다");
+  expect(section).toContain("사용자가 올린 제안에서 찾지 못해");
+  expect(section).toContain("다른 사람의 가설로 보인다는 말을 빼지 않는다");
+  expect(section).toContain("내 것이 맞는지 묻는다");
+  expect(section).toContain("다른 사람이 올렸다고 단정할 수 없다");
+  expect(section).toContain("사용자가 내 것이라고 하면 그 가설로 2부터");
+  expect(section).toContain("사용자의 판단이라고 쓰지 않는다");
+  expect(section).toContain("내 가설로 올려 확인할지 묻고");
+});
+
+test("투자 가설 스킬은 보류를 처음 알리는 차례에는 수량을 들었어도 주문을 준비하지 않고, 판정과 상관없이 사 달라고 한 부탁만 바로 진행하게 한다", () => {
+  const section = orderSection("보류한 뒤 다시 부탁하면");
+  const first =
+    "보류를 처음 알리는 차례에는 수량과 주문 방식을 이미 말했어도 `prepare_trade` 를 부르지 않는다";
+  expect(section).toContain(first);
+  expect(section).toContain("맞을 때만 사 달라는 말이라");
+  expect(section).toContain(
+    "처음부터 판정과 상관없이 부탁한 것만 예외다(아래)",
+  );
+  expect(section.indexOf(first)).toBeLessThan(
+    section.indexOf("보통 주문으로 진행한다"),
+  );
+  expect(section).toContain("처음부터 판정과 상관없이 사 달라고 분명히");
+  expect(section).toContain("판정을 한 문장으로 알리고");
+});
+
+test("투자 가설 스킬은 보류한 뒤 조건을 말해 다시 부탁하면 보통 주문으로 진행하고, 빠진 조건은 묻게 한다", () => {
+  const section = orderSection("보류한 뒤 다시 부탁하면");
+  expect(section).toContain("계속 거절하지 않는다");
+  expect(section).toContain("까닭을 한 문장으로 말하고");
+  expect(section).toContain("보통 주문으로 진행한다");
+  expect(section).toContain("수량과 주문 방식을 묻는다");
+  expect(section).toContain("승인 카드에서 승인해야 나간다");
+});
+
+test("투자 가설 스킬의 주문 제안은 근거를 모두 보이고 돈이 걸린 값을 채우거나 권하지 않게 한다", () => {
+  const section = orderSection("제안 보이기");
+  for (const part of [
+    "처음 적은 이유와 조건",
+    "판정",
+    "시장과 비교",
+    "불확실한 점",
+  ])
+    expect(section).toContain(`**${part}**`);
+  expect(section).toContain("검토를 거친 주장이 아니라 사용자의 판단");
+  expect(section).toContain(
+    "수량, 금액, 주문 방식, 지정가를 채우거나 권하지 않는다",
+  );
+});
+
+test("투자 가설 스킬은 제안을 보이는 차례에 주문을 준비하지 않고, 주문의 인자와 승인은 토스증권 스킬을 가리킨다", () => {
+  expect(orderSection("제안 보이기")).toContain(
+    "제안을 보이는 차례에는 `prepare_trade` 를 부르지 않는다",
+  );
+  expect(orderSection("실행을 부탁받으면")).toContain(
+    '`tossinvest` 스킬의 "주문"',
+  );
+  // 같은 규칙을 두 곳에 두면 한쪽만 고쳐진다
+  expect(order).not.toMatch(/create_order|orderType|orderAmount|LIMIT|MARKET/);
+});
+
+test("투자 가설 스킬은 식별 정보만 넣는 제한을 조회에만 걸고, 조회와 제안에 돈 정보를 보내지 않으며 제안의 사본을 남기지 않게 한다", () => {
+  const section = orderSection("남기지 않는 것");
+  expect(section).toContain(
+    "워크벤치 조회에는 종목과 가설의 식별 정보만 넣는다",
+  );
+  expect(section).toContain(
+    "수량, 금액, 보유 여부, 계좌, 주문했다는 사실을 넣지 않는다",
+  );
+  expect(section).toContain("제안은 대화에만 남긴다");
 });

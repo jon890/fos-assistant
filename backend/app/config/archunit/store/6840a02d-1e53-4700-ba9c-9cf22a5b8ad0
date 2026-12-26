@@ -92,6 +92,5 @@ com.bifos.assistant.user.infra.AppUserRepository 는 저장소이거나 저장�
 com.bifos.assistant.user.infra.GroupSettingRepository 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.
 com.bifos.assistant.user.infra.PurchaseReachRepository 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.
 com.bifos.assistant.user.infra.SiteNoticeRepository 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.
-com.bifos.assistant.user.infra.ThemePackRepository 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.
 com.bifos.assistant.worklog.infra.WorkLogReadRepository 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.
 com.bifos.assistant.worklog.infra.WorkLogRepository 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.

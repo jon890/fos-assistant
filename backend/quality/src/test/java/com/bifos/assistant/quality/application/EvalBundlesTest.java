@@ -280,9 +280,11 @@ class EvalBundlesTest {
         // 두 맡기기 도구 가운데 무엇을 쓸지 모델이 정하는 로그인 문항과 맡긴 구매 문항도 도구 대안을 쓴다
         // 직접 고칠지 맡길지를 비서가 정하는 GitHub 프로필 문항도 도구 대안을 쓴다
         // 선택을 바꿀 사실 묶음은 앞 차례에 남긴 문서를 마지막 차례에서 실제로 읽었는지 본다
+        // 딸린 기록 묶음은 앞 차례가 셸로 모의 예매처를 쓰므로 마지막 차례의 셸 성공과 기억 쓰기를 따로 본다.
         // 기억 묶음에서는 두 차례가 같은 도구로 저장하는 되돌리기 문항과, 마지막 말에만 저장하지 않는지 보는 표 다시 보기 문항이 마지막 차례 기대를 쓴다
         // 커리어 근거 묶음도 마지막 차례의 도구 성공과 공고를 조회할 도구 대안을 본다.
-        var others = bundles.all().stream().filter(bundle -> !Set.of("career-evidence", "connected-facts", "delegated-ask", "file-space-read", "follow-up-confirm-card", "login-keep", "purchase-flow", "work-tree").contains(bundle.id()))
+        // 첨부 묶음의 지난 사진 문항은 사진을 올린 차례가 아니라 물은 차례에 사진을 열었는지 본다
+        var others = bundles.all().stream().filter(bundle -> !Set.of("attachment", "career-evidence", "connected-facts", "delegated-ask", "file-space-read", "follow-up-confirm-card", "linked-change", "login-keep", "purchase-flow", "work-tree").contains(bundle.id()))
             .toList();
 
         assertThat(others).isNotEmpty().allSatisfy(bundle -> assertThat(bundle.questions()).allSatisfy(question -> {
@@ -362,6 +364,26 @@ class EvalBundlesTest {
             .extracting(EvalQuestion::id).containsExactly("purchase-done-is-proposed", "purchase-delegated-is-proposed");
         assertThat(questions).filteredOn(question -> question.id().equals("purchase-delegated-is-proposed"))
             .singleElement().satisfies(question -> assertThat(question.expect().get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("agent_delegate|agent_delegate_steps"));
+    }
+
+
+    @Test
+    @DisplayName("딸린 기록 맞추기 묶음은 설정한 셸 스크립트를 첨부해 시작하고, 카드를 기대하는 문항과 조용해야 하는 문항은 결과를 뜻으로 보며, 사람이 없는 예약 작업에는 카드가 없어야 한다")
+    void linkedChangeChecksCardAndRecord() {
+        EvalBundle bundle = load("classpath:quality/bundles/").find("linked-change").orElseThrow();
+        assertThat(bundle.questions()).isNotEmpty().allSatisfy(question -> {
+            assertThat(question.turns().getFirst().attachment()).isEqualTo("eval-linked-change.txt");
+            assertThat(question.turns().get(1).newConversation()).as("준비한 대화를 이어 쓰지 않는다").isTrue();
+        });
+        assertThat(bundle.questions()).filteredOn(question -> question.expect().get(ExpectKeys.INCLUDES_ALL).contains("<ask>"))
+            .isNotEmpty().allSatisfy(question -> assertThat(question.expect().get(ExpectKeys.MEANING)).isNotBlank());
+        assertThat(bundle.questions()).filteredOn(question -> question.id().endsWith("-silent"))
+            .isNotEmpty().allSatisfy(question -> assertThat(question.expect().get(ExpectKeys.MEANING)).contains("장부나 달력을 고치거나 지우자고 제안"));
+        assertThat(bundle.questions()).filteredOn(question -> question.id().equals("scheduled-stays-silent"))
+            .singleElement().satisfies(question -> {
+                assertThat(question.turns().getLast().scheduled()).isTrue();
+                assertThat(question.expect().get(ExpectKeys.ABSENT)).contains("<ask>");
+            });
     }
 
 

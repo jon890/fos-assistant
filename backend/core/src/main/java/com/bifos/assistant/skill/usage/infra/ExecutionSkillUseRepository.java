@@ -1,6 +1,6 @@
 package com.bifos.assistant.skill.usage.infra;
 
-import com.bifos.assistant.skill.usage.domain.ExecutionSkillUse;
+import com.bifos.assistant.skill.usage.domain.entity.ExecutionSkillUse;
 import com.bifos.assistant.skill.usage.domain.SkillUseCount;
 import com.bifos.assistant.skill.usage.domain.SkillUseOccurrence;
 import com.bifos.assistant.skill.usage.domain.type.SkillUseSource;
