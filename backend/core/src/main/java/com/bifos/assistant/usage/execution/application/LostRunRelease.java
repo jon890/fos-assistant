@@ -36,7 +36,7 @@ public class LostRunRelease {
 
     /**
      * Hermes 와 닿지 못했거나 기다리다 그만둔 실패의 코드다. 잃은 run 은 이 실패로만 남는다.
-     * {@code RECONCILE_*} 의 원본은 {@code chat.recovery.application.RestartReconciler} 다. 의존 방향 때문에 문자열로 둔다.
+     * {@code RECONCILE_*} 의 원본은 {@code chat.recovery.application.service.RestartReconciler} 다. 의존 방향 때문에 문자열로 둔다.
      */
     static final List<String> LOST_CODES = List.of(
         ErrorCode.HERMES_UNAVAILABLE.name(),

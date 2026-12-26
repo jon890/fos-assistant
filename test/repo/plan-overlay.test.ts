@@ -33,7 +33,7 @@ const row = (name: string) => {
   return values;
 };
 
-test("패키지 클래스 상한은 구조 테스트의 application 직하 클래스 상한과 같다", () => {
+test("패키지 클래스 상한은 구조 테스트의 application 클래스 상한과 같고 service 와 support 도 센다", () => {
   const limit = /static final int APPLICATION_SIZE_LIMIT = (\d+);/.exec(
     read(
       "backend/app/src/test/java/com/bifos/assistant/architecture/PackageLayoutRules.java",
@@ -43,8 +43,11 @@ test("패키지 클래스 상한은 구조 테스트의 application 직하 클�
   assert.deepEqual(row("패키지 클래스 상한"), [limit]);
   assert.deepEqual(
     row("패키지 클래스 대상"),
-    ["shared", "user", "core", "quality", "admin", "app"].map(
-      (module) => `backend/${module}/src/main/java/**/application/*.java`,
+    ["shared", "user", "core", "quality", "admin", "app"].flatMap((module) =>
+      ["", "service/", "support/"].map(
+        (role) =>
+          `backend/${module}/src/main/java/**/application/${role}*.java`,
+      ),
     ),
   );
 });

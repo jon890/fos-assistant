@@ -13,6 +13,10 @@ import com.bifos.assistant.followup.infra.FollowUpRepository;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.instruction.application.InstructionDocuments;
+import com.bifos.assistant.instruction.application.InstructionSets;
+import com.bifos.assistant.instruction.application.dto.InstructionVersion;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
@@ -39,6 +43,7 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -69,6 +74,12 @@ class CheckKindInputTest extends ProactiveTestSupport {
 
     @Autowired
     ConversationRepository conversations;
+
+    @Autowired
+    InstructionDocuments documents;
+
+    @Autowired
+    InstructionSets sets;
 
     private CurrentUser user;
     private Agent primary;
@@ -114,6 +125,21 @@ class CheckKindInputTest extends ProactiveTestSupport {
         HermesRunCommand sent = ((StubHermesRunsClient)hermes).received().getLast();
         assertThat(sent.input().replaceAll("번호 \\d+, 영역", "번호 <제안>, 영역")).isEqualTo(preamble(workFolder) + expected(kind));
         assertThat(sent.instructions()).contains(rule);
+    }
+
+
+    @Test
+    @DisplayName("저장한 지시문은 다음에 여는 실행이 받고, 그 실행의 공통 지침과 종류의 지시가 같은 판 하나로 기록된다")
+    void nextCheckUsesSavedEditionForWholeRun() throws Exception {
+        InstructionVersion before = documents.versions(InstructionCatalog.WATCH).getFirst();
+        documents.save(InstructionCatalog.WATCH, before.body() + "\n\n덧붙인 시험 문장이다.", before.revision(), user.id());
+
+        open("watch");
+        awaitIdle();
+
+        assertThat(((StubHermesRunsClient)hermes).received().getLast().instructions()).contains("덧붙인 시험 문장이다.");
+        assertThat(jdbc.queryForList("SELECT s.source_ref FROM execution_context_source s JOIN proactive_check c ON c.root_execution_id = s.execution_id "
+            + "WHERE s.source = 'INSTRUCTION_SET' AND c.user_id = ?", String.class, user.id())).containsExactly(sets.current().sourceRef());
     }
 
 
