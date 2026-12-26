@@ -60,3 +60,5 @@ lint와 Checkstyle의 기존 위반 목록은 두지 않는다. 위반은 그 �
 남은 일은 아래 하나이고, 끝나면 이 절을 지운다.
 
 - 엔티티를 `domain.entity` 로 옮기는 작업이 끝나면 rule-26 의 검사 범위를 모든 기능으로 넓힌다.
+  - 옮길 기능: `agent`, `browser`, `chat.attachment`, `chat.conversation`, `chat.delivery`, `connector.action`, `connector.connection`, `connector.offer`, `followup`, `mcp`, `notification`, `orchestration.subtask`, `proactive.check`, `quality`, `task`, `usage.execution`, `usage.responsetime`, `usage.subagent`, `user`
+  - 이미 옮겨 검사 목록에만 더할 기능: `browser.login`, `chat.contentdraft`, `worklog`
