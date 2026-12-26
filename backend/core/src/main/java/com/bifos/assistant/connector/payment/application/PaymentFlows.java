@@ -1439,7 +1439,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return ANSWER_RECHECKS;
             }
             after[0] = () -> continuations.ownerChanged(rootId);
-            return PaymentContinuations.instruction(rechecking, serviceTime.zone());
+            return PaymentContinuations.instruction(rechecking, serviceTime.zone(), true);
         });
         if (after[0] != null) {
             after[0].run();
