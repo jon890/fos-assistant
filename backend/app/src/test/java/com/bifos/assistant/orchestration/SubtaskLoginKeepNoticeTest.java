@@ -214,6 +214,6 @@ class SubtaskLoginKeepNoticeTest extends SubtaskTestSupport {
 
 
     private List<String> notices() {
-        return jdbc.queryForList("SELECT CONCAT(LOWER(kind), ':', site) FROM user_site_notice WHERE user_id = ? ORDER BY id", String.class, dad.id());
+        return jdbc.queryForList("SELECT CONCAT(LOWER(kind), ':', site) FROM user_site_notice WHERE user_id = ? ORDER BY kind, site", String.class, dad.id());
     }
 }

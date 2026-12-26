@@ -1,6 +1,7 @@
 package com.bifos.assistant.user.infra;
 
 import com.bifos.assistant.user.domain.entity.UserPurchaseReach;
+import com.bifos.assistant.user.domain.entity.UserPurchaseReachId;
 import com.bifos.assistant.user.domain.type.PurchaseStage;
 import java.time.Instant;
 import java.util.Collection;
@@ -11,12 +12,12 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /** 사이트마다 이른 구매 단계를 읽고 올린다(docs/features/connectors/purchase-site-reach/design.md 「저장」). */
-public interface PurchaseReachRepository extends Repository<UserPurchaseReach, Long> {
+public interface PurchaseReachRepository extends Repository<UserPurchaseReach, UserPurchaseReachId> {
 
     /** 같은 그룹의 기록이다. 평가 전용 사용자는 자기 기록만 읽고, 다른 사용자가 읽을 때는 평가 전용 사용자의 기록을 뺀다. */
     @Query("""
-        select r.site as site, r.stage as stage
-        from AppUser me join AppUser peer on peer.groupId = me.groupId join UserPurchaseReach r on r.userId = peer.id
+        select r.id.site as site, r.stage as stage
+        from AppUser me join AppUser peer on peer.groupId = me.groupId join UserPurchaseReach r on r.id.userId = peer.id
         where me.id = :userId and (peer.id = me.id or (me.evaluation = false and peer.evaluation = false))
         """)
     List<SiteStageRow> findOfGroup(@Param("userId") Long userId);
@@ -29,8 +30,8 @@ public interface PurchaseReachRepository extends Repository<UserPurchaseReach, L
      */
     @Modifying(flushAutomatically = true)
     @Query("""
-        insert into UserPurchaseReach as r (userId, site, stage, reachedAt) values (:userId, :site, :stage, :at)
-        on conflict (userId, site) do update set reachedAt = excluded.reachedAt, stage = excluded.stage where r.stage in :earlier
+        insert into UserPurchaseReach as r (id.userId, id.site, stage, reachedAt) values (:userId, :site, :stage, :at)
+        on conflict (id.userId, id.site) do update set reachedAt = excluded.reachedAt, stage = excluded.stage where r.stage in :earlier
         """)
     int raise(@Param("userId") Long userId, @Param("site") String site, @Param("stage") PurchaseStage stage, @Param("at") Instant at,
         @Param("earlier") Collection<PurchaseStage> earlier);

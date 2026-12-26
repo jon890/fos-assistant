@@ -134,6 +134,6 @@ class SiteNoticesTest {
 
 
     private List<String> stored() {
-        return jdbc.queryForList("select concat(kind, ':', site) from user_site_notice where user_id = ? order by id", String.class, userId);
+        return jdbc.queryForList("select concat(kind, ':', site) from user_site_notice where user_id = ? order by kind, site", String.class, userId);
     }
 }

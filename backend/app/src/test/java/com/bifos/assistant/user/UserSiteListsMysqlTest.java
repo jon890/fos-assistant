@@ -32,7 +32,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 사이트 안내와 구매 단계를 여러 요청이 함께 적을 때 실제 MySQL 의 잠금과 유일 제약으로 한 줄만 남는지 본다. 값은 합성이다. */
+/** 사이트 안내와 구매 단계를 여러 요청이 함께 적을 때 실제 MySQL 의 잠금과 기본 키로 한 줄만 남는지 본다. 값은 합성이다. */
 @BackendIntegrationTest
 @MysqlIntegrationTest
 class UserSiteListsMysqlTest {

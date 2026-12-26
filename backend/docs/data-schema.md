@@ -420,11 +420,11 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 
 ### user_site_notice
 
-사이트마다 한 번 보인 안내다. 한 줄이 사용자, 안내의 종류(`KEEP`, `TERMS`), 사이트(등록 도메인) 하나이고 셋의 유일 제약이 같은 안내를 두 번 적지 못하게 한다. `SiteNotices` 가 없는 줄만 더하고 새로 더한 사이트를 돌려준다. 고치는 길은 없다. `user_id` 외래 키가 사용자 줄과 함께 지운다.
+사이트마다 한 번 보인 안내다. 한 줄이 사용자, 안내의 종류(`KEEP`, `TERMS`), 사이트(등록 도메인) 하나이고 셋이 기본 키라 같은 안내를 두 번 적지 못한다. `SiteNotices` 가 없는 줄만 더하고 새로 더한 사이트를 돌려준다. 고치는 길은 없다. `user_id` 외래 키가 사용자 줄과 함께 지운다.
 
 ### user_purchase_reach
 
-맡은 구매가 사이트마다 가장 멀리 간 단계다. 사용자와 사이트(등록 도메인)마다 한 줄이고 `PurchaseReach` 가 뒤 단계일 때만 `stage` 와 `reached_at` 을 한 문장으로 함께 바꾼다. `reached_at` 은 JSON 칸에서 옮길 때 시각을 읽지 못한 줄만 비어 있다. `user_id` 외래 키가 사용자 줄과 함께 지운다. 단계의 뜻은 [구매 단계 기록 스펙](../../docs/features/connectors/purchase-site-reach/spec.md) 의 "단계" 가 갖는다.
+맡은 구매가 사이트마다 가장 멀리 간 단계다. 사용자와 사이트(등록 도메인)가 기본 키이고 `PurchaseReach` 가 뒤 단계일 때만 `stage` 와 `reached_at` 을 한 문장으로 함께 바꾼다. `reached_at` 은 JSON 칸에서 옮길 때 시각을 읽지 못한 줄만 비어 있다. `user_id` 외래 키가 사용자 줄과 함께 지운다. 단계의 뜻은 [구매 단계 기록 스펙](../../docs/features/connectors/purchase-site-reach/spec.md) 의 "단계" 가 갖는다.
 
 ### allowed_person
 
