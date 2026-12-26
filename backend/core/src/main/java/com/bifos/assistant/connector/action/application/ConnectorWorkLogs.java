@@ -125,10 +125,19 @@ public class ConnectorWorkLogs {
         try {
             String dedupeKey = ConnectorActionKey.of(ended.profileName(), ended.rootSessionId(), ended.sessionId(), ended.toolCallId()).value();
             actions.findByDedupeKey(dedupeKey).filter(ConnectorAction::passed).ifPresent(action -> results.settleBySource(
-                action.userId(), WorkLogResults.HOOK_PREFIX + dedupeKey, ended.failed() ? failure(action, ended.errorType()) : WorkLogResult.DONE));
+                action.userId(), WorkLogResults.HOOK_PREFIX + dedupeKey, result(action, ended)));
         } catch (RuntimeException ex) {
             log.warn("작업 기록의 결과를 채우지 못했다 profile={} reason={}", ended.profileName(), ex.getClass().getSimpleName());
         }
+    }
+
+
+    /** 사람이 할 일에서 멈춘 답은 완료가 아니다. 멈추기 전에 무엇을 했는지 알 수 없어 결과 모름이다. */
+    private WorkLogResult result(ConnectorAction action, PluginCallEnded ended) {
+        if (ended.failed()) {
+            return failure(action, ended.errorType());
+        }
+        return ended.handedOff() ? WorkLogResult.UNKNOWN : WorkLogResult.DONE;
     }
 
 

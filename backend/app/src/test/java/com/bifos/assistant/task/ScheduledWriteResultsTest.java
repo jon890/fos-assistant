@@ -96,7 +96,8 @@ class ScheduledWriteResultsTest {
         write(TRASH, "휴지통으로 옮기기", new ConnectorScheduledWrite("subjects", "ids", RESTORE)),
         write(RESTORE, "휴지통에서 되살리기", null),
         write(LABEL, "라벨 만들기", new ConnectorScheduledWrite("names", null, null)),
-        write(SEND, "메일 보내기", null)));
+        write(SEND, "메일 보내기", null)), List.of(), null, false, false, null, null, null, null,
+        new ConnectorUnknownErrors(Map.of("RESULT_LOST", "")));
 
     @Autowired
     ConnectorPolicyService policies;
@@ -198,12 +199,22 @@ class ScheduledWriteResultsTest {
         "invalid_params, FAILED, NONE", "NOT_FOUND, FAILED, NONE"})
     @DisplayName("되지 않은 것이 분명한 오류만 실패로 적고, 시간이 지났거나 연결이 끊겼거나 플러그인이 결과 모름으로 선언한 오류는 결과 모름으로 준다")
     void unknownIsNotFailure(String errorType, WorkLogResult result, RunWriteUndo undo) {
-        catalog(new ConnectorUnknownErrors(Map.of("RESULT_LOST", "")));
         String call = allowed(scheduled, TRASH, trash("m-1"));
 
-        events.publishEvent(new PluginCallEnded(PROFILE, scheduled.hermesSessionId(), scheduled.hermesSessionId(), call, true, errorType));
+        events.publishEvent(new PluginCallEnded(PROFILE, scheduled.hermesSessionId(), scheduled.hermesSessionId(), call, true, errorType, false));
 
         assertThat(writes.of(owner.id(), scheduled.id())).extracting(RunWrite::result, RunWrite::undo).containsExactly(tuple(result, undo));
+    }
+
+
+    @Test
+    @DisplayName("오류 없이 답했어도 로그인처럼 사람이 할 일에서 멈춘 쓰기는 완료로 적지 않는다")
+    void handedOffWriteIsNotDone() {
+        String call = allowed(scheduled, TRASH, trash("m-1"));
+
+        events.publishEvent(new PluginCallEnded(PROFILE, scheduled.hermesSessionId(), scheduled.hermesSessionId(), call, false, null, true));
+
+        assertThat(writes.of(owner.id(), scheduled.id())).extracting(RunWrite::result).containsExactly(WorkLogResult.UNKNOWN);
     }
 
 
@@ -247,12 +258,23 @@ class ScheduledWriteResultsTest {
 
 
     @Test
+    @DisplayName("번호에 줄바꿈 없는 공백이 붙어도 되살린 대상으로 알아보고, 번호로 읽을 수 없는 글자가 섞이면 쓰지 않는다")
+    void specialSpacesDoNotHideRestoredTargets() {
+        end(talk, allowed(talk, RESTORE, "{\"ids\":\"m-1\"}"), null);
+
+        assertThat(ask(scheduled, TRASH, trash("m-1\\u00a0")).message()).contains("되살린 번호: m-1\n");
+        assertThat(ask(scheduled, TRASH, trash("m\\u20101")).message()).contains("되살린 대상인지 확인하지 못해");
+    }
+
+
+    @Test
     @DisplayName("쓸 대상의 번호나 되살린 기록의 번호를 읽지 못하면 쓰지 않고, 대화를 지워 원문이 없는 되살린 기록은 보지 않는다")
     void refusesWhenTargetsAreUnreadable() {
         assertThat(ask(scheduled, TRASH, "{\"subjects\":\"가\"}").message()).contains("되살린 대상인지 확인하지 못해");
 
-        end(talk, allowed(talk, RESTORE, "{\"message\":\"번호 칸이 없다\"}"), null);
-        assertThat(ask(scheduled, TRASH, trash("m-1")).message()).contains("되살린 대상인지 확인하지 못해");
+        end(talk, allowed(talk, RESTORE, "{\"message\":\"번호 칸이 없다\"}"), "tool_error");
+        assertThat(ask(scheduled, TRASH, trash("m-1")).message()).as("까닭과 푸는 방법")
+            .contains("되살린 대상인지 확인하지 못해", "어느 대상을 되살렸는지 알 수 없는", "그 대화를 사용자가 지우면");
 
         eraseRaw();
         assertThat(ask(scheduled, TRASH, trash("m-1")).allowed()).isTrue();
@@ -308,13 +330,6 @@ class ScheduledWriteResultsTest {
     }
 
 
-    private void catalog(ConnectorUnknownErrors unknown) {
-        ConnectorCatalogTimes.expire();
-        when(connector.readCatalog()).thenReturn(List.of(new ConnectorManifest(DEMO, MANIFEST.title(), "", List.of(), "list_mail", "demo_mail", 2,
-            MANIFEST.tools(), List.of(), null, false, false, null, null, null, null, unknown)));
-    }
-
-
     private static String trash(String id) {
         return "{\"subjects\":\"광고 메일\",\"ids\":\"" + id + "\"}";
     }
@@ -340,7 +355,7 @@ class ScheduledWriteResultsTest {
 
 
     private void end(AgentExecution from, String call, String errorType) {
-        events.publishEvent(new PluginCallEnded(PROFILE, from.hermesSessionId(), from.hermesSessionId(), call, errorType != null, errorType));
+        events.publishEvent(new PluginCallEnded(PROFILE, from.hermesSessionId(), from.hermesSessionId(), call, errorType != null, errorType, false));
     }
 
 

@@ -1390,7 +1390,7 @@ class ConnectorHandoffEndpointTest {
 
     /** fos-ctx 의 도구 기록이 알린 호출의 끝이다. 최상위 run 이라 루트와 session 이 같다. */
     private void ended(String root, String call, boolean failed) {
-        events.publishEvent(new PluginCallEnded(PROFILE, root, root, call, failed, failed ? "tool_error" : null));
+        events.publishEvent(new PluginCallEnded(PROFILE, root, root, call, failed, failed ? "tool_error" : null, false));
     }
 
 

@@ -1,12 +1,12 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.connector.action.application.dto.RestoredCheck;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.domain.HermesToolName;
 import com.bifos.assistant.connector.connection.domain.ListedArguments;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
-import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.worklog.application.WorkLogReads;
 import com.bifos.assistant.worklog.application.WorkLogResults;
 import com.bifos.assistant.worklog.application.dto.RecordedCall;
@@ -35,18 +35,16 @@ public class RestoredTargets {
 
 
     /**
-     * 그 호출의 대상 번호 가운데 되살린 것이다. 없으면 빈 목록이다.
-     *
-     * @return 그 호출이나 되살린 기록의 번호를 읽지 못했으면 빈 값. 부르는 쪽은 쓰지 않는다
+     * 그 호출의 대상 번호 가운데 되살린 것을 찾는다. 그 호출이나 되살린 기록의 번호를 읽지 못했으면 견주지 못한 것이고, 부르는 쪽은 쓰지 않는다.
      */
     @Transactional(readOnly = true)
-    public Optional<List<String>> among(Long userId, ConnectorManifest manifest, ConnectorScheduledWrite write, String argsJson) {
+    public RestoredCheck among(Long userId, ConnectorManifest manifest, ConnectorScheduledWrite write, String argsJson) {
         if (write.undoneBy() == null) {
-            return Optional.of(List.of());
+            return RestoredCheck.of(List.of());
         }
         Optional<List<String>> requested = ListedArguments.ids(argsJson, write.ids());
         if (requested.isEmpty()) {
-            return Optional.empty();
+            return RestoredCheck.UNREADABLE_CALL;
         }
         List<String> keys = actions.findSentCalls(userId, manifest.id(), HermesToolName.of(manifest.mcpServer(), write.undoneBy())).stream()
             .map(RestoredTargets::key).toList();
@@ -56,13 +54,13 @@ public class RestoredTargets {
                 continue;
             }
             Optional<List<String>> ids = call.raw() == null ? Optional.empty() : ListedArguments.ids(call.raw(), write.ids());
-            if (ids.isEmpty() || ids.get().stream().anyMatch(ToolDetailRedactor::hasHidden)) {
+            if (ids.isEmpty()) {
                 log.warn("되살린 기록의 대상 번호를 읽지 못했다 connector={}", manifest.id());
-                return Optional.empty();
+                return RestoredCheck.UNREADABLE_RECORD;
             }
             restored.addAll(ids.get());
         }
-        return Optional.of(requested.get().stream().filter(restored::contains).distinct().toList());
+        return RestoredCheck.of(requested.get().stream().filter(restored::contains).distinct().toList());
     }
 
 

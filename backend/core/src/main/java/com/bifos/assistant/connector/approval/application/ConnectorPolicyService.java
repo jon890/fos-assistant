@@ -13,6 +13,7 @@ import static com.bifos.assistant.connector.connection.domain.ConnectorToolPolic
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalRows;
 import com.bifos.assistant.connector.action.application.RestoredTargets;
+import com.bifos.assistant.connector.action.application.dto.RestoredCheck;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
@@ -115,10 +116,16 @@ public class ConnectorPolicyService {
 
     /** 되살린 대상 때문에 막은 답의 요약이다. */
     static final String RESTORED_NOTE = "사용자가 되살린 대상이라 막았다";
+    /** 되살린 대상인지 읽지 못해 막은 답의 요약이다. */
+    static final String RESTORED_UNREADABLE_NOTE = "되살린 대상인지 확인하지 못해 막았다";
     private static final String SKIP_RESTORED_NEXT = "그 번호와 그 이름을 빼고 나머지만 다시 부른다. 남는 것이 없으면 부르지 않는다. "
         + "되살린 것은 그대로 두었다고 결과에 적는다";
     private static final ToolFailureText RESTORED_UNREADABLE_MESSAGE = ToolFailureText.alternative(
         "사용자가 되살린 대상인지 확인하지 못해 쓰지 않았다.", PROPOSE_NEXT);
+    /** 번호를 알 수 없는 되살린 기록 때문에 막은 답이다. 그 기록이 남아 있는 동안 계속 막히므로 푸는 방법을 함께 알린다. */
+    private static final ToolFailureText RESTORED_RECORD_UNREADABLE_MESSAGE = ToolFailureText.alternative(
+        "사용자가 되살린 대상인지 확인하지 못해 쓰지 않았다. 전에 되살리기를 부른 기록 가운데 어느 대상을 되살렸는지 알 수 없는 것이 있다.",
+        PROPOSE_NEXT + ". 되살리기를 부른 그 대화를 사용자가 지우면 다음 예약 실행부터 다시 쓸 수 있고, 그 전에는 대화에서 직접 시키면 된다고 결과에 까닭과 함께 적는다");
 
     private final PurchaseRequests purchaseRequests;
     private final ConnectorActionRepository actions;
@@ -471,17 +478,18 @@ public class ConnectorPolicyService {
 
     /** 되살린 대상에 쓰려는 호출의 거절이다. 겹치지 않으면 빈 값이다. 되살린 기록을 읽지 못하면 쓰지 않는다. */
     private Optional<ConnectorPolicyAnswer> restoredRefusal(Long userId, ConnectorManifest manifest, ToolPolicy policy, String argsJson) {
-        Optional<List<String>> restored;
+        RestoredCheck restored;
         try {
             restored = restoredTargets.among(userId, manifest, policy.scheduledWrite(), argsJson);
         } catch (RuntimeException ex) {
             log.warn("되살린 기록을 읽지 못해 쓰지 않았다 connector={} kind={}", manifest.id(), ex.getClass().getSimpleName());
-            restored = Optional.empty();
+            restored = RestoredCheck.UNREADABLE_CALL;
         }
-        if (restored.isEmpty()) {
-            return Optional.of(ConnectorPolicyAnswer.blocked(RESTORED_UNREADABLE_MESSAGE.text(), RESTORED_NOTE));
+        if (!restored.readable()) {
+            ToolFailureText message = restored.unreadableRecord() ? RESTORED_RECORD_UNREADABLE_MESSAGE : RESTORED_UNREADABLE_MESSAGE;
+            return Optional.of(ConnectorPolicyAnswer.blocked(message.text(), RESTORED_UNREADABLE_NOTE));
         }
-        return restored.filter(ids -> !ids.isEmpty()).map(ids -> ConnectorPolicyAnswer.blocked(ToolFailureText.alternative(
+        return Optional.of(restored.restored()).filter(ids -> !ids.isEmpty()).map(ids -> ConnectorPolicyAnswer.blocked(ToolFailureText.alternative(
             "사용자가 되살린 대상이 섞여 있어 하나도 쓰지 않았다. 되살린 번호: " + String.join(", ", ids), SKIP_RESTORED_NEXT).text(), RESTORED_NOTE));
     }
 

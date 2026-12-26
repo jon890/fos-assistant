@@ -210,7 +210,8 @@ public class RunTraceIntake {
     private void announce(String profileName, ToolTraceRecord record) {
         try {
             events.publishEvent(new PluginCallEnded(
-                profileName, record.rootSessionId(), record.sessionId(), record.toolCallId(), record.failed(), record.errorType()));
+                profileName, record.rootSessionId(), record.sessionId(), record.toolCallId(), record.failed(), record.errorType(),
+                record.handedOff()));
         } catch (RuntimeException ex) {
             log.warn("도구 호출의 끝을 알리지 못했다 profile={} reason={}", profileName, ex.getClass().getSimpleName());
         }

@@ -12,7 +12,9 @@ package com.bifos.assistant.orchestration.trace.application.dto;
  * @param toolCallId 서명을 확인한 Hermes 의 도구 호출 번호. 빈 글이 아니다
  * @param failed 도구가 실패했는가
  * @param errorType hook 이 고른 오류 종류. 성공했거나 모르면 null 이다. 결과를 모르는 쓰기를 실패와 나누는 데 쓴다
+ * @param handedOff 오류는 아니지만 연결이나 로그인처럼 사람이 할 일에서 멈췄는가. 요청한 일은 끝나지 않았다
  */
 public record PluginCallEnded(
-    String profileName, String rootSessionId, String sessionId, String toolCallId, boolean failed, String errorType) {
+    String profileName, String rootSessionId, String sessionId, String toolCallId, boolean failed, String errorType,
+    boolean handedOff) {
 }
