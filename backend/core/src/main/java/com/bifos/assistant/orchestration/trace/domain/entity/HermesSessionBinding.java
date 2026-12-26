@@ -1,4 +1,4 @@
-package com.bifos.assistant.orchestration.trace.domain;
+package com.bifos.assistant.orchestration.trace.domain.entity;
 
 import com.bifos.assistant.orchestration.trace.domain.type.NativeResultStatus;
 import com.bifos.assistant.shared.domain.CreatedAtEntity;

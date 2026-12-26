@@ -6,7 +6,7 @@ import com.bifos.assistant.deploy.application.dto.IntakeStatus;
 import com.bifos.assistant.deploy.application.dto.IntakeStatus.State;
 import com.bifos.assistant.deploy.application.port.InterruptibleWork;
 import com.bifos.assistant.deploy.config.DeployIntakeProperties;
-import com.bifos.assistant.deploy.domain.DeployPause;
+import com.bifos.assistant.deploy.domain.entity.DeployPause;
 import com.bifos.assistant.deploy.domain.type.PauseCloseReason;
 import com.bifos.assistant.deploy.infra.DeployPauseRepository;
 import com.bifos.assistant.shared.error.ApiException;

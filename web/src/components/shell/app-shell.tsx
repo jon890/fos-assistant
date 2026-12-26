@@ -124,40 +124,40 @@ function ShellBody({
     <TitleContext.Provider value={setTitle}>
       <ChatChromeProvider value={chrome}>
         <NavStatus />
-        <div className="flex h-full min-h-0 min-w-0 flex-1">
-          <PlaceNav variant="rail" current={place} dots={dots} />
+        <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+          {/* 대화 화면 위의 「프로필 채우기 이어 하기」 띠다. 떠 있는 메뉴와 비서가 덮지 않게 그 자리 위 흐름에 둔다. */}
+          {face ? <OnboardingBanner /> : null}
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+            <PlaceNav current={place} dots={dots} />
             {inSettingsArea ? (
               <SettingsShell ready={wide !== null}>{children}</SettingsShell>
             ) : (
               <>
-                {/* 대화 화면 위의 「프로필 채우기 이어 하기」 띠다. 휴대폰 기본 대화의 떠 있는 비서 묶음이 덮지 않게 그 자리 위 흐름에 둔다. */}
-                {face ? <OnboardingBanner /> : null}
-                <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-                  <MobileTopBar
-                    title={title ?? appName}
-                    face={face}
-                    faceLook={faceLook}
-                    presence={presence}
-                    float={float}
-                    onSubtitleSlot={setSubtitleSlot}
-                  />
-                  {/* 서버의 첫 그림에는 아직 동작이 붙지 않았다. 폭을 읽은 뒤 준비 상태를 낭독기에도 알린다. */}
-                  <NavPendingBody>
-                    <main
-                      aria-busy={wide === null}
-                      className={cn(
-                        "mx-auto min-h-0 w-full flex-1 overflow-y-auto px-4 py-5",
-                        floating && "pt-0",
-                      )}
-                    >
-                      <ScreenTransition>{children}</ScreenTransition>
-                    </main>
-                  </NavPendingBody>
-                </div>
+                <MobileTopBar
+                  title={title ?? appName}
+                  face={face}
+                  faceLook={faceLook}
+                  presence={presence}
+                  float={float}
+                  onSubtitleSlot={setSubtitleSlot}
+                />
+                {/* 서버의 첫 그림에는 아직 동작이 붙지 않았다. 폭을 읽은 뒤 준비 상태를 낭독기에도 알린다. */}
+                <NavPendingBody>
+                  <main
+                    aria-busy={wide === null}
+                    className={cn(
+                      "mx-auto min-h-0 w-full flex-1 overflow-y-auto px-4",
+                      // 떠 있는 메뉴가 가리는 만큼 비운다. 대화 화면은 아래 끝까지 쓰고 입력창이 스스로 비운다.
+                      face
+                        ? !floating && "max-md:pt-5"
+                        : "scroll-pt-(--menu-top) scroll-pb-(--menu-bottom) pt-[calc(1.25rem+var(--menu-top))] pb-[calc(1.25rem+var(--menu-bottom))]",
+                    )}
+                  >
+                    <ScreenTransition>{children}</ScreenTransition>
+                  </main>
+                </NavPendingBody>
               </>
             )}
-            <PlaceNav variant="tabs" current={place} dots={dots} />
           </div>
         </div>
       </ChatChromeProvider>
