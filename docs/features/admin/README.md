@@ -14,8 +14,9 @@
 | [개발 현황](dev-overview/README.md) | 구현됨 | [스펙](dev-overview/spec.md), [설계](dev-overview/design.md) |
 | [평가 문항이 화면 단추를 누르기](eval-screen-actions/README.md) | 구현됨 | [스펙](eval-screen-actions/spec.md), [설계](eval-screen-actions/design.md) |
 | [평가 사용자를 실제 사용자처럼 쓰기](evaluation-user-access/README.md) | 구현됨 | [스펙](evaluation-user-access/spec.md), [설계](evaluation-user-access/design.md) |
+| [실제 쇼핑몰의 주문과 결제를 흉내 내는 모의 가게](mock-store/README.md) | 스펙만 | [스펙](mock-store/spec.md), [설계](mock-store/design.md) |
 | [모델과 사용량](model-usage/README.md) | 구현됨 | [스펙](model-usage/spec.md), [설계](model-usage/design.md) |
 | [응답 시간 추이](response-time-trends/README.md) | 구현됨 | [스펙](response-time-trends/spec.md), [설계](response-time-trends/design.md) |
 | [시나리오 검증](scenario-checks/README.md) | 일부 구현 | [스펙](scenario-checks/spec.md), [설계](scenario-checks/design.md) |
-| [관리자가 화면에서 보고 고치는 공통 지침](shared-instructions/README.md) | 구현됨 | [스펙](shared-instructions/spec.md), [설계](shared-instructions/design.md) |
+| [관리자가 화면에서 보고 고치는 비서의 지시문](shared-instructions/README.md) | 일부 구현 | [스펙](shared-instructions/spec.md), [설계](shared-instructions/design.md) |
 | [공용 사용량의 사용자별 하루 한도](usage-daily-quota/README.md) | 일부 구현 | [스펙](usage-daily-quota/spec.md), [설계](usage-daily-quota/design.md) |

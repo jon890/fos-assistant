@@ -5,7 +5,7 @@ import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.infra.MemoryRepository;
-import java.security.SecureRandom;
+import com.bifos.assistant.shared.util.RandomTokens;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -21,7 +21,6 @@ final class MemoryTopicKeys {
 
     private static final String TAIL_LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
     private static final int TAIL_LENGTH = 6;
-    private static final SecureRandom RANDOM = new SecureRandom();
 
 
     /**
@@ -56,10 +55,6 @@ final class MemoryTopicKeys {
 
 
     private static String tail() {
-        StringBuilder text = new StringBuilder(TAIL_LENGTH);
-        for (int i = 0; i < TAIL_LENGTH; i++) {
-            text.append(TAIL_LETTERS.charAt(RANDOM.nextInt(TAIL_LETTERS.length())));
-        }
-        return text.toString();
+        return RandomTokens.of(TAIL_LETTERS, TAIL_LENGTH);
     }
 }

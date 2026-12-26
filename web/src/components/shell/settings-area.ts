@@ -1,6 +1,5 @@
 import {
   Bell,
-  BookOpen,
   Bot,
   Brain,
   CalendarClock,
@@ -77,7 +76,6 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   {
     label: "도움말",
     links: [
-      { href: "/dev-docs", label: "개발 문서", icon: BookOpen },
       { href: "/privacy", label: "데이터 보관 안내", icon: ShieldQuestion },
     ],
   },

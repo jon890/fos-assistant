@@ -173,7 +173,7 @@ public class McpPaymentTools {
     }
 
 
-    /** 화면을 넘긴 답이다. 화면에 앱에 넣을 코드가 있었으면 코드도, 갔는지 모르는 인증 요청이 있으면 휴대폰을 확인하라는 글도 함께 준다. */
+    /** 화면을 넘긴 답이다. 화면에 앱에 넣을 코드가 있었으면 코드도 함께 준다. {@code checkPhone} 은 앞 인증 요청이 갔는지 모를 때 덧붙이는 안내다. */
     private static Map<String, Object> handedOff(String type, Optional<String> code, String checkPhone) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "handed_off");

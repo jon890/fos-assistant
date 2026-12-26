@@ -16,7 +16,7 @@ export function PersonForm({ busy, creating, onCreate }: Props) {
   return (
     <form
       onSubmit={onCreate}
-      className="mb-8 rounded-md border border-border p-4"
+      className="mb-8 rounded-md border border-border bg-card p-4"
     >
       <h2 className="font-semibold">사용자 추가</h2>
       <div className="mt-4 grid gap-4 md:grid-cols-3">
