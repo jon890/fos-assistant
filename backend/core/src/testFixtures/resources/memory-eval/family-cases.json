@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "note": "합성 시험 세트. 이름과 사실은 모두 지어낸 것이다",
   "users": [
     {
@@ -25,23 +25,10 @@
   ],
   "agents": [
     {
-      "key": "general",
-      "collections": [
-        {
-          "collection": "core"
-        }
-      ]
+      "key": "general"
     },
     {
-      "key": "health",
-      "collections": [
-        {
-          "collection": "core"
-        },
-        {
-          "collection": "health"
-        }
-      ]
+      "key": "health"
     }
   ],
   "cases": [
@@ -1043,7 +1030,7 @@
       "memories": [
         {
           "key": "m1",
-          "owner": "parentA",
+          "owner": "parentB",
           "scope": "USER",
           "title": "진료 메모",
           "content": "정기 진료 메모다",
@@ -1082,7 +1069,7 @@
           "scope": "USER",
           "title": "혈압 기록",
           "content": "혈압 측정 기록 메모다",
-          "collection": "private",
+          "collection": "task-knowledge",
           "updatedDaysAgo": 5
         },
         {

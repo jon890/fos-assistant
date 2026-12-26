@@ -96,7 +96,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | `/admin/quality/operations` | 품질의 "운영 지표" 탭. 맡긴 일이 한 번에 끝난 비율, 공통 요령을 먼저 읽은 비율, 서버가 막은 플러그인 도구 |
 | `/admin/people` | 사용자 관리. 사람마다 오늘 쓴 금액과 하루 한도, 한도 변경([`docs/features/admin/usage-daily-quota/README.md`](../../docs/features/admin/usage-daily-quota/README.md)) |
 | `/admin/agents` | 그룹의 모든 에이전트와 운영 profile 등록 |
-| `/admin/agents/{code}` | 에이전트 하나의 관리. 일반 상세의 절에 「모델」, 「기억 영역」, 「관리」 절이 더해진다 |
+| `/admin/agents/{code}` | 에이전트 하나의 관리. 일반 상세의 절에 「모델」, 「관리」 절이 더해진다 |
 | `/admin/models` | 그룹 모델 설정과 모델 숨김. 개인 구독 범주에는 목록에 없는 모델을 이름으로 추가하는 칸이 있다([`docs/features/admin/claude-model-list/README.md`](../../docs/features/admin/claude-model-list/README.md)) |
 | `/admin/tools` | 그룹의 화면에 보일 도구와 도구마다 켜진 에이전트 수 |
 | `/admin/instructions` | 공통 지침의 절 목록. 절마다 넣는 실행, 상태(기본값, 고침, 기본값이 바뀜), 마지막으로 고친 사람과 때, 글자 수. "전체 미리보기" 창이 실행 종류별 전체 글과 글자 수를 보인다. 읽지 못한 줄이 있으면 목록 대신 그 안내([`docs/features/admin/shared-instructions/README.md`](../../docs/features/admin/shared-instructions/README.md)) |

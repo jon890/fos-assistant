@@ -37,7 +37,7 @@ public enum CheckTrigger {
     public static final Set<CheckTrigger> SPOT_TRIGGERS = Set.of(MANUAL, SCHEDULED, EVENT);
 
     /**
-     * 기억 작업 계기다. 사람이 보지 않고 답과 보고와 실패 알림 줄을 남기지 않는다. 권한 밖 기억 정리와 프로필 처음 나누기만 격리한다. 지난 살펴보기 조회와
+     * 기억 작업 계기다. 사람이 보지 않고 답과 보고와 실패 알림 줄을 남기지 않는다. 프로필 처음 나누기만 격리한다. 지난 살펴보기 조회와
      * 쓰기 허용 계산에서 이 묶음을 본다.
      */
     public static final Set<CheckTrigger> MEMORY_JOBS = Set.of(KNOWLEDGE_SEED, MEMORY_ORGANIZE, PROFILE_SEED);

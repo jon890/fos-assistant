@@ -1,0 +1,239 @@
+/*
+ * 두꺼비 콩두의 색과 표정, 소품, 움직임이다(docs/features/chat/assistant-avatars/design.md 의 「팩」). 그림은 figure.tsx 다.
+ * 표정과 소품은 모두 그려 두고 `data-mood` 로 보일 것을 고른다. 되풀이하는 움직임은 `data-motion="loop"` 에서만 돌고, 끝남과 실패는
+ * `once` 에서 한 번 움직이고 기본 모양에서 멈춘다.
+ */
+:root {
+  --kongdu-own-fill: #e2a727;
+  --kongdu-own-deep: #b37a12;
+  --kongdu-own-pale: #ffeab4;
+  --kongdu-ink: #2b1d0a;
+  --kongdu-line: #5a3a08;
+  --kongdu-eye-white: #ffffff;
+  --kongdu-mouth: #6b2030;
+  --kongdu-tongue: #ef6f86;
+  --kongdu-outline: #1c2b36;
+  --kongdu-paper: #ffffff;
+  --kongdu-wood: #5a3a2a;
+  --kongdu-drop: #7fb3e0;
+  --kongdu-spark: #f0a01c;
+  --kongdu-shadow: #0b2a38;
+  --kongdu-shadow-opacity: 0.16;
+}
+
+.dark {
+  --kongdu-own-fill: #e2a727;
+  --kongdu-own-deep: #b37a12;
+  --kongdu-own-pale: #ffeab4;
+  --kongdu-ink: #2b1d0a;
+  --kongdu-line: #5a3a08;
+  --kongdu-eye-white: #ffffff;
+  --kongdu-mouth: #6b2030;
+  --kongdu-tongue: #ef6f86;
+  --kongdu-outline: #e9f1f4;
+  --kongdu-paper: #22323d;
+  --kongdu-wood: #a9754f;
+  --kongdu-drop: #7fb3e0;
+  --kongdu-spark: #f0a01c;
+  --kongdu-shadow: #000000;
+  --kongdu-shadow-opacity: 0.4;
+}
+
+/* 전문 에이전트는 이름표의 주색에서 색조만 가져온다. 밝기는 팩이 정해 본래 색과 같은 명암으로 보인다. 주색이 없으면 tint 가 비어 본래 색을 쓴다. */
+[data-avatar-pack="kongdu"] {
+  --kongdu-tint-fill: oklch(from var(--avatar-main) 0.64 c h);
+  --kongdu-tint-deep: oklch(from var(--avatar-main) 0.48 c h);
+  --kongdu-tint-pale: oklch(from var(--avatar-main) 0.88 calc(c * 0.4) h);
+  --kongdu-fill: var(--kongdu-tint-fill, var(--kongdu-own-fill));
+  --kongdu-deep: var(--kongdu-tint-deep, var(--kongdu-own-deep));
+  --kongdu-pale: var(--kongdu-tint-pale, var(--kongdu-own-pale));
+}
+/* 어둡게의 주색은 옅어 채도를 올린다. */
+.dark [data-avatar-pack="kongdu"] {
+  --kongdu-tint-fill: oklch(from var(--avatar-main) 0.64 calc(c * 1.7) h);
+  --kongdu-tint-deep: oklch(from var(--avatar-main) 0.48 calc(c * 1.7) h);
+  --kongdu-tint-pale: oklch(from var(--avatar-main) 0.88 calc(c * 0.8) h);
+}
+
+/* 움직임의 기준점은 그림의 좌표로 적는다. */
+[data-avatar-pack="kongdu"] * {
+  transform-box: view-box;
+}
+[data-avatar-pack="kongdu"] .kongdu-shadow {
+  opacity: var(--kongdu-shadow-opacity);
+}
+
+/* 상태마다 보일 표정과 소품이다. */
+[data-avatar-pack="kongdu"] [class*="kongdu-when-"] {
+  display: none;
+}
+[data-avatar-pack="kongdu"][data-mood="tool"] .kongdu-when-tool,
+[data-avatar-pack="kongdu"][data-mood="browser"] .kongdu-when-browser,
+[data-avatar-pack="kongdu"][data-mood="waiting"] .kongdu-when-waiting,
+[data-avatar-pack="kongdu"][data-mood="done"] .kongdu-when-done,
+[data-avatar-pack="kongdu"][data-mood="failed"] .kongdu-when-failed {
+  display: inline;
+}
+[data-avatar-pack="kongdu"][data-mood="browser"] .kongdu-not-browser,
+[data-avatar-pack="kongdu"][data-mood="done"] .kongdu-not-done,
+[data-avatar-pack="kongdu"][data-mood="failed"] .kongdu-not-failed {
+  display: none;
+}
+
+/* 상태마다의 기본 모양이다. 움직임을 꺼도 남는다. */
+[data-avatar-pack="kongdu"] .kongdu-body {
+  transform-origin: 60px 110px;
+}
+[data-avatar-pack="kongdu"] .kongdu-chin {
+  transform-origin: 60px 88px;
+  transform: scale(0.7);
+}
+[data-avatar-pack="kongdu"] .kongdu-tongue {
+  transform-origin: 70px 78px;
+}
+[data-avatar-pack="kongdu"][data-mood="thinking"] .kongdu-chin {
+  transform: scale(1.3, 1.5);
+}
+[data-avatar-pack="kongdu"][data-mood="thinking"] .kongdu-eyes {
+  transform: translate(1.5px, -3px);
+}
+[data-avatar-pack="kongdu"][data-mood="browser"] .kongdu-eyes {
+  transform: translateY(2.5px);
+}
+[data-avatar-pack="kongdu"][data-mood="waiting"] .kongdu-eyes {
+  transform: translate(1.5px, -2px);
+}
+/* 납작해진 몸이 작은 자리에서도 상자 가운데에 오게 그림 전체를 올린다. */
+[data-avatar-pack="kongdu"][data-mood="failed"] .kongdu-seat {
+  transform: translateY(-17px);
+}
+[data-avatar-pack="kongdu"][data-mood="failed"] .kongdu-body {
+  transform: scale(1.1, 0.8);
+}
+/* 상태가 바뀌면 다음 모양으로 옮겨 간다. */
+[data-avatar-pack="kongdu"]:not([data-motion="still"]) .kongdu-seat,
+[data-avatar-pack="kongdu"]:not([data-motion="still"]) .kongdu-body,
+[data-avatar-pack="kongdu"]:not([data-motion="still"]) .kongdu-eyes,
+[data-avatar-pack="kongdu"]:not([data-motion="still"]) .kongdu-chin {
+  transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+/* 움직임이다. */
+[data-avatar-pack="kongdu"] .kongdu-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+[data-avatar-pack="kongdu"][data-motion="loop"] .kongdu-eye,
+[data-avatar-pack="kongdu"][data-motion="blink"] .kongdu-eye {
+  animation: kongdu-blink 4.6s infinite;
+}
+[data-avatar-pack="kongdu"][data-motion="loop"][data-mood="thinking"]
+  .kongdu-chin {
+  animation: kongdu-chin 1.7s ease-in-out infinite;
+}
+[data-avatar-pack="kongdu"][data-motion="loop"] .kongdu-tongue {
+  animation: kongdu-lick 1.6s infinite;
+}
+[data-avatar-pack="kongdu"][data-motion="loop"] .kongdu-scroll {
+  animation: kongdu-scroll 2.4s linear infinite;
+}
+[data-avatar-pack="kongdu"][data-motion="loop"] .kongdu-bob {
+  animation: kongdu-bob 1.8s ease-in-out infinite;
+}
+[data-avatar-pack="kongdu"][data-motion="loop"] .kongdu-spark {
+  animation: kongdu-twinkle 1.2s infinite;
+}
+[data-avatar-pack="kongdu"][data-motion="loop"] .kongdu-fall {
+  animation: kongdu-fall 2.2s ease-in infinite;
+}
+[data-avatar-pack="kongdu"][data-motion="loop"][data-mood="done"] .kongdu-body {
+  animation: kongdu-leap 1.4s infinite;
+}
+[data-avatar-pack="kongdu"][data-motion="once"][data-mood="done"] .kongdu-body {
+  animation: kongdu-leap 1.4s 1;
+}
+[data-avatar-pack="kongdu"][data-motion="once"][data-mood="done"]
+  .kongdu-spark {
+  animation: kongdu-twinkle 1.2s 1;
+}
+[data-avatar-pack="kongdu"][data-motion="once"][data-mood="failed"]
+  .kongdu-body {
+  animation: kongdu-settle 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) 1;
+}
+@keyframes kongdu-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes kongdu-bob {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes kongdu-scroll {
+  to {
+    transform: translateY(-24px);
+  }
+}
+@keyframes kongdu-twinkle {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes kongdu-settle {
+  from {
+    transform: none;
+  }
+}
+@keyframes kongdu-chin {
+  0%,
+  100% {
+    transform: scale(0.8);
+  }
+  50% {
+    transform: scale(1.3, 1.5);
+  }
+}
+@keyframes kongdu-lick {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(0.8) rotate(6deg);
+  }
+}
+@keyframes kongdu-leap {
+  0%,
+  55%,
+  100% {
+    transform: none;
+  }
+  10% {
+    transform: scale(1.1, 0.82);
+  }
+  32% {
+    transform: translateY(-16px) scale(0.93, 1.08);
+  }
+  48% {
+    transform: scale(1.06, 0.92);
+  }
+}
+@keyframes kongdu-fall {
+  0% {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}

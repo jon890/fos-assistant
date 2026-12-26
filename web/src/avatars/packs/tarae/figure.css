@@ -1,0 +1,198 @@
+/*
+ * 실타래 타래의 색과 표정, 소품, 움직임이다(docs/features/chat/assistant-avatars/design.md 의 「팩」). 그림은 figure.tsx 다.
+ * 표정과 소품은 모두 그려 두고 `data-mood` 로 보일 것을 고른다. 되풀이하는 움직임은 `data-motion="loop"` 에서만 돌고, 끝남과 실패는
+ * `once` 에서 한 번 움직이고 기본 모양에서 멈춘다.
+ */
+:root {
+  --tarae-own-fill: #4a86f2;
+  --tarae-own-deep: #2459c4;
+  --tarae-own-pale: #a9c8ff;
+  --tarae-ink: #16233f;
+  --tarae-eye-white: #ffffff;
+  --tarae-paper: #ffffff;
+  --tarae-needle: #c98a4a;
+  --tarae-bead-red: #e0526a;
+  --tarae-bead-gold: #f3b53b;
+  --tarae-shadow: #0b2a38;
+  --tarae-shadow-opacity: 0.16;
+}
+
+.dark {
+  --tarae-own-fill: #3a72dc;
+  --tarae-own-deep: #7aa9ff;
+  --tarae-own-pale: #a9c8ff;
+  --tarae-ink: #16233f;
+  --tarae-eye-white: #ffffff;
+  --tarae-paper: #22323d;
+  --tarae-needle: #c98a4a;
+  --tarae-bead-red: #e0526a;
+  --tarae-bead-gold: #f3b53b;
+  --tarae-shadow: #000000;
+  --tarae-shadow-opacity: 0.4;
+}
+
+/* 전문 에이전트는 이름표의 주색에서 색조만 가져온다. 밝기는 팩이 정해 본래 색과 같은 명암으로 보인다. 주색이 없으면 tint 가 비어 본래 색을 쓴다. */
+[data-avatar-pack="tarae"] {
+  --tarae-tint-fill: oklch(from var(--avatar-main) 0.64 c h);
+  --tarae-tint-deep: oklch(from var(--avatar-main) 0.48 c h);
+  --tarae-tint-pale: oklch(from var(--avatar-main) 0.88 calc(c * 0.4) h);
+  --tarae-fill: var(--tarae-tint-fill, var(--tarae-own-fill));
+  --tarae-deep: var(--tarae-tint-deep, var(--tarae-own-deep));
+  --tarae-pale: var(--tarae-tint-pale, var(--tarae-own-pale));
+}
+/* 어둡게의 주색은 옅어 채도를 올린다. 실이 어두운 바탕에 묻히지 않게 짙은 색이 몸보다 밝다. */
+.dark [data-avatar-pack="tarae"] {
+  --tarae-tint-fill: oklch(from var(--avatar-main) 0.58 calc(c * 1.7) h);
+  --tarae-tint-deep: oklch(from var(--avatar-main) 0.75 calc(c * 1.7) h);
+  --tarae-tint-pale: oklch(from var(--avatar-main) 0.88 calc(c * 0.8) h);
+}
+
+/* 움직임의 기준점은 그림의 좌표로 적는다. */
+[data-avatar-pack="tarae"] * {
+  transform-box: view-box;
+}
+[data-avatar-pack="tarae"] .tarae-shadow {
+  opacity: var(--tarae-shadow-opacity);
+}
+
+/* 상태마다 보일 표정과 소품이다. */
+[data-avatar-pack="tarae"] [class*="tarae-when-"] {
+  display: none;
+}
+[data-avatar-pack="tarae"][data-mood="idle"] .tarae-when-idle,
+[data-avatar-pack="tarae"][data-mood="thinking"] .tarae-when-thinking,
+[data-avatar-pack="tarae"][data-mood="tool"] .tarae-when-tool,
+[data-avatar-pack="tarae"][data-mood="browser"] .tarae-when-browser,
+[data-avatar-pack="tarae"][data-mood="waiting"] .tarae-when-waiting,
+[data-avatar-pack="tarae"][data-mood="done"] .tarae-when-done,
+[data-avatar-pack="tarae"][data-mood="failed"] .tarae-when-failed {
+  display: inline;
+}
+[data-avatar-pack="tarae"][data-mood="done"] .tarae-not-done,
+[data-avatar-pack="tarae"][data-mood="failed"] .tarae-not-failed {
+  display: none;
+}
+
+/* 상태마다의 기본 모양이다. 움직임을 꺼도 남는다. */
+[data-avatar-pack="tarae"] .tarae-body {
+  transform-origin: 54px 70px;
+}
+[data-avatar-pack="tarae"] .tarae-needle-left,
+[data-avatar-pack="tarae"] .tarae-needle-right {
+  transform-origin: 58px 66px;
+}
+[data-avatar-pack="tarae"] .tarae-draw {
+  stroke-dasharray: 100;
+}
+[data-avatar-pack="tarae"][data-mood="thinking"] .tarae-eyes {
+  transform: translate(1.5px, -3px);
+}
+[data-avatar-pack="tarae"][data-mood="browser"] .tarae-eyes {
+  transform: translateY(2.5px);
+}
+[data-avatar-pack="tarae"][data-mood="waiting"] .tarae-eyes {
+  transform: translate(1.5px, -2px);
+}
+[data-avatar-pack="tarae"][data-mood="failed"] .tarae-body {
+  transform: scale(1.04, 0.94) translateY(3px);
+}
+/* 상태가 바뀌면 다음 모양으로 옮겨 간다. */
+[data-avatar-pack="tarae"]:not([data-motion="still"]) .tarae-body,
+[data-avatar-pack="tarae"]:not([data-motion="still"]) .tarae-eyes {
+  transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+/* 움직임이다. */
+[data-avatar-pack="tarae"] .tarae-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+[data-avatar-pack="tarae"][data-motion="loop"] .tarae-eye,
+[data-avatar-pack="tarae"][data-motion="blink"] .tarae-eye {
+  animation: tarae-blink 4.6s infinite;
+}
+[data-avatar-pack="tarae"][data-motion="loop"][data-mood="thinking"]
+  .tarae-body,
+[data-avatar-pack="tarae"][data-motion="loop"][data-mood="tool"] .tarae-body {
+  animation: tarae-roll 1.4s ease-in-out infinite;
+}
+[data-avatar-pack="tarae"][data-motion="loop"] .tarae-needle-left {
+  animation: tarae-needle-left 0.8s infinite;
+}
+[data-avatar-pack="tarae"][data-motion="loop"] .tarae-needle-right {
+  animation: tarae-needle-right 0.8s infinite;
+}
+[data-avatar-pack="tarae"][data-motion="loop"] .tarae-draw {
+  animation: tarae-draw 2.6s ease-in-out infinite;
+}
+[data-avatar-pack="tarae"][data-motion="loop"][data-mood="done"] .tarae-body {
+  animation: tarae-hop 1.5s infinite;
+}
+[data-avatar-pack="tarae"][data-motion="once"][data-mood="done"] .tarae-body {
+  animation: tarae-hop 1.5s 1;
+}
+[data-avatar-pack="tarae"][data-motion="once"][data-mood="done"] .tarae-draw {
+  animation: tarae-draw 2.6s ease-in-out 1;
+}
+[data-avatar-pack="tarae"][data-motion="once"][data-mood="failed"] .tarae-body {
+  animation: tarae-settle 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) 1;
+}
+@keyframes tarae-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes tarae-hop {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  12% {
+    transform: scale(1.08, 0.9);
+  }
+  32% {
+    transform: translateY(-9px) scale(0.96, 1.05);
+  }
+  50% {
+    transform: scale(1.05, 0.95);
+  }
+}
+@keyframes tarae-settle {
+  from {
+    transform: none;
+  }
+}
+@keyframes tarae-roll {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes tarae-needle-left {
+  50% {
+    transform: rotate(9deg);
+  }
+}
+@keyframes tarae-needle-right {
+  50% {
+    transform: rotate(-9deg);
+  }
+}
+@keyframes tarae-draw {
+  0% {
+    stroke-dashoffset: 100;
+  }
+  55%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
