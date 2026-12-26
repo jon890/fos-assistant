@@ -30,7 +30,7 @@ import org.springframework.stereotype.Component;
 class WorkStates {
     /** 맡긴 실행이 실패했을 때의 다음 방법이다. 다시 맡기기는 한 번이다(multi-task-card 설계 「실패한 하위 작업 다시 하기」). */
     static final String FAILED_NEXT = "까닭을 보고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. 또 실패하면 못 한 것과 까닭을 사용자에게 말한다. "
-        + "브라우저로 열었을 때 사이트가 막아 멈춘 일은 그 사이트를 다시 열거나 다시 맡기지 않는다";
+        + "브라우저로 열었을 때 사이트가 막아 멈춘 일은 그 사이트를 다시 열거나 다시 맡기지 않고, 결과를 모르는 결제도 다시 하거나 맡기지 않는다";
     static final String RUNNING_NOTE = "아직 끝나지 않았다. 결과는 끝나면 이 대화의 다음 차례에 자동으로 전달된다. "
         + "이번 답은 누구에게 무엇을 맡겼는지 한 줄로 끝내고 결과를 짐작해 쓰지 않는다.";
     /** 하위 작업 실행이 붙기를 다시 보는 간격이다. */
@@ -41,8 +41,10 @@ class WorkStates {
     private static final String NO_RESULT_NOTE = "끝난 하위 작업이 없어 결과가 따로 오지 않는다. 무엇을 못 했는지 이 답에서 알린다.";
     private static final String CLOSED_PAYMENT_NEXT = "사용자가 결제를 마쳤거나 그만뒀다고 알리고 닫은 구매는 실패로 끝났어도 다시 하거나 맡기지 않고, 결과에 적은 사실만 전한다. 함께 부탁했고 아직 사지 않은 다른 상품은 그 상품만 맡길 수 있다.";
     private static final String LATER_NOTE = "결과는 이 대화의 다음 차례에 따로 온다. 결과를 짐작해 쓰지 않는다.";
+    /** 질문 카드만 보고는 맡긴 일이 어디서 멈췄는지 알 수 없다. 비서의 글이 멈춘 까닭을 한 문장으로 갖게 한다. */
+    static final String ASKED_NEXT = "questions 를 보고 무엇을 아직 못 했고 왜 묻는지 한 문장으로 적는다. 선택지는 되풀이하지 말고 일 카드에서 고르거나 이 대화에 답하면 이어 간다고 알린다.";
     /** 맡은 에이전트가 질문 카드를 올렸을 때의 안내다(docs/features/agent/delegated-ask/spec.md 의 DECISION16). */
-    private static final String ASKED_NOTE = "맡은 에이전트가 일 카드에 질문을 올렸다. 질문을 되풀이하지 말고, 일 카드에서 고르거나 이 대화에 답하면 이어 간다고 알린다. "
+    private static final String ASKED_NOTE = "맡은 에이전트가 일 카드에 질문을 올렸다. " + ASKED_NEXT + " "
         + "나머지 하위 작업은 계속 돌고 결과는 이 대화에 따로 온다.";
     private static final String TIMED_OUT_NOTE = "이 카드의 선택 기한이 지났다. 새 사용자 구매 요청은 새 일로 바로 맡긴다. 사용자가 옛 카드를 다시 찾겠다고 고르면 그때만 이어 간다.";
 

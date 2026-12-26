@@ -122,7 +122,8 @@ public class McpDelegateTools implements VariableTools {
         WorkLine line = lines.stream().filter(it -> it.subtaskId().equals(subtaskId)).findFirst().orElse(lines.getFirst());
         boolean failed = line.status() == SubtaskStatus.FAILED;
         return McpToolResult.json(DelegatedWork.builder().workId(created.workId()).subtaskId(subtaskId).executionId(line.executionId()).status(line.status())
-            .error(failed ? line.result() : null).output(failed ? null : line.result()).waitingFor(states.waitingFor(lines).orElse(null))
+            .error(failed ? line.result() : null).output(failed ? null : line.result()).questions(line.asking())
+            .waitingFor(states.waitingFor(lines).orElse(null))
             .note(states.note(created.workId(), waited, lines).orElse(null)).build());
     }
 

@@ -280,10 +280,10 @@ public class WorkViews {
     }
 
 
-    /** 그 줄에서 답을 기다리는 질문의 이름을 한 글로 감싼다. 맡은 에이전트가 쓴 글이다. 없으면 null 이다. */
+    /** 그 줄에서 답을 기다리는 질문의 이름과 묻는 까닭을 한 글로 감싼다. 맡은 에이전트가 쓴 글이다. 없으면 null 이다. */
     private String asking(DelegatedSubtask row) {
-        List<String> titles = asks.openTitles(row);
-        return titles.isEmpty() ? null : ExternalData.wrap(String.join(" / ", titles));
+        List<String> questions = asks.openQuestions(row);
+        return questions.isEmpty() ? null : ExternalData.wrap(String.join(" / ", questions));
     }
 
 
@@ -340,7 +340,7 @@ public class WorkViews {
     /**
      * 실패했거나 목표를 이루지 못한 그 줄의 마지막 시도가 못 한 까닭이다. 다시 하는 시도의 입력과 일의 결과 답이 같은 글을 쓴다
      * (docs/features/agent/multi-task-card/design.md 의 「실패한 하위 작업 다시 하기」). 오류로 끝났으면 코드와 뜻, 멈추기 전까지 쓴 답이 있으면 그
-     * 일부이고, 목표를 이루지 못했다고 보고했으면 보고한 까닭이다. 실행 없이 끝났으면 시작하지 못한 까닭이다. 맡은 에이전트가 쓴 글은 감싼다. 사람의 고침
+     * 일부이고, 목표를 이루지 못했다고 보고했으면 보고한 까닭과 마지막 답이다. 실행 없이 끝났으면 시작하지 못한 까닭이다. 맡은 에이전트가 쓴 글은 감싼다. 사람의 고침
      * 앞의 실행은 옛 지시의 것이라 보지 않는다.
      *
      * @return 남은 까닭이 없으면 빈 값
@@ -390,7 +390,7 @@ public class WorkViews {
             return Optional.of("실행이 오류로 끝났다. " + DelegationFailureText.of(last.errorCode())
                 + (partial.isBlank() ? "" : "\n멈추기 전까지 쓴 답:\n" + ExternalData.wrap(clip(partial, maxChars))));
         }
-        return report.filter(found -> last.id().equals(found.executionId()) && Boolean.FALSE.equals(found.achieved()))
+        Optional<String> reported = report.filter(found -> last.id().equals(found.executionId()) && Boolean.FALSE.equals(found.achieved()))
             .map(found -> {
                 String reason = found.summary() == null ? "" : found.summary();
                 if (row.purchaseScope() != null || "shopping".equals(found.kind())) {
@@ -406,6 +406,11 @@ public class WorkViews {
                 return "맡은 에이전트가 목표를 이루지 못했다고 보고했다." + (reason.isBlank() ? ""
                     : " 보고한 까닭:\n" + ExternalData.wrap(clip(reason, maxChars)));
             });
+        // 보고한 까닭에는 사용자가 이어서 할 일이 빠질 수 있다. 그 안내는 맡은 에이전트의 마지막 답에 있다
+        String answer = nonNull(outputs.open(last));
+        List<String> parts = Stream.of(reported.orElse(null),
+            answer.isBlank() ? null : "맡은 에이전트의 마지막 답:\n" + ExternalData.wrap(clip(answer, maxChars))).filter(Objects::nonNull).toList();
+        return parts.isEmpty() ? Optional.empty() : Optional.of(String.join("\n", parts));
     }
 
 

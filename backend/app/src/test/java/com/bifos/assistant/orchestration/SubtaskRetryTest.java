@@ -261,6 +261,40 @@ class SubtaskRetryTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("확인을 받지 못해 하지 않은 일은 보고한 까닭과 함께 담당의 마지막 답도 전해, 비서가 하지 않은 까닭과 사용자가 할 다음 행동을 안다")
+    void handsLastAnswerOfUndoneWork() {
+        AgentExecution origin = originTurn();
+        AtomicInteger calls = new AtomicInteger();
+        String answer = "확인을 받지 못해 일정을 지우지 않았어요. 지우려면 다시 말씀해 주시고 확인 카드에서 승인해 주세요.";
+        stub().willAnswer(command -> {
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result(command.sessionId(), "completed", "결과 답");
+            }
+            Long executionId = subtasks.findAll().getFirst().currentExecutionId();
+            // 만료된 승인은 한 번만 생긴다. 그 결과를 받아 이어 간 실행은 새 승인을 만들지 않는다
+            if (calls.getAndIncrement() == 0) {
+                insertAction(executionId, origin.conversationId(), "EXPIRED", null, null, null);
+                jdbc.update("UPDATE connector_action SET decided_at = ? WHERE origin_execution_id = ?", Timestamp.from(Instant.now()), executionId);
+            }
+            SubtaskReport undone = new SubtaskReport(null, null, "승인을 받지 못했다", List.of(), null, null, null, null, false, false);
+            assertThat(views.recordReport(dad.id(), executionId, undone).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+            return result(command.sessionId(), "completed", answer);
+        });
+
+        Long work = create(origin, step("[일정 삭제]"));
+
+        eventually(() -> delivered(work), "하지 않은 일의 결과 답이 열린다");
+        assertThat(statuses(work)).containsExactly(FAILED);
+        assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).singleElement()
+            .satisfies(command -> assertThat(command.input())
+                .contains("하지 않은 일을 했다고 하지 않고", "사용자가 할 다음 행동", "만료")
+                .containsSubsequence("승인을 받지 못했다", "맡은 에이전트의 마지막 답:", "<external-data>\n" + answer + "\n</external-data>"));
+        assertThat(views.work(dad.id(), origin.conversationId(), work, 500).orElseThrow().getFirst().result())
+            .as("도구로 바로 받는 결과").contains("승인을 받지 못했다", answer);
+    }
+
+
+    @Test
     @DisplayName("결제 내역을 확인하고 주문 상세만 확인하지 못한 하위 작업은 상위 결과 답에 결제완료 사실을 따로 전달한다")
     void preservesConfirmedPaymentInFailedWorkAnswer() {
         AgentExecution origin = originTurn();

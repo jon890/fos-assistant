@@ -116,32 +116,45 @@ public class DelegatedAsks implements WaitingAsksSource {
 
 
     public boolean askingUnder(Long executionId, Long rootId) {
+        return !openUnder(executionId, rootId).isEmpty();
+    }
+
+
+    /** 그 실행과 그 아래 실행이 올려 답을 기다리는 질문의 이름과 묻는 까닭이다. 맡은 에이전트가 쓴 글이라 감싸지 않은 채다. */
+    public List<String> questionsUnder(Long executionId, Long rootId) {
+        return described(openUnder(executionId, rootId));
+    }
+
+
+    private List<DelegatedAskRow> openUnder(Long executionId, Long rootId) {
         Long subtaskId = subtaskExecutions.findSubtaskId(executionId);
         DelegatedSubtask subtask = subtaskId == null ? null : subtasks.findById(subtaskId).orElse(null);
         if (subtask == null || subtask.status().terminal()) {
-            return false;
+            return List.of();
         }
         List<DelegatedAskRow> open = openIn(subtask);
         if (open.isEmpty()) {
-            return false;
+            return open;
         }
         Set<Long> inside = DelegationRuns.idsUnder(executionId, executions.findByRootExecutionId(rootId));
-        return open.stream().anyMatch(row -> inside.contains(row.getExecutionId()));
+        return open.stream().filter(row -> inside.contains(row.getExecutionId())).toList();
     }
 
 
     /**
-     * 그 줄에서 답을 기다리는 질문의 이름이다. 고르기 카드에서 골라 지나온 질문은 뺀다. 맡은 에이전트가 쓴 글이라 감싸지 않은 채다. 끝 상태인 줄은 빈 목록이다.
+     * 그 줄에서 답을 기다리는 질문의 이름과 묻는 까닭이다. 고르기 카드에서 골라 지나온 질문은 뺀다. 맡은 에이전트가 쓴 글이라 감싸지 않은 채다. 끝 상태인 줄은 빈 목록이다.
      */
-    List<String> openTitles(DelegatedSubtask row) {
-        if (row.status().terminal()) {
-            return List.of();
-        }
-        return blockingIn(row).stream()
+    List<String> openQuestions(DelegatedSubtask row) {
+        return row.status().terminal() ? List.of() : described(blockingIn(row));
+    }
+
+
+    private List<String> described(List<DelegatedAskRow> rows) {
+        return rows.stream()
             .map(this::content)
             .flatMap(Optional::stream)
             .flatMap(content -> content.questions().stream())
-            .map(AskContent.Question::title)
+            .map(question -> question.title() + " (묻는 까닭: " + question.why() + ")")
             .toList();
     }
 

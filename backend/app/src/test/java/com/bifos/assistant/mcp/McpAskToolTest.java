@@ -208,11 +208,12 @@ class McpAskToolTest {
             line.root(), line.root()));
         assertThat(status.path("ask").asString()).isEqualTo("질문 대기");
         assertThat(status.path("note").asString()).contains("되풀이하지 말고");
+        assertThat(status.path("questions").asString()).as("맡은 에이전트가 쓴 묻는 까닭").contains("<external-data>", "결제 카드 (묻는 까닭: 결제 카드가 둘이에요.");
         assertThat(status.has("output")).as("물은 실행의 정리 글은 결과가 아니다").isFalse();
         JsonNode works = result(call("agent_status", json.createObjectNode(), sharedToken, line.root(), line.root()));
         JsonNode listed = works.path("works").get(0).path("subtasks").get(0);
         assertThat(listed.path("ask").asString()).isEqualTo("질문 대기");
-        assertThat(listed.path("questions").asString()).contains("<external-data>", "결제 카드");
+        assertThat(listed.path("questions").asString()).contains("<external-data>", "결제 카드 (묻는 까닭: 결제 카드가 둘이에요.");
         List<WaitingAsk> waiting = asks.waiting(user.id(), line.conversationId());
         assertThat(waiting).singleElement().satisfies(ask -> {
             assertThat(ask.agentName()).isEqualTo("가계부 담당");

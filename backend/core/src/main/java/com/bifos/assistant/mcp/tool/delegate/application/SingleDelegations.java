@@ -27,8 +27,10 @@ import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /** 실행 하나를 맡기고, 실행 번호로 상태를 읽고 멈춘다. 일을 만들지 않는 실행의 맡기기와 {@code execution_id} 를 받는 도구가 쓴다. */
@@ -38,8 +40,9 @@ class SingleDelegations {
     private static final String NOT_FOUND = "실행을 찾을 수 없습니다.";
     private static final String ASK_OPEN_IN_SUBTASK = "질문 대기. 사람이 카드에서 답하면 그 실행이 이어 가고, 끝난 결과는 이 session 에 다음 입력으로 온다. "
         + "지금 단계에서 멈추고 짧게 끝낸다.";
-    private static final String ASK_OPEN_IN_ANSWER = "질문 대기. 질문을 되풀이하지 말고 일 카드에서 고르거나 이 대화에 답하면 이어 간다고 알린다.";
-    private static final String SCHEDULED_ASK_NOTE = "일 카드에서 답해 주시면 맡긴 일이 이어 가고 결과는 따로 온다는 한 줄을 남긴다. 질문을 되풀이하지 말고 나머지로 답을 마친다.";
+    private static final String ASK_OPEN_IN_ANSWER = "질문 대기. " + WorkStates.ASKED_NEXT;
+    private static final String SCHEDULED_ASK_NOTE = "questions 를 보고 무엇을 아직 못 했고 왜 묻는지와, 일 카드에서 답해 주시면 맡긴 일이 이어 가고 결과는 따로 온다는 것을 한 문장으로 남긴다. "
+        + "선택지는 되풀이하지 말고 나머지로 답을 마친다.";
     private static final String ASK_ANSWERED = "답이 접수됐다. 같은 일의 실행 재개나 결과에서 답의 반영을 확인했을 때만 원래 일에 반영됐다고 알린다. 결과는 끝나면 따로 온다. 결과를 짐작해 쓰지 않는다.";
     private static final String ASK_CLOSED = "답하지 않은 채 그 일이 끝났다. 물은 실행의 정리 글은 결과가 아니다.";
 
@@ -72,7 +75,7 @@ class SingleDelegations {
             markDeliveredIfFinished(waited.execution(), origin);
             return McpToolResult.json(stateOf(waited.execution()));
         }
-        return McpToolResult.json(pending(delegated, waited, origin.unattended()));
+        return McpToolResult.json(pending(delegated, waited, origin));
     }
 
 
@@ -94,7 +97,8 @@ class SingleDelegations {
         Optional<AskState> ask = asks.stateOf(executionId)
             .or(() -> asks.askingUnder(executionId, caller.originExecution().treeRootId()) ? Optional.of(AskState.OPEN) : Optional.empty());
         return McpToolResult.json(ask.map(asked -> ExecutionState.builder().executionId(executionId).status(execution.status())
-            .ask(WorkStates.askLabel(asked)).note(askNote(caller, executionId, asked)).build()).orElse(state));
+            .ask(WorkStates.askLabel(asked))
+            .questions(asked == AskState.OPEN ? questions(executionId, caller.originExecution()) : null).note(askNote(caller, executionId, asked)).build()).orElse(state));
     }
 
 
@@ -124,12 +128,19 @@ class SingleDelegations {
     }
 
 
+    /** 맡은 실행이 기다리는 질문의 글이다. 읽지 못하면 null 이다. */
+    private @Nullable String questions(Long executionId, AgentExecution origin) {
+        List<String> open = asks.questionsUnder(executionId, origin.treeRootId());
+        return open.isEmpty() ? null : ExternalData.wrap(String.join(" / ", open));
+    }
+
+
     /** 지금 결과를 전하지 않는 실행의 상태와 다음 행동이다. */
-    private static ExecutionState pending(DelegationResult delegated, DelegationWait waited, boolean unattended) {
+    private ExecutionState pending(DelegationResult delegated, DelegationWait waited, AgentExecution origin) {
         ExecutionStatus status = waited.waited() && waited.execution() != null ? waited.execution().status() : delegated.status();
         var state = ExecutionState.builder().executionId(delegated.executionId()).status(status);
         if (waited.asking()) {
-            state.ask(WorkStates.askLabel(AskState.OPEN)).note(unattended ? SCHEDULED_ASK_NOTE : ASK_OPEN_IN_ANSWER);
+            state.ask(WorkStates.askLabel(AskState.OPEN)).questions(questions(delegated.executionId(), origin)).note(origin.unattended() ? SCHEDULED_ASK_NOTE : ASK_OPEN_IN_ANSWER);
         } else if (waited.waited() && status == ExecutionStatus.RUNNING) {
             state.note(WorkStates.RUNNING_NOTE);
         }

@@ -310,6 +310,7 @@ class DelegateToolContractTest {
         all.put("status: 예약에서 올라온 질문", new Case("agent_status", "{\"execution_id\":5}", calls -> {
             found(calls, ExecutionStatus.RUNNING);
             when(calls.asks.askingUnder(5L, 42L)).thenReturn(true);
+            when(calls.asks.questionsUnder(5L, 42L)).thenReturn(List.of("예산 (묻는 까닭: 상한이 없어요)"));
             when(calls.membership.inPromotedWork(5L)).thenReturn(true);
         }));
         all.put("status: 일 목록", new Case("agent_status", "{}", calls -> {

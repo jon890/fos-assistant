@@ -10,7 +10,7 @@ import java.util.List;
  * @param after 먼저 끝나야 하는 하위 작업 번호
  * @param executionId 지금(마지막) 실행. 아직 시작하지 않았으면 null
  * @param result 끝난 줄의 결과 글. 다른 에이전트가 쓴 글이라 감싼 채다. 끝나지 않았거나 결과를 싣지 않으면 null
- * @param asking 답을 기다리는 질문의 이름(docs/features/agent/delegated-ask/design.md 의 「비서 쪽에 보이는 것」). 맡은 에이전트가 쓴 글이라 감싼
+ * @param asking 답을 기다리는 질문의 이름과 묻는 까닭(docs/features/agent/delegated-ask/design.md 의 「비서 쪽에 보이는 것」). 맡은 에이전트가 쓴 글이라 감싼
  * 채다. 기다리는 질문이 없으면 null
  * @param paymentClosed 결과를 함께 준 실패한 줄에서 사용자가 이번 지시의 결제를 끝냄이나 그만둠으로 닫았는가. 다시 맡기라는 안내를 뺄 때 쓴다
  */
