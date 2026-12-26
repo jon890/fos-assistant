@@ -5,6 +5,7 @@ import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
+import com.bifos.assistant.mcp.tool.browserfile.application.McpBrowserFileTool;
 import com.bifos.assistant.mcp.tool.artifact.application.McpArtifactTool;
 import com.bifos.assistant.mcp.tool.connector.application.McpConnectorListTool;
 import com.bifos.assistant.mcp.tool.connector.application.port.ConnectorListing;
@@ -120,7 +121,7 @@ public final class TestToolCatalogs {
             new McpContentDraftImageTool(null, null), new McpContentDraftPreviewTool(null, null, null), new McpContentDraftSaveTool(null, null),
             new McpAgentListTool(null, null), new McpAskAnswerTool(null, null), new McpAgentDelegateTool(null, null, null, null, null, properties),
             new McpAgentDelegateStepsTool(null, null, null, null, null, null, properties), new McpAgentStatusTool(null, null, null, null, properties),
-            new McpAgentStopTool(null, null, null, null, properties)));
+            new McpAgentStopTool(null, null, null, null, properties), new McpBrowserFileTool(null, null, null, null)));
     }
 
 

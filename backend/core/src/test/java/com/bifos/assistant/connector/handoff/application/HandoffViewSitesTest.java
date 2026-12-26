@@ -22,6 +22,7 @@ import com.bifos.assistant.browser.application.dto.LeftTabUrls;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
 import java.time.Instant;
 import java.util.List;
@@ -43,7 +44,8 @@ class HandoffViewSitesTest {
     private final LoginSiteDisplays displays = new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class));
     private final HandoffLoginDisplays loginDisplays = mock(HandoffLoginDisplays.class);
     private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
-    private final HandoffViewSites sites = new HandoffViewSites(tabs, cardKeys(), displays, loginDisplays, actions);
+    private final SimpleAuths auths = mock(SimpleAuths.class);
+    private final HandoffViewSites sites = new HandoffViewSites(tabs, cardKeys(), displays, loginDisplays, actions, auths);
 
 
     private static HandoffView view(String connectorId, String tab, Instant at, String siteName) {
@@ -76,7 +78,7 @@ class HandoffViewSitesTest {
         when(tabs.urls(browser(7L, "subtask:5"))).thenReturn(Optional.of(new LeftTabUrls(AT.minusSeconds(60),
             Map.of("T1", "https://nid.naver.com/login", "T2", "https://accounts.kakao.com/login"))));
 
-        assertThat(new HandoffViewSites(tabs, new CardBrowserKeys(executions), displays, loginDisplays, actions).fill(7L, List.of(loginView(31L, "T1"), loginView(32L, "T2"))))
+        assertThat(new HandoffViewSites(tabs, new CardBrowserKeys(executions), displays, loginDisplays, actions, auths).fill(7L, List.of(loginView(31L, "T1"), loginView(32L, "T2"))))
             .extracting(HandoffView::siteName)
             .containsExactly(LoginSites.name("naver.com"), LoginSites.name("kakao.com"));
         verify(tabs, times(1)).urls(any());
@@ -158,5 +160,52 @@ class HandoffViewSitesTest {
         assertThat(view(ControlPlaneActions.CONNECTOR_ID, "T1", AT, null).withSiteName(longName).siteName()).isEqualTo("가".repeat(100));
         assertThat(view(ControlPlaneActions.CONNECTOR_ID, "T1", AT, "가".repeat(100)).siteName()).hasSize(100);
         assertThat(view(ControlPlaneActions.CONNECTOR_ID, "T1", AT, null).siteName()).isNull();
+    }
+
+
+    private static HandoffView handed(HandoffNeed need, String tab, String note, String guide) {
+        return new HandoffView(UUID.randomUUID(), ControlPlaneActions.CONNECTOR_ID, "제목", need, tab, AT, null, null, 3L, note, guide, null);
+    }
+
+
+    @Test
+    @DisplayName("앞서 보낸 인증 요청이 갔는지 모르는 사이트의 넘기기에만 휴대폰 확인 표시를 붙인다. 다른 사이트와 자기 카드가 있는 로그인, 간편인증 넘기기에는 붙이지 않는다")
+    void marksOnlyUnconfirmedSite() {
+        when(tabs.urls(browser(7L))).thenReturn(Optional.of(new LeftTabUrls(AT.minusSeconds(60),
+            Map.of("T1", "https://login.example.com/auth", "T2", "https://shop.other.com/"))));
+        when(auths.unconfirmedAt(7L, "example.com")).thenReturn(Optional.of(AT));
+
+        assertThat(sites.fill(7L, List.of(handed(HandoffNeed.UNEXPECTED_PAGE, "T1", null, null), handed(HandoffNeed.DEVICE_CHECK, "T1", null, null),
+            handed(HandoffNeed.UNEXPECTED_PAGE, "T2", null, null), handed(HandoffNeed.LOGIN, "T1", null, null), handed(HandoffNeed.SIMPLE_AUTH, "T1", null, null))))
+                .extracting(HandoffView::authUnconfirmed).containsExactly(true, true, false, false, false);
+    }
+
+
+    @Test
+    @DisplayName("다시 보낸 요청이 간 것이 확실해져 기억이 지워지면 열려 있던 넘기기의 휴대폰 확인 표시도 사라진다")
+    void clearsMarkWhenSettled() {
+        when(tabs.urls(browser(7L))).thenReturn(Optional.of(new LeftTabUrls(AT.minusSeconds(60), Map.of("T1", "https://login.example.com/auth"))));
+        when(auths.unconfirmedAt(7L, "example.com")).thenReturn(Optional.of(AT), Optional.empty());
+        List<HandoffView> views = List.of(handed(HandoffNeed.UNEXPECTED_PAGE, "T1", null, null));
+
+        assertThat(sites.fill(7L, views).getFirst().authUnconfirmed()).isTrue();
+        assertThat(sites.fill(7L, views).getFirst().authUnconfirmed()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("결제와 결제 인증 넘기기에 휴대폰 확인 표시가 붙어도 결제 안내와 비서 글은 잘리거나 바뀌지 않는다")
+    void keepsPaymentNoteBesideMark() {
+        when(tabs.urls(browser(7L))).thenReturn(Optional.of(new LeftTabUrls(AT.minusSeconds(60), Map.of("T1", "https://pay.example.com/order"))));
+        when(auths.unconfirmedAt(7L, "example.com")).thenReturn(Optional.of(AT));
+        String note = "가".repeat(200);
+        String guide = "나".repeat(40);
+
+        assertThat(sites.fill(7L, List.of(handed(HandoffNeed.PAYMENT, "T1", note, guide), handed(HandoffNeed.PAYMENT_AUTH, "T1", note, guide))))
+            .allSatisfy(view -> {
+                assertThat(view.authUnconfirmed()).isTrue();
+                assertThat(view.note()).isEqualTo(note);
+                assertThat(view.guide()).isEqualTo(guide);
+            });
     }
 }

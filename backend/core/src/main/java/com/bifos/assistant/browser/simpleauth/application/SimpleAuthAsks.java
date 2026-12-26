@@ -23,14 +23,16 @@ final class SimpleAuthAsks {
     private static final String APP_ID = "a";
 
 
-    /** 카드에도 저장에도 값이 없어 다시 물을 칸이다. 저장한 값이 지금 화면의 선택지에 없으면 그 칸도 다시 묻는다. */
+    /** 카드에도 저장에도 값이 없어 다시 물을 칸이다. 저장한 값이 지금 화면의 선택지에 없거나 앞자리와 나머지로 나눠 넣지 못하는 번호면 그 칸도 다시 묻는다. */
     static Set<String> missing(SimpleAuthPlan plan, SimpleAuthValues given, SimpleAuthValues merged) {
         Set<String> missing = new LinkedHashSet<>();
         for (SimpleAuthPlan.Field field : plan.fields()) {
             Optional<String> value = merged.get(field.kind()).map(bytes -> new String(bytes, StandardCharsets.UTF_8));
-            if (field.select() && value.isPresent() && !field.options().contains(value.get())) {
+            boolean choosable = !field.select() || value.isEmpty() || field.options().contains(value.get());
+            boolean phone = !SimpleAuthPlan.PHONE.equals(field.kind()) || value.isEmpty() || plan.takesPhone(value.get().replaceAll("\\D", ""));
+            if (!choosable || !phone) {
                 if (given.get(field.kind()).isPresent()) {
-                    throw new ApiException(ErrorCode.VALIDATION_FAILED, "a chosen value is not one of the options");
+                    throw new ApiException(ErrorCode.VALIDATION_FAILED, "a value does not fit the field on this screen");
                 }
                 value = Optional.empty();
             }

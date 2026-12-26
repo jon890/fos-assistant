@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.payment.application;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
 import java.util.TreeSet;
 import java.util.ArrayList;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -12,8 +13,11 @@ import com.bifos.assistant.mcp.browser.application.BrowserShownCodes;
 import com.bifos.assistant.mcp.browser.application.HandoffShownCodes;
 import com.bifos.assistant.mcp.browser.application.dto.ShownCode;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -88,6 +92,8 @@ public class McpPaymentTools {
     private final PaymentHandoffs handoffs;
     private final BrowserTabRequests requests;
     private final AgentExecutionRepository executions;
+    private final SimpleAuthRequests simpleAuths;
+    private final ServiceTimeProperties serviceTime;
     private final HandoffShownCodes shownCodes;
 
 
@@ -101,7 +107,8 @@ public class McpPaymentTools {
             if (verified.stopped() != null) {
                 return verified.stopped();
             }
-            return verified.opened() ? McpToolService.success(CHOICE_VERIFY_HANDED) : refused(verified.refusal());
+            return verified.opened() ? McpToolService.success(CHOICE_VERIFY_HANDED + checkPhone(unconfirmed(caller, verified.tabId())))
+                : refused(verified.refusal());
         }
         var target = browser.paymentTab(caller, tab);
         if (target.stopped() != null) {
@@ -110,8 +117,9 @@ public class McpPaymentTools {
         if (!target.opened()) {
             return refused(target.refusal());
         }
+        Optional<Instant> previous = unconfirmed(caller, target.tabId());
         PaymentHandoffs.Opened opened = handoffs.open(caller.user().id(), caller.executionId(), target.tabId(), stage, order);
-        return opened.opened() ? McpToolService.success(opened.message()) : refused(opened.message());
+        return opened.opened() ? McpToolService.success(opened.message() + checkPhone(previous)) : refused(opened.message());
     }
 
 
@@ -156,10 +164,11 @@ public class McpPaymentTools {
             && (message == null || message.isBlank() || reason == null || reason.isBlank())) {
             return refused("넘기기 전에 무엇이 막혔고 어느 조작이 실패했는지 reason 에, 사람이 해야 할 일을 message 에 각각 적는다.");
         }
+        Optional<Instant> previous = unconfirmed(caller, target.tab());
         var result = requests.handOffScreen(caller.user(), caller.originExecution().id(), target.tab(), SCREEN_TYPES.get(type), message, reason,
             userAsked);
         return switch (result) {
-            case OPENED, ALREADY_OPEN -> handedOff(type, shown.code());
+            case OPENED, ALREADY_OPEN -> handedOff(type, shown.code(), checkPhone(previous));
             case NO_CONVERSATION -> refused(UNATTENDED_SCREEN);
             case LIMIT -> refused("같은 화면을 이미 두 번 넘겼다. 더 넘기지 않는다. 사용자에게 그 일을 멈췄다고 알린다. 사이트의 확인 창이 떠 있어 멈췄으면 "
                 + "「내 브라우저」 화면에서 「직접 할게요」 를 누르고 창에 답해 달라고 함께 알린다.");
@@ -167,15 +176,15 @@ public class McpPaymentTools {
     }
 
 
-    /** 화면을 넘긴 답이다. 화면에 앱에 넣을 코드가 있었으면 코드도 함께 준다. */
-    private static Map<String, Object> handedOff(String type, Optional<String> code) {
+    /** 화면을 넘긴 답이다. 화면에 앱에 넣을 코드가 있었으면 코드도 함께 준다. {@code checkPhone} 은 앞 인증 요청이 갔는지 모를 때 덧붙이는 안내다. */
+    private static Map<String, Object> handedOff(String type, Optional<String> code, String checkPhone) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "handed_off");
         body.put("type", type);
         code.ifPresent(value -> body.put("code", value));
         body.put("message", "사람에게 화면을 넘겼다. " + code.map(value -> BrowserShownCodes.TELL).orElse("")
             + "사람이 마치고 '다 했어요' 를 누르면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 누르거나 다시 읽지 않는다. "
-            + "사용자에게 대화의 카드에서 화면을 열어 할 일을 마쳐 달라고 한 문장으로 알린다.");
+            + "사용자에게 대화의 카드에서 화면을 열어 할 일을 마쳐 달라고 한 문장으로 알린다." + checkPhone);
         return McpToolService.success(JSON.writeValueAsString(body));
     }
 
@@ -194,6 +203,20 @@ public class McpPaymentTools {
             return refused(UNATTENDED);
         }
         return McpToolService.success(handoffs.report(caller.user().id(), caller.executionId(), lookupId, readable, orders, ordersReadable, paymentsReadable));
+    }
+
+
+    /** 넘길 화면의 사이트에 앞서 보낸 간편인증 요청이 갔는지 모르면 그 요청을 보낸 때다. 맡긴 구매의 결제 인증은 확인과 넘기기가 한 번에 끝나 넘긴 뒤에 읽고, 나머지는 넘기기 전에 읽는다. */
+    private Optional<Instant> unconfirmed(McpCaller caller, String tab) {
+        return browser.handoffSite(caller, tab).flatMap(site -> simpleAuths.unconfirmedAt(caller.user(), site));
+    }
+
+
+    /** 갔는지 모르는 인증 요청을 알리는 글이다. 카드에는 서버가 같은 안내를 따로 보인다. 없으면 빈 글이다. */
+    private String checkPhone(Optional<Instant> previous) {
+        return previous.map(at -> " 이 사이트에 " + at.atZone(serviceTime.zone()).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS)
+            + " 에 보낸 간편인증 요청이 갔는지 확인하지 못했다. 화면에서 새로 요청하면 두 번 갈 수 있으니, 휴대폰에 인증 요청이 왔는지 먼저 확인하고 "
+            + "왔으면 화면에서 다시 누르지 말고 휴대폰에서 이어 가 달라고 함께 알린다.").orElse("");
     }
 
 

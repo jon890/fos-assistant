@@ -78,6 +78,7 @@ public enum McpToolName {
     BROWSER_TURN_WAIT("browser_turn_wait"),
     BROWSER_LOGIN_NEEDED("browser_login_needed"),
     BROWSER_SIMPLE_AUTH_REQUEST("browser_simple_auth_request"),
+    BROWSER_FILE_SAVE("browser_file_save"),
     BROWSER_HANDOFF("browser_handoff"),
     /** {@link #BROWSER_HANDOFF} 로 합친 옛 이름이다. 지난 대화를 이어 부르면 새 이름을 쓰라고 거절한다. */
     PAYMENT_HANDOFF("payment_handoff"),
