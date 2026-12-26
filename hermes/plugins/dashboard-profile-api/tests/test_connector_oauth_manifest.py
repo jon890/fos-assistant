@@ -61,7 +61,7 @@ class ConnectorOAuthManifestTest(ConnectorGateCase):
                                            "https://www.googleapis.com/auth/gmail.settings.basic"])
         self.assertEqual(oauth["fields"], ["client_id", "client_secret", "refresh_token"])
         # 해제할 때 직접 입력한 연결의 앱을 이 칸으로 견준다.
-        self.assertEqual(self.plugin._catalog_oauth(oauth, loaded["fields"])["client_id_field"], "client_id")
+        self.assertEqual(self.plugin.connector_oauth_providers._catalog_oauth(oauth, loaded["fields"])["client_id_field"], "client_id")
 
     def test_wrong_declaration_drops_only_oauth(self):
         """틀린 선언은 플러그인을 남기고 `oauth` 칸만 빼며 경고 로그를 남긴다."""
