@@ -1,0 +1,148 @@
+// 모의 가게만 열 수 있는 Chromium 을 띄운다. 디버깅 포트를 열지 않고 pipe 로 부린다.
+import { spawn, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Readable, Writable } from "node:stream";
+
+import { HOSTS } from "./screens.ts";
+
+/** 이 머신의 Chromium 이다. 다른 자리에 있으면 `TEST_CHROMIUM` 으로 준다. */
+export const CHROMIUM = [
+  process.env.TEST_CHROMIUM ?? "",
+  "/opt/pw-browsers/chromium",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+].find((file) => existsSync(file));
+
+export type Params = Record<string, unknown>;
+type Message = {
+  id?: number;
+  result?: Params;
+  error?: { message: string };
+};
+
+export class Chromium {
+  readonly closed: Promise<unknown>;
+  private readonly process: ChildProcess;
+  private readonly profile: string;
+  private readonly waiting = new Map<number, (message: Message) => void>();
+  private lastId = 0;
+  private rest = "";
+
+  private constructor(store: { port: number; spki: string }, flags: string[]) {
+    if (!CHROMIUM)
+      throw new Error("Chromium 이 없다. 있는 자리를 TEST_CHROMIUM 으로 준다");
+    this.profile = mkdtempSync(join(tmpdir(), "mock-store-browser-"));
+    const own = Object.values(HOSTS).map(
+      (host) => `MAP ${host} 127.0.0.1:${store.port}`,
+    );
+    this.process = spawn(
+      CHROMIUM,
+      [
+        ...(process.getuid?.() === 0 || process.env.CI ? ["--no-sandbox"] : []),
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-background-networking",
+        "--disable-component-update",
+        "--disable-sync",
+        // 가게 밖의 이름과 주소는 찾지 못한다. 환경의 프록시로도 나가지 않는다
+        "--no-proxy-server",
+        `--host-resolver-rules=${[...own, "MAP * ~NOTFOUND"].join(",")}`,
+        // 이 브라우저만 이번 실행의 인증서를 믿는다
+        `--ignore-certificate-errors-spki-list=${store.spki}`,
+        `--user-data-dir=${this.profile}`,
+        "--remote-debugging-pipe",
+        ...flags,
+        "about:blank",
+      ],
+      { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] },
+    );
+    this.closed = once(this.process, "exit").finally(() => {
+      for (const answer of this.waiting.values())
+        answer({ error: { message: "Chromium 이 꺼졌다" } });
+      this.waiting.clear();
+    });
+    this.closed.catch(() => {});
+    (this.process.stdio[3] as Writable).on("error", () => {});
+    (this.process.stdio[4] as Readable)
+      .setEncoding("utf-8")
+      .on("data", (text: string) => this.read(text));
+  }
+
+  /** 가게 밖의 주소가 실제로 막히는지 먼저 열어 본다. 막히지 않으면 끄고 던진다. */
+  static async start(
+    store: { port: number; controlPort: number; spki: string },
+    ...flags: string[]
+  ): Promise<Chromium> {
+    const browser = new Chromium(store, flags);
+    try {
+      const { targetId } = await browser.send("Target.createTarget", {
+        url: "about:blank",
+      });
+      const { sessionId } = await browser.send("Target.attachToTarget", {
+        targetId,
+        flatten: true,
+      });
+      // 조종 입구는 틀림없이 떠 있는 주소다. 이것이 열리지 않아야 막는 규칙이 살아 있는 것이다
+      const { errorText } = await browser.send(
+        "Page.navigate",
+        { url: `http://127.0.0.1:${store.controlPort}/ledger` },
+        sessionId as string,
+      );
+      if (errorText !== "net::ERR_NAME_NOT_RESOLVED")
+        throw new Error(
+          `가게 밖의 주소가 막히지 않았다: ${String(errorText ?? "열렸다")}`,
+        );
+      await browser.send("Target.closeTarget", { targetId });
+      return browser;
+    } catch (error) {
+      await browser.stop();
+      throw error;
+    }
+  }
+
+  /** 스스로 끝나게 하고, 5초 안에 끝나지 않으면 강제로 끈다. 감싼 스크립트를 바로 죽이면 안쪽 브라우저가 남는다. */
+  async stop(): Promise<void> {
+    if (this.process.exitCode === null && !this.process.signalCode) {
+      const late = setTimeout(() => this.process.kill("SIGKILL"), 5_000);
+      await this.send("Browser.close").catch(() => {});
+      await this.closed;
+      clearTimeout(late);
+    }
+    rmSync(this.profile, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
+  }
+
+  async send(
+    method: string,
+    params: Params = {},
+    sessionId?: string,
+  ): Promise<Params> {
+    const id = ++this.lastId;
+    const answer = Promise.withResolvers<Message>();
+    this.waiting.set(id, answer.resolve);
+    const pipe = this.process.stdio[3] as Writable;
+    pipe.write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
+    const { result, error } = await answer.promise;
+    if (error) throw new Error(`${method}: ${error.message}`);
+    return result ?? {};
+  }
+
+  private read(text: string): void {
+    const parts = (this.rest + text).split("\0");
+    this.rest = parts.pop()!;
+    for (const part of parts) {
+      const message = JSON.parse(part) as Message;
+      if (message.id === undefined) continue;
+      this.waiting.get(message.id)?.(message);
+      this.waiting.delete(message.id);
+    }
+  }
+}

@@ -457,6 +457,9 @@ assistant:
     max-devices: 10
   service-time:
     zone: Asia/Seoul
+  own-service:
+    # 이 서비스의 화면이 뜨는 호스트. 비서의 브라우저가 열거나 조작하지 못한다. 값은 운영 설정에서 소문자 호스트 이름만 넣는다(https://, 포트, 경로, 끝의 점 없이). 비거나 모양이 틀리면 예약 작업의 시킨 쓰기를 열지 않는다
+    hosts: []
   task:
     # 발화기와 시작 단계가 도는 때(초 포함 6필드). 검사에서는 - 로 끈다
     dispatch-cron: "*/30 * * * * *"
@@ -474,6 +477,11 @@ assistant:
     briefing-auto-create: true
     # 플러그인이 선언한 정기 작업 가운데 빠진 것을 만들고, 해제된 연결의 켜진 작업을 멈추는 매일 돌기(서비스 시간대, 초 포함 6필드)
     connector-task-sweep-cron: "0 0 4 * * *"
+    directed-write:
+      # 예약 작업의 지시가 시킨 쓰기를 읽는 판단 한 번의 상한. 넘으면 그 발화는 바깥 서비스를 읽기만 한다. Hermes 결과를 기다리는 20초보다 짧게 둔다
+      judge-timeout: 18s
+      # 판단에 쓸 모델 칸. 사용자의 기본 범주에서 고르고, 그 범주를 쓸 수 없으면 공용 범주다
+      judge-tier: INSTANT
     briefing-resume:
       # 아침 브리핑이 어제 멈춘 일을 모아 짚는다. 끄면 연결이 없는 사람의 브리핑도 열지 않는다(resume-yesterday 설계)
       enabled: true

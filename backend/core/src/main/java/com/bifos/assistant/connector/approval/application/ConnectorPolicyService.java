@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.approval.application;
 
 import java.time.Duration;
 import com.bifos.assistant.shared.util.RunRetryBudget;
+import com.bifos.assistant.connector.approval.application.port.DirectedWrites;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
@@ -130,6 +131,7 @@ public class ConnectorPolicyService {
     private final TaskKnowledgeTrail taskKnowledgeTrail;
     private final BrowserTurnRequests browserTurns;
     private final UnattendedOrigins unattendedOrigins;
+    private final DirectedWrites directedWrites;
 
 
     // 생성자를 직접 쓴다. TransactionTemplate 은 transaction manager 로 만들고, 검사가 시각을 고정하게 Clock 을 받는 생성자를 따로 둔다.
@@ -152,6 +154,7 @@ public class ConnectorPolicyService {
         TaskKnowledgeTrail taskKnowledgeTrail,
         BrowserTurnRequests browserTurns,
         UnattendedOrigins unattendedOrigins,
+        DirectedWrites directedWrites,
         PlatformTransactionManager transactionManager) {
         this(
             purchaseRequests,
@@ -171,6 +174,7 @@ public class ConnectorPolicyService {
             taskKnowledgeTrail,
             browserTurns,
             unattendedOrigins,
+            directedWrites,
             transactionManager,
             Clock.systemUTC());
     }
@@ -194,6 +198,7 @@ public class ConnectorPolicyService {
         TaskKnowledgeTrail taskKnowledgeTrail,
         BrowserTurnRequests browserTurns,
         UnattendedOrigins unattendedOrigins,
+        DirectedWrites directedWrites,
         PlatformTransactionManager transactionManager,
         Clock clock) {
         this.purchaseRequests = purchaseRequests;
@@ -213,6 +218,7 @@ public class ConnectorPolicyService {
         this.taskKnowledgeTrail = taskKnowledgeTrail;
         this.browserTurns = browserTurns;
         this.unattendedOrigins = unattendedOrigins;
+        this.directedWrites = directedWrites;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -238,6 +244,9 @@ public class ConnectorPolicyService {
         Instant receivedAt = Instant.now(clock);
         if (RunSession.synthetic(rootSessionId) || RunSession.synthetic(sessionId)) {
             return blockedWithoutRecord("합성 평가에서는 플러그인을 사용할 수 없습니다.");
+        }
+        if (RunSession.withoutTools(rootSessionId) || RunSession.withoutTools(sessionId)) {
+            return blockedWithoutRecord("이번 판단 실행은 도구를 쓸 수 없다. 입력만 보고 답한다.");
         }
         String dedupeKey = ConnectorActionKey.of(profileName, rootSessionId, sessionId, toolCallId)
             .value();
@@ -320,7 +329,9 @@ public class ConnectorPolicyService {
             }
         }
         // 살펴보기인지는 직접 부른 호출도 위임 자식의 호출도 같은 트리 루트로 정해진다(ADR-080). 보기만 하는지는 실행 줄이 갖는다.
-        CheckBoundary boundary = checkBoundary(origin);
+        // Hermes 내장 위임(delegate_task)의 자식은 서명한 루트와 다른 session 으로 부르므로 시킨 쓰기를 물려받지 않는다.
+        boolean askable = sessionId.equals(rootSessionId) && declared.filter(ToolPolicy::opensForDirectedRun).isPresent();
+        CheckBoundary boundary = checkBoundary(origin, askable ? hermesTool : null);
         ToolPolicyDecision decision = manifest.map(value -> ToolPolicyDecision.decide(
             usable,
             ownServerTool(value, hermesTool),
@@ -423,13 +434,29 @@ public class ConnectorPolicyService {
     /**
      * 사람이 시작하지 않은 실행은 승인 방식과 관계없이 쓰기를 막는다. 그 값은 실행을 시작할 때 서버가 실행 줄에 적은 것이라 요청 본문이나 모델이 바꾸지 못한다. 살펴보기 트리는
      * 거기에 더해 승인이 필요한 도구를 읽기도 막는다. 사용자가 단추로 연 살펴보기의 승인 없는 쓰기는 도구 자체의 정책을 따른다.
+     *
+     * @param openTool 예약 작업에 열어도 된다고 선언한 도구를 발화의 루트가 불렀으면 그 등록 이름. 아니면 null
      */
-    private CheckBoundary checkBoundary(AgentExecution origin) {
+    private CheckBoundary checkBoundary(AgentExecution origin, String openTool) {
         boolean viewOnly = unattendedOrigins.viewOnly(origin.id());
         if (checkGuard.checkOf(origin).isPresent()) {
             return viewOnly ? CheckBoundary.READ_RISK_ONLY : CheckBoundary.READ_ONLY;
         }
-        return viewOnly ? CheckBoundary.VIEW_ONLY : CheckBoundary.NOT_CHECK;
+        if (!viewOnly) {
+            return CheckBoundary.NOT_CHECK;
+        }
+        return openTool != null && directed(origin, openTool) ? CheckBoundary.DIRECTED_WRITE : CheckBoundary.VIEW_ONLY;
+    }
+
+
+    /** 사용자의 지시가 시킨 쓰기인가. 읽지 못하면 쓰지 않는다. */
+    private boolean directed(AgentExecution origin, String openTool) {
+        try {
+            return directedWrites.directs(origin.id(), openTool);
+        } catch (RuntimeException ex) {
+            log.warn("시킨 쓰기인지 읽지 못해 읽기만 하게 했다 executionId={} kind={}", origin.id(), ex.getClass().getSimpleName());
+            return false;
+        }
     }
 
 
