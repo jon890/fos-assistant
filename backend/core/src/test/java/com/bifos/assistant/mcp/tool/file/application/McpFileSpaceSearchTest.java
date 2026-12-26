@@ -70,10 +70,10 @@ class McpFileSpaceSearchTest {
         when(texts.text(any(), any(), anyInt(), anyInt())).thenReturn(VaultFileText.of(VaultFileText.Status.BUSY));
         var reader = new McpFileSpaceRead(texts, agents);
 
-        assertThat(search.search(caller, query).text()).contains("server_error", "\"remaining_attempts\":1").doesNotContain("private-data");
-        assertThat(search.search(caller, query).text()).contains("retry_exhausted");
-        assertThat(reader.read(caller, new FileSpaceReadArguments("/files?item=1", null)).text()).contains("\"reason\":\"busy\"", "\"remaining_attempts\":1");
-        assertThat(reader.read(caller, new FileSpaceReadArguments("/files?item=1", null)).text()).contains("retry_exhausted");
+        assertThat(search.call(caller, query).text()).contains("server_error", "\"remaining_attempts\":1").doesNotContain("private-data");
+        assertThat(search.call(caller, query).text()).contains("retry_exhausted");
+        assertThat(reader.call(caller, new FileSpaceReadArguments("/files?item=1", null)).text()).contains("\"reason\":\"busy\"", "\"remaining_attempts\":1");
+        assertThat(reader.call(caller, new FileSpaceReadArguments("/files?item=1", null)).text()).contains("retry_exhausted");
     }
 
 

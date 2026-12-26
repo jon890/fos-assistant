@@ -2,7 +2,6 @@ package com.bifos.assistant.mcp.tool.account.application.service;
 
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountInput;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountView;
-import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountsView;
 import com.bifos.assistant.browser.bankaccount.application.dto.RememberedAccount;
 import com.bifos.assistant.browser.bankaccount.application.service.BankAccounts;
 import com.bifos.assistant.browser.bankaccount.domain.TypedAccountNumber;
@@ -10,10 +9,8 @@ import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
-import com.bifos.assistant.mcp.registry.domain.McpToolBean;
+import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import com.bifos.assistant.mcp.tool.account.application.dto.AccountItem;
-import com.bifos.assistant.mcp.tool.account.application.dto.AccountListReply;
 import com.bifos.assistant.mcp.tool.account.application.dto.AccountSaveArguments;
 import com.bifos.assistant.mcp.tool.account.application.dto.AccountSaveReply;
 import com.bifos.assistant.mcp.tool.account.application.dto.AccountSaveStatus;
@@ -22,43 +19,58 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
 
 /**
- * 저장한 계좌를 읽고 저장하는 MCP 도구 {@code account_list}, {@code account_save} 다. 규칙은 docs/features/memory/account-numbers/design.md 의
- * 「비서 도구」 가 갖는다.
+ * 계좌를 저장하고 이름표를 고치는 MCP 도구 {@code account_save} 다. 규칙은 docs/features/memory/account-numbers/design.md 의 「비서 도구」 가 갖는다.
  *
- * <p>번호는 인자로 받지 않고 결과로 주지 않는다. 저장은 사람이 보낸 turn 의 루트 실행만 받고, 번호는 서버가 그 turn 에서 사용자가 직접 쓴 글에서만 꺼낸다. 카드의 화면이 들어올 때까지
+ * <p>번호는 인자로 받지 않고 결과로 주지 않는다. 사람이 보낸 turn 의 루트 실행만 받고, 번호는 서버가 그 turn 에서 사용자가 직접 쓴 글에서만 꺼낸다. 카드의 화면이 들어올 때까지
  * {@link McpToolRule#OFF} 로 비서에게 주지 않는다.
  */
 @Slf4j
-@McpToolBean
+@Component
 @RequiredArgsConstructor
-public class McpAccountTools {
-    private static final String LAST4_ONLY = "답에는 별명과 뒤 네 자리만 적고 번호 전체를 옮겨 적지 않는다.";
-    private static final String NOT_READABLE = "지금은 저장한 계좌를 열지 못했다.";
-
+public class McpAccountSaveTool implements McpTool<AccountSaveArguments> {
     private final BankAccounts accounts;
     private final TurnQuestions questions;
 
 
-    /** 요청자가 저장한 계좌의 이름표와 뒤 네 자리다. 번호를 풀지 않는다. */
-    @McpTool(name = McpToolName.ACCOUNT_LIST, order = 442, lead = "List the user's saved bank accounts by nickname and last four digits.", rules = {
-        McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY, McpToolRule.OFF})
-    public McpToolResult list(McpCaller caller) {
-        BankAccountsView saved = accounts.list(caller.user().id());
-        if (!saved.readable()) {
-            return failed(AccountSaveStatus.UNAVAILABLE, NOT_READABLE);
-        }
-        return McpToolResult.external(new AccountListReply(saved.accounts().stream().map(AccountItem::of).toList()), LAST4_ONLY);
+    @Override
+    public McpToolName name() {
+        return McpToolName.ACCOUNT_SAVE;
+    }
+
+
+    @Override
+    public int order() {
+        return 444;
+    }
+
+
+    @Override
+    public String lead() {
+        return "Save a bank account number the user just typed, or edit its labels.";
+    }
+
+
+    @Override
+    public Set<McpToolRule> rules() {
+        return Set.of(McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY, McpToolRule.OFF);
+    }
+
+
+    @Override
+    public Class<AccountSaveArguments> arguments() {
+        return AccountSaveArguments.class;
     }
 
 
     /** 새 계좌를 바로 저장하거나 이름표를 고친다. 하지 못했으면 {@code isError} 이고 저장한 계좌는 그대로다. */
-    @McpTool(name = McpToolName.ACCOUNT_SAVE, order = 444, lead = "Save a bank account number the user just typed, or edit its labels.", rules = {
-        McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY, McpToolRule.OFF})
-    public McpToolResult save(McpCaller caller, AccountSaveArguments given) {
+    @Override
+    public McpToolResult call(McpCaller caller, AccountSaveArguments given) {
         Optional<String> typed = typedInTurn(caller);
         if (typed.isEmpty()) {
             return failed(AccountSaveStatus.NOT_HUMAN_TURN, "사용자가 직접 쓴 메시지로 시작한 대화에서만 계좌를 저장하거나 고친다. 바꾸지 않았다.");
@@ -108,14 +120,14 @@ public class McpAccountTools {
             case SAVED_ACCOUNT_LIMIT -> failed(AccountSaveStatus.FULL, "저장할 수 있는 계좌 수가 찼다. 저장하지 않았다.");
             case SAVED_ACCOUNT_NICKNAME_TAKEN -> failed(AccountSaveStatus.NICKNAME_TAKEN, "같은 별명의 계좌가 이미 있다. 저장하지 않았다.");
             case VALIDATION_FAILED -> failed(AccountSaveStatus.LABEL_REJECTED, "예금주, 은행, 별명에 번호로 보이는 숫자나 받을 수 없는 글자가 있거나 너무 길다. 저장하지 않았다.");
-            case SAVED_ACCOUNT_UNAVAILABLE, SAVED_ACCOUNT_UNREADABLE, SAVED_ACCOUNT_CONFLICT -> failed(AccountSaveStatus.UNAVAILABLE, NOT_READABLE + " 저장하지 않았다.");
+            case SAVED_ACCOUNT_UNAVAILABLE, SAVED_ACCOUNT_UNREADABLE, SAVED_ACCOUNT_CONFLICT -> failed(AccountSaveStatus.UNAVAILABLE, McpAccountListTool.NOT_READABLE + " 저장하지 않았다.");
             default -> throw ex;
         };
     }
 
 
     private static McpToolResult done(AccountSaveStatus status, BankAccountView account, String guide) {
-        return McpToolResult.external(new AccountSaveReply(status, null, AccountItem.of(account)), guide + LAST4_ONLY);
+        return McpToolResult.external(new AccountSaveReply(status, null, AccountItem.of(account)), guide + McpAccountListTool.LAST4_ONLY);
     }
 
 

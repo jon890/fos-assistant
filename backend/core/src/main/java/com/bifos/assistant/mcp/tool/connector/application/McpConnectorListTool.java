@@ -5,7 +5,7 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.connector.application.port.ConnectorListing;
 import com.bifos.assistant.shared.util.RunRetryBudget;
@@ -30,7 +30,7 @@ public class McpConnectorListTool {
     private final ConnectorListing listing;
 
 
-    @McpTool(name = McpToolName.CONNECTOR_LIST, order = 270, lead = "List plugins and their connection status when the user wants to connect one.",
+    @McpToolMethod(name = McpToolName.CONNECTOR_LIST, order = 270, lead = "List plugins and their connection status when the user wants to connect one.",
         rules = McpToolRule.RETRYABLE)
     public McpToolResult list(McpCaller caller) {
         try {

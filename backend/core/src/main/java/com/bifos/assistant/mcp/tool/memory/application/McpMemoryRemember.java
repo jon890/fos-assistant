@@ -2,7 +2,7 @@ package com.bifos.assistant.mcp.tool.memory.application;
 
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryRememberArguments;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -74,7 +74,7 @@ public class McpMemoryRemember {
      *
      * <p>주인은 origin 실행의 사용자다. 출처와 상관없이 저장하고, 실행 기록으로 정한 출처 표시를 남긴다.
      */
-    @McpTool(name = McpToolName.MEMORY_REMEMBER, order = 280, lead = "Remember a lasting fact or preference about the user as a memory.",
+    @McpToolMethod(name = McpToolName.MEMORY_REMEMBER, order = 280, lead = "Remember a lasting fact or preference about the user as a memory.",
         rules = {McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB, McpToolRule.REPORTS_SAVE})
     public McpToolResult remember(McpCaller caller, MemoryRememberArguments arguments) {
         // 합치기는 새 기억을 만드는 길이다. 하루 정리만 고치기 제안을 옮기려고 번호와 함께 준다

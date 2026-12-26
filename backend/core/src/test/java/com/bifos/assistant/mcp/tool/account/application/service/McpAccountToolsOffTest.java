@@ -40,7 +40,7 @@ class McpAccountToolsOffTest {
     private final JsonMapper json = JsonMapper.builder().build();
     private final BankAccounts accounts = mock(BankAccounts.class);
     private final TurnQuestions questions = mock(TurnQuestions.class);
-    private final McpToolRegistry registry = TestToolCatalogs.registry(new McpAccountTools(accounts, questions));
+    private final McpToolRegistry registry = TestToolCatalogs.registry(new McpAccountListTool(accounts), new McpAccountSaveTool(accounts, questions));
 
 
     @ParameterizedTest

@@ -6,7 +6,7 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryKindMatches;
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryReadArguments;
@@ -54,7 +54,7 @@ public class McpMemoryReadTool {
     private final ServiceTimeProperties serviceTime;
 
 
-    @McpTool(name = McpToolName.MEMORY_READ, order = 10, lead = "Read the full body of a saved memory item by its id.",
+    @McpToolMethod(name = McpToolName.MEMORY_READ, order = 10, lead = "Read the full body of a saved memory item by its id.",
         rules = {McpToolRule.RETRYABLE, McpToolRule.MEMORY_JOB})
     public McpToolResult read(McpCaller caller, MemoryReadArguments arguments) {
         CurrentUser user = caller.user();
@@ -80,7 +80,7 @@ public class McpMemoryReadTool {
 
 
     /** 제목만 반환한다. 본문 사용 기록은 뒤이은 성공한 {@code memory_read} 가 남긴다. */
-    @McpTool(name = McpToolName.MEMORY_SEARCH, order = 290, lead = "Search saved memories and documents by text, or list career documents by kind.",
+    @McpToolMethod(name = McpToolName.MEMORY_SEARCH, order = 290, lead = "Search saved memories and documents by text, or list career documents by kind.",
         rules = {McpToolRule.RETRYABLE, McpToolRule.MEMORY_JOB})
     public McpToolResult search(McpCaller caller, MemorySearchArguments arguments) {
         return arguments.kinds() == null ? byText(caller, arguments) : byKinds(caller, arguments);

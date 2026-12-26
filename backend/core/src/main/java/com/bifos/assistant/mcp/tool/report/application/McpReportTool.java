@@ -3,7 +3,7 @@ package com.bifos.assistant.mcp.tool.report.application;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.report.application.dto.ReportArguments;
 import com.bifos.assistant.mcp.tool.report.application.dto.ReportFailure;
@@ -29,7 +29,7 @@ public class McpReportTool {
 
 
     /** 보고를 저장하고 결과를 돌려준다. */
-    @McpTool(name = McpToolName.AGENT_REPORT, order = 100, lead = "Report whether delegated work achieved its goal, the summary and changed fields.")
+    @McpToolMethod(name = McpToolName.AGENT_REPORT, order = 100, lead = "Report whether delegated work achieved its goal, the summary and changed fields.")
     public McpToolResult report(McpCaller caller, ReportArguments arguments) {
         ReportOutcome outcome = Objects.equals(caller.context().sessionId(), caller.context().rootSessionId())
             ? works.recordReport(caller.user().id(), caller.executionId(), arguments.toReport(), arguments.closesConnection())

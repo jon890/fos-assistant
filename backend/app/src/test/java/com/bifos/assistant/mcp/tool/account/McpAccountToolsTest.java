@@ -22,7 +22,8 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.tool.account.application.service.McpAccountTools;
+import com.bifos.assistant.mcp.tool.account.application.service.McpAccountListTool;
+import com.bifos.assistant.mcp.tool.account.application.service.McpAccountSaveTool;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -97,11 +98,8 @@ class McpAccountToolsTest {
 
 
     private McpToolRegistry registry(BankAccounts store) {
-        var beans = new StaticListableBeanFactory();
-        beans.addBean("accounts", new McpAccountTools(store, new TurnQuestions(executions, messages, null, null, null)));
-        var registry = new McpToolRegistry(beans);
-        registry.afterSingletonsInstantiated();
-        return registry;
+        return new McpToolRegistry(List.of(new McpAccountListTool(store),
+            new McpAccountSaveTool(store, new TurnQuestions(executions, messages, null, null, null))), new StaticListableBeanFactory());
     }
 
 
