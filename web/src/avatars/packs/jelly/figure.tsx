@@ -1,6 +1,8 @@
 import { useId } from "react";
-import { cn } from "cn";
-import type { JellyMood, JellyMotion } from "../../lib/jelly-mood.ts";
+import {
+  AvatarCanvas,
+  type AvatarFigureProps,
+} from "@/components/agent/avatar-canvas";
 
 /** 젤리 몸의 윤곽이다. 그라데이션 몸과 얇은 윤곽선이 같은 경로를 쓴다 */
 const BODY =
@@ -17,38 +19,18 @@ function Eye({ x }: { x: number }) {
 }
 
 /**
- * 비서와 에이전트의 말랑 젤리 캐릭터다(docs/features/chat/agent-avatar/spec.md 의 DECISION3, design.md 의 「캐릭터 그림(PR2)」).
+ * 말랑 젤리다(docs/features/chat/agent-avatar/spec.md 의 DECISION3, design.md 의 「캐릭터 그림(PR2)」).
  *
- * <p>여섯 상태의 표정과 소품을 SVG 하나에 모두 그리고, 무엇을 보이고 어떻게 움직일지는 `data-mood` 와 `data-motion` 을 보고
- * globals.css 의 젤리 절이 정한다. 상태가 바뀌어도 같은 요소에서 속성만 바뀐다.
- * 꾸밈 그림이라 읽기 프로그램에는 숨긴다. 상태는 옆의 글이 알린다(스펙 DECISION16).
+ * <p>일곱 상태의 표정과 소품을 SVG 하나에 모두 그리고, 무엇을 보이고 어떻게 움직일지는 `data-mood` 와 `data-motion` 을 보고
+ * 같은 폴더의 `figure.css` 가 정한다. 상태가 바뀌어도 같은 요소에서 속성만 바뀐다.
  */
-export function AgentJelly({
-  mood,
-  motion,
-  className,
-  "data-testid": testId,
-}: {
-  mood: JellyMood;
-  motion: JellyMotion;
-  /** 크기다. 놓이는 자리가 정한다 */
-  className?: string;
-  "data-testid"?: string;
-}) {
+export function Figure(props: AvatarFigureProps) {
   // useId 의 값에는 SVG 주소 조각에 쓰기 어려운 글자가 들어 있어 영문과 숫자만 남긴다.
   const id = `jelly${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const fill = `${id}-fill`;
   const screen = `${id}-screen`;
   return (
-    <svg
-      viewBox="0 0 64 64"
-      aria-hidden="true"
-      focusable="false"
-      data-testid={testId}
-      data-mood={mood}
-      data-motion={motion}
-      className={cn("agent-jelly shrink-0", className)}
-    >
+    <AvatarCanvas pack="jelly" {...props}>
       <defs>
         <radialGradient id={fill} cx="36%" cy="30%" r="78%">
           <stop offset="0" className="jelly-stop-shine" />
@@ -150,6 +132,6 @@ export function AgentJelly({
       <g className="jelly-prop jelly-prop-failed">
         <path className="jelly-drop" d="M52 16 Q56 23 52 26 Q48 23 52 16 Z" />
       </g>
-    </svg>
+    </AvatarCanvas>
   );
 }

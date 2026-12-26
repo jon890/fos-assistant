@@ -9,6 +9,9 @@ import {
   useMemo,
   useState,
 } from "react";
+import { DEFAULT_AVATAR_PACK } from "@/avatars/default-avatar-pack";
+import { AVATAR_FIGURES } from "@/avatars/generated/avatar-figures";
+import { AvatarFigureProvider } from "@/components/agent/avatar-figure";
 import {
   alignThemePack,
   saveThemePack,
@@ -92,7 +95,9 @@ export function AppearanceProvider({
   );
   return (
     <AppearanceContext.Provider value={value}>
-      {children}
+      <AvatarFigureProvider value={AVATAR_FIGURES[DEFAULT_AVATAR_PACK]}>
+        {children}
+      </AvatarFigureProvider>
     </AppearanceContext.Provider>
   );
 }

@@ -1,5 +1,5 @@
 /**
- * 젤리 캐릭터의 상태를 고른다(docs/features/chat/agent-avatar/design.md 의 「상태 고르기(PR2)」, 「얼굴의 모습(PR2)」,
+ * 비서와 에이전트 캐릭터의 상태를 고른다(docs/features/chat/agent-avatar/design.md 의 「상태 고르기(PR2)」, 「얼굴의 모습(PR2)」,
  * 「맡긴 일 카드의 모습(PR3)」, 「결과 줄의 모습(PR3)」).
  *
  * <p>Node 테스트가 직접 부르므로 상대 import 만 쓴다(rule-59).
@@ -20,23 +20,29 @@ export type LiveItem = {
   calledToolName?: string;
 };
 
-/** 캐릭터의 모습이다. 무엇을 그리는지는 `AgentJelly` 와 globals.css 의 젤리 절이 정한다 */
-export type JellyMood =
-  | "idle"
-  | "thinking"
-  | "tool"
-  | "browser"
-  | "waiting"
-  | "done"
-  | "failed";
+/**
+ * 캐릭터의 모습이다. 모든 아바타 팩이 일곱 모습을 모두 그리고, 무엇을 그리는지는 팩의 그림과 스타일이 정한다
+ * (docs/features/chat/assistant-avatars/design.md 의 「팩」).
+ */
+export const AVATAR_MOODS = [
+  "idle",
+  "thinking",
+  "tool",
+  "browser",
+  "waiting",
+  "done",
+  "failed",
+] as const;
+
+export type AvatarMood = (typeof AVATAR_MOODS)[number];
 
 /**
  * 되풀이해 움직이는지(`loop`), 눈만 깜박이는지(`blink`), 멈췄는지(`still`), 한 번 움직이고 멈추는지(`once`)다.
  * `once` 는 끝남과 실패에만 쓴다(스펙 DECISION17).
  */
-export type JellyMotion = "loop" | "blink" | "still" | "once";
+export type AvatarMotion = "loop" | "blink" | "still" | "once";
 
-export type FaceLook = { mood: JellyMood; motion: JellyMotion };
+export type FaceLook = { mood: AvatarMood; motion: AvatarMotion };
 
 /** 아무것도 돌지 않고 확인할 일도 없을 때의 얼굴이다 */
 export const STILL_FACE: FaceLook = { mood: "idle", motion: "still" };
@@ -56,7 +62,7 @@ export function liveMood({
 }: {
   sending: boolean;
   activity: { items: readonly LiveItem[]; endedAt: number | null } | null;
-}): JellyMood | null {
+}): AvatarMood | null {
   if (!sending || activity === null || activity.endedAt !== null) return null;
   const running = (activity?.items ?? []).filter(
     (item) =>
@@ -72,7 +78,7 @@ export function liveMood({
  * 지금 도는 줄들에서 모습을 고른다. 되묻기, 브라우저나 화면 조작, 그 밖의 도구, 도구 없음 순서다(스펙 DECISION14, DECISION23).
  * 비서의 답 자리와 맡긴 일 카드가 함께 쓴다.
  */
-export function runningMood(running: readonly LiveItem[]): JellyMood {
+export function runningMood(running: readonly LiveItem[]): AvatarMood {
   const kinds = new Set(
     running.map((item) =>
       item.kind === "tool"
@@ -96,7 +102,7 @@ export function faceLook({
   live,
   needsAction,
 }: {
-  live: JellyMood | null;
+  live: AvatarMood | null;
   needsAction: boolean;
 }): FaceLook {
   if (live !== null) return { mood: live, motion: "loop" };
@@ -159,7 +165,7 @@ export function resultLook({
   status: string;
   arrivedLive: boolean;
 }): FaceLook {
-  const mood: JellyMood =
+  const mood: AvatarMood =
     status === "SUCCEEDED" ? "done" : status === "FAILED" ? "failed" : "idle";
   if (mood === "idle") return STILL_FACE;
   return { mood, motion: arrivedLive ? "once" : "still" };
