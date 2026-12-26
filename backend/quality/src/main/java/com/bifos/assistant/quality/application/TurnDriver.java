@@ -148,7 +148,7 @@ class TurnDriver {
             TurnHandle handle = turns.open(evaluation.id(), conversationId);
             try {
                 chat.runScheduledTurn(evaluation, conversationId, handle, text,
-                    new TurnIntent.Scheduled("예약 작업을 시작했어요", null, null, false, true), started(conversationId));
+                    new TurnIntent.Scheduled("예약 작업을 시작했어요", null, null, false, true, null), started(conversationId));
             } finally {
                 turns.close(handle);
             }

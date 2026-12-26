@@ -453,7 +453,7 @@ public class TaskRunStarter {
             String question = route == null ? prepared.instruction() : "/" + route.skill() + " " + prepared.instruction();
             ChatTurn turn = chat.runScheduledTurn(
                 prepared.owner(), conversationId, handle, question,
-                new TurnIntent.Scheduled(notice, prepared.tier(), suffix, prepared.connector() == null, prepared.evaluation()), onEvent);
+                new TurnIntent.Scheduled(notice, prepared.tier(), suffix, prepared.connector() == null, prepared.evaluation(), runId), onEvent);
             finisher.finishSafely(runId, turn.executionId(), turn.assistantText(), turn.noticeSummary(), turn.cancelled(), false, false);
         } catch (ApiException ex) {
             log.warn("예약 작업의 turn 이 실패했다 taskRunId={} code={}", runId, ex.code(), ex);

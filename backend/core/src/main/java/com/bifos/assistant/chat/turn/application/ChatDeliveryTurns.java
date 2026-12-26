@@ -142,7 +142,7 @@ class ChatDeliveryTurns {
             routed,
             input,
             new TurnIntent.DelegationResults(attempt, false, delivery.items(), fromUnattended(results, extras), delivery.memoryReadOnly(),
-                delivery.fromUnattendedWork(), delivery.viewOnly(), delivery.evaluation(), inCheckSpot(routed)),
+                delivery.fromUnattendedWork(), delivery.viewOnly(), delivery.evaluation(), inCheckSpot(routed), delivery.scheduledRunId()),
             handle,
             onEvent));
     }
@@ -265,7 +265,7 @@ class ChatDeliveryTurns {
                 input,
                 // 다시 전하는 답도 같은 결과를 읽으므로 처음 전한 답과 같이 보기만 한다. 단추는 결과를 다시 보자는 뜻이지 쓰기를 고른 것이 아니다
                 new TurnIntent.DelegationResults(attempt, true, delivery.items(), false, delivery.memoryReadOnly(), delivery.fromUnattendedWork(),
-                    delivery.viewOnly(), delivery.evaluation(), inCheckSpot(routed)),
+                    delivery.viewOnly(), delivery.evaluation(), inCheckSpot(routed), delivery.scheduledRunId()),
                 handle,
                 onEvent);
         } finally {

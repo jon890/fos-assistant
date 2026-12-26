@@ -61,7 +61,7 @@ class ExecutionRecorderStartTest {
     private static final ExecutionConversation CONVERSATION = new ExecutionConversation(3L);
     private static final DelegationKey KEY = new DelegationKey("a".repeat(64));
     private static final ModelChoice CHOICE = ModelChoice.of("p1", "m1", "high");
-    private static final ExecutionContextSnapshot CONTEXT = new ExecutionContextSnapshot(12L, "print", "hash", 2, List.of(), true, false, QuotaScope.SHARED);
+    private static final ExecutionContextSnapshot CONTEXT = new ExecutionContextSnapshot(12L, "print", "hash", 2, List.of(), true, false, null, QuotaScope.SHARED);
 
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final UserExecutionLimiter limiter = mock(UserExecutionLimiter.class);

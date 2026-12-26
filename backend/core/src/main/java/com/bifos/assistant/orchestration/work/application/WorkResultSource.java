@@ -21,9 +21,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -275,7 +277,15 @@ public class WorkResultSource implements AutoTurnResultSource {
         return new AutoTurnResult(String.valueOf(workId), null, input.toString(), null, false, null, rows.getFirst().promoted(),
             rows.stream().anyMatch(row -> fromUnattendedWork(row)),
             rows.stream().anyMatch(row -> viewOnly(row)),
-            rows.stream().allMatch(DelegatedSubtask::evaluation));
+            rows.stream().allMatch(DelegatedSubtask::evaluation), scheduledRunId(rows));
+    }
+
+
+    /** 줄이 모두 한 예약 작업 발화의 것이면 그 번호다. 실행을 시작하지 못한 줄이나 다른 일의 줄이 섞이면 null 이다. */
+    private Long scheduledRunId(List<DelegatedSubtask> rows) {
+        Set<Long> runs = new HashSet<>();
+        rows.forEach(row -> runs.add(origins.scheduledRunId(row.currentExecutionId())));
+        return runs.size() == 1 ? runs.iterator().next() : null;
     }
 
 

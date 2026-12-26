@@ -30,6 +30,7 @@ import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.turn.application.port.CheckTurn;
@@ -60,6 +61,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -506,6 +508,102 @@ class NextStepHabitTurnTest {
     }
 
 
+    @Test
+    @DisplayName("예약 작업의 답은 발화 번호를 적고 로그인 뒤 이어 가는 답이 물려받으며, 맡긴 하위 실행과 그만둔 뒤의 마무리 답, 다시 시도, 사람 대화는 비운다")
+    void scheduledRunIdFollowsAnswersOnly() {
+        stub().willReturn(result("run", "completed", "로그인해 주세요"));
+        Long scheduled = scheduledTurn(41L);
+        assertThat(latest().scheduledRunId()).as("예약 작업의 답").isEqualTo(41L);
+        assertThat(lastInstructions()).as("열린 도구가 없으면 지금 글 그대로다").contains(UnattendedInstructions.SECTION)
+            .doesNotContain("이 예약 작업에서 부를 수 있는 쓰기");
+        Long next = continueAfterLogin(scheduled);
+        assertThat(latest().scheduledRunId()).as("로그인 뒤 이어 가는 답").isEqualTo(41L);
+        continueAfterLogin(next);
+        assertThat(latest().scheduledRunId()).as("한 번 더 이어 가는 답").isEqualTo(41L);
+
+        stopReply(scheduled);
+        assertThat(latest().scheduledRunId()).as("그만둔 뒤의 마무리 답").isNull();
+        scheduledTurn();
+        assertThat(latest().scheduledRunId()).as("발화 없이 연 예약 turn").isNull();
+        continueAfterLogin(chat.send(dad, conversation.id(), "주문을 확인해 줘", "dad").executionId());
+        assertThat(latest().scheduledRunId()).as("사람 대화").isNull();
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 맡긴 일의 결과를 전하는 답은 하위 실행이 아니라 트리 루트의 발화 번호를 물려받고, 사용자가 단추로 다시 전해도 같다")
+    void deliveryInheritsRunFromTreeRoot() {
+        AgentExecution origin = executions.save(execution(chief).fromUnattendedWork(true).viewOnly(true).scheduledRunId(41L).build());
+        AgentExecution child = delegatedFromSchedule(origin);
+        assertThat(child.scheduledRunId()).as("맡긴 하위 실행").isNull();
+
+        deliverTwice(child);
+
+        assertThat(deliveryAnswers(origin, child)).extracting(AgentExecution::scheduledRunId).containsExactly(41L, 41L);
+    }
+
+
+    @Test
+    @DisplayName("Hermes 하위 작업의 결과를 전하는 답도 맡긴 예약 작업의 발화 번호를 물려받는다")
+    void nativeDeliveryInheritsRun() {
+        AgentExecution origin = executions.save(execution(chief).fromUnattendedWork(true).viewOnly(true).scheduledRunId(41L).build());
+
+        nativeTwice(origin);
+
+        assertThat(deliveryAnswers(origin)).extracting(AgentExecution::scheduledRunId).containsExactly(41L, 41L);
+    }
+
+
+    @Test
+    @DisplayName("다른 발화나 사람 대화의 결과가 함께 섞인 답은 발화 번호를 비워 읽기만 한다")
+    void mixedDeliveryHasNoRun() {
+        AgentExecution first = executions.save(execution(chief).fromUnattendedWork(true).viewOnly(true).scheduledRunId(41L).build());
+        AgentExecution second = executions.save(execution(chief).fromUnattendedWork(true).viewOnly(true).scheduledRunId(42L).build());
+        AgentExecution firstChild = delegatedFromSchedule(first);
+        AgentExecution secondChild = delegatedFromSchedule(second);
+
+        deliverTwice(firstChild);
+
+        assertThat(deliveryAnswers(first, second, firstChild, secondChild)).hasSize(2).allSatisfy(answer -> {
+            assertThat(answer.scheduledRunId()).isNull();
+            assertThat(answer.viewOnly()).isTrue();
+        });
+    }
+
+
+    /** 예약 작업이 맡겨 끝난 하위 실행이다. 보기만 하는 표시를 물려받고 발화 번호는 비어 있다. */
+    private AgentExecution delegatedFromSchedule(AgentExecution origin) {
+        AgentExecution child = execution(worker)
+            .parentExecutionId(origin.id())
+            .rootExecutionId(origin.treeRootId())
+            .delegationKey(UUID.randomUUID().toString())
+            .fromUnattendedWork(true)
+            .viewOnly(true)
+            .build();
+        child.recordOutput("조사 결과");
+        return executions.save(child);
+    }
+
+
+    /** 이 검사가 만든 실행을 뺀, 결과를 전한 답의 실행이다. */
+    private List<AgentExecution> deliveryAnswers(AgentExecution... made) {
+        List<Long> known = Stream.concat(Stream.of(root), Stream.of(made)).map(AgentExecution::id).toList();
+        return executions.findAll().stream().filter(execution -> !known.contains(execution.id())).toList();
+    }
+
+
+    private Long scheduledTurn(Long runId) {
+        TurnHandle handle = turns.open(dad.id(), conversation.id());
+        try {
+            return chat.runScheduledTurn(dad, conversation.id(), handle, "오늘 할 일을 정리해 줘",
+                new TurnIntent.Scheduled("예약 작업", null, null, true, false, runId), event -> {
+                }).executionId();
+        } finally {
+            turns.close(handle);
+        }
+    }
+
+
     /** 답이 도는 동안 사람이 쓴 글과 카드 글 둘을 쌓아, 그 답이 끝난 뒤 한 번에 보낸다. */
     private void merged(Long first, Long second) {
         PendingMessages queue = PendingMessages.EMPTY.append("영수증도 보여 줘", Instant.now())
@@ -575,7 +673,7 @@ class NextStepHabitTurnTest {
     /** 질문을 올려 따로 돈 일의 결과를 실패로 끝내고 한 번 다시 전한다. 기억을 읽기만 하는 답이 된다. */
     private void promotedTwice(boolean fromUnattendedWork) {
         testResults.offer(conversation.id(),
-            new AutoTurnResult(UUID.randomUUID().toString(), null, "질문 답에 맞춰 조사했다", null, false, null, true, fromUnattendedWork, false, false));
+            new AutoTurnResult(UUID.randomUUID().toString(), null, "질문 답에 맞춰 조사했다", null, false, null, true, fromUnattendedWork, false, false, null));
         deliverTwice(delegated(root, fromUnattendedWork));
     }
 

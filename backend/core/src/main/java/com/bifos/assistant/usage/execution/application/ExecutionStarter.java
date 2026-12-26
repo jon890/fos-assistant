@@ -132,6 +132,8 @@ public class ExecutionStarter {
             .instructionsHash(context.instructionsHash())
             .fromUnattendedWork(context.fromUnattendedWork())
             .viewOnly(context.viewOnly())
+            // 맡긴 하위 실행은 사람이 켠 쓰기 허용을 물려받지 않는다
+            .scheduledRunId(start.parentExecutionId() == null ? context.scheduledRunId() : null)
             .quotaScope(quotaScopeOf(start))
             .status(ExecutionStatus.RUNNING)
             .build();

@@ -286,6 +286,7 @@ class TaskRunStarterTest {
         TaskRun finished = awaitFinished(run);
         assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
         assertThat(finished.executionId()).as("루트 실행 번호").isNotNull();
+        assertThat(executions.findById(finished.executionId()).orElseThrow().scheduledRunId()).as("실행이 속한 발화").isEqualTo(run.id());
         assertThat(finished.startedAt()).isEqualTo(NOW);
         assertThat(finished.finishedAt()).isNotNull();
         Conversation conversation = conversations.findById(finished.conversationId()).orElseThrow();
@@ -407,6 +408,7 @@ class TaskRunStarterTest {
         AgentExecution delegated = executions.findById(finished.executionId()).orElseThrow();
         assertThat(delegated.agentId()).isEqualTo(career.id());
         assertThat(delegated.parentExecutionId()).isNull();
+        assertThat(delegated.scheduledRunId()).as("다른 에이전트에게 맡긴 예약 작업의 발화 번호").isNull();
         assertThat(delegated.delegationKey()).isNotNull();
         assertThat(delegated.modelTier()).as("맡긴 실행이 쓴 작업의 모델 단계").isEqualTo(ModelTier.INSTANT.name());
         assertThat(unattended).as("도는 동안 사람이 없는 실행").containsExactly(true);
@@ -956,6 +958,7 @@ class TaskRunStarterTest {
         ProactiveCheck completed = checks.findById(check.id()).orElseThrow();
         assertThat(completed.rootExecutionId()).isNotNull();
         assertThat(finished.executionId()).isEqualTo(completed.rootExecutionId());
+        assertThat(executions.findById(completed.rootExecutionId()).orElseThrow().scheduledRunId()).as("살펴보기의 발화 번호").isNull();
         assertThat(executions.countUnattendedIn(List.of(completed.rootExecutionId())))
             .as("매일 깨우기의 살펴보기 turn 은 사람이 없는 실행으로 적힌다")
             .isEqualTo(1);

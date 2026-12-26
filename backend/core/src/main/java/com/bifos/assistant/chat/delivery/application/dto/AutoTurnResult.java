@@ -19,20 +19,27 @@ import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
  * 전하는 답이 습관 문서를 받는지에만 쓴다. 밝히지 않으면 참이다
  * @param viewOnly 바깥 서비스를 보기만 하는 실행에서 나온 결과다. 이 결과를 전하는 답도 보기만 한다
  * @param evaluation 품질 평가의 실행에서 나온 결과다. 이런 결과만 전하는 답도 평가다
+ * @param scheduledRunId 결과를 낸 일의 예약 작업 발화 번호다. 전하는 결과가 모두 같은 발화의 것일 때만 답이 물려받는다. 발화의 것이 아니면 null 이다
  */
 public record AutoTurnResult(
     String key, String notice, String input, ContextItem item, boolean unattended, String noticeStatus, boolean memoryReadOnly,
-    boolean fromUnattendedWork, boolean viewOnly, boolean evaluation) {
+    boolean fromUnattendedWork, boolean viewOnly, boolean evaluation, Long scheduledRunId) {
 
     public AutoTurnResult(String key, String notice, String input, ContextItem item, boolean unattended, String noticeStatus) {
-        this(key, notice, input, item, unattended, noticeStatus, false, true, false, false);
+        this(key, notice, input, item, unattended, noticeStatus, false, true, false, false, null);
     }
 
 
     /** 결과를 낸 실행의 출처를 적은 새 값을 낸다. */
     public AutoTurnResult withOrigin(RunOrigin origin) {
         return new AutoTurnResult(key, notice, input, item, unattended, noticeStatus, memoryReadOnly, origin.fromUnattendedWork(), origin.viewOnly(),
-            origin.evaluation());
+            origin.evaluation(), scheduledRunId);
+    }
+
+
+    /** 결과를 낸 일의 예약 작업 발화를 적은 새 값을 낸다. 발화의 것이 아니면 null 을 준다. */
+    public AutoTurnResult withScheduledRun(Long runId) {
+        return new AutoTurnResult(key, notice, input, item, unattended, noticeStatus, memoryReadOnly, fromUnattendedWork, viewOnly, evaluation, runId);
     }
 
 
@@ -60,6 +67,7 @@ public record AutoTurnResult(
             + ", fromUnattendedWork=" + fromUnattendedWork
             + ", viewOnly=" + viewOnly
             + ", evaluation=" + evaluation
+            + ", scheduledRunId=" + scheduledRunId
             + "]";
     }
 }

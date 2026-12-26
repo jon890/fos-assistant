@@ -12,12 +12,13 @@ import java.util.List;
  * @param fromUnattendedWork 전하는 결과 가운데 사람이 시작하지 않은 일에서 나온 것이 있다
  * @param viewOnly 전하는 결과 가운데 바깥 서비스를 보기만 하는 실행에서 나온 것이 있다
  * @param evaluation 전하는 결과가 모두 품질 평가의 실행에서 나왔다
+ * @param scheduledRunId 전하는 결과가 모두 나온 예약 작업 발화의 번호. 하나라도 다른 발화의 것이거나 발화의 것이 아니면 null 이다
  */
 public record DeliveryInput(String input, List<ContextItem> items, boolean memoryReadOnly, boolean fromUnattendedWork, boolean viewOnly,
-    boolean evaluation) {
+    boolean evaluation, Long scheduledRunId) {
 
     public DeliveryInput(String input, List<ContextItem> items) {
-        this(input, items, false, true, false, false);
+        this(input, items, false, true, false, false, null);
     }
 
 

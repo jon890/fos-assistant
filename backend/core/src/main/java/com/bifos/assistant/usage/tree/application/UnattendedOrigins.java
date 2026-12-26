@@ -58,6 +58,21 @@ public class UnattendedOrigins {
     }
 
 
+    /**
+     * 그 실행에서 이어 가는 답이 물려받을 예약 작업 발화의 번호다. 결과를 맡긴 하위 실행에서 냈어도 처음 연 답의 값을 받게 실행 트리의 루트에서 읽는다. 발화의 답이
+     * 아니거나 실행을 찾지 못하면 null 이다. 맡긴 하위 실행을 열 때는 쓰지 않는다. 사람이 켠 쓰기 허용은 하위 실행에 통하지 않는다.
+     */
+    public Long scheduledRunId(Long executionId) {
+        return executionId == null ? null : executions.findById(executionId).map(this::rootScheduledRunId).orElse(null);
+    }
+
+
+    /** 결과마다 읽은 예약 작업 발화의 번호다. 발화의 것이 아닌 결과는 null 로 넣어, 부르는 쪽이 모두 같은지 보게 한다. */
+    public List<Long> scheduledRunIds(Collection<AgentExecution> found) {
+        return found.stream().map(this::rootScheduledRunId).toList();
+    }
+
+
     /** 그 실행이 품질 평가인가. 번호가 없거나 줄이 없거나 한도 구분을 적기 전의 줄이면 거짓이다. 모르는 실행을 하루 한도에서 빼지 않는다. */
     public boolean evaluation(Long executionId) {
         return executionId != null && executions.findById(executionId).map(UnattendedOrigins::judgeEvaluation).orElse(false);
@@ -103,6 +118,13 @@ public class UnattendedOrigins {
     private boolean judgeViewOnly(AgentExecution execution) {
         return execution.viewOnly() != null ? execution.viewOnly()
             : executions.countUnattendedIn(List.of(execution.treeRootId())) > 0;
+    }
+
+
+    private Long rootScheduledRunId(AgentExecution execution) {
+        Long rootId = execution.treeRootId();
+        return Objects.equals(rootId, execution.id()) ? execution.scheduledRunId()
+            : executions.findById(rootId).map(AgentExecution::scheduledRunId).orElse(null);
     }
 
 

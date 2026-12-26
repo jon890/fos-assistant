@@ -37,7 +37,7 @@ class TurnIntentScopeTest {
     void unattendedResultsKeepSettledChoices() {
         for (boolean retry : List.of(false, true)) {
             TurnIntent fromUnattended = new TurnIntent.DelegationResults(null, retry, List.of(), true);
-            TurnIntent ownResult = new TurnIntent.DelegationResults(null, retry, List.of(), false, true, true, false, false, false);
+            TurnIntent ownResult = new TurnIntent.DelegationResults(null, retry, List.of(), false, true, true, false, false, false, null);
             assertThat(List.of(fromUnattended, ownResult)).as("다시 전달: " + retry)
                 .allSatisfy(intent -> assertThat(TurnIntent.instructionFor(intent)).contains(TurnIntent.SETTLED_CHOICE_RULE));
         }
@@ -67,7 +67,7 @@ class TurnIntentScopeTest {
         for (boolean retry : List.of(false, true)) {
             for (boolean unattended : List.of(false, true)) {
                 assertThat(TurnIntent.instructionFor(
-                    new TurnIntent.DelegationResults(null, retry, List.of(), unattended, false, true, false, false, true)))
+                    new TurnIntent.DelegationResults(null, retry, List.of(), unattended, false, true, false, false, true, null)))
                         .contains(TurnIntent.CHECK_SPOT_RULE, TurnIntent.RESULT_HANDLING_RULES)
                         .doesNotContain(TurnIntent.FULL_ANSWER_RULE)
                         .doesNotContain(TurnIntent.OWN_RESULT_RULE);

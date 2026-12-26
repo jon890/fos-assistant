@@ -32,6 +32,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -269,7 +270,16 @@ class ChatDeliveryInput {
         boolean fromUnattendedWork = origins.anyFromUnattendedWork(results) || extras.stream().anyMatch(AutoTurnResult::fromUnattendedWork);
         return new DeliveryInput(input.toString(), items, extras.stream().anyMatch(AutoTurnResult::memoryReadOnly), fromUnattendedWork,
             origins.anyViewOnly(results) || extras.stream().anyMatch(AutoTurnResult::viewOnly),
-            !(results.isEmpty() && extras.isEmpty()) && origins.allEvaluation(results) && extras.stream().allMatch(AutoTurnResult::evaluation));
+            !(results.isEmpty() && extras.isEmpty()) && origins.allEvaluation(results) && extras.stream().allMatch(AutoTurnResult::evaluation),
+            sameScheduledRun(results, extras));
+    }
+
+
+    /** 결과가 모두 한 예약 작업 발화의 것이면 그 번호다. 다른 일의 결과가 섞이면 그 결과로 쓰기를 열지 않게 null 이다. */
+    private Long sameScheduledRun(List<AgentExecution> results, List<AutoTurnResult> extras) {
+        Set<Long> runs = new HashSet<>(origins.scheduledRunIds(results));
+        extras.forEach(extra -> runs.add(extra.scheduledRunId()));
+        return runs.size() == 1 ? runs.iterator().next() : null;
     }
 
 

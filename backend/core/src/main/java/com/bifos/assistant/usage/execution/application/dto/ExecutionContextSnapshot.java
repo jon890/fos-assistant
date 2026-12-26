@@ -19,6 +19,8 @@ import java.util.List;
  *
  * <p>{@code viewOnly} 는 바깥 서비스를 보기만 하는 실행인지다. 뒤따르는 실행이 이 값을 물려받는다.
  *
+ * <p>{@code scheduledRunId} 는 이 실행이 속한 예약 작업 발화의 번호다. 예약 작업의 기본 비서 실행과 그 일을 이어 가는 답만 {@link #withScheduledRun} 으로 적는다.
+ *
  * <p>{@code quotaScope} 는 하루 한도의 어느 쪽에 드는 실행인지다. 모델을 정한 뒤에야 알 수 있어 {@link #withQuotaScope} 로 적는다.
  */
 public record ExecutionContextSnapshot(
@@ -29,6 +31,7 @@ public record ExecutionContextSnapshot(
     List<ContextSourceRef> sources,
     Boolean fromUnattendedWork,
     Boolean viewOnly,
+    Long scheduledRunId,
     QuotaScope quotaScope) {
 
     public ExecutionContextSnapshot {
@@ -40,14 +43,21 @@ public record ExecutionContextSnapshot(
     public ExecutionContextSnapshot(
         Long contextChars, String runtimeFingerprint, String instructionsHash, Integer contextOmittedItems, List<ContextSourceRef> sources,
         Boolean fromUnattendedWork, Boolean viewOnly) {
-        this(contextChars, runtimeFingerprint, instructionsHash, contextOmittedItems, sources, fromUnattendedWork, viewOnly, null);
+        this(contextChars, runtimeFingerprint, instructionsHash, contextOmittedItems, sources, fromUnattendedWork, viewOnly, null, null);
     }
 
 
     /** 하루 한도의 어느 쪽에 드는지를 적은 새 값을 낸다. */
     public ExecutionContextSnapshot withQuotaScope(QuotaScope scope) {
         return new ExecutionContextSnapshot(
-            contextChars, runtimeFingerprint, instructionsHash, contextOmittedItems, sources, fromUnattendedWork, viewOnly, scope);
+            contextChars, runtimeFingerprint, instructionsHash, contextOmittedItems, sources, fromUnattendedWork, viewOnly, scheduledRunId, scope);
+    }
+
+
+    /** 이 실행이 속한 예약 작업 발화를 적은 새 값을 낸다. 속한 발화가 없으면 null 을 준다. */
+    public ExecutionContextSnapshot withScheduledRun(Long runId) {
+        return new ExecutionContextSnapshot(
+            contextChars, runtimeFingerprint, instructionsHash, contextOmittedItems, sources, fromUnattendedWork, viewOnly, runId, quotaScope);
     }
 
 
@@ -60,7 +70,8 @@ public record ExecutionContextSnapshot(
 
     /** 사람이 시작하지 않은 일에서 나왔는지를 적은 새 값을 낸다. */
     public ExecutionContextSnapshot withOrigin(boolean fromUnattended) {
-        return new ExecutionContextSnapshot(contextChars, runtimeFingerprint, instructionsHash, contextOmittedItems, sources, fromUnattended, viewOnly, quotaScope);
+        return new ExecutionContextSnapshot(contextChars, runtimeFingerprint, instructionsHash, contextOmittedItems, sources, fromUnattended, viewOnly,
+            scheduledRunId, quotaScope);
     }
 
 

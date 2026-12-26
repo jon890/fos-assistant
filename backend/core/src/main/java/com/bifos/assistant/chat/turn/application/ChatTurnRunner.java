@@ -20,6 +20,7 @@ import com.bifos.assistant.chat.reply.application.dto.ReplySection;
 import com.bifos.assistant.chat.turn.application.dto.Routed;
 import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
+import com.bifos.assistant.chat.turn.application.port.ScheduledWriteTools;
 import com.bifos.assistant.chat.artifact.application.WorkFolderNotice;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.application.dto.AgentInput;
@@ -108,6 +109,7 @@ public class ChatTurnRunner {
     private final TurnResponseTimes responseTimes;
     private final UnattendedOrigins origins;
     private final SentOrigins sentOrigins;
+    private final ScheduledWriteTools scheduledWrites;
 
 
     /** 대화가 비어 있을 때만 메시지를 저장하고, 같은 차례 잠금을 실행에 넘긴다. */
@@ -239,7 +241,9 @@ public class ChatTurnRunner {
                 context = delegationTargets.appendTo(context, user, routed.agent().id(), proactive.check().delegateCodes());
             }
             boolean viewOnly = viewOnly(user, conversation, intent);
-            context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), viewOnly));
+            Long scheduledRunId = viewOnly ? scheduledRunId(intent) : null;
+            context = context.withInstructions(UnattendedInstructions.appendTo(
+                context.instructions(), viewOnly, scheduledRunId == null ? List.of() : scheduledWrites.openTools(user.id(), routed.agent().id())));
             // 사용자마다 다른 비서 이름은 공통 지시와 맡길 곳 뒤에 둔다. 모든 사용자에게 같은 앞부분이 바뀌지 않는다(agent-avatar spec REQ3)
             context = assistantName.appendTo(context, user, routed.agent());
             timing.stop(PrepPart.CONTEXT);
@@ -250,7 +254,7 @@ public class ChatTurnRunner {
                 context.omittedItems(),
                 sourceRefs(context, intent),
                 fromUnattendedWork,
-                viewOnly);
+                viewOnly).withScheduledRun(scheduledRunId);
 
             StartedModelExecution<PendingTurn> started;
             try {
@@ -426,6 +430,23 @@ public class ChatTurnRunner {
             case TurnIntent.LoginContinuation continuation -> origins.viewOnly(continuation.originExecutionId());
             case TurnIntent.Scheduled ignored -> true;
             case TurnIntent.ProactiveCheck proactive -> proactive.check().viewOnly();
+        };
+    }
+
+
+    /**
+     * 이 turn 이 속한 예약 작업 발화의 번호다. 결과를 전하는 답과 로그인 뒤 이어 가는 답은 처음 연 답의 값을 물려받는다. 그만둔 뒤의 마무리 답과 살펴보기, 사용자가
+     * 보낸 글은 발화의 일이 아니다. 비어 있으면 연결 도구의 판정이 쓰기를 열지 않는다(scheduled-write-permission 설계의 "실행이 어느 발화의 것인지").
+     */
+    private Long scheduledRunId(TurnIntent intent) {
+        return switch (intent) {
+            case TurnIntent.Scheduled scheduled -> scheduled.runId();
+            case TurnIntent.DelegationResults results -> results.scheduledRunId();
+            case TurnIntent.LoginContinuation continuation -> origins.scheduledRunId(continuation.originExecutionId());
+            case TurnIntent.Fresh ignored -> null;
+            case TurnIntent.RetryQuestion ignored -> null;
+            case TurnIntent.StopReply ignored -> null;
+            case TurnIntent.ProactiveCheck ignored -> null;
         };
     }
 
