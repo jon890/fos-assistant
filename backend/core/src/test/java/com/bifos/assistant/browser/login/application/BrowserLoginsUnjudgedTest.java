@@ -191,6 +191,23 @@ class BrowserLoginsUnjudgedTest {
 
 
     @Test
+    @DisplayName("로그인 방법을 읽다가 30초를 넘겨 기본 칸 카드로 정했으면 읽던 기록을 남기지 않아, 사람이 마쳤다고 하면 그 말을 믿는다")
+    void slowReadLeavesNoRecord() {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, browser(OWNER), "coupang.com");
+        stuckTabShows("로그인", CREDENTIALS_ANSWER);
+        assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).step()).isEqualTo(LoginStep.JUDGING);
+        assertThat(logins.entry(browser(OWNER), key)).isPresent();
+
+        now = now.plus(LoginCards.PEEK_LIMIT).plusSeconds(1);
+
+        assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(logins.entry(browser(OWNER), key)).isEmpty();
+        assertThat(finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false)).isEqualTo(LoginProof.TRUSTED);
+    }
+
+
+    @Test
     @DisplayName("카드를 10분 넘게 두어 진행 기록이 정리돼도 첫 제출 전이면 여전히 기본 칸 카드다")
     void lateCardStillBasic() {
         UUID key = UUID.randomUUID();

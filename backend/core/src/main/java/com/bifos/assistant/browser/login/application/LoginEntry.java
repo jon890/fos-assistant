@@ -61,8 +61,11 @@ final class LoginEntry {
      * 그 안에서 앞선 일은 끝나거나 카드를 펼친다.
      */
     static final Duration SETTLE_WAIT = LoginCardFollow.LIMIT.plusSeconds(30);
-    /** 카드의 「로그인을 마쳤어요」 가 기다리는 상한이다. 웹이 Control Plane 의 답을 기다리는 시간 안에 답하게 {@link #SETTLE_WAIT} 보다 짧다. */
-    static final Duration CLOSE_WAIT = Duration.ofSeconds(60);
+    /**
+     * 카드의 「로그인을 마쳤어요」 가 기다리는 상한이다. 앞선 요청은 늦은 판단({@link #SCREEN_JUDGE_WAIT})과 새 판단 하나(30초)를 이어 기다릴 수 있어 그 합보다 길게 둔다. 이 뒤에 판단 하나를 더 해도 웹이 답을
+     * 기다리는 120초 안에 답한다.
+     */
+    static final Duration CLOSE_WAIT = Duration.ofSeconds(70);
     /** 원격 화면에서 받은 비밀번호를 저장하기 전에, 그 화면의 늦은 판단을 기다리는 상한이다. */
     static final Duration SCREEN_JUDGE_WAIT = Duration.ofSeconds(32);
     /** 카드가 값 칸을 보이는 단계다. 사람이 마쳤다고 하면 그 말을 믿고 닫는다. */

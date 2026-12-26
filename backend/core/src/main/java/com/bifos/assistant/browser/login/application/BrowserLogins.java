@@ -78,7 +78,7 @@ public class BrowserLogins {
     /** 다시 로그인이 카드에 넘기려고 맡긴 진행 기록이다. 로그인 탭 번호가 열쇠이고 {@link #adopt} 나 {@link #dispose} 가 꺼낸다. */
     private final Map<String, LoginEntry> parked = new ConcurrentHashMap<>();
     /** 닫기를 확인하지 못한 로그인 탭이다. 잠금을 쥔 채 다음 점검에서 다시 닫는다. */
-    private final TabCleanup cleanup = new TabCleanup();
+    private final LoginTabCleanup cleanup = new LoginTabCleanup();
 
 
     /** 비서가 로그인 주소로 알렸고 저장한 로그인이 없어 판단 없이 적은 넘기기다. {@link LoginCards#markUnjudged} 를 본다. */
@@ -128,6 +128,7 @@ public class BrowserLogins {
     public LoginCardState view(BrowserKey browserKey, UUID key, String stuckTab, Long origin) {
         Optional<LoginCardState> basic = cards.unjudgedCard(browserKey, key, stuckTab, closed.containsKey(key), entries.get(key));
         if (basic.isPresent() && (origin == null || !cards.peeks(key, basic.get(), stuckTab))) {
+            forgetRead(key);
             return basic.get();
         }
         LoginEntry entry = origin == null || closed.containsKey(key) ? entries.get(key)
@@ -176,6 +177,25 @@ public class BrowserLogins {
             return current(entry, stuckTab);
         } finally {
             entry.lock.unlock();
+        }
+    }
+
+
+    /**
+     * 기본 칸 카드로 정한 넘기기에서 로그인 방법을 읽느라 만든 기록을 지운다. 읽기가 상한을 넘겨 끝나지 않은 때도 같다. 남기면 사람이 로그인을 마쳤다고 할 때 기본 칸
+     * 카드가 아니라 그 판단으로 거절한다. 다른 요청이 잠금을 쥐었거나 로그인 탭을 열었으면 그 요청의 기록이라 두고 본다.
+     */
+    private void forgetRead(UUID key) {
+        LoginEntry read = entries.get(key);
+        if (read == null || !read.lock.tryLock()) {
+            return;
+        }
+        try {
+            if (read.tab == null && !read.finished) {
+                entries.remove(key, read);
+            }
+        } finally {
+            read.lock.unlock();
         }
     }
 
@@ -1273,63 +1293,5 @@ public class BrowserLogins {
 
     public static ApiException busy() {
         return new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "a card login is in progress");
-    }
-
-
-    /** 로그인 탭과 팝업이 모두 닫힌 뒤 잠금을 놓는다. 확인하지 못한 탭은 다음 점검에 다시 닫는다. */
-    private static final class TabCleanup {
-
-        private static final Set<String> ALL_FIELDS = Set.of("username", "password", "code");
-        private final Set<LoginEntry> unclosed = ConcurrentHashMap.newKeySet();
-
-
-        /** 로그인 탭을 닫고 잠금을 놓는다. 닫힌 것을 확인하지 못하면 칸에 값이 남았을 수 있어 잠금을 쥔 채 다음 점검에서 다시 닫는다(설계 「실패와 일관성」). */
-        void close(LoginEntry entry, Set<String> clear, BrowserLoginDriver driver, ProviderSteps steps) {
-            // 가리기용으로 쥔 저장 아이디는 로그인 탭이 닫힐 때까지만 둔다
-            entry.forgetSaved();
-            if (entry.tabClosed) {
-                return;
-            }
-            if (entry.watch != null) {
-                entry.watch.run();
-                entry.watch = null;
-                entry.watchKey = null;
-            }
-            entry.stopDialogs();
-            steps.close(entry, clear);
-            if (entry.tab == null) {
-                return;
-            }
-            boolean gone = false;
-            try {
-                gone = driver.close(entry.browserKey, entry.tab.tab(), clear);
-            } catch (RuntimeException ex) {
-                log.warn("card login tab close failed cause={}", FailureCause.trace(ex));
-            }
-            // 닫지 못했거나 찾지 못한 간편 로그인 팝업이 남았으면 다음 점검에서 함께 다시 닫는다
-            if (gone && (entry.provider == null || (entry.provider.popups.isEmpty() && !entry.provider.lateUnchecked))) {
-                entry.tabClosed = true;
-                unclosed.remove(entry);
-                if (entry.provider != null && entry.provider.account != null) {
-                    entry.provider.account.release().close();
-                }
-                entry.tab.release().close();
-            } else {
-                unclosed.add(entry);
-            }
-        }
-
-
-        void retry(BrowserLoginDriver driver, ProviderSteps steps) {
-            for (LoginEntry entry : unclosed) {
-                if (entry.lock.tryLock()) {
-                    try {
-                        close(entry, ALL_FIELDS, driver, steps);
-                    } finally {
-                        entry.lock.unlock();
-                    }
-                }
-            }
-        }
     }
 }
