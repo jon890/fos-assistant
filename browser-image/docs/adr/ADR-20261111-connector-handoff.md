@@ -41,5 +41,5 @@
 - **Date**: 2026-11-11
 - **status**: `accepted`
 - **정한 사람**: 사용자(2026-11-10 확인)와 작성자
-- **관련 코드**: `hermes/plugins/fos-ctx/handoff.py`, `backend/core/src/main/java/com/bifos/assistant/connector/action/domain/type/HandoffNeed.java`, `backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/ConnectorHandoffs.java`
+- **관련 코드**: [`handoff.py`](../../../hermes/plugins/fos-ctx/handoff.py), [`HandoffNeed`](../../../backend/core/src/main/java/com/bifos/assistant/connector/action/domain/type/HandoffNeed.java), [`ConnectorHandoffs`](../../../backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/ConnectorHandoffs.java)
 - **관련 문서**: [사용자 브라우저 흐름](../../../docs/features/browser/user-browser/flow.md) 의 "대화 위 화면"

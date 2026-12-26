@@ -17,7 +17,8 @@
 - **실행을 고르는 조건**: 토큰의 profile, 서명한 루트 session, 지금 도는 상태가 모두 맞는 실행이 정확히 하나여야 한다. 없거나 둘 이상이면 고르지 않고 거절한다.
 - **하위 에이전트**: 등록한 줄로 따로 찾는다([ADR-037](ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md)).
 - **거절의 모양**: 까닭이 무엇이든 밖에는 같은 오류(`MCP_CALL_CONTEXT_INVALID`)를 낸다. 다른 사용자가 지금 쓰는 중인지 알아낼 수 없게 한다. 까닭은 서버 로그에만 남긴다.
-- **같은 일을 두 번 맡기지 않는 키(`delegation_key`)**: profile, 루트 session, 부른 session, 호출 번호를 함께 해시한다. 호출 번호만으로는 하위 에이전트끼리 겹칠 수 있어 부른 session 도 넣는다. 계산은 `DelegationKey` 가 갖는다.
+- **같은 일을 두 번 맡기지 않는 키(`delegation_key`)**: profile, 루트 session, 부른 session, 호출 번호를 함께 해시한다.
+- **부른 session 을 넣는 까닭**: 호출 번호만으로는 하위 에이전트끼리 겹칠 수 있다.
 
 ## 고르지 않은 방법
 
@@ -37,5 +38,7 @@
 
 - 날짜: 2026-09-29
 - 대신한 결정: 토큰의 사용자를 요청자로 쓰던 부분이다([ADR-003](ADR-003-memory-권한은-요청자가-볼-수-있는-항목만-주입해-강제한다.md), [ADR-028](ADR-028-결과물은-사용자의-대화-폴더에-mcp-도구로-쓴다.md)).
-- 관련 코드: `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpCallerResolver.java`, `backend/core/src/main/java/com/bifos/assistant/usage/execution/domain/DelegationKey.java`
+- 관련 코드
+  - 요청자 찾기: `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpCallerResolver.java`
+  - 키 계산: `backend/core/src/main/java/com/bifos/assistant/usage/execution/domain/DelegationKey.java`
 - 관련 문서: [MCP 와 토큰](../../../docs/features/platform/mcp/flow.md)
