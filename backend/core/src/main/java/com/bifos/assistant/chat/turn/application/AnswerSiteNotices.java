@@ -115,19 +115,16 @@ public class AnswerSiteNotices {
         List<SiteTerms> all = playbooks.allTerms(!unattended && purchases.usesChoiceOf(executionId));
         // 답에 안내 문장이 있으면 방문 범위와 상관없이 보인 것으로 적는다. 하위 작업 결과처럼 범위 밖 실행이 연 사이트의 안내도 답에 옮겨 오기 때문이다
         List<String> shown = all.stream().filter(terms -> text.contains(terms.notice())).map(SiteTerms::site).distinct().toList();
-        if (!shown.isEmpty()) {
-            notices.addTerms(userId, shown);
-        }
-        if (visited.isEmpty()) {
-            return List.of();
-        }
         Map<String, String> found = new LinkedHashMap<>();
         all.stream().filter(terms -> visited.contains(terms.siteKey()) && !shown.contains(terms.site()))
             .forEach(terms -> found.putIfAbsent(terms.site(), terms.notice()));
-        if (found.isEmpty()) {
+        Set<String> sites = new LinkedHashSet<>(shown);
+        sites.addAll(found.keySet());
+        if (sites.isEmpty()) {
             return List.of();
         }
-        return notices.addTerms(userId, List.copyOf(found.keySet())).stream().map(found::get).toList();
+        // 나눠 적으면 두 답이 서로 다른 순서로 줄을 넣다 교착될 수 있어 한 번에 적는다
+        return notices.addTerms(userId, List.copyOf(sites)).stream().filter(found::containsKey).map(found::get).toList();
     }
 
 

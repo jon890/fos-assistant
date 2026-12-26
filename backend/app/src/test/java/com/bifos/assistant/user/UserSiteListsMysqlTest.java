@@ -78,6 +78,21 @@ class UserSiteListsMysqlTest {
     }
 
 
+    @RepeatedTest(5)
+    @DisplayName("여러 답이 유지 안내와 약관 안내를 서로 다른 사이트 순서로 함께 적어도 모두 오류 없이 끝나고 안내마다 한 줄만 남는다")
+    void keepsOneNoticePerKindAndSite() throws Exception {
+        List<String> sites = List.of("coupang.com", "kakao.com", "naver.com");
+
+        List<Integer> added = together(8, index -> {
+            List<String> ordered = index % 2 == 0 ? sites : sites.reversed();
+            return notices.addKeep(userId, ordered).size() + notices.addTerms(userId, ordered).size();
+        });
+
+        assertThat(added.stream().mapToInt(Integer::intValue).sum()).isEqualTo(6);
+        assertThat(jdbc.queryForObject("select count(*) from user_site_notice where user_id = ?", Integer.class, userId)).isEqualTo(6);
+    }
+
+
     @Test
     @DisplayName("먼저 적은 답이 커밋하지 않은 사이에 온 답은 기다렸다가, 앞 답이 커밋되면 빈 목록을 받고 되돌아가면 자기가 더한 사이트로 받는다")
     void waitsForFirstAnswer() throws Exception {
