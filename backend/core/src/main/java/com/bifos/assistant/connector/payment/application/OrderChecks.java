@@ -50,6 +50,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 class OrderChecks {
     static final String NOT_ORDERED = "주문 내역에 이 주문이 없다. 주문서를 다시 읽고 앞선 승인 그대로 이어서 제출한다. 다시 승인받지 않는다.";
     static final String ALREADY_ORDERED = "이 주문이 이미 들어가 있어 결제하지 않고 마무리했다. 사용자에게 이미 주문됐다고 알린다. 다시 결제하거나 구매하지 않는다.";
+    /** 아직 이 승인으로 결제를 보내지 않았다. 결제 뒤 확인의 글을 쓰면 비서가 결제를 보냈다고 전할 수 있어 따로 둔다. */
+    static final String NOT_RULED_OUT = "화면을 처음 넘기기 하루 전부터의 내역에 금액이 같거나 금액을 읽지 못한 줄이 있어, 넘긴 동안 주문이 들어가지 않았다고 볼 수 없다. "
+        + "이 승인으로는 결제를 보내지 않았다. 주문이 들어갔다거나 들어가지 않았다고 단정하지 않고, 결제되지 않았다고 전하지 않는다.";
     static final String UNCLEAR = "화면을 넘긴 동안 주문이 들어갔는지 확인하지 못해 앞선 승인을 거뒀다. 결제하지 않는다. 사용자에게 주문 내역을 직접 확인해 달라고 알리고, "
         + "purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 다시 승인받는다.";
     /** 주문 줄을 읽었는데 이번 주문인지 가릴 수 없을 때의 글이다. 곧바로 새 카드를 열면 이미 들어간 주문을 두 번 살 수 있어 사람에게 먼저 묻게 한다. */
@@ -172,7 +175,7 @@ class OrderChecks {
                     withdraw(caller, maybeOrdered ? doubtful(approved) : approved);
                     String next = maybeOrdered ? MAYBE_ORDERED : UNCLEAR;
                     // 서버가 뒤집은 "없다" 의 까닭을 주면 비서가 주문되지 않았다고 전할 수 있다
-                    yield verdict.result() == PaymentOrderMatch.Result.NONE ? next + "\n" + PaymentFlows.REPORT_MAYBE_PAID
+                    yield verdict.result() == PaymentOrderMatch.Result.NONE ? next + "\n" + NOT_RULED_OUT
                         : verdict.reason() == null || verdict.reason().isBlank() ? next
                             : next + "\n애매한 까닭(내역 판정의 글):\n" + ExternalData.wrap(verdict.reason());
                 }

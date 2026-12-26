@@ -71,7 +71,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     /** 결과 모름으로 닫힌 결제의 글에 늘 붙인다. 결과를 전하는 비서가 내역에서 비슷한 줄을 보고 완료라고 말하지 않게 한다. */
     static final String UNKNOWN_RULE = "내역에 비슷한 결제완료 줄이 보여도 이번 결제가 완료됐다고도 안 됐다고도 말하지 않는다. "
         + "이번 결제인지 확정하지 못했다고 먼저 알리고 사용자에게 주문 내역 확인을 부탁한다.";
-    private static final String SUBMITTED_UNKNOWN = "이미 결제 제출을 시도했다. 결제 결과가 확인되지 않았으므로 다시 결제하거나 구매하지 않는다. " + UNKNOWN_RULE;
+    private static final String SUBMITTED_UNKNOWN = "이미 결제 제출을 시도했다. 결제 결과가 확인되지 않았으므로, 사용자가 내역의 주문은 다른 주문이라고 답하기 전에는 다시 결제하거나 구매하지 않는다. " + UNKNOWN_RULE;
 
     /** 브라우저 작업 지식은 처음 제출한 뒤의 내역만 읽으라고 적는다. 비서가 두 글을 함께 받으면 하루 앞선 줄을 뺄 수 있어 어느 쪽을 따를지 적는다. */
     static final String PERIOD_FIRST = "작업 지식에 적힌 기간과 다르면 이 기간을 따른다. ";
@@ -178,6 +178,12 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     /** 결제 뒤 화면의 팝업을 정리하게 한다. */
     public void wrapUp(Long rootId) {
         resume(rootId);
+    }
+
+
+    /** 사용자의 답을 받아 지금 실행이 바로 주문서를 다시 연다. 비서에게 새로 시키지 않고 브라우저가 누구 차례인지만 다시 읽는다. */
+    void ownerChanged(Long rootId) {
+        actions.findById(rootId).ifPresent(this::readOwnerAgain);
     }
 
 
@@ -563,11 +569,11 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
-    /** 넘긴 화면이 왜 끝났는지다. 적지 않으면 비서가 사람이 아직 화면을 쓰는 줄 알고 내역을 열지 않은 채 기다린다. 마침은 결제했다는 근거가 아니다. */
+    /** 넘긴 화면이 왜 끝났는지다. 적지 않으면 비서가 사람이 아직 화면을 쓰는 줄 알고 내역을 열지 않은 채 기다린다. 마침은 결제했다는 근거가 아니고, 대화의 "다시 찾기" 도 마침으로 들어와 누가 닫았는지는 적지 않는다. */
     private static String screenOver(PaymentEntry entry) {
         return switch (entry) {
             case OPEN -> "넘겼던 결제 화면은 만료됐고 사용자는 그 화면을 보고 있지 않다. ";
-            case FINISH, SEARCH_AGAIN -> "사용자가 넘겨받은 결제 화면을 닫고 차례를 돌려줬다. ";
+            case FINISH, SEARCH_AGAIN -> "넘겼던 결제 화면은 이미 끝났다. ";
             case RESUME -> "넘겼던 결제 화면은 닫혔고 사용자가 할 일에서 이어 가라고 했다. ";
         } + "사람을 더 기다리지 않고 지금 내역을 연다. 화면은 이미 끝나 내역을 열어도 인증이 끊기지 않는다. 결제가 됐는지는 내역으로만 정한다. ";
     }

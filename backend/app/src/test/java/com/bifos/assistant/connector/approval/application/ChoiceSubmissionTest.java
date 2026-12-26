@@ -1171,7 +1171,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"일치하는 주문이 없다\"}");
         var earlier = new PaymentHandoffs.Line("컵", 18900L, 1, clock.instant().minus(Duration.ofHours(9)), null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL");
 
-        assertThat(checked(true, List.of(earlier))).contains("결제되지 않았다고 전하지 않는다").doesNotContain("일치하는 주문이 없다", "다시 승인받지 않는다");
+        assertThat(checked(true, List.of(earlier))).contains("화면을 처음 넘기기 하루 전부터의 내역", "이 승인으로는 결제를 보내지 않았다")
+            .doesNotContain("일치하는 주문이 없다", "다시 승인받지 않는다", "결제를 보내기 하루 전");
 
         assertThat(pay()).isFalse();
         assertThat(clicks).hasValue(0);
@@ -2335,7 +2336,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     void lookupInstructionWithoutHandoffDoesNotLeaveScreen() {
         choose(2000);
         click(order("컵", 2000, 18900, false), false);
-        assertThat(lookupInput()).startsWith("[주문 확인]").doesNotContain("기다리지 않고", "만료", "차례를 돌려줬다");
+        assertThat(lookupInput()).startsWith("[주문 확인]").doesNotContain("기다리지 않고", "만료", "이미 끝났다");
     }
 
 
@@ -2347,7 +2348,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         empty(expired());
         clock.advance(Duration.ofMinutes(1));
         click(order("컵", 0, 18900, true), false);
-        assertThat(lookupInput()).startsWith("[주문 확인]").doesNotContain("기다리지 않고", "만료", "차례를 돌려줬다");
+        assertThat(lookupInput()).startsWith("[주문 확인]").doesNotContain("기다리지 않고", "만료", "이미 끝났다");
     }
 
 
@@ -2357,19 +2358,33 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         choose(0);
         click(order("컵", 0, 18900, true), true);
         expired();
-        assertThat(lookupInput()).contains("넘겼던 결제 화면은 만료됐고", LEAVE_SCREEN, "그보다 하루 앞선 줄부터 지금까지의 줄", "작업 지식에 적힌 기간과 다르면 이 기간을 따른다").doesNotContain("차례를 돌려줬다");
+        assertThat(lookupInput()).contains("넘겼던 결제 화면은 만료됐고", LEAVE_SCREEN, "그보다 하루 앞선 줄부터 지금까지의 줄", "작업 지식에 적힌 기간과 다르면 이 기간을 따른다").doesNotContain("이미 끝났다");
     }
 
 
     @ParameterizedTest(name = "다 했어요={0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("사용자가 다 했어요나 인증하지 않을래요를 눌렀으면 주문 확인 지시에 차례를 돌려받은 사실만 적고, 결제 여부는 내역으로만 정하게 한다")
+    @DisplayName("사용자가 다 했어요나 인증하지 않을래요를 눌렀으면 주문 확인 지시에 화면이 끝난 사실만 적고, 결제 여부는 내역으로만 정하게 한다")
     void lookupInstructionTellsFinish(boolean done) {
         choose(0);
         click(order("컵", 0, 18900, true), true);
         expired();
         flows.finished(handoff(), done);
-        assertThat(lookupInput()).contains("차례를 돌려줬다", LEAVE_SCREEN).doesNotContain("만료됐고", "결제를 마쳤");
+        assertThat(lookupInput()).contains("넘겼던 결제 화면은 이미 끝났다", LEAVE_SCREEN).doesNotContain("만료됐고", "결제를 마쳤");
+    }
+
+
+    @Test
+    @DisplayName("결과를 모르는 결제를 사용자가 다시 찾아 달라고 한 뒤 하위 작업이 이어 가도, 사용자가 화면을 닫았다고 적지 않고 화면이 끝난 사실만 적는다")
+    void lookupInstructionForSearchAgainStaysNeutral() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        flows.report(user.id(), conversationId(), caller.id(), expired(), new PaymentOrderReport(false, List.of(), false, false));
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+
+        flows.report(user.id(), conversationId(), caller.id(), null, new PaymentOrderReport(false, List.of(), false, false));
+
+        assertThat(lookupInput()).contains("넘겼던 결제 화면은 이미 끝났다", LEAVE_SCREEN).doesNotContain("사용자가 넘겨받은", "돌려줬다");
     }
 
 
@@ -2493,6 +2508,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
         String reply = flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(paid), true, true));
         assertThat(reply).contains("이번 결제가 없다고 볼 수 없다").doesNotContain("일치하는 주문이 없다");
+        assertThat(reply).as("다른 주문이라는 답을 받은 뒤의 길").contains("앞선 승인을 다시 쓰지 않고 새 카드를 열어 다시 승인받는다");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         clock.advance(Duration.ofMinutes(1));
         assertThat(click(order("컵", 0, 18900, true), true)).isFalse();

@@ -344,4 +344,11 @@ public class PaymentHandoffService implements PaymentHandoffs {
         return Optional.ofNullable(lookupId).flatMap(id -> checks.report(origin, id, report))
             .orElseGet(() -> flows.report(userId, origin.conversationId(), originExecutionId, lookupId, report));
     }
+
+
+    @Override
+    public String answered(Long userId, Long originExecutionId, boolean samePayment) {
+        return executions.findById(originExecutionId).filter(origin -> Objects.equals(origin.userId(), userId) && origin.conversationId() != null)
+            .map(origin -> flows.answered(userId, origin.conversationId(), originExecutionId, samePayment)).orElse(PaymentFlows.ANSWER_IGNORED);
+    }
 }
