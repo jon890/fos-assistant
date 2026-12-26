@@ -41,6 +41,7 @@ const NODE_TEST_READ_FILES = [
   "src/lib/notification.ts",
   "src/lib/push-device.ts",
   "src/lib/push-open.ts",
+  "src/lib/run-writes.ts",
   "src/lib/sent-bubbles.ts",
   "src/lib/status-line.ts",
   "src/lib/task-catalog.ts",
