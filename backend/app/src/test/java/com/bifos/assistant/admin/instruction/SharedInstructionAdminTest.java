@@ -125,6 +125,8 @@ class SharedInstructionAdminTest {
             assertThat(section.revision()).isZero();
             assertThat(section.versions()).isEmpty();
         });
+        assertThat(sections).filteredOn(SharedInstructionSection::installationWide).as("저장하면 모든 그룹에 적용되는 절").extracting(SharedInstructionSection::key)
+            .containsExactlyInAnyOrderElementsOf(STORED);
         assertThat(sections.getFirst().scopes()).containsExactly(InstructionScope.values());
         assertThat(sections.get(1).warning()).contains("결과 카드가 그려지지 않을 수 있다");
         assertThat(sections.getFirst().warning()).isNull();

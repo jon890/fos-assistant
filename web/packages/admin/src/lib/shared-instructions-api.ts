@@ -38,15 +38,12 @@ const DEPLOY_REASON_LABELS: Record<string, string> = {
   CHANGE: "배포로 바뀜",
 };
 
-/** 그룹마다가 아니라 설치 전체에 글이 하나인 절이다. 다른 절도 DB 로 옮기면 여기에 더한다. */
-const INSTALLATION_WIDE: ReadonlySet<string> = new Set(["CONNECTED_FACTS"]);
-
 /** 절 화면의 설명이다. 고친 글이 누구에게 적용되는지 함께 알린다. */
 export function sectionDescription(
-  key: string,
   scopes: readonly InstructionScopeCode[],
+  installationWide: boolean,
 ): string {
-  const target = INSTALLATION_WIDE.has(key)
+  const target = installationWide
     ? "고치면 이 그룹만이 아니라 모두에게 적용돼요."
     : "고치면 이 그룹에 적용돼요.";
   return `${scopeLabel(scopes)}에 들어가요. ${target}`;

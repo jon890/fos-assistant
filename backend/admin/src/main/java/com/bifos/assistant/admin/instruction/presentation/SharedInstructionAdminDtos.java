@@ -31,6 +31,7 @@ public final class SharedInstructionAdminDtos {
         Instant lastSavedAt,
         String lastReason,
         List<String> qualityBundles,
+        boolean installationWide,
         @JsonInclude(JsonInclude.Include.NON_NULL) List<VersionView> versions) {
         /** 목록 줄이다. 이력을 넣지 않는다. */
         static SectionView listed(SharedInstructionSection section) {
@@ -59,6 +60,7 @@ public final class SharedInstructionAdminDtos {
                 section.lastSavedAt(),
                 section.lastReason(),
                 section.qualityBundles(),
+                section.installationWide(),
                 versions);
         }
     }

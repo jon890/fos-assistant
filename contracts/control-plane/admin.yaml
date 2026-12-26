@@ -3071,7 +3071,7 @@ components:
       type: object
       required:
         [key, title, scopes, warning, body, defaultBody, state, revision, baseDefault,
-         lastSavedByName, lastSavedAt, lastReason, qualityBundles]
+         lastSavedByName, lastSavedAt, lastReason, qualityBundles, installationWide]
       properties:
         key:
           type: string
@@ -3112,6 +3112,9 @@ components:
           type: array
           items:
             type: string
+        installationWide:
+          type: boolean
+          description: 글이 설치 전체에 하나라 저장하면 모든 그룹에 적용되는 절인가. 거짓이면 저장한 그룹에만 적용된다
         versions:
           type: array
           items:
