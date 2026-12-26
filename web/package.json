@@ -22,8 +22,9 @@
     "screenshots": "playwright test --config test/screenshots/playwright.config.ts",
     "pretypecheck": "pnpm generate && rm -rf .next/types .next/dev/types && next typegen",
     "typecheck": "tsc --noEmit",
-    "generate": "pnpm contracts && pnpm theme-packs",
+    "generate": "pnpm contracts && pnpm theme-packs && pnpm avatar-packs",
     "theme-packs": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/generate-theme-packs.mts",
+    "avatar-packs": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/generate-avatar-packs.mts",
     "contracts": "node scripts/generate-contracts.mts",
     "contracts:lint": "redocly lint --config ../contracts/.redocly.yaml ../contracts/control-plane/openapi.yaml"
   },

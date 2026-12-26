@@ -7,8 +7,8 @@ import {
   faceLook,
   liveMood,
   type FaceLook,
-  type JellyMood,
-} from "@/lib/jelly-mood";
+  type AvatarMood,
+} from "@/lib/avatar-look";
 
 /**
  * 대화 화면의 비서 캐릭터 상태다(docs/features/chat/agent-avatar/design.md 의 「상태 고르기(PR2)」,
@@ -18,7 +18,7 @@ import {
  * 위 막대와 넓은 화면 머리 줄의 큰 얼굴은 기본 대화만 정해 화면 틀에 알린다. 큰 얼굴과 지금 하는 일 줄은 대화 에이전트 행이 없어도
  * 답의 상태(`live`)로 움직인다(assistant-presence 설계 「실패와 일관성」).
  */
-export function useJellyFace({
+export function useAssistantFace({
   currentAgent,
   room,
   sending,
@@ -37,7 +37,7 @@ export function useJellyFace({
   liveAvatar: LiveAvatar;
   look: FaceLook | null;
   /** 답이 도는 동안 비서가 하는 일이다. 돌지 않으면 null 이다 */
-  live: JellyMood | null;
+  live: AvatarMood | null;
 } {
   const live = liveMood({ sending, activity });
   const look = room ? faceLook({ live, needsAction: todo.needsAction }) : null;
