@@ -228,6 +228,12 @@ public class CardLoginFinish {
     }
 
 
+    /** 카드를 닫지 않고 로그인 탭과 잠금만 놓는다. 그 카드로 다시 로그인할 수 있다. */
+    public void setAside(UUID key) {
+        logins.setAside(key);
+    }
+
+
     /** 그 주인의 그 넘기기에서 로그인하던 사이트다. 진행 기록이 없거나 아직 사이트를 모르면 빈 값이다. */
     public Optional<String> site(BrowserKey browserKey, UUID key) {
         return logins.site(browserKey, key);

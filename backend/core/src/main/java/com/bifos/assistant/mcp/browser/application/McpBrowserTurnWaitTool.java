@@ -74,11 +74,14 @@ public class McpBrowserTurnWaitTool {
             body.put("message", afterLogin(login.get()));
             return McpToolService.success(JSON.writeValueAsString(body));
         }
-        if (login.filter(held -> held.state() == State.CHECKING).isPresent() && answer.reason() == BrowserTurnReason.HELD) {
+        if (login.isPresent() && answer.reason() == BrowserTurnReason.HELD) {
+            boolean handsOn = login.get().state() == State.HANDS_ON;
             toolSites.record(caller.executionId(), caller.context().toolCallId(), "로그인을 확인하는 중이에요", BrowserToolSites.HELD, answer.conversationId());
-            body.put("status", "login_checking");
-            body.put("message", "앞서 띄운 로그인 카드에서 로그인을 확인하는 중이라 카드를 바꾸지 않았다. 이 도구를 되풀이해 부르지 않는다. 사용자에게 로그인을 확인하는 중이고, "
-                + "카드에서 로그인을 마친 뒤 말해 주면 이어 하겠다고 알리고 끝낸다.");
+            body.put("status", handsOn ? "login_checking" : "waiting");
+            body.put("message", handsOn
+                ? "사용자가 앞서 띄운 로그인 카드에서 로그인하는 중이라 카드를 바꾸지 않았다. 이 도구를 되풀이해 부르지 않는다. 사용자에게 로그인을 확인하는 중이고, "
+                    + "카드에서 로그인을 마친 뒤 말해 주면 이어 하겠다고 알리고 끝낸다."
+                : "앞서 띄운 로그인 카드의 로그인을 확인하는 중이다. 곧 끝나므로 이 도구를 다시 부른다. 사용자가 그만 기다리라고 하면 멈춘다.");
             return McpToolService.success(JSON.writeValueAsString(body));
         }
         switch (answer.reason()) {

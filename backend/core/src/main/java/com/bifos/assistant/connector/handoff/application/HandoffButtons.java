@@ -129,6 +129,9 @@ public class HandoffButtons {
         if (outcome == HandoffCloseOutcome.RETRY) {
             return HandoffCloseView.of(retry(action));
         }
+        if (outcome != HandoffCloseOutcome.STOP) {
+            loginTurns.refuseReplacing(action);
+        }
         if (outcome == HandoffCloseOutcome.DONE_UNCONFIRMED) {
             if (action.handoff().need() != HandoffNeed.LOGIN) {
                 throw new ApiException(ErrorCode.VALIDATION_FAILED, "only a login handoff can continue unconfirmed");
@@ -225,6 +228,10 @@ public class HandoffButtons {
             && logins.confirmBlocked(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId())) {
             // 사람의 말만으로는 막힘을 풀지 않는다. 막힌 뒤 실제로 로그인했으면 화면을 보고 풀 수 있게 한다
             proof = LoginProof.CONFIRMED;
+        }
+        if (loginDone) {
+            // 화면을 확인하는 사이 새 카드에 자리를 내줬을 수 있다
+            loginTurns.refuseReplacing(action);
         }
         // 다른 사이트에 로그인돼 있던 것으로는 이 카드 사이트의 막힘을 풀지 않는다. 아래의 플러그인 확인이 로그인 기록을 끝내므로 그 전에 읽는다
         boolean siteConfirmed = proof == LoginProof.CONFIRMED && loginTurns.onCardSite(action);

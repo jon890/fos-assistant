@@ -115,7 +115,7 @@ public class ConnectorHeldLoginCards implements HeldLoginCards {
     /** 그 카드의 자리를 새 turn 에 넘긴다. 로그인 탭과 잠금을 놓아야 새 turn 의 화면 도구가 "로그인 진행 중" 으로 거절되지 않는다. */
     private void handOver(ConnectorAction card, AgentExecution caller) {
         yields.yieldTo(card, caller.treeRootId());
-        finish.release(card.publicId(), false);
+        finish.setAside(card.publicId());
         turns.handOver(caller.userId(), keys.of(card).work(), BrowserTurnKeys.of(caller));
         events.publishEvent(new BrowserOwnerChanged(caller.userId()));
         log.info("login card yielded handoffId={} executionId={}", card.publicId(), caller.id());
@@ -162,8 +162,11 @@ public class ConnectorHeldLoginCards implements HeldLoginCards {
         String dispatch = card.loginDispatch();
         boolean blocked = LoginCardDispatch.BLOCKED.equals(dispatch);
         if (dispatch != null && !blocked || finish.loggedIn(key, card.publicId()) || finish.inProgress(key, card.publicId())
-            || logins.checking(card.publicId()) || handsOn(held)) {
+            || logins.checking(card.publicId())) {
             return State.CHECKING;
+        }
+        if (handsOn(held)) {
+            return State.HANDS_ON;
         }
         return blocked || finish.siteBlocked(key, card.publicId()) || ServiceConnectArgs.loginSiteOf(card).isEmpty() ? State.FIXED : State.OPEN;
     }

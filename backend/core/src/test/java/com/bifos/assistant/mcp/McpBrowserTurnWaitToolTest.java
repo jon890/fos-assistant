@@ -90,14 +90,25 @@ class McpBrowserTurnWaitToolTest {
 
 
     @Test
-    @DisplayName("로그인을 확인하는 중이면 한 번만 기다리고, 차례가 오지 않으면 되풀이하지 말고 확인하는 중이라고 알리게 한다")
+    @DisplayName("서버가 로그인을 확인하는 중이면 다시 부르게 하고, 로그인이 끝나 차례가 오면 멈춘 일을 이어 가게 한다")
     void checkingAnswer() {
         McpCaller caller = caller(null);
-        when(logins.find(7L, 31L, true)).thenReturn(Optional.of(new HeldLogin(HeldLogin.State.CHECKING, "example.org", 3, false)));
+        when(logins.find(7L, 31L, false)).thenReturn(Optional.of(new HeldLogin(HeldLogin.State.CHECKING, "example.org", 3, false)));
         when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HELD, 0), BrowserTurnAnswer.GRANTED);
 
+        assertThat(text(tool.await(caller, false))).contains("\"status\":\"waiting\"", "다시 부른다");
+        assertThat(text(tool.await(caller, false))).contains("\"status\":\"granted\"", "멈춘 일을 이어");
+    }
+
+
+    @Test
+    @DisplayName("사람이 원격 화면에서 로그인하는 중이면 되풀이하지 말고 확인하는 중이라고 알리게 한다")
+    void handsOnAnswer() {
+        McpCaller caller = caller(null);
+        when(logins.find(7L, 31L, true)).thenReturn(Optional.of(new HeldLogin(HeldLogin.State.HANDS_ON, "example.org", 3, false)));
+        when(turns.await(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HELD, 0));
+
         assertThat(text(tool.await(caller, true))).contains("\"status\":\"login_checking\"", "되풀이해 부르지 않는다");
-        assertThat(text(tool.await(caller, true))).as("그사이 로그인이 끝났으면 멈춘 일을 이어 간다").contains("\"status\":\"granted\"", "멈춘 일을 이어");
     }
 
 

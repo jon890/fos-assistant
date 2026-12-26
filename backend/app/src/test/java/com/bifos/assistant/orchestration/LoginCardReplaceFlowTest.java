@@ -12,6 +12,7 @@ import com.bifos.assistant.browser.lock.application.dto.HeldLogin;
 import com.bifos.assistant.browser.lock.application.dto.HeldLogin.State;
 import com.bifos.assistant.browser.lock.application.port.HeldLoginCards;
 import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.connector.action.application.ServiceConnectFixture;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -19,12 +20,15 @@ import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
@@ -81,6 +85,9 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
 
     @Autowired
     HandoffLogins logins;
+
+    @Autowired
+    HandoffButtons buttons;
 
     @Autowired
     ReloginGate gate;
@@ -264,7 +271,7 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
         charge.read(dad.id());
         charge.humanInput(dad.id());
 
-        assertThat(state(again)).isEqualTo(State.CHECKING);
+        assertThat(state(again)).isEqualTo(State.HANDS_ON);
         assertThat(cardState(earlier)).isEqualTo(HolderState.HANDED);
     }
 
@@ -325,6 +332,63 @@ class LoginCardReplaceFlowTest extends SubtaskTestSupport {
 
         assertThat(outcomeOf(card)).isNull();
         assertThat(charge.read(dad.id()).human()).isTrue();
+        loggedIn(card);
+        assertThat(logins.done(dad, earlier.conversationId(), card).step()).as("다시 붙잡은 카드로 로그인할 수 있다").isEqualTo(LoginStep.DONE);
+    }
+
+
+    @Test
+    @DisplayName("맡긴 일의 로그인 카드를 바꾸는 동안 마침은 거절하고, 새 카드에서 연결만 마쳐도 맡긴 일이 이어진다")
+    void subtaskContinuesFromReplacement() {
+        runningBrowser();
+        AgentExecution origin = originTurn();
+        String mark = held("맡긴로그인");
+        Long workId = create(origin, step(mark));
+        eventually(() -> row(workId, 0).currentExecutionId() != null && row(workId, 0).status() == SubtaskStatus.RUNNING, "하위 작업이 돈다");
+        AgentExecution run = executions.findById(row(workId, 0).currentExecutionId()).orElseThrow();
+        assertThat(requests.refusal(run)).isEmpty();
+        jdbc.update("UPDATE user_browser SET screen_passed_at = ? WHERE user_id = ?", Timestamp.from(minutesAgo(10)), dad.id());
+        UUID card = insertCard(run, "LOGIN", minutesAgo(3));
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "로그인 카드를 띄운 하위 작업이 멈춘다");
+        AgentExecution again = askAgain(origin);
+        assertThat(find(again)).hasValueSatisfying(held -> {
+            assertThat(held.state()).isEqualTo(State.REPLACED);
+            assertThat(held.delegated()).isTrue();
+        });
+
+        assertThatThrownBy(() -> buttons.close(dad, origin.conversationId(), card, HandoffCloseOutcome.DONE)).isInstanceOf(ApiException.class);
+        assertThat(outcomeOf(card)).isNull();
+        assertThat(row(workId, 0).status()).as("로그인 없이 다시 돌지 않는다").isEqualTo(SubtaskStatus.PAUSED);
+
+        Map<String, Object> connected = ServiceConnectFixture.loginScreen(beans, "NEW-TAB", "https://example.org/login", SITE)
+            .connect(dad, again.id(), "https://example.org/login", false, true, (tab, site) -> Optional.empty());
+        UUID next = UUID.fromString(connected.get("handoff_id").toString());
+        assertThat(outcomeOf(card)).isEqualTo("SUPERSEDED");
+        assertThat(row(workId, 0).status()).as("새 카드를 기다린다").isEqualTo(SubtaskStatus.PAUSED);
+        release(MARK);
+        answer.join();
+        answer = null;
+        loggedIn(next);
+        buttons.close(dad, origin.conversationId(), next, HandoffCloseOutcome.DONE);
+
+        eventually(() -> {
+            turns.refresh(dad.id());
+            return row(workId, 0).status() == SubtaskStatus.SUCCEEDED;
+        }, "새 카드의 로그인 뒤 맡긴 일이 이어져 끝난다");
+    }
+
+
+    @Test
+    @DisplayName("카드를 바꾸는 동안에도 「그만할래요」 는 받는다")
+    void acceptsStopWhileReplacing() {
+        AgentExecution earlier = earlierTurn();
+        UUID card = insertCard(earlier, "LOGIN", minutesAgo(3));
+        assertThat(state(askAgain(earlier))).isEqualTo(State.REPLACED);
+
+        buttons.close(dad, earlier.conversationId(), card, HandoffCloseOutcome.STOP);
+
+        assertThat(outcomeOf(card)).isEqualTo("STOPPED");
     }
 
 

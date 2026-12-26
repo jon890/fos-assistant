@@ -18,6 +18,8 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.port.ContinuedRoots;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
@@ -97,6 +99,14 @@ public class HandoffLoginTurns {
     /** 넘기기 뒤 다른 일이 화면을 썼으면 이어 갈 때 필요한 안내를 낸다. */
     Optional<String> resumeNote(ConnectorAction card) {
         return turns.resumeNote(card.userId(), card.handoff().at());
+    }
+
+
+    /** 같은 로그인을 다시 부탁받아 새 카드로 바뀌는 중인 카드의 마침을 거절한다. 받으면 로그인하지 않은 채 멈춘 일이 이어진다. */
+    void refuseReplacing(ConnectorAction card) {
+        if (yields.yielded(card)) {
+            throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "this login card is being replaced");
+        }
     }
 
 
