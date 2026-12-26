@@ -1040,11 +1040,7 @@ test(
         await tab.refused(why);
         await next(tab);
       }
-      assert.deepEqual(
-        await tab.release(),
-        { released: true },
-        why,
-      );
+      assert.deepEqual(await tab.release(), { released: true }, why);
     }
   },
 );
