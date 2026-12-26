@@ -578,11 +578,13 @@ flowchart TD
 
 ```bash
 # cwd: 저장소 root
-node infra/local/mock-store/check-data.ts      # 자료의 연결과 합계만 검사한다
-node infra/local/mock-store/open.ts            # 기본 상황(plain)으로 연다
-node infra/local/mock-store/open.ts price-up   # 승인한 뒤 값이 오르는 상황으로 연다
+node infra/local/mock-store/check-data.ts             # 자료의 연결과 합계만 검사한다
+node infra/local/mock-store/check-data.ts --screens   # 상황마다 보이지 않는 창에서 끝까지 사 본다
+node infra/local/mock-store/open.ts                   # 기본 상황(plain)으로 연다
+node infra/local/mock-store/open.ts price-up          # 승인한 뒤 값이 오르는 상황으로 연다
 ```
 
+- `--screens` 는 너비 390 과 1280 에서 상황마다 정답 순서로 사고, 일부러 틀리게 산 것을 장부가 잡는지 본다. 모델을 쓰지 않는다. 틀린 자리가 있으면 상황과 폭, 몇 번째 걸음인지 알리고 1 로 끝난다.
 - 상황의 이름은 `infra/local/mock-store/situations/` 의 파일 이름이다. 없는 이름을 주면 쓸 수 있는 이름을 알리고 멈춘다.
 - 가게는 이 컴퓨터에서만 접속하고, 함께 열리는 브라우저 창에서만 보인다. 그 창은 가게 밖의 주소를 열지 못한다. 평소 쓰는 브라우저로는 열 수 없다.
 - 포트는 띄울 때마다 비어 있는 것을 쓴다. 터미널에 조종 입구의 주소가 나온다.
