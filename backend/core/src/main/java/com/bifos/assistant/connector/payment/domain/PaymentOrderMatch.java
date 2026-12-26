@@ -138,6 +138,19 @@ public final class PaymentOrderMatch {
 
 
     /**
+     * 결과가 애매할 때 사용자에게 이번 결제인지 물을 줄이다. 판정 모델이 "없다" 고 했으면 서버가 그 답을 받지 않은 까닭인 줄만 묻는다. 모델도 애매하다고 했으면 쿠폰이나 배송비로 금액이
+     * 달라진 이번 결제일 수 있어, 금액이 달라도 보낸 때보다 분명히 앞선 줄만 뺀다.
+     */
+    public static List<PaymentOrderReport.Line> toAsk(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, Result judged, ZoneId zone) {
+        if (judged == Result.NONE) {
+            return maybePaid(flow, approvals, report, zone);
+        }
+        List<Sent> sent = sent(flow, approvals);
+        return report.orders().stream().filter(line -> sent.stream().anyMatch(payment -> !before(line, payment.at(), zone))).toList();
+    }
+
+
+    /**
      * 이번 결제로 나갔을 수 있는 금액들과 보낸 시각이다.
      *
      * @param amounts 내역에 보일 수 있는 금액. 주문서에서 금액을 읽지 못했으면 비어 있고, 어느 금액이든 이번 결제일 수 있다

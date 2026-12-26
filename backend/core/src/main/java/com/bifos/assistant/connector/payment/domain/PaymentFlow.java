@@ -65,6 +65,9 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
         timeAsked = Boolean.TRUE.equals(timeAsked);
         reopenFailed = Boolean.TRUE.equals(reopenFailed);
         answers = answers == null ? OrderAnswers.NONE : answers;
+        // 질문은 물은 카드가 넘어가 있는 동안만 답을 받는다. 다른 상태로 옮기는 길마다 지우지 않게 여기서 한 번에 비운다
+        answers = phase == PaymentPhase.HANDED || phase == PaymentPhase.CHECKING ? answers : answers.closed();
+        answers = phase == PaymentPhase.LOOKUP ? answers : answers.checked();
     }
 
 
@@ -91,15 +94,19 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     }
 
 
-    /** 내역의 줄이 이번 결제가 맞는지 사용자에게 물었다. */
-    public PaymentFlow asking(List<PaymentOrderReport.Line> lines, Instant now) {
-        return answering(answers.asking(lines, now));
+    /** 지금 화면을 넘긴 채 내역의 줄이 이번 결제가 맞는지 사용자에게 물었다. {@code card} 는 그 결제 카드의 줄 번호다. */
+    public PaymentFlow asking(Long card, List<PaymentOrderReport.Line> lines, Instant now) {
+        return handed(null).answering(answers.asking(card, lines, now));
     }
 
 
-    /** 물은 줄이 다른 주문이라는 답을 받았다. */
-    public PaymentFlow differentOrders() {
-        return answering(answers.differentOrders());
+    /**
+     * 물은 줄이 다른 주문이라는 답을 받아 내역을 새로 읽는다. 물은 뒤에 생긴 주문이나 묻지 못한 주문이 있을 수 있어 바로 다시 열지 않는다. 사용자가 이어 가라고 한 것이라 다시 열기
+     * 한 번과 시각 되묻기를 새로 센다.
+     */
+    public PaymentFlow recheckingOrders(Lookup request) {
+        return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, false, PaymentPhase.LOOKUP, null, false, Objects.requireNonNull(request), 0,
+            resumed, opened, followUpId, deferredOnce, choice, null, null, false, false, answers.differentOrders());
     }
 
 
@@ -321,7 +328,7 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
             throw new IllegalStateException("not waiting: " + phase);
         }
         return next(kind, scope, orderSince, orderSheet, next == null ? sheet : next, attemptActionId, retried, PaymentPhase.HANDED, null, false, null, 0,
-            false, false, followUpId, deferredOnce, choice).facts(timeAsked, false);
+            false, false, followUpId, deferredOnce, choice).facts(timeAsked, false).answering(answers.closed());
     }
 
 

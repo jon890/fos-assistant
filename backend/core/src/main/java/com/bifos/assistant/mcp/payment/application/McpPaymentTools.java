@@ -87,8 +87,8 @@ public class McpPaymentTools {
     /** 물은 줄에 사용자가 한 답이다. 값은 {@link #reportDefinition} 의 {@code userAnswer} 다. */
     public static final String SAME_PAYMENT = "SAME_PAYMENT";
     public static final String OTHER_ORDER = "OTHER_ORDER";
-    private static final String ANSWER_DESCRIPTION = "주문 내역의 주문이 방금 결제한 것이 맞는지 대화에 물은 뒤 사용자가 새 메시지로 답했을 때만 넣는다. 그 주문이 맞다고 하면 SAME_PAYMENT, 다른 주문이고 "
-        + "이번 것은 아직 사지 않았다고 하면 OTHER_ORDER 다. 이때는 readable 을 true, orders 를 빈 배열로 두고 다른 칸은 뺀다. 새 주문서를 따로 열거나 일을 새로 맡기지 말고 이 칸으로 먼저 알린다. 답을 짐작해 넣지 않는다.";
+    private static final String ANSWER_DESCRIPTION = "주문 내역의 주문이 방금 결제한 것이 맞는지 대화에 물은 뒤 사용자가 새 메시지로 답했을 때만 넣는다. 물은 주문 가운데 방금 결제한 것이 있다고 하면 SAME_PAYMENT, 물은 주문이 모두 다른 "
+        + "주문이라고 하면 OTHER_ORDER 다. 이때는 readable 을 true, orders 를 빈 배열로 두고 다른 칸은 뺀다. 새 주문서를 따로 열거나 일을 새로 맡기지 말고 이 칸으로 먼저 알린다. 답을 짐작해 넣지 않는다.";
     private static final String LOOKUP_ID_DESCRIPTION = "내역을 확인하라는 지시에 적힌 번호 그대로. 받지 않았으면 이 칸을 뺀다.";
     private static final String SOURCE_READABLE_DESCRIPTION = "을 읽었는가. 지시가 ordersReadable 과 paymentsReadable 을 적어 달라고 했을 때만 둘 다 넣고, 그 밖에는 뺀다.";
 
