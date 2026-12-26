@@ -3,8 +3,6 @@ package com.bifos.assistant.agent.application;
 import com.bifos.assistant.agent.application.port.AgentPurgeParticipant;
 import com.bifos.assistant.agent.application.dto.AgentPurgeOutcome;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.infra.AgentMemoryCollectionChangeRepository;
-import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import java.time.Instant;
 import java.util.List;
@@ -23,8 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class AgentPurgeWriter {
 
     private final AgentRepository agents;
-    private final AgentMemoryCollectionRepository collections;
-    private final AgentMemoryCollectionChangeRepository collectionChanges;
     private final List<AgentPurgeParticipant> participants;
 
 
@@ -48,8 +44,6 @@ public class AgentPurgeWriter {
             return AgentPurgeOutcome.WAITING;
         }
         participants.forEach(participant -> participant.release(agentId));
-        collectionChanges.deleteAllOfAgent(agentId);
-        collections.deleteAllOfAgent(agentId);
         agents.deletePurged(agentId);
         return AgentPurgeOutcome.PURGED;
     }

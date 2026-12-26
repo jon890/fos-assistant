@@ -3,7 +3,6 @@
 - **status**: `accepted`
 - Date: 2026-10-09
 - **대체된 부분**: [ADR-033](ADR-033-사용자가-에이전트를-만들고-공개해도-만든-사람이-관리한다.md) 이 기각한 「지우면 에이전트 행도 지운다」 를 7일 뒤에 한해 뒤집는다.
-  [ADR-20261008 / agent-memory-grants-admin](../../../docs/adr/ADR-20261008-agent-memory-grants-admin.md) 의 「기록은 지우지 않는다」 는 에이전트 행이 남아 있는 동안만 지킨다.
 
 ### 결정
 
@@ -12,7 +11,6 @@
 
 | 표 | 정리할 때 |
 | --- | --- |
-| `agent_memory_collection`, `agent_memory_collection_change` | 지운다. 에이전트의 설정과 그 변경 기록이다 |
 | `agent_toolset_request` | 지운다. 에이전트의 권한 요청이다(표는 도구 사용 요청과 함께 지웠다) |
 | `agent_connector_binding` | 지운다. 에이전트를 지울 때 이미 떼서 보통 없다 |
 | `proactive_check` | 지운다. 발견과 문제 표는 FK 가 함께 지우거나 비운다. 비용은 `agent_execution` 에 남는다 |

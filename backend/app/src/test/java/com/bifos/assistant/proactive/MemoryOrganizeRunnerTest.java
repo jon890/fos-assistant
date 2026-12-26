@@ -210,8 +210,7 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
         tick();
 
         ProactiveCheck check = onlyOrganizeCheck();
-        assertThat(check.targetCollection()).as("기본 비서가 받는 영역 전부를 보는 전체 실행이다").isNull();
-        assertThat(check.organizeCollections()).contains("core", "knowledge").doesNotContain("identity", "task-knowledge");
+        assertThat(check.organizeCollections()).as("신원까지 모든 영역을 본다").contains("core", "identity", "knowledge").doesNotContain("task-knowledge");
         assertThat(check.writesAllowed()).isFalse();
         assertThat(check.status()).isEqualTo(CheckStatus.SUCCEEDED);
         HermesRunCommand sent = stub().received().getLast();
@@ -399,26 +398,18 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("기본 비서가 받지 않는 identity 영역에 쓰는 중인 기억이 있으면 전체 실행이 끝난 뒤 다음 차례에 identity 하나만 보는 실행을 따로 연다")
-    void opensSeparateIdentityRun() throws Exception {
+    @DisplayName("신원 영역의 기억도 다른 영역과 한 실행이 보고, 신원만 보는 실행을 따로 열지 않는다")
+    void organizesIdentityInSameRun() throws Exception {
         fact("고양이", "고양이 둘을 키운다");
         Memory identity = fact("말투", "존댓말로 짧게 답한다");
         jdbc.update("UPDATE memory SET collection = 'identity' WHERE id = ?", identity.id());
         answerWith("바꿀 것이 없다");
 
         tick();
-        assertThat(onlyOrganizeCheck().organizesAllAreas()).as("한 차례에 실행 하나만 연다").isTrue();
         tick();
 
-        List<ProactiveCheck> rows = organizeChecks();
-        assertThat(rows).hasSize(2);
-        assertThat(rows).filteredOn(ProactiveCheck::organizesAllAreas).singleElement()
-            .satisfies(all -> assertThat(all.organizeCollections()).contains("core").doesNotContain("identity"));
-        assertThat(rows).filteredOn(row -> "identity".equals(row.targetCollection())).singleElement()
-            .satisfies(only -> assertThat(only.organizeCollections()).containsExactly("identity"));
-        List<HermesRunCommand> sent = stub().received();
-        assertThat(sent.get(sent.size() - 2).instructions()).as("전체 실행의 기억 문맥").contains("고양이", "정리에 필요하면 다른 도구도 쓸 수 있다").doesNotContain("존댓말로 짧게");
-        assertThat(sent.getLast().instructions()).as("identity 실행의 기억 문맥").contains("말투", "이 실행은 기억 도구만 쓴다").doesNotContain("고양이 둘을", "정리에 필요하면 다른 도구도 쓸 수 있다");
+        assertThat(onlyOrganizeCheck().organizeCollections()).contains("core", "identity");
+        assertThat(stub().received().getLast().instructions()).contains("고양이", "말투", "정리에 필요하면 다른 도구도 쓸 수 있다");
     }
 
 
