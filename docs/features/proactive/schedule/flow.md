@@ -25,7 +25,7 @@ flowchart TD
   delegate[스킬 맡기기 작업은 그 에이전트에게 바로 맡긴다]:::hermes
   room[기본 대화에 시작 알림 줄과 지시를 저장한다]:::cp
   run[Hermes 가 기본 비서로 turn 을 돈다]:::hermes
-  silent{답 전체가 SILENT 인가}:::cp
+  silent{답 전체가 SILENT 이고 바깥에 쓴 것이 없는가}:::cp
   quiet[조용히 끝나고 화면이 한 줄로 접는다]:::web
   close[발화를 닫고 알림 설정대로 알린다]:::cp
 
@@ -229,7 +229,7 @@ turn 은 위임 결과를 전하는 자동 turn 과 같은 모양으로 돈다(`
 | turn 이 끝난 모양 | `task_run` | 알림 |
 | --- | --- | --- |
 | 답을 마쳤다 | `SUCCEEDED`, 루트 실행 번호 | `ALWAYS` 면 `TASK_SUCCEEDED` |
-| 답 전체가 `[SILENT]` 다 | `SUCCEEDED`(`NOTHING_TO_REPORT`). 아래 「보고할 것 없음」 | 없음 |
+| 답 전체가 `[SILENT]` 이고 바깥 서비스에 쓴 것이 없다 | `SUCCEEDED`(`NOTHING_TO_REPORT`). 아래 「보고할 것 없음」 | 없음 |
 | 사용자가 중지했다 | `CANCELLED`, 루트 실행 번호 | 없음 |
 | 예외로 끝났다 | `FAILED`(`FAILED`). 실행 줄을 만든 뒤면 그 루트 실행 번호도 적는다 | `NEVER` 가 아니면 `TASK_FAILED` |
 
@@ -241,6 +241,7 @@ turn 은 위임 결과를 전하는 자동 turn 과 같은 모양으로 돈다(`
 지시문에 「알릴 것이 없으면 다른 글 없이 `[SILENT]` 만 답한다」 를 적는다.
 
 - 판정은 turn 의 마지막 답 글에서 앞뒤 공백을 뗀 값이 정확히 `[SILENT]` 일 때만이다. 대소문자도 같아야 한다. 다른 글이 붙으면 보통 완료다
+- 그 발화가 플러그인으로 바깥 서비스에 쓴 것이 있으면 답이 `[SILENT]` 여도 보통 완료로 닫고 알림 설정대로 알린다([한 일 목록과 되돌리기](../scheduled-write-permission/design.md#한-일-목록과-되돌리기))
 - 그 발화는 `SUCCEEDED` 이고 `reason` 은 `NOTHING_TO_REPORT` 다. 알림 설정과 관계없이 `TASK_SUCCEEDED` 를 만들지 않는다
 - 기본 대화를 숨기지 않는다. 화면이 시작 알림 줄과 지시, `[SILENT]` 답의 묶음을 「예약 작업 「이름」 · 알릴 것이 없어 조용히 끝났어요」 한 줄로 접는다. 알아보는 근거는 메시지 내용(시작 알림 줄의 글과 답 글)이다
 - 배포 전에 숨긴 옛 작업 대화에 사용자가 질문을 보내면 `hidden_at` 을 비워 다시 목록에 보인다
@@ -273,3 +274,4 @@ turn 은 위임 결과를 전하는 자동 turn 과 같은 모양으로 돈다(`
 `fireAt` 은 서비스 시간대의 날짜와 시각이다. 응답은 저장한 순간을 서비스 시간대로 보여 준다. 화면의 시각과 cron 식 아래에는 「한국 시간 기준」 을 표시한다.
 옛 화면에서 보낸 요청의 `timeZone` 은 비었거나 서비스 시간대 이름이면 받는다. 다른 이름은 `TASK_SCHEDULE_INVALID`(400)로 거절한다. 응답에는 `schedule.timeZone` 이 없다.
 실행 목록의 `conversationId` 는 기본 대화나, 배포 전 발화의 옛 작업 대화(숨긴 것 포함)다.
+`GET /api/v1/tasks/runs/{runId}/writes` 는 그 발화가 바깥 서비스에 한 일을 준다. 지운 작업의 발화도 답하고, 남의 발화와 없는 발화는 404 다. 발화 번호는 실행 목록과 대화의 답(`taskRunId`)에 있다.
